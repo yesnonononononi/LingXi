@@ -224,17 +224,23 @@ const graphNodes = computed<WorkflowGraphNode[]>(() => (mode.value === 'edit' ? 
 const graphEdges = computed(() => buildWorkflowEdges(graphNodes.value));
 const graphSize = computed(() => measureWorkflowGraph(graphNodes.value, graphEdges.value));
 
-/* ---------------- 画布视口（缩放 / 适配 / 自动整理） ---------------- */
+/* ---------------- 画布视口（无限平移 / 缩放 / 自动整理） ---------------- */
 
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 2;
 const ZOOM_STEP = 0.1;
-/** Ctrl + 滚轮的缩放灵敏度：按像素转换，一次最多走一格 |ZOOM_STEP|。 */
+/** Ctrl + 滚轮的缩放灵敏度：按像素转换，单次最多走一格 |ZOOM_STEP|。 */
 const ZOOM_WHEEL_RATE = 0.002;
+/** 点阵网格的世界间距（px）：跟着画布一起缩放，读作画布平面而不是壁纸。 */
+const GRID_SIZE = 20;
 
 const zoom = ref(1);
-/** 点阵滚动容器：适配画布按它的可视宽高算比例 */
-const scrollEl = ref<HTMLElement | null>(null);
+/** 画布世界原点在视口里的偏移：平移与缩放都改它，没有滚动条也不设边界。 */
+const panX = ref(0);
+const panY = ref(0);
+const viewportEl = ref<HTMLElement | null>(null);
+/** 用户自己动过视口（平移 / 缩放 / 拖节点）后不再抢镜头回中。 */
+let viewPinned = false;
 
 const zoomLabel = computed<string>(() => `${Math.round(zoom.value * 100)}%`);
 
@@ -243,40 +249,102 @@ const applyZoom = (value: number): void => {
   zoom.value = Math.round(clamped * 100) / 100;
 };
 
-const zoomIn = (): void => applyZoom(zoom.value + ZOOM_STEP);
-const zoomOut = (): void => applyZoom(zoom.value - ZOOM_STEP);
-
-/**
- * Ctrl + 滚轮缩放画布。
- *
- * <p>挡掉浏览器自己的页面缩放（同一手势），并按指针位置补回滚动量：
- * 缩放前指针下的那个画布点，缩放后仍在指针下。</p>
- */
-const onCanvasWheel = (event: WheelEvent): void => {
-  if (!event.ctrlKey) return;
-  event.preventDefault();
-  const scroller = scrollEl.value;
-  if (!scroller) return;
+/** 以视口内某点为锚点缩放：缩放前在该点下的画布点，缩放后仍在该点下。 */
+const zoomAt = (value: number, offsetX: number, offsetY: number): void => {
   const previous = zoom.value;
-  const delta = Math.max(-ZOOM_STEP, Math.min(ZOOM_STEP, -event.deltaY * ZOOM_WHEEL_RATE));
-  applyZoom(previous + delta);
+  applyZoom(value);
   if (zoom.value === previous) return;
-  const rect = scroller.getBoundingClientRect();
-  const offsetX = event.clientX - rect.left;
-  const offsetY = event.clientY - rect.top;
   const ratio = zoom.value / previous;
-  void nextTick(() => {
-    scroller.scrollLeft = (scroller.scrollLeft + offsetX) * ratio - offsetX;
-    scroller.scrollTop = (scroller.scrollTop + offsetY) * ratio - offsetY;
-  });
+  panX.value = offsetX - (offsetX - panX.value) * ratio;
+  panY.value = offsetY - (offsetY - panY.value) * ratio;
+};
+
+/** 按钮缩放以视口中心为锚点，画布不会一边缩一边往边上跑。 */
+const zoomAtCenter = (value: number): void => {
+  const viewport = viewportEl.value;
+  if (!viewport) return;
+  zoomAt(value, viewport.clientWidth / 2, viewport.clientHeight / 2);
+};
+
+const zoomIn = (): void => {
+  viewPinned = true;
+  zoomAtCenter(zoom.value + ZOOM_STEP);
+};
+
+const zoomOut = (): void => {
+  viewPinned = true;
+  zoomAtCenter(zoom.value - ZOOM_STEP);
+};
+
+/** 把整张图挪回视口正中：首次出现、切模板 / 切模式与「适应画布」共用这一条。 */
+const centerCanvas = (): void => {
+  const viewport = viewportEl.value;
+  const {width, height} = graphSize.value;
+  if (!viewport || width <= 0 || height <= 0) return;
+  panX.value = Math.round((viewport.clientWidth - width * zoom.value) / 2);
+  panY.value = Math.round((viewport.clientHeight - height * zoom.value) / 2);
 };
 
 const fitCanvas = (): void => {
-  const scroller = scrollEl.value;
+  const viewport = viewportEl.value;
   const {width, height} = graphSize.value;
-  if (!scroller || width <= 0 || height <= 0) return;
-  applyZoom(Math.min((scroller.clientWidth - 32) / width, (scroller.clientHeight - 32) / height, 1));
-  scroller.scrollTo({top: 0, left: 0});
+  if (!viewport || width <= 0 || height <= 0) return;
+  viewPinned = true;
+  applyZoom(Math.min((viewport.clientWidth - 32) / width, (viewport.clientHeight - 32) / height, 1));
+  centerCanvas();
+};
+
+/** 滚轮平移、Ctrl + 滚轮缩放：画布不分内外，往哪个方向搜都能接着走。 */
+const onCanvasWheel = (event: WheelEvent): void => {
+  event.preventDefault();
+  viewPinned = true;
+  if (!event.ctrlKey) {
+    panX.value -= event.deltaX;
+    panY.value -= event.deltaY;
+    return;
+  }
+  const viewport = viewportEl.value;
+  if (!viewport) return;
+  const rect = viewport.getBoundingClientRect();
+  const delta = Math.max(-ZOOM_STEP, Math.min(ZOOM_STEP, -event.deltaY * ZOOM_WHEEL_RATE));
+  zoomAt(zoom.value + delta, event.clientX - rect.left, event.clientY - rect.top);
+};
+
+interface PanDrag {
+  startX: number;
+  startY: number;
+  originX: number;
+  originY: number;
+}
+
+let panDrag: PanDrag | null = null;
+
+/** 空白处按住即可平移；节点自己的拖拽与端口连线不参与。 */
+const startPan = (event: PointerEvent): void => {
+  if ((event.target as HTMLElement).closest('.workflow-node')) return;
+  if (event.button !== 0 && event.button !== 1) return;
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  panDrag = {
+    startX: event.clientX,
+    startY: event.clientY,
+    originX: panX.value,
+    originY: panY.value,
+  };
+  viewPinned = true;
+  event.preventDefault();
+};
+
+const movePan = (event: PointerEvent): void => {
+  if (!panDrag) return;
+  panX.value = panDrag.originX + (event.clientX - panDrag.startX);
+  panY.value = panDrag.originY + (event.clientY - panDrag.startY);
+};
+
+const endPan = (event: PointerEvent): void => {
+  if (!panDrag) return;
+  panDrag = null;
+  const target = event.currentTarget as HTMLElement;
+  if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
 };
 
 /** 按节点顺序铺回三列网格（仅编辑态：运行态的坐标是冻结快照，不重排）。 */
@@ -305,16 +373,17 @@ const nodeCodeMap = computed<Map<WorkflowId, string>>(() => {
 const nodeCode = (templateNodeId: WorkflowId): string =>
   nodeCodeMap.value.get(templateNodeId) ?? '--';
 
-/** 缩放后的占位层：撑出滚动条的真实尺寸，画布本体再按同一比例缩放。 */
-const sizerStyle = computed<CSSProperties>(() => ({
-  width: `${graphSize.value.width * zoom.value}px`,
-  height: `${graphSize.value.height * zoom.value}px`,
+/** 视口：点阵网格的画布平面，网格跟着平移与缩放走，边界外也能继续拉。 */
+const viewportStyle = computed<CSSProperties>(() => ({
+  backgroundSize: `${GRID_SIZE * zoom.value}px ${GRID_SIZE * zoom.value}px`,
+  backgroundPosition: `${Math.round(panX.value)}px ${Math.round(panY.value)}px`,
+  '--wf-dot': `${(1.1 * zoom.value).toFixed(2)}px`,
 }));
 
 const canvasStyle = computed<CSSProperties>(() => ({
   width: `${graphSize.value.width}px`,
   height: `${graphSize.value.height}px`,
-  transform: `scale(${zoom.value})`,
+  transform: `translate(${panX.value}px, ${panY.value}px) scale(${zoom.value})`,
 }));
 
 /** 端口纵坐标跟路由几何同源：布局常量变了端口不会跑偏，CSS 只负责读这两个变量。 */
@@ -371,6 +440,7 @@ const startDrag = (event: PointerEvent, key: string): void => {
     originX: node.posX,
     originY: node.posY,
   };
+  viewPinned = true;
   selectedNodeId.value = node.id;
   event.preventDefault();
 };
@@ -439,6 +509,7 @@ const startConnect = (event: PointerEvent, sourceNodeId: WorkflowId, branch: Wor
     currentY: pointer.y,
     hoverTargetId: null,
   };
+  viewPinned = true;
   event.preventDefault();
 };
 
@@ -946,6 +1017,21 @@ watch(() => props.revision, () => {
 watch(() => props.sessionId, () => {
   if (mode.value === 'run') void refreshRuns();
 });
+
+// 换模板 / 切模式：视口归位，随新图重新回中
+watch([() => props.workflowId, mode], () => {
+  viewPinned = false;
+  void nextTick(centerCanvas);
+});
+
+// 图尺寸变化（首次加载、新增节点、自动整理）：用户没自己动过视口就重新回中
+watch(
+  () => `${graphSize.value.width}x${graphSize.value.height}`,
+  () => {
+    if (viewPinned) return;
+    void nextTick(centerCanvas);
+  },
+);
 </script>
 
 <template>
@@ -1064,120 +1150,127 @@ watch(() => props.sessionId, () => {
         </p>
         <p v-else-if="graphNodes.length === 0" class="workflow-placeholder">{{ t('filePreview.workflowEmptyHint') }}</p>
         <template v-else>
-          <div ref="scrollEl" class="workflow-canvas-scroll" @wheel="onCanvasWheel">
-            <div class="workflow-canvas-sizer" :style="sizerStyle">
-              <div ref="canvasEl" class="workflow-canvas" :style="canvasStyle">
-                <svg class="workflow-edges" :width="graphSize.width" :height="graphSize.height" aria-hidden="true">
-                  <defs>
-                    <marker id="wf-arrow-success" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-                      <polygon points="0 0, 8 3, 0 6" class="workflow-arrow-success" />
-                    </marker>
-                    <marker id="wf-arrow-fail" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-                      <polygon points="0 0, 8 3, 0 6" class="workflow-arrow-fail" />
-                    </marker>
-                  </defs>
-                  <g
-                    v-for="edge in graphEdges"
-                    :key="edge.key"
-                    class="workflow-edge-group"
-                    :class="{'is-dimmed': mode === 'run' && isRunActive && !edge.active}"
-                  >
-                    <path
-                      class="workflow-edge"
-                      :class="[`is-${edge.branch}`, {'is-active': edge.active}]"
-                      :d="edge.d"
-                      :marker-end="edge.branch === 'success' ? 'url(#wf-arrow-success)' : 'url(#wf-arrow-fail)'"
-                    />
-                    <circle
-                      v-if="edge.active"
-                      class="workflow-edge-packet"
-                      :class="`is-${edge.branch}`"
-                      r="4"
-                    >
-                      <animateMotion dur="0.8s" repeatCount="indefinite" :path="edge.d" />
-                    </circle>
-                  </g>
-                  <path
-                    v-if="draftEdgePath"
-                    class="workflow-edge-draft"
-                    :class="`is-${connectState?.branch === 'fail' ? 'fail' : 'success'}`"
-                    :d="draftEdgePath"
-                  />
-                </svg>
-                <article
-                  v-for="node in graphNodes"
-                  :key="node.key"
-                  role="button"
-                  tabindex="0"
-                  class="workflow-node"
-                  :class="cardClass(node)"
-                  :style="cardStyle(node)"
-                  :aria-pressed="isSelected(node.key)"
-                  @click="selectNode(node.key)"
-                  @keydown.enter.self="selectNode(node.key)"
-                  @pointerdown="startDrag($event, node.key)"
-                  @pointermove="moveDrag"
-                  @pointerup="endDrag"
-                  @pointercancel="endDrag"
+          <div
+            ref="viewportEl"
+            class="workflow-canvas-viewport"
+            :style="viewportStyle"
+            @wheel="onCanvasWheel"
+            @pointerdown="startPan"
+            @pointermove="movePan"
+            @pointerup="endPan"
+            @pointercancel="endPan"
+          >
+            <div ref="canvasEl" class="workflow-canvas" :style="canvasStyle">
+              <svg class="workflow-edges" :width="graphSize.width" :height="graphSize.height" aria-hidden="true">
+                <defs>
+                  <marker id="wf-arrow-success" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                    <polygon points="0 0, 8 3, 0 6" class="workflow-arrow-success" />
+                  </marker>
+                  <marker id="wf-arrow-fail" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                    <polygon points="0 0, 8 3, 0 6" class="workflow-arrow-fail" />
+                  </marker>
+                </defs>
+                <g
+                  v-for="edge in graphEdges"
+                  :key="edge.key"
+                  class="workflow-edge-group"
+                  :class="{'is-dimmed': mode === 'run' && isRunActive && !edge.active}"
                 >
-                  <span v-if="node.status === 'RUNNING'" class="workflow-node-sweep" aria-hidden="true" />
-                  <span
-                    class="workflow-port workflow-port-in"
-                    :title="t('filePreview.workflowPortInTitle')"
-                    aria-hidden="true"
+                  <path
+                    class="workflow-edge"
+                    :class="[`is-${edge.branch}`, {'is-active': edge.active}]"
+                    :d="edge.d"
+                    :marker-end="edge.branch === 'success' ? 'url(#wf-arrow-success)' : 'url(#wf-arrow-fail)'"
                   />
-                  <span
-                    class="workflow-port workflow-port-out workflow-port-success"
-                    :class="{'is-connectable': mode === 'edit'}"
-                    :title="t('filePreview.workflowPortSuccessTitle')"
-                    aria-hidden="true"
-                    @pointerdown.stop="startConnect($event, node.templateNodeId, 'success')"
-                    @pointermove="moveConnect"
-                    @pointerup="endConnect"
-                    @pointercancel="endConnect"
-                  />
-                  <span
-                    class="workflow-port workflow-port-out workflow-port-failure"
-                    :class="{'is-connectable': mode === 'edit'}"
-                    :title="t('filePreview.workflowPortFailTitle')"
-                    aria-hidden="true"
-                    @pointerdown.stop="startConnect($event, node.templateNodeId, 'fail')"
-                    @pointermove="moveConnect"
-                    @pointerup="endConnect"
-                    @pointercancel="endConnect"
-                  />
-                  <header class="workflow-node-head">
-                    <span class="workflow-node-head-left">
-                      <span class="workflow-node-code">{{ nodeCode(node.templateNodeId) }}</span>
-                      <span v-if="node.isEntry" class="workflow-node-entry">{{ t('filePreview.workflowEntryBadge') }}</span>
-                      <span
-                        v-if="isNodeJudging(node.key, node.status)"
-                        class="workflow-node-judging"
-                        role="status"
-                        :title="t('filePreview.workflowStatusJudging')"
-                      >
-                        <span class="workflow-dot-matrix" aria-hidden="true">
-                          <span /><span /><span /><span />
-                        </span>
-                        <span class="workflow-node-judging-label">{{ t('filePreview.workflowStatusJudging') }}</span>
+                  <circle
+                    v-if="edge.active"
+                    class="workflow-edge-packet"
+                    :class="`is-${edge.branch}`"
+                    r="4"
+                  >
+                    <animateMotion dur="0.8s" repeatCount="indefinite" :path="edge.d" />
+                  </circle>
+                </g>
+                <path
+                  v-if="draftEdgePath"
+                  class="workflow-edge-draft"
+                  :class="`is-${connectState?.branch === 'fail' ? 'fail' : 'success'}`"
+                  :d="draftEdgePath"
+                />
+              </svg>
+              <article
+                v-for="node in graphNodes"
+                :key="node.key"
+                role="button"
+                tabindex="0"
+                class="workflow-node"
+                :class="cardClass(node)"
+                :style="cardStyle(node)"
+                :aria-pressed="isSelected(node.key)"
+                @click="selectNode(node.key)"
+                @keydown.enter.self="selectNode(node.key)"
+                @pointerdown="startDrag($event, node.key)"
+                @pointermove="moveDrag"
+                @pointerup="endDrag"
+                @pointercancel="endDrag"
+              >
+                <span v-if="node.status === 'RUNNING'" class="workflow-node-sweep" aria-hidden="true" />
+                <span
+                  class="workflow-port workflow-port-in"
+                  :title="t('filePreview.workflowPortInTitle')"
+                  aria-hidden="true"
+                />
+                <span
+                  class="workflow-port workflow-port-out workflow-port-success"
+                  :class="{'is-connectable': mode === 'edit'}"
+                  :title="t('filePreview.workflowPortSuccessTitle')"
+                  aria-hidden="true"
+                  @pointerdown.stop="startConnect($event, node.templateNodeId, 'success')"
+                  @pointermove="moveConnect"
+                  @pointerup="endConnect"
+                  @pointercancel="endConnect"
+                />
+                <span
+                  class="workflow-port workflow-port-out workflow-port-failure"
+                  :class="{'is-connectable': mode === 'edit'}"
+                  :title="t('filePreview.workflowPortFailTitle')"
+                  aria-hidden="true"
+                  @pointerdown.stop="startConnect($event, node.templateNodeId, 'fail')"
+                  @pointermove="moveConnect"
+                  @pointerup="endConnect"
+                  @pointercancel="endConnect"
+                />
+                <header class="workflow-node-head">
+                  <span class="workflow-node-head-left">
+                    <span class="workflow-node-code">{{ nodeCode(node.templateNodeId) }}</span>
+                    <span v-if="node.isEntry" class="workflow-node-entry">{{ t('filePreview.workflowEntryBadge') }}</span>
+                    <span
+                      v-if="isNodeJudging(node.key, node.status)"
+                      class="workflow-node-judging"
+                      role="status"
+                      :title="t('filePreview.workflowStatusJudging')"
+                    >
+                      <span class="workflow-dot-matrix" aria-hidden="true">
+                        <span /><span /><span /><span />
                       </span>
-                      <span v-else-if="node.status" class="workflow-node-dot" aria-hidden="true" />
+                      <span class="workflow-node-judging-label">{{ t('filePreview.workflowStatusJudging') }}</span>
                     </span>
-                    <span class="workflow-node-agent">
-                      <WorkflowAgentAvatar
-                        v-if="node.agentName"
-                        :name="node.agentName"
-                        :avatar="agentAvatarOf(node.agentName)"
-                      />
-                      <span class="workflow-agent-name">{{ node.agentName || t('filePreview.workflowAgentUnset') }}</span>
-                    </span>
-                  </header>
-                  <div class="workflow-node-body">
-                    <p class="workflow-node-title">{{ node.title }}</p>
-                    <p class="workflow-node-task">{{ node.task || t('filePreview.workflowNodeTaskPlaceholder') }}</p>
-                  </div>
-                </article>
-              </div>
+                    <span v-else-if="node.status" class="workflow-node-dot" aria-hidden="true" />
+                  </span>
+                  <span class="workflow-node-agent">
+                    <WorkflowAgentAvatar
+                      v-if="node.agentName"
+                      :name="node.agentName"
+                      :avatar="agentAvatarOf(node.agentName)"
+                    />
+                    <span class="workflow-agent-name">{{ node.agentName || t('filePreview.workflowAgentUnset') }}</span>
+                  </span>
+                </header>
+                <div class="workflow-node-body">
+                  <p class="workflow-node-title">{{ node.title }}</p>
+                  <p class="workflow-node-task">{{ node.task || t('filePreview.workflowNodeTaskPlaceholder') }}</p>
+                </div>
+              </article>
             </div>
           </div>
 
@@ -1612,20 +1705,25 @@ watch(() => props.sessionId, () => {
   background: var(--lx-canvas-subtle, var(--file-bg));
 }
 
-.workflow-canvas-scroll {
+.workflow-canvas-viewport {
+  position: relative;
   flex: 1 1 0%;
   min-height: 0;
-  overflow: auto;
-  background-image: radial-gradient(var(--lx-border-strong, var(--file-line)) 1.1px, transparent 1.1px);
-  background-size: 20px 20px;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  background-image: radial-gradient(var(--lx-border-strong, var(--file-line)) var(--wf-dot, 1.1px), transparent var(--wf-dot, 1.1px));
+  background-repeat: repeat;
 }
 
-.workflow-canvas-sizer {
-  margin: 0 auto;
+.workflow-canvas-viewport:active {
+  cursor: grabbing;
 }
 
 .workflow-canvas {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
   transform-origin: 0 0;
 }
 
