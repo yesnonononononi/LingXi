@@ -11,7 +11,7 @@ import {messages} from '../src/i18n/messages';
 import type {ChatMessage, ChatSession, SessionVO, WorkspaceVO} from '../src/types/chat';
 
 const session = (id: string, extra: Partial<ChatSession> = {}): ChatSession => ({
-  id, title: id, createdAt: 0, updatedAt: 0, modelId: '', activeTools: [], messages: [], ...extra
+  id, title: id, createdAt: 0, lastActivityAt: 0, modelId: '', activeTools: [], messages: [], ...extra
 });
 
 const workspace = (id: number): WorkspaceVO => ({id, name: `工作区-${id}`, workDir: `D:/ws/${id}`} as WorkspaceVO);

@@ -15,7 +15,7 @@ const next = '9007199254740993';
 test('真实 HTTP 重试经业务落库生成的事件，可回放为唯一成功正文和权威用量', () => {
   const frames = JSON.parse(readFileSync(new URL('./fixtures/modelRetryFrames.json', import.meta.url), 'utf8')) as AgentEvent[];
   const first = frames.find(frame => frame.type === 'EXECUTION_STARTED')!;
-  const root: ChatSession = { id: first.metaData!.sessionId!, title: '回放', createdAt: 0, updatedAt: 0,
+  const root: ChatSession = { id: first.metaData!.sessionId!, title: '回放', createdAt: 0, lastActivityAt: 0,
     modelId: '7', activeTools: [], messages: [] };
   const router = new StreamSessionRouter();
   router.bindRootSession(root);
@@ -41,7 +41,7 @@ test('真实 HTTP 重试经业务落库生成的事件，可回放为唯一成�
 });
 
 test('子会话重试按事件归属路由，不改变根会话的运行状态', () => {
-  const root: ChatSession = { id: '7', title: '主会话', createdAt: 0, updatedAt: 0, modelId: '1',
+  const root: ChatSession = { id: '7', title: '主会话', createdAt: 0, lastActivityAt: 0, modelId: '1',
     activeTools: [], messages: [], subSessions: [{ id: '8', rootSessionId: '7', name: '成员', messages: [] }] };
   const router = new StreamSessionRouter();
   router.bindRootSession(root);

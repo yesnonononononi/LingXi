@@ -7,7 +7,7 @@
  * 时间标签整体不渲染、也不占位，让状态点贴行尾。判据与状态点同源
  * （{@link resolveSessionIndicator}），不另立一套「有状态」判断。</p>
  *
- * <p><b>读数为什么需要时钟</b>：`updatedAt` 是不变的 props，靠 {@link useSessionAgeClock}
+ * <p><b>读数为什么需要时钟</b>：`lastActivityAt` 是不变的 props，靠 {@link useSessionAgeClock}
  * 驱动才能从「5分钟」走到「6分钟」。</p>
  */
 import { computed } from 'vue';
@@ -17,7 +17,7 @@ import { formatSessionAge } from '../../utils/sessionAge';
 import { useSessionAgeClock } from '../../composables/useSessionAgeClock';
 
 const props = defineProps<{
-  session: Pick<ChatSession, 'updatedAt' | 'isRead' | 'renderStatus' | 'subSessions'>;
+  session: Pick<ChatSession, 'lastActivityAt' | 'isRead' | 'renderStatus' | 'subSessions'>;
   /** 是否当前打开的会话：与状态指示同一口径（打开中的会话不算未读）。 */
   active?: boolean;
 }>();
@@ -27,7 +27,7 @@ const clock = useSessionAgeClock();
 /** 时间缺失、或这一行要显示状态点时为空 —— 空则整块不渲染。 */
 const label = computed(() => {
   if (resolveSessionIndicator(props.session, props.active === true) !== null) return null;
-  return formatSessionAge(props.session.updatedAt, clock.value);
+  return formatSessionAge(props.session.lastActivityAt, clock.value);
 });
 </script>
 

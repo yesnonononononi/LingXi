@@ -20,7 +20,7 @@ const SESSION_ID = '2107364703088017408';
 const TURN_ID = '2107364703113183232';
 
 function createSession(messages: ChatMessage[] = []): ChatSession {
-  return { id: SESSION_ID, title: '诊断会话', createdAt: 0, updatedAt: 0, modelId: '', activeTools: [], messages, runStatus: 'RUNNING' };
+  return { id: SESSION_ID, title: '诊断会话', createdAt: 0, lastActivityAt: 0, modelId: '', activeTools: [], messages, runStatus: 'RUNNING' };
 }
 
 /** 一轮的块视图：57 段思考 + 59 个工具（第 8、9 轮各 2 个），与旧 fixture 的能力面一致。 */

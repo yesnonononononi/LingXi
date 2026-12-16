@@ -16,7 +16,7 @@ test('useSessionGrouping 过滤掉定时任务审计会话', () => {
       id: '1',
       title: '普通对话',
       createdAt: 1,
-      updatedAt: 1,
+      lastActivityAt: 1,
       modelId: '',
       activeTools: [],
       messages: [],
@@ -26,7 +26,7 @@ test('useSessionGrouping 过滤掉定时任务审计会话', () => {
       id: '2',
       title: '[定时] 巡检',
       createdAt: 2,
-      updatedAt: 2,
+      lastActivityAt: 2,
       modelId: '',
       activeTools: [],
       messages: [],
@@ -48,11 +48,11 @@ test('useSessionGrouping 过滤掉定时任务审计会话', () => {
 test('正在打开的审计会话必须留在侧栏，否则用户点进去就找不到自己看的那条', () => {
   const sessions = ref<ChatSession[]>([
     {
-      id: '1', title: '普通对话', createdAt: 1, updatedAt: 1, modelId: '', activeTools: [], messages: [],
+      id: '1', title: '普通对话', createdAt: 1, lastActivityAt: 1, modelId: '', activeTools: [], messages: [],
       source: 'USER',
     },
     {
-      id: '2', title: '[定时] 巡检', createdAt: 2, updatedAt: 2, modelId: '', activeTools: [], messages: [],
+      id: '2', title: '[定时] 巡检', createdAt: 2, lastActivityAt: 2, modelId: '', activeTools: [], messages: [],
       source: 'SCHEDULED', scheduledTaskId: '99',
     },
   ]);
@@ -71,11 +71,11 @@ test('正在打开的审计会话必须留在侧栏，否则用户点进去就�
 test('侧栏聊天会话不进主列表：它只能从来源会话的入口找回', () => {
   const sessions = ref<ChatSession[]>([
     {
-      id: '1', title: '主会话', createdAt: 1, updatedAt: 1, modelId: '', activeTools: [], messages: [],
+      id: '1', title: '主会话', createdAt: 1, lastActivityAt: 1, modelId: '', activeTools: [], messages: [],
       source: 'USER',
     },
     {
-      id: '2', title: '主会话 · 旁路', createdAt: 2, updatedAt: 2, modelId: '', activeTools: [], messages: [],
+      id: '2', title: '主会话 · 旁路', createdAt: 2, lastActivityAt: 2, modelId: '', activeTools: [], messages: [],
       source: 'SIDE',
     },
   ]);

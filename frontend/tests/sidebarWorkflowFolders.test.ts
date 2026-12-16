@@ -34,7 +34,7 @@ const makeSession = (
     id,
     title,
     createdAt: 1,
-    updatedAt: 1,
+    lastActivityAt: 1,
     modelId: '',
     activeTools: [],
     messages: [],

@@ -21,7 +21,7 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
     void updateRead(Session session);
 
     /**
-     * 只翻转置顶状态：不改 {@code update_time}，版本自增 +1 供前端帧序比较。
+     * 只翻转置顶状态：版本自增 +1 供前端帧序比较。
      *
      * <p>与 {@code updateRead} 同理走单语句条件更新，不参与聚合 {@code updateById}：
      * 否则旁路写会拿旧快照把刚 pin 的行覆盖回去。</p>
@@ -54,8 +54,8 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
      * 且条件里已含「还是草稿」（{@code draft_key IS NOT NULL}）与「名字仍是自动生成的」
      * （{@code name_auto = TRUE}），所以重发、非首轮天然幂等跳过，不需要先读一次再判断。</p>
      *
-     * <p>{@code update_time} 故意不显式赋值：列上的 ON UPDATE 会刷新它，
-     * 首条消息把会话顶到列表顶部是正确行为。</p>
+     * <p>列表位置靠 {@code last_activity_time}，它由消息落库推进（首条消息的 appendUser 就在同一事务里），
+     * 本语句不必碰时间列：{@code update_time} 的刷新只是行写入的常规语义。</p>
      *
      * <p><b>{@code name_auto} 谓词只是护栏，不是清标记的条件</b>：清标记必须无条件发生
      * （首条消息落库即转正），用户改过名或无正文的情况由 {@link #releaseDraftKey} 负责。
@@ -84,7 +84,7 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
      * （转正时 {@link #promoteDraft} 才是改名的权威入口），{@code name_auto = TRUE} 挡掉
      * 「用户在命名回来之前手动改了名」——名字一旦归用户所有，任何自动写入都必须落空。</p>
      *
-     * <p>{@code update_time} 显式赋成自己：改名不该改变会话在列表中的位置。</p>
+     * <p>改名不是会话活动：本语句不碰 {@code last_activity_time}，会话在列表中的位置不变。</p>
      *
      * @param sessionId 会话 id
      * @param name      新名字（已由 {@code SessionNameRules} 清洗截断）

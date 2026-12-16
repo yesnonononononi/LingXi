@@ -147,8 +147,9 @@ class SessionViewRunStatusTest {
     void unifiedViewPreservesTreeFieldsAndStringIds() {
         long sessionId = 9007199254740993L;
         Instant updatedAt = Instant.parse("2026-09-28T12:00:00Z");
+        Instant lastActivityAt = Instant.parse("2026-09-27T08:30:00Z");
         Session session = newSession(sessionId).toBuilder()
-                .updateTime(updatedAt).workspaceId(7L).teamId(8L).build();
+                .updateTime(updatedAt).lastActivityTime(lastActivityAt).workspaceId(7L).teamId(8L).build();
         when(aggregate.sessionTree(sessionId)).thenReturn(
                 new SessionAggregateService.SessionTree(sessionId, List.of(session)));
         when(aggregate.requireOwned(sessionId)).thenReturn(session);
@@ -163,6 +164,8 @@ class SessionViewRunStatusTest {
 
         assertEquals(updatedAt, node.getUpdateTime());
         assertEquals(updatedAt, detail.getUpdateTime());
+        assertEquals(lastActivityAt, node.getLastActivityTime(), "会话树必须透出最后活动时间，不能拿 updateTime 顶替");
+        assertEquals(lastActivityAt, detail.getLastActivityTime());
         assertTrue(treeJson.get("id").isTextual());
         assertEquals(Long.toString(sessionId), treeJson.get("id").asText());
         assertEquals("0", treeJson.get("rootSessionId").asText());

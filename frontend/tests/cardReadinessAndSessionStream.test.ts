@@ -337,7 +337,7 @@ test('B-wiring. 打开会话 → useChatView 自动订阅会话级事件流（�
   // 打开一个已落库会话：发送不再自带流，会话级流是唯一实时通道，必须自动订阅
   view.localSessions.value = [{
     id: SID, title: '会话', messages: [], runStatus: 'IDLE', lastOutcome: null,
-    activeTools: [], modelId: '', createdAt: 0, updatedAt: 0
+    activeTools: [], modelId: '', createdAt: 0, lastActivityAt: 0
   }];
   view.localActiveId.value = SID;
 
@@ -383,7 +383,7 @@ test('B2. 受理被拒 → 回读权威状态纠正 runStatus，不得卡在生�
 
   view.localSessions.value = [{
     id: SID, title: '会话', messages: [], runStatus: 'IDLE', lastOutcome: null,
-    activeTools: [], modelId: '', createdAt: 0, updatedAt: 0
+    activeTools: [], modelId: '', createdAt: 0, lastActivityAt: 0
   }];
   view.localActiveId.value = SID;
   for (let i = 0; i < 10 && view.streamHealthState.value !== 'READY'; i++) await tick();

@@ -186,7 +186,7 @@ test('1b. ★ 子会话场景：订阅键必须是 rootSessionId（子会话 id 
   assert.notEqual(SUB, ROOT, '本用例的前提：子会话 id 与根 id 不同');
   // 当前看的会话是子会话：自身 id = SUB，根在 rootSessionId 上
   view.localSessions.value = [{
-    id: SUB, rootSessionId: ROOT, title: '子会话', messages: [], createdAt: 0, updatedAt: 0,
+    id: SUB, rootSessionId: ROOT, title: '子会话', messages: [], createdAt: 0, lastActivityAt: 0,
     modelId: '', activeTools: [], runStatus: 'IDLE',
   }];
   view.localActiveId.value = SUB;
@@ -243,7 +243,7 @@ test('1c. ★ 根会话场景：rootSessionId 为 "0" 时订阅键必须是会�
   // 若把 "0" 当连接键，会请求 /a/completion/0/events → 后端 resolveRootSessionId(0) 抛
   // IllegalStateException("Unknown session: 0") → HTTP 500「系统繁忙，请稍后再试」。
   view.localSessions.value = [{
-    id: ROOT, rootSessionId: '0', title: '根会话', messages: [], createdAt: 0, updatedAt: 0,
+    id: ROOT, rootSessionId: '0', title: '根会话', messages: [], createdAt: 0, lastActivityAt: 0,
     modelId: '', activeTools: [], runStatus: 'IDLE',
   }];
   view.localActiveId.value = ROOT;
@@ -580,7 +580,7 @@ test('4. isSubmitting 在受理 POST 未返回期间为 true（禁重复点击�
   };
 
   const session = ref<ChatSession>({
-    id: ROOT, title: '会话', createdAt: 0, updatedAt: 0, modelId: '', activeTools: [],
+    id: ROOT, title: '会话', createdAt: 0, lastActivityAt: 0, modelId: '', activeTools: [],
     messages: [], runStatus: 'IDLE',
   });
   let streamReady = true;
@@ -630,7 +630,7 @@ test('4b. 订阅不就绪时先重挂再重试；仍不就绪则显式失败（�
   };
 
   const session = ref<ChatSession>({
-    id: ROOT, title: '会话', createdAt: 0, updatedAt: 0, modelId: '', activeTools: [],
+    id: ROOT, title: '会话', createdAt: 0, lastActivityAt: 0, modelId: '', activeTools: [],
     messages: [], runStatus: 'IDLE',
   });
   const sending = useChatSending({
@@ -654,7 +654,7 @@ test('4b. 订阅不就绪时先重挂再重试；仍不就绪则显式失败（�
 test('活跃会话接受待发送回执且保持原运行状态', async t => {
   setActivePinia(createPinia());
   const session = ref<ChatSession>({
-    id: ROOT, title: '当前会话', messages: [], createdAt: 0, updatedAt: 0,
+    id: ROOT, title: '当前会话', messages: [], createdAt: 0, lastActivityAt: 0,
     modelId: '', activeTools: [], runStatus: 'SUSPENDED',
   });
   const accept = t.mock.method(AgentAPI, 'acceptCommand', async () => ({
@@ -840,8 +840,8 @@ test('5h. ★ 视图缺 userMessage 时不伪造用户气泡，只投影助手�
 test('6. 切换会话前发起的旧回查响应必须被版本控制丢弃', async () => {
   setActivePinia(createPinia());
   const localSessions = ref<ChatSession[]>([
-    { id: ROOT, title: 'A', createdAt: 0, updatedAt: 0, modelId: '', activeTools: [], messages: [] },
-    { id: SUB, title: 'B', createdAt: 0, updatedAt: 0, modelId: '', activeTools: [], messages: [] },
+    { id: ROOT, title: 'A', createdAt: 0, lastActivityAt: 0, modelId: '', activeTools: [], messages: [] },
+    { id: SUB, title: 'B', createdAt: 0, lastActivityAt: 0, modelId: '', activeTools: [], messages: [] },
   ]);
   const currentActiveSession = computed(() => localSessions.value[0]);
 
@@ -964,7 +964,7 @@ test('7. 生命周期事件与权威回查共同保持正确的运行状态', as
   await tick();
 
   view.localSessions.value = [{
-    id: ROOT, title: '会话', messages: [], createdAt: 0, updatedAt: 0,
+    id: ROOT, title: '会话', messages: [], createdAt: 0, lastActivityAt: 0,
     modelId: '', activeTools: [], runStatus: 'IDLE',
   }];
   view.localActiveId.value = ROOT;

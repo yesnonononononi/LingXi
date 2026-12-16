@@ -42,7 +42,7 @@ export function useDraftSession(options: DraftSessionOptions) {
     id: String(vo.id),
     title: vo.name?.trim() || t('session.newConversation'),
     createdAt: parseTimestampOr(vo.createTime, Date.now()),
-    updatedAt: parseTimestampOr(vo.updateTime ?? vo.createTime, Date.now()),
+    lastActivityAt: parseTimestampOr(vo.lastActivityTime ?? vo.createTime, Date.now()),
     modelId: vo.agentId ?? '',
     activeTools: [],
     messages: [],

@@ -414,7 +414,7 @@ test('QA-6 边界：选中历史会话后再发送——仍实时渲染', async 
   scope.run(() => { view = useChatView(); });
   // 模拟初始化已把列表灌入
   view.localSessions.value = [{
-    id: SID, title: '历史会话', messages: [], createdAt: 0, updatedAt: 0,
+    id: SID, title: '历史会话', messages: [], createdAt: 0, lastActivityAt: 0,
     modelId: '', activeTools: [], runStatus: 'IDLE',
   }];
   view.localActiveId.value = null;

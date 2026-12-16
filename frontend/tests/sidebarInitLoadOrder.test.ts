@@ -22,7 +22,7 @@ const SESSION: ChatSession = {
   title: '归属工作区的会话',
   workspaceId: '7',
   createdAt: 1,
-  updatedAt: 1,
+  lastActivityAt: 1,
   modelId: '',
   activeTools: [],
   messages: [],

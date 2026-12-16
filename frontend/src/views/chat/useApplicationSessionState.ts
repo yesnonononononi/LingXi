@@ -72,7 +72,7 @@ export function useApplicationSessionState(
           source: state.source,
           scheduledTaskId: state.scheduledTaskId ?? null,
           createdAt: parseTimestampOr(state.createTime, 0),
-          updatedAt: parseTimestampOr(state.updateTime, 0),
+          lastActivityAt: parseTimestampOr(state.lastActivityTime, 0),
           modelId: '',
           activeTools: [],
           messages: [],

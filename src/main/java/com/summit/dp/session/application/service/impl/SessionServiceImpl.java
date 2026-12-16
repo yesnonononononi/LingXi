@@ -499,6 +499,7 @@ public class SessionServiceImpl implements SessionService {
                 .branchSourceSessionId(session.getBranchSourceSessionId())
                 .sideSourceSessionId(session.getSideSourceSessionId())
                 .updateTime(session.getUpdateTime())
+                .lastActivityTime(session.getLastActivityTime())
                 .workspaceId(session.getWorkspaceId())
                 .teamId(session.getTeamId())
                 .source((session.getSource() == null ? SessionSource.USER : session.getSource()).name())

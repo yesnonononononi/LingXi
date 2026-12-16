@@ -17,7 +17,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -84,12 +83,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .setSql("version = version + 1"));
     }
 
-    /**
-     * 自动改名：一条条件语句，命中 0 行即「本次改名被忽略」，不抛异常。
-     *
-     * <p>{@code update_time = update_time} 是故意的：改名不改变会话在列表中的位置，
-     * 不这么写 H2 的 ON UPDATE 会顺手刷新时间，把一条老会话顶到最前。</p>
-     */
+    /** 自动改名：一条条件语句，命中 0 行即「本次改名被忽略」，不抛异常。 */
     @Override
     public boolean renameAuto(Long sessionId, String name) {
         if (sessionId == null || name == null || name.isBlank()) {
@@ -102,7 +96,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 // 名字仍归系统所有：用户改过名就不再覆盖。
                 .eq(SessionPO::getNameAuto, true)
                 .set(SessionPO::getName, name)
-                .setSql("version = version + 1, update_time = update_time")) == 1;
+                .setSql("version = version + 1")) == 1;
     }
 
     @Override
@@ -136,8 +130,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .eq(SessionPO::getIsRead, false)
                 .set(SessionPO::getIsRead, true)
                 // 版本自增走 SQL 表达式，避免「读出来 +1 再写回」的老快照覆盖问题
-                .setSql("version = version + 1")
-                .set(SessionPO::getUpdateTime, LocalDateTime.now());
+                .setSql("version = version + 1");
         if (expectedVersion != null) {
             wrapper.eq(SessionPO::getVersion, expectedVersion);
         }
@@ -145,17 +138,17 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     }
 
     @Override
-    public void updateRead(Session session) {        long expected = session.getVersion();
+    public void updateRead(Session session) {
+        long expected = session.getVersion();
         if (sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
                 .eq(SessionPO::getId, session.getId()).eq(SessionPO::getVersion, expected)
-                .set(SessionPO::getIsRead, session.isRead()).set(SessionPO::getVersion, expected + 1)
-                .set(SessionPO::getUpdateTime, session.getUpdateTime())) != 1) {
+                .set(SessionPO::getIsRead, session.isRead()).set(SessionPO::getVersion, expected + 1)) != 1) {
             throw new ClientException("会话状态已变化，请刷新后重试");
         }
         session.acceptPersistedVersion(expected + 1);
     }
 
-    /** 置顶只翻转 is_pinned：不动 update_time（组内次序靠它），版本自增表达「这行变了」。 */
+    /** 置顶只翻转 is_pinned：版本自增表达「这行变了」。列表位置靠 {@code last_activity_time}，不靠它。 */
     @Override
     public boolean updatePinned(Long sessionId, boolean pinned) {
         if (sessionId == null) {
@@ -164,9 +157,9 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
         return sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
                 .eq(SessionPO::getId, sessionId)
                 .set(SessionPO::getIsPinned, pinned)
-                // update_time 必须**显式赋成自己**：H2 的 ON UPDATE CURRENT_TIMESTAMP 会在这个列
-                // 没被赋值时自动刷新，pin 顺手改了时间，组内次序与 unpin 后的位置就都回不去了。
-                .setSql("version = version + 1, update_time = update_time")) == 1;
+                // update_time 会被 ON UPDATE 顺手刷新——它本就只是行写入时间，排序不再读它；
+                // 真正要保住的是 last_activity_time，它不在这一句的赋值范围里（PO 上是 NEVER）。
+                .setSql("version = version + 1")) == 1;
     }
 
     @Override
@@ -393,6 +386,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .contextMaxTokens(po.getContextMaxTokens())
                 .contextRatio(po.getContextRatio() == null ? null : po.getContextRatio().doubleValue())
                 .createTime(po.getCreateTime()).updateTime(po.getUpdateTime())
+                .lastActivityTime(po.getLastActivityTime())
                 .build();
     }
 

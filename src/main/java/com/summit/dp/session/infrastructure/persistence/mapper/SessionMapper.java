@@ -39,6 +39,10 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
      * 每工作空间至多一条，列表里常驻一条「新会话」既占位又误导。首条消息受理时 {@code draft_key}
      * 被置 NULL，它自然成为普通会话出现在列表里 —— 所以判据只认 {@code draft_key}，
      * 不能看名字（用户能把草稿改名）也不能看 {@code name_auto}（改名后仍是草稿）。</p>
+     *
+     * <p><b>组内次序按 {@code last_activity_time}，不按 {@code update_time}</b>：后者是行写入时间，
+     * 点开一条未读会话、置顶、改名都会刷新它，而且后续轮次写消息却不动 session 行——
+     * 拿它排就会把「刚被点开的旧会话」顶到最前，同时让「一直在聊的会话」沉淀在下面。</p>
      */
     @Select("SELECT s.* FROM session s WHERE s.root_session_id = #{root} AND s.draft_key IS NULL"
             + " AND s.source NOT IN (" + HIDDEN_SOURCES + ")"
@@ -47,7 +51,7 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
             + " AND e.status IN (" + ExecutionStatusCodes.CREATED + "," + ExecutionStatusCodes.RUNNING
             + "," + ExecutionStatusCodes.SUSPENDED + ") ORDER BY e.id DESC LIMIT 1)"
             + " IN (" + ExecutionStatusCodes.CREATED + "," + ExecutionStatusCodes.RUNNING + ") THEN 0 ELSE 1 END,"
-            + " s.update_time DESC, s.id DESC LIMIT #{size} OFFSET #{offset}")
+            + " s.last_activity_time DESC, s.id DESC LIMIT #{size} OFFSET #{offset}")
     List<SessionPO> selectRootPage(@Param("root") long rootSessionId, @Param("offset") long offset,
                                    @Param("size") long size);
 

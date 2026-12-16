@@ -103,7 +103,20 @@ public class SessionPO {
     /** {@code context_token_count / context_max_tokens}，可能大于 1（超限）；NULL=尚未采集。 */
     private BigDecimal contextRatio;
     private Instant createTime;
+    /** 行最近一次写入的时间（技术时间戳：已读/置顶/改名/用量回写都会刷新），不参与排序。 */
     private Instant updateTime;
+    /**
+     * 最后活动时间：真实会话活动（消息落库）的时刻，侧栏排序与「多久没动过」标签的唯一口径。
+     *
+     * <p><b>必须 NEVER</b>：整行 {@code updateById}（改名、上下文用量回写）拿着读出来的旧快照，
+     * 会把刚被消息推进的值写回旧值 —— 表现为「刚聊完的会话又沉回老位置」。
+     * 它唯一的写入口是消息落库那条单语句（见 {@code SessionMessageRepositoryImpl#appendAll}）。</p>
+     *
+     * <p>列上没有 {@code ON UPDATE}：同表 {@code update_time} 一被任何旁路写刷新，
+     * 跟着刷的这列立刻就被置顶、已读污染回原样。</p>
+     */
+    @TableField(value = "last_activity_time", updateStrategy = FieldStrategy.NEVER)
+    private Instant lastActivityTime;
 
 
 }

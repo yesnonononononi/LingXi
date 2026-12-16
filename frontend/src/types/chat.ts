@@ -337,7 +337,8 @@ export interface ChatSession {
   invalidatedTurnIds?: Set<string>;
   title: string;
   createdAt: number;
-  updatedAt: number;
+  /** 最后活动时间（毫秒）：取后端 {@code lastActivityTime}，侧栏「多久没动过」标签的口径。 */
+  lastActivityAt: number;
   modelId: string | number;          // 绑定的模型配置
   activeTools: string[];             // 开启的工具列表
   messages: ChatMessage[];
@@ -789,7 +790,14 @@ export interface SessionVO {
   /** 侧栏聊天依附的来源会话 id；缺省表示不是侧栏会话。 */
   sideSourceSessionId?: number | string | null;
   createTime?: string | number;
+  /** 行最近一次写入的时间（技术时间戳）：已读、置顶、改名都会刷它，不能当时长读数。 */
   updateTime?: string | number;
+  /**
+   * 会话最后活动时间：真实会话活动（消息落库）的时刻。
+   *
+   * <p>侧栏排序与「多久没动过」标签的口径；已读、置顶、改名、上下文用量回写都不推进它。</p>
+   */
+  lastActivityTime?: string | number;
   /** 仅树查询返回消息条数；缺失表示未查询。 */
   messageCount?: number;
   teamId?: string | null;

@@ -104,7 +104,7 @@ export function useChatHistory(options: ChatHistoryOptions) {
             workspaceId: tree.root.workspaceId,
             isDraft: tree.root.isDraft === true,
             createdAt: tree.root.createTime ? new Date(tree.root.createTime).getTime() : Date.now(),
-            updatedAt: tree.root.updateTime ? new Date(tree.root.updateTime).getTime() : Date.now(),
+            lastActivityAt: tree.root.lastActivityTime ? new Date(tree.root.lastActivityTime).getTime() : Date.now(),
             modelId: '',
             activeTools: [],
           };

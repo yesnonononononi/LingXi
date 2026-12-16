@@ -33,7 +33,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const original: ChatMessage = { id: 'display-user-1', serverMessageId: '9007199254740993',
   role: 'user', turnId: '101', content: '原问题', timestamp: 1, imageUrls: ['data:image/png;base64,cHJvYmU='] };
 function session(): ChatSession {
-  return { id: '500', title: '验证会话', modelId: '7', createdAt: 1, updatedAt: 1, activeTools: [], runStatus: 'IDLE',
+  return { id: '500', title: '验证会话', modelId: '7', createdAt: 1, lastActivityAt: 1, activeTools: [], runStatus: 'IDLE',
     messages: [{ ...original }, { id: 'answer-1', role: 'assistant', turnId: '101', content: '旧回答', timestamp: 2 },
       { id: 'user-2', role: 'user', turnId: '102', content: '后续问题', timestamp: 3 }],
     turns: {}, turnViews: {} };
