@@ -17,7 +17,7 @@ export const INPUT_PORT_Y = 60;
 export const SUCCESS_PORT_Y = 48;
 export const FAIL_PORT_Y = 88;
 
-/** 画布世界在最远元素之外留出的空白（px）。 */
+/** 包围盒在内容之外留出的空白（px）。 */
 const CANVAS_MARGIN = 72;
 
 /** 新增节点按三列排开，给水平正交连线与底部回环槽道留出空间。 */
@@ -46,8 +46,10 @@ export interface WorkflowGraphEdge {
   backward: boolean;
 }
 
-/** 画布世界的宽高（px）。 */
-export interface WorkflowGraphSize {
+/** 画布内容包围盒（px）：minX/minY 是世界坐标里的左上角，宽高含两侧留白。 */
+export interface WorkflowGraphBounds {
+  minX: number;
+  minY: number;
   width: number;
   height: number;
 }
@@ -68,19 +70,26 @@ export function placeWorkflowNode(index: number): {posX: number; posY: number} {
 }
 
 /**
- * 画布世界尺寸：同时包住节点卡片与绕底回环槽道。
+ * 画布内容的包围盒：同时包住节点卡片与绕底回环槽道。
+ *
+ * <p>世界坐标没有下界，节点可以被拖到原点左上方，所以包围盒参与负向极值，
+ * 平移归位才能把整张图算进去。</p>
  *
  * @param nodes 当前画布节点
  * @param edges 当前画布连线（可选）
- * @returns 宽高（px）
+ * @returns 包围盒（px）
  */
 export function measureWorkflowGraph(
   nodes: readonly WorkflowGraphNode[],
   edges: readonly WorkflowGraphEdge[] = [],
-): WorkflowGraphSize {
+): WorkflowGraphBounds {
+  let left = 0;
+  let top = 0;
   let right = 0;
   let bottom = 0;
   for (const node of nodes) {
+    left = Math.min(left, node.posX);
+    top = Math.min(top, node.posY);
     right = Math.max(right, node.posX + WORKFLOW_NODE_WIDTH);
     bottom = Math.max(bottom, node.posY + WORKFLOW_NODE_HEIGHT);
   }
@@ -88,7 +97,12 @@ export function measureWorkflowGraph(
     right = Math.max(right, edge.labelX + 36);
     bottom = Math.max(bottom, edge.labelY + 24);
   }
-  return {width: right + CANVAS_MARGIN, height: bottom + CANVAS_MARGIN};
+  return {
+    minX: left - CANVAS_MARGIN,
+    minY: top - CANVAS_MARGIN,
+    width: right - left + CANVAS_MARGIN * 2,
+    height: bottom - top + CANVAS_MARGIN * 2,
+  };
 }
 
 /**

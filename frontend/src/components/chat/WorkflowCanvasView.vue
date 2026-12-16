@@ -283,7 +283,7 @@ const runGraphNodes = computed<WorkflowGraphNode[]>(() =>
 
 const graphNodes = computed<WorkflowGraphNode[]>(() => (mode.value === 'edit' ? editGraphNodes.value : runGraphNodes.value));
 const graphEdges = computed(() => buildWorkflowEdges(graphNodes.value));
-const graphSize = computed(() => measureWorkflowGraph(graphNodes.value, graphEdges.value));
+const graphBounds = computed(() => measureWorkflowGraph(graphNodes.value, graphEdges.value));
 
 /* ---------------- 画布视口（无限平移 / 缩放 / 自动整理） ---------------- */
 
@@ -340,15 +340,15 @@ const zoomOut = (): void => {
 /** 把整张图挪回视口正中：首次出现、切模板 / 切模式与「适应画布」共用这一条。 */
 const centerCanvas = (): void => {
   const viewport = viewportEl.value;
-  const {width, height} = graphSize.value;
+  const {minX, minY, width, height} = graphBounds.value;
   if (!viewport || width <= 0 || height <= 0) return;
-  panX.value = Math.round((viewport.clientWidth - width * zoom.value) / 2);
-  panY.value = Math.round((viewport.clientHeight - height * zoom.value) / 2);
+  panX.value = Math.round((viewport.clientWidth - width * zoom.value) / 2 - minX * zoom.value);
+  panY.value = Math.round((viewport.clientHeight - height * zoom.value) / 2 - minY * zoom.value);
 };
 
 const fitCanvas = (): void => {
   const viewport = viewportEl.value;
-  const {width, height} = graphSize.value;
+  const {width, height} = graphBounds.value;
   if (!viewport || width <= 0 || height <= 0) return;
   viewPinned = true;
   applyZoom(Math.min((viewport.clientWidth - 32) / width, (viewport.clientHeight - 32) / height, 1));
@@ -442,8 +442,8 @@ const viewportStyle = computed<CSSProperties>(() => ({
 }));
 
 const canvasStyle = computed<CSSProperties>(() => ({
-  width: `${graphSize.value.width}px`,
-  height: `${graphSize.value.height}px`,
+  width: `${graphBounds.value.width}px`,
+  height: `${graphBounds.value.height}px`,
   transform: `translate(${panX.value}px, ${panY.value}px) scale(${zoom.value})`,
 }));
 
@@ -511,8 +511,8 @@ const moveDrag = (event: PointerEvent): void => {
   if (!state) return;
   const node = draftNodes.value.find(item => item.id === state.nodeId);
   if (!node) return;
-  node.posX = Math.max(0, Math.round(state.originX + (event.clientX - state.startX) / zoom.value));
-  node.posY = Math.max(0, Math.round(state.originY + (event.clientY - state.startY) / zoom.value));
+  node.posX = Math.round(state.originX + (event.clientX - state.startX) / zoom.value);
+  node.posY = Math.round(state.originY + (event.clientY - state.startY) / zoom.value);
 };
 
 const endDrag = (event: PointerEvent): void => {
@@ -1105,7 +1105,7 @@ watch([() => props.workflowId, mode], () => {
 
 // 图尺寸变化（首次加载、新增节点、自动整理）：用户没自己动过视口就重新回中
 watch(
-  () => `${graphSize.value.width}x${graphSize.value.height}`,
+  () => `${graphBounds.value.width}x${graphBounds.value.height}`,
   () => {
     if (viewPinned) return;
     void nextTick(centerCanvas);
@@ -1272,7 +1272,7 @@ watch(
             @pointercancel="endPan"
           >
             <div ref="canvasEl" class="workflow-canvas" :style="canvasStyle">
-              <svg class="workflow-edges" :width="graphSize.width" :height="graphSize.height" aria-hidden="true">
+              <svg class="workflow-edges" :width="graphBounds.width" :height="graphBounds.height" aria-hidden="true">
                 <defs>
                   <marker id="wf-arrow-success" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
                     <polygon points="0 0, 8 3, 0 6" class="workflow-arrow-success" />
