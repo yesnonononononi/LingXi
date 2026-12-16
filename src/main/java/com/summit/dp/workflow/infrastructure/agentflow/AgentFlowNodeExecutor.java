@@ -8,6 +8,7 @@ import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.agentflow.application.vo.WorkflowNodeRunVO;
 import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
+import com.summit.dp.shared.vo.block.ToolSurface;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
 import com.summit.dp.workflow.application.chat.SessionContextEntity;
 import com.summit.dp.workflow.infrastructure.harness.agent.SubAgent;
@@ -163,7 +164,7 @@ public class AgentFlowNodeExecutor {
         if (reply == null) {
             return null;
         }
-        boolean endedOnToolCall = reply.getToolCalls() != null && !reply.getToolCalls().isEmpty();
+        boolean endedOnToolCall = !ToolSurface.renderable(reply.getToolCalls()).isEmpty();
         return endedOnToolCall ? null : reply.text();
     }
 

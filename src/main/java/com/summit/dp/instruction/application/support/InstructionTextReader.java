@@ -6,6 +6,7 @@ import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionMessageType;
+import com.summit.dp.shared.vo.block.ToolSurface;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -42,10 +43,11 @@ public class InstructionTextReader {
     }
 
     /**
-     * 该轮最后一条「无工具调用」的 AI 正文。
+     * 该轮最后一条「没有真实工具请求」的 AI 正文。
      *
      * <p>工具循环里每次模型响应都会落一行 AI，带 toolCalls 的那些是中间态，
-     * 拿它们当正文会把工具调用参数喂给预测模型。</p>
+     * 拿它们当正文会把工具调用参数喂给预测模型；循环控制信号（{@code execution_finish}）
+     * 只表达本轮收尾，按正文取（判据见 {@link ToolSurface}）。</p>
      */
     public String finalAgentText(List<SessionMessage> messages) {
         for (int index = messages.size() - 1; index >= 0; index--) {
@@ -54,7 +56,7 @@ public class InstructionTextReader {
                 continue;
             }
             AiMessageEntity ai = parse(message.getText(), AiMessageEntity.class);
-            if (ai == null || ai.getToolCalls() != null && !ai.getToolCalls().isEmpty()) {
+            if (ai == null || !ToolSurface.renderable(ai.getToolCalls()).isEmpty()) {
                 continue;
             }
             if (ai.text() != null && !ai.text().isBlank()) {

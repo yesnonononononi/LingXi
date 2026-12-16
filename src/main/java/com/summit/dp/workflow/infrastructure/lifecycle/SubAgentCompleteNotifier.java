@@ -8,6 +8,7 @@ import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.vo.block.ToolSurface;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionStateCodec;
 import lombok.RequiredArgsConstructor;
@@ -67,9 +68,9 @@ public class SubAgentCompleteNotifier {
                     + "\n请立即评估失败影响，检查现有产物，采取修复、补做或重新委派等措施；其他仍在执行的子任务无需重复委派。";
         }
 
-        // 失败或取消时可能停在工具轮次，不能把中间回复当作最终交付。
+        // 失败或取消时可能停在工具轮次，不能把中间回复当作最终交付；循环控制信号不算工具请求。
         AiMessageEntity reply = subExecution.getAiMessage();
-        String finalText = reply == null || (reply.getToolCalls() != null && !reply.getToolCalls().isEmpty())
+        String finalText = reply == null || !ToolSurface.renderable(reply.getToolCalls()).isEmpty()
                 ? null : reply.text();
         content += finalText == null || finalText.isBlank()
                 ? "\n\n本次执行未产生最终答复。"

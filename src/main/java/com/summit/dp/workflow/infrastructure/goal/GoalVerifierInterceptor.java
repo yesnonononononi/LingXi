@@ -11,6 +11,7 @@ import com.summit.dp.goal.application.GoalService;
 import com.summit.dp.goal.application.GoalVO;
 import com.summit.dp.goal.application.GoalVerdict;
 import com.summit.dp.goal.application.GoalVerdictCommand;
+import com.summit.dp.shared.vo.block.ToolSurface;
 import com.summit.dp.workflow.infrastructure.agentflow.ReadOnlyReviewJudge;
 import com.summit.dp.workflow.infrastructure.agentflow.ReviewEvidenceCollector;
 import com.summit.dp.workflow.infrastructure.agentflow.ReviewRequest;
@@ -130,7 +131,7 @@ public class GoalVerifierInterceptor implements LoopInterceptor {
         if (reply == null) {
             return null;
         }
-        boolean endedOnToolCall = reply.getToolCalls() != null && !reply.getToolCalls().isEmpty();
+        boolean endedOnToolCall = !ToolSurface.renderable(reply.getToolCalls()).isEmpty();
         return endedOnToolCall ? null : reply.text();
     }
 

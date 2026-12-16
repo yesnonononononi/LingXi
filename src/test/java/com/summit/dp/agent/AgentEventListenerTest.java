@@ -19,6 +19,7 @@ import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionMessageType;
 import com.summit.dp.shared.vo.block.BlockOrder;
 import com.summit.dp.shared.vo.block.TextBlock;
+import com.summit.dp.shared.vo.block.ToolSurface;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.listener.agent.AgentEventListener;
@@ -341,6 +342,24 @@ class AgentEventListenerTest {
         assertEquals(9, payload.getAllValues().get(1).get("order").asInt());
         assertEquals(7, payload.getAllValues().get(0).get("requestIndex").asInt());
         assertEquals(7, payload.getAllValues().get(1).get("requestIndex").asInt());
+    }
+
+    /** 循环控制信号（execution_finish）不进呈现面：prepare / start / end 三帧一帧都不推。 */
+    @Test
+    @DisplayName("execution_finish 三帧均不推送，前端不会停在 calling")
+    void executionFinishToolFramesAreNotPublished() {
+        resolveSession();
+        Map<String, Object> metadata = Map.of("turnId", Long.toString(TURN_ID));
+
+        listener.onToolCallPrepare(ToolCallPrepareEvent.builder().executionId(EXECUTION_ID).responseId(RESPONSE_ID)
+                .agentId("agent").toolCallId("call-finish").toolName(ToolSurface.EXECUTION_FINISH).index(0)
+                .metaData(metadata).build());
+        listener.onToolCall(new ToolCallStartEvent("call-finish", EXECUTION_ID, ToolSurface.EXECUTION_FINISH,
+                "{}", RESPONSE_ID, metadata, 0));
+        listener.onToolCallOutput(new ToolCallEndEvent("call-finish", EXECUTION_ID, RESPONSE_ID,
+                ToolSurface.EXECUTION_FINISH, "{}", "Execution finished.", metadata, ToolCallStatus.COMPLETED, 0));
+
+        verifyNoInteractions(publisher);
     }
 
     @ParameterizedTest
