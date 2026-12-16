@@ -4,7 +4,7 @@
  * <p>「设置 → 远程接入」与左上角「应用 → 切换后端」菜单走同一条切换链路：
  * 写目标地址、清掉内存里的旧凭证缓存、通过主进程重载主窗口，避免两处各写一套后漂移。</p>
  */
-import {getApiBaseUrl, isDesktopApp, setApiBaseUrl} from './apiConfig';
+import {isDesktopApp, resolveBackendOrigin, setApiBaseUrl} from './apiConfig';
 import {resetApiToken} from './apiToken';
 import {reloadPage, type RemoteBackendEntry} from './platform';
 
@@ -32,7 +32,7 @@ export async function listRemoteBackends(): Promise<RemoteBackendEntry[]> {
 /** 判断某条后端记录是否为当前正在使用的后端。 */
 export function isCurrentBackend(
   entry: Pick<RemoteBackendEntry, 'baseUrl'>,
-  currentBaseUrl = getApiBaseUrl(),
+  currentBaseUrl = resolveBackendOrigin(),
 ): boolean {
   return normalizeBaseUrl(entry.baseUrl) === normalizeBaseUrl(currentBaseUrl);
 }

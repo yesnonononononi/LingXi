@@ -1,8 +1,11 @@
 /**
  * 渲染层的远程接入凭证缓存。
  *
- * <p>后端对包括回环在内的所有请求统一鉴权，因此每个请求都要带 Bearer。凭证由主进程从后端落盘的
- * `~/.lingxi/remote/desktop-token` 读出来（见 `electron/main.cjs` 的 `remote:auth-token`）。</p>
+ * <p>后端对包括回环在内的所有请求统一鉴权，因此每个请求都要带 Bearer。凭证由主进程用本机设备私钥换出
+ * （见 `electron/remote-identity.cjs`），渲染层只能经 IPC 取用。</p>
+ *
+ * <p><b>寻址用的是「后端真实 origin」而不是请求基址</b>：开发态请求走 Vite 代理，请求基址是空串，
+ * 而凭证按后端 origin 记账 —— 拿空串去查凭证必然查不到，表现就是全站 401。</p>
  *
  * <p>只缓存**成功读到**的结果：读失败不写缓存，否则后端晚于前端就绪时会被永久钉在「没有凭证」状态，
  * 只能重启应用才能恢复。</p>
@@ -14,17 +17,49 @@
  */
 
 import {shallowRef} from 'vue';
-import {getApiBaseUrl, resolveApiUrl} from './apiConfig';
+import {getApiBaseUrl, resolveApiUrl, resolveBackendOrigin} from './apiConfig';
+import type {RemoteAuthRenewal} from './platform';
+import {requestRemotePairing} from '../composables/useRemotePairing';
 
 const token = shallowRef<string | null>(null);
 let pending: Promise<string | null> | null = null;
 /** 首次启动只尝试自举一次：失败后交给 401 分支，不在每个请求上反复发握手。 */
 let bootstrapAttempted = false;
 
+/**
+ * 一次握手的失败原因：code 机器可读，message 是主进程给的说明。
+ *
+ * <p>跨 IPC 抛错会丢掉 code，失败原因因此随结果回传，「后端身份已变化」才不会被吞成笼统 401。</p>
+ */
+export interface AuthFailure {
+  code: string;
+  message: string;
+}
+
+const authFailure = shallowRef<AuthFailure | null>(null);
+
 /** 已经拿到手的凭证（同步取值，供构造请求头时使用）；未就绪返回空串。 */
 export function peekApiToken(): string {
   return token.value ?? '';
 }
+
+/** 最近一次握手失败的原因；尚未握手或刚成功时为 null。 */
+export function peekAuthFailure(): AuthFailure | null {
+  return authFailure.value;
+}
+
+/** 消费一次握手结果：成功就更新凭证并清掉失败态，失败就记下原因。 */
+function absorbRenewal(renewal: RemoteAuthRenewal | null): string | null {
+  if (renewal?.token) {
+    token.value = renewal.token;
+    authFailure.value = null;
+    return renewal.token;
+  }
+  authFailure.value = renewal?.failure ?? null;
+  token.value = null;
+  return null;
+}
+
 
 /** 取凭证；非 Electron 环境（纯浏览器调试）返回 null，由后端按匿名端点处理。 */
 export function loadApiToken(): Promise<string | null> {
@@ -35,29 +70,31 @@ export function loadApiToken(): Promise<string | null> {
     return pending;
   }
   const api = typeof window === 'undefined' ? undefined : window.electronAPI;
-  if (!api?.authToken) {
+  const readToken = api?.authToken;
+  if (!readToken) {
     return Promise.resolve(null);
   }
-  pending = Promise.resolve(api.authToken(getApiBaseUrl()))
-    .then(async (value) => {
-      if (value) {
-        token.value = value;
-        return token.value;
-      }
-      // 首次启动没有凭证：本机后端可直接用状态目录里的接入码自举，
-      // 远端后端会在此抛错（尚未接入），等待用户填写接入码。
-      if (!bootstrapAttempted && api.renewRemoteToken) {
-        bootstrapAttempted = true;
-        token.value = (await api.renewRemoteToken(getApiBaseUrl()).catch(() => null)) ?? null;
-        return token.value;
-      }
-      token.value = null;
-      return null;
-    })
-    .catch(() => null)
-    .finally(() => {
-      pending = null;
-    });
+  // 凭证按后端真实 origin 寻址：开发态请求走 Vite 代理，请求基址是空串。
+  const baseUrl = resolveBackendOrigin();
+  const renew = api?.renewRemoteToken;
+  pending = (async () => {
+    const value = await readToken(baseUrl).catch(() => null);
+    if (value) {
+      token.value = value;
+      authFailure.value = null;
+      return value;
+    }
+    // 首次启动没有凭证：本机后端可直接用状态目录里的接入码自举，
+    // 远端后端会在此报 NOT_PAIRED，等待用户填写接入码。
+    if (!bootstrapAttempted && renew) {
+      bootstrapAttempted = true;
+      return absorbRenewal(await renew(baseUrl).catch(() => null));
+    }
+    token.value = null;
+    return null;
+  })().finally(() => {
+    pending = null;
+  });
   return pending;
 }
 
@@ -80,7 +117,12 @@ export async function withAuthHeaders(headers: Record<string, string> = {}): Pro
  */
 export async function authFetch(input: string, init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {}): Promise<Response> {
   const response = await fetch(input, {...init, headers: await withAuthHeaders(init.headers ?? {})});
-  if (response.status !== 401 || !(await refreshApiToken())) {
+  if (response.status !== 401) {
+    return response;
+  }
+  if (!(await refreshApiToken())) {
+    // 自愈失败：与 axios 的 401 分支共用同一个「重新接入」弹窗
+    requestRemotePairing(peekAuthFailure()?.code ?? null);
     return response;
   }
   // 上一张响应的连接已经没用，先收掉再重发，避免连接池里堆着半开的空响应。
@@ -91,6 +133,7 @@ export async function authFetch(input: string, init: Omit<RequestInit, 'headers'
 /** 丢弃缓存；仅在后端换了凭证（密钥被重建）后由调用方显式触发。 */
 export function resetApiToken(): void {
   token.value = null;
+  authFailure.value = null;
 }
 
 /**
@@ -109,9 +152,10 @@ export async function refreshApiToken(): Promise<boolean> {
   const previous = token.value;
   resetApiToken();
   const api = typeof window === 'undefined' ? undefined : window.electronAPI;
-  if (api?.renewRemoteToken) {
+  const renew = api?.renewRemoteToken;
+  if (renew) {
     // 握手失败（未接入、后端身份变化、后端不可达）不改变结果：调用方按既有的 401 分支处理。
-    await api.renewRemoteToken(getApiBaseUrl()).catch(() => null);
+    absorbRenewal(await renew(resolveBackendOrigin()).catch(() => null));
   }
   const fresh = await loadApiToken();
   return Boolean(fresh) && fresh !== previous;

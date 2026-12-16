@@ -1,4 +1,4 @@
-import {getApiBaseUrl} from '../utils/apiConfig';
+import {resolveBackendOrigin} from '../utils/apiConfig';
 import {createLocalId} from '../utils/ids';
 import type {Disposable, PluginWorkspaceApi, WorkspaceFileWatchResult} from './types';
 
@@ -14,7 +14,7 @@ import type {Disposable, PluginWorkspaceApi, WorkspaceFileWatchResult} from './t
 export function buildPluginWorkspaceApi(): PluginWorkspaceApi {
   const handlers = new Map<string, () => void>();
   let unsubscribe: Disposable | undefined;
-  const baseUrl = (): string => getApiBaseUrl() || window.location.origin;
+  const baseUrl = (): string => resolveBackendOrigin();
 
   return {
     async writeDesignDocument(request) {

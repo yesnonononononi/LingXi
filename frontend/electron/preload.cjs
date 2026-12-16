@@ -1,6 +1,16 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+/**
+ * 当前档位的默认后端 origin（安装版 8088 / 开发版 8089），主进程是唯一真源。
+ *
+ * <p>渲染层在开发态走 Vite 代理，请求基址是空串；凭证与「当前后端」判定却按后端
+ * origin 记账，所以这个值必须在页面跑起来之前就到手，取同步通道。</p>
+ */
+const DEFAULT_BACKEND_ORIGIN = ipcRenderer.sendSync('remote:default-origin') || '';
+
 contextBridge.exposeInMainWorld('electronAPI', {
+  /** 当前档位的默认后端 origin；非桌面端不存在这个字段。 */
+  defaultBackendOrigin: DEFAULT_BACKEND_ORIGIN,
   /**
    * 选中的本地文件 → 磁盘绝对路径。
    *
@@ -15,7 +25,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
    * 返回 null 表示这台后端尚未接入或凭证已过期，调用方需区分“没接入”与“后端未起”。</p>
    */
   authToken: (baseUrl) => ipcRenderer.invoke('remote:auth-token', baseUrl),
-  /** 强制重新握手换一张凭证（核对后端指纹 -> 领挑战串 -> 用私钥签名）。*/
+  /**
+   * 强制重新握手换一张凭证（核对后端指纹 -> 领挑战串 -> 用私钥签名）。
+   *
+   * <p>返回 `{token, failure}`：跨 IPC 抛错会丢掉 `code`，渲染层就分不清「后端身份已变化」
+   * 与「尚未接入」，因此失败原因必须随结果回传。</p>
+   */
   renewRemoteToken: (baseUrl) => ipcRenderer.invoke('remote:auth-renew', baseUrl),
   /** 已知后端清单（含每台是否有可用凭证）。*/
   listRemoteBackends: () => ipcRenderer.invoke('remote:backends'),

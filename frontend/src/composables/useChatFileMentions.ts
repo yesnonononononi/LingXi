@@ -1,7 +1,7 @@
 import {computed, onBeforeUnmount, ref, watch, type ComputedRef, type Ref} from 'vue';
 import type {WorkspaceDirEntry} from '../types/filePreview';
 import type {DraftImageRef, SessionAttachmentRef} from '../services/draft';
-import {getApiBaseUrl} from '../utils/apiConfig';
+import {resolveBackendOrigin} from '../utils/apiConfig';
 import {t} from '../i18n';
 import {toast} from './useToast';
 import {composeMessageWithDocuments, type PastedDocument} from '../utils/pastedDocument';
@@ -63,7 +63,7 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   let searchGeneration = 0;
 
-  const baseUrl = (): string => (typeof window !== 'undefined' ? getApiBaseUrl() || window.location.origin : '');
+  const baseUrl = (): string => (typeof window !== 'undefined' ? resolveBackendOrigin() : '');
 
   const normalizeId = (value: string | number | null | undefined): string | undefined => {
     if (value == null) return undefined;

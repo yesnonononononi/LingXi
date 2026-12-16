@@ -802,9 +802,27 @@ ipcMain.handle('remote:auth-token', (event, baseUrl) => {
   }
 });
 
+/**
+ * 当前档位的默认后端 origin —— 凭证与「当前后端」判定的真实身份。
+ *
+ * <p>开发态渲染层的请求走 Vite 代理，请求基址是空串；凭证却按后端 origin 记账。
+ * 真源在 `backend.cjs`，这里只读，渲染层不自己拼。同步返回是因为 preload
+ * 在暴露 `electronAPI` 时就要定下这个值，而渲染层有多处同步取值。</p>
+ */
+ipcMain.on('remote:default-origin', (event) => {
+  event.returnValue = assertTrustedSender(event) ? backend.backendOrigin(app.isPackaged) : null;
+});
+
 ipcMain.handle('remote:auth-renew', async (event, baseUrl) => {
-  if (!assertTrustedSender(event)) return null;
-  return remoteIdentity.ensureToken(baseUrl);
+  if (!assertTrustedSender(event)) {
+    return { token: null, failure: { code: 'UNTRUSTED_SENDER', message: '调用方不可信' } };
+  }
+  try {
+    return { token: (await remoteIdentity.ensureToken(baseUrl)) ?? null, failure: null };
+  } catch (error) {
+    // code 必须随结果回传：跨 IPC 抛错只剩 message，渲染层就分不清「身份变化」与「尚未接入」。
+    return { token: null, failure: { code: error?.code || 'HANDSHAKE_FAILED', message: error?.message || '握手失败' } };
+  }
 });
 
 ipcMain.handle('remote:backends', (event) => {

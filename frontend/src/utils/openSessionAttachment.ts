@@ -1,4 +1,4 @@
-import {getApiBaseUrl} from './apiConfig';
+import {getApiBaseUrl, resolveBackendOrigin} from './apiConfig';
 import {authFetch} from './apiToken';
 
 export interface OpenSessionAttachmentInput {
@@ -28,7 +28,7 @@ export async function openSessionAttachment(
   const bridge = typeof window !== 'undefined' ? window.electronAPI?.openSessionAttachment : undefined;
   if (bridge) {
     try {
-      const baseUrl = getApiBaseUrl() || (typeof window !== 'undefined' ? window.location.origin : '');
+      const baseUrl = resolveBackendOrigin();
       const res = await bridge({
         sessionId: sid,
         attachmentId: input.attachmentId,

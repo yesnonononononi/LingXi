@@ -194,8 +194,20 @@ export interface RemoteBootstrapRequest {
   kind?: string;
 }
 
-export interface ElectronAPI {
+/**
+ * 一次重新握手的结论。
+ *
+ * <p>失败时 {@code code} 是机器可读原因（{@code IDENTITY_CHANGED} / {@code NOT_PAIRED} /
+ * {@code BACKEND_UNREACHABLE} …），渲染层据此给出可执行的提示，而不是笼统的 401。</p>
+ */
+export interface RemoteAuthRenewal {
+  token: string | null;
+  failure: { code: string; message: string } | null;
+}
 
+export interface ElectronAPI {
+  /** 当前档位的默认后端 origin（安装版 8088 / 开发版 8089），由主进程单点给出。 */
+  defaultBackendOrigin?: string;
   /** 选中的本地文件 → 磁盘绝对路径（Electron 32+ 已无 `File.path`）。 */
   pathForFile?: (file: File) => string;
   /**
@@ -204,8 +216,8 @@ export interface ElectronAPI {
    * <p>null 表示这台后端尚未接入或凭证已过期，不是「没有权限」。</p>
    */
   authToken?: (baseUrl: string) => Promise<string | null>;
-  /** 强制重新握手换一张凭证；未接入时抛错（code 为 NOT_PAIRED / IDENTITY_CHANGED 等）。 */
-  renewRemoteToken?: (baseUrl: string) => Promise<string | null>;
+  /** 强制重新握手换一张凭证；失败原因（NOT_PAIRED / IDENTITY_CHANGED 等）随结果回传。 */
+  renewRemoteToken?: (baseUrl: string) => Promise<RemoteAuthRenewal>;
   /** 已知后端清单。 */
   listRemoteBackends?: () => Promise<RemoteBackendEntry[]>;
   /** 用一次性接入码接入一台后端。 */

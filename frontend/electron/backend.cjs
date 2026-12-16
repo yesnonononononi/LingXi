@@ -17,8 +17,22 @@ const fs = require('fs');
 const net = require('net');
 const path = require('path');
 
-/** 安装版端口；开发版由 Vite 代理访问 8089。 */
+/** 安装版端口。 */
 const BACKEND_PORT = 8088;
+/** 开发版端口：Vite 代理目标与凭证 origin 都指向它，与安装版隔离。 */
+const DEV_BACKEND_PORT = 8089;
+
+/**
+ * 后端 origin —— 凭证与「当前后端」判定的真实身份。
+ *
+ * <p>开发态渲染层的请求走 Vite 代理（请求基址是空串），而凭证按后端 origin 记录，
+ * 因此「凭证按哪个 origin 记账」必须由这里单点给出，不能让渲染层拿请求基址去猜。</p>
+ *
+ * @param {boolean} isPackaged 是否安装版
+ */
+function backendOrigin(isPackaged) {
+  return `http://localhost:${isPackaged ? BACKEND_PORT : DEV_BACKEND_PORT}`;
+}
 /** 冷启动 = JVM + Spring 上下文 + 数据库连接池，给足 90s */
 const READY_TIMEOUT_MS = 90000;
 const READY_POLL_MS = 300;
@@ -150,7 +164,7 @@ async function start({ frontendRoot, isPackaged, executablePath, resourcesPath, 
   };
 
   const layout = resolveLayout(frontendRoot, isPackaged, resourcesPath);
-  const backendPort = isPackaged ? BACKEND_PORT : 8089;
+  const backendPort = isPackaged ? BACKEND_PORT : DEV_BACKEND_PORT;
   // 安装位置来自 Electron，不能用 JVM 的可写工作目录反推；开发态使用项目根目录。
   const applicationDirectory = process.env.LINGXI_SANDBOX_APPLICATION_DIRECTORY
     || (isPackaged ? path.dirname(executablePath) : path.resolve(frontendRoot, '..'));
@@ -303,4 +317,4 @@ async function stop() {
   ownsProcess = false;
 }
 
-module.exports = { start, stop, BACKEND_PORT };
+module.exports = { start, stop, BACKEND_PORT, DEV_BACKEND_PORT, backendOrigin };

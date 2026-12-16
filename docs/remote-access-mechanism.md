@@ -121,6 +121,14 @@ lingxi-auth-v1\n{instanceId}\n{后端签署密钥指纹}\n{deviceId}\n{challenge
 「后端身份变化」不做自动放行：客户端无法区分「我重建了」和「有人在链路上冒充」，
 所以只报错并把决定权交给用户。
 
+失败原因必须原样呈到界面（`services/interceptor.ts` 的 `describeAuthFailure`）：
+`IDENTITY_CHANGED`（弹窗里先删掉该后端旧记录，再用接入码接入）与 `NOT_PAIRED`（直接填接入码）
+处置完全不同，糊成一句「设备未授权」等于让人对着 401 猜。
+
+401 自愈失败时就地弹重新接入弹窗（`composables/useRemotePairing.ts` 的 `requestRemotePairing`，
+全站一份，挂在 `App.vue`）：axios 与 `authFetch` 两条通道共用这一个恢复入口。
+身份不符仍要用户先删旧记录、再手填接入码，不自动放行。
+
 **已建立的长连接不会自己失效**：握手只发生在建连那一刻，之后推送只看会话分桶。
 因此撤销时除删行外还会发一条 `RemoteDeviceRevoked`，由 WS/SSE 通道把该设备的连接全部断开。
 反过来，关闭接入层（`enabled=false`）时连接不携带设备身份，也就没有这个机制。
@@ -165,7 +173,9 @@ WS 握手被拒时返回 **401**：绕过过滤器或关闭接入层时，浏览
 | `services/agent.ts` | 下发 / 重发 / 会话事件流三条原生 fetch 加头 |
 | `services/applicationEventStream.ts` | 应用事件流加头 |
 | `services/draft.ts` | 关闭前落盘草稿加头；草稿图片 URL 追加 `access_token` |
-| `utils/apiToken.ts` | 按当前后端地址取凭证；401 时触发一次重新握手再重放 |
+| `utils/apiToken.ts` | 按「后端真实 origin」取凭证（不是请求基址）；401 时触发一次重新握手再重放 |
+| `utils/apiConfig.ts` | `resolveBackendOrigin()`：凭证寻址、「当前后端」判定与主进程直连请求统一按它记账；开发态请求基址是空串（走 Vite 代理），默认 origin 由主进程单点给出（`electron/backend.cjs` 的 `backendOrigin` → preload `defaultBackendOrigin`） |
+| `composables/useRemotePairing.ts` | 401 自愈失败后的重新接入弹窗：删旧记录、提交接入码、成功后重载 |
 
 ## 10. 已知边界
 
