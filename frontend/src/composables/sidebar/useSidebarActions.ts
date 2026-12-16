@@ -3,6 +3,7 @@ import {useConfirm} from '../useConfirm';
 import type {BranchedMenuChild, BranchedMenuItem} from '../../components/common/BranchedMenu.vue';
 import type {ChatSession, WorkspaceVO} from '../../types/chat';
 import {t} from '../../i18n';
+import {isWorkspaceSubFolderKey} from './useSessionGrouping';
 
 /**
  * 侧边栏交互动作层：重命名编辑态、项目菜单、删除确认、BranchedMenu 选择/折叠、点击外部关闭菜单。
@@ -119,6 +120,9 @@ export function useSidebarActions(options: SidebarActionsOptions): SidebarAction
   };
 
   const handleBranchedSelect = (value: string, item: BranchedMenuChild | BranchedMenuItem) => {
+    if (isWorkspaceSubFolderKey(value) || ('isGroup' in item && item.isGroup)) {
+      return;
+    }
     if ('ownerSessionId' in item && item.ownerSessionId) {
       emit('selectSession', value);
       return;

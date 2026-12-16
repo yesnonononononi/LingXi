@@ -25,7 +25,7 @@
  * 的语义，本组件只负责把 `isBranchExpanded / toggleBranch / setBranchExpanded` 绑到模板上（亮色箭头与
  * BranchedMenu 的 `toggleChild` 共用同一份状态，避免两条渲染路径各记一份）。</p>
  */
-import {computed, type Ref} from 'vue';
+import {computed, ref, type Ref} from 'vue';
 import type {BranchedMenuChild, BranchedMenuItem} from '../common/BranchedMenu.vue';
 import BranchedMenu from '../common/BranchedMenu.vue';
 import SessionStateIndicator from './SessionStateIndicator.vue';
@@ -40,7 +40,15 @@ import {isSessionActive} from '../../utils/session';
 import {PIN_PATH} from '../../utils/sessionPinIcons';
 import {sessionTooltipMeta} from '../../utils/sessionTooltip';
 import {useSessionBranchExpansion} from '../../composables/sidebar/useSessionBranchExpansion';
-import type {ProjectGroup} from '../../composables/sidebar/useSessionGrouping';
+import {
+  WORKFLOW_FOLDER_PREFIX,
+  isWorkspaceSubFolderKey,
+  partitionWorkspaceSessions,
+  sessionListFolderKey,
+  workflowFolderKey,
+  type ProjectGroup,
+  type WorkspaceSessionBuckets,
+} from '../../composables/sidebar/useSessionGrouping';
 import type {ChatSession, WorkspaceVO} from '../../types/chat';
 import type {SidebarTreeActions} from '../../types/sidebarSlots';
 import LxInput from '../common/LxInput.vue';
@@ -140,21 +148,131 @@ const {isBranchExpanded, setBranchExpanded, toggleBranch} = useSessionBranchExpa
   activeSessionId,
   activeSubSessionId: activeSubSessionIdOf
 });
+
+/** 二级文件夹（「工作流」/「会话列表」）的手动展开覆盖：键为 `wf-folder:<wsId>` / `chat-folder:<wsId>`。 */
+const subFolderOverrides = ref<Record<string, boolean>>({});
+
+const activeOwnerSessionId = computed<string | null>(() => {
+  const subId = activeSubSessionIdOf.value;
+  if (subId !== undefined && subId !== null && String(subId) !== '') {
+    const owner = allSessions.value.find(session =>
+      (session.subSessions ?? []).some(sub => String(sub.id) === String(subId)));
+    if (owner) return String(owner.id);
+  }
+  return activeSessionId.value;
+});
+
+const groupBucketsByWsId = computed<Map<string, WorkspaceSessionBuckets>>(() => {
+  const map = new Map<string, WorkspaceSessionBuckets>();
+  for (const group of projectGroups.value) {
+    if (group.workspace.id != null) {
+      map.set(String(group.workspace.id), partitionWorkspaceSessions(group.sessions));
+    }
+  }
+  return map;
+});
+
+const bucketsOf = (group: ProjectGroup): WorkspaceSessionBuckets => {
+  if (group.workspace.id != null) {
+    const hit = groupBucketsByWsId.value.get(String(group.workspace.id));
+    if (hit) return hit;
+  }
+  return partitionWorkspaceSessions(group.sessions);
+};
+
+const isWorkflowFolderDefaultOpen = (workflowSessions: readonly ChatSession[]): boolean => {
+  const ownerId = activeOwnerSessionId.value;
+  return ownerId != null && workflowSessions.some(session => String(session.id) === String(ownerId));
+};
+
+const isSubFolderExpanded = (folderKey: string, defaultOpen: boolean): boolean => {
+  const override = subFolderOverrides.value[folderKey];
+  return override !== undefined ? override : defaultOpen;
+};
+
+const setSubFolderExpanded = (folderKey: string, open: boolean): void => {
+  subFolderOverrides.value = {...subFolderOverrides.value, [folderKey]: open};
+};
+
+const toggleSubFolder = (folderKey: string, defaultOpen: boolean): void => {
+  setSubFolderExpanded(folderKey, !isSubFolderExpanded(folderKey, defaultOpen));
+};
+
+const defaultOpenForFolder = (folderKey: string): boolean => {
+  if (!folderKey.startsWith(WORKFLOW_FOLDER_PREFIX)) return true;
+  const wsKey = folderKey.slice(WORKFLOW_FOLDER_PREFIX.length);
+  const buckets = groupBucketsByWsId.value.get(wsKey);
+  return buckets ? isWorkflowFolderDefaultOpen(buckets.workflowSessions) : false;
+};
+
+interface LightSubFolder {
+  slot: string;
+  key: string;
+  label: string;
+  sessions: ChatSession[];
+  defaultOpen: boolean;
+}
+
+const lightSubFolders = (group: ProjectGroup): LightSubFolder[] => {
+  const wsId = String(group.workspace.id ?? '');
+  const buckets = bucketsOf(group);
+  if (!buckets.hasWorkflowFolder) return [];
+  return [
+    {
+      slot: 'workspace-workflow-folder',
+      key: workflowFolderKey(wsId),
+      label: t('chat.sidebar.workflowFolder'),
+      sessions: buckets.workflowSessions,
+      defaultOpen: isWorkflowFolderDefaultOpen(buckets.workflowSessions),
+    },
+    {
+      slot: 'workspace-session-folder',
+      key: sessionListFolderKey(wsId),
+      label: t('chat.sidebar.sessionListFolder'),
+      sessions: buckets.regularSessions,
+      defaultOpen: true,
+    },
+  ];
+};
+
+const handleToggleChild = (value: string, open: boolean): void => {
+  if (isWorkspaceSubFolderKey(value)) setSubFolderExpanded(value, open);
+  else setBranchExpanded(value, open);
+};
+
 /** 当前批量作用域在 BranchedMenu 里的语义键（`ws-<id>`）；未进入批量模式为 null。 */
 const branchBatchScopeKey = computed<string | null>(() =>
   props.batchWorkspaceId === null ? null : `ws-${props.batchWorkspaceId}`
 );
 
+const decorateChild = (child: BranchedMenuChild, inBatchScope: boolean): BranchedMenuChild => {
+  if (isWorkspaceSubFolderKey(child.value)) {
+    const nested = (child.children ?? [])
+      .filter(item => !inBatchScope || (!item.ownerSessionId && !item.value.startsWith('more-')))
+      .map(item => decorateChild(item, inBatchScope));
+    return {
+      ...child,
+      expanded: isSubFolderExpanded(child.value, defaultOpenForFolder(child.value)),
+      children: nested,
+    };
+  }
+  return {
+    ...child,
+    expanded: isBranchExpanded(child.value),
+    icon: inBatchScope ? undefined : child.icon,
+  };
+};
+
 const branchedMenuItems = computed(() => props.branchedMenuItems.map(group => {
   const inBatchScope = isBatchMode.value && group.value === branchBatchScopeKey.value;
   return {...group,
     children: group.children
-      // 批量作用域只留可勾选的行：子会话与「展开显示」伪条目都不参与勾选，
-      // 留着会出现「点下去没反应」的行（子会话删除会连整棵树带走，绝不能勾）。
-      ?.filter(child => !inBatchScope || (!child.ownerSessionId && !child.value.startsWith('more-')))
+      // 批量作用域保留二级文件夹以便展开勾选下属会话；只剔除子会话与「展开显示」伪条目，
+      // 避免出现「点下去没反应」的行（子会话删除会连整棵树带走，绝不能勾）。
+      ?.filter(child => !inBatchScope || isWorkspaceSubFolderKey(child.value) || (!child.ownerSessionId && !child.value.startsWith('more-')))
       // 图标位让给 checkbox：这就是「会话项左边的 svg 变成 checkbox」在暗色分支的落法，
       // 不必给 BranchedMenu 加新插槽（它是通用组件，为一个业务场景扩契约不划算）。
-      .map(child => ({...child, expanded: isBranchExpanded(child.value), icon: inBatchScope ? undefined : child.icon})),
+      .map(child => decorateChild(child, inBatchScope)),
   };
 }));
 const branchedOpenIndices = computed(() => props.branchedOpenIndices);
@@ -377,7 +495,7 @@ const emit = emitShim as TreeEmitShim;
             className="w-full"
             @select="handleItemSelect"
             @toggle="handleBranchedToggle"
-            @toggleChild="setBranchExpanded"
+            @toggleChild="handleToggleChild"
           >
             <!-- Header Prefix: 批量组头勾选（作用域内）+ 文件夹图标 -->
             <template #header-prefix="{ item }">
@@ -511,8 +629,12 @@ const emit = emitShim as TreeEmitShim;
               </div>
             </template>
 
-            <!-- Item Actions: 状态点、置顶标识、距今天数、⋯ 菜单 -->
+            <!-- Item Actions: 分组计数、状态点、置顶标识、距今天数、⋯ 菜单 -->
             <template #item-actions="{ item }">
+              <span
+                v-if="item.isGroup && typeof item.badgeCount === 'number'"
+                class="px-1.5 text-lx-fs-xs font-mono text-lx-faint"
+              >{{ item.badgeCount }}</span>
               <SessionStateIndicator v-if="item.raw" :session="item.raw" :active="String(item.raw.id) === (item.ownerSessionId ? activeSubSessionId : activeSessionId)" />
               <!--
                 置顶标识：静止态也要能看出置顶 —— 与亮色行同一口径，取消置顶走 ⋯ 菜单。
@@ -689,7 +811,74 @@ const emit = emitShim as TreeEmitShim;
             <!-- Sessions under this Workspace -->
             <CollapseTransition>
               <div v-if="expandedWorkspaces[String(group.workspace.id)] && group.sessions.length > 0">
-                <div class="pl-4 pr-1 py-0.5 space-y-0.5">
+                <div v-if="bucketsOf(group).hasWorkflowFolder" class="pl-4 pr-1 py-0.5 space-y-1">
+                  <div
+                    v-for="folder in lightSubFolders(group)"
+                    :key="folder.key"
+                    :data-slot="folder.slot"
+                    class="space-y-0.5"
+                  >
+                    <button
+                      type="button"
+                      class="group/subfolder flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-left text-xs text-lx-tertiary transition-colors hover:bg-lx-surface-hover hover:text-lx-primary"
+                      :class="folder.sessions.length > 0 ? 'cursor-pointer' : 'cursor-default opacity-70'"
+                      :aria-expanded="isSubFolderExpanded(folder.key, folder.defaultOpen)"
+                      @click.stop="folder.sessions.length > 0 && toggleSubFolder(folder.key, folder.defaultOpen)"
+                    >
+                      <svg
+                        class="h-3 w-3 shrink-0 transition-transform duration-200 text-lx-muted"
+                        :class="[
+                          folder.sessions.length === 0 ? 'invisible' : '',
+                          isSubFolderExpanded(folder.key, folder.defaultOpen) && folder.sessions.length > 0 ? 'rotate-90' : 'rotate-0'
+                        ]"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                      </svg>
+                      <svg
+                        class="h-3.5 w-3.5 shrink-0 text-lx-muted group-hover/subfolder:text-lx-tertiary"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+                      </svg>
+                      <span class="min-w-0 flex-1 truncate">{{ folder.label }}</span>
+                      <span class="shrink-0 font-mono text-lx-fs-xs text-lx-faint">{{ folder.sessions.length }}</span>
+                    </button>
+                    <CollapseTransition>
+                      <div v-if="isSubFolderExpanded(folder.key, folder.defaultOpen) && folder.sessions.length > 0" class="pl-3 space-y-0.5">
+                        <TransitionGroup tag="div" name="session-move" class="space-y-0.5" data-slot="session-rows">
+                          <div v-for="session in limitSessions(folder.key, folder.sessions)" :key="session.id">
+                            <SidebarSessionRow
+                              :session="session"
+                              :activeId="activeSessionId"
+                              :activeSubSessionId="activeSubSessionId"
+                              :editingSessionId="editingSessionId"
+                              v-model:editingTitle="editingTitle"
+                              :isBranchExpanded="isBranchExpanded"
+                              :toggleBranch="toggleBranch"
+                              :batch="isBatchInScope(group.workspace.id)
+                                ? { selected: isBatchSelected(String(session.id)), onToggle: () => toggleBatchSelect(String(session.id)) }
+                                : undefined"
+                              v-bind="rowHandlers"
+                            />
+                          </div>
+                        </TransitionGroup>
+                        <button
+                          v-if="folder.sessions.length > SESSION_VISIBLE_LIMIT"
+                          @click.stop="toggleFullyExpanded(folder.key)"
+                          class="w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-lx-faint hover:text-lx-tertiary"
+                        >
+                          {{ isFullyExpanded(folder.key) ? t('chat.sidebar.collapseDisplay') : t('chat.sidebar.expandDisplay', { count: folder.sessions.length }) }}
+                        </button>
+                      </div>
+                    </CollapseTransition>
+                  </div>
+                </div>
+                <div v-else class="pl-4 pr-1 py-0.5 space-y-0.5">
                   <!--
                     TransitionGroup 承担「pin 之后置顶会话滑到组首」的位移动画（FLIP move）。
                     每行多包一层 div：SidebarSessionRow 的根有两个（行 + 分支子会话折叠容器），

@@ -14,6 +14,9 @@ import org.springframework.stereotype.Repository;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** 工作流运行实例仓储：H2 行表，按会话与按模板各一条查询入口。 */
 @Repository
@@ -45,6 +48,20 @@ public class WorkflowRunRepositoryImpl extends AbstractRepository<WorkflowRun, W
                 .eq(WorkflowRunPO::getWorkflowId, workflowId)
                 .orderByDesc(WorkflowRunPO::getCreateAt)
                 .orderByDesc(WorkflowRunPO::getId));
+    }
+
+    @Override
+    public Set<Long> findSessionIdsWithRuns(Collection<Long> sessionIds) {
+        if (sessionIds == null || sessionIds.isEmpty()) {
+            return Set.of();
+        }
+        return mapper.selectList(new LambdaQueryWrapper<WorkflowRunPO>()
+                        .select(WorkflowRunPO::getSessionId)
+                        .in(WorkflowRunPO::getSessionId, sessionIds))
+                .stream()
+                .map(WorkflowRunPO::getSessionId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
     }
 
     @Override

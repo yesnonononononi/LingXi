@@ -31,6 +31,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -216,6 +217,9 @@ class AgentFlowCrudTest {
 
             assertEquals(1, runService.listRuns(700L, null).size());
             assertEquals(1, runService.listRuns(null, template.id()).size());
+            assertEquals(Set.of(700L), runService.findSessionIdsWithRuns(List.of(700L, 701L)),
+                    "批量工作流存在性查询应只返回触发过工作流的会话 id");
+            assertTrue(runService.findSessionIdsWithRuns(List.of()).isEmpty());
             assertThrows(ClientException.class, () -> runService.listRuns(null, null));
 
             runService.deleteRun(run.id());

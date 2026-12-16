@@ -354,6 +354,8 @@ export interface ChatSession {
   branchSourceSessionId?: number | string | null;
   /** 侧栏聊天依附的来源会话 id；缺省表示不是侧栏会话（侧栏只能从来源会话的入口找回）。 */
   sideSourceSessionId?: number | string | null;
+  /** 该会话是否触发过工作流运行（侧栏据此收敛出「工作流 / 会话列表」二级文件夹）。 */
+  hasWorkflowRuns?: boolean;
   runStatus?: SessionVO['runStatus'];
   lastOutcome?: SessionVO['lastOutcome'];
   hasMoreMessages?: boolean;         // 游标分页：是否还有更多消息
@@ -794,6 +796,8 @@ export interface SessionVO {
   messageCount?: number;
   teamId?: string | null;
   source?: 'USER' | 'SCHEDULED' | 'SIDE' | 'WORKFLOW_NODE';
+  /** 该会话是否触发过工作流运行（后端 `workflow_runtime` 批量反查）。 */
+  hasWorkflowRuns?: boolean;
   scheduledTaskId?: string | null;
   workspaceId?: number | string;
   workDir?: string;

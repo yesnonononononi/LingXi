@@ -1320,6 +1320,18 @@ const sessionWorkflowRuns = useSessionWorkflowRuns(
   workflowEventRevision,
 );
 
+// 首次在普通会话中触发工作流后，实时标上 hasWorkflowRuns，使左侧栏立即分流无需刷新。
+watch(
+  () => [localActiveId.value, sessionWorkflowRuns.runs.value.length] as const,
+  ([activeId, runCount]) => {
+    if (!activeId || runCount <= 0) return;
+    const target = localSessions.value.find(item => String(item.id) === String(activeId));
+    if (target && target.hasWorkflowRuns !== true) {
+      target.hasWorkflowRuns = true;
+    }
+  },
+);
+
 const handleOpenWorkflowRunFromDock = (run: WorkflowRunVO): void => {
   openWorkflowPreview({
     id: run.workflowId,

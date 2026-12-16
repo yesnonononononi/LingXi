@@ -4,7 +4,12 @@ import type {BranchedMenuChild, BranchedMenuItem} from '../../components/common/
 import type {ChatSession} from '../../types/chat';
 import {t} from '../../i18n';
 import {filterTeamSubSessions} from '../../utils/sessionVisibility';
-import type {ProjectGroup} from './useSessionGrouping';
+import {
+  partitionWorkspaceSessions,
+  sessionListFolderKey,
+  workflowFolderKey,
+  type ProjectGroup,
+} from './useSessionGrouping';
 
 /**
  * 侧边栏会话可见性逻辑：截断阈值、展开态、BranchedMenu 树形数据。
@@ -95,32 +100,65 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
 
   const toggleSection = (key: string): void => setSectionOpen(key, !isSectionOpen(key));
 
-  // 计算供 BranchedMenu 消费的孩子列表：截断 + 「展开显示」伪条目
-  const buildBranchedChildren = (key: string, sessions: ChatSession[]): BranchedMenuChild[] => {
-    const children: BranchedMenuChild[] = limitSessions(key, sessions).map(s => ({
-      value: String(s.id),
-      label: s.title || t('session.newConversation'),
+  const toBranchedSessionChild = (s: ChatSession): BranchedMenuChild => ({
+    value: String(s.id),
+    label: s.title || t('session.newConversation'),
+    icon: Comment01Icon,
+    raw: s,
+    children: filterTeamSubSessions(s.subSessions).filter(sub => String(sub.id) !== String(s.id)).map(sub => ({
+      value: String(sub.id),
+      label: sub.name || (sub.agentId ? `Agent #${sub.agentId}` : t('chat.subSessions.fallbackName')),
       icon: Comment01Icon,
-      raw: s,
-      children: filterTeamSubSessions(s.subSessions).filter(sub => String(sub.id) !== String(s.id)).map(sub => ({
-        value: String(sub.id),
-        label: sub.name || (sub.agentId ? `Agent #${sub.agentId}` : t('chat.subSessions.fallbackName')),
-        icon: Comment01Icon,
-        raw: sub,
-        ownerSessionId: String(s.id),
-      }))
-    }));
-    if (sessions.length > SESSION_VISIBLE_LIMIT) {
+      raw: sub,
+      ownerSessionId: String(s.id),
+    }))
+  });
+
+  const buildSessionChildren = (limitKey: string, list: ChatSession[]): BranchedMenuChild[] => {
+    const children: BranchedMenuChild[] = limitSessions(limitKey, list).map(toBranchedSessionChild);
+    if (list.length > SESSION_VISIBLE_LIMIT) {
       children.push({
-        value: `more-${key}`,
-        label: isFullyExpanded(key)
+        value: `more-${limitKey}`,
+        label: isFullyExpanded(limitKey)
           ? t('chat.sidebar.collapseDisplay')
-          : t('chat.sidebar.expandDisplay', { count: sessions.length }),
+          : t('chat.sidebar.expandDisplay', { count: list.length }),
         icon: undefined,
         raw: null
       });
     }
     return children;
+  };
+
+  // 计算供 BranchedMenu 消费的孩子列表：存在工作流会话的工作区拆成「工作流 / 会话列表」二级文件夹
+  const buildBranchedChildren = (key: string, sessions: ChatSession[]): BranchedMenuChild[] => {
+    if (key !== UNASSIGNED_GROUP_KEY) {
+      const buckets = partitionWorkspaceSessions(sessions);
+      if (buckets.hasWorkflowFolder) {
+        const wfKey = workflowFolderKey(key);
+        const chatKey = sessionListFolderKey(key);
+        return [
+          {
+            value: wfKey,
+            label: t('chat.sidebar.workflowFolder'),
+            icon: Comment01Icon,
+            isGroup: true,
+            badgeCount: buckets.workflowSessions.length,
+            raw: null,
+            children: buildSessionChildren(wfKey, buckets.workflowSessions),
+          },
+          {
+            value: chatKey,
+            label: t('chat.sidebar.sessionListFolder'),
+            icon: Comment01Icon,
+            isGroup: true,
+            badgeCount: buckets.regularSessions.length,
+            raw: null,
+            children: buildSessionChildren(chatKey, buckets.regularSessions),
+          },
+        ];
+      }
+    }
+    return buildSessionChildren(key, sessions);
   };
 
   // 构造供 BranchedMenu 树形组件消费的分支数据

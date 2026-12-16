@@ -95,6 +95,10 @@ public class SessionVO {
     private Long teamId;
     /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）/ WORKFLOW_NODE（工作流节点子会话）。 */
     private String source;
+    /** 该会话是否触发过工作流运行（由 workflow_runtime 批量反查，用于侧栏工作区分流）。 */
+    @JsonProperty("hasWorkflowRuns")
+    @Getter(onMethod_ = @JsonProperty("hasWorkflowRuns"))
+    private boolean hasWorkflowRuns;
     /** 所属定时任务 id（仅 SCHEDULED 会话非空）。 */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long scheduledTaskId;

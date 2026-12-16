@@ -6,6 +6,7 @@ import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.agent.domain.model.Agent;
 import com.summit.dp.agent.domain.repository.AgentRepository;
+import com.summit.dp.agentflow.application.service.WorkflowRunService;
 import com.summit.dp.execution.application.service.ExecutionQueryService;
 import com.summit.dp.execution.domain.model.ExecutionStatus;
 import com.summit.dp.session.application.command.SessionCommand;
@@ -31,8 +32,8 @@ import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.application.vo.ChatTurnVO;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.workspace.application.service.WorkspaceService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
@@ -47,7 +48,6 @@ import java.util.stream.Collectors;
  * 读路径一律按主键直查。工作空间绑定时机不变：仅在 {@link #initialize} 创建时确定。</p>
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class SessionServiceImpl implements SessionService {
     private final SessionAggregateService sessionAggregateService;
@@ -67,6 +67,49 @@ public class SessionServiceImpl implements SessionService {
     private final ChatTurnConverter chatTurnConverter;
     /** 轮次 Block 视图装配：历史与实时共用同一口径（见 TurnViewService 类注释）。 */
     private final TurnViewService turnViewService;
+    /** 工作流运行实例读侧：批量判断会话是否触发过工作流，供侧栏按工作区收敛分组。 */
+    private final WorkflowRunService workflowRunService;
+
+    @Autowired
+    public SessionServiceImpl(SessionAggregateService sessionAggregateService,
+                              WorkspaceService workspaceService,
+                              SessionRepository sessionRepository,
+                              SessionMessageQueryService messageQueryService,
+                              ExecutionQueryService executionQueryService,
+                              TeamService teamService,
+                              AgentRepository agentRepository,
+                              ChatTurnService chatTurnService,
+                              ChatTurnConverter chatTurnConverter,
+                              TurnViewService turnViewService,
+                              WorkflowRunService workflowRunService) {
+        this.sessionAggregateService = sessionAggregateService;
+        this.workspaceService = workspaceService;
+        this.sessionRepository = sessionRepository;
+        this.messageQueryService = messageQueryService;
+        this.executionQueryService = executionQueryService;
+        this.teamService = teamService;
+        this.agentRepository = agentRepository;
+        this.chatTurnService = chatTurnService;
+        this.chatTurnConverter = chatTurnConverter;
+        this.turnViewService = turnViewService;
+        this.workflowRunService = workflowRunService;
+    }
+
+    /** 兼容既有单测构造器（未传入 workflowRunService 时，hasWorkflowRuns 回落 false）。 */
+    public SessionServiceImpl(SessionAggregateService sessionAggregateService,
+                              WorkspaceService workspaceService,
+                              SessionRepository sessionRepository,
+                              SessionMessageQueryService messageQueryService,
+                              ExecutionQueryService executionQueryService,
+                              TeamService teamService,
+                              AgentRepository agentRepository,
+                              ChatTurnService chatTurnService,
+                              ChatTurnConverter chatTurnConverter,
+                              TurnViewService turnViewService) {
+        this(sessionAggregateService, workspaceService, sessionRepository, messageQueryService,
+                executionQueryService, teamService, agentRepository, chatTurnService, chatTurnConverter,
+                turnViewService, null);
+    }
 
     @Override
     public Result<List<SessionVO>> applicationStates() {
@@ -74,10 +117,14 @@ public class SessionServiceImpl implements SessionService {
         Map<Long, List<ExecutionStatus>> states = executionQueryService.latestStatesBySession(
                 sessions.stream().map(Session::getId).toList());
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(sessions);
+        Set<Long> workflowRunSessionIds = resolveWorkflowRunSessionIds(sessions);
 
         return Result.success(sessions.stream()
-                .map(session -> toVO(session, states.get(session.getId()), null, null,
-                        pinned.getOrDefault(session.getId(), false))).toList());
+                .map(session -> toVO(session, new SessionViewContext(
+                        states.get(session.getId()), null, null,
+                        pinned.getOrDefault(session.getId(), false),
+                        workflowRunSessionIds.contains(session.getId()))))
+                .toList());
     }
 
     /**
@@ -279,9 +326,13 @@ public class SessionServiceImpl implements SessionService {
                 agentRepository.findList(agentIds).stream().collect(Collectors.toMap(Agent::getId, Agent::getName, (a, b) -> a));
         // 列表只建根会话，但沿用同一个解析入口：查询口径一旦分叉，「哪里该继承」就会各写一遍。
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(sessions);
+        Set<Long> workflowRunSessionIds = resolveWorkflowRunSessionIds(sessions);
         return sessions.stream()
-                .map(session -> toVO(session, statesBySession.get(session.getId()), null,
-                        agentNames.get(session.getAgentId()), pinned.getOrDefault(session.getId(), false)))
+                .map(session -> toVO(session, new SessionViewContext(
+                        statesBySession.get(session.getId()), null,
+                        agentNames.get(session.getAgentId()),
+                        pinned.getOrDefault(session.getId(), false),
+                        workflowRunSessionIds.contains(session.getId()))))
                 .toList();
     }
 
@@ -294,8 +345,11 @@ public class SessionServiceImpl implements SessionService {
                 ? agentRepository.findById(session.getAgentId()).map(Agent::getName).orElse(null)
                 : null;
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(List.of(session));
-        return Result.success(toVO(session, executionQueryService.latestStatesBySession(List.of(id)).get(id), null,
-                agentName, pinned.getOrDefault(session.getId(), false)));
+        Set<Long> workflowRunSessionIds = resolveWorkflowRunSessionIds(List.of(session));
+        return Result.success(toVO(session, new SessionViewContext(
+                executionQueryService.latestStatesBySession(List.of(id)).get(id), null,
+                agentName, pinned.getOrDefault(session.getId(), false),
+                workflowRunSessionIds.contains(session.getId()))));
     }
 
     @Override
@@ -443,12 +497,16 @@ public class SessionServiceImpl implements SessionService {
                 agentRepository.findList(agentIds).stream().collect(Collectors.toMap(Agent::getId, Agent::getName, (a, b) -> a));
         // 树里的子会话没有自己的置顶，按所属根会话继承（见 resolvePinnedBySessionId）。
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(sessions);
+        Set<Long> workflowRunSessionIds = resolveWorkflowRunSessionIds(sessions);
         return Result.success(SessionTreeVO.builder()
                 .rootSessionId(tree.rootSessionId())
                 .sessions(sessions.stream()
-                        .map(session -> toVO(session, statesBySession.get(session.getId()),
-                                counts.getOrDefault(session.getId(), 0L), agentNames.get(session.getAgentId()),
-                                pinned.getOrDefault(session.getId(), false)))
+                        .map(session -> toVO(session, new SessionViewContext(
+                                statesBySession.get(session.getId()),
+                                counts.getOrDefault(session.getId(), 0L),
+                                agentNames.get(session.getAgentId()),
+                                pinned.getOrDefault(session.getId(), false),
+                                workflowRunSessionIds.contains(session.getId()))))
                         .toList())
                 .build());
     }
@@ -475,19 +533,19 @@ public class SessionServiceImpl implements SessionService {
      * <p>展示状态（{@code runStatus}/{@code lastOutcome}）由执行状态列表组合而来，
      * 而非会话自身字段——会话不持有执行状态。</p>
      */
-    private SessionVO toVO(Session session, List<ExecutionStatus> states, Long messageCount, String agentName,
-                           boolean pinned) {
+    private SessionVO toVO(Session session, SessionViewContext ctx) {
         WorkspaceVO workspace = workspaceOrDefault(session.getWorkspaceId());
+        List<ExecutionStatus> states = ctx.states();
         return SessionVO.builder().id(session.getId()).name(session.getName())
                 .isRead(session.isRead())
-                .isPinned(pinned)
+                .isPinned(ctx.pinned())
                 .isDraft(session.getDraftKey() != null)
                 .renderStatus(resolveRenderStatus(states))
                 .version(session.getVersion()).historyRevision(session.getHistoryRevision())
                 .runStatus(resolveRunStatus(states))
                 .lastOutcome(resolveLastOutcome(states))
                 .agentId(session.getAgentId())
-                .agentName(agentName)
+                .agentName(ctx.agentName())
                 .rootSessionId(session.getRootSessionId()).createTime(session.getCreateTime())
                 .branchSourceSessionId(session.getBranchSourceSessionId())
                 .sideSourceSessionId(session.getSideSourceSessionId())
@@ -495,14 +553,31 @@ public class SessionServiceImpl implements SessionService {
                 .workspaceId(session.getWorkspaceId())
                 .teamId(session.getTeamId())
                 .source((session.getSource() == null ? SessionSource.USER : session.getSource()).name())
+                .hasWorkflowRuns(ctx.hasWorkflowRuns())
                 .scheduledTaskId(session.getScheduledTaskId())
                 .workDir(workspace == null ? null : workspace.workDir())
-                .messageCount(messageCount)
+                .messageCount(ctx.messageCount())
                 .contextTokenCount(contextTokensOf(session))
                 .contextMaxTokens(session.getContextMaxTokens())
                 .contextRatio(session.getContextRatio())
                 .build();
+    }
 
+    /** 批量判断哪些根会话触发过工作流运行：只查主会话，子会话不独立发起工作流运行。 */
+    private Set<Long> resolveWorkflowRunSessionIds(List<Session> sessions) {
+        if (workflowRunService == null || sessions == null || sessions.isEmpty()) {
+            return Set.of();
+        }
+        List<Long> rootIds = sessions.stream()
+                .filter(session -> !session.isSubSession())
+                .map(Session::getId)
+                .filter(Objects::nonNull)
+                .toList();
+        return rootIds.isEmpty() ? Set.of() : workflowRunService.findSessionIdsWithRuns(rootIds);
+    }
+
+    private record SessionViewContext(List<ExecutionStatus> states, Long messageCount, String agentName,
+                                      boolean pinned, boolean hasWorkflowRuns) {
     }
 
     /**

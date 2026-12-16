@@ -1,6 +1,13 @@
 import {type ComputedRef, ref, type Ref, watch} from 'vue';
 import type {ChatSession, WorkspaceVO} from '../../types/chat';
-import {isDraftSession, isPinnedSession, type ProjectGroup} from './useSessionGrouping';
+import {
+  isDraftSession,
+  isPinnedSession,
+  partitionWorkspaceSessions,
+  sessionListFolderKey,
+  workflowFolderKey,
+  type ProjectGroup,
+} from './useSessionGrouping';
 
 /**
  * 侧边栏工作空间展开态：`expandedWorkspaces`（折叠/展开）与 `fullyExpandedWorkspaces`
@@ -92,9 +99,21 @@ export function useWorkspaceExpansion(options: WorkspaceExpansionOptions): {
               }
               return !s.workspaceId && !s.workDir ? true : s.workDir && ws.workDir && s.workDir.trim() === ws.workDir.trim();
             });
-            const idx = inGroup.findIndex(s => s.id === sessionId);
-            if (idx >= sessionVisibleLimit) {
-              fullyExpandedWorkspaces.value[key] = true;
+            const buckets = partitionWorkspaceSessions(inGroup);
+            if (buckets.hasWorkflowFolder) {
+              const wfIdx = buckets.workflowSessions.findIndex(s => s.id === sessionId);
+              if (wfIdx >= sessionVisibleLimit) {
+                fullyExpandedWorkspaces.value[workflowFolderKey(key)] = true;
+              }
+              const regularIdx = buckets.regularSessions.findIndex(s => s.id === sessionId);
+              if (regularIdx >= sessionVisibleLimit) {
+                fullyExpandedWorkspaces.value[sessionListFolderKey(key)] = true;
+              }
+            } else {
+              const idx = inGroup.findIndex(s => s.id === sessionId);
+              if (idx >= sessionVisibleLimit) {
+                fullyExpandedWorkspaces.value[key] = true;
+              }
             }
             break;
           }

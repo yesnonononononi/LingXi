@@ -37,6 +37,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -304,6 +305,11 @@ class AgentFlowJudgeEventTest {
         @Override
         public synchronized List<WorkflowRunVO> listRuns(Long sessionId, Long workflowId) {
             return List.of(WorkflowRunVO.from(run));
+        }
+
+        @Override
+        public synchronized Set<Long> findSessionIdsWithRuns(Collection<Long> sessionIds) {
+            return sessionIds != null && sessionIds.contains(SESSION_ID) ? Set.of(SESSION_ID) : Set.of();
         }
 
         @Override

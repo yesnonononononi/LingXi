@@ -6,6 +6,7 @@ import com.summit.dp.agentflow.domain.model.WorkflowRun;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 /** 工作流运行实例仓储：按会话与按模板两条查询入口，其余走通用 CRUD。 */
 public interface WorkflowRunRepository extends RepositoryTemplate<WorkflowRun, Long> {
@@ -15,6 +16,9 @@ public interface WorkflowRunRepository extends RepositoryTemplate<WorkflowRun, L
 
     /** 某个模板的全部运行实例，最近的在前。 */
     List<WorkflowRun> findByWorkflowId(long workflowId);
+
+    /** 批量判断哪些会话触发过工作流运行（单次 IN 查询，仅返回存在运行记录的 sessionId）。 */
+    Set<Long> findSessionIdsWithRuns(Collection<Long> sessionIds);
 
     /** 按标识删除；不存在时什么也不做。 */
     void deleteById(long id);
