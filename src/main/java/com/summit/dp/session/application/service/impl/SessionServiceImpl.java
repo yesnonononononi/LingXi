@@ -307,10 +307,11 @@ public class SessionServiceImpl implements SessionService {
     public Result<SessionMessagePageVO> messages(Long sessionId, String cursor, Integer size) {
         throwIf(sessionId == null, "会话ID不能为空");
 
-        // 先确认会话存在，再取一页消息。
+        // 先确认会话存在，再取一页消息。历史代际的持有者由聚合服务解析：普通会话取自身，
+        // 子会话取所属根会话；取不到根（工作流节点子会话挂在运行实例上）时退回会话自身。
         Session ownedSession = sessionAggregateService.requireOwned(sessionId);
-        Long rootId = ownedSession.isSubSession() ? ownedSession.getRootSessionId() : sessionId;
-        Long revision = sessionAggregateService.requireOwned(rootId).getHistoryRevision();
+        Session revisionOwner = sessionAggregateService.historyRevisionOwner(ownedSession);
+        Long revision = revisionOwner.getHistoryRevision();
 
         CursorResult<SessionMessage> slice = sessionAggregateService.messageSlice(sessionId, cursor, size);
         List<SessionMessage> pageMessages = slice.records();
@@ -332,7 +333,8 @@ public class SessionServiceImpl implements SessionService {
         // 整页共用一个基准，避免同页不同行差几毫秒。
         Instant now = Instant.now();
 
-        throwIf(!Objects.equals(revision, sessionAggregateService.requireOwned(rootId).getHistoryRevision()),
+        throwIf(!Objects.equals(revision,
+                        sessionAggregateService.requireOwned(revisionOwner.getId()).getHistoryRevision()),
                 "历史正在变更，请重新加载本页");
 
         return Result.success(SessionMessagePageVO.builder()
