@@ -6,7 +6,6 @@ import com.summit.dp.agentflow.application.command.WorkflowRunProgressCommand;
 import com.summit.dp.agentflow.application.vo.WorkflowNodeRunVO;
 import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
 
-import java.util.Collection;
 import java.util.List;
 
 /**
@@ -22,13 +21,19 @@ public interface WorkflowRunService {
     /** 读一次运行实例。 */
     WorkflowRunVO findRun(long runId);
 
-    /** 按会话或按模板列出运行实例；两者至少给一个。 */
-    List<WorkflowRunVO> listRuns(Long sessionId, Long workflowId);
+    /**
+     * 列运行实例，最近的在前；参数全部可缺省（缺省即不按该条件过滤）。
+     *
+     * @param workspaceId 目标工作区，可为空
+     * @param workflowId  模板标识，可为空
+     * @param status      运行状态名称，可为空
+     */
+    List<WorkflowRunVO> listRuns(Long workspaceId, Long workflowId, String status);
 
     /** 列出一次运行的全部节点实例。 */
     List<WorkflowNodeRunVO> listNodeRuns(long runId);
 
-    /** 记录节点的一次执行结论。 */
+    /** 记录一次执行结论。 */
     WorkflowNodeRunVO updateNodeRun(long nodeRunId, WorkflowNodeRunCommand command);
 
     /** 为节点运行实例绑定本轮执行所属的子会话标识，不改动状态与执行次数。 */
@@ -40,8 +45,11 @@ public interface WorkflowRunService {
     /** 删除运行实例并连坐清掉它的节点实例。 */
     void deleteRun(long runId);
 
-    /** 会话删除的级联清理：删掉归属这批会话的运行实例与节点实例；空集合直接返回。 */
-    void purgeBySessionIds(Collection<Long> sessionIds);
+    /** 该工作区下是否还有未终态（PREPARED / RUNNING / SUSPENDED）的运行。 */
+    boolean hasUnfinishedByWorkspace(long workspaceId);
+
+    /** 工作区被删后的历史保留：把该工作区下的运行改挂到「无工作区」。 */
+    void detachWorkspace(long workspaceId);
 
     /** 无驱动线程直接停止运行时，把该运行下仍未终态的节点一并收口为 CANCELLED。 */
     void cancelUnfinishedNodes(long runId);

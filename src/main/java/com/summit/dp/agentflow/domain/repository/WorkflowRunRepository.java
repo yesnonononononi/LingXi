@@ -4,23 +4,34 @@ import com.summit.ddd.domain.repository.RepositoryTemplate;
 import com.summit.dp.agentflow.domain.model.WorkflowRun;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 
-/** 工作流运行实例仓储：按会话与按模板两条查询入口，其余走通用 CRUD。 */
+/** 工作流运行实例仓储：按条件查最近运行、按标识删与启动清扫。 */
 public interface WorkflowRunRepository extends RepositoryTemplate<WorkflowRun, Long> {
 
-    /** 某个会话的全部运行实例，最近的在前。 */
-    List<WorkflowRun> findBySessionId(long sessionId);
-
-    /** 某个模板的全部运行实例，最近的在前。 */
-    List<WorkflowRun> findByWorkflowId(long workflowId);
+    /**
+     * 按条件列运行实例，最近的在前。
+     *
+     * @param workspaceId 目标工作区，可为空
+     * @param workflowId  模板标识，可为空
+     * @param status      运行状态名称，可为空
+     * @param limit       最多返回条数
+     */
+    List<WorkflowRun> search(Long workspaceId, Long workflowId, String status, int limit);
 
     /** 按标识删除；不存在时什么也不做。 */
     void deleteById(long id);
 
-    /** 会话删除的级联清理：把归属这些会话的运行实例一并删掉。 */
-    void deleteBySessionIds(Collection<Long> sessionIds);
+    /** 该工作区下是否还留有未终态（PREPARED / RUNNING / SUSPENDED）的运行。 */
+    boolean hasUnfinishedByWorkspace(long workspaceId);
+
+    /**
+     * 工作区删除后的历史保留：把挂在被删工作区下的运行改挂到无工作区。
+     *
+     * @param workspaceId 被删除的工作区标识
+     * @return 受影响行数
+     */
+    int detachWorkspace(long workspaceId);
 
     /** 查找进程重启时遗留的未终态运行实例标识（PREPARED / RUNNING / SUSPENDED）。 */
     List<Long> findUnfinishedIds();

@@ -44,7 +44,7 @@ public class WorkflowNodeRun {
                             int version, Instant startAt, Instant endAt, Instant createAt, Instant updateAt) {
         this.id = Objects.requireNonNull(id, "节点运行实例标识不能为空");
         this.workflowRuntimeId = Objects.requireNonNull(workflowRuntimeId, "节点运行实例必须归属一个运行实例");
-        this.sessionId = Objects.requireNonNull(sessionId, "节点运行实例必须归属一个会话");
+        this.sessionId = sessionId;
         this.turnId = turnId;
         this.templateNodeId = Objects.requireNonNull(templateNodeId, "节点运行实例必须记下模板来源");
         this.subSessionId = subSessionId;
@@ -65,7 +65,7 @@ public class WorkflowNodeRun {
 
     /** 启动时冻结模板节点：配置原样拷贝，状态回到 PREPARED。 */
     public static WorkflowNodeRun freeze(long id, WorkflowNodeRunOrigin origin, WorkflowNode node, Instant now) {
-        return new WorkflowNodeRun(id, origin.workflowRuntimeId(), origin.sessionId(), origin.turnId(),
+        return new WorkflowNodeRun(id, origin.workflowRuntimeId(), null, null,
                 node.getId(), null, node.getContent(), WorkflowNodeRunStatus.PREPARED, 0,
                 null, null, 0, 0, null, 1, null, null, now, now);
     }

@@ -78,22 +78,22 @@ public class AgentFlowNodeExecutor {
         }
         Execution created;
         try {
-            created = SessionContextEntity.runWithSubSession(run.sessionId(), agent.getId(),
+            created = SessionContextEntity.runWithSubSession(run.id(), agent.getId(),
                     () -> subAgent.createExecution(request));
         } catch (RuntimeException error) {
-            subSessionRecorder.markTerminalQuietly(run.sessionId(), request.getExecutionId(), ChatTurnStatus.FAILED);
+            subSessionRecorder.markTerminalQuietly(run.id(), request.getExecutionId(), ChatTurnStatus.FAILED);
             log.warn("节点执行未能建立: runId={}, node={}", run.id(), node.title(), error);
             return AgentFlowNodeResult.failed("节点执行未能建立: " + error.getMessage(),
                     agent.getModelId(), 0L);
         }
         if (!onExecutionReady.test(new AgentFlowNodeExecutionHandle(created.getId(), subSessionId))) {
-            subSessionRecorder.markTerminalQuietly(run.sessionId(), created.getId(), ChatTurnStatus.CANCELLED);
+            subSessionRecorder.markTerminalQuietly(run.id(), created.getId(), ChatTurnStatus.CANCELLED);
             return new AgentFlowNodeResult(AgentFlowNodeOutcome.CANCELLED, created.getId(), null,
                     "节点执行被取消", 0L, 0L, System.currentTimeMillis() - startedAt, agent.getModelId(), "");
         }
         Execution finished;
         try {
-            finished = SessionContextEntity.runWithSubSession(run.sessionId(), agent.getId(),
+            finished = SessionContextEntity.runWithSubSession(run.id(), agent.getId(),
                     () -> subAgent.execute(created));
             subSessionRecorder.persistContext(subSessionId, finished);
         } catch (RuntimeException error) {

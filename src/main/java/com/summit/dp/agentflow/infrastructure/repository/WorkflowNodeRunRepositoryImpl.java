@@ -47,14 +47,6 @@ public class WorkflowNodeRunRepositoryImpl extends AbstractRepository<WorkflowNo
     }
 
     @Override
-    public void deleteBySessionIds(Collection<Long> sessionIds) {
-        if (sessionIds == null || sessionIds.isEmpty()) {
-            return;
-        }
-        mapper.delete(new LambdaQueryWrapper<WorkflowNodeRunPO>().in(WorkflowNodeRunPO::getSessionId, sessionIds));
-    }
-
-    @Override
     public int interruptUnfinishedByRunIds(Collection<Long> runIds, Instant now) {
         if (runIds == null || runIds.isEmpty()) {
             return 0;

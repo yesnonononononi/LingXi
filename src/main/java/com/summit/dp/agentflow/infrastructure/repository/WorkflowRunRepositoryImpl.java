@@ -32,19 +32,14 @@ public class WorkflowRunRepositoryImpl extends AbstractRepository<WorkflowRun, W
     }
 
     @Override
-    public List<WorkflowRun> findBySessionId(long sessionId) {
+    public List<WorkflowRun> search(Long workspaceId, Long workflowId, String status, int limit) {
         return findListBy(new LambdaQueryWrapper<WorkflowRunPO>()
-                .eq(WorkflowRunPO::getSessionId, sessionId)
+                .eq(workspaceId != null, WorkflowRunPO::getWorkspaceId, workspaceId)
+                .eq(workflowId != null, WorkflowRunPO::getWorkflowId, workflowId)
+                .eq(status != null, WorkflowRunPO::getStatus, status)
                 .orderByDesc(WorkflowRunPO::getCreateAt)
-                .orderByDesc(WorkflowRunPO::getId));
-    }
-
-    @Override
-    public List<WorkflowRun> findByWorkflowId(long workflowId) {
-        return findListBy(new LambdaQueryWrapper<WorkflowRunPO>()
-                .eq(WorkflowRunPO::getWorkflowId, workflowId)
-                .orderByDesc(WorkflowRunPO::getCreateAt)
-                .orderByDesc(WorkflowRunPO::getId));
+                .orderByDesc(WorkflowRunPO::getId)
+                .last("LIMIT " + Math.max(limit, 1)));
     }
 
     @Override
@@ -53,11 +48,18 @@ public class WorkflowRunRepositoryImpl extends AbstractRepository<WorkflowRun, W
     }
 
     @Override
-    public void deleteBySessionIds(Collection<Long> sessionIds) {
-        if (sessionIds == null || sessionIds.isEmpty()) {
-            return;
-        }
-        mapper.delete(new LambdaQueryWrapper<WorkflowRunPO>().in(WorkflowRunPO::getSessionId, sessionIds));
+    public boolean hasUnfinishedByWorkspace(long workspaceId) {
+        return mapper.selectCount(new LambdaQueryWrapper<WorkflowRunPO>()
+                .eq(WorkflowRunPO::getWorkspaceId, workspaceId)
+                .in(WorkflowRunPO::getStatus, WorkflowRunStatus.PREPARED.name(),
+                        WorkflowRunStatus.RUNNING.name(), WorkflowRunStatus.SUSPENDED.name())) > 0;
+    }
+
+    @Override
+    public int detachWorkspace(long workspaceId) {
+        return mapper.update(null, new LambdaUpdateWrapper<WorkflowRunPO>()
+                .eq(WorkflowRunPO::getWorkspaceId, workspaceId)
+                .set(WorkflowRunPO::getWorkspaceId, null));
     }
 
     @Override
@@ -89,6 +91,7 @@ public class WorkflowRunRepositoryImpl extends AbstractRepository<WorkflowRun, W
                 .workflowId(po.getWorkflowId())
                 .workflowTitle(po.getWorkflowTitle())
                 .workflowVersion(po.getWorkflowVersion() == null ? 1 : po.getWorkflowVersion())
+                .workspaceId(po.getWorkspaceId())
                 .sessionId(po.getSessionId())
                 .turnId(po.getTurnId())
                 .entryNodeId(po.getEntryNodeId())
@@ -112,6 +115,7 @@ public class WorkflowRunRepositoryImpl extends AbstractRepository<WorkflowRun, W
                 .workflowId(model.getWorkflowId())
                 .workflowTitle(model.getWorkflowTitle())
                 .workflowVersion(model.getWorkflowVersion())
+                .workspaceId(model.getWorkspaceId())
                 .sessionId(model.getSessionId())
                 .turnId(model.getTurnId())
                 .entryNodeId(model.getEntryNodeId())

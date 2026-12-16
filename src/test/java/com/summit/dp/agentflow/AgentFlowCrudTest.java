@@ -140,7 +140,7 @@ class AgentFlowCrudTest {
                     node(null, 11L, "拆解需求", 0, "先拆解再实现"),
                     node(null, 12L, "实现与自检", 1, "按拆解结果动手"))));
             ClientException missingEntry = assertThrows(ClientException.class, () -> runService.create(
-                    new WorkflowRunCreateCommand(template.id(), 700L, 900L)));
+                    new WorkflowRunCreateCommand(template.id(), 700L)));
             assertTrue(missingEntry.getMessage().contains("入口节点"), missingEntry.getMessage());
             assertEquals(0, templateService.findById(template.id()).runCount(), "启动被拒不能累加运行次数");
 
@@ -150,17 +150,18 @@ class AgentFlowCrudTest {
                     List.of(node(entryTemplateNodeId, 11L, "拆解需求", 0, "先拆解再实现"),
                             node(secondTemplateNodeId, 12L, "实现与自检", 1, "按拆解结果动手"))));
 
-            WorkflowRunVO run = runService.create(new WorkflowRunCreateCommand(template.id(), 700L, 900L));
+            WorkflowRunVO run = runService.create(new WorkflowRunCreateCommand(template.id(), 700L));
             assertEquals("PREPARED", run.status());
             // 存盘后节点 Agent 被删：启动门禁拦住，不冻结一条注定跑不起来的运行
             WorkflowRunServiceImpl gateWithoutAgents =
                     new WorkflowRunServiceImpl(templates, runRepository, nodeRunRepository, agentGate());
             ClientException goneAgent = assertThrows(ClientException.class, () -> gateWithoutAgents.create(
-                    new WorkflowRunCreateCommand(template.id(), 700L, 900L)));
+                    new WorkflowRunCreateCommand(template.id(), 700L)));
             assertTrue(goneAgent.getMessage().contains("绑定的 Agent 不存在"), goneAgent.getMessage());
             assertEquals("发布流水线", run.workflowTitle());
             assertEquals(2, run.workflowVersion(), "模板改过一次，运行实例记的是当时那一版");
-            assertEquals(700L, run.sessionId());
+            assertEquals(700L, run.workspaceId());
+            assertNull(run.sessionId(), "运行实例不再挂任何聊天会话");
             assertEquals(run.entryNodeId(), run.currentNodeId(), "启动后指针就落在入口节点上");
             assertEquals(1, templateService.findById(template.id()).runCount(), "启动一次就记一次运行次数");
 
@@ -214,9 +215,11 @@ class AgentFlowCrudTest {
             assertThrows(ClientException.class, () -> runService.progress(run.id(),
                     new WorkflowRunProgressCommand("RUNNING", null, 0L, 0L)), "终态之后不能再推进");
 
-            assertEquals(1, runService.listRuns(700L, null).size());
-            assertEquals(1, runService.listRuns(null, template.id()).size());
-            assertThrows(ClientException.class, () -> runService.listRuns(null, null));
+            assertEquals(1, runService.listRuns(700L, null, null).size(), "按目标工作区过滤");
+            assertEquals(1, runService.listRuns(null, template.id(), null).size(), "按模板过滤");
+            assertEquals(1, runService.listRuns(null, null, "SUCCEEDED").size(), "按状态过滤到刚收口的这条");
+            assertEquals(1, runService.listRuns(null, null, null).size(), "条件全缺省即列最近运行");
+            assertTrue(runService.listRuns(999L, null, null).isEmpty(), "别的工作区不该命中这条运行");
 
             runService.deleteRun(run.id());
             assertThrows(ClientException.class, () -> runService.findRun(run.id()));
@@ -251,13 +254,13 @@ class AgentFlowCrudTest {
                             node(fallbackTemplateNodeId, 11L, "失败补偿", 1, "未触发的分支"))));
 
             // 一条已成功收口的历史运行（第二个分支节点未走到，天然保留 PREPARED）
-            WorkflowRunVO completedRun = runService.create(new WorkflowRunCreateCommand(template.id(), 700L, null));
+            WorkflowRunVO completedRun = runService.create(new WorkflowRunCreateCommand(template.id(), 700L));
             WorkflowNodeRunVO completedEntry = runService.listNodeRuns(completedRun.id()).getFirst();
             runService.updateNodeRun(completedEntry.id(), new WorkflowNodeRunCommand("RUNNING", null, null, 0L, 0L, null));
             runService.updateNodeRun(completedEntry.id(), new WorkflowNodeRunCommand("SUCCEEDED", "ok", null, 10L, 5L, 100L));
             runService.progress(completedRun.id(), new WorkflowRunProgressCommand("SUCCEEDED", null, 10L, 5L));
 
-            WorkflowRunVO run = runService.create(new WorkflowRunCreateCommand(template.id(), 700L, null));
+            WorkflowRunVO run = runService.create(new WorkflowRunCreateCommand(template.id(), 700L));
             WorkflowNodeRunVO entry = runService.listNodeRuns(run.id()).getFirst();
             runService.updateNodeRun(entry.id(), new WorkflowNodeRunCommand("RUNNING", null, null, 0L, 0L, null));
             runService.progress(run.id(), new WorkflowRunProgressCommand("RUNNING", entry.id(), 0L, 0L));

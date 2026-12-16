@@ -10,7 +10,6 @@ import com.summit.dp.agentflow.application.vo.WorkflowNodeRunVO;
 import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
 import com.summit.dp.agentflow.domain.model.WorkflowNodeRunStatus;
 import com.summit.dp.agentflow.domain.model.WorkflowRunStatus;
-import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.workflow.infrastructure.agentflow.AgentFlowEventPublisher;
 import com.summit.dp.workflow.infrastructure.agentflow.AgentFlowNodeExecutor;
@@ -19,6 +18,7 @@ import com.summit.dp.workflow.infrastructure.agentflow.ReadOnlyReviewJudge;
 import com.summit.dp.workflow.infrastructure.agentflow.ReviewRequest;
 import com.summit.dp.workflow.infrastructure.agentflow.ReviewVerdict;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
+import com.summit.dp.workspace.application.service.WorkspaceService;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,9 +37,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p><b>它自己不是执行</b>：真正的模型对话在 {@link AgentFlowNodeExecutor} 里以节点为单位各跑一条
  * 独立子执行，本类只做三件事 —— 决定下一个跑谁、把每步结论落库、把实时事件推出去。</p>
  *
- * <p><b>执行锁只借既有那一把</b>：整条运行用 {@link SessionExecutionRegistry#beginRoot} 占住会话，
- * 同一会话此刻不能同时有主对话或另一条工作流在跑；节点子执行不占根资格（委派子代理同理），
- * 因此运行期间不会被自己的节点挡住。</p>
+ * <p><b>运行按自己的标识占槽位</b>：整条运行用 {@link SessionExecutionRegistry#beginRoot} 按
+ * {@code run.id} 占位，不碰任何聊天会话 —— 运行期间用户仍可在任意会话里正常对话，
+ * 同一工作区也能同时跑多条运行。节点子执行不占根资格（委派子代理同理），因此不会被自己的节点挡住。</p>
  *
  * <p><b>模板与运行彻底解耦</b>：跑的每一步都是启动那一刻冻进 {@code workflow_node_runtime} 的副本，
  * 全程不回读模板 —— 用户边跑边改模板、删模板，都不影响已开始的运行。</p>
@@ -61,7 +61,7 @@ public class AgentFlowRunner {
     private final AgentFlowEventPublisher events;
     private final SessionExecutionRegistry registry;
     private final ExecutionControl control;
-    private final SessionRepository sessions;
+    private final WorkspaceService workspaceService;
 
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
@@ -71,38 +71,29 @@ public class AgentFlowRunner {
     /**
      * 触发一次运行：先冻结模板建实例，再异步推进。
      *
-     * <p><b>先抢会话运行资格，再建实例</b>：顺序反了的话，被拒绝的一次触发会在库里留下一条
-     * 永远不会有人推进的 PREPARED 实例。</p>
+     * <p><b>运行占自己的槽位，不占任何聊天会话</b>：互斥键是刚建出的 {@code run.id}，
+     * 与用户在聊天会话里的对话零锁冲突。</p>
      *
      * @param workflowId 要运行的模板
-     * @param command    运行归属（会话必填）
+     * @param command    运行入口参数（目标工作区可空）
      * @return 刚建好、尚未开始推进的运行实例
      */
     public WorkflowRunVO start(long workflowId, AgentFlowStartCommand command) {
-        if (command == null || command.sessionId() == null) {
-            throw new ClientException("工作流运行必须归属一个会话");
+        Long workspaceId = command == null ? null : command.workspaceId();
+        if (workspaceId != null) {
+            // 工作区不存在时 findById 直接抛出，不把注定跑不起来的运行冻结下去。
+            workspaceService.findById(workspaceId);
         }
-        long sessionId = command.sessionId();
-        if (sessions.findById(sessionId).isEmpty()) {
-            throw new ClientException("工作流运行归属的会话不存在: " + sessionId);
-        }
+        WorkflowRunVO run = runs.create(new WorkflowRunCreateCommand(workflowId, workspaceId));
         String executionId = String.valueOf(IdUtil.getSnowflakeNextId());
-        registry.beginRoot(sessionId, executionId);
-        WorkflowRunVO run;
-        try {
-            run = runs.create(new WorkflowRunCreateCommand(workflowId, sessionId, command.turnId()));
-        } catch (RuntimeException error) {
-            registry.finishRoot(sessionId, executionId);
-            throw error;
-        }
-        sessions.markWorkflowSource(sessionId);
+        registry.beginRoot(run.id(), executionId);
         AgentFlowRunDriver driver = new AgentFlowRunDriver(run.id());
         drivers.put(run.id(), driver);
         try {
             executor.execute(() -> drive(run, executionId, driver));
         } catch (RuntimeException error) {
             drivers.remove(run.id(), driver);
-            registry.finishRoot(sessionId, executionId);
+            registry.finishRoot(run.id(), executionId);
             throw error;
         }
         return run;
@@ -170,13 +161,13 @@ public class AgentFlowRunner {
      * <p>整个方法不抛异常：任何一个环节失败都要把运行推到终态，否则界面上会留下一条永远转圈的实例。</p>
      */
     private void drive(WorkflowRunVO run, String executionId, AgentFlowRunDriver driver) {
-        long sessionId = run.sessionId();
+        long runId = run.id();
         try {
-            AgentFlowGraph graph = AgentFlowGraph.of(runs.listNodeRuns(run.id()));
+            AgentFlowGraph graph = AgentFlowGraph.of(runs.listNodeRuns(runId));
             WorkflowNodeRunVO current = graph.requireEntry(run.entryNodeId());
-            WorkflowRunVO started = runs.progress(run.id(), new WorkflowRunProgressCommand(
+            WorkflowRunVO started = runs.progress(runId, new WorkflowRunProgressCommand(
                     WorkflowRunStatus.RUNNING.name(), current.id(), null, null));
-            events.runStarted(sessionId, started);
+            events.runStarted(runId, started);
             long inputTokens = 0;
             long outputTokens = 0;
             int steps = 0;
@@ -188,7 +179,7 @@ public class AgentFlowRunner {
                 }
                 WorkflowNodeRunVO running = runs.updateNodeRun(current.id(), new WorkflowNodeRunCommand(
                         WorkflowNodeRunStatus.RUNNING.name(), null, null, 0L, 0L, null));
-                events.nodeStarted(sessionId, running);
+                events.nodeStarted(runId, running);
 
                 long nodeRunId = running.id();
                 AgentFlowNodeResult result = nodeExecutor.execute(run, running,
@@ -198,7 +189,7 @@ public class AgentFlowRunner {
                                 return false;
                             }
                             WorkflowNodeRunVO bound = runs.bindNodeSubSession(nodeRunId, handle.subSessionId());
-                            events.nodeStarted(sessionId, bound);
+                            events.nodeStarted(runId, bound);
                             return true;
                         });
                 if (result.suspended()) {
@@ -231,7 +222,7 @@ public class AgentFlowRunner {
                     }
                     // 配了失败分支才判「真的做成了没有」：没配失败分支的节点，跑完即通过。
                     int judgeAttempt = 1;
-                    ReviewVerdict verdict = runJudge(sessionId, graph, running, result, judgeAttempt);
+                    ReviewVerdict verdict = runJudge(runId, graph, running, result, judgeAttempt);
                     while (verdict.judgeFault()) {
                         // 裁判故障 ≠ 节点业务失败：不往失败分支送（已做好的节点退回重写只会越修越坏），
                         // 也不放行成通过，而是停在当前节点把去向交给用户拍板。
@@ -246,8 +237,8 @@ public class AgentFlowRunner {
                                 WorkflowNodeRunStatus.AWAITING_JUDGE_DECISION.name(), result.output(),
                                 judgeFaultText(verdict), result.inputTokens(), result.outputTokens(),
                                 result.durationMs()));
-                        events.nodeSuspended(sessionId, running);
-                        events.runSuspended(sessionId, runs.progress(run.id(), new WorkflowRunProgressCommand(
+                        events.nodeSuspended(runId, running);
+                        events.runSuspended(runId, runs.progress(runId, new WorkflowRunProgressCommand(
                                 WorkflowRunStatus.SUSPENDED.name(), running.id(), inputTokens, outputTokens)));
                         AgentFlowJudgeDecision decision = waiting.join();
                         if (decision == null || decision == AgentFlowJudgeDecision.TERMINATE) {
@@ -271,7 +262,7 @@ public class AgentFlowRunner {
                             }
                             running = resumeNode(run, running, inputTokens, outputTokens);
                             judgeAttempt++;
-                            verdict = runJudge(sessionId, graph, running, result, judgeAttempt);
+                            verdict = runJudge(runId, graph, running, result, judgeAttempt);
                             continue;
                         }
                         verdict = decision == AgentFlowJudgeDecision.CONTINUE_SUCCESS
@@ -283,7 +274,7 @@ public class AgentFlowRunner {
 
                 WorkflowNodeRunVO finished = writeOutcome(running,
                         passed ? WorkflowNodeRunStatus.SUCCEEDED : WorkflowNodeRunStatus.FAILED, result, errMsg);
-                events.nodeFinished(sessionId, finished);
+                events.nodeFinished(runId, finished);
                 graph = graph.refresh(finished);
                 inputTokens += result.inputTokens();
                 outputTokens += result.outputTokens();
@@ -298,36 +289,36 @@ public class AgentFlowRunner {
                     close(run, route.terminal(), route.reason(), inputTokens, outputTokens);
                     return;
                 }
-                events.edgeRouted(sessionId, run.id(), finished, route.next(), passed);
-                runs.progress(run.id(), new WorkflowRunProgressCommand(
+                events.edgeRouted(runId, finished, route.next(), passed);
+                runs.progress(runId, new WorkflowRunProgressCommand(
                         WorkflowRunStatus.RUNNING.name(), route.next().id(), inputTokens, outputTokens));
                 upstreamNote = passed ? successNote(finished) : failureNote(finished, errMsg);
                 current = route.next();
             }
         } catch (RuntimeException error) {
-            log.error("工作流运行异常收口: runId={}, workflowId={}", run.id(), run.workflowId(), error);
+            log.error("工作流运行异常收口: runId={}, workflowId={}", runId, run.workflowId(), error);
             closeQuietly(run, error);
         } finally {
-            drivers.remove(run.id(), driver);
-            registry.finishRoot(sessionId, executionId);
+            drivers.remove(runId, driver);
+            registry.finishRoot(runId, executionId);
         }
     }
 
     /** 执行一次只读审查并推送开始/结束实时事件，便于界面呈现裁判过程与耗时。 */
-    private ReviewVerdict runJudge(long sessionId, AgentFlowGraph graph, WorkflowNodeRunVO node,
+    private ReviewVerdict runJudge(long runId, AgentFlowGraph graph, WorkflowNodeRunVO node,
                                    AgentFlowNodeResult result, int attempt) {
-        events.judgeStarted(sessionId, node, attempt);
+        events.judgeStarted(runId, node, attempt);
         long startedAt = System.currentTimeMillis();
         ReviewVerdict verdict = judge.judge(reviewRequest(graph, node, result));
         long durationMs = Math.max(0L, System.currentTimeMillis() - startedAt);
-        events.judgeFinished(sessionId, node, attempt, verdict, durationMs);
+        events.judgeFinished(runId, node, attempt, verdict, durationMs);
         return verdict;
     }
 
     /** 把当前节点收口并直接关闭整条运行（用于取消与裁判故障终止，保留已产生用量）。 */
     private void finishWithNodeOutcome(WorkflowRunVO run, NodeClose close,
                                        AgentFlowNodeResult result, RunCounters counters) {
-        events.nodeFinished(run.sessionId(), writeOutcome(close.running(), close.nodeStatus(), result, close.nodeErrMsg()));
+        events.nodeFinished(run.id(), writeOutcome(close.running(), close.nodeStatus(), result, close.nodeErrMsg()));
         close(run, close.runStatus(), close.runReason(),
                 counters.inputTokens() + result.inputTokens(), counters.outputTokens() + result.outputTokens());
     }
@@ -351,8 +342,8 @@ public class AgentFlowRunner {
                                           long inputTokens, long outputTokens) {
         WorkflowNodeRunVO suspended = runs.updateNodeRun(node.id(), new WorkflowNodeRunCommand(
                 WorkflowNodeRunStatus.SUSPENDED.name(), null, null, 0L, 0L, null));
-        events.nodeSuspended(node.sessionId(), suspended);
-        events.runSuspended(node.sessionId(), runs.progress(run.id(), new WorkflowRunProgressCommand(
+        events.nodeSuspended(run.id(), suspended);
+        events.runSuspended(run.id(), runs.progress(run.id(), new WorkflowRunProgressCommand(
                 WorkflowRunStatus.SUSPENDED.name(), suspended.id(), inputTokens, outputTokens)));
         return suspended;
     }
@@ -362,8 +353,8 @@ public class AgentFlowRunner {
                                          long inputTokens, long outputTokens) {
         WorkflowNodeRunVO resumed = runs.updateNodeRun(node.id(), new WorkflowNodeRunCommand(
                 WorkflowNodeRunStatus.RUNNING.name(), null, null, 0L, 0L, null));
-        events.nodeResumed(node.sessionId(), resumed);
-        events.runResumed(node.sessionId(), runs.progress(run.id(), new WorkflowRunProgressCommand(
+        events.nodeResumed(run.id(), resumed);
+        events.runResumed(run.id(), runs.progress(run.id(), new WorkflowRunProgressCommand(
                 WorkflowRunStatus.RUNNING.name(), resumed.id(), inputTokens, outputTokens)));
         return resumed;
     }
@@ -389,7 +380,7 @@ public class AgentFlowRunner {
         }
         WorkflowRunVO finished = runs.progress(run.id(),
                 new WorkflowRunProgressCommand(status.name(), null, inputTokens, outputTokens));
-        events.runFinished(run.sessionId(), finished, reason);
+        events.runFinished(run.id(), finished, reason);
     }
 
     /**
@@ -405,7 +396,7 @@ public class AgentFlowRunner {
         }
         text.append(node.task());
         text.append("\n\n【运行上下文】这是工作流节点执行，本次运行已走 ").append(steps)
-                .append(" 步；工作区与权限档位继承自所属会话。");
+                .append(" 步；工作区与权限档位取自本次运行的目标工作区。");
         return text.toString();
     }
 

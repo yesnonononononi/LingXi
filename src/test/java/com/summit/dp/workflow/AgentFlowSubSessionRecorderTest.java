@@ -11,9 +11,7 @@ import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
 import com.summit.dp.session.application.service.ModelContextService;
-import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionSource;
-import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
 import com.summit.dp.workflow.application.chat.SubSessionTurnRecorder;
@@ -23,9 +21,9 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -47,19 +45,16 @@ class AgentFlowSubSessionRecorderTest {
         ChatTurnService chatTurnService = mock(ChatTurnService.class);
         ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
         RuntimeConfigurationService runtimeConfigurations = mock(RuntimeConfigurationService.class);
-        SessionRepository sessionRepository = mock(SessionRepository.class);
 
-        Session root = Session.builder().id(700L).rootSessionId(Session.ROOT_SESSION_ID).historyRevision(3L).build();
-        when(sessionRepository.findById(700L)).thenReturn(Optional.of(root));
         TextModelConfig model = TextModelConfig.builder()
                 .modelName("deepseek-chat")
                 .build();
         when(runtimeConfigurations.resolveModel(55L, 2)).thenReturn(model);
-        when(chatTurnService.acceptTurn(eq(9001L), eq(700L), eq(800L), eq(6001L), any())).thenReturn(7001L);
+        when(chatTurnService.acceptTurn(eq(9001L), eq(1L), isNull(), eq(6001L), any())).thenReturn(7001L);
 
         AgentFlowSubSessionRecorder recorder = new AgentFlowSubSessionRecorder(
                 new SubSessionTurnRecorder(chatTurnService, transcriptService, runtimeConfigurations),
-                sessionRepository, mock(ModelContextService.class));
+                mock(ModelContextService.class));
 
         AgentRequest request = AgentRequest.builder()
                 .executionId("6001")
@@ -71,19 +66,20 @@ class AgentFlowSubSessionRecorderTest {
         agent.setId(76L);
         agent.setName("CodebaseExplorer");
 
-        recorder.record(runView(700L, 800L), request, 9001L, agent, "完成第一步");
+        recorder.record(runView(1L, 700L), request, 9001L, agent, "完成第一步");
 
         Map<String, Object> metadata = request.getRuntimeParameters().getEventMetaData();
-        assertEquals("700", metadata.get(ExecutionEventMetadata.ROOT_SESSION_ID));
+        assertEquals("1", metadata.get(ExecutionEventMetadata.ROOT_SESSION_ID),
+                "根标识是运行实例自己的 id，不再挂在聊天主会话上");
         assertEquals("9001", metadata.get(ExecutionEventMetadata.SESSION_ID));
         assertEquals("7001", metadata.get(ExecutionEventMetadata.TURN_ID));
-        assertEquals("800", metadata.get(ExecutionEventMetadata.PARENT_TURN_ID));
-        assertEquals("3", metadata.get(ExecutionEventMetadata.HISTORY_REVISION));
+        assertNull(metadata.get(ExecutionEventMetadata.PARENT_TURN_ID), "运行发起那一轮不挂聊天轮次");
+        assertEquals("1", metadata.get(ExecutionEventMetadata.HISTORY_REVISION));
         assertEquals("76", metadata.get(ExecutionEventMetadata.AGENT_ID));
         assertEquals("CodebaseExplorer", metadata.get(ExecutionEventMetadata.AGENT_NAME));
         assertEquals(SessionSource.WORKFLOW.name(), metadata.get(ExecutionEventMetadata.SESSION_SOURCE));
 
-        verify(transcriptService).appendUser(eq(9001L), eq(700L), eq(7001L),
+        verify(transcriptService).appendUser(eq(9001L), eq(1L), eq(7001L),
                 argThat(msg -> "完成第一步".equals(msg.text())));
     }
 
@@ -93,16 +89,14 @@ class AgentFlowSubSessionRecorderTest {
         ChatTurnService chatTurnService = mock(ChatTurnService.class);
         ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
         RuntimeConfigurationService runtimeConfigurations = mock(RuntimeConfigurationService.class);
-        SessionRepository sessionRepository = mock(SessionRepository.class);
 
-        when(sessionRepository.findById(700L)).thenReturn(Optional.empty());
-        when(chatTurnService.acceptTurn(eq(9002L), eq(700L), isNull(), eq(6002L), any())).thenReturn(7002L);
+        when(chatTurnService.acceptTurn(eq(9002L), eq(1L), isNull(), eq(6002L), any())).thenReturn(7002L);
         doThrow(new IllegalStateException("落盘失败")).when(transcriptService)
-                .appendUser(eq(9002L), eq(700L), eq(7002L), any());
+                .appendUser(eq(9002L), eq(1L), eq(7002L), any());
 
         AgentFlowSubSessionRecorder recorder = new AgentFlowSubSessionRecorder(
                 new SubSessionTurnRecorder(chatTurnService, transcriptService, runtimeConfigurations),
-                sessionRepository, mock(ModelContextService.class));
+                mock(ModelContextService.class));
 
         AgentRequest request = AgentRequest.builder()
                 .executionId("6002")
@@ -110,14 +104,14 @@ class AgentFlowSubSessionRecorderTest {
                 .build();
 
         assertThrows(IllegalStateException.class,
-                () -> recorder.record(runView(700L, null), request, 9002L, null, "任务正文"));
+                () -> recorder.record(runView(1L, null), request, 9002L, null, "任务正文"));
 
         verify(chatTurnService).markTerminal(eq("6002"), eq(ChatTurnStatus.FAILED),
-                isNull(), isNull(), isNull(), any(), eq(700L));
+                isNull(), isNull(), isNull(), any(), eq(1L));
     }
 
-    private static WorkflowRunVO runView(long sessionId, Long turnId) {
-        return new WorkflowRunVO(1L, 2L, "E2E 闭环验证", 1, sessionId, turnId, 10L, 10L, "RUNNING",
+    private static WorkflowRunVO runView(long runId, Long workspaceId) {
+        return new WorkflowRunVO(runId, 2L, "E2E 闭环验证", 1, workspaceId, null, null, 10L, 10L, "RUNNING",
                 0L, 0L, null, 1, null, null, null, null);
     }
 }

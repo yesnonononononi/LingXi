@@ -16,9 +16,6 @@ public interface WorkflowNodeRunRepository extends RepositoryTemplate<WorkflowNo
     /** 删运行实例时连坐清掉它的节点实例（与删运行实例同一事务）。 */
     void deleteByRunId(long workflowRuntimeId);
 
-    /** 会话删除的级联清理：把归属这些会话的节点实例一并删掉。 */
-    void deleteBySessionIds(Collection<Long> sessionIds);
-
     /**
      * 启动清扫：只把归属未终态运行的未终态节点实例条件更新为 INTERRUPTED，避免误伤已完结历史运行里未触达的 PREPARED 分支节点。
      *

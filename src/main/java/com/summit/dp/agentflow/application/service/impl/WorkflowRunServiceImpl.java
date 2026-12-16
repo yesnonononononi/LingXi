@@ -14,6 +14,7 @@ import com.summit.dp.agentflow.domain.model.WorkflowNodeRun;
 import com.summit.dp.agentflow.domain.model.WorkflowNodeRunOrigin;
 import com.summit.dp.agentflow.domain.model.WorkflowRun;
 import com.summit.dp.agentflow.domain.model.WorkflowRunOrigin;
+import com.summit.dp.agentflow.domain.model.WorkflowRunStatus;
 import com.summit.dp.agentflow.domain.repository.WorkflowNodeRunRepository;
 import com.summit.dp.agentflow.domain.repository.WorkflowRepository;
 import com.summit.dp.agentflow.domain.repository.WorkflowRunRepository;
@@ -25,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 
 /** 工作流运行实例应用服务实现：启动时冻结模板节点，之后只读写副本。 */
@@ -33,6 +33,9 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class WorkflowRunServiceImpl implements WorkflowRunService {
+
+    /** 运行列表一次最多返回的条数：工作台只看最近一百条。 */
+    private static final int RECENT_RUN_LIMIT = 100;
 
     private final WorkflowRepository workflowRepository;
     private final WorkflowRunRepository runRepository;
@@ -44,7 +47,6 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
     public WorkflowRunVO create(WorkflowRunCreateCommand command) {
         throwIf(command == null, "工作流运行参数不能为空");
         throwIf(command.workflowId() == null, "工作流运行必须指定模板");
-        throwIf(command.sessionId() == null, "工作流运行必须归属一个会话");
         long workflowId = command.workflowId();
         Workflow template = workflowRepository.findById(workflowId)
                 .orElseThrow(() -> new ClientException("工作流模板不存在: " + workflowId));
@@ -55,7 +57,7 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
 
         Instant now = Instant.now();
         long runId = IdUtil.getSnowflakeNextId();
-        WorkflowNodeRunOrigin nodeOrigin = new WorkflowNodeRunOrigin(runId, command.sessionId(), command.turnId());
+        WorkflowNodeRunOrigin nodeOrigin = new WorkflowNodeRunOrigin(runId);
         List<WorkflowNodeRun> nodeRuns = new ArrayList<>();
         Long entryNodeRunId = null;
         for (WorkflowNode node : template.getNodes()) {
@@ -68,12 +70,12 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
         throwIf(entryNodeRunId == null, "工作流模板入口节点不在节点集合里，不能启动运行");
         nodeRuns.forEach(nodeRunRepository::save);
         WorkflowRun run = WorkflowRun.prepare(runId,
-                new WorkflowRunOrigin(template, command.sessionId(), command.turnId(), entryNodeRunId), now);
+                new WorkflowRunOrigin(template, command.workspaceId(), entryNodeRunId), now);
         runRepository.save(run);
         template.countRun(now);
         workflowRepository.updateById(template);
-        log.info("启动工作流运行: runId={}, workflowId={}, version={}, nodes={}, sessionId={}",
-                runId, workflowId, run.getWorkflowVersion(), nodeRuns.size(), command.sessionId());
+        log.info("启动工作流运行: runId={}, workflowId={}, version={}, nodes={}, workspaceId={}",
+                runId, workflowId, run.getWorkflowVersion(), nodeRuns.size(), command.workspaceId());
         return WorkflowRunVO.from(run);
     }
 
@@ -83,14 +85,10 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
     }
 
     @Override
-    public List<WorkflowRunVO> listRuns(Long sessionId, Long workflowId) {
-        if (sessionId != null) {
-            return runRepository.findBySessionId(sessionId).stream().map(WorkflowRunVO::from).toList();
-        }
-        if (workflowId != null) {
-            return runRepository.findByWorkflowId(workflowId).stream().map(WorkflowRunVO::from).toList();
-        }
-        throw new ClientException("查询工作流运行实例必须给出 sessionId 或 workflowId");
+    public List<WorkflowRunVO> listRuns(Long workspaceId, Long workflowId, String status) {
+        String normalizedStatus = status == null || status.isBlank() ? null : WorkflowRunStatus.parse(status).name();
+        return runRepository.search(workspaceId, workflowId, normalizedStatus, RECENT_RUN_LIMIT)
+                .stream().map(WorkflowRunVO::from).toList();
     }
 
     @Override
@@ -138,13 +136,14 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
     }
 
     @Override
+    public boolean hasUnfinishedByWorkspace(long workspaceId) {
+        return runRepository.hasUnfinishedByWorkspace(workspaceId);
+    }
+
+    @Override
     @Transactional
-    public void purgeBySessionIds(Collection<Long> sessionIds) {
-        if (sessionIds == null || sessionIds.isEmpty()) {
-            return;
-        }
-        nodeRunRepository.deleteBySessionIds(sessionIds);
-        runRepository.deleteBySessionIds(sessionIds);
+    public void detachWorkspace(long workspaceId) {
+        runRepository.detachWorkspace(workspaceId);
     }
 
     @Override

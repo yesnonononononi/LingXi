@@ -1,6 +1,5 @@
 package com.summit.dp.session.application.service;
 
-import com.summit.dp.agentflow.application.service.WorkflowRunService;
 import com.summit.dp.checklist.domain.repository.ChecklistRepository;
 import com.summit.dp.execution.application.service.ExecutionSessionCleanupService;
 import com.summit.dp.session.application.port.SessionAttachmentStore;
@@ -51,7 +50,6 @@ public class SessionDataPurger {
     private final SessionDraftStore drafts;
     private final SessionDraftImageStore draftImages;
     private final SessionAttachmentStore sessionAttachments;
-    private final WorkflowRunService workflowRuns;
 
     /**
      * 清理这批会话的附属数据。
@@ -75,8 +73,6 @@ public class SessionDataPurger {
         toolCalls.deleteByConversationIds(sessionIds);
         // 执行侧自己管检查点目录：删行在这里，删目录在提交后。
         executions.deleteBySessions(sessionIds, turnIds);
-        // 工作流运行实例归属会话：不删就是永不被回收的孤儿行（含它们的节点实例）。
-        workflowRuns.purgeBySessionIds(sessionIds);
         // 上下文正文与引用行由它统一收口：库里删行、提交后删文件。
         contexts.deleteBySessionIds(sessionIds.stream().toList());
         // 图片以会话目录为单位：会话没了，目录里的哈希文件再无任何引用。

@@ -6,9 +6,7 @@ import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
 import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.session.application.service.ModelContextService;
-import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionSource;
-import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
 import com.summit.dp.workflow.application.chat.SubSessionTurnRecorder;
 import com.summit.dp.workflow.application.chat.SubSessionTurnRecorder.ChildTurn;
@@ -28,7 +26,6 @@ import java.util.Map;
 public class AgentFlowSubSessionRecorder {
 
     private final SubSessionTurnRecorder turns;
-    private final SessionRepository sessionRepository;
     private final ModelContextService modelContextService;
 
     /**
@@ -41,9 +38,8 @@ public class AgentFlowSubSessionRecorder {
      * @param taskText     节点组装好的输入任务正文
      */
     public void record(WorkflowRunVO run, AgentRequest request, long subSessionId, AgentVO agent, String taskText) {
-        long rootSessionId = run.sessionId();
-        turns.record(new ChildTurn(rootSessionId, subSessionId, run.turnId(),
-                historyRevision(rootSessionId), request, agent, taskText));
+        long rootSessionId = run.id();
+        turns.record(new ChildTurn(rootSessionId, subSessionId, null, 1L, request, agent, taskText));
         Map<String, Object> enriched = ExecutionEventMetadata.withSessionSource(
                 request.runtimeParametersOrDefault().getEventMetaData(),
                 SessionSource.WORKFLOW.name());
@@ -71,13 +67,5 @@ public class AgentFlowSubSessionRecorder {
      */
     public void persistContext(long subSessionId, Execution execution) {
         modelContextService.replace(subSessionId, execution.getMessages());
-    }
-
-    /** 根会话当前的历史代际；取不到或非正数时回落 1，与根会话默认值一致。 */
-    private long historyRevision(long rootSessionId) {
-        Long revision = sessionRepository.findById(rootSessionId)
-                .map(Session::getHistoryRevision)
-                .orElse(1L);
-        return revision == null || revision <= 0L ? 1L : revision;
     }
 }

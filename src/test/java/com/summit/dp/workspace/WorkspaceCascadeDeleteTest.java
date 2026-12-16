@@ -1,5 +1,6 @@
 package com.summit.dp.workspace;
 
+import com.summit.dp.agentflow.application.service.WorkflowRunService;
 import com.summit.dp.execution.ExecutionStatusCodes;
 import com.summit.dp.execution.infrastructure.persistence.mapper.ExecutionMapper;
 import com.summit.dp.execution.infrastructure.persistence.po.ExecutionPO;
@@ -74,7 +75,8 @@ class WorkspaceCascadeDeleteTest {
         workspaceJsonDir = Files.createTempDirectory("lingxi-ws-cascade-");
         workspaceJson = workspaceJsonDir.resolve("workspaces.json");
         workspaceRepository = new WorkspaceRepositoryImpl(workspaceJson.toString());
-        workspaceService = new WorkspaceServiceImpl(workspaceRepository, mock(WorkspaceConverter.class), purgePort);
+        workspaceService = new WorkspaceServiceImpl(workspaceRepository, mock(WorkspaceConverter.class), purgePort,
+                mock(WorkflowRunService.class));
     }
 
     @AfterEach

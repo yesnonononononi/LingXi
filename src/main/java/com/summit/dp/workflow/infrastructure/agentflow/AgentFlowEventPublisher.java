@@ -7,10 +7,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 工作流实时事件出口：把运行态变化推给会话的既有事件通道。
+ * 工作流实时事件出口：把运行态变化推给运行自己的事件桶。
  *
  * <p>载荷只带状态与指针，不带节点正文：事件是「该刷新了」的通知，权威快照永远走
- * {@code GET /workflow-runs?sessionId=} 对账。正文进事件会把一次状态变化变成几 MB 的推送。</p>
+ * {@code GET /workflow-runs/{runId}} 与 {@code GET /workflow-runs/{runId}/nodes} 对账。
+ * 正文进事件会把一次状态变化变成几 MB 的推送。</p>
+ *
+ * <p><b>桶键是运行标识</b>：独立建模后运行不再寄生聊天会话，事件全部打进 {@code run.id} 分桶，
+ * 由 {@code GET /workflow-runs/{runId}/events} 这条独立流消费。</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -30,64 +34,64 @@ public class AgentFlowEventPublisher {
 
     private final EventTransportHub hub;
 
-    public void runStarted(long sessionId, WorkflowRunVO run) {
-        hub.publishBusiness(sessionId, RUN_STARTED,
+    public void runStarted(long runId, WorkflowRunVO run) {
+        hub.publishBusiness(runId, RUN_STARTED,
                 new RunPayload(run.id(), run.workflowId(), run.workflowTitle(), run.status(), null));
     }
 
-    public void nodeStarted(long sessionId, WorkflowNodeRunVO node) {
-        hub.publishBusiness(sessionId, NODE_STARTED, nodePayload(node));
+    public void nodeStarted(long runId, WorkflowNodeRunVO node) {
+        hub.publishBusiness(runId, NODE_STARTED, nodePayload(node));
     }
 
     /** 节点等人工审批而挂起：同一次执行暂停，批准后沿原节点续跑。 */
-    public void nodeSuspended(long sessionId, WorkflowNodeRunVO node) {
-        hub.publishBusiness(sessionId, NODE_SUSPENDED, nodePayload(node));
+    public void nodeSuspended(long runId, WorkflowNodeRunVO node) {
+        hub.publishBusiness(runId, NODE_SUSPENDED, nodePayload(node));
     }
 
     /** 审批通过，同一次执行沿原节点接着跑。 */
-    public void nodeResumed(long sessionId, WorkflowNodeRunVO node) {
-        hub.publishBusiness(sessionId, NODE_RESUMED, nodePayload(node));
+    public void nodeResumed(long runId, WorkflowNodeRunVO node) {
+        hub.publishBusiness(runId, NODE_RESUMED, nodePayload(node));
     }
 
-    public void nodeFinished(long sessionId, WorkflowNodeRunVO node) {
-        hub.publishBusiness(sessionId, NODE_FINISHED, nodePayload(node));
+    public void nodeFinished(long runId, WorkflowNodeRunVO node) {
+        hub.publishBusiness(runId, NODE_FINISHED, nodePayload(node));
     }
 
     /** 节点进入旁路只读审查：标记当前节点处于第 {@code attempt} 次裁判判定中。 */
-    public void judgeStarted(long sessionId, WorkflowNodeRunVO node, int attempt) {
-        hub.publishBusiness(sessionId, JUDGE_STARTED, new JudgePayload(
+    public void judgeStarted(long runId, WorkflowNodeRunVO node, int attempt) {
+        hub.publishBusiness(runId, JUDGE_STARTED, new JudgePayload(
                 node.workflowRuntimeId(), node.id(), node.templateNodeId(), node.title(),
                 node.execCount(), attempt, null, null, null));
     }
 
     /** 旁路只读审查得出结论（含通过 / 不通过 / 裁判自身故障）与耗时。 */
-    public void judgeFinished(long sessionId, WorkflowNodeRunVO node, int attempt,
+    public void judgeFinished(long runId, WorkflowNodeRunVO node, int attempt,
                               ReviewVerdict verdict, long durationMs) {
         String outcome = resolveJudgeOutcome(verdict);
         String reason = verdict == null ? null : verdict.reason();
-        hub.publishBusiness(sessionId, JUDGE_FINISHED, new JudgePayload(
+        hub.publishBusiness(runId, JUDGE_FINISHED, new JudgePayload(
                 node.workflowRuntimeId(), node.id(), node.templateNodeId(), node.title(),
                 node.execCount(), attempt, outcome, reason, Math.max(0L, durationMs)));
     }
 
-    public void edgeRouted(long sessionId, long runId, WorkflowNodeRunVO from, WorkflowNodeRunVO to, boolean passed) {
-        hub.publishBusiness(sessionId, EDGE_ROUTED,
+    public void edgeRouted(long runId, WorkflowNodeRunVO from, WorkflowNodeRunVO to, boolean passed) {
+        hub.publishBusiness(runId, EDGE_ROUTED,
                 new EdgePayload(runId, from.id(), to.id(), passed ? "success" : "fail"));
     }
 
     /** @param reason 收口原因（预算用尽等）；正常收手为空 */
-    public void runFinished(long sessionId, WorkflowRunVO run, String reason) {
-        hub.publishBusiness(sessionId, RUN_FINISHED,
+    public void runFinished(long runId, WorkflowRunVO run, String reason) {
+        hub.publishBusiness(runId, RUN_FINISHED,
                 new RunPayload(run.id(), run.workflowId(), run.workflowTitle(), run.status(), reason));
     }
 
-    public void runSuspended(long sessionId, WorkflowRunVO run) {
-        hub.publishBusiness(sessionId, RUN_SUSPENDED,
+    public void runSuspended(long runId, WorkflowRunVO run) {
+        hub.publishBusiness(runId, RUN_SUSPENDED,
                 new RunPayload(run.id(), run.workflowId(), run.workflowTitle(), run.status(), null));
     }
 
-    public void runResumed(long sessionId, WorkflowRunVO run) {
-        hub.publishBusiness(sessionId, RUN_RESUMED,
+    public void runResumed(long runId, WorkflowRunVO run) {
+        hub.publishBusiness(runId, RUN_RESUMED,
                 new RunPayload(run.id(), run.workflowId(), run.workflowTitle(), run.status(), null));
     }
 

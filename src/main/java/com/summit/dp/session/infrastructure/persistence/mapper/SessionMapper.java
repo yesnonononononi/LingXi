@@ -14,16 +14,17 @@ import java.util.List;
 public interface SessionMapper extends BaseMapper<SessionPO> {
 
     /**
-     * 不进主会话列表的会话来源：定时任务审计会话（{@code SCHEDULED}）与侧栏聊天会话（{@code SIDE}）。
+     * 不进主会话列表的会话来源：定时任务审计会话（{@code SCHEDULED}）、侧栏聊天会话（{@code SIDE}）
+     * 与工作流（{@code WORKFLOW}，含节点轨迹行与历史遗留的空壳主会话）。
      *
-     * <p>{@code WORKFLOW} 主会话需要留在侧栏工作流分组里（不隐藏）；工作流节点子会话因
-     * {@code root_session_id != 0} 本身不会命中 {@code root_session_id = 0} 的主列表查询。</p>
+     * <p>工作流运行自己是一级实体，节点轨迹行挂在运行标识下，与聊天会话零交集；
+     * 纳入这里只是把任何 {@code WORKFLOW} 行彻底挡在主列表之外。</p>
      *
      * <p>注解里只能放编译期常量，无法引用 {@code SessionSource#name()}，故此处与
      * {@link com.summit.dp.session.domain.model.SessionSource} 必须同步维护。
      * 新增「默认不进列表」的来源时改这一处即可，分页与计数同源。</p>
      */
-    String HIDDEN_SOURCES = "'SCHEDULED', 'SIDE'";
+    String HIDDEN_SOURCES = "'SCHEDULED', 'SIDE', 'WORKFLOW'";
 
     /**
      * 排序必须先于分页；最新进行态与展示口径一致，避免历史运行记录把挂起会话置顶。

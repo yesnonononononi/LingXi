@@ -13,6 +13,9 @@ import java.util.Objects;
  *
  * <p>启动时把模板标题与版本冗余进来：模板之后被改名、改节点甚至被删，已发生的运行仍然
  * 说得出自己跑的是哪一版。入口与当前指针都指向 {@link WorkflowNodeRun} 的标识。</p>
+ *
+ * <p><b>运行是一级聚合，不寄生任何聊天会话</b>：工作区归属由 {@code workspaceId} 表达且可为空；
+ * {@code sessionId} / {@code turnId} 只留给历史运行只读审计，新运行不再写入。</p>
  */
 @Getter
 public class WorkflowRun {
@@ -21,6 +24,7 @@ public class WorkflowRun {
     private final Long workflowId;
     private final String workflowTitle;
     private final int workflowVersion;
+    private final Long workspaceId;
     private final Long sessionId;
     private final Long turnId;
     private final Long entryNodeId;
@@ -36,15 +40,16 @@ public class WorkflowRun {
     private Instant updateAt;
 
     @Builder
-    private WorkflowRun(Long id, Long workflowId, String workflowTitle, int workflowVersion, Long sessionId,
-                        Long turnId, Long entryNodeId, Long currentNodeId, WorkflowRunStatus status,
+    private WorkflowRun(Long id, Long workflowId, String workflowTitle, int workflowVersion, Long workspaceId,
+                        Long sessionId, Long turnId, Long entryNodeId, Long currentNodeId, WorkflowRunStatus status,
                         long inputTokens, long outputTokens, Long durationMs, int version,
                         Instant startAt, Instant endAt, Instant createAt, Instant updateAt) {
         this.id = Objects.requireNonNull(id, "运行实例标识不能为空");
         this.workflowId = Objects.requireNonNull(workflowId, "运行实例必须记下模板标识");
         this.workflowTitle = Objects.requireNonNull(workflowTitle, "运行实例必须记下模板标题");
         this.workflowVersion = workflowVersion;
-        this.sessionId = Objects.requireNonNull(sessionId, "运行实例必须归属一个会话");
+        this.workspaceId = workspaceId;
+        this.sessionId = sessionId;
         this.turnId = turnId;
         this.entryNodeId = entryNodeId;
         this.currentNodeId = currentNodeId;
@@ -63,7 +68,7 @@ public class WorkflowRun {
     public static WorkflowRun prepare(long id, WorkflowRunOrigin origin, Instant now) {
         Workflow template = origin.template();
         return new WorkflowRun(id, template.getId(), template.getContent().title(), template.getTemplateVersion(),
-                origin.sessionId(), origin.turnId(), origin.entryNodeId(), origin.entryNodeId(),
+                origin.workspaceId(), null, null, origin.entryNodeId(), origin.entryNodeId(),
                 WorkflowRunStatus.PREPARED, 0, 0, null, 1, null, null, now, now);
     }
 

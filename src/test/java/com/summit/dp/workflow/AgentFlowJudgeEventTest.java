@@ -14,8 +14,6 @@ import com.summit.dp.agentflow.domain.model.WorkflowNodeRunStatus;
 import com.summit.dp.agentflow.domain.model.WorkflowRun;
 import com.summit.dp.agentflow.domain.model.WorkflowRunProgress;
 import com.summit.dp.agentflow.domain.model.WorkflowRunStatus;
-import com.summit.dp.session.domain.model.Session;
-import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.workflow.application.agentflow.AgentFlowJudgeDecision;
 import com.summit.dp.workflow.application.agentflow.AgentFlowRunner;
 import com.summit.dp.workflow.application.agentflow.AgentFlowStartCommand;
@@ -28,16 +26,17 @@ import com.summit.dp.workflow.infrastructure.agentflow.ReadOnlyReviewJudge;
 import com.summit.dp.workflow.infrastructure.agentflow.ReviewVerdict;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.stream.EventTransportHub;
+import com.summit.dp.workspace.application.service.WorkspaceService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -74,8 +73,10 @@ class AgentFlowJudgeEventTest {
 
         AgentFlowRunner runner = newRunner(runService, executor, judge, recorder.hub());
         try {
-            runner.start(WORKFLOW_ID, new AgentFlowStartCommand(SESSION_ID, null));
+            runner.start(WORKFLOW_ID, new AgentFlowStartCommand(null));
             assertTrue(recorder.awaitTerminal(5), "运行应正常收口");
+            assertEquals(Set.of(RUN_ID), recorder.buckets(),
+                    "运行、节点、边与裁判事件全部落在运行标识自己的桶里");
 
             List<PublishedEvent> judgeEvents = recorder.judgeEvents();
             assertEquals(2, judgeEvents.size());
@@ -114,7 +115,7 @@ class AgentFlowJudgeEventTest {
 
         AgentFlowRunner runner = newRunner(runService, executor, judge, recorder.hub());
         try {
-            runner.start(WORKFLOW_ID, new AgentFlowStartCommand(SESSION_ID, null));
+            runner.start(WORKFLOW_ID, new AgentFlowStartCommand(null));
             assertTrue(recorder.awaitTerminal(5), "运行应走完失败分支收口");
 
             List<PublishedEvent> judgeEvents = recorder.judgeEvents();
@@ -142,7 +143,7 @@ class AgentFlowJudgeEventTest {
 
         AgentFlowRunner runner = newRunner(runService, executor, judge, recorder.hub());
         try {
-            runner.start(WORKFLOW_ID, new AgentFlowStartCommand(SESSION_ID, null));
+            runner.start(WORKFLOW_ID, new AgentFlowStartCommand(null));
             assertTrue(recorder.awaitSuspended(5), "首次裁判故障后应挂起等用户拍板");
 
             runner.decideJudgeFault(RUN_ID, AgentFlowJudgeDecision.RETRY_JUDGE);
@@ -179,7 +180,7 @@ class AgentFlowJudgeEventTest {
 
         AgentFlowRunner runner = newRunner(runService, executor, judge, recorder.hub());
         try {
-            runner.start(WORKFLOW_ID, new AgentFlowStartCommand(SESSION_ID, null));
+            runner.start(WORKFLOW_ID, new AgentFlowStartCommand(null));
             assertTrue(recorder.awaitTerminal(5), "运行应直接完成");
             assertTrue(recorder.judgeEvents().isEmpty(), "无失败分支不应发出裁判开始/结束事件");
         } finally {
@@ -187,16 +188,39 @@ class AgentFlowJudgeEventTest {
         }
     }
 
+    @Test
+    @DisplayName("节点命令审批挂起后恢复：挂起与续跑事件同样落在运行标识自己的桶里")
+    void eventsStayInRunBucketAcrossSuspendAndResume() throws Exception {
+        EventRecorder recorder = new EventRecorder();
+        InMemoryRunService runService = new InMemoryRunService(false);
+        AgentFlowNodeExecutor executor = mock(AgentFlowNodeExecutor.class);
+        when(executor.execute(any(), any(), anyString(), any())).thenReturn(new AgentFlowNodeResult(
+                AgentFlowNodeOutcome.SUSPENDED, "exec-9", null, "节点执行等人工审批",
+                10L, 0L, 900L, 55L, ""));
+        when(executor.awaitTerminal(any(), any(), any())).thenAnswer(invocation -> {
+            // 用户在画布内联检查器里批了这条命令：框架沿原执行接着跑完，调度方收到续跑回调
+            invocation.getArgument(1, Runnable.class).run();
+            return new AgentFlowNodeResult(AgentFlowNodeOutcome.COMPLETED, "exec-9", "已完成实现", null,
+                    120L, 45L, 250L, 55L, "改过文件: Foo.java");
+        });
+
+        AgentFlowRunner runner = newRunner(runService, executor, mock(ReadOnlyReviewJudge.class), recorder.hub());
+        try {
+            runner.start(WORKFLOW_ID, new AgentFlowStartCommand(null));
+            assertTrue(recorder.awaitTerminal(5), "审批通过后运行应正常收口");
+            assertEquals(Set.of(RUN_ID), recorder.buckets(), "挂起与续跑事件都按运行标识分桶");
+            assertTrue(recorder.indexOf(AgentFlowEventPublisher.RUN_SUSPENDED)
+                            < recorder.indexOf(AgentFlowEventPublisher.RUN_RESUMED),
+                    "挂起必须早于续跑：界面靠这对事件切内联审批卡");
+        } finally {
+            runner.close();
+        }
+    }
+
     private static AgentFlowRunner newRunner(WorkflowRunService runs, AgentFlowNodeExecutor executor,
                                              ReadOnlyReviewJudge judge, EventTransportHub hub) {
-        SessionRepository sessions = mock(SessionRepository.class);
-        when(sessions.findById(SESSION_ID)).thenReturn(Optional.of(Session.builder()
-                .id(SESSION_ID)
-                .rootSessionId(Session.ROOT_SESSION_ID)
-                .name("测试会话")
-                .build()));
         return new AgentFlowRunner(runs, executor, judge, new AgentFlowEventPublisher(hub),
-                new SessionExecutionRegistry(), mock(ExecutionControl.class), sessions);
+                new SessionExecutionRegistry(), mock(ExecutionControl.class), mock(WorkspaceService.class));
     }
 
     private static AgentFlowNodeExecutor completedExecutor() {
@@ -213,12 +237,14 @@ class AgentFlowJudgeEventTest {
     private static final class EventRecorder {
 
         private final List<PublishedEvent> events = new CopyOnWriteArrayList<>();
+        private final Set<Long> buckets = new CopyOnWriteArraySet<>();
         private final CountDownLatch suspendedLatch = new CountDownLatch(1);
         private final CountDownLatch terminalLatch = new CountDownLatch(1);
 
         EventTransportHub hub() {
             EventTransportHub hub = mock(EventTransportHub.class);
             doAnswer(invocation -> {
+                buckets.add(invocation.getArgument(0, Long.class));
                 String name = invocation.getArgument(1, String.class);
                 Object payload = invocation.getArgument(2);
                 events.add(new PublishedEvent(name, payload));
@@ -230,6 +256,10 @@ class AgentFlowJudgeEventTest {
                 return null;
             }).when(hub).publishBusiness(anyLong(), anyString(), any());
             return hub;
+        }
+
+        Set<Long> buckets() {
+            return buckets;
         }
 
         boolean awaitSuspended(long seconds) throws InterruptedException {
@@ -302,7 +332,7 @@ class AgentFlowJudgeEventTest {
         }
 
         @Override
-        public synchronized List<WorkflowRunVO> listRuns(Long sessionId, Long workflowId) {
+        public synchronized List<WorkflowRunVO> listRuns(Long workspaceId, Long workflowId, String status) {
             return List.of(WorkflowRunVO.from(run));
         }
 
@@ -346,7 +376,12 @@ class AgentFlowJudgeEventTest {
         }
 
         @Override
-        public void purgeBySessionIds(Collection<Long> sessionIds) {
+        public boolean hasUnfinishedByWorkspace(long workspaceId) {
+            return false;
+        }
+
+        @Override
+        public void detachWorkspace(long workspaceId) {
         }
 
         @Override

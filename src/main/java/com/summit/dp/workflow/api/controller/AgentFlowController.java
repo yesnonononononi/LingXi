@@ -27,7 +27,7 @@ public class AgentFlowController {
     /**
      * 触发一次运行：立刻返回新建的运行实例（PREPARED），推进在后台异步进行。
      *
-     * <p>会话此刻已在执行时直接拒绝 —— 同一会话不能同时有主对话与一条工作流在跑。</p>
+     * <p>运行按自己的标识占槽位，与用户在聊天会话里的对话零锁冲突；目标工作区不存在直接拒绝。</p>
      */
     @PostMapping("/{workflowId}/runs")
     public Result<WorkflowRunVO> start(@PathVariable long workflowId, @RequestBody AgentFlowStartCommand command) {

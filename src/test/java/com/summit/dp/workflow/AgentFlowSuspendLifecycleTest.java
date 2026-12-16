@@ -15,7 +15,6 @@ import com.summit.dp.agentflow.domain.model.WorkflowNodeRunStatus;
 import com.summit.dp.agentflow.domain.model.WorkflowRun;
 import com.summit.dp.agentflow.domain.model.WorkflowRunProgress;
 import com.summit.dp.agentflow.domain.model.WorkflowRunStatus;
-import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.workflow.application.agentflow.AgentFlowRunner;
 import com.summit.dp.workflow.infrastructure.agentflow.AgentFlowEventPublisher;
@@ -24,6 +23,7 @@ import com.summit.dp.workflow.infrastructure.agentflow.AgentFlowNodeExecutor;
 import com.summit.dp.workflow.infrastructure.agentflow.ReadOnlyReviewJudge;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.stream.EventTransportHub;
+import com.summit.dp.workspace.application.service.WorkspaceService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -165,10 +165,9 @@ class AgentFlowSuspendLifecycleTest {
     @DisplayName("没有驱动线程的运行点停止直接收口为 CANCELLED；已终态的运行不再动")
     void stopClosesOrphanRunDirectly() {
         WorkflowRunService runs = mock(WorkflowRunService.class);
-        SessionRepository sessions = mock(SessionRepository.class);
         AgentFlowRunner runner = new AgentFlowRunner(runs, mock(AgentFlowNodeExecutor.class),
                 mock(ReadOnlyReviewJudge.class), new AgentFlowEventPublisher(mock(EventTransportHub.class)),
-                new SessionExecutionRegistry(), mock(ExecutionControl.class), sessions);
+                new SessionExecutionRegistry(), mock(ExecutionControl.class), mock(WorkspaceService.class));
 
         when(runs.findRun(1L)).thenReturn(runView(1L, "RUNNING"));
         when(runs.progress(eq(1L), any())).thenReturn(runView(1L, "CANCELLED"));
@@ -188,7 +187,7 @@ class AgentFlowSuspendLifecycleTest {
     }
 
     private static WorkflowRunVO runView(long id, String status) {
-        return new WorkflowRunVO(id, 2L, "发布流水线", 1, 700L, 900L, 10L, 10L, status, 0L, 0L, null, 1,
+        return new WorkflowRunVO(id, 2L, "发布流水线", 1, 700L, null, null, 10L, 10L, status, 0L, 0L, null, 1,
                 null, null, null, null);
     }
 

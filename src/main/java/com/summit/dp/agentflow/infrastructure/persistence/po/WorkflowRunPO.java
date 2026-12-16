@@ -31,6 +31,10 @@ public class WorkflowRunPO {
     private Long workflowId;
     private String workflowTitle;
     private Integer workflowVersion;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Long workspaceId;
+
     private Long sessionId;
 
     @TableField(updateStrategy = FieldStrategy.ALWAYS)

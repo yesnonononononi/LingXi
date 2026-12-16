@@ -3,6 +3,7 @@ package com.summit.dp.workspace.application.service.impl;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.agentflow.application.service.WorkflowRunService;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.workspace.application.command.WorkspaceCommand;
@@ -32,6 +33,8 @@ public class WorkspaceServiceImpl implements WorkspaceService {
      * 否则与 {@code SessionServiceImpl → WorkspaceService} 构成构造器循环依赖。
      */
     private final WorkspaceSessionPurgePort sessionPurgePort;
+    /** 工作流运行挂在工作区下：删除前先问它还有没有未结束的运行。 */
+    private final WorkflowRunService workflowRuns;
 
 
     @Override
@@ -57,10 +60,16 @@ public class WorkspaceServiceImpl implements WorkspaceService {
             throw new ClientException("workspace id 不能为空");
         }
         Workspace model = requireOwned(id);
+        // 还有未结束的工作流运行就拒绝：运行要么被停掉收口，要么无从继续。
+        if (workflowRuns.hasUnfinishedByWorkspace(id)) {
+            throw new ClientException("该工作空间下还有未结束的工作流运行，请先停止后再删除");
+        }
         // 先删该工作空间下的全部会话树，最后删工作区记录。顺序不能反过来：工作区行一消失，
         // 中途失败留下的会话就全是「workspaceId 指向已删工作区」的孤儿。
         // 会话侧的清理口径（整树解析 / 执行闸门 / 逐会话短事务 / 删文件事件）由端口实现复用，本类不碰会话表。
         int purgedRootCount = sessionPurgePort.purgeByWorkspace(id);
+        // 终态运行保留历史审计，只把工作区归属抹掉。
+        workflowRuns.detachWorkspace(id);
         repository.delete(model);
         log.info("删除工作空间: id={}, 级联删除根会话数={}", id, purgedRootCount);
         return Result.success();
