@@ -553,6 +553,11 @@ export const messages: MessageSchema = {
       workflowNodeOpenLiveProcess: '查看实时过程',
       workflowNodeOpenProcess: '查看执行过程',
       workflowNodeProcessShort: '过程',
+      workflowZoomIn: '放大画布',
+      workflowZoomOut: '缩小画布',
+      workflowFitCanvas: '适应画布',
+      workflowAutoLayout: '自动整理布局',
+      workflowDetailCollapse: '收起详情面板',
     },
     fileBrowser: {
       treeAria: '工作区目录树',
@@ -2916,6 +2921,11 @@ export const messages: MessageSchema = {
       workflowNodeOpenLiveProcess: 'View live trace',
       workflowNodeOpenProcess: 'View execution trace',
       workflowNodeProcessShort: 'Trace',
+      workflowZoomIn: 'Zoom in',
+      workflowZoomOut: 'Zoom out',
+      workflowFitCanvas: 'Fit canvas',
+      workflowAutoLayout: 'Auto arrange layout',
+      workflowDetailCollapse: 'Collapse detail panel',
     },
     fileBrowser: {
       treeAria: 'Workspace file tree',

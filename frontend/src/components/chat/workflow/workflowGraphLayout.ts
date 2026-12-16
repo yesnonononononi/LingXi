@@ -3,19 +3,19 @@ import type {WorkflowGraphNode} from '../../../types/workflow';
 /**
  * 工作流画布的工程蓝图几何与正交路由计算（纯函数）。
  *
- * <p>卡片尺寸与端口比例是画布与 SVG 连线的单一真源，避免卡片尺寸变化导致端口脱靶。</p>
+ * <p>卡片尺寸与端口偏移是画布与 SVG 连线的单一真源，避免卡片尺寸变化导致端口脱靶。</p>
  */
 
 /** 节点卡片宽度（px）。 */
-export const WORKFLOW_NODE_WIDTH = 228;
+export const WORKFLOW_NODE_WIDTH = 256;
 
 /** 节点卡片高度（px）。 */
-export const WORKFLOW_NODE_HEIGHT = 124;
+export const WORKFLOW_NODE_HEIGHT = 120;
 
-/** 端口在节点高度上的纵向比例：左入 50%，右上成功 36%，右下失败 72%。 */
-export const INPUT_PORT_RATIO = 0.5;
-export const SUCCESS_PORT_RATIO = 0.36;
-export const FAIL_PORT_RATIO = 0.72;
+/** 端口在节点顶边起算的纵向偏移（px）：左入 60、右出成功 48 / 失败 88。 */
+export const INPUT_PORT_Y = 60;
+export const SUCCESS_PORT_Y = 48;
+export const FAIL_PORT_Y = 88;
 
 /** 画布世界在最远元素之外留出的空白（px）。 */
 const CANVAS_MARGIN = 72;
@@ -24,8 +24,8 @@ const CANVAS_MARGIN = 72;
 const PLACE_COLUMNS = 3;
 const PLACE_ORIGIN_X = 36;
 const PLACE_ORIGIN_Y = 44;
-const PLACE_SPACING_X = WORKFLOW_NODE_WIDTH + 88;
-const PLACE_SPACING_Y = WORKFLOW_NODE_HEIGHT + 64;
+const PLACE_SPACING_X = WORKFLOW_NODE_WIDTH + 72;
+const PLACE_SPACING_Y = WORKFLOW_NODE_HEIGHT + 60;
 
 /** 连线的跳转分支。 */
 export type WorkflowEdgeBranch = 'success' | 'fail';
@@ -38,9 +38,9 @@ export interface WorkflowGraphEdge {
   branch: WorkflowEdgeBranch;
   /** 运行态里当前推进落在这条边上（目标节点正在执行） */
   active: boolean;
-  /** 「成功 / 失败」语义胶囊中心横坐标 */
+  /** 路由中点横坐标（画布世界尺寸包住回环槽道用） */
   labelX: number;
-  /** 「成功 / 失败」语义胶囊中心纵坐标 */
+  /** 路由中点纵坐标（同上） */
   labelY: number;
   /** 是否为回头连线（如失败回退上游节点） */
   backward: boolean;
@@ -139,11 +139,10 @@ function routeEdge(
   maxNodeBottom: number,
   backwardLane: number,
 ): Omit<WorkflowGraphEdge, 'key' | 'branch' | 'active'> {
-  const ratio = branch === 'success' ? SUCCESS_PORT_RATIO : FAIL_PORT_RATIO;
   const startX = source.posX + WORKFLOW_NODE_WIDTH;
-  const startY = source.posY + WORKFLOW_NODE_HEIGHT * ratio;
+  const startY = source.posY + (branch === 'success' ? SUCCESS_PORT_Y : FAIL_PORT_Y);
   const endX = target.posX;
-  const endY = target.posY + WORKFLOW_NODE_HEIGHT * INPUT_PORT_RATIO;
+  const endY = target.posY + INPUT_PORT_Y;
   const backward = endX <= startX + 20;
 
   if (!backward) {
