@@ -9,7 +9,6 @@ import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.conversation.message.content.ImageContent;
-import com.summit.core.workspace.WorkspaceOptions;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.agent.application.service.AgentService;
@@ -665,9 +664,7 @@ public class RequestPreparer {
                         .memory(memory)
                         .build())
                 .workspaceSpec(context.workspace())
-                .workspaceOptions(context.workspace() == null ? null : WorkspaceOptions.builder()
-                        .accessMode(context.permissionMode().toWorkspaceAccessMode())
-                        .build())
+                .workspaceOptions(context.permissionMode().workspaceOptions())
                 .toolSpec(toolSpec)
                 .modelConfigSpec(runtimeConfigurations.freezeModel(context.executionContext().modelConfigId(), context.modelConfig()))
                 .retryConfig(ModelRetrySettings.toRequestConfig(settings))

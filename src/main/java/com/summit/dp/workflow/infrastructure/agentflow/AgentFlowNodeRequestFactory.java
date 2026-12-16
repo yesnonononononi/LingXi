@@ -7,7 +7,6 @@ import com.summit.core.agent.ContextSpec;
 import com.summit.core.agent.ToolSpec;
 import com.summit.core.conf.SkillConfig;
 import com.summit.core.conversation.message.UserMessageEntity;
-import com.summit.core.workspace.WorkspaceOptions;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.agentflow.application.vo.WorkflowNodeRunVO;
@@ -17,10 +16,8 @@ import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelRetrySettings;
 import com.summit.dp.model.application.vo.RuntimeModel;
-import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionNameRules;
 import com.summit.dp.session.domain.model.SessionSource;
-import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.tools.application.service.OrchestrationRole;
@@ -59,7 +56,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AgentFlowNodeRequestFactory {
 
-    private final SessionRepository sessionRepository;
     private final WorkspaceService workspaceService;
     private final WorkspaceConverter workspaceConverter;
     private final ModelService modelService;
@@ -83,9 +79,7 @@ public class AgentFlowNodeRequestFactory {
      */
     public AgentFlowNodeRequest build(WorkflowRunVO run, WorkflowNodeRunVO node, AgentVO agent, String taskText) {
         SettingsView settings = settingsProvider.current().orElse(null);
-        Long workspaceId = sessionRepository.findById(run.sessionId())
-                .map(Session::getWorkspaceId)
-                .orElse(null);
+        Long workspaceId = run.workspaceId();
         WorkspaceVO workspace = workspaceId == null ? null : workspaceService.findById(workspaceId).getData();
         AgentPermissionMode permissionMode = AgentPermissionMode.parse(
                 settings == null ? null : settings.permissionMode());
@@ -111,23 +105,21 @@ public class AgentFlowNodeRequestFactory {
         long subSessionId = IdUtil.getSnowflakeNextId();
         String subSessionName = SessionNameRules.firstNonBlankName("工作流节点", node.title(), agent.getName());
         childSessionCreator.create(new ChildSessionSpec(
-                subSessionId, run.sessionId(), workspaceId, agent.getId(), SessionSource.WORKFLOW, subSessionName));
+                subSessionId, run.id(), workspaceId, agent.getId(), SessionSource.WORKFLOW, subSessionName));
 
         Map<String, Object> attributes = new HashMap<>(AgentPermissionMode.toAttributes(permissionMode));
         attributes.put(ExecutionAttributes.SESSION_ID, String.valueOf(subSessionId));
-        attributes.put(ExecutionAttributes.ROOT_SESSION_ID, String.valueOf(run.sessionId()));
+        attributes.put(ExecutionAttributes.ROOT_SESSION_ID, String.valueOf(run.id()));
         attributes.put(ExecutionAttributes.AGENT_ID, String.valueOf(agent.getId()));
         attributes.put(ExecutionAttributes.MODEL_VISION, model.vision());
         if (workspaceId != null) {
             attributes.put(ExecutionAttributes.WORKSPACE_ID, workspaceId.toString());
         }
 
-        AgentRequest.AgentRequestBuilder builder = AgentRequest.builder();
+        AgentRequest.AgentRequestBuilder builder = AgentRequest.builder()
+                .workspaceOptions(permissionMode.workspaceOptions());
         if (workspaceSpec != null) {
-            builder.workspaceSpec(workspaceSpec)
-                    .workspaceOptions(WorkspaceOptions.builder()
-                            .accessMode(permissionMode.toWorkspaceAccessMode())
-                            .build());
+            builder.workspaceSpec(workspaceSpec);
         }
         return new AgentFlowNodeRequest(builder
                 .contextSpec(ContextSpec.builder()

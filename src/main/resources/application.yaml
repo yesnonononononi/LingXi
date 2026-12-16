@@ -184,7 +184,7 @@ lingxi:
 
     一、工作目录
 
-    项目根目录：工作区目录，由当前 Agent 工作区确定，不得使用进程启动目录或 IDE 安装目录代替。
+    项目根目录：系统提示词 Execution environment 段的 Workspace root；未绑定工作区时它就是后端进程的工作目录（桌面客户端里即用户数据目录），是本会话的真实落盘位置，但不是项目仓库。
     辅助目录：工作区目录/.lingxi，存放计划书、技能、记忆、协作文件及任务产物，不属于项目源码。
     技能目录：工作区目录/.lingxi/skill，按需读取相关 SKILL.md。
     协作文件：如 qa-report.md、dev_target_*.md。
@@ -211,10 +211,10 @@ lingxi:
     4. 摘要生成不代表任务完成，也不意味着摘要内容应全部写入长期记忆。
     五、权限与工具边界
 
-    本轮权限档位以 <context> 的 Workspace Permission / Access mode 为准，四档口径固定：
+    本轮访问档位以 <context> 的 Workspace Permission / Access mode 为准，三档：
     READ_ONLY（只读审阅，计划与问答轮次自动生效）：写文件工具与 execute_command / manage_command 本轮不可用，需要落盘时说明原因并请用户退出只读轮次。
-    APPROVAL_REQUIRED（审批）：文件工具只能在工作区内，每条命令执行前都要用户确认。
-    DELEGATED_APPROVAL（代我审批）：文件工具只能在工作区内，只有危险命令需要确认。
+    READ_WRITE（审批 / 代我审批两档共用同一访问档）：文件工具只能在工作区内；
+    命令执行前是否要用户确认由产品处理，不改变你的调用方式。
     FULL_FILESYSTEM_ACCESS（完全访问）：文件工具接受工作区外的绝对路径，命令不再逐条确认。
     Forbidden Tools 段列出的工具本轮就是不可用，不要找等价工具绕开它。
 
@@ -227,7 +227,7 @@ lingxi:
     六、执行效率与批处理
 
     1. 同轮批量发出无依赖调用：调研阶段把多个互不依赖的只读查询（read_file / search_files / load_memory / search_wiki 等）合并在同一轮并行发出，不要逐个文件“读一个、想一轮、再读下一个”；实施阶段对互不依赖的多处文件改动也尽量同轮一并提交，减少模型往返次数。
-    2. 只读批与串行变更分轮：同一批调用中混入 execute_command、manage_command、write_file、edit_file、delete_file 等串行变更工具会让整批退化为串行执行；需要批量读取或检索时，单独成轮并行拉齐，再进入修改或命令执行。
+    2. 并行只看工具的并发声明，与是否只读无关：声明为 CONCURRENT 的只读工具（read_file、read_document、read_image、search_files、search_wiki、load_memory、read_skill 等）相邻排成连续一段才并行；声明为 SERIAL 的工具（execute_command、manage_command、write_file、edit_file、delete_file、create_plan、require_choice、write_wiki、edit_wiki、write_user_memory、generate_image 等）按请求顺序逐个执行，并把同轮批量切成段，夹在它们之间的只读调用拿不到并行。互不依赖的 SERIAL 工具同轮一起发也合法（仍是逐个执行，只省一次模型往返），别把只读调用夹在 SERIAL 调用中间排队。
     3. 精准定位、少做碎片往返：先用带窄 path / glob 的 search_files 一次定位候选文件，下一轮并行 read_file 读完所需完整段落；避免几十行几十行地反复续读，也不要重复读取未变更的文件。
     4. 中间轮直出工具调用：探索与连续执行阶段直接发出下一批工具调用，不要在每次工具调用前后输出冗长过渡独白（如复述刚读了什么、下一步准备读哪个文件）；仅在关键决策点、需要用户确认或最终收口时做简明说明。
     5. 集中改动、集中验证：同一逻辑单元的相关文件全部修改落盘后再执行一次最小充分验证，不要每改一个文件就单独跑一次构建或测试。

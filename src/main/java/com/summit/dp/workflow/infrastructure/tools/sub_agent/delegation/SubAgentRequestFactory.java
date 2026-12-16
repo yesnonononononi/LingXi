@@ -11,7 +11,6 @@ import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.runtime.RuntimeEnvironment;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.tool.ToolExecution;
-import com.summit.core.workspace.WorkspaceOptions;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
@@ -105,13 +104,11 @@ public class SubAgentRequestFactory {
         boolean imageGeneration = settings != null && settings.imageModelId() != null
                 && settings.imageGenerationMaxCalls() != null && settings.imageGenerationMaxCalls() > 0;
 
-        AgentRequest.AgentRequestBuilder builder = AgentRequest.builder();
+        AgentRequest.AgentRequestBuilder builder = AgentRequest.builder()
+                .workspaceOptions(permissionMode.workspaceOptions());
 
         if (workspaceSpec != null) {
-            builder.workspaceSpec(workspaceSpec)
-                    .workspaceOptions(WorkspaceOptions.builder()
-                            .accessMode(permissionMode.toWorkspaceAccessMode())
-                            .build());
+            builder.workspaceSpec(workspaceSpec);
         }
 
         // Skill 能力随委派下行：框架按请求级 skillConfig 渲染 Skill 提示词，read_skill 也按它做
