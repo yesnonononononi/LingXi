@@ -22,45 +22,6 @@ export interface ProjectGroup {
   sessions: ChatSession[];
 }
 
-export const WORKFLOW_FOLDER_PREFIX = 'wf-folder:';
-export const SESSION_LIST_FOLDER_PREFIX = 'chat-folder:';
-
-/** 工作区下「工作流」二级文件夹的语义键。 */
-export const workflowFolderKey = (wsId: string | number): string => `${WORKFLOW_FOLDER_PREFIX}${wsId}`;
-
-/** 工作区下「会话列表」二级文件夹的语义键。 */
-export const sessionListFolderKey = (wsId: string | number): string => `${SESSION_LIST_FOLDER_PREFIX}${wsId}`;
-
-/** 判断键值是否属于工作区拆出的二级文件夹。 */
-export const isWorkspaceSubFolderKey = (key: string): boolean =>
-  key.startsWith(WORKFLOW_FOLDER_PREFIX) || key.startsWith(SESSION_LIST_FOLDER_PREFIX);
-
-/** 是否为触发过工作流的主会话。 */
-export const isWorkflowSession = (session: Pick<ChatSession, 'source'>): boolean =>
-  session.source === 'WORKFLOW';
-
-/** 工作区内部会话的分桶视图：存在工作流会话时拆成「工作流 / 会话列表」两桶。 */
-export interface WorkspaceSessionBuckets {
-  hasWorkflowFolder: boolean;
-  workflowSessions: ChatSession[];
-  regularSessions: ChatSession[];
-}
-
-/** 将一个工作区下的会话按是否触发过工作流分成两桶，同时保持各自既有排序。 */
-export const partitionWorkspaceSessions = (sessions: readonly ChatSession[]): WorkspaceSessionBuckets => {
-  const workflowSessions: ChatSession[] = [];
-  const regularSessions: ChatSession[] = [];
-  for (const session of sessions) {
-    if (isWorkflowSession(session)) workflowSessions.push(session);
-    else regularSessions.push(session);
-  }
-  return {
-    hasWorkflowFolder: workflowSessions.length > 0,
-    workflowSessions,
-    regularSessions,
-  };
-};
-
 export interface SessionGroupingSources {
   sessions: Ref<ChatSession[]>;
   workspaces: Ref<WorkspaceVO[] | undefined>;

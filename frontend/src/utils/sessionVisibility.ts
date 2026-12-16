@@ -15,21 +15,23 @@ export interface SessionVisibilityFacts {
 /**
  * 是否属于主会话列表（唯一判据）。
  *
- * <p>排除三类：草稿会话（还没发过首条消息的暂存位）、定时任务审计会话（{@code SCHEDULED}）、
- * 侧栏聊天会话（{@code SIDE}）。后端 {@code SessionMapper.HIDDEN_SOURCES} 是同口径的另一半，
- * 改这里必须同步那边，否则「后端分页少一行 / 前端多一行」会同时出现。</p>
+ * <p>排除四类：草稿会话（还没发过首条消息的暂存位）、定时任务审计会话（{@code SCHEDULED}）、
+ * 侧栏聊天会话（{@code SIDE}），以及工作流会话（{@code WORKFLOW}）。后端 {@code SessionMapper.HIDDEN_SOURCES}
+ * 是同口径的另一半，改这里必须同步那边，否则「后端分页少一行 / 前端多一行」会同时出现。</p>
  *
- * <p>{@code WORKFLOW} 主会话需要留在工作区的「工作流」二级文件夹中（不隐藏）；
- * 工作流节点子会话则归在子会话列表里，用 {@link isWorkflowNodeSubSession} 与普通委派子代理隔离。</p>
+ * <p>工作流运行已独立建模，节点轨迹行与历史遗留的空壳主会话都归在运行名下，任何 {@code WORKFLOW} 行都不进聊天主列表。</p>
  */
 export const isMainListSession = (session: SessionVisibilityFacts): boolean => {
   if (session.isDraft === true) return false;
-  return session.source !== 'SCHEDULED' && session.source !== 'SIDE';
+  return session.source !== 'SCHEDULED' && session.source !== 'SIDE' && session.source !== 'WORKFLOW';
 };
 
 /**
- * 是否为工作流节点子会话：在子会话列表语境下 {@code source === 'WORKFLOW'} 即代表工作流节点，
- * 依附主会话会话树以复用实时流与级联清理，但在侧栏分支、底部团队胶囊、子会话概览里收敛隐藏。
+ * 是否为工作流节点子会话：在子会话列表语境下 {@code source === 'WORKFLOW'} 即代表工作流节点。
+ *
+ * <p>独立建模后节点轨迹挂在运行标识下（{@code root_session_id = run.id}）、不进聊天会话树；
+ * 保留该判据只为隔离历史数据里仍挂在旧主会话下的节点子会话，避免它们在侧栏会话分支、
+ * 底部团队胶囊、子会话概览里冒充委派子代理。</p>
  */
 export const isWorkflowNodeSubSession = (
   session: { source?: string | null } | null | undefined,

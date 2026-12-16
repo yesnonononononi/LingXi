@@ -9,9 +9,9 @@ import {
 } from '../src/utils/sessionVisibility';
 
 describe('workflow session source isolation', () => {
-  it('keeps WORKFLOW root sessions in main list and marks WORKFLOW sub-sessions for team filtering', () => {
+  it('hides WORKFLOW rows from the main list and marks WORKFLOW sub-sessions for team filtering', () => {
     assert.equal(isMainListSession({isDraft: false, source: 'USER'}), true);
-    assert.equal(isMainListSession({isDraft: false, source: 'WORKFLOW'}), true);
+    assert.equal(isMainListSession({isDraft: false, source: 'WORKFLOW'}), false);
     assert.equal(isMainListSession({isDraft: false, source: 'SCHEDULED'}), false);
     assert.equal(isMainListSession({isDraft: false, source: 'SIDE'}), false);
 

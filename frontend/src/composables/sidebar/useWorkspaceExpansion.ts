@@ -3,9 +3,6 @@ import type {ChatSession, WorkspaceVO} from '../../types/chat';
 import {
   isDraftSession,
   isPinnedSession,
-  partitionWorkspaceSessions,
-  sessionListFolderKey,
-  workflowFolderKey,
   type ProjectGroup,
 } from './useSessionGrouping';
 
@@ -99,21 +96,9 @@ export function useWorkspaceExpansion(options: WorkspaceExpansionOptions): {
               }
               return !s.workspaceId && !s.workDir ? true : s.workDir && ws.workDir && s.workDir.trim() === ws.workDir.trim();
             });
-            const buckets = partitionWorkspaceSessions(inGroup);
-            if (buckets.hasWorkflowFolder) {
-              const wfIdx = buckets.workflowSessions.findIndex(s => s.id === sessionId);
-              if (wfIdx >= sessionVisibleLimit) {
-                fullyExpandedWorkspaces.value[workflowFolderKey(key)] = true;
-              }
-              const regularIdx = buckets.regularSessions.findIndex(s => s.id === sessionId);
-              if (regularIdx >= sessionVisibleLimit) {
-                fullyExpandedWorkspaces.value[sessionListFolderKey(key)] = true;
-              }
-            } else {
-              const idx = inGroup.findIndex(s => s.id === sessionId);
-              if (idx >= sessionVisibleLimit) {
-                fullyExpandedWorkspaces.value[key] = true;
-              }
+            const idx = inGroup.findIndex(s => s.id === sessionId);
+            if (idx >= sessionVisibleLimit) {
+              fullyExpandedWorkspaces.value[key] = true;
             }
             break;
           }

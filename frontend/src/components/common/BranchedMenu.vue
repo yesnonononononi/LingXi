@@ -22,7 +22,7 @@ export interface BranchedMenuChild {
   ownerSessionId?: string;
   /** 分组文件夹节点（点击整行只切换展开，不触发叶节点选中或变更 active） */
   isGroup?: boolean;
-  /** 可选条数徽标（用于二级文件夹计数） */
+  /** 可选条数徽标（分组文件夹标题尾部计数） */
   badgeCount?: number;
 }
 
