@@ -1036,6 +1036,7 @@ const handleOpenWorkflows = (): void => {
 
 const scheduledNotifications = useScheduledTaskNotifications();
 const handleOpenScheduledSession = (sessionId: string): void => {
+  viewMode.value = 'chat';
   void handleSelectSidebarSession(sessionId);
 };
 

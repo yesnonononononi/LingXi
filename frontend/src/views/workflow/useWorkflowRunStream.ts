@@ -15,6 +15,7 @@ import {
   type WorkflowJudgeRecordsByRun,
   type WorkflowNodeJudgeRecord,
 } from '../../types/workflowEvent';
+import {TERMINAL_OUTPUT, readTerminalOutput} from '../../types/terminalOutput';
 
 /** 掉线后重挂的最大尝试次数（有界，避免无限重连）。 */
 const MAX_RECONNECT_ATTEMPTS = 5;
@@ -87,7 +88,12 @@ export function useWorkflowRunStream(options: UseWorkflowRunStreamOptions): Work
   const reducerOf = (sessionId: string): TurnStreamReducer => {
     const existing = reducers.get(sessionId);
     if (existing) return existing;
-    const reducer = new TurnStreamReducer(() => resolveMessages(sessionId), {sessionId});
+    const reducer = new TurnStreamReducer(() => resolveMessages(sessionId), {
+      sessionId,
+      onResolveCard: toolCallId => chatApi.fetchToolCall(toolCallId),
+      scheduleCardRetry: (handler, delayMs) => Number(globalThis.setTimeout(handler, delayMs)),
+      cancelCardRetry: timerId => globalThis.clearTimeout(timerId),
+    });
     reducers.set(sessionId, reducer);
     return reducer;
   };
@@ -196,6 +202,14 @@ export function useWorkflowRunStream(options: UseWorkflowRunStreamOptions): Work
       if (notice) {
         judgeStore.value = applyWorkflowJudgeNotice(judgeStore.value, notice);
         revision.value += 1;
+      }
+      return;
+    }
+
+    if (eventName === TERMINAL_OUTPUT) {
+      const terminalEvent = readTerminalOutput(data);
+      if (terminalEvent) {
+        reducers.forEach(reducer => reducer.consumeTerminalOutput(terminalEvent));
       }
       return;
     }

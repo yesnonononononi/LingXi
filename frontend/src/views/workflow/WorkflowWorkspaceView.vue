@@ -181,7 +181,6 @@ const handleCreated = (payload: {id: WorkflowId; title: string}): void => {
 const handleDeleted = (): void => {
   const current = activeWorkflowId.value;
   templates.value = templates.value.filter(item => item.id !== current);
-  runs.value = runs.value.filter(run => run.workflowId !== current);
   openTemplate(templates.value[0]?.id ?? NEW_WORKFLOW_TAB_ID);
 };
 
@@ -214,10 +213,14 @@ const removeRun = async (run: WorkflowRunVO): Promise<void> => {
     void notice(resolveUserFacingMessage(err, t('filePreview.workflowRunDeleteFailed')));
     return;
   }
-  if (activeRunId.value === run.id) activeRunId.value = null;
+  const deletedActive = activeRunId.value === run.id;
+  if (deletedActive) {
+    activeRunId.value = null;
+    canvasInitialRunId.value = undefined;
+  }
   await loadRuns();
-  if (activeRunId.value === null) {
-    // 画布还停在被删掉的运行上时重新定位一次，避免详情指向已不存在的节点
+  if (deletedActive) {
+    // 删掉的正是当前查看的运行：重新定位画布，避免详情仍指向已不存在的节点
     focusSeq.value += 1;
   }
   toast(t('filePreview.workflowRunDeleted'), 'success');

@@ -116,6 +116,7 @@ const isNew = computed<boolean>(() => props.workflowId === NEW_WORKFLOW_TAB_ID);
 
 const loading = ref(false);
 const loadError = ref('');
+const templateLoaded = ref(false);
 const saving = ref(false);
 const draftTitle = ref('');
 /** 后端 `WorkflowCommand.description`：本期界面不编辑它，但保存时必须原样回传，否则会被抹掉 */
@@ -207,6 +208,7 @@ let localNodeSeq = 0;
 const createLocalNodeId = (): WorkflowId => `${Date.now()}${String(++localNodeSeq).padStart(3, '0')}`;
 
 const applyTemplate = (template: WorkflowVO): void => {
+  templateLoaded.value = true;
   draftTitle.value = template.title;
   draftDescription.value = template.description ?? '';
   draftNodes.value = template.nodes.map(toWorkflowDraftNode);
@@ -217,6 +219,7 @@ const applyTemplate = (template: WorkflowVO): void => {
 };
 
 const resetDraft = (): void => {
+  templateLoaded.value = false;
   draftTitle.value = '';
   draftDescription.value = '';
   draftNodes.value = [];
@@ -232,6 +235,7 @@ const loadTemplate = async (): Promise<void> => {
   const targetId = props.workflowId;
   loading.value = true;
   loadError.value = '';
+  templateLoaded.value = false;
   try {
     const res = await WorkflowAPI.detail(targetId);
     // 等待期间切换了工作流标签：旧响应不得覆盖新画布
@@ -1170,7 +1174,7 @@ watch(
           class="workflow-action is-icon is-tile"
           :title="t('filePreview.workflowTriggerRun')"
           :aria-label="t('filePreview.workflowTriggerRun')"
-          :disabled="running"
+          :disabled="running || (!isNew && !templateLoaded && loadError !== '')"
           @click="triggerRunFromToolbar"
         >
           <HugeiconsIcon :icon="(PlayIcon as IconArray)" :size="14" :stroke-width="2" fill="currentColor" aria-hidden="true" />
@@ -1181,7 +1185,7 @@ watch(
         </template>
         <template v-else>
           <button v-if="canStopRun" type="button" class="workflow-action is-danger" :disabled="stopping" @click="stopRun">{{ t('filePreview.workflowStopRun') }}</button>
-          <button type="button" class="workflow-action" @click="backToEdit">{{ t('filePreview.workflowBackToEdit') }}</button>
+          <button v-if="templateLoaded || isNew" type="button" class="workflow-action" @click="backToEdit">{{ t('filePreview.workflowBackToEdit') }}</button>
         </template>
         <button type="button" class="workflow-action" :aria-pressed="detailOpen" @click="toggleDetailOpen">{{ t('filePreview.workflowDetailToggle') }}</button>
         <template v-if="mode === 'edit'">
@@ -1192,7 +1196,7 @@ watch(
       </div>
     </header>
 
-    <p v-if="loadError || runError" class="workflow-error">{{ loadError || runError }}</p>
+    <p v-if="(mode === 'edit' && loadError) || runError" class="workflow-error">{{ mode === 'edit' ? (loadError || runError) : runError }}</p>
 
     <div
       v-if="mode === 'run' && awaitingDecision && (!detailOpen || selectedNodeRun?.id !== awaitingDecision.id)"
