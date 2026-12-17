@@ -28,7 +28,7 @@ public final class BuiltinAgentCatalog {
      * @param builtinKey       稳定的内置主键，判重与「不可删」都认它
      * @param name             展示名
      * @param avatar           头像（Emoji）
-     * @param description      委派目录里给调用方看的一句话（自带节流闸：主线任务本身是浏览器操作时不委派）
+     * @param description      委派目录里给调用方看的一句话（中英双写，中文后括号附英文；自带节流闸：主线任务本身是浏览器操作时不委派）
      * @param prompt           人设与交付格式；操控规范不写在这里，交给随包的 {@code browser-control} 技能
      * @param toolList         本地工具清单；{@code browser_*} 经 MCP 网关下发，不在此列
      * @param reasoningEffort  默认思考强度；{@code null} 表示沿用全局设置
@@ -54,7 +54,11 @@ public final class BuiltinAgentCatalog {
                 "🌐",
                 "操控内置浏览器完成页面导航、填表、点击与信息采集，交付动作清单与关键观察。"
                         + "当前主线任务本身就是操作浏览器时不要委派给它：自己用 browser_* 直接干，"
-                        + "把同一件事外包出去只会多一层往返。",
+                        + "把同一件事外包出去只会多一层往返。"
+                        + " (Operate the built-in browser to navigate, fill forms, click and collect information, "
+                        + "and deliver an action list with key observations. When the main task itself is browser "
+                        + "work, do not delegate it here: drive browser_* directly instead — outsourcing the "
+                        + "same job only adds a round trip.)",
                 BROWSER_CONTROL_PROMPT,
                 // 只有读写文件与检索：操控全在 browser_* 上，终端命令不给，工具面越小越省 token 也越不跑偏。
                 List.of("read_file", "write_file", "search_files"),
