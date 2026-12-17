@@ -3,7 +3,7 @@
   "frameworks": {
     "harness": {
       "repository": "yesnonononononi/lingxi-harness-starter",
-      "ref": "7340641a222dc4c52f693b60d5ade189c0088113",
+      "ref": "164856734a7696edf244e012c4356ca1482e2d4d",
       "version": "1.1.9"
     },
     "ddd": {
