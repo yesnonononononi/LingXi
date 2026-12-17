@@ -5,7 +5,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.command.UserConfigCommand;
 import com.summit.dp.user_configs.application.service.DefaultSettingsProvider;
 import com.summit.dp.user_configs.application.service.impl.UserConfigServiceImpl;
-import com.summit.dp.user_configs.domain.model.ReasoningEffort;
+import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
 import com.summit.dp.user_configs.infrastructure.fs.SettingsDirectoryMigrator;

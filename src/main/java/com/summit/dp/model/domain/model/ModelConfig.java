@@ -3,7 +3,7 @@ package com.summit.dp.model.domain.model;
 
 import com.summit.core.model.ModelProtocol;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.user_configs.domain.model.ReasoningEffort;
+import com.summit.dp.shared.model.ReasoningEffort;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;

@@ -11,7 +11,7 @@ import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.BypassFeature;
-import com.summit.dp.user_configs.domain.model.ReasoningEffort;
+import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.workflow.infrastructure.stream.AgentEventPublisher;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;

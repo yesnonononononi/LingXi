@@ -20,7 +20,7 @@ import com.summit.dp.provider.application.vo.ProviderConfigVO;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.BypassFeature;
-import com.summit.dp.user_configs.domain.model.ReasoningEffort;
+import com.summit.dp.shared.model.ReasoningEffort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

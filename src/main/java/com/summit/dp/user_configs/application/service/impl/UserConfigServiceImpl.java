@@ -14,7 +14,7 @@ import com.summit.dp.user_configs.application.service.UserConfigService;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.application.vo.UserConfigVO;
 import com.summit.dp.user_configs.domain.model.BypassFeature;
-import com.summit.dp.user_configs.domain.model.ReasoningEffort;
+import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
 import com.summit.dp.user_configs.infrastructure.fs.SettingsDirectoryMigrator;
