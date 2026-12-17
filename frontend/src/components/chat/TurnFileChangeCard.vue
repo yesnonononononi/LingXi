@@ -78,6 +78,9 @@
           {{ row.dir }}
         </span>
         <span v-if="row.created" :class="chipClass('ok')">{{ t('turnFileChanges.created') }}</span>
+        <span v-if="row.deleted" data-testid="turn-file-changes-deleted" :class="chipClass('muted')">
+          {{ t('turnFileChanges.deleted') }}
+        </span>
         <span v-if="row.rolledBack" data-testid="turn-file-changes-rolled-back" :class="chipClass('muted')">
           {{ t('turnFileChanges.rolledBack') }}
         </span>
@@ -237,7 +240,7 @@ const openReview = (): void => {
   if (anchor) openDiff(anchor);
 };
 
-/** 行内小标签配色：只区分「新建」和「多次修改」两种语义，不承载交互。 */
+/** 行内小标签配色：只区分子态（新建 / 已删除 / 已回滚 / 多次修改），不承载交互。 */
 const chipClass = (tone: 'ok' | 'muted'): string => {
   const base = 'shrink-0 rounded px-1 py-0.5 text-lx-fs-xs leading-none';
   if (tone === 'ok') {

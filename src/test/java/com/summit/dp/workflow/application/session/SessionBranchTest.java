@@ -395,7 +395,7 @@ class SessionBranchTest {
         ChatTurn copiedTurnTwo = turnRepository.findUpTo(branch.getId(), Long.MAX_VALUE).getLast();
         TurnFileEditSummaryService summaryService = new TurnFileEditSummaryService(
                 new DefaultFileRecordManager(fileRecordStore), turnRepository,
-                mock(FileEditSceneScope.class), differ);
+                mock(FileEditSceneScope.class), differ, path -> true);
 
         Logger logger = (Logger) LoggerFactory.getLogger(TurnFileEditSummaryService.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();

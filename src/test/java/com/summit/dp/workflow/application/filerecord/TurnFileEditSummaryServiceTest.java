@@ -56,7 +56,7 @@ class TurnFileEditSummaryServiceTest {
         records = new DefaultFileRecordManager(store);
         turns = mock(ChatTurnRepository.class);
         scenes = mock(FileEditSceneScope.class);
-        service = new TurnFileEditSummaryService(records, turns, scenes, differ);
+        service = new TurnFileEditSummaryService(records, turns, scenes, differ, path -> true);
     }
 
     @Test
@@ -75,6 +75,31 @@ class TurnFileEditSummaryServiceTest {
         assertEquals(0, edit.plusLines(), "净改动必须是重算结果，不是逐次累加");
         assertEquals(0, edit.minusLines());
         assertFalse(edit.created());
+    }
+
+    /**
+     * 已不在磁盘上的文件仍留在清单里，由 {@code deleted} 标明。
+     *
+     * <p>滤掉它就看不到「这一轮删掉了什么」；标出来则连删除行数都能对上 ——
+     * 删除记成「旧内容 → 空」，重放得出的净改动就是删掉的行数。</p>
+     */
+    @Test
+    void missingFileStaysInTheListAndIsMarkedDeleted() throws FileModificationException {
+        givenTurn(TURN_ID, EXECUTION_ID);
+        records.record(EXECUTION_KEY, TURN_KEY, draft("a.txt", "a\n", "a\nb\n"));
+        records.record(EXECUTION_KEY, TURN_KEY, draft("gone.txt", "x\ny\n", ""));
+        TurnFileEditSummaryService withGone =
+                new TurnFileEditSummaryService(records, turns, scenes, differ, path -> !path.equals("gone.txt"));
+
+        List<TurnFileChangeVO> summary = withGone.summarize(TURN_ID);
+
+        assertEquals(List.of("a.txt", "gone.txt"), summary.stream().map(TurnFileChangeVO::filePath).toList(),
+                "文件没了也不能把这一行滤掉");
+        assertFalse(summary.getFirst().deleted(), "还在盘上的文件不得标成已删除");
+        TurnFileChangeVO gone = summary.get(1);
+        assertTrue(gone.deleted());
+        assertEquals(0, gone.plusLines());
+        assertEquals(2, gone.minusLines(), "删掉整份内容，净改动就是删掉的行数");
     }
 
     @Test

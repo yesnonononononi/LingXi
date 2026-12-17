@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import java.io.Serializable;
 
 /**
- * 已落盘改动的登记与广播，编辑类工具共用。
+ * 已落盘改动的登记与广播，改动文件的工具共用（编辑、写入、删除、记忆 wiki）。
  *
  * <p>顺序固定：先落盘、再登记。反过来会把没写进文件的内容当成可回滚记录。</p>
  */
