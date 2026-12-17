@@ -245,6 +245,8 @@ export interface ElectronAPI {
   readWorkspaceImage?: (request: MentionFileReadRequest) => Promise<NativeFileResult<WorkspaceImageReadResult>>;
   /** 拉取会话文件附件并用系统默认程序打开（非安全扩展名降级到文件管理器定位）。 */
   openSessionAttachment?: (request: SessionAttachmentOpenRequest) => Promise<NativeFileResult<SessionAttachmentOpenResult>>;
+  /** 只把会话文件附件落到本机临时目录并返回绝对路径，不调起任何系统程序。 */
+  materializeSessionAttachment?: (request: SessionAttachmentOpenRequest) => Promise<NativeFileResult<{ path: string }>>;
   /** 设计原型落盘：路径必须是工作区内 `.lingxi/design/*.html`。 */
   writeDesignDocument?: (request: DesignDocumentWriteRequest) => Promise<NativeFileResult<{ path: string; size: number }>>;
   onFileChanged?: (callback: (change: { watchId: string }) => void) => () => void;

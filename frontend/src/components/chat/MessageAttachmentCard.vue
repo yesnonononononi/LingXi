@@ -4,6 +4,8 @@ import {Doc01Icon} from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import type {MessageAttachment} from '../../types/chat';
 import {formatAttachmentMeta, resolveAttachmentExtLabel} from '../../utils/messageAttachment';
+import {resolveAttachmentMenuItems} from '../../utils/contextMenu';
+import {useContextMenu} from '../../composables/useContextMenu';
 import {t} from '../../i18n';
 
 const props = defineProps<{
@@ -11,11 +13,17 @@ const props = defineProps<{
   isDark?: boolean;
   opening?: boolean;
   error?: string;
+  /** 右键菜单只在桌面端可用：预览框与文件管理器靠的都是主进程落盘的本机副本。 */
+  menuEnabled?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'open', attachment: MessageAttachment): void;
+  (e: 'preview', attachment: MessageAttachment): void;
+  (e: 'revealLocalFile', attachment: MessageAttachment): void;
 }>();
+
+const { openCommandMenu } = useContextMenu();
 
 const metaText = computed(() => formatAttachmentMeta(props.attachment));
 const extLabel = computed(() => resolveAttachmentExtLabel(props.attachment));
@@ -29,6 +37,21 @@ const tooltip = computed(() => (
 function handleClick(): void {
   if (props.opening) return;
   emit('open', props.attachment);
+}
+
+/**
+ * 右键：这张卡只有两件事 —— 在右侧预览框里看、在文件管理器里定位。
+ *
+ * <p>两种动作都要先让主进程把附件落到本机临时目录，所以卡片只发事件，落盘与错误出口留给宿主。
+ * 真弹出菜单才 preventDefault，否则文档监听（全站唯一的浮层）会再按文本命令弹一份。</p>
+ */
+function handleContextMenu(event: MouseEvent): void {
+  if (!props.menuEnabled) return;
+  const opened = openCommandMenu(event, resolveAttachmentMenuItems(props.attachment.kind), {
+    previewAttachment: () => emit('preview', props.attachment),
+    revealLocalFile: () => emit('revealLocalFile', props.attachment),
+  });
+  if (opened) event.preventDefault();
 }
 </script>
 
@@ -47,6 +70,7 @@ function handleClick(): void {
           : 'bg-lx-surface-sunken hover:bg-lx-surface-active/70 border-lx-border text-lx-primary-soft'
       ]"
       @click="handleClick"
+      @contextmenu="handleContextMenu"
     >
       <span
         class="w-6 h-6 rounded-lg flex items-center justify-center shrink-0"

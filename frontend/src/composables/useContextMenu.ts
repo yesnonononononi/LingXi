@@ -7,9 +7,10 @@
  * <p>落点探测只在事件发生那一刻做一次：菜单项与动作算好就冻结，避免用户先右键再改选区
  * 出现「菜单说能复制、点了没东西」的错位。</p>
  *
- * <p>两组命令共用同一个浮层：落点带 {@link IMAGE_MENU_TARGET_ATTR} 时是图片命令（复制/另存为，
- * 知道本机路径时再加「在文件管理器中打开」），落在本地文件链接上时是在文件管理器中打开，
- * 其余按文本编辑四项。加命令就在这里加一条分支，别在别处另挂一套监听。</p>
+ * <p>落点探测与组件自带命令共用同一个浮层：落点带 {@link IMAGE_MENU_TARGET_ATTR} 时是图片命令
+ * （复制/另存为，知道本机路径时再加「在文件管理器中打开」），落在本地文件链接上时是在文件管理器中打开，
+ * 其余按文本编辑四项；拥有自己上下文（如注入的预览能力）的组件走 {@link openCommandMenu} 自交命令。
+ * 加命令就在这里加一条分支，别在别处另挂一套监听。</p>
  */
 import {reactive} from 'vue';
 import type {
@@ -353,6 +354,35 @@ const openLocalFileMenu = (event: MouseEvent): boolean => {
 };
 
 /**
+ * 由组件自己交命令的浮层入口：会话附件卡片这类落点，「出哪几条、每条怎么执行」都在拥有它上下文的组件里
+ * （右侧预览能力是 ChatView 注入的），探测层只知道鼠标落点，凑不出这些动作。
+ *
+ * <p>浮层、坐标夹取、top layer、键盘接管与命令派发仍是同一套（同一份 {@code state}）：组件只交出
+ * 此刻可用的命令与动作表。落点的 contextmenu 必须先 {@code preventDefault}，否则文档监听会再按文本命令弹一次。</p>
+ *
+ * @param event 触发菜单的鼠标事件
+ * @param commands 此刻可用的命令；空数组表示不弹
+ * @param actions 命令 id 到执行动作的映射
+ * @returns 真的弹出时为 true（调用方据此 preventDefault）
+ */
+const openCommandMenu = (
+  event: MouseEvent,
+  commands: readonly ContextMenuItem[],
+  actions: Partial<Record<ContextMenuCommand, ContextMenuAction>>
+): boolean => {
+  if (!commands.length) return false;
+  state.items = [...commands];
+  // 快照在打开这一刻冻结：命令执行前会先关菜单，届时 state 已清空（见 ContextMenuTarget）
+  state.target = readSelectionTarget(event, '');
+  state.actions = actions;
+  state.mountTarget = null;
+  state.x = event.clientX;
+  state.y = event.clientY;
+  state.open = true;
+  return true;
+};
+
+/**
  * 尝试在落点处打开菜单。
  *
  * <p>顺序即优先级：图片 → 本地文件链接 → 文本命令（并入页面登记的常驻项）。</p>
@@ -434,8 +464,8 @@ const runMenuCommand = (command: ContextMenuCommand): void => {
 /**
  * 右键菜单组合式函数。
  *
- * @returns { state, openTextMenu, closeTextMenu, runMenuCommand }。
+ * @returns { state, openCommandMenu, openTextMenu, closeTextMenu, runMenuCommand }。
  */
 export const useContextMenu = () => {
-  return {state, openTextMenu, closeTextMenu, runMenuCommand};
+  return {state, openCommandMenu, openTextMenu, closeTextMenu, runMenuCommand};
 };

@@ -96,12 +96,17 @@ function sanitizeAttachmentFileName(rawName, fallbackExtension = '') {
 }
 
 /**
- * 拉取会话附件字节落到本机临时目录，并交给系统默认程序打开（高危脚本扩展名降级到目录定位）。
+ * 拉取会话附件字节落到本机临时目录，返回落盘后的绝对路径与（清洗过的）文件名。
+ *
+ * <p>为什么必须有这一步：附件元数据里没有绝对路径 —— 后端只暴露字节，原件名与内容都在它的数据目录里
+ * （见 {@code SessionAttachmentStore} 的接口契约：前端绝不持有真实磁盘路径）。于是临时副本是渲染层
+ * 唯一能拿到的本机文件，「用默认程序打开」「在文件管理器中打开」与右侧预览框都从这一份走。
+ * 文件名沿用原始展示名，所以文件管理器里看到的是用户上传时认识的那个名字。</p>
  *
  * <p>凭证由调用方按 base 现取（{@code getAuthToken(base)}）：同一台桌面端可能同时连着多台后端，
  * 每台的凭证互不通用。</p>
  */
-async function openSessionAttachment(request, getAuthToken = null, deps = {}) {
+async function materializeSessionAttachment(request, getAuthToken = null, deps = {}) {
   const base = await resolveLocalBase(request?.baseUrl);
   const sessionId = resolveId(request?.sessionId);
   const attachmentId = String(request?.attachmentId ?? '').trim().toLowerCase();
@@ -110,10 +115,6 @@ async function openSessionAttachment(request, getAuthToken = null, deps = {}) {
   }
   const fetchImpl = deps.fetchImpl ?? fetch;
   const tempRoot = deps.tempRoot || os.tmpdir();
-  const shellImpl = deps.shell;
-  if (!shellImpl || typeof shellImpl.openPath !== 'function' || typeof shellImpl.showItemInFolder !== 'function') {
-    throw new Error('系统打开能力不可用');
-  }
 
   const token = typeof getAuthToken === 'function' ? await getAuthToken(base) : null;
   const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
@@ -140,6 +141,18 @@ async function openSessionAttachment(request, getAuthToken = null, deps = {}) {
     await fsp.rm(tempPath, { force: true }).catch(() => {});
     throw error;
   }
+  return { path: targetPath, name: safeName };
+}
+
+/**
+ * 拉取会话附件字节落到本机临时目录，并交给系统默认程序打开（高危脚本扩展名降级到目录定位）。
+ */
+async function openSessionAttachment(request, getAuthToken = null, deps = {}) {
+  const shellImpl = deps.shell;
+  if (!shellImpl || typeof shellImpl.openPath !== 'function' || typeof shellImpl.showItemInFolder !== 'function') {
+    throw new Error('系统打开能力不可用');
+  }
+  const { path: targetPath, name: safeName } = await materializeSessionAttachment(request, getAuthToken, deps);
 
   const ext = path.extname(safeName).toLowerCase();
   if (ATTACHMENT_OPEN_SAFE_EXTENSIONS.has(ext)) {
@@ -727,6 +740,11 @@ function registerFilePreview({ ipcMain, shell, getWindow, getAuthToken }) {
   ipcMain.handle('file-preview:read-image', run(async (_event, request) => readWorkspaceImage(request, getAuthToken)));
   ipcMain.handle('file-preview:open-session-attachment', run(async (_event, request) =>
     openSessionAttachment(request, getAuthToken, { shell })));
+  // 只落盘不交给系统程序：右键的「在文件管理器中打开」与「预览」都要先拿这份临时副本的绝对路径
+  ipcMain.handle('file-preview:materialize-session-attachment', run(async (_event, request) => {
+    const { path: filePath } = await materializeSessionAttachment(request, getAuthToken);
+    return { path: filePath };
+  }));
   ipcMain.handle('design-doc:write', run(async (_event, request) => writeDesignDocument(request, getAuthToken)));
   ipcMain.handle('file-preview:unwatch', run(async (event, id) => {
     if (watches.get(id)?.sender === event.sender) closeWatch(id);
@@ -744,4 +762,4 @@ function registerFilePreview({ ipcMain, shell, getWindow, getAuthToken }) {
   return () => [...watches.keys()].forEach(closeWatch);
 }
 
-module.exports = { registerFilePreview, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readWorkspaceAttachment, readWorkspaceImage, openSessionAttachment, sanitizeAttachmentFileName, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES, MENTION_ATTACHMENT_MAX_BYTES, MENTION_IMAGE_MAX_BYTES, PREVIEW_IMAGE_MIME_BY_EXT, PREVIEW_IMAGE_MAX_BYTES, OPEN_SAFE_EXTENSIONS, ATTACHMENT_OPEN_SAFE_EXTENSIONS };
+module.exports = { registerFilePreview, writeDesignDocument, DESIGN_PATH_PATTERN, resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readWorkspaceAttachment, readWorkspaceImage, openSessionAttachment, materializeSessionAttachment, sanitizeAttachmentFileName, resolveLocalBase, listWorkspaceDirectory, searchWorkspaceFiles, paginateDirectory, walkWorkspace, clearWorkspaceRootCache, IGNORED_NAMES, MAX_BYTES, MENTION_ATTACHMENT_MAX_BYTES, MENTION_IMAGE_MAX_BYTES, PREVIEW_IMAGE_MIME_BY_EXT, PREVIEW_IMAGE_MAX_BYTES, OPEN_SAFE_EXTENSIONS, ATTACHMENT_OPEN_SAFE_EXTENSIONS };

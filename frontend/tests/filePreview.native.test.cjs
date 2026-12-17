@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readWorkspaceAttachment, readWorkspaceImage, openSessionAttachment, sanitizeAttachmentFileName, resolveLocalBase, registerFilePreview, clearWorkspaceRootCache, MAX_BYTES, MENTION_ATTACHMENT_MAX_BYTES, MENTION_IMAGE_MAX_BYTES } = require('../electron/file-preview.cjs');
+const { resolveContainedFile, resolvePreviewFile, resolveAbsoluteFile, readTextPreview, readImagePreview, imageMimeForPreview, readWorkspaceAttachment, readWorkspaceImage, openSessionAttachment, materializeSessionAttachment, sanitizeAttachmentFileName, resolveLocalBase, registerFilePreview, clearWorkspaceRootCache, MAX_BYTES, MENTION_ATTACHMENT_MAX_BYTES, MENTION_IMAGE_MAX_BYTES } = require('../electron/file-preview.cjs');
 const { localHostId, clearBackendCache } = require('../electron/host-identity.cjs');
 
 /**
@@ -668,6 +668,23 @@ test('openSessionAttachment 清洗文件名并按扩展名安全分流默认打�
   assert.equal(pdfRes.revealed, false);
   assert.equal(opened.length, 1);
   assert.ok(opened[0].endsWith('back.pdf'));
+
+  // 只落盘不调起系统程序：右键的「在文件管理器中打开」与「预览」共用这一份临时副本
+  const openedBefore = opened.length;
+  const materialized = await materializeSessionAttachment(
+    {
+      sessionId: '101',
+      attachmentId: '580ed9a0837646eb9f6df4aaa317f8e6',
+      name: '合同.docx',
+      extension: 'docx',
+      baseUrl: 'http://localhost:8088',
+    },
+    () => 'tok-1',
+    { shell: fakeShell, fetchImpl: fakeFetch, tempRoot: directory },
+  );
+  assert.ok(materialized.path.endsWith('合同.docx'), '落盘文件名必须是原始展示名清洗后的结果');
+  assert.equal((await fs.readFile(materialized.path)).byteLength, 3, '返回路径必须指向真正写下的字节');
+  assert.equal(opened.length, openedBefore, '只落盘时不得调起任何系统程序');
 
   const scriptRes = await openSessionAttachment(
     {

@@ -58,6 +58,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   readWorkspaceImage: (request) => ipcRenderer.invoke('file-preview:read-image', request),
   /** 拉取会话文件附件并用系统默认程序打开（高危脚本扩展名降级到文件管理器定位） */
   openSessionAttachment: (request) => ipcRenderer.invoke('file-preview:open-session-attachment', request),
+  /** 只把会话文件附件拉到本机临时目录并返回绝对路径，不调起任何系统程序 */
+  materializeSessionAttachment: (request) => ipcRenderer.invoke('file-preview:materialize-session-attachment', request),
   /** 设计原型落盘（仅限工作区 .lingxi/design/*.html） */
   writeDesignDocument: (request) => ipcRenderer.invoke('design-doc:write', request),
   onFileChanged: (callback) => {
