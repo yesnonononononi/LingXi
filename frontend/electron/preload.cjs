@@ -69,6 +69,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   /** 调起系统原生目录选择器，返回所选文件夹绝对物理路径 */
   selectDirectory: () => ipcRenderer.invoke('dialog:select-directory'),
+  /** 在文件管理器中打开用户级记忆目录（~/.lingxi/memory，路径由主进程自己拼） */
+  openMemoryDir: () => ipcRenderer.invoke('memory:open-dir'),
   /**
    * 主页背景（图片文件只在主进程落盘；渲染层全程只拿「文件名 + data URL」，
    * 永远不接触路径 —— 目录穿越在主进程侧就被文件名白名单挡掉）。

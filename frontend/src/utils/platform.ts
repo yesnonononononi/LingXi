@@ -251,6 +251,8 @@ export interface ElectronAPI {
   writeDesignDocument?: (request: DesignDocumentWriteRequest) => Promise<NativeFileResult<{ path: string; size: number }>>;
   onFileChanged?: (callback: (change: { watchId: string }) => void) => () => void;
   selectDirectory: () => Promise<string | null>;
+  /** 在文件管理器中打开用户级记忆目录（`~/.lingxi/memory`）；路径由主进程自己拼。Web 端为 undefined。 */
+  openMemoryDir?: () => Promise<{ ok: boolean; error?: string }>;
   /** 重启应用（仅桌面端；主进程会先停后端再重启）。Web 端为 undefined。 */
   relaunchApp?: () => Promise<boolean>;
   /** 退出应用（仅桌面端；主进程走 before-quit / will-quit 的统一收尾）。Web 端为 undefined。 */
@@ -893,6 +895,32 @@ export async function revealFileInFolder(path: string): Promise<boolean> {
     return result.ok;
   } catch (err) {
     console.error('在文件管理器中定位失败:', err);
+    return false;
+  }
+}
+
+/**
+ * 在文件管理器中打开用户级记忆目录（`~/.lingxi/memory`）。
+ *
+ * <p>目录由主进程按当前用户主目录自己拼，渲染层传不了路径；Web 端没有文件管理器，
+ * 直接视为不可用。</p>
+ *
+ * @returns 是否真的把目录打开；失败已打日志，调用方只需给出提示
+ */
+export async function openUserMemoryDir(): Promise<boolean> {
+  const bridge = isElectron() ? window.electronAPI?.openMemoryDir : undefined;
+  if (!bridge) {
+    console.error('当前环境不支持打开记忆目录');
+    return false;
+  }
+  try {
+    const result = await bridge();
+    if (!result.ok) {
+      console.error('打开记忆目录失败:', result.error);
+    }
+    return result.ok;
+  } catch (err) {
+    console.error('打开记忆目录失败:', err);
     return false;
   }
 }

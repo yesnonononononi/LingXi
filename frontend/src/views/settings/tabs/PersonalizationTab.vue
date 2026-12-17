@@ -13,6 +13,8 @@ import {
 import {listShortcuts} from '../../../shortcuts/actionRegistry';
 import LxInput from '../../../components/common/LxInput.vue';
 import {useMemoryCapacity} from './useMemoryCapacity';
+import {openUserMemoryDir} from '../../../utils/platform';
+import {toast} from '../../../composables/useToast';
 
 const {
   copy, config, styles, draft, loading, saving, error, dirty,
@@ -38,6 +40,13 @@ const tabs = computed<{ key: PersonalizationSection; label: string }[]>(() => [
   { key: 'profile', label: copy.value.tabProfile },
 ]);
 const tabBtn = 'rounded-lg px-2.5 py-1 text-xs transition cursor-pointer';
+
+/** 打开用户级记忆目录（~/.lingxi/memory）：目录由主进程按主目录自己定位，Web 端没有这个能力。 */
+const openMemoryDir = async (): Promise<void> => {
+  if (!await openUserMemoryDir()) {
+    toast(copy.value.memoryDirOpenFailed, 'danger');
+  }
+};
 
 const CUSTOM_STYLE = '';
 const customStyle = ref(false);
@@ -313,9 +322,17 @@ async function submit() {
       class="personalization-block space-y-3"
       data-testid="wiki-capacity-card"
     >
-      <div>
-        <span class="text-xs font-semibold text-lx-primary-soft">{{ copy.memory }}</span>
-        <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.memoryHint }}</p>
+      <div class="flex items-start justify-between gap-4">
+        <div class="min-w-0">
+          <span class="text-xs font-semibold text-lx-primary-soft">{{ copy.memory }}</span>
+          <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.memoryHint }}</p>
+        </div>
+        <button
+          type="button"
+          data-testid="open-memory-dir"
+          class="shrink-0 text-xs text-lx-muted underline-offset-2 transition cursor-pointer hover:text-lx-secondary hover:underline"
+          @click="openMemoryDir"
+        >{{ copy.memoryDirLink }}</button>
       </div>
       <div class="identity-row items-start">
         <div class="min-w-0">

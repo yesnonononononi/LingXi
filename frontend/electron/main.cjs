@@ -786,6 +786,24 @@ ipcMain.handle('dialog:select-directory', async (event) => {
 });
 
 /**
+ * IPC 处理器：在文件管理器中打开用户级记忆目录（`~/.lingxi/memory`）。
+ *
+ * <p>目录由主进程按当前用户主目录自己拼，渲染层没有任何传路径的口子。首次使用时
+ * 目录可能还不存在（还没写过任何记忆），先建出来再打开，否则 shell 只会回报路径不存在。</p>
+ */
+ipcMain.handle('memory:open-dir', async (event) => {
+  if (!assertTrustedSender(event)) return { ok: false, error: '来源未授权' };
+  const memoryDir = path.join(app.getPath('home'), '.lingxi', 'memory');
+  try {
+    fs.mkdirSync(memoryDir, { recursive: true });
+    const openError = await shell.openPath(memoryDir);
+    return openError ? { ok: false, error: openError } : { ok: true };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || String(err) };
+  }
+});
+
+/**
  * 远程接入：设备接入与凭证取用。
  *
  * <p>凭证按后端地址取：每台后端一份，互不混用。桌面端与手机走同一套判据——
