@@ -12,7 +12,7 @@ const MAX_DELAY_MS = 5000;
 module.exports = {
   name: 'browser_batch',
   method: 'batch',
-  description: 'Execute a sequence of browser actions (e.g. browser_click, browser_type, browser_fill, browser_press_key, browser_wait, browser_scroll, browser_screenshot) in a single call to reduce round-trips.',
+  description: 'Execute a sequence of browser actions (browser_click, browser_fill, browser_type, browser_press_key, browser_wait, browser_scroll, browser_navigate, browser_query, browser_screenshot, browser_evaluate, browser_console, browser_network, browser_network_detail) in a single call. ALWAYS prefer this over issuing the same steps as separate browser_* calls once you know 2+ upcoming steps: one call replaces one model turn per step. Nested browser_batch and browser_tabs are rejected.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -32,7 +32,7 @@ module.exports = {
       },
       stopOnError: {type: 'boolean', description: 'Stop immediately if any step fails. Defaults to true.'},
       defaultDelayMs: {type: 'integer', minimum: 0, maximum: MAX_DELAY_MS, description: 'Delay in milliseconds between consecutive steps. Defaults to 30.'},
-      snapshotAtEnd: {type: 'boolean', description: 'Capture a compact interactive elements snapshot once after all steps succeed. Defaults to false.'},
+      snapshotAtEnd: {type: 'boolean', description: 'Capture a compact interactive elements snapshot once after all steps succeed. Defaults to false; set true instead of appending a separate browser_query step.'},
       tabId: {type: 'string', description: 'Optional default tab ID inherited by steps that omit args.tabId.'},
     },
     required: ['actions'],

@@ -11,7 +11,7 @@ const MAX_SCROLL_PX = 100000;
 module.exports = {
   name: 'browser_scroll',
   method: 'scroll',
-  description: 'Scroll the page or a specific scrollable container (down, up, top, bottom, or by pixel amount).',
+  description: 'Scroll the page or a specific scrollable container (down, up, top, bottom, or by pixel amount). browser_click scrolls its target into view by itself; use this for lazy or infinite content. Pass returnSnapshot: true instead of following it with a browser_query.',
   inputSchema: {
     type: 'object',
     properties: {

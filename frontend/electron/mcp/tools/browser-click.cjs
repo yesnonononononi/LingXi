@@ -14,7 +14,7 @@ const MOUSE_BUTTONS = ['left', 'right', 'middle'];
 module.exports = {
   name: 'browser_click',
   method: 'click',
-  description: 'Click (or hover/drag) an element in the built-in browser page by ref (from browser_query; the ref stays valid across queries), CSS selector, visible text, or viewport coordinates (x, y) for canvas/no-DOM targets.',
+  description: 'Click (or hover/drag) an element in the built-in browser page by ref (from browser_query; the ref stays valid across queries), CSS selector, visible text, or viewport coordinates (x, y) for canvas/no-DOM targets. The click waits for any navigation it triggers and already reports url/loadState plus new console errors and failed requests, so do not spend a follow-up browser_query, browser_wait or browser_screenshot turn to confirm it.',
   inputSchema: {
     type: 'object',
     properties: {

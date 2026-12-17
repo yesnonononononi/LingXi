@@ -12,7 +12,7 @@ const {captureErrorBaseline, collectNewErrors, formatRecoveryHint} = require('..
 module.exports = {
   name: 'browser_fill',
   method: 'fill',
-  description: 'Fill text into an input, textarea, contenteditable, or select an option in a <select> by ref (from browser_query; the ref stays valid across queries) or CSS selector.',
+  description: 'Fill text into an input, textarea, contenteditable, or select an option in a <select> by ref (from browser_query; the ref stays valid across queries) or CSS selector. Prefer this over clicking to focus and then browser_type: it clears, fills and (with submit: true) submits in one call, and reports valueLength so no follow-up browser_query is needed.',
   inputSchema: {
     type: 'object',
     properties: {

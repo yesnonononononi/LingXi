@@ -52,7 +52,7 @@ async function dispatchSegment(host, tab, segment, delayMs) {
 module.exports = {
   name: 'browser_type',
   method: 'type',
-  description: 'Type continuous text directly into the currently focused element or canvas without requiring a DOM selector (ideal for terminals, noVNC, or canvas editors).',
+  description: 'Type continuous text directly into the currently focused element or canvas without requiring a DOM selector (ideal for terminals, noVNC, or canvas editors). For inputs, selects and toggles use browser_fill (targets a selector, clears and validates); use this only when there is no DOM element to target or real keyboard events are required.',
   inputSchema: {
     type: 'object',
     properties: {

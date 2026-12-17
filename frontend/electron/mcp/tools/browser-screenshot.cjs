@@ -27,7 +27,7 @@ function resolveFormat(rawFormat, savePath) {
 module.exports = {
   name: 'browser_screenshot',
   method: 'screenshot',
-  description: 'Capture a screenshot of the current built-in browser tab (JPEG quality 80 by default to reduce size; supports png/webp). By default, renders at a standard desktop viewport (1280x800) regardless of the preview panel width.',
+  description: 'Capture a screenshot of the current built-in browser tab (JPEG quality 80 by default to reduce size; supports png/webp). Use it only when you need visual or layout information: to find or target elements use browser_query instead, which is text based and costs a fraction of the tokens. By default, renders at a standard desktop viewport (1280x800) regardless of the preview panel width.',
   inputSchema: {
     type: 'object',
     properties: {

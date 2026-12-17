@@ -15,7 +15,7 @@ const {toInputKeyCode, normalizeModifiers} = require('../keymap.cjs');
 module.exports = {
   name: 'browser_press_key',
   method: 'pressKey',
-  description: 'Press a keyboard key (with optional modifiers like control, shift, alt, meta) in the built-in browser page.',
+  description: 'Press a keyboard key (with optional modifiers like control, shift, alt, meta) in the built-in browser page. For the common "type then Enter" case use browser_fill with submit: true instead of a separate press_key turn.',
   inputSchema: {
     type: 'object',
     properties: {
