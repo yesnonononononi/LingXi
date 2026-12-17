@@ -38,6 +38,7 @@ import {toast} from '../../composables/useToast';
 import {useConfirm} from '../../composables/useConfirm';
 import {useWorkflowNodeProcess} from '../../composables/workflow/useWorkflowNodeProcess';
 import {
+  clearRequirementDraft,
   emptyRequirementDraft,
   readRequirementDraft,
   toStartCommand,
@@ -995,11 +996,19 @@ const triggerRun = async (command: WorkflowRunStartCommand): Promise<boolean> =>
   }
 };
 
-/** 提交需求弹窗：发出启动请求后切进运行视图；草稿由弹窗自己落本机，该运行的需求此后只读。 */
+/**
+ * 提交需求弹窗：发出启动请求后切进运行视图，需求此后只读。
+ *
+ * <p>启动受理即视为这份草稿已被运行消费：本机草稿随之清掉，下次再点「运行」是一张空表。
+ * 启动失败时保留草稿，让用户改完直接重试，不必重敲。</p>
+ */
 const submitRequirement = async (draft: WorkflowRequirementDraft): Promise<void> => {
   if (running.value) return;
   requirementDialogOpen.value = false;
-  if (await triggerRun(toStartCommand(targetWorkspaceId(), draft))) mode.value = 'run';
+  if (!await triggerRun(toStartCommand(targetWorkspaceId(), draft))) return;
+  requirementDraft.value = emptyRequirementDraft();
+  clearRequirementDraft(props.workflowId);
+  mode.value = 'run';
 };
 
 /** 当前运行的冻结需求：只在运行视图展示，启动后不再提供修改入口。 */

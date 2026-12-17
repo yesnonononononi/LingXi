@@ -12,6 +12,9 @@
  * <p><b>草稿谁写</b>：本弹窗是草稿的唯一写入方 —— 输入停下后自动落本机，内容清空即删键，
  * 「清空」按钮同步删键；提交与关闭前先落一次，免得接着读回上一次的旧内容。
  * 键的读写只在 {@link workflowRequirementDraft} 里，本组件不碰 localStorage。</p>
+ *
+ * <p><b>表单跟着 {@code draft} 属性走</b>：父组件换了草稿来源（带出上次草稿、启动受理后清空），
+ * 表单同步换成那一份 —— 否则卸载收尾那一次写入会把已经失效的旧内容又存回本机。</p>
  */
 import {computed, nextTick, onBeforeUnmount, reactive, ref, watch} from 'vue';
 import LxInput from '../../common/LxInput.vue';
@@ -128,6 +131,8 @@ watch(() => props.open, open => {
   }
   hydrate();
 });
+
+watch(() => props.draft, hydrate);
 
 watch(() => form.goal, goal => {
   if (goal.trim().length > 0) goalMissing.value = false;
