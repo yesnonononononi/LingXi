@@ -5,8 +5,6 @@ import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import lombok.Builder;
 
-import java.nio.file.Path;
-
 /**
  * 主执行与子执行显式携带能力、身份和档位，工具规则不再反查全局设置。
  *
@@ -19,7 +17,7 @@ import java.nio.file.Path;
 public record ToolProcessingContext(Long agentId, Long teamId, boolean defaultAgent, OrchestrationRole role,
                                     boolean delegationEnabled, boolean vision,
                                     AgentPermissionMode permissionMode, SubmitMode mode,
-                                    McpConfig mcpConfig, Path skillRoot, boolean projectMemory, boolean imageGeneration,
+                                    McpConfig mcpConfig, boolean projectMemory, boolean imageGeneration,
                                     boolean unattended) {
 
     /** 发送意图，永不为 {@code null}：未指定按普通提问。 */

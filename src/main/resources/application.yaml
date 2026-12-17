@@ -118,7 +118,8 @@ lingxi:
   # Skill 根目录的缺省值：真源在设置页（user_configs.skill_dir），改完立即生效（不需要重启）。
   # 框架递归查找其下的 SKILL.md，把 name/description/入口路径渲染进系统提示词，
   # 模型再用 read_skill 读取正文与引用资源。启动时目录不存在会被自动创建。
-  # 置空（skill.dir: ""）即关闭 Skill 能力，此时不再下发 read_skill 工具。
+  # 随包内置技能目录（安装目录 resources/skills，开发态仓库 skills/）自动排在它后面，
+  # 同名技能由靠前的用户目录胜出；置空（skill.dir: ""）即关闭 Skill 能力，随包那棵也一并不生效。
   skill:
     dir: ${user.home}/.lingxi/skill
   # 运行期用户配置真源：五个 JSON 由设置页读写，一律落在安装目录之外，故更新（NSIS 会 RMDir /r $INSTDIR）不会覆盖。

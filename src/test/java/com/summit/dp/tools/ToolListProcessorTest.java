@@ -9,7 +9,6 @@ import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import org.junit.jupiter.api.Test;
 
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -181,7 +180,7 @@ class ToolListProcessorTest {
     void readOnlyReviewAndPlanModeStripMutationAndTerminalTools() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_FILE));
         ToolProcessingContext context = ToolProcessingContext.builder().agentId(7L).teamId(9L).vision(true).mode(SubmitMode.PLAN)
-                .skillRoot(Path.of("skills")).permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
+                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
         List<String> tools = processor.process(List.of(ToolCatalog.READ_FILE, ToolCatalog.EDIT_FILE,
                 ToolCatalog.EXECUTE_COMMAND, ToolCatalog.MANAGE_COMMAND), context);
         // 委派与终止自身没有写副作用（子执行继承档位），只读档下保留它们，其余写工具与终端工具一律拦掉
@@ -206,7 +205,7 @@ class ToolListProcessorTest {
     @Test
     void registeredReadOnlyAdditionsSurviveTheSameFilter() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_IMAGE, ToolCatalog.CREATE_PLAN));
-        ToolProcessingContext context = ToolProcessingContext.builder().vision(true).mode(SubmitMode.PLAN).skillRoot(Path.of("skills"))
+        ToolProcessingContext context = ToolProcessingContext.builder().vision(true).mode(SubmitMode.PLAN)
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
         assertEquals(Set.of(ToolCatalog.READ_IMAGE, ToolCatalog.CREATE_PLAN),
                 Set.copyOf(processor.process(List.of(ToolCatalog.EDIT_FILE), context)),

@@ -87,7 +87,7 @@ public class AgentFlowNodeRequestFactory {
                 : workspaceConverter.toSpec(workspace, workspaceConverter.resolveType(), permissionMode);
 
         RuntimeModel model = requireModel(agent, settings);
-        Path skillRoot = skillRootResolver.root();
+        List<Path> skillRoots = skillRootResolver.roots();
         boolean imageGeneration = settings != null && settings.imageModelId() != null
                 && settings.imageGenerationMaxCalls() != null && settings.imageGenerationMaxCalls() > 0;
 
@@ -98,7 +98,6 @@ public class AgentFlowNodeRequestFactory {
                 .imageGeneration(imageGeneration)
                 .vision(model.vision())
                 .permissionMode(permissionMode)
-                .skillRoot(skillRoot)
                 .projectMemory(workspaceSpec != null)
                 .build());
 
@@ -132,7 +131,7 @@ public class AgentFlowNodeRequestFactory {
                 .executionId(String.valueOf(IdUtil.getSnowflakeNextId()))
                 .runtimeParameters(AgentRuntimeParameters.builder().attributes(Map.copyOf(attributes)).build())
                 .toolSpec(toolSpec)
-                .skillConfig(skillRoot == null ? null : new SkillConfig(skillRoot))
+                .skillConfig(skillRoots.isEmpty() ? null : new SkillConfig(skillRoots))
                 .build(), subSessionId);
     }
 

@@ -168,6 +168,10 @@
       {
         "from": "../docs/product/mcp.md",
         "to": "docs/mcp-guide.md"
+      },
+      {
+        "from": "../skills",
+        "to": "skills"
       }
     ],
     "beforePack": "scripts/verify-sandbox-bundle.cjs",

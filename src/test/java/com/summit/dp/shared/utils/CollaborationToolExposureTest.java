@@ -287,7 +287,7 @@ class CollaborationToolExposureTest {
         assertEquals(List.of("read_file"), request.getToolSpec().getToolList(),
                 "read_skill 是内核工具，框架默认注册且恒准入，业务侧不再补进名单");
         assertNotNull(request.getSkillConfig(), "必须下发 skillConfig，否则框架压根不会渲染 Skill 提示词");
-        assertEquals(skillDir.toAbsolutePath().normalize(), request.getSkillConfig().getPath(),
+        assertEquals(List.of(skillDir.toAbsolutePath().normalize()), request.getSkillConfig().getPaths(),
                 "skillConfig 必须指向配置的根目录，框架按它递归找 SKILL.md");
     }
 

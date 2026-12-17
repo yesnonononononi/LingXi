@@ -562,7 +562,7 @@ class SubAgentRequestFactoryTest {
         assertFalse(withSkills.getToolSpec().getToolList().contains(ToolCatalog.READ_SKILL),
                 "内核工具不进名单：框架默认注册，业务侧多写一遍只会在改名时漂移");
         assertNotNull(withSkills.getSkillConfig(), "必须下发 skillConfig，否则框架不会渲染 Skill 提示词");
-        assertEquals(skillDir.toAbsolutePath().normalize(), withSkills.getSkillConfig().getPath(),
+        assertEquals(List.of(skillDir.toAbsolutePath().normalize()), withSkills.getSkillConfig().getPaths(),
                 "skillConfig 必须指向配置的根目录（read_skill 也按它做越界校验）");
 
         // 关闭：目录不可用时不下发，避免框架把「配了目录却不存在」判为错误

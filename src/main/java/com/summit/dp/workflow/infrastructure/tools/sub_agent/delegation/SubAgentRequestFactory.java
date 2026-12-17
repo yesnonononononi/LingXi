@@ -112,7 +112,7 @@ public class SubAgentRequestFactory {
         }
 
         // Skill 能力随委派下行：框架按请求级 skillConfig 渲染 Skill 提示词，read_skill 也按它做
-        Path skillRoot = skillRootResolver.root();
+        List<Path> skillRoots = skillRootResolver.roots();
 
         Objects.requireNonNull(toolExecution);
         ToolSpec toolSpec = toolListProcessor.processSpec(subAgent.getToolList(), ToolProcessingContext.builder()
@@ -121,7 +121,7 @@ public class SubAgentRequestFactory {
                 .agentId(subAgent.getId())
                 .imageGeneration(imageGeneration)
                 .teamId(ExecutionAttributes.readLong(toolExecution.getAttributes(), ExecutionAttributes.TEAM_ID))
-                .vision(childModel.vision()).permissionMode(permissionMode).skillRoot(skillRoot)
+                .vision(childModel.vision()).permissionMode(permissionMode)
                 .projectMemory(workspaceSpec != null).build());
 
         return builder
@@ -137,7 +137,7 @@ public class SubAgentRequestFactory {
                         .attributes(childAttributes(subAgent, toolExecution, subSessionId, childModel, resolvedWorkspace.id()))
                         .build())
                 .toolSpec(toolSpec)
-                .skillConfig(skillRoot == null ? null : new SkillConfig(skillRoot))
+                .skillConfig(skillRoots.isEmpty() ? null : new SkillConfig(skillRoots))
                 .build();
     }
 

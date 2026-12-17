@@ -130,7 +130,7 @@ class ExecutionJsonTest {
     void skillRootSurvivesSnapshotRoundTrip() throws Exception {
         Path skillRoot = Path.of(System.getProperty("user.home"), ".lingxi", "skill");
         Execution original = execution(null, Map.of());
-        original.getAgentRequest().setSkillConfig(new SkillConfig(skillRoot));
+        original.getAgentRequest().setSkillConfig(new SkillConfig(List.of(skillRoot)));
 
         String json = mapper.writeValueAsString(original);
         Execution restored = mapper.readValue(json, Execution.class);
@@ -138,7 +138,7 @@ class ExecutionJsonTest {
         // 恢复要重放同一个请求：skillConfig 丢了，恢复后的执行就渲染不出 Skill 提示词，
         // 且 read_skill 会以「No Skill directory configured」拒绝每一次读取。
         assertNotNull(restored.getAgentRequest().getSkillConfig(), "skillConfig 不能在快照往返中丢失");
-        assertEquals(skillRoot, restored.getAgentRequest().getSkillConfig().getPath(),
+        assertEquals(List.of(skillRoot), restored.getAgentRequest().getSkillConfig().getPaths(),
                 "Path 必须原样往返");
         // Path 若「写出去是对象、读回来是字符串」，这里的二次序列化会与首次不等
         assertEquals(mapper.readTree(json), mapper.readTree(mapper.writeValueAsString(restored)));

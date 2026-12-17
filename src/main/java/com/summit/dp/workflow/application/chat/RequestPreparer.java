@@ -636,9 +636,9 @@ public class RequestPreparer {
         // 无启用服务时为 null，框架侧按「无 MCP」处理，仍走 McpToolScope.EMPTY。
         McpConfig mcpConfig = mcpService.currentConfig();
 
-        // Skill 根目录在启动时就绪（见 SkillRootResolver）；目录不可用时为 null，
+        // Skill 根目录清单在启动时就绪（见 SkillRootResolver）；清单为空表示能力关闭，
         // 框架据此跳过 Skill 提示词段，read_skill 也不再下发。
-        Path skillRoot = skillRootResolver.root();
+        List<Path> skillRoots = skillRootResolver.roots();
 
         // 一次执行只读一次设置：图像判据与重试口径必须来自同一份快照，
         // 分两次读等于留一个「读之间被改」的窗口，两处口径就对不上了。
@@ -653,7 +653,7 @@ public class RequestPreparer {
                 .delegationEnabled(!context.unattended() && settings != null && settings.subAgentMode())
                 .agentId(context.agentId()).teamId(context.teamId()).vision(context.vision())
                 .permissionMode(context.permissionMode()).mode(context.mode())
-                .mcpConfig(mcpConfig).skillRoot(skillRoot).projectMemory(context.workspace() != null)
+                .mcpConfig(mcpConfig).projectMemory(context.workspace() != null)
                 .unattended(context.unattended()).build());
 
         // 重发：系统提示词与记忆段一律取目标轮次快照（见 prepareForResend），不再读现时偏好与记忆 ——
@@ -689,7 +689,7 @@ public class RequestPreparer {
                 .modelConfigSpec(runtimeConfigurations.freezeModel(context.executionContext().modelConfigId(), context.modelConfig()))
                 .retryConfig(ModelRetrySettings.toRequestConfig(settings))
                 .mcpConfigSpec(runtimeConfigurations.freezeMcp(mcpConfig))
-                .skillConfig(skillRoot == null ? null : new SkillConfig(skillRoot))
+                .skillConfig(skillRoots.isEmpty() ? null : new SkillConfig(skillRoots))
                 .runtimeParameters(AgentRuntimeParameters.builder()
                         .attributes(attributes(context.executionContext(), context))
                         .eventMetaData(executionEventMetadata(context))
