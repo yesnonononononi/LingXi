@@ -210,7 +210,8 @@ class SubAgentRequestFactoryTest {
         assertInstanceOf(SystemMessageEntity.class, execution.getMessages().getFirst());
         assertTrue(carries(execution.getMessages(), task), "本次委派任务必须以用户消息送达");
         if (reused) {
-            assertEquals(previousPrompt, protectedPrompt, "复用会话的前缀由历史提供，框架既不添加也不替换");
+            assertTrue(protectedPrompt.endsWith(previousPrompt),
+                    "复用会话的业务前缀逐字节保留，框架只在最前面补自己的固定段: " + protectedPrompt);
         }
 
         // 邮件成为最后用户消息后，历史工具组必须真的被剪掉，不能只验证一个未执行的压缩调用。
