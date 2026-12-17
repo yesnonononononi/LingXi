@@ -696,17 +696,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   };
 
   /**
-   * 为「运行实例必须归属一个会话」这类动作按需绑定会话（缺会话就取/建草稿会话）。
-   *
-   * <p>与 {@link ensureDesignSession} 分开：设计画布要求会话必须绑着项目工作空间（原型要落盘），
-   * 触发工作流运行没这条硬要求，只需拿一个真实会话 id。</p>
-   */
-  const ensureChatSession = async (): Promise<string> => {
-    const session = await ensureBoundSession();
-    return String(session.id);
-  };
-
-  /**
    * 撤掉一条本地乐观提问。
    *
    * <p>两个入口都需要它：受理回执是「待发送」（正文由队列接口呈现），
@@ -1055,7 +1044,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     buildMessageTurnMap(displayedMessages.value, currentActiveSession.value?.turns),
   );
 
-  /** 对外只透传团队委派子会话面板（工作流节点由画布内联检查器独立消费）。 */
+  /** 对外透传团队委派子会话面板。 */
   const activeSubSessionTurnMap = subSession.activeSubSessionTurnMap;
 
   const hasMessages = computed(() => !!displayedMessages.value?.length || sessionList.isLoadingCurrentSession.value);
@@ -1485,7 +1474,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     switchingWorkspace,
     // 会话操作
     ensureDesignSession,
-    ensureChatSession,
     handleSelectSession: sessionList.handleSelectSession,
     handleSelectSidebarSession,
     handleNewSession: sessionList.handleNewSession,

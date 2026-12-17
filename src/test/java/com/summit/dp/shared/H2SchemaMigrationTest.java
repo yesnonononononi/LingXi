@@ -164,52 +164,8 @@ class H2SchemaMigrationTest {
                 database.queryString("SELECT script FROM schema_version WHERE version = 44"));
         assertEquals("V45__retire_agent_workspace_team_tables.sql",
                 database.queryString("SELECT script FROM schema_version WHERE version = 45"));
-        assertEquals(0, initializer.initialize(database));
-    }
-
-    @Test
-    @DisplayName("V54 在 V53 旧库上升级：运行实例回填工作区，只有空壳工作流主会话仍保持 WORKFLOW")
-    void workflowRunsDetachFromChatSessionOnLegacyDatabase() {
-        H2TestDatabase database = newDatabase("v54-legacy");
-        H2SchemaInitializer initializer = new H2SchemaInitializer();
-        List<SchemaScript> all = loader.load(H2Storage.SCHEMA_LOCATION);
-        List<SchemaScript> upTo53 = all.stream().filter(script -> script.version() < 54).toList();
-        assertEquals(upTo53.size(), initializer.initialize(database, upTo53));
-
-        // 两条历史工作流主会话（一条名下有过聊天轮次、一条只写过消息、一条纯空壳）与一条普通会话；
-        // 新代码不再产生工作流主会话，历史存量只能靠迁移分拣。
-        database.execute("INSERT INTO session (id, name, root_session_id, workspace_id, source)"
-                + " VALUES (101, '聊过天的工作流会话', 0, 7, 'WORKFLOW')");
-        database.execute("INSERT INTO session (id, name, root_session_id, workspace_id, source)"
-                + " VALUES (102, '空壳工作流会话', 0, 8, 'WORKFLOW')");
-        database.execute("INSERT INTO session (id, name, root_session_id, workspace_id, source)"
-                + " VALUES (103, '只写过消息的工作流会话', 0, 9, 'WORKFLOW')");
-        database.execute("INSERT INTO session (id, name, root_session_id, workspace_id, source)"
-                + " VALUES (104, '普通会话', 0, 7, 'USER')");
-        database.execute("INSERT INTO chat_turn (id, session_id, status) VALUES (201, 101, 'COMPLETED')");
-        database.execute("INSERT INTO session_message (id, session_id, type, content)"
-                + " VALUES (301, 103, 'USER', '你好')");
-        database.execute("INSERT INTO workflow_runtime (id, workflow_id, workflow_title, workflow_version,"
-                + " session_id, status) VALUES (401, 11, '发布流水线', 2, 101, 'SUCCEEDED')");
-
-        assertEquals(all.size() - upTo53.size(), initializer.initialize(database), "V54 必须能在旧库上执行");
-
-        assertEquals("USER", database.queryString("SELECT source FROM session WHERE id = 101"),
-                "真聊过天的会话不能因为顺手跑过工作流就从侧栏消失");
-        assertEquals("USER", database.queryString("SELECT source FROM session WHERE id = 103"),
-                "有消息记录的会话同样恢复为 USER");
-        assertEquals("WORKFLOW", database.queryString("SELECT source FROM session WHERE id = 102"),
-                "空壳工作流主会话保持 WORKFLOW，新口径下自动隐藏");
-        assertEquals("USER", database.queryString("SELECT source FROM session WHERE id = 104"),
-                "普通会话的来源一字不动");
-        assertEquals("7", database.queryString("SELECT workspace_id FROM workflow_runtime WHERE id = 401"),
-                "历史运行必须从绑定的会话回填工作区归属");
-        for (String table : List.of("WORKFLOW_RUNTIME", "WORKFLOW_NODE_RUNTIME")) {
-            assertEquals("YES", database.queryString("SELECT IS_NULLABLE FROM INFORMATION_SCHEMA.COLUMNS"
-                            + " WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = '" + table + "'"
-                            + " AND COLUMN_NAME = 'SESSION_ID'"),
-                    "不再写聊天会话 id，历史列必须允许为空: " + table);
-        }
+        assertEquals("V58__retire_agent_workflow_tables.sql",
+                database.queryString("SELECT script FROM schema_version WHERE version = 58"));
         assertEquals(0, initializer.initialize(database));
     }
 

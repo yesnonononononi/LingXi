@@ -63,10 +63,7 @@ class H2SchemaPoConsistencyTest {
             com.summit.dp.goal.infrastructure.persistence.po.SessionGoalPO.class,
             com.summit.dp.workflow.infrastructure.persistence.po.ScheduledTaskPO.class,
             // 远程接入设备台账（V47）：鉴权判据面，列名与类型必须与基线脚本一致。
-            com.summit.dp.remote.infrastructure.persistence.po.RemoteDevicePO.class,
-            // 工作流运行实例（V50）：模板走 JSON 文件，只有运行实例与冻结的节点副本落库。
-            com.summit.dp.agentflow.infrastructure.persistence.po.WorkflowRunPO.class,
-            com.summit.dp.agentflow.infrastructure.persistence.po.WorkflowNodeRunPO.class);
+            com.summit.dp.remote.infrastructure.persistence.po.RemoteDevicePO.class);
 
     /** 附录 A.2 的大文本列清单（逐列核对，缺一即错）。 */
     private static final List<String> LARGE_TEXT_COLUMNS = List.of(
@@ -96,15 +93,7 @@ class H2SchemaPoConsistencyTest {
             "token_usage_summary.payload",
             // Agent 定时任务（V38）：指令正文与图片附件清单按大文本存。
             "scheduled_task.input_text",
-            "scheduled_task.attachments",
-            // 工作流节点运行实例（V50）：冻结下来的任务正文与执行结果都无上界。
-            "workflow_node_runtime.task",
-            "workflow_node_runtime.output",
-            "workflow_node_runtime.err_msg",
-            // 节点自定义验收标准（V56）：只交给只读裁判的达标条件，长度由用户输入决定。
-            "workflow_node_runtime.acceptance_criteria",
-            // 运行需求描述（V55）：整份需求以 JSON 存，长度由用户输入决定。
-            "workflow_runtime.requirement");
+            "scheduled_task.attachments");
 
     /** 自增主键表（PO 侧 {@code IdType.AUTO}）；其余表主键由应用生成。转 JSON 的配置表已随 V44、V45 退休。 */
     private static final Set<String> IDENTITY_TABLES = Set.of(
@@ -191,10 +180,9 @@ class H2SchemaPoConsistencyTest {
                 "只有 checklist/checklist_step 的 update_at 由仓储显式写（SQLite 侧也没有触发器），"
                         + "以及 instruction_predict.update_time（行只插入不更新、没有 touch 语义），其余必须带 ON UPDATE");
 
-        // 22 = 原 SQLite 侧 17 张 touch 表 + pending_task（V23）+ token_usage_ledger / token_usage_summary（V25）
-        // + session_goal（V26）+ scheduled_task（V38）；再减去转 JSON 后退休的表（V44 四张 + V45 三张）；
-        // 再加工作流运行实例两张（V50）。
-        assertEquals("17", database.queryString(
+        // 原 SQLite 侧 17 张 touch 表 + pending_task（V23）+ token_usage_ledger / token_usage_summary（V25）
+        // + session_goal（V26）+ scheduled_task（V38）；再减去转 JSON 后退休的表（V44 四张 + V45 三张）。
+        assertEquals("15", database.queryString(
                         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'PUBLIC'"
                                 + " AND COLUMN_NAME IN ('UPDATE_TIME', 'UPDATED_AT', 'UPDATE_AT')"
                                 + " AND CAST(COLUMN_ON_UPDATE AS VARCHAR) = 'CURRENT_TIMESTAMP'"),

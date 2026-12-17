@@ -1,6 +1,5 @@
 package com.summit.dp.workspace;
 
-import com.summit.dp.agentflow.application.service.WorkflowRunService;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.workspace.application.command.WorkspaceCommand;
 import com.summit.dp.workspace.application.convert.WorkspaceConverter;
@@ -36,8 +35,7 @@ class WorkspaceAddTest {
         WorkspaceRepository repository = mock(WorkspaceRepository.class);
         when(repository.saveAndReturnId(any())).thenReturn(7L);
         WorkspaceServiceImpl service = new WorkspaceServiceImpl(repository,
-                mock(WorkspaceConverter.class), mock(WorkspaceSessionPurgePort.class),
-                mock(WorkflowRunService.class));
+                mock(WorkspaceConverter.class), mock(WorkspaceSessionPurgePort.class));
         Path project = Files.createDirectory(temporary.resolve("project"));
         Files.createDirectory(project.resolve("nested"));
 
@@ -51,8 +49,7 @@ class WorkspaceAddTest {
     @Test
     void rejectsDirectoryTheBackendCannotSee() {
         WorkspaceServiceImpl service = new WorkspaceServiceImpl(mock(WorkspaceRepository.class),
-                mock(WorkspaceConverter.class), mock(WorkspaceSessionPurgePort.class),
-                mock(WorkflowRunService.class));
+                mock(WorkspaceConverter.class), mock(WorkspaceSessionPurgePort.class));
 
         assertThrows(ClientException.class,
                 () -> service.add(new WorkspaceCommand("ghost", temporary.resolve("ghost").toString())));

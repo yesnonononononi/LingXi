@@ -320,7 +320,7 @@ const dispose = ctx.mcp.publish({
 
 <!-- slot-table:begin 由 npm run plugins:docs 生成，勿手改 -->
 
-共 **69** 个槽位，下表由脚本读 `src/extensions/points/*.ts` 与 `src/types/*Slots.ts` 生成：
+共 **68** 个槽位，下表由脚本读 `src/extensions/points/*.ts` 与 `src/types/*Slots.ts` 生成：
 
 **对话主链路**（`chatDomainSlots.ts`，10 个）
 
@@ -351,7 +351,7 @@ const dispose = ctx.mcp.publish({
 | `settings.general.item` | list | `isDark: boolean` | 设置页「常规」Tab 内的单行偏好扩展点 |
 | `shell.overlay` | list | — | 应用顶层浮层（容器默认 pointer-events: none，仅交互元素开启 pointer-events-auto） |
 
-**消息与任务**（`legacySlots.ts`，22 个）
+**消息与任务**（`legacySlots.ts`，21 个）
 
 | 槽位 | kind | owner props | 说明 |
 | --- | --- | --- | --- |
@@ -375,7 +375,6 @@ const dispose = ctx.mcp.publish({
 | `taskProgress.checklistPanel` | single | `feed: ChecklistState`、`expanded: boolean`、`executing: boolean`、`isDark?: boolean` | 任务清单胶囊与面板插槽统一 props |
 | `taskProgress.teamCollabPanel` | single | `members: SubSessionItem[]`、`activeSubId?: string \| number \| null`、`expanded?: boolean`、`isDark?: boolean` | 团队协作胶囊与成员浮层插槽统一 props |
 | `taskProgress.pendingQueuePanel` | single | `pendingQueue: PendingChatQueueState`、`isDark?: boolean`、`onEdit?: (entry: PendingTaskEntry) => void`、`onRestore?: (entry: PendingTaskEntry) => void` | 待发送队列（pendingChat）面板插槽统一 props |
-| `taskProgress.workflowRunPanel` | single | `runs: WorkflowRunVO[]`、`expanded?: boolean`、`isDark?: boolean` | 工作流运行胶囊与运行列表浮层插槽统一 props |
 | `conversation.chat.node` | chain | `item: ImageProcessItem`、`ctx: RendererContext` | — |
 
 **预览面板**（`previewPanelSlots.ts`，7 个）
@@ -419,7 +418,7 @@ const dispose = ctx.mcp.publish({
 | `stats.activity.heatmap` | single | `compact: boolean`、`showSummary: boolean` | 活动热力图面板 |
 | `stats.token.usageBar` | single | `loading: boolean`、`title: string \| undefined` | 累计用量统计条 |
 | `chat.tokenAudit.panel` | single | `open: boolean`、`sessionId: string \| number \| undefined` | 用量审计浮动面板 |
-| `taskProgress.dock` | single | `isDark: boolean`、`backgroundVisible: boolean`、`checklistVisible: boolean`、`teamVisible?: boolean`、`workflowVisible?: boolean` | 任务进度停靠栏整行容器 |
+| `taskProgress.dock` | single | `isDark: boolean`、`backgroundVisible: boolean`、`checklistVisible: boolean`、`teamVisible?: boolean` | 任务进度停靠栏整行容器 |
 
 <!-- slot-table:end -->
 

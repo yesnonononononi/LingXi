@@ -22,9 +22,7 @@
   --task-backdrop: var(--lx-material-background-task-backdrop);
 }
 .task-progress-surface [data-slot="team-collab"],
-.task-progress-surface[data-slot="team-collab"],
-.task-progress-surface [data-slot="workflow-runs"],
-.task-progress-surface[data-slot="workflow-runs"] {
+.task-progress-surface[data-slot="team-collab"] {
   --task-bg: var(--lx-background-task-surface);
   --task-ink: var(--lx-background-task-ink);
   --task-muted: color-mix(in srgb, var(--lx-background-task-ink) 58%, transparent);

@@ -25,7 +25,6 @@
 | 外部工具（MCP）怎么接进来、授权怎么走 | [MCP 接入与授权](mcp-mechanism.md) |
 | 执行卡住了/断线了/重启了会怎样 | [执行受理、停止与恢复](execution-lifecycle-mechanism.md) |
 | 模型怎么自己反复推进直到达成目标 | [目标循环](goal-loop-mechanism.md) |
-| 把多步任务排成一条带成败分支的流水线来跑 | [工作流流水线](workflow-pipeline-mechanism.md) |
 | 多步任务的进度在哪看、为什么它不阻塞 | [执行清单](checklist-mechanism.md) |
 | 怎么把活派给其它 Agent、凭什么算交付 | [子代理委派与团队协作](subagent-delegation-mechanism.md) |
 | 想从某一轮另开一条路 / 改写重来 | [会话分叉、重发与回滚](session-branch-mechanism.md) |
@@ -50,7 +49,6 @@
 
 **推进与协作**
 - [目标循环](goal-loop-mechanism.md) — 自动推进的验收、预算与停滞检测。
-- [工作流流水线](workflow-pipeline-mechanism.md) — 多节点编排的画布、成败分支、挂起续跑与硬预算。
 - [执行清单](checklist-mechanism.md) — 多步任务的进度记录，以及它为什么不是审批。
 - [子代理委派与团队协作](subagent-delegation-mechanism.md) — 谁能派活给谁、派出去怎么跟、凭什么算交付。
 - [会话分叉、重发与回滚](session-branch-mechanism.md) — 以某一轮为界重开对话的两条路径。

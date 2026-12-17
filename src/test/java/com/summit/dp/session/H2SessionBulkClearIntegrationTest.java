@@ -69,8 +69,6 @@ class H2SessionBulkClearIntegrationTest {
         database.execute("INSERT INTO execution_resume_task (id, execution_id, generation, state) VALUES (800, 500, 1, 'DONE')");
         database.execute("INSERT INTO file_record (id, execution_id, version, file_path, diff, create_at) VALUES ('fr1', '500', 1, 'a.txt', 'diff', CURRENT_TIMESTAMP)");
         database.execute("INSERT INTO instruction_predict (session_id, turn_id, next_instruction) VALUES (10, 300, 'next')");
-        database.execute("INSERT INTO workflow_runtime (id, workflow_id, workflow_title, workflow_version, session_id, status) VALUES (900, 1, 'wf', 1, 10, 'SUCCEEDED')");
-        database.execute("INSERT INTO workflow_node_runtime (id, workflow_runtime_id, session_id, template_node_id, agent_id, title, task) VALUES (901, 900, 10, 1, 2, 'node', 'task')");
 
         // 2. 创建对应的磁盘目录与文件
         for (String rel : List.of(
@@ -92,7 +90,6 @@ class H2SessionBulkClearIntegrationTest {
                 "session", "session_message", "session_context",
                 "session_token_audit", "session_token_audit_item",
                 "chat_turn", "tool_call", "task", "checklist", "checklist_step",
-                "workflow_runtime", "workflow_node_runtime",
                 "execution", "execution_resume_task", "file_record", "instruction_predict")) {
             assertEquals("0", database.queryString("SELECT COUNT(1) FROM " + table),
                     "表应已清空: " + table);

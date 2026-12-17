@@ -37,8 +37,6 @@ export const API_PREFIXES = [
   '/team',
   '/tool-call',
   '/tools',
-  '/workflow-runs',
-  '/workflows',
   '/workspace',
 ] as const;
 

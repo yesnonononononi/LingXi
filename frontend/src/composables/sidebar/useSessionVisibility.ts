@@ -3,7 +3,6 @@ import {Comment01Icon} from '@hugeicons/core-free-icons';
 import type {BranchedMenuChild, BranchedMenuItem} from '../../components/common/BranchedMenu.vue';
 import type {ChatSession} from '../../types/chat';
 import {t} from '../../i18n';
-import {partitionSubSessions} from '../../utils/sessionVisibility';
 import type {ProjectGroup} from './useSessionGrouping';
 
 /**
@@ -99,7 +98,7 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
     label: s.title || t('session.newConversation'),
     icon: Comment01Icon,
     raw: s,
-    children: partitionSubSessions(s.subSessions).teamSubSessions.filter(sub => String(sub.id) !== String(s.id)).map(sub => ({
+    children: (s.subSessions ?? []).filter(sub => String(sub.id) !== String(s.id)).map(sub => ({
       value: String(sub.id),
       label: sub.name || (sub.agentId ? `Agent #${sub.agentId}` : t('chat.subSessions.fallbackName')),
       icon: Comment01Icon,

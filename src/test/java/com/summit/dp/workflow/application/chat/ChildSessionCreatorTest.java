@@ -19,7 +19,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * {@link ChildSessionCreator} 与 {@link SessionNameRules#firstNonBlankName} 的行为守卫：
- * 确保工作流节点与委派子会话通过共享建行契约落库，且名称归一、回落与截断口径一致。
+ * 确保派生子会话通过共享建行契约落库，且名称归一、回落与截断口径一致。
  */
 class ChildSessionCreatorTest {
 
@@ -36,29 +36,29 @@ class ChildSessionCreatorTest {
     }
 
     @Test
-    @DisplayName("工作流节点建行：写入 WORKFLOW 来源，优先取节点标题并在空标题时回落 Agent 名")
-    void createsWorkflowNodeSubSessionWithFallbackName() {
+    @DisplayName("子会话建行：来源原样落库，优先取给定标题并在空标题时回落 Agent 名")
+    void createsChildSessionWithFallbackName() {
         when(sessionRepository.saveAndReturnId(any(Session.class)))
                 .thenAnswer(invocation -> invocation.<Session>getArgument(0).getId());
 
-        String firstTitle = SessionNameRules.firstNonBlankName("工作流节点", "代码审查", childAgent().getName());
-        creator.create(new ChildSessionSpec(888L, ROOT_SESSION_ID, 42L, 7L, SessionSource.WORKFLOW, firstTitle));
+        String firstTitle = SessionNameRules.firstNonBlankName("子会话", "代码审查", childAgent().getName());
+        creator.create(new ChildSessionSpec(888L, ROOT_SESSION_ID, 42L, 7L, SessionSource.SIDE, firstTitle));
 
-        String fallbackTitle = SessionNameRules.firstNonBlankName("工作流节点", "   ", childAgent().getName());
-        creator.create(new ChildSessionSpec(889L, ROOT_SESSION_ID, 42L, 7L, SessionSource.WORKFLOW, fallbackTitle));
+        String fallbackTitle = SessionNameRules.firstNonBlankName("子会话", "   ", childAgent().getName());
+        creator.create(new ChildSessionSpec(889L, ROOT_SESSION_ID, 42L, 7L, SessionSource.SIDE, fallbackTitle));
 
         ArgumentCaptor<Session> captor = ArgumentCaptor.forClass(Session.class);
         verify(sessionRepository, times(2)).saveAndReturnId(captor.capture());
 
         Session first = captor.getAllValues().get(0);
-        assertEquals(SessionSource.WORKFLOW, first.getSource());
+        assertEquals(SessionSource.SIDE, first.getSource());
         assertEquals("代码审查", first.getName());
         assertEquals(ROOT_SESSION_ID, first.getRootSessionId());
         assertEquals(42L, first.getWorkspaceId());
         assertEquals(7L, first.getAgentId());
 
         Session second = captor.getAllValues().get(1);
-        assertEquals(SessionSource.WORKFLOW, second.getSource());
+        assertEquals(SessionSource.SIDE, second.getSource());
         assertEquals("架构师", second.getName());
     }
 

@@ -20,13 +20,12 @@ import static org.mockito.Mockito.when;
 
 /**
  * 历史代际持有者的解析口径：普通会话取自身，子会话归所属根会话；
- * 工作流节点子会话的父级是运行实例（{@code workflow_runtime}），根 id 查不到会话行时退回自身，
- * 否则历史分页会按「会话不存在」报 403。
+ * 根 id 在会话表里查不到会话行时退回子会话自身，否则历史分页会按「会话不存在」报 403。
  */
 class SessionHistoryRevisionOwnerTest {
 
     private static final long ROOT_ID = 8101L;
-    private static final long RUN_ID = 8201L;
+    private static final long MISSING_ROOT_ID = 8201L;
     private static final long SUB_ID = 8301L;
 
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
@@ -59,10 +58,10 @@ class SessionHistoryRevisionOwnerTest {
     }
 
     @Test
-    @DisplayName("工作流节点子会话的根不是会话行时退回自身")
-    void workflowNodeSubSessionFallsBackToSelf() {
-        when(sessionRepository.findById(RUN_ID)).thenReturn(Optional.empty());
-        Session sub = Session.builder().id(SUB_ID).rootSessionId(RUN_ID).build();
+    @DisplayName("子会话的根不是会话行时退回自身")
+    void subSessionWithoutRootRowFallsBackToSelf() {
+        when(sessionRepository.findById(MISSING_ROOT_ID)).thenReturn(Optional.empty());
+        Session sub = Session.builder().id(SUB_ID).rootSessionId(MISSING_ROOT_ID).build();
 
         assertSame(sub, service.historyRevisionOwner(sub));
     }

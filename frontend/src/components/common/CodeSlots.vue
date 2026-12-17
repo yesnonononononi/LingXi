@@ -545,7 +545,7 @@ const rootStyle = computed(
         :sink="Math.round(height * 0.5)"
       />
       <motion.span
-        class="z-[1] absolute inset-0 place-items-center grid bg-[var(--cs-accent)] motion-reduce:in-data-[status=success]:opacity-100 motion-reduce:opacity-0 rounded-[var var(--cs-radius)] pointer-events-none [color:var(--cs-digit)] motion-reduce:[transition:opacity_200ms_ease]"
+        class="z-[1] absolute inset-0 place-items-center grid bg-[var(--cs-accent)] motion-reduce:in-data-[status=success]:opacity-100 motion-reduce:opacity-0 rounded-[var(--cs-radius)] pointer-events-none [color:var(--cs-digit)] motion-reduce:[transition:opacity_200ms_ease]"
         aria-hidden="true"
         :style="{clipPath: washClip}"
       >
@@ -571,6 +571,7 @@ const rootStyle = computed(
     <span :id="`${uid}-count`" class="sr-only" aria-live="polite">
       {{ status === 'success' ? successText : progressText.replace('{filled}', String(filledCount)).replace('{length}', String(length)) }}
     </span>
+  </div>
   </div>
 </template>
 

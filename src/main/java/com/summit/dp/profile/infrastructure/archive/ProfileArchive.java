@@ -54,7 +54,6 @@ public class ProfileArchive {
             "providers.json",
             "agents.json",
             "teams.json",
-            "workflows.json",
             "mcp.json",
             "personalization.json");
 

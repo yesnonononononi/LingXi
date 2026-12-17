@@ -13,7 +13,6 @@ import type {ChatSession} from '../../types/chat';
 import {computed} from 'vue';
 import {t} from '../../i18n';
 import {isSessionActive} from '../../utils/session';
-import {partitionSubSessions} from '../../utils/sessionVisibility';
 import {sessionTooltipMeta} from '../../utils/sessionTooltip';
 import {PIN_PATH} from '../../utils/sessionPinIcons';
 import {BRANCH_PATH} from '../../utils/branchIcon';
@@ -62,8 +61,8 @@ const batchDisabled = computed(() =>
   props.batch !== undefined && isSessionActive(props.session, {activeSessionId: props.activeId})
 );
 
-/** 侧栏二级分支仅展示团队委派子代理，收敛掉工作流节点子会话。 */
-const visibleSubSessions = computed(() => partitionSubSessions(props.session.subSessions).teamSubSessions);
+/** 侧栏二级分支展示团队委派子代理。 */
+const visibleSubSessions = computed(() => props.session.subSessions ?? []);
 
 /**
  * 行点击语义分流：批量模式下点整行 = 勾选，不再切会话。

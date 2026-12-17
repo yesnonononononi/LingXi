@@ -1,7 +1,7 @@
 import {computed, type ComputedRef, ref} from 'vue';
 import type {ChatSession, SubSessionVO} from '../../types/chat';
 import {resolveRootSessionId} from '../../utils/session';
-import {findChildSessionById, partitionSubSessions} from '../../utils/sessionVisibility';
+import {findChildSessionById} from '../../utils/sessionVisibility';
 import {toSubItemStatus} from '../../utils/subSessionStatus';
 import type {SubSessionItem} from '../../components/chat/SubAgentSidePanel.vue';
 import {t} from '../../i18n';
@@ -14,8 +14,7 @@ export interface ChatSubSessionOptions {
 /**
  * 团队委派子会话面板：右侧子代理成员概览、详情抽屉与轨迹切换。
  *
- * <p>只消费团队委派产生的子会话（工作流节点已由 {@link partitionSubSessions} 分流，
- * 在画布内联检查器独立消费），消息加载与分页统一委托给 {@link useChildSessionTranscript}。</p>
+ * <p>消费团队委派产生的子会话，消息加载与分页统一委托给 {@link useChildSessionTranscript}。</p>
  */
 export function useChatSubSession(options: ChatSubSessionOptions) {
   const { currentActiveSession } = options;
@@ -43,16 +42,14 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
     viewingSubSessionId: activeViewingSubSessionId,
   });
 
-  const teamSubSessions = computed<SubSessionVO[]>(() =>
-    partitionSubSessions(currentActiveSession.value?.subSessions).teamSubSessions,
-  );
+  const teamSubSessions = computed<SubSessionVO[]>(() => currentActiveSession.value?.subSessions ?? []);
 
   /** 详情抽屉的目标子会话：每次按 id 从当前团队子会话解析，永远指向最新 VO。 */
   const selectedSubSessionForDetail = computed<SubSessionVO | null>(() =>
     findChildSessionById(teamSubSessions.value, selectedSubSessionDetailId.value),
   );
 
-  /** 团队委派子代理视图列表（排除工作流节点，用于底部团队胶囊、成员概览与侧栏面板）。 */
+  /** 团队委派子代理视图列表（用于底部团队胶囊、成员概览与侧栏面板）。 */
   const availableSubSessionItems = computed<SubSessionItem[]>(() => {
     const session = currentActiveSession.value;
     const rootId = resolveRootSessionId(session);
@@ -84,7 +81,7 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
     ) || null;
   });
 
-  /** 当前选中的团队子会话完整 VO 对象（非工作流节点）。 */
+  /** 当前选中的团队子会话完整 VO 对象。 */
   const activeViewingSubSessionVO = computed<SubSessionVO | null>(() => {
     const found = activeViewingSubSession.value?.subSession;
     if (found) return found;

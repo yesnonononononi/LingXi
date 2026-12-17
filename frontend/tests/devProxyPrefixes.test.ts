@@ -108,7 +108,7 @@ test('代理按路径段锚定：接口路径命中，前端路由不被吞', ()
   assert.ok(matchesApiPrefix('/stats'));
   assert.ok(matchesApiPrefix('/stats/daily-tokens'));
   assert.ok(matchesApiPrefix('/session/latest'));
-  assert.ok(matchesApiPrefix('/workflow-runs?sessionId=123'));
+  assert.ok(matchesApiPrefix('/checklist?sessionId=123'));
 
   // 前端路由绝不能被代理：`/a` 曾经会把 `/activity` 整页代理到后端，页面白屏且无报错。
   assert.equal(matchesApiPrefix('/activity'), false);

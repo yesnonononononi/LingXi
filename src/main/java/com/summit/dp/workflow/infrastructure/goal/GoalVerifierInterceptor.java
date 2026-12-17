@@ -1,7 +1,6 @@
 package com.summit.dp.workflow.infrastructure.goal;
 
 import com.summit.core.agent.Execution;
-import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.runtime.loop.InterceptorResult;
 import com.summit.core.runtime.loop.LoopContext;
 import com.summit.core.runtime.loop.LoopInterceptor;
@@ -11,11 +10,11 @@ import com.summit.dp.goal.application.GoalService;
 import com.summit.dp.goal.application.GoalVO;
 import com.summit.dp.goal.application.GoalVerdict;
 import com.summit.dp.goal.application.GoalVerdictCommand;
-import com.summit.dp.shared.vo.block.ToolSurface;
-import com.summit.dp.workflow.infrastructure.agentflow.ReadOnlyReviewJudge;
-import com.summit.dp.workflow.infrastructure.agentflow.ReviewEvidenceCollector;
-import com.summit.dp.workflow.infrastructure.agentflow.ReviewRequest;
-import com.summit.dp.workflow.infrastructure.agentflow.ReviewVerdict;
+import com.summit.dp.workflow.infrastructure.review.ReadOnlyReviewJudge;
+import com.summit.dp.workflow.infrastructure.review.ReviewEvidence;
+import com.summit.dp.workflow.infrastructure.review.ReviewEvidenceCollector;
+import com.summit.dp.workflow.infrastructure.review.ReviewRequest;
+import com.summit.dp.workflow.infrastructure.review.ReviewVerdict;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -104,22 +103,13 @@ public class GoalVerifierInterceptor implements LoopInterceptor {
      * <p><b>裁判故障挂起，不消耗轮次</b>：判定没做成不是目标没达成，记一轮只会把预算烧在故障上。</p>
      */
     private Evidence review(Execution execution, GoalVO goal) {
-        ReviewVerdict verdict = judge.judge(new ReviewRequest(goal.goalText(), null, null,
-                lastReply(execution), evidence.collect(execution.getId()), null));
+        ReviewEvidence collected = evidence.collect(execution);
+        ReviewVerdict verdict = judge.judge(new ReviewRequest(goal.goalText(), null, null, null,
+                collected.actualOutput(), collected.evidenceSummary(), null));
         if (verdict.judgeFault()) {
             return new Evidence(false, null, "只读审查未能判定，目标判定已暂停等人工处理：" + verdict.reason());
         }
         return new Evidence(verdict.passed(), verdict.reason(), null);
-    }
-
-    /** 最后一轮答复正文；停在工具轮次时没有交付正文，按空处理。 */
-    private static String lastReply(Execution execution) {
-        AiMessageEntity reply = execution.getAiMessage();
-        if (reply == null) {
-            return null;
-        }
-        boolean endedOnToolCall = !ToolSurface.renderable(reply.getToolCalls()).isEmpty();
-        return endedOnToolCall ? null : reply.text();
     }
 
     /**

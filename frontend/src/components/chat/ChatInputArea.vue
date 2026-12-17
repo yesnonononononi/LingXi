@@ -223,8 +223,6 @@ const emit = defineEmits<{
   (e: 'openSideChat'): void;
   /** 打开定时任务面板（/scheduled-tasks）：宿主负责弹窗开合 */
   (e: 'openScheduledTasks'): void;
-  /** 打开工作流视图（/workflow [模板标题]）：宿主负责开对应模板的标签与面板 */
-  (e: 'openWorkflow', title: string): void;
 }>();
 
 defineSlots<{
@@ -1083,25 +1081,6 @@ const allCommands = computed<CommandItem[]>(() => {
       // 定时任务是全局管理面（不依赖当前会话），所以这里不做会话闸门。
       emit('openScheduledTasks');
     }
-  },
-  {
-    id: 'workflow',
-    name: 'workflow',
-    desc: t('chat.command.workflow'),
-    icon: CHAT_COMMAND_ICONS.workflow,
-    action: () => {
-      // 命令之后的文本是模板标题（可缺省）：不落库、不发消息，只交给宿主开对应的工作流标签；
-      // 已经写成完整的 `/workflow 标题` 时连标题一起清掉，输入框不留命令残文。
-      const draft = resolveChatCommandDraft(inputText.value);
-      if (draft !== null && draft.name.toLowerCase() === 'workflow') {
-        writeInputText('');
-        emit('openWorkflow', draft.body.trim());
-      } else {
-        writeInputText(resolveTextAfterCommandSelect(inputText.value));
-        emit('openWorkflow', '');
-      }
-      focusInput();
-    }
   }
 ];
   const mappedPluginCommands: CommandItem[] = [];
@@ -1897,15 +1876,6 @@ const handleSend = () => {
       return;
     }
     if (requestSetGoal(goalText)) writeInputText('');
-    focusInput();
-    return;
-  }
-
-  // `/workflow [模板标题]` 是打开工作流视图的一次性动作：正文即模板标题，执行后不留残余文本。
-  if (draft.command === 'workflow') {
-    closeCommandLayer();
-    emit('openWorkflow', draft.text.trim());
-    writeInputText('');
     focusInput();
     return;
   }

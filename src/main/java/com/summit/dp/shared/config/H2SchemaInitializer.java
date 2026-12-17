@@ -64,9 +64,7 @@ public class H2SchemaInitializer implements SchemaInitializer {
             // Agent 定时任务（V38）：调度配置、计数与运行快照。
             "scheduled_task",
             // 远程接入设备台账（V47）：token 有效性判据 = device_id 在这张表里存在。
-            "remote_device",
-            // Agent 工作流运行实例（V50）：模板走 JSON 文件，运行实例与冻结的节点副本落库。
-            "workflow_runtime", "workflow_node_runtime");
+            "remote_device");
 
     /**
      * 已转 JSON 文件存储、从库中退休的配置表。
@@ -78,7 +76,9 @@ public class H2SchemaInitializer implements SchemaInitializer {
             "V44__retire_json_backed_config_tables.sql",
             Set.of("mcp", "provider_config", "model_config", "user_configs"),
             "V45__retire_agent_workspace_team_tables.sql",
-            Set.of("agent", "workspace", "team")));
+            Set.of("agent", "workspace", "team"),
+            "V58__retire_agent_workflow_tables.sql",
+            Set.of("workflow_runtime", "workflow_node_runtime")));
 
     /** 已退休的表名（供一致性测试核对口径）。 */
     public static Set<String> retiredTables() {

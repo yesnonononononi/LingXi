@@ -43,7 +43,6 @@
       :activeWorkspaceId="localActiveWorkspaceId"
       :isCollapsed="isSidebarCollapsed"
       :isDark="displayIsDark"
-      :viewMode="viewMode"
       @selectSession="handleSidebarSessionSelect"
       @newSession="startNewSession"
       @deleteSession="handleDeleteSession"
@@ -58,11 +57,10 @@
       @openModels="handleOpenModels"
       @toggleTheme="handleToggleTheme"
       @openScheduledTasks="isScheduledTasksModalOpen = true"
-      @openWorkflows="handleOpenWorkflows"
     />
 
     <!-- 主对话聊天视窗区域 (包含左侧根会话区域 + 右侧子会话面板) -->
-    <div v-if="viewMode === 'chat'" class="relative z-10 flex-1 min-w-0 flex h-full overflow-hidden">
+    <div class="relative z-10 flex-1 min-w-0 flex h-full overflow-hidden">
 
       <!-- 左侧：根会话工作区 (包含消息列表与底部输入框，被右侧子代理面板向左挤压)
            本列没有表面，条带里露出的是聊天页那层全宽条带表面；内容退到条带下方（lx-titlebar-inset）。
@@ -492,7 +490,6 @@
               @updateAccessMode="handleUpdateAccessMode"
               @openSideChat="handleToggleSideChatFromInput"
               @openScheduledTasks="isScheduledTasksModalOpen = true"
-              @openWorkflow="handleOpenWorkflow"
             />
           </div>
         </div>
@@ -576,18 +573,6 @@
       />
 
     </div>
-
-    <!-- 独立工作流工作台：左边目录、右边全宽画布，与聊天链路零共享状态 -->
-    <WorkflowWorkspaceView
-      v-else
-      class="relative z-10 flex-1 min-w-0 h-full lx-titlebar-inset"
-      :workspaces="localWorkspaces"
-      :isDark="displayIsDark"
-      :initialWorkflowId="workflowTarget.workflowId"
-      :initialRunId="workflowTarget.initialRunId ?? null"
-      :initialMode="workflowTarget.initialMode"
-      :focusSeq="workflowFocusSeq"
-    />
 
     <!-- 设置悬浮框（Teleport 到 body，避免被 overflow/层叠上下文裁剪） -->
     <ChatResendDialog
@@ -696,9 +681,7 @@ import type {ShowWithAgentPayload} from '../../types/projectPagePreview';
 import {PROJECT_PAGE_PREVIEW_KEY} from '../../types/projectPagePreview';
 import {PLAN_PREVIEW_KEY} from '../../types/previewPanel';
 import type {UnifiedPreviewTab} from '../../types/previewPanel';
-import {useWorkflowEntry, type WorkflowEntryTarget} from './useWorkflowEntry';
 import ShowWithAgentModal, {type ShowWithAgentSubmitData} from '../../components/chat/ShowWithAgentModal.vue';
-import WorkflowWorkspaceView from '../workflow/WorkflowWorkspaceView.vue';
 import {composeMessageWithDocuments} from '../../utils/pastedDocument';
 import {ANSWER_CHOICES_KEY, DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
 import {CHAT_MESSAGE_SLOTS_KEY} from '../../types/chatMessageSlots';
@@ -722,7 +705,7 @@ import ContextEventCard from '../../components/chat/ContextEventCard.vue';
 import ScheduledTaskNoticeCard from '../../components/chat/ScheduledTaskNoticeCard.vue';
 import ScheduledTasksModal from '../../components/chat/ScheduledTasksModal.vue';
 import {useScheduledTaskNotifications} from '../../composables/useScheduledTaskNotifications';
-import {isMainListSession, partitionSubSessions} from '../../utils/sessionVisibility';
+import {isMainListSession} from '../../utils/sessionVisibility';
 import type {LineReviewSessionOption} from '../../types/lineReview';
 import {sessionBelongsToWorkspace} from '../../composables/sidebar/useSessionGrouping';
 import {useChatView} from './useChatView';
@@ -1012,31 +995,8 @@ const handleDismissContextFact = (id: string): void => {
 
 const isScheduledTasksModalOpen = ref(false);
 
-/**
- * 顶层视图：聊天会话列与独立工作流工作台互斥渲染。
- *
- * <p>两者从数据源到事件流都不共享，因此不做叠式面板，而是整块切换。</p>
- */
-const viewMode = ref<'chat' | 'workflow'>('chat');
-/** 进入工作台的落点；`focusSeq` 同步自增，同一模板也能再次跳转。 */
-const workflowTarget = ref<WorkflowEntryTarget>({workflowId: null, initialMode: 'edit'});
-const workflowFocusSeq = ref(0);
-
-/** 切到工作流工作台并定位到给定落点。 */
-const handleOpenWorkflowView = (target: WorkflowEntryTarget): void => {
-  workflowTarget.value = target;
-  workflowFocusSeq.value += 1;
-  viewMode.value = 'workflow';
-};
-
-/** 侧栏「工作流」入口：不指定模板，由工作台自己落到最近更新的模板。 */
-const handleOpenWorkflows = (): void => {
-  handleOpenWorkflowView({workflowId: null, initialMode: 'edit'});
-};
-
 const scheduledNotifications = useScheduledTaskNotifications();
 const handleOpenScheduledSession = (sessionId: string): void => {
-  viewMode.value = 'chat';
   void handleSelectSidebarSession(sessionId);
 };
 
@@ -1048,9 +1008,6 @@ const handleOpenScheduledSession = (sessionId: string): void => {
 const handleOpenTaskPreview = (task: BackgroundTask): void => {
   openTaskPreview({ id: task.id, title: task.intention?.trim() || task.command });
 };
-
-/** `/workflow [模板标题]`：指令的解析与定位在 {@link useWorkflowEntry} 里，这里只给工作台落点。 */
-const {handleOpenWorkflow} = useWorkflowEntry({openWorkflowView: handleOpenWorkflowView});
 
 /** 从底部团队协作胶囊切到右侧子代理轨迹面板时，先收起会遮挡它的文件预览面板。 */const handleSelectSubSessionFromDock = (id: string | number): void => {
   closePreviewPanel();
@@ -1311,8 +1268,8 @@ const {
   handleTouchMove,
 } = useChatView({ inputAreaRef, messagesContainerRef, subSessionPanelVisible: computed(() => !previewPanelVisible.value) });
 
-/** 对外只将团队委派子代理交给消息列表与概览抽屉（工作流节点由画布内联检查器独立消费）。 */
-const teamSubSessions = computed(() => partitionSubSessions(currentActiveSession.value?.subSessions).teamSubSessions);
+/** 对外将团队委派子代理交给消息列表与概览抽屉。 */
+const teamSubSessions = computed(() => currentActiveSession.value?.subSessions ?? []);
 
 /** 被编辑的那条从队列消失（被派发 / 被别处撤销）时退出编辑态，别让输入框悬在一个不存在的目标上。 */
 watch(() => pendingQueue.snapshot.value, snapshot => {
@@ -1438,14 +1395,12 @@ const { suggestion: instructionPrediction, clear: clearInstructionPrediction } =
   inputEmpty: computed(() => draftEmpty.value),
 });
 
-/** 新建会话的准备入口：在工作台里按新建，落点必须是聊天视图。 */
+/** 新建会话的准备入口。 */
 const startNewSession = (workspaceId?: string | number | null): void => {
-  viewMode.value = 'chat';
   void handleNewSession(workspaceId);
 };
 
 const handleSidebarSessionSelect = (id: string): void => {
-  viewMode.value = 'chat';
   if (localSessions.value.some(session => session.subSessions?.some(sub => String(sub.id) === id))) closePreviewPanel();
   void handleSelectSidebarSession(id);
 };

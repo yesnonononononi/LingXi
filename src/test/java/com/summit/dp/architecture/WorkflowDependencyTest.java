@@ -21,8 +21,6 @@ class WorkflowDependencyTest {
     private static final Pattern EXECUTION_REFERENCE = Pattern.compile("com\\.summit\\.core\\.agent\\.(Execution|ExecutionState)\\b");
     private static final Pattern BUSINESS_PERSISTENCE_REFERENCE = Pattern.compile(
             "com\\.summit\\.dp\\.(?!workflow\\.)[\\w]+\\.(?:infrastructure|Infrastructure)\\.");
-    private static final Pattern AGENTFLOW_SUB_AGENT_TOOL_REFERENCE = Pattern.compile(
-            "com\\.summit\\.dp\\.workflow\\.infrastructure\\.tools\\.sub_agent\\.");
 
     @Test
     void businessModulesMustNotDependOnWorkflow() throws IOException {
@@ -75,15 +73,6 @@ class WorkflowDependencyTest {
         assertFalse(findViolations(directory).isEmpty());
     }
 
-    @Test
-    void scannerFindsAgentFlowDependencyOnSubAgentTool(@TempDir Path directory) throws IOException {
-        Path source = directory.resolve("workflow/infrastructure/agentflow/Invalid.java");
-        Files.createDirectories(source.getParent());
-        Files.writeString(source, "package com.summit.dp.workflow.infrastructure.agentflow;\n"
-                + "import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionResolver;\n");
-        assertFalse(findViolations(directory).isEmpty());
-    }
-
     private static List<String> findViolations(Path directory) throws IOException {
         List<String> violations = new ArrayList<>();
         try (Stream<Path> paths = Files.walk(directory)) {
@@ -104,11 +93,6 @@ class WorkflowDependencyTest {
                 }
                 if (relative.startsWith("workflow/") && BUSINESS_PERSISTENCE_REFERENCE.matcher(content).find()) {
                     violations.add(relative + ": 工作流不能直接访问业务持久化实现");
-                }
-                if ((relative.startsWith("workflow/application/agentflow/")
-                        || relative.startsWith("workflow/infrastructure/agentflow/"))
-                        && AGENTFLOW_SUB_AGENT_TOOL_REFERENCE.matcher(content).find()) {
-                    violations.add(relative + ": 工作流节点链路不能直接依赖委派子代理工具包");
                 }
             }
         }

@@ -8,18 +8,17 @@ import {t} from '../../i18n';
 /**
  * 子会话轨迹的数据源抽象。
  *
- * <p>团队委派绑定聊天根会话（`ChatSession`），工作流线绑定运行流（`useWorkflowRunStream`）：
- * 两条线在前端从状态源到事件流互不共享，本引擎只认这份最小契约。</p>
+ * <p>团队委派绑定聊天根会话（`ChatSession`），本引擎只认这份最小契约。</p>
  */
 export interface ChildSessionTranscriptSource {
-  /** 所属上下文标识（聊天根会话 id 或工作流运行 id）：切换即作废在途请求 */
+  /** 所属上下文标识（聊天根会话 id）：切换即作废在途请求 */
   ownerId: ComputedRef<string | null>;
-  /** 缓存代数键（聊天取 historyRevision；工作流取运行版本号）：变了就作废分页缓存 */
+  /** 缓存代数键（聊天取 historyRevision）：变了就作废分页缓存 */
   revisionKey: ComputedRef<string | undefined>;
   /** 按 id 解析目标子会话 VO：历史分页与实时 reducer 必须写进同一份 VO 的 messages */
   findSubSession: (subSessionId: string | number) => SubSessionVO | null;
   /**
-   * 本地缺子会话元数据时的补齐入口（团队线补会话树，工作流线按运行轨迹补齐）。
+   * 本地缺子会话元数据时的补齐入口（团队线补会话树）。
    *
    * @returns 补齐后的子会话 VO；拿不到返回 null
    */
@@ -51,9 +50,9 @@ export interface ChildSessionTranscriptState {
 
 /**
  * 公共子会话轨迹引擎（按 {@code subSessionId} 驱动）：
- * 团队委派侧栏与工作流节点检查器平级共用同一套拉取、分页、缓存与终态对账逻辑。
+ * 团队委派侧栏使用同一套拉取、分页、缓存与终态对账逻辑。
  *
- * <p><b>只搬数据，不动任何面板开合</b>：两条业务线的展示形态各自独立，
+ * <p><b>只搬数据，不动任何面板开合</b>：展示形态由各业务线自己决定，
  * 这里把历史并入数据源当前 VO 的 {@code messages} 数组，
  * 让 SSE 实时帧与分页历史永远写在同一份数组上。</p>
  */

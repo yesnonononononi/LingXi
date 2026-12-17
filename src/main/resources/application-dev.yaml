@@ -42,7 +42,5 @@ lingxi:
       path: ${lingxi.development.directory}/config/workspaces.json
     team:
       path: ${lingxi.development.directory}/config/teams.json
-    workflow:
-      path: ${lingxi.development.directory}/config/workflows.json
     sandbox-security:
       directory: ${lingxi.development.directory}/config

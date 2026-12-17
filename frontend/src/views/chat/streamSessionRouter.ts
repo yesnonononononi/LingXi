@@ -2,7 +2,6 @@ import type {AgentEvent, EventMetaData} from '../../types/Event';
 import type {ChatMessage, ChatSession, ContextUsageData, MessageAttachment, SubSessionVO, ToolCallVO} from '../../types/chat';
 import {TurnStreamReducer} from './turnStreamReducer';
 import {AgentToolName} from '../../utils/toolNames';
-import {isWorkflowNodeSubSession} from '../../utils/sessionVisibility';
 import {t} from '../../i18n';
 import {acceptsChatEvent} from './chatExecutionState';
 
@@ -240,7 +239,6 @@ export class StreamSessionRouter {
     }
 
     let subVO = root.subSessions.find(s => String(s.id) === subSessionId);
-    const workflowSource = meta?.sessionSource === 'WORKFLOW' ? 'WORKFLOW' as const : undefined;
     if (!subVO) {
       // 名称与 agent 身份来自子执行事件元数据（后端 ExecutionEventMetadata 随事件下发）；
       // 会话树尚未到达时它是唯一权威来源，拿不到才退化成占位名。
@@ -251,7 +249,6 @@ export class StreamSessionRouter {
         name: agentName || t('chat.message.subAgentIndex', { index: root.subSessions.length + 1 }),
         agentId: meta?.agentId,
         agentName,
-        source: workflowSource,
         // 子会话自身不可置顶，展示上继承所属根会话（与后端树查询回传的口径一致）。
         isPinned: root.isPinned ?? false,
         runStatus: 'RUNNING',
@@ -259,8 +256,6 @@ export class StreamSessionRouter {
       };
       root.subSessions.push(subVO);
       this.options.onSubSessionDiscovered?.(subVO);
-    } else if (workflowSource && !subVO.source) {
-      subVO.source = workflowSource;
     }
 
     if (!subVO.messages) {
@@ -289,24 +284,23 @@ export class StreamSessionRouter {
     if (!root) return;
 
     const subVO = (root.subSessions || []).find(s => String(s.id) === subSessionId);
-    const syncDelegationTool = !isWorkflowNodeSubSession(subVO);
 
     if (event.type === 'EXECUTION_STARTED') {
       if (subVO) subVO.runStatus = 'RUNNING';
-      if (syncDelegationTool) this.updateRootSubAgentToolStatus(subSessionId, 'calling');
+      this.updateRootSubAgentToolStatus(subSessionId, 'calling');
     } else if (event.type === 'EXECUTION_COMPLETED') {
       if (subVO) {
         subVO.runStatus = 'IDLE';
         subVO.lastOutcome = 'COMPLETED';
       }
-      if (syncDelegationTool) this.updateRootSubAgentToolStatus(subSessionId, 'success');
+      this.updateRootSubAgentToolStatus(subSessionId, 'success');
       this.options.onSubSessionTerminated?.(subSessionId);
     } else if (event.type === 'EXECUTION_FAILED') {
       if (subVO) {
         subVO.runStatus = 'IDLE';
         subVO.lastOutcome = 'FAILED';
       }
-      if (syncDelegationTool) this.updateRootSubAgentToolStatus(subSessionId, 'failed');
+      this.updateRootSubAgentToolStatus(subSessionId, 'failed');
       this.options.onSubSessionTerminated?.(subSessionId);
     } else if (event.type === 'EXECUTION_CANCELLED') {
       // 取消同样是终态：不更新就永远停在「执行中」，协作者的卡片也会一直转。
@@ -314,14 +308,14 @@ export class StreamSessionRouter {
         subVO.runStatus = 'IDLE';
         subVO.lastOutcome = 'CANCELLED';
       }
-      if (syncDelegationTool) this.updateRootSubAgentToolStatus(subSessionId, 'unknown');
+      this.updateRootSubAgentToolStatus(subSessionId, 'unknown');
       this.options.onSubSessionTerminated?.(subSessionId);
     } else if (event.type === 'EXECUTION_SUSPENDED') {
       if (subVO) subVO.runStatus = 'SUSPENDED';
-      if (syncDelegationTool) this.updateRootSubAgentToolStatus(subSessionId, 'pending');
+      this.updateRootSubAgentToolStatus(subSessionId, 'pending');
     } else if (event.type === 'EXECUTION_RESUME') {
       if (subVO) subVO.runStatus = 'RUNNING';
-      if (syncDelegationTool) this.updateRootSubAgentToolStatus(subSessionId, 'calling');
+      this.updateRootSubAgentToolStatus(subSessionId, 'calling');
     }
   }
 

@@ -100,7 +100,7 @@ public class SessionVO {
     /** 绑定的协作团队 id（可经 /session/{id}/team 换绑；null=非团队会话） */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long teamId;
-    /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）/ WORKFLOW（工作流主会话及节点子会话）。 */
+    /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）。 */
     private String source;
     /** 所属定时任务 id（仅 SCHEDULED 会话非空）。 */
     @JsonSerialize(using = ToStringSerializer.class)

@@ -18,12 +18,12 @@ function makeSession(overrides: Partial<ChatSession> = {}): ChatSession {
   };
 }
 
-function makeSub(id: string, source: 'USER' | 'WORKFLOW'): SubSessionVO {
+function makeSub(id: string): SubSessionVO {
   return {
     id,
     rootSessionId: 'root-1',
-    name: source === 'WORKFLOW' ? `节点-${id}` : `成员-${id}`,
-    source,
+    name: `成员-${id}`,
+    source: 'USER',
     runStatus: 'IDLE',
     isPinned: false,
     messages: [],
@@ -79,7 +79,7 @@ describe('useChildSessionTranscript shared engine', () => {
 
     try {
       const sessionRef = ref<ChatSession>(makeSession({
-        subSessions: [makeSub('sub-team', 'USER')],
+        subSessions: [makeSub('sub-team')],
       }));
       const activeId = ref<string | number | null>(null);
       const engine = useChildSessionTranscript({
@@ -106,80 +106,6 @@ describe('useChildSessionTranscript shared engine', () => {
       assert.equal(engine.messages.value.some(m => m.content === '内容-sub-team-3'), true);
     } finally {
       chatApi.fetchSessionMessages = origFetchMessages;
-    }
-  });
-
-  it('keeps team and workflow transcripts isolated when they bind different sources', async () => {
-    const origFetchMessages = chatApi.fetchSessionMessages;
-    const origFetchTree = chatApi.fetchSessionTree;
-    let treeCalls = 0;
-
-    chatApi.fetchSessionTree = (async () => {
-      treeCalls += 1;
-      return {
-        ok: true as const,
-        data: {
-          subSessions: [makeSub('team-1', 'USER'), makeSub('wf-node-1', 'WORKFLOW')],
-        },
-      } as never;
-    }) as typeof chatApi.fetchSessionTree;
-
-    chatApi.fetchSessionMessages = (async (subId: string | number) =>
-      makeMessagesPage(`turn-${subId}`, `轨迹-${subId}`) as never
-    ) as typeof chatApi.fetchSessionMessages;
-
-    try {
-      const sessionRef = ref<ChatSession>(makeSession({
-        subSessions: [makeSub('team-1', 'USER')],
-      }));
-
-      const teamViewingId = ref<string | number | null>('team-1');
-      const workflowViewingId = ref<string | number | null>(null);
-
-      const teamEngine = useChildSessionTranscript({
-        source: chatSource(sessionRef),
-        viewingSubSessionId: teamViewingId,
-      });
-
-      // 工作流线：数据源是运行流自己的容器，缺元数据时按需补齐（不碰聊天会话树来源）
-      const runContainers = new Map<string, SubSessionVO>();
-      let ensureCalls = 0;
-      const workflowEngine = useChildSessionTranscript({
-        source: {
-          ownerId: computed(() => 'run-1'),
-          revisionKey: computed(() => '1'),
-          findSubSession: subId => runContainers.get(String(subId)) ?? null,
-          ensureSubSession: async subId => {
-            ensureCalls += 1;
-            const tree = await chatApi.fetchSessionTree(subId);
-            if (!tree.ok) return null;
-            for (const sub of tree.data.subSessions ?? []) {
-              runContainers.set(String(sub.id), sub);
-            }
-            return runContainers.get(String(subId)) ?? null;
-          },
-        },
-        viewingSubSessionId: workflowViewingId,
-      });
-
-      await teamEngine.load('team-1');
-      await workflowEngine.load('wf-node-1');
-
-      assert.equal(ensureCalls, 1);
-      assert.equal(teamViewingId.value, 'team-1');
-      assert.equal(workflowViewingId.value, 'wf-node-1');
-      assert.equal(teamEngine.messages.value.some(m => m.content === '轨迹-team-1'), true);
-      assert.equal(workflowEngine.messages.value.some(m => m.content === '轨迹-wf-node-1'), true);
-
-      // 重置工作流侧轨迹，不影响团队侧当前选中的子会话
-      workflowEngine.reset();
-      assert.equal(workflowViewingId.value, null);
-      assert.equal(teamViewingId.value, 'team-1');
-      assert.equal(teamEngine.messages.value.some(m => m.content === '轨迹-team-1'), true);
-      assert.equal(treeCalls, 1);
-    } finally {
-      chatApi.fetchSessionMessages = origFetchMessages;
-      chatApi.fetchSessionTree = origFetchTree;
     }
   });
 });

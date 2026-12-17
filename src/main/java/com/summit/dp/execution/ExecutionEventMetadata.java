@@ -12,7 +12,6 @@ public final class ExecutionEventMetadata {
     public static final String HISTORY_REVISION = "historyRevision";
     public static final String AGENT_ID = "agentId";
     public static final String AGENT_NAME = "agentName";
-    public static final String SESSION_SOURCE = "sessionSource";
 
     private ExecutionEventMetadata() {
     }
@@ -69,16 +68,6 @@ public final class ExecutionEventMetadata {
             metadata.put(AGENT_NAME, agentName);
         }
         return Map.copyOf(metadata);
-    }
-
-    /** 为既有事件元数据追加会话来源标识（例如 {@code WORKFLOW}），便于前端在会话树到达前即做分类收敛。 */
-    public static Map<String, Object> withSessionSource(Map<String, Object> metadata, String sessionSource) {
-        if (sessionSource == null || sessionSource.isBlank()) {
-            return metadata == null ? Map.of() : metadata;
-        }
-        Map<String, Object> copy = metadata == null ? new HashMap<>() : new HashMap<>(metadata);
-        copy.put(SESSION_SOURCE, sessionSource);
-        return Map.copyOf(copy);
     }
 
     /** 业务轮次 ID；缺失或不可解析返回 {@code null}。 */

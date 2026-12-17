@@ -10,8 +10,8 @@ import org.springframework.stereotype.Component;
 /**
  * 派生子会话的共享建行协作类：把指定来源与归属的子 {@link Session} 落入持久化库。
  *
- * <p>与 {@link SubSessionTurnRecorder}、{@link SessionContextEntity} 同层平级，为团队委派与
- * 工作流节点执行两条子执行链路共用，避免工作流节点再跨包依赖委派工具私有的子会话解析器。</p>
+ * <p>与 {@link SubSessionTurnRecorder}、{@link SessionContextEntity} 同层平级，为团队委派的子执行链路
+ * 提供单一建行入口，避免委派链路再去碰会话表的字段拼装。</p>
  */
 @Component
 @RequiredArgsConstructor

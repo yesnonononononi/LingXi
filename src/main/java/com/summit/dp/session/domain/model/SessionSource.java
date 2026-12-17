@@ -15,12 +15,7 @@ public enum SessionSource {
      * 与 {@code SCHEDULED} 同性质 —— 都是「创建来源决定可见性」，所以复用 {@code session.source}，
      * 不另立 kind 列。</p>
      */
-    SIDE,
-    /**
-     * 工作流会话：触发过工作流的主会话（{@code root_session_id = 0}，保留在主会话列表并归入工作流分组）
-     * 与工作流节点子会话（{@code root_session_id != 0}，与团队委派复用键隔离并在常规子代理列表中收敛）。
-     */
-    WORKFLOW;
+    SIDE;
 
     /** 宽松解析：空值或未知值回落为 {@link #USER}，兼容历史数据。 */
     public static SessionSource from(String raw) {
