@@ -330,7 +330,7 @@ async function submit() {
         <button
           type="button"
           data-testid="open-memory-dir"
-          class="shrink-0 text-xs text-lx-muted underline-offset-2 transition cursor-pointer hover:text-lx-secondary hover:underline"
+          class="shrink-0 rounded-full border border-lx-border-strong px-3 py-1 text-xs text-lx-secondary transition cursor-pointer hover:bg-lx-surface-hover dark:hover:bg-lx-canvas-subtle"
           @click="openMemoryDir"
         >{{ copy.memoryDirLink }}</button>
       </div>
