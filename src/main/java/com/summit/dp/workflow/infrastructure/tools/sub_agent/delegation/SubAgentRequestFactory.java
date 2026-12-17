@@ -15,6 +15,7 @@ import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.application.service.RuntimeConfigurationService;
+import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelRetrySettings;
 import com.summit.dp.model.application.vo.RuntimeModel;
@@ -62,6 +63,8 @@ public class SubAgentRequestFactory {
     private final RuntimeConfigurationService runtimeConfigurations;
     /** 记忆正文来源：与根会话共用 {@link MemoryLoader#collect}，子 Agent 拿到的口径完全一致。 */
     private final List<MemoryLoader> memoryLoaders;
+    /** MCP 能力来源：子执行与根链路共用同一份配置快照，否则子 Agent 拿不到 MCP 工具。 */
+    private final McpService mcpService;
 
     /**
      * 组装子执行请求。
@@ -83,7 +86,10 @@ public class SubAgentRequestFactory {
                               String subSessionId,
                               Long parentWorkspaceId,
                               List<Message> priorMessages) {
-        RuntimeModel childModel = resolveChildModel(subAgent);
+        ResolvedChildModel child = resolveChildModel(subAgent);
+        RuntimeModel childModel = child.model();
+        // Agent 声明的思考强度比全局设置更具体：子执行与根执行按同一条判据覆写。
+        childModel.overrideReasoningEffort(reasoningEffortOf(subAgent));
 
         Workspace parentWorkspace = toolExecution == null ? null : toolExecution.getWorkspace();
 
@@ -130,7 +136,10 @@ public class SubAgentRequestFactory {
                         .systemPrompt(systemPromptBuilder.buildMemberPrompt(subAgent, team, workspaceSpec, toolSpec))
                         .memory(MemoryLoader.resolve(memoryLoaders, workspaceSpec, priorMessages))
                         .build())
-                .modelConfigSpec(runtimeConfigurations.freezeModel(subAgent.getModelId(), childModel.textConfig()))
+                .modelConfigSpec(runtimeConfigurations.freezeModel(child.modelId(), childModel.textConfig()))
+                // MCP 三级入口与远端工具随配置下行：根链路也是这么发的（freezeMcp 同一份版本化快照）。
+                // 不下发，子 Agent 就永远看不到 browser_* 这类宿主机 MCP 工具。
+                .mcpConfigSpec(runtimeConfigurations.freezeMcp(mcpService.currentConfig()))
                 .retryConfig(ModelRetrySettings.toRequestConfig(settings))
                 .executionId(String.valueOf(IdUtil.getSnowflakeNextId()))
                 .runtimeParameters(AgentRuntimeParameters.builder()
@@ -245,21 +254,34 @@ public class SubAgentRequestFactory {
 
     private record ResolvedWorkspace(Long id, WorkspaceSpec spec) { }
 
+    /** 子模型与它实际用到的模型标识：跟随默认模型时两者不同源，冻结配置要认已解析的那个。 */
+    private record ResolvedChildModel(Long modelId, RuntimeModel model) { }
+
     /** 子模型不继承父配置；预设不可用时保留成员名与业务原因，方便定位。 */
-    private RuntimeModel resolveChildModel(AgentVO subAgent) {
+    private ResolvedChildModel resolveChildModel(AgentVO subAgent) {
+        SettingsView settings = settingsProvider.current().orElse(null);
         Long childModelId = subAgent == null ? null : subAgent.getModelId();
         if (childModelId == null) {
-            throw new ClientException("子 Agent 未配置模型，请先为该 Agent 绑定模型");
+            // 未绑定模型 = 跟随当前默认模型；连默认模型都没选才真的无从起步。
+            childModelId = settings == null ? null : settings.modelId();
+            if (childModelId == null) {
+                throw new ClientException("子 Agent「" + (subAgent == null ? "" : subAgent.getName())
+                        + "」跟随默认模型，但尚未选择默认模型：请在设置里选择默认模型，或为它绑定一个基座模型");
+            }
         }
-        SettingsView settings = settingsProvider.current().orElse(null);
         try {
             RuntimeModel model = modelService.resolveRuntimeConfig(childModelId, settings);
             model.requireChatModel();
-            return model;
+            return new ResolvedChildModel(childModelId, model);
         } catch (ClientException e) {
             throw new ClientException("子 Agent「" + subAgent.getName()
                     + "」绑定的模型不可用，请检查预设是否已被删除或连接配置是否完整: " + e.getMessage());
         }
+    }
+
+    /** Agent 上声明的思考强度字面量；未声明时为 {@code null}，沿用全局设置。 */
+    private static String reasoningEffortOf(AgentVO subAgent) {
+        return subAgent == null || subAgent.getReasoningEffort() == null ? null : subAgent.getReasoningEffort();
     }
 
 }

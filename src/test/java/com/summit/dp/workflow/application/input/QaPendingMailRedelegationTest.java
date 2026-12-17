@@ -36,6 +36,7 @@ import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.execution.application.port.ExecutionActivity;
 import com.summit.dp.execution.infrastructure.repository.ExecutionRepositoryImpl;
+import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.session.application.service.ModelContextService;
@@ -343,7 +344,8 @@ class QaPendingMailRedelegationTest {
             argument.setAgentId(6L); argument.setTask(CURRENT_TASK);
             AgentRequest request = new SubAgentRequestFactory(mock(WorkspaceService.class), models, settings,
                     mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""),
-                    ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of())
+                    ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
+                    mock(McpService.class))
                     .build(argument, member, TeamVO.builder().id(3L).commanderAgentId(7L).agents(List.of(member)).build(),
                             ToolExecution.builder().executionId("900").attributes(Map.of(
                                     ExecutionAttributes.SESSION_ID, "10", ExecutionAttributes.AGENT_ID, "7", ExecutionAttributes.TEAM_ID, "3")).build(),

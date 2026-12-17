@@ -127,15 +127,26 @@ public class RequestPreparer {
      *
      * <p>应用级模型配置已从框架下线（不再有 {@code chatModelConfig} 这类 bean），
      * 业务侧也就没有可回落的 YAML 分支。</p>
+     *
+     * <p>Agent 声明的思考强度在解析后覆写上去：根执行与委派子执行共用同一条判据，
+     * 同一个 Agent 不会在两处拿到不同档位。</p>
      */
-    private RuntimeModel rootModel(Long modelId, SettingsView settings) {
+    private RuntimeModel rootModel(Long modelId, SettingsView settings, Long agentId) {
         Long selected = modelId != null ? modelId : settings == null ? null : settings.modelId();
-        if (selected != null) {
-            RuntimeModel model = modelService.resolveRuntimeConfig(selected, settings);
-            model.requireChatModel();
-            return model;
+        if (selected == null) {
+            throw new ClientException("未配置可用的模型连接");
         }
-        throw new ClientException("未配置可用的模型连接");
+        RuntimeModel model = modelService.resolveRuntimeConfig(selected, settings);
+        model.requireChatModel();
+        model.overrideReasoningEffort(agentReasoningEffort(agentId));
+        return model;
+    }
+
+    /** Agent 上声明的思考强度；没有 Agent 身份或它没声明时为 {@code null}，沿用全局设置。 */
+    private String agentReasoningEffort(Long agentId) {
+        if (agentId == null) return null;
+        AgentVO agent = agentService.findById(agentId).getData();
+        return agent == null ? null : agent.getReasoningEffort();
     }
 
     /**
@@ -297,7 +308,7 @@ public class RequestPreparer {
         BuiltUserMessage built = buildUserMessageWithAttachments(effective, images, preparedSessionId);
         UserMessageEntity modelUserMessage = built.modelEntity();
         // 模型连接与识图声明只解析一次：带图请求的准入判定与下面的 RunProfile 共用这一份快照。
-        RuntimeModel runtimeModel = rootModel(effective.modelId(), settings);
+        RuntimeModel runtimeModel = rootModel(effective.modelId(), settings, effective.agentId());
         requireVisionForImages(runtimeModel.vision(), modelUserMessage);
         // 重发：基线来自目标轮次的历史快照；常规请求：基线来自当前模型上下文。
         List<Message> messageList = baseline != null
@@ -527,8 +538,9 @@ public class RequestPreparer {
      *       指挥者不能委派给自己），字段悬空误导用户；成员子执行仍各用各的预设
      *       （{@code SubAgentRequestFactory#resolveChildModel}）；</li>
      *   <li>单 Agent 直聊：显式 modelId 仍可覆盖 Agent 预设；未带 modelId 时用 Agent 预设。
-     *       Agent 驱动的预设是硬约束：Agent 不存在、未绑定模型、绑定的模型已被删除都直接报错，
-     *       不回落单例设置 —— 静默回落只会掩盖已经跑不起来的 Agent 配置；</li>
+     *       Agent 驱动的预设是硬约束：Agent 不存在、绑定的模型已被删除都直接报错，不回落单例设置 ——
+     *       静默回落只会掩盖已经跑不起来的 Agent 配置；未绑定模型的 Agent 则是用户有意选的
+     *       「跟随默认模型」，取单例设置里的默认模型（连它都没选才报错）；</li>
      *   <li>没指定 Agent 的非协作会话：模型用单例设置（user_configs.model_id），
      *       缺失由模型查询自行报错。</li>
      * </ul>
@@ -548,9 +560,9 @@ public class RequestPreparer {
 
         Long modelId = command.modelId();
         if (teamDriven) {
-            modelId = requireAgentPresetModel(agentId);
+            modelId = requireAgentPresetModel(agentId, settings);
         } else if (modelId == null && command.agentId() != null) {
-            modelId = requireAgentPresetModel(command.agentId());
+            modelId = requireAgentPresetModel(command.agentId(), settings);
         } else if (modelId == null && settings != null) {
             modelId = settings.modelId();
         }
@@ -571,14 +583,22 @@ public class RequestPreparer {
      * Agent 驱动的预设模型解析（协作模式指挥者 / 显式选择的 Agent）。
      *
      * <p>agent.model_id 没有外键：删除模型不会级联清空引用，预设指向已删除模型是常态可能。
-     * 三种坏形状（Agent 不存在 / 未绑定模型 / 预设已被删除）都直接报错 —— Agent 驱动模式下
-     * 静默回落单例设置，等于用另一个模型冒充用户的 Agent 配置。</p>
+     * 两种坏形状（Agent 不存在 / 预设已被删除）都直接报错 —— Agent 驱动模式下静默回落单例设置，
+     * 等于用另一个模型冒充用户的 Agent 配置。</p>
+     *
+     * <p>「未绑定模型」不属坏形状：那是用户有意选的跟随默认模型，取单例设置的默认模型；
+     * 连默认模型都没选则当场报错，让用户知道该去哪配。</p>
      */
-    private Long requireAgentPresetModel(Long agentId) {
+    private Long requireAgentPresetModel(Long agentId, SettingsView settings) {
         AgentVO agent = agentService.findById(agentId).getData();
         if (agent == null) throw new ClientException("未找到指定的 Agent: " + agentId);
         if (agent.getModelId() == null) {
-            throw new ClientException("Agent「" + agent.getName() + "」未绑定基座模型，请先在「智能体」设置中为其选择模型");
+            Long fallback = settings == null ? null : settings.modelId();
+            if (fallback == null) {
+                throw new ClientException("Agent「" + agent.getName() + "」跟随默认模型，但尚未选择默认模型："
+                        + "请在设置里选择默认模型，或为它绑定一个基座模型");
+            }
+            return fallback;
         }
         try {
             if (modelService.findById(agent.getModelId()).getData() == null) {

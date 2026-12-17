@@ -29,6 +29,10 @@ public class AgentPO {
     private String avatar;
     /** 是否可作为子代理被委派（通用子代理池的准入标记） */
     private Boolean delegatable;
+    /** 本 Agent 声明的思考强度（off/low/medium/high/xhigh/max）；空表示沿用全局设置 */
+    private String reasoningEffort;
+    /** 内置 Agent 的稳定主键；用户自建的为空。只由启动期种子写入，不经接口修改 */
+    private String builtinKey;
     private Integer status;
     private Instant createTime;
     private Instant updateTime;

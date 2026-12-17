@@ -6,6 +6,7 @@ import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
 import com.summit.dp.agent.domain.model.Agent;
 import com.summit.dp.agent.domain.repository.AgentRepository;
 import com.summit.dp.agent.infrastructure.persistence.po.AgentPO;
+import com.summit.dp.shared.model.ReasoningEffort;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
@@ -16,6 +17,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Agent 仓储：JSON 文件存储（{@code agents.json}），库内 {@code agent} 表已由 V45 退休。
@@ -67,10 +69,23 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
 
     @Override
     public Collection<Agent> findDelegatable() {
+        // 已禁用的 Agent 不再进目录：禁用是用户撤下内置能力的唯一手段，
+        // 目录还列着它就等于撤不掉。
         return store.access(false, records -> records.stream()
                 .filter(po -> Boolean.TRUE.equals(po.getDelegatable()))
                 .sorted(Comparator.comparing(AgentPO::getId))
-                .map(this::toModel).toList());
+                .map(this::toModel)
+                .filter(Agent::enabled)
+                .toList());
+    }
+
+    @Override
+    public Optional<Agent> findByBuiltinKey(String builtinKey) {
+        if (builtinKey == null || builtinKey.isBlank()) return Optional.empty();
+        return store.access(false, records -> records.stream()
+                .filter(po -> builtinKey.equals(po.getBuiltinKey()))
+                .findFirst()
+                .map(this::toModel));
     }
 
     @Override
@@ -84,6 +99,8 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                 .description(po.getDescription())
                 .avatar(po.getAvatar())
                 .delegatable(Boolean.TRUE.equals(po.getDelegatable()))
+                .reasoningEffort(ReasoningEffort.fromValue(po.getReasoningEffort()))
+                .builtinKey(po.getBuiltinKey())
                 .status(po.getStatus())
                 .createAt(po.getCreateTime())
                 .updateAt(po.getUpdateTime())
@@ -101,6 +118,8 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                .description(model.getDescription())
                .avatar(model.getAvatar())
                .delegatable(model.isDelegatable())
+               .reasoningEffort(model.getReasoningEffort() == null ? null : model.getReasoningEffort().getValue())
+               .builtinKey(model.getBuiltinKey())
                .status(model.getStatus())
                .createTime(model.getCreateAt())
                .updateTime(model.getUpdateAt())

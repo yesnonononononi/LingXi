@@ -445,8 +445,6 @@ export interface ModelConfigVO {
   capability?: ModelCapability;
   /** 线路协议：决定框架用哪套实现发请求，空按 OpenAI 兼容处理 */
   protocol?: ModelProtocol | null;
-  /** 这条模型自带的思考档位；空表示跟随全局思考强度设置 */
-  reasoningEffort?: ReasoningEffort | null;
   /** 所属提供方 ID；空表示未归属，提供方删除后仍保留原 ID。 */
   providerConfigId?: string | number | null;
   /** 聚合自 provider_config 的展示名/图标，分组与徽章都用它 */
@@ -1040,8 +1038,6 @@ export interface ModelConfigPayload {
   modelName: string;
   /** 完整请求地址；留空表示跟随提供商，由提供商当前配置实时解析 */
   baseUrl: string;
-  /** 思考档位；空串表示跟随全局设置 */
-  reasoningEffort?: ReasoningEffort | '';
   /**
    * 三态语义（§6-6）：带值 = 新增/替换密钥；**留空（不传）= 保留已有密钥**。
    * 清除走独立端点 DELETE /settings/model/credential，禁用空串/null 表达清除。
@@ -1079,6 +1075,10 @@ export interface AgentVO {
    * 全局开关打开也会被后端拒绝，因此列表与表单都要如实展示这一位。</p>
    */
   delegatable?: boolean;
+  /** 思考强度（off/low/medium/high/xhigh/max）；空表示沿用全局设置 */
+  reasoningEffort?: ReasoningEffort | null;
+  /** 内置智能体的稳定主键；用户自建的为空，前端据此展示徽标并隐藏删除 */
+  builtinKey?: string | null;
 }
 
 /** Team 视图对象 (对应后端 TeamVO) */
@@ -1116,6 +1116,7 @@ export interface UpdateTeamRequest {
 /** Agent 创建请求 */
 export interface CreateAgentRequest {
   name: string;
+  /** 基座模型；{@code 0} 表示跟随当前默认模型 */
   modelId: number | string;
   prompt: string;
   description?: string;
@@ -1125,6 +1126,8 @@ export interface CreateAgentRequest {
   status?: number;
   /** 是否可作为通用子代理被委派；缺省 false，仅非团队会话的委派目录使用 */
   delegatable?: boolean;
+  /** 思考强度；空串 = 沿用全局设置，不传 = 不修改 */
+  reasoningEffort?: ReasoningEffort | '';
 }
 
 /** Agent 批量设置基座模型请求 (对应后端 AgentBatchModelRequest) */

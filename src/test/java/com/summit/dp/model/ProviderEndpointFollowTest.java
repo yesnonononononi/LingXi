@@ -77,7 +77,7 @@ class ProviderEndpointFollowTest {
         when(providers.findAllViews()).thenReturn(java.util.List.of(provider("  ")));
         when(providers.findView(PROVIDER_ID)).thenReturn(Optional.of(provider("  ")));
         assertThrows(ClientException.class, () -> service.add(new ModelConfigCommand(
-                null, "m", "", "key", false, PROVIDER_ID, false, ModelCapability.CHAT, null, null)));
+                null, "m", "", "key", false, PROVIDER_ID, false, ModelCapability.CHAT, null)));
     }
 
     private static ProviderConfigVO provider(String baseUrl) {

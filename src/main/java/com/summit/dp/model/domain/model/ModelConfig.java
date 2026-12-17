@@ -3,7 +3,6 @@ package com.summit.dp.model.domain.model;
 
 import com.summit.core.model.ModelProtocol;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.shared.model.ReasoningEffort;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -26,19 +25,17 @@ public class ModelConfig {
     private ModelCapability capability;
     /** 线路协议：决定框架用哪套实现发这次请求，空表示 OpenAI 兼容。 */
     private ModelProtocol protocol;
-    /** 模型自带的思考档位；{@code null} 表示跟随全局思考强度设置。 */
-    private ReasoningEffort reasoningEffort;
 
     public ModelConfig(Long id, String baseUrl, String apiKey, String modelName, String provider,
                        Long providerConfigId, boolean vision) {
         this(id, baseUrl, apiKey, modelName, provider, providerConfigId, vision, false,
-                ModelCapability.ofLegacyProvider(provider), null, null);
+                ModelCapability.ofLegacyProvider(provider), null);
     }
 
     public ModelConfig(Long id, String baseUrl, String apiKey, String modelName, String provider,
                        Long providerConfigId, boolean vision, boolean useProvider) {
         this(id, baseUrl, apiKey, modelName, provider, providerConfigId, vision, useProvider,
-                ModelCapability.ofLegacyProvider(provider), null, null);
+                ModelCapability.ofLegacyProvider(provider), null);
     }
 
     /** 兼容既有调用：未归属任何提供商预设。 */
@@ -88,11 +85,6 @@ public class ModelConfig {
     /** 线路协议显式保存，不从模型名称猜。 */
     public void changeProtocol(ModelProtocol protocol) {
         this.protocol = protocol;
-    }
-
-    /** 模型自带的思考档位；{@code null} 表示回到「跟随全局设置」。 */
-    public void changeReasoningEffort(ReasoningEffort reasoningEffort) {
-        this.reasoningEffort = reasoningEffort;
     }
 
     /** 未声明时按 OpenAI 兼容处理：历史上除 Anthropic 之外的端点都是这一套。 */

@@ -130,9 +130,6 @@ public class CallSubAgentTool implements ToolExecutor {
         if (agent == null) {
             return ToolExecuteResult.err("未找到指定的Agent: " + agentId);
         }
-        if (agent.getModelId() == null) {
-            return ToolExecuteResult.err("子 Agent 未配置模型，请先为该 Agent 绑定模型");
-        }
 
         // 团队模式的目标来源是团队名单，非团队模式是「通用子代理池」：两条来源互斥，
         // 判定收在 {@link SubAgentToolScope#validateDelegationTarget} 一处，不在本类再写一份。

@@ -52,8 +52,10 @@ import static org.mockito.Mockito.*;
  *       否则指挥者的预设模型在协作链路上没有任何消费点（成员子执行各用各的预设、
  *       指挥者不能委派给自己），字段悬空误导用户；</li>
  *   <li>单 Agent 直聊：显式 modelId 可覆盖 Agent 预设；未带时用 Agent 预设；</li>
- *   <li>Agent 驱动的预设是硬约束：Agent 不存在、未绑定模型、预设已被删除都直接报错（ClientException）；
- *       agent.model_id 没有外键，删除模型不会级联清空引用，「预设指向已删除模型」必须显式拦截；</li>
+ *   <li>Agent 驱动的预设是硬约束：Agent 不存在、预设已被删除都直接报错（ClientException）；
+ *       agent.model_id 没有外键，删除模型不会级联清空引用，「预设指向已删除模型」必须显式拦截。
+ *       未绑定模型的 Agent 是用户有意选的「跟随默认模型」，取 user_configs 绑定的默认模型，
+ *       连它都没选才报错；</li>
  *   <li>没指定 Agent 的非协作会话：模型用 user_configs 绑定值（单例默认 Agent 只决定人设，不决定模型）。</li>
  * </ul>
  */
@@ -232,17 +234,32 @@ class RequestPreparerModelFallbackTest {
     }
 
     @Test
-    @DisplayName("协作模式指挥者未绑定模型：硬约束直接报错，不回落 user_configs")
-    void commanderWithoutPresetModelFails() {
+    @DisplayName("协作模式指挥者未绑定模型：跟随默认模型，取 user_configs 绑定的那个")
+    void commanderWithoutPresetModelFollowsTheDefault() {
         when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(
                 SessionVO.builder().id(SESSION_ID).teamId(TEAM_ID).build()));
         when(teamService.findById(TEAM_ID)).thenReturn(Result.success(
                 TeamVO.builder().id(TEAM_ID).commanderAgentId(AGENT_ID).build()));
         stubAgent(AGENT_ID, null);
 
+        RuntimeContext context = preparer.prepare(command(null, null));
+
+        assertEquals("model-" + SETTINGS_MODEL_ID, context.modelConfig().getModelName());
+    }
+
+    @Test
+    @DisplayName("指挥者跟随默认模型但设置里没有默认模型：就地报出可执行的错误")
+    void commanderWithoutPresetModelAndNoDefaultFails() {
+        when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(
+                SessionVO.builder().id(SESSION_ID).teamId(TEAM_ID).build()));
+        when(teamService.findById(TEAM_ID)).thenReturn(Result.success(
+                TeamVO.builder().id(TEAM_ID).commanderAgentId(AGENT_ID).build()));
+        stubAgent(AGENT_ID, null);
+        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder().teamSize(10).build()));
+
         ClientException error = assertThrows(ClientException.class,
                 () -> preparer.prepare(command(null, null)));
-        assertTrue(error.getMessage().contains("未绑定基座模型"));
+        assertTrue(error.getMessage().contains("默认模型"), error.getMessage());
     }
 
     @Test
@@ -271,13 +288,14 @@ class RequestPreparerModelFallbackTest {
     }
 
     @Test
-    @DisplayName("显式选了 Agent 但未绑定模型：硬约束直接报错，不回落 user_configs")
-    void explicitAgentWithoutPresetModelFails() {
+    @DisplayName("显式选了 Agent 但未绑定模型：跟随默认模型")
+    void explicitAgentWithoutPresetModelFollowsTheDefault() {
         stubAgent(AGENT_ID, null);
 
-        ClientException error = assertThrows(ClientException.class,
-                () -> preparer.prepare(command(null, AGENT_ID)));
-        assertTrue(error.getMessage().contains("未绑定基座模型"));
+        RuntimeContext context = preparer.prepare(command(null, AGENT_ID));
+
+        assertEquals("model-" + SETTINGS_MODEL_ID, context.modelConfig().getModelName());
+        assertEquals(SETTINGS_MODEL_ID, context.executionContext().modelConfigId());
     }
 
     @Test

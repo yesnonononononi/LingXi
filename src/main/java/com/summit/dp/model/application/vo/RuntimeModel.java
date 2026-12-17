@@ -43,6 +43,18 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
     }
 
     /**
+     * 以调用方声明的档位覆写本次执行的思考强度。
+     *
+     * <p>档位只有两级来源：Agent 上声明的档位（更具体）与全局设置（兜底）。模型行不再自带档位，
+     * 否则用户会在两处为同一个问题做决定，而其中一处永远赢。</p>
+     *
+     * @param reasoningEffort Agent 声明的档位；{@code null} 表示沿用全局设置
+     */
+    public void overrideReasoningEffort(String reasoningEffort) {
+        if (reasoningEffort != null) textConfig().setReasoningEffort(reasoningEffort);
+    }
+
+    /**
      * 对话循环只服务文本模型。
      *
      * <p>生图与语音各自有专用通道：把非文本行装配进对话请求，整轮回复会变成一张图或一段音频。
@@ -67,11 +79,9 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
      * 一次配置读取解析出的连接事实。
      *
      * @param appendEndpoint 是否为「跟随提供商」的基础地址：是则由框架补操作路径，否则地址就是完整端点
-     * @param reasoningEffort 这条模型自带的思考档位；{@code null} 表示跟随全局思考强度
      */
     public record Connection(String baseUrl, String apiKey, String modelName, ModelProtocol protocol,
-                             ModelCapability capability, boolean vision, boolean appendEndpoint,
-                             String reasoningEffort) {
+                             ModelCapability capability, boolean vision, boolean appendEndpoint) {
     }
 
     /**
@@ -110,11 +120,9 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
         if (settings != null) {
             config.setMaxTokens(settings.maxTokens());
         }
-        // 模型自带档位与全局设置同时存在且冲突时以模型为准；都没有就交由框架缺省。
-        String effort = connection.reasoningEffort() != null
-                ? connection.reasoningEffort()
-                : (settings == null ? null : settings.reasoningEffort());
-        config.setReasoningEffort(effort);
+        // 模型行不保存档位：本段先落全局设置，Agent 声明的档位再由调用方经
+        // {@link #overrideReasoningEffort} 覆写；两者都没有就交由框架缺省。
+        config.setReasoningEffort(settings == null ? null : settings.reasoningEffort());
         if (compactModel != null) {
             // 两个开关必须同进同退：只关 reuseModelForCompaction 而不给 compactModel，
             // 框架会报「压缩没有任何可用连接」，而不是悄悄换回对话模型。

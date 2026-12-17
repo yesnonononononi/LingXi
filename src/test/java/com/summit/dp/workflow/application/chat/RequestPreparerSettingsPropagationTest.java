@@ -87,8 +87,7 @@ class RequestPreparerSettingsPropagationTest {
             SettingsView settings = invocation.getArgument(1);
             handed.set(settings);
             return RuntimeModel.create(new RuntimeModel.Connection("https://example.invalid/v1", "test-key",
-                            "model-" + invocation.getArgument(0), ModelProtocol.OPENAI, ModelCapability.CHAT, false, true,
-                            null),
+                            "model-" + invocation.getArgument(0), ModelProtocol.OPENAI, ModelCapability.CHAT, false, true),
                     settings, Duration.ofSeconds(60), null, null);
         });
 

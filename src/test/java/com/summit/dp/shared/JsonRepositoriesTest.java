@@ -14,6 +14,7 @@ import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.personalization.domain.model.Personalization;
 import com.summit.dp.personalization.domain.model.ReplyStylePreset;
 import com.summit.dp.personalization.infrastructure.repository.PersonalizationRepositoryImpl;
+import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.team.domain.model.Team;
 import com.summit.dp.team.infrastructure.repository.TeamRepositoryImpl;
@@ -429,14 +430,29 @@ class JsonRepositoriesTest {
     void agentDelegatableFilterAndLargeTextSurviveReload() {
         AgentRepositoryImpl agents = new AgentRepositoryImpl(new ObjectMapper(), path("agents").toString());
         agents.save(Agent.builder().name("可委派").toolList(List.of("read_file", "write_file"))
-                .prompt("你是子代理").delegatable(true).status(1).build());
+                .prompt("你是子代理").delegatable(true).status(1)
+                .builtinKey("browser-control").reasoningEffort(ReasoningEffort.LOW).build());
         agents.save(Agent.builder().name("不可委派").toolList(List.of()).prompt("普通人设").delegatable(false).build());
+        // 禁用的 Agent 必须撤出可委派池：否则用户禁用了它，委派目录里还看得到。
+        agents.save(Agent.builder().name("已禁用").toolList(List.of()).prompt("禁用了").delegatable(true)
+                .status(0).build());
         assertEquals(List.of("可委派"), agents.findDelegatable().stream().map(Agent::getName).toList());
         AgentRepositoryImpl reopened = new AgentRepositoryImpl(new ObjectMapper(), path("agents").toString());
         Agent reloaded = reopened.findById(agents.findDelegatable().iterator().next().getId()).orElseThrow();
         assertEquals(List.of("read_file", "write_file"), reloaded.getToolList());
         assertEquals("你是子代理", reloaded.getPrompt());
         assertTrue(reloaded.isDelegatable());
+        assertEquals("browser-control", reloaded.getBuiltinKey());
+        assertEquals(ReasoningEffort.LOW, reloaded.getReasoningEffort(), "内置档位必须原样往返，否则重启后被静默降级");
+    }
+
+    @Test
+    void legacyModelRowsCarryingARemovedEffortKeyStillLoad() throws Exception {
+        // 模型行不再保存档位，老 models.json 里的残留键必须被忽略：读不出来等于整份模型配置丢失。
+        ModelConfigPO po = new JsonConfig().objectMapper().readValue(
+                "{\"id\":1,\"baseUrl\":\"https://example.invalid\",\"modelName\":\"m\",\"reasoningEffort\":\"high\"}",
+                ModelConfigPO.class);
+        assertEquals("m", po.getModelName());
     }
 
     @Test

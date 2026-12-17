@@ -1,6 +1,6 @@
 import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {ModelAPI, ProviderAPI} from '../../../services/api';
-import type {ModelConfigVO, OpenAIModelItem, ProviderConfigVO, ProviderModelGroupVO, ReasoningEffort,} from '../../../types/chat';
+import type {ModelConfigVO, OpenAIModelItem, ProviderConfigVO, ProviderModelGroupVO,} from '../../../types/chat';
 import {isOk} from '../../../utils/api';
 import {useModelImportCopy} from './useModelImportCopy';
 import {useConfirm} from '../../../composables/useConfirm';
@@ -34,8 +34,6 @@ interface ModelForm {
   useProvider: boolean;
   /** 开启后端点跟随提供商实时解析，模型不保存副本。 */
   followProviderEndpoint: boolean;
-  /** 思考档位；空串表示跟随全局思考强度。 */
-  reasoningEffort: ReasoningEffort | '';
 }
 
 export function useModelsTab(emit: (e: 'modelUpdated') => void) {
@@ -83,7 +81,6 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       protocol: 'OPENAI',
       useProvider: true,
       followProviderEndpoint: true,
-      reasoningEffort: '',
     };
   }
 
@@ -238,7 +235,6 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       protocol: modelProtocolOf(item),
       useProvider: item.useProvider,
       followProviderEndpoint: item.followProviderEndpoint ?? !item.baseUrl,
-      reasoningEffort: item.reasoningEffort ?? '',
     };
     modelFormError.value = '';
     showApiKey.value = false;
@@ -323,8 +319,6 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
         apiKey: reusesProviderKey ? undefined : (form.apiKey.trim() || undefined),
         providerConfigId,
         useProvider: form.useProvider,
-        // 空串 = 跟随全局：后端据此清掉模型上的副本。
-        reasoningEffort: form.reasoningEffort,
       };
       const res = form.id === null
         ? await ModelAPI.add(payload)

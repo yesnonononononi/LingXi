@@ -4,6 +4,7 @@ import com.summit.ddd.domain.repository.RepositoryTemplate;
 import com.summit.dp.agent.domain.model.Agent;
 
 import java.util.Collection;
+import java.util.Optional;
 
 /** Agent 领域仓储（生成骨架） */
 public interface AgentRepository extends RepositoryTemplate<Agent, Long> {
@@ -18,4 +19,7 @@ public interface AgentRepository extends RepositoryTemplate<Agent, Long> {
      * 不经过这里 —— 两个来源不能混，否则团队里未标记通用的成员会凭空消失。</p>
      */
     Collection<Agent> findDelegatable();
+
+    /** 按内置主键查出厂自带的 Agent；启动期种子靠它判重。 */
+    Optional<Agent> findByBuiltinKey(String builtinKey);
 }

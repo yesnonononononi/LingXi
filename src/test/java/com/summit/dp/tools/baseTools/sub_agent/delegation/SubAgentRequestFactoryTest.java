@@ -7,6 +7,7 @@ import com.summit.core.agent.ExecutionState;
 import com.summit.core.agent.ToolSpec;
 import com.summit.core.compact.ContextAttachmentProvider;
 import com.summit.core.compact.ContextCompactRequest;
+import com.summit.core.conf.McpConfig;
 import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.CheckpointSaver;
 import com.summit.core.conversation.api.ChatResponseEntity;
@@ -28,6 +29,8 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
+import com.summit.dp.execution.application.service.RuntimeConfigurationService;
+import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.model.ModelCapability;
@@ -65,6 +68,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -98,10 +102,11 @@ class SubAgentRequestFactoryTest {
     private final ModelService modelService = mock(ModelService.class);
     private final SettingsProvider settingsProvider = mock(SettingsProvider.class);
     private final WorkspaceConverter workspaceConverter = mock(WorkspaceConverter.class);
+    private final McpService mcpService = mock(McpService.class);
 
     /** Skill 关闭（空配置）时的组装器：本类多数用例的基线。 */
     private final SubAgentRequestFactory factory = new SubAgentRequestFactory(
-            workspaceService, modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of());
+            workspaceService, modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService);
 
     @TempDir
     Path skillDir;
@@ -109,7 +114,7 @@ class SubAgentRequestFactoryTest {
     /** Skill 开启时的组装器：根目录指向一个真实存在的临时目录。 */
     private SubAgentRequestFactory factoryWithSkills() {
         return new SubAgentRequestFactory(workspaceService, modelService, settingsProvider,
-                workspaceConverter, new SkillRootResolver(skillDir.toString()), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of());
+                workspaceConverter, new SkillRootResolver(skillDir.toString()), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService);
     }
 
     @ParameterizedTest
@@ -291,7 +296,7 @@ class SubAgentRequestFactoryTest {
     void imageCapabilityUsesTheChildModelRatherThanTheParentModel() {
         stubModel();
         SubAgentRequestFactory target = new SubAgentRequestFactory(workspaceService, modelService, settingsProvider,
-                workspaceConverter, new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of());
+                workspaceConverter, new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService);
         AgentVO member = agent(6L, "图片评审员", "检查图片");
         member.setToolList(List.of(ToolCatalog.READ_FILE));
         ToolExecution parent = ToolExecution.builder().executionId("900")
@@ -541,13 +546,52 @@ class SubAgentRequestFactoryTest {
     }
 
     @Test
-    @DisplayName("子 Agent 未绑定模型：直接报错，不静默继承父任务模型")
-    void missingModelFailsFast() {
+    @DisplayName("子 Agent 跟随默认模型但没有默认模型：直接报错，不静默继承父任务模型")
+    void missingDefaultModelFailsFast() {
         AgentVO member = agent(6L, "架构师", "你是架构师");
         member.setModelId(null);
 
-        org.junit.jupiter.api.Assertions.assertThrows(com.summit.dp.shared.exception.ClientException.class,
-                () -> build(member, buildTeam(member), parentToolExecution(), List.of()));
+        com.summit.dp.shared.exception.ClientException error =
+                org.junit.jupiter.api.Assertions.assertThrows(com.summit.dp.shared.exception.ClientException.class,
+                        () -> build(member, buildTeam(member), parentToolExecution(), List.of()));
+        assertTrue(error.getMessage().contains("默认模型"), error.getMessage());
+    }
+
+    @Test
+    @DisplayName("子执行与根链路同源：MCP 配置快照随委派一并下发")
+    void childRequestCarriesTheSameMcpConfigurationAsRoot() {
+        stubModel();
+        McpConfig config = mock(McpConfig.class);
+        when(mcpService.currentConfig()).thenReturn(config);
+        RuntimeConfigurationService runtime = RuntimeConfigurationTestSupport.create();
+
+        AgentVO member = agent(6L, "浏览器操控", "操控内置浏览器");
+        AgentRequest request = build(childFactory(runtime), member, buildTeam(member), parentToolExecution(), List.of());
+
+        verify(runtime).freezeMcp(config);
+        assertNotNull(request.getMcpConfigSpec(),
+                "不下发 MCP 配置快照，子 Agent 就永远看不到 browser_* 这类宿主机 MCP 工具");
+    }
+
+    @Test
+    @DisplayName("子执行的思考强度按 Agent 声明覆写：跟随默认模型也不丢档位")
+    void childModelEffortFollowsTheAgentDeclaration() {
+        stubModel();
+        RuntimeConfigurationService runtime = RuntimeConfigurationTestSupport.create();
+        SettingsView global = SettingsView.builder().modelId(9L).reasoningEffort("high").teamSize(10).build();
+        when(settingsProvider.current()).thenReturn(Optional.of(global));
+        when(modelService.resolveRuntimeConfig(eq(9L), any()))
+                .thenReturn(new RuntimeModel(TextModelConfig.builder().modelName("child-model").build(), false));
+        AgentVO member = agent(6L, "浏览器操控", "操控内置浏览器");
+        member.setModelId(null);
+        member.setReasoningEffort("low");
+
+        build(childFactory(runtime), member, buildTeam(member), parentToolExecution(), List.of());
+
+        ArgumentCaptor<TextModelConfig> frozen = ArgumentCaptor.forClass(TextModelConfig.class);
+        verify(runtime).freezeModel(eq(9L), frozen.capture());
+        assertEquals("low", frozen.getValue().getReasoningEffort(),
+                "Agent 声明的档位必须压过全局设置：默认模型是回落目标，不是档位来源");
     }
 
     @Test
@@ -580,7 +624,7 @@ class SubAgentRequestFactoryTest {
         SubAgentRequestFactory withMemory = new SubAgentRequestFactory(workspaceService, modelService, settingsProvider,
                 workspaceConverter, new SkillRootResolver(""), new BusinessSystemPromptBuilder(""),
                 ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(),
-                List.of(workspace -> List.of("公约正文"), workspace -> List.of()));
+                List.of(workspace -> List.of("公约正文"), workspace -> List.of()), mcpService);
 
         AgentRequest request = build(withMemory, member, buildTeam(member), parentToolExecution(), List.of());
 
@@ -630,6 +674,13 @@ class SubAgentRequestFactoryTest {
             public Class<ChatModel> modelType() { return ChatModel.class; }
             public ChatModel create(TextModelConfig config) { return model; }
         };
+    }
+
+    /** 需要观察冻结调用的用例自建组装器：把运行配置服务握在手里才能验下发内容。 */
+    private SubAgentRequestFactory childFactory(RuntimeConfigurationService runtime) {
+        return new SubAgentRequestFactory(workspaceService, modelService, settingsProvider, workspaceConverter,
+                new SkillRootResolver(""), new BusinessSystemPromptBuilder(""),
+                ToolListProcessorTestSupport.create(), runtime, List.of(), mcpService);
     }
 
     private void stubModel() {

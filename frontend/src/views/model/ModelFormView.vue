@@ -6,7 +6,7 @@ import {ModelAPI, ProviderAPI} from '../../services/api';
 import {useTheme} from '../../composables/useTheme';
 import {useConfirm} from '../../composables/useConfirm';
 import {toast} from '../../composables/useToast';
-import type {ModelConfigPayload, OpenAIModelItem, ProviderConfigVO, ReasoningEffort} from '../../types/chat';
+import type {ModelConfigPayload, OpenAIModelItem, ProviderConfigVO} from '../../types/chat';
 import {modelCapabilityOf, modelProtocolOf, type ModelCapability, type ModelProtocol} from '../../utils/modelCapabilities';
 import ModelAdvancedOptions from '../../components/model/ModelAdvancedOptions.vue';
 import SettingsSelect from '../../components/common/SettingsSelect.vue';
@@ -28,7 +28,7 @@ const isEdit = computed(() => modelId.value !== '');
 
 const emptyForm = () => ({ modelName: '', baseUrl: '', apiKey: '', vision: false, capability: 'CHAT' as ModelCapability,
   protocol: 'OPENAI' as ModelProtocol, useProvider: true, followProviderEndpoint: false,
-  providerConfigId: '' as string | number, reasoningEffort: '' as ReasoningEffort | '' });
+  providerConfigId: '' as string | number });
 const form = ref(emptyForm());
 const providers = ref<ProviderConfigVO[]>([]);
 const selectedProvider = computed(() =>
@@ -92,9 +92,7 @@ const loadDetail = async () => {
         modelName: res.data.modelName ?? '',
         baseUrl: res.data.baseUrl ?? '',
         // 掩码值不回填输入框：留空 = 保留（三态语义），避免把掩码当成新密钥提交
-        apiKey: '',
-        // 空串 = 跟随全局思考强度
-        reasoningEffort: res.data.reasoningEffort ?? ''
+        apiKey: ''
       };
       credentialConfigured.value = res.data.credentialConfigured ?? false;
     } else {
@@ -156,8 +154,7 @@ const submit = async () => {
       providerConfigId: form.value.providerConfigId || 0,
       modelName: form.value.modelName.trim(),
       // 跟随提供商时传空串：后端把空端点归一为「不存副本」，并即时校验能解析出端点。
-      baseUrl: form.value.followProviderEndpoint ? '' : form.value.baseUrl.trim(),
-      reasoningEffort: form.value.reasoningEffort
+      baseUrl: form.value.followProviderEndpoint ? '' : form.value.baseUrl.trim()
     };
     if (key && !form.value.useProvider) payload.apiKey = key;
     const res = isEdit.value
@@ -467,7 +464,7 @@ onBeforeUnmount(() => {
           </div>
 
           <ModelAdvancedOptions v-model:vision="form.vision" v-model:capability="form.capability"
-            v-model:protocol="form.protocol" v-model:reasoning-effort="form.reasoningEffort" :is-dark="isDark" />
+            v-model:protocol="form.protocol" :is-dark="isDark" />
           <p v-if='formError' class='text-lx-fs-sm text-lx-danger'>{{ formError }}</p>
 
                     <div class='flex justify-end gap-2 pt-2'>

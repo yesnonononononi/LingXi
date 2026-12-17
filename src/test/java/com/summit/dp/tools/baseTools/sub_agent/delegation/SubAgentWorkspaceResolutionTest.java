@@ -10,6 +10,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
+import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.shared.model.WorkspaceType;
@@ -52,7 +53,8 @@ class SubAgentWorkspaceResolutionTest {
     private final SubAgentRequestFactory factory = new SubAgentRequestFactory(
             workspaceService, modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""),
             new BusinessSystemPromptBuilder("", (workspace, toolSpec) -> workspace == null ? "" : "wiki=" + workspace.workDir()),
-            ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of());
+            ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
+            mock(McpService.class));
 
     @BeforeEach
     void stubModel() {

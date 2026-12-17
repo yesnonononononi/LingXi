@@ -9,6 +9,8 @@ import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
 import {isImageAvatar} from '../../../utils/avatar';
 import LxInput from '../../../components/common/LxInput.vue';
+import SettingsSelect from '../../../components/common/SettingsSelect.vue';
+import type {ReasoningEffort} from '../../../types/chat';
 
 const props = defineProps<{
   isDark?: boolean;
@@ -26,6 +28,7 @@ const {
   isToolsLoading,
   toolsErrorMsg,
   modelOptions,
+  agentReasoningEffortOptions,
   selectedModelValue,
   isEditingOrAddingAgent,
   editingAgentId,
@@ -216,6 +219,20 @@ const {
                   <span class="text-sm font-semibold truncate" :class="isDark ? 'text-lx-primary' : 'text-lx-primary'">
                     {{ agent.name }}
                   </span>
+                  <!-- 内置标记：出厂自带，可编辑与禁用但不可删除 -->
+                  <span
+                    v-if="agent.builtinKey"
+                    data-testid="agent-builtin-badge"
+                    class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
+                    :class="[
+                      isDark
+                        ? 'bg-lx-surface-active border-lx-border-strong text-lx-primary-soft'
+                        : 'bg-lx-canvas-subtle border-lx-border text-lx-secondary'
+                    ]"
+                    :title="t('settings.agents.builtinHint')"
+                  >
+                    {{ t('settings.agents.builtinBadge') }}
+                  </span>
                   <span
                     class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
                     :class="[
@@ -259,6 +276,7 @@ const {
                   </svg>
                 </button>
                 <button
+                  v-if="!agent.builtinKey"
                   type="button"
                   @click="handleDeleteAgent(agent)"
                   class="p-1.5 rounded-lg text-lx-muted hover:text-lx-danger-hover transition cursor-pointer"
@@ -313,7 +331,8 @@ const {
           </div>
           <div>
                         <label class="block font-medium mb-1" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
-              {{ t('settings.agents.modelLabel') }} <span class="text-lx-danger">*</span>
+              {{ t('settings.agents.modelLabel') }}
+              <span v-if="!agentForm.followDefaultModel" class="text-lx-danger">*</span>
             </label>
             <!-- 基座模型：与输入框共用同一套分组下拉，替代原生 select 的系统外观 -->
             <DropUpSelect
@@ -321,10 +340,21 @@ const {
               :options="modelOptions"
               :isDark="isDark"
               :searchable="true"
+              :disabled="agentForm.followDefaultModel"
               :placeholder="t('settings.agents.modelPlaceholder')"
               class="w-full"
               trigger-class="w-full h-[34px] px-3 rounded-xl text-xs bg-lx-field-bg flex items-center justify-between gap-2 cursor-pointer"
             />
+            <label class="mt-1.5 flex items-center gap-2 cursor-pointer select-none">
+              <input
+                v-model="agentForm.followDefaultModel"
+                type="checkbox"
+                data-testid="agent-follow-default-model"
+                class="h-3.5 w-3.5 shrink-0 cursor-pointer rounded text-lx-accent focus:ring-lx-accent"
+              />
+              <span :class="isDark ? 'text-lx-primary-soft' : 'text-lx-secondary'">{{ t('settings.agents.followDefaultModelLabel') }}</span>
+            </label>
+            <p class="text-lx-fs-sm mt-0.5 text-lx-muted">{{ t('settings.agents.followDefaultModelDesc') }}</p>
           </div>
         </div>
 
@@ -337,6 +367,22 @@ const {
             :placeholder="t('settings.agents.descriptionPlaceholder')"
             class="w-full"
           />
+        </div>
+
+        <div>
+          <label for="agent-effort-select" class="block font-medium mb-1" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
+            {{ t('settings.agents.reasoningEffortLabel') }}
+          </label>
+          <SettingsSelect
+            id="agent-effort-select"
+            :label="t('settings.agents.reasoningEffortLabel')"
+            :model-value="agentForm.reasoningEffort"
+            :options="agentReasoningEffortOptions"
+            :is-dark="isDark"
+            data-testid="agent-reasoning-effort"
+            @update:model-value="agentForm.reasoningEffort = $event as ReasoningEffort | ''"
+          />
+          <p class="text-lx-fs-sm mt-0.5 text-lx-muted">{{ t('settings.agents.reasoningEffortHelp') }}</p>
         </div>
 
         <div>

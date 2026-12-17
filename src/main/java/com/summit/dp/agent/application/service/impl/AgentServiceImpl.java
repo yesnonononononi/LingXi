@@ -10,6 +10,7 @@ import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.agent.domain.model.Agent;
 import com.summit.dp.agent.domain.repository.AgentRepository;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.ReasoningEffort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -99,7 +100,13 @@ public class AgentServiceImpl implements AgentService {
     @Override
     public Result<Void> delById(Long id) {
         throwIf(id == null, "Agent标识不能为空");
-        repository.findById(id).ifPresent(repository::delete);
+        repository.findById(id).ifPresent(agent -> {
+            // 内置 Agent 只允许禁用与改配，不允许删除：删了下次启动还会被种回来，
+            // 用户以为删了却看到它又出现，比直接拒掉更让人困惑。
+            throwIf(agent.getBuiltinKey() != null,
+                    "内置智能体不支持删除，可在「智能体」设置里禁用它或修改它的模型、提示词与工具");
+            repository.delete(agent);
+        });
         return Result.success();
     }
 
@@ -115,16 +122,37 @@ public class AgentServiceImpl implements AgentService {
         return Result.success(repository.findDelegatable().stream().map(this::toVO).toList());
     }
 
-    /** 只应用本次传入（非 null）的字段；未传入表示不修改。 */
+    /** 只应用本次传入（非 null）的字段；未传入表示不修改。内置主键不经接口改写。 */
     private Agent applyChanges(AgentCommand command, Agent agent) {
         if (command.getDescription() != null) agent.changeDescription(command.getDescription());
         if (command.getName() != null) agent.changeName(command.getName());
-        if (command.getModelId() != null) agent.changeModelId(command.getModelId());
+        if (command.getModelId() != null) agent.changeModelId(normalizeModelId(command.getModelId()));
         if (command.getToolList() != null) agent.changeTools(command.getToolList());
         if (command.getPrompt() != null) agent.changePrompt(command.getPrompt());
         if (command.getAvatar() != null) agent.changeAvatar(command.getAvatar());
         if (command.getDelegatable() != null) agent.changeDelegatable(command.getDelegatable());
+        applyReasoningEffort(agent, command.getReasoningEffort());
         return agent;
+    }
+
+    /** 基座模型标识归一：{@code null} 与 {@code 0} 都是「跟随默认模型」。 */
+    private static Long normalizeModelId(Long modelId) {
+        return modelId == null || modelId <= 0 ? null : modelId;
+    }
+
+    /**
+     * 思考强度的三态写入：{@code null} 不修改，空串清除（回到沿用全局设置），
+     * 其余必须是白名单档位 —— 非法值当场拒，否则界面显示「已设置」而实际下发的是另一个值。
+     */
+    private void applyReasoningEffort(Agent agent, String raw) {
+        if (raw == null) return;
+        if (raw.isBlank()) {
+            agent.changeReasoningEffort(null);
+            return;
+        }
+        ReasoningEffort parsed = ReasoningEffort.fromValue(raw);
+        throwIf(parsed == null, "思考强度取值不合法: 只支持 off/low/medium/high/xhigh/max，收到 " + raw);
+        agent.changeReasoningEffort(parsed);
     }
 
     /** 入口校验：不满足即抛业务异常，统一走全局异常处理器返回。 */
@@ -135,19 +163,23 @@ public class AgentServiceImpl implements AgentService {
     private AgentVO toVO(Agent model) {
         AgentVO vo = new AgentVO();
         BeanUtils.copyProperties(model, vo);
+        // 领域侧是枚举、前端只认线上小写字面量：类型不同，BeanUtils 拷不过来，这里显式落值。
+        vo.setReasoningEffort(model.getReasoningEffort() == null ? null : model.getReasoningEffort().getValue());
         return vo;
     }
 
     private Agent toModel(AgentCommand command) {
-        return Agent.builder()
+        Agent model = Agent.builder()
                 .id(command.getId())
                 .name(command.getName())
-                .modelId(command.getModelId())
+                .modelId(normalizeModelId(command.getModelId()))
                 .toolList(command.getToolList())
                 .prompt(command.getPrompt())
                 .description(command.getDescription())
                 .avatar(command.getAvatar())
                 .delegatable(Boolean.TRUE.equals(command.getDelegatable()))
                 .build();
+        applyReasoningEffort(model, command.getReasoningEffort());
+        return model;
     }
 }
