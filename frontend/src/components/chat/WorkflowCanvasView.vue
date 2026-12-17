@@ -1545,7 +1545,7 @@ watch(
           </header>
 
           <div class="workflow-detail-body">
-            <template v-if="selectedDraftNode">
+            <template v-if="selectedDraftNode" :key="selectedDraftNode.id">
               <div class="workflow-field">
                 <span>{{ t('filePreview.workflowNodeName') }}</span>
                 <LxInput v-model="selectedTitle" :placeholder="t('filePreview.workflowNodeName')" />
@@ -1573,6 +1573,7 @@ watch(
                   v-model="selectedTask"
                   multiline
                   rows="4"
+                  class="resize-y"
                   :placeholder="t('filePreview.workflowNodeTaskPlaceholder')"
                 />
               </div>
@@ -1582,6 +1583,7 @@ watch(
                   v-model="selectedAcceptanceCriteria"
                   multiline
                   rows="2"
+                  class="resize-y"
                   :placeholder="t('filePreview.workflowNodeAcceptanceCriteriaPlaceholder')"
                 />
               </div>

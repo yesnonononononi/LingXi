@@ -238,7 +238,7 @@ async function submit() {
               :options="styleOptions" :disabled="saving || loading" class="w-full" />
             <LxInput id="personalization-style-text" v-model="draft.replyStyle" multiline :disabled="saving || loading"
               :label="copy.style" :placeholder="copy.stylePlaceholder"
-              class="w-full min-h-32 max-h-80 leading-relaxed overflow-y-auto"></LxInput>
+              class="w-full min-h-32 max-h-80 leading-relaxed overflow-y-auto resize-y"></LxInput>
           </div>
 
           <div class="personalization-block">
