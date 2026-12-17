@@ -36,11 +36,9 @@ class SandboxConfigurationTest {
         });
     }
 
-    @Test void nativeDeploymentResourcesAndEnvironmentBindToWindowsWorkspaceSpec() throws Exception {
+    @Test void sandboxEnvironmentBindsToWindowsWorkspaceSpec() throws Exception {
         Path application = temporary.resolve("Installed LX");
         Path state = temporary.resolve("Writable State");
-        Path runtime = application.resolve("resources/runtime");
-        Files.createDirectories(runtime);
         Files.createDirectories(state);
         contexts.withPropertyValues("lingxi.sandbox.application-directory=" + application,
                 "lingxi.sandbox.state-directory=" + state,
@@ -49,14 +47,23 @@ class SandboxConfigurationTest {
             SandboxProperties properties = context.getBean(SandboxProperties.class);
             assertEquals(state, properties.stateDirectory());
             boolean windows = System.getProperty("os.name").toLowerCase().contains("windows");
-            assertEquals(runtime.resolve(windows ? "node/node.exe" : "node/node").toString(), properties.nodeExecutable());
-            assertTrue(properties.environment().get("PATH").startsWith(runtime.resolve("node").toString()));
-            // 随包组件只有 Node：不再有随包 git 目录（变异：把 git 加回 PATH → 本断言红）
-            if (windows) assertFalse(properties.environment().get("PATH").contains(runtime.resolve("git") + ";"));
+            String path = properties.environment().get("PATH");
+            assertEquals(windows ? Path.of(System.getenv().getOrDefault("SystemRoot", "C:\\Windows"), "System32").toString()
+                    : "/usr/bin", path.split(windows ? ";" : ":")[0]);
+            // 宿主 PATH 追加在末尾：docker / python / java / git 这类宿主装的 CLI 在沙箱里才找得到
+            String inherited = System.getenv("PATH");
+            if (windows && inherited != null && !inherited.isBlank()) assertTrue(path.endsWith(inherited));
             SandboxPolicyFactory factory = context.getBean(SandboxPolicyFactory.class);
             WindowsWorkspaceSpec spec = factory.build(temporary.resolve("project").toString(), AgentPermissionMode.APPROVAL_REQUIRED);
             assertEquals(properties.environment(), spec.environment());
             assertEquals("C.UTF-8", spec.environment().get("LANG"));
+        });
+    }
+
+    @Test void explicitPathIsKeptVerbatim() {
+        contexts.withPropertyValues("lingxi.sandbox.environment.PATH=C:/custom").run(context -> {
+            SandboxProperties properties = context.getBean(SandboxProperties.class);
+            assertEquals("C:/custom", properties.environment().get("PATH"));
         });
     }
 }

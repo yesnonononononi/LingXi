@@ -679,10 +679,6 @@ const CROSS_PROCESS_TMP_EXEMPTIONS = Object.freeze([
     file: 'frameworkDependencies.test.cjs',
     reason: '已用 fs.realpathSync 直接规范 os.tmpdir 的返回值（同一目录得到同一字符串），未迁到共享模块列入未决项',
   },
-  {
-    file: 'sandboxRuntime.test.cjs',
-    reason: '已用 fs.realpathSync 直接规范 os.tmpdir 的返回值（同一目录得到同一字符串），未迁到共享模块列入未决项',
-  },
 ]);
 
 /** 扫描用的针：拼出来而不是写成字面量，否则本文件自己会被自己的扫描命中。 */
