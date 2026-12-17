@@ -1221,11 +1221,14 @@ export interface PendingTaskUpdate {
 /* ------------------------------------------------------------------ */
 
 /**
- * MCP 传输方式。
+ * MCP 传输方式（界面可选值）。
  * 契约来源：com.summit.dp.mcp.domain.model.Mcp 的 TRANSPORT_* 常量，
  * 与框架侧 McpClientFactory 选择 builder 的取值一致。
+ *
+ * <p>刻意比后端枚举少一个 `sse`：后端枚举（含 `Mcp.Transport.SSE`）保留是为了兜住存量
+ * mcp.json 记录，而本版本没有 SSE 客户端传输 —— 选它装配必被拒，界面因此不提供这个选项。</p>
  */
-export const MCP_TRANSPORTS = ['streamable-http', 'sse', 'stdio'] as const;
+export const MCP_TRANSPORTS = ['streamable-http', 'stdio'] as const;
 
 /** MCP 认证方式；契约来源：{@code McpAuth.MODE_NONE / MODE_OAUTH}。 */
 export const MCP_AUTH_MODES = ['none', 'oauth'] as const;
