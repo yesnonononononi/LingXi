@@ -72,6 +72,17 @@
 - [远程接入机制](remote-access-mechanism.md) — 手机端凭什么被允许连进来、凭证怎么交付、怎么撤销。
 - [配置迁移机制](profile-package-mechanism.md) — 口令加密的配置包怎么带走私有设置、为什么没有服务端也没有找回。
 
+## 随客户端分发的用户面指南
+
+`docs/product/` 放**给用户与模型看**的产品操作口径（配置在哪、字段怎么填、改完怎么生效），
+与上表的机制文档分开：机制文档入库不外发，`product/` 下的每篇会经 electron-builder 的
+`extraResources` 复制成客户端内的 `resources/docs/<文件名>`，模型据此在安装版上也能答「怎么配」。
+
+- 不得出现本机绝对路径：这份 md 会原样落到用户机器上。
+- 新增一篇要同时改三处：`frontend/package.json` 的 `extraResources` 加一条映射、
+  `ProductDocsPrompt` 的指南清单加一个枚举项、本节登记一行。
+- 现有：`product/mcp.md` → `resources/docs/mcp-guide.md`。
+
 ## 维护约定
 
 - 机制变了就同步改文档，改文档时优先改结论，不要为了「看起来完整」堆细节。

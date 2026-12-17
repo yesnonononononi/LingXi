@@ -164,6 +164,10 @@
       {
         "from": "../plugins/README.md",
         "to": "docs/plugins-guide.md"
+      },
+      {
+        "from": "../docs/product/mcp.md",
+        "to": "docs/mcp-guide.md"
       }
     ],
     "beforePack": "scripts/verify-sandbox-bundle.cjs",
