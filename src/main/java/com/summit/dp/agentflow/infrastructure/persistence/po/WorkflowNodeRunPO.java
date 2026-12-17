@@ -17,8 +17,8 @@ import java.time.Instant;
 /**
  * 节点运行实例（表 {@code workflow_node_runtime}）。
  *
- * <p>{@code task} / {@code output} / {@code err_msg} 是 CLOB 列，必须挂 {@link LargeTextTypeHandler}，
- * 否则大文本会按有界 VARCHAR 读写；可空列一律 {@code FieldStrategy.ALWAYS}，
+ * <p>{@code task} / {@code acceptance_criteria} / {@code output} / {@code err_msg} 是 CLOB 列，必须挂
+ * {@link LargeTextTypeHandler}，否则大文本会按有界 VARCHAR 读写；可空列一律 {@code FieldStrategy.ALWAYS}，
  * 重试成功后 {@code err_msg} 才清得掉。</p>
  */
 @Data
@@ -51,6 +51,11 @@ public class WorkflowNodeRunPO {
 
     @TableField(jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
     private String task;
+
+    /** 自定义验收标准：只交给只读审查裁判，长度由用户输入决定，和 task 一样进 CLOB。 */
+    @TableField(jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class,
+            updateStrategy = FieldStrategy.ALWAYS)
+    private String acceptanceCriteria;
 
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long nextIdIfSuccess;

@@ -45,6 +45,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -69,6 +70,8 @@ class AgentFlowJudgeEventTest {
     /** 夹具需求：节点输入与只读裁判都得拿到这两项。 */
     private static final String REQUIREMENT_GOAL = "给登录页补审计日志";
     private static final String REQUIREMENT_ATTACHMENT = "docs/auth.md";
+    /** 夹具验收标准：只交给只读裁判，不进节点执行。 */
+    private static final String NODE_ACCEPTANCE_CRITERIA = "单测覆盖失败分支且全绿";
 
     @Test
     @DisplayName("配了失败分支且裁判通过：在节点结束前成对推送 started 与 PASSED")
@@ -254,6 +257,34 @@ class AgentFlowJudgeEventTest {
         }
     }
 
+    @Test
+    @DisplayName("节点验收标准：只进只读裁判请求，不进节点输入")
+    void nodeAcceptanceCriteriaReachesJudgeOnly() throws Exception {
+        EventRecorder recorder = new EventRecorder();
+        InMemoryRunService runService = new InMemoryRunService(true);
+        AgentFlowNodeExecutor executor = completedExecutor();
+        ReadOnlyReviewJudge judge = mock(ReadOnlyReviewJudge.class);
+        when(judge.judge(any())).thenReturn(ReviewVerdict.ok());
+
+        AgentFlowRunner runner = newRunner(runService, executor, judge, recorder.hub());
+        try {
+            runner.start(WORKFLOW_ID, startCommand());
+            assertTrue(recorder.awaitTerminal(5), "运行应正常收口");
+
+            ArgumentCaptor<String> nodeInput = ArgumentCaptor.forClass(String.class);
+            verify(executor).execute(any(), any(), nodeInput.capture(), any());
+            assertFalse(nodeInput.getValue().contains(NODE_ACCEPTANCE_CRITERIA),
+                    "验收标准是裁判的判据，不能抖给节点自己当任务：实际=" + nodeInput.getValue());
+
+            ArgumentCaptor<ReviewRequest> review = ArgumentCaptor.forClass(ReviewRequest.class);
+            verify(judge).judge(review.capture());
+            assertEquals(NODE_ACCEPTANCE_CRITERIA, review.getValue().acceptanceCriteria(),
+                    "裁判请求必须带上本节点自定义的验收标准");
+        } finally {
+            runner.close();
+        }
+    }
+
     private static AgentFlowStartCommand startCommand() {
         return new AgentFlowStartCommand(null,
                 new WorkflowRequirementCommand(REQUIREMENT_GOAL, null, null, null, List.of(REQUIREMENT_ATTACHMENT)));
@@ -354,7 +385,7 @@ class AgentFlowJudgeEventTest {
                     .sessionId(SESSION_ID)
                     .templateNodeId(1001L)
                     .content(new WorkflowNodeContent(11L, "Coder", "编码节点", "完成编码并跑单测",
-                            null, withFailBranch ? 1002L : null, 0, 0, 0))
+                            NODE_ACCEPTANCE_CRITERIA, null, withFailBranch ? 1002L : null, 0, 0, 0))
                     .build());
             if (withFailBranch) {
                 nodes.put(102L, WorkflowNodeRun.builder()
@@ -363,7 +394,7 @@ class AgentFlowJudgeEventTest {
                         .sessionId(SESSION_ID)
                         .templateNodeId(1002L)
                         .content(new WorkflowNodeContent(11L, "Fixer", "修复节点", "修复问题并结束",
-                                null, null, 1, 240, 0))
+                                null, null, null, 1, 240, 0))
                         .build());
             }
         }

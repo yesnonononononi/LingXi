@@ -101,6 +101,8 @@ class H2SchemaPoConsistencyTest {
             "workflow_node_runtime.task",
             "workflow_node_runtime.output",
             "workflow_node_runtime.err_msg",
+            // 节点自定义验收标准（V56）：只交给只读裁判的达标条件，长度由用户输入决定。
+            "workflow_node_runtime.acceptance_criteria",
             // 运行需求描述（V55）：整份需求以 JSON 存，长度由用户输入决定。
             "workflow_runtime.requirement");
 

@@ -183,6 +183,6 @@ class AgentFlowRunDeletionH2Test {
     }
 
     private static WorkflowNodeCommand node(Long id, long agentId, String title, int sortOrder, String task) {
-        return new WorkflowNodeCommand(id, agentId, "执行者", title, task, null, null, sortOrder, 0, 0);
+        return new WorkflowNodeCommand(id, agentId, "执行者", title, task, null, null, null, sortOrder, 0, 0);
     }
 }

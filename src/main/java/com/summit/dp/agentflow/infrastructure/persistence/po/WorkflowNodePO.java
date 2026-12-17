@@ -18,6 +18,7 @@ public class WorkflowNodePO {
     private String agentName;
     private String title;
     private String task;
+    private String acceptanceCriteria;
     private Long nextIdIfSuccess;
     private Long nextIdIfFail;
     private Integer sortOrder;

@@ -435,7 +435,10 @@ public class AgentFlowRunner {
         return note.toString();
     }
 
-    /** 验收准则 = 节点自身的任务口径 + 本次用户需求：裁判不能只拿节点任务自己脑补标准。 */
+    /**
+     * 验收准则 = 节点自身的任务口径 + 本次用户需求，自定义验收标准另走一栏：
+     * 裁判不能只拿节点任务自己脑补标准，「做到了没有」也由用户说了算。
+     */
     private ReviewRequest reviewRequest(AgentFlowGraph graph, WorkflowNodeRunVO node,
                                         AgentFlowNodeResult result, WorkflowRequirement requirement) {
         String criteria = node.title() + "\n" + node.task();
@@ -444,6 +447,7 @@ public class AgentFlowRunner {
         }
         return new ReviewRequest(
                 criteria,
+                node.acceptanceCriteria(),
                 branchHint(graph, node),
                 result.output(),
                 result.evidenceSummary(),

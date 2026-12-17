@@ -85,7 +85,7 @@ public class WorkflowNodeRunRepositoryImpl extends AbstractRepository<WorkflowNo
                 .templateNodeId(po.getTemplateNodeId())
                 .subSessionId(po.getSubSessionId())
                 .content(new WorkflowNodeContent(po.getAgentId(), po.getAgentName(), po.getTitle(), po.getTask(),
-                        po.getNextIdIfSuccess(), po.getNextIdIfFail(),
+                        po.getAcceptanceCriteria(), po.getNextIdIfSuccess(), po.getNextIdIfFail(),
                         valueOf(po.getSortOrder()), valueOf(po.getPosX()), valueOf(po.getPosY())))
                 .status(WorkflowNodeRunStatus.parse(po.getStatus()))
                 .execCount(po.getExecCount() == null ? 0 : po.getExecCount())
@@ -116,6 +116,7 @@ public class WorkflowNodeRunRepositoryImpl extends AbstractRepository<WorkflowNo
                 .agentName(content.agentName())
                 .title(content.title())
                 .task(content.task())
+                .acceptanceCriteria(content.acceptanceCriteria())
                 .nextIdIfSuccess(content.nextIdIfSuccess())
                 .nextIdIfFail(content.nextIdIfFail())
                 .sortOrder(content.sortOrder())

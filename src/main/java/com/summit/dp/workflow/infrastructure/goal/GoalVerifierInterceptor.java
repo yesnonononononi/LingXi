@@ -117,7 +117,7 @@ public class GoalVerifierInterceptor implements LoopInterceptor {
      * <p><b>裁判故障挂起，不消耗轮次</b>：判定没做成不是目标没达成，记一轮只会把预算烧在故障上。</p>
      */
     private Evidence review(Execution execution, GoalVO goal) {
-        ReviewVerdict verdict = judge.judge(new ReviewRequest(goal.goalText(), null,
+        ReviewVerdict verdict = judge.judge(new ReviewRequest(goal.goalText(), null, null,
                 lastReply(execution), evidence.collect(execution.getId()), null));
         if (verdict.judgeFault()) {
             return new Evidence(false, null, "只读审查未能判定，目标判定已暂停等人工处理：" + verdict.reason());

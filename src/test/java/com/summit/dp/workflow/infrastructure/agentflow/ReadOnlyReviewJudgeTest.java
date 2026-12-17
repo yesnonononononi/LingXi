@@ -11,6 +11,7 @@ import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.Optional;
 
@@ -20,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -31,7 +33,10 @@ import static org.mockito.Mockito.when;
 class ReadOnlyReviewJudgeTest {
 
     private static final ReviewRequest REQUEST = new ReviewRequest(
-            "补齐单测并跑通", "失败分支：返工", "已补齐", "改动文件: A.java；命令 mvn test 退出码 0", null);
+            "补齐单测并跑通", null, "失败分支：返工", "已补齐", "改动文件: A.java；命令 mvn test 退出码 0", null);
+
+    /** 节点自定义验收标准：进了裁判正文就是独立一段，没填就不出段。 */
+    private static final String ACCEPTANCE_CRITERIA = "单测跑绿且不动 public contract";
 
     @Test
     @DisplayName("没有可用模型：判故障，不是业务不通过")
@@ -45,9 +50,30 @@ class ReadOnlyReviewJudgeTest {
     }
 
     @Test
+    @DisplayName("节点验收标准：有就独立成段告诉裁判，没填就不出空段")
+    void acceptanceCriteriaIsInjectedOnlyWhenPresent() {
+        SingleTurnChat withCriteria = chat("{\"passed\": true}");
+        judge(bypass(), modelService(), withCriteria)
+                .judge(new ReviewRequest("补齐单测并跑通", ACCEPTANCE_CRITERIA, "失败分支：返工", "已补齐",
+                        "改动文件: A.java；命令 mvn test 退出码 0", null));
+
+        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+        verify(withCriteria).call(any(), anyString(), content.capture());
+        assertTrue(content.getValue().contains("【节点验收标准】\n" + ACCEPTANCE_CRITERIA),
+                "验收标准必须作为独立段落出现在裁判正文里: " + content.getValue());
+
+        SingleTurnChat without = chat("{\"passed\": true}");
+        judge(bypass(), modelService(), without).judge(REQUEST);
+        ArgumentCaptor<String> plain = ArgumentCaptor.forClass(String.class);
+        verify(without).call(any(), anyString(), plain.capture());
+        assertFalse(plain.getValue().contains("【节点验收标准】"),
+                "没填验收标准时不该出现空段: " + plain.getValue());
+    }
+
+    @Test
     @DisplayName("旁路模型未配置时回落到节点模型；两处都没有才判故障")
     void fallsBackToNodeModel() {
-        ReviewRequest withNodeModel = new ReviewRequest("准则", null, "产出", "证据", 9L);
+        ReviewRequest withNodeModel = new ReviewRequest("准则", null, null, "产出", "证据", 9L);
         ReadOnlyReviewJudge judge = judge(Optional.of(SettingsView.builder().build()),
                 modelService(), chat("{\"passed\": true}"));
 

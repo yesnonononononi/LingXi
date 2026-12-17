@@ -197,7 +197,7 @@ class AgentFlowSuspendLifecycleTest {
                 .workflowRuntimeId(9L)
                 .sessionId(700L)
                 .templateNodeId(10L)
-                .content(new WorkflowNodeContent(11L, "执行者", "实现", "任务正文", null, null, 0, 0, 0))
+                .content(new WorkflowNodeContent(11L, "执行者", "实现", "任务正文", null, null, null, 0, 0, 0))
                 .build();
     }
 

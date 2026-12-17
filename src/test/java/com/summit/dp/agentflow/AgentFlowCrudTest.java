@@ -46,6 +46,9 @@ import static org.mockito.Mockito.when;
  */
 class AgentFlowCrudTest {
 
+    /** 夹具验收标准：模板写盘与运行冻结两边都得原样带上。 */
+    private static final String FROZEN_CRITERIA = "拆解产物里每个需求都有一条对应节点";
+
     @TempDir
     Path directory;
 
@@ -66,7 +69,8 @@ class AgentFlowCrudTest {
         WorkflowServiceImpl service = new WorkflowServiceImpl(new WorkflowRepositoryImpl(path), agentGate(11L, 12L));
 
         WorkflowVO created = service.create(new WorkflowCommand("发布流水线", "说明", null, List.of(
-                node(null, 11L, "拆解需求", 0, "先拆解再实现"),
+                new WorkflowNodeCommand(null, 11L, "执行者", "拆解需求", "先拆解再实现", "  单测全绿  ",
+                        null, null, 0, 0, 0),
                 node(null, 12L, "实现与自检", 1, "按拆解结果动手"))));
         Long firstId = created.nodes().get(0).id();
         Long secondId = created.nodes().get(1).id();
@@ -75,9 +79,10 @@ class AgentFlowCrudTest {
 
         // 入口指向第一节点，第二节点挂在它的成功分支上
         WorkflowVO linked = service.update(created.id(), new WorkflowCommand("发布流水线", "说明", firstId,
-                List.of(node(firstId, 11L, "拆解需求", 0, "先拆解再实现"),
+                List.of(new WorkflowNodeCommand(firstId, 11L, "执行者", "拆解需求", "先拆解再实现", "  单测全绿  ",
+                                null, null, 0, 0, 0),
                         new WorkflowNodeCommand(secondId, 12L, "执行者", "实现与自检", "按拆解结果动手",
-                                null, null, 1, 0, 0))));
+                                null, null, null, 1, 0, 0))));
         assertEquals(2, linked.templateVersion());
 
         WorkflowServiceImpl reopened = new WorkflowServiceImpl(new WorkflowRepositoryImpl(path), agentGate(11L, 12L));
@@ -85,10 +90,14 @@ class AgentFlowCrudTest {
         assertEquals(firstId, loaded.entryNodeId());
         assertEquals(List.of("拆解需求", "实现与自检"),
                 loaded.nodes().stream().map(node -> node.title()).toList());
+        assertEquals("单测全绿", loaded.nodes().get(0).acceptanceCriteria(),
+                "验收标准随节点写进 workflows.json 并去空白，重开文件照样读得回来");
+        assertNull(loaded.nodes().get(1).acceptanceCriteria(), "没填验收标准的节点读回空，不冒充填过");
 
         // 只改第二个节点的任务：模板版本递增，没动的第一节点版本原地不动
         WorkflowVO revised = reopened.update(created.id(), new WorkflowCommand("发布流水线", "说明", firstId,
-                List.of(node(firstId, 11L, "拆解需求", 0, "先拆解再实现"),
+                List.of(new WorkflowNodeCommand(firstId, 11L, "执行者", "拆解需求", "先拆解再实现", "  单测全绿  ",
+                                null, null, 0, 0, 0),
                         node(secondId, 12L, "实现与自检", 1, "按拆解结果动手并自检"))));
         assertEquals(3, revised.templateVersion());
         assertEquals(1, revised.nodes().get(0).version());
@@ -97,24 +106,24 @@ class AgentFlowCrudTest {
         ClientException dangling = assertThrows(ClientException.class, () -> reopened.update(created.id(),
                 new WorkflowCommand("发布流水线", "说明", firstId, List.of(
                         new WorkflowNodeCommand(firstId, 11L, "执行者", "拆解需求", "后继指向不存在的节点",
-                                999L, null, 0, 0, 0)))));
+                                null, 999L, null, 0, 0, 0)))));
         assertTrue(dangling.getMessage().contains("后继不在节点集合里"), dangling.getMessage());
 
         ClientException cycle = assertThrows(ClientException.class, () -> reopened.create(
                 new WorkflowCommand("环", null, null, List.of(
-                        new WorkflowNodeCommand(1L, 11L, null, "甲", "任务", 2L, null, 0, 0, 0),
-                        new WorkflowNodeCommand(2L, 11L, null, "乙", "任务", 1L, null, 1, 0, 0)))));
+                        new WorkflowNodeCommand(1L, 11L, null, "甲", "任务", null, 2L, null, 0, 0, 0),
+                        new WorkflowNodeCommand(2L, 11L, null, "乙", "任务", null, 1L, null, 1, 0, 0)))));
         assertTrue(cycle.getMessage().contains("成环"), cycle.getMessage());
 
         // 失败分支允许跨节点回环（修复回跳），它不会被当成死循环拦下
         WorkflowVO looping = reopened.create(new WorkflowCommand("回环", null, null, List.of(
-                new WorkflowNodeCommand(1L, 11L, null, "实现", "任务", null, 2L, 0, 0, 0),
-                new WorkflowNodeCommand(2L, 11L, null, "修复", "任务", 1L, null, 1, 0, 0))));
+                new WorkflowNodeCommand(1L, 11L, null, "实现", "任务", null, null, 2L, 0, 0, 0),
+                new WorkflowNodeCommand(2L, 11L, null, "修复", "任务", null, 1L, null, 1, 0, 0))));
         assertEquals(2, looping.nodes().size());
 
         ClientException missingAgent = assertThrows(ClientException.class, () -> reopened.create(
                 new WorkflowCommand("没有执行者", null, null, List.of(
-                        new WorkflowNodeCommand(null, 99L, null, "实现", "任务", null, null, 0, 0, 0)))));
+                        new WorkflowNodeCommand(null, 99L, null, "实现", "任务", null, null, null, 0, 0, 0)))));
         assertTrue(missingAgent.getMessage().contains("绑定的 Agent 不存在"), missingAgent.getMessage());
 
         reopened.delete(created.id());
@@ -138,7 +147,8 @@ class AgentFlowCrudTest {
                     new WorkflowRunServiceImpl(templates, runRepository, nodeRunRepository, agentGate(11L, 12L));
 
             WorkflowVO template = templateService.create(new WorkflowCommand("发布流水线", null, null, List.of(
-                    node(null, 11L, "拆解需求", 0, "先拆解再实现"),
+                    new WorkflowNodeCommand(null, 11L, "执行者", "拆解需求", "先拆解再实现", FROZEN_CRITERIA,
+                            null, null, 0, 0, 0),
                     node(null, 12L, "实现与自检", 1, "按拆解结果动手"))));
             ClientException missingEntry = assertThrows(ClientException.class, () -> runService.create(
                     createCommand(template.id(), 700L)));
@@ -148,7 +158,8 @@ class AgentFlowCrudTest {
             Long entryTemplateNodeId = template.nodes().get(0).id();
             Long secondTemplateNodeId = template.nodes().get(1).id();
             templateService.update(template.id(), new WorkflowCommand("发布流水线", null, entryTemplateNodeId,
-                    List.of(node(entryTemplateNodeId, 11L, "拆解需求", 0, "先拆解再实现"),
+                    List.of(new WorkflowNodeCommand(entryTemplateNodeId, 11L, "执行者", "拆解需求", "先拆解再实现",
+                                    FROZEN_CRITERIA, null, null, 0, 0, 0),
                             node(secondTemplateNodeId, 12L, "实现与自检", 1, "按拆解结果动手"))));
 
             WorkflowRunVO run = runService.create(createCommand(template.id(), 700L));
@@ -175,12 +186,17 @@ class AgentFlowCrudTest {
             WorkflowNodeRunVO entry = nodeRuns.getFirst();
             assertEquals(run.entryNodeId(), entry.id());
             assertEquals(entryTemplateNodeId, entry.templateNodeId());
+            assertEquals(FROZEN_CRITERIA, entry.acceptanceCriteria(),
+                    "验收标准随冻结配置一起落库，运行期只读它");
 
             // 运行期改模板：已冻结的节点副本一个字都不动
             templateService.update(template.id(), new WorkflowCommand("改名后的流水线", null, entryTemplateNodeId,
-                    List.of(node(entryTemplateNodeId, 11L, "拆解需求", 0, "改过的任务"),
+                    List.of(new WorkflowNodeCommand(entryTemplateNodeId, 11L, "执行者", "拆解需求", "改过的任务",
+                                    "改过的验收标准", null, null, 0, 0, 0),
                             node(secondTemplateNodeId, 12L, "实现与自检", 1, "按拆解结果动手"))));
             assertEquals("先拆解再实现", entry.task());
+            assertEquals(FROZEN_CRITERIA, runService.listNodeRuns(run.id()).getFirst().acceptanceCriteria(),
+                    "模板改了验收标准，已冻结的节点副本不能跟着变");
 
             WorkflowNodeRunVO running = runService.updateNodeRun(entry.id(),
                     new WorkflowNodeRunCommand("RUNNING", null, null, 0L, 0L, null));
@@ -254,7 +270,7 @@ class AgentFlowCrudTest {
             Long fallbackTemplateNodeId = template.nodes().get(1).id();
             templateService.update(template.id(), new WorkflowCommand("发布流水线", null, entryTemplateNodeId,
                     List.of(new WorkflowNodeCommand(entryTemplateNodeId, 11L, "执行者", "实现与自检",
-                                    "按拆解结果动手", null, fallbackTemplateNodeId, 0, 0, 0),
+                                    "按拆解结果动手", null, null, fallbackTemplateNodeId, 0, 0, 0),
                             node(fallbackTemplateNodeId, 11L, "失败补偿", 1, "未触发的分支"))));
 
             // 一条已成功收口的历史运行（第二个分支节点未走到，天然保留 PREPARED）
@@ -311,6 +327,6 @@ class AgentFlowCrudTest {
         return new WorkflowAgentGate(agentService);
     }
     private WorkflowNodeCommand node(Long id, long agentId, String title, int sortOrder, String task) {
-        return new WorkflowNodeCommand(id, agentId, "执行者", title, task, null, null, sortOrder, 0, 0);
+        return new WorkflowNodeCommand(id, agentId, "执行者", title, task, null, null, null, sortOrder, 0, 0);
     }
 }

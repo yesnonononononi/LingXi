@@ -100,7 +100,7 @@ public class WorkflowRepositoryImpl extends AbstractJsonRepository<Workflow, Wor
         return WorkflowNode.builder()
                 .id(po.getId())
                 .content(new WorkflowNodeContent(po.getAgentId(), po.getAgentName(), po.getTitle(), po.getTask(),
-                        po.getNextIdIfSuccess(), po.getNextIdIfFail(),
+                        po.getAcceptanceCriteria(), po.getNextIdIfSuccess(), po.getNextIdIfFail(),
                         valueOf(po.getSortOrder()), valueOf(po.getPosX()), valueOf(po.getPosY())))
                 .version(po.getVersion() == null ? 1 : po.getVersion())
                 .createAt(po.getCreateAt())
@@ -116,6 +116,7 @@ public class WorkflowRepositoryImpl extends AbstractJsonRepository<Workflow, Wor
                 .agentName(content.agentName())
                 .title(content.title())
                 .task(content.task())
+                .acceptanceCriteria(content.acceptanceCriteria())
                 .nextIdIfSuccess(content.nextIdIfSuccess())
                 .nextIdIfFail(content.nextIdIfFail())
                 .sortOrder(content.sortOrder())
