@@ -12,7 +12,7 @@ export interface WorkflowRequirementDraft {
   scope: string;
   deliverables: string;
   constraints: string;
-  /** 附件路径逐条存放（界面上是一行一条，不指望用户手写分隔符） */
+  /** 附件路径逐条存放（界面上按条加入，只作为已确认路径展示，不指望用户手写分隔符） */
   attachments: string[];
 }
 
@@ -22,6 +22,20 @@ const STORAGE_KEY_PREFIX = 'lingxi-workflow-requirement-';
 /** 空草稿：五栏都未填写，附件一条也没有。 */
 export function emptyRequirementDraft(): WorkflowRequirementDraft {
   return {goal: '', scope: '', deliverables: '', constraints: '', attachments: []};
+}
+
+/**
+ * 草稿是否有内容：五栏全空即「无草稿」。
+ *
+ * <p>界面的草稿状态点与本机存的键共用这一条判据 —— 有内容才留键，内容清空连键一起删，
+ * 免得留一份空壳草稿让下次打开误以为「上次填过」。</p>
+ */
+export function hasRequirementContent(draft: WorkflowRequirementDraft): boolean {
+  return draft.goal.trim() !== ''
+    || draft.scope.trim() !== ''
+    || draft.deliverables.trim() !== ''
+    || draft.constraints.trim() !== ''
+    || draft.attachments.length > 0;
 }
 
 /**
@@ -58,14 +72,24 @@ export function readRequirementDraft(workflowId: WorkflowId): WorkflowRequiremen
 }
 
 /**
- * 留存草稿：提交后也写，下次点「运行」直接带出上次填的那份。
+ * 留存草稿：弹窗里输入停下后自动写、提交前再落一次，下次点「运行」直接带出。
  *
  * @param workflowId 模板 id
- * @param draft 用户刚提交的草稿
+ * @param draft 弹窗当前的草稿内容
  */
 export function saveRequirementDraft(workflowId: WorkflowId, draft: WorkflowRequirementDraft): void {
   if (typeof localStorage === 'undefined') return;
   localStorage.setItem(STORAGE_KEY_PREFIX + workflowId, JSON.stringify(draft));
+}
+
+/**
+ * 删除某个模板的草稿：「清空」按钮与内容清空后自动删键都走这里。
+ *
+ * @param workflowId 模板 id
+ */
+export function clearRequirementDraft(workflowId: WorkflowId): void {
+  if (typeof localStorage === 'undefined') return;
+  localStorage.removeItem(STORAGE_KEY_PREFIX + workflowId);
 }
 
 /**

@@ -40,7 +40,6 @@ import {useWorkflowNodeProcess} from '../../composables/workflow/useWorkflowNode
 import {
   emptyRequirementDraft,
   readRequirementDraft,
-  saveRequirementDraft,
   toStartCommand,
   type WorkflowRequirementDraft,
 } from '../../composables/workflow/workflowRequirementDraft';
@@ -996,11 +995,10 @@ const triggerRun = async (command: WorkflowRunStartCommand): Promise<boolean> =>
   }
 };
 
-/** 提交需求弹窗：草稿落本机，发出启动请求后切进运行视图；该运行的需求此后只读。 */
+/** 提交需求弹窗：发出启动请求后切进运行视图；草稿由弹窗自己落本机，该运行的需求此后只读。 */
 const submitRequirement = async (draft: WorkflowRequirementDraft): Promise<void> => {
   if (running.value) return;
   requirementDialogOpen.value = false;
-  saveRequirementDraft(props.workflowId, draft);
   if (await triggerRun(toStartCommand(targetWorkspaceId(), draft))) mode.value = 'run';
 };
 
@@ -1650,6 +1648,7 @@ watch(
 
     <WorkflowRequirementDialog
       :open="requirementDialogOpen"
+      :workflowId="props.workflowId"
       :draft="requirementDraft"
       :busy="running"
       @submit="submitRequirement"
