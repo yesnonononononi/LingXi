@@ -12,7 +12,7 @@ const {captureErrorBaseline, collectNewErrors, formatRecoveryHint} = require('..
 module.exports = {
   name: 'browser_fill',
   method: 'fill',
-  description: 'Fill text into an input, textarea, contenteditable, or select an option in a <select> by ref (from browser_query; the ref stays valid across queries) or CSS selector. Prefer this over clicking to focus and then browser_type: it clears, fills and (with submit: true) submits in one call, and reports valueLength so no follow-up browser_query is needed.',
+  description: 'Fill text into an input, textarea, contenteditable, or select an option in a <select> by ref (from browser_query; the ref stays valid across queries) or CSS selector. Prefer this over clicking to focus and then browser_type: it clears, fills and (with submit: true) submits in one call, reports valueLength and returns a snapshot of the elements added, changed or removed since your last snapshot, so no follow-up browser_query is needed.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -22,6 +22,7 @@ module.exports = {
       index: {type: 'integer', minimum: 0, description: 'Zero-based index when multiple visible elements match. Defaults to 0.'},
       clear: {type: 'boolean', description: 'Clear existing content before filling. Defaults to true.'},
       submit: {type: 'boolean', description: 'Dispatch Enter key and submit enclosing form after filling. Defaults to false.'},
+      returnSnapshot: {type: 'boolean', description: 'Include a snapshot of interactive elements added, changed or removed since the last snapshot. Defaults to true; pass false to suppress.'},
       tabId: {type: 'string', description: 'Optional tab ID. Defaults to the active tab.'},
     },
     required: ['value'],
@@ -129,12 +130,16 @@ module.exports = {
 
     const navigation = navWatch ? await navWatch.settle() : null;
     const newErrors = errBaseline ? collectNewErrors(host, tab, errBaseline) : null;
+    const snapshot = normalizeBoolean(args.returnSnapshot, true) && typeof host.captureSnapshot === 'function'
+      ? await host.captureSnapshot(tab, {changedOnly: true})
+      : null;
     return {
       ...result,
       tabId: tab.id,
       url: (navigation && navigation.url) || tab.url,
       title: (navigation && navigation.title) || tab.title,
       navigated: Boolean(navigation && navigation.navigated),
+      ...(snapshot ? {snapshot} : {}),
       ...(newErrors ? {newErrors} : {}),
     };
   },

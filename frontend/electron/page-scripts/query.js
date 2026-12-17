@@ -12,6 +12,21 @@ const viewportWidth = window.innerWidth || document.documentElement.clientWidth 
 const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
 const includeDetails = Boolean(args.includeDetails);
 const needFullSelectorHint = includeDetails || Boolean(args.customSelector);
+// 增量模式：只回报自上一次快照以来新增、变化与离场的元素（动作后回传用）
+const changedOnly = Boolean(args.changedOnly);
+
+/**
+ * 元素报告的稳定指纹：视口位置、序号、class 与选择器提示都随滚动/局部变化而变，不进指纹，
+ * 否则滚动一圈整页都算「变了」。其余字段全部纳入，新增字段自动跟随。
+ */
+const snapshotFingerprint = item => {
+  const stable = {...item};
+  delete stable.inViewport;
+  delete stable.index;
+  delete stable.className;
+  delete stable.selectorHint;
+  return JSON.stringify(stable);
+};
 
 /** 选择器是否唯一命中，用来判断能不能拿它当稳定 hint。 */
 const isUnique = sel => {
@@ -118,6 +133,7 @@ const ordered = args.customSelector ? inViewNodes : inViewNodes.concat(outViewNo
 
 // 先回收已离场元素的 ref；本轮可见元素沿用稳定表里的号，不往目标页 DOM 写任何属性
 lxPruneRefs();
+const store = lxRefStore();
 
 const items = [];
 for (let i = 0; i < ordered.length && items.length < args.maxItems; i++) {
@@ -169,6 +185,11 @@ for (let i = 0; i < ordered.length && items.length < args.maxItems; i++) {
   }
   if (ariaSelected === 'true' || ariaSelected === 'false') item.selected = ariaSelected === 'true';
   if (ariaExpanded === 'true' || ariaExpanded === 'false') item.expanded = ariaExpanded === 'true';
+
+  // 增量模式跳过已上报且指纹未变的元素；continue 不会占用 maxItems 名额，后面变化的照挤进来
+  const fingerprint = snapshotFingerprint(item);
+  if (changedOnly && store.reported.get(refId) === fingerprint) continue;
+  store.reported.set(refId, fingerprint);
   items.push(item);
 }
 
@@ -211,6 +232,9 @@ if (!textExcerpt) {
   textExcerpt = lxNormalizeText(document.body && document.body.innerText).slice(0, 1500);
 }
 
+// 离场名单读走即清空：同一个元素的离场只向模型通报一次
+const removedRefs = store.removed.splice(0, store.removed.length);
+
 return {
   url: window.location.href,
   title: document.title,
@@ -223,6 +247,8 @@ return {
     atBottom,
   },
   elements: items,
-  textExcerpt,
+  // 增量快照不附整页文本：它是每次动作都回传的固定成本，要看全文就用 browser_query
+  ...(changedOnly ? {changedOnly: true} : {textExcerpt}),
+  ...(removedRefs.length ? {removedRefs} : {}),
   truncated: ordered.length > items.length,
 };

@@ -14,7 +14,7 @@ const MOUSE_BUTTONS = ['left', 'right', 'middle'];
 module.exports = {
   name: 'browser_click',
   method: 'click',
-  description: 'Click (or hover/drag) an element in the built-in browser page by ref (from browser_query; the ref stays valid across queries), CSS selector, visible text, or viewport coordinates (x, y) for canvas/no-DOM targets. The click waits for any navigation it triggers and already reports url/loadState plus new console errors and failed requests, so do not spend a follow-up browser_query, browser_wait or browser_screenshot turn to confirm it.',
+  description: 'Click (or hover/drag) an element in the built-in browser page by ref (from browser_query; the ref stays valid across queries), CSS selector, visible text, or viewport coordinates (x, y) for canvas/no-DOM targets. The click waits for any navigation it triggers, reports url/loadState plus new console errors and failed requests, and returns snapshot: the interactive elements added, changed or removed since your last snapshot — act on those refs directly instead of spending a follow-up browser_query, browser_wait or browser_screenshot turn.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -37,7 +37,7 @@ module.exports = {
       index: {type: 'integer', minimum: 0, description: 'Zero-based index when multiple visible elements match. Defaults to 0.'},
       hoverOnly: {type: 'boolean', description: 'Move mouse over the element without clicking (triggers CSS :hover and mouseenter/mouseover for dropdown menus or tooltips). Defaults to false.'},
       waitForNavigation: {type: 'boolean', description: 'Wait briefly for a navigation started by this click before returning. Defaults to true.'},
-      returnSnapshot: {type: 'boolean', description: 'Return a compact interactive elements snapshot after clicking. Auto-enabled when the click triggers navigation unless explicitly set to false.'},
+      returnSnapshot: {type: 'boolean', description: 'Include a snapshot of interactive elements added, changed or removed since the last snapshot. Defaults to true; pass false to suppress.'},
       tabId: {type: 'string', description: 'Optional tab ID. Defaults to the active tab.'},
     },
   },
@@ -129,12 +129,10 @@ module.exports = {
     const openedTab = navigation?.openedTabId && typeof host.getTabById === 'function'
       ? host.getTabById(state, navigation.openedTabId)
       : null;
-    const wantSnapshot = args.returnSnapshot !== undefined
-      ? normalizeBoolean(args.returnSnapshot, false)
-      : Boolean(navigation && navigation.navigated);
+    const wantSnapshot = normalizeBoolean(args.returnSnapshot, true);
     const snapshotTarget = openedTab || tab;
     const snapshot = wantSnapshot && typeof host.captureSnapshot === 'function'
-      ? await host.captureSnapshot(snapshotTarget)
+      ? await host.captureSnapshot(snapshotTarget, {changedOnly: true})
       : null;
     const newErrors = collectNewErrors(host, tab, errBaseline);
     return {

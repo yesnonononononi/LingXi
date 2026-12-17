@@ -17,12 +17,15 @@ function lxEscapeAttr(value) {
 
 /**
  * 隔离世界内的元素引用表：元素 → ref 用 WeakMap，ref → 元素用 WeakRef；不往目标页 DOM 写任何属性。
+ *
+ * {@code reported} 是每个 ref 上一次回报给模型的元素指纹，{@code removed} 是离场时攒下的待通报 ref——
+ * 两者一起支撑「动作后只报变化」，模型不用为了看结果再单独查一次页面。
  */
 function lxRefStore() {
   const key = '__lx_isolated_refs__';
   if (!globalThis[key]) {
     Object.defineProperty(globalThis, key, {
-      value: {byElement: new WeakMap(), byRef: new Map(), nextNumber: 1},
+      value: {byElement: new WeakMap(), byRef: new Map(), nextNumber: 1, reported: new Map(), removed: []},
       configurable: false,
       writable: false,
     });
@@ -52,12 +55,15 @@ function lxBindRef(el) {
   return refId;
 }
 
-/** 回收已脱附（或被 GC）元素的 ref，避免长驻页面里只增不减。 */
+/** 回收已脱附（或被 GC）元素的 ref，避免长驻页面里只增不减；回报过的 ref 同时记进离场名单。 */
 function lxPruneRefs() {
   const store = lxRefStore();
   for (const [refId, ref] of store.byRef) {
     const el = ref.deref();
-    if (!el || !el.isConnected) store.byRef.delete(refId);
+    if (!el || !el.isConnected) {
+      store.byRef.delete(refId);
+      if (store.reported.delete(refId)) store.removed.push(refId);
+    }
   }
 }
 
@@ -69,6 +75,8 @@ function lxResolveRef(refId) {
   const el = ref.deref();
   if (!el || !el.isConnected) {
     store.byRef.delete(refId);
+    // 模型已经拿到 REF_STALE，不必再进离场名单，只需把已上报指纹一起清掉
+    store.reported.delete(refId);
     return null;
   }
   return el;
