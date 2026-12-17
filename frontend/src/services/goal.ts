@@ -11,9 +11,6 @@ export interface SessionGoalVO {
   goalId: number | string;
   sessionId: number | string;
   goalText: string;
-  /** COMMAND = 由验收命令判定；REVIEW = 由只读审查判定；MANUAL = 人工验收 */
-  acceptKind: string;
-  acceptCommand: string | null;
   /** ACTIVE / ACHIEVED / BLOCKED / ABANDONED */
   status: string;
   goalRounds: number;
@@ -32,10 +29,9 @@ export const GoalAPI = {
    *
    * @param sessionId 目标归属会话
    * @param goalText 目标正文
-   * @param acceptReview 未给验收命令时是否由只读审查自动判定；false = 人工验收
    */
-  set(sessionId: string | number, goalText: string, acceptReview = false): Promise<Result<SessionGoalVO>> {
-    return http.post('/session/goal/set', {sessionId, goalText, acceptReview});
+  set(sessionId: string | number, goalText: string): Promise<Result<SessionGoalVO>> {
+    return http.post('/session/goal/set', {sessionId, goalText});
   },
 
   /** 撤销目标；重复撤销不改变任何事实。 */

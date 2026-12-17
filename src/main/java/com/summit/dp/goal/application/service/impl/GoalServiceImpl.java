@@ -2,7 +2,6 @@ package com.summit.dp.goal.application.service.impl;
 
 import cn.hutool.core.util.IdUtil;
 import com.summit.dp.goal.application.*;
-import com.summit.dp.goal.domain.model.GoalAcceptKind;
 import com.summit.dp.goal.domain.model.GoalRoundResult;
 import com.summit.dp.goal.domain.model.SessionGoal;
 import com.summit.dp.goal.domain.repository.SessionGoalRepository;
@@ -29,17 +28,15 @@ public class GoalServiceImpl implements GoalService {
         throwIf(command == null, "目标参数不能为空");
         long sessionId = requireSessionId(command.getSessionId());
         Optional<SessionGoal> existing = repository.findBySessionId(sessionId);
-        GoalAcceptKind kind = resolveKind(command);
         // 重设即覆盖同一行：新目标必须从零轮次开始，不能继承上一份目标的预算与失败痕迹。
         Long goalId = existing.map(SessionGoal::getId).orElseGet(IdUtil::getSnowflakeNextId);
-        SessionGoal goal = SessionGoal.create(goalId, sessionId, command.getGoalText(), kind,
-                command.getAcceptCommand(), Instant.now());
+        SessionGoal goal = SessionGoal.create(goalId, sessionId, command.getGoalText(), Instant.now());
         if (existing.isPresent()) {
             repository.updateById(goal);
         } else {
             repository.save(goal);
         }
-        log.info("设定目标: sessionId={}, goalId={}, acceptKind={}", sessionId, goalId, kind);
+        log.info("设定目标: sessionId={}, goalId={}", sessionId, goalId);
         return GoalVO.from(goal);
     }
 
@@ -87,16 +84,6 @@ public class GoalServiceImpl implements GoalService {
         log.info("目标未达成: sessionId={}, goalId={}, rounds={}, stall={}, result={}",
                 goal.getSessionId(), goal.getId(), goal.getGoalRounds(), goal.getStallCount(), result);
         return GoalVerdict.from(result, GoalVO.from(goal), command.gap());
-    }
-
-    /** 有验收命令即命令型；没有则看是否显式开启审查，否则按人工验收处理。 */
-    private GoalAcceptKind resolveKind(GoalCommand command) {
-        String acceptCommand = command.getAcceptCommand();
-        if (acceptCommand != null && !acceptCommand.isBlank()) {
-            return GoalAcceptKind.COMMAND;
-        }
-        return Boolean.TRUE.equals(command.getAcceptReview())
-                ? GoalAcceptKind.REVIEW : GoalAcceptKind.MANUAL;
     }
 
     private long requireSessionId(Long sessionId) {

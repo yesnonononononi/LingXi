@@ -1339,7 +1339,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * 首屏一行都不是选中态时后端仍有这条暂存位。缺会话就走唯一的建法 {@link ensureBoundSession}
    * （后端按 {@code draft_key} 幂等）取/建出来并切过去，再落目标。</p>
    */
-  const handleSetGoal = async (goalText: string, acceptReview = false): Promise<void> => {
+  const handleSetGoal = async (goalText: string): Promise<void> => {
     let session = currentActiveSession.value;
     if (!session?.id || !isPersistedSessionId(session.id)) {
       try {
@@ -1350,7 +1350,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       }
     }
     try {
-      const result = await GoalAPI.set(session.id, goalText, acceptReview);
+      const result = await GoalAPI.set(session.id, goalText);
       // 同压缩：后端拒绝文案（目标过长、状态不允许）必须原样透出，不能退化成兜底文案。
       if (!result) throw new Error(t('chat.command.goalFailed'));
       const refusal = classifyResult(result);

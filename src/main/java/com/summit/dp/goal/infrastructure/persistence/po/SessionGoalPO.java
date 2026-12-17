@@ -19,9 +19,6 @@ public class SessionGoalPO {
     private Long id;
     private Long sessionId;
     private String goalText;
-    private String acceptKind;
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
-    private String acceptCommand;
     private String status;
     private Integer goalRounds;
     private Integer stallCount;

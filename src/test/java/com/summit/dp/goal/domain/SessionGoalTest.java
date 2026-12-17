@@ -84,23 +84,10 @@ class SessionGoalTest {
         GoalVO second = GoalVO.from(goal);
 
         assertEquals(GoalText.render(first), GoalText.render(second));
-        assertTrue(GoalText.render(first).contains("由系统执行命令"), "命令型目标必须写明验收方式");
-    }
-
-    @Test
-    @DisplayName("命令型目标的验收命令参与渲染，手工型不显示命令")
-    void manualGoalRendersWithoutCommand() {
-        SessionGoal manual = SessionGoal.create(200L, SESSION_ID, "把文档补完",
-                GoalAcceptKind.MANUAL, null, Instant.now());
-
-        String text = GoalText.render(GoalVO.from(manual));
-
-        assertTrue(text.contains("人工验收"));
-        assertFalse(text.contains("验收命令"));
+        assertTrue(GoalText.render(first).contains("由只读审查裁判"), "目标必须写明验收方式");
     }
 
     private SessionGoal goal() {
-        return SessionGoal.create(GOAL_ID, SESSION_ID, "把测试补到全绿",
-                GoalAcceptKind.COMMAND, "mvn -o test", Instant.now());
+        return SessionGoal.create(GOAL_ID, SESSION_ID, "把测试补到全绿", Instant.now());
     }
 }

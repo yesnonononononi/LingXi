@@ -3,7 +3,6 @@ package com.summit.dp.goal.infrastructure.repository;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.summit.ddd.infrastructure.repository.AbstractRepository;
-import com.summit.dp.goal.domain.model.GoalAcceptKind;
 import com.summit.dp.goal.domain.model.GoalStatus;
 import com.summit.dp.goal.domain.model.SessionGoal;
 import com.summit.dp.goal.domain.repository.SessionGoalRepository;
@@ -35,16 +34,21 @@ public class SessionGoalRepositoryImpl extends AbstractRepository<SessionGoal, S
         return findBy(new LambdaQueryWrapper<SessionGoalPO>().eq(SessionGoalPO::getSessionId, sessionId));
     }
 
+    /** 按库里的值还原，不重算状态，否则读一次就可能改写事实。 */
     @Override
     protected SessionGoal toModel(SessionGoalPO po) {
-        return SessionGoal.restore(
-                po.getId(), po.getSessionId(), po.getGoalText(),
-                GoalAcceptKind.valueOf(po.getAcceptKind()), po.getAcceptCommand(),
-                GoalStatus.valueOf(po.getStatus()),
-                po.getGoalRounds() == null ? 0 : po.getGoalRounds(),
-                po.getStallCount() == null ? 0 : po.getStallCount(),
-                po.getLastGap(), po.getLastGapFingerprint(),
-                po.getCreateAt(), po.getUpdateAt());
+        return SessionGoal.builder()
+                .id(po.getId())
+                .sessionId(po.getSessionId())
+                .goalText(po.getGoalText())
+                .status(GoalStatus.valueOf(po.getStatus()))
+                .goalRounds(po.getGoalRounds() == null ? 0 : po.getGoalRounds())
+                .stallCount(po.getStallCount() == null ? 0 : po.getStallCount())
+                .lastGap(po.getLastGap())
+                .lastGapFingerprint(po.getLastGapFingerprint())
+                .createAt(po.getCreateAt())
+                .updateAt(po.getUpdateAt())
+                .build();
     }
 
     @Override
@@ -53,8 +57,6 @@ public class SessionGoalRepositoryImpl extends AbstractRepository<SessionGoal, S
         po.setId(model.getId());
         po.setSessionId(model.getSessionId());
         po.setGoalText(model.getGoalText());
-        po.setAcceptKind(model.getAcceptKind().name());
-        po.setAcceptCommand(model.getAcceptCommand());
         po.setStatus(model.getStatus().name());
         po.setGoalRounds(model.getGoalRounds());
         po.setStallCount(model.getStallCount());

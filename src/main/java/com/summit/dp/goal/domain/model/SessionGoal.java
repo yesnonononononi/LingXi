@@ -19,8 +19,6 @@ public class SessionGoal {
     private final Long id;
     private final Long sessionId;
     private final String goalText;
-    private final GoalAcceptKind acceptKind;
-    private final String acceptCommand;
     private GoalStatus status;
     private int goalRounds;
     private int stallCount;
@@ -30,15 +28,12 @@ public class SessionGoal {
     private Instant updateAt;
 
     @Builder
-    private SessionGoal(Long id, Long sessionId, String goalText, GoalAcceptKind acceptKind,
-                        String acceptCommand, GoalStatus status, int goalRounds, int stallCount,
+    private SessionGoal(Long id, Long sessionId, String goalText,
+                        GoalStatus status, int goalRounds, int stallCount,
                         String lastGap, String lastGapFingerprint, Instant createAt, Instant updateAt) {
         this.id = Objects.requireNonNull(id, "目标标识不能为空");
         this.sessionId = Objects.requireNonNull(sessionId, "目标必须归属一个会话");
         this.goalText = GoalRules.requireText(goalText);
-        this.acceptKind = Objects.requireNonNullElse(acceptKind, GoalAcceptKind.MANUAL);
-        this.acceptCommand = this.acceptKind == GoalAcceptKind.COMMAND
-                ? GoalRules.requireCommand(acceptCommand) : null;
         this.status = Objects.requireNonNullElse(status, GoalStatus.ACTIVE);
         this.goalRounds = goalRounds;
         this.stallCount = stallCount;
@@ -49,32 +44,16 @@ public class SessionGoal {
     }
 
     /** 新建目标：轮次与停滞痕迹一律从零开始，绝不继承上一份目标。 */
-    public static SessionGoal create(Long id, Long sessionId, String goalText,
-                                     GoalAcceptKind acceptKind, String acceptCommand, Instant now) {
+    public static SessionGoal create(Long id, Long sessionId, String goalText, Instant now) {
         return SessionGoal.builder()
                 .id(id)
                 .sessionId(sessionId)
                 .goalText(goalText)
-                .acceptKind(acceptKind)
-                .acceptCommand(acceptCommand)
                 .status(GoalStatus.ACTIVE)
                 .goalRounds(0)
                 .stallCount(0)
                 .createAt(now)
                 .updateAt(now)
-                .build();
-    }
-
-    /** 仓储重建：按库里的值还原，不重算状态，否则读一次就可能改写事实。 */
-    public static SessionGoal restore(Long id, Long sessionId, String goalText, GoalAcceptKind acceptKind,
-                                      String acceptCommand, GoalStatus status, int goalRounds, int stallCount,
-                                      String lastGap, String lastGapFingerprint,
-                                      Instant createAt, Instant updateAt) {
-        return SessionGoal.builder()
-                .id(id).sessionId(sessionId).goalText(goalText).acceptKind(acceptKind)
-                .acceptCommand(acceptCommand).status(status).goalRounds(goalRounds).stallCount(stallCount)
-                .lastGap(lastGap).lastGapFingerprint(lastGapFingerprint)
-                .createAt(createAt).updateAt(updateAt)
                 .build();
     }
 
@@ -108,7 +87,7 @@ public class SessionGoal {
         lastGap = capped;
         lastGapFingerprint = fingerprint;
         updateAt = Instant.now();
-        if (goalRounds >= GoalRules.roundLimit(acceptKind)) {
+        if (goalRounds >= GoalRules.MAX_ROUNDS) {
             status = GoalStatus.BLOCKED;
             return GoalRoundResult.EXHAUSTED;
         }

@@ -16,7 +16,6 @@ import com.summit.dp.workflow.infrastructure.agentflow.ReadOnlyReviewJudge;
 import com.summit.dp.workflow.infrastructure.agentflow.ReviewEvidenceCollector;
 import com.summit.dp.workflow.infrastructure.agentflow.ReviewRequest;
 import com.summit.dp.workflow.infrastructure.agentflow.ReviewVerdict;
-import com.summit.dp.workflow.infrastructure.goal.GoalAcceptanceRunner.Acceptance;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,8 +28,8 @@ import java.util.Optional;
  *
  * <p>选 -100（业务侧最晚）：等所有注料与上下文变更落定再判，避免拿一份还没补完的上下文下结论。</p>
  *
- * <p><b>两档自动验收共用同一条状态机</b>：命令型看退出码，审查型看只读裁判的结论，
- * 谁判完都交给 {@code goals.verify} 走同一份轮次预算与停滞规则 —— 判定差异只在「凭什么说通过了」。</p>
+ * <p><b>判定只走只读审查裁判</b>：它依据目标与客观工具事实给出结论，
+ * 再交给 {@code goals.verify} 走同一份轮次预算与停滞规则。</p>
  */
 @Slf4j
 @Component
@@ -38,7 +37,6 @@ import java.util.Optional;
 public class GoalVerifierInterceptor implements LoopInterceptor {
 
     private final GoalService goals;
-    private final GoalAcceptanceRunner acceptance;
     private final GoalGapDelivery delivery;
     private final ReadOnlyReviewJudge judge;
     private final ReviewEvidenceCollector evidence;
@@ -69,17 +67,12 @@ public class GoalVerifierInterceptor implements LoopInterceptor {
             return InterceptorResult.NONE;
         }
         GoalVO goal = active.get();
-        // 人工验收：只注入目标，不自动宣布达成，否则「模型说做完了」就等于完成。
-        if (!goal.autoVerified()) {
-            return InterceptorResult.NONE;
-        }
-        // 用户已请求停止：跑一条长命令只会白等一个已经没人要的结果。
+        // 用户已请求停止：判定要花一次旁路模型调用，没必要为一个已经没人要的结果再烧一次。
         if (context.getSignal() != null && context.getSignal().isCancelRequired()) {
             return InterceptorResult.NONE;
         }
 
-        Evidence evidenceResult = goal.isReviewDriven()
-                ? review(execution, goal) : command(execution, goal);
+        Evidence evidenceResult = review(execution, goal);
         if (evidenceResult.suspendReason() != null) {
             log.info("目标判定挂起等人工: sessionId={}, reason={}",
                     goal.sessionId(), evidenceResult.suspendReason());
@@ -102,14 +95,8 @@ public class GoalVerifierInterceptor implements LoopInterceptor {
         return InterceptorResult.of(LoopResult.continueLoop(), false);
     }
 
-    /** 命令型：按验收命令的退出码判定。 */
-    private Evidence command(Execution execution, GoalVO goal) {
-        Acceptance result = acceptance.run(execution, goal.acceptCommand());
-        return new Evidence(result.passed(), result.gap(), null);
-    }
-
     /**
-     * 审查型：由只读裁判依据目标与客观工具事实判定。
+     * 由只读裁判依据目标与客观工具事实判定。
      *
      * <p><b>只有旁路模型才判</b>：{@code fallbackModelId} 传空，没配旁路模型时裁判直接报故障挂起等人工，
      * 不会拿主对话的高价模型在用户背后反复自评。</p>

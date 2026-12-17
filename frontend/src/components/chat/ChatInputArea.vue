@@ -214,7 +214,7 @@ const emit = defineEmits<{
   /** 手工压缩当前会话上下文（/compact）：宿主负责调接口并回填用量与审计 */
   (e: 'compactContext'): void;
   /** 设定会话目标（/goal 正文）：宿主负责落库并回读权威快照 */
-  (e: 'setGoal', goalText: string, acceptReview: boolean): void;
+  (e: 'setGoal', goalText: string): void;
   /** 清除会话目标：宿主负责调撤销接口 */
   (e: 'clearGoal'): void;
   /** 输入框失焦：宿主据此把当前内容写回会话草稿（草稿不做定时保存）。 */
@@ -1157,26 +1157,6 @@ const cancelGoalDraft = () => {
   focusInput();
 };
 
-/** `/goal --review 正文`：显式开启只读审查自动验收；没有这个前缀就是人工验收。 */
-const GOAL_REVIEW_FLAG = '--review';
-
-/**
- * 拆出目标正文与验收开关。
- *
- * <p>开关写在命令层而不是正文里：`--review` 留在目标正文里会被模型当成目标的一部分，
- * 也会跟着注入上下文每轮重复一遍。</p>
- *
- * @param raw 用户在 `/goal` 后写的整段文本
- */
-const parseGoalBody = (raw: string): {goalText: string; acceptReview: boolean} => {
-  const text = raw.trim();
-  if (text === GOAL_REVIEW_FLAG) return {goalText: '', acceptReview: true};
-  if (text.startsWith(`${GOAL_REVIEW_FLAG} `)) {
-    return {goalText: text.slice(GOAL_REVIEW_FLAG.length).trim(), acceptReview: true};
-  }
-  return {goalText: text, acceptReview: false};
-};
-
 /**
  * 派发设定目标，并在前面把「没有正文」挡住。
  *
@@ -1184,16 +1164,16 @@ const parseGoalBody = (raw: string): {goalText: string; acceptReview: boolean} =
  * 首屏一行都不是选中态时后端仍有这条暂存位。缺会话由宿主用唯一的建法（草稿会话幂等取/建）补上，
  * 三条入口（菜单项 / 命令提交 / 填写态回车）共用本入口。</p>
  *
- * @param rawGoalText 目标正文，可带 `--review` 前缀
+ * @param rawGoalText 目标正文
  * @returns true = 已派发；false = 被拦截（已给出提示）
  */
 const requestSetGoal = (rawGoalText: string): boolean => {
-  const {goalText, acceptReview} = parseGoalBody(rawGoalText);
+  const goalText = rawGoalText.trim();
   if (!goalText) {
     void notice(t('chat.command.goalNeedsBody'));
     return false;
   }
-  emit('setGoal', goalText, acceptReview);
+  emit('setGoal', goalText);
   return true;
 };
 
