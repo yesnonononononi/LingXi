@@ -139,6 +139,21 @@ public class RequestPreparer {
     }
 
     /**
+     * 目标判定闸门：有进行中目标的会话，每轮收尾都要由旁路模型裁判判定是否达成。
+     *
+     * <p><b>为什么在受理前拒</b>：判据与只读裁判同源（{@code settings.bypass().modelId()}），
+     * 目标判定不回落主对话模型，缺旁路模型就没有裁判。放行只会得到「受理成功、每轮收尾挂起」，
+     * 用户白发一条消息还看不懂原因；提前拒掉才能说清缺什么以及怎么恢复。</p>
+     */
+    private static void requireGoalJudgeModel(SettingsView settings) {
+        if (settings != null && settings.bypass().modelId() != null) {
+            return;
+        }
+        throw new ClientException("该会话有进行中的目标，但未配置旁路模型：目标判定只认旁路模型，"
+                + "请先在设置中配置旁路模型，或撤销该会话目标后再发送");
+    }
+
+    /**
      * 解析一次聊天请求：会话（必要时新建）、工作空间、档位、模型、执行身份与模型上下文。
      *
      * <p><b>本方法不写任何「请求已被接受」的消息副作用</b>（2026-09-30 改造）：用户消息只在
@@ -255,6 +270,11 @@ public class RequestPreparer {
             // 已有会话一律以库中记录为准，忽略请求带来的 workspaceId：
             // 否则调用方可以在后续轮次把会话引到另一个宿主机目录去执行。
             workspaceId = session.getWorkspaceId();
+        }
+
+        // 有进行中目标的会话不许在缺旁路模型时受理：目标判定只在旁路模型上跑，缺它必然每轮挂起。
+        if (activeGoalQuery.findActiveGoalId(session.getId()) != null) {
+            requireGoalJudgeModel(settings);
         }
 
         WorkspaceVO workspace = workspaceId == null ? null : requireWorkspace(workspaceId);
