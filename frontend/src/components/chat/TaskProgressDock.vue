@@ -34,7 +34,11 @@ const teamVisible = computed(() => (props.subAgents?.length ?? 0) > 0);
 function close() { activePanel.value = null; }
 function setExpanded(panel: Panel, expanded: boolean) { activePanel.value = expanded ? panel : null; }
 watch([backgroundVisible, checklistVisible, teamVisible], ([background, checklist, team]) => {
-  const visible = (panel: Panel) => panel === 'background' ? background : panel === 'checklist' ? checklist : team;
+  const visible = (panel: Panel) => {
+    if (panel === 'background') return background;
+    if (panel === 'checklist') return checklist;
+    return team;
+  };
   // 新出现的胶囊追加在右侧，已有入口不因异步回查而跳位。
   order.value = order.value.filter(visible);
   for (const panel of ['background', 'checklist', 'team'] as const) {

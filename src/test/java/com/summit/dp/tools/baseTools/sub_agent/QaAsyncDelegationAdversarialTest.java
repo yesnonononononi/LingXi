@@ -13,6 +13,7 @@ import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
+import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
@@ -32,6 +33,8 @@ import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationSubmitter;
+import com.summit.dp.workflow.application.chat.ChildSessionCreator;
+import com.summit.dp.workflow.application.chat.SubSessionTurnRecorder;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.DelegationRecorder;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentRequestFactory;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.result.AsyncDelegationResultRenderer;
@@ -93,9 +96,11 @@ class QaAsyncDelegationAdversarialTest {
     /** 用「可注入提交器」构造工具：便于分别验证正常提交与「提交被拒」两条路径。 */
     private CallSubAgentTool toolWith(AsyncDelegationSubmitter submitter) {
         SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(workspaceService, modelService,
-                settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of());
-        SubSessionResolver subSessionResolver = new SubSessionResolver(sessionRepository, modelContextService);
-        DelegationRecorder recorder = new DelegationRecorder(chatTurnService, transcriptService, RuntimeConfigurationTestSupport.create());
+                settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mock(McpService.class));
+        SubSessionResolver subSessionResolver = new SubSessionResolver(
+                sessionRepository, modelContextService, new ChildSessionCreator(sessionRepository));
+        DelegationRecorder recorder = new DelegationRecorder(
+                new SubSessionTurnRecorder(chatTurnService, transcriptService, RuntimeConfigurationTestSupport.create()));
         return new CallSubAgentTool(objectMapper, agentService, teamService, requestFactory,
                 subSessionResolver, registry, new SubAgentToolScope(sessionRepository), submitter,
                 new AsyncDelegationResultRenderer(objectMapper));

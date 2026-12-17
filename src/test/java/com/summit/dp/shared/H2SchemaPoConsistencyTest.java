@@ -180,7 +180,7 @@ class H2SchemaPoConsistencyTest {
                 "只有 checklist/checklist_step 的 update_at 由仓储显式写（SQLite 侧也没有触发器），"
                         + "以及 instruction_predict.update_time（行只插入不更新、没有 touch 语义），其余必须带 ON UPDATE");
 
-        // 22 = 原 SQLite 侧 17 张 touch 表 + pending_task（V23）+ token_usage_ledger / token_usage_summary（V25）
+        // 原 SQLite 侧 17 张 touch 表 + pending_task（V23）+ token_usage_ledger / token_usage_summary（V25）
         // + session_goal（V26）+ scheduled_task（V38）；再减去转 JSON 后退休的表（V44 四张 + V45 三张）。
         assertEquals("15", database.queryString(
                         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'PUBLIC'"

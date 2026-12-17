@@ -2,7 +2,8 @@ import type {AxiosError, InternalAxiosRequestConfig} from 'axios';
 import axios from 'axios';
 import {isOk} from '../utils/api';
 import {getApiBaseUrl} from '../utils/apiConfig';
-import {loadApiToken, refreshApiToken} from '../utils/apiToken';
+import {loadApiToken, peekAuthFailure, refreshApiToken} from '../utils/apiToken';
+import {requestRemotePairing} from '../composables/useRemotePairing';
 import {t} from '../i18n';
 
 /**
@@ -97,6 +98,25 @@ export function describeKind(kind: ApiErrorKind): string {
       return t('error.defaultUserFacing');
     default:
       return t('error.requestFailed');
+  }
+}
+
+/**
+ * 握手失败的具体原因文案。
+ *
+ * <p>主进程给出机器可读的 code，「后端身份已变化」与「尚未接入」的处置完全不同，
+ * 不能糊成一句「设备未授权」：前者要先去删后端记录，后者要去填接入码。</p>
+ */
+export function describeAuthFailure(failure: {code: string} | null): string | null {
+  switch (failure?.code) {
+    case 'IDENTITY_CHANGED':
+      return t('error.backendIdentityChanged');
+    case 'NOT_PAIRED':
+      return t('error.backendNotPaired');
+    case 'BACKEND_UNREACHABLE':
+      return t('error.backendUnreachable');
+    default:
+      return null;
   }
 }
 
@@ -199,7 +219,10 @@ const RETRIED_401 = '__lxRetried401';
  */
 async function retryAfterTokenRefresh(config: InternalAxiosRequestConfig & Record<string, unknown>): Promise<unknown> {
   if (config[RETRIED_401] || !(await refreshApiToken())) {
-    throw new ApiError('unauthorized', describeKind('unauthorized'), {status: 401});
+    const failure = peekAuthFailure();
+    // 自愈失败：桌面端就地要一次接入码，别让用户对着 401 猜该去哪里重新配对
+    requestRemotePairing(failure?.code ?? null);
+    throw new ApiError('unauthorized', describeAuthFailure(failure) ?? describeKind('unauthorized'), {status: 401});
   }
   config[RETRIED_401] = true;
   const token = await loadApiToken();

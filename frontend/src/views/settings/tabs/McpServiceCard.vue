@@ -125,11 +125,6 @@ const failureReason = computed(() => (
             class="h-2 w-2 animate-spin rounded-full border border-current border-t-transparent"
             :aria-label="t('settings.mcp.stateChecking')"
           ></span>
-          <span
-            v-else-if="statusKind !== 'DISABLED'"
-            class="h-1.5 w-1.5 rounded-full bg-current"
-            aria-hidden="true"
-          ></span>
           {{ statusLabel }}
         </span>
       </div>

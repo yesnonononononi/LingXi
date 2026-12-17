@@ -164,6 +164,8 @@ class H2SchemaMigrationTest {
                 database.queryString("SELECT script FROM schema_version WHERE version = 44"));
         assertEquals("V45__retire_agent_workspace_team_tables.sql",
                 database.queryString("SELECT script FROM schema_version WHERE version = 45"));
+        assertEquals("V58__retire_agent_workflow_tables.sql",
+                database.queryString("SELECT script FROM schema_version WHERE version = 58"));
         assertEquals(0, initializer.initialize(database));
     }
 

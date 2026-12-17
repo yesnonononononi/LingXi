@@ -10,7 +10,7 @@
       <span>{{ t('chat.message.usageTokens', { tokens: compactTotal }) }}</span>
     </button>
     <div :id="cardId" ref="card" popover="auto" role="tooltip" class="usage-card lx-material-popover"
-      :class="{ dark: isDark }" :style="position" @toggle="expanded = $event.newState === 'open'">
+      :class="{ dark: isDark }" :style="position" @toggle="onToggle">
       <div class="usage-heading">
         <span class="usage-title">
           <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -40,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onMounted, onUnmounted, ref, useId} from 'vue';
+import {computed, onUnmounted, ref, useId} from 'vue';
 import type {TokenInfo} from '../../types/Event';
 import type {MessageTiming} from '../../utils/tokenUsage';
 import {resolveCacheHitRate, resolveTotalTokens, resolveUncachedInputTokens} from '../../utils/tokenUsage';
@@ -71,6 +71,30 @@ const formatCount = (count?: number | null): string => count == null ? t('format
 const compactTotal = computed(() => total.value == null ? t('format.noStats')
   : total.value >= 1000 ? `${Math.round(total.value / 1000)}K token` : `${total.value} token`);
 
+/**
+ * 捕获阶段监听滚动，仅在滚动源包含当前触发元素（或整页滚动）时收起浮层。
+ *
+ * <p>下方会话存在独立滚动区（如流式思考框、过程详情、后台任务输出）时，
+ * 不核对 `event.target` 会导致旁路滚动把上文正在 hover 的用量悬浮框关掉。</p>
+ */
+function handleViewportScroll(event: Event) {
+  const target = event.target;
+  if (
+    target === window ||
+    target === document ||
+    (trigger.value && target instanceof Node && target.contains(trigger.value))
+  ) {
+    hideDetails();
+  }
+}
+function attachViewportListeners() {
+  window.addEventListener('scroll', handleViewportScroll, true);
+  window.addEventListener('resize', hideDetails);
+}
+function detachViewportListeners() {
+  window.removeEventListener('scroll', handleViewportScroll, true);
+  window.removeEventListener('resize', hideDetails);
+}
 /** 顶层弹层不受聊天滚动容器裁切，位置限制在可视区内。 */
 function showDetails() {
   if (!trigger.value || !card.value) return;
@@ -80,15 +104,18 @@ function showDetails() {
   const left = Math.max(12, Math.min(anchor.left, window.innerWidth - bounds.width - 12));
   const top = anchor.top >= bounds.height + 20 ? anchor.top - bounds.height - 8 : anchor.bottom + 8;
   position.value = { left: `${left}px`, top: `${Math.max(12, Math.min(top, window.innerHeight - bounds.height - 12))}px` };
+  attachViewportListeners();
 }
-function hideDetails() { card.value?.hidePopover(); }
-onMounted(() => {
-  window.addEventListener('scroll', hideDetails, true);
-  window.addEventListener('resize', hideDetails);
-});
+function hideDetails() {
+  detachViewportListeners();
+  card.value?.hidePopover();
+}
+function onToggle(event: ToggleEvent) {
+  expanded.value = event.newState === 'open';
+  if (!expanded.value) detachViewportListeners();
+}
 onUnmounted(() => {
-  window.removeEventListener('scroll', hideDetails, true);
-  window.removeEventListener('resize', hideDetails);
+  detachViewportListeners();
 });
 </script>
 

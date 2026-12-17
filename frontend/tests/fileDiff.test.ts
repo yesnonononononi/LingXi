@@ -7,7 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mergeFullFileDiff, parseUnifiedDiff} from '../src/utils/fileDiff';
+import {mergeDiffOnly, mergeFullFileDiff, parseUnifiedDiff} from '../src/utils/fileDiff';
 
 test('parseUnifiedDiff：只认 @@ 头之后的 +-空格 行，忽略 No newline 标记', () => {
   const hunks = parseUnifiedDiff([
@@ -171,6 +171,29 @@ test('mergeFullFileDiff：旧口径差异末尾的哨兵行不参与比对，也
     ['del', 5, 'old'],
     ['add', 5, 'new'],
   ]);
+});
+
+test('mergeDiffOnly：拿不到当前全文时只画差异本身，行号口径与合并路径一致', () => {
+  // 文件已不在磁盘上（本轮删掉的）：每个 hunk 的新旧行号各自推进，
+  // 不能让新增行去推旧行号 —— 交替增删块里后续删除行的行号会被越推越远。
+  const diff = ['@@ -3,4 +3,4 @@', '-old A', '+new A', '-old B', '+new B', ' k1', ' k2'].join('\n');
+
+  assert.deepEqual(mergeDiffOnly(diff).map(line => [line.kind, line.lineNumber, line.text]), [
+    ['del', 3, 'old A'],
+    ['add', 3, 'new A'],
+    ['del', 4, 'old B'],
+    ['add', 4, 'new B'],
+    ['context', 5, 'k1'],
+    ['context', 6, 'k2'],
+  ]);
+});
+
+test('mergeDiffOnly：整份删除的差异全部是删除行，空差异不画任何行', () => {
+  const deleted = ['@@ -1,3 +0,0 @@', '-a', '-b', '-c'].join('\n');
+  assert.deepEqual(mergeDiffOnly(deleted).map(line => [line.kind, line.lineNumber]), [
+    ['del', 1], ['del', 2], ['del', 3],
+  ]);
+  assert.deepEqual(mergeDiffOnly(''), []);
 });
 
 test('mergeFullFileDiff：空差异等于原样返回全文', () => {

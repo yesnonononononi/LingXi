@@ -165,7 +165,7 @@ class FileEditRecordControllerTest {
     private FileEditRecordController controller(FileRecordManager records, FileEditSceneScope scenes,
                                                 FileRollbackService rollbacks, TurnViewBroadcaster turnViews) {
         TurnFileEditSummaryService turnEdits =
-                new TurnFileEditSummaryService(records, mock(ChatTurnRepository.class), scenes, differ);
+                new TurnFileEditSummaryService(records, mock(ChatTurnRepository.class), scenes, differ, path -> true);
         return new FileEditRecordController(turnEdits, rollbacks, turnViews);
     }
 

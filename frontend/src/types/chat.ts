@@ -337,7 +337,8 @@ export interface ChatSession {
   invalidatedTurnIds?: Set<string>;
   title: string;
   createdAt: number;
-  updatedAt: number;
+  /** 最后活动时间（毫秒）：取后端 {@code lastActivityTime}，侧栏「多久没动过」标签的口径。 */
+  lastActivityAt: number;
   modelId: string | number;          // 绑定的模型配置
   activeTools: string[];             // 开启的工具列表
   messages: ChatMessage[];
@@ -789,7 +790,14 @@ export interface SessionVO {
   /** 侧栏聊天依附的来源会话 id；缺省表示不是侧栏会话。 */
   sideSourceSessionId?: number | string | null;
   createTime?: string | number;
+  /** 行最近一次写入的时间（技术时间戳）：已读、置顶、改名都会刷它，不能当时长读数。 */
   updateTime?: string | number;
+  /**
+   * 会话最后活动时间：真实会话活动（消息落库）的时刻。
+   *
+   * <p>侧栏排序与「多久没动过」标签的口径；已读、置顶、改名、上下文用量回写都不推进它。</p>
+   */
+  lastActivityTime?: string | number;
   /** 仅树查询返回消息条数；缺失表示未查询。 */
   messageCount?: number;
   teamId?: string | null;
@@ -1067,6 +1075,10 @@ export interface AgentVO {
    * 全局开关打开也会被后端拒绝，因此列表与表单都要如实展示这一位。</p>
    */
   delegatable?: boolean;
+  /** 思考强度（off/low/medium/high/xhigh/max）；空表示沿用全局设置 */
+  reasoningEffort?: ReasoningEffort | null;
+  /** 内置智能体的稳定主键；用户自建的为空，前端据此展示徽标并隐藏删除 */
+  builtinKey?: string | null;
 }
 
 /** Team 视图对象 (对应后端 TeamVO) */
@@ -1104,6 +1116,7 @@ export interface UpdateTeamRequest {
 /** Agent 创建请求 */
 export interface CreateAgentRequest {
   name: string;
+  /** 基座模型；{@code 0} 表示跟随当前默认模型 */
   modelId: number | string;
   prompt: string;
   description?: string;
@@ -1113,6 +1126,8 @@ export interface CreateAgentRequest {
   status?: number;
   /** 是否可作为通用子代理被委派；缺省 false，仅非团队会话的委派目录使用 */
   delegatable?: boolean;
+  /** 思考强度；空串 = 沿用全局设置，不传 = 不修改 */
+  reasoningEffort?: ReasoningEffort | '';
 }
 
 /** Agent 批量设置基座模型请求 (对应后端 AgentBatchModelRequest) */
@@ -1213,11 +1228,14 @@ export interface PendingTaskUpdate {
 /* ------------------------------------------------------------------ */
 
 /**
- * MCP 传输方式。
+ * MCP 传输方式（界面可选值）。
  * 契约来源：com.summit.dp.mcp.domain.model.Mcp 的 TRANSPORT_* 常量，
  * 与框架侧 McpClientFactory 选择 builder 的取值一致。
+ *
+ * <p>刻意比后端枚举少一个 `sse`：后端枚举（含 `Mcp.Transport.SSE`）保留是为了兜住存量
+ * mcp.json 记录，而本版本没有 SSE 客户端传输 —— 选它装配必被拒，界面因此不提供这个选项。</p>
  */
-export const MCP_TRANSPORTS = ['streamable-http', 'sse', 'stdio'] as const;
+export const MCP_TRANSPORTS = ['streamable-http', 'stdio'] as const;
 
 /** MCP 认证方式；契约来源：{@code McpAuth.MODE_NONE / MODE_OAUTH}。 */
 export const MCP_AUTH_MODES = ['none', 'oauth'] as const;

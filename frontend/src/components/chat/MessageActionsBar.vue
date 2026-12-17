@@ -91,12 +91,9 @@ const speakTitle = computed(() => (speakState.value === 'idle' ? t('chat.message
        长异常串会把用量/耗时挤到下一行。压不下来就永远「底部状态栏被吃掉」。 -->
   <div v-if="props.execStatusMeta" data-slot="message-action-status" class="flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap" :title="props.execStatusMeta.errorReason">
     <span
-      :class="[
-        'w-1.5 h-1.5 rounded-full shrink-0',
-        props.execStatusMeta.failed ? 'bg-lx-danger' : props.execStatusMeta.running ? 'bg-lx-warning lx-live-dot' : 'bg-lx-surface-active'
-      ]"
-    ></span>
-    <span class="shrink-0" :class="props.execStatusMeta.failed ? (props.isDark ? 'text-lx-danger' : 'text-lx-danger') : ''">{{ props.execStatusMeta.text }}</span>
+      class="shrink-0"
+      :class="props.execStatusMeta.failed ? 'text-lx-danger' : ''"
+    >{{ props.execStatusMeta.text }}</span>
     <span
       v-if="props.execStatusMeta.errorReason"
       class="min-w-0 max-w-[16rem] truncate cursor-help text-lx-danger/90"

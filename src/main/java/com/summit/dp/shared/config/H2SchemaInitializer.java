@@ -76,7 +76,9 @@ public class H2SchemaInitializer implements SchemaInitializer {
             "V44__retire_json_backed_config_tables.sql",
             Set.of("mcp", "provider_config", "model_config", "user_configs"),
             "V45__retire_agent_workspace_team_tables.sql",
-            Set.of("agent", "workspace", "team")));
+            Set.of("agent", "workspace", "team"),
+            "V58__retire_agent_workflow_tables.sql",
+            Set.of("workflow_runtime", "workflow_node_runtime")));
 
     /** 已退休的表名（供一致性测试核对口径）。 */
     public static Set<String> retiredTables() {

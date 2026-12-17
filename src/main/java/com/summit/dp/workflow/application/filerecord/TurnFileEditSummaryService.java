@@ -24,6 +24,10 @@ import java.util.*;
  * 后者由 {@link #latestDiffOf} 按文件名找最新记录。任何一轮只要有可重放的记录就能点开，
  * 不再只给最新轮次开绿灯。</p>
  *
+ * <p><b>已不在磁盘上的文件照旧列在清单里，并标注「已删除」</b>：记录不随文件被删而消失，
+ * 本轮删掉的文件正是要看得出删了多少的那一行，所以汇总不按磁盘存在性过滤，只把存在性结果
+ * 如实带到清单上（{@code deleted}）。
+ *
  * <p><b>它同时是 {@link TurnFileChangeQuery} 的实现</b>：轮次视图装配只要「这轮改了哪些文件、
  * 多少行」，不该依赖本类的记录与重放细节。</p>
  */
@@ -39,9 +43,13 @@ public class TurnFileEditSummaryService implements TurnFileChangeQuery {
     private final ChatTurnRepository turns;
     private final FileEditSceneScope scenes;
     private final Differ differ;
+    private final FilePresenceProbe files;
 
     /**
-     * 汇总一轮内所有文件的净改动。
+     * 汇总一轮内所有文件净改动。
+     *
+     * <p>顺序仍按文件首次出现排列；每个文件花一次磁盘探测问「还在不在」，答案直接进
+     * {@code deleted}，不丢行也不重放两次。</p>
      *
      * @param turnId 业务轮次 ID
      * @return 按文件首次出现顺序排列的净改动；轮次不存在时返回空列表
@@ -177,6 +185,9 @@ public class TurnFileEditSummaryService implements TurnFileChangeQuery {
      *
      * <p>链被工具外的修改打断时，这里的数字是「断点之后那一段」的净改动，
      * 不是从本轮开始算的 —— 断点之前的状态已经没有可信的还原路径了。</p>
+     *
+     * <p>文件已不在磁盘上时仍算得出来：删除本身也被记成「旧内容 → 空」的一条差异，
+     * 重放得出的净改动就是删掉了多少行。存在性只影响 {@code deleted} 标记，不影响数字。</p>
      */
     private TurnFileChangeVO summarizeFile(String executionKey, String turnKey, String path,
                                            List<FileRecord> fileRecords) {
@@ -188,9 +199,11 @@ public class TurnFileEditSummaryService implements TurnFileChangeQuery {
                 : differ.diff(path, segmentBaseline == null ? "" : segmentBaseline, finalContent.get());
         int plusLines = combined == null ? 0 : combined.plusLines();
         int minusLines = combined == null ? 0 : combined.minusLines();
+        // 记录里的路径就是绝对路径，直接问盘：这一行还列在清单上，但前端要能看出文件已经没了。
+        boolean deleted = !files.exists(path);
         return new TurnFileChangeVO(path, plusLines, minusLines, fileRecords.size(),
                 combined != null && this.createdInTurn(first), executionKey, String.valueOf(fileRecords.getLast().id()),
-                combined != null, this.rolledBack(executionKey, path));
+                combined != null, this.rolledBack(executionKey, path), deleted);
     }
 
     /**
@@ -232,7 +245,7 @@ public class TurnFileEditSummaryService implements TurnFileChangeQuery {
      * 从最近的分段起点重放这一段的差异。
      *
      * <p>链断过一次就只重放断点之后那一段：少一截历史的差异仍然能看，比整份差异报废有用。
-     * 断链的成因是「有修改没经过 {@code edit_file} / {@code write_file}」（shell 直写、删了重建），那一段的上下文
+     * 断链的成因是「有修改没经过文件工具」（shell 直写、绕过工具的删除重建），那一段的上下文
      * 永远不会再对上，重试也没有意义。</p>
      */
     private Optional<String> replaySegment(String executionKey, String turnKey, String path,

@@ -16,13 +16,23 @@ export interface SessionVisibilityFacts {
  * 是否属于主会话列表（唯一判据）。
  *
  * <p>排除三类：草稿会话（还没发过首条消息的暂存位）、定时任务审计会话（{@code SCHEDULED}）、
- * 侧栏聊天会话（{@code SIDE}）。后端 {@code SessionMapper.HIDDEN_SOURCES} 是同口径的另一半，
- * 改这里必须同步那边，否则「后端分页少一行 / 前端多一行」会同时出现。</p>
- *
- * <p>侧栏聊天会话虽然也是正式会话（重启不丢），但它依附于某个来源会话，
- * 只能通过该来源会话的入口找回，混进主列表等于把「旁路对话」当成「又一个会话」。</p>
+ * 侧栏聊天会话（{@code SIDE}）。后端 {@code SessionMapper.HIDDEN_SOURCES}
+ * 是同口径的另一半，改这里必须同步那边，否则「后端分页少一行 / 前端多一行」会同时出现。</p>
  */
 export const isMainListSession = (session: SessionVisibilityFacts): boolean => {
   if (session.isDraft === true) return false;
   return session.source !== 'SCHEDULED' && session.source !== 'SIDE';
 };
+
+/**
+ * 从子会话集合中按 id 精确查找对应 VO（字符串口径比较，兼容雪花 id）。
+ */
+export const findChildSessionById = <T extends { id?: string | number | null }>(
+  sessions: readonly T[] | null | undefined,
+  subSessionId: string | number | null | undefined,
+): T | null => {
+  if (subSessionId == null || !sessions?.length) return null;
+  const target = String(subSessionId);
+  return sessions.find(sub => sub?.id != null && String(sub.id) === target) ?? null;
+};
+

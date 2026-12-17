@@ -796,7 +796,8 @@ test('Agent browser_click 支持 hoverOnly 参数触发 mouseMove 悬停而不�
   };
   view.webContents.executeJavaScript = async script => {
     if (script.includes('__lingxi_agent_overlay_host__')) return undefined;
-    executedHoverScript = script;
+    // 点击后还会跑一次快照查询，这里只记点击脚本本身
+    if (script.includes('"hoverOnly"')) executedHoverScript = script;
     return {
       ok: true,
       hoverOnly: true,
@@ -1636,6 +1637,168 @@ test('browser_query 默认精简输出并包含滚动位置，includeDetails 开
   assert.equal(waitRes.ok, true);
   assert.equal(observeCalls, 2);
   assert.equal(waitRes.url, 'https://example.com/done');
+});
+
+test('browser_query 的 ref 跨 query 稳定：老元素不换号、新元素发新号、号段不回填', async () => {
+  const vm = await import('node:vm');
+
+  // 假 DOM 元素；isConnected 由用例显式驱驶，用来模拟离场与留场
+  const makeEl = (id: string) => ({
+    tagName: 'BUTTON',
+    nodeType: 1,
+    isConnected: true,
+    id,
+    className: '',
+    disabled: false,
+    value: '',
+    innerText: '',
+    textContent: '',
+    labels: [],
+    parentElement: null,
+    getAttribute: () => null,
+    hasAttribute: () => false,
+    getBoundingClientRect: () => ({left: 10, top: 20, right: 110, bottom: 50, width: 100, height: 30}),
+  });
+  const save = makeEl('save');
+  const cancel = makeEl('cancel');
+  const retry = makeEl('retry');
+  let nodes: unknown[] = [save, cancel];
+  const sandbox = {
+    window: {
+      innerWidth: 1280,
+      innerHeight: 800,
+      scrollY: 0,
+      location: {href: 'https://example.com/list'},
+      getComputedStyle: () => ({display: 'inline-block', visibility: 'visible', opacity: '1'}),
+    },
+    document: {
+      title: 'List',
+      documentElement: {clientWidth: 1280, clientHeight: 800, scrollTop: 0, scrollHeight: 800},
+      scrollingElement: {scrollTop: 0, scrollHeight: 800, clientHeight: 800},
+      body: {innerText: 'body text'},
+      getElementById: () => null,
+      querySelectorAll: () => nodes,
+    },
+    WeakRef,
+  };
+  // 同一个 sandbox 反复跑 = 同一个文档内反复 query（隔离世界状态保留）
+  const queryRefs = async (): Promise<string[]> => {
+    const script = buildQueryScript({maxItems: 60});
+    const res = JSON.parse(JSON.stringify(await vm.runInNewContext(script, sandbox)));
+    return (res.elements as Array<{ref: string}>).map(item => item.ref);
+  };
+
+  assert.deepEqual(await queryRefs(), ['e1', 'e2'], '首次 query 按出现顺序发号');
+  assert.deepEqual(await queryRefs(), ['e1', 'e2'], '同一批元素再查一次不得换号');
+
+  // save 离场：cancel 仍叫 e2，save 的号被回收且不被回填
+  save.isConnected = false;
+  nodes = [cancel];
+  assert.deepEqual(await queryRefs(), ['e2']);
+  const store = vm.runInNewContext('__lx_isolated_refs__', sandbox) as {
+    byRef: Map<string, WeakRef<object>>;
+    byElement: WeakMap<object, string>;
+    nextNumber: number;
+  };
+  assert.equal(store.byRef.has('e1'), false, '离场元素的 ref 应被回收');
+  assert.equal(store.nextNumber, 3, '回收不释放号段');
+
+  // 新来的 retry 排在前面，也只能拿从未用过的新号，不得抢 cancel 的 e2 或 save 的 e1
+  nodes = [retry, cancel];
+  assert.deepEqual(await queryRefs(), ['e3', 'e2']);
+  assert.equal(store.byRef.has('e1'), false, '旧号不得被新元素顶替');
+  assert.equal(store.byElement.get(retry), 'e3');
+  assert.equal(store.byRef.get('e2')?.deref(), cancel, 'e2 仍指向 cancel');
+});
+
+test('动作后的增量快照只报新增、变化与离场的元素，不重复上报未变元素和整页文本', async () => {
+  const vm = await import('node:vm');
+  const req = createRequire(import.meta.url);
+  const {buildPageScript} = req('../electron/mcp/page-scripts.cjs');
+
+  const makeEl = (id: string, attrs: Record<string, string>) => ({
+    tagName: 'BUTTON',
+    nodeType: 1,
+    isConnected: true,
+    id,
+    className: '',
+    disabled: false,
+    value: '',
+    innerText: '',
+    textContent: '',
+    labels: [],
+    parentElement: null,
+    getAttribute: (name: string) => attrs[name] ?? null,
+    hasAttribute: (name: string) => name in attrs,
+    getBoundingClientRect: () => ({left: 10, top: 20, right: 110, bottom: 50, width: 100, height: 30}),
+  });
+  const saveAttrs: Record<string, string> = {};
+  const cancelAttrs: Record<string, string> = {};
+  const save = makeEl('save', saveAttrs);
+  const cancel = makeEl('cancel', cancelAttrs);
+  let nodes: unknown[] = [save, cancel];
+  const sandbox = {
+    window: {
+      innerWidth: 1280,
+      innerHeight: 800,
+      scrollY: 0,
+      location: {href: 'https://example.com/list'},
+      getComputedStyle: () => ({display: 'inline-block', visibility: 'visible', opacity: '1'}),
+    },
+    document: {
+      title: 'List',
+      documentElement: {clientWidth: 1280, clientHeight: 800, scrollTop: 0, scrollHeight: 800},
+      scrollingElement: {scrollTop: 0, scrollHeight: 800, clientHeight: 800},
+      body: {innerText: 'body text'},
+      getElementById: () => null,
+      querySelectorAll: () => nodes,
+    },
+    WeakRef,
+  };
+  const snapshot = async (changedOnly: boolean) => {
+    const script = buildPageScript('query', {
+      customSelector: '',
+      maxItems: 60,
+      defaultSelector: 'button',
+      includeDetails: false,
+      changedOnly,
+    });
+    return JSON.parse(JSON.stringify(await vm.runInNewContext(script, sandbox))) as {
+      elements: Array<{ref: string; expanded?: boolean}>;
+      removedRefs?: string[];
+      textExcerpt?: string;
+      changedOnly?: boolean;
+    };
+  };
+
+  const full = await snapshot(false);
+  assert.deepEqual(full.elements.map(item => item.ref), ['e1', 'e2']);
+  assert.equal(typeof full.textExcerpt, 'string', '完整快照仍带整页文本');
+
+  // 页面没动：增量快照什么都不报，也不再附整页文本
+  const quiet = await snapshot(true);
+  assert.deepEqual(quiet.elements, []);
+  assert.equal(quiet.changedOnly, true);
+  assert.equal(quiet.textExcerpt, undefined);
+
+  // 新元素出现：只报新的那条
+  const retry = makeEl('retry', {});
+  nodes = [save, cancel, retry];
+  assert.deepEqual((await snapshot(true)).elements.map(item => item.ref), ['e3']);
+
+  // 状态变化：只报变了的那条
+  cancelAttrs['aria-expanded'] = 'true';
+  const changed = await snapshot(true);
+  assert.deepEqual(changed.elements.map(item => item.ref), ['e2']);
+  assert.equal(changed.elements[0].expanded, true);
+
+  // 离场：通报一次，下一次不再重复
+  save.isConnected = false;
+  nodes = [cancel, retry];
+  const removed = await snapshot(true);
+  assert.deepEqual(removed.removedRefs, ['e1']);
+  assert.equal(removed.elements.length, 0);
+  assert.equal((await snapshot(true)).removedRefs, undefined);
 });
 
 test('端到端协同：主进程与统一标签页组合删除空白页、复建及关闭最后标签同步清空', async t => {

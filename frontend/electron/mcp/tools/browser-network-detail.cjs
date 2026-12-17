@@ -9,7 +9,7 @@ const {DEFAULT_DETAIL_BODY_LENGTH, MAX_DETAIL_BODY_LENGTH, resolveContentType} =
 module.exports = {
   name: 'browser_network_detail',
   method: 'networkDetail',
-  description: 'Read full request/response headers, request body, and response body for a specific captured request ID returned by browser_network.',
+  description: 'Read full request/response headers, request body, and response body for a specific captured request ID returned by browser_network. Call it only for an id browser_network already gave you.',
   inputSchema: {
     type: 'object',
     properties: {

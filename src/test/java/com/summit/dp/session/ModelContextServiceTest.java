@@ -10,6 +10,7 @@ import com.summit.core.compact.ContextUsageMetric;
 import com.summit.core.conversation.message.*;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.ExecutionRepositoryTestFactory;
+import com.summit.dp.session.application.port.SessionContextInflightStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.SessionContext;
 import com.summit.dp.session.domain.repo.SessionContextRepository;
@@ -43,7 +44,8 @@ class ModelContextServiceTest {
     Path dataDir;
 
     private final ModelContextService service() {
-        return new ModelContextService(repository, new LocalSessionContextFileStore(dataDir.toString(), mapper), ExecutionRepositoryTestFactory.noTransactions());
+        return new ModelContextService(repository, new LocalSessionContextFileStore(dataDir.toString(), mapper),
+                ExecutionRepositoryTestFactory.noTransactions(), mock(SessionContextInflightStore.class));
     }
 
     /** 正文文件路径由「会话目录 + 正文标识」唯一确定，与生产实现同一套布局。 */
@@ -220,7 +222,9 @@ class ModelContextServiceTest {
         AiMessageEntity restoredAssistant = assertInstanceOf(AiMessageEntity.class, restored.get(0));
         assertEquals(brokenArguments, restoredAssistant.getToolCalls().get(1).arguments());
         assertTrue(assertInstanceOf(ToolMessageEntity.class, restored.get(2)).isError());
-        assertInstanceOf(SystemMessageEntity.class, restored.get(3));
+        UserMessageEntity notice = assertInstanceOf(UserMessageEntity.class, restored.get(3));
+        assertTrue(notice.hasCompactionMarker());
+        assertFalse(notice.authoredByUser());
         System.out.printf("QA 原始错误回放: errorColumn=%d, argumentCharacters=%d, originalTokens=%d, recoveredTokens=%d%n",
                 parseFailure.getLocation().getColumnNr(), brokenArguments.length(), originalCount, recoveredCount);
     }

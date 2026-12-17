@@ -320,7 +320,7 @@ const dispose = ctx.mcp.publish({
 
 <!-- slot-table:begin 由 npm run plugins:docs 生成，勿手改 -->
 
-共 **69** 个槽位，下表由脚本读 `src/extensions/points/*.ts` 与 `src/types/*Slots.ts` 生成：
+共 **68** 个槽位，下表由脚本读 `src/extensions/points/*.ts` 与 `src/types/*Slots.ts` 生成：
 
 **对话主链路**（`chatDomainSlots.ts`，10 个）
 
@@ -341,7 +341,7 @@ const dispose = ctx.mcp.publish({
 
 | 槽位 | kind | owner props | 说明 |
 | --- | --- | --- | --- |
-| `conversation.input.shell` | single | `isDark: boolean`、`isSending: boolean`、`maxed: boolean` | 输入舱外壳（材质、圆角、边框载体），默认实现为 `BorderGlow` |
+| `conversation.input.shell` | single | `isDark: boolean`、`isSending: boolean`、`maxed: boolean` | 输入舱外壳（材质、圆角、边框载体），默认实现为内置外壳容器 |
 | `conversation.input.ornament` | hoc | `isDark: boolean`、`isSending: boolean`、`maxed: boolean`、`contextUsageRatio?: number`（当前会话上下文用量占比(范围 `[0, 1]`，…)） | 包裹输入舱的装饰层（如液态玻璃气泡） |
 | `conversation.input.popoverShell` | hoc | `kind: 'command' \| 'agent' \| 'effort' \| 'access' \| 'plus' \| 'usageTip'` | 输入区弹出浮层与提示外壳（快捷指令/权限档位/加号菜单/用量提示等独立材质隔离点） |
 | `conversation.message.bubble` | hoc | `message: ChatMessage`、`isDark: boolean`、`hasImages: boolean`、`hasDocuments: boolean`、`hasAttachments?: boolean`、`hasText: boolean` | 用户提问气泡外壳（hoc 装饰点：插件可包裹而不必重画气泡） |
@@ -369,8 +369,8 @@ const dispose = ctx.mcp.publish({
 | `interaction.approvalCard` | single | `promptCard: PromptCardData`、`sessionId?: string \| number`、`isDark?: boolean`、`docked?: boolean`（是否停靠在底部输入区上方的 Dock 容器内(扩…)） | 审批卡片 / 计划卡片插槽统一 props（默认实现 ApprovalCard / PlanCard 与扩展实现共用） |
 | `interaction.planCard` | single | `promptCard: PromptCardData`、`sessionId?: string \| number`、`isDark?: boolean`、`docked?: boolean`（是否停靠在底部输入区上方的 Dock 容器内(扩…)） | 审批卡片 / 计划卡片插槽统一 props（默认实现 ApprovalCard / PlanCard 与扩展实现共用） |
 | `interaction.choiceGroup` | single | `entries: PromptCardEntry[]`、`responseId: string`、`expectedCount: number`、`isDark?: boolean`、`docked?: boolean` | 选择卡片组插槽统一 props（默认实现 ChoiceQuestionGroup 与扩展实现共用） |
-| `sidebar.workspaceTree` | single | `groups: SidebarGroupNode[]`、`activeSessionId: string \| null`、`isCollapsed: boolean`、`isDark: boolean`、`sessionLimit: number`（每组可见条数上限(= `SESSION_VISI…)）、`editingSessionId: string \| null`（当前处于行内重命名编辑态的会话 id）、`actions: SidebarTreeActions` → `onSelectSession: (id: string) => void`、`onSelectWorkspace: (workspace: WorkspaceVO \| null) => void`、`onToggleGroup: (groupKey: string) => void`、`onToggleMore: (groupKey: string) => void`（「展开显示 / 收起」：对应伪条目 `more-…）、`onStartEdit: (id: string) => void`（进入行内重命名编辑态(组件内 `editingS…)）、`onRenameSession: (id: string, name: string) => void`（提交重命名(内部 `emit('renameSe…)）、`onDeleteSession: (id: string) => void`、`onTogglePin: (id: string) => void`（置顶 / 取消置顶(子会话没有入口：它跟随所属根…)）、`onNewSession: (workspaceId?: string \| number \| null) => void`、`onNewWorkspace: () => void`、`onDeleteWorkspace: (id: string \| number) => void` | `workspaceTree` 插槽 props：6 个只读状态 + 1 个行为入口集合 |
-| `sidebar.footer` | single | `isCollapsed: boolean`、`isDark: boolean`、`onOpenSettings: () => void`（内部 `emit('openSettings')…） | `sidebarFooter` 插槽 props：0 状态耦合，只给主题/折叠态与入口回调 |
+| `sidebar.workspaceTree` | single | `groups: SidebarGroupNode[]`、`activeSessionId: string \| null`、`isDark: boolean`、`sessionLimit: number`（每组可见条数上限(= `SESSION_VISI…)）、`editingSessionId: string \| null`（当前处于行内重命名编辑态的会话 id）、`actions: SidebarTreeActions` → `onSelectSession: (id: string) => void`、`onSelectWorkspace: (workspace: WorkspaceVO \| null) => void`、`onToggleGroup: (groupKey: string) => void`、`onToggleMore: (groupKey: string) => void`（「展开显示 / 收起」：对应伪条目 `more-…）、`onStartEdit: (id: string) => void`（进入行内重命名编辑态(组件内 `editingS…)）、`onRenameSession: (id: string, name: string) => void`（提交重命名(内部 `emit('renameSe…)）、`onDeleteSession: (id: string) => void`、`onTogglePin: (id: string) => void`（置顶 / 取消置顶(子会话没有入口：它跟随所属根…)）、`onNewSession: (workspaceId?: string \| number \| null) => void`、`onNewWorkspace: () => void`、`onDeleteWorkspace: (id: string \| number) => void` | `workspaceTree` 插槽 props：5 个只读状态 + 1 个行为入口集合 |
+| `sidebar.footer` | single | `isDark: boolean`、`onOpenSettings: () => void`（内部 `emit('openSettings')…） | `sidebarFooter` 插槽 props：0 状态耦合，只给主题与入口回调 |
 | `taskProgress.backgroundPanel` | single | `feed: BackgroundTasksState`、`isDark?: boolean`、`embedded?: boolean`、`expanded?: boolean` | 后台任务胶囊与面板插槽统一 props |
 | `taskProgress.checklistPanel` | single | `feed: ChecklistState`、`expanded: boolean`、`executing: boolean`、`isDark?: boolean` | 任务清单胶囊与面板插槽统一 props |
 | `taskProgress.teamCollabPanel` | single | `members: SubSessionItem[]`、`activeSubId?: string \| number \| null`、`expanded?: boolean`、`isDark?: boolean` | 团队协作胶囊与成员浮层插槽统一 props |
@@ -389,14 +389,13 @@ const dispose = ctx.mcp.publish({
 | `preview.panel.overlay` | list | `PreviewPanelOverlayOwner` | 面板常驻层（list）：内容区之外始终挂载的一层，插件用它保住跨标签的编辑态 |
 | `preview.newTab.cards` | list | `PreviewNewTabCardOwner` | 新标签页卡片（list）：插件在这里放自己的入口卡片 |
 
-**设置与模型**（`settingsAndModelSlots.ts`，18 个）
+**设置与模型**（`settingsAndModelSlots.ts`，17 个）
 
 | 槽位 | kind | owner props | 说明 |
 | --- | --- | --- | --- |
 | `settings.modal.shell` | single | `isDark: boolean`、`activeTab: string`、`panelClass: string` | 设置弹窗外层面板容器（承载背景材质与圆角边框） |
 | `settings.modal.header` | single | `activeTab: string`、`isDark: boolean` | 设置弹窗顶栏 |
 | `settings.modal.nav` | single | `activeTab: string`、`isDark: boolean` | 设置弹窗左侧导航栏 |
-| `settings.tab.profile` | single | `isDark: boolean` | 「用户资料」设置页 |
 | `settings.tab.general` | single | `isDark: boolean` | 「常规」设置页 |
 | `settings.tab.personalization` | single | `isDark: boolean` | 「个性设置」设置页 |
 | `settings.tab.plugins` | single | `isDark: boolean` | 「插件」设置页 |

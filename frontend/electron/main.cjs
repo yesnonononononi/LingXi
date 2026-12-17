@@ -786,6 +786,24 @@ ipcMain.handle('dialog:select-directory', async (event) => {
 });
 
 /**
+ * IPC 处理器：在文件管理器中打开用户级记忆目录（`~/.lingxi/memory`）。
+ *
+ * <p>目录由主进程按当前用户主目录自己拼，渲染层没有任何传路径的口子。首次使用时
+ * 目录可能还不存在（还没写过任何记忆），先建出来再打开，否则 shell 只会回报路径不存在。</p>
+ */
+ipcMain.handle('memory:open-dir', async (event) => {
+  if (!assertTrustedSender(event)) return { ok: false, error: '来源未授权' };
+  const memoryDir = path.join(app.getPath('home'), '.lingxi', 'memory');
+  try {
+    fs.mkdirSync(memoryDir, { recursive: true });
+    const openError = await shell.openPath(memoryDir);
+    return openError ? { ok: false, error: openError } : { ok: true };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || String(err) };
+  }
+});
+
+/**
  * 远程接入：设备接入与凭证取用。
  *
  * <p>凭证按后端地址取：每台后端一份，互不混用。桌面端与手机走同一套判据——
@@ -802,9 +820,27 @@ ipcMain.handle('remote:auth-token', (event, baseUrl) => {
   }
 });
 
+/**
+ * 当前档位的默认后端 origin —— 凭证与「当前后端」判定的真实身份。
+ *
+ * <p>开发态渲染层的请求走 Vite 代理，请求基址是空串；凭证却按后端 origin 记账。
+ * 真源在 `backend.cjs`，这里只读，渲染层不自己拼。同步返回是因为 preload
+ * 在暴露 `electronAPI` 时就要定下这个值，而渲染层有多处同步取值。</p>
+ */
+ipcMain.on('remote:default-origin', (event) => {
+  event.returnValue = assertTrustedSender(event) ? backend.backendOrigin(app.isPackaged) : null;
+});
+
 ipcMain.handle('remote:auth-renew', async (event, baseUrl) => {
-  if (!assertTrustedSender(event)) return null;
-  return remoteIdentity.ensureToken(baseUrl);
+  if (!assertTrustedSender(event)) {
+    return { token: null, failure: { code: 'UNTRUSTED_SENDER', message: '调用方不可信' } };
+  }
+  try {
+    return { token: (await remoteIdentity.ensureToken(baseUrl)) ?? null, failure: null };
+  } catch (error) {
+    // code 必须随结果回传：跨 IPC 抛错只剩 message，渲染层就分不清「身份变化」与「尚未接入」。
+    return { token: null, failure: { code: error?.code || 'HANDSHAKE_FAILED', message: error?.message || '握手失败' } };
+  }
 });
 
 ipcMain.handle('remote:backends', (event) => {

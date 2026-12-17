@@ -2,8 +2,8 @@ package com.summit.dp.workflow.infrastructure.lifecycle;
 
 import com.summit.core.agent.Execution;
 import com.summit.core.conversation.message.Message;
-import com.summit.core.conversation.message.SystemMessageEntity;
 import com.summit.core.runtime.loop.ExecutionFailureObserver;
+import com.summit.dp.session.application.service.InterruptionNotice;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import lombok.RequiredArgsConstructor;
@@ -19,10 +19,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ContextRecoveringFailureObserver implements ExecutionFailureObserver {
 
-    private static final String INTERRUPTION_NOTE = """
-            The previous execution was interrupted before completion by a transient failure; \
-            all progress and tool work above are preserved.""";
-
     private final ModelContextService modelContextService;
 
     @Override
@@ -37,7 +33,7 @@ public class ContextRecoveringFailureObserver implements ExecutionFailureObserve
                 return;
             }
             List<Message> recovered = new ArrayList<>(messages);
-            recovered.add(SystemMessageEntity.builder().text(INTERRUPTION_NOTE).build());
+            recovered.add(InterruptionNotice.notice());
             modelContextService.replace(sessionId, recovered);
 
             log.warn("【chat】execution failed, recovered {} message(s) into model context, "

@@ -18,7 +18,7 @@ import {computed, onMounted, ref} from 'vue';
 import {t} from '../../i18n';
 import AppMenuBar from '../common/AppMenuBar.vue';
 import {buildMenuBarGroups} from '../common/appMenuBar';
-import {getApiBaseUrl} from '../../utils/apiConfig';
+import {resolveBackendOrigin} from '../../utils/apiConfig';
 import {quitApp, relaunchApp, reloadPage, type RemoteBackendEntry} from '../../utils/platform';
 import {listRemoteBackends, switchRemoteBackend} from '../../utils/remoteBackend';
 import {useTheme} from '../../composables/useTheme';
@@ -35,7 +35,7 @@ const emit = defineEmits<{
 
 const {isDark} = useTheme();
 const backends = ref<RemoteBackendEntry[]>([]);
-const currentBackendUrl = computed(() => getApiBaseUrl());
+const currentBackendUrl = computed(() => resolveBackendOrigin());
 
 async function refreshBackends(): Promise<void> {
   backends.value = await listRemoteBackends();

@@ -1,5 +1,5 @@
 import {computed, onBeforeUnmount, ref} from 'vue';
-import {getApiBaseUrl} from '../utils/apiConfig';
+import {resolveBackendOrigin} from '../utils/apiConfig';
 import {createLocalId} from '../utils/ids';
 import {t} from '../i18n';
 import {toFilePreviewIpcRequest} from '../types/filePreview';
@@ -73,7 +73,7 @@ export function useFilePreview() {
   const openFilePreview = (target: FilePreviewOpenRequest) => {
     const {sessionId, path, edit, review, line} = target;
     // 主进程需要完整地址，才能和开发页面走同一个 Vite 代理。
-    const baseUrl = getApiBaseUrl() || window.location.origin;
+    const baseUrl = resolveBackendOrigin();
     const normalizedPath = path.replace(/\\/g, '/');
     const isAbsolute = /^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(path);
     const id = isAbsolute

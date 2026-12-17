@@ -15,6 +15,7 @@ import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.shared.vo.block.ToolSurface;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.BypassFeature;
@@ -101,11 +102,9 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
                     && user.text() != null && user.text().contains(REMINDER_MARKER)) {
                 return InterceptorResult.NONE;
             }
-            if (message instanceof AiMessageEntity ai && ai.getToolCalls() != null) {
-                for (ToolCallRequest call : ai.getToolCalls()) {
-                    if (call == null) {
-                        continue;
-                    }
+            if (message instanceof AiMessageEntity ai) {
+                // 循环控制信号不算一次工具调用，否则阈值会被一条收尾信号凑满。
+                for (ToolCallRequest call : ToolSurface.renderable(ai.getToolCalls())) {
                     if (isWikiWriteTool(call.name())) {
                         return InterceptorResult.NONE;
                     }

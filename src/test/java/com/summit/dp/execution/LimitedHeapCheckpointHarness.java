@@ -10,6 +10,7 @@ import com.summit.dp.execution.infrastructure.checkpoint.LocalFileCheckpointStor
 import com.summit.dp.execution.infrastructure.persistence.mapper.ExecutionMapper;
 import com.summit.dp.execution.infrastructure.persistence.po.ExecutionPO;
 import com.summit.dp.execution.infrastructure.repository.ExecutionRepositoryImpl;
+import com.summit.dp.session.application.port.SessionContextInflightStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.infrastructure.context.LocalSessionContextFileStore;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionContextMapper;
@@ -161,7 +162,8 @@ public final class LimitedHeapCheckpointHarness {
             // ④ 会话上下文写入：本轮仍有整段 JSON 字符串，必须计入同一个堆压力。
             ModelContextService contextService = new ModelContextService(
                     new SessionContextRepositoryImpl(sql.getMapper(SessionContextMapper.class)),
-                    new LocalSessionContextFileStore(dataDir.toString(), plainMapper), ExecutionRepositoryTestFactory.noTransactions());
+                    new LocalSessionContextFileStore(dataDir.toString(), plainMapper),
+                    ExecutionRepositoryTestFactory.noTransactions(), mock(SessionContextInflightStore.class));
             for (int round = 0; round < contextRounds; round++) {
                 contextService.replace(900L + round, body);
             }

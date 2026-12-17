@@ -14,7 +14,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {nextTick} from 'vue';
-import type {ContextMenuContext, ContextMenuCommand, ImageMenuCommand, LocalFileMenuCommand, PageMenuCommand, TextEditCommand} from '../src/utils/contextMenu';
+import type {AttachmentMenuCommand, ContextMenuContext, ContextMenuCommand, ImageMenuCommand, LocalFileMenuCommand, PageMenuCommand, TextEditCommand} from '../src/utils/contextMenu';
 import {
   clampMenuPosition,
   IMAGE_MENU_NAME_ATTR,
@@ -24,6 +24,7 @@ import {
   MESSAGE_ROLE_ATTR,
   isTextEditCommand,
   mergePageMenuItems,
+  resolveAttachmentMenuItems,
   resolveImageMenuItems,
   resolveLocalFileMenuItems,
   resolveSelectionMenuItems,
@@ -35,6 +36,7 @@ import {resolveViewportSize} from '../src/utils/viewport';
 const COMMANDS: readonly TextEditCommand[] = ['cut', 'copy', 'paste', 'selectAll'];
 const IMAGE_COMMANDS: readonly ImageMenuCommand[] = ['copyImage', 'saveImage'];
 const LOCAL_FILE_COMMANDS: readonly LocalFileMenuCommand[] = ['revealLocalFile'];
+const ATTACHMENT_COMMANDS: readonly AttachmentMenuCommand[] = ['previewAttachment', 'revealLocalFile'];
 
 /** 读一个源文件并先做金丝雀校验，避免「路径写错 → 到处都找不到 → 静默变绿」。 */
 function readSource(relativeUrl: string, canary: string): string {
@@ -309,6 +311,37 @@ test('LF-4 链接落点在图片之后、文本之前分流，动作交给 revea
     source.includes('LOCAL_FILE_PATH_ATTR'),
     '路径属性必须来自 utils/localFileLink 的常量，不许在探测处重写字面量'
   );
+});
+
+// ───────────────────────── 会话附件卡片菜单（预览 / 在文件管理器中打开） ─────────────────────────
+
+test('AT-1 纯文本附件出「预览 → 在文件管理器中打开」，二进制附件只剩定位', () => {
+  assert.deepEqual(
+    resolveAttachmentMenuItems('text').map(item => item.command),
+    [...ATTACHMENT_COMMANDS],
+    '纯文本附件两个动作都落得了地，顺序固定'
+  );
+  for (const kind of ['document', 'image', null, undefined, '']) {
+    assert.deepEqual(
+      resolveAttachmentMenuItems(kind).map(item => item.command),
+      ['revealLocalFile'],
+      `kind=${String(kind)} 不得出「预览」：预览框只读得懂文本与图，二进制进去只能得到一句报错`
+    );
+  }
+});
+
+test('AT-2 附件菜单文案齐全，且两条命令都不落到主进程文本白名单', () => {
+  const zh = messages['zh-CN'].contextMenu as unknown as Record<string, string>;
+  const en = messages['en-US'].contextMenu as unknown as Record<string, string>;
+  for (const [locale, dict] of [['zh-CN', zh], ['en-US', en]] as const) {
+    const label = dict.previewAttachment;
+    assert.equal(typeof label, 'string', `${locale} 缺少 contextMenu.previewAttachment`);
+    assert.ok(label.trim().length > 0, `${locale} 的 contextMenu.previewAttachment 不能是空串`);
+  }
+  assert.notEqual(zh.previewAttachment, en.previewAttachment, '中英文必须真的翻译过');
+  for (const command of ATTACHMENT_COMMANDS) {
+    assert.equal(isTextEditCommand(command), false, `${command} 绝不能走主进程 edit:command`);
+  }
 });
 
 // ───────────────────────── 页面常驻命令（侧栏对话） ─────────────────────────

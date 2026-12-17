@@ -427,7 +427,6 @@ onBeforeUnmount(() => {
         }"
       >
         <span v-if="activeTab?.agentBusy && !activeTab?.agentPaused" class="agent-status-spinner" aria-hidden="true"></span>
-        <span v-else class="agent-status-dot" aria-hidden="true"></span>
         <span>{{ activeTab?.agentPaused ? '已交由人工操作' : (activeTab?.agentBusy ? 'LingXi 正在操作页面' : 'LingXi 接管中 · 点击「人工接管」可操作') }}</span>
       </span>
       <div class="agent-controls">
@@ -438,7 +437,6 @@ onBeforeUnmount(() => {
           :title="activeTab?.agentPaused ? '点击交还控制权给 AI' : '当前由 AI 操控，点击后可手动操作页面'"
           @click="activeTab?.agentPaused ? preview.resumeAgent(activeTab.id) : preview.pauseAgent(activeTab.id)"
         >
-          <span class="takeover-dot" :class="{ 'is-paused': activeTab?.agentPaused }" aria-hidden="true"></span>
           <span>{{ activeTab?.agentPaused ? '人工接管中 · 交还 AI' : '人工接管' }}</span>
         </button>
         <button
@@ -447,7 +445,6 @@ onBeforeUnmount(() => {
           class="agent-glow-dismiss-btn"
           @click="preview.dismissAgentGlow(activeTab.id)"
         >
-          <span class="agent-glow-dot" aria-hidden="true"></span>
           <span>{{ t('projectPagePreview.agentGlowDismiss') }}</span>
           <span aria-hidden="true">×</span>
         </button>
@@ -549,18 +546,13 @@ onBeforeUnmount(() => {
 .address-error { margin: 0; font-size: var(--lx-font-size-md); color: #dc2626; }
 .status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--lx-font-size-sm); color: var(--file-muted, #71717a); }
 .agent-status-indicator { display: inline-flex; align-items: center; gap: 6px; font-size: var(--lx-font-size-xs); font-weight: 500; color: var(--file-ink, #18181b); }
-.agent-status-dot { width: 6px; height: 6px; border-radius: 50%; background: #3b82f6; box-shadow: 0 0 6px rgba(59, 130, 246, .75); flex-shrink: 0; }
-.agent-status-indicator.is-paused .agent-status-dot { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, .7); }
 .agent-status-spinner { width: 11px; height: 11px; border-radius: 50%; border: 1.6px solid rgba(96, 165, 250, .35); border-top-color: #3b82f6; animation: tab-spin .75s linear infinite; flex-shrink: 0; }
 .agent-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
 .agent-glow-dismiss-btn { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 9999px; border: 1px solid var(--file-line, #e4e4e7); background: var(--file-tab, #f4f4f5); color: var(--file-ink, #18181b); font-size: var(--lx-font-size-xs); font-weight: 500; cursor: pointer; transition: background-color .15s, border-color .15s; }
 .agent-glow-dismiss-btn:hover { border-color: var(--file-focus, #a1a1aa); background: var(--file-line, #e4e4e7); }
-.agent-glow-dot { width: 6px; height: 6px; border-radius: 50%; background: #3b82f6; box-shadow: 0 0 6px rgba(59, 130, 246, 0.75); }
 .agent-takeover-btn { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 9999px; border: 1px solid rgba(59, 130, 246, .35); background: rgba(59, 130, 246, .08); color: var(--file-ink, #18181b); font-size: var(--lx-font-size-xs); font-weight: 500; cursor: pointer; transition: background-color .15s, border-color .15s; }
 .agent-takeover-btn:hover { border-color: rgba(59, 130, 246, .6); background: rgba(59, 130, 246, .14); }
 .agent-takeover-btn.is-paused { border-color: rgba(217, 119, 6, .55); background: rgba(245, 158, 11, .14); color: #b45309; }
-.takeover-dot { width: 6px; height: 6px; border-radius: 50%; background: #3b82f6; }
-.takeover-dot.is-paused { background: #f59e0b; }
 .diagnose-text { margin: 0; font-size: var(--lx-font-size-sm); color: #b45309; }
 .frame-area { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--file-line, #e4e4e7); border-radius: 10px; background: var(--file-bg, #fff); transition: border-color .2s ease, box-shadow .2s ease; }
 .frame-area.is-agent-glow { border-color: rgba(59, 130, 246, .72); box-shadow: 0 0 0 2px rgba(59, 130, 246, .2), 0 0 14px rgba(59, 130, 246, .16); }

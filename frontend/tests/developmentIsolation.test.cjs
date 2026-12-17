@@ -45,6 +45,22 @@ test('显式配置在开发页面同样生效，未配置时开发走代理、�
   }
 });
 
+test('开发态凭证按主进程给出的默认后端 origin 寻址，不拿空请求基址去猜', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/utils/apiConfig.ts'), 'utf8');
+  const code = transformSync(source, { loader: 'ts', format: 'cjs', define: {
+    'import.meta.env.DEV': 'true', 'import.meta.env.PROD': 'false',
+    'import.meta.env.VITE_API_BASE_URL': 'undefined',
+  } }).code;
+  const module = { exports: {} };
+  vm.runInNewContext(code, { module, exports: module.exports,
+    window: { electronAPI: { defaultBackendOrigin: 'http://localhost:8099' },
+      location: { origin: 'http://localhost:5174' } },
+    localStorage: { getItem: () => null } });
+  // 请求基址仍然是空串（走 Vite 代理），但凭证不能拿它当后端身份。
+  assert.equal(module.exports.getApiBaseUrl(), '');
+  assert.equal(module.exports.resolveBackendOrigin(), 'http://localhost:8099');
+});
+
 test('绝对路径预览使用生效的后端地址，未配置时开发版走页面代理', () => {
   const vue = { ...require('vue'), onBeforeUnmount: () => {} };
   const origin = 'http://127.0.0.1:59174';
@@ -661,10 +677,6 @@ const CROSS_PROCESS_TMP_EXEMPTIONS = Object.freeze([
   },
   {
     file: 'frameworkDependencies.test.cjs',
-    reason: '已用 fs.realpathSync 直接规范 os.tmpdir 的返回值（同一目录得到同一字符串），未迁到共享模块列入未决项',
-  },
-  {
-    file: 'sandboxRuntime.test.cjs',
     reason: '已用 fs.realpathSync 直接规范 os.tmpdir 的返回值（同一目录得到同一字符串），未迁到共享模块列入未决项',
   },
 ]);

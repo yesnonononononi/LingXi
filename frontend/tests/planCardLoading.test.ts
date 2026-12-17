@@ -37,7 +37,7 @@ const page = (sessionId = SESSION_ID, card = plan()) => ({
   hasMore: false, nextCursor: null,
 });
 const session = (messages: ChatMessage[] = []): ChatSession => ({
-  id: SESSION_ID, title: '测试会话', messages, createdAt: 0, updatedAt: 0,
+  id: SESSION_ID, title: '测试会话', messages, createdAt: 0, lastActivityAt: 0,
   modelId: '', activeTools: [], runStatus: 'SUSPENDED',
 });
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));

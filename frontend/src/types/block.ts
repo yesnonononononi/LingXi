@@ -217,6 +217,8 @@ export interface TurnFileChangeVO {
   diffAvailable?: boolean;
   /** 该文件在这次执行里是否已被按基线回填过（来自后端 rolled_back_at） */
   rolledBack?: boolean;
+  /** 汇总时该路径已不是磁盘上的常规文件（被删掉、挪走）；这一行仍在清单里，只标「已删除」 */
+  deleted?: boolean;
 }
 
 /** 上下文用量（对应后端 {@code ContextUsageMetric}）。 */

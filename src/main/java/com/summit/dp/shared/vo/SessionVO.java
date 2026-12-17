@@ -85,15 +85,22 @@ public class SessionVO {
     private Long sideSourceSessionId;
     /** 会话创建时间；子会话用它与父消息流按时间归并 */
     private Instant createTime;
-    /** 会话最近更新时间。 */
+    /** 会话最近一次行写入的时间（技术时间戳），不是排序口径。 */
     private Instant updateTime;
+    /**
+     * 会话最后活动时间：真实会话活动（消息落库）的时刻。
+     *
+     * <p>侧栏排序与「多久没动过」标签的唯一口径。已读、置顶、改名、上下文用量回写都不推进它，
+     * 所以点开一条旧会话不会把它重新顶到前面。新会话无消息时的取值就是创建时间。</p>
+     */
+    private Instant lastActivityTime;
     /** 绑定的工作空间 id（可空） */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long workspaceId;
     /** 绑定的协作团队 id（可经 /session/{id}/team 换绑；null=非团队会话） */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long teamId;
-    /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）。 */
+    /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）。 */
     private String source;
     /** 所属定时任务 id（仅 SCHEDULED 会话非空）。 */
     @JsonSerialize(using = ToStringSerializer.class)

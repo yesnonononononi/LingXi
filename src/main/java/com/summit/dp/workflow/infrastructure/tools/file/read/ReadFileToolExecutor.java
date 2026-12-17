@@ -16,15 +16,12 @@ import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ReadFileRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
+import com.summit.dp.workflow.infrastructure.tools.file.Utf8Text;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
 
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CharsetDecoder;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -61,8 +58,6 @@ import java.util.Objects;
 public class ReadFileToolExecutor implements PathFileToolExecutor {
     /** 超过这个体积的文本一律拒绝：一次读进上下文既撑爆预算，也读不完。 */
     private static final int MAX_BYTES = 4 * 1024 * 1024;
-    /** 只看开头这一段判二进制，避免为判定扫全文件。 */
-    private static final int SNIFF_BYTES = 8 * 1024;
 
     private final ObjectMapper objectMapper;
 
@@ -97,7 +92,7 @@ public class ReadFileToolExecutor implements PathFileToolExecutor {
             WorkspaceFiles files = workspace.bridge().files();
             // 字节读一次、判定一次，再解码：读两次会把同一份 IO 成本摊到每个文本文件上。
             byte[] bytes = files.readBytes(path);
-            throwIf(isBinary(bytes), "这是二进制文件，不能按文本读取: path=" + request.getPath());
+            throwIf(Utf8Text.isBinary(bytes), "这是二进制文件，不能按文本读取: path=" + request.getPath());
             throwIf(bytes.length > MAX_BYTES,
                     "文件过大，无法整体读取: path=" + request.getPath() + ", 大小=" + bytes.length + " 字节，请用 startLine/endLine 分段读取");
             List<String> lines = decodeUtf8(bytes, request.getPath()).lines().toList();
@@ -129,24 +124,10 @@ public class ReadFileToolExecutor implements PathFileToolExecutor {
         }
     }
 
-    /** 含 NUL 的按二进制处理：UTF-8 解码器对这种内容要么抛错，要么吐出满屏替换符。 */
-    private boolean isBinary(byte[] bytes) {
-        int limit = Math.min(bytes.length, SNIFF_BYTES);
-        for (int index = 0; index < limit; index++) {
-            if (bytes[index] == 0) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** 严格解码：非 UTF-8 的字节必须报错，不能被静默替换成满屏问号再交给模型。 */
+    /** 文本判据与删除登记共用 {@link Utf8Text}：这里只负责把失败翻译成可执行的业务文案。 */
     private String decodeUtf8(byte[] bytes, String path) {
-        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT);
         try {
-            return decoder.decode(ByteBuffer.wrap(bytes)).toString();
+            return Utf8Text.decode(bytes);
         } catch (CharacterCodingException e) {
             throw new ClientException("文件不是 UTF-8 文本，请确认编码: path=" + path);
         }

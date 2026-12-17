@@ -13,7 +13,7 @@ function event(type: string, owner = '7', turnId = '301'): AgentEvent {
   return { type, executionId: '901', timestamp: '', metaData: { sessionId: owner, rootSessionId: '7', turnId } } as AgentEvent;
 }
 function fixture(t: test.TestContext) {
-  const session = ref<ChatSession>({ id: '7', title: '主任务', createdAt: 0, updatedAt: 0, modelId: '1', activeTools: [],
+  const session = ref<ChatSession>({ id: '7', title: '主任务', createdAt: 0, lastActivityAt: 0, modelId: '1', activeTools: [],
     runStatus: 'SUSPENDED', messages: [{ id: 'answer', role: 'assistant', content: '', timestamp: 0, turnId: '301' }],
     subSessions: [{ id: '8', rootSessionId: '7', runStatus: 'RUNNING', name: '工程师', messages: [] }] });
   const notifications: unknown[][] = [];

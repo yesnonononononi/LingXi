@@ -305,8 +305,8 @@ export const chatApi = {
         return {
           ok: true,
           data: records.map((item: SessionVO) => {
-            // 后端 SessionVO 不含消息正文（正文按需走 /session/{id}/messages），但创建与更新时间都有：
-            // 更新时间必须取 item.updateTime，用创建时间顶替会在「最近活动」这类排序上撒谎。
+            // 后端 SessionVO 不含消息正文（正文按需走 /session/{id}/messages），但创建时间与最后活动时间都有：
+            // 「多久没动过」只能取 lastActivityTime：updateTime 会被点开未读、置顶顺手刷，拿它显示就是撒谎。
             const createdAt = parseTimestampOr(item.createTime, Date.now());
             return {
               id: String(item.id),
@@ -314,7 +314,7 @@ export const chatApi = {
               workspaceId: item.workspaceId ? String(item.workspaceId) : undefined,
               workDir: item.workDir || undefined,
               createdAt,
-              updatedAt: parseTimestampOr(item.updateTime ?? item.createTime, Date.now()),
+              lastActivityAt: parseTimestampOr(item.lastActivityTime ?? item.createTime, Date.now()),
               modelId: '',
               activeTools: [],
               runStatus: item.runStatus,
@@ -560,8 +560,8 @@ export const chatApi = {
           id: String(id),
           title: meta?.name || t('session.conversation'),
           createdAt: parseTimestampOr(meta?.createTime, Date.now()),
-          // 列表、详情与会话树共用 SessionVO，优先使用更新时间
-          updatedAt: parseTimestampOr(meta?.updateTime ?? meta?.createTime, Date.now()),
+          // 列表、详情与会话树共用 SessionVO：时长口径取最后活动时间
+          lastActivityAt: parseTimestampOr(meta?.lastActivityTime ?? meta?.createTime, Date.now()),
           modelId: '',
           activeTools: [],
           workspaceId: meta?.workspaceId !== undefined && meta?.workspaceId !== null ? String(meta.workspaceId) : undefined,

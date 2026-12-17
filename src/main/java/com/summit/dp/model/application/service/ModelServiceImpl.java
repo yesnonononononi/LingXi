@@ -1,7 +1,6 @@
 package com.summit.dp.model.application.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.summit.core.conf.ReasoningEffortPlan;
 import com.summit.core.conf.TextModelConfig;
 import com.summit.core.model.ModelProtocol;
 import com.summit.ddd.application.vo.PageResult;
@@ -318,9 +317,6 @@ public class ModelServiceImpl implements ModelService {
                 .vision(modelConfig.isVision())
                 .useProvider(modelConfig.isUseProvider())
                 .credentialConfigured(configured)
-                // 档位能力由框架的 ReasoningEffortPlan 裁决：Anthropic 上 xhigh/minimal 与更弱的档同义，
-                // 列出来就是承诺一个不存在的区别。前端按这份集合渲染滑杆。
-                .reasoningEfforts(ReasoningEffortPlan.distinct(modelConfig.getProtocol()))
                 .build();
     }
 

@@ -28,6 +28,7 @@
 | 多步任务的进度在哪看、为什么它不阻塞 | [执行清单](checklist-mechanism.md) |
 | 怎么把活派给其它 Agent、凭什么算交付 | [子代理委派与团队协作](subagent-delegation-mechanism.md) |
 | 想从某一轮另开一条路 / 改写重来 | [会话分叉、重发与回滚](session-branch-mechanism.md) |
+| 这一轮改了哪些文件、能不能撤回去 | [文件改动记录与差异预览](file-change-record-mechanism.md) |
 | 这一轮花了多少、花在哪 | [用量归因与审计](token-audit-mechanism.md) |
 | 权限档位到底限制住了什么 | [权限档位与安全边界](security-policy-mechanism.md) |
 | 数据存在哪、为什么会长胖 | [本地数据与存储演进](storage-mechanism.md) |
@@ -44,6 +45,7 @@
 - [工具调用与审批决策](tool-approval-mechanism.md) — 工具调用如何被允许、如何被拦下等人判断、决策后如何续跑。
 - [上下文装配与压缩](context-assembly-mechanism.md) — 请求里装了什么、压缩何时发生、压缩后什么被保住。
 - [执行受理、停止与恢复](execution-lifecycle-mechanism.md) — 谁有资格开始、怎么停、断线重启后怎么接上。
+- [文件改动记录与差异预览](file-change-record-mechanism.md) — 一轮改了什么怎么记、能不能撤回、撤回凭什么敢覆盖。
 
 **推进与协作**
 - [目标循环](goal-loop-mechanism.md) — 自动推进的验收、预算与停滞检测。
@@ -69,6 +71,17 @@
 - [行评论送审机制](line-comment-review.md) — 对代码行区间提意见，怎么变成针对性的请求。
 - [远程接入机制](remote-access-mechanism.md) — 手机端凭什么被允许连进来、凭证怎么交付、怎么撤销。
 - [配置迁移机制](profile-package-mechanism.md) — 口令加密的配置包怎么带走私有设置、为什么没有服务端也没有找回。
+
+## 随客户端分发的用户面指南
+
+`docs/product/` 放**给用户与模型看**的产品操作口径（配置在哪、字段怎么填、改完怎么生效），
+与上表的机制文档分开：机制文档入库不外发，`product/` 下的每篇会经 electron-builder 的
+`extraResources` 复制成客户端内的 `resources/docs/<文件名>`，模型据此在安装版上也能答「怎么配」。
+
+- 不得出现本机绝对路径：这份 md 会原样落到用户机器上。
+- 新增一篇要同时改三处：`frontend/package.json` 的 `extraResources` 加一条映射、
+  `ProductDocsPrompt` 的指南清单加一个枚举项、本节登记一行。
+- 现有：`product/mcp.md` → `resources/docs/mcp-guide.md`。
 
 ## 维护约定
 

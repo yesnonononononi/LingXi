@@ -9,7 +9,6 @@ import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.conversation.message.content.ImageContent;
-import com.summit.core.workspace.WorkspaceOptions;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.agent.application.service.AgentService;
@@ -128,15 +127,41 @@ public class RequestPreparer {
      *
      * <p>应用级模型配置已从框架下线（不再有 {@code chatModelConfig} 这类 bean），
      * 业务侧也就没有可回落的 YAML 分支。</p>
+     *
+     * <p>Agent 声明的思考强度在解析后覆写上去：根执行与委派子执行共用同一条判据，
+     * 同一个 Agent 不会在两处拿到不同档位。</p>
      */
-    private RuntimeModel rootModel(Long modelId, SettingsView settings) {
+    private RuntimeModel rootModel(Long modelId, SettingsView settings, Long agentId) {
         Long selected = modelId != null ? modelId : settings == null ? null : settings.modelId();
-        if (selected != null) {
-            RuntimeModel model = modelService.resolveRuntimeConfig(selected, settings);
-            model.requireChatModel();
-            return model;
+        if (selected == null) {
+            throw new ClientException("未配置可用的模型连接");
         }
-        throw new ClientException("未配置可用的模型连接");
+        RuntimeModel model = modelService.resolveRuntimeConfig(selected, settings);
+        model.requireChatModel();
+        model.overrideReasoningEffort(agentReasoningEffort(agentId));
+        return model;
+    }
+
+    /** Agent 上声明的思考强度；没有 Agent 身份或它没声明时为 {@code null}，沿用全局设置。 */
+    private String agentReasoningEffort(Long agentId) {
+        if (agentId == null) return null;
+        AgentVO agent = agentService.findById(agentId).getData();
+        return agent == null ? null : agent.getReasoningEffort();
+    }
+
+    /**
+     * 目标判定闸门：有进行中目标的会话，每轮收尾都要由旁路模型裁判判定是否达成。
+     *
+     * <p><b>为什么在受理前拒</b>：判据与只读裁判同源（{@code settings.bypass().modelId()}），
+     * 目标判定不回落主对话模型，缺旁路模型就没有裁判。放行只会得到「受理成功、每轮收尾挂起」，
+     * 用户白发一条消息还看不懂原因；提前拒掉才能说清缺什么以及怎么恢复。</p>
+     */
+    private static void requireGoalJudgeModel(SettingsView settings) {
+        if (settings != null && settings.bypass().modelId() != null) {
+            return;
+        }
+        throw new ClientException("该会话有进行中的目标，但未配置旁路模型：目标判定只认旁路模型，"
+                + "请先在设置中配置旁路模型，或撤销该会话目标后再发送");
     }
 
     /**
@@ -258,6 +283,11 @@ public class RequestPreparer {
             workspaceId = session.getWorkspaceId();
         }
 
+        // 有进行中目标的会话不许在缺旁路模型时受理：目标判定只在旁路模型上跑，缺它必然每轮挂起。
+        if (activeGoalQuery.findActiveGoalId(session.getId()) != null) {
+            requireGoalJudgeModel(settings);
+        }
+
         WorkspaceVO workspace = workspaceId == null ? null : requireWorkspace(workspaceId);
 
         // 运行类型优先采用执行覆写（如定时任务绕开沙箱走 LOCAL）；无工作空间时无可执行目录。
@@ -278,7 +308,7 @@ public class RequestPreparer {
         BuiltUserMessage built = buildUserMessageWithAttachments(effective, images, preparedSessionId);
         UserMessageEntity modelUserMessage = built.modelEntity();
         // 模型连接与识图声明只解析一次：带图请求的准入判定与下面的 RunProfile 共用这一份快照。
-        RuntimeModel runtimeModel = rootModel(effective.modelId(), settings);
+        RuntimeModel runtimeModel = rootModel(effective.modelId(), settings, effective.agentId());
         requireVisionForImages(runtimeModel.vision(), modelUserMessage);
         // 重发：基线来自目标轮次的历史快照；常规请求：基线来自当前模型上下文。
         List<Message> messageList = baseline != null
@@ -508,8 +538,9 @@ public class RequestPreparer {
      *       指挥者不能委派给自己），字段悬空误导用户；成员子执行仍各用各的预设
      *       （{@code SubAgentRequestFactory#resolveChildModel}）；</li>
      *   <li>单 Agent 直聊：显式 modelId 仍可覆盖 Agent 预设；未带 modelId 时用 Agent 预设。
-     *       Agent 驱动的预设是硬约束：Agent 不存在、未绑定模型、绑定的模型已被删除都直接报错，
-     *       不回落单例设置 —— 静默回落只会掩盖已经跑不起来的 Agent 配置；</li>
+     *       Agent 驱动的预设是硬约束：Agent 不存在、绑定的模型已被删除都直接报错，不回落单例设置 ——
+     *       静默回落只会掩盖已经跑不起来的 Agent 配置；未绑定模型的 Agent 则是用户有意选的
+     *       「跟随默认模型」，取单例设置里的默认模型（连它都没选才报错）；</li>
      *   <li>没指定 Agent 的非协作会话：模型用单例设置（user_configs.model_id），
      *       缺失由模型查询自行报错。</li>
      * </ul>
@@ -529,9 +560,9 @@ public class RequestPreparer {
 
         Long modelId = command.modelId();
         if (teamDriven) {
-            modelId = requireAgentPresetModel(agentId);
+            modelId = requireAgentPresetModel(agentId, settings);
         } else if (modelId == null && command.agentId() != null) {
-            modelId = requireAgentPresetModel(command.agentId());
+            modelId = requireAgentPresetModel(command.agentId(), settings);
         } else if (modelId == null && settings != null) {
             modelId = settings.modelId();
         }
@@ -552,14 +583,22 @@ public class RequestPreparer {
      * Agent 驱动的预设模型解析（协作模式指挥者 / 显式选择的 Agent）。
      *
      * <p>agent.model_id 没有外键：删除模型不会级联清空引用，预设指向已删除模型是常态可能。
-     * 三种坏形状（Agent 不存在 / 未绑定模型 / 预设已被删除）都直接报错 —— Agent 驱动模式下
-     * 静默回落单例设置，等于用另一个模型冒充用户的 Agent 配置。</p>
+     * 两种坏形状（Agent 不存在 / 预设已被删除）都直接报错 —— Agent 驱动模式下静默回落单例设置，
+     * 等于用另一个模型冒充用户的 Agent 配置。</p>
+     *
+     * <p>「未绑定模型」不属坏形状：那是用户有意选的跟随默认模型，取单例设置的默认模型；
+     * 连默认模型都没选则当场报错，让用户知道该去哪配。</p>
      */
-    private Long requireAgentPresetModel(Long agentId) {
+    private Long requireAgentPresetModel(Long agentId, SettingsView settings) {
         AgentVO agent = agentService.findById(agentId).getData();
         if (agent == null) throw new ClientException("未找到指定的 Agent: " + agentId);
         if (agent.getModelId() == null) {
-            throw new ClientException("Agent「" + agent.getName() + "」未绑定基座模型，请先在「智能体」设置中为其选择模型");
+            Long fallback = settings == null ? null : settings.modelId();
+            if (fallback == null) {
+                throw new ClientException("Agent「" + agent.getName() + "」跟随默认模型，但尚未选择默认模型："
+                        + "请在设置里选择默认模型，或为它绑定一个基座模型");
+            }
+            return fallback;
         }
         try {
             if (modelService.findById(agent.getModelId()).getData() == null) {
@@ -617,9 +656,9 @@ public class RequestPreparer {
         // 无启用服务时为 null，框架侧按「无 MCP」处理，仍走 McpToolScope.EMPTY。
         McpConfig mcpConfig = mcpService.currentConfig();
 
-        // Skill 根目录在启动时就绪（见 SkillRootResolver）；目录不可用时为 null，
+        // Skill 根目录清单在启动时就绪（见 SkillRootResolver）；清单为空表示能力关闭，
         // 框架据此跳过 Skill 提示词段，read_skill 也不再下发。
-        Path skillRoot = skillRootResolver.root();
+        List<Path> skillRoots = skillRootResolver.roots();
 
         // 一次执行只读一次设置：图像判据与重试口径必须来自同一份快照，
         // 分两次读等于留一个「读之间被改」的窗口，两处口径就对不上了。
@@ -634,7 +673,7 @@ public class RequestPreparer {
                 .delegationEnabled(!context.unattended() && settings != null && settings.subAgentMode())
                 .agentId(context.agentId()).teamId(context.teamId()).vision(context.vision())
                 .permissionMode(context.permissionMode()).mode(context.mode())
-                .mcpConfig(mcpConfig).skillRoot(skillRoot).projectMemory(context.workspace() != null)
+                .mcpConfig(mcpConfig).projectMemory(context.workspace() != null)
                 .unattended(context.unattended()).build());
 
         // 重发：系统提示词与记忆段一律取目标轮次快照（见 prepareForResend），不再读现时偏好与记忆 ——
@@ -665,14 +704,12 @@ public class RequestPreparer {
                         .memory(memory)
                         .build())
                 .workspaceSpec(context.workspace())
-                .workspaceOptions(context.workspace() == null ? null : WorkspaceOptions.builder()
-                        .accessMode(context.permissionMode().toWorkspaceAccessMode())
-                        .build())
+                .workspaceOptions(context.permissionMode().workspaceOptions())
                 .toolSpec(toolSpec)
                 .modelConfigSpec(runtimeConfigurations.freezeModel(context.executionContext().modelConfigId(), context.modelConfig()))
                 .retryConfig(ModelRetrySettings.toRequestConfig(settings))
                 .mcpConfigSpec(runtimeConfigurations.freezeMcp(mcpConfig))
-                .skillConfig(skillRoot == null ? null : new SkillConfig(skillRoot))
+                .skillConfig(skillRoots.isEmpty() ? null : new SkillConfig(skillRoots))
                 .runtimeParameters(AgentRuntimeParameters.builder()
                         .attributes(attributes(context.executionContext(), context))
                         .eventMetaData(executionEventMetadata(context))

@@ -9,6 +9,7 @@ import com.summit.dp.execution.domain.repository.ExecutionRepository;
 import com.summit.dp.execution.domain.repository.ExecutionResumeTaskRepository;
 import com.summit.dp.shared.concurrent.ManagedAsyncExecutor;
 import com.summit.dp.workflow.application.lifecycle.ExecutionLifecycleProjection;
+import com.summit.dp.workflow.application.lifecycle.InflightContextRecoveryService;
 import com.summit.dp.workflow.application.lifecycle.ResumeDispatchPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -89,6 +90,8 @@ public class ExecutionStartupReaper implements ApplicationListener<ApplicationRe
     private final ExecutionLifecycleProjection lifecycleProjection;
     /** 受管异步执行器：待收口项的消费必须跑在受管线程上，启动线程只负责提交。 */
     private final ManagedAsyncExecutor asyncExecutor;
+    /** 崩溃运行上下文合入服务：收尸后把本次孤儿的运行中 WAL 合入权威上下文。 */
+    private final InflightContextRecoveryService inflightContextRecovery;
 
     @Override
     public void onApplicationEvent(@NonNull ApplicationReadyEvent event) {
@@ -96,9 +99,18 @@ public class ExecutionStartupReaper implements ApplicationListener<ApplicationRe
         // 这些动作与待办数量无关（固定 1 次查询 + 1 次条件 UPDATE + 1 次删除）。
         List<ExecutionResumeTask> leftover = resumeTaskRepository.listUnfinished(UNFINISHED_BATCH);
         Map<Long, Execution> snapshots = readExecutionSummaries(leftover);
+        // 孤儿运行必须在 markOrphanRunsFailed 之前采集：收口后这些行会变成 FAILED，分不清是哪次崩溃留下的。
+        List<Execution> orphans = executionRepository.findOrphanRuns();
 
         int reaped = executionRepository.markOrphanRunsFailed();
         log.info("execution 表遗留 CREATED/RUNNING 已收口为 FAILED，共 {} 行", reaped);
+
+        if (!orphans.isEmpty()) {
+            int recovered = inflightContextRecovery.recover(orphans);
+            if (recovered > 0) {
+                log.info("启动合入崩溃运行上下文，共 {} 个会话", recovered);
+            }
+        }
 
         int closed = closeLeftoverRequests(leftover, snapshots);
         if (closed > 0) {

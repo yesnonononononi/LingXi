@@ -22,7 +22,7 @@ test('isSessionActive: 各种边界与活跃态判定正确', () => {
     runStatus: 'IDLE',
     renderStatus: 'COMPLETED',
     createdAt: 1000,
-    updatedAt: 1000,
+    lastActivityAt: 1000,
     modelId: 'm1',
     activeTools: [],
     messages: []
@@ -110,7 +110,7 @@ test('handleDeleteSession: 活跃会话硬性拦截，不弹确认框且不调�
       runStatus: 'RUNNING',
       renderStatus: 'RUNNING',
       createdAt: 1000,
-      updatedAt: 1000,
+      lastActivityAt: 1000,
       modelId: 'm1',
       activeTools: [],
       messages: []
@@ -170,7 +170,7 @@ test('handleDeleteSession: 未活跃会话弹确认框，取消则不删除，�
       runStatus: 'IDLE',
       renderStatus: 'COMPLETED',
       createdAt: 1000,
-      updatedAt: 1000,
+      lastActivityAt: 1000,
       modelId: 'm1',
       activeTools: [],
       messages: []
@@ -249,7 +249,7 @@ test('handleDeleteSession: 失败时展示后端原因并重拉列表自愈', as
       runStatus: 'IDLE',
       renderStatus: 'COMPLETED',
       createdAt: 1000,
-      updatedAt: 1000,
+      lastActivityAt: 1000,
       modelId: 'm1',
       activeTools: [],
       messages: []

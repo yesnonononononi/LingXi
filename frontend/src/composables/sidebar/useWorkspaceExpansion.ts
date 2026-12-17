@@ -1,6 +1,10 @@
 import {type ComputedRef, ref, type Ref, watch} from 'vue';
 import type {ChatSession, WorkspaceVO} from '../../types/chat';
-import {isDraftSession, isPinnedSession, type ProjectGroup} from './useSessionGrouping';
+import {
+  isDraftSession,
+  isPinnedSession,
+  type ProjectGroup,
+} from './useSessionGrouping';
 
 /**
  * 侧边栏工作空间展开态：`expandedWorkspaces`（折叠/展开）与 `fullyExpandedWorkspaces`

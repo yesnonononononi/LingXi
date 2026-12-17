@@ -1,6 +1,7 @@
 package com.summit.dp.user_configs.application.policy;
 
 import com.summit.core.workspace.WorkspaceAccessMode;
+import com.summit.core.workspace.WorkspaceOptions;
 
 import java.util.Arrays;
 import java.util.List;
@@ -104,6 +105,16 @@ public enum AgentPermissionMode {
             case APPROVAL_REQUIRED, DELEGATED_APPROVAL -> WorkspaceAccessMode.READ_WRITE;
             case FULL_ACCESS -> WorkspaceAccessMode.FULL_FILESYSTEM_ACCESS;
         };
+    }
+
+    /**
+     * 本轮下发给框架的工作区选项：只含访问档位。
+     *
+     * <p>访问档位是本次执行的属性，与是否绑定工作区无关：未绑定工作区时框架按后端进程工作目录跑，
+     * 档位照旧生效。根会话、工序节点、子 Agent 三处请求组装统一取这里，不再各自判断 workspace 是否为空。</p>
+     */
+    public WorkspaceOptions workspaceOptions() {
+        return WorkspaceOptions.builder().accessMode(toWorkspaceAccessMode()).build();
     }
 
     /** 本档位下的命令审批策略。 */

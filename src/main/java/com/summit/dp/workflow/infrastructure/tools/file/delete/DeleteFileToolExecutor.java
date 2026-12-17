@@ -12,13 +12,18 @@ import com.summit.core.runtime.workspace.WorkspaceFiles;
 import com.summit.core.tool.ConcurrentPolicy;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
+import com.summit.core.tool.ToolResultType;
 import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.DeleteFileRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
+import com.summit.dp.workflow.infrastructure.tools.file.FileEditRecorder;
+import com.summit.dp.workflow.infrastructure.tools.file.FileEditReport;
+import com.summit.dp.workflow.infrastructure.tools.file.FileMutation;
 import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
+import com.summit.dp.workflow.infrastructure.tools.file.Utf8Text;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
@@ -27,11 +32,16 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 只删单个文件。删除不登记回滚记录：差异重放侧只有「文件内容变化」一种语义，
- * 硬塞一个「文件已删除」的重放口径会让整轮撤销整体失真，宁可先如实不给撤销。
+ * 只删单个文件。
+ *
+ * <p>删除进改动记录把它记成「旧内容 → 空」（见 {@link FileMutation#deletion}）：删之前先读出全文，
+ * 删完再登记 —— 反过来的话，没真的删掉却留下可重放记录，整条链的重放都会跑偏。
+ * 读不出 UTF-8 文本的文件（二进制、非文本）删除照做、不登记：记录只认文本差异，
+ * 为了能登记而改掉删除本身是本末倒置。</p>
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -55,6 +65,7 @@ import java.util.Map;
     timeout = 30_000L)
 public class DeleteFileToolExecutor implements PathFileToolExecutor {
     private final ObjectMapper objectMapper;
+    private final FileEditRecorder fileEditRecorder;
 
     /** 删除文件。 */
     @Override
@@ -80,9 +91,26 @@ public class DeleteFileToolExecutor implements PathFileToolExecutor {
             throwIf(isDirectory(files, target), "删除文件只接受文件，不接受目录: " + request.getPath());
             log.info("删除文件: path={}", target);
 
+            String absolutePath = target.toAbsolutePath().normalize().toString();
+            // 旧内容必须在删除之前读：登记要拿它算「整份内容被拿掉」的差异。
+            String oldContent = this.readText(files, target);
             files.deleteFile(target);
-            return ToolExecuteResult.success(objectMapper.writeValueAsString(
-                    Map.of("path", target.toAbsolutePath().normalize().toString(), "deleted", true)));
+
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("path", absolutePath);
+            payload.put("deleted", true);
+            if (oldContent == null) {
+                return ToolExecuteResult.success(objectMapper.writeValueAsString(payload));
+            }
+            FileEditReport report = fileEditRecorder.record(toolExecution,
+                    FileMutation.deletion(request.getPath(), absolutePath, oldContent));
+            // 登记成功才给行数：没登上的记录算不出删除行数，给 +0 −0 就是编数字。
+            if (report.recordId() != null) {
+                payload.put("plusLines", report.plusLines());
+                payload.put("minusLines", report.minusLines());
+            }
+            return ToolExecuteResult.success(objectMapper.writeValueAsString(payload),
+                    ToolResultType.NORMAL, report.metadata());
         } catch (OutWorkSpaceException outsideWorkspace) {
             return ToolExecuteResult.err("删除文件只能在工作区内进行，删除项目外文件请切换到完全访问档位");
         } catch (Exception e) {
@@ -97,6 +125,22 @@ public class DeleteFileToolExecutor implements PathFileToolExecutor {
             return true;
         } catch (NotDirectoryException expected) {
             return false;
+        }
+    }
+
+    /**
+     * 删除前读全文；读不出来（二进制、非 UTF-8）返回 {@code null}，调用方据此跳过登记。
+     *
+     * <p>文本判据用读取工具那一份（{@link Utf8Text}），不在这里另写一套。
+     * 「记不了差异」也不能升级成「删不掉文件」：能删的东西比能记的东西多得多。</p>
+     */
+    private String readText(WorkspaceFiles files, Path target) {
+        try {
+            byte[] bytes = files.readBytes(target);
+            return Utf8Text.isBinary(bytes) ? null : Utf8Text.decode(bytes);
+        } catch (IOException | RuntimeException unreadable) {
+            log.debug("删除的文件读不出文本，不登记改动: path={}, reason={}", target, unreadable.getMessage());
+            return null;
         }
     }
 

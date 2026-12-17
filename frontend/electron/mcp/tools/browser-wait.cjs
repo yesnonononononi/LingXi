@@ -11,7 +11,7 @@ const POLL_INTERVAL_MS = 200;
 module.exports = {
   name: 'browser_wait',
   method: 'wait',
-  description: 'Wait for a visible selector, page text, or a fixed delay in milliseconds (useful for SPA async updates).',
+  description: 'Wait for a visible selector, page text, or a fixed delay in milliseconds (useful for SPA async updates). navigate/click/fill/type already wait for load and navigation; call this only when the page keeps updating asynchronously after an action and no other tool reports it.',
   inputSchema: {
     type: 'object',
     properties: {

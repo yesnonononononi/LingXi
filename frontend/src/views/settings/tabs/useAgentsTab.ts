@@ -1,9 +1,10 @@
 import {computed, onMounted, ref} from 'vue';
 import {AgentAPI, ModelAPI, ToolAPI} from '../../../services/api';
-import type {AgentVO, ModelConfigVO, ToolVO} from '../../../types/chat';
+import type {AgentVO, ModelConfigVO, ReasoningEffort, ToolVO} from '../../../types/chat';
 import type {SelectOption} from '../../../types/ui';
 import {isOk} from '../../../utils/api';
 import {isImageModel} from '../../../utils/modelCapabilities';
+import {reasoningEffortOptions} from '../../../composables/useReasoningEffort';
 import {useConfirm} from '../../../composables/useConfirm';
 import {toast} from '../../../composables/useToast';
 import {useI18n} from '../../../i18n';
@@ -26,12 +27,16 @@ export function useAgentsTab() {
   const agentForm = ref({
     name: '',
     modelId: '' as number | string,
+    /** 跟随当前默认模型：勾上时提交 modelId = 0，用户不必为它单独绑一个模型 */
+    followDefaultModel: false,
     description: '',
     avatar: '',
     prompt: '',
     toolList: [] as string[],
     /** 是否可作为通用子代理被委派；只在非团队会话的委派目录里生效 */
     delegatable: false,
+    /** 思考强度；空串表示沿用全局设置 */
+    reasoningEffort: '' as ReasoningEffort | '',
   });
   const agentFormError = ref('');
   const isSubmittingAgent = ref(false);
@@ -176,21 +181,29 @@ export function useAgentsTab() {
   });
 
     const getModelName = (modelId?: number | string) => {
-    if (!modelId) return t('settings.agents.unboundModel');
+    if (!modelId) return t('settings.agents.followDefaultModelTag');
     const found = modelsList.value.find(m => String(m.id) === String(modelId));
     return found?.modelName || t('settings.agents.modelFallback', { id: modelId });
   };
+
+  /** 思考强度下拉：首项「沿用全局」，其后是白名单档位；空串交给后端清掉本 Agent 的声明。 */
+  const agentReasoningEffortOptions = computed<SelectOption<string>[]>(() => [
+    {value: '', label: t('settings.agents.reasoningEffortFollowGlobal')},
+    ...reasoningEffortOptions.map(option => ({value: option.value as string, label: option.label})),
+  ]);
 
   const startAddAgent = () => {
     editingAgentId.value = null;
     agentForm.value = {
       name: '',
       modelId: modelsList.value[0]?.id ?? '',
+      followDefaultModel: false,
       description: '',
       avatar: '',
       prompt: '',
       toolList: [],
       delegatable: false,
+      reasoningEffort: '',
     };
     agentFormError.value = '';
     isEditingOrAddingAgent.value = true;
@@ -200,12 +213,15 @@ export function useAgentsTab() {
     editingAgentId.value = agent.id;
     agentForm.value = {
       name: agent.name || '',
-      modelId: agent.modelId ?? modelsList.value[0]?.id ?? '',
+      modelId: agent.modelId ?? '',
+      // 没有绑定模型的记录就是「跟随默认模型」态，表单必须如实回填。
+      followDefaultModel: !agent.modelId,
       description: agent.description || '',
       avatar: agent.avatar || '',
       prompt: agent.prompt || '',
       toolList: agent.toolList ? [...agent.toolList] : [],
       delegatable: agent.delegatable === true,
+      reasoningEffort: agent.reasoningEffort ?? '',
     };
     agentFormError.value = '';
     isEditingOrAddingAgent.value = true;
@@ -231,7 +247,7 @@ export function useAgentsTab() {
       agentFormError.value = t('settings.agents.errNameRequired');
       return;
     }
-    if (!agentForm.value.modelId) {
+    if (!agentForm.value.followDefaultModel && !agentForm.value.modelId) {
       agentFormError.value = t('settings.agents.errModelRequired');
       return;
     }
@@ -247,17 +263,21 @@ export function useAgentsTab() {
 
     isSubmittingAgent.value = true;
     try {
+      // 跟随默认模型时传 0：后端把这个值归一为「未绑定」，有别于「不修改」。
+      const modelId = agentForm.value.followDefaultModel ? 0 : agentForm.value.modelId;
+      const reasoningEffort = agentForm.value.reasoningEffort;
       if (editingAgentId.value) {
         const res = await AgentAPI.update({
           id: editingAgentId.value,
           name: agentForm.value.name.trim(),
-          modelId: agentForm.value.modelId,
+          modelId,
           description: agentForm.value.description.trim() || undefined,
           // 更新时始终传字符串：空串 = 清除头像；不传 = 不修改
           avatar: agentForm.value.avatar.trim(),
           prompt: agentForm.value.prompt.trim(),
           toolList: [...agentForm.value.toolList],
           delegatable: agentForm.value.delegatable,
+          reasoningEffort,
         });
                 if (isOk(res.code)) {
           toast(t('settings.agents.toastUpdated'), 'success');
@@ -270,12 +290,13 @@ export function useAgentsTab() {
       } else {
         const res = await AgentAPI.add({
           name: agentForm.value.name.trim(),
-          modelId: agentForm.value.modelId,
+          modelId,
           description: agentForm.value.description.trim() || undefined,
           avatar: agentForm.value.avatar.trim() || undefined,
           prompt: agentForm.value.prompt.trim(),
           toolList: agentForm.value.toolList.length > 0 ? [...agentForm.value.toolList] : undefined,
           delegatable: agentForm.value.delegatable,
+          reasoningEffort,
         });
                 if (isOk(res.code)) {
           toast(t('settings.agents.toastCreated'), 'success');
@@ -365,6 +386,7 @@ export function useAgentsTab() {
     toolsErrorMsg,
     modelsList,
     modelOptions,
+    agentReasoningEffortOptions,
     selectedModelValue,
     isEditingOrAddingAgent,
     editingAgentId,

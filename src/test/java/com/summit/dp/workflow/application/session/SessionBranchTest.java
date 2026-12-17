@@ -20,6 +20,7 @@ import com.summit.dp.session.application.convert.ToolBlockStatusResolver;
 import com.summit.dp.session.application.convert.TurnViewAssembler;
 import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionExecutionGuard;
+import com.summit.dp.session.application.port.SessionContextInflightStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionAggregateService;
 import com.summit.dp.session.application.service.SessionNodeDeletion;
@@ -138,7 +139,8 @@ class SessionBranchTest {
         SessionContextRepositoryImpl contextRepository = new SessionContextRepositoryImpl(
                 sql.getMapper(SessionContextMapper.class));
         modelContextService = new ModelContextService(contextRepository,
-                new LocalSessionContextFileStore(dataDirectory.toString(), json), ObjectProviderStub.of(List.of()));
+                new LocalSessionContextFileStore(dataDirectory.toString(), json),
+                ObjectProviderStub.of(List.of()), mock(SessionContextInflightStore.class));
 
         executionRepository = mock(LocalExecutionRepository.class);
         // 检查点必须先建好再 stub：在 when(...) 的实参里再起一次 when 会触发 Mockito 的未完成 stub 保护。
@@ -393,7 +395,7 @@ class SessionBranchTest {
         ChatTurn copiedTurnTwo = turnRepository.findUpTo(branch.getId(), Long.MAX_VALUE).getLast();
         TurnFileEditSummaryService summaryService = new TurnFileEditSummaryService(
                 new DefaultFileRecordManager(fileRecordStore), turnRepository,
-                mock(FileEditSceneScope.class), differ);
+                mock(FileEditSceneScope.class), differ, path -> true);
 
         Logger logger = (Logger) LoggerFactory.getLogger(TurnFileEditSummaryService.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();

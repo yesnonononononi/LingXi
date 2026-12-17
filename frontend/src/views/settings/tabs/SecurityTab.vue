@@ -247,13 +247,7 @@ void load();
         </p>
 
         <section v-if="category === 'net'" :class="[panel, 'sec-rise']" data-testid="security-net-allow">
-          <div class="flex items-center gap-2">
-            <span class="relative grid h-2 w-2 shrink-0 place-items-center" aria-hidden="true">
-              <span class="sec-ping absolute h-full w-full rounded-full bg-lx-success/60"></span>
-              <span class="relative h-2 w-2 rounded-full bg-lx-success"></span>
-            </span>
-            <span class="text-xs font-semibold text-lx-primary-soft dark:text-lx-primary">{{ copy.netStatus }}</span>
-          </div>
+          <span class="text-xs font-semibold text-lx-primary-soft dark:text-lx-primary">{{ copy.netStatus }}</span>
           <p class="mt-2 text-lx-fs-sm leading-5 text-lx-muted">{{ copy.netDetail }}</p>
         </section>
 
@@ -327,7 +321,6 @@ void load();
         <!-- 保存底栏：浮起的玻璃条，滚动时压住下方规则（sticky 不能被带 transform 的祖先包住） -->
         <div v-if="category !== 'net'" class="sec-rise sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-lx-border/80 bg-lx-surface-hover px-3 py-2 shadow-lg backdrop-blur dark:border-lx-border-subtle dark:bg-lx-canvas/90" :style="{ '--sec-delay': '140ms' }">
           <span role="status" class="flex items-center gap-1.5 text-lx-fs-sm text-lx-muted">
-            <span v-if="dirty[category]" class="sec-ping h-1.5 w-1.5 rounded-full bg-lx-warning" aria-hidden="true" />
             {{ dirty[category] ? copy.dirty : '' }}
           </span>
           <button type="button" :disabled="!dirty[category] || busy" :class="[primary, 'flex shrink-0 items-center gap-1.5']" @click="save" data-testid="security-save">
@@ -434,17 +427,9 @@ void load();
 .dark .sec-check__input:checked { @apply border-lx-info bg-lx-info; }
 .dark .sec-check__input:focus-visible { @apply ring-lx-info/30; }
 
-/* ================= 骨架与状态灯 ================= */
-@keyframes sec-ping {
-  75%, 100% { transform: scale(2.4); opacity: 0; }
-}
-
-.sec-ping { animation: sec-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite; }
-
 @media (prefers-reduced-motion: reduce) {
   .sec-rise,
-  .sec-rise.sec-flash,
-  .sec-ping {
+  .sec-rise.sec-flash {
     animation: none !important;
   }
 

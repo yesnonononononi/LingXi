@@ -289,10 +289,9 @@ onBeforeUnmount(() => {
         >{{ t('chat.pending.awaitingConfirm') }}</span>
         <span
           v-if="entry.dispatching"
-          class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-lx-fs-sm font-medium"
+          class="inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-lx-fs-sm font-medium"
           :class="isDark ? 'bg-lx-success/15 text-lx-success' : 'bg-lx-success/10 text-lx-success'"
         >
-          <span class="h-1.5 w-1.5 rounded-full bg-current lx-live-dot" aria-hidden="true" />
           {{ t('chat.pending.sending') }}
         </span>
         <div v-else class="flex shrink-0 items-center gap-1">
@@ -371,12 +370,8 @@ onBeforeUnmount(() => {
         :class="isDark ? 'bg-lx-surface text-lx-tertiary' : 'bg-lx-surface-sunken/45 text-lx-tertiary'"
         aria-live="polite"
       >
-        <span class="inline-flex h-5 w-3 shrink-0 items-center justify-center" aria-hidden="true">
-          <span
-            class="h-1.5 w-1.5 rounded-full bg-current lx-live-dot"
-            :class="isDark ? 'text-lx-tertiary' : 'text-lx-muted'"
-          />
-        </span>
+        <!-- 与成员行的拖拽把手同宽，保证占位行文案与成员行左缘对齐 -->
+        <span class="inline-flex h-5 w-3 shrink-0" aria-hidden="true"></span>
         <span class="min-w-0 flex-1 truncate leading-5" :title="queuing">{{ queuing }}</span>
         <span class="shrink-0 text-lx-fs-sm">{{ t('chat.pending.queuing') }}</span>
       </li>

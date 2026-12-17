@@ -61,6 +61,9 @@ const batchDisabled = computed(() =>
   props.batch !== undefined && isSessionActive(props.session, {activeSessionId: props.activeId})
 );
 
+/** 侧栏二级分支展示团队委派子代理。 */
+const visibleSubSessions = computed(() => props.session.subSessions ?? []);
+
 /**
  * 行点击语义分流：批量模式下点整行 = 勾选，不再切会话。
  *
@@ -106,7 +109,7 @@ const onRowClick = (): void => {
     />
 
     <button
-      v-else-if="session.subSessions?.length"
+      v-else-if="visibleSubSessions.length"
       type="button"
       data-testid="toggle-sub-sessions"
       :aria-label="session.title"
@@ -229,7 +232,7 @@ const onRowClick = (): void => {
     <!-- 批量模式下不展开子会话：它不参与勾选（删子会话会连整棵根会话树一起走）。 -->
     <SidebarSubSessions
       v-if="isBranchExpanded(session.id) && !batch"
-      :sessions="session.subSessions"
+      :sessions="visibleSubSessions"
       :activeId="activeSubSessionId"
       @select="onSelect"
     />

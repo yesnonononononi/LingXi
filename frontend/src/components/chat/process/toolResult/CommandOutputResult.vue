@@ -17,9 +17,13 @@
 import {computed} from 'vue';
 import type {ToolResultRenderContext} from './toolResultRenderers';
 import {t} from '../../../../i18n';
+import {useStreamStickyScroll} from '../../../../composables/useStreamStickyScroll';
 import {stripExitCodeSuffix} from '../../../../utils/toolResultPayload';
+import {isToolInProgress} from '../../../../utils/toolRowUi';
 
 const props = defineProps<ToolResultRenderContext>();
+
+const STDOUT_BOX_ID = 'stdout';
 
 /** 后台命令回执：`{taskId, message}`。没有退出码，也没有输出正文。 */
 const background = computed<{taskId: string; message?: string} | null>(() => {
@@ -39,6 +43,16 @@ const exitCode = computed(() => (typeof props.tool.exitCode === 'number' ? props
 
 /** 截断：以权威字段为准，历史数据回退到正文里的框架标记。 */
 const truncated = computed(() => props.tool.outputTruncated === true || props.payload.truncated);
+
+/**
+ * 流式输出贴底跟随：运行中的命令从底部开始并跟随增量，用户上滑接管后停止抢位置；
+ * 已完成的命令展开时停在顶部供从头阅读。
+ */
+const streamScroll = useStreamStickyScroll({
+  streamSignature: () => stdout.value,
+  boxIds: () => [STDOUT_BOX_ID],
+  shouldStickOnMount: () => isToolInProgress(props.tool.status),
+});
 </script>
 
 <template>
@@ -60,7 +74,9 @@ const truncated = computed(() => props.tool.outputTruncated === true || props.pa
     </div>
     <pre
       v-if="stdout.trim()"
-      :class="['font-mono text-lx-fs-md leading-relaxed whitespace-pre overflow-x-auto max-h-[380px] scrollbar-thin select-text', props.isDark ? 'text-lx-secondary' : 'text-lx-primary-soft']"
+      :ref="(el) => streamScroll.setBoxRef(STDOUT_BOX_ID, el)"
+      :class="['font-mono text-lx-fs-md leading-relaxed whitespace-pre overflow-auto max-h-[380px] scrollbar-thin select-text', props.isDark ? 'text-lx-secondary' : 'text-lx-primary-soft']"
+      @scroll="streamScroll.handleScroll(STDOUT_BOX_ID, $event)"
     >{{ stdout }}</pre>
     <div v-else-if="exitCode === null" class="text-xs text-lx-muted font-mono">{{ t('chat.message.noOutput') }}</div>
   </div>

@@ -27,7 +27,7 @@
     <ChatTopBar
       :isCollapsed="isSidebarCollapsed"
       @toggleCollapse="toggleSidebar"
-      @newSession="handleNewSession"
+      @newSession="startNewSession"
       @openSettings="handleOpenSettings"
       @openSettingsTab="handleOpenSettingsTab"
       @toggleTheme="handleToggleTheme"
@@ -44,7 +44,7 @@
       :isCollapsed="isSidebarCollapsed"
       :isDark="displayIsDark"
       @selectSession="handleSidebarSessionSelect"
-      @newSession="handleNewSession"
+      @newSession="startNewSession"
       @deleteSession="handleDeleteSession"
       @deleteSessions="handleDeleteSessions"
       @renameSession="handleRenameSession"
@@ -241,7 +241,7 @@
             :messages="displayedMessages"
             :turnMap="messageTurnMap"
             :sessionId="currentActiveSession?.id"
-            :subSessions="currentActiveSession?.subSessions"
+            :subSessions="teamSubSessions"
             :isDark="displayIsDark"
             :isSending="isSending"
             :allowResend="executionControls.canResend.value"
@@ -287,12 +287,7 @@
                 ]"
                 :title="t('chat.message.backToBottom')"
               >
-                <!-- 若正在流式输出中，显示动态微光波纹点 -->
-                <span v-if="isSending" class="relative flex h-2 w-2">
-                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-lx-accent opacity-75"></span>
-                  <span class="relative inline-flex rounded-full h-2 w-2 bg-lx-accent"></span>
-                </span>
-                <span v-else class="flex items-center justify-center shrink-0 text-lx-muted dark:text-lx-tertiary">
+                <span class="flex items-center justify-center shrink-0 text-lx-muted dark:text-lx-tertiary">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 9l-7 7-7-7" />
                   </svg>
@@ -619,7 +614,7 @@
       <!-- 主会话全部子代理会话概览抽屉 -->
       <SubSessionsOverviewDrawer
         :isOpen="isSubSessionsOverviewOpen"
-        :subSessions="currentActiveSession?.subSessions || []"
+        :subSessions="teamSubSessions"
         :isDark="displayIsDark"
         @close="isSubSessionsOverviewOpen = false"
         @selectSubSession="handleOpenSubSessionDetailFromOverview"
@@ -680,6 +675,7 @@ import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import type {ShowWithAgentPayload} from '../../types/projectPagePreview';
 import {PROJECT_PAGE_PREVIEW_KEY} from '../../types/projectPagePreview';
 import {PLAN_PREVIEW_KEY} from '../../types/previewPanel';
+import type {UnifiedPreviewTab} from '../../types/previewPanel';
 import ShowWithAgentModal, {type ShowWithAgentSubmitData} from '../../components/chat/ShowWithAgentModal.vue';
 import {composeMessageWithDocuments} from '../../utils/pastedDocument';
 import {ANSWER_CHOICES_KEY, DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
@@ -993,6 +989,7 @@ const handleDismissContextFact = (id: string): void => {
 };
 
 const isScheduledTasksModalOpen = ref(false);
+
 const scheduledNotifications = useScheduledTaskNotifications();
 const handleOpenScheduledSession = (sessionId: string): void => {
   void handleSelectSidebarSession(sessionId);
@@ -1266,6 +1263,9 @@ const {
   handleTouchMove,
 } = useChatView({ inputAreaRef, messagesContainerRef, subSessionPanelVisible: computed(() => !previewPanelVisible.value) });
 
+/** 对外将团队委派子代理交给消息列表与概览抽屉。 */
+const teamSubSessions = computed(() => currentActiveSession.value?.subSessions ?? []);
+
 /** 被编辑的那条从队列消失（被派发 / 被别处撤销）时退出编辑态，别让输入框悬在一个不存在的目标上。 */
 watch(() => pendingQueue.snapshot.value, snapshot => {
   const editing = editingPending.value;
@@ -1284,7 +1284,7 @@ useGlobalShortcuts(() => ({
   togglePreview: togglePreviewPanel,
   // 设置页是「开关」语义：已经打开时按下应关闭，否则这个键永远只能开不能关。
   toggleSettings: () => { if (isSettingsOpen.value) handleCloseSettings(); else handleOpenSettings(); },
-  newSession: () => { void handleNewSession(); },
+  newSession: () => { startNewSession(); },
 }));
 
 watch(isSending, (next, prev) => {
@@ -1389,6 +1389,11 @@ const { suggestion: instructionPrediction, clear: clearInstructionPrediction } =
   enabled: computed(() => userConfig.bypassModelId != null && userConfig.bypassPrediction === true),
   inputEmpty: computed(() => draftEmpty.value),
 });
+
+/** 新建会话的准备入口。 */
+const startNewSession = (workspaceId?: string | number | null): void => {
+  void handleNewSession(workspaceId);
+};
 
 const handleSidebarSessionSelect = (id: string): void => {
   if (localSessions.value.some(session => session.subSessions?.some(sub => String(sub.id) === id))) closePreviewPanel();

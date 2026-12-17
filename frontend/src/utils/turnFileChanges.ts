@@ -25,6 +25,8 @@ export interface TurnFileChangeRow {
   created: boolean;
   /** 该文件在这次执行里已被回滚过：清单上打标记，来自后端记录，不在前端推断。 */
   rolledBack: boolean;
+  /** 该文件此刻已不在磁盘上：仍然列在清单里，只把标记摆出来，由后端探测结果决定。 */
+  deleted: boolean;
   /** 点开差异视图的定位；差异不可用或缺标识即为 null（该行只展示、不可点）。 */
   edit: FilePreviewEditRef | null;
 }
@@ -53,6 +55,7 @@ export function buildTurnFileChangeRows(items?: TurnFileChangeVO[] | null): Turn
       edits: item.edits ?? 0,
       created: !!item.created,
       rolledBack: !!item.rolledBack,
+      deleted: !!item.deleted,
       edit: canOpenDiff ? {executionId: item.executionId!, recordId: item.recordId!} : null
     };
   });
@@ -86,6 +89,7 @@ export function toReviewFiles(rows: TurnFileChangeRow[]): FilePreviewReviewFile[
       minusLines: row.minusLines,
       edits: row.edits,
       created: row.created,
+      deleted: row.deleted,
       edit: row.edit
     }));
 }

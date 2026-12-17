@@ -10,31 +10,6 @@
 /** 卡片状态语义色（由 outcome / pending 派生）。 */
 export type CardTone = 'approved' | 'rejected' | 'pending' | 'unknown';
 
-/** 由卡片展示数据派生状态语义色：待决策 → pending；已决按 outcome 归类（未知不臆断成功）。 */
-export function resolveCardTone(card: { pending?: boolean; outcome?: string }): CardTone {
-  if (card.pending === true) return 'pending';
-  const outcome = String(card.outcome ?? '').trim().toUpperCase();
-  if (outcome === 'APPROVED' || outcome === 'SUCCEEDED' || outcome === 'ANSWERED') return 'approved';
-  if (outcome === 'REJECTED' || outcome === 'FAILED' || outcome === 'TIMED_OUT') return 'rejected';
-  return 'unknown';
-}
-
-/** 状态小圆点。 */
-export function cardDotClass(tone: CardTone): string {
-  switch (tone) {
-    case 'approved':
-      return 'bg-lx-success';
-    case 'rejected':
-      return 'bg-lx-danger';
-    case 'pending':
-      // 与 subItemStatusDotClass 的 running/suspended 同一套语义：等待决策 = 琥珀脉冲。
-      // 曾经这里用 bg-lx-surface，同屏出现两种「进行中」色点，用户读不出哪个还在等。
-      return 'bg-lx-warning lx-live-dot';
-    default:
-      return 'bg-lx-surface-active';
-  }
-}
-
 /**
  * 状态徽标 / 已决横幅（胶囊或整行提示）的背景+文字+边框。
  *

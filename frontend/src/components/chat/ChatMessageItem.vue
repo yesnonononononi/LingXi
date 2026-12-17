@@ -68,7 +68,10 @@
               :is-dark="isDark"
               :opening="openingAttachmentId === attachment.id"
               :error="attachmentOpenError?.id === attachment.id ? attachmentOpenError.message : undefined"
+              :menu-enabled="attachmentMenuEnabled"
               @open="handleOpenAttachment"
+              @preview="handlePreviewAttachment"
+              @reveal-local-file="handleRevealAttachment"
             />
           </div>
           <!-- 正文按类型分派：纯文本 / 代码行评论占位标签 / 长文本与文档卡片 -->
@@ -355,7 +358,9 @@ import PastedDocumentPreviewModal from './PastedDocumentPreviewModal.vue';
 import UserLineReviewSet from './UserLineReviewSet.vue';
 import type {PastedDocument} from '../../utils/pastedDocument';
 import {parseUserMessageParts} from '../../utils/userMessageParts';
-import {openSessionAttachment} from '../../utils/openSessionAttachment';
+import {openSessionAttachment, resolveSessionAttachmentFile} from '../../utils/openSessionAttachment';
+import {isElectron, revealFileInFolder} from '../../utils/platform';
+import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import {splitMessageAttachments} from '../../utils/messageAttachment';
 import {sessionAttachmentUrl} from '../../services/draft';
 import {mediaUrl} from '../../utils/apiToken';
@@ -430,6 +435,11 @@ const userImageUrls = computed(() => {
 });
 const openingAttachmentId = ref<string | null>(null);
 const attachmentOpenError = ref<{ id: string; message: string } | null>(null);
+/** 右键菜单只在桌面端可用：临时副本、文件管理器与预览框都是主进程能力。 */
+const attachmentMenuEnabled = isElectron();
+/** 右侧预览的注入通道；由 ChatView 提供，独立挂载时没有。 */
+const openFilePreview = inject(FILE_PREVIEW_KEY, null);
+
 const handleOpenAttachment = async (attachment: MessageAttachment): Promise<void> => {
   if (openingAttachmentId.value) return;
   openingAttachmentId.value = attachment.id;
@@ -448,6 +458,51 @@ const handleOpenAttachment = async (attachment: MessageAttachment): Promise<void
     if (openingAttachmentId.value === attachment.id) {
       openingAttachmentId.value = null;
     }
+  }
+};
+
+/**
+ * 把会话附件落到本机临时目录，返回可交给文件管理器与预览框的绝对路径。
+ *
+ * <p>附件元数据里没有绝对路径（原件在后端数据目录，前端从不持有），主进程写下的临时副本是渲染层
+ * 唯一的本机文件。落盘失败沿用卡片下方那条错误提示，与点开失败同一个出口。</p>
+ */
+const materializeAttachment = async (attachment: MessageAttachment): Promise<string | null> => {
+  if (openingAttachmentId.value) return null;
+  openingAttachmentId.value = attachment.id;
+  attachmentOpenError.value = null;
+  try {
+    const result = await resolveSessionAttachmentFile({
+      sessionId: props.sessionId,
+      attachmentId: attachment.id,
+      name: attachment.name,
+      extension: attachment.extension,
+    });
+    if (!result.ok) {
+      attachmentOpenError.value = { id: attachment.id, message: result.error };
+      return null;
+    }
+    return result.path;
+  } finally {
+    if (openingAttachmentId.value === attachment.id) {
+      openingAttachmentId.value = null;
+    }
+  }
+};
+
+/** 右键「预览」：唤起右侧预览框读那份本机副本。 */
+const handlePreviewAttachment = async (attachment: MessageAttachment): Promise<void> => {
+  const path = await materializeAttachment(attachment);
+  if (path) {
+    openFilePreview?.({path});
+  }
+};
+
+/** 右键「在文件管理器中打开」：定位那份本机副本（文件名仍是用户上传时的名字）。 */
+const handleRevealAttachment = async (attachment: MessageAttachment): Promise<void> => {
+  const path = await materializeAttachment(attachment);
+  if (path) {
+    void revealFileInFolder(path);
   }
 };
 /**

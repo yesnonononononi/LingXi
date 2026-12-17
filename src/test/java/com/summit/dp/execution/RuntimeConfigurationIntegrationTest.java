@@ -45,6 +45,7 @@ import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
+import com.summit.dp.workflow.application.chat.SubSessionTurnRecorder;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
@@ -348,7 +349,7 @@ class RuntimeConfigurationIntegrationTest {
         ChatTurnService turns = mock(ChatTurnService.class);
         ConversationTranscriptService transcript = mock(ConversationTranscriptService.class);
         AgentRequest request = AgentRequest.builder().executionId("101").modelConfigSpec(pinned).build();
-        new DelegationRecorder(turns, transcript, configurations).record(201L,
+        new DelegationRecorder(new SubSessionTurnRecorder(turns, transcript, configurations)).record(201L,
                 ToolExecution.builder().eventMetaData(Map.of()).build(), request, 202L, "202", null, "任务");
         // 业务侧不记录提供方名：请求里只有协议与端点，元数据留空。
         verify(turns).acceptTurn(202L, 201L, null, 101L, TurnAcceptSnapshot.plain(TurnModelSnapshot.of("model", null, null)));

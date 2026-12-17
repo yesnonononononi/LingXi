@@ -4,7 +4,7 @@ import type {GroupedPromptCardEntry, PromptCardEntry} from '../../utils/promptCa
 import {groupChoiceQuestions, isPendingCardEntry} from '../../utils/promptCardGroups';
 import type {PromptCardData, ToolCallTrace} from '../../types/chat';
 import {INTERACTION_CARD_SLOTS_KEY} from '../../types/interactionCardSlots';
-import {cardDotClass, cardKindIconPath, resolveCardTone} from '../../utils/cardUi';
+import {cardKindIconPath} from '../../utils/cardUi';
 import {resolveCardStatusLabel} from '../../utils/toolCallCard';
 import {t} from '../../i18n';
 import PromptCard from './PromptCard.vue';
@@ -110,7 +110,6 @@ const expectedChoiceCounts = computed(() => {
               @click="expandedEntries[entry.id] = !expandedEntries[entry.id]"
             >
               <svg class="h-3 w-3 shrink-0 transition-transform" :class="entry.card.pending || expandedEntries[entry.id] ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7" /></svg>
-              <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="cardDotClass(resolveCardTone(entry.card))"></span>
               <span class="min-w-0 flex-1 truncate">{{ entry.card.intention || entry.card.command || entry.card.path || entry.card.title || groupTitle }}</span>
               <span class="shrink-0 text-lx-fs-sm">{{ resolveCardStatusLabel(entry.card) }}</span>
             </button>
@@ -152,7 +151,6 @@ const expectedChoiceCounts = computed(() => {
             @click="expandedEntries[entry.id] = !expandedEntries[entry.id]"
           >
             <svg class="h-3 w-3 shrink-0 transition-transform" :class="entry.card.pending || expandedEntries[entry.id] ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7" /></svg>
-            <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="cardDotClass(resolveCardTone(entry.card))"></span>
             <span class="min-w-0 flex-1 truncate">{{ isApprovalKind ? (entry.card.intention || entry.card.command || entry.card.path || entry.card.title || groupTitle) : (entry.card.title || entry.card.content || groupTitle) }}</span>
             <span class="shrink-0 text-lx-fs-sm">{{ resolveCardStatusLabel(entry.card) }}</span>
           </button>

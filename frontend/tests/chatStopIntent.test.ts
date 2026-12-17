@@ -55,7 +55,7 @@ const tick = () => new Promise<void>(r => setImmediate(r));
 const settle = async (rounds = 12) => { for (let i = 0; i < rounds; i++) await tick(); };
 
 const mkSession = (): Ref<ChatSession> => ref<ChatSession>({
-  id: ROOT, title: '会话', createdAt: 0, updatedAt: 0, modelId: '', activeTools: [],
+  id: ROOT, title: '会话', createdAt: 0, lastActivityAt: 0, modelId: '', activeTools: [],
   messages: [], runStatus: 'IDLE',
 } as ChatSession);
 

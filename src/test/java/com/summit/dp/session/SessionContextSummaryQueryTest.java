@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.dp.execution.ExecutionRepositoryTestFactory;
+import com.summit.dp.session.application.port.SessionContextInflightStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.SessionContext;
 import com.summit.dp.session.infrastructure.context.LocalSessionContextFileStore;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 /**
  * 「替换正文前不读旧正文」的真库守卫。
@@ -59,7 +61,8 @@ class SessionContextSummaryQueryTest {
         mapper = sql.getMapper(SessionContextMapper.class);
         repository = new SessionContextRepositoryImpl(mapper);
         service = new ModelContextService(repository,
-                new LocalSessionContextFileStore(dataDir.toString(), objectMapper), ExecutionRepositoryTestFactory.noTransactions());
+                new LocalSessionContextFileStore(dataDir.toString(), objectMapper),
+                ExecutionRepositoryTestFactory.noTransactions(), mock(SessionContextInflightStore.class));
     }
 
     @AfterEach

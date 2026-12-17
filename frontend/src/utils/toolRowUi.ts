@@ -108,23 +108,33 @@ export function resolveToolRowDiff(
 }
 
 /**
- * 工具执行状态 → 指示灯样式。
+ * 工具执行状态 → 文字标签。
+ *
+ * <p>成功态不挂任何标记（那是常态），只有需要用户注意的非成功态才返回标签，模板不渲染 null。</p>
  *
  * <p>契约 §2.3：`pending`（挂起待人工决策）与 `unknown`（状态未知）**不得**显示为成功或失败。</p>
  *
  * @param status 工具状态
  */
-export function toolStatusDotClass(status?: string): string {
+export interface ToolStatusText {
+  /** 展示文案 */
+  label: string;
+  /** 语义色文字类 */
+  toneClass: string;
+}
+
+export function toolStatusText(status?: string): ToolStatusText | null {
   switch (status) {
     case 'calling':
+      return {label: t('chat.message.toolStatus.calling'), toneClass: 'text-lx-warning'};
     case 'pending':
-      return 'bg-lx-warning lx-live-dot';
+      return {label: t('chat.message.toolStatus.pending'), toneClass: 'text-lx-warning'};
     case 'failed':
-      return 'bg-lx-danger';
+      return {label: t('chat.message.toolStatus.failed'), toneClass: 'text-lx-danger'};
     case 'unknown':
-      return 'bg-lx-surface-active';
+      return {label: t('chat.message.toolStatus.unknown'), toneClass: 'text-lx-muted'};
     default:
-      return 'bg-lx-success';
+      return null;
   }
 }
 
@@ -167,7 +177,7 @@ export function canExpandToolRow(toolName?: string, status?: string): boolean {
 /**
  * 头部行的交互样式：能展开时才是按钮，读文件这类没有详情的行不该有「可点」的视觉暗示。
  *
- * <p>样式集中在此的理由同 {@link toolStatusDotClass}：模板里只保留一次类绑定，避免分支散落。</p>
+ * <p>样式集中在此的理由同 {@link toolStatusText}：模板里只保留一次类绑定，避免分支散落。</p>
  */
 export function toolRowHeaderClass(tool: ToolCallTrace, dark: boolean): string[] {
   const base = dark ? 'text-lx-secondary' : 'text-lx-tertiary';

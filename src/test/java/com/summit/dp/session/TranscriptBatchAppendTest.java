@@ -54,7 +54,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
 /**
- * 转录批量写入的真实 SQL 守卫：一轮 30 工具 = 1 条 INSERT + 1 条 UPDATE。
+ * 转录批量写入的真实 SQL 守卫：一轮 30 工具 = 1 条 INSERT + 1 条 UPDATE（+ 1 条会话活动时间更新）。
  *
  * <p><b>为什么断言语句条数而不只断言「方法被调用」</b>：改造的收益就是往返次数。
  * 把批量改回逐行循环时，「方法被调用」类的断言照样绿，只有语句条数会变红。</p>
@@ -124,14 +124,17 @@ class TranscriptBatchAppendTest {
     }
 
     @Test
-    @DisplayName("一次 append 30 消息 + 30 锚点：INSERT 1 条、UPDATE 1 条，ID 不丢不重排")
+    @DisplayName("一次 append 30 消息 + 30 锚点：INSERT 1 条、UPDATE 1 条、活动时间 1 条，ID 不丢不重排")
     void appendRoundIssuesOneInsertAndOneBind() {
         appendRound();
 
         List<String> inserts = statements("insert into session_message");
         List<String> binds = statements("update tool_call");
+        List<String> activity = statements("update session set last_activity_time");
         assertEquals(1, inserts.size(), "消息必须一次批量插入，实际: " + capture.updates());
         assertEquals(1, binds.size(), "锚点必须一次批量绑定，实际: " + capture.updates());
+        assertEquals(1, activity.size(),
+                "最后活动时间必须与批量插入同频（一次落库一条，不是每行一条），实际: " + capture.updates());
 
         List<SessionMessage> stored = messageRepository.findByTurnIds(sessionId, List.of(TURN_ID));
         assertEquals(TOOL_COUNT + 1, stored.size(), "1 条 AI + 30 条 TOOL 必须整批落库");

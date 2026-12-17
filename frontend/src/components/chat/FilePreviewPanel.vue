@@ -21,9 +21,9 @@ import type {
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {askAi} from '../../composables/useAskAi';
 import {useSidePanelWidthGuard} from '../../composables/useSidePanelWidthGuard';
-import {getApiBaseUrl} from '../../utils/apiConfig';
+import {resolveBackendOrigin} from '../../utils/apiConfig';
 import {authFetch} from '../../utils/apiToken';
-import {mergeFullFileDiff, type MergedDiffLine} from '../../utils/fileDiff';
+import {mergeDiffOnly, mergeFullFileDiff, type MergedDiffLine} from '../../utils/fileDiff';
 import {buildNearbyContext} from '../../utils/codeContext';
 import type {FileDiffContext, FileDiffView} from '../../utils/filePreviewDiffView';
 import {
@@ -454,7 +454,13 @@ onBeforeUnmount(() => {
 
 /** 当前标签是否带着「某次编辑」的上下文（由编辑工具行或产物清单打开时才有）。 */
 const editRef = computed(() => active.value?.request.edit);
-const hasEdit = computed(() => !!editRef.value && isFileMode.value);
+/**
+ * 当前标签是否带着「某次编辑」的上下文（由编辑工具行或产物清单打开时才有）。
+ *
+ * <p>图片标签即便带着编辑定位也不进差异视图：差异是文本概念，对着图片点「本次改动」只会拿到
+ * 一片空白。图片的改动仍然随本轮清单出现在对话里，这里只保证点开它看到的是这张图本身。</p>
+ */
+const hasEdit = computed(() => !!editRef.value && isFileMode.value && !activeImage.value);
 
 /** 单档差异的加载状态：三档各自记账，切回来不重复请求。 */
 interface DiffState {
@@ -548,9 +554,16 @@ const openReviewFile = (file: FilePreviewReviewFile): void => {
   });
 };
 
-/** 全文与差异合并后的逐行结果；没有全文时不渲染，避免出现「只有 diff 没有文件」的错位视图。 */
-const mergedLines = computed<MergedDiffLine[]>(() =>
-  activeText.value ? mergeFullFileDiff(activeText.value.content, currentDiff.value.text) : []);
+/**
+ * 逐行差异结果：有当前全文就合并（完整文件 + 改动行嵌入）；拿不到全文时按记录里的差异本身渲染。
+ *
+ * <p>文件已不在磁盘上（本轮删掉的、事后被别处删掉的）时主进程只会回一句「不存在」，但那不是
+ * 空面板的理由 —— 记录里还有这次改了什么，照它画出来。</p>
+ */
+const mergedLines = computed<MergedDiffLine[]>(() => {
+  const text = activeText.value;
+  return text ? mergeFullFileDiff(text.content, currentDiff.value.text) : mergeDiffOnly(currentDiff.value.text);
+});
 
 const codeLanguage = computed<string>(() => resolveCodeLang(active.value?.name ?? ''));
 
@@ -614,7 +627,7 @@ const refreshDiffHighlight = async (): Promise<void> => {
 
 watch([mergedLines, codeLanguage, () => props.isDark], () => void refreshDiffHighlight(), {immediate: true});
 
-const apiBase = (): string => getApiBaseUrl() || window.location.origin;
+const apiBase = (): string => resolveBackendOrigin();
 
 /**
  * 按档位拉取差异：只在需要时请求，每档一次。
@@ -1210,7 +1223,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
               <div class="diff-preview">
                 <LxSkeleton v-if="currentDiff.loading" variant="code" :rows="10" :label="t('filePreview.diffLoading')" class="px-4 py-3" />
                 <div v-else-if="currentDiff.error" class="preview-placeholder">{{ currentDiff.error }}</div>
-                <div v-else-if="!active.data" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
+                <div v-else-if="!mergedLines.length" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
                 <div v-else class="diff-lines">
                   <div v-for="(line, index) in mergedLines" :key="index" class="diff-line" :class="`is-${line.kind}`">
                     <span class="diff-no">{{ line.lineNumber ?? '' }}</span>
@@ -1241,7 +1254,10 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
                   data-testid="file-preview-review-row"
                   @click="openReviewFile(file)"
                 >
-                  <span class="diff-review-name">{{ file.name }}</span>
+                  <span class="diff-review-name">
+                    <span class="diff-review-name-text">{{ file.name }}</span>
+                    <span v-if="file.deleted" class="diff-review-chip" data-testid="file-preview-review-deleted">{{ t('turnFileChanges.deleted') }}</span>
+                  </span>
                   <span class="diff-review-file-stat">
                     <span class="is-add">+{{ file.plusLines }}</span>
                     <span class="is-del">-{{ file.minusLines }}</span>
@@ -1647,7 +1663,18 @@ button:disabled { opacity: .4; cursor: default; }
 }
 .diff-review-file:hover { background: var(--file-tab); }
 .diff-review-file.is-active { background: var(--file-line); color: var(--file-ink-hover); font-weight: 600; }
-.diff-review-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff-review-name { grid-area: name; display: flex; align-items: center; gap: 5px; min-width: 0; }
+.diff-review-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 与对话里改动清单的「已删除」同源同义：只标示文件已不在磁盘上，不承载交互。 */
+.diff-review-chip {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: var(--lx-font-size-xs, 11.5px);
+  font-weight: 400;
+  color: var(--file-muted);
+  background: var(--file-line);
+}
 .diff-review-file-stat { grid-area: stat; font-size: var(--lx-font-size-xs, 11.5px); }
 .diff-review-dir {
   grid-area: dir;

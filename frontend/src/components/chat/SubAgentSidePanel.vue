@@ -297,14 +297,6 @@ defineExpose({
         </div>
       </div>
 
-      <!-- 状态与用量指标栏 -->
-      <div :class="['px-4 py-2 border-b text-lx-fs-sm flex items-center justify-between gap-2 select-none shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/60 text-lx-faint' : 'border-lx-border-faint bg-lx-canvas-subtle/60 text-lx-muted']">
-        <span class="flex items-center gap-1.5">
-          <span class="w-1.5 h-1.5 rounded-full" :class="activeItem.status === 'running' ? 'bg-lx-warning animate-ping' : activeItem.status === 'completed' ? 'bg-lx-success' : 'bg-lx-surface-active'"></span>
-          <span>{{ statusLabel(activeItem.status) }}</span>
-        </span>
-      </div>
-
         <SessionConnectionNotice :state="streamHealthState" @reconnect="emit('reconnect')" />
 
       <!-- 子会话消息轨迹正文 (使用与主消息列表完全一致的公共渲染组件) -->
@@ -397,10 +389,10 @@ defineExpose({
               </span>
             </div>
 
-            <!-- 状态标签指示灯 -->
+            <!-- 状态标签 -->
             <span
               :class="[
-                'px-1.5 py-0.5 rounded-full text-lx-fs-xs font-medium flex items-center gap-1 shrink-0',
+                'px-1.5 py-0.5 rounded-full text-lx-fs-xs font-medium shrink-0',
                 (it.status === 'idle' || it.status === 'unknown') ? (isDark ? 'bg-lx-surface-active/15 text-lx-muted border border-lx-border-strong/30' : 'bg-lx-canvas-subtle text-lx-faint border border-lx-border') :
                 it.status === 'running' ? (isDark ? 'bg-lx-warning/15 text-lx-warning border border-lx-warning/30' : 'bg-lx-warning-soft text-lx-warning border border-lx-warning-soft') :
                 it.status === 'suspended' ? (isDark ? 'bg-lx-accent/15 text-lx-accent border border-lx-accent/30' : 'bg-lx-accent-soft text-lx-accent border border-lx-accent-soft') :
@@ -408,15 +400,6 @@ defineExpose({
                 (isDark ? 'bg-lx-success/15 text-lx-success border border-lx-success/30' : 'bg-lx-success-soft text-lx-success border border-lx-success-soft')
               ]"
             >
-              <span
-                :class="[
-                  'w-1.5 h-1.5 rounded-full',
-                  (it.status === 'idle' || it.status === 'unknown') ? 'bg-lx-surface-active' :
-                  it.status === 'running' ? 'bg-lx-warning animate-ping' :
-                  it.status === 'suspended' ? 'bg-lx-accent' :
-                  (it.status === 'failed' || it.status === 'cancelled') ? 'bg-lx-danger' : 'bg-lx-success'
-                ]"
-              ></span>
               <span>{{ statusLabel(it.status) }}</span>
             </span>
           </div>

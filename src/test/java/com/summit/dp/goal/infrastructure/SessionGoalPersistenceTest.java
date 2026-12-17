@@ -1,6 +1,5 @@
 package com.summit.dp.goal.infrastructure;
 
-import com.summit.dp.goal.domain.model.GoalAcceptKind;
 import com.summit.dp.goal.domain.model.GoalStatus;
 import com.summit.dp.goal.domain.model.SessionGoal;
 import com.summit.dp.goal.domain.repository.SessionGoalRepository;
@@ -41,12 +40,11 @@ class SessionGoalPersistenceTest {
     @Test
     @DisplayName("按会话写入后可读回；达成后 last_gap 必须落成 NULL")
     void achievedGoalClearsLastGapInDatabase() {
-        SessionGoal goal = SessionGoal.create(100L, 9001L, "把测试补到全绿",
-                GoalAcceptKind.COMMAND, "mvn -o test", Instant.now());
+        SessionGoal goal = SessionGoal.create(100L, 9001L, "把测试补到全绿", Instant.now());
         repository.save(goal);
 
         SessionGoal saved = repository.findBySessionId(9001L).orElseThrow();
-        assertEquals("mvn -o test", saved.getAcceptCommand());
+        assertEquals("把测试补到全绿", saved.getGoalText());
         assertEquals(GoalStatus.ACTIVE, saved.getStatus());
 
         saved.recordFailure("编译失败：找不到符号 A");
@@ -67,11 +65,9 @@ class SessionGoalPersistenceTest {
     @Test
     @DisplayName("同一会话只能有一行：覆盖写走 updateById，不会长出第二行")
     void resettingsAGoalKeepsASingleRow() {
-        repository.save(SessionGoal.create(100L, 9002L, "旧目标",
-                GoalAcceptKind.MANUAL, null, Instant.now()));
+        repository.save(SessionGoal.create(100L, 9002L, "旧目标", Instant.now()));
 
-        SessionGoal replaced = SessionGoal.create(100L, 9002L, "新目标",
-                GoalAcceptKind.COMMAND, "mvn -o test", Instant.now());
+        SessionGoal replaced = SessionGoal.create(100L, 9002L, "新目标", Instant.now());
         repository.updateById(replaced);
 
         SessionGoal current = repository.findBySessionId(9002L).orElseThrow();

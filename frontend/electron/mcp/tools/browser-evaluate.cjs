@@ -11,7 +11,7 @@ const {TOOL_ERROR, toolError} = require('../errors.cjs');
 module.exports = {
   name: 'browser_evaluate',
   method: 'evaluate',
-  description: 'Evaluate a JavaScript expression in the built-in browser page and return its JSON-serialized result (useful for inspecting computed styles, DOM state, or app store).',
+  description: 'Evaluate a JavaScript expression in the built-in browser page and return its JSON-serialized result (useful for inspecting computed styles, DOM state, or app store). Collect every field you need in one expression: each call costs a full model turn, so do not chain several small evaluates or follow them with browser_query.',
   inputSchema: {
     type: 'object',
     properties: {

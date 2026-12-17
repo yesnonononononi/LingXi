@@ -9,8 +9,12 @@ import com.summit.core.tool.ToolExecution;
 import com.summit.dp.workflow.infrastructure.tools.arguments.DeleteFileRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ReadFileRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.SearchFilesRequest;
+import com.summit.dp.workflow.infrastructure.tools.file.FileEditRecorder;
 import com.summit.dp.workflow.infrastructure.tools.file.delete.DeleteFileToolExecutor;
+import com.summit.dp.workflow.infrastructure.tools.file.edit.EditDiffer;
 import com.summit.dp.workflow.infrastructure.tools.file.read.ReadFileToolExecutor;
+import com.summit.dp.workflow.infrastructure.tools.file.record.DefaultFileRecordManager;
+import com.summit.dp.workflow.infrastructure.tools.file.record.InMemoryFileRecordStore;
 import com.summit.dp.workflow.infrastructure.tools.file.search.SearchFilesToolExecutor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,6 +30,8 @@ import static org.mockito.Mockito.*;
 /** 文件工具的契约：行号与行参同一口径、二进制快速失败、检索可裁剪、删除不越界。 */
 class FileToolContractTest {
     private final ObjectMapper mapper = new ObjectMapper();
+    private final FileEditRecorder recorder =
+            new FileEditRecorder(new EditDiffer(), new DefaultFileRecordManager(new InMemoryFileRecordStore()));
     @TempDir Path root;
 
     @Test void readFileNumbersLinesOneBasedAndHonoursTheRange() throws Exception {
@@ -163,8 +169,9 @@ class FileToolContractTest {
     }
 
     private ToolExecuteResult delete(DeleteFileRequest request) throws Exception {
-        return new DeleteFileToolExecutor(mapper).execute(ToolExecution.builder()
-                .workspace(workspace()).args(mapper.writeValueAsString(request)).build());
+        return new DeleteFileToolExecutor(mapper, recorder).execute(ToolExecution.builder()
+                .workspace(workspace()).executionId("delete-contract-test").turnId("turn")
+                .args(mapper.writeValueAsString(request)).build());
     }
 
     /** 边界判定按真实几何实现：stub 成常量会让越界用例假绿。 */

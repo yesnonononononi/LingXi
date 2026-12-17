@@ -2,7 +2,7 @@ import { t } from '../i18n';
 import { parseTimestamp } from './time';
 
 /**
- * 侧栏会话行的「多久没动过」文案（相对 {@code session.updatedAt}）。
+ * 侧栏会话行的「多久没动过」文案（相对 {@code session.lastActivityAt}）。
  *
  * <p>收敛原因：亮色自绘行与暗色 {@code BranchedMenu} 行是两条渲染路径，分档规则写在两边
  * 必然分叉；这里给出唯一实现，两个入口只负责摆放。</p>
@@ -14,7 +14,7 @@ import { parseTimestamp } from './time';
  * <p><b>按毫秒差算，不按日历天差</b>：侧栏要的是相对时长，昨晚 23:50 的会话在今早 01:00 应显示
  * 「1小时」而不是「1天」；按日历天切档会让同一段时长在零点前后给出两个答案。</p>
  *
- * @param value 会话更新时间（ISO 字符串或毫秒时间戳）
+ * @param value 会话最后活动时间（ISO 字符串或毫秒时间戳）
  * @param now   当前时间，便于单测固定时钟；缺省取系统时间
  * @returns 展示文案；时间缺失、解析不出、或距今不足一分钟时返回 null（展示层不渲染该标签）
  */

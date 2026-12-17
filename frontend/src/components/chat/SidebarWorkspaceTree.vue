@@ -140,21 +140,33 @@ const {isBranchExpanded, setBranchExpanded, toggleBranch} = useSessionBranchExpa
   activeSessionId,
   activeSubSessionId: activeSubSessionIdOf
 });
+
+
+const handleToggleChild = (value: string, open: boolean): void => setBranchExpanded(value, open);
+
 /** 当前批量作用域在 BranchedMenu 里的语义键（`ws-<id>`）；未进入批量模式为 null。 */
 const branchBatchScopeKey = computed<string | null>(() =>
   props.batchWorkspaceId === null ? null : `ws-${props.batchWorkspaceId}`
 );
 
+const decorateChild = (child: BranchedMenuChild, inBatchScope: boolean): BranchedMenuChild => {
+  return {
+    ...child,
+    expanded: isBranchExpanded(child.value),
+    icon: inBatchScope ? undefined : child.icon,
+  };
+};
+
 const branchedMenuItems = computed(() => props.branchedMenuItems.map(group => {
   const inBatchScope = isBatchMode.value && group.value === branchBatchScopeKey.value;
   return {...group,
     children: group.children
-      // 批量作用域只留可勾选的行：子会话与「展开显示」伪条目都不参与勾选，
-      // 留着会出现「点下去没反应」的行（子会话删除会连整棵树带走，绝不能勾）。
+      // 只剔除子会话与「展开显示」伪条目，避免出现「点下去没反应」的行
+      // （子会话删除会连整棵树带走，绝不能勾）。
       ?.filter(child => !inBatchScope || (!child.ownerSessionId && !child.value.startsWith('more-')))
       // 图标位让给 checkbox：这就是「会话项左边的 svg 变成 checkbox」在暗色分支的落法，
       // 不必给 BranchedMenu 加新插槽（它是通用组件，为一个业务场景扩契约不划算）。
-      .map(child => ({...child, expanded: isBranchExpanded(child.value), icon: inBatchScope ? undefined : child.icon})),
+      .map(child => decorateChild(child, inBatchScope)),
   };
 }));
 const branchedOpenIndices = computed(() => props.branchedOpenIndices);
@@ -377,7 +389,7 @@ const emit = emitShim as TreeEmitShim;
             className="w-full"
             @select="handleItemSelect"
             @toggle="handleBranchedToggle"
-            @toggleChild="setBranchExpanded"
+            @toggleChild="handleToggleChild"
           >
             <!-- Header Prefix: 批量组头勾选（作用域内）+ 文件夹图标 -->
             <template #header-prefix="{ item }">
@@ -511,8 +523,12 @@ const emit = emitShim as TreeEmitShim;
               </div>
             </template>
 
-            <!-- Item Actions: 状态点、置顶标识、距今天数、⋯ 菜单 -->
+            <!-- Item Actions: 分组计数、状态点、置顶标识、距今天数、⋯ 菜单 -->
             <template #item-actions="{ item }">
+              <span
+                v-if="item.isGroup && typeof item.badgeCount === 'number'"
+                class="px-1.5 text-lx-fs-xs font-mono text-lx-faint"
+              >{{ item.badgeCount }}</span>
               <SessionStateIndicator v-if="item.raw" :session="item.raw" :active="String(item.raw.id) === (item.ownerSessionId ? activeSubSessionId : activeSessionId)" />
               <!--
                 置顶标识：静止态也要能看出置顶 —— 与亮色行同一口径，取消置顶走 ⋯ 菜单。

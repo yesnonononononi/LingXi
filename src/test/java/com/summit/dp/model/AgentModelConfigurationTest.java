@@ -1,105 +1,50 @@
 package com.summit.dp.model;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.conf.TextModelConfig;
-import com.summit.core.tool.ToolExecuteResult;
-import com.summit.core.tool.ToolExecution;
+import com.summit.core.model.ModelProtocol;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
-import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
-import com.summit.dp.model.domain.ModelNoFoundException;
+import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
-import com.summit.dp.workflow.application.chat.BusinessSystemPromptBuilder;
 import com.summit.dp.workflow.application.chat.RequestPreparer;
 import com.summit.dp.workflow.application.chat.RequestPreparerTestSupport;
-import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
-import com.summit.dp.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
-import com.summit.dp.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
-import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentRequestFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+/**
+ * 根链路的模型与思考强度解析：显式 modelId → 默认模型 → 报错；
+ * Agent 声明的档位压过全局设置，未声明时沿用全局设置。
+ */
 class AgentModelConfigurationTest {
     private final ModelService models = mock(ModelService.class);
     private final SettingsProvider settings = mock(SettingsProvider.class);
     private final AgentService agents = mock(AgentService.class);
-    private final CallSubAgentTool child = new CallSubAgentTool(new ObjectMapper(), agents, null,
-            new SubAgentRequestFactory(null, models, settings, null, new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of()),
-            null, null, new SubAgentToolScope(null), null, null);
-    /** 子模型解析已下沉到请求组装器，这里直接打它，避免再经工具入口绕行。 */
-    private final SubAgentRequestFactory childModels = new SubAgentRequestFactory(null, models, settings, null,
-            new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of());
 
-    @Test void unconfiguredChildFailsBeforeCreatingSessionOrInvokingModel() {
-        AgentVO agent = new AgentVO();
-        agent.setId(7L);
-        when(agents.findById(7L)).thenReturn(Result.success(agent));
-        ToolExecution execution = mock(ToolExecution.class);
-        when(execution.getArgs()).thenReturn("{\"agentId\":7,\"task\":\"work\",\"workDir\":\"/work\"}");
-        // 团队身份随 attributes 流动：等价于根请求携带 TEAM_ID=1（替代旧 ThreadLocal 绑定）。
-        when(execution.getAttributes()).thenReturn(Map.of(ExecutionAttributes.TEAM_ID, "1"));
-        ToolExecuteResult result = child.execute(execution);
-        assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("子 Agent 未配置模型"));
-        verifyNoInteractions(models, settings);
-    }
-
-    @Test void missingChildModelNeverFallsBackToSettings() {
-        ClientException error = assertThrows(ClientException.class,
-                () -> ReflectionTestUtils.invokeMethod(childModels, "resolveChildModel", (Object) null));
-        assertTrue(error.getMessage().contains("子 Agent 未配置模型"));
-        verifyNoInteractions(models, settings);
-    }
-
-    @Test void configuredChildUsesItsOwnIdAndRuntimeSettings() {
-        SettingsView selected = SettingsView.builder()
-                .modelId(99L).maxTokens(1234).reasoningEffort("high").teamSize(10).build();
-        TextModelConfig configured = config("child");
-        when(settings.current()).thenReturn(Optional.of(selected));
-        when(models.resolveRuntimeConfig(7L, selected)).thenReturn(new RuntimeModel(configured, false));
-        AgentVO agent = new AgentVO();
-        agent.setId(7L);
-        agent.setModelId(7L);
-        assertSame(configured, ((RuntimeModel) ReflectionTestUtils.invokeMethod(childModels, "resolveChildModel", agent)).config());
-        verify(models).resolveRuntimeConfig(7L, selected);
-        verifyNoMoreInteractions(models);
-    }
-
-    @Test void deletedChildPresetModelFailsWithActionableMessage() {
-        AgentVO agent = new AgentVO();
-        agent.setId(7L);
-        agent.setName("评审员");
-        agent.setModelId(7L);
-        when(settings.current()).thenReturn(Optional.empty());
-        when(models.resolveRuntimeConfig(7L, null)).thenThrow(new ModelNoFoundException());
-
-        ClientException error = assertThrows(ClientException.class,
-                () -> ReflectionTestUtils.invokeMethod(childModels, "resolveChildModel", agent));
-        assertTrue(error.getMessage().contains("已被删除"));
-        assertTrue(error.getMessage().contains("评审员"));
-    }
-
-    @Test void rootResolvesExplicitThenSettingsThenFails() {
-        RequestPreparer root = RequestPreparerTestSupport.builder()
+    private RequestPreparer rootPreparer() {
+        return RequestPreparerTestSupport.builder()
                 .modelService(models)
                 .settingsProvider(settings)
+                .agentService(agents)
                 .toolListProcessor(ToolListProcessorTestSupport.create())
                 .runtimeConfigurations(RuntimeConfigurationTestSupport.create())
                 .build();
+    }
+
+    @Test
+    void rootResolvesExplicitThenSettingsThenFails() {
+        RequestPreparer root = rootPreparer();
         SettingsView selected = SettingsView.builder()
                 .modelId(99L).maxTokens(1234).reasoningEffort("high").teamSize(10).build();
         TextModelConfig explicit = config("explicit");
@@ -107,17 +52,84 @@ class AgentModelConfigurationTest {
         when(models.resolveRuntimeConfig(7L, selected)).thenReturn(new RuntimeModel(explicit, false));
         when(models.resolveRuntimeConfig(99L, selected)).thenReturn(new RuntimeModel(fallback, false));
         // 显式 modelId 优先；未指定时回落单例设置（user_configs.model_id）。
-        assertSame(explicit, ((RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", 7L, selected)).config());
-        assertSame(fallback, ((RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", null, selected)).config());
+        assertSame(explicit, ((RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", 7L, selected, null)).config());
+        assertSame(fallback, ((RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", null, selected, null)).config());
         // 无显式、无设置：业务侧不再读 lingxi.agent.model.conf.*，直接报「未配置可用的模型连接」。
         SettingsView unconfigured = SettingsView.builder()
                 .maxTokens(1000).reasoningEffort("low").teamSize(10).build();
         ClientException error = assertThrows(ClientException.class,
-                () -> ReflectionTestUtils.invokeMethod(root, "rootModel", null, unconfigured));
+                () -> ReflectionTestUtils.invokeMethod(root, "rootModel", null, unconfigured, null));
         assertTrue(error.getMessage().contains("未配置可用的模型连接"));
+    }
+
+    @Test
+    void agentDeclaredEffortOverridesTheGlobalSettingOnRootRequests() {
+        RequestPreparer root = rootPreparer();
+        SettingsView selected = SettingsView.builder()
+                .modelId(99L).maxTokens(1234).reasoningEffort("high").teamSize(10).build();
+        when(models.resolveRuntimeConfig(99L, selected)).thenReturn(resolved(selected, "default"));
+        when(agents.findById(7L)).thenReturn(Result.success(agent(7L, "low")));
+
+        RuntimeModel model = (RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", null, selected, 7L);
+
+        assertEquals("low", model.textConfig().getReasoningEffort(),
+                "Agent 声明的档位必须压过全局设置，否则同一 Agent 在根执行与委派里下发两个档位");
+    }
+
+    @Test
+    void agentWithoutDeclaredEffortKeepsTheGlobalSetting() {
+        RequestPreparer root = rootPreparer();
+        SettingsView selected = SettingsView.builder()
+                .modelId(99L).maxTokens(1234).reasoningEffort("high").teamSize(10).build();
+        when(models.resolveRuntimeConfig(99L, selected)).thenReturn(resolved(selected, "default"));
+        when(agents.findById(7L)).thenReturn(Result.success(agent(7L, null)));
+
+        RuntimeModel model = (RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", null, selected, 7L);
+
+        assertEquals("high", model.textConfig().getReasoningEffort(), "Agent 未声明档位时全局设置仍是唯一来源");
+    }
+
+    @Test
+    void agentFollowingDefaultModelUsesTheSelectedDefault() {
+        RequestPreparer root = rootPreparer();
+        SettingsView selected = SettingsView.builder().modelId(99L).teamSize(10).build();
+        AgentVO followDefault = agent(7L, null);
+        followDefault.setModelId(null);
+        when(agents.findById(7L)).thenReturn(Result.success(followDefault));
+
+        assertEquals(99L, (Long) ReflectionTestUtils.invokeMethod(root, "requireAgentPresetModel", 7L, selected),
+                "未绑定模型 = 跟随默认模型，取设置里选中的那个");
+    }
+
+    @Test
+    void agentFollowingDefaultModelWithoutDefaultFailsWithActionableMessage() {
+        RequestPreparer root = rootPreparer();
+        SettingsView noDefault = SettingsView.builder().teamSize(10).build();
+        AgentVO followDefault = agent(7L, null);
+        followDefault.setModelId(null);
+        when(agents.findById(7L)).thenReturn(Result.success(followDefault));
+
+        ClientException error = assertThrows(ClientException.class,
+                () -> ReflectionTestUtils.invokeMethod(root, "requireAgentPresetModel", 7L, noDefault));
+        assertTrue(error.getMessage().contains("默认模型"), "缺默认模型时要说清缺什么：" + error.getMessage());
+    }
+
+    private static AgentVO agent(Long id, String reasoningEffort) {
+        AgentVO agent = new AgentVO();
+        agent.setId(id);
+        agent.setName("浏览器操控");
+        agent.setModelId(7L);
+        agent.setReasoningEffort(reasoningEffort);
+        return agent;
     }
 
     private TextModelConfig config(String name) {
         return TextModelConfig.builder().baseUrl("https://example.invalid").apiKey("test-key").modelName(name).build();
+    }
+
+    /** 与 ModelServiceImpl 同形：先按连接事实与设置装配出运行时模型（全局档位在这一步落下）。 */
+    private static RuntimeModel resolved(SettingsView settings, String modelName) {
+        return RuntimeModel.create(new RuntimeModel.Connection("https://example.invalid", "test-key", modelName,
+                ModelProtocol.OPENAI, ModelCapability.CHAT, false, true), settings, Duration.ofSeconds(30), null, null);
     }
 }

@@ -194,8 +194,20 @@ export interface RemoteBootstrapRequest {
   kind?: string;
 }
 
-export interface ElectronAPI {
+/**
+ * 一次重新握手的结论。
+ *
+ * <p>失败时 {@code code} 是机器可读原因（{@code IDENTITY_CHANGED} / {@code NOT_PAIRED} /
+ * {@code BACKEND_UNREACHABLE} …），渲染层据此给出可执行的提示，而不是笼统的 401。</p>
+ */
+export interface RemoteAuthRenewal {
+  token: string | null;
+  failure: { code: string; message: string } | null;
+}
 
+export interface ElectronAPI {
+  /** 当前档位的默认后端 origin（安装版 8088 / 开发版 8089），由主进程单点给出。 */
+  defaultBackendOrigin?: string;
   /** 选中的本地文件 → 磁盘绝对路径（Electron 32+ 已无 `File.path`）。 */
   pathForFile?: (file: File) => string;
   /**
@@ -204,8 +216,8 @@ export interface ElectronAPI {
    * <p>null 表示这台后端尚未接入或凭证已过期，不是「没有权限」。</p>
    */
   authToken?: (baseUrl: string) => Promise<string | null>;
-  /** 强制重新握手换一张凭证；未接入时抛错（code 为 NOT_PAIRED / IDENTITY_CHANGED 等）。 */
-  renewRemoteToken?: (baseUrl: string) => Promise<string | null>;
+  /** 强制重新握手换一张凭证；失败原因（NOT_PAIRED / IDENTITY_CHANGED 等）随结果回传。 */
+  renewRemoteToken?: (baseUrl: string) => Promise<RemoteAuthRenewal>;
   /** 已知后端清单。 */
   listRemoteBackends?: () => Promise<RemoteBackendEntry[]>;
   /** 用一次性接入码接入一台后端。 */
@@ -233,10 +245,14 @@ export interface ElectronAPI {
   readWorkspaceImage?: (request: MentionFileReadRequest) => Promise<NativeFileResult<WorkspaceImageReadResult>>;
   /** 拉取会话文件附件并用系统默认程序打开（非安全扩展名降级到文件管理器定位）。 */
   openSessionAttachment?: (request: SessionAttachmentOpenRequest) => Promise<NativeFileResult<SessionAttachmentOpenResult>>;
+  /** 只把会话文件附件落到本机临时目录并返回绝对路径，不调起任何系统程序。 */
+  materializeSessionAttachment?: (request: SessionAttachmentOpenRequest) => Promise<NativeFileResult<{ path: string }>>;
   /** 设计原型落盘：路径必须是工作区内 `.lingxi/design/*.html`。 */
   writeDesignDocument?: (request: DesignDocumentWriteRequest) => Promise<NativeFileResult<{ path: string; size: number }>>;
   onFileChanged?: (callback: (change: { watchId: string }) => void) => () => void;
   selectDirectory: () => Promise<string | null>;
+  /** 在文件管理器中打开用户级记忆目录（`~/.lingxi/memory`）；路径由主进程自己拼。Web 端为 undefined。 */
+  openMemoryDir?: () => Promise<{ ok: boolean; error?: string }>;
   /** 重启应用（仅桌面端；主进程会先停后端再重启）。Web 端为 undefined。 */
   relaunchApp?: () => Promise<boolean>;
   /** 退出应用（仅桌面端；主进程走 before-quit / will-quit 的统一收尾）。Web 端为 undefined。 */
@@ -879,6 +895,32 @@ export async function revealFileInFolder(path: string): Promise<boolean> {
     return result.ok;
   } catch (err) {
     console.error('在文件管理器中定位失败:', err);
+    return false;
+  }
+}
+
+/**
+ * 在文件管理器中打开用户级记忆目录（`~/.lingxi/memory`）。
+ *
+ * <p>目录由主进程按当前用户主目录自己拼，渲染层传不了路径；Web 端没有文件管理器，
+ * 直接视为不可用。</p>
+ *
+ * @returns 是否真的把目录打开；失败已打日志，调用方只需给出提示
+ */
+export async function openUserMemoryDir(): Promise<boolean> {
+  const bridge = isElectron() ? window.electronAPI?.openMemoryDir : undefined;
+  if (!bridge) {
+    console.error('当前环境不支持打开记忆目录');
+    return false;
+  }
+  try {
+    const result = await bridge();
+    if (!result.ok) {
+      console.error('打开记忆目录失败:', result.error);
+    }
+    return result.ok;
+  } catch (err) {
+    console.error('打开记忆目录失败:', err);
     return false;
   }
 }

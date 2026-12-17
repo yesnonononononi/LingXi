@@ -19,4 +19,8 @@ public class AgentVO {
     private String prompt;
     /** 状态: 1正常 0禁用 */
     private Integer status;
+    /** 思考强度（off/low/medium/high/xhigh/max）；空表示沿用全局设置 */
+    private String reasoningEffort;
+    /** 内置 Agent 的稳定主键；用户自建的为空。前端据此展示内置徒标并隐藏删除 */
+    private String builtinKey;
 }

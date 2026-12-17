@@ -2,10 +2,9 @@ package com.summit.dp.goal.application;
 
 import lombok.Data;
 
-/** 设定目标的入参；{@code acceptCommand} 为空表示手工验收。 */
+/** 设定目标的入参：目标归属会话与目标正文。 */
 @Data
 public class GoalCommand {
     private Long sessionId;
     private String goalText;
-    private String acceptCommand;
 }

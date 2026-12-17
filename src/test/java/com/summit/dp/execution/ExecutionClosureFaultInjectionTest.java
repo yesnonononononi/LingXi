@@ -322,7 +322,8 @@ class ExecutionClosureFaultInjectionTest {
                         task.run();
                         return true;
                     }
-                });
+                },
+                mock(com.summit.dp.workflow.application.lifecycle.InflightContextRecoveryService.class));
     }
 
     /** 真实卡片服务：走的是一次独立的收口事务，与生产同构。 */

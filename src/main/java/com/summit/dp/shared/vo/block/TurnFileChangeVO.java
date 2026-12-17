@@ -24,6 +24,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * @param diffAvailable 差异能否点开；<b>该文件本轮有可重放的记录就为 true</b>（不限最新轮次），
  *                      差异正文仍按需现取
  * @param rolledBack    该文件在这次执行里的末条记录是否已被按基线回填过（来自 {@code rolled_back_at}）
+ * @param deleted       汇总这一刻该路径已不是磁盘上的常规文件（被本轮或工具外删掉、挪走）；
+ *                      这一行仍然列在清单里，前端据此标「已删除」
  */
 public record TurnFileChangeVO(
         @JsonProperty("filePath") String filePath,
@@ -34,6 +36,7 @@ public record TurnFileChangeVO(
         @JsonProperty("executionId") String executionId,
         @JsonProperty("recordId") String recordId,
         @JsonProperty("diffAvailable") boolean diffAvailable,
-        @JsonProperty("rolledBack") boolean rolledBack
+        @JsonProperty("rolledBack") boolean rolledBack,
+        @JsonProperty("deleted") boolean deleted
 ) {
 }

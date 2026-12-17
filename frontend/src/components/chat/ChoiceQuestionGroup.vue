@@ -7,9 +7,7 @@ import {createLocalId} from '../../utils/ids';
 import {nextUnansweredIndex, resolveActiveChoiceId} from '../../utils/choiceNavigation';
 import {
   CARD_SHELL_CLASS,
-  cardDotClass,
-  cardKindIconPath,
-  resolveCardTone
+  cardKindIconPath
 } from '../../utils/cardUi';
 import {useI18n} from '../../i18n';
 import CardActionButton from './CardActionButton.vue';
@@ -97,10 +95,6 @@ const summary = computed(() => props.entries.length === 1
   ? buildCardSummary(props.entries[0]!.card)
   : t(settled.value ? 'chat.choice.completedSummary' : 'chat.choice.pendingSummary', { count: props.entries.length }));
 const showSummary = computed(() => folded.value || settled.value);
-const summaryTone = computed(() => {
-  const tones = props.entries.map(entry => resolveCardTone(entry.card));
-  return tones.every(tone => tone === tones[0]) ? (tones[0] ?? 'unknown') : 'unknown';
-});
 // 新一批提问到达必须露出作答入口：用户此前主动收起的卡片也得重新展开。
 watch(() => props.entries.map(entry => entry.card.toolCallId), (ids, previous) => {
   const previousIds = previous ?? [];
@@ -165,7 +159,6 @@ async function submit() {
       :class="isDark ? 'text-lx-tertiary hover:text-lx-primary-soft' : 'text-lx-tertiary hover:text-lx-primary'"
       data-testid="choice-summary-toggle" @click="folded = !folded">
       <svg class="h-3 w-3 shrink-0 transition-transform" :class="folded ? '' : 'rotate-90'" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7" /></svg>
-      <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="cardDotClass(summaryTone)"></span>
       <svg class="h-3.5 w-3.5 shrink-0 text-lx-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" :d="cardKindIconPath('CHOICE')" /></svg>
       <span class="truncate">{{ summary }}</span>
     </button>

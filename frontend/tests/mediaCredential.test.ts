@@ -10,7 +10,7 @@
 
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {loadApiToken, mediaUrl, resetApiToken} from '../src/utils/apiToken';
+import {loadApiToken, mediaUrl, peekAuthFailure, refreshApiToken, resetApiToken} from '../src/utils/apiToken';
 
 /** 造一个桌面端桥接：`authToken` 每次返回当前值，模拟主进程按需读盘。 */
 function stubBridge(initial: string): {set: (next: string) => void} {
@@ -53,4 +53,18 @@ test('MT-3 已有 access_token 的地址只替换不放第二个，其余查询�
   assert.equal((url.match(/access_token=/g) ?? []).length, 1, url);
   assert.match(url, /access_token=fresh/);
   assert.match(url, /size=2/, '其余查询参数必须保留');
+});
+
+test('MT-4 握手失败原因被保留：后端身份变化不会被吞成笼统 401', async () => {
+  (globalThis as unknown as {window: unknown}).window = {
+    electronAPI: {
+      authToken: async () => null,
+      renewRemoteToken: async () => ({token: null, failure: {code: 'IDENTITY_CHANGED', message: '后端身份已变化'}}),
+    },
+  };
+  resetApiToken();
+  assert.equal(await refreshApiToken(), false);
+  assert.equal(peekAuthFailure()?.code, 'IDENTITY_CHANGED');
+  resetApiToken();
+  assert.equal(peekAuthFailure(), null);
 });

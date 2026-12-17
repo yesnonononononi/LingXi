@@ -131,7 +131,7 @@ test('3. useChatHistory.reconcileSessionAfterStream：树对账不丢子会话�
       id: 'root-1',
       title: '会话',
       createdAt: 0,
-      updatedAt: 0,
+      lastActivityAt: 0,
       modelId: 'm',
       activeTools: [],
       messages: [],
@@ -221,7 +221,7 @@ function createDeferred<T>() {
 
 function createHarness() {
   setActivePinia(createPinia());
-  const sessions = ref<ChatSession[]>([{ id: 'root-1', title: '诊断会话', createdAt: 0, updatedAt: 0,
+  const sessions = ref<ChatSession[]>([{ id: 'root-1', title: '诊断会话', createdAt: 0, lastActivityAt: 0,
     modelId: '', activeTools: [], messages: [], runStatus: 'RUNNING',
     subSessions: [{ id: 'sub-1', name: '工程师', runStatus: 'RUNNING', messages: [] },
       { id: 'sub-2', name: '审查员', runStatus: 'RUNNING', messages: [] }] }]);

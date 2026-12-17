@@ -26,7 +26,11 @@ const [model, modifiers] = defineModel<string | number | null | undefined>({ def
 const props = withDefaults(defineProps<{
   /** 原生 input type；密码框这类动态类型直接传表达式（multiline 时忽略） */
   type?: string;
-  /** 多行：渲染 `<textarea>`，`rows` / `resize-*` 照常经属性转发 */
+  /**
+   * 多行：渲染 `<textarea>`，`rows` / `resize-*` 照常经属性转发。
+   * 原生 resize 手柄没有下限（Chrome 能拖到 15px 的细缝），这里统一兜一层 `min-h-9`（约一行字）
+   * —— 调用方传更大的 `min-h-*` 时以调用方为准；需要限制拖动方向就自己传 `resize-y` / `resize-none`。
+   */
   multiline?: boolean;
   /** field = 下沉底色的常规输入框；plain = 透明底，用于行内重命名 / 地址栏 / 菜单内搜索 */
   variant?: 'field' | 'plain';
@@ -116,7 +120,7 @@ const onCompositionEnd = (event: CompositionEvent): void => {
     :disabled="disabled"
     :readonly="readonly"
     :aria-label="label"
-    :class="['outline-none disabled:opacity-60 disabled:cursor-not-allowed', skinClass, alignClass]"
+    :class="['outline-none disabled:opacity-60 disabled:cursor-not-allowed', skinClass, alignClass, 'min-h-9']"
     @input="onInput"
     @compositionstart="onCompositionStart"
     @compositionend="onCompositionEnd"

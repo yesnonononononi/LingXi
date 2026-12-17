@@ -76,8 +76,10 @@ public class SessionServiceImpl implements SessionService {
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(sessions);
 
         return Result.success(sessions.stream()
-                .map(session -> toVO(session, states.get(session.getId()), null, null,
-                        pinned.getOrDefault(session.getId(), false))).toList());
+                .map(session -> toVO(session, new SessionViewContext(
+                        states.get(session.getId()), null, null,
+                        pinned.getOrDefault(session.getId(), false))))
+                .toList());
     }
 
     /**
@@ -280,8 +282,10 @@ public class SessionServiceImpl implements SessionService {
         // 列表只建根会话，但沿用同一个解析入口：查询口径一旦分叉，「哪里该继承」就会各写一遍。
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(sessions);
         return sessions.stream()
-                .map(session -> toVO(session, statesBySession.get(session.getId()), null,
-                        agentNames.get(session.getAgentId()), pinned.getOrDefault(session.getId(), false)))
+                .map(session -> toVO(session, new SessionViewContext(
+                        statesBySession.get(session.getId()), null,
+                        agentNames.get(session.getAgentId()),
+                        pinned.getOrDefault(session.getId(), false))))
                 .toList();
     }
 
@@ -294,18 +298,20 @@ public class SessionServiceImpl implements SessionService {
                 ? agentRepository.findById(session.getAgentId()).map(Agent::getName).orElse(null)
                 : null;
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(List.of(session));
-        return Result.success(toVO(session, executionQueryService.latestStatesBySession(List.of(id)).get(id), null,
-                agentName, pinned.getOrDefault(session.getId(), false)));
+        return Result.success(toVO(session, new SessionViewContext(
+                executionQueryService.latestStatesBySession(List.of(id)).get(id), null,
+                agentName, pinned.getOrDefault(session.getId(), false))));
     }
 
     @Override
     public Result<SessionMessagePageVO> messages(Long sessionId, String cursor, Integer size) {
         throwIf(sessionId == null, "会话ID不能为空");
 
-        // 先确认会话存在，再取一页消息。
+        // 先确认会话存在，再取一页消息。历史代际的持有者由聚合服务解析：普通会话取自身，
+        // 子会话取所属根会话；取不到根（工作流节点子会话挂在运行实例上）时退回会话自身。
         Session ownedSession = sessionAggregateService.requireOwned(sessionId);
-        Long rootId = ownedSession.isSubSession() ? ownedSession.getRootSessionId() : sessionId;
-        Long revision = sessionAggregateService.requireOwned(rootId).getHistoryRevision();
+        Session revisionOwner = sessionAggregateService.historyRevisionOwner(ownedSession);
+        Long revision = revisionOwner.getHistoryRevision();
 
         CursorResult<SessionMessage> slice = sessionAggregateService.messageSlice(sessionId, cursor, size);
         List<SessionMessage> pageMessages = slice.records();
@@ -327,7 +333,8 @@ public class SessionServiceImpl implements SessionService {
         // 整页共用一个基准，避免同页不同行差几毫秒。
         Instant now = Instant.now();
 
-        throwIf(!Objects.equals(revision, sessionAggregateService.requireOwned(rootId).getHistoryRevision()),
+        throwIf(!Objects.equals(revision,
+                        sessionAggregateService.requireOwned(revisionOwner.getId()).getHistoryRevision()),
                 "历史正在变更，请重新加载本页");
 
         return Result.success(SessionMessagePageVO.builder()
@@ -446,9 +453,11 @@ public class SessionServiceImpl implements SessionService {
         return Result.success(SessionTreeVO.builder()
                 .rootSessionId(tree.rootSessionId())
                 .sessions(sessions.stream()
-                        .map(session -> toVO(session, statesBySession.get(session.getId()),
-                                counts.getOrDefault(session.getId(), 0L), agentNames.get(session.getAgentId()),
-                                pinned.getOrDefault(session.getId(), false)))
+                        .map(session -> toVO(session, new SessionViewContext(
+                                statesBySession.get(session.getId()),
+                                counts.getOrDefault(session.getId(), 0L),
+                                agentNames.get(session.getAgentId()),
+                                pinned.getOrDefault(session.getId(), false))))
                         .toList())
                 .build());
     }
@@ -475,34 +484,38 @@ public class SessionServiceImpl implements SessionService {
      * <p>展示状态（{@code runStatus}/{@code lastOutcome}）由执行状态列表组合而来，
      * 而非会话自身字段——会话不持有执行状态。</p>
      */
-    private SessionVO toVO(Session session, List<ExecutionStatus> states, Long messageCount, String agentName,
-                           boolean pinned) {
+    private SessionVO toVO(Session session, SessionViewContext ctx) {
         WorkspaceVO workspace = workspaceOrDefault(session.getWorkspaceId());
+        List<ExecutionStatus> states = ctx.states();
         return SessionVO.builder().id(session.getId()).name(session.getName())
                 .isRead(session.isRead())
-                .isPinned(pinned)
+                .isPinned(ctx.pinned())
                 .isDraft(session.getDraftKey() != null)
                 .renderStatus(resolveRenderStatus(states))
                 .version(session.getVersion()).historyRevision(session.getHistoryRevision())
                 .runStatus(resolveRunStatus(states))
                 .lastOutcome(resolveLastOutcome(states))
                 .agentId(session.getAgentId())
-                .agentName(agentName)
+                .agentName(ctx.agentName())
                 .rootSessionId(session.getRootSessionId()).createTime(session.getCreateTime())
                 .branchSourceSessionId(session.getBranchSourceSessionId())
                 .sideSourceSessionId(session.getSideSourceSessionId())
                 .updateTime(session.getUpdateTime())
+                .lastActivityTime(session.getLastActivityTime())
                 .workspaceId(session.getWorkspaceId())
                 .teamId(session.getTeamId())
                 .source((session.getSource() == null ? SessionSource.USER : session.getSource()).name())
                 .scheduledTaskId(session.getScheduledTaskId())
                 .workDir(workspace == null ? null : workspace.workDir())
-                .messageCount(messageCount)
+                .messageCount(ctx.messageCount())
                 .contextTokenCount(contextTokensOf(session))
                 .contextMaxTokens(session.getContextMaxTokens())
                 .contextRatio(session.getContextRatio())
                 .build();
+    }
 
+    private record SessionViewContext(List<ExecutionStatus> states, Long messageCount, String agentName,
+                                      boolean pinned) {
     }
 
     /**

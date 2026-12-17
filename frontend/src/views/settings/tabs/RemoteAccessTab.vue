@@ -17,7 +17,7 @@ import LxInput from '../../../components/common/LxInput.vue';
 import {useI18n} from '../../../i18n';
 import {RemoteAccessAPI, type RemoteDevice, type RemotePairingCode} from '../../../services/remote';
 import {resolveUserFacingMessage} from '../../../services/interceptor';
-import {getApiBaseUrl, isDesktopApp} from '../../../utils/apiConfig';
+import {isDesktopApp, resolveBackendOrigin} from '../../../utils/apiConfig';
 import {isOk} from '../../../utils/api';
 import {type RemoteBackendEntry} from '../../../utils/platform';
 import {isCurrentBackend, listRemoteBackends, switchRemoteBackend} from '../../../utils/remoteBackend';
@@ -37,7 +37,7 @@ const busy = ref(false);
 const backends = ref<RemoteBackendEntry[]>([]);
 const form = ref({baseUrl: '', alias: '', code: ''});
 const desktop = isDesktopApp();
-const currentBaseUrl = computed(() => getApiBaseUrl());
+const currentBaseUrl = computed(() => resolveBackendOrigin());
 
 /** 页内分栏：与「数据管理」同一套骨架，进来先看后端，需要时再切另一栏。 */
 type RemoteSection = 'backends' | 'code' | 'devices';

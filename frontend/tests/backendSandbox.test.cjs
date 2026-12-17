@@ -22,6 +22,7 @@ async function launch({ platform = 'win32', packaged = true, env = {}, root: cus
   child.stdout = child.stderr = { pipe() {} };
   child.exitCode = null;
   const dependencies = {
+    './backend-ports.cjs': require('../electron/backend-ports.cjs'),
     child_process: { spawn(file, args, options) { invocation = { file, args, options }; return child; } },
     fs: { existsSync: () => true, readFileSync() { throw new Error('启动器不应读取组件部署说明'); },
       mkdirSync() {}, accessSync() {}, constants: { W_OK: 2 }, createWriteStream: () => ({ write() {} }) },

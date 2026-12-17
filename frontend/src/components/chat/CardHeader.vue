@@ -1,15 +1,12 @@
 <script setup lang="ts">
-import {cardDotClass, type CardTone} from '../../utils/cardUi';
-
 /**
- * 四类互动卡片统一的 header：状态点 + 类型标签(12px semibold) + 标题（可截断）+ 右侧操作插槽。
+ * 四类互动卡片统一的 header：类型标签(12px semibold) + 标题（可截断）+ 右侧操作插槽。
  *
- * <p>此前四种表达（点+徽标 / 点+已决横幅 / 只有横幅 / 只有点）与三种标题尺度并存，
- * 同一时间线上看不出是同一控件家族。统一后：状态一律由左侧状态点表达，
- * 类型标签固定 12px semibold，标题为二级信息，已决横幅降为正文区的二级提示。</p>
+ * <p>此前四种表达与三种标题尺度并存，同一时间线上看不出是同一控件家族。
+ * 统一后：类型标签固定 12px semibold，标题为二级信息；状态由正文区的已决横幅/选项区表达，
+ * 不用彩色圆点。</p>
  */
 withDefaults(defineProps<{
-  tone: CardTone;
   /** 类型标签，如「计划」「提问」「命令审批」「子代理委派」 */
   typeLabel: string;
   /** 标题（可空）；过长截断并挂 title 提示 */
@@ -24,7 +21,6 @@ withDefaults(defineProps<{
 <template>
   <div class="flex items-center justify-between gap-2 select-none">
     <div class="flex items-center gap-2 min-w-0">
-      <span :class="['w-2 h-2 rounded-full flex-shrink-0', cardDotClass(tone)]"></span>
       <span :class="['text-xs font-semibold flex-shrink-0', 'text-lx-tertiary']">
         {{ typeLabel }}
       </span>

@@ -11,9 +11,6 @@ export interface SessionGoalVO {
   goalId: number | string;
   sessionId: number | string;
   goalText: string;
-  /** COMMAND = 由验收命令判定；MANUAL = 人工验收 */
-  acceptKind: string;
-  acceptCommand: string | null;
   /** ACTIVE / ACHIEVED / BLOCKED / ABANDONED */
   status: string;
   goalRounds: number;
@@ -27,7 +24,12 @@ export const GoalAPI = {
     return http.get('/session/goal/current', {params: {sessionId}, signal});
   },
 
-  /** 设定或重设目标：重设即覆盖，后端按新目标清零轮次。 */
+  /**
+   * 设定或重设目标：重设即覆盖，后端按新目标清零轮次。
+   *
+   * @param sessionId 目标归属会话
+   * @param goalText 目标正文
+   */
   set(sessionId: string | number, goalText: string): Promise<Result<SessionGoalVO>> {
     return http.post('/session/goal/set', {sessionId, goalText});
   },

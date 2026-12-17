@@ -10,14 +10,18 @@ import com.summit.dp.shared.exception.ClientException;
  */
 public final class GoalRules {
 
-    /** 单次目标最多判定多少轮，用尽即挂起等人工，不再自动续跑。 */
-    public static final int MAX_ROUNDS = 20;
+    /**
+     * 单次目标最多判定多少轮，用尽即挂起等人工，不再自动续跑。
+     *
+     * <p>只读审查每轮换一种措辞就能绕过失败原因的文本归一化，停滞检测接不住，
+     * 预算只能靠硬轮次收住费用。</p>
+     */
+    public static final int MAX_ROUNDS = 4;
 
     /** 同一失败原因的连续上限：达到即判为原地打转。 */
     public static final int MAX_STALL = 3;
 
     public static final int MAX_TEXT = 2000;
-    public static final int MAX_COMMAND = 1000;
     public static final int MAX_GAP = 800;
     public static final int MAX_FINGERPRINT = 64;
 
@@ -30,15 +34,6 @@ public final class GoalRules {
             throw new ClientException("目标内容不能为空");
         }
         return cap(trimmed, MAX_TEXT);
-    }
-
-    /** 命令型验收必须有命令；手工型由调用方传 {@code null}。 */
-    static String requireCommand(String command) {
-        String trimmed = command == null ? "" : command.trim();
-        if (trimmed.isEmpty()) {
-            throw new ClientException("命令型验收必须给出验收命令");
-        }
-        return cap(trimmed, MAX_COMMAND);
     }
 
     /** 截断到上限，超出部分用省略号表示，绝不静默丢内容。 */

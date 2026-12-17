@@ -4,8 +4,9 @@
  * <p>这里刻意不碰 DOM：落点是否可编辑、有没有选区，由 {@link ../composables/useContextMenu}
  * 探测后当参数喂进来，规则本身在 node 里就能测。</p>
  *
- * <p>同一个浮层承载三组命令：文本编辑（剪切/复制/粘贴/全选）、图片（复制图片/保存图片）、
- * 本地文件链接（在文件管理器中打开）。分组口径见 {@link isTextEditCommand} —— 组件不自己判断命令属于哪一组。</p>
+ * <p>同一个浮层承载四组命令：文本编辑（剪切/复制/粘贴/全选）、图片（复制图片/保存图片）、
+ * 本地文件链接（在文件管理器中打开）、会话附件卡片（预览/在文件管理器中打开）。
+ * 分组口径见 {@link isTextEditCommand} —— 组件不自己判断命令属于哪一组。</p>
  *
  * <p>同一口径贯穿全组：**菜单只出此刻能执行的命令**，不可用的命令不渲染灰项，一条可用都没有就不弹菜单。</p>
  */
@@ -20,6 +21,14 @@ export type ImageMenuCommand = 'copyImage' | 'saveImage';
 export type LocalFileMenuCommand = 'revealLocalFile';
 
 /**
+ * 会话附件卡片上的命令：在右侧预览框里打开、把本机副本交给系统文件管理器。
+ *
+ * <p>「在文件管理器中打开」与本地文件链接就是同一件事，所以直接复用 {@link LocalFileMenuCommand}
+ * 那条命令与文案，不另开一个同义的 id。</p>
+ */
+export type AttachmentMenuCommand = 'previewAttachment' | 'revealLocalFile';
+
+/**
  * 页面贡献的命令：只有某一页有意义的动作（当前只有聊天页的「侧栏对话」）。
  *
  * <p>它跟文本/图片命令的区别是**谁决定有没有**：这三组由落点探测决定，
@@ -31,7 +40,7 @@ export type SelectionMenuCommand = 'askAi';
 export type PageMenuCommand = 'openSideChat';
 
 /** 同一个浮层承载的全部命令。 */
-export type ContextMenuCommand = TextEditCommand | ImageMenuCommand | LocalFileMenuCommand | SelectionMenuCommand | PageMenuCommand;
+export type ContextMenuCommand = TextEditCommand | ImageMenuCommand | LocalFileMenuCommand | AttachmentMenuCommand | SelectionMenuCommand | PageMenuCommand;
 
 /**
  * 一个菜单项：只有命令 id。文案由组件按 `contextMenu.<command>` 取 i18n。
@@ -131,6 +140,9 @@ const IMAGE_MENU_ORDER: readonly ImageMenuCommand[] = ['copyImage', 'saveImage']
 /** 本地文件链接菜单项顺序固定（当前只有一项）。 */
 const LOCAL_FILE_MENU_ORDER: readonly LocalFileMenuCommand[] = ['revealLocalFile'];
 
+/** 会话附件卡片菜单项顺序固定（预览 → 在文件管理器中打开）。 */
+const ATTACHMENT_MENU_ORDER: readonly AttachmentMenuCommand[] = ['previewAttachment', 'revealLocalFile'];
+
 /**
  * 按落点上下文算出此刻能执行的文本命令（顺序固定，不可用的直接不出现）。
  *
@@ -184,6 +196,23 @@ export function resolveImageMenuItems(
  */
 export function resolveLocalFileMenuItems(): Array<ContextMenuItem<LocalFileMenuCommand>> {
   return LOCAL_FILE_MENU_ORDER.map(command => ({command}));
+}
+
+/**
+ * 会话附件卡片的右键项：恒有「在文件管理器中打开」，纯文本附件再往前补一项「预览」。
+ *
+ * <p>预览框只读得懂文本与图（见 electron/file-preview.cjs 的读取分流），PDF / Office 附件是二进制，
+ * 点进去只能得到一句「二进制文件无法按代码预览」。所以按附件类别决定出不出预览项，
+ * 而不是弹一个必然失败的灰项。</p>
+ *
+ * @param kind 附件类别（{@code text} / {@code document} / {@code image}）；缺失按不可预览处理
+ * @returns 顺序固定的菜单项
+ */
+export function resolveAttachmentMenuItems(kind?: string | null): Array<ContextMenuItem<AttachmentMenuCommand>> {
+  const previewable = kind === 'text';
+  return ATTACHMENT_MENU_ORDER
+    .filter(command => command !== 'previewAttachment' || previewable)
+    .map(command => ({command}));
 }
 
 /**

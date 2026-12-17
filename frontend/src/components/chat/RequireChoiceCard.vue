@@ -63,7 +63,7 @@ const resolvedAnswer = computed(() => props.promptCard.answer || '');
 const outcome = computed(() => String(props.promptCard.outcome ?? '').trim().toUpperCase());
 const isUnknownOutcome = computed(() => isResolved.value && !outcome.value);
 
-/** header 状态点语义色：未决=待答，已决=已答/未知 */
+/** 已决横幅语义色：已决按结论着色，缺失结论不臆断成功 */
 const headerTone = computed<CardTone>(() => {
   if (!isResolved.value) return 'pending';
   return isUnknownOutcome.value ? 'unknown' : 'approved';
@@ -164,8 +164,8 @@ const handleSubmit = () => {
       : [CARD_SHELL_CLASS, isDark ? 'bg-lx-canvas border-lx-border-subtle' : 'bg-lx-surface border-lx-border/90']"
   >
     <div :class="docked ? 'py-1 space-y-3' : CARD_BODY_CLASS">
-      <!-- 1. 统一 header：状态点 + 类型标签；右侧折叠/关闭（关闭仅在已决态出现） -->
-      <CardHeader :tone="headerTone" :type-label="t('chat.choice.typeLabel')" :is-dark="isDark">
+      <!-- 1. 统一 header：类型标签；右侧折叠/关闭（关闭仅在已决态出现） -->
+      <CardHeader :type-label="t('chat.choice.typeLabel')" :is-dark="isDark">
         <template #actions>
           <!-- ★ 待决策态不得移除操作入口：折叠 / 关闭均只在已决态出现 -->
           <button

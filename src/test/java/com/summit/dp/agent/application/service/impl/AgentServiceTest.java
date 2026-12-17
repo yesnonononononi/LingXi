@@ -10,6 +10,7 @@ import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -164,6 +165,61 @@ class AgentServiceTest {
 
         assertThrows(ClientException.class, () -> service.changeModelBatch(batchCommand(List.of(1L), null)));
         verify(repository, never()).update(anyCollection());
+    }
+
+    @Test
+    @DisplayName("删除：内置智能体拒绍删除，只能禁用或改配")
+    void delByIdRejectsBuiltinAgent() {
+        when(repository.findById(1L)).thenReturn(Optional.of(Agent.builder().id(1L).name("浏览器操控")
+                .builtinKey("browser-control").prompt("p").build()));
+
+        assertThrows(ClientException.class, () -> service.delById(1L));
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("更新：思考强度三态写入，非法档位拒绍落库")
+    void updateHandlesEffortThreeStates() {
+        stubValidDependencies();
+        Agent existing = Agent.builder().id(1L).name("旧名").modelId(9L).prompt("旧词").build();
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        service.update(effortCommand("low"));
+        assertEquals(ReasoningEffort.LOW, existing.getReasoningEffort());
+
+        // 不传即保持原值：别把「没提交这个字段」当成清除。
+        service.update(effortCommand(null));
+        assertEquals(ReasoningEffort.LOW, existing.getReasoningEffort());
+
+        service.update(effortCommand(""));
+        assertNull(existing.getReasoningEffort(), "空串表示回到沿用全局设置");
+
+        service.update(effortCommand("medium"));
+        ClientException invalid = assertThrows(ClientException.class, () -> service.update(effortCommand("turbo")));
+        assertTrue(invalid.getMessage().contains("turbo"));
+        assertEquals(ReasoningEffort.MEDIUM, existing.getReasoningEffort(), "非法档位不得改动已存值");
+    }
+
+    @Test
+    @DisplayName("更新：modelId 为 0 归一为跟随默认模型（前端勾选「跟随默认模型」）")
+    void updateTreatsZeroModelIdAsFollowDefault() {
+        stubValidDependencies();
+        Agent existing = Agent.builder().id(1L).name("旧名").modelId(9L).prompt("旧词").build();
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        AgentCommand command = new AgentCommand();
+        command.setId(1L);
+        command.setModelId(0L);
+        service.update(command);
+
+        assertNull(existing.getModelId(), "0 是「跟随默认模型」的线上写法，不得当成真的绑定到模型 0");
+    }
+
+    private AgentCommand effortCommand(String effort) {
+        AgentCommand command = new AgentCommand();
+        command.setId(1L);
+        command.setReasoningEffort(effort);
+        return command;
     }
 
     private AgentBatchModelCommand batchCommand(List<Long> ids, Long modelId) {

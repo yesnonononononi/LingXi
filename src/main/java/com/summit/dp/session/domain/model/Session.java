@@ -87,10 +87,11 @@ public class Session {
     private boolean isPinned = false;
 
     /**
-     * 置顶/取消置顶。与 {@link #rename} 不同构：**不刷新 {@code updateTime}**。
+     * 置顶/取消置顶。与 {@link #rename} 不同构：它不是会话活动，**不推进 {@code lastActivityTime}**。
      *
-     * <p>组内次序按 {@code updateTime} 倒序排。pin 顺手刷时间会让「最后被 pin 的排最前」；
-     * 更糟的是 unpin 后会话仍被顶到组首，用户点了下 pin 又取消，位置却再也回不去。</p>
+     * <p>组内次序按 {@code lastActivityTime} 倒序排，pin 只是最前一级的开关：
+     * pin 若顺手把活动时间推到此刻，就会变成「最后被 pin 的排最前」，unpin 后会话也仍被顶在组首，
+     * 用户点了下 pin 又取消，位置却再也回不去。</p>
      */
     public void changePinned(boolean pinned) {
         this.isPinned = pinned;
@@ -131,7 +132,16 @@ public class Session {
     private final Long scheduledTaskId;
 
     private final Instant createTime;
+    /** 行最近一次写入的时间（技术时间戳），不参与排序。 */
     private Instant updateTime ;
+    /**
+     * 最后活动时间：真实会话活动（消息落库）的时刻，侧栏排序与「多久没动过」标签的口径。
+     *
+     * <p>领域侧只读：推进它的是消息落库那条单语句，本聚合不提供任何变更入口 ——
+     * 改名、置顶、已读、上下文用量回写都不是会话活动，一旦它们能改这一位，
+     * 侧栏就会因为「被点开过」而重新排序。</p>
+     */
+    private Instant lastActivityTime;
 
     /**
      * 上下文用量快照：最近一次终结执行上报的模型上下文占用。
@@ -161,7 +171,7 @@ public class Session {
 
     /**
      * 回写上下文用量快照。与 {@link #changeTeam} 不同构：这是统计型旁路数据，
-     * **不刷新 {@code updateTime}**——会话列表按更新时间排序，用量回写不该把会话顶到最前。
+     * **不推进 {@code lastActivityTime}**——会话列表按活动时间排序，用量回写不该把会话顶到最前。
      * {@code tokenCount} 为 null（执行异常未采集到）时整体跳过，保留上一次已知值。
      */
     public void changeContextUsage(Long tokenCount, Integer maxTokens, Double ratio) {

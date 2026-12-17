@@ -36,20 +36,17 @@ import java.util.stream.Stream;
 @Component
 public class LocalSessionContextFileStore implements SessionContextStore {
 
-    /** 目录名：正文与库分开存放，数据目录里一眼能看出哪些是库、哪些是正文。 */
-    private static final String DIRECTORY = "session-context";
     private static final String SUFFIX = ".jsonl";
     private static final String TEMP_SUFFIX = ".part";
-    /** 会话标识直接参与目录名，只接受数字（雪花 id），禁止任何路径分隔或上跳。 */
-    private static final Pattern SESSION_ID = Pattern.compile("^[0-9]{1,19}$");
     /** 正文标识只接受 32 位小写十六进制（UUID 去连字符）。 */
     private static final Pattern BODY_ID = Pattern.compile("^[0-9a-f]{32}$");
 
-    private final Path root;
+    /** 目录布局、路径校验与原子发布的口径统一在 {@link SessionContextFiles}，正文与运行中 WAL 共用。 */
+    private final SessionContextFiles files;
     private final ObjectMapper mapper;
 
     public LocalSessionContextFileStore(@Value("${lingxi.data.dir}") String dataDir, ObjectMapper mapper) {
-        this.root = Path.of(dataDir).toAbsolutePath().normalize().resolve(DIRECTORY);
+        this.files = new SessionContextFiles(dataDir);
         this.mapper = mapper;
     }
 
@@ -82,7 +79,7 @@ public class LocalSessionContextFileStore implements SessionContextStore {
     @Override
     public String write(long sessionId, List<Message> messages) {
         String bodyId = UUID.randomUUID().toString().replace("-", "");
-        Path directory = sessionDirectory(sessionId);
+        Path directory = files.sessionDirectory(sessionId);
         Path target = directory.resolve(bodyId + SUFFIX);
         Path temp = null;
         try {
@@ -100,11 +97,11 @@ public class LocalSessionContextFileStore implements SessionContextStore {
             try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.WRITE)) {
                 channel.force(true);
             }
-            publish(temp, target);
+            files.publish(temp, target);
             return bodyId;
         } catch (IOException failure) {
-            deleteQuietly(temp);
-            deleteQuietly(target);
+            SessionContextFiles.deleteQuietly(temp);
+            SessionContextFiles.deleteQuietly(target);
             throw new UncheckedIOException("会话上下文落盘失败: sessionId=" + sessionId, failure);
         }
     }
@@ -114,11 +111,12 @@ public class LocalSessionContextFileStore implements SessionContextStore {
         if (bodyId == null || !BODY_ID.matcher(bodyId).matches()) {
             return;
         }
-        Path file = sessionDirectory(sessionId).resolve(bodyId + SUFFIX);
+        Path directory = files.sessionDirectory(sessionId);
+        Path file = directory.resolve(bodyId + SUFFIX);
         try {
             Files.deleteIfExists(file);
             // 最后一份正文删掉后会话目录就是空壳，顺手回收，避免每轮替换都留下一个空目录。
-            deleteDirectoryIfEmpty(sessionId);
+            files.deleteDirectoryIfEmpty(directory);
         } catch (IOException | RuntimeException failure) {
             // 引用已经换掉了，删不掉只是垃圾：记录后留给后续清理，不能改变已提交的事实。
             log.warn("删除会话上下文文件失败，留待后续清理: sessionId={}, bodyId={}, error={}",
@@ -137,7 +135,7 @@ public class LocalSessionContextFileStore implements SessionContextStore {
             }
             // 行已经删了，文件删不掉只是垃圾：记录后交给后续清理，不能让会话删除失败。
             try {
-                deleteDirectory(sessionDirectory(sessionId));
+                files.deleteDirectory(files.sessionDirectory(sessionId));
             } catch (IOException | RuntimeException failure) {
                 log.warn("删除会话上下文目录失败，留待后续清理: sessionId={}, error={}",
                         sessionId, failure.toString());
@@ -147,19 +145,19 @@ public class LocalSessionContextFileStore implements SessionContextStore {
 
     @Override
     public List<Long> listSessionIds(int limit) {
-        if (!Files.isDirectory(root)) {
+        if (!Files.isDirectory(files.root())) {
             return List.of();
         }
-        try (Stream<Path> children = Files.list(root)) {
+        try (Stream<Path> children = Files.list(files.root())) {
             return children
                     .filter(path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
                     .map(path -> path.getFileName().toString())
-                    .filter(name -> SESSION_ID.matcher(name).matches())
+                    .filter(SessionContextFiles::isSessionDirectoryName)
                     .limit(Math.max(limit, 1))
                     .map(Long::parseLong)
                     .toList();
         } catch (IOException failure) {
-            log.warn("枚举会话上下文目录失败，跳过本轮: root={}, error={}", root, failure.toString());
+            log.warn("枚举会话上下文目录失败，跳过本轮: root={}, error={}", files.root(), failure.toString());
             return List.of();
         }
     }
@@ -168,7 +166,7 @@ public class LocalSessionContextFileStore implements SessionContextStore {
     public boolean deleteSessionDirectory(long sessionId, Instant idleBefore) {
         Path directory;
         try {
-            directory = sessionDirectory(sessionId);
+            directory = files.sessionDirectory(sessionId);
         } catch (RuntimeException illegal) {
             // 目录名非法：不是本实现的产物，绝不按它拼路径。
             return false;
@@ -181,7 +179,7 @@ public class LocalSessionContextFileStore implements SessionContextStore {
                 // 还有新文件：可能正处在「已落盘、尚未换引用」的窗口，这一轮不删。
                 return false;
             }
-            deleteDirectory(directory);
+            files.deleteDirectory(directory);
             return true;
         } catch (IOException | RuntimeException failure) {
             log.warn("删除会话上下文目录失败，留待下一轮: sessionId={}, error={}",
@@ -206,74 +204,16 @@ public class LocalSessionContextFileStore implements SessionContextStore {
         }
     }
 
-    private void publish(Path temp, Path target) throws IOException {
-        try {
-            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException unsupported) {
-            // 同一目录内理论上一定支持原子改名；退化路径只在异常文件系统上出现。
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
-        }
-    }
-
-    private void deleteDirectoryIfEmpty(long sessionId) throws IOException {
-        Path directory = sessionDirectory(sessionId);
-        if (!Files.isDirectory(directory)) {
-            return;
-        }
-        try (Stream<Path> entries = Files.list(directory)) {
-            // 非空直接跳过：绝不把「删空目录」写成「删有正文的目录」。
-            if (entries.findAny().isPresent()) {
-                return;
-            }
-        }
-        Files.deleteIfExists(directory);
-    }
-
-    private void deleteDirectory(Path directory) throws IOException {
-        if (!Files.isDirectory(directory)) {
-            return;
-        }
-        try (Stream<Path> entries = Files.list(directory)) {
-            for (Path entry : entries.toList()) {
-                Files.deleteIfExists(entry);
-            }
-        }
-        Files.deleteIfExists(directory);
-    }
-
     /** 解析「库内引用」到真实路径，并复核仍在根目录内（防路径穿越与手改库）。 */
     private Path resolve(long sessionId, String bodyId) {
         if (bodyId == null || !BODY_ID.matcher(bodyId).matches()) {
             throw new IllegalStateException("非法的会话上下文标识: bodyId=" + bodyId);
         }
-        Path directory = sessionDirectory(sessionId);
+        Path directory = files.sessionDirectory(sessionId);
         Path candidate = directory.resolve(bodyId + SUFFIX).normalize();
-        if (!candidate.startsWith(root)) {
+        if (!candidate.startsWith(files.root())) {
             throw new IllegalStateException("非法的会话上下文标识: bodyId=" + bodyId);
         }
         return candidate;
-    }
-
-    private Path sessionDirectory(long sessionId) {
-        String raw = Long.toString(sessionId);
-        if (!SESSION_ID.matcher(raw).matches()) {
-            throw new IllegalStateException("非法的会话标识: sessionId=" + sessionId);
-        }
-        Path directory = root.resolve(raw).normalize();
-        if (!directory.startsWith(root)) {
-            throw new IllegalStateException("非法的会话标识: sessionId=" + sessionId);
-        }
-        return directory;
-    }
-
-    private static void deleteQuietly(Path file) {
-        if (file == null) {
-            return;
-        }
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException ignored) {
-            // 落盘已经失败，残留的 .part 是次要问题，不能掩盖原始异常。
-        }
     }
 }

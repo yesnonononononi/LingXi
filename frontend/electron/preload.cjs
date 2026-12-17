@@ -1,6 +1,16 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+/**
+ * 当前档位的默认后端 origin（安装版 8088 / 开发版 8089），主进程是唯一真源。
+ *
+ * <p>渲染层在开发态走 Vite 代理，请求基址是空串；凭证与「当前后端」判定却按后端
+ * origin 记账，所以这个值必须在页面跑起来之前就到手，取同步通道。</p>
+ */
+const DEFAULT_BACKEND_ORIGIN = ipcRenderer.sendSync('remote:default-origin') || '';
+
 contextBridge.exposeInMainWorld('electronAPI', {
+  /** 当前档位的默认后端 origin；非桌面端不存在这个字段。 */
+  defaultBackendOrigin: DEFAULT_BACKEND_ORIGIN,
   /**
    * 选中的本地文件 → 磁盘绝对路径。
    *
@@ -15,7 +25,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
    * 返回 null 表示这台后端尚未接入或凭证已过期，调用方需区分“没接入”与“后端未起”。</p>
    */
   authToken: (baseUrl) => ipcRenderer.invoke('remote:auth-token', baseUrl),
-  /** 强制重新握手换一张凭证（核对后端指纹 -> 领挑战串 -> 用私钥签名）。*/
+  /**
+   * 强制重新握手换一张凭证（核对后端指纹 -> 领挑战串 -> 用私钥签名）。
+   *
+   * <p>返回 `{token, failure}`：跨 IPC 抛错会丢掉 `code`，渲染层就分不清「后端身份已变化」
+   * 与「尚未接入」，因此失败原因必须随结果回传。</p>
+   */
   renewRemoteToken: (baseUrl) => ipcRenderer.invoke('remote:auth-renew', baseUrl),
   /** 已知后端清单（含每台是否有可用凭证）。*/
   listRemoteBackends: () => ipcRenderer.invoke('remote:backends'),
@@ -43,6 +58,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   readWorkspaceImage: (request) => ipcRenderer.invoke('file-preview:read-image', request),
   /** 拉取会话文件附件并用系统默认程序打开（高危脚本扩展名降级到文件管理器定位） */
   openSessionAttachment: (request) => ipcRenderer.invoke('file-preview:open-session-attachment', request),
+  /** 只把会话文件附件拉到本机临时目录并返回绝对路径，不调起任何系统程序 */
+  materializeSessionAttachment: (request) => ipcRenderer.invoke('file-preview:materialize-session-attachment', request),
   /** 设计原型落盘（仅限工作区 .lingxi/design/*.html） */
   writeDesignDocument: (request) => ipcRenderer.invoke('design-doc:write', request),
   onFileChanged: (callback) => {
@@ -52,6 +69,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   /** 调起系统原生目录选择器，返回所选文件夹绝对物理路径 */
   selectDirectory: () => ipcRenderer.invoke('dialog:select-directory'),
+  /** 在文件管理器中打开用户级记忆目录（~/.lingxi/memory，路径由主进程自己拼） */
+  openMemoryDir: () => ipcRenderer.invoke('memory:open-dir'),
   /**
    * 主页背景（图片文件只在主进程落盘；渲染层全程只拿「文件名 + data URL」，
    * 永远不接触路径 —— 目录穿越在主进程侧就被文件名白名单挡掉）。

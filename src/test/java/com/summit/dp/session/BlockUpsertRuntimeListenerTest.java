@@ -5,6 +5,7 @@ import com.summit.core.conversation.event.ToolCallStartEvent;
 import com.summit.core.tool.ToolCallStatus;
 import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.session.application.convert.ToolBlockEventFacts;
+import com.summit.dp.shared.vo.block.ToolSurface;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
@@ -121,6 +122,17 @@ class BlockUpsertRuntimeListenerTest {
     void promisedOutputDoesNotPublishCompetingIntermediateState() {
         listener.onToolCallOutput(new ToolCallEndEvent("command", "800", "101", "execute_command",
                 "{}", "等待批准", metadata(), ToolCallStatus.PROMISED, 0));
+
+        verifyNoInteractions(broadcaster, turns);
+    }
+
+    @Test
+    @DisplayName("循环控制信号（execution_finish）：start / end 都不推块帧")
+    void executionFinishToolIsNotPushedAsBlock() {
+        listener.onToolCall(new ToolCallStartEvent("command", "800", ToolSurface.EXECUTION_FINISH, "{}",
+                "101", metadata(), 2));
+        listener.onToolCallOutput(new ToolCallEndEvent("command", "800", "101", ToolSurface.EXECUTION_FINISH,
+                "{}", "Execution finished.", metadata(), ToolCallStatus.COMPLETED, 2));
 
         verifyNoInteractions(broadcaster, turns);
     }

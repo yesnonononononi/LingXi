@@ -10,6 +10,7 @@ import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
+import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
@@ -22,6 +23,7 @@ import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.workflow.application.chat.BusinessSystemPromptBuilder;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
+import com.summit.dp.workflow.application.chat.ChildSessionCreator;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
@@ -85,9 +87,11 @@ class CallSubAgentSessionReuseTest {
         // 未登记的工作目录：请求组装器回落父执行时无父工作空间，解析为「无工作空间」而非失败。
         lenient().when(workspaceService.findByDir(any())).thenReturn(Result.success(null));
 
-        SubSessionResolver subSessionResolver = new SubSessionResolver(sessionRepository, modelContextService);
+        SubSessionResolver subSessionResolver = new SubSessionResolver(
+                sessionRepository, modelContextService, new ChildSessionCreator(sessionRepository));
         SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(workspaceService, modelService,
-                settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of());
+                settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
+                mock(McpService.class));
         this.tool = new CallSubAgentTool(new ObjectMapper(), agentService, teamService, requestFactory,
                 subSessionResolver, registry, new SubAgentToolScope(sessionRepository), asyncSubmitter,
                 new AsyncDelegationResultRenderer(new ObjectMapper()));

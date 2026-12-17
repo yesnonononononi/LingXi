@@ -20,13 +20,9 @@ public final class GoalText {
         }
         StringBuilder text = new StringBuilder();
         text.append("【当前目标】本次任务必须推进到验收通过，不要自行宣布完成：\n")
-                .append(goal.goalText()).append('\n');
-        if (goal.isCommandDriven()) {
-            text.append("验收方式：由系统执行命令 `").append(goal.acceptCommand())
-                    .append("`，退出码 0 才算达成。先让它真正通过，再谈收尾。\n");
-        } else {
-            text.append("验收方式：人工验收，由用户自己确认达成。\n");
-        }
+                .append(goal.goalText()).append('\n')
+                .append("验收方式：由只读审查裁判依据本轮的真实工具事实判定是否达成，")
+                .append("自述不算证据。先让它真正做成，再谈收尾。\n");
         if (goal.lastGap() != null && !goal.lastGap().isBlank()) {
             text.append("上次判定未通过的原因（先解决它，不要重复上一轮的做法）：\n")
                     .append(goal.lastGap()).append('\n');
@@ -38,7 +34,7 @@ public final class GoalText {
     public static String renderGap(GoalVerdict verdict) {
         GoalVO goal = verdict.goal();
         String gap = verdict.gapText() == null || verdict.gapText().isBlank()
-                ? "验收命令未通过" : verdict.gapText();
+                ? "上一轮判定未通过" : verdict.gapText();
         return "目标尚未达成，本轮不能收尾。\n"
                 + "失败原因：" + GoalRules.cap(gap, GoalRules.MAX_GAP) + "\n"
                 + (goal == null ? "" : "已判定轮次：" + goal.goalRounds() + "/" + GoalRules.MAX_ROUNDS + "\n")

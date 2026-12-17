@@ -1,6 +1,7 @@
 package com.summit.dp.agent.domain.model;
 
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.ReasoningEffort;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -30,12 +31,22 @@ public class Agent {
     private final Long id;
     private final Long uid;
     private String name;
+    /** 基座模型；{@code null} 表示跟随当前默认模型（设置里选中的模型）。 */
     private Long modelId;
     private List<String> toolList;
     private String prompt;
     private String description;
     /** 头像（Emoji 或图片 URL），可空 */
     private String avatar;
+    /** 本 Agent 声明的思考强度；{@code null} 表示沿用全局设置。 */
+    private ReasoningEffort reasoningEffort;
+    /**
+     * 出厂自带的 Agent 的稳定主键；用户自建的 Agent 为 {@code null}。
+     *
+     * <p>它由启动期种子写入、不可经接口修改，也是「内置禁止删除」的唯一判据：
+     * 只认身份标记，不认名字（名字允许用户改）。</p>
+     */
+    private String builtinKey;
     /**
      * 是否可作为子代理被委派。
      *
@@ -57,9 +68,15 @@ public class Agent {
         update();
     }
 
+    /** 基座模型：传 {@code null} 表示跟随默认模型（不再是「必须绑定」，由解析方回落默认）。 */
     public void changeModelId(Long modelId) {
-        if (modelId == null) throw new ClientException("必须指定模型");
         this.modelId = modelId;
+        update();
+    }
+
+    /** 思考强度：{@code null} 表示回到「沿用全局设置」。 */
+    public void changeReasoningEffort(ReasoningEffort reasoningEffort) {
+        this.reasoningEffort = reasoningEffort;
         update();
     }
 
@@ -135,5 +152,4 @@ public class Agent {
     /** 是否为可用状态（历史数据的 status 可能为空，视为可用） */
     public boolean enabled() {
         return status == null || status == STATUS_ENABLED;
-    }
-}
+    }}

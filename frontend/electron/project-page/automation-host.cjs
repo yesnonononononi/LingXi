@@ -664,7 +664,7 @@ function createHost(ctx) {
       if (!dbg || typeof dbg.sendCommand !== 'function') return fn();
       return withDebugger(tab.contents, () => fn());
     },
-    captureSnapshot: async (tab, {limit = 40} = {}) => {
+    captureSnapshot: async (tab, {limit = 40, changedOnly = false} = {}) => {
       const contents = tab?.contents;
       if (!contents || contents.isDestroyed?.()) return null;
       const canRun = typeof contents.executeJavaScriptInIsolatedWorld === 'function'
@@ -677,6 +677,7 @@ function createHost(ctx) {
             maxItems: limit,
             defaultSelector: DEFAULT_INTERACTIVE_SELECTOR,
             includeDetails: false,
+            changedOnly,
           }),
           new Promise(resolve => setTimeout(() => resolve(null), 1500)),
         ]);

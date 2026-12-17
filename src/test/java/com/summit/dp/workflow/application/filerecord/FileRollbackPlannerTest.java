@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.Serializable;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.HashMap;
@@ -198,6 +199,26 @@ class FileRollbackPlannerTest {
         assertEquals("记录过旧，无法校验当前内容", legacyItem.reason());
     }
 
+    /**
+     * 二进制产物（生图落盘的新图）：末态校验只看字节摘要。
+     *
+     * <p>图片解不出文本，要是按文本比对，每次都会把「还是执行留下的那份」报成被外部改过，
+     * 产物就永远回滚不了。</p>
+     */
+    @Test
+    void checksImageArtifactsByByteDigestAndDeletesOnlyUntouchedOnes() {
+        Path image = this.tempDir.resolve("art/boat.png");
+        byte[] bytes = {(byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x7f};
+        this.files.putBytes(image.toString(), bytes);
+        this.record(image, null, "", ContentDigest.computeBytes(bytes), true);
+
+        assertEquals(FileRollbackAction.DELETE, this.planner.plan(7001L).items().getFirst().action());
+
+        this.files.putBytes(image.toString(), new byte[]{1, 2, 3});
+        assertEquals("执行结束后文件被改动过", this.planner.plan(7001L).items().getFirst().reason(),
+                "字节变了就不再是执行留下的那份产物，不许删");
+    }
+
     @Test
     void emptyPlanWhenExecutionHasNoRecords() {
         FileRollbackPlan plan = this.planner.plan(7001L);
@@ -218,10 +239,14 @@ class FileRollbackPlannerTest {
     /** 内存文件：只实现回滚用到的四个动作，读写口径与生产实现一致（不做换行归一）。 */
     private static final class FakeFileAccess implements RollbackFileAccess {
 
-        private final Map<String, String> content = new HashMap<>();
+        private final Map<String, byte[]> content = new HashMap<>();
 
         void put(String path, String text) {
-            this.content.put(Path.of(path).normalize().toString(), text);
+            this.putBytes(path, text.getBytes(StandardCharsets.UTF_8));
+        }
+
+        void putBytes(String path, byte[] bytes) {
+            this.content.put(Path.of(path).normalize().toString(), bytes);
         }
 
         @Override
@@ -230,7 +255,7 @@ class FileRollbackPlannerTest {
         }
 
         @Override
-        public Optional<String> read(String absolutePath) {
+        public Optional<byte[]> read(String absolutePath) {
             return Optional.ofNullable(this.content.get(Path.of(absolutePath).normalize().toString()));
         }
 

@@ -30,7 +30,6 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
   isFullyExpanded: (key: string) => boolean;
   toggleFullyExpanded: (key: string) => void;
   limitSessions: (key: string, sessions: ChatSession[]) => ChatSession[];
-  buildBranchedChildren: (key: string, sessions: ChatSession[]) => BranchedMenuChild[];
   isSectionOpen: (key: string) => boolean;
   setSectionOpen: (key: string, open: boolean) => void;
   toggleSection: (key: string) => void;
@@ -94,27 +93,28 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
 
   const toggleSection = (key: string): void => setSectionOpen(key, !isSectionOpen(key));
 
-  // 计算供 BranchedMenu 消费的孩子列表：截断 + 「展开显示」伪条目
-  const buildBranchedChildren = (key: string, sessions: ChatSession[]): BranchedMenuChild[] => {
-    const children: BranchedMenuChild[] = limitSessions(key, sessions).map(s => ({
-      value: String(s.id),
-      label: s.title || t('session.newConversation'),
+  const toBranchedSessionChild = (s: ChatSession): BranchedMenuChild => ({
+    value: String(s.id),
+    label: s.title || t('session.newConversation'),
+    icon: Comment01Icon,
+    raw: s,
+    children: (s.subSessions ?? []).filter(sub => String(sub.id) !== String(s.id)).map(sub => ({
+      value: String(sub.id),
+      label: sub.name || (sub.agentId ? `Agent #${sub.agentId}` : t('chat.subSessions.fallbackName')),
       icon: Comment01Icon,
-      raw: s,
-      children: (s.subSessions ?? []).filter(sub => String(sub.id) !== String(s.id)).map(sub => ({
-        value: String(sub.id),
-        label: sub.name || (sub.agentId ? `Agent #${sub.agentId}` : t('chat.subSessions.fallbackName')),
-        icon: Comment01Icon,
-        raw: sub,
-        ownerSessionId: String(s.id),
-      }))
-    }));
-    if (sessions.length > SESSION_VISIBLE_LIMIT) {
+      raw: sub,
+      ownerSessionId: String(s.id),
+    }))
+  });
+
+  const buildSessionChildren = (limitKey: string, list: ChatSession[]): BranchedMenuChild[] => {
+    const children: BranchedMenuChild[] = limitSessions(limitKey, list).map(toBranchedSessionChild);
+    if (list.length > SESSION_VISIBLE_LIMIT) {
       children.push({
-        value: `more-${key}`,
-        label: isFullyExpanded(key)
+        value: `more-${limitKey}`,
+        label: isFullyExpanded(limitKey)
           ? t('chat.sidebar.collapseDisplay')
-          : t('chat.sidebar.expandDisplay', { count: sessions.length }),
+          : t('chat.sidebar.expandDisplay', { count: list.length }),
         icon: undefined,
         raw: null
       });
@@ -131,7 +131,7 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
         label: group.workspace.name || group.workspace.workDir || t('session.workspace'),
         value: `ws-${group.workspace.id}`,
         raw: group.workspace,
-        children: buildBranchedChildren(String(group.workspace.id), group.sessions)
+        children: buildSessionChildren(String(group.workspace.id), group.sessions)
       });
     }
 
@@ -140,7 +140,7 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
         label: t('chat.sidebar.history'),
         value: UNASSIGNED_GROUP_KEY,
         raw: null,
-        children: buildBranchedChildren(UNASSIGNED_GROUP_KEY, unassignedSessions.value)
+        children: buildSessionChildren(UNASSIGNED_GROUP_KEY, unassignedSessions.value)
       });
     }
 
@@ -167,7 +167,6 @@ export function useSessionVisibility(sources: SessionVisibilitySources): {
     isFullyExpanded,
     toggleFullyExpanded,
     limitSessions,
-    buildBranchedChildren,
     isSectionOpen,
     setSectionOpen,
     toggleSection,

@@ -1,6 +1,6 @@
 import {computed, onBeforeUnmount, ref, watch} from 'vue';
 import type {WorkspaceDirEntry} from '../types/filePreview';
-import {getApiBaseUrl} from '../utils/apiConfig';
+import {resolveBackendOrigin} from '../utils/apiConfig';
 import {t} from '../i18n';
 
 /** 一个已加载目录的节点：children 就是它的直接子项（分页拼接），展开态另存。 */
@@ -53,7 +53,7 @@ export function useWorkspaceFileTree(sessionId: () => string) {
   /** 每次重置自增：晚到的旧请求结果直接丢掉，不能覆盖新会话的树。 */
   let generation = 0;
 
-  const baseUrl = (): string => getApiBaseUrl() || window.location.origin;
+  const baseUrl = (): string => resolveBackendOrigin();
 
   /** 节点只能通过 ref 整体写回：拿原对象再改字段不会触发响应式，树会一直空着。 */
   const patchNode = (dirPath: string, patch: Partial<DirNode>): void => {

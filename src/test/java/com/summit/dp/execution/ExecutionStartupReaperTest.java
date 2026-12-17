@@ -230,7 +230,8 @@ class ExecutionStartupReaperTest {
                     public boolean tryExecute(String taskName, Runnable task) {
                         return true;
                     }
-                });
+                },
+                mock(com.summit.dp.workflow.application.lifecycle.InflightContextRecoveryService.class));
     }
 
     private ExecutionResumeTask resumeTask(long id, long executionId, long generation, ResumeTaskState state) {

@@ -12,6 +12,7 @@ import com.summit.dp.execution.infrastructure.checkpoint.LocalFileCheckpointStor
 import com.summit.dp.execution.infrastructure.persistence.mapper.ExecutionMapper;
 import com.summit.dp.execution.infrastructure.persistence.po.ExecutionPO;
 import com.summit.dp.execution.infrastructure.repository.ExecutionRepositoryImpl;
+import com.summit.dp.session.application.port.SessionContextInflightStore;
 import com.summit.dp.session.application.port.SessionContextStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.repo.SessionContextRepository;
@@ -431,7 +432,8 @@ class ModelContextReplaceTransactionTest {
         @Bean
         ModelContextService modelContextService(SessionContextRepository repository, SessionContextStore store,
                                                 ObjectProvider<PlatformTransactionManager> transactionManager) {
-            return new ModelContextService(repository, store, transactionManager);
+            return new ModelContextService(repository, store, transactionManager,
+                    mock(SessionContextInflightStore.class));
         }
 
         @Bean

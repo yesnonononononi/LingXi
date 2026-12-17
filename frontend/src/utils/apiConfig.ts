@@ -67,6 +67,26 @@ export function resetApiBaseUrl(): void {
 }
 
 /**
+ * 后端真实 origin —— 凭证寻址、「当前后端」判定与主进程直连请求都按它记账。
+ *
+ * <p><b>与 {@link getApiBaseUrl} 不是一个概念</b>：开发态请求走 Vite 代理，请求基址是空串；
+ * 后端真实 origin 由主进程按当前档位给出（{@code electronAPI.defaultBackendOrigin}）。
+ * 拿请求基址去查凭证必然查不到 —— 那正是「开发环境全站 401」的根因。</p>
+ */
+export function resolveBackendOrigin(): string {
+  const configured = getApiBaseUrl();
+  if (configured) {
+    return configured;
+  }
+  const desktopDefault = typeof window === 'undefined' ? undefined : window.electronAPI?.defaultBackendOrigin;
+  if (desktopDefault) {
+    return desktopDefault;
+  }
+  // 纯浏览器调试：没有桌面端桥，也就没有「真实后端 origin」可言，回落当前页面 origin。
+  return typeof window === 'undefined' ? '' : window.location.origin;
+}
+
+/**
  * 当前后端是否运行在本机。
  *
  * <p>判据在主进程：后端与客户端各自算出的机器标识相等。这里只转发，不自己拿地址猜 ——
@@ -79,10 +99,7 @@ export async function isLocalBackend(): Promise<boolean> {
     return false;
   }
   try {
-    // 开发态没配自定义地址时 getApiBaseUrl() 返回空串（请求走 Vite 代理）：主进程要的是真正的
-    // 后端 origin，按同一条代理规则回落到当前页面 origin。不回退的话 `new URL('')` 直接抛错，
-    // 表现就是「文件预览认为同机、新建工作区却认为云端」这种自相矛盾。
-    return Boolean(await window.electronAPI.isLocalBackend(getApiBaseUrl() || window.location.origin));
+    return Boolean(await window.electronAPI.isLocalBackend(resolveBackendOrigin()));
   } catch {
     return false;
   }

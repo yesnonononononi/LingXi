@@ -12,7 +12,7 @@ const MAX_DELAY_MS = 5000;
 module.exports = {
   name: 'browser_batch',
   method: 'batch',
-  description: 'Execute a sequence of browser actions (e.g. browser_click, browser_type, browser_fill, browser_press_key, browser_wait, browser_scroll, browser_screenshot) in a single call to reduce round-trips.',
+  description: 'Execute a sequence of browser actions (browser_click, browser_fill, browser_type, browser_press_key, browser_wait, browser_scroll, browser_navigate, browser_query, browser_screenshot, browser_evaluate, browser_console, browser_network, browser_network_detail) in a single call. ALWAYS prefer this over issuing the same steps as separate browser_* calls once you know 2+ upcoming steps: one call replaces one model turn per step, and it ends with a changed-only snapshot so the batch is itself the observation step. Nested steps return no snapshot and browser_tabs is rejected; nesting browser_batch is rejected.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -32,7 +32,7 @@ module.exports = {
       },
       stopOnError: {type: 'boolean', description: 'Stop immediately if any step fails. Defaults to true.'},
       defaultDelayMs: {type: 'integer', minimum: 0, maximum: MAX_DELAY_MS, description: 'Delay in milliseconds between consecutive steps. Defaults to 30.'},
-      snapshotAtEnd: {type: 'boolean', description: 'Capture a compact interactive elements snapshot once after all steps succeed. Defaults to false.'},
+      snapshotAtEnd: {type: 'boolean', description: 'After all steps succeed, return the interactive elements added, changed or removed since the last snapshot. Defaults to true; pass false to suppress. Nested steps themselves return no snapshot unless a step sets returnSnapshot: true.'},
       tabId: {type: 'string', description: 'Optional default tab ID inherited by steps that omit args.tabId.'},
     },
     required: ['actions'],
@@ -49,7 +49,7 @@ module.exports = {
     const {findTool} = require('../registry.cjs');
     const stopOnError = normalizeBoolean(args.stopOnError, true);
     const defaultDelayMs = normalizeInt(args.defaultDelayMs, {fallback: 30, min: 0, max: MAX_DELAY_MS});
-    const snapshotAtEnd = normalizeBoolean(args.snapshotAtEnd, false);
+    const snapshotAtEnd = normalizeBoolean(args.snapshotAtEnd, true);
     const defaultTabId = normalizeText(args.tabId);
 
     const validatedSteps = [];
@@ -65,6 +65,8 @@ module.exports = {
       }
       const stepArgs = step.args && typeof step.args === 'object' ? {...step.args} : {};
       if (defaultTabId && !stepArgs.tabId) stepArgs.tabId = defaultTabId;
+      // 快照只在 batch 结尾给一次：每步都带会把 30 步的批量结果变成 30 份快照
+      if (stepArgs.returnSnapshot === undefined) stepArgs.returnSnapshot = false;
       validatedSteps.push({toolName, targetTool, stepArgs});
     }
 
@@ -112,7 +114,7 @@ module.exports = {
       let snapshot = null;
       if (snapshotAtEnd && allOk && typeof host.captureSnapshot === 'function') {
         const snapTab = (lastTabId && typeof host.getTabById === 'function' ? host.getTabById(state, lastTabId) : null) || baseTab;
-        if (snapTab) snapshot = await host.captureSnapshot(snapTab);
+        if (snapTab) snapshot = await host.captureSnapshot(snapTab, {changedOnly: true});
       }
 
       return {

@@ -15,7 +15,7 @@ const MAX_WAIT_MS = 30000;
 module.exports = {
   name: 'browser_navigate',
   method: 'navigate',
-  description: 'Navigate the built-in desktop browser: open a URL (goto) or go back, forward, or reload.',
+  description: 'Navigate the built-in desktop browser: open a URL (goto) or go back, forward, or reload. It waits for load and returns a snapshot by default, so do not follow it with browser_query or browser_wait.',
   inputSchema: {
     type: 'object',
     properties: {

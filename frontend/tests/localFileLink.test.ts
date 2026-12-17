@@ -5,10 +5,12 @@ import {
   LOCAL_FILE_LINE_BADGE_ATTR,
   LOCAL_FILE_LINK_CLASS,
   LOCAL_FILE_PATH_ATTR,
+  LOCAL_IMAGE_FRAME_CLASS,
   formatLocalFileLocation,
   mentionsLine,
   parseLocalFileLink
 } from '../src/utils/localFileLink';
+import {renderMarkdownHtml} from '../src/utils/markdown';
 
 test('本地绝对路径链接：盘符路径、前导斜杠写法与行号', () => {
   // 用户/模型最常见的写法：Markdown 里给绝对路径补一个前导斜杠。
@@ -58,4 +60,43 @@ test('行号徽标：链接文本里已经写了行号就不再补', () => {
   for (const text of ['预览主进程代码', '第 342 行', '第 3 行', 'line 340']) {
     assert.equal(mentionsLine(text, 34), false, text);
   }
+});
+
+/**
+ * 渲染期判据只有一条：是绝对路径就成链接，与路径在不在工作区无关。
+ *
+ * <p>裸空格与裸括号是 CommonMark 链接目的地不允许的写法，而模型写的绝对路径常常就带
+ * （Antigravity IDE、Program Files (x86)），这两类必须照样成链接。</p>
+ */
+test('绝对路径链接：裸空格与裸括号的目的地也渲染成本地文件链接', () => {
+  const cases: Array<[string, string, number | undefined]> = [
+    ['[代码](/D:/ide/Antigravity IDE/x.js:9)', 'D:/ide/Antigravity IDE/x.js', 9],
+    ['[代码](/D:/Program Files (x86)/x.js)', 'D:/Program Files (x86)/x.js', undefined],
+    ['[代码](/D:/a%20b/x.js:2)', 'D:/a b/x.js', 2],
+    ['[代码](</D:/a b/x.js:2>)', 'D:/a b/x.js', 2],
+    ['[代码](/D:/x.js "标题")', 'D:/x.js', undefined]
+  ];
+  for (const [source, expectedPath, line] of cases) {
+    const {html} = renderMarkdownHtml(source, false, false);
+    assert.ok(html.includes(`class="${LOCAL_FILE_LINK_CLASS}"`), `必须是文件标签: ${source} -> ${html}`);
+    assert.ok(html.includes(`${LOCAL_FILE_PATH_ATTR}="${expectedPath}"`), `路径要还原对: ${source} -> ${html}`);
+    assert.equal(
+      html.includes(`${LOCAL_FILE_LINE_ATTR}="`),
+      line !== undefined,
+      `行号该有才有、该无则无: ${source} -> ${html}`
+    );
+    if (line !== undefined) {
+      assert.ok(html.includes(`${LOCAL_FILE_LINE_ATTR}="${line}"`), `行号要对: ${source} -> ${html}`);
+    }
+  }
+});
+
+test('绝对路径图片：裸空格的目的地也渲染成图框，非绝对路径不被接管', () => {
+  const image = renderMarkdownHtml('![图](/D:/Program Files/a.png)', false, false).html;
+  assert.ok(image.includes(`class="${LOCAL_IMAGE_FRAME_CLASS}"`), image);
+  assert.ok(image.includes(`${LOCAL_FILE_PATH_ATTR}="D:/Program Files/a.png"`), image);
+
+  const plain = renderMarkdownHtml('[说明](not a path)', false, false).html;
+  assert.equal(plain.includes(LOCAL_FILE_LINK_CLASS), false, plain);
+  assert.equal(plain.includes('<a '), false, plain);
 });

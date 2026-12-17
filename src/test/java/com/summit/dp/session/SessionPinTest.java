@@ -83,15 +83,15 @@ class SessionPinTest {
     }
 
     @Test
-    @DisplayName("置顶持久化且不刷新 update_time（组内次序靠它，pin 顺手刷时间会让位置再也回不去）")
-    void pinPersistsWithoutTouchingUpdateTime() {
-        Instant before = mapper.selectById(10L).getUpdateTime();
+    @DisplayName("置顶持久化，且不动 last_activity_time（排序靠它，pin 顺手刷时间会让位置再也回不去）")
+    void pinPersistsWithoutTouchingLastActivityTime() {
+        Instant before = mapper.selectById(10L).getLastActivityTime();
 
         assertTrue(pins.setPinned(10L, true).getData().isPinned());
 
         assertTrue(repository.findById(10L).orElseThrow().isPinned());
-        assertEquals(before, mapper.selectById(10L).getUpdateTime(),
-                "pin 不得改动 update_time：H2 的 ON UPDATE CURRENT_TIMESTAMP 会被「未显式赋值」的 UPDATE 触发");
+        assertEquals(before, mapper.selectById(10L).getLastActivityTime(),
+                "pin 不得改动 last_activity_time：只有消息落库才能把它推到此刻");
     }
 
     @Test
@@ -160,9 +160,9 @@ class SessionPinTest {
         assertTrue(pinned.get(99L), "子会话必须继承根会话的置顶状态");
     }
 
-    private void insertSession(long id, long rootId, int updatedDay) {
+    private void insertSession(long id, long rootId, int activityDay) {
         Instant createdAt = Instant.parse("2026-10-01T00:00:00Z");
         mapper.insert(SessionPO.builder().id(id).name("置顶测试").rootSessionId(rootId)
-                .createTime(createdAt).updateTime(createdAt.plusSeconds(updatedDay * 86400L)).build());
+                .createTime(createdAt).lastActivityTime(createdAt.plusSeconds(activityDay * 86400L)).build());
     }
 }

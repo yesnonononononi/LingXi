@@ -3,6 +3,7 @@ package com.summit.dp.user_configs.domain.model;
 
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.local.LocalInstance;
+import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import lombok.Builder;

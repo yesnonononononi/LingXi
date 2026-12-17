@@ -1,7 +1,7 @@
 ﻿/**
  * 工具行纯函数单测（不编译 SFC）。
  *
- * <p>覆盖 `ProcessDetails.vue` 拆出的全部展示判定：头部元信息、diff 统计、状态灯、
+ * <p>覆盖 `ProcessDetails.vue` 拆出的全部展示判定：头部元信息、diff 统计、状态文案、
  * 可展开判定、diff 文本块、路径清洗、思考标题归一。</p>
  */
 import test from 'node:test';
@@ -19,7 +19,7 @@ import {
     resolveToolRowDiff,
     resolveToolRowMeta,
     toolRowHeaderClass,
-    toolStatusDotClass,
+    toolStatusText,
     visibleDiffSides,
 } from '../src/utils/toolRowUi';
 
@@ -102,13 +102,13 @@ test('resolveToolRowDiff：写入工具解析出增删行，读文件工具不�
   assert.equal(broken, null, '解析失败返回 null 而不是 0 行');
 });
 
-test('toolStatusDotClass：pending/unknown 不得显示成成功或失败，进行中走琥珀脉冲', () => {
-  assert.equal(toolStatusDotClass('calling'), 'bg-lx-warning lx-live-dot');
-  assert.equal(toolStatusDotClass('pending'), 'bg-lx-warning lx-live-dot');
-  assert.equal(toolStatusDotClass('failed'), 'bg-lx-danger');
-  assert.equal(toolStatusDotClass('unknown'), 'bg-lx-surface-active');
-  assert.equal(toolStatusDotClass('success'), 'bg-lx-success');
-  assert.equal(toolStatusDotClass(undefined), 'bg-lx-success');
+test('toolStatusText：成功态不挂标记，pending/unknown 不得显示成成功或失败', () => {
+  assert.deepEqual(toolStatusText('calling'), {label: '执行中', toneClass: 'text-lx-warning'});
+  assert.deepEqual(toolStatusText('pending'), {label: '等待决策', toneClass: 'text-lx-warning'});
+  assert.deepEqual(toolStatusText('failed'), {label: '失败', toneClass: 'text-lx-danger'});
+  assert.deepEqual(toolStatusText('unknown'), {label: '状态未知', toneClass: 'text-lx-muted'});
+  assert.equal(toolStatusText('success'), null, '成功是常态，不挂标记');
+  assert.equal(toolStatusText(undefined), null);
 });
 
 test('isToolInProgress：只有 calling / pending 算进行中', () => {

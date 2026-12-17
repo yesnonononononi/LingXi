@@ -4,8 +4,11 @@ import {resolve} from 'node:path'
 // dev 代理前缀的唯一真源（含「按路径段锚定」的匹配规则，见文件注释里的 /activity 事故）。
 // nodenext 解析下必须写扩展名，`tsconfig.node.json` 已把本文件纳入 include。
 import {buildProxyMap} from './vite.proxy-prefixes.ts'
+// 开发端口只有一个真源（electron/backend-ports.cjs，主进程启动后端也读它）：
+// 该文件不含 node 内置依赖，否则必被打包进配置时炸掉动态 require。
+import {DEV_BACKEND_PORT} from './electron/backend-ports.cjs'
 
-const url = 'http://localhost:8089'
+const url = `http://localhost:${DEV_BACKEND_PORT}`
 
 /** dev server 代理表：前缀清单与匹配规则的唯一真源在 `vite.proxy-prefixes.ts`。 */
 const proxy = buildProxyMap(url)

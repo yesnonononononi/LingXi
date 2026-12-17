@@ -173,6 +173,15 @@ public class ExecutionRepositoryImpl extends AbstractRepository<Execution, Execu
                 ExecutionStatusCodes.CREATED, ExecutionStatusCodes.RUNNING);
     }
 
+    @Override
+    public List<Execution> findOrphanRuns() {
+        return mapper.selectList(new LambdaQueryWrapper<ExecutionPO>()
+                        .select(ExecutionPO::getId, ExecutionPO::getSessionId)
+                        .in(ExecutionPO::getStatus, List.of(ExecutionStatusCodes.CREATED, ExecutionStatusCodes.RUNNING))
+                        .orderByAsc(ExecutionPO::getId))
+                .stream().map(this::toModel).toList();
+    }
+
     /** 启动自检的「仍活跃」候选：一次单表查询取去重会话 id，不读检查点正文。 */
     @Override
     public List<Long> findUnfinishedSessionIds() {

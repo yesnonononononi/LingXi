@@ -141,7 +141,7 @@ test('整轮缺失、只有 FAILED 摘要时补合成失败气泡（历史侧唯
 
 test('历史补齐不能抹掉实时的重试提示（抽屉看得见重试的前提）', () => {
   const root: ChatSession = {
-    id: '7', title: '主会话', createdAt: 0, updatedAt: 0, modelId: '1', activeTools: [], messages: [],
+    id: '7', title: '主会话', createdAt: 0, lastActivityAt: 0, modelId: '1', activeTools: [], messages: [],
     subSessions: [{ id: '8', rootSessionId: '7', name: '成员', messages: [] }],
   };
   const router = new StreamSessionRouter();

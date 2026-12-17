@@ -120,6 +120,19 @@ public class SessionAggregateService {
                 .orElseThrow(SessionNoFoundException::new);
     }
 
+    /**
+     * 历史代际的持有会话：普通会话取自身，子会话归所属根会话。
+     *
+     * <p>子会话的父级有不是会话行的情况，根 id 在会话表里查不到时退回子会话自身，
+     * 否则这条历史读路径会按「会话不存在」报 403。</p>
+     */
+    public Session historyRevisionOwner(Session session) {
+        if (!session.isSubSession()) {
+            return session;
+        }
+        return sessionRepository.findById(session.getRootSessionId()).orElse(session);
+    }
+
     public Optional<Session> findById(Long id) {
         return sessionRepository.findById(id).map(session -> withMessages(session,
                 messageRepository.findBySessionId(id)));

@@ -6,6 +6,9 @@ import org.springframework.stereotype.Component;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * 产品文档位置说明：告诉模型「产品自身的文档在这台机器的哪个绝对路径」。
@@ -18,6 +21,11 @@ import java.nio.file.Path;
  * <p>所以这里不给相对路径，直接把安装目录拼成绝对路径下发：安装位置由启动器经
  * {@code lingxi.sandbox.application-directory} 传入，是产品事实而不是用户可改的规范，
  * 因此单独成段，不塞进 {@code lingxi.system-prompt} —— 改偏好的人不该顺手把文档位置删掉。</p>
+ *
+ * <p>文档不止一篇：插件怎么写、MCP 服务怎么配，都是用户问得出口、模型不能靠猜的产品事实。
+ * 只点名一份插件指南时，被问到「帮我加个 MCP 服务」的模型只能去读源码反推配置格式 ——
+ * 安装版根本没有源码，于是它连判断都做不到。所以清单收在 {@link Guide} 里逐条下发：
+ * 新增一篇 = 加一个枚举项 + 打包一条 extraResources，正文措辞不必再动。</p>
  */
 @Component
 public class ProductDocsPrompt {
@@ -28,8 +36,14 @@ public class ProductDocsPrompt {
     /** 打包后的插件指南文件名。 */
     static final String PLUGINS_GUIDE_FILE = "plugins-guide.md";
 
+    /** 打包后的 MCP 指南文件名。 */
+    static final String MCP_GUIDE_FILE = "mcp-guide.md";
+
     /** 开发态的文档真源：仓库根下的插件指南，打包时同一份内容分发到 {@link #PACKAGED_DOCS_DIRECTORY}。 */
     static final String SOURCE_GUIDE_PATH = "plugins/README.md";
+
+    /** 开发态的 MCP 指南真源，打包时复制成 {@link #MCP_GUIDE_FILE}。 */
+    static final String MCP_SOURCE_GUIDE_PATH = "docs/product/mcp.md";
 
     /**
      * 拿不到安装位置时的正文。
@@ -40,8 +54,8 @@ public class ProductDocsPrompt {
      */
     public static final String SECTION = render(null);
 
-    /** 插件指南的绝对路径；解析不出时为 null。构造时算一次，避免每条请求都去 stat 文件系统。 */
-    private final String guidePath;
+    /** 各篇指南在本机的绝对路径，按枚举顺序排列，解析不出的那项为 null。构造时算一次，避免每条请求都去 stat 文件系统。 */
+    private final List<String> guidePaths;
 
     /** 非 Spring 场景（委派链路的 {@code defaults()}、单测）用：没有安装位置，走相对位置说明。 */
     public ProductDocsPrompt() {
@@ -50,50 +64,86 @@ public class ProductDocsPrompt {
 
     @Autowired
     public ProductDocsPrompt(@Value("${lingxi.sandbox.application-directory:}") String applicationDirectory) {
-        this.guidePath = resolveGuidePath(applicationDirectory);
+        this.guidePaths = resolveGuidePaths(applicationDirectory);
     }
 
     /** 返回本段提示词正文；空串表示本次不注入。 */
     public String load() {
-        return render(guidePath);
+        return render(guidePaths);
     }
 
-    private static String render(String guidePath) {
-        String location = guidePath == null
-                ? "客户端安装目录下的 `" + PACKAGED_DOCS_DIRECTORY + "/" + PLUGINS_GUIDE_FILE + "`"
-                : "`" + guidePath + "`";
+    private static String render(List<String> guidePaths) {
+        String guides = Arrays.stream(Guide.values())
+                .map(guide -> "- " + guide.topic + "：" + locate(guide, guidePaths))
+                .collect(Collectors.joining("\n"));
         return """
                 # 产品文档
 
                 产品自身的文档随客户端一起分发，不在工作区里。回答「这个插件怎么写」「这个功能怎么用」
-                「某个入口在哪」这类产品问题时，先读下面这份文档，不要凭印象猜，也不要先在工作区或整个磁盘里搜。
+                「某个入口在哪」这类产品问题时，先读下面这些文档，不要凭印象猜，也不要先在工作区或整个磁盘里搜。
 
-                - 文档位置：%s
-                - 插件编写指南（宿主契约、manifest 字段、槽位插槽与产物门禁）就是这份 `%s`
+                %s
+
                 - 按上面的路径直接读；读不到就说明当前是没有随包文档的裁剪版本，如实告诉用户，不要编造产品行为
                 - 读取被工作区权限拦下时，告诉用户换成完全访问档位再问，不要改去全盘搜索
                 - 文档与实现冲突时以实现为准，并把差异一并说明给用户
-                """.formatted(location, PLUGINS_GUIDE_FILE).strip();
+                """.formatted(guides).strip();
     }
 
     /**
-     * 定位插件指南的绝对路径。
+     * 一篇文档在本机的位置：解析出绝对路径就给路径，否则退回「安装目录下」的相对说明。
      *
-     * <p>只有两种真实布局，没有第三种：安装态由 extraResources 落在
-     * {@code <安装目录>/resources/docs/}，开发态真源就是仓库根的 {@code plugins/README.md}。
-     * 两处都不在才返回 null —— 那说明拿到的目录既不是安装目录也不是仓库根，
-     * 此时宁可退回「安装目录下」的相对说明，也不给模型一个必然读不到的绝对路径。</p>
+     * <p>给一个必然读不到的绝对路径比给相对说明更糟：模型会照着读、失败，然后开始全盘搜索。
      */
-    private static String resolveGuidePath(String applicationDirectory) {
-        if (applicationDirectory == null || applicationDirectory.isBlank()) {
+    private static String locate(Guide guide, List<String> guidePaths) {
+        String path = guidePaths == null ? null : guidePaths.get(guide.ordinal());
+        return path == null
+                ? "客户端安装目录下的 `" + PACKAGED_DOCS_DIRECTORY + "/" + guide.packagedFile + "`"
+                : "`" + path + "`";
+    }
+
+    private static List<String> resolveGuidePaths(String applicationDirectory) {
+        Path root = applicationDirectory == null || applicationDirectory.isBlank()
+                ? null
+                : Path.of(applicationDirectory).toAbsolutePath().normalize();
+        return Arrays.stream(Guide.values()).map(guide -> resolveGuidePath(root, guide)).toList();
+    }
+
+    /**
+     * 定位一篇指南的绝对路径。
+     *
+     * <p>每篇只有两种真实布局：安装态由 extraResources 落在
+     * {@code <安装目录>/resources/docs/}，开发态真源在仓库里（各篇路径见 {@link Guide}）。
+     * 两处都不在就返回 null —— 那说明拿到的目录既不是安装目录也不是仓库根，
+     * 此时宁可退回「安装目录下」的相对说明，也不给模型一个必然读不到的绝对路径。
+     */
+    private static String resolveGuidePath(Path root, Guide guide) {
+        if (root == null) {
             return null;
         }
-        Path root = Path.of(applicationDirectory).toAbsolutePath().normalize();
-        Path packaged = root.resolve(PACKAGED_DOCS_DIRECTORY).resolve(PLUGINS_GUIDE_FILE);
+        Path packaged = root.resolve(PACKAGED_DOCS_DIRECTORY).resolve(guide.packagedFile);
         if (Files.isRegularFile(packaged)) {
             return packaged.toString();
         }
-        Path source = root.resolve(SOURCE_GUIDE_PATH);
+        Path source = root.resolve(guide.sourcePath);
         return Files.isRegularFile(source) ? source.toString() : null;
+    }
+
+    /** 随包产品指南清单：打包文件名、开发态真源、以及入提示词的那句主题。 */
+    private enum Guide {
+        PLUGINS(PLUGINS_GUIDE_FILE, SOURCE_GUIDE_PATH,
+                "插件编写指南（宿主契约、manifest 字段、槽位插槽与产物门禁）"),
+        MCP(MCP_GUIDE_FILE, MCP_SOURCE_GUIDE_PATH,
+                "MCP 服务配置与使用（配置文件位置、记录字段、传输方式、界面入口、改完怎么生效）");
+
+        private final String packagedFile;
+        private final String sourcePath;
+        private final String topic;
+
+        Guide(String packagedFile, String sourcePath, String topic) {
+            this.packagedFile = packagedFile;
+            this.sourcePath = sourcePath;
+            this.topic = topic;
+        }
     }
 }

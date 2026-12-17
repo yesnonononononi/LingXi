@@ -33,7 +33,7 @@ import type {BeforeSendContext, SessionChangeEvent, SlashCommandContext, TurnFin
 import type {SlotName} from '../slots/contract';
 
 /**
- * 现有 19 个业务组件槽位 + 设置页 + 过程渲染器 + 5 个事件通道的声明合并。
+ * 业务组件槽位、设置页、过程渲染器与 5 个事件通道的声明合并。
  * 各业务域组件的 props 契约原样复用自 `types/*Slots.ts`。
  */
 declare module '../slots/contract' {

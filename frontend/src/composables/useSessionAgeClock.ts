@@ -3,7 +3,7 @@ import {onBeforeUnmount, onMounted, readonly, ref, type Ref} from 'vue';
 /**
  * 侧栏会话行「多久没动过」标签共用的时钟。
  *
- * <p><b>为什么需要它</b>：标签最小刻度是分钟，而 `updatedAt` 是不变的 props ——
+ * <p><b>为什么需要它</b>：标签最小刻度是分钟，而 `lastActivityAt` 是不变的 props ——
  * 没有外部驱动时，一个「5分钟」会在界面上冻一整天，读数是死的。</p>
  *
  * <p><b>为什么是模块级单例 + 引用计数</b>：侧栏一屏几十行会话，每行各起一个

@@ -85,7 +85,7 @@ class H2SessionBulkClearIntegrationTest {
         // 执行全量清空
         adapter.clearAllSessionData();
 
-        // 3. 验证 14 张会话/执行/衍生表全部清空
+        // 3. 验证会话/执行/衍生表全部清空
         for (String table : List.of(
                 "session", "session_message", "session_context",
                 "session_token_audit", "session_token_audit_item",

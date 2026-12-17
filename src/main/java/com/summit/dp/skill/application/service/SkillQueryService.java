@@ -29,11 +29,11 @@ public class SkillQueryService {
      * Skill 是可选能力，前端据此隐藏入口，不能因为一个开关让面板 500。</p>
      */
     public List<SkillVO> listSkills() {
-        Path root = skillDirectoryProvider.root();
-        if (root == null) {
+        List<Path> roots = skillDirectoryProvider.roots();
+        if (roots.isEmpty()) {
             return List.of();
         }
-        return skillLoader.load(new SkillConfig(root)).stream()
+        return skillLoader.load(new SkillConfig(roots)).stream()
                 .map(skill -> new SkillVO(skill.name(), skill.description()))
                 .toList();
     }

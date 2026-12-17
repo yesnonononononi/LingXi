@@ -25,7 +25,6 @@ import {
   resolveToolRowDiff,
   resolveToolRowMeta,
   toolRowHeaderClass,
-  toolStatusDotClass,
 } from '../../../utils/toolRowUi';
 import {useCopyFeedback} from '../../../composables/useCopyFeedback';
 import {toast} from '../../../composables/useToast';
@@ -38,6 +37,7 @@ import type {ActionMenuItem} from '../../common/actionMenu';
 import CollapseTransition from '../../common/CollapseTransition.vue';
 import LxMarqueeText from '../../common/LxMarqueeText.vue';
 import McpServerHint from './McpServerHint.vue';
+import ToolStatusTag from './ToolStatusTag.vue';
 import ToolDiffLabel from './ToolDiffLabel.vue';
 import ToolRowIcon from './ToolRowIcon.vue';
 import ToolResultView from './toolResult/ToolResultView.vue';
@@ -197,12 +197,7 @@ const menuItems = computed<ActionMenuItem[]>(() => {
           >
             <div class="px-4 py-2.5 flex items-center justify-between gap-3 text-lx-fs-md border-b border-lx-border-faint">
               <div class="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
-                <span
-                  :class="[
-                    'w-2 h-2 rounded-full flex-shrink-0',
-                    toolStatusDotClass(tool.status)
-                  ]"
-                ></span>
+                <ToolStatusTag :status="tool.status" />
                 <span class="text-lx-faint font-mono text-lx-fs-md flex-shrink-0 select-none">
                   {{ tool.workDir }}
                 </span>

@@ -8,7 +8,7 @@ const {MAX_LOG_ENTRIES, normalizeConsoleLevel} = require('../logs.cjs');
 module.exports = {
   name: 'browser_console',
   method: 'console',
-  description: 'Read captured browser console logs (errors, warnings, info) from the built-in browser tab for debugging.',
+  description: 'Read captured browser console logs (errors, warnings, info) from the built-in browser tab for debugging. click/fill/navigate/type already report the console errors they caused as newErrors; read this only when you need the full buffered log.',
   inputSchema: {
     type: 'object',
     properties: {

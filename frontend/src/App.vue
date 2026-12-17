@@ -2,6 +2,7 @@
 import {onBeforeUnmount, onMounted, provide} from 'vue'
 import {useApplicationSessionStore} from './stores/applicationSessionStore'
 import ConfirmModal from './components/common/ConfirmModal.vue'
+import RemotePairingModal from './components/common/RemotePairingModal.vue'
 import ContextMenu from './components/common/ContextMenu.vue'
 import LxToast from './components/common/LxToast.vue'
 import AskAiPopover from './components/chat/AskAiPopover.vue'
@@ -54,6 +55,8 @@ onBeforeUnmount(() => {
       <SlotOutlet name="shell.overlay" kind="list" />
     </div>
     <ConfirmModal />
+    <!-- 401 自愈失败后的重新接入弹窗：全站只这一份 -->
+    <RemotePairingModal />
     <ContextMenu />
     <!-- 轻提示层全局唯一：任何组件 toast() 都渲染到这一处 -->
     <LxToast />

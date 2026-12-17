@@ -112,12 +112,14 @@ public class AgentValidator {
         if (command == null) return "批量设置参数不能为空";
         if (command.getIds() == null || command.getIds().isEmpty()) return "请先选择要设置模型的智能体";
         if (command.getIds().stream().anyMatch(Objects::isNull)) return "智能体标识不能为空";
+        // 批量改模型不接受「跟随默认」：清空不是这一次操作想做的事。
+        if (command.getModelId() == null || command.getModelId() <= 0) return "请先选择要设置的模型";
         return checkModel(command.getModelId());
     }
 
-    /** 模型必须存在 */
+    /** 模型可以不绑定：空（或 0）表示跟随当前默认模型；绑了就必须是已注册的文本模型 */
     private String checkModel(Long modelId) {
-        if (modelId == null) return "必须指定模型";
+        if (modelId == null || modelId <= 0) return null;
         try {
             ModelConfigVO model = modelService.findById(modelId).getData();
             if (model == null) return "指定的模型不存在: " + modelId;

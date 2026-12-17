@@ -27,7 +27,8 @@ import com.summit.dp.tools.application.service.ToolProcessingContext;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.decision.CommandApprovalRegistrar;
 import com.summit.dp.workflow.application.decision.FileWriteApprovalRegistrar;
-import com.summit.dp.workflow.infrastructure.goal.GoalAcceptanceRunner;
+import com.summit.dp.workflow.infrastructure.review.ReadOnlyReviewJudge;
+import com.summit.dp.workflow.infrastructure.review.ReviewEvidenceCollector;
 import com.summit.dp.workflow.infrastructure.goal.GoalGapDelivery;
 import com.summit.dp.workflow.infrastructure.goal.GoalVerifierInterceptor;
 import com.summit.dp.workflow.infrastructure.memory.ExecutionContextExtractor;
@@ -193,7 +194,8 @@ class ScheduledTaskUnattendedGuardTest {
 
         GoalService goalService = mock(GoalService.class);
         GoalVerifierInterceptor verifier = new GoalVerifierInterceptor(
-                goalService, mock(GoalAcceptanceRunner.class), mock(GoalGapDelivery.class));
+                goalService, mock(GoalGapDelivery.class),
+                mock(ReadOnlyReviewJudge.class), mock(ReviewEvidenceCollector.class));
         Execution exec = Execution.builder()
                 .id("300")
                 .agentRequest(AgentRequest.builder()

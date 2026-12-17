@@ -174,6 +174,10 @@ public class SessionMessageRepositoryImpl
      *
      * <p>主键是预生成雪花，批量写入不依赖驱动回填；插入行数不符即视为落库异常并抛错，
      * 让事务回滚，而不是带着缺行继续回填工具锚点。</p>
+     *
+     * <p><b>会话的最后活动时间在这里推进</b>：消息落库就是唯一真实的会话活动，
+     * 侧栏排序与「多久没动过」标签都读它。写在这条所有消息都必经的落库路径上，
+     * 才不会被以后的调用方忘掉。</p>
      */
     @Override
     public void appendAll(Long sessionId, Long rootSessionId, List<SessionMessage> messages) {
@@ -198,6 +202,10 @@ public class SessionMessageRepositoryImpl
         if (inserted != rows.size()) {
             throw new IllegalStateException("批量落库会话消息行数不符: 期望=" + rows.size() + ", 实际=" + inserted);
         }
+        // 推进最后活动时间：用库侧 CURRENT_TIMESTAMP，与列默认值同一时钟，不和 Java 时钟混用。
+        sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
+                .eq(SessionPO::getId, sessionId)
+                .setSql("last_activity_time = CURRENT_TIMESTAMP"));
     }
 
     /** 追加前锁定会话行，同一会话的幂等判断与写入必须串行提交。 */

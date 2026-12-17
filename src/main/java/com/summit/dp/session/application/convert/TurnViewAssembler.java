@@ -143,9 +143,9 @@ public class TurnViewAssembler {
         AiMessageEntity aiMessage = parse(aiRow.getText());
         String responseId = requireResponseId(aiRow.getResponseId());
 
-        // 该 AI 行是否有工具请求 —— 这既是 isBody 判据之一，也决定工具块是否展开。
-        List<ToolCallRequest> requests = aiMessage == null || aiMessage.getToolCalls() == null
-                ? List.of() : aiMessage.getToolCalls();
+        // 该 AI 行是否还有真实工具请求 —— 这既是 isBody 判据之一，也决定工具块是否展开。
+        // 归一化只走 ToolSurface：循环控制信号（execution_finish）不算一次工具请求。
+        List<ToolCallRequest> requests = ToolSurface.renderable(aiMessage == null ? null : aiMessage.getToolCalls());
 
         String thinking = aiMessage == null ? null : aiMessage.getThinking();
         if (thinking != null && !thinking.isBlank()) {
@@ -153,7 +153,7 @@ public class TurnViewAssembler {
                     BlockOrder.thinking(), BlockStatus.COMPLETE, thinking));
         }
 
-        // 正文块：isBody 由「无工具请求 + 本轮收尾 + 轮次完成」三者共同判定（唯一规则见 BodyPlacement）。
+        // 正文块：isBody 由「无真实工具请求 + 本轮收尾 + 轮次完成」三者共同判定（唯一规则见 BodyPlacement）。
         String text = aiMessage == null ? aiRow.getText() : aiMessage.text();
         List<String> imageUrls = aiMessage == null || aiMessage.getImages() == null ? List.of()
                 : aiMessage.getImages().stream().map(image -> image.getUrl().toString()).toList();

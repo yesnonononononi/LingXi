@@ -11,6 +11,7 @@ import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
+import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
@@ -28,6 +29,8 @@ import com.summit.dp.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationSubmitter;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationTask;
+import com.summit.dp.workflow.application.chat.ChildSessionCreator;
+import com.summit.dp.workflow.application.chat.SubSessionTurnRecorder;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.DelegationRecorder;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentRequestFactory;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.result.AsyncDelegationResultRenderer;
@@ -87,9 +90,12 @@ class CallSubAgentAsyncDelegationTest {
         lenient().when(workspaceService.findByDir(anyString())).thenReturn(Result.success(null));
 
         SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(workspaceService, modelService,
-                settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of());
-        SubSessionResolver subSessionResolver = new SubSessionResolver(sessionRepository, modelContextService);
-        DelegationRecorder recorder = new DelegationRecorder(chatTurnService, transcriptService, RuntimeConfigurationTestSupport.create());
+                settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
+                mock(McpService.class));
+        SubSessionResolver subSessionResolver = new SubSessionResolver(
+                sessionRepository, modelContextService, new ChildSessionCreator(sessionRepository));
+        DelegationRecorder recorder = new DelegationRecorder(
+                new SubSessionTurnRecorder(chatTurnService, transcriptService, RuntimeConfigurationTestSupport.create()));
 
         this.tool = new CallSubAgentTool(objectMapper, agentService, teamService, requestFactory,
                 subSessionResolver, registry, new SubAgentToolScope(sessionRepository), asyncSubmitter,
@@ -228,6 +234,7 @@ class CallSubAgentAsyncDelegationTest {
     @Test
     @DisplayName("请求组装失败即返回错误，且不登记、不提交任何异步任务（不产生孤儿）")
     void assemblyFailureFailsClosed() {
+        // 跟随默认模型但设置里没有默认模型：组装阶段即失败。
         AgentVO agentWithoutModel = childAgent();
         agentWithoutModel.setModelId(null);
         when(agentService.findById(CHILD_AGENT_ID)).thenReturn(Result.success(agentWithoutModel));
@@ -235,7 +242,7 @@ class CallSubAgentAsyncDelegationTest {
 
         ToolExecuteResult result = tool.execute(toolExecution(args()));
 
-        assertFalse(result.isSuccess(), "缺模型必须失败");
+        assertFalse(result.isSuccess(), "组装失败必须当场报错");
         verify(asyncSubmitter, never()).submit(any(AsyncDelegationTask.class));
         verify(registry, never()).registerPendingChild(any(), any(), any(), any());
         verify(subAgent, never()).execute(any(AgentRequest.class));

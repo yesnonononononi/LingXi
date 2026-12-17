@@ -8,7 +8,7 @@ const {MAX_LOG_ENTRIES, MAX_DETAIL_BODY_LENGTH, DEFAULT_BODY_PREVIEW_LENGTH, for
 module.exports = {
   name: 'browser_network',
   method: 'network',
-  description: 'Read captured HTTP/XHR/Fetch network requests from the built-in browser tab, including request/response headers, contentType, an assigned request id, and a truncated response body preview. Use browser_network_detail with that id to inspect the full request/response body.',
+  description: 'Read captured HTTP/XHR/Fetch network requests from the built-in browser tab, including request/response headers, contentType, an assigned request id, and a truncated response body preview. Use browser_network_detail with that id to inspect the full request/response body. click/fill/navigate already report the failed requests they caused as newErrors.',
   inputSchema: {
     type: 'object',
     properties: {

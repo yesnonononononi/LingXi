@@ -36,6 +36,7 @@ import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.execution.application.port.ExecutionActivity;
 import com.summit.dp.execution.infrastructure.repository.ExecutionRepositoryImpl;
+import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.session.application.service.ModelContextService;
@@ -47,6 +48,7 @@ import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.workflow.application.chat.BusinessSystemPromptBuilder;
+import com.summit.dp.workflow.application.chat.ChildSessionCreator;
 import com.summit.dp.workflow.application.lifecycle.*;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
@@ -329,7 +331,8 @@ class QaPendingMailRedelegationTest {
             ModelContextService contexts = mock(ModelContextService.class);
             when(sessions.findByRootAndAgent(10L, 6L)).thenReturn(Optional.of(Session.builder().id(20L).build()));
             when(contexts.find(20L)).thenReturn(Optional.of(history));
-            SubSessionTarget target = new SubSessionResolver(sessions, contexts).resolve(10L, member);
+            SubSessionTarget target = new SubSessionResolver(
+                    sessions, contexts, new ChildSessionCreator(sessions)).resolve(10L, member);
             assertTrue(target.reused());
             assertEquals("20", target.subSessionId());
             ModelService models = mock(ModelService.class);
@@ -341,7 +344,8 @@ class QaPendingMailRedelegationTest {
             argument.setAgentId(6L); argument.setTask(CURRENT_TASK);
             AgentRequest request = new SubAgentRequestFactory(mock(WorkspaceService.class), models, settings,
                     mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""),
-                    ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of())
+                    ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
+                    mock(McpService.class))
                     .build(argument, member, TeamVO.builder().id(3L).commanderAgentId(7L).agents(List.of(member)).build(),
                             ToolExecution.builder().executionId("900").attributes(Map.of(
                                     ExecutionAttributes.SESSION_ID, "10", ExecutionAttributes.AGENT_ID, "7", ExecutionAttributes.TEAM_ID, "3")).build(),

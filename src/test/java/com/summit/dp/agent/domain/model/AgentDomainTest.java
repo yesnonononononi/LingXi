@@ -1,6 +1,7 @@
 package com.summit.dp.agent.domain.model;
 
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.ReasoningEffort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -43,9 +44,24 @@ class AgentDomainTest {
     }
 
     @Test
-    @DisplayName("模型标识为空：拒绝")
-    void rejectsNullModelId() {
-        assertThrows(ClientException.class, () -> agent().changeModelId(null));
+    @DisplayName("模型标识可清空：null 表示跟随默认模型")
+    void clearsModelIdToFollowTheDefault() {
+        Agent agent = agent();
+        agent.changeModelId(9L);
+        agent.changeModelId(null);
+
+        assertNull(agent.getModelId(), "未绑定模型就是「跟随默认模型」态");
+    }
+
+    @Test
+    @DisplayName("思考强度可声明可清除：null 表示沿用全局设置")
+    void declaresAndClearsReasoningEffort() {
+        Agent agent = agent();
+        agent.changeReasoningEffort(ReasoningEffort.LOW);
+        assertEquals(ReasoningEffort.LOW, agent.getReasoningEffort());
+
+        agent.changeReasoningEffort(null);
+        assertNull(agent.getReasoningEffort());
     }
 
     @Test

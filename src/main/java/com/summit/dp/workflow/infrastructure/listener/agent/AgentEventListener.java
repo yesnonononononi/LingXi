@@ -13,6 +13,7 @@ import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.execution.application.service.ExecutionLocator;
 import com.summit.dp.session.application.service.SessionTokenAuditCollector;
 import com.summit.dp.shared.vo.block.BlockOrder;
+import com.summit.dp.shared.vo.block.ToolSurface;
 import com.summit.dp.workflow.application.chat.ExecutionErrorText;
 import com.summit.dp.workflow.infrastructure.stream.AgentEventPublisher;
 import lombok.RequiredArgsConstructor;
@@ -56,16 +57,28 @@ public class AgentEventListener implements RuntimeListener, AgentStreamListener,
 
     @Override
     public void onToolCallPrepare(ToolCallPrepareEvent event) {
-        broadcastRenderEvent(event);
+        broadcastToolEvent(event.getToolName(), event);
     }
 
     @Override
     public void onToolCall(ToolCallStartEvent event) {
-        broadcastRenderEvent(event);
+        broadcastToolEvent(event.getToolName(), event);
     }
 
     @Override
     public void onToolCallOutput(ToolCallEndEvent event) {
+        broadcastToolEvent(event.getToolName(), event);
+    }
+
+    /**
+     * 工具三帧的唯一入口：循环控制信号（execution_finish）不进呈现面。
+     *
+     * <p>prepare / start / end 共用这一道判据、同进同退 —— 少跳过一帧，前端就会停在 calling。</p>
+     */
+    private void broadcastToolEvent(String toolName, Event event) {
+        if (!ToolSurface.isRenderable(toolName)) {
+            return;
+        }
         broadcastRenderEvent(event);
     }
 

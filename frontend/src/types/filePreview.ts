@@ -24,6 +24,8 @@ export interface FilePreviewReviewFile {
   minusLines: number;
   edits: number;
   created: boolean;
+  /** 该文件已不在磁盘上：仍列在本轮清单里，只把标记摆出来（与对话里清单同口径）。 */
+  deleted: boolean;
   /** 切到该文件差异所需的记录定位；缺失表示这一行不可切换。 */
   edit: FilePreviewEditRef | null;
 }

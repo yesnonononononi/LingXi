@@ -119,6 +119,9 @@ export function useSidebarActions(options: SidebarActionsOptions): SidebarAction
   };
 
   const handleBranchedSelect = (value: string, item: BranchedMenuChild | BranchedMenuItem) => {
+    if ('isGroup' in item && item.isGroup) {
+      return;
+    }
     if ('ownerSessionId' in item && item.ownerSessionId) {
       emit('selectSession', value);
       return;

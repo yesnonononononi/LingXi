@@ -6,6 +6,7 @@ import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
+import com.summit.dp.workflow.application.chat.ChildSessionCreator;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionResolver;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionTarget;
 import org.junit.jupiter.api.DisplayName;
@@ -35,7 +36,8 @@ class SubSessionResolverTest {
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
     private final ModelContextService modelContextService = mock(ModelContextService.class);
 
-    private final SubSessionResolver resolver = new SubSessionResolver(sessionRepository, modelContextService);
+    private final SubSessionResolver resolver = new SubSessionResolver(
+            sessionRepository, modelContextService, new ChildSessionCreator(sessionRepository));
 
     private AgentVO childAgent() {
         AgentVO agent = new AgentVO();

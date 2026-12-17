@@ -62,24 +62,6 @@ function toSubItemStatusFromToolStatus(status?: ToolCallTrace['status']): SubIte
   }
 }
 
-/**
- * 展示态 → 状态点语义色（与既有工具色点同一套语义）：
- * running / suspended = 琥珀脉冲、completed = 绿、failed = 红、其余 = 灰。
- */
-export function subItemStatusDotClass(status: SubItemStatus): string {
-  switch (status) {
-    case 'running':
-    case 'suspended':
-      return 'bg-lx-warning lx-live-dot';
-    case 'completed':
-      return 'bg-lx-success';
-    case 'failed':
-      return 'bg-lx-danger';
-    default:
-      return 'bg-lx-surface-active';
-  }
-}
-
 /** 展示态 → 文案（子会话详情状态栏用）。 */
 export function subItemStatusLabel(status: SubItemStatus): string {
   switch (status) {

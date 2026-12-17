@@ -245,7 +245,7 @@ defineExpose({ markUploadRetry });
         v-model="form.inputText"
         multiline
         rows="4"
-        class="w-full"
+        class="w-full resize-y"
         :placeholder="t('chat.scheduledTasks.fields.inputPlaceholder')"
       />
     </label>

@@ -1,6 +1,7 @@
 package com.summit.dp.session.application.service;
 
 import com.summit.core.conversation.message.Message;
+import com.summit.dp.session.application.port.SessionContextInflightStore;
 import com.summit.dp.session.application.port.SessionContextStore;
 import com.summit.dp.session.domain.model.SessionContext;
 import com.summit.dp.session.domain.repo.SessionContextRepository;
@@ -31,6 +32,8 @@ public class ModelContextService {
 
     private final SessionContextRepository repository;
     private final SessionContextStore store;
+    /** 运行中 WAL 存储端口：权威上下文提交后由它把该会话的 WAL 一并清掉。 */
+    private final SessionContextInflightStore inflightStore;
 
     /** 预建重试器：构造期建一次、之后是 final 读；每次重试都是一个全新事务。 */
     private final TransactionRetryTemplate replaceRetry;
@@ -47,14 +50,17 @@ public class ModelContextService {
     }
 
     /**
-     * @param repository   上下文仓储
-     * @param store        正文存储端口
-     * @param transactions 事务管理器；可为 {@code null}（直接 new 的用例没有事务基础设施，只跑一次）
+     * @param repository    上下文仓储
+     * @param store         正文存储端口
+     * @param transactions  事务管理器；可为 {@code null}（直接 new 的用例没有事务基础设施，只跑一次）
+     * @param inflightStore 运行中上下文 WAL 存储端口，权威提交后用它清理对应会话 WAL
      */
     public ModelContextService(SessionContextRepository repository, SessionContextStore store,
-                               ObjectProvider<PlatformTransactionManager> transactions) {
+                               ObjectProvider<PlatformTransactionManager> transactions,
+                               SessionContextInflightStore inflightStore) {
         this.repository = repository;
         this.store = store;
+        this.inflightStore = inflightStore;
         this.replaceRetry = new TransactionRetryTemplate(transactions == null ? null : transactions.getIfAvailable(),
                 RETRY_OPERATION);
     }
@@ -201,6 +207,7 @@ public class ModelContextService {
             if (hasPrevious) {
                 store.delete(sessionId, previous);
             }
+            clearInflight(sessionId);
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -209,6 +216,7 @@ public class ModelContextService {
                 if (hasPrevious) {
                     store.delete(sessionId, previous);
                 }
+                clearInflight(sessionId);
             }
 
             @Override
@@ -219,6 +227,16 @@ public class ModelContextService {
                 }
             }
         });
+    }
+
+    /** 权威正文已提交后清理运行中 WAL；清理失败只记告警，绝不反噬已提交事务。 */
+    private void clearInflight(long sessionId) {
+        try {
+            inflightStore.deleteAllForSession(sessionId);
+        } catch (RuntimeException failure) {
+            log.warn("清理会话运行中上下文 WAL 失败，留待后续清理: sessionId={}, error={}",
+                    sessionId, failure.toString());
+        }
     }
 
     /** 会话树删除：先删库行，提交后再删文件（库是权威，文件删不掉只是垃圾）。 */
