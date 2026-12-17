@@ -70,7 +70,7 @@ public class WorkflowRunServiceImpl implements WorkflowRunService {
         throwIf(entryNodeRunId == null, "工作流模板入口节点不在节点集合里，不能启动运行");
         nodeRuns.forEach(nodeRunRepository::save);
         WorkflowRun run = WorkflowRun.prepare(runId,
-                new WorkflowRunOrigin(template, command.workspaceId(), entryNodeRunId), now);
+                new WorkflowRunOrigin(template, command.workspaceId(), entryNodeRunId, command.requirement()), now);
         runRepository.save(run);
         template.countRun(now);
         workflowRepository.updateById(template);

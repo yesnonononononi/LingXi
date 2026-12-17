@@ -15,6 +15,7 @@ import com.summit.dp.agentflow.application.service.impl.WorkflowServiceImpl;
 import com.summit.dp.agentflow.application.vo.WorkflowNodeRunVO;
 import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
 import com.summit.dp.agentflow.application.vo.WorkflowVO;
+import com.summit.dp.agentflow.domain.model.WorkflowRequirement;
 import com.summit.dp.agentflow.infrastructure.persistence.mapper.WorkflowNodeRunMapper;
 import com.summit.dp.agentflow.infrastructure.persistence.mapper.WorkflowRunMapper;
 import com.summit.dp.agentflow.infrastructure.repository.WorkflowNodeRunRepositoryImpl;
@@ -132,7 +133,8 @@ class AgentFlowRunDeletionH2Test {
             templateService.update(template.id(), new WorkflowCommand("发布流水线", null, entryTemplateNodeId,
                     List.of(node(entryTemplateNodeId, 11L, "拆解需求", 0, "先拆解再实现"))));
 
-            WorkflowRunVO run = runService.create(new WorkflowRunCreateCommand(template.id(), 7L));
+            WorkflowRunVO run = runService.create(new WorkflowRunCreateCommand(template.id(), 7L,
+                    new WorkflowRequirement("拆解需求", null, null, null, null)));
             WorkflowNodeRunVO entry = runService.listNodeRuns(run.id()).getFirst();
             runService.updateNodeRun(entry.id(), new WorkflowNodeRunCommand("RUNNING", null, null, 0L, 0L, null));
             // 节点轨迹行挂在运行标识下：root_session_id = run.id，没有对应的聊天主会话行

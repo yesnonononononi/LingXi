@@ -111,7 +111,7 @@ class AgentFlowSubSessionRecorderTest {
     }
 
     private static WorkflowRunVO runView(long runId, Long workspaceId) {
-        return new WorkflowRunVO(runId, 2L, "E2E 闭环验证", 1, workspaceId, null, null, 10L, 10L, "RUNNING",
+        return new WorkflowRunVO(runId, 2L, "E2E 闭环验证", 1, null, workspaceId, null, null, 10L, 10L, "RUNNING",
                 0L, 0L, null, 1, null, null, null, null);
     }
 }

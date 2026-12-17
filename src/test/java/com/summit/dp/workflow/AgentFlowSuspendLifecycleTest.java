@@ -187,7 +187,7 @@ class AgentFlowSuspendLifecycleTest {
     }
 
     private static WorkflowRunVO runView(long id, String status) {
-        return new WorkflowRunVO(id, 2L, "发布流水线", 1, 700L, null, null, 10L, 10L, status, 0L, 0L, null, 1,
+        return new WorkflowRunVO(id, 2L, "发布流水线", 1, null, 700L, null, null, 10L, 10L, status, 0L, 0L, null, 1,
                 null, null, null, null);
     }
 

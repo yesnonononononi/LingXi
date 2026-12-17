@@ -100,7 +100,9 @@ class H2SchemaPoConsistencyTest {
             // 工作流节点运行实例（V50）：冻结下来的任务正文与执行结果都无上界。
             "workflow_node_runtime.task",
             "workflow_node_runtime.output",
-            "workflow_node_runtime.err_msg");
+            "workflow_node_runtime.err_msg",
+            // 运行需求描述（V55）：整份需求以 JSON 存，长度由用户输入决定。
+            "workflow_runtime.requirement");
 
     /** 自增主键表（PO 侧 {@code IdType.AUTO}）；其余表主键由应用生成。转 JSON 的配置表已随 V44、V45 退休。 */
     private static final Set<String> IDENTITY_TABLES = Set.of(

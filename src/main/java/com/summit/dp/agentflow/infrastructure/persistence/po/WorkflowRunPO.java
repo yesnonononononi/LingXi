@@ -5,10 +5,12 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.summit.dp.shared.persistence.handler.LargeTextTypeHandler;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.apache.ibatis.type.JdbcType;
 
 import java.time.Instant;
 
@@ -31,6 +33,10 @@ public class WorkflowRunPO {
     private Long workflowId;
     private String workflowTitle;
     private Integer workflowVersion;
+
+    /** 需求描述 JSON（领域 `WorkflowRequirement`）：启动即冻结，H2 侧 CLOB。 */
+    @TableField(jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
+    private String requirement;
 
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long workspaceId;

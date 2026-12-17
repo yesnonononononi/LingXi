@@ -14,6 +14,7 @@ import com.summit.dp.agentflow.application.service.impl.WorkflowServiceImpl;
 import com.summit.dp.agentflow.application.vo.WorkflowNodeRunVO;
 import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
 import com.summit.dp.agentflow.application.vo.WorkflowVO;
+import com.summit.dp.agentflow.domain.model.WorkflowRequirement;
 import com.summit.dp.agentflow.infrastructure.persistence.mapper.WorkflowNodeRunMapper;
 import com.summit.dp.agentflow.infrastructure.persistence.mapper.WorkflowRunMapper;
 import com.summit.dp.agentflow.infrastructure.repository.WorkflowNodeRunRepositoryImpl;
@@ -140,7 +141,7 @@ class AgentFlowCrudTest {
                     node(null, 11L, "拆解需求", 0, "先拆解再实现"),
                     node(null, 12L, "实现与自检", 1, "按拆解结果动手"))));
             ClientException missingEntry = assertThrows(ClientException.class, () -> runService.create(
-                    new WorkflowRunCreateCommand(template.id(), 700L)));
+                    createCommand(template.id(), 700L)));
             assertTrue(missingEntry.getMessage().contains("入口节点"), missingEntry.getMessage());
             assertEquals(0, templateService.findById(template.id()).runCount(), "启动被拒不能累加运行次数");
 
@@ -150,19 +151,22 @@ class AgentFlowCrudTest {
                     List.of(node(entryTemplateNodeId, 11L, "拆解需求", 0, "先拆解再实现"),
                             node(secondTemplateNodeId, 12L, "实现与自检", 1, "按拆解结果动手"))));
 
-            WorkflowRunVO run = runService.create(new WorkflowRunCreateCommand(template.id(), 700L));
+            WorkflowRunVO run = runService.create(createCommand(template.id(), 700L));
             assertEquals("PREPARED", run.status());
             // 存盘后节点 Agent 被删：启动门禁拦住，不冻结一条注定跑不起来的运行
             WorkflowRunServiceImpl gateWithoutAgents =
                     new WorkflowRunServiceImpl(templates, runRepository, nodeRunRepository, agentGate());
             ClientException goneAgent = assertThrows(ClientException.class, () -> gateWithoutAgents.create(
-                    new WorkflowRunCreateCommand(template.id(), 700L)));
+                    createCommand(template.id(), 700L)));
             assertTrue(goneAgent.getMessage().contains("绑定的 Agent 不存在"), goneAgent.getMessage());
             assertEquals("发布流水线", run.workflowTitle());
             assertEquals(2, run.workflowVersion(), "模板改过一次，运行实例记的是当时那一版");
             assertEquals(700L, run.workspaceId());
             assertNull(run.sessionId(), "运行实例不再挂任何聊天会话");
             assertEquals(run.entryNodeId(), run.currentNodeId(), "启动后指针就落在入口节点上");
+            assertEquals(requirement(), run.requirement(), "启动时填写的需求随运行冻结，可选项与附件一起留下");
+            assertEquals(requirement(), runService.findRun(run.id()).requirement(),
+                    "需求整份 JSON 落库，重新读回来的必须与填写的一致");
             assertEquals(1, templateService.findById(template.id()).runCount(), "启动一次就记一次运行次数");
 
             List<WorkflowNodeRunVO> nodeRuns = runService.listNodeRuns(run.id());
@@ -254,13 +258,13 @@ class AgentFlowCrudTest {
                             node(fallbackTemplateNodeId, 11L, "失败补偿", 1, "未触发的分支"))));
 
             // 一条已成功收口的历史运行（第二个分支节点未走到，天然保留 PREPARED）
-            WorkflowRunVO completedRun = runService.create(new WorkflowRunCreateCommand(template.id(), 700L));
+            WorkflowRunVO completedRun = runService.create(createCommand(template.id(), 700L));
             WorkflowNodeRunVO completedEntry = runService.listNodeRuns(completedRun.id()).getFirst();
             runService.updateNodeRun(completedEntry.id(), new WorkflowNodeRunCommand("RUNNING", null, null, 0L, 0L, null));
             runService.updateNodeRun(completedEntry.id(), new WorkflowNodeRunCommand("SUCCEEDED", "ok", null, 10L, 5L, 100L));
             runService.progress(completedRun.id(), new WorkflowRunProgressCommand("SUCCEEDED", null, 10L, 5L));
 
-            WorkflowRunVO run = runService.create(new WorkflowRunCreateCommand(template.id(), 700L));
+            WorkflowRunVO run = runService.create(createCommand(template.id(), 700L));
             WorkflowNodeRunVO entry = runService.listNodeRuns(run.id()).getFirst();
             runService.updateNodeRun(entry.id(), new WorkflowNodeRunCommand("RUNNING", null, null, 0L, 0L, null));
             runService.progress(run.id(), new WorkflowRunProgressCommand("RUNNING", entry.id(), 0L, 0L));
@@ -283,6 +287,16 @@ class AgentFlowCrudTest {
 
     private Long secondNodeRunId(List<WorkflowNodeRunVO> nodeRuns) {
         return nodeRuns.get(1).id();
+    }
+
+    /** 一次运行的需求表单夹具：五项全填，用来验证整份 JSON 落库后原样读回。 */
+    private static WorkflowRequirement requirement() {
+        return new WorkflowRequirement("补齐登录审计", "登录模块", "审计日志与单测", "不引第三方库",
+                List.of("docs/auth.md", "docs/login.png"));
+    }
+
+    private static WorkflowRunCreateCommand createCommand(long workflowId, long workspaceId) {
+        return new WorkflowRunCreateCommand(workflowId, workspaceId, requirement());
     }
 
     /** 只认这几个 Agent 存在的门禁：没列出来的 id 就是已被删。 */

@@ -11,8 +11,8 @@ import java.util.Objects;
 /**
  * 工作流运行实例（表 {@code workflow_runtime}）。
  *
- * <p>启动时把模板标题与版本冗余进来：模板之后被改名、改节点甚至被删，已发生的运行仍然
- * 说得出自己跑的是哪一版。入口与当前指针都指向 {@link WorkflowNodeRun} 的标识。</p>
+ * <p>启动时把模板标题、版本与本次需求描述冗余进来：模板之后被改名、改节点甚至被删，已发生的运行仍然
+ * 说得出自己跑的是哪一版、为了什么而跑。入口与当前指针都指向 {@link WorkflowNodeRun} 的标识。</p>
  *
  * <p><b>运行是一级聚合，不寄生任何聊天会话</b>：工作区归属由 {@code workspaceId} 表达且可为空；
  * {@code sessionId} / {@code turnId} 只留给历史运行只读审计，新运行不再写入。</p>
@@ -24,6 +24,8 @@ public class WorkflowRun {
     private final Long workflowId;
     private final String workflowTitle;
     private final int workflowVersion;
+    /** 本次运行的用户需求描述；启动即冻结，历史运行可为空。 */
+    private final WorkflowRequirement requirement;
     private final Long workspaceId;
     private final Long sessionId;
     private final Long turnId;
@@ -40,7 +42,8 @@ public class WorkflowRun {
     private Instant updateAt;
 
     @Builder
-    private WorkflowRun(Long id, Long workflowId, String workflowTitle, int workflowVersion, Long workspaceId,
+    private WorkflowRun(Long id, Long workflowId, String workflowTitle, int workflowVersion,
+                        WorkflowRequirement requirement, Long workspaceId,
                         Long sessionId, Long turnId, Long entryNodeId, Long currentNodeId, WorkflowRunStatus status,
                         long inputTokens, long outputTokens, Long durationMs, int version,
                         Instant startAt, Instant endAt, Instant createAt, Instant updateAt) {
@@ -48,6 +51,7 @@ public class WorkflowRun {
         this.workflowId = Objects.requireNonNull(workflowId, "运行实例必须记下模板标识");
         this.workflowTitle = Objects.requireNonNull(workflowTitle, "运行实例必须记下模板标题");
         this.workflowVersion = workflowVersion;
+        this.requirement = requirement;
         this.workspaceId = workspaceId;
         this.sessionId = sessionId;
         this.turnId = turnId;
@@ -64,11 +68,11 @@ public class WorkflowRun {
         this.updateAt = Objects.requireNonNullElseGet(updateAt, () -> this.createAt);
     }
 
-    /** 按模板当前版本建一份 PREPARED 实例，指针已经落在入口节点运行实例上。 */
+    /** 按模板当前版本建一份 PREPARED 实例，指针已经落在入口节点运行实例上；需求随之冻结。 */
     public static WorkflowRun prepare(long id, WorkflowRunOrigin origin, Instant now) {
         Workflow template = origin.template();
         return new WorkflowRun(id, template.getId(), template.getContent().title(), template.getTemplateVersion(),
-                origin.workspaceId(), null, null, origin.entryNodeId(), origin.entryNodeId(),
+                origin.requirement(), origin.workspaceId(), null, null, origin.entryNodeId(), origin.entryNodeId(),
                 WorkflowRunStatus.PREPARED, 0, 0, null, 1, null, null, now, now);
     }
 

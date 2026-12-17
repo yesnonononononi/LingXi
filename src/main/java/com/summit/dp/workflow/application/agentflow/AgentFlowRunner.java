@@ -9,6 +9,7 @@ import com.summit.dp.agentflow.application.service.WorkflowRunService;
 import com.summit.dp.agentflow.application.vo.WorkflowNodeRunVO;
 import com.summit.dp.agentflow.application.vo.WorkflowRunVO;
 import com.summit.dp.agentflow.domain.model.WorkflowNodeRunStatus;
+import com.summit.dp.agentflow.domain.model.WorkflowRequirement;
 import com.summit.dp.agentflow.domain.model.WorkflowRunStatus;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.workflow.infrastructure.agentflow.AgentFlowEventPublisher;
@@ -75,7 +76,7 @@ public class AgentFlowRunner {
      * 与用户在聊天会话里的对话零锁冲突。</p>
      *
      * @param workflowId 要运行的模板
-     * @param command    运行入口参数（目标工作区可空）
+     * @param command    运行入口参数（目标工作区与本次需求描述）
      * @return 刚建好、尚未开始推进的运行实例
      */
     public WorkflowRunVO start(long workflowId, AgentFlowStartCommand command) {
@@ -84,7 +85,9 @@ public class AgentFlowRunner {
             // 工作区不存在时 findById 直接抛出，不把注定跑不起来的运行冻结下去。
             workspaceService.findById(workspaceId);
         }
-        WorkflowRunVO run = runs.create(new WorkflowRunCreateCommand(workflowId, workspaceId));
+        // 需求同样先校验再冻结：缺目标的运行一旦落库就只能撤回，不如当场拒。
+        WorkflowRequirement requirement = requireRequirement(command);
+        WorkflowRunVO run = runs.create(new WorkflowRunCreateCommand(workflowId, workspaceId, requirement));
         String executionId = String.valueOf(IdUtil.getSnowflakeNextId());
         registry.beginRoot(run.id(), executionId);
         AgentFlowRunDriver driver = new AgentFlowRunDriver(run.id());
@@ -97,6 +100,14 @@ public class AgentFlowRunner {
             throw error;
         }
         return run;
+    }
+
+    /** 需求描述是启动的前置条件：缺失或空白一律拒，不先建一条没有目标的运行。 */
+    private static WorkflowRequirement requireRequirement(AgentFlowStartCommand command) {
+        if (command == null || command.requirement() == null) {
+            throw new ClientException("需求描述不能为空");
+        }
+        return command.requirement().toRequirement();
     }
 
     /**
@@ -183,7 +194,7 @@ public class AgentFlowRunner {
 
                 long nodeRunId = running.id();
                 AgentFlowNodeResult result = nodeExecutor.execute(run, running,
-                        nodeInput(running, upstreamNote, steps), handle -> {
+                        nodeInput(running, upstreamNote, steps, run.requirement()), handle -> {
                             if (!driver.nodeExecution(handle.executionId())) {
                                 cancelNodeExecution(handle.executionId());
                                 return false;
@@ -222,7 +233,7 @@ public class AgentFlowRunner {
                     }
                     // 配了失败分支才判「真的做成了没有」：没配失败分支的节点，跑完即通过。
                     int judgeAttempt = 1;
-                    ReviewVerdict verdict = runJudge(runId, graph, running, result, judgeAttempt);
+                    ReviewVerdict verdict = runJudge(run, graph, running, result, judgeAttempt);
                     while (verdict.judgeFault()) {
                         // 裁判故障 ≠ 节点业务失败：不往失败分支送（已做好的节点退回重写只会越修越坏），
                         // 也不放行成通过，而是停在当前节点把去向交给用户拍板。
@@ -262,7 +273,7 @@ public class AgentFlowRunner {
                             }
                             running = resumeNode(run, running, inputTokens, outputTokens);
                             judgeAttempt++;
-                            verdict = runJudge(runId, graph, running, result, judgeAttempt);
+                            verdict = runJudge(run, graph, running, result, judgeAttempt);
                             continue;
                         }
                         verdict = decision == AgentFlowJudgeDecision.CONTINUE_SUCCESS
@@ -305,13 +316,13 @@ public class AgentFlowRunner {
     }
 
     /** 执行一次只读审查并推送开始/结束实时事件，便于界面呈现裁判过程与耗时。 */
-    private ReviewVerdict runJudge(long runId, AgentFlowGraph graph, WorkflowNodeRunVO node,
+    private ReviewVerdict runJudge(WorkflowRunVO run, AgentFlowGraph graph, WorkflowNodeRunVO node,
                                    AgentFlowNodeResult result, int attempt) {
-        events.judgeStarted(runId, node, attempt);
+        events.judgeStarted(run.id(), node, attempt);
         long startedAt = System.currentTimeMillis();
-        ReviewVerdict verdict = judge.judge(reviewRequest(graph, node, result));
+        ReviewVerdict verdict = judge.judge(reviewRequest(graph, node, result, run.requirement()));
         long durationMs = Math.max(0L, System.currentTimeMillis() - startedAt);
-        events.judgeFinished(runId, node, attempt, verdict, durationMs);
+        events.judgeFinished(run.id(), node, attempt, verdict, durationMs);
         return verdict;
     }
 
@@ -384,16 +395,22 @@ public class AgentFlowRunner {
     }
 
     /**
-     * 节点输入正文：上游事实 + 本节点主线任务 + 已走步数。
+     * 节点输入正文：本次需求 + 上游事实 + 本节点主线任务 + 运行上下文。
+     *
+     * <p>需求放最前：它是本次运行要达成的目标，后面三段都是围绕它的事实与执行说明。
      *
      * <p>上游只给摘要不给全量历史：节点之间靠这份显式事实接力，聊天历史彼此隔离，
      * 否则回环一次就把两轮的上下文叠成四轮。</p>
      *
-     * <p>三段各自起头标注：上游与运行上下文是事实，节点任务才是要干的事；
+     * <p>各段各自起头标注：上游与运行上下文是事实，节点任务才是要干的事；
      * 不标注的话模型分不清哪段是新任务、哪段是上下文。</p>
      */
-    private String nodeInput(WorkflowNodeRunVO node, String upstreamNote, int steps) {
+    private String nodeInput(WorkflowNodeRunVO node, String upstreamNote, int steps,
+                             WorkflowRequirement requirement) {
         StringBuilder text = new StringBuilder();
+        if (requirement != null) {
+            text.append(requirement.toPromptBlock()).append("\n\n");
+        }
         if (upstreamNote != null && !upstreamNote.isBlank()) {
             text.append(upstreamNote).append("\n\n");
         }
@@ -418,9 +435,15 @@ public class AgentFlowRunner {
         return note.toString();
     }
 
-    private ReviewRequest reviewRequest(AgentFlowGraph graph, WorkflowNodeRunVO node, AgentFlowNodeResult result) {
+    /** 验收准则 = 节点自身的任务口径 + 本次用户需求：裁判不能只拿节点任务自己脑补标准。 */
+    private ReviewRequest reviewRequest(AgentFlowGraph graph, WorkflowNodeRunVO node,
+                                        AgentFlowNodeResult result, WorkflowRequirement requirement) {
+        String criteria = node.title() + "\n" + node.task();
+        if (requirement != null) {
+            criteria = criteria + "\n\n" + requirement.toPromptBlock();
+        }
         return new ReviewRequest(
-                node.title() + "\n" + node.task(),
+                criteria,
                 branchHint(graph, node),
                 result.output(),
                 result.evidenceSummary(),

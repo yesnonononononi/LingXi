@@ -14,6 +14,8 @@ import com.summit.dp.agentflow.domain.model.WorkflowNodeRunStatus;
 import com.summit.dp.agentflow.domain.model.WorkflowRun;
 import com.summit.dp.agentflow.domain.model.WorkflowRunProgress;
 import com.summit.dp.agentflow.domain.model.WorkflowRunStatus;
+import com.summit.dp.agentflow.domain.model.WorkflowRequirement;
+import com.summit.dp.agentflow.application.command.WorkflowRequirementCommand;
 import com.summit.dp.workflow.application.agentflow.AgentFlowJudgeDecision;
 import com.summit.dp.workflow.application.agentflow.AgentFlowRunner;
 import com.summit.dp.workflow.application.agentflow.AgentFlowStartCommand;
@@ -23,12 +25,14 @@ import com.summit.dp.workflow.infrastructure.agentflow.AgentFlowNodeExecutor;
 import com.summit.dp.workflow.infrastructure.agentflow.AgentFlowNodeOutcome;
 import com.summit.dp.workflow.infrastructure.agentflow.AgentFlowNodeResult;
 import com.summit.dp.workflow.infrastructure.agentflow.ReadOnlyReviewJudge;
+import com.summit.dp.workflow.infrastructure.agentflow.ReviewRequest;
 import com.summit.dp.workflow.infrastructure.agentflow.ReviewVerdict;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.stream.EventTransportHub;
 import com.summit.dp.workspace.application.service.WorkspaceService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -50,6 +54,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -61,6 +66,9 @@ class AgentFlowJudgeEventTest {
     private static final long SESSION_ID = 700L;
     private static final long WORKFLOW_ID = 10L;
     private static final long RUN_ID = 900L;
+    /** 夹具需求：节点输入与只读裁判都得拿到这两项。 */
+    private static final String REQUIREMENT_GOAL = "给登录页补审计日志";
+    private static final String REQUIREMENT_ATTACHMENT = "docs/auth.md";
 
     @Test
     @DisplayName("配了失败分支且裁判通过：在节点结束前成对推送 started 与 PASSED")
@@ -73,7 +81,7 @@ class AgentFlowJudgeEventTest {
 
         AgentFlowRunner runner = newRunner(runService, executor, judge, recorder.hub());
         try {
-            runner.start(WORKFLOW_ID, new AgentFlowStartCommand(null));
+            runner.start(WORKFLOW_ID, startCommand());
             assertTrue(recorder.awaitTerminal(5), "运行应正常收口");
             assertEquals(Set.of(RUN_ID), recorder.buckets(),
                     "运行、节点、边与裁判事件全部落在运行标识自己的桶里");
@@ -115,7 +123,7 @@ class AgentFlowJudgeEventTest {
 
         AgentFlowRunner runner = newRunner(runService, executor, judge, recorder.hub());
         try {
-            runner.start(WORKFLOW_ID, new AgentFlowStartCommand(null));
+            runner.start(WORKFLOW_ID, startCommand());
             assertTrue(recorder.awaitTerminal(5), "运行应走完失败分支收口");
 
             List<PublishedEvent> judgeEvents = recorder.judgeEvents();
@@ -143,7 +151,7 @@ class AgentFlowJudgeEventTest {
 
         AgentFlowRunner runner = newRunner(runService, executor, judge, recorder.hub());
         try {
-            runner.start(WORKFLOW_ID, new AgentFlowStartCommand(null));
+            runner.start(WORKFLOW_ID, startCommand());
             assertTrue(recorder.awaitSuspended(5), "首次裁判故障后应挂起等用户拍板");
 
             runner.decideJudgeFault(RUN_ID, AgentFlowJudgeDecision.RETRY_JUDGE);
@@ -180,7 +188,7 @@ class AgentFlowJudgeEventTest {
 
         AgentFlowRunner runner = newRunner(runService, executor, judge, recorder.hub());
         try {
-            runner.start(WORKFLOW_ID, new AgentFlowStartCommand(null));
+            runner.start(WORKFLOW_ID, startCommand());
             assertTrue(recorder.awaitTerminal(5), "运行应直接完成");
             assertTrue(recorder.judgeEvents().isEmpty(), "无失败分支不应发出裁判开始/结束事件");
         } finally {
@@ -206,7 +214,7 @@ class AgentFlowJudgeEventTest {
 
         AgentFlowRunner runner = newRunner(runService, executor, mock(ReadOnlyReviewJudge.class), recorder.hub());
         try {
-            runner.start(WORKFLOW_ID, new AgentFlowStartCommand(null));
+            runner.start(WORKFLOW_ID, startCommand());
             assertTrue(recorder.awaitTerminal(5), "审批通过后运行应正常收口");
             assertEquals(Set.of(RUN_ID), recorder.buckets(), "挂起与续跑事件都按运行标识分桶");
             assertTrue(recorder.indexOf(AgentFlowEventPublisher.RUN_SUSPENDED)
@@ -215,6 +223,44 @@ class AgentFlowJudgeEventTest {
         } finally {
             runner.close();
         }
+    }
+
+    @Test
+    @DisplayName("需求描述：启动时冻结的需求同时进节点输入与只读裁判准则")
+    void requirementReachesNodeInputAndJudgeCriteria() throws Exception {
+        EventRecorder recorder = new EventRecorder();
+        InMemoryRunService runService = new InMemoryRunService(true);
+        AgentFlowNodeExecutor executor = completedExecutor();
+        ReadOnlyReviewJudge judge = mock(ReadOnlyReviewJudge.class);
+        when(judge.judge(any())).thenReturn(ReviewVerdict.ok());
+
+        AgentFlowRunner runner = newRunner(runService, executor, judge, recorder.hub());
+        try {
+            runner.start(WORKFLOW_ID, startCommand());
+            assertTrue(recorder.awaitTerminal(5), "运行应正常收口");
+
+            ArgumentCaptor<String> nodeInput = ArgumentCaptor.forClass(String.class);
+            verify(executor).execute(any(), any(), nodeInput.capture(), any());
+            String expected = requirement().toPromptBlock();
+            assertTrue(nodeInput.getValue().contains(expected),
+                    "节点输入必须带上本次需求：实际=" + nodeInput.getValue());
+
+            ArgumentCaptor<ReviewRequest> review = ArgumentCaptor.forClass(ReviewRequest.class);
+            verify(judge).judge(review.capture());
+            assertTrue(review.getValue().criteria().contains(expected),
+                    "裁判准则必须带上本次需求，不能只拿节点任务自己脑补标准");
+        } finally {
+            runner.close();
+        }
+    }
+
+    private static AgentFlowStartCommand startCommand() {
+        return new AgentFlowStartCommand(null,
+                new WorkflowRequirementCommand(REQUIREMENT_GOAL, null, null, null, List.of(REQUIREMENT_ATTACHMENT)));
+    }
+
+    private static WorkflowRequirement requirement() {
+        return new WorkflowRequirement(REQUIREMENT_GOAL, null, null, null, List.of(REQUIREMENT_ATTACHMENT));
     }
 
     private static AgentFlowRunner newRunner(WorkflowRunService runs, AgentFlowNodeExecutor executor,
@@ -298,6 +344,7 @@ class AgentFlowJudgeEventTest {
                     .workflowId(WORKFLOW_ID)
                     .workflowTitle("裁判事件测试流")
                     .workflowVersion(1)
+                    .requirement(requirement())
                     .sessionId(SESSION_ID)
                     .entryNodeId(101L)
                     .build();
