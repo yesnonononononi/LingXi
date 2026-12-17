@@ -647,6 +647,12 @@ const selectedTask = computed<string>({
   set: (value) => patchSelectedNode({task: value}),
 });
 
+/** 自定义验收标准：只交给只读审查裁判，执行该节点的 Agent 看不到它 */
+const selectedAcceptanceCriteria = computed<string>({
+  get: () => selectedDraftNode.value?.acceptanceCriteria ?? '',
+  set: (value) => patchSelectedNode({acceptanceCriteria: value}),
+});
+
 const agentOptions = computed<SelectOption<string>[]>(() => [
   {label: t('filePreview.workflowAgentUnset'), value: ''},
   ...agents.value.map(agent => ({label: agent.name, value: String(agent.id), avatar: agent.avatar})),
@@ -698,6 +704,7 @@ const addNode = (): void => {
     agentName: '',
     title: t('filePreview.workflowNewNodeTitle', {index: index + 1}),
     task: '',
+    acceptanceCriteria: null,
     nextIdIfSuccess: null,
     nextIdIfFail: null,
     sortOrder: index,
@@ -1569,6 +1576,15 @@ watch(
                   multiline
                   rows="4"
                   :placeholder="t('filePreview.workflowNodeTaskPlaceholder')"
+                />
+              </div>
+              <div class="workflow-field">
+                <span>{{ t('filePreview.workflowNodeAcceptanceCriteria') }}</span>
+                <LxInput
+                  v-model="selectedAcceptanceCriteria"
+                  multiline
+                  rows="2"
+                  :placeholder="t('filePreview.workflowNodeAcceptanceCriteriaPlaceholder')"
                 />
               </div>
               <div class="workflow-branch-fields">

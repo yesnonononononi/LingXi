@@ -96,6 +96,8 @@ export interface WorkflowNodeVO {
   agentName: string | null;
   title: string;
   task: string;
+  /** 自定义验收标准：只交给只读审查裁判当判据，未填为 null */
+  acceptanceCriteria: string | null;
   nextIdIfSuccess: WorkflowId | null;
   nextIdIfFail: WorkflowId | null;
   sortOrder: number;
@@ -127,6 +129,8 @@ export interface WorkflowNodeCommand {
   agentName: string;
   title: string;
   task: string;
+  /** 自定义验收标准：只交给只读审查裁判，留空即不注入 */
+  acceptanceCriteria: string | null;
   nextIdIfSuccess: WorkflowId | null;
   nextIdIfFail: WorkflowId | null;
   sortOrder: number;
@@ -233,6 +237,8 @@ export interface WorkflowNodeRunVO {
   agentName: string | null;
   title: string;
   task: string;
+  /** 冻结下来的自定义验收标准，只读审查按它验收；未填为 null */
+  acceptanceCriteria: string | null;
   /** 后继保留模板节点 id */
   nextIdIfSuccess: WorkflowId | null;
   nextIdIfFail: WorkflowId | null;
@@ -306,6 +312,7 @@ export function toWorkflowDraftNode(node: WorkflowNodeVO): WorkflowDraftNode {
     agentName: node.agentName ?? '',
     title: node.title,
     task: node.task,
+    acceptanceCriteria: node.acceptanceCriteria,
     nextIdIfSuccess: node.nextIdIfSuccess,
     nextIdIfFail: node.nextIdIfFail,
     sortOrder: node.sortOrder,

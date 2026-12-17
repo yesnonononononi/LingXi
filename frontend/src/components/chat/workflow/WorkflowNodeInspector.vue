@@ -340,6 +340,11 @@ onBeforeUnmount(() => {
             <summary class="wf-summary-task-toggle">{{ t('filePreview.workflowFrozenTask') }}</summary>
             <pre class="wf-summary-raw">{{ nodeRun.task }}</pre>
           </details>
+
+          <details v-if="nodeRun.acceptanceCriteria" class="wf-summary-task-details">
+            <summary class="wf-summary-task-toggle">{{ t('filePreview.workflowFrozenAcceptanceCriteria') }}</summary>
+            <pre class="wf-summary-raw">{{ nodeRun.acceptanceCriteria }}</pre>
+          </details>
         </div>
       </div>
     </template>
