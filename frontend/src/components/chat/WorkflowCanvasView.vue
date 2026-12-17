@@ -28,6 +28,7 @@ import LxInput from '../common/LxInput.vue';
 import LxSelect from '../common/LxSelect.vue';
 import WorkflowAgentAvatar from './workflow/WorkflowAgentAvatar.vue';
 import WorkflowNodeInspector from './workflow/WorkflowNodeInspector.vue';
+import WorkflowRequirementDialog from './workflow/WorkflowRequirementDialog.vue';
 import {AgentAPI} from '../../services/agent';
 import {WorkflowAPI, workflowFailureMessage} from '../../services/workflow';
 import {resolveUserFacingMessage} from '../../services/interceptor';
@@ -36,6 +37,13 @@ import {t} from '../../i18n';
 import {toast} from '../../composables/useToast';
 import {useConfirm} from '../../composables/useConfirm';
 import {useWorkflowNodeProcess} from '../../composables/workflow/useWorkflowNodeProcess';
+import {
+  emptyRequirementDraft,
+  readRequirementDraft,
+  saveRequirementDraft,
+  toStartCommand,
+  type WorkflowRequirementDraft,
+} from '../../composables/workflow/workflowRequirementDraft';
 import type {ChildSessionTranscriptSource} from '../../views/chat/useChildSessionTranscript';
 import type {WorkflowRunStreamState} from '../../views/workflow/useWorkflowRunStream';
 import type {AgentVO, WorkspaceVO} from '../../types/chat';
@@ -47,6 +55,8 @@ import type {
   WorkflowId,
   WorkflowJudgeDecision,
   WorkflowNodeRunVO,
+  WorkflowRequirement,
+  WorkflowRunStartCommand,
   WorkflowRunVO,
   WorkflowVO,
 } from '../../types/workflow';
@@ -930,20 +940,36 @@ const backToEdit = (): void => {
   selectedNodeRunId.value = '';
 };
 
-/**
- * 触发一次运行：目标工作区由工具栏选定，可为空（无工作区运行）。
- *
- * @returns 是否已受理；失败原因已提示给用户
- */
-const triggerRun = async (): Promise<boolean> => {
-  if (running.value) return false;
+const requirementDialogOpen = ref(false);
+const requirementDraft = ref<WorkflowRequirementDraft>(emptyRequirementDraft());
+
+/** 工具栏播放键：先把上次填的需求草稿带进弹窗，改完提交才真正启动运行。 */
+const requestRun = (): void => {
+  if (running.value) return;
   if (isNew.value) {
     toast(t('filePreview.workflowSaveFirst'), 'info');
-    return false;
+    return;
   }
+  requirementDraft.value = readRequirementDraft(props.workflowId);
+  requirementDialogOpen.value = true;
+};
+
+const closeRequirementDialog = (): void => {
+  if (running.value) return;
+  requirementDialogOpen.value = false;
+};
+
+/**
+ * 触发一次运行：需求随请求冻结在运行实例上，目标工作区由工具栏选定，可为空。
+ *
+ * @param command 目标工作区与本次需求描述
+ * @returns 是否已受理；失败原因已提示给用户
+ */
+const triggerRun = async (command: WorkflowRunStartCommand): Promise<boolean> => {
+  if (running.value) return false;
   running.value = true;
   try {
-    const res = await WorkflowAPI.startRun(props.workflowId, targetWorkspaceId());
+    const res = await WorkflowAPI.startRun(props.workflowId, command);
     if (!isOk(res.code)) {
       toast(workflowFailureMessage(res, t('filePreview.workflowRunFailed')), 'danger');
       return false;
@@ -963,10 +989,41 @@ const triggerRun = async (): Promise<boolean> => {
   }
 };
 
-/** 工具栏播放键：编辑态点它直接触发一次运行并切到运行视图 */
-const triggerRunFromToolbar = async (): Promise<void> => {
-  if (await triggerRun()) mode.value = 'run';
+/** 提交需求弹窗：草稿落本机，发出启动请求后切进运行视图；该运行的需求此后只读。 */
+const submitRequirement = async (draft: WorkflowRequirementDraft): Promise<void> => {
+  if (running.value) return;
+  requirementDialogOpen.value = false;
+  saveRequirementDraft(props.workflowId, draft);
+  if (await triggerRun(toStartCommand(targetWorkspaceId(), draft))) mode.value = 'run';
 };
+
+/** 当前运行的冻结需求：只在运行视图展示，启动后不再提供修改入口。 */
+const runRequirement = computed<WorkflowRequirement | null>(() =>
+  mode.value === 'run' ? activeRun.value?.requirement ?? null : null
+);
+
+/** 只读展示的补充项：空选填项与空附件清单不出行，免得摆一排空标签。 */
+const runRequirementDetails = computed<Array<{labelKey: string; value: string}>>(() => {
+  const requirement = runRequirement.value;
+  if (!requirement) return [];
+  const items: Array<{labelKey: string; value: string}> = [];
+  if (requirement.scope) {
+    items.push({labelKey: 'filePreview.workflowRequirementScope', value: requirement.scope});
+  }
+  if (requirement.deliverables) {
+    items.push({labelKey: 'filePreview.workflowRequirementDeliverables', value: requirement.deliverables});
+  }
+  if (requirement.constraints) {
+    items.push({labelKey: 'filePreview.workflowRequirementConstraints', value: requirement.constraints});
+  }
+  if (requirement.attachments.length > 0) {
+    items.push({
+      labelKey: 'filePreview.workflowRequirementAttachments',
+      value: requirement.attachments.join('\n'),
+    });
+  }
+  return items;
+});
 
 const selectedNodeRun = computed<WorkflowNodeRunVO | null>(() =>
   nodeRuns.value.find(node => node.id === selectedNodeRunId.value) ?? null
@@ -1039,7 +1096,7 @@ const runControlDisabled = computed<boolean>(() =>
 
 const onRunControlClick = (): void => {
   if (canStopRun.value) void stopRun();
-  else void triggerRunFromToolbar();
+  else requestRun();
 };
 
 /** 等用户对裁判故障拍板的节点：没有它就没有可拍的板。 */
@@ -1269,6 +1326,17 @@ watch(
         >{{ t('filePreview.workflowJudgeTerminate') }}</button>
       </div>
     </div>
+
+    <section v-if="runRequirement" class="workflow-requirement" :aria-label="t('filePreview.workflowRequirementTitle')">
+      <span class="workflow-requirement-title">{{ t('filePreview.workflowRequirementTitle') }}</span>
+      <p class="workflow-requirement-goal">{{ runRequirement.goal }}</p>
+      <dl v-if="runRequirementDetails.length > 0" class="workflow-requirement-details">
+        <div v-for="item in runRequirementDetails" :key="item.labelKey" class="workflow-requirement-item">
+          <dt>{{ t(item.labelKey) }}</dt>
+          <dd>{{ item.value }}</dd>
+        </div>
+      </dl>
+    </section>
 
     <div class="workflow-body">
       <section class="workflow-canvas-wrap" :aria-label="t('filePreview.workflowCanvasAria')">
@@ -1563,6 +1631,14 @@ watch(
         />
       </aside>
     </div>
+
+    <WorkflowRequirementDialog
+      :open="requirementDialogOpen"
+      :draft="requirementDraft"
+      :busy="running"
+      @submit="submitRequirement"
+      @close="closeRequirementDialog"
+    />
   </section>
 </template>
 
@@ -2101,6 +2177,60 @@ watch(
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* 本次运行冻结的需求：只读展示，启动后没有修改入口。 */
+.workflow-requirement {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--file-line, var(--lx-border-subtle));
+  font-size: var(--lx-font-size-xs, 11px);
+}
+
+.workflow-requirement-title {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  border-radius: 999px;
+  color: var(--file-muted, var(--lx-text-muted));
+}
+
+.workflow-requirement-goal {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+  color: var(--file-ink, var(--lx-text-primary));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.workflow-requirement-details {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.workflow-requirement-item {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.workflow-requirement-item dt {
+  flex: none;
+  color: var(--file-muted, var(--lx-text-muted));
+}
+
+.workflow-requirement-item dd {
+  margin: 0;
+  color: var(--file-ink, var(--lx-text-primary));
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .workflow-node.is-succeeded {

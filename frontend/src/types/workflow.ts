@@ -157,6 +157,8 @@ export interface WorkflowRunVO {
   workflowId: WorkflowId;
   workflowTitle: string;
   workflowVersion: number;
+  /** 本次运行冻结下来的需求描述；历史运行（需求功能之前）为 null */
+  requirement: WorkflowRequirement | null;
   /** 运行归属的目标工作区；无工作区运行为 null */
   workspaceId: WorkflowId | null;
   /** 旧运行兼容字段：新建运行不再写入，归一后不归属任何聊天会话 */
@@ -177,6 +179,35 @@ export interface WorkflowRunVO {
   endAt: string | null;
   createAt: string | null;
   updateAt: string | null;
+}
+
+/**
+ * 运行需求描述（后端 `WorkflowRequirement`）：启动时随运行冻结，节点输入与只读审查共用同一份。
+ *
+ * <p>只有 `goal` 必填；空选填项后端会归一成 `null`，界面据此决定显不显示该行。</p>
+ */
+export interface WorkflowRequirement {
+  /** 需求描述（目标） */
+  goal: string;
+  /** 影响范围（期望改造范围） */
+  scope: string | null;
+  /** 期望产出 */
+  deliverables: string | null;
+  /** 约束条件 */
+  constraints: string | null;
+  /** 附件路径清单（工作区内路径，供节点用文件工具读取） */
+  attachments: string[];
+}
+
+/**
+ * 启动一次运行的请求体（后端 `AgentFlowStartCommand`）。
+ *
+ * <p>需求必填：后端先校验与冻结需求，再建运行实例。</p>
+ */
+export interface WorkflowRunStartCommand {
+  /** 目标工作区（节点执行的工作目录）；null 表示无工作区运行 */
+  workspaceId: string | number | null;
+  requirement: WorkflowRequirement;
 }
 
 /**

@@ -9,6 +9,7 @@ import type {
   WorkflowJudgeDecision,
   WorkflowNodeRunVO,
   WorkflowRunFilter,
+  WorkflowRunStartCommand,
   WorkflowRunVO,
   WorkflowVO,
 } from '../types/workflow';
@@ -46,18 +47,19 @@ export class WorkflowAPI {
   /**
    * 触发一次运行：立刻返回新建的运行实例（PREPARED），推进在后台异步进行。
    *
-   * <p>运行按自己的标识占槽位，与聊天会话零锁冲突；目标工作区不存在时后端直接拒绝，原因走 `errMsg`。</p>
+   * <p>需求描述随请求一起冻结：后端先校验目标非空再建运行实例，缺目标直接拒，
+   * 原因走 `errMsg`；目标工作区不存在时同样直接拒。</p>
    *
    * @param workflowId 要运行的模板
-   * @param workspaceId 目标工作区（节点执行的工作目录）；null 表示无工作区运行
+   * @param command 目标工作区与本次需求描述
    */
   static startRun(
     workflowId: WorkflowId,
-    workspaceId: string | number | null = null,
+    command: WorkflowRunStartCommand,
   ): Promise<Result<WorkflowRunVO>> {
     return http.post<any, Result<WorkflowRunVO>>(
       `/workflows/${encodeURIComponent(workflowId)}/runs`,
-      {workspaceId},
+      command,
     );
   }
 
