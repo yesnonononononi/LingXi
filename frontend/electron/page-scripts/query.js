@@ -1,6 +1,8 @@
 /**
  * browser_query 的页面侧实现：列出可见交互元素、稳定 ref、角色状态与页面文本摘要。
  *
+ *ref 按元素身份保持稳定：同一元素在后续 query 里还是同一个号，只有新元素才发新号，
+ * 号段不回填，旧 ref 最坏只是过期。
  *注入方式见 mcp/page-scripts.cjs：本文件是函数体，拼接 common.js 后作为一个 IIFE 执行。
  */
 
@@ -114,14 +116,13 @@ for (let i = 0; i < nodes.length; i++) {
 }
 const ordered = args.customSelector ? inViewNodes : inViewNodes.concat(outViewNodes);
 
-// 每次 query 重置隔离世界内存引用表，不往目标页 DOM 写任何属性
-lxClearRefs();
+// 先回收已离场元素的 ref；本轮可见元素沿用稳定表里的号，不往目标页 DOM 写任何属性
+lxPruneRefs();
 
 const items = [];
 for (let i = 0; i < ordered.length && items.length < args.maxItems; i++) {
   const {el, inViewport} = ordered[i];
-  const refId = 'e' + (items.length + 1);
-  lxBindRef(refId, el);
+  const refId = lxBindRef(el);
   const tag = el.tagName.toLowerCase();
   const type = el.getAttribute('type') || '';
   const role = el.getAttribute('role') || '';

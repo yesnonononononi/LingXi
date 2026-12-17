@@ -21,7 +21,7 @@ module.exports = {
     properties: {
       key: {type: 'string', description: 'Key name: ArrowUp/ArrowDown/ArrowLeft/ArrowRight, Enter, Escape, Tab, Backspace, Delete, Home, End, PageUp/PageDown, F1-F24, or a single character.'},
       modifiers: {type: 'array', items: {type: 'string'}, description: 'Optional modifier keys (e.g. ["control"], ["shift"]).'},
-      ref: {type: 'string', description: 'Optional element ref to focus before pressing the key.'},
+      ref: {type: 'string', description: 'Optional element ref to focus before pressing the key. Accepts a ref from any browser_query result; refs stay valid while the element remains in the DOM.'},
       selector: {type: 'string', description: 'Optional CSS selector to focus before pressing the key.'},
       tabId: {type: 'string', description: 'Optional tab ID. Defaults to the active tab.'},
     },

@@ -14,11 +14,11 @@ const MOUSE_BUTTONS = ['left', 'right', 'middle'];
 module.exports = {
   name: 'browser_click',
   method: 'click',
-  description: 'Click (or hover/drag) an element in the built-in browser page by ref (from browser_query), CSS selector, visible text, or viewport coordinates (x, y) for canvas/no-DOM targets.',
+  description: 'Click (or hover/drag) an element in the built-in browser page by ref (from browser_query; the ref stays valid across queries), CSS selector, visible text, or viewport coordinates (x, y) for canvas/no-DOM targets.',
   inputSchema: {
     type: 'object',
     properties: {
-      ref: {type: 'string', description: 'Optional element ref returned by the latest browser_query snapshot (e.g. "e3"). Preferred for reliable targeting.'},
+      ref: {type: 'string', description: 'Optional element ref from any browser_query result (e.g. "e3"). Refs stay valid while the element remains in the DOM, so re-query only after the element disappeared or the page navigated. Preferred for reliable targeting.'},
       selector: {type: 'string', description: 'Optional CSS selector (e.g. ".submit-btn", "#login", "button").'},
       text: {type: 'string', description: 'Optional visible text substring to match clickable elements (useful when classes are obfuscated or Tailwind-based).'},
       x: {type: 'integer', minimum: 0, description: 'Optional viewport X coordinate (pixels) in the actual preview panel CSS viewport (call browser_screenshot with viewportWidth: 0 first to match coordinates).'},

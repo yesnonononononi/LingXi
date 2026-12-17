@@ -15,34 +15,60 @@ function lxEscapeAttr(value) {
   return String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
-/** 隔离世界内的元素引用表（WeakRef）：不往目标页 DOM 写任何属性，且随元素卸载自动可回收。 */
+/**
+ * 隔离世界内的元素引用表：元素 → ref 用 WeakMap，ref → 元素用 WeakRef；不往目标页 DOM 写任何属性。
+ */
 function lxRefStore() {
   const key = '__lx_isolated_refs__';
   if (!globalThis[key]) {
-    Object.defineProperty(globalThis, key, {value: new Map(), configurable: false, writable: false});
+    Object.defineProperty(globalThis, key, {
+      value: {byElement: new WeakMap(), byRef: new Map(), nextNumber: 1},
+      configurable: false,
+      writable: false,
+    });
   }
   return globalThis[key];
 }
 
-/** 清空上一轮 query 建立的 ref 映射。 */
-function lxClearRefs() {
-  lxRefStore().clear();
+/**
+ * 取元素的稳定 ref：同一元素跨多次 query 复用同一 id，只有没见过的元素才发新号。
+ *
+ * 号段只增不回填，元素离场后它的 ref 永久失效（lxResolveRef 返回 null），
+ * 不会被后到的新元素顶替——模型手里的旧 ref 最坏只是过期，不会指到别人身上。
+ */
+function lxBindRef(el) {
+  const store = lxRefStore();
+  let refId = store.byElement.get(el);
+  if (!refId) {
+    refId = 'e' + store.nextNumber;
+    store.nextNumber += 1;
+    store.byElement.set(el, refId);
+  }
+  // 元素脱附被回收后又被接回文档时会重新挂上来，此时 byRef 里可能已经没有这条
+  const known = store.byRef.get(refId);
+  if (!known || known.deref() !== el) {
+    store.byRef.set(refId, typeof WeakRef === 'function' ? new WeakRef(el) : {deref: () => el});
+  }
+  return refId;
 }
 
-/** 绑定 refId → 元素（优先 WeakRef，避免长期持有已离场 DOM 节点）。 */
-function lxBindRef(refId, el) {
-  const ref = typeof WeakRef === 'function' ? new WeakRef(el) : {deref: () => el};
-  lxRefStore().set(refId, ref);
+/** 回收已脱附（或被 GC）元素的 ref，避免长驻页面里只增不减。 */
+function lxPruneRefs() {
+  const store = lxRefStore();
+  for (const [refId, ref] of store.byRef) {
+    const el = ref.deref();
+    if (!el || !el.isConnected) store.byRef.delete(refId);
+  }
 }
 
-/** 按 refId 取回仍在文档中的元素；已脱附或被 GC 则清理并返回 null。 */
+/** 按 refId 取回仍在文档中的元素；已脱附或被 GC 则回收并返回 null。 */
 function lxResolveRef(refId) {
   const store = lxRefStore();
-  const ref = store.get(refId);
+  const ref = store.byRef.get(refId);
   if (!ref) return null;
   const el = ref.deref();
   if (!el || !el.isConnected) {
-    store.delete(refId);
+    store.byRef.delete(refId);
     return null;
   }
   return el;

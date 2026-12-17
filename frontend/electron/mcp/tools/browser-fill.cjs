@@ -12,11 +12,11 @@ const {captureErrorBaseline, collectNewErrors, formatRecoveryHint} = require('..
 module.exports = {
   name: 'browser_fill',
   method: 'fill',
-  description: 'Fill text into an input, textarea, contenteditable, or select an option in a <select> by ref (from browser_query) or CSS selector.',
+  description: 'Fill text into an input, textarea, contenteditable, or select an option in a <select> by ref (from browser_query; the ref stays valid across queries) or CSS selector.',
   inputSchema: {
     type: 'object',
     properties: {
-      ref: {type: 'string', description: 'Optional element ref returned by the latest browser_query snapshot (e.g. "e2").'},
+      ref: {type: 'string', description: 'Optional element ref from any browser_query result (e.g. "e2"). Refs stay valid while the element remains in the DOM.'},
       selector: {type: 'string', description: 'Optional CSS selector matching the input/select element (required if ref is omitted).'},
       value: {type: 'string', description: 'Text value to fill (or option value/label for <select>).'},
       index: {type: 'integer', minimum: 0, description: 'Zero-based index when multiple visible elements match. Defaults to 0.'},

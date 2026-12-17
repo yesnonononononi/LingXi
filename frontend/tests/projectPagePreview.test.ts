@@ -1638,6 +1638,78 @@ test('browser_query 默认精简输出并包含滚动位置，includeDetails 开
   assert.equal(waitRes.url, 'https://example.com/done');
 });
 
+test('browser_query 的 ref 跨 query 稳定：老元素不换号、新元素发新号、号段不回填', async () => {
+  const vm = await import('node:vm');
+
+  // 假 DOM 元素；isConnected 由用例显式驱驶，用来模拟离场与留场
+  const makeEl = (id: string) => ({
+    tagName: 'BUTTON',
+    nodeType: 1,
+    isConnected: true,
+    id,
+    className: '',
+    disabled: false,
+    value: '',
+    innerText: '',
+    textContent: '',
+    labels: [],
+    parentElement: null,
+    getAttribute: () => null,
+    hasAttribute: () => false,
+    getBoundingClientRect: () => ({left: 10, top: 20, right: 110, bottom: 50, width: 100, height: 30}),
+  });
+  const save = makeEl('save');
+  const cancel = makeEl('cancel');
+  const retry = makeEl('retry');
+  let nodes: unknown[] = [save, cancel];
+  const sandbox = {
+    window: {
+      innerWidth: 1280,
+      innerHeight: 800,
+      scrollY: 0,
+      location: {href: 'https://example.com/list'},
+      getComputedStyle: () => ({display: 'inline-block', visibility: 'visible', opacity: '1'}),
+    },
+    document: {
+      title: 'List',
+      documentElement: {clientWidth: 1280, clientHeight: 800, scrollTop: 0, scrollHeight: 800},
+      scrollingElement: {scrollTop: 0, scrollHeight: 800, clientHeight: 800},
+      body: {innerText: 'body text'},
+      getElementById: () => null,
+      querySelectorAll: () => nodes,
+    },
+    WeakRef,
+  };
+  // 同一个 sandbox 反复跑 = 同一个文档内反复 query（隔离世界状态保留）
+  const queryRefs = async (): Promise<string[]> => {
+    const script = buildQueryScript({maxItems: 60});
+    const res = JSON.parse(JSON.stringify(await vm.runInNewContext(script, sandbox)));
+    return (res.elements as Array<{ref: string}>).map(item => item.ref);
+  };
+
+  assert.deepEqual(await queryRefs(), ['e1', 'e2'], '首次 query 按出现顺序发号');
+  assert.deepEqual(await queryRefs(), ['e1', 'e2'], '同一批元素再查一次不得换号');
+
+  // save 离场：cancel 仍叫 e2，save 的号被回收且不被回填
+  save.isConnected = false;
+  nodes = [cancel];
+  assert.deepEqual(await queryRefs(), ['e2']);
+  const store = vm.runInNewContext('__lx_isolated_refs__', sandbox) as {
+    byRef: Map<string, WeakRef<object>>;
+    byElement: WeakMap<object, string>;
+    nextNumber: number;
+  };
+  assert.equal(store.byRef.has('e1'), false, '离场元素的 ref 应被回收');
+  assert.equal(store.nextNumber, 3, '回收不释放号段');
+
+  // 新来的 retry 排在前面，也只能拿从未用过的新号，不得抢 cancel 的 e2 或 save 的 e1
+  nodes = [retry, cancel];
+  assert.deepEqual(await queryRefs(), ['e3', 'e2']);
+  assert.equal(store.byRef.has('e1'), false, '旧号不得被新元素顶替');
+  assert.equal(store.byElement.get(retry), 'e3');
+  assert.equal(store.byRef.get('e2')?.deref(), cancel, 'e2 仍指向 cancel');
+});
+
 test('端到端协同：主进程与统一标签页组合删除空白页、复建及关闭最后标签同步清空', async t => {
   const h = createHarness(); t.after(() => h.registration.close());
   installBridge(t, h.bridge);
