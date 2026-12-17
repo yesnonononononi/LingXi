@@ -295,14 +295,6 @@ defineExpose({
         </div>
       </div>
 
-      <!-- 状态与用量指标栏 -->
-      <div :class="['px-4 py-2 border-b text-lx-fs-sm flex items-center justify-between gap-2 select-none shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/60 text-lx-faint' : 'border-lx-border-faint bg-lx-canvas-subtle/60 text-lx-muted']">
-        <span class="flex items-center gap-1.5">
-          <span class="w-1.5 h-1.5 rounded-full" :class="activeItem.status === 'running' ? 'bg-lx-warning animate-ping' : activeItem.status === 'completed' ? 'bg-lx-success' : 'bg-lx-surface-active'"></span>
-          <span>{{ statusLabel(activeItem.status) }}</span>
-        </span>
-      </div>
-
         <SessionConnectionNotice :state="streamHealthState" @reconnect="emit('reconnect')" />
 
       <!-- 子会话消息轨迹正文 (使用与主消息列表完全一致的公共渲染组件) -->
