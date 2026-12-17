@@ -262,7 +262,7 @@ const onBodyKeydown = (event: KeyboardEvent): void => {
       </div>
 
       <!-- 可选：附加规格（可折叠） -->
-      <div class="rounded-xl border border-lx-border-subtle bg-lx-surface-sunken overflow-hidden">
+      <div class="rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-surface-sunken overflow-hidden">
         <button
           type="button"
           :aria-expanded="specsOpen"
@@ -359,7 +359,7 @@ const onBodyKeydown = (event: KeyboardEvent): void => {
           </button>
         </div>
 
-        <div v-if="addRowOpen" class="mb-2 p-2 rounded-lg bg-lx-surface-sunken border border-lx-border-subtle">
+        <div v-if="addRowOpen" class="mb-2 p-2 rounded-lg bg-lx-surface dark:bg-lx-surface-sunken border border-lx-border-subtle">
           <div class="flex items-center gap-2">
             <LxInput
               ref="pathInput"
@@ -386,7 +386,7 @@ const onBodyKeydown = (event: KeyboardEvent): void => {
           v-if="attachments.length === 0"
           type="button"
           :disabled="busy"
-          class="w-full text-left px-3 py-2.5 rounded-lg border border-dashed border-lx-border-strong bg-lx-surface-sunken text-lx-fs-md text-lx-muted hover:text-lx-secondary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          class="w-full text-left px-3 py-2.5 rounded-lg border border-dashed border-lx-border-strong bg-lx-canvas-subtle text-lx-fs-md text-lx-muted hover:text-lx-secondary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           @click="openAddRow"
         >
           {{ t('filePreview.workflowRequirementAttachmentsEmpty') }}
@@ -396,7 +396,7 @@ const onBodyKeydown = (event: KeyboardEvent): void => {
           <li
             v-for="(path, index) in attachments"
             :key="path"
-            class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-lx-surface-sunken border border-lx-border-subtle hover:border-lx-border-strong transition-colors"
+            class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-lx-canvas-subtle border border-lx-border-subtle hover:border-lx-border-strong transition-colors"
           >
             <span class="font-mono text-lx-fs-md text-lx-secondary truncate">{{ path }}</span>
             <button
@@ -413,7 +413,7 @@ const onBodyKeydown = (event: KeyboardEvent): void => {
       </div>
     </div>
 
-    <footer class="flex items-center justify-between gap-3 px-6 py-3 shrink-0 bg-lx-surface-sunken border-t border-lx-border-faint dark:border-lx-border-subtle">
+    <footer class="flex items-center justify-between gap-3 px-6 py-3 shrink-0 bg-lx-canvas-subtle border-t border-lx-border-faint dark:border-lx-border-subtle">
       <div class="flex items-center gap-1.5 min-w-0 text-lx-fs-md text-lx-muted">
         <span :class="['w-1.5 h-1.5 rounded-full shrink-0', hasDraft ? 'bg-lx-success' : 'bg-lx-border-strong']" aria-hidden="true"></span>
         <span class="truncate">
