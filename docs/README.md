@@ -29,6 +29,7 @@
 | 多步任务的进度在哪看、为什么它不阻塞 | [执行清单](checklist-mechanism.md) |
 | 怎么把活派给其它 Agent、凭什么算交付 | [子代理委派与团队协作](subagent-delegation-mechanism.md) |
 | 想从某一轮另开一条路 / 改写重来 | [会话分叉、重发与回滚](session-branch-mechanism.md) |
+| 这一轮改了哪些文件、能不能撤回去 | [文件改动记录与差异预览](file-change-record-mechanism.md) |
 | 这一轮花了多少、花在哪 | [用量归因与审计](token-audit-mechanism.md) |
 | 权限档位到底限制住了什么 | [权限档位与安全边界](security-policy-mechanism.md) |
 | 数据存在哪、为什么会长胖 | [本地数据与存储演进](storage-mechanism.md) |
@@ -45,6 +46,7 @@
 - [工具调用与审批决策](tool-approval-mechanism.md) — 工具调用如何被允许、如何被拦下等人判断、决策后如何续跑。
 - [上下文装配与压缩](context-assembly-mechanism.md) — 请求里装了什么、压缩何时发生、压缩后什么被保住。
 - [执行受理、停止与恢复](execution-lifecycle-mechanism.md) — 谁有资格开始、怎么停、断线重启后怎么接上。
+- [文件改动记录与差异预览](file-change-record-mechanism.md) — 一轮改了什么怎么记、能不能撤回、撤回凭什么敢覆盖。
 
 **推进与协作**
 - [目标循环](goal-loop-mechanism.md) — 自动推进的验收、预算与停滞检测。
