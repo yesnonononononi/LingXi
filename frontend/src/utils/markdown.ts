@@ -144,6 +144,105 @@ function renderLocalImageFrame(md: Md, target: LocalFileLinkTarget, alt: string,
 }
 
 /**
+ * 在 `](` 之后扫出宽容的绝对路径目的地；认不出来返回 undefined。
+ *
+ * <p>CommonMark 的链接目的地不允许裸空格，裸 `)` 还会把目的地提前收尾，而模型写的绝对路径
+ * 两样都常带（`/D:/ide/Antigravity IDE/x.js:9`、`…/Program Files (x86)/…`）。默认 link / image
+ * 规则遇到这种写法一个 token 都不产出，整条链接掉成纯文本。这里按括号配对找真正的收尾 `)`，
+ * 再把目的地交回 {@link parseLocalFileLink} 判定——判据仍然只有那一份：认不出来就返回 undefined，
+ * 让默认规则照常处理，`%20` 与尖括号 `<…>` 这些合法写法的行为完全不变。</p>
+ *
+ * <p>目的地不跨行：链接语法只认单行（见 docs/line-comment-review.md），跨行的形态不在这里接。</p>
+ *
+ * @param state markdown-it 的 inline 状态：原文与上界都在里面。
+ * @param labelEnd 标签收尾 `]` 的下标。
+ * @returns 命中的目的地，`href` 原样带行号（与 parseLocalFileLink 的入参口径一致）。
+ */
+function matchAbsoluteDestination(state: any, labelEnd: number): {closeParen: number; href: string; title: string} | undefined {
+  const src: string = state.src;
+  const max: number = state.posMax;
+  let cursor = labelEnd + 1;
+  if (src.charCodeAt(cursor) !== 0x28 /* ( */) return undefined;
+  cursor += 1;
+  while (src.charCodeAt(cursor) === 0x20 /* 空格 */) cursor += 1;
+  const destinationStart = cursor;
+  let depth = 0;
+  for (; cursor < max; cursor += 1) {
+    const code = src.charCodeAt(cursor);
+    if (code === 0x0a /* 换行 */) return undefined;
+    if (code === 0x28 /* ( */) {
+      depth += 1;
+    } else if (code === 0x29 /* ) */ && depth > 0) {
+      depth -= 1;
+    } else if (code === 0x29 /* ) */) {
+      break;
+    }
+  }
+  if (cursor >= max) return undefined;
+  const supplied = src.slice(destinationStart, cursor).trim();
+  // `[文本](/D:/a.ts "标题")`：引号包起来的尾巴是标题，不是路径的一部分。
+  const titleMatch = /\s+(?:"([^"]*)"|'([^']*)')$/.exec(supplied);
+  const href = titleMatch ? supplied.slice(0, titleMatch.index) : supplied;
+  if (!parseLocalFileLink(href)) return undefined;
+  return {closeParen: cursor, href, title: titleMatch?.[1] ?? titleMatch?.[2] ?? ''};
+}
+
+/**
+ * 注册本地文件链接与图片的宽容规则：只接管默认规则认不出的写法。
+ *
+ * <p>两条规则都注册在 markdown-it 自带规则之前，命中即返回 true，未命中返回 false 交回默认规则，
+ * 所以竞争面只有「绝对路径目的地带裸空格或裸括号」这一类写法</p>
+ */
+function registerLocalFileLinkRules(md: Md): void {
+  // 链接：token 形态与自带 link 规则同构（标签在同一层 tokenize 到 open 与 close 之间），
+  // 这样 link_open 规则的 resolveLinkText 才扫得到链接文字。
+  md.inline.ruler.before('link', 'local_file_link', (state: any, silent: boolean) => {
+    if (state.src.charCodeAt(state.pos) !== 0x5b /* [ */) return false;
+    const labelEnd = md.helpers.parseLinkLabel(state, state.pos, true);
+    if (labelEnd < 0) return false;
+    const found = matchAbsoluteDestination(state, labelEnd);
+    if (!found) return false;
+    if (silent) return true;
+    const max = state.posMax;
+    state.pos += 1;
+    state.posMax = labelEnd;
+    const token = state.push('link_open', 'a', 1);
+    token.attrs = found.title
+      ? [['href', found.href], ['title', found.title]]
+      : [['href', found.href]];
+    state.linkLevel += 1;
+    md.inline.tokenize(state);
+    state.linkLevel -= 1;
+    state.push('link_close', 'a', -1);
+    state.pos = found.closeParen + 1;
+    state.posMax = max;
+    return true;
+  });
+
+  // 图片：标签文字塞进 token.children —— image 规则就是靠它取 alt 文字。
+  md.inline.ruler.before('image', 'local_file_image', (state: any, silent: boolean) => {
+    if (state.src.charCodeAt(state.pos) !== 0x21 /* ! */
+      || state.src.charCodeAt(state.pos + 1) !== 0x5b /* [ */) return false;
+    const labelEnd = md.helpers.parseLinkLabel(state, state.pos + 1, false);
+    if (labelEnd < 0) return false;
+    const found = matchAbsoluteDestination(state, labelEnd);
+    if (!found) return false;
+    if (silent) return true;
+    const label = state.src.slice(state.pos + 2, labelEnd);
+    const children: any[] = [];
+    md.inline.parse(label, md, state.env, children);
+    const token = state.push('image', 'img', 0);
+    token.attrs = found.title
+      ? [['src', found.href], ['alt', ''], ['title', found.title]]
+      : [['src', found.href], ['alt', '']];
+    token.children = children;
+    token.content = label;
+    state.pos = found.closeParen + 1;
+    return true;
+  });
+}
+
+/**
  * 渲染器实例：一个主题一个。
  *
  * <p>主题必须进到实例里，因为着色结果内联了颜色，而不是交给 CSS。围栏高亮是热路径（流式每帧重渲染），
@@ -167,6 +266,8 @@ function rendererOnce(isDark: boolean): Md {
     breaks: true,
     typographer: true
   });
+
+  registerLocalFileLinkRules(md);
 
   md.renderer.rules.fence = (tokens, index, _options, environment) => {
     const env = environment as DiagramEnvironment | undefined;
