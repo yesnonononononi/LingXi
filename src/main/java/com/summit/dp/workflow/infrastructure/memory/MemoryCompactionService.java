@@ -66,7 +66,7 @@ public class MemoryCompactionService {
             return CompactionOutcome.skipped(beforeTokens);
         }
         try {
-            String saved = store.write(compacted, false);
+            String saved = store.write(compacted, false).newContent();
             int afterTokens = estimateTokens(saved);
             if (afterTokens > maxTokens) {
                 log.warn("用户长期记忆单次精简后仍超过上限，已保留精简结果（不再重试）: beforeTokens={}, afterTokens={}, maxTokens={}, targetTokens={}",

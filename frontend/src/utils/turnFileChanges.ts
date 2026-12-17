@@ -89,6 +89,7 @@ export function toReviewFiles(rows: TurnFileChangeRow[]): FilePreviewReviewFile[
       minusLines: row.minusLines,
       edits: row.edits,
       created: row.created,
+      deleted: row.deleted,
       edit: row.edit
     }));
 }

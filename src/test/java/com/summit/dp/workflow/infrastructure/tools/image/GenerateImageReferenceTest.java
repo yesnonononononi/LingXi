@@ -25,6 +25,10 @@ import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.workflow.infrastructure.tools.file.FileEditRecorder;
+import com.summit.dp.workflow.infrastructure.tools.file.edit.EditDiffer;
+import com.summit.dp.workflow.infrastructure.tools.file.record.DefaultFileRecordManager;
+import com.summit.dp.workflow.infrastructure.tools.file.record.InMemoryFileRecordStore;
 import com.summit.runtime.model.DefaultModelGateway;
 import com.summit.runtime.workspace.LocalWorkspace;
 import com.sun.net.httpserver.HttpServer;
@@ -278,7 +282,8 @@ class GenerateImageReferenceTest {
         GeneratedImageFileWriter writer = spy(new GeneratedImageFileWriter());
         doThrow(new IOException("模拟保存失败")).when(writer).write(any(), any(), any());
         GenerateImageToolExecutor executor = new GenerateImageToolExecutor(mapper, models, gateway, writer,
-                new ImageCacheDirectory(root.resolve("cache").toString()), new ImageGenerationSpecValidator(), new ReferenceImageLoader());
+                new ImageCacheDirectory(root.resolve("cache").toString()), new ImageGenerationSpecValidator(), new ReferenceImageLoader(),
+                recorder());
         ToolExecuteResult result = executor.execute(call("ref.png"));
         assertFalse(result.isSuccess());
         assertTrue(result.getToolOutput().contains("模拟保存失败"));
@@ -330,7 +335,12 @@ class GenerateImageReferenceTest {
 
     private GenerateImageToolExecutor executor() {
         return new GenerateImageToolExecutor(mapper, models, gateway, new GeneratedImageFileWriter(),
-                new ImageCacheDirectory(root.resolve("cache").toString()), new ImageGenerationSpecValidator(), new ReferenceImageLoader());
+                new ImageCacheDirectory(root.resolve("cache").toString()), new ImageGenerationSpecValidator(), new ReferenceImageLoader(),
+                recorder());
+    }
+
+    private FileEditRecorder recorder() {
+        return new FileEditRecorder(new EditDiffer(), new DefaultFileRecordManager(new InMemoryFileRecordStore()));
     }
 
     private ToolExecution call(Object reference) throws Exception {

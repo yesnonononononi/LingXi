@@ -22,7 +22,11 @@ import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.workflow.infrastructure.tools.file.FileEditRecorder;
+import com.summit.dp.workflow.infrastructure.tools.file.FileEditReport;
+import com.summit.dp.workflow.infrastructure.tools.file.FileMutation;
 import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
+import com.summit.dp.workflow.infrastructure.tools.file.record.ContentDigest;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
@@ -75,6 +79,7 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
     private final ImageCacheDirectory cache;
     private final ImageGenerationSpecValidator specifications;
     private final ReferenceImageLoader references;
+    private final FileEditRecorder fileEditRecorder;
 
     /**
      * 新写一个图片文件。
@@ -105,9 +110,15 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
                     || response.getAiMessageEntity().getImages().size() != 1, "生图模型未返回一张完整图片");
             byte[] bytes = writer.load(response.getAiMessageEntity().getImages().getFirst(), target.extension(), options);
             writer.write(target.files(), target.path(), bytes);
+            // 落盘即登记：本轮改动清单里要能看到这张新图。图片没有文本行可标，
+            // 只登记「这次执行建了它」与字节摘要，回滚凭摘要认出还是不是它。
+            FileEditReport report = fileEditRecorder.record(execution, FileMutation.artifact(
+                    target.path().toAbsolutePath().normalize().toString(), ContentDigest.computeBytes(bytes)));
             ImageCacheDirectory.CachedImage preview = cache.store(quota.sessionId(), bytes, target.extension());
             String url = "/a/images/" + quota.sessionId() + "/" + preview.imageId() + "." + target.extension();
             metadata.put("generatedImage", Map.of("path", target.relativePath(), "previewUrl", url, "bytes", bytes.length));
+            // 与普通文件工具同一份改动元数据：前端按 recordId 定位这一行改动。
+            metadata.putAll(report.metadata());
             return ToolExecuteResult.success(mapper.writeValueAsString(Map.of("ok", true, "path", target.relativePath(),
                     "previewUrl", url, "bytes", bytes.length, "modelName", quota.config().getModelName(), "size", options.size(),
                     "note", "图片随本次结果一并送达模型，可直接描述画面；文件已保存到工作区。")), ToolResultType.NORMAL, Map.copyOf(metadata))

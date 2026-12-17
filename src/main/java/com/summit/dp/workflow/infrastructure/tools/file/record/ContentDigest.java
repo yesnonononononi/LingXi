@@ -28,10 +28,20 @@ public final class ContentDigest {
      * @return SHA-256 的十六进制形态
      */
     public static String compute(String content) {
+        return computeBytes(content == null ? new byte[0] : content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * 按落盘字节算摘要。
+     *
+     * <p>文本文件两条口径完全等价：{@code compute(全文)} 就是全文 UTF-8 字节的摘要，所以文本记录用
+     * 字符串口径、图片一类的二进制产物用字节口径，链上的摘要始终可比 —— 回滚正是拿它断定
+     * 「这个文件还是不是它」。</p>
+     */
+    public static String computeBytes(byte[] bytes) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hashed = digest.digest((content == null ? "" : content).getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hashed);
+            return HexFormat.of().formatHex(digest.digest(bytes == null ? new byte[0] : bytes));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("当前 JVM 不支持 SHA-256", e);
         }

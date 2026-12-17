@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {buildTurnFileChangeRows, turnFileChangeTotals} from '../src/utils/turnFileChanges';
+import {buildTurnFileChangeRows, toReviewFiles, turnFileChangeTotals} from '../src/utils/turnFileChanges';
 import {toFilePreviewIpcRequest} from '../src/types/filePreview';
 
 test('buildTurnFileChangeRows：同一文件已被后端合并成一条，前端只投影不累加', () => {
@@ -76,6 +76,24 @@ test('turnFileChangeTotals：逐行相加得到全轮合计', () => {
   ]);
 
   assert.deepEqual(turnFileChangeTotals(rows), {plusLines: 6, minusLines: 6});
+});
+
+test('toReviewFiles：只投影可切换的行，并把「已删除」透传给侧栏', () => {
+  // 「已删除」由后端探测结果决定，投影只负责带过去：在侧栏漏掉它，同一个文件在两处的
+  // 状态就自相矛盾（对话里标着已删除，切到预览却看不出来）。
+  const rows = buildTurnFileChangeRows([
+    {filePath: '/ws/a.ts', plusLines: 1, minusLines: 2, edits: 1, executionId: 'e1', recordId: 'r1',
+      diffAvailable: true, deleted: true},
+    {filePath: '/ws/b.ts', plusLines: 0, minusLines: 9, edits: 1, executionId: 'e1', recordId: 'r2',
+      diffAvailable: false, deleted: false},
+  ]);
+
+  const files = toReviewFiles(rows);
+
+  assert.equal(files.length, 1, '重放不出差异的行不进侧栏');
+  assert.equal(files[0]!.path, '/ws/a.ts');
+  assert.equal(files[0]!.deleted, true);
+  assert.deepEqual(files[0]!.edit, {executionId: 'e1', recordId: 'r1'});
 });
 
 test('toFilePreviewIpcRequest：跨界载荷必须是可结构化克隆的纯对象', () => {

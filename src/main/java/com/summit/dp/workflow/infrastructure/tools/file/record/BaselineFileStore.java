@@ -43,7 +43,7 @@ public class BaselineFileStore {
      * @throws UncheckedIOException 写盘失败：此时记录不能登记，否则会引用一个不存在的基线
      */
     public String write(String executionId, String recordId, String content) {
-        return this.persist(resolve(executionId, recordId + SUFFIX), content);
+        return this.persist(resolve(executionId, recordId + SUFFIX), content.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -52,19 +52,20 @@ public class BaselineFileStore {
      * <p>落在同一个执行目录下，回收执行时随目录一并删除 —— 不额外维护第二条生命周期。
      * 后缀与 {@code .baseline} 区分开，基线只按 {@code baseline_path} 精确读，不会被误读。</p>
      *
+     * @param content 当前文件的原始字节：备份必须字节级保留，图片一类的产物转成文本就回不去了
      * @return 备份文件的绝对路径
      */
-    public String writeBackup(String executionId, String recordId, String content) {
+    public String writeBackup(String executionId, String recordId, byte[] content) {
         return this.persist(resolve(executionId, recordId + BACKUP_SUFFIX), content);
     }
 
     /** 先写 {@code .part} 再原子改名：半截内容被当成完整内容读回去，比没有更危险。 */
-    private String persist(Path target, String content) {
+    private String persist(Path target, byte[] content) {
         Path directory = target.getParent();
         try {
             Files.createDirectories(directory);
             Path temp = directory.resolve(target.getFileName() + TEMP_SUFFIX);
-            Files.writeString(temp, content, StandardCharsets.UTF_8);
+            Files.write(temp, content);
             Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             return target.toString();
         } catch (IOException e) {

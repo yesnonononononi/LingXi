@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.application.filerecord;
 
+import com.summit.dp.workflow.infrastructure.tools.file.Utf8Text;
 import com.summit.dp.workflow.infrastructure.tools.file.record.ContentDigest;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecordManager;
@@ -8,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.CharacterCodingException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -94,24 +96,41 @@ public class FileRollbackPlanner {
         if (!this.files.exists(filePath)) {
             return FileRollbackItem.skip(filePath, "文件已不存在，无需回滚", recordId);
         }
-        Optional<String> read = this.files.read(filePath);
+        Optional<byte[]> read = this.files.read(filePath);
         if (read.isEmpty()) {
             return FileRollbackItem.skip(filePath, "文件读不出来，无法校验当前内容", recordId);
         }
-        String current = read.get();
+        byte[] current = read.get();
         // 首次记录没有基线 = 该文件在执行期间才出现，回滚动作是删除它。
         boolean created = earliest.baseline() == null;
-        if (!created && earliest.baseline().equals(current)) {
+        if (!created && earliest.baseline().equals(this.textOf(current))) {
             return FileRollbackItem.skip(filePath, "文件已是回滚后的内容，无需回滚", recordId);
         }
         if (tail.get().contentDigest() == null) {
             return FileRollbackItem.skip(filePath, "记录过旧，无法校验当前内容", recordId);
         }
-        if (!tail.get().contentDigest().equals(ContentDigest.compute(current))) {
+        // 末态校验看字节摘要：文本与图片产物同一条判据，落盘字节算出来就是登记时那个值。
+        if (!tail.get().contentDigest().equals(ContentDigest.computeBytes(current))) {
             return FileRollbackItem.skip(filePath, "执行结束后文件被改动过", recordId);
         }
         return created ? FileRollbackItem.delete(filePath, recordId)
                 : FileRollbackItem.restore(filePath, earliest.baseline(), recordId);
+    }
+
+    /**
+     * 当前内容的文本形态；不是 UTF-8 文本（生图产物那类）时返回 {@code null}。
+     *
+     * <p>只有「文件是不是已经回到基线」这一步需要文本（基线本身就是文本），末态校验一律看字节摘要。</p>
+     */
+    private String textOf(byte[] current) {
+        if (Utf8Text.isBinary(current)) {
+            return null;
+        }
+        try {
+            return Utf8Text.decode(current);
+        } catch (CharacterCodingException notText) {
+            return null;
+        }
     }
 
     /** 只接受绝对路径；能 normalize 的一律保留规范化结果，写盘与判定必须用同一个值。 */

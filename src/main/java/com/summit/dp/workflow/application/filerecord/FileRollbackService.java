@@ -92,10 +92,11 @@ public class FileRollbackService {
     private FileRollbackOutcome apply(String executionId, FileRollbackItem item) {
         String backupPath = null;
         try {
-            Optional<String> current = this.files.read(item.filePath());
+            Optional<byte[]> current = this.files.read(item.filePath());
             if (current.isEmpty()) {
                 return FileRollbackOutcome.failed(item.filePath(), item.action(), "文件读不出来，未做任何改动", null);
             }
+            // 备份按字节存：图片一类的产物转成文本就再也还原不回去。
             backupPath = this.backups.writeBackup(executionId, item.recordId(), current.get());
             if (item.action() == FileRollbackAction.RESTORE) {
                 this.files.write(item.filePath(), item.baseline());

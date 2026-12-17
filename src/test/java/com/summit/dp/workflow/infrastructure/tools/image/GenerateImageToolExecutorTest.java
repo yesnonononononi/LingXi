@@ -21,6 +21,13 @@ import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.workflow.infrastructure.tools.config.AnnotatedToolTestDefinitions;
+import com.summit.dp.workflow.infrastructure.tools.file.FileEditRecorder;
+import com.summit.dp.workflow.infrastructure.tools.file.edit.EditDiffer;
+import com.summit.dp.workflow.infrastructure.tools.file.record.ContentDigest;
+import com.summit.dp.workflow.infrastructure.tools.file.record.DefaultFileRecordManager;
+import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
+import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecordManager;
+import com.summit.dp.workflow.infrastructure.tools.file.record.InMemoryFileRecordStore;
 import com.summit.runtime.model.DefaultModelGateway;
 import com.summit.runtime.workspace.LocalWorkspace;
 import com.sun.net.httpserver.HttpServer;
@@ -55,6 +62,7 @@ import static org.mockito.Mockito.*;
 class GenerateImageToolExecutorTest {
     @TempDir Path root;
     private final ObjectMapper mapper = new ObjectMapper();
+    private final FileRecordManager records = new DefaultFileRecordManager(new InMemoryFileRecordStore());
     private final ModelService models = mock(ModelService.class);
     private final ImageModel imageModel = mock(ImageModel.class);
     /** 网关建模型时实际收到的配置：用来确认走了对的能力族与关掉重试。 */
@@ -92,7 +100,8 @@ class GenerateImageToolExecutorTest {
                 .aiMessageEntity(AiMessageEntity.builder().attachments(GeneratedAttachments.ofImages(List.of(Image.from(Base64.getEncoder().encodeToString(png()))))).build())
                 .tokenUsage(TokenUsageEntity.of(95, 15, 80)).build());
         return new GenerateImageToolExecutor(mapper, models, gateway, new GeneratedImageFileWriter(),
-                new ImageCacheDirectory(root.resolve("cache").toString()), new ImageGenerationSpecValidator(), new ReferenceImageLoader());
+                new ImageCacheDirectory(root.resolve("cache").toString()), new ImageGenerationSpecValidator(), new ReferenceImageLoader(),
+                new FileEditRecorder(new EditDiffer(), records));
     }
 
     private ToolExecution call(String path) throws Exception {
@@ -101,7 +110,7 @@ class GenerateImageToolExecutorTest {
         attributes.put(GenerateImageInterceptor.MODEL, 9L);
         attributes.put(GenerateImageInterceptor.LIMIT, 1);
         attributes.put(GenerateImageInterceptor.ALLOWED, List.of("call-1"));
-        return ToolExecution.builder().id("call-1").executionId("100")
+        return ToolExecution.builder().id("call-1").executionId("100").eventMetaData(Map.of("turnId", "7"))
                 .workspace(new LocalWorkspace("w", root.toString())).attributes(attributes)
                 .args(mapper.writeValueAsString(Map.of("prompt","A red sailboat with a white sail", "path",path))).build();
     }
@@ -249,6 +258,20 @@ class GenerateImageToolExecutorTest {
         assertEquals(mapper.valueToTree(List.of(1)), properties.path("count").path("enum"));
         assertTrue(definition.description().contains("1024x1024"));
         assertTrue(definition.description().contains("均可不传"));
+    }
+
+    /** 新图落盘即登记：清单里能看到这张图，回滚凭字节摘要认出它还是不是它。 */
+    @Test void recordsTheNewImageWithItsByteDigest() throws Exception {
+        ToolExecuteResult result = executor().execute(call("art/boat.png"));
+
+        assertTrue(result.isSuccess(), result.getToolOutput());
+        FileRecord record = records.listRecords("100").getFirst();
+        assertEquals(root.resolve("art/boat.png").toAbsolutePath().normalize().toString(), record.filePath());
+        assertNull(record.baseline(), "产物之前不存在，回滚动作就是删掉它");
+        assertEquals("", record.diff(), "图片没有文本行可标，不硬凑假差异");
+        assertEquals(ContentDigest.computeBytes(png()), record.contentDigest(), "摘要按落盘字节算");
+        assertEquals("7", record.turnId(), "轮次取自事件元数据");
+        assertNotNull(result.getToolMetaData().get("fileEdit"), "落盘即下发改动定位元数据");
     }
 
     /** 框架自带的生图实现：真实发请求，用于校验 per-call 规格确实进了线上请求体。 */

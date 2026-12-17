@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import java.io.Serializable;
 
 /**
- * 已落盘改动的登记与广播，改动文件的工具共用（编辑、写入、删除、记忆 wiki）。
+ * 已落盘改动的登记与广播，改动文件的工具共用（编辑、写入、删除、记忆 wiki、用户长期记忆、生图产物）。
  *
  * <p>顺序固定：先落盘、再登记。反过来会把没写进文件的内容当成可回滚记录。</p>
  */
@@ -41,7 +41,8 @@ public class FileEditRecorder {
                             .plusLines(diff == null ? 0 : diff.plusLines())
                             .minusLines(diff == null ? 0 : diff.minusLines())
                             // 改完之后的摘要：登记下一条时靠它发现链被工具外的修改打断。
-                            .contentDigest(ContentDigest.compute(mutation.newContent()))
+                            // 无文本内容的产物（生图）拿不到正文，按落盘字节给出的摘要登记。
+                            .contentDigest(digestOf(mutation))
                             .build());
         } catch (Exception e) {
             // 文件已经落盘；登记失败仍返回写入结果，只是这一改动事后查不到差异。
@@ -49,6 +50,12 @@ public class FileEditRecorder {
                     mutation.filePath(), toolExecution.getExecutionId(), e.getMessage());
             return null;
         }
+    }
+
+    /** 改后摘要：文本改动按改后正文现算，无文本内容的产物（生图）由调用方给出字节摘要。 */
+    private static String digestOf(FileMutation mutation) {
+        String explicit = mutation.contentDigest();
+        return explicit != null ? explicit : ContentDigest.compute(mutation.newContent());
     }
 
     /**

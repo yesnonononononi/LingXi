@@ -106,6 +106,36 @@ export function mergeFullFileDiff(fullText: string, unifiedDiff: string): Merged
   return merged;
 }
 
+/**
+ * 只有差异、没有当前全文时的逐行渲染。
+ *
+ * <p>文件已不在磁盘上（本轮删掉的、或事后被别处删掉的）时拿不到全文可对齐，但记录里的差异仍是
+ * 这次改动的凭据：照差异本身渲染，别让「记录还在、文件没了」退化成空面板。</p>
+ *
+ * <p>行号口径与 {@link mergeFullFileDiff} 一致：删除行给它在旧文件里的行号，新增与上下文行给
+ * 新文件行号，两侧游标各自独立推进。差异里没出现的行无从得知，所以只画 hunk 内的行。</p>
+ */
+export function mergeDiffOnly(unifiedDiff: string): MergedDiffLine[] {
+  const merged: MergedDiffLine[] = [];
+  for (const hunk of parseUnifiedDiff(unifiedDiff)) {
+    let oldLineNumber = hunk.oldStart;
+    let newLineNumber = hunk.newStart;
+    for (const line of hunk.lines) {
+      if (line.type === '-') {
+        merged.push({ kind: 'del', lineNumber: oldLineNumber, text: line.text });
+        oldLineNumber++;
+        continue;
+      }
+      // 新增行只推进新侧，旧行号只有上下文行才动：让新增行也推进旧行号，交替增删块里
+      // 后续删除行的行号会被越推越远。
+      merged.push({ kind: line.type === '+' ? 'add' : 'context', lineNumber: newLineNumber, text: line.text });
+      newLineNumber++;
+      if (line.type === ' ') oldLineNumber++;
+    }
+  }
+  return merged;
+}
+
 /** 该 hunk 的新侧（上下文行 + 新增行）是否与全文同位置逐行相同。 */
 function matchesNewSide(fullLines: string[], hunkStart: number, hunkLines: DiffHunkLine[]): boolean {
   let position = hunkStart;

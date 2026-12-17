@@ -195,7 +195,7 @@ class FileRollbackServiceTest {
         }
 
         @Override
-        public Optional<String> read(String absolutePath) {
+        public Optional<byte[]> read(String absolutePath) {
             return this.delegate.read(absolutePath);
         }
 
