@@ -28,6 +28,8 @@ public class ModelConfigPO {
     private ModelCapability capability;
     /** 线路协议；空表示 OpenAI 兼容。 */
     private ModelProtocol protocol;
+    /** 这条模型自带的思考档位（off/low/medium/high/xhigh/max）；空表示跟随全局思考强度。 */
+    private String reasoningEffort;
     private Instant createTime;
     private Instant updateTime;
 }

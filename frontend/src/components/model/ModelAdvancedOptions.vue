@@ -3,15 +3,19 @@ import {computed, ref} from 'vue';
 import {t} from '../../i18n';
 import ModelInvocationField from './ModelInvocationField.vue';
 import ModelProtocolField from './ModelProtocolField.vue';
+import ModelReasoningEffortField from './ModelReasoningEffortField.vue';
 import ModelVisionField from './ModelVisionField.vue';
 import {capabilityLabel, type ModelCapability, type ModelProtocol} from '../../utils/modelCapabilities';
+import type {ReasoningEffort} from '../../types/chat';
 
 const props = defineProps<{
   capability: ModelCapability; protocol: ModelProtocol; vision: boolean; isDark: boolean;
+  /** 空串表示跟随全局思考强度。 */
+  reasoningEffort: ReasoningEffort | '';
 }>();
 const emit = defineEmits<{
   'update:capability': [value: ModelCapability]; 'update:protocol': [value: ModelProtocol];
-  'update:vision': [value: boolean];
+  'update:vision': [value: boolean]; 'update:reasoningEffort': [value: ReasoningEffort | ''];
 }>();
 
 const expanded = ref(false);
@@ -36,6 +40,8 @@ const useLabel = computed(() => capabilityLabel(props.capability));
       <ModelInvocationField :model-value="capability" :is-dark="isDark" :disabled="!expanded" @update:model-value="emit('update:capability', $event)" />
       <ModelProtocolField v-if="capability === 'CHAT'" :model-value="protocol" :is-dark="isDark"
         :disabled="!expanded" @update:model-value="emit('update:protocol', $event)" />
+      <ModelReasoningEffortField v-if="capability === 'CHAT'" :model-value="reasoningEffort" :is-dark="isDark"
+        :disabled="!expanded" @update:model-value="emit('update:reasoningEffort', $event)" />
       <ModelVisionField :model-value="vision" :is-dark="isDark" @update:model-value="emit('update:vision', $event)" />
     </div>
   </details>

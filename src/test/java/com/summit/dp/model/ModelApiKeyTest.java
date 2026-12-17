@@ -24,7 +24,7 @@ import static org.mockito.Mockito.*;
 class ModelApiKeyTest {
     @Test void imageInvocationModeIsSavedAndDoesNotReuseImageGenerationForCompaction() {
         service.add(new ModelConfigCommand(null, "image-name", "https://example.invalid", "key", false,
-                null, false, ModelCapability.IMAGE, null));
+                null, false, ModelCapability.IMAGE, null, null));
         ArgumentCaptor<ModelConfig> saved = ArgumentCaptor.forClass(ModelConfig.class);
         verify(repository).save(saved.capture());
         assertEquals(ModelCapability.IMAGE, saved.getValue().getCapability());
@@ -35,7 +35,8 @@ class ModelApiKeyTest {
         // 生图族取自己的超时量级（5 分钟）：画一张图起步几十秒，对话的预算会把它当超时。
         assertInstanceOf(VisionModelConfig.class, runtime.config());
         assertEquals(Duration.ofMinutes(5), runtime.imageConfig().getTimeout());
-        service.update(new ModelConfigCommand(1L, null, null, null, null, null, null, ModelCapability.CHAT, null));
+        service.update(new ModelConfigCommand(1L, null, null, null, null, null, null, ModelCapability.CHAT, null,
+                null));
         assertEquals(ModelCapability.CHAT, saved.getValue().getCapability());
     }
     private final ModelConfigRepository repository = mock(ModelConfigRepository.class);

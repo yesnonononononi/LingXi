@@ -67,9 +67,11 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
      * 一次配置读取解析出的连接事实。
      *
      * @param appendEndpoint 是否为「跟随提供商」的基础地址：是则由框架补操作路径，否则地址就是完整端点
+     * @param reasoningEffort 这条模型自带的思考档位；{@code null} 表示跟随全局思考强度
      */
     public record Connection(String baseUrl, String apiKey, String modelName, ModelProtocol protocol,
-                             ModelCapability capability, boolean vision, boolean appendEndpoint) {
+                             ModelCapability capability, boolean vision, boolean appendEndpoint,
+                             String reasoningEffort) {
     }
 
     /**
@@ -107,8 +109,12 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
                 .build();
         if (settings != null) {
             config.setMaxTokens(settings.maxTokens());
-            config.setReasoningEffort(settings.reasoningEffort());
         }
+        // 模型自带档位与全局设置同时存在且冲突时以模型为准；都没有就交由框架缺省。
+        String effort = connection.reasoningEffort() != null
+                ? connection.reasoningEffort()
+                : (settings == null ? null : settings.reasoningEffort());
+        config.setReasoningEffort(effort);
         if (compactModel != null) {
             // 两个开关必须同进同退：只关 reuseModelForCompaction 而不给 compactModel，
             // 框架会报「压缩没有任何可用连接」，而不是悄悄换回对话模型。

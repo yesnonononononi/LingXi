@@ -20,6 +20,7 @@ import com.summit.dp.provider.application.vo.ProviderConfigVO;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.BypassFeature;
+import com.summit.dp.user_configs.domain.model.ReasoningEffort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -52,6 +53,7 @@ public class ModelServiceImpl implements ModelService {
         modelConfig.changeVision(command.vision());
         modelConfig.changeCapability(command.capability());
         modelConfig.changeProtocol(command.protocol());
+        applyReasoningEffort(modelConfig, command.reasoningEffort());
         modelConfig.changeProviderConfigId(providerConfigId);
         modelConfig.changeUseProvider(useProvider);
         applyBaseUrl(modelConfig, command.baseUrl());
@@ -80,6 +82,7 @@ public class ModelServiceImpl implements ModelService {
         if (command.modelName() != null) modelConfig.changeModelName(command.modelName());
         if (command.capability() != null) modelConfig.changeCapability(command.capability());
         if (command.protocol() != null) modelConfig.changeProtocol(command.protocol());
+        applyReasoningEffort(modelConfig, command.reasoningEffort());
         if (command.providerConfigId() != null) modelConfig.changeProviderConfigId(providerConfigId);
         // 端点写在用途与归属之后：跟随与否、推导哪种端点都取决于这两项。
         if (command.baseUrl() != null) applyBaseUrl(modelConfig, command.baseUrl());
@@ -193,7 +196,7 @@ public class ModelServiceImpl implements ModelService {
         boolean appendEndpoint = model.isFollowingProviderEndpoint();
         return RuntimeModel.create(
                 new RuntimeModel.Connection(baseUrl, apiKey, model.getModelName(), model.getProtocol(),
-                        model.getCapability(), model.isVision(), appendEndpoint),
+                        model.getCapability(), model.isVision(), appendEndpoint, effortOf(model)),
                 settings, chatModelProperties.getTimeout(), resolveCompactModel(settings), chatModelProperties.promptCacheOptions());
     }
 
@@ -318,10 +321,34 @@ public class ModelServiceImpl implements ModelService {
                 .vision(modelConfig.isVision())
                 .useProvider(modelConfig.isUseProvider())
                 .credentialConfigured(configured)
+                .reasoningEffort(effortOf(modelConfig))
                 // 档位能力由框架的 ReasoningEffortPlan 裁决：Anthropic 上 xhigh/minimal 与更弱的档同义，
                 // 列出来就是承诺一个不存在的区别。前端按这份集合渲染滑杆。
                 .reasoningEfforts(ReasoningEffortPlan.distinct(modelConfig.getProtocol()))
                 .build();
+    }
+
+    /** 模型自带思考档位的线上小写字面量；{@code null} 表示跟随全局设置。 */
+    private static String effortOf(ModelConfig model) {
+        ReasoningEffort effort = model.getReasoningEffort();
+        return effort == null ? null : effort.getValue();
+    }
+
+    /**
+     * 模型思考档位的三态写入：{@code null} 不修改，空串清除（回到跟随全局），
+     * 其余必须是白名单档位 —— 非法值当场拒，否则界面显示「已设置」而实际下发的是另一个值。
+     */
+    private void applyReasoningEffort(ModelConfig modelConfig, String raw) {
+        if (raw == null) {
+            return;
+        }
+        if (raw.isBlank()) {
+            modelConfig.changeReasoningEffort(null);
+            return;
+        }
+        ReasoningEffort parsed = ReasoningEffort.fromValue(raw);
+        throwIf(parsed == null, "思考强度取值不合法: 只支持 off/low/medium/high/xhigh/max，收到 " + raw);
+        modelConfig.changeReasoningEffort(parsed);
     }
 
     /** 请求带了可用的 API Key（三态判断：带 = 替换，不带 = 保留）。 */

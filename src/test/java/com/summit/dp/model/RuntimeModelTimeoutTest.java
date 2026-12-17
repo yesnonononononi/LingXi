@@ -109,7 +109,7 @@ class RuntimeModelTimeoutTest {
     private static RuntimeModel chat(String baseUrl, String apiKey, String modelName, ModelProtocol protocol,
                                     SettingsView settings, PromptCacheOptions promptCache) {
         return RuntimeModel.create(new RuntimeModel.Connection(baseUrl, apiKey, modelName, protocol,
-                ModelCapability.CHAT, false, true), settings, Duration.ofSeconds(30), null, promptCache);
+                ModelCapability.CHAT, false, true, null), settings, Duration.ofSeconds(30), null, promptCache);
     }
 
     @Test

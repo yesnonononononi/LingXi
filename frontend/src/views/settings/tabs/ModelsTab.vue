@@ -535,7 +535,7 @@ const capabilityBadgeClass =
         </div>
 
         <ModelAdvancedOptions v-model:vision="modelForm.vision" v-model:capability="modelForm.capability"
-          v-model:protocol="modelForm.protocol" :is-dark="isDark" />
+          v-model:protocol="modelForm.protocol" v-model:reasoning-effort="modelForm.reasoningEffort" :is-dark="isDark" />
 
         <div v-if="modelFormError" class="text-xs text-lx-danger font-medium">{{ modelFormError }}</div>
       </div>

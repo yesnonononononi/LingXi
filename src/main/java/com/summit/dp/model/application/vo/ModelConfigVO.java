@@ -38,4 +38,6 @@ public class ModelConfigVO {
      * 不再由前端硬编码一份「所有模型都支持 6 档」的假设。</p>
      */
     private List<String> reasoningEfforts;
+    /** 这条模型自带的思考档位；空表示跟随全局思考强度设置。 */
+    private String reasoningEffort;
 }

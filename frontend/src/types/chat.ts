@@ -445,6 +445,8 @@ export interface ModelConfigVO {
   capability?: ModelCapability;
   /** 线路协议：决定框架用哪套实现发请求，空按 OpenAI 兼容处理 */
   protocol?: ModelProtocol | null;
+  /** 这条模型自带的思考档位；空表示跟随全局思考强度设置 */
+  reasoningEffort?: ReasoningEffort | null;
   /** 所属提供方 ID；空表示未归属，提供方删除后仍保留原 ID。 */
   providerConfigId?: string | number | null;
   /** 聚合自 provider_config 的展示名/图标，分组与徽章都用它 */
@@ -1038,6 +1040,8 @@ export interface ModelConfigPayload {
   modelName: string;
   /** 完整请求地址；留空表示跟随提供商，由提供商当前配置实时解析 */
   baseUrl: string;
+  /** 思考档位；空串表示跟随全局设置 */
+  reasoningEffort?: ReasoningEffort | '';
   /**
    * 三态语义（§6-6）：带值 = 新增/替换密钥；**留空（不传）= 保留已有密钥**。
    * 清除走独立端点 DELETE /settings/model/credential，禁用空串/null 表达清除。

@@ -6,6 +6,7 @@ import com.summit.dp.model.Infrastructure.persistence.po.ModelConfigPO;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.model.domain.repo.ModelConfigRepository;
+import com.summit.dp.user_configs.domain.model.ReasoningEffort;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.BeanUtils;
@@ -48,6 +49,9 @@ public class ModelConfigRepositoryImpl extends AbstractJsonRepository<ModelConfi
     protected ModelConfigPO toPO(ModelConfig modelConfig) {
         ModelConfigPO modelConfigPO = new ModelConfigPO();
         BeanUtils.copyProperties(modelConfig, modelConfigPO);
+        // 领域侧是枚举、PO 侧存线上小写字面量：类型不同，BeanUtils 拷不过来，这里显式落值。
+        ReasoningEffort effort = modelConfig.getReasoningEffort();
+        modelConfigPO.setReasoningEffort(effort == null ? null : effort.getValue());
         return modelConfigPO;
     }
 
@@ -63,7 +67,8 @@ public class ModelConfigRepositoryImpl extends AbstractJsonRepository<ModelConfi
                 modelConfigPO.isVision(),
                 modelConfigPO.isUseProvider(),
                 capabilityOf(modelConfigPO),
-                modelConfigPO.getProtocol()
+                modelConfigPO.getProtocol(),
+                ReasoningEffort.fromValue(modelConfigPO.getReasoningEffort())
         );
         BeanUtils.copyProperties(modelConfigPO, modelConfig);
         return modelConfig;

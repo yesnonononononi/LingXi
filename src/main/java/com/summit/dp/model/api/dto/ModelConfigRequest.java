@@ -13,6 +13,8 @@ public record ModelConfigRequest(
         String protocol,
         Boolean vision,
         Long providerConfigId,
-        @JsonAlias("useProviderApiKey") Boolean useProvider
+        @JsonAlias("useProviderApiKey") Boolean useProvider,
+        /** 思考档位（off/low/medium/high/xhigh/max）：空串=跟随全局设置，null=不修改。 */
+        String reasoningEffort
 ) {
 }
