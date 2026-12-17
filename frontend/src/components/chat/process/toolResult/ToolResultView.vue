@@ -53,8 +53,7 @@ const showArguments = computed(() => shouldShowToolArguments(props.tool.toolName
   <!-- 结果区外壳：卡片只画框，正文留白在这里给一次；贴边形态自己管。 -->
   <div :class="{ 'p-4': !flush }">
     <component :is="renderer" v-if="hasRenderableResult" v-bind="context" />
-    <div v-else-if="props.tool.status === 'pending'" class="font-mono text-lx-fs-md text-lx-warning/90 flex items-center gap-2">
-      <span class="w-1.5 h-1.5 rounded-full bg-lx-warning animate-ping"></span>
+    <div v-else-if="props.tool.status === 'pending'" class="font-mono text-lx-fs-md text-lx-warning/90">
       <span>{{ t('chat.message.awaitingDecision') }}</span>
     </div>
     <div v-else-if="isToolInProgress(props.tool.status)" class="font-mono text-lx-fs-md text-lx-muted">{{ t('chat.message.toolInProgress') }}</div>

@@ -8,7 +8,6 @@ import assert from 'node:assert/strict';
 import {
     asyncSubSessionStatus,
     isAsyncDelegation,
-    subItemStatusDotClass,
     subItemStatusLabel,
 } from '../src/utils/asyncDelegation';
 import {buildBubbleFromTurnView} from '../src/views/chat/blockProjection';
@@ -164,10 +163,7 @@ test('第4组 历史态兜底：blockProjection 无 arguments/output 时 query/r
 
 /* ============================ 附：展示态映射稳定性 ============================ */
 
-test('附 展示态 → 色点 / 文案映射稳定', () => {
-  assert.equal(subItemStatusDotClass('running'), 'bg-lx-warning lx-live-dot');
-  assert.equal(subItemStatusDotClass('completed'), 'bg-lx-success');
-  assert.equal(subItemStatusDotClass('failed'), 'bg-lx-danger');
+test('附 展示态 → 文案映射稳定', () => {
   assert.equal(subItemStatusLabel('running'), '执行中');
   assert.equal(subItemStatusLabel('failed'), '执行失败');
 });

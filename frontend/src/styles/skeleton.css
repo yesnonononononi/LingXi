@@ -11,7 +11,7 @@
  *
  * 动效与无障碍策略：
  *   1. 使用伪元素 `transform: translateX(...)` 驱动扫光，避免修改 background-position
- *      触发主线程重绘；周期 1.8s 与 loading-sweep / status-indicator 对齐，避免同屏双频率闪烁。
+ *      触发主线程重绘；周期 1.8s 与 loading-sweep 对齐，避免同屏双频率闪烁。
  *   2. 仅在 `@media (prefers-reduced-motion: no-preference)` 下启用扫光动画，减少动效偏好下
  *      直接呈现静止占位块。
  *   3. 在 `@media (forced-colors: active)` 下退回系统边框色，保证高对比度模式下可见。

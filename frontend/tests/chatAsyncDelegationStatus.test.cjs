@@ -16,7 +16,7 @@ const util = relative => harness.loadFromSrc(relative, { compileId: 'async-deleg
  *
  * <p>编译真实 .vue / .ts，仅替换浏览器依赖（Transition / Teleport）、主题与网络服务，
  * 组件自身逻辑原样执行。锁定三个「仍在跑却被显示成已完成 / 已失败」的误判点：
- * ① 协同条成员色点；② 子会话详情状态栏；③ 委派等待卡结论。</p>
+ * ① 协同条成员状态文案；② 子会话详情状态栏；③ 委派等待卡结论。</p>
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -45,19 +45,15 @@ test('asyncDelegation：asyncSubSessionStatus 优先子会话权威态，缺省�
   assert.equal(asyncSubSessionStatus(undefined, { status: 'failed' }), 'failed');
 });
 
-test('asyncDelegation：状态点色与文案映射稳定', () => {
-  const { subItemStatusDotClass, subItemStatusLabel } = util('utils/asyncDelegation.ts');
-  assert.equal(subItemStatusDotClass('running'), 'bg-lx-warning lx-live-dot');
-  assert.equal(subItemStatusDotClass('completed'), 'bg-lx-success');
-  assert.equal(subItemStatusDotClass('failed'), 'bg-lx-danger');
-  assert.equal(subItemStatusDotClass('cancelled'), 'bg-lx-surface-active');
+test('asyncDelegation：状态文案映射稳定', () => {
+  const { subItemStatusLabel } = util('utils/asyncDelegation.ts');
   assert.equal(subItemStatusLabel('running'), '执行中');
   assert.equal(subItemStatusLabel('completed'), '执行完成');
   assert.equal(subItemStatusLabel('failed'), '执行失败');
   assert.equal(subItemStatusLabel('cancelled'), '已取消');
 });
 
-test('AC-5 团队胶囊成员色点：协作式委派下由子会话权威态驱动，不被工具 success 误判为完成', async t => {
+test('AC-5 团队胶囊成员状态：协作式委派下由子会话权威态驱动，不被工具 success 误判为完成', async t => {
   const { AgentToolName } = util('utils/toolNames.ts');
   const { asyncSubSessionStatus } = util('utils/asyncDelegation.ts');
   const subSessions = reactive([{ id: '88', agentId: '5', agentName: '工程师', runStatus: 'RUNNING' }]);
@@ -86,25 +82,20 @@ test('AC-5 团队胶囊成员色点：协作式委派下由子会话权威态驱
     moduleStubs: [{ test: /\.css$/, exports: {} }],
   });
   const teamRoot = mountComponent(t, teamPanel, { members, expanded: true, isDark: true });
-  const resolveDot = () => find(teamRoot, node => {
-    const cls = String(node.props?.class ?? '');
-    return cls.includes('team-dot');
-  });
-  const dot = resolveDot();
-  assert.ok(dot, '成员行必须有状态色点');
-  assert.match(dot.props.class, /bg-lx-warning/, '工具已 success 但子会话仍在跑 → 色点必须是执行中');
-  assert.doesNotMatch(dot.props.class, /bg-lx-success/);
+  const resolveState = () => text(find(teamRoot, node => String(node.props?.class ?? '').includes('task-state')));
+  assert.match(resolveState(), /执行中/, '工具已 success 但子会话仍在跑 → 状态文案必须是执行中');
+  assert.doesNotMatch(resolveState(), /完成/);
 
   subSessions[0].runStatus = 'IDLE';
   subSessions[0].lastOutcome = 'COMPLETED';
   members[0].status = asyncSubSessionStatus(subSessions[0], toolCall);
   await nextTick();
-  assert.match(resolveDot().props.class, /bg-lx-success/, '子会话完成后色点才可以是完成色');
+  assert.match(resolveState(), /完成/, '子会话完成后状态文案才可以是完成');
 
   subSessions[0].lastOutcome = 'FAILED';
   members[0].status = asyncSubSessionStatus(subSessions[0], toolCall);
   await nextTick();
-  assert.match(resolveDot().props.class, /bg-lx-danger/, '子会话失败时色点必须是失败色');
+  assert.match(resolveState(), /失败/, '子会话失败时状态文案必须是失败');
 });
 
 test('AC-5 子会话详情状态栏：不再硬编码「执行完成」，由权威态驱动', async t => {
@@ -174,10 +165,9 @@ test('AC-5 协作式委派：子会话尚未出现时不得抢先亮「完成」
     expanded: true,
     isDark: true,
   });
-  const dot = find(teamRoot, node => String(node.props?.class ?? '').includes('team-dot'));
-  assert.ok(dot, '成员行必须有状态色点');
-  assert.match(dot.props.class, /bg-lx-warning/, '子会话未出现时协作式必须显示执行中');
-  assert.doesNotMatch(dot.props.class, /bg-lx-success/, '不得抢先亮完成');
+  const resolveState = () => text(find(teamRoot, node => String(node.props?.class ?? '').includes('task-state')));
+  assert.match(resolveState(), /执行中/, '子会话未出现时协作式必须显示执行中');
+  assert.doesNotMatch(resolveState(), /完成/, '不得抢先亮完成');
 });
 
 test('asyncDelegation：协作式 + 无子会话 + 工具失败 → 如实回落 failed（不抑制）', () => {

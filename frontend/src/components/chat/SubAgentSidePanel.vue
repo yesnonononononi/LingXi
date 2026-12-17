@@ -390,10 +390,10 @@ defineExpose({
               </span>
             </div>
 
-            <!-- 状态标签指示灯 -->
+            <!-- 状态标签 -->
             <span
               :class="[
-                'px-1.5 py-0.5 rounded-full text-lx-fs-xs font-medium flex items-center gap-1 shrink-0',
+                'px-1.5 py-0.5 rounded-full text-lx-fs-xs font-medium shrink-0',
                 (it.status === 'idle' || it.status === 'unknown') ? (isDark ? 'bg-lx-surface-active/15 text-lx-muted border border-lx-border-strong/30' : 'bg-lx-canvas-subtle text-lx-faint border border-lx-border') :
                 it.status === 'running' ? (isDark ? 'bg-lx-warning/15 text-lx-warning border border-lx-warning/30' : 'bg-lx-warning-soft text-lx-warning border border-lx-warning-soft') :
                 it.status === 'suspended' ? (isDark ? 'bg-lx-accent/15 text-lx-accent border border-lx-accent/30' : 'bg-lx-accent-soft text-lx-accent border border-lx-accent-soft') :
@@ -401,15 +401,6 @@ defineExpose({
                 (isDark ? 'bg-lx-success/15 text-lx-success border border-lx-success/30' : 'bg-lx-success-soft text-lx-success border border-lx-success-soft')
               ]"
             >
-              <span
-                :class="[
-                  'w-1.5 h-1.5 rounded-full',
-                  (it.status === 'idle' || it.status === 'unknown') ? 'bg-lx-surface-active' :
-                  it.status === 'running' ? 'bg-lx-warning animate-ping' :
-                  it.status === 'suspended' ? 'bg-lx-accent' :
-                  (it.status === 'failed' || it.status === 'cancelled') ? 'bg-lx-danger' : 'bg-lx-success'
-                ]"
-              ></span>
               <span>{{ statusLabel(it.status) }}</span>
             </span>
           </div>

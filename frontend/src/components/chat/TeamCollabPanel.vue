@@ -2,7 +2,6 @@
 import {computed, ref, useId} from 'vue';
 import type {SubSessionItem} from './SubAgentSidePanel.vue';
 import type {SubItemStatus} from '../../types/chat';
-import {subItemStatusDotClass} from '../../utils/asyncDelegation';
 import {t} from '../../i18n';
 import './taskProgress.css';
 
@@ -124,7 +123,6 @@ function openMember(id: string | number): void {
               :title="member.task || member.agentName"
               @click="openMember(member.id)"
             >
-              <span class="team-dot" :class="subItemStatusDotClass(member.status)" aria-hidden="true" />
               <span class="task-name">{{ member.agentName }}</span>
               <span class="team-index">#{{ idx + 1 }}</span>
               <span class="task-state">{{ statusLabel(member.status) }}</span>
@@ -148,7 +146,6 @@ svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; s
 .task-row { display: flex; gap: 8px; align-items: center; min-width: 0; min-height: 30px; border-radius: 8px; padding: 2px 5px; }
 .task-row:hover, .task-row[data-active='true'] { background: var(--task-hover); }
 .task-open { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; color: inherit; text-align: left; }
-.team-dot { flex: none; width: 7px; height: 7px; border-radius: 999px; }
 .task-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-index { flex: none; font-size: var(--lx-font-size-xs); color: var(--task-muted); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 .task-state { flex: none; margin-left: auto; font-size: var(--lx-font-size-md); color: var(--task-muted); }

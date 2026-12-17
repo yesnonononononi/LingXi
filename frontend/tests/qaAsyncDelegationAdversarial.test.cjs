@@ -79,10 +79,10 @@ test('AC-5 对抗：团队胶囊色点——子会话进行中即便工具 calli
     expanded: true,
     isDark: true,
   });
-  const dot = find(teamRoot, node => String(node.props?.class ?? '').includes('team-dot'));
-  assert.ok(dot, '应有状态色点');
-  assert.match(dot.props.class, /bg-lx-warning/, '子会话进行中 → 琥珀脉冲');
-  assert.doesNotMatch(dot.props.class, /bg-lx-success/);
+  const stateText = () => text(find(teamRoot, node => String(node.props?.class ?? '').includes('task-state')));
+  assert.ok(stateText(), '应有状态文案');
+  assert.match(stateText(), /执行中/, '子会话进行中 → 成员行状态文案为执行中');
+  assert.doesNotMatch(stateText(), /完成/);
 });
 
 test('AC-5 对抗：isAsyncDelegation 边界（纯结果标记 / 空白 / 缺项）', () => {

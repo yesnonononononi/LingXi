@@ -2240,7 +2240,6 @@ defineExpose({
         data-testid="chat-compact-loading"
         class="flex items-center gap-1.5 text-xs text-lx-muted"
       >
-        <span class="h-1.5 w-1.5 shrink-0 lx-live-dot rounded-full bg-current" aria-hidden="true" />
         {{ t('chat.compact.loading') }}
       </p>
       <p v-if="fileMention.resolving.value" role="status" class="text-xs text-lx-muted">

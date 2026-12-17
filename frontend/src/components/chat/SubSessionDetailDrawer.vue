@@ -12,8 +12,9 @@ import {isToolInProgress} from '../../utils/toolRowUi';
 import {resolveToolRenderName} from '../../utils/toolDisplayNames';
 import McpServerHint from './process/McpServerHint.vue';
 import ToolDiffLabel from './process/ToolDiffLabel.vue';
+import ToolStatusTag from './process/ToolStatusTag.vue';
 import {toSubItemStatus} from '../../utils/subSessionStatus';
-import {subItemStatusDotClass, subItemStatusLabel} from '../../utils/asyncDelegation';
+import {subItemStatusLabel} from '../../utils/asyncDelegation';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 import ModelRetryNotice from './ModelRetryNotice.vue';
@@ -151,7 +152,6 @@ const displayAgentName = computed(() => {
  */
 const subStatus = computed(() => toSubItemStatus(props.subSession?.runStatus, props.subSession?.lastOutcome));
 const subStatusText = computed(() => subItemStatusLabel(subStatus.value));
-const subStatusDot = computed(() => subItemStatusDotClass(subStatus.value));
 
 const copyAllContent = () => {
   const text = messages.value
@@ -270,7 +270,6 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
         <div :class="['px-6 py-2.5 border-b text-xs flex items-center justify-between gap-4 flex-wrap select-none', isDark ? 'border-lx-border-subtle bg-lx-surface-hover text-lx-faint' : 'border-lx-border-faint bg-lx-canvas-subtle/40 text-lx-muted']">
           <div class="flex items-center gap-4">
             <span class="flex items-center gap-1.5">
-              <span :class="['w-2 h-2 rounded-full', subStatusDot]"></span>
               <span>{{ subStatusText }}</span>
             </span>
           </div>
@@ -401,7 +400,7 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                       </svg>
                       <span v-else class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></span>
-                      <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="tc.status === 'failed' ? 'bg-lx-danger' : tc.status === 'calling' ? 'bg-lx-warning lx-live-dot' : 'bg-lx-success'"></span>
+                      <ToolStatusTag :status="tc.status" class="text-xs" />
                       <span class="font-semibold text-lx-tertiary dark:text-lx-primary-soft truncate">{{ resolveToolRenderName(tc.toolName) }}</span>
                       <McpServerHint
                         :tool-name="tc.toolName"

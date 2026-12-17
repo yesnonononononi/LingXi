@@ -174,21 +174,6 @@ const mcpStatusText = (server: McpVO): string => {
   }
 };
 
-const mcpStatusDot = (server: McpVO): string => {
-  const state = findMcpState(server);
-  if (!state) return 'bg-lx-surface-active';
-  switch (state.state) {
-    case 'CONNECTED':
-      return 'bg-lx-success';
-    case 'FAILED':
-      return 'bg-lx-danger';
-    case 'AUTHORIZATION_REQUIRED':
-      return 'bg-lx-warning';
-    default:
-      return 'bg-lx-surface-active';
-  }
-};
-
 type McpRowAction = 'ENABLE' | 'DISABLE' | 'RECONNECT' | 'AUTHORIZE';
 
 /**
@@ -426,7 +411,6 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
                   class="flex items-center gap-2 flex-1 min-w-0 px-0 py-0 text-left bg-transparent border-0 outline-none cursor-pointer"
                   @click="emit('openMcpSettings')"
                 >
-                  <span class="w-2 h-2 rounded-full shrink-0" :class="mcpStatusDot(server)" />
                   <span class="min-w-0 truncate text-lx-primary">{{ server.name }}</span>
                 </button>
                 <div class="flex items-center gap-1.5 min-w-0 justify-end">
