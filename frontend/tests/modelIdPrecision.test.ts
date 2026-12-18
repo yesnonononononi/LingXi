@@ -71,10 +71,15 @@ test('真实视图命令构造和聊天表单同样保留选中的模型 ID', as
   const selectedTeamId = ref<string | null>(null);
   // `mode` 已升级为 ChatMode 三态，buildCommand 依赖同模块导入的 toSubmitMode：抽取源码求值时
   // 必须像 toServerSessionId 一样把它显式注入，否则报 ReferenceError（那是在测抽取脚本，不是测实现）。
-  const build = new Function('workspace', 'localActiveId', 'localActiveWorkspaceId', 'userConfig', 'toServerSessionId', 'localSelectedTeamId',
-    'toSubmitMode', `${compiled}\nreturn buildCommand;`)({ selectedModelId: ref(id) }, ref('100'), ref(null), { agentId: null }, (value: string) => value, selectedTeamId, toSubmitMode);
+  const makeBuild = (agentId: string | null) => new Function('workspace', 'localActiveId', 'localActiveWorkspaceId', 'userConfig', 'toServerSessionId', 'toServerId', 'localSelectedTeamId',
+    'toSubmitMode', `${compiled}\nreturn buildCommand;`)({ selectedModelId: ref(id) }, ref('100'), ref(null), { agentId }, (value: string) => value, toServerId, selectedTeamId, toSubmitMode);
+  const build = makeBuild(null);
   const command: ChatCommand = build('测试模型', 'auto', []);
   assert.equal(command.modelId, id);
+  const agentId = '2133756539641675777';
+  assert.equal(makeBuild(agentId)('指定 Agent', 'auto', []).agentId, agentId,
+    'Agent 雪花 ID 必须原串下发：转 number 后后端会收到另一个不存在的 Agent');
+  assert.equal(command.agentId, null, '未选 Agent 时请求不带执行体');
   selectedTeamId.value = '77';
   assert.equal(build('团队模型', 'auto', []).modelId, '', '选中团队时模型由团队决定');
   selectedTeamId.value = null;
@@ -85,4 +90,6 @@ test('真实视图命令构造和聊天表单同样保留选中的模型 ID', as
   });
   await AgentAPI.acceptCommand(command);
   assert.equal(sent?.get('modelId'), id);
+  await AgentAPI.acceptCommand(makeBuild(agentId)('带 Agent', 'auto', []));
+  assert.equal(sent?.get('agentId'), agentId);
 });

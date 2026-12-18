@@ -10,8 +10,8 @@ import type {
     PendingTaskSnapshot,
     PendingTaskUpdate
 } from '../types/chat';
-import {isOk, toPositiveInt} from '../utils/api';
-import {toServerSessionId} from '../utils/ids';
+import {isOk} from '../utils/api';
+import {toServerId, toServerSessionId} from '../utils/ids';
 import {getApiBaseUrl} from '../utils/apiConfig';
 import {authFetch, mediaUrl} from '../utils/apiToken';
 import {t} from '../i18n';
@@ -50,9 +50,10 @@ const toChatForm = (command: ChatCommand): FormData => {
     appendFormValue(form, 'sessionId', serverSessionId);
   }
   appendFormValue(form, 'workDir', command.workDir);
-  appendFormValue(form, 'workspaceId', command.workspaceId);
+  // 工作空间与 Agent 都是雪花标识：必须整串下发，Number() 会把 19 位 id 改成别的数。
+  appendFormValue(form, 'workspaceId', toServerId(command.workspaceId));
   appendFormValue(form, 'modelId', command.modelId);
-  appendFormValue(form, 'agentId', toPositiveInt(command.agentId, 0) || null);
+  appendFormValue(form, 'agentId', toServerId(command.agentId));
   appendFormValue(form, 'mode', command.mode);
   appendFormValue(form, 'commandId', command.commandId);
   for (const imageId of command.draftImageIds ?? []) appendFormValue(form, 'draftImageIds', imageId);

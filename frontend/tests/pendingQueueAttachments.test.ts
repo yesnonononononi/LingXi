@@ -316,7 +316,8 @@ test('编辑提交带上模型 / 执行体 / 计划模式，且与「发新消�
   assert.match(body, /mode,/);
   assert.match(body, /modelId: resolveModelId\(\) \|\| null/,
     '模型必须走 resolveModelId，否则编辑期间换的模型不生效');
-  assert.match(body, /agentId: toPositiveInt\(userConfig\.agentId, 0\) \|\| null/);
+  assert.match(body, /agentId: toServerId\(userConfig\.agentId\)/,
+    '执行体雪花 ID 必须整串下发，不得转成 number');
 
   // 单一真源：buildCommand 也用同一个函数，别在发送路径上再写一遍三元表达式。
   assert.match(useChatView, /const buildCommand = [\s\S]{0,400}?modelId: resolveModelId\(\)/);

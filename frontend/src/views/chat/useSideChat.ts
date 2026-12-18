@@ -10,7 +10,7 @@ import {draftImageUrl} from '../../services/draft';
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import {buildMessageTurnMap, isSessionRunning} from '../../utils/session';
 import {toSubmitMode} from '../../utils/chatCommand';
-import {isPersistedSessionId, toServerSessionId} from '../../utils/ids';
+import {isPersistedSessionId, toServerId, toServerSessionId} from '../../utils/ids';
 import {adoptAcceptedAttachments, toOptimisticMessageAttachment} from '../../utils/messageAttachment';
 import {isOk} from '../../utils/api';
 import {useChatDraft} from '../../composables/useChatDraft';
@@ -310,8 +310,8 @@ export function useSideChat(options: SideChatOptions) {
         sessionId: toServerSessionId(session.id),
         workDir: '',
         modelId: resolveModelId(),
-        workspaceId: Number(session.workspaceId ?? 0),
-        agentId: Number(userConfig.agentId ?? 0),
+        workspaceId: toServerId(session.workspaceId),
+        agentId: toServerId(userConfig.agentId),
         mode: toSubmitMode(mode),
         draftImageIds: images.map(image => image.id),
         attachmentIds: attachments.map(item => item.id),

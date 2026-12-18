@@ -52,7 +52,7 @@ import {useConfirm} from '../../composables/useConfirm';
 import {classifyResult, resolveUserFacingMessage} from '../../services/interceptor';
 
 import {isPersistedSessionId, toServerId, toServerSessionId} from '../../utils/ids';
-import {isOk, toPositiveInt} from '../../utils/api';
+import {isOk} from '../../utils/api';
 import {adoptAcceptedAttachments, toOptimisticMessageAttachment} from '../../utils/messageAttachment';
 
 import type {ChatInputCommands} from '../../types/chatInputCommands';
@@ -592,8 +592,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       sessionId: toServerSessionId(localActiveId.value),
       workDir: '',
       modelId: resolveModelId(),
-      workspaceId: Number(localActiveWorkspaceId.value ?? 0),
-      agentId: Number(userConfig.agentId ?? 0),
+      workspaceId: toServerId(localActiveWorkspaceId.value),
+      agentId: toServerId(userConfig.agentId),
       mode: toSubmitMode(mode),
       draftImageIds,
       attachmentIds,
@@ -616,7 +616,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
   /** 切换选中的 Agent：写全局配置（user_configs.agent_id 是「本实例选中的 Agent」）。 */
   const handleUpdateAgent = (agentId: string | number | null) => {
-    const id = toPositiveInt(agentId, 0);
+    const id = toServerId(agentId);
     if (!id) {
       // 解绑必须显式带 agentId: null —— 后端靠「这个键有没有出现」区分「解绑」与「没传」，
       // 发空对象会被当成没传，服务端保留旧值，于是每次进页面旧 Agent 又被灌回来。
@@ -898,7 +898,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       attachmentIds,
       mode,
       modelId: resolveModelId() || null,
-      agentId: toPositiveInt(userConfig.agentId, 0) || null,
+      agentId: toServerId(userConfig.agentId),
     });
   };
 
