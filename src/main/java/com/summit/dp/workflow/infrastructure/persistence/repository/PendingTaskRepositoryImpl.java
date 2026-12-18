@@ -53,7 +53,6 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
                 .sortOrder(entity.getId())
                 .inputText(entity.getInput())
                 .attachments(writeAttachments(entity.getAttachments()))
-                .modelId(entity.getModelId())
                 .agentId(entity.getAgentId())
                 .workspaceId(entity.getWorkspaceId())
                 .submitMode(entity.getMode().name())
@@ -69,7 +68,7 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
     protected PendingTask toModel(PendingTaskPO po) {
         return PendingTask.restore(po.getId(), po.getSessionId(), po.getInputText(),
                 readAttachments(po.getId(), po.getAttachments()),
-                po.getModelId(), po.getAgentId(), po.getWorkspaceId(),
+                po.getAgentId(), po.getWorkspaceId(),
                 SubmitMode.parse(po.getSubmitMode()), po.getCommandId(),
                 PendingTaskStatus.fromName(po.getStatus()), po.getFailure(),
                 po.getCreatedAt(), po.getUpdatedAt());
@@ -152,7 +151,6 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
                 .eq(PendingTaskPO::getId, task.getId())
                 .set(PendingTaskPO::getInputText, row.getInputText())
                 .set(PendingTaskPO::getAttachments, row.getAttachments())
-                .set(PendingTaskPO::getModelId, row.getModelId())
                 .set(PendingTaskPO::getAgentId, row.getAgentId())
                 .set(PendingTaskPO::getSubmitMode, row.getSubmitMode())
                 .set(PendingTaskPO::getStatus, row.getStatus())

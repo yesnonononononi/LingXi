@@ -1214,8 +1214,9 @@ export interface PendingTaskSnapshot {
  *
  * <p>文本与附件是补丁：`input` 留空表示只改别的，`keepAttachmentIds` 缺省表示附件不动，
  * 传入数组表示只保留列出的那些（空数组表示全部移除）。
- * 而 `mode` / `modelId` / `agentId` 是**整笔覆盖**：编辑面板总能算出当前界面的选择，
- * 做成可选只会让「没传」与「清空」混为一谈。空串/null 表示不指定（用预设或会话默认）。</p>
+ * 而 `mode` / `agentId` 是**整笔覆盖**：编辑面板总能算出当前界面的选择，
+ * 做成可选只会让「没传」与「清空」混为一谈。空串/null 表示不指定（用 Agent 预设或会话默认）。
+ * 模型不在请求里：本轮用哪个模型由服务端记录解析，队列不存模型快照。</p>
  */
 export interface PendingTaskUpdate {
   input: string;
@@ -1224,7 +1225,6 @@ export interface PendingTaskUpdate {
   /** 这次编辑新 @ 的会话附件 id（统一支持图片与文档）。 */
   attachmentIds?: string[];
   mode: ChatMode;
-  modelId: string | number | null;
   agentId: string | number | null;
 }
 

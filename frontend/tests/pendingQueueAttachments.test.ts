@@ -209,13 +209,13 @@ test('update 走 PUT，带上保留的附件 id、新图与整笔覆盖的执行
     const added = new File([new Uint8Array([9])], 'new.png', {type: 'image/png'});
     assert.equal(await queue.update('p1', {
       input: '改过的文本', keepAttachmentIds: ['a1'], images: [added],
-      mode: 'plan', modelId: '31', agentId: 7,
+      mode: 'plan', agentId: 7,
     }), true);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].id, 'p1');
     assert.deepEqual(calls[0].change, {
       input: '改过的文本', keepAttachmentIds: ['a1'], images: [added],
-      mode: 'plan', modelId: '31', agentId: 7,
+      mode: 'plan', agentId: 7,
     });
     assert.equal(cancelled.mock.callCount(), 0, '原位修改不能退化成撤销');
   } finally {
@@ -235,7 +235,7 @@ test('update 失败时返回 false 并把后端文案暴露给面板', async t =
   try {
     await settle();
     assert.equal(await queue.update('p1', {
-      input: '文本', images: [], mode: 'auto', modelId: null, agentId: null,
+      input: '文本', images: [], mode: 'auto', agentId: null,
     }), false);
     assert.equal(queue.error.value, '这条消息正在发送');
   } finally {

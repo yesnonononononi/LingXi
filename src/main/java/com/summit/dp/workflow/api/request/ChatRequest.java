@@ -15,12 +15,16 @@ import java.util.List;
  *
  * <p>{@code draftImageIds} 是草稿目录里的图片标识：图片字节由上传接口先落盘，
  * 这里只传可重复的标识，不在发送请求里再搬一次字节。</p>
+ *
+ * <p><b>不带 {@code modelId}</b>：本轮用哪个模型只由服务端记录决定（所绑定 Agent 的模型或显式
+ * 「跟随默认模型」，否则取 {@code user_configs.model_id}）。前端输入栏的模型选择器只负责展示
+ * 与改配置（{@code /config/current/update}），不参与本轮选型 —— 它一旦回落列表首项，
+ * 采信它就会跑在一个用户并没有选过的模型上。</p>
  */
 public record ChatRequest(
         String input,
         Long sessionId,
         String workDir,
-        Long modelId,
         Long messageId,
         Long workspaceId,
         /* 本次发送意图：AUTO / PLAN / ASK，决定只读收口与工具裁剪；空白按 AUTO。 */

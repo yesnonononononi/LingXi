@@ -127,7 +127,7 @@ public class PendingTaskService implements PendingInputProbe {
         Long queuedAgentId = sessionRepository.findById(sessionId)
                 .map(Session::getExecutorAgentId).orElse(null);
         PendingTask task = PendingTask.enqueue(taskId, sessionId, displayInput, allAttachments,
-                command.modelId(), queuedAgentId, command.workspaceId(), command.submitMode(),
+                queuedAgentId, command.workspaceId(), command.submitMode(),
                 command.commandId(), Instant.now());
         try {
             pendingTasks.save(task);
@@ -263,7 +263,6 @@ public class PendingTaskService implements PendingInputProbe {
             task.changeAttachments(merged, now);
             task.changeInput(cleanInput, now);
             task.changeMode(update.mode(), now);
-            task.changeModel(update.modelId(), now);
             task.changeAgent(update.agentId(), now);
             pendingTasks.updateEditable(task);
         } catch (RuntimeException failure) {

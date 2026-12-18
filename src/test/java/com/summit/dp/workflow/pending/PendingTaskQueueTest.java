@@ -69,9 +69,9 @@ class PendingTaskQueueTest {
         return new MockMultipartFile("image", name, "image/png", data);
     }
 
-    /** 只改内容、不动模型与执行体的编辑提交（与 {@link #command} 的取值保持同一组）。 */
+    /** 只改内容、不动执行体的编辑提交（与 {@link #command} 的取值保持同一组）。 */
     private static PendingTaskUpdate edit(String input, List<String> keepIds, MultipartFile... images) {
-        return new PendingTaskUpdate(input, keepIds, List.of(images), SubmitMode.AUTO, 7L, 3L);
+        return new PendingTaskUpdate(input, keepIds, List.of(images), SubmitMode.AUTO, 3L);
     }
 
     /**
@@ -108,7 +108,7 @@ class PendingTaskQueueTest {
                 "补充说明正文".getBytes(StandardCharsets.UTF_8)).id();
 
         editing.update(SESSION, String.valueOf(first.getId()),
-                new PendingTaskUpdate("改了文字", null, List.of(), List.of(secondDocId), SubmitMode.AUTO, 7L, 3L));
+                new PendingTaskUpdate("改了文字", null, List.of(), List.of(secondDocId), SubmitMode.AUTO, 3L));
 
         PendingTask updated = rows.findBySession(SESSION).getFirst();
         assertEquals("改了文字", updated.getInput(), "正文必须保持干净用户输入");
@@ -119,14 +119,14 @@ class PendingTaskQueueTest {
 
         // 显式只保留第二份文档
         editing.update(SESSION, String.valueOf(first.getId()),
-                new PendingTaskUpdate(null, List.of(secondDocId), List.of(), List.of(), SubmitMode.AUTO, 7L, 3L));
+                new PendingTaskUpdate(null, List.of(secondDocId), List.of(), List.of(), SubmitMode.AUTO, 3L));
         PendingTask trimmed = rows.findBySession(SESSION).getFirst();
         assertEquals(List.of(secondDocId),
                 trimmed.documentAttachments().stream().map(MessageAttachment::id).toList());
 
         // 显式清空全部文档附件
         editing.update(SESSION, String.valueOf(first.getId()),
-                new PendingTaskUpdate("只留文字", List.of(), List.of(), List.of(), SubmitMode.AUTO, 7L, 3L));
+                new PendingTaskUpdate("只留文字", List.of(), List.of(), List.of(), SubmitMode.AUTO, 3L));
         PendingTask cleared = rows.findBySession(SESSION).getFirst();
         assertTrue(cleared.documentAttachments().isEmpty());
     }
@@ -216,17 +216,17 @@ class PendingTaskQueueTest {
     }
 
     @Test
-    void updateOverwritesModelAgentAndPlanFlagOnTheSameRow() {
+    void updateOverwritesAgentAndPlanFlagOnTheSameRow() {
         service.enqueue(SESSION, command("先这样"));
 
-        // 编辑面板总能算出当前界面的选择，所以这三项是整笔覆盖：清成「不指定」也得落库。
+        // 编辑面板总能算出当前界面的选择，所以执行体与意图是整笔覆盖：清成「不指定」也得落库。
+        // 模型不在覆盖范围：它由派发时的服务端记录解析，排队期间不存快照。
         service.update(SESSION, String.valueOf(rows.findBySession(SESSION).getFirst().getId()),
-                new PendingTaskUpdate("换了执行体", null, List.of(), SubmitMode.PLAN, 11L, null));
+                new PendingTaskUpdate("换了执行体", null, List.of(), SubmitMode.PLAN, null));
 
         PendingTask updated = rows.findBySession(SESSION).getFirst();
         assertEquals("换了执行体", updated.getInput());
         assertEquals(SubmitMode.PLAN, updated.getMode(), "发送意图必须跟着这次编辑落库");
-        assertEquals(11L, updated.getModelId());
         assertNull(updated.getAgentId(), "清回「不指定」必须真的变成 null，不能被当成「不改」");
     }
 
@@ -236,7 +236,7 @@ class PendingTaskQueueTest {
         String pendingId = String.valueOf(rows.findBySession(SESSION).getFirst().getId());
 
         ClientException rejected = assertThrows(ClientException.class, () -> service.update(SESSION, pendingId,
-                new PendingTaskUpdate("文本", null, List.of(), SubmitMode.AUTO, 7L, 0L)));
+                new PendingTaskUpdate("文本", null, List.of(), SubmitMode.AUTO, 0L)));
         assertTrue(rejected.getMessage().contains("执行体标识不合法"));
     }
 

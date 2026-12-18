@@ -49,9 +49,6 @@ public class PendingTaskPO {
     @TableField(value = "attachments", jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
     private String attachments;
 
-    @TableField("model_id")
-    private Long modelId;
-
     @TableField("agent_id")
     private Long agentId;
 

@@ -50,7 +50,6 @@ class ChatPendingEndpointTest {
                         .file(new MockMultipartFile("image", "new.png", "image/png", new byte[]{5}))
                         .param("input", "改过的文本")
                         .param("keepAttachmentIds", "a1", "a2")
-                        .param("modelId", "31")
                         .param("agentId", "7")
                         .param("mode", "PLAN"))
                 .andExpect(status().isOk());
@@ -63,7 +62,6 @@ class ChatPendingEndpointTest {
         assertEquals(1, captured.images().size());
         assertEquals("new.png", captured.images().getFirst().getOriginalFilename());
         assertTrue(captured.mode().isPlan());
-        assertEquals(31L, captured.modelId());
         assertEquals(7L, captured.agentId());
     }
 
@@ -72,7 +70,6 @@ class ChatPendingEndpointTest {
     void omittingKeepIdsMeansKeepThemAll() throws Exception {
         mvc.perform(multipart(HttpMethod.PUT, "/a/completion/42/pending/777")
                         .param("input", "只改文字")
-                        .param("modelId", "")
                         .param("agentId", "")
                         .param("mode", "AUTO"))
                 .andExpect(status().isOk());
@@ -83,18 +80,16 @@ class ChatPendingEndpointTest {
         assertEquals("只改文字", captured.input());
         assertNull(captured.keepAttachmentIds());
         assertNull(captured.images());
-        // 空串 = 「不指定」，与「没传」不是一回事：这两个字段是整笔覆盖，必须能表达清空。
-        assertNull(captured.modelId());
+        // 空串 = 「不指定」，与「没传」不是一回事：这个字段是整笔覆盖，必须能表达清空。
         assertNull(captured.agentId());
         assertEquals(SubmitMode.AUTO, captured.mode());
     }
 
     @Test
-    void nonNumericModelIdIsRejectedInsteadOfSilentlyDropped() throws Exception {
+    void nonNumericAgentIdIsRejectedInsteadOfSilentlyDropped() throws Exception {
         assertThrows(ServletException.class, () -> mvc.perform(multipart(HttpMethod.PUT, "/a/completion/42/pending/777")
                 .param("input", "文本")
-                .param("modelId", "abc")
-                .param("agentId", "7")
+                .param("agentId", "abc")
                 .param("mode", "AUTO")));
     }
 

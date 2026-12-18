@@ -32,6 +32,9 @@ public record ChatCommand(
 
     /**
      * 本次对话的定位与路由目标（会话、模型、工作区、重发消息、Agent）。
+     *
+     * <p>{@code modelId} 只由服务端记录声明（定时任务在任务配置里显式保存的模型）；
+     * 聊天请求不携带它，{@code ChatController#command} 一律传 {@code null}。</p>
      */
     public record Target(Long sessionId, Long modelId, Long workspaceId, Long messageId, Long agentId) {
 

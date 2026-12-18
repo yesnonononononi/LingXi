@@ -75,7 +75,7 @@ class PendingTaskRepositoryTest {
     private long saveTask(String input, List<MessageAttachment> attachments) {
         long taskId = nextTaskId++;
         repository.save(PendingTask.enqueue(taskId, SESSION, input, attachments,
-                7L, 9L, 3L, SubmitMode.PLAN, null, Instant.now()));
+                9L, 3L, SubmitMode.PLAN, null, Instant.now()));
         return taskId;
     }
 
@@ -105,7 +105,6 @@ class PendingTaskRepositoryTest {
         assertEquals(1, loaded.getAttachments().size());
         assertEquals("a1b2c3d4e5f607189999000011112222", loaded.getAttachments().getFirst().id());
         assertEquals("image/png", loaded.getAttachments().getFirst().mime());
-        assertEquals(7L, loaded.getModelId(), "恢复时配置不能丢，否则重启后接力会换模型");
         assertEquals(9L, loaded.getAgentId());
         assertEquals(3L, loaded.getWorkspaceId());
         assertEquals(SubmitMode.PLAN, loaded.getMode());
@@ -113,33 +112,31 @@ class PendingTaskRepositoryTest {
     }
 
     /**
-     * 编辑能真的把配置改掉，**包括把模型/执行体清回「不指定」**。
+     * 编辑能真的把配置改掉，**包括把执行体清回「不指定」**。
      *
      * <p>这条必须走真库：`updateById` 的空值策略是「非 null 才写」，用它实现编辑时
-     * 「清空模型」永远落不了库，而内存替身整对象替换，根本察觉不到 —— 那正是假绿现场。</p>
+     * 「清空执行体」永远落不了库，而内存替身整对象替换，根本察觉不到 —— 那正是假绿现场。</p>
      */
     @Test
-    void updateEditableWritesClearedModelAndAgentAsNull() {
+    void updateEditableWritesClearedAgentAsNull() {
         long taskId = saveTask("待编辑", List.of());
         PendingTask task = repository.findById(taskId).orElseThrow();
 
         Instant now = Instant.now();
         task.changeMode(SubmitMode.ASK, now);
-        task.changeModel(null, now);
-        task.changeAgent(11L, now);
+        task.changeAgent(null, now);
         repository.updateEditable(task);
 
         PendingTask reloaded = repository.findById(taskId).orElseThrow();
         assertEquals(SubmitMode.ASK, reloaded.getMode(), "发送意图必须真的被写回");
-        assertNull(reloaded.getModelId(), "清回「不指定」必须落成 NULL，不能被非 null 策略跳过");
-        assertEquals(11L, reloaded.getAgentId());
+        assertNull(reloaded.getAgentId(), "清回「不指定」必须落成 NULL，不能被非 null 策略跳过");
         assertEquals("待编辑", reloaded.getInput(), "整笔覆盖不能把正文弄丢");
     }
 
     @Test
     void updateEditableRejectsMissingRow() {
         PendingTask ghost = PendingTask.enqueue(2107000000000000999L, SESSION, "不存在的行",
-                List.of(), 7L, 9L, 3L, SubmitMode.AUTO, null, Instant.now());
+                List.of(), 9L, 3L, SubmitMode.AUTO, null, Instant.now());
         assertThrows(RuntimeException.class, () -> repository.updateEditable(ghost));
     }
 

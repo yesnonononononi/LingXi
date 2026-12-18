@@ -52,7 +52,6 @@ const toChatForm = (command: ChatCommand): FormData => {
   appendFormValue(form, 'workDir', command.workDir);
   // 工作空间是雪花标识：必须整串下发，Number() 会把 19 位 id 改成别的数。
   appendFormValue(form, 'workspaceId', toServerId(command.workspaceId));
-  appendFormValue(form, 'modelId', command.modelId);
   appendFormValue(form, 'mode', command.mode);
   appendFormValue(form, 'commandId', command.commandId);
   for (const imageId of command.draftImageIds ?? []) appendFormValue(form, 'draftImageIds', imageId);
@@ -183,7 +182,9 @@ export class AgentAPI {
    * 与入队同一条路径，因此编辑态不会出现「文件传上去了、正文里没有」。</p>
    *
    * <p>执行体 / 发送模式反过来是必填：空串表示「不指定」，缺字段会被服务端拒绝 ——
-   * 静默当成「不改」会让界面上显示的执行体与真正派发出去的执行体不一致。</p>
+   * 静默当成「不改」会让界面上显示的执行体与真正派发出去的执行体不一致。
+   * 模型不在此列：本轮用哪个模型由服务端记录解析（Agent 绑定或单例默认模型），
+   * 排队期间换默认模型、编辑期间换执行体都不会留下旧快照。</p>
    */
   static updatePendingCommand(sessionId: string, pendingId: string,
                               change: PendingTaskUpdate): Promise<Result<void>> {
@@ -198,7 +199,6 @@ export class AgentAPI {
     }
     for (const id of change.attachmentIds ?? []) form.append('attachmentIds', id);
     for (const image of change.images) form.append('image', image, image.name);
-    form.append('modelId', change.modelId === null ? '' : String(change.modelId));
     form.append('agentId', change.agentId === null ? '' : String(change.agentId));
     form.append('mode', toSubmitMode(change.mode));
     return http.put<unknown, Result<void>>(

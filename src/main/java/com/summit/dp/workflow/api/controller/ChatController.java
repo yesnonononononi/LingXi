@@ -106,7 +106,7 @@ public class ChatController {
     }
 
     /**
-     * 原地修改一条待发送消息：文本、保留哪些已上传图片、再补哪些新图，以及模型 / 执行体 / 计划模式。
+     * 原地修改一条待发送消息：文本、保留哪些已上传图片、再补哪些新图，以及执行体 / 计划模式。
      *
      * <p>{@code keepAttachmentIds} 缺省 = 附件不动；显式给出 = 只保留列出的那些（空表示全丢）。
      * 用「缺省」而不是「空列表」表达「不动」，是因为表单里漏传字段与传空值在
@@ -115,9 +115,10 @@ public class ChatController {
      * <p>{@code attachmentIds} 是这次编辑新 @ 的会话文档附件：服务端提取正文后追加到正文末尾，
      * 与入队同一条路径，编辑态不会出现「文件传上去了、正文里没有」的空转。</p>
      *
-     * <p>{@code modelId} / {@code agentId} / {@code mode} 反过来是**必填的整笔覆盖**：
+     * <p>{@code agentId} / {@code mode} 反过来是**必填的整笔覆盖**：
      * 编辑面板总能算出当前界面的选择，把它们做成可选只会让「没传」与「清空」混为一谈，
-     * 于是界面上显示的模型与真正派发的模型悄悄不一致。空串表示不指定（用预设/会话默认）。</p>
+     * 于是界面上显示的配置与真正派发的配置悄悄不一致。空串表示不指定（用 Agent 预设或会话默认）。
+     * 模型不在其中：本轮模型只由服务端记录解析，排队时不存模型快照。</p>
      */
     @Operation(summary = "原地修改待发送消息")
     @PutMapping(value = "/completion/{sessionId}/pending/{pendingId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -126,13 +127,11 @@ public class ChatController {
                                              @RequestParam(required = false) List<String> keepAttachmentIds,
                                              @RequestParam(required = false) List<String> attachmentIds,
                                              @RequestParam(name = "image", required = false) List<MultipartFile> images,
-                                             @RequestParam String modelId,
                                              @RequestParam String agentId,
                                              @RequestParam(defaultValue = "AUTO") String mode) {
         chatService.updatePendingCommand(sessionId, pendingId, new PendingTaskUpdate(
                 input, keepAttachmentIds, images, attachmentIds,
-                SubmitMode.parseStrict(mode),
-                parseOptionalId(modelId, "模型标识不合法"), parseOptionalId(agentId, "执行体标识不合法")));
+                SubmitMode.parseStrict(mode), parseOptionalId(agentId, "执行体标识不合法")));
         return Result.success();
     }
 
@@ -224,8 +223,10 @@ public class ChatController {
     /** 请求 → 命令：发送意图由请求显式声明，后端不再按会话状态推断。团队按会话绑定取值。 */
     private static ChatCommand command(ChatRequest request, List<String> imageUrls) {
         return new ChatCommand(request.input(),
-                // 执行身份不由请求声明：团队指挥者 / 会话 executor_agent_id 才是真源。
-                new ChatCommand.Target(request.sessionId(), request.modelId(), request.workspaceId(),
+                // 本轮模型不由请求声明：一律由服务端记录（Agent 绑定 / 显式跟随默认模型 / 单例默认模型）解析，
+                // 采信请求带来的 modelId 等于让输入栏的展示回落值变成真实选择。
+                // 执行身份不由请求声明（同模型）：团队指挥者 / 会话 executor_agent_id 才是真源。
+                new ChatCommand.Target(request.sessionId(), null, request.workspaceId(),
                         request.messageId(), null),
                 SubmitMode.parseStrict(request.mode()),
                 ChatCommand.Attachments.of(request.draftImageIds(), imageUrls, request.attachmentIds()),

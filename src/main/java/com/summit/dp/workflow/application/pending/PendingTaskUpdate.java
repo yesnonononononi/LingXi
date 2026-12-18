@@ -16,16 +16,18 @@ import java.util.List;
  * @param images            这次新追加的图片
  * @param attachmentIds     这次新追加的会话附件 id（统一支持图片与文档/文本）
  * @param mode              本次发送意图（普通 / 计划 / 只读问答）
- * @param modelId           指定模型；{@code null} 表示不指定（由 Agent 预设或会话默认决定）
  * @param agentId           指定执行体；{@code null} 表示不指定
+ *
+ * <p>不带模型：本轮用哪个模型由服务端记录解析（所绑定 Agent 的模型或单例默认模型），
+ * 排队期间不存模型快照 —— 否则用户改完默认模型、排队的消息还会跑在旧模型上。</p>
  */
 public record PendingTaskUpdate(String input, List<String> keepAttachmentIds, List<MultipartFile> images,
                                 List<String> attachmentIds,
-                                SubmitMode mode, Long modelId, Long agentId) {
+                                SubmitMode mode, Long agentId) {
 
     /** 仅更新文本与既有/新增图片的编辑入口。 */
     public PendingTaskUpdate(String input, List<String> keepAttachmentIds, List<MultipartFile> images,
-                             SubmitMode mode, Long modelId, Long agentId) {
-        this(input, keepAttachmentIds, images, null, mode, modelId, agentId);
+                             SubmitMode mode, Long agentId) {
+        this(input, keepAttachmentIds, images, null, mode, agentId);
     }
 }

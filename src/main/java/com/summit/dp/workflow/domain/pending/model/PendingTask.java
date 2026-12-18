@@ -22,7 +22,6 @@ public class PendingTask {
     private String input;
     /** 队列任务携带的会话附件元数据（统一承载图片、文档与纯文本引用）。 */
     private List<MessageAttachment> attachments;
-    private Long modelId;
     private Long agentId;
     private final Long workspaceId;
     private SubmitMode mode;
@@ -39,13 +38,12 @@ public class PendingTask {
     private Instant updatedAt;
 
     private PendingTask(Long id, long sessionId, String input, List<MessageAttachment> attachments,
-                        Long modelId, Long agentId, Long workspaceId, SubmitMode mode, String commandId,
+                        Long agentId, Long workspaceId, SubmitMode mode, String commandId,
                         PendingTaskStatus status, String failure, Instant createdAt, Instant updatedAt) {
         this.id = id;
         this.sessionId = sessionId;
         this.input = input == null ? "" : input;
         this.attachments = List.copyOf(attachments == null ? List.of() : attachments);
-        this.modelId = modelId;
         this.agentId = agentId;
         this.workspaceId = workspaceId;
         this.mode = mode == null ? SubmitMode.AUTO : mode;
@@ -56,9 +54,14 @@ public class PendingTask {
         this.updatedAt = updatedAt;
     }
 
-    /** 入队：本进程受理的新任务，立即可派发。 */
+    /**
+     * 入队：本进程受理的新任务，立即可派发。
+     *
+     * <p>不存模型：本轮用哪个模型只由派发时的服务端记录解析（Agent 绑定 / 显式跟随默认模型 /
+     * 单例默认模型），排队期间的模型变更能直接生效。</p>
+     */
     public static PendingTask enqueue(long id, long sessionId, String input, List<MessageAttachment> attachments,
-                                      Long modelId, Long agentId, Long workspaceId, SubmitMode mode,
+                                      Long agentId, Long workspaceId, SubmitMode mode,
                                       String commandId, Instant now) {
         List<MessageAttachment> safeAttachments = attachments == null ? List.of() : attachments;
         requireContentPresent(input, safeAttachments);
@@ -66,16 +69,16 @@ public class PendingTask {
         UploadRules.ensureImageCount(imageCount);
         UploadRules.ensureDocumentCount(safeAttachments.size() - imageCount);
         return new PendingTask(id, sessionId, input == null ? "" : input, safeAttachments,
-                modelId, agentId, workspaceId, mode, commandId, PendingTaskStatus.PENDING, null, now, now);
+                agentId, workspaceId, mode, commandId, PendingTaskStatus.PENDING, null, now, now);
     }
 
     /** 仓储装配：库里的行原样还原，不做二次校验（历史行可能来自更早的规则）。 */
     public static PendingTask restore(Long id, long sessionId, String input, List<MessageAttachment> attachments,
-                                      Long modelId, Long agentId, Long workspaceId, SubmitMode mode,
+                                      Long agentId, Long workspaceId, SubmitMode mode,
                                       String commandId, PendingTaskStatus status, String failure,
                                       Instant createdAt, Instant updatedAt) {
         return new PendingTask(id, sessionId, input, attachments,
-                modelId, agentId, workspaceId, mode, commandId, status, failure, createdAt, updatedAt);
+                agentId, workspaceId, mode, commandId, status, failure, createdAt, updatedAt);
     }
 
     /** 原地修改文本；附件集合由 {@link #changeAttachments} 更新。 */
@@ -94,12 +97,6 @@ public class PendingTask {
     /** 编辑时改发送意图：与文本、附件同一次提交，派发时照此构造命令。 */
     public void changeMode(SubmitMode mode, Instant now) {
         this.mode = mode == null ? SubmitMode.AUTO : mode;
-        this.updatedAt = now;
-    }
-
-    /** 编辑时改模型：{@code null} 表示不指定，改由 Agent 预设或会话默认决定。 */
-    public void changeModel(Long modelId, Instant now) {
-        this.modelId = requirePositiveId(modelId, "模型标识不合法");
         this.updatedAt = now;
     }
 
@@ -186,10 +183,6 @@ public class PendingTask {
 
     public List<MessageAttachment> getAttachments() {
         return attachments;
-    }
-
-    public Long getModelId() {
-        return modelId;
     }
 
     public Long getAgentId() {
