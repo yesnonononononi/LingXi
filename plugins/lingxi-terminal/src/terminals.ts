@@ -74,7 +74,9 @@ export function dispatchTerminalCommand(
   openTerminal(ctx);
   const id = liveIds[liveIds.length - 1];
   if (!id) return;
-  const normalized = payload.command.replace(/\r?\n/g, '\r');
+  // markdown-it 围栏 token.content 末尾恒带换行，填入时必须先去掉尾换行，否则会被当成回车立即执行
+  const normalized = payload.command.replace(/[\r\n]+$/, '').replace(/\r?\n/g, '\r');
+  if (!normalized) return;
   const data = payload.action === 'run' ? `${normalized}\r` : normalized;
   const writer = writers.get(id);
   if (writer) {
