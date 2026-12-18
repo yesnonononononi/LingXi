@@ -18,6 +18,7 @@ import {
 } from '../extensions';
 import {addPluginStyle, clearPluginStyles, countPluginStyles, resetPluginStyles} from './pluginStyles';
 import {declareShortcut, pluginShortcutId, revokeShortcutsOfOwner} from '../shortcuts/actionRegistry';
+import {useContextMenu} from '../composables/useContextMenu';
 import {registerShortcutHandler} from '../composables/useShortcuts';
 import {buildPluginPreviewTabsApi, closePluginTabs, resetPluginTabs} from './pluginPreviewTabs';
 import {buildPluginWorkspaceApi} from './pluginWorkspace';
@@ -421,6 +422,16 @@ function buildContext(entry: PluginEntry): PluginContext {
     // 停用即停进程：插件漏了 dispose 也不能把用户级子进程留在后台（进程数还有上限）
     runtime: runtimeApi,
     previewTabs: buildPluginPreviewTabsApi(entry.plugin.id),
+    contextMenu: {
+      openTextCommands(event, commands, actions) {
+        const {openCommandMenu} = useContextMenu();
+        return openCommandMenu(
+          event,
+          commands.map(command => ({command})),
+          actions ?? {},
+        );
+      },
+    },
     windows: entry.permissions.includes('window') ? buildPluginWindowsApi(entry.plugin.id) : undefined,
     system: buildPluginSystemApi(),
     workspace: entry.trusted ? buildPluginWorkspaceApi() : undefined,

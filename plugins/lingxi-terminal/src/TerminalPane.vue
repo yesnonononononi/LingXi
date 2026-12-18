@@ -5,6 +5,7 @@ import {computed, nextTick, onBeforeUnmount, ref, useCssModule, watch} from 'vue
 import type {PluginRuntimeApi, RuntimeExitInfo, SpawnResult, TerminalShellInfo} from './contract';
 import {SHELL_PREF_KEY, useHostContext} from './host';
 import LxSelect from './lxSelect';
+import {createTerminalMenuActions, resolveTerminalMenuCommands} from './terminalContextMenu';
 import {releaseTerminal} from './terminals';
 import {resolveTerminalTheme} from './xtermTheme';
 import {resolveTerminalOptions} from './xtermOptions';
@@ -173,6 +174,25 @@ async function reconnect(): Promise<void> {
   await connect();
 }
 
+/** 终端右键菜单：复用宿主全站唯一的 ContextMenu 浮层，只出此刻可用的编辑命令。 */
+function onContextMenu(event: MouseEvent): void {
+  if (!term) return;
+  const selectedText = term.getSelection();
+  const commands = resolveTerminalMenuCommands({
+    hasSelection: selectedText.length > 0,
+    canWrite: state.value === 'running' && sessionId !== '',
+  });
+  if (commands.length === 0) return;
+  // 粘贴走宿主原生 paste 事件，依赖焦点停在 xterm 隐藏 textarea 上（菜单用 pointerdown.prevent 保焦点）
+  term.focus();
+  const opened = ctx.contextMenu.openTextCommands(
+    event,
+    commands,
+    createTerminalMenuActions({selectedText, term}),
+  );
+  if (opened) event.preventDefault();
+}
+
 watch(
   () => props.active,
   active => {
@@ -249,7 +269,7 @@ void nextTick(() => {
         重新连接
       </button>
     </header>
-    <div ref="hostEl" :class="$style.viewport"></div>
+    <div ref="hostEl" :class="$style.viewport" @contextmenu="onContextMenu"></div>
     <p v-if="message" :class="$style.notice">{{ message }}</p>
   </section>
 </template>

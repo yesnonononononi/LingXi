@@ -5,6 +5,7 @@ import path from 'node:path';
 import {describe, test} from 'node:test';
 import {resolveTerminalTheme, TERMINAL_MIN_CONTRAST_RATIO} from '../../plugins/lingxi-terminal/src/xtermTheme';
 import {resolveTerminalOptions} from '../../plugins/lingxi-terminal/src/xtermOptions';
+import {createTerminalMenuActions, resolveTerminalMenuCommands} from '../../plugins/lingxi-terminal/src/terminalContextMenu';
 import {validateShortcutText} from '../src/utils/shortcuts';
 
 /**
@@ -185,6 +186,53 @@ describe('配色：ANSI 调色板必须跟主题走', () => {
   test('对比度兜底接在 xterm 配置上', () => {
     assert.equal(resolveTerminalOptions({getPropertyValue: read}).minimumContrastRatio, TERMINAL_MIN_CONTRAST_RATIO);
     assert.ok(TERMINAL_MIN_CONTRAST_RATIO >= 4.5, '低于 AA 正文阈值就白设了');
+  });
+});
+
+describe('终端右键菜单：复制、粘贴、剪切', () => {
+  test('按选区与会话运行状态过滤可用命令', () => {
+    assert.deepEqual(resolveTerminalMenuCommands({hasSelection: true, canWrite: true}), [
+      'cut', 'copy', 'paste', 'selectAll',
+    ]);
+    assert.deepEqual(resolveTerminalMenuCommands({hasSelection: false, canWrite: true}), [
+      'paste', 'selectAll',
+    ]);
+    assert.deepEqual(resolveTerminalMenuCommands({hasSelection: true, canWrite: false}), [
+      'copy', 'selectAll',
+    ]);
+    assert.deepEqual(resolveTerminalMenuCommands({hasSelection: false, canWrite: false}), [
+      'selectAll',
+    ]);
+  });
+
+  test('复制写剪贴板保留选区；剪切写剪贴板并清空选区；粘贴交给宿主原生通路', async () => {
+    const written: string[] = [];
+    const calls: string[] = [];
+    const actions = createTerminalMenuActions({
+      selectedText: 'npm run build',
+      term: {
+        clearSelection: () => calls.push('clearSelection'),
+        selectAll: () => calls.push('selectAll'),
+        focus: () => calls.push('focus'),
+      },
+      writeClipboard: async text => {
+        written.push(text);
+        return true;
+      },
+    });
+
+    assert.equal(actions.paste, undefined, '粘贴应回落宿主原生 webContents.paste()');
+
+    await actions.copy?.();
+    assert.deepEqual(written, ['npm run build']);
+    assert.deepEqual(calls, ['focus']);
+
+    await actions.cut?.();
+    assert.deepEqual(written, ['npm run build', 'npm run build']);
+    assert.deepEqual(calls, ['focus', 'clearSelection', 'focus']);
+
+    await actions.selectAll?.();
+    assert.deepEqual(calls, ['focus', 'clearSelection', 'focus', 'selectAll', 'focus']);
   });
 });
 

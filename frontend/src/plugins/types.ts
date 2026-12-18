@@ -10,6 +10,7 @@ import type {
     ThemeSnapshot,
     ThemeTokenOverrides,
 } from '../extensions';
+import type {TextEditCommand} from '../utils/contextMenu';
 import type {ImageProcessItem} from '../utils/readImageTools';
 import type {RendererContext} from '../components/chat/process/processRenderers';
 import type {ChatBackgroundSlots} from '../types/backgroundSlots';
@@ -391,6 +392,21 @@ export interface PluginWindowContext {
   };
 }
 
+/** 宿主统一右键菜单通道：插件复用的就是全站唯一的那份浮层（i18n、主题、键盘、top layer 全走宿主）。 */
+export interface PluginContextMenuApi {
+  /**
+   * 在右键落点弹出文本编辑菜单（只显示此刻可用的命令）。
+   *
+   * <p>返回 true 时调用方需 `event.preventDefault()`，避免文档监听再弹一份；
+   * 没传自定义动作的命令自动走宿主默认文本命令通路（如 `paste` 走主进程 `webContents.paste()`）。</p>
+   */
+  readonly openTextCommands: (
+    event: MouseEvent,
+    commands: readonly TextEditCommand[],
+    actions?: Partial<Record<TextEditCommand, () => void | Promise<void>>>,
+  ) => boolean;
+}
+
 export interface PluginContext {
   readonly pluginId: string;
   readonly storage: PluginStorage;
@@ -402,6 +418,7 @@ export interface PluginContext {
   readonly commands: ScopedCommandsApi;
   readonly theme: ScopedThemeApi;
   readonly previewTabs: ScopedPreviewTabsApi;
+  readonly contextMenu: PluginContextMenuApi;
   /** 悬浮窗口池（需声明 `window` 权限）；未声明时为 `undefined`。 */
   readonly windows?: ScopedWindowsApi;
   readonly system: PluginSystemApi;

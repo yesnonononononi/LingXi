@@ -80,6 +80,9 @@ export interface SpawnResult {
   readonly pid: number;
 }
 
+/** 宿主右键菜单文本编辑命令（与 `frontend/src/utils/contextMenu.ts` 对齐）。 */
+export type TerminalEditCommand = 'cut' | 'copy' | 'paste' | 'selectAll';
+
 export interface PluginCtx {
   readonly pluginId: string;
   readonly storage: PluginStorage;
@@ -109,6 +112,14 @@ export interface PluginCtx {
   };
   /** 声明快捷键动作：进宿主动作注册表，用户可在设置页改键。 */
   readonly registerShortcut: (contribution: ShortcutContribution) => Disposable;
+  /** 宿主统一右键菜单通道。 */
+  readonly contextMenu: {
+    readonly openTextCommands: (
+      event: MouseEvent,
+      commands: readonly TerminalEditCommand[],
+      actions?: Partial<Record<TerminalEditCommand, () => void | Promise<void>>>,
+    ) => boolean;
+  };
   readonly previewTabs: {
     readonly open: (spec: {
       readonly id: string;
