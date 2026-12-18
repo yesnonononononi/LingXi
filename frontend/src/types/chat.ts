@@ -2,6 +2,7 @@ import type {ResponseMetrics, TokenInfo} from './Event';
 import type {ModelCapability, ModelProtocol} from '../utils/modelCapabilities';
 import type {ResponsePosition} from '../utils/responseOrder';
 import type {TurnFileChangeVO, TurnViewVO} from './block';
+import type {ChatInputSchema} from './chatInputSchema';
 
 /** 消息角色定义 */
 export type MessageRole = 'user' | 'assistant' | 'system';
@@ -282,6 +283,8 @@ export interface ChatMessage {
   submitMode?: string;
   /** 本轮受理时生效的会话目标 ID；缺省 = 没有目标。 */
   goalId?: string;
+  /** 用户消息的结构化输入 Schema（代码行评论、图片截取评论等）。 */
+  inputSchemas?: ChatInputSchema[];
   contextUsage?: ContextUsageData;   // 上下文用量与压缩状态
   isCompressingContext?: boolean;    // 是否正在压缩上下文中
   modelRetry?: ModelRetryState;
@@ -656,6 +659,7 @@ export interface ChatTurn {
 export interface SessionMessageVO {
   imageUrls?: string[];
   attachments?: MessageAttachment[];
+  inputSchemas?: ChatInputSchema[];
   id?: number | string;
   /**
    * 产生本条消息的业务轮次 id（字符串；**旧数据为 null = 归属未知**）。
@@ -1171,6 +1175,7 @@ export interface ChatAcceptance {
    * 界面才能在受理当帧换成会话附件地址。空 = 回执没带（幂等回放等），等轮次视图回填。</p>
    */
   userAttachments?: MessageAttachment[] | null;
+  userInputSchemas?: ChatInputSchema[] | null;
   historyRevision?: string | null;
   invalidatedTurnIds?: string[] | null;
   invalidatedExecutionIds?: string[] | null;

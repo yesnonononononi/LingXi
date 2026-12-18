@@ -85,7 +85,12 @@ export class TurnStreamReducer {
   }
 
   /** 注入用户乐观提问气泡 */
-  public pushUserMessage(text: string, imageUrls?: string[], attachments?: MessageAttachment[]): ChatMessage {
+  public pushUserMessage(
+    text: string,
+    imageUrls?: string[],
+    attachments?: MessageAttachment[],
+    inputSchemas?: import('../../types/chatInputSchema').ChatInputSchema[],
+  ): ChatMessage {
     const userMessage: ChatMessage = {
       id: `user-${this.sessionId}-${Date.now()}`,
       role: 'user',
@@ -94,6 +99,7 @@ export class TurnStreamReducer {
       turnId: null,
       imageUrls,
       attachments: attachments ? [...attachments] : undefined,
+      inputSchemas: inputSchemas?.length ? inputSchemas : undefined,
     };
     this.getMessages().push(userMessage);
     this.onScrollFollow?.();

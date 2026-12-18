@@ -1,4 +1,5 @@
 import type {SubmitMode} from '../../types/chat';
+import type {ChatInputSchema} from '../../types/chatInputSchema';
 
 export interface ChatCommand {
   input: string;
@@ -24,6 +25,10 @@ export interface ChatCommand {
    * 本次发送引用的会话文档/文本附件 id（上传接口返回，发送时在服务端提取全文内联）。
    */
   attachmentIds?: string[],
+  /**
+   * 本次发送的结构化输入 Schema（代码行评论、图片截取评论等）。
+   */
+  inputSchemas?: ChatInputSchema[],
   /**
    * 本次发送的幂等键：同一内容的失败重试必须复用同一个值。
    *

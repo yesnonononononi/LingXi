@@ -329,7 +329,7 @@ test('ChatInputArea：入队时把图片一起交出去，成功后清空已选�
   const source = readFileSync(inputAreaPath, 'utf8');
 
   assert.match(source,
-    /submitQueued\(props\.queueMessage, combinedText, draft\.mode, images, \[\]\)/,
+    /submitQueued\(props\.queueMessage, combinedText, draft\.mode, plainImages, \[\], inputSchemas\)/,
     '入队必须带 images 与文档附件列表，否则排队的附件永远发不出去');
   assert.match(source,
     /const submitQueued = [\s\S]{0,900}?clearImageAttachments\(\);/,

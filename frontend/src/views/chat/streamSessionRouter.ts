@@ -106,8 +106,13 @@ export class StreamSessionRouter {
   }
 
   /** 注入用户乐观提问消息至根会话 */
-  public pushUserMessage(text: string, imageUrls?: string[], attachments?: MessageAttachment[]): ChatMessage | undefined {
-    return this.rootReducer?.pushUserMessage(text, imageUrls, attachments);
+  public pushUserMessage(
+    text: string,
+    imageUrls?: string[],
+    attachments?: MessageAttachment[],
+    inputSchemas?: import('../../types/chatInputSchema').ChatInputSchema[],
+  ): ChatMessage | undefined {
+    return this.rootReducer?.pushUserMessage(text, imageUrls, attachments, inputSchemas);
   }
 
   /**

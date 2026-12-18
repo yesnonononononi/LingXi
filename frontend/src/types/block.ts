@@ -169,6 +169,7 @@ export interface TurnViewVO {
   parentTurnId?: string | null;
   userImageUrls?: string[];
   userAttachments?: MessageAttachment[];
+  userInputSchemas?: import('./chatInputSchema').ChatInputSchema[];
   resumeSupplements?: { messageId: string; text: string; createdAt?: string | null }[];
   /** 块列表（已按 order 升序）；增量事件时只含变化的那一块 */
   blocks: Block[];

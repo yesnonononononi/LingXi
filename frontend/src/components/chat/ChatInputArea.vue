@@ -96,6 +96,12 @@ import {
   resolveTextAfterCommandSelect,
 } from '../../utils/chatCommand';
 import LxInput from '../common/LxInput.vue';
+import ImageReviewWorkbenchModal from './ImageReviewWorkbenchModal.vue';
+import type {
+  ChatInputSchema,
+  ImageReviewDraftItem,
+  ImageReviewSchema,
+} from '../../types/chatInputSchema';
 
 const props = defineProps<{
   isSending?: boolean;
@@ -127,7 +133,7 @@ const props = defineProps<{
   deleteDraftImage?: (imageId: string) => Promise<void>;
   /** 把文档或纯文本附件上传到当前会话并拿回权威标识；返回 null 表示失败。 */
   uploadAttachment?: (file: File) => Promise<SessionAttachmentRef | null>;
-  queueMessage?: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[], attachments?: SessionAttachmentRef[]) => Promise<boolean>;
+  queueMessage?: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[], attachments?: SessionAttachmentRef[], inputSchemas?: ChatInputSchema[]) => Promise<boolean>;
   /**
    * 编辑态下的提交：把输入框内容原位写回队列里的**那一条**（`PUT`），而不是发新消息。
    *
@@ -207,7 +213,7 @@ let disposeCommandContext: (() => void) | null = null;
 const emit = defineEmits<{
   (e: 'openModelEditor'): void;
   (e: 'openTeamModal'): void;
-  (e: 'sendMessage', text: string, mode: ChatMode, teamId?: string | number | null, agentId?: string | number | null, images?: DraftImageRef[], attachments?: SessionAttachmentRef[]): void;
+  (e: 'sendMessage', text: string, mode: ChatMode, teamId?: string | number | null, agentId?: string | number | null, images?: DraftImageRef[], attachments?: SessionAttachmentRef[], inputSchemas?: ChatInputSchema[]): void;
   (e: 'stopGeneration'): void;
   (e: 'updateMode', mode: ChatMode): void;
   (e: 'updateModel', modelId: string | number): void;
@@ -375,17 +381,72 @@ const closeImagePreview = () => {
  * <p>顺序不能反 —— `revokeObjectURL` 之后 `<img>` 立刻失去图源，用户会看到裂图；
  * 而「关闭预览」不释放任何资源，先做没有代价。</p>
  */
+/** 每张草稿主图对应的截取评论列表（键为草稿图 id）。 */
+const imageReviews = ref<Record<string, ImageReviewDraftItem[]>>({});
+const annotatingAttachmentId = ref<string | null>(null);
+const uploadingImageReviews = ref(false);
+
+const annotatingAttachment = computed(() =>
+  attachments.value.find(item => item.id === annotatingAttachmentId.value) ?? null,
+);
+
+const totalImageReviewCount = computed(() =>
+  Object.values(imageReviews.value).reduce((sum, list) => sum + list.length, 0),
+);
+
+const usedImageSlots = computed(() => attachments.value.length + totalImageReviewCount.value);
+
+const maxCommentsForAnnotating = computed(() => {
+  const limit = maxImages.value ?? 9;
+  const currentCount = annotatingAttachmentId.value
+    ? (imageReviews.value[annotatingAttachmentId.value]?.length ?? 0)
+    : 0;
+  const otherSlots = attachments.value.length + (totalImageReviewCount.value - currentCount);
+  return Math.max(0, limit - otherSlots);
+});
+
+const openImageReviewWorkbench = (attachment: ChatDraftAttachment) => {
+  annotatingAttachmentId.value = attachment.id;
+};
+
+const closeImageReviewWorkbench = () => {
+  annotatingAttachmentId.value = null;
+};
+
+const saveImageReviewItems = (nextItems: ImageReviewDraftItem[]) => {
+  const targetId = annotatingAttachmentId.value;
+  if (!targetId) return;
+  if (nextItems.length === 0) {
+    const next = {...imageReviews.value};
+    delete next[targetId];
+    imageReviews.value = next;
+  } else {
+    imageReviews.value = {...imageReviews.value, [targetId]: nextItems};
+  }
+  annotatingAttachmentId.value = null;
+};
+
 const removeImageAttachment = async (index: number) => {
   const target = attachments.value[index];
   if (target && previewingAttachment.value?.src === target.preview) {
     closeImagePreview();
   }
+  if (target && annotatingAttachmentId.value === target.id) {
+    closeImageReviewWorkbench();
+  }
   await removeImage(index);
+  if (target && imageReviews.value[target.id]) {
+    const next = {...imageReviews.value};
+    delete next[target.id];
+    imageReviews.value = next;
+  }
 };
 
 /** 清空附件同理：先关预览再统一 revoke，避免裂图与内存泄漏。 */
 const clearImageAttachments = () => {
   closeImagePreview();
+  closeImageReviewWorkbench();
+  imageReviews.value = {};
   clearImages();
 };
 
@@ -1815,15 +1876,16 @@ const runUiCommand = (commandId: string): boolean => {
  * 而这件事在类型层拦一次比运行时发现「文件传上去了、正文里没有」便宜得多。</p>
  */
 const submitQueued = (
-  submit: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[], attachments: SessionAttachmentRef[]) => Promise<boolean>,
+  submit: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[], attachments: SessionAttachmentRef[], inputSchemas?: ChatInputSchema[]) => Promise<boolean>,
   combinedText: string,
   mode: ChatMode,
   images: DraftImageRef[],
-  uploadedAttachments: SessionAttachmentRef[]
+  uploadedAttachments: SessionAttachmentRef[],
+  inputSchemas: ChatInputSchema[] = []
 ): void => {
   const original = inputText.value;
   queueSubmitting.value = true;
-  void submit(combinedText, mode, selectedAgent.value, images, uploadedAttachments).then(accepted => {
+  void submit(combinedText, mode, selectedAgent.value, images, uploadedAttachments, inputSchemas).then(accepted => {
     if (!accepted || inputText.value !== original) return;
     writeInputText('');
     selectedSkillName.value = null;
@@ -1833,6 +1895,69 @@ const submitQueued = (
     clearPastedDocuments();
     fileMention.clearFiles();
   }).finally(() => { queueSubmitting.value = false; });
+};
+
+/**
+ * 将带有截取评论的草稿主图转换为 ImageReviewSchema：
+ * - 逐张上传裁剪图拿回草稿图 id
+ * - 纳入 image_review 的主图从普通 draftImageIds 中剔除，避免重复占槽位
+ */
+const prepareImageReviewPayload = async (
+  images: DraftImageRef[],
+): Promise<{ plainImages: DraftImageRef[]; inputSchemas: ChatInputSchema[] } | null> => {
+  const hasAnyReview = images.some(img => (imageReviews.value[img.id]?.length ?? 0) > 0);
+  if (!hasAnyReview) {
+    return { plainImages: images, inputSchemas: [] };
+  }
+  if (!props.uploadDraftImage) {
+    toast(t('attachment.uploadUnavailable'), 'danger');
+    return null;
+  }
+  uploadingImageReviews.value = true;
+  try {
+    const plainImages: DraftImageRef[] = [];
+    const inputSchemas: ChatInputSchema[] = [];
+    for (const img of images) {
+      const reviewItems = imageReviews.value[img.id];
+      if (!reviewItems || reviewItems.length === 0) {
+        plainImages.push(img);
+        continue;
+      }
+      const uploadedItems: ImageReviewSchema['items'] = [];
+      for (let idx = 0; idx < reviewItems.length; idx++) {
+        const item = reviewItems[idx];
+        let blob = item.cropBlob;
+        if (!blob && item.cropDataUrl) {
+          const resp = await fetch(item.cropDataUrl);
+          blob = await resp.blob();
+        }
+        if (!blob) {
+          toast(t('attachment.uploadFailed'), 'danger');
+          return null;
+        }
+        const cropFile = new File([blob], `crop_${String(idx + 1).padStart(2, '0')}.png`, { type: 'image/png' });
+        const uploaded = await props.uploadDraftImage(cropFile);
+        if (!uploaded) {
+          toast(t('attachment.uploadFailed'), 'danger');
+          return null;
+        }
+        uploadedItems.push({
+          index: idx + 1,
+          cropImage: { draftImageId: uploaded.id, name: uploaded.name || cropFile.name },
+          rect: { ...item.rect },
+          comment: item.comment,
+        });
+      }
+      inputSchemas.push({
+        type: 'image_review',
+        primaryImage: { draftImageId: img.id, name: img.name },
+        items: uploadedItems,
+      });
+    }
+    return { plainImages, inputSchemas };
+  } finally {
+    uploadingImageReviews.value = false;
+  }
 };
 
 const resolveAndSend = async (
@@ -1847,27 +1972,31 @@ const resolveAndSend = async (
     return;
   }
   const allImages = [...images, ...resolved.uploadedImages];
+  const prepared = await prepareImageReviewPayload(allImages);
+  if (!prepared) return;
+  const { plainImages, inputSchemas } = prepared;
   const uploadedAttachments = resolved.uploadedAttachments;
   const combinedText = resolved.combinedText;
   if (props.editingQueued && props.updateQueuedMessage) {
-    submitQueued(props.updateQueuedMessage, combinedText, mode, allImages, uploadedAttachments);
+    submitQueued(props.updateQueuedMessage, combinedText, mode, plainImages, uploadedAttachments, inputSchemas);
     return;
   }
   if (props.isSending || props.queueMessage) {
     if (!canQueue.value || !props.queueMessage) return;
-    submitQueued(props.queueMessage, combinedText, mode, allImages, uploadedAttachments);
+    submitQueued(props.queueMessage, combinedText, mode, plainImages, uploadedAttachments, inputSchemas);
     return;
   }
   const effectiveText = combinedText
-    || (allImages.length > 0 && uploadedAttachments.length === 0 ? t('chat.input.analyzeImagesPrompt') : '');
+    || (plainImages.length > 0 && uploadedAttachments.length === 0 && inputSchemas.length === 0 ? t('chat.input.analyzeImagesPrompt') : '');
   emit(
     'sendMessage',
     effectiveText,
     mode,
     props.selectedTeamId ?? null,
     props.selectedAgentId ?? null,
-    allImages,
-    uploadedAttachments
+    plainImages,
+    uploadedAttachments,
+    inputSchemas
   );
   writeInputText('');
   selectedSkillName.value = null;
@@ -1971,7 +2100,7 @@ const handleSend = () => {
   const images = toRefs();
   const docs = pastedDocuments.value;
   const hasMentions = fileMention.mentionedFiles.value.length > 0;
-  if ((!textWithContext && images.length === 0 && docs.length === 0 && !hasMentions) || props.reasoningEffortPending || queueSubmitting.value || props.isCompacting) return;
+  if ((!textWithContext && images.length === 0 && docs.length === 0 && !hasMentions) || props.reasoningEffortPending || queueSubmitting.value || uploadingImageReviews.value || props.isCompacting) return;
 
   if (hasMentions) {
     void resolveAndSend(textWithContext, docs, draft.mode, images);
@@ -1980,34 +2109,50 @@ const handleSend = () => {
 
   const combinedText = composeMessageWithDocuments(textWithContext, docs);
 
-  // 编辑态排在最前：这条本来就在队列里，提交只能是原位更新；走成「发一条新的」就是两条消息。
-  if (props.editingQueued && props.updateQueuedMessage) {
-    submitQueued(props.updateQueuedMessage, combinedText, draft.mode, images, []);
+  const dispatchAfterPrepare = (plainImages: DraftImageRef[], inputSchemas: ChatInputSchema[]) => {
+    // 编辑态排在最前：这条本来就在队列里，提交只能是原位更新；走成「发一条新的」就是两条消息。
+    if (props.editingQueued && props.updateQueuedMessage) {
+      submitQueued(props.updateQueuedMessage, combinedText, draft.mode, plainImages, [], inputSchemas);
+      return;
+    }
+
+    if (props.isSending || props.queueMessage) {
+      if (!canQueue.value || !props.queueMessage) return;
+      submitQueued(props.queueMessage, combinedText, draft.mode, plainImages, [], inputSchemas);
+      return;
+    }
+
+    const effectiveText = combinedText
+      || (plainImages.length > 0 && inputSchemas.length === 0 ? t('chat.input.analyzeImagesPrompt') : '');
+
+    emit(
+      'sendMessage',
+      effectiveText,
+      draft.mode,
+      props.selectedTeamId ?? null,
+      props.selectedAgentId ?? null,
+      plainImages,
+      [],
+      inputSchemas
+    );
+
+    writeInputText('');
+    selectedSkillName.value = null;
+    pageContext.value = null;
+    clearImageAttachments();
+    clearPastedDocuments();
+  };
+
+  const hasImageReviews = images.some(img => (imageReviews.value[img.id]?.length ?? 0) > 0);
+  if (hasImageReviews) {
+    void prepareImageReviewPayload(images).then(prepared => {
+      if (!prepared) return;
+      dispatchAfterPrepare(prepared.plainImages, prepared.inputSchemas);
+    });
     return;
   }
 
-  if (props.isSending || props.queueMessage) {
-    if (!canQueue.value || !props.queueMessage) return;
-    submitQueued(props.queueMessage, combinedText, draft.mode, images, []);
-    return;
-  }
-
-  const effectiveText = combinedText || (images.length > 0 ? t('chat.input.analyzeImagesPrompt') : '');
-
-  emit(
-    'sendMessage',
-    effectiveText,
-    draft.mode,
-    props.selectedTeamId ?? null,
-    props.selectedAgentId ?? null,
-    images
-  );
-
-  writeInputText('');
-  selectedSkillName.value = null;
-  pageContext.value = null;
-  clearImageAttachments();
-  clearPastedDocuments();
+  dispatchAfterPrepare(images, []);
 };
 
 /**
@@ -2322,15 +2467,23 @@ defineExpose({
               class="w-4 h-4 rounded object-cover flex-none"
             />
           </button>
-                    <span class="max-w-[150px] truncate text-xs">{{ attachment.name || t('chat.input.imageAttachment') }}</span>
+          <span class="max-w-[150px] truncate text-xs">{{ attachment.name || t('chat.input.imageAttachment') }}</span>
+          <button
+            type="button"
+            class="inline-flex items-center px-1.5 h-[20px] rounded text-[11px] border-0 cursor-pointer transition-colors"
+            :class="(imageReviews[attachment.id]?.length ?? 0) > 0 ? 'bg-lx-accent text-lx-on-accent font-medium' : 'bg-lx-primary/10 text-lx-secondary hover:text-lx-primary'"
+            data-testid="image-attachment-annotate"
+            @click.stop="openImageReviewWorkbench(attachment)"
+          >
+            {{ (imageReviews[attachment.id]?.length ?? 0) > 0 ? `标注 ${imageReviews[attachment.id].length}` : '标注' }}
+          </button>
           <button
             type="button"
             class="inline-grid place-items-center bg-transparent opacity-60 hover:opacity-100 p-0 hover:bg-lx-primary/10 border-0 rounded-[5px] outline-none w-[18px] h-[18px] text-inherit cursor-pointer [transition:opacity_120ms_ease,background-color_120ms_ease]"
             :title="t('chat.input.removeAttachment')"
-                        :aria-label="t('chat.input.removeAttachmentNamed', { name: attachment.name })"
-                        @click.stop="removeImageAttachment(index)"
+            :aria-label="t('chat.input.removeAttachmentNamed', { name: attachment.name })"
+            @click.stop="removeImageAttachment(index)"
           >
-
             <HugeiconsIcon :icon="Cancel01Icon as IconArray" :size="10" :stroke-width="2.5" />
           </button>
         </span>
@@ -2346,12 +2499,26 @@ defineExpose({
         test-id="image-attachment-lightbox"
         @close="closeImagePreview"
       />
+      <!-- 图片截取评论工作台 -->
+      <ImageReviewWorkbenchModal
+        v-if="annotatingAttachment"
+        :open="!!annotatingAttachment"
+        :image-src="annotatingAttachment.preview"
+        :image-name="annotatingAttachment.name || t('chat.input.imageAttachment')"
+        :initial-items="imageReviews[annotatingAttachment.id] ?? []"
+        :max-comments="maxCommentsForAnnotating"
+        @close="closeImageReviewWorkbench"
+        @save="saveImageReviewItems"
+      />
       <div class="text-xs text-lx-muted" aria-live="polite">
-                <span v-if="limitsLoading">{{ t('chat.input.readingImageLimit') }}</span>
+        <span v-if="limitsLoading">{{ t('chat.input.readingImageLimit') }}</span>
         <span v-else-if="limitsError" class="text-lx-danger">{{ limitsError }}
           <button type="button" class="ml-2 underline" @click="loadLimits">{{ t('common.retry') }}</button>
         </span>
-        <span v-else-if="attachments.length">{{ t('chat.input.selectedImages', { count: attachments.length, max: maxImages ?? 0 }) }}</span>
+        <span v-else-if="attachments.length">
+          {{ t('chat.input.selectedImages', { count: usedImageSlots, max: maxImages ?? 0 }) }}
+          <template v-if="totalImageReviewCount > 0">（含 {{ totalImageReviewCount }} 条评论裁剪图）</template>
+        </span>
       </div>
 
       <!-- 粘贴文档小卡片栏 -->

@@ -14,6 +14,7 @@ import type {
     ToolCallDecisionReceipt,
     WorkspaceVO
 } from '../../types/chat';
+import {cloneInputSchemas, type ChatInputSchema} from '../../types/chatInputSchema';
 import type {AgentEvent} from '../../types/Event';
 import type {ChoiceAnswersHandler, ToolDecisionHandler} from '../../types/toolDecision';
 import {buildMessageTurnMap, isSessionRunning, resolveRootSessionId} from '../../utils/session';
@@ -627,6 +628,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     mode: ChatMode,
     draftImageIds: string[],
     attachmentIds: string[] = [],
+    inputSchemas: ChatInputSchema[] = [],
   ): ChatCommand => {
     return {
       input,
@@ -636,6 +638,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       mode: toSubmitMode(mode),
       draftImageIds,
       attachmentIds,
+      inputSchemas: inputSchemas.length ? inputSchemas : undefined,
     };
   };
 
@@ -790,6 +793,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     _agentId?: string | number | null,
     images: DraftImageRef[] | null = [],
     attachments: SessionAttachmentRef[] = [],
+    inputSchemas: ChatInputSchema[] = [],
     fromActiveQueue = false,
   ): Promise<boolean> => {
     if (preparingSend.value || executionControls.resending.value || executionControls.editTarget.value) return false;
@@ -798,8 +802,11 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     try {
       const draftImages = images ?? [];
       const uploadedAttachments = attachments ?? [];
+      const submittedSchemas = cloneInputSchemas(inputSchemas);
       const optimisticAttachments = uploadedAttachments.map(toOptimisticMessageAttachment);
-      const queuePlaceholderText = text || uploadedAttachments.map(item => item.name).join('、');
+      const queuePlaceholderText = text
+        || uploadedAttachments.map(item => item.name).join('、')
+        || (submittedSchemas.length ? '图片/代码评论' : '');
       // 1. 若当前会话未绑定，取（幂等建）草稿会话（拿权威雪花 id）
       const session = await ensureBoundSession();
       if (localActiveId.value !== requestedSessionId && requestedSessionId !== null) {
@@ -825,7 +832,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       // 气泡随即裂图；而草稿地址跨对账一直有效。
       const imageUrls = draftImages.map(image => draftImageUrl(session.id, image.id));
       const optimistic = showOptimistic
-        ? streamRouter.pushUserMessage(text, imageUrls, optimisticAttachments)
+        ? streamRouter.pushUserMessage(text, imageUrls, optimisticAttachments, submittedSchemas)
         : undefined;
       hasOptimisticSend = !!optimistic;
       // 「用户刚发了消息」是明确意图，必须在这里贴底：乐观气泡是原地 push，messages 数组引用不变，
@@ -841,6 +848,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
         mode,
         draftImages.map(image => image.id),
         uploadedAttachments.map(item => item.id),
+        submittedSchemas,
       );
       command.sessionId = session.id;
       const acceptance = await sending.handleSendMessage(command, {expectQueued});
@@ -873,6 +881,9 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
             // 草稿图片字节已随落库被清：气泡里的图片当场换成回执带回的权威附件，
             // 否则那段窗口里图片指向已删文件，显示成裂图。
             adoptAcceptedAttachments(displayed, acceptance.userAttachments);
+            if (acceptance.userInputSchemas?.length) {
+              displayed.inputSchemas = cloneInputSchemas(acceptance.userInputSchemas);
+            }
           }
         } else if (String(currentActiveSession.value?.id) === acceptance.sessionId) {
           void reconcileSessionAfterStream(acceptance.sessionId);
@@ -904,8 +915,9 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   const handleQueueMessage = (text: string, mode: ChatMode,
                               agentId: string | number | null | undefined,
                               images: DraftImageRef[],
-                              attachments: SessionAttachmentRef[] = []) =>
-    handleSendMessage(text, mode, null, agentId, images ?? [], attachments ?? [], true);
+                              attachments: SessionAttachmentRef[] = [],
+                              inputSchemas: ChatInputSchema[] = []) =>
+    handleSendMessage(text, mode, null, agentId, images ?? [], attachments ?? [], inputSchemas ?? [], true);
 
   /**
    * 编辑态提交：把输入框内容原位写回队列里的那一条（`PUT`）。

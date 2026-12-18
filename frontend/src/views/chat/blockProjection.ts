@@ -3,6 +3,7 @@
 import type {BlockStatus, ToolBlock, TurnViewVO} from '../../types/block';
 import {parseVersion} from '../../types/block';
 import type {ChatMessage, MessageAttachment, ToolCallTrace} from '../../types/chat';
+import {cloneInputSchemas} from '../../types/chatInputSchema';
 import {resolveToolCategory} from '../../utils/toolMeta';
 import {toObject} from '../../utils/json';
 import {parseToolDiff} from '../../utils/toolDiff';
@@ -135,7 +136,7 @@ export function buildUserMessageFromTurnView(
   fallbackTimestamp = Date.now()
 ): ChatMessage | null {
   const text = view.userMessage;
-  if (!text && !view.userImageUrls?.length && !view.userAttachments?.length) return null;
+  if (!text && !view.userImageUrls?.length && !view.userAttachments?.length && !view.userInputSchemas?.length) return null;
   return {
     id: `user-${view.sessionId}-turn-${view.turnId}`,
     serverMessageId: view.userMessageId,
@@ -144,6 +145,7 @@ export function buildUserMessageFromTurnView(
     content: text ?? '',
     imageUrls: view.userImageUrls ? [...view.userImageUrls] : [],
     attachments: view.userAttachments ? view.userAttachments.map(copyAttachment) : [],
+    inputSchemas: view.userInputSchemas ? cloneInputSchemas(view.userInputSchemas) : [],
     timestamp: fallbackTimestamp,
     turnId: view.turnId,
     // 发送意图与目标随视图落到用户气泡上：气泡上的 /plan 标签只认这两格。
@@ -168,6 +170,7 @@ export function syncUserMessageFromView(userMessage: ChatMessage, view: TurnView
   if (view.userMessage !== undefined) userMessage.content = view.userMessage ?? '';
   if (view.userImageUrls !== undefined) userMessage.imageUrls = [...view.userImageUrls];
   if (view.userAttachments !== undefined) userMessage.attachments = view.userAttachments.map(copyAttachment);
+  if (view.userInputSchemas !== undefined) userMessage.inputSchemas = cloneInputSchemas(view.userInputSchemas);
   if (view.submitMode !== undefined) userMessage.submitMode = view.submitMode ?? undefined;
   if (view.goalId !== undefined) userMessage.goalId = view.goalId ?? undefined;
 }
@@ -187,7 +190,7 @@ export function upsertTurnViewIntoMessages(
   // 原气泡只补齐状态，避免替换对象导致 DOM 重建。
   if (existing) {
     // 用户气泡文本若在历史里出现（首屏从未给过），补上；已存在则不动。
-    if ((view.userMessage || view.userImageUrls?.length || view.userAttachments?.length) && !existingUser) {
+    if ((view.userMessage || view.userImageUrls?.length || view.userAttachments?.length || view.userInputSchemas?.length) && !existingUser) {
       const userMessage = buildUserMessageFromTurnView(view, fallbackTimestamp);
       if (userMessage) messages.splice(messages.indexOf(existing), 0, userMessage);
     }

@@ -42,6 +42,34 @@
               @click="openImagePreview(imageUrl, index)"
             />
           </div>
+          <!-- 结构化图片评论集（来自 inputSchemas: image_review） -->
+          <div
+            v-if="structuredImageReviews.length"
+            class="flex flex-col gap-2"
+            :class="(userAttachments.length || structuredCodeReviews.length || userMessageParts.length) ? 'mb-2' : ''"
+            data-testid="user-message-image-reviews"
+          >
+            <UserImageReviewSet
+              v-for="(schema, idx) in structuredImageReviews"
+              :key="idx"
+              :schema="schema"
+              :session-id="props.sessionId"
+              @preview="openNamedImagePreview"
+            />
+          </div>
+          <!-- 结构化代码行评论集（来自 inputSchemas: code_review） -->
+          <div
+            v-if="structuredCodeReviews.length"
+            class="flex flex-wrap gap-1.5 whitespace-normal"
+            :class="(userAttachments.length || userMessageParts.length) ? 'mb-2' : ''"
+            data-testid="user-message-schema-line-reviews"
+          >
+            <UserLineReviewSet
+              v-for="(items, idx) in structuredCodeReviews"
+              :key="idx"
+              :items="items"
+            />
+          </div>
           <!-- 发送意图标签：只有「计划模式发出」与「挂在目标下」才标，AUTO 不标 —— 每条都标等于没标。
                标签进气泡内、与正文同一行（`/plan 1111`）：放在气泡外看着像两条消息，
                而它本来就属于这条提问。有正文时并到第一个文本片段前面，没有正文时单独一行。 -->
@@ -356,6 +384,12 @@ import MessageAttachmentCard from './MessageAttachmentCard.vue';
 import PastedDocumentCard from './PastedDocumentCard.vue';
 import PastedDocumentPreviewModal from './PastedDocumentPreviewModal.vue';
 import UserLineReviewSet from './UserLineReviewSet.vue';
+import UserImageReviewSet from './UserImageReviewSet.vue';
+import {
+  toUserLineReviewItems,
+  type CodeReviewSchema,
+  type ImageReviewSchema,
+} from '../../types/chatInputSchema';
 import type {PastedDocument} from '../../utils/pastedDocument';
 import {parseUserMessageParts} from '../../utils/userMessageParts';
 import {openSessionAttachment, resolveSessionAttachmentFile} from '../../utils/openSessionAttachment';
@@ -510,6 +544,19 @@ const handleRevealAttachment = async (attachment: MessageAttachment): Promise<vo
  *
  * <p>委派任务消息走另一路（`DelegatedTaskMessage`），不进这里。</p>
  */
+const structuredImageReviews = computed<ImageReviewSchema[]>(() =>
+  props.message.role === 'user' && !isDelegatedTask.value
+    ? (props.message.inputSchemas ?? []).filter((s): s is ImageReviewSchema => s.type === 'image_review')
+    : []
+);
+const structuredCodeReviews = computed(() =>
+  props.message.role === 'user' && !isDelegatedTask.value
+    ? (props.message.inputSchemas ?? [])
+        .filter((s): s is CodeReviewSchema => s.type === 'code_review')
+        .map((schema, idx) => toUserLineReviewItems(schema, `schema_lr_${idx}`))
+        .filter(items => items.length > 0)
+    : []
+);
 const userMessageParts = computed(() =>
   props.message.role === 'user' && !isDelegatedTask.value
     ? parseUserMessageParts(props.message.content)
@@ -923,6 +970,10 @@ const previewImage = ref<{url: string; name: string} | null>(null);
 
 const openImagePreview = (url: string, index: number): void => {
   previewImage.value = {url, name: t('chat.message.userUploadIndex', {index: index + 1})};
+};
+
+const openNamedImagePreview = (url: string, name: string): void => {
+  previewImage.value = {url, name};
 };
 
 const closeImagePreview = (): void => {
