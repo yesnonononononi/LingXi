@@ -2278,7 +2278,7 @@ defineExpose({
       <div
         data-testid="chat-command-menu"
         data-slot="chat-input-command-menu"
-        class="bottom-full z-40 absolute inset-x-0 p-1.5 lx-material-popover-flat rounded-xl border border-lx-border-subtle [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
+        class="bottom-full z-40 absolute inset-x-0 p-1.5 lx-material-popover-flat rounded-lg border border-lx-border-subtle [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
       >
         <div class="px-2.5 pt-1 pb-1.5 text-xs font-medium select-none" :class="MUTED">
                     {{ t('chat.input.quickCommands') }}
@@ -2286,7 +2286,7 @@ defineExpose({
         <div class="relative max-h-60 overflow-y-auto scrollbar-thin space-y-0.5">
           <span
             ref="commandGlowRef"
-            class="absolute inset-x-0 opacity-0 bg-lx-primary/8 rounded-lg pointer-events-none motion-reduce:[transition:opacity_150ms_ease] [transition:top_220ms_cubic-bezier(0.23,1,0.32,1),height_220ms_cubic-bezier(0.23,1,0.32,1),opacity_150ms_ease]"
+            class="absolute inset-x-0 opacity-0 bg-lx-primary/8 rounded-md pointer-events-none [transition:opacity_150ms_ease]"
             aria-hidden="true"
           />
           <button
@@ -2295,7 +2295,7 @@ defineExpose({
             :ref="el => (commandRowRefs[idx] = el as HTMLButtonElement | null)"
             type="button"
             :disabled="cmd.id === 'compact' && isCompacting"
-            class="z-[1] relative flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors text-xs select-none w-full text-left bg-transparent border-0 outline-none disabled:cursor-not-allowed disabled:opacity-60"
+            class="z-[1] relative flex items-center gap-3 px-3 py-2 rounded-md cursor-pointer transition-colors text-xs select-none w-full text-left bg-transparent border-0 outline-none disabled:cursor-not-allowed disabled:opacity-60"
             @mouseenter="activeCommandIndex = idx"
             @click="selectCommand(cmd)"
           >
@@ -2325,7 +2325,7 @@ defineExpose({
       <div
         ref="agentMenuRef"
         data-slot="chat-input-agent-menu"
-        class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 lx-material-popover p-1.5 rounded-xl border [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
+        class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 lx-material-popover p-1.5 rounded-lg border [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
         :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
       >
         <div class="px-2.5 pt-1.5 pb-1.5 shrink-0 border-b border-lx-border-subtle">
@@ -2359,7 +2359,7 @@ defineExpose({
 
           <span
             ref="agentGlowRef"
-            class="absolute inset-x-0 opacity-0 bg-lx-primary/8 rounded-lg pointer-events-none motion-reduce:[transition:opacity_150ms_ease] [transition:top_220ms_cubic-bezier(0.23,1,0.32,1),height_220ms_cubic-bezier(0.23,1,0.32,1),opacity_150ms_ease]"
+            class="absolute inset-x-0 opacity-0 bg-lx-primary/8 rounded-md pointer-events-none [transition:opacity_150ms_ease]"
             aria-hidden="true"
           />
 
@@ -2370,7 +2370,7 @@ defineExpose({
             type="button"
             :disabled="bindingLocked"
             :class="bindingLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'"
-            class="z-[1] relative flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-xs select-none w-full text-left bg-transparent border-0 outline-none"
+            class="z-[1] relative flex items-center justify-between gap-3 px-3 py-2 rounded-md text-xs select-none w-full text-left bg-transparent border-0 outline-none"
             @mouseenter="activeAgentIndex = idx"
             @click="selectAgentItem(agent)"
           >

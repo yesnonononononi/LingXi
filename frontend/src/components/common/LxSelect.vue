@@ -89,7 +89,6 @@ const isOpen = ref(false);
 const opensUp = ref(false);
 const activeFlat = ref(0);
 const pillLive = ref(false);
-let pillInstant = true;
 const searchQuery = ref('');
 const rootRef = ref<HTMLElement | null>(null);
 const triggerRef = ref<HTMLButtonElement | null>(null);
@@ -99,10 +98,10 @@ const pillRef = ref<HTMLSpanElement | null>(null);
 const searchInputRef = ref<{ focus: () => void } | null>(null);
 const panelStyle = ref<Record<string, string>>({});
 
-/** GlideSelect 视觉令牌：随主题明暗切换，同时挂到根节点与 Teleport 面板确保变量作用域完整 */
-const glideTokens = computed<CSSProperties>(() => {
-  const radius = isSettings.value ? 16 : 12;
-  const innerRadius = Math.max(3, radius - 4);
+/** 下拉面板视觉令牌：随主题明暗切换，同时挂到根节点与 Teleport 面板确保变量作用域完整 */
+const selectTokens = computed<CSSProperties>(() => {
+  const radius = 8;
+  const innerRadius = 6;
   return {
     '--gs-accent': 'var(--lx-text-primary)',
     '--gs-surface': 'var(--lx-surface)',
@@ -112,7 +111,6 @@ const glideTokens = computed<CSSProperties>(() => {
     '--gs-inner-radius': `${innerRadius}px`,
     '--gs-pop': '180ms',
     '--gs-pop-out': '120ms',
-    '--gs-glide': '220ms',
   } as CSSProperties;
 });
 
@@ -146,7 +144,7 @@ const isGroupCollapsed = (group: { name: string }): boolean => {
 
 /**
  * 按 {@code option.group} 聚组，并只为当前可见选项分配连续的扁平索引：
- * 折叠分组不占编号，保证键盘导航、aria-activedescendant 与滑动胶囊位置严格一致。
+ * 折叠分组不占编号，保证键盘导航、aria-activedescendant 与高亮胶囊位置严格一致。
  */
 const groupedOptions = computed<OptionGroup[]>(() => {
   const groups: OptionGroup[] = [];
@@ -183,7 +181,7 @@ const toggleGroup = async (group: OptionGroup): Promise<void> => {
   pillLive.value = true;
   await nextTick();
   updatePosition();
-  updatePill(true);
+  updatePill();
 };
 
 /** 键盘导航的可见序列（折叠的组、被搜索过滤掉的选项都不在内）。 */
@@ -232,8 +230,8 @@ function updatePosition(): void {
   panelStyle.value = style;
 }
 
-/** 同步滑动胶囊位置：支持动态行高与分组头，首次显现瞬移、后续移动顺滑滑动 */
-function updatePill(instant = false): void {
+/** 同步高亮胶囊位置：支持动态行高与分组头，位置瞬时到位、不做位移动画 */
+function updatePill(): void {
   const pill = pillRef.value;
   const list = listRef.value;
   if (!pill || !list || !isOpen.value || !pillLive.value) {
@@ -248,12 +246,9 @@ function updatePill(instant = false): void {
     pill.style.opacity = '0';
     return;
   }
-  const jump = instant || pillInstant || pill.style.opacity !== '1';
-  pill.style.transitionDuration = jump ? '0ms, 0ms, 150ms' : '';
   pill.style.transform = `translateY(${row.offsetTop}px)`;
   pill.style.height = `${row.offsetHeight}px`;
   pill.style.opacity = '1';
-  pillInstant = false;
 }
 
 function revealActive(): void {
@@ -266,14 +261,13 @@ async function open(): Promise<void> {
   hoveredGroupKey.value = null;
   activeFlat.value = selectedFlat >= 0 ? selectedFlat : 0;
   pillLive.value = selectedFlat >= 0;
-  pillInstant = true;
   searchQuery.value = '';
   isOpen.value = true;
   emit('open');
   updatePosition();
   await nextTick();
   updatePosition();
-  updatePill(true);
+  updatePill();
   if (isSearchable.value) searchInputRef.value?.focus();
   else revealActive();
 }
@@ -310,13 +304,13 @@ const onOptionHover = (flat: number): void => {
   hoveredGroupKey.value = null;
   activeFlat.value = flat;
   pillLive.value = true;
-  updatePill(false);
+  updatePill();
 };
 
 const onGroupHover = (groupKey: string): void => {
   hoveredGroupKey.value = groupKey;
   pillLive.value = true;
-  updatePill(false);
+  updatePill();
 };
 
 const onListLeave = (): void => {
@@ -347,7 +341,7 @@ async function handleKey(event: KeyboardEvent): Promise<void> {
     }
     pillLive.value = true;
     await nextTick();
-    updatePill(false);
+    updatePill();
     revealActive();
     return;
   }
@@ -401,7 +395,7 @@ watch(searchQuery, async () => {
   pillLive.value = false;
   await nextTick();
   updatePosition();
-  updatePill(true);
+  updatePill();
 });
 
 function onScroll(event: Event): void {
@@ -440,7 +434,7 @@ defineExpose({ open, close });
     ref="rootRef"
     class="group relative"
     :class="isSettings ? '' : 'inline-flex items-center'"
-    :style="glideTokens"
+    :style="selectTokens"
     @animationend="onAnimationEnd"
   >
     <button
@@ -493,7 +487,7 @@ defineExpose({ open, close });
           data-slot="select-menu"
           :data-popover-scope="props.panelScope"
           :aria-label="label"
-          :style="[glideTokens, panelStyle]"
+          :style="[selectTokens, panelStyle]"
           :class="isSettings
             ? ['settings-select-menu lx-material-popover', { 'opens-up': opensUp, 'is-searchable': isSearchable }]
             : [
@@ -532,7 +526,7 @@ defineExpose({ open, close });
             <span
               ref="pillRef"
               aria-hidden="true"
-              class="lx-select-glide-pill"
+              class="lx-select-active-pill"
             />
 
             <div v-if="!filteredOptions.length" class="relative z-[1] px-3 py-2 text-xs text-lx-faint text-center">
@@ -625,8 +619,8 @@ defineExpose({ open, close });
   }
 }
 
-/* ---- 滑动高亮胶囊（GlideSelect 核心视觉） ---- */
-.lx-select-glide-pill {
+/* ---- 高亮胶囊：跟随活动项瞬时定位，只保留显隐淡入淡出 ---- */
+.lx-select-active-pill {
   position: absolute;
   top: 0;
   right: 0;
@@ -635,10 +629,7 @@ defineExpose({ open, close });
   pointer-events: none;
   border-radius: var(--gs-inner-radius);
   background: var(--gs-highlight);
-  transition:
-    transform var(--gs-glide) cubic-bezier(0.23, 1, 0.32, 1),
-    height var(--gs-glide) cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 150ms ease;
+  transition: opacity 150ms ease;
 }
 
 /* ---- settings 预设：与触发器同宽、描述两行、勾选对钩 ---- */
@@ -704,7 +695,7 @@ defineExpose({ open, close });
   transform: scale(0.95);
 }
 
-/* ---- popup 预设：GlideSelect 质感浮层 ---- */
+/* ---- popup 预设：上拉浮层外观 ---- */
 .lx-select-popup-trigger {
   border-radius: var(--gs-inner-radius);
   color: var(--gs-text);
@@ -743,7 +734,7 @@ defineExpose({ open, close });
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lx-select-glide-pill,
+  .lx-select-active-pill,
   .settings-select-trigger,
   .lx-select-popup-trigger,
   .lx-select-chevron,
