@@ -15,8 +15,8 @@ import {computed, onBeforeUnmount, ref} from 'vue';
 const props = withDefaults(defineProps<{
   /** 气泡主文案（通常是完整标题） */
   title?: string;
-  /** 元信息行：字段名 + 已格式化好的读数 */
-  meta?: Array<{label: string; value: string}>;
+  /** 元信息行：字段名 + 已格式化好的读数；文字本身自成一句时可省掉字段名，整行就是正文 */
+  meta?: Array<{label?: string; value: string}>;
   /** 出现延迟（ms）：鼠标扫过列表时逐行闪提示比没有提示更烦 */
   delay?: number;
 }>(), {title: '', meta: () => [], delay: 320});
@@ -108,8 +108,8 @@ onBeforeUnmount(hide);
       :style="bubbleStyle"
     >
       <div v-if="props.title" class="break-words text-lx-primary">{{ props.title }}</div>
-      <div v-for="row in props.meta" :key="row.label" class="mt-0.5 flex items-baseline gap-1.5">
-        <span class="shrink-0 text-lx-tertiary">{{ row.label }}</span>
+      <div v-for="(row, index) in props.meta" :key="`${index}-${row.label ?? ''}`" class="mt-0.5 flex items-baseline gap-1.5">
+        <span v-if="row.label" class="shrink-0 text-lx-tertiary">{{ row.label }}</span>
         <span class="text-lx-secondary">{{ row.value }}</span>
       </div>
     </div>

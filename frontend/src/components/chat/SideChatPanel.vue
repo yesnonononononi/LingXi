@@ -172,21 +172,15 @@ const sourceLabel = computed(() => props.sourceIsSubSession
   : t('chat.sideChat.subtitle', {name: props.sourceTitle || props.sourceSessionId}));
 
 /**
- * 头部来源说明的字段行：共享工作区恒有，继承轮次只在创建那一刻继承过时才出现。
+ * 头部来源说明的附加行：共享工作区恒有，继承轮次只在创建那一刻继承过时才出现。
  *
- * <p>口径上只把已有文案换个位置：说明文案（value）原封不动，关键词（label）作字段名。</p>
+ * <p>两句本身就是完整句子（自带「共享工作区：」「继承自…」的起头），所以不再另起字段名 ——
+ * 叠一个字段名只会让同一行里同一个词出现两次。</p>
  */
-const sourceMeta = computed<Array<{label: string; value: string}>>(() => {
-  const rows: Array<{label: string; value: string}> = [
-    {label: t('chat.sideChat.sharedWorkspaceShort'), value: t('chat.sideChat.sharedWorkspace')},
-  ];
+const sourceMeta = computed<Array<{value: string}>>(() => {
+  const rows: Array<{value: string}> = [{value: t('chat.sideChat.sharedWorkspace')}];
   const round = inheritRound.value;
-  if (round !== null) {
-    rows.push({
-      label: t('chat.sideChat.inheritLiveRoundShort', {round}),
-      value: t('chat.sideChat.inheritLiveRound', {round}),
-    });
-  }
+  if (round !== null) rows.push({value: t('chat.sideChat.inheritLiveRound', {round})});
   return rows;
 });
 
