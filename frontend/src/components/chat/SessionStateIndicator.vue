@@ -20,14 +20,21 @@ const label = computed(() => (state.value ? labels.value[state.value] : ''));
 </script>
 
 <template>
-  <span v-if="state" class="session-state-indicator" :data-state="state" :title="label" role="img" :aria-label="label">
+  <span
+    v-if="state"
+    class="session-state-indicator inline-flex items-center justify-center w-4 h-4 shrink-0 ml-auto"
+    :data-state="state"
+    :title="label"
+    role="img"
+    :aria-label="label"
+  >
     <span v-if="state === 'RUNNING'" class="session-running-bars" aria-hidden="true"><i /><i /><i /></span>
     <span v-else class="session-state-dot" aria-hidden="true" />
   </span>
 </template>
 
 <style scoped>
-.session-state-indicator { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex-shrink: 0; margin-left: auto; }
+/* 布局 display/尺寸放在模板 Tailwind 类上，避免无层级 scoped 规则压过父级的 group-hover/*:hidden。 */
 .session-state-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lx-text-faint); }
 [data-state="COMPLETED"] .session-state-dot { background: var(--lx-success); }
 [data-state="FAILED"] .session-state-dot { background: var(--lx-danger); }

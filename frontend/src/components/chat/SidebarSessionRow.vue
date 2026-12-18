@@ -134,6 +134,7 @@ const onRowClick = (): void => {
       宽度 = 1 个按钮 16px + 胶囊 px 8 = 24，再加 right-1 的 4px 取 28。
     -->
     <div
+      data-slot="session-row-title"
       :class="[
         'min-w-0 flex-1',
         editingSessionId === session.id ? '' : 'group-hover/session:pr-[1.75rem]'
@@ -167,6 +168,7 @@ const onRowClick = (): void => {
     -->
     <span
       v-if="session.branchSourceSessionId != null"
+      data-slot="session-row-trailing"
       data-testid="session-branch-badge"
       :title="t('chat.sidebar.branchBadge')"
       class="flex shrink-0 items-center text-lx-accent group-hover/session:hidden"
@@ -184,6 +186,7 @@ const onRowClick = (): void => {
     -->
     <span
       v-if="session.isPinned === true"
+      data-slot="session-row-trailing"
       data-testid="session-pin-badge"
       :title="t('chat.sidebar.pinnedBadge')"
       class="flex shrink-0 items-center text-lx-warning group-hover/session:hidden"
@@ -197,10 +200,10 @@ const onRowClick = (): void => {
       行尾「多久没动过」：与状态点互斥（有状态时本标签不渲染，见 SessionAgeBadge），
       排在状态点之前；hover 时与状态点一起取消占位，把宽度让给标题与操作条。
     -->
-    <SessionAgeBadge :session="session" :active="activeId === session.id" class="group-hover/session:hidden" />
+    <SessionAgeBadge :session="session" :active="activeId === session.id" data-slot="session-row-trailing" class="group-hover/session:hidden" />
 
     <SessionStateIndicator :session="session" :active="String(session.id) === activeId"
-      class="group-hover/session:hidden" />
+      data-slot="session-row-trailing" class="group-hover/session:hidden" />
 
     <!--
       行内操作：**绝对定位覆盖，不参与 flex**。
@@ -248,5 +251,12 @@ const onRowClick = (): void => {
 [data-slot='session-row-actions']:has([aria-expanded='true']) {
   opacity: 1;
   pointer-events: auto;
+}
+/* 菜单展开且指针移入浮层后，行尾徽标/状态点同步保持隐藏、标题保持让位，避免与 ⋯ 按钮重叠。 */
+[data-slot='session-row']:has([data-slot='session-row-actions'] [aria-expanded='true']) [data-slot='session-row-title'] {
+  padding-right: 1.75rem;
+}
+[data-slot='session-row']:has([data-slot='session-row-actions'] [aria-expanded='true']) :deep([data-slot='session-row-trailing']) {
+  display: none;
 }
 </style>

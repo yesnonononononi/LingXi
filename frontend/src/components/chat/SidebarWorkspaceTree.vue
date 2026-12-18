@@ -529,13 +529,20 @@ const emit = emitShim as TreeEmitShim;
                 v-if="item.isGroup && typeof item.badgeCount === 'number'"
                 class="px-1.5 text-lx-fs-xs font-mono text-lx-faint"
               >{{ item.badgeCount }}</span>
-              <SessionStateIndicator v-if="item.raw" :session="item.raw" :active="String(item.raw.id) === (item.ownerSessionId ? activeSubSessionId : activeSessionId)" />
+              <SessionStateIndicator
+                v-if="item.raw"
+                :session="item.raw"
+                :active="String(item.raw.id) === (item.ownerSessionId ? activeSubSessionId : activeSessionId)"
+                :data-slot="!item.ownerSessionId && editingSessionId !== item.value ? 'session-kid-trailing' : undefined"
+                :class="!item.ownerSessionId && editingSessionId !== item.value ? 'group-hover/kid:hidden' : ''"
+              />
               <!--
                 置顶标识：静止态也要能看出置顶 —— 与亮色行同一口径，取消置顶走 ⋯ 菜单。
                 hover 时让位（同下面的距今天数），不自占一块空白。
               -->
               <span
                 v-if="item.raw && !item.ownerSessionId && item.raw.isPinned === true"
+                data-slot="session-kid-trailing"
                 data-testid="session-pin-badge"
                 :title="t('chat.sidebar.pinnedBadge')"
                 class="flex shrink-0 items-center text-lx-warning group-hover/kid:hidden"
@@ -552,7 +559,8 @@ const emit = emitShim as TreeEmitShim;
                 v-if="item.raw && !item.ownerSessionId"
                 :session="item.raw"
                 :active="String(item.raw.id) === activeSessionId"
-                class="transition-opacity group-hover/kid:opacity-0"
+                data-slot="session-kid-trailing"
+                class="group-hover/kid:hidden"
               />
               <!-- 置顶、重命名与删除全部收进 ⋯ 菜单；hover 才出现，与亮色行的操作条同一语义。 -->
               <div
@@ -854,5 +862,9 @@ const emit = emitShim as TreeEmitShim;
  */
 [data-slot='session-row-menu']:has([aria-expanded='true']) {
   display: flex;
+}
+/* 暗色分支行菜单展开期间同步隐藏尾部状态点/徽标，与 hover 态保持一致。 */
+:deep([data-slot='session-kid-trailing']):has(~ [data-slot='session-row-menu'] [aria-expanded='true']) {
+  display: none;
 }
 </style>
