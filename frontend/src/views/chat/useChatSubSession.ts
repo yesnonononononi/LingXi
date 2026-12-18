@@ -2,9 +2,8 @@ import {computed, type ComputedRef, ref} from 'vue';
 import type {ChatSession, SubSessionVO} from '../../types/chat';
 import {resolveRootSessionId} from '../../utils/session';
 import {findChildSessionById} from '../../utils/sessionVisibility';
-import {toSubItemStatus} from '../../utils/subSessionStatus';
+import {toSubSessionItems} from '../../utils/subSessionItems';
 import type {SubSessionItem} from '../../components/chat/SubAgentSidePanel.vue';
-import {t} from '../../i18n';
 import {useChildSessionTranscript} from './useChildSessionTranscript';
 
 export interface ChatSubSessionOptions {
@@ -50,28 +49,9 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
   );
 
   /** 团队委派子代理视图列表（用于底部团队胶囊、成员概览与侧栏面板）。 */
-  const availableSubSessionItems = computed<SubSessionItem[]>(() => {
-    const session = currentActiveSession.value;
-    const rootId = resolveRootSessionId(session);
-    if (!rootId) return [];
-
-    const map = new Map<string, SubSessionItem>();
-    for (const vo of teamSubSessions.value) {
-      if (vo?.id == null) continue;
-      const id = String(vo.id);
-      if (id === rootId) continue;
-      map.set(id, {
-        id: vo.id,
-        agentId: vo.agentId,
-        agentName: vo.name || (vo.agentId ? `Agent #${vo.agentId}` : t('chat.subSessions.fallbackName')),
-        task: vo.name || '',
-        status: toSubItemStatus(vo.runStatus, vo.lastOutcome),
-        subSession: vo,
-        tc: undefined,
-      });
-    }
-    return Array.from(map.values());
-  });
+  const availableSubSessionItems = computed<SubSessionItem[]>(() =>
+    toSubSessionItems(currentActiveSession.value),
+  );
 
   /** 当前正在查看的团队子代理详情。 */
   const activeViewingSubSession = computed(() => {

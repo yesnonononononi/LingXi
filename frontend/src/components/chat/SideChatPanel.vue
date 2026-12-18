@@ -5,6 +5,8 @@ import ChatInputArea from './ChatInputArea.vue';
 import LxSelect from '../common/LxSelect.vue';
 import SessionConnectionNotice from './SessionConnectionNotice.vue';
 import SessionContextUsage from './SessionContextUsage.vue';
+import TaskProgressDock from './TaskProgressDock.vue';
+import LxTooltip from '../common/LxTooltip.vue';
 import {useSideChat} from '../../views/chat/useSideChat';
 import {useSidePanelWidthGuard} from '../../composables/useSidePanelWidthGuard';
 import {useReasoningEffort} from '../../composables/useReasoningEffort';
@@ -122,6 +124,11 @@ const {
   loadError,
   contextUsage,
   inheritRound,
+  // 任务进度（清单 / 后台任务 / 团队协作）
+  backgroundTasks,
+  checklist,
+  subAgents,
+  executing,
   models,
   streamHealthState,
   isSending,
@@ -163,6 +170,25 @@ provide(ANSWER_CHOICES_KEY, answerChoices);
 const sourceLabel = computed(() => props.sourceIsSubSession
   ? t('chat.sideChat.subSessionSource', {name: props.sourceTitle || props.sourceSessionId})
   : t('chat.sideChat.subtitle', {name: props.sourceTitle || props.sourceSessionId}));
+
+/**
+ * 头部来源说明的字段行：共享工作区恒有，继承轮次只在创建那一刻继承过时才出现。
+ *
+ * <p>口径上只把已有文案换个位置：说明文案（value）原封不动，关键词（label）作字段名。</p>
+ */
+const sourceMeta = computed<Array<{label: string; value: string}>>(() => {
+  const rows: Array<{label: string; value: string}> = [
+    {label: t('chat.sideChat.sharedWorkspaceShort'), value: t('chat.sideChat.sharedWorkspace')},
+  ];
+  const round = inheritRound.value;
+  if (round !== null) {
+    rows.push({
+      label: t('chat.sideChat.inheritLiveRoundShort', {round}),
+      value: t('chat.sideChat.inheritLiveRound', {round}),
+    });
+  }
+  return rows;
+});
 
 /** 切换器当前值：还没有会话时给空串，显示占位项。 */
 const activeSummaryId = computed(() => current.value?.id ?? '');
@@ -218,11 +244,30 @@ const handleInputSend = (
         />
       </div>
 
-      <!-- 头部：标题 + 操作 / 会话切换器 / 一行元信息（来源、共享工作区、继承基准） -->
+      <!-- 头部：标题 + 来源说明 / 操作 / 会话切换器 -->
       <div :class="['px-3 py-2 border-b shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/80' : 'border-lx-border/80 bg-lx-surface-hover']">
         <div class="flex items-center gap-1.5">
           <h3 class="shrink-0 text-xs font-semibold">{{ t('chat.sideChat.title') }}</h3>
           <SessionContextUsage :session="current" :isDark="isDark" />
+          <!--
+            来源 / 共享工作区 / 继承基准收敛成一个说明按钮：面板宽度宝贵，三行元信息会
+            抢掉正文注意力。外层包 shrink-0 是因为 LxTooltip 根 span 带 w-full，
+            在 flex 行里不约束宽度就会把标题和右侧按钮组挤开。
+          -->
+          <span class="flex shrink-0 items-center">
+            <LxTooltip :title="sourceLabel" :meta="sourceMeta">
+              <button
+                type="button"
+                data-testid="side-chat-source-info"
+                class="inline-flex h-5 w-5 cursor-help items-center justify-center rounded text-lx-muted hover:text-lx-accent focus-visible:outline focus-visible:outline-1"
+                :aria-label="t('chat.sideChat.sourceInfo')"
+              >
+                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 16v-4m0-4h.01M12 21a9 9 0 100-18 9 9 0 000 18z" />
+                </svg>
+              </button>
+            </LxTooltip>
+          </span>
           <div class="min-w-0 flex-1" />
           <div class="flex shrink-0 items-center gap-1">
             <button
@@ -281,31 +326,6 @@ const handleInputSend = (
             :disabled="!summaries.length"
             @change="handleSwitch"
           />
-        </div>
-
-        <!--
-          元信息压成一行：来源 / 共享工作区 / 继承基准。
-          完整解释放 title，面板里只留关键词，避免三行提示抢掉正文的注意力。
-        -->
-        <div
-          class="mt-1 flex min-w-0 items-center gap-1 text-lx-fs-sm"
-          :class="isDark ? 'text-lx-tertiary' : 'text-lx-muted'"
-        >
-          <span class="min-w-0 truncate" :title="sourceLabel">{{ sourceLabel }}</span>
-          <span aria-hidden="true" class="shrink-0 opacity-40">·</span>
-          <span
-            data-testid="side-chat-shared-workspace"
-            class="shrink-0 cursor-default text-lx-warning"
-            :title="t('chat.sideChat.sharedWorkspace')"
-          >{{ t('chat.sideChat.sharedWorkspaceShort') }}</span>
-          <template v-if="inheritRound !== null">
-            <span aria-hidden="true" class="shrink-0 opacity-40">·</span>
-            <span
-              data-testid="side-chat-inherit-round"
-              class="shrink-0 cursor-default"
-              :title="t('chat.sideChat.inheritLiveRound', {round: inheritRound})"
-            >{{ t('chat.sideChat.inheritLiveRoundShort', {round: inheritRound}) }}</span>
-          </template>
         </div>
       </div>
 
@@ -384,6 +404,17 @@ const handleInputSend = (
           </div>
         </transition>
       </div>
+
+      <!-- 任务进度胶囊：与主视图同一组（后台任务 / 清单 / 团队协作）。侧栏没有右侧轨迹面板，
+           任务输出就地展开（inline），成员点击也不跳转 —— 胶囊只呈现成员与状态。 -->
+      <TaskProgressDock
+        :background="backgroundTasks"
+        :checklist="checklist"
+        :subAgents="subAgents"
+        :executing="executing"
+        :isDark="isDark"
+        background-output="inline"
+      />
 
       <!-- 发送失败提示：受理被拒时的唯一可见出口（侧栏没有队列面板兜底） -->
       <div

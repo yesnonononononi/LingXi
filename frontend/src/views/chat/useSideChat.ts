@@ -9,6 +9,8 @@ import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import {draftImageUrl} from '../../services/draft';
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import {buildMessageTurnMap, isSessionRunning} from '../../utils/session';
+import {toSubSessionItems} from '../../utils/subSessionItems';
+import type {SubSessionItem} from '../../components/chat/SubAgentSidePanel.vue';
 import {toSubmitMode} from '../../utils/chatCommand';
 import {isPersistedSessionId, toServerId, toServerSessionId} from '../../utils/ids';
 import {adoptAcceptedAttachments, toOptimisticMessageAttachment} from '../../utils/messageAttachment';
@@ -18,6 +20,8 @@ import {useConfirm} from '../../composables/useConfirm';
 import {useChatHistory} from './useChatHistory';
 import {useChatScroll} from './useChatScroll';
 import {useChatSending} from './useChatSending';
+import {useBackgroundTasks} from './useBackgroundTasks';
+import {useChecklist} from './useChecklist';
 import {StreamSessionRouter} from './streamSessionRouter';
 import {SessionEventStream, type StreamHealthState} from './sessionEventStream';
 import {acceptsChatEvent} from './chatExecutionState';
@@ -109,6 +113,23 @@ export function useSideChat(options: SideChatOptions) {
     const ratio = usage?.ratio ?? (maxTokens && maxTokens > 0 ? usedTokens / maxTokens : (session.contextRatio ?? null));
     return {usedTokens, maxTokens, ratio, phase: usage?.phase, band: usage?.band};
   });
+
+  // ---------- 任务进度（与主视图用同一组数据源组合式：后台任务 / 清单 / 团队协作） ----------
+  /**
+   * 后台任务数据源。
+   *
+   * <p>侧栏会话自己就是根，按自身 id 订阅；未落库的 id 不发请求（与主视图同上一个口径）。</p>
+   */
+  const backgroundTasks = useBackgroundTasks(computed(() => {
+    const session = current.value;
+    return session && isPersistedSessionId(String(session.id)) ? String(session.id) : null;
+  }));
+  /** 清单数据源：会话键直接沿用后台任务那个 computed，两个胶囊看的是同一个会话。 */
+  const checklist = useChecklist(backgroundTasks.sessionId);
+  /** 团队协作胶囊成员：与主会话同一份派生实现（见 {@link toSubSessionItems}）。 */
+  const subAgents = computed<SubSessionItem[]>(() => toSubSessionItems(current.value));
+  /** 本轮是否执行中：清单胶囊据此区分「进行中」与「已收口」。 */
+  const executing = computed<boolean>(() => current.value?.runStatus === 'RUNNING');
 
   const summaries = ref<SideChatSummary[]>([]);
   const loading = ref(false);
@@ -207,9 +228,12 @@ export function useSideChat(options: SideChatOptions) {
   };
 
   const sessionEventStream = new SessionEventStream({
+    onBackgroundTaskChanged: (event) => { backgroundTasks.onTaskChanged(event); },
+    onBackgroundTaskOutput: (event) => { backgroundTasks.onOutput(event); },
     onTerminalOutput: (event) => { streamRouter.consumeTerminalOutput(event); },
     onEvent: (event) => {
       if (!acceptsChatEvent(current.value, event)) return;
+      checklist.onEvent(event);
       streamRouter.dispatch(event);
       if (isRunStatusEvent(event.type)) applyRunStatusFromEvent(event);
       // 终态 / 挂起是本轮不再追加的权威信号：回查一次把落库结果对齐回来。
@@ -222,9 +246,15 @@ export function useSideChat(options: SideChatOptions) {
         }
       }
     },
-    onConnectionClosed: (sessionId) => { void reconcileSessionAfterStream(sessionId); },
+    onConnectionClosed: (sessionId) => {
+      void backgroundTasks.refresh();
+      void checklist.refresh();
+      void reconcileSessionAfterStream(sessionId);
+    },
     onResubscribed: (sessionId) => {
       // 断线期间后端不补发事件：重连成功是唯一能对齐缺口的时机。
+      void backgroundTasks.refresh();
+      void checklist.refresh();
       void reconcileSessionAfterStream(sessionId);
     },
     onHealthChange: (_sessionId, state) => { streamHealthState.value = state; },
@@ -566,6 +596,11 @@ export function useSideChat(options: SideChatOptions) {
     contextUsage,
     inheritRound,
     models,
+    // 任务进度
+    backgroundTasks,
+    checklist,
+    subAgents,
+    executing,
     // 事件流
     streamHealthState,
     // 发送
