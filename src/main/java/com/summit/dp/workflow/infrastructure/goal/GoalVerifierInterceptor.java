@@ -101,10 +101,13 @@ public class GoalVerifierInterceptor implements LoopInterceptor {
      * 不会拿主对话的高价模型在用户背后反复自评。</p>
      *
      * <p><b>裁判故障挂起，不消耗轮次</b>：判定没做成不是目标没达成，记一轮只会把预算烧在故障上。</p>
+     *
+     * <p><b>上一轮被打回的原因必须传给裁判</b>：{@code previousFailureReason} 取 {@code goal.lastGap()}，
+     * 裁判才能核对上一轮指出的问题本轮是否已有证据证明解决；传空等于让裁判每轮都只从零开始判。</p>
      */
     private Evidence review(Execution execution, GoalVO goal) {
         ReviewEvidence collected = evidence.collect(execution);
-        ReviewVerdict verdict = judge.judge(new ReviewRequest(goal.goalText(), null, null, null,
+        ReviewVerdict verdict = judge.judge(new ReviewRequest(goal.goalText(), null, null, goal.lastGap(),
                 collected.actualOutput(), collected.evidenceSummary(), null));
         if (verdict.judgeFault()) {
             return new Evidence(false, null, "只读审查未能判定，目标判定已暂停等人工处理：" + verdict.reason());
