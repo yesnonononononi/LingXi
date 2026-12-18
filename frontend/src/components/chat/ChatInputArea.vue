@@ -1604,7 +1604,12 @@ const modelSelectorSlotProps = computed<ChatInputModelSelectorSlotProps>(() => (
   drivenModel: drivenModel.value,
   onUpdateModel: (modelId: string | number) => emit('updateModel', modelId),
   onOpenSettingsTab: (tab: string) => emit('openSettingsTab', tab),
-  onOpenModelEditor: () => emit('openModelEditor')
+  onOpenModelEditor: () => emit('openModelEditor'),
+  effort: props.reasoningEffort ?? 'low',
+  effortOptions: reasoningEffortOptions,
+  effortPending: props.reasoningEffortPending === true,
+  effortMaxed: maxed.value,
+  onUpdateEffort: handleEffortChange
 }));
 
 /**
@@ -2697,10 +2702,7 @@ defineExpose({
 
           <!-- 团队选择已收进 + 菜单的「协作」分组：输入区不再常驻一个下拉，给写作留出宽度 -->
 
-          <!-- 思考强度：整个控件由槽位承载（默认实现 ChatInputEffortControl），插件可整块替换 -->
-          <SlotOutlet name="conversation.input.effort" kind="single" :owner="effortSlotProps">
-            <ChatInputEffortControl v-bind="effortSlotProps" />
-          </SlotOutlet>
+          <!-- 思考档位已收进右侧模型选择菜单的二级菜单中（ChatInputModelSelector） -->
 
           <!-- 当前访问档位：边界必须常驻可见，不能只藏在安全中心里；
                本地+只读是唯一会让人误以为「已被保护」的组合，单独染色警示。

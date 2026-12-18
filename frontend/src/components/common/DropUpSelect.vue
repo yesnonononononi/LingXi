@@ -134,5 +134,9 @@ defineExpose({
         aria-hidden="true"
       />
     </template>
+
+    <template v-if="$slots.footer" #footer="{ close }">
+      <slot name="footer" :close="close" />
+    </template>
   </LxSelect>
 </template>

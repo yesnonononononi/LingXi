@@ -357,10 +357,11 @@ const handleSearchEnter = (): void => {
   if (matched) select(matched, true);
 };
 
-/** 点击面板外的任意位置关闭。panel 在 body 上，必须单独排除。 */
+/** 点击面板外的任意位置关闭。panel 与其衍生二级菜单在 body 上，必须单独排除。 */
 const closeIfOutside = (target: Node | null): void => {
   if (!target) return;
   if (rootRef.value?.contains(target) || panelRef.value?.contains(target)) return;
+  if (target instanceof Element && target.closest('[data-lx-select-submenu]')) return;
   close();
 };
 const onPointerDown = (event: PointerEvent): void => closeIfOutside(event.target as Node);
@@ -602,6 +603,14 @@ defineExpose({ open, close });
                 </div>
               </template>
             </template>
+          </div>
+
+          <div
+            v-if="$slots.footer"
+            class="shrink-0 border-t border-lx-border-subtle mt-1 pt-1"
+            @pointerdown.stop
+          >
+            <slot name="footer" :close="close" />
           </div>
         </div>
       </Transition>

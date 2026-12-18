@@ -56,6 +56,16 @@ export interface ChatInputModelSelectorSlotProps {
   readonly onOpenSettingsTab: (tab: string) => void;
   /** 「打开模型编辑器」的唯一入口（内部 `emit('openModelEditor')`）。 */
   readonly onOpenModelEditor: () => void;
+  /** 当前思考档位（后端真值）；收进模型选择菜单的二级菜单。 */
+  readonly effort?: ReasoningEffort;
+  /** 思考档位表（由弱到强）。 */
+  readonly effortOptions?: readonly ReasoningEffortOption[];
+  /** 思考档位落库中标记。 */
+  readonly effortPending?: boolean;
+  /** 是否已切到最强思考档位。 */
+  readonly effortMaxed?: boolean;
+  /** 唯一思考档位写入口（内部 `emit('updateReasoningEffort', effort)`）。 */
+  readonly onUpdateEffort?: (effort: ReasoningEffort) => void;
 }
 
 /**
