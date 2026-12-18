@@ -48,7 +48,7 @@ class ProductPromptSectionsTest {
             }
         };
         ProductPromptSections sections = new ProductPromptSections(
-                emptyRenderSyntax, new ProductDocsPrompt(), new DevEnvironmentPrompt());
+                emptyRenderSyntax, new ProductDocsPrompt(), new DevEnvironmentPrompt(), new BundledPythonPrompt());
 
         String combined = sections.load();
         assertFalse(combined.contains("# 产品渲染语法"), "空段不该凭空出现标题");

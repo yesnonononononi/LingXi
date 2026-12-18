@@ -178,6 +178,7 @@ class BusinessSystemPromptBuilderTest {
             context.register(RenderSyntaxPrompt.class);
             context.register(ProductDocsPrompt.class);
             context.register(DevEnvironmentPrompt.class);
+            context.register(BundledPythonPrompt.class);
             context.registerBean(ProjectMemoryPrompt.class, () -> (workspace, toolSpec) -> "");
             context.refresh();
             assertEquals("配置规则\n\n" + PRODUCT_SECTIONS + "\n\n角色提示",

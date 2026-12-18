@@ -119,6 +119,11 @@ jobs:
         working-directory: frontend
         run: node scripts/check-backend-startup.mjs
 
+      # 随包 Python 与 JRE 同理：构建产物落在 build/python，缺了它 beforePack 的打包闸门会直接拦下。
+      - name: 构建随包 Python（embeddable + pip）
+        working-directory: frontend
+        run: npm run python:runtime
+
       # ⚠️ plugins-dist/ 是 .gitignore 目录，干净 runner 上不存在，而 extraResources 从 ../plugins-dist 取
       #    *.zip —— 漏了这步就打出一个「一个内置插件都没有」的安装包，而且闸门全绿。
       #    这里同时从源码重建（plugins:build:check）再打 zip，保证发出去的插件是当前源码的状态。
