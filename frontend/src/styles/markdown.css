@@ -492,3 +492,48 @@ html.light .markdown-body .mermaid-block--dark {
   padding: 0.75rem 1rem 0;
   font-size: calc(var(--lx-font-size-xl) * 33 / 35); /* 原 0.825rem = 13.2px（33/35 em） */
 }
+
+/* 代码块元数据标题栏：仅在围栏携带 title 时出现，未携带时保持原悬停胶囊布局 */
+.markdown-body .code-block-header {
+  display: flex;
+  align-items: center;
+  padding: 0.35rem 0.85rem;
+  border-bottom: 1px solid var(--lx-code-block-border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: calc(var(--lx-font-size-xl) * 6 / 7);
+  color: var(--lx-text-secondary);
+}
+.markdown-body .lx-code-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: calc(100% - 7rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.markdown-body .code-block--titled .block-toolbar--code {
+  top: 0.25rem;
+  opacity: 1;
+  pointer-events: auto;
+  background-color: transparent;
+}
+.markdown-body .lx-code-line {
+  display: inline-block;
+  width: 100%;
+  padding-left: 0.35rem;
+  margin-left: -0.35rem;
+  border-left: 2px solid transparent;
+}
+.markdown-body .lx-code-line--highlight {
+  background-color: rgba(59, 130, 246, 0.1);
+  border-left-color: #3b82f6;
+}
+.markdown-body .lx-diff-add {
+  background-color: rgba(22, 163, 74, 0.1);
+  border-left-color: #16a34a;
+}
+.markdown-body .lx-diff-del {
+  background-color: rgba(220, 38, 38, 0.1);
+  border-left-color: #dc2626;
+}

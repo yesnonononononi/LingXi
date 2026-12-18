@@ -48,14 +48,65 @@ interface DiagramEnvironment {
  * 浅底 + github-light，暗色主题下是深底 + github-dark。纯文本回退的前景色由 markdown.css
  * 的 `pre code` 取 `--lx-code-text` 兜住，那条注释也随主题分叉。</p>
  */
+interface FenceMeta {
+  title?: string;
+  highlightLines: Set<number>;
+}
+
+/**
+ * 解析围栏代码块 info 行中的 `title="..."` 与 `{1,3-5}` 高亮行元数据。
+ */
+function parseFenceMeta(info: string): FenceMeta {
+  const titleMatch = /\btitle=(?:"([^"]+)"|'([^']+)')/.exec(info);
+  const title = titleMatch ? (titleMatch[1] ?? titleMatch[2] ?? '').trim() : undefined;
+  const highlightLines = new Set<number>();
+  const rangeBlock = /\{([0-9,\s-]+)\}/.exec(info);
+  if (rangeBlock?.[1]) {
+    for (const part of rangeBlock[1].split(',')) {
+      const token = part.trim();
+      if (!token) continue;
+      const span = /^(\d+)(?:-(\d+))?$/.exec(token);
+      if (!span) continue;
+      const start = Number(span[1]);
+      const end = span[2] ? Number(span[2]) : start;
+      if (start < 1 || end < start || end - start > 200) continue;
+      for (let line = start; line <= end; line++) highlightLines.add(line);
+    }
+  }
+  return {title: title || undefined, highlightLines};
+}
+
+/**
+ * 按行包裹高亮与 diff 状态：仅在存在高亮行元数据或语言为 diff 时启用，
+ * 普通代码块保持原有着色结构不变。
+ */
+function decorateCodeLines(md: Md, code: string, language: string, highlighted: string, meta: FenceMeta): string {
+  const isDiff = language === 'diff';
+  if (!isDiff && meta.highlightLines.size === 0) return highlighted;
+  const rawLines = code.replace(/\n$/, '').split('\n');
+  if (isDiff) {
+    return rawLines.map((line) => {
+      let cls = 'lx-code-line';
+      if (line.startsWith('+') && !line.startsWith('+++')) cls += ' lx-diff-add';
+      else if (line.startsWith('-') && !line.startsWith('---')) cls += ' lx-diff-del';
+      return `<span class="${cls}">${md.utils.escapeHtml(line)}</span>`;
+    }).join('\n');
+  }
+  return rawLines.map((line, idx) => {
+    const cls = meta.highlightLines.has(idx + 1) ? 'lx-code-line lx-code-line--highlight' : 'lx-code-line';
+    return `<span class="${cls}">${md.utils.escapeHtml(line)}</span>`;
+  }).join('\n');
+}
+
 function renderFence(md: Md, code: string, info: string, isDark: boolean): string {
   const language = resolveFenceLang(info);
+  const meta = parseFenceMeta(info);
   const highlighted = highlightCodeSync(code, language, isDark);
+  const bodyHtml = decorateCodeLines(md, code, language, highlighted, meta);
   const displayLang = language || info.trim().split(/\s+/)[0] || 'code';
   const copyTitle = t('markdown.copyCode');
   const copyLabel = t('markdown.copy');
-  return `<div class="content-block code-block">` +
-    `<div class="block-toolbar block-toolbar--code">` +
+  const toolbar = `<div class="block-toolbar block-toolbar--code">` +
       `<span class="lang-badge">${md.utils.escapeHtml(displayLang)}</span>` +
       `<button type="button" class="copy-code-btn" data-code="${encodeURIComponent(code)}" title="${md.utils.escapeHtml(copyTitle)}">` +
         `<svg class="copy-icon w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">` +
@@ -63,8 +114,25 @@ function renderFence(md: Md, code: string, info: string, isDark: boolean): strin
         `</svg>` +
         `<span class="copy-text">${md.utils.escapeHtml(copyLabel)}</span>` +
       `</button>` +
-    `</div>` +
-    `<pre><code class="lx-code ${md.utils.escapeHtml(language || 'plaintext')}">${highlighted}</code></pre>` +
+    `</div>`;
+  let headerHtml = '';
+  if (meta.title) {
+    const fileTarget = parseLocalFileLink(meta.title);
+    const titleContent = fileTarget
+      ? `<a class="${LOCAL_FILE_LINK_CLASS} lx-code-title" role="link" tabindex="0"`
+        + ` ${LOCAL_FILE_PATH_ATTR}="${md.utils.escapeHtml(fileTarget.path)}"`
+        + (fileTarget.line ? ` ${LOCAL_FILE_LINE_ATTR}="${fileTarget.line}"` : '')
+        + (fileTarget.endLine ? ` ${LOCAL_FILE_LINE_END_ATTR}="${fileTarget.endLine}"` : '')
+        + ` title="${md.utils.escapeHtml(formatLocalFileLocation(fileTarget))}">`
+        + `${LOCAL_FILE_ICON}${md.utils.escapeHtml(meta.title)}</a>`
+      : `<span class="lx-code-title">${md.utils.escapeHtml(meta.title)}</span>`;
+    headerHtml = `<div class="code-block-header">${titleContent}</div>`;
+  }
+  const hasMetaClass = meta.title ? ' code-block--titled' : '';
+  return `<div class="content-block code-block${hasMetaClass}">` +
+    headerHtml +
+    toolbar +
+    `<pre><code class="lx-code ${md.utils.escapeHtml(language || 'plaintext')}">${bodyHtml}</code></pre>` +
   `</div>`;
 }
 
