@@ -8,7 +8,7 @@ package com.summit.dp.turn.domain.model;
  *
  * @param modelName       受理时业务解析出的模型名
  * @param modelProvider   受理时的提供方名；框架已不再声明 provider，新轮次为空
- * @param reasoningEffort 本轮思考强度档位（{@code off/low/medium/high/xhigh/max}）
+ * @param reasoningEffort 本轮思考强度档位（{@code none/low/medium/high/xhigh/max}）
  */
 public record TurnModelSnapshot(String modelName, String modelProvider, String reasoningEffort) {
 

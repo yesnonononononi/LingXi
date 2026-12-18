@@ -5,7 +5,7 @@ import type {ReasoningEffort} from '../types/chat';
 import {toast} from './useToast';
 
 export const reasoningEffortOptions = [
-  { label: 'Off', value: 'off' },
+  { label: 'None', value: 'none' },
   { label: 'Low', value: 'low' },
   { label: 'Medium', value: 'medium' },
   { label: 'High', value: 'high' },

@@ -98,7 +98,7 @@ public class SessionAutoNamer {
             // 正文留空（实测 finishReason=LENGTH、text=null，名字永远是截断兜底名）。
             // returnThinking/sendThinking 只管「思考内容传不传」，管不了「模型思不思考」。
             TextModelConfig request = modelService.runtimeConfig(bypass.modelId(), settings).toBuilder()
-                    .reasoningEffort(ReasoningEffort.OFF.getValue())
+                    .reasoningEffort(ReasoningEffort.NONE.getValue())
                     .returnThinking(false)
                     .sendThinking(false)
                     .maxTokens(MAX_TOKENS)

@@ -168,7 +168,7 @@ public class AgentServiceImpl implements AgentService {
             return;
         }
         ReasoningEffort parsed = ReasoningEffort.fromValue(raw);
-        throwIf(parsed == null, "思考强度取值不合法: 只支持 off/low/medium/high/xhigh/max，收到 " + raw);
+        throwIf(parsed == null, "思考强度取值不合法: 只支持 none/low/medium/high/xhigh/max，收到 " + raw);
         agent.changeReasoningEffort(parsed);
     }
 
