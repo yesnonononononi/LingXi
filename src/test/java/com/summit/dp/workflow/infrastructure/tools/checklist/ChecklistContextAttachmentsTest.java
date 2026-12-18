@@ -154,7 +154,8 @@ class ChecklistContextAttachmentsTest {
         assertEquals(4, execution.getMessages().size(), "标题变了就追加新通知，绝不改写历史那条");
         String text = execution.getMessages().getLast().text();
         assertTrue(text.contains("修订任务"));
-        assertFalse(text.contains("编译全部模块"), "通知不复制步骤正文");
+        assertTrue(text.contains("stepId " + created.getSteps().getFirst().getStepId()), "通知应带上当前焦点步骤的稳定 stepId");
+        assertFalse(text.contains("验证"), "通知只带当前焦点步骤，不倾倒其余步骤正文");
 
         execution.setMessages(new ArrayList<>(execution.getMessages().subList(0, 2)));
         injector.injectIfNeeded(context(), execution);

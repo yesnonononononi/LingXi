@@ -14,6 +14,9 @@ public final class ChecklistReminderText {
     /** 单条内容的展示上限：内容本身最多 500 字，提醒里只保留开头，避免一行挤占整段上下文。 */
     private static final int CONTENT_PREVIEW = 120;
 
+    /** 焦点步骤的摘要上限：够模型一眼认出当前步即可，避免在每条通知里重复计费。 */
+    private static final int FOCUS_PREVIEW = 40;
+
     private ChecklistReminderText() {
     }
 
@@ -35,7 +38,7 @@ public final class ChecklistReminderText {
             }
             text.append("- 序号 ").append(step.getSeq())
                     .append(" | stepId ").append(step.getStepId())
-                    .append(" | ").append(preview(step.getContent()))
+                    .append(" | ").append(preview(step.getContent(), CONTENT_PREVIEW))
                     .append('\n');
             listed++;
         }
@@ -49,17 +52,41 @@ public final class ChecklistReminderText {
     /**
      * 渲染「清单已更新」通知。
      *
-     * <p>只带标识、版本与未结束步骤数，不复制步骤正文：消息每变一次就追加一条，塞全量正文等于
-     * 把过期快照、长内容重复计费；模型需要正文时用 {@code get_current_checklist} 读权威版本。</p>
+     * <p>不塞全量正文，只带标识、版本、未结束步骤数以及当前焦点步骤的 {@code stepId} 与短摘要：
+     * 让模型无需先调 {@code get_current_checklist} 就能顺手推进，同时避免重复计费。</p>
      */
     public static String renderUpdate(ChecklistVO snapshot) {
-        long unresolved = snapshot.sortedSteps().stream()
-                .filter(step -> "PENDING".equals(step.getStatus()) || "IN_PROGRESS".equals(step.getStatus()))
-                .count();
-        return "执行清单已更新：「" + snapshot.getTitle() + "」（checklistId=" + snapshot.getChecklistId()
-                + "，进度版本=" + snapshot.getProgressVersion() + "），仍有 " + unresolved + " 个步骤未结束。\n"
-                + "需要最新步骤、状态与稳定 stepId 时调用 get_current_checklist；推进后用 update_checklist_step 如实标记。\n"
-                + "这份清单不是审批计划，不产生审批卡片。";
+        long unresolved = countUnresolved(snapshot);
+        StringBuilder text = new StringBuilder();
+        text.append("执行清单已更新：「").append(snapshot.getTitle())
+                .append("」（checklistId=").append(snapshot.getChecklistId())
+                .append("，进度版本=").append(snapshot.getProgressVersion())
+                .append("），仍有 ").append(unresolved).append(" 个步骤未结束。");
+        appendFocus(text, snapshot);
+        text.append("\n推进时可在下一批业务工具调用的同一轮并行调用 update_checklist_step（完成当前步时可传 continueNextStep=true）；")
+                .append("需要完整清单正文时再调用 get_current_checklist。\n")
+                .append("这份清单不是审批计划，不产生审批卡片。");
+        return text.toString();
+    }
+
+    /**
+     * 渲染「静默多轮未更新」的轻量近因提醒。
+     *
+     * <p>带上当前焦点步骤的稳定 {@code stepId}，并提示可与下一批业务工具同轮并行更新，
+     * 避免为了汇报进度额外浪费模型轮次。</p>
+     */
+    public static String renderStaleNudge(ChecklistVO snapshot, int idleRounds) {
+        long unresolved = countUnresolved(snapshot);
+        StringBuilder text = new StringBuilder();
+        text.append("执行清单「").append(snapshot.getTitle())
+                .append("」（checklistId=").append(snapshot.getChecklistId())
+                .append("，进度版本=").append(snapshot.getProgressVersion())
+                .append("）已连续 ").append(idleRounds)
+                .append(" 轮未更新，仍有 ").append(unresolved).append(" 个步骤未结束。");
+        appendFocus(text, snapshot);
+        text.append("\n如已完成某步或切换了工作，请在发起下一批业务工具调用的同一轮并行调用 update_checklist_step")
+                .append("（结束当前步时可传 continueNextStep=true）；若确实仍在当前步则继续执行，勿虚报完成。");
+        return text.toString();
     }
 
     /** 渲染清单上下文注入：让新执行与压缩后的模型拿到清单标识与稳定 stepId。 */
@@ -79,10 +106,39 @@ public final class ChecklistReminderText {
         return text.toString();
     }
 
-    private static String preview(String content) {
+    public static long countUnresolved(ChecklistVO snapshot) {
+        return snapshot.sortedSteps().stream()
+                .filter(step -> "PENDING".equals(step.getStatus()) || "IN_PROGRESS".equals(step.getStatus()))
+                .count();
+    }
+
+    private static void appendFocus(StringBuilder text, ChecklistVO snapshot) {
+        ChecklistVO.StepVO inProgress = null;
+        ChecklistVO.StepVO nextPending = null;
+        for (ChecklistVO.StepVO step : snapshot.sortedSteps()) {
+            if (inProgress == null && "IN_PROGRESS".equals(step.getStatus())) {
+                inProgress = step;
+            } else if (nextPending == null && "PENDING".equals(step.getStatus())) {
+                nextPending = step;
+            }
+            if (inProgress != null && nextPending != null) {
+                break;
+            }
+        }
+        if (inProgress != null) {
+            text.append("\n当前进行中：stepId ").append(inProgress.getStepId())
+                    .append(" | ").append(preview(inProgress.getContent(), FOCUS_PREVIEW));
+        }
+        if (nextPending != null) {
+            text.append("\n下一待处理：stepId ").append(nextPending.getStepId())
+                    .append(" | ").append(preview(nextPending.getContent(), FOCUS_PREVIEW));
+        }
+    }
+
+    private static String preview(String content, int limit) {
         if (content == null) {
             return "";
         }
-        return content.length() <= CONTENT_PREVIEW ? content : content.substring(0, CONTENT_PREVIEW) + "…";
+        return content.length() <= limit ? content : content.substring(0, limit) + "…";
     }
 }

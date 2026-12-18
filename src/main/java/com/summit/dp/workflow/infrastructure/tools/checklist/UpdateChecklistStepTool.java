@@ -27,8 +27,8 @@ import org.springframework.stereotype.Component;
     name = ToolCatalog.UPDATE_CHECKLIST_STEP,
     executor = UpdateChecklistStepTool.class,
     description = """
-        处理步骤前标记 IN_PROGRESS，结束后如实上报 COMPLETED、FAILED 或 SKIPPED，不能为清空清单虚报完成。
-        同一阶段确认多项结果时，立即用 updates 批量上报，可同时显式标记下一步为 IN_PROGRESS。
+        处理步骤前标记 IN_PROGRESS，每完成一步立即在下一批业务工具调用的同一轮并行上报 COMPLETED、FAILED 或 SKIPPED，切勿攒到任务尾声集中结账；不能为清空清单虚报完成。
+        仅在同一轮确实同时确认多项结果时，才用 updates 批量上报，并可同时显式标记下一步为 IN_PROGRESS。
         批量中的步骤必须属于同一清单且不能重复，任一项不合法则整批拒绝。批量回执只返回清单状态与统计。
         可以退回 PENDING 或 IN_PROGRESS，也可以修正终态结果，原 stepId 保持不变。
         已收口清单需显式传入 checklistId；状态变更后仍有未结束步骤时重新激活，会话内不能另有活动清单。
