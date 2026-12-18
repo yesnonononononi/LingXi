@@ -4,7 +4,7 @@ import type {Disposable, PluginCtx} from './contract';
 import {bindHostContext, releaseHostContext} from './host';
 import NewTabCard from './NewTabCard.vue';
 import TerminalLayer from './TerminalLayer.vue';
-import {createTerminal, openTerminal} from './terminals';
+import {createTerminal, dispatchTerminalCommand, openTerminal} from './terminals';
 
 export {createTerminal, openTerminal} from './terminals';
 
@@ -20,7 +20,15 @@ export {createTerminal, openTerminal} from './terminals';
  */
 export function activate(ctx: PluginCtx): Disposable {
   bindHostContext(ctx);
+  const onTerminalCommand = (event: Event): void => {
+    const detail = (event as CustomEvent<{action?: string; command?: string}>).detail;
+    if (!detail || typeof detail.command !== 'string') return;
+    if (detail.action !== 'insert' && detail.action !== 'run') return;
+    dispatchTerminalCommand(ctx, {action: detail.action, command: detail.command});
+  };
+  window.addEventListener('lx:terminal-command', onTerminalCommand);
   const disposables: Disposable[] = [
+    () => window.removeEventListener('lx:terminal-command', onTerminalCommand),
     // xterm 的样式表走运行时注入，不进产物样式表：vendored CSS 全是 `.xterm` 这类裸类名，
     // 放进 dist/index.css 会被产物门禁 C-3 判成「CSS Modules 没生效」
     ctx.styles.add(xtermCss, {key: 'xterm'}),

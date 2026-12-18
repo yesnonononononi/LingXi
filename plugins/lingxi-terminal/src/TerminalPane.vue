@@ -6,7 +6,12 @@ import type {PluginRuntimeApi, RuntimeExitInfo, SpawnResult, TerminalShellInfo} 
 import {SHELL_PREF_KEY, useHostContext} from './host';
 import LxSelect from './lxSelect';
 import {createTerminalMenuActions, resolveTerminalMenuCommands} from './terminalContextMenu';
-import {releaseTerminal} from './terminals';
+import {
+  drainTerminalCommands,
+  registerTerminalWriter,
+  releaseTerminal,
+  unregisterTerminalWriter,
+} from './terminals';
 import {resolveTerminalTheme} from './xtermTheme';
 import {resolveTerminalOptions} from './xtermOptions';
 
@@ -144,6 +149,18 @@ async function connect(): Promise<void> {
     shellLabel.value = result.shellLabel;
     selectedShell.value = result.shell;
     state.value = 'running';
+    registerTerminalWriter(props.tabId, data => {
+      if (!sessionId) return;
+      void props.runtime.request('pty.write', {sessionId, data}).catch(err => {
+        message.value = toMessage(err);
+      });
+      term?.focus();
+    });
+    for (const queued of drainTerminalCommands(props.tabId)) {
+      void props.runtime.request('pty.write', {sessionId, data: queued}).catch(err => {
+        message.value = toMessage(err);
+      });
+    }
     syncSize();
     if (props.active) term.focus();
   } catch (err) {
@@ -161,6 +178,7 @@ async function onShellChange(value: string): Promise<void> {
 }
 
 async function disconnect(): Promise<void> {
+  unregisterTerminalWriter(props.tabId);
   const id = sessionId;
   sessionId = '';
   // 状态必须落回 idle：connect() 见到 running/starting 会直接早退，
