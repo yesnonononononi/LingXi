@@ -1,0 +1,17 @@
+{
+  "name": "@lingxi/qq-bridge",
+  "version": "0.1.0",
+  "description": "QQ（OneBot v11）→ LingXi 远程接入桥：把 QQ 消息翻译成 LingXi 会话指令",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "lx-qq-bridge": "./src/main.mjs"
+  },
+  "scripts": {
+    "start": "node src/main.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

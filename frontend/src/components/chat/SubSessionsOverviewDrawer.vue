@@ -4,6 +4,7 @@ import type {SubSessionVO} from '../../types/chat';
 import {formatClockTime} from '../../utils/format';
 import {useTheme} from '../../composables/useTheme';
 import {t} from '../../i18n';
+import AgentAvatar from '../common/AgentAvatar.vue';
 
 const props = defineProps<{
   isOpen: boolean;
@@ -106,7 +107,7 @@ const emit = defineEmits<{
           </div>
 
           <div
-            v-for="(sub, idx) in subSessions"
+            v-for="sub in subSessions"
             :key="sub.id"
             @click="emit('selectSubSession', sub)"
             :class="[
@@ -118,9 +119,10 @@ const emit = defineEmits<{
           >
             <div class="flex items-start justify-between gap-3">
               <div class="flex items-center gap-2.5 min-w-0">
-                <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-lx-info to-lx-accent flex items-center justify-center text-lx-primary text-xs font-semibold shadow-xs shrink-0">
-                  {{ idx + 1 }}
-                </div>
+                <AgentAvatar
+                  :name="sub.agentName || (sub.agentId ? `Agent #${sub.agentId}` : t('chat.subSessions.fallbackName'))"
+                  :size="32"
+                />
                 <div class="min-w-0">
                   <div class="flex items-center gap-2">
                     <h4 class="font-semibold text-sm truncate group-hover:text-lx-info-hover transition-colors">

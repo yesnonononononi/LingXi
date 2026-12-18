@@ -3,6 +3,7 @@ import {computed, ref, useId} from 'vue';
 import type {SubSessionItem} from './SubAgentSidePanel.vue';
 import type {SubItemStatus} from '../../types/chat';
 import {t} from '../../i18n';
+import AgentAvatar from '../common/AgentAvatar.vue';
 import './taskProgress.css';
 
 /**
@@ -123,6 +124,7 @@ function openMember(id: string | number): void {
               :title="member.task || member.agentName"
               @click="openMember(member.id)"
             >
+              <AgentAvatar :name="member.agentName" :size="18" />
               <span class="task-name">{{ member.agentName }}</span>
               <span class="team-index">#{{ idx + 1 }}</span>
               <span class="task-state">{{ statusLabel(member.status) }}</span>
