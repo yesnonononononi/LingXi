@@ -25,7 +25,7 @@ class AgentSavePayloadTest {
 
     /** 与前端 {@code useAgentsTab.ts} 的 update/add 请求体保持一致。 */
     private static final String FRONTEND_PAYLOAD = """
-            {"id":7,"name":"审稿人","modelId":3,"description":"挑错别字",
+            {"id":7,"name":"审稿人","modelId":3,"followDefaultModel":false,"description":"挑错别字",
              "avatar":"🦀","prompt":"你是一名审稿人","toolList":["read_file"],
              "delegatable":true}
             """;
@@ -45,6 +45,7 @@ class AgentSavePayloadTest {
         assertEquals(7L, command.getId());
         assertEquals("审稿人", command.getName());
         assertEquals(3L, command.getModelId());
+        assertEquals(Boolean.FALSE, command.getFollowDefaultModel(), "followDefaultModel 应随载荷落到命令上");
         assertEquals("🦀", command.getAvatar());
         assertTrue(command.getDelegatable(), "delegatable 应随载荷落到命令上");
     }

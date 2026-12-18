@@ -94,6 +94,7 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                 .id(po.getId())
                 .name(po.getName())
                 .modelId(po.getModelId())
+                .followDefaultModel(resolveFollowDefault(po))
                 .toolList(parseToolList(po.getToolList()))
                 .prompt(po.getPrompt())
                 .description(po.getDescription())
@@ -113,6 +114,7 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                .id(model.getId())
                .name(model.getName())
                .modelId(model.getModelId())
+               .followDefaultModel(model.isFollowDefaultModel())
                .toolList(writeToolList(model.getToolList()))
                .prompt(model.getPrompt())
                .description(model.getDescription())
@@ -124,6 +126,15 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                .createTime(model.getCreateAt())
                .updateTime(model.getUpdateAt())
                .build();
+    }
+
+    /**
+     * 跟随默认位的历史归一：旧记录没有这一位（null），那时「模型留空」就是跟随默认模型，
+     * 所以缺位 + 未绑定模型归一为 true，缺位 + 已绑定模型归一为 false；新记录直接读存值。
+     */
+    private static boolean resolveFollowDefault(AgentPO po) {
+        if (po.getFollowDefaultModel() != null) return po.getFollowDefaultModel();
+        return po.getModelId() == null;
     }
 
     private List<String> parseToolList(String raw) {

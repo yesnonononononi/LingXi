@@ -237,6 +237,7 @@ class CallSubAgentAsyncDelegationTest {
         // 跟随默认模型但设置里没有默认模型：组装阶段即失败。
         AgentVO agentWithoutModel = childAgent();
         agentWithoutModel.setModelId(null);
+        agentWithoutModel.setFollowDefaultModel(true);
         when(agentService.findById(CHILD_AGENT_ID)).thenReturn(Result.success(agentWithoutModel));
         when(teamService.findById(TEAM_ID)).thenReturn(Result.success(team()));
 

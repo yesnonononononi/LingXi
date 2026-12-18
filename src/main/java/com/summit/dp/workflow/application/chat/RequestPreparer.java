@@ -548,6 +548,10 @@ public class RequestPreparer {
      *   <li>连 Agent 都没有的非协作会话：模型用单例设置（user_configs.model_id），
      *       缺失由模型查询自行报错。</li>
      * </ul>
+     *
+     * <p><b>模型的真源是服务端记录，不是请求</b>：{@code command.modelId()} 现在只可能来自定时任务
+     * （任务配置里显式保存的模型），聊天请求已不携带（{@code ChatRequest} 没有这个字段）——
+     * 输入栏选择器的展示回落值不得变成本轮的真实选择。</p>
      */
     private ChatCommand effectiveCommand(ChatCommand command, SettingsView settings,
                                          ResolvedBinding binding, Long effectiveTeamId) {
@@ -562,6 +566,7 @@ public class RequestPreparer {
             // 否则用户选了 Agent 却跑在默认模型上，界面与轮次记录永远对不上。
             modelId = requireAgentPresetModel(agentId, settings);
         } else if (modelId == null && settings != null) {
+            // 走单例设置里的默认模型记录：前端选择器的表现由它反射，但不反过来决定它。
             modelId = settings.modelId();
         }
         if (Objects.equals(agentId, command.agentId()) && Objects.equals(modelId, command.modelId())) {
@@ -584,19 +589,23 @@ public class RequestPreparer {
      * 两种坏形状（Agent 不存在 / 预设已被删除）都直接报错 —— Agent 驱动模式下静默回落单例设置，
      * 等于用另一个模型冒充用户的 Agent 配置。</p>
      *
-     * <p>「未绑定模型」不属坏形状：那是用户有意选的跟随默认模型，取单例设置的默认模型；
-     * 连默认模型都没选则当场报错，让用户知道该去哪配。</p>
+     * <p>「跟随默认模型」是 Agent 上显式勾选的开关（领域字段 {@code followDefaultModel}），
+     * 不是「模型留空」的别名：两者都空是「未配置模型」故障态，当场报错让用户知道该去哪配。</p>
      */
     private Long requireAgentPresetModel(Long agentId, SettingsView settings) {
         AgentVO agent = agentService.findById(agentId).getData();
         if (agent == null) throw new ClientException("未找到指定的 Agent: " + agentId);
-        if (agent.getModelId() == null) {
+        if (Boolean.TRUE.equals(agent.getFollowDefaultModel())) {
             Long fallback = settings == null ? null : settings.modelId();
             if (fallback == null) {
                 throw new ClientException("Agent「" + agent.getName() + "」跟随默认模型，但尚未选择默认模型："
-                        + "请在设置里选择默认模型，或为它绑定一个基座模型");
+                        + "请在设置里选择默认模型，或取消跟随并为其绑定一个基座模型");
             }
             return fallback;
+        }
+        if (agent.getModelId() == null) {
+            throw new ClientException("Agent「" + agent.getName() + "」未配置基座模型："
+                    + "请在「智能体」设置里为它选择基座模型，或勾选「跟随默认模型」");
         }
         try {
             if (modelService.findById(agent.getModelId()).getData() == null) {
@@ -606,10 +615,6 @@ public class RequestPreparer {
             throw presetModelDeleted(agent);
         }
         return agent.getModelId();
-    }
-
-    private static ClientException presetModelDeleted(AgentVO agent) {
-        return new ClientException("Agent「" + agent.getName() + "」绑定的模型已被删除，请重新为其选择基座模型");
     }
 
     /**
@@ -650,6 +655,10 @@ public class RequestPreparer {
 
     /** 本轮的执行身份与生效权限档位（{@link #resolveBinding} 的产出）。 */
     private record ResolvedBinding(Long agentId, AgentPermissionMode permissionMode) {
+    }
+
+    private static ClientException presetModelDeleted(AgentVO agent) {
+        return new ClientException("Agent「" + agent.getName() + "」绑定的模型已被删除，请重新为其选择基座模型");
     }
 
     /**

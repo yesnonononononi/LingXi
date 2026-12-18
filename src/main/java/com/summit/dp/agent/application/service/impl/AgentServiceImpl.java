@@ -91,7 +91,7 @@ public class AgentServiceImpl implements AgentService {
         throwIf(agents.size() != ids.size(), "部分智能体不存在，请刷新列表后重试");
 
         for (Agent agent : agents) {
-            agent.changeModelId(command.getModelId());
+            agent.changeModelBinding(command.getModelId(), false);
         }
         repository.update(agents);
         log.info("批量设置智能体模型: count={}, modelId={}", agents.size(), command.getModelId());
@@ -132,7 +132,7 @@ public class AgentServiceImpl implements AgentService {
     private Agent applyChanges(AgentCommand command, Agent agent) {
         if (command.getDescription() != null) agent.changeDescription(command.getDescription());
         if (command.getName() != null) agent.changeName(command.getName());
-        if (command.getModelId() != null) agent.changeModelId(normalizeModelId(command.getModelId()));
+        applyModelBinding(agent, command);
         if (command.getToolList() != null) agent.changeTools(command.getToolList());
         if (command.getPrompt() != null) agent.changePrompt(command.getPrompt());
         if (command.getAvatar() != null) agent.changeAvatar(command.getAvatar());
@@ -141,9 +141,20 @@ public class AgentServiceImpl implements AgentService {
         return agent;
     }
 
-    /** 基座模型标识归一：{@code null} 与 {@code 0} 都是「跟随默认模型」。 */
-    private static Long normalizeModelId(Long modelId) {
-        return modelId == null || modelId <= 0 ? null : modelId;
+    /**
+     * 基座模型来源三态写入：显式跟随默认模型 / 绑定具体模型 / 不传（不修改）。
+     *
+     * <p>「取消跟随但不给模型」已由 {@code AgentValidator} 挡在入口：跟随位一旦清掉，
+     * 必须有具体模型补位，否则会写出既无模型又不跟随的「未配置」故障态。</p>
+     */
+    private void applyModelBinding(Agent agent, AgentCommand command) {
+        if (Boolean.TRUE.equals(command.getFollowDefaultModel())) {
+            agent.changeModelBinding(null, true);
+            return;
+        }
+        if (command.getModelId() != null) {
+            agent.changeModelBinding(command.getModelId(), false);
+        }
     }
 
     /**
@@ -175,10 +186,12 @@ public class AgentServiceImpl implements AgentService {
     }
 
     private Agent toModel(AgentCommand command) {
+        boolean followDefaultModel = Boolean.TRUE.equals(command.getFollowDefaultModel());
         Agent model = Agent.builder()
                 .id(command.getId())
                 .name(command.getName())
-                .modelId(normalizeModelId(command.getModelId()))
+                .modelId(followDefaultModel ? null : command.getModelId())
+                .followDefaultModel(followDefaultModel)
                 .toolList(command.getToolList())
                 .prompt(command.getPrompt())
                 .description(command.getDescription())

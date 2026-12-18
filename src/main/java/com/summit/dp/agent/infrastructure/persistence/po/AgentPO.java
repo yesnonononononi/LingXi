@@ -21,6 +21,13 @@ public class AgentPO {
     private Long id;
     private String name;
     private Long modelId;
+    /**
+     * 是否显式跟随默认模型。
+     *
+     * <p>历史记录没有这一位（null）：那时空模型就是跟随默认模型，读取时按 {@code modelId == null}
+     * 归一为 true；新写入一律落明确布尔值。</p>
+     */
+    private Boolean followDefaultModel;
     /** 工具清单 JSON 字符串，如 ["read_file","write_file"] */
     private String toolList;
     /** 系统提示词全文 */

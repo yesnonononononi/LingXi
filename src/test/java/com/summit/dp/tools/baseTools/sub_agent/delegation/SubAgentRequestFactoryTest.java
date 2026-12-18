@@ -547,6 +547,7 @@ class SubAgentRequestFactoryTest {
     void missingDefaultModelFailsFast() {
         AgentVO member = agent(6L, "架构师", "你是架构师");
         member.setModelId(null);
+        member.setFollowDefaultModel(true);
 
         com.summit.dp.shared.exception.ClientException error =
                 org.junit.jupiter.api.Assertions.assertThrows(com.summit.dp.shared.exception.ClientException.class,
@@ -581,6 +582,7 @@ class SubAgentRequestFactoryTest {
                 .thenReturn(new RuntimeModel(TextModelConfig.builder().modelName("child-model").build(), false));
         AgentVO member = agent(6L, "浏览器操控", "操控内置浏览器");
         member.setModelId(null);
+        member.setFollowDefaultModel(true);
         member.setReasoningEffort("low");
 
         build(childFactory(runtime), member, buildTeam(member), parentToolExecution(), List.of());

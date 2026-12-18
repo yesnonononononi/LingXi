@@ -203,18 +203,44 @@ class AgentServiceTest {
     }
 
     @Test
-    @DisplayName("更新：modelId 为 0 归一为跟随默认模型（前端勾选「跟随默认模型」）")
-    void updateTreatsZeroModelIdAsFollowDefault() {
+    @DisplayName("更新：勾选跟随默认模型时清掉已绑定的模型，不把空模型当成跟随")
+    void updateFollowDefaultModelClearsBoundModel() {
         stubValidDependencies();
         Agent existing = Agent.builder().id(1L).name("旧名").modelId(9L).prompt("旧词").build();
         when(repository.findById(1L)).thenReturn(Optional.of(existing));
 
         AgentCommand command = new AgentCommand();
         command.setId(1L);
-        command.setModelId(0L);
+        command.setFollowDefaultModel(true);
         service.update(command);
 
-        assertNull(existing.getModelId(), "0 是「跟随默认模型」的线上写法，不得当成真的绑定到模型 0");
+        assertTrue(existing.isFollowDefaultModel(), "显式勾选跟随默认模型必须落位");
+        assertNull(existing.getModelId(), "跟随默认模型与绑定具体模型互斥");
+    }
+
+    @Test
+    @DisplayName("更新：取消跟随却不给模型拒成业务错误，不得写出未配置态")
+    void updateRejectsFollowFalseWithoutModel() {
+        stubValidDependencies();
+        AgentCommand command = new AgentCommand();
+        command.setId(1L);
+        command.setFollowDefaultModel(false);
+
+        ClientException error = assertThrows(ClientException.class, () -> service.update(command));
+        assertEquals(Agent.MODEL_REQUIRED_MESSAGE, error.getMessage());
+        verify(repository, never()).updateById(any());
+    }
+
+    @Test
+    @DisplayName("新增：既未绑定模型也没勾选跟随默认模型一律拒掉")
+    void addRejectsMissingModelBinding() {
+        stubValidDependencies();
+        AgentCommand command = validCreate();
+        command.setModelId(null);
+
+        ClientException error = assertThrows(ClientException.class, () -> service.add(command));
+        assertEquals(Agent.MODEL_REQUIRED_MESSAGE, error.getMessage());
+        verify(repository, never()).save(any());
     }
 
     private AgentCommand effortCommand(String effort) {

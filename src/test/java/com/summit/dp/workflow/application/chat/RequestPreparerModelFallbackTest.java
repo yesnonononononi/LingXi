@@ -51,13 +51,17 @@ import static org.mockito.Mockito.*;
  *   <li>协作模式（团队会话）：<b>强制指挥者预设</b>（agent 驱动），显式 modelId 不参与 ——
  *       否则指挥者的预设模型在协作链路上没有任何消费点（成员子执行各用各的预设、
  *       指挥者不能委派给自己），字段悬空误导用户；</li>
- *   <li>单 Agent 直聊：显式 modelId 可覆盖 Agent 预设；未带时用 Agent 预设；</li>
- *   <li>Agent 驱动的预设是硬约束：Agent 不存在、预设已被删除都直接报错（ClientException）；
+ *   <li>单 Agent 直聊：没声明模型就按 Agent 记录；Agent 驱动的预设是硬约束：Agent 不存在、
+ *       预设已被删除都直接报错（ClientException）；
  *       agent.model_id 没有外键，删除模型不会级联清空引用，「预设指向已删除模型」必须显式拦截。
- *       未绑定模型的 Agent 是用户有意选的「跟随默认模型」，取 user_configs 绑定的默认模型，
- *       连它都没选才报错；</li>
- *   <li>没指定 Agent 的非协作会话：模型用 user_configs 绑定值（单例默认 Agent 只决定人设，不决定模型）。</li>
+ *       只有显式勾选「跟随默认模型」的 Agent 才取 user_configs 绑定的默认模型，连它都没选才报错；
+ *       既未绑定模型也没勾选的「未配置模型」故障态同样当场报错，不静默回落；</li>
+ *   <li>没指定 Agent 的非协作会话：模型先看 {@code user_configs.agent_id} 记录的 Agent
+ *       （输入栏选中后一直生效），连 Agent 都没有才用 user_configs 绑定值。</li>
  * </ul>
+ *
+ * <p><b>模型的真源是服务端记录</b>：{@code command.modelId()} 只可能来自定时任务那类服务端记录，
+ * 聊天请求已不携带它（见 {@code ChatRequest}）。</p>
  */
 class RequestPreparerModelFallbackTest {
 
@@ -135,6 +139,12 @@ class RequestPreparerModelFallbackTest {
         return new ChatCommand("你好", SESSION_ID, modelId, null, null, agentId, SubmitMode.AUTO, null, null);
     }
 
+    /** 会话行的执行体：执行身份的唯一来源（请求不再携带 agentId）。 */
+    private void stubSessionAgent(Long agentId) {
+        when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(
+                SessionVO.builder().id(SESSION_ID).executorAgentId(agentId).build()));
+    }
+
     @Test
     void rootVisionSurvivesAdmissionCopiesAndReachesTheToolGate() {
         TextModelConfig connection = TextModelConfig.builder().modelName("arbitrary-model").build();
@@ -186,17 +196,37 @@ class RequestPreparerModelFallbackTest {
         }
     }
 
-    private void stubAgent(Long agentId, Long presetModelId) {
+    private void stubAgent(AgentVO agent) {
+        when(agentService.findById(agent.getId())).thenReturn(Result.success(agent));
+        // 预设模型存在性校验走 modelService.findById，有绑定时必须桩成「存在」，
+        // 否则该桩缺省会返回 null，测试就变成在测 NPE 而不是在测规则
+        if (agent.getModelId() != null) {
+            when(modelService.findById(agent.getModelId()))
+                    .thenReturn(Result.success(com.summit.dp.model.application.vo.ModelConfigVO.builder().build()));
+        }
+    }
+
+    private static AgentVO agent(Long agentId, Long presetModelId, boolean followDefaultModel) {
         AgentVO agent = new AgentVO();
         agent.setId(agentId);
         agent.setModelId(presetModelId);
-        when(agentService.findById(agentId)).thenReturn(Result.success(agent));
-        // 预设模型存在性校验走 modelService.findById，有绑定时必须桩成「存在」，
-        // 否则该桩缺省会返回 null，测试就变成在测 NPE 而不是在测规则
-        if (presetModelId != null) {
-            when(modelService.findById(presetModelId))
-                    .thenReturn(Result.success(com.summit.dp.model.application.vo.ModelConfigVO.builder().build()));
-        }
+        agent.setFollowDefaultModel(followDefaultModel);
+        return agent;
+    }
+
+    /** 绑定具体模型的 Agent。 */
+    private void stubBoundAgent(Long agentId, Long presetModelId) {
+        stubAgent(agent(agentId, presetModelId, false));
+    }
+
+    /** 显式勾选「跟随默认模型」的 Agent。 */
+    private void stubFollowingAgent(Long agentId) {
+        stubAgent(agent(agentId, null, true));
+    }
+
+    /** 既未绑定模型也没勾选跟随的「未配置模型」 Agent。 */
+    private void stubUnconfiguredAgent(Long agentId) {
+        stubAgent(agent(agentId, null, false));
     }
 
     @Test
@@ -206,7 +236,7 @@ class RequestPreparerModelFallbackTest {
                 SessionVO.builder().id(SESSION_ID).teamId(TEAM_ID).build()));
         when(teamService.findById(TEAM_ID)).thenReturn(Result.success(
                 TeamVO.builder().id(TEAM_ID).commanderAgentId(AGENT_ID).build()));
-        stubAgent(AGENT_ID, AGENT_MODEL_ID);
+        stubBoundAgent(AGENT_ID, AGENT_MODEL_ID);
 
         // 未带 modelId 与显式带 modelId 两种请求，根轮次都必须是指挥者预设
         RuntimeContext withoutExplicit = preparer.prepare(command(null, null));
@@ -224,7 +254,7 @@ class RequestPreparerModelFallbackTest {
                 SessionVO.builder().id(SESSION_ID).teamId(TEAM_ID).build()));
         when(teamService.findById(TEAM_ID)).thenReturn(Result.success(
                 TeamVO.builder().id(TEAM_ID).commanderAgentId(AGENT_ID).build()));
-        stubAgent(AGENT_ID, AGENT_MODEL_ID);
+        stubBoundAgent(AGENT_ID, AGENT_MODEL_ID);
         // 模型表里已经没有 9 号：findById 返回空数据
         when(modelService.findById(AGENT_MODEL_ID)).thenReturn(Result.success(null));
 
@@ -234,13 +264,13 @@ class RequestPreparerModelFallbackTest {
     }
 
     @Test
-    @DisplayName("协作模式指挥者未绑定模型：跟随默认模型，取 user_configs 绑定的那个")
-    void commanderWithoutPresetModelFollowsTheDefault() {
+    @DisplayName("协作模式指挥者显式跟随默认模型：取 user_configs 绑定的那个")
+    void commanderFollowingDefaultModelUsesTheDefault() {
         when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(
                 SessionVO.builder().id(SESSION_ID).teamId(TEAM_ID).build()));
         when(teamService.findById(TEAM_ID)).thenReturn(Result.success(
                 TeamVO.builder().id(TEAM_ID).commanderAgentId(AGENT_ID).build()));
-        stubAgent(AGENT_ID, null);
+        stubFollowingAgent(AGENT_ID);
 
         RuntimeContext context = preparer.prepare(command(null, null));
 
@@ -248,13 +278,27 @@ class RequestPreparerModelFallbackTest {
     }
 
     @Test
-    @DisplayName("指挥者跟随默认模型但设置里没有默认模型：就地报出可执行的错误")
-    void commanderWithoutPresetModelAndNoDefaultFails() {
+    @DisplayName("协作模式指挥者既未绑定模型也没勾选跟随：当场报未配置，不拿默认模型冒充")
+    void commanderUnconfiguredModelFails() {
         when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(
                 SessionVO.builder().id(SESSION_ID).teamId(TEAM_ID).build()));
         when(teamService.findById(TEAM_ID)).thenReturn(Result.success(
                 TeamVO.builder().id(TEAM_ID).commanderAgentId(AGENT_ID).build()));
-        stubAgent(AGENT_ID, null);
+        stubUnconfiguredAgent(AGENT_ID);
+
+        ClientException error = assertThrows(ClientException.class,
+                () -> preparer.prepare(command(null, null)));
+        assertTrue(error.getMessage().contains("未配置基座模型"), error.getMessage());
+    }
+
+    @Test
+    @DisplayName("指挥者跟随默认模型但设置里没有默认模型：就地报出可执行的错误")
+    void commanderFollowingDefaultModelWithoutDefaultFails() {
+        when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(
+                SessionVO.builder().id(SESSION_ID).teamId(TEAM_ID).build()));
+        when(teamService.findById(TEAM_ID)).thenReturn(Result.success(
+                TeamVO.builder().id(TEAM_ID).commanderAgentId(AGENT_ID).build()));
+        stubFollowingAgent(AGENT_ID);
         when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder().teamSize(10).build()));
 
         ClientException error = assertThrows(ClientException.class,
@@ -263,24 +307,51 @@ class RequestPreparerModelFallbackTest {
     }
 
     @Test
-    @DisplayName("没选 Agent + 单例绑了默认 Agent：模型仍用 user_configs 绑定值，不吃默认 Agent 预设")
-    void defaultAgentPresetDoesNotHijackSettingsModel() {
+    @DisplayName("会话绑定了执行 Agent：模型跟着该 Agent 记录走")
+    void recordedAgentDrivesItsPresetModel() {
         when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
                 .modelId(SETTINGS_MODEL_ID).teamSize(10).build()));
-        stubAgent(AGENT_ID, AGENT_MODEL_ID);
+        stubSessionAgent(AGENT_ID);
+        stubBoundAgent(AGENT_ID, AGENT_MODEL_ID);
 
         RuntimeContext context = preparer.prepare(command(null, null));
 
-        assertEquals("model-" + SETTINGS_MODEL_ID, context.modelConfig().getModelName());
-        verify(modelService, never()).resolveRuntimeConfig(eq(AGENT_MODEL_ID), any());
+        assertEquals("model-" + AGENT_MODEL_ID, context.modelConfig().getModelName());
+        assertEquals(AGENT_MODEL_ID, context.executionContext().modelConfigId());
+        assertEquals(AGENT_ID, context.agentId());
+        verify(modelService, never()).resolveRuntimeConfig(eq(SETTINGS_MODEL_ID), any());
+    }
+
+    @Test
+    @DisplayName("会话绑定的 Agent 未配置模型：当场报未配置，不拿默认模型冒充")
+    void recordedAgentWithoutModelFails() {
+        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
+                .modelId(SETTINGS_MODEL_ID).teamSize(10).build()));
+        stubSessionAgent(AGENT_ID);
+        stubUnconfiguredAgent(AGENT_ID);
+
+        ClientException error = assertThrows(ClientException.class,
+                () -> preparer.prepare(command(null, null)));
+        assertTrue(error.getMessage().contains("未配置基座模型"), error.getMessage());
+    }
+
+    @Test
+    @DisplayName("user_configs 既无 Agent 也无模型：模型查询自行报错")
+    void neitherAgentNorModelFails() {
+        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder().teamSize(10).build()));
+
+        ClientException error = assertThrows(ClientException.class,
+                () -> preparer.prepare(command(null, null)));
+        assertTrue(error.getMessage().contains("未配置可用的模型连接"), error.getMessage());
     }
 
     @Test
     @DisplayName("单 Agent 直聊：模型用 Agent 表预设值，优先于 user_configs 绑定值")
     void explicitAgentUsesItsPresetModel() {
-        stubAgent(AGENT_ID, AGENT_MODEL_ID);
+        stubSessionAgent(AGENT_ID);
+        stubBoundAgent(AGENT_ID, AGENT_MODEL_ID);
 
-        RuntimeContext context = preparer.prepare(command(null, AGENT_ID));
+        RuntimeContext context = preparer.prepare(command(null, null));
 
         assertEquals("model-" + AGENT_MODEL_ID, context.modelConfig().getModelName());
         assertEquals(AGENT_MODEL_ID, context.executionContext().modelConfigId());
@@ -288,33 +359,47 @@ class RequestPreparerModelFallbackTest {
     }
 
     @Test
-    @DisplayName("显式选了 Agent 但未绑定模型：跟随默认模型")
-    void explicitAgentWithoutPresetModelFollowsTheDefault() {
-        stubAgent(AGENT_ID, null);
+    @DisplayName("显式选了 Agent 且它显式跟随默认模型：取 user_configs 绑定值")
+    void explicitAgentFollowingDefaultModelUsesTheDefault() {
+        stubSessionAgent(AGENT_ID);
+        stubFollowingAgent(AGENT_ID);
 
-        RuntimeContext context = preparer.prepare(command(null, AGENT_ID));
+        RuntimeContext context = preparer.prepare(command(null, null));
 
         assertEquals("model-" + SETTINGS_MODEL_ID, context.modelConfig().getModelName());
         assertEquals(SETTINGS_MODEL_ID, context.executionContext().modelConfigId());
     }
 
     @Test
+    @DisplayName("显式选了 Agent 但既未绑定模型也没勾选跟随：当场报未配置")
+    void explicitAgentUnconfiguredModelFails() {
+        stubSessionAgent(AGENT_ID);
+        stubUnconfiguredAgent(AGENT_ID);
+
+        ClientException error = assertThrows(ClientException.class,
+                () -> preparer.prepare(command(null, null)));
+        assertTrue(error.getMessage().contains("未配置基座模型"), error.getMessage());
+    }
+
+    @Test
     @DisplayName("单 Agent 直聊的预设模型已被删除（模型服务抛未找到）：直接报错，不静默回落")
     void explicitAgentPresetModelDeletedFails() {
-        stubAgent(AGENT_ID, AGENT_MODEL_ID);
+        stubSessionAgent(AGENT_ID);
+        stubBoundAgent(AGENT_ID, AGENT_MODEL_ID);
         when(modelService.findById(AGENT_MODEL_ID)).thenThrow(new ModelNoFoundException());
 
         ClientException error = assertThrows(ClientException.class,
-                () -> preparer.prepare(command(null, AGENT_ID)));
+                () -> preparer.prepare(command(null, null)));
         assertTrue(error.getMessage().contains("已被删除"));
     }
 
     @Test
-    @DisplayName("单 Agent 直聊：显式 modelId 最高优先，Agent 预设也不得覆盖")
-    void explicitModelWinsOverAgentPreset() {
-        stubAgent(AGENT_ID, AGENT_MODEL_ID);
+    @DisplayName("服务端记录声明了模型（定时任务）：它最高优先，Agent 预设也不得覆盖")
+    void declaredModelWinsOverAgentPreset() {
+        stubSessionAgent(AGENT_ID);
+        stubBoundAgent(AGENT_ID, AGENT_MODEL_ID);
 
-        RuntimeContext context = preparer.prepare(command(SETTINGS_MODEL_ID, AGENT_ID));
+        RuntimeContext context = preparer.prepare(command(SETTINGS_MODEL_ID, null));
 
         assertEquals("model-" + SETTINGS_MODEL_ID, context.modelConfig().getModelName());
         verify(modelService).resolveRuntimeConfig(eq(SETTINGS_MODEL_ID), any());

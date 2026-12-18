@@ -27,12 +27,21 @@ public class Agent {
     public static final int TOOL_MAX_SIZE = 30;
     /** 状态：正常 */
     public static final int STATUS_ENABLED = 1;
+    /** 基座模型来源未选定时的一口径拒绝文案：绑定具体模型与显式跟随默认模型二选一。 */
+    public static final String MODEL_REQUIRED_MESSAGE = "请为智能体选择基座模型，或勾选「跟随默认模型」";
 
     private final Long id;
     private final Long uid;
     private String name;
-    /** 基座模型；{@code null} 表示跟随当前默认模型（设置里选中的模型）。 */
+    /** 绑定具体基座模型；与 {@link #followDefaultModel} 互斥，都为空的「未配置模型」态只在历史数据里可能出现。 */
     private Long modelId;
+    /**
+     * 是否显式跟随默认模型（设置里选中的模型）。
+     *
+     * <p>只有显式标记为真才读单例默认模型；模型留空<b>不等于</b>跟随 —— 那只是「未配置模型」，
+     * 解析时明确报错，不静默回落。</p>
+     */
+    private boolean followDefaultModel;
     private List<String> toolList;
     private String prompt;
     private String description;
@@ -68,9 +77,23 @@ public class Agent {
         update();
     }
 
-    /** 基座模型：传 {@code null} 表示跟随默认模型（不再是「必须绑定」，由解析方回落默认）。 */
-    public void changeModelId(Long modelId) {
+    /**
+     * 写入基座模型来源：两个方向互斥，写完不留「既跟随又绑定」的混合态。
+     *
+     * @param modelId           具体模型；{@code followDefaultModel} 为真时忽略
+     * @param followDefaultModel 为真则清掉已绑定的模型，运行期读单例设置的默认模型；
+     *                           为假则必须给出具体模型，否则拒成业务错误
+     */
+    public void changeModelBinding(Long modelId, boolean followDefaultModel) {
+        if (followDefaultModel) {
+            this.modelId = null;
+            this.followDefaultModel = true;
+            update();
+            return;
+        }
+        if (modelId == null || modelId <= 0) throw new ClientException(MODEL_REQUIRED_MESSAGE);
         this.modelId = modelId;
+        this.followDefaultModel = false;
         update();
     }
 

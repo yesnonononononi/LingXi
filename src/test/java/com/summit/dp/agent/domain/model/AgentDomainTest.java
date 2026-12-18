@@ -44,13 +44,20 @@ class AgentDomainTest {
     }
 
     @Test
-    @DisplayName("模型标识可清空：null 表示跟随默认模型")
-    void clearsModelIdToFollowTheDefault() {
+    @DisplayName("模型绑定三态：跟随默认清掉已绑定模型，取消跟随必须有具体模型")
+    void changesModelBinding() {
         Agent agent = agent();
-        agent.changeModelId(9L);
-        agent.changeModelId(null);
+        agent.changeModelBinding(9L, false);
+        assertEquals(9L, agent.getModelId());
+        assertFalse(agent.isFollowDefaultModel(), "绑定具体模型即取消跟随位");
 
-        assertNull(agent.getModelId(), "未绑定模型就是「跟随默认模型」态");
+        agent.changeModelBinding(null, true);
+        assertNull(agent.getModelId(), "跟随默认模型与绑定具体模型互斥");
+        assertTrue(agent.isFollowDefaultModel());
+
+        ClientException error = assertThrows(ClientException.class, () -> agent.changeModelBinding(null, false));
+        assertEquals(Agent.MODEL_REQUIRED_MESSAGE, error.getMessage());
+        assertTrue(agent.isFollowDefaultModel(), "被拒的写入不得改动已存值");
     }
 
     @Test

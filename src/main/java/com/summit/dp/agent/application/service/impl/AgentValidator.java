@@ -42,7 +42,7 @@ public class AgentValidator {
         String promptError = checkPrompt(command.getPrompt());
         if (promptError != null) return promptError;
 
-        String modelError = checkModel(command.getModelId());
+        String modelError = checkModelBinding(command);
         if (modelError != null) return modelError;
 
         return checkTools(command.getToolList());
@@ -69,7 +69,11 @@ public class AgentValidator {
             String promptError = checkPrompt(command.getPrompt());
             if (promptError != null) return promptError;
         }
-        if (command.getModelId() != null) {
+        if (Boolean.FALSE.equals(command.getFollowDefaultModel()) && command.getModelId() == null) {
+            // 取消跟随却不给模型：清掉跟随位会留下既无模型又不跟随的故障态。
+            return Agent.MODEL_REQUIRED_MESSAGE;
+        }
+        if (!Boolean.TRUE.equals(command.getFollowDefaultModel()) && command.getModelId() != null) {
             String modelError = checkModel(command.getModelId());
             if (modelError != null) return modelError;
         }
@@ -117,9 +121,15 @@ public class AgentValidator {
         return checkModel(command.getModelId());
     }
 
-    /** 模型可以不绑定：空（或 0）表示跟随当前默认模型；绑了就必须是已注册的文本模型 */
+    /** 新增的模型来源：显式跟随默认模型，或绑定一个已注册的文本模型，二选一。 */
+    private String checkModelBinding(AgentCommand command) {
+        if (Boolean.TRUE.equals(command.getFollowDefaultModel())) return null;
+        return checkModel(command.getModelId());
+    }
+
+    /** 绑定具体模型：必须给出且必须是已注册的文本模型；跟随默认模型只能靠显式开关，不靠留空。 */
     private String checkModel(Long modelId) {
-        if (modelId == null || modelId <= 0) return null;
+        if (modelId == null || modelId <= 0) return Agent.MODEL_REQUIRED_MESSAGE;
         try {
             ModelConfigVO model = modelService.findById(modelId).getData();
             if (model == null) return "指定的模型不存在: " + modelId;

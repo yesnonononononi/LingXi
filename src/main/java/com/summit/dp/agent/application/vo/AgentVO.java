@@ -8,6 +8,8 @@ import java.util.List;
 @Data
 public class AgentVO {
     private Long modelId;
+    /** 是否显式跟随默认模型；模型留空且这一位不为真 = 「未配置模型」故障态 */
+    private Boolean followDefaultModel;
     private Long id;
     private String name;
     private String description;

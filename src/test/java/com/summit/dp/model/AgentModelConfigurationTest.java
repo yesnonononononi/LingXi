@@ -95,10 +95,11 @@ class AgentModelConfigurationTest {
         SettingsView selected = SettingsView.builder().modelId(99L).teamSize(10).build();
         AgentVO followDefault = agent(7L, null);
         followDefault.setModelId(null);
+        followDefault.setFollowDefaultModel(true);
         when(agents.findById(7L)).thenReturn(Result.success(followDefault));
 
         assertEquals(99L, (Long) ReflectionTestUtils.invokeMethod(root, "requireAgentPresetModel", 7L, selected),
-                "未绑定模型 = 跟随默认模型，取设置里选中的那个");
+                "显式勾选跟随默认模型时取设置里选中的那个");
     }
 
     @Test
@@ -107,11 +108,26 @@ class AgentModelConfigurationTest {
         SettingsView noDefault = SettingsView.builder().teamSize(10).build();
         AgentVO followDefault = agent(7L, null);
         followDefault.setModelId(null);
+        followDefault.setFollowDefaultModel(true);
         when(agents.findById(7L)).thenReturn(Result.success(followDefault));
 
         ClientException error = assertThrows(ClientException.class,
                 () -> ReflectionTestUtils.invokeMethod(root, "requireAgentPresetModel", 7L, noDefault));
         assertTrue(error.getMessage().contains("默认模型"), "缺默认模型时要说清缺什么：" + error.getMessage());
+    }
+
+    @Test
+    void agentWithoutModelAndWithoutFollowDefaultFailsInsteadOfFallingBack() {
+        RequestPreparer root = rootPreparer();
+        SettingsView selected = SettingsView.builder().modelId(99L).teamSize(10).build();
+        AgentVO unconfigured = agent(7L, null);
+        unconfigured.setModelId(null);
+        when(agents.findById(7L)).thenReturn(Result.success(unconfigured));
+
+        ClientException error = assertThrows(ClientException.class,
+                () -> ReflectionTestUtils.invokeMethod(root, "requireAgentPresetModel", 7L, selected));
+        assertTrue(error.getMessage().contains("未配置基座模型"),
+                "未绑定模型且未勾选跟随不得静默回落默认模型：" + error.getMessage());
     }
 
     private static AgentVO agent(Long id, String reasoningEffort) {

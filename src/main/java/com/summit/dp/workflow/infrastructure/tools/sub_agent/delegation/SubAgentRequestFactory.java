@@ -261,13 +261,17 @@ public class SubAgentRequestFactory {
     private ResolvedChildModel resolveChildModel(AgentVO subAgent) {
         SettingsView settings = settingsProvider.current().orElse(null);
         Long childModelId = subAgent == null ? null : subAgent.getModelId();
-        if (childModelId == null) {
-            // 未绑定模型 = 跟随当前默认模型；连默认模型都没选才真的无从起步。
+        if (subAgent != null && Boolean.TRUE.equals(subAgent.getFollowDefaultModel())) {
+            // 显式跟随默认模型 = 取当前默认模型；连默认模型都没选才真的无从起步。
             childModelId = settings == null ? null : settings.modelId();
             if (childModelId == null) {
-                throw new ClientException("子 Agent「" + (subAgent == null ? "" : subAgent.getName())
-                        + "」跟随默认模型，但尚未选择默认模型：请在设置里选择默认模型，或为它绑定一个基座模型");
+                throw new ClientException("子 Agent「" + subAgent.getName()
+                        + "」跟随默认模型，但尚未选择默认模型：请在设置里选择默认模型，或取消跟随并为其绑定一个基座模型");
             }
+        } else if (childModelId == null) {
+            // 既未绑定模型也没勾选跟随：未配置故障态，不静默回落默认模型。
+            throw new ClientException("子 Agent「" + (subAgent == null ? "" : subAgent.getName())
+                    + "」未配置基座模型：请在「智能体」设置里为它选择基座模型，或勾选「跟随默认模型」");
         }
         try {
             RuntimeModel model = modelService.resolveRuntimeConfig(childModelId, settings);

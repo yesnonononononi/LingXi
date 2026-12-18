@@ -9,8 +9,15 @@ import java.util.List;
 public class AgentCommand {
     private Long id;
     private String name;
-    /** 基座模型；{@code null}/{@code 0} 视为「跟随默认模型」，更新时 {@code null} 仍表示不修改。 */
+    /** 绑定的基座模型；与 {@code followDefaultModel} 互斥。更新时 {@code null} 表示不修改。 */
     private Long modelId;
+    /**
+     * 显式跟随默认模型。
+     *
+     * <p>三态：{@code true} = 切到跟随（清掉已绑定模型）；{@code false} = 不跟随，必须同时给出 {@code modelId}；
+     * {@code null} = 不修改这一位（仅当同时给了 {@code modelId} 时当作绑定具体模型）。</p>
+     */
+    private Boolean followDefaultModel;
     private List<String> toolList;
     private String prompt;
     private String description;

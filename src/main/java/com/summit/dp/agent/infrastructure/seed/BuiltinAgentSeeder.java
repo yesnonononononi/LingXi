@@ -49,8 +49,9 @@ public class BuiltinAgentSeeder implements ApplicationRunner {
                 .description(definition.description())
                 .prompt(definition.prompt())
                 .toolList(new ArrayList<>(definition.toolList()))
-                // 模型留空 = 跟随当前默认模型：出厂时不可能知道用户的模型预设。
+                // 出厂即显式跟随默认模型：出厂时不可能知道用户的模型预设。
                 .modelId(null)
+                .followDefaultModel(true)
                 .reasoningEffort(definition.reasoningEffort())
                 // 通用子代理：进可委派目录，受全局「通用子代理委派模式」开关控制。
                 .delegatable(true)
