@@ -47,7 +47,7 @@ class PendingTaskDispatcherTest {
             new PendingTaskService(rows, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events,
                     ChatDocumentResolverFixtures.resolver(files,
                             new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
-                    files);
+                    files, sessions);
     private final PendingTaskDispatcher dispatcher = new PendingTaskDispatcher(service,
             new PendingTaskAdmission(chatExecutor, rows, registry, events),
             requestPreparer, chatExecutor, registry, executionStates, sessions,

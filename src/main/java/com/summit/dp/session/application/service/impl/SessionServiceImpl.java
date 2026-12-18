@@ -14,6 +14,7 @@ import com.summit.dp.session.application.service.SessionMessageQueryService;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.application.service.TurnViewService;
 import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.model.SessionExecutionBinding;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionNameRules;
 import com.summit.dp.session.domain.model.SessionSource;
@@ -30,6 +31,8 @@ import com.summit.dp.turn.application.convert.ChatTurnConverter;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.application.vo.ChatTurnVO;
 import com.summit.dp.turn.domain.model.ChatTurn;
+import com.summit.dp.turn.domain.model.SubmitMode;
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workspace.application.service.WorkspaceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -74,10 +77,12 @@ public class SessionServiceImpl implements SessionService {
         Map<Long, List<ExecutionStatus>> states = executionQueryService.latestStatesBySession(
                 sessions.stream().map(Session::getId).toList());
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(sessions);
+        Map<Long, String> agentNames = resolveAgentNames(sessions);
 
         return Result.success(sessions.stream()
                 .map(session -> toVO(session, new SessionViewContext(
-                        states.get(session.getId()), null, null,
+                        states.get(session.getId()), null,
+                        agentNames.get(session.getAgentId()), agentNames.get(session.getExecutorAgentId()),
                         pinned.getOrDefault(session.getId(), false))))
                 .toList());
     }
@@ -91,10 +96,13 @@ public class SessionServiceImpl implements SessionService {
      * 冲突只回滚它自己那一笔。</p>
      */
     @Override
-    public Result<SessionVO> ensureDraft(String input, Long workspaceId, Long teamId) {
+    public Result<SessionVO> ensureDraft(String input, Long workspaceId, SessionExecutionBinding binding) {
         // 工作空间由 findById 校验存在性；不存在直接抛「工作空间不存在」，
         // 不会出现「用无效 workspaceId 建会话」的悬挂绑定。
         if (workspaceId != null) workspaceService.findById(workspaceId);
+        SessionExecutionBinding initial = binding == null ? SessionExecutionBinding.empty() : binding;
+        if (initial.teamId() != null) requireTeam(initial.teamId());
+        if (initial.executorAgentId() != null) requireAgent(initial.executorAgentId());
 
         String draftKey = draftKeyFor(workspaceId);
         Optional<Long> existing = sessionRepository.findIdByDraftKey(draftKey);
@@ -108,8 +116,10 @@ public class SessionServiceImpl implements SessionService {
                 .nameAuto(true)
                 .draftKey(draftKey)
                 .workspaceId(workspaceId)
-                // 首轮团队绑定；null=非团队会话。此后可经 bindTeam 换绑。
-                .teamId(teamId)
+                // 执行绑定初值：不传即「非团队 + 无 Agent + 默认档位」（见 SessionExecutionBinding#empty）。
+                .teamId(initial.teamId())
+                .executorAgentId(initial.executorAgentId())
+                .permissionMode(initial.permissionMode())
                 .build();
         Long sessionId;
         try {
@@ -137,24 +147,49 @@ public class SessionServiceImpl implements SessionService {
     }
 
     /**
-     * 换绑协作团队：前端团队下拉框的选中即写入此处。
+     * 整笔覆盖会话的执行绑定（团队 / 单 Agent / 权限档位）。
      *
-     * <p>接口在本类只做存在性校验与幂等短路；「执行中拒绝换绑」的闸门与落库都在
-     * {@link SessionAggregateService#rebindTeam} —— 与删除会话同一层、同一份判据。</p>
+     * <p>接口层只负责存在性校验；「执行中拒绝更改」的闸门与落库都在
+     * {@link SessionAggregateService#rebindExecutionBinding} —— 与删除会话同一层、同一份判据。</p>
+     *
+     * <p>三个字段整笔覆盖：{@code null} 就是「清空该维」（例如把单 Agent 改回无 Agent），
+     * 不存在「没传就不改」的隐含语义 —— 那会让界面上看到的与库里存的不一致。</p>
      */
     @Override
-    public Result<Void> bindTeam(Long sessionId, Long teamId) {
+    public Result<SessionVO> updateExecutionBinding(Long sessionId, SessionExecutionBinding binding) {
+        if (sessionId == null) throw new ClientException("会话ID不能为空");
+        if (binding == null) throw new ClientException("执行绑定参数不能为空");
+        Session session = sessionAggregateService.requireOwned(sessionId);
+        if (binding.teamId() != null) requireTeam(binding.teamId());
+        if (binding.executorAgentId() != null) requireAgent(binding.executorAgentId());
+        sessionAggregateService.rebindExecutionBinding(session, binding);
+        return findById(sessionId);
+    }
+
+    /**
+     * 切换会话的发送意图（AUTO / PLAN / ASK）；**不上锁**。
+     *
+     * <p>与执行绑定相反：它只决定下一轮的默认意图，已发出的一轮按轮次快照固化，
+     * 所以运行中也可以切。受理时后端也会把请求里的意图写进同一列。</p>
+     */
+    @Override
+    public Result<SessionVO> updateSubmitMode(Long sessionId, SubmitMode submitMode) {
         if (sessionId == null) throw new ClientException("会话ID不能为空");
         Session session = sessionAggregateService.requireOwned(sessionId);
-        if (teamId != null) requireTeam(teamId);
-        sessionAggregateService.rebindTeam(session, teamId);
-        return Result.success();
+        sessionAggregateService.changeSubmitMode(session, submitMode);
+        return findById(sessionId);
     }
 
     /** 团队存在性校验：换绑到一个不存在的团队会让后续编排在指挥者回落处才报错，提前拦下更清晰。 */
     private void requireTeam(Long teamId) {
         TeamVO team = teamService.findById(teamId).getData();
         if (team == null) throw new ClientException("未找到指定的团队: " + teamId);
+    }
+
+    /** 执行体存在性校验：单 Agent 已被删除时不能把它写进会话，否则下一轮才会在解析处报错。 */
+    private void requireAgent(Long agentId) {
+        Agent agent = agentRepository.findById(agentId).orElse(null);
+        if (agent == null) throw new ClientException("未找到指定的 Agent: " + agentId);
     }
 
     @Override
@@ -202,10 +237,12 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
-    public Result<SessionVO> createScheduledSession(long scheduledTaskId, String name, Long workspaceId) {
+    public Result<SessionVO> createScheduledSession(long scheduledTaskId, String name, Long workspaceId,
+                                                    SessionExecutionBinding binding) {
         if (workspaceId != null) {
             workspaceService.findById(workspaceId);
         }
+        SessionExecutionBinding initial = binding == null ? SessionExecutionBinding.empty() : binding;
         String resolvedName = (name == null || name.isBlank()) ? "定时任务" : name.trim();
         if (resolvedName.length() > Session.MAX_SESSION_NAME_LENGTH) {
             resolvedName = resolvedName.substring(0, Session.MAX_SESSION_NAME_LENGTH);
@@ -217,6 +254,9 @@ public class SessionServiceImpl implements SessionService {
                 .draftKey(null)
                 .isRead(false)
                 .workspaceId(workspaceId)
+                // 任务配置里的 Agent 与档位在触发时固化进新会话行：本条审计会话与其它会话各自独立。
+                .executorAgentId(initial.executorAgentId())
+                .permissionMode(initial.permissionMode())
                 .source(SessionSource.SCHEDULED)
                 .scheduledTaskId(scheduledTaskId)
                 .build();
@@ -276,15 +316,13 @@ public class SessionServiceImpl implements SessionService {
         // 一次 IN 批量取执行状态列表，逐会话组合展示状态（避免逐条查询）。
         Map<Long, List<ExecutionStatus>> statesBySession = executionQueryService.latestStatesBySession(
                 sessions.stream().map(Session::getId).toList());
-        List<Long> agentIds = sessions.stream().map(Session::getAgentId).filter(Objects::nonNull).distinct().toList();
-        Map<Long, String> agentNames = agentIds.isEmpty() ? Collections.emptyMap() :
-                agentRepository.findList(agentIds).stream().collect(Collectors.toMap(Agent::getId, Agent::getName, (a, b) -> a));
+        Map<Long, String> agentNames = resolveAgentNames(sessions);
         // 列表只建根会话，但沿用同一个解析入口：查询口径一旦分叉，「哪里该继承」就会各写一遍。
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(sessions);
         return sessions.stream()
                 .map(session -> toVO(session, new SessionViewContext(
                         statesBySession.get(session.getId()), null,
-                        agentNames.get(session.getAgentId()),
+                        agentNames.get(session.getAgentId()), agentNames.get(session.getExecutorAgentId()),
                         pinned.getOrDefault(session.getId(), false))))
                 .toList();
     }
@@ -294,13 +332,12 @@ public class SessionServiceImpl implements SessionService {
         // 查不到即抛「会话不存在」（全局处理器转 403），不回 200 + null：
         // 那会让调用方把「不存在」读成「这个会话是空的」。
         Session session = sessionAggregateService.requireOwned(id);
-        String agentName = session.getAgentId() != null
-                ? agentRepository.findById(session.getAgentId()).map(Agent::getName).orElse(null)
-                : null;
+        Map<Long, String> agentNames = resolveAgentNames(List.of(session));
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(List.of(session));
         return Result.success(toVO(session, new SessionViewContext(
                 executionQueryService.latestStatesBySession(List.of(id)).get(id), null,
-                agentName, pinned.getOrDefault(session.getId(), false))));
+                agentNames.get(session.getAgentId()), agentNames.get(session.getExecutorAgentId()),
+                pinned.getOrDefault(session.getId(), false))));
     }
 
     @Override
@@ -445,9 +482,7 @@ public class SessionServiceImpl implements SessionService {
         Map<Long, Long> counts = sessionAggregateService.countMessages(ids);
         // 执行状态列表与消息条数同为「一次 IN 批量取」，逐会话组合。
         Map<Long, List<ExecutionStatus>> statesBySession = executionQueryService.latestStatesBySession(ids);
-        List<Long> agentIds = sessions.stream().map(Session::getAgentId).filter(Objects::nonNull).distinct().toList();
-        Map<Long, String> agentNames = agentIds.isEmpty() ? Collections.emptyMap() :
-                agentRepository.findList(agentIds).stream().collect(Collectors.toMap(Agent::getId, Agent::getName, (a, b) -> a));
+        Map<Long, String> agentNames = resolveAgentNames(sessions);
         // 树里的子会话没有自己的置顶，按所属根会话继承（见 resolvePinnedBySessionId）。
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(sessions);
         return Result.success(SessionTreeVO.builder()
@@ -457,6 +492,7 @@ public class SessionServiceImpl implements SessionService {
                                 statesBySession.get(session.getId()),
                                 counts.getOrDefault(session.getId(), 0L),
                                 agentNames.get(session.getAgentId()),
+                                agentNames.get(session.getExecutorAgentId()),
                                 pinned.getOrDefault(session.getId(), false))))
                         .toList())
                 .build());
@@ -497,6 +533,12 @@ public class SessionServiceImpl implements SessionService {
                 .lastOutcome(resolveLastOutcome(states))
                 .agentId(session.getAgentId())
                 .agentName(ctx.agentName())
+                .executorAgentId(session.getExecutorAgentId())
+                .executorAgentName(ctx.executorAgentName())
+                // 档位与意图都无空语义：域模型缺省已归一，这里直接落字面值。
+                .permissionMode((session.getPermissionMode() == null
+                        ? AgentPermissionMode.DEFAULT : session.getPermissionMode()).name())
+                .submitMode((session.getSubmitMode() == null ? SubmitMode.AUTO : session.getSubmitMode()).name())
                 .rootSessionId(session.getRootSessionId()).createTime(session.getCreateTime())
                 .branchSourceSessionId(session.getBranchSourceSessionId())
                 .sideSourceSessionId(session.getSideSourceSessionId())
@@ -515,7 +557,28 @@ public class SessionServiceImpl implements SessionService {
     }
 
     private record SessionViewContext(List<ExecutionStatus> states, Long messageCount, String agentName,
-                                      boolean pinned) {
+                                      String executorAgentName, boolean pinned) {
+    }
+
+    /**
+     * 批量装配 Agent 名称（键 = Agent id）：一次 {@code IN} 同时取「子会话归属 Agent」与
+     * 「会话执行体 Agent」两类引用，不做 N+1。
+     *
+     * <p>两类 id 共用一个字典是因为它们指向同一张表、同一种展示需求；分两次查只会把
+     * 同一批行读两遍。</p>
+     *
+     * @param sessions 待装配的会话（可含子会话）
+     * @return Agent id → 名称（查不到的不出现）
+     */
+    private Map<Long, String> resolveAgentNames(List<Session> sessions) {
+        List<Long> agentIds = sessions.stream()
+                .flatMap(session -> java.util.stream.Stream.of(session.getAgentId(), session.getExecutorAgentId()))
+                .filter(Objects::nonNull).distinct().toList();
+        if (agentIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return agentRepository.findList(agentIds).stream()
+                .collect(Collectors.toMap(Agent::getId, Agent::getName, (first, second) -> first));
     }
 
     /**

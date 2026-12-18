@@ -102,6 +102,14 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
     SessionPO selectLatestByRootAndAgent(@Param("root") Long rootSessionId, @Param("agentId") Long agentId);
 
     /**
+     * 某个 Agent 被多少个会话用作执行体（删除 Agent 前的引用计数）。
+     *
+     * <p>只看会话级的执行绑定列，不看 {@code agent_id}（那一列是子会话归属关系）。</p>
+     */
+    @Select("SELECT COUNT(*) FROM session WHERE executor_agent_id = #{agentId}")
+    long countByExecutorAgent(@Param("agentId") Long agentId);
+
+    /**
      * 依附在这批会话上的侧栏聊天会话 id。
      *
      * <p>删除级联专用：侧栏会话 {@code root_session_id = 0}，不在任何会话树里，只能按

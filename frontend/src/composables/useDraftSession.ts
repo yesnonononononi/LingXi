@@ -12,7 +12,6 @@ export interface DraftSessionOptions {
   localSessions: Ref<ChatSession[]>;
   localActiveId: Ref<string | null>;
   localActiveWorkspaceId: Ref<string | number | null>;
-  localSelectedTeamId: Ref<string | number | null>;
 }
 
 /** 建/取草稿会话的结果：`ok=false` 时 `message` 可直接展示给用户。 */
@@ -31,7 +30,7 @@ export interface DraftSessionResult {
  * <p>前端**不做**临时 id、不做本地替代实体：拿到 SessionVO 才切过去，失败就留在原地。</p>
  */
 export function useDraftSession(options: DraftSessionOptions) {
-  const {localSessions, localActiveId, localActiveWorkspaceId, localSelectedTeamId} = options;
+  const {localSessions, localActiveId, localActiveWorkspaceId} = options;
 
   const creating = ref(false);
   /** 请求在途期间复用同一个 Promise：双击/连点只发一次请求。 */
@@ -49,6 +48,10 @@ export function useDraftSession(options: DraftSessionOptions) {
     workspaceId: vo.workspaceId,
     workDir: vo.workDir,
     teamId: vo.teamId ?? null,
+    executorAgentId: vo.executorAgentId ?? null,
+    executorAgentName: vo.executorAgentName ?? null,
+    permissionMode: vo.permissionMode,
+    submitMode: vo.submitMode,
     agentId: vo.agentId,
     rootSessionId: vo.rootSessionId,
     runStatus: vo.runStatus,
@@ -90,7 +93,6 @@ export function useDraftSession(options: DraftSessionOptions) {
         const result = await SessionAPI.create({
           name: '',
           workspaceId: toServerId(targetWorkspaceId),
-          teamId: toServerId(localSelectedTeamId.value),
         });
         const vo = result.data;
         if (!isOk(result.code) || !vo || vo.id === undefined || vo.id === null) {

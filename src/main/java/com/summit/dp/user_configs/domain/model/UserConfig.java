@@ -91,15 +91,7 @@ public class UserConfig {
     private final Long id;
 
     private WorkSpaceConfig workSpaceConfig;
-    /**
-     * 统一总权限档位（合并工作区访问边界与命令审批策略）。
-     */
-    private AgentPermissionMode permissionMode;
     private Integer planMaxReminders;
-    /**
-     * 本实例全局选中的 Agent（关联 agent.id；空表示未选择）
-     */
-    private Long agentId;
     /**
      * 当前用户选中的模型（关联 model_config.id；空表示未选择）
      */
@@ -228,7 +220,6 @@ public class UserConfig {
     public static UserConfig defaultConfig() {
         return UserConfig.builder()
                 .id(LocalInstance.SETTINGS_ROW_ID)
-                .permissionMode(AgentPermissionMode.DEFAULT)
                 .planMaxReminders(DEFAULT_PLAN_MAX_REMINDERS)
                 .reasoningEffort(ReasoningEffort.LOW)
                 .maxTokens(DEFAULT_MAX_TOKENS)
@@ -290,14 +281,6 @@ public class UserConfig {
 
     public void changeModel(@NonNull Long modelId) {
         this.modelId = modelId;
-        update();
-    }
-
-    /**
-     * 切换本实例全局选中的 Agent；{@code agentId} 允许为空，表示取消绑定。
-     */
-    public void changeAgent(Long agentId) {
-        this.agentId = agentId;
         update();
     }
 
@@ -450,14 +433,6 @@ public class UserConfig {
 
     public void changeReasoningEffort(@NonNull ReasoningEffort reasoningEffort) {
         this.reasoningEffort = reasoningEffort;
-        update();
-    }
-
-    public void changePermissionMode(@NonNull AgentPermissionMode permissionMode) {
-        if (!permissionMode.isVisibleInSessionMenu()) {
-            throw new ClientException("只读审阅仅在 Plan 模式下生效，不可直接设置为全局权限档位");
-        }
-        this.permissionMode = permissionMode;
         update();
     }
 

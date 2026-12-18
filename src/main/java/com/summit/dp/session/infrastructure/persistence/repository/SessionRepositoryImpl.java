@@ -8,13 +8,17 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.summit.ddd.infrastructure.repository.AbstractRepository;
 import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.model.SessionExecutionBinding;
 import com.summit.dp.session.domain.model.SessionSource;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionMapper;
 import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.turn.domain.model.SubmitMode;
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -333,6 +337,54 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
         return sessionMapper.deleteByIds(ids);
     }
 
+    /**
+     * 存量回填：两条带列谓词的批量 {@code UPDATE}，一列一条，空列才写。
+     *
+     * <p>谓词写在 SQL 里而不是先读后写：「读出来判一遍再回写」在多次会话上有竞态，
+     * 而且把「要不要写这一行」的判定摊到了内存循环里。命中多行只要两条语句。</p>
+     */
+    @Override
+    @Transactional
+    public void backfillExecutionBinding(SessionExecutionBinding legacy) {
+        if (legacy == null) {
+            return;
+        }
+        if (legacy.executorAgentId() != null) {
+            sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
+                    .isNull(SessionPO::getExecutorAgentId)
+                    .set(SessionPO::getExecutorAgentId, legacy.executorAgentId())
+                    .setSql("version = version + 1"));
+        }
+        // 列已 NOT NULL：这里只认「还是列默认档」，写成 IS NULL 会一条也命中不了。
+        if (legacy.permissionMode() != AgentPermissionMode.DEFAULT) {
+            sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
+                    .eq(SessionPO::getPermissionMode, AgentPermissionMode.DEFAULT.name())
+                    .set(SessionPO::getPermissionMode, legacy.permissionMode().name())
+                    .setSql("version = version + 1"));
+        }
+    }
+
+    /** 只改 {@code submit_mode} 一列：条件只有主键，不拿版本号卡受理。 */
+    @Override
+    public void changeSubmitMode(Long sessionId, SubmitMode submitMode) {
+        if (sessionId == null) {
+            return;
+        }
+        SubmitMode mode = submitMode == null ? SubmitMode.AUTO : submitMode;
+        sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
+                .eq(SessionPO::getId, sessionId)
+                .set(SessionPO::getSubmitMode, mode.name())
+                .setSql("version = version + 1"));
+    }
+
+    @Override
+    public long countByExecutorAgent(Long executorAgentId) {
+        if (executorAgentId == null) {
+            return 0L;
+        }
+        return sessionMapper.countByExecutorAgent(executorAgentId);
+    }
+
     @Override
     protected SessionPO toPO(Session session) {
         return SessionPO.builder().id(session.getId()).name(session.getName()).workspaceId(session.getWorkspaceId())
@@ -345,6 +397,10 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                         : session.getRootSessionId())
                 .agentId(session.getAgentId())
                 .teamId(session.getTeamId())
+                .executorAgentId(session.getExecutorAgentId())
+                .permissionMode((session.getPermissionMode() == null
+                        ? AgentPermissionMode.DEFAULT : session.getPermissionMode()).name())
+                .submitMode((session.getSubmitMode() == null ? SubmitMode.AUTO : session.getSubmitMode()).name())
                 .source((session.getSource() == null ? SessionSource.USER : session.getSource()).name())
                 .scheduledTaskId(session.getScheduledTaskId())
                 .branchSourceSessionId(session.getBranchSourceSessionId())
@@ -369,6 +425,10 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .rootSessionId(po.getRootSessionId())
                 .agentId(po.getAgentId())
                 .teamId(po.getTeamId())
+                // 缺省按列默认值解释：历史行与旧代码写出的行没有这两列时不能当「无档位」。
+                .executorAgentId(po.getExecutorAgentId())
+                .permissionMode(AgentPermissionMode.parse(po.getPermissionMode()))
+                .submitMode(SubmitMode.parse(po.getSubmitMode()))
                 .source(SessionSource.from(po.getSource()))
                 .scheduledTaskId(po.getScheduledTaskId())
                 .branchSourceSessionId(po.getBranchSourceSessionId())

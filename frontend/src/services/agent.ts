@@ -37,9 +37,9 @@ export const isAbortError = (error: unknown): boolean =>
 /**
  * 组装聊天请求表单。
  *
- * <p>不含 {@code teamId}：团队是会话绑定（{@code session.team_id}）的属性，后端按会话记录
- * 解析本轮编排身份，请求不再携带。团队选择由前端在会话创建/换绑时同步
- * （{@code SessionAPI.create} / {@code SessionAPI.bindTeam}）。</p>
+ * <p>不含 {@code teamId} 与 {@code agentId}：执行绑定（团队 / 单 Agent 执行体 / 权限档位）
+ * 是会话行上的属性，后端按会话记录解析本轮编排身份，请求不再携带。换绑走
+ * {@code SessionAPI.updateExecutionBinding}。</p>
  */
 const toChatForm = (command: ChatCommand): FormData => {
   const form = new FormData();
@@ -50,10 +50,9 @@ const toChatForm = (command: ChatCommand): FormData => {
     appendFormValue(form, 'sessionId', serverSessionId);
   }
   appendFormValue(form, 'workDir', command.workDir);
-  // 工作空间与 Agent 都是雪花标识：必须整串下发，Number() 会把 19 位 id 改成别的数。
+  // 工作空间是雪花标识：必须整串下发，Number() 会把 19 位 id 改成别的数。
   appendFormValue(form, 'workspaceId', toServerId(command.workspaceId));
   appendFormValue(form, 'modelId', command.modelId);
-  appendFormValue(form, 'agentId', toServerId(command.agentId));
   appendFormValue(form, 'mode', command.mode);
   appendFormValue(form, 'commandId', command.commandId);
   for (const imageId of command.draftImageIds ?? []) appendFormValue(form, 'draftImageIds', imageId);
@@ -183,8 +182,8 @@ export class AgentAPI {
    * <p>{@code attachmentIds} 是这次编辑新 @ 的会话文档附件，服务端提取正文后追加到正文末尾；
    * 与入队同一条路径，因此编辑态不会出现「文件传上去了、正文里没有」。</p>
    *
-   * <p>模型 / 执行体 / 发送模式反过来是必填：空串表示「不指定」，缺字段会被服务端拒绝 ——
-   * 静默当成「不改」会让界面上显示的模型与真正派发出去的模型不一致。</p>
+   * <p>执行体 / 发送模式反过来是必填：空串表示「不指定」，缺字段会被服务端拒绝 ——
+   * 静默当成「不改」会让界面上显示的执行体与真正派发出去的执行体不一致。</p>
    */
   static updatePendingCommand(sessionId: string, pendingId: string,
                               change: PendingTaskUpdate): Promise<Result<void>> {

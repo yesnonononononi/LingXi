@@ -9,6 +9,7 @@ import com.summit.dp.agent.domain.repository.AgentRepository;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
 import com.summit.dp.model.domain.model.ModelCapability;
+import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.tools.application.port.ToolCatalog;
@@ -35,7 +36,8 @@ class AgentServiceTest {
     private final ModelService modelService = mock(ModelService.class);
     private final ToolCatalog toolCatalog = mock(ToolCatalog.class);
     private final AgentServiceImpl service =
-            new AgentServiceImpl(repository, new AgentValidator(modelService, toolCatalog));
+            new AgentServiceImpl(repository, new AgentValidator(modelService, toolCatalog),
+                    mock(SessionRepository.class));
 
     private AgentCommand validCreate() {
         AgentCommand command = new AgentCommand();

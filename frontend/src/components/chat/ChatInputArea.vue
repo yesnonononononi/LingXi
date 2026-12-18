@@ -160,12 +160,12 @@ const props = defineProps<{
   teams?: TeamVO[];
   selectedTeamId?: string | number | null;
   /**
-   * 本轮执行未结束（含挂起待审批）时锁定团队下拉。
+   * 执行绑定（团队 / 单 Agent / 权限档位）已锁定：当前会话正在执行或提交在途。
    *
-   * <p>判据在宿主（`useChatView#teamSwitchLocked`），与后端闸门同口径；这里只做抑制：
+   * <p>判据在宿主（`useExecutionBindingLock#bindingLocked`），与后端闸门同口径；这里只做抑制：
    * 注定被拒的请求不必真发出去。</p>
    */
-  teamSwitchLocked?: boolean;
+  bindingLocked?: boolean;
   agents?: AgentVO[];
   selectedAgentId?: string | number | null;
   /**
@@ -668,22 +668,18 @@ const fetchTeams = async (page = 1) => {
   }
 };
 
-const localSelectedTeamId = ref<string | number>('');
-watch(
-  () => props.selectedTeamId,
-  (val) => {
-    localSelectedTeamId.value = val ?? '';
-  },
-  { immediate: true }
-);
-
+/**
+ * 协作团队与单 Agent 的选中态都是**纯派生**（读宿主注入的 props）＋ 只 emit。
+ *
+ * <p>不得再在这里存一份可写副本：副本会在切换会话 / 写接口失败时与库里分岔，
+ * 界面就会说 A 队、实际按 B 队跑。互斥语义（选团队即清 Agent、反之亦然）留在 setter 里，
+ * 只是改成两次 emit。</p>
+ */
 const selectedTeam = computed<string | number>({
-  get: () => localSelectedTeamId.value,
+  get: () => props.selectedTeamId ?? '',
   set: (val) => {
-    localSelectedTeamId.value = val;
-    // 团队与单 Agent 互斥：选了团队就退回"未指定 Agent"
+    // 团队与单 Agent 互斥：选了团队就退回“未指定 Agent”
     if (val) {
-      localSelectedAgentId.value = '';
       emit('updateAgent', null);
     }
     emit('updateTeam', val ? val : null);
@@ -713,22 +709,11 @@ const fetchAgents = async (page = 1) => {
   }
 };
 
-const localSelectedAgentId = ref<string | number>('');
-watch(
-  () => props.selectedAgentId,
-  (val) => {
-    localSelectedAgentId.value = val ?? '';
-  },
-  { immediate: true }
-);
-
 const selectedAgent = computed<string | number>({
-  get: () => localSelectedAgentId.value,
+  get: () => props.selectedAgentId ?? '',
   set: (val) => {
-    localSelectedAgentId.value = val;
     // 单 Agent 与团队互斥：选了具体 Agent 就退出团队模式
     if (val) {
-      localSelectedTeamId.value = '';
       emit('updateTeam', null);
     }
     emit('updateAgent', val ? val : null);
@@ -736,10 +721,10 @@ const selectedAgent = computed<string | number>({
 });
 
 const currentAgentName = computed(() => {
-  if (!localSelectedAgentId.value) return '';
+  if (!selectedAgent.value) return '';
   const list = props.agents && props.agents.length > 0 ? props.agents : localAgents.value;
-  const found = list.find(a => String(a.id) === String(localSelectedAgentId.value));
-  return found?.name || `Agent #${localSelectedAgentId.value}`;
+  const found = list.find(a => String(a.id) === String(selectedAgent.value));
+  return found?.name || `Agent #${selectedAgent.value}`;
 });
 
 const clearSelectedAgent = () => {
@@ -753,10 +738,10 @@ const clearSelectedAgent = () => {
  * 都还没到就显示 `团队 #id` —— 徽标必须让用户看见「现在是协作模式」，不能因为列表没回来就凭空消失。</p>
  */
 const currentTeamName = computed(() => {
-  if (!localSelectedTeamId.value) return '';
+  if (!selectedTeam.value) return '';
   const list = props.teams && props.teams.length > 0 ? props.teams : localTeams.value;
-  const found = list.find(item => String(item.id) === String(localSelectedTeamId.value));
-  return found?.name || t('chat.input.teamFallback', { id: localSelectedTeamId.value });
+  const found = list.find(item => String(item.id) === String(selectedTeam.value));
+  return found?.name || t('chat.input.teamFallback', { id: selectedTeam.value });
 });
 
 /** 徽标上的 × 与 Plan 徽标对称：只清协作，不动模式与草稿。 */
@@ -1780,7 +1765,7 @@ const handleKeyDown = (e: KeyboardEvent) => {
     return;
   }
 
-  if (e.key === 'Backspace' && localSelectedAgentId.value && isEmpty) {
+  if (e.key === 'Backspace' && selectedAgent.value && isEmpty) {
     e.preventDefault();
     clearSelectedAgent();
     return;
@@ -1838,7 +1823,7 @@ const submitQueued = (
 ): void => {
   const original = inputText.value;
   queueSubmitting.value = true;
-  void submit(combinedText, mode, localSelectedAgentId.value, images, uploadedAttachments).then(accepted => {
+  void submit(combinedText, mode, selectedAgent.value, images, uploadedAttachments).then(accepted => {
     if (!accepted || inputText.value !== original) return;
     writeInputText('');
     selectedSkillName.value = null;
@@ -1879,8 +1864,8 @@ const resolveAndSend = async (
     'sendMessage',
     effectiveText,
     mode,
-    localSelectedTeamId.value ? localSelectedTeamId.value : null,
-    localSelectedAgentId.value ? localSelectedAgentId.value : null,
+    props.selectedTeamId ?? null,
+    props.selectedAgentId ?? null,
     allImages,
     uploadedAttachments
   );
@@ -2013,8 +1998,8 @@ const handleSend = () => {
     'sendMessage',
     effectiveText,
     draft.mode,
-    localSelectedTeamId.value ? localSelectedTeamId.value : null,
-    localSelectedAgentId.value ? localSelectedAgentId.value : null,
+    props.selectedTeamId ?? null,
+    props.selectedAgentId ?? null,
     images
   );
 
@@ -2076,15 +2061,7 @@ defineExpose({
     applyDraftImages(images, image => draftImageUrl(sessionId, image.id));
   },
   fetchTeams,
-  selectTeam: (id: string | number | null) => {
-    localSelectedTeamId.value = id ?? '';
-    emit('updateTeam', id ?? null);
-  },
   fetchAgents,
-  selectAgent: (id: string | number | null) => {
-    localSelectedAgentId.value = id ?? '';
-    emit('updateAgent', id ?? null);
-  },
   openAgentMenu,
   addPastedDocument,
   clearPastedDocuments,
@@ -2242,7 +2219,9 @@ defineExpose({
             :key="agent.id"
             :ref="el => (agentRowRefs[idx] = el as HTMLButtonElement | null)"
             type="button"
-            class="z-[1] relative flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-xs cursor-pointer select-none w-full text-left bg-transparent border-0 outline-none"
+            :disabled="bindingLocked"
+            :class="bindingLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'"
+            class="z-[1] relative flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-xs select-none w-full text-left bg-transparent border-0 outline-none"
             @mouseenter="activeAgentIndex = idx"
             @click="selectAgentItem(agent)"
           >
@@ -2367,6 +2346,10 @@ defineExpose({
                 <span v-if="limitsLoading">{{ t('chat.input.readingImageLimit') }}</span>
         <span v-else-if="limitsError" class="text-lx-danger">{{ limitsError }}
           <button type="button" class="ml-2 underline" @click="loadLimits">{{ t('common.retry') }}</button>
+        <div v-if="bindingLocked" class="px-2.5 pt-1.5 pb-0.5 shrink-0 text-xs leading-snug" :class="MUTED">
+          {{ t('chat.input.bindingLocked') }}
+        </div>
+
         </span>
         <span v-else-if="attachments.length">{{ t('chat.input.selectedImages', { count: attachments.length, max: maxImages ?? 0 }) }}</span>
       </div>
@@ -2418,8 +2401,8 @@ defineExpose({
           v-if="currentTeamName"
           test-id="chat-input-team-badge"
           :label="`👥 ${currentTeamName}`"
-          :title="teamSwitchLocked ? t('chat.input.teamLocked') : t('chat.input.exitTeamTip')"
-          :disabled="teamSwitchLocked"
+          :title="bindingLocked ? t('chat.input.bindingLocked') : t('chat.input.exitTeamTip')"
+          :disabled="bindingLocked"
           @click="clearSelectedTeam"
         />
 
@@ -2507,8 +2490,8 @@ defineExpose({
                 :is-dark="isDark"
                 :mode="chatMode"
                 :teams="plusMenuTeams"
-                :selected-team-id="localSelectedTeamId"
-                :team-switch-locked="teamSwitchLocked"
+                :selected-team-id="selectedTeam"
+                :binding-locked="bindingLocked"
                 :skills="skillList.skills.value"
                 :skills-loading="skillList.isLoading.value"
                 :skills-error="skillList.loadError.value"
@@ -2555,7 +2538,7 @@ defineExpose({
 
           <!-- 当前访问档位：边界必须常驻可见，不能只藏在安全中心里；
                本地+只读是唯一会让人误以为「已被保护」的组合，单独染色警示。
-               点击展开三档上拉框，选中即落到 userConfig（与安全中心同一处真源）。 -->
+               点击展开三档上拉框，选中即落到当前会话的 permission_mode（与安全中心同一处真源）。 -->
           <span class="relative inline-flex">
             <button
               type="button"
@@ -2757,3 +2740,4 @@ defineExpose({
   }
 }
 </style>
+                :locked="bindingLocked"

@@ -23,7 +23,6 @@ export interface ChatSessionListOptions {
   currentActiveSession: ComputedRef<ChatSession | null | undefined>;
   displayedMessages: ComputedRef<ChatMessage[]>;
   localActiveWorkspaceId: Ref<string | number | null>;
-  localSelectedTeamId: Ref<string | number | null>;
   /** 切走会话前的清理钩子（断开在途请求等）。 */
   beforeSwitchSession: () => void;
   /** 「当前会话是否正在生成」判据：命中相同的会话时只滚到底，不重拉历史冲掉流。 */
@@ -61,7 +60,6 @@ export function useChatSessionList(options: ChatSessionListOptions) {
     currentActiveSession,
     displayedMessages,
     localActiveWorkspaceId,
-    localSelectedTeamId,
     beforeSwitchSession,
     isGenerating,
     scrollToBottomForce,
@@ -145,8 +143,6 @@ export function useChatSessionList(options: ChatSessionListOptions) {
         root: detail,
         subSessions: detail.subSessions,
       });
-
-      localSelectedTeamId.value = detail.teamId ?? null;
 
       const currentWsId = detail.workspaceId || localSessions.value[idx]?.workspaceId;
       if (currentWsId) {

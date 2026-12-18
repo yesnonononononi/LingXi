@@ -10,6 +10,7 @@ import type {
     ChatMode,
     ChatSession,
     ModelConfig,
+    SessionVO,
     ToolCallDecisionReceipt,
     WorkspaceVO
 } from '../../types/chat';
@@ -40,6 +41,7 @@ import {draftImageUrl, fetchDraftImageFile} from '../../services/draft';
 import {useDraftSession} from '../../composables/useDraftSession';
 import {useChatCollaboration} from '../../composables/useChatCollaboration';
 import {useWorkspaceSwitch} from '../../composables/useWorkspaceSwitch';
+import {useExecutionBindingLock} from '../../composables/useExecutionBindingLock';
 import {useChatDraft} from '../../composables/useChatDraft';
 
 import {useChatSessionStore} from '../../stores/chatSessionStore';
@@ -137,26 +139,59 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    */
   const initialListsSettled = ref(false);
   /**
+  /**
+   * 写接口返回的权威会话视图落回本地实体。
+   *
+   * <p>执行绑定（团队 / 单 Agent / 权限档位 / 发送意图）就是会话行上的四个字段，写成功后以服务端
+   * 回值落库为准 —— 不能只改本地，否则一旦服务端归一了取值，界面就与库里分岔。</p>
+   */
+  const applySessionExecutionBinding = (vo: SessionVO): void => {
+    const index = localSessions.value.findIndex(item => item.id === String(vo.id));
+    if (index < 0) return;
+    const target = localSessions.value[index];
+    target.teamId = vo.teamId ?? null;
+    target.executorAgentId = vo.executorAgentId ?? null;
+    target.executorAgentName = vo.executorAgentName ?? null;
+    target.permissionMode = vo.permissionMode;
+    target.submitMode = vo.submitMode;
+  };
+
+  /** 当前会话：执行绑定的读派生与锁定判据都要在装配期就能取到它。 */
+  const currentActiveSession = computed(
+    () => localSessions.value.find(s => s.id === localActiveId.value) || null,
+  );
+
+  /**
+   * 执行绑定的唯一锁定判据：会话运行中（含挂起）或提交在途。
+   *
+   * <p>与后端 {@code SessionExecutionGuard} 同口径，锉住团队 / 单 Agent / 权限档位三组控件；
+   * 发送意图不锁（见 {@code useSessionExecutionBinding}）。</p>
+   */
+  const bindingLock = useExecutionBindingLock({
+    session: () => currentActiveSession.value ?? undefined,
+    isSubmitting: () => sending.isSubmitting.value,
+  });
+
    * 输入区的协作身份（协作团队 + 单 Agent）与新建团队弹窗：落库实现与侧栏对话面板同一份，
-   * 见 {@link useChatCollaboration}。
+   * 见 {@link useChatCollaboration}。展示值全部从当前会话行派生，没有本地镜像。
    */
   const collaboration = useChatCollaboration({
     sessionId: () => {
       const session = currentActiveSession.value;
       return session && isPersistedSessionId(session.id) ? session.id : null;
     },
-    isLocked: () => sending.isSubmitting.value
-      || executionControls.resending.value
-      || isSessionRunning(currentActiveSession.value?.runStatus ?? null),
+    session: () => currentActiveSession.value ?? undefined,
+    bindingLocked: () => bindingLock.bindingLocked.value,
+    apply: applySessionExecutionBinding,
   });
-  const localSelectedTeamId = collaboration.selectedTeamId;
+  /** 当前会话绑定的团队：从会话行派生（唯一真源 {@code session.team_id}），不存在本地镜像。 */
+  const selectedTeamId = collaboration.selectedTeamId;
 
   // ---------- 草稿会话与工作空间切换（唯一入口，见两个 composable 的注释） ----------
   const draftSession = useDraftSession({
     localSessions,
     localActiveId,
     localActiveWorkspaceId,
-    localSelectedTeamId,
   });
   const ensureDraftSession = draftSession.ensureDraftSession;
   const {switchingWorkspace, switchWorkspaceTo, syncWorkspaceId} = useWorkspaceSwitch({
@@ -188,9 +223,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
   const displayIsDark = computed(() => sharedIsDark.value);
 
-  const currentActiveSession = computed(
-    () => localSessions.value.find(s => s.id === localActiveId.value) || null,
-  );
   const backgroundTasks = useBackgroundTasks(computed(() => {
     const id = currentActiveSession.value?.id;
     return id && isPersistedSessionId(id) ? String(id) : null;
@@ -585,20 +617,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   );
 
   /**
-   * 发消息时该带哪个模型 —— 与后端 `effectiveCommand` 对齐的**唯一口径**：没指定 Agent 的
-   * 非协作会话，发 user_configs 绑定的模型（输入栏选择器的真源就是它）；选了 Agent 或处在
-   * 团队（协作）会话就不带 —— 前者由该 Agent 的预设驱动（后端对未绑/已删除硬报错），
-   * 后者强制由指挥者的预设驱动（协作模式下指挥者预设 otherwise 悬空）。
-   *
-   * <p>抽成函数是因为「发送」和「编辑待发送消息」必须算出同一个值，两份实现迟早会漂移。</p>
-   */
-  const resolveModelId = (): string => {
-    if (userConfig.agentId || localSelectedTeamId.value) return '';
-    const selected = workspace.selectedModelId.value;
-    return selected === null || selected === undefined || selected === '' ? '' : String(selected);
-  };
-
-  /**
    * 把输入区的界面事件翻译成请求命令。
    *
    * <p>界面层不知道 sessionId/workspaceId 这些上下文，由这里补齐；团队身份走会话绑定，
@@ -614,9 +632,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       input,
       sessionId: toServerSessionId(localActiveId.value),
       workDir: '',
-      modelId: resolveModelId(),
       workspaceId: toServerId(localActiveWorkspaceId.value),
-      agentId: toServerId(userConfig.agentId),
       mode: toSubmitMode(mode),
       draftImageIds,
       attachmentIds,
@@ -771,7 +787,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     text: string,
     mode: ChatMode,
     _teamId?: string | number | null,
-    agentId?: string | number | null,
+    _agentId?: string | number | null,
     images: DraftImageRef[] | null = [],
     attachments: SessionAttachmentRef[] = [],
     fromActiveQueue = false,
@@ -780,7 +796,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     preparingSend.value = true;
     const requestedSessionId = localActiveId.value;
     try {
-      if (agentId != null) handleUpdateAgent(agentId);
       const draftImages = images ?? [];
       const uploadedAttachments = attachments ?? [];
       const optimisticAttachments = uploadedAttachments.map(toOptimisticMessageAttachment);
@@ -895,8 +910,9 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   /**
    * 编辑态提交：把输入框内容原位写回队列里的那一条（`PUT`）。
    *
-   * <p>模型 / 执行体 / 计划模式按「现在发一条新消息」的同一口径算（{@link resolveModelId}），
-   * 否则用户在编辑期间换了模型，队列里那条仍按旧模型派发 —— 界面上写着 A，实际跑的是 B。</p>
+   * <p>执行体与计划模式按「现在发一条新消息」的同一口径取当前会话的绑定（
+   * 会话 {@code executor_agent_id} 与本次 {@code mode}），否则编辑期间换了执行体，队列里那条仍按旧身份派发
+   * —— 界面上写着 A，实际跑的是 B。模型不在请求里：本轮用哪个模型由服务端记录解析。</p>
    *
    * <p>新增图片仍要按文件下发（队列接口收 multipart 文件），所以这里把草稿图片的字节取回来
    * 再交出去：草稿是这批图的权威来源，不另存本地 File。</p>
@@ -919,8 +935,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       images: addedFiles,
       attachmentIds,
       mode,
-      modelId: resolveModelId() || null,
-      agentId: toServerId(userConfig.agentId),
+      agentId: selectedAgentId.value ?? null,
     });
   };
 
@@ -994,7 +1009,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     currentActiveSession,
     displayedMessages,
     localActiveWorkspaceId,
-    localSelectedTeamId,
     beforeSwitchSession: () => {
       sending.abortInFlight();
       subSession.resetSubSessionView();
@@ -1125,7 +1139,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     openTeamModal: handleOpenTeamModal,
     handleTeamCreated,
     handleUpdateTeam,
-    teamSwitchLocked,
+    bindingLocked,
   } = collaboration;
 
   const handleSelectPrompt = (promptText: string) => {
@@ -1140,6 +1154,13 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    */
   const handleToggleTheme = () => {
     const next = sharedIsDark.value ? 'LIGHT' : 'DARK';
+  /** 发送意图（界面模式）由会话的 {@code submit_mode} 派生：切会话自然跟随，无需复位。 */
+  const chatMode = collaboration.binding.displayChatMode;
+  /** 切换发送意图：写会话列，不上锁（本轮已固化的意图不受影响）。 */
+  const handleUpdateMode = async (mode: ChatMode): Promise<void> => {
+    await collaboration.binding.saveSubmitMode(mode);
+  };
+
     transitionSharedTheme(next === 'DARK' ? 'dark' : 'light');
     void userConfig.patch('renderTheme', next, { renderTheme: next });
   };
@@ -1162,23 +1183,22 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    *
    * <p>Pinia setup store 的 ref 只在**响应式上下文**（模板 / computed / watch）里读取才建立依赖；
    * 在 setup 顶层直接读拿到的是**取值快照**，而配置是挂载后才异步载入的 —— 直接读会把
-   * 「载入前」的 null 永久固化。症状：请求按活值走（`buildCommand` 在发送时才读 store 的
-   * agentId），界面却按死值为 null 渲染，于是 Agent 明明选中、请求里也带着，但 🤖 芯片永不出现，
-   * 模型被 Agent 预设接管而用户完全看不出来。</p>
+   * 「载入前」的 null 永久固化。症状：界面按死值为空渲染，数据早已到位却看不见。</p>
    */
   const selectedAgentId = collaboration.selectedAgentId;
-  const accessMode = computed(() => userConfig.permissionMode);
+  // 权限档位也是会话行上的字段：展示值从会话派生，改值走写接口（与输入区徽标同一个真源）
+  const accessMode = collaboration.binding.displayPermissionMode;
   // 档位含义随执行环境变化，输入区徽标必须一起拿到（同样不能读成取值快照）
   const envType = computed(() => userConfig.envType);
 
   /**
    * 输入区权限上拉框切档。
    *
-   * <p>与安全中心写同一处（`userConfig.patch`）：档位是全局安全策略，输入区只发意图，
-   * 不本地先改再等后端，否则界面与真正生效的边界会短暂分叉。</p>
+   * <p>写的是当前会话的 {@code permission_mode}（执行绑定接口的第三个维度）：全局设置里不再有
+   * 「默认档位」这一项，失败由写入口提示，界面回到会话当前值。</p>
    */
   const handleUpdateAccessMode = async (mode: AgentPermissionMode): Promise<void> => {
-    await userConfig.patch('permissionMode', mode, { permissionMode: mode });
+    await collaboration.binding.saveBinding({permissionMode: mode});
   };
 
   /**
@@ -1392,11 +1412,11 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     localModels,
     localWorkspaces,
     localActiveWorkspaceId,
-    localSelectedTeamId,
+    selectedTeamId,
     /** 初始化列表（会话/工作区/模型）是否已落地：侧栏骨架屏与空态的判据。 */
     initialListsSettled,
-    /** 本轮执行未结束（含挂起）：团队下拉锁定，理由与后端闸门一致。 */
-    teamSwitchLocked,
+    /** 执行绑定的唯一锁定判据：会话运行中或提交在途时锁团队 / 单 Agent / 权限档位。 */
+    bindingLocked,
     // 弹窗与面板
     isWorkspaceModalOpen: workspace.isWorkspaceModalOpen,
     isTeamModalOpen,
@@ -1432,6 +1452,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     isNearBottom,
     isLoadingMoreHistory,
     historyLoadError,
+    chatMode,
+    handleUpdateMode,
     isLoadingCurrentSession: sessionList.isLoadingCurrentSession,
     sessionLoadError: sessionList.sessionLoadError,
     initLoadError: workspace.initLoadError,

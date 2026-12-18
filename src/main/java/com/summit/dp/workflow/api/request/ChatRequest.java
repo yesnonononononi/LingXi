@@ -5,9 +5,9 @@ import java.util.List;
 /**
  * 聊天请求入参。
  *
- * <p>{@code teamId} 已移除：会话绑定的团队是会话自身的属性，聊天请求不带团队维度的选择
- * —— 否则调用方可以在后续轮次把会话改绑到另一个团队。团队换绑走
- * {@code POST /session/{id}/team}（前端团队下拉框的同步落点）。</p>
+ * <p>{@code teamId} 与 {@code agentId} 都不在这里：执行绑定（协作团队 / 单 Agent 执行体 / 权限档位）
+ * 是会话自身的属性，只经 {@code PUT /session/{id}/execution-binding} 变更，聊天请求既不带也不回写
+ * —— 否则调用方可以在后续轮次把会话改绑到另一个团队或执行体。</p>
  *
  * <p><b>图片地址不在这里</b>：表单的 {@code imageUrl} 由控制器按原始参数值读取
  * （见 {@code ChatController#imageAddresses}），绕开「字符串转集合按逗号切」的绑定语义，
@@ -23,8 +23,6 @@ public record ChatRequest(
         Long modelId,
         Long messageId,
         Long workspaceId,
-        /* 直接指定单个 Agent 聊天时的 Agent ID；团队模式无需传（由编排器取指挥者）。 */
-        Long agentId,
         /* 本次发送意图：AUTO / PLAN / ASK，决定只读收口与工具裁剪；空白按 AUTO。 */
         String mode,
         /* 本次消息引用的草稿图片标识（可重复的 draftImageIds 表单字段）。 */

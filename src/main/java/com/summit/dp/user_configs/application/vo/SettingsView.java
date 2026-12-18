@@ -1,7 +1,6 @@
 package com.summit.dp.user_configs.application.vo;
 
 import com.summit.dp.shared.model.WorkspaceType;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import lombok.Builder;
 
 /**
@@ -19,14 +18,10 @@ import lombok.Builder;
 public record SettingsView(
         /* 工作空间运行类型；null 表示未配置，由使用方按各自缺省兜底。 */
         WorkspaceType workspaceType,
-        /* 统一总权限档位；null 表示未配置。 */
-        AgentPermissionMode permissionMode,
         /* 计划提醒上限；null 表示未配置。 */
         Integer planMaxReminders,
         /* 选中的模型 ID；null 表示未选择。 */
         Long modelId,
-        /* 本实例全局选中的 Agent ID；null 表示未选择。 */
-        Long agentId,
         /* 模型最大 Token 数；null 表示沿用模型/框架缺省。 */
         Integer maxTokens,
         /* 思考深度/推理等级；null 表示沿用模型/框架缺省。 */

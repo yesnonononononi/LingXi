@@ -6,6 +6,10 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NonNull;
 
+import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.turn.domain.model.SubmitMode;
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+
 import java.time.Instant;
 import java.util.List;
 
@@ -44,10 +48,10 @@ public class Session {
     /**
      * 会话归属的 Agent；{@code null}=未绑定 Agent。
      *
-     * <p>根会话与普通会话不持有个体 Agent（身份由单例设置承载），恒为 {@code null}；
-     * 子代理会话在委派落库时写入其子 Agent，构成
-     * 「同一根会话下同一 Agent 复用同一子会话」的反查键
-     * （见 {@code SessionRepository#findByRootAndAgent}）。</p>
+     * <p>本列记的是「这个子会话属于哪个 Agent」：根会话恒为 {@code null}，子代理会话在委派落库时
+     * 写入其子 Agent，构成「同一根会话下同一 Agent 复用同一子会话」的反查键
+     * （见 {@code SessionRepository#findByRootAndAgent}）。
+     * 这里<b>不是</b>「本会话用哪个 Agent 执行」——那是 {@link #executorAgentId}。</p>
      */
     private Long agentId;
 
@@ -118,11 +122,37 @@ public class Session {
     /**
      * 绑定的协作团队；{@code null}=非团队会话。
      *
-     * <p>可变：由前端团队选择同步（见 {@link #changeTeam}）。与 workspaceId 不同 ——
+     * <p>可变：随执行绑定一起改写（见 {@link #changeExecutionBinding}）。与 workspaceId 不同 ——
      * 工作空间的绑定是创建时一次性确定的（后置改写会把会话引到另一个宿主机目录），
      * 而团队只影响编排身份，不含宿主机路径，因此允许会话中途换绑。</p>
      */
     private Long teamId;
+
+    /**
+     * 单 Agent 执行体；{@code null}=本会话不是单 Agent 会话（按「无 Agent」运行）。
+     *
+     * <p>与 {@link #agentId} 是两列两义：那一列是「子会话属于谁」的反查键，本列是
+     * 「本会话用谁执行」。团队会话下本列惰性：指挥者优先（见 {@code RequestPreparer}）。</p>
+     */
+    private Long executorAgentId;
+
+    /**
+     * 会话权限档位：只取 {@code AgentPermissionMode.selectableModes()}，不含只读审阅。
+     *
+     * <p>无空语义（列 NOT NULL）。只读意图的收口（{@code resolveEffective}）是解析时做的事，
+     * 不改会话配置 —— 所以「在只读模式下跑过一轮」不会把会话档位改成只读审阅。</p>
+     */
+    @Builder.Default
+    private AgentPermissionMode permissionMode = AgentPermissionMode.DEFAULT;
+
+    /**
+     * 会话当前发送意图（下一轮的默认模式）：{@code AUTO / PLAN / ASK}，默认 {@code AUTO}。
+     *
+     * <p>随每轮受理同步写入；已发出的一轮按轮次快照（{@code chat_turn.submit_mode}）固化，
+     * 所以它只决定「下一轮默认带什么意图」，**不参与执行锁**。</p>
+     */
+    @Builder.Default
+    private SubmitMode submitMode = SubmitMode.AUTO;
 
     /** 会话创建来源；默认 USER，定时任务每次触发新建为 SCHEDULED。 */
     @Builder.Default
@@ -170,7 +200,7 @@ public class Session {
     }
 
     /**
-     * 回写上下文用量快照。与 {@link #changeTeam} 不同构：这是统计型旁路数据，
+     * 回写上下文用量快照。与 {@link #changeExecutionBinding} 不同构：这是统计型旁路数据，
      * **不推进 {@code lastActivityTime}**——会话列表按活动时间排序，用量回写不该把会话顶到最前。
      * {@code tokenCount} 为 null（执行异常未采集到）时整体跳过，保留上一次已知值。
      */
@@ -215,20 +245,44 @@ public class Session {
     }
 
     /**
-     * 换绑协作团队。{@code null} 表示解绑（回到非团队会话，按单 Agent / 裸模型编排）。
+     * 整笔覆盖执行绑定：团队 / 单 Agent / 权限档位三者一次写入，{@code null} 表示清空该维。
      *
-     * <p>与 rename 同构：变更非 final 字段后统一刷新 {@code updateTime}。
-     * 是否允许在运行中换绑由应用层判定，领域模型不感知执行状态。</p>
+     * <p><b>唯一写入口</b>：三个字段都进执行快照，所以「本轮执行未结束时不许改」的闸门由应用层
+     * 在调用本方法之前问过（{@code SessionExecutionGuard#requireNoUnfinishedExecution}）；
+     * 领域模型不感知执行状态。变更后统一刷新 {@code updateTime}（与 rename 同构）。</p>
+     *
+     * <p>档位只接受 {@code selectableModes()} 里的档位：只读审阅是 PLAN / ASK 的收口结果，
+     * 不是一个可以落到会话上的配置。</p>
      */
-    public void changeTeam(Long teamId) {
-        this.teamId = teamId;
+    public void changeExecutionBinding(SessionExecutionBinding binding) {
+        if (binding == null) {
+            throw new ClientException("执行绑定不能为空");
+        }
+        if (!binding.permissionMode().isVisibleInSessionMenu()) {
+            throw new ClientException("只读审阅仅在 Plan / 问答模式下生效，不可直接设置为会话权限档位");
+        }
+        this.teamId = binding.teamId();
+        this.executorAgentId = binding.executorAgentId();
+        this.permissionMode = binding.permissionMode();
+        update();
+    }
+
+    /**
+     * 换发送意图（下一轮默认模式）：<b>不上锁</b>。
+     *
+     * <p>与 {@link #changeExecutionBinding} 的锁定语义相反：它只决定下一轮带什么意图，
+     * 本轮按轮次快照固化，所以运行中切换意图不会让「跑到一半的执行」变成另一套口径；
+     * 也因此它单独成方法，不塞进执行绑定里去开豁免分支。</p>
+     */
+    public void changeSubmitMode(SubmitMode submitMode) {
+        this.submitMode = submitMode == null ? SubmitMode.AUTO : submitMode;
         update();
     }
 
     /**
      * 绑定会话归属的 Agent（子代理会话落库时写入）。
      *
-     * <p>与 {@link #changeTeam} 同构：变更非 final 字段后刷新 {@code updateTime}。
+     * <p>与 {@link #changeExecutionBinding} 同构：变更非 final 字段后刷新 {@code updateTime}。
      * 不在此处限制「只能子会话绑定」——那是应用层编排事实，领域模型不感知会话派生关系。</p>
      */
     public void changeAgent(Long agentId) {

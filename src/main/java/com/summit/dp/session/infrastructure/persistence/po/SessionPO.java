@@ -79,12 +79,35 @@ public class SessionPO {
     /**
      * 绑定的协作团队；NULL=非团队会话。
      *
-     * <p><b>必须 IGNORED</b>：解绑（把 team_id 写回 NULL）是合法操作，而 MyBatis-Plus 的
+     * <p><b>必须 ALWAYS</b>：解绑（把 team_id 写回 NULL）是合法操作，而 MyBatis-Plus 的
      * {@code updateById} 默认跳过 null 字段 —— 不加这条，解绑会静默失效：领域模型已改成 null，
      * 库里仍是旧值，表现为「下拉框清空了团队但后端还在按团队编排」。</p>
      */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long teamId;
+    /**
+     * 单 Agent 执行体；NULL=本会话不是单 Agent 会话。
+     *
+     * <p><b>必须 ALWAYS</b>（与 {@code teamId} 同一个坑）：把会话从「单 Agent」改成「无 Agent」
+     * 要真的往库里写 NULL，否则界面上选的那层身份早没了、后端还在按它编排。</p>
+     */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Long executorAgentId;
+    /**
+     * 会话权限档位（只取可选档位，列 NOT NULL）；NULL 不会落库，缺省 {@code APPROVAL_REQUIRED}。
+     *
+     * <p><b>必须 ALWAYS</b>：整行回写时必须能把档位写回去，不让它被旧快照悄悄保住。
+     * 列上有 NOT NULL 约束，领域模型也永不给出 null（缺省 {@code AgentPermissionMode.DEFAULT}）。</p>
+     */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String permissionMode;
+    /**
+     * 会话当前发送意图（AUTO / PLAN / ASK，列 NOT NULL）；缺省 {@code AUTO}。
+     *
+     * <p><b>必须 ALWAYS</b>：同 {@code permissionMode}，档位与意图都是「整行回写也要算数」的列。</p>
+     */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String submitMode;
 
     /** 会话来源（USER / SCHEDULED）：创建时确定，不允许旁路 updateById 覆写。 */
     @TableField(value = "source", updateStrategy = FieldStrategy.NEVER)

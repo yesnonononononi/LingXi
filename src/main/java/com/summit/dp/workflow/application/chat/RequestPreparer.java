@@ -33,6 +33,7 @@ import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.model.SessionExecutionBinding;
 import com.summit.dp.session.domain.model.SessionNameRules;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.AccessDeniedException;
@@ -257,23 +258,24 @@ public class RequestPreparer {
         SettingsView settings = settingsProvider.current().orElse(null);
 
         // 会话自带 workspaceId / teamId：workspaceId 创建后不可变（改写会把会话引到另一个宿主机目录），
-        // teamId 可变但只经 /session/{id}/team 变更 —— 两条路径都只读取，聊天请求不回写。
+        // teamId 可变但只经 PUT /session/{id}/execution-binding 变更 —— 两条路径都只读取，聊天请求不回写。
         SessionVO session = requireSession(command.sessionId());
 
-        // 新会话（session == null）此刻还没有绑定，由前端在建会话时或随后经 /session/{id}/team 写入。
+        // 执行绑定一次性解析：身份（团队指挥者 > 会话执行体 > 无 Agent）与档位（任务覆写 > 会话列）。
+        ResolvedBinding binding = resolveBinding(session, overrides, command.submitMode().isReadOnly());
         Long effectiveTeamId = session == null ? null : session.getTeamId();
 
         // 绑定执行身份并回落模型：team → 指挥者；model → agent 配置 → 单例设置。
-        ChatCommand effective = effectiveCommand(command, settings, effectiveTeamId);
+        ChatCommand effective = effectiveCommand(command, settings, binding, effectiveTeamId);
 
         Long workspaceId;
         if (session == null) {
-            // 唯一允许建立绑定的时机：会话还不存在，此刻由请求指定工作空间与团队。
+            // 唯一允许建立会话的时机：会话还不存在，此刻由请求指定工作空间。
             workspaceId = effective.workspaceId();
             // 兜底建会话（正常路径下前端已预建草稿会话并带上 sessionId）：
             // ensureDraft 幂等，同一工作空间只会有一条草稿。
             Result<SessionVO> ensureRes = sessionService.ensureDraft(effective.input(), workspaceId,
-                    effectiveTeamId);
+                    SessionExecutionBinding.empty());
             session = ensureRes.getData();
             if (session == null)
                 throw new ClientException(Objects.toString(ensureRes.getErrMsg(), "会话初始化失败"));
@@ -294,11 +296,8 @@ public class RequestPreparer {
         WorkspaceType workspaceType = workspace == null
                 ? WorkspaceType.NONE
                 : (overrides.workspaceType() != null ? overrides.workspaceType() : workspaceConverter.resolveType());
-        AgentPermissionMode configuredMode = overrides.permissionMode() != null
-                ? overrides.permissionMode()
-                : AgentPermissionMode.parse(settings == null ? null : settings.permissionMode());
-        AgentPermissionMode permissionMode = AgentPermissionMode.resolveEffective(
-                configuredMode, effective.submitMode().isReadOnly());
+        // 档位已在 resolveBinding 里算完（任务覆写 > 会话列 → 只读收口），这里只取结果。
+        AgentPermissionMode permissionMode = binding.permissionMode();
         WorkspaceSpec spec = workspaceConverter.toSpec(workspace, workspaceType, permissionMode);
 
         // 模型上下文是可变的、也可能已被压缩；查不到上下文即视为新会话。
@@ -409,6 +408,9 @@ public class RequestPreparer {
                 activeGoalQuery.findActiveGoalId(rootSessionId));
         long turnId = chatTurnService.acceptTurn(rootSessionId, rootSessionId, null, executionId,
                 snapshot, commandId, commandDigest);
+
+        // 受理这一刻把本轮意图落到会话行（与轮次同事务）：界面徽标与斜杠命令读的就是这一列。
+        sessionRepository.changeSubmitMode(rootSessionId, context.mode());
 
         transcriptService.appendUser(executionContext.sessionId(), rootSessionId, turnId,
                 context.displayUserMessage(), context.userAttachments());
@@ -537,32 +539,28 @@ public class RequestPreparer {
      *       不参与）：否则指挥者的预设模型在协作链路上没有任何消费点（成员子执行各用各的预设、
      *       指挥者不能委派给自己），字段悬空误导用户；成员子执行仍各用各的预设
      *       （{@code SubAgentRequestFactory#resolveChildModel}）；</li>
-     *   <li>单 Agent 直聊：显式 modelId 仍可覆盖 Agent 预设；未带 modelId 时用 Agent 预设。
-     *       Agent 驱动的预设是硬约束：Agent 不存在、绑定的模型已被删除都直接报错，不回落单例设置 ——
-     *       静默回落只会掩盖已经跑不起来的 Agent 配置；未绑定模型的 Agent 则是用户有意选的
-     *       「跟随默认模型」，取单例设置里的默认模型（连它都没选才报错）；</li>
-     *   <li>没指定 Agent 的非协作会话：模型用单例设置（user_configs.model_id），
+     *   <li>Agent 驱动（协作模式的指挥者、显式选中的单 Agent）：没声明模型就按 Agent 记录解析。
+     *       Agent 驱动的预设是硬约束：Agent 不存在、绑定的模型已被删除、既未绑定模型也未显式
+     *       跟随默认模型都直接报错，不回落单例设置 —— 静默回落只会掩盖已经跑不起来的 Agent
+     *       配置；只有显式勾选了「跟随默认模型」的 Agent 才取单例设置里的默认模型（连它都没选
+     *       才报错）。「用哪个 Agent」的真源是服务端记录：会话绑了团队就是指挥者，否则取会话的
+     *       {@code executor_agent_id}（见 {@link #resolveBinding}）；</li>
+     *   <li>连 Agent 都没有的非协作会话：模型用单例设置（user_configs.model_id），
      *       缺失由模型查询自行报错。</li>
      * </ul>
      */
-    private ChatCommand effectiveCommand(ChatCommand command, SettingsView settings, Long effectiveTeamId) {
-        Long agentId = command.agentId();
-        boolean teamDriven = false;
-        if (agentId == null && effectiveTeamId != null) {
-            TeamVO team = teamService.findById(effectiveTeamId).getData();
-            if (team == null) throw new ClientException("未找到指定的团队: " + effectiveTeamId);
-            agentId = team.getCommanderAgentId();
-            teamDriven = true;
-        } else if (agentId == null && settings != null) {
-            // 单例默认 Agent 只是协作身份：决定人设，不决定模型
-            agentId = settings.agentId();
-        }
+    private ChatCommand effectiveCommand(ChatCommand command, SettingsView settings,
+                                         ResolvedBinding binding, Long effectiveTeamId) {
+        Long agentId = binding.agentId();
+        boolean teamDriven = effectiveTeamId != null;
 
         Long modelId = command.modelId();
         if (teamDriven) {
             modelId = requireAgentPresetModel(agentId, settings);
-        } else if (modelId == null && command.agentId() != null) {
-            modelId = requireAgentPresetModel(command.agentId(), settings);
+        } else if (modelId == null && agentId != null) {
+            // 请求声明的 agentId 与设置里选中的 Agent 同一条判据：模型跟着 Agent 记录走，
+            // 否则用户选了 Agent 却跑在默认模型上，界面与轮次记录永远对不上。
+            modelId = requireAgentPresetModel(agentId, settings);
         } else if (modelId == null && settings != null) {
             modelId = settings.modelId();
         }
@@ -612,6 +610,46 @@ public class RequestPreparer {
 
     private static ClientException presetModelDeleted(AgentVO agent) {
         return new ClientException("Agent「" + agent.getName() + "」绑定的模型已被删除，请重新为其选择基座模型");
+    }
+
+    /**
+     * 执行绑定的读侧单点：一次性解析本轮的执行身份与权限档位。
+     *
+     * <p><b>身份三级（唯一判据）</b>：会话绑了团队就是团队指挥者；否则取会话的
+     * {@code executor_agent_id}；两列皆空即「无 Agent」（模型由全局设置给）。
+     * 会话上的 {@code executor_agent_id} 一旦被团队接管即惰性 —— 与「指挥者优先于单 Agent」一致。</p>
+     *
+     * <p><b>档位</b>：定时任务的 {@code overrides.permissionMode()} 优先（无人值守一次一算），
+     * 否则取会话列；只读意图（PLAN / ASK）的收口在最后一步做，不改会话上配的档位。</p>
+     *
+     * <p>不碰模型与思考强度：它们仍由 {@link #rootModel} 与全局设置决定。</p>
+     *
+     * @param session   会话视图；为空表示本轮还没有会话（按无 Agent）
+     * @param overrides 本轮执行覆写（定时任务）；空集合时仅取会话列
+     * @param readOnly  本轮是否只读意图（PLAN / ASK）
+     * @return 本轮的执行体与生效档位
+     */
+    private ResolvedBinding resolveBinding(SessionVO session, ExecutionOverrides overrides, boolean readOnly) {
+        Long agentId = null;
+        if (session != null) {
+            if (session.getTeamId() != null) {
+                TeamVO team = teamService.findById(session.getTeamId()).getData();
+                if (team == null) {
+                    throw new ClientException("未找到指定的团队: " + session.getTeamId());
+                }
+                agentId = team.getCommanderAgentId();
+            } else {
+                agentId = session.getExecutorAgentId();
+            }
+        }
+        AgentPermissionMode configured = overrides.permissionMode() != null
+                ? overrides.permissionMode()
+                : AgentPermissionMode.parse(session == null ? null : session.getPermissionMode());
+        return new ResolvedBinding(agentId, AgentPermissionMode.resolveEffective(configured, readOnly));
+    }
+
+    /** 本轮的执行身份与生效权限档位（{@link #resolveBinding} 的产出）。 */
+    private record ResolvedBinding(Long agentId, AgentPermissionMode permissionMode) {
     }
 
     /**

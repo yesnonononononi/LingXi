@@ -6,11 +6,13 @@ import com.summit.dp.session.application.port.SessionBulkClearPort;
 import com.summit.dp.session.application.port.SessionExecutionGuard;
 import com.summit.dp.session.domain.exception.SessionNoFoundException;
 import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.model.SessionExecutionBinding;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.repo.MessageRepository;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.model.CursorResult;
 import com.summit.dp.turn.domain.model.ChatTurn;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -89,23 +91,47 @@ public class SessionAggregateService {
     }
 
     /**
-     * 换绑会话的协作团队；{@code teamId} 为 {@code null} 表示解绑。
+     * 整笔覆盖会话的执行绑定（团队 / 单 Agent / 权限档位），{@code null} 表示清空该维。
      *
-     * <p><b>闸门在改字段之前</b>，且拦住的是<b>整轮执行</b>（含挂起）：这一次执行的编排身份
-     * ——团队 → 主理人 → 系统提示词与成员名单——已在快照里固化，恢复不重建提示词。中途换绑会让
-     * 主理人顶着旧队的人设、委派却按新队解析，连之前的队员都不认识了。要换团队就等这一轮结束
+     * <p><b>唯一写入口</b>：三字段都进执行快照，所以闸门在改字段之前，且拦住的是<b>整轮执行</b>
+     * （含挂起）：这一次执行的编排身份——团队 → 主理人 → 系统提示词与成员名单，以及权限档位
+     * 决定的本轮工具集——已在快照里固化，恢复不重建提示词与工具集。中途改写会让主理人顶着旧队的
+     * 人设、委派却按新队解析，连之前的队员都不认识。要改就等这一轮结束
      * （见 {@link SessionExecutionGuard#requireNoUnfinishedExecution}）。</p>
      *
-     * <p><b>同值直接返回</b>：前端团队下拉重复选中同一个团队，不该因为会话正在跑而报错。</p>
+     * <p><b>同值直接返回</b>：前端下拉重复选中同一个值，不该因为会话正在跑而报错。</p>
+     *
+     * <p>发送意图不走本方法：它不参与执行快照（本轮已按轮次固化），锁定语义与本方法相反，
+     * 见 {@link #changeSubmitMode(Session, SubmitMode)}。</p>
      */
     @Transactional
-    public void rebindTeam(Session session, Long teamId) {
-        if (Objects.equals(session.getTeamId(), teamId)) {
+    public void rebindExecutionBinding(Session session, SessionExecutionBinding binding) {
+        SessionExecutionBinding target = binding == null ? SessionExecutionBinding.empty() : binding;
+        boolean unchanged = Objects.equals(session.getTeamId(), target.teamId())
+                && Objects.equals(session.getExecutorAgentId(), target.executorAgentId())
+                && session.getPermissionMode() == target.permissionMode();
+        if (unchanged) {
             return;
         }
         executionGuard.requireNoUnfinishedExecution(List.of(session.getId()),
-                "本轮执行尚未结束（挂起待审批也算），请先结束这一轮再切换团队");
-        session.changeTeam(teamId);
+                "本轮执行尚未结束（挂起待审批也算），请先结束这一轮再更改执行设置");
+        session.changeExecutionBinding(target);
+        sessionRepository.updateById(session);
+    }
+
+    /**
+     * 切换会话的发送意图（下一轮默认模式）：<b>不锁</b>。
+     *
+     * <p>它只决定下一轮带什么意图，已发出的一轮按轮次快照固化，所以运行中切换不会把
+     * 跑到一半的执行改成另一套口径；也因此它不跟执行绑定共用同一道闸门。</p>
+     */
+    @Transactional
+    public void changeSubmitMode(Session session, SubmitMode submitMode) {
+        SubmitMode target = submitMode == null ? SubmitMode.AUTO : submitMode;
+        if (session.getSubmitMode() == target) {
+            return;
+        }
+        session.changeSubmitMode(target);
         sessionRepository.updateById(session);
     }
 

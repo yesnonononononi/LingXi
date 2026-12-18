@@ -123,7 +123,7 @@ class SessionDraftPromotionTest {
     @DisplayName("用户改过名：保留用户名字，但 draft_key 必须清空（缺陷场景 A）")
     void renamedDraftStillReleasesKeyOnFirstMessage() {
         long sessionId = newDraft();
-        sessions.update(new SessionCommand(sessionId, "研究项目", null));
+        sessions.update(new SessionCommand(sessionId, "研究项目"));
         assertEquals("研究项目", sessionMapper.selectById(sessionId).getName());
 
         preparer.commitUserMessage(context(sessionId, LONG_INPUT));

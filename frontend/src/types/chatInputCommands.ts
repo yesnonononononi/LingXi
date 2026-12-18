@@ -50,12 +50,8 @@ export interface ChatInputCommands {
    * 数据落在组件内部的 `localTeams`，不在返回值里（因此不可能是 `Promise<TeamVO[]>`）。</p>
    */
   fetchTeams: (page?: number) => Promise<void>;
-  /** 选中团队；null 表示清空。 */
-  selectTeam: (id: string | number | null) => void;
   /** 拉取 Agent 列表（默认第 1 页）。返回类型同 {@link ChatInputCommands.fetchTeams}：实测 `Promise<void>`。 */
   fetchAgents: (page?: number) => Promise<void>;
-  /** 选中 Agent；null 表示清空。 */
-  selectAgent: (id: string | number | null) => void;
   /** 打开 Agent 选择菜单。 */
   openAgentMenu: () => void;
   /** 添加大文本/HTML 文档小卡片。 */
@@ -77,9 +73,7 @@ export const CHAT_INPUT_COMMAND_KEYS = [
   'getDraftImageRefs',
   'applyDraftImages',
   'fetchTeams',
-  'selectTeam',
   'fetchAgents',
-  'selectAgent',
   'openAgentMenu',
   'addPastedDocument',
   'restoreDocumentAttachments',

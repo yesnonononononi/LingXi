@@ -2,6 +2,7 @@ package com.summit.dp.workflow.application.scheduled;
 
 import cn.hutool.core.util.IdUtil;
 import com.summit.dp.session.application.service.SessionService;
+import com.summit.dp.session.domain.model.SessionExecutionBinding;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.workflow.application.chat.PreparedChatExecutor;
 import com.summit.dp.workflow.application.chat.RuntimeContext;
@@ -55,8 +56,11 @@ public class ScheduledTaskRunLauncher {
         long sessionId = 0L;
         boolean rootRegistered = false;
         try {
+            // 任务的 Agent 与权限档位固化为本条审计会话的绑定：与其它会话各自独立。
+            SessionExecutionBinding binding = new SessionExecutionBinding(
+                    null, task.getAgentId(), task.getPermissionMode());
             SessionVO session = sessionService
-                    .createScheduledSession(task.getId(), buildSessionTitle(task), task.getWorkspaceId())
+                    .createScheduledSession(task.getId(), buildSessionTitle(task), task.getWorkspaceId(), binding)
                     .getData();
             if (session == null || session.getId() == null) {
                 throw new IllegalStateException("创建定时任务会话失败");

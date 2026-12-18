@@ -19,7 +19,6 @@ import {
   isAccessModeMismatch,
   isTerminalOutsideAccessControl,
   resolveAccessBadgeKey,
-  resolveAccessImpactKey,
   resolveAccessMenuDescKey,
   resolveAccessPreset,
   resolveAccessTipKey,
@@ -59,11 +58,7 @@ test('可选三档均允许工作区内写入，不存在只读误导组合', ()
   assert.equal(isAccessModeMismatch('FULL_ACCESS', 'OFF'), false);
 });
 
-test('文案键按「档位 + 环境」组合，不得出现无环境后缀的单一键', () => {
-  assert.equal(resolveAccessImpactKey('APPROVAL_REQUIRED', 'ON'), 'settings.general.impactApprovalRequiredSandbox');
-  assert.equal(resolveAccessImpactKey('APPROVAL_REQUIRED', 'OFF'), 'settings.general.impactApprovalRequiredLocal');
-  assert.equal(resolveAccessImpactKey('DELEGATED_APPROVAL', 'ON'), 'settings.general.impactDelegatedApprovalSandbox');
-  assert.equal(resolveAccessImpactKey('FULL_ACCESS', 'UNSET'), 'settings.general.impactFullLocal');
+test('输入区文案键按「档位 + 环境」组合，不得出现无环境后缀的单一键', () => {
   assert.equal(resolveAccessTipKey('APPROVAL_REQUIRED', 'ON'), 'chat.input.accessModeTipApprovalRequiredSandbox');
   assert.equal(resolveAccessTipKey('APPROVAL_REQUIRED', 'OFF'), 'chat.input.accessModeTipApprovalRequiredLocal');
   assert.equal(resolveAccessBadgeKey('FULL_ACCESS'), 'chat.input.accessModeBadgeFull');
@@ -77,7 +72,6 @@ test('组合出来的键在两个语种里都必须真实存在', () => {
   const keys = new Set<string>();
   for (const mode of ['APPROVAL_REQUIRED', 'DELEGATED_APPROVAL', 'FULL_ACCESS']) {
     for (const state of ['ON', 'OFF', 'UNSET'] as const) {
-      keys.add(resolveAccessImpactKey(mode, state).split('.').pop() as string);
       keys.add(resolveAccessTipKey(mode, state).split('.').pop() as string);
     }
     keys.add(resolveAccessBadgeKey(mode).split('.').pop() as string);
@@ -139,33 +133,19 @@ test('完全访问行不挂额外提示图标', () => {
   assert.doesNotMatch(messagesSource, /accessMenuFullTerminalCaveat/, '完全访问行的提示文案键应已删除');
 });
 
-test('安全中心沙箱档文案必须承认「沙箱不另行限制文件读写」', () => {
-  // 沙箱写授权来自 File.listRoots()，实质整盘可写；再说「沙箱把文件锁在工作区」就是假话。
-  // 金丝雀：先证明读到了中文键，下面的「都在」才不是假绿
-  assert.match(messagesSource, /impactApprovalRequiredSandbox:/, 'messages.ts 未读到沙箱档文案');
-  for (const key of ['impactApprovalRequiredSandbox', 'impactDelegatedApprovalSandbox']) {
-    const hits = messagesSource.match(new RegExp(`${key}: '[^']*沙箱不另行限制文件读写[^']*'`, 'g')) ?? [];
-    assert.equal(hits.length, 1, `${key} 必须在 zh-CN 里写清沙箱不另行限制文件读写，实际命中 ${hits.length} 次`);
-  }
-  assert.match(messagesSource, /impactFullSandbox: '[^']*终端命令仍在沙箱内执行/, '完全访问沙箱档必须保留终端约束说明');
-  assert.doesNotMatch(messagesSource, /沙箱终端受工作区隔离保护/, '不得再声称沙箱把文件或终端锁在工作区');
-  for (const key of ['impactApprovalRequiredSandbox', 'impactDelegatedApprovalSandbox', 'impactFullSandbox']) {
-    assert.match(messagesSource, new RegExp(`${key}: '[^']*沙箱[^']*'`), `${key} 必须如实提到沙箱`);
-  }
-});
-
 test('安全中心与输入区消费同一份真源，不得各自硬编码档位判断', () => {
-  assert.match(settingsSource, /resolveAccessImpactKey\(/, '安全中心未使用组合文案键');
-  assert.match(settingsSource, /isAccessModeMismatch\(/, '安全中心未使用警示判据');
+  // 档位是会话级执行绑定，设置页不再提供「默认档位」控件：安全中心只留沙箱开关
+  assert.match(settingsSource, /resolveSandboxState\(/, '安全中心的执行环境未走展示真源');
+  assert.doesNotMatch(settingsSource, /permissionMode/, '设置页不得再出现权限档位控件');
+  assert.doesNotMatch(tabSource, /security-permission-mode/, '安全中心不得保留权限档位下拉');
   assert.match(inputSource, /resolveAccessBadgeKey\(/, '输入区徽标未使用组合标签键');
   assert.doesNotMatch(settingsSource, /=== 'READ_ONLY_REVIEW'/, '档位判断应集中在 accessModePresentation');
   assert.doesNotMatch(inputSource, /=== 'READ_ONLY_REVIEW'/, '档位判断应集中在 accessModePresentation');
-  assert.match(tabSource, /data-testid="security-access-impact"/, '缺少「实际效果」说明');
   assert.match(inputSource, /data-testid="chat-access-mode"/, '缺少输入区档位徽标');
 });
 
 /**
- * 档位切换必须端到端接通：声明事件 → 真的发出 → ChatView 绑定 → 落到 userConfig。
+ * 档位切换必须端到端接通：声明事件 → 真的发出 → ChatView 绑定 → 落到会话的 permission_mode。
  *
  * <p>历史缺陷是「发出去却无人监听」的死事件（`updateMode` 的翻版），因此这条用例改成
  * 链路正对照：任何一环断掉都必须变红，同时禁止回到「只改本地状态」的假切换。</p>
@@ -176,6 +156,7 @@ test('输入区档位切换必须端到端接通，不得再出现死事件', ()
   assert.match(inputSource, /@select="handleSelectAccessMode"/, '权限上拉框的选中必须接到处理器上');
   assert.match(viewSource, /@updateAccessMode="handleUpdateAccessMode"/, 'ChatView 必须绑定档位处理函数');
   assert.match(viewSource, /handleUpdateAccessMode,/, 'ChatView 必须从 useChatView 取到该处理函数');
-  assert.match(viewModelSource, /userConfig\.patch\('permissionMode'/, '切档必须写 userConfig，不得只改本地状态');
+  assert.match(viewModelSource, /saveBinding\(\{permissionMode/, '切档必须写会话执行绑定，不得只改本地状态');
+  assert.doesNotMatch(viewModelSource, /userConfig\.patch\('permissionMode'/, '全局设置里已无默认档位，不得再写它');
   assert.doesNotMatch(workspaceSource, /handleUpdateAccessMode/, '档位切换不属于工作空间模块');
 });

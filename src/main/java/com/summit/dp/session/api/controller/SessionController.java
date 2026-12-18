@@ -2,16 +2,23 @@ package com.summit.dp.session.api.controller;
 
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.session.api.dto.ExecutionBindingRequest;
 import com.summit.dp.session.api.dto.SessionBatchDeleteRequest;
 import com.summit.dp.session.api.dto.SessionDraftRequest;
+import com.summit.dp.session.api.dto.SessionExecutionBindingSpec;
 import com.summit.dp.session.api.dto.SessionRequest;
+import com.summit.dp.session.api.dto.SubmitModeRequest;
 import com.summit.dp.session.application.command.SessionCommand;
 import com.summit.dp.session.application.service.SessionAttachmentService;
 import com.summit.dp.session.application.service.SessionBootstrapService;
 import com.summit.dp.session.application.service.SessionDraftService;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.model.SessionDraftImage;
+import com.summit.dp.session.domain.model.SessionExecutionBinding;
+import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.*;
+import com.summit.dp.turn.domain.model.SubmitMode;
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
@@ -41,14 +48,18 @@ public class SessionController {
      * 预建/取回本工作空间的草稿会话（前端点「新会话」时调用）。
      *
      * <p>幂等：同一工作空间重复调用返回同一条会话，因此前端刷新、切工作空间都不会堆出空会话。</p>
+     *
+     * <p>新建会话不携带团队（无全局团队，残留团队曾是跨会话污染的主路径）；
+     * {@code executionBinding} 只在用户显式选了单 Agent / 档位时才有值。</p>
      */
     @PostMapping("/create")
     public Result<SessionVO> create(@RequestBody SessionRequest sessionRequest) {
-        return sessionService.ensureDraft(
-                sessionRequest.name(),
-                sessionRequest.workspaceId(),
-                sessionRequest.teamId()
-        );
+        SessionExecutionBindingSpec spec = sessionRequest.executionBinding();
+        SessionExecutionBinding binding = new SessionExecutionBinding(
+                sessionRequest.teamId(),
+                spec == null ? null : parseNullableId(spec.executorAgentId(), "executorAgentId"),
+                spec == null ? null : parsePermissionMode(spec.permissionMode(), "permissionMode"));
+        return sessionService.ensureDraft(sessionRequest.name(), sessionRequest.workspaceId(), binding);
     }
 
     /**
@@ -227,16 +238,76 @@ public class SessionController {
     }
     @PostMapping("/update")
     public Result<Void> update(@RequestBody SessionRequest request) {
-        return sessionService.update(new SessionCommand(request.id(), request.name(), null));
+        return sessionService.update(new SessionCommand(request.id(), request.name()));
     }
 
     /**
-     * 换绑会话的协作团队（前端团队下拉框选中的同步落点）。
+     * 整笔覆盖会话的执行绑定（团队 / 单 Agent / 权限档位）；空字段即清空该维。
      *
-     * <p>{@code teamId} 不传或传空表示解绑，回到非团队会话。</p>
+     * <p>三个字段共用后端的执行锁（{@code CREATED}/{@code RUNNING}/{@code SUSPENDED} 一律拒绝），
+     * 与删除会话同一份判据；失败走全局处理器转非成功码，前端按 {@code classifyResult} 判。</p>
+     *
+     * @param id      会话 id
+     * @param request 三字段整笔覆盖的入参
+     * @return 改写后的会话视图
      */
-    @PostMapping("/{id}/team")
-    public Result<Void> bindTeam(@PathVariable Long id, Long teamId) {
-        return sessionService.bindTeam(id, teamId);
+    @PutMapping("/{id}/execution-binding")
+    public Result<SessionVO> updateExecutionBinding(@PathVariable Long id,
+                                                    @RequestBody ExecutionBindingRequest request) {
+        ExecutionBindingRequest body = request == null
+                ? new ExecutionBindingRequest(null, null, null) : request;
+        return sessionService.updateExecutionBinding(id, new SessionExecutionBinding(
+                parseNullableId(body.teamId(), "teamId"),
+                parseNullableId(body.executorAgentId(), "executorAgentId"),
+                parsePermissionMode(body.permissionMode(), "permissionMode")));
+    }
+
+    /**
+     * 切换会话的发送意图（AUTO / PLAN / ASK）；<b>不上锁</b>。
+     *
+     * @param id      会话 id
+     * @param request 目标意图
+     * @return 改写后的会话视图
+     */
+    @PutMapping("/{id}/submit-mode")
+    public Result<SessionVO> updateSubmitMode(@PathVariable Long id,
+                                              @RequestBody SubmitModeRequest request) {
+        return sessionService.updateSubmitMode(id, SubmitMode.parseStrict(request == null ? null : request.submitMode()));
+    }
+
+    /**
+     * 雪花 id 以字符串下发，入口处转回 {@code Long}；空串与 null 同义（未选）。
+     *
+     * @param raw    字符串形态的 id
+     * @param field  字段名（仅用于错误文案）
+     * @return 解析出的 id；空值为 {@code null}
+     */
+    private static Long parseNullableId(String raw, String field) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.valueOf(raw.trim());
+        } catch (NumberFormatException e) {
+            throw new ClientException(field + " 格式不正确: " + raw);
+        }
+    }
+
+    /**
+     * 权限档位名转枚举：不可选档位（只读审阅）在此就拒，不等到领域层。
+     *
+     * @param raw   档位名；空值表示用默认档
+     * @param field 字段名（仅用于错误文案）
+     * @return 档位枚举；空值为 {@code null}（由领域记录类归一到默认档）
+     */
+    private static AgentPermissionMode parsePermissionMode(String raw, String field) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return AgentPermissionMode.parseSelectableStrict(raw);
+        } catch (IllegalArgumentException e) {
+            throw new ClientException(field + " 不支持: " + raw);
+        }
     }
 }

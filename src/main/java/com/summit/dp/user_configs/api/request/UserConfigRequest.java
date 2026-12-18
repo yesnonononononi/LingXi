@@ -8,27 +8,9 @@ import lombok.Data;
 public class UserConfigRequest {
     private Long id;
     private String type;
-    private String permissionMode;
     private Integer planMaxReminders;
     /** 当前用户选中的模型ID（关联 model_config.id） */
     private Long modelId;
-
-    /**
-     * 本次请求是否显式带了 {@code agentId} 键。
-     *
-     * <p>agentId 与其它字段相反：显式传 {@code null} 表示「取消绑定」，
-     * 不传表示「保持原值」。两者反序列化后都是 null，
-     * 只能靠 setter 有没有被调用区分，故在这里留痕。</p>
-     */
-    @JsonSetter("agentId")
-    public void markAgentIdPresent(Long agentId) {
-        this.agentId = agentId;
-        this.agentIdPresent = true;
-    }
-
-    /** 本实例全局选中的 AgentID（关联 agent.id；空表示未选择） */
-    private Long agentId;
-    private boolean agentIdPresent;
 
     /** 模型最大 Token 数（空值表示沿用模型/框架缺省）。 */
     private Integer maxTokens;
@@ -41,7 +23,7 @@ public class UserConfigRequest {
     /**
      * 本次请求是否显式带了 {@code fontScale} 键。
      *
-     * <p>与 {@code agentId} 同理：显式传 {@code null} 表示「回到未设置（默认档位）」，
+     * <p>与 {@code bypassModelId} 同理：显式传 {@code null} 表示「回到未设置（默认档位）」，
      * 不传表示「保持原值」。两者反序列化后都是 null，只能靠 setter 有没有被调用区分。</p>
      */
     @JsonSetter("fontScale")
@@ -61,7 +43,7 @@ public class UserConfigRequest {
     /**
      * 本次请求是否显式带了 {@code bypassModelId} 键。
      *
-     * <p>与 {@code agentId} 同理：显式传 {@code null} 表示「取消旁路模型、所有旁路功能停用」，
+     * <p>与 {@code fontScale} 同理：显式传 {@code null} 表示「取消旁路模型、所有旁路功能停用」，
      * 不传表示「保持原值」。两者反序列化后都是 null，只能靠 setter 有没有被调用区分。</p>
      */
     @JsonSetter("bypassModelId")
@@ -134,14 +116,14 @@ public class UserConfigRequest {
         this.transcriptionModelIdPresent = true;
     }
 
-    /** 流式开关同 agentId：显式带上才改，不带保持原值；用 setter 留痕区分「传 null」与「没传」。 */
+    /** 流式开关同 {@code bypassModelId}：显式带上才改，不带保持原值；用 setter 留痕区分「传 null」与「没传」。 */
     @JsonSetter("streamChat")
     public void markStreamChatPresent(Boolean streamChat) {
         this.streamChat = streamChat;
         this.streamChatPresent = true;
     }
 
-    /** 插件偏好 JSON 同 agentId：显式带上才改，不带保持原值。 */
+    /** 插件偏好 JSON 同 {@code streamChat}：显式带上才改，不带保持原值。 */
     @JsonSetter("pluginPrefsJson")
     public void markPluginPrefsJsonPresent(String pluginPrefsJson) {
         this.pluginPrefsJson = pluginPrefsJson;

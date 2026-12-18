@@ -148,10 +148,12 @@ class RequestPreparerExecutionIdentityTest {
 
     @Test
     void readOnlyReviewModeStripsTerminalAndEditTools() {
+        // 只读意图（计划模式）才是 READ_ONLY_REVIEW 的来源：会话里配的档位不会被它改写。
         when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
-                .workspaceType(WorkspaceType.LOCAL).permissionMode(AgentPermissionMode.READ_ONLY_REVIEW)
-                .teamSize(10).build()));
-        RuntimeContext context = preparer.prepare(command());
+                .workspaceType(WorkspaceType.LOCAL).teamSize(10).build()));
+        RuntimeContext context = preparer.prepare(new ChatCommand("你好", SESSION_ID, MODEL_ID, null, null,
+                null, SubmitMode.PLAN, null, null));
+        assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, context.permissionMode());
         var spec = preparer.buildRequest("prompt", context, ToolCatalog.DEFAULT_AGENT_TOOLS).getToolSpec();
         assertTrue(spec.getToolList().contains(ToolCatalog.EDIT_FILE));
         assertTrue(spec.getForbiddenTools().contains(ToolCatalog.EXECUTE_COMMAND));
@@ -163,9 +165,10 @@ class RequestPreparerExecutionIdentityTest {
     void sandboxFullAccessSurvivesPreparationAndRequestAttributes() {
         WorkspaceVO workspace = WorkspaceVO.builder().id(9L).name("project").hostDir("/project").workDir("/project").build();
         when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
-                .workspaceType(WorkspaceType.SAND_BOX).permissionMode(AgentPermissionMode.FULL_ACCESS)
+                .workspaceType(WorkspaceType.SAND_BOX)
                 .teamSize(10).build()));
-        when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(SessionVO.builder().id(SESSION_ID).workspaceId(9L).build()));
+        when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(SessionVO.builder().id(SESSION_ID)
+                .workspaceId(9L).permissionMode(AgentPermissionMode.FULL_ACCESS.name()).build()));
         when(workspaceService.findById(9L)).thenReturn(Result.success(workspace));
         when(workspaceConverter.resolveType()).thenReturn(WorkspaceType.SAND_BOX);
         RuntimeContext context = preparer.prepare(command());

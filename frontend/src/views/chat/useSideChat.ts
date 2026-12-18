@@ -1,7 +1,7 @@
 import {computed, nextTick, onBeforeUnmount, ref, type Ref, watch} from 'vue';
 import {chatApi} from '../../services/chat';
 import {SessionAPI} from '../../services/session';
-import type {ChatMessage, ChatMode, ChatSession, ModelConfig, ToolCallDecisionReceipt} from '../../types/chat';
+import type {ChatMessage, ChatMode, ChatSession, ModelConfig, SessionVO, ToolCallDecisionReceipt} from '../../types/chat';
 import type {AgentEvent} from '../../types/Event';
 import type {ChoiceAnswersHandler, ToolDecisionHandler} from '../../types/toolDecision';
 import type {ChatCommand} from '../../services/dto/chat_command';
@@ -26,7 +26,6 @@ import {StreamSessionRouter} from './streamSessionRouter';
 import {SessionEventStream, type StreamHealthState} from './sessionEventStream';
 import {acceptsChatEvent} from './chatExecutionState';
 import {useChatSessionStore} from '../../stores/chatSessionStore';
-import {useUserConfigStore} from '../../stores/userConfigStore';
 import {t} from '../../i18n';
 
 /** 发送前等待 READY 的上限（毫秒），与主会话同口径。 */
@@ -69,7 +68,6 @@ export interface SideChatOptions {
  */
 export function useSideChat(options: SideChatOptions) {
   const {sourceSessionId, messagesContainerRef, inputCommands} = options;
-  const userConfig = useUserConfigStore();
   const chatSessionStore = useChatSessionStore();
   const {confirm, notice, busy} = useConfirm();
 
@@ -288,12 +286,6 @@ export function useSideChat(options: SideChatOptions) {
   // ---------- 发送 ----------
   let hasOptimisticSend = false;
 
-  const resolveModelId = (): string => {
-    // 与主会话同一口径：选了 Agent 就由该 Agent 的预设驱动，不再下发模型 id。
-    if (userConfig.agentId) return '';
-    return userConfig.modelId == null ? '' : String(userConfig.modelId);
-  };
-
   const dropOptimisticMessage = (session: ChatSession, message: ChatMessage): void => {
     const index = session.messages.findIndex(item => item.id === message.id);
     if (index >= 0) session.messages.splice(index, 1);
@@ -339,9 +331,7 @@ export function useSideChat(options: SideChatOptions) {
         input: text,
         sessionId: toServerSessionId(session.id),
         workDir: '',
-        modelId: resolveModelId(),
         workspaceId: toServerId(session.workspaceId),
-        agentId: toServerId(userConfig.agentId),
         mode: toSubmitMode(mode),
         draftImageIds: images.map(image => image.id),
         attachmentIds: attachments.map(item => item.id),
@@ -580,6 +570,22 @@ export function useSideChat(options: SideChatOptions) {
     streamRouter.bindRootSession(null);
   });
 
+  /**
+   * 写接口返回的权威会话视图落回本面板持有的那一条会话。
+   *
+   * <p>执行绑定（团队 / 单 Agent / 权限档位 / 发送意图）就是会话行上的四个字段，写成功后以服务端
+   * 回值为准，否则界面就与库里分岔。</p>
+   */
+  const applyExecutionBinding = (vo: SessionVO): void => {
+    const target = localSessions.value.find(item => item.id === String(vo.id));
+    if (!target) return;
+    target.teamId = vo.teamId ?? null;
+    target.executorAgentId = vo.executorAgentId ?? null;
+    target.executorAgentName = vo.executorAgentName ?? null;
+    target.permissionMode = vo.permissionMode;
+    target.submitMode = vo.submitMode;
+  };
+
   return {
     // 会话
     current,
@@ -636,5 +642,7 @@ export function useSideChat(options: SideChatOptions) {
     reconnectStream,
     // 草稿
     saveDraftNow: draft.saveNow,
+    // 执行绑定：写接口回值落回本地会话
+    applyExecutionBinding,
   };
 }

@@ -121,10 +121,7 @@ class SubAgentRequestFactoryTest {
     @EnumSource(AgentPermissionMode.class)
     void childInheritsApprovalFromParentSnapshotEvenWhenSettingsDiffer(AgentPermissionMode mode) throws Exception {
         stubModel();
-        SettingsView current = mock(SettingsView.class);
-        when(current.permissionMode()).thenReturn(mode == AgentPermissionMode.FULL_ACCESS
-                ? AgentPermissionMode.APPROVAL_REQUIRED : AgentPermissionMode.FULL_ACCESS);
-        when(settingsProvider.current()).thenReturn(Optional.of(current));
+        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder().teamSize(10).build()));
         AgentVO member = agent(6L, "工程师", "执行委派任务");
         ToolExecution parent = ToolExecution.builder().executionId("900")
                 .attributes(Map.of(AgentPermissionMode.ATTRIBUTE_KEY, mode.name(),

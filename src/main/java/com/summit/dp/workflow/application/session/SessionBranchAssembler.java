@@ -14,6 +14,7 @@ import com.summit.dp.toolcall.domain.model.ToolCallOutcome;
 import com.summit.dp.toolcall.domain.model.ToolCallStatus;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.filerecord.BranchFileRecordScope;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
 import lombok.RequiredArgsConstructor;
@@ -69,6 +70,11 @@ public class SessionBranchAssembler {
                 .nameAuto(false)
                 .workspaceId(source.getWorkspaceId())
                 .teamId(source.getTeamId())
+                // 分叉拿到的是源会话当时那一份执行绑定：身份、档位与发送意图逐列复制，
+                // 只读审阅不可落到会话列，归一为默认档。
+                .executorAgentId(source.getExecutorAgentId())
+                .permissionMode(AgentPermissionMode.selectableOrDefault(source.getPermissionMode()))
+                .submitMode(source.getSubmitMode())
                 // 侧栏分叉标识只认这一位，不靠名字后缀（用户改名后后缀就没了）。
                 .branchSourceSessionId(source.getId())
                 .createTime(Instant.now())

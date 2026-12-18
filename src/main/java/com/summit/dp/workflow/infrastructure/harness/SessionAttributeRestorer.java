@@ -27,7 +27,7 @@ import java.util.Set;
  * 表现为「挂起前能委派、恢复后子 Agent 起不来」。</p>
  *
  * <p><b>权威来源</b>：会话行的 {@code team_id} 是团队绑定的唯一真源（可经
- * {@code /session/{id}/team} 换绑），故以库中记录覆盖快照值 —— 与 {@code RequestPreparer} 的
+ * {@code PUT /session/{id}/execution-binding} 换绑），故以库中记录覆盖快照值 —— 与 {@code RequestPreparer} 的
  * 「已有会话一律以库中记录为准」同一口径。唯一真源与快照不会分叉：换绑被
  * {@code SessionExecutionGuard#requireNoUnfinishedExecution} 限制在两次执行之间，
  * 一轮执行（含挂起）走完之前库里的团队变不了，所以这里覆盖的是同一支团队，
@@ -74,8 +74,9 @@ public class SessionAttributeRestorer {
         }
         AgentRuntimeParameters parameters = execution.getAgentRequest().runtimeParametersOrDefault();
         boolean attributesChanged = restoreTeamAttribute(parameters, session);
+        boolean agentChanged = restoreAgentAttribute(parameters, session);
         boolean metadataChanged = repairEventMetadata(parameters, session);
-        return attributesChanged || metadataChanged;
+        return attributesChanged || agentChanged || metadataChanged;
     }
 
     /** 用会话生效的团队绑定覆盖请求属性；是否改动见返回值。 */
@@ -89,6 +90,31 @@ public class SessionAttributeRestorer {
             }
         } else {
             attributes.put(ExecutionAttributes.TEAM_ID, teamId.toString());
+        }
+        parameters.setAttributes(Map.copyOf(attributes));
+        return true;
+    }
+
+    /**
+     * 用会话单 Agent 绑定覆盖执行体属性；是否改动见返回值。
+     *
+     * <p>团队会话的指挥者身份由快照本身承载（团队在执行期内不可换绑，快照值即权威），
+     * 与 {@link #restoreTeamAttribute} 同一口径，故不在这里改写。子会话的执行体就是它的
+     * 归属 Agent（{@code agent_id} 列，委派落库时写入），不能沿根链取根会话的绑定。
+     */
+    private boolean restoreAgentAttribute(AgentRuntimeParameters parameters, Session session) {
+        if (session.getTeamId() != null && !session.isSubSession()) {
+            return false;
+        }
+        Long agentId = session.isSubSession() ? session.getAgentId() : session.getExecutorAgentId();
+        Map<String, Object> attributes = new HashMap<>(parameters.getAttributes());
+        if (agentId == null) {
+            // 会话不解绑到任何 Agent：清掉快照里的陈旧身份，避免恢复后仍按已解除绑定的 Agent 派活。
+            if (attributes.remove(ExecutionAttributes.AGENT_ID) == null) {
+                return false;
+            }
+        } else {
+            attributes.put(ExecutionAttributes.AGENT_ID, agentId.toString());
         }
         parameters.setAttributes(Map.copyOf(attributes));
         return true;

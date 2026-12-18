@@ -1,5 +1,6 @@
 package com.summit.dp.user_configs.infrastructure.persistence.po;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -12,25 +13,26 @@ import java.time.Instant;
  *
  * <p>库里已不再有 {@code user_configs} 表（V44 退休）：本类只承担 JSON 序列化，
  * 主键固定为 {@code LocalInstance.SETTINGS_ROW_ID}，单例约束由仓储的插入校验保证。</p>
+ *
+ * <p>{@code ignoreUnknown} 是必须的：旧版本写下的 settings.json 里可能还留着已被移除的键
+ * （如执行绑定迁到会话后的 {@code agentId} / {@code permissionMode}），忽略未知键才能把
+ * 其它字段读出来；首次回写时那些旧键自然消失。</p>
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class UserConfigPO {
     /** 单例记录主键恒为 {@code LocalInstance.SETTINGS_ROW_ID}，插入时必须显式赋值。 */
     private Long id;
     private String workspaceType;
-    /** 统一总权限档位（空值时兼容读取历史 commandApprovalPolicy / accessMode） */
-    private String permissionMode;
     /** 历史命令放行档位（仅用于老数据迁移读取） */
     private String commandApprovalPolicy;
     /** 历史会话访问档位（仅用于老数据迁移读取） */
     private String accessMode;
     /** 提醒"还有未完成任务"的次数上限（缺省由 PlanReminderPolicy 兜底） */
     private Integer planMaxReminders;
-    /** 本实例全局选中的 Agent（关联 agent.id；空表示未选择） */
-    private Long agentId;
     /** 当前用户选中的模型（关联 model_config.id；空表示未选择） */
     private Long modelId;
     /** 模型最大 Token 数（空则由模型/框架缺省兜底） */

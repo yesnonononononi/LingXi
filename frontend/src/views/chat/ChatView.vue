@@ -449,8 +449,8 @@
               :canChangeWorkspace="canChangeWorkspace"
               :workspaces="localWorkspaces"
               :selectedWorkspaceId="localActiveWorkspaceId"
-              :selectedTeamId="localSelectedTeamId"
-              :teamSwitchLocked="teamSwitchLocked"
+              :selectedTeamId="selectedTeamId"
+              :bindingLocked="bindingLocked"
               :selectedAgentId="selectedAgentId"
               :mode="chatMode"
               :prediction="instructionPrediction"
@@ -738,16 +738,9 @@ import LxMarqueeText from '../../components/common/LxMarqueeText.vue';
 
 const inputAreaRef = ref<ChatInputCommands | null>(null);
 /**
- * plan 模式的唯一事实源。
- *
- * <p>历史实现里 plan 模式是 ChatInputArea 的私有 ref，`updateMode` 事件发出去没有任何监听者
- * —— 宿主既观察不到也控制不了，回填文本还能顺手把它改掉。提到视图层之后，输入组件只通过
- * `mode` prop + `updateMode` 事件读写它，模式状态从此可观察、可控制、可被用例断言。</p>
+ * 会话级的执行绑定展示值与写入点均来自 {@code useChatView}：
+ * 团队徽标、单 Agent、权限档位与发送意图都由当前会话行派生，视图层不持可写副本。
  */
-const chatMode = ref<ChatMode>('auto');
-const handleUpdateMode = (mode: ChatMode) => {
-  chatMode.value = mode;
-};
 
 /**
  * 侧栏聊天的来源会话（null = 面板关闭）。
@@ -1145,7 +1138,7 @@ const {
   pendingQueue,
   handleQueueMessage,
   submitPendingEdit,
-  localSelectedTeamId,
+  selectedTeamId,
   isWorkspaceModalOpen,
   isTeamModalOpen,
   isSubSessionsOverviewOpen,
@@ -1166,6 +1159,8 @@ const {
   accessMode,
   envType,
   selectedAgentId,
+  chatMode,
+  handleUpdateMode,
   handleResendUnsent,
   handleBranchSession,
   executionControls,
@@ -1222,7 +1217,7 @@ const {
   handleOpenTeamModal,
   handleTeamCreated,
   handleUpdateTeam,
-  teamSwitchLocked,
+  bindingLocked,
   handleOpenModels,
   handleOpenModelEditor,
   handleUpdateModel,

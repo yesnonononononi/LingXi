@@ -4,16 +4,16 @@ import {createRequire} from 'node:module';
 import {ref, type ComputedRef, type Ref} from 'vue';
 
 /**
- * 输入区协作身份落库契约（`useChatCollaboration`）的守护用例。
+ * 输入区协作身份（`useChatCollaboration`）的守护用例。
  *
- * <p>缘起（2026-12-18）：侧栏对话面板的输入区没有接协作回显 —— 侧栏会话创建时继承了来源会话的
- * `team_id`（后端 `SideChatServiceImpl`），后端按团队跑，输入框却既不显示协作徽标、选团队也发不出去。
- * 落库实现收在同一个组合式里，主视图与侧栏共用；它一松，两边一起撒谎。这里钉住四条：</p>
+ * <p>团队与单 Agent 现在是同一笔执行绑定写接口
+ * （`PUT /session/{id}/execution-binding`）的两个维度：展示值恒由当前会话行派生，没有本地镜像。
+ * 这里钉住四条：</p>
  * <ol>
- *   <li>有落库会话：选团队 → `bindTeam(会话, 团队)`，徽标态跟着变；</li>
- *   <li>业务拒绝（HTTP 200 + 非成功码）与网络失败都回滚徽标态并给出提示；</li>
- *   <li>没有落库会话：只留本地选中，不发请求；</li>
- *   <li>新建团队走同一条绑定路径（否则徽标亮了、库里没绑）。</li>
+ *   <li>选团队 / 选单 Agent 都是一笔整写，另一维同时清空（两者互斥，不出现并存态）；</li>
+ *   <li>写成功后以服务端回值落回会话，徽标态跟着变；</li>
+ *   <li>业务拒绝与网络失败都不改徽标态，并给出一次提示；</li>
+ *   <li>新建团队走同一条写路径（否则徽标亮了、库里没绑）。</li>
  * </ol>
  */
 
@@ -28,55 +28,71 @@ const harness = requireCjs('./support/chatProcessHarness.cjs') as {
   loadFromSrc: (relative: string, options?: {moduleStubs?: ModuleStub[]}) => Record<string, unknown>;
 };
 
+/** 会话实体（只列执行绑定相关字段，模型等与用例无关）。 */
+interface SessionRow {
+  id: string;
+  teamId: string | null;
+  executorAgentId: string | null;
+  permissionMode: string;
+  submitMode: string;
+}
+
 interface CollaborationApi {
-  selectedTeamId: Ref<string | number | null>;
+  selectedTeamId: ComputedRef<string | number | null>;
   selectedAgentId: ComputedRef<string | number | null>;
-  teamSwitchLocked: ComputedRef<boolean>;
-  handleUpdateTeam: (teamId: string | number | null) => Promise<void>;
-  handleUpdateAgent: (agentId: string | number | null) => void;
+  bindingLocked: ComputedRef<boolean>;
+  handleUpdateTeam: (teamId: string | number | null) => Promise<boolean>;
+  handleUpdateAgent: (agentId: string | number | null) => Promise<boolean>;
   isTeamModalOpen: Ref<boolean>;
   openTeamModal: () => void;
   closeTeamModal: () => void;
   handleTeamCreated: (newTeamId?: number | string) => Promise<void>;
 }
 
-interface BindCall {
+interface WriteCall {
   sessionId: string | number;
-  teamId: string | number | null;
+  binding: {teamId: string | null; executorAgentId: string | null; permissionMode: string};
 }
 
 interface Fixture {
   api: CollaborationApi;
-  bindCalls: BindCall[];
+  session: Ref<SessionRow | undefined>;
+  writes: WriteCall[];
   notices: string[];
-  patches: Array<{key: string; value: unknown}>;
+  setLocked: (locked: boolean) => void;
 }
 
 interface FixtureConfig {
   /** 宿主给的「换绑落到哪个会话」：null = 还没落库的草稿态。 */
   sessionId?: () => string | number | null;
-  bindTeam?: (sessionId: string | number, teamId: string | number | null) => Promise<unknown>;
+  updateExecutionBinding?: (sessionId: string | number, binding: WriteCall['binding']) => Promise<unknown>;
 }
 
-/** 装配被测组合式：服务层 / 提示 / 用户配置 / i18n 全部走桩，只看落库与回滚。 */
+/** 装配被测组合式：服务层 / 提示 / i18n 全部走桩，只看落库与失败回退。 */
 function fixture(config: FixtureConfig = {}): Fixture {
-  const bindCalls: BindCall[] = [];
+  const writes: WriteCall[] = [];
   const notices: string[] = [];
-  const patches: Array<{key: string; value: unknown}> = [];
-  const lockRef = ref(false);
-  const bindTeam = config.bindTeam ?? (async (sessionId, teamId) => {
-    bindCalls.push({sessionId, teamId});
-    return {code: 0};
+  const lockedRef = ref(false);
+  const session: Ref<SessionRow | undefined> = ref({
+    id: '1001',
+    teamId: '7',
+    executorAgentId: null,
+    permissionMode: 'APPROVAL_REQUIRED',
+    submitMode: 'AUTO',
+  });
+  const updateExecutionBinding = config.updateExecutionBinding ?? (async (sessionId, binding) => {
+    writes.push({sessionId, binding});
+    return {code: 0, data: {...binding, id: sessionId, executorAgentIdName: null}};
   });
   const module = harness.loadFromSrc('composables/useChatCollaboration.ts', {
     moduleStubs: [
-      {test: /services[\\/]session$/, exports: {SessionAPI: {bindTeam}}},
+      {test: /services[\\/]session$/, exports: {SessionAPI: {updateExecutionBinding}}},
       {
         test: /services[\\/]interceptor$/,
         exports: {
           classifyResult: (result: unknown) => {
             const body = result as {code?: number} | null;
-            return body && body.code !== 0 ? {rawMessage: '执行中不能换绑'} : null;
+            return body && body.code !== 0 ? {rawMessage: '会话正在执行，不能更改执行设置'} : null;
           },
           resolveUserFacingMessage: (err: unknown, fallback: string) => {
             const apiError = err as {rawMessage?: string} | null;
@@ -88,84 +104,131 @@ function fixture(config: FixtureConfig = {}): Fixture {
         test: /composables[\\/]useConfirm$/,
         exports: {useConfirm: () => ({notice: (message: string) => { notices.push(message); }})},
       },
-      {
-        test: /stores[\\/]userConfigStore$/,
-        exports: {
-          useUserConfigStore: () => ({
-            agentId: null,
-            patch: async (key: string, value: unknown) => { patches.push({key, value}); },
-          }),
-        },
-      },
       {test: /i18n$/, exports: {t: (key: string) => key}},
     ],
   });
   const useChatCollaboration = module.useChatCollaboration as (options: {
     sessionId: () => string | number | null;
-    isLocked: () => boolean;
+    session: () => SessionRow | undefined;
+    bindingLocked: () => boolean;
+    apply: (vo: SessionRow) => void;
   }) => CollaborationApi;
   const api = useChatCollaboration({
     sessionId: config.sessionId ?? (() => '1001'),
-    isLocked: () => lockRef.value,
+    session: () => session.value,
+    bindingLocked: () => lockedRef.value,
+    // 与 useChatView 的落库口径一致：服务端回值是权威，字段整笔覆盖。
+    apply: vo => {
+      const current = session.value;
+      if (!current) return;
+      session.value = {
+        ...current,
+        teamId: vo.teamId ?? null,
+        executorAgentId: vo.executorAgentId ?? null,
+        permissionMode: vo.permissionMode,
+        submitMode: (vo as unknown as {submitMode?: string}).submitMode ?? current.submitMode,
+      };
+    },
   });
-  return {api, bindCalls, notices, patches};
+  return {
+    api,
+    session,
+    writes,
+    notices,
+    setLocked: locked => {
+      lockedRef.value = locked;
+    },
+  };
 }
 
-test('选团队：落库到当前会话，徽标态跟着变', async () => {
-  const {api, bindCalls, notices} = fixture();
-  api.selectedTeamId.value = 7;
+test('选团队：一笔整写（团队覆盖、单 Agent 清空），徽标态跟随会话行', async () => {
+  const {api, session, writes, notices} = fixture();
+  assert.equal(api.selectedTeamId.value, '7');
 
-  await api.handleUpdateTeam(8);
+  const ok = await api.handleUpdateTeam(8);
 
-  assert.deepEqual(bindCalls, [{sessionId: '1001', teamId: 8}]);
-  assert.equal(api.selectedTeamId.value, 8);
+  assert.equal(ok, true);
+  assert.deepEqual(writes, [{
+    sessionId: '1001',
+    binding: {teamId: '8', executorAgentId: null, permissionMode: 'APPROVAL_REQUIRED'},
+  }]);
+  assert.equal(api.selectedTeamId.value, '8');
+  assert.equal(session.value?.teamId, '8');
   assert.equal(notices.length, 0, '换绑成功不该弹提示');
 });
 
-test('换绑被拒或请求失败：徽标态保持原团队并提示，不留「界面说 A 队、实际跑 B 队」', async () => {
-  const refused = fixture({bindTeam: async () => ({code: 500, errMsg: '本轮执行中不能换绑'})});
-  refused.api.selectedTeamId.value = 7;
-  await refused.api.handleUpdateTeam(8);
-  assert.equal(refused.api.selectedTeamId.value, 7, '业务拒绝不能把徽标改成新团队');
-  assert.deepEqual(refused.notices, ['执行中不能换绑']);
+test('选单 Agent：同一笔整写里清空团队，两维不并存', async () => {
+  const {api, writes, notices} = fixture();
 
-  const failed = fixture({bindTeam: async () => { throw new Error('network down'); }});
-  failed.api.selectedTeamId.value = 7;
-  await failed.api.handleUpdateTeam(8);
-  assert.equal(failed.api.selectedTeamId.value, 7, '网络失败同样不改徽标');
-  assert.deepEqual(failed.notices, ['chat.team.errSwitchTeam'], '没有后端文案时回落本地文案');
-});
+  await api.handleUpdateAgent(9);
 
-test('还没落库的会话：选中只留本地，不发 bindTeam', async () => {
-  const {api, bindCalls, notices} = fixture({sessionId: () => null});
-
-  await api.handleUpdateTeam(8);
-
-  assert.equal(bindCalls.length, 0);
-  assert.equal(api.selectedTeamId.value, 8);
+  assert.deepEqual(writes, [{
+    sessionId: '1001',
+    binding: {teamId: null, executorAgentId: '9', permissionMode: 'APPROVAL_REQUIRED'},
+  }]);
+  assert.equal(api.selectedAgentId.value, '9');
+  assert.equal(api.selectedTeamId.value, null);
   assert.equal(notices.length, 0);
 });
 
-test('新建团队：收起弹窗并走同一条绑定路径', async () => {
-  const {api, bindCalls} = fixture();
+test('退出团队：显式写 null，不残留旧绑定', async () => {
+  const {api, writes} = fixture();
+
+  await api.handleUpdateTeam(null);
+
+  assert.deepEqual(writes, [{
+    sessionId: '1001',
+    binding: {teamId: null, executorAgentId: null, permissionMode: 'APPROVAL_REQUIRED'},
+  }]);
+  assert.equal(api.selectedTeamId.value, null);
+});
+
+test('业务拒绝或网络失败：徽标态保持会话当前值并提示，不留「界面说 A 队、实际跑 B 队」', async () => {
+  const refused = fixture({
+    updateExecutionBinding: async () => ({code: 500, errMsg: '本轮执行中不能换绑'}),
+  });
+  assert.equal(await refused.api.handleUpdateTeam(8), false);
+  assert.equal(refused.api.selectedTeamId.value, '7', '业务拒绝不能把徽标改成新团队');
+  assert.deepEqual(refused.notices, ['会话正在执行，不能更改执行设置']);
+
+  const failed = fixture({
+    updateExecutionBinding: async () => {
+      throw new Error('network down');
+    },
+  });
+  assert.equal(await failed.api.handleUpdateTeam(8), false);
+  assert.equal(failed.api.selectedTeamId.value, '7', '网络失败同样不改徽标');
+  assert.deepEqual(failed.notices, ['chat.input.bindingSaveFailed'], '没有后端文案时回落本地文案');
+});
+
+test('还没落库的会话：不发写请求', async () => {
+  const {api, writes, notices} = fixture({sessionId: () => null});
+
+  assert.equal(await api.handleUpdateTeam(8), false);
+
+  assert.equal(writes.length, 0);
+  assert.equal(notices.length, 0);
+});
+
+test('新建团队：收起弹窗并走同一条写路径', async () => {
+  const {api, writes} = fixture();
   api.openTeamModal();
   assert.equal(api.isTeamModalOpen.value, true);
 
   await api.handleTeamCreated(9);
 
   assert.equal(api.isTeamModalOpen.value, false);
-  assert.deepEqual(bindCalls, [{sessionId: '1001', teamId: 9}]);
-  assert.equal(api.selectedTeamId.value, 9);
+  assert.deepEqual(writes, [{
+    sessionId: '1001',
+    binding: {teamId: '9', executorAgentId: null, permissionMode: 'APPROVAL_REQUIRED'},
+  }]);
+  assert.equal(api.selectedTeamId.value, '9');
 });
 
-test('单 Agent：选与解绑都写全局配置，解绑显式带 null', () => {
-  const {api, patches} = fixture();
+test('锁定判据由宿主注入：同一份值原样透出给三个控件组', () => {
+  const {api, setLocked} = fixture();
 
-  api.handleUpdateAgent(9);
-  api.handleUpdateAgent(null);
-
-  assert.deepEqual(patches, [
-    {key: 'agentId', value: '9'},
-    {key: 'agentId', value: null},
-  ]);
+  assert.equal(api.bindingLocked.value, false);
+  setLocked(true);
+  assert.equal(api.bindingLocked.value, true, '运行中 / 提交在途时锁定执行绑定');
 });

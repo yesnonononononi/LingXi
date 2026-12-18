@@ -348,6 +348,12 @@ export interface ChatSession {
   agentId?: number | string;         // 关联的 Agent ID
   rootSessionId?: number | string;   // 关联的根会话 ID
   /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）。 */
+  executorAgentId?: string | null;   // 本会话的单 Agent 执行体（未绑定为 null）
+  executorAgentName?: string | null; // 执行体展示名（后端批量装配，缺失则界面自行回落）
+  /** 本会话的权限档位（列 NOT NULL，缺省 APPROVAL_REQUIRED）。 */
+  permissionMode?: AgentPermissionMode | string;
+  /** 本会话的下一轮默认发送意图（AUTO / PLAN / ASK）。 */
+  submitMode?: SubmitMode;
   source?: 'USER' | 'SCHEDULED' | 'SIDE';
   /** 所属定时任务 ID（仅 SCHEDULED 会话非空）。 */
   scheduledTaskId?: string | null;
@@ -805,6 +811,14 @@ export interface SessionVO {
   scheduledTaskId?: string | null;
   workspaceId?: number | string;
   workDir?: string;
+  /** 本会话的单 Agent 执行体（未绑定为 null）。 */
+  executorAgentId?: string | null;
+  /** 本会话单 Agent 执行体的展示名。 */
+  executorAgentName?: string | null;
+  /** 本会话的权限档位（APPROVAL_REQUIRED | DELEGATED_APPROVAL | FULL_ACCESS）。 */
+  permissionMode?: AgentPermissionMode | string;
+  /** 本会话的下一轮默认发送意图（AUTO / PLAN / ASK）。 */
+  submitMode?: SubmitMode;
   /** 展示状态组合（后端唯一来源）：进行中状态 IDLE | RUNNING | SUSPENDED。 */
   runStatus?: 'IDLE' | 'RUNNING' | 'SUSPENDED';
   /** 展示状态组合：最近一次已终结执行结果 COMPLETED | FAILED | CANCELLED；从未终结为 null。 */
@@ -874,15 +888,6 @@ export interface UserConfigVO {
   id?: number | string;
   type?: WorkspaceEnvType | string;
   modelId?: number | string;
-  /**
-   * 本实例全局选中的 Agent（关联 agent.id；空表示未选择）。
-   *
-   * <p>后端只在「请求体显式带 null」时才解绑，因此这里必须允许 null：
-   * 类型收窄成 `number | string` 会让解绑请求体无法表达，退化成漏发该键。</p>
-   */
-  agentId?: number | string | null;
-  /** 会话权限档位：APPROVAL_REQUIRED / DELEGATED_APPROVAL / FULL_ACCESS（空值表示沿用缺省） */
-  permissionMode?: AgentPermissionMode | string;
   /** 提醒"还有未完成任务"的次数上限（0-20，缺省 3） */
   planMaxReminders?: number;
   /** 模型最大 Token 数；空值表示沿用模型/框架缺省 */

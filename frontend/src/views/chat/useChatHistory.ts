@@ -102,6 +102,11 @@ export function useChatHistory(options: ChatHistoryOptions) {
             runStatus: tree.root.runStatus || 'IDLE',
             lastOutcome: tree.root.lastOutcome || 'COMPLETED',
             workspaceId: tree.root.workspaceId,
+            teamId: tree.root.teamId ?? null,
+            executorAgentId: tree.root.executorAgentId ?? null,
+            executorAgentName: tree.root.executorAgentName ?? null,
+            permissionMode: tree.root.permissionMode,
+            submitMode: tree.root.submitMode,
             isDraft: tree.root.isDraft === true,
             createdAt: tree.root.createTime ? new Date(tree.root.createTime).getTime() : Date.now(),
             lastActivityAt: tree.root.lastActivityTime ? new Date(tree.root.lastActivityTime).getTime() : Date.now(),
@@ -118,6 +123,12 @@ export function useChatHistory(options: ChatHistoryOptions) {
           if (tree.root) {
             cur.runStatus = tree.root.runStatus;
             cur.lastOutcome = tree.root.lastOutcome;
+            // 对账回来的会话行是执行绑定的权威值：顺手跟上，界面才与库里一致
+            cur.teamId = tree.root.teamId ?? null;
+            cur.executorAgentId = tree.root.executorAgentId ?? null;
+            cur.executorAgentName = tree.root.executorAgentName ?? null;
+            cur.permissionMode = tree.root.permissionMode;
+            cur.submitMode = tree.root.submitMode;
           }
         }
         seedContextUsageFromTree(tree.rootSessionId ?? ownerSessionId, tree);

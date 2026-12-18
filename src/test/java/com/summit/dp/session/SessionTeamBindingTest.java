@@ -37,8 +37,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * 团队绑定的会话级回落回归：team_id 是会话属性（不再随聊天请求下发），
- * 编排身份一律以库中记录为准，且指挥者 / 模型回落链路与首轮完全一致。
+ * 执行绑定的会话级回落回归：执行身份（团队指挥者 > 会话 {@code executor_agent_id} > 无 Agent）
+ * 一律以库中会话行为准，聊天请求既不带也不覆盖它，且指挥者 / 模型回落链路与首轮完全一致。
  */
 class SessionTeamBindingTest {
 
@@ -72,16 +72,17 @@ class SessionTeamBindingTest {
     private static final long SESSION_ID = 500L;
     private static final long TEAM_ID = 3L;
     private static final long COMMANDER_AGENT_ID = 7L;
+    private static final long EXECUTOR_AGENT_ID = 5L;
 
     private SessionTeamBindingTest stubTeam(long teamId, long commanderAgentId) {
         TeamVO team = TeamVO.builder().id(teamId).name("主理人团队").commanderAgentId(commanderAgentId).build();
-        when(teamService.findById(teamId)).thenReturn(com.summit.ddd.application.vo.Result.success(team));
+        when(teamService.findById(teamId)).thenReturn(Result.success(team));
         return this;
     }
 
-    private static SessionVO boundSession(Long teamId) {
+    private static SessionVO boundSession(Long teamId, Long executorAgentId) {
         return SessionVO.builder().id(SESSION_ID).name("团队会话")
-                .rootSessionId(0L).workspaceId(null).teamId(teamId).build();
+                .rootSessionId(0L).workspaceId(null).teamId(teamId).executorAgentId(executorAgentId).build();
     }
 
     private void stubPrepareHappyPath() {
@@ -93,23 +94,21 @@ class SessionTeamBindingTest {
                         .modelName("test-model").build(), false));
     }
 
-    private RequestPreparer preparer() {
-        return preparer;
+    private void stubAgent(long agentId, long presetModelId) {
+        AgentVO agent = new AgentVO();
+        agent.setId(agentId);
+        agent.setModelId(presetModelId);
+        when(agentService.findById(agentId)).thenReturn(Result.success(agent));
     }
 
     @Test
     @DisplayName("已有团队会话：团队绑定来自库中记录，指挥者/模型照常回落")
     void existingSessionFallsBackToPersistedTeam() {
         stubTeam(TEAM_ID, COMMANDER_AGENT_ID).stubPrepareHappyPath();
-        when(sessionService.findById(SESSION_ID))
-                .thenReturn(com.summit.ddd.application.vo.Result.success(boundSession(TEAM_ID)));
-        AgentVO commander = new AgentVO();
-        commander.setId(COMMANDER_AGENT_ID);
-        commander.setModelId(99L);
-        when(agentService.findById(COMMANDER_AGENT_ID))
-                .thenReturn(com.summit.ddd.application.vo.Result.success(commander));
+        when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(boundSession(TEAM_ID, null)));
+        stubAgent(COMMANDER_AGENT_ID, 99L);
 
-        RuntimeContext context = preparer().prepare(
+        RuntimeContext context = preparer.prepare(
                 new ChatCommand("继续委派", SESSION_ID, null, null, null, null, SubmitMode.AUTO, null, null));
 
         assertEquals(TEAM_ID, context.teamId(), "团队绑定来自库中记录");
@@ -123,117 +122,99 @@ class SessionTeamBindingTest {
     void reboundTeamTakesEffectNextTurn() {
         long reboundTeamId = 9L;
         stubTeam(reboundTeamId, COMMANDER_AGENT_ID).stubPrepareHappyPath();
-        when(sessionService.findById(SESSION_ID))
-                .thenReturn(com.summit.ddd.application.vo.Result.success(boundSession(reboundTeamId)));
-        AgentVO commander = new AgentVO();
-        commander.setId(COMMANDER_AGENT_ID);
-        commander.setModelId(99L);
-        when(agentService.findById(COMMANDER_AGENT_ID))
-                .thenReturn(com.summit.ddd.application.vo.Result.success(commander));
+        when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(boundSession(reboundTeamId, null)));
+        stubAgent(COMMANDER_AGENT_ID, 99L);
 
-        RuntimeContext context = preparer().prepare(
+        RuntimeContext context = preparer.prepare(
                 new ChatCommand("继续委派", SESSION_ID, null, null, null, null, SubmitMode.AUTO, null, null));
 
-        assertEquals(reboundTeamId, context.teamId(), "换绑经 /session/{id}/team 落库后，编排按新团队取值");
+        assertEquals(reboundTeamId, context.teamId(),
+                "换绑经 /execution-binding 落库后，编排按新团队取值");
         verify(teamService, never()).findById(TEAM_ID);
         verify(teamService).findById(reboundTeamId);
     }
 
     @Test
-    @DisplayName("新会话（无会话行）：团队绑定为 null，由建会话时的 create 参数承载")
+    @DisplayName("新会话（无会话行）：绑定为空，本轮按无 Agent / 裸模型编排")
     void newSessionHasNoTeamUntilCreated() {
         stubPrepareHappyPath();
-        // sessionId 为空 ⇒ 走创建分支；建会话时不带团队绑定（前端尚未选中团队的情形）。
+        // sessionId 为空 ⇒ 走创建分支；预建会话不携带执行绑定（前端尚未选中时的情形）。
         // 预建是幂等的：返回的会话视图直接就是本轮要用的会话，不需要再回读一次。
-        when(sessionService.ensureDraft(anyString(), isNull(), isNull()))
-                .thenReturn(com.summit.ddd.application.vo.Result.success(boundSession(null)));
+        when(sessionService.ensureDraft(anyString(), isNull(), any()))
+                .thenReturn(Result.success(boundSession(null, null)));
 
-        RuntimeContext context = preparer().prepare(
+        RuntimeContext context = preparer.prepare(
                 new ChatCommand("开始委派", null, 99L, null, null, null, SubmitMode.AUTO, null, null));
 
         assertNull(context.teamId(), "新会话尚未绑定团队，本轮先按单 Agent / 裸模型编排");
-        verify(sessionService).ensureDraft(anyString(), isNull(), isNull());
+        assertNull(context.agentId(), "新会话尚未绑定执行体，本轮按无 Agent 编排");
+        verify(sessionService).ensureDraft(anyString(), isNull(), any());
     }
 
     @Test
-    @DisplayName("非团队会话（库中 teamId 为 null）：不触发指挥者回落，teamId 输出 null")
+    @DisplayName("非团队会话（库中 teamId 为 null）：不触发指挥者回落，身份取会话执行体")
     void unboundSessionSkipsTeamFallback() {
         stubPrepareHappyPath();
         when(sessionService.findById(SESSION_ID))
-                .thenReturn(com.summit.ddd.application.vo.Result.success(boundSession(null)));
-        AgentVO solo = new AgentVO();
-        solo.setId(5L);
-        solo.setModelId(88L);
-        when(agentService.findById(5L))
-                .thenReturn(com.summit.ddd.application.vo.Result.success(solo));
+                .thenReturn(Result.success(boundSession(null, EXECUTOR_AGENT_ID)));
+        stubAgent(EXECUTOR_AGENT_ID, 88L);
 
-        RuntimeContext context = preparer().prepare(
-                new ChatCommand("普通直聊", SESSION_ID, null, null, null, 5L, SubmitMode.AUTO, null, null));
+        RuntimeContext context = preparer.prepare(
+                new ChatCommand("普通直聊", SESSION_ID, null, null, null, null, SubmitMode.AUTO, null, null));
 
         assertNull(context.teamId());
-        assertEquals(5L, context.agentId());
+        assertEquals(EXECUTOR_AGENT_ID, context.agentId(), "执行身份来自会话行的 executor_agent_id");
         verify(teamService, never()).findById(any());
     }
 
     @Test
-    @DisplayName("请求未指定 Agent 时使用全局选择，并把身份传给执行循环")
+    @DisplayName("会话绑定的执行体：身份随本轮下发到执行属性")
     void selectedAgentFlowsToExecutionAttributes() {
         stubPrepareHappyPath();
         when(sessionService.findById(SESSION_ID))
-                .thenReturn(com.summit.ddd.application.vo.Result.success(boundSession(null)));
-        when(settingsProvider.current()).thenReturn(Optional.of(settingsWithAgent(5L)));
-        AgentVO selected = new AgentVO();
-        selected.setId(5L);
-        selected.setModelId(88L);
-        when(agentService.findById(5L))
-                .thenReturn(com.summit.ddd.application.vo.Result.success(selected));
+                .thenReturn(Result.success(boundSession(null, EXECUTOR_AGENT_ID)));
+        when(settingsProvider.current()).thenReturn(Optional.of(
+                SettingsView.builder().modelId(99L).teamSize(10).build()));
+        stubAgent(EXECUTOR_AGENT_ID, 88L);
 
-        RuntimeContext context = preparer().prepare(
+        RuntimeContext context = preparer.prepare(
                 new ChatCommand("普通直聊", SESSION_ID, null, null, null, null, SubmitMode.AUTO, null, null));
-        AgentRequest request = preparer().buildRequest("Agent prompt", context, null);
+        AgentRequest request = preparer.buildRequest("Agent prompt", context, null);
 
-        assertEquals(5L, context.agentId());
-        assertEquals("5", request.runtimeParametersOrDefault().getAttributes().get(ExecutionAttributes.AGENT_ID));
+        assertEquals(EXECUTOR_AGENT_ID, context.agentId());
+        assertEquals(String.valueOf(EXECUTOR_AGENT_ID),
+                request.runtimeParametersOrDefault().getAttributes().get(ExecutionAttributes.AGENT_ID));
     }
 
     @Test
-    @DisplayName("显式 Agent 优先于全局选择")
-    void explicitAgentOverridesSelectedAgent() {
-        stubPrepareHappyPath();
+    @DisplayName("团队优先于会话执行体：指挥者接管本轮身份")
+    void teamCommanderWinsOverExecutor() {
+        stubTeam(TEAM_ID, COMMANDER_AGENT_ID).stubPrepareHappyPath();
         when(sessionService.findById(SESSION_ID))
-                .thenReturn(com.summit.ddd.application.vo.Result.success(boundSession(null)));
-        when(settingsProvider.current()).thenReturn(Optional.of(settingsWithAgent(5L)));
-        AgentVO explicit = new AgentVO();
-        explicit.setId(9L);
-        explicit.setModelId(88L);
-        when(agentService.findById(9L))
-                .thenReturn(com.summit.ddd.application.vo.Result.success(explicit));
+                .thenReturn(Result.success(boundSession(TEAM_ID, EXECUTOR_AGENT_ID)));
+        stubAgent(COMMANDER_AGENT_ID, 99L);
 
-        RuntimeContext context = preparer().prepare(
-                new ChatCommand("指定角色", SESSION_ID, null, null, null, 9L, SubmitMode.AUTO, null, null));
+        RuntimeContext context = preparer.prepare(
+                new ChatCommand("指定角色", SESSION_ID, null, null, null, null, SubmitMode.AUTO, null, null));
 
-        assertEquals(9L, context.agentId());
-        verify(agentService, never()).findById(5L);
+        assertEquals(COMMANDER_AGENT_ID, context.agentId());
+        verify(agentService, never()).findById(EXECUTOR_AGENT_ID);
     }
 
     @Test
-    @DisplayName("无请求和全局 Agent 时保留裸模型模式")
+    @DisplayName("会话既无团队也无执行体时保留裸模型模式")
     void noSelectedAgentKeepsDefaultMode() {
         stubPrepareHappyPath();
-        when(sessionService.findById(SESSION_ID))
-                .thenReturn(com.summit.ddd.application.vo.Result.success(boundSession(null)));
-        when(settingsProvider.current()).thenReturn(Optional.of(settingsWithAgent(null)));
+        when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(boundSession(null, null)));
+        when(settingsProvider.current()).thenReturn(Optional.of(
+                SettingsView.builder().modelId(99L).teamSize(10).build()));
 
-        RuntimeContext context = preparer().prepare(
+        RuntimeContext context = preparer.prepare(
                 new ChatCommand("裸模型", SESSION_ID, 99L, null, null, null, SubmitMode.AUTO, null, null));
-        AgentRequest request = preparer().buildRequest("", context, null);
+        AgentRequest request = preparer.buildRequest("", context, null);
 
         assertNull(context.agentId());
         assertEquals(false, request.runtimeParametersOrDefault().getAttributes()
                 .containsKey(ExecutionAttributes.AGENT_ID));
-    }
-
-    private static SettingsView settingsWithAgent(Long agentId) {
-        return SettingsView.builder().modelId(99L).agentId(agentId).teamSize(10).build();
     }
 }

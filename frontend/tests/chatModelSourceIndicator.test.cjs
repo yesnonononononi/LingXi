@@ -41,17 +41,22 @@ test('金丝雀：两个被测文件都读到了（否则下面的「不得出�
   assert.match(inputSource, /const drivenModel = computed/, '未读到 ChatInputArea 的源文件');
 });
 
-test('配置类展示字段以 computed 暴露，不得直接返回 store 的取值快照', () => {
+test('执行绑定展示字段以会话派生值暴露，不得直接返回 store 的取值快照', () => {
+  assert.match(
+    viewSource,
+    /const selectedAgentId = collaboration\.selectedAgentId/,
+    'selectedAgentId 必须取会话派生的 computed（会话行 executor_agent_id）'
+  );
+  assert.match(
+    viewSource,
+    /const accessMode = collaboration\.binding\.displayPermissionMode/,
+    'accessMode 必须取会话权限档位的 computed（会话行 permission_mode）'
+  );
   for (const field of ['selectedAgentId', 'accessMode']) {
-    assert.match(
-      viewSource,
-      new RegExp(`const ${field} = computed\\(`),
-      `${field} 必须以 computed 暴露，否则会在 setup 期被固化成 null 快照`
-    );
     assert.doesNotMatch(
       viewSource,
       new RegExp(`${field}: userConfig\\.`),
-      `${field} 不得直接返回 userConfig 的取值快照（配置载入晚于 setup，会永久停在载入前）`
+      `${field} 不得直接返回 userConfig 的取值快照（全局字段已删，身份只在会话行）`
     );
   }
 });

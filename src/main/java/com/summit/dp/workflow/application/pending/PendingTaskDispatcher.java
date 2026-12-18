@@ -167,9 +167,12 @@ public class PendingTaskDispatcher {
     private ChatCommand toCommand(PendingTask task) {
         List<String> attachmentIds = task.getAttachments() == null ? List.of()
                 : task.getAttachments().stream().map(MessageAttachment::id).toList();
+        // 执行身份不随队列走：本轮用哪个 Agent 一律由会话行解析（见 RequestPreparer#resolveBinding）。
+        Long executorAgentId = sessionRepository.findById(task.getSessionId())
+                .map(Session::getExecutorAgentId).orElse(null);
         return new ChatCommand(task.getInput(),
                 new ChatCommand.Target(task.getSessionId(), task.getModelId(), task.getWorkspaceId(),
-                        null, task.getAgentId()),
+                        null, executorAgentId),
                 task.getMode(),
                 ChatCommand.Attachments.of(List.of(), List.of(), attachmentIds),
                 taskCommandId(task));

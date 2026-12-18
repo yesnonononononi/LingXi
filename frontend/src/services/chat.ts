@@ -147,31 +147,6 @@ export const chatApi = {
     return res.data ?? '';
   },
 
-  /**
-   * 调用 session 模块的 create 接口新建会话
-   * 对应后端 POST /session/create
-   *
-   * @param teamId 建会话时一并绑定的团队（前端团队下拉框当前选中值）；
-   *               聊天请求已不再携带 teamId，会话创建是唯一能同步团队绑定的时机之一，
-   *               另一个是已有的换绑入口 SessionAPI.bindTeam。
-   */
-  async createSession(
-    name: string,
-    workspaceId?: string | number | null,
-    teamId?: string | number | null
-  ): Promise<string> {
-    const trimmedName = name.trim() || t('session.newConversation');
-    const res = await SessionAPI.create({
-      name: trimmedName,
-      workspaceId,
-      teamId,
-    });
-    if (!isOk(res.code) || res.data === undefined || res.data === null) {
-      throw new Error(res.errMsg || t('session.createFailed'));
-    }
-    return String(res.data);
-  },
-
   /** 分页获取 Team 列表 */
   async fetchTeams(page = 1, pageSize = 50): Promise<FetchResult<TeamVO[]>> {
     try {
@@ -313,6 +288,12 @@ export const chatApi = {
               title: item.name || t('session.newConversation'),
               workspaceId: item.workspaceId ? String(item.workspaceId) : undefined,
               workDir: item.workDir || undefined,
+              // 执行绑定必须随会话下发：侧栏徽标、权限档位与发送意图全部由会话行派生
+              teamId: item.teamId ?? null,
+              executorAgentId: item.executorAgentId ?? null,
+              executorAgentName: item.executorAgentName ?? null,
+              permissionMode: item.permissionMode,
+              submitMode: item.submitMode,
               createdAt,
               lastActivityAt: parseTimestampOr(item.lastActivityTime ?? item.createTime, Date.now()),
               modelId: '',
@@ -569,6 +550,10 @@ export const chatApi = {
           // 会话级团队绑定必须透出：切回该会话时输入区据此恢复团队下拉选中项，
           // 漏传即表现为「重新加载会话后团队变未指定」。后端序列化为字符串，统一归一 null。
           teamId: meta?.teamId ?? null,
+          executorAgentId: meta?.executorAgentId ?? null,
+          executorAgentName: meta?.executorAgentName ?? null,
+          permissionMode: meta?.permissionMode,
+          submitMode: meta?.submitMode,
           agentId: meta?.agentId,
           rootSessionId: meta?.rootSessionId,
           source: meta?.source,

@@ -10,6 +10,8 @@ import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore.DraftImageContent;
 import com.summit.dp.session.application.port.SessionDraftImageStore.DraftStoredImage;
 import com.summit.dp.session.domain.model.MessageAttachment;
+import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.shared.vo.MessageAttachmentVO;
@@ -52,6 +54,8 @@ public class PendingTaskService implements PendingInputProbe {
     private final ApplicationEventPublisher events;
     private final ChatDocumentResolver documentResolver;
     private final SessionAttachmentStore sessionAttachments;
+    /** 会话行：队列项的执行体与工作空间入队时从会话绑定取，不从请求取。 */
+    private final SessionRepository sessionRepository;
 
     @Autowired
     public PendingTaskService(PendingTaskRepository pendingTasks,
@@ -60,7 +64,8 @@ public class PendingTaskService implements PendingInputProbe {
                               PendingTaskOrdering ordering,
                               ApplicationEventPublisher events,
                               ChatDocumentResolver documentResolver,
-                              SessionAttachmentStore sessionAttachments) {
+                              SessionAttachmentStore sessionAttachments,
+                              SessionRepository sessionRepository) {
         this.pendingTasks = pendingTasks;
         this.chatInputRules = chatInputRules;
         this.draftImages = draftImages;
@@ -68,6 +73,7 @@ public class PendingTaskService implements PendingInputProbe {
         this.events = events;
         this.documentResolver = documentResolver;
         this.sessionAttachments = sessionAttachments;
+        this.sessionRepository = sessionRepository;
     }
 
     private final Set<Long> claiming = new HashSet<>();
@@ -118,8 +124,10 @@ public class PendingTaskService implements PendingInputProbe {
         List<MessageAttachment> allAttachments = mergeAttachments(imageAcc, resolvedDocs.attachments());
         long taskId = IdUtil.getSnowflakeNextId();
         String displayInput = resolvedDocs.displayText() == null ? "" : resolvedDocs.displayText();
+        Long queuedAgentId = sessionRepository.findById(sessionId)
+                .map(Session::getExecutorAgentId).orElse(null);
         PendingTask task = PendingTask.enqueue(taskId, sessionId, displayInput, allAttachments,
-                command.modelId(), command.agentId(), command.workspaceId(), command.submitMode(),
+                command.modelId(), queuedAgentId, command.workspaceId(), command.submitMode(),
                 command.commandId(), Instant.now());
         try {
             pendingTasks.save(task);

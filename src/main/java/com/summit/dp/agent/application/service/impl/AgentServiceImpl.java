@@ -9,6 +9,7 @@ import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.agent.domain.model.Agent;
 import com.summit.dp.agent.domain.repository.AgentRepository;
+import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.model.ReasoningEffort;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,8 @@ public class AgentServiceImpl implements AgentService {
 
     private final AgentRepository repository;
     private final AgentValidator validator;
+    /** 会话行：删除 Agent 前按执行体列校验引用，避免会话指到一个不存在的执行身份。 */
+    private final SessionRepository sessionRepository;
 
         @Override
     public Result<AgentVO> findById(Long id) {
@@ -105,6 +108,9 @@ public class AgentServiceImpl implements AgentService {
             // 用户以为删了却看到它又出现，比直接拒掉更让人困惑。
             throwIf(agent.getBuiltinKey() != null,
                     "内置智能体不支持删除，可在「智能体」设置里禁用它或修改它的模型、提示词与工具");
+            long boundSessions = sessionRepository.countByExecutorAgent(id);
+            throwIf(boundSessions > 0,
+                    "有 " + boundSessions + " 个会话以该智能体作为执行体，请先在这些会话里换掉执行设置再删除");
             repository.delete(agent);
         });
         return Result.success();

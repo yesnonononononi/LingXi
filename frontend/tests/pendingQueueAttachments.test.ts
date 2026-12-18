@@ -190,7 +190,7 @@ test('attachmentFiles 按附件逐个取字节，配对附件 id，读失败的�
   }
 });
 
-test('update 走 PUT，带上保留的附件 id、新图与整笔覆盖的模型/执行体/计划模式', async t => {
+test('update 走 PUT，带上保留的附件 id、新图与整笔覆盖的执行体/计划模式', async t => {
   const sessionId = ref<string | null>('s1');
   t.mock.method(AgentAPI, 'pendingCommands', async () => ({
     code: 1, data: {paused: false, failure: null, entries: [entry('p1')]},
@@ -301,28 +301,27 @@ test('编辑提交：保留的图按草稿图片 id 翻成附件 id，新图才�
   assert.match(editBody, /queueId: item\.id, draftId: ref\.id/);
 });
 
-test('编辑提交带上模型 / 执行体 / 计划模式，且与「发新消息」同一口径', () => {
+test('编辑提交带上执行体 / 计划模式，且模型一律不下发', () => {
   const chatViewPath = fileURLToPath(new URL('../src/views/chat/ChatView.vue', import.meta.url));
   const chatView = readFileSync(chatViewPath, 'utf8');
   const useChatViewPath = fileURLToPath(new URL('../src/views/chat/useChatView.ts', import.meta.url));
   const useChatView = readFileSync(useChatViewPath, 'utf8');
 
-  // 组件只负责算「保留哪些附件」，模型/执行体的取值交给 useChatView 的唯一口径。
+  // 组件只负责算「保留哪些附件」，执行体/模式的取值交给 useChatView 的唯一口径。
   assert.match(chatView, /submitPendingEdit\(editing\.id, text, mode, keptAttachmentIds, added,\s*attachments\.map\(item => item\.id\)\)/);
 
   const start = useChatView.indexOf('const submitPendingEdit');
   assert.ok(start > 0, '缺 submitPendingEdit');
   const body = useChatView.slice(start, useChatView.indexOf('\n  };', start));
   assert.match(body, /mode,/);
-  assert.match(body, /modelId: resolveModelId\(\) \|\| null/,
-    '模型必须走 resolveModelId，否则编辑期间换的模型不生效');
-  assert.match(body, /agentId: toServerId\(userConfig\.agentId\)/,
-    '执行体雪花 ID 必须整串下发，不得转成 number');
+  assert.match(body, /agentId: selectedAgentId\.value \?\? null/,
+    '执行体取自会话派生值，不得再读全局设置');
+  assert.doesNotMatch(body, /modelId/,
+    '编辑待发送不下发模型：派发时按服务端记录解析');
 
-  // 单一真源：buildCommand 也用同一个函数，别在发送路径上再写一遍三元表达式。
-  assert.match(useChatView, /const buildCommand = [\s\S]{0,400}?modelId: resolveModelId\(\)/);
-  assert.doesNotMatch(useChatView, /modelId: userConfig\.agentId \|\| localSelectedTeamId\.value/,
-    '模型选择规则只能在 resolveModelId 里写一次');
+  // 请求层不得再出现模型字段：前端只展示与改配置，本轮选型留在服务端。
+  assert.doesNotMatch(useChatView, /resolveModelId/,
+    '模型选择规则不该在视图层留第二份，请求也不携带模型');
 });
 
 test('ChatInputArea：入队时把图片一起交出去，成功后清空已选附件', () => {

@@ -28,6 +28,7 @@ import type {ChatMode} from '../src/types/chat';
 const COMMAND_PARSER = 'src/utils/chatCommand.ts';
 const INPUT_AREA = 'src/components/chat/ChatInputArea.vue';
 const CHAT_VIEW = 'src/views/chat/ChatView.vue';
+const USE_CHAT_VIEW = 'src/views/chat/useChatView.ts';
 
 const MUTATIONS: MutationTable = {
   // 注回原始缺陷：只要文本以 / 开头就整段清空
@@ -332,7 +333,11 @@ test('plan 模式是受控状态：props 进来、updateMode 事件出去，宿�
   const chatView = readMutantSource(CHAT_VIEW, mutation, CHAT_VIEW_MUTATIONS);
   assert.ok(/:mode="chatMode"/.test(chatView), 'ChatView 必须把受控模式传下去');
   assert.ok(/@updateMode="handleUpdateMode"/.test(chatView), 'ChatView 必须真正消费 updateMode');
-  assert.ok(/const chatMode = ref<ChatMode>\('auto'\)/.test(chatView), 'ChatView 必须持有唯一事实源');
+  const host = readMutantSource(USE_CHAT_VIEW, mutation, CHAT_VIEW_MUTATIONS);
+  assert.ok(host.includes('const chatMode = collaboration.binding.displayChatMode'),
+    'chatMode 必须由会话 submit_mode 派生，不得在宿主自持 ref');
+  assert.ok(host.includes('collaboration.binding.saveSubmitMode(mode)'),
+    '切换发送意图必须写会话列');
 });
 
 test('既有交互不让步：Backspace 退出、badge 退出、placeholder、plan 语义', () => {

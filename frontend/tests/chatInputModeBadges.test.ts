@@ -344,7 +344,7 @@ test('点协作徽标只退协作：updateTeam(null)，模式不动；锁定态�
   // 运行中锁定：徽标仍要显示（它是事实投影），但点击只是白跑一次必定被拒的往返。
   const locked = mountInputArea(t, {
     selectedTeamId: 7,
-    teamSwitchLocked: true,
+    bindingLocked: true,
     onUpdateTeam: (value: unknown) => { updates.push(value); },
   });
   await nextTick();

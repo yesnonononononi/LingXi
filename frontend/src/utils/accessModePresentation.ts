@@ -51,11 +51,6 @@ export function resolveTerminalCaveatKey(state: SandboxState): string {
   return `chat.input.accessMenuTerminalCaveat${state === 'ON' ? 'Sandbox' : 'Local'}`;
 }
 
-/** 安全中心「实际效果」说明的文案键。 */
-export function resolveAccessImpactKey(mode: AgentPermissionMode | string | null | undefined, state: SandboxState): string {
-  return `settings.general.impact${resolveAccessPreset(mode)}${state === 'ON' ? 'Sandbox' : 'Local'}`;
-}
-
 /**
  * 输入区上拉框的档位说明：只描述档位本身的语义，不再按环境分身。
  */

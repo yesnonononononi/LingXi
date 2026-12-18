@@ -180,12 +180,12 @@ class JsonRepositoriesTest {
                 .apiKey("secret").createTime(now).build()));
         seed(path("mcp"), McpPO.class, List.of(McpPO.builder().id(8L).name("服务甲").transport("stdio").status(1)
                 .command("[\"node\",\"server.js\"]").env("{\"TOKEN\":\"secret\"}").createTime(now).build()));
-        seed(path("users"), UserConfigPO.class, List.of(UserConfigPO.builder().id(1L).agentId(7L).modelId(42L).workspaceType("local")
+        seed(path("users"), UserConfigPO.class, List.of(UserConfigPO.builder().id(1L).modelId(42L).workspaceType("local")
                 .reasoningEffort("high").renderTheme("DARK").createTime(now).build()));
         assertEquals("secret", models.findById(42L).orElseThrow().getApiKey());
         assertEquals(List.of("node", "server.js"), mcps.findById(8L).orElseThrow().getCommand());
         assertEquals(Map.of("TOKEN", "secret"), mcps.findByName(" 服务甲 ").orElseThrow().getEnv());
-        assertEquals(7L, users.findSingleton().orElseThrow().getAgentId());
+        assertEquals(42L, users.findSingleton().orElseThrow().getModelId());
         assertEquals(now, new JsonListCodec<>(McpPO.class).read(path("mcp")).getFirst().getCreateTime());
         ModelConfigRepositoryImpl reopened = new ModelConfigRepositoryImpl(path("models").toString());
         assertEquals("模型甲", reopened.findById(42L).orElseThrow().getModelName());
@@ -267,15 +267,15 @@ class JsonRepositoriesTest {
     }
 
     @Test
-    void userSettingsKeepAgentAndCanClearNullableFields() {
+    void userSettingsCanClearNullableFields() {
         UserConfig config = UserConfig.defaultConfig();
-        config.changeAgent(19L);
+        config.changeBypassModel(19L);
         users.save(config);
         UserConfig loaded = users.findSingleton().orElseThrow();
-        assertEquals(19L, loaded.getAgentId());
-        loaded.changeAgent(null);
+        assertEquals(19L, loaded.getBypassModelId());
+        loaded.changeBypassModel(null);
         users.updateById(loaded);
-        assertNull(users.findSingleton().orElseThrow().getAgentId());
+        assertNull(users.findSingleton().orElseThrow().getBypassModelId());
     }
 
     @Test
@@ -286,24 +286,24 @@ class JsonRepositoriesTest {
         String previous = Files.readString(path("users"));
         transaction.executeWithoutResult(status -> {
             UserConfig config = users.findSingleton().orElseThrow();
-            config.changeAgent(5L);
+            config.changeModel(5L);
             users.updateById(config);
             models.save(new ModelConfig(null, "http://localhost", "", "rollback", null, false));
             mcps.save(Mcp.builder().id(5L).name("回滚").transport(Mcp.Transport.STDIO).status(1).build());
-            assertEquals(5L, users.findSingleton().orElseThrow().getAgentId());
+            assertEquals(5L, users.findSingleton().orElseThrow().getModelId());
             status.setRollbackOnly();
         });
         assertEquals(previous, Files.readString(path("users")));
-        assertNull(users.findSingleton().orElseThrow().getAgentId());
+        assertNull(users.findSingleton().orElseThrow().getModelId());
         assertEquals(0, models.page(1, 10).getTotal());
         assertTrue(mcps.findById(5L).isEmpty());
         transaction.executeWithoutResult(status -> {
             UserConfig config = users.findSingleton().orElseThrow();
-            config.changeAgent(6L);
+            config.changeModel(6L);
             users.updateById(config);
-            assertNull(new JsonListCodec<>(UserConfigPO.class).read(path("users")).getFirst().getAgentId());
+            assertNull(new JsonListCodec<>(UserConfigPO.class).read(path("users")).getFirst().getModelId());
         });
-        assertEquals(6L, users.findSingleton().orElseThrow().getAgentId());
+        assertEquals(6L, users.findSingleton().orElseThrow().getModelId());
     }
 
     @Test

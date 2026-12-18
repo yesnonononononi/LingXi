@@ -42,7 +42,7 @@ class SessionExecutionStopperTest {
             new PendingTaskTestSupport.RecordingEvents(),
             ChatDocumentResolverFixtures.resolver(mock(SessionAttachmentStore.class),
                     new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
-            mock(SessionAttachmentStore.class));
+            mock(SessionAttachmentStore.class), sessions);
     private final SessionExecutionStopper stopper = new SessionExecutionStopper(sessions, executions, registry, control, pending);
 
     @Test

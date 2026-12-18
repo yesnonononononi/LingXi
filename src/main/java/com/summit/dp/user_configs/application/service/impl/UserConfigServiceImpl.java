@@ -8,7 +8,6 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.local.LocalInstance;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.user_configs.application.command.UserConfigCommand;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.service.UserConfigService;
 import com.summit.dp.user_configs.application.vo.SettingsView;
@@ -159,18 +158,6 @@ public class UserConfigServiceImpl implements UserConfigService {
 
 
     private UserConfig apply(UserConfigCommand command, UserConfig model) {
-        String permissionMode = command.permissionMode();
-        if (permissionMode != null) {
-            try {
-                AgentPermissionMode parsed = AgentPermissionMode.parseSelectableStrict(permissionMode);
-                if (parsed != null) {
-                    model.changePermissionMode(parsed);
-                }
-            } catch (IllegalArgumentException invalid) {
-                throw new ClientException(invalid.getMessage());
-            }
-        }
-
         Integer planMaxReminders = command.planMaxReminders();
         if (planMaxReminders != null)
             model.changePlanMaxReminders(planMaxReminders);
@@ -178,11 +165,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         Long modelId = command.modelId();
         if (modelId != null) model.changeModel(modelId);
 
-        // agentId 允许显式为 null（取消绑定），与 modelId 的「非 null 才改」规则相反：
-        // 必须按 command 上的出现标记判断，光判值会把「解绑」当成「没传」。
-        if (command.agentIdPresent()) model.changeAgent(command.agentId());
-
-        // 旁路模型与 agentId 同构：显式 null = 取消旁路模型（全部旁路功能停用），不传 = 保持原值。
+        // 旁路模型：显式 null = 取消旁路模型（全部旁路功能停用），不传 = 保持原值。
         if (command.bypassModelIdPresent()) model.changeBypassModel(command.bypassModelId());
         // 旁路开关：显式布尔才改，不传保持原值。
         if (command.bypassCompaction() != null) model.changeBypassFeature(BypassFeature.COMPACTION, command.bypassCompaction());
@@ -192,7 +175,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         if (command.imageGenerationMaxCalls() != null) model.changeImageGenerationMaxCalls(command.imageGenerationMaxCalls());
         if (command.speechModelIdPresent()) model.changeSpeechModel(command.speechModelId());
         if (command.transcriptionModelIdPresent()) model.changeTranscriptionModel(command.transcriptionModelId());
-        // 流式开关与 agentId 同构：显式带上才改，不传保持原值。
+        // 流式开关与旁路模型同构：显式带上才改，不传保持原值。
         if (command.streamChatPresent()) model.changeStreamChat(command.streamChat());
         // 委派开关只需要「改/不改」两态：显式传值即改，不传保持原值。
         if (command.subAgentMode() != null) model.changeSubAgentMode(command.subAgentMode());
@@ -223,7 +206,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         if (renderTheme != null)
             model.changeRenderTheme(renderTheme);
 
-        // 字号与 agentId 同构：显式 null = 回到未设置（默认档位），不传 = 保持原值。
+        // 字号与旁路模型同构：显式 null = 回到未设置（默认档位），不传 = 保持原值。
         if (command.fontScalePresent()) model.changeFontScale(command.fontScale());
 
         // 目录类字段的顺序不能反：先把现有内容搬到新目录（搬失败即抛错、配置保持原样），
@@ -292,15 +275,12 @@ public class UserConfigServiceImpl implements UserConfigService {
 
     private UserConfigVO toVO(UserConfig model, SettingsView settings) {
         UserConfig.WorkSpaceConfig workSpaceConfig = model.getWorkSpaceConfig();
-        AgentPermissionMode permissionMode = model.getPermissionMode();
         ReasoningEffort reasoningEffort = model.getReasoningEffort();
         String dataDir = effectiveDataDir(model);
         return UserConfigVO.builder()
                 .id(model.getId())
                 .modelId(model.getModelId())
-                .agentId(model.getAgentId())
                 .type(workSpaceConfig == null ? null : workSpaceConfig.type())
-                .permissionMode(permissionMode == null ? null : permissionMode.name())
                 .planMaxReminders(model.getPlanMaxReminders())
                 .maxTokens(model.getMaxTokens())
                 .reasoningEffort(reasoningEffort == null ? null : reasoningEffort.getValue())

@@ -28,16 +28,8 @@ public class WorkspaceConverter {
         return spec == null || id == null ? null : new Workspace(id, "工作空间", spec.workDir());
     }
 
-    public WorkspaceSpec toSpec(Workspace workspace, WorkspaceType type) {
-        return toSpec(workspace, type, resolvePermissionMode());
-    }
-
     public WorkspaceSpec toSpec(Workspace workspace, WorkspaceType type, AgentPermissionMode mode) {
         return workspace == null || workspace.getId() == null ? null : buildSpec(workspace.getHostDir(), type, mode);
-    }
-
-    public WorkspaceSpec toSpec(WorkspaceVO workspace, WorkspaceType type) {
-        return toSpec(workspace, type, resolvePermissionMode());
     }
 
     public WorkspaceSpec toSpec(WorkspaceVO workspace, WorkspaceType type, AgentPermissionMode mode) {
@@ -50,10 +42,6 @@ public class WorkspaceConverter {
 
     public String resolveWorkDir(Workspace workspace) {
         return workspace == null ? null : workspace.getHostDir();
-    }
-
-    private AgentPermissionMode resolvePermissionMode() {
-        return AgentPermissionMode.parse(settingsProvider.current().map(SettingsView::permissionMode).orElse(null));
     }
 
     private WorkspaceSpec buildSpec(String hostDir, WorkspaceType type, AgentPermissionMode mode) {

@@ -97,9 +97,25 @@ public class SessionVO {
     /** 绑定的工作空间 id（可空） */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long workspaceId;
-    /** 绑定的协作团队 id（可经 /session/{id}/team 换绑；null=非团队会话） */
+    /** 会话绑定的协作团队 id（可经 PUT /session/{id}/execution-binding 换绑；null=非团队会话） */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long teamId;
+    /**
+     * 单 Agent 执行体 id；{@code null} 表示本会话不是单 Agent 会话（按「无 Agent」运行）。
+     *
+     * <p>与 {@link #agentId} 不是同一回事：那一列是子代理会话的归属关系，本列是本会话的执行身份。</p>
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long executorAgentId;
+    /** 单 Agent 执行体的名称（冗余字段供视图展示）；无执行体时为空。 */
+    private String executorAgentName;
+    /**
+     * 会话权限档位（只取可选档位，不含只读审阅）：{@code APPROVAL_REQUIRED} / {@code DELEGATED_APPROVAL} /
+     * {@code FULL_ACCESS}。前端档位菜单直接读这一位，不再读全局设置。
+     */
+    private String permissionMode;
+    /** 会话当前发送意图：{@code AUTO} / {@code PLAN} / {@code ASK}（前端模式徽标与斜杠命令读它）。 */
+    private String submitMode;
     /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）。 */
     private String source;
     /** 所属定时任务 id（仅 SCHEDULED 会话非空）。 */

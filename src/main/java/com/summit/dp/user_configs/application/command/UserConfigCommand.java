@@ -11,11 +11,8 @@ import lombok.Builder;
 @Builder
 public record UserConfigCommand(
         Long id,
-        String permissionMode,
         Integer planMaxReminders,
         Long modelId,
-        Long agentId,
-        boolean agentIdPresent,
         String workspaceType,
         Integer maxTokens,
         String reasoningEffort,

@@ -3,6 +3,8 @@ package com.summit.dp.session.application.service;
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.session.application.command.SessionCommand;
+import com.summit.dp.session.domain.model.SessionExecutionBinding;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.vo.SessionBatchDeleteVO;
 import com.summit.dp.shared.vo.SessionMessagePageVO;
 import com.summit.dp.shared.vo.SessionTreeVO;
@@ -21,32 +23,44 @@ public interface SessionService {
      * <p><b>名称为空不拒绝</b>：预建时还没有提问，名字用默认名「新会话」，
      * 首条消息受理时再按提问内容改名（用户手动改过名的不覆盖）。</p>
      *
-     * <p>{@code agentId} 不随会话落库：Agent 身份由单例设置（{@code user_configs.agent_id}）承载。
-     * {@code teamId} 为 null 表示非团队会话；此后仍可通过 {@link #bindTeam} 换绑。</p>
+     * <p>{@code binding} 是新建会话的初始执行绑定（团队 / 单 Agent / 权限档位）；不传即
+     * {@link SessionExecutionBinding#empty()}：非团队、无 Agent、默认档位。</p>
      *
      * @param input       提问内容，可为空（预建时没有提问）
      * @param workspaceId 绑定的工作空间，null 表示未选
-     * @param teamId      绑定的协作团队，null 表示非团队会话
+     * @param binding     初始执行绑定，null 表示空绑定
      * @return 该草稿键对应的会话视图（新建或既有）
      */
-    Result<SessionVO> ensureDraft(String input, Long workspaceId, Long teamId);
+    Result<SessionVO> ensureDraft(String input, Long workspaceId, SessionExecutionBinding binding);
 
     /**
-     * 更新会话元数据（名称）。{@code teamId} 的换绑请走 {@link #bindTeam}：
+     * 更新会话元数据（名称）。执行绑定的改写请走 {@link #updateExecutionBinding}：
      * 本方法无法表达「解绑到 null」，用 {@code null} 语义会与「不改」混淆。
      */
     Result<Void> update(SessionCommand command);
 
     /**
-     * 换绑会话的协作团队；{@code teamId} 为 null 表示解绑（回到非团队会话）。
+     * 整笔覆盖会话的执行绑定（团队 / 单 Agent / 权限档位），{@code null} 表示清空该维。
      *
-     * <p><b>一次完整执行生命周期内拒绝换绑</b>：{@code CREATED} / {@code RUNNING} / {@code SUSPENDED}
-     * 都算进行中 —— 那一轮的编排身份已在执行快照里固化，恢复不重建系统提示词，中途换绑会让主理人
-     * 顶着旧队人设、委派却按新队解析，连之前的队员都不认识。要换团队就等这一轮结束。
+     * <p><b>一次完整执行生命周期内拒绝更改</b>：{@code CREATED} / {@code RUNNING} /
+     * {@code SUSPENDED} 都算进行中 —— 那一轮的编排身份与工具集已在执行快照里固化，恢复不重建。
      * 判据与删除会话同源但更严（{@code SessionExecutionGuard#requireNoUnfinishedExecution}），
-     * 前端下拉被拒时会回滚选中态并提示。</p>
+     * 前端控件被锁时会提示。</p>
+     *
+     * @param sessionId 会话 id
+     * @param binding   目标绑定（档位 null 归一到默认档；不可选档位被拒）
+     * @return 改写后的会话视图
      */
-    Result<Void> bindTeam(Long sessionId, Long teamId);
+    Result<SessionVO> updateExecutionBinding(Long sessionId, SessionExecutionBinding binding);
+
+    /**
+     * 切换会话的发送意图（下一轮默认模式）；**不上锁**。
+     *
+     * @param sessionId  会话 id
+     * @param submitMode 目标意图；null 按 {@code AUTO}
+     * @return 改写后的会话视图
+     */
+    Result<SessionVO> updateSubmitMode(Long sessionId, SubmitMode submitMode);
 
     Result<Void> del(Long id);
 
@@ -101,7 +115,8 @@ public interface SessionService {
      * 为定时任务创建独立正式会话（{@code source = SCHEDULED}，{@code draft_key = null}），
      * 绝不走草稿去重逻辑。
      */
-    Result<SessionVO> createScheduledSession(long scheduledTaskId, String name, Long workspaceId);
+    Result<SessionVO> createScheduledSession(long scheduledTaskId, String name, Long workspaceId,
+                                             SessionExecutionBinding binding);
 
     /** 按定时任务 ID 查询该任务派生的全部审计会话（按创建时间倒序）。 */
     Result<List<SessionVO>> listByScheduledTask(Long scheduledTaskId);

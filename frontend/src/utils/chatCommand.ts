@@ -274,3 +274,17 @@ export function resolveChatSendDraft(text: string, mode: ChatMode): ChatSendDraf
 export function toSubmitMode(mode: ChatMode): SubmitMode {
   return mode === 'plan' ? 'PLAN' : mode === 'ask' ? 'ASK' : 'AUTO';
 }
+
+/**
+ * 后端发送意图到界面模式的逆向映射（与 {@link toSubmitMode} 成对，同样只在这一处发生）。
+ *
+ * <p>会话行的 {@code submit_mode} 是下一轮默认意图的落库位置，界面模式由它派生；
+ * 无法识别的取值一律当普通发送，不把脏数据当成计划模式。</p>
+ *
+ * @param submitMode 后端契约值（缺省为普通发送）
+ * @returns 界面模式
+ */
+export function toChatMode(submitMode: SubmitMode | string | null | undefined): ChatMode {
+  const normalized = String(submitMode ?? '').trim().toUpperCase();
+  return normalized === 'PLAN' ? 'plan' : normalized === 'ASK' ? 'ask' : 'auto';
+}

@@ -53,7 +53,6 @@ class AskAiServiceTest {
     /** 对话模型是 99，旁路模型是 7：问 AI 必须走后者，否则就是拿主力预算解释一句话。 */
     private final SettingsView current = SettingsView.builder()
             .modelId(CHAT_MODEL_ID)
-            .agentId(99L)
             .maxTokens(258000)
             .reasoningEffort("medium")
             .teamSize(10)

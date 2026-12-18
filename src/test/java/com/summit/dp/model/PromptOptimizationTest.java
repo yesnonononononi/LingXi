@@ -56,7 +56,6 @@ class PromptOptimizationTest {
     /** 对话模型 9007199254740993、旁路模型 7：优化必须走旁路模型。 */
     private final SettingsView current = SettingsView.builder()
             .modelId(7L)
-            .agentId(99L)
             .maxTokens(258000)
             .reasoningEffort("medium")
             .teamSize(10)

@@ -53,12 +53,12 @@ const props = defineProps<{
   teams: TeamVO[];
   selectedTeamId?: string | number | null;
   /**
-   * 本轮执行未结束（含挂起待审批）时锁定团队切换。
+   * 执行绑定（团队 / 单 Agent / 权限档位）已锁定：当前会话正在执行或提交在途。
    *
    * <p>判据在宿主，与后端闸门同口径（`CREATED`/`RUNNING`/`SUSPENDED` 全拦）；
    * 菜单只负责禁用并说明原因 —— 注定被拒的请求不必真发出去。</p>
    */
-  teamSwitchLocked?: boolean;
+  bindingLocked?: boolean;
   skills: SkillVO[];
   skillsLoading: boolean;
   skillsError: string;
@@ -310,14 +310,14 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
           role="menu"
         >
           <LxInput v-model="teamQuery" type="text" variant="plain" size="sm" class="w-full px-1.5 py-1 select-text" :placeholder="t('chat.input.plusTeamSearch')" />
-            <p v-if="teamSwitchLocked" class="px-2 pt-1 text-xs leading-snug" :class="MUTED">
-              {{ t('chat.input.teamLocked') }}
+            <p v-if="bindingLocked" class="px-2 pt-1 text-xs leading-snug" :class="MUTED">
+              {{ t('chat.input.bindingLocked') }}
             </p>
             <div class="max-h-32 overflow-y-auto scrollbar-thin mt-1">
             <button
               type="button"
-              :class="[ROW, teamSwitchLocked ? LOCKED_ROW : '']"
-              :disabled="teamSwitchLocked"
+              :class="[ROW, bindingLocked ? LOCKED_ROW : '']"
+              :disabled="bindingLocked"
               @click="emit('selectTeam', null)"
             >
               <span class="flex-1 min-w-0 truncate text-lx-primary">{{ t('chat.input.teamUnspecified') }}</span>
@@ -330,8 +330,8 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
               v-for="team in filteredTeams"
               :key="team.id"
               type="button"
-              :class="[ROW, teamSwitchLocked ? LOCKED_ROW : '']"
-              :disabled="teamSwitchLocked"
+              :class="[ROW, bindingLocked ? LOCKED_ROW : '']"
+              :disabled="bindingLocked"
               @click="emit('selectTeam', team.id)"
             >
               <img

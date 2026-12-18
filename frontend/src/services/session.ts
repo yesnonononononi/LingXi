@@ -1,6 +1,20 @@
 import http from './interceptor';
 import type {Result} from './types';
-import type {SessionBootstrapVO, SessionMessagePageVO, SessionTreeVO, SessionVO, SideChatVO} from '../types/chat';
+import type {SessionBootstrapVO, SessionMessagePageVO, SessionTreeVO, SessionVO, SideChatVO, SubmitMode, AgentPermissionMode} from '../types/chat';
+import {toServerId} from '../utils/ids';
+
+/** 执行绑定的整笔覆盖入参（三字段各一维，null = 清空该维）。 */
+export interface ExecutionBindingRequest {
+  teamId?: number | string | null;
+  executorAgentId?: number | string | null;
+  permissionMode?: AgentPermissionMode | string | null;
+}
+
+/** 标识空值归一：空串/null 一律 null（「清空该维」的下发形态）。 */
+function toIdOrNull(value: number | string | null | undefined): string | null {
+  const id = toServerId(value);
+  return id === null || id === undefined || id === '' ? null : String(id);
+}
 
 /**
  * 整树删除的超时预算：一次请求要删掉根会话及其全部子会话，耗时与子会话/消息量成正比，
@@ -42,8 +56,6 @@ export interface SessionBatchDeleteVO {
 export interface SessionCreateRequest {
   name: string;
   workspaceId?: number | string | null;
-  /** 建会话时一并绑定的团队；不传即非团队会话，后续可经 bindTeam 换绑。 */
-  teamId?: number | string | null;
 }
 
 /** 3. 会话 API (对应后端 SessionController) */
@@ -74,22 +86,43 @@ export class SessionAPI {
     return http.post<any, Result<SessionVO>>('/session/create', {
       name: data.name,
       workspaceId: data.workspaceId ?? null,
-      teamId: data.teamId ?? null,
     });
   }
 
   /**
-   * 换绑会话的协作团队（前端团队下拉框选中的同步落点）。
-   * 对应后端 @PostMapping("/{id}/team")；teamId 传 null/空即解绑。
+   * 整笔覆盖会话的执行绑定（协作团队 / 单 Agent 执行体 / 权限档位）。
    *
-   * <p>teamId 作为 query 参数下发：雪花 ID 走 JSON body 会被 JS Number 抹掉精度，
-   * 原样以字符串传递最安全。</p>
+   * <p>对应后端 {@code PUT /session/{id}/execution-binding}。三个字段同生同灭：
+   * 空值即清空该维，所以三个键一律要发（缺键与发 null 在语义上不对等）。
+   * 本轮执行未结束时后端拒绝（非成功码），调用方按 {@code classifyResult} 判。</p>
+   *
+   * <p>雪花 id 按字符串下发：过 JSON 数字会被抹掉精度。</p>
    */
-  static async bindTeam(id: number | string, teamId: number | string | null): Promise<Result<void>> {
-    const query = teamId === null || teamId === undefined || teamId === ''
-      ? ''
-      : `?teamId=${encodeURIComponent(String(teamId))}`;
-    return http.post<any, Result<void>>(`/session/${id}/team${query}`);
+  static async updateExecutionBinding(
+    id: number | string,
+    binding: ExecutionBindingRequest,
+  ): Promise<Result<SessionVO>> {
+    return http.put<any, Result<SessionVO>>(`/session/${encodeURIComponent(String(id))}/execution-binding`, {
+      teamId: toIdOrNull(binding.teamId),
+      executorAgentId: toIdOrNull(binding.executorAgentId),
+      permissionMode: binding.permissionMode ?? null,
+    });
+  }
+
+  /**
+   * 切换会话的发送意图（AUTO / PLAN / ASK）；不受执行锁限制。
+   *
+   * <p>对应后端 {@code PUT /session/{id}/submit-mode}：改的是「下一轮的默认意图」与徽标展示，
+   * 不影响正在跑的那一轮（它在受理时已固化）。</p>
+   */
+  static async updateSubmitMode(
+    id: number | string,
+    submitMode: SubmitMode,
+  ): Promise<Result<SessionVO>> {
+    return http.put<any, Result<SessionVO>>(
+      `/session/${encodeURIComponent(String(id))}/submit-mode`,
+      {submitMode},
+    );
   }
 
   /**

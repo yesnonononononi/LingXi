@@ -6,11 +6,11 @@ export interface ChatCommand {
   sessionId?: number | string | null;
   workDir: string,
   modelId: string | number,
-  /* 工作空间 ID 与 Agent ID 都是后端雪花标识：19 位整数超出 JS 安全整数，
+  /* 工作空间 ID 是后端雪花标识：19 位整数超出 JS 安全整数，
    * 只能整串传递，走 Number() 会静默改号，这里用 toServerId 归一成十进制字符串。 */
   workspaceId: string | number | null,
-  /* 直接指定单个 Agent 聊天时的 Agent ID；团队模式无需传（由编排器取指挥者）。 */
-  agentId: string | number | null,
+  /* 单 Agent 身份由会话行的 executor_agent_id 承载，请求不再下发；团队会话取指挥者。 */
+  agentId?: string | number | null,
   /* 本次发送意图：AUTO / PLAN / ASK，决定只读收口与工具裁剪。 */
   mode: SubmitMode,
   /**

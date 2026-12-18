@@ -5,6 +5,7 @@ import com.summit.dp.session.InMemorySessionAttachmentStore;
 import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.domain.model.MessageAttachment;
+import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.session.infrastructure.attachment.LocalSessionAttachmentStore;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
@@ -51,7 +52,7 @@ class PendingTaskQueueTest {
             new PendingTaskService(rows, new ChatInputRules(200_000), drafts, new PendingTaskOrdering(rows), events,
                     ChatDocumentResolverFixtures.resolver(files,
                             new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
-                    files);
+                    files, mock(SessionRepository.class));
 
     private static ChatCommand command(String input, String... draftImageIds) {
         return new ChatCommand(input, SESSION, 7L, 3L, null, 9L, SubmitMode.AUTO,
@@ -84,7 +85,7 @@ class PendingTaskQueueTest {
         PendingTaskService editing = new PendingTaskService(rows, new ChatInputRules(200_000), drafts,
                 new PendingTaskOrdering(rows), events,
                 ChatDocumentResolverFixtures.resolver(attachments, plainTextRegistry(), new ChatInputRules(200_000)),
-                attachments);
+                attachments, mock(SessionRepository.class));
 
         String firstDocId = attachments.store(SESSION,
                 UploadRules.requireSupportedDocument("初版.md", ""), "初版.md",

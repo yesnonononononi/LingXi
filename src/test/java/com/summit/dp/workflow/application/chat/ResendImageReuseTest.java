@@ -281,7 +281,7 @@ class ResendImageReuseTest {
     private SettingsProvider mockSettingsProvider() {
         SettingsProvider settings = mock(SettingsProvider.class);
         when(settings.current()).thenReturn(Optional.of(SettingsView.builder()
-                .permissionMode(AgentPermissionMode.FULL_ACCESS).modelId(MODEL_ID).teamSize(1).build()));
+                .modelId(MODEL_ID).teamSize(1).build()));
         return settings;
     }
 

@@ -35,11 +35,8 @@ public class UserConfigController {
     private UserConfigCommand toCommand(UserConfigRequest request) {
         return UserConfigCommand.builder()
                 .id(request.getId())
-                .permissionMode(request.getPermissionMode())
                 .planMaxReminders(request.getPlanMaxReminders())
                 .modelId(request.getModelId())
-                .agentId(request.getAgentId())
-                .agentIdPresent(request.isAgentIdPresent())
                 .workspaceType(request.getType())
                 .maxTokens(request.getMaxTokens())
                 .reasoningEffort(request.getReasoningEffort())

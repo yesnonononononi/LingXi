@@ -266,7 +266,7 @@ class RequestPreparerModelFallbackTest {
     @DisplayName("没选 Agent + 单例绑了默认 Agent：模型仍用 user_configs 绑定值，不吃默认 Agent 预设")
     void defaultAgentPresetDoesNotHijackSettingsModel() {
         when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
-                .modelId(SETTINGS_MODEL_ID).agentId(AGENT_ID).teamSize(10).build()));
+                .modelId(SETTINGS_MODEL_ID).teamSize(10).build()));
         stubAgent(AGENT_ID, AGENT_MODEL_ID);
 
         RuntimeContext context = preparer.prepare(command(null, null));

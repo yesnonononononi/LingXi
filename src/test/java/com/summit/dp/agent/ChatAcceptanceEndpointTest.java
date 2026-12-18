@@ -73,7 +73,7 @@ class ChatAcceptanceEndpointTest {
             new ChatInputRules(200_000), mock(SessionDraftImageStore.class), new PendingTaskOrdering(pendingRows), pendingEvents,
             ChatDocumentResolverFixtures.resolver(mock(SessionAttachmentStore.class),
                     new DocumentExtractorRegistry(List.of()), new ChatInputRules(200_000)),
-            mock(SessionAttachmentStore.class));
+            mock(SessionAttachmentStore.class), sessions);
     private final PendingTaskDispatcher pendingDispatcher = new PendingTaskDispatcher(pendingChats,
             new PendingTaskAdmission(chatExecutor, pendingRows, registry, pendingEvents),
             requestPreparer, chatExecutor, registry, executionQueryService, sessions,
