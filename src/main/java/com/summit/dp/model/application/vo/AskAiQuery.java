@@ -12,6 +12,8 @@ package com.summit.dp.model.application.vo;
  * @param sessionTitle 来源会话标题，仅用于让解释贴合话题
  * @param nearbyText   选区前后的邻近文本，帮助消除指代
  * @param fileName     来源文件名（带扩展名，不含目录）；仅代码来源有意义
+ * @param conversationId 续聊的对话标识；空表示这是新对话
+ * @param question     本轮追问；首轮可空（按「解释这段文本」处理）
  */
 public record AskAiQuery(
         String selection,
@@ -19,6 +21,8 @@ public record AskAiQuery(
         String sourceRole,
         String sessionTitle,
         String nearbyText,
-        String fileName
+        String fileName,
+        String conversationId,
+        String question
 ) {
 }

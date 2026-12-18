@@ -53,7 +53,9 @@ import App from './App.vue';
 import { AskAiAPI } from '../../../src/services/askAi';
 // 问 AI 的后端替身：记录请求原文并回一句话，证明选中内容确实发出去了（成功码是 1）
 window.askAiRequests = [];
-AskAiAPI.ask = query => { window.askAiRequests.push(query.selection); return Promise.resolve({ code: 1, data: '这是解释' }); };
+window.askAiQueries = [];
+AskAiAPI.ask = query => { window.askAiRequests.push(query.selection); window.askAiQueries.push({ conversationId: query.conversationId, question: query.question }); return Promise.resolve({ code: 1, data: { conversationId: 'c-smoke', answer: '这是解释' } }); };
+AskAiAPI.clear = () => Promise.resolve({ code: 1, data: null });
 // 主进程桥接的替身：只记录派发了哪条命令，不碰真实剪贴板
 window.commands = [];
 window.reveals = [];
@@ -90,6 +92,16 @@ window.selectProse = (start, end) => {
 };
 window.askAiText = () => document.querySelector('[data-testid="ask-ai-selection"]')?.getAttribute('title') ?? null;
 window.closeAskAi = () => document.querySelector('[data-testid="ask-ai-close"]')?.click();
+window.askDisabled = () => document.querySelector('[data-testid="ask-ai-ask"]')?.disabled === true;
+window.typeQuestion = text => {
+  const el = document.querySelector('[data-testid="ask-ai-question"]');
+  if (!el) throw new Error('追问输入框缺失');
+  el.value = text;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+};
+window.clickAsk = () => document.querySelector('[data-testid="ask-ai-ask"]')?.click();
+window.turnCount = () => document.querySelectorAll('[data-testid="ask-ai-turn"]').length;
+window.clickClear = () => document.querySelector('[data-testid="ask-ai-clear"]')?.click();
 window.menuItems = () => Array.from(document.querySelectorAll('[role="menuitem"]'))
   .map(button => ({ command: button.dataset.command, text: button.textContent.trim() }));
 window.clickItem = command => {
@@ -173,6 +185,18 @@ window.ready = true;`);
   await run(`window.clickItem('askAi')`);
   assert(await evaluate('window.askAiRequests.join(",") === "可选中"'), '「问 AI」未把选中原文交给后端: ' + await evaluate('window.askAiRequests.join(",")'));
   assert(await evaluate('window.askAiText() === "可选中"'), '浮层标题不是被选中的原文: ' + await evaluate('window.askAiText()'));
+
+  // 1b-1 连续追问：空输入时「询问」置灰，填上后把追问与对话标识一起发给后端，清除按钮清空对话流
+  assert(await evaluate('window.askDisabled()'), '追问框为空时「询问」必须置灰');
+  await run(`window.typeQuestion('举个例')`);
+  await run(`window.clickAsk()`);
+  assert(await evaluate('window.askAiQueries.length === 2'), '追问没有发出去: ' + await evaluate('window.askAiQueries.length'));
+  assert(await evaluate('window.askAiQueries[1].conversationId === "c-smoke"'), '续聊必须带上后端发放的对话标识: ' + await evaluate('JSON.stringify(window.askAiQueries[1])'));
+  assert(await evaluate('window.askAiQueries[1].question === "举个例"'), '续聊必须带上本轮追问: ' + await evaluate('JSON.stringify(window.askAiQueries[1])'));
+  assert(await evaluate('window.turnCount() === 2'), '追问后对话流应展示两轮问答: ' + await evaluate('window.turnCount()'));
+  await run(`window.clickClear()`);
+  assert(await evaluate('window.turnCount() === 0'), '清除后对话流必须清空: ' + await evaluate('window.turnCount()'));
+
   await run('window.closeAskAi()');
   assert(await evaluate('window.askAiText()') === null, '点 X 后浮层未关闭');
 

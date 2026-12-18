@@ -136,7 +136,7 @@ import App from './App.vue';
 import { AskAiAPI } from '../../../src/services/askAi';
 // 问 AI 的后端替身：记录请求并回一句话，证明带出去的是选中的那段代码（成功码是 1）
 window.askAiRequests = [];
-AskAiAPI.ask = query => { window.askAiRequests.push(query); return Promise.resolve({ code: 1, data: '这段是分页插件' }); };
+AskAiAPI.ask = query => { window.askAiRequests.push(query); return Promise.resolve({ code: 1, data: { conversationId: 'c-smoke', answer: '这段是分页插件' } }); };
 createApp(App).mount('#app');`);
   // 语言偏好必须在模块求值前落到 localStorage：i18n 在 import 期就读它，写在 App.vue 里已经太晚。
   // 不钉住的话断言用的中文 title 取决于这台机器的 navigator.language，测试会随机器红绿。

@@ -438,7 +438,7 @@ test('AA-4 中英文都有「问 AI」菜单文案与浮层文案', () => {
     const menu = messages[locale].contextMenu as unknown as Record<string, string>;
     assert.ok((menu.askAi ?? '').trim().length > 0, `${locale} 缺少 contextMenu.askAi`);
     const ask = (messages[locale].chat as unknown as Record<string, Record<string, string>>).askAi;
-    for (const key of ['title', 'loading', 'copy', 'close', 'failed']) {
+    for (const key of ['title', 'loading', 'copy', 'close', 'ask', 'askPlaceholder', 'clear', 'failed']) {
       assert.ok((ask?.[key] ?? '').trim().length > 0, `${locale} 缺少 chat.askAi.${key}`);
     }
   }

@@ -3,6 +3,7 @@ package com.summit.dp.model.application.service;
 import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.api.ChatRequestEntity;
 import com.summit.core.conversation.api.ChatResponseEntity;
+import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.SystemMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.model.ModelGateway;
@@ -13,7 +14,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 业务侧的一次性文本调用：无工具、一条系统提示加一条用户内容，走框架网关。
+ * 业务侧的一次性文本调用：无工具、给定消息列表，走框架网关。
  *
  * <p>路由、重试、中断与用量结算都在框架网关与 invoker 里，这里只负责把业务要问的话组装成
  * {@link ModelChatCommand}。包含「问 AI」、提示词优化、指令预测、会话命名、记忆沉淀在内的所有旁路调用
@@ -32,10 +33,19 @@ public class SingleTurnChat {
      * @return 模型响应；finishReason 等判断交给调用方
      */
     public ChatResponseEntity call(TextModelConfig config, String systemPrompt, String content) {
+        return call(config, List.of(
+                SystemMessageEntity.builder().text(systemPrompt).build(),
+                UserMessageEntity.from(content)));
+    }
+
+    /**
+     * @param config   这次调用要用的文本模型连接
+     * @param messages 完整消息列表（含系统提示、历史轮次与本轮提问）
+     * @return 模型响应；finishReason 等判断交给调用方
+     */
+    public ChatResponseEntity call(TextModelConfig config, List<Message> messages) {
         ChatRequestEntity request = ChatRequestEntity.builder()
-                .messages(List.of(
-                        SystemMessageEntity.builder().text(systemPrompt).build(),
-                        UserMessageEntity.from(content)))
+                .messages(messages)
                 .tools(List.of())
                 .build();
         try {

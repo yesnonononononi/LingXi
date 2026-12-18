@@ -1013,9 +1013,12 @@ export const messages: MessageSchema = {
       },
       askAi: {
         title: '询问',
-        loading: '正在解释，请稍候…',
-        copy: '复制释义',
+        loading: '正在回答，请稍候…',
+        copy: '复制回答',
         close: '关闭',
+        ask: '询问',
+        askPlaceholder: '继续追问这段文本…',
+        clear: '清除对话',
         failed: '询问失败，请检查模型配置和连接后重试',
       },
       optimizePrompt: {
@@ -3304,9 +3307,12 @@ export const messages: MessageSchema = {
       },
       askAi: {
         title: 'Ask',
-        loading: 'Explaining…',
-        copy: 'Copy explanation',
+        loading: 'Answering…',
+        copy: 'Copy answer',
         close: 'Dismiss',
+        ask: 'Ask',
+        askPlaceholder: 'Ask a follow-up about this text…',
+        clear: 'Clear conversation',
         failed: 'Ask failed. Check your model configuration and connection, then retry.',
       },
       optimizePrompt: {

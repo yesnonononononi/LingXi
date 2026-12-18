@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 「问 AI」浮层：展示选区释义，鼠标附近就地弹出。
+ * 「问 AI」浮层：展示选区释义与追问对话流，鼠标附近就地弹出。
  *
  * <p>三个必须做对的地方（与全站右键菜单同源）：① 用 `popover="manual"` 进 top layer，
  * 否则任何带 `filter` / `transform` 的祖先既会拖走 `fixed` 坐标又会裁掉它；② 必须先进 top layer
@@ -17,12 +17,15 @@ import {useTheme} from '../../composables/useTheme';
 import {clampMenuPosition} from '../../utils/contextMenu';
 import {resolveViewportSize} from '../../utils/viewport';
 import {correctMenuPosition} from '../common/actionMenuPosition';
+import LxInput from '../common/LxInput.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 
-const {state, closeAskAi} = useAskAi();
+const {state, askFollowUp, clearConversation, closeAskAi} = useAskAi();
 const {isDark} = useTheme();
 const {isCopied, copy} = useCopyFeedback();
 
+// 注意：question 在浮层内的作用域独立于实现细节：追问文本已在后端，复制按钮取的是「最后一条回答」
+const question = ref('');
 const panelRef = ref<HTMLElement | null>(null);
 /** 实测尺寸后夹取到的落点；未测量前先用右键坐标顶上，避免闪一帧。 */
 const position = ref({x: 0, y: 0});
@@ -32,6 +35,9 @@ const headline = computed(() => {
   const text = state.selection.replace(/\s+/g, ' ').trim();
   return text.length > 40 ? `${text.slice(0, 40)}…` : text;
 });
+
+/** 最后一条回答：复制按钮只复制它，不用把整段对话流搬进剪贴板。 */
+const lastAnswer = computed(() => state.turns[state.turns.length - 1]?.answer ?? '');
 
 /** 按实测尺寸把浮层夹进视口（贴右/下边缘时往回收，绝不露到视口外）。 */
 const syncPosition = (): void => {
@@ -101,6 +107,7 @@ watch(
     if (!open) {
       resizeObserver?.disconnect();
       resizeObserver = null;
+      question.value = '';
       return;
     }
     position.value = {x: state.x, y: state.y};
@@ -111,6 +118,25 @@ watch(
   },
   {immediate: true}
 );
+
+/** 追问：把输入框里的字交给后端，失败时还回输入框，免得用户重打一遍。 */
+const submitFollowUp = async (): Promise<void> => {
+  const text = question.value.trim();
+  if (!text || state.loading) {
+    return;
+  }
+  question.value = '';
+  await askFollowUp(text);
+  if (state.error) {
+    question.value = text;
+  }
+};
+
+/** 清除当前对话：输入框一并清空。 */
+const clearConversationClick = (): void => {
+  question.value = '';
+  clearConversation();
+};
 
 /** 窗口尺寸变了，夹取依据也得跟着变（浮层比窗口还高时尤其明显）。 */
 const handleViewportResize = (): void => {
@@ -180,21 +206,60 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="max-h-[50vh] overflow-y-auto px-3 py-2 text-lx-fs-md text-lx-secondary" data-testid="ask-ai-body">
-        <div v-if="state.loading" class="flex items-center gap-2 text-lx-muted" role="status">
+        <div
+          v-for="(turn, index) in state.turns"
+          :key="index"
+          class="space-y-1"
+          :class="index > 0 ? 'mt-2 border-t border-lx-border-subtle pt-2' : ''"
+          data-testid="ask-ai-turn"
+        >
+          <div v-if="turn.question" class="text-lx-fs-sm text-lx-faint" data-testid="ask-ai-question">{{ turn.question }}</div>
+          <MarkdownRenderer :content="turn.answer" :is-dark="isDark"/>
+        </div>
+        <div v-if="state.loading" class="mt-2 flex items-center gap-2 text-lx-muted" role="status">
           <span class="h-3 w-3 animate-spin rounded-full border border-lx-border-strong border-t-lx-accent"></span>
           {{ t('chat.askAi.loading') }}
         </div>
-        <div v-else-if="state.error" class="text-lx-warning" data-testid="ask-ai-error">{{ state.error }}</div>
-        <MarkdownRenderer v-else :content="state.answer" :is-dark="isDark"/>
+        <div v-if="state.error" class="mt-2 text-lx-warning" data-testid="ask-ai-error">{{ state.error }}</div>
       </div>
 
-      <div v-if="!state.loading && !state.error" class="flex items-center justify-end border-t border-lx-border-subtle px-3 py-1.5">
-        <button
-          type="button"
-          data-testid="ask-ai-copy"
-          class="rounded-lx-sm px-2 py-1 text-lx-fs-sm text-lx-muted transition-colors hover:bg-lx-surface-selected hover:text-lx-primary"
-          @click="copy(state.answer)"
-        >{{ isCopied ? t('common.copied') : t('chat.askAi.copy') }}</button>
+      <div class="flex flex-col gap-1.5 border-t border-lx-border-subtle px-3 py-2">
+        <div class="flex items-center gap-1.5">
+          <LxInput
+            v-model="question"
+            size="sm"
+            variant="field"
+            class="min-w-0 flex-1"
+            data-testid="ask-ai-question"
+            :placeholder="t('chat.askAi.askPlaceholder')"
+            :label="t('chat.askAi.askPlaceholder')"
+            :disabled="state.loading"
+            @keydown.enter.prevent="submitFollowUp"
+          />
+          <button
+            type="button"
+            data-testid="ask-ai-ask"
+            class="shrink-0 rounded-lx-sm px-2 py-1 text-lx-fs-sm text-lx-muted transition-colors hover:bg-lx-surface-selected hover:text-lx-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-lx-muted"
+            :disabled="state.loading || !question.trim()"
+            @click="submitFollowUp"
+          >{{ t('chat.askAi.ask') }}</button>
+        </div>
+        <div class="flex items-center justify-end gap-1">
+          <button
+            type="button"
+            data-testid="ask-ai-clear"
+            class="rounded-lx-sm px-2 py-1 text-lx-fs-sm text-lx-muted transition-colors hover:bg-lx-surface-selected hover:text-lx-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-lx-muted"
+            :disabled="state.loading || state.turns.length === 0"
+            @click="clearConversationClick"
+          >{{ t('chat.askAi.clear') }}</button>
+          <button
+            v-if="!state.loading && lastAnswer"
+            type="button"
+            data-testid="ask-ai-copy"
+            class="rounded-lx-sm px-2 py-1 text-lx-fs-sm text-lx-muted transition-colors hover:bg-lx-surface-selected hover:text-lx-primary"
+            @click="copy(lastAnswer)"
+          >{{ isCopied ? t('common.copied') : t('chat.askAi.copy') }}</button>
+        </div>
       </div>
     </div>
   </Teleport>
