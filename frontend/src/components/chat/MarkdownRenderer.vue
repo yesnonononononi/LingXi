@@ -195,6 +195,53 @@ const handleContainerClick = async (event: MouseEvent) => {
     openLocalFileLink(localFile);
     return;
   }
+  const termInsertBtn = target.closest('.term-insert-btn') as HTMLElement | null;
+  if (termInsertBtn) {
+    event.stopPropagation();
+    const encoded = termInsertBtn.getAttribute('data-code');
+    if (!encoded) return;
+    window.dispatchEvent(new CustomEvent('lx:terminal-command', {
+      detail: {
+        action: 'insert',
+        shell: termInsertBtn.getAttribute('data-shell') || 'shell',
+        command: decodeURIComponent(encoded)
+      }
+    }));
+    const prevText = termInsertBtn.textContent;
+    termInsertBtn.textContent = '已填入';
+    setTimeout(() => { termInsertBtn.textContent = prevText; }, 1500);
+    return;
+  }
+  const termRunBtn = target.closest('.term-run-btn') as HTMLElement | null;
+  if (termRunBtn) {
+    event.stopPropagation();
+    const confirmBar = termRunBtn.closest('.code-block')?.querySelector('.lx-term-confirm') as HTMLElement | null;
+    if (confirmBar) confirmBar.hidden = !confirmBar.hidden;
+    return;
+  }
+  const termCancelBtn = target.closest('.lx-term-cancel-btn') as HTMLElement | null;
+  if (termCancelBtn) {
+    event.stopPropagation();
+    const confirmBar = termCancelBtn.closest('.lx-term-confirm') as HTMLElement | null;
+    if (confirmBar) confirmBar.hidden = true;
+    return;
+  }
+  const termConfirmGo = target.closest('.lx-term-confirm-go') as HTMLElement | null;
+  if (termConfirmGo) {
+    event.stopPropagation();
+    const confirmBar = termConfirmGo.closest('.lx-term-confirm') as HTMLElement | null;
+    if (confirmBar) confirmBar.hidden = true;
+    const encoded = termConfirmGo.getAttribute('data-code');
+    if (!encoded) return;
+    window.dispatchEvent(new CustomEvent('lx:terminal-command', {
+      detail: {
+        action: 'run',
+        shell: termConfirmGo.getAttribute('data-shell') || 'shell',
+        command: decodeURIComponent(encoded)
+      }
+    }));
+    return;
+  }
   const btn = target.closest('.copy-code-btn') as HTMLElement;
   if (!btn) return;
 

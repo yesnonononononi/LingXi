@@ -99,17 +99,35 @@ function decorateCodeLines(md: Md, code: string, language: string, highlighted: 
   }).join('\n');
 }
 
+const TERMINAL_LANGS = new Set(['bash', 'sh', 'shell', 'zsh', 'powershell', 'pwsh', 'ps1', 'cmd', 'bat']);
+
 function renderFence(md: Md, code: string, info: string, isDark: boolean): string {
   const language = resolveFenceLang(info);
   const meta = parseFenceMeta(info);
   const highlighted = highlightCodeSync(code, language, isDark);
   const bodyHtml = decorateCodeLines(md, code, language, highlighted, meta);
   const displayLang = language || info.trim().split(/\s+/)[0] || 'code';
+  const encodedCode = encodeURIComponent(code);
+  const isTerminal = TERMINAL_LANGS.has((language || info.trim().split(/\s+/)[0] || '').toLowerCase());
   const copyTitle = t('markdown.copyCode');
   const copyLabel = t('markdown.copy');
+  const termActions = isTerminal
+    ? `<button type="button" class="term-action-btn term-insert-btn" data-code="${encodedCode}" data-shell="${md.utils.escapeHtml(displayLang)}">填入终端</button>`
+      + `<button type="button" class="term-action-btn term-action-btn--run term-run-btn" data-shell="${md.utils.escapeHtml(displayLang)}">执行</button>`
+    : '';
+  const termConfirm = isTerminal
+    ? `<div class="lx-term-confirm" hidden>`
+      + `<span class="lx-term-confirm-text">将在终端执行 ${md.utils.escapeHtml(displayLang)} 命令，确认继续？</span>`
+      + `<span class="lx-term-confirm-actions">`
+        + `<button type="button" class="term-action-btn lx-term-cancel-btn">取消</button>`
+        + `<button type="button" class="lx-term-confirm-go" data-code="${encodedCode}" data-shell="${md.utils.escapeHtml(displayLang)}">确认执行</button>`
+      + `</span>`
+      + `</div>`
+    : '';
   const toolbar = `<div class="block-toolbar block-toolbar--code">` +
       `<span class="lang-badge">${md.utils.escapeHtml(displayLang)}</span>` +
-      `<button type="button" class="copy-code-btn" data-code="${encodeURIComponent(code)}" title="${md.utils.escapeHtml(copyTitle)}">` +
+      termActions +
+      `<button type="button" class="copy-code-btn" data-code="${encodedCode}" title="${md.utils.escapeHtml(copyTitle)}">` +
         `<svg class="copy-icon w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">` +
           `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />` +
         `</svg>` +
@@ -134,6 +152,7 @@ function renderFence(md: Md, code: string, info: string, isDark: boolean): strin
     headerHtml +
     toolbar +
     `<pre><code class="lx-code ${md.utils.escapeHtml(language || 'plaintext')}">${bodyHtml}</code></pre>` +
+    termConfirm +
   `</div>`;
 }
 
@@ -587,7 +606,7 @@ export function renderMarkdownDocument(content: string, streaming: boolean, isDa
   const rendered = renderMarkdownHtml(content, streaming, isDark);
   const html = DOMPurify.sanitize(rendered.html, {
     ADD_ATTR: [
-      'target', 'rel', 'data-code', 'data-mermaid-index',
+      'target', 'rel', 'data-code', 'data-shell', 'hidden', 'data-mermaid-index',
       'type', 'checked', 'disabled', 'aria-label', 'display',
       LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_END_ATTR, LOCAL_FILE_DIR_ATTR, LOCAL_FILE_LINE_BADGE_ATTR,
       IMAGE_MENU_TARGET_ATTR, IMAGE_MENU_NAME_ATTR,

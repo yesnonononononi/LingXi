@@ -596,3 +596,53 @@ html.light .markdown-body .mermaid-block--dark {
   font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", Georgia, serif;
   font-size: 1.12em;
 }
+
+/* 终端命令块快捷操作与块内确认条 */
+.markdown-body .term-action-btn {
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.35rem;
+  font-size: 1em;
+  color: var(--lx-code-toolbar-ink);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.markdown-body .term-action-btn:hover {
+  background-color: var(--lx-code-toolbar-hover-bg);
+  color: var(--lx-text-primary-soft);
+}
+.markdown-body .term-action-btn--run {
+  font-weight: 500;
+}
+.markdown-body .lx-term-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.45rem 0.85rem;
+  border-top: 1px solid var(--lx-code-block-border);
+  font-size: calc(var(--lx-font-size-xl) * 6 / 7);
+  color: var(--lx-text-secondary);
+}
+.markdown-body .lx-term-confirm[hidden] {
+  display: none;
+}
+.markdown-body .lx-term-confirm-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+.markdown-body .lx-term-confirm-go {
+  padding: 0.15rem 0.55rem;
+  border-radius: 0.35rem;
+  font-size: 1em;
+  font-weight: 500;
+  color: var(--lx-text-primary);
+  background-color: var(--lx-code-toolbar-hover-bg);
+  cursor: pointer;
+}
+.markdown-body .lx-term-confirm-go:hover {
+  opacity: 0.85;
+}
