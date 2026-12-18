@@ -203,6 +203,9 @@ watch(lastMessageActivity, () => {
   if (!props.isLoadingMessages && !props.isLoadingMoreSubMessages) scrollToBottomIfAuto();
 });
 
+const MAX_HEADER_AVATARS = 3;
+const headerAvatars = computed(() => props.items.slice(0, MAX_HEADER_AVATARS));
+
 const activeItem = computed(() => {
   if (props.activeSubId === null) return null;
   return props.items.find(it => String(it.id) === String(props.activeSubId)) || null;
@@ -338,7 +341,30 @@ defineExpose({
       <!-- 面板顶栏：协作状态与折叠操作 -->
       <div :class="['px-4 py-3 border-b flex items-center justify-between shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/80' : 'border-lx-border/80 bg-lx-surface-hover']">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-7 h-7 rounded-xl bg-gradient-to-tr from-lx-accent to-lx-accent flex items-center justify-center text-lx-primary shadow-xs shrink-0">
+          <div
+            v-if="headerAvatars.length"
+            class="flex items-center shrink-0"
+            data-testid="sub-agent-header-avatars"
+          >
+            <AgentAvatar
+              v-for="(it, idx) in headerAvatars"
+              :key="it.id"
+              :name="it.agentName"
+              :size="26"
+              :class="[
+                'ring-2',
+                idx > 0 ? '-ml-2.5' : '',
+                isDark ? 'ring-lx-panel-surface-strong' : 'ring-lx-surface-hover'
+              ]"
+            />
+          </div>
+          <div
+            v-else
+            :class="[
+              'w-7 h-7 rounded-xl flex items-center justify-center shrink-0',
+              isDark ? 'bg-lx-surface-elevated text-lx-muted' : 'bg-lx-surface-sunken text-lx-muted'
+            ]"
+          >
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
             </svg>

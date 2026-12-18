@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 子代理头像：子会话不带头像字段，按名字生成首字母 + 稳定底色头像（见 utils/agentAvatar）。
+ * 子代理头像：子会话不带头像字段，按名字生成首字符 + 稳定底色头像（见 utils/agentAvatar）。
  *
  * <p>底色与白字走内联样式而非主题令牌：头像色是名字身份，不随换肤变化。</p>
  */
@@ -8,7 +8,7 @@ import {computed} from 'vue';
 import {agentAvatarColor, agentAvatarLetter} from '../../utils/agentAvatar';
 
 const props = withDefaults(defineProps<{
-  /** 子代理名称，首字母与底色都由它派生 */
+  /** 子代理名称，首字符与底色都由它派生 */
   name: string;
   /** 头像边长（像素） */
   size?: number;
