@@ -7,6 +7,13 @@ import {t} from '../../i18n';
 import {applyResendAcceptance} from './chatExecutionState';
 import {toast} from '../../composables/useToast';
 
+/** `/resume` 的补充请求体：`turnId` 锚定补充落到哪一轮，`requestId` 是重试幂等键。 */
+interface ResumeSupplement {
+  turnId: string;
+  requestId: string;
+  input: string;
+}
+
 interface Options {
   session: ComputedRef<ChatSession | null | undefined>;
   isSubmitting: ComputedRef<boolean>;
@@ -22,35 +29,23 @@ export function useChatExecutionControls(options: Options) {
   const editTarget = ref<ChatMessage | null>(null);
   const editSessionId = ref<string | null>(null);
   const draft = ref('');
-  const supplements = reactive(new Map<string, { text: string; open: boolean; turnId: string | null;
-    request?: { turnId: string; requestId: string; input: string } }>());
-  const supplementState = computed(() => {
-    const id = options.session.value?.id;
-    if (!id) return undefined;
-    if (!supplements.has(id)) supplements.set(id, { text: '', open: false, turnId: null });
-    return supplements.get(id)!;
-  });
+  /**
+   * 每会话最近一次尚未受理的补充请求。
+   *
+   * <p>同一轮次、同一正文重试时沿用同一个 `requestId`：受理回执丢失后再点一次不算第二条补充。
+   * 正文或轮次一变就换新身份。</p>
+   */
+  const lastSupplements = reactive(new Map<string, ResumeSupplement>());
   const resolveResumeTurnId = () => [...(options.session.value?.messages ?? [])].reverse()
     .find(message => message.turnId && !message.unsent)?.turnId ?? null;
-  const supplementDraft = computed({ get: () => supplementState.value?.text ?? '', set: (value: string) => {
-    const state = supplementState.value;
-    if (!state) return;
-    if (!state.text.trim()) state.turnId = resolveResumeTurnId();
-    state.text = value;
-  } });
-  const supplementOpen = computed({ get: () => supplementState.value?.open ?? false, set: (value: boolean) => {
-    const state = supplementState.value;
-    if (!state) return;
-    state.open = value;
-    if (!state.text) state.turnId = resolveResumeTurnId();
-  } });
   let disposed = false;
   let controller: AbortController | undefined;
   const isResuming = computed(() => resumingSessions.has(options.session.value?.id ?? ''));
   const hasUnresolved = computed(() => options.session.value?.messages.some(message =>
     message.promptCards?.some(card => card.type === 'PROMISE' && card.status !== 'completed')) ?? false);
-  const canResume = computed(() => options.session.value?.runStatus === 'SUSPENDED'
-    && !hasUnresolved.value && !isResuming.value);
+  /** 挂起且没有未决卡片：输入区恢复动作条（继续 / 发送 / 入队）的展示判据。 */
+  const paused = computed(() => options.session.value?.runStatus === 'SUSPENDED' && !hasUnresolved.value);
+  const canResume = computed(() => paused.value && !isResuming.value);
   const canResend = computed(() => options.session.value?.runStatus === 'IDLE'
     && !options.isSubmitting.value && !resending.value);
 
@@ -64,30 +59,40 @@ export function useChatExecutionControls(options: Options) {
     }
   };
 
-  const resume = async () => {
+  /** 补充请求身份：同一轮次同一正文复用上次请求，正文或轮次一变就换新的。 */
+  const resolveSupplement = (sessionId: string, input: string): ResumeSupplement => {
+    if (input.length > 20000) throw new Error(t('chat.controls.supplementTooLong'));
+    const turnId = resolveResumeTurnId();
+    if (!turnId) throw new Error(t('chat.controls.supplementStale'));
+    const cached = lastSupplements.get(sessionId);
+    if (cached && cached.turnId === turnId && cached.input === input) return cached;
+    const request: ResumeSupplement = { turnId, requestId: crypto.randomUUID(), input };
+    lastSupplements.set(sessionId, request);
+    return request;
+  };
+
+  /**
+   * 恢复执行（唯一入口）。
+   *
+   * @param input 输入框正文：非空时作为补充要求随恢复一起提交（本轮对话记一条补充消息），
+   *              空值只恢复执行本身。受理失败时正文仍留在输入框里，用户改完可以再试。
+   * @returns 是否已被后端受理：调用方据此决定要不要清掉已提交的输入。
+   */
+  const resume = async (input?: string): Promise<boolean> => {
     const session = options.session.value;
-    if (!session || !canResume.value) return;
+    if (!session || !canResume.value) return false;
+    const text = input?.trim() ?? '';
     resumingSessions.add(session.id);
-    const state = supplementState.value!;
-    const input = state.text.trim();
     try {
-      if (input) {
-        if (!state.turnId || state.turnId !== resolveResumeTurnId()) throw new Error(t('chat.controls.supplementStale'));
-        if (input.length > 20000) throw new Error(t('chat.controls.supplementTooLong'));
-        if (!state.request || state.request.input !== input || state.request.turnId !== state.turnId) {
-          state.request = { turnId: state.turnId, requestId: crypto.randomUUID(), input };
-        }
-      }
-      const supplement = input ? { ...state.request! } : undefined;
+      const supplement = text ? resolveSupplement(session.id, text) : undefined;
       if (!await options.ensureSubscribed(session.id)) throw new Error(t('chat.view.channelNotReady'));
-      if (disposed || options.session.value?.id !== session.id) return;
+      if (disposed || options.session.value?.id !== session.id) return false;
       if (session.runStatus !== 'SUSPENDED' || hasUnresolved.value) throw new Error(t('chat.controls.supplementStale'));
       const result = await AgentAPI.resume(session.id, supplement);
       if (!isOk(result.code)) throw new Error(result.errMsg || t('chat.controls.resumeFailed'));
-      if (state.text.trim() === input) {
-        state.text = ''; state.open = false; state.turnId = null; state.request = undefined;
-      }
-    } catch (problem) { report(session.id, problem); }
+      lastSupplements.delete(session.id);
+      return true;
+    } catch (problem) { report(session.id, problem); return false; }
     finally {
       resumingSessions.delete(session.id);
       if (!disposed) await options.reconcile(session.id);
@@ -130,6 +135,6 @@ export function useChatExecutionControls(options: Options) {
   };
 
   onScopeDispose(() => { disposed = true; controller?.abort(); });
-  return { isResuming, resending, canResume, canResend, hasUnresolved,
-    editTarget, draft, supplementDraft, supplementOpen, resume, edit, cancelEdit, resend };
+  return { isResuming, resending, canResume, canResend, paused, hasUnresolved,
+    editTarget, draft, resume, edit, cancelEdit, resend };
 }

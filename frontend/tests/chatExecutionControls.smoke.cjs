@@ -14,7 +14,6 @@ app.whenReady().then(async () => {
 import { computed, ref } from 'vue';
 import ChatInputArea from '../../../src/components/chat/ChatInputArea.vue';
 import ChatMessageList from '../../../src/components/chat/ChatMessageList.vue';
-import ChatExecutionControls from '../../../src/components/chat/ChatExecutionControls.vue';
 import ChatResendDialog from '../../../src/components/chat/ChatResendDialog.vue';
 import LxToast from '../../../src/components/common/LxToast.vue';
 import { useChatExecutionControls } from '../../../src/views/chat/useChatExecutionControls';
@@ -33,8 +32,11 @@ async function reconcile(id) {
 }
 window.refreshSession=()=>reconcile('500');
 const controls=useChatExecutionControls({session:computed(()=>session.value),isSubmitting:computed(()=>false),
-  ensureSubscribed:async()=>true,reconcile,buildCommand:input=>({input,modelId:'7',workspaceId:0,agentId:0,workDir:'',mode:'AUTO'}),
+  ensureSubscribed:async()=>true,reconcile,buildCommand:input=>({input,workspaceId:0,agentId:0,workDir:'',mode:'AUTO'}),
   onResendAccepted:()=>{} });
+window.queued=[];
+const queueStub=async text=>{window.queued.push(text);return true;};
+const pausedActions=computed(()=>controls.paused.value?{resuming:controls.isResuming.value,resume:controls.resume}:null);
 window.visibleMessages=()=>session.value.messages;
 const router=new StreamSessionRouter();router.bindRootSession(session.value);
 window.syncUserMessage=()=>router.dispatch({type:'TURN_SNAPSHOT',timestamp:'',executionId:'901',sessionId:'500',turnId:'101',viewVersion:'2',
@@ -42,15 +44,8 @@ window.syncUserMessage=()=>router.dispatch({type:'TURN_SNAPSHOT',timestamp:'',ex
 </script><template><main class="mx-auto flex max-w-3xl flex-col gap-3 p-6 h-screen">
 <ChatMessageList :messages="session.messages" session-id="500" :is-dark="false" :is-sending="session.runStatus!=='IDLE'"
   :allow-resend="controls.canResend.value" @edit-resend="controls.edit" />
-<ChatExecutionControls :status="session.runStatus" :can-resume="controls.canResume.value"
-  :resuming="controls.isResuming.value" :has-unresolved="controls.hasUnresolved.value"
-  v-model:supplement-draft="controls.supplementDraft.value" v-model:supplement-open="controls.supplementOpen.value"
-  @resume="controls.resume" />
-<ChatInputArea :is-dark="false" :is-sending="session.runStatus!=='IDLE'" />
-<!-- 隔离副本：只用来断言「有待答卡片时暂停条整块让位」，不参与会话状态流转 -->
-<div data-testid="isolated-controls">
-<ChatExecutionControls status="SUSPENDED" :can-resume="false" :resuming="false" :has-unresolved="true" />
-</div>
+<ChatInputArea :is-dark="false" :is-sending="session.runStatus!=='IDLE'" :paused-actions="pausedActions"
+  :queue-message="queueStub" />
 <ChatResendDialog :open="!!controls.editTarget.value" v-model="controls.draft.value" :busy="controls.resending.value"
   :image-count="0" @cancel="controls.cancelEdit" @submit="controls.resend" />
 </main><LxToast /></template>`);
@@ -99,34 +94,32 @@ await window.flush();window.ready=true;`);
   const evaluate=async source=>{try{return await window.webContents.executeJavaScript(source);}catch(error){console.error('组件步骤失败: '+source);throw error;}};
   for(let attempt=0;attempt<100&&!await evaluate('window.ready===true');attempt++) await new Promise(resolve=>setTimeout(resolve,50));
   assert.equal(await evaluate('window.ready'),true);
-  // 有待答卡片时，暂停条（提示 + 恢复按钮）必须整块不渲染：此时 resume 必被 canResume 挡掉，
-  // 留着只是一行禁用按钮占据输入框让出来的位置。
-  assert.equal(await evaluate('document.querySelector("[data-testid=isolated-controls] [data-testid=resume-generation]")'),null,'有待答卡片时不得出现恢复按钮');
-  assert.equal(await evaluate('document.querySelector("[data-testid=isolated-controls]").textContent.trim()'),'','有待答卡片时暂停条必须整块让位');
   assert.equal(await evaluate('document.querySelector("[data-testid=edit-resend]").disabled'),true);
   assert.equal(await evaluate('document.querySelector("[data-testid=pause-generation]")!==null'),false);
+  assert.equal(await evaluate('document.querySelector("[data-testid=paused-action-resume]")'),null,'运行中不出现暂停动作条');
   await evaluate('window.backendStatus="SUSPENDED";window.refreshSession();window.flush()');
-  assert.equal(await evaluate('document.querySelector("[data-testid=resume-generation]")!==null'),true);
-  await evaluate('document.querySelector("[data-testid=toggle-resume-supplement]").click();window.flush()');
-  await evaluate('const input=document.querySelector("[data-testid=resume-supplement-input]");input.value="先别提交，补查边界情况";input.dispatchEvent(new Event("input",{bubbles:true}));window.flush()');
-  assert.equal(await evaluate('document.querySelector("[data-testid=resume-generation]").textContent.trim()'),'补充并恢复');
-  assert.equal(await evaluate('document.querySelector("[data-testid=resume-supplement-input]").getAttribute("aria-label")'),'补充要求');
+  assert.equal(await evaluate('document.querySelector("[data-testid=paused-action-resume]")!==null'),true,'挂起时必须给出恢复动作');
+  assert.equal(await evaluate('document.querySelector("[data-testid=paused-action-send]")'),null,'输入框没正文时不出现发送');
+  assert.equal(await evaluate('document.querySelector("[data-testid=paused-action-enqueue]")'),null,'输入框没正文时不出现入队');
+  await evaluate('const input=document.querySelector("[data-slot=chat-input-card] textarea");input.value="先别提交，补查边界情况";input.dispatchEvent(new Event("input",{bubbles:true}));window.flush()');
+  assert.equal(await evaluate('document.querySelector("[data-testid=paused-action-send]")!==null'),true,'有正文才有发送');
+  assert.equal(await evaluate('document.querySelector("[data-testid=paused-action-enqueue]")!==null'),true,'有可入队内容才有入队');
   await new Promise(resolve=>setTimeout(resolve,250));
   await fs.writeFile(path.join(output,'suspended.png'),(await window.webContents.capturePage()).toPNG());
-  await evaluate('window.supplementFail=true;document.querySelector("[data-testid=resume-generation]").click();window.flush()');
-  assert.equal(await evaluate('document.querySelector("[data-testid=resume-supplement-input]").value'),'先别提交，补查边界情况');
+  await evaluate('window.supplementFail=true;document.querySelector("[data-testid=paused-action-send]").click();window.flush()');
+  assert.equal(await evaluate('document.querySelector("[data-slot=chat-input-card] textarea").value'),'先别提交，补查边界情况','受理失败必须保留正文');
   assert.match(await evaluate('[...document.querySelectorAll("[role=alert][data-toast-type=danger]")].at(-1)?.textContent'),/输入已保留/);
   await evaluate('window.backendStatus="RUNNING";window.refreshSession();window.flush()');
-  assert.equal(await evaluate('document.querySelector("[data-testid=resume-generation]")'),null);
-  assert.equal(await evaluate('document.querySelector("[data-testid=resume-supplement-input]").value'),'先别提交，补查边界情况');
+  assert.equal(await evaluate('document.querySelector("[data-testid=paused-action-resume]")'),null,'运行中不出现暂停动作条');
+  assert.equal(await evaluate('document.querySelector("[data-slot=chat-input-card] textarea").value'),'先别提交，补查边界情况','没提交出去的正文仍在输入框');
   await evaluate('window.backendStatus="SUSPENDED";window.refreshSession();window.flush()');
-  await evaluate('window.supplementFail=false;document.querySelector("[data-testid=resume-generation]").click();window.flush()');
+  await evaluate('window.supplementFail=false;document.querySelector("[data-testid=paused-action-send]").click();window.flush()');
   assert.equal(await evaluate('window.supplements.length'),2);
-  assert.equal(await evaluate('window.supplements[0].requestId===window.supplements[1].requestId'),true);
+  assert.equal(await evaluate('window.supplements[0].requestId===window.supplements[1].requestId'),true,'失败重试沿用同一请求身份');
   assert.equal(await evaluate('window.supplements[1].turnId'),'102');
-  assert.equal(await evaluate('document.querySelector("[data-testid=resume-supplement-input]")'),null);
+  assert.equal(await evaluate('document.querySelector("[data-slot=chat-input-card] textarea").value'),'','受理成功后清空已提交的正文');
   await evaluate('window.backendStatus="SUSPENDED";window.refreshSession();window.flush()');
-  await evaluate('document.querySelector("[data-testid=resume-generation]").click();window.flush()');
+  await evaluate('document.querySelector("[data-testid=paused-action-resume]").click();window.flush()');
   assert.ok((await evaluate('window.requests')).includes('/a/completion/500/resume'));
   assert.equal(await evaluate('document.body.textContent.includes("不可作为聊天正文展示")'),false);
   await evaluate('window.backendStatus="IDLE";window.refreshSession();window.flush()');

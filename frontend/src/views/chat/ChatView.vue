@@ -356,14 +356,6 @@
           </div>
 
           <SessionConnectionNotice :state="streamHealthState" @reconnect="handleReconnectStream" />
-          <ChatExecutionControls
-            :status="currentActiveSession?.runStatus"
-            :canResume="executionControls.canResume.value" :resuming="executionControls.isResuming.value"
-            :hasUnresolved="executionControls.hasUnresolved.value"
-            v-model:supplementDraft="executionControls.supplementDraft.value"
-            v-model:supplementOpen="executionControls.supplementOpen.value"
-            @resume="executionControls.resume"
-          />
           <TaskProgressDock :background="backgroundTasks" :checklist="checklist" :isDark="displayIsDark"
             :subAgents="availableSubSessionItems"
             :activeSubSessionId="isSubPanelOpen && !previewPanelVisible ? activeViewingSubSessionId : null"
@@ -436,6 +428,7 @@
               ref="inputAreaRef"
               :isSending="isSending"
               :isCompacting="isCompacting"
+              :pausedActions="pausedActions"
               :uploadDraftImage="uploadDraftImage"
               :deleteDraftImage="deleteDraftImage"
               :uploadAttachment="uploadDraftAttachment"
@@ -724,7 +717,6 @@ import type {ChatMode, MessageAttachment, PendingTaskEntry} from '../../types/ch
 import {countMessageFiles, countMessageImages, splitMessageAttachments, toSessionAttachmentRef} from '../../utils/messageAttachment';
 import type {BackgroundTask} from '../../types/backgroundTask';
 import {assertChatInputCommands} from '../../utils/assertChatInputCommands';
-import ChatExecutionControls from '../../components/chat/ChatExecutionControls.vue';
 import TaskProgressDock from '../../components/chat/TaskProgressDock.vue';
 import PendingChatQueuePanel from '../../components/chat/PendingChatQueuePanel.vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
@@ -1176,6 +1168,7 @@ const {
   handleResendUnsent,
   handleBranchSession,
   executionControls,
+  pausedActions,
   backgroundTasks,
   checklist,
   subTaskProgress,

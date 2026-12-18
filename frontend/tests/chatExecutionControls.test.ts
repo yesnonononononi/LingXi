@@ -49,7 +49,7 @@ function fixture() {
   const controls = scope.run(() => useChatExecutionControls({
     session: computed(() => current.value), isSubmitting: computed(() => false),
     ensureSubscribed: id => ready(id), reconcile: async id => { reconciled.push(id); },
-    buildCommand: input => ({ input, sessionId: current.value.id, modelId: '7', workspaceId: 0, agentId: 0, workDir: '', mode: 'AUTO' }),
+    buildCommand: input => ({ input, sessionId: current.value.id, workspaceId: 0, agentId: 0, workDir: '', mode: 'AUTO' }),
     onResendAccepted: () => {},
   }))!;
   return { current, scope, controls, reconciled, setReady: (fn: typeof ready) => { ready = fn; } };
@@ -69,11 +69,11 @@ test('暂停识别业务失败，恢复长请求显式关闭默认超时', async
 test('历史重发表单带服务端消息 ID，且不再回传图片字节', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ code: 1, data: receipt() }));
   await AgentAPI.resendCommand({ input: '改写问题', messageId: original.serverMessageId!, sessionId: '500',
-    modelId: '9007199254740995', workspaceId: 0, agentId: 0, workDir: '', mode: 'AUTO' });
+    workspaceId: 0, agentId: 0, workDir: '', mode: 'AUTO' });
   assert.match(String(fetch.mock.calls[0]!.arguments[0]), /\/a\/completion\/resend$/);
   const body = fetch.mock.calls[0]!.arguments[1]!.body as FormData;
   assert.equal(body.get('messageId'), '9007199254740993');
-  assert.equal(body.get('modelId'), '9007199254740995');
+  assert.equal(body.get('modelId'), null, '重发不带模型：本轮选型只由服务端记录决定');
   // 图片由后端按 messageId 从原提问里取；客户端再传 Data URL 就是重复上传几 MB 字节。
   assert.deepEqual(body.getAll('imageUrl'), []);
   assert.deepEqual(body.getAll('image'), []);
@@ -122,26 +122,21 @@ test('恢复等待权威事件，不伪造执行状态，恢复前先等订阅�
   assert.equal(f.current.value.messages[1]!.content, '旧回答');
 });
 
-test('补充并恢复传递原轮次与重试身份，失败保留草稿，成功后清空', async t => {
+test('补充并恢复传递原轮次与重试身份，失败保留输入，成功后受理', async t => {
   const resume = t.mock.method(AgentAPI, 'resume', async () => ({ code: 0, errMsg: '模拟网络失败' }));
   const f = fixture(); t.after(() => f.scope.stop());
   f.current.value.runStatus = 'SUSPENDED';
-  f.controls.supplementOpen.value = true;
-  f.controls.supplementDraft.value = '  先别提交  ';
-  await f.controls.resume();
+  assert.equal(await f.controls.resume('  先别提交  '), false, '受理失败不得报成功，输入区据此保留正文');
   const first = resume.mock.calls[0]!.arguments[1]!;
   assert.equal(first.turnId, '102');
   assert.equal(first.input, '先别提交');
   assert.match(first.requestId, /^[a-f0-9-]{36}$/);
-  assert.equal(f.controls.supplementDraft.value, '  先别提交  ');
-  assert.equal(f.controls.supplementOpen.value, true);
   assert.equal(f.current.value.messages.length, 3, '受理之前不能伪造用户消息');
   resume.mock.mockImplementation(async () => ({ code: 1, data: '9007199254740999' }));
-  await f.controls.resume();
+  assert.equal(await f.controls.resume('  先别提交  '), true);
   assert.deepEqual(resume.mock.calls[1]!.arguments[1], first, '失败重试沿用同一请求身份');
-  assert.equal(f.controls.supplementDraft.value, '');
-  assert.equal(f.controls.supplementOpen.value, false);
   assert.equal(f.current.value.runStatus, 'SUSPENDED', '执行状态等权威事件更新');
+  assert.equal(f.controls.paused.value, true, '权威事件到达前仍是挂起态，恢复动作不能提前收起');
 });
 
 test('空白补充保持原恢复请求，非空补充以 JSON 发送且雪花 ID 不转数字', async t => {
@@ -151,67 +146,58 @@ test('空白补充保持原恢复请求，非空补充以 JSON 发送且雪花 I
   assert.deepEqual(post.mock.calls[0]!.arguments[1], payload);
   const f = fixture(); t.after(() => f.scope.stop());
   f.current.value.runStatus = 'SUSPENDED';
-  f.controls.supplementDraft.value = '  ';
-  await f.controls.resume();
+  await f.controls.resume('  ');
   assert.equal(post.mock.calls[1]!.arguments[1], undefined);
 });
 
-test('自动恢复发生在订阅等待期间时保留补充，不向已运行会话提交', async t => {
+test('自动恢复发生在订阅等待期间时不向已运行会话提交补充', async t => {
   const resume = t.mock.method(AgentAPI, 'resume', async () => ({ code: 1, data: '' }));
   const f = fixture(); t.after(() => f.scope.stop());
   f.current.value.runStatus = 'SUSPENDED';
-  f.controls.supplementOpen.value = true;
-  f.controls.supplementDraft.value = '验收时检查边界';
   let release!: () => void;
   f.setReady(() => new Promise<boolean>(resolve => { release = () => resolve(true); }));
-  const pending = f.controls.resume();
+  const pending = f.controls.resume('验收时检查边界');
   f.current.value.runStatus = 'RUNNING';
-  release(); await pending;
+  release();
+  assert.equal(await pending, false, '补充没被提交，调用方不能据此清掉输入');
   assert.equal(resume.mock.calls.length, 0);
-  assert.equal(f.controls.supplementDraft.value, '验收时检查边界');
   assert.ok(takeToast());
 });
 
-test('补充草稿按会话保存，订阅等待时切换会话不发送旧稿', async t => {
+test('订阅等待期间切换会话不把旧会话的补充发出去', async t => {
   const resume = t.mock.method(AgentAPI, 'resume', async () => ({ code: 1, data: '' }));
   const f = fixture(); t.after(() => f.scope.stop());
   f.current.value.runStatus = 'SUSPENDED';
-  f.controls.supplementOpen.value = true;
-  f.controls.supplementDraft.value = 'A 的补充';
-  const originalSession = f.current.value;
   let release!: () => void;
   f.setReady(() => new Promise<boolean>(resolve => { release = () => resolve(true); }));
-  const pending = f.controls.resume();
+  const pending = f.controls.resume('A 的补充');
   f.current.value = { ...session(), id: '600', runStatus: 'SUSPENDED' };
   await nextTick();
-  assert.equal(f.controls.supplementDraft.value, '');
-  f.controls.supplementDraft.value = 'B 的补充';
-  release(); await pending;
-  assert.equal(resume.mock.calls.length, 0);
-  assert.equal(f.controls.supplementDraft.value, 'B 的补充');
-  f.current.value = originalSession;
-  await nextTick();
-  assert.equal(f.controls.supplementDraft.value, 'A 的补充');
-  assert.equal(f.controls.supplementOpen.value, true);
+  release();
+  assert.equal(await pending, false);
+  assert.equal(resume.mock.calls.length, 0, '正文只属于发起时那个会话，切走就不落到任何会话上');
 });
 
-test('补充请求在途不能重复提交，也不能将旧草稿换绑到新轮次', async t => {
+test('恢复在途不能重复提交，轮次变化后补充换新的请求身份', async t => {
   let release!: () => void;
   const resume = t.mock.method(AgentAPI, 'resume', () => new Promise<{ code: number; data: string }>(resolve => {
     release = () => resolve({ code: 1, data: '' });
   }));
   const f = fixture(); t.after(() => f.scope.stop());
   f.current.value.runStatus = 'SUSPENDED';
-  f.controls.supplementDraft.value = '旧轮次补充';
-  const first = f.controls.resume();
-  await nextTick(); await f.controls.resume();
+  const first = f.controls.resume('旧轮次补充');
+  await nextTick();
+  assert.equal(await f.controls.resume('旧轮次补充'), false, '在途期间再点一次不产生第二个请求');
   assert.equal(resume.mock.calls.length, 1);
   release(); await first;
-  f.controls.supplementDraft.value = '尚未提交的补充';
   f.current.value.messages.push({ id: 'new', role: 'assistant', turnId: '103', content: '', timestamp: 4 });
-  await f.controls.resume();
-  assert.equal(resume.mock.calls.length, 1);
-  assert.equal(f.controls.supplementDraft.value, '尚未提交的补充');
+  const second = f.controls.resume('旧轮次补充');
+  await nextTick();
+  release(); await second;
+  assert.equal(resume.mock.calls.length, 2);
+  const payload = resume.mock.calls[1]!.arguments[1]!;
+  assert.equal(payload.turnId, '103');
+  assert.notEqual(payload.requestId, resume.mock.calls[0]!.arguments[1]!.requestId, '轮次一变不能沿用旧请求身份');
 });
 
 test('补充历史与实时使用服务端消息身份去重，原提问与轮次保持不变', () => {
@@ -235,17 +221,14 @@ test('补充历史与实时使用服务端消息身份去重，原提问与轮�
   assert.equal(messages.length, 4);
 });
 
-test('补充消息不能按原提问重发，清空旧稿后新输入才能绑定当前轮次', async t => {
+test('补充消息不能按原提问重发，补充锚定发起时的最新一轮', async t => {
   const resume = t.mock.method(AgentAPI, 'resume', async () => ({ code: 1, data: 'accepted' }));
   const f = fixture(); t.after(() => f.scope.stop());
   f.controls.edit({ ...original, isResumeSupplement: true });
   assert.equal(f.controls.editTarget.value, null);
   f.current.value.runStatus = 'SUSPENDED';
-  f.controls.supplementDraft.value = '原轮次的草稿';
   f.current.value.messages.push({ id: 'next', role: 'assistant', content: '', timestamp: 4, turnId: '103' });
-  f.controls.supplementDraft.value = '';
-  f.controls.supplementDraft.value = '新轮次的补充';
-  await f.controls.resume();
+  await f.controls.resume('新轮次的补充');
   assert.equal(resume.mock.calls[0]!.arguments[1]!.turnId, '103');
 });
 
@@ -259,7 +242,7 @@ test('未决卡片禁止普通恢复，必须走原卡片决策链路', async t 
   assert.equal(resume.mock.calls.length, 0);
 });
 
-test('未决卡片上浮到输入区上方 Dock，暂停条不重复喊一遍', () => {
+test('未决卡片上浮到输入区上方 Dock，恢复动作由输入区按钮承担', () => {
   // 装配级断言：这两处接线没有便宜的渲染入口（ChatView 依赖整棵会话树），
   // 但拿掉任何一处，用户就会在「卡片已经占住输入位」时又看到一排禁用按钮。金丝雀：正则确实命中两处。
   //
@@ -272,9 +255,10 @@ test('未决卡片上浮到输入区上方 Dock，暂停条不重复喊一遍', 
   assert.doesNotMatch(view, /v-show="!executionControls\.hasUnresolved\.value"/,
     '输入区不能再整块隐藏：草稿与焦点都留在原处，卡片由 Dock 呈现');
 
-  const controls = fs.readFileSync(path.join(HERE, '../src/components/chat/ChatExecutionControls.vue'), 'utf8');
-  assert.match(controls, /v-if="status === 'SUSPENDED' && !hasUnresolved"/,
-    '有待答卡片时暂停条（提示 + 恢复按钮）必须整块不渲染：此时 resume 必被 canResume 挡掉');
+  assert.doesNotMatch(view, /ChatExecutionControls/,
+    '暂停提示条已删除：恢复入口挂在输入区发送按钮的 hover 动作条上');
+  assert.match(view, /:pausedActions="pausedActions"/,
+    '输入区必须拿到暂停动作，否则挂起态就没有任何恢复入口');
 });
 
 test('取消编辑不调用接口，缺少真实消息 ID 时不提供历史重发', async t => {

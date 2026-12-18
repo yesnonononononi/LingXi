@@ -56,12 +56,6 @@ const CONSUMERS = [
     anchor: /flex-col\s+items-start\s+w-full\s+max-w-lx-chat/,
   },
   {
-    rel: '../src/components/chat/ChatExecutionControls.vue',
-    label: '执行控制条',
-    // class="w-full max-w-lx-chat px-4 mb-2 text-xs"
-    anchor: /w-full\s+max-w-lx-chat\s+px-4\s+mb-2/,
-  },
-  {
     rel: '../src/components/chat/BackgroundTaskPanel.vue',
     label: '后台任务面板',
     // class="background-tasks w-full max-w-lx-chat mx-auto px-4"

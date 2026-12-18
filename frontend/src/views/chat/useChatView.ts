@@ -614,6 +614,15 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     },
   });
 
+  /**
+   * 暂停态输入区的恢复动作条：会话挂起且无待审批卡片时注入输入区。
+   *
+   * <p>展示判据与「恢复执行」共用 executionControls 的同一份判定，不在这里另写一遍。</p>
+   */
+  const pausedActions = computed(() => executionControls.paused.value
+    ? { resuming: executionControls.isResuming.value, resume: executionControls.resume }
+    : null);
+
   /** 切换选中的 Agent：写全局配置（user_configs.agent_id 是「本实例选中的 Agent」）。 */
   const handleUpdateAgent = (agentId: string | number | null) => {
     const id = toServerId(agentId);
@@ -1395,6 +1404,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleQueueMessage,
     submitPendingEdit,
     executionControls,
+    pausedActions,
     backgroundTasks,
     checklist,
     subTaskProgress,

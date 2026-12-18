@@ -85,6 +85,7 @@ import {
 } from '../../views/chat/contextUsagePresentation';
 import ChatInputModelSelector from './ChatInputModelSelector.vue';
 import ChatInputSendButton from './ChatInputSendButton.vue';
+import ChatPausedActions from './ChatPausedActions.vue';
 import {ICON_BTN, MUTED} from '../../utils/promptBarStyles';
 import {
   hasUnexpectedCommandBody,
@@ -98,6 +99,14 @@ import LxInput from '../common/LxInput.vue';
 
 const props = defineProps<{
   isSending?: boolean;
+  /**
+   * 暂停态恢复动作（继续 / 发送 / 入队）：会话挂起且无待审批卡片时由宿主注入，缺省不展示。
+   *
+   * <p>动作条挂在发送按钮上方，鼠标进入按钮才淡入 —— 暂停态不占消息区版面。
+   * 「发送」把输入框正文作为补充要求随恢复提交，受理成功才清掉这段正文；
+   * 图片与附件没随补充提交，仍留在输入框里。</p>
+   */
+  pausedActions?: { resuming: boolean; resume: (input?: string) => Promise<boolean> } | null;
   /**
    * 手工压缩（`/compact`）在途。
    *
@@ -1572,6 +1581,26 @@ const sendButtonSlotProps = computed<ChatInputSendButtonSlotProps>(() => ({
   onSend: onSendClick
 }));
 
+/** 输入框正文非空：「发送」动作只在有字时出现（附件与图片进不了补充请求）。 */
+const hasDraftText = computed(() => inputText.value.trim().length > 0);
+
+/**
+ * 暂停态动作条的「继续」与「发送」：差别只在要不要把输入框正文作为补充要求一起交出去。
+ *
+ * <p>只清已提交的那段正文 —— 图片、文档、文件引用没随补充提交，必须留在输入框里，
+ * 否则用户为下一轮准备的内容会被惄惄吃掉。</p>
+ */
+const resumeFromActions = (withText: boolean): void => {
+  const actions = props.pausedActions;
+  if (!actions || actions.resuming) return;
+  const original = inputText.value;
+  const text = withText ? original.trim() : '';
+  if (withText && !text) return;
+  void actions.resume(text).then(accepted => {
+    if (accepted && inputText.value === original) writeInputText('');
+  });
+};
+
 onMounted(() => {
   void loadLimits();
   document.addEventListener('mousedown', handleClickOutside);
@@ -2645,13 +2674,28 @@ defineExpose({
             <HugeiconsIcon v-else :icon="Mic01Icon as IconArray" :size="15" :stroke-width="2" />
           </button>
 
-          <!-- Vue Bits 弹弓发送 / 停止按钮：支持拖拽弹射与点击发送，带发射粒子与弹力回弹 -->
-          <slot name="sendButton" v-bind="sendButtonSlotProps">
-            <SlotOutlet name="conversation.input.sendButton" kind="single" :owner="sendButtonSlotProps">
-              <component :is="injectedSendButton" v-if="injectedSendButton" v-bind="sendButtonSlotProps" />
-              <ChatInputSendButton v-else v-bind="sendButtonSlotProps" />
-            </SlotOutlet>
-          </slot>
+          <!-- 发送 / 停止按钮：暂停态外面套一层 group，主按钮 hover 时淡入恢复动作条（继续 / 发送 / 入队） -->
+          <div
+            class="relative flex shrink-0 items-center"
+            :class="pausedActions ? 'group' : ''"
+            data-testid="send-button-wrap"
+          >
+            <slot name="sendButton" v-bind="sendButtonSlotProps">
+              <SlotOutlet name="conversation.input.sendButton" kind="single" :owner="sendButtonSlotProps">
+                <component :is="injectedSendButton" v-if="injectedSendButton" v-bind="sendButtonSlotProps" />
+                <ChatInputSendButton v-else v-bind="sendButtonSlotProps" />
+              </SlotOutlet>
+            </slot>
+            <ChatPausedActions
+              v-if="pausedActions"
+              :busy="pausedActions.resuming || queueSubmitting"
+              :hasText="hasDraftText"
+              :canEnqueue="canQueue"
+              @resume="resumeFromActions(false)"
+              @send="resumeFromActions(true)"
+              @enqueue="handleSend()"
+            />
+          </div>
         </div>
       </div>
     </div>
