@@ -618,6 +618,7 @@
       <SubSessionDetailDrawer
         :isOpen="isSubSessionDetailOpen"
         :subSession="selectedSubSessionForDetail"
+        :taskProgress="subTaskProgress"
         :streamHealthState="streamHealthState"
         @reconnect="handleReconnectStream"
         :isDark="displayIsDark"

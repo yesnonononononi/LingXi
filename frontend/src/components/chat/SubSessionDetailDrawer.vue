@@ -20,6 +20,8 @@ import MarkdownRenderer from './MarkdownRenderer.vue';
 import AgentAvatar from '../common/AgentAvatar.vue';
 import ModelRetryNotice from './ModelRetryNotice.vue';
 import SessionContextUsage from './SessionContextUsage.vue';
+import TaskProgressDock from './TaskProgressDock.vue';
+import type {SubSessionTaskProgressState} from '../../views/chat/useSubSessionTaskProgress';
 import {useTheme} from '../../composables/useTheme';
 import LxSkeleton from '../common/LxSkeleton.vue';
 import {useChatScroll} from '../../views/chat/useChatScroll';
@@ -29,6 +31,8 @@ import {useI18n} from '../../i18n';
 const props = defineProps<{
   isOpen: boolean;
   subSession: SubSessionVO | null;
+  /** 任务清单 / 后台任务数据源：由宿主按正在查看的子会话提供，与右侧面板共用同一份。 */
+  taskProgress?: SubSessionTaskProgressState;
   isDark?: boolean;
   streamHealthState?: StreamHealthState;
 }>();
@@ -438,6 +442,11 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
           </template>
           </div>
         </div>
+
+        <!-- 任务清单 / 后台任务胶囊：与右侧面板、侧栏聊天同一套展示 -->
+        <TaskProgressDock v-if="taskProgress" class="shrink-0 select-text"
+          :background="taskProgress.background" :checklist="taskProgress.checklist" :isDark="isDark"
+          :executing="subStatus === 'running'" />
       </aside>
     </Transition>
   </Teleport>

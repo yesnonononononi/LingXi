@@ -387,6 +387,8 @@ defineExpose({
               <span class="font-semibold text-xs truncate" :class="String(activeSubId) === String(it.id) ? (isDark ? 'text-lx-accent' : 'text-lx-accent') : ''">
                 {{ it.agentName }}
               </span>
+              <!-- 上下文用量：未采集时组件自行不渲染，不占位 -->
+              <SessionContextUsage :session="it.subSession" :isDark="isDark" />
             </div>
 
             <!-- 状态标签 -->

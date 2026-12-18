@@ -231,7 +231,17 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       && !subSession.isLoadingSubMessages.value && !subSession.subMessagesError.value
       ? subSession.activeViewingSubSessionId.value : null;
   }), { listSettled: initialListsSettled });
-  const subTaskProgress = useSubSessionTaskProgress(subSession.activeViewingSubSessionVO, subSession.isSubPanelOpen);
+  /**
+   * 子会话任务进度的目标：详情抽屉在最上层，开着时按抽屉里的子会话查；否则按面板里选中的成员查。
+   * 两处展示共用这一份数据源与事件订阅，不各开一套请求。
+   */
+  const viewedSubTaskSession = computed(() => subSession.isSubSessionDetailOpen.value
+    ? subSession.selectedSubSessionForDetail.value
+    : subSession.activeViewingSubSessionVO.value);
+  const subTaskProgress = useSubSessionTaskProgress(
+    viewedSubTaskSession,
+    computed(() => subSession.isSubPanelOpen.value || subSession.isSubSessionDetailOpen.value),
+  );
 
   // ---------- 历史分页 ----------
   const {
