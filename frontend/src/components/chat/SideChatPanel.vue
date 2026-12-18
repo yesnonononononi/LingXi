@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onUnmounted, provide, ref} from 'vue';
+import {computed, onUnmounted, provide, ref, watch} from 'vue';
 import ChatMessageList from './ChatMessageList.vue';
 import ChatInputArea from './ChatInputArea.vue';
 import LxSelect from '../common/LxSelect.vue';
@@ -11,6 +11,9 @@ import {useSideChat} from '../../views/chat/useSideChat';
 import {useSidePanelWidthGuard} from '../../composables/useSidePanelWidthGuard';
 import {useReasoningEffort} from '../../composables/useReasoningEffort';
 import {useUserConfigStore} from '../../stores/userConfigStore';
+import TeamModal from './TeamModal.vue';
+import {useChatCollaboration} from '../../composables/useChatCollaboration';
+import {isPersistedSessionId} from '../../utils/ids';
 import {ANSWER_CHOICES_KEY, DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import type {ChatMode} from '../../types/chat';
@@ -166,6 +169,40 @@ const {
 // 卡片决策能力注入给深层卡片组件（与主视图同一套 key，卡片不必知道自己在哪个面板）。
 provide(DECIDE_TOOL_CALL_KEY, decideToolCall);
 provide(ANSWER_CHOICES_KEY, answerChoices);
+
+/**
+ * 输入区的协作身份：团队绑定落在侧栏会话自身，单 Agent 选的是实例级全局配置。
+ *
+ * <p>侧栏会话创建时继承了来源会话的 {@code team_id}，后端本来就按团队跑；不接这一块的话
+ * 输入区既没徽标、换绑也发不出去 —— 界面说的协作身份与实际执行的团队对不上。</p>
+ */
+const {
+  selectedTeamId,
+  selectedAgentId,
+  teamSwitchLocked,
+  handleUpdateTeam,
+  handleUpdateAgent,
+  isTeamModalOpen,
+  openTeamModal,
+  closeTeamModal,
+  handleTeamCreated,
+} = useChatCollaboration({
+  sessionId: () => {
+    const session = current.value;
+    return session && isPersistedSessionId(session.id) ? session.id : null;
+  },
+  // 受理在途 / 运行中 / 挂起待审批：与主视图同口径，闸门在后端，这里只是不把注定被拒的请求发出去
+  isLocked: () => isSending.value,
+});
+
+/** 首屏载入与切换侧栏会话：徽标读的是会话绑定的团队（team_id 是唯一真源）。 */
+watch(
+  () => current.value?.teamId ?? null,
+  (teamId) => {
+    selectedTeamId.value = teamId;
+  },
+  {immediate: true},
+);
 
 const sourceLabel = computed(() => props.sourceIsSubSession
   ? t('chat.sideChat.subSessionSource', {name: props.sourceTitle || props.sourceSessionId})
@@ -440,13 +477,28 @@ const handleInputSend = (
           :hasActiveSession="!!current?.id"
           :sessionId="current?.id"
           :canChangeWorkspace="false"
+          :selectedTeamId="selectedTeamId"
+          :teamSwitchLocked="teamSwitchLocked"
+          :selectedAgentId="selectedAgentId"
           @sendMessage="handleInputSend"
           @stopGeneration="handleStopGeneration"
           @updateModel="handleUpdateModel"
           @updateReasoningEffort="handleUpdateReasoningEffort"
+          @updateTeam="handleUpdateTeam"
+          @updateAgent="handleUpdateAgent"
+          @openTeamModal="openTeamModal"
           @inputBlur="saveDraftNow"
         />
       </div>
+
+      <!-- 新建团队弹窗：与主视图共用同一个弹窗与同一条绑定落库路径 -->
+      <TeamModal
+        :isOpen="isTeamModalOpen"
+        :isDark="isDark"
+        :models="models"
+        @close="closeTeamModal"
+        @created="handleTeamCreated"
+      />
     </aside>
   </div>
 </template>

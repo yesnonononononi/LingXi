@@ -1,5 +1,4 @@
 import {computed, nextTick, onBeforeUnmount, ref, type Ref, watch} from 'vue';
-import {SessionAPI} from '../../services/session';
 import {useApplicationSessionState} from './useApplicationSessionState';
 import {chatApi} from '../../services/chat';
 import {AgentAPI} from '../../services/agent';
@@ -39,6 +38,7 @@ import type {ChatCommand} from '../../services/dto/chat_command';
 import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import {draftImageUrl, fetchDraftImageFile} from '../../services/draft';
 import {useDraftSession} from '../../composables/useDraftSession';
+import {useChatCollaboration} from '../../composables/useChatCollaboration';
 import {useWorkspaceSwitch} from '../../composables/useWorkspaceSwitch';
 import {useChatDraft} from '../../composables/useChatDraft';
 
@@ -136,7 +136,20 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * ③失败提示同样以它为前提。两份输入同时提交，故一个信号足够，不要再拆出第二个布尔。</p>
    */
   const initialListsSettled = ref(false);
-  const localSelectedTeamId = ref<string | number | null>(null);
+  /**
+   * 输入区的协作身份（协作团队 + 单 Agent）与新建团队弹窗：落库实现与侧栏对话面板同一份，
+   * 见 {@link useChatCollaboration}。
+   */
+  const collaboration = useChatCollaboration({
+    sessionId: () => {
+      const session = currentActiveSession.value;
+      return session && isPersistedSessionId(session.id) ? session.id : null;
+    },
+    isLocked: () => sending.isSubmitting.value
+      || executionControls.resending.value
+      || isSessionRunning(currentActiveSession.value?.runStatus ?? null),
+  });
+  const localSelectedTeamId = collaboration.selectedTeamId;
 
   // ---------- 草稿会话与工作空间切换（唯一入口，见两个 composable 的注释） ----------
   const draftSession = useDraftSession({
@@ -623,17 +636,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     ? { resuming: executionControls.isResuming.value, resume: executionControls.resume }
     : null);
 
-  /** 切换选中的 Agent：写全局配置（user_configs.agent_id 是「本实例选中的 Agent」）。 */
-  const handleUpdateAgent = (agentId: string | number | null) => {
-    const id = toServerId(agentId);
-    if (!id) {
-      // 解绑必须显式带 agentId: null —— 后端靠「这个键有没有出现」区分「解绑」与「没传」，
-      // 发空对象会被当成没传，服务端保留旧值，于是每次进页面旧 Agent 又被灌回来。
-      void userConfig.patch('agentId', null, { agentId: null });
-      return;
-    }
-    void userConfig.patch('agentId', id, { agentId: id });
-  };
+  const handleUpdateAgent = collaboration.handleUpdateAgent;
 
   let ensuringSessionPromise: Promise<ChatSession> | null = null;
 
@@ -1107,57 +1110,13 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
   // ---------- 输入区与团队 ----------
   const inputAreaRef = templateRefs?.inputAreaRef ?? ref<ChatInputCommands | null>(null);
-  const isTeamModalOpen = ref(false);
-
-  const handleOpenTeamModal = () => { isTeamModalOpen.value = true; };
-
-  /**
-   * 团队下拉的落点：选中即写库（会话的 team_id 是团队绑定的唯一真源）。
-   *
-   * <p><b>失败必须回滚本地选中态</b>：后端会拒绝「执行中换绑」（本轮编排身份已在执行快照里固化），
-   * 而团队徽标读的是 {@link localSelectedTeamId} —— 不回滚就是界面说 A 队、实际仍按 B 队跑。</p>
-   *
-   * <p><b>业务拒绝不是异常</b>：后端走 HTTP 200 + {@code Result} 非成功码，必须经
-   * {@code classifyResult} 显式判定；只看 try/catch 会把拒绝当成成功（界面照样显示新团队）。</p>
-   */
-  const handleUpdateTeam = async (teamId: string | number | null): Promise<void> => {
-    const previous = localSelectedTeamId.value;
-    const sessionId = currentActiveSession.value?.id;
-    if (!sessionId || !isPersistedSessionId(sessionId)) {
-      // 还没有落库会话：选中先留在本地，建会话时随 create 带上（草稿态无可换绑的行）。
-      localSelectedTeamId.value = teamId;
-      return;
-    }
-    try {
-      const result = await SessionAPI.bindTeam(sessionId, teamId);
-      const refusal = classifyResult(result);
-      if (refusal) throw refusal;
-      localSelectedTeamId.value = teamId;
-    } catch (err) {
-      localSelectedTeamId.value = previous;
-      void notice(resolveUserFacingMessage(err, t('chat.team.errSwitchTeam')));
-    }
-  };
-
-  /**
-   * 团队切换锁定：一轮执行没走完（受理在途 / 运行中 / 挂起待审批）就不许换团队。
-   *
-   * <p>判据与后端同口径（{@code SessionExecutionGuard#requireNoUnfinishedExecution}：{@code CREATED} /
-   * {@code RUNNING} / {@code SUSPENDED} 全拦），这里只是把注定被拒的请求挡在 UI 层，少一次往返。
-   * 挂起也算 —— 恢复不重建系统提示词，换绑后主理人恢复出来不认识之前的队员。</p>
-   */
-  const teamSwitchLocked = computed(() =>
-    sending.isSubmitting.value
-    || executionControls.resending.value
-    || isSessionRunning(currentActiveSession.value?.runStatus ?? null)
-  );
-
-  const handleTeamCreated = async (newTeamId?: number | string) => {
-    if (newTeamId != null) {
-      localSelectedTeamId.value = newTeamId;
-    }
-    isTeamModalOpen.value = false;
-  };
+  const {
+    isTeamModalOpen,
+    openTeamModal: handleOpenTeamModal,
+    handleTeamCreated,
+    handleUpdateTeam,
+    teamSwitchLocked,
+  } = collaboration;
 
   const handleSelectPrompt = (promptText: string) => {
     inputAreaRef.value?.setInputText(promptText);
@@ -1197,7 +1156,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * agentId），界面却按死值为 null 渲染，于是 Agent 明明选中、请求里也带着，但 🤖 芯片永不出现，
    * 模型被 Agent 预设接管而用户完全看不出来。</p>
    */
-  const selectedAgentId = computed(() => userConfig.agentId);
+  const selectedAgentId = collaboration.selectedAgentId;
   const accessMode = computed(() => userConfig.permissionMode);
   // 档位含义随执行环境变化，输入区徽标必须一起拿到（同样不能读成取值快照）
   const envType = computed(() => userConfig.envType);
