@@ -8,6 +8,8 @@ import MarkdownRenderer from './MarkdownRenderer.vue';
 import LxInput from '../common/LxInput.vue';
 import {useI18n} from '../../i18n';
 import {toast} from '../../composables/useToast';
+import CopyStateIcon from '../common/CopyStateIcon.vue';
+import {useCopyFeedback} from '../../composables/useCopyFeedback';
 
 const props = defineProps<{
   tab: PlanPreviewTab;
@@ -28,6 +30,10 @@ const isPending = computed(() => canDecideCard(props.tab.promptCard, 'APPROVE'))
 const planBody = computed(() => props.tab.promptCard.content || '');
 const planTitle = computed(() => props.tab.promptCard.title || props.tab.title || t('chat.plan.defaultTitle'));
 const outcome = computed(() => String(props.tab.promptCard.outcome ?? '').trim().toUpperCase());
+
+const {isCopied, copy} = useCopyFeedback();
+/** 复制计划书完整正文：与预览渲染的是同一份 content，不夹带未提交的 Tip 草稿 */
+const copyPlanContent = (): Promise<boolean> => copy(planBody.value);
 
 const statusTone = computed<CardTone>(() => {
   if (outcome.value === 'APPROVED') return 'approved';
@@ -96,7 +102,20 @@ const decide = async (approved: boolean) => {
         <span class="plan-preview-kicker">{{ t('chat.plan.implementPlanTab') }}</span>
         <h2 class="plan-preview-title">{{ planTitle }}</h2>
       </div>
-      <span :class="['plan-status-pill', cardToneClass(statusTone, isDark)]">{{ statusLabel }}</span>
+      <div class="plan-header-actions">
+        <button
+          type="button"
+          data-testid="plan-copy-content"
+          class="plan-copy-btn"
+          :disabled="!planBody"
+          :title="isCopied ? t('common.copied') : t('chat.plan.copyPlanContent')"
+          :aria-label="t('chat.plan.copyPlanContent')"
+          @click="copyPlanContent"
+        >
+          <CopyStateIcon :copied="isCopied" />
+        </button>
+        <span :class="['plan-status-pill', cardToneClass(statusTone, isDark)]">{{ statusLabel }}</span>
+      </div>
     </header>
 
     <div class="plan-preview-body" data-testid="plan-preview-content">
@@ -188,6 +207,29 @@ const decide = async (approved: boolean) => {
   font-weight: 600;
   line-height: 1.4;
   word-break: break-word;
+}
+.plan-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.plan-copy-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--file-muted, var(--lx-text-muted));
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.plan-copy-btn:hover:not(:disabled) {
+  background: var(--file-tab, var(--lx-surface-sunken));
+  color: inherit;
 }
 .plan-status-pill {
   flex-shrink: 0;
