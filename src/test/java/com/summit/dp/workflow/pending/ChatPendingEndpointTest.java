@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.pending;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.api.controller.ChatController;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
@@ -34,7 +35,7 @@ class ChatPendingEndpointTest {
 
     private final ChatService service = mock(ChatService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatController(service, null, null,
-            new ChatInputRules(200_000))).build();
+            new ChatInputRules(200_000), new ObjectMapper())).build();
 
     @Test
     void confirmOnlyTargetsTheOneMessage() throws Exception {

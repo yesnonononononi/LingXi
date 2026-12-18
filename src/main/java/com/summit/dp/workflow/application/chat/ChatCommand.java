@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.application.chat;
 
+import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import lombok.Builder;
 
@@ -21,6 +22,11 @@ public record ChatCommand(
         /* 本次发送意图；null 按普通提问处理。 */
         SubmitMode mode,
         Attachments attachments,
+        /**
+         * 本轮的结构化输入 Schema（代码行评论 / 图片截取评论）：语义事实与图片引用，
+         * 由 {@code ChatInputSchemaFormatter} 统一翻译成模型文本与有序图片。
+         */
+        List<ChatInputSchema> inputSchemas,
         /**
          * 本次发送的幂等键：前端每轮发送生成一个，<b>重试复用同一个</b>。
          *
@@ -80,6 +86,7 @@ public record ChatCommand(
     public ChatCommand {
         target = target == null ? Target.empty() : target;
         attachments = attachments == null ? Attachments.empty() : attachments;
+        inputSchemas = inputSchemas == null ? List.of() : List.copyOf(inputSchemas);
     }
 
     /** 兼容既有图片入参的构造：沿用调用方显式幂等键，文档附件置空。 */
@@ -87,7 +94,7 @@ public record ChatCommand(
                        Long agentId, SubmitMode mode, List<String> draftImageIds, List<String> imageUrl,
                        String commandId) {
         this(input, new Target(sessionId, modelId, workspaceId, messageId, agentId), mode,
-                Attachments.of(draftImageIds, imageUrl, List.of()), commandId);
+                Attachments.of(draftImageIds, imageUrl, List.of()), List.of(), commandId);
     }
 
     /**
@@ -98,7 +105,7 @@ public record ChatCommand(
     public ChatCommand(String input, Long sessionId, Long modelId, Long workspaceId, Long messageId,
                        Long agentId, SubmitMode mode, List<String> draftImageIds, List<String> imageUrl) {
         this(input, new Target(sessionId, modelId, workspaceId, messageId, agentId), mode,
-                Attachments.of(draftImageIds, imageUrl, List.of()), null);
+                Attachments.of(draftImageIds, imageUrl, List.of()), List.of(), null);
     }
 
     public Long sessionId() {

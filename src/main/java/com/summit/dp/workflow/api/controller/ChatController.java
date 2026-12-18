@@ -1,6 +1,10 @@
 package com.summit.dp.workflow.api.controller;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.ContextCompactionVO;
@@ -34,13 +38,17 @@ public class ChatController {
     private final ContextCompactionService contextCompactionService;
     /** 界面 maxlength 与后端校验同源，只能下发它算出的上限。 */
     private final ChatInputRules chatInputRules;
+    /** 结构化输入 Schema 的多态反序列化：唯一读 JSON 字符串的位置。 */
+    private final ObjectMapper objectMapper;
 
     public ChatController(ChatService chatService, ResumeSupplementService resumeSupplementService,
-                          ContextCompactionService contextCompactionService, ChatInputRules chatInputRules) {
+                          ContextCompactionService contextCompactionService, ChatInputRules chatInputRules,
+                          ObjectMapper objectMapper) {
         this.chatService = chatService;
         this.resumeSupplementService = resumeSupplementService;
         this.contextCompactionService = contextCompactionService;
         this.chatInputRules = chatInputRules;
+        this.objectMapper = objectMapper;
     }
 
     @GetMapping("/completion/limits")
@@ -222,14 +230,38 @@ public class ChatController {
     }
 
     /** 请求 → 命令：发送意图由请求显式声明，后端不再按会话状态推断。团队按会话绑定取值。 */
-    private static ChatCommand command(ChatRequest request, List<String> imageUrls) {
+    private ChatCommand command(ChatRequest request, List<String> imageUrls) {
         return new ChatCommand(request.input(),
                 new ChatCommand.Target(request.sessionId(), request.modelId(), request.workspaceId(),
                         request.messageId(), request.agentId()),
                 SubmitMode.parseStrict(request.mode()),
                 ChatCommand.Attachments.of(request.draftImageIds(), imageUrls, request.attachmentIds()),
+                inputSchemas(request.inputSchemas()),
                 request.commandId()
         );
+    }
+
+    /**
+     * 解析表单里的 {@code inputSchemas}：空串视为不带 Schema。
+     *
+     * <p>Schema 自身的约束在它的构造点校验并抛 {@link ClientException}，Jackson 会把该异常包在
+     * 反序列化异常里；这里把业务原话原样透出，用户才能知道是哪一条评论不合法。其余解析失败
+     * （不是合法 JSON、未知 type）一律归为格式不合法。</p>
+     */
+    private List<ChatInputSchema> inputSchemas(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<ChatInputSchema> parsed = objectMapper.readValue(raw, new TypeReference<>() {
+            });
+            return parsed == null ? List.of() : List.copyOf(parsed);
+        } catch (JsonProcessingException invalid) {
+            if (invalid.getCause() instanceof ClientException domain) {
+                throw domain;
+            }
+            throw new ClientException("inputSchemas 格式不合法");
+        }
     }
 
     /**

@@ -1,7 +1,6 @@
 package com.summit.dp.session.domain.model;
 
 
-
 import lombok.Builder;
 import lombok.Getter;
 
@@ -42,6 +41,13 @@ public class SessionMessage {
     /** 用户消息随附的文件元数据清单（非空时表示结构化附件，与正文的模型指令解耦）。 */
     @Builder.Default
     private final List<MessageAttachment> attachments = List.of();
+    /**
+     * 用户消息的结构化输入 Schema（代码行评论 / 图片截取评论）。
+     *
+     * <p>空列表表示纯文本消息（包括所有旧数据）：展示层据此降级走纯文本反解。</p>
+     */
+    @Builder.Default
+    private final List<ChatInputSchema> inputSchemas = List.of();
     private final Instant createTime;
 
 }

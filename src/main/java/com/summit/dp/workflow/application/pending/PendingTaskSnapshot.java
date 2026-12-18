@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.application.pending;
 
+import com.summit.dp.shared.vo.ChatInputSchemaVO;
 import com.summit.dp.shared.vo.MessageAttachmentVO;
 
 import java.util.List;
@@ -17,13 +18,22 @@ public record PendingTaskSnapshot(boolean paused, String failure, List<Entry> en
      *
      * @param dispatching 本进程正在派发（内存标记，不落库）
      * @param attachments 统一附件元数据清单（按 kind 区分图片与文件，不含内容正文或模型指令）
+     * @param inputSchemas 结构化输入 Schema（已归档：图片引用带会话附件标识，可直接拼读取 URL）
      * @param status      PENDING / PAUSED / AWAITING_CONFIRM
      */
     public record Entry(String id, String input, boolean dispatching,
-                        List<MessageAttachmentVO> attachments, String status) {
+                        List<MessageAttachmentVO> attachments, List<ChatInputSchemaVO> inputSchemas,
+                        String status) {
 
         public Entry {
             attachments = attachments == null ? List.of() : List.copyOf(attachments);
+            inputSchemas = inputSchemas == null ? List.of() : List.copyOf(inputSchemas);
+        }
+
+        /** 无 Schema 的普通消息（历史行与纯文本排队项）。 */
+        public Entry(String id, String input, boolean dispatching,
+                     List<MessageAttachmentVO> attachments, String status) {
+            this(id, input, dispatching, attachments, List.of(), status);
         }
     }
 }

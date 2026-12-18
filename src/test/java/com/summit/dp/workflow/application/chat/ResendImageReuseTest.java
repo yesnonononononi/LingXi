@@ -13,8 +13,13 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.session.InMemorySessionDraftImageStore;
+import com.summit.dp.session.InMemorySessionAttachmentStore;
+import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.MessageAttachment;
+import com.summit.dp.session.domain.model.ChatInputSchema;
+import com.summit.dp.session.domain.model.CodeReviewSchema;
+import com.summit.dp.session.domain.model.ImageReviewSchema;
 import com.summit.dp.session.infrastructure.attachment.LocalSessionAttachmentStore;
 import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
@@ -229,6 +234,79 @@ class ResendImageReuseTest {
         assertTrue(imagesOf(resent.displayUserMessage()).isEmpty(), "重发后的展示消息仍不内联 Base64");
         assertEquals(1, resent.userAttachments().size());
         assertEquals(imgAttachment.id(), resent.userAttachments().getFirst().id());
+    }
+
+    @Test
+    @DisplayName("请求自带 Schema 一律拒绝：重发沿用原提问的结构化评论，不支持重新提交评论")
+    void requestSchemasAreRejectedOnResend() {
+        stubTarget(Image.from("QUJD", "image/jpeg"));
+
+        ClientException rejected = assertThrows(ClientException.class, () -> resolver().resolve(
+                ChatCommand.builder()
+                        .input("改写后的提问")
+                        .target(new ChatCommand.Target(SESSION_ID, null, null, MESSAGE_ID, null))
+                        .mode(SubmitMode.AUTO)
+                        .inputSchemas(List.of(codeReview()))
+                        .build()));
+        assertEquals("重发沿用原提问的结构化评论，不支持重新提交评论", rejected.getMessage());
+    }
+
+    @Test
+    @DisplayName("重发沿用原提问落库的 Schema：attachmentId 直接复用，不重新搬字节")
+    void resendReusesPersistedSchemasWithAttachmentIds() {
+        InMemorySessionAttachmentStore store = new InMemorySessionAttachmentStore();
+        String primaryId = store.store(SESSION_ID, UploadRules.requireSupportedImage("image/png"),
+                "panel.png", new byte[]{1, 2}).id();
+        String cropId = store.store(SESSION_ID, UploadRules.requireSupportedImage("image/png"),
+                "crop.png", new byte[]{3, 4}).id();
+        ImageReviewSchema schema = new ImageReviewSchema(
+                new ImageReviewSchema.ImageRef(null, primaryId, "panel.png"),
+                List.of(new ImageReviewSchema.Item(new ImageReviewSchema.ImageRef(null, cropId, "crop.png"),
+                        new ImageReviewSchema.NormalizedRect(0.1, 0.2, 0.3, 0.4), "按钮间距太挤")));
+
+        when(messages.findUserMessage(MESSAGE_ID)).thenReturn(Result.success(
+                new SessionMessageQueryService.UserMessageRead(SessionMessageVO.builder()
+                        .id(MESSAGE_ID).turnId(TURN_ID).sessionId(SESSION_ID).type("USER").build(),
+                        List.of(), List.of(), List.of(schema))));
+        when(turns.findByIds(List.of(TURN_ID))).thenReturn(Map.of(TURN_ID,
+                ChatTurn.builder().id(TURN_ID).sessionId(SESSION_ID).executionId(EXECUTION_ID).build()));
+        when(executions.findById(String.valueOf(EXECUTION_ID))).thenReturn(Optional.of(Execution.builder()
+                .id(String.valueOf(EXECUTION_ID))
+                .agentRequest(AgentRequest.builder().contextSpec(ContextSpec.builder()
+                        .systemPrompt("当时的系统提示词").memory(List.of())
+                        .context(List.of(UserMessageEntity.from("原问题"))).build()).build())
+                .build()));
+
+        ChatCommand resendCmd = new ChatCommand("", SESSION_ID, null, null, MESSAGE_ID,
+                null, SubmitMode.AUTO, List.of(), List.of());
+        ResendTargetResolver.ResendTarget resolved = resolver().resolve(resendCmd);
+        assertEquals(List.of(schema), resolved.inputSchemas(), "原提问落库的 Schema 随重发目标一并取出");
+
+        ChatInputRules rules = new ChatInputRules(200_000);
+        RequestPreparer preparer = RequestPreparerTestSupport.builder()
+                .sessionService(mockSessionService())
+                .modelContextService(mockModelContextService())
+                .settingsProvider(mockSettingsProvider())
+                .modelService(mockModelService())
+                .chatInputRules(rules)
+                .sessionAttachments(store)
+                .chatDocumentResolver(ChatDocumentResolverFixtures.resolver(
+                        store, new DocumentExtractorRegistry(List.of()), rules))
+                .build();
+
+        RuntimeContext context = preparer.prepareForResend(resendCmd, resolved);
+
+        assertEquals(List.of(schema), context.inputSchemas(),
+                "重发落的 Schema 仍是原提问那份（attachmentId 直接复用，草稿标识早已清掉）");
+        assertEquals(2, store.count(SESSION_ID), "复用已归档附件，不得为评论图再搬一次字节");
+        assertEquals(2, imagesOf(context.pendingUserMessage()).size(), "主图 + 一张评论图照旧进模型通道");
+        assertTrue(imagesOf(context.displayUserMessage()).isEmpty());
+        assertTrue(context.userAttachments().isEmpty());
+    }
+
+    private static ChatInputSchema codeReview() {
+        return new CodeReviewSchema("D:/Code/LingXi/src/ChatCommand.java",
+                List.of(new CodeReviewSchema.Item(18, 18, List.of("public record ChatCommand("), "补上 inputSchemas")));
     }
 
     private List<Image> imagesOf(UserMessageEntity message) {

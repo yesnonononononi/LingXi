@@ -9,6 +9,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.ddd.infrastructure.repository.AbstractRepository;
+import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionMessageType;
@@ -17,6 +18,7 @@ import com.summit.dp.session.infrastructure.persistence.mapper.SessionMapper;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionMessageMapper;
 import com.summit.dp.session.infrastructure.persistence.po.SessionMessagePO;
 import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
+import com.summit.dp.shared.exception.ClientException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
@@ -29,6 +31,8 @@ public class SessionMessageRepositoryImpl
         extends AbstractRepository<SessionMessage, SessionMessagePO, Long>
         implements MessageRepository {
     private static final TypeReference<List<MessageAttachment>> ATTACHMENTS_TYPE = new TypeReference<>() {
+    };
+    private static final TypeReference<List<ChatInputSchema>> INPUT_SCHEMAS_TYPE = new TypeReference<>() {
     };
 
     private final SessionMessageMapper messageMapper;
@@ -127,10 +131,17 @@ public class SessionMessageRepositoryImpl
     }
 
     /**
-     * 该轮用户行的窄查询：只选提问/图片/补录/用户消息 id 用到的列，并下推 {@code type = USER}。
+     * 该轮用户行的窄查询：只选提问/图片/补录/用户消息 id 与输入 Schema 用到的列，并下推 {@code type = USER}。
      *
      * <p>单块推送不再需要 AI 行与 TOOL 行，按轮次取全类型会把 AI 行的长 CLOB 一起读回
      * （H2 临时 LOB 写放大）。</p>
+     *
+     * <p><b>{@code input_schemas} 列必选</b>：轮次投影（{@code TurnViewVO.userInputSchemas}）
+     * 在本查询的结果上装配，漏选它的话刷新后的历史与实时轮次都拿不到 Schema，
+     * 图片评论与代码行评论会直接不渲染。</p>
+     *
+     * <p><b>{@code session_id} 列必选</b>：装配器按行自身的会话拼 Schema 图片的附件下载地址，
+     * 漏选会让归属退化成形参拆箱的空值；它虽在 {@code WHERE} 里用过、投影仍要另取一次。</p>
      */
     @Override
     public List<SessionMessage> findUserMessages(Long sessionId, Long turnId) {
@@ -138,9 +149,10 @@ public class SessionMessageRepositoryImpl
             return List.of();
         }
         return messageMapper.selectList(Wrappers.<SessionMessagePO>lambdaQuery()
-                        .select(SessionMessagePO::getId, SessionMessagePO::getTurnId,
-                                SessionMessagePO::getType, SessionMessagePO::getResumeRequestId,
-                                SessionMessagePO::getContent, SessionMessagePO::getAttachments,
+                        .select(SessionMessagePO::getId, SessionMessagePO::getSessionId,
+                                SessionMessagePO::getTurnId, SessionMessagePO::getType,
+                                SessionMessagePO::getResumeRequestId, SessionMessagePO::getContent,
+                                SessionMessagePO::getAttachments, SessionMessagePO::getInputSchemas,
                                 SessionMessagePO::getCreateTime)
                         .eq(SessionMessagePO::getSessionId, sessionId)
                         .eq(SessionMessagePO::getTurnId, turnId)
@@ -195,6 +207,7 @@ public class SessionMessageRepositoryImpl
                     .type(message.getType())
                     .text(message.getText())
                     .attachments(message.getAttachments())
+                    .inputSchemas(message.getInputSchemas())
                     .createTime(message.getCreateTime())
                     .build()));
         }
@@ -273,6 +286,7 @@ public class SessionMessageRepositoryImpl
                 .type(message.getType() == null ? null : message.getType().name())
                 .content(message.getText())
                 .attachments(writeAttachments(message.getAttachments()))
+                .inputSchemas(writeInputSchemas(message.getInputSchemas()))
                 .createTime(message.getCreateTime()).build();
     }
 
@@ -285,6 +299,7 @@ public class SessionMessageRepositoryImpl
                 .type(po.getType() == null ? null : SessionMessageType.valueOf(po.getType()))
                 .text(po.getContent())
                 .attachments(readAttachments(po.getId(), po.getAttachments()))
+                .inputSchemas(readInputSchemas(po.getId(), po.getInputSchemas()))
                 .createTime(po.getCreateTime()).build();
     }
 
@@ -308,6 +323,43 @@ public class SessionMessageRepositoryImpl
             return parsed == null ? List.of() : List.copyOf(parsed);
         } catch (JsonProcessingException error) {
             log.warn("读取消息文件附件元数据失败，按空列表降级: messageId={}, error={}", messageId, error.getMessage());
+            return List.of();
+        }
+    }
+
+    /**
+     * 序列化结构化输入 Schema。
+     *
+     * <p><b>必须按接口类型写出</b>：{@code writeValueAsString(Object)} 会按运行时具体 record 找序列化器，
+     * 而多态标注只在 {@link ChatInputSchema} 上，那样写出的 JSON 缺少 {@code type} 判别字段，
+     * 回读时靠 {@code type} 解析的路径必然失败。按 {@code List<ChatInputSchema>} 根类型写出，
+     * 判别字段由接口上的类型标注提供，每个 Schema 恰写一个 {@code type}。</p>
+     */
+    private String writeInputSchemas(List<ChatInputSchema> inputSchemas) {
+        if (inputSchemas == null || inputSchemas.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writerFor(INPUT_SCHEMAS_TYPE).writeValueAsString(inputSchemas);
+        } catch (JsonProcessingException error) {
+            throw new IllegalStateException("序列化消息输入 Schema 失败: " + error.getOriginalMessage(), error);
+        }
+    }
+
+    /**
+     * 读结构化输入 Schema；{@code NULL}（旧数据）或解析失败一律降级为空列表。
+     *
+     * <p>降级而不是拒绝：展示层对空列表已有纯文本兼容路径，一条旧消息读不出来不该把整页历史拖垮。</p>
+     */
+    private List<ChatInputSchema> readInputSchemas(Long messageId, String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<ChatInputSchema> parsed = objectMapper.readValue(json, INPUT_SCHEMAS_TYPE);
+            return parsed == null ? List.of() : List.copyOf(parsed);
+        } catch (JsonProcessingException | ClientException error) {
+            log.warn("读取消息输入 Schema 失败，按空列表降级: messageId={}, error={}", messageId, error.getMessage());
             return List.of();
         }
     }

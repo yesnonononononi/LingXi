@@ -1,6 +1,7 @@
 package com.summit.dp.agent;
 
 import com.summit.ddd.application.vo.Result;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.workflow.api.controller.ChatController;
 import com.summit.dp.workflow.application.chat.ChatAcceptanceVO;
@@ -25,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ChatMultiImageEndpointTest {
     private final ChatService service = mock(ChatService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatController(service, null, null,
-            new ChatInputRules(200_000))).build();
+            new ChatInputRules(200_000), new ObjectMapper())).build();
 
     @Test
     void repeatedDraftImageIdsReachTheCommandInUploadOrder() throws Exception {

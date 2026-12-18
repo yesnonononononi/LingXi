@@ -1,5 +1,7 @@
 package com.summit.dp.workflow.domain.pending.model;
 
+import com.summit.dp.session.domain.model.ChatInputSchema;
+import com.summit.dp.session.domain.model.ImageReviewSchema;
 import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
@@ -22,6 +24,13 @@ public class PendingTask {
     private String input;
     /** 队列任务携带的会话附件元数据（统一承载图片、文档与纯文本引用）。 */
     private List<MessageAttachment> attachments;
+    /**
+     * 队列任务携带的结构化输入 Schema（代码行评论 / 图片截取评论）。
+     *
+     * <p>入队时已把草稿图引用归档成会话附件引用（草稿目录入队后即清理）；派发时原样透传回
+     * {@code ChatCommand.inputSchemas()}，让排队与立即发送走同一条格式化链路。</p>
+     */
+    private List<ChatInputSchema> inputSchemas;
     private Long modelId;
     private Long agentId;
     private final Long workspaceId;
@@ -39,12 +48,14 @@ public class PendingTask {
     private Instant updatedAt;
 
     private PendingTask(Long id, long sessionId, String input, List<MessageAttachment> attachments,
+                        List<ChatInputSchema> inputSchemas,
                         Long modelId, Long agentId, Long workspaceId, SubmitMode mode, String commandId,
                         PendingTaskStatus status, String failure, Instant createdAt, Instant updatedAt) {
         this.id = id;
         this.sessionId = sessionId;
         this.input = input == null ? "" : input;
         this.attachments = List.copyOf(attachments == null ? List.of() : attachments);
+        this.inputSchemas = List.copyOf(inputSchemas == null ? List.of() : inputSchemas);
         this.modelId = modelId;
         this.agentId = agentId;
         this.workspaceId = workspaceId;
@@ -60,12 +71,29 @@ public class PendingTask {
     public static PendingTask enqueue(long id, long sessionId, String input, List<MessageAttachment> attachments,
                                       Long modelId, Long agentId, Long workspaceId, SubmitMode mode,
                                       String commandId, Instant now) {
+        return enqueue(id, sessionId, input, attachments, List.of(),
+                modelId, agentId, workspaceId, mode, commandId, now);
+    }
+
+    /**
+     * 带结构化输入 Schema 的入队。
+     *
+     * <p>Schema 本身就是内容：纯图片评论不带正文也是合法任务。图片张数在这里就判 ——
+     * 入队放行、派发时才拒会让用户看到一条「排队完成然后发送失败」的消息。</p>
+     *
+     * @param inputSchemas 已归档输入 Schema（图片引用带会话附件标识）
+     */
+    public static PendingTask enqueue(long id, long sessionId, String input, List<MessageAttachment> attachments,
+                                      List<ChatInputSchema> inputSchemas,
+                                      Long modelId, Long agentId, Long workspaceId, SubmitMode mode,
+                                      String commandId, Instant now) {
         List<MessageAttachment> safeAttachments = attachments == null ? List.of() : attachments;
-        requireContentPresent(input, safeAttachments);
-        int imageCount = (int) safeAttachments.stream().filter(MessageAttachment::isImage).count();
-        UploadRules.ensureImageCount(imageCount);
-        UploadRules.ensureDocumentCount(safeAttachments.size() - imageCount);
-        return new PendingTask(id, sessionId, input == null ? "" : input, safeAttachments,
+        List<ChatInputSchema> safeSchemas = inputSchemas == null ? List.of() : inputSchemas;
+        requireContentPresent(input, safeAttachments, safeSchemas);
+        int attachmentImages = (int) safeAttachments.stream().filter(MessageAttachment::isImage).count();
+        UploadRules.ensureImageCount(attachmentImages + schemaImageCount(safeSchemas));
+        UploadRules.ensureDocumentCount(safeAttachments.size() - attachmentImages);
+        return new PendingTask(id, sessionId, input == null ? "" : input, safeAttachments, safeSchemas,
                 modelId, agentId, workspaceId, mode, commandId, PendingTaskStatus.PENDING, null, now, now);
     }
 
@@ -74,13 +102,23 @@ public class PendingTask {
                                       Long modelId, Long agentId, Long workspaceId, SubmitMode mode,
                                       String commandId, PendingTaskStatus status, String failure,
                                       Instant createdAt, Instant updatedAt) {
-        return new PendingTask(id, sessionId, input, attachments,
+        return restore(id, sessionId, input, attachments, List.of(), modelId, agentId, workspaceId, mode,
+                commandId, status, failure, createdAt, updatedAt);
+    }
+
+    /** 带结构化输入 Schema 的仓储装配（{@code NULL} 列降级为空列表，不做二次校验）。 */
+    public static PendingTask restore(Long id, long sessionId, String input, List<MessageAttachment> attachments,
+                                      List<ChatInputSchema> inputSchemas,
+                                      Long modelId, Long agentId, Long workspaceId, SubmitMode mode,
+                                      String commandId, PendingTaskStatus status, String failure,
+                                      Instant createdAt, Instant updatedAt) {
+        return new PendingTask(id, sessionId, input, attachments, inputSchemas,
                 modelId, agentId, workspaceId, mode, commandId, status, failure, createdAt, updatedAt);
     }
 
     /** 原地修改文本；附件集合由 {@link #changeAttachments} 更新。 */
     public void changeInput(String input, Instant now) {
-        requireContentPresent(input, this.attachments);
+        requireContentPresent(input, this.attachments, this.inputSchemas);
         this.input = input == null ? "" : input;
         this.updatedAt = now;
     }
@@ -153,11 +191,32 @@ public class PendingTask {
         return attachments.stream().filter(attachment -> !attachment.isImage()).toList();
     }
 
-    /** 只判空（文本与附件不能全空）：长度上限由应用层 {@code ChatInputRules} 校验。 */
-    private static void requireContentPresent(String input, List<MessageAttachment> attachments) {
+    /**
+     * 只判空（文本、附件与输入 Schema 不能全空）：长度上限由应用层 {@code ChatInputRules} 校验。
+     *
+     * <p>公开给应用层的编辑路径复用：入队与原地修改必须同一条「Schema 也是内容」的判据。</p>
+     */
+    public static void requireContentPresent(String input, List<MessageAttachment> attachments,
+                                             List<ChatInputSchema> inputSchemas) {
         boolean hasText = input != null && !input.isBlank();
         boolean hasAttachments = attachments != null && !attachments.isEmpty();
-        throwIf(!hasText && !hasAttachments, "待发送内容不能为空");
+        boolean hasSchemas = inputSchemas != null && !inputSchemas.isEmpty();
+        throwIf(!hasText && !hasAttachments && !hasSchemas, "待发送内容不能为空");
+    }
+
+    /**
+     * 输入 Schema 里的图片张数：主图 1 张 + 每条评论的裁剪图 1 张。
+     *
+     * <p>公开给应用层：图片张数上限要把普通图片与评论图算在一起，不得两套计数。</p>
+     */
+    public static int schemaImageCount(List<ChatInputSchema> schemas) {
+        int count = 0;
+        for (ChatInputSchema schema : schemas) {
+            if (schema instanceof ImageReviewSchema review) {
+                count += 1 + review.items().size();
+            }
+        }
+        return count;
     }
 
     /** 标识要么不指定（{@code null}），要么是正数：0 与负数只可能是调用方没清理干净的占位值。 */
@@ -186,6 +245,11 @@ public class PendingTask {
 
     public List<MessageAttachment> getAttachments() {
         return attachments;
+    }
+
+    /** 队列任务携带的结构化输入 Schema（非 null）。 */
+    public List<ChatInputSchema> getInputSchemas() {
+        return inputSchemas;
     }
 
     public Long getModelId() {

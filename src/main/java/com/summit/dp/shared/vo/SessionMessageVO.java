@@ -47,6 +47,14 @@ public class SessionMessageVO {
     private List<String> imageUrls;
     /** 用户消息携带的文件附件展示元数据（与正文的模型协议文本解耦） */
     private List<MessageAttachmentVO> attachments;
+    /**
+     * 用户消息的结构化输入 Schema（代码行评论 / 图片截取评论）。
+     *
+     * <p>为空表示纯文本消息（含全部旧数据）：前端降级走现有的纯文本反解。
+     * 非 USER 行（AI / TOOL / SYSTEM / ERROR）一律空列表，不因该行没有这份语义而留 {@code null}。</p>
+     */
+    @Builder.Default
+    private List<ChatInputSchemaVO> inputSchemas = List.of();
     /** AI 的思维链 */
     private String thinking;
     /** AI 发起的工具调用（模型请求视图，非结果来源） */

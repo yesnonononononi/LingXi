@@ -36,6 +36,9 @@ public class SessionMessagePO {
     /** 用户消息的文件附件元数据 JSON：按 CLOB 保存。 */
     @TableField(value = "attachments", jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
     private String attachments;
+    /** 用户消息的结构化输入 Schema JSON：按 CLOB 保存。 */
+    @TableField(value = "input_schemas", jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
+    private String inputSchemas;
     private Instant createTime;
     private Instant updateTime;
 }

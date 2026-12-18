@@ -15,6 +15,10 @@ import java.util.List;
  *
  * <p>{@code draftImageIds} 是草稿目录里的图片标识：图片字节由上传接口先落盘，
  * 这里只传可重复的标识，不在发送请求里再搬一次字节。</p>
+ *
+ * <p>{@code inputSchemas} 是结构化输入 Schema 的 JSON 数组字符串（代码行评论 / 图片截取评论）：
+ * 多态 {@code List<ChatInputSchema>} 无法靠 {@code @ModelAttribute} 直接反序列化，因此以原文字符串
+ * 收进来，由控制器解析。空串与 {@code null} 都表示本次不带 Schema。</p>
  */
 public record ChatRequest(
         String input,
@@ -31,6 +35,8 @@ public record ChatRequest(
         List<String> draftImageIds,
         /* 本次消息引用的会话文档/文本附件标识（可重复的 attachmentIds 表单字段）。 */
         List<String> attachmentIds,
+        /* 本次消息的结构化输入 Schema（JSON 数组字符串）：空串或 null 表示不带。 */
+        String inputSchemas,
         /* 本次发送的幂等键：前端重试必须复用同一个，受理按它判重。 */
         String commandId
 ) {

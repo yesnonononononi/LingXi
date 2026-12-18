@@ -22,6 +22,10 @@ import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
+import com.summit.dp.workflow.application.chat.schema.SchemaImageArchiver;
+import com.summit.dp.workflow.application.chat.schema.formatter.ChatInputSchemaFormatter;
+import com.summit.dp.workflow.application.chat.schema.formatter.CodeReviewFormatterStrategy;
+import com.summit.dp.workflow.application.chat.schema.formatter.ImageReviewFormatterStrategy;
 import com.summit.dp.workspace.application.convert.WorkspaceConverter;
 import com.summit.dp.workspace.application.service.WorkspaceService;
 
@@ -87,6 +91,11 @@ public final class RequestPreparerTestSupport {
     private RuntimeConfigurationService runtimeConfigurations;
     private List<MemoryLoader> memoryLoaders;
     private SessionDraftStore sessionDraftStore;
+    /** 草稿图存储：输入 Schema 归档器与格式化器未显式指定时默认用它。 */
+    private SessionDraftImageStore sessionDraftImageStore;
+    private SessionAutoNamer sessionAutoNamer;
+    /** 输入 Schema 格式化器；未显式指定时按当前附件/草稿图存储现搭一份。 */
+    private ChatInputSchemaFormatter chatInputSchemaFormatter;
 
     private RequestPreparerTestSupport() {
         this.sessionService = mock(SessionService.class);
@@ -108,6 +117,8 @@ public final class RequestPreparerTestSupport {
         this.mcpService = mock(McpService.class);
         this.skillRootResolver = new SkillRootResolver("");
         this.chatImageResolver = new ChatImageResolver(mock(SessionDraftImageStore.class));
+        this.sessionDraftImageStore = mock(SessionDraftImageStore.class);
+        this.sessionAutoNamer = mock(SessionAutoNamer.class);
         this.sessionAttachments = new InMemorySessionAttachmentStore();
         this.chatInputRules = new ChatInputRules(DEFAULT_INPUT_MAX_CHARS);
         this.systemPromptBuilder = new BusinessSystemPromptBuilder("");
@@ -246,6 +257,16 @@ public final class RequestPreparerTestSupport {
         return this;
     }
 
+    public RequestPreparerTestSupport sessionDraftImageStore(SessionDraftImageStore value) {
+        this.sessionDraftImageStore = value;
+        return this;
+    }
+
+    public RequestPreparerTestSupport chatInputSchemaFormatter(ChatInputSchemaFormatter value) {
+        this.chatInputSchemaFormatter = value;
+        return this;
+    }
+
     /**
      * 装配被测对象。
      *
@@ -284,8 +305,19 @@ public final class RequestPreparerTestSupport {
                 runtimeConfigurations,      // 21 runtimeConfigurations
                 memoryLoaders,               // 22 memoryLoaders
                 sessionDraftStore,           // 23 sessionDraftStore
-                mock(SessionDraftImageStore.class),   // 24 sessionDraftImageStore
+                sessionDraftImageStore,      // 24 sessionDraftImageStore
                 sessionAttachments,          // 25 sessionAttachments
-                mock(SessionAutoNamer.class));        // 26 sessionAutoNamer
+                sessionAutoNamer,            // 26 sessionAutoNamer
+                formatter());                // 27 chatInputSchemaFormatter
+    }
+
+    /** 默认格式化器：与生产同构的策略集，归档器共用这一份附件/草稿图存储。 */
+    private ChatInputSchemaFormatter formatter() {
+        if (chatInputSchemaFormatter != null) {
+            return chatInputSchemaFormatter;
+        }
+        SchemaImageArchiver archiver = new SchemaImageArchiver(sessionAttachments, sessionDraftImageStore);
+        return new ChatInputSchemaFormatter(List.of(new CodeReviewFormatterStrategy(),
+                new ImageReviewFormatterStrategy(archiver)));
     }
 }
