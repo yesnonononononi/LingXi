@@ -5,6 +5,9 @@
  * 1. 圆点样式层与映射函数不得回归：`status-indicator.css` 不再存在，`style.css` 不再引入。
  * 2. 全仓不得再引入 `lx-live-dot` 或三处色点映射函数 —— 状态改由文字（`toolStatusText`）表达。
  * 3. 全仓不再出现 Tailwind 默认 animate-pulse —— 它会让「进行中」的节奏跟着框架默认值漂移。
+ *
+ * 例外：主侧栏会话行（`SessionStateIndicator.vue`）用本地类名 `.session-state-dot` 呈现彩色圆点，
+ * 是有意保留的例外，不在本文件「全仓不得回退到彩色状态圆点」断言的覆盖范围内。
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
