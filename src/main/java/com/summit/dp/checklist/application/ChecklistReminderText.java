@@ -57,14 +57,18 @@ public final class ChecklistReminderText {
      */
     public static String renderUpdate(ChecklistVO snapshot) {
         long unresolved = countUnresolved(snapshot);
+        FocusSteps focus = resolveFocus(snapshot, unresolved);
         StringBuilder text = new StringBuilder();
         text.append("执行清单已更新：「").append(snapshot.getTitle())
                 .append("」（checklistId=").append(snapshot.getChecklistId())
                 .append("，进度版本=").append(snapshot.getProgressVersion())
                 .append("），仍有 ").append(unresolved).append(" 个步骤未结束。");
-        appendFocus(text, snapshot);
-        text.append("\n推进时可在下一批业务工具调用的同一轮并行调用 update_checklist_step（完成当前步时可传 continueNextStep=true）；")
-                .append("需要完整清单正文时再调用 get_current_checklist。\n")
+        appendFocus(text, focus);
+        text.append("\n推进时可在下一批业务工具调用的同一轮并行调用 update_checklist_step");
+        if (focus.canContinueNextStep()) {
+            text.append("（完成当前步时可传 continueNextStep=true）");
+        }
+        text.append("；需要完整清单正文时再调用 get_current_checklist。\n")
                 .append("这份清单不是审批计划，不产生审批卡片。");
         return text.toString();
     }
@@ -77,15 +81,19 @@ public final class ChecklistReminderText {
      */
     public static String renderStaleNudge(ChecklistVO snapshot, int idleRounds) {
         long unresolved = countUnresolved(snapshot);
+        FocusSteps focus = resolveFocus(snapshot, unresolved);
         StringBuilder text = new StringBuilder();
         text.append("执行清单「").append(snapshot.getTitle())
                 .append("」（checklistId=").append(snapshot.getChecklistId())
                 .append("，进度版本=").append(snapshot.getProgressVersion())
                 .append("）已连续 ").append(idleRounds)
                 .append(" 轮未更新，仍有 ").append(unresolved).append(" 个步骤未结束。");
-        appendFocus(text, snapshot);
-        text.append("\n如已完成某步或切换了工作，请在发起下一批业务工具调用的同一轮并行调用 update_checklist_step")
-                .append("（结束当前步时可传 continueNextStep=true）；若确实仍在当前步则继续执行，勿虚报完成。");
+        appendFocus(text, focus);
+        text.append("\n如已完成某步或切换了工作，请在发起下一批业务工具调用的同一轮并行调用 update_checklist_step");
+        if (focus.canContinueNextStep()) {
+            text.append("（结束当前步时可传 continueNextStep=true）");
+        }
+        text.append("；若确实仍在当前步则继续执行，勿虚报完成。");
         return text.toString();
     }
 
@@ -112,33 +120,77 @@ public final class ChecklistReminderText {
                 .count();
     }
 
-    private static void appendFocus(StringBuilder text, ChecklistVO snapshot) {
-        ChecklistVO.StepVO inProgress = null;
-        ChecklistVO.StepVO nextPending = null;
+    /**
+     * 解析焦点步骤，与领域层 {@code continueNextStep=true} 的顺序推进语义保持一致：
+     * 存在进行中步骤时，优先指向其之后的第一个待处理步骤；仅当其后已无待处理步骤时，才回退提示更早的待处理步骤。
+     */
+    private static FocusSteps resolveFocus(ChecklistVO snapshot, long unresolved) {
+        ChecklistVO.StepVO primaryInProgress = null;
+        int extraInProgress = 0;
+        ChecklistVO.StepVO earlierPending = null;
+        ChecklistVO.StepVO followingPending = null;
         for (ChecklistVO.StepVO step : snapshot.sortedSteps()) {
-            if (inProgress == null && "IN_PROGRESS".equals(step.getStatus())) {
-                inProgress = step;
-            } else if (nextPending == null && "PENDING".equals(step.getStatus())) {
-                nextPending = step;
-            }
-            if (inProgress != null && nextPending != null) {
-                break;
+            String status = step.getStatus();
+            if ("IN_PROGRESS".equals(status)) {
+                if (primaryInProgress == null) {
+                    primaryInProgress = step;
+                } else {
+                    extraInProgress++;
+                }
+            } else if ("PENDING".equals(status)) {
+                if (primaryInProgress == null) {
+                    if (earlierPending == null) {
+                        earlierPending = step;
+                    }
+                } else if (followingPending == null) {
+                    followingPending = step;
+                }
             }
         }
-        if (inProgress != null) {
-            text.append("\n当前进行中：stepId ").append(inProgress.getStepId())
-                    .append(" | ").append(preview(inProgress.getContent(), FOCUS_PREVIEW));
+        if (primaryInProgress == null) {
+            return new FocusSteps(null, 0, earlierPending, null, unresolved > 1);
         }
-        if (nextPending != null) {
-            text.append("\n下一待处理：stepId ").append(nextPending.getStepId())
-                    .append(" | ").append(preview(nextPending.getContent(), FOCUS_PREVIEW));
+        return new FocusSteps(primaryInProgress, extraInProgress, followingPending,
+                followingPending == null ? earlierPending : null, followingPending != null);
+    }
+
+    private static void appendFocus(StringBuilder text, FocusSteps focus) {
+        if (focus.primaryInProgress() != null) {
+            text.append("\n当前进行中：stepId ").append(focus.primaryInProgress().getStepId())
+                    .append(" | ").append(preview(focus.primaryInProgress().getContent(), FOCUS_PREVIEW));
+            if (focus.extraInProgress() > 0) {
+                text.append("（另有 ").append(focus.extraInProgress()).append(" 个进行中步骤）");
+            }
+        }
+        if (focus.nextPending() != null) {
+            text.append("\n下一待处理：stepId ").append(focus.nextPending().getStepId())
+                    .append(" | ").append(preview(focus.nextPending().getContent(), FOCUS_PREVIEW));
+        } else if (focus.earlierPending() != null) {
+            text.append("\n其余待处理：stepId ").append(focus.earlierPending().getStepId())
+                    .append(" | ").append(preview(focus.earlierPending().getContent(), FOCUS_PREVIEW));
         }
     }
 
     private static String preview(String content, int limit) {
-        if (content == null) {
+        if (content == null || content.isBlank()) {
             return "";
         }
-        return content.length() <= limit ? content : content.substring(0, limit) + "…";
+        String singleLine = content.trim().replaceAll("\\s+", " ");
+        if (singleLine.length() <= limit) {
+            return singleLine;
+        }
+        int cut = limit;
+        if (cut > 0 && Character.isHighSurrogate(singleLine.charAt(cut - 1))) {
+            cut--;
+        }
+        return singleLine.substring(0, cut) + "…";
+    }
+
+    private record FocusSteps(
+            ChecklistVO.StepVO primaryInProgress,
+            int extraInProgress,
+            ChecklistVO.StepVO nextPending,
+            ChecklistVO.StepVO earlierPending,
+            boolean canContinueNextStep) {
     }
 }

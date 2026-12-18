@@ -28,12 +28,12 @@ import java.util.Map;
 public class ChecklistContextInjector {
 
     private static final String CONTENT = "lingxi.checklist.context.text";
-    /** 记录当前正在计数的清单版本键（checklistId:progressVersion）；清单结束或版本变化时重置/清除。 */
-    static final String IDLE_KEY = "lingxi.checklist.context.idleKey";
-    /** 记录同一清单版本下连续未更新的模型轮次；触发提醒或版本变化后清零，清不掉最多多触发一次冷却提醒。 */
+    private static final String LEGACY_INJECTED = "lingxi.checklist.injected";
+    private static final String LEGACY_IDLE_KEY = "lingxi.checklist.context.idleKey";
+    /** 记录同一份清单通知下连续未更新的累计模型轮次；通知变更、被压缩补回或清单结束时归零/清除。 */
     static final String IDLE_ROUNDS = "lingxi.checklist.context.idleRounds";
-    /** 连续未更新多少轮后补一条轻量近因提醒。 */
-    static final int STALE_NUDGE_INTERVAL = 4;
+    /** 同一份清单通知下触发静默近因提醒的累计轮次（带退避与上限，避免长步骤无限刷屏）。 */
+    static final List<Integer> STALE_NUDGE_ROUNDS = List.of(4, 12, 24);
 
     private final ChecklistService checklistService;
 
@@ -44,47 +44,49 @@ public class ChecklistContextInjector {
         Map<String, Object> existingAttributes = parameters.getAttributes();
         String previous = existingAttributes.get(CONTENT) instanceof String text ? text : null;
 
-        String currentKey = null;
         int nextIdleRounds = 0;
 
         if (snapshot != null) {
-            currentKey = snapshot.getChecklistId() + ":" + snapshot.getProgressVersion();
             // 属性还在不代表模型还看得到那条消息：压缩与剪枝会把它带走，按上下文实况判断。
             // 必须带 pendingCompaction 标记：否则框架会把清单通知当成真实用户发言，截断尾部边界并在多次压缩后永久堆叠旧快照。
             if (!current.equals(previous) || !present(execution, current)) {
                 context.appendMessage(List.of(UserMessageEntity.from(current).markPendingCompaction()));
             } else if (ChecklistReminderText.countUnresolved(snapshot) > 0) {
-                Object storedKey = existingAttributes.get(IDLE_KEY);
                 Object storedRounds = existingAttributes.get(IDLE_ROUNDS);
-                int previousRounds = currentKey.equals(storedKey) && storedRounds instanceof Number number
-                        ? number.intValue() : 0;
-                int rounds = previousRounds + 1;
-                if (rounds >= STALE_NUDGE_INTERVAL) {
+                int previousRounds = storedRounds instanceof Number number ? Math.max(0, number.intValue()) : 0;
+                nextIdleRounds = previousRounds + 1;
+                if (STALE_NUDGE_ROUNDS.contains(nextIdleRounds)) {
                     context.appendMessage(List.of(
-                            UserMessageEntity.from(ChecklistReminderText.renderStaleNudge(snapshot, rounds))
+                            UserMessageEntity.from(ChecklistReminderText.renderStaleNudge(snapshot, nextIdleRounds))
                                     .markPendingCompaction()));
-                } else {
-                    nextIdleRounds = rounds;
                 }
             }
         }
 
         // 追加成功后才记录文本与计数，失败重试仍能补入。
-        Map<String, Object> attributes = new HashMap<>(existingAttributes);
-        attributes.remove("lingxi.checklist.injected");
-        if (current == null) {
-            attributes.remove(CONTENT);
-            attributes.remove(IDLE_KEY);
-            attributes.remove(IDLE_ROUNDS);
-        } else {
-            attributes.put(CONTENT, current);
-            attributes.put(IDLE_KEY, currentKey);
-            attributes.put(IDLE_ROUNDS, nextIdleRounds);
+        if (current != null || hasTrackedAttributes(existingAttributes)) {
+            Map<String, Object> attributes = new HashMap<>(existingAttributes);
+            attributes.remove(LEGACY_INJECTED);
+            attributes.remove(LEGACY_IDLE_KEY);
+            if (current == null) {
+                attributes.remove(CONTENT);
+                attributes.remove(IDLE_ROUNDS);
+            } else {
+                attributes.put(CONTENT, current);
+                attributes.put(IDLE_ROUNDS, nextIdleRounds);
+            }
+            parameters.setAttributes(Map.copyOf(attributes));
+            execution.getAgentRequest().setRuntimeParameters(parameters);
         }
-        parameters.setAttributes(Map.copyOf(attributes));
-        execution.getAgentRequest().setRuntimeParameters(parameters);
 
         ChecklistReminderState.appendIfMissing(context, execution, snapshot);
+    }
+
+    private static boolean hasTrackedAttributes(Map<String, Object> attributes) {
+        return attributes.containsKey(CONTENT)
+                || attributes.containsKey(IDLE_ROUNDS)
+                || attributes.containsKey(LEGACY_INJECTED)
+                || attributes.containsKey(LEGACY_IDLE_KEY);
     }
 
     private static boolean present(Execution execution, String text) {
