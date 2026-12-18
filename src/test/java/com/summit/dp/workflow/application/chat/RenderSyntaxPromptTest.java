@@ -96,6 +96,18 @@ class RenderSyntaxPromptTest {
     }
 
     /**
+     * 公式样例里的 LaTeX 命令须以单反斜杠形态出现在提示词正文中：源文件里的反斜杠本身要转义成双写，
+     * 多写一层，模型看到的就是 {@code \\log}，照抄出去渲染不出公式。
+     */
+    @Test
+    void mathSampleKeepsSingleBackslashInRenderedText() {
+        String section = new RenderSyntaxPrompt().load();
+        assertTrue(section.contains("$O(n \\log n)$"), "行内公式样例要原样保留 LaTeX 命令的单反斜杠");
+        assertTrue(section.contains("\\mathrm{Softmax}(z_i) = \\frac{e^{z_i}}{\\sum_{j=1}^{K} e^{z_j}}"),
+                "块级公式样例要原样保留 LaTeX 命令的单反斜杠");
+    }
+
+    /**
      * 正面样例与前端 fixture 必须逐字相同：一份给模型看，一份给渲染器跑，靠这个断言互锁。
      *
      * <p>一旦只改单边（只改提示词文案、或只改 fixture），「前端能渲染」与「模型看到」就会错位，

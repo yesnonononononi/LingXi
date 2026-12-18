@@ -142,10 +142,10 @@ public class RenderSyntaxPrompt {
             - 语法示例：
 
             ```markdown
-            时间复杂度为 $O(n \log n)$。
+            时间复杂度为 $O(n \\log n)$。
 
             $$
-            \mathrm{Softmax}(z_i) = \frac{e^{z_i}}{\sum_{j=1}^{K} e^{z_j}}
+            \\mathrm{Softmax}(z_i) = \\frac{e^{z_i}}{\\sum_{j=1}^{K} e^{z_j}}
             $$
             ```
             """.strip();
