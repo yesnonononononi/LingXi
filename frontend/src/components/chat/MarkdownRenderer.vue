@@ -4,11 +4,13 @@ import type {MarkdownDocument} from '../../utils/markdown';
 import {renderMarkdownDocument} from '../../utils/markdown';
 import {preloadCodeLang} from '../../utils/codeHighlight';
 import {
+  LOCAL_FILE_DIR_ATTR,
   LOCAL_FILE_LINE_ATTR,
   LOCAL_FILE_LINK_CLASS,
   LOCAL_FILE_PATH_ATTR,
   LOCAL_IMAGE_FRAME_CLASS,
 } from '../../utils/localFileLink';
+import {revealFileInFolder} from '../../utils/platform';
 import {resolveLocalImageUrl} from '../../utils/localImageThumb';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
@@ -154,7 +156,12 @@ watch([renderedHtml, streaming], () => void hydrateLocalImages(), {flush: 'post'
  */
 const openLocalFileLink = (element: Element): void => {
   const path = element.getAttribute(LOCAL_FILE_PATH_ATTR);
-  if (!path || !openFilePreview) return;
+  if (!path) return;
+  if (element.getAttribute(LOCAL_FILE_DIR_ATTR) === 'true') {
+    void revealFileInFolder(path);
+    return;
+  }
+  if (!openFilePreview) return;
   const line = Number(element.getAttribute(LOCAL_FILE_LINE_ATTR) ?? '');
   openFilePreview({ path, line: Number.isFinite(line) && line >= 1 ? line : undefined });
 };

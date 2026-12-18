@@ -10,6 +10,8 @@
 export const LOCAL_FILE_LINK_CLASS = 'lx-local-file';
 export const LOCAL_FILE_PATH_ATTR = 'data-local-file-path';
 export const LOCAL_FILE_LINE_ATTR = 'data-local-file-line';
+export const LOCAL_FILE_LINE_END_ATTR = 'data-local-file-line-end';
+export const LOCAL_FILE_DIR_ATTR = 'data-local-file-dir';
 /** 行号徽标文案：有值才渲染（链接文本里已经写了行号时留空，避免同一件事显示两遍）。 */
 export const LOCAL_FILE_LINE_BADGE_ATTR = 'data-local-file-line-badge';
 
@@ -22,17 +24,21 @@ export const LOCAL_FILE_LINE_BADGE_ATTR = 'data-local-file-line-badge';
 export const LOCAL_IMAGE_FRAME_CLASS = 'lx-local-image-frame';
 
 const WINDOWS_ABSOLUTE = /^[a-zA-Z]:[\\/]/;
-const TRAILING_LINE = /:(\d+)$/;
+const TRAILING_LINE_OR_RANGE = /(?::(\d+)(?:-(\d+))?|#L(\d+)(?:-L?(\d+))?)$/;
 
 export interface LocalFileLinkTarget {
-  /** 文件绝对路径；`/D:/x` 这种多写前导斜杠的写法已归一成 `D:/x`。 */
+  /** 文件或目录绝对路径；`/D:/x` 这种多写前导斜杠的写法已归一成 `D:/x`。 */
   path: string;
-  /** 行号（1 起）；链接没带行号时为空。 */
+  /** 起始行号（1 起）；链接没带行号时为空。 */
   line?: number;
+  /** 结束行号（1 起，且大于起始行号）；仅区间写法存在。 */
+  endLine?: number;
+  /** 是否为目录链接（以 `/` 或 `\` 结尾）。 */
+  isDir?: boolean;
 }
 
 /**
- * 从链接地址里取出本地文件路径与可选行号。
+ * 从链接地址里取出本地文件路径、可选行号（含区间）与目录标记。
  *
  * @param href Markdown 渲染后的 href（markdown-it 已做百分号编码，这里要还原）。
  * @returns 本机绝对路径则返回目标，Web 链接、相对路径、空值返回 undefined。
@@ -44,20 +50,32 @@ export function parseLocalFileLink(href: string | null | undefined): LocalFileLi
   const decoded = decodeHref(raw);
   if (decoded.startsWith('//')) return undefined;
 
-  const matched = TRAILING_LINE.exec(decoded);
-  const path = normalizeAbsolutePath(matched ? decoded.slice(0, matched.index) : decoded);
+  const matched = TRAILING_LINE_OR_RANGE.exec(decoded);
+  const pathRaw = matched ? decoded.slice(0, matched.index) : decoded;
+  const path = normalizeAbsolutePath(pathRaw);
   if (!path) return undefined;
-  const line = matched ? Number(matched[1]) : 0;
-  return line >= 1 ? { path, line } : { path };
+
+  if (matched) {
+    const start = Number(matched[1] ?? matched[3] ?? 0);
+    const endRaw = matched[2] ?? matched[4];
+    const end = endRaw ? Number(endRaw) : 0;
+    if (start >= 1 && end > start) return { path, line: start, endLine: end };
+    if (start >= 1) return { path, line: start };
+    return { path };
+  }
+
+  const isDir = (path.endsWith('/') || path.endsWith('\\')) && path.length > 1 && !/^[a-zA-Z]:[\\/]$/.test(path);
+  return isDir ? { path, isDir: true } : { path };
 }
 
 /**
- * 展示用的完整位置（路径 + 行号）：tooltip 与日志直接读它，避免各自拼字符串。
+ * 展示用的完整位置（路径 + 行号/区间）：tooltip 与日志直接读它，避免各自拼字符串。
  *
  * @param target 解析结果。
- * @returns 例如 `D:/repo/a.cjs:34`。
+ * @returns 例如 `D:/repo/a.cjs:34` 或 `D:/repo/a.cjs:12-28`。
  */
 export function formatLocalFileLocation(target: LocalFileLinkTarget): string {
+  if (target.line && target.endLine) return `${target.path}:${target.line}-${target.endLine}`;
   return target.line ? `${target.path}:${target.line}` : target.path;
 }
 

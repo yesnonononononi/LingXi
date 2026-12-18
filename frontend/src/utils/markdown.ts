@@ -5,8 +5,10 @@ import {t} from '../i18n';
 import {capturePendingCodeLangs, highlightCodeSync, resolveFenceLang} from './codeHighlight';
 import {
     formatLocalFileLocation,
+    LOCAL_FILE_DIR_ATTR,
     LOCAL_FILE_LINE_ATTR,
     LOCAL_FILE_LINE_BADGE_ATTR,
+    LOCAL_FILE_LINE_END_ATTR,
     LOCAL_FILE_LINK_CLASS,
     LOCAL_FILE_PATH_ATTR,
     LOCAL_IMAGE_FRAME_CLASS,
@@ -76,8 +78,13 @@ const LOCAL_FILE_ICON = '<svg class="lx-local-file-icon" viewBox="0 0 24 24" fil
   + '<path stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6" />'
   + '</svg>';
 
+const LOCAL_DIR_ICON = '<svg class="lx-local-file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"'
+  + ' stroke-width="1.8" aria-hidden="true" focusable="false">'
+  + '<path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />'
+  + '</svg>';
+
 /**
- * 本地文件链接开标签：不写 href 与 target。
+ * 本地文件或目录链接开标签：不写 href 与 target。
  *
  * <p>没有 href 就不会被浏览器当成需要跳转的链接 —— 中键、Ctrl+点击、键盘激活都不会另开一个
  * Electron 窗口，行为只剩 MarkdownRenderer 的点击委托。少了 href 也意味着必须自己补
@@ -88,11 +95,14 @@ const LOCAL_FILE_ICON = '<svg class="lx-local-file-icon" viewBox="0 0 24 24" fil
  */
 function renderLocalFileLinkOpen(md: Md, target: LocalFileLinkTarget, linkText: string): string {
   const line = target.line ? ` ${LOCAL_FILE_LINE_ATTR}="${target.line}"` : '';
+  const lineEnd = target.endLine ? ` ${LOCAL_FILE_LINE_END_ATTR}="${target.endLine}"` : '';
+  const dirAttr = target.isDir ? ` ${LOCAL_FILE_DIR_ATTR}="true"` : '';
   const badge = resolveLineBadge(target, linkText);
   const badgeAttr = badge ? ` ${LOCAL_FILE_LINE_BADGE_ATTR}="${md.utils.escapeHtml(badge)}"` : '';
+  const icon = target.isDir ? LOCAL_DIR_ICON : LOCAL_FILE_ICON;
   return `<a class="${LOCAL_FILE_LINK_CLASS}" role="link" tabindex="0"`
-    + ` ${LOCAL_FILE_PATH_ATTR}="${md.utils.escapeHtml(target.path)}"${line}${badgeAttr}`
-    + ` title="${md.utils.escapeHtml(formatLocalFileLocation(target))}">${LOCAL_FILE_ICON}`;
+    + ` ${LOCAL_FILE_PATH_ATTR}="${md.utils.escapeHtml(target.path)}"${line}${lineEnd}${dirAttr}${badgeAttr}`
+    + ` title="${md.utils.escapeHtml(formatLocalFileLocation(target))}">${icon}`;
 }
 
 /**
@@ -101,7 +111,12 @@ function renderLocalFileLinkOpen(md: Md, target: LocalFileLinkTarget, linkText: 
  * <p>模型写链接时经常自己带上「(line 34)」，此时再补徽标就是同一件事说两遍。</p>
  */
 function resolveLineBadge(target: LocalFileLinkTarget, linkText: string): string {
-  if (!target.line || mentionsLine(linkText, target.line)) return '';
+  if (target.isDir || !target.line) return '';
+  if (target.endLine) {
+    if (mentionsLine(linkText, target.line) && mentionsLine(linkText, target.endLine)) return '';
+    return `L${target.line}–${target.endLine}`;
+  }
+  if (mentionsLine(linkText, target.line)) return '';
   return t('markdown.localFileLine', {line: target.line});
 }
 
@@ -345,7 +360,7 @@ export function renderMarkdownDocument(content: string, streaming: boolean, isDa
   const html = DOMPurify.sanitize(rendered.html, {
     ADD_ATTR: [
       'target', 'rel', 'data-code', 'data-mermaid-index',
-      LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_BADGE_ATTR,
+      LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_END_ATTR, LOCAL_FILE_DIR_ATTR, LOCAL_FILE_LINE_BADGE_ATTR,
       IMAGE_MENU_TARGET_ATTR, IMAGE_MENU_NAME_ATTR,
     ],
     ADD_TAGS: ['button', 'svg', 'path', 'span']

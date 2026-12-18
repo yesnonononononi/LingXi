@@ -100,3 +100,26 @@ test('绝对路径图片：裸空格的目的地也渲染成图框，非绝对�
   assert.equal(plain.includes(LOCAL_FILE_LINK_CLASS), false, plain);
   assert.equal(plain.includes('<a '), false, plain);
 });
+
+test('行号区间与目录链接：解析与渲染结果一致', () => {
+  assert.deepEqual(
+    parseLocalFileLink('/D:/Code/LingXi/frontend/src/utils/markdown.ts:12-28'),
+    { path: 'D:/Code/LingXi/frontend/src/utils/markdown.ts', line: 12, endLine: 28 }
+  );
+  assert.deepEqual(
+    parseLocalFileLink('/D:/Code/LingXi/frontend/src/utils/markdown.ts#L16-L38'),
+    { path: 'D:/Code/LingXi/frontend/src/utils/markdown.ts', line: 16, endLine: 38 }
+  );
+  assert.deepEqual(
+    parseLocalFileLink('/D:/Code/LingXi/frontend/src/components/chat/'),
+    { path: 'D:/Code/LingXi/frontend/src/components/chat/', isDir: true }
+  );
+
+  const rangeHtml = renderMarkdownHtml('[实现](/D:/repo/a.ts:12-28)', false, false).html;
+  assert.ok(rangeHtml.includes('data-local-file-line="12"'), rangeHtml);
+  assert.ok(rangeHtml.includes('data-local-file-line-end="28"'), rangeHtml);
+  assert.ok(rangeHtml.includes('data-local-file-line-badge="L12–28"'), rangeHtml);
+
+  const dirHtml = renderMarkdownHtml('[目录](/D:/repo/src/)', false, false).html;
+  assert.ok(dirHtml.includes('data-local-file-dir="true"'), dirHtml);
+});
