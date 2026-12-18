@@ -131,6 +131,13 @@ const props = defineProps<{
   isDark?: boolean;
   models?: ModelConfig[];
   selectedModelId?: string | number;
+  /**
+   * 单例默认模型（`user_configs.model_id` 的真源，不做「列表第一项」兜底）。
+   *
+   * <p>Agent / 指挥者预设留空表示「跟随默认模型」，后端本轮取的就是这个值；徽标据此显示
+   * 实际生效模型，而不是把正常状态画成「未绑定模型」警告。</p>
+   */
+  defaultModelId?: string | number | null;
   hasActiveSession?: boolean;
   sessionId?: string | number | null;
   canChangeWorkspace?: boolean;
@@ -887,6 +894,10 @@ watch(
  * 与来源显式呈现；点击可直接跳到「智能体」设置改预设。</p>
  *
  * <p>返回 null 表示没有 Agent/团队在驱动，此时选择器就是权威，照常显示下拉框。</p>
+ *
+ * <p>预设留空＝<b>跟随默认模型</b>（后端 {@code RequestPreparer#requireAgentPresetModel} 取
+ * `user_configs.model_id`）：有默认模型就按常规态显示「跟随默认模型 · 模型名」，预设与默认模型
+ * 都取不到才用警示态。</p>
  */
 const drivenModel = computed<{ text: string; tip: string; missing: boolean } | null>(() => {
   const modelNameOf = (modelId: string | number | null | undefined): string => {
@@ -894,12 +905,37 @@ const drivenModel = computed<{ text: string; tip: string; missing: boolean } | n
     const found = (props.models ?? []).find(m => String(m.id) === String(modelId));
     return found?.name || found?.modelName || t('session.modelFallback', { id: modelId });
   };
+  /**
+   * 可用的默认模型（后端 `settings.modelId()` 的同口径）：
+   * 没选或已不在模型列表里都算「取不到」—— 后者后端也会报模型不存在。
+   */
+  const defaultModelName = (): string => {
+    const id = props.defaultModelId;
+    if (id == null || id === '') return '';
+    return (props.models ?? []).some(m => String(m.id) === String(id)) ? modelNameOf(id) : '';
+  };
   const describe = (agentName: string, presetModelId: string | number | null | undefined, source: string) => {
-    const unbound = presetModelId == null || presetModelId === '';
+    if (presetModelId != null && presetModelId !== '') {
+      return {
+        text: `${modelNameOf(presetModelId)} · ${source}`,
+        tip: t('chat.input.modelDrivenTip', { name: agentName, source }),
+        missing: false,
+      };
+    }
+    // 预设留空＝跟随默认模型（同 RequestPreparer#requireAgentPresetModel）：
+    // 有默认模型就是正常态，连默认模型都没有才是真跑不起来。
+    const defaultModel = defaultModelName();
+    if (defaultModel !== '') {
+      return {
+        text: `${t('chat.input.modelSourceDefault')} · ${defaultModel}`,
+        tip: t('chat.input.modelDrivenDefaultTip', { name: agentName, model: defaultModel }),
+        missing: false,
+      };
+    }
     return {
-      text: unbound ? t('chat.input.modelDrivenUnbound', { name: agentName }) : `${modelNameOf(presetModelId)} · ${source}`,
-      tip: t('chat.input.modelDrivenTip', { name: agentName, source }),
-      missing: unbound,
+      text: t('chat.input.modelDrivenUnbound', { name: agentName }),
+      tip: t('chat.input.modelDrivenMissingTip', { name: agentName }),
+      missing: true,
     };
   };
 

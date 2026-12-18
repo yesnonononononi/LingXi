@@ -35,7 +35,7 @@ export interface ChatInputContextUsageSlotProps {
 export interface ChatInputDrivenModel {
   readonly text: string;
   readonly tip: string;
-  /** true = 预设模型未绑定（呈现警示色）。 */
+  /** true = 预设留空且没有可用默认模型（呈现警示色）。 */
   readonly missing: boolean;
 }
 

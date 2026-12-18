@@ -407,6 +407,7 @@ const handleInputSend = (
           :contextUsage="contextUsage"
           :models="models"
           :selectedModelId="userConfig.modelId ?? undefined"
+          :defaultModelId="userConfig.modelId ?? null"
           :accessMode="userConfig.permissionMode"
           :envType="userConfig.envType"
           :reasoningEffort="reasoningEffort"

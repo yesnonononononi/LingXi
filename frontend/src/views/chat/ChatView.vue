@@ -446,6 +446,7 @@
               :contextUsage="contextUsageIndicator"
               :models="localModels"
               :selectedModelId="selectedModelId"
+              :defaultModelId="userConfig.modelId ?? null"
               :accessMode="accessMode"
               :envType="envType"
               :reasoningEffort="reasoningEffort"
