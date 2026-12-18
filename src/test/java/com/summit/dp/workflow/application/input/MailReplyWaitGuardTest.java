@@ -227,6 +227,19 @@ class MailReplyWaitGuardTest {
         assertTrue(awaiting, "非数字执行 id 不可能登记等待，也不会把它人的回执当成自己的：仍留在等待态");
     }
 
+    @Test
+    @DisplayName("早于请求的旧回信不算本次等待的回应：仍留在等待态")
+    void replyBeforeRequestDoesNotSatisfyWait() {
+        EmailMessageVO oldReply = commanderReply("上一轮的旧答复");
+        requestReply(EXECUTION_ID, "本轮的新问题");
+        Execution execution = memberExecution(EXECUTION_ID);
+        assertTrue(emails.claimDelivery(oldReply.getId(), EXECUTION_ID), "本执行认领旧回复");
+        flusher.flush(executionWithDelivered(execution, List.of(oldReply.getId())));
+
+        assertTrue(mail.hasOpenAsyncDependency(execution),
+                "排在请求邮件 (create_at, id) 之前的主理人邮件不得解除本次等待");
+    }
+
     /** 成员执行登记一封「请求主理人回信」的邮件：等待位与邮件同一次 INSERT 写入。 */
     private EmailMessageVO requestReply(String executionId, String content) {
         return emails.sendMail(COMMANDER_AGENT_ID, content,

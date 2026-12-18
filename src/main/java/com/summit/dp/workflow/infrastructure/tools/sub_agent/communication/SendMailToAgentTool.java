@@ -96,6 +96,17 @@ public class SendMailToAgentTool implements ToolExecutor {
      * 报 err 会让模型怀疑投递失败而重发同一封。</p>
      */
     private static final String WAIT_IGNORED_NOTE = " wait was ignored: only a teammate's mail addressed to the commander registers a reply wait.";
+    private static final String WAIT_REGISTER_FAILED_NOTE = " wait was not registered: failed to resolve the reply wait; the mail was delivered as usual.";
+
+    private enum WaitRegistrationStatus {
+        NOT_REQUESTED,
+        REGISTERED,
+        IGNORED_INELIGIBLE,
+        FAILED
+    }
+
+    private record WaitRegistration(WaitRegistrationStatus status, Long executionId) {
+    }
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
@@ -117,15 +128,10 @@ public class SendMailToAgentTool implements ToolExecutor {
 
             // 等待位只在这里登记：登记失败退化为普通投递，不能把已经投出的邮件反报成发信失败。
             boolean waitRequested = Boolean.TRUE.equals(argument.getWait());
-            Long awaitReplyExecutionId = null;
-            if (waitRequested) {
-                try {
-                    awaitReplyExecutionId = resolveAwaitReplyExecutionId(toolExecution, toAgentId, rootExecutionId);
-                } catch (RuntimeException e) {
-                    log.warn("登记等待主理人回信失败，本次按普通投递处理: rootExecutionId={}, cause={}",
-                            rootExecutionId, e.toString());
-                }
-            }
+            WaitRegistration wait = waitRequested
+                    ? resolveWaitRegistration(toolExecution, toAgentId, rootExecutionId)
+                    : new WaitRegistration(WaitRegistrationStatus.NOT_REQUESTED, null);
+            Long awaitReplyExecutionId = wait.executionId();
 
             // 邮件落库后再尝试唤醒，避免恢复时读不到正文；等待位与邮件行同一次 INSERT 写入。
             emailService.sendMail(toAgentId, mailContent,
@@ -140,14 +146,16 @@ public class SendMailToAgentTool implements ToolExecutor {
                 log.warn("邮件投递后唤醒协作根执行失败: rootExecutionId={}, cause={}",
                         rootExecutionId, e.toString());
             }
-            // 成员侧唤醒与有没有登记等待无关：主理人的回信就是靠它把等待中的成员拉起来。
-            commanderMailWakeService.wakeWaiter(mailboxSessionId, toAgentId);
+            // 已登记等待时收件人必然是主理人（无成员子会话），跳过一次必然查空的成员侧唤醒查询。
+            if (awaitReplyExecutionId == null) {
+                commanderMailWakeService.wakeWaiter(mailboxSessionId, toAgentId);
+            }
 
             // 回执必须与工具 description 同口径：讲明「已投递 + 对方下一轮才读到 + 无回复通道 + 别重发」。
             // 模型看不到投递结果，含糊的回执会让它怀疑没发出去而重发同一封
-            String receipt = awaitReplyExecutionId != null
+            String receipt = wait.status() == WaitRegistrationStatus.REGISTERED
                     ? waitingReceipt(toAgentId)
-                    : deliveredReceipt(toAgentId, waitRequested);
+                    : deliveredReceipt(toAgentId, wait.status());
             // 主理人用邮件叫一个没有在跑的队员时，上面「对方下一轮读到」是假话 —— 追加提醒纠正，
             // 否则模型会以为任务已经安排下去（提示词里的禁令是软约束，这里给运行期反馈）。
             String reminder = wakeMisuseDetector.detect(attributes, toAgentId, mailboxSessionId).orElse(null);
@@ -163,33 +171,48 @@ public class SendMailToAgentTool implements ToolExecutor {
      *
      * <p>三个前置缺一不可：① 发信执行是子执行（带 {@code ROOT_EXECUTION_ID}）；
      * ② 收件人是该协作根绑定的主理人；③ 当前执行 id 可解析成数值（等待位落在数值列上）。
-     * 任一不成立返回 {@code null}：回执里说明「未登记等待」，但**不报错** ——
+     * 角色不适用返回 {@link WaitRegistrationStatus#IGNORED_INELIGIBLE}，解析异常或非数字执行 id
+     * 返回 {@link WaitRegistrationStatus#FAILED}；两者均<b>不报错</b> ——
      * 报错会让模型怀疑投递失败而重发同一封。</p>
      *
      * @param toolExecution  当前工具执行（提供受控属性与本次执行 id）
      * @param toAgentId      收件 Agent id
      * @param rootExecutionId 协作根执行 id
-     * @return 要写入请求邮件行的等待执行 id；不登记时为 {@code null}
+     * @return 等待登记结果与要写入请求邮件行的执行 id
      */
-    private Long resolveAwaitReplyExecutionId(@NonNull ToolExecution toolExecution, @NonNull Long toAgentId,
-                                              @NonNull Long rootExecutionId) {
+    private WaitRegistration resolveWaitRegistration(@NonNull ToolExecution toolExecution, @NonNull Long toAgentId,
+                                                     @NonNull Long rootExecutionId) {
         if (ExecutionAttributes.readLong(toolExecution.getAttributes(), ExecutionAttributes.ROOT_EXECUTION_ID) == null) {
-            return null;
+            return new WaitRegistration(WaitRegistrationStatus.IGNORED_INELIGIBLE, null);
         }
-        Long commanderAgentId = commanderMailWakeService.commanderAgentId(rootExecutionId);
-        if (!toAgentId.equals(commanderAgentId)) {
-            return null;
+        try {
+            Long commanderAgentId = commanderMailWakeService.commanderAgentId(rootExecutionId);
+            if (!toAgentId.equals(commanderAgentId)) {
+                return new WaitRegistration(WaitRegistrationStatus.IGNORED_INELIGIBLE, null);
+            }
+            Long executionId = ExecutionIdentity.numericOrNull(toolExecution.getExecutionId());
+            if (executionId == null) {
+                return new WaitRegistration(WaitRegistrationStatus.FAILED, null);
+            }
+            return new WaitRegistration(WaitRegistrationStatus.REGISTERED, executionId);
+        } catch (RuntimeException e) {
+            log.warn("登记等待主理人回信失败，本次按普通投递处理: rootExecutionId={}, cause={}",
+                    rootExecutionId, e.toString());
+            return new WaitRegistration(WaitRegistrationStatus.FAILED, null);
         }
-        return ExecutionIdentity.numericOrNull(toolExecution.getExecutionId());
     }
 
     /** 普通投递回执：已投递 + 对方下一轮才读到 + 无回复通道 + 别重发。 */
-    private String deliveredReceipt(Long toAgentId, boolean waitRequested) {
+    private String deliveredReceipt(Long toAgentId, WaitRegistrationStatus waitStatus) {
         String receipt = String.format(
                 "Mail delivered to agent %d. It will be read at the start of that agent's next model round, if it runs again. Mail does not start or resume a teammate. "
                         + "This call returns no reply, so continue your own work or end your turn; do not resend the same content.",
                 toAgentId);
-        return waitRequested ? receipt + WAIT_IGNORED_NOTE : receipt;
+        return switch (waitStatus) {
+            case IGNORED_INELIGIBLE -> receipt + WAIT_IGNORED_NOTE;
+            case FAILED -> receipt + WAIT_REGISTER_FAILED_NOTE;
+            case NOT_REQUESTED, REGISTERED -> receipt;
+        };
     }
 
     /**
@@ -205,7 +228,7 @@ public class SendMailToAgentTool implements ToolExecutor {
                         + "Your execution is suspended for input at the end of this model round instead of completing; "
                         + "a mail from that agent resumes it, and the reply is read at the start of your next model round. "
                         + "This call returns no reply, so do not resend the same content. "
-                        + "不要在同一轮继续基于猜测推进依赖该决策的改动，直接结束本轮。",
+                        + "Do not continue working in this same round on anything that depends on that decision; end your turn.",
                 toAgentId);
     }
 

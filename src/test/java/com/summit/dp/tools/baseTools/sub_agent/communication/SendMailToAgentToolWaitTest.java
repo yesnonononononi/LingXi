@@ -36,8 +36,9 @@ class SendMailToAgentToolWaitTest {
     private static final long TEAM_ID = 3L;
     private static final long MEMBER_EXECUTION_ID = 1234L;
     private static final String WAIT_IGNORED_MARK = "wait was ignored";
+    private static final String WAIT_REGISTER_FAILED_MARK = "wait was not registered";
     /** wait 生效时回执必须原样携带的收尾约束：wait 不会立刻中断当前模型轮。 */
-    private static final String ROUND_ENDING_CONSTRAINT = "不要在同一轮继续基于猜测推进依赖该决策的改动，直接结束本轮。";
+    private static final String ROUND_ENDING_CONSTRAINT = "Do not continue working in this same round on anything that depends on that decision; end your turn.";
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final EmailService emailService = mock(EmailService.class);
@@ -60,7 +61,6 @@ class SendMailToAgentToolWaitTest {
         order.verify(emailService).sendMail(COMMANDER_AGENT_ID, "请决定接口口径",
                 new MailSendContext(MAILBOX_SESSION_ID, MEMBER_AGENT_ID, TEAM_ID, MEMBER_EXECUTION_ID));
         order.verify(commanderMailWakeService).wakeIfRecipient(ROOT_EXECUTION_ID, COMMANDER_AGENT_ID);
-        order.verify(commanderMailWakeService).wakeWaiter(MAILBOX_SESSION_ID, COMMANDER_AGENT_ID);
         order.verifyNoMoreInteractions();
 
         String receipt = result.getToolOutput();
@@ -107,7 +107,8 @@ class SendMailToAgentToolWaitTest {
         verify(emailService).sendMail(COMMANDER_AGENT_ID, "请决定接口口径",
                 new MailSendContext(MAILBOX_SESSION_ID, MEMBER_AGENT_ID, TEAM_ID, null));
         assertTrue(result.getToolOutput().contains("delivered"), "邮件确实投出去了，回执必须报投递");
-        assertTrue(result.getToolOutput().contains(WAIT_IGNORED_MARK), "没登记等待要在回执里说清楚");
+        assertTrue(result.getToolOutput().contains(WAIT_REGISTER_FAILED_MARK), "登记失败要在回执里说清楚，不得误报成角色不适用");
+        assertFalse(result.getToolOutput().contains(WAIT_IGNORED_MARK), "登记失败不得误用角色不适用的提示");
     }
 
     private static ToolExecution memberExecution(String args) {
