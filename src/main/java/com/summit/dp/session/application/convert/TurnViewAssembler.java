@@ -10,6 +10,7 @@ import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionMessageType;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.vo.ChatInputSchemaVO;
 import com.summit.dp.shared.vo.MessageAttachmentVO;
 import com.summit.dp.shared.vo.block.*;
 import com.summit.dp.toolcall.domain.model.ToolCall;
@@ -498,6 +499,18 @@ public class TurnViewAssembler {
     public List<MessageAttachmentVO> resolveUserAttachments(Long turnId, List<SessionMessage> messages) {
         SessionMessage earliest = resolveUserRecord(turnId, messages);
         return earliest == null ? List.of() : MessageAttachmentVO.fromList(earliest.getAttachments());
+    }
+
+    /**
+     * 取本轮用户提问的结构化输入 Schema。
+     *
+     * <p>同 {@link #resolveUserAttachments} 一样只读已经装进来的消息（不查库）；
+     * 图片引用已带会话附件标识，下载地址用消息自身的会话拼出（{@code session_id} 非空列）。</p>
+     */
+    public List<ChatInputSchemaVO> resolveUserInputSchemas(Long turnId, List<SessionMessage> messages) {
+        SessionMessage earliest = resolveUserRecord(turnId, messages);
+        return earliest == null ? List.of()
+                : ChatInputSchemaVO.fromList(earliest.getInputSchemas(), earliest.getSessionId());
     }
 
     public List<ResumeSupplementVO> resolveResumeSupplements(Long turnId, List<SessionMessage> messages) {

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.ddd.infrastructure.repository.AbstractRepository;
+import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.turn.domain.model.SubmitMode;
@@ -35,6 +36,8 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
 
     private static final TypeReference<List<MessageAttachment>> ATTACHMENTS = new TypeReference<>() {
     };
+    private static final TypeReference<List<ChatInputSchema>> INPUT_SCHEMAS = new TypeReference<>() {
+    };
 
     private final PendingTaskMapper pendingTaskMapper;
     private final ObjectMapper objectMapper;
@@ -53,6 +56,7 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
                 .sortOrder(entity.getId())
                 .inputText(entity.getInput())
                 .attachments(writeAttachments(entity.getAttachments()))
+                .inputSchemas(writeInputSchemas(entity.getInputSchemas()))
                 .agentId(entity.getAgentId())
                 .workspaceId(entity.getWorkspaceId())
                 .submitMode(entity.getMode().name())
@@ -68,6 +72,7 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
     protected PendingTask toModel(PendingTaskPO po) {
         return PendingTask.restore(po.getId(), po.getSessionId(), po.getInputText(),
                 readAttachments(po.getId(), po.getAttachments()),
+                readInputSchemas(po.getId(), po.getInputSchemas()),
                 po.getAgentId(), po.getWorkspaceId(),
                 SubmitMode.parse(po.getSubmitMode()), po.getCommandId(),
                 PendingTaskStatus.fromName(po.getStatus()), po.getFailure(),
@@ -151,6 +156,7 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
                 .eq(PendingTaskPO::getId, task.getId())
                 .set(PendingTaskPO::getInputText, row.getInputText())
                 .set(PendingTaskPO::getAttachments, row.getAttachments())
+                .set(PendingTaskPO::getInputSchemas, row.getInputSchemas())
                 .set(PendingTaskPO::getAgentId, row.getAgentId())
                 .set(PendingTaskPO::getSubmitMode, row.getSubmitMode())
                 .set(PendingTaskPO::getStatus, row.getStatus())
@@ -178,6 +184,42 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
             return parsed == null ? List.of() : List.copyOf(parsed);
         } catch (JsonProcessingException failure) {
             throw new ClientException("待发送附件信息读取失败: taskId=" + taskId);
+        }
+    }
+
+    /**
+     * 序列化输入 Schema；无 Schema 的任务写 NULL（与旧数据的降级口径一致）。
+     *
+     * <p><b>必须按接口类型写出</b>：{@code writeValueAsString(Object)} 按运行时具体 record 找序列化器，
+     * 会丢掉标在 {@link ChatInputSchema} 上的 {@code type} 判别字段，派发时回读必然失败。
+     * 按 {@code List<ChatInputSchema>} 根类型写出，每个 Schema 恰写一个 {@code type}。</p>
+     */
+    private String writeInputSchemas(List<ChatInputSchema> inputSchemas) {
+        if (inputSchemas == null || inputSchemas.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writerFor(INPUT_SCHEMAS).writeValueAsString(inputSchemas);
+        } catch (JsonProcessingException failure) {
+            throw new ClientException("待发送输入 Schema 保存失败: " + failure.getOriginalMessage());
+        }
+    }
+
+    /**
+     * 读结构化输入 Schema；{@code NULL}（早于本列的任务）降级为空列表。
+     *
+     * <p>非空却解析不了时不隐身降级：丢一份 Schema 等于把一条图片评论任务悄悄变成空消息，
+     * 宁可报错让队列停在队头等用户处理（与附件列同一口径）。</p>
+     */
+    private List<ChatInputSchema> readInputSchemas(Long taskId, String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<ChatInputSchema> parsed = objectMapper.readValue(json, INPUT_SCHEMAS);
+            return parsed == null ? List.of() : List.copyOf(parsed);
+        } catch (JsonProcessingException | ClientException failure) {
+            throw new ClientException("待发送输入 Schema 读取失败: taskId=" + taskId);
         }
     }
 }

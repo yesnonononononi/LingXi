@@ -20,6 +20,10 @@ import java.util.List;
  * 「跟随默认模型」，否则取 {@code user_configs.model_id}）。前端输入栏的模型选择器只负责展示
  * 与改配置（{@code /config/current/update}），不参与本轮选型 —— 它一旦回落列表首项，
  * 采信它就会跑在一个用户并没有选过的模型上。</p>
+ *
+ * <p>{@code inputSchemas} 是结构化输入 Schema 的 JSON 数组字符串（代码行评论 / 图片截取评论）：
+ * 多态 {@code List<ChatInputSchema>} 无法靠 {@code @ModelAttribute} 直接反序列化，因此以原文字符串
+ * 收进来，由控制器解析。空串与 {@code null} 都表示本次不带 Schema。</p>
  */
 public record ChatRequest(
         String input,
@@ -33,6 +37,8 @@ public record ChatRequest(
         List<String> draftImageIds,
         /* 本次消息引用的会话文档/文本附件标识（可重复的 attachmentIds 表单字段）。 */
         List<String> attachmentIds,
+        /* 本次消息的结构化输入 Schema（JSON 数组字符串）：空串或 null 表示不带。 */
+        String inputSchemas,
         /* 本次发送的幂等键：前端重试必须复用同一个，受理按它判重。 */
         String commandId
 ) {

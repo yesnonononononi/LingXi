@@ -3,6 +3,7 @@ package com.summit.dp.session.application.service;
 import com.summit.core.agent.Image;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.session.application.convert.SessionMessageViewAssembler;
+import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionMessageType;
@@ -98,18 +99,25 @@ public class SessionMessageQueryService {
         SessionMessage stored = sessionMessageRepositoryImpl.findById(messageId).orElse(null);
         return Result.success(stored == null ? null
                 : new UserMessageRead(viewAssembler.toVO(stored), viewAssembler.toUserImages(stored),
-                viewAssembler.toUserAttachments(stored)));
+                viewAssembler.toUserAttachments(stored), viewAssembler.toUserInputSchemas(stored)));
     }
 
-    /** 用户消息读取结果：视图 + 图片 + 文件附件元数据。 */
-    public record UserMessageRead(SessionMessageVO message, List<Image> images, List<MessageAttachment> attachments) {
+    /** 用户消息读取结果：视图 + 图片 + 文件附件元数据 + 结构化输入 Schema。 */
+    public record UserMessageRead(SessionMessageVO message, List<Image> images, List<MessageAttachment> attachments,
+                                  List<ChatInputSchema> inputSchemas) {
 
         public UserMessageRead {
             attachments = attachments == null ? List.of() : List.copyOf(attachments);
+            inputSchemas = inputSchemas == null ? List.of() : List.copyOf(inputSchemas);
         }
 
         public UserMessageRead(SessionMessageVO message, List<Image> images) {
-            this(message, images, List.of());
+            this(message, images, List.of(), List.of());
+        }
+
+        /** 兼容不带输入 Schema 的旧构造点（旧数据与普通文本消息）。 */
+        public UserMessageRead(SessionMessageVO message, List<Image> images, List<MessageAttachment> attachments) {
+            this(message, images, attachments, List.of());
         }
     }
 

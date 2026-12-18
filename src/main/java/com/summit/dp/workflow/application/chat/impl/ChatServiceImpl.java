@@ -7,6 +7,7 @@ import com.summit.dp.execution.application.service.ExecutionLocator;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.vo.ChatInputSchemaVO;
 import com.summit.dp.shared.vo.MessageAttachmentVO;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.ChatTurn;
@@ -238,6 +239,8 @@ public class ChatServiceImpl implements ChatService {
         return Result.success(ChatAcceptanceVO.builder()
                 .sessionId(admitted.context().executionContext().sessionId()).turnId(admitted.context().turnId())
                 .userAttachments(MessageAttachmentVO.fromList(admitted.context().userAttachments()))
+                .userInputSchemas(ChatInputSchemaVO.fromList(admitted.context().inputSchemas(),
+                        admitted.context().executionContext().sessionId()))
                 .historyRevision(admitted.rollback().historyRevision())
                 .invalidatedTurnIds(admitted.rollback().invalidatedTurnIds())
                 .invalidatedExecutionIds(admitted.rollback().invalidatedExecutionIds()).build());
@@ -264,6 +267,8 @@ public class ChatServiceImpl implements ChatService {
                 .sessionId(context.executionContext().sessionId())
                 .turnId(committed.turnId())
                 .userAttachments(MessageAttachmentVO.fromList(committed.userAttachments()))
+                .userInputSchemas(ChatInputSchemaVO.fromList(committed.inputSchemas(),
+                        context.executionContext().sessionId()))
                 .build();
     }
 

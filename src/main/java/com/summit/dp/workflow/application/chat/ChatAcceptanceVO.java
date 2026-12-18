@@ -2,6 +2,7 @@ package com.summit.dp.workflow.application.chat;
 
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
+import com.summit.dp.shared.vo.ChatInputSchemaVO;
 import com.summit.dp.shared.vo.MessageAttachmentVO;
 import lombok.Builder;
 import lombok.Data;
@@ -31,6 +32,16 @@ public class ChatAcceptanceVO {
      * 逐条与之后视图下发的 {@code userAttachments} 一致。</p>
      */
     private List<MessageAttachmentVO> userAttachments;
+
+    /**
+     * 本轮已被归档的结构化输入 Schema（图片引用已是会话附件标识，带读取 URL）。
+     *
+     * <p>受理时调用的草稿目录会整目录清掉，Schema 里指向 {@code draftImageId} 的预览图随即失效；
+     * 回执带回归档后的 Schema，前端才能在受理当帧把乐观气泡换成会话附件地址，而不必等下一帧。
+     * 与落库的用户消息是同一批，逐条与之后视图下发的 {@code userInputSchemas} 一致。</p>
+     */
+    @Builder.Default
+    private List<ChatInputSchemaVO> userInputSchemas = List.of();
 
     /**
      * 本轮已被用户停止：服务端什么都没落库。

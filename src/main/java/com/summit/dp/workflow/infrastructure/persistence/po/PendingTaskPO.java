@@ -49,6 +49,10 @@ public class PendingTaskPO {
     @TableField(value = "attachments", jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
     private String attachments;
 
+    /** 排队消息的结构化输入 Schema JSON：按 CLOB 存。 */
+    @TableField(value = "input_schemas", jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
+    private String inputSchemas;
+
     @TableField("agent_id")
     private Long agentId;
 

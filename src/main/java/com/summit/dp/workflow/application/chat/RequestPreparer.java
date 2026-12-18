@@ -24,6 +24,7 @@ import com.summit.dp.model.domain.ModelNoFoundException;
 import com.summit.dp.personalization.application.convert.PersonalizationConvert;
 import com.summit.dp.personalization.application.vo.PersonalizationVO;
 import com.summit.dp.personalization.domain.repository.PersonalizationRepository;
+import com.summit.dp.session.application.convert.TranscriptRecordAssembler;
 import com.summit.dp.session.application.convert.UserImageViewAssembler;
 import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
@@ -31,6 +32,8 @@ import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionService;
+import com.summit.dp.session.domain.model.ChatInputSchema;
+import com.summit.dp.session.domain.model.ImageReviewSchema;
 import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionExecutionBinding;
@@ -55,6 +58,7 @@ import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
+import com.summit.dp.workflow.application.chat.schema.formatter.ChatInputSchemaFormatter;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
 import com.summit.dp.workspace.application.convert.WorkspaceConverter;
@@ -122,6 +126,8 @@ public class RequestPreparer {
     private final SessionAttachmentStore sessionAttachments;
     /** 首条消息受理后的模型命名：异步、失败降级，与受理事务无关。 */
     private final SessionAutoNamer sessionAutoNamer;
+    /** 输入 Schema 的统一格式化入口：把代码评论与图片评论翻译成模型文本与有序图片。 */
+    private final ChatInputSchemaFormatter chatInputSchemaFormatter;
 
     /**
      * 解析本轮生效的模型：显式 modelId → 单例设置 {@code user_configs.model_id} → 无则报错。
@@ -226,11 +232,17 @@ public class RequestPreparer {
                 .map(MessageAttachment::id)
                 .filter(id -> id != null && !id.isBlank())
                 .toList();
-        ChatCommand effective = inheritedAttachmentIds.isEmpty()
-                ? command
-                : new ChatCommand(command.input(), command.target(), command.mode(),
-                ChatCommand.Attachments.of(command.draftImageIds(), command.imageUrl(), inheritedAttachmentIds),
-                command.commandId());
+        // 原提问的图片、文档与输入 Schema 一律沿用：已归档的 attachmentId 直接复用，
+        // 不再让客户端搬一次字节，也不会让「换了评论」的重发静默变成另一条提问。
+        List<ChatInputSchema> inheritedSchemas = target.inputSchemas();
+        boolean inheritAttachments = !inheritedAttachmentIds.isEmpty();
+        boolean inheritSchemas = !inheritedSchemas.isEmpty();
+        ChatCommand effective = inheritAttachments || inheritSchemas
+                ? new ChatCommand(command.input(), command.target(), command.mode(),
+                ChatCommand.Attachments.of(command.draftImageIds(), command.imageUrl(),
+                        inheritAttachments ? inheritedAttachmentIds : command.attachmentIds()),
+                inheritedSchemas, command.commandId())
+                : command;
         return resolve(effective, new ResolveSpec(target.baseline(), target.images(), target.resendSnapshot(),
                 ExecutionOverrides.NONE, null));
     }
@@ -248,8 +260,9 @@ public class RequestPreparer {
         boolean hasDocuments = command != null && command.hasDocumentAttachments();
         boolean hasImages = (images != null && !images.isEmpty())
                 || (command != null && (!command.draftImageIds().isEmpty() || !command.imageUrl().isEmpty()));
+        boolean hasSchemas = command != null && !command.inputSchemas().isEmpty();
         throwIf(command == null || ((command.input() == null || command.input().isBlank())
-                && !hasDocuments && !hasImages),
+                && !hasDocuments && !hasImages && !hasSchemas),
                 "聊天内容不能为空");
         // 新消息受理与重发都经过这里，长度校验只此一处。
         chatInputRules.check(command.input());
@@ -339,18 +352,35 @@ public class RequestPreparer {
                 // 用户消息此刻**还没有落库**：调用方先取运行资格，再调 commitUserMessage。
                 new RuntimeContext.ContextPayload(messageList, modelUserMessage, resendSnapshot,
                         new RuntimeContext.ContextPayload.CommitArtifacts(
-                                built.displayEntity(), built.attachments(), draftImageIds(effective)))
+                                built.displayEntity(), built.attachments(), draftImageIds(effective),
+                                built.inputSchemas()))
         );
     }
 
-    /** 本轮要清理的草稿图片标识：过滤空串，避免它们跟着进事务收尾逻辑。 */
+    /**
+     * 本轮要清理的草稿图片标识：请求自带的草稿图，加上输入 Schema 里引用的草稿图。
+     *
+     * <p>评论图在格式化时已归档成会话附件，草稿目录里的原文件不再有用；不把它们算进来，
+     * 残留文件会一直占着本会话的上传张数额度。</p>
+     */
     private static List<String> draftImageIds(ChatCommand command) {
-        if (command.draftImageIds() == null || command.draftImageIds().isEmpty()) {
-            return List.of();
+        List<String> ids = new ArrayList<>(command.draftImageIds());
+        for (ChatInputSchema schema : command.inputSchemas()) {
+            if (schema instanceof ImageReviewSchema review) {
+                collectDraftImageId(ids, review.primaryImage());
+                review.items().forEach(item -> collectDraftImageId(ids, item.cropImage()));
+            }
         }
-        return command.draftImageIds().stream()
+        return ids.stream()
                 .filter(id -> id != null && !id.isBlank())
                 .toList();
+    }
+
+    /** 只收仍指向草稿目录的引用：已归档的引用（重发与排队派发）没有草稿图要清。 */
+    private static void collectDraftImageId(List<String> ids, ImageReviewSchema.ImageRef ref) {
+        if (ref != null && ref.draftImageId() != null) {
+            ids.add(ref.draftImageId());
+        }
     }
 
     /**
@@ -413,7 +443,9 @@ public class RequestPreparer {
         sessionRepository.changeSubmitMode(rootSessionId, context.mode());
 
         transcriptService.appendUser(executionContext.sessionId(), rootSessionId, turnId,
-                context.displayUserMessage(), context.userAttachments());
+                context.displayUserMessage(),
+                new TranscriptRecordAssembler.UserMessagePayload(context.userAttachments(),
+                        context.inputSchemas()));
 
         // 首条消息落库＝草稿转正：改名 + 清 draft_key，与轮次同事务。
         promoteDraftIfNeeded(executionContext.sessionId(), context.displayUserMessage(), context.userAttachments());
@@ -577,7 +609,7 @@ public class RequestPreparer {
                 // 漏掉它这一路回落到「重发但不知道该重发哪条」，报错却是「消息标识不能为空」。
                 new ChatCommand.Target(command.sessionId(), modelId, command.workspaceId(),
                         command.messageId(), agentId),
-                command.submitMode(), command.attachments(),
+                command.submitMode(), command.attachments(), command.inputSchemas(),
                 // 幂等键必须原样带过去：兜底改写档位后仍属于同一次发送，换掉它等于放行重复受理。
                 command.commandId());
     }
@@ -854,11 +886,22 @@ public class RequestPreparer {
             }
         }
 
-        UploadRules.ensureImageCount(modelImages.size());
         ChatDocumentResolver.ResolvedDocuments docs = chatDocumentResolver.resolve(
                 sessionId, chatCommand.input(), documentAttachmentIds);
-        String modelInput = docs.modelText();
-        throwIf((modelInput == null || modelInput.isBlank()) && modelImages.isEmpty(), "聊天内容不能为空");
+        // 输入 Schema 统一在这里格式化：文本与有序图片一次性产出，评论图只归档为会话附件引用。
+        ChatInputSchemaFormatter.FormattedResult formatted = chatInputSchemaFormatter.format(
+                sessionId, docs.modelText(), modelImages.size(), chatInputSchemas(chatCommand));
+        modelImages.addAll(formatted.extraImages());
+
+        // 三类判据都在格式化之后一次过：图片张数、最终正文长度（评论渲染进来后才知道多长）、
+        // 内容非空（Schema 本身就是内容，纯图片评论不算空消息）。
+        UploadRules.ensureImageCount(modelImages.size());
+        if (!chatCommand.inputSchemas().isEmpty()) {
+            chatInputRules.check(formatted.finalModelText());
+        }
+        String modelInput = formatted.finalModelText();
+        throwIf((modelInput == null || modelInput.isBlank()) && modelImages.isEmpty()
+                && formatted.persistedSchemas().isEmpty(), "聊天内容不能为空");
         String displayInput = docs.displayText() == null ? "" : docs.displayText();
         List<MessageAttachment> allAttachments = new ArrayList<>(imageAttachments.size() + docs.attachments().size());
         allAttachments.addAll(imageAttachments);
@@ -870,11 +913,18 @@ public class RequestPreparer {
         UserMessageEntity displayEntity = !displayImages.isEmpty()
                 ? UserMessageEntity.from(displayInput, displayImages)
                 : UserMessageEntity.from(displayInput);
-        return new BuiltUserMessage(modelEntity, displayEntity, List.copyOf(allAttachments));
+        return new BuiltUserMessage(modelEntity, displayEntity, List.copyOf(allAttachments),
+                formatted.persistedSchemas());
+    }
+
+    /** 本轮输入 Schema（非 null）。 */
+    private static List<ChatInputSchema> chatInputSchemas(ChatCommand chatCommand) {
+        return chatCommand.inputSchemas() == null ? List.of() : chatCommand.inputSchemas();
     }
 
     private record BuiltUserMessage(UserMessageEntity modelEntity, UserMessageEntity displayEntity,
-                                    List<MessageAttachment> attachments) {
+                                    List<MessageAttachment> attachments,
+                                    List<ChatInputSchema> inputSchemas) {
     }
 
     /**

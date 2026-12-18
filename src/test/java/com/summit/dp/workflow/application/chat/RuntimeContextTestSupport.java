@@ -4,6 +4,8 @@ import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.workspace.WorkspaceSpec;
+import com.summit.dp.session.domain.model.ChatInputSchema;
+import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
@@ -53,5 +55,22 @@ public final class RuntimeContextTestSupport {
     public static RuntimeContext bare(ExecutionContext identity) {
         return beforeAdmission(identity, null, null, null, List.of(), null, null,
                 AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null, false);
+    }
+
+    /**
+     * 把落库产物（附件与归档态输入 Schema）换成给定的一份。
+     *
+     * <p>供受理回执类用例使用：回执能带什么，取决于上下文里那份待落库产物。</p>
+     */
+    public static RuntimeContext withCommitArtifacts(RuntimeContext context,
+                                                      List<MessageAttachment> userAttachments,
+                                                      List<ChatInputSchema> inputSchemas) {
+        RuntimeContext.ContextPayload payload = context.payload();
+        RuntimeContext.ContextPayload.CommitArtifacts artifacts = payload.commitArtifacts();
+        return new RuntimeContext(context.executionContext(), context.agent(), context.sessionBinding(),
+                context.profile(), new RuntimeContext.ContextPayload(payload.messageList(),
+                payload.pendingUserMessage(), payload.resendSnapshot(),
+                new RuntimeContext.ContextPayload.CommitArtifacts(artifacts.displayUserMessage(),
+                        userAttachments, artifacts.draftImageIds(), inputSchemas)));
     }
 }

@@ -5,9 +5,11 @@ import com.summit.core.agent.Image;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.SystemMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
+import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionMessageType;
+import com.summit.dp.shared.vo.ChatInputSchemaVO;
 import com.summit.dp.shared.vo.MessageAttachmentVO;
 import com.summit.dp.shared.vo.SessionMessageVO;
 import com.summit.dp.toolcall.application.convert.ToolCallConverter;
@@ -53,6 +55,7 @@ public class SessionMessageViewAssembler {
                 builder.text(message == null ? stored.getText() : message.text());
                 builder.imageUrls(UserImageViewAssembler.resolveImageUrls(message));
                 builder.attachments(MessageAttachmentVO.fromList(stored.getAttachments()));
+                builder.inputSchemas(ChatInputSchemaVO.fromList(stored.getInputSchemas(), stored.getSessionId()));
             }
             case SYSTEM -> {
                 SystemMessageEntity message = parse(stored.getText(), SystemMessageEntity.class);
@@ -98,6 +101,18 @@ public class SessionMessageViewAssembler {
             return List.of();
         }
         return stored.getAttachments() == null ? List.of() : stored.getAttachments();
+    }
+
+    /**
+     * USER 行随消息保留的结构化输入 Schema（归档态，引用已带会话附件标识）。
+     *
+     * <p>非 USER 行一律为空列表：Schema 属于用户提问，AI 与工具行没有这份语义。</p>
+     */
+    public List<ChatInputSchema> toUserInputSchemas(SessionMessage stored) {
+        if (stored == null || stored.getType() != SessionMessageType.USER) {
+            return List.of();
+        }
+        return stored.getInputSchemas() == null ? List.of() : stored.getInputSchemas();
     }
 
     /** 解析失败降级：返回 {@code null} 并告警，消息本身不丢。 */

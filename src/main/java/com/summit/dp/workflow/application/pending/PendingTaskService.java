@@ -9,15 +9,18 @@ import com.summit.dp.session.application.port.SessionAttachmentStore.StoredAttac
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore.DraftImageContent;
 import com.summit.dp.session.application.port.SessionDraftImageStore.DraftStoredImage;
+import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
+import com.summit.dp.shared.vo.ChatInputSchemaVO;
 import com.summit.dp.shared.vo.MessageAttachmentVO;
 import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ChatDocumentResolver;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
+import com.summit.dp.workflow.application.chat.schema.SchemaImageArchiver;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.domain.pending.model.PendingTaskStatus;
 import com.summit.dp.workflow.domain.pending.repo.PendingTaskRepository;
@@ -56,6 +59,8 @@ public class PendingTaskService implements PendingInputProbe {
     private final SessionAttachmentStore sessionAttachments;
     /** 会话行：队列项的执行体与工作空间入队时从会话绑定取，不从请求取。 */
     private final SessionRepository sessionRepository;
+    /** 输入 Schema 里的图片引用归档：入队会把草稿目录清理，引用必须先落成会话附件。 */
+    private final SchemaImageArchiver schemaArchiver;
 
     @Autowired
     public PendingTaskService(PendingTaskRepository pendingTasks,
@@ -74,6 +79,8 @@ public class PendingTaskService implements PendingInputProbe {
         this.documentResolver = documentResolver;
         this.sessionAttachments = sessionAttachments;
         this.sessionRepository = sessionRepository;
+        // 归档器只依赖已注入的两个端口，是无状态组合对象：就地构造，不为它拉长构造链。
+        this.schemaArchiver = new SchemaImageArchiver(sessionAttachments, draftImages);
     }
 
     private final Set<Long> claiming = new HashSet<>();
@@ -87,7 +94,7 @@ public class PendingTaskService implements PendingInputProbe {
 
     /**
      * 入队：草稿图片转入会话附件目录、文档附件完成校验后随任务一并落库。
-     * 落库失败时回滚新写入的图片附件，成功后清理已消费草稿目录。
+     * 入队失败时（任务构造或落库）回滚新写入的图片附件与 Schema 归档附件，成功后清理已消费草稿目录。
      */
     public synchronized String enqueue(long sessionId, ChatCommand command) {
         throwIf(command == null, "待发送内容不能为空");
@@ -101,6 +108,11 @@ public class PendingTaskService implements PendingInputProbe {
         List<String> documentIdsAcc = new ArrayList<>();
         splitIncomingAttachmentIds(sessionId, command.attachmentIds(), imageAcc, documentIdsAcc);
 
+        // 图片张数一次判完再落盘：草稿图、已有会话图片与 Schema 图片（主图 + 每条评论裁剪图）
+        // 共用同一份上限；先存后判会让被拒的入队留下一批孤儿附件。
+        UploadRules.ensureImageCount(imageAcc.size() + loadedDrafts.size()
+                + PendingTask.schemaImageCount(command.inputSchemas()));
+
         List<MessageAttachment> newlyStoredImages = new ArrayList<>(loadedDrafts.size());
         for (LoadedDraftImage draft : loadedDrafts) {
             UploadRules.ResolvedAttachmentType type = UploadRules.requireSupportedImage(draft.mime());
@@ -109,7 +121,10 @@ public class PendingTaskService implements PendingInputProbe {
             newlyStoredImages.add(attachment);
             imageAcc.add(attachment);
         }
-        UploadRules.ensureImageCount(imageAcc.size());
+
+        // 输入 Schema 里的草稿图先归档：入队后草稿目录会被整目录清掉，只留草稿标识的 Schema 派发时就读不到图。
+        SchemaImageArchiver.ArchivedSchemas archivedSchemas =
+                schemaArchiver.archiveDraftReferences(sessionId, command.inputSchemas());
 
         ChatDocumentResolver.ResolvedDocuments resolvedDocs;
         try {
@@ -118,6 +133,7 @@ public class PendingTaskService implements PendingInputProbe {
                     : documentResolver.resolve(sessionId, command.input(), documentIdsAcc);
         } catch (RuntimeException failure) {
             deleteImagesQuietly(sessionId, newlyStoredImages);
+            deleteSchemaAttachments(sessionId, archivedSchemas);
             throw failure;
         }
 
@@ -126,16 +142,19 @@ public class PendingTaskService implements PendingInputProbe {
         String displayInput = resolvedDocs.displayText() == null ? "" : resolvedDocs.displayText();
         Long queuedAgentId = sessionRepository.findById(sessionId)
                 .map(Session::getExecutorAgentId).orElse(null);
-        PendingTask task = PendingTask.enqueue(taskId, sessionId, displayInput, allAttachments,
-                queuedAgentId, command.workspaceId(), command.submitMode(),
-                command.commandId(), Instant.now());
+        PendingTask task;
         try {
+            task = PendingTask.enqueue(taskId, sessionId, displayInput, allAttachments,
+                    archivedSchemas.schemas(),
+                    queuedAgentId, command.workspaceId(), command.submitMode(),
+                    command.commandId(), Instant.now());
             pendingTasks.save(task);
         } catch (RuntimeException failure) {
             deleteImagesQuietly(sessionId, newlyStoredImages);
+            deleteSchemaAttachments(sessionId, archivedSchemas);
             throw failure;
         }
-        if (!loadedDrafts.isEmpty()) {
+        if (!loadedDrafts.isEmpty() || archivedSchemas.archivedDrafts()) {
             draftImages.deleteSession(sessionId);
         }
         notifyChanged(sessionId);
@@ -163,6 +182,7 @@ public class PendingTaskService implements PendingInputProbe {
                     task.getInput(),
                     claiming.contains(task.getId()),
                     MessageAttachmentVO.fromList(task.getAttachments()),
+                    ChatInputSchemaVO.fromList(task.getInputSchemas(), sessionId),
                     task.getStatus().name()));
         }
         return new PendingTaskSnapshot(paused != null, paused == null ? null : paused.getFailure(),
@@ -247,8 +267,11 @@ public class PendingTaskService implements PendingInputProbe {
         }
 
         List<MessageAttachment> dedupedImages = deduplicateById(imageAcc);
+        // 输入 Schema 是任务自带的语义内容：图片张数与「内容不能为空」都按同一口径算上它，
+        // 与 PendingTask.enqueue / changeInput 同源，避免清空正文的评论任务被拒。
+        List<ChatInputSchema> schemas = task.getInputSchemas();
         try {
-            UploadRules.ensureImageCount(dedupedImages.size());
+            UploadRules.ensureImageCount(dedupedImages.size() + PendingTask.schemaImageCount(schemas));
             String requestedInput = update.input();
             String nextInput = requestedInput == null ? task.getInput() : requestedInput.trim();
             ChatDocumentResolver.ResolvedDocuments resolvedDocs = docIdsAcc.isEmpty()
@@ -256,7 +279,7 @@ public class PendingTaskService implements PendingInputProbe {
                     : documentResolver.resolve(sessionId, nextInput, List.copyOf(docIdsAcc));
             String cleanInput = resolvedDocs.displayText() == null ? "" : resolvedDocs.displayText();
             List<MessageAttachment> merged = mergeAttachments(dedupedImages, resolvedDocs.attachments());
-            throwIf(cleanInput.isBlank() && merged.isEmpty(), "待发送内容不能为空");
+            PendingTask.requireContentPresent(cleanInput, merged, schemas);
             chatInputRules.check(cleanInput);
 
             Instant now = Instant.now();
@@ -446,6 +469,14 @@ public class PendingTaskService implements PendingInputProbe {
         }
         UploadRules.ensureImageCount(uploads.size());
         return uploads;
+    }
+
+    /** 归档回滚：Schema 里新落盘的附件跟着落库失败一起删。 */
+    private void deleteSchemaAttachments(long sessionId, SchemaImageArchiver.ArchivedSchemas archived) {
+        if (archived == null || archived.storedAttachmentIds().isEmpty()) {
+            return;
+        }
+        sessionAttachments.delete(sessionId, archived.storedAttachmentIds());
     }
 
     private void deleteImagesQuietly(long sessionId, List<MessageAttachment> images) {

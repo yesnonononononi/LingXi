@@ -5,6 +5,7 @@ import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.workspace.WorkspaceSpec;
+import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.turn.domain.model.SubmitMode;
@@ -134,7 +135,7 @@ public record RuntimeContext(
      * 本轮交给模型的东西：历史消息、还没落库的用户消息、重发要复现的上下文规格，以及落库提交所需展示/收尾产物。
      *
      * @param resendSnapshot  重发专用：目标轮次当时的系统提示词与记忆段；普通请求为 {@code null}
-     * @param commitArtifacts 落展示转录用的用户消息（不含模型指令）、文件附件元数据及待清理草稿图片标识
+     * @param commitArtifacts 落展示转录用的用户消息（不含模型指令）、文件附件元数据、待清理草稿图片标识与归档态输入 Schema
      */
     public record ContextPayload(List<Message> messageList, UserMessageEntity pendingUserMessage,
                                  ResendSnapshot resendSnapshot, CommitArtifacts commitArtifacts) {
@@ -142,15 +143,23 @@ public record RuntimeContext(
         /** 事务提交时的展示写入与草稿收尾产物（与模型上下文隔离）。 */
         public record CommitArtifacts(UserMessageEntity displayUserMessage,
                                       List<MessageAttachment> userAttachments,
-                                      List<String> draftImageIds) {
+                                      List<String> draftImageIds,
+                                      List<ChatInputSchema> inputSchemas) {
 
             public CommitArtifacts {
                 userAttachments = userAttachments == null ? List.of() : List.copyOf(userAttachments);
                 draftImageIds = draftImageIds == null ? List.of() : List.copyOf(draftImageIds);
+                inputSchemas = inputSchemas == null ? List.of() : List.copyOf(inputSchemas);
             }
 
             public static CommitArtifacts empty() {
-                return new CommitArtifacts(null, List.of(), List.of());
+                return new CommitArtifacts(null, List.of(), List.of(), List.of());
+            }
+
+            /** 兼容既有三参构造：不带输入 Schema（普通文本消息）。 */
+            public CommitArtifacts(UserMessageEntity displayUserMessage, List<MessageAttachment> userAttachments,
+                                   List<String> draftImageIds) {
+                this(displayUserMessage, userAttachments, draftImageIds, List.of());
             }
         }
 
@@ -177,6 +186,11 @@ public record RuntimeContext(
 
         public List<String> draftImageIds() {
             return commitArtifacts.draftImageIds();
+        }
+
+        /** 本轮已归档的输入 Schema：随展示转录一起落库，前端直接据它渲染。 */
+        public List<ChatInputSchema> inputSchemas() {
+            return commitArtifacts.inputSchemas();
         }
 
         public ContextPayload withResendSnapshot(ResendSnapshot resendSnapshot) {
@@ -274,5 +288,10 @@ public record RuntimeContext(
     /** 本轮引用的草稿图片标识：受理事务提交后要按它清理草稿目录。 */
     public List<String> draftImageIds() {
         return payload.draftImageIds();
+    }
+
+    /** 本轮已归档的输入 Schema：与用户消息同事务落库。 */
+    public List<ChatInputSchema> inputSchemas() {
+        return payload.inputSchemas();
     }
 }

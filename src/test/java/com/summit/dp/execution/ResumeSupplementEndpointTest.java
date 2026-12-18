@@ -1,5 +1,6 @@
 package com.summit.dp.execution;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.workflow.api.controller.ChatController;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
@@ -20,7 +21,7 @@ class ResumeSupplementEndpointTest {
         ChatService chat = mock(ChatService.class);
         ResumeSupplementService supplements = mock(ResumeSupplementService.class);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatController(chat, supplements, null,
-                new ChatInputRules(200_000))).build();
+                new ChatInputRules(200_000), new ObjectMapper())).build();
         when(chat.resume(500L)).thenReturn(Result.success("完成"));
         mvc.perform(post("/a/completion/500/resume")).andExpect(status().isOk());
         verify(chat).resume(500L);

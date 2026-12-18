@@ -176,6 +176,8 @@ public class PendingTaskDispatcher {
                         null, executorAgentId),
                 task.getMode(),
                 ChatCommand.Attachments.of(List.of(), List.of(), attachmentIds),
+                // 入队时已归档的 Schema 原样透传：图片引用带会话附件标识，派发直接复用。
+                task.getInputSchemas(),
                 taskCommandId(task));
     }
 

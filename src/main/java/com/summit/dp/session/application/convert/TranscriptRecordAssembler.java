@@ -7,6 +7,7 @@ import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.ToolMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
+import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.model.SessionMessageType;
@@ -25,14 +26,18 @@ public class TranscriptRecordAssembler {
     private final ObjectMapper json;
 
     public List<SessionMessage> build(Long sessionId, Long turnId, List<? extends Message> source, String responseId) {
-        return build(sessionId, turnId, source, responseId, List.of());
+        return build(sessionId, turnId, source, responseId, UserMessagePayload.empty());
     }
 
-    /** 构造待落库消息行（支持附带用户消息的结构化文件元数据）。 */
+    /**
+     * 构造待落库消息行。
+     *
+     * @param payload 只落 USER 行的结构化载荷（文件附件元数据与输入 Schema）
+     */
     public List<SessionMessage> build(Long sessionId, Long turnId, List<? extends Message> source,
-                                      String responseId, List<MessageAttachment> userAttachments) {
+                                      String responseId, UserMessagePayload payload) {
         List<SessionMessage> records = new ArrayList<>();
-        List<MessageAttachment> normalizedAttachments = userAttachments == null ? List.of() : List.copyOf(userAttachments);
+        UserMessagePayload userPayload = payload == null ? UserMessagePayload.empty() : payload;
         for (Message message : source) {
             SessionMessageType type = toMessageType(message);
             String content;
@@ -43,7 +48,8 @@ public class TranscriptRecordAssembler {
             }
             records.add(SessionMessage.builder().id(IdUtil.getSnowflakeNextId()).sessionId(sessionId)
                     .turnId(turnId).type(type).text(content)
-                    .attachments(type == SessionMessageType.USER ? normalizedAttachments : List.of())
+                    .attachments(type == SessionMessageType.USER ? userPayload.attachments() : List.of())
+                    .inputSchemas(type == SessionMessageType.USER ? userPayload.inputSchemas() : List.of())
                     .createTime(Instant.now())
                     // 身份只挂在 AI 行：一轮里多个工具行共享同一个 responseId，重复值会撞唯一索引。
                     // 幂等本来就以「轮」为单位判定，不需要工具行各存一份。
@@ -57,5 +63,27 @@ public class TranscriptRecordAssembler {
         if (message instanceof AiMessageEntity) return SessionMessageType.AI;
         if (message instanceof ToolMessageEntity) return SessionMessageType.TOOL;
         return SessionMessageType.SYSTEM;
+    }
+
+    /**
+     * 只落 USER 行的结构化载荷：文件附件元数据与结构化输入 Schema。
+     *
+     * <p>两者都只写 USER 行，也都与正文的模型指令解耦 —— 合成一个载荷，落库时不会出现
+     * 「只带了附件、把 Schema 丢了」这类参数漏传。</p>
+     *
+     * @param attachments  用户消息携带的文件附件元数据
+     * @param inputSchemas 用户消息携带的结构化输入 Schema
+     */
+    public record UserMessagePayload(List<MessageAttachment> attachments, List<ChatInputSchema> inputSchemas) {
+
+        public UserMessagePayload {
+            attachments = attachments == null ? List.of() : List.copyOf(attachments);
+            inputSchemas = inputSchemas == null ? List.of() : List.copyOf(inputSchemas);
+        }
+
+        /** 普通用户消息：没有附件也没有 Schema。 */
+        public static UserMessagePayload empty() {
+            return new UserMessagePayload(List.of(), List.of());
+        }
     }
 }

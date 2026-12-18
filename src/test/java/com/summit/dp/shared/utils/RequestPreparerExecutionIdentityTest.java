@@ -10,6 +10,7 @@ import com.summit.dp.personalization.domain.model.Personalization;
 import com.summit.dp.personalization.domain.model.ReplyStylePreset;
 import com.summit.dp.personalization.domain.repository.PersonalizationRepository;
 import com.summit.dp.session.InMemorySessionDraftImageStore;
+import com.summit.dp.session.application.convert.TranscriptRecordAssembler;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.shared.local.LocalInstance;
@@ -225,7 +226,9 @@ class RequestPreparerExecutionIdentityTest {
                 TurnAcceptSnapshot.plain(TurnModelSnapshot.of("deepseek-chat", null, "high")), null, null);
         // 消息归属是**轮次 ID**，不是执行 ID —— 框架执行 ID 不进入消息归属。
         verify(transcriptService).appendUser(SESSION_ID, SESSION_ID, turnId,
-                context.displayUserMessage(), context.userAttachments());
+                context.displayUserMessage(),
+                new TranscriptRecordAssembler.UserMessagePayload(context.userAttachments(),
+                        context.inputSchemas()));
     }
 
     @Test
