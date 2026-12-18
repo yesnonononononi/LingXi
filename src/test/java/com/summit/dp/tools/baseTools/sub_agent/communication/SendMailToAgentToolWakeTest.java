@@ -10,6 +10,7 @@ import com.summit.core.tool.ToolExecution;
 import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.workflow.application.input.CommanderMailWakeService;
 import com.summit.dp.workflow.application.input.InputWakeupService;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.communication.MailWakeMisuseDetector;
@@ -39,8 +40,13 @@ class SendMailToAgentToolWakeTest {
     private final ExecutionRepository executionRepository = mock(ExecutionRepository.class);
     private final ObjectProvider<ExecutionRepository> executionProvider =
             new StaticListableBeanFactory(Map.of("executions", executionRepository)).getBeanProvider(ExecutionRepository.class);
+    /** 成员侧唤醒的两个依赖：按「根会话 × Agent」定位子会话，再取该子会话的未终结执行。 */
+    private final SessionRepository sessionRepository = mock(SessionRepository.class);
+    private final com.summit.dp.execution.domain.repository.ExecutionRepository executionRows =
+            mock(com.summit.dp.execution.domain.repository.ExecutionRepository.class);
     private final SendMailToAgentTool tool = new SendMailToAgentTool(new ObjectMapper(), emailService,
-            new CommanderMailWakeService(executionProvider, resumeCoordinator), mock(MailWakeMisuseDetector.class));
+            new CommanderMailWakeService(executionProvider, resumeCoordinator, sessionRepository, executionRows),
+            mock(MailWakeMisuseDetector.class));
 
     @BeforeEach
     void rootIdentityComesFromItsExecutionSnapshot() {
@@ -109,6 +115,19 @@ class SendMailToAgentToolWakeTest {
                 .args("{\"mailContent\":\"x\"}").build();
         assertFalse(tool.execute(invalid).isSuccess());
         verifyNoInteractions(emailService, resumeCoordinator, executionRepository);
+    }
+
+    @Test
+    void wakeWaiterFailureDoesNotTurnDeliveredMailIntoFailure() {
+        when(sessionRepository.findByRootAndAgent(MAILBOX_SESSION_ID, 7L))
+                .thenThrow(new IllegalStateException("子会话查询失败"));
+
+        ToolExecuteResult result = tool.execute(execution("1234", memberAttributes(), 7L));
+
+        assertTrue(result.isSuccess(), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("delivered"), "邮件已经投出去，唤醒失败不得反报成发信失败");
+        verify(emailService).sendMail(7L, "补充信息", new MailSendContext(MAILBOX_SESSION_ID, 8L, 3L));
+        verifyNoInteractions(resumeCoordinator);
     }
 
     private static Map<String, Object> commanderAttributes() {

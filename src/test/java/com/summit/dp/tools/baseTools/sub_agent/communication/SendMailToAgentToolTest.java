@@ -45,7 +45,7 @@ class SendMailToAgentToolTest {
             commanderMailWakeService, wakeMisuseDetector);
 
     @Test
-    @DisplayName("注册的 JSON Schema 与 SendMailArgument 字段名严格一致，且只有这两个必填项")
+    @DisplayName("注册的 JSON Schema 与 SendMailArgument 字段名严格一致，必填仍是 toAgentId 与 mailContent（wait 可选）")
     void registeredSchemaMatchesArgumentFields() throws Exception {
         ToolDefinition<SendMailToAgentTool> definition =
                 AnnotatedToolTestDefinitions.create(SendMailToAgentTool.class, new SendMailToAgentTool(objectMapper, emailService, mock(CommanderMailWakeService.class), mock(MailWakeMisuseDetector.class)));
@@ -62,12 +62,13 @@ class SendMailToAgentToolTest {
 
         assertEquals(argumentFields, schemaProperties,
                 "Schema 属性名与 SendMailArgument 字段名必须一一对应，否则模型调用必然失败");
-        assertEquals(Set.of("toAgentId", "mailContent"), schemaProperties,
-                "模型只给「发给谁」和「发什么」");
+        assertEquals(Set.of("toAgentId", "mailContent", "wait"), schemaProperties,
+                "模型只给「发给谁」「发什么」与可选的等待开关，等待位本身由服务端从执行上下文取");
 
         Set<String> required = new LinkedHashSet<>();
         schema.get("required").forEach(node -> required.add(node.asText()));
-        assertEquals(schemaProperties, required, "两个字段都必须必填");
+        assertEquals(Set.of("toAgentId", "mailContent"), required,
+                "wait 是可选开关，必填项仍只有这两个");
 
         assertFalse(schema.get("additionalProperties").asBoolean(true),
                 "禁止模型塞入 emailId / senderId / 根执行 ID 等路由字段");

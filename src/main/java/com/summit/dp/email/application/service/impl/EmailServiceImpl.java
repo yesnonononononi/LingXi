@@ -110,6 +110,7 @@ public class EmailServiceImpl implements EmailService {
                 .content(content)
                 .status(EmailMessage.EMStatus.PENDING)
                 .createAt(Instant.now())
+                .awaitReplyExecutionId(context.awaitReplyExecutionId())
                 .build();
         messageRepository.save(message);
         return Result.success(toMessageVO(message));
@@ -253,6 +254,15 @@ public class EmailServiceImpl implements EmailService {
     @Override
     public boolean hasPending(Long workflowExecutionId, Long recipientAgentId) {
         return !pendingItems(workflowExecutionId, recipientAgentId).isEmpty();
+    }
+
+    @Override
+    public boolean isAwaitingReply(Long executionId, Collection<Long> deliveredInRound) {
+        if (executionId == null) {
+            return false;
+        }
+        // 委托仓储：等待判据只有仓储那一条 SQL 实现，应用层不再写第二份。
+        return messageRepository.isAwaitingReply(executionId, deliveredInRound);
     }
 
     @Override

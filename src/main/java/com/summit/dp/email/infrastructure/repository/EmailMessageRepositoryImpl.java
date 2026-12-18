@@ -129,6 +129,14 @@ public class EmailMessageRepositoryImpl extends AbstractRepository<EmailMessage,
     }
 
     @Override
+    public boolean isAwaitingReply(long awaitingExecutionId, Collection<Long> deliveredInRound) {
+        // 本轮已注入清单为空时只在 SQL 里省略那一支，不能在这里提前返回 false：
+        // 那会把正在等回信的执行直接判成「不等待」而提前收尾。
+        return mapper.countUnansweredReplyRequests(awaitingExecutionId, String.valueOf(awaitingExecutionId),
+                deliveredInRound) > 0;
+    }
+
+    @Override
     public int consumePendingByIds(Collection<EmailMessage> messages) {
         if (messages == null || messages.isEmpty()) {
             return 0;
@@ -152,6 +160,7 @@ public class EmailMessageRepositoryImpl extends AbstractRepository<EmailMessage,
                 .status(po.getStatus() == null ? null : EmailMessage.EMStatus.valueOf(po.getStatus()))
                 .createAt(po.getCreateAt())
                 .updateAt(po.getUpdateAt())
+                .awaitReplyExecutionId(po.getAwaitReplyExecutionId())
                 .build();
     }
 
@@ -166,6 +175,7 @@ public class EmailMessageRepositoryImpl extends AbstractRepository<EmailMessage,
                 .status(model.getStatus() == null ? null : model.getStatus().name())
                 .createAt(model.getCreateAt())
                 .updateAt(model.getUpdateAt())
+                .awaitReplyExecutionId(model.getAwaitReplyExecutionId())
                 .build();
     }
 }

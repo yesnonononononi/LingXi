@@ -37,4 +37,6 @@ public class EmailMessagePO {
     private String status;
     private Instant createAt;
     private Instant updateAt;
+    /** 登记「这封消息在等主理人回信」的执行 id（V62 新增列）；null = 普通消息。 */
+    private Long awaitReplyExecutionId;
 }

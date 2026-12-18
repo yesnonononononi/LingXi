@@ -12,6 +12,7 @@ import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.application.input.CommanderMailWakeService;
+import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.dp.workflow.infrastructure.tools.arguments.SendMailArgument;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import lombok.NonNull;
@@ -24,11 +25,14 @@ import java.util.Map;
 /**
  * 发信工具：把一封邮件投递到「本次协作轮次里、收件 Agent 的角色邮箱」。
  *
- * <p>模型只提供 {@code toAgentId} 与 {@code mailContent}。发送者 Agent ID、协作根会话 ID（邮箱业务键）
+ * <p>模型只提供 {@code toAgentId}、{@code mailContent} 与可选的 {@code wait}。发送者 Agent ID、协作根会话 ID（邮箱业务键）
  * 与协作根执行 ID（唤醒目标）由服务端从当前 {@link ToolExecution} 的受控属性解析：根会话 / 根执行在
  * 根执行上回落各自的自身值，在子执行上分别取 {@code ROOT_SESSION_ID} / {@code ROOT_EXECUTION_ID}。
  * 因此模型无法伪造路由字段，也不会出现「发送者 ID 形态不一致」（历史上曾直接强转 Long，
  * 而主/子执行写入的是字符串）。</p>
+ *
+ * <p>{@code wait} 只是语义位，不携带任何路由身份：登记等待的执行 id 取自本次工具执行的 id，
+ * 而「这封邮件是否真的在等回信」要同时满足「子执行 → 绑定主理人」，都由受控上下文判定。</p>
  */
 @Slf4j
 @Component
@@ -47,8 +51,9 @@ import java.util.Map;
         not immediately. There is no reply channel on this call, so sending does not return an answer.
         After a successful send, continue with your own work, or if you have nothing left to do,
         end your turn; never resend the same content because no reply arrived yet.
-        Mail does not start or resume a teammate. If a shared edit requires agreement, work on independent items until agreement arrives; do not assume silence grants permission to overwrite changes.
+        Mail does not start or resume a teammate that has not registered a reply wait. If a shared edit requires agreement, work on independent items until agreement arrives; do not assume silence grants permission to overwrite changes.
         Only mail addressed to the commander may wake the root execution; teammate mail does not notify or wake the commander.
+        Wait for a reply (wait=true): only a teammate's mail addressed to the commander registers a reply wait; passing wait from the commander, or between two teammates, is ignored and the mail is delivered as usual. With a registered wait your execution is suspended for input at the end of this model round instead of completing, and the commander's reply resumes it, with the reply read at the start of your next model round. Do not keep working in this same round on anything that depends on that decision: end your turn instead. The wait is still not a reply channel on this call and never allows resending the same content.
         Intended for code-collaboration hand-offs, not for real-time back-and-forth chat.
         The target agent must belong to your team.
         """,
@@ -59,7 +64,10 @@ import java.util.Map;
                 description = "Agent id from the team roster: a teammate for coordination or supplementary information, or the commander for required decisions or delivery notifications.")),
             @ToolProperty(key = "mailContent", value = @Value(
                 type = ValueType.STRING,
-                description = "The mail body. Write it as a complete, self-contained message; the recipient cannot ask clarifying questions synchronously."))
+                description = "The mail body. Write it as a complete, self-contained message; the recipient cannot ask clarifying questions synchronously.")),
+            @ToolProperty(key = "wait", value = @Value(
+                type = ValueType.BOOLEAN,
+                description = "Set true to wait for the commander's reply: only a teammate's mail addressed to the commander registers the wait. Defaults to false."))
         },
         required = {"toAgentId", "mailContent"},
         additionalProperties = OptionalBoolean.FALSE),
@@ -81,10 +89,18 @@ public class SendMailToAgentTool implements ToolExecutor {
      */
     private final MailWakeMisuseDetector wakeMisuseDetector;
 
+    /**
+     * 传了 {@code wait} 却没登记等待时的回执补充：说明为什么没等，而不是把它当成投递失败。
+     *
+     * <p>主理人发信、队员互传都不构成「等主理人回信」；不适用时退化为普通投递。
+     * 报 err 会让模型怀疑投递失败而重发同一封。</p>
+     */
+    private static final String WAIT_IGNORED_NOTE = " wait was ignored: only a teammate's mail addressed to the commander registers a reply wait.";
+
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         try {
-            // 模型只提供收件人和正文。
+            // 模型只提供收件人、正文与可选的等待开关。
             SendMailArgument argument = ToolArgumentReader.read(toolExecution.getArgs(), SendMailArgument.class);
 
             // 路由身份由受控执行属性确定。
@@ -99,8 +115,21 @@ public class SendMailToAgentTool implements ToolExecutor {
             Long rootExecutionId = requireRootExecutionId(toolExecution);
             Long teamId = ExecutionAttributes.readLong(attributes, ExecutionAttributes.TEAM_ID);
 
-            // 邮件落库后再尝试唤醒，避免恢复时读不到正文。
-            emailService.sendMail(toAgentId, mailContent, new MailSendContext(mailboxSessionId, senderAgentId, teamId));
+            // 等待位只在这里登记：登记失败退化为普通投递，不能把已经投出的邮件反报成发信失败。
+            boolean waitRequested = Boolean.TRUE.equals(argument.getWait());
+            Long awaitReplyExecutionId = null;
+            if (waitRequested) {
+                try {
+                    awaitReplyExecutionId = resolveAwaitReplyExecutionId(toolExecution, toAgentId, rootExecutionId);
+                } catch (RuntimeException e) {
+                    log.warn("登记等待主理人回信失败，本次按普通投递处理: rootExecutionId={}, cause={}",
+                            rootExecutionId, e.toString());
+                }
+            }
+
+            // 邮件落库后再尝试唤醒，避免恢复时读不到正文；等待位与邮件行同一次 INSERT 写入。
+            emailService.sendMail(toAgentId, mailContent,
+                    new MailSendContext(mailboxSessionId, senderAgentId, teamId, awaitReplyExecutionId));
 
             // 仅收件人为主理人时登记根执行唤醒，队员协调不能产生保留唤醒。
             // 唤醒失败只告警：邮件已经投出去了，不能把「唤醒没成功」报成「发信失败」——
@@ -111,13 +140,14 @@ public class SendMailToAgentTool implements ToolExecutor {
                 log.warn("邮件投递后唤醒协作根执行失败: rootExecutionId={}, cause={}",
                         rootExecutionId, e.toString());
             }
+            // 成员侧唤醒与有没有登记等待无关：主理人的回信就是靠它把等待中的成员拉起来。
+            commanderMailWakeService.wakeWaiter(mailboxSessionId, toAgentId);
 
             // 回执必须与工具 description 同口径：讲明「已投递 + 对方下一轮才读到 + 无回复通道 + 别重发」。
             // 模型看不到投递结果，含糊的回执会让它怀疑没发出去而重发同一封
-            String receipt = String.format(
-                    "Mail delivered to agent %d. It will be read at the start of that agent's next model round, if it runs again. Mail does not start or resume a teammate. "
-                            + "This call returns no reply, so continue your own work or end your turn; do not resend the same content.",
-                    toAgentId);
+            String receipt = awaitReplyExecutionId != null
+                    ? waitingReceipt(toAgentId)
+                    : deliveredReceipt(toAgentId, waitRequested);
             // 主理人用邮件叫一个没有在跑的队员时，上面「对方下一轮读到」是假话 —— 追加提醒纠正，
             // 否则模型会以为任务已经安排下去（提示词里的禁令是软约束，这里给运行期反馈）。
             String reminder = wakeMisuseDetector.detect(attributes, toAgentId, mailboxSessionId).orElse(null);
@@ -126,6 +156,57 @@ public class SendMailToAgentTool implements ToolExecutor {
         } catch (Exception e) {
             return ToolExecuteResult.err(e.getMessage());
         }
+    }
+
+    /**
+     * 解析「等待主理人回信」的登记：只有「子执行 → 主理人」的邮件能把本次执行登记成等待者。
+     *
+     * <p>三个前置缺一不可：① 发信执行是子执行（带 {@code ROOT_EXECUTION_ID}）；
+     * ② 收件人是该协作根绑定的主理人；③ 当前执行 id 可解析成数值（等待位落在数值列上）。
+     * 任一不成立返回 {@code null}：回执里说明「未登记等待」，但**不报错** ——
+     * 报错会让模型怀疑投递失败而重发同一封。</p>
+     *
+     * @param toolExecution  当前工具执行（提供受控属性与本次执行 id）
+     * @param toAgentId      收件 Agent id
+     * @param rootExecutionId 协作根执行 id
+     * @return 要写入请求邮件行的等待执行 id；不登记时为 {@code null}
+     */
+    private Long resolveAwaitReplyExecutionId(@NonNull ToolExecution toolExecution, @NonNull Long toAgentId,
+                                              @NonNull Long rootExecutionId) {
+        if (ExecutionAttributes.readLong(toolExecution.getAttributes(), ExecutionAttributes.ROOT_EXECUTION_ID) == null) {
+            return null;
+        }
+        Long commanderAgentId = commanderMailWakeService.commanderAgentId(rootExecutionId);
+        if (!toAgentId.equals(commanderAgentId)) {
+            return null;
+        }
+        return ExecutionIdentity.numericOrNull(toolExecution.getExecutionId());
+    }
+
+    /** 普通投递回执：已投递 + 对方下一轮才读到 + 无回复通道 + 别重发。 */
+    private String deliveredReceipt(Long toAgentId, boolean waitRequested) {
+        String receipt = String.format(
+                "Mail delivered to agent %d. It will be read at the start of that agent's next model round, if it runs again. Mail does not start or resume a teammate. "
+                        + "This call returns no reply, so continue your own work or end your turn; do not resend the same content.",
+                toAgentId);
+        return waitRequested ? receipt + WAIT_IGNORED_NOTE : receipt;
+    }
+
+    /**
+     * 登记了等待回信的回执：本轮结束即挂起、回信到达后恢复。
+     *
+     * <p>末句是运行时约束：{@code wait} 不会立刻中断当前模型轮，要等本轮 {@code onBeforeComplete}
+     * 才挂起，而本工具是 CONCURRENT 的、同一轮里还能继续调工具。不把这句写死，模型会基于猜测
+     * 在同一轮继续推进依赖该决策的改动。</p>
+     */
+    private String waitingReceipt(Long toAgentId) {
+        return String.format(
+                "Mail delivered to agent %d and registered as awaiting that agent's reply. "
+                        + "Your execution is suspended for input at the end of this model round instead of completing; "
+                        + "a mail from that agent resumes it, and the reply is read at the start of your next model round. "
+                        + "This call returns no reply, so do not resend the same content. "
+                        + "不要在同一轮继续基于猜测推进依赖该决策的改动，直接结束本轮。",
+                toAgentId);
     }
 
     private @NonNull Long requireAgentId(@NonNull ToolExecution toolExecution){

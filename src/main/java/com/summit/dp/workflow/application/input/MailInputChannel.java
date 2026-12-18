@@ -4,11 +4,13 @@ import com.summit.core.agent.Execution;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.email.application.vo.EmailMessageVO;
 import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -99,6 +101,28 @@ public class MailInputChannel implements PendingInputChannel<EmailMessageVO> {
         return items.stream()
                 .filter(item -> item.getId() == null || !deliveredInRound.contains(item.getId()))
                 .toList();
+    }
+
+    /**
+     * 等待主理人回信的开放异步依赖：本执行登记的请求邮件还没有被回应。
+     *
+     * <p>这是「等回信」作为邮件通道开放异步依赖的唯一实现点，收尾判定（{@link InputResolver}）
+     * 因此一行不用改。判据本体在 {@link EmailService#isAwaitingReply}：请求邮件的
+     * {@code await_reply_execution_id} 登记了本执行，且尚无回应。</p>
+     *
+     * <p><b>查询异常必须向外抛</b>：取信失败的口径是「让整轮失败」，不能静默当成「没在等」——
+     * 后者会让正在等回信的执行无答复地正常收尾，之后再也没有东西会叫醒它。</p>
+     */
+    @Override
+    public boolean hasOpenAsyncDependency(Execution execution) {
+        Long executionId = ExecutionIdentity.numericOrNull(execution.getId());
+        if (executionId == null) {
+            // 等待位落在数值列上，非数字执行 id 不可能登记过等待（框架缺省时回落 UUID）。
+            return false;
+        }
+        Collection<Long> deliveredInRound = ExecutionAttributes.readLongs(
+                InputAutomationPolicy.attributes(execution), ExecutionAttributes.DELIVERED_MAIL_IDS);
+        return emails.isAwaitingReply(executionId, deliveredInRound);
     }
 
     @Override

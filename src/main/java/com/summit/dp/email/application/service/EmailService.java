@@ -115,6 +115,19 @@ public interface EmailService {
     boolean hasPending(Long workflowExecutionId, Long recipientAgentId);
 
     /**
+     * 该执行是否仍在等主理人的回信。
+     *
+     * <p>等待判据的唯一入口，供邮件输入通道的收尾判定调用：存在一封由本次执行发出、登记了等待
+     * 且尚未被回应的请求邮件即算在等。查询异常<b>向外抛</b> —— 取信失败的口径是让整轮失败，
+     * 静默当成「没在等」会让等待中的执行无答复地正常收尾。</p>
+     *
+     * @param executionId      等待回信的执行 id
+     * @param deliveredInRound 本执行本轮已注入的邮件 id；空集合只省略「本轮已注入」那一支
+     * @return 仍在等回信返回 {@code true}
+     */
+    boolean isAwaitingReply(Long executionId, Collection<Long> deliveredInRound);
+
+    /**
      * 低层受控操作：向已存在的邮箱追加一条 PENDING 消息（校验邮箱存在，避免悬挂消息）。
      */
     Result<EmailMessageVO> addMessage(EmailMessageCommand command);

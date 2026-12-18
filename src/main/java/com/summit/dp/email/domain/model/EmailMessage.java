@@ -23,6 +23,13 @@ public class EmailMessage {
     private final Long emailId;
     private final Long senderId;
     private final String dedupKey;
+    /**
+     * 登记「这封邮件在等主理人回信」的执行 id；null = 普通邮件。
+     *
+     * <p>这是等待态的唯一存储位：非空即表示该执行本轮收尾时要挂起等回信。
+     * 它与邮件行同一次 INSERT 写入，因此不会与投递事实分离。</p>
+     */
+    private final Long awaitReplyExecutionId;
     private String content;
     private EMStatus status;
     private final Instant createAt;
