@@ -108,11 +108,11 @@ const note = computed(() => {
   }
 });
 
-/** 行底色：增删各一档，分隔行用浅边界与弱化前景色区分，未变动行不铺底色。 */
+/** 行底色：增删各一档，分隔行用浅灰线隔开不连贯行号区间，未变动行不铺底色。 */
 const rowClass = (kind: 'context' | 'add' | 'del' | 'separator'): string => {
   if (kind === 'add') return 'bg-lx-diff-add-bg';
   if (kind === 'del') return 'bg-lx-diff-del-bg';
-  if (kind === 'separator') return 'border-y border-lx-border-faint text-lx-muted opacity-70';
+  if (kind === 'separator') return 'border-y border-lx-border bg-lx-canvas-subtle/60 text-lx-faint select-none';
   return '';
 };
 
