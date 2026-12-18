@@ -42,17 +42,16 @@ public class RenderSyntaxPrompt {
               只会变成跳到浏览器的外链，不会打开预览面板。
             - 路径含空格或括号（如 `Program Files (x86)`）可以直接写，界面会把整条目的地按绝对路径认下来，
               不必转义；想写得更保险也可把空格写成 `%20`。
-            - 行号只认结尾的单个数字（`/D:/x/a.ts:34` 的 `:34`）：`#L34`、`:L34`、区间 `:34-40` 都不认，
-              写了会落到错位置。
+            - 行号支持结尾单个数字（`/D:/x/a.ts:34` 或 `/D:/x/a.ts#L34`）以及区间（`/D:/x/a.ts:34-40` 或 `/D:/x/a.ts#L34-L40`）；目录链接以 `/` 结尾（如 `/D:/x/dir/`），点击会在系统文件管理器中打开。
             - 只在你确认过路径与行号时使用，不要凭印象编造；行号要与你引用的代码对得上。
 
             ## 正确样例
 
             下面这段就是发出去的最终形态，照这个写：正文里的链接与图片都是裸的，外面没有任何包裹。
 
-            主流程在 [ScheduledTaskDispatcher](/D:/Code/LingXi/src/main/java/com/summit/dp/workflow/application/scheduled/ScheduledTaskDispatcher.java:21) 里扫表；单轮工具循环在 [ToolListProcessor](/D:/Code/LingXi/src/main/java/com/summit/dp/tools/application/service/ToolListProcessor.java:176) 里收口。
+            主流程在 [ScheduledTaskDispatcher](/D:/x/ScheduledTaskDispatcher.java:21) 里扫表；单轮工具循环在 [ToolListProcessor](/D:/x/ToolListProcessor.java:176) 里收口。
 
-            ![应用图标](/D:/Code/LingXi/frontend/public/favicon.png)
+            ![应用图标](/D:/x/icon.png)
 
             ## 失效情况
 
@@ -60,7 +59,7 @@ public class RenderSyntaxPrompt {
             用户既看不到组件也点不开。下面这条在对话里只会显示成一串死文本，别照着它写：
 
             ```text
-            主流程在 `[ScheduledTaskDispatcher](/D:/Code/LingXi/src/main/java/com/summit/dp/workflow/application/scheduled/ScheduledTaskDispatcher.java:21)` 里扫表
+            主流程在 `[ScheduledTaskDispatcher](/D:/x/ScheduledTaskDispatcher.java:21)` 里扫表
             ```
 
             ## 本地图片
@@ -72,7 +71,7 @@ public class RenderSyntaxPrompt {
             - 支持 png、jpg/jpeg/webp、gif、bmp、ico、svg、avif，单张不超过 16 MB。
             - 路径含空格同样写成 `%20`；反引号或代码块内不生效。
             - 只输出你确认存在、且确实要让用户看到的图片；不要编造路径，也不要用图片代替文字说明。
-            
+
             ## Mermaid 图表
 
             - 用 ```mermaid 围栏书写，正文按 Mermaid 语法（flowchart / sequenceDiagram / classDiagram /
@@ -84,6 +83,71 @@ public class RenderSyntaxPrompt {
 
             - 用带语言标识的围栏（```java、```ts、```vue 等），界面会语法高亮并提供复制按钮。
             - 行内代码用单反引号。
+            - **标题栏、高亮行与 Diff**
+              - 渲染效果：围栏携带 `title` 时显示顶部标题栏（绝对路径标题可直接点击在预览面板打开）；`{1,3-5}` 高亮指定行；`diff` 语言自动按 `+`/`-` 行着色。
+              - 语法示例：
+
+            ````markdown
+            ```ts title="/D:/x/a.ts" {3-5}
+            export function parseLocalFileLink(raw: string) {
+              return raw.trim();
+            }
+            ```
+
+            ```diff
+            - return oldValue;
+            + return newValue;
+            ```
+            ````
+
+            - **终端命令块快捷操作**
+              - 渲染效果：围栏语言为 `bash`、`sh`、`shell`、`zsh`、`powershell`、`pwsh`、`ps1`、`cmd` 或 `bat` 时，工具栏会自动附加「填入终端」与「执行」入口；点击「执行」会先在块内弹出确认条，确认后直接写入右侧本机终端执行。
+              - 语法示例：
+
+            ````markdown
+            ```powershell
+            git status -sb
+            ```
+            ````
+
+            ## 本地路径区间与目录链接
+
+            - 渲染效果：区间链接自动补 `L起始–结束` 徽标并在悬停提示中显示完整区间；目录链接显示文件夹图标，点击后在系统文件管理器中定位该目录。
+            - 语法示例：
+
+            ```markdown
+            区间定位见 [a.ts](/D:/x/a.ts:12-28) 或 [样式定义](/D:/x/style.css#L16-L38)。
+            目录入口见 [目标目录](/D:/x/dir/)。
+            ```
+
+            ## 告警块与任务列表
+
+            - 渲染效果：告警块以左侧细竖线和语义标题区分提示层级（支持 `NOTE`、`TIP`、`IMPORTANT`、`WARNING`、`CAUTION`），不做整块色底；任务列表将行首 `[ ]` / `[x]` 渲染为只读复选框并弱化已完成项。
+            - 语法示例：
+
+            ```markdown
+            > [!NOTE]
+            > 说明补充信息或前提条件。
+
+            > [!WARNING]
+            > 提醒破坏性操作或边界风险。
+
+            - [x] 已完成的步骤
+            - [ ] 待处理的步骤
+            ```
+
+            ## 数学公式
+
+            - 渲染效果：行内 `$...$` 与块级 `$$...$$` 会同步渲染为原生公式排版（常规金额区间如 `$10 至 $20` 会跳过，不会被误判为公式）。
+            - 语法示例：
+
+            ```markdown
+            时间复杂度为 $O(n \log n)$。
+
+            $$
+            \mathrm{Softmax}(z_i) = \frac{e^{z_i}}{\sum_{j=1}^{K} e^{z_j}}
+            $$
+            ```
             """.strip();
 
     /** 返回本段提示词正文；空串表示本次不注入。 */

@@ -43,7 +43,7 @@ test('提示词样例：裸写的链接与图片必须渲染成可点组件', ()
   // 行号随链接一起进到界面上，否则点开只到文件首行
   assert.match(
     html,
-    new RegExp(`${LOCAL_FILE_PATH_ATTR}="D:/Code/LingXi/src/main/java/com/summit/dp/workflow/application/scheduled/ScheduledTaskDispatcher\\.java"`)
+    new RegExp(`${LOCAL_FILE_PATH_ATTR}="D:/x/ScheduledTaskDispatcher\\.java"`)
   );
   assert.match(html, new RegExp(`${LOCAL_FILE_LINE_ATTR}="21"`));
 });
