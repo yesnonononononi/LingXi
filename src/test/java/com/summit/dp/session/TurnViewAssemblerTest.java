@@ -497,21 +497,6 @@ class TurnViewAssemblerTest {
     // ── 构造助手 ──
 
     /** 取首个正文块（每个用例的块列表里最多一块）。 */
-    /**
-     * 循环控制信号（execution_finish）不进呈现面：收尾响应既不展开工具块，
-     * 也按「没有真实工具请求」算作正文（{@code isBody}）。
-     */
-    @Test
-    void executionFinishToolCallProducesNoBlockAndKeepsTextAsBody() {
-        SessionMessage ai = aiRow(0, null, "收尾正文", ToolCallRequest.builder()
-                .id("call_finish").name(ToolSurface.EXECUTION_FINISH).requestIndex(0).arguments("{}").build());
-
-        List<Block> blocks = assembler.assembleBlocks(TURN_ID, List.of(ai), Map.of(), ChatTurnStatus.COMPLETED);
-
-        assertTrue(blocks.stream().noneMatch(block -> block instanceof ToolBlock), "收尾信号不是一次工具调用");
-        assertTrue(textBlock(blocks).isBody(), "收尾响应的文字就是最终正文");
-    }
-
     private static TextBlock textBlock(List<Block> blocks) {
         return (TextBlock) blocks.stream().filter(b -> b instanceof TextBlock).findFirst().orElseThrow();
     }

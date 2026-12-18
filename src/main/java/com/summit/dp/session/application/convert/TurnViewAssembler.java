@@ -143,9 +143,8 @@ public class TurnViewAssembler {
         AiMessageEntity aiMessage = parse(aiRow.getText());
         String responseId = requireResponseId(aiRow.getResponseId());
 
-        // 该 AI 行是否还有真实工具请求 —— 这既是 isBody 判据之一，也决定工具块是否展开。
-        // 归一化只走 ToolSurface：循环控制信号（execution_finish）不算一次工具请求。
-        List<ToolCallRequest> requests = ToolSurface.renderable(aiMessage == null ? null : aiMessage.getToolCalls());
+        // 该 AI 行是否还有工具请求 —— 这既是 isBody 判据之一，也决定工具块是否展开。
+        List<ToolCallRequest> requests = ToolRequests.of(aiMessage);
 
         String thinking = aiMessage == null ? null : aiMessage.getThinking();
         if (thinking != null && !thinking.isBlank()) {

@@ -6,7 +6,6 @@ import com.summit.core.conversation.event.ToolCallStartEvent;
 import com.summit.core.runtime.RuntimeListener;
 import com.summit.core.tool.ToolCallStatus;
 import com.summit.dp.session.application.convert.ToolBlockEventFacts;
-import com.summit.dp.shared.vo.block.ToolSurface;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.application.projection.TurnBroadcastIdentity;
@@ -28,9 +27,6 @@ import org.springframework.stereotype.Component;
  *
  * <p><b>回退保留</b>：重启前落盘的执行元数据没有这两个键（旧检查点），这类执行仍在上报事件。
  * 此时沿用改造前的「执行 ID → 轮次」反查；归属依然拿不到就丢弃，绝不改投别的会话。</p>
- *
- * <p><b>循环控制信号没有块可画</b>：{@code execution_finish} 在 start / end 两侧都按
- * {@code ToolSurface} 跳过，不推一帧空的工具块。</p>
  */
 @Slf4j
 @Component
@@ -47,7 +43,7 @@ public class BlockUpsertRuntimeListener implements RuntimeListener {
 
     @Override
     public void onToolCall(ToolCallStartEvent event) {
-        if (event == null || !ToolSurface.isRenderable(event.getToolName())) {
+        if (event == null) {
             return;
         }
         broadcastToolBlock(new ToolBlockEventFacts(event.getRequestId(), event.getResponseId(),
@@ -63,8 +59,7 @@ public class BlockUpsertRuntimeListener implements RuntimeListener {
      */
     @Override
     public void onToolCallOutput(ToolCallEndEvent event) {
-        if (event == null || event.resultStatus() == ToolCallStatus.PROMISED
-                || !ToolSurface.isRenderable(event.getToolName())) {
+        if (event == null || event.resultStatus() == ToolCallStatus.PROMISED) {
             return;
         }
         broadcastToolBlock(new ToolBlockEventFacts(event.getRequestId(), event.getResponseId(),

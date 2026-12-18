@@ -11,7 +11,6 @@ import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.shared.vo.block.ToolSurface;
 import com.summit.dp.workflow.infrastructure.lifecycle.SubAgentCompleteNotifier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -172,23 +171,6 @@ class SubAgentCompleteNotifierTest {
         verify(emails).sendMailOnce(eq(7L), content.capture(), any(), any());
         assertTrue(content.getValue().endsWith("本次执行未产生最终答复。"));
         assertFalse(content.getValue().contains("我先运行验收"));
-    }
-
-    /** 以执行收尾信号结束的子 Agent 已给出最终答复，通知必须把原文转交。 */
-    @Test
-    void executionFinishRoundForwardsFinalAnswer() {
-        when(provider.getObject()).thenReturn(executions);
-        when(executions.findById("900")).thenReturn(Optional.of(root()));
-        Execution finished = child("1234", ExecutionState.COMPLETED);
-        finished.setAiMessage(AiMessageEntity.builder().text("验收通过")
-                .toolCalls(List.of(ToolCallRequest.builder().id("tool-1").name(ToolSurface.EXECUTION_FINISH).build()))
-                .build());
-
-        new SubAgentCompleteNotifier(provider, emails).notifyCommander(finished);
-
-        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(emails).sendMailOnce(eq(7L), content.capture(), any(), any());
-        assertTrue(content.getValue().endsWith("子 Agent 最终答复（系统转交原文）：\n验收通过"));
     }
 
     @Test

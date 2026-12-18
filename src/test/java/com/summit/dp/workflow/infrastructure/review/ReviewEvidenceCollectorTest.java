@@ -4,7 +4,6 @@ import com.summit.core.agent.Execution;
 import com.summit.core.conversation.api.ToolCallRequest;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
-import com.summit.dp.shared.vo.block.ToolSurface;
 import com.summit.dp.workflow.infrastructure.tools.file.edit.EditDiffer;
 import com.summit.dp.workflow.infrastructure.tools.file.record.DiffResult;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
@@ -21,14 +20,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 审查上下文提炼器验证：独占 {@code execution_finish} 批次作为最终正文，其余 AI 正文进 [过程回放]，
+ * 审查上下文提炼器验证：最后一个无工具请求的 AI 批次作为最终正文，其余 AI 正文进 [过程回放]，
  * 文件改动经 {@link FileRecordManager} 净重放后进 [工作产物]。
  */
 class ReviewEvidenceCollectorTest {
 
     @Test
-    @DisplayName("独占 execution_finish 批次作为 actualOutput，混调其他工具的批次归入过程回放")
-    void splitsExclusiveExecutionFinishAndProcessReplay() {
+    @DisplayName("最后一个无工具请求的批次作为 actualOutput，带工具请求的批次归入过程回放")
+    void splitsFinalAnswerAndProcessReplay() {
         FileRecordManager records = mock(FileRecordManager.class);
         when(records.listRecords("exec-1")).thenReturn(List.of());
         ReviewEvidenceCollector collector = new ReviewEvidenceCollector(records, new EditDiffer());
@@ -42,21 +41,19 @@ class ReviewEvidenceCollectorTest {
                         .toolCalls(List.of(ToolCallRequest.builder().id("c1").name("read_file").build()))
                         .build(),
                 AiMessageEntity.builder()
-                        .text("混调了 edit_file 与 execution_finish，不算独占收尾")
-                        .toolCalls(List.of(
-                                ToolCallRequest.builder().id("c2").name("edit_file").build(),
-                                ToolCallRequest.builder().id("c3").name(ToolSurface.EXECUTION_FINISH).build()))
+                        .text("改了空值校验")
+                        .toolCalls(List.of(ToolCallRequest.builder().id("c2").name("edit_file").build()))
                         .build(),
                 AiMessageEntity.builder()
                         .text("已完成修复并补充空值校验")
-                        .toolCalls(List.of(ToolCallRequest.builder().id("c4").name(ToolSurface.EXECUTION_FINISH).build()))
+                        .toolCalls(List.of())
                         .build()
         ));
 
         ReviewEvidence result = collector.collect(execution);
 
         assertEquals("已完成修复并补充空值校验", result.actualOutput());
-        assertTrue(result.evidenceSummary().contains("[过程回放]\n1. 先检查实现类\n2. 混调了 edit_file 与 execution_finish，不算独占收尾"),
+        assertTrue(result.evidenceSummary().contains("[过程回放]\n1. 先检查实现类\n2. 改了空值校验"),
                 result.evidenceSummary());
         assertFalse(result.evidenceSummary().contains("已完成修复并补充空值校验"),
                 "最终正文不应重复出现在过程回放里: " + result.evidenceSummary());
@@ -93,7 +90,7 @@ class ReviewEvidenceCollectorTest {
         when(execution.getMessages()).thenReturn(List.of(
                 AiMessageEntity.builder()
                         .text("改动完成")
-                        .toolCalls(List.of(ToolCallRequest.builder().id("c1").name(ToolSurface.EXECUTION_FINISH).build()))
+                        .toolCalls(List.of())
                         .build()
         ));
 

@@ -4,7 +4,7 @@ import com.summit.core.agent.Execution;
 import com.summit.core.conversation.api.ToolCallRequest;
 import com.summit.core.conversation.message.*;
 import com.summit.core.runtime.loop.ExecutionRepository;
-import com.summit.dp.shared.vo.block.ToolSurface;
+import com.summit.dp.shared.vo.block.ToolRequests;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecordManager;
 import lombok.RequiredArgsConstructor;
@@ -57,8 +57,7 @@ public class ExecutionContextExtractor {
                     segments.add("【用户】\n" + text);
                 }
             } else if (message instanceof AiMessageEntity ai) {
-                // 循环控制信号（execution_finish）不算一次工具调用，不进摘要也不计数。
-                List<ToolCallRequest> calls = ToolSurface.renderable(ai.getToolCalls());
+                List<ToolCallRequest> calls = ToolRequests.of(ai);
                 if (!calls.isEmpty()) {
                     toolCallCount += calls.size();
                     StringBuilder callSummary = new StringBuilder();
@@ -77,9 +76,6 @@ public class ExecutionContextExtractor {
                     segments.add("【助手】\n" + text);
                 }
             } else if (message instanceof ToolMessageEntity tool) {
-                if (!ToolSurface.isRenderable(tool.getName())) {
-                    continue;
-                }
                 String status = tool.isError() ? "失败" : "成功";
                 String output = clip(tool.getToolOutput(), MAX_TOOL_OUTPUT_CHARS);
                 segments.add("【工具结果 " + tool.getName() + " (" + status + ")】\n" + output);

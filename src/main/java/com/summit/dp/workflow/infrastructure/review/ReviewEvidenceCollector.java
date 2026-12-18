@@ -1,10 +1,9 @@
 package com.summit.dp.workflow.infrastructure.review;
 
 import com.summit.core.agent.Execution;
-import com.summit.core.conversation.api.ToolCallRequest;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.Message;
-import com.summit.dp.shared.vo.block.ToolSurface;
+import com.summit.dp.shared.vo.block.ToolRequests;
 import com.summit.dp.workflow.infrastructure.tools.file.record.DiffResult;
 import com.summit.dp.workflow.infrastructure.tools.file.record.Differ;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
@@ -23,8 +22,9 @@ import java.util.Optional;
  * 审查上下文提炼器：从执行上下文拆分最终交付正文与 {@code [过程回放]}，并结合 {@link FileRecordManager}
  * 汇总本轮文件净改动为 {@code [工作产物]}。
  *
- * <p><b>正文拆分口径</b>：遍历本轮所有 AI 正文，取最后一次独占调用 {@code execution_finish} 批次的正文作为
- * {@code actual_output}；其余非空 AI 正文按序进入 {@code [过程回放]}，帮裁判补齐中间分析与结论。</p>
+ * <p><b>正文拆分口径</b>：遍历本轮所有 AI 正文，取最后一次「无工具请求」批次的正文作为
+ * {@code actual_output}（模型以纯文本答复即结束本轮）；其余非空 AI 正文按序进入 {@code [过程回放]}，
+ * 帮裁判补齐中间分析与结论。</p>
  *
  * <p><b>工作产物口径</b>：直接复用 {@link FileRecordManager} 的文件改动记录，按分段重放基线计算每个文件的
  * 净增删行数（{@code +plusLines -minusLines}），与前端改动清单保持同一数据源。</p>
@@ -57,8 +57,7 @@ public class ReviewEvidenceCollector {
     /**
      * 过滤执行上下文中的所有 AI 正文：
      * <ul>
-     *   <li>优先取最后一个独占调用 {@code execution_finish} 批次作为 {@code actualOutput}；</li>
-     *   <li>若无此类批次（例如纯文本收尾），回退到最后一个无真实工具调用的 AI 批次；</li>
+     *   <li>取最后一个无工具请求的 AI 批次作为 {@code actualOutput}；</li>
      *   <li>其余非空 AI 正文按时间顺序进入 {@code processReplay}。</li>
      * </ul>
      */
@@ -74,7 +73,7 @@ public class ReviewEvidenceCollector {
         }
         if (aiMessages.isEmpty()) {
             AiMessageEntity fallback = execution.getAiMessage();
-            if (fallback != null && ToolSurface.renderable(fallback.getToolCalls()).isEmpty()) {
+            if (fallback != null && ToolRequests.of(fallback).isEmpty()) {
                 return new AiTextSplit(blankToNull(fallback.text()), List.of());
             }
             return new AiTextSplit(null, List.of());
@@ -97,36 +96,11 @@ public class ReviewEvidenceCollector {
 
     private static int findFinalOutputIndex(List<AiMessageEntity> aiMessages) {
         for (int i = aiMessages.size() - 1; i >= 0; i--) {
-            if (isExclusiveExecutionFinish(aiMessages.get(i))) {
-                return i;
-            }
-        }
-        for (int i = aiMessages.size() - 1; i >= 0; i--) {
-            if (ToolSurface.renderable(aiMessages.get(i).getToolCalls()).isEmpty()) {
+            if (ToolRequests.of(aiMessages.get(i)).isEmpty()) {
                 return i;
             }
         }
         return -1;
-    }
-
-    /** 独占调用了 {@code execution_finish}：工具列表非空、至少含一次 {@code execution_finish} 且不含其他工具。 */
-    private static boolean isExclusiveExecutionFinish(AiMessageEntity ai) {
-        List<ToolCallRequest> toolCalls = ai.getToolCalls();
-        if (toolCalls == null || toolCalls.isEmpty()) {
-            return false;
-        }
-        boolean hasFinish = false;
-        for (ToolCallRequest call : toolCalls) {
-            if (call == null) {
-                continue;
-            }
-            if (ToolSurface.EXECUTION_FINISH.equals(call.name())) {
-                hasFinish = true;
-            } else {
-                return false;
-            }
-        }
-        return hasFinish;
     }
 
     /** 从 {@link FileRecordManager} 读取本轮文件改动记录，按文件汇总净增删行数。 */
