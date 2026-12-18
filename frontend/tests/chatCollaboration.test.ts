@@ -33,7 +33,6 @@ interface SessionRow {
   id: string;
   teamId: string | null;
   executorAgentId: string | null;
-  permissionMode: string;
   submitMode: string;
 }
 
@@ -51,7 +50,7 @@ interface CollaborationApi {
 
 interface WriteCall {
   sessionId: string | number;
-  binding: {teamId: string | null; executorAgentId: string | null; permissionMode: string};
+  binding: {teamId: string | null; executorAgentId: string | null};
 }
 
 interface Fixture {
@@ -77,7 +76,6 @@ function fixture(config: FixtureConfig = {}): Fixture {
     id: '1001',
     teamId: '7',
     executorAgentId: null,
-    permissionMode: 'APPROVAL_REQUIRED',
     submitMode: 'AUTO',
   });
   const updateExecutionBinding = config.updateExecutionBinding ?? (async (sessionId, binding) => {
@@ -125,7 +123,6 @@ function fixture(config: FixtureConfig = {}): Fixture {
         ...current,
         teamId: vo.teamId ?? null,
         executorAgentId: vo.executorAgentId ?? null,
-        permissionMode: vo.permissionMode,
         submitMode: (vo as unknown as {submitMode?: string}).submitMode ?? current.submitMode,
       };
     },
@@ -150,7 +147,7 @@ test('选团队：一笔整写（团队覆盖、单 Agent 清空），徽标态�
   assert.equal(ok, true);
   assert.deepEqual(writes, [{
     sessionId: '1001',
-    binding: {teamId: '8', executorAgentId: null, permissionMode: 'APPROVAL_REQUIRED'},
+    binding: {teamId: '8', executorAgentId: null},
   }]);
   assert.equal(api.selectedTeamId.value, '8');
   assert.equal(session.value?.teamId, '8');
@@ -164,7 +161,7 @@ test('选单 Agent：同一笔整写里清空团队，两维不并存', async ()
 
   assert.deepEqual(writes, [{
     sessionId: '1001',
-    binding: {teamId: null, executorAgentId: '9', permissionMode: 'APPROVAL_REQUIRED'},
+    binding: {teamId: null, executorAgentId: '9'},
   }]);
   assert.equal(api.selectedAgentId.value, '9');
   assert.equal(api.selectedTeamId.value, null);
@@ -178,7 +175,7 @@ test('退出团队：显式写 null，不残留旧绑定', async () => {
 
   assert.deepEqual(writes, [{
     sessionId: '1001',
-    binding: {teamId: null, executorAgentId: null, permissionMode: 'APPROVAL_REQUIRED'},
+    binding: {teamId: null, executorAgentId: null},
   }]);
   assert.equal(api.selectedTeamId.value, null);
 });
@@ -220,7 +217,7 @@ test('新建团队：收起弹窗并走同一条写路径', async () => {
   assert.equal(api.isTeamModalOpen.value, false);
   assert.deepEqual(writes, [{
     sessionId: '1001',
-    binding: {teamId: '9', executorAgentId: null, permissionMode: 'APPROVAL_REQUIRED'},
+    binding: {teamId: '9', executorAgentId: null},
   }]);
   assert.equal(api.selectedTeamId.value, '9');
 });

@@ -1,13 +1,12 @@
 import http from './interceptor';
 import type {Result} from './types';
-import type {SessionBootstrapVO, SessionMessagePageVO, SessionTreeVO, SessionVO, SideChatVO, SubmitMode, AgentPermissionMode} from '../types/chat';
+import type {SessionBootstrapVO, SessionMessagePageVO, SessionTreeVO, SessionVO, SideChatVO, SubmitMode} from '../types/chat';
 import {toServerId} from '../utils/ids';
 
-/** 执行绑定的整笔覆盖入参（三字段各一维，null = 清空该维）。 */
+/** 执行绑定的整笔覆盖入参（两字段各一维，null = 清空该维）。 */
 export interface ExecutionBindingRequest {
   teamId?: number | string | null;
   executorAgentId?: number | string | null;
-  permissionMode?: AgentPermissionMode | string | null;
 }
 
 /** 标识空值归一：空串/null 一律 null（「清空该维」的下发形态）。 */
@@ -90,10 +89,10 @@ export class SessionAPI {
   }
 
   /**
-   * 整笔覆盖会话的执行绑定（协作团队 / 单 Agent 执行体 / 权限档位）。
+   * 整笔覆盖会话的执行绑定（协作团队 / 单 Agent 执行体）。
    *
-   * <p>对应后端 {@code PUT /session/{id}/execution-binding}。三个字段同生同灭：
-   * 空值即清空该维，所以三个键一律要发（缺键与发 null 在语义上不对等）。
+   * <p>对应后端 {@code PUT /session/{id}/execution-binding}。两个字段同生同灭：
+   * 空值即清空该维，所以两个键一律要发（缺键与发 null 在语义上不对等）。
    * 本轮执行未结束时后端拒绝（非成功码），调用方按 {@code classifyResult} 判。</p>
    *
    * <p>雪花 id 按字符串下发：过 JSON 数字会被抹掉精度。</p>
@@ -105,7 +104,6 @@ export class SessionAPI {
     return http.put<any, Result<SessionVO>>(`/session/${encodeURIComponent(String(id))}/execution-binding`, {
       teamId: toIdOrNull(binding.teamId),
       executorAgentId: toIdOrNull(binding.executorAgentId),
-      permissionMode: binding.permissionMode ?? null,
     });
   }
 

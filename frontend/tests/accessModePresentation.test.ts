@@ -19,6 +19,7 @@ import {
   isAccessModeMismatch,
   isTerminalOutsideAccessControl,
   resolveAccessBadgeKey,
+  resolveAccessImpactKey,
   resolveAccessMenuDescKey,
   resolveAccessPreset,
   resolveAccessTipKey,
@@ -85,6 +86,21 @@ test('组合出来的键在两个语种里都必须真实存在', () => {
   }
 });
 
+test('安全中心「实际效果」的文案键按「档位 + 环境」组合，两个语种里都必须真实存在', () => {
+  const keys = new Set<string>();
+  for (const mode of ['APPROVAL_REQUIRED', 'DELEGATED_APPROVAL', 'FULL_ACCESS']) {
+    for (const state of ['ON', 'OFF'] as const) {
+      keys.add(resolveAccessImpactKey(mode, state).split('.').pop() as string);
+    }
+  }
+  // 金丝雀：先证明扫描器能命中，否则下面的「都在」可能假绿
+  assert.match(messagesSource, /impactFullSandbox:/, '金丝雀：messages.ts 未读到实际效果文案');
+  for (const key of keys) {
+    const hits = messagesSource.match(new RegExp(`\\b${key}:`, 'g')) ?? [];
+    assert.equal(hits.length, 2, `文案键 ${key} 应在 zh-CN 与 en-US 里各出现一次，实际 ${hits.length} 次`);
+  }
+});
+
 test('「文件规则只约束文件工具」必须写在安全中心提示里', () => {
   // 规则消费者已从沙箱策略改为工具层 FileSecurityPolicy，两个执行环境都生效；
   // 终端命令不吃这张表，提示里必须写明，别再回到「只在沙箱生效」的说法。
@@ -134,10 +150,10 @@ test('完全访问行不挂额外提示图标', () => {
 });
 
 test('安全中心与输入区消费同一份真源，不得各自硬编码档位判断', () => {
-  // 档位是会话级执行绑定，设置页不再提供「默认档位」控件：安全中心只留沙箱开关
+  // 审批档位是全局设置：安全中心与输入区各有一个入口，读写的都是 userConfigStore 同一处
   assert.match(settingsSource, /resolveSandboxState\(/, '安全中心的执行环境未走展示真源');
-  assert.doesNotMatch(settingsSource, /permissionMode/, '设置页不得再出现权限档位控件');
-  assert.doesNotMatch(tabSource, /security-permission-mode/, '安全中心不得保留权限档位下拉');
+  assert.match(settingsSource, /resolveAccessImpactKey\(/, '安全中心的实际效果说明必须走展示真源');
+  assert.match(tabSource, /security-permission-mode/, '安全中心必须提供全局档位下拉');
   assert.match(inputSource, /resolveAccessBadgeKey\(/, '输入区徽标未使用组合标签键');
   assert.doesNotMatch(settingsSource, /=== 'READ_ONLY_REVIEW'/, '档位判断应集中在 accessModePresentation');
   assert.doesNotMatch(inputSource, /=== 'READ_ONLY_REVIEW'/, '档位判断应集中在 accessModePresentation');
@@ -145,7 +161,7 @@ test('安全中心与输入区消费同一份真源，不得各自硬编码档�
 });
 
 /**
- * 档位切换必须端到端接通：声明事件 → 真的发出 → ChatView 绑定 → 落到会话的 permission_mode。
+ * 档位切换必须端到端接通：声明事件 → 真的发出 → ChatView 绑定 → 落到全局设置 permissionMode。
  *
  * <p>历史缺陷是「发出去却无人监听」的死事件（`updateMode` 的翻版），因此这条用例改成
  * 链路正对照：任何一环断掉都必须变红，同时禁止回到「只改本地状态」的假切换。</p>
@@ -156,7 +172,7 @@ test('输入区档位切换必须端到端接通，不得再出现死事件', ()
   assert.match(inputSource, /@select="handleSelectAccessMode"/, '权限上拉框的选中必须接到处理器上');
   assert.match(viewSource, /@updateAccessMode="handleUpdateAccessMode"/, 'ChatView 必须绑定档位处理函数');
   assert.match(viewSource, /handleUpdateAccessMode,/, 'ChatView 必须从 useChatView 取到该处理函数');
-  assert.match(viewModelSource, /saveBinding\(\{permissionMode/, '切档必须写会话执行绑定，不得只改本地状态');
-  assert.doesNotMatch(viewModelSource, /userConfig\.patch\('permissionMode'/, '全局设置里已无默认档位，不得再写它');
+  assert.match(viewModelSource, /userConfig\.patch\('permissionMode'/, '切档必须写全局设置（审批档位不再按会话保存）');
+  assert.doesNotMatch(viewModelSource, /saveBinding\(\{permissionMode/, '档位不是会话绑定的维度，不得再走执行绑定接口');
   assert.doesNotMatch(workspaceSource, /handleUpdateAccessMode/, '档位切换不属于工作空间模块');
 });

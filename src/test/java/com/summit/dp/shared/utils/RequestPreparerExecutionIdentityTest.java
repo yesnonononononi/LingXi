@@ -149,7 +149,7 @@ class RequestPreparerExecutionIdentityTest {
 
     @Test
     void readOnlyReviewModeStripsTerminalAndEditTools() {
-        // 只读意图（计划模式）才是 READ_ONLY_REVIEW 的来源：会话里配的档位不会被它改写。
+        // 只读意图（计划模式）才是 READ_ONLY_REVIEW 的来源：全局配的档位不会被它改写。
         when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
                 .workspaceType(WorkspaceType.LOCAL).teamSize(10).build()));
         RuntimeContext context = preparer.prepare(new ChatCommand("你好", SESSION_ID, MODEL_ID, null, null,
@@ -167,9 +167,10 @@ class RequestPreparerExecutionIdentityTest {
         WorkspaceVO workspace = WorkspaceVO.builder().id(9L).name("project").hostDir("/project").workDir("/project").build();
         when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
                 .workspaceType(WorkspaceType.SAND_BOX)
+                .permissionMode(AgentPermissionMode.FULL_ACCESS)
                 .teamSize(10).build()));
         when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(SessionVO.builder().id(SESSION_ID)
-                .workspaceId(9L).permissionMode(AgentPermissionMode.FULL_ACCESS.name()).build()));
+                .workspaceId(9L).build()));
         when(workspaceService.findById(9L)).thenReturn(Result.success(workspace));
         when(workspaceConverter.resolveType()).thenReturn(WorkspaceType.SAND_BOX);
         RuntimeContext context = preparer.prepare(command());

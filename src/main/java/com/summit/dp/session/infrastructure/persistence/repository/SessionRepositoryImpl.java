@@ -8,14 +8,12 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.summit.ddd.infrastructure.repository.AbstractRepository;
 import com.summit.dp.session.domain.model.Session;
-import com.summit.dp.session.domain.model.SessionExecutionBinding;
 import com.summit.dp.session.domain.model.SessionSource;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionMapper;
 import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -338,30 +336,21 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     }
 
     /**
-     * 存量回填：两条带列谓词的批量 {@code UPDATE}，一列一条，空列才写。
+     * 存量回填：一条带列谓词的批量 {@code UPDATE}，只填 {@code executor_agent_id} 的空列。
      *
      * <p>谓词写在 SQL 里而不是先读后写：「读出来判一遍再回写」在多次会话上有竞态，
-     * 而且把「要不要写这一行」的判定摊到了内存循环里。命中多行只要两条语句。</p>
+     * 而且把「要不要写这一行」的判定摊到了内存循环里。命中多行也只要一条语句。</p>
      */
     @Override
     @Transactional
-    public void backfillExecutionBinding(SessionExecutionBinding legacy) {
-        if (legacy == null) {
+    public void backfillExecutorAgent(Long legacyAgentId) {
+        if (legacyAgentId == null) {
             return;
         }
-        if (legacy.executorAgentId() != null) {
-            sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
-                    .isNull(SessionPO::getExecutorAgentId)
-                    .set(SessionPO::getExecutorAgentId, legacy.executorAgentId())
-                    .setSql("version = version + 1"));
-        }
-        // 列已 NOT NULL：这里只认「还是列默认档」，写成 IS NULL 会一条也命中不了。
-        if (legacy.permissionMode() != AgentPermissionMode.DEFAULT) {
-            sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
-                    .eq(SessionPO::getPermissionMode, AgentPermissionMode.DEFAULT.name())
-                    .set(SessionPO::getPermissionMode, legacy.permissionMode().name())
-                    .setSql("version = version + 1"));
-        }
+        sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
+                .isNull(SessionPO::getExecutorAgentId)
+                .set(SessionPO::getExecutorAgentId, legacyAgentId)
+                .setSql("version = version + 1"));
     }
 
     /** 只改 {@code submit_mode} 一列：条件只有主键，不拿版本号卡受理。 */
@@ -398,8 +387,6 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .agentId(session.getAgentId())
                 .teamId(session.getTeamId())
                 .executorAgentId(session.getExecutorAgentId())
-                .permissionMode((session.getPermissionMode() == null
-                        ? AgentPermissionMode.DEFAULT : session.getPermissionMode()).name())
                 .submitMode((session.getSubmitMode() == null ? SubmitMode.AUTO : session.getSubmitMode()).name())
                 .source((session.getSource() == null ? SessionSource.USER : session.getSource()).name())
                 .scheduledTaskId(session.getScheduledTaskId())
@@ -425,9 +412,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .rootSessionId(po.getRootSessionId())
                 .agentId(po.getAgentId())
                 .teamId(po.getTeamId())
-                // 缺省按列默认值解释：历史行与旧代码写出的行没有这两列时不能当「无档位」。
                 .executorAgentId(po.getExecutorAgentId())
-                .permissionMode(AgentPermissionMode.parse(po.getPermissionMode()))
                 .submitMode(SubmitMode.parse(po.getSubmitMode()))
                 .source(SessionSource.from(po.getSource()))
                 .scheduledTaskId(po.getScheduledTaskId())

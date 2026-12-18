@@ -14,7 +14,6 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.persistence.MyBatisTypeHandlers;
 import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -75,34 +74,31 @@ class SessionExecutionBindingGuardTest {
     }
 
     @Test
-    @DisplayName("本轮执行未结束：改三字段被判拒，库里仍是原值")
+    @DisplayName("本轮执行未结束：改两维被判拒，库里仍是原值")
     void rejectsRebindWhileExecutionIsUnfinished() {
         doThrow(new ClientException("本轮执行尚未结束，请先结束这一轮再更改执行设置"))
                 .when(guard).requireNoUnfinishedExecution(anyList(), anyString());
         Session session = repository.findById(SESSION_ID).orElseThrow();
 
         assertThrows(ClientException.class, () -> aggregate.rebindExecutionBinding(session,
-                new SessionExecutionBinding(TEAM_ID, AGENT_ID, AgentPermissionMode.FULL_ACCESS)));
+                new SessionExecutionBinding(TEAM_ID, AGENT_ID)));
 
         SessionPO stored = mapper.selectById(SESSION_ID);
         assertNull(stored.getTeamId(), "被拒时不得改动原绑定");
         assertNull(stored.getExecutorAgentId());
-        assertEquals(AgentPermissionMode.APPROVAL_REQUIRED.name(), stored.getPermissionMode());
     }
 
     @Test
-    @DisplayName("闸门放行：三字段整笔写入并落库")
+    @DisplayName("闸门放行：两维整笔写入并落库")
     void writesBindingWhenGuardAllows() {
         Session session = repository.findById(SESSION_ID).orElseThrow();
 
-        aggregate.rebindExecutionBinding(session,
-                new SessionExecutionBinding(TEAM_ID, AGENT_ID, AgentPermissionMode.DELEGATED_APPROVAL));
+        aggregate.rebindExecutionBinding(session, new SessionExecutionBinding(TEAM_ID, AGENT_ID));
 
         verify(guard).requireNoUnfinishedExecution(eq(List.of(SESSION_ID)), anyString());
         SessionPO stored = mapper.selectById(SESSION_ID);
         assertEquals(Long.valueOf(TEAM_ID), stored.getTeamId());
         assertEquals(Long.valueOf(AGENT_ID), stored.getExecutorAgentId());
-        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL.name(), stored.getPermissionMode());
     }
 
     @Test
@@ -119,16 +115,14 @@ class SessionExecutionBindingGuardTest {
     @DisplayName("清空单 Agent：库里真的变 NULL（非空更新策略会让清空静默失效）")
     void clearingExecutorAgentLandsNullInDatabase() {
         Session session = repository.findById(SESSION_ID).orElseThrow();
-        aggregate.rebindExecutionBinding(session,
-                new SessionExecutionBinding(TEAM_ID, AGENT_ID, AgentPermissionMode.DELEGATED_APPROVAL));
+        aggregate.rebindExecutionBinding(session, new SessionExecutionBinding(TEAM_ID, AGENT_ID));
 
         Session bound = repository.findById(SESSION_ID).orElseThrow();
-        aggregate.rebindExecutionBinding(bound, new SessionExecutionBinding(null, null, AgentPermissionMode.DEFAULT));
+        aggregate.rebindExecutionBinding(bound, SessionExecutionBinding.empty());
 
         SessionPO cleared = mapper.selectById(SESSION_ID);
         assertNull(cleared.getTeamId(), "解绑团队必须真的写回 NULL");
         assertNull(cleared.getExecutorAgentId(), "清空单 Agent 必须真的写回 NULL");
-        assertEquals(AgentPermissionMode.APPROVAL_REQUIRED.name(), cleared.getPermissionMode());
     }
 
     @Test
@@ -145,28 +139,17 @@ class SessionExecutionBindingGuardTest {
     }
 
     @Test
-    @DisplayName("V61 列默认值：新行不写绑定即落在默认档位与默认意图")
+    @DisplayName("列默认值：新行不写绑定即落在默认发送意图，无 Agent 存 NULL")
     void newRowFallsBackToColumnDefaults() {
         long freshId = 11L;
         insertBareSession(freshId);
 
         SessionPO stored = mapper.selectById(freshId);
         assertNull(stored.getExecutorAgentId(), "无 Agent 会话合法的存法是 NULL");
-        assertEquals(AgentPermissionMode.DEFAULT.name(), stored.getPermissionMode());
         assertEquals(SubmitMode.AUTO.name(), stored.getSubmitMode());
     }
 
-    @Test
-    @DisplayName("领域校验：只读审阅不可作为会话档位写入")
-    void nonSelectableModeIsRejectedByDomain() {
-        Session session = repository.findById(SESSION_ID).orElseThrow();
-
-        assertThrows(ClientException.class, () -> session.changeExecutionBinding(
-                new SessionExecutionBinding(null, null, AgentPermissionMode.READ_ONLY_REVIEW)));
-        assertEquals(AgentPermissionMode.DEFAULT, session.getPermissionMode(), "被拒时不得改动已存档位");
-    }
-
-    /** 只写必填列（权限档位与发送意图留给列默认值）：模拟 V61 补列后的存量行。 */
+    /** 只写必填列（发送意图留给列默认值）：模拟旧库补列后的存量行。 */
     private void insertBareSession(long id) {
         Instant createdAt = Instant.parse("2026-10-01T00:00:00Z");
         mapper.insert(SessionPO.builder().id(id).name("执行绑定测试").rootSessionId(0L)

@@ -53,7 +53,7 @@ const props = defineProps<{
   teams: TeamVO[];
   selectedTeamId?: string | number | null;
   /**
-   * 执行绑定（团队 / 单 Agent / 权限档位）已锁定：当前会话正在执行或提交在途。
+   * 执行绑定（团队 / 单 Agent）已锁定：当前会话正在执行或提交在途。
    *
    * <p>判据在宿主，与后端闸门同口径（`CREATED`/`RUNNING`/`SUSPENDED` 全拦）；
    * 菜单只负责禁用并说明原因 —— 注定被拒的请求不必真发出去。</p>

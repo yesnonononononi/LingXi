@@ -145,17 +145,6 @@ public enum AgentPermissionMode {
     }
 
     /**
-     * 归一到会话可选档位：只读审阅是只读意图执行时的收口结果，不是一个可以落到会话上的配置，
-     * 因此复制/固化到会话列时遇到它一律取默认档。
-     *
-     * @param mode 来源档位；{@code null} 也取默认档
-     * @return 目标档位：可选则原样保留，否则默认档
-     */
-    public static AgentPermissionMode selectableOrDefault(AgentPermissionMode mode) {
-        return mode != null && mode.isVisibleInSessionMenu() ? mode : DEFAULT;
-    }
-
-    /**
      * 根据只读意图解析本次执行真正生效的总权限档位：只读意图一律收口为
      * {@link #READ_ONLY_REVIEW}，否则沿用用户配置档位。
      *

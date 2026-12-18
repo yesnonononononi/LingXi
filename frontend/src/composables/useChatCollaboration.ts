@@ -41,7 +41,7 @@ export function useChatCollaboration(options: ChatCollaborationOptions) {
   const selectedTeamId = computed<string | number | null>(() => binding.display('teamId'));
   /** 本会话的单 Agent 执行体（同一个写接口的第二个维度）。 */
   const selectedAgentId = computed<string | number | null>(() => binding.display('executorAgentId'));
-  /** 单一锁定判据：团队、单 Agent、权限档位与三种模式的控件全部读它。 */
+  /** 单一锁定判据：团队、单 Agent 与三种模式的控件全部读它（审批档位是全局设置，不上锁）。 */
   const bindingLocked = computed<boolean>(() => options.bindingLocked());
   const isTeamModalOpen = ref(false);
 

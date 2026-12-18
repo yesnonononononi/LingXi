@@ -84,7 +84,7 @@ test('选中 Agent：19 位雪花 id 保持字符串，不被 Number() 改号，
     'id 必须保持十进制字符串：转 number 会变成另一个不存在的 Agent；团队与单 Agent 互斥');
 });
 
-test('执行绑定写接口落到 PUT /session/{id}/execution-binding，三个维度齐全', async (t) => {
+test('执行绑定写接口落到 PUT /session/{id}/execution-binding，两个维度齐全', async (t) => {
   setActivePinia(createPinia());
   const requests: { url?: string; method?: string; data: unknown }[] = [];
   const previous = http.defaults.adapter;
@@ -95,11 +95,11 @@ test('执行绑定写接口落到 PUT /session/{id}/execution-binding，三个�
   t.after(() => { http.defaults.adapter = previous; });
 
   const id = '2133756539641675777';
-  await SessionAPI.updateExecutionBinding('1001', {teamId: null, executorAgentId: id, permissionMode: 'FULL_ACCESS'});
+  await SessionAPI.updateExecutionBinding('1001', {teamId: null, executorAgentId: id});
 
   assert.deepEqual(requests, [{
     url: '/session/1001/execution-binding',
     method: 'put',
-    data: {teamId: null, executorAgentId: id, permissionMode: 'FULL_ACCESS'},
-  }], '三键必须同发：整笔覆盖语义下「缺键」与「清空」不对等');
+    data: {teamId: null, executorAgentId: id},
+  }], '两键必须同发：整笔覆盖语义下「缺键」与「清空」不对等');
 });

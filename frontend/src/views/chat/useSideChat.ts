@@ -573,7 +573,7 @@ export function useSideChat(options: SideChatOptions) {
   /**
    * 写接口返回的权威会话视图落回本面板持有的那一条会话。
    *
-   * <p>执行绑定（团队 / 单 Agent / 权限档位 / 发送意图）就是会话行上的四个字段，写成功后以服务端
+   * <p>执行绑定（团队 / 单 Agent）与发送意图就是会话行上的三个字段，写成功后以服务端
    * 回值为准，否则界面就与库里分岔。</p>
    */
   const applyExecutionBinding = (vo: SessionVO): void => {
@@ -582,7 +582,6 @@ export function useSideChat(options: SideChatOptions) {
     target.teamId = vo.teamId ?? null;
     target.executorAgentId = vo.executorAgentId ?? null;
     target.executorAgentName = vo.executorAgentName ?? null;
-    target.permissionMode = vo.permissionMode;
     target.submitMode = vo.submitMode;
   };
 

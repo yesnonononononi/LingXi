@@ -41,7 +41,7 @@ test('金丝雀：两个被测文件都读到了（否则下面的「不得出�
   assert.match(inputSource, /const drivenModel = computed/, '未读到 ChatInputArea 的源文件');
 });
 
-test('执行绑定展示字段以会话派生值暴露，不得直接返回 store 的取值快照', () => {
+test('全局档位展示字段以 store 响应式 computed 暴露，不得取一次值当快照', () => {
   assert.match(
     viewSource,
     /const selectedAgentId = collaboration\.selectedAgentId/,
@@ -49,16 +49,14 @@ test('执行绑定展示字段以会话派生值暴露，不得直接返回 stor
   );
   assert.match(
     viewSource,
-    /const accessMode = collaboration\.binding\.displayPermissionMode/,
-    'accessMode 必须取会话权限档位的 computed（会话行 permission_mode）'
+    /const accessMode = computed(?:<[^>]+>)?\(\(\) => userConfig\.permissionMode\)/,
+    'accessMode 必须取全局档位的 computed（设置加载是异步的，不能固化快照）'
   );
-  for (const field of ['selectedAgentId', 'accessMode']) {
-    assert.doesNotMatch(
-      viewSource,
-      new RegExp(`${field}: userConfig\\.`),
-      `${field} 不得直接返回 userConfig 的取值快照（全局字段已删，身份只在会话行）`
-    );
-  }
+  assert.doesNotMatch(
+    viewSource,
+    /selectedAgentId: userConfig\./,
+    'selectedAgentId 不得直接返回 userConfig 的取值快照（身份只在会话行）'
+  );
 });
 
 test('Agent/团队驱动时必须显式呈现实际生效模型与来源，而不是只显示全局选择器', () => {

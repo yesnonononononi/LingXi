@@ -10,10 +10,10 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 权限档位的口径：可选档位集合、只读收口、以及「会话列只收可选档」的归一。
+ * 权限档位的口径：可选档位集合、只读收口、以及旧双字段推导。
  *
- * <p>档位已不再是全局设置（{@code settings} 里那两字段已删），它落在会话行上；
- * 这里守护的是纯策略本身——枚举怎么算可选、只读意图怎么收口、复制/迁移遇到不可选档怎么写。</p>
+ * <p>审批档位是全局设置（{@code user_configs.permissionMode}），不随会话保存；
+ * 这里守护的是纯策略本身——枚举怎么算可选、只读意图怎么收口、旧双字段怎么推。</p>
  */
 class SandboxAccessModeTest {
 
@@ -35,15 +35,7 @@ class SandboxAccessModeTest {
     }
 
     @Test
-    @DisplayName("落到会话列的档位归一：只读审阅与空值都取默认档")
-    void sessionColumnModeNormalizesToSelectable() {
-        assertEquals(AgentPermissionMode.DEFAULT, AgentPermissionMode.selectableOrDefault(null));
-        assertEquals(AgentPermissionMode.DEFAULT, AgentPermissionMode.selectableOrDefault(AgentPermissionMode.READ_ONLY_REVIEW));
-        assertEquals(AgentPermissionMode.FULL_ACCESS, AgentPermissionMode.selectableOrDefault(AgentPermissionMode.FULL_ACCESS));
-    }
-
-    @Test
-    @DisplayName("严格解析：只读审阅与未知档位都拒绝（接口入参用）")
+    @DisplayName("严格解析：只读审阅与未知档位都拒绝（全局档位入参用）")
     void strictParseRejectsNonSelectableValues() {
         assertNull(AgentPermissionMode.parseSelectableStrict(null), "空白表示不改该维");
         assertNull(AgentPermissionMode.parseSelectableStrict("  "));

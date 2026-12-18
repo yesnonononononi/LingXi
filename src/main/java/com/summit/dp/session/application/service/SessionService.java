@@ -23,8 +23,8 @@ public interface SessionService {
      * <p><b>名称为空不拒绝</b>：预建时还没有提问，名字用默认名「新会话」，
      * 首条消息受理时再按提问内容改名（用户手动改过名的不覆盖）。</p>
      *
-     * <p>{@code binding} 是新建会话的初始执行绑定（团队 / 单 Agent / 权限档位）；不传即
-     * {@link SessionExecutionBinding#empty()}：非团队、无 Agent、默认档位。</p>
+     * <p>{@code binding} 是新建会话的初始执行绑定（团队 / 单 Agent）；不传即
+     * {@link SessionExecutionBinding#empty()}：非团队、无 Agent。</p>
      *
      * @param input       提问内容，可为空（预建时没有提问）
      * @param workspaceId 绑定的工作空间，null 表示未选
@@ -40,7 +40,7 @@ public interface SessionService {
     Result<Void> update(SessionCommand command);
 
     /**
-     * 整笔覆盖会话的执行绑定（团队 / 单 Agent / 权限档位），{@code null} 表示清空该维。
+     * 整笔覆盖会话的执行绑定（团队 / 单 Agent），{@code null} 表示清空该维。
      *
      * <p><b>一次完整执行生命周期内拒绝更改</b>：{@code CREATED} / {@code RUNNING} /
      * {@code SUSPENDED} 都算进行中 —— 那一轮的编排身份与工具集已在执行快照里固化，恢复不重建。
@@ -48,7 +48,7 @@ public interface SessionService {
      * 前端控件被锁时会提示。</p>
      *
      * @param sessionId 会话 id
-     * @param binding   目标绑定（档位 null 归一到默认档；不可选档位被拒）
+     * @param binding   目标绑定
      * @return 改写后的会话视图
      */
     Result<SessionVO> updateExecutionBinding(Long sessionId, SessionExecutionBinding binding);

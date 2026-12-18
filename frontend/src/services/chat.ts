@@ -288,11 +288,10 @@ export const chatApi = {
               title: item.name || t('session.newConversation'),
               workspaceId: item.workspaceId ? String(item.workspaceId) : undefined,
               workDir: item.workDir || undefined,
-              // 执行绑定必须随会话下发：侧栏徽标、权限档位与发送意图全部由会话行派生
+              // 执行绑定必须随会话下发：侧栏徽标与发送意图由会话行派生（审批档位是全局设置，不在这里）
               teamId: item.teamId ?? null,
               executorAgentId: item.executorAgentId ?? null,
               executorAgentName: item.executorAgentName ?? null,
-              permissionMode: item.permissionMode,
               submitMode: item.submitMode,
               createdAt,
               lastActivityAt: parseTimestampOr(item.lastActivityTime ?? item.createTime, Date.now()),
@@ -552,7 +551,6 @@ export const chatApi = {
           teamId: meta?.teamId ?? null,
           executorAgentId: meta?.executorAgentId ?? null,
           executorAgentName: meta?.executorAgentName ?? null,
-          permissionMode: meta?.permissionMode,
           submitMode: meta?.submitMode,
           agentId: meta?.agentId,
           rootSessionId: meta?.rootSessionId,

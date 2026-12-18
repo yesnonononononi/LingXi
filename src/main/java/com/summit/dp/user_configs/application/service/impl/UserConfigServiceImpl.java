@@ -8,6 +8,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.local.LocalInstance;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.user_configs.application.command.UserConfigCommand;
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.service.UserConfigService;
 import com.summit.dp.user_configs.application.vo.SettingsView;
@@ -158,6 +159,18 @@ public class UserConfigServiceImpl implements UserConfigService {
 
 
     private UserConfig apply(UserConfigCommand command, UserConfig model) {
+        String permissionMode = command.permissionMode();
+        if (permissionMode != null) {
+            try {
+                AgentPermissionMode parsed = AgentPermissionMode.parseSelectableStrict(permissionMode);
+                if (parsed != null) {
+                    model.changePermissionMode(parsed);
+                }
+            } catch (IllegalArgumentException invalid) {
+                throw new ClientException(invalid.getMessage());
+            }
+        }
+
         Integer planMaxReminders = command.planMaxReminders();
         if (planMaxReminders != null)
             model.changePlanMaxReminders(planMaxReminders);
@@ -275,12 +288,14 @@ public class UserConfigServiceImpl implements UserConfigService {
 
     private UserConfigVO toVO(UserConfig model, SettingsView settings) {
         UserConfig.WorkSpaceConfig workSpaceConfig = model.getWorkSpaceConfig();
+        AgentPermissionMode permissionMode = model.getPermissionMode();
         ReasoningEffort reasoningEffort = model.getReasoningEffort();
         String dataDir = effectiveDataDir(model);
         return UserConfigVO.builder()
                 .id(model.getId())
                 .modelId(model.getModelId())
                 .type(workSpaceConfig == null ? null : workSpaceConfig.type())
+                .permissionMode(permissionMode == null ? null : permissionMode.name())
                 .planMaxReminders(model.getPlanMaxReminders())
                 .maxTokens(model.getMaxTokens())
                 .reasoningEffort(reasoningEffort == null ? null : reasoningEffort.getValue())

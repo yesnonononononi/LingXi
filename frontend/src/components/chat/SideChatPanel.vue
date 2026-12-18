@@ -185,7 +185,6 @@ const bindingLock = useExecutionBindingLock({
  * 不接这一块的话输入区既没徽标、换绑也发不出去 —— 界面说的身份与实际执行的对不上。</p>
  */
 const {
-  binding,
   selectedTeamId,
   selectedAgentId,
   bindingLocked,
@@ -205,8 +204,8 @@ const {
   apply: applyExecutionBinding,
 });
 
-/** 侧栏会话的权限档位：从会话行派生（与主视图同一个真源）。 */
-const accessMode = binding.displayPermissionMode;
+/** 审批档位是全局设置：读 userConfigStore（与主视图、安全中心同一处真源）。 */
+const accessMode = computed(() => userConfig.permissionMode);
 
 const sourceLabel = computed(() => props.sourceIsSubSession
   ? t('chat.sideChat.subSessionSource', {name: props.sourceTitle || props.sourceSessionId})

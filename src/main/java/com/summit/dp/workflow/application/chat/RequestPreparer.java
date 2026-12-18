@@ -274,8 +274,8 @@ public class RequestPreparer {
         // teamId 可变但只经 PUT /session/{id}/execution-binding 变更 —— 两条路径都只读取，聊天请求不回写。
         SessionVO session = requireSession(command.sessionId());
 
-        // 执行绑定一次性解析：身份（团队指挥者 > 会话执行体 > 无 Agent）与档位（任务覆写 > 会话列）。
-        ResolvedBinding binding = resolveBinding(session, overrides, command.submitMode().isReadOnly());
+        // 执行绑定一次性解析：身份（团队指挥者 > 会话执行体 > 无 Agent）与档位（任务覆写 > 全局设置）。
+        ResolvedBinding binding = resolveBinding(session, settings, overrides, command.submitMode().isReadOnly());
         Long effectiveTeamId = session == null ? null : session.getTeamId();
 
         // 绑定执行身份并回落模型：team → 指挥者；model → agent 配置 → 单例设置。
@@ -309,7 +309,7 @@ public class RequestPreparer {
         WorkspaceType workspaceType = workspace == null
                 ? WorkspaceType.NONE
                 : (overrides.workspaceType() != null ? overrides.workspaceType() : workspaceConverter.resolveType());
-        // 档位已在 resolveBinding 里算完（任务覆写 > 会话列 → 只读收口），这里只取结果。
+        // 档位已在 resolveBinding 里算完（任务覆写 > 全局设置 → 只读收口），这里只取结果。
         AgentPermissionMode permissionMode = binding.permissionMode();
         WorkspaceSpec spec = workspaceConverter.toSpec(workspace, workspaceType, permissionMode);
 
@@ -657,16 +657,19 @@ public class RequestPreparer {
      * 会话上的 {@code executor_agent_id} 一旦被团队接管即惰性 —— 与「指挥者优先于单 Agent」一致。</p>
      *
      * <p><b>档位</b>：定时任务的 {@code overrides.permissionMode()} 优先（无人值守一次一算），
-     * 否则取会话列；只读意图（PLAN / ASK）的收口在最后一步做，不改会话上配的档位。</p>
+     * 否则取全局设置（{@code user_configs.permissionMode}）；只读意图（PLAN / ASK）的收口在
+     * 最后一步做，不改全局配的档位。档位不是会话绑定的一维 —— 同一个全局值管全部会话。</p>
      *
      * <p>不碰模型与思考强度：它们仍由 {@link #rootModel} 与全局设置决定。</p>
      *
      * @param session   会话视图；为空表示本轮还没有会话（按无 Agent）
-     * @param overrides 本轮执行覆写（定时任务）；空集合时仅取会话列
+     * @param settings  全局设置快照；{@code null} 表示无设置（档位走默认）
+     * @param overrides 本轮执行覆写（定时任务）；空集合时仅取全局设置
      * @param readOnly  本轮是否只读意图（PLAN / ASK）
      * @return 本轮的执行体与生效档位
      */
-    private ResolvedBinding resolveBinding(SessionVO session, ExecutionOverrides overrides, boolean readOnly) {
+    private ResolvedBinding resolveBinding(SessionVO session, SettingsView settings,
+                                           ExecutionOverrides overrides, boolean readOnly) {
         Long agentId = null;
         if (session != null) {
             if (session.getTeamId() != null) {
@@ -681,7 +684,7 @@ public class RequestPreparer {
         }
         AgentPermissionMode configured = overrides.permissionMode() != null
                 ? overrides.permissionMode()
-                : AgentPermissionMode.parse(session == null ? null : session.getPermissionMode());
+                : (settings == null ? null : settings.permissionMode());
         return new ResolvedBinding(agentId, AgentPermissionMode.resolveEffective(configured, readOnly));
     }
 

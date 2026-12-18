@@ -2,6 +2,7 @@ package com.summit.dp.user_configs.application.service;
 
 import com.summit.dp.shared.local.LocalInstance;
 import com.summit.dp.shared.model.WorkspaceType;
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.BypassFeature;
@@ -62,16 +63,18 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .orElseGet(this::defaultView));
     }
 
-    /** 领域模型 → 只读投影；未配置的两项回落到 yaml 缺省。 */
+    /** 领域模型 → 只读投影；档位枚举做跨包同名义转换，未配置的两项回落到 yaml 缺省。 */
     SettingsView toView(UserConfig config) {
         if (config == null) {
             return defaultView();
         }
         UserConfig.WorkSpaceConfig workSpaceConfig = config.getWorkSpaceConfig();
         WorkspaceType workspaceType = workSpaceConfig == null ? null : workSpaceConfig.type();
+        AgentPermissionMode permissionMode = config.getPermissionMode();
         ReasoningEffort effort = config.getReasoningEffort();
         return SettingsView.builder()
                 .workspaceType(workspaceType)
+                .permissionMode(permissionMode)
                 .planMaxReminders(config.getPlanMaxReminders())
                 .modelId(config.getModelId())
                 .maxTokens(config.getMaxTokens())
@@ -108,6 +111,7 @@ public class DefaultSettingsProvider implements SettingsProvider {
     SettingsView defaultView() {
         return SettingsView.builder()
                 .workspaceType(WorkspaceType.SAND_BOX)
+                .permissionMode(AgentPermissionMode.DEFAULT)
                 .planMaxReminders(UserConfig.DEFAULT_PLAN_MAX_REMINDERS)
                 .maxTokens(UserConfig.DEFAULT_MAX_TOKENS)
                 .reasoningEffort(ReasoningEffort.LOW.getValue())

@@ -28,13 +28,11 @@ const harness = requireCjs('./support/chatProcessHarness.cjs') as Harness;
 interface BindingView {
   teamId: string | null;
   executorAgentId: string | null;
-  permissionMode: string;
 }
 
 interface BindingApi {
   bindings: ComputedRef<BindingView>;
-  display: (field: 'teamId' | 'executorAgentId' | 'permissionMode') => string | null;
-  displayPermissionMode: ComputedRef<string>;
+  display: (field: 'teamId' | 'executorAgentId') => string | null;
   displayChatMode: ComputedRef<string>;
   saveBinding: (patch: Partial<BindingView>) => Promise<boolean>;
   saveSubmitMode: (mode: string) => Promise<boolean>;
@@ -61,7 +59,6 @@ function sessionRow(id: string, overrides: Partial<ChatSession> = {}): ChatSessi
     activeTools: [],
     teamId: '11',
     executorAgentId: '21',
-    permissionMode: 'APPROVAL_REQUIRED',
     submitMode: 'AUTO',
     runStatus: 'IDLE',
     ...overrides,
@@ -132,8 +129,7 @@ function bindingFixture(config: BindingFixtureConfig = {}): BindingFixture & {wr
       if (!target) return;
       target.teamId = vo.teamId ?? null;
       target.executorAgentId = vo.executorAgentId ?? null;
-      target.permissionMode = vo.permissionMode as ChatSession['permissionMode'];
-      target.submitMode = vo.submitMode;
+      target.submitMode = vo.submitMode as ChatSession['submitMode'];
     },
   });
   return {api, activeId, sessions, writes, notices};
@@ -142,21 +138,19 @@ function bindingFixture(config: BindingFixtureConfig = {}): BindingFixture & {wr
 test('① 两个会话的绑定各自独立：切会话后展示值与模式徽标全跟随', () => {
   const {api, activeId} = bindingFixture({
     sessions: [
-      sessionRow('1001', {teamId: '11', executorAgentId: null, permissionMode: 'APPROVAL_REQUIRED', submitMode: 'AUTO'}),
-      sessionRow('1002', {teamId: null, executorAgentId: '22', permissionMode: 'FULL_ACCESS', submitMode: 'PLAN'}),
+      sessionRow('1001', {teamId: '11', executorAgentId: null, submitMode: 'AUTO'}),
+      sessionRow('1002', {teamId: null, executorAgentId: '22', submitMode: 'PLAN'}),
     ],
   });
 
   assert.equal(api.display('teamId'), '11');
   assert.equal(api.display('executorAgentId'), null);
-  assert.equal(api.displayPermissionMode.value, 'APPROVAL_REQUIRED');
   assert.equal(api.displayChatMode.value, 'auto');
 
   activeId.value = '1002';
 
   assert.equal(api.display('teamId'), null, '切会话后不得残留上一个会话的团队');
   assert.equal(api.display('executorAgentId'), '22');
-  assert.equal(api.displayPermissionMode.value, 'FULL_ACCESS');
   assert.equal(api.displayChatMode.value, 'plan');
 });
 
@@ -292,7 +286,7 @@ test('⑥ 切会话作废在途写：A 的迟到响应不会污染 B', async () 
   fixture.activeId.value = '1002';
   assert.equal(fixture.api.display('teamId'), '31', 'B 显示自己的团队，不受 A 的在途槽影响');
 
-  releaseA({code: 0, data: {id: '1001', teamId: '12', executorAgentId: null, permissionMode: 'APPROVAL_REQUIRED'}});
+  releaseA({code: 0, data: {id: '1001', teamId: '12', executorAgentId: null}});
   assert.equal(await pendingWrite, true);
 
   assert.equal(fixture.api.display('teamId'), '31', 'A 的迟到响应只落回 A 那一行，B 不受影响');

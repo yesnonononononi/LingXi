@@ -18,7 +18,6 @@ import com.summit.dp.session.domain.model.SessionExecutionBinding;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.*;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
@@ -50,15 +49,15 @@ public class SessionController {
      * <p>幂等：同一工作空间重复调用返回同一条会话，因此前端刷新、切工作空间都不会堆出空会话。</p>
      *
      * <p>新建会话不携带团队（无全局团队，残留团队曾是跨会话污染的主路径）；
-     * {@code executionBinding} 只在用户显式选了单 Agent / 档位时才有值。</p>
+     * {@code executionBinding} 只在用户显式选了单 Agent 时才有值。审批档位不是会话绑定的一维 ——
+     * 它是全局设置（{@code POST /config/current/update}）。</p>
      */
     @PostMapping("/create")
     public Result<SessionVO> create(@RequestBody SessionRequest sessionRequest) {
         SessionExecutionBindingSpec spec = sessionRequest.executionBinding();
         SessionExecutionBinding binding = new SessionExecutionBinding(
                 sessionRequest.teamId(),
-                spec == null ? null : parseNullableId(spec.executorAgentId(), "executorAgentId"),
-                spec == null ? null : parsePermissionMode(spec.permissionMode(), "permissionMode"));
+                spec == null ? null : parseNullableId(spec.executorAgentId(), "executorAgentId"));
         return sessionService.ensureDraft(sessionRequest.name(), sessionRequest.workspaceId(), binding);
     }
 
@@ -242,24 +241,23 @@ public class SessionController {
     }
 
     /**
-     * 整笔覆盖会话的执行绑定（团队 / 单 Agent / 权限档位）；空字段即清空该维。
+     * 整笔覆盖会话的执行绑定（团队 / 单 Agent）；空字段即清空该维。
      *
-     * <p>三个字段共用后端的执行锁（{@code CREATED}/{@code RUNNING}/{@code SUSPENDED} 一律拒绝），
+     * <p>两个字段共用后端的执行锁（{@code CREATED}/{@code RUNNING}/{@code SUSPENDED} 一律拒绝），
      * 与删除会话同一份判据；失败走全局处理器转非成功码，前端按 {@code classifyResult} 判。</p>
      *
      * @param id      会话 id
-     * @param request 三字段整笔覆盖的入参
+     * @param request 两字段整笔覆盖的入参
      * @return 改写后的会话视图
      */
     @PutMapping("/{id}/execution-binding")
     public Result<SessionVO> updateExecutionBinding(@PathVariable Long id,
                                                     @RequestBody ExecutionBindingRequest request) {
         ExecutionBindingRequest body = request == null
-                ? new ExecutionBindingRequest(null, null, null) : request;
+                ? new ExecutionBindingRequest(null, null) : request;
         return sessionService.updateExecutionBinding(id, new SessionExecutionBinding(
                 parseNullableId(body.teamId(), "teamId"),
-                parseNullableId(body.executorAgentId(), "executorAgentId"),
-                parsePermissionMode(body.permissionMode(), "permissionMode")));
+                parseNullableId(body.executorAgentId(), "executorAgentId")));
     }
 
     /**
@@ -290,24 +288,6 @@ public class SessionController {
             return Long.valueOf(raw.trim());
         } catch (NumberFormatException e) {
             throw new ClientException(field + " 格式不正确: " + raw);
-        }
-    }
-
-    /**
-     * 权限档位名转枚举：不可选档位（只读审阅）在此就拒，不等到领域层。
-     *
-     * @param raw   档位名；空值表示用默认档
-     * @param field 字段名（仅用于错误文案）
-     * @return 档位枚举；空值为 {@code null}（由领域记录类归一到默认档）
-     */
-    private static AgentPermissionMode parsePermissionMode(String raw, String field) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            return AgentPermissionMode.parseSelectableStrict(raw);
-        } catch (IllegalArgumentException e) {
-            throw new ClientException(field + " 不支持: " + raw);
         }
     }
 }

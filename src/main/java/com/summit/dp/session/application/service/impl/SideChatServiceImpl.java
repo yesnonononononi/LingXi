@@ -9,7 +9,6 @@ import com.summit.dp.session.domain.model.SessionNameRules;
 import com.summit.dp.session.domain.model.SessionSource;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.SideChatVO;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -78,9 +77,8 @@ public class SideChatServiceImpl implements SideChatService {
                 .workspaceId(source.getWorkspaceId())
                 .agentId(source.getAgentId())
                 .teamId(source.getTeamId())
-                // 执行身份与档位随源会话当时的值复制；只读审阅不是可落到会话上的档位，归一为默认档。
+                // 执行身份随源会话当时的值复制；审批档位是全局设置，不随会话复制。
                 .executorAgentId(source.getExecutorAgentId())
-                .permissionMode(AgentPermissionMode.selectableOrDefault(source.getPermissionMode()))
                 .source(SessionSource.SIDE)
                 .sideSourceSessionId(source.getId())
                 .isRead(true)

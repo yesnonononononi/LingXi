@@ -94,17 +94,9 @@ public class SessionPO {
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long executorAgentId;
     /**
-     * 会话权限档位（只取可选档位，列 NOT NULL）；NULL 不会落库，缺省 {@code APPROVAL_REQUIRED}。
-     *
-     * <p><b>必须 ALWAYS</b>：整行回写时必须能把档位写回去，不让它被旧快照悄悄保住。
-     * 列上有 NOT NULL 约束，领域模型也永不给出 null（缺省 {@code AgentPermissionMode.DEFAULT}）。</p>
-     */
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
-    private String permissionMode;
-    /**
      * 会话当前发送意图（AUTO / PLAN / ASK，列 NOT NULL）；缺省 {@code AUTO}。
      *
-     * <p><b>必须 ALWAYS</b>：同 {@code permissionMode}，档位与意图都是「整行回写也要算数」的列。</p>
+     * <p><b>必须 ALWAYS</b>：意图要「整行回写也要算数」，不能只靠插入时的默认值。</p>
      */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String submitMode;

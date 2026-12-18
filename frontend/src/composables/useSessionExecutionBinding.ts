@@ -4,23 +4,26 @@ import {classifyResult, resolveUserFacingMessage} from '../services/interceptor'
 import {useConfirm} from './useConfirm';
 import {t} from '../i18n';
 import {toChatMode, toSubmitMode} from '../utils/chatCommand';
-import type {AgentPermissionMode, ChatMode, ChatSession, SessionVO, SubmitMode} from '../types/chat';
+import type {ChatMode, ChatSession, SessionVO, SubmitMode} from '../types/chat';
 
-/** 执行绑定的三个维度（同受后端执行锁约束）。 */
-export type ExecutionBindingField = 'teamId' | 'executorAgentId' | 'permissionMode';
+/**
+ * 执行绑定的两个维度（同受后端执行锁约束）。
+ *
+ * <p>审批档位不在这里：它是全局设置（{@code user_configs.permission_mode}），
+ * 由全局配置 store 读写，同一个值管全部会话。</p>
+ */
+export type ExecutionBindingField = 'teamId' | 'executorAgentId';
 
 /** 会话当前的执行绑定（读侧展示值）。 */
 export interface SessionExecutionBindingView {
   teamId: string | null;
   executorAgentId: string | null;
-  permissionMode: AgentPermissionMode;
 }
 
 /** 一次写入要覆盖的维度（其余维度沿用会话当前值，「整笔覆盖」由调用方显式给齐）。 */
 export type ExecutionBindingPatch = Partial<{
   teamId: string | null;
   executorAgentId: string | null;
-  permissionMode: AgentPermissionMode;
 }>;
 
 /** 执行绑定写接口的宿主注入。 */
@@ -63,13 +66,12 @@ export function useSessionExecutionBinding(options: SessionExecutionBindingOptio
 
   const session = computed<ChatSession | undefined>(() => options.session());
 
-  /** 会话当前的三维绑定；会话尚未落地时取「无团队 / 无 Agent / 默认档」。 */
+  /** 会话当前的两维绑定；会话尚未落地时取「无团队 / 无 Agent」。 */
   const bindings = computed<SessionExecutionBindingView>(() => {
     const current = session.value;
     return {
       teamId: current?.teamId ?? null,
       executorAgentId: current?.executorAgentId ?? null,
-      permissionMode: (current?.permissionMode as AgentPermissionMode) || 'APPROVAL_REQUIRED',
     };
   });
 
@@ -91,14 +93,6 @@ export function useSessionExecutionBinding(options: SessionExecutionBindingOptio
     return optimistic === undefined ? bindings.value[field] : optimistic;
   };
 
-  /** 权限档位的展示值（未知档位归一为会话当前档，不把脏值写进界面）。 */
-  const displayPermissionMode = computed<AgentPermissionMode>(() => {
-    const raw = display('permissionMode');
-    return raw === 'DELEGATED_APPROVAL' || raw === 'FULL_ACCESS' || raw === 'APPROVAL_REQUIRED'
-      ? raw
-      : bindings.value.permissionMode;
-  });
-
   /**
    * 写入执行绑定：入参给的是要覆盖的维度，未给的维度沿用会话当前值（整笔覆盖）。
    *
@@ -109,8 +103,7 @@ export function useSessionExecutionBinding(options: SessionExecutionBindingOptio
     if (!current || !current.id) return false;
     const next: SessionExecutionBindingView = {...bindings.value, ...patch};
     if (next.teamId === bindings.value.teamId
-      && next.executorAgentId === bindings.value.executorAgentId
-      && next.permissionMode === bindings.value.permissionMode) {
+      && next.executorAgentId === bindings.value.executorAgentId) {
       // 同值短路：与后端一致，不惊动执行锁（运行中选回当前值不该报错）。
       return true;
     }
@@ -119,7 +112,6 @@ export function useSessionExecutionBinding(options: SessionExecutionBindingOptio
       changes: {
         ...(patch.teamId !== undefined ? {teamId: next.teamId} : {}),
         ...(patch.executorAgentId !== undefined ? {executorAgentId: next.executorAgentId} : {}),
-        ...(patch.permissionMode !== undefined ? {permissionMode: next.permissionMode} : {}),
       },
     };
     pending.value = slot;
@@ -176,7 +168,6 @@ export function useSessionExecutionBinding(options: SessionExecutionBindingOptio
   return {
     bindings,
     display,
-    displayPermissionMode,
     displayChatMode,
     saveBinding,
     saveSubmitMode,

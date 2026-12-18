@@ -350,8 +350,6 @@ export interface ChatSession {
   teamId?: string | null;            // 绑定的协作团队 ID（未绑定为 null；后端 JSON 序列化为字符串）
   executorAgentId?: string | null;   // 本会话的单 Agent 执行体（未绑定为 null）
   executorAgentName?: string | null; // 执行体展示名（后端批量装配，缺失则界面自行回落）
-  /** 本会话的权限档位（列 NOT NULL，缺省 APPROVAL_REQUIRED）。 */
-  permissionMode?: AgentPermissionMode | string;
   /** 本会话的下一轮默认发送意图（AUTO / PLAN / ASK）。 */
   submitMode?: SubmitMode;
   agentId?: number | string;         // 关联的 Agent ID
@@ -815,8 +813,6 @@ export interface SessionVO {
   executorAgentId?: string | null;
   /** 本会话单 Agent 执行体的展示名。 */
   executorAgentName?: string | null;
-  /** 本会话的权限档位（APPROVAL_REQUIRED | DELEGATED_APPROVAL | FULL_ACCESS）。 */
-  permissionMode?: AgentPermissionMode | string;
   /** 本会话的下一轮默认发送意图（AUTO / PLAN / ASK）。 */
   submitMode?: SubmitMode;
   source?: 'USER' | 'SCHEDULED' | 'SIDE';
@@ -892,6 +888,8 @@ export interface UserConfigVO {
   id?: number | string;
   type?: WorkspaceEnvType | string;
   modelId?: number | string;
+  /** 全局审批档位：APPROVAL_REQUIRED / DELEGATED_APPROVAL / FULL_ACCESS（空值表示沿用缺省） */
+  permissionMode?: AgentPermissionMode | string;
   /** 提醒"还有未完成任务"的次数上限（0-20，缺省 3） */
   planMaxReminders?: number;
   /** 模型最大 Token 数；空值表示沿用模型/框架缺省 */

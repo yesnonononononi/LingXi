@@ -3,6 +3,8 @@ import {computed, reactive, ref} from 'vue';
 import type {SecurityAction, SecurityCategory, SecurityRule, SecurityRuleView} from '../../../services/securityRules';
 import {SecurityRulesAPI} from '../../../services/securityRules';
 import {isOk} from '../../../utils/api';
+import {useI18n} from '../../../i18n';
+import type {AgentPermissionMode} from '../../../types/chat';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import {useSecurityCopy} from './securityCopy';
 import {useSandboxSettings} from './useSandboxSettings';
@@ -11,10 +13,15 @@ import {toast} from '../../../composables/useToast';
 
 const emit = defineEmits<{ (e: 'modelUpdated'): void }>();
 const copy = useSecurityCopy();
+const { t } = useI18n();
 const {
   sandboxState,
   isSavingEnv,
   setSandboxEnabled,
+  permissionMode,
+  permissionModeOptions,
+  permissionModeImpact,
+  handleSelectPermissionMode,
 } = useSandboxSettings(() => emit('modelUpdated'));
 
 /* 首层是策略清单，第二层才是某一类规则的编辑器 */
@@ -87,6 +94,7 @@ function setAccess(rule: SecurityRule, value: string) { rule.read = value as Sec
 function setAction(rule: SecurityRule, value: string) { rule.action = value as SecurityAction; change(); }
 /* 下拉回传的是字符串，收窄成联合类型这件事放在这里做，模板里不写类型断言 */
 function selectMatchType(value: string) { matchType.value = value === 'PROGRAM' ? 'PROGRAM' : 'PREFIX'; }
+function selectPermissionMode(value: string) { void handleSelectPermissionMode(value as AgentPermissionMode); }
 function add() {
   if (!pattern.value.trim()) { toast(copy.value.invalidPattern, 'danger'); return; }
   if (!current.value || category.value === 'net') return;
@@ -186,6 +194,31 @@ void load();
         <button v-if="category !== 'net' && current" type="button" :class="button" :disabled="busy" @click="reset" data-testid="security-reset">{{ copy.defaults }}</button>
       </div>
       <p class="sec-rise text-lx-fs-sm leading-5 text-lx-muted" :style="{ '--sec-delay': '40ms' }">{{ hint }}</p>
+
+      <!-- 统一权限档位策略：同时控制命令审批与工作区边界（全局设置，管全部会话） -->
+      <section v-if="category === 'files' || category === 'terminal'" :class="[panel, 'sec-rise']" :style="{ '--sec-delay': '70ms' }">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          <div class="flex min-w-0 flex-col">
+            <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.permissionMode') }}</span>
+            <span class="mt-0.5 text-lx-fs-sm leading-snug text-lx-muted dark:text-lx-muted">{{ t('settings.general.permissionModeDesc') }}</span>
+          </div>
+          <div class="w-full min-w-0 shrink-0 sm:w-64">
+            <SettingsSelect id="security-permission-mode" data-testid="security-permission-mode" :label="t('settings.general.permissionMode')"
+              :model-value="permissionMode" :options="permissionModeOptions" @update:model-value="selectPermissionMode" />
+          </div>
+        </div>
+        <!-- 档位单独看会骗人：同一档位在本地与沙箱下能写到哪儿不同，这里把组合后的实际效果写出来 -->
+        <p
+          class="mt-2 flex items-start gap-1.5 rounded-lg px-2 py-1.5 text-lx-fs-sm leading-snug"
+          :class="permissionModeImpact.warn
+            ? 'bg-lx-warning/10 text-lx-warning dark:text-lx-warning'
+            : 'bg-lx-surface-hover text-lx-muted dark:bg-lx-surface-hover'"
+          data-testid="security-access-impact"
+        >
+          <span class="shrink-0 font-medium">{{ t('settings.general.accessImpact') }}：</span>
+          <span class="min-w-0">{{ permissionModeImpact.text }}</span>
+        </p>
+      </section>
 
       <div v-if="error" role="alert" :class="['sec-rise flex flex-wrap items-center gap-2 rounded-xl border border-lx-danger/20 bg-lx-danger/10 p-2.5 text-xs text-lx-danger dark:text-lx-danger']" data-testid="security-error">
         <svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" /></svg>

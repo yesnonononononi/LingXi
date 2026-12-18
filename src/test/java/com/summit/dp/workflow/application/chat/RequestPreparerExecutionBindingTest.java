@@ -40,10 +40,10 @@ import static org.mockito.Mockito.*;
 
 /**
  * 读侧单点 {@code RequestPreparer#resolveBinding}：身份三级（团队指挥者 > 会话执行体 > 无 Agent）
- * 与档位（任务覆写 > 会话列 → 只读收口），以及受理时把发送意图写回会话行。
+ * 与档位（任务覆写 > 全局设置 → 只读收口），以及受理时把发送意图写回会话行。
  *
- * <p>真源是会话行：模型仍按全局设置 / Agent 预设解析（本轮不改），所以这里同时钉住
- * 「身份从哪来」与「模型从哪来」两件事没有互相污染。</p>
+ * <p>身份来自会话行、模型仍按全局设置 / Agent 预设解析、审批档位是全局设置：
+ * 这里同时钉住三者没有互相污染。</p>
  */
 class RequestPreparerExecutionBindingTest {
 
@@ -156,10 +156,12 @@ class RequestPreparerExecutionBindingTest {
     }
 
     @Test
-    @DisplayName("会话配了完全访问但本轮是计划模式：生效档位仍被收口为只读审阅")
-    void fullAccessSessionWithPlanIntentCollapsesToReadOnly() {
-        stubSession(SessionVO.builder().id(SESSION_ID)
-                .permissionMode(AgentPermissionMode.FULL_ACCESS.name()).build());
+    @DisplayName("全局配了完全访问但本轮是计划模式：生效档位仍被收口为只读审阅")
+    void fullAccessGlobalModeWithPlanIntentCollapsesToReadOnly() {
+        stubSession(SessionVO.builder().id(SESSION_ID).build());
+        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
+                .modelId(SETTINGS_MODEL_ID).teamSize(10)
+                .permissionMode(AgentPermissionMode.FULL_ACCESS).build()));
 
         RuntimeContext context = preparer.prepare(command(SubmitMode.PLAN));
 
@@ -170,10 +172,12 @@ class RequestPreparerExecutionBindingTest {
     }
 
     @Test
-    @DisplayName("档位跟着会话列走：会话选了代我审批，本轮就是代我审批")
-    void sessionPermissionModeDrivesTheRun() {
-        stubSession(SessionVO.builder().id(SESSION_ID)
-                .permissionMode(AgentPermissionMode.DELEGATED_APPROVAL.name()).build());
+    @DisplayName("档位跟着全局设置走：全局选了代我审批，本轮就是代我审批")
+    void globalSettingsPermissionModeDrivesTheRun() {
+        stubSession(SessionVO.builder().id(SESSION_ID).build());
+        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
+                .modelId(SETTINGS_MODEL_ID).teamSize(10)
+                .permissionMode(AgentPermissionMode.DELEGATED_APPROVAL).build()));
 
         RuntimeContext context = preparer.prepare(command(SubmitMode.AUTO));
 
@@ -185,8 +189,8 @@ class RequestPreparerExecutionBindingTest {
     }
 
     @Test
-    @DisplayName("会话档位列缺省：按默认档生效（列非空，不存在「空档位」）")
-    void missingSessionModeFallsBackToDefault() {
+    @DisplayName("全局未配档位：按默认档生效")
+    void missingGlobalModeFallsBackToDefault() {
         stubSession(SessionVO.builder().id(SESSION_ID).build());
 
         RuntimeContext context = preparer.prepare(command(SubmitMode.AUTO));

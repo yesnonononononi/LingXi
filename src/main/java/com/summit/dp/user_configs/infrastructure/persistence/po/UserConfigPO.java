@@ -15,8 +15,7 @@ import java.time.Instant;
  * 主键固定为 {@code LocalInstance.SETTINGS_ROW_ID}，单例约束由仓储的插入校验保证。</p>
  *
  * <p>{@code ignoreUnknown} 是必须的：旧版本写下的 settings.json 里可能还留着已被移除的键
- * （如执行绑定迁到会话后的 {@code agentId} / {@code permissionMode}），忽略未知键才能把
- * 其它字段读出来；首次回写时那些旧键自然消失。</p>
+ * （如执行体迁到会话后的 {@code agentId}），忽略未知键才能把其它字段读出来；首次回写时那些旧键自然消失。</p>
  */
 @Data
 @Builder
@@ -27,6 +26,8 @@ public class UserConfigPO {
     /** 单例记录主键恒为 {@code LocalInstance.SETTINGS_ROW_ID}，插入时必须显式赋值。 */
     private Long id;
     private String workspaceType;
+    /** 统一总权限档位（空值时兼容读取历史 commandApprovalPolicy / accessMode） */
+    private String permissionMode;
     /** 历史命令放行档位（仅用于老数据迁移读取） */
     private String commandApprovalPolicy;
     /** 历史会话访问档位（仅用于老数据迁移读取） */

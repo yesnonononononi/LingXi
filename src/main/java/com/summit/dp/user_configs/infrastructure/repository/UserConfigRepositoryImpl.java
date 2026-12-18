@@ -4,6 +4,7 @@ import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
 import com.summit.dp.shared.local.LocalInstance;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.shared.model.ReasoningEffort;
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
 import com.summit.dp.user_configs.infrastructure.persistence.po.UserConfigPO;
@@ -51,9 +52,16 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
         }
         String renderTheme = po.getRenderTheme();
 
+        AgentPermissionMode permissionMode = po.getPermissionMode() != null && !po.getPermissionMode().isBlank()
+                ? AgentPermissionMode.parse(po.getPermissionMode())
+                : (po.getAccessMode() != null || po.getCommandApprovalPolicy() != null
+                        ? AgentPermissionMode.fromLegacy(po.getAccessMode(), po.getCommandApprovalPolicy())
+                        : AgentPermissionMode.DEFAULT);
+
         return UserConfig.builder()
                 .id(po.getId())
                 .status(po.getStatus())
+                .permissionMode(permissionMode)
                 .planMaxReminders(po.getPlanMaxReminders())
                 .modelId(po.getModelId())
                 .maxTokens(po.getMaxTokens())
@@ -97,6 +105,7 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
         return UserConfigPO.builder()
                 .id(model.getId())
                 .status(model.getStatus())
+                .permissionMode(model.getPermissionMode() == null ? null : model.getPermissionMode().name())
                 .planMaxReminders(model.getPlanMaxReminders())
                 .modelId(model.getModelId())
                 .maxTokens(model.getMaxTokens())

@@ -17,8 +17,8 @@ export interface ExecutionBindingLockOptions {
  * 在 VO 侧即 {@code RUNNING}），或受理请求在途（后端还没来得及把会话置成进行中，正是这段窗口里
  * 换绑会被后端按旧身份受理）。</p>
  *
- * <p>用它锁的是团队、单 Agent、权限档位三个控件组；<b>不锁</b>发送意图与发送本身，也不锁模型与
- * 思考强度（它们仍是全局设置，不在执行绑定接口里）。</p>
+ * <p>用它锁的是团队与单 Agent 两组控件；<b>不锁</b>发送意图与发送本身，也不锁模型、思考强度
+ * 与审批档位（后三项都是全局设置，不在执行绑定接口里）。</p>
  */
 export function useExecutionBindingLock(options: ExecutionBindingLockOptions): {
   bindingLocked: ComputedRef<boolean>;

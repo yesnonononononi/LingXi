@@ -16,7 +16,6 @@ import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.turn.application.convert.ChatTurnConverter;
 import com.summit.dp.turn.application.service.ChatTurnService;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workspace.application.service.WorkspaceService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -71,7 +70,6 @@ class SessionInitializeStatusTest {
         ArgumentCaptor<Session> captured = ArgumentCaptor.forClass(Session.class);
         verify(aggregate).save(captured.capture());
         assertEquals(Long.valueOf(TEAM_ID), captured.getValue().getTeamId());
-        assertEquals(AgentPermissionMode.DEFAULT, captured.getValue().getPermissionMode(), "新建会话档位取默认档");
     }
 
     @Test
@@ -83,10 +81,10 @@ class SessionInitializeStatusTest {
                 TeamVO.builder().id(OTHER_TEAM_ID).name("新团队").commanderAgentId(7L).build()));
 
         service().updateExecutionBinding(SESSION_ID,
-                new SessionExecutionBinding(OTHER_TEAM_ID, null, AgentPermissionMode.FULL_ACCESS));
+                new SessionExecutionBinding(OTHER_TEAM_ID, null));
 
         verify(aggregate).rebindExecutionBinding(session,
-                new SessionExecutionBinding(OTHER_TEAM_ID, null, AgentPermissionMode.FULL_ACCESS));
+                new SessionExecutionBinding(OTHER_TEAM_ID, null));
     }
 
     @Test
@@ -95,12 +93,10 @@ class SessionInitializeStatusTest {
         Session session = boundSession(TEAM_ID);
         when(aggregate.requireOwned(SESSION_ID)).thenReturn(session);
 
-        service().updateExecutionBinding(SESSION_ID,
-                new SessionExecutionBinding(null, null, AgentPermissionMode.DEFAULT));
+        service().updateExecutionBinding(SESSION_ID, SessionExecutionBinding.empty());
 
         verify(teamService, never()).findById(anyLong());
-        verify(aggregate).rebindExecutionBinding(session,
-                new SessionExecutionBinding(null, null, AgentPermissionMode.DEFAULT));
+        verify(aggregate).rebindExecutionBinding(session, SessionExecutionBinding.empty());
     }
 
     @Test
@@ -124,7 +120,7 @@ class SessionInitializeStatusTest {
         when(agentRepository.findById(AGENT_ID)).thenReturn(Optional.empty());
 
         assertThrows(ClientException.class, () -> service().updateExecutionBinding(SESSION_ID,
-                new SessionExecutionBinding(null, AGENT_ID, AgentPermissionMode.DEFAULT)));
+                new SessionExecutionBinding(null, AGENT_ID)));
 
         verify(aggregate, never()).rebindExecutionBinding(any(Session.class), any());
     }
@@ -137,11 +133,9 @@ class SessionInitializeStatusTest {
         when(agentRepository.findById(AGENT_ID)).thenReturn(Optional.of(
                 Agent.builder().id(AGENT_ID).name("工程师").prompt("p").build()));
 
-        service().updateExecutionBinding(SESSION_ID,
-                new SessionExecutionBinding(null, AGENT_ID, AgentPermissionMode.DELEGATED_APPROVAL));
+        service().updateExecutionBinding(SESSION_ID, new SessionExecutionBinding(null, AGENT_ID));
 
-        verify(aggregate).rebindExecutionBinding(session,
-                new SessionExecutionBinding(null, AGENT_ID, AgentPermissionMode.DELEGATED_APPROVAL));
+        verify(aggregate).rebindExecutionBinding(session, new SessionExecutionBinding(null, AGENT_ID));
     }
 
     private static Session boundSession(Long teamId) {

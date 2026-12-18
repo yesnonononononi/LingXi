@@ -8,7 +8,6 @@ import lombok.NonNull;
 
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 
 import java.time.Instant;
 import java.util.List;
@@ -137,15 +136,6 @@ public class Session {
     private Long executorAgentId;
 
     /**
-     * 会话权限档位：只取 {@code AgentPermissionMode.selectableModes()}，不含只读审阅。
-     *
-     * <p>无空语义（列 NOT NULL）。只读意图的收口（{@code resolveEffective}）是解析时做的事，
-     * 不改会话配置 —— 所以「在只读模式下跑过一轮」不会把会话档位改成只读审阅。</p>
-     */
-    @Builder.Default
-    private AgentPermissionMode permissionMode = AgentPermissionMode.DEFAULT;
-
-    /**
      * 会话当前发送意图（下一轮的默认模式）：{@code AUTO / PLAN / ASK}，默认 {@code AUTO}。
      *
      * <p>随每轮受理同步写入；已发出的一轮按轮次快照（{@code chat_turn.submit_mode}）固化，
@@ -245,25 +235,20 @@ public class Session {
     }
 
     /**
-     * 整笔覆盖执行绑定：团队 / 单 Agent / 权限档位三者一次写入，{@code null} 表示清空该维。
+     * 整笔覆盖执行绑定：团队 / 单 Agent 两者一次写入，{@code null} 表示清空该维。
      *
-     * <p><b>唯一写入口</b>：三个字段都进执行快照，所以「本轮执行未结束时不许改」的闸门由应用层
+     * <p><b>唯一写入口</b>：两个字段都进执行快照，所以「本轮执行未结束时不许改」的闸门由应用层
      * 在调用本方法之前问过（{@code SessionExecutionGuard#requireNoUnfinishedExecution}）；
      * 领域模型不感知执行状态。变更后统一刷新 {@code updateTime}（与 rename 同构）。</p>
      *
-     * <p>档位只接受 {@code selectableModes()} 里的档位：只读审阅是 PLAN / ASK 的收口结果，
-     * 不是一个可以落到会话上的配置。</p>
+     * <p>审批档位不在本方法里：它是全局设置，改它不针对某个会话（见 {@code user_configs.permissionMode}）。</p>
      */
     public void changeExecutionBinding(SessionExecutionBinding binding) {
         if (binding == null) {
             throw new ClientException("执行绑定不能为空");
         }
-        if (!binding.permissionMode().isVisibleInSessionMenu()) {
-            throw new ClientException("只读审阅仅在 Plan / 问答模式下生效，不可直接设置为会话权限档位");
-        }
         this.teamId = binding.teamId();
         this.executorAgentId = binding.executorAgentId();
-        this.permissionMode = binding.permissionMode();
         update();
     }
 

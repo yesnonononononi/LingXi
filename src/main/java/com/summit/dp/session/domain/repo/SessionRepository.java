@@ -3,7 +3,6 @@ package com.summit.dp.session.domain.repo;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.summit.ddd.domain.repository.RepositoryTemplate;
 import com.summit.dp.session.domain.model.Session;
-import com.summit.dp.session.domain.model.SessionExecutionBinding;
 import com.summit.dp.turn.domain.model.SubmitMode;
 
 import java.util.Collection;
@@ -165,24 +164,17 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
 
 
     /**
-     * 把存量会话的空绑定列一次性回填为「迁移前的全局值」。
+     * 把存量会话的空 {@code executor_agent_id} 一次性回填为「迁移前的全局默认 Agent」。
      *
-     * <p><b>只填空列、不覆盖已填行</b>（一列一分句，谓词写在 SQL 里）：
-     * 迁移可能因写文件失败而下次启动重试，而此时用户已经改过的会话不能被重新倒回去。</p>
+     * <p><b>只填空列、不覆盖已填行</b>（谓词写在 SQL 里）：迁移可能因写文件失败而下次启动重试，
+     * 而此时用户已经改过的会话不能被重新倒回去。</p>
      *
-     * <p>两个判据不一样，各有原因：
-     * <ul>
-     *   <li>{@code executor_agent_id} 可空，判据就是 {@code IS NULL}（无 Agent 会话合法存在）；</li>
-     *   <li>{@code permission_mode} 是 {@code NOT NULL DEFAULT 'APPROVAL_REQUIRED'}，
-     *       V61 补列时存量行已被默认值填上，所以「还没被显式写过」的判据是<b>等于列默认值</b>
-     *       而不是 {@code IS NULL}（写成 {@code IS NULL} 会一条也命中不了）。</li>
-     * </ul></p>
+     * <p>只搬这一个可空列：权限档位是全局设置（不再有会话列），发送意图没有历史值
+     * （新行/旧行一律 {@code AUTO}，DDL 默认已覆盖）。</p>
      *
-     * <p>发送意图不参与回填：它没有历史值，新行/旧行一律 {@code AUTO}（DDL 默认已覆盖）。</p>
-     *
-     * @param legacy 迁移前落在全局设置里的那两个值；{@code null} 表示无旧值，直接返回
+     * @param legacyAgentId 迁移前落在全局设置里的默认 Agent；{@code null} 表示无旧值，直接返回
      */
-    void backfillExecutionBinding(SessionExecutionBinding legacy);
+    void backfillExecutorAgent(Long legacyAgentId);
 
     /**
      * 写入会话的发送意图（{@code submit_mode}）。

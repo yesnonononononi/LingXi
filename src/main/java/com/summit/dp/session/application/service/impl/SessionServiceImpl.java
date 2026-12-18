@@ -32,7 +32,6 @@ import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.application.vo.ChatTurnVO;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workspace.application.service.WorkspaceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -116,10 +115,9 @@ public class SessionServiceImpl implements SessionService {
                 .nameAuto(true)
                 .draftKey(draftKey)
                 .workspaceId(workspaceId)
-                // 执行绑定初值：不传即「非团队 + 无 Agent + 默认档位」（见 SessionExecutionBinding#empty）。
+                // 执行绑定初值：不传即「非团队 + 无 Agent」（见 SessionExecutionBinding#empty）。
                 .teamId(initial.teamId())
                 .executorAgentId(initial.executorAgentId())
-                .permissionMode(initial.permissionMode())
                 .build();
         Long sessionId;
         try {
@@ -147,12 +145,12 @@ public class SessionServiceImpl implements SessionService {
     }
 
     /**
-     * 整笔覆盖会话的执行绑定（团队 / 单 Agent / 权限档位）。
+     * 整笔覆盖会话的执行绑定（团队 / 单 Agent）。
      *
      * <p>接口层只负责存在性校验；「执行中拒绝更改」的闸门与落库都在
      * {@link SessionAggregateService#rebindExecutionBinding} —— 与删除会话同一层、同一份判据。</p>
      *
-     * <p>三个字段整笔覆盖：{@code null} 就是「清空该维」（例如把单 Agent 改回无 Agent），
+     * <p>两个字段整笔覆盖：{@code null} 就是「清空该维」（例如把单 Agent 改回无 Agent），
      * 不存在「没传就不改」的隐含语义 —— 那会让界面上看到的与库里存的不一致。</p>
      */
     @Override
@@ -254,9 +252,8 @@ public class SessionServiceImpl implements SessionService {
                 .draftKey(null)
                 .isRead(false)
                 .workspaceId(workspaceId)
-                // 任务配置里的 Agent 与档位在触发时固化进新会话行：本条审计会话与其它会话各自独立。
+                // 任务配置里的 Agent 在触发时固化进新会话行：本条审计会话与其它会话各自独立。
                 .executorAgentId(initial.executorAgentId())
-                .permissionMode(initial.permissionMode())
                 .source(SessionSource.SCHEDULED)
                 .scheduledTaskId(scheduledTaskId)
                 .build();
@@ -535,9 +532,7 @@ public class SessionServiceImpl implements SessionService {
                 .agentName(ctx.agentName())
                 .executorAgentId(session.getExecutorAgentId())
                 .executorAgentName(ctx.executorAgentName())
-                // 档位与意图都无空语义：域模型缺省已归一，这里直接落字面值。
-                .permissionMode((session.getPermissionMode() == null
-                        ? AgentPermissionMode.DEFAULT : session.getPermissionMode()).name())
+                // 意图无空语义：域模型缺省已归一，这里直接落字面值。
                 .submitMode((session.getSubmitMode() == null ? SubmitMode.AUTO : session.getSubmitMode()).name())
                 .rootSessionId(session.getRootSessionId()).createTime(session.getCreateTime())
                 .branchSourceSessionId(session.getBranchSourceSessionId())

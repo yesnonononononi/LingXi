@@ -7,10 +7,12 @@ import {t} from '../i18n';
 import type {FontScalePreset} from '../utils/enum';
 import {
     normalizeFontScale,
+    normalizePermissionMode,
     normalizeReasoningEffort,
     normalizeWorkspaceEnvType,
 } from '../utils/enum';
 import type {
+    AgentPermissionMode,
     ReasoningEffort,
     UserConfigVO,
     WorkspaceEnvType,
@@ -37,6 +39,12 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const savingKeys = ref(new Set<string>());
 
   const modelId = ref<string | number | null>(null);
+  /**
+   * 全局审批档位（后端 {@code user_configs.permission_mode}），管全部会话。
+   *
+   * <p>会话不单独持有档位：一轮执行按当前全局值运行，Plan / Ask 只读意图由后端收口为只读审阅。</p>
+   */
+  const permissionMode = ref<AgentPermissionMode>('APPROVAL_REQUIRED');
   const reasoningEffort = ref<ReasoningEffort>('low');
   const maxTokens = ref<number | null>(null);
   const planMaxReminders = ref<number>(3);
@@ -139,6 +147,16 @@ export const useUserConfigStore = defineStore('userConfig', () => {
    */
   const applyConfig = (config?: UserConfigVO | null): void => {
     modelId.value = config?.modelId ?? null;
+    // 档位过规范化：后端下发未知值时宁可拒死也不能强转把脏值写进状态（界面会显示一个无法运行的档）
+    const rawPermissionMode = config?.permissionMode;
+    const hasPermissionMode = typeof rawPermissionMode === 'string'
+      ? rawPermissionMode.trim() !== ''
+      : rawPermissionMode != null;
+    const normalizedPermissionMode = normalizePermissionMode(rawPermissionMode);
+    if (hasPermissionMode && !normalizedPermissionMode) {
+      throw new Error(`后端返回未知权限档位: ${String(rawPermissionMode)}`);
+    }
+    permissionMode.value = normalizedPermissionMode ?? 'APPROVAL_REQUIRED';
     reasoningEffort.value = normalizeReasoningEffort(config?.reasoningEffort, 'low') ?? 'low';
     persistedEffort = reasoningEffort.value;
     maxTokens.value = config?.maxTokens ?? null;
@@ -226,6 +244,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
    */
   type PatchableField =
     | 'modelId'
+    | 'permissionMode'
     | 'reasoningEffort'
     | 'maxTokens'
     | 'planMaxReminders'
@@ -256,6 +275,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const readField = (field: PatchableField): unknown => {
     switch (field) {
       case 'modelId': return modelId.value;
+      case 'permissionMode': return permissionMode.value;
       case 'reasoningEffort': return reasoningEffort.value;
       case 'maxTokens': return maxTokens.value;
       case 'planMaxReminders': return planMaxReminders.value;
@@ -288,6 +308,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const writeField = (field: PatchableField, value: unknown): void => {
     switch (field) {
       case 'modelId': modelId.value = value as string | number | null; break;
+      case 'permissionMode': permissionMode.value = value as AgentPermissionMode; break;
       case 'reasoningEffort': reasoningEffort.value = value as ReasoningEffort; break;
       case 'maxTokens': maxTokens.value = value as number | null; break;
       case 'planMaxReminders': planMaxReminders.value = value as number; break;
@@ -454,6 +475,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     loadError,
     savingKeys,
     modelId,
+    permissionMode,
     reasoningEffort,
     maxTokens,
     planMaxReminders,

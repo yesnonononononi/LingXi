@@ -56,9 +56,10 @@ public class ScheduledTaskRunLauncher {
         long sessionId = 0L;
         boolean rootRegistered = false;
         try {
-            // 任务的 Agent 与权限档位固化为本条审计会话的绑定：与其它会话各自独立。
-            SessionExecutionBinding binding = new SessionExecutionBinding(
-                    null, task.getAgentId(), task.getPermissionMode());
+            // 任务的 Agent 固化为本条审计会话的执行身份：与其它会话各自独立。
+            // 任务自己的审批档位不落到会话上（审批是全局设置）—— 无人值守那次计算走
+            // ScheduledTaskRunPreparer 的 overrides.permissionMode。
+            SessionExecutionBinding binding = new SessionExecutionBinding(null, task.getAgentId());
             SessionVO session = sessionService
                     .createScheduledSession(task.getId(), buildSessionTitle(task), task.getWorkspaceId(), binding)
                     .getData();

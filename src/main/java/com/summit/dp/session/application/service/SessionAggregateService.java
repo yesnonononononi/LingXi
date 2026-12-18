@@ -91,25 +91,25 @@ public class SessionAggregateService {
     }
 
     /**
-     * 整笔覆盖会话的执行绑定（团队 / 单 Agent / 权限档位），{@code null} 表示清空该维。
+     * 整笔覆盖会话的执行绑定（团队 / 单 Agent），{@code null} 表示清空该维。
      *
-     * <p><b>唯一写入口</b>：三字段都进执行快照，所以闸门在改字段之前，且拦住的是<b>整轮执行</b>
-     * （含挂起）：这一次执行的编排身份——团队 → 主理人 → 系统提示词与成员名单，以及权限档位
-     * 决定的本轮工具集——已在快照里固化，恢复不重建提示词与工具集。中途改写会让主理人顶着旧队的
-     * 人设、委派却按新队解析，连之前的队员都不认识。要改就等这一轮结束
+     * <p><b>唯一写入口</b>：两个字段都进执行快照，所以闸门在改字段之前，且拦住的是<b>整轮执行</b>
+     * （含挂起）：这一次执行的编排身份——团队 → 主理人 → 系统提示词与成员名单——已在快照里
+     * 固化，恢复不重建提示词与工具集。中途改写会让主理人顶着旧队的人设、委派却按新队解析，
+     * 连之前的队员都不认识。要改就等这一轮结束
      * （见 {@link SessionExecutionGuard#requireNoUnfinishedExecution}）。</p>
      *
      * <p><b>同值直接返回</b>：前端下拉重复选中同一个值，不该因为会话正在跑而报错。</p>
      *
      * <p>发送意图不走本方法：它不参与执行快照（本轮已按轮次固化），锁定语义与本方法相反，
-     * 见 {@link #changeSubmitMode(Session, SubmitMode)}。</p>
+     * 见 {@link #changeSubmitMode(Session, SubmitMode)}。审批档位也不走它：那是全局设置，
+     * 不是会话绑定的一维。</p>
      */
     @Transactional
     public void rebindExecutionBinding(Session session, SessionExecutionBinding binding) {
         SessionExecutionBinding target = binding == null ? SessionExecutionBinding.empty() : binding;
         boolean unchanged = Objects.equals(session.getTeamId(), target.teamId())
-                && Objects.equals(session.getExecutorAgentId(), target.executorAgentId())
-                && session.getPermissionMode() == target.permissionMode();
+                && Objects.equals(session.getExecutorAgentId(), target.executorAgentId());
         if (unchanged) {
             return;
         }

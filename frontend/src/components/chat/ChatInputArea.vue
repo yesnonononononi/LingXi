@@ -166,7 +166,7 @@ const props = defineProps<{
   teams?: TeamVO[];
   selectedTeamId?: string | number | null;
   /**
-   * 执行绑定（团队 / 单 Agent / 权限档位）已锁定：当前会话正在执行或提交在途。
+   * 执行绑定（团队 / 单 Agent）已锁定：当前会话正在执行或提交在途。
    *
    * <p>判据在宿主（`useExecutionBindingLock#bindingLocked`），与后端闸门同口径；这里只做抑制：
    * 注定被拒的请求不必真发出去。</p>
@@ -2704,7 +2704,7 @@ defineExpose({
 
           <!-- 当前访问档位：边界必须常驻可见，不能只藏在安全中心里；
                本地+只读是唯一会让人误以为「已被保护」的组合，单独染色警示。
-               点击展开三档上拉框，选中即落到当前会话的 permission_mode（与安全中心同一处真源）。 -->
+               点击展开三档上拉框，选中即落到全局设置 permissionMode（与安全中心同一处真源）。 -->
           <span class="relative inline-flex">
             <button
               type="button"
@@ -2748,7 +2748,6 @@ defineExpose({
                 :is-dark="isDark"
                 :access-mode="accessMode"
                 :env-type="envType"
-                :locked="bindingLocked"
                 @select="handleSelectAccessMode"
                 @open-security="handleOpenSecurity"
               />

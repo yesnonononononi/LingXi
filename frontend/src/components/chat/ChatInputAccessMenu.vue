@@ -32,8 +32,6 @@ const props = defineProps<{
   isDark?: boolean;
   accessMode?: AgentPermissionMode | string;
   envType?: WorkspaceEnvType | string;
-  /** 执行绑定已锁定（当前会话正在执行或提交在途）：档位行禁用并说明原因。 */
-  locked?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -85,17 +83,11 @@ const modeWarn = (mode: AgentPermissionMode): boolean => isAccessModeMismatch(mo
       </span>
     </div>
 
-    <p v-if="props.locked" class="px-2 pt-1 text-xs leading-snug" :class="MUTED" data-testid="chat-access-locked-hint">
-      {{ t('chat.input.bindingLocked') }}
-    </p>
-
     <button
       v-for="mode in MODES"
       :key="mode"
       type="button"
-      :disabled="props.locked"
-      class="flex items-start gap-2 w-full px-2 py-1 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none transition-colors"
-      :class="props.locked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:bg-lx-primary/8'"
+      class="flex items-start gap-2 w-full px-2 py-1 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors hover:bg-lx-primary/8"
       :aria-checked="isSelected(mode)"
       role="menuitemradio"
       @click="emit('select', mode)"

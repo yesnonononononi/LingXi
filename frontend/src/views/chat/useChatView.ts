@@ -142,7 +142,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   /**
    * 写接口返回的权威会话视图落回本地实体。
    *
-   * <p>执行绑定（团队 / 单 Agent / 权限档位 / 发送意图）就是会话行上的四个字段，写成功后以服务端
+   * <p>执行绑定（团队 / 单 Agent）与发送意图就是会话行上的三个字段，写成功后以服务端
    * 回值落库为准 —— 不能只改本地，否则一旦服务端归一了取值，界面就与库里分岔。</p>
    */
   const applySessionExecutionBinding = (vo: SessionVO): void => {
@@ -152,7 +152,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     target.teamId = vo.teamId ?? null;
     target.executorAgentId = vo.executorAgentId ?? null;
     target.executorAgentName = vo.executorAgentName ?? null;
-    target.permissionMode = vo.permissionMode;
     target.submitMode = vo.submitMode;
   };
 
@@ -164,7 +163,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   /**
    * 执行绑定的唯一锁定判据：会话运行中（含挂起）或提交在途。
    *
-   * <p>与后端 {@code SessionExecutionGuard} 同口径，锉住团队 / 单 Agent / 权限档位三组控件；
+   * <p>与后端 {@code SessionExecutionGuard} 同口径，锉住团队 / 单 Agent 两组控件；
    * 发送意图不锁（见 {@code useSessionExecutionBinding}）。</p>
    */
   const bindingLock = useExecutionBindingLock({
@@ -1198,19 +1197,19 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * 「载入前」的 null 永久固化。症状：界面按死值为空渲染，数据早已到位却看不见。</p>
    */
   const selectedAgentId = collaboration.selectedAgentId;
-  // 权限档位也是会话行上的字段：展示值从会话派生，改值走写接口（与输入区徽标同一个真源）
-  const accessMode = collaboration.binding.displayPermissionMode;
+  // 审批档位是全局设置：展示值读 userConfigStore（与安全中心同一处真源），不随会话变化
+  const accessMode = computed<AgentPermissionMode>(() => userConfig.permissionMode);
   // 档位含义随执行环境变化，输入区徽标必须一起拿到（同样不能读成取值快照）
   const envType = computed(() => userConfig.envType);
 
   /**
    * 输入区权限上拉框切档。
    *
-   * <p>写的是当前会话的 {@code permission_mode}（执行绑定接口的第三个维度）：全局设置里不再有
-   * 「默认档位」这一项，失败由写入口提示，界面回到会话当前值。</p>
+   * <p>写的是全局设置 {@code user_configs.permission_mode}：同一个值管全部会话，包括以后新建的；
+   * 乐观更新与失败回滚由 store 负责，界面不会停在一个没落库的档位上。</p>
    */
   const handleUpdateAccessMode = async (mode: AgentPermissionMode): Promise<void> => {
-    await collaboration.binding.saveBinding({permissionMode: mode});
+    await userConfig.patch('permissionMode', mode, {permissionMode: mode});
   };
 
   /**
