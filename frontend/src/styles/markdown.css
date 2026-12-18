@@ -616,7 +616,74 @@ html.dark .markdown-body .lx-diff-del {
   font-size: 1.12em;
 }
 
-/* 终端命令块快捷操作与块内确认条 */
+/* 终端命令块快捷操作（竖排三点菜单）与块内确认条 */
+.markdown-body .code-block.has-menu-open {
+  overflow: visible;
+}
+.markdown-body .code-block.has-menu-open .block-toolbar--code {
+  opacity: 1;
+  pointer-events: auto;
+}
+.markdown-body .lx-term-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.markdown-body .term-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.35rem;
+  color: var(--lx-code-toolbar-ink);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.markdown-body .term-menu-btn:hover,
+.markdown-body .code-block.has-menu-open .term-menu-btn {
+  background-color: var(--lx-code-toolbar-hover-bg);
+  color: var(--lx-text-primary-soft);
+}
+.markdown-body .term-menu-icon {
+  width: 14px;
+  height: 14px;
+}
+.markdown-body .lx-term-menu {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 20;
+  min-width: 6.5rem;
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--lx-border-subtle);
+  background-color: var(--lx-surface, var(--lx-code-block-bg));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.markdown-body .lx-term-menu[hidden] {
+  display: none;
+}
+.markdown-body .lx-term-menu-item {
+  width: 100%;
+  text-align: left;
+  padding: 0.3rem 0.55rem;
+  border-radius: 0.35rem;
+  font-size: calc(var(--lx-font-size-xl) * 6 / 7);
+  color: var(--lx-text-primary-soft);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.markdown-body .lx-term-menu-item:hover {
+  background-color: var(--lx-surface-hover);
+  color: var(--lx-text-primary);
+}
 .markdown-body .term-action-btn {
   padding: 0.15rem 0.45rem;
   border-radius: 0.35rem;
@@ -630,9 +697,6 @@ html.dark .markdown-body .lx-diff-del {
 .markdown-body .term-action-btn:hover {
   background-color: var(--lx-code-toolbar-hover-bg);
   color: var(--lx-text-primary-soft);
-}
-.markdown-body .term-action-btn--run {
-  font-weight: 500;
 }
 .markdown-body .lx-term-confirm {
   display: flex;

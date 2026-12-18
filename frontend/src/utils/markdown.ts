@@ -113,10 +113,6 @@ function renderFence(md: Md, code: string, info: string, isDark: boolean): strin
   const isTerminal = TERMINAL_LANGS.has((language || rawLang).toLowerCase());
   const copyTitle = t('markdown.copyCode');
   const copyLabel = t('markdown.copy');
-  const termActions = isTerminal
-    ? `<button type="button" class="term-action-btn term-insert-btn" data-code="${encodedCode}" data-shell="${md.utils.escapeHtml(displayLang)}">填入终端</button>`
-      + `<button type="button" class="term-action-btn term-action-btn--run term-run-btn" data-shell="${md.utils.escapeHtml(displayLang)}">执行</button>`
-    : '';
   const termConfirm = isTerminal
     ? `<div class="lx-term-confirm" hidden>`
       + `<span class="lx-term-confirm-text">将在终端执行 ${md.utils.escapeHtml(displayLang)} 命令，确认继续？</span>`
@@ -126,15 +122,30 @@ function renderFence(md: Md, code: string, info: string, isDark: boolean): strin
       + `</span>`
       + `</div>`
     : '';
+  const actionsHtml = isTerminal
+    ? `<div class="lx-term-menu-wrap">`
+      + `<button type="button" class="term-menu-btn" aria-label="命令操作" aria-haspopup="menu" aria-expanded="false" title="更多操作">`
+        + `<svg class="term-menu-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">`
+          + `<circle cx="8" cy="3.2" r="1.35"></circle>`
+          + `<circle cx="8" cy="8" r="1.35"></circle>`
+          + `<circle cx="8" cy="12.8" r="1.35"></circle>`
+        + `</svg>`
+      + `</button>`
+      + `<div class="lx-term-menu" role="menu" hidden>`
+        + `<button type="button" class="lx-term-menu-item term-insert-btn" role="menuitem" data-code="${encodedCode}" data-shell="${md.utils.escapeHtml(displayLang)}">填入终端</button>`
+        + `<button type="button" class="lx-term-menu-item term-run-btn" role="menuitem" data-shell="${md.utils.escapeHtml(displayLang)}">执行</button>`
+        + `<button type="button" class="lx-term-menu-item copy-code-btn" role="menuitem" data-code="${encodedCode}" title="${md.utils.escapeHtml(copyTitle)}"><span class="copy-text">${md.utils.escapeHtml(copyLabel)}</span></button>`
+      + `</div>`
+      + `</div>`
+    : `<button type="button" class="copy-code-btn" data-code="${encodedCode}" title="${md.utils.escapeHtml(copyTitle)}">`
+      + `<svg class="copy-icon w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">`
+        + `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />`
+      + `</svg>`
+      + `<span class="copy-text">${md.utils.escapeHtml(copyLabel)}</span>`
+      + `</button>`;
   const toolbar = `<div class="block-toolbar block-toolbar--code">` +
       `<span class="lang-badge">${md.utils.escapeHtml(displayLang)}</span>` +
-      termActions +
-      `<button type="button" class="copy-code-btn" data-code="${encodedCode}" title="${md.utils.escapeHtml(copyTitle)}">` +
-        `<svg class="copy-icon w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">` +
-          `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />` +
-        `</svg>` +
-        `<span class="copy-text">${md.utils.escapeHtml(copyLabel)}</span>` +
-      `</button>` +
+      actionsHtml +
     `</div>`;
   let headerHtml = '';
   if (meta.title) {
@@ -609,12 +620,12 @@ export function renderMarkdownDocument(content: string, streaming: boolean, isDa
   const html = DOMPurify.sanitize(rendered.html, {
     ADD_ATTR: [
       'target', 'rel', 'data-code', 'data-shell', 'hidden', 'data-mermaid-index',
-      'type', 'checked', 'disabled', 'aria-label', 'display',
+      'type', 'checked', 'disabled', 'aria-label', 'aria-haspopup', 'aria-expanded', 'role', 'cx', 'cy', 'r', 'display',
       LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_END_ATTR, LOCAL_FILE_DIR_ATTR, LOCAL_FILE_LINE_BADGE_ATTR,
       IMAGE_MENU_TARGET_ATTR, IMAGE_MENU_NAME_ATTR,
     ],
     ADD_TAGS: [
-      'button', 'svg', 'path', 'span', 'input',
+      'button', 'svg', 'path', 'circle', 'span', 'input',
       'math', 'mrow', 'mi', 'mn', 'mo', 'msup', 'msub', 'msubsup',
       'mfrac', 'msqrt', 'munderover', 'munder', 'mover', 'mtext',
     ]

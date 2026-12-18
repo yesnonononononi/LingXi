@@ -195,9 +195,34 @@ const handleContainerClick = async (event: MouseEvent) => {
     openLocalFileLink(localFile);
     return;
   }
+  const closeTermMenus = (except?: Element | null): void => {
+    const root = bodyRef.value;
+    if (!root) return;
+    root.querySelectorAll('.lx-term-menu').forEach(menu => {
+      if (menu === except) return;
+      (menu as HTMLElement).hidden = true;
+      const block = menu.closest('.code-block');
+      block?.classList.remove('has-menu-open');
+      block?.querySelector('.term-menu-btn')?.setAttribute('aria-expanded', 'false');
+    });
+  };
+  const termMenuBtn = target.closest('.term-menu-btn') as HTMLElement | null;
+  if (termMenuBtn) {
+    event.stopPropagation();
+    const wrap = termMenuBtn.closest('.lx-term-menu-wrap');
+    const menu = wrap?.querySelector('.lx-term-menu') as HTMLElement | null;
+    if (!menu) return;
+    const willOpen = Boolean(menu.hidden);
+    closeTermMenus(willOpen ? menu : null);
+    menu.hidden = !willOpen;
+    termMenuBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    termMenuBtn.closest('.code-block')?.classList.toggle('has-menu-open', willOpen);
+    return;
+  }
   const termInsertBtn = target.closest('.term-insert-btn') as HTMLElement | null;
   if (termInsertBtn) {
     event.stopPropagation();
+    closeTermMenus();
     const encoded = termInsertBtn.getAttribute('data-code');
     if (!encoded) return;
     window.dispatchEvent(new CustomEvent('lx:terminal-command', {
@@ -215,6 +240,7 @@ const handleContainerClick = async (event: MouseEvent) => {
   const termRunBtn = target.closest('.term-run-btn') as HTMLElement | null;
   if (termRunBtn) {
     event.stopPropagation();
+    closeTermMenus();
     const confirmBar = termRunBtn.closest('.code-block')?.querySelector('.lx-term-confirm') as HTMLElement | null;
     if (confirmBar) confirmBar.hidden = !confirmBar.hidden;
     return;
@@ -242,6 +268,7 @@ const handleContainerClick = async (event: MouseEvent) => {
     }));
     return;
   }
+  if (!target.closest('.lx-term-menu-wrap')) closeTermMenus();
   const btn = target.closest('.copy-code-btn') as HTMLElement;
   if (!btn) return;
 
