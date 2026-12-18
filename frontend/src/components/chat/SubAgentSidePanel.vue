@@ -3,11 +3,9 @@ import SessionConnectionNotice from './SessionConnectionNotice.vue';
 import type {StreamHealthState} from '../../views/chat/sessionEventStream';
 import {computed, onUnmounted, ref, watch} from 'vue';
 import type {ChatMessage, ChatTurn, SubItemStatus, SubSessionVO, ToolCallTrace} from '../../types/chat';
-import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {t} from '../../i18n';
 import ChatMessageList from './ChatMessageList.vue';
 import AgentAvatar from '../common/AgentAvatar.vue';
-import CopyStateIcon from '../common/CopyStateIcon.vue';
 import SessionContextUsage from './SessionContextUsage.vue';
 import TaskProgressDock from './TaskProgressDock.vue';
 import type {SubSessionTaskProgressState} from '../../views/chat/useSubSessionTaskProgress';
@@ -145,18 +143,6 @@ const emit = defineEmits<{
 
 const subScrollLoaderRef = ref<InstanceType<typeof ChatMessageList> | null>(null);
 
-// 复制反馈（子会话 id 键控；见 composables/useCopyFeedback.ts）
-const { copiedKey: copiedId, copy: copyRaw } = useCopyFeedback();
-const expandedTaskId = ref<Record<string, boolean>>({});
-
-const handleCopyResult = (text: string, id: string | number) => {
-  void copyRaw(text, id);
-};
-
-const toggleTaskExpand = (id: string | number) => {
-  const key = String(id);
-  expandedTaskId.value[key] = !expandedTaskId.value[key];
-};
 
 const {
   scrollToBottomForce: scrollToBottom,
@@ -393,31 +379,29 @@ defineExpose({
       </div>
 
       <!-- 滚动内容区（常驻 scrollbar-gutter: stable，避免子会话列表滚动条显隐导致内容横向跳动） -->
-      <div class="flex-1 overflow-y-auto scrollbar-thin p-3 space-y-3 [scrollbar-gutter:stable]">
-        <!-- 子 Agent Options 选项卡列表 -->
+      <div class="flex-1 overflow-y-auto scrollbar-thin p-3 space-y-2 [scrollbar-gutter:stable]">
+        <!-- 子 Agent 单行成员列表：序号 + 头像 + 名称 + 状态 | 右端：查看 > -->
         <div
-          v-for="it in items"
+          v-for="(it, idx) in items"
           :key="it.id"
           @click="handleSelectCard(it.id)"
+          :title="it.task || it.agentName"
           :class="[
-            'p-3 rounded-2xl border transition-all cursor-pointer select-none space-y-2',
+            'group flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border transition-all cursor-pointer select-none',
             String(activeSubId) === String(it.id)
               ? (isDark ? 'border-lx-accent bg-lx-accent/15 ring-1 ring-lx-accent/40 shadow-sm' : 'border-lx-accent bg-lx-accent-soft/70 ring-1 ring-lx-accent-soft shadow-sm')
               : (isDark ? 'border-lx-border-subtle bg-lx-surface/60 hover:border-lx-border-subtle hover:bg-lx-surface-elevated/80' : 'border-lx-border bg-lx-surface hover:border-lx-accent-soft hover:bg-lx-accent-soft/30')
           ]"
         >
-          <!-- 头部标签行：头像、名称、状态、Token -->
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <AgentAvatar :name="it.agentName" :size="28" />
-              <span class="font-semibold text-xs truncate" :class="String(activeSubId) === String(it.id) ? (isDark ? 'text-lx-accent' : 'text-lx-accent') : ''">
-                {{ it.agentName }}
-              </span>
-              <!-- 上下文用量：未采集时组件自行不渲染，不占位 -->
-              <SessionContextUsage :session="it.subSession" :isDark="isDark" />
-            </div>
-
-            <!-- 状态标签 -->
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-4 text-center text-lx-fs-xs font-mono tabular-nums text-lx-faint shrink-0">{{ idx + 1 }}</span>
+            <AgentAvatar :name="it.agentName" :size="24" class="shrink-0" />
+            <span
+              class="font-semibold text-xs truncate min-w-0"
+              :class="String(activeSubId) === String(it.id) ? 'text-lx-accent' : ''"
+            >
+              {{ it.agentName }}
+            </span>
             <span
               :class="[
                 'px-1.5 py-0.5 rounded-full text-lx-fs-xs font-medium shrink-0',
@@ -432,55 +416,15 @@ defineExpose({
             </span>
           </div>
 
-          <!-- 任务目标标签 (指派任务) -->
-          <div
-            @click.stop="toggleTaskExpand(it.id)"
-            :class="['p-2 rounded-xl text-xs space-y-1 cursor-pointer', isDark ? 'bg-lx-panel-surface' : 'bg-lx-canvas-subtle']"
-            :title="t('chat.subAgent.expandTaskTip')"
+          <span
+            class="shrink-0 flex items-center gap-0.5 text-lx-fs-sm transition-colors"
+            :class="String(activeSubId) === String(it.id) ? 'font-medium text-lx-accent' : 'text-lx-muted group-hover:text-lx-accent-hover'"
           >
-            <div class="flex items-center justify-between">
-              <span class="px-1.5 py-0.2 rounded text-lx-fs-xs font-medium bg-lx-accent/15 text-lx-accent">
-                                {{ t('chat.subAgent.assignedTask') }}
-              </span>
-            </div>
-            <p :class="['text-xs text-lx-muted leading-relaxed', !expandedTaskId[String(it.id)] ? 'line-clamp-2' : 'whitespace-pre-wrap']">
-              {{ it.task }}
-            </p>
-          </div>
-
-          <!-- 底部操作与展示状态 -->
-          <div class="flex items-center justify-between pt-1 text-xs">
-            <div class="flex items-center gap-1">
-              <span
-                v-if="String(activeSubId) === String(it.id)"
-                class="text-lx-fs-sm font-medium text-lx-accent flex items-center gap-1"
-              >
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
-                </svg>
-                                {{ t('chat.subAgent.detailOnRight') }}
-              </span>
-              <span
-                v-else
-                class="text-lx-fs-sm text-lx-muted hover:text-lx-accent-hover flex items-center gap-1"
-              >
-                <span>{{ t('chat.subAgent.expandTrajectory') }}</span>
-                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                </svg>
-              </span>
-            </div>
-
-            <!-- 复制产出按钮 -->
-            <button
-              v-if="it.result"
-              @click.stop="handleCopyResult(it.result, it.id)"
-              :class="['p-1 rounded-lg border text-lx-muted hover:text-lx-secondary transition cursor-pointer', isDark ? 'border-lx-panel-border hover:bg-lx-panel-hover' : 'border-lx-border hover:bg-lx-surface-sunken']"
-              :title="copiedId === it.id ? t('chat.subAgent.copiedOutput') : t('chat.subAgent.copyOutput')"
-            >
-              <CopyStateIcon :copied="copiedId === it.id" iconClass="w-3 h-3" />
-            </button>
-          </div>
+            <span>{{ t('chat.subAgent.view') }}</span>
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+            </svg>
+          </span>
         </div>
       </div>
     </div>
