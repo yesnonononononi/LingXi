@@ -518,11 +518,18 @@ html.light .markdown-body .mermaid-block--dark {
   pointer-events: auto;
   background-color: transparent;
 }
-.markdown-body .lx-code-line {
-  display: inline-block;
+.markdown-body pre code.lx-code:has(.lx-code-line) {
+  display: block;
+  min-width: max-content;
   width: 100%;
-  padding-left: 0.35rem;
-  margin-left: -0.35rem;
+}
+.markdown-body .lx-code-line {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% + 0.45rem);
+  padding-left: 0.45rem;
+  padding-right: 1rem;
+  margin-left: -0.45rem;
   border-left: 2px solid transparent;
 }
 .markdown-body .lx-code-line--highlight {
@@ -530,12 +537,24 @@ html.light .markdown-body .mermaid-block--dark {
   border-left-color: #3b82f6;
 }
 .markdown-body .lx-diff-add {
-  background-color: rgba(22, 163, 74, 0.1);
+  background-color: rgba(22, 163, 74, 0.12);
   border-left-color: #16a34a;
+  color: #166534;
 }
 .markdown-body .lx-diff-del {
   background-color: rgba(220, 38, 38, 0.1);
   border-left-color: #dc2626;
+  color: #991b1b;
+}
+html.dark .markdown-body .lx-diff-add {
+  background-color: rgba(34, 197, 94, 0.15);
+  border-left-color: #22c55e;
+  color: #86efac;
+}
+html.dark .markdown-body .lx-diff-del {
+  background-color: rgba(248, 113, 113, 0.14);
+  border-left-color: #ef4444;
+  color: #fca5a5;
 }
 
 /* 受控告警块：延续引用规范，仅保留左侧 3px 语义竖线与轻量标题，不做整块色底 */

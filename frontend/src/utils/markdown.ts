@@ -78,37 +78,39 @@ function parseFenceMeta(info: string): FenceMeta {
 }
 
 /**
- * 按行包裹高亮与 diff 状态：仅在存在高亮行元数据或语言为 diff 时启用，
+ * 按行包裹高亮与 diff 状态：仅在存在高亮行元数据或原始语言标识为 diff 时启用，
  * 普通代码块保持原有着色结构不变。
  */
-function decorateCodeLines(md: Md, code: string, language: string, highlighted: string, meta: FenceMeta): string {
-  const isDiff = language === 'diff';
+function decorateCodeLines(md: Md, code: string, rawLang: string, highlighted: string, meta: FenceMeta): string {
+  const isDiff = rawLang === 'diff';
   if (!isDiff && meta.highlightLines.size === 0) return highlighted;
-  const rawLines = code.replace(/\n$/, '').split('\n');
   if (isDiff) {
+    const rawLines = code.replace(/\n$/, '').split('\n');
     return rawLines.map((line) => {
       let cls = 'lx-code-line';
       if (line.startsWith('+') && !line.startsWith('+++')) cls += ' lx-diff-add';
       else if (line.startsWith('-') && !line.startsWith('---')) cls += ' lx-diff-del';
-      return `<span class="${cls}">${md.utils.escapeHtml(line)}</span>`;
-    }).join('\n');
+      return `<span class="${cls}">${md.utils.escapeHtml(line) || ' '}</span>`;
+    }).join('');
   }
-  return rawLines.map((line, idx) => {
+  const highlightedLines = highlighted.replace(/\n$/, '').split('\n');
+  return highlightedLines.map((lineHtml, idx) => {
     const cls = meta.highlightLines.has(idx + 1) ? 'lx-code-line lx-code-line--highlight' : 'lx-code-line';
-    return `<span class="${cls}">${md.utils.escapeHtml(line)}</span>`;
-  }).join('\n');
+    return `<span class="${cls}">${lineHtml || ' '}</span>`;
+  }).join('');
 }
 
 const TERMINAL_LANGS = new Set(['bash', 'sh', 'shell', 'zsh', 'powershell', 'pwsh', 'ps1', 'cmd', 'bat']);
 
 function renderFence(md: Md, code: string, info: string, isDark: boolean): string {
+  const rawLang = info.trim().split(/\s+/)[0]?.toLowerCase() || '';
   const language = resolveFenceLang(info);
   const meta = parseFenceMeta(info);
   const highlighted = highlightCodeSync(code, language, isDark);
-  const bodyHtml = decorateCodeLines(md, code, language, highlighted, meta);
+  const bodyHtml = decorateCodeLines(md, code, rawLang, highlighted, meta);
   const displayLang = language || info.trim().split(/\s+/)[0] || 'code';
   const encodedCode = encodeURIComponent(code);
-  const isTerminal = TERMINAL_LANGS.has((language || info.trim().split(/\s+/)[0] || '').toLowerCase());
+  const isTerminal = TERMINAL_LANGS.has((language || rawLang).toLowerCase());
   const copyTitle = t('markdown.copyCode');
   const copyLabel = t('markdown.copy');
   const termActions = isTerminal
