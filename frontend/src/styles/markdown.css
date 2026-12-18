@@ -537,3 +537,44 @@ html.light .markdown-body .mermaid-block--dark {
   background-color: rgba(220, 38, 38, 0.1);
   border-left-color: #dc2626;
 }
+
+/* 受控告警块：延续引用规范，仅保留左侧 3px 语义竖线与轻量标题，不做整块色底 */
+.markdown-body blockquote.lx-callout {
+  margin: 1rem 0;
+  padding: 0.1rem 0 0.1rem 0.9rem;
+}
+.markdown-body .lx-callout-title {
+  margin: 0 0 0.25rem;
+  font-size: calc(var(--lx-font-size-xl) * 6 / 7);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.markdown-body blockquote.lx-callout--note { border-left-color: #3b82f6; }
+.markdown-body blockquote.lx-callout--note .lx-callout-title { color: #2563eb; }
+.markdown-body blockquote.lx-callout--tip { border-left-color: #10b981; }
+.markdown-body blockquote.lx-callout--tip .lx-callout-title { color: #059669; }
+.markdown-body blockquote.lx-callout--important { border-left-color: #8b5cf6; }
+.markdown-body blockquote.lx-callout--important .lx-callout-title { color: #7c3aed; }
+.markdown-body blockquote.lx-callout--warning { border-left-color: #f59e0b; }
+.markdown-body blockquote.lx-callout--warning .lx-callout-title { color: #d97706; }
+.markdown-body blockquote.lx-callout--caution { border-left-color: #ef4444; }
+.markdown-body blockquote.lx-callout--caution .lx-callout-title { color: #dc2626; }
+
+/* 任务列表 */
+.markdown-body ul.lx-task-list {
+  list-style: none;
+  padding-left: 0.2rem;
+}
+.markdown-body li.lx-task-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.markdown-body .lx-task-checkbox {
+  margin-top: 0.38em;
+  flex-shrink: 0;
+  accent-color: var(--lx-accent);
+}
+.markdown-body li.lx-task-item.is-checked {
+  color: var(--lx-text-muted);
+}

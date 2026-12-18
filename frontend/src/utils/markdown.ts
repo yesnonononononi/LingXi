@@ -336,6 +336,81 @@ function registerLocalFileLinkRules(md: Md): void {
 type Md = InstanceType<typeof MarkdownIt>;
 const renderers = new Map<boolean, Md>();
 
+const CALLOUT_HEADER = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s*|\n)/i;
+const TASK_PREFIX = /^\[([ xX])\]\s+/;
+
+/**
+ * 注册受控告警块（`> [!NOTE]` 等）与任务列表（`- [ ]` / `- [x]`）规则。
+ *
+ * <p>两者都在 core 阶段改写 token，保持 `html: false` 防 XSS 边界不变。</p>
+ */
+function registerCalloutAndTaskListRules(md: Md): void {
+  md.core.ruler.after('inline', 'github_callouts', (state: any) => {
+    const tokens = state.tokens;
+    for (let i = 0; i < tokens.length - 2; i++) {
+      if (tokens[i].type !== 'blockquote_open') continue;
+      const paraOpen = tokens[i + 1];
+      const inlineToken = tokens[i + 2];
+      if (!paraOpen || paraOpen.type !== 'paragraph_open' || !inlineToken || inlineToken.type !== 'inline') continue;
+      const match = CALLOUT_HEADER.exec(inlineToken.content);
+      if (!match?.[1]) continue;
+
+      const kind = match[1].toLowerCase();
+      const existingClass = tokens[i].attrGet('class') || '';
+      tokens[i].attrSet('class', `${existingClass} lx-callout lx-callout--${kind}`.trim());
+
+      const firstChild = inlineToken.children?.[0];
+      if (firstChild?.type === 'text') {
+        firstChild.content = firstChild.content.replace(/^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i, '');
+        if (!firstChild.content && inlineToken.children[1]?.type === 'softbreak') {
+          inlineToken.children.splice(0, 2);
+        }
+      }
+      inlineToken.content = inlineToken.content.replace(/^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i, '');
+
+      const titleOpen = new state.Token('paragraph_open', 'p', 1);
+      titleOpen.attrSet('class', 'lx-callout-title');
+      const titleText = new state.Token('text', '', 0);
+      titleText.content = kind.toUpperCase();
+      const titleClose = new state.Token('paragraph_close', 'p', -1);
+      tokens.splice(i + 1, 0, titleOpen, titleText, titleClose);
+      i += 3;
+    }
+  });
+
+  md.core.ruler.after('github_callouts', 'task_lists', (state: any) => {
+    const tokens = state.tokens;
+    const listStack: number[] = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      if (token.type === 'bullet_list_open') {
+        listStack.push(i);
+      } else if (token.type === 'bullet_list_close') {
+        listStack.pop();
+      } else if (token.type === 'list_item_open') {
+        const inlineToken = tokens[i + 2];
+        if (!inlineToken || inlineToken.type !== 'inline') continue;
+        const firstChild = inlineToken.children?.[0];
+        if (!firstChild || firstChild.type !== 'text') continue;
+        const match = TASK_PREFIX.exec(firstChild.content);
+        if (!match) continue;
+
+        const checked = match[1]?.toLowerCase() === 'x';
+        firstChild.content = firstChild.content.slice(match[0].length);
+        const checkbox = new state.Token('html_inline', '', 0);
+        checkbox.content = `<input type="checkbox" class="lx-task-checkbox"${checked ? ' checked' : ''} disabled aria-label="Task item">`;
+        inlineToken.children.unshift(checkbox);
+
+        token.attrSet('class', `lx-task-item${checked ? ' is-checked' : ''}`);
+        const parentListIdx = listStack[listStack.length - 1];
+        if (parentListIdx !== undefined) {
+          tokens[parentListIdx].attrSet('class', 'lx-task-list');
+        }
+      }
+    }
+  });
+}
+
 function rendererOnce(isDark: boolean): Md {
   const cached = renderers.get(isDark);
   if (cached) return cached;
@@ -351,6 +426,7 @@ function rendererOnce(isDark: boolean): Md {
   });
 
   registerLocalFileLinkRules(md);
+  registerCalloutAndTaskListRules(md);
 
   md.renderer.rules.fence = (tokens, index, _options, environment) => {
     const env = environment as DiagramEnvironment | undefined;
@@ -428,10 +504,11 @@ export function renderMarkdownDocument(content: string, streaming: boolean, isDa
   const html = DOMPurify.sanitize(rendered.html, {
     ADD_ATTR: [
       'target', 'rel', 'data-code', 'data-mermaid-index',
+      'type', 'checked', 'disabled', 'aria-label',
       LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_END_ATTR, LOCAL_FILE_DIR_ATTR, LOCAL_FILE_LINE_BADGE_ATTR,
       IMAGE_MENU_TARGET_ATTR, IMAGE_MENU_NAME_ATTR,
     ],
-    ADD_TAGS: ['button', 'svg', 'path', 'span']
+    ADD_TAGS: ['button', 'svg', 'path', 'span', 'input']
   });
   return {html, diagrams: rendered.diagrams, pendingLangs: rendered.pendingLangs};
 }
