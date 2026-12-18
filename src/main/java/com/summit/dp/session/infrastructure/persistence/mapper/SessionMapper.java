@@ -22,6 +22,21 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
      */
     String HIDDEN_SOURCES = "'SCHEDULED', 'SIDE'";
 
+    /** 未终结执行状态（进行中 + 挂起）：判「最新一次未终结执行」时的筛选集。 */
+    String ACTIVE_STATUS_LIST = "(" + ExecutionStatusCodes.CREATED + "," + ExecutionStatusCodes.RUNNING
+            + "," + ExecutionStatusCodes.SUSPENDED + ")";
+
+    /** 真正在跑的状态（{@code CREATED} / {@code RUNNING}）；挂起不算，与 {@code SessionVO.runStatus} 同口径。 */
+    String RUNNING_STATUS_LIST = "(" + ExecutionStatusCodes.CREATED + "," + ExecutionStatusCodes.RUNNING + ")";
+
+    /** 「根会话自身或任一委派子会话仍在进行」：侧栏运行标记把子会话的运行态算在父行上，排序必须认同一份判据。 */
+    String ROOT_OR_SUB_RUNNING_SQL = "(SELECT e.status FROM execution e WHERE e.session_id = s.id"
+            + " AND e.status IN " + ACTIVE_STATUS_LIST + " ORDER BY e.id DESC LIMIT 1) IN " + RUNNING_STATUS_LIST
+            + " OR EXISTS (SELECT 1 FROM session c JOIN execution e2 ON e2.session_id = c.id"
+            + " WHERE c.root_session_id = s.id AND e2.status IN " + RUNNING_STATUS_LIST
+            + " AND e2.id = (SELECT MAX(e3.id) FROM execution e3 WHERE e3.session_id = c.id"
+            + " AND e3.status IN " + ACTIVE_STATUS_LIST + "))";
+
     /**
      * 排序必须先于分页；最新进行态与展示口径一致，避免历史运行记录把挂起会话置顶。
      *
@@ -40,14 +55,17 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
      * <p><b>组内次序按 {@code last_activity_time}，不按 {@code update_time}</b>：后者是行写入时间，
      * 点开一条未读会话、置顶、改名都会刷新它，而且后续轮次写消息却不动 session 行——
      * 拿它排就会把「刚被点开的旧会话」顶到最前，同时让「一直在聊的会话」沉淀在下面。</p>
+     *
+     * <p><b>「进行中」含委派子会话</b>：侧栏给父行打运行标记时把子会话的运行态也算上
+     * （见 {@code utils/sessionIndicator.ts}），排序若只看根会话自身的执行，就会出现
+     * 「行上挂着运行柱、却沉在旧会话后面」的错位。判据同 {@code SessionVO.runStatus}：
+     * 该会话最新一次未终结执行（{@code CREATED} / {@code RUNNING} / {@code SUSPENDED} 目录中 id 最大者）
+     * 落在 {@code CREATED} / {@code RUNNING} 才算；挂起不算。</p>
      */
     @Select("SELECT s.* FROM session s WHERE s.root_session_id = #{root} AND s.draft_key IS NULL"
             + " AND s.source NOT IN (" + HIDDEN_SOURCES + ")"
             + " ORDER BY CASE WHEN s.is_pinned THEN 0 ELSE 1 END,"
-            + " CASE WHEN (SELECT e.status FROM execution e WHERE e.session_id = s.id"
-            + " AND e.status IN (" + ExecutionStatusCodes.CREATED + "," + ExecutionStatusCodes.RUNNING
-            + "," + ExecutionStatusCodes.SUSPENDED + ") ORDER BY e.id DESC LIMIT 1)"
-            + " IN (" + ExecutionStatusCodes.CREATED + "," + ExecutionStatusCodes.RUNNING + ") THEN 0 ELSE 1 END,"
+            + " CASE WHEN " + ROOT_OR_SUB_RUNNING_SQL + " THEN 0 ELSE 1 END,"
             + " s.last_activity_time DESC, s.id DESC LIMIT #{size} OFFSET #{offset}")
     List<SessionPO> selectRootPage(@Param("root") long rootSessionId, @Param("offset") long offset,
                                    @Param("size") long size);

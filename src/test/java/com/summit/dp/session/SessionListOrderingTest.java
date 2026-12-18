@@ -143,6 +143,29 @@ class SessionListOrderingTest {
     }
 
     @Test
+    @DisplayName("子会话在跑，父会话上浮：侧栏给父会话打运行标记，排序就必须认这条判据")
+    void runningSubSessionLiftsItsRootEvenWhenTheRootItselfIsIdle() {
+        insertSession(10L, 0L, 1);
+        insertSession(20L, 0L, 5);
+        insertSession(99L, 10L, 1);
+        insertExecution(991L, 99L, ExecutionStatusCodes.RUNNING);
+
+        assertEquals(List.of(10L, 20L), loadIds(1, 10));
+    }
+
+    @Test
+    @DisplayName("子会话最新非终态是挂起时不上浮：运行标记只认 RUNNING，挂起显示成等待")
+    void suspendedSubSessionDoesNotLiftItsRoot() {
+        insertSession(10L, 0L, 1);
+        insertSession(20L, 0L, 5);
+        insertSession(99L, 10L, 1);
+        insertExecution(991L, 99L, ExecutionStatusCodes.RUNNING);
+        insertExecution(992L, 99L, ExecutionStatusCodes.SUSPENDED);
+
+        assertEquals(List.of(20L, 10L), loadIds(1, 10));
+    }
+
+    @Test
     void completionReturnsTheSessionToItsActivityTimePosition() {
         insertSession(10L, 0L, 1);
         insertSession(20L, 0L, 2);
