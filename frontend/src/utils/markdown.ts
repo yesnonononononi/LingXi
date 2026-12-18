@@ -3,6 +3,7 @@ import MarkdownIt from 'markdown-it';
 import DOMPurify from 'dompurify';
 import {t} from '../i18n';
 import {capturePendingCodeLangs, highlightCodeSync, resolveFenceLang} from './codeHighlight';
+import {renderLatexToMathml} from './latexMath';
 import {
     formatLocalFileLocation,
     LOCAL_FILE_DIR_ATTR,
@@ -411,6 +412,88 @@ function registerCalloutAndTaskListRules(md: Md): void {
   });
 }
 
+/**
+ * 注册块级（`$$...$$`）与行内（`$...$`）LaTeX 数学公式规则。
+ *
+ * <p>行内规则对金额场景（如 `$10` 和 `$20`）做防误伤校验：
+ * 开头 `$` 后或结尾 `$` 前不得为空白，且纯数字金额区间不接管。</p>
+ */
+function registerMathRules(md: Md): void {
+  md.block.ruler.before('fence', 'math_block', (state: any, startLine: number, endLine: number, silent: boolean) => {
+    const startPos = state.bMarks[startLine] + state.tShift[startLine];
+    const maxPos = state.eMarks[startLine];
+    const firstLine = state.src.slice(startPos, maxPos).trim();
+    if (!firstLine.startsWith('$$')) return false;
+
+    let content = '';
+    let nextLine = startLine;
+    if (firstLine.length > 2 && firstLine.endsWith('$$')) {
+      content = firstLine.slice(2, -2).trim();
+      nextLine = startLine + 1;
+    } else {
+      let found = false;
+      for (let line = startLine + 1; line < endLine; line++) {
+        const lineStart = state.bMarks[line] + state.tShift[line];
+        const lineEnd = state.eMarks[line];
+        const lineText = state.src.slice(lineStart, lineEnd);
+        if (lineText.trim().endsWith('$$')) {
+          const inner = state.src.slice(state.bMarks[startLine + 1], lineStart) + lineText.replace(/\$\$\s*$/, '');
+          content = inner.trim();
+          nextLine = line + 1;
+          found = true;
+          break;
+        }
+      }
+      if (!found) return false;
+    }
+    if (!content) return false;
+    if (silent) return true;
+
+    const token = state.push('math_block', 'div', 0);
+    token.block = true;
+    token.content = content;
+    token.map = [startLine, nextLine];
+    state.line = nextLine;
+    return true;
+  });
+
+  md.inline.ruler.after('escape', 'math_inline', (state: any, silent: boolean) => {
+    if (state.src.charCodeAt(state.pos) !== 0x24 /* $ */) return false;
+    if (state.src.charCodeAt(state.pos + 1) === 0x24 /* $$ */) return false;
+    const prev = state.pos > 0 ? state.src.charCodeAt(state.pos - 1) : 0;
+    if (prev === 0x5c /* \ */) return false;
+
+    const start = state.pos + 1;
+    const nextChar = state.src[start];
+    if (!nextChar || /\s/.test(nextChar)) return false;
+
+    let close = state.src.indexOf('$', start);
+    while (close > start && state.src.charCodeAt(close - 1) === 0x5c) {
+      close = state.src.indexOf('$', close + 1);
+    }
+    if (close < 0) return false;
+
+    const expr = state.src.slice(start, close);
+    if (!expr || /\s/.test(expr[expr.length - 1]!) || expr.includes('\n')) return false;
+    // 跳过常见金额写法（如 "$10 至 $20"）
+    if (/^\d+(?:[.,]\d+)?$/.test(expr) && /[a-zA-Z\u4e00-\u9fa5]/.test(state.src.slice(close + 1, close + 4))) {
+      return false;
+    }
+    if (/^\d+(?:[.,]\d+)?\s+[\u4e00-\u9fa5a-zA-Z]+/.test(expr)) return false;
+
+    if (silent) return true;
+    const token = state.push('math_inline', 'span', 0);
+    token.content = expr;
+    state.pos = close + 1;
+    return true;
+  });
+
+  md.renderer.rules.math_block = (tokens: any[], idx: number) =>
+    `<div class="lx-math-block">${renderLatexToMathml(tokens[idx].content, true)}</div>\n`;
+  md.renderer.rules.math_inline = (tokens: any[], idx: number) =>
+    `<span class="lx-math-inline">${renderLatexToMathml(tokens[idx].content, false)}</span>`;
+}
+
 function rendererOnce(isDark: boolean): Md {
   const cached = renderers.get(isDark);
   if (cached) return cached;
@@ -427,6 +510,7 @@ function rendererOnce(isDark: boolean): Md {
 
   registerLocalFileLinkRules(md);
   registerCalloutAndTaskListRules(md);
+  registerMathRules(md);
 
   md.renderer.rules.fence = (tokens, index, _options, environment) => {
     const env = environment as DiagramEnvironment | undefined;
@@ -504,11 +588,15 @@ export function renderMarkdownDocument(content: string, streaming: boolean, isDa
   const html = DOMPurify.sanitize(rendered.html, {
     ADD_ATTR: [
       'target', 'rel', 'data-code', 'data-mermaid-index',
-      'type', 'checked', 'disabled', 'aria-label',
+      'type', 'checked', 'disabled', 'aria-label', 'display',
       LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_END_ATTR, LOCAL_FILE_DIR_ATTR, LOCAL_FILE_LINE_BADGE_ATTR,
       IMAGE_MENU_TARGET_ATTR, IMAGE_MENU_NAME_ATTR,
     ],
-    ADD_TAGS: ['button', 'svg', 'path', 'span', 'input']
+    ADD_TAGS: [
+      'button', 'svg', 'path', 'span', 'input',
+      'math', 'mrow', 'mi', 'mn', 'mo', 'msup', 'msub', 'msubsup',
+      'mfrac', 'msqrt', 'munderover', 'munder', 'mover', 'mtext',
+    ]
   });
   return {html, diagrams: rendered.diagrams, pendingLangs: rendered.pendingLangs};
 }

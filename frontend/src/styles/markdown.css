@@ -578,3 +578,21 @@ html.light .markdown-body .mermaid-block--dark {
 .markdown-body li.lx-task-item.is-checked {
   color: var(--lx-text-muted);
 }
+
+/* LaTeX 数学公式（原生 MathML） */
+.markdown-body .lx-math-inline {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", Georgia, serif;
+  font-size: 1.04em;
+  padding: 0 0.1em;
+}
+.markdown-body .lx-math-block {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0.625rem;
+  border: 1px solid var(--lx-code-block-border);
+  background-color: var(--lx-code-block-bg);
+  text-align: center;
+  overflow-x: auto;
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", Georgia, serif;
+  font-size: 1.12em;
+}
