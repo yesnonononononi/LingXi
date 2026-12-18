@@ -119,3 +119,47 @@ export function cloneInputSchemas(schemas?: ChatInputSchema[] | null): ChatInput
     };
   });
 }
+
+/**
+ * 序列化为后端域模型严格接收的 JSON 载荷：
+ * 剥离下发 VO 侧才有的展示字段（如 `index`、`url`、`fileName`、`filePath`），
+ * 避免 Jackson 严格反序列化抛未知属性错误（`inputSchemas 格式不合法`）。
+ */
+export function serializeInputSchemasForSubmit(schemas: ChatInputSchema[]): string {
+  const cleanImageRef = (ref: ImageReviewImageRef) => {
+    const out: Record<string, string> = {};
+    if (ref.draftImageId) out.draftImageId = ref.draftImageId;
+    if (ref.attachmentId) out.attachmentId = ref.attachmentId;
+    if (ref.name) out.name = ref.name;
+    return out;
+  };
+  const sanitized = schemas.map(schema => {
+    if (schema.type === 'image_review') {
+      return {
+        type: 'image_review',
+        primaryImage: cleanImageRef(schema.primaryImage),
+        items: (schema.items ?? []).map(item => ({
+          cropImage: cleanImageRef(item.cropImage),
+          rect: {
+            x: item.rect.x,
+            y: item.rect.y,
+            w: item.rect.w,
+            h: item.rect.h,
+          },
+          comment: item.comment,
+        })),
+      };
+    }
+    return {
+      type: 'code_review',
+      absolutePath: schema.absolutePath ?? schema.filePath ?? '',
+      items: (schema.items ?? []).map(item => ({
+        start: item.start,
+        end: item.end,
+        code: [...(item.code ?? [])],
+        comment: item.comment,
+      })),
+    };
+  });
+  return JSON.stringify(sanitized);
+}

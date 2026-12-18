@@ -16,6 +16,7 @@ import {getApiBaseUrl} from '../utils/apiConfig';
 import {authFetch, mediaUrl} from '../utils/apiToken';
 import {t} from '../i18n';
 import type {ChatCommand} from './dto/chat_command';
+import {serializeInputSchemasForSubmit} from '../types/chatInputSchema';
 import {toSubmitMode} from '../utils/chatCommand';
 import type {ContextCompactionResult} from '../types/contextCompaction';
 
@@ -58,7 +59,7 @@ const toChatForm = (command: ChatCommand): FormData => {
   for (const url of command.imageUrl ?? []) appendFormValue(form, 'imageUrl', url);
   for (const attachmentId of command.attachmentIds ?? []) appendFormValue(form, 'attachmentIds', attachmentId);
   if (command.inputSchemas && command.inputSchemas.length > 0) {
-    appendFormValue(form, 'inputSchemas', JSON.stringify(command.inputSchemas));
+    appendFormValue(form, 'inputSchemas', serializeInputSchemasForSubmit(command.inputSchemas));
   }
   return form;
 };

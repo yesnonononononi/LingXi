@@ -1942,7 +1942,6 @@ const prepareImageReviewPayload = async (
           return null;
         }
         uploadedItems.push({
-          index: idx + 1,
           cropImage: { draftImageId: uploaded.id, name: uploaded.name || cropFile.name },
           rect: { ...item.rect },
           comment: item.comment,
