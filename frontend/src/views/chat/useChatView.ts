@@ -40,8 +40,8 @@ import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import {draftImageUrl, fetchDraftImageFile} from '../../services/draft';
 import {useDraftSession} from '../../composables/useDraftSession';
 import {useChatCollaboration} from '../../composables/useChatCollaboration';
-import {useWorkspaceSwitch} from '../../composables/useWorkspaceSwitch';
 import {useExecutionBindingLock} from '../../composables/useExecutionBindingLock';
+import {useWorkspaceSwitch} from '../../composables/useWorkspaceSwitch';
 import {useChatDraft} from '../../composables/useChatDraft';
 
 import {useChatSessionStore} from '../../stores/chatSessionStore';
@@ -139,7 +139,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    */
   const initialListsSettled = ref(false);
   /**
-  /**
    * 写接口返回的权威会话视图落回本地实体。
    *
    * <p>执行绑定（团队 / 单 Agent / 权限档位 / 发送意图）就是会话行上的四个字段，写成功后以服务端
@@ -172,6 +171,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     isSubmitting: () => sending.isSubmitting.value,
   });
 
+  /**
    * 输入区的协作身份（协作团队 + 单 Agent）与新建团队弹窗：落库实现与侧栏对话面板同一份，
    * 见 {@link useChatCollaboration}。展示值全部从当前会话行派生，没有本地镜像。
    */
@@ -1142,6 +1142,13 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     bindingLocked,
   } = collaboration;
 
+  /** 发送意图（界面模式）由会话的 {@code submit_mode} 派生：切会话自然跟随，无需复位。 */
+  const chatMode = collaboration.binding.displayChatMode;
+  /** 切换发送意图：写会话列，不上锁（本轮已固化的意图不受影响）。 */
+  const handleUpdateMode = async (mode: ChatMode): Promise<void> => {
+    await collaboration.binding.saveSubmitMode(mode);
+  };
+
   const handleSelectPrompt = (promptText: string) => {
     inputAreaRef.value?.setInputText(promptText);
   };
@@ -1154,13 +1161,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    */
   const handleToggleTheme = () => {
     const next = sharedIsDark.value ? 'LIGHT' : 'DARK';
-  /** 发送意图（界面模式）由会话的 {@code submit_mode} 派生：切会话自然跟随，无需复位。 */
-  const chatMode = collaboration.binding.displayChatMode;
-  /** 切换发送意图：写会话列，不上锁（本轮已固化的意图不受影响）。 */
-  const handleUpdateMode = async (mode: ChatMode): Promise<void> => {
-    await collaboration.binding.saveSubmitMode(mode);
-  };
-
     transitionSharedTheme(next === 'DARK' ? 'dark' : 'light');
     void userConfig.patch('renderTheme', next, { renderTheme: next });
   };
@@ -1440,6 +1440,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     envType,
     selectedAgentId,
     handleUpdateAccessMode,
+    chatMode,
+    handleUpdateMode,
     reasoningEffort,
     reasoningEffortPending,
     displayIsDark,
@@ -1452,8 +1454,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     isNearBottom,
     isLoadingMoreHistory,
     historyLoadError,
-    chatMode,
-    handleUpdateMode,
     isLoadingCurrentSession: sessionList.isLoadingCurrentSession,
     sessionLoadError: sessionList.sessionLoadError,
     initLoadError: workspace.initLoadError,

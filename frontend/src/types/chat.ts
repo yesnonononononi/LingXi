@@ -345,15 +345,15 @@ export interface ChatSession {
   workspaceId?: number | string;     // 关联的工作空间ID
   workDir?: string;                  // 工作目录 (workDir)
   teamId?: string | null;            // 绑定的协作团队 ID（未绑定为 null；后端 JSON 序列化为字符串）
-  agentId?: number | string;         // 关联的 Agent ID
-  rootSessionId?: number | string;   // 关联的根会话 ID
-  /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）。 */
   executorAgentId?: string | null;   // 本会话的单 Agent 执行体（未绑定为 null）
   executorAgentName?: string | null; // 执行体展示名（后端批量装配，缺失则界面自行回落）
   /** 本会话的权限档位（列 NOT NULL，缺省 APPROVAL_REQUIRED）。 */
   permissionMode?: AgentPermissionMode | string;
   /** 本会话的下一轮默认发送意图（AUTO / PLAN / ASK）。 */
   submitMode?: SubmitMode;
+  agentId?: number | string;         // 关联的 Agent ID
+  rootSessionId?: number | string;   // 关联的根会话 ID
+  /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）。 */
   source?: 'USER' | 'SCHEDULED' | 'SIDE';
   /** 所属定时任务 ID（仅 SCHEDULED 会话非空）。 */
   scheduledTaskId?: string | null;
@@ -807,10 +807,6 @@ export interface SessionVO {
   /** 仅树查询返回消息条数；缺失表示未查询。 */
   messageCount?: number;
   teamId?: string | null;
-  source?: 'USER' | 'SCHEDULED' | 'SIDE';
-  scheduledTaskId?: string | null;
-  workspaceId?: number | string;
-  workDir?: string;
   /** 本会话的单 Agent 执行体（未绑定为 null）。 */
   executorAgentId?: string | null;
   /** 本会话单 Agent 执行体的展示名。 */
@@ -819,6 +815,10 @@ export interface SessionVO {
   permissionMode?: AgentPermissionMode | string;
   /** 本会话的下一轮默认发送意图（AUTO / PLAN / ASK）。 */
   submitMode?: SubmitMode;
+  source?: 'USER' | 'SCHEDULED' | 'SIDE';
+  scheduledTaskId?: string | null;
+  workspaceId?: number | string;
+  workDir?: string;
   /** 展示状态组合（后端唯一来源）：进行中状态 IDLE | RUNNING | SUSPENDED。 */
   runStatus?: 'IDLE' | 'RUNNING' | 'SUSPENDED';
   /** 展示状态组合：最近一次已终结执行结果 COMPLETED | FAILED | CANCELLED；从未终结为 null。 */

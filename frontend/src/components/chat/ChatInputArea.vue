@@ -2199,6 +2199,10 @@ defineExpose({
           />
         </div>
 
+        <div v-if="bindingLocked" class="px-2.5 pt-1.5 pb-0.5 shrink-0 text-xs leading-snug" :class="MUTED">
+          {{ t('chat.input.bindingLocked') }}
+        </div>
+
         <div class="relative max-h-60 overflow-y-auto scrollbar-thin space-y-0.5 pt-1">
           <div
             v-if="filteredAgentList.length === 0"
@@ -2346,10 +2350,6 @@ defineExpose({
                 <span v-if="limitsLoading">{{ t('chat.input.readingImageLimit') }}</span>
         <span v-else-if="limitsError" class="text-lx-danger">{{ limitsError }}
           <button type="button" class="ml-2 underline" @click="loadLimits">{{ t('common.retry') }}</button>
-        <div v-if="bindingLocked" class="px-2.5 pt-1.5 pb-0.5 shrink-0 text-xs leading-snug" :class="MUTED">
-          {{ t('chat.input.bindingLocked') }}
-        </div>
-
         </span>
         <span v-else-if="attachments.length">{{ t('chat.input.selectedImages', { count: attachments.length, max: maxImages ?? 0 }) }}</span>
       </div>
@@ -2582,6 +2582,7 @@ defineExpose({
                 :is-dark="isDark"
                 :access-mode="accessMode"
                 :env-type="envType"
+                :locked="bindingLocked"
                 @select="handleSelectAccessMode"
                 @open-security="handleOpenSecurity"
               />
@@ -2740,4 +2741,3 @@ defineExpose({
   }
 }
 </style>
-                :locked="bindingLocked"
