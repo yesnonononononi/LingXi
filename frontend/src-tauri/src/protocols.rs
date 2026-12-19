@@ -188,7 +188,29 @@ pub fn handle_lx_media(ctx: &ProtocolContext, request: &Request<Vec<u8>>) -> Res
     }
 }
 
+/// `Url::parse` 会把字面量与百分号编码的点段（`/../`、`/%2e%2e/`）直接折掉，
+/// 后面的分段校验永远看不见它们；这里先在原始串上把穿越意图拦在入口。
+///
+/// @returns 原始路径里带 `.` / `..` 段，或百分号编码不合法
+fn raw_path_is_traversing(raw_uri: &str) -> bool {
+    let Some(rest) = raw_uri.split("://").nth(1) else {
+        return false;
+    };
+    let Some(path_start) = rest.find(['/', '\\']) else {
+        return false;
+    };
+    let Some(decoded) = percent_decode_strict(&rest[path_start..]) else {
+        return true;
+    };
+    decoded
+        .split(['/', '\\'])
+        .any(|segment| segment == "." || segment == "..")
+}
+
 fn parse_scheme_uri(raw_uri: &str, scheme: &str) -> Option<(String, Vec<String>)> {
+    if raw_path_is_traversing(raw_uri) {
+        return None;
+    }
     let url = Url::parse(raw_uri).ok()?;
     let expected_localhost = format!("{scheme}.localhost");
 
