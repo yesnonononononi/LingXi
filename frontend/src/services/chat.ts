@@ -287,7 +287,9 @@ export const chatApi = {
               id: String(item.id),
               title: item.name || t('session.newConversation'),
               workspaceId: item.workspaceId ? String(item.workspaceId) : undefined,
-              workDir: item.workDir || undefined,
+              cwd: item.cwd ?? null,
+              permissionMode: item.permissionMode ?? null,
+              workDir: item.workDir || item.cwd || undefined,
               // 执行绑定必须随会话下发：侧栏徽标与发送意图由会话行派生（审批档位是全局设置，不在这里）
               teamId: item.teamId ?? null,
               executorAgentId: item.executorAgentId ?? null,
@@ -545,7 +547,9 @@ export const chatApi = {
           modelId: '',
           activeTools: [],
           workspaceId: meta?.workspaceId !== undefined && meta?.workspaceId !== null ? String(meta.workspaceId) : undefined,
-          workDir: meta?.workDir,
+          cwd: meta?.cwd ?? null,
+          permissionMode: meta?.permissionMode ?? null,
+          workDir: meta?.workDir ?? meta?.cwd ?? undefined,
           // 会话级团队绑定必须透出：切回该会话时输入区据此恢复团队下拉选中项，
           // 漏传即表现为「重新加载会话后团队变未指定」。后端序列化为字符串，统一归一 null。
           teamId: meta?.teamId ?? null,

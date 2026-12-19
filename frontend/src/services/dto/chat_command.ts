@@ -6,6 +6,7 @@ export interface ChatCommand {
   messageId?: string;
   sessionId?: number | string | null;
   workDir: string,
+  cwd?: string | null,
   /* 工作空间 ID 是后端雪花标识：19 位整数超出 JS 安全整数，
    * 只能整串传递，走 Number() 会静默改号，这里用 toServerId 归一成十进制字符串。 */
   workspaceId: string | number | null,

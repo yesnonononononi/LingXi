@@ -47,6 +47,7 @@ export interface ScheduledTaskVO {
   modelId?: string | null;
   agentId?: string | null;
   workspaceId?: string | null;
+  cwd?: string | null;
   permissionMode: ScheduledTaskPermissionMode;
   scheduleType: ScheduledTaskScheduleType;
   /** 固定间隔毫秒；cron 任务为 null。 */
@@ -81,6 +82,7 @@ export interface ScheduledTaskCommand {
   modelId?: string | null;
   agentId?: string | null;
   workspaceId?: string | null;
+  cwd?: string | null;
   permissionMode: ScheduledTaskPermissionMode;
   scheduleType: ScheduledTaskScheduleType;
   /** 固定间隔毫秒，仅固定间隔调度使用。 */
