@@ -2,65 +2,33 @@ package com.summit.dp.workflow.api.controller;
 
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.shared.vo.ToolCallVO;
-import com.summit.dp.toolcall.api.dto.*;
+import com.summit.dp.toolcall.api.dto.ChoiceAnswersCommand;
+import com.summit.dp.toolcall.api.dto.ChoiceAnswersReceipt;
 import com.summit.dp.toolcall.application.service.ToolCallService;
 import com.summit.dp.workflow.application.decision.ChoiceAnswersService;
-import com.summit.dp.workflow.application.decision.ToolCallWorkflowService;
-import com.summit.dp.workflow.application.decision.VersionedToolCallDecisionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 
 /**
- * 工具调用接口：读侧查询 + 决策提交。
+ * 工具调用查询与批量选择题提交接口（单卡审批与作答统一由 {@code POST /sessions/{id}/interactions/{interactionId}} 承接）。
  */
 @RestController
 @RequestMapping("/tool-call")
 @RequiredArgsConstructor
-@Tag(name = "tool-call接口", description = "工具调用查询与决策")
+@Tag(name = "tool-call接口", description = "工具调用查询与批量选择题提交")
 public class ToolCallController {
 
     private final ToolCallService toolCallService;
-    private final ToolCallWorkflowService workflowService;
-    /** v2 版本化决策入口；与 v1 SSE 入口并存，各自独立。 */
-    private final VersionedToolCallDecisionService versionedDecisionService;
     private final ChoiceAnswersService choiceAnswersService;
 
     @Operation(summary = "一次提交同组全部选择答案")
     @PostMapping("/choice-answers")
     public Result<ChoiceAnswersReceipt> answerChoices(@RequestBody ChoiceAnswersCommand request) {
         return Result.success(choiceAnswersService.submit(request));
-    }
-
-    /**
-     * 提交决策结论：批准 / 拒绝 / 作答一次待决策的卡片。
-     *
-     * <p>结论落定后恢复被暂停的执行并转为异步，恢复期间 loop 产生的全部运行时事件
-     * 经 SSE 实时下发，执行结束（含失败）后流关闭。校验失败（工具调用不存在等）发生在建流之前，
-     * 此时返回普通 JSON 的 {@code Result} 错误体。</p>
-     */
-    @Operation(summary = "提交工具调用决策结论")
-    @PostMapping("/decide")
-    public SseEmitter decide(@RequestBody ToolCallDecisionRequest request) {
-        return workflowService.decide(request.conversationId(), request.toolCallId(),
-                request.isApproved(), request.text());
-    }
-
-    /**
-     * v2 决策入口：JSON 回执，不建 SSE 连接。
-     *
-     * <p><b>与 v1 的关系</b>：v1 的 {@code /decide} 保留给旧前端。v2 用动作判别
-     * （APPROVE / REJECT / ANSWER）而不是 {@code approved} 布尔，并带 {@code expectedVersion}
-     * 与 {@code commandId}，因此两套接口不能对同一张卡片混用。</p>
-     */
-    @Operation(summary = "提交工具调用决策")
-    @PostMapping("/decisions")
-    public Result<ToolCallDecisionReceipt> decideCommand(@RequestBody ToolCallDecisionCommand request) {
-        return Result.success(versionedDecisionService.decide(request));
     }
 
     /** 按 {@code toolCallId} 查询聚合视图（前端收到 {@code CARD_PENDING} 后拉取卡片载荷）。 */

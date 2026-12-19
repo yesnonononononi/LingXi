@@ -32,7 +32,7 @@ public class AcpEventMapper {
         if (event == null) {
             return null;
         }
-        String turnId = resolveTurnId(event);
+        String turnId = event.executionId();
         AcpEvent mapped = switch (event) {
             case AgentPartialTextEvent text ->
                     new AcpEvent.AgentMessageChunk(text.responseId(), text.content());
@@ -58,7 +58,9 @@ public class AcpEventMapper {
         return wrap(rootSessionId, turnId, mapped);
     }
 
-    /** 投影业务侧发布的事件载荷（含 {@code AgentEventListener} 已加工后的渲染事件）。 */
+    /**
+     * 投影业务侧发布的事件载荷（对齐 {@code RuntimeEventType} 线协议名与业务卡片事件名）。
+     */
     public StreamEnvelope mapBusiness(long rootSessionId, String eventName, Object payload) {
         if (eventName == null || eventName.isBlank() || payload == null) {
             return null;
@@ -66,19 +68,20 @@ public class AcpEventMapper {
         JsonNode node = objectMapper.valueToTree(payload);
         String turnId = textOrNull(node, "executionId");
         AcpEvent mapped = switch (eventName) {
-            case "AGENT_PARTIAL_TEXT" -> new AcpEvent.AgentMessageChunk(
+            case "PARTIAL_TEXT" -> new AcpEvent.AgentMessageChunk(
                     textOrNull(node, "responseId"), textOrNull(node, "content"));
-            case "AGENT_PARTIAL_THINKING" -> new AcpEvent.AgentThoughtChunk(
+            case "PARTIAL_THINKING" -> new AcpEvent.AgentThoughtChunk(
                     textOrNull(node, "responseId"), textOrNull(node, "content"));
             case "TOOL_CALL_PREPARE" -> new AcpEvent.ToolCallEvent(
-                    textOrNull(node, "toolCallId"), textOrNull(node, "toolName"), null, "preparing", null);
-            case "TOOL_CALL_START" -> new AcpEvent.ToolCallEvent(
-                    textOrNull(node, "toolCallId"), textOrNull(node, "toolName"), null, "running", node.get("args"));
-            case "TOOL_CALL_END" -> new AcpEvent.ToolCallUpdateEvent(
-                    textOrNull(node, "toolCallId"), "completed", node.get("result"));
+                    firstText(node, "toolCallId", "requestId"), textOrNull(node, "toolName"), null, "preparing", null);
+            case "TOOL_CALL" -> new AcpEvent.ToolCallEvent(
+                    firstText(node, "requestId", "toolCallId"), textOrNull(node, "toolName"), null, "running", node.get("args"));
+            case "TOOL_COMPLETED" -> new AcpEvent.ToolCallUpdateEvent(
+                    firstText(node, "requestId", "toolCallId"), "completed", firstNode(node, "output", "result"));
+            case "AI_MESSAGE" -> mapAiMessage(node);
             case "CARD_PENDING" -> mapInteractionCard(node);
-            case "EXECUTION_ERROR" -> new AcpEvent.TurnCompleted("error", textOrNull(node, "errMsg"));
-            case "EXECUTION_COMPLETE" -> new AcpEvent.TurnCompleted("end_turn", null);
+            case "EXECUTION_FAILED" -> new AcpEvent.TurnCompleted("error", textOrNull(node, "errMsg"));
+            case "EXECUTION_COMPLETED" -> new AcpEvent.TurnCompleted("end_turn", null);
             case "EXECUTION_CANCELLED" -> new AcpEvent.TurnCompleted("cancelled", null);
             default -> new AcpEvent.LxExtensionEvent("lx." + eventName.toLowerCase(), toMap(node));
         };
@@ -95,6 +98,18 @@ public class AcpEventMapper {
         return new StreamEnvelope(seq, Long.toString(rootSessionId), turnId, Instant.now(), event);
     }
 
+    private AcpEvent mapAiMessage(JsonNode node) {
+        JsonNode usage = node.get("tokenUsage");
+        if (usage != null && usage.isObject()) {
+            return new AcpEvent.UsageUpdate(
+                    longOrNull(usage, "inputTokenCount"),
+                    longOrNull(usage, "outputTokenCount"),
+                    longOrNull(usage, "cachedInputTokenCount"),
+                    longOrNull(usage, "totalTokenCount"));
+        }
+        return new AcpEvent.LxExtensionEvent("lx.ai_message", toMap(node));
+    }
+
     private AcpEvent mapInteractionCard(JsonNode node) {
         String toolCallId = textOrNull(node, "toolCallId");
         String interactionId = toolCallId != null ? toolCallId : textOrNull(node, "id");
@@ -105,8 +120,20 @@ public class AcpEventMapper {
         return new AcpEvent.PermissionRequest(interactionId, toolCallId, textOrNull(node, "title"), node);
     }
 
-    private static String resolveTurnId(Event event) {
-        return event.executionId();
+    private static String firstText(JsonNode node, String primary, String fallback) {
+        String value = textOrNull(node, primary);
+        return value != null ? value : textOrNull(node, fallback);
+    }
+
+    private static JsonNode firstNode(JsonNode node, String primary, String fallback) {
+        if (node == null) {
+            return null;
+        }
+        JsonNode p = node.get(primary);
+        if (p != null && !p.isNull()) {
+            return p;
+        }
+        return node.get(fallback);
     }
 
     private static String textOrNull(JsonNode node, String field) {
@@ -114,6 +141,13 @@ public class AcpEventMapper {
             return null;
         }
         return node.get(field).asText();
+    }
+
+    private static Long longOrNull(JsonNode node, String field) {
+        if (node == null || !node.has(field) || node.get(field).isNull()) {
+            return null;
+        }
+        return node.get(field).asLong();
     }
 
     @SuppressWarnings("unchecked")

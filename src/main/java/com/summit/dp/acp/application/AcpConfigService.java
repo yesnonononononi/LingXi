@@ -1,11 +1,13 @@
 package com.summit.dp.acp.application;
 
 import com.summit.ddd.application.vo.PageResult;
+import com.summit.ddd.application.vo.Result;
 import com.summit.dp.acp.contract.AcpRequests;
 import com.summit.dp.acp.contract.ConfigOption;
 import com.summit.dp.acp.contract.SessionSnapshot;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
+import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
@@ -16,7 +18,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -29,9 +30,10 @@ public class AcpConfigService {
     private static final List<String> AVAILABLE_MODES = List.of("AUTO", "PLAN", "ASK");
 
     private final SessionRepository sessionRepository;
+    private final SessionService sessionService;
     private final ModelService modelService;
 
-    /** 按请求补丁更新会话级配置，并返回最新快照。 */
+    /** 按请求补丁更新会话级配置，并返回权威快照。 */
     public SessionSnapshot applyPatch(long sessionId, AcpRequests.ConfigPatchRequest request) {
         Session session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new ClientException("会话不存在: " + sessionId));
@@ -41,35 +43,19 @@ public class AcpConfigService {
             }
             if (request.permissionMode() != null) {
                 String trimmed = request.permissionMode().trim();
-                session.changePermissionMode(trimmed.isEmpty() ? null : parsePermissionMode(trimmed));
+                session.changePermissionMode(trimmed.isEmpty() ? null : parseSelectablePermissionMode(trimmed));
             }
             if (request.modelId() != null) {
                 String trimmed = request.modelId().trim();
-                session.changeModelId(trimmed.isEmpty() ? null : parseId(trimmed, "modelId"));
+                session.changeModelId(trimmed.isEmpty() ? null : validateModelId(trimmed));
             }
             sessionRepository.update(List.of(session));
         }
-        return toSnapshot(session);
-    }
-
-    /** 将领域模型转换为统一会话快照。 */
-    public SessionSnapshot toSnapshot(Session session) {
-        String currentMode = session.getSubmitMode() == null ? "AUTO" : session.getSubmitMode().name();
-        String modelId = session.getModelId() == null ? null : Long.toString(session.getModelId());
-        String permissionMode = session.getPermissionMode() == null ? null : session.getPermissionMode().name();
-        return new SessionSnapshot(
-                Long.toString(session.getId()),
-                session.getCwd(),
-                session.getName(),
-                "IDLE",
-                currentMode,
-                AVAILABLE_MODES,
-                permissionMode,
-                modelId,
-                buildConfigOptions(permissionMode, modelId),
-                session.getCreateTime(),
-                session.getUpdateTime()
-        );
+        SessionVO authoritative = sessionService.findById(sessionId).getData();
+        if (authoritative == null) {
+            throw new ClientException("会话不存在: " + sessionId);
+        }
+        return toSnapshot(authoritative);
     }
 
     /** 将视图对象转换为统一会话快照。 */
@@ -94,7 +80,7 @@ public class AcpConfigService {
 
     private List<ConfigOption> buildConfigOptions(String currentPermissionMode, String currentModelId) {
         List<ConfigOption> result = new ArrayList<>();
-        List<ConfigOption.OptionValue> permissionValues = Arrays.stream(AgentPermissionMode.values())
+        List<ConfigOption.OptionValue> permissionValues = AgentPermissionMode.selectableModes().stream()
                 .map(mode -> new ConfigOption.OptionValue(mode.name(), mode.name(), null))
                 .toList();
         result.add(new ConfigOption("permissionMode", "Permission Mode", "permission",
@@ -112,12 +98,21 @@ public class AcpConfigService {
         return result;
     }
 
-    private static AgentPermissionMode parsePermissionMode(String raw) {
+    private static AgentPermissionMode parseSelectablePermissionMode(String raw) {
         try {
-            return AgentPermissionMode.valueOf(raw.toUpperCase());
+            return AgentPermissionMode.parseSelectableStrict(raw);
         } catch (IllegalArgumentException e) {
-            throw new ClientException("不支持的权限档位: " + raw);
+            throw new ClientException(e.getMessage());
         }
+    }
+
+    private Long validateModelId(String raw) {
+        Long id = parseId(raw, "modelId");
+        Result<ModelConfigVO> found = modelService.findById(id);
+        if (found == null || found.getData() == null) {
+            throw new ClientException("模型不存在: " + id);
+        }
+        return id;
     }
 
     private static Long parseId(String raw, String field) {

@@ -160,22 +160,47 @@ export class SessionAPI {
   /**
    * 会话分叉：把某一轮及之前的历史复制成一个新的独立根会话。
    *
-   * <p>对应后端 {@code POST /session/branch?sessionId=&turnId=}，返回新建的分叉会话。
-   * 复制是逐行插入（几百行起），超时按普通写操作走默认预算即可。</p>
+   * <p>对应后端 {@code POST /sessions/{id}/fork}，将返回的统一快照映射为前端 {@code SessionVO}。</p>
    */
   static async branch(sessionId: number | string, turnId: number | string): Promise<Result<SessionVO>> {
-    const query = `?sessionId=${encodeURIComponent(String(sessionId))}&turnId=${encodeURIComponent(String(turnId))}`;
-    return http.post<any, Result<SessionVO>>(`/session/branch${query}`);
+    const res = await http.post<any, Result<{
+      sessionId: string;
+      cwd?: string | null;
+      title?: string | null;
+      status?: string;
+      currentMode?: string;
+      permissionMode?: string | null;
+      createdAt?: string;
+    }>>(`/sessions/${encodeURIComponent(String(sessionId))}/fork`, {
+      fromTurnId: String(turnId),
+    });
+    if (!res.data) {
+      return res as unknown as Result<SessionVO>;
+    }
+    const snap = res.data;
+    return {
+      ...res,
+      data: {
+        id: snap.sessionId,
+        name: snap.title ?? '',
+        cwd: snap.cwd ?? null,
+        workDir: snap.cwd ?? undefined,
+        permissionMode: snap.permissionMode ?? null,
+        submitMode: snap.currentMode as SessionVO['submitMode'],
+        runStatus: snap.status as SessionVO['runStatus'],
+        createTime: snap.createdAt,
+      },
+    };
   }
 
   /**
-   * 删除会话树。
+   * 删除会话树（对应后端 {@code DELETE /sessions/{id}}）。
    *
    * <p>超时必须单独给预算，见 {@link TREE_DELETE_TIMEOUT_MS}：默认 10s 会把正常的大树删除
    * 变成「失败」，而服务端可能已经删完了。</p>
    */
   static async del(id: number | string): Promise<Result<void>> {
-    return http.delete<any, Result<void>>(`/session/del?id=${id}`, { timeout: TREE_DELETE_TIMEOUT_MS });
+    return http.delete<any, Result<void>>(`/sessions/${encodeURIComponent(String(id))}`, { timeout: TREE_DELETE_TIMEOUT_MS });
   }
 
   /**

@@ -5,6 +5,7 @@ import com.summit.dp.acp.contract.AcpRequests;
 import com.summit.dp.acp.contract.ContentBlock;
 import com.summit.dp.acp.contract.SessionSnapshot;
 import com.summit.dp.acp.infrastructure.AcpSseTransport;
+import com.summit.dp.execution.application.service.ExecutionLocator;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.model.SessionExecutionBinding;
 import com.summit.dp.shared.exception.ClientException;
@@ -37,6 +38,7 @@ public class AcpSessionFacade {
     private final SessionBranchService sessionBranchService;
     private final ChatService chatService;
     private final VersionedToolCallDecisionService decisionService;
+    private final ExecutionLocator executionLocator;
     private final AcpConfigService configService;
     private final AcpSseTransport sseTransport;
     private final AcpEventMapper eventMapper;
@@ -129,9 +131,7 @@ public class AcpSessionFacade {
         }
         SessionVO session = sessionService.findById(sessionId).getData();
         String cwd = session == null ? null : session.getCwd();
-        SubmitMode mode = request.mode() == null || request.mode().isBlank()
-                ? SubmitMode.AUTO
-                : SubmitMode.parseStrict(request.mode());
+        SubmitMode mode = resolveSubmitMode(request.mode(), session);
         String commandId = request.commandId() == null || request.commandId().isBlank()
                 ? UUID.randomUUID().toString()
                 : request.commandId().trim();
@@ -154,9 +154,13 @@ public class AcpSessionFacade {
                 Long.toString(sessionId), turnId, !acceptance.isStopped(), state);
     }
 
-    /** 订阅会话级 ACP SSE 事件流。 */
+    /** 订阅会话级 ACP SSE 事件流（传入子会话时自动归并到根会话事件桶）。 */
     public SseEmitter events(long sessionId) {
-        return sseTransport.connect(sessionId);
+        if (sessionId <= 0) {
+            throw new ClientException("会话标识不合法: " + sessionId);
+        }
+        long rootSessionId = executionLocator.resolveRootSessionId(sessionId);
+        return sseTransport.connect(rootSessionId);
     }
 
     /** 中断当前正在执行的轮次（含子会话）。 */
@@ -179,6 +183,16 @@ public class AcpSessionFacade {
                 : request.commandId().trim();
         return decisionService.decide(new ToolCallDecisionCommand(
                 sessionId, interactionId, commandId, request.expectedVersion(), action, request.text()));
+    }
+
+    private static SubmitMode resolveSubmitMode(String requestedMode, SessionVO session) {
+        if (requestedMode != null && !requestedMode.isBlank()) {
+            return SubmitMode.parseStrict(requestedMode);
+        }
+        if (session != null && session.getSubmitMode() != null && !session.getSubmitMode().isBlank()) {
+            return SubmitMode.parseStrict(session.getSubmitMode());
+        }
+        return SubmitMode.AUTO;
     }
 
     private static ToolCallAction parseAction(String raw) {

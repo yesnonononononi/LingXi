@@ -194,12 +194,6 @@ public class ChatController {
         return chatService.subscribeSession(sessionId);
     }
 
-    @Operation(summary = "停止当前会话及其全部子会话")
-    @PostMapping("/completion/{sessionId}/stop")
-    public Result<Void> stop(@PathVariable Long sessionId) {
-        return chatService.stop(sessionId);
-    }
-
     @Operation(summary = "暂停当前会话")
     @PostMapping("/completion/{sessionId}/suspend")
     public Result<Void> suspend(@PathVariable Long sessionId) {

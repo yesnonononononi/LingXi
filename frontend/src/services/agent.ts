@@ -82,7 +82,7 @@ export class AgentAPI {
   }
 
   static async stop(sessionId: string | number): Promise<void> {
-    await http.post(`/a/completion/${sessionId}/stop`);
+    await http.post(`/sessions/${encodeURIComponent(String(sessionId))}/cancel`);
   }
 
   static async suspend(sessionId: string | number): Promise<void> {

@@ -200,6 +200,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     localSessions,
     localActiveId,
     localActiveWorkspaceId,
+    localWorkspaces,
   });
   const ensureDraftSession = draftSession.ensureDraftSession;
   const {switchingWorkspace, switchWorkspaceTo, syncWorkspaceId} = useWorkspaceSwitch({

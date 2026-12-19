@@ -1,10 +1,10 @@
 import type {Ref} from 'vue';
 import {ref} from 'vue';
 import type {ChatSession, SessionVO} from '../types/chat';
+import type {WorkspaceVO} from '../types/workspace';
 import {SessionAPI} from '../services/session';
 import {isOk} from '../utils/api';
 import {parseTimestampOr} from '../utils/time';
-import {toServerId} from '../utils/ids';
 import {t} from '../i18n';
 import {resolveUserFacingMessage} from '../services/interceptor';
 
@@ -12,6 +12,7 @@ export interface DraftSessionOptions {
   localSessions: Ref<ChatSession[]>;
   localActiveId: Ref<string | null>;
   localActiveWorkspaceId: Ref<string | number | null>;
+  localWorkspaces: Ref<WorkspaceVO[]>;
 }
 
 /** 建/取草稿会话的结果：`ok=false` 时 `message` 可直接展示给用户。 */
@@ -24,13 +25,13 @@ export interface DraftSessionResult {
 /**
  * 草稿会话的唯一建法：{@code POST /session/create}（后端 ensureDraft，按 draft_key 幂等）。
  *
- * <p>为什么必须幂等：同一个工作空间只该有一条草稿会话。前端在「新建会话 / 切换工作空间 /
+ * <p>为什么必须幂等：同一个工作目录只该有一条草稿会话。前端在「新建会话 / 切换工作空间 /
  * 首次发送」三处都要拿到它，任何一处各自 new 一个都会造出空会话行。</p>
  *
  * <p>前端**不做**临时 id、不做本地替代实体：拿到 SessionVO 才切过去，失败就留在原地。</p>
  */
 export function useDraftSession(options: DraftSessionOptions) {
-  const {localSessions, localActiveId, localActiveWorkspaceId} = options;
+  const {localSessions, localActiveId, localActiveWorkspaceId, localWorkspaces} = options;
 
   const creating = ref(false);
   /** 请求在途期间复用同一个 Promise：双击/连点只发一次请求。 */
@@ -74,6 +75,15 @@ export function useDraftSession(options: DraftSessionOptions) {
     localSessions.value[index] = {...localSessions.value[index], ...session};
   };
 
+  /** 将桌面端工作空间书签 id 解析为归一化工作目录（cwd）。 */
+  const resolveWorkspaceCwd = (workspaceId: string | number | null | undefined): string | null => {
+    if (workspaceId === null || workspaceId === undefined || workspaceId === '') {
+      return null;
+    }
+    const matched = localWorkspaces.value.find(w => String(w.id) === String(workspaceId));
+    return matched?.hostDir?.trim() || null;
+  };
+
   /**
    * 确保目标工作空间有草稿会话并拿到它的权威 id。
    *
@@ -88,12 +98,13 @@ export function useDraftSession(options: DraftSessionOptions) {
       return inflight;
     }
     const targetWorkspaceId = workspaceId === undefined ? localActiveWorkspaceId.value : workspaceId;
+    const cwd = resolveWorkspaceCwd(targetWorkspaceId);
     const task = (async (): Promise<DraftSessionResult> => {
       creating.value = true;
       try {
         const result = await SessionAPI.create({
           name: '',
-          workspaceId: toServerId(targetWorkspaceId),
+          cwd,
         });
         const vo = result.data;
         if (!isOk(result.code) || !vo || vo.id === undefined || vo.id === null) {

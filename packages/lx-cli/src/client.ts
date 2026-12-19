@@ -155,12 +155,13 @@ export class LingXiClient {
   }
 
   /**
-   * 订阅会话级 SSE 事件流：先等待 `READY` 帧，确保订阅已登记到后端桶中后再返回。
+   * 订阅会话级 SSE 事件流：收到后端 `READY` 帧后触发 `onReady`，确保调用方在订阅就绪后再发 prompt。
    */
   async subscribeEvents(
     sessionId: string,
     onEnvelope: (envelope: StreamEnvelope) => void,
     signal?: AbortSignal,
+    onReady?: () => void,
   ): Promise<void> {
     const url = `${this.baseUrl}/sessions/${encodeURIComponent(sessionId)}/events`;
     const res = await fetch(url, {
@@ -176,6 +177,14 @@ export class LingXiClient {
     let buffer = '';
     let eventName = 'message';
     let dataLines: string[] = [];
+    let readyFired = false;
+
+    const signalReady = () => {
+      if (!readyFired) {
+        readyFired = true;
+        onReady?.();
+      }
+    };
 
     const flush = () => {
       if (dataLines.length === 0) return;
@@ -183,8 +192,13 @@ export class LingXiClient {
       dataLines = [];
       const currentEvent = eventName;
       eventName = 'message';
-      if (currentEvent === 'HEARTBEAT' || currentEvent === 'READY') return;
+      if (currentEvent === 'READY') {
+        signalReady();
+        return;
+      }
+      if (currentEvent === 'HEARTBEAT') return;
       if (currentEvent === 'envelope' || currentEvent === 'message') {
+        signalReady();
         try {
           onEnvelope(JSON.parse(raw) as StreamEnvelope);
         } catch (err) {

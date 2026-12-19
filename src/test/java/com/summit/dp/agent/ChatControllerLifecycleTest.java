@@ -339,7 +339,7 @@ class ChatControllerLifecycleTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.errMsg").value("请先处理待审批事项"));
         assertEquals(1, modelCalls.get());
-        mvc.perform(post("/a/completion/{id}/stop", sessionId)).andExpect(status().isOk());
+        mvc.perform(post("/sessions/{id}/cancel", sessionId)).andExpect(status().isOk());
         waitForState(sessionId, 5);
         ChatTurn cancelled = turns.findById(turnId).orElseThrow();
         assertEquals("CANCELLED", cancelled.getStatus().name());
@@ -348,7 +348,7 @@ class ChatControllerLifecycleTest {
         assertEquals(150L, cancelled.getTotalTokenCount());
         assertEquals(70L, cancelled.getCacheTokens());
         assertEquals(20L, cancelled.getReasoningTokens());
-        mvc.perform(post("/a/completion/{id}/stop", sessionId)).andExpect(status().isOk());
+        mvc.perform(post("/sessions/{id}/cancel", sessionId)).andExpect(status().isOk());
         assertEquals(150L, turns.findById(turnId).orElseThrow().getTotalTokenCount());
     }
 

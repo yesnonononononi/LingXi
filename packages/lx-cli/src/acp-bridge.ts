@@ -14,6 +14,11 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
+interface StreamSubscription {
+  controller: AbortController;
+  ready: Promise<void>;
+}
+
 function writeJsonRpc(message: Record<string, unknown>): void {
   process.stdout.write(`${JSON.stringify(message)}\n`);
 }
@@ -33,25 +38,72 @@ function sendNotification(method: string, params: Record<string, unknown>): void
 }
 
 export async function runAcpBridge(client: LingXiClient): Promise<void> {
-  const streams = new Map<string, AbortController>();
-  const pendingTurns = new Map<string, (stopReason: string) => void>();
+  const streams = new Map<string, StreamSubscription>();
+  const pendingTurns = new Map<string, { resolve: (stopReason: string) => void; reject: (err: Error) => void }>();
 
-  const ensureSubscribed = (sessionId: string): void => {
-    if (streams.has(sessionId)) return;
+  const settlePendingError = (sessionId: string, reason: string): void => {
+    const pending = pendingTurns.get(sessionId);
+    if (pending) {
+      pendingTurns.delete(sessionId);
+      pending.reject(new Error(reason));
+    }
+  };
+
+  const ensureSubscribed = (sessionId: string): Promise<void> => {
+    const existing = streams.get(sessionId);
+    if (existing) return existing.ready;
+
     const controller = new AbortController();
-    streams.set(sessionId, controller);
+    let resolveReady!: () => void;
+    let rejectReady!: (err: Error) => void;
+    let readySettled = false;
+
+    const ready = new Promise<void>((resolve, reject) => {
+      resolveReady = () => {
+        if (!readySettled) {
+          readySettled = true;
+          resolve();
+        }
+      };
+      rejectReady = (err: Error) => {
+        if (!readySettled) {
+          readySettled = true;
+          reject(err);
+        }
+      };
+    });
+
+    const subscription: StreamSubscription = { controller, ready };
+    streams.set(sessionId, subscription);
+
     void client
-      .subscribeEvents(sessionId, (envelope) => forwardEnvelope(sessionId, envelope), controller.signal)
-      .catch((err) => {
+      .subscribeEvents(
+        sessionId,
+        (envelope) => forwardEnvelope(sessionId, envelope),
+        controller.signal,
+        resolveReady,
+      )
+      .then(() => {
         if (!controller.signal.aborted) {
-          process.stderr.write(`[lx-acp] SSE closed for ${sessionId}: ${String(err)}\n`);
+          rejectReady(new Error(`SSE stream closed before READY for session ${sessionId}`));
+          settlePendingError(sessionId, `SSE stream closed unexpectedly for session ${sessionId}`);
+        }
+      })
+      .catch((err) => {
+        const message = err instanceof Error ? err.message : String(err);
+        if (!controller.signal.aborted) {
+          process.stderr.write(`[lx-acp] SSE closed for ${sessionId}: ${message}\n`);
+          rejectReady(new Error(message));
+          settlePendingError(sessionId, `SSE stream error for session ${sessionId}: ${message}`);
         }
       })
       .finally(() => {
-        if (streams.get(sessionId) === controller) {
+        if (streams.get(sessionId) === subscription) {
           streams.delete(sessionId);
         }
       });
+
+    return ready;
   };
 
   const forwardEnvelope = (sessionId: string, envelope: StreamEnvelope): void => {
@@ -61,10 +113,10 @@ export async function runAcpBridge(client: LingXiClient): Promise<void> {
       return;
     }
     if (evt.type === 'turn_completed') {
-      const resolve = pendingTurns.get(sessionId);
-      if (resolve) {
+      const pending = pendingTurns.get(sessionId);
+      if (pending) {
         pendingTurns.delete(sessionId);
-        resolve(evt.stopReason || 'end_turn');
+        pending.resolve(evt.stopReason || 'end_turn');
       }
       return;
     }
@@ -93,7 +145,7 @@ export async function runAcpBridge(client: LingXiClient): Promise<void> {
             mode: typeof params.mode === 'string' ? params.mode : null,
             modelId: typeof params.modelId === 'string' ? params.modelId : null,
           });
-          ensureSubscribed(snapshot.sessionId);
+          await ensureSubscribed(snapshot.sessionId);
           sendResult(req.id, snapshot);
           return;
         }
@@ -106,7 +158,7 @@ export async function runAcpBridge(client: LingXiClient): Promise<void> {
         case 'session/load': {
           const sessionId = String(params.sessionId ?? '');
           const snapshot = await client.loadSession(sessionId);
-          ensureSubscribed(sessionId);
+          await ensureSubscribed(sessionId);
           sendResult(req.id, snapshot);
           return;
         }
@@ -123,14 +175,21 @@ export async function runAcpBridge(client: LingXiClient): Promise<void> {
         }
         case 'session/prompt': {
           const sessionId = String(params.sessionId ?? '');
-          ensureSubscribed(sessionId);
+          await ensureSubscribed(sessionId);
           const prompt = Array.isArray(params.prompt) ? params.prompt : [];
-          const done = new Promise<string>((resolve) => pendingTurns.set(sessionId, resolve));
-          await client.sendPrompt(sessionId, {
-            prompt: prompt as Array<{ type: 'text'; text: string }>,
-            commandId: typeof params.commandId === 'string' ? params.commandId : undefined,
-            mode: typeof params.mode === 'string' ? params.mode : undefined,
+          const done = new Promise<string>((resolve, reject) => {
+            pendingTurns.set(sessionId, { resolve, reject });
           });
+          try {
+            await client.sendPrompt(sessionId, {
+              prompt: prompt as Array<{ type: 'text'; text: string }>,
+              commandId: typeof params.commandId === 'string' ? params.commandId : undefined,
+              mode: typeof params.mode === 'string' ? params.mode : undefined,
+            });
+          } catch (err) {
+            pendingTurns.delete(sessionId);
+            throw err;
+          }
           const stopReason = await done;
           sendResult(req.id, { stopReason });
           return;
@@ -176,7 +235,8 @@ export async function runAcpBridge(client: LingXiClient): Promise<void> {
     }
   }
 
-  for (const controller of streams.values()) {
-    controller.abort();
+  for (const [sessionId, sub] of streams.entries()) {
+    sub.controller.abort();
+    settlePendingError(sessionId, 'ACP stdio bridge shutting down');
   }
 }

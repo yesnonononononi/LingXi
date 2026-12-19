@@ -208,12 +208,6 @@ public class SessionController {
         return Result.success(sessionBootstrapService.bootstrap(rootSessionId));
     }
 
-    /** 删除会话；只接受 DELETE 的理由见 {@code AgentController#delById}。 */
-    @DeleteMapping("/del")
-    public Result<Void> del(Long id) {
-        return sessionService.del(id);
-    }
-
     /**
      * 批量删除会话树（侧栏「批量操作」的落点）。
      *

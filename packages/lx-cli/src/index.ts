@@ -107,26 +107,42 @@ async function main(): Promise<void> {
         : (await client.createSession({ cwd: typeof values.cwd === 'string' ? values.cwd : process.cwd() })).sessionId;
 
       const controller = new AbortController();
-      const streamTask = client.subscribeEvents(
-        sessionId,
-        (envelope) => {
-          const evt = envelope.event;
-          if (evt.type === 'agent_message_chunk' && evt.text) {
-            process.stdout.write(evt.text);
-          } else if (evt.type === 'turn_completed') {
-            if (evt.errorMessage) process.stderr.write(`\n[error] ${evt.errorMessage}\n`);
-            else process.stdout.write('\n');
-            controller.abort();
-          }
-        },
-        controller.signal,
-      );
+      let resolveReady!: () => void;
+      let rejectReady!: (err: Error) => void;
+      const ready = new Promise<void>((resolve, reject) => {
+        resolveReady = resolve;
+        rejectReady = reject;
+      });
 
+      const streamTask = client
+        .subscribeEvents(
+          sessionId,
+          (envelope) => {
+            const evt = envelope.event;
+            if (evt.type === 'agent_message_chunk' && evt.text) {
+              process.stdout.write(evt.text);
+            } else if (evt.type === 'turn_completed') {
+              if (evt.errorMessage) process.stderr.write(`\n[error] ${evt.errorMessage}\n`);
+              else process.stdout.write('\n');
+              controller.abort();
+            }
+          },
+          controller.signal,
+          resolveReady,
+        )
+        .catch((err) => {
+          if (!controller.signal.aborted) {
+            rejectReady(err instanceof Error ? err : new Error(String(err)));
+            throw err;
+          }
+        });
+
+      await ready;
       await client.sendPrompt(sessionId, {
         prompt: [{ type: 'text', text }],
         mode: typeof values.mode === 'string' ? values.mode : undefined,
       });
-      await streamTask.catch(() => undefined);
+      await streamTask;
       return;
     }
     default:
