@@ -55,7 +55,6 @@ export interface SessionBatchDeleteVO {
 export interface SessionCreateRequest {
   name: string;
   cwd?: string | null;
-  workspaceId?: number | string | null;
 }
 
 /** 3. 会话 API (对应后端 SessionController) */
@@ -82,12 +81,9 @@ export class SessionAPI {
    * （id / cwd / runStatus 一次齐），不得再拿 id 自己在本地拼实体。</p>
    */
   static async create(data: SessionCreateRequest): Promise<Result<SessionVO>> {
-    // ID 一律按原始形态透传，禁止 Number() 强转：
-    // 雪花 ID 超出 Number.MAX_SAFE_INTEGER，强转即失精度。
     return http.post<any, Result<SessionVO>>('/session/create', {
       name: data.name,
       cwd: data.cwd ?? null,
-      workspaceId: data.workspaceId ?? null,
     });
   }
 

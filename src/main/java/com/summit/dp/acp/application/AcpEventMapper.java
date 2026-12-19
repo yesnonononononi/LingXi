@@ -73,11 +73,11 @@ public class AcpEventMapper {
             case "PARTIAL_THINKING" -> new AcpEvent.AgentThoughtChunk(
                     textOrNull(node, "responseId"), textOrNull(node, "content"));
             case "TOOL_CALL_PREPARE" -> new AcpEvent.ToolCallEvent(
-                    firstText(node, "toolCallId", "requestId"), textOrNull(node, "toolName"), null, "preparing", null);
+                    textOrNull(node, "toolCallId"), textOrNull(node, "toolName"), null, "preparing", null);
             case "TOOL_CALL" -> new AcpEvent.ToolCallEvent(
-                    firstText(node, "requestId", "toolCallId"), textOrNull(node, "toolName"), null, "running", node.get("args"));
+                    textOrNull(node, "requestId"), textOrNull(node, "toolName"), null, "running", node.get("args"));
             case "TOOL_COMPLETED" -> new AcpEvent.ToolCallUpdateEvent(
-                    firstText(node, "requestId", "toolCallId"), "completed", firstNode(node, "output", "result"));
+                    textOrNull(node, "requestId"), "completed", node.get("output"));
             case "AI_MESSAGE" -> mapAiMessage(node);
             case "CARD_PENDING" -> mapInteractionCard(node);
             case "EXECUTION_FAILED" -> new AcpEvent.TurnCompleted("error", textOrNull(node, "errMsg"));
@@ -118,22 +118,6 @@ public class AcpEventMapper {
             return new AcpEvent.ElicitationRequest(interactionId, toolCallId, textOrNull(node, "title"), node);
         }
         return new AcpEvent.PermissionRequest(interactionId, toolCallId, textOrNull(node, "title"), node);
-    }
-
-    private static String firstText(JsonNode node, String primary, String fallback) {
-        String value = textOrNull(node, primary);
-        return value != null ? value : textOrNull(node, fallback);
-    }
-
-    private static JsonNode firstNode(JsonNode node, String primary, String fallback) {
-        if (node == null) {
-            return null;
-        }
-        JsonNode p = node.get(primary);
-        if (p != null && !p.isNull()) {
-            return p;
-        }
-        return node.get(fallback);
     }
 
     private static String textOrNull(JsonNode node, String field) {

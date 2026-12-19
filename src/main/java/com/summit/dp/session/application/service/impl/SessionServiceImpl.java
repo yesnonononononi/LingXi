@@ -507,7 +507,6 @@ public class SessionServiceImpl implements SessionService {
                 .teamId(session.getTeamId())
                 .source((session.getSource() == null ? SessionSource.USER : session.getSource()).name())
                 .scheduledTaskId(session.getScheduledTaskId())
-                .workDir(session.getCwd())
                 .messageCount(ctx.messageCount())
                 .contextTokenCount(contextTokensOf(session))
                 .contextMaxTokens(session.getContextMaxTokens())

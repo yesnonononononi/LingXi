@@ -28,7 +28,6 @@ import java.util.List;
 public record ChatRequest(
         String input,
         Long sessionId,
-        String workDir,
         Long messageId,
         String cwd,
         /* 本次发送意图：AUTO / PLAN / ASK，决定只读收口与工具裁剪；空白按 AUTO。 */

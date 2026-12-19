@@ -10,7 +10,7 @@ package com.summit.dp.session.api.dto;
  *
  * @param id               会话 id（更新时必填）
  * @param name             会话名
- * @param workspaceId      绑定的工作空间
+ * @param cwd              会话绑定的规范化工作目录路径
  * @param teamId           协作团队 id；创建时可空
  * @param executionBinding 创建期的执行绑定（单 Agent 与权限档位）；空表示用初始值
  */
