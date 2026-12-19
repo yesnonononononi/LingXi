@@ -3,6 +3,28 @@ import {onBeforeUnmount, onMounted, ref, type Ref} from 'vue';
 /** 窄窗口阈值（CSS px）：窗口最小宽度 800，1100 以下展开侧栏会把对话列压到不可用。 */
 export const SIDEBAR_AUTO_COLLAPSE_WIDTH = 1100;
 
+/**
+ * 视口来源：窗口能力由宿主注入，测试用假视口替代真实 `window`。
+ *
+ * <p>composable 在 setup 阶段就要读宽度定首帧，直接摸 `window` 会让 Node 里装配
+ * {@code useChatWorkspace} 的用例整体炸掉（模型 ID 精度、初始化写入顺序都踩过）。</p>
+ */
+export interface SidebarViewport {
+  /** 当前视口宽度（CSS px）。 */
+  width(): number;
+  /** 订阅宽度变化，返回取消订阅函数。 */
+  onResize(listener: () => void): () => void;
+}
+
+/** 浏览器视口：生产环境（WebView2）下唯一的真实来源。 */
+export const BROWSER_VIEWPORT: SidebarViewport = {
+  width: () => window.innerWidth,
+  onResize: listener => {
+    window.addEventListener('resize', listener);
+    return () => window.removeEventListener('resize', listener);
+  },
+};
+
 /** 自动收起的判定状态：`narrow` 是当前视口分区，`autoCollapsed` 记录本次收起是否由自动逻辑造成。 */
 export interface SidebarAutoCollapseState {
   narrow: boolean;
@@ -46,8 +68,9 @@ export function nextSidebarAutoCollapse(
  * 绑定生命周期与手动开合入口。</p>
  *
  * @param isCollapsed 侧栏折叠状态（ChatView 与顶栏按钮共用的唯一真源）
+ * @param viewport 视口来源，默认读浏览器窗口；测试注入假视口
  */
-export function useSidebarAutoCollapse(isCollapsed: Ref<boolean>) {
+export function useSidebarAutoCollapse(isCollapsed: Ref<boolean>, viewport: SidebarViewport = BROWSER_VIEWPORT) {
   /** 当前视口是否处于窄区间：其它窄窗布局（如设置面板）也读它，阈值只此一处。 */
   const isNarrowViewport = ref(false);
   let autoCollapsed = false;
@@ -62,12 +85,13 @@ export function useSidebarAutoCollapse(isCollapsed: Ref<boolean>) {
     autoCollapsed = next.autoCollapsed;
   };
 
-  const handleResize = (): void => applyWidth(window.innerWidth);
+  const handleResize = (): void => applyWidth(viewport.width());
 
   // 首帧就要定下来：迟一步（onMounted 才判定）会让窄窗启动时先展开再收起地闪一下。
-  applyWidth(window.innerWidth);
-  onMounted(() => window.addEventListener('resize', handleResize));
-  onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
+  applyWidth(viewport.width());
+  let unsubscribe: (() => void) | undefined;
+  onMounted(() => { unsubscribe = viewport.onResize(handleResize); });
+  onBeforeUnmount(() => { unsubscribe?.(); });
 
   /** 手动开合的唯一入口：用户的显式动作优先，先摘掉「本次收起是自动的」标记。 */
   const toggleCollapsed = (): void => {

@@ -31,6 +31,9 @@ const SESSION: ChatSession = {
 
 const WORKSPACE: WorkspaceVO = {id: 7, name: 'LingXi', workDir: 'D:/Code/LingXi'};
 
+/** 视口桩：Node 没有 window，侧栏自动收起由注入的宽视口兑住（不触发窄窗收起）。 */
+const WIDE_VIEWPORT = {width: () => 1440, onResize: () => () => {}};
+
 /** 手动控制的 Promise：让「工作区响应」停在半路，以便观察中间态。 */
 function deferred<T>(): {promise: Promise<T>; resolve: (value: T) => void} {
   let resolve!: (value: T) => void;
@@ -66,6 +69,7 @@ test('工作区列表未到齐时，会话列表不许先落库', async () => {
       initialListsSettled: ref(false),
       switchWorkspaceTo: async () => ({ok: true} as never),
       syncWorkspaceId: () => undefined,
+      viewport: WIDE_VIEWPORT,
     });
 
     const loading = workspace.loadInitialData();
@@ -103,6 +107,7 @@ test('工作区列表加载失败必须可见报错，不能静默把会话留�
       initialListsSettled: ref(false),
       switchWorkspaceTo: async () => ({ok: true} as never),
       syncWorkspaceId: () => undefined,
+      viewport: WIDE_VIEWPORT,
     });
 
     await workspace.loadInitialData();

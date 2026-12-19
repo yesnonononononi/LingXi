@@ -10,7 +10,7 @@ import {extractLastSegment} from '../../utils/path';
 import {t} from '../../i18n';
 import {useConfirm} from '../../composables/useConfirm';
 import {resolveUserFacingMessage} from '../../services/interceptor';
-import {useSidebarAutoCollapse} from '../../composables/useSidebarAutoCollapse';
+import {useSidebarAutoCollapse, type SidebarViewport} from '../../composables/useSidebarAutoCollapse';
 import type {DraftSessionResult} from '../../composables/useDraftSession';
 
 export interface ChatWorkspaceOptions {
@@ -26,6 +26,8 @@ export interface ChatWorkspaceOptions {
   syncWorkspaceId: (workspaceId: string | number | null) => void;
   /** 初始化完成后的收尾钩子（会话模块据以清空当前选中会话）。 */
   onInitialized?: () => void;
+  /** 视口来源（窄窗侧栏自动让位用）：默认浏览器窗口，测试注入假视口。 */
+  viewport?: SidebarViewport;
 }
 
 /**
@@ -45,6 +47,7 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
     switchWorkspaceTo,
     syncWorkspaceId,
     onInitialized,
+    viewport,
   } = options;
 
   const userConfig = useUserConfigStore();
@@ -53,7 +56,7 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
   const isWorkspaceModalOpen = ref(false);
   const isSidebarCollapsed = ref(false);
   // 窄窗口自动让位：阈值与「跨阈值才判定」的语义都在 composable 里，这里只接状态。
-  const {toggleCollapsed: toggleSidebarCollapsed} = useSidebarAutoCollapse(isSidebarCollapsed);
+  const {toggleCollapsed: toggleSidebarCollapsed} = useSidebarAutoCollapse(isSidebarCollapsed, viewport);
   const isSettingsOpen = ref(false);
   // 与 SettingsModal 共用同一份 tab 白名单来源，避免两处字面量联合类型各自漂移。
   // 默认落在「通用设置」：设置页最常被打开的就是改主题/语言这类外观项。
