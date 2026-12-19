@@ -6,6 +6,7 @@ public record ProviderConfigRequest(
         String icon,
         String baseUrl,
         String apiKey,
-        Integer sortOrder
+        Integer sortOrder,
+        java.util.Map<String, String> headers
 ) {
 }

@@ -46,4 +46,13 @@ public interface ProviderConfigService {
      * @return 预设不存在或未配置密钥时为空
      */
     Optional<String> findApiKey(Long id);
+
+    /**
+     * 跨模块只读入口：取提供商预设的明文自定义请求头，供模型运行时合并继承。
+     *
+     * <p>只允许服务端内部调用，不得直接映射到任何接口响应。</p>
+     */
+    default java.util.Map<String, String> findHeaders(Long id) {
+        return java.util.Map.of();
+    }
 }

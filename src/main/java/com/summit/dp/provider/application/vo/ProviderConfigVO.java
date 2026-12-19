@@ -16,4 +16,6 @@ public class ProviderConfigVO {
     private Integer sortOrder;
     /** 库中是否已配置密钥；前端据此展示「已配置/未配置」 */
     private boolean credentialConfigured;
+    /** 脱敏后的提供商级自定义请求头；敏感头值使用 ModelHeaderTemplates.MASKED_VALUE */
+    private java.util.Map<String, String> headers;
 }

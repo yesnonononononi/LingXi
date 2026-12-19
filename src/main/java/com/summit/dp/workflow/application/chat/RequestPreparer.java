@@ -43,6 +43,7 @@ import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.AccessDeniedException;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.local.LocalInstance;
+import com.summit.dp.shared.model.ModelHeaderTemplates;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.shared.vo.SessionVO;
@@ -349,7 +350,8 @@ public class RequestPreparer {
                 RuntimeContext.SessionBinding.beforeAdmission(session, spec),
                 // 模型连接与识图声明来自同一份配置快照；意图与调度各自成组。
                 new RuntimeContext.RunProfile(
-                        new RuntimeContext.RunProfile.ModelBinding(runtimeModel.textConfig(), runtimeModel.vision()),
+                        new RuntimeContext.RunProfile.ModelBinding(
+                                runtimeModel.textConfig(), runtimeModel.vision(), runtimeModel.headerTemplates()),
                         new RuntimeContext.RunProfile.IntentProfile(permissionMode, effective.submitMode()),
                         new RuntimeContext.RunProfile.ScheduleBinding(overrides.unattended(), overrides.scheduledTaskId())),
                 // 用户消息此刻**还没有落库**：调用方先取运行资格，再调 commitUserMessage。
@@ -778,6 +780,11 @@ public class RequestPreparer {
             memory = MemoryLoader.resolve(memoryLoaders, context.workspace(), context.messageList());
         }
 
+        ExecutionContext executionContext = context.executionContext();
+        ModelHeaderTemplates.HeaderContext headerContext = ModelHeaderTemplates.HeaderContext.of(
+                executionContext.sessionId(), executionContext.rootSessionId(), executionId);
+        RuntimeModel.HeaderTemplates headerTemplates = context.profile().headerTemplates();
+
         return AgentRequest
                 .builder()
                 .executionId(executionId)
@@ -793,12 +800,14 @@ public class RequestPreparer {
                 .workspaceSpec(context.workspace())
                 .workspaceOptions(context.permissionMode().workspaceOptions())
                 .toolSpec(toolSpec)
-                .modelConfigSpec(runtimeConfigurations.freezeModel(context.executionContext().modelConfigId(), context.modelConfig()))
+                .modelConfigSpec(runtimeConfigurations.freezeModel(executionContext.modelConfigId(), context.modelConfig()))
+                .requestHeaders(headerTemplates.renderPrimary(headerContext))
+                .compactRequestHeaders(headerTemplates.renderCompact(headerContext))
                 .retryConfig(ModelRetrySettings.toRequestConfig(settings))
                 .mcpConfigSpec(runtimeConfigurations.freezeMcp(mcpConfig))
                 .skillConfig(skillRoots.isEmpty() ? null : new SkillConfig(skillRoots))
                 .runtimeParameters(AgentRuntimeParameters.builder()
-                        .attributes(attributes(context.executionContext(), context))
+                        .attributes(attributes(executionContext, context))
                         .eventMetaData(executionEventMetadata(context))
                         .build())
                 .build();

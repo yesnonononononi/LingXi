@@ -188,7 +188,7 @@ class GenerateImageMaskTest {
         runtimeImageModel(VisionModelConfig.builder()
                 .modelName("image-test").protocol(ModelProtocol.OPENAI).build());
         modelFactory = config -> model;
-        when(model.edit(any(Image.class), any(Image.class), anyString(), any())).thenReturn(ChatResponseEntity.builder()
+        when(model.edit(any(Image.class), any(Image.class), anyString(), any(), anyMap())).thenReturn(ChatResponseEntity.builder()
                 .aiMessageEntity(AiMessageEntity.builder().attachments(GeneratedAttachments.ofImages(List.of(Image.from(Base64.getEncoder().encodeToString(image(mode, 3)))))).build())
                 .tokenUsage(TokenUsageEntity.of(95, 15, 80)).build());
         Map<String, Object> args = arguments();
@@ -200,7 +200,7 @@ class GenerateImageMaskTest {
         assertFalse(Files.exists(root.resolve("out.png")));
         assertEquals(95, mapper.valueToTree(result.getToolMetaData().get(GenerateImageInterceptor.USAGE)).path("totalTokens").asInt());
         verify(model).edit(any(Image.class), any(Image.class), eq("保留轮廓，润色蒙版区域"),
-                eq(new ImageGenerationOptions("1024x1024", null, 1, background, format)));
+                eq(new ImageGenerationOptions("1024x1024", null, 1, background, format)), anyMap());
     }
 
     /** 框架自带的生图实现：对本地 HTTP 端点发真实请求，蒙版必须真的进入 multipart 请求体。 */

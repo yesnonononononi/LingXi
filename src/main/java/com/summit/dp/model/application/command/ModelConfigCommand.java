@@ -21,15 +21,22 @@ public record ModelConfigCommand (
         Long providerConfigId,
         Boolean useProvider,
         ModelCapability capability,
-        ModelProtocol protocol
+        ModelProtocol protocol,
+        java.util.Map<String, String> headers
 ){
     public ModelConfigCommand(Long id, String modelName, String baseUrl, String apiKey, Boolean vision,
+                              Long providerConfigId, Boolean useProvider, ModelCapability capability,
+                              ModelProtocol protocol) {
+        this(id, modelName, baseUrl, apiKey, vision, providerConfigId, useProvider, capability, protocol, null);
+    }
+
+    public ModelConfigCommand(Long id, String modelName, String baseUrl, String apiKey, Boolean vision,
                               Long providerConfigId, Boolean useProvider) {
-        this(id, modelName, baseUrl, apiKey, vision, providerConfigId, useProvider, null, null);
+        this(id, modelName, baseUrl, apiKey, vision, providerConfigId, useProvider, null, null, null);
     }
 
     /** 兼容既有调用：不指定提供商归属。 */
     public ModelConfigCommand(Long id, String modelName, String baseUrl, String apiKey, Boolean vision) {
-        this(id, modelName, baseUrl, apiKey, vision, null, null, null, null);
+        this(id, modelName, baseUrl, apiKey, vision, null, null, null, null, null);
     }
 }

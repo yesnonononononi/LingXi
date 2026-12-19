@@ -29,6 +29,7 @@ public class ProviderConfigServiceImpl implements ProviderConfigService {
         config.changeBaseUrl(command.baseUrl());
         config.changeApiKey(command.apiKey() == null ? "" : command.apiKey().trim());
         config.changeSortOrder(command.sortOrder());
+        config.changeHeaders(command.headers());
         return Result.success(repository.saveAndReturnId(config));
     }
 
@@ -50,6 +51,10 @@ public class ProviderConfigServiceImpl implements ProviderConfigService {
             config.changeApiKey(apiKey);
         }
         if (command.sortOrder() != null) config.changeSortOrder(command.sortOrder());
+        if (command.headers() != null) {
+            config.changeHeaders(com.summit.dp.shared.model.ModelHeaderTemplates.resolveUpdate(
+                    config.getHeaders(), command.headers(), false));
+        }
         repository.updateById(config);
         return Result.success();
     }
@@ -90,6 +95,12 @@ public class ProviderConfigServiceImpl implements ProviderConfigService {
         return repository.findById(id).map(ProviderConfig::getApiKey);
     }
 
+    @Override
+    public java.util.Map<String, String> findHeaders(Long id) {
+        if (id == null) return java.util.Map.of();
+        return repository.findById(id).map(ProviderConfig::getHeaders).orElse(java.util.Map.of());
+    }
+
     private ProviderConfigVO toVo(ProviderConfig config) {
         return ProviderConfigVO.builder()
                 .id(config.getId())
@@ -99,6 +110,7 @@ public class ProviderConfigServiceImpl implements ProviderConfigService {
                 .apiKey(config.getMaskedApiKey())
                 .sortOrder(config.getSortOrder())
                 .credentialConfigured(config.getApiKey() != null && !config.getApiKey().isBlank())
+                .headers(com.summit.dp.shared.model.ModelHeaderTemplates.maskForView(config.getHeaders()))
                 .build();
     }
 

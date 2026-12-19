@@ -19,6 +19,7 @@ public class ProviderConfigPO {
     private String baseUrl;
     private String apiKey;
     private Integer sortOrder;
+    private java.util.Map<String, String> headers;
     private Instant createTime;
     private Instant updateTime;
 }

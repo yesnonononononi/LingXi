@@ -5,6 +5,7 @@ import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.workspace.WorkspaceSpec;
+import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.shared.vo.SessionVO;
@@ -75,8 +76,17 @@ public record RuntimeContext(
      */
     public record RunProfile(ModelBinding model, IntentProfile intent, ScheduleBinding schedule) {
 
-        /** 模型连接与识图声明：两者来自同一份配置快照，识图决定视觉工具是否下发。 */
-        public record ModelBinding(TextModelConfig modelConfig, boolean vision) {
+        /** 模型连接、识图声明与动态请求头模板：三者来自同一次配置读取，模板不参与 ModelConfig 冻结。 */
+        public record ModelBinding(TextModelConfig modelConfig, boolean vision,
+                                   RuntimeModel.HeaderTemplates headerTemplates) {
+            public ModelBinding {
+                headerTemplates = headerTemplates == null ? RuntimeModel.HeaderTemplates.EMPTY : headerTemplates;
+            }
+
+            /** 兼容存量调用点的两参构造：无动态请求头模板。 */
+            public ModelBinding(TextModelConfig modelConfig, boolean vision) {
+                this(modelConfig, vision, RuntimeModel.HeaderTemplates.EMPTY);
+            }
         }
 
         /**
@@ -112,6 +122,10 @@ public record RuntimeContext(
 
         public boolean vision() {
             return model.vision();
+        }
+
+        public RuntimeModel.HeaderTemplates headerTemplates() {
+            return model.headerTemplates();
         }
 
         public AgentPermissionMode permissionMode() {

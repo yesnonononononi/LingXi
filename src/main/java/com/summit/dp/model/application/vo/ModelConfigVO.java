@@ -29,4 +29,6 @@ public class ModelConfigVO {
     private ModelCapability capability;
     /** 当前选定的密钥来源是否已配置。 */
     private boolean credentialConfigured;
+    /** 脱敏后的模型级自定义请求头覆盖。 */
+    private java.util.Map<String, String> headers;
 }

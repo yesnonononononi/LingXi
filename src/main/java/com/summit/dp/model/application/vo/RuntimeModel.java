@@ -8,19 +8,63 @@ import com.summit.core.conf.VisionModelConfig;
 import com.summit.core.model.ModelProtocol;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.ModelHeaderTemplates;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 
 import java.time.Duration;
+import java.util.Map;
 
 /** 连接参数与能力声明必须来自同一次配置读取，避免混用修改前后的模型。 */
-public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability capability) {
+public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability capability, HeaderTemplates headerTemplates) {
 
     /** 生图/图片编辑一次请求的超时：画一张图起步几十秒，对话的默认预算会把它当超时。 */
     private static final Duration IMAGE_TIMEOUT = Duration.ofMinutes(5);
 
+    public RuntimeModel {
+        headerTemplates = headerTemplates == null ? HeaderTemplates.EMPTY : headerTemplates;
+    }
+
     /** 文本模型的常用形态：对话、工具调用与旁路压缩都落到这一支。 */
     public RuntimeModel(ModelConfig config, boolean vision) {
-        this(config, vision, ModelCapability.CHAT);
+        this(config, vision, ModelCapability.CHAT, HeaderTemplates.EMPTY);
+    }
+
+    /** 兼容既有三参构造：无动态请求头模板。 */
+    public RuntimeModel(ModelConfig config, boolean vision, ModelCapability capability) {
+        this(config, vision, capability, HeaderTemplates.EMPTY);
+    }
+
+    /**
+     * 主模型与独立旁路压缩模型的动态请求头模板集合（不参与 {@code ModelConfig} 冻结）。
+     *
+     * <p>主连接与独立旁路连接可能分属不同提供商，各自保留模板以在每次执行时对称渲染进
+     * {@code AgentRequest.requestHeaders} 与 {@code AgentRequest.compactRequestHeaders}。</p>
+     */
+    public record HeaderTemplates(Map<String, String> primary, Map<String, String> compact) {
+        public static final HeaderTemplates EMPTY = new HeaderTemplates(Map.of(), Map.of());
+
+        public HeaderTemplates {
+            primary = primary == null ? Map.of() : Map.copyOf(primary);
+            compact = compact == null ? Map.of() : Map.copyOf(compact);
+        }
+
+        public Map<String, String> renderPrimary(ModelHeaderTemplates.HeaderContext context) {
+            return ModelHeaderTemplates.render(primary, context);
+        }
+
+        public Map<String, String> renderCompact(ModelHeaderTemplates.HeaderContext context) {
+            return ModelHeaderTemplates.render(compact, context);
+        }
+    }
+
+    /** 按单次运行上下文渲染主模型动态请求头。 */
+    public Map<String, String> renderRequestHeaders(ModelHeaderTemplates.HeaderContext context) {
+        return headerTemplates.renderPrimary(context);
+    }
+
+    /** 按单次运行上下文渲染独立旁路压缩模型动态请求头。 */
+    public Map<String, String> renderCompactRequestHeaders(ModelHeaderTemplates.HeaderContext context) {
+        return headerTemplates.renderCompact(context);
     }
 
     /**
@@ -70,9 +114,18 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
      * 专用压缩模型的连接参数快照；{@code null} 表示沿用对话模型做摘要。
      *
      * <p>与 {@link CompactModelConfig} 同形，但只在应用层内部流转，不把框架类型泄漏给调用方。
-     * 端点形态跟着这条旁路模型自己的声明走：它可能跟随提供商，也可能自带完整端点。</p>
+     * 端点形态与请求头均跟着这条旁路模型自己的声明走。</p>
      */
-    public record CompactModel(String baseUrl, String apiKey, String modelName, boolean appendEndpoint) {
+    public record CompactModel(String baseUrl, String apiKey, String modelName, boolean appendEndpoint,
+                               Map<String, String> staticHeaders, Map<String, String> dynamicHeaderTemplates) {
+        public CompactModel {
+            staticHeaders = staticHeaders == null ? Map.of() : Map.copyOf(staticHeaders);
+            dynamicHeaderTemplates = dynamicHeaderTemplates == null ? Map.of() : Map.copyOf(dynamicHeaderTemplates);
+        }
+
+        public CompactModel(String baseUrl, String apiKey, String modelName, boolean appendEndpoint) {
+            this(baseUrl, apiKey, modelName, appendEndpoint, Map.of(), Map.of());
+        }
     }
 
     /**
@@ -81,7 +134,17 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
      * @param appendEndpoint 是否为「跟随提供商」的基础地址：是则由框架补操作路径，否则地址就是完整端点
      */
     public record Connection(String baseUrl, String apiKey, String modelName, ModelProtocol protocol,
-                             ModelCapability capability, boolean vision, boolean appendEndpoint) {
+                             ModelCapability capability, boolean vision, boolean appendEndpoint,
+                             Map<String, String> staticHeaders, Map<String, String> dynamicHeaderTemplates) {
+        public Connection {
+            staticHeaders = staticHeaders == null ? Map.of() : Map.copyOf(staticHeaders);
+            dynamicHeaderTemplates = dynamicHeaderTemplates == null ? Map.of() : Map.copyOf(dynamicHeaderTemplates);
+        }
+
+        public Connection(String baseUrl, String apiKey, String modelName, ModelProtocol protocol,
+                          ModelCapability capability, boolean vision, boolean appendEndpoint) {
+            this(baseUrl, apiKey, modelName, protocol, capability, vision, appendEndpoint, Map.of(), Map.of());
+        }
     }
 
     /**
@@ -102,7 +165,10 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
             case AUDIO_SPEECH, AUDIO_TRANSCRIPTION -> audio(connection, familyTimeout);
             case CHAT -> text(connection, settings, familyTimeout, compactModel, promptCache);
         };
-        return new RuntimeModel(config, connection.vision(), capability);
+        HeaderTemplates templates = new HeaderTemplates(
+                connection.dynamicHeaderTemplates(),
+                compactModel == null ? Map.of() : compactModel.dynamicHeaderTemplates());
+        return new RuntimeModel(config, connection.vision(), capability, templates);
     }
 
     private static TextModelConfig text(Connection connection, SettingsView settings, Duration timeout,
@@ -111,6 +177,7 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
                 .baseUrl(connection.baseUrl()).apiKey(connection.apiKey()).modelName(connection.modelName())
                 .protocol(connection.protocol()).supportsVision(connection.vision())
                 .appendEndpoint(connection.appendEndpoint()).timeout(timeout)
+                .headers(connection.staticHeaders())
                 // 流式开关来自设置（未设置归一为 true）；两个「思考内容传不传」的开关保持恒 true。
                 .stream(settings == null || settings.streamChat())
                 .returnThinking(true).sendThinking(true)
@@ -128,7 +195,7 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
             // 框架会报「压缩没有任何可用连接」，而不是悄悄换回对话模型。
             config.setReuseModelForCompaction(false);
             config.setCompactModel(new CompactModelConfig(compactModel.baseUrl(), compactModel.apiKey(),
-                    compactModel.modelName(), compactModel.appendEndpoint()));
+                    compactModel.modelName(), compactModel.appendEndpoint(), compactModel.staticHeaders()));
         }
         if (promptCache != null) {
             // 思考模式仍交给框架按 reasoningEffort 推断，这里只带缓存三项。
@@ -143,6 +210,7 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
                 .baseUrl(connection.baseUrl()).apiKey(connection.apiKey()).modelName(connection.modelName())
                 .protocol(connection.protocol()).supportsVision(connection.vision())
                 .appendEndpoint(connection.appendEndpoint()).timeout(timeout)
+                .headers(connection.staticHeaders())
                 .build();
     }
 
@@ -151,6 +219,7 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
                 .baseUrl(connection.baseUrl()).apiKey(connection.apiKey()).modelName(connection.modelName())
                 .protocol(connection.protocol()).supportsVision(connection.vision())
                 .appendEndpoint(connection.appendEndpoint()).timeout(timeout)
+                .headers(connection.staticHeaders())
                 .build();
     }
 }

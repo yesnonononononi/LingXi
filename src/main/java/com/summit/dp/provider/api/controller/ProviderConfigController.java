@@ -46,6 +46,6 @@ public class ProviderConfigController {
 
     private ProviderConfigCommand toCommand(ProviderConfigRequest request) {
         return new ProviderConfigCommand(request.id(), request.name(), request.icon(),
-                request.baseUrl(), request.apiKey(), request.sortOrder());
+                request.baseUrl(), request.apiKey(), request.sortOrder(), request.headers());
     }
 }

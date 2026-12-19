@@ -48,6 +48,7 @@ public class ModelConfigRepositoryImpl extends AbstractJsonRepository<ModelConfi
     protected ModelConfigPO toPO(ModelConfig modelConfig) {
         ModelConfigPO modelConfigPO = new ModelConfigPO();
         BeanUtils.copyProperties(modelConfig, modelConfigPO);
+        modelConfigPO.setHeaders(modelConfig.getHeaders().isEmpty() ? null : modelConfig.getHeaders());
         return modelConfigPO;
     }
 
@@ -63,7 +64,8 @@ public class ModelConfigRepositoryImpl extends AbstractJsonRepository<ModelConfi
                 modelConfigPO.isVision(),
                 modelConfigPO.isUseProvider(),
                 capabilityOf(modelConfigPO),
-                modelConfigPO.getProtocol()
+                modelConfigPO.getProtocol(),
+                modelConfigPO.getHeaders() == null ? java.util.Map.of() : modelConfigPO.getHeaders()
         );
         BeanUtils.copyProperties(modelConfigPO, modelConfig);
         return modelConfig;

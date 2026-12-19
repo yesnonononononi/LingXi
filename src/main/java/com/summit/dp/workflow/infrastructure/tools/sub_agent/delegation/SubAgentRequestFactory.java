@@ -21,6 +21,7 @@ import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelRetrySettings;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.ModelHeaderTemplates;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.team.application.vo.TeamVO;
@@ -133,6 +134,11 @@ public class SubAgentRequestFactory {
                 .vision(childModel.vision()).permissionMode(permissionMode)
                 .projectMemory(workspaceSpec != null).build());
 
+        String childExecutionId = String.valueOf(IdUtil.getSnowflakeNextId());
+        Long rootSessionId = ExecutionAttributes.mailboxSessionId(toolExecution.getAttributes());
+        ModelHeaderTemplates.HeaderContext headerContext = ModelHeaderTemplates.HeaderContext.of(
+                subSessionId, rootSessionId == null ? subSessionId : String.valueOf(rootSessionId), childExecutionId);
+
         return builder
                 .contextSpec(ContextSpec.builder()
                         .context(buildContext(priorMessages, task, argument.getPrompt()))
@@ -141,11 +147,13 @@ public class SubAgentRequestFactory {
                         .contextWindow(compactionProperties.contextWindow(settings))
                         .build())
                 .modelConfigSpec(runtimeConfigurations.freezeModel(child.modelId(), childModel.textConfig()))
+                .requestHeaders(childModel.renderRequestHeaders(headerContext))
+                .compactRequestHeaders(childModel.renderCompactRequestHeaders(headerContext))
                 // MCP 三级入口与远端工具随配置下行：根链路也是这么发的（freezeMcp 同一份版本化快照）。
                 // 不下发，子 Agent 就永远看不到 browser_* 这类宿主机 MCP 工具。
                 .mcpConfigSpec(runtimeConfigurations.freezeMcp(mcpService.currentConfig()))
                 .retryConfig(ModelRetrySettings.toRequestConfig(settings))
-                .executionId(String.valueOf(IdUtil.getSnowflakeNextId()))
+                .executionId(childExecutionId)
                 .runtimeParameters(AgentRuntimeParameters.builder()
                         .attributes(childAttributes(subAgent, toolExecution, subSessionId, childModel, resolvedWorkspace.id()))
                         .build())

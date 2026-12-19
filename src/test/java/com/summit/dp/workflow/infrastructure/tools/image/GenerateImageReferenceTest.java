@@ -126,7 +126,7 @@ class GenerateImageReferenceTest {
         try {
             VisionModelConfig config = VisionModelConfig.builder().modelName("image-test").protocol(ModelProtocol.OPENAI)
                     .apiKey("local-test-key").baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/images/edits")
-                    .maxRetries(5).imageOptions(new ImageOptions("low", "1024x1024", Map.of("X-Route", "edits"), 2)).build();
+                    .maxRetries(5).headers(Map.of("X-Route", "edits")).imageOptions(new ImageOptions("low", "1024x1024", 2)).build();
             runtimeImageModel(config);
             modelFactory = this::imageModelOf;
             ToolExecuteResult result = executor().execute(call(absolute ? input.toString() : "original.dat"));
@@ -276,7 +276,7 @@ class GenerateImageReferenceTest {
         runtimeImageModel(VisionModelConfig.builder()
                 .modelName("image-test").protocol(ModelProtocol.OPENAI).build());
         modelFactory = config -> model;
-        when(model.edit(any(Image.class), anyString(), any())).thenReturn(ChatResponseEntity.builder()
+        when(model.edit(any(Image.class), anyString(), any(), anyMap())).thenReturn(ChatResponseEntity.builder()
                 .aiMessageEntity(AiMessageEntity.builder().attachments(GeneratedAttachments.ofImages(List.of(Image.from(Base64.getEncoder().encodeToString(image("png", 3)))))).build())
                 .tokenUsage(TokenUsageEntity.of(95, 15, 80)).build());
         GeneratedImageFileWriter writer = spy(new GeneratedImageFileWriter());
@@ -288,7 +288,7 @@ class GenerateImageReferenceTest {
         assertFalse(result.isSuccess());
         assertTrue(result.getToolOutput().contains("模拟保存失败"));
         assertEquals(95, mapper.valueToTree(result.getToolMetaData().get(GenerateImageInterceptor.USAGE)).path("totalTokens").asInt());
-        verify(model, never()).generate(anyString(), any(ImageGenerationOptions.class));
+        verify(model, never()).generate(anyString(), any(ImageGenerationOptions.class), anyMap());
     }
 
     @Test

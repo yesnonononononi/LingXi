@@ -32,6 +32,12 @@ public class ProviderConfig {
     private String apiKey;
     /** 展示排序，小的在前 */
     private Integer sortOrder;
+    /** 提供商级默认自定义请求头（支持静态值与 {{sessionId}}/{{rootSessionId}}/{{executionId}} 模板） */
+    private java.util.Map<String, String> headers;
+
+    public ProviderConfig(Long id, String name, String icon, String baseUrl, String apiKey, Integer sortOrder) {
+        this(id, name, icon, baseUrl, apiKey, sortOrder, java.util.Map.of());
+    }
 
     public void changeName(String name) {
         throwIf(name == null || name.isBlank(), "提供商名称不能为空");
@@ -82,6 +88,14 @@ public class ProviderConfig {
 
     public void changeSortOrder(Integer sortOrder) {
         this.sortOrder = sortOrder == null ? 0 : sortOrder;
+    }
+
+    public void changeHeaders(java.util.Map<String, String> headers) {
+        this.headers = com.summit.dp.shared.model.ModelHeaderTemplates.normalizeForStorage(headers, false);
+    }
+
+    public java.util.Map<String, String> getHeaders() {
+        return headers == null ? java.util.Map.of() : headers;
     }
 
     /** 接口固定返回前 20% + *** + 后 20%，与模型密钥同一掩码规则。 */

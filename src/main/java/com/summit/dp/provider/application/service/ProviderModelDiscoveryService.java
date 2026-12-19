@@ -48,6 +48,11 @@ public class ProviderModelDiscoveryService {
         HttpRequest.Builder request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(15))
                 .header("Accept", "application/json").GET();
         if (key != null && !key.isBlank()) request.header("Authorization", "Bearer " + key.trim());
+        if (provider != null && !provider.getHeaders().isEmpty()) {
+            // 模型发现无会话上下文：仅附带静态头，含占位符的动态头自动省略。
+            com.summit.dp.shared.model.ModelHeaderTemplates.split(provider.getHeaders())
+                    .staticHeaders().forEach(request::setHeader);
+        }
         try {
             HttpResponse<String> response = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
             // 不回传远端响应体，防止中转接口把密钥或内部信息带到界面。

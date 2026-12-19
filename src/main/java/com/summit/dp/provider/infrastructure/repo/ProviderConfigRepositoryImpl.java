@@ -63,6 +63,7 @@ public class ProviderConfigRepositoryImpl
                 .baseUrl(model.getBaseUrl())
                 .apiKey(model.getApiKey())
                 .sortOrder(model.getSortOrder())
+                .headers(model.getHeaders().isEmpty() ? null : model.getHeaders())
                 .build();
     }
 
@@ -70,7 +71,8 @@ public class ProviderConfigRepositoryImpl
     protected ProviderConfig toModel(ProviderConfigPO po) {
         // 基础地址到手即归一：老 JSON 里可能只存到站点根，读一次就补齐版本段，下次保存回写同一形态。
         return new ProviderConfig(po.getId(), po.getName(), po.getIcon(),
-                ProviderConfig.normalizeBaseUrl(po.getBaseUrl()), po.getApiKey(), po.getSortOrder());
+                ProviderConfig.normalizeBaseUrl(po.getBaseUrl()), po.getApiKey(), po.getSortOrder(),
+                po.getHeaders() == null ? java.util.Map.of() : po.getHeaders());
     }
 
     @Override

@@ -11,6 +11,10 @@ public record ProviderConfigCommand(
         String icon,
         String baseUrl,
         String apiKey,
-        Integer sortOrder
+        Integer sortOrder,
+        java.util.Map<String, String> headers
 ) {
+    public ProviderConfigCommand(Long id, String name, String icon, String baseUrl, String apiKey, Integer sortOrder) {
+        this(id, name, icon, baseUrl, apiKey, sortOrder, null);
+    }
 }

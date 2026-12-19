@@ -21,6 +21,7 @@ import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.ModelHeaderTemplates;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.infrastructure.tools.file.FileEditRecorder;
 import com.summit.dp.workflow.infrastructure.tools.file.FileEditReport;
@@ -103,7 +104,8 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
             List<Image> inputs = references.loadReferences(args, target.workspace(), execution.getAttributes());
             Image mask = references.loadMask(args, target.workspace(), inputs.isEmpty() ? null : inputs.getFirst(),
                     execution.getAttributes());
-            ChatResponseEntity response = requestImage(quota.config(), args.path("prompt").asText(), options, inputs, mask);
+            ChatResponseEntity response = requestImage(
+                    quota.config(), args.path("prompt").asText(), options, inputs, mask, quota.requestHeaders());
             // 用量先落进 metadata：后面任何一步失败，错误回执仍要带上已计费的 token。
             if (response.getTokenUsage() != null) metadata.put(GenerateImageInterceptor.USAGE, mapper.convertValue(response.getTokenUsage(), Map.class));
             ImageToolChecks.rejectIf(response.getAiMessageEntity() == null || response.getAiMessageEntity().getImages() == null
@@ -181,8 +183,12 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
         RuntimeModel runtime = models.resolveRuntimeConfig(modelId, null);
         ImageToolChecks.rejectIf(runtime.capability() != ModelCapability.IMAGE,
                 "配置的生图模型不是图片模型，请重新选择");
+        Long rootSessionId = ExecutionAttributes.mailboxSessionId(attributes);
+        ModelHeaderTemplates.HeaderContext headerContext = ModelHeaderTemplates.HeaderContext.of(
+                sessionId, rootSessionId == null ? sessionId : rootSessionId, execution.getExecutionId());
+        Map<String, String> requestHeaders = runtime.renderRequestHeaders(headerContext);
         // 一次工具调用只发一次请求：重试会绕过执行次数上限。
-        return new GenerationQuota(sessionId, runtime.imageConfig().toBuilder().maxRetries(0).build());
+        return new GenerationQuota(sessionId, runtime.imageConfig().toBuilder().maxRetries(0).build(), requestHeaders);
     }
 
     /**
@@ -191,13 +197,14 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
      * <p>两条命令都走框架网关：路由、中断与用量结算在框架里，这里只决定该问哪一条。</p>
      */
     private ChatResponseEntity requestImage(VisionModelConfig config, String prompt, ImageGenerationOptions options,
-                                            List<Image> inputs, Image mask) throws Exception {
+                                            List<Image> inputs, Image mask, Map<String, String> requestHeaders) throws Exception {
         if (inputs.isEmpty()) {
             return modelGateway.invoke(config, ImageCommand.class,
-                    () -> ImageCommand.builder().prompt(prompt).imageOptions(options).build());
+                    () -> ImageCommand.builder().prompt(prompt).imageOptions(options).requestHeaders(requestHeaders).build());
         }
         return modelGateway.invoke(config, ImageEditCommand.class,
-                () -> ImageEditCommand.builder().prompt(prompt).imageOptions(options).images(inputs).mask(mask).build());
+                () -> ImageEditCommand.builder().prompt(prompt).imageOptions(options).images(inputs).mask(mask)
+                        .requestHeaders(requestHeaders).build());
     }
 
     /** 校验过的落盘目标：桥接文件句柄、扩展名与回执里的相对路径。 */
@@ -205,7 +212,7 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
                                         String extension, String relativePath) {
     }
 
-    /** 已放行的配额：会话标识、上限配置与本次可用的生图模型。 */
-    private record GenerationQuota(long sessionId, VisionModelConfig config) {
+    /** 已放行的配额：会话标识、上限配置、本次可用的生图模型与动态请求头。 */
+    private record GenerationQuota(long sessionId, VisionModelConfig config, Map<String, String> requestHeaders) {
     }
 }

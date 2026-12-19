@@ -96,7 +96,7 @@ class GenerateImageToolExecutorTest {
         runtimeImageModel(VisionModelConfig.builder()
                 .modelName("image-test").protocol(ModelProtocol.OPENAI).maxRetries(5).build());
         modelFactory = config -> imageModel;
-        when(imageModel.generate(anyString(), any(ImageGenerationOptions.class))).thenReturn(ChatResponseEntity.builder()
+        when(imageModel.generate(anyString(), any(ImageGenerationOptions.class), anyMap())).thenReturn(ChatResponseEntity.builder()
                 .aiMessageEntity(AiMessageEntity.builder().attachments(GeneratedAttachments.ofImages(List.of(Image.from(Base64.getEncoder().encodeToString(png()))))).build())
                 .tokenUsage(TokenUsageEntity.of(95, 15, 80)).build());
         return new GenerateImageToolExecutor(mapper, models, gateway, new GeneratedImageFileWriter(),
@@ -123,7 +123,7 @@ class GenerateImageToolExecutorTest {
         assertEquals("art/boat.png",receipt.path("path").asText());
         assertTrue(receipt.path("previewUrl").asText().startsWith("/a/images/42/"));
         assertEquals(95,mapper.valueToTree(result.getToolMetaData().get(GenerateImageInterceptor.USAGE)).path("totalTokens").asInt());
-        verify(imageModel).generate("A red sailboat with a white sail", new ImageGenerationOptions("1024x1024", null, 1));
+        verify(imageModel).generate("A red sailboat with a white sail", new ImageGenerationOptions("1024x1024", null, 1), Map.of());
         assertEquals("1024x1024", receipt.path("size").asText());
         // 生成的图也走图片通道：模型不用再 read_image 一次就能描述画面。
         assertEquals(1, result.getImages().size());
@@ -175,7 +175,7 @@ class GenerateImageToolExecutorTest {
         ToolExecuteResult result=executor.execute(call("not-a-directory/boat.png"));
         assertFalse(result.isSuccess());
         assertNotNull(result.getToolMetaData().get(GenerateImageInterceptor.USAGE));
-        verify(imageModel).generate(anyString(), any(ImageGenerationOptions.class));
+        verify(imageModel).generate(anyString(), any(ImageGenerationOptions.class), anyMap());
     }
 
     @Test void forwardsPerCallSpecificationsAndRejectsInvalidSizesBeforeCallingProvider() throws Exception {
@@ -184,7 +184,7 @@ class GenerateImageToolExecutorTest {
         call.setArgs(mapper.writeValueAsString(Map.of("prompt", "wide scene", "path", "art/wide.png",
                 "size", "123x456", "quality", "custom-quality")));
         assertTrue(executor.execute(call).isSuccess());
-        verify(imageModel).generate("wide scene", new ImageGenerationOptions("123x456", "custom-quality", 1));
+        verify(imageModel).generate("wide scene", new ImageGenerationOptions("123x456", "custom-quality", 1), Map.of());
         clearInvocations(imageModel);
         created.clear();
         call.setArgs(mapper.writeValueAsString(Map.of("prompt", "bad size", "path", "art/bad.png", "size", "123*456")));
@@ -272,6 +272,18 @@ class GenerateImageToolExecutorTest {
         assertEquals(ContentDigest.computeBytes(png()), record.contentDigest(), "摘要按落盘字节算");
         assertEquals("7", record.turnId(), "轮次取自事件元数据");
         assertNotNull(result.getToolMetaData().get("fileEdit"), "落盘即下发改动定位元数据");
+    }
+
+    /** 动态请求头模板按单次运行上下文渲染进生图命令，静态头仍落在配置里。 */
+    @Test void rendersDynamicHeaderTemplatesIntoTheGenerationCommand() throws Exception {
+        GenerateImageToolExecutor executor = executor();
+        when(models.resolveRuntimeConfig(eq(9L), isNull())).thenReturn(new RuntimeModel(
+                VisionModelConfig.builder().modelName("image-test").protocol(ModelProtocol.OPENAI).maxRetries(5).build(),
+                false, ModelCapability.IMAGE,
+                new RuntimeModel.HeaderTemplates(Map.of("Command-Session-Id", "{{sessionId}}"), Map.of())));
+        ToolExecuteResult result = executor.execute(call("art/session.png"));
+        assertTrue(result.isSuccess(), result.getToolOutput());
+        verify(imageModel).generate(anyString(), any(ImageGenerationOptions.class), eq(Map.of("Command-Session-Id", "42")));
     }
 
     /** 框架自带的生图实现：真实发请求，用于校验 per-call 规格确实进了线上请求体。 */

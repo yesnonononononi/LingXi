@@ -13,6 +13,7 @@ public record ModelConfigRequest(
         String protocol,
         Boolean vision,
         Long providerConfigId,
-        @JsonAlias("useProviderApiKey") Boolean useProvider
+        @JsonAlias("useProviderApiKey") Boolean useProvider,
+        java.util.Map<String, String> headers
 ) {
 }

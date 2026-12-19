@@ -53,6 +53,7 @@ public class ModelServiceImpl implements ModelService {
         modelConfig.changeProtocol(command.protocol());
         modelConfig.changeProviderConfigId(providerConfigId);
         modelConfig.changeUseProvider(useProvider);
+        modelConfig.changeHeaders(command.headers());
         applyBaseUrl(modelConfig, command.baseUrl());
         modelConfigRepository.save(modelConfig);
         return Result.success();
@@ -87,6 +88,10 @@ public class ModelServiceImpl implements ModelService {
         if (useProvider || command.apiKey() != null) modelConfig.changeApiKey(apiKey);
         if (command.vision() != null) modelConfig.changeVision(command.vision());
         if (command.useProvider() != null) modelConfig.changeUseProvider(command.useProvider());
+        if (command.headers() != null) {
+            modelConfig.changeHeaders(com.summit.dp.shared.model.ModelHeaderTemplates.resolveUpdate(
+                    modelConfig.getHeaders(), command.headers(), true));
+        }
         modelConfigRepository.updateById(modelConfig);
         return Result.success();
     }
@@ -190,10 +195,22 @@ public class ModelServiceImpl implements ModelService {
                 "模型连接配置不完整: " + id);
         // 跟随提供商 = 拿到的是 /v1 基础地址，由框架补本次操作的路径；覆盖 = 地址就是完整端点，逐字使用。
         boolean appendEndpoint = model.isFollowingProviderEndpoint();
+        com.summit.dp.shared.model.ModelHeaderTemplates.Split splitHeaders = resolveHeaders(model);
         return RuntimeModel.create(
                 new RuntimeModel.Connection(baseUrl, apiKey, model.getModelName(), model.getProtocol(),
-                        model.getCapability(), model.isVision(), appendEndpoint),
+                        model.getCapability(), model.isVision(), appendEndpoint,
+                        splitHeaders.staticHeaders(), splitHeaders.dynamicTemplates()),
                 settings, chatModelProperties.getTimeout(), resolveCompactModel(settings), chatModelProperties.promptCacheOptions());
+    }
+
+    /** 提供商默认头 + 模型覆盖头合并后，拆分为静态头（进冻结配置）与动态模板（按轮渲染）。 */
+    private com.summit.dp.shared.model.ModelHeaderTemplates.Split resolveHeaders(ModelConfig model) {
+        Map<String, String> providerHeaders = model.getProviderConfigId() == null
+                ? Map.of()
+                : providerConfigService.findHeaders(model.getProviderConfigId());
+        Map<String, String> merged = com.summit.dp.shared.model.ModelHeaderTemplates.mergeHierarchy(
+                providerHeaders, model.getHeaders());
+        return com.summit.dp.shared.model.ModelHeaderTemplates.split(merged);
     }
 
     /** 未配置旁路模型、或压缩开关关闭时沿用对话模型；框架的 compactModel 只承担压缩用途。 */
@@ -213,8 +230,10 @@ public class ModelServiceImpl implements ModelService {
             log.warn("旁路模型连接配置不完整，已回落到对话模型: bypassModelId={}", bypassModelId);
             return null;
         }
+        com.summit.dp.shared.model.ModelHeaderTemplates.Split compactHeaders = resolveHeaders(compact);
         return new RuntimeModel.CompactModel(baseUrl, apiKey, compact.getModelName(),
-                compact.isFollowingProviderEndpoint());
+                compact.isFollowingProviderEndpoint(),
+                compactHeaders.staticHeaders(), compactHeaders.dynamicTemplates());
     }
 
     /**
@@ -317,6 +336,7 @@ public class ModelServiceImpl implements ModelService {
                 .vision(modelConfig.isVision())
                 .useProvider(modelConfig.isUseProvider())
                 .credentialConfigured(configured)
+                .headers(com.summit.dp.shared.model.ModelHeaderTemplates.maskForView(modelConfig.getHeaders()))
                 .build();
     }
 

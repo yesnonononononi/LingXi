@@ -35,6 +35,8 @@ public class ModelConfigPO {
     private ModelCapability capability;
     /** 线路协议；空表示 OpenAI 兼容。 */
     private ModelProtocol protocol;
+    /** 模型级自定义请求头覆盖。 */
+    private java.util.Map<String, String> headers;
     private Instant createTime;
     private Instant updateTime;
 }

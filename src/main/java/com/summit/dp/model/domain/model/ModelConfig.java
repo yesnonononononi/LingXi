@@ -25,6 +25,15 @@ public class ModelConfig {
     private ModelCapability capability;
     /** 线路协议：决定框架用哪套实现发这次请求，空表示 OpenAI 兼容。 */
     private ModelProtocol protocol;
+    /** 模型级自定义请求头覆盖（按 Key 覆盖提供商默认头，空串表示屏蔽继承的同名头）。 */
+    private java.util.Map<String, String> headers;
+
+    public ModelConfig(Long id, String baseUrl, String apiKey, String modelName, String provider,
+                       Long providerConfigId, boolean vision, boolean useProvider,
+                       ModelCapability capability, ModelProtocol protocol) {
+        this(id, baseUrl, apiKey, modelName, provider, providerConfigId, vision, useProvider,
+                capability, protocol, java.util.Map.of());
+    }
 
     public ModelConfig(Long id, String baseUrl, String apiKey, String modelName, String provider,
                        Long providerConfigId, boolean vision) {
@@ -94,6 +103,14 @@ public class ModelConfig {
 
     public ModelCapability getCapability() {
         return capability == null ? ModelCapability.CHAT : capability;
+    }
+
+    public void changeHeaders(java.util.Map<String, String> headers) {
+        this.headers = com.summit.dp.shared.model.ModelHeaderTemplates.normalizeForStorage(headers, true);
+    }
+
+    public java.util.Map<String, String> getHeaders() {
+        return headers == null ? java.util.Map.of() : headers;
     }
 
     /** {@code 0} 表示显式解除归属（归入「未分组」）；正数指向 provider_config.id。 */
