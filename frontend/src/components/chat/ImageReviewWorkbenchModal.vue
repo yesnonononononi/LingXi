@@ -397,7 +397,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
       data-testid="image-review-workbench-modal"
       @click.self="emit('close')"
     >
-      <div class="flex flex-col w-full max-w-[1200px] h-[min(86vh,780px)] rounded-xl border border-lx-border-default bg-lx-surface text-lx-primary shadow-2xl overflow-hidden">
+      <div class="flex flex-col w-full max-w-[1200px] h-[min(86vh,780px)] rounded-xl border border-lx-border bg-lx-surface text-lx-primary shadow-2xl overflow-hidden">
         <!-- 56px 工作台顶栏：左文件名 | 右清空、完成 -->
         <header class="flex-none h-14 px-5 border-b border-lx-border-subtle bg-lx-surface flex items-center justify-between gap-4">
           <div class="flex items-center gap-2 min-w-0">
@@ -434,7 +434,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
           <div class="relative min-w-0 min-h-0 flex bg-lx-surface-sunken">
             <div class="flex-1 min-w-0 min-h-0 overflow-auto flex items-center justify-center p-6 select-none">
               <div
-                class="relative inline-block leading-none border border-lx-border-default bg-lx-surface shadow-md origin-center"
+                class="relative inline-block leading-none border border-lx-border bg-lx-surface shadow-md origin-center"
                 :class="canAddMore ? 'cursor-crosshair' : 'cursor-default'"
                 :style="{transform: `scale(${zoom / 100})`}"
                 @mousedown="onCanvasMouseDown"
@@ -511,7 +511,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
                   <!-- 行内评论浮层 -->
                   <div
                     v-if="activePopoverItem"
-                    class="absolute z-30 w-[268px] rounded-lg border border-lx-border-default bg-lx-surface p-2.5 shadow-xl flex flex-col gap-2 cursor-default"
+                    class="absolute z-30 w-[268px] rounded-lg border border-lx-border bg-lx-surface p-2.5 shadow-xl flex flex-col gap-2 cursor-default"
                     :style="popoverStyle"
                     @mousedown.stop
                   >
