@@ -65,7 +65,7 @@ class SessionMessagePageTurnsTest {
     private final ChatTurnService chatTurnService = mock(ChatTurnService.class);
 
     private final SessionServiceImpl sessionService = new SessionServiceImpl(
-            aggregateService, workspaceService, sessionRepository, messageQueryService,
+            aggregateService, sessionRepository, messageQueryService,
             executionQueryService, teamService, agentRepository,
             chatTurnService, new ChatTurnConverter(), new TurnViewService(
                     mock(com.summit.dp.session.domain.repo.MessageRepository.class),

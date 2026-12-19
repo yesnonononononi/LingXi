@@ -96,7 +96,8 @@ class QaAsyncDelegationAdversarialTest {
 
     /** 用「可注入提交器」构造工具：便于分别验证正常提交与「提交被拒」两条路径。 */
     private CallSubAgentTool toolWith(AsyncDelegationSubmitter submitter) {
-        SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(workspaceService, modelService,
+        SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(
+                mock(com.summit.dp.workspace.application.policy.WorkspaceDirResolver.class), modelService,
                 settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mock(McpService.class), new CompactionProperties(0.95, 9));
         SubSessionResolver subSessionResolver = new SubSessionResolver(
                 sessionRepository, modelContextService, new ChildSessionCreator(sessionRepository));

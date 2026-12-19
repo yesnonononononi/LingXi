@@ -40,7 +40,7 @@ class LineReviewValidatorTest {
     void setUp() throws IOException {
         this.boundSession(SESSION_ID, WORKSPACE_ID);
         this.boundWorkspace(WORKSPACE_ID, this.workspaceDir.toString());
-        this.validator = new LineReviewValidator(this.sessions, this.workspaces, new SourceLineReader());
+        this.validator = new LineReviewValidator(this.sessions, new SourceLineReader());
         Path file = Files.writeString(this.workspaceDir.resolve("Demo.java"),
                 "class Demo {\n    void run() {}\n}\n");
         this.fileName = file.getFileName().toString();
@@ -137,8 +137,9 @@ class LineReviewValidatorTest {
     }
 
     private void boundSession(long sessionId, Long workspaceId) {
+        String cwd = workspaceId == null ? null : this.workspaceDir.toString();
         when(this.sessions.findById(sessionId)).thenReturn(
-                Result.success(SessionVO.builder().id(sessionId).workspaceId(workspaceId).build()));
+                Result.success(SessionVO.builder().id(sessionId).cwd(cwd).build()));
     }
 
     private void boundWorkspace(long workspaceId, String workDir) {

@@ -58,7 +58,7 @@ class PendingTaskInputSchemaFlowTest {
     private static final long SESSION = 900L;
     private static final long MODEL = 7L;
     private static final long AGENT = 3L;
-    private static final long WORKSPACE = 9L;
+    private static final String WORKSPACE = "/ws-9";
 
     private final PendingTaskTestSupport.InMemoryRepository rows = new PendingTaskTestSupport.InMemoryRepository();
     private final InMemorySessionDraftImageStore drafts = new InMemorySessionDraftImageStore();

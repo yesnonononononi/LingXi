@@ -82,7 +82,7 @@ class SessionTeamBindingTest {
 
     private static SessionVO boundSession(Long teamId, Long executorAgentId) {
         return SessionVO.builder().id(SESSION_ID).name("团队会话")
-                .rootSessionId(0L).workspaceId(null).teamId(teamId).executorAgentId(executorAgentId).build();
+                .rootSessionId(0L).cwd(null).teamId(teamId).executorAgentId(executorAgentId).build();
     }
 
     private void stubPrepareHappyPath() {

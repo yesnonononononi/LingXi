@@ -52,7 +52,7 @@ class SubAgentWorkspaceResolutionTest {
     private final WorkspaceConverter workspaceConverter = mock(WorkspaceConverter.class);
 
     private final SubAgentRequestFactory factory = new SubAgentRequestFactory(
-            workspaceService, modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""),
+            mock(com.summit.dp.workspace.application.policy.WorkspaceDirResolver.class), modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""),
             new BusinessSystemPromptBuilder("", (workspace, toolSpec) -> workspace == null ? "" : "wiki=" + workspace.workDir()),
             ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
             mock(McpService.class), new CompactionProperties(0.95, 9));
@@ -81,7 +81,7 @@ class SubAgentWorkspaceResolutionTest {
 
         assertSame(spec, resolved);
         verify(workspaceService).findByDir("/t05_ws");
-        assertEquals(1L, ExecutionAttributes.readLong(lastRequest.runtimeParametersOrDefault().getAttributes(), ExecutionAttributes.WORKSPACE_ID));
+        assertEquals("/t05_ws", ExecutionAttributes.readString(lastRequest.runtimeParametersOrDefault().getAttributes(), ExecutionAttributes.CWD));
         verify(workspaceService).findById(1L);
     }
 
@@ -101,7 +101,7 @@ class SubAgentWorkspaceResolutionTest {
 
         assertSame(spec, resolved);
         verify(workspaceService).findByDir("/host/dir");
-        assertEquals(9L, ExecutionAttributes.readLong(lastRequest.runtimeParametersOrDefault().getAttributes(), ExecutionAttributes.WORKSPACE_ID));
+        assertEquals("/host/dir", ExecutionAttributes.readString(lastRequest.runtimeParametersOrDefault().getAttributes(), ExecutionAttributes.CWD));
         assertTrue(lastRequest.getContextSpec().getSystemPrompt().contains("wiki=/host/dir"));
         verify(workspaceService, never()).findById(any());
     }
@@ -196,7 +196,7 @@ class SubAgentWorkspaceResolutionTest {
                 .build();
 
         AgentRequest request = factory.build(argument, member, TeamVO.builder().id(3L).commanderAgentId(5L)
-                .agents(List.of(member)).build(), toolExecution, workDir, "1234", parentWorkspaceId, List.of());
+                .agents(List.of(member)).build(), toolExecution, workDir, "1234", workDir, List.of());
         lastRequest = request;
         assertEquals(accessMode, AgentPermissionMode.from(request.runtimeParametersOrDefault().getAttributes()));
         return request.getWorkspaceSpec();

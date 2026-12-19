@@ -246,7 +246,6 @@ class McpManagerTest {
             assertThrows(ClientException.class, () -> manager.register(1L));
             when(repository.findEnabled()).thenReturn(List.of(broken));
             manager.connect();
-            manager.disconnect();
 
             Mcp closing = model(2L, "closing");
             McpSession session = session(closing, "inspect");
@@ -272,7 +271,6 @@ class McpManagerTest {
         } finally {
             logger.detachAppender(appender);
             appender.stop();
-            manager.disconnect();
             manager.close();
         }
     }
@@ -305,8 +303,7 @@ class McpManagerTest {
         session(healthy, "inspect");
         when(repository.findEnabled()).thenReturn(List.of(broken, healthy));
         assertDoesNotThrow(() -> { manager.connect(); });
-        // 启动连接在后台执行，先等待任务落定再检查连接池。
-        manager.disconnect();
+        // 启动连接在后台执行。
         try (McpToolScope scope = manager.openScope(config(broken, healthy))) {
             assertEquals(List.of("healthy"), scope.serverNames());
         }
@@ -326,7 +323,6 @@ class McpManagerTest {
         when(repository.findEnabled()).thenReturn(List.of(model));
 
         manager.connect();
-        manager.disconnect();
 
         try (McpToolScope scope = manager.openScope(config(model))) {
             assertNotNull(scope.getTool("mcp_flaky_inspect"));
@@ -344,7 +340,6 @@ class McpManagerTest {
         when(repository.findEnabled()).thenReturn(List.of(model));
 
         manager.connect();
-        manager.disconnect();
 
         assertTrue(manager.openScope(config(model)).isEmpty());
         // 首次 + 两次重试：握手中断这类瞬态失败重试即成功，再多退化成把启动拖成几分钟。

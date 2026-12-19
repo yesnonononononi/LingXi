@@ -100,14 +100,16 @@ class WorkspaceCascadeDeleteTest {
     void deletionCascadesToEverySessionOfTheWorkspace() {
         Long workspaceId = createWorkspace("主项目");
         Long otherWorkspaceId = createWorkspace("另一个项目");
+        String cwd = cwdFor("主项目");
+        String otherCwd = cwdFor("另一个项目");
         long rootA = 1001L;
         long childOfA = 1002L;
         long rootB = 1003L;
         long otherRoot = 1004L;
-        insertRootSession(rootA, workspaceId);
+        insertRootSession(rootA, cwd);
         insertChildSession(childOfA, rootA);
-        insertRootSession(rootB, workspaceId);
-        insertRootSession(otherRoot, otherWorkspaceId);
+        insertRootSession(rootB, cwd);
+        insertRootSession(otherRoot, otherCwd);
 
         workspaceService.del(workspaceId);
 
@@ -115,7 +117,7 @@ class WorkspaceCascadeDeleteTest {
         assertNull(sessionMapper.selectById(rootA), "工作空间下的根会话应被级联删除");
         assertNull(sessionMapper.selectById(childOfA), "子会话随根会话的整棵树一起删除");
         assertNull(sessionMapper.selectById(rootB), "工作空间下第二个根会话也应被删除");
-        assertTrue(sessionRepository.findRootSessionIdsByWorkspace(workspaceId).isEmpty(),
+        assertTrue(sessionRepository.findRootSessionIdsByCwd(cwd).isEmpty(),
                 "该工作空间下不应再有任何根会话");
         // 别的工作空间与它的会话必须原样保留：级联边界只到本工作空间。
         assertTrue(workspaceRepository.findById(otherWorkspaceId).isPresent(), "另一个工作空间必须保留");
@@ -137,7 +139,7 @@ class WorkspaceCascadeDeleteTest {
     void deletionIsRejectedWhenAnySessionIsStillRunning() {
         Long workspaceId = createWorkspace("运行中项目");
         long rootId = 2001L;
-        insertRootSession(rootId, workspaceId);
+        insertRootSession(rootId, cwdFor("运行中项目"));
         insertExecution(9001L, rootId, ExecutionStatusCodes.RUNNING);
 
         ClientException error = assertThrows(ClientException.class, () -> workspaceService.del(workspaceId));
@@ -152,7 +154,7 @@ class WorkspaceCascadeDeleteTest {
     void deletionIsRejectedWhenAnySessionIsSuspended() {
         Long workspaceId = createWorkspace("待审批项目");
         long rootId = 3001L;
-        insertRootSession(rootId, workspaceId);
+        insertRootSession(rootId, cwdFor("待审批项目"));
         insertExecution(9002L, rootId, ExecutionStatusCodes.SUSPENDED);
 
         assertThrows(ClientException.class, () -> workspaceService.del(workspaceId));
@@ -162,20 +164,24 @@ class WorkspaceCascadeDeleteTest {
     }
 
     private Long createWorkspace(String name) {
-        Long id = workspaceRepository.saveAndReturnId(new Workspace(null, name, "D:/tmp/" + name));
+        Long id = workspaceRepository.saveAndReturnId(new Workspace(null, name, cwdFor(name)));
         assertTrue(id != null && id > 0, "工作空间应已登记");
         return id;
     }
 
-    private void insertRootSession(long id, Long workspaceId) {
+    private static String cwdFor(String name) {
+        return "D:/tmp/" + name;
+    }
+
+    private void insertRootSession(long id, String cwd) {
         sessionMapper.insert(SessionPO.builder().id(id).name("会话" + id)
-                .workspaceId(workspaceId).rootSessionId(SessionPO.ROOT_SESSION_ID).build());
+                .cwd(cwd).rootSessionId(SessionPO.ROOT_SESSION_ID).build());
     }
 
     private void insertChildSession(long id, long rootId) {
-        // 子会话的 workspaceId 为 null：归属由根会话表达，删工作空间时不能靠 workspace_id 找它。
+        // 子会话的 cwd 为 null：归属由根会话表达，删工作空间时不能靠 cwd 找它。
         sessionMapper.insert(SessionPO.builder().id(id).name("子会话" + id)
-                .workspaceId(null).rootSessionId(rootId).build());
+                .cwd(null).rootSessionId(rootId).build());
     }
 
     private void insertExecution(long id, long sessionId, int status) {

@@ -343,7 +343,7 @@ class QaPendingMailRedelegationTest {
                     .baseUrl("https://example.invalid").apiKey("test-only").modelName("deterministic-probe").build(), false));
             CallSubAgentToolArgument argument = new CallSubAgentToolArgument();
             argument.setAgentId(6L); argument.setTask(CURRENT_TASK);
-            AgentRequest request = new SubAgentRequestFactory(mock(WorkspaceService.class), models, settings,
+            AgentRequest request = new SubAgentRequestFactory(mock(com.summit.dp.workspace.application.policy.WorkspaceDirResolver.class), models, settings,
                     mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""),
                     ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
                     mock(McpService.class), new CompactionProperties(0.95, 9))

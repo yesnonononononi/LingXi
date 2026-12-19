@@ -28,7 +28,6 @@ class SessionScheduledTaskCleanupTest {
     private final SessionAggregateService aggregate = mock(SessionAggregateService.class);
     private final SessionRepository repository = mock(SessionRepository.class);
     private final SessionServiceImpl service = new SessionServiceImpl(aggregate,
-            mock(WorkspaceService.class),
             repository,
             mock(SessionMessageQueryService.class),
             mock(ExecutionQueryService.class),

@@ -67,7 +67,7 @@ class SessionPinTest {
         repository = new SessionRepositoryImpl(mapper);
         events = mock(ApplicationEventPublisher.class);
         aggregate = new SessionAggregateService(repository, mock(MessageRepository.class), null, null, null, events);
-        service = new SessionServiceImpl(aggregate, mock(WorkspaceService.class), repository,
+        service = new SessionServiceImpl(aggregate, repository,
                 mock(SessionMessageQueryService.class),
                 new ExecutionQueryServiceImpl(new ExecutionRepositoryImpl(executions)),
                 mock(TeamService.class), mock(AgentRepository.class), mock(ChatTurnService.class),

@@ -47,7 +47,7 @@ class PendingTurnPostEndListenerTest {
             new PendingTurnPostEndListener(ObjectProviderStub.<PendingTaskDispatcher>of(List.of(dispatcher)), pendingTasks);
 
     private void enqueue(String input) {
-        pendingTasks.enqueue(ROOT, new ChatCommand(input, ROOT, 7L, 3L, null, 9L, SubmitMode.AUTO, List.of(), List.of()));
+        pendingTasks.enqueue(ROOT, new ChatCommand(input, ROOT, 7L, "/ws-3", null, 9L, SubmitMode.AUTO, List.of(), List.of()));
     }
 
     private static TurnPostEndContext context(long sessionId, ExecutionState state, String failure) {

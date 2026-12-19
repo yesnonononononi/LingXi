@@ -43,7 +43,7 @@ class SessionViewRunStatusTest {
 
     private final SessionAggregateService aggregate = mock(SessionAggregateService.class);
     private final ExecutionQueryService executionQueryService = mock(ExecutionQueryService.class);
-    private final SessionServiceImpl service = new SessionServiceImpl(aggregate, mock(WorkspaceService.class),
+    private final SessionServiceImpl service = new SessionServiceImpl(aggregate,
             mock(SessionRepository.class), mock(SessionMessageQueryService.class),
             executionQueryService,
             mock(com.summit.dp.team.application.service.TeamService.class),
@@ -100,11 +100,11 @@ class SessionViewRunStatusTest {
         Session running = newSession(2L);
         Page<Session> page = new Page<>(1, 10, 2);
         page.setRecords(List.of(fresh, running));
-        when(aggregate.page(1, 10)).thenReturn(page);
+        when(aggregate.page(1, 10, null)).thenReturn(page);
         when(executionQueryService.latestStatesBySession(any())).thenReturn(Map.of(
                 2L, List.of(ExecutionStatus.RUNNING, ExecutionStatus.CANCELLED)));
 
-        List<SessionVO> records = List.copyOf(service.list(1, 10).getData().getRecords());
+        List<SessionVO> records = List.copyOf(service.list(1, 10, null).getData().getRecords());
 
         assertEquals(2, records.size());
         assertEquals("IDLE", records.get(0).getRunStatus(), "无执行 → IDLE");
@@ -121,10 +121,10 @@ class SessionViewRunStatusTest {
         Session unbound = newSession(32L);
         Page<Session> page = new Page<>(1, 10, 2);
         page.setRecords(List.of(bound, unbound));
-        when(aggregate.page(1, 10)).thenReturn(page);
+        when(aggregate.page(1, 10, null)).thenReturn(page);
         when(executionQueryService.latestStatesBySession(any())).thenReturn(Map.of());
 
-        List<SessionVO> records = List.copyOf(service.list(1, 10).getData().getRecords());
+        List<SessionVO> records = List.copyOf(service.list(1, 10, null).getData().getRecords());
 
         assertEquals(9L, records.get(0).getTeamId());
         assertNull(records.get(1).getTeamId(), "非团队会话 teamId 输出 null");
@@ -149,7 +149,7 @@ class SessionViewRunStatusTest {
         Instant updatedAt = Instant.parse("2026-09-28T12:00:00Z");
         Instant lastActivityAt = Instant.parse("2026-09-27T08:30:00Z");
         Session session = newSession(sessionId).toBuilder()
-                .updateTime(updatedAt).lastActivityTime(lastActivityAt).workspaceId(7L).teamId(8L).build();
+                .updateTime(updatedAt).lastActivityTime(lastActivityAt).cwd("/project").teamId(8L).build();
         when(aggregate.sessionTree(sessionId)).thenReturn(
                 new SessionAggregateService.SessionTree(sessionId, List.of(session)));
         when(aggregate.requireOwned(sessionId)).thenReturn(session);

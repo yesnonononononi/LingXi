@@ -32,7 +32,7 @@ class CreateScheduledTaskToolTest {
 
     private static final long SESSION_ID = 100L;
     private static final long AGENT_ID = 12L;
-    private static final long WORKSPACE_ID = 34L;
+    private static final String CWD = "/project/demo";
 
     private final ScheduledTaskService scheduledTaskService = mock(ScheduledTaskService.class);
     private final SessionService sessionService = mock(SessionService.class);
@@ -90,7 +90,7 @@ class CreateScheduledTaskToolTest {
 
         verify(scheduledTaskService).create(command.capture());
         assertEquals(AGENT_ID, command.getValue().agentId(), "Agent 必须继承当前会话");
-        assertEquals(WORKSPACE_ID, command.getValue().workspaceId(), "工作区必须继承当前会话");
+        assertEquals(CWD, command.getValue().cwd(), "工作区必须继承当前会话");
         assertEquals(AgentPermissionMode.DELEGATED_APPROVAL.name(), command.getValue().permissionMode(),
                 "模型塞进来的权限档位必须被忽略");
         assertNull(command.getValue().modelId(), "会话不记录模型，工具不替用户锁定一个");
@@ -144,7 +144,7 @@ class CreateScheduledTaskToolTest {
 
     private void stubSession(AgentPermissionMode mode) {
         when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(SessionVO.builder()
-                .id(SESSION_ID).agentId(AGENT_ID).workspaceId(WORKSPACE_ID).build()));
+                .id(SESSION_ID).agentId(AGENT_ID).cwd(CWD).build()));
     }
 
     private void stubCreatedTask() {

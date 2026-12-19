@@ -28,7 +28,15 @@ import com.summit.dp.toolcall.domain.model.ToolCallStatus;
 import com.summit.dp.toolcall.domain.model.ToolCallType;
 import com.summit.dp.toolcall.infrastructure.persistence.mapper.ToolCallMapper;
 import com.summit.dp.toolcall.infrastructure.persistence.repository.ToolCallRepositoryImpl;
-import com.summit.dp.workflow.api.controller.ToolCallController;
+import com.summit.dp.acp.api.AcpSessionController;
+import com.summit.dp.acp.application.AcpConfigService;
+import com.summit.dp.acp.application.AcpEventMapper;
+import com.summit.dp.acp.application.AcpSessionFacade;
+import com.summit.dp.acp.infrastructure.AcpSseTransport;
+import com.summit.dp.execution.application.service.ExecutionLocator;
+import com.summit.dp.session.application.service.SessionService;
+import com.summit.dp.workflow.application.chat.ChatService;
+import com.summit.dp.workflow.application.session.SessionBranchService;
 import com.summit.dp.workflow.application.decision.*;
 import com.summit.dp.workflow.application.lifecycle.CoordinatorResumeAcceptance;
 import com.summit.dp.workflow.application.lifecycle.ExecutionResumeCoordinator;
@@ -146,13 +154,13 @@ class DecisionConflictHttpContractTest {
     void staleVersionReachesClientAsHttp200With4090() throws Exception {
         stagePlanCard();
         MockMvc mvc = MockMvcBuilders
-                .standaloneSetup(new ToolCallController(mock(ToolCallService.class),
-                        mock(ToolCallWorkflowService.class), realVersionedService(), mock(ChoiceAnswersService.class)))
+                .standaloneSetup(acpController(realVersionedService()))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
 
         // 库里卡片版本是 1，客户端声称看到 99：真实引擎在这里抛 STATE_CONFLICT。
-        mvc.perform(post("/tool-call/decisions").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/sessions/{id}/interactions/{interactionId}", CONVERSATION_ID, TOOL_CALL_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content(body(TOOL_CALL_ID, "cmd-stale", 99L)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(4090))
@@ -176,17 +184,24 @@ class DecisionConflictHttpContractTest {
         VersionedToolCallDecisionService service = mock(VersionedToolCallDecisionService.class);
         when(service.decide(any())).thenThrow(new DecisionConflictException(code, code.message()));
         MockMvc mvc = MockMvcBuilders
-                .standaloneSetup(new ToolCallController(mock(ToolCallService.class),
-                        mock(ToolCallWorkflowService.class), service, mock(ChoiceAnswersService.class)))
+                .standaloneSetup(acpController(service))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
 
-        mvc.perform(post("/tool-call/decisions").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/sessions/{id}/interactions/{interactionId}", CONVERSATION_ID, TOOL_CALL_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content(body(TOOL_CALL_ID, "cmd-" + code.name(), 1L)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(expectedCode))
                 .andExpect(jsonPath("$.data").doesNotExist())
                 .andExpect(jsonPath("$.errMsg").value(expectedMessage));
+    }
+
+    private static AcpSessionController acpController(VersionedToolCallDecisionService service) {
+        return new AcpSessionController(new AcpSessionFacade(
+                mock(SessionService.class), mock(SessionBranchService.class), mock(ChatService.class),
+                service, mock(ExecutionLocator.class), mock(AcpConfigService.class),
+                mock(AcpSseTransport.class), mock(AcpEventMapper.class)));
     }
 
     /** 真实引擎装配：版本校验与冲突抛错都走生产实现，只有协调器用桩（冲突发生在受理之前）。 */

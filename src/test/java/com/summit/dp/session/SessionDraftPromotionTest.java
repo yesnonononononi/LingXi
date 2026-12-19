@@ -54,8 +54,8 @@ import static org.mockito.Mockito.when;
  */
 class SessionDraftPromotionTest {
 
-    private static final long WORKSPACE_ID = 21L;
-    private static final String DRAFT_KEY = "ws:" + WORKSPACE_ID;
+    private static final String WORKSPACE_ID = "/tmp/ws-21";
+    private static final String DRAFT_KEY = com.summit.dp.workspace.application.policy.WorkspaceDirResolver.draftKeyForCwd(WORKSPACE_ID);
     private static final String EXECUTION_ID = "900001";
     private static final long TURN_ID = 777L;
     private static final String DEFAULT_NAME = "新会话";
@@ -82,7 +82,7 @@ class SessionDraftPromotionTest {
                 mock(ApplicationEventPublisher.class));
         ExecutionQueryService executions = mock(ExecutionQueryService.class);
         when(executions.latestStatesBySession(any())).thenReturn(Map.of());
-        sessions = new SessionServiceImpl(aggregate, mock(WorkspaceService.class), repository,
+        sessions = new SessionServiceImpl(aggregate, repository,
                 mock(SessionMessageQueryService.class), executions, mock(TeamService.class),
                 mock(AgentRepository.class), mock(ChatTurnService.class), new ChatTurnConverter(),
                 mock(TurnViewService.class));

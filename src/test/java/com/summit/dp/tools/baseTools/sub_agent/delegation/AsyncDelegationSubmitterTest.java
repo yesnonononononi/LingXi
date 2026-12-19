@@ -80,7 +80,7 @@ class AsyncDelegationSubmitterTest {
         AgentVO agent = new AgentVO();
         agent.setId(CHILD_AGENT_ID);
         agent.setName("架构师");
-        return new AsyncDelegationTask(ROOT_SESSION_ID, CHILD_SESSION_ID, PARENT_WS_ID, ROOT_EXECUTION_ID, target,
+        return new AsyncDelegationTask(ROOT_SESSION_ID, CHILD_SESSION_ID, "/project", ROOT_EXECUTION_ID, target,
                 agent, argument, toolExecution, request);
     }
 
@@ -110,7 +110,7 @@ class AsyncDelegationSubmitterTest {
         // 顺序不可倒置：检查取消 → 建行 → 落账 → 建执行 → 开跑 → 回写。
         InOrder order = inOrder(registry, subSessionResolver, delegationRecorder, subAgent, modelContextService);
         order.verify(registry).tryStartChild(any());
-        order.verify(subSessionResolver).createSubSession(eq(CHILD_SESSION_ID), eq(ROOT_SESSION_ID), eq(PARENT_WS_ID),
+        order.verify(subSessionResolver).createSubSession(eq(CHILD_SESSION_ID), eq(ROOT_SESSION_ID), eq("/project"),
                 any(AgentVO.class), eq("子任务"));
         order.verify(delegationRecorder).record(eq(ROOT_SESSION_ID), any(ToolExecution.class), eq(task.request()),
                 eq(CHILD_SESSION_ID), eq(String.valueOf(CHILD_SESSION_ID)), any(AgentVO.class), eq("子任务"));

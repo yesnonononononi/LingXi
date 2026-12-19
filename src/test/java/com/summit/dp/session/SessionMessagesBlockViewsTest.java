@@ -124,7 +124,7 @@ class SessionMessagesBlockViewsTest {
                 new SessionMessageViewAssembler(json, new ToolCallConverter(json)),
                 new ToolCallConverter(json), mock(SessionMessageRepositoryImpl.class));
         sessionService = new SessionServiceImpl(
-                aggregateService, mock(WorkspaceService.class), mock(SessionRepository.class),
+                aggregateService, mock(SessionRepository.class),
                 queryService, mock(ExecutionQueryService.class), mock(TeamService.class),
                 mock(AgentRepository.class), chatTurnService, new ChatTurnConverter(), turnViewService);
 

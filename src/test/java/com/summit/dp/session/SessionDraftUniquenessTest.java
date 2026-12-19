@@ -53,12 +53,12 @@ import static org.mockito.Mockito.when;
  */
 class SessionDraftUniquenessTest {
 
-    private static final long WORKSPACE_A = 21L;
-    private static final long WORKSPACE_B = 22L;
-    private static final String DRAFT_KEY_A = "ws:" + WORKSPACE_A;
-    private static final String DRAFT_KEY_B = "ws:" + WORKSPACE_B;
+    private static final String WORKSPACE_A = "/tmp/ws-21";
+    private static final String WORKSPACE_B = "/tmp/ws-22";
+    private static final String DRAFT_KEY_A = com.summit.dp.workspace.application.policy.WorkspaceDirResolver.draftKeyForCwd(WORKSPACE_A);
+    private static final String DRAFT_KEY_B = com.summit.dp.workspace.application.policy.WorkspaceDirResolver.draftKeyForCwd(WORKSPACE_B);
     /** 未选工作空间的哨兵键：必须真的是一个值，不能靠 NULL 去重。 */
-    private static final String DRAFT_KEY_NONE = "ws:none";
+    private static final String DRAFT_KEY_NONE = com.summit.dp.workspace.application.policy.WorkspaceDirResolver.draftKeyForCwd(null);
     private static final String DEFAULT_NAME = "新会话";
     private static final String EXECUTION_ID = "900001";
     private static final long TURN_ID = 778L;
@@ -82,7 +82,7 @@ class SessionDraftUniquenessTest {
                 mock(ApplicationEventPublisher.class));
         ExecutionQueryService executions = mock(ExecutionQueryService.class);
         when(executions.latestStatesBySession(any())).thenReturn(Map.of());
-        sessions = new SessionServiceImpl(aggregate, mock(WorkspaceService.class), repository,
+        sessions = new SessionServiceImpl(aggregate, repository,
                 mock(SessionMessageQueryService.class), executions, mock(TeamService.class),
                 mock(AgentRepository.class), mock(ChatTurnService.class), new ChatTurnConverter(),
                 mock(TurnViewService.class));
@@ -172,8 +172,8 @@ class SessionDraftUniquenessTest {
         assertNotEquals(draftA, draftB, "不同工作空间必须是两条会话");
         assertEquals(DRAFT_KEY_A, sessionMapper.selectById(draftA).getDraftKey());
         assertEquals(DRAFT_KEY_B, sessionMapper.selectById(draftB).getDraftKey());
-        assertEquals(WORKSPACE_A, sessionMapper.selectById(draftA).getWorkspaceId());
-        assertEquals(WORKSPACE_B, sessionMapper.selectById(draftB).getWorkspaceId());
+        assertEquals(WORKSPACE_A, sessionMapper.selectById(draftA).getCwd());
+        assertEquals(WORKSPACE_B, sessionMapper.selectById(draftB).getCwd());
 
         // 再取一次仍然各归各：A 的幂等不能把 B 的草稿抢走。
         assertEquals(draftA, sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId());
@@ -187,7 +187,7 @@ class SessionDraftUniquenessTest {
      * @param workspaceId 目标工作空间；null 表示未选
      * @return 每次调用返回的会话 id（顺序无关）
      */
-    private List<Long> ensureDraftConcurrently(Long workspaceId) throws Exception {
+    private List<Long> ensureDraftConcurrently(String workspaceId) throws Exception {
         CyclicBarrier barrier = new CyclicBarrier(CONCURRENCY);
         ExecutorService pool = Executors.newFixedThreadPool(CONCURRENCY);
         try {

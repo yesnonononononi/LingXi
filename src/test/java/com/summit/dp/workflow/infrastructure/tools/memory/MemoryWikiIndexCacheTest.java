@@ -111,7 +111,7 @@ class MemoryWikiIndexCacheTest {
         ToolExecuteResult result = search.execute(ToolExecution.builder()
                 .workspace(new LocalWorkspace("project", project.toString()))
                 .args("{\"keyword\":\"Nebula\"}")
-                .attributes(Map.of(ExecutionAttributes.WORKSPACE_ID, "101"))
+                .attributes(Map.of(ExecutionAttributes.CWD, project.toString()))
                 .build());
         assertTrue(result.isSuccess(), result.getToolOutput());
         JsonNode found = new ObjectMapper().readTree(result.getToolOutput());

@@ -90,7 +90,8 @@ class CallSubAgentAsyncDelegationTest {
         // 工作目录解析不到已登记工作空间：回落为「无工作空间」，不静默放行也不炸。
         lenient().when(workspaceService.findByDir(anyString())).thenReturn(Result.success(null));
 
-        SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(workspaceService, modelService,
+        SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(
+                mock(com.summit.dp.workspace.application.policy.WorkspaceDirResolver.class), modelService,
                 settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
                 mock(McpService.class), new CompactionProperties(0.95, 9));
         SubSessionResolver subSessionResolver = new SubSessionResolver(

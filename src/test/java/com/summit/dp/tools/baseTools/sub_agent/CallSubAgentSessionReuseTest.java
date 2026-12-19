@@ -90,7 +90,8 @@ class CallSubAgentSessionReuseTest {
 
         SubSessionResolver subSessionResolver = new SubSessionResolver(
                 sessionRepository, modelContextService, new ChildSessionCreator(sessionRepository));
-        SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(workspaceService, modelService,
+        SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(
+                mock(com.summit.dp.workspace.application.policy.WorkspaceDirResolver.class), modelService,
                 settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
                 mock(McpService.class), new CompactionProperties(0.95, 9));
         this.tool = new CallSubAgentTool(new ObjectMapper(), agentService, teamService, requestFactory,

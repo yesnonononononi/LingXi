@@ -113,7 +113,7 @@ class SubSessionResolverTest {
     @Test
     @DisplayName("首次委派落库：写入复用键两半（root_session_id + agent_id）与截断后的会话名")
     void createSubSessionWritesReuseKey() {
-        resolver.createSubSession(999L, ROOT_SESSION_ID, 42L, childAgent(), "任意任务");
+        resolver.createSubSession(999L, ROOT_SESSION_ID, "/project", childAgent(), "任意任务");
 
         ArgumentCaptor<Session> captor = ArgumentCaptor.forClass(Session.class);
         verify(sessionRepository).saveAndReturnId(captor.capture());
@@ -121,7 +121,7 @@ class SubSessionResolverTest {
         assertEquals(999L, saved.getId());
         assertEquals(ROOT_SESSION_ID, saved.getRootSessionId());
         assertEquals(CHILD_AGENT_ID, saved.getAgentId(), "agent_id 是复用键的另一半，必须写入");
-        assertEquals(42L, saved.getWorkspaceId());
+        assertEquals("/project", saved.getCwd());
         assertEquals("架构师", saved.getName());
     }
 

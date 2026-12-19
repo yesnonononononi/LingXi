@@ -55,9 +55,7 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
 
         AgentPermissionMode permissionMode = po.getPermissionMode() != null && !po.getPermissionMode().isBlank()
                 ? AgentPermissionMode.parse(po.getPermissionMode())
-                : (po.getAccessMode() != null || po.getCommandApprovalPolicy() != null
-                        ? AgentPermissionMode.fromLegacy(po.getAccessMode(), po.getCommandApprovalPolicy())
-                        : AgentPermissionMode.DEFAULT);
+                : AgentPermissionMode.DEFAULT;
 
         return UserConfig.builder()
                 .id(po.getId())

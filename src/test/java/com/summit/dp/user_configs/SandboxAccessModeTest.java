@@ -10,10 +10,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 权限档位的口径：可选档位集合、只读收口、以及旧双字段推导。
- *
- * <p>审批档位是全局设置（{@code user_configs.permissionMode}），不随会话保存；
- * 这里守护的是纯策略本身——枚举怎么算可选、只读意图怎么收口、旧双字段怎么推。</p>
+ * 权限档位的口径：可选档位集合与只读收口。
  */
 class SandboxAccessModeTest {
 
@@ -44,14 +41,6 @@ class SandboxAccessModeTest {
                 () -> AgentPermissionMode.parseSelectableStrict(AgentPermissionMode.READ_ONLY_REVIEW.name()));
         assertThrows(IllegalArgumentException.class,
                 () -> AgentPermissionMode.parseSelectableStrict("TURBO"));
-    }
-
-    @Test
-    @DisplayName("旧双字段推导：没配过档位的历史文件推导出默认档，而非崩在读字段上")
-    void legacyDerivationFallsBackToDefaultWhenNothingWasConfigured() {
-        assertEquals(AgentPermissionMode.FULL_ACCESS, AgentPermissionMode.fromLegacy("OUT_OF_WORKSPACE", null));
-        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, AgentPermissionMode.fromLegacy(null, "DANGEROUS_BLOCK"));
-        assertEquals(AgentPermissionMode.DEFAULT, AgentPermissionMode.fromLegacy(null, null));
     }
 
     @Test

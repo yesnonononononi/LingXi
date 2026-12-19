@@ -170,7 +170,7 @@ class RequestPreparerExecutionIdentityTest {
                 .permissionMode(AgentPermissionMode.FULL_ACCESS)
                 .teamSize(10).build()));
         when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(SessionVO.builder().id(SESSION_ID)
-                .workspaceId(9L).build()));
+                .cwd("/project").build()));
         when(workspaceService.findById(9L)).thenReturn(Result.success(workspace));
         when(workspaceConverter.resolveType()).thenReturn(WorkspaceType.SAND_BOX);
         RuntimeContext context = preparer.prepare(command());

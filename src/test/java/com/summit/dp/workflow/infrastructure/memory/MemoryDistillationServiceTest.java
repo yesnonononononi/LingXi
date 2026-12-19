@@ -14,8 +14,6 @@ import com.summit.dp.shared.utils.TokenEstimatorTestSupport;
 import com.summit.dp.user_configs.domain.model.BypassFeature;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecordManager;
-import com.summit.dp.workspace.domain.model.Workspace;
-import com.summit.dp.workspace.domain.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -43,7 +41,6 @@ class MemoryDistillationServiceTest {
     private ExecutionRepository executionRepository;
     private FileRecordManager fileRecordManager;
     private SessionRepository sessionRepository;
-    private WorkspaceRepository workspaceRepository;
     private MemorySettings settings;
 
     @BeforeEach
@@ -57,7 +54,6 @@ class MemoryDistillationServiceTest {
         executionRepository = mock(ExecutionRepository.class);
         fileRecordManager = mock(FileRecordManager.class);
         sessionRepository = mock(SessionRepository.class);
-        workspaceRepository = mock(WorkspaceRepository.class);
 
         settings = new MemorySettings();
         settings.getUser().setLocation(userMemoryFile.toString());
@@ -77,8 +73,7 @@ class MemoryDistillationServiceTest {
         verifyNoInteractions(executionRepository);
 
         when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(true);
-        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(2L).build()));
-        when(workspaceRepository.findById(2L)).thenReturn(Optional.of(new Workspace(2L, "proj", projectDir.toString())));
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).cwd(projectDir.toString()).build()));
         when(executionRepository.findById("100")).thenReturn(Optional.of(executionWithCalls(1)));
         when(fileRecordManager.listRecords("100")).thenReturn(List.of());
 
@@ -94,8 +89,7 @@ class MemoryDistillationServiceTest {
         Files.writeString(existingWiki, initialWiki, StandardCharsets.UTF_8);
 
         when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(true);
-        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(2L).build()));
-        when(workspaceRepository.findById(2L)).thenReturn(Optional.of(new Workspace(2L, "proj", projectDir.toString())));
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).cwd(projectDir.toString()).build()));
         when(executionRepository.findById("200")).thenReturn(Optional.of(executionWithCalls(1)));
         when(fileRecordManager.listRecords("200")).thenReturn(List.of(
                 FileRecord.builder().filePath("src/MemoryDistillationService.java").build()));
@@ -146,7 +140,7 @@ class MemoryDistillationServiceTest {
     void overLimitDistilledUserMemoryTriggersCompactionOnceAndGivesUpIfStillOverLimit() throws Exception {
         settings.getUser().setMaxTokens(30);
         when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(true);
-        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(null).build()));
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).cwd(null).build()));
         when(executionRepository.findById("300")).thenReturn(Optional.of(executionWithCalls(3)));
         when(fileRecordManager.listRecords("300")).thenReturn(List.of());
 
@@ -171,7 +165,7 @@ class MemoryDistillationServiceTest {
                 StandardCharsets.UTF_8);
         settings.getUser().setMaxTokens(20);
         when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(true);
-        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(null).build()));
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).cwd(null).build()));
         when(executionRepository.findById("500")).thenReturn(Optional.of(executionWithCalls(3)));
         when(fileRecordManager.listRecords("500")).thenReturn(List.of());
         when(compactClient.chat(anyString(), anyString())).thenReturn(Optional.of("{\"skip\":true}"));
@@ -192,7 +186,7 @@ class MemoryDistillationServiceTest {
     @Test
     void slicesToCurrentTurnSoPreviousTurnMessagesAndToolCallsDoNotRetrigger() {
         when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(true);
-        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(null).build()));
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).cwd(null).build()));
 
         List<ToolCallRequest> oldCalls = java.util.stream.IntStream.range(0, 5)
                 .mapToObj(i -> new ToolCallRequest("old-" + i, "read_file", i, "{\"path\":\"old.java\"}"))
@@ -246,8 +240,7 @@ class MemoryDistillationServiceTest {
         String initialUserMemory = Files.readString(userMemoryFile, StandardCharsets.UTF_8);
 
         when(compactClient.isActive(BypassFeature.MEMORY_DISTILL)).thenReturn(true);
-        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).workspaceId(2L).build()));
-        when(workspaceRepository.findById(2L)).thenReturn(Optional.of(new Workspace(2L, "proj", projectDir.toString())));
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).cwd(projectDir.toString()).build()));
         when(executionRepository.findById("700")).thenReturn(Optional.of(executionWithCalls(3)));
         when(fileRecordManager.listRecords("700")).thenReturn(List.of());
         // 旧版模型（或缓存里的老提示词）仍可能吐 projectWikis：必须被宽容绑定忽略，绝不落盘。
@@ -281,7 +274,7 @@ class MemoryDistillationServiceTest {
                 compactClient, TokenEstimatorTestSupport.charCount(), settings);
         ExecutionContextExtractor extractor = new ExecutionContextExtractor(executionRepository, fileRecordManager);
         MemoryDistillationContextLoader contextLoader = new MemoryDistillationContextLoader(
-                extractor, sessionRepository, workspaceRepository);
+                extractor, sessionRepository);
         MemoryDistillationWriter writer = new MemoryDistillationWriter(userMemoryStore, compaction, settings);
         return new MemoryDistillationService(compactClient, contextLoader, writer, settings);
     }

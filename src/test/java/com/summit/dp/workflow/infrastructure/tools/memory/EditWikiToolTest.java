@@ -161,6 +161,6 @@ class EditWikiToolTest {
                                       Map<String, Object> args) throws Exception {
         return executor.execute(ToolExecution.builder().workspace(workspace)
                 .args(mapper.writeValueAsString(args))
-                .attributes(Map.of(ExecutionAttributes.WORKSPACE_ID, "101")).build());
+                .attributes(Map.of(ExecutionAttributes.CWD, "/ws-101")).build());
     }
 }

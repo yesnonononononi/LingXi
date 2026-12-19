@@ -185,7 +185,7 @@ class SessionBranchTest {
         assertEquals(Session.ROOT_SESSION_ID, copiedSession.getRootSessionId());
         assertEquals("原会话（分叉）", copiedSession.getName());
         assertFalse(copiedSession.isNameAuto());
-        assertEquals(7L, copiedSession.getWorkspaceId());
+        assertEquals("/ws-7", copiedSession.getCwd());
         assertNull(copiedSession.getDraftKey());
         // 侧栏分叉标识的判据：写死来源会话，不靠名字后缀
         assertEquals(SOURCE_SESSION, copiedSession.getBranchSourceSessionId());
@@ -498,7 +498,7 @@ class SessionBranchTest {
                 .id(id)
                 .rootSessionId(Session.ROOT_SESSION_ID)
                 .name(name)
-                .workspaceId(workspaceId)
+                .cwd("/ws-" + workspaceId)
                 .createTime(Instant.now())
                 .build());
     }

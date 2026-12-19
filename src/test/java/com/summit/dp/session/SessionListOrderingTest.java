@@ -79,7 +79,7 @@ class SessionListOrderingTest {
         messages = new SessionMessageRepositoryImpl(sql.getMapper(SessionMessageMapper.class), sessions);
         SessionAggregateService aggregate = new SessionAggregateService(repository, null, null, null, null,
                 mock(ApplicationEventPublisher.class));
-        service = new SessionServiceImpl(aggregate, mock(WorkspaceService.class), repository,
+        service = new SessionServiceImpl(aggregate, repository,
                 mock(SessionMessageQueryService.class), new ExecutionQueryServiceImpl(new ExecutionRepositoryImpl(executions)),
                 mock(TeamService.class), mock(AgentRepository.class), mock(ChatTurnService.class),
                 new ChatTurnConverter(), mock(TurnViewService.class));
@@ -136,7 +136,7 @@ class SessionListOrderingTest {
         insertExecution(300L, 30L, ExecutionStatusCodes.COMPLETED);
         insertExecution(400L, 40L, ExecutionStatusCodes.FAILED);
 
-        List<SessionVO> records = service.list(1, 10).getData().getRecords().stream().toList();
+        List<SessionVO> records = service.list(1, 10, null).getData().getRecords().stream().toList();
         assertEquals(List.of(20L, 30L, 40L, 10L), records.stream().map(SessionVO::getId).toList());
         assertEquals(List.of("RUNNING", "RUNNING", "IDLE", "SUSPENDED"),
                 records.stream().map(SessionVO::getRunStatus).toList());
@@ -211,7 +211,7 @@ class SessionListOrderingTest {
         Set<Long> union = new LinkedHashSet<>(first);
         union.addAll(second);
         assertEquals(3, union.size(), "同一会话不得出现在两页里");
-        assertEquals(union.size(), service.list(1, 10).getData().getTotal().intValue());
+        assertEquals(union.size(), service.list(1, 10, null).getData().getTotal().intValue());
     }
 
     /**
@@ -227,7 +227,7 @@ class SessionListOrderingTest {
     }
 
     private List<Long> loadIds(int page, int size) {
-        return service.list(page, size).getData().getRecords().stream().map(SessionVO::getId).toList();
+        return service.list(page, size, null).getData().getRecords().stream().map(SessionVO::getId).toList();
     }
 
     /**

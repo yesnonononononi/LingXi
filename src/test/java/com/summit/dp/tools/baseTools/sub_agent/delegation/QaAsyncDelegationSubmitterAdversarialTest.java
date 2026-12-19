@@ -64,7 +64,7 @@ class QaAsyncDelegationSubmitterAdversarialTest {
         AgentVO agent = new AgentVO();
         agent.setId(CHILD_AGENT_ID);
         agent.setName("架构师");
-        return new AsyncDelegationTask(ROOT_SESSION_ID, CHILD_SESSION_ID, PARENT_WS_ID, ROOT_EXECUTION_ID, target,
+        return new AsyncDelegationTask(ROOT_SESSION_ID, CHILD_SESSION_ID, "/project", ROOT_EXECUTION_ID, target,
                 agent, argument, toolExecution, request);
     }
 

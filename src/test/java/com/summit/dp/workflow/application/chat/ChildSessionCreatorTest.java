@@ -42,10 +42,10 @@ class ChildSessionCreatorTest {
                 .thenAnswer(invocation -> invocation.<Session>getArgument(0).getId());
 
         String firstTitle = SessionNameRules.firstNonBlankName("子会话", "代码审查", childAgent().getName());
-        creator.create(new ChildSessionSpec(888L, ROOT_SESSION_ID, 42L, 7L, SessionSource.SIDE, firstTitle));
+        creator.create(new ChildSessionSpec(888L, ROOT_SESSION_ID, "/project", 7L, SessionSource.SIDE, firstTitle));
 
         String fallbackTitle = SessionNameRules.firstNonBlankName("子会话", "   ", childAgent().getName());
-        creator.create(new ChildSessionSpec(889L, ROOT_SESSION_ID, 42L, 7L, SessionSource.SIDE, fallbackTitle));
+        creator.create(new ChildSessionSpec(889L, ROOT_SESSION_ID, "/project", 7L, SessionSource.SIDE, fallbackTitle));
 
         ArgumentCaptor<Session> captor = ArgumentCaptor.forClass(Session.class);
         verify(sessionRepository, times(2)).saveAndReturnId(captor.capture());
@@ -54,7 +54,7 @@ class ChildSessionCreatorTest {
         assertEquals(SessionSource.SIDE, first.getSource());
         assertEquals("代码审查", first.getName());
         assertEquals(ROOT_SESSION_ID, first.getRootSessionId());
-        assertEquals(42L, first.getWorkspaceId());
+        assertEquals("/project", first.getCwd());
         assertEquals(7L, first.getAgentId());
 
         Session second = captor.getAllValues().get(1);

@@ -45,9 +45,6 @@ public enum AgentPermissionMode {
     /** 写入框架 attributes 的权威键。 */
     public static final String ATTRIBUTE_KEY = "agent.permission.mode";
 
-    /** 历史双字段 attributes 兼容键（仅用于旧执行快照反序列化迁移）。 */
-    public static final String LEGACY_ACCESS_MODE_KEY = "agent.access.mode";
-    public static final String LEGACY_APPROVAL_POLICY_KEY = "command.approval.policy";
 
     /** 未显式配置时的默认总权限档位。 */
     public static final AgentPermissionMode DEFAULT = APPROVAL_REQUIRED;
@@ -171,18 +168,7 @@ public enum AgentPermissionMode {
             return DEFAULT;
         }
         Object raw = attributes.get(ATTRIBUTE_KEY);
-        if (raw != null) {
-            return parse(raw);
-        }
-        Object legacyAccess = attributes.get(LEGACY_ACCESS_MODE_KEY);
-        Object legacyApproval = attributes.get(LEGACY_APPROVAL_POLICY_KEY);
-        if (legacyAccess != null || legacyApproval != null) {
-            return fromLegacy(
-                    legacyAccess == null ? null : String.valueOf(legacyAccess),
-                    legacyApproval == null ? null : String.valueOf(legacyApproval)
-            );
-        }
-        return DEFAULT;
+        return raw != null ? parse(raw) : DEFAULT;
     }
 
     public static AgentPermissionMode parse(Object raw) {
@@ -240,24 +226,5 @@ public enum AgentPermissionMode {
             throw new IllegalArgumentException("定时任务为无人值守模式，不支持逐条命令审批档位");
         }
         return parsed;
-    }
-
-    /** 将旧版双字段（accessMode + commandApprovalPolicy）平滑映射为新版统一总权限档位。 */
-    public static AgentPermissionMode fromLegacy(String legacyAccessMode, String legacyCommandPolicy) {
-        String access = legacyAccessMode == null ? "" : legacyAccessMode.trim().toUpperCase();
-        String policy = legacyCommandPolicy == null ? "" : legacyCommandPolicy.trim().toUpperCase();
-        if ("READ_ONLY_IN_WORKSPACE".equals(access)) {
-            return READ_ONLY_REVIEW;
-        }
-        if ("OUT_OF_WORKSPACE".equals(access) || "FULL_ACCESS".equals(policy)) {
-            return FULL_ACCESS;
-        }
-        if ("DANGEROUS_BLOCK".equals(policy)) {
-            return DELEGATED_APPROVAL;
-        }
-        if ("PRE_EXEC_CONFIRM".equals(policy)) {
-            return APPROVAL_REQUIRED;
-        }
-        return DEFAULT;
     }
 }

@@ -200,8 +200,7 @@ class ChoiceAnswersServiceTest {
 
     @Test
     void endpointAcceptsOneRequestAndReturnsAllAuthoritativeCards() throws Exception {
-        ToolCallController controller = new ToolCallController(mock(ToolCallService.class),
-                mock(ToolCallWorkflowService.class), mock(VersionedToolCallDecisionService.class), service);
+        ToolCallController controller = new ToolCallController(mock(ToolCallService.class), service);
         MockMvcBuilders.standaloneSetup(controller).build()
                 .perform(post("/tool-call/choice-answers").contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(command("http-batch"))))

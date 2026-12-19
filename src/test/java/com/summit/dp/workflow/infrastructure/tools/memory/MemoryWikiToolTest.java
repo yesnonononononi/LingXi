@@ -414,6 +414,6 @@ class MemoryWikiToolTest {
 
     private ToolExecuteResult execute(MemoryWikiLoader loader, Workspace workspace, String arguments) {
         return loader.execute(ToolExecution.builder().workspace(workspace).args(arguments)
-                .attributes(Map.of(ExecutionAttributes.WORKSPACE_ID, "123")).build());
+                .attributes(Map.of(ExecutionAttributes.CWD, "/ws-123")).build());
     }
 }

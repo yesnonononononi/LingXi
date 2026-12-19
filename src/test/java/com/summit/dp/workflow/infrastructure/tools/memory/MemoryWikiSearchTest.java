@@ -168,6 +168,6 @@ class MemoryWikiSearchTest {
 
     private ToolExecution call(Workspace workspace, String args) {
         return ToolExecution.builder().workspace(workspace).args(args)
-                .attributes(Map.of(ExecutionAttributes.WORKSPACE_ID, "101")).build();
+                .attributes(Map.of(ExecutionAttributes.CWD, "/ws-101")).build();
     }
 }

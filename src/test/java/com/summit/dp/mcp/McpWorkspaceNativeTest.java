@@ -69,7 +69,7 @@ class McpWorkspaceNativeTest {
             assertTrue(new HostMcpScopeProvider(manager).openScope(config(model), workspace).isEmpty());
             for (int i = 0; i < 100 && ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false); i++) Thread.sleep(20);
             assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false));
-        } finally { manager.close(); manager.disconnect(); factory.close(); }
+        } finally { manager.close(); factory.close(); }
         assertEquals("host-canary", Files.readString(outside));
         verify(workspace, never()).bridge();
     }
@@ -92,7 +92,7 @@ class McpWorkspaceNativeTest {
                 }
                 manager.remove(2L);
                 assertTrue(new HostMcpScopeProvider(manager).openScope(config(model), workspace).isEmpty());
-            } finally { manager.close(); manager.disconnect(); factory.close(); }
+            } finally { manager.close(); factory.close(); }
             verify(workspace, never()).bridge();
         }
     }

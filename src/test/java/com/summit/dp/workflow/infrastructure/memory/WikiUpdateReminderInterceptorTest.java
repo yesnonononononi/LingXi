@@ -181,7 +181,7 @@ class WikiUpdateReminderInterceptorTest {
             attrs.put(ExecutionAttributes.SESSION_ID, String.valueOf(sessionId));
         }
         if (workspaceId != null) {
-            attrs.put(ExecutionAttributes.WORKSPACE_ID, String.valueOf(workspaceId));
+            attrs.put(ExecutionAttributes.CWD, "/ws-" + workspaceId);
         }
         return attrs;
     }

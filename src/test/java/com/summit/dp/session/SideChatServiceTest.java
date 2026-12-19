@@ -42,7 +42,7 @@ class SideChatServiceTest {
 
     private static Session sourceSession(long id, SessionSource source, long rootSessionId) {
         return Session.builder().id(id).name("主会话").source(source).rootSessionId(rootSessionId)
-                .workspaceId(31L).agentId(41L).teamId(51L).build();
+                .cwd("/project").agentId(41L).teamId(51L).build();
     }
 
     private Session captureSaved() {
@@ -67,7 +67,7 @@ class SideChatServiceTest {
         assertEquals(Session.ROOT_SESSION_ID, saved.getRootSessionId(), "侧栏必须是独立根，否则会被当成子代理会话");
         assertEquals(SessionSource.SIDE, saved.getSource());
         assertEquals(11L, saved.getSideSourceSessionId());
-        assertEquals(31L, saved.getWorkspaceId());
+        assertEquals("/project", saved.getCwd());
         assertEquals(41L, saved.getAgentId());
         assertEquals(51L, saved.getTeamId());
         assertNull(saved.getDraftKey(), "侧栏不是草稿：它是正式会话，重启后要还在");
@@ -80,7 +80,7 @@ class SideChatServiceTest {
     void longSourceNameIsTrimmedButTheSideSuffixStaysWhole() {
         String longName = "我要做一个可以远程下达指令并能看到过程的长会话名".repeat(3);
         Session source = Session.builder().id(13L).name(longName).source(SessionSource.USER)
-                .rootSessionId(0L).workspaceId(31L).build();
+                .rootSessionId(0L).cwd("/project").build();
         when(sessionAggregateService.requireOwned(13L)).thenReturn(source);
         when(modelContextService.find(13L)).thenReturn(Optional.empty());
         stubCreateResult();

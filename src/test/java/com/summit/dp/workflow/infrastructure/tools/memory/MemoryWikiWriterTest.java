@@ -206,6 +206,6 @@ class MemoryWikiWriterTest {
 
     private ToolExecuteResult execute(com.summit.core.tool.ToolExecutor executor, Workspace workspace, String args) {
         return executor.execute(ToolExecution.builder().workspace(workspace).args(args)
-                .attributes(Map.of(ExecutionAttributes.WORKSPACE_ID, "101")).build());
+                .attributes(Map.of(ExecutionAttributes.CWD, "/ws-101")).build());
     }
 }

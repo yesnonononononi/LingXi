@@ -31,7 +31,7 @@ class McpWorkspaceScopeTest {
     private final McpManager manager = new McpManager(repository, assembler, factory, NoopAuthorizationGateway.INSTANCE);
     private final Workspace workspace = mock(Workspace.class);
 
-    @AfterEach void close() { manager.close(); manager.disconnect(); }
+    @AfterEach void close() { manager.close(); }
 
     @Test void isolatedWorkspaceReusesStdioAndHttpConnectionsWithoutOpeningSandboxSessions() {
         when(workspace.runtimeEnvironment()).thenReturn(RuntimeEnvironment.builder().isolated(true).build());

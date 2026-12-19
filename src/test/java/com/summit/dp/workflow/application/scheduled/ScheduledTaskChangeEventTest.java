@@ -30,7 +30,7 @@ class ScheduledTaskChangeEventTest {
     private final ScheduledTaskService service = new ScheduledTaskService(repository,
             mock(ScheduledTaskAttachmentStore.class),
             mock(com.summit.dp.session.application.service.SessionService.class),
-            mock(com.summit.dp.workspace.application.service.WorkspaceService.class),
+            mock(com.summit.dp.workspace.application.policy.WorkspaceDirResolver.class),
             mock(com.summit.dp.model.application.service.ModelService.class),
             mock(com.summit.dp.agent.application.service.AgentService.class),
             new ChatInputRules(4000), events);

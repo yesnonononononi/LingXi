@@ -49,7 +49,7 @@ class SessionInitializeStatusTest {
     private final AgentRepository agentRepository = mock(AgentRepository.class);
 
     private SessionServiceImpl service() {
-        return new SessionServiceImpl(aggregate, mock(WorkspaceService.class),
+        return new SessionServiceImpl(aggregate,
                 mock(SessionRepository.class), mock(SessionMessageQueryService.class),
                 mock(ExecutionQueryService.class), teamService, agentRepository,
                 mock(ChatTurnService.class), new ChatTurnConverter(), mock(TurnViewService.class));

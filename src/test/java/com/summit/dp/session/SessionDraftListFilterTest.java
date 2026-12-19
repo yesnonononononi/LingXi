@@ -51,8 +51,8 @@ import static org.mockito.Mockito.when;
  */
 class SessionDraftListFilterTest {
 
-    private static final long WORKSPACE_A = 31L;
-    private static final String DRAFT_KEY_A = "ws:" + WORKSPACE_A;
+    private static final String WORKSPACE_A = "/tmp/ws-a";
+    private static final String DRAFT_KEY_A = com.summit.dp.workspace.application.policy.WorkspaceDirResolver.draftKeyForCwd(WORKSPACE_A);
     private static final String DEFAULT_NAME = "新会话";
     private static final String EXECUTION_ID = "910001";
     private static final long TURN_ID = 779L;
@@ -74,7 +74,7 @@ class SessionDraftListFilterTest {
                 mock(ApplicationEventPublisher.class));
         ExecutionQueryService executions = mock(ExecutionQueryService.class);
         when(executions.latestStatesBySession(any())).thenReturn(Map.of());
-        sessions = new SessionServiceImpl(aggregate, mock(WorkspaceService.class), repository,
+        sessions = new SessionServiceImpl(aggregate, repository,
                 mock(SessionMessageQueryService.class), executions, mock(TeamService.class),
                 mock(AgentRepository.class), mock(ChatTurnService.class), new ChatTurnConverter(),
                 mock(TurnViewService.class));
@@ -102,7 +102,7 @@ class SessionDraftListFilterTest {
         long draft = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
         assertEquals(DRAFT_KEY_A, sessionMapper.selectById(draft).getDraftKey(), "后建的这条才是草稿");
 
-        PageResult<SessionVO> page = sessions.list(1, 10).getData();
+        PageResult<SessionVO> page = sessions.list(1, 10, null).getData();
 
         assertEquals(1L, page.getTotal(), "草稿会话不能计入 total");
         assertEquals(List.of(String.valueOf(promoted)), idsOf(page), "列表里只能有转正的那条");
@@ -113,11 +113,11 @@ class SessionDraftListFilterTest {
     @DisplayName("首条消息受理后草稿转正，会话出现在列表里")
     void promotedSessionShowsUpInList() {
         long draft = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
-        assertTrue(idsOf(sessions.list(1, 10).getData()).isEmpty(), "还没发消息时列表应为空");
+        assertTrue(idsOf(sessions.list(1, 10, null).getData()).isEmpty(), "还没发消息时列表应为空");
 
         preparer.commitUserMessage(context(draft, "把这轮会话跑起来"));
 
-        PageResult<SessionVO> page = sessions.list(1, 10).getData();
+        PageResult<SessionVO> page = sessions.list(1, 10, null).getData();
         assertEquals(1L, page.getTotal(), "转正后 total 要算上它");
         assertEquals(List.of(String.valueOf(draft)), idsOf(page), "转正后必须出现在列表里");
     }
@@ -132,8 +132,8 @@ class SessionDraftListFilterTest {
         long draft = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
         assertEquals(DRAFT_KEY_A, sessionMapper.selectById(draft).getDraftKey(), "第三条仍是草稿");
 
-        PageResult<SessionVO> pageOne = sessions.list(1, 1).getData();
-        PageResult<SessionVO> pageTwo = sessions.list(2, 1).getData();
+        PageResult<SessionVO> pageOne = sessions.list(1, 1, null).getData();
+        PageResult<SessionVO> pageTwo = sessions.list(2, 1, null).getData();
 
         assertEquals(2L, pageOne.getTotal(), "total 只统计非草稿会话");
         assertEquals(2L, pageTwo.getTotal(), "翻页不该改变 total");

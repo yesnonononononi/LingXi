@@ -221,7 +221,7 @@ class ScheduledTaskUnattendedGuardTest {
                 .build()));
         ExecutionContextExtractor extractor = mock(ExecutionContextExtractor.class);
         MemoryDistillationContextLoader loader = new MemoryDistillationContextLoader(
-                extractor, sessionRepository, mock(WorkspaceRepository.class));
+                extractor, sessionRepository);
 
         assertTrue(loader.load("300", 500L).isEmpty());
         verifyNoInteractions(extractor);

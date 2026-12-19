@@ -260,7 +260,7 @@ class ResumeSupplementTest {
         String lastMessageId = service.accept(SESSION_ID,
                 new ResumeSupplementCommand(TURN_ID, "another-resume-request-id", "第二条补充"));
         Map<String, Object> source = Map.of(ExecutionAttributes.SESSION_ID, SESSION_ID,
-                ExecutionAttributes.WORKSPACE_ID, 7L, ExecutionAttributes.LAST_RESUME_SUPPLEMENT_ID, 1L);
+                ExecutionAttributes.CWD, "/project", ExecutionAttributes.LAST_RESUME_SUPPLEMENT_ID, 1L);
         Map<String, Object> immutable = copiedMap ? Map.copyOf(source) : Collections.unmodifiableMap(new HashMap<>(source));
         AgentRuntimeParameters parameters = staleCheckpoint.getAgentRequest().runtimeParametersOrDefault();
         parameters.setAttributes(immutable);
@@ -277,7 +277,7 @@ class ResumeSupplementTest {
         assertEquals(Long.valueOf(lastMessageId), ExecutionAttributes.readLong(parameters.getAttributes(),
                 ExecutionAttributes.LAST_RESUME_SUPPLEMENT_ID));
         assertEquals(SESSION_ID, ExecutionAttributes.readLong(parameters.getAttributes(), ExecutionAttributes.SESSION_ID));
-        assertEquals(7L, ExecutionAttributes.readLong(parameters.getAttributes(), ExecutionAttributes.WORKSPACE_ID));
+        assertEquals("/project", ExecutionAttributes.readString(parameters.getAttributes(), ExecutionAttributes.CWD));
         assertEquals("保留事件身份", parameters.getEventMetaData().get("event"));
         staleCheckpoint.getMessages().addAll(appended);
         executions.save(staleCheckpoint);
