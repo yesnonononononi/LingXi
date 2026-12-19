@@ -457,6 +457,8 @@ export interface ModelConfigVO {
   /** 聚合自 provider_config 的展示名/图标，分组与徽章都用它 */
   providerName?: string | null;
   providerIcon?: string | null;
+  /** 已脱敏的模型级请求头覆盖；敏感头值恒为 MODEL_HEADER_MASKED_VALUE */
+  headers?: Record<string, string> | null;
 }
 
 /** 提供商配置预设（后端 ProviderConfigVO） */
@@ -470,6 +472,8 @@ export interface ProviderConfigVO {
   apiKey?: string | null;
   sortOrder?: number | null;
   credentialConfigured?: boolean;
+  /** 已脱敏的提供商级请求头；敏感头值恒为 MODEL_HEADER_MASKED_VALUE */
+  headers?: Record<string, string> | null;
 }
 
 /** 提供商 + 模型聚合分组（后端 ProviderModelGroupVO） */
@@ -492,6 +496,8 @@ export interface ProviderConfigPayload {
   /** 留空 = 保留已有密钥 */
   apiKey?: string | null;
   sortOrder?: number | null;
+  /** 自定义请求头；不传或值为掩码表示「不改动」，空对象表示清空 */
+  headers?: Record<string, string>;
 }
 
 /**
@@ -1059,6 +1065,8 @@ export interface ModelConfigPayload {
   apiKey?: string;
   /** 归属的提供商预设；0 = 显式解除归属，不传 = 不修改 */
   providerConfigId?: string | number | null;
+  /** 模型级请求头覆盖；空串表示屏蔽提供商继承的同名头，不传 = 不修改 */
+  headers?: Record<string, string>;
 }
 
 /** OpenAI 单个模型元数据对象 (对齐标准 /models 响应格式) */
@@ -1261,6 +1269,14 @@ export const MCP_AUTH_MODES = ['none', 'oauth'] as const;
  * 视图层返回的每个 header 值都是它；原样回传即表示「不改动」，后端会保留库中原值。
  */
 export const MCP_HEADER_MASKED_VALUE = '__MCP_HEADER_UNCHANGED__';
+
+/**
+ * 自定义请求头脱敏掩码。
+ * 契约来源：com.summit.dp.shared.model.ModelHeaderTemplates.MASKED_VALUE。
+ * 敏感头（含 token / key / secret / cookie / signature / authorization）的值回显为它，
+ * 原样回传表示「不改动」，后端按名称大小写不敏感匹配恢复库中原值。
+ */
+export const MODEL_HEADER_MASKED_VALUE = '__MODEL_HEADER_UNCHANGED__';
 
 /**
  * 协议版本格式：形如 `2025-11-25`。

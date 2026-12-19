@@ -26,7 +26,9 @@ test('新增默认使用提供方密钥，保存显式来源且不回传密钥�
   await state.saveModelForm();
   // capability 是模型的高级选项（ModelAdvancedOptions 可编辑），载荷里必须原样回传
   assert.deepEqual(writes, [{ modelName: 'model', baseUrl: '', vision: false,
-    capability: 'CHAT', protocol: 'OPENAI', apiKey: undefined, providerConfigId: '9007199254740993', useProvider: true }]);
+    capability: 'CHAT', protocol: 'OPENAI', apiKey: undefined, providerConfigId: '9007199254740993', useProvider: true,
+    // 请求头整份提交：空映射置空库中原值，缺字段才算「不动」
+    headers: {} }]);
 });
 
 test('编辑读取后端来源，关闭时显式提交 false 与独立密钥', async t => {
@@ -41,7 +43,8 @@ test('编辑读取后端来源，关闭时显式提交 false 与独立密钥', a
   state.modelForm.value.apiKey = 'own-key';
   await state.saveModelForm();
   assert.deepEqual(writes, [{ id: '12', modelName: 'model', baseUrl: 'https://provider.invalid',
-    capability: 'CHAT', protocol: 'OPENAI', providerConfigId: '10', vision: false, useProvider: false, apiKey: 'own-key' }]);
+    capability: 'CHAT', protocol: 'OPENAI', providerConfigId: '10', vision: false, useProvider: false, apiKey: 'own-key',
+    headers: {} }]);
   state.startEditModel({ id: '13', vision: false, useProvider: false });
   assert.equal(state.modelForm.value.useProvider, false);
 });

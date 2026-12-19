@@ -1,6 +1,13 @@
 import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {ModelAPI, ProviderAPI} from '../../../services/api';
 import type {ModelConfigVO, OpenAIModelItem, ProviderConfigVO, ProviderModelGroupVO,} from '../../../types/chat';
+import {
+  HEADER_ERROR_MESSAGE_KEYS,
+  ModelHeaderError,
+  type ModelHeaderRow,
+  rowsFromHeaders,
+  rowsToHeaders,
+} from '../../../utils/modelRequestHeaders';
 import {isOk} from '../../../utils/api';
 import {useModelImportCopy} from './useModelImportCopy';
 import {useConfirm} from '../../../composables/useConfirm';
@@ -17,6 +24,8 @@ interface ProviderForm {
   icon: string;
   apiKey: string;
   baseUrl: string;
+  /** 提供商默认请求头；模型表单可覆盖或有选择地屏蔽同名头。 */
+  headers: ModelHeaderRow[];
 }
 
 interface ModelForm {
@@ -34,12 +43,23 @@ interface ModelForm {
   useProvider: boolean;
   /** 开启后端点跟随提供商实时解析，模型不保存副本。 */
   followProviderEndpoint: boolean;
+  /** 模型级请求头覆盖；屏蔽开关为真时提交空串。 */
+  headers: ModelHeaderRow[];
 }
 
 export function useModelsTab(emit: (e: 'modelUpdated') => void) {
   const { t } = useI18n();
   const importCopy = useModelImportCopy();
   const { confirm, notice } = useConfirm();
+
+  /** 请求头行校验失败按 code 取文案；其它异常原样报出，不吞成空白。 */
+  const headerErrorText = (error: unknown): string => {
+    if (error instanceof ModelHeaderError) {
+      const {name, variable} = error.details;
+      return t(HEADER_ERROR_MESSAGE_KEYS[error.code], {name: name ?? '', variable: variable ?? ''});
+    }
+    return error instanceof Error ? error.message : '';
+  };
 
   const catalogGroups = ref<ProviderModelGroupVO[]>([]);
   const providers = ref<ProviderConfigVO[]>([]);
@@ -66,7 +86,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
   };
 
   function emptyProviderForm(): ProviderForm {
-    return { id: null, name: '', icon: '', apiKey: '', baseUrl: '' };
+    return { id: null, name: '', icon: '', apiKey: '', baseUrl: '', headers: [] };
   }
 
   function emptyModelForm(): ModelForm {
@@ -81,6 +101,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       protocol: 'OPENAI',
       useProvider: true,
       followProviderEndpoint: true,
+      headers: [],
     };
   }
 
@@ -130,6 +151,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       icon: provider.icon ?? '',
       apiKey: '',
       baseUrl: provider.baseUrl ?? '',
+      headers: rowsFromHeaders(provider.headers),
     };
     providerFormError.value = '';
     showApiKey.value = false;
@@ -151,6 +173,13 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       providerFormError.value = t('settings.models.errApiKeyRequired');
       return;
     }
+    let headers: Record<string, string>;
+    try {
+      headers = rowsToHeaders(form.headers);
+    } catch (error) {
+      providerFormError.value = headerErrorText(error);
+      return;
+    }
     isSubmitting.value = true;
     try {
       const payload = {
@@ -159,6 +188,8 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
         // 始终回传：空串表示清除图标（后端把 blank 归一成 null），传 null 会被判为「不修改」。
         icon: form.icon.trim(),
         apiKey: form.apiKey.trim() || undefined,
+        // 整份回传：脱敏值原样带回即保持库中原值，删掉的行会从库里移除。
+        headers,
       };
       const res = form.id === null
         ? await ProviderAPI.add(payload)
@@ -235,6 +266,7 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       protocol: modelProtocolOf(item),
       useProvider: item.useProvider,
       followProviderEndpoint: item.followProviderEndpoint ?? !item.baseUrl,
+      headers: rowsFromHeaders(item.headers, {allowSuppress: true}),
     };
     modelFormError.value = '';
     showApiKey.value = false;
@@ -301,6 +333,13 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
       modelFormError.value = t('settings.models.errApiKeyRequired');
       return;
     }
+    let headers: Record<string, string>;
+    try {
+      headers = rowsToHeaders(form.headers, {allowSuppress: true});
+    } catch (error) {
+      modelFormError.value = headerErrorText(error);
+      return;
+    }
     isSubmitting.value = true;
     try {
       // 归属「未分组」时显式传 0：后端按键「是否出现」判定，null 会被当成「不修改」。
@@ -319,6 +358,8 @@ export function useModelsTab(emit: (e: 'modelUpdated') => void) {
         apiKey: reusesProviderKey ? undefined : (form.apiKey.trim() || undefined),
         providerConfigId,
         useProvider: form.useProvider,
+        // 整份回传：屏蔽开关的行就是空串，脱敏值原样带回即保持库中原值。
+        headers,
       };
       const res = form.id === null
         ? await ModelAPI.add(payload)

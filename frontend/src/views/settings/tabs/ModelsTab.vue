@@ -4,6 +4,7 @@ import {useModelsTab} from './useModelsTab';
 import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
 import ModelAdvancedOptions from '../../../components/model/ModelAdvancedOptions.vue';
+import ModelHeaderEditor from '../../../components/model/ModelHeaderEditor.vue';
 import ModelsAdvancedSettings from './ModelsAdvancedSettings.vue';
 import ProviderIcon from '../../../components/model/ProviderIcon.vue';
 import DropUpSelect from '../../../components/common/DropUpSelect.vue';
@@ -326,6 +327,8 @@ const capabilityBadgeClass =
           </p>
         </div>
 
+        <ModelHeaderEditor v-model="providerForm.headers" />
+
         <div v-if="providerFormError" class="text-xs text-lx-danger font-medium">{{ providerFormError }}</div>
       </div>
 
@@ -533,6 +536,8 @@ const capabilityBadgeClass =
             </button>
           </div>
         </div>
+
+        <ModelHeaderEditor v-model="modelForm.headers" allow-suppress />
 
         <ModelAdvancedOptions v-model:vision="modelForm.vision" v-model:capability="modelForm.capability"
           v-model:protocol="modelForm.protocol" :is-dark="isDark" />
