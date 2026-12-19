@@ -17,6 +17,7 @@ import {Tick02Icon} from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {ChatMode, McpConnectionStateVO, McpVO, SkillVO, TeamVO} from '../../types/chat';
+import type {AcpPeerView} from '../../services/acpPeers';
 import type {RegisteredPluginInfo} from '../../plugins/types';
 import {isImageAvatar} from '../../utils/avatar';
 import {MUTED} from '../../utils/promptBarStyles';
@@ -25,7 +26,7 @@ import LxSkeleton from '../common/LxSkeleton.vue';
 import LxInput from '../common/LxInput.vue';
 
 /** 带二级浮层的分组：只有这些 key 会进入 `activeGroup`。 */
-type PlusPanelGroup = 'mode' | 'teams' | 'skills' | 'mcp' | 'plugins';
+type PlusPanelGroup = 'mode' | 'teams' | 'skills' | 'mcp' | 'plugins' | 'connections';
 
 /**
  * 一级条目。`run` 存在即直动作条目：点下立刻执行，不展开二级浮层、也不画展开箭头。
@@ -41,7 +42,7 @@ interface PlusGroupEntry {
   hintKey?: string;
 }
 
-const PANEL_GROUPS: readonly string[] = ['mode', 'teams', 'skills', 'mcp', 'plugins'];
+const PANEL_GROUPS: readonly string[] = ['mode', 'teams', 'skills', 'mcp', 'plugins', 'connections'];
 
 /** 单一判据：谁能展开二级浮层（也是 `activeGroup` 的类型守卫）。 */
 const isPanelGroup = (key: string): key is PlusPanelGroup => PANEL_GROUPS.includes(key);
@@ -72,6 +73,11 @@ const props = defineProps<{
   plugins: RegisteredPluginInfo[];
   /** 按插件 id 标记启停进行中，激活是异步的，进行中禁用按钮挡连点。 */
   pluginBusy?: Record<string, boolean>;
+  /** 已登记的外部 ACP Agent 连接列表。 */
+  acpPeers?: AcpPeerView[];
+  acpPeersLoading?: boolean;
+  acpPeersError?: string;
+  acpPeerBusy?: Record<string, boolean>;
   /** 打开时要直接展开的分组（`/team` 之类命令直达协作面板，不必再点一次）。 */
   initialGroup?: string | null;
 }>();
@@ -89,6 +95,8 @@ const emit = defineEmits<{
   /** 插件启停同样只报告意图：启停记录与副作用回收都在 pluginHost。 */
   (e: 'togglePlugin', plugin: RegisteredPluginInfo): void;
   (e: 'openPluginsSettings'): void;
+  (e: 'probeAcpPeer', peer: AcpPeerView): void;
+  (e: 'openConnectionsSettings'): void;
   /** 某个分组被展开：数据加载在宿主，菜单只报告意图（否则点开的永远是一张空面板）。 */
   (e: 'openGroup', group: PlusPanelGroup): void;
 }>();
@@ -100,6 +108,7 @@ const GROUPS: PlusGroupEntry[] = [
   {key: 'skills', labelKey: 'chat.input.plusSkills'},
   {key: 'mcp', labelKey: 'chat.input.plusMcp'},
   {key: 'plugins', labelKey: 'chat.input.plusPlugins'},
+  {key: 'connections', labelKey: 'chat.input.plusConnections'},
 ];
 
 /** 菜单行：二级浮层内所有可点项共用一套排版，避免各分支各写一份。 */
@@ -269,6 +278,12 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
             <svg v-else-if="group.key === 'mcp'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
               <path stroke-linecap="round" d="M10 13a5 5 0 007 0l2-2a5 5 0 00-7-7l-1 1" />
               <path stroke-linecap="round" d="M14 11a5 5 0 00-7 0l-2 2a5 5 0 007 7l1-1" />
+            </svg>
+            <svg v-else-if="group.key === 'connections'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+              <circle cx="6" cy="12" r="2.5" />
+              <circle cx="18" cy="7" r="2.5" />
+              <circle cx="18" cy="17" r="2.5" />
+              <path stroke-linecap="round" d="M8.3 11l7.4-3M8.3 13l7.4 3" />
             </svg>
             <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9.5 4h5v2.2a2 2 0 104 0V4H20v5h-2.2a2 2 0 100 4H20v7h-5.5v-2.2a2 2 0 10-4 0V20H4v-7h2.2a2 2 0 100-4H4V4z" />
@@ -466,6 +481,52 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
           <div class="mt-1 pt-1 border-t border-lx-border-subtle">
             <button type="button" :class="ROW" @click="emit('openPluginsSettings')">
               <span class="truncate text-lx-primary">{{ t('chat.input.plusPluginSettings') }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 外部连接（已登记的外部 ACP Agent） -->
+        <div
+          v-else-if="activeGroup === group.key && group.key === 'connections'"
+          :class="PANEL_SHELL"
+          data-slot="chat-input-plus-submenu"
+          role="menu"
+        >
+          <div class="max-h-36 overflow-y-auto scrollbar-thin">
+            <LxSkeleton v-if="acpPeersLoading" variant="list" :rows="3" compact :label="t('chat.input.plusConnectionsLoading')" />
+            <template v-else>
+              <p v-if="acpPeersError" class="px-2 py-2 text-xs text-center text-lx-danger break-all">{{ acpPeersError }}</p>
+              <p v-else-if="!(acpPeers?.length)" class="px-2 py-2 text-xs text-center" :class="MUTED">{{ t('chat.input.plusConnectionsEmpty') }}</p>
+              <div
+                v-for="peer in acpPeers"
+                :key="peer.id"
+                class="flex items-center justify-between gap-2 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] transition-colors hover:bg-lx-primary/8"
+                :data-testid="`plus-connection-row-${peer.id}`"
+              >
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <span
+                    class="w-2 h-2 rounded-full shrink-0"
+                    :class="peer.status === 'ONLINE' ? 'bg-emerald-500' : peer.status === 'DEGRADED' ? 'bg-amber-500' : 'bg-lx-muted/50'"
+                  />
+                  <span class="min-w-0 truncate text-lx-primary">{{ peer.name }}</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="text-xs" :class="MUTED">
+                    {{ peer.status === 'ONLINE' ? t('chat.input.plusConnectionsOnline') : peer.status === 'DEGRADED' ? t('chat.input.plusConnectionsDegraded') : peer.status === 'OFFLINE' ? t('chat.input.plusConnectionsOffline') : t('chat.input.plusConnectionsUnknown') }}
+                  </span>
+                  <button
+                    type="button"
+                    :class="ACTION_BTN"
+                    :disabled="Boolean(acpPeerBusy?.[String(peer.id)])"
+                    @click="emit('probeAcpPeer', peer)"
+                  >{{ t('chat.input.plusConnectionsProbe') }}</button>
+                </div>
+              </div>
+            </template>
+          </div>
+          <div class="mt-1 pt-1 border-t border-lx-border-subtle">
+            <button type="button" :class="ROW" @click="emit('openConnectionsSettings')">
+              <span class="truncate text-lx-primary">{{ t('chat.input.plusConnectionsSettings') }}</span>
             </button>
           </div>
         </div>

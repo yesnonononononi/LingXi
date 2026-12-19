@@ -5,6 +5,7 @@ import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import {useTeamsTab} from './useTeamsTab';
 import TeamsAdvancedSettings from './TeamsAdvancedSettings.vue';
+import ExternalConnectionsTab from './ExternalConnectionsTab.vue';
 import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
 import {avatarOptionPrefix, isImageAvatar} from '../../../utils/avatar';
@@ -44,6 +45,9 @@ const {
   handleSaveTeam,
   handleDeleteTeam,
 } = useTeamsTab(() => emit('modelUpdated'));
+
+/** 二级 Tab：本地团队列表 / 外部 ACP 连接。 */
+const activeTeamSection = ref<'teams' | 'external'>('teams');
 
 /**
  * 成员搜索关键词：只过滤候选列表的展示，不改动 `teamForm.agentIds`，
@@ -93,8 +97,34 @@ const {
 
 <template>
   <div class="space-y-4">
+    <!-- 二级 Tab：团队协作 / 外部连接 -->
+    <div class="flex items-center gap-2 border-b border-lx-border-subtle pb-2">
+      <button
+        type="button"
+        class="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+        :class="activeTeamSection === 'teams'
+          ? 'bg-lx-primary/10 text-lx-primary'
+          : 'text-lx-muted hover:text-lx-primary hover:bg-lx-primary/5'"
+        @click="activeTeamSection = 'teams'"
+      >
+        团队列表
+      </button>
+      <button
+        type="button"
+        class="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+        :class="activeTeamSection === 'external'
+          ? 'bg-lx-primary/10 text-lx-primary'
+          : 'text-lx-muted hover:text-lx-primary hover:bg-lx-primary/5'"
+        @click="activeTeamSection = 'external'"
+      >
+        外部连接
+      </button>
+    </div>
+
+    <ExternalConnectionsTab v-if="activeTeamSection === 'external'" />
+
     <!-- 列表视图 -->
-    <div v-if="!isEditingOrAddingTeam" class="space-y-4">
+    <div v-else-if="!isEditingOrAddingTeam" class="space-y-4">
       <div class="flex items-center justify-between">
         <div>
                     <h4 class="text-base font-bold tracking-tight text-lx-primary">

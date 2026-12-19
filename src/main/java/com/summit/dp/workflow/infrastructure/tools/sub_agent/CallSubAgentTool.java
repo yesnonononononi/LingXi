@@ -25,8 +25,6 @@ import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgent
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.result.AsyncDelegationResultRenderer;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionResolver;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionTarget;
-import lombok.AllArgsConstructor;
-import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -50,7 +48,6 @@ import org.springframework.stereotype.Component;
  * NOTICE: The delegated task will be injected into the target context as a {@link UserMessageEntity}
  */
 @Slf4j
-@AllArgsConstructor
 @Component
 @Tool(
     id = ToolCatalog.CALL_SUB_AGENT,
@@ -86,7 +83,7 @@ import org.springframework.stereotype.Component;
     hasSideEffects = true,
     maxOutput = 20_000,
     timeout = 36_000L)
-public class CallSubAgentTool implements ToolExecutor {
+public class CallSubAgentTool extends AbstractAgentDelegationTool<CallSubAgentToolArgument> {
 
     private final ObjectMapper objectMapper;
     private final AgentService agentService;
@@ -94,37 +91,58 @@ public class CallSubAgentTool implements ToolExecutor {
     private final SubAgentRequestFactory requestFactory;
     private final SubSessionResolver subSessionResolver;
     private final SessionExecutionRegistry sessionExecutionRegistry;
-    /** 身份解析唯一实现：与窥探工具共用，两个工具看到的根会话 / 团队必须一致。 */
-    private final SubAgentToolScope toolScope;
     /** 协作式提交：子执行专用，独立于工具线程。 */
     private final AsyncDelegationSubmitter asyncDelegationSubmitter;
     /** 受理回执渲染：结构化 JSON（英文键，禁含子代理正文）。 */
     private final AsyncDelegationResultRenderer asyncResultRenderer;
 
+    public CallSubAgentTool(ObjectMapper objectMapper,
+                            AgentService agentService,
+                            TeamService teamService,
+                            SubAgentRequestFactory requestFactory,
+                            SubSessionResolver subSessionResolver,
+                            SessionExecutionRegistry sessionExecutionRegistry,
+                            SubAgentToolScope toolScope,
+                            AsyncDelegationSubmitter asyncDelegationSubmitter,
+                            AsyncDelegationResultRenderer asyncResultRenderer) {
+        super(toolScope);
+        this.objectMapper = objectMapper;
+        this.agentService = agentService;
+        this.teamService = teamService;
+        this.requestFactory = requestFactory;
+        this.subSessionResolver = subSessionResolver;
+        this.sessionExecutionRegistry = sessionExecutionRegistry;
+        this.asyncDelegationSubmitter = asyncDelegationSubmitter;
+        this.asyncResultRenderer = asyncResultRenderer;
+    }
+
     @Override
-    public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
-        try {
-            return executeDelegation(toolExecution);
-        } catch (Exception e) {
-            return ToolExecuteResult.err("工具执行遇到错误:" + e);
+    protected Class<CallSubAgentToolArgument> argumentType() {
+        return CallSubAgentToolArgument.class;
+    }
+
+    @Override
+    protected String extractTask(CallSubAgentToolArgument argument) {
+        return argument.getTask();
+    }
+
+    @Override
+    protected String extractWorkDir(CallSubAgentToolArgument argument) {
+        return argument.getWorkDir();
+    }
+
+    @Override
+    protected ToolExecuteResult validateTargetArgument(CallSubAgentToolArgument argument) {
+        if (argument.getAgentId() == null) {
+            return ToolExecuteResult.err("未说明唤醒的Agent角色信息");
         }
+        return null;
     }
 
     /** 入口编排：把模型参数校验成「可执行的委派」，任何一步不成立都在这里就地收口。 */
-    private ToolExecuteResult executeDelegation(ToolExecution toolExecution) throws JsonProcessingException {
-        String args = toolExecution.getArgs();
-        if (args == null || args.isBlank()) {
-            return ToolExecuteResult.err("工具参数需要非空");
-        }
-
-        CallSubAgentToolArgument argument = ToolArgumentReader.read(args, CallSubAgentToolArgument.class);
-        ToolExecuteResult argumentError = validateArgument(argument);
-        if (argumentError != null) {
-            return argumentError;
-        }
-
-        String workDir = resolveWorkDir(argument, toolExecution);
-
+    @Override
+    protected ToolExecuteResult doDelegate(ToolExecution toolExecution, CallSubAgentToolArgument argument,
+                                           String workDir) throws JsonProcessingException {
         Long agentId = argument.getAgentId();
         AgentVO agent = agentService.findById(agentId).getData();
         if (agent == null) {
@@ -193,18 +211,4 @@ public class CallSubAgentTool implements ToolExecutor {
 
 
 
-    private static ToolExecuteResult validateArgument(CallSubAgentToolArgument argument) {
-        if (argument.getAgentId() == null) {
-            return ToolExecuteResult.err("未说明唤醒的Agent角色信息");
-        }
-        if (argument.getTask() == null || argument.getTask().isBlank()) {
-            return ToolExecuteResult.err("未说明需要委派的具体任务");
-        }
-        return null;
-    }
-
-    private static String resolveWorkDir(CallSubAgentToolArgument argument, ToolExecution toolExecution) {
-        String workDir = argument.getWorkDir();
-        return workDir == null || workDir.isBlank() ? toolExecution.getWorkspace().workDir() : workDir;
-    }
 }

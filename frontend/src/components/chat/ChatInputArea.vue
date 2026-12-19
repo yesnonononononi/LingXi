@@ -38,6 +38,7 @@ import {contextWindowOptions} from '../../composables/useContextWindow';
 import type {ContextWindowPreset} from '../../utils/enum';
 import {TeamAPI} from '../../services/team';
 import {McpAPI} from '../../services/mcp';
+import {AcpPeerAPI, type AcpPeerView} from '../../services/acpPeers';
 import {AgentAPI} from '../../services/agent';
 import {isOk} from '../../utils/api';
 import {nextMcpStatus} from '../../utils/mcpStatus';
@@ -1333,10 +1334,48 @@ const openPlusMenu = (group?: string) => {
  * <p>菜单里的分组是点开才渲染面板，数据不在菜单挂载时全量预取；也不在 `openPlusMenu`
  * 里按参数猜 —— 用户从「+」进去再点分组，走的是这条同一个入口，否则 MCP 面板永远是空的。</p>
  */
+const acpPeers = ref<AcpPeerView[]>([]);
+const acpPeersLoading = ref(false);
+const acpPeersError = ref('');
+const acpPeerBusy = ref<Record<string, boolean>>({});
+
+const loadAcpPeers = async () => {
+  acpPeersLoading.value = true;
+  acpPeersError.value = '';
+  try {
+    const res = await AcpPeerAPI.list();
+    acpPeers.value = Array.isArray(res?.data) ? res.data : [];
+  } catch (e: any) {
+    acpPeersError.value = e?.message || '加载外部连接失败';
+  } finally {
+    acpPeersLoading.value = false;
+  }
+};
+
+const handlePlusProbeAcpPeer = async (peer: AcpPeerView) => {
+  const key = String(peer.id);
+  if (acpPeerBusy.value[key]) return;
+  acpPeerBusy.value = {...acpPeerBusy.value, [key]: true};
+  try {
+    const res = await AcpPeerAPI.probe(peer.id);
+    if (res?.data) {
+      acpPeers.value = acpPeers.value.map(item => (item.id === peer.id ? res.data : item));
+    }
+  } finally {
+    acpPeerBusy.value = {...acpPeerBusy.value, [key]: false};
+  }
+};
+
+const handleOpenConnectionsSettings = () => {
+  closePlusMenu();
+  emit('openSettingsTab', 'teams');
+};
+
 const loadPlusGroup = async (group: string) => {
   if (group === 'skills') await skillList.load();
   if (group === 'mcp' && !mcpLoading.value) await loadMcpServers();
   if (group === 'teams' && !plusMenuTeams.value.length) await fetchTeams();
+  if (group === 'connections' && !acpPeersLoading.value) await loadAcpPeers();
   // 插件分组不用在这取数据：已注册插件清单由 pluginHost 常驻内存，启动时已扫描完成
 };
 
@@ -2671,6 +2710,10 @@ defineExpose({
                 :mcp-busy="mcpBusy"
                 :plugins="registeredPlugins"
                 :plugin-busy="pluginBusy"
+                :acp-peers="acpPeers"
+                :acp-peers-loading="acpPeersLoading"
+                :acp-peers-error="acpPeersError"
+                :acp-peer-busy="acpPeerBusy"
                 :initial-group="plusMenuInitialGroup"
                 @upload-file="triggerUpload"
                 @update-mode="handlePlusUpdateMode"
@@ -2682,6 +2725,8 @@ defineExpose({
                 @reconnect-mcp="handlePlusReconnectMcp"
                 @toggle-plugin="handlePlusTogglePlugin"
                 @open-plugins-settings="handleOpenPluginsSettings"
+                @probe-acp-peer="handlePlusProbeAcpPeer"
+                @open-connections-settings="handleOpenConnectionsSettings"
                 @open-group="loadPlusGroup"
               />
             </SlotOutlet>
