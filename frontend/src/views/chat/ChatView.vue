@@ -126,30 +126,45 @@
           data-slot="chat-header-bar"
           class="shrink-0 flex h-11 items-center justify-between gap-3 px-4"
         >
-          <!-- 会话标题：双击就地重命名（Enter / 失焦提交，Esc 取消），只有已入库会话可改 -->
-          <LxInput
-            v-if="isHeaderTitleEditing"
-            ref="headerTitleInputRef"
-            v-model="headerTitleDraft"
-            data-testid="chat-title-input"
-            variant="plain"
-            size="lg"
-            class="min-w-0 flex-1 px-0.5 font-medium"
-            @blur="commitHeaderTitleRename"
-            @keydown="handleHeaderTitleKeydown"
-          />
-          <!-- 会话标题：双击就地重命名（Enter / 失焦提交，Esc 取消），只有已入库会话可改。
-               超长时不直接截断：跑马灯跟侧栏会话行同一套（静止态仍是省略号），
-               名字后端允许到 50 code point，单行省略看不全就只能靠 hover 气泡读了。 -->
-          <h1
-            v-else
-            data-testid="chat-title"
-            :class="['min-w-0 flex-1 text-sm font-medium', canRenameHeaderTitle ? 'cursor-text' : '']"
-            :title="headerTitleTooltip"
-            @dblclick="startHeaderTitleRename"
-          >
-            <LxMarqueeText :text="headerSessionName" class="w-fit max-w-full" />
-          </h1>
+          <div class="flex min-w-0 flex-1 items-center gap-2.5">
+            <!-- 会话标题：双击就地重命名（Enter / 失焦提交，Esc 取消），只有已入库会话可改 -->
+            <LxInput
+              v-if="isHeaderTitleEditing"
+              ref="headerTitleInputRef"
+              v-model="headerTitleDraft"
+              data-testid="chat-title-input"
+              variant="plain"
+              size="lg"
+              class="min-w-0 flex-1 px-0.5 font-medium"
+              @blur="commitHeaderTitleRename"
+              @keydown="handleHeaderTitleKeydown"
+            />
+            <!-- 会话标题：双击就地重命名（Enter / 失焦提交，Esc 取消），只有已入库会话可改。
+                 超长时不直接截断：跑马灯跟侧栏会话行同一套（静止态仍是省略号），
+                 名字后端允许到 50 code point，单行省略看不全就只能靠 hover 气泡读了。 -->
+            <h1
+              v-else
+              data-testid="chat-title"
+              :class="['min-w-0 text-sm font-medium', canRenameHeaderTitle ? 'cursor-text' : '']"
+              :title="headerTitleTooltip"
+              @dblclick="startHeaderTitleRename"
+            >
+              <LxMarqueeText :text="headerSessionName" class="w-fit max-w-full" />
+            </h1>
+            <!-- 当前执行累计计时器：仅在执行中展示，结束后隐藏；无呼吸点，等宽数字防抖动 -->
+            <span
+              v-if="!isHeaderTitleEditing && executionElapsedText"
+              data-testid="chat-execution-timer"
+              data-slot="chat-execution-timer"
+              class="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-md bg-lx-surface-sunken px-[7px] text-xs leading-none text-lx-secondary tabular-nums select-none dark:bg-lx-surface-elevated"
+              :aria-label="executionElapsedText"
+            >
+              <svg class="h-3 w-3 shrink-0 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>{{ executionElapsedText }}</span>
+            </span>
+          </div>
           <div class="flex shrink-0 items-center gap-0.5">
             <!-- 侧栏对话与定时任务没有顶栏按钮：两者都是「打开一个面板」的一次性动作，
                  统一收进输入栏的快捷指令（/side-chat、/scheduled-tasks），顶栏只留常驻的用量审计与预览开关。 -->
@@ -702,6 +717,7 @@ import {isMainListSession} from '../../utils/sessionVisibility';
 import type {LineReviewSessionOption} from '../../types/lineReview';
 import {sessionBelongsToWorkspace} from '../../composables/sidebar/useSessionGrouping';
 import {useChatView} from './useChatView';
+import {useExecutionElapsedTimer} from './executionElapsedTimer';
 import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import {useInstructionPredict} from '../../composables/useInstructionPredict';
 import {isCompletedTurnStatus} from '../../utils/turnStatus';
@@ -1403,6 +1419,12 @@ const handleSidebarSessionSelect = (id: string): void => {
  * 二者需要共享同一个开关。默认收起 —— 这是辅助诊断面板，不该默认占屏。</p>
  */
 const isTokenAuditOpen = ref(false);
+
+const { elapsedText: executionElapsedText } = useExecutionElapsedTimer({
+  isRunning: isSending,
+  sessionId: computed(() => localActiveId.value),
+  turns: computed(() => currentActiveSession.value?.turns),
+});
 
 
 // 卡片决策提交能力：注入给深层卡片组件（PlanCard / ApprovalCard / RequireChoiceCard）
