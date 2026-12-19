@@ -54,6 +54,7 @@ export interface SessionBatchDeleteVO {
 
 export interface SessionCreateRequest {
   name: string;
+  cwd?: string | null;
   workspaceId?: number | string | null;
 }
 
@@ -68,22 +69,24 @@ export class SessionAPI {
     return http.post<any, Result<SessionVO>>(`/session/${encodeURIComponent(id)}/read${query}`);
   }
 
-  static async list(page = 1, pageSize = 50): Promise<Result<any>> {
-    return http.get<any, Result<any>>(`/session/list?page=${page}&pageSize=${pageSize}`);
+  static async list(page = 1, pageSize = 50, cwd?: string): Promise<Result<any>> {
+    const cwdParam = cwd ? `&cwd=${encodeURIComponent(cwd)}` : '';
+    return http.get<any, Result<any>>(`/session/list?page=${page}&pageSize=${pageSize}${cwdParam}`);
   }
 
   /**
-   * 创建新会话（后端 ensureDraft：按 draft_key 幂等，同一工作空间只回同一条草稿）。
+   * 创建新会话（后端 ensureDraft：按 draft_key 幂等，同一工作目录只回同一条草稿）。
    * 对应后端 @PostMapping("/session/create")
    *
    * <p>返回体已从 `Long` 改为 `SessionVO`：前端必须直接吃后端给的权威会话实体
-   * （id / workspaceId / runStatus 一次齐），不得再拿 id 自己在本地拼实体。</p>
+   * （id / cwd / runStatus 一次齐），不得再拿 id 自己在本地拼实体。</p>
    */
   static async create(data: SessionCreateRequest): Promise<Result<SessionVO>> {
     // ID 一律按原始形态透传，禁止 Number() 强转：
     // 雪花 ID 超出 Number.MAX_SAFE_INTEGER，强转即失精度。
     return http.post<any, Result<SessionVO>>('/session/create', {
       name: data.name,
+      cwd: data.cwd ?? null,
       workspaceId: data.workspaceId ?? null,
     });
   }

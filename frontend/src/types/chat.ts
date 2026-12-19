@@ -345,7 +345,9 @@ export interface ChatSession {
   modelId: string | number;          // 绑定的模型配置
   activeTools: string[];             // 开启的工具列表
   messages: ChatMessage[];
-  workspaceId?: number | string;     // 关联的工作空间ID
+  workspaceId?: number | string;     // 关联的工作空间书签ID（桌面端 UI 展示用）
+  cwd?: string | null;               // 会话绑定的规范化工作目录绝对路径
+  permissionMode?: string | null;    // 会话级权限档位覆写
   workDir?: string;                  // 工作目录 (workDir)
   teamId?: string | null;            // 绑定的协作团队 ID（未绑定为 null；后端 JSON 序列化为字符串）
   executorAgentId?: string | null;   // 本会话的单 Agent 执行体（未绑定为 null）
@@ -824,6 +826,9 @@ export interface SessionVO {
   source?: 'USER' | 'SCHEDULED' | 'SIDE';
   scheduledTaskId?: string | null;
   workspaceId?: number | string;
+  cwd?: string | null;
+  permissionMode?: string | null;
+  modelId?: string | null;
   workDir?: string;
   /** 展示状态组合（后端唯一来源）：进行中状态 IDLE | RUNNING | SUSPENDED。 */
   runStatus?: 'IDLE' | 'RUNNING' | 'SUSPENDED';
