@@ -300,6 +300,35 @@ export class PageSession {
   }
 }
 
+/**
+ * 连一个已在运行的外部调试端口（例如带 `--remote-debugging-port` 起起来的 WebView2/Chromium）。
+ *
+ * <p>与 {@link launchBrowser} 的分工：那个自己 spawn 并负责杀进程，这个只接管别人已开好的端口，
+ * 关闭时绝不能 taskkill（那会把用户的真实应用杀掉）。用于「连真机应用」的探针（插件窗口资产探针）。</p>
+ *
+ * @param {number} port 调试端口。
+ * @returns {{targets: () => Promise<Array<object>>, attach: (target: object) => Promise<PageSession>, close: () => void}} 会话入口
+ */
+export function connectBrowser(port) {
+  const base = `http://127.0.0.1:${port}`;
+  const targets = async () => {
+    const response = await fetch(`${base}/json/list`);
+    if (!response.ok) throw new Error(`调试端口 ${port} 未返回目标清单：HTTP ${response.status}`);
+    const list = await response.json();
+    return Array.isArray(list) ? list : [];
+  };
+  const attach = async target => {
+    if (!target?.webSocketDebuggerUrl) throw new Error(`目标没有调试地址：${JSON.stringify(target)}`);
+    const socket = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true });
+      socket.addEventListener('error', () => reject(new Error('CDP WebSocket 连接失败')), { once: true });
+    });
+    return new PageSession(socket, 0);
+  };
+  return { targets, attach, close: () => { /* 外部进程，关闭时不得杀 */ } };
+}
+
 /** 一个 headless Chromium 实例。 */
 export class Browser {
   /**
