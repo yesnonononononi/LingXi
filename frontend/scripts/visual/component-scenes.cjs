@@ -1,10 +1,10 @@
 /**
- * 组件级视觉验证：真实组件 + 生产样式 + Electron offscreen 渲染，
+ * 组件级视觉验证：真实组件 + 生产样式 + headless Chromium（CDP）渲染，
  * 为「设置页之外」的被改组件（CardHeader / RequireChoiceCard / DropUpSelect）建立
  * 明暗两态的可比对基线，并在截图前断言目标元素存在/可见/状态正确 + 记录 computed style。
  *
  * 设计要点：
- *  - 沿用 tests/choiceQuestionGroup.smoke.cjs 的 bootstrap（vite build 迷你 App + Electron offscreen）；
+ *  - 沿用 vite build 迷你 App + 本地静态服务 + headless Chromium（`scene-kit.openScene`）；
  *  - 只挂三个目标组件，确定性数据，避免整应用路由/会话状态依赖；
  *  - 每个主题：先断言再截图，避免「白拍一张空图当基线」；
  *  - 记录目标元素 computed style，作为面积无关的强信号（小面积文字色变化不会被整图阈值放过）；
@@ -18,7 +18,6 @@
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
-const { app } = require('electron');
 const kit = require('./scene-kit.cjs');
 
 const FRONTEND_ROOT = kit.FRONTEND_ROOT;
@@ -47,7 +46,7 @@ const hasFlag = (key) => argv.some((value, index) => value === `--${key}`);
  * <p>为什么把 `--assert-dark-colors` 与 `--mode check` 的组合行为写进来：这两个开关语义独立，
  * 组合时的行为不做说明就会被误用（例如以为给了 `--assert-dark-colors` 就等于做了像素回归）。</p>
  */
-const HELP = `用法：electron scripts/visual/component-scenes.cjs [选项]
+const HELP = `用法：node scripts/visual/component-scenes.cjs [选项]
 
   --mode <baseline|check>       baseline=重抓基线；check=与基线比对（像素 + computed style）。
   --themes <both|dark|light>    只跑指定主题（默认 both，保持既有行为）。
@@ -75,7 +74,7 @@ const HELP = `用法：electron scripts/visual/component-scenes.cjs [选项]
 
 if (argv.includes('--help') || argv.includes('-h')) {
   console.log(HELP);
-  app.exit(0);
+  kit.exit(0);
 }
 
 const MODE = argOf('mode', 'baseline'); // baseline | check
@@ -99,7 +98,7 @@ const SHADOW_MODE = argv.includes('--write-shadow-baseline')
 const themesError = validateFlags();
 if (themesError) {
   console.error(themesError);
-  app.exit(2);
+  kit.exit(2);
 }
 
 /**
@@ -779,8 +778,8 @@ async function captureScene({ scene, theme, outDir, mutate = false, breakTheme =
     height: viewport.height,
     query: { scene: scene.key },
   });
-  const { win, evaluate } = page;
-  const capturer = kit.createCapturer(win);
+  const { evaluate } = page;
+  const capturer = kit.createCapturer(page);
   try {
     if (breakTheme) {
       await evaluate(BREAK_THEME_JS[breakTheme]);
@@ -872,7 +871,7 @@ async function captureScene({ scene, theme, outDir, mutate = false, breakTheme =
       }
       for (const item of rects) {
         if (!item.rect) continue; // 目标不可见：上面的可见性断言负责报错，这里不重复失败
-        const cropped = kit.cropImage(fullImage, item.rect, ratio);
+        const cropped = await kit.cropImage(fullImage, item.rect, ratio);
         if (!cropped) continue;
         const file = await kit.themeImagePath(outDir, theme, kit.roiImageName(item.key));
         await fsp.writeFile(file, cropped.image.toPNG());
@@ -1529,7 +1528,7 @@ async function main() {
     const result = await runShadowBaseline({ write });
     if (write) {
       console.log(JSON.stringify({ mode: 'write-shadow-baseline', path: result.path, themes: ['light', 'dark'], targets: TARGETS.length }, null, 2));
-      app.exit(0);
+      kit.exit(0);
       return;
     }
     const skipped = result.rows.filter((r) => r.skipped);
@@ -1539,11 +1538,11 @@ async function main() {
     }
     if (result.mismatches.length > 0) {
       console.error(`\n[FAIL] ${result.mismatches.length} 条阴影字符串与基线不一致（不设容差）`);
-      app.exit(1);
+      kit.exit(1);
       return;
     }
     console.log(`\n[PASS] 阴影逐字断言全绿（${result.rows.length - skipped.length} 条非 none，${skipped.length} 条无 shadow 已登记跳过）`);
-    app.exit(0);
+    kit.exit(0);
     return;
   }
 
@@ -1561,13 +1560,13 @@ async function main() {
     if (mismatches.length > 0) {
       console.error(`\n[FAIL] ${mismatches.length} 条色值不匹配：`);
       for (const m of mismatches) console.error(`  ${m.target} / ${m.property}: 期望 ${m.expected}，实际 ${m.actual}`);
-      app.exit(1);
+      kit.exit(1);
       return;
     }
     console.log(`\n[PASS] ${rows.length - skipped.length} 条色值断言全绿（跳过 ${skipped.length} 条，原因见上）`);
     // 只给 --assert-dark-colors 时到此为止，不要求基线存在。
     if (!argv.some((v) => v === '--mode' || v.startsWith('--mode='))) {
-      app.exit(0);
+      kit.exit(0);
       return;
     }
     console.log('继续执行 --mode 的像素 / computed-style 比对…\n');
@@ -1588,7 +1587,7 @@ async function main() {
     const cmp = compareImagePair(imgA, imgB);
     const detected = styleDiffs.length > 0 || cmp.failed === true;
     console.log(JSON.stringify({ selfcheck: detected ? 'PASS' : 'BLIND', themesRun: THEMES, styleDiffs, pixelFailed: cmp.failed, changedPixels: cmp.changedPixels, maxChannelDelta: cmp.maxChannelDelta, strongPixels: cmp.strongPixels }, null, 2));
-    app.exit(detected ? 0 : 1);
+    kit.exit(detected ? 0 : 1);
     return;
   }
 
@@ -1597,7 +1596,7 @@ async function main() {
     const variant = argOf('selfcheck-theme', 'marker');
     if (!BREAK_THEME_JS[variant]) {
       console.error(`未知破坏方式：${variant}（可选 ${Object.keys(BREAK_THEME_JS).join(' / ')}）`);
-      app.exit(2);
+      kit.exit(2);
       return;
     }
     let caught = null;
@@ -1608,7 +1607,7 @@ async function main() {
     }
     const ok = !!caught;
     console.log(JSON.stringify({ selfcheckTheme: ok ? 'PASS' : 'BLIND', variant, themesRun: THEMES, caught }, null, 2));
-    app.exit(ok ? 0 : 1);
+    kit.exit(ok ? 0 : 1);
     return;
   }
 
@@ -1629,7 +1628,7 @@ async function main() {
         + '否则会把整节指纹削成残缺。需要同步指纹请跑一次全量 npm run visual:components:baseline。');
     }
     console.log(JSON.stringify({ mode: 'baseline', form: FORM, themesRun: THEMES, outDir: BASE_DIR, probes, styles, scenes, roi }, null, 2));
-    app.exit(0);
+    kit.exit(0);
     return;
   }
 
@@ -1637,7 +1636,7 @@ async function main() {
   const { styles, probes, roi, scenes } = await runCapture(CUR_DIR);
   console.error(`[themes] 本次实际运行：${THEMES.join(' + ')}（--themes ${ASSERT_DARK ? 'dark（--assert-dark-colors 隐含）' : THEMES_ARG}）`);
   const baseStylesPath = path.join(BASE_DIR, 'styles.json');
-  if (!fs.existsSync(baseStylesPath)) { console.error(`基线不存在：${baseStylesPath}（先跑 --mode baseline）`); app.exit(2); return; }
+  if (!fs.existsSync(baseStylesPath)) { console.error(`基线不存在：${baseStylesPath}（先跑 --mode baseline）`); kit.exit(2); return; }
   // G-4/G-5：先验「形态」再验「完整性」。
   // 形态不匹配（旧全景基线 + 新 per-scene harness，或反之）不是视觉回归，而是代码与基线没配对，
   // 因此一律 exit 2（基础设施），绝不落到 exit 1（那会让人去 diff 图里找一个不存在的视觉变化）。
@@ -1647,20 +1646,20 @@ async function main() {
     const declaredForm = forms.components;
     if (!declaredForm) {
       console.error(`[形态未知] oracle 里没有 forms.components（${FORM}）。这不是视觉回归：请跑一次全量 --mode baseline 重建基线并写入形态标记。`);
-      app.exit(2);
+      kit.exit(2);
       return;
     }
     if (declaredForm !== FORM) {
       console.error(`[形态不匹配] 基线按 ${declaredForm} 形态生成，当前 harness 是 ${FORM}。`
         + '这不是视觉回归：请先用 --mode baseline 按当前形态重建基线（单独一条 commit），或切到生成该基线的代码版本。');
-      app.exit(2);
+      kit.exit(2);
       return;
     }
     // 基线残缺（少几张 ROI / 容器图）会让 compare 只比剩下那几张、failed=0 → 静默假绿。
     const integrity = verifyBaseline({ suite: 'components', baselineDir: BASE_DIR });
     if (!integrity.ok) {
       console.error(formatVerifyFailure(integrity));
-      app.exit(2);
+      kit.exit(2);
       return;
     }
   }
@@ -1676,7 +1675,7 @@ async function main() {
   const comparableThemes = THEMES.filter((theme) => baseThemes.includes(theme));
   if (comparableThemes.length === 0) {
     console.error(`基线里没有本次要跑的主题（基线 ${baseThemes.join('+')} / 本次 ${THEMES.join('+')}），无法比对；请先用相同 --themes 抓基线`);
-    app.exit(2);
+    kit.exit(2);
     return;
   }
   const filteredBase = {};
@@ -1743,13 +1742,11 @@ async function main() {
     styleDiffs,
     pixel: { images: px.images, failed: px.failed, details: px.details, failures: px.failures },
   }, null, 2));
-  app.exit(failed ? 1 : 0);
+  kit.exit(failed ? 1 : 0);
 }
 
-app.setPath('userData', path.join(WORK, 'profile'));
-app.on('window-all-closed', () => {});
 // 每场景一页后页面数从 1 变成 14×2，单轮耗时会上升，超时相应放宽（仍远低于 CI 上限）。
-const deadline = setTimeout(() => { console.error('组件视觉验证超时'); app.exit(1); }, 300000);
-app.whenReady().then(async () => {
-  try { await main(); } catch (e) { console.error(e && e.stack ? e.stack : e); app.exit(1); } finally { clearTimeout(deadline); }
-}).catch(e => { console.error(e); app.exit(1); });
+const deadline = setTimeout(() => { console.error('组件视觉验证超时'); kit.exit(1); }, 300000);
+main()
+  .then(() => { clearTimeout(deadline); })
+  .catch((e) => { clearTimeout(deadline); console.error(e && e.stack ? e.stack : e); kit.exit(1); });

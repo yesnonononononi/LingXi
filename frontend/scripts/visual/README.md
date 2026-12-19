@@ -73,7 +73,12 @@ node scripts/visual/compare.mjs --baseline <dir> --current <dir> --pixel-delta 6
 - ⚠️ **暗色态阴影变化抓不到**：暗底黑影本就不可见，实测差异 0.0012%，**不要对暗色态承诺阴影覆盖**
 - ⚠️ 全局位移只改变很小面积时（例如只在可视区外），可能低于阈值 → 阈值下调前必须先跑两次自比确认噪声仍为 0
 
-## 组件级 / 交互态 harness（Electron offscreen）
+## 组件级 / 交互态 harness（headless Chromium + CDP）
+
+**引擎**：两套 harness 都走 `scene-kit.openScene` —— 先用 `node:http` 起一个只读静态服务托 `node_modules/.tmp/scenes/<suite>/dist`
+（**不能用 `file://`**：Vite 产物是 ES module，Chromium 按 `null` origin 拦掉；旧 Electron 宿主能跑是因为 `loadFile` 有特权），
+再用 `cdp.mjs` 的 headless Chromium 打开 `?scene=<key>`、等 `window.ready` 置真。
+截图（容器图 / 整页图 / 元素 ROI）与命令通道全走 CDP，不再需要 `electron` 二进制。
 
 设置弹窗之外的两层补充，都复用 `scene-kit.cjs`（令牌解析 + 主题断言 + 迷你 App 构建，只实现一次）：
 
@@ -84,7 +89,7 @@ node scripts/visual/compare.mjs --baseline <dir> --current <dir> --pixel-delta 6
 
 ### G-5：每场景独立 page（场景解耦）
 
-**问题**：共用一页时，任何一个场景的增删都会改变文档高度/宽度与截图的裁切源，于是「新增一个场景」= 「既有场景的基线字节全部失效」。更糟的是 `webContents.capturePage()` 在 offscreen 下高度恒被夹到 **1032 px**（请求 1180/1400/3100 一律 1032，且小尺寸还会抛 `UnknownVizError`），页面下方的场景**从来没进过基线**。
+**问题**：共用一页时，任何一个场景的增删都会改变文档高度/宽度与截图的裁切源，于是「新增一个场景」= 「既有场景的基线字节全部失效」。旧 Electron offscreen 引擎还有更糟的一条：`webContents.capturePage()` 的高度恒被夹到 **1032 px**（请求 1180/1400/3100 一律 1032，且小尺寸还会抛 `UnknownVizError`），页面下方的场景**从来没进过基线**。换到 headless Chromium 后这个上限不存在，但「一场景一页」的隔离仍然保留（它治的是另一件事故）。
 
 **做法**：
 
@@ -99,12 +104,15 @@ node scripts/visual/compare.mjs --baseline <dir> --current <dir> --pixel-delta 6
 
 要点：
 
-- **hover 用 CDP `CSS.forcePseudoState` 强制**（offscreen 下 `sendInputEvent` 鼠标命中测试不可靠）；不要改成真鼠标。
+- **强制 hover 用 CDP `CSS.forcePseudoState`**（不要改成真鼠标：命中测试不稳定）；
 - 必须**挂载真实组件并点真实按钮进入状态**（工具行要展开两级、「增加 Tip」要先点），不接受在测试页里复刻类名——那样测的是类名不是组件。
 - 主题必须写 `data-theme`（tokens.css 是 `:root` 暗色默认 + `html[data-theme=light]` 覆盖），且每次切换后调用 `kit.assertThemeApplied` 四路校验（根标记位 / 变量原文 / Tailwind 映射计算色 / `var()` 计算色）。变异验证：
   `visual:components:selfcheck:theme` 两种破坏方式（丢标记位、亮色仍取暗令牌）都必须报红。
 - `hover-states.cjs` 会注入一段**场景稳定性 CSS**（禁光标闪烁/动画/过渡）：Tip 输入框的闪烁光标会让同一份代码两次截图不一致，产生假红。它只作用于隔离场景，不改生产样式。
 - 两套 harness 的基线同样**不入仓**（`.lingxi/tmp/visual/**`）。
+- 换渲染器（Electron offscreen → headless Chromium）这类变更会让三套基线的像素整体失效：
+  必须用 `--mode baseline` 全量重建并把 `visual-baseline-md5.json` 的指纹同批提交，不要在
+  diff 图里逐张找原因。
 
 ## 维护规则
 

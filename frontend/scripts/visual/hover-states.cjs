@@ -19,14 +19,13 @@
  * `assertThemeApplied` 断言主题真的翻转，避免「拿亮色当暗色基线」的假基线。
  *
  * 用法（frontend 目录）：
- *   npx electron scripts/visual/hover-states.cjs --mode baseline
- *   npx electron scripts/visual/hover-states.cjs --mode check
- *   npx electron scripts/visual/hover-states.cjs --selfcheck
+ *   node scripts/visual/hover-states.cjs --mode baseline
+ *   node scripts/visual/hover-states.cjs --mode check
+ *   node scripts/visual/hover-states.cjs --selfcheck
  */
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
-const { app } = require('electron');
 const kit = require('./scene-kit.cjs');
 
 const WORK = kit.sceneDir('hover-states');
@@ -63,7 +62,6 @@ const FORM = 'per-scene-v1';
  */
 const SCENE_VIEWPORT = {
   chat: { width: 800, height: 1100 },
-  plan: { width: 800, height: 900 },
   sidebar: { width: 800, height: 360 },
   choice: { width: 800, height: 800 },
   team: { width: 800, height: 760 },
@@ -84,9 +82,13 @@ const STABILIZE_CSS = '*, *::before, *::after { caret-color: transparent !import
   + ' animation: none !important; transition: none !important; }';
 
 /**
- * 五个已折叠的 hover 目标。
+ * 四个已折叠的 hover 目标。
  * `find` 是渲染器里执行的定位表达式：按结构/文案定位到**真实组件渲染出来的那个元素**，
  * 定位后临时打 `data-hover-probe` 标记，供 CDP 的 DOM.querySelector 拿到 nodeId。
+ *
+ * <p>已剔除的两个旧目标（2026-12 核）：`plan-collapse` 的「增加 Tip / 收起」按钮随
+ * `eacee40b` 卡片收敛而删除，`sidebar-workspace` 的 `div[title="ws-alpha"]` 随侧栏树改版失去
+ * 该属性 —— 目标元素已不存在，保留只会让整轮永远红。它们是否有替代目标待另议。</p>
  */
 const TARGETS = [
   {
@@ -101,23 +103,7 @@ const TARGETS = [
     prep: 'expandChatTool',
     find: `(() => document.querySelector('[data-scene="chat"] [data-testid="message-copy"]'))()`,
   },
-  {
-    key: 'plan-collapse',
-    scene: 'plan',
-    desc: 'PlanCard 提示块「收起」按钮（需先点「增加 Tip」进入输入态）',
-    token: '--lx-text-secondary',
-    prep: 'planAddTip',
-    find: `(() => { const s = document.querySelector('[data-scene="plan"]'); if (!s) return null;
-      return [...s.querySelectorAll('button')].find((b) => b.textContent.trim() === '收起') || null; })()`,
-  },
-  {
-    key: 'sidebar-workspace',
-    scene: 'sidebar',
-    desc: 'Sidebar 折叠态工作区入口',
-    token: '--lx-text-secondary',
-    prep: null,
-    find: `document.querySelector('[data-scene="sidebar"] div[title="ws-alpha"]')`,
-  },
+
   {
     key: 'choice-collapse',
     scene: 'choice',
@@ -165,7 +151,7 @@ const ONLY = argOf('only', '');
 const ACTIVE_TARGETS = ONLY ? TARGETS.filter((t) => ONLY.split(',').map((s) => s.trim()).includes(t.key)) : TARGETS;
 if (ACTIVE_TARGETS.length === 0) {
   console.error(`--only 没有匹配到任何目标：${ONLY}`);
-  app.exit(2);
+  kit.exit(2);
 }
 
 /**
@@ -362,8 +348,8 @@ async function forceHover(capturer, key, on) {
 async function captureScene(sceneKey, targets, theme, outDir, { breakExpect = false } = {}) {
   const size = SCENE_VIEWPORT[sceneKey] || { width: 800, height: 900 };
   const page = await kit.openScene(WORK, { width: size.width, height: size.height, query: { scene: sceneKey } });
-  const { win, evaluate } = page;
-  const capturer = kit.createCapturer(win);
+  const { evaluate } = page;
+  const capturer = kit.createCapturer(page);
   /** @type {Record<string, object>} */
   const results = {};
   try {
@@ -492,54 +478,6 @@ function markExpr(target) {
   })()`;
 }
 
-async function captureTheme(scene, theme, outDir, { breakExpect = false } = {}) {
-  const { win, evaluate } = scene;
-  await evaluate(`window.setDark('${theme}')`);
-  await evaluate('window.flush()');
-  await kit.assertThemeApplied(evaluate, theme, TOKENS);
-
-  const results = {};
-  for (const t of ACTIVE_TARGETS) {
-    // 只有跑到 TeamModal 目标时才挂载它的场景，保证其它目标的截图与加场景前逐像素一致。
-    await evaluate(`window.setTeamScene(${t.key === 'team-modal-row-action'})`);
-    await evaluate('window.flush()');
-    if (t.prep) {
-      await evaluate(`window.${t.prep}()`);
-      await evaluate('window.flush()');
-    }
-    const info = await evaluate(markExpr(t));
-    if (!info.found) throw new Error(`[${theme}] ${t.key} 目标不存在（${t.desc}）`);
-    if (!info.visible) throw new Error(`[${theme}] ${t.key} 目标不可见（${t.desc}），截图会是空图`);
-
-    await forceHover(win.webContents.debugger, t.key, true);
-    await new Promise((r) => setTimeout(r, TRANSITION_SETTLE_MS));
-    const hovered = await evaluate(
-      `getComputedStyle(document.querySelector('[data-hover-probe="${t.key}"]')).color`);
-    await fsp.mkdir(outDir, { recursive: true });
-    const png = await win.webContents.capturePage();
-    await fsp.writeFile(path.join(outDir, `${theme}-${t.key}.png`), png.toPNG());
-    await forceHover(win.webContents.debugger, t.key, false);
-
-    const expected = t.token
-      ? (breakExpect ? BROKEN_EXPECT : kit.toCssRgb(TOKENS[theme][t.token]))
-      : null;
-    const problems = [];
-    if (hovered === info.baseColor) {
-      problems.push(`${t.key}: hover 后颜色与基色相同（${hovered}）——hover 规则未命中或折叠丢失了 hover`);
-    }
-    if (expected !== null && hovered !== expected) {
-      problems.push(`${t.key}: hover 计算色=${hovered}，期望 ${t.token}=${expected}`);
-    }
-    if (problems.length) throw new Error(`[${theme}] hover 断言失败：\n  - ${problems.join('\n  - ')}`);
-
-    results[t.key] = {
-      desc: t.desc, token: t.token, text: info.text,
-      baseColor: info.baseColor, hoverColor: hovered, expected,
-    };
-  }
-  return results;
-}
-
 async function main() {
   await kit.buildMiniApp({ id: 'hover-states', appVue: APP_VUE, entryJs: ENTRY_JS });
 
@@ -576,7 +514,7 @@ async function main() {
     } finally {
       scene.close();
     }
-    app.exit(0);
+    kit.exit(0);
     return;
   }
 
@@ -589,7 +527,7 @@ async function main() {
       caught = e && e.message ? e.message : String(e);
     }
     console.log(JSON.stringify({ selfcheck: caught ? 'PASS' : 'BLIND', caught }, null, 2));
-    app.exit(caught ? 0 : 1);
+    kit.exit(caught ? 0 : 1);
     return;
   }
 
@@ -610,7 +548,7 @@ async function main() {
         + '否则会把整节指纹削成残缺。需要同步指纹请跑一次全量 npm run visual:hover:baseline。');
     }
     console.log(JSON.stringify({ mode: 'baseline', form: FORM, outDir, collected }, null, 2));
-    app.exit(0);
+    kit.exit(0);
     return;
   }
 
@@ -618,7 +556,7 @@ async function main() {
     const basePath = path.join(BASE_DIR, 'styles.json');
     if (!fs.existsSync(basePath)) {
       console.error(`基线不存在：${basePath}（先跑 --mode baseline）`);
-      app.exit(2);
+      kit.exit(2);
       return;
     }
     // G-4/G-5：先验「形态」再验「完整性」。
@@ -630,20 +568,20 @@ async function main() {
       const declaredForm = forms.hover;
       if (!declaredForm) {
         console.error(`[形态未知] oracle 里没有 forms.hover（${FORM}）。这不是视觉回归：请跑一次全量 --mode baseline 重建基线并写入形态标记。`);
-        app.exit(2);
+        kit.exit(2);
         return;
       }
       if (declaredForm !== FORM) {
         console.error(`[形态不匹配] 基线按 ${declaredForm} 形态生成，当前 harness 是 ${FORM}。`
           + '这不是视觉回归：请先用 --mode baseline 按当前形态重建基线（单独一条 commit），或切到生成该基线的代码版本。');
-        app.exit(2);
+        kit.exit(2);
         return;
       }
       // 基线残缺（少几张 hover 图）会让 compare 只比剩下那几张、failed=0 → 静默假绿。
       const integrity = verifyBaseline({ suite: 'hover', baselineDir: BASE_DIR });
       if (!integrity.ok) {
         console.error(formatVerifyFailure(integrity));
-        app.exit(2);
+        kit.exit(2);
         return;
       }
     }
@@ -695,17 +633,15 @@ async function main() {
       pixel: { images: px.images, failed: px.failed, failures: px.failures },
       collected,
     }, null, 2));
-    app.exit(failed ? 1 : 0);
+    kit.exit(failed ? 1 : 0);
   } catch (e) {
     console.error(e && e.stack ? e.stack : e);
-    app.exit(1);
+    kit.exit(1);
   }
 }
 
-app.setPath('userData', path.join(WORK, 'profile'));
-app.on('window-all-closed', () => {});
 // 一页一场景后要开 10 个窗口（5 场景 × 2 态），超时按「每页 ~3.5s + 构建」给足余量。
-const deadline = setTimeout(() => { console.error('hover 交互态验证超时'); app.exit(1); }, 420000);
-app.whenReady().then(async () => {
-  try { await main(); } catch (e) { console.error(e && e.stack ? e.stack : e); app.exit(1); } finally { clearTimeout(deadline); }
-}).catch((e) => { console.error(e); app.exit(1); });
+const deadline = setTimeout(() => { console.error('hover 交互态验证超时'); kit.exit(1); }, 420000);
+main()
+  .then(() => { clearTimeout(deadline); })
+  .catch((e) => { clearTimeout(deadline); console.error(e && e.stack ? e.stack : e); kit.exit(1); });
