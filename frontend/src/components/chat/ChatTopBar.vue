@@ -117,9 +117,11 @@ const menuBarGroups = computed(() => buildMenuBarGroups({
   -webkit-app-region: drag;
 }
 
-/* 系统窗口按钮画在窗口最上层（titleBarOverlay），DOM 压不上去，只能留出这段宽度 */
+/* 系统窗口按钮占右侧 140px：直接收缩顶栏右边界而非 padding-right，
+   避免 -webkit-app-region: drag 盒模型伸到窗口按钮下方导致 WebView2 hover 闪烁。 */
 .desktop-shell .lx-chat-top-bar {
-  padding-right: 140px;
+  right: 140px;
+  padding-right: 0;
 }
 
 .lx-top-bar-control {
