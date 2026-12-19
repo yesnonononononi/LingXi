@@ -32,7 +32,7 @@ function buildSandbox(label) {
   const root = path.join(TMP_ROOT, `lx-host-clean-${process.pid}-${label}`);
   fs.rmSync(root, { recursive: true, force: true });
   const frontend = path.join(root, 'frontend');
-  for (const dir of ['electron', 'src', 'scripts', 'tests', 'public']) {
+  for (const dir of ['src-tauri/src', 'src-tauri/capabilities', 'src', 'scripts', 'tests', 'public']) {
     fs.mkdirSync(path.join(frontend, dir), { recursive: true });
   }
   fs.mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
@@ -73,13 +73,16 @@ test('中文判据：中文写法命中，邻近词不误判', async () => {
   }
 });
 
-test('沙箱：注释里的中文写法也要报红（ASCII 判据剥注释，中文不剥）', async () => {
+test('沙箱：Rust 源码与注释里的残留也要报红，缺目录直接报错', async () => {
   const { root, frontend } = buildSandbox('cn');
   const cnWord = '\u684c\u5ba0';
-  fs.writeFileSync(path.join(frontend, 'electron', 'legacy.cjs'), `// ${cnWord}迁移前的遗留说明\nmodule.exports = {};\n`);
+  fs.writeFileSync(path.join(frontend, 'src-tauri', 'src', 'legacy.rs'), `// ${cnWord}迁移前的遗留说明\npub fn ok() {}\n`);
   const { runResidueCheck } = await loadGate();
   const joined = runResidueCheck({ frontendRoot: frontend, repoRoot: root }).problems.join('\n');
-  assert.match(joined, /legacy\.cjs/, '注释里的中文写法必须报红');
+  assert.match(joined, /legacy\.rs/, 'Rust 源码注释里的中文写法必须报红');
+  fs.rmSync(path.join(frontend, 'src-tauri', 'src'), { recursive: true, force: true });
+  const missingJoined = runResidueCheck({ frontendRoot: frontend, repoRoot: root }).problems.join('\n');
+  assert.match(missingJoined, /门禁扫描目标目录缺失/, '关键目录缺失必须报红');
   fs.rmSync(root, { recursive: true, force: true });
 });
 

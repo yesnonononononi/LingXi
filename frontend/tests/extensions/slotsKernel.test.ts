@@ -184,7 +184,7 @@ test('chain 槽位按 priority 升序执行纯选择器并透传 matched', () =>
     'test.chain',
     {
       key: 'low-priority',
-      priority: 200,
+      priority: 50,
       select: owner => (owner.count > 0 ? {doubled: owner.count * 2} : null),
       component: Low,
     },
@@ -194,19 +194,19 @@ test('chain 槽位按 priority 升序执行纯选择器并透传 matched', () =>
     'test.chain',
     {
       key: 'high-priority',
-      priority: 50,
+      priority: 200,
       select: owner => (owner.count >= 5 ? {doubled: owner.count * 10} : null),
       component: High,
     },
     'plugin-high',
   );
 
-  // count=5 时 priority=50 先命中
+  // count=5 时 priority=200 先命中（越大越先）
   const matchHigh = resolveChainMatch(registry.listEntries('test.chain'), {count: 5});
   assert.equal(matchHigh?.entry.key, 'plugin-high/high-priority');
   assert.deepEqual(matchHigh?.matched, {doubled: 50});
 
-  // count=2 时 priority=50 返回 null，回落到 priority=200
+  // count=2 时 priority=200 返回 null，回落到 priority=50
   const matchLow = resolveChainMatch(registry.listEntries('test.chain'), {count: 2});
   assert.equal(matchLow?.entry.key, 'plugin-low/low-priority');
   assert.deepEqual(matchLow?.matched, {doubled: 4});

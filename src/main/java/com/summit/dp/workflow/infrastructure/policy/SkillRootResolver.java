@@ -38,7 +38,7 @@ import java.util.List;
 @Component
 public class SkillRootResolver implements SkillDirectoryProvider {
 
-    /** 随包内置技能目录在安装目录下的相对位置：electron-builder 的 extraResources 把仓库 skills/ 落到这里。 */
+    /** 随包内置技能目录在安装目录下的相对位置：桌面安装包将仓库 skills/ 落到这里。 */
     static final String PACKAGED_SKILLS_DIRECTORY = "resources/skills";
 
     /** 随包内置技能目录的开发态真源：仓库根的 skills/，打包时同一份内容分发到 {@link #PACKAGED_SKILLS_DIRECTORY}。 */

@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
 @Component
 public class ProductDocsPrompt {
 
-    /** 文档在安装目录下的相对位置：electron-builder 的 extraResources 把指南落到这里。 */
+    /** 文档在安装目录下的相对位置：桌面安装包将指南落到这里。 */
     static final String PACKAGED_DOCS_DIRECTORY = "resources/docs";
 
     /** 打包后的插件指南文件名。 */

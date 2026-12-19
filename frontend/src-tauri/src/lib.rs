@@ -1,0 +1,1573 @@
+//! LingXi Tauri v2 桌面壳入口。
+//!
+//! 安全模型说明：Tauri capabilities 仅约束内置 core/plugin 权限，不拦截自定义 `#[tauri::command]`；
+//! 派生窗口与通知窗口具备 IPC 访问资格，所有自定义命令必须以 `ensure_*` 守卫裁定调用窗口身份。
+
+mod backend;
+mod browser_mcp;
+mod design_mcp;
+mod file_preview;
+mod identity;
+mod mcp_server;
+mod media;
+mod notification;
+mod path_safety;
+mod plugin_host_fs;
+mod plugin_mcp;
+mod plugin_runtime;
+mod plugin_shortcuts;
+mod plugin_windows;
+mod plugins_manager;
+mod project_page;
+mod protocols;
+mod tray;
+mod updater;
+mod user_data;
+mod webview2_cdp;
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, Theme, Webview, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+
+use crate::backend::BackendManager;
+use crate::browser_mcp::BrowserMcpManager;
+use crate::design_mcp::{DesignMcpBridge, DesignMcpRespondPayload};
+use crate::file_preview::{
+    DesignDocumentWriteRequest, DesignWriteResult, FilePreviewIpcRequest, FilePreviewManager,
+    FilePreviewPayload, MaterializedAttachment, MentionFileReadRequest, NativeFileResult,
+    RevealFileRequest, SessionAttachmentOpenRequest, SessionAttachmentOpenResult,
+    WorkspaceAttachmentReadResult, WorkspaceDirListing, WorkspaceDirRequest,
+    WorkspaceImageReadResult, WorkspaceSearchRequest, WorkspaceSearchResult,
+};
+use crate::identity::{
+    HostIdentity, RemoteAuthRenewal, RemoteBackendEntry, RemoteBootstrapRequest, RemoteIdentity,
+};
+use crate::mcp_server::{LoopbackMcpStatus, McpToolDefinition};
+use crate::media::{
+    BackgroundClearResult, BackgroundLoadResult, BackgroundPickResult, ImageActionResult,
+};
+use crate::notification::{NotificationManager, NotifyRequest};
+use crate::plugin_host_fs::{
+    DeleteDataFileRequest, DeleteDataFileResult, ImportFileRequest, ImportFileResult,
+    ListDataFilesResult, ListGrantsResult, PickDirectoryRequest, PickDirectoryResult,
+    PluginHostFs, PluginOnlyRequest, ReadDirRequest, ReadDirResult, ReadSubdirTextBatchRequest,
+    ReadSubdirTextBatchResult, ReadTextRequest, ReadTextResult,
+};
+use crate::plugin_mcp::{PluginMcpGateway, PluginMcpRespondPayload, PluginMcpSyncResult};
+use crate::plugin_runtime::{
+    PluginRuntimeManager, RuntimeCallRequest, RuntimeEnvelope, RuntimeStartResult,
+    RuntimeStatusInfo, RuntimeStopAllResult, RuntimeStopResult,
+};
+use crate::plugin_shortcuts::{PluginShortcutsManager, SyncShortcutsResult, SystemShortcutEntry};
+use crate::plugin_windows::{
+    AnimateToOptions, AnimateToTarget, ContextMenuItemInput, PluginWindowSimpleResult,
+    PluginWindowsManager, RegisterPluginManifest, WindowBounds,
+};
+use crate::plugins_manager::{
+    PluginInspectResponse, PluginInstallResponse, PluginPickZipResponse, PluginReadAssetRequest,
+    PluginReadAssetResponse, PluginReadEntryResponse, PluginSimpleResponse, PluginsListResponse,
+    PluginsManager,
+};
+use crate::project_page::{
+    ProjectPageCommandRequest, ProjectPageIpcResult, ProjectPageLayoutRequest,
+    ProjectPageManager, ProjectPageMenuLabels,
+};
+use crate::protocols::ProtocolContext;
+use crate::tray::TrayManager;
+use crate::updater::{UpdateActionResult, UpdateLookupResult, UpdaterManager};
+
+struct AppState {
+    user_data_dir: PathBuf,
+    backend: Arc<BackendManager>,
+    remote_identity: Arc<RemoteIdentity>,
+    host_identity: Arc<HostIdentity>,
+    file_preview: Arc<FilePreviewManager>,
+    notifications: Arc<NotificationManager>,
+    host_fs: Arc<PluginHostFs>,
+    plugins: Arc<PluginsManager>,
+    shortcuts: Arc<PluginShortcutsManager>,
+    runtime: Arc<PluginRuntimeManager>,
+    plugin_windows: Arc<PluginWindowsManager>,
+    tray: Arc<TrayManager>,
+    plugin_mcp: Arc<PluginMcpGateway>,
+    design_mcp: Arc<DesignMcpBridge>,
+    project_page: Arc<ProjectPageManager>,
+    browser_mcp: Arc<OnceLock<Arc<BrowserMcpManager>>>,
+    updater: Arc<UpdaterManager>,
+}
+
+impl AppState {
+    /// 应用退出、重启与更新安装前的唯一收尾入口，保证所有宿主能力按固定顺序幂等回收。
+    fn shutdown(&self, app: &AppHandle) {
+        self.updater.stop();
+        if let Some(m) = self.browser_mcp.get() {
+            let _ = m.stop();
+        }
+        self.project_page.close_all(app);
+        self.plugin_mcp.stop_all();
+        self.design_mcp.close();
+        self.plugin_windows.close_everything(app);
+        self.runtime.stop_all();
+        self.shortcuts.unregister_all(app);
+        self.backend.stop();
+    }
+}
+
+#[derive(Serialize)]
+struct OpenDirResult {
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+// ── 窗口调用权限边界守卫（隔离主窗口 / 通知窗口 / 插件悬浮窗口） ──
+
+fn is_main_label(label: &str) -> bool {
+    label == "main"
+}
+
+fn is_notification_label(label: &str) -> bool {
+    label.starts_with("notification-")
+}
+
+fn is_plugin_window_label(label: &str) -> bool {
+    label.starts_with("plugin-win-")
+}
+
+fn ensure_main(webview: &Webview) -> Result<(), String> {
+    if is_main_label(webview.label()) {
+        Ok(())
+    } else {
+        Err(format!("权限拒绝：窗口 '{}' 无权调用主窗口命令", webview.label()))
+    }
+}
+
+fn ensure_main_window(window: &WebviewWindow) -> Result<(), String> {
+    if is_main_label(window.label()) {
+        Ok(())
+    } else {
+        Err(format!("权限拒绝：窗口 '{}' 无权调用主窗口命令", window.label()))
+    }
+}
+
+fn ensure_notification_window(window: &WebviewWindow) -> Result<(), String> {
+    if is_notification_label(window.label()) {
+        Ok(())
+    } else {
+        Err(format!("权限拒绝：窗口 '{}' 无权调用通知窗口命令", window.label()))
+    }
+}
+
+fn ensure_plugin_window(window: &WebviewWindow) -> Result<(), String> {
+    if is_plugin_window_label(window.label()) {
+        Ok(())
+    } else {
+        Err(format!("权限拒绝：窗口 '{}' 无权调用插件悬浮窗命令", window.label()))
+    }
+}
+
+#[tauri::command]
+fn window_set_titlebar_theme(window: WebviewWindow, mode: String) -> Result<bool, String> {
+    ensure_main_window(&window)?;
+    let target = match mode.as_str() {
+        "dark" => Some(Theme::Dark),
+        "light" => Some(Theme::Light),
+        _ => None,
+    };
+    window.set_theme(target).map_err(|e| e.to_string())?;
+    let current = window.theme().map_err(|e| e.to_string())?;
+    Ok(matches!(current, Theme::Dark))
+}
+
+#[tauri::command]
+fn app_quit(webview: Webview, app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    ensure_main(&webview)?;
+    state.shutdown(&app);
+    app.exit(0);
+    Ok(true)
+}
+
+#[tauri::command]
+fn app_relaunch(webview: Webview, app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    ensure_main(&webview)?;
+    state.shutdown(&app);
+    app.restart();
+}
+
+#[tauri::command]
+fn app_reload(window: WebviewWindow) -> Result<bool, String> {
+    ensure_main_window(&window)?;
+    window
+        .eval("window.location.reload()")
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
+async fn remote_auth_token(
+    webview: Webview,
+    state: State<'_, AppState>,
+    base_url: String,
+) -> Result<Option<String>, String> {
+    ensure_main(&webview)?;
+    Ok(state.remote_identity.auth_token(&base_url).await)
+}
+
+#[tauri::command]
+async fn remote_auth_renew(
+    webview: Webview,
+    state: State<'_, AppState>,
+    base_url: String,
+) -> Result<RemoteAuthRenewal, String> {
+    ensure_main(&webview)?;
+    Ok(state.remote_identity.renew_token(&base_url).await)
+}
+
+#[tauri::command]
+fn remote_backends(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<Vec<RemoteBackendEntry>, String> {
+    ensure_main(&webview)?;
+    Ok(state.remote_identity.list())
+}
+
+#[tauri::command]
+async fn remote_bootstrap(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: RemoteBootstrapRequest,
+) -> Result<RemoteBackendEntry, String> {
+    ensure_main(&webview)?;
+    state
+        .remote_identity
+        .bootstrap(request)
+        .await
+        .map_err(|e| e.message)
+}
+
+#[tauri::command]
+fn remote_backends_remove(
+    webview: Webview,
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<usize, String> {
+    ensure_main(&webview)?;
+    state
+        .remote_identity
+        .remove(&instance_id)
+        .map_err(|e| e.message)
+}
+
+#[tauri::command]
+async fn host_identity_is_local_backend(
+    webview: Webview,
+    state: State<'_, AppState>,
+    base_url: String,
+) -> Result<bool, String> {
+    ensure_main(&webview)?;
+    Ok(state.host_identity.is_local_backend(&base_url).await)
+}
+
+#[tauri::command]
+async fn dialog_select_directory(webview: Webview, app: AppHandle) -> Result<Option<String>, String> {
+    ensure_main(&webview)?;
+    let picked =
+        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+            .await
+            .map_err(|e| e.to_string())?;
+    Ok(picked.map(|p| p.to_string()))
+}
+
+#[tauri::command]
+fn memory_open_dir(webview: Webview, app: AppHandle) -> Result<OpenDirResult, String> {
+    ensure_main(&webview)?;
+    let memory_dir = user_data::home_dir().join(".lingxi").join("memory");
+    if let Err(err) = fs::create_dir_all(&memory_dir) {
+        return Ok(OpenDirResult {
+            ok: false,
+            error: Some(err.to_string()),
+        });
+    }
+    Ok(match app
+        .opener()
+        .open_path(memory_dir.to_string_lossy().as_ref(), None::<&str>)
+    {
+        Ok(()) => OpenDirResult {
+            ok: true,
+            error: None,
+        },
+        Err(err) => OpenDirResult {
+            ok: false,
+            error: Some(err.to_string()),
+        },
+    })
+}
+
+// ── 文件预览与工作区目录树 ──
+
+#[tauri::command]
+async fn file_preview_read(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: FilePreviewIpcRequest,
+) -> Result<NativeFileResult<FilePreviewPayload>, String> {
+    ensure_main(&webview)?;
+    Ok(state.file_preview.read_preview(&app, request).await)
+}
+
+#[tauri::command]
+fn file_preview_unwatch(
+    webview: Webview,
+    state: State<'_, AppState>,
+    watch_id: String,
+) -> Result<NativeFileResult<()>, String> {
+    ensure_main(&webview)?;
+    Ok(state.file_preview.unwatch(&watch_id))
+}
+
+#[tauri::command]
+async fn file_preview_open(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: FilePreviewIpcRequest,
+) -> Result<NativeFileResult<()>, String> {
+    ensure_main(&webview)?;
+    Ok(state.file_preview.open_file(&app, request).await)
+}
+
+#[tauri::command]
+async fn file_preview_reveal(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: RevealFileRequest,
+) -> Result<NativeFileResult<()>, String> {
+    ensure_main(&webview)?;
+    Ok(state.file_preview.reveal_file(&app, request).await)
+}
+
+#[tauri::command]
+async fn file_preview_list_dir(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: WorkspaceDirRequest,
+) -> Result<NativeFileResult<WorkspaceDirListing>, String> {
+    ensure_main(&webview)?;
+    Ok(state.file_preview.list_dir(request).await)
+}
+
+#[tauri::command]
+async fn file_preview_search(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: WorkspaceSearchRequest,
+) -> Result<NativeFileResult<WorkspaceSearchResult>, String> {
+    ensure_main(&webview)?;
+    Ok(state.file_preview.search_files(request).await)
+}
+
+#[tauri::command]
+async fn file_preview_read_attachment(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: MentionFileReadRequest,
+) -> Result<NativeFileResult<WorkspaceAttachmentReadResult>, String> {
+    ensure_main(&webview)?;
+    Ok(state.file_preview.read_workspace_attachment(request).await)
+}
+
+#[tauri::command]
+async fn file_preview_read_image(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: MentionFileReadRequest,
+) -> Result<NativeFileResult<WorkspaceImageReadResult>, String> {
+    ensure_main(&webview)?;
+    Ok(state.file_preview.read_workspace_image(request).await)
+}
+
+#[tauri::command]
+async fn file_preview_open_session_attachment(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: SessionAttachmentOpenRequest,
+) -> Result<NativeFileResult<SessionAttachmentOpenResult>, String> {
+    ensure_main(&webview)?;
+    Ok(state
+        .file_preview
+        .open_session_attachment(&app, request)
+        .await)
+}
+
+#[tauri::command]
+async fn file_preview_materialize_session_attachment(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: SessionAttachmentOpenRequest,
+) -> Result<NativeFileResult<MaterializedAttachment>, String> {
+    ensure_main(&webview)?;
+    Ok(state
+        .file_preview
+        .materialize_session_attachment(request)
+        .await)
+}
+
+#[tauri::command]
+async fn design_doc_write(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: DesignDocumentWriteRequest,
+) -> Result<NativeFileResult<DesignWriteResult>, String> {
+    ensure_main(&webview)?;
+    Ok(state.file_preview.write_design_document(request).await)
+}
+
+// ── 背景图 / 剪贴板 / 图片动作 / 右键编辑 ──
+
+#[tauri::command]
+async fn background_pick(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<BackgroundPickResult, String> {
+    ensure_main(&webview)?;
+    Ok(media::pick_background(app, state.user_data_dir.clone()).await)
+}
+
+#[tauri::command]
+fn background_load(
+    webview: Webview,
+    state: State<'_, AppState>,
+    file_name: String,
+) -> Result<BackgroundLoadResult, String> {
+    ensure_main(&webview)?;
+    Ok(media::load_background(&state.user_data_dir, &file_name))
+}
+
+#[tauri::command]
+fn background_clear(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<BackgroundClearResult, String> {
+    ensure_main(&webview)?;
+    Ok(media::clear_background(&state.user_data_dir))
+}
+
+#[tauri::command]
+fn image_copy(
+    webview: Webview,
+    app: AppHandle,
+    bytes: Vec<u8>,
+) -> Result<ImageActionResult, String> {
+    ensure_main(&webview)?;
+    Ok(media::copy_image(&app, bytes))
+}
+
+#[tauri::command]
+async fn image_save(
+    webview: Webview,
+    app: AppHandle,
+    bytes: Vec<u8>,
+    suggested_name: Option<String>,
+) -> Result<ImageActionResult, String> {
+    ensure_main(&webview)?;
+    Ok(media::save_image(app, bytes, suggested_name).await)
+}
+
+#[tauri::command]
+fn edit_command(window: WebviewWindow, command: String) -> Result<bool, String> {
+    ensure_main_window(&window)?;
+    Ok(media::exec_edit_command(&window, &command))
+}
+
+// ── 自绘无焦点通知窗口 ──
+
+#[tauri::command]
+fn notify_show(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    options: NotifyRequest,
+) -> Result<bool, String> {
+    ensure_main(&webview)?;
+    Ok(state.notifications.show(&app, options))
+}
+
+#[tauri::command]
+fn notification_set_hover(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    hovered: bool,
+) -> Result<bool, String> {
+    ensure_notification_window(&window)?;
+    Ok(state.notifications.set_hover(&app, window.label(), hovered))
+}
+
+#[tauri::command]
+fn notification_activate(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    ensure_notification_window(&window)?;
+    Ok(state.notifications.activate(&app, window.label()))
+}
+
+#[tauri::command]
+fn notification_dismiss(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    ensure_notification_window(&window)?;
+    Ok(state.notifications.dismiss(&app, window.label()))
+}
+
+// ── 插件受控本地文件系统（host-fs） ──
+
+#[tauri::command]
+async fn host_fs_pick_directory(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: PickDirectoryRequest,
+) -> Result<PickDirectoryResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.host_fs.pick_directory(app, request).await)
+}
+
+#[tauri::command]
+fn host_fs_list_grants(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: PluginOnlyRequest,
+) -> Result<ListGrantsResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.host_fs.list_grants(&request.plugin_id))
+}
+
+#[tauri::command]
+fn host_fs_read_dir(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: ReadDirRequest,
+) -> Result<ReadDirResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.host_fs.read_dir(request))
+}
+
+#[tauri::command]
+fn host_fs_read_text(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: ReadTextRequest,
+) -> Result<ReadTextResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.host_fs.read_text(request))
+}
+
+#[tauri::command]
+fn host_fs_read_subdir_text_batch(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: ReadSubdirTextBatchRequest,
+) -> Result<ReadSubdirTextBatchResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.host_fs.read_subdir_text_batch(request))
+}
+
+#[tauri::command]
+fn host_fs_import_file(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: ImportFileRequest,
+) -> Result<ImportFileResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.host_fs.import_file(request))
+}
+
+#[tauri::command]
+fn host_fs_list_data_files(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: PluginOnlyRequest,
+) -> Result<ListDataFilesResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.host_fs.list_data_files(&request.plugin_id))
+}
+
+#[tauri::command]
+fn host_fs_delete_data_file(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: DeleteDataFileRequest,
+) -> Result<DeleteDataFileResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.host_fs.delete_data_file(request))
+}
+
+// ── 前端插件管理器与系统级快捷键 ──
+
+#[tauri::command]
+fn plugins_list(webview: Webview, state: State<'_, AppState>) -> Result<PluginsListResponse, String> {
+    ensure_main(&webview)?;
+    Ok(state.plugins.list())
+}
+
+#[tauri::command]
+fn plugins_inspect(
+    webview: Webview,
+    state: State<'_, AppState>,
+    plugin_id: String,
+) -> Result<PluginInspectResponse, String> {
+    ensure_main(&webview)?;
+    Ok(state.plugins.inspect(&plugin_id))
+}
+
+#[tauri::command]
+fn plugins_read_entry(
+    webview: Webview,
+    state: State<'_, AppState>,
+    plugin_id: String,
+) -> Result<PluginReadEntryResponse, String> {
+    ensure_main(&webview)?;
+    Ok(state.plugins.read_entry(&plugin_id))
+}
+
+#[tauri::command]
+fn plugins_read_asset(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: PluginReadAssetRequest,
+) -> Result<PluginReadAssetResponse, String> {
+    ensure_main(&webview)?;
+    Ok(state.plugins.read_asset(request))
+}
+
+#[tauri::command]
+async fn plugins_install_from_dir(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<PluginInstallResponse, String> {
+    ensure_main(&webview)?;
+    Ok(state.plugins.install_from_dir(app).await)
+}
+
+#[tauri::command]
+async fn plugins_pick_zip(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<PluginPickZipResponse, String> {
+    ensure_main(&webview)?;
+    Ok(state.plugins.pick_zip(app).await)
+}
+
+#[tauri::command]
+async fn plugins_install_from_zip(
+    webview: Webview,
+    state: State<'_, AppState>,
+    permissions: Vec<String>,
+) -> Result<PluginInstallResponse, String> {
+    ensure_main(&webview)?;
+    let plugins = Arc::clone(&state.plugins);
+    tauri::async_runtime::spawn_blocking(move || plugins.install_from_zip(permissions))
+        .await
+        .map_err(|e| format!("插件安装任务异常：{e}"))
+}
+
+#[tauri::command]
+async fn plugins_refresh(
+    webview: Webview,
+    state: State<'_, AppState>,
+    plugin_id: String,
+) -> Result<PluginInstallResponse, String> {
+    ensure_main(&webview)?;
+    let plugins = Arc::clone(&state.plugins);
+    tauri::async_runtime::spawn_blocking(move || plugins.refresh(&plugin_id))
+        .await
+        .map_err(|e| format!("插件刷新任务异常：{e}"))
+}
+
+#[tauri::command]
+async fn plugins_uninstall(
+    webview: Webview,
+    state: State<'_, AppState>,
+    plugin_id: String,
+) -> Result<PluginSimpleResponse, String> {
+    ensure_main(&webview)?;
+    let plugins = Arc::clone(&state.plugins);
+    tauri::async_runtime::spawn_blocking(move || plugins.uninstall(&plugin_id))
+        .await
+        .map_err(|e| format!("插件卸载任务异常：{e}"))
+}
+
+#[tauri::command]
+fn plugins_open_dir(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<PluginSimpleResponse, String> {
+    ensure_main(&webview)?;
+    Ok(state.plugins.open_dir(&app))
+}
+
+#[tauri::command]
+fn plugin_shortcuts_sync(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    entries: Vec<SystemShortcutEntry>,
+) -> Result<SyncShortcutsResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.shortcuts.sync_system(&app, entries))
+}
+
+// ── 插件运行时（原生 ConPTY 终端） ──
+
+#[tauri::command]
+fn plugins_runtime_start(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    plugin_id: String,
+) -> Result<RuntimeEnvelope<RuntimeStartResult>, String> {
+    ensure_main(&webview)?;
+    Ok(state.runtime.start(&app, &plugin_id))
+}
+
+#[tauri::command]
+fn plugins_runtime_stop(
+    webview: Webview,
+    state: State<'_, AppState>,
+    plugin_id: String,
+) -> Result<RuntimeEnvelope<RuntimeStopResult>, String> {
+    ensure_main(&webview)?;
+    Ok(state.runtime.stop(&plugin_id))
+}
+
+#[tauri::command]
+async fn plugins_runtime_call(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: RuntimeCallRequest,
+) -> Result<RuntimeEnvelope<serde_json::Value>, String> {
+    ensure_main(&webview)?;
+    let runtime = Arc::clone(&state.runtime);
+    tauri::async_runtime::spawn_blocking(move || runtime.call(&app, request))
+        .await
+        .map_err(|e| format!("运行时调用任务异常：{e}"))
+}
+
+#[tauri::command]
+fn plugins_runtime_status(
+    webview: Webview,
+    state: State<'_, AppState>,
+    plugin_id: String,
+) -> Result<RuntimeEnvelope<RuntimeStatusInfo>, String> {
+    ensure_main(&webview)?;
+    Ok(state.runtime.status(&plugin_id))
+}
+
+#[tauri::command]
+fn plugins_runtime_stop_all(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<RuntimeEnvelope<RuntimeStopAllResult>, String> {
+    ensure_main(&webview)?;
+    Ok(state.runtime.stop_all())
+}
+
+// ── 插件悬浮窗口（主窗口管理命令） ──
+
+#[tauri::command]
+fn plugin_windows_register_plugin(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    manifest: RegisterPluginManifest,
+) -> Result<PluginWindowSimpleResult, String> {
+    ensure_main(&webview)?;
+    let plugin_id = manifest.id.clone();
+    let (res, tray_items) = state.plugin_windows.register_plugin(&app, manifest);
+    state.tray.set_plugin_items(&app, &plugin_id, tray_items);
+    Ok(res)
+}
+
+#[tauri::command]
+fn plugin_windows_unregister_plugin(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    plugin_id: String,
+) -> Result<PluginWindowSimpleResult, String> {
+    ensure_main(&webview)?;
+    let res = state.plugin_windows.unregister_plugin(&app, &plugin_id);
+    state.tray.remove_plugin_items(&app, &plugin_id);
+    Ok(res)
+}
+
+#[tauri::command]
+fn plugin_windows_open(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    plugin_id: String,
+    win_id: String,
+) -> Result<PluginWindowSimpleResult, String> {
+    ensure_main(&webview)?;
+    let res = state.plugin_windows.open(&app, &plugin_id, &win_id);
+    state.tray.refresh(&app);
+    Ok(res)
+}
+
+#[tauri::command]
+fn plugin_windows_close(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    plugin_id: String,
+    win_id: String,
+) -> Result<PluginWindowSimpleResult, String> {
+    ensure_main(&webview)?;
+    let res = state.plugin_windows.close(&app, &plugin_id, &win_id);
+    state.tray.refresh(&app);
+    Ok(res)
+}
+
+#[tauri::command]
+fn plugin_windows_close_all(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    plugin_id: String,
+) -> Result<PluginWindowSimpleResult, String> {
+    ensure_main(&webview)?;
+    let res = state.plugin_windows.close_all(&app, &plugin_id);
+    state.tray.refresh(&app);
+    Ok(res)
+}
+
+#[tauri::command]
+fn plugin_windows_show(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    plugin_id: String,
+    win_id: String,
+) -> Result<PluginWindowSimpleResult, String> {
+    ensure_main(&webview)?;
+    let res = state.plugin_windows.show(&app, &plugin_id, &win_id);
+    state.tray.refresh(&app);
+    Ok(res)
+}
+
+#[tauri::command]
+fn plugin_windows_hide(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    plugin_id: String,
+    win_id: String,
+) -> Result<PluginWindowSimpleResult, String> {
+    ensure_main(&webview)?;
+    let res = state.plugin_windows.hide(&app, &plugin_id, &win_id);
+    state.tray.refresh(&app);
+    Ok(res)
+}
+
+#[tauri::command]
+fn plugin_windows_toggle(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    plugin_id: String,
+    win_id: String,
+) -> Result<PluginWindowSimpleResult, String> {
+    ensure_main(&webview)?;
+    let res = state.plugin_windows.toggle(&app, &plugin_id, &win_id);
+    state.tray.refresh(&app);
+    Ok(res)
+}
+
+#[tauri::command]
+fn plugin_windows_list(
+    webview: Webview,
+    state: State<'_, AppState>,
+    plugin_id: String,
+) -> Result<PluginWindowSimpleResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.plugin_windows.list(&plugin_id))
+}
+
+#[tauri::command]
+fn plugin_windows_send_command(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    plugin_id: String,
+    win_id: String,
+    command: String,
+    payload: Option<serde_json::Value>,
+) -> Result<PluginWindowSimpleResult, String> {
+    ensure_main(&webview)?;
+    Ok(state
+        .plugin_windows
+        .send_command(&app, &plugin_id, &win_id, &command, payload))
+}
+
+#[tauri::command]
+fn plugin_windows_prefers_reduced_motion(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    ensure_main(&webview)?;
+    Ok(state.plugin_windows.prefers_reduced_motion())
+}
+
+// ── 插件悬浮窗口（窗口页内原语，仅限 plugin-win-* 调用） ──
+
+#[tauri::command]
+fn plugin_window_show(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    ensure_plugin_window(&window)?;
+    let ok = state
+        .plugin_windows
+        .self_set_visible(&app, window.label(), true);
+    state.tray.refresh(&app);
+    Ok(ok)
+}
+
+#[tauri::command]
+fn plugin_window_hide(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    ensure_plugin_window(&window)?;
+    let ok = state
+        .plugin_windows
+        .self_set_visible(&app, window.label(), false);
+    state.tray.refresh(&app);
+    Ok(ok)
+}
+
+#[tauri::command]
+fn plugin_window_toggle(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    ensure_plugin_window(&window)?;
+    let ok = state.plugin_windows.self_toggle(&app, window.label());
+    state.tray.refresh(&app);
+    Ok(ok)
+}
+
+#[tauri::command]
+fn plugin_window_is_visible(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    ensure_plugin_window(&window)?;
+    Ok(state.plugin_windows.self_is_visible(window.label()))
+}
+
+#[tauri::command]
+fn plugin_window_set_click_through(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    ignore: bool,
+) -> Result<bool, String> {
+    ensure_plugin_window(&window)?;
+    Ok(state.plugin_windows.self_set_click_through(&window, ignore))
+}
+
+#[tauri::command]
+fn plugin_window_set_position(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    x: f64,
+    y: f64,
+) -> Result<WindowBounds, String> {
+    ensure_plugin_window(&window)?;
+    Ok(state.plugin_windows.self_set_position(&app, &window, x, y))
+}
+
+#[tauri::command]
+fn plugin_window_get_bounds(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<WindowBounds, String> {
+    ensure_plugin_window(&window)?;
+    Ok(state.plugin_windows.self_get_bounds(&window))
+}
+
+#[tauri::command]
+fn plugin_window_begin_drag(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    ensure_plugin_window(&window)?;
+    Ok(state.plugin_windows.self_begin_drag(&window))
+}
+
+#[tauri::command]
+fn plugin_window_end_drag(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<WindowBounds, String> {
+    ensure_plugin_window(&window)?;
+    Ok(state.plugin_windows.self_end_drag(&app, &window))
+}
+
+#[tauri::command]
+async fn plugin_window_animate_to(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    target: AnimateToTarget,
+    options: Option<AnimateToOptions>,
+) -> Result<WindowBounds, String> {
+    ensure_plugin_window(&window)?;
+    Ok(state
+        .plugin_windows
+        .self_animate_to(app, window, target, options)
+        .await)
+}
+
+#[tauri::command]
+fn plugin_window_cursor_subscribe(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    interval_ms: Option<u64>,
+) -> Result<bool, String> {
+    ensure_plugin_window(&window)?;
+    Ok(state
+        .plugin_windows
+        .self_cursor_subscribe(&app, window.label(), interval_ms))
+}
+
+#[tauri::command]
+fn plugin_window_cursor_unsubscribe(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    ensure_plugin_window(&window)?;
+    Ok(state.plugin_windows.self_cursor_unsubscribe(window.label()))
+}
+
+#[tauri::command]
+fn plugin_window_open_context_menu(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    items: Vec<ContextMenuItemInput>,
+) -> Result<bool, String> {
+    ensure_plugin_window(&window)?;
+    Ok(state
+        .plugin_windows
+        .self_open_context_menu(&app, &window, items))
+}
+
+#[tauri::command]
+fn plugin_window_prefers_reduced_motion(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    ensure_plugin_window(&window)?;
+    Ok(state.plugin_windows.prefers_reduced_motion())
+}
+
+// ── 插件 MCP 网关与 Design 画布 MCP 桥 ──
+
+#[tauri::command]
+async fn plugin_mcp_sync(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    plugin_id: String,
+    tools: Vec<McpToolDefinition>,
+) -> Result<PluginMcpSyncResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.plugin_mcp.sync(app, plugin_id, tools).await)
+}
+
+#[tauri::command]
+fn plugin_mcp_respond(
+    webview: Webview,
+    state: State<'_, AppState>,
+    payload: PluginMcpRespondPayload,
+) -> Result<(), String> {
+    ensure_main(&webview)?;
+    state.plugin_mcp.respond(payload);
+    Ok(())
+}
+
+#[tauri::command]
+fn design_mcp_respond(
+    webview: Webview,
+    state: State<'_, AppState>,
+    payload: DesignMcpRespondPayload,
+) -> Result<(), String> {
+    ensure_main(&webview)?;
+    state.design_mcp.respond(payload);
+    Ok(())
+}
+
+// ── 内置多标签网页视图（project-page） ──
+
+#[tauri::command]
+async fn project_page_command(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: ProjectPageCommandRequest,
+) -> Result<ProjectPageIpcResult<serde_json::Value>, String> {
+    ensure_main(&webview)?;
+    Ok(state.project_page.handle_command(&app, request).await)
+}
+
+#[tauri::command]
+async fn project_page_layout(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: ProjectPageLayoutRequest,
+) -> Result<ProjectPageIpcResult<serde_json::Value>, String> {
+    ensure_main(&webview)?;
+    Ok(state.project_page.update_layout(&app, request))
+}
+
+#[tauri::command]
+fn project_page_set_labels(
+    webview: Webview,
+    state: State<'_, AppState>,
+    labels: ProjectPageMenuLabels,
+) -> Result<ProjectPageIpcResult<serde_json::Value>, String> {
+    ensure_main(&webview)?;
+    Ok(state.project_page.set_labels(labels))
+}
+
+#[tauri::command]
+fn project_page_update_agent_hud(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: project_page::ProjectPageAgentHudRequest,
+) -> Result<ProjectPageIpcResult<serde_json::Value>, String> {
+    ensure_main(&webview)?;
+    Ok(state.project_page.update_agent_hud(&app, request))
+}
+
+// ── 内置浏览器 MCP 服务 ──
+
+#[tauri::command]
+fn browser_mcp_get_status(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<ProjectPageIpcResult<LoopbackMcpStatus>, String> {
+    ensure_main(&webview)?;
+    Ok(match state.browser_mcp.get() {
+        Some(mgr) => ProjectPageIpcResult::ok(mgr.get_status()),
+        None => ProjectPageIpcResult::ok(LoopbackMcpStatus {
+            running: false,
+            port: 0,
+            url: String::new(),
+            token: String::new(),
+        }),
+    })
+}
+
+#[tauri::command]
+async fn browser_mcp_start(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<ProjectPageIpcResult<LoopbackMcpStatus>, String> {
+    ensure_main(&webview)?;
+    let Some(mgr) = state.browser_mcp.get().cloned() else {
+        return Ok(ProjectPageIpcResult::err("内置浏览器 MCP 服务尚未初始化"));
+    };
+    match mgr.start().await {
+        Ok(status) => Ok(ProjectPageIpcResult::ok(status)),
+        Err(err) => Ok(ProjectPageIpcResult::err(err)),
+    }
+}
+
+#[tauri::command]
+fn browser_mcp_stop(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<ProjectPageIpcResult<LoopbackMcpStatus>, String> {
+    ensure_main(&webview)?;
+    Ok(match state.browser_mcp.get() {
+        Some(mgr) => ProjectPageIpcResult::ok(mgr.stop()),
+        None => ProjectPageIpcResult::ok(LoopbackMcpStatus {
+            running: false,
+            port: 0,
+            url: String::new(),
+            token: String::new(),
+        }),
+    })
+}
+
+#[tauri::command]
+fn updater_get_state(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<UpdateLookupResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.updater.get_state())
+}
+
+#[tauri::command]
+async fn updater_check(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<UpdateActionResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.updater.check(true).await)
+}
+
+#[tauri::command]
+async fn updater_download(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<UpdateActionResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.updater.download().await)
+}
+
+#[tauri::command]
+fn updater_install(
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<UpdateActionResult, String> {
+    ensure_main(&webview)?;
+    Ok(state.updater.install())
+}
+
+#[tauri::command]
+fn updater_open_log(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    ensure_main(&webview)?;
+    Ok(state.updater.open_log(&app))
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let user_data_dir = user_data::resolve_user_data_dir();
+    let bootstrap_code_path = user_data::resolve_local_bootstrap_code_path();
+    let default_origin = backend::default_backend_origin();
+
+    let backend_manager = Arc::new(BackendManager::new());
+    let remote_identity = Arc::new(RemoteIdentity::new(
+        user_data_dir.join("remote-identity"),
+        bootstrap_code_path,
+    ));
+    let host_identity = Arc::new(HostIdentity::new());
+    let file_preview = Arc::new(FilePreviewManager::new(
+        Arc::clone(&host_identity),
+        Arc::clone(&remote_identity),
+    ));
+    let notifications = Arc::new(NotificationManager::new());
+    let host_fs = Arc::new(PluginHostFs::new(user_data_dir.clone()));
+
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(PathBuf::from));
+    let builtin_source_root = protocols::resolve_builtin_plugins_source_root(exe_dir.as_deref());
+    let builtin_plugins_root = plugins_manager::prepare_builtin_plugins_root(
+        &user_data_dir,
+        builtin_source_root.as_deref(),
+    );
+    let plugins = Arc::new(PluginsManager::new(
+        user_data_dir.clone(),
+        builtin_plugins_root.clone(),
+    ));
+    let shortcuts = Arc::new(PluginShortcutsManager::new());
+    let runtime = Arc::new(PluginRuntimeManager::new());
+    let plugin_windows = Arc::new(PluginWindowsManager::new(user_data_dir.clone()));
+    let tray = Arc::new(TrayManager::new(Arc::clone(&plugin_windows)));
+    let plugin_mcp = Arc::new(PluginMcpGateway::new());
+    let design_mcp = Arc::new(DesignMcpBridge::new());
+    let project_page = Arc::new(ProjectPageManager::new());
+    let browser_mcp: Arc<OnceLock<Arc<BrowserMcpManager>>> = Arc::new(OnceLock::new());
+    let updater = Arc::new(UpdaterManager::new(user_data_dir.clone()));
+
+    let protocol_ctx = Arc::new(ProtocolContext {
+        user_data_dir: user_data_dir.clone(),
+        builtin_plugins_root,
+        host_fs: Arc::clone(&host_fs),
+    });
+    let plugin_ctx = Arc::clone(&protocol_ctx);
+    let media_ctx = Arc::clone(&protocol_ctx);
+
+    let state = AppState {
+        user_data_dir: user_data_dir.clone(),
+        backend: Arc::clone(&backend_manager),
+        remote_identity,
+        host_identity,
+        file_preview,
+        notifications,
+        host_fs,
+        plugins,
+        shortcuts,
+        runtime,
+        plugin_windows,
+        tray,
+        plugin_mcp,
+        design_mcp,
+        project_page,
+        browser_mcp,
+        updater,
+    };
+
+    let app = tauri::Builder::default()
+        .register_uri_scheme_protocol("lx-plugin", move |_ctx, request| {
+            protocols::handle_lx_plugin(&plugin_ctx, &request)
+        })
+        .register_asynchronous_uri_scheme_protocol("lx-media", move |_ctx, request, responder| {
+            let ctx = Arc::clone(&media_ctx);
+            tauri::async_runtime::spawn_blocking(move || {
+                let response = protocols::handle_lx_media(&ctx, &request);
+                responder.respond(response);
+            });
+        })
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(win) = app.get_window("main") {
+                let _ = win.unminimize();
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(state)
+        .on_menu_event(|app, event| {
+            let state = app.state::<AppState>();
+            let id = event.id().as_ref();
+            state.plugin_windows.handle_context_menu_event(app, id);
+            state.project_page.handle_context_menu_event(app, id);
+        })
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                match event {
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                    tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, position }) => {
+                        let str_paths: Vec<String> = paths
+                            .iter()
+                            .map(|p| p.to_string_lossy().to_string())
+                            .collect();
+                        let _ = window.app_handle().emit_to(
+                            "main",
+                            "file-drop",
+                            serde_json::json!({
+                                "paths": str_paths,
+                                "position": { "x": position.x, "y": position.y },
+                            }),
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        })
+        .setup(move |app| {
+            if let Some(main_win) = app.get_webview_window("main") {
+                let script = format!(
+                    "window.__LINGXI_DEFAULT_ORIGIN__ = {};",
+                    serde_json::to_string(&default_origin).unwrap_or_else(|_| "\"\"".to_string())
+                );
+                let _ = main_win.eval(&script);
+            }
+
+            let app_state = app.state::<AppState>();
+            let bm = Arc::new(BrowserMcpManager::new(
+                app.handle().clone(),
+                Arc::clone(&app_state.project_page),
+                Arc::clone(&app_state.design_mcp),
+            ));
+            let _ = app_state.browser_mcp.set(bm);
+
+            if let Err(err) = app_state.tray.setup(app.handle(), |handle| {
+                handle.state::<AppState>().shutdown(handle);
+                handle.exit(0);
+            }) {
+                let msg = format!("系统托盘初始化失败：{err}");
+                path_safety::host_log(&app_state.user_data_dir, "ERROR", "tray", &msg);
+                let _ = app.handle().emit_to("main", "host:warning", serde_json::json!({ "scope": "tray", "message": msg }));
+            }
+
+            let resources_dir = app.path().resource_dir().ok();
+            let backend_handle = Arc::clone(&app_state.backend);
+            let data_dir = app_state.user_data_dir.clone();
+            tauri::async_runtime::spawn(async move {
+                backend_handle.start_if_needed(resources_dir, data_dir).await;
+            });
+
+            app_state.updater.start(app.handle().clone(), |handle| {
+                handle.state::<AppState>().shutdown(handle);
+            });
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            window_set_titlebar_theme,
+            app_quit,
+            app_relaunch,
+            app_reload,
+            remote_auth_token,
+            remote_auth_renew,
+            remote_backends,
+            remote_bootstrap,
+            remote_backends_remove,
+            host_identity_is_local_backend,
+            dialog_select_directory,
+            memory_open_dir,
+            file_preview_read,
+            file_preview_unwatch,
+            file_preview_open,
+            file_preview_reveal,
+            file_preview_list_dir,
+            file_preview_search,
+            file_preview_read_attachment,
+            file_preview_read_image,
+            file_preview_open_session_attachment,
+            file_preview_materialize_session_attachment,
+            design_doc_write,
+            background_pick,
+            background_load,
+            background_clear,
+            image_copy,
+            image_save,
+            edit_command,
+            notify_show,
+            notification_set_hover,
+            notification_activate,
+            notification_dismiss,
+            host_fs_pick_directory,
+            host_fs_list_grants,
+            host_fs_read_dir,
+            host_fs_read_text,
+            host_fs_read_subdir_text_batch,
+            host_fs_import_file,
+            host_fs_list_data_files,
+            host_fs_delete_data_file,
+            plugins_list,
+            plugins_inspect,
+            plugins_read_entry,
+            plugins_read_asset,
+            plugins_install_from_dir,
+            plugins_pick_zip,
+            plugins_install_from_zip,
+            plugins_refresh,
+            plugins_uninstall,
+            plugins_open_dir,
+            plugin_shortcuts_sync,
+            plugins_runtime_start,
+            plugins_runtime_stop,
+            plugins_runtime_call,
+            plugins_runtime_status,
+            plugins_runtime_stop_all,
+            plugin_windows_register_plugin,
+            plugin_windows_unregister_plugin,
+            plugin_windows_open,
+            plugin_windows_close,
+            plugin_windows_close_all,
+            plugin_windows_show,
+            plugin_windows_hide,
+            plugin_windows_toggle,
+            plugin_windows_list,
+            plugin_windows_send_command,
+            plugin_windows_prefers_reduced_motion,
+            plugin_window_show,
+            plugin_window_hide,
+            plugin_window_toggle,
+            plugin_window_is_visible,
+            plugin_window_set_click_through,
+            plugin_window_set_position,
+            plugin_window_get_bounds,
+            plugin_window_begin_drag,
+            plugin_window_end_drag,
+            plugin_window_animate_to,
+            plugin_window_cursor_subscribe,
+            plugin_window_cursor_unsubscribe,
+            plugin_window_open_context_menu,
+            plugin_window_prefers_reduced_motion,
+            plugin_mcp_sync,
+            plugin_mcp_respond,
+            design_mcp_respond,
+            project_page_command,
+            project_page_layout,
+            project_page_set_labels,
+            project_page_update_agent_hud,
+            browser_mcp_get_status,
+            browser_mcp_start,
+            browser_mcp_stop,
+            updater_get_state,
+            updater_check,
+            updater_download,
+            updater_install,
+            updater_open_log,
+        ])
+        .build(tauri::generate_context!())
+        .expect("构建 LingXi Tauri 应用失败");
+
+    app.run(move |app_handle, event| {
+        if let RunEvent::Exit = event {
+            app_handle.state::<AppState>().shutdown(app_handle);
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_label_guards_isolate_main_notification_and_plugin_windows() {
+        assert!(is_main_label("main"));
+        assert!(!is_main_label(""));
+        assert!(!is_main_label("main-2"));
+        assert!(!is_main_label("plugin-win-demo-widget"));
+        assert!(!is_main_label("notification-1"));
+        assert!(!is_main_label("project-page-0"));
+
+        assert!(is_notification_label("notification-1"));
+        assert!(is_notification_label("notification-abc"));
+        assert!(!is_notification_label("main"));
+        assert!(!is_notification_label("plugin-win-1"));
+
+        assert!(is_plugin_window_label("plugin-win-demo-widget"));
+        assert!(is_plugin_window_label("plugin-win-0"));
+        assert!(!is_plugin_window_label("main"));
+        assert!(!is_plugin_window_label("notification-1"));
+        assert!(!is_plugin_window_label("project-page-1"));
+    }
+}

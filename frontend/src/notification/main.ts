@@ -11,6 +11,9 @@
 import '../theme/tokens.css';
 import './notification.css';
 import {normalizeSoundId, playNotificationSound} from './sound';
+import {installTauriNotificationBridge} from '../utils/tauriBridge';
+
+installTauriNotificationBridge();
 
 /** 通知类别：决定图标与配色。 */
 type NotifyKind = 'completed' | 'failed' | 'cancelled' | 'suspended';

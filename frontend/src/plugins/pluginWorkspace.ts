@@ -11,7 +11,7 @@ import type {Disposable, PluginWorkspaceApi, WorkspaceFileWatchResult} from './t
  *
  * <p>只装配给受信（内置）插件：写盘与监听扩大的是宿主能力面，不该对用户随意安装的插件一视同仁。</p>
  */
-export function buildPluginWorkspaceApi(): PluginWorkspaceApi {
+export function buildPluginWorkspaceApi(track?: (fn: Disposable) => Disposable): PluginWorkspaceApi {
   const handlers = new Map<string, () => void>();
   let unsubscribe: Disposable | undefined;
   const baseUrl = (): string => resolveBackendOrigin();
@@ -80,17 +80,23 @@ export function buildPluginWorkspaceApi(): PluginWorkspaceApi {
       };
 
       const content = await read();
+      const rawDispose: Disposable = () => {
+        if (disposed) return;
+        disposed = true;
+        handlers.delete(watchId);
+        if (watchId) {
+          void api.unwatchFile?.(watchId)?.catch(err => {
+            console.error(`[pluginWorkspace] 取消文件监听失败: watchId=${watchId}`, err);
+          });
+        }
+        watchId = '';
+        releaseWhenIdle();
+      };
+      const dispose = track ? track(rawDispose) : rawDispose;
       return {
         content,
         path: request.path,
-        dispose: () => {
-          if (disposed) return;
-          disposed = true;
-          handlers.delete(watchId);
-          if (watchId) void api.unwatchFile?.(watchId);
-          watchId = '';
-          releaseWhenIdle();
-        },
+        dispose,
       };
     },
   };

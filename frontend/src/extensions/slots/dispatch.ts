@@ -82,7 +82,7 @@ export function resolveKeyedEntry(
   return entries.find(entry => !entry.abdicated && entry.entryKey === entryKey);
 }
 
-/** 解析 `chain` 槽位：按 `priority` 升序执行纯选择器，首个非 null/undefined 胜出。 */
+/** 解析 `chain` 槽位：按 `priority` 降序（越大越先）执行纯选择器，首个非 null/undefined 胜出。 */
 export function resolveChainMatch<Owner extends object>(
   entries: readonly StoredSlotEntry[],
   owner: Owner,
@@ -90,7 +90,7 @@ export function resolveChainMatch<Owner extends object>(
 ): ChainMatchResult | undefined {
   const ordered = [...entries]
     .filter(entry => !entry.abdicated)
-    .sort((a, b) => a.priority - b.priority || a.seq - b.seq);
+    .sort((a, b) => b.priority - a.priority || a.seq - b.seq);
 
   for (const entry of ordered) {
     if (!entry.select) continue;

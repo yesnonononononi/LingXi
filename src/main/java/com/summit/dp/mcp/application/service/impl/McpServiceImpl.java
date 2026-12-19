@@ -83,6 +83,8 @@ public class McpServiceImpl implements McpService {
 
     @Override
     public Result<Void> add(McpCommand command) {
+        throwIf(command != null && Mcp.SOURCE_HOST.equalsIgnoreCase(command.getSource()),
+                "宿主托管 MCP 服务请通过专用注册入口登记");
         String error = validator.validateForCreate(command);
         throwIf(error != null, error);
 
@@ -108,6 +110,8 @@ public class McpServiceImpl implements McpService {
 
         Mcp model = repository.findById(command.getId())
                 .orElseThrow(ClientException::new);
+        throwIf(Mcp.SOURCE_HOST.equals(model.resolveSource()),
+                "宿主托管 MCP 服务不允许通过通用接口修改");
 
         try {
             applyChanges(command, model);
@@ -125,7 +129,66 @@ public class McpServiceImpl implements McpService {
     @Override
     public Result<Void> delById(Long id) {
         throwIf(id == null, "MCP 配置标识不能为空");
-        repository.findById(id).ifPresent(repository::delete);
+        Mcp existing = repository.findById(id).orElse(null);
+        if (existing != null) {
+            throwIf(Mcp.SOURCE_HOST.equals(existing.resolveSource()),
+                    "宿主托管 MCP 服务不允许通过通用接口删除");
+            repository.delete(existing);
+        }
+        connections.remove(id);
+        return Result.success();
+    }
+
+    @Override
+    public Result<McpVO> registerHost(McpCommand command) {
+        throwIf(command == null || command.getName() == null || command.getName().isBlank(),
+                "宿主 MCP 服务名称不能为空");
+        command.setSource(Mcp.SOURCE_HOST);
+        String trimmedName = command.getName().trim();
+        Mcp existing = repository.findByName(trimmedName).orElse(null);
+        if (existing != null) {
+            throwIf(!Mcp.SOURCE_HOST.equals(existing.resolveSource()),
+                    "服务名已被非宿主 MCP 配置占用：" + trimmedName);
+            command.setId(existing.getId());
+            String error = validator.validateForUpdate(command);
+            throwIf(error != null, error);
+            try {
+                applyChanges(command, existing);
+                existing.requireCoherent();
+            } catch (IllegalArgumentException e) {
+                log.warn("更新宿主 MCP 被领域规则拒绝: error={}", e.getMessage());
+                throw new ClientException(e.getMessage());
+            }
+            repository.updateById(existing);
+            connections.register(existing.getId());
+            return Result.success(toVO(existing));
+        }
+
+        command.setId(null);
+        String error = validator.validateForCreate(command);
+        throwIf(error != null, error);
+        Mcp model;
+        try {
+            model = toModel(command, Instant.now());
+            model.requireCoherent();
+            repository.save(model);
+        } catch (IllegalArgumentException e) {
+            log.warn("注册宿主 MCP 被领域规则拒绝: error={}", e.getMessage());
+            throw new ClientException(e.getMessage());
+        }
+        connections.register(model.getId());
+        return Result.success(toVO(model));
+    }
+
+    @Override
+    public Result<Void> unregisterHost(Long id) {
+        throwIf(id == null, "MCP 配置标识不能为空");
+        Mcp existing = repository.findById(id).orElse(null);
+        if (existing != null) {
+            throwIf(!Mcp.SOURCE_HOST.equals(existing.resolveSource()),
+                    "非宿主托管 MCP 服务不能通过宿主接口删除");
+            repository.delete(existing);
+        }
         connections.remove(id);
         return Result.success();
     }

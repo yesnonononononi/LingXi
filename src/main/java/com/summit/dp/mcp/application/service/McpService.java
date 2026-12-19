@@ -32,6 +32,12 @@ public interface McpService {
 
     Result<Void> delById(Long id);
 
+    /** 桌面宿主专用幂等注册/刷新（强制 `SOURCE_HOST`）。 */
+    Result<McpVO> registerHost(McpCommand command);
+
+    /** 桌面宿主专用注销（仅允许删除 `SOURCE_HOST` 记录）。 */
+    Result<Void> unregisterHost(Long id);
+
     Result<List<McpVO>> queryIn(Collection<Long> ids);
 
     /** 强制重建已保存服务的共享连接，返回重建后的状态。 */

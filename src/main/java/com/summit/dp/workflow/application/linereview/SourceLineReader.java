@@ -17,7 +17,7 @@ import java.util.List;
 /**
  * 把「工作目录 + 路径」解析成真实文件，并读出它的文本行。
  *
- * <p>路径口径与 Electron 侧预览器同源（{@code frontend/electron/file-preview.cjs} 的
+ * <p>路径口径与桌面端预览器同源（{@code frontend/src-tauri/src/file_preview.rs} 的
  * {@code resolvePreviewFile}）：绝对路径整机只读放行，相对路径锚定会话工作目录，
  * 解析后再比对一次真实路径 —— 少了最后一次比对，一个指向工作区外的符号链接就能把
  * 整机任意文件塞进模型上下文。</p>

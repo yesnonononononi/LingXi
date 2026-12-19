@@ -44,7 +44,7 @@ export const RESIDUE_PATTERN = /(?:^|[^A-Za-z])(?:pet|Pet|PET)(?:$|[^A-Za-z]|[A-
 export const CN_RESIDUE_PATTERN = /桌宠/;
 
 const SOURCE_EXTENSIONS = new Set([
-  '.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.vue', '.json', '.yml', '.yaml', '.css', '.html',
+  '.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.vue', '.rs', '.json', '.yml', '.yaml', '.css', '.html',
 ]);
 
 function stripComments(text, ext) {
@@ -89,6 +89,18 @@ export function runResidueCheck(options = {}) {
   const repoRoot = path.resolve(options.repoRoot ?? REPO_ROOT);
   const problems = [];
 
+  const requiredDirs = [
+    path.join(frontendRoot, 'src'),
+    path.join(frontendRoot, 'scripts'),
+    path.join(frontendRoot, 'tests'),
+    path.join(frontendRoot, 'src-tauri', 'src'),
+  ];
+  for (const dir of requiredDirs) {
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+      problems.push(`门禁扫描目标目录缺失：${path.relative(repoRoot, dir).split(path.sep).join('/')}`);
+    }
+  }
+
   const rootConfigFiles = [
     path.join(repoRoot, '.gitignore'),
     path.join(repoRoot, '.gitattributes'),
@@ -100,7 +112,9 @@ export function runResidueCheck(options = {}) {
     .map((name) => path.join(frontendRoot, name));
 
   const scanTargets = [
-    ...collectFiles(path.join(frontendRoot, 'electron')),
+    ...collectFiles(path.join(frontendRoot, 'src-tauri', 'src')),
+    ...collectFiles(path.join(frontendRoot, 'src-tauri', 'capabilities')),
+    path.join(frontendRoot, 'src-tauri', 'tauri.conf.json'),
     ...collectFiles(path.join(frontendRoot, 'src')),
     ...collectFiles(path.join(frontendRoot, 'scripts')),
     ...collectFiles(path.join(frontendRoot, 'tests')),

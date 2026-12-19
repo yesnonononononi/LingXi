@@ -6,27 +6,15 @@
  * 若入口未导出 `activateWindow`，直接抛错并保持空白，不做静默降级。</p>
  */
 
-interface PluginWindowStorage {
-  get<T>(key: string, fallback: T): T;
-  set(key: string, value: unknown): void;
-  remove(key: string): void;
-}
+import type {PluginStorage, PluginWindowContext} from '../plugins/types';
+import '../types/shellApi';
+import {
+  installDesktopProtocolRewriter,
+  installTauriPluginWindowBridge,
+  resolveDesktopProtocolUrl,
+} from '../utils/tauriBridge';
 
-interface PluginWindowBootstrapContext {
-  readonly pluginId: string;
-  readonly windowId: string;
-  readonly rootElement: HTMLElement;
-  readonly window: unknown;
-  readonly storage: PluginWindowStorage;
-  readonly system: {
-    prefersReducedMotion: () => Promise<boolean>;
-  };
-  readonly styles: {
-    add: (css: string, key?: string) => () => void;
-  };
-}
-
-function buildScopedStorage(pluginId: string): PluginWindowStorage {
+function buildScopedStorage(pluginId: string): PluginStorage {
   const prefix = `lx_plugin_data:${pluginId}:`;
   return {
     get<T>(key: string, fallback: T): T {
@@ -72,6 +60,8 @@ function buildWindowStyles(pluginId: string) {
 }
 
 async function bootstrapPluginWindow(): Promise<void> {
+  installDesktopProtocolRewriter();
+  installTauriPluginWindowBridge();
   const params = new URLSearchParams(window.location.search);
   const pluginId = (params.get('plugin') ?? '').trim();
   const windowId = (params.get('window') ?? '').trim();
@@ -81,10 +71,9 @@ async function bootstrapPluginWindow(): Promise<void> {
     throw new Error('插件窗口缺少必要的查询参数：plugin 与 window');
   }
 
-  const windowApi = (window as unknown as { pluginWindowAPI?: { prefersReducedMotion?: () => Promise<boolean> } })
-    .pluginWindowAPI;
+  const windowApi = window.pluginWindowAPI;
   if (!windowApi) {
-    throw new Error('缺少 window.pluginWindowAPI 预加载桥');
+    throw new Error('缺少 window.pluginWindowAPI 宿主桥接');
   }
 
   const rootElement = document.getElementById('app');
@@ -92,18 +81,18 @@ async function bootstrapPluginWindow(): Promise<void> {
     throw new Error('插件窗口容器缺少 #app 挂载节点');
   }
 
-  const entryUrl = `lx-plugin://${pluginId}/${entry}`;
+  const entryUrl = resolveDesktopProtocolUrl('lx-plugin', pluginId, entry);
   const cssCandidate = entry.replace(/\.m?js$/i, '.css');
   if (cssCandidate !== entry) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = `lx-plugin://${pluginId}/${cssCandidate}`;
+    link.href = resolveDesktopProtocolUrl('lx-plugin', pluginId, cssCandidate);
     document.head.appendChild(link);
   }
 
   const mod = (await import(/* @vite-ignore */ entryUrl)) as {
-    activateWindow?: (ctx: PluginWindowBootstrapContext) => unknown;
-    default?: { activateWindow?: (ctx: PluginWindowBootstrapContext) => unknown };
+    activateWindow?: (ctx: PluginWindowContext) => unknown;
+    default?: { activateWindow?: (ctx: PluginWindowContext) => unknown };
   };
   const activateWindow = mod.activateWindow ?? mod.default?.activateWindow;
   if (typeof activateWindow !== 'function') {

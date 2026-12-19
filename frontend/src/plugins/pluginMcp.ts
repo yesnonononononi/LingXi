@@ -23,7 +23,7 @@ const SYNC_RETRY_DELAYS_MS = [0, 1_500, 3_000];
 
 /** pluginId → (工具名 → 定义)；回答调用时按它查 handler。 */
 const registries = new Map<string, Map<string, PluginMcpTool>>();
-let bridgeInstalled = false;
+let bridgeUnlisten: Disposable | undefined;
 
 const queue = createSerialTaskQueue(error => {
   console.error('[pluginMcp] 插件工具同步失败', error);
@@ -58,13 +58,18 @@ async function respondToolCall(
   }
 }
 
-/** 订阅主进程下发的调用；只在第一次发布工具时装一次。 */
+/** 订阅主进程下发的调用；有活跃工具时挂载，全部卸载后释放。 */
 function ensureBridge(api: ElectronPluginMcpAPI): void {
-  if (bridgeInstalled) return;
-  bridgeInstalled = true;
-  api.onRequest(payload => {
+  if (bridgeUnlisten) return;
+  bridgeUnlisten = api.onRequest(payload => {
     void respondToolCall(api, payload);
   });
+}
+
+function releaseBridgeWhenIdle(): void {
+  if (registries.size > 0 || !bridgeUnlisten) return;
+  bridgeUnlisten();
+  bridgeUnlisten = undefined;
 }
 
 /** 按名字取后端记录；名字由主进程统一给（超长插件 id 会被压缩成稳定短名）。 */
@@ -163,7 +168,10 @@ export function buildPluginMcpApi(
         const current = registries.get(pluginId);
         if (!current) return;
         current.delete(tool.name);
-        if (current.size === 0) registries.delete(pluginId);
+        if (current.size === 0) {
+          registries.delete(pluginId);
+          releaseBridgeWhenIdle();
+        }
         scheduleSync();
       });
     },

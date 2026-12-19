@@ -108,6 +108,16 @@ export class McpAPI {
     return http.delete<any, Result<void>>(`/mcp/del/${id}`);
   }
 
+  /** 桌面宿主专用注册/刷新 (POST /mcp/host/register) */
+  static async registerHost(data: McpRequest): Promise<Result<McpVO>> {
+    return http.post<any, Result<McpVO>>('/mcp/host/register', passTuningThrough(data), { timeout: resolveConnectionTimeout(data) });
+  }
+
+  /** 桌面宿主专用注销 (DELETE /mcp/host/del/{id}) */
+  static async unregisterHost(id: number | string): Promise<Result<void>> {
+    return http.delete<any, Result<void>>(`/mcp/host/del/${id}`);
+  }
+
   /** 为已保存的服务发起 OAuth 授权 (POST /mcp/oauth/authorize/{id})，返回要打开的授权地址 */
   static async authorizeById(id: number | string): Promise<Result<string>> {
     return http.post<any, Result<string>>(`/mcp/oauth/authorize/${id}`, undefined);

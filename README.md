@@ -3,7 +3,7 @@
 **跑在你自己电脑上的桌面 Agent 工作台。** 一句话派活，模型在本机规划、调工具、改文件、跑验证，全过程留痕；
 会话、记忆、审计与数据库都不离开这台机器。
 
-`LingXi` 以 Electron 封装成桌面应用，内置 Spring Boot 后端与 H2 数据库。发布版关闭浏览器访问入口——
+`LingXi` 以 Tauri v2 封装成桌面应用，内置 Spring Boot 后端与 H2 数据库。发布版关闭浏览器访问入口——
 只有桌面壳能连上本地服务。没有多用户、没有云端，也没有运维替你扩磁盘。
 
 ## 与网页版 Chat 的差别
@@ -46,7 +46,7 @@
 **能力集成**
 
 - **MCP**：接入 stdio / HTTP 外部工具服务，支持 OAuth 授权。
-- **插件**：内置桌宠、终端、推理档位、设计原型等插件；按 manifest 注册，产物与宿主分离。
+- **插件**：内置终端、设计原型等随包插件，并支持按 manifest 安装第三方插件，产物与宿主分离。
 - **多模型**：支持多家提供商与按用途路由（含压缩专用模型）。
 
 **安全边界**
@@ -58,7 +58,7 @@
 
 | 层 | 选型 |
 | --- | --- |
-| 桌面壳 | Electron |
+| 桌面壳 | Tauri v2（Rust + WebView2） |
 | 前端 | Vue 3 + Vite + TypeScript |
 | 后端 | Spring Boot 3.5 / JDK 21 |
 | 持久化 | H2 + MyBatis-Plus |
@@ -68,7 +68,7 @@
 
 ```
 src/          后端（Spring Boot，端口 8088）
-frontend/     UI 与 Electron 主进程（Vite 5174，dev 代理到 8088）
+frontend/     UI 与 Tauri v2 桌面壳（frontend/src-tauri/，Vite 5174，dev 代理到 8088）
 plugins/      内置插件源码（含 _template 模板）
 docs/         核心机制说明文档
 scripts/      环境初始化与数据迁移脚本
@@ -93,7 +93,6 @@ npm run app:dev
 ```powershell
 cd frontend
 npm run app:build            # NSIS 安装包
-npm run app:build:portable   # 便携版
 ```
 
 ## 文档
@@ -108,9 +107,9 @@ npm run app:build:portable   # 便携版
 
 ## 版本与发布
 
-- 版本号以 `frontend/package.json` 为真源，标签形如 `v0.0.31`。
-- 发布由 `.github/workflows/release.yml` 手动触发，产出 NSIS 安装包与便携版；
-  客户端通过 `electron-updater` 检查更新，支持强制更新与最低可运行版本。
+- 版本号以 `frontend/package.json` 为真源（`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 与 `src-tauri/src/updater.rs` 由 `npm run check:version` 强制保持一致），标签形如 `v0.0.34`。
+- 发布由 `.github/workflows/release.yml` 手动触发，产出 NSIS 安装包；
+  客户端通过宿主 `updater.rs` 读取 GitHub Release 的 `latest.yml` 检查更新，支持 Ed25519 验签、强制更新与最低可运行版本。
 
 ## 许可证
 

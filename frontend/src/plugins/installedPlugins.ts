@@ -3,6 +3,7 @@ import {ref} from 'vue';
 import {clearPluginCanvasImage, setPluginCanvasImage} from '../composables/useBackgroundPreference';
 import {freezeHostComponents} from './hostComponents';
 import {t} from '../i18n';
+import {resolveDesktopProtocolUrl} from '../utils/tauriBridge';
 
 import type {ElectronPluginsAPI, InstalledPluginManifest, PluginPackagePreview} from '../utils/platform';
 import {
@@ -107,13 +108,13 @@ function rewriteStyleUrls(css: string, pluginId: string, stylesPath: string | nu
     const joined = target.startsWith('/') ? target.slice(1) : `${baseDir}${target}`;
     const resolved = normalizeRelativePath(joined);
     if (!resolved) return match;
-    return `url("lx-plugin://${pluginId}/${resolved}")`;
+    return `url("${resolveDesktopProtocolUrl('lx-plugin', pluginId, resolved)}")`;
   });
 }
 
 async function importPluginModuleFromScheme(id: string, main: string): Promise<PluginModule> {
   const relative = main.replace(/^\.?\//, '');
-  const url = `lx-plugin://${id}/${relative}`;
+  const url = resolveDesktopProtocolUrl('lx-plugin', id, relative);
   return (await import(/* @vite-ignore */ url)) as PluginModule;
 }
 
@@ -221,7 +222,9 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
             throw new Error(regRes.error ?? `注册插件 ${manifest.name} 的窗口/托盘贡献失败`);
           }
           cleanup.push(() => {
-            void api.windows?.unregisterPlugin(manifest.id);
+            void api.windows?.unregisterPlugin(manifest.id)?.catch(err => {
+              console.error(`[installedPlugins] 注销插件 ${manifest.id} 窗口贡献失败:`, err);
+            });
           });
         }
 

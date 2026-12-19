@@ -2,11 +2,11 @@
 
 本文是**前端插件**的作者文档，也是全仓唯一的插件指南：怎么把一份插件写成宿主能加载、样式不外溢、能被门禁守住的样子。
 放在 `plugins/` 下而不是 `docs/` 下，是因为它随插件源码一起走版本、并与 `plugins/_template/` 就近，
-插件机制改动时能一并同步；打包时它还会被复制成客户端内的 `docs/plugins-guide.md` 分发给用户。
+插件机制改动时能一并同步；打包时它还会被复制成客户端内的 `resources/docs/plugins-guide.md` 分发给用户。
 
 四条读前须知：
 
-- **不支持后端插件**：`manifest.backend` 只要不是 `null`，安装期直接抛「本版本暂不支持后端插件」。插件的一切能力都在渲染进程与 node 运行时里。
+- **不支持后端插件**：`manifest.backend` 只要不是 `null`，安装期直接抛「本版本暂不支持后端插件」。插件的一切能力都在渲染进程与宿主受控运行时里。
 - **最小骨架**：`plugins/_template/`（`manifest.json` + `src/index.ts` + `css-modules.d.ts` + `*.module.css`），先抄它，再回来看本文。
 - **先确认你手里有没有宿主源码**：仓库内能构建、过 C-1…C-8 门禁、跑插件单测；只有安装包时只能手写单文件
   （§1 兼容路线），没有产物门禁。两种环境的边界与替代做法在 §14.1，别把仓库内的命令当成这里的承诺。
@@ -67,15 +67,14 @@ plugins/<id>/
 - `frontend.styles` 可以省略（没有样式时）。声明了就必须是 `dist/index.css`。
 - `contributes` 里的声明式贡献（`themes` / `canvasImage` / `commands` / `keybindings`）与运行时 `ctx.*` 二选一，别两边重复注册。
   设置页 Tab **不在** `contributes` 里，只能走运行时的 `ctx.registerSettingsTab`。
-- `runtime.node`（可选）：插件自己的 node 入口，相对插件目录。声明了宿主才会在 `utilityProcess` 里起进程
-  （见 §12），并且**必须在 `permissions` 里声明 `native`**，否则安装后调 `ctx.runtime.*` 一律报错。
+- `runtime.node`（可选）：Tauri v2 宿主当前**仅对内置终端插件（`lingxi-terminal`）提供原生 PTY 运行时**（见 §12），不提供通用第三方 node 子进程；第三方插件声明 `runtime.node` 会在宿主体检阶段直接报 `RUNTIME_UNSUPPORTED` 并拒绝启动。
 - `dependencies`（可选）：插件自带的运行时依赖，实际文件要装在 `deps/node_modules/` 下，宿主只校验声明与版本，
   不替你装；配合 `frontend.module = "package"` 使用（单文件形态声明依赖会被判非法）。**原生模块（node-pty 这类）只能走这条路**。
 - **纯 JS 依赖反过来别塞进宿主 `dependencies`**：插件在源码里 `import 'moveable'` 时，构建期从宿主 `node_modules`
   取源码并内联进单文件产物，所以这类依赖写进插件自己的 `package.json` 的 `devDependencies`，宿主只需在
-  `devDependencies` 里装一份供构建解析 —— 写进宿主 `dependencies` 会被 electron-builder 打进安装包，
-  等于给用户多送一份已经内联过的包。
-- `permissions`：`native` 是**硬门槛**（含原生模块或 node 运行时的插件必须声明，安装时要用户确认）；
+  `devDependencies` 里装一份供构建解析 —— 写进宿主 `dependencies` 会污染宿主运行时依赖清单，
+  等于把已经内联过的包重复塞进宿主依赖。
+- `permissions`：`native` 是**硬门槛**（含原生模块或受控运行时的插件必须声明，安装时要用户确认）；
   `storage` / `slots` / `settings` 只是给安装对话框看的声明，不产生额外放行。表外的名字直接判非法。
 - `builtin`（可选，默认 `false`）：声明为随应用分发的内置插件。只有它决定设置页是否把插件放进
   「内置插件」Tab，也决定 `plugins:pack` 是否把它打进 `plugins-dist/`。**仓库里 `plugins/` 下的目录
@@ -85,21 +84,21 @@ plugins/<id>/
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `schemaVersion` | ✅ | 只接受 `3`（显式 `allowV2` 时才兼容 2，别用） |
+| `schemaVersion` | ✅ | 只接受 `3`（非 3 一律拒绝，无旧版兼容开关） |
 | `id` | ✅ | 见上方正则；**必须等于安装目录名** |
 | `name` | ✅ | 设置页显示名 |
 | `version` | ✅ | 语义化版本字符串，参与覆盖安装判定 |
-| `description` | — | 设置页插件列表直接显示。**含 node 运行时或原生依赖的插件应在这里写清「以你的用户权限执行」**（见 §12） |
+| `description` | — | 设置页插件列表直接显示。**含原生运行时或本地进程能力的插件应在这里写清「以你的用户权限执行」**（见 §12） |
 | `author` / `publisher` | — | 列表里的归属信息，也参与搜索命中 |
 | `frontend.main` | — | 入口，相对插件目录；省略等于纯声明式插件（只有主题/命令也能用） |
 | `frontend.styles` | — | 只能是 `dist/index.css`；省略时不注入样式表 |
 | `frontend.module` | — | 设 `"package"` 才能保留相对 `import` 与 `deps`（见 §11） |
-| `runtime.node` | — | node 入口（相对路径），必须同时声明 `permissions: ["native"]` |
+| `runtime.node` | — | 运行时入口声明；Tauri v2 壳仅支持内置 `lingxi-terminal`（需同时声明 `permissions: ["native"]`），第三方声明直接报 `RUNTIME_UNSUPPORTED` |
 | `dependencies` | — | 运行时依赖声明，文件必须真实存在 `deps/node_modules/`，宿主只校验不安装 |
 | `permissions` | — | 见下 |
-| `contributes` | — | 七个合法键：`themes` / `settings.section` / `commands` / `canvasImage` / `keybindings` / `windows` / `tray`，表外键判非法 |
+| `contributes` | — | 七个合法键：`themes` / `settings.section` / `commands` / `canvasImage` / `keybindings` / `windows` / `tray`，表外键在 `plugins_manager.rs` 校验阶段直接判非法（注：`settings.section` 当前仅保留声明，宿主不消费） |
 | `builtin` | — | 随包分发身份（默认 `false`） |
-| `engine.electron` | — | Electron 版本要求字符串，当前仅解析不使用；**别指望它拦住跨版本 API** |
+| `engine.electron` | — | 历史兼容字段，Tauri 壳仅解析不消费；**别指望它拦住跨版本 API** |
 
 ### 2.2 权限矩阵
 
@@ -184,13 +183,13 @@ export function apply(ctx) {
 | 编号 | 约束 | 为什么 |
 | --- | --- | --- |
 | C-1 | 产物目录恰好是 `{index.js}` 或 `{index.js, index.css}`，且无 `import`/`import()`/`require()`/`export…from` | 宿主用 Blob/data URL 执行，外部引用解析不到 |
-| C-2 | JS ≤ 5MB、CSS ≤ 1MB | 与 `plugins-manager.cjs` 的读取上限一致 |
+| C-2 | JS ≤ 5MB、CSS ≤ 1MB | 与 `src-tauri/src/plugins_manager.rs` 的读取上限一致（`MAX_ENTRY_BYTES` 5MB、`MAX_STYLE_BYTES` 1MB） |
 | C-3 | CSS 只许 `lx-…-<hash>` 形态类名 | 裸类名说明 CSS Modules 没生效，会污染宿主 |
 | C-4 | CSS 不得**声明** `--lx-*` | 令牌真源归宿主；消费 `var(--lx-*)` 允许 |
 | C-5 | CSS 不得出现 `!important` | 禁止用层叠战争改宿主外观，改用槽位 |
 | C-6 | `url()` 只许 `data:` 或 `#fragment` | data URL 承载下相对路径必裂 |
 | C-7 | 产物首行源哈希 == `src/` 内容哈希 | 防「改了源码忘了 build」 |
-| C-8 | 插件构建期依赖（源码里 `import` 的纯 JS 包）不得同时出现在宿主 `dependencies` | 那类包已内联进产物，再进宿主 `dependencies` 会被 electron-builder 打进安装包，等于给用户多送一份重复的代码 |
+| C-8 | 插件构建期依赖（源码里 `import` 的纯 JS 包）不得同时出现在宿主 `dependencies` | 那类包已内联进产物，再进宿主 `dependencies` 会把重复依赖带入宿主运行时清单 |
 
 门禁**只读 `dist/`**，不读运行时行为：`ctx.styles.add(css)` 不带 `scoped: true` 时 `!important`、
 裸类名、全局选择器全部放行（§3.3）。也就是说「不外溢」靠的是构建期契约 + 自觉，不是沙箱。
@@ -238,8 +237,8 @@ export function apply(ctx) {
 | `globalThis.LingXi.hostFs` | 受控本地文件能力（需目录授权 grant） | |
 | `globalThis.LingXi.hostApiVersion` | 宿主兼容版本号，当前 `'3'`。**目前只是暴露，没有任何校验消费**：别指望它帮你挡不兼容 | |
 | `ctx.resolveAsset(rel)` | 取包内资源 data URL（内置插件没有目录，调用即报错） | |
-| `ctx.runtime.start/stop/request/on/onExit/status` | 插件自己的 node 进程（`utilityProcess`，**本机用户权限，不是沙箱**），见 §12 | 权限 `native` |
-| `ctx.workspace.writeDesignDocument` / `watchFile` | 工作区落盘（白名单：仅 `.lingxi/design/*.html`）与文件监听 | 受信 |
+| `ctx.runtime.start/stop/request/on/onExit/status` | 宿主受控原生运行时（Tauri v2 当前仅内置终端 `lingxi-terminal` 可用，**本机用户权限，不是沙箱**），见 §12 | 权限 `native` |
+| `ctx.workspace.writeDesignDocument` / `watchFile` | 工作区落盘（白名单：仅 `.lingxi/design/*.html`）与文件监听（停用自动退订） | 受信 |
 | `ctx.designCanvas.onRequest` / `respond` | 应答主进程 `design_get_state` / `design_resolve_comment` | 受信 |
 | `ctx.mcp.publish(tool)` | 向 Agent 发布工具（见 §5.4），宿主负责起服务、写后端记录、停用清理 | 权限 `mcp` |
 | `ctx.onDispose(fn)` | 登记额外清理函数（等价于把 fn 收进 activate 返回值） | |
@@ -257,10 +256,10 @@ export function apply(ctx) {
 
 ```ts
 const dispose = ctx.mcp.publish({
-  name: 'pet_wave',                       // 模型看到的名字是 mcp_lx-plugin-<插件id>_pet_wave（连字符保留）
-  description: '让桌宠挥手 3 秒',
+  name: 'demo_ping',                      // 模型看到的名字是 mcp_lx-plugin-<插件id>_demo_ping（连字符保留）
+  description: '向插件发送一次连通性探测',
   inputSchema: {type: 'object', properties: {times: {type: 'number'}}},
-  handler: async args => ({waved: args.times ?? 1}),
+  handler: async args => ({pong: args.times ?? 1}),
 });
 ```
 
@@ -543,13 +542,11 @@ const dispose = ctx.mcp.publish({
 
 1. **包体**：JS ≤ 5MB / CSS ≤ 1MB，单文件形态还不能外部 `import`。three.js / GSAP / Lottie 必须构建期内联；
    再重的引擎走包形态（§11.1）+ `wasm`/资源白名单。
-2. **功耗**：主窗口与插件窗口的 `backgroundThrottling` 都关着，常驻 WebGL/canvas 会吃满 GPU。
-   现有经验：**把关键帧编译成 CSS 段**（`plugins/desktop-pet/src/layers/motion-compiler.ts` 的做法），
-   比每帧 JS 便宜一个数量级；别在引导层再塞一个动画库。
+2. **功耗**：常驻 WebGL/canvas 动画在 WebView2 下仍会持续消耗 GPU。优先用 CSS 动画 / 关键帧替代每帧 JS 驱动，并避免在引导层额外塞入重型动画库。
 3. **降级**：`ctx.system.prefersReducedMotion()` 必须尊重，CSS 侧也要自己写
-   `@media (prefers-reduced-motion: reduce)` 分支（液态玻璃、思考强度刻度盘、桌宠都这么做了）。
+   `@media (prefers-reduced-motion: reduce)` 分支。
 
-> 主进程没有 `requestAnimationFrame`：别把渲染循环搬到主进程/`utilityProcess` 里，那里只能用定时器，功耗和抢占都更糟。
+> 宿主 Rust 侧没有 `requestAnimationFrame`：别把渲染循环搬到宿主进程里，窗口动效一律留在 WebView 渲染层并遵守减动效偏好。
 
 ---
 
@@ -557,10 +554,10 @@ const dispose = ctx.mcp.publish({
 
 ### 11.1 内置与包形态
 
-- 打包时 `npm run plugins:pack` 把清单声明 `"builtin": true` 的插件打成 `plugins-dist/<id>.zip`，
-  `extraResources` 只搬这些 zip 到 `resources/plugins/`；应用启动时解压到
-  `userData/plugins-builtin/<id>/`（按 zip 的 sha256 判重解），与用户安装的插件同构 ——
-  安装目录只读，而插件运行期要写自己的数据。
+- 打包时 `npm run plugins:pack` 把清单声明 `"builtin": true` 的插件打成 `plugins-dist/builtin/<id>.zip`，
+  `tauri.conf.json` 的 `bundle.resources` 只搬这些 zip 到 `resources/plugins/`；应用启动时由 `plugins_manager.rs` 解压到
+  `<userData>/plugins-builtin/<id>/`（按 `.zip.sha256` 标记判重解），与用户安装的插件同构 ——
+  安装目录只读，而插件运行期需要独立的可读目录。
 - 内置插件：默认启用（可停用）、不能卸载/刷新快照、占用同名 id（用户装同名插件直接被拒，
   否则一份用户可改的代码就能继承受信身份）。
 - **仓库里的目录 ≠ 内置插件**：不声明 `builtin` 的目录只是本地实验素材，不进发布包；开发态它们仍会被列出，
@@ -676,59 +673,28 @@ ctx.slots.contribute('preview.panel.overlay', {
 
 ---
 
-## 12. node 运行时（`runtime.node` + `ctx.runtime`）
+## 12. 受控运行时（`runtime.node` + `ctx.runtime`）
 
-带原生依赖的插件（终端要 `node-pty`）在渲染进程里没有入口：`nodeIntegration` 关着，拿不到 `child_process`。
-声明 `runtime.node` 后，宿主会在**你自己的插件目录里** fork 一个 `utilityProcess`：
+> **Tauri v2 壳边界说明**：当前桌面壳（`frontend/src-tauri/src/plugin_runtime.rs`）**不提供通用第三方 node 子进程运行时**。
+> 仅内置终端插件（`lingxi-terminal`）由宿主内置的 Rust 原生 PTY 运行时承载；第三方插件若在 `manifest.json` 声明 `runtime.node`，
+> 会在 `plugins_manager.rs` 体检阶段直接返回错误码 `RUNTIME_UNSUPPORTED` 并拒绝启动。
 
-```json
-{
-  "runtime": { "node": "runtime/host.cjs" },
-  "permissions": ["native"]
-}
-```
-
-启动时宿主只传白名单环境变量（`PATH` / `TEMP` / `USERPROFILE` 这类），再补三个：
-
-| 变量 | 含义 |
-| --- | --- |
-| `LX_PLUGIN_ID` | 插件 id |
-| `LX_PLUGIN_DIR` | 插件目录绝对路径（进程 cwd 也是它） |
-| `LX_PLUGIN_DEPS` | `deps/node_modules`，自带依赖从这里 `createRequire` 解析 |
-
-子进程协议只有三种消息（宿主侧校验在 `frontend/electron/plugin-runtime.cjs`）：
-
-```js
-// 插件入口 runtime/host.cjs
-const {parentPort} = process;
-parentPort.on('message', event => {
-  const msg = event.data;
-  if (msg?.t !== 'req') return;
-  if (msg.method === 'ping') parentPort.postMessage({t: 'res', id: msg.id, ok: true, result: 'pong'});
-  else parentPort.postMessage({t: 'res', id: msg.id, ok: false, error: `未知方法：${msg.method}`});
-});
-parentPort.postMessage({t: 'evt', event: 'ready', payload: {}});   // 主动推事件
-```
-
-渲染层：
+内置终端插件 `lingxi-terminal` 仍通过统一的 `ctx.runtime` 接口与宿主通信（真源 `src-tauri/src/plugin_runtime.rs`）：
 
 ```ts
-await ctx.runtime.start();                        // 幂等；没声明 runtime.node 或没 native 权限会抛错
-const pong = await ctx.runtime.request('ping');   // 单次 30 秒超时；超时/子进程退出都会 reject
-ctx.runtime.on('ready', () => {});                // 插件自推事件，返回退订函数
-ctx.runtime.onExit(info => { /* info.code / info.stderrTail */ });
+await ctx.runtime.start();                        // 幂等；仅内置 lingxi-terminal 可启动
+const shells = await ctx.runtime.request('shells.list');
+ctx.runtime.on('pty.data', payload => {});        // PTY 输出事件，返回退订函数
+ctx.runtime.onExit(info => { /* info.code / info.reason */ });
 ```
+
+支持的方法面为 `shells.list` / `pty.spawn` / `pty.write` / `pty.resize` / `pty.kill`。
 
 约束与回收：
 
-- **它不是沙箱**：进程跑在本机用户权限下，能读写用户的文件。这条必须让用户看得见 ——
-  写进 manifest 的 `description`（设置 → 插件列表里直接显示），在面板头部再挂个徽标也行，别一句话都不说。
-- 同时在跑的插件运行时最多 4 个；插件停用、覆盖安装、刷新快照、卸载、窗口销毁、页面重载
-  （宿主与渲染层各兜一处）都会停掉对应进程，插件不必自己管。
-- 崩溃不自动重启：`onExit` 会区分「没起来就挂」（`starting: true`）与「跑挂了」，
-  并带 5 行 stderr 尾部 —— 重启与否是插件的产品决定。
-- `start()` 之前会跑一遍安装器那套体检（清单、`deps` 依赖版本、`runtime.node` 文件、`native` 权限），
-  任何一项不过就不起进程。
+- **它不是沙箱**：终端会话跑在本机用户权限下，能读写用户文件，需在 manifest `description` 中向用户写清。
+- 单实例并发 PTY 会话上限为 8 个；插件停用、卸载、窗口销毁或应用退出时，宿主统一回收全部会话与子进程。
+- 会话退出时宿主同时推送 `pty.exit` 事件与 `kind: "exit"` 退出通知，触发 `ctx.runtime.onExit`（不自动重启）。
 
 ## 13. 参考实现：`lingxi-terminal`（自带原生依赖 + 面板常驻层）
 
@@ -787,19 +753,15 @@ npm run plugins:docs:check        :: 校验槽位表是否落后于 `SlotMap` / 
 `plugins:docs:check` 会在表与契约不一致时报错（适合挂在提交前）。
 
 插件单测（每个插件一份，文件名 `tests/<插件名>Plugin.test.ts`）是**唯一**能守住「产物真的能被宿主装上并回收」的看守：
-视觉基线场景不加载第三方插件，`visual:components:check` 对插件是空条件，不要拿它当插件验收。
+视觉基线场景不加载第三方插件，不要拿它当插件验收。
 
 ```bat
-npx tsx --test tests/claudeCodePlugin.test.ts tests/liquidGlassPlugin.test.ts tests/wallpaperEnginePlugin.test.ts
-node --test tests/lingxiTerminalPlugin.test.ts
+npx tsx --test tests/lingxiTerminalPlugin.test.ts tests/designPrototypePlugin.test.ts
 ```
 
-`lingxiTerminalPlugin.test.ts` 额外在**普通 Node** 里加载真实的 `runtime/terminal.cjs`（假 `parentPort` 冒充宿主，
-node-pty 是 N-API + 自带 prebuilds，Node 与 Electron 加载同一份二进制），真起一条 cmd 验输出与退出码。
+`lingxiTerminalPlugin.test.ts` 除了校验清单、主题对比度与快捷键，还会在**普通 Node** 里加载 `runtime/terminal.cjs` 验证终端协议与 UTF-8 编码行为。
 
-新增插件记得把测试文件手动加进 `frontend/package.json` 的 `test` 枚举 —— 那是显式清单，漏了等于没写。
-现状是**部分插件单测还没接进枚举**（如 `liquidGlassPlugin.test.ts`），所以「`npm test` 全绿」不等于插件都被验过；
-接新插件时顺手把已有遗漏一起补齐，别继续加债。
+新增插件记得把测试文件手动加进 `frontend/package.json` 的 `test:unit` 枚举 —— 那是显式清单，漏了等于没写。
 
 插件验收要覆盖四件事，缺一项就等于没验：**能被装上**（构造成立）、**贡献真的生效**（槽位/命令/主题各自一条）、
 **停用后完全回收**（样式节点、槽位条目、设置页 Tab、窗口、进程）、**产物与源码一致**（C-1…C-8）。
@@ -812,9 +774,9 @@ node-pty 是 N-API + 自带 prebuilds，Node 与 Electron 加载同一份二进�
 npm run plugins:pack        :: 内部先跑 plugins:build:check，再从源码打 zip
 ```
 
-`plugins-dist/` 是 .gitignore 目录，干净 runner 上本来就不存在，而 electron-builder 的
-`extraResources` 从 `../plugins-dist/builtin` 取 `*.zip`（外部分发包输出到 `../plugins-dist/market`）—— 少一步 plugins:pack，打出来的包一个内置插件都没有，
-而所有闸门照样全绿。`release.yml` 在 electron-builder 之前显式跑它并核对 zip 非空；
+`plugins-dist/` 是 .gitignore 目录，干净 runner 上本来就不存在，而 `src-tauri/tauri.conf.json` 的
+`bundle.resources` 将 `../../plugins-dist/builtin/*.zip` 映射到 `resources/plugins/`（外部分发包输出到 `../plugins-dist/market`）—— 少一步 plugins:pack，打出来的包一个内置插件都没有，
+而所有闸门照样全绿。`release.yml` 在 `npm run tauri:build` 之前显式跑它并核对 zip 非空；
 `tests/pluginReleasePipeline.test.cjs` 守着这条链（含每个 `app:build*` 都必须经过 plugins:pack）。
 
 ### 14.1 没有源码仓库时能做什么
@@ -846,8 +808,8 @@ npm run plugins:pack        :: 内部先跑 plugins:build:check，再从源码�
 - 安装是**目录快照复制**到 `<userData>/plugins/<id>/`，不是软链。改仓库里的插件**不会**进入正在运行的应用。
   调试时用设置 → 插件 → 「从目录安装」重装，或把文件覆盖到快照目录后 停用 → 启用。
 - 开发态 `userData` = `%APPDATA%\LingXi-development`，打包态 `%APPDATA%\LingXi`
-  （目录名派生自 `package.json` 的 `name`；从旧版升级时 `electron/user-data-dir.cjs` 把旧目录
-  `%APPDATA%\aether-agent-chat*` 直接改名接管过来，接管后旧名字不再存在）。
+  （目录解析与旧目录迁移逻辑位于 `frontend/src-tauri/src/user_data.rs`；从旧版升级时自动把
+  `%APPDATA%\aether-agent-chat*` 改名接管过来，接管后旧名字不再存在）。
 - 「重新扫描」只重读 manifest，不复制文件；`refreshFromSource` 需要快照里的 `.source.json`（老快照没有，会拒绝）。
 
 ### 15.1 「我改了代码但没生效」的排查顺序
@@ -872,7 +834,7 @@ npm run plugins:pack        :: 内部先跑 plugins:build:check，再从源码�
 
 ## 16. 桌面悬浮窗口与托盘贡献（`contributes.windows` / `contributes.tray`）
 
-需要独立桌面悬浮窗口（便签、计时器等）的插件可在 `manifest.json` 声明 `window` 权限与窗口规格，无需自己启动 Electron 进程：
+需要独立桌面悬浮窗口（便签、计时器等）的插件可在 `manifest.json` 声明 `window` 权限与窗口规格，无需自己启动独立进程：
 
 ```json
 {
@@ -888,7 +850,7 @@ npm run plugins:pack        :: 内部先跑 plugins:build:check，再从源码�
       "window": {
         "width": 360, "height": 540,
         "transparent": true, "frame": false, "focusable": false,
-        "hasShadow": false, "resizable": false, "movable": false,
+        "hasShadow": false, "resizable": false,
         "skipTaskbar": true, "alwaysOnTop": true,
         "placement": "bottom-right", "clickThrough": "manual"
       }
@@ -901,5 +863,5 @@ npm run plugins:pack        :: 内部先跑 plugins:build:check，再从源码�
 ```
 
 - **窗口入口**：在 `src/window.ts` 导出 `activateWindow(ctx)`，`plugins:build` 会自动编译为 `dist/window.js` 与 `dist/window.css`；窗口页由宿主 `plugin-window.html` 通过 `lx-plugin://` 加载。
-- **窗口能力（`ctx.window`）**：提供 `show` / `hide` / `toggle` / `isVisible`、`setClickThrough(ignore, { forward })`、`setPosition` / `getBounds` / `beginDrag` / `endDrag` / `animateTo`、`onCursor`（多窗口共享采样器，全部隐藏自动停表）、`onCommand`、`onVisibilityChange`、`openContextMenu`。
-- **安全与配额**：`window` 为安装期强确认权限；单插件最多 4 窗、全局最多 8 窗；宽高上限 1200×1200，禁止自定义 `webPreferences` 或全屏；内置插件不得声明 `defaultVisible: true`；`contributes.tray` 引用 `window:<id>` 时必须在 `contributes.windows` 中先声明；停用或卸载时宿主自动销毁全部窗口与托盘项（位置状态保留于 `<userData>/plugin-window-state/`）。
+- **窗口能力（`ctx.window`）**：提供 `show` / `hide` / `toggle` / `isVisible`、`setClickThrough(ignore)`、`setPosition` / `getBounds` / `beginDrag` / `endDrag` / `animateTo`、`onCursor`（多窗口共享采样器，全部隐藏自动停表）、`onCommand`、`onVisibilityChange`、`openContextMenu`、`prefersReducedMotion`。
+- **安全与配额**：`window` 为安装期强确认权限；单插件最多 4 窗、全局最多 8 窗；宽高上限 1200×1200，窗口页统一由宿主 `plugin-window.html` 承载，插件不得自定义 WebView 选项；内置插件声明 `defaultVisible: true` 会在注册阶段被拒绝；`contributes.tray` 引用 `window:<id>` 时必须在 `contributes.windows` 中先声明；停用或卸载时宿主自动销毁全部窗口与托盘项（位置状态保留于 `<userData>/plugin-window-state/<pluginId>/<windowId>.json`）。

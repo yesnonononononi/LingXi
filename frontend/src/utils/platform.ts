@@ -23,6 +23,7 @@ import type {
 } from '../types/filePreview';
 import type {ElectronImageAPI} from '../types/imageActions';
 import type {
+  ProjectPageAgentHudRequest,
   ProjectPageState,
   ProjectPageIpcResult,
   ProjectPageCommandRequest,
@@ -30,14 +31,14 @@ import type {
   ProjectPageMenuLabels,
   ShowWithAgentPayload,
 } from '../types/projectPagePreview';
+import type {FileDropEvent, NotifyKind} from '../types/shellApi';
 import type {UpdateActionResult, UpdateLookupResult, UpdateStatePayload} from '../types/update';
 import type {TextEditCommand} from './contextMenu';
 import {readImageBlob, suggestImageFileName, toPngBytes} from './imageTransfer';
 
-/** 通知类别：决定通知卡片的图标与配色。 */
-export type NotifyKind = 'completed' | 'failed' | 'cancelled' | 'suspended';
+export type {FileDropEvent, NotifyKind};
 
-/** 一条任务通知的请求体（与主进程 `notification-window.cjs` 的 payload 一致）。 */
+/** 一条任务通知的请求体。 */
 export interface NotifyRequest {
   title: string;
   body: string;
@@ -104,6 +105,8 @@ export interface ElectronProjectPageAPI {
   layout: (request: ProjectPageLayoutRequest) => Promise<ProjectPageIpcResult<{applied: boolean}>>;
   /** 原生右键菜单文案（按当前语言推送）。旧客户端没有此方法，调用方需判空。 */
   setLabels?: (labels: ProjectPageMenuLabels) => Promise<ProjectPageIpcResult<{applied: boolean}>>;
+  /** 推送内置浏览器虚拟鼠标与流式动作气泡（60ms 节流）。 */
+  updateAgentHud?: (request: ProjectPageAgentHudRequest) => Promise<ProjectPageIpcResult<{applied: boolean}>>;
   onEvent: (callback: (event: ProjectPageState) => void) => () => void;
   onShowWithAgent?: (callback: (payload: ShowWithAgentPayload) => void) => () => void;
   onEnsureOpen?: (callback: () => void) => () => void;
@@ -206,9 +209,11 @@ export interface RemoteAuthRenewal {
 }
 
 export interface ElectronAPI {
-  /** 当前档位的默认后端 origin（安装版 8088 / 开发版 8089），由主进程单点给出。 */
+  /** 当前档位的默认后端 origin（安装版 8088 / 开发版 8089），由宿主单点给出。 */
   defaultBackendOrigin?: string;
-  /** 选中的本地文件 → 磁盘绝对路径（Electron 32+ 已无 `File.path`）。 */
+  /** 订阅宿主主窗口原生文件拖放事件（回传本机绝对路径）；Web 端为 undefined。 */
+  onFileDrop?: (callback: (event: FileDropEvent) => void) => () => void;
+  /** 可选本地文件对象到磁盘绝对路径的映射钩子。 */
   pathForFile?: (file: File) => string;
   /**
    * 远程接入凭证（Bearer token），按后端地址取。
@@ -624,9 +629,14 @@ declare global {
   }
 }
 
-/** 当前是否运行于 Electron 桌面客户端 */
-export function isElectron(): boolean {
+/** 当前是否运行于桌面宿主环境（存在桌面桥接对象）。 */
+export function hasDesktopBridge(): boolean {
   return typeof window !== 'undefined' && Boolean(window.electronAPI);
+}
+
+/** `hasDesktopBridge()` 的兼容别名。 */
+export function isElectron(): boolean {
+  return hasDesktopBridge();
 }
 
 /**

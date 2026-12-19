@@ -216,6 +216,18 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
     return images;
   };
 
+  /** 桌面宿主原生拖拽回传的真实磁盘绝对路径：直接按路径引用登记。 */
+  const addDroppedPaths = (paths: readonly string[]): void => {
+    for (const raw of paths) {
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      addFile({
+        path: trimmed,
+        name: displayPathOf(trimmed),
+      });
+    }
+  };
+
   const removeFile = (index: number): void => {
     mentionedFiles.value.splice(index, 1);
   };
@@ -408,6 +420,7 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
     navigate,
     addFile,
     addLocalFiles,
+    addDroppedPaths,
     removeFile,
     clearFiles,
     restoreUploadedAttachments,

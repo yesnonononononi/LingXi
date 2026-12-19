@@ -1,0 +1,662 @@
+//! 远程接入身份（Ed25519 挑战握手）与同机判定（与 `remote-identity.cjs` / `host-identity.cjs` 1:1 兼容）。
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use base64::engine::general_purpose::STANDARD as BASE64_STD;
+use base64::Engine;
+use chrono::{DateTime, Utc};
+use ed25519_dalek::{Signer, SigningKey};
+use pkcs8::{DecodePrivateKey, EncodePrivateKey, EncodePublicKey};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use url::Url;
+
+const IDENTITY_FILE: &str = "identity.json";
+const BACKENDS_FILE: &str = "backends.json";
+const TOKEN_DIR: &str = "tokens";
+const RENEW_MARGIN_SECS: i64 = 60;
+const BACKEND_HOST_ID_TTL: Duration = Duration::from_secs(30);
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredIdentity {
+    version: u32,
+    public_key: String,
+    private_key: String,
+    created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredBackends {
+    version: u32,
+    entries: Vec<RemoteBackendEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteBackendEntry {
+    pub base_url: String,
+    pub alias: String,
+    pub instance_id: String,
+    pub fingerprint: String,
+    pub device_id: String,
+    pub device_name: String,
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_fingerprint: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub added_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_token: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredToken {
+    token: String,
+    expires_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteBootstrapRequest {
+    pub base_url: String,
+    pub code: String,
+    pub device_name: Option<String>,
+    pub kind: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteAuthFailure {
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteAuthRenewal {
+    pub token: Option<String>,
+    pub failure: Option<RemoteAuthFailure>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ApiEnvelope<T> {
+    code: i64,
+    err_msg: Option<String>,
+    data: Option<T>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RemoteIdentityResp {
+    instance_id: String,
+    fingerprint: String,
+    #[serde(default)]
+    host_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ChallengeResp {
+    challenge: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TokenResp {
+    token: String,
+    expires_in_seconds: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BootstrapResp {
+    instance_id: String,
+    fingerprint: String,
+    device_id: String,
+    name: String,
+    kind: String,
+    device_fingerprint: Option<String>,
+    token: String,
+    expires_in_seconds: Option<i64>,
+}
+
+pub struct IdentityError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl IdentityError {
+    fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+/// 远程接入身份管理器（直接读写 `%APPDATA%\LingXi(-development)\remote-identity`）。
+pub struct RemoteIdentity {
+    dir: PathBuf,
+    bootstrap_code_path: PathBuf,
+    client: reqwest::Client,
+    identity_cache: Mutex<Option<StoredIdentity>>,
+}
+
+impl RemoteIdentity {
+    pub fn new(dir: PathBuf, bootstrap_code_path: PathBuf) -> Self {
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .expect("构建 HTTP 客户端失败");
+        Self {
+            dir,
+            bootstrap_code_path,
+            client,
+            identity_cache: Mutex::new(None),
+        }
+    }
+
+    fn identity_path(&self) -> PathBuf {
+        self.dir.join(IDENTITY_FILE)
+    }
+
+    fn backends_path(&self) -> PathBuf {
+        self.dir.join(BACKENDS_FILE)
+    }
+
+    fn token_path_checked(&self, instance_id: &str) -> Result<PathBuf, IdentityError> {
+        let safe = crate::path_safety::sanitize_segment(instance_id.trim())
+            .ok_or_else(|| IdentityError::new("INVALID_ARGUMENT", "instanceId 格式非法"))?;
+        Ok(self.dir.join(TOKEN_DIR).join(format!("{safe}.json")))
+    }
+
+    fn ensure_identity(&self) -> Result<StoredIdentity, IdentityError> {
+        let mut cache = self.identity_cache.lock().unwrap();
+        if let Some(ref existing) = *cache {
+            return Ok(existing.clone());
+        }
+        if let Some(stored) = read_json::<StoredIdentity>(&self.identity_path()) {
+            if !stored.private_key.is_empty() && !stored.public_key.is_empty() {
+                *cache = Some(stored.clone());
+                return Ok(stored);
+            }
+        }
+
+        let mut rng = rand::rngs::OsRng;
+        let signing_key = SigningKey::generate(&mut rng);
+        let verifying_key = signing_key.verifying_key();
+        let pkcs8_der = signing_key
+            .to_pkcs8_der()
+            .map_err(|e| IdentityError::new("INTERNAL", format!("导出私钥失败: {e}")))?;
+        let spki_der = verifying_key
+            .to_public_key_der()
+            .map_err(|e| IdentityError::new("INTERNAL", format!("导出公钥失败: {e}")))?;
+
+        let created = StoredIdentity {
+            version: 1,
+            public_key: BASE64_STD.encode(spki_der.as_bytes()),
+            private_key: BASE64_STD.encode(pkcs8_der.as_bytes()),
+            created_at: Utc::now().to_rfc3339(),
+        };
+        write_json_atomic(&self.identity_path(), &created)
+            .map_err(|e| IdentityError::new("INTERNAL", format!("写入身份文件失败: {e}")))?;
+        *cache = Some(created.clone());
+        Ok(created)
+    }
+
+    fn signing_key(&self) -> Result<SigningKey, IdentityError> {
+        let stored = self.ensure_identity()?;
+        let der = BASE64_STD
+            .decode(stored.private_key.trim())
+            .map_err(|e| IdentityError::new("INTERNAL", format!("私钥解码失败: {e}")))?;
+        SigningKey::from_pkcs8_der(&der)
+            .map_err(|e| IdentityError::new("INTERNAL", format!("解析 PKCS8 私钥失败: {e}")))
+    }
+
+    fn read_backends(&self) -> Vec<RemoteBackendEntry> {
+        read_json::<StoredBackends>(&self.backends_path())
+            .map(|s| s.entries)
+            .unwrap_or_default()
+    }
+
+    fn write_backends(&self, entries: &[RemoteBackendEntry]) -> Result<(), IdentityError> {
+        write_json_atomic(
+            &self.backends_path(),
+            &StoredBackends {
+                version: 1,
+                entries: entries.to_vec(),
+            },
+        )
+        .map_err(|e| IdentityError::new("INTERNAL", format!("写入后端清单失败: {e}")))
+    }
+
+    fn find_entry(&self, base_url: &str) -> Result<Option<RemoteBackendEntry>, IdentityError> {
+        let base = normalize_base(base_url)?;
+        Ok(self.read_backends().into_iter().find(|e| e.base_url == base))
+    }
+
+    fn read_valid_token(&self, instance_id: &str) -> Option<String> {
+        let path = self.token_path_checked(instance_id).ok()?;
+        let stored = read_json::<StoredToken>(&path)?;
+        let expires = DateTime::parse_from_rfc3339(&stored.expires_at).ok()?;
+        let remaining = expires.with_timezone(&Utc).signed_duration_since(Utc::now());
+        if remaining.num_seconds() > RENEW_MARGIN_SECS {
+            Some(stored.token)
+        } else {
+            None
+        }
+    }
+
+    fn write_token(&self, instance_id: &str, token: &str, expires_in_seconds: i64) -> Result<(), IdentityError> {
+        let path = self.token_path_checked(instance_id)?;
+        let secs = expires_in_seconds.max(1);
+        let expires_at = (Utc::now() + chrono::Duration::seconds(secs)).to_rfc3339();
+        write_json_atomic(
+            &path,
+            &StoredToken {
+                token: token.to_string(),
+                expires_at,
+            },
+        )
+        .map_err(|e| IdentityError::new("INTERNAL", format!("写入凭证失败: {e}")))
+    }
+
+    async fn call_json<T: serde::de::DeserializeOwned>(
+        &self,
+        url: &str,
+        body: Option<serde_json::Value>,
+    ) -> Result<T, IdentityError> {
+        let req = match body {
+            Some(json_body) => self.client.post(url).json(&json_body),
+            None => self.client.get(url),
+        };
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| IdentityError::new("BACKEND_UNREACHABLE", format!("无法连接后端：{e}")))?;
+
+        let status = resp.status();
+        let payload = resp.json::<ApiEnvelope<T>>().await.ok();
+
+        if !status.is_success() {
+            let msg = payload
+                .and_then(|p| p.err_msg)
+                .unwrap_or_else(|| format!("后端拒绝请求（HTTP {}）", status.as_u16()));
+            return Err(IdentityError::new("BACKEND_REJECTED", msg));
+        }
+
+        let Some(env) = payload else {
+            return Err(IdentityError::new("BACKEND_REJECTED", "后端返回非 JSON 响应"));
+        };
+        if env.code != 1 {
+            return Err(IdentityError::new(
+                "BACKEND_REJECTED",
+                env.err_msg.unwrap_or_else(|| "后端返回失败".to_string()),
+            ));
+        }
+        env.data
+            .ok_or_else(|| IdentityError::new("BACKEND_REJECTED", "后端返回空数据"))
+    }
+
+    async fn verify_backend(
+        &self,
+        base: &str,
+        expected: Option<&RemoteBackendEntry>,
+    ) -> Result<RemoteIdentityResp, IdentityError> {
+        let remote: RemoteIdentityResp = self
+            .call_json(&format!("{base}/remote/identity"), None)
+            .await?;
+        if let Some(exp) = expected {
+            if remote.instance_id != exp.instance_id || remote.fingerprint != exp.fingerprint {
+                return Err(IdentityError::new(
+                    "IDENTITY_CHANGED",
+                    "后端身份已变化（实例标识或签署密钥指纹不符），可能是后端被重建，也可能是有人在冒充。确认无误后请删除该后端的记录并重新接入。",
+                ));
+            }
+        }
+        Ok(remote)
+    }
+
+    fn read_local_bootstrap_code(&self) -> Option<String> {
+        fs::read_to_string(&self.bootstrap_code_path)
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    }
+
+    /// 获取可用凭证（若本地无缓存则自动尝试握手或本机接入码自动接入）。
+    pub async fn auth_token(&self, base_url: &str) -> Option<String> {
+        if let Ok(Some(entry)) = self.find_entry(base_url) {
+            if let Some(tok) = self.read_valid_token(&entry.instance_id) {
+                return Some(tok);
+            }
+        }
+        self.ensure_token(base_url).await.ok()
+    }
+
+    /// 强制续期并返回 `{token, failure}`（跨 IPC 保留机器可读错误码）。
+    pub async fn renew_token(&self, base_url: &str) -> RemoteAuthRenewal {
+        // 先删掉本地缓存的旧 token，确保真正走一次挑战签名
+        if let Ok(Some(entry)) = self.find_entry(base_url) {
+            if let Ok(path) = self.token_path_checked(&entry.instance_id) {
+                let _ = fs::remove_file(path);
+            }
+        }
+        match self.ensure_token(base_url).await {
+            Ok(token) => RemoteAuthRenewal {
+                token: Some(token),
+                failure: None,
+            },
+            Err(err) => RemoteAuthRenewal {
+                token: None,
+                failure: Some(RemoteAuthFailure {
+                    code: err.code.to_string(),
+                    message: err.message,
+                }),
+            },
+        }
+    }
+
+    async fn ensure_token(&self, base_url: &str) -> Result<String, IdentityError> {
+        let base = normalize_base(base_url)?;
+        let entry = match self.find_entry(&base)? {
+            Some(e) => e,
+            None => {
+                let local_code = if is_loopback(&base) {
+                    self.read_local_bootstrap_code()
+                } else {
+                    None
+                };
+                let Some(code) = local_code else {
+                    return Err(IdentityError::new(
+                        "NOT_PAIRED",
+                        "当前后端尚未接入，请先用接入码完成接入",
+                    ));
+                };
+                let paired = self
+                    .bootstrap(RemoteBootstrapRequest {
+                        base_url: base.clone(),
+                        code,
+                        device_name: Some("本机桌面端".to_string()),
+                        kind: Some("DESKTOP".to_string()),
+                    })
+                    .await?;
+                return self
+                    .read_valid_token(&paired.instance_id)
+                    .ok_or_else(|| IdentityError::new("INTERNAL", "配对后未读到有效凭证"));
+            }
+        };
+
+        if let Some(tok) = self.read_valid_token(&entry.instance_id) {
+            return Ok(tok);
+        }
+
+        self.verify_backend(&base, Some(&entry)).await?;
+        let challenge: ChallengeResp = self
+            .call_json(
+                &format!("{base}/remote/auth/challenge"),
+                Some(serde_json::json!({ "deviceId": entry.device_id })),
+            )
+            .await?;
+
+        let payload = format!(
+            "lingxi-auth-v1\n{}\n{}\n{}\n{}",
+            entry.instance_id, entry.fingerprint, entry.device_id, challenge.challenge
+        );
+        let signing_key = self.signing_key()?;
+        let sig = signing_key.sign(payload.as_bytes());
+        let signature = BASE64_STD.encode(sig.to_bytes());
+
+        let tok: TokenResp = self
+            .call_json(
+                &format!("{base}/remote/auth/token"),
+                Some(serde_json::json!({
+                    "deviceId": entry.device_id,
+                    "challenge": challenge.challenge,
+                    "signature": signature,
+                })),
+            )
+            .await?;
+
+        self.write_token(
+            &entry.instance_id,
+            &tok.token,
+            tok.expires_in_seconds.unwrap_or(3600),
+        )?;
+        Ok(tok.token)
+    }
+
+    /// 用一次性接入码接入后端。
+    pub async fn bootstrap(&self, req: RemoteBootstrapRequest) -> Result<RemoteBackendEntry, IdentityError> {
+        let base = normalize_base(&req.base_url)?;
+        let existing = self.find_entry(&base)?;
+        self.verify_backend(&base, existing.as_ref()).await?;
+
+        let id = self.ensure_identity()?;
+        let device_name = req.device_name.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| base.clone());
+        let kind = req.kind.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "DESKTOP".to_string());
+
+        let res: BootstrapResp = self
+            .call_json(
+                &format!("{base}/remote/bootstrap"),
+                Some(serde_json::json!({
+                    "code": req.code.trim(),
+                    "deviceName": device_name,
+                    "kind": kind,
+                    "publicKey": id.public_key,
+                })),
+            )
+            .await?;
+
+        let entry = RemoteBackendEntry {
+            base_url: base.clone(),
+            alias: device_name,
+            instance_id: res.instance_id,
+            fingerprint: res.fingerprint,
+            device_id: res.device_id,
+            device_name: res.name,
+            kind: res.kind,
+            device_fingerprint: res.device_fingerprint,
+            added_at: Some(Utc::now().to_rfc3339()),
+            has_token: Some(true),
+        };
+
+        let mut others: Vec<RemoteBackendEntry> = self
+            .read_backends()
+            .into_iter()
+            .filter(|item| item.base_url != base)
+            .collect();
+        others.push(entry.clone());
+        self.write_backends(&others)?;
+        self.write_token(
+            &entry.instance_id,
+            &res.token,
+            res.expires_in_seconds.unwrap_or(3600),
+        )?;
+        Ok(entry)
+    }
+
+    pub fn list(&self) -> Vec<RemoteBackendEntry> {
+        self.read_backends()
+            .into_iter()
+            .map(|mut entry| {
+                entry.has_token = Some(self.read_valid_token(&entry.instance_id).is_some());
+                entry
+            })
+            .collect()
+    }
+
+    pub fn remove(&self, instance_id: &str) -> Result<usize, IdentityError> {
+        let token_path = self.token_path_checked(instance_id)?;
+        let current = self.read_backends();
+        let matched = current.iter().any(|e| e.instance_id == instance_id);
+        let remaining: Vec<RemoteBackendEntry> = current
+            .into_iter()
+            .filter(|e| e.instance_id != instance_id)
+            .collect();
+        if !matched {
+            return Ok(remaining.len());
+        }
+        self.write_backends(&remaining)?;
+        let _ = fs::remove_file(token_path);
+        Ok(remaining.len())
+    }
+}
+
+/// 同机判定器（对齐后端 `HostIdentity`：trim → SHA-256 → 前 16 位小写 hex）。
+pub struct HostIdentity {
+    local_id: Option<String>,
+    client: reqwest::Client,
+    cache: Mutex<HashMap<String, (Option<String>, Instant)>>,
+}
+
+impl HostIdentity {
+    pub fn new() -> Self {
+        let local_id = read_raw_machine_id().map(|raw| host_fingerprint(&raw));
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(5))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .expect("构建 HostIdentity HTTP 客户端失败");
+        Self {
+            local_id,
+            client,
+            cache: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub async fn is_local_backend(&self, base_url: &str) -> bool {
+        let Some(ref local) = self.local_id else {
+            return false;
+        };
+        let Ok(origin) = normalize_base(base_url) else {
+            return false;
+        };
+        if let Ok(cache) = self.cache.lock() {
+            if let Some((cached, at)) = cache.get(&origin) {
+                if at.elapsed() < BACKEND_HOST_ID_TTL {
+                    return cached.as_deref() == Some(local.as_str());
+                }
+            }
+        }
+
+        let resp = match self.client.get(format!("{origin}/remote/identity")).send().await {
+            Ok(r) if r.status().is_success() => r,
+            _ => return false,
+        };
+        let payload = resp
+            .json::<ApiEnvelope<RemoteIdentityResp>>()
+            .await
+            .ok();
+        let remote_host_id = payload.and_then(|p| p.data).and_then(|d| d.host_id);
+        if let Ok(mut cache) = self.cache.lock() {
+            cache.insert(origin, (remote_host_id.clone(), Instant::now()));
+        }
+        remote_host_id.as_deref() == Some(local.as_str())
+    }
+}
+
+fn host_fingerprint(raw: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(raw.trim().as_bytes());
+    let digest = hex::encode(hasher.finalize());
+    digest.chars().take(16).collect()
+}
+
+#[cfg(windows)]
+fn read_raw_machine_id() -> Option<String> {
+    use windows_sys::Win32::System::Registry::{
+        RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ,
+    };
+
+    let subkey: Vec<u16> = "SOFTWARE\\Microsoft\\Cryptography\0"
+        .encode_utf16()
+        .collect();
+    let value_name: Vec<u16> = "MachineGuid\0".encode_utf16().collect();
+    let mut size: u32 = 0;
+
+    unsafe {
+        let status = RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            subkey.as_ptr(),
+            value_name.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut size,
+        );
+        if status != 0 || size == 0 {
+            return None;
+        }
+        let mut buf: Vec<u16> = vec![0; (size as usize / 2) + 1];
+        let status = RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            subkey.as_ptr(),
+            value_name.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr() as *mut _,
+            &mut size,
+        );
+        if status != 0 {
+            return None;
+        }
+        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        let text = String::from_utf16_lossy(&buf[..len]).trim().to_string();
+        if text.is_empty() { None } else { Some(text) }
+    }
+}
+
+#[cfg(not(windows))]
+fn read_raw_machine_id() -> Option<String> {
+    for path in ["/etc/machine-id", "/var/lib/dbus/machine-id"] {
+        if let Ok(content) = fs::read_to_string(path) {
+            let trimmed = content.trim().to_string();
+            if !trimmed.is_empty() {
+                return Some(trimmed);
+            }
+        }
+    }
+    None
+}
+
+fn normalize_base(raw: &str) -> Result<String, IdentityError> {
+    let parsed = Url::parse(raw.trim())
+        .map_err(|_| IdentityError::new("INVALID_URL", "后端地址不是合法的 URL"))?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err(IdentityError::new("INVALID_URL", "后端地址必须是 http 或 https"));
+    }
+    Ok(parsed.origin().ascii_serialization())
+}
+
+fn is_loopback(base: &str) -> bool {
+    Url::parse(base)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| matches!(h, "localhost" | "127.0.0.1" | "::1" | "[::1]")))
+        .unwrap_or(false)
+}
+
+fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+    let raw = fs::read_to_string(path).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
+    let content = serde_json::to_string_pretty(value)?;
+    fs::write(&tmp, content)?;
+    fs::rename(&tmp, path)?;
+    Ok(())
+}

@@ -57,6 +57,18 @@ public class McpController {
         return service.delById(id);
     }
 
+    /** 桌面宿主专用注册/刷新入口：按名称幂等 upsert `SOURCE_HOST` 记录并返回最新视图。 */
+    @PostMapping("/host/register")
+    public Result<McpVO> registerHost(@RequestBody McpCommand command) {
+        return service.registerHost(command);
+    }
+
+    /** 桌面宿主专用注销入口：仅允许删除 `SOURCE_HOST` 托管记录。 */
+    @DeleteMapping("/host/del/{id}")
+    public Result<Void> unregisterHost(@PathVariable Long id) {
+        return service.unregisterHost(id);
+    }
+
     @PostMapping("/reconnect/{id}")
     public Result<McpConnectionStateVO> reconnect(@PathVariable Long id) {
         return service.reconnect(id);

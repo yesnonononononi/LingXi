@@ -356,7 +356,7 @@ export interface MenuItemSpec {
   readonly payload?: unknown;
 }
 
-/** 窗口页内契约（由宿主 preload 注入）。 */
+/** 窗口页内契约（由宿主桥接层注入）。 */
 export interface PluginWindowApi {
   readonly id: string;
   readonly pluginId: string;
@@ -364,19 +364,20 @@ export interface PluginWindowApi {
   hide: () => Promise<boolean>;
   toggle: () => Promise<boolean>;
   isVisible: () => Promise<boolean>;
-  setClickThrough: (ignore: boolean, options?: { readonly forward?: boolean }) => Promise<boolean>;
+  setClickThrough: (ignore: boolean) => Promise<boolean>;
   setPosition: (x: number, y: number) => Promise<{ x: number; y: number; width: number; height: number }>;
   getBounds: () => Promise<{ x: number; y: number; width: number; height: number }>;
   beginDrag: () => Promise<boolean>;
   endDrag: () => Promise<{ x: number; y: number; width: number; height: number }>;
   animateTo: (
     target: { readonly x?: number; readonly y?: number },
-    options: { readonly durationMs: number; readonly easing?: string },
+    options?: { readonly durationMs?: number; readonly easing?: string },
   ) => Promise<void>;
   onCursor: (handler: (point: { x: number; y: number }) => void, options?: { readonly intervalMs?: number }) => Disposable;
   onCommand: (handler: (command: string, payload?: unknown) => void) => Disposable;
   onVisibilityChange: (handler: (visible: boolean) => void) => Disposable;
   openContextMenu: (items: readonly MenuItemSpec[]) => void;
+  prefersReducedMotion: () => Promise<boolean>;
 }
 
 /** 窗口页入口 `activateWindow(ctx)` 收到的上下文。 */

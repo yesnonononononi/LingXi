@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "plugin-window-capability",
+  "description": "插件悬浮窗口最小权限边界（仅事件订阅；自定义命令由 Rust 守卫裁定）",
+  "windows": ["plugin-win-*"],
+  "permissions": [
+    "core:event:default"
+  ]
+}

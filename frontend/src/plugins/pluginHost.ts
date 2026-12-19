@@ -15,6 +15,7 @@ import {
     LEGACY_SLOT_MAPPINGS,
     resolveChainMatch,
     resolveLegacySlotName,
+    resolveSingleEntry,
 } from '../extensions';
 import {addPluginStyle, clearPluginStyles, countPluginStyles, resetPluginStyles} from './pluginStyles';
 import {declareShortcut, pluginShortcutId, revokeShortcutsOfOwner} from '../shortcuts/actionRegistry';
@@ -91,7 +92,7 @@ function removeWhere<T>(list: T[], predicate: (item: T) => boolean): void {
   }
 }
 
-/** 过渡期投影：从 `globalSlotRegistry` 同步回旧 `pluginSlots` 6 域对象，保证现存消费组件零改动。 */
+/** 过渡期投影：从 `globalSlotRegistry` 按 `single` 仲裁契约同步回旧 `pluginSlots` 6 域对象。 */
 function rebuildPluginSlots(): void {
   const domains = Object.keys(pluginSlots) as PluginSlotDomain[];
   for (const domain of domains) {
@@ -99,13 +100,13 @@ function rebuildPluginSlots(): void {
     for (const key of Object.keys(target)) delete target[key];
   }
   for (const mapping of LEGACY_SLOT_MAPPINGS) {
-    const entriesForSlot = [...globalSlotRegistry.listEntries(mapping.slot)]
-      .filter(item => !item.abdicated)
-      .sort((a, b) => a.order - b.order || a.seq - b.seq);
-    if (entriesForSlot.length === 0) continue;
-    const winner = entriesForSlot[entriesForSlot.length - 1];
+    const resolved = resolveSingleEntry(
+      globalSlotRegistry.listEntries(mapping.slot),
+      persistedSingleSelections[mapping.slot],
+    );
+    if (resolved.status !== 'selected') continue;
     const target = pluginSlots[mapping.domain] as Record<string, unknown>;
-    target[mapping.field] = markRaw(winner.component as object);
+    target[mapping.field] = markRaw(resolved.entry.component as object);
   }
 }
 
@@ -238,6 +239,7 @@ export function syncPluginPrefsFromUserConfig(
         globalSlotRegistry.selectSingle(slot, key);
       }
     }
+    rebuildPluginSlots();
     return;
   }
 
@@ -261,6 +263,7 @@ export function setSingleSlotSelection(slot: string, selectedKey: string | undef
   } else {
     delete persistedSingleSelections[slot];
   }
+  rebuildPluginSlots();
   flushPluginPrefsToStore();
 }
 
@@ -434,11 +437,17 @@ function buildContext(entry: PluginEntry): PluginContext {
     },
     windows: entry.permissions.includes('window') ? buildPluginWindowsApi(entry.plugin.id) : undefined,
     system: buildPluginSystemApi(),
-    workspace: entry.trusted ? buildPluginWorkspaceApi() : undefined,
+    workspace: entry.trusted ? buildPluginWorkspaceApi(track) : undefined,
     designCanvas: entry.trusted ? buildPluginDesignCanvasContext(track) : undefined,
-    // 工具通道按权限装配：没声明 mcp 的插件拿不到 publish，也就没有绕过安装确认的可能
-    mcp: entry.permissions.includes('mcp') && window.electronAPI?.pluginMcp
-      ? buildPluginMcpApi(entry.plugin.id, track)
+    // 工具通道按权限装配：声明了 mcp 但当前环境无桌面桥时返回显式抛错桩，而不是静默 undefined
+    mcp: entry.permissions.includes('mcp')
+      ? (window.electronAPI?.pluginMcp
+          ? buildPluginMcpApi(entry.plugin.id, track)
+          : {
+              publish() {
+                throw new Error('插件 MCP 通道仅在桌面端可用');
+              },
+            })
       : undefined,
     styles: {
       add(css, options) {
@@ -543,7 +552,7 @@ function buildContext(entry: PluginEntry): PluginContext {
         'conversation.chat.node',
         {
           key: spec.id,
-          priority: -(spec.priority ?? 100),
+          priority: spec.priority ?? 100,
           select: owner => (spec.match(owner.item, owner.ctx) ? owner.item : null),
           component: markRaw(spec.component) as Component,
         },
@@ -601,7 +610,8 @@ function buildContext(entry: PluginEntry): PluginContext {
         globalEventBus.on('composer/keydown', ({event, ctx}) => {
           try {
             return handler(event, ctx) === true;
-          } catch {
+          } catch (err) {
+            console.error(`[pluginHost] 插件 ${entry.plugin.id} 输入框按键钩子异常:`, err);
             return false;
           }
         }),
@@ -620,8 +630,9 @@ function buildContext(entry: PluginEntry): PluginContext {
           };
           try {
             handler(wrappedCtx);
-          } catch {
-            // 单个发送前钩子异常不阻断发送主流程
+          } catch (err) {
+            // 单个发送前钩子异常不阻断发送主流程，但记录日志便于排查
+            console.error(`[pluginHost] 插件 ${entry.plugin.id} 发送前钩子异常:`, err);
           }
           if (!cancelledInHook) {
             next();
@@ -661,7 +672,8 @@ function buildContext(entry: PluginEntry): PluginContext {
         globalEventBus.on('app/shortcut', event => {
           try {
             return handler(event) === true;
-          } catch {
+          } catch (err) {
+            console.error(`[pluginHost] 插件 ${entry.plugin.id} 全局快捷键钩子异常:`, err);
             return false;
           }
         }),
@@ -786,7 +798,7 @@ export function forgetPluginActivation(id: string): void {
 export function resolvePluginProcessRenderer(
   item: ImageProcessItem,
   ctx: RendererContext,
-): ProcessRendererContribution | undefined {
+): (ProcessRendererContribution & {readonly matched?: unknown}) | undefined {
   const entries = globalSlotRegistry.listEntries('conversation.chat.node');
   if (entries.length > 0) {
     try {
@@ -797,6 +809,7 @@ export function resolvePluginProcessRenderer(
           priority: matched.entry.priority,
           match: () => true,
           component: matched.entry.component,
+          matched: matched.matched,
         };
       }
     } catch (err) {

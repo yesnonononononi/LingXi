@@ -64,6 +64,7 @@ public class McpManager implements McpConnectionRegistry, McpSessionRegistry {
     // 读锁=注册/移除并行，写锁=关闭整体排除，避免连接在关闭过程中被发布出去。
     private final ReadWriteLock lifecycle = new ReentrantReadWriteLock();
     private final ExecutorService executorService = Executors.newVirtualThreadPerTaskExecutor();
+    private volatile boolean closed = false;
 
     // JSON 配置首次读取会迁移数据库记录，必须等建表与迁移完成。
     @EventListener(ApplicationReadyEvent.class)
@@ -91,11 +92,6 @@ public class McpManager implements McpConnectionRegistry, McpSessionRegistry {
         }, executorService));
     }
 
-
-    @PreDestroy
-    public void disconnect() {
-         this.executorService.close();
-    }
 
 
     @Override
@@ -139,7 +135,9 @@ public class McpManager implements McpConnectionRegistry, McpSessionRegistry {
         throwIf(id == null, "MCP 配置标识不能为空");
         lifecycle.readLock().lock();
         try {
+            if (closed) return;
             synchronized (resolveRegistrationLock(id)) {
+                if (closed) return;
                 registerLocked(id, true);
             }
         } finally {
@@ -306,6 +304,15 @@ public class McpManager implements McpConnectionRegistry, McpSessionRegistry {
 
     @PreDestroy
     public void close() {
+        closed = true;
+        executorService.shutdownNow();
+        try {
+            if (!executorService.awaitTermination(5, TimeUnit.SECONDS)) {
+                log.warn("MCP 初始化线程池未在 5 秒内完全退出");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         // 写锁排除在途注册：否则刚建好的连接会逃过这次关闭，子进程变成孤儿。
         lifecycle.writeLock().lock();
         try {

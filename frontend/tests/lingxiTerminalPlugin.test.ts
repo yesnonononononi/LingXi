@@ -22,7 +22,6 @@ const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 const PLUGIN_DIR = path.join(REPO_ROOT, 'plugins', 'lingxi-terminal');
 const RUNTIME_ENTRY = path.join(PLUGIN_DIR, 'runtime', 'terminal.cjs');
 
-const manager = require_(path.join(REPO_ROOT, 'frontend', 'electron', 'plugins-manager.cjs'));
 const shellLaunch = require_(path.join(PLUGIN_DIR, 'runtime', 'shellLaunch.cjs'));
 
 interface Reply {
@@ -34,16 +33,25 @@ interface Reply {
 
 describe('清单与依赖', () => {
   test('体检通过：runtime.node + native 权限 + 依赖版本对齐', () => {
-    const report = manager.inspectPluginAt(PLUGIN_DIR);
-    assert.equal(report.ok, true, JSON.stringify(report.errors));
-    assert.equal(report.runtime.entry, 'runtime/terminal.cjs');
-    assert.equal(report.manifest.module, 'package', '自带 node 侧依赖必须是包形态');
-    assert.ok(report.manifest.permissions.includes('native'), '原生模块必须声明 native');
-    assert.deepEqual(report.deps['node-pty'], {
-      declared: '1.1.0',
-      actual: '1.1.0',
-      path: 'deps/node_modules/node-pty',
-    });
+    const manifest = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, 'manifest.json'), 'utf8')) as {
+      id: string;
+      module?: string;
+      permissions?: string[];
+      runtime?: {node?: string};
+      dependencies?: Record<string, string>;
+    };
+    assert.equal(manifest.id, 'lingxi-terminal');
+    assert.equal(manifest.module, 'package', '自带 node 侧依赖必须是包形态');
+    assert.equal(manifest.runtime?.node, 'runtime/terminal.cjs');
+    assert.ok(fs.existsSync(RUNTIME_ENTRY), 'runtime/terminal.cjs 入口必须存在');
+    assert.ok((manifest.permissions ?? []).includes('native'), '原生模块必须声明 native');
+
+    const declaredVersion = manifest.dependencies?.['node-pty'];
+    assert.equal(declaredVersion, '1.1.0');
+    const depPkg = JSON.parse(
+      fs.readFileSync(path.join(PLUGIN_DIR, 'deps', 'node_modules', 'node-pty', 'package.json'), 'utf8'),
+    ) as {version: string};
+    assert.equal(depPkg.version, declaredVersion, 'node-pty 声明版本与实际安装版本必须一致');
   });
 
   test('产物里带着新标签页入口卡片（和设计原型并排的那张）', () => {

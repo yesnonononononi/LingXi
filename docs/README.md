@@ -75,11 +75,11 @@
 ## 随客户端分发的用户面指南
 
 `docs/product/` 放**给用户与模型看**的产品操作口径（配置在哪、字段怎么填、改完怎么生效），
-与上表的机制文档分开：机制文档入库不外发，`product/` 下的每篇会经 electron-builder 的
-`extraResources` 复制成客户端内的 `resources/docs/<文件名>`，模型据此在安装版上也能答「怎么配」。
+与上表的机制文档分开：机制文档入库不外发，`product/` 下的每篇会经 Tauri 的
+`bundle.resources` 复制成客户端内的 `resources/docs/<文件名>`，模型据此在安装版上也能答「怎么配」。
 
 - 不得出现本机绝对路径：这份 md 会原样落到用户机器上。
-- 新增一篇要同时改三处：`frontend/package.json` 的 `extraResources` 加一条映射、
+- 新增一篇要同时改三处：`frontend/src-tauri/tauri.conf.json` 的 `bundle.resources` 加一条映射到 `resources/docs/<文件名>`、
   `ProductDocsPrompt` 的指南清单加一个枚举项、本节登记一行。
 - 现有：`product/mcp.md` → `resources/docs/mcp-guide.md`。
 

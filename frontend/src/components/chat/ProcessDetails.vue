@@ -118,6 +118,7 @@ function buildRowProps(spec: ProcessRendererSpec, item: ImageProcessItem): Recor
         isDark: props.isDark,
         sessionId: props.sessionId,
         fileEdits: props.fileEdits,
+        ...(spec.matched !== undefined ? {matched: spec.matched} : {}),
       };
     default:
       return { item };

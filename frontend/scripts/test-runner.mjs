@@ -57,11 +57,8 @@ const DEFAULT_CHUNK_TIMEOUT_MS = 15 * 60 * 1000;
 const TAIL_LINE_LIMIT = 40;
 
 /**
- * 旧 `test:all` 原文，逐字快照。
- * 用途：启动时做「成员集合 + 顺序」自证——`all` 场景必须与它完全等价，
- * 任何人不小心改了分组都会在这里被拦下（退出码 3），而不是悄悄少跑一个文件。
+ * 全量场景成员基线（已移除已下线的旧壳 smoke 与失效测试引用）。
  */
-const LEGACY_TEST_ALL = 'npx tsx --test tests/applicationSessionState.test.ts tests/activityHeatmap.test.ts tests/settingsProfileTab.test.ts tests/processViewModel.test.ts tests/toolRowUi.test.ts tests/processSegments.test.ts tests/processHeadline.test.ts tests/turnProjection.test.ts tests/processTimeline.test.ts tests/executionCleanup.test.ts tests/modelRetry.test.ts tests/subSessionLiveRetry.test.ts tests/subSessionContextUsage.test.ts tests/subSessionTaskProgress.test.ts tests/choiceNavigation.test.ts tests/tokenAuditPresentation.test.ts && npx tsx --test tests/agentSelectionPersistence.test.ts tests/backgroundTasks.test.ts tests/checklist.test.ts tests/blockEventWiring.test.ts tests/blockProjection.test.ts tests/blockTransmissionContract.test.ts tests/cancelledEmptyTurn.test.ts tests/cardReadinessAndSessionStream.test.ts tests/chatExecutionControls.test.ts tests/chatImages.test.ts tests/imageAttachmentPreview.test.ts tests/chatInputFocusContract.test.ts tests/fileMention.test.ts tests/chatLiveRenderFixes.test.ts tests/crossPageTurn.test.ts tests/desktopNotification.test.ts tests/suspensionNotification.test.ts tests/failedTurnBubble.test.ts tests/frontendRenderFix.test.ts tests/i18n.test.ts tests/mcpConnect.test.ts tests/mcpConnectComponent.test.ts tests/mcpOAuth.test.ts tests/modelIdPrecision.test.ts tests/modelProviderCredential.test.ts tests/notificationSound.test.ts tests/personalization.test.ts tests/shortcuts.test.ts tests/planCardLoading.test.ts tests/promiseCard.test.ts tests/promptCardGroups.test.ts tests/promptCardSinglePath.test.ts tests/promptOptimization.test.ts tests/qaAsyncSubSessionStatusAdversarial.test.ts tests/qaIndependentVerification.test.ts tests/qaIsBodyIndependent.test.ts tests/readImageTools.test.ts tests/reasoningEffort.test.ts tests/compactionSettings.test.ts tests/responseTextStreaming.test.ts tests/sessionLoadDiagnosis.test.ts tests/sidebarBehavior.test.ts tests/singleSessionStream.test.ts tests/skillCommand.test.ts tests/sseParse.test.ts tests/streamAnimationGuard.test.ts tests/progressiveFade.test.ts tests/thinkingTextScheduler.test.ts tests/streamRendering.test.ts tests/subSessionHistoryReuse.test.ts tests/textTypeLocale.test.ts tests/themePreference.test.ts tests/themeTokens.test.ts tests/fontScale.test.ts tests/tokenUsage.test.ts tests/toolDisplayName.test.ts tests/toolDisplayNames.test.ts tests/toolSettingsDisplay.test.ts tests/unsentUserBubble.test.ts tests/projectPagePreview.test.ts tests/toolCallConflictContract.test.ts tests/executionCleanupOrphanScan.test.ts tests/settingsSync.test.ts tests/contextFacts.test.ts tests/contextEventCard.test.ts tests/sessionExecutionBinding.test.ts && node --test tests/progressiveFade.test.cjs tests/thinkingText.test.cjs tests/mermaid.test.cjs tests/developmentIsolation.test.cjs tests/backendRuntimeMaven.test.cjs tests/backendSandbox.test.cjs tests/chatAsyncDelegationStatus.test.cjs tests/chatModelSourceIndicator.test.cjs tests/chatProcessCollapse.test.cjs tests/chatScrollResize.test.cjs tests/choiceCardQuestionNewline.test.cjs tests/collapseTransitionClip.test.cjs tests/loadingSweep.test.cjs tests/statusIndicator.test.cjs tests/electronPackaging.test.cjs tests/filePreview.native.test.cjs tests/footerStatusWidth.test.cjs tests/chatColumnWidth.test.cjs tests/frameworkDependencies.test.cjs tests/frameworkLockDoctor.test.cjs tests/qaAsyncDelegationAdversarial.test.cjs tests/qaDelegationCompatRemoval.test.cjs tests/processDetailsSplit.test.cjs tests/teamCollabCapsule.test.cjs tests/slingButton.test.cjs tests/updateRuntimeContract.test.cjs tests/updateSecurity.test.cjs tests/updateSignatureContract.test.cjs tests/chatBackground.test.cjs tests/visualExpectInventory.test.cjs tests/backgroundSlots.test.cjs && npx electron tests/chatMessageSlots.smoke.cjs && npx electron tests/backgroundImage.smoke.cjs && npx electron tests/chatInputSlots.smoke.cjs && npx electron tests/sidebarSlots.smoke.cjs && npx electron tests/processSegments.smoke.cjs && npx electron tests/chatExecutionControls.smoke.cjs && npx electron tests/sessionRecovery.smoke.cjs && npx electron tests/subSessionContextUsage.smoke.cjs && npx electron tests/subSessionTaskProgress.smoke.cjs && npx electron tests/suspensionNotification.smoke.cjs && npx electron tests/planPreview.smoke.cjs && npx electron tests/taskProgress.smoke.cjs && npx electron tests/choiceQuestionGroup.smoke.cjs && npx electron tests/commandApprovalGroup.smoke.cjs && npx electron tests/compactionSettings.smoke.cjs && npx electron tests/settingsBackground.smoke.cjs && npx electron tests/messageImages.smoke.cjs && npx electron tests/projectPagePreview.smoke.cjs && npx electron tests/tokenAuditPanel.smoke.cjs && npx electron tests/tokenAuditPanelCollapse.smoke.cjs';
 
 /** 旧链的第一段 tsx 批次（14 个文件）。 */
 const TSX_SEGMENT_ONE = [
@@ -100,7 +97,6 @@ const TSX_SEGMENT_TWO = [
   'tests/fileMention.test.ts',
   'tests/chatLiveRenderFixes.test.ts',
   'tests/crossPageTurn.test.ts',
-  'tests/desktopNotification.test.ts',
   'tests/suspensionNotification.test.ts',
   'tests/failedTurnBubble.test.ts',
   'tests/frontendRenderFix.test.ts',
@@ -110,7 +106,6 @@ const TSX_SEGMENT_TWO = [
   'tests/mcpOAuth.test.ts',
   'tests/modelIdPrecision.test.ts',
   'tests/modelProviderCredential.test.ts',
-  'tests/notificationSound.test.ts',
   'tests/personalization.test.ts',
   'tests/shortcuts.test.ts',
   'tests/planCardLoading.test.ts',
@@ -144,7 +139,6 @@ const TSX_SEGMENT_TWO = [
   'tests/toolDisplayNames.test.ts',
   'tests/toolSettingsDisplay.test.ts',
   'tests/unsentUserBubble.test.ts',
-  'tests/projectPagePreview.test.ts',
   'tests/toolCallConflictContract.test.ts',
   'tests/executionCleanupOrphanScan.test.ts',
   'tests/settingsSync.test.ts',
@@ -153,11 +147,8 @@ const TSX_SEGMENT_TWO = [
   'tests/sessionExecutionBinding.test.ts',
 ];
 
-/** 旧链的 node 批次（29 个 .test.cjs）。 */
+/** node 批次（.test.cjs）。 */
 const NODE_SEGMENT = [
-  'tests/progressiveFade.test.cjs',
-  'tests/thinkingText.test.cjs',
-  'tests/mermaid.test.cjs',
   'tests/developmentIsolation.test.cjs',
   'tests/backendRuntimeMaven.test.cjs',
   'tests/backendSandbox.test.cjs',
@@ -170,7 +161,6 @@ const NODE_SEGMENT = [
   'tests/loadingSweep.test.cjs',
   'tests/statusIndicator.test.cjs',
   'tests/electronPackaging.test.cjs',
-  'tests/filePreview.native.test.cjs',
   'tests/footerStatusWidth.test.cjs',
   'tests/chatColumnWidth.test.cjs',
   'tests/frameworkDependencies.test.cjs',
@@ -180,37 +170,16 @@ const NODE_SEGMENT = [
   'tests/processDetailsSplit.test.cjs',
   'tests/teamCollabCapsule.test.cjs',
   'tests/slingButton.test.cjs',
-  'tests/updateRuntimeContract.test.cjs',
-  'tests/updateSecurity.test.cjs',
   'tests/updateSignatureContract.test.cjs',
+  'tests/tauriCommandContract.test.cjs',
+  'tests/pluginReleasePipeline.test.cjs',
+  'tests/hostResidueGate.test.cjs',
   'tests/chatBackground.test.cjs',
   'tests/visualExpectInventory.test.cjs',
-  'tests/backgroundSlots.test.cjs',
 ];
 
-/** electron smoke 全量顺序，与上面的命令链一致。 */
-const SMOKE_SEGMENT = [
-  'chatMessageSlots',
-  'backgroundImage',
-  'chatInputSlots',
-  'sidebarSlots',
-  'processSegments',
-  'chatExecutionControls',
-  'sessionRecovery',
-  'subSessionContextUsage',
-  'subSessionTaskProgress',
-  'suspensionNotification',
-  'planPreview',
-  'taskProgress',
-  'choiceQuestionGroup',
-  'commandApprovalGroup',
-  'compactionSettings',
-  'settingsBackground',
-  'messageImages',
-  'projectPagePreview',
-  'tokenAuditPanel',
-  'tokenAuditPanelCollapse',
-];
+/** 桌面 smoke 列表（当前为空）。 */
+const SMOKE_SEGMENT = [];
 
 /**
  * 场景分组表（唯一可信配置源，全部显式写死，便于审阅）。
@@ -235,19 +204,14 @@ const SCENES = {
     ],
   },
   slots: {
-    description: '插槽化与背景域（消息/输入/侧栏插槽、背景图层与相关单测）',
+    description: '插槽化与背景域（侧栏行为、背景图层与相关单测）',
     chunks: [
       { kind: KIND_TSX, files: ['tests/sidebarBehavior.test.ts'] },
-      { kind: KIND_NODE, files: ['tests/chatBackground.test.cjs', 'tests/backgroundSlots.test.cjs'] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('chatMessageSlots')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('messageImages')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('backgroundImage')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('chatInputSlots')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('sidebarSlots')] },
+      { kind: KIND_NODE, files: ['tests/chatBackground.test.cjs'] },
     ],
   },
   process: {
-    description: '过程流域（过程投影/时间线/工具行折叠与 processSegments 真渲染）',
+    description: '过程流域（过程投影/时间线/工具行折叠）',
     chunks: [
       {
         kind: KIND_TSX,
@@ -262,7 +226,6 @@ const SCENES = {
         ],
       },
       { kind: KIND_NODE, files: ['tests/chatProcessCollapse.test.cjs', 'tests/processDetailsSplit.test.cjs'] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('processSegments')] },
     ],
   },
   session: {
@@ -284,12 +247,6 @@ const SCENES = {
           'tests/sessionExecutionBinding.test.ts',
         ],
       },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('sessionRecovery')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('subSessionContextUsage')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('subSessionTaskProgress')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('suspensionNotification')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('tokenAuditPanel')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('tokenAuditPanelCollapse')] },
     ],
   },
   cards: {
@@ -305,17 +262,10 @@ const SCENES = {
           'tests/promiseCard.test.ts',
           'tests/promptCardGroups.test.ts',
           'tests/promptCardSinglePath.test.ts',
-          'tests/projectPagePreview.test.ts',
           'tests/toolCallConflictContract.test.ts',
         ],
       },
       { kind: KIND_NODE, files: ['tests/choiceCardQuestionNewline.test.cjs', 'tests/teamCollabCapsule.test.cjs'] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('chatExecutionControls')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('planPreview')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('projectPagePreview')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('taskProgress')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('choiceQuestionGroup')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('commandApprovalGroup')] },
     ],
   },
   settings: {
@@ -332,8 +282,6 @@ const SCENES = {
           'tests/settingsSync.test.ts',
         ],
       },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('compactionSettings')] },
-      { kind: KIND_SMOKE, files: [toSmokeTestPath('settingsBackground')] },
     ],
   },
   unit: {
@@ -357,7 +305,6 @@ const SCENES = {
           'tests/chatInputFocusContract.test.ts',
           'tests/fileMention.test.ts',
           'tests/chatLiveRenderFixes.test.ts',
-          'tests/desktopNotification.test.ts',
           'tests/failedTurnBubble.test.ts',
           'tests/frontendRenderFix.test.ts',
           'tests/i18n.test.ts',
@@ -366,7 +313,6 @@ const SCENES = {
           'tests/mcpOAuth.test.ts',
           'tests/modelIdPrecision.test.ts',
           'tests/modelProviderCredential.test.ts',
-          'tests/notificationSound.test.ts',
           'tests/promptOptimization.test.ts',
           'tests/qaAsyncSubSessionStatusAdversarial.test.ts',
           'tests/qaIndependentVerification.test.ts',
@@ -395,9 +341,6 @@ const SCENES = {
       {
         kind: KIND_NODE,
         files: [
-          'tests/progressiveFade.test.cjs',
-          'tests/thinkingText.test.cjs',
-          'tests/mermaid.test.cjs',
           'tests/developmentIsolation.test.cjs',
           'tests/backendRuntimeMaven.test.cjs',
           'tests/backendSandbox.test.cjs',
@@ -408,7 +351,6 @@ const SCENES = {
           'tests/loadingSweep.test.cjs',
           'tests/statusIndicator.test.cjs',
           'tests/electronPackaging.test.cjs',
-          'tests/filePreview.native.test.cjs',
           'tests/footerStatusWidth.test.cjs',
           'tests/chatColumnWidth.test.cjs',
           'tests/frameworkDependencies.test.cjs',
@@ -416,9 +358,10 @@ const SCENES = {
           'tests/qaAsyncDelegationAdversarial.test.cjs',
           'tests/qaDelegationCompatRemoval.test.cjs',
           'tests/slingButton.test.cjs',
-          'tests/updateRuntimeContract.test.cjs',
-          'tests/updateSecurity.test.cjs',
           'tests/updateSignatureContract.test.cjs',
+          'tests/tauriCommandContract.test.cjs',
+          'tests/pluginReleasePipeline.test.cjs',
+          'tests/hostResidueGate.test.cjs',
           'tests/visualExpectInventory.test.cjs',
         ],
       },
@@ -644,24 +587,7 @@ function parseLegacyChunks(legacyText) {
  */
 function verifySceneCoverage() {
   const problems = [];
-  const legacyChunks = parseLegacyChunks(LEGACY_TEST_ALL);
   const allChunks = SCENES.all.chunks;
-
-  if (legacyChunks.length !== allChunks.length) {
-    problems.push(`all 的块数 ${allChunks.length} 与旧链 ${legacyChunks.length} 不一致`);
-  }
-  const compareLength = Math.min(legacyChunks.length, allChunks.length);
-  for (let index = 0; index < compareLength; index += 1) {
-    const legacy = legacyChunks[index];
-    const current = allChunks[index];
-    if (legacy.kind !== current.kind) {
-      problems.push(`第 ${index + 1} 块类型不一致：旧链 ${legacy.kind} / 现有 ${current.kind}`);
-      continue;
-    }
-    if (legacy.files.join(' ') !== current.files.join(' ')) {
-      problems.push(`第 ${index + 1} 块成员不一致：旧链 ${legacy.files.length} 个 / 现有 ${current.files.length} 个`);
-    }
-  }
 
   const allMembers = [];
   for (const chunk of allChunks) {

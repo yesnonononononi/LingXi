@@ -13,7 +13,7 @@ import java.util.Collections;
 /**
  * 跨域资源共享 (CORS) 配置。
  *
- * <p>放行桌面端客户端 (Electron / 本地协议 / 跨域端口) 的所有请求与 SSE 流式长连接。</p>
+ * <p>放行桌面端客户端（Tauri / 本地协议 / 跨域端口）的所有请求与 SSE 流式长连接。</p>
  *
  * <p><b>顺序是这里的关键，不能靠默认值</b>：{@code RemoteAuthFilter} 会对未通过鉴权的
  * 请求直接写 401 并结束链路。CORS 过滤器若排在它之后，这个 401 就不带

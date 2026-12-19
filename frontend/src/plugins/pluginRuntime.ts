@@ -34,7 +34,9 @@ function ensurePageUnloadHook(): void {
   pageUnloadHooked = true;
   window.addEventListener('pagehide', () => {
     if (subscribers.size === 0) return;
-    void resolveApi()?.runtimeStopAll?.();
+    void resolveApi()?.runtimeStopAll?.().catch(err => {
+      console.error('[pluginRuntime] 页面卸载停止全部运行时失败:', err);
+    });
   });
 }
 
@@ -153,8 +155,10 @@ export function buildPluginRuntimeApi(pluginId: string): PluginRuntimeBridge {
       listeners.clear();
       if (bucket && bucket.size === 0) subscribers.delete(pluginId);
       releaseWhenIdle();
-      // 停进程是异步的，但插件停用流程不能等它：主进程会自己结算在飞请求
-      void resolveApi()?.runtimeStop?.(pluginId);
+      // 停进程是异步的，但插件停用流程不能等它：宿主会自己结算在飞请求
+      void resolveApi()?.runtimeStop?.(pluginId)?.catch(err => {
+        console.error(`[pluginRuntime] 插件 ${pluginId} 停用时停止运行时失败:`, err);
+      });
     },
   };
 }

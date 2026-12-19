@@ -43,14 +43,6 @@ export function buildHostMcpRequest(endpoint: HostMcpEndpoint, existing?: McpVO)
   return payload;
 }
 
-/** 回读服务端权威记录：令牌存储与脱敏口径以服务端为准，不用前端拼的视图对象。 */
-async function readBack(id: number | string, name: string): Promise<McpVO> {
-  const res = await McpAPI.findById(id);
-  if (!isOk(res.code) || !res.data) {
-    throw new Error(res.errMsg || `同步后读取 ${name} 配置失败`);
-  }
-  return res.data;
-}
 
 /** 按服务名从列表里找记录；找不到返回 undefined。 */
 export function findHostMcpRecord(list: McpVO[], name: string): McpVO | undefined {
@@ -58,36 +50,29 @@ export function findHostMcpRecord(list: McpVO[], name: string): McpVO | undefine
 }
 
 /**
- * 启用路径：没有记录就新增，有就更新。
- *
- * <p>新增后要回读一次才能拿到 id（保存接口不返回主键），这次列表查询只在首次启用时发生。</p>
+ * 启用路径：走宿主专用 `/mcp/host/register` 按名幂等 upsert，直接返回权威视图。
  */
 export async function upsertHostMcpRecord(endpoint: HostMcpEndpoint, existing?: McpVO): Promise<McpVO> {
   const payload = buildHostMcpRequest(endpoint, existing);
-  if (existing) {
-    const updated = await McpAPI.update(payload);
-    if (!isOk(updated.code)) throw new Error(updated.errMsg || `同步 ${endpoint.name} 配置失败`);
-    return readBack(existing.id, endpoint.name);
+  const res = await McpAPI.registerHost(payload);
+  if (!isOk(res.code) || !res.data) {
+    throw new Error(res.errMsg || `注册 ${endpoint.name} 失败`);
   }
-  const added = await McpAPI.add(payload);
-  if (!isOk(added.code)) throw new Error(added.errMsg || `注册 ${endpoint.name} 失败`);
-  const list = await McpAPI.list(1, 200);
-  if (!isOk(list.code)) throw new Error(list.errMsg || '读取 MCP 服务列表失败');
-  const created = findHostMcpRecord(list.data?.records ?? [], endpoint.name);
-  if (!created) throw new Error(`新增 ${endpoint.name} 后未在服务列表中找到该记录`);
-  return created;
+  return res.data;
 }
 
-/** 启动/重连路径：记录必须已存在，只刷新地址与令牌（新端口不写进去，后端只会连到死端口）。 */
+/** 启动/重连路径：记录必须已存在，刷新地址与令牌（新端口不写进去，后端只会连到死端口）。 */
 export async function refreshHostMcpRecord(endpoint: HostMcpEndpoint, existing: McpVO): Promise<McpVO> {
-  const updated = await McpAPI.update(buildHostMcpRequest(endpoint, existing));
-  if (!isOk(updated.code)) throw new Error(updated.errMsg || `同步 ${endpoint.name} 配置失败`);
-  return readBack(existing.id, endpoint.name);
+  const res = await McpAPI.registerHost(buildHostMcpRequest(endpoint, existing));
+  if (!isOk(res.code) || !res.data) {
+    throw new Error(res.errMsg || `同步 ${endpoint.name} 配置失败`);
+  }
+  return res.data;
 }
 
 /** 删除记录；不存在时静默成功（停用流程可能重复执行）。 */
 export async function removeHostMcpRecord(existing?: McpVO): Promise<void> {
   if (!existing) return;
-  const res = await McpAPI.delById(existing.id);
+  const res = await McpAPI.unregisterHost(existing.id);
   if (!isOk(res.code)) throw new Error(res.errMsg || `移除 ${existing.name} 失败`);
 }

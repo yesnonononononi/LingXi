@@ -12,7 +12,9 @@ on:
       - 'frontend/src/theme/**'
       - 'frontend/scripts/gen-theme-tokens.mjs'
       - 'frontend/scripts/check-style-rules.mjs'
-      - 'frontend/electron/plugins-manager.cjs'
+      - 'frontend/src-tauri/src/plugins_manager.rs'
+      - 'frontend/src-tauri/src/plugin_windows.rs'
+      - 'frontend/src-tauri/src/plugin_runtime.rs'
       - '.github/workflows/plugin-ci.yml'
   pull_request:
     branches: [develop, main]
@@ -25,7 +27,9 @@ on:
       - 'frontend/src/theme/**'
       - 'frontend/scripts/gen-theme-tokens.mjs'
       - 'frontend/scripts/check-style-rules.mjs'
-      - 'frontend/electron/plugins-manager.cjs'
+      - 'frontend/src-tauri/src/plugins_manager.rs'
+      - 'frontend/src-tauri/src/plugin_windows.rs'
+      - 'frontend/src-tauri/src/plugin_runtime.rs'
       - '.github/workflows/plugin-ci.yml'
 
 concurrency:
@@ -36,8 +40,6 @@ jobs:
   plugin-gates:
     name: Plugin Kernel, Token Source & SDK Gates
     runs-on: ubuntu-latest
-    env:
-      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -76,11 +78,11 @@ jobs:
         working-directory: frontend
         run: npm run plugins:check
 
-      - name: 扩展内核、结构点与插件安装器测试
+      - name: 扩展内核、结构点与插件契约测试
         working-directory: frontend
         run: |
           npx tsx --test tests/extensions/*.test.ts tests/themeTokens.test.ts tests/pluginHost.test.ts tests/installedPlugins.test.ts tests/lingxiTerminalPlugin.test.ts
-          node --test tests/pluginsManager.test.cjs tests/pluginReleasePipeline.test.cjs
+          node --test tests/pluginReleasePipeline.test.cjs tests/tauriCommandContract.test.cjs
 
       - name: Plugin SDK 校验与打包测试
         working-directory: packages/plugin-sdk

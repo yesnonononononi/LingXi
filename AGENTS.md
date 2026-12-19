@@ -1,5 +1,5 @@
 # Agents.md
-`LingXi` 是桌面 `harness` 应用: `springboot + lingxi-harness-agent + h2 + vue + electron` 。以 `Electron` 包装成桌面应用， release版本关闭 web 页面访问。运行在用户本地机器。整体风格偏向于`DeepSeek Harness`
+`LingXi` 是桌面 `harness` 应用: `springboot + lingxi-harness-agent + h2 + vue + tauri v2` 。以 `Tauri v2` 包装成桌面应用（宿主源码位于 `frontend/src-tauri/`）， release版本关闭 web 页面访问。运行在用户本地机器。整体风格偏向于`DeepSeek Harness`
 
 ## 仓库布局
 ```

@@ -23,7 +23,7 @@ import java.util.List;
 @Component
 public class BundledPythonPrompt {
 
-    /** 打包态：electron-builder 的 extraResources 把随包解释器落到这里（相对安装根目录）。 */
+    /** 打包态：桌面安装包将随包解释器落到这里（相对安装根目录）。 */
     static final String PACKAGED_PYTHON_DIRECTORY = "resources/python";
 
     /** 开发态：构建脚本的暂存目录，相对仓库根目录（开发态的 application-directory 就是仓库根）。 */

@@ -41,7 +41,7 @@ permissions:
 jobs:
   release:
     name: Build & Publish
-    # ⚠️ 必须是 Windows：本项目只产出 win 目标（nsis + portable），
+    # ⚠️ 必须是 Windows：本项目产出 win NSIS 安装包，
     #    且 backend:runtime 要跑 jlink 生成 Windows 版 JRE。
     runs-on: windows-latest
 
@@ -57,6 +57,14 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+
+      - name: 设置 Rust 工具链与缓存
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: 缓存 Cargo 构建产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/src-tauri
 
       - name: 设置 JDK 21（jlink 需要真 JDK，JRE 没有 jmods）
         uses: actions/setup-java@v4
@@ -96,9 +104,7 @@ jobs:
           echo "版本 v${{ github.event.inputs.version }} 尚未发布，继续。"
 
       # ---------------------------------------------------------------- 构建
-      # ⚠️ 必须先构建前端产物：dist 是 .gitignore 目录，干净 runner 上不存在，
-      #    而 electron-builder 的 files 里包含 dist/**/*。缺这一步会打出空壳包，
-      #    且因为标签、版本号都对得上，闸门全绿 —— 属于「本地成功」推断不出「runner 成功」的典型。
+      # ⚠️ 必须先构建前端产物：dist 是 .gitignore 目录，干净 runner 上不存在。
       - name: 构建前端产物（vue-tsc + vite build）
         working-directory: frontend
         run: npm run build
@@ -107,9 +113,13 @@ jobs:
         working-directory: frontend
         run: node scripts/check-host-residue.mjs
 
-      - name: 验证桌面打包依赖
+      - name: 运行 Rust 桌面壳单元测试
+        working-directory: frontend/src-tauri
+        run: cargo test
+
+      - name: 验证桌面打包与签名/命令契约
         working-directory: frontend
-        run: node --test tests/backendRuntimeMaven.test.cjs tests/frameworkDependencies.test.cjs tests/electronPackaging.test.cjs tests/backendSandbox.test.cjs
+        run: node --test tests/backendRuntimeMaven.test.cjs tests/frameworkDependencies.test.cjs tests/electronPackaging.test.cjs tests/backendSandbox.test.cjs tests/updateSignatureContract.test.cjs tests/tauriCommandContract.test.cjs tests/pluginReleasePipeline.test.cjs
 
       - name: 构建锁定框架与后端运行产物（fat jar + jlink 精简 JRE）
         working-directory: frontend
@@ -136,12 +146,11 @@ jobs:
         run: |
           node -e "const fs=require('fs');const dir=require('path').resolve('../plugins-dist/builtin');const zips=fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>f.endsWith('.zip')):[];if(zips.length===0){console.error('::error::plugins-dist/builtin 里没有 zip，安装包会缺内置插件');process.exit(1);}console.log('内置插件 zip:',zips.join(', '));"
 
-      - name: 构建并打包（产出 nsis + latest.yml，但不发布）
+      - name: 构建并打包 Tauri NSIS 安装包并生成 latest.yml
         working-directory: frontend
-        run: npx electron-builder --win nsis --x64 --publish never
-        env:
-          # electron-builder 在 CI 上不签名代码（无证书），显式关闭
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm run tauri:build
+          node scripts/gen-latest-yml.mjs --version="${{ github.event.inputs.version }}"
 
       # ---------------------------------------------------------------- 生成签名声明
       - name: 生成 lx-update 签名声明块
@@ -153,7 +162,7 @@ jobs:
           if [ -z "$LX_UPDATE_PRIVATE_KEY" ]; then
             echo "::error::未配置 LX_UPDATE_PRIVATE_KEY secret。"
             echo "客户端内置了公钥并要求验签，没有签名私钥产出的 Release 会让所有客户端拒绝更新。"
-            echo "请先在本机跑 node scripts/generate-update-key.mjs，把公钥写进 electron/updater.cjs，"
+            echo "请先在本机跑 node scripts/generate-update-key.mjs，把公钥写进 frontend/src-tauri/src/updater.rs，"
             echo "再把私钥内容存为仓库 secret LX_UPDATE_PRIVATE_KEY。"
             exit 1
           fi
@@ -200,9 +209,9 @@ jobs:
         run: |
           cd frontend/release
           gh release upload "v${{ github.event.inputs.version }}" --clobber \
-            LX.Setup.*.exe LX.Setup.*.exe.blockmap latest.yml
+            LX.Setup.*.exe latest.yml
 
-      - name: 校验 draft 资产完整（安装包 / blockmap / latest.yml 齐备且摘要一致）
+      - name: 校验 draft 资产完整（安装包与 latest.yml 齐备且摘要一致）
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

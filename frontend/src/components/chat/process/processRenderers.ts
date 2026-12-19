@@ -41,6 +41,8 @@ export interface ProcessRendererSpec {
   name: ProcessRendererName;
   match: (item: ImageProcessItem, ctx: RendererContext) => boolean;
   component: Component;
+  /** 链式槽位 `select()` 返回的匹配结果，供渲染器直接消费。 */
+  matched?: unknown;
 }
 
 /** 兜底 renderer：永远命中，放在数组末尾。 */
@@ -80,7 +82,12 @@ export const PROCESS_RENDERERS: readonly ProcessRendererSpec[] = Object.freeze([
 export function resolveRenderer(item: ImageProcessItem, ctx: RendererContext): ProcessRendererSpec {
   const pluginSpec = resolvePluginProcessRenderer(item, ctx);
   if (pluginSpec) {
-    return { name: 'tool', match: pluginSpec.match, component: pluginSpec.component };
+    return {
+      name: 'tool',
+      match: pluginSpec.match,
+      component: pluginSpec.component,
+      ...(pluginSpec.matched !== undefined ? {matched: pluginSpec.matched} : {}),
+    };
   }
   const matched = PROCESS_RENDERERS.find(spec => spec.match(item, ctx));
   return matched ?? UNKNOWN_RENDERER;

@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  *
  * <p>它回答的是「后端与客户端是不是同一台机器」。IP、回环地址、hostname 全都是启发式 ——
  * 隧道把远端后端映射到 {@code localhost:8088} 时会一并判错，因此只认两端各自算出、
- * 可以直接比较的机器标识。客户端 {@code host-identity.cjs} 用同样的来源与同样的后缀算法，
+ * 可以直接比较的机器标识。客户端 {@code identity.rs} 用同样的来源与同样的后缀算法，
  * 两边算出同一个值即为同机。</p>
  *
  * <p>取值来源按平台固定：Windows 注册表 {@code MachineGuid}、Linux {@code /etc/machine-id}、
@@ -39,7 +39,7 @@ public class HostIdentity {
     private static final int EXPOSED_HEX_LENGTH = 16;
     /** 读取机器标识的子进程超时：系统命令偶尔会卡在注册表锁或 IO 上，不能拖住首个请求。 */
     private static final long COMMAND_TIMEOUT_MILLIS = 5000;
-    /** ioreg 的取值规则，与客户端 {@code host-identity.cjs} 的正则逐字一致。 */
+    /** ioreg 的取值规则，与客户端 {@code identity.rs} 的正则逐字一致。 */
     private static final Pattern MAC_PLATFORM_UUID = Pattern.compile("\"IOPlatformUUID\"\\s*=\\s*\"([^\"]+)\"");
     /** reg query 的取值规则：键名后跟类型 `REG_SZ`，再跟真正的 GUID。 */
     private static final Pattern MACHINE_GUID = Pattern.compile("MachineGuid\\s+REG_SZ\\s+(\\S+)");
@@ -227,7 +227,7 @@ public class HostIdentity {
     /**
      * 机器标识的对外形态：原始值 {@code trim()} 后 SHA-256，取前 16 位小写十六进制。
      *
-     * <p>客户端 {@code host-identity.cjs#fingerprint} 用同一算法，固定向量由两侧测试同时锁住 ——
+     * <p>客户端 {@code identity.rs#fingerprint} 用同一算法，固定向量由两侧测试同时锁住 ——
      * 任何一侧改了归一化方式，同机判定就会静默失效。</p>
      */
     public static String fingerprint(String raw) {
