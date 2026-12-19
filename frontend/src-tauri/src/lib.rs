@@ -1357,7 +1357,9 @@ pub fn run() {
         })
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(win) = app.get_window("main") {
-                let _ = win.unminimize();
+                if win.is_minimized().unwrap_or(false) {
+                    let _ = win.unminimize();
+                }
                 let _ = win.show();
                 let _ = win.set_focus();
             }

@@ -43,6 +43,9 @@ const syncViewport = (): void => {
   animationFrame = 0;
   const element = frameArea.value;
   if (!element) return;
+  // 主窗口隐藏到托盘或最小化期间（document.hidden / 视口坍缩为 0×0），保留原生视图现有布局，
+  // 避免下发 visible: false 拆掉子 WebView，导致应用浮现瞬间出现异步重显闪烁。
+  if (document.hidden || window.innerWidth <= 0 || window.innerHeight <= 0) return;
   const rect = element.getBoundingClientRect();
   // 原生视图位于 DOM 上方；全屏/整块模态弹窗显示期间隐藏。
   // 收藏列表在桌面端走独立的顶层原生浮层（WebContentsView），既不隐藏网页视图（0 白屏），也不挤占布局（0 压缩）。
@@ -126,6 +129,7 @@ onMounted(() => {
   window.addEventListener('resize', scheduleViewport);
   window.addEventListener('scroll', scheduleViewport, true);
   document.addEventListener('transitionend', scheduleViewport, true);
+  document.addEventListener('visibilitychange', scheduleViewport);
   scheduleViewport();
 });
 onBeforeUnmount(() => {
@@ -135,6 +139,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', scheduleViewport);
   window.removeEventListener('scroll', scheduleViewport, true);
   document.removeEventListener('transitionend', scheduleViewport, true);
+  document.removeEventListener('visibilitychange', scheduleViewport);
   lastLayout = '';
   preview.updateLayout({visible: false, bounds: {x: 0, y: 0, width: 0, height: 0}});
 });

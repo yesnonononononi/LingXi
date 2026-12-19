@@ -239,7 +239,9 @@ impl TrayManager {
 
 fn show_main_window(app: &AppHandle) {
     if let Some(win) = app.get_window("main") {
-        let _ = win.unminimize();
+        if win.is_minimized().unwrap_or(false) {
+            let _ = win.unminimize();
+        }
         let _ = win.show();
         let _ = win.set_focus();
     }

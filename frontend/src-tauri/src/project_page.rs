@@ -187,6 +187,8 @@ struct TabRecord {
     id: String,
     label: String,
     webview_created: bool,
+    applied_visible: Option<bool>,
+    applied_bounds: Option<(f64, f64, f64, f64)>,
     url: String,
     title: String,
     favicon: String,
@@ -1355,6 +1357,8 @@ impl ProjectPageManager {
             id: tab_id.clone(),
             label: label.clone(),
             webview_created: false,
+            applied_visible: None,
+            applied_bounds: None,
             url: initial_url.unwrap_or("").to_string(),
             title: String::new(),
             favicon: String::new(),
@@ -1668,6 +1672,8 @@ impl ProjectPageManager {
         if let Ok(mut guard) = self.inner.lock() {
             if let Some(tab) = guard.tabs.iter_mut().find(|t| t.id == tab_id) {
                 tab.webview_created = true;
+                tab.applied_visible = Some(visible);
+                tab.applied_bounds = Some((pos_x, pos_y, width, height));
             }
         }
         Ok(())
@@ -1703,7 +1709,15 @@ impl ProjectPageManager {
     }
 
     fn apply_layout(&self, app: &AppHandle) {
-        let snapshot: Option<(LayoutState, String, Vec<(String, String, bool, bool)>)> =
+        type TabLayoutItem = (
+            String,
+            String,
+            bool,
+            bool,
+            Option<bool>,
+            Option<(f64, f64, f64, f64)>,
+        );
+        let snapshot: Option<(LayoutState, String, Vec<TabLayoutItem>)> =
             self.inner.lock().ok().map(|g| {
                 let layout = g.layout.clone().unwrap_or(LayoutState {
                     visible: false,
@@ -1721,6 +1735,8 @@ impl ProjectPageManager {
                             t.label.clone(),
                             !t.url.is_empty(),
                             t.webview_created,
+                            t.applied_visible,
+                            t.applied_bounds,
                         )
                     })
                     .collect();
@@ -1732,7 +1748,10 @@ impl ProjectPageManager {
         };
 
         let has_area = layout.visible && layout.width > 1.0 && layout.height > 1.0;
-        for (tab_id, label, has_url, created) in tabs {
+        let target_bounds = (layout.x, layout.y, layout.width, layout.height);
+        let mut applied_updates: Vec<(String, bool, Option<(f64, f64, f64, f64)>)> = Vec::new();
+
+        for (tab_id, label, has_url, created, prev_visible, prev_bounds) in tabs {
             if !created {
                 continue;
             }
@@ -1741,13 +1760,44 @@ impl ProjectPageManager {
             };
             let should_show = has_area && tab_id == active_id && has_url;
             if should_show {
-                let _ = wv.set_position(LogicalPosition::new(layout.x, layout.y));
-                let _ = wv.set_size(LogicalSize::new(layout.width, layout.height));
-                let _ = wv.show();
+                let pos_changed = prev_bounds
+                    .map(|(px, py, _, _)| (px - layout.x).abs() > 0.5 || (py - layout.y).abs() > 0.5)
+                    .unwrap_or(true);
+                let size_changed = prev_bounds
+                    .map(|(_, _, pw, ph)| {
+                        (pw - layout.width).abs() > 0.5 || (ph - layout.height).abs() > 0.5
+                    })
+                    .unwrap_or(true);
+                if pos_changed {
+                    let _ = wv.set_position(LogicalPosition::new(layout.x, layout.y));
+                }
+                if size_changed {
+                    let _ = wv.set_size(LogicalSize::new(layout.width, layout.height));
+                }
+                if prev_visible != Some(true) {
+                    let _ = wv.show();
+                }
+                if pos_changed || size_changed || prev_visible != Some(true) {
+                    applied_updates.push((tab_id, true, Some(target_bounds)));
+                }
             } else {
-                let _ = wv.hide();
-                let _ = wv.set_position(LogicalPosition::new(-10000.0, -10000.0));
-                let _ = wv.set_size(LogicalSize::new(1.0, 1.0));
+                // 仅隐藏子 WebView2，不缩到 1x1 也不移出屏外：保留原有合成表面与排版，
+                // 避免恢复显示时重新分配 DirectComposition 表面并重排导致白闪。
+                if prev_visible != Some(false) {
+                    let _ = wv.hide();
+                    applied_updates.push((tab_id, false, prev_bounds));
+                }
+            }
+        }
+
+        if !applied_updates.is_empty() {
+            if let Ok(mut guard) = self.inner.lock() {
+                for (tab_id, vis, bounds) in applied_updates {
+                    if let Some(tab) = guard.tabs.iter_mut().find(|t| t.id == tab_id) {
+                        tab.applied_visible = Some(vis);
+                        tab.applied_bounds = bounds;
+                    }
+                }
             }
         }
     }
