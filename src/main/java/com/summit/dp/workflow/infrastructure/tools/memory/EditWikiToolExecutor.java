@@ -94,7 +94,7 @@ public class EditWikiToolExecutor implements ToolExecutor {
     }
 
     private ToolExecuteResult edit(ToolExecution toolExecution) throws IOException {
-        throwIf(ExecutionAttributes.readLong(toolExecution.getAttributes(), ExecutionAttributes.WORKSPACE_ID) == null,
+        throwIf(ExecutionAttributes.readString(toolExecution.getAttributes(), ExecutionAttributes.CWD) == null,
                 "当前会话未指定项目，无法修改项目记忆 wiki；仍可继续交流，无需先选择工作空间");
 
         EditWikiArgument argument = ToolArgumentReader.read(toolExecution.getArgs(), EditWikiArgument.class);

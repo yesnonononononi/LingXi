@@ -57,12 +57,10 @@ public class WorkspaceServiceImpl implements WorkspaceService {
             throw new ClientException("workspace id 不能为空");
         }
         Workspace model = requireOwned(id);
-        // 先删该工作空间下的全部会话树，最后删工作区记录。顺序不能反过来：工作区行一消失，
-        // 中途失败留下的会话就全是「workspaceId 指向已删工作区」的孤儿。
-        // 会话侧的清理口径（整树解析 / 执行闸门 / 逐会话短事务 / 删文件事件）由端口实现复用，本类不碰会话表。
-        int purgedRootCount = sessionPurgePort.purgeByWorkspace(id);
+        // 先删该宿主目录下的全部会话树，最后删工作区书签记录。
+        int purgedRootCount = sessionPurgePort.purgeByCwd(model.getHostDir());
         repository.delete(model);
-        log.info("删除工作空间: id={}, 级联删除根会话数={}", id, purgedRootCount);
+        log.info("删除工作空间: id={}, cwd={}, 级联删除根会话数={}", id, model.getHostDir(), purgedRootCount);
         return Result.success();
     }
 

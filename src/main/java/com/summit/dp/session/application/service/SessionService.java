@@ -26,12 +26,12 @@ public interface SessionService {
      * <p>{@code binding} 是新建会话的初始执行绑定（团队 / 单 Agent）；不传即
      * {@link SessionExecutionBinding#empty()}：非团队、无 Agent。</p>
      *
-     * @param input       提问内容，可为空（预建时没有提问）
-     * @param workspaceId 绑定的工作空间，null 表示未选
-     * @param binding     初始执行绑定，null 表示空绑定
+     * @param input   提问内容，可为空（预建时没有提问）
+     * @param cwd     绑定的宿主机工作目录绝对路径，null 表示未选
+     * @param binding 初始执行绑定，null 表示空绑定
      * @return 该草稿键对应的会话视图（新建或既有）
      */
-    Result<SessionVO> ensureDraft(String input, Long workspaceId, SessionExecutionBinding binding);
+    Result<SessionVO> ensureDraft(String input, String cwd, SessionExecutionBinding binding);
 
     /**
      * 更新会话元数据（名称）。执行绑定的改写请走 {@link #updateExecutionBinding}：
@@ -83,7 +83,7 @@ public interface SessionService {
     /** 清空全部会话及其附属数据（含执行、检查点与文件编辑记录）。 */
     Result<Integer> clearAll();
 
-    Result<PageResult<SessionVO>> list(Integer page, Integer pageSize);
+    Result<PageResult<SessionVO>> list(Integer page, Integer pageSize, String cwd);
 
     /**
      * 按主键取会话；不存在时抛「会话不存在」（全局处理器转 403）。
@@ -108,14 +108,11 @@ public interface SessionService {
      */
     Result<SessionTreeVO> tree(Long sessionId);
 
-    /** 绑定/解绑会话的工作空间。 */
-    Result<Void> bindWorkspace(Long sessionId, Long workspaceId);
-
     /**
      * 为定时任务创建独立正式会话（{@code source = SCHEDULED}，{@code draft_key = null}），
      * 绝不走草稿去重逻辑。
      */
-    Result<SessionVO> createScheduledSession(long scheduledTaskId, String name, Long workspaceId,
+    Result<SessionVO> createScheduledSession(long scheduledTaskId, String name, String cwd,
                                              SessionExecutionBinding binding);
 
     /** 按定时任务 ID 查询该任务派生的全部审计会话（按创建时间倒序）。 */

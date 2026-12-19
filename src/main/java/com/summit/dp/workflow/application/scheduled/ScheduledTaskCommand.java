@@ -12,7 +12,7 @@ public record ScheduledTaskCommand(
         String inputText,
         Long modelId,
         Long agentId,
-        Long workspaceId,
+        String cwd,
         String permissionMode,
         /** 调度类型：{@code FIXED_INTERVAL}（缺省）/ {@code CRON}。 */
         String scheduleType,

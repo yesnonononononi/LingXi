@@ -17,7 +17,7 @@ package com.summit.dp.session.api.dto;
 public record SessionRequest(
         Long id,
         String name,
-        Long workspaceId,
+        String cwd,
         Long teamId,
         SessionExecutionBindingSpec executionBinding
 ) {

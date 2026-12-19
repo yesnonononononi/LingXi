@@ -66,7 +66,7 @@ public class MemoryWikiWriter implements ToolExecutor {
     }
 
     private ToolExecuteResult write(ToolExecution toolExecution) throws IOException {
-        throwIf(ExecutionAttributes.readLong(toolExecution.getAttributes(), ExecutionAttributes.WORKSPACE_ID) == null,
+        throwIf(ExecutionAttributes.readString(toolExecution.getAttributes(), ExecutionAttributes.CWD) == null,
                 "当前会话未指定项目，无法写入项目记忆 wiki；仍可继续交流，无需先选择工作空间");
 
         WriteWikiArgument argument = ToolArgumentReader.read(toolExecution.getArgs(), WriteWikiArgument.class);

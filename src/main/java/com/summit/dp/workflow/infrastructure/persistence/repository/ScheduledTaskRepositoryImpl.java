@@ -52,7 +52,7 @@ public class ScheduledTaskRepositoryImpl extends AbstractRepository<ScheduledTas
                 .attachments(writeAttachments(entity.getAttachments()))
                 .modelId(entity.getModelId())
                 .agentId(entity.getAgentId())
-                .workspaceId(entity.getWorkspaceId())
+                .cwd(entity.getCwd())
                 .permissionMode((entity.getPermissionMode() == null
                         ? AgentPermissionMode.READ_ONLY_REVIEW
                         : entity.getPermissionMode()).name())
@@ -88,7 +88,7 @@ public class ScheduledTaskRepositoryImpl extends AbstractRepository<ScheduledTas
                 .attachments(readAttachments(po.getId(), po.getAttachments()))
                 .modelId(po.getModelId())
                 .agentId(po.getAgentId())
-                .workspaceId(po.getWorkspaceId())
+                .cwd(po.getCwd())
                 .permissionMode(AgentPermissionMode.parseForScheduledTask(po.getPermissionMode()))
                 .schedule(toSchedule(po))
                 .retryIntervalPercent(po.getRetryIntervalPercent() == null ? 10 : po.getRetryIntervalPercent())

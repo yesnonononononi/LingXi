@@ -42,7 +42,7 @@ public record ChatCommand(
      * <p>{@code modelId} 只由服务端记录声明（定时任务在任务配置里显式保存的模型）；
      * 聊天请求不携带它，{@code ChatController#command} 一律传 {@code null}。</p>
      */
-    public record Target(Long sessionId, Long modelId, Long workspaceId, Long messageId, Long agentId) {
+    public record Target(Long sessionId, Long modelId, String cwd, Long messageId, Long agentId) {
 
         public static Target empty() {
             return new Target(null, null, null, null, null);
@@ -93,21 +93,19 @@ public record ChatCommand(
     }
 
     /** 兼容既有图片入参的构造：沿用调用方显式幂等键，文档附件置空。 */
-    public ChatCommand(String input, Long sessionId, Long modelId, Long workspaceId, Long messageId,
+    public ChatCommand(String input, Long sessionId, Long modelId, String cwd, Long messageId,
                        Long agentId, SubmitMode mode, List<String> draftImageIds, List<String> imageUrl,
                        String commandId) {
-        this(input, new Target(sessionId, modelId, workspaceId, messageId, agentId), mode,
+        this(input, new Target(sessionId, modelId, cwd, messageId, agentId), mode,
                 Attachments.of(draftImageIds, imageUrl, List.of()), List.of(), commandId);
     }
 
     /**
      * 不带幂等键的构造：老调用点（测试、内部流程）沿用它，语义等价于「本次不参与判重」。
-     *
-     * <p>生产入口一律显式传 {@code commandId}，别在这里省事 —— 省了就等于放弃重试判重。</p>
      */
-    public ChatCommand(String input, Long sessionId, Long modelId, Long workspaceId, Long messageId,
+    public ChatCommand(String input, Long sessionId, Long modelId, String cwd, Long messageId,
                        Long agentId, SubmitMode mode, List<String> draftImageIds, List<String> imageUrl) {
-        this(input, new Target(sessionId, modelId, workspaceId, messageId, agentId), mode,
+        this(input, new Target(sessionId, modelId, cwd, messageId, agentId), mode,
                 Attachments.of(draftImageIds, imageUrl, List.of()), List.of(), null);
     }
 
@@ -119,8 +117,8 @@ public record ChatCommand(
         return target.modelId();
     }
 
-    public Long workspaceId() {
-        return target.workspaceId();
+    public String cwd() {
+        return target.cwd();
     }
 
     public Long messageId() {

@@ -28,6 +28,10 @@ public class WorkspaceConverter {
         return spec == null || id == null ? null : new Workspace(id, "工作空间", spec.workDir());
     }
 
+    public WorkspaceSpec toSpec(String cwd, WorkspaceType type, AgentPermissionMode mode) {
+        return cwd == null || cwd.isBlank() ? null : buildSpec(cwd, type, mode);
+    }
+
     public WorkspaceSpec toSpec(Workspace workspace, WorkspaceType type, AgentPermissionMode mode) {
         return workspace == null || workspace.getId() == null ? null : buildSpec(workspace.getHostDir(), type, mode);
     }

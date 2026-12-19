@@ -61,7 +61,7 @@ public class ScheduledTaskRunLauncher {
             // ScheduledTaskRunPreparer 的 overrides.permissionMode。
             SessionExecutionBinding binding = new SessionExecutionBinding(null, task.getAgentId());
             SessionVO session = sessionService
-                    .createScheduledSession(task.getId(), buildSessionTitle(task), task.getWorkspaceId(), binding)
+                    .createScheduledSession(task.getId(), buildSessionTitle(task), task.getCwd(), binding)
                     .getData();
             if (session == null || session.getId() == null) {
                 throw new IllegalStateException("创建定时任务会话失败");

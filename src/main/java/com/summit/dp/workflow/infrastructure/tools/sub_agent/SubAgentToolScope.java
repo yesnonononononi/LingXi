@@ -31,13 +31,13 @@ public class SubAgentToolScope {
 
     private final SessionRepository sessionRepository;
 
-    /** 父会话绑定的工作空间：子执行在 workDir 落空时回落到它，避免静默放行无工作空间的子执行。 */
-    public Long resolveParentWorkspaceId(Long rootSessionId) {
+    /** 父会话绑定的工作目录：子执行在 workDir 落空时回落到它，避免静默放行无工作目录的子执行。 */
+    public String resolveParentCwd(Long rootSessionId) {
         if (rootSessionId == null) {
             return null;
         }
         return sessionRepository.findById(rootSessionId)
-                .map(Session::getWorkspaceId)
+                .map(Session::getCwd)
                 .orElse(null);
     }
 

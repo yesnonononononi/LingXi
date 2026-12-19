@@ -162,13 +162,13 @@ public class CallSubAgentTool implements ToolExecutor {
     private ToolExecuteResult executeChildAsync(ToolExecution toolExecution, CallSubAgentToolArgument argument,
                                                 AgentVO agent, TeamVO team, String workDir) {
         Long rootSessionId = toolScope.resolveSessionId(toolExecution);
-        Long parentWorkspaceId = toolScope.resolveParentWorkspaceId(rootSessionId);
+        String parentCwd = toolScope.resolveParentCwd(rootSessionId);
 
         SubSessionTarget target = subSessionResolver.resolve(rootSessionId, agent);
         Long numericSubSessionId = target.numericSubSessionId();
 
         AgentRequest request = requestFactory.build(argument, agent, team, toolExecution, workDir,
-                target.subSessionId(), parentWorkspaceId, target.priorMessages());
+                target.subSessionId(), parentCwd, target.priorMessages());
         argument.setSubSessionId(target.subSessionId());
 
         // 提交前登记「待启动」：把「已受理但尚未开跑」这段窗口也计入「未结束」。
@@ -179,7 +179,7 @@ public class CallSubAgentTool implements ToolExecutor {
         Long rootExecutionId = ExecutionAttributes.workflowExecutionId(
                 toolExecution.getAttributes(), toolExecution.getExecutionId());
         try {
-            asyncDelegationSubmitter.submit(new AsyncDelegationTask(rootSessionId, numericSubSessionId, parentWorkspaceId,
+            asyncDelegationSubmitter.submit(new AsyncDelegationTask(rootSessionId, numericSubSessionId, parentCwd,
                     rootExecutionId, target, agent, argument, toolExecution, request));
         } catch (RuntimeException e) {
             // 线程池拒绝等提交失败：撤销登记由提交方负责（交接前由提交方兜底、交接后归统一入口），

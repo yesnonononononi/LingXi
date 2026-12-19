@@ -14,15 +14,14 @@ package com.summit.dp.workspace.application.port;
 public interface WorkspaceSessionPurgePort {
 
     /**
-     * 级联删除该工作空间下的全部会话（含子会话与挂在会话上的侧栏会话）。
+     * 级联删除该宿主目录下的全部会话（含子会话与挂在会话上的侧栏会话）。
      *
-     * <p><b>先在动手之前做完闸门校验</b>：该工作空间下任一执行还没走完（{@code CREATED} /
-     * {@code RUNNING} / {@code SUSPENDED} 挂起待审批）时整批拒绝，抛业务异常。这样不会出现
-     * 「工作空间删了、一半会话还留着」的中间态 —— 拒绝发生在任何一行被删之前。</p>
+     * <p><b>先在动手之前做完闸门校验</b>：该目录下任一执行还没走完（{@code CREATED} /
+     * {@code RUNNING} / {@code SUSPENDED} 挂起待审批）时整批拒绝，抛业务异常。</p>
      *
-     * @param workspaceId 工作空间 id
+     * @param cwd 规范化后的宿主目录路径
      * @return 被清掉的根会话数量（子会话与侧栏会话随树带走，不计入）
-     * @throws com.summit.dp.shared.exception.ClientException 该工作空间下仍有执行没走完
+     * @throws com.summit.dp.shared.exception.ClientException 该目录下仍有执行没走完
      */
-    int purgeByWorkspace(Long workspaceId);
+    int purgeByCwd(String cwd);
 }

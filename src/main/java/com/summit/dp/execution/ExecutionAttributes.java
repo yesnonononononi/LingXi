@@ -13,7 +13,8 @@ public final class ExecutionAttributes {
     public static final String MODEL_CONFIG_ID = "lingxi.model_config_id";
     /** 本次模型配置的识图声明，随执行快照固定，工具执行时再次校验。 */
     public static final String MODEL_VISION = "lingxi.model_vision";
-    public static final String WORKSPACE_ID = "lingxi.workspace_id";
+    /** 本次执行绑定的工作目录绝对路径；未绑定项目时缺失。 */
+    public static final String CWD = "lingxi.cwd";
     public static final String ROOT_EXECUTION_ID = "lingxi.root_execution_id";
     public static final String TEAM_ID = "lingxi.team_id";
     public static final String LAST_RESUME_SUPPLEMENT_ID = "lingxi.last_resume_supplement_id";
@@ -32,6 +33,20 @@ public final class ExecutionAttributes {
     public static final String DELIVERED_MAIL_IDS = "lingxi.delivered_mail_ids";
 
     private ExecutionAttributes() { }
+
+    /** 读取字符串属性，缺失或空白返回 {@code null}。 */
+    public static String readString(Map<String, Object> attributes, String key) {
+        if (attributes == null || key == null) {
+            return null;
+        }
+        Object raw = attributes.get(key);
+        if (raw == null) {
+            return null;
+        }
+        String text = String.valueOf(raw).trim();
+        return text.isEmpty() ? null : text;
+    }
+
 
     /**
      * 读取属性并转成 {@code Long}。

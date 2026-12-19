@@ -88,7 +88,7 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
         if (isNotRootSession(request, attributes, sessionId)) {
             return InterceptorResult.NONE;
         }
-        if (ExecutionAttributes.readLong(attributes, ExecutionAttributes.WORKSPACE_ID) == null) {
+        if (ExecutionAttributes.readString(attributes, ExecutionAttributes.CWD) == null) {
             return InterceptorResult.NONE;
         }
         if (!canWriteWiki(request)) {

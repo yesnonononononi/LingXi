@@ -173,7 +173,7 @@ public class CreateScheduledTaskTool implements ToolExecutor {
                 // 模型留空即沿用全局默认：会话不记录本轮模型，工具不替用户锁定一个。
                 null,
                 session.getAgentId(),
-                session.getWorkspaceId(),
+                session.getCwd(),
                 permission.mode().name(),
                 scheduleType,
                 cron ? null : ScheduledTaskToolSupport.intervalMillis(argument.getInterval()),

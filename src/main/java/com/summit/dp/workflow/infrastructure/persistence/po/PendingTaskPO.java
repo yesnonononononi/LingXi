@@ -56,8 +56,8 @@ public class PendingTaskPO {
     @TableField("agent_id")
     private Long agentId;
 
-    @TableField("workspace_id")
-    private Long workspaceId;
+    @TableField("cwd")
+    private String cwd;
 
     /** AUTO / PLAN / ASK：派发时原样作为本轮发送意图。 */
     @TableField("submit_mode")

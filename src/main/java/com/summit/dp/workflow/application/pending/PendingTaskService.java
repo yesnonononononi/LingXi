@@ -146,7 +146,7 @@ public class PendingTaskService implements PendingInputProbe {
         try {
             task = PendingTask.enqueue(taskId, sessionId, displayInput, allAttachments,
                     archivedSchemas.schemas(),
-                    queuedAgentId, command.workspaceId(), command.submitMode(),
+                    queuedAgentId, command.cwd(), command.submitMode(),
                     command.commandId(), Instant.now());
             pendingTasks.save(task);
         } catch (RuntimeException failure) {

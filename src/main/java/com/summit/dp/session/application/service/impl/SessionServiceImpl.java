@@ -32,7 +32,7 @@ import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.application.vo.ChatTurnVO;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.workspace.application.service.WorkspaceService;
+import com.summit.dp.workspace.application.policy.WorkspaceDirResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -53,7 +53,6 @@ import java.util.stream.Collectors;
 @Slf4j
 public class SessionServiceImpl implements SessionService {
     private final SessionAggregateService sessionAggregateService;
-    private final WorkspaceService workspaceService;
     private final SessionRepository sessionRepository;
     private final SessionMessageQueryService messageQueryService;
     /**
@@ -95,27 +94,23 @@ public class SessionServiceImpl implements SessionService {
      * 冲突只回滚它自己那一笔。</p>
      */
     @Override
-    public Result<SessionVO> ensureDraft(String input, Long workspaceId, SessionExecutionBinding binding) {
-        // 工作空间由 findById 校验存在性；不存在直接抛「工作空间不存在」，
-        // 不会出现「用无效 workspaceId 建会话」的悬挂绑定。
-        if (workspaceId != null) workspaceService.findById(workspaceId);
+    public Result<SessionVO> ensureDraft(String input, String cwd, SessionExecutionBinding binding) {
+        String resolvedCwd = WorkspaceDirResolver.resolveOptionalExisting(cwd);
         SessionExecutionBinding initial = binding == null ? SessionExecutionBinding.empty() : binding;
         if (initial.teamId() != null) requireTeam(initial.teamId());
         if (initial.executorAgentId() != null) requireAgent(initial.executorAgentId());
 
-        String draftKey = draftKeyFor(workspaceId);
+        String draftKey = WorkspaceDirResolver.draftKeyForCwd(resolvedCwd);
         Optional<Long> existing = sessionRepository.findIdByDraftKey(draftKey);
         if (existing.isPresent()) {
             return findById(existing.get());
         }
 
         Session session = Session.builder().id(IdUtil.getSnowflakeNextId())
-                // 预建时没有提问：用默认名，首条消息受理时按提问内容改名（见 promoteDraft）。
                 .name(SessionNameRules.toName(input))
                 .nameAuto(true)
                 .draftKey(draftKey)
-                .workspaceId(workspaceId)
-                // 执行绑定初值：不传即「非团队 + 无 Agent」（见 SessionExecutionBinding#empty）。
+                .cwd(resolvedCwd)
                 .teamId(initial.teamId())
                 .executorAgentId(initial.executorAgentId())
                 .build();
@@ -123,15 +118,9 @@ public class SessionServiceImpl implements SessionService {
         try {
             sessionId = sessionAggregateService.save(session);
         } catch (DuplicateKeyException concurrent) {
-            // 两个请求同时点「新会话」：唯一索引裁决了胜负，输的一方再查一次拿同一条。
             sessionId = sessionRepository.findIdByDraftKey(draftKey).orElseThrow(() -> concurrent);
         }
         return findById(sessionId);
-    }
-
-    /** 草稿去重键：绑了工作空间按工作空间，没绑则全局一个 {@code ws:none}。 */
-    private static String draftKeyFor(Long workspaceId) {
-        return "ws:" + (workspaceId == null ? "none" : workspaceId);
     }
 
     @Override
@@ -235,11 +224,9 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
-    public Result<SessionVO> createScheduledSession(long scheduledTaskId, String name, Long workspaceId,
+    public Result<SessionVO> createScheduledSession(long scheduledTaskId, String name, String cwd,
                                                     SessionExecutionBinding binding) {
-        if (workspaceId != null) {
-            workspaceService.findById(workspaceId);
-        }
+        String resolvedCwd = WorkspaceDirResolver.resolveOptionalExisting(cwd);
         SessionExecutionBinding initial = binding == null ? SessionExecutionBinding.empty() : binding;
         String resolvedName = (name == null || name.isBlank()) ? "定时任务" : name.trim();
         if (resolvedName.length() > Session.MAX_SESSION_NAME_LENGTH) {
@@ -251,8 +238,7 @@ public class SessionServiceImpl implements SessionService {
                 .nameAuto(false)
                 .draftKey(null)
                 .isRead(false)
-                .workspaceId(workspaceId)
-                // 任务配置里的 Agent 在触发时固化进新会话行：本条审计会话与其它会话各自独立。
+                .cwd(resolvedCwd)
                 .executorAgentId(initial.executorAgentId())
                 .source(SessionSource.SCHEDULED)
                 .scheduledTaskId(scheduledTaskId)
@@ -293,10 +279,10 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
-    public Result<PageResult<SessionVO>> list(Integer page, Integer pageSize) {
+    public Result<PageResult<SessionVO>> list(Integer page, Integer pageSize, String cwd) {
         int current = page == null || page < 1 ? 1 : page;
         int size = pageSize == null || pageSize < 1 ? 10 : Math.min(pageSize, 100);
-        Page<Session> source = sessionAggregateService.page(current, size);
+        Page<Session> source = sessionAggregateService.page(current, size, cwd);
         PageResult<SessionVO> result = new PageResult<>(
                 source.getCurrent(),
                 source.getSize(),
@@ -495,30 +481,7 @@ public class SessionServiceImpl implements SessionService {
                 .build());
     }
 
-    /**
-     * 工作空间与会话的绑定只发生在创建那一刻，此后不可变。
-     *
-     * <p>保留本方法仅为兼容接口签名，一律拒绝：绑定时机若允许出现在创建之后，
-     * 就等于给「换一个工作空间」留了后门 —— 会话已有消息时改 workspace 会让历史
-     * 消息与新工作目录对不上，而 workspace 的 hostDir 又是宿主机绝对路径，
-     * 后置改写等于把会话引到另一个目录去执行。</p>
-     */
-    @Override
-    public Result<Void> bindWorkspace(Long sessionId, Long workspaceId) {
-        throw new ClientException("工作空间与会话的绑定在创建时确定，不支持后续变更");
-    }
-
-    /**
-     * 会话视图。{@code workspaceId} 为 null 表示「这个会话没有工作空间」，是合法状态
-     * （创建时可以不选），因此不能去查工作空间 —— 那样会变成「拿 null 查实体」。
-     * 查回来为空同样按「无工作空间」处理：只影响 workDir 这一展示字段，
-     * 不该让整个会话读取失败。
-     *
-     * <p>展示状态（{@code runStatus}/{@code lastOutcome}）由执行状态列表组合而来，
-     * 而非会话自身字段——会话不持有执行状态。</p>
-     */
     private SessionVO toVO(Session session, SessionViewContext ctx) {
-        WorkspaceVO workspace = workspaceOrDefault(session.getWorkspaceId());
         List<ExecutionStatus> states = ctx.states();
         return SessionVO.builder().id(session.getId()).name(session.getName())
                 .isRead(session.isRead())
@@ -532,18 +495,19 @@ public class SessionServiceImpl implements SessionService {
                 .agentName(ctx.agentName())
                 .executorAgentId(session.getExecutorAgentId())
                 .executorAgentName(ctx.executorAgentName())
-                // 意图无空语义：域模型缺省已归一，这里直接落字面值。
                 .submitMode((session.getSubmitMode() == null ? SubmitMode.AUTO : session.getSubmitMode()).name())
                 .rootSessionId(session.getRootSessionId()).createTime(session.getCreateTime())
                 .branchSourceSessionId(session.getBranchSourceSessionId())
                 .sideSourceSessionId(session.getSideSourceSessionId())
                 .updateTime(session.getUpdateTime())
                 .lastActivityTime(session.getLastActivityTime())
-                .workspaceId(session.getWorkspaceId())
+                .cwd(session.getCwd())
+                .permissionMode(session.getPermissionMode() == null ? null : session.getPermissionMode().name())
+                .modelId(session.getModelId())
                 .teamId(session.getTeamId())
                 .source((session.getSource() == null ? SessionSource.USER : session.getSource()).name())
                 .scheduledTaskId(session.getScheduledTaskId())
-                .workDir(workspace == null ? null : workspace.workDir())
+                .workDir(session.getCwd())
                 .messageCount(ctx.messageCount())
                 .contextTokenCount(contextTokensOf(session))
                 .contextMaxTokens(session.getContextMaxTokens())
@@ -673,19 +637,4 @@ public class SessionServiceImpl implements SessionService {
         return null;
     }
 
-    /**
-     * 按 id 取工作空间用于视图装配；id 为空返回 null（「该会话没有工作空间」是合法状态）。
-     *
-     * <p>会话本身已解析过，这里的失败只影响 workDir 这一个展示字段，
-     * 不该让整个会话读取失败，所以吞掉异常返回 null。</p>
-     */
-    private WorkspaceVO workspaceOrDefault(Long workspaceId) {
-        if (workspaceId == null) return null;
-        try {
-            return workspaceService.findById(workspaceId).getData();
-        } catch (RuntimeException e) {
-            log.warn("会话关联的工作空间 {} 无法解析，workDir 置空: {}", workspaceId, e.getMessage());
-            return null;
-        }
-    }
 }

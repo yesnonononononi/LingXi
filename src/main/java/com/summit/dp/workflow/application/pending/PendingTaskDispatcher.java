@@ -172,7 +172,7 @@ public class PendingTaskDispatcher {
                 .map(Session::getExecutorAgentId).orElse(null);
         return new ChatCommand(task.getInput(),
                 // 队列不存模型快照：本轮模型一律由派发时的服务端记录解析（见 RequestPreparer#effectiveCommand）。
-                new ChatCommand.Target(task.getSessionId(), null, task.getWorkspaceId(),
+                new ChatCommand.Target(task.getSessionId(), null, task.getCwd(),
                         null, executorAgentId),
                 task.getMode(),
                 ChatCommand.Attachments.of(List.of(), List.of(), attachmentIds),

@@ -58,7 +58,7 @@ public class SessionController {
         SessionExecutionBinding binding = new SessionExecutionBinding(
                 sessionRequest.teamId(),
                 spec == null ? null : parseNullableId(spec.executorAgentId(), "executorAgentId"));
-        return sessionService.ensureDraft(sessionRequest.name(), sessionRequest.workspaceId(), binding);
+        return sessionService.ensureDraft(sessionRequest.name(), sessionRequest.cwd(), binding);
     }
 
     /**
@@ -174,8 +174,9 @@ public class SessionController {
     }
 
     @GetMapping("/list")
-    public Result<PageResult<SessionVO>> list(Integer page, Integer pageSize) {
-        return sessionService.list(page, pageSize);
+    public Result<PageResult<SessionVO>> list(Integer page, Integer pageSize,
+                                              @RequestParam(required = false) String cwd) {
+        return sessionService.list(page, pageSize, cwd);
     }
 
     @GetMapping("/{id}/messages")

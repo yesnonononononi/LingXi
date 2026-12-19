@@ -23,7 +23,6 @@ import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.model.ModelHeaderTemplates;
 import com.summit.dp.shared.model.WorkspaceType;
-import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.application.service.OrchestrationRole;
 import com.summit.dp.tools.application.service.ToolListProcessor;
@@ -36,7 +35,7 @@ import com.summit.dp.workflow.application.chat.MemoryLoader;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
 import com.summit.dp.workflow.infrastructure.tools.arguments.CallSubAgentToolArgument;
 import com.summit.dp.workspace.application.convert.WorkspaceConverter;
-import com.summit.dp.workspace.application.service.WorkspaceService;
+import com.summit.dp.workspace.application.policy.WorkspaceDirResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -54,7 +53,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class SubAgentRequestFactory {
 
-    private final WorkspaceService workspaceService;
+    private final WorkspaceDirResolver workspaceDirResolver;
     private final ModelService modelService;
     private final SettingsProvider settingsProvider;
     private final WorkspaceConverter workspaceConverter;
@@ -79,7 +78,7 @@ public class SubAgentRequestFactory {
      * @param toolExecution     本次工具执行上下文（给出父工作空间与执行 ID）
      * @param workDir           模型显式指定的工作目录，可为 null
      * @param subSessionId      已确定的子会话 id（复用或派生），写入执行属性
-     * @param parentWorkspaceId 父会话绑定的工作空间 id，用于 workDir 落空时的回落
+     * @param parentCwd         父会话绑定的工作目录，用于 workDir 落空时的回落
      * @param priorMessages     复用子会话时的既有历史；首次委派为空列表
      */
     public AgentRequest build(CallSubAgentToolArgument argument,
@@ -88,7 +87,7 @@ public class SubAgentRequestFactory {
                               ToolExecution toolExecution,
                               String workDir,
                               String subSessionId,
-                              Long parentWorkspaceId,
+                              String parentCwd,
                               List<Message> priorMessages) {
         ResolvedChildModel child = resolveChildModel(subAgent);
         RuntimeModel childModel = child.model();
@@ -99,7 +98,7 @@ public class SubAgentRequestFactory {
 
         AgentPermissionMode permissionMode = AgentPermissionMode.from(toolExecution == null ? null : toolExecution.getAttributes());
 
-        ResolvedWorkspace resolvedWorkspace = resolveWorkspace(workDir, parentWorkspace, parentWorkspaceId, permissionMode);
+        ResolvedWorkspace resolvedWorkspace = resolveWorkspace(workDir, parentWorkspace, parentCwd, permissionMode);
         WorkspaceSpec workspaceSpec = resolvedWorkspace.spec();
 
         if (parentWorkspace != null && workspaceSpec == null) {
@@ -155,7 +154,7 @@ public class SubAgentRequestFactory {
                 .retryConfig(ModelRetrySettings.toRequestConfig(settings))
                 .executionId(childExecutionId)
                 .runtimeParameters(AgentRuntimeParameters.builder()
-                        .attributes(childAttributes(subAgent, toolExecution, subSessionId, childModel, resolvedWorkspace.id()))
+                        .attributes(childAttributes(subAgent, toolExecution, subSessionId, childModel, resolvedWorkspace.cwd()))
                         .build())
                 .toolSpec(toolSpec)
                 .skillConfig(skillRoots.isEmpty() ? null : new SkillConfig(skillRoots))
@@ -209,13 +208,13 @@ public class SubAgentRequestFactory {
      * 真正的守卫是工具加工层把 {@code call_sub_agent} 从子执行工具清单里剔除。</p>
      */
     private Map<String, Object> childAttributes(AgentVO subAgent, ToolExecution toolExecution, String subSessionId,
-                                               RuntimeModel childModel, Long workspaceId) {
+                                               RuntimeModel childModel, String cwd) {
         Map<String, Object> attributes = new HashMap<>(AgentPermissionMode.toAttributes(
                 AgentPermissionMode.from(toolExecution.getAttributes())));
 
         attributes.put(ExecutionAttributes.SESSION_ID, subSessionId);
         attributes.put(ExecutionAttributes.MODEL_VISION, childModel.vision());
-        if (workspaceId != null) attributes.put(ExecutionAttributes.WORKSPACE_ID, workspaceId.toString());
+        if (cwd != null && !cwd.isBlank()) attributes.put(ExecutionAttributes.CWD, cwd);
 
         attributes.put(ExecutionAttributes.AGENT_ID, subAgent.getId().toString());
 
@@ -239,32 +238,26 @@ public class SubAgentRequestFactory {
     /**
      * 为子执行解析可用的 {@link WorkspaceSpec}。
      *
-     * 优先匹配登记目录，未匹配时沿用父工作空间；访问档位继承父请求快照，避免委派时放宽权限。
+     * 优先使用显式 workDir，未指定时沿用父工作目录；访问档位继承父请求快照，避免委派时放宽权限。
      */
     private ResolvedWorkspace resolveWorkspace(String workDir,
                                                Workspace parentWorkspace,
-                                               Long parentWorkspaceId,
+                                               String parentCwd,
                                                AgentPermissionMode permissionMode
     ) {
         RuntimeEnvironment parentEnvironment = parentWorkspace == null ? null : parentWorkspace.runtimeEnvironment();
         // 已开始的执行沿用父环境，设置页切换运行类型不能把子执行带出父沙箱。
         WorkspaceType type = parentEnvironment == null ? workspaceConverter.resolveType()
                 : parentEnvironment.isolated() ? WorkspaceType.SAND_BOX : WorkspaceType.LOCAL;
-        if (workDir != null && !workDir.isBlank()) {
-            WorkspaceVO workspace = workspaceService.findByDir(workDir).getData();
-            if (workspace != null) {
-                return new ResolvedWorkspace(workspace.id(), workspaceConverter.toSpec(workspace, type, permissionMode));
-            }
+        String candidate = workDir != null && !workDir.isBlank() ? workDir : (parentWorkspace != null ? parentCwd : null);
+        String normalized = workspaceDirResolver.normalizeString(candidate);
+        if (normalized != null) {
+            return new ResolvedWorkspace(normalized, workspaceConverter.toSpec(normalized, type, permissionMode));
         }
-        if (parentWorkspace == null || parentWorkspaceId == null) {
-            return new ResolvedWorkspace(null, null);
-        }
-        WorkspaceVO parent = workspaceService.findById(parentWorkspaceId).getData();
-        return parent == null ? new ResolvedWorkspace(null, null)
-                : new ResolvedWorkspace(parent.id(), workspaceConverter.toSpec(parent, type, permissionMode));
+        return new ResolvedWorkspace(null, null);
     }
 
-    private record ResolvedWorkspace(Long id, WorkspaceSpec spec) { }
+    private record ResolvedWorkspace(String cwd, WorkspaceSpec spec) { }
 
     /** 子模型与它实际用到的模型标识：跟随默认模型时两者不同源，冻结配置要认已解析的那个。 */
     private record ResolvedChildModel(Long modelId, RuntimeModel model) { }

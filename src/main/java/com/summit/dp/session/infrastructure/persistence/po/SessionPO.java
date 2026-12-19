@@ -58,8 +58,14 @@ public class SessionPO {
      */
     @TableField(value = "is_pinned", updateStrategy = FieldStrategy.NEVER)
     private Boolean isPinned;
-    /** 关联 workspace 表，可空（会话未绑定工作空间） */
-    private Long workspaceId;
+    /** 规范化后的宿主机工作目录绝对路径；NULL 表示未绑定工作目录。 */
+    private String cwd;
+    /** 会话级权限档位覆写；NULL 表示继承全局设置。 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String permissionMode;
+    /** 会话级模型覆写；NULL 表示继承默认解析。 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Long modelId;
     /**
      * 分叉来源会话 id；NULL=不是分叉出来的会话。
      *

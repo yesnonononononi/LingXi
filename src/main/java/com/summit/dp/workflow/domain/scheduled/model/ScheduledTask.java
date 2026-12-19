@@ -38,7 +38,7 @@ public class ScheduledTask {
     private List<ScheduledTaskAttachment> attachments = List.of();
     private Long modelId;
     private Long agentId;
-    private Long workspaceId;
+    private String cwd;
     @Builder.Default
     private AgentPermissionMode permissionMode = AgentPermissionMode.READ_ONLY_REVIEW;
 

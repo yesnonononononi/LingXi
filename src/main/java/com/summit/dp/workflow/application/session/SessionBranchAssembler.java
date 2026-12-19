@@ -67,7 +67,9 @@ public class SessionBranchAssembler {
                 .name(branchName(source.getName()))
                 // 名字由分叉语义决定，后续首条消息不再按提问内容覆盖。
                 .nameAuto(false)
-                .workspaceId(source.getWorkspaceId())
+                .cwd(source.getCwd())
+                .permissionMode(source.getPermissionMode())
+                .modelId(source.getModelId())
                 .teamId(source.getTeamId())
                 // 分叉拿到的是源会话当时那一份执行绑定：身份与发送意图逐列复制（审批档位是全局设置，
                 // 不随会话复制）。

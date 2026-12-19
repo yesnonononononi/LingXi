@@ -15,7 +15,7 @@ import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionT
  *
  * @param rootSessionId       根会话 id
  * @param numericSubSessionId 目标子会话 id（数值形态，供注册表与落库使用）
- * @param parentWorkspaceId   父会话绑定的工作空间 id，供首派建子会话行时回落
+ * @param parentCwd           父会话绑定的工作目录，供首派建子会话行时回落
  * @param rootExecutionId     根执行 id（收尾兜底唤醒根时使用）
  * @param target              子会话复用判定结果（是否首派 + 既有历史）
  * @param agent               目标 Agent
@@ -26,7 +26,7 @@ import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionT
 public record AsyncDelegationTask(
         Long rootSessionId,
         Long numericSubSessionId,
-        Long parentWorkspaceId,
+        String parentCwd,
         Long rootExecutionId,
         SubSessionTarget target,
         AgentVO agent,

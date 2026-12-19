@@ -24,8 +24,8 @@ public record ExecutionContext(
         String executionId,
         /* 根执行 ID。根任务为 null。 */
         String rootExecutionId,
-        /* 绑定的工作空间 ID；无工作空间为 null。 */
-        Long workspaceId,
+        /* 绑定的工作目录绝对路径；无工作目录为 null。 */
+        String cwd,
         /* 本次生效的模型配置 ID；可为 null（走兜底）。 */
         Long modelConfigId,
         /* 生效的统一总权限档位。 */
@@ -34,23 +34,23 @@ public record ExecutionContext(
 
     /** 根任务上下文：rootSessionId 即 sessionId，rootExecutionId 为 null。 */
     public static ExecutionContext root(long sessionId, String executionId,
-                                        Long workspaceId, Long modelConfigId,
+                                        String cwd, Long modelConfigId,
                                         AgentPermissionMode permissionMode) {
         return new ExecutionContext(sessionId, sessionId, executionId, null,
-                workspaceId, modelConfigId, permissionMode);
+                cwd, modelConfigId, permissionMode);
     }
 
     /** 派生：补齐执行 ID（{@code buildRequest} 生成雪花 ID 后的不可变更新）。 */
     public ExecutionContext withExecutionId(String executionId) {
         return new ExecutionContext(sessionId, rootSessionId, executionId, rootExecutionId,
-                workspaceId, modelConfigId, permissionMode);
+                cwd, modelConfigId, permissionMode);
     }
 
     /** 子任务上下文：回指父任务的根会话与根执行。 */
-    public ExecutionContext child(long childSessionId, String childExecutionId, Long childWorkspaceId,
+    public ExecutionContext child(long childSessionId, String childExecutionId, String childCwd,
                                   Long childModelConfigId, AgentPermissionMode permissionMode) {
         return new ExecutionContext(childSessionId, this.rootSessionId, childExecutionId, this.executionId,
-                childWorkspaceId, childModelConfigId, permissionMode);
+                childCwd, childModelConfigId, permissionMode);
     }
 
     /**
@@ -65,8 +65,8 @@ public record ExecutionContext(
         if (rootExecutionId != null) {
             attributes.put(ExecutionAttributes.ROOT_EXECUTION_ID, rootExecutionId);
         }
-        if (workspaceId != null) {
-            attributes.put(ExecutionAttributes.WORKSPACE_ID, workspaceId.toString());
+        if (cwd != null && !cwd.isBlank()) {
+            attributes.put(ExecutionAttributes.CWD, cwd);
         }
         if (modelConfigId != null) {
             attributes.put(ExecutionAttributes.MODEL_CONFIG_ID, modelConfigId.toString());

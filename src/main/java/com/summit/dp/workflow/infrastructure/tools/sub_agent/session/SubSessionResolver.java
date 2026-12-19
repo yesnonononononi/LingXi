@@ -75,7 +75,7 @@ public class SubSessionResolver {
      * <p>写入的 {@code agent_id} 正是复用键的另一半，由 {@link SessionContextEntity} 的委派
      * 上下文与工具参数共同确定，不从会话名反推。</p>
      */
-    public void createSubSession(Long subSessionId, Long rootSessionId, Long workspaceId, AgentVO agent, String task) {
+    public void createSubSession(Long subSessionId, Long rootSessionId, String cwd, AgentVO agent, String task) {
         String name = SessionNameRules.firstNonBlankName(
                 "子代理会话",
                 agent == null ? null : agent.getName(),
@@ -83,7 +83,7 @@ public class SubSessionResolver {
         childSessionCreator.create(new ChildSessionSpec(
                 subSessionId,
                 rootSessionId,
-                workspaceId,
+                cwd,
                 agent == null ? null : agent.getId(),
                 SessionSource.USER,
                 name));

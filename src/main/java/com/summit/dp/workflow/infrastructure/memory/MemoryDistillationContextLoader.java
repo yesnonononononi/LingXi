@@ -3,7 +3,6 @@ package com.summit.dp.workflow.infrastructure.memory;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
-import com.summit.dp.workspace.domain.repository.WorkspaceRepository;
 import com.summit.runtime.workspace.LocalWorkspace;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +20,6 @@ public class MemoryDistillationContextLoader {
 
     private final ExecutionContextExtractor contextExtractor;
     private final SessionRepository sessionRepository;
-    private final WorkspaceRepository workspaceRepository;
 
     public Optional<DistillationContext> load(String executionId, Long sessionId) {
         if (executionId == null || executionId.isBlank() || sessionId == null) {
@@ -38,20 +36,17 @@ public class MemoryDistillationContextLoader {
             log.debug("记忆沉淀上下文缺失：无可用执行快照 executionId={}, sessionId={}", executionId, sessionId);
             return Optional.empty();
         }
-        Workspace workspace = resolveWorkspace(session.getWorkspaceId());
+        Workspace workspace = resolveWorkspace(session.getCwd());
         log.debug("记忆沉淀上下文就绪 executionId={}, sessionId={}, workspace={}", executionId, sessionId,
                 workspace == null ? "none" : workspace.workDir());
         return Optional.of(new DistillationContext(executionId, sessionId, workspace, extracted));
     }
 
-    private Workspace resolveWorkspace(Long workspaceId) {
-        if (workspaceId == null) {
+    private Workspace resolveWorkspace(String cwd) {
+        if (cwd == null || cwd.isBlank()) {
             return null;
         }
-        return workspaceRepository.findById(workspaceId)
-                .filter(ws -> ws.getHostDir() != null && !ws.getHostDir().isBlank())
-                .map(ws -> (Workspace) new LocalWorkspace("memory-distill", ws.getHostDir()))
-                .orElse(null);
+        return new LocalWorkspace("memory-distill", cwd);
     }
 
     public record DistillationContext(

@@ -38,8 +38,8 @@ public class ScheduledTaskPO {
     @TableField(value = "agent_id", updateStrategy = FieldStrategy.ALWAYS)
     private Long agentId;
 
-    @TableField(value = "workspace_id", updateStrategy = FieldStrategy.ALWAYS)
-    private Long workspaceId;
+    @TableField(value = "cwd", updateStrategy = FieldStrategy.ALWAYS)
+    private String cwd;
 
     @TableField("permission_mode")
     private String permissionMode;

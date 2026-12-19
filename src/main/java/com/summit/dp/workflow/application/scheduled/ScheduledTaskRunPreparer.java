@@ -37,7 +37,7 @@ public class ScheduledTaskRunPreparer {
                 task.getInputText(),
                 sessionId,
                 task.getModelId(),
-                task.getWorkspaceId(),
+                task.getCwd(),
                 null,
                 task.getAgentId(),
                 SubmitMode.AUTO,
@@ -47,7 +47,7 @@ public class ScheduledTaskRunPreparer {
         );
         ExecutionOverrides overrides = new ExecutionOverrides(
                 task.getPermissionMode(),
-                task.getWorkspaceId() != null ? WorkspaceType.LOCAL : WorkspaceType.NONE,
+                task.getCwd() != null && !task.getCwd().isBlank() ? WorkspaceType.LOCAL : WorkspaceType.NONE,
                 true,
                 task.getId()
         );

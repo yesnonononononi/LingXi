@@ -74,10 +74,12 @@ public class SideChatServiceImpl implements SideChatService {
                 // 侧栏名是「来源名 + 类型标签 + 创建时刻」，不参与首条消息改名。
                 .nameAuto(false)
                 .rootSessionId(Session.ROOT_SESSION_ID)
-                .workspaceId(source.getWorkspaceId())
+                .cwd(source.getCwd())
+                .permissionMode(source.getPermissionMode())
+                .modelId(source.getModelId())
                 .agentId(source.getAgentId())
                 .teamId(source.getTeamId())
-                // 执行身份随源会话当时的值复制；审批档位是全局设置，不随会话复制。
+                // 执行身份与会话级覆写随源会话当时的值复制。
                 .executorAgentId(source.getExecutorAgentId())
                 .source(SessionSource.SIDE)
                 .sideSourceSessionId(source.getId())

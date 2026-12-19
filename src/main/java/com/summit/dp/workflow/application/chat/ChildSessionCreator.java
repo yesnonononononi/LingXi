@@ -30,7 +30,7 @@ public class ChildSessionCreator {
                 .id(spec.id())
                 .rootSessionId(spec.rootSessionId() == null ? Session.ROOT_SESSION_ID : spec.rootSessionId())
                 .agentId(spec.agentId())
-                .workspaceId(spec.workspaceId())
+                .cwd(spec.cwd())
                 .source(spec.source() == null ? SessionSource.USER : spec.source())
                 .name(SessionNameRules.firstNonBlankName(SessionNameRules.DEFAULT_NAME, spec.name()))
                 .build();
@@ -42,12 +42,12 @@ public class ChildSessionCreator {
      *
      * @param id            预分配的子会话标识（雪花 ID）
      * @param rootSessionId 所属根会话标识；为 {@code null} 时按 {@link Session#ROOT_SESSION_ID} 处理
-     * @param workspaceId   关联工作空间标识，可为空
+     * @param cwd           关联工作目录路径，可为空
      * @param agentId       执行该子会话的 Agent 标识，可为空
      * @param source        子会话来源；为 {@code null} 时默认 {@link SessionSource#USER}
      * @param name          子会话展示名；空白时按 {@link SessionNameRules#DEFAULT_NAME} 兜底并截断
      */
-    public record ChildSessionSpec(Long id, Long rootSessionId, Long workspaceId,
+    public record ChildSessionSpec(Long id, Long rootSessionId, String cwd,
                                    Long agentId, SessionSource source, String name) {
     }
 }

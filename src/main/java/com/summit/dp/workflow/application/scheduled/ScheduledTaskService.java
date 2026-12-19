@@ -12,7 +12,7 @@ import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.domain.scheduled.model.*;
 import com.summit.dp.workflow.domain.scheduled.repo.ScheduledTaskRepository;
-import com.summit.dp.workspace.application.service.WorkspaceService;
+import com.summit.dp.workspace.application.policy.WorkspaceDirResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -47,7 +47,7 @@ public class ScheduledTaskService {
     private final ScheduledTaskRepository repository;
     private final ScheduledTaskAttachmentStore attachmentStore;
     private final SessionService sessionService;
-    private final WorkspaceService workspaceService;
+    private final WorkspaceDirResolver workspaceDirResolver;
     private final ModelService modelService;
     private final AgentService agentService;
     private final ChatInputRules chatInputRules;
@@ -74,7 +74,7 @@ public class ScheduledTaskService {
                 .attachments(List.of())
                 .modelId(input.modelId())
                 .agentId(input.agentId())
-                .workspaceId(input.workspaceId())
+                .cwd(input.cwd())
                 .permissionMode(input.permissionMode())
                 .schedule(input.schedule())
                 .retryIntervalPercent(input.retryIntervalPercent())
@@ -108,7 +108,7 @@ public class ScheduledTaskService {
                 .inputText(input.inputText())
                 .modelId(input.modelId())
                 .agentId(input.agentId())
-                .workspaceId(input.workspaceId())
+                .cwd(input.cwd())
                 .permissionMode(input.permissionMode())
                 .schedule(input.schedule())
                 .retryIntervalPercent(input.retryIntervalPercent())
@@ -151,7 +151,7 @@ public class ScheduledTaskService {
                 patch.inputText() == null ? existing.getInputText() : patch.inputText(),
                 existing.getModelId(),
                 existing.getAgentId(),
-                existing.getWorkspaceId(),
+                existing.getCwd(),
                 existing.getPermissionMode() == null ? null : existing.getPermissionMode().name(),
                 merged.scheduleType(),
                 merged.intervalMs(),
@@ -368,8 +368,9 @@ public class ScheduledTaskService {
         } catch (IllegalArgumentException invalid) {
             throw new ClientException(invalid.getMessage());
         }
-        if (command.workspaceId() != null) {
-            workspaceService.findById(command.workspaceId());
+        String normalizedCwd = workspaceDirResolver.normalizeString(command.cwd());
+        if (normalizedCwd != null) {
+            workspaceDirResolver.resolveOptionalExisting(normalizedCwd);
         }
         if (command.modelId() != null && modelService.findById(command.modelId()).getData() == null) {
             throw new ClientException("指定的模型不存在: " + command.modelId());
@@ -377,7 +378,7 @@ public class ScheduledTaskService {
         if (command.agentId() != null && agentService.findById(command.agentId()).getData() == null) {
             throw new ClientException("指定的 Agent 不存在: " + command.agentId());
         }
-        return new ValidatedInput(title, inputText, command.modelId(), command.agentId(), command.workspaceId(),
+        return new ValidatedInput(title, inputText, command.modelId(), command.agentId(), normalizedCwd,
                 permissionMode, schedule, retryPercent, targetSuccess, maxRetries);
     }
 
@@ -428,7 +429,7 @@ public class ScheduledTaskService {
     public record AttachmentBytes(String mime, byte[] data) {
     }
 
-    private record ValidatedInput(String title, String inputText, Long modelId, Long agentId, Long workspaceId,
+    private record ValidatedInput(String title, String inputText, Long modelId, Long agentId, String cwd,
                                   AgentPermissionMode permissionMode, ScheduleSpec schedule,
                                   int retryIntervalPercent,
                                   Integer targetSuccessCount, int maxConsecutiveRetries) {

@@ -58,7 +58,7 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
                 .attachments(writeAttachments(entity.getAttachments()))
                 .inputSchemas(writeInputSchemas(entity.getInputSchemas()))
                 .agentId(entity.getAgentId())
-                .workspaceId(entity.getWorkspaceId())
+                .cwd(entity.getCwd())
                 .submitMode(entity.getMode().name())
                 .commandId(entity.getCommandId())
                 .status(entity.getStatus().name())
@@ -73,7 +73,7 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
         return PendingTask.restore(po.getId(), po.getSessionId(), po.getInputText(),
                 readAttachments(po.getId(), po.getAttachments()),
                 readInputSchemas(po.getId(), po.getInputSchemas()),
-                po.getAgentId(), po.getWorkspaceId(),
+                po.getAgentId(), po.getCwd(),
                 SubmitMode.parse(po.getSubmitMode()), po.getCommandId(),
                 PendingTaskStatus.fromName(po.getStatus()), po.getFailure(),
                 po.getCreatedAt(), po.getUpdatedAt());

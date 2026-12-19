@@ -38,10 +38,10 @@ public class WorkspaceSessionPurgeAdapter implements WorkspaceSessionPurgePort {
     private final SessionAggregateService aggregate;
 
     @Override
-    public int purgeByWorkspace(Long workspaceId) {
-        List<Long> rootIds = sessions.findRootSessionIdsByWorkspace(workspaceId);
+    public int purgeByCwd(String cwd) {
+        List<Long> rootIds = sessions.findRootSessionIdsByCwd(cwd);
         if (rootIds.isEmpty()) {
-            // 空工作空间是正常情况：没有会话就没有要级联的东西。
+            // 空目录是正常情况：没有会话就没有要级联的东西。
             return 0;
         }
         List<Long> allIds = resolveAllSessionIds(rootIds);
@@ -50,8 +50,8 @@ public class WorkspaceSessionPurgeAdapter implements WorkspaceSessionPurgePort {
             // 每个根一次 deleteById：它自己会重新解析整棵树，本方法不缓存 id 也不自行删行。
             aggregate.deleteById(rootId);
         }
-        log.info("删除工作空间: 级联删除会话完成, workspaceId={}, rootCount={}, sessionCount={}",
-                workspaceId, rootIds.size(), allIds.size());
+        log.info("删除工作空间: 级联删除会话完成, cwd={}, rootCount={}, sessionCount={}",
+                cwd, rootIds.size(), allIds.size());
         return rootIds.size();
     }
 

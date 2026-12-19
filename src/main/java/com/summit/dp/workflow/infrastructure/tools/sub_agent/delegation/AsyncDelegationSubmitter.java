@@ -166,7 +166,7 @@ public class AsyncDelegationSubmitter {
         try {
             // 首次委派才建会话行；复用路径行已存在，重复 insert 会主键冲突。
             if (!task.target().reused()) {
-                subSessionResolver.createSubSession(childSessionId, rootSessionId, task.parentWorkspaceId(),
+                subSessionResolver.createSubSession(childSessionId, rootSessionId, task.parentCwd(),
                         task.agent(), task.argument().getTask());
             }
 

@@ -62,21 +62,27 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
      * 该会话最新一次未终结执行（{@code CREATED} / {@code RUNNING} / {@code SUSPENDED} 目录中 id 最大者）
      * 落在 {@code CREATED} / {@code RUNNING} 才算；挂起不算。</p>
      */
-    @Select("SELECT s.* FROM session s WHERE s.root_session_id = #{root} AND s.draft_key IS NULL"
+    @Select("<script>"
+            + "SELECT s.* FROM session s WHERE s.root_session_id = #{root} AND s.draft_key IS NULL"
             + " AND s.source NOT IN (" + HIDDEN_SOURCES + ")"
+            + "<if test='cwd != null and cwd != \"\"'> AND s.cwd = #{cwd}</if>"
             + " ORDER BY CASE WHEN s.is_pinned THEN 0 ELSE 1 END,"
             + " CASE WHEN " + ROOT_OR_SUB_RUNNING_SQL + " THEN 0 ELSE 1 END,"
-            + " s.last_activity_time DESC, s.id DESC LIMIT #{size} OFFSET #{offset}")
-    List<SessionPO> selectRootPage(@Param("root") long rootSessionId, @Param("offset") long offset,
-                                   @Param("size") long size);
+            + " s.last_activity_time DESC, s.id DESC LIMIT #{size} OFFSET #{offset}"
+            + "</script>")
+    List<SessionPO> selectRootPage(@Param("root") long rootSessionId, @Param("cwd") String cwd,
+                                   @Param("offset") long offset, @Param("size") long size);
 
     /**
      * 与 {@link #selectRootPage} 必须保持同一谓词：total 多算草稿会话会让最后一页凭空少一行，
      * 前端按页拉取时表现为「明明有下一页却拿不到」。
      */
-    @Select("SELECT COUNT(*) FROM session WHERE root_session_id = #{root} AND draft_key IS NULL"
-            + " AND source NOT IN (" + HIDDEN_SOURCES + ")")
-    long countRoot(@Param("root") long rootSessionId);
+    @Select("<script>"
+            + "SELECT COUNT(*) FROM session WHERE root_session_id = #{root} AND draft_key IS NULL"
+            + " AND source NOT IN (" + HIDDEN_SOURCES + ")"
+            + "<if test='cwd != null and cwd != \"\"'> AND cwd = #{cwd}</if>"
+            + "</script>")
+    long countRoot(@Param("root") long rootSessionId, @Param("cwd") String cwd);
 
     /** 按定时任务 ID 查询关联的根审计会话（按创建时间倒序）。 */
     @Select("SELECT * FROM session WHERE scheduled_task_id = #{taskId} AND root_session_id = #{root}"

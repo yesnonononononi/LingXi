@@ -29,8 +29,7 @@ public class ScheduledTaskVO {
     private Long modelId;
     @JsonSerialize(using = ToStringSerializer.class)
     private Long agentId;
-    @JsonSerialize(using = ToStringSerializer.class)
-    private Long workspaceId;
+    private String cwd;
     private String permissionMode;
 
     /** 调度类型：{@code FIXED_INTERVAL} / {@code CRON}。 */
@@ -81,7 +80,7 @@ public class ScheduledTaskVO {
                 .attachments(task.getAttachments())
                 .modelId(task.getModelId())
                 .agentId(task.getAgentId())
-                .workspaceId(task.getWorkspaceId())
+                .cwd(task.getCwd())
                 .permissionMode(task.getPermissionMode() == null ? "READ_ONLY_REVIEW" : task.getPermissionMode().name())
                 .scheduleType(schedule.type().name())
                 .intervalMs(interval == null ? null : interval.intervalMs())

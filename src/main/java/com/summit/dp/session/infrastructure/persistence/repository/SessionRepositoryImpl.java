@@ -14,6 +14,8 @@ import com.summit.dp.session.infrastructure.persistence.mapper.SessionMapper;
 import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.turn.domain.model.SubmitMode;
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.workspace.application.policy.WorkspaceDirResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -202,10 +204,11 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     }
 
     @Override
-    public IPage<Session> queryRootPage(int current, int size) {
+    public IPage<Session> queryRootPage(int current, int size, String cwd) {
+        String normalizedCwd = WorkspaceDirResolver.normalizeString(cwd);
         long offset = (long) (Math.max(current, 1) - 1) * Math.max(size, 1);
-        long total = sessionMapper.countRoot(Session.ROOT_SESSION_ID);
-        List<SessionPO> source = sessionMapper.selectRootPage(SessionPO.ROOT_SESSION_ID, offset, Math.max(size, 1));
+        long total = sessionMapper.countRoot(Session.ROOT_SESSION_ID, normalizedCwd);
+        List<SessionPO> source = sessionMapper.selectRootPage(SessionPO.ROOT_SESSION_ID, normalizedCwd, offset, Math.max(size, 1));
         Page<Session> result = new Page<>(current, size, total);
         result.setRecords(source.stream().map(this::toModel).toList());
         return result;
@@ -295,20 +298,17 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     }
 
     /**
-     * 某个工作空间下的根会话 id：一次 {@code (workspace_id, root_session_id)} 等值查询。
-     *
-     * <p>只取根（{@code root_session_id = 0}）：子会话的 {@code workspace_id} 可能为 {@code null}
-     * （归属由根会话表达），按 workspace_id 批量删行会漏掉它们；整棵树由调用方交给
-     * {@link #resolveTreeIds} 解析。</p>
+     * 某个宿主目录下的根会话 id：按规范化 {@code cwd} 等值查询。
      */
     @Override
-    public List<Long> findRootSessionIdsByWorkspace(Long workspaceId) {
-        if (workspaceId == null) {
+    public List<Long> findRootSessionIdsByCwd(String cwd) {
+        String normalized = WorkspaceDirResolver.normalizeString(cwd);
+        if (normalized == null) {
             return List.of();
         }
         return sessionMapper.selectList(new LambdaQueryWrapper<SessionPO>()
                         .select(SessionPO::getId)
-                        .eq(SessionPO::getWorkspaceId, workspaceId)
+                        .eq(SessionPO::getCwd, normalized)
                         .eq(SessionPO::getRootSessionId, SessionPO.ROOT_SESSION_ID)
                         .orderByAsc(SessionPO::getId))
                 .stream().map(SessionPO::getId).toList();
@@ -376,7 +376,10 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
 
     @Override
     protected SessionPO toPO(Session session) {
-        return SessionPO.builder().id(session.getId()).name(session.getName()).workspaceId(session.getWorkspaceId())
+        return SessionPO.builder().id(session.getId()).name(session.getName())
+                .cwd(session.getCwd())
+                .permissionMode(session.getPermissionMode() == null ? null : session.getPermissionMode().name())
+                .modelId(session.getModelId())
                 .nameAuto(session.isNameAuto())
                 .draftKey(session.getDraftKey())
                 .isRead(session.isRead())
@@ -401,7 +404,10 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
 
     @Override
     protected Session toModel(SessionPO po) {
-        return Session.builder().id(po.getId()).name(po.getName()).workspaceId(po.getWorkspaceId())
+        return Session.builder().id(po.getId()).name(po.getName())
+                .cwd(po.getCwd())
+                .permissionMode(AgentPermissionMode.parse(po.getPermissionMode()))
+                .modelId(po.getModelId())
                 // name_auto 缺省 TRUE：历史行与旧代码写出的行都按「自动名」解释，与列默认值一致。
                 .nameAuto(po.getNameAuto() == null || Boolean.TRUE.equals(po.getNameAuto()))
                 .draftKey(po.getDraftKey())

@@ -32,7 +32,7 @@ public class PendingTask {
      */
     private List<ChatInputSchema> inputSchemas;
     private Long agentId;
-    private final Long workspaceId;
+    private final String cwd;
     private SubmitMode mode;
     /**
      * 这次发送的幂等键：由入队请求带入，派发时原样用作轮次受理键。
@@ -48,7 +48,7 @@ public class PendingTask {
 
     private PendingTask(Long id, long sessionId, String input, List<MessageAttachment> attachments,
                         List<ChatInputSchema> inputSchemas,
-                        Long agentId, Long workspaceId, SubmitMode mode, String commandId,
+                        Long agentId, String cwd, SubmitMode mode, String commandId,
                         PendingTaskStatus status, String failure, Instant createdAt, Instant updatedAt) {
         this.id = id;
         this.sessionId = sessionId;
@@ -56,7 +56,7 @@ public class PendingTask {
         this.attachments = List.copyOf(attachments == null ? List.of() : attachments);
         this.inputSchemas = List.copyOf(inputSchemas == null ? List.of() : inputSchemas);
         this.agentId = agentId;
-        this.workspaceId = workspaceId;
+        this.cwd = cwd;
         this.mode = mode == null ? SubmitMode.AUTO : mode;
         this.commandId = commandId;
         this.status = status;
@@ -72,10 +72,10 @@ public class PendingTask {
      * 单例默认模型），排队期间的模型变更能直接生效。</p>
      */
     public static PendingTask enqueue(long id, long sessionId, String input, List<MessageAttachment> attachments,
-                                      Long agentId, Long workspaceId, SubmitMode mode,
+                                      Long agentId, String cwd, SubmitMode mode,
                                       String commandId, Instant now) {
         return enqueue(id, sessionId, input, attachments, List.of(),
-                agentId, workspaceId, mode, commandId, now);
+                agentId, cwd, mode, commandId, now);
     }
 
     /**
@@ -88,7 +88,7 @@ public class PendingTask {
      */
     public static PendingTask enqueue(long id, long sessionId, String input, List<MessageAttachment> attachments,
                                       List<ChatInputSchema> inputSchemas,
-                                      Long agentId, Long workspaceId, SubmitMode mode,
+                                      Long agentId, String cwd, SubmitMode mode,
                                       String commandId, Instant now) {
         List<MessageAttachment> safeAttachments = attachments == null ? List.of() : attachments;
         List<ChatInputSchema> safeSchemas = inputSchemas == null ? List.of() : inputSchemas;
@@ -97,26 +97,26 @@ public class PendingTask {
         UploadRules.ensureImageCount(attachmentImages + schemaImageCount(safeSchemas));
         UploadRules.ensureDocumentCount(safeAttachments.size() - attachmentImages);
         return new PendingTask(id, sessionId, input == null ? "" : input, safeAttachments, safeSchemas,
-                agentId, workspaceId, mode, commandId, PendingTaskStatus.PENDING, null, now, now);
+                agentId, cwd, mode, commandId, PendingTaskStatus.PENDING, null, now, now);
     }
 
     /** 仓储装配：库里的行原样还原，不做二次校验（历史行可能来自更早的规则）。 */
     public static PendingTask restore(Long id, long sessionId, String input, List<MessageAttachment> attachments,
-                                      Long agentId, Long workspaceId, SubmitMode mode,
+                                      Long agentId, String cwd, SubmitMode mode,
                                       String commandId, PendingTaskStatus status, String failure,
                                       Instant createdAt, Instant updatedAt) {
-        return restore(id, sessionId, input, attachments, List.of(), agentId, workspaceId, mode,
+        return restore(id, sessionId, input, attachments, List.of(), agentId, cwd, mode,
                 commandId, status, failure, createdAt, updatedAt);
     }
 
     /** 带结构化输入 Schema 的仓储装配（{@code NULL} 列降级为空列表，不做二次校验）。 */
     public static PendingTask restore(Long id, long sessionId, String input, List<MessageAttachment> attachments,
                                       List<ChatInputSchema> inputSchemas,
-                                      Long agentId, Long workspaceId, SubmitMode mode,
+                                      Long agentId, String cwd, SubmitMode mode,
                                       String commandId, PendingTaskStatus status, String failure,
                                       Instant createdAt, Instant updatedAt) {
         return new PendingTask(id, sessionId, input, attachments, inputSchemas,
-                agentId, workspaceId, mode, commandId, status, failure, createdAt, updatedAt);
+                agentId, cwd, mode, commandId, status, failure, createdAt, updatedAt);
     }
 
     /** 原地修改文本；附件集合由 {@link #changeAttachments} 更新。 */
@@ -253,8 +253,8 @@ public class PendingTask {
         return agentId;
     }
 
-    public Long getWorkspaceId() {
-        return workspaceId;
+    public String getCwd() {
+        return cwd;
     }
 
     /** 本次发送意图；历史行缺值时为普通提问。 */

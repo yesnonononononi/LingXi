@@ -52,6 +52,16 @@ public final class WorkspaceDirResolver {
     }
 
     /**
+     * 解析一个可选的宿主目录：为空或空白返回 {@code null}，否则校验目录存在并返回规范绝对路径。
+     */
+    public static String resolveOptionalExisting(String input) {
+        if (input == null || input.isBlank()) {
+            return null;
+        }
+        return resolveExisting(input);
+    }
+
+    /**
      * 归一化一个路径用于比较，不要求目录存在（历史记录可能已被删除）。
      *
      * @return 归一化路径；输入为空或非法时为 {@code null}
@@ -65,6 +75,46 @@ public final class WorkspaceDirResolver {
         } catch (InvalidPathException error) {
             return null;
         }
+    }
+
+    /**
+     * 归一化为可落库/查询的字符串形式（不要求目录当前仍在磁盘上）。
+     *
+     * @return 归一化后的路径字符串；输入为空或非法时返回 {@code null}
+     */
+    public static String normalizeString(String input) {
+        Path normalized = normalize(input);
+        return normalized == null ? null : normalized.toString();
+    }
+
+    /**
+     * 生成草稿会话去重键：{@code cwd:none} 或 {@code cwd:<sha256前32位>}。
+     *
+     * <p>Windows 平台不区分路径大小写，哈希前统一小写以避免同目录生成两个草稿键。</p>
+     */
+    public static String draftKeyForCwd(String cwd) {
+        String normalized = normalizeString(cwd);
+        if (normalized == null) {
+            return "cwd:none";
+        }
+        String canonical = isWindows() ? normalized.toLowerCase(java.util.Locale.ROOT) : normalized;
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(36);
+            hex.append("cwd:");
+            for (int i = 0; i < 16; i++) {
+                hex.append(Character.forDigit((digest[i] >>> 4) & 0xF, 16));
+                hex.append(Character.forDigit(digest[i] & 0xF, 16));
+            }
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 unavailable", impossible);
+        }
+    }
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
     }
 
     /**

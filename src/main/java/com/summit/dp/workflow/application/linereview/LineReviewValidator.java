@@ -4,9 +4,7 @@ import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.shared.exception.AccessDeniedException;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.SessionVO;
-import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.workflow.api.request.LineReviewRequest;
-import com.summit.dp.workspace.application.service.WorkspaceService;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
@@ -38,13 +36,10 @@ public class LineReviewValidator {
     private static final int MAX_COMMENT_CHARS = 2000;
 
     private final SessionService sessions;
-    private final WorkspaceService workspaces;
     private final SourceLineReader sourceLines;
 
-    public LineReviewValidator(SessionService sessions, WorkspaceService workspaces,
-                               SourceLineReader sourceLines) {
+    public LineReviewValidator(SessionService sessions, SourceLineReader sourceLines) {
         this.sessions = sessions;
-        this.workspaces = workspaces;
         this.sourceLines = sourceLines;
     }
 
@@ -57,20 +52,17 @@ public class LineReviewValidator {
         return new ValidatedLineReview(request.sessionId(), file.toString(), comments(request.comments(), lines));
     }
 
-    /** 会话 → 工作空间 → 工作目录；任何一环断了都没有可锚定的代码位置。 */
+    /** 会话 → 宿主机工作目录；未绑定时无法锚定代码位置。 */
     private String workDirOf(long sessionId) {
         SessionVO session = sessions.findById(sessionId).getData();
         if (session == null) {
             throw new AccessDeniedException("会话不存在: " + sessionId);
         }
-        if (session.getWorkspaceId() == null) {
+        String cwd = session.getCwd();
+        if (cwd == null || cwd.isBlank()) {
             throw new ClientException("该会话没有绑定工作目录，无法定位代码");
         }
-        WorkspaceVO workspace = workspaces.findById(session.getWorkspaceId()).getData();
-        if (workspace == null || workspace.workDir() == null || workspace.workDir().isBlank()) {
-            throw new ClientException("工作目录不存在，无法定位代码");
-        }
-        return workspace.workDir();
+        return cwd;
     }
 
     /** 行区间去重后按起始行升序落定：同一段写了两条评论，后写的覆盖先写的，粒度就是一段一条。 */

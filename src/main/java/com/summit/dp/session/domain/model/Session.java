@@ -8,6 +8,7 @@ import lombok.NonNull;
 
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.turn.domain.model.SubmitMode;
+import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 
 import java.time.Instant;
 import java.util.List;
@@ -66,9 +67,9 @@ public class Session {
     private boolean nameAuto = true;
 
     /**
-     * 草稿会话的去重键：{@code 'ws:<workspaceId>'} 或 {@code 'ws:none'}；非草稿为 {@code null}。
+     * 草稿会话的去重键：{@code 'cwd:<hash>'} 或 {@code 'cwd:none'}；非草稿为 {@code null}。
      *
-     * <p>会话在用户点「新会话」时就预建入库，同一工作空间只保留一个待发草稿；
+     * <p>会话在用户点「新会话」时就预建入库，同一工作目录只保留一个待发草稿；
      * 首条消息落库时由仓储单语句置回 {@code null}，此后它就是一个普通会话。</p>
      */
     private String draftKey;
@@ -100,7 +101,14 @@ public class Session {
         this.isPinned = pinned;
     }
 
-    private Long workspaceId;
+    /** 规范化后的宿主机工作目录绝对路径；{@code null} 表示无工作目录的纯聊天会话。 */
+    private String cwd;
+
+    /** 会话级权限档位覆写；{@code null} 表示继承全局默认。 */
+    private AgentPermissionMode permissionMode;
+
+    /** 会话级模型配置覆写；{@code null} 表示按 Agent 绑定或全局默认模型解析。 */
+    private Long modelId;
 
     /**
      * 分叉来源会话 id；{@code null}=不是分叉出来的会话。
@@ -261,6 +269,18 @@ public class Session {
      */
     public void changeSubmitMode(SubmitMode submitMode) {
         this.submitMode = submitMode == null ? SubmitMode.AUTO : submitMode;
+        update();
+    }
+
+    /** 变更会话级权限档位覆写；{@code null} 表示恢复继承全局默认。 */
+    public void changePermissionMode(AgentPermissionMode permissionMode) {
+        this.permissionMode = permissionMode;
+        update();
+    }
+
+    /** 变更会话级模型覆写；{@code null} 表示恢复继承默认模型解析。 */
+    public void changeModelId(Long modelId) {
+        this.modelId = modelId;
         update();
     }
 

@@ -68,7 +68,7 @@ public class MemoryWikiSearchTool implements ToolExecutor {
     private ToolExecuteResult search(ToolExecution toolExecution) throws IOException {
         String keyword = keywordOf(toolExecution.getArgs());
         String normalized = keyword.toLowerCase(Locale.ROOT);
-        throwIf(ExecutionAttributes.readLong(toolExecution.getAttributes(), ExecutionAttributes.WORKSPACE_ID) == null,
+        throwIf(ExecutionAttributes.readString(toolExecution.getAttributes(), ExecutionAttributes.CWD) == null,
                 "当前会话未指定项目，无法检索项目 wiki；仍可继续交流，无需先选择工作空间");
 
         MemoryWikiManager manager = managers.getObject();

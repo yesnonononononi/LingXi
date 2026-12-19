@@ -321,8 +321,8 @@ public class SessionAggregateService {
      * 根会话分页。列表视图只需要会话元数据，不加载消息正文（消息按需走
      * {@link #messageSlice(Long, String, Integer)} 游标分页）。
      */
-    public Page<Session> page(int current, int size) {
-        IPage<Session> source = sessionRepository.queryRootPage(current, size);
+    public Page<Session> page(int current, int size, String cwd) {
+        IPage<Session> source = sessionRepository.queryRootPage(current, size, cwd);
         Page<Session> result = new Page<>(source.getCurrent(), source.getSize(), source.getTotal());
         result.setRecords(source.getRecords());
         return result;

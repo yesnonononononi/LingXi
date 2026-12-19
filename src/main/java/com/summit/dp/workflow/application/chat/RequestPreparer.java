@@ -282,24 +282,21 @@ public class RequestPreparer {
         ResolvedBinding binding = resolveBinding(session, settings, overrides, command.submitMode().isReadOnly());
         Long effectiveTeamId = session == null ? null : session.getTeamId();
 
-        // 绑定执行身份并回落模型：team → 指挥者；model → agent 配置 → 单例设置。
-        ChatCommand effective = effectiveCommand(command, settings, binding, effectiveTeamId);
+        // 绑定执行身份并回落模型：team → 指挥者；model → 会话级覆写 → agent 配置 → 单例设置。
+        ChatCommand effective = effectiveCommand(command, session, settings, binding, effectiveTeamId);
 
-        Long workspaceId;
+        String cwd;
         if (session == null) {
-            // 唯一允许建立会话的时机：会话还不存在，此刻由请求指定工作空间。
-            workspaceId = effective.workspaceId();
-            // 兜底建会话（正常路径下前端已预建草稿会话并带上 sessionId）：
-            // ensureDraft 幂等，同一工作空间只会有一条草稿。
-            Result<SessionVO> ensureRes = sessionService.ensureDraft(effective.input(), workspaceId,
+            // 唯一允许建立会话的时机：会话还不存在，此刻由请求指定工作目录。
+            Result<SessionVO> ensureRes = sessionService.ensureDraft(effective.input(), effective.cwd(),
                     SessionExecutionBinding.empty());
             session = ensureRes.getData();
             if (session == null)
                 throw new ClientException(Objects.toString(ensureRes.getErrMsg(), "会话初始化失败"));
+            cwd = session.getCwd();
         } else {
-            // 已有会话一律以库中记录为准，忽略请求带来的 workspaceId：
-            // 否则调用方可以在后续轮次把会话引到另一个宿主机目录去执行。
-            workspaceId = session.getWorkspaceId();
+            // 已有会话一律以库中记录为准，忽略请求带来的 cwd。
+            cwd = session.getCwd();
         }
 
         // 有进行中目标的会话不许在缺旁路模型时受理：目标判定只在旁路模型上跑，缺它必然每轮挂起。
@@ -307,15 +304,14 @@ public class RequestPreparer {
             requireGoalJudgeModel(settings);
         }
 
-        WorkspaceVO workspace = workspaceId == null ? null : requireWorkspace(workspaceId);
-
-        // 运行类型优先采用执行覆写（如定时任务绕开沙箱走 LOCAL）；无工作空间时无可执行目录。
-        WorkspaceType workspaceType = workspace == null
+        // 运行类型优先采用执行覆写（如定时任务绕开沙箱走 LOCAL）；无工作目录时无可执行目录。
+        boolean hasCwd = cwd != null && !cwd.isBlank();
+        WorkspaceType workspaceType = !hasCwd
                 ? WorkspaceType.NONE
                 : (overrides.workspaceType() != null ? overrides.workspaceType() : workspaceConverter.resolveType());
-        // 档位已在 resolveBinding 里算完（任务覆写 > 全局设置 → 只读收口），这里只取结果。
+        // 档位已在 resolveBinding 里算完（任务覆写 > 会话覆写 > 全局设置 → 只读收口），这里只取结果。
         AgentPermissionMode permissionMode = binding.permissionMode();
-        WorkspaceSpec spec = workspaceConverter.toSpec(workspace, workspaceType, permissionMode);
+        WorkspaceSpec spec = workspaceConverter.toSpec(cwd, workspaceType, permissionMode);
 
         // 模型上下文是可变的、也可能已被压缩；查不到上下文即视为新会话。
         // 只有展示用的 transcript 是只追加的，它任何时候都不会回喂给模型。
@@ -340,7 +336,7 @@ public class RequestPreparer {
                 ? String.valueOf(IdUtil.getSnowflakeNextId())
                 : executionId;
         ExecutionContext executionContext = ExecutionContext.root(
-                preparedSessionId, resolvedExecutionId, workspaceId, effective.modelId(), permissionMode);
+                preparedSessionId, resolvedExecutionId, cwd, effective.modelId(), permissionMode);
 
         return new RuntimeContext(
                 executionContext,
@@ -590,32 +586,29 @@ public class RequestPreparer {
      * （任务配置里显式保存的模型），聊天请求已不携带（{@code ChatRequest} 没有这个字段）——
      * 输入栏选择器的展示回落值不得变成本轮的真实选择。</p>
      */
-    private ChatCommand effectiveCommand(ChatCommand command, SettingsView settings,
+    private ChatCommand effectiveCommand(ChatCommand command, SessionVO session, SettingsView settings,
                                          ResolvedBinding binding, Long effectiveTeamId) {
         Long agentId = binding.agentId();
         boolean teamDriven = effectiveTeamId != null;
+        Long sessionModelId = session == null ? null : session.getModelId();
 
         Long modelId = command.modelId();
         if (teamDriven) {
             modelId = requireAgentPresetModel(agentId, settings);
+        } else if (modelId == null && sessionModelId != null) {
+            modelId = sessionModelId;
         } else if (modelId == null && agentId != null) {
-            // 请求声明的 agentId 与设置里选中的 Agent 同一条判据：模型跟着 Agent 记录走，
-            // 否则用户选了 Agent 却跑在默认模型上，界面与轮次记录永远对不上。
             modelId = requireAgentPresetModel(agentId, settings);
         } else if (modelId == null && settings != null) {
-            // 走单例设置里的默认模型记录：前端选择器的表现由它反射，但不反过来决定它。
             modelId = settings.modelId();
         }
         if (Objects.equals(agentId, command.agentId()) && Objects.equals(modelId, command.modelId())) {
             return command;
         }
         return new ChatCommand(command.input(),
-                // messageId 必须原样带过去：重发要靠它定位被改写的那条提问，
-                // 漏掉它这一路回落到「重发但不知道该重发哪条」，报错却是「消息标识不能为空」。
-                new ChatCommand.Target(command.sessionId(), modelId, command.workspaceId(),
+                new ChatCommand.Target(command.sessionId(), modelId, command.cwd(),
                         command.messageId(), agentId),
                 command.submitMode(), command.attachments(), command.inputSchemas(),
-                // 幂等键必须原样带过去：兜底改写档位后仍属于同一次发送，换掉它等于放行重复受理。
                 command.commandId());
     }
 
@@ -687,9 +680,11 @@ public class RequestPreparer {
                 agentId = session.getExecutorAgentId();
             }
         }
+        AgentPermissionMode sessionPermission = session == null
+                ? null : AgentPermissionMode.parse(session.getPermissionMode());
         AgentPermissionMode configured = overrides.permissionMode() != null
                 ? overrides.permissionMode()
-                : (settings == null ? null : settings.permissionMode());
+                : (sessionPermission != null ? sessionPermission : (settings == null ? null : settings.permissionMode()));
         return new ResolvedBinding(agentId, AgentPermissionMode.resolveEffective(configured, readOnly));
     }
 

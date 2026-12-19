@@ -30,7 +30,7 @@ public record ChatRequest(
         Long sessionId,
         String workDir,
         Long messageId,
-        Long workspaceId,
+        String cwd,
         /* 本次发送意图：AUTO / PLAN / ASK，决定只读收口与工具裁剪；空白按 AUTO。 */
         String mode,
         /* 本次消息引用的草稿图片标识（可重复的 draftImageIds 表单字段）。 */
