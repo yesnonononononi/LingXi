@@ -1,13 +1,13 @@
-package com.summit.dp.acp.contract;
+package com.summit.dp.workflow.application.session.contract;
 
 import java.util.List;
 
 /**
- * ACP 统一控制面请求体集合。
+ * 统一 {@code /sessions} 控制面请求与回执集合。
  */
-public final class AcpRequests {
+public final class SessionApiRequests {
 
-    private AcpRequests() {
+    private SessionApiRequests() {
     }
 
     /** 创建会话请求。 */

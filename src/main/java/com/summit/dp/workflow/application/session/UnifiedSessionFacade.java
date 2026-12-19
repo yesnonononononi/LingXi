@@ -1,10 +1,6 @@
-package com.summit.dp.acp.application;
+package com.summit.dp.workflow.application.session;
 
 import com.summit.ddd.application.vo.PageResult;
-import com.summit.dp.acp.contract.AcpRequests;
-import com.summit.dp.acp.contract.ContentBlock;
-import com.summit.dp.acp.contract.SessionSnapshot;
-import com.summit.dp.acp.infrastructure.AcpSseTransport;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.model.SessionExecutionBinding;
 import com.summit.dp.shared.exception.ClientException;
@@ -17,7 +13,10 @@ import com.summit.dp.workflow.application.chat.ChatAcceptanceVO;
 import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ChatService;
 import com.summit.dp.workflow.application.decision.VersionedToolCallDecisionService;
-import com.summit.dp.workflow.application.session.SessionBranchService;
+import com.summit.dp.workflow.application.session.contract.ContentBlock;
+import com.summit.dp.workflow.application.session.contract.SessionApiRequests;
+import com.summit.dp.workflow.application.session.contract.SessionSnapshot;
+import com.summit.dp.workflow.infrastructure.stream.UnifiedSessionSseTransport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -27,24 +26,24 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * ACP 统一会话门面：复用现有会话、分叉、受理与审批引擎，对外提供同构控制面语义。
+ * 统一 {@code /sessions} 门面：复用现有会话、分叉、受理与审批引擎，向桌面端与 CLI 提供一致契约。
  */
 @Service
 @RequiredArgsConstructor
-public class AcpSessionFacade {
+public class UnifiedSessionFacade {
 
     private final SessionService sessionService;
     private final SessionBranchService sessionBranchService;
     private final ChatService chatService;
     private final VersionedToolCallDecisionService decisionService;
-    private final AcpConfigService configService;
-    private final AcpSseTransport sseTransport;
-    private final AcpEventMapper eventMapper;
+    private final SessionConfigService configService;
+    private final UnifiedSessionSseTransport sseTransport;
+    private final SessionEventMapper eventMapper;
 
     /** 创建或幂等获取会话，并按需应用初始会话级配置。 */
-    public SessionSnapshot create(AcpRequests.CreateSessionRequest request) {
-        AcpRequests.CreateSessionRequest body = request == null
-                ? new AcpRequests.CreateSessionRequest(null, null, null, null, null, null, null)
+    public SessionSnapshot create(SessionApiRequests.CreateSessionRequest request) {
+        SessionApiRequests.CreateSessionRequest body = request == null
+                ? new SessionApiRequests.CreateSessionRequest(null, null, null, null, null, null, null)
                 : request;
         SessionExecutionBinding binding = new SessionExecutionBinding(
                 parseNullableId(body.teamId(), "teamId"),
@@ -55,7 +54,7 @@ public class AcpSessionFacade {
         }
         if (body.mode() != null || body.modelId() != null || body.permissionMode() != null) {
             return configService.applyPatch(created.getId(),
-                    new AcpRequests.ConfigPatchRequest(body.mode(), body.modelId(), body.permissionMode()));
+                    new SessionApiRequests.ConfigPatchRequest(body.mode(), body.modelId(), body.permissionMode()));
         }
         return configService.toSnapshot(created);
     }
@@ -80,7 +79,7 @@ public class AcpSessionFacade {
     }
 
     /** 从指定轮次分叉新会话。 */
-    public SessionSnapshot fork(long sessionId, AcpRequests.ForkSessionRequest request) {
+    public SessionSnapshot fork(long sessionId, SessionApiRequests.ForkSessionRequest request) {
         Long fromTurnId = request == null ? null : parseNullableId(request.fromTurnId(), "fromTurnId");
         if (fromTurnId == null) {
             throw new ClientException("fromTurnId 不能为空");
@@ -99,14 +98,14 @@ public class AcpSessionFacade {
     }
 
     /** 更新会话级配置（mode / modelId / permissionMode）。 */
-    public SessionSnapshot patchConfig(long sessionId, AcpRequests.ConfigPatchRequest request) {
+    public SessionSnapshot patchConfig(long sessionId, SessionApiRequests.ConfigPatchRequest request) {
         return configService.applyPatch(sessionId, request);
     }
 
     /**
      * 受理一轮对话：同步返回 {@code turnId}，流式事件继续走会话级 {@code GET /sessions/{id}/events}。
      */
-    public AcpRequests.PromptAcceptedResponse prompt(long sessionId, AcpRequests.PromptRequest request) {
+    public SessionApiRequests.PromptAcceptedResponse prompt(long sessionId, SessionApiRequests.PromptRequest request) {
         if (request == null || request.prompt() == null || request.prompt().isEmpty()) {
             throw new ClientException("prompt 不能为空");
         }
@@ -150,11 +149,11 @@ public class AcpSessionFacade {
         String turnId = acceptance.getTurnId() == null ? null : Long.toString(acceptance.getTurnId());
         String state = acceptance.isStopped() ? "CANCELLED"
                 : acceptance.getPendingId() != null ? "QUEUED" : "ACCEPTED";
-        return new AcpRequests.PromptAcceptedResponse(
+        return new SessionApiRequests.PromptAcceptedResponse(
                 Long.toString(sessionId), turnId, !acceptance.isStopped(), state);
     }
 
-    /** 订阅会话级 ACP SSE 事件流。 */
+    /** 订阅会话级统一 SSE 事件流。 */
     public SseEmitter events(long sessionId) {
         return sseTransport.connect(sessionId);
     }
@@ -169,7 +168,7 @@ public class AcpSessionFacade {
      * 保留数据库乐观锁、幂等与崩溃续审能力。
      */
     public ToolCallDecisionReceipt respondInteraction(long sessionId, String interactionId,
-                                                      AcpRequests.InteractionResponseRequest request) {
+                                                      SessionApiRequests.InteractionResponseRequest request) {
         if (request == null || request.action() == null || request.action().isBlank()) {
             throw new ClientException("action 不能为空");
         }

@@ -1,10 +1,10 @@
-package com.summit.dp.acp.contract;
+package com.summit.dp.workflow.application.session.contract;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 /**
- * ACP 内容块契约：统一表达文本、图片与资源引用输入。
+ * 统一内容块契约：表达文本、图片与资源引用输入。
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({

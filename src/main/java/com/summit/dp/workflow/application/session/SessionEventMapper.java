@@ -1,10 +1,10 @@
-package com.summit.dp.acp.application;
+package com.summit.dp.workflow.application.session;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.conversation.event.*;
-import com.summit.dp.acp.contract.AcpEvent;
-import com.summit.dp.acp.contract.StreamEnvelope;
+import com.summit.dp.workflow.application.session.contract.StreamEnvelope;
+import com.summit.dp.workflow.application.session.contract.StreamEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -18,11 +18,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * 将内核运行时事件与业务事件投影为统一 {@link StreamEnvelope}。
  *
  * <p>为每个会话维护单调递增的 {@code seq}，并保留稳定的 {@code messageId} 与 {@code toolCallId}，
- * 避免上游客户端（如 Orca）因缺少标识出现气泡碎裂。</p>
+ * 避免多端渲染因缺少标识出现气泡碎裂。</p>
  */
 @Component
 @RequiredArgsConstructor
-public class AcpEventMapper {
+public class SessionEventMapper {
 
     private final ObjectMapper objectMapper;
     private final ConcurrentHashMap<Long, AtomicLong> sequences = new ConcurrentHashMap<>();
@@ -33,26 +33,26 @@ public class AcpEventMapper {
             return null;
         }
         String turnId = resolveTurnId(event);
-        AcpEvent mapped = switch (event) {
+        StreamEvent mapped = switch (event) {
             case AgentPartialTextEvent text ->
-                    new AcpEvent.AgentMessageChunk(text.responseId(), text.content());
+                    new StreamEvent.AgentMessageChunk(text.responseId(), text.content());
             case AgentPartialThinkingEvent thought ->
-                    new AcpEvent.AgentThoughtChunk(thought.responseId(), thought.content());
+                    new StreamEvent.AgentThoughtChunk(thought.responseId(), thought.content());
             case ToolCallPrepareEvent tool ->
-                    new AcpEvent.ToolCallEvent(tool.getToolCallId(), tool.getToolName(), null, "preparing", null);
+                    new StreamEvent.ToolCallEvent(tool.getToolCallId(), tool.getToolName(), null, "preparing", null);
             case ToolCallStartEvent tool ->
-                    new AcpEvent.ToolCallEvent(tool.getRequestId(), tool.getToolName(), null, "running", tool.getArgs());
+                    new StreamEvent.ToolCallEvent(tool.getRequestId(), tool.getToolName(), null, "running", tool.getArgs());
             case ToolCallEndEvent tool ->
-                    new AcpEvent.ToolCallUpdateEvent(tool.getRequestId(), "completed", tool.getOutput());
+                    new StreamEvent.ToolCallUpdateEvent(tool.getRequestId(), "completed", tool.getOutput());
             case ExecutionCompleteEvent ignored ->
-                    new AcpEvent.TurnCompleted("end_turn", null);
+                    new StreamEvent.TurnCompleted("end_turn", null);
             case ExecutionCancelledEvent ignored ->
-                    new AcpEvent.TurnCompleted("cancelled", null);
+                    new StreamEvent.TurnCompleted("cancelled", null);
             case ExecutionErrorEvent err ->
-                    new AcpEvent.TurnCompleted("error", err.getErrMsg());
+                    new StreamEvent.TurnCompleted("error", err.getErrMsg());
             default -> {
                 JsonNode tree = objectMapper.valueToTree(event);
-                yield new AcpEvent.LxExtensionEvent("lx." + event.type().toLowerCase(), toMap(tree));
+                yield new StreamEvent.LxExtensionEvent("lx." + event.type().toLowerCase(), toMap(tree));
             }
         };
         return wrap(rootSessionId, turnId, mapped);
@@ -65,22 +65,22 @@ public class AcpEventMapper {
         }
         JsonNode node = objectMapper.valueToTree(payload);
         String turnId = textOrNull(node, "executionId");
-        AcpEvent mapped = switch (eventName) {
-            case "AGENT_PARTIAL_TEXT" -> new AcpEvent.AgentMessageChunk(
+        StreamEvent mapped = switch (eventName) {
+            case "AGENT_PARTIAL_TEXT" -> new StreamEvent.AgentMessageChunk(
                     textOrNull(node, "responseId"), textOrNull(node, "content"));
-            case "AGENT_PARTIAL_THINKING" -> new AcpEvent.AgentThoughtChunk(
+            case "AGENT_PARTIAL_THINKING" -> new StreamEvent.AgentThoughtChunk(
                     textOrNull(node, "responseId"), textOrNull(node, "content"));
-            case "TOOL_CALL_PREPARE" -> new AcpEvent.ToolCallEvent(
+            case "TOOL_CALL_PREPARE" -> new StreamEvent.ToolCallEvent(
                     textOrNull(node, "toolCallId"), textOrNull(node, "toolName"), null, "preparing", null);
-            case "TOOL_CALL_START" -> new AcpEvent.ToolCallEvent(
+            case "TOOL_CALL_START" -> new StreamEvent.ToolCallEvent(
                     textOrNull(node, "toolCallId"), textOrNull(node, "toolName"), null, "running", node.get("args"));
-            case "TOOL_CALL_END" -> new AcpEvent.ToolCallUpdateEvent(
+            case "TOOL_CALL_END" -> new StreamEvent.ToolCallUpdateEvent(
                     textOrNull(node, "toolCallId"), "completed", node.get("result"));
             case "CARD_PENDING" -> mapInteractionCard(node);
-            case "EXECUTION_ERROR" -> new AcpEvent.TurnCompleted("error", textOrNull(node, "errMsg"));
-            case "EXECUTION_COMPLETE" -> new AcpEvent.TurnCompleted("end_turn", null);
-            case "EXECUTION_CANCELLED" -> new AcpEvent.TurnCompleted("cancelled", null);
-            default -> new AcpEvent.LxExtensionEvent("lx." + eventName.toLowerCase(), toMap(node));
+            case "EXECUTION_ERROR" -> new StreamEvent.TurnCompleted("error", textOrNull(node, "errMsg"));
+            case "EXECUTION_COMPLETE" -> new StreamEvent.TurnCompleted("end_turn", null);
+            case "EXECUTION_CANCELLED" -> new StreamEvent.TurnCompleted("cancelled", null);
+            default -> new StreamEvent.LxExtensionEvent("lx." + eventName.toLowerCase(), toMap(node));
         };
         return wrap(rootSessionId, turnId, mapped);
     }
@@ -90,19 +90,19 @@ public class AcpEventMapper {
         sequences.remove(rootSessionId);
     }
 
-    private StreamEnvelope wrap(long rootSessionId, String turnId, AcpEvent event) {
+    private StreamEnvelope wrap(long rootSessionId, String turnId, StreamEvent event) {
         long seq = sequences.computeIfAbsent(rootSessionId, ignored -> new AtomicLong(0)).incrementAndGet();
         return new StreamEnvelope(seq, Long.toString(rootSessionId), turnId, Instant.now(), event);
     }
 
-    private AcpEvent mapInteractionCard(JsonNode node) {
+    private StreamEvent mapInteractionCard(JsonNode node) {
         String toolCallId = textOrNull(node, "toolCallId");
         String interactionId = toolCallId != null ? toolCallId : textOrNull(node, "id");
         String kind = textOrNull(node, "kind");
         if ("QUESTION".equalsIgnoreCase(kind) || "CHOICE".equalsIgnoreCase(kind)) {
-            return new AcpEvent.ElicitationRequest(interactionId, toolCallId, textOrNull(node, "title"), node);
+            return new StreamEvent.ElicitationRequest(interactionId, toolCallId, textOrNull(node, "title"), node);
         }
-        return new AcpEvent.PermissionRequest(interactionId, toolCallId, textOrNull(node, "title"), node);
+        return new StreamEvent.PermissionRequest(interactionId, toolCallId, textOrNull(node, "title"), node);
     }
 
     private static String resolveTurnId(Event event) {

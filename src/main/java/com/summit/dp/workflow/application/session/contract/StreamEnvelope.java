@@ -1,4 +1,4 @@
-package com.summit.dp.acp.contract;
+package com.summit.dp.workflow.application.session.contract;
 
 import java.time.Instant;
 
@@ -10,6 +10,6 @@ public record StreamEnvelope(
         String sessionId,
         String turnId,
         Instant timestamp,
-        AcpEvent event
+        StreamEvent event
 ) {
 }

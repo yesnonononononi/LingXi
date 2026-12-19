@@ -1,10 +1,9 @@
-package com.summit.dp.acp.infrastructure;
+package com.summit.dp.workflow.infrastructure.stream;
 
 import com.summit.core.conversation.event.Event;
-import com.summit.dp.acp.application.AcpEventMapper;
-import com.summit.dp.acp.contract.StreamEnvelope;
 import com.summit.dp.remote.application.RemoteCredentialResolver;
-import com.summit.dp.workflow.infrastructure.stream.AbstractEventTransport;
+import com.summit.dp.workflow.application.session.SessionEventMapper;
+import com.summit.dp.workflow.application.session.contract.StreamEnvelope;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.ContextClosedEvent;
@@ -18,27 +17,27 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * ACP 协议 SSE 传输通道：接入 {@code EventTransportHub} 自动扇出，
+ * 统一会话 SSE 传输通道：接入 {@code EventTransportHub} 自动扇出，
  * 向 {@code GET /sessions/{id}/events} 订阅者推送标准 {@link StreamEnvelope} 帧。
  */
 @Slf4j
 @Component
-public class AcpSseTransport extends AbstractEventTransport<SseEmitter> {
+public class UnifiedSessionSseTransport extends AbstractEventTransport<SseEmitter> {
 
     private static final long HEARTBEAT_INTERVAL_SECONDS = 30;
     private static final String EVENT_ENVELOPE = "envelope";
     private static final String EVENT_READY = "READY";
     private static final String EVENT_HEARTBEAT = "HEARTBEAT";
 
-    private final AcpEventMapper mapper;
+    private final SessionEventMapper mapper;
     private final ScheduledExecutorService heartbeatScheduler =
             Executors.newSingleThreadScheduledExecutor(r -> {
-                Thread t = new Thread(r, "acp-sse-heartbeat");
+                Thread t = new Thread(r, "session-sse-heartbeat");
                 t.setDaemon(true);
                 return t;
             });
 
-    public AcpSseTransport(AcpEventMapper mapper) {
+    public UnifiedSessionSseTransport(SessionEventMapper mapper) {
         this.mapper = mapper;
         heartbeatScheduler.scheduleWithFixedDelay(this::heartbeat,
                 HEARTBEAT_INTERVAL_SECONDS, HEARTBEAT_INTERVAL_SECONDS, TimeUnit.SECONDS);
@@ -55,7 +54,7 @@ public class AcpSseTransport extends AbstractEventTransport<SseEmitter> {
         heartbeatScheduler.shutdownNow();
     }
 
-    /** 建立会话级 ACP SSE 长连接，注册完成后立即发送 {@code READY}。 */
+    /** 建立会话级统一 SSE 长连接，注册完成后立即发送 {@code READY}。 */
     public SseEmitter connect(long rootSessionId) {
         SseEmitter emitter = new SseEmitter(0L);
         if (!register(rootSessionId, emitter)) {
@@ -115,7 +114,7 @@ public class AcpSseTransport extends AbstractEventTransport<SseEmitter> {
         try {
             emitter.complete();
         } catch (RuntimeException failure) {
-            log.debug("关闭 ACP SSE 流失败: error={}", causeSummary(failure));
+            log.debug("关闭统一会话 SSE 流失败: error={}", causeSummary(failure));
         }
     }
 
@@ -127,7 +126,7 @@ public class AcpSseTransport extends AbstractEventTransport<SseEmitter> {
         try {
             emitter.send(SseEmitter.event().name(eventName).data(data));
         } catch (Exception e) {
-            log.debug("ACP SSE 信号发送失败: event={}, error={}", eventName, causeSummary(e));
+            log.debug("统一会话 SSE 信号发送失败: event={}, error={}", eventName, causeSummary(e));
             closeQuietly(emitter);
         }
     }

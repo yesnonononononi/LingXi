@@ -1,10 +1,10 @@
-package com.summit.dp.acp.api;
+package com.summit.dp.workflow.api.controller;
 
 import com.summit.ddd.application.vo.Result;
-import com.summit.dp.acp.application.AcpSessionFacade;
-import com.summit.dp.acp.contract.AcpRequests;
-import com.summit.dp.acp.contract.SessionSnapshot;
 import com.summit.dp.toolcall.api.dto.ToolCallDecisionReceipt;
+import com.summit.dp.workflow.application.session.UnifiedSessionFacade;
+import com.summit.dp.workflow.application.session.contract.SessionApiRequests;
+import com.summit.dp.workflow.application.session.contract.SessionSnapshot;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -15,19 +15,19 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.util.List;
 
 /**
- * ACP 同构统一接口入口：桌面端与 {@code lx acp} 桥接器共用同一套 REST + 会话级 SSE 契约。
+ * 统一会话接口入口：桌面端与 CLI 共用同一套 REST + 会话级 SSE 契约。
  */
 @RestController
 @RequestMapping("/sessions")
 @RequiredArgsConstructor
-@Tag(name = "ACP sessions 接口", description = "ACP v1 语义同构的统一会话与流式事件入口")
-public class AcpSessionController {
+@Tag(name = "统一 sessions 接口", description = "多端复用的统一会话与流式事件入口")
+public class UnifiedSessionController {
 
-    private final AcpSessionFacade facade;
+    private final UnifiedSessionFacade facade;
 
     @Operation(summary = "创建或幂等取回会话")
     @PostMapping
-    public Result<SessionSnapshot> create(@RequestBody(required = false) AcpRequests.CreateSessionRequest request) {
+    public Result<SessionSnapshot> create(@RequestBody(required = false) SessionApiRequests.CreateSessionRequest request) {
         return Result.success(facade.create(request));
     }
 
@@ -48,7 +48,7 @@ public class AcpSessionController {
     @Operation(summary = "从指定轮次分叉会话")
     @PostMapping("/{id}/fork")
     public Result<SessionSnapshot> fork(@PathVariable long id,
-                                        @RequestBody AcpRequests.ForkSessionRequest request) {
+                                        @RequestBody SessionApiRequests.ForkSessionRequest request) {
         return Result.success(facade.fork(id, request));
     }
 
@@ -62,18 +62,18 @@ public class AcpSessionController {
     @Operation(summary = "更新会话级配置（mode / modelId / permissionMode）")
     @PatchMapping("/{id}/config")
     public Result<SessionSnapshot> patchConfig(@PathVariable long id,
-                                               @RequestBody(required = false) AcpRequests.ConfigPatchRequest request) {
+                                               @RequestBody(required = false) SessionApiRequests.ConfigPatchRequest request) {
         return Result.success(facade.patchConfig(id, request));
     }
 
     @Operation(summary = "受理对话轮次（同步返回 turnId，流式事件走 /events）")
     @PostMapping("/{id}/prompt")
-    public Result<AcpRequests.PromptAcceptedResponse> prompt(@PathVariable long id,
-                                                             @RequestBody AcpRequests.PromptRequest request) {
+    public Result<SessionApiRequests.PromptAcceptedResponse> prompt(@PathVariable long id,
+                                                                    @RequestBody SessionApiRequests.PromptRequest request) {
         return Result.success(facade.prompt(id, request));
     }
 
-    @Operation(summary = "订阅会话级 ACP SSE 事件流")
+    @Operation(summary = "订阅会话级统一 SSE 事件流")
     @GetMapping(value = "/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter events(@PathVariable long id) {
         return facade.events(id);
@@ -91,7 +91,7 @@ public class AcpSessionController {
     public Result<ToolCallDecisionReceipt> respondInteraction(
             @PathVariable long id,
             @PathVariable String interactionId,
-            @RequestBody AcpRequests.InteractionResponseRequest request) {
+            @RequestBody SessionApiRequests.InteractionResponseRequest request) {
         return Result.success(facade.respondInteraction(id, interactionId, request));
     }
 }
