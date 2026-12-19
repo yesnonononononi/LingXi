@@ -1,7 +1,10 @@
 /**
  * LingXi ACP v1 统一接口契约与客户端（对应后端 /sessions 控制面与会话级 SSE）。
  */
-import api from './api';
+import http from './interceptor';
+import type {Result} from './types';
+import type {ToolCallDecisionReceipt} from '../types/chat';
+import {getApiBaseUrl} from '../utils/apiConfig';
 
 export interface ContentBlockText {
   type: 'text';
@@ -107,44 +110,39 @@ export interface InteractionResponseRequest {
   text?: string;
 }
 
-export interface ApiResult<T> {
-  code: number;
-  msg?: string;
-  data: T;
-}
-
 export const acpApi = {
-  createSession: (body: CreateSessionRequest) =>
-    api.post<ApiResult<SessionSnapshot>>('/sessions', body).then((r) => r.data.data),
+  createSession: (body: CreateSessionRequest): Promise<Result<SessionSnapshot>> =>
+    http.post<any, Result<SessionSnapshot>>('/sessions', body),
 
-  listSessions: (params?: { cwd?: string; page?: number; pageSize?: number }) =>
-    api.get<ApiResult<SessionSnapshot[]>>('/sessions', { params }).then((r) => r.data.data),
+  listSessions: (params?: { cwd?: string; page?: number; pageSize?: number }): Promise<Result<SessionSnapshot[]>> =>
+    http.get<any, Result<SessionSnapshot[]>>('/sessions', { params }),
 
-  loadSession: (sessionId: string) =>
-    api.get<ApiResult<SessionSnapshot>>(`/sessions/${encodeURIComponent(sessionId)}`).then((r) => r.data.data),
+  loadSession: (sessionId: string): Promise<Result<SessionSnapshot>> =>
+    http.get<any, Result<SessionSnapshot>>(`/sessions/${encodeURIComponent(sessionId)}`),
 
-  forkSession: (sessionId: string, fromTurnId: string) =>
-    api.post<ApiResult<SessionSnapshot>>(`/sessions/${encodeURIComponent(sessionId)}/fork`, { fromTurnId }).then((r) => r.data.data),
+  forkSession: (sessionId: string, fromTurnId: string): Promise<Result<SessionSnapshot>> =>
+    http.post<any, Result<SessionSnapshot>>(`/sessions/${encodeURIComponent(sessionId)}/fork`, { fromTurnId }),
 
-  deleteSession: (sessionId: string) =>
-    api.delete<ApiResult<void>>(`/sessions/${encodeURIComponent(sessionId)}`).then(() => undefined),
+  deleteSession: (sessionId: string): Promise<Result<void>> =>
+    http.delete<any, Result<void>>(`/sessions/${encodeURIComponent(sessionId)}`),
 
-  patchConfig: (sessionId: string, body: ConfigPatchRequest) =>
-    api.patch<ApiResult<SessionSnapshot>>(`/sessions/${encodeURIComponent(sessionId)}/config`, body).then((r) => r.data.data),
+  patchConfig: (sessionId: string, body: ConfigPatchRequest): Promise<Result<SessionSnapshot>> =>
+    http.patch<any, Result<SessionSnapshot>>(`/sessions/${encodeURIComponent(sessionId)}/config`, body),
 
-  sendPrompt: (sessionId: string, body: PromptRequest) =>
-    api.post<ApiResult<PromptAcceptedResponse>>(`/sessions/${encodeURIComponent(sessionId)}/prompt`, body).then((r) => r.data.data),
+  sendPrompt: (sessionId: string, body: PromptRequest): Promise<Result<PromptAcceptedResponse>> =>
+    http.post<any, Result<PromptAcceptedResponse>>(`/sessions/${encodeURIComponent(sessionId)}/prompt`, body),
 
-  cancelTurn: (sessionId: string) =>
-    api.post<ApiResult<void>>(`/sessions/${encodeURIComponent(sessionId)}/cancel`).then(() => undefined),
+  cancelTurn: (sessionId: string): Promise<Result<void>> =>
+    http.post<any, Result<void>>(`/sessions/${encodeURIComponent(sessionId)}/cancel`),
 
-  respondInteraction: (sessionId: string, interactionId: string, body: InteractionResponseRequest) =>
-    api.post<ApiResult<unknown>>(
+  respondInteraction: (sessionId: string, interactionId: string, body: InteractionResponseRequest):
+    Promise<Result<ToolCallDecisionReceipt>> =>
+    http.post<any, Result<ToolCallDecisionReceipt>>(
       `/sessions/${encodeURIComponent(sessionId)}/interactions/${encodeURIComponent(interactionId)}`,
       body,
-    ).then((r) => r.data.data),
+    ),
 
   /** 返回会话级 ACP SSE 事件流地址（与 /prompt 命令面分离）。 */
   eventsUrl: (sessionId: string) =>
-    `${api.defaults.baseURL ?? ''}/sessions/${encodeURIComponent(sessionId)}/events`,
+    `${getApiBaseUrl()}/sessions/${encodeURIComponent(sessionId)}/events`,
 };

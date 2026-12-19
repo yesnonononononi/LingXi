@@ -17,9 +17,6 @@ public interface ToolCatalog {
     /** 委派（召唤子 Agent）工具名：仅指挥者可用 */
     String CALL_SUB_AGENT = "call_sub_agent";
 
-    /** 委派已登记且在线的外部 ACP Agent 工具名 */
-    String CALL_EXTERNAL_AGENT = "call_external_agent";
-
     String CREATE_PLAN = "create_plan";
 
     String SEND_MAIL_TO_AGENT = "send_mail_to_agent";
@@ -109,7 +106,7 @@ public interface ToolCatalog {
                     WRITE_WIKI, EDIT_WIKI, WRITE_USER_MEMORY, EDIT_FILE, WRITE_FILE, DELETE_FILE, REQUIRE_CHOICE,
                     CREATE_PLAN, CREATE_CHECKLIST, GET_CURRENT_CHECKLIST, GET_CHECKLIST, UPDATE_CHECKLIST_STEP,
                     MODIFY_CHECKLIST, DELETE_CHECKLIST, CREATE_SCHEDULED_TASK, LIST_SCHEDULED_TASKS,
-                    UPDATE_SCHEDULED_TASK, DELETE_SCHEDULED_TASK, CALL_EXTERNAL_AGENT);
+                    UPDATE_SCHEDULED_TASK, DELETE_SCHEDULED_TASK);
 
     /**
      * 工具检索工具名。实现归框架侧（{@code harness-kernel-tools} 的 {@link SearchToolExecutor}）。
@@ -178,7 +175,6 @@ public interface ToolCatalog {
             Map.entry(REQUIRE_CHOICE, ToolCategory.PLAN),
             // 子代理协作（委派与终止不在配置目录，但分类表仍登记，避免兜底口径分叉）
             Map.entry(CALL_SUB_AGENT, ToolCategory.COLLABORATION),
-            Map.entry(CALL_EXTERNAL_AGENT, ToolCategory.COLLABORATION),
             Map.entry(TERMINATE_SUB_AGENT, ToolCategory.COLLABORATION),
             Map.entry(PEEK_TEAMMATE_STATE, ToolCategory.COLLABORATION),
             Map.entry(SEND_MAIL_TO_AGENT, ToolCategory.COLLABORATION),

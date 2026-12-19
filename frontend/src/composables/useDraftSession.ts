@@ -1,7 +1,6 @@
 import type {Ref} from 'vue';
 import {ref} from 'vue';
-import type {ChatSession, SessionVO} from '../types/chat';
-import type {WorkspaceVO} from '../types/workspace';
+import type {ChatSession, SessionVO, WorkspaceVO} from '../types/chat';
 import {SessionAPI} from '../services/session';
 import {isOk} from '../utils/api';
 import {parseTimestampOr} from '../utils/time';

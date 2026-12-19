@@ -11,6 +11,7 @@ import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.conversation.message.content.ImageContent;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.acp.application.AcpPeerRegistryService;
 import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
@@ -132,6 +133,8 @@ public class RequestPreparer {
     private final SessionAutoNamer sessionAutoNamer;
     /** 输入 Schema 的统一格式化入口：把代码评论与图片评论翻译成模型文本与有序图片。 */
     private final ChatInputSchemaFormatter chatInputSchemaFormatter;
+    /** 外部 ACP Peer 登记册：存在已启用且在线的外部节点时向根会话开放 call_sub_agent。 */
+    private final AcpPeerRegistryService acpPeerRegistryService;
 
     /**
      * 解析本轮生效的模型：显式 modelId → 单例设置 {@code user_configs.model_id} → 无则报错。
@@ -747,12 +750,15 @@ public class RequestPreparer {
         SettingsView settings = settingsProvider.current().orElse(null);
         boolean imageGeneration = settings != null && settings.imageModelId() != null
                 && settings.imageGenerationMaxCalls() != null && settings.imageGenerationMaxCalls() > 0;
+        boolean hasExternalPeers = acpPeerRegistryService != null
+                && !acpPeerRegistryService.listDelegatablePeers().isEmpty();
         ToolSpec toolSpec = toolListProcessor.processSpec(toolList, ToolProcessingContext.builder()
                 .defaultAgent(defaultAgent)
                 .imageGeneration(imageGeneration)
                 // 根执行恒为 ROOT：子执行身份只能由委派方显式给出，根执行不会误判成子档。
                 .role(OrchestrationRole.ROOT)
-                .delegationEnabled(!context.unattended() && settings != null && settings.subAgentMode())
+                .delegationEnabled(!context.unattended()
+                        && ((settings != null && settings.subAgentMode()) || hasExternalPeers))
                 .agentId(context.agentId()).teamId(context.teamId()).vision(context.vision())
                 .permissionMode(context.permissionMode()).mode(context.mode())
                 .mcpConfig(mcpConfig).projectMemory(context.workspace() != null)

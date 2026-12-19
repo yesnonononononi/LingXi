@@ -56,14 +56,6 @@ public class JsonAcpPeerRepository extends AbstractJsonRepository<AcpPeer, AcpPe
     }
 
     @Override
-    public Optional<AcpPeer> findPeerById(Long id) {
-        if (id == null) {
-            return Optional.empty();
-        }
-        return super.findById(id);
-    }
-
-    @Override
     public Optional<AcpPeer> findByPeerKey(String peerKey) {
         String normalized = AcpPeer.normalizePeerKey(peerKey);
         if (normalized.isEmpty()) {
@@ -88,20 +80,6 @@ public class JsonAcpPeerRepository extends AbstractJsonRepository<AcpPeer, AcpPe
     }
 
     @Override
-    public AcpPeer savePeer(AcpPeer peer) {
-        Number id = super.save(peer, AcpPeerPO::getId);
-        return id == null ? peer : findPeerById(id.longValue()).orElse(peer);
-    }
-
-    @Override
-    public boolean deletePeerById(Long id) {
-        if (id == null) {
-            return false;
-        }
-        return Boolean.TRUE.equals(store.access(true, records -> records.removeIf(po -> id.equals(po.getId()))));
-    }
-
-    @Override
     protected AcpPeer toModel(AcpPeerPO po) {
         return AcpPeer.builder()
                 .id(po.getId())
@@ -110,7 +88,8 @@ public class JsonAcpPeerRepository extends AbstractJsonRepository<AcpPeer, AcpPe
                 .baseUrl(po.getBaseUrl())
                 .description(po.getDescription())
                 .authToken(po.getAuthToken())
-                .enabled(po.getEnabled())
+                // 历史配置可能没有 enabled 字段：缺省视为启用。
+                .enabled(po.getEnabled() == null || po.getEnabled())
                 .source(po.getSource())
                 .createTime(po.getCreateTime())
                 .updateTime(po.getUpdateTime())
@@ -126,7 +105,7 @@ public class JsonAcpPeerRepository extends AbstractJsonRepository<AcpPeer, AcpPe
                 .baseUrl(model.getBaseUrl())
                 .description(model.getDescription())
                 .authToken(model.getAuthToken())
-                .enabled(model.getEnabled())
+                .enabled(model.isEnabled())
                 .source(model.getSource())
                 .createTime(model.getCreateTime())
                 .updateTime(model.getUpdateTime())

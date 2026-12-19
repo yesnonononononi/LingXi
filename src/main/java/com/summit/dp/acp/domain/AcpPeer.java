@@ -28,15 +28,11 @@ public class AcpPeer {
     private String description;
     private String authToken;
     @Builder.Default
-    private Boolean enabled = Boolean.TRUE;
+    private boolean enabled = true;
     @Builder.Default
     private String source = SOURCE_MANUAL;
     private Instant createTime;
     private Instant updateTime;
-
-    public boolean isEnabled() {
-        return !Boolean.FALSE.equals(enabled);
-    }
 
     public static String normalizeBaseUrl(String raw) {
         if (raw == null) {

@@ -5,6 +5,7 @@ import com.summit.dp.acp.application.AcpPeerRegistryService;
 import com.summit.dp.acp.application.AcpPeerRegistryService.CreatePeerCommand;
 import com.summit.dp.acp.application.AcpPeerRegistryService.PeerView;
 import com.summit.dp.acp.application.AcpPeerRegistryService.RegisterPeerCommand;
+import com.summit.dp.shared.exception.ClientException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -42,11 +43,17 @@ public class AcpPeerController {
         return Result.success(registry.update(id, command));
     }
 
+    /** 启用状态切换入参：{@code enabled} 必填，缺字段不静默按停用处理。 */
+    public record ToggleEnabledCommand(Boolean enabled) {
+    }
+
     @Operation(summary = "切换外部 ACP Agent 启用状态")
     @PatchMapping("/{id}/enabled")
-    public Result<PeerView> toggleEnabled(@PathVariable Long id, @RequestBody Map<String, Boolean> body) {
-        boolean enabled = body != null && Boolean.TRUE.equals(body.get("enabled"));
-        return Result.success(registry.toggleEnabled(id, enabled));
+    public Result<PeerView> toggleEnabled(@PathVariable Long id, @RequestBody ToggleEnabledCommand command) {
+        if (command == null || command.enabled() == null) {
+            throw new ClientException("enabled 不能为空");
+        }
+        return Result.success(registry.toggleEnabled(id, command.enabled()));
     }
 
     @Operation(summary = "删除外部 ACP Agent")

@@ -185,6 +185,12 @@ export class SessionAPI {
         submitMode: snap.currentMode as SessionVO['submitMode'],
         runStatus: snap.status as SessionVO['runStatus'],
         createTime: snap.createdAt,
+        // 快照（SessionSnapshot）不回报版本号、已读、置顶与渲染态：分叉刚建出的会话尚无执行，
+        // 渲染态为空；它是用户主动建出并立即切过去的那一条，视为已读、未置顶，版本号取初值。
+        renderStatus: null,
+        isRead: true,
+        isPinned: false,
+        version: '0',
       },
     };
   }

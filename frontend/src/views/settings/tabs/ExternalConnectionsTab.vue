@@ -115,8 +115,9 @@ const handleToggle = async (peer: AcpPeerView) => {
   busyId.value = peer.id;
   try {
     const res = await AcpPeerAPI.toggleEnabled(peer.id, !peer.enabled);
-    if (res?.data) {
-      peers.value = peers.value.map(item => (item.id === peer.id ? res.data : item));
+    const updated = res?.data;
+    if (updated) {
+      peers.value = peers.value.map(item => (item.id === peer.id ? updated : item));
     }
   } finally {
     busyId.value = null;
@@ -127,8 +128,9 @@ const handleProbe = async (peer: AcpPeerView) => {
   busyId.value = peer.id;
   try {
     const res = await AcpPeerAPI.probe(peer.id);
-    if (res?.data) {
-      peers.value = peers.value.map(item => (item.id === peer.id ? res.data : item));
+    const updated = res?.data;
+    if (updated) {
+      peers.value = peers.value.map(item => (item.id === peer.id ? updated : item));
     }
   } finally {
     busyId.value = null;
@@ -207,7 +209,7 @@ onMounted(() => {
         <div>
           <h5 class="text-sm font-semibold text-lx-primary">已登记外部 Agent</h5>
           <p class="text-xs text-lx-muted mt-0.5">
-            外部 Agent 登记并探测在线后，主会话可通过 call_external_agent 委派任务并复用 SSE 心跳。
+            外部 Agent 登记并探测在线后，主会话可通过 call_sub_agent（传 peerKey）委派任务并复用 SSE 心跳。
           </p>
         </div>
         <div class="flex items-center gap-2">

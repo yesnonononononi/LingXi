@@ -1358,8 +1358,9 @@ const handlePlusProbeAcpPeer = async (peer: AcpPeerView) => {
   acpPeerBusy.value = {...acpPeerBusy.value, [key]: true};
   try {
     const res = await AcpPeerAPI.probe(peer.id);
-    if (res?.data) {
-      acpPeers.value = acpPeers.value.map(item => (item.id === peer.id ? res.data : item));
+    const updated = res?.data;
+    if (updated) {
+      acpPeers.value = acpPeers.value.map(item => (item.id === peer.id ? updated : item));
     }
   } finally {
     acpPeerBusy.value = {...acpPeerBusy.value, [key]: false};

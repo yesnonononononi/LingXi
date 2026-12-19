@@ -4,43 +4,56 @@ import com.summit.dp.acp.domain.AcpPeer;
 import com.summit.dp.acp.domain.AcpPeerHealth;
 import com.summit.dp.acp.domain.AcpPeerRepository;
 import com.summit.dp.shared.exception.ClientException;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
- * 外部 ACP Peer 登记册服务：负责 CRUD、外部自登记、活跃 SSE 心跳复用与失败指数退避探活。
+ * 外部 ACP Peer 登记册服务：负责 CRUD、外部自登记与到期探活的编排；健康态与活跃流计数
+ * 由 {@link AcpPeerHealthTracker} 持有。
  *
- * <p>健康状态仅驻留内存，不写入 {@code acp-peers.json}，避免探活高频刷盘。
- * 当某节点存在活跃 SSE 流时，事件回流直接刷新 {@link #markAlive}，空闲定时探活自动跳过。</p>
+ * <p>探活跑在自有的守护线程 + 虚拟线程上，不占用 Spring 默认的单线程 {@code @Scheduled} 池，
+ * 避免离线节点的同步 HTTP 等待拖住全应用的其它定时任务。</p>
  */
 @Slf4j
 @Service
 public class AcpPeerRegistryService {
 
-    private static final Duration HEALTHY_PROBE_INTERVAL = Duration.ofSeconds(30);
-    private static final long INITIAL_BACKOFF_SECONDS = 2L;
-    private static final long MAX_BACKOFF_SECONDS = 30L;
-    private static final int OFFLINE_FAILURE_THRESHOLD = 3;
+    private static final long PROBE_TICK_SECONDS = 10L;
+    private static final long PROBE_INITIAL_DELAY_SECONDS = 15L;
 
     private final AcpPeerRepository repository;
-    private final ObjectProvider<AcpHealthProber> proberProvider;
-    private final Map<String, AcpPeerHealth> healthByKey = new ConcurrentHashMap<>();
-    private final Map<String, AtomicInteger> activeStreamsByKey = new ConcurrentHashMap<>();
+    private final AcpHealthProber prober;
+    private final AcpPeerHealthTracker tracker;
+    private final Set<String> probing = ConcurrentHashMap.newKeySet();
+    private final ScheduledExecutorService probeTicker = Executors.newSingleThreadScheduledExecutor(
+            Thread.ofPlatform().daemon().name("acp-peer-probe").factory());
+    private final ExecutorService probeWorkers = Executors.newVirtualThreadPerTaskExecutor();
 
     public AcpPeerRegistryService(AcpPeerRepository repository,
-                                  ObjectProvider<AcpHealthProber> proberProvider) {
+                                  AcpHealthProber prober,
+                                  AcpPeerHealthTracker tracker) {
         this.repository = repository;
-        this.proberProvider = proberProvider;
+        this.prober = prober;
+        this.tracker = tracker;
+        probeTicker.scheduleWithFixedDelay(this::probeDuePeers,
+                PROBE_INITIAL_DELAY_SECONDS, PROBE_TICK_SECONDS, TimeUnit.SECONDS);
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        probeTicker.shutdownNow();
+        probeWorkers.shutdownNow();
     }
 
     public record PeerView(
@@ -84,11 +97,9 @@ public class AcpPeerRegistryService {
         return repository.findAll().stream().map(this::toView).toList();
     }
 
+    /** 已登记、已启用且在线的外部节点：根执行据此决定是否开放委派能力。 */
     public List<AcpPeer> listDelegatablePeers() {
-        return repository.findAll().stream()
-                .filter(AcpPeer::isEnabled)
-                .filter(peer -> healthOf(peer.getPeerKey()).isOnline())
-                .toList();
+        return repository.findAll().stream().filter(this::delegatable).toList();
     }
 
     public Optional<AcpPeer> findByPeerKey(String peerKey) {
@@ -96,9 +107,30 @@ public class AcpPeerRegistryService {
     }
 
     public AcpPeerHealth healthOf(String peerKey) {
-        String key = AcpPeer.normalizePeerKey(peerKey);
-        return key.isEmpty() ? AcpPeerHealth.unknown()
-                : healthByKey.getOrDefault(key, AcpPeerHealth.unknown());
+        return tracker.healthOf(peerKey);
+    }
+
+    /**
+     * 可委派准入的唯一判据：已登记、已启用、在线。委派编排与前端都走这里，
+     * 不满足时抛出带可执行原因说明的 {@link ClientException}。
+     */
+    public AcpPeer requireDelegatable(String rawPeerKey) {
+        AcpPeer peer = repository.findByPeerKey(rawPeerKey)
+                .orElseThrow(() -> new ClientException("未找到已登记的外部 Agent: " + rawPeerKey));
+        if (!peer.isEnabled()) {
+            throw new ClientException("外部 Agent 已被禁用，无法委派: " + peer.getPeerKey());
+        }
+        AcpPeerHealth health = tracker.healthOf(peer.getPeerKey());
+        if (!delegatable(peer)) {
+            throw new ClientException("外部 Agent 当前不在线（状态: " + health.status()
+                    + "），请先在「外部连接」确认连通: " + peer.getPeerKey());
+        }
+        return peer;
+    }
+
+    /** 委派准入判据：已启用且健康态为 ONLINE，列名单与单点校验共用。 */
+    private boolean delegatable(AcpPeer peer) {
+        return peer.isEnabled() && tracker.healthOf(peer.getPeerKey()).isOnline();
     }
 
     public PeerView create(CreatePeerCommand cmd) {
@@ -108,13 +140,13 @@ public class AcpPeerRegistryService {
         if (repository.findByPeerKey(peerKey).isPresent()) {
             throw new ClientException("外部 Agent 标识已存在: " + peerKey);
         }
-        AcpPeer saved = repository.savePeer(AcpPeer.builder()
+        AcpPeer saved = saveAndReload(AcpPeer.builder()
                 .peerKey(peerKey)
                 .name(name)
                 .baseUrl(baseUrl)
                 .description(trimToEmpty(cmd.description()))
                 .authToken(trimToNull(cmd.authToken()))
-                .enabled(cmd.enabled() == null ? Boolean.TRUE : cmd.enabled())
+                .enabled(cmd.enabled() == null || cmd.enabled())
                 .source(AcpPeer.SOURCE_MANUAL)
                 .build());
         probePeer(saved);
@@ -122,7 +154,7 @@ public class AcpPeerRegistryService {
     }
 
     public PeerView update(Long id, CreatePeerCommand cmd) {
-        AcpPeer existing = repository.findPeerById(id)
+        AcpPeer existing = repository.findById(id)
                 .orElseThrow(() -> new ClientException("未找到外部 Agent: " + id));
         String oldKey = existing.getPeerKey();
         String newBaseUrl = cmd.baseUrl() == null || cmd.baseUrl().isBlank()
@@ -134,44 +166,48 @@ public class AcpPeerRegistryService {
         if (!newKey.equals(oldKey) && repository.findByPeerKey(newKey).isPresent()) {
             throw new ClientException("外部 Agent 标识已存在: " + newKey);
         }
-        AcpPeer updated = repository.savePeer(existing.toBuilder()
+        AcpPeer updated = saveAndReload(existing.toBuilder()
                 .peerKey(newKey)
                 .name(newName)
                 .baseUrl(newBaseUrl)
                 .description(cmd.description() != null ? cmd.description().trim() : existing.getDescription())
                 .authToken(cmd.authToken() != null ? trimToNull(cmd.authToken()) : existing.getAuthToken())
-                .enabled(cmd.enabled() != null ? cmd.enabled() : existing.getEnabled())
+                .enabled(cmd.enabled() != null ? cmd.enabled() : existing.isEnabled())
                 .build());
         if (!newKey.equals(oldKey)) {
-            healthByKey.remove(oldKey);
-            activeStreamsByKey.remove(oldKey);
+            tracker.forget(oldKey);
         }
         if (updated.isEnabled()) {
             probePeer(updated);
+        } else {
+            tracker.forget(updated.getPeerKey());
         }
         return toView(updated);
     }
 
     public PeerView toggleEnabled(Long id, boolean enabled) {
-        AcpPeer existing = repository.findPeerById(id)
+        AcpPeer existing = repository.findById(id)
                 .orElseThrow(() -> new ClientException("未找到外部 Agent: " + id));
-        AcpPeer updated = repository.savePeer(existing.toBuilder().enabled(enabled).build());
+        AcpPeer updated = saveAndReload(existing.toBuilder().enabled(enabled).build());
         if (enabled) {
             probePeer(updated);
+        } else {
+            tracker.forget(updated.getPeerKey());
         }
         return toView(updated);
     }
 
     public void delete(Long id) {
-        repository.findPeerById(id).ifPresent(peer -> {
-            healthByKey.remove(peer.getPeerKey());
-            activeStreamsByKey.remove(peer.getPeerKey());
+        repository.findById(id).ifPresent(peer -> {
+            tracker.forget(peer.getPeerKey());
+            repository.delete(peer);
         });
-        repository.deletePeerById(id);
     }
 
     /**
-     * 外部 Agent 自登记入口（幂等 upsert）：登记后立即标为 ONLINE 并清零退避。
+     * 外部 Agent 自登记入口（幂等 upsert）：落盘后立即真实探活，探活通过才标为 ONLINE。
+     *
+     * <p>手动登记的条目归用户所有：自登记不能顶替或改写它（按 peerKey 或 baseUrl 命中即拒绝）。</p>
      */
     public PeerView register(RegisterPeerCommand cmd) {
         String baseUrl = requireBaseUrl(cmd.baseUrl());
@@ -181,6 +217,9 @@ public class AcpPeerRegistryService {
         AcpPeer existing = repository.findByPeerKey(peerKey)
                 .or(() -> repository.findByBaseUrl(baseUrl))
                 .orElse(null);
+        if (existing != null && !AcpPeer.SOURCE_SELF_REGISTERED.equals(existing.getSource())) {
+            throw new ClientException("该标识或地址已被手动登记的外部 Agent 占用: " + existing.getPeerKey());
+        }
 
         AcpPeer toSave = existing == null
                 ? AcpPeer.builder()
@@ -189,117 +228,85 @@ public class AcpPeerRegistryService {
                         .baseUrl(baseUrl)
                         .description(trimToEmpty(cmd.description()))
                         .authToken(trimToNull(cmd.authToken()))
-                        .enabled(Boolean.TRUE)
+                        .enabled(true)
                         .source(AcpPeer.SOURCE_SELF_REGISTERED)
                         .build()
                 : existing.toBuilder()
+                        .peerKey(existing.getPeerKey())
                         .name(name)
                         .baseUrl(baseUrl)
                         .description(cmd.description() != null && !cmd.description().isBlank()
                                 ? cmd.description().trim() : existing.getDescription())
                         .authToken(cmd.authToken() != null && !cmd.authToken().isBlank()
                                 ? cmd.authToken().trim() : existing.getAuthToken())
-                        .source(AcpPeer.SOURCE_SELF_REGISTERED)
                         .build();
 
-        AcpPeer saved = repository.savePeer(toSave);
-        markAlive(saved.getPeerKey());
-        log.info("外部 ACP Agent 已自登记: peerKey={}, baseUrl={}", saved.getPeerKey(), saved.getBaseUrl());
+        AcpPeer saved = saveAndReload(toSave);
+        probePeer(saved);
+        log.info("外部 ACP Agent 已自登记: peerKey={}, baseUrl={}, status={}",
+                saved.getPeerKey(), saved.getBaseUrl(), tracker.healthOf(saved.getPeerKey()).status());
         return toView(saved);
     }
 
     public PeerView probeNow(Long id) {
-        AcpPeer peer = repository.findPeerById(id)
+        AcpPeer peer = repository.findById(id)
                 .orElseThrow(() -> new ClientException("未找到外部 Agent: " + id));
         probePeer(peer);
         return toView(peer);
     }
 
-    /** 活跃 SSE 流开启时登记：流存续期间跳过空闲 HTTP 探活。 */
-    public void onStreamOpened(String peerKey) {
-        String key = AcpPeer.normalizePeerKey(peerKey);
-        if (!key.isEmpty()) {
-            activeStreamsByKey.computeIfAbsent(key, k -> new AtomicInteger(0)).incrementAndGet();
-        }
-    }
-
-    /** 活跃 SSE 流关闭时释放计数。 */
-    public void onStreamClosed(String peerKey) {
-        String key = AcpPeer.normalizePeerKey(peerKey);
-        AtomicInteger counter = activeStreamsByKey.get(key);
-        if (counter != null && counter.decrementAndGet() <= 0) {
-            counter.set(0);
-        }
-    }
-
-    public boolean hasActiveStream(String peerKey) {
-        AtomicInteger counter = activeStreamsByKey.get(AcpPeer.normalizePeerKey(peerKey));
-        return counter != null && counter.get() > 0;
-    }
-
-    /** 探活成功或 SSE 收到事件/心跳时刷新存活态并清零退避。 */
-    public void markAlive(String peerKey) {
-        String key = AcpPeer.normalizePeerKey(peerKey);
-        if (key.isEmpty()) {
-            return;
-        }
-        Instant now = Instant.now();
-        healthByKey.put(key, AcpPeerHealth.online(now, now.plus(HEALTHY_PROBE_INTERVAL)));
-    }
-
-    /** 探活或调用失败时推进指数退避（2s -> 4s -> 8s -> 16s -> 30s 封顶）。 */
-    public void markFailure(String peerKey, String reason) {
-        String key = AcpPeer.normalizePeerKey(peerKey);
-        if (key.isEmpty()) {
-            return;
-        }
-        Instant now = Instant.now();
-        AcpPeerHealth prev = healthByKey.getOrDefault(key, AcpPeerHealth.unknown());
-        int failures = prev.consecutiveFailures() + 1;
-        long backoffSec = Math.min(MAX_BACKOFF_SECONDS,
-                INITIAL_BACKOFF_SECONDS * (1L << Math.min(failures - 1, 4)));
-        AcpPeerHealth.Status status = failures >= OFFLINE_FAILURE_THRESHOLD
-                ? AcpPeerHealth.Status.OFFLINE
-                : AcpPeerHealth.Status.DEGRADED;
-        healthByKey.put(key, new AcpPeerHealth(
-                status, prev.lastSeenAt(), failures, now.plusSeconds(backoffSec), reason));
-    }
-
-    @Scheduled(fixedDelay = 10_000L, initialDelay = 15_000L)
-    public void scheduledProbeTick() {
-        AcpHealthProber prober = proberProvider.getIfAvailable();
-        if (prober == null) {
-            return;
-        }
-        Instant now = Instant.now();
-        for (AcpPeer peer : repository.findAll()) {
-            if (!peer.isEnabled() || hasActiveStream(peer.getPeerKey())) {
-                continue;
+    /** 探活轮次：定时器与运维手动触发都走这一入口，就绪的节点各占一条虚拟线程并行探活。 */
+    public void probeDuePeers() {
+        try {
+            Instant now = Instant.now();
+            for (AcpPeer peer : repository.findAll()) {
+                scheduleProbeIfDue(peer, now);
             }
-            AcpPeerHealth health = healthOf(peer.getPeerKey());
-            if (health.nextProbeAt() != null && now.isBefore(health.nextProbeAt())) {
-                continue;
-            }
-            probePeer(peer);
+        } catch (Exception e) {
+            log.warn("外部 ACP Agent 探活轮次异常: {}", e.toString(), e);
         }
+    }
+
+    private void scheduleProbeIfDue(AcpPeer peer, Instant now) {
+        if (!peer.isEnabled() || tracker.hasActiveStream(peer.getPeerKey())) {
+            return;
+        }
+        AcpPeerHealth health = tracker.healthOf(peer.getPeerKey());
+        if (health.nextProbeAt() != null && now.isBefore(health.nextProbeAt())) {
+            return;
+        }
+        String peerKey = peer.getPeerKey();
+        if (!probing.add(peerKey)) {
+            return;
+        }
+        probeWorkers.submit(() -> {
+            try {
+                probePeer(peer);
+            } catch (Exception e) {
+                log.warn("外部 ACP Agent 探活失败: peerKey={}, error={}", peerKey, e.toString());
+            } finally {
+                probing.remove(peerKey);
+            }
+        });
     }
 
     private void probePeer(AcpPeer peer) {
-        AcpHealthProber prober = proberProvider.getIfAvailable();
-        if (prober == null) {
-            return;
-        }
         String error = prober.probe(peer);
         if (error == null) {
-            markAlive(peer.getPeerKey());
+            tracker.markAlive(peer.getPeerKey());
         } else {
-            markFailure(peer.getPeerKey(), error);
+            tracker.markFailure(peer.getPeerKey(), error);
         }
     }
 
+    private AcpPeer saveAndReload(AcpPeer peer) {
+        repository.save(peer);
+        return repository.findByPeerKey(peer.getPeerKey())
+                .orElseThrow(() -> new IllegalStateException("外部 Agent 保存后未能读回: " + peer.getPeerKey()));
+    }
+
     private PeerView toView(AcpPeer peer) {
-        AcpPeerHealth health = healthOf(peer.getPeerKey());
-        AtomicInteger streams = activeStreamsByKey.get(peer.getPeerKey());
+        AcpPeerHealth health = tracker.healthOf(peer.getPeerKey());
         return new PeerView(
                 peer.getId(),
                 peer.getPeerKey(),
@@ -314,7 +321,7 @@ public class AcpPeerRegistryService {
                 health.consecutiveFailures(),
                 health.nextProbeAt(),
                 health.lastError(),
-                streams == null ? 0 : Math.max(streams.get(), 0)
+                tracker.activeStreamCount(peer.getPeerKey())
         );
     }
 

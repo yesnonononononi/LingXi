@@ -288,17 +288,21 @@
   {
     "id": "call_sub_agent",
     "name": "call_sub_agent",
-    "description": "Delegate one well-scoped task to a configured teammate.\nThe delegation is accepted immediately; the teammate runs asynchronously so you keep working on the rest of the round. Verify workspace artifacts and validation records yourself; email (send_mail_to_agent) is supplementary and is not the basis for acceptance.\nRequire a changed-file list, actual validation commands and results, and unresolved items. If delivery is empty or unclear, inspect files and run checks yourself; if there is no usable output or the teammate fails, complete the work or re-delegate with this explicit format. Handle these internal failures yourself.\nOf course, you can terminate this turn, and you will be notified(the notification will be put into your context as the system message) when the teammate completed his task\n",
+    "description": "Delegate one well-scoped task to a configured teammate or a registered online external ACP agent.\nFor local teammates, pass agentId: the delegation is accepted immediately and runs asynchronously so you keep working on the rest of the round. Verify workspace artifacts and validation records yourself; email (send_mail_to_agent) is supplementary and is not the basis for acceptance.\nRequire a changed-file list, actual validation commands and results, and unresolved items. If delivery is empty or unclear, inspect files and run checks yourself; if there is no usable output or the teammate fails, complete the work or re-delegate with this explicit format. Handle these internal failures yourself.\nOf course, you can terminate this turn, and you will be notified(the notification will be put into your context as the system message) when the teammate completed his task.\nFor registered online external ACP agents, pass peerKey instead of agentId (mutually exclusive); repeated calls to the same peerKey in this session continue the remote session context.\n",
     "schema": {
       "type": "object",
       "properties": {
         "agentId": {
           "type": "integer",
-          "description": "Agent id from the commander's teammate list."
+          "description": "Local agent id from the commander's teammate list (mutually exclusive with peerKey)."
+        },
+        "peerKey": {
+          "type": "string",
+          "description": "Registered online external ACP agent peerKey (mutually exclusive with agentId)."
         },
         "task": {
           "type": "string",
-          "description": "A concrete, self-contained task for the teammate."
+          "description": "A concrete, self-contained task for the teammate or external agent."
         },
         "prompt": {
           "type": "string",
@@ -314,12 +318,11 @@
         }
       },
       "required": [
-        "agentId",
         "task"
       ],
       "additionalProperties": false
     },
-    "timeout": 36000,
+    "timeout": 660000,
     "maxOutput": 20000,
     "concurrentPolicy": "CONCURRENT",
     "hasSideEffects": true

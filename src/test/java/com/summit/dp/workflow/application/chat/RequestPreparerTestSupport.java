@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.application.chat;
 
+import com.summit.dp.acp.application.AcpPeerRegistryService;
 import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.mcp.application.service.McpService;
@@ -99,6 +100,7 @@ public final class RequestPreparerTestSupport {
     private SessionAutoNamer sessionAutoNamer;
     /** 输入 Schema 格式化器；未显式指定时按当前附件/草稿图存储现搭一份。 */
     private ChatInputSchemaFormatter chatInputSchemaFormatter;
+    private AcpPeerRegistryService acpPeerRegistryService = mock(AcpPeerRegistryService.class);
 
     private RequestPreparerTestSupport() {
         this.sessionService = mock(SessionService.class);
@@ -318,7 +320,8 @@ public final class RequestPreparerTestSupport {
                 sessionDraftImageStore,      // 25 sessionDraftImageStore
                 sessionAttachments,          // 26 sessionAttachments
                 sessionAutoNamer,            // 27 sessionAutoNamer
-                formatter());                // 28 chatInputSchemaFormatter
+                formatter(),                 // 28 chatInputSchemaFormatter
+                acpPeerRegistryService);     // 29 acpPeerRegistryService
     }
 
     /** 默认格式化器：与生产同构的策略集，归档器共用这一份附件/草稿图存储。 */

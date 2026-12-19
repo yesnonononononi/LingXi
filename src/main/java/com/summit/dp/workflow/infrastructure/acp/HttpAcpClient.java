@@ -1,112 +1,112 @@
 package com.summit.dp.workflow.infrastructure.acp;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.summit.dp.acp.application.AcpHealthProber;
-import com.summit.dp.acp.application.AcpPeerRegistryService;
+import com.summit.dp.acp.application.AcpPeerHealthReporter;
+import com.summit.dp.acp.contract.AcpEvent;
+import com.summit.dp.acp.contract.AcpRequests;
+import com.summit.dp.acp.contract.ContentBlock;
+import com.summit.dp.acp.contract.SessionSnapshot;
+import com.summit.dp.acp.contract.StreamEnvelope;
 import com.summit.dp.acp.domain.AcpPeer;
 import com.summit.dp.workflow.application.acp.AcpClient;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import sse.SseEventReader;
+import sse.SseFrame;
 
-import java.io.BufferedReader;
+import java.io.Closeable;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
- * 基于 Java 21 {@link HttpClient} 的 ACP HTTP + SSE 客户端实现。
+ * 基于 Java 21 {@link HttpClient} 的 ACP 出站客户端：创建远端会话、发起轮次并消费
+ * {@code GET /sessions/{id}/events} 事件流，回传交互决策与取消。
  *
- * <p>同时实现 {@link AcpHealthProber}：空闲期走轻量 HTTP 探活，执行期在消费远端
- * {@code /sessions/{id}/events} SSE 流时持续回调 {@link AcpPeerRegistryService#markAlive}
- * 复用连接心跳，零额外依赖。</p>
+ * <p>协议与 {@code acp.api.AcpSessionController} 同构：响应体是 {@code Result<T>}（取 {@code data}），
+ * 事件流帧的 {@code event: envelope} 载荷是 {@link StreamEnvelope}，{@code READY} 与
+ * {@code HEARTBEAT} 帧只表示连接存活。帧解析复用框架 {@code sse.SseEventReader}。</p>
+ *
+ * <p>流消费跑在虚拟线程上，不占用公共 ForkJoinPool；取消与超时都会关闭事件流本身，
+ * 让阻塞读立即返回，保证活跃流计数与连接都能释放。</p>
  */
 @Slf4j
 @Component
-public class HttpAcpClient implements AcpClient, AcpHealthProber {
+public class HttpAcpClient implements AcpClient {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
-    private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(4);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
-    private static final Duration STREAM_TIMEOUT = Duration.ofMinutes(10);
+    private static final Duration STREAM_READY_TIMEOUT = Duration.ofSeconds(5);
+    private static final String DEFAULT_SESSION_NAME = "LingXi 外部委派";
+    private static final String EVENT_ENVELOPE = "envelope";
+    private static final String EVENT_READY = "READY";
+    private static final String EVENT_HEARTBEAT = "HEARTBEAT";
+    private static final String PROMPT_COMMAND_PREFIX = "lx-ext-";
+    private static final String INTERACTION_COMMAND_PREFIX = "lx-int-";
+    private static final String DEFAULT_INTERACTION_ACTION = "approve";
+    private static final String STOP_REASON_ERROR = "error";
+    private static final int STATUS_NOT_FOUND = 404;
 
     private final ObjectMapper objectMapper;
-    private final AcpPeerRegistryService registry;
+    private final AcpPeerHealthReporter healthReporter;
+    private final Duration streamTimeout;
     private final HttpClient httpClient;
+    private final ExecutorService streamExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
-    public HttpAcpClient(ObjectMapper objectMapper, AcpPeerRegistryService registry) {
+    @Autowired
+    public HttpAcpClient(ObjectMapper objectMapper, AcpPeerHealthReporter healthReporter) {
+        this(objectMapper, healthReporter, Duration.ofMillis(STREAM_TIMEOUT_MILLIS));
+    }
+
+    HttpAcpClient(ObjectMapper objectMapper, AcpPeerHealthReporter healthReporter, Duration streamTimeout) {
         this.objectMapper = objectMapper;
-        this.registry = registry;
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(CONNECT_TIMEOUT)
-                .build();
+        this.healthReporter = healthReporter;
+        this.streamTimeout = streamTimeout;
+        this.httpClient = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
     }
 
-    @Override
-    public String probe(AcpPeer peer) {
-        if (peer == null || peer.getBaseUrl() == null || peer.getBaseUrl().isBlank()) {
-            return "未配置 baseUrl";
-        }
-        // 依次探测 /acp/peers/health 与 /sessions?page=1&pageSize=1，兼容任意 ACP 同构服务端。
-        String healthErr = probeEndpoint(peer, "/acp/peers/health");
-        if (healthErr == null) {
-            return null;
-        }
-        String sessionsErr = probeEndpoint(peer, "/sessions?page=1&pageSize=1");
-        return sessionsErr == null ? null : healthErr;
-    }
-
-    private String probeEndpoint(AcpPeer peer, String path) {
-        try {
-            HttpRequest request = requestBuilder(peer, path)
-                    .timeout(PROBE_TIMEOUT)
-                    .GET()
-                    .build();
-            HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
-            if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                return null;
-            }
-            return "HTTP " + response.statusCode();
-        } catch (Exception e) {
-            return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-        }
+    @PreDestroy
+    public void shutdown() {
+        streamExecutor.shutdownNow();
     }
 
     @Override
     public String createSession(AcpPeer peer, String cwd, String name) {
+        AcpRequests.CreateSessionRequest body = new AcpRequests.CreateSessionRequest(
+                cwd == null ? "" : cwd,
+                name == null || name.isBlank() ? DEFAULT_SESSION_NAME : name,
+                null, null, null, null, null);
         try {
-            Map<String, Object> body = Map.of(
-                    "cwd", cwd == null ? "" : cwd,
-                    "name", name == null ? "LingXi 外部委派" : name
-            );
-            JsonNode root = postJson(peer, "/sessions", body);
-            JsonNode data = unwrapData(root);
-            String sessionId = textOf(data, "sessionId");
-            if (sessionId.isEmpty()) {
-                sessionId = textOf(data, "id");
+            JsonNode payload = payloadOf("创建远端会话", post(peer, body, "创建远端会话", "sessions").body());
+            SessionSnapshot snapshot = objectMapper.treeToValue(payload, SessionSnapshot.class);
+            if (snapshot.sessionId() == null || snapshot.sessionId().isBlank()) {
+                throw new IllegalStateException("创建远端会话 失败: 响应缺少 sessionId");
             }
-            if (sessionId.isEmpty()) {
-                throw new IllegalStateException("远端创建会话未返回 sessionId");
-            }
-            registry.markAlive(peer.getPeerKey());
-            return sessionId;
-        } catch (Exception e) {
-            registry.markFailure(peer.getPeerKey(), e.getMessage());
-            throw new IllegalStateException("远端创建会话失败: " + e.getMessage(), e);
+            healthReporter.markAlive(peer.getPeerKey());
+            return snapshot.sessionId();
+        } catch (JsonProcessingException e) {
+            healthReporter.markFailure(peer.getPeerKey(), e.getMessage());
+            throw new IllegalStateException("创建远端会话 失败: 响应解析失败: " + e.getMessage(), e);
+        } catch (RuntimeException e) {
+            healthReporter.markFailure(peer.getPeerKey(), e.getMessage());
+            throw e;
         }
     }
 
@@ -114,207 +114,272 @@ public class HttpAcpClient implements AcpClient, AcpHealthProber {
     public PromptOutcome promptAndStream(AcpPeer peer,
                                          String remoteSessionId,
                                          String promptText,
-                                         Consumer<RemoteEvent> onEvent) {
+                                         Consumer<AcpEvent> onEvent) {
         String peerKey = peer.getPeerKey();
-        registry.onStreamOpened(peerKey);
-        StringBuilder output = new StringBuilder();
-        AtomicReference<String> stopReason = new AtomicReference<>("end_turn");
-        AtomicReference<String> errorMessage = new AtomicReference<>(null);
-        AtomicInteger interactionCount = new AtomicInteger(0);
-        CountDownLatch streamReady = new CountDownLatch(1);
-        CountDownLatch turnDone = new CountDownLatch(1);
-
-        CompletableFuture<Void> sseTask = CompletableFuture.runAsync(() -> {
-            try {
-                HttpRequest sseReq = requestBuilder(peer, "/sessions/" + remoteSessionId + "/events")
-                        .header("Accept", "text/event-stream")
-                        .timeout(STREAM_TIMEOUT)
-                        .GET()
-                        .build();
-                HttpResponse<InputStream> response = httpClient.send(sseReq, HttpResponse.BodyHandlers.ofInputStream());
-                if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                    errorMessage.set("远端事件流连接失败: HTTP " + response.statusCode());
-                    stopReason.set("error");
-                    streamReady.countDown();
-                    turnDone.countDown();
-                    return;
-                }
-                registry.markAlive(peerKey);
-                streamReady.countDown();
-
-                try (BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
-                    String line;
-                    StringBuilder dataBuf = new StringBuilder();
-                    while ((line = reader.readLine()) != null) {
-                        if (line.startsWith(":")) {
-                            // SSE 注释心跳直接刷新存活态。
-                            registry.markAlive(peerKey);
-                            continue;
-                        }
-                        if (line.startsWith("data:")) {
-                            if (!dataBuf.isEmpty()) {
-                                dataBuf.append('\n');
-                            }
-                            dataBuf.append(line.substring(5).trim());
-                            continue;
-                        }
-                        if (line.isEmpty() && !dataBuf.isEmpty()) {
-                            String payload = dataBuf.toString();
-                            dataBuf.setLength(0);
-                            registry.markAlive(peerKey);
-                            if (handleSsePayload(payload, output, stopReason, errorMessage, interactionCount, onEvent)) {
-                                break;
-                            }
-                        }
-                    }
-                }
-            } catch (Exception e) {
-                if (turnDone.getCount() > 0) {
-                    errorMessage.compareAndSet(null, e.getMessage());
-                    stopReason.set("error");
-                }
-            } finally {
-                streamReady.countDown();
-                turnDone.countDown();
-                registry.onStreamClosed(peerKey);
-            }
-        });
-
+        TurnState state = new TurnState();
+        healthReporter.onStreamOpened(peerKey);
         try {
-            streamReady.await(5, TimeUnit.SECONDS);
-            if ("error".equals(stopReason.get())) {
-                registry.markFailure(peerKey, errorMessage.get());
-                return new PromptOutcome(remoteSessionId, "error", output.toString(), errorMessage.get(),
-                        interactionCount.get());
+            CompletableFuture<Void> streamTask = CompletableFuture.runAsync(
+                    () -> consumeEvents(peer, remoteSessionId, state, onEvent), streamExecutor);
+            if (!awaitStreamConnected(state)) {
+                abortStream(state, streamTask);
+                String reason = state.errorMessage != null ? state.errorMessage : "远端事件流连接超时";
+                healthReporter.markFailure(peerKey, reason);
+                return state.outcome(remoteSessionId, reason, state.remoteSessionLost);
             }
-            Map<String, Object> promptBody = Map.of(
-                    "commandId", "lx-ext-" + UUID.randomUUID(),
-                    "prompt", List.of(Map.of("type", "text", "text", promptText))
-            );
-            postJson(peer, "/sessions/" + remoteSessionId + "/prompt", promptBody);
-            registry.markAlive(peerKey);
-
-            boolean finished = turnDone.await(STREAM_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
-            if (!finished) {
-                sseTask.cancel(true);
-                return new PromptOutcome(remoteSessionId, "error", output.toString(),
-                        "等待外部 Agent 完成超时", interactionCount.get());
-            }
-            return new PromptOutcome(remoteSessionId, stopReason.get(), output.toString(),
-                    errorMessage.get(), interactionCount.get());
-        } catch (Exception e) {
-            sseTask.cancel(true);
-            registry.markFailure(peerKey, e.getMessage());
-            return new PromptOutcome(remoteSessionId, "error", output.toString(),
-                    e.getMessage(), interactionCount.get());
+            return runTurn(peer, remoteSessionId, promptText, state, streamTask);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            healthReporter.markFailure(peerKey, "线程被中断");
+            return state.outcome(remoteSessionId, "线程被中断", false);
+        } finally {
+            healthReporter.onStreamClosed(peerKey);
         }
     }
 
     @Override
     public void respondInteraction(AcpPeer peer, String remoteSessionId, String interactionId,
                                    String action, String text) {
-        try {
-            Map<String, Object> body = Map.of(
-                    "commandId", "lx-int-" + UUID.randomUUID(),
-                    "action", action == null ? "approve" : action,
-                    "text", text == null ? "" : text
-            );
-            postJson(peer, "/sessions/" + remoteSessionId + "/interactions/" + interactionId, body);
-            registry.markAlive(peer.getPeerKey());
-        } catch (Exception e) {
-            throw new IllegalStateException("转发远端交互决策失败: " + e.getMessage(), e);
-        }
+        AcpRequests.InteractionResponseRequest body = new AcpRequests.InteractionResponseRequest(
+                INTERACTION_COMMAND_PREFIX + UUID.randomUUID(),
+                action == null ? DEFAULT_INTERACTION_ACTION : action,
+                null,
+                text == null ? "" : text);
+        post(peer, body, "转发远端交互决策", "sessions", remoteSessionId, "interactions", interactionId);
+        healthReporter.markAlive(peer.getPeerKey());
     }
 
     @Override
     public void cancelSession(AcpPeer peer, String remoteSessionId) {
         try {
-            postJson(peer, "/sessions/" + remoteSessionId + "/cancel", Map.of());
-        } catch (Exception e) {
-            log.warn("取消远端会话失败: peerKey={}, remoteSessionId={}", peer.getPeerKey(), remoteSessionId, e);
+            post(peer, null, "取消远端会话", "sessions", remoteSessionId, "cancel");
+        } catch (RuntimeException e) {
+            log.warn("取消远端会话失败: peerKey={}, remoteSessionId={}, error={}",
+                    peer.getPeerKey(), remoteSessionId, e.getMessage());
         }
     }
 
-    private boolean handleSsePayload(String payload,
-                                     StringBuilder output,
-                                     AtomicReference<String> stopReason,
-                                     AtomicReference<String> errorMessage,
-                                     AtomicInteger interactionCount,
-                                     Consumer<RemoteEvent> onEvent) {
+    private PromptOutcome runTurn(AcpPeer peer,
+                                  String remoteSessionId,
+                                  String promptText,
+                                  TurnState state,
+                                  CompletableFuture<Void> streamTask) throws InterruptedException {
+        AcpRequests.PromptRequest promptRequest = new AcpRequests.PromptRequest(
+                List.of(new ContentBlock.TextBlock(promptText)),
+                PROMPT_COMMAND_PREFIX + UUID.randomUUID(),
+                null);
         try {
-            JsonNode envelope = objectMapper.readTree(payload);
-            JsonNode eventNode = envelope.has("event") ? envelope.get("event") : envelope;
-            String type = textOf(eventNode, "type");
-            if (type.isEmpty()) {
-                return false;
-            }
-            RemoteEvent event = new RemoteEvent(
-                    type,
-                    textOf(eventNode, "text"),
-                    textOf(eventNode, "name"),
-                    textOf(eventNode, "status"),
-                    textOf(eventNode, "interactionId"),
-                    textOf(eventNode, "title"),
-                    textOf(eventNode, "stopReason"),
-                    textOf(eventNode, "errorMessage")
-            );
-            if (onEvent != null) {
-                onEvent.accept(event);
-            }
-            if ("agent_message_chunk".equals(type) && !event.text().isEmpty()) {
-                output.append(event.text());
-            } else if ("permission_request".equals(type) || "elicitation_request".equals(type)) {
-                interactionCount.incrementAndGet();
-            } else if ("turn_completed".equals(type)) {
-                stopReason.set(event.stopReason().isEmpty() ? "end_turn" : event.stopReason());
-                if (!event.errorMessage().isEmpty()) {
-                    errorMessage.set(event.errorMessage());
-                }
-                return true;
-            }
+            post(peer, promptRequest, "发起远端轮次", "sessions", remoteSessionId, "prompt");
+        } catch (AcpHttpEndpoints.AcpHttpStatusException e) {
+            abortStream(state, streamTask);
+            healthReporter.markFailure(peer.getPeerKey(), e.getMessage());
+            return state.outcome(remoteSessionId, e.getMessage(), e.statusCode() == STATUS_NOT_FOUND);
+        } catch (RuntimeException e) {
+            abortStream(state, streamTask);
+            healthReporter.markFailure(peer.getPeerKey(), e.getMessage());
+            return state.outcome(remoteSessionId, e.getMessage(), false);
+        }
+        healthReporter.markAlive(peer.getPeerKey());
+
+        if (!state.turnDone.await(streamTimeout.toMillis(), TimeUnit.MILLISECONDS)) {
+            abortStream(state, streamTask);
+            cancelSession(peer, remoteSessionId);
+            String reason = "等待外部 Agent 完成超时";
+            healthReporter.markFailure(peer.getPeerKey(), reason);
+            return state.outcome(remoteSessionId, reason, false);
+        }
+        return state.outcome(remoteSessionId, state.errorMessage, state.remoteSessionLost);
+    }
+
+    /** 事件流必须建连成功才算就绪：未就绪就不发 prompt，直接以失败收口。 */
+    private boolean awaitStreamConnected(TurnState state) throws InterruptedException {
+        boolean ready = state.streamReady.await(STREAM_READY_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        return ready && !STOP_REASON_ERROR.equals(state.stopReason);
+    }
+
+    private void consumeEvents(AcpPeer peer, String remoteSessionId, TurnState state, Consumer<AcpEvent> onEvent) {
+        try {
+            HttpRequest request = AcpHttpEndpoints.request(peer,
+                            AcpHttpEndpoints.uri(peer, "sessions", remoteSessionId, "events"))
+                    .header("Accept", "text/event-stream")
+                    .GET()
+                    .build();
+            HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            state.stream = response.body();
+            AcpHttpEndpoints.requireSuccess("订阅远端事件流", response.statusCode());
+            state.reader = new SseEventReader(new InputStreamReader(state.stream, StandardCharsets.UTF_8));
+            healthReporter.markAlive(peer.getPeerKey());
+            state.streamReady.countDown();
+            readFrames(peer.getPeerKey(), state, onEvent);
+        } catch (AcpHttpEndpoints.AcpHttpStatusException e) {
+            state.remoteSessionLost = e.statusCode() == STATUS_NOT_FOUND;
+            state.fail(e.getMessage());
         } catch (Exception e) {
-            log.debug("忽略无法解析的远端 SSE 帧: {}", payload, e);
+            state.fail(e.getMessage() != null ? e.getMessage() : e.toString());
+        } finally {
+            state.streamReady.countDown();
+            state.turnDone.countDown();
+        }
+    }
+
+    private void readFrames(String peerKey, TurnState state, Consumer<AcpEvent> onEvent) throws IOException {
+        SseEventReader reader = state.reader;
+        try (reader) {
+            while (state.turnDone.getCount() > 0) {
+                SseFrame frame = reader.next().orElse(null);
+                if (frame == null) {
+                    return;
+                }
+                if (frame.heartbeat()) {
+                    healthReporter.markAlive(peerKey);
+                    continue;
+                }
+                if (isKeepAliveFrame(frame.event())) {
+                    healthReporter.markAlive(peerKey);
+                    continue;
+                }
+                if (!EVENT_ENVELOPE.equals(frame.event())) {
+                    log.debug("忽略未知事件名: peerKey={}, event={}", peerKey, frame.event());
+                    continue;
+                }
+                healthReporter.markAlive(peerKey);
+                AcpEvent event = decodeEnvelope(peerKey, frame.data());
+                if (event == null) {
+                    continue;
+                }
+                if (onEvent != null) {
+                    onEvent.accept(event);
+                }
+                if (handleEvent(state, event)) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private static boolean isKeepAliveFrame(String eventName) {
+        return EVENT_READY.equals(eventName) || EVENT_HEARTBEAT.equals(eventName);
+    }
+
+    /** 返回 {@code true} 表示本轮已收到结束信号，停止继续读流。 */
+    private boolean handleEvent(TurnState state, AcpEvent event) {
+        if (event instanceof AcpEvent.AgentMessageChunk chunk) {
+            state.appendOutput(chunk.text());
+        } else if (event instanceof AcpEvent.PermissionRequest || event instanceof AcpEvent.ElicitationRequest) {
+            state.interactionCount++;
+        } else if (event instanceof AcpEvent.TurnCompleted completed) {
+            state.complete(completed);
+            return true;
         }
         return false;
     }
 
-    private JsonNode postJson(AcpPeer peer, String path, Object body) throws Exception {
-        String json = objectMapper.writeValueAsString(body);
-        HttpRequest request = requestBuilder(peer, path)
-                .header("Content-Type", "application/json")
-                .timeout(REQUEST_TIMEOUT)
-                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
-                .build();
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            throw new IllegalStateException("HTTP " + response.statusCode() + ": " + response.body());
+    /** {@code envelope} 帧载荷即 {@link StreamEnvelope}；解析不了就跳过该帧并留痕。 */
+    private AcpEvent decodeEnvelope(String peerKey, String payload) {
+        try {
+            StreamEnvelope envelope = objectMapper.readValue(payload, StreamEnvelope.class);
+            return envelope.event();
+        } catch (JsonProcessingException e) {
+            log.warn("忽略无法解析的远端事件帧: peerKey={}, error={}", peerKey, e.getMessage());
+            return null;
         }
-        return response.body() == null || response.body().isBlank()
+    }
+
+    private HttpResponse<String> post(AcpPeer peer, Object body, String action, String... pathSegments) {
+        try {
+            HttpRequest.Builder builder = AcpHttpEndpoints.request(peer, AcpHttpEndpoints.uri(peer, pathSegments))
+                    .timeout(REQUEST_TIMEOUT);
+            if (body == null) {
+                builder.POST(HttpRequest.BodyPublishers.noBody());
+            } else {
+                builder.header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(
+                                objectMapper.writeValueAsString(body), StandardCharsets.UTF_8));
+            }
+            HttpResponse<String> response = httpClient.send(builder.build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            AcpHttpEndpoints.requireSuccess(action, response);
+            return response;
+        } catch (AcpHttpEndpoints.AcpHttpStatusException e) {
+            throw e;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(action + " 失败: 线程被中断", e);
+        } catch (Exception e) {
+            throw new IllegalStateException(action + " 失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** 响应体是 {@code Result<T>}：取 {@code data}；缺失即协议不匹配，明确失败不降级。 */
+    private JsonNode payloadOf(String action, String responseBody) throws JsonProcessingException {
+        JsonNode root = responseBody == null || responseBody.isBlank()
                 ? objectMapper.createObjectNode()
-                : objectMapper.readTree(response.body());
+                : objectMapper.readTree(responseBody);
+        JsonNode data = root.get("data");
+        if (data == null || data.isNull()) {
+            throw new IllegalStateException(action + " 失败: 响应缺少 data 字段");
+        }
+        return data;
     }
 
-    private HttpRequest.Builder requestBuilder(AcpPeer peer, String path) {
-        String url = AcpPeer.normalizeBaseUrl(peer.getBaseUrl()) + path;
-        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url));
-        if (peer.getAuthToken() != null && !peer.getAuthToken().isBlank()) {
-            builder.header("Authorization", "Bearer " + peer.getAuthToken().trim());
-        }
-        return builder;
+    /** 关闭事件流底层连接，让另一线程的阻塞读立即失败返回。 */
+    private static void abortStream(TurnState state, CompletableFuture<Void> streamTask) {
+        closeQuietly(state.reader);
+        closeQuietly(state.stream);
+        streamTask.cancel(true);
     }
 
-    private static JsonNode unwrapData(JsonNode root) {
-        if (root != null && root.has("data") && !root.get("data").isNull()) {
-            return root.get("data");
+    private static void closeQuietly(Closeable closeable) {
+        if (closeable == null) {
+            return;
         }
-        return root;
+        try {
+            closeable.close();
+        } catch (IOException e) {
+            log.debug("关闭远端事件流失败: {}", e.getMessage());
+        }
     }
 
-    private static String textOf(JsonNode node, String field) {
-        if (node == null || !node.has(field) || node.get(field).isNull()) {
-            return "";
+    /** 一轮远端执行的可变状态：发起线程与流线程通过两个 latch 交接。 */
+    private static final class TurnState {
+
+        private final CountDownLatch streamReady = new CountDownLatch(1);
+        private final CountDownLatch turnDone = new CountDownLatch(1);
+        private final StringBuilder output = new StringBuilder();
+        private volatile String stopReason = "end_turn";
+        private volatile String errorMessage;
+        private volatile boolean remoteSessionLost;
+        private volatile InputStream stream;
+        private volatile SseEventReader reader;
+        private volatile int interactionCount;
+
+        void appendOutput(String text) {
+            if (text != null && !text.isEmpty()) {
+                output.append(text);
+            }
         }
-        return node.get(field).asText("");
+
+        void complete(AcpEvent.TurnCompleted completed) {
+            if (completed.errorMessage() != null && !completed.errorMessage().isBlank()) {
+                errorMessage = completed.errorMessage();
+                stopReason = STOP_REASON_ERROR;
+                return;
+            }
+            stopReason = completed.stopReason() == null || completed.stopReason().isBlank()
+                    ? "end_turn" : completed.stopReason();
+        }
+
+        void fail(String reason) {
+            if (turnDone.getCount() > 0) {
+                errorMessage = reason;
+                stopReason = STOP_REASON_ERROR;
+            }
+        }
+
+        PromptOutcome outcome(String remoteSessionId, String error, boolean sessionLost) {
+            String reason = error == null || error.isBlank() ? stopReason : STOP_REASON_ERROR;
+            return new PromptOutcome(remoteSessionId, reason, output.toString(), error,
+                    interactionCount, sessionLost);
+        }
     }
 }
