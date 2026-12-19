@@ -110,7 +110,7 @@ public final class RequestPreparerTestSupport {
         when(provided.current()).thenReturn(Optional.of(DEFAULT_SETTINGS));
         this.settingsProvider = provided;
         this.toolListProcessor = ToolListProcessorTestSupport.create();
-        this.compactionProperties = new CompactionProperties(0.95, 2);
+        this.compactionProperties = new CompactionProperties(0.95, 9);
         this.transcriptService = mock(ConversationTranscriptService.class);
         this.modelContextService = mock(ModelContextService.class);
         this.chatTurnService = mock(ChatTurnService.class);

@@ -76,9 +76,10 @@ const ratioFill = computed(() => {
   if (value == null) return 0;
   return Math.max(0, Math.min(1, (value - 0.5) / 0.5)) * 100;
 });
+/** 摘要尝试次数填充比：1~9 映射到 0~100%，越界夹住。 */
 const attemptsFill = computed(() => {
   const value = params.value?.maxSummaryAttempts ?? 1;
-  return Math.max(0, Math.min(1, (value - 1) / 4)) * 100;
+  return Math.max(0, Math.min(1, (value - 1) / 8)) * 100;
 });
 const maxTokensFill = computed(() => {
   const value = params.value?.compactMaxTokens;

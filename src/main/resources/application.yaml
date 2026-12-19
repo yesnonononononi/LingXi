@@ -184,7 +184,7 @@ lingxi:
       # 用量占预算的比例达到该值即让模型把历史总结掉；摘要不可用时由本地剪枝兜底。
       model-threshold: 0.95
       # 单个触发窗口内的摘要总尝试次数，用尽后由本地剪枝接管。
-      max-summary-attempts: 2
+      max-summary-attempts: 9
   # AgentRequest.systemPrompt，框架只负责逐字渲染它。人设原本放在框架的
   system-prompt: |
    Agent 工作规范

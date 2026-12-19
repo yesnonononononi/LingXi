@@ -105,7 +105,7 @@ class SubAgentRequestFactoryTest {
     private final WorkspaceConverter workspaceConverter = mock(WorkspaceConverter.class);
     private final McpService mcpService = mock(McpService.class);
     /** 上下文窗口的压缩档位：与生产 yaml 默认同源的阈值与摘要尝试次数。 */
-    private final CompactionProperties compactionProperties = new CompactionProperties(0.95, 2);
+    private final CompactionProperties compactionProperties = new CompactionProperties(0.95, 9);
 
     /** Skill 关闭（空配置）时的组装器：本类多数用例的基线。 */
     private final SubAgentRequestFactory factory = new SubAgentRequestFactory(

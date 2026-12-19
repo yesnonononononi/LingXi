@@ -346,7 +346,7 @@ class QaPendingMailRedelegationTest {
             AgentRequest request = new SubAgentRequestFactory(mock(WorkspaceService.class), models, settings,
                     mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""),
                     ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
-                    mock(McpService.class), new CompactionProperties(0.95, 2))
+                    mock(McpService.class), new CompactionProperties(0.95, 9))
                     .build(argument, member, TeamVO.builder().id(3L).commanderAgentId(7L).agents(List.of(member)).build(),
                             ToolExecution.builder().executionId("900").attributes(Map.of(
                                     ExecutionAttributes.SESSION_ID, "10", ExecutionAttributes.AGENT_ID, "7", ExecutionAttributes.TEAM_ID, "3")).build(),

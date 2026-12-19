@@ -28,7 +28,7 @@ public class CompactionProperties {
 
     public CompactionProperties(
             @Value("${lingxi.context.compaction.model-threshold:0.95}") double modelThreshold,
-            @Value("${lingxi.context.compaction.max-summary-attempts:2}") int maxSummaryAttempts) {
+            @Value("${lingxi.context.compaction.max-summary-attempts:9}") int maxSummaryAttempts) {
         this.modelThreshold = modelThreshold;
         this.maxSummaryAttempts = maxSummaryAttempts;
         this.compactMaxTokens = ModelBehavior.COMPACT.maxTokens();

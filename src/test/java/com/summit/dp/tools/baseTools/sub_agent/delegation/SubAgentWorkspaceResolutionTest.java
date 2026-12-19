@@ -55,7 +55,7 @@ class SubAgentWorkspaceResolutionTest {
             workspaceService, modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""),
             new BusinessSystemPromptBuilder("", (workspace, toolSpec) -> workspace == null ? "" : "wiki=" + workspace.workDir()),
             ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
-            mock(McpService.class), new CompactionProperties(0.95, 2));
+            mock(McpService.class), new CompactionProperties(0.95, 9));
 
     @BeforeEach
     void stubModel() {

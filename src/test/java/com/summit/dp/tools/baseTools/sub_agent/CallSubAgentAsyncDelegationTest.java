@@ -92,7 +92,7 @@ class CallSubAgentAsyncDelegationTest {
 
         SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(workspaceService, modelService,
                 settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
-                mock(McpService.class), new CompactionProperties(0.95, 2));
+                mock(McpService.class), new CompactionProperties(0.95, 9));
         SubSessionResolver subSessionResolver = new SubSessionResolver(
                 sessionRepository, modelContextService, new ChildSessionCreator(sessionRepository));
         DelegationRecorder recorder = new DelegationRecorder(
