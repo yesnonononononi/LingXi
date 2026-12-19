@@ -93,6 +93,17 @@ export interface ProjectPageLayout {
   bounds: {x: number; y: number; width: number; height: number};
 }
 export interface ProjectPageLayoutRequest extends ProjectPageLayout { generation: number; }
+export interface ProjectPageAgentHudRequest {
+  tabId?: string;
+  active?: boolean;
+  x?: number;
+  y?: number;
+  phase?: string;
+  label?: string;
+  streamText?: string;
+  pulse?: boolean;
+  instant?: boolean;
+}
 export type ProjectPageIpcResult<T> = {ok: true; data: T} | {ok: false; error: string};
 
 /** ChatView 持有唯一实例，面板只渲染主进程状态与本地地址草稿。 */

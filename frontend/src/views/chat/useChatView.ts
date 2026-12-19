@@ -24,6 +24,7 @@ import {useChatSending} from './useChatSending';
 import {usePendingChatQueue} from './usePendingChatQueue';
 import {useChatExecutionControls} from './useChatExecutionControls';
 import {useChatOutcomeNotifications} from './useChatOutcomeNotifications';
+import {createBrowserAgentHudBridge} from './browserAgentHud';
 import {useBackgroundTasks} from './useBackgroundTasks';
 import {useSubSessionTaskProgress} from './useSubSessionTaskProgress';
 import {useChecklist} from './useChecklist';
@@ -463,6 +464,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * {@code ContextFactFeed} 里，这里只把宿主的定时器登记交给它，保证卸载后不再回调。</p>
    */
   const contextFacts = useContextFacts({scheduleTimeout});
+  const browserAgentHud = createBrowserAgentHudBridge();
 
   /**
    * 会话级流：发送只做同步受理、不带流，正文与工具轨迹全部由这条流下发。
@@ -505,6 +507,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
         }
       }
       outcomeNotifications.onEvent(event);
+      browserAgentHud.onEvent(event);
     },
 
     onConnectionClosed: (sessionId) => {
@@ -1195,6 +1198,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     sessionEventStream.close();
     streamRouter.flushAll();
     streamRouter.dispose();
+    browserAgentHud.dispose();
     sending.abortInFlight();
     pendingTimers.forEach(id => window.clearTimeout(id));
     pendingTimers.clear();
