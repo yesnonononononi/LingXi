@@ -73,7 +73,7 @@ export function createPluginPetBridge(ctx: PluginWindowContext): PetBridge {
     const bounds = cachedBounds ?? (await refreshBounds());
     const localX = point.x - bounds.x;
     const localY = point.y - bounds.y;
-    const hit = hitTester.hitPoint({ x: localX, y: localY });
+    const hit = hitTester.test(localX, localY);
     if (hit !== lastHit) {
       lastHit = hit;
       await ctx.window.setClickThrough(!hit, { forward: true });

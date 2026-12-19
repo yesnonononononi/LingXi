@@ -1,4 +1,4 @@
-/* #bundle-source-hash: 3f9c2fab71789dfdb1e1d865572d268a5d8ffcf5 */
+/* #bundle-source-hash: 2d63c8123c346f5dfa596f196babe04ca2a0ee69 */
 const Fi = { left: 0.01758, top: 0.05208, right: 0.99609, bottom: 0.94727 }, Ri = 208, Ci = 234, Li = 156, qi = { top: 24, right: 56, bottom: 18, left: 56 }, Di = 16, ji = 72, Vi = {
   version: 5,
   canvasWidth: 2048,
@@ -190,7 +190,7 @@ function Ji(s) {
       a || (a = !0, await s.window.setClickThrough(!1), y({ type: "hit-state", hit: !0 }));
       return;
     }
-    const b = n ?? await w(), v = d.x - b.x, M = d.y - b.y, I = e.hitPoint({ x: v, y: M });
+    const b = n ?? await w(), v = d.x - b.x, M = d.y - b.y, I = e.test(v, M);
     I !== a && (a = I, await s.window.setClickThrough(!I, { forward: !0 }), y({ type: "hit-state", hit: I }));
   }, x = () => {
     c !== null && (clearInterval(c), c = null);
