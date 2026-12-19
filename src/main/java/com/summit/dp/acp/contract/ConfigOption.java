@@ -1,9 +1,9 @@
-package com.summit.dp.workflow.application.session.contract;
+package com.summit.dp.acp.contract;
 
 import java.util.List;
 
 /**
- * 动态下发的会话配置项，供桌面端与 CLI 等上游客户端渲染选项而无需硬编码。
+ * 动态下发的会话配置项，供桌面端与 Orca 渲染下拉选项而无需硬编码。
  */
 public record ConfigOption(
         String id,

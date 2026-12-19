@@ -1,6 +1,9 @@
-package com.summit.dp.workflow.application.session;
+package com.summit.dp.acp.application;
 
 import com.summit.ddd.application.vo.PageResult;
+import com.summit.dp.acp.contract.AcpRequests;
+import com.summit.dp.acp.contract.ConfigOption;
+import com.summit.dp.acp.contract.SessionSnapshot;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
 import com.summit.dp.session.domain.model.Session;
@@ -9,9 +12,6 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
-import com.summit.dp.workflow.application.session.contract.ConfigOption;
-import com.summit.dp.workflow.application.session.contract.SessionApiRequests;
-import com.summit.dp.workflow.application.session.contract.SessionSnapshot;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -20,11 +20,11 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 负责统一 {@link SessionSnapshot} 组装与会话级配置变更（mode / modelId / permissionMode）。
+ * 负责 ACP {@link SessionSnapshot} 组装与会话级配置变更（mode / modelId / permissionMode）。
  */
 @Service
 @RequiredArgsConstructor
-public class SessionConfigService {
+public class AcpConfigService {
 
     private static final List<String> AVAILABLE_MODES = List.of("AUTO", "PLAN", "ASK");
 
@@ -32,7 +32,7 @@ public class SessionConfigService {
     private final ModelService modelService;
 
     /** 按请求补丁更新会话级配置，并返回最新快照。 */
-    public SessionSnapshot applyPatch(long sessionId, SessionApiRequests.ConfigPatchRequest request) {
+    public SessionSnapshot applyPatch(long sessionId, AcpRequests.ConfigPatchRequest request) {
         Session session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new ClientException("会话不存在: " + sessionId));
         if (request != null) {

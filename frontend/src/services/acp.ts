@@ -1,5 +1,5 @@
 /**
- * LingXi 统一 /sessions 接口契约与客户端（控制面 REST + 会话级 SSE 事件流）。
+ * LingXi ACP v1 统一接口契约与客户端（对应后端 /sessions 控制面与会话级 SSE）。
  */
 import api from './api';
 
@@ -52,7 +52,7 @@ export interface SessionSnapshot {
   updatedAt?: string | null;
 }
 
-export type StreamEvent =
+export type AcpEvent =
   | { type: 'agent_message_chunk'; messageId?: string | null; text?: string | null }
   | { type: 'agent_thought_chunk'; messageId?: string | null; text?: string | null }
   | { type: 'tool_call'; toolCallId?: string | null; name?: string | null; kind?: string | null; status: string; input?: unknown }
@@ -68,7 +68,7 @@ export interface StreamEnvelope {
   sessionId: string;
   turnId?: string | null;
   timestamp: string;
-  event: StreamEvent;
+  event: AcpEvent;
 }
 
 export interface CreateSessionRequest {
@@ -113,7 +113,7 @@ export interface ApiResult<T> {
   data: T;
 }
 
-export const sessionsApi = {
+export const acpApi = {
   createSession: (body: CreateSessionRequest) =>
     api.post<ApiResult<SessionSnapshot>>('/sessions', body).then((r) => r.data.data),
 
@@ -144,7 +144,7 @@ export const sessionsApi = {
       body,
     ).then((r) => r.data.data),
 
-  /** 返回会话级统一 SSE 事件流地址（与 /prompt 命令面分离）。 */
+  /** 返回会话级 ACP SSE 事件流地址（与 /prompt 命令面分离）。 */
   eventsUrl: (sessionId: string) =>
     `${api.defaults.baseURL ?? ''}/sessions/${encodeURIComponent(sessionId)}/events`,
 };

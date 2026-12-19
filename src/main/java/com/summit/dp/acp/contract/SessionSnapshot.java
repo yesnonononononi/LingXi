@@ -1,4 +1,4 @@
-package com.summit.dp.workflow.application.session.contract;
+package com.summit.dp.acp.contract;
 
 import java.time.Instant;
 import java.util.List;
