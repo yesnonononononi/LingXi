@@ -31,3 +31,6 @@ dist-check
 
 # electron-builder 打包输出（安装包 + 免安装目录）
 /release/
+
+# Tauri Rust 构建产物
+/src-tauri/target/

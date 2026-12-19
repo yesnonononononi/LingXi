@@ -85,5 +85,6 @@ AGENTS.md
 /frontend/tests/.probe-*.mts
 /frontend/tests/_scan_*.mts
 /frontend/i18n-verification-report.md
+/frontend/src-tauri/gen/schemas/
 *.swp
 *~
