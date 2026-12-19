@@ -35,6 +35,29 @@ export function resolveContextUsageTip(usage: ContextUsageIndicatorData | null |
   return resolveContextUsageText(usage) || t('chat.input.contextUsagePending');
 }
 
+/**
+ * 用当前档位的输入预算重算用量口径。
+ *
+ * <p>事件与快照自带的 `maxTokens` 是发起那一轮时的窗口，框架又按用量上报间隔（默认 5 轮）
+ * 节流汇报：用户换档位后，下一次上报前环的分母与占比仍是旧窗口的。这里按当前档位重算分母，
+ * 占比也跟着重算，不保留旧分母算出的百分比（否则环会显示一个不存在的进度）。</p>
+ *
+ * @param usage 事件或会话快照派生的用量
+ * @param windowTokens 当前档位对应的输入预算；缺失/非正时原样返回
+ */
+export function resolveContextUsageWindow<T extends ContextUsageIndicatorData>(
+  usage: T,
+  windowTokens: number | null | undefined,
+): T {
+  if (windowTokens == null || windowTokens <= 0) return usage;
+  const used = usage.usedTokens;
+  return {
+    ...usage,
+    maxTokens: windowTokens,
+    ratio: used != null && used > 0 ? used / windowTokens : null,
+  };
+}
+
 /** 解析并钳制当前上下文用量占比（范围 `[0, 1]`，未采集或非法值返回 `0`）。 */
 export function resolveContextUsageRatio(usage: ContextUsageIndicatorData | null | undefined): number {
   const raw = usage?.ratio ?? (usage?.maxTokens && usage.maxTokens > 0 && usage.usedTokens != null

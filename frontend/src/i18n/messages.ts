@@ -641,6 +641,9 @@ export const messages: MessageSchema = {
     reasoning: {
       saveFailed: '思考强度保存失败，已恢复原值，请重新选择',
     },
+    contextWindow: {
+      saveFailed: '上下文窗口档位保存失败，已恢复原值，请重新选择',
+    },
     accept: {
       failed: '受理请求失败：HTTP {status}',
     },
@@ -906,6 +909,8 @@ export const messages: MessageSchema = {
         reasoningEffort: '思考强度',
         syncing: '同步中…',
         effortTip: '更高思考强度会在作答前深度思考更长时间',
+        contextWindow: '上下文窗口',
+        contextWindowTip: '单次模型请求可容纳的输入预算，档位越高可保留的历史越多',
         imageAttachment: '图片附件',
         removeAttachment: '移除附件',
         removeAttachmentNamed: '移除 {name}',
@@ -2937,6 +2942,9 @@ export const messages: MessageSchema = {
     reasoning: {
       saveFailed: 'Failed to save the reasoning effort. It has been reverted; please choose again.',
     },
+    contextWindow: {
+      saveFailed: 'Failed to save the context window preset. It has been reverted; please choose again.',
+    },
     accept: {
       failed: 'Failed to accept the request: HTTP {status}',
     },
@@ -3202,6 +3210,8 @@ export const messages: MessageSchema = {
         reasoningEffort: 'Reasoning effort',
         syncing: 'Syncing…',
         effortTip: 'Higher reasoning effort spends more time thinking before answering',
+        contextWindow: 'Context window',
+        contextWindowTip: 'Input budget of one model request; a larger preset keeps more history',
         imageAttachment: 'Image attachment',
         removeAttachment: 'Remove attachment',
         removeAttachmentNamed: 'Remove {name}',

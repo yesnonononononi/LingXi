@@ -9,8 +9,7 @@
  * <p>`+ 添加自定义模型` 用的是本地哨兵值，专门路由到 `onOpenModelEditor`，不会带着哨兵值
  * 去调 `onUpdateModel`（否则后端会收到一个不存在的 model id）。</p>
  *
- * <p>思考档位收在模型菜单底部的二级菜单里：聚焦或点击「思考强度」项展开档位列表，
- * 选中即回写全局 `reasoning_effort`。</p>
+ * <p>思考档位与上下文窗口档位收在模型菜单底部的二级菜单里：聚焦或点击触发项展开档位列表。</p>
  */
 import {computed, nextTick, ref, type CSSProperties} from 'vue';
 import {ArrowDown01Icon, SparklesIcon, Tick02Icon} from '@hugeicons/core-free-icons';
@@ -19,6 +18,7 @@ import DropUpSelect from '../common/DropUpSelect.vue';
 import ProviderIcon from '../model/ProviderIcon.vue';
 import type {SelectOption} from '../../types/ui';
 import type {ReasoningEffort} from '../../types/chat';
+import type {ContextWindowPreset} from '../../utils/enum';
 import {providerGroupedOptions} from '../../utils/modelOptions';
 import {t} from '../../i18n';
 import type {ChatInputModelSelectorSlotProps} from '../../types/chatInputSlots';
@@ -41,7 +41,11 @@ const selectedModel = computed<string | number>({
   set: (value) => { if (value === ADD_CUSTOM_MODEL) { props.onOpenModelEditor(); return; } props.onUpdateModel(value); }
 });
 
-// ====== 思考档位二级菜单（focus / click 触发，无阴影） ======
+// ====== 思考档位 & 上下文窗口二级菜单（focus / click 触发，无阴影） ======
+type FooterSubmenu = 'effort' | 'context';
+
+const CONTEXT_TRIGGER_TITLE = computed(() => t('chat.input.contextWindowTip'));
+
 const hasEffortMenu = computed(() => (props.effortOptions?.length ?? 0) > 0 && typeof props.onUpdateEffort === 'function');
 const currentEffortLabel = computed(() => {
   const options = props.effortOptions ?? [];
@@ -49,14 +53,29 @@ const currentEffortLabel = computed(() => {
   return matched?.label ?? options[1]?.label ?? '';
 });
 
-const effortTriggerRef = ref<HTMLElement | null>(null);
-const effortSubmenuRef = ref<HTMLElement | null>(null);
-const effortSubmenuOpen = ref(false);
-const effortSubmenuStyle = ref<CSSProperties>({});
-let wasOpenBeforePointer = false;
+/** 上下文窗口档位：真值在 props（userConfig store），回调后由宿主落库。 */
+const hasContextWindowMenu = computed(
+  () => (props.contextWindowOptions?.length ?? 0) > 0 && typeof props.onUpdateContextWindow === 'function',
+);
+const selectedContextWindow = computed<ContextWindowPreset>(() => props.contextWindow ?? '256k');
+const currentContextWindowLabel = computed(() => {
+  const options = props.contextWindowOptions ?? [];
+  const matched = options.find(opt => opt.value === selectedContextWindow.value);
+  return matched?.label ?? options[0]?.label ?? '';
+});
 
-const updateSubmenuPosition = (): void => {
-  const trigger = effortTriggerRef.value;
+const effortTriggerRef = ref<HTMLElement | null>(null);
+const contextTriggerRef = ref<HTMLElement | null>(null);
+const submenuRef = ref<HTMLElement | null>(null);
+const activeSubmenu = ref<FooterSubmenu | null>(null);
+const submenuStyle = ref<CSSProperties>({});
+let openBeforePointer: FooterSubmenu | null = null;
+
+const triggerFor = (kind: FooterSubmenu): HTMLElement | null =>
+  kind === 'effort' ? effortTriggerRef.value : contextTriggerRef.value;
+
+const updateSubmenuPosition = (kind: FooterSubmenu): void => {
+  const trigger = triggerFor(kind);
   if (!trigger) return;
   const rect = trigger.getBoundingClientRect();
   const submenuWidth = 156;
@@ -68,7 +87,7 @@ const updateSubmenuPosition = (): void => {
     ? rect.right + gap
     : Math.max(8, rect.left - gap - submenuWidth);
   const bottom = Math.max(8, vh - rect.bottom - 4);
-  effortSubmenuStyle.value = {
+  submenuStyle.value = {
     left: `${left}px`,
     bottom: `${bottom}px`,
     width: `${submenuWidth}px`,
@@ -76,44 +95,55 @@ const updateSubmenuPosition = (): void => {
   };
 };
 
-const openEffortSubmenu = (): void => {
-  if (!effortSubmenuOpen.value) {
-    effortSubmenuOpen.value = true;
-    void nextTick(updateSubmenuPosition);
+const openSubmenu = (kind: FooterSubmenu): void => {
+  if (activeSubmenu.value !== kind) {
+    activeSubmenu.value = kind;
+    void nextTick(() => updateSubmenuPosition(kind));
   } else {
-    updateSubmenuPosition();
+    updateSubmenuPosition(kind);
   }
 };
 
-const closeEffortSubmenuNow = (): void => {
-  effortSubmenuOpen.value = false;
-  wasOpenBeforePointer = false;
+const closeSubmenuNow = (): void => {
+  activeSubmenu.value = null;
+  openBeforePointer = null;
 };
 
-const onEffortPointerDown = (): void => {
-  wasOpenBeforePointer = effortSubmenuOpen.value;
+const onSubmenuPointerDown = (kind: FooterSubmenu): void => {
+  openBeforePointer = activeSubmenu.value === kind ? kind : null;
 };
 
-const onEffortTriggerClick = (): void => {
-  if (wasOpenBeforePointer) {
-    closeEffortSubmenuNow();
+const onSubmenuTriggerClick = (kind: FooterSubmenu): void => {
+  if (openBeforePointer === kind) {
+    closeSubmenuNow();
   } else {
-    openEffortSubmenu();
+    openSubmenu(kind);
   }
-  wasOpenBeforePointer = false;
+  openBeforePointer = null;
 };
 
-const onEffortFocusOut = (event: FocusEvent): void => {
+const onSubmenuFocusOut = (event: FocusEvent): void => {
   const next = event.relatedTarget as Node | null;
-  if (next && (effortTriggerRef.value?.contains(next) || effortSubmenuRef.value?.contains(next))) {
+  if (
+    next &&
+    (effortTriggerRef.value?.contains(next) ||
+      contextTriggerRef.value?.contains(next) ||
+      submenuRef.value?.contains(next))
+  ) {
     return;
   }
-  closeEffortSubmenuNow();
+  closeSubmenuNow();
 };
 
 const selectEffort = (value: ReasoningEffort, closeParent: () => void): void => {
   props.onUpdateEffort?.(value);
-  closeEffortSubmenuNow();
+  closeSubmenuNow();
+  closeParent();
+};
+
+const selectContextWindow = (value: ContextWindowPreset, closeParent: () => void): void => {
+  props.onUpdateContextWindow?.(value);
+  closeSubmenuNow();
   closeParent();
 };
 </script>
@@ -157,7 +187,7 @@ const selectEffort = (value: ReasoningEffort, closeParent: () => void): void => 
     :searchable="true"
     :placeholder="t('chat.input.selectModel')"
     trigger-class="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-lx-fs-md font-medium outline-none select-none text-lx-primary/70 [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease] hover:bg-lx-primary/8 hover:text-lx-primary whitespace-nowrap"
-    @close="closeEffortSubmenuNow"
+    @close="closeSubmenuNow"
   >
     <template #trigger="{ selected, isOpen: menuOpen }">
       <ProviderIcon
@@ -179,79 +209,143 @@ const selectEffort = (value: ReasoningEffort, closeParent: () => void): void => 
       />
     </template>
 
-    <template v-if="hasEffortMenu" #footer="{ close }">
-      <button
-        ref="effortTriggerRef"
-        type="button"
-        data-slot="model-effort-submenu-trigger"
-        :aria-expanded="effortSubmenuOpen"
-        aria-haspopup="menu"
-        :title="t('chat.input.effortTip')"
-        class="w-full px-2.5 py-2 rounded-[var(--gs-inner-radius,8px)] text-xs flex items-center gap-2 border-0 bg-transparent text-left cursor-pointer outline-none transition-colors select-none"
-        :class="effortSubmenuOpen
-          ? 'bg-lx-primary/8 text-lx-primary'
-          : 'text-lx-secondary hover:bg-lx-primary/6 hover:text-lx-primary focus-visible:bg-lx-primary/8 focus-visible:text-lx-primary'"
-        @pointerdown.stop="onEffortPointerDown"
-        @focus="openEffortSubmenu"
-        @focusout="onEffortFocusOut"
-        @click.stop="onEffortTriggerClick"
-        @keydown.esc.stop="closeEffortSubmenuNow"
-      >
-        <HugeiconsIcon :icon="(SparklesIcon as IconArray)" :size="13" :stroke-width="2" class="shrink-0 opacity-80" />
-        <span class="flex-1 min-w-0 truncate">{{ t('chat.input.reasoningEffort') }}</span>
-        <span
-          class="shrink-0 text-[11px] font-medium"
-          :class="props.effortMaxed ? 'text-lx-accent' : 'text-lx-muted'"
+    <template #footer="{ close }">
+      <div class="grid gap-px">
+        <button
+          v-if="hasEffortMenu"
+          ref="effortTriggerRef"
+          type="button"
+          data-slot="model-effort-submenu-trigger"
+          :aria-expanded="activeSubmenu === 'effort'"
+          aria-haspopup="menu"
+          :title="t('chat.input.effortTip')"
+          class="w-full px-2.5 py-2 rounded-[var(--gs-inner-radius,8px)] text-xs flex items-center gap-2 border-0 bg-transparent text-left cursor-pointer outline-none transition-colors select-none"
+          :class="activeSubmenu === 'effort'
+            ? 'bg-lx-primary/8 text-lx-primary'
+            : 'text-lx-secondary hover:bg-lx-primary/6 hover:text-lx-primary focus-visible:bg-lx-primary/8 focus-visible:text-lx-primary'"
+          @pointerdown.stop="onSubmenuPointerDown('effort')"
+          @focus="openSubmenu('effort')"
+          @focusout="onSubmenuFocusOut"
+          @click.stop="onSubmenuTriggerClick('effort')"
+          @keydown.esc.stop="closeSubmenuNow"
         >
-          {{ props.effortPending ? t('chat.input.syncing') : currentEffortLabel }}
-        </span>
-        <svg class="w-3 h-3 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6" />
-        </svg>
-      </button>
+          <HugeiconsIcon :icon="(SparklesIcon as IconArray)" :size="13" :stroke-width="2" class="shrink-0 opacity-80" />
+          <span class="flex-1 min-w-0 truncate">{{ t('chat.input.reasoningEffort') }}</span>
+          <span
+            class="shrink-0 text-[11px] font-medium"
+            :class="props.effortMaxed ? 'text-lx-accent' : 'text-lx-muted'"
+          >
+            {{ props.effortPending ? t('chat.input.syncing') : currentEffortLabel }}
+          </span>
+          <svg class="w-3 h-3 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6" />
+          </svg>
+        </button>
+
+        <button
+          v-if="hasContextWindowMenu"
+          ref="contextTriggerRef"
+          type="button"
+          data-slot="model-context-submenu-trigger"
+          :aria-expanded="activeSubmenu === 'context'"
+          aria-haspopup="menu"
+          :title="CONTEXT_TRIGGER_TITLE"
+          class="w-full px-2.5 py-2 rounded-[var(--gs-inner-radius,8px)] text-xs flex items-center gap-2 border-0 bg-transparent text-left cursor-pointer outline-none transition-colors select-none"
+          :class="activeSubmenu === 'context'
+            ? 'bg-lx-primary/8 text-lx-primary'
+            : 'text-lx-secondary hover:bg-lx-primary/6 hover:text-lx-primary focus-visible:bg-lx-primary/8 focus-visible:text-lx-primary'"
+          @pointerdown.stop="onSubmenuPointerDown('context')"
+          @focus="openSubmenu('context')"
+          @focusout="onSubmenuFocusOut"
+          @click.stop="onSubmenuTriggerClick('context')"
+          @keydown.esc.stop="closeSubmenuNow"
+        >
+          <svg class="w-[13px] h-[13px] shrink-0 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path stroke-linecap="round" d="M3 9h18" />
+          </svg>
+          <span class="flex-1 min-w-0 truncate">{{ t('chat.input.contextWindow') }}</span>
+          <span class="shrink-0 text-[11px] font-medium tabular-nums text-lx-muted">
+            {{ props.contextWindowPending ? t('chat.input.syncing') : currentContextWindowLabel }}
+          </span>
+          <svg class="w-3 h-3 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6" />
+          </svg>
+        </button>
+      </div>
 
       <Teleport to="body">
         <div
-          v-if="effortSubmenuOpen"
-          ref="effortSubmenuRef"
+          v-if="activeSubmenu"
+          ref="submenuRef"
           data-lx-select-submenu
-          data-slot="model-effort-submenu"
+          :data-slot="activeSubmenu === 'effort' ? 'model-effort-submenu' : 'model-context-submenu'"
           data-popover-scope="field"
           role="menu"
           tabindex="-1"
-          :aria-label="t('chat.input.reasoningEffort')"
-          :style="effortSubmenuStyle"
+          :aria-label="activeSubmenu === 'effort' ? t('chat.input.reasoningEffort') : t('chat.input.contextWindow')"
+          :style="submenuStyle"
           class="fixed z-[1010] p-1 rounded-[12px] border lx-material-popover shadow-none grid gap-px outline-none select-none [animation:prompt-bar-pop_150ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
           :class="props.isDark ? 'dark border-lx-border-subtle text-lx-secondary' : 'light border-lx-border text-lx-primary-soft'"
           @pointerdown.stop
-          @focusout="onEffortFocusOut"
-          @keydown.esc.stop="closeEffortSubmenuNow"
+          @focusout="onSubmenuFocusOut"
+          @keydown.esc.stop="closeSubmenuNow"
         >
-          <div class="px-2.5 py-1 flex items-center justify-between text-[11px] text-lx-faint">
-            <span>{{ t('chat.input.reasoningEffort') }}</span>
-          </div>
-          <button
-            v-for="option in props.effortOptions"
-            :key="option.value"
-            type="button"
-            role="menuitemradio"
-            :aria-checked="option.value === props.effort"
-            class="w-full px-2.5 py-1.5 rounded-[8px] border-0 bg-transparent text-xs flex items-center gap-2 text-left cursor-pointer outline-none transition-colors"
-            :class="option.value === props.effort
-              ? 'bg-lx-primary/8 text-lx-primary font-medium'
-              : 'text-lx-secondary hover:bg-lx-primary/6 hover:text-lx-primary focus-visible:bg-lx-primary/8 focus-visible:text-lx-primary'"
-            @click="selectEffort(option.value, close)"
-          >
-            <span class="flex-1 min-w-0 truncate">{{ option.label }}</span>
-            <HugeiconsIcon
-              v-if="option.value === props.effort"
-              :icon="(Tick02Icon as IconArray)"
-              :size="13"
-              :stroke-width="2.5"
-              class="shrink-0 text-lx-accent"
-              aria-hidden="true"
-            />
-          </button>
+          <template v-if="activeSubmenu === 'effort'">
+            <div class="px-2.5 py-1 flex items-center justify-between text-[11px] text-lx-faint">
+              <span>{{ t('chat.input.reasoningEffort') }}</span>
+            </div>
+            <button
+              v-for="option in props.effortOptions"
+              :key="option.value"
+              type="button"
+              role="menuitemradio"
+              :aria-checked="option.value === props.effort"
+              class="w-full px-2.5 py-1.5 rounded-[8px] border-0 bg-transparent text-xs flex items-center gap-2 text-left cursor-pointer outline-none transition-colors"
+              :class="option.value === props.effort
+                ? 'bg-lx-primary/8 text-lx-primary font-medium'
+                : 'text-lx-secondary hover:bg-lx-primary/6 hover:text-lx-primary focus-visible:bg-lx-primary/8 focus-visible:text-lx-primary'"
+              @click="selectEffort(option.value, close)"
+            >
+              <span class="flex-1 min-w-0 truncate">{{ option.label }}</span>
+              <HugeiconsIcon
+                v-if="option.value === props.effort"
+                :icon="(Tick02Icon as IconArray)"
+                :size="13"
+                :stroke-width="2.5"
+                class="shrink-0 text-lx-accent"
+                aria-hidden="true"
+              />
+            </button>
+          </template>
+
+          <template v-else-if="activeSubmenu === 'context'">
+            <div class="px-2.5 py-1 flex items-center justify-between text-[11px] text-lx-faint">
+              <span>{{ t('chat.input.contextWindow') }}</span>
+            </div>
+            <button
+              v-for="option in props.contextWindowOptions"
+              :key="option.value"
+              type="button"
+              role="menuitemradio"
+              :aria-checked="option.value === selectedContextWindow"
+              class="w-full px-2.5 py-1.5 rounded-[8px] border-0 bg-transparent text-xs flex items-center gap-2 text-left cursor-pointer outline-none transition-colors"
+              :class="option.value === selectedContextWindow
+                ? 'bg-lx-primary/8 text-lx-primary font-medium'
+                : 'text-lx-secondary hover:bg-lx-primary/6 hover:text-lx-primary focus-visible:bg-lx-primary/8 focus-visible:text-lx-primary'"
+              @click="selectContextWindow(option.value, close)"
+            >
+              <span class="flex-1 min-w-0 truncate tabular-nums">{{ option.label }}</span>
+              <HugeiconsIcon
+                v-if="option.value === selectedContextWindow"
+                :icon="(Tick02Icon as IconArray)"
+                :size="13"
+                :stroke-width="2.5"
+                class="shrink-0 text-lx-accent"
+                aria-hidden="true"
+              />
+            </button>
+          </template>
         </div>
       </Teleport>
     </template>

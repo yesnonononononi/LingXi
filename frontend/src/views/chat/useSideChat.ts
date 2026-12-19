@@ -26,6 +26,8 @@ import {StreamSessionRouter} from './streamSessionRouter';
 import {SessionEventStream, type StreamHealthState} from './sessionEventStream';
 import {acceptsChatEvent} from './chatExecutionState';
 import {useChatSessionStore} from '../../stores/chatSessionStore';
+import {useUserConfigStore} from '../../stores/userConfigStore';
+import {resolveContextUsageWindow} from './contextUsagePresentation';
 import {t} from '../../i18n';
 
 /** 发送前等待 READY 的上限（毫秒），与主会话同口径。 */
@@ -69,6 +71,7 @@ export interface SideChatOptions {
 export function useSideChat(options: SideChatOptions) {
   const {sourceSessionId, messagesContainerRef, inputCommands} = options;
   const chatSessionStore = useChatSessionStore();
+  const userConfig = useUserConfigStore();
   const {confirm, notice, busy} = useConfirm();
 
   let disposed = false;
@@ -101,7 +104,7 @@ export function useSideChat(options: SideChatOptions) {
     }
     return -1;
   });
-  /** 上下文用量指示器：与主视图同口径（存储层优先，回落会话快照）。 */
+  /** 上下文用量指示器：与主视图同口径（存储层优先，回落会话快照），分母按当前档位的窗口算。 */
   const contextUsage = computed(() => {
     const session = current.value;
     if (!session) return null;
@@ -109,7 +112,10 @@ export function useSideChat(options: SideChatOptions) {
     const usedTokens = usage?.tokenCount ?? session.contextTokenCount ?? 0;
     const maxTokens = usage?.maxTokens ?? session.contextMaxTokens ?? null;
     const ratio = usage?.ratio ?? (maxTokens && maxTokens > 0 ? usedTokens / maxTokens : (session.contextRatio ?? null));
-    return {usedTokens, maxTokens, ratio, phase: usage?.phase, band: usage?.band};
+    return resolveContextUsageWindow(
+      {usedTokens, maxTokens, ratio, phase: usage?.phase, band: usage?.band},
+      userConfig.contextWindowTokens,
+    );
   });
 
   // ---------- 任务进度（与主视图用同一组数据源组合式：后台任务 / 清单 / 团队协作） ----------

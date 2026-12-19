@@ -2,11 +2,18 @@
 import {computed, type CSSProperties, nextTick, onBeforeUnmount, ref, useId, watch} from 'vue';
 import type {SessionVO} from '../../types/chat';
 import {useChatSessionStore} from '../../stores/chatSessionStore';
-import {resolveContextRingDash, resolveContextUsageText} from '../../views/chat/contextUsagePresentation';
+import {useUserConfigStore} from '../../stores/userConfigStore';
+import {
+  resolveContextRingDash,
+  resolveContextUsageText,
+  resolveContextUsageWindow,
+} from '../../views/chat/contextUsagePresentation';
 import ChatInputContextUsage from './ChatInputContextUsage.vue';
 
 const props = defineProps<{ session?: Pick<SessionVO, 'id' | 'contextTokenCount' | 'contextMaxTokens' | 'contextRatio'> | null; isDark?: boolean }>();
 const store = useChatSessionStore();
+/** 档位镜像：分母按当前上下文窗口档位算，不沿用快照里的旧窗口。 */
+const userConfig = useUserConfigStore();
 const triggerRef = ref<HTMLButtonElement | null>(null);
 const tooltipVisible = ref(false);
 const tooltipStyle = ref<CSSProperties>({ left: '0px', top: '0px', zIndex: 60 });
@@ -14,12 +21,12 @@ const tooltipId = useId();
 const usage = computed(() => {
   const session = props.session;
   const live = session ? store.getContextUsage(session.id) : undefined;
-  if (live?.tokenCount != null) return {
+  if (live?.tokenCount != null) return resolveContextUsageWindow({
     usedTokens: live.tokenCount, maxTokens: live.maxTokens, ratio: live.ratio, phase: live.phase, band: live.band,
-  };
-  return {
+  }, userConfig.contextWindowTokens);
+  return resolveContextUsageWindow({
     usedTokens: session?.contextTokenCount, maxTokens: session?.contextMaxTokens, ratio: session?.contextRatio,
-  };
+  }, userConfig.contextWindowTokens);
 });
 const text = computed(() => resolveContextUsageText(usage.value));
 // 子会话行只在采集到用量时才渲染该图标（行内空间宝贵，空环会污染侧栏列表），

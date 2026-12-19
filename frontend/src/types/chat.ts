@@ -947,6 +947,13 @@ export interface UserConfigVO {
    */
   fontScale?: 'SMALL' | 'MEDIUM' | 'LARGE' | 'X_LARGE' | string;
   /**
+   * 上下文窗口档位：256k / 300k / 512k / 1m（小写字面量）。
+   *
+   * <p>它是一次模型请求的输入预算，随请求下发给框架；后端未设置时已归一为 256k，
+   * 宽类型 `string` 是为了让未识别值能落地再由 `normalizeContextWindow` 降级。</p>
+   */
+  contextWindow?: string | null;
+  /**
    * 通用子代理委派模式开关：开启后非团队会话也能用 `call_sub_agent` 委派给
    * 被标记为通用的 Agent。团队会话不受此开关影响（有 teamId 时走团队名单）。
    */
@@ -979,13 +986,13 @@ export interface InstructionVO {
  * 上下文压缩的只读参数（对应后端 CompactionParamsVO）。
  *
  * <p>三个值都由后端给出：阈值与摘要尝试次数来自 yaml 的
- * {@code lingxi.agent.runtime.tool.context-compact.*}，输出上限来自框架的压缩语义常量。
+ * {@code lingxi.context.compaction.*}，输出上限来自框架的压缩语义常量。
  * 页面只展示，不提交。</p>
  */
 export interface CompactionParamsVO {
   /** 摘要触发阈值：上下文用量占比达到该值即开始压缩 */
   modelThreshold?: number;
-  /** 单个触发窗口内的摘要总尝试次数；null/缺失表示只尝试一次 */
+  /** 单个触发窗口内的摘要总尝试次数 */
   maxSummaryAttempts?: number | null;
   /** 压缩模型最大输出 token 数 */
   compactMaxTokens?: number;

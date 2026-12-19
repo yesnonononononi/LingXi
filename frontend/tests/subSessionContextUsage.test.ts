@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolveContextRingDash, resolveContextUsageRatio, resolveContextUsageText, resolveContextUsageTip} from '../src/views/chat/contextUsagePresentation';
+import {resolveContextRingDash, resolveContextUsageRatio, resolveContextUsageText, resolveContextUsageTip, resolveContextUsageWindow} from '../src/views/chat/contextUsagePresentation';
 import {setPreference} from '../src/i18n';
 
 setPreference('zh-CN');
@@ -37,6 +37,19 @@ test('圆环与既有半径一致，超限文案保留真实比例但绘图封�
   assert.equal(resolveContextRingDash({ usedTokens: 3000, maxTokens: 2000 }), `${circumference} 0`);
   assert.match(resolveContextUsageText({ usedTokens: 3000, maxTokens: 2000 }), /^150.0%/);
   assert.equal(resolveContextRingDash(undefined), `0 ${circumference}`);
+});
+
+test('切换上下文窗口档位后按当前档位重算分母与占比，不沿用旧窗口', () => {
+  const usage = { usedTokens: 1000, maxTokens: 2000, ratio: 0.5, phase: 'SQUEEZE_STARTED', band: 'SUMMARY' };
+  const widened = resolveContextUsageWindow(usage, 1024 * 1024);
+  assert.equal(widened.maxTokens, 1024 * 1024);
+  assert.equal(widened.ratio, 1000 / (1024 * 1024));
+  // 压缩标记原样保留，环的分母不再用事件自带的旧窗口
+  assert.equal(widened.phase, 'SQUEEZE_STARTED');
+  assert.equal(widened.band, 'SUMMARY');
+  // 未采集用量时不编造占比；档位缺失时原样返回
+  assert.equal(resolveContextUsageWindow({ usedTokens: 0, maxTokens: 2000 }, 300 * 1024).ratio, null);
+  assert.deepEqual(resolveContextUsageWindow(usage, undefined), usage);
 });
 
 test('resolveContextUsageRatio 解析比例、优先 ratio 并钳制至 [0, 1]', () => {

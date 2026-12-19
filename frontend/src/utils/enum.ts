@@ -62,6 +62,30 @@ export function normalizeFontScale(raw: unknown, fallback?: FontScalePreset): Fo
 }
 
 /**
+ * 上下文窗口档位：对应后端 `user_configs.context_window`（小写字面量：256k/300k/512k/1m）。
+ *
+ * <p>这里是档位与输入预算的**唯一真源**：选择器渲染、store 落库、用量环的分母换算都走它，
+ * 与后端 `ContextWindowPreset` 一一对应（256K = 262144 token 等）。排列顺序即菜单展示顺序。</p>
+ */
+export const CONTEXT_WINDOW_PRESETS = ['256k', '300k', '512k', '1m'] as const;
+export type ContextWindowPreset = (typeof CONTEXT_WINDOW_PRESETS)[number];
+
+/** 档位 → 单次模型请求的输入预算（token）；与后端 `ContextWindowPreset#tokens` 同值。 */
+export const CONTEXT_WINDOW_TOKENS: Readonly<Record<ContextWindowPreset, number>> = {
+  '256k': 256 * 1024,
+  '300k': 300 * 1024,
+  '512k': 512 * 1024,
+  '1m': 1024 * 1024,
+};
+
+/** 归一化上下文窗口档位：后端未设置时已归一为 256k，识别不了也回落该默认档。 */
+export function normalizeContextWindow(raw: unknown, fallback: ContextWindowPreset = '256k'): ContextWindowPreset {
+  if (typeof raw !== 'string') return fallback;
+  const normalized = raw.trim().toLowerCase() as ContextWindowPreset;
+  return CONTEXT_WINDOW_PRESETS.includes(normalized) ? normalized : fallback;
+}
+
+/**
  * 归一化工作空间类型。
  *
  * 契约来源：docs/frontend-backend-contract.md §5。

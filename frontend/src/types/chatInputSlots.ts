@@ -1,6 +1,8 @@
 import type {Component, InjectionKey} from 'vue';
 import type {ModelConfig, ReasoningEffort} from './chat';
 import type {ReasoningEffortOption} from '../composables/useReasoningEffort';
+import type {ContextWindowOption} from '../composables/useContextWindow';
+import type {ContextWindowPreset} from '../utils/enum';
 
 /**
  * 上下文用量指示器插槽：**零回调**的纯展示边界（对应 ChatInputArea 1537–1573）。
@@ -66,6 +68,14 @@ export interface ChatInputModelSelectorSlotProps {
   readonly effortMaxed?: boolean;
   /** 唯一思考档位写入口（内部 `emit('updateReasoningEffort', effort)`）。 */
   readonly onUpdateEffort?: (effort: ReasoningEffort) => void;
+  /** 当前上下文窗口档位（后端 settings.json 的 contextWindow 真值）。 */
+  readonly contextWindow?: ContextWindowPreset;
+  /** 上下文窗口档位表（由小到大）。 */
+  readonly contextWindowOptions?: readonly ContextWindowOption[];
+  /** 上下文窗口档位落库中标记。 */
+  readonly contextWindowPending?: boolean;
+  /** 唯一上下文窗口档位写入口（内部 `emit('updateContextWindow', preset)`）。 */
+  readonly onUpdateContextWindow?: (preset: ContextWindowPreset) => void;
 }
 
 /**

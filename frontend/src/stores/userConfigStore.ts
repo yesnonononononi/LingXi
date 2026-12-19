@@ -4,8 +4,10 @@ import {UserConfigAPI} from '../services/userConfig';
 import {notifySettingsChanged} from '../services/settingsBroadcast';
 import {isOk} from '../utils/api';
 import {t} from '../i18n';
-import type {FontScalePreset} from '../utils/enum';
+import type {ContextWindowPreset, FontScalePreset} from '../utils/enum';
 import {
+    CONTEXT_WINDOW_TOKENS,
+    normalizeContextWindow,
     normalizeFontScale,
     normalizePermissionMode,
     normalizeReasoningEffort,
@@ -100,6 +102,15 @@ export const useUserConfigStore = defineStore('userConfig', () => {
    * 由 {@link applyFontScaleToDocument} 单向把档位翻译成缩放倍数，避免两处各写一份默认值。</p>
    */
   const fontScale = ref<FontScalePreset>('MEDIUM');
+  /**
+   * 上下文窗口档位（后端 user_configs.context_window 的真源镜像）。
+   *
+   * <p>它决定一次模型请求的输入预算：换档位只影响之后的执行，已发出的请求仍按自己的窗口跑；
+   * 用量环的分母按当前档位算，见 {@link contextWindowTokens}。</p>
+   */
+  const contextWindow = ref<ContextWindowPreset>('256k');
+  /** 当前档位换算出的输入预算（token）：上下文用量环的分母。 */
+  const contextWindowTokens = computed(() => CONTEXT_WINDOW_TOKENS[contextWindow.value]);
 
   /**
    * 已落库的思考强度（与 {@link reasoningEffort} 区分）。
@@ -126,6 +137,16 @@ export const useUserConfigStore = defineStore('userConfig', () => {
    */
   const fontScalePending = computed(
     () => !loaded.value || savingKeys.value.has('fontScale'),
+  );
+
+  /**
+   * 上下文窗口档位是否可交互。
+   *
+   * <p>与 {@link reasoningEffortPending} 同构：未载入完成时菜单显示的是本地默认档而非后端真值，
+   * 正在保存时连点会打出并发请求。</p>
+   */
+  const contextWindowPending = computed(
+    () => !loaded.value || savingKeys.value.has('contextWindow'),
   );
 
   /**
@@ -187,6 +208,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     // 非法/缺省一律回落 MEDIUM（后端虽已归一，前端仍要能吃住脏数据而不把界面撑坏）
     fontScale.value = normalizeFontScale(config?.fontScale, 'MEDIUM') ?? 'MEDIUM';
     applyFontScaleToDocument();
+    contextWindow.value = normalizeContextWindow(config?.contextWindow);
   };
 
   /**
@@ -269,7 +291,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'modelMaxRetries'
     | 'modelMaxRetryDelayMs'
     | 'pluginPrefsJson'
-    | 'fontScale';
+    | 'fontScale'
+    | 'contextWindow';
 
   /** 读某字段的当前值（回滚快照用）。 */
   const readField = (field: PatchableField): unknown => {
@@ -301,6 +324,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'modelMaxRetryDelayMs': return modelMaxRetryDelayMs.value;
       case 'pluginPrefsJson': return pluginPrefsJson.value;
       case 'fontScale': return fontScale.value;
+      case 'contextWindow': return contextWindow.value;
     }
   };
 
@@ -334,6 +358,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'modelMaxRetryDelayMs': modelMaxRetryDelayMs.value = value as number; break;
       case 'pluginPrefsJson': pluginPrefsJson.value = value as string | null; break;
       case 'fontScale': fontScale.value = value as FontScalePreset; break;
+      case 'contextWindow': contextWindow.value = value as ContextWindowPreset; break;
     }
     // 字号是唯一「写状态即改渲染」的字段：乐观更新与失败回滚都必须立刻反映到 --lx-font-scale，
     // 否则回滚后界面会停留在失败的那一档（store 值与画面不一致）。
@@ -502,9 +527,12 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     pluginPrefsJson,
     dataDirRestartRequired,
     fontScale,
+    contextWindow,
+    contextWindowTokens,
     // 派生
     reasoningEffortPending,
     fontScalePending,
+    contextWindowPending,
     // 行为
     load,
     applyConfig,

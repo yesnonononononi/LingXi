@@ -444,6 +444,8 @@
               :envType="envType"
               :reasoningEffort="reasoningEffort"
               :reasoningEffortPending="reasoningEffortPending"
+              :contextWindow="contextWindow"
+              :contextWindowPending="contextWindowPending"
               :hasActiveSession="!!localActiveId"
               :sessionId="localActiveId"
               :canChangeWorkspace="canChangeWorkspace"
@@ -462,6 +464,7 @@
               @stopGeneration="handleStopGeneration"
               @updateModel="handleUpdateModel"
               @updateReasoningEffort="handleUpdateReasoningEffort"
+              @updateContextWindow="handleUpdateContextWindow"
               @updateTeam="handleUpdateTeam"
               @updateAgent="handleUpdateAgent"
               @updateMode="handleUpdateMode"
@@ -1171,6 +1174,8 @@ const {
   contextFacts,
   reasoningEffort,
   reasoningEffortPending,
+  contextWindow,
+  contextWindowPending,
   displayIsDark,
   currentActiveSession,
   displayedMessages,
@@ -1223,6 +1228,7 @@ const {
   handleUpdateModel,
   handleUpdateAgent,
   handleUpdateReasoningEffort,
+  handleUpdateContextWindow,
   handleUpdateAccessMode,
   handleOpenSettings,
   handleOpenSettingsTab,

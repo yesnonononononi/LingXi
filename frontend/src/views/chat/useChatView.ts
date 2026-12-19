@@ -50,6 +50,8 @@ import {useUserConfigStore} from '../../stores/userConfigStore';
 import {useTheme} from '../../composables/useTheme';
 import {t} from '../../i18n';
 import {useReasoningEffort} from '../../composables/useReasoningEffort';
+import {useContextWindow} from '../../composables/useContextWindow';
+import {resolveContextUsageWindow} from './contextUsagePresentation';
 import {useDesktopNotification} from '../../composables/useDesktopNotification';
 import {useConfirm} from '../../composables/useConfirm';
 import {classifyResult, resolveUserFacingMessage} from '../../services/interceptor';
@@ -101,6 +103,11 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     reasoningEffortPending,
     handleUpdateReasoningEffort,
   } = useReasoningEffort();
+  const {
+    contextWindow,
+    contextWindowPending,
+    handleUpdateContextWindow,
+  } = useContextWindow();
   const chatSessionStore = useChatSessionStore();
   const userConfig = useUserConfigStore();
   const { notice } = useConfirm();
@@ -1069,7 +1076,11 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     // 分母只认上下文窗口，第三级 userConfig.maxTokens 是「输出上限」，语义不同（详见报告 BE-7）。
     const maxTokens = usage?.maxTokens ?? session?.contextMaxTokens ?? null;
     const ratio = usage?.ratio ?? (maxTokens && maxTokens > 0 ? usedTokens / maxTokens : (session?.contextRatio ?? null));
-    return { usedTokens, maxTokens, ratio, phase: usage?.phase, band: usage?.band };
+    return resolveContextUsageWindow(
+      { usedTokens, maxTokens, ratio, phase: usage?.phase, band: usage?.band },
+      // 吃当前档位的输入预算：换档位后框架下一次用量上报前，环的分母与占比已经按新窗口算。
+      userConfig.contextWindowTokens,
+    );
   });
 
   const lastAssistantIndex = computed(() => {
@@ -1455,6 +1466,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleUpdateMode,
     reasoningEffort,
     reasoningEffortPending,
+    contextWindow,
+    contextWindowPending,
     displayIsDark,
     currentActiveSession,
     displayedMessages,
@@ -1511,6 +1524,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleUpdateModel: workspace.handleUpdateModel,
     handleUpdateAgent,
     handleUpdateReasoningEffort,
+    handleUpdateContextWindow,
     handleOpenSettings: workspace.handleOpenSettings,
     handleOpenSettingsTab: workspace.handleOpenSettingsTab,
     handleCloseSettings: workspace.handleCloseSettings,

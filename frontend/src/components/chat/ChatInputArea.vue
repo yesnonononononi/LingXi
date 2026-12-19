@@ -9,14 +9,12 @@ import SparkTrail from '../common/SparkTrail.vue';
 import ProjectDropdown from './ProjectDropdown.vue';
 import ChatInputPlusMenu from './ChatInputPlusMenu.vue';
 import ChatInputAccessMenu from './ChatInputAccessMenu.vue';
-import ChatInputEffortControl from './ChatInputEffortControl.vue';
 import ChatInputFileMentionMenu from './ChatInputFileMentionMenu.vue';
 import ChatInputInlineTag from './ChatInputInlineTag.vue';
 import {CHAT_COMMAND_ICONS} from './commandIcons';
 import type {ChatInputPageContext} from '../../types/chatInputCommands';
 import type {
   ChatInputContextUsageSlotProps,
-  ChatInputEffortSlotProps,
   ChatInputModelSelectorSlotProps,
   ChatInputSendButtonSlotProps
 } from '../../types/chatInputSlots';
@@ -36,6 +34,8 @@ import type {
   WorkspaceVO
 } from '../../types/chat';
 import {reasoningEffortOptions} from '../../composables/useReasoningEffort';
+import {contextWindowOptions} from '../../composables/useContextWindow';
+import type {ContextWindowPreset} from '../../utils/enum';
 import {TeamAPI} from '../../services/team';
 import {McpAPI} from '../../services/mcp';
 import {AgentAPI} from '../../services/agent';
@@ -163,6 +163,10 @@ const props = defineProps<{
   envType?: WorkspaceEnvType | string;
   reasoningEffort?: ReasoningEffort;
   reasoningEffortPending?: boolean;
+  /** 上下文窗口档位（后端 user_configs.context_window 的真值）。 */
+  contextWindow?: ContextWindowPreset;
+  /** 上下文窗口档位落库中标记。 */
+  contextWindowPending?: boolean;
   teams?: TeamVO[];
   selectedTeamId?: string | number | null;
   /**
@@ -191,7 +195,8 @@ const props = defineProps<{
   mode?: ChatMode;
   /**
    * 上下文用量指示器数据（模型选择器左侧展示）：
-   * usedTokens 来自运行时 CONTEXT_UPDATE 事件；maxTokens 优先事件自带、回落 common_config.max_tokens。
+   * usedTokens 来自运行时 CONTEXT_UPDATE 事件；分母是当前上下文窗口档位的输入预算，
+   * 由宿主按档位重算后传入（见 `resolveContextUsageWindow`）。
    * null / usedTokens 缺失 = 会话尚无上下文数据，指示器隐藏（绝不显示伪造的 0）。
    */
   contextUsage?: {
@@ -218,6 +223,7 @@ const emit = defineEmits<{
   (e: 'updateMode', mode: ChatMode): void;
   (e: 'updateModel', modelId: string | number): void;
   (e: 'updateReasoningEffort', effort: ReasoningEffort): void;
+  (e: 'updateContextWindow', preset: ContextWindowPreset): void;
   (e: 'updateTeam', teamId: string | number | null): void;
   (e: 'updateAgent', agentId: string | number | null): void;
   (e: 'selectWorkspace', workspace: WorkspaceVO | null): void;
@@ -682,29 +688,6 @@ const maxed = computed(() => props.reasoningEffort === 'max');
  * 状态放进子组件或插件里就没法被这些时机关掉。
  */
 const handleEffortChange = (value: ReasoningEffort) => emit('updateReasoningEffort', value);
-const handleEffortOpenChange = (open: boolean) => {
-  if (open) {
-    closeCommandMenu();
-    isAgentMenuOpen.value = false;
-  }
-  effortOpen.value = open;
-};
-const handleEffortCloseFocus = () => {
-  effortOpen.value = false;
-  focusInput();
-};
-/** 槽位 `conversation.input.effort` 的完整受控契约，默认实现与插件消费同一份。 */
-const effortSlotProps = computed<ChatInputEffortSlotProps>(() => ({
-  isDark: props.isDark !== false,
-  effort: props.reasoningEffort ?? 'low',
-  options: reasoningEffortOptions,
-  pending: props.reasoningEffortPending === true,
-  open: effortOpen.value,
-  maxed: maxed.value,
-  onChange: handleEffortChange,
-  onOpenChange: handleEffortOpenChange,
-  onCloseFocus: handleEffortCloseFocus,
-}));
 
 // ====== Team 团队列表（数据源在 + 菜单的「协作」分组里消费） ======
 const localTeams = ref<TeamVO[]>([]);
@@ -1609,7 +1592,11 @@ const modelSelectorSlotProps = computed<ChatInputModelSelectorSlotProps>(() => (
   effortOptions: reasoningEffortOptions,
   effortPending: props.reasoningEffortPending === true,
   effortMaxed: maxed.value,
-  onUpdateEffort: handleEffortChange
+  onUpdateEffort: handleEffortChange,
+  contextWindow: props.contextWindow ?? '256k',
+  contextWindowOptions,
+  contextWindowPending: props.contextWindowPending === true,
+  onUpdateContextWindow: (preset: ContextWindowPreset) => emit('updateContextWindow', preset)
 }));
 
 /**
