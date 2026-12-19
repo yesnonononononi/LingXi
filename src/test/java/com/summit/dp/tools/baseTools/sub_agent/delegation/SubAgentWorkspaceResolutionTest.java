@@ -11,6 +11,7 @@ import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.mcp.application.service.McpService;
+import com.summit.dp.model.Infrastructure.config.CompactionProperties;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.shared.model.WorkspaceType;
@@ -54,7 +55,7 @@ class SubAgentWorkspaceResolutionTest {
             workspaceService, modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""),
             new BusinessSystemPromptBuilder("", (workspace, toolSpec) -> workspace == null ? "" : "wiki=" + workspace.workDir()),
             ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
-            mock(McpService.class));
+            mock(McpService.class), new CompactionProperties(0.95, 2));
 
     @BeforeEach
     void stubModel() {

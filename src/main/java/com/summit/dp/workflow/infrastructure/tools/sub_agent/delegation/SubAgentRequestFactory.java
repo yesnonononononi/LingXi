@@ -16,6 +16,7 @@ import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.mcp.application.service.McpService;
+import com.summit.dp.model.Infrastructure.config.CompactionProperties;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelRetrySettings;
 import com.summit.dp.model.application.vo.RuntimeModel;
@@ -65,6 +66,8 @@ public class SubAgentRequestFactory {
     private final List<MemoryLoader> memoryLoaders;
     /** MCP 能力来源：子执行与根链路共用同一份配置快照，否则子 Agent 拿不到 MCP 工具。 */
     private final McpService mcpService;
+    /** 上下文窗口的压缩部分：子执行与根执行共用同一份档位与阈值，不另外开一个窗口。 */
+    private final CompactionProperties compactionProperties;
 
     /**
      * 组装子执行请求。
@@ -135,6 +138,7 @@ public class SubAgentRequestFactory {
                         .context(buildContext(priorMessages, task, argument.getPrompt()))
                         .systemPrompt(systemPromptBuilder.buildMemberPrompt(subAgent, team, workspaceSpec, toolSpec))
                         .memory(MemoryLoader.resolve(memoryLoaders, workspaceSpec, priorMessages))
+                        .contextWindow(compactionProperties.contextWindow(settings))
                         .build())
                 .modelConfigSpec(runtimeConfigurations.freezeModel(child.modelId(), childModel.textConfig()))
                 // MCP 三级入口与远端工具随配置下行：根链路也是这么发的（freezeMcp 同一份版本化快照）。

@@ -68,6 +68,8 @@ public class UserConfigPO {
     private Long transcriptionModelId;
     /** 界面全局字号档位（SMALL/MEDIUM/LARGE/X_LARGE；空表示未设置，读取归一为 MEDIUM） */
     private String fontScale;
+    /** 单次模型请求的上下文窗口档位（256k/300k/512k/1m；空表示未设置，读取归一为 256k） */
+    private String contextWindow;
     /** 普通模型请求是否流式输出（空表示未设置，读取归一为 true=流式） */
     private Boolean streamChat;
     /** 非团队会话是否允许委派子代理（空表示未设置，读取归一为 false=关闭） */

@@ -50,6 +50,8 @@ public record UserConfigCommand(
         /** 项目 wiki 篇数上限；null 表示保持原值。 */
         Integer wikiMaxEntries,
         /** 单篇 wiki 高水位 token 上限；null 表示保持原值。 */
-        Integer wikiMaxTokens
+        Integer wikiMaxTokens,
+        /** 上下文窗口档位（256k/300k/512k/1m）；null 或空串表示回到未设置（默认 256K）。 */
+        String contextWindow
 ) {
 }

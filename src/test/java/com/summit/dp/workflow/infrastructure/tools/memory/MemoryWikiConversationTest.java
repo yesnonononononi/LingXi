@@ -67,7 +67,7 @@ class MemoryWikiConversationTest {
                     .conversationManager(conversations).toolExecutionManager(tools)
                     .runtimeBoundaryChecker(boundary).runtimeEventPublisher(events)
                     // 框架升级：runner 每轮都要用 ContextUsageReporter 算上下文基线，未注入时 tokenizer 为 null 会 NPE。
-                    .usage(new ContextUsageReporter(new DefaultTokenizer(), 100_000, new ContextEventPublisher(List.of()), 1))
+                    .usage(new ContextUsageReporter(new DefaultTokenizer(), new ContextEventPublisher(List.of()), 1))
                     .loopInterceptorProcessor(new DefaultLoopInterceptorProcessor(List.of()))
                     .invoker(new DefaultChatModelInvoker(command -> {
                         int round = modelCalls.incrementAndGet();

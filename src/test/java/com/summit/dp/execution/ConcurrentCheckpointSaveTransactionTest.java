@@ -102,7 +102,7 @@ class ConcurrentCheckpointSaveTransactionTest {
                 public ToolRegistry toolRegistry() { return new ToolRegistry(List.of()); }
             };
             // 框架升级：BoundaryChecker 需显式注入 ContextUsageReporter/ToolRegistry（null 会空指针）。
-            ContextUsageReporter usage = new ContextUsageReporter(tokenizer, 100_000, new ContextEventPublisher(List.of()), 1);
+            ContextUsageReporter usage = new ContextUsageReporter(tokenizer, new ContextEventPublisher(List.of()), 1);
             new RuntimeProcessorTemplate(RuntimeContext.builder().conversationManager(conversations)
                     .executionRepository(runtime)
                     .executionControl(new DefaultExecutionController(() -> null, runtime, events, lifecycle))

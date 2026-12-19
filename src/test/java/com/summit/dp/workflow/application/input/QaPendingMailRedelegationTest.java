@@ -37,6 +37,7 @@ import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.execution.application.port.ExecutionActivity;
 import com.summit.dp.execution.infrastructure.repository.ExecutionRepositoryImpl;
 import com.summit.dp.mcp.application.service.McpService;
+import com.summit.dp.model.Infrastructure.config.CompactionProperties;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.session.application.service.ModelContextService;
@@ -291,7 +292,7 @@ class QaPendingMailRedelegationTest {
             InMemoryActiveExecutionRegistry checkpoints = new InMemoryActiveExecutionRegistry(json);
             DefaultRuntimeLifeStyleManager lifecycle = new DefaultRuntimeLifeStyleManager(events);
             // 框架升级：BoundaryChecker 需显式注入 ContextUsageReporter/ToolRegistry（null 会空指针）。
-            ContextUsageReporter usage = new ContextUsageReporter(tokenizer, 64000, new ContextEventPublisher(List.of()), 1);
+            ContextUsageReporter usage = new ContextUsageReporter(tokenizer, new ContextEventPublisher(List.of()), 1);
             RuntimeProcessorTemplate runtime = new RuntimeProcessorTemplate(RuntimeContext.builder()
                     .executionRepository(checkpoints).conversationManager(conversations)
                     .executionControl(new DefaultExecutionController(() -> null, checkpoints, events, lifecycle))
@@ -345,7 +346,7 @@ class QaPendingMailRedelegationTest {
             AgentRequest request = new SubAgentRequestFactory(mock(WorkspaceService.class), models, settings,
                     mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""),
                     ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
-                    mock(McpService.class))
+                    mock(McpService.class), new CompactionProperties(0.95, 2))
                     .build(argument, member, TeamVO.builder().id(3L).commanderAgentId(7L).agents(List.of(member)).build(),
                             ToolExecution.builder().executionId("900").attributes(Map.of(
                                     ExecutionAttributes.SESSION_ID, "10", ExecutionAttributes.AGENT_ID, "7", ExecutionAttributes.TEAM_ID, "3")).build(),

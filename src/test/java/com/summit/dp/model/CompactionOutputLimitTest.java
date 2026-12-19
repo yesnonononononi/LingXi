@@ -84,7 +84,7 @@ class CompactionOutputLimitTest {
                 .withBean(ConversationManager.class, () -> DefaultConversationManager.builder().contextAttachmentProvider(ContextAttachmentProvider.NONE).build())
                 .withBean(Tokenizer.class, DefaultTokenizer::new)
                 .withBean(ContextUsageReporter.class, () -> new ContextUsageReporter(new DefaultTokenizer(),
-                        102400, new ContextEventPublisher(List.of()), 1))
+                        new ContextEventPublisher(List.of()), 1))
                 .withBean(ExecutionRepository.class, InMemoryActiveExecutionRegistry::new)
                 .withBean(RevisionSource.class, () -> new RevisionSource((id, version) -> {
                     assertEquals(7L, id.longValue());

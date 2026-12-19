@@ -3,6 +3,7 @@ package com.summit.dp.user_configs.domain.model;
 
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.local.LocalInstance;
+import com.summit.dp.shared.model.ContextWindowPreset;
 import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
@@ -57,6 +58,8 @@ public class UserConfig {
     public static final int DEFAULT_PLAN_MAX_REMINDERS = 10;
     /** 未设置时的字号档位：与历史界面观感（默认字号）一致，避免老库升级后视觉跳变。 */
     public static final FontScale DEFAULT_FONT_SCALE = FontScale.MEDIUM;
+    /** 未设置时的上下文窗口档位：256K，与框架默认窗口同口径。 */
+    public static final ContextWindowPreset DEFAULT_CONTEXT_WINDOW = ContextWindowPreset.K256;
     public static final int DEFAULT_MAX_TOKENS = 102400;
     /** 未设置时的流式开关：默认流式，与历史行为一致，升级不改变现有观感。 */
     public static final boolean DEFAULT_STREAM_CHAT = true;
@@ -116,6 +119,14 @@ public class UserConfig {
      * 界面全局字号档位；空值表示未设置，读取时归一到 {@link #DEFAULT_FONT_SCALE}。
      */
     private FontScale fontScale;
+
+    /**
+     * 单次模型请求的上下文窗口档位；空值表示未设置，读取时归一到 {@link #DEFAULT_CONTEXT_WINDOW}。
+     *
+     * <p>它随每次请求下发为框架的 {@code ContextSpec.contextWindow.inputTokens}：改档位只影响之后的执行，
+     * 已在跑的执行仍按它自己那份请求窗口计量与压缩。</p>
+     */
+    private ContextWindowPreset contextWindow;
 
     /**
      * 会话数据存放目录
@@ -270,6 +281,29 @@ public class UserConfig {
     /** 读取侧归一：未设置按默认档位输出，前端不需要各自猜默认值。 */
     public FontScale resolveFontScale() {
         return this.fontScale == null ? DEFAULT_FONT_SCALE : this.fontScale;
+    }
+
+    /**
+     * 切换上下文窗口档位；null/空串表示「回到未设置」（读取时取 {@link #DEFAULT_CONTEXT_WINDOW}）。
+     *
+     * <p>非法档位直接抛业务异常而不是静默回落 256K：回落会让调用方拿到「成功」却看到别的档位，
+     * 契约违约被藏起来，排查时无从下手。</p>
+     */
+    public void changeContextWindow(String contextWindow) {
+        if (contextWindow == null || contextWindow.isBlank()) {
+            this.contextWindow = null;
+            update();
+            return;
+        }
+        ContextWindowPreset preset = ContextWindowPreset.fromValue(contextWindow.trim().toLowerCase());
+        throwIf(preset == null, "上下文窗口档位不支持: " + contextWindow + "，可选 256k/300k/512k/1m");
+        this.contextWindow = preset;
+        update();
+    }
+
+    /** 读取侧归一：未设置按 256K 输出，前端与请求装配都不必各自猜缺省。 */
+    public ContextWindowPreset resolveContextWindow() {
+        return this.contextWindow == null ? DEFAULT_CONTEXT_WINDOW : this.contextWindow;
     }
 
     public void changePlanMaxReminders(@NonNull Integer planMaxReminders) {

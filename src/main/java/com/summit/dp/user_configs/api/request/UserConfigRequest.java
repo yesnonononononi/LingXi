@@ -97,6 +97,9 @@ public class UserConfigRequest {
     private String pluginPrefsJson;
     private boolean pluginPrefsJsonPresent;
 
+    /** 上下文窗口档位（256k/300k/512k/1m）；不传保持原值，空串回到未设置（默认 256K）。 */
+    private String contextWindow;
+
     /** 显式 null 取消生图模型，未传入则保持原值。 */
     @JsonSetter("imageModelId")
     public void markImageModelIdPresent(Long imageModelId) {

@@ -2,6 +2,7 @@ package com.summit.dp.user_configs.application.vo;
 
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.user_configs.domain.model.UserConfig;
 import lombok.Builder;
 
 /**
@@ -27,6 +28,8 @@ public record SettingsView(
         Long modelId,
         /* 模型最大 Token 数；null 表示沿用模型/框架缺省。 */
         Integer maxTokens,
+        /* 单次模型请求的输入预算（上下文窗口档位换算后的 token 数）；已在投影时归一，不会为 null。 */
+        int contextWindowTokens,
         /* 思考深度/推理等级；null 表示沿用模型/框架缺省。 */
         String reasoningEffort,
         /* 技能根目录的生效值（已由设置行/yaml 缺省解析过）；null 表示未启用 Skill。 */
@@ -59,6 +62,10 @@ public record SettingsView(
     public SettingsView {
         if (bypass == null) {
             bypass = BypassSettings.disabled();
+        }
+        // 未给预算（含手写测试构造）一律按 256K 归一：窗口预算为正数才能落到框架 ContextWindow。
+        if (contextWindowTokens <= 0) {
+            contextWindowTokens = UserConfig.DEFAULT_CONTEXT_WINDOW.getTokens();
         }
     }
 }

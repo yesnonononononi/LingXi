@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class SettingsController {
     private final ModelService modelService;
-    /** 压缩参数的生效值来源（yaml 启动期绑定），只读展示，不提供改值入口。 */
+    /** 压缩参数的生效值来源（业务 yaml 启动期绑定），随请求的 ContextWindow 下发，只读展示。 */
     private final CompactionProperties compactionProperties;
 
     /** 上下文压缩的只读参数：阈值、摘要尝试次数、压缩模型输出上限。 */

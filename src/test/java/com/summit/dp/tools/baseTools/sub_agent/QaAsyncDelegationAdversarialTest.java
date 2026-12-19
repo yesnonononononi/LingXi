@@ -14,6 +14,7 @@ import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.mcp.application.service.McpService;
+import com.summit.dp.model.Infrastructure.config.CompactionProperties;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
@@ -96,7 +97,7 @@ class QaAsyncDelegationAdversarialTest {
     /** 用「可注入提交器」构造工具：便于分别验证正常提交与「提交被拒」两条路径。 */
     private CallSubAgentTool toolWith(AsyncDelegationSubmitter submitter) {
         SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(workspaceService, modelService,
-                settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mock(McpService.class));
+                settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mock(McpService.class), new CompactionProperties(0.95, 2));
         SubSessionResolver subSessionResolver = new SubSessionResolver(
                 sessionRepository, modelContextService, new ChildSessionCreator(sessionRepository));
         DelegationRecorder recorder = new DelegationRecorder(

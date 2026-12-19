@@ -243,9 +243,8 @@ class HttpClientNetworkComparisonTest {
                 public List<ToolExecuteResult> execute(ToolExecuteCommand command) { return List.of(); }
                 public ToolRegistry toolRegistry() { return new ToolRegistry(List.of()); }
             };
-            // 框架升级后 BoundaryChecker 必须显式注入 ContextUsageReporter/ToolRegistry：
-            // null 会在 AgentConfig.maxTokens 缺省时 intValue() 空指针，故复用 runtime 的同一个 reporter。
-            ContextUsageReporter usage = new ContextUsageReporter(tokenizer, 64000, new ContextEventPublisher(List.of()), 1);
+            // BoundaryChecker 与 runtime 共用同一个 reporter：用量遥测与上下文基线同源。
+            ContextUsageReporter usage = new ContextUsageReporter(tokenizer, new ContextEventPublisher(List.of()), 1);
             runtime = new RuntimeProcessorTemplate(RuntimeContext.builder()
                     .executionRepository(repository).conversationManager(conversations)
                     .executionControl(new DefaultExecutionController(() -> null, repository, events, lifecycle))

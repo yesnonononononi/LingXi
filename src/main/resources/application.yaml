@@ -177,6 +177,14 @@ lingxi:
       7. 未指定项目时跳过项目 wiki 和工作记忆，仍可继续交流；不得用进程启动目录或 IDE 目录冒充项目目录。
   tool:
     concurrent-tool-limit: 10 # 并发工具调用限制
+  # 上下文压缩调优：随每次请求的 ContextWindow 一并下发（输入预算不在这里，它来自设置页的上下文窗口档位），
+  # 改值需改 yaml 并重启；设置页展示的压缩参数就是这一份。
+  context:
+    compaction:
+      # 用量占预算的比例达到该值即让模型把历史总结掉；摘要不可用时由本地剪枝兜底。
+      model-threshold: 0.95
+      # 单个触发窗口内的摘要总尝试次数，用尽后由本地剪枝接管。
+      max-summary-attempts: 2
   # AgentRequest.systemPrompt，框架只负责逐字渲染它。人设原本放在框架的
   system-prompt: |
    Agent 工作规范
@@ -247,18 +255,9 @@ lingxi:
           max-matches: 30
           timeout: 10s
 
-        # 上下文压缩：触发模型摘要的 token 占比阈值。
-        # 达到 model-threshold 即让模型把历史总结掉；摘要不可用时由本地剪枝兜底。
-        # max-summary-attempts 限定单个触发窗口内的摘要总尝试次数（未配置时仅尝试一次）。
-        context-compact:
-          model-threshold: 0.85
-          max-summary-attempts: 2
-
     # 循环与预算策略：模型连接不在这里，它随每次请求下发（modelConfigSpec）。
     loop:
       max-iterations: 1024
-      # 单轮输入预算：上下文用量与压缩阈值都按它换算。
-      max-tokens: 258000
       # 连续压缩轮次上限：连续这么多轮都在压缩就直接结束本次执行，避免烧光预算。
       max-consecutive-compactions: 3
       # 每多少轮上报一次上下文用量（进度显示用）。上报要数一遍全量 token，不必每轮都做。

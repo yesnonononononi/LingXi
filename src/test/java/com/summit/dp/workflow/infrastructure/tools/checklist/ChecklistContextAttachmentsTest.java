@@ -30,7 +30,6 @@ import com.summit.dp.toolcall.domain.model.ToolCallType;
 import com.summit.dp.toolcall.domain.repo.ToolCallRepository;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.infrastructure.tools.plan.PlanContextAttachmentProvider;
-import com.summit.runtime.agent.AgentConfig;
 import com.summit.runtime.compact.DefaultCompactSummaryApplier;
 import com.summit.runtime.compact.DefaultContextPruner;
 import com.summit.runtime.compact.DefaultModelCompacter;
@@ -243,9 +242,8 @@ class ChecklistContextAttachmentsTest {
 
         DefaultConversationManager conversations = DefaultConversationManager.builder().contextAttachmentProvider(attachments).build();
         DefaultTokenizer tokenizer = new DefaultTokenizer();
-        AgentConfig config = AgentConfig.builder().maxTokens(20_000).build();
-        ContextUsageReporter usage = new ContextUsageReporter(tokenizer, config.maxTokens(), new ContextEventPublisher(List.of()), 1);
-        DefaultContextPruner pruner = new DefaultContextPruner(config, usage, attachments);
+        ContextUsageReporter usage = new ContextUsageReporter(tokenizer, new ContextEventPublisher(List.of()), 1);
+        DefaultContextPruner pruner = new DefaultContextPruner(usage, attachments);
         AtomicReference<ChatRequestEntity> compactRequest = new AtomicReference<>();
         ChatModel summaryModel = request -> {
             compactRequest.set(request);

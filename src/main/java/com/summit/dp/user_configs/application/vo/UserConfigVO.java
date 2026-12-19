@@ -26,6 +26,8 @@ public class UserConfigVO {
     private String renderTheme;
     /** 界面全局字号档位：SMALL/MEDIUM/LARGE/X_LARGE；未设置时已归一为 MEDIUM。 */
     private String fontScale;
+    /** 上下文窗口档位：256k/300k/512k/1m；未设置时已归一为 256k。 */
+    private String contextWindow;
     /** 数据存储目录（H2 库文件所在目录）；已是「设置行覆盖配置项」后的生效值，前端只读展示。 */
     private String dataDir;
     /** 技能根目录；同样是生效值。 */

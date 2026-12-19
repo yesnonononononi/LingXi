@@ -4,6 +4,7 @@ import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
 import com.summit.dp.shared.local.LocalInstance;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.shared.model.ReasoningEffort;
+import com.summit.dp.shared.model.ContextWindowPreset;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
@@ -69,6 +70,7 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                 .workSpaceConfig(new UserConfig.WorkSpaceConfig(WorkspaceType.fromCode(po.getWorkspaceType())))
                 .renderTheme(renderTheme == null ? null :UserConfig.RenderTheme.valueOf(renderTheme))
                 .fontScale(UserConfig.FontScale.fromString(po.getFontScale()))
+                .contextWindow(ContextWindowPreset.fromValue(po.getContextWindow()))
                 .dataDir(po.getDataDir())
                 .skillDir(po.getSkillDir())
                 .teamSize(po.getTeamSize())
@@ -113,6 +115,7 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                 .workspaceType(type == null ? null :type.code())
                 .renderTheme(model.getRenderTheme() == null ? null : model.getRenderTheme().name())
                 .fontScale(model.getFontScale() == null ? null : model.getFontScale().name())
+                .contextWindow(model.getContextWindow() == null ? null : model.getContextWindow().getValue())
                 .dataDir(model.getDataDir())
                 .skillDir(model.getSkillDir())
                 .teamSize(model.getTeamSize())

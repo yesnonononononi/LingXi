@@ -69,6 +69,7 @@ public class UserConfigController {
                 .autoMemoryDistill(request.getAutoMemoryDistill())
                 .wikiMaxEntries(request.getWikiMaxEntries())
                 .wikiMaxTokens(request.getWikiMaxTokens())
+                .contextWindow(request.getContextWindow())
                 .build();
     }
 }

@@ -3,6 +3,7 @@ package com.summit.dp.workflow.application.chat;
 import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.mcp.application.service.McpService;
+import com.summit.dp.model.Infrastructure.config.CompactionProperties;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.personalization.domain.repository.PersonalizationRepository;
 import com.summit.dp.session.InMemorySessionAttachmentStore;
@@ -73,6 +74,8 @@ public final class RequestPreparerTestSupport {
     private WorkspaceConverter workspaceConverter;
     private SettingsProvider settingsProvider;
     private ToolListProcessor toolListProcessor;
+    /** 上下文窗口压缩参数：与生产 yaml 同源（阈值 0.95、摘要尝试 2 次）。 */
+    private CompactionProperties compactionProperties;
     private ConversationTranscriptService transcriptService;
     private ModelContextService modelContextService;
     private ChatTurnService chatTurnService;
@@ -107,6 +110,7 @@ public final class RequestPreparerTestSupport {
         when(provided.current()).thenReturn(Optional.of(DEFAULT_SETTINGS));
         this.settingsProvider = provided;
         this.toolListProcessor = ToolListProcessorTestSupport.create();
+        this.compactionProperties = new CompactionProperties(0.95, 2);
         this.transcriptService = mock(ConversationTranscriptService.class);
         this.modelContextService = mock(ModelContextService.class);
         this.chatTurnService = mock(ChatTurnService.class);
@@ -169,6 +173,11 @@ public final class RequestPreparerTestSupport {
 
     public RequestPreparerTestSupport toolListProcessor(ToolListProcessor value) {
         this.toolListProcessor = value;
+        return this;
+    }
+
+    public RequestPreparerTestSupport compactionProperties(CompactionProperties value) {
+        this.compactionProperties = value;
         return this;
     }
 
@@ -289,26 +298,27 @@ public final class RequestPreparerTestSupport {
                 workspaceConverter,          // 5  workspaceConverter
                 settingsProvider,            // 6  settingsProvider   ← 曾经被传成 null 的那个
                 toolListProcessor,           // 7  toolListProcessor
-                transcriptService,           // 8  transcriptService
-                modelContextService,         // 9  modelContextService
-                chatTurnService,             // 10 chatTurnService
-                activeGoalQuery,             // 11 activeGoalQuery
-                agentService,                // 12 agentService
-                teamService,                 // 13 teamService
-                mcpService,                  // 14 mcpService
-                skillRootResolver,           // 15 skillRootResolver
-                chatImageResolver,           // 16 chatImageResolver
-                resolvedDocResolver,         // 17 chatDocumentResolver
-                chatInputRules,              // 18 chatInputRules
-                systemPromptBuilder,         // 19 systemPromptBuilder
-                personalizationRepository,   // 20 personalizationRepository
-                runtimeConfigurations,      // 21 runtimeConfigurations
-                memoryLoaders,               // 22 memoryLoaders
-                sessionDraftStore,           // 23 sessionDraftStore
-                sessionDraftImageStore,      // 24 sessionDraftImageStore
-                sessionAttachments,          // 25 sessionAttachments
-                sessionAutoNamer,            // 26 sessionAutoNamer
-                formatter());                // 27 chatInputSchemaFormatter
+                compactionProperties,        // 8  compactionProperties
+                transcriptService,           // 9  transcriptService
+                modelContextService,         // 10 modelContextService
+                chatTurnService,             // 11 chatTurnService
+                activeGoalQuery,             // 12 activeGoalQuery
+                agentService,                // 13 agentService
+                teamService,                 // 14 teamService
+                mcpService,                  // 15 mcpService
+                skillRootResolver,           // 16 skillRootResolver
+                chatImageResolver,           // 17 chatImageResolver
+                resolvedDocResolver,         // 18 chatDocumentResolver
+                chatInputRules,              // 19 chatInputRules
+                systemPromptBuilder,         // 20 systemPromptBuilder
+                personalizationRepository,   // 21 personalizationRepository
+                runtimeConfigurations,       // 22 runtimeConfigurations
+                memoryLoaders,               // 23 memoryLoaders
+                sessionDraftStore,           // 24 sessionDraftStore
+                sessionDraftImageStore,      // 25 sessionDraftImageStore
+                sessionAttachments,          // 26 sessionAttachments
+                sessionAutoNamer,            // 27 sessionAutoNamer
+                formatter());                // 28 chatInputSchemaFormatter
     }
 
     /** 默认格式化器：与生产同构的策略集，归档器共用这一份附件/草稿图存储。 */

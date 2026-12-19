@@ -17,6 +17,7 @@ import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.mcp.application.service.McpService;
+import com.summit.dp.model.Infrastructure.config.CompactionProperties;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelRetrySettings;
 import com.summit.dp.model.application.vo.RuntimeModel;
@@ -98,6 +99,8 @@ public class RequestPreparer {
     private final WorkspaceConverter workspaceConverter;
     private final SettingsProvider settingsProvider;
     private final ToolListProcessor toolListProcessor;
+    /** 压缩阈值与摘要尝试次数的真源：改档位只改输入预算，它们不变。 */
+    private final CompactionProperties compactionProperties;
     private final ConversationTranscriptService transcriptService;
     private final ModelContextService modelContextService;
     private final ChatTurnService chatTurnService;
@@ -784,6 +787,8 @@ public class RequestPreparer {
                         // 记忆正文不进系统提示词：框架把记忆渲染成每轮的动态上下文（user 消息），
                         // 系统提示词必须逐字稳定，否则整段前缀缓存与 thinking 签名一起作废。
                         .memory(memory)
+                        // 输入预算随设置行的上下文窗口档位下发；改档位从下一次执行起生效。
+                        .contextWindow(compactionProperties.contextWindow(settings))
                         .build())
                 .workspaceSpec(context.workspace())
                 .workspaceOptions(context.permissionMode().workspaceOptions())
