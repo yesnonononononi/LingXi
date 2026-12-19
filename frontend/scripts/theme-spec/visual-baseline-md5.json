@@ -1,6 +1,6 @@
 {
   "$comment": "视觉基线完整性 oracle（G-4 根治用）：记录本机视觉基线的 MD5 指纹，用来在 compare 之前证明「基线是完整的」。基线 PNG 本体不入仓（像素结果与机器/DPI/字体/浏览器版本绑定，见 scripts/visual/README.md 第 4 条），入仓会让换环境 clone 就一片红，团队最终会无视门禁 —— 那比假绿更糟。所以本文件只是「基线应该长什么样」的凭据，不是像素基线本体。path 一律相对该 suite 的 baselineDir；三个脚本在 --mode baseline（全量、无过滤参数）时自动重写自己那一节并重算 counts/generatedAt；--mode check 时先按本文件校验完整性，不通过即 exit 2（基础设施故障，不是视觉回归）。",
-  "generatedAt": "2026-12-19T15:11:40.958Z",
+  "generatedAt": "2026-12-19T15:43:19.348Z",
   "forms": {
     "components": "per-scene-v1",
     "hover": "per-scene-v1"
@@ -9,35 +9,35 @@
     "settings": [
       {
         "path": "dark/settings-agents.png",
-        "md5": "9b75a8fe9a4b0fd566d18ed43f8f626d"
+        "md5": "dd10668bd12bccd5d906863fd9007781"
       },
       {
         "path": "dark/settings-compaction.png",
-        "md5": "ae2d405b9cdf05873816babc9feeadd9"
+        "md5": "110a213fdeffbccb0c190f1a91312d21"
       },
       {
         "path": "dark/settings-modal.png",
-        "md5": "b452337c6728e41aecbc1f052ead888a"
+        "md5": "c29f40d3cdbb0e3c12ad1e3c15bf0eb6"
       },
       {
         "path": "dark/settings-models.png",
-        "md5": "5da612e325b066ed0a422d371b04dc59"
+        "md5": "07f62db888c4e0c74908c51829a7ae8c"
       },
       {
         "path": "light/settings-agents.png",
-        "md5": "747df73498ed736d283cc3b98fc71af1"
+        "md5": "03542ff671f789737ca6d92ed3bb28db"
       },
       {
         "path": "light/settings-compaction.png",
-        "md5": "ddcd155a5005f20b9c22bf25638c46ce"
+        "md5": "9411c45f819522c1a4d10045e963090c"
       },
       {
         "path": "light/settings-modal.png",
-        "md5": "b2d6b050758c710f4f62ebae894f71e1"
+        "md5": "d6fd75365a27c83d79a3a362b5c5da1e"
       },
       {
         "path": "light/settings-models.png",
-        "md5": "6efa9de6119ee65c769202434729e841"
+        "md5": "e824480e5fc83cb92a3f18a99d899e69"
       }
     ],
     "components": [
