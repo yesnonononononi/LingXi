@@ -1,0 +1,20 @@
+{
+  "name": "@lingxi/lx-cli",
+  "version": "0.1.0",
+  "description": "LingXi CLI and stateless ACP v1 stdio bridge",
+  "type": "module",
+  "bin": {
+    "lx": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

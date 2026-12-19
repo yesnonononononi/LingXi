@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+/**
+ * LingXi CLI 入口（lx / lx.cmd）：
+ * - lx acp [--url <base>]
+ * - lx status [--url <base>]
+ * - lx sessions ls [--cwd <dir>] [--url <base>]
+ * - lx sessions new [--cwd <dir>] [--mode <mode>] [--model <id>] [--url <base>]
+ * - lx run "<prompt>" [--session <id>] [--cwd <dir>] [--url <base>]
+ */
+import { parseArgs } from 'node:util';
+import { LingXiClient } from './client.js';
+import { runAcpBridge } from './acp-bridge.js';
+
+const DEFAULT_HOST = '127.0.0.1';
+const DEFAULT_PORT = 8080;
+
+function resolveBaseUrl(flagUrl?: string): string {
+  return flagUrl || process.env.LINGXI_BASE_URL || `http://${DEFAULT_HOST}:${DEFAULT_PORT}`;
+}
+
+function printHelp(): void {
+  process.stderr.write(
+    [
+      'Usage: lx <command> [options]',
+      '',
+      'Commands:',
+      '  acp                         Start stateless ACP v1 stdio bridge',
+      '  status                      Check backend availability',
+      '  sessions ls                 List sessions (optional --cwd)',
+      '  sessions new                Create or reuse a draft session',
+      '  run "<prompt>"              Send a prompt and stream output',
+      '',
+      'Options:',
+      '  --url <baseUrl>             Backend base URL (or LINGXI_BASE_URL env)',
+      '  --cwd <dir>                 Normalized working directory path',
+      '  --session <id>              Target session ID for run',
+      '  --mode <mode>               AUTO | PLAN | ASK',
+      '  --model <id>                Session-level modelId override',
+      '  --permission <mode>         Session-level permissionMode override',
+      '',
+    ].join('\n'),
+  );
+}
+
+async function main(): Promise<void> {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    strict: false,
+    options: {
+      url: { type: 'string' },
+      cwd: { type: 'string' },
+      session: { type: 'string' },
+      mode: { type: 'string' },
+      model: { type: 'string' },
+      permission: { type: 'string' },
+      help: { type: 'boolean', short: 'h' },
+    },
+  });
+
+  if (values.help || positionals.length === 0) {
+    printHelp();
+    process.exit(values.help ? 0 : 1);
+  }
+
+  const client = new LingXiClient(resolveBaseUrl(typeof values.url === 'string' ? values.url : undefined));
+  const [cmd, sub] = positionals;
+
+  switch (cmd) {
+    case 'acp':
+      await runAcpBridge(client);
+      return;
+    case 'status': {
+      const list = await client.listSessions({ pageSize: 1 });
+      process.stdout.write(`OK (${client.baseUrl}, sampleSessions=${list.length})\n`);
+      return;
+    }
+    case 'sessions': {
+      if (sub === 'ls') {
+        const list = await client.listSessions({
+          cwd: typeof values.cwd === 'string' ? values.cwd : undefined,
+        });
+        process.stdout.write(`${JSON.stringify(list, null, 2)}\n`);
+        return;
+      }
+      if (sub === 'new') {
+        const created = await client.createSession({
+          cwd: typeof values.cwd === 'string' ? values.cwd : process.cwd(),
+          mode: typeof values.mode === 'string' ? values.mode : undefined,
+          modelId: typeof values.model === 'string' ? values.model : undefined,
+          permissionMode: typeof values.permission === 'string' ? values.permission : undefined,
+        });
+        process.stdout.write(`${JSON.stringify(created, null, 2)}\n`);
+        return;
+      }
+      printHelp();
+      process.exit(1);
+      return;
+    }
+    case 'run': {
+      const text = positionals.slice(1).join(' ').trim();
+      if (!text) {
+        process.stderr.write('[lx] missing prompt text\n');
+        process.exit(1);
+      }
+      const sessionId = typeof values.session === 'string'
+        ? values.session
+        : (await client.createSession({ cwd: typeof values.cwd === 'string' ? values.cwd : process.cwd() })).sessionId;
+
+      const controller = new AbortController();
+      const streamTask = client.subscribeEvents(
+        sessionId,
+        (envelope) => {
+          const evt = envelope.event;
+          if (evt.type === 'agent_message_chunk' && evt.text) {
+            process.stdout.write(evt.text);
+          } else if (evt.type === 'turn_completed') {
+            if (evt.errorMessage) process.stderr.write(`\n[error] ${evt.errorMessage}\n`);
+            else process.stdout.write('\n');
+            controller.abort();
+          }
+        },
+        controller.signal,
+      );
+
+      await client.sendPrompt(sessionId, {
+        prompt: [{ type: 'text', text }],
+        mode: typeof values.mode === 'string' ? values.mode : undefined,
+      });
+      await streamTask.catch(() => undefined);
+      return;
+    }
+    default:
+      process.stderr.write(`[lx] unknown command: ${cmd}\n`);
+      printHelp();
+      process.exit(1);
+  }
+}
+
+main().catch((err) => {
+  process.stderr.write(`[lx] ${err instanceof Error ? err.message : String(err)}\n`);
+  process.exit(1);
+});
