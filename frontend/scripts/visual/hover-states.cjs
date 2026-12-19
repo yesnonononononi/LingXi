@@ -7,7 +7,7 @@
  * 或 hover 变体丢了），静态门禁的原子计数启发式可能放过，只有真的进入 hover 状态才能抓到。
  *
  * 做法：挂载**真实组件**（不是复制类名的假元素），用生产 CSS，通过 CDP 的
- * `CSS.forcePseudoState` 强制 hover（offscreen 下鼠标命中测试不可靠，不能用 sendInputEvent），
+ * `CSS.forcePseudoState` 强制 hover（不依赖鼠标命中测试，结果确定），
  * 采集「基色 → hover 色 → 期望令牌色」三方对照，并对每个目标在明暗两态各截一张图。
  *
  * 三条断言，缺一条就会退化成「拍张图自我安慰」：
@@ -55,10 +55,7 @@ const FORM = 'per-scene-v1';
  * 每个场景页的视口尺寸。
  *
  * <p><b>为什么必须逐场景给尺寸：</b>一页一场景后，视口就是「这个场景的取景框」。
- * 旧实现固定 760×1180 —— <b>而那个高度其实从未生效</b>：offscreen 下 `capturePage()`
- * 的输出高度被宿主显示器工作区夹在 1032（实测请求 1180 实得 1032），于是页面底部
- * 148 px 从来没进过基线。换成 CDP clip 后高度是真实的，所以这里按内容给足，并在采集前
- * 断言「容器矩形完整落在视口内」，避免再出现「截了半张还被当绿」。</p>
+ * 因此这里按内容给足，并在采集前断言「容器矩形完整落在视口内」，避免「截了半张还被当绿」。</p>
  */
 const SCENE_VIEWPORT = {
   chat: { width: 800, height: 1100 },
@@ -311,7 +308,7 @@ window.ready = true;`;
  * CDP：把某个探针节点强制置为 hover（或用 [] 取消）。
  *
  * <p>G-5 起走 `kit.createCapturer` 的直通通道（attach / Page.enable 由它统一管），
- * 不再每个场景各自 `dbg.attach('1.3')` —— 一页一场景后窗口数量翻倍，重复 attach 会互相踩。</p>
+ * 不再每个场景各自 `dbg.attach('1.3')` —— 一页一场景后页面数量翻倍，重复 attach 会互相踩。</p>
  *
  * @param {{send: Function}} capturer 截图器（kit.createCapturer 的返回值）
  * @param {string} key 目标键（= 探针标记值）
@@ -334,9 +331,7 @@ async function forceHover(capturer, key, on) {
  * 12 张图全部换字节 —— 等于每次加校验都要重建别人的基线。一页一场景后，取景框是该页的
  * 场景容器矩形，新增场景只多开一页，谁也不会挤谁（旧的 `teamSceneVisible` 约定式开关因此删除）。</p>
  *
- * <p><b>为什么截图改 CDP clip：</b>`capturePage()` 在 offscreen 下高度被夹在 1032 px，
- * 旧实现请求 1180 却只拿到 1032，页面底部 148 px 从未进基线（本次改造顺带修掉）。
- * clip 用页面坐标，高度真实，且与视口高度解耦。</p>
+ * <p><b>为什么截图走 CDP clip：</b>clip 用页面坐标，高度真实且与视口高度解耦。</p>
  *
  * @param {string} sceneKey 场景键（= `data-scene` 值）
  * @param {Array<object>} targets 本页要采的目标声明
@@ -640,7 +635,7 @@ async function main() {
   }
 }
 
-// 一页一场景后要开 10 个窗口（5 场景 × 2 态），超时按「每页 ~3.5s + 构建」给足余量。
+// 一页一场景后要开 10 个页面（5 场景 × 2 态），超时按「每页 ~3.5s + 构建」给足余量。
 const deadline = setTimeout(() => { console.error('hover 交互态验证超时'); kit.exit(1); }, 420000);
 main()
   .then(() => { clearTimeout(deadline); })

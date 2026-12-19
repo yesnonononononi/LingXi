@@ -54,7 +54,7 @@ node scripts/visual/compare.mjs --baseline <dir> --current <dir> --pixel-delta 6
 
 主题切换（源码依据：`index.html` 内联脚本 + `useTheme.ts` 的 `THEME_STORAGE_KEY`）：写入 `localStorage['lingxi-theme']`（`dark`/`light`），首帧落到 `html.dark` / `html.light` + `data-theme` + `colorScheme`。截图前脚本会断言 `html.class` 与 `body` 背景色确实切过去了。
 
-**故意没有聊天场景**：聊天气泡的数据只存在 `ChatView` 的局部 ref 里（不经 pinia、无 URL 入口），无后端时只能截到欢迎态，而欢迎态有光标/打字动画造成噪声。要覆盖聊天气泡，需要 mock 后端（`/session`、`/tool-call` 等）或走 Electron `capturePage()`，属待办。
+**故意没有聊天场景**：聊天气泡的数据只存在 `ChatView` 的局部 ref 里（不经 pinia、无 URL 入口），无后端时只能截到欢迎态，而欢迎态有光标/打字动画造成噪声。要覆盖聊天气泡，需要 mock 后端（`/session`、`/tool-call` 等），属待办。
 
 ## 判定参数与实测能力
 
@@ -89,14 +89,14 @@ node scripts/visual/compare.mjs --baseline <dir> --current <dir> --pixel-delta 6
 
 ### G-5：每场景独立 page（场景解耦）
 
-**问题**：共用一页时，任何一个场景的增删都会改变文档高度/宽度与截图的裁切源，于是「新增一个场景」= 「既有场景的基线字节全部失效」。旧 Electron offscreen 引擎还有更糟的一条：`webContents.capturePage()` 的高度恒被夹到 **1032 px**（请求 1180/1400/3100 一律 1032，且小尺寸还会抛 `UnknownVizError`），页面下方的场景**从来没进过基线**。换到 headless Chromium 后这个上限不存在，但「一场景一页」的隔离仍然保留（它治的是另一件事故）。
+**问题**：共用一页时，任何一个场景的增删都会改变文档高度/宽度与截图的裁切源，于是「新增一个场景」= 「既有场景的基线字节全部失效」。换到 headless Chromium 后，裁剪不再受旧 offscreen 引擎的高度上限夹取（旧实现 `capturePage()` 恒回 1032 px，页面下方的场景从未进过基线），但「一场景一页」的隔离仍然保留（它治的是另一件事故）。
 
 **做法**：
 
 - **一场景一页**：`kit.openScene(work, { query: { scene: key } })` 打开只挂载该场景的页面，新增场景只多开一页，谁也不会挤谁。
 - **固定画布**：每个场景页都注入 `html { overflow: hidden; }`（`SCENE_CANVAS_CSS`）。滚动条占位会改变布局宽度（800 或 780），进而让 `main` 的居中偏移落在不同像素上 —— 那会让「同一份代码」的 ROI 字节随页面内容漂移。固定画布 = 布局几何与页内内容完全无关。
-- **容器图走 CDP `Page.captureScreenshot({clip})`**：正好是容器矩形，高度真实（不再被夹到 1032）。
-- **ROI 一律从整页图裁**（`capturer.fullPage()`）：单一规则，元素画在哪都在图里，不会因落到 1032 以下而裁出空白。
+- **容器图走 CDP `Page.captureScreenshot({clip})`**：正好是容器矩形，高度真实。
+- **ROI 一律从整页图裁**（`capturer.fullPage()`）：单一规则，元素画在哪都在图里。
 - **采集前两道稳定化**：`document.fonts.ready`（字体未就位会让行盒高度出现亚像素差）+ 容器 DOM 连续两次采样一致（异步取数的组件必须落定，否则会截到「加载中 → 空态」的中间帧）。场景里的接口用固定 fixture 应答，不连后端。
 - **基线形态**：容器图按场景命名（`{theme}/scene-<key>.png`），ROI 路径保持不变（`{theme}/<key>-roi.png`），hover 基线由扁平 `<theme>-<key>.png` 改为分层 `{theme}/<key>.png`。旧形态的 `light.png` / `dark.png` 全屏图已删除。
 - **形态守卫**：oracle 顶层新增 `forms`（`{settings, components, hover}` → `per-scene-v1` 等）。形态不匹配或缺失 ⇒ **exit 2**，绝不落到 exit 1 —— 代码与基线没配对不是视觉回归，去 diff 图里找变化是白费功夫。

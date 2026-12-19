@@ -171,9 +171,8 @@ const SCENE_CANVAS_CSS = 'html { overflow: hidden; }';
  * 与可用宽度，进而决定每个元素落在哪个像素上。宽度一变，文字抗锯齿就会整片差异 ——
  * 那是「基线被悄悄换掉」，不是「场景解耦」。</p>
  *
- * <p><b>为什么高度取 1032 而不是 3100：</b>实测本机 offscreen 下 `capturePage()` 无论请求多高
- * 都只返回 800×1032，即旧基线的**有效**视口就是 800×1032。新形态照这个有效值开页面，
- * `vh` 与媒体查询的口径才与旧基线一致，既有 ROI 才能逐字节不变（G-5 硬指标）。</p>
+ * <p><b>为什么高度取 1032：</b>旧基线的有效视口就是这个尺寸；宽高一致时 `vh` 与媒体查询的
+ * 口径才对得上。换渲染器后基线已整体重建，但这套固定尺寸仍然照用（换宽度会让文字抗锯齿整片差异）。</p>
  *
  * <p>需要更高视口的场景可在 {@link SCENES} 里单独给 `viewport`，互不影响 —— 这正是解耦的意义。</p>
  */
@@ -278,8 +277,8 @@ const SCENES = [
 ];
 
 /**
- * 容器图一律用 CDP clip 抓（`capturePage()` 会被夹在 1032 高、小尺寸还会抛 UnknownVizError），
- * ROI 一律从该页的视口图裁（与旧基线同一原语、同一像素网格 ⇒ 逐字节不变）。见 scene-kit 的
+/**
+ * 容器图走 CDP clip（正好是容器矩形），ROI 一律从该页的整页图裁（单一规则、不受视口高度限制）。见 scene-kit 的
  * `createCapturer` 注释。
  */
 
@@ -723,20 +722,18 @@ async function captureStableSet({ capturer, evaluate, sceneKey, theme, needFullP
 /**
  * 抓整页图（ROI 的裁切源），失败重试并给出可诊断的错误。
  *
- * <p><b>为什么用整页图而不是视口图：</b>`capturePage()`（视口图）在本机 offscreen 下恒为
- * 800×1032，目标一旦落在 1032 以下就裁出「越界后的空白」而比对照样全绿 —— 旧实现正是
- * 靠「超界才改用整页图」的分支绕过了它，代价是 ROI 的字节取决于元素是否越界（同一个元素
- * 上下挪一下，字节就变）。G-5 起统一：ROI 一律从整页图裁，规则唯一、与元素位置无关。</p>
+ * <p><b>为什么用整页图而不是视口图：</b>视口图只有当前视口那么大，目标一旦落到视口以下就裁出
+ * 「越界后的空白」而比对照样全绿 —— 旧实现正是最后靠一条「越界才改用整页图」的分支绕过了它，
+ * 代价是 ROI 的字节取决于元素是否越界。G-5 起统一：ROI 一律从整页图裁，规则唯一、与元素位置无关。</p>
  *
- * <p><b>为什么要重试：</b>offscrereen 下 CDP 截图偶发抛 `UnknownVizError`
- * （实测一页一场景后单轮要开 28 个窗口，某个窗口的首次合成有时还没就绪）。
+ * <p><b>为什么要重试：</b>CDP 截图偶发失败（单轮要开几十个页面，某个页面首次合成有时还没就绪）。
  * 这是**基础设施瞬态**，不是视觉回归，因此重试而不是直接判红；同参数重复抓图逐字节一致
  * （已由「连跑两次零差异」验证），重试不会让 ROI 字节漂移。</p>
  *
  * @param {{fullPage: Function}} capturer 截图器
  * @param {'light'|'dark'} theme 主题（仅用于报错定位）
  * @param {string} sceneKey 场景键（仅用于报错定位）
- * @returns {Promise<object>} nativeImage 整页图
+ * @returns {Promise<object>} 图像对象（整页图）
  */
 async function captureFullPageShot(capturer, theme, sceneKey) {
   let lastError = null;
@@ -756,14 +753,13 @@ async function captureFullPageShot(capturer, theme, sceneKey) {
  * 采集「一个场景页」的一态：断言主题 → 前置动作 → computed style → 容器图 + 元素 ROI。
  *
  * <p><b>为什么一场景一页：</b>共用一页时，任何场景的增删都会改变文档高度/宽度与
- * `capturePage()` 的裁切源，于是「新增场景」= 「既有基线字节全变」。一场景一页后，
+ * 截图的裁切源，于是「新增场景」= 「既有基线字节全变」。一场景一页后，
  * 页面里只有自己那一个容器，新增场景再也不会改动别人的页面。</p>
  *
  * <p><b>两种图的来源不同，这是有意的：</b>
  * <ul>
- *   <li>容器图 `scene-&lt;key&gt;.png`：CDP clip，正好是容器矩形（`capturePage()` 会被夹在 1032 高）；</li>
- *   <li>元素 ROI `&lt;key&gt;-roi.png`：从该页的**视口图**（`capturePage()`）裁 —— 与 G-5 之前的
- *       基线同一原语、同一像素网格，因此 42 张既有 ROI 可以逐字节不变（G-5 硬指标）。</li>
+ *   <li>容器图 `scene-&lt;key&gt;.png`：CDP clip，正好是容器矩形；</li>
+ *   <li>元素 ROI `&lt;key&gt;-roi.png`：从该页的**整页图**裁 —— 单一规则，不依赖视口尺寸。</li>
  * </ul></p>
  *
  * @param {{scene: object, theme: 'light'|'dark', outDir: string, mutate?: boolean, breakTheme?: string|null}} options 采集参数
@@ -771,7 +767,7 @@ async function captureFullPageShot(capturer, theme, sceneKey) {
  */
 async function captureScene({ scene, theme, outDir, mutate = false, breakTheme = null }) {
   const viewport = scene.viewport || SCENE_VIEWPORT;
-  // 进度打到 stderr：一页一场景后单轮要开 28 个窗口，失败时没有这行就只能靠猜「卡在哪一页」。
+  // 进度打到 stderr：一页一场景后单轮要开 28 个页面，失败时没有这行就只能靠猜「卡在哪一页」。
   console.error(`[capture] ${theme}/${scene.key} 视口 ${viewport.width}x${viewport.height}`);
   const page = await kit.openScene(WORK, {
     width: viewport.width,
@@ -948,15 +944,13 @@ const ROI_PADDING = 4;
  * 整图比例阈值天然把它吞掉 —— 暗态阴影盲区实测覆盖只有 0.0012%，就是这个原因。
  * 把每个目标单独裁出来，同样的变化占比立刻变成可观数字，断言才有分辨力。</p>
  *
- * <p><b>为什么用 nativeImage.crop 而不是 capturePage(rect)：</b>本仓库的视觉场景跑在
- * offscreen 渲染下，实测 `webContents.capturePage(rect)` 会抛 `UnknownVizError`（整条 baseline 失败），
- * 而**无参** `capturePage()` 正常。因此这里只在内存里裁整页图：不再触发一次抓图，
- * 性能更好，也不依赖 rect 抓图这条在 offscreen 下不可靠的路径。</p>
+ * <p><b>为什么在内存里裁整页图而不是再向页面要一次 rect 截图：</b>少一次抓图（性能更好），
+ * 且 ROI 的像素网格与当轮整页图严格同源，不会在两次截图之间错过变化。</p>
  *
  * <p><b>为什么同时保留整页图：</b>ROI 只覆盖目标本体，看不到「周围元素被挤位 / 布局塌陷」这类
  * 结构性回归；整页图是兜底。两者一起进 baseline/check，缺一不可。</p>
  *
- * @param {object} fullImage 已抓到的整页 nativeImage
+ * @param {object} fullImage 已抓到的整页图像对象
  * @param {(expr: string) => Promise<any>} evaluate 页面求值函数
  * @param {'light'|'dark'} theme 当前主题（写进返回值，便于报告）
  * @param {string} outDir 本次产物目录
