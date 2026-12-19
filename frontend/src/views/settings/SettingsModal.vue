@@ -475,7 +475,7 @@ const panelClass = computed(() =>
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms ease, height 220ms ease, opacity 120ms ease;
 }
 .settings-tab-content { min-width: 0; }
-/* 亮色下设置页静态面块统一到输入框口径（--lx-field-bg 亮色 = #fafafa）；暗色保留 active 叠加底 */
+/* 亮色下设置页静态面块统一到输入框口径（即 --lx-field-bg 亮色取值）；暗色保留 active 叠加底 */
 html.light .settings-navigation-indicator,
 html[data-theme="light"] .settings-navigation-indicator {
   background: var(--lx-field-bg);

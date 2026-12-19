@@ -11,7 +11,7 @@
  * `min` / `maxlength` / `@keydown` / `@blur` 等全部直达输入元素。视觉只由 {@code variant} +
  * {@code size} + {@code align} 决定，调用方只传布局类（`w-full` / `flex-1` / `min-w-0` / `font-mono`）。</p>
  *
- * <p><b>底色走专属令牌</b>：`--lx-field-bg`（暗 `#1b1b1d` / 亮 `#fafafa`，两套主题都是不透明色）。
+ * <p><b>底色走专属令牌</b>：`--lx-field-bg`（暗 `#212123` / 亮 `#fcfcfc`，两套主题都是不透明色）。
  * 亮色不能用纯白：`--lx-canvas` / `--lx-surface` 亮色就是 `#ffffff`，无边框输入框在白底上会直接隐形。
  * 不要拿 `surface-sunken` / `surface-hover` / `surface-active` 这类**通用面板/叠加层**令牌当输入框底色：
  * 那些被全站卡片、hover 态共用，动一处等于换整站皮；叠加层还要和父容器合成，结果随主题反向。</p>

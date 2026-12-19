@@ -186,7 +186,7 @@
  * 作用域覆盖：输入区子树内的浮层全部继承该值，新增浮层不必再逐个改色。
  * `LxSelect` 这类面板 Teleport 到 body、拿不到祖先作用域，由调用方给面板打
  * `data-popover-scope="field"` 命中第二条（见 `tests/popoverMaterial.test.cjs`）。
- * 亮色不参与：亮色输入框 #fafafa 与浮层 #ffffff 的差别不需要统一。
+ * 亮色不参与：亮色输入框底色已贴近纯白，与浮层 #ffffff 的差别不需要统一。
  */
 .dark [data-slot='chat-input-area'],
 .dark [data-popover-scope='field'] {

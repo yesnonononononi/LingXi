@@ -331,7 +331,7 @@ const {
   background: var(--lx-surface-sunken);
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
-/* 亮色下静态面块与全部输入框同口径（--lx-field-bg 亮色 = #fafafa）；暗色仍用 sunken 深底 */
+/* 亮色下静态面块与全部输入框同口径（即 --lx-field-bg 亮色取值）；暗色仍用 sunken 深底 */
 html.light .background-scrim-control,
 html[data-theme="light"] .background-scrim-control {
   background: var(--lx-field-bg);
