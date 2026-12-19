@@ -13,6 +13,7 @@ import {
 import {listShortcuts} from '../../../shortcuts/actionRegistry';
 import LxInput from '../../../components/common/LxInput.vue';
 import {useMemoryCapacity} from './useMemoryCapacity';
+import {useUserMemory} from './useUserMemory';
 import {openUserMemoryDir} from '../../../utils/platform';
 import {toast} from '../../../composables/useToast';
 
@@ -30,6 +31,13 @@ const {
   entriesDisabled: memoryEntriesDisabled, tokensDisabled: memoryTokensDisabled,
   saveEntries: saveMemoryEntries, saveTokens: saveMemoryTokens,
 } = useMemoryCapacity();
+/**
+ * 用户记忆正文只读展示：与容量上限各自独立，进页现取一次磁盘正文，不参与任何表单提交。
+ */
+const {
+  content: userMemoryContent, loading: userMemoryLoading, error: userMemoryError,
+  overLimit: userMemoryOverLimit, usageText: userMemoryUsage, load: loadUserMemory,
+} = useUserMemory();
 type PersonalizationSection = 'identity' | 'shortcuts' | 'memory' | 'profile';
 const activeSection = ref<PersonalizationSection>('identity');
 /** 分栏：标签就是这一屏的标题，字号不靠页内副标题堆。 */
@@ -314,64 +322,98 @@ async function submit() {
       </fieldset>
     </form>
 
-    <!-- 记忆容量：单字段即时保存，不参与表单提交，也不受其禁用状态影响 -->
+    <!-- 记忆分栏：容量两项单字段即时保存，不参与表单提交，也不受其禁用状态影响；正文只读展示 -->
     <section
       v-if="!loading || config"
       v-show="activeSection === 'memory'"
       role="tabpanel"
-      class="personalization-block space-y-3"
-      data-testid="wiki-capacity-card"
+      data-testid="personalization-panel-memory"
     >
-      <div class="flex items-start justify-between gap-4">
-        <div class="min-w-0">
-          <span class="text-xs font-semibold text-lx-primary-soft">{{ copy.memory }}</span>
-          <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.memoryHint }}</p>
+      <div class="personalization-block space-y-3" data-testid="wiki-capacity-card">
+        <div class="flex items-start justify-between gap-4">
+          <div class="min-w-0">
+            <span class="text-xs font-semibold text-lx-primary-soft">{{ copy.memory }}</span>
+            <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.memoryHint }}</p>
+          </div>
+          <button
+            type="button"
+            data-testid="open-memory-dir"
+            class="shrink-0 rounded-full border border-lx-border-strong px-3 py-1 text-xs text-lx-secondary transition cursor-pointer hover:bg-lx-surface-hover dark:hover:bg-lx-canvas-subtle"
+            @click="openMemoryDir"
+          >{{ copy.memoryDirLink }}</button>
         </div>
-        <button
-          type="button"
-          data-testid="open-memory-dir"
-          class="shrink-0 rounded-full border border-lx-border-strong px-3 py-1 text-xs text-lx-secondary transition cursor-pointer hover:bg-lx-surface-hover dark:hover:bg-lx-canvas-subtle"
-          @click="openMemoryDir"
-        >{{ copy.memoryDirLink }}</button>
+        <div class="identity-row items-start">
+          <div class="min-w-0">
+            <span class="text-xs text-lx-primary-soft">{{ copy.memoryEntries }}</span>
+            <p class="mt-1 text-xs leading-relaxed text-lx-muted">{{ copy.memoryEntriesHint }}</p>
+          </div>
+          <LxInput
+            id="personalization-wiki-max-entries"
+            v-model="memoryEntriesDraft"
+            type="number"
+            min="1"
+            max="200"
+            step="1"
+            :label="copy.memoryEntries"
+            :disabled="memoryEntriesDisabled"
+            data-testid="wiki-max-entries"
+            align="right"
+            class="identity-control tabular-nums"
+            @change="saveMemoryEntries"
+          />
+        </div>
+        <div class="identity-row items-start">
+          <div class="min-w-0">
+            <span class="text-xs text-lx-primary-soft">{{ copy.memoryTokens }}</span>
+            <p class="mt-1 text-xs leading-relaxed text-lx-muted">{{ copy.memoryTokensHint }}</p>
+          </div>
+          <LxInput
+            id="personalization-wiki-max-tokens"
+            v-model="memoryTokensDraft"
+            type="number"
+            min="200"
+            max="100000"
+            step="1"
+            :label="copy.memoryTokens"
+            :disabled="memoryTokensDisabled"
+            data-testid="wiki-max-tokens"
+            align="right"
+            class="identity-control tabular-nums"
+            @change="saveMemoryTokens"
+          />
+        </div>
       </div>
-      <div class="identity-row items-start">
-        <div class="min-w-0">
-          <span class="text-xs text-lx-primary-soft">{{ copy.memoryEntries }}</span>
-          <p class="mt-1 text-xs leading-relaxed text-lx-muted">{{ copy.memoryEntriesHint }}</p>
+
+      <!-- 用户记忆：磁盘正文只读展示，用量超上限时只把数字标红，不改写内容 -->
+      <div class="personalization-block space-y-3" data-testid="user-memory-block">
+        <div class="flex items-start justify-between gap-4">
+          <div class="min-w-0">
+            <span class="text-xs font-semibold text-lx-primary-soft">{{ copy.userMemory }}</span>
+            <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.userMemoryHint }}</p>
+          </div>
+          <span
+            v-if="!userMemoryError"
+            data-testid="user-memory-usage"
+            :class="['shrink-0 pt-0.5 text-xs tabular-nums', userMemoryOverLimit ? 'text-lx-danger dark:text-lx-danger' : 'text-lx-faint']"
+          >{{ userMemoryUsage }}</span>
         </div>
+        <p v-if="userMemoryError" role="alert" class="flex items-center gap-2 text-xs text-lx-danger dark:text-lx-danger">
+          <span>{{ userMemoryError }}</span>
+          <button
+            type="button"
+            class="underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            :disabled="userMemoryLoading"
+            @click="loadUserMemory"
+          >{{ copy.retry }}</button>
+        </p>
         <LxInput
-          id="personalization-wiki-max-entries"
-          v-model="memoryEntriesDraft"
-          type="number"
-          min="1"
-          max="200"
-          step="1"
-          :label="copy.memoryEntries"
-          :disabled="memoryEntriesDisabled"
-          data-testid="wiki-max-entries"
-          align="right"
-          class="identity-control tabular-nums"
-          @change="saveMemoryEntries"
-        />
-      </div>
-      <div class="identity-row items-start">
-        <div class="min-w-0">
-          <span class="text-xs text-lx-primary-soft">{{ copy.memoryTokens }}</span>
-          <p class="mt-1 text-xs leading-relaxed text-lx-muted">{{ copy.memoryTokensHint }}</p>
-        </div>
-        <LxInput
-          id="personalization-wiki-max-tokens"
-          v-model="memoryTokensDraft"
-          type="number"
-          min="200"
-          max="100000"
-          step="1"
-          :label="copy.memoryTokens"
-          :disabled="memoryTokensDisabled"
-          data-testid="wiki-max-tokens"
-          align="right"
-          class="identity-control tabular-nums"
-          @change="saveMemoryTokens"
+          id="personalization-user-memory"
+          :model-value="userMemoryContent"
+          multiline
+          readonly
+          :label="copy.userMemory"
+          :placeholder="userMemoryLoading ? copy.userMemoryLoading : copy.userMemoryEmpty"
+          class="w-full min-h-40 max-h-80 leading-relaxed overflow-y-auto resize-none"
         />
       </div>
     </section>
