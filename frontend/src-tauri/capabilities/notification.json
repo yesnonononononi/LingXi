@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "notification-capability",
+  "description": "自绘通知窗口极窄权限（仅允许事件监听与通知意图回传）",
+  "windows": ["notification-*"],
+  "permissions": [
+    "core:event:default"
+  ]
+}

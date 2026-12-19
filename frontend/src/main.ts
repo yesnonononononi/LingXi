@@ -12,6 +12,10 @@ import {initInstalledPlugins} from './plugins/installedPlugins';
 import {bindPluginPrefsStore} from './plugins/pluginHost';
 import {useUserConfigStore} from './stores/userConfigStore';
 import {loadApiToken} from './utils/apiToken';
+import {installTauriMainBridge} from './utils/tauriBridge';
+
+// 若运行在 Tauri 桌面壳内，在任何模块读取 window.electronAPI 之前先完成兼容桥挂载。
+installTauriMainBridge();
 
 // 插件可复用的宿主组件必须在加载插件之前登记（`globalThis.LingXi.components` 是启动时的快照）。
 registerHostComponent('LxInput', LxInput);

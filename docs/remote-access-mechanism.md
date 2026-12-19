@@ -103,7 +103,7 @@ lingxi-auth-v1\n{instanceId}\n{后端签署密钥指纹}\n{deviceId}\n{challenge
 按 `instanceId` 索引而不是按地址：地址会变（端口调整、隧道重建、域名回收再分配），
 按地址索引的凭证一旦地址变了就全部失联。
 
-私钥只在 Electron 主进程，渲染层只能通过 IPC 拿到某台后端的凭证。
+私钥只在 Tauri Rust 宿主进程，渲染层只能通过 IPC 拿到某台后端的凭证。
 
 ## 6. 失效与恢复
 
@@ -174,7 +174,7 @@ WS 握手被拒时返回 **401**：绕过过滤器或关闭接入层时，浏览
 | `services/applicationEventStream.ts` | 应用事件流加头 |
 | `services/draft.ts` | 关闭前落盘草稿加头；草稿图片 URL 追加 `access_token` |
 | `utils/apiToken.ts` | 按「后端真实 origin」取凭证（不是请求基址）；401 时触发一次重新握手再重放 |
-| `utils/apiConfig.ts` | `resolveBackendOrigin()`：凭证寻址、「当前后端」判定与主进程直连请求统一按它记账；开发态请求基址是空串（走 Vite 代理），默认 origin 由主进程单点给出（`electron/backend.cjs` 的 `backendOrigin` → preload `defaultBackendOrigin`） |
+| `utils/apiConfig.ts` | `resolveBackendOrigin()`：凭证寻址、「当前后端」判定与宿主直连请求统一按它记账；开发态请求基址是空串（走 Vite 代理），默认 origin 由 Tauri 宿主单点给出（`src-tauri/src/backend.rs` 的 `default_backend_origin()` → `tauriBridge` `defaultBackendOrigin`） |
 | `composables/useRemotePairing.ts` | 401 自愈失败后的重新接入弹窗：删旧记录、提交接入码、成功后重载 |
 
 ## 10. 已知边界

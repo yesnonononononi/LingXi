@@ -2,18 +2,17 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
-const { Platform } = require('app-builder-lib');
-const { createElectronFrameworkSupport } = require('app-builder-lib/out/electron/ElectronFramework');
-const electronGet = require('app-builder-lib/out/util/electronGet');
+const { pathToFileURL } = require('node:url');
+
+const frontendRoot = path.resolve(__dirname, '..');
 const packageConfig = require('../package.json');
-const electronVersion = require('electron/package.json').version;
 
 test('Windows 产品 ICO 各条目尺寸与 PNG 一致，覆盖任务栏和安装包尺寸', () => {
-  const icon = fs.readFileSync(path.join(__dirname, '../electron/resources/icon.ico'));
+  const icon = fs.readFileSync(path.join(frontendRoot, 'src-tauri/icons/icon.ico'));
   assert.equal(icon.readUInt16LE(0), 0);
   assert.equal(icon.readUInt16LE(2), 1);
   const count = icon.readUInt16LE(4);
@@ -32,110 +31,60 @@ test('Windows 产品 ICO 各条目尺寸与 PNG 一致，覆盖任务栏和安�
     sizes.push(width);
   }
   assert.deepEqual(sizes, [16, 24, 32, 48, 64, 128, 256]);
-  assert.deepEqual(fs.readFileSync(path.join(__dirname, '../electron/resources/icon.png')),
-    fs.readFileSync(path.join(__dirname, '../src/assets/lingxi-agent-logo.png')));
+  assert.deepEqual(
+    fs.readFileSync(path.join(frontendRoot, 'src-tauri/icons/icon.png')),
+    fs.readFileSync(path.join(frontendRoot, 'src/assets/lingxi-agent-logo.png'))
+  );
 });
 
-test('桌面窗口在 Windows 用 ICO（经 nativeImage 解码），其余平台用产品 PNG', () => {
-  const main = fs.readFileSync(path.join(__dirname, '../electron/main.cjs'), 'utf8');
-  assert.match(main,
-    /iconPath = process\.platform === 'win32'\s*\?\s*path\.join\(__dirname, 'resources\/icon\.ico'\)\s*:\s*path\.join\(__dirname, 'resources\/icon\.png'\)/);
-  assert.match(main, /const icon = nativeImage\.createFromPath\(iconPath\)/);
-  assert.match(main, /icon: icon,/);
-  assert.equal(packageConfig.build.win.icon, 'electron/resources/icon.ico');
+test('Tauri 打包配置（tauri.conf.json / Cargo.toml / NSIS hooks）与版本号一致', () => {
+  const tauriConf = JSON.parse(
+    fs.readFileSync(path.join(frontendRoot, 'src-tauri/tauri.conf.json'), 'utf8')
+  );
+  const cargoToml = fs.readFileSync(path.join(frontendRoot, 'src-tauri/Cargo.toml'), 'utf8');
+  const cargoVersionMatch = cargoToml.match(/^version\s*=\s*"([^"]+)"/m);
+
+  assert.equal(tauriConf.version, packageConfig.version);
+  assert.ok(cargoVersionMatch, 'Cargo.toml 缺少 version 字段');
+  assert.equal(cargoVersionMatch[1], packageConfig.version);
+  assert.equal(tauriConf.identifier, 'com.lingxi.lx');
+  assert.equal(tauriConf.productName, 'LX');
+  assert.ok(Array.isArray(tauriConf.bundle.icon) && tauriConf.bundle.icon.includes('icons/icon.ico'));
+  assert.equal(tauriConf.bundle.windows.nsis.installerHooks, 'nsis/hooks.nsh');
+
+  const hooks = fs.readFileSync(path.join(frontendRoot, 'src-tauri/nsis/hooks.nsh'), 'utf8');
+  assert.match(hooks, /NSIS_HOOK_PREINSTALL/);
+  assert.doesNotMatch(hooks, /\b0\s+\+\d+\b/, 'NSIS hooks 不得使用脆弱的相对偏移跳转');
 });
 
-test('Windows 真实窗口向 Shell 注册产品任务栏图标，开发版与安装版身份隔离',
-  { skip: process.platform !== 'win32' }, () => {
-    const env = { ...process.env };
-    delete env.ELECTRON_RUN_AS_NODE;
-    const result = spawnSync(require('electron'), [path.join(__dirname, 'electronTaskbar.smoke.cjs')], {
-      env, encoding: 'utf8', windowsHide: true, timeout: 30000,
-    });
-    assert.equal(result.error, undefined, result.error?.message);
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    assert.match(result.stdout, /开发版与安装版任务栏属性验证通过/);
+test('gen-latest-yml.mjs 能为 Tauri NSIS 安装包生成与 updater.rs 兼容的 latest.yml', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingxi-latest-yml-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  const fakeSrc = path.join(tmpDir, `LX_${packageConfig.version}_x64-setup.exe`);
+  const payload = Buffer.from('fake-tauri-nsis-installer-binary-payload');
+  fs.writeFileSync(fakeSrc, payload);
+
+  const outDir = path.join(tmpDir, 'release');
+  const modUrl = pathToFileURL(path.join(frontendRoot, 'scripts/gen-latest-yml.mjs')).href;
+  const { generateLatestYml } = await import(modUrl);
+
+  const res = generateLatestYml({
+    version: packageConfig.version,
+    srcExe: fakeSrc,
+    outDir,
+    releaseDate: '2026-12-19T00:00:00.000Z',
   });
 
-test('正对照：撤掉任务栏属性注册时，原生回归断言必须失败',
-  { skip: process.platform !== 'win32' }, () => {
-    const env = { ...process.env };
-    delete env.ELECTRON_RUN_AS_NODE;
-    const result = spawnSync(require('electron'), [path.join(__dirname, 'electronTaskbar.smoke.cjs'),
-      '--omit-taskbar-details'], { env, encoding: 'utf8', windowsHide: true, timeout: 30000 });
-    assert.equal(result.error, undefined, result.error?.message);
-    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
-    assert.match(result.stderr, /AssertionError/);
-    assert.match(result.stderr, /com\.lingxi\.lx\.development/);
-  });
+  const expectedSha512 = crypto.createHash('sha512').update(payload).digest('base64');
+  assert.equal(res.targetName, `LX.Setup.${packageConfig.version}.exe`);
+  assert.equal(res.sha512, expectedSha512);
+  assert.equal(res.size, payload.length);
+  assert.ok(fs.existsSync(res.targetExe));
 
-async function createProbe(t, overrides = {}) {
-  const temporaryRoot = path.resolve(os.tmpdir());
-  const projectDir = fs.mkdtempSync(path.join(temporaryRoot, 'lingxi-electron-'));
-  t.after(() => {
-    const relativePath = path.relative(temporaryRoot, projectDir);
-    assert.ok(relativePath.startsWith('lingxi-electron-') && !relativePath.includes(path.sep));
-    fs.rmSync(projectDir, { recursive: true, force: true });
-  });
-  const electronDir = path.join(projectDir, 'node_modules', 'electron');
-  fs.mkdirSync(electronDir, { recursive: true });
-  fs.writeFileSync(path.join(electronDir, 'package.json'), JSON.stringify({ version: electronVersion }));
-  const appOutDir = path.join(projectDir, 'win-unpacked');
-  const config = { ...structuredClone(packageConfig.build), ...overrides };
-  const packager = {
-    projectDir,
-    config,
-    platform: Platform.WINDOWS,
-    appInfo: { type: packageConfig.type },
-    info: { getWorkspaceRoot: async () => projectDir },
-  };
-
-  // 只替换网络与解压，分发源选择和版本解析必须执行打包器的真实实现。
-  const downloadCalls = [];
-  const originalDownload = electronGet.downloadElectronArtifactZip;
-  const originalExtract = electronGet.extractArchive;
-  t.after(() => {
-    electronGet.downloadElectronArtifactZip = originalDownload;
-    electronGet.extractArchive = originalExtract;
-  });
-  const archivePath = path.join(projectDir, 'electron.zip');
-  electronGet.downloadElectronArtifactZip = async (options) => {
-    downloadCalls.push(options);
-    return archivePath;
-  };
-  electronGet.extractArchive = async (archive, destination) => {
-    assert.equal(archive, archivePath);
-    assert.equal(destination, appOutDir);
-    fs.mkdirSync(appOutDir, { recursive: true });
-    fs.writeFileSync(path.join(appOutDir, 'LICENSE'), 'Electron license fixture');
-  };
-  const framework = await createElectronFrameworkSupport(config, packager);
-  return {
-    projectDir,
-    appOutDir,
-    downloadCalls,
-    prepare: () => framework.prepareApplicationStageDirectory({
-      packager, appOutDir, platformName: 'win32', arch: 'x64', version: electronVersion,
-    }),
-  };
-}
-
-test('干净 npm 安装没有 electron/dist 时，实际打包器按已安装版本下载 Windows x64 二进制', async (t) => {
-  const probe = await createProbe(t);
-  assert.equal(fs.existsSync(path.join(probe.projectDir, 'node_modules', 'electron', 'dist')), false);
-  await probe.prepare();
-  assert.equal(probe.downloadCalls.length, 1);
-  const options = probe.downloadCalls[0];
-  assert.equal(options.version, electronVersion);
-  assert.equal(options.platformName, 'win32');
-  assert.equal(options.arch, 'x64');
-  assert.equal(options.artifactName, 'electron');
-  assert.equal(fs.readFileSync(path.join(probe.appOutDir, 'LICENSE.electron.txt'), 'utf8'),
-    'Electron license fixture');
-});
-
-test('正对照：强制使用不存在的 electron/dist 会复现 CI 错误', async (t) => {
-  const probe = await createProbe(t, { electronDist: 'node_modules/electron/dist' });
-  await assert.rejects(probe.prepare(), /The specified electronDist does not exist/);
-  assert.equal(probe.downloadCalls.length, 0);
+  const yml = fs.readFileSync(res.ymlPath, 'utf8');
+  assert.match(yml, new RegExp(`^version: ${packageConfig.version.replaceAll('.', '\\.')}$`, 'm'));
+  assert.match(yml, new RegExp(`- url: LX\\.Setup\\.${packageConfig.version.replaceAll('.', '\\.')}\\.exe`));
+  assert.match(yml, new RegExp(`path: LX\\.Setup\\.${packageConfig.version.replaceAll('.', '\\.')}\\.exe`));
+  assert.ok(yml.includes(`sha512: ${expectedSha512}`));
 });

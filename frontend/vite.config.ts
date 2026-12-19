@@ -4,9 +4,8 @@ import {resolve} from 'node:path'
 // dev 代理前缀的唯一真源（含「按路径段锚定」的匹配规则，见文件注释里的 /activity 事故）。
 // nodenext 解析下必须写扩展名，`tsconfig.node.json` 已把本文件纳入 include。
 import {buildProxyMap} from './vite.proxy-prefixes.ts'
-// 开发端口只有一个真源（electron/backend-ports.cjs，主进程启动后端也读它）：
-// 该文件不含 node 内置依赖，否则必被打包进配置时炸掉动态 require。
-import {DEV_BACKEND_PORT} from './electron/backend-ports.cjs'
+// 开发态默认后端端口（与 `src-tauri/src/backend.rs` 的 DEV_BACKEND_PORT 保持一致）。
+const DEV_BACKEND_PORT = 8089
 
 const url = `http://localhost:${DEV_BACKEND_PORT}`
 
@@ -101,8 +100,8 @@ export default defineConfig({
   },
   server: {
     port: 5174,
-    // Electron 验证产物含独占缓存文件，监听它们会导致开发服务器退出。
-    watch: { ignored: ['**/.run/**'] },
+    // Electron 验证产物与 Tauri Rust 构建产物含独占锁定文件，监听它们会导致开发服务器退出。
+    watch: { ignored: ['**/.run/**', '**/src-tauri/**'] },
     proxy,
     /**
      * 关闭热更新：改文件不再自动热替换或整页刷新，必须手动 Ctrl+R 才能看到新代码。

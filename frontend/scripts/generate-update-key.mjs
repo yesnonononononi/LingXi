@@ -11,7 +11,7 @@
  *   node scripts/generate-update-key.mjs --dir=<path>     # 指定输出目录
  *
  * 生成后：
- *   1. 把打印出的 **公钥 PEM** 粘到 frontend/electron/updater.cjs 的
+ *   1. 把打印出的 **公钥 PEM** 粘到 frontend/src-tauri/src/updater.rs 的
  *      UPDATE_PUBLIC_KEY_PEM 常量（替换占位公钥）。
  *   2. 私钥路径配到发布环境（本地或 CI secret），供 scripts/sign-update.mjs 使用。
  *
@@ -34,7 +34,7 @@ const publicPem = publicKey.export({ type: 'spki', format: 'pem' });
 const privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' });
 
 if (toStdout) {
-  console.log('===== 公钥（粘到 updater.cjs 的 UPDATE_PUBLIC_KEY_PEM）=====');
+  console.log('===== 公钥（粘到 src-tauri/src/updater.rs 的 UPDATE_PUBLIC_KEY_PEM）=====');
   console.log(publicPem.trim());
   console.log('\n===== 私钥（保存到发布环境，不要提交）=====');
   console.log(privatePem.trim());
@@ -60,8 +60,8 @@ console.log('\n✅ 密钥对已生成');
 console.log(`   公钥  ${pubPath}`);
 console.log(`   私钥  ${privPath}  (权限 600)`);
 console.log('\n下一步：');
-console.log('  1. 把下面这段公钥粘到 frontend/electron/updater.cjs 的 UPDATE_PUBLIC_KEY_PEM，');
-console.log('     替换掉占位公钥（并同时删掉 PLACEHOLDER_PUBLIC_KEY_PEM 的赋值，使其不再生效）：\n');
+console.log('  1. 把下面这段公钥粘到 frontend/src-tauri/src/updater.rs 的 UPDATE_PUBLIC_KEY_PEM，');
+console.log('     替换掉占位公钥：\n');
 console.log(publicPem.trim());
 console.log('\n  2. 确认私钥目录已在 .gitignore 中：');
 console.log(`     echo "${path.relative(process.cwd(), privPath)}" >> .gitignore`);

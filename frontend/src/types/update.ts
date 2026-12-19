@@ -3,8 +3,8 @@ import {t} from '../i18n';
 /**
  * 自动更新的类型契约（渲染层）。
  *
- * ⚠️ 这些类型描述的是 main 进程经 IPC 下发的形态，与
- *    frontend/electron/updater.cjs 的 emit() 一一对应。改一侧必须同步另一侧 ——
+ * ⚠️ 这些类型描述的是 Tauri 宿主进程经事件下发的形态，与
+ *    frontend/src-tauri/src/updater.rs 的 emit_state() 一一对应。改一侧必须同步另一侧 ——
  *    字段名不一致的后果是 UI 静默显示空值（TS 在 IPC 边界上无法做运行期校验）。
  */
 

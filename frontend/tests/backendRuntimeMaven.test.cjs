@@ -169,6 +169,6 @@ test('发布先启动随包 JRE 与后端，再生成安装包', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '../../.github/workflows/release.yml'), 'utf8');
   const build = workflow.indexOf('run: npm run backend:runtime');
   const startup = workflow.indexOf('run: node scripts/check-backend-startup.mjs');
-  const installer = workflow.indexOf('run: npx electron-builder');
+  const installer = workflow.indexOf('npm run tauri:build');
   assert.ok(build >= 0 && startup > build && installer > startup, '实际启动闸门必须在运行产物就绪后、生成安装包前执行');
 });

@@ -1,0 +1,2164 @@
+//! 内置浏览器与 Design 画布 MCP 服务。
+//!
+//! 复用 `mcp_server::LoopbackMcpServer` 暴露 15 个浏览器自动化工具 + 3 个 Design 画布工具，
+//! 页面 DOM 脚本直接内嵌 `src-tauri/page-scripts/*.js` 保持单真源，所有页面交互与截图均走 WebView2 CDP。
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use base64::Engine as _;
+use serde_json::{json, Value};
+use tauri::AppHandle;
+use uuid::Uuid;
+
+use crate::design_mcp::DesignMcpBridge;
+use crate::mcp_server::{LoopbackMcpServer, LoopbackMcpStatus, McpToolDefinition};
+use crate::project_page::{normalize_target_url, ProjectPageManager, TabMeta};
+use crate::webview2_cdp::{self, CdpScreenshotOptions, ConsoleLogEntry, NetworkLogEntry};
+
+// 内置页面 DOM 脚本（位于 src-tauri/page-scripts/）
+const SCRIPT_COMMON: &str = include_str!("../page-scripts/common.js");
+const SCRIPT_QUERY: &str = include_str!("../page-scripts/query.js");
+const SCRIPT_CLICK: &str = include_str!("../page-scripts/click.js");
+const SCRIPT_FILL_PREPARE: &str = include_str!("../page-scripts/fill-prepare.js");
+const SCRIPT_FILL_READ: &str = include_str!("../page-scripts/fill-read.js");
+const SCRIPT_FILL_TYPE: &str = include_str!("../page-scripts/fill-type.js");
+const SCRIPT_FOCUS: &str = include_str!("../page-scripts/focus.js");
+const SCRIPT_SCROLL: &str = include_str!("../page-scripts/scroll.js");
+const SCRIPT_SUBMIT: &str = include_str!("../page-scripts/submit.js");
+const SCRIPT_WAIT_OBSERVE: &str = include_str!("../page-scripts/wait-observe.js");
+const SCRIPT_ACTIVE_ELEMENT: &str = include_str!("../page-scripts/active-element.js");
+
+const DEFAULT_INTERACTIVE_SELECTOR: &str = "a, button, input:not([type=\"hidden\"]), textarea, select, summary, [contenteditable=\"true\"], [contenteditable=\"\"], [role=\"button\"], [role=\"link\"], [role=\"tab\"], [role=\"menuitem\"], [role=\"option\"], [role=\"checkbox\"], [role=\"radio\"], [role=\"switch\"], [role=\"combobox\"], [role=\"textbox\"], [role=\"searchbox\"], [tabindex]:not([tabindex=\"-1\"])";
+const DEFAULT_CLICK_SELECTOR: &str = "button, a, summary, input[type=\"button\"], input[type=\"submit\"], input[type=\"reset\"], input[type=\"checkbox\"], input[type=\"radio\"], [role=\"button\"], [role=\"link\"], [role=\"tab\"], [role=\"menuitem\"], [role=\"option\"], [role=\"checkbox\"], [role=\"radio\"], [role=\"switch\"], [tabindex]:not([tabindex=\"-1\"])";
+
+pub struct BrowserMcpManager {
+    server: LoopbackMcpServer,
+}
+
+#[derive(Clone)]
+struct BrowserMcpContext {
+    app: AppHandle,
+    project_page: Arc<ProjectPageManager>,
+    design_mcp: Arc<DesignMcpBridge>,
+}
+
+impl BrowserMcpManager {
+    pub fn new(
+        app: AppHandle,
+        project_page: Arc<ProjectPageManager>,
+        design_mcp: Arc<DesignMcpBridge>,
+    ) -> Self {
+        let tools = Arc::new(RwLock::new(build_tool_definitions()));
+        let ctx = BrowserMcpContext {
+            app,
+            project_page,
+            design_mcp,
+        };
+        let invoke = Arc::new(move |name: String, args: Value| {
+            let ctx_clone = ctx.clone();
+            Box::pin(async move { dispatch_tool(&ctx_clone, &name, args).await })
+                as crate::mcp_server::ToolInvokeFuture
+        });
+        let server = LoopbackMcpServer::new("lingxi-browser-mcp", tools, invoke);
+        Self { server }
+    }
+
+    pub fn get_status(&self) -> LoopbackMcpStatus {
+        self.server.get_status()
+    }
+
+    pub async fn start(&self) -> Result<LoopbackMcpStatus, String> {
+        self.server.start().await
+    }
+
+    pub fn stop(&self) -> LoopbackMcpStatus {
+        self.server.stop();
+        self.server.get_status()
+    }
+}
+
+fn tool_err(code: &str, msg: impl AsRef<str>) -> String {
+    format!("[{code}] {}", msg.as_ref())
+}
+
+fn arg_str(args: &Value, key: &str) -> String {
+    args.get(key)
+        .and_then(|v| match v {
+            Value::String(s) => Some(s.trim().to_string()),
+            Value::Number(n) => Some(n.to_string()),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+fn arg_bool(args: &Value, key: &str, default: bool) -> bool {
+    args.get(key).and_then(Value::as_bool).unwrap_or(default)
+}
+
+fn arg_i64(args: &Value, key: &str, default: i64, min: i64, max: i64) -> i64 {
+    args.get(key)
+        .and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f.round() as i64)))
+        .map(|n| n.clamp(min, max))
+        .unwrap_or(default)
+}
+
+fn build_page_script(body: &str, args: &Value) -> String {
+    let serialized = serde_json::to_string(args)
+        .unwrap_or_else(|_| "{}".to_string())
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029");
+    format!("(async function (args) {{\n{SCRIPT_COMMON}\n{body}\n}})({serialized})")
+}
+
+async fn run_page_script(
+    wv: &tauri::Webview,
+    body: &str,
+    args: &Value,
+    timeout_ms: u64,
+) -> Result<Value, String> {
+    let expr = build_page_script(body, args);
+    webview2_cdp::eval_js(wv, &expr, timeout_ms).await
+}
+
+async fn capture_snapshot(
+    wv: &tauri::Webview,
+    limit: i64,
+    changed_only: bool,
+) -> Option<Value> {
+    let args = json!({
+        "customSelector": "",
+        "maxItems": limit,
+        "defaultSelector": DEFAULT_INTERACTIVE_SELECTOR,
+        "includeDetails": false,
+        "changedOnly": changed_only,
+    });
+    match run_page_script(wv, SCRIPT_QUERY, &args, 2000).await {
+        Ok(val) if val.get("elements").and_then(Value::as_array).is_some() => Some(val),
+        _ => None,
+    }
+}
+
+fn count_errors_baseline(meta: &TabMeta) -> (usize, usize) {
+    let c = meta
+        .console_logs
+        .lock()
+        .map(|g| g.len())
+        .unwrap_or(0);
+    let n = meta
+        .network_logs
+        .lock()
+        .map(|g| g.len())
+        .unwrap_or(0);
+    (c, n)
+}
+
+fn collect_new_errors(meta: &TabMeta, baseline: (usize, usize)) -> Option<Value> {
+    let console_errs: Vec<Value> = meta
+        .console_logs
+        .lock()
+        .map(|g| {
+            g.iter()
+                .skip(baseline.0)
+                .filter(|e| e.level == "error")
+                .take(5)
+                .map(|e| json!({ "message": e.message, "sourceId": e.source_id, "line": e.line }))
+                .collect()
+        })
+        .unwrap_or_default();
+    let network_errs: Vec<Value> = meta
+        .network_logs
+        .lock()
+        .map(|g| {
+            g.iter()
+                .skip(baseline.1)
+                .filter(|e| !e.ok || e.status_code >= 400 || !e.error.is_empty())
+                .take(5)
+                .map(|e| {
+                    json!({
+                        "id": e.id,
+                        "method": e.method,
+                        "url": e.url,
+                        "statusCode": e.status_code,
+                        "error": e.error,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if console_errs.is_empty() && network_errs.is_empty() {
+        None
+    } else {
+        Some(json!({
+            "console": console_errs,
+            "network": network_errs,
+        }))
+    }
+}
+
+fn dispatch_tool<'a>(
+    ctx: &'a BrowserMcpContext,
+    name: &'a str,
+    args: Value,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send + 'a>> {
+    Box::pin(async move {
+        match name {
+            "browser_navigate" => tool_navigate(ctx, &args).await,
+            "browser_click" => tool_click(ctx, &args).await,
+            "browser_fill" => tool_fill(ctx, &args).await,
+            "browser_query" => tool_query(ctx, &args).await,
+            "browser_screenshot" => tool_screenshot(ctx, &args).await,
+            "browser_tabs" => tool_tabs(ctx, &args).await,
+            "browser_wait" => tool_wait(ctx, &args).await,
+            "browser_scroll" => tool_scroll(ctx, &args).await,
+            "browser_console" => tool_console(ctx, &args).await,
+            "browser_network" => tool_network(ctx, &args).await,
+            "browser_network_detail" => tool_network_detail(ctx, &args).await,
+            "browser_evaluate" => tool_evaluate(ctx, &args).await,
+            "browser_press_key" => tool_press_key(ctx, &args).await,
+            "browser_type" => tool_type(ctx, &args).await,
+            "browser_batch" => tool_batch(ctx, &args).await,
+            "design_get_state" => tool_design_get_state(ctx).await,
+            "design_capture" => tool_design_capture(ctx, &args).await,
+            "design_resolve_comment" => tool_design_resolve_comment(ctx, &args).await,
+            _ => Err(tool_err("INVALID_ARGUMENT", format!("未知 MCP 工具：{name}"))),
+        }
+    })
+}
+
+async fn with_agent_tab<F, Fut>(
+    ctx: &BrowserMcpContext,
+    tab_id: &str,
+    f: F,
+) -> Result<Value, String>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<Value, String>>,
+{
+    ctx.project_page
+        .begin_agent_control(&ctx.app, tab_id)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let res = f().await;
+    ctx.project_page.end_agent_control(&ctx.app, tab_id);
+    res
+}
+
+// =============================================================================
+// 浏览器工具实现
+// =============================================================================
+
+async fn tool_tabs(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let session_id = arg_str(args, "sessionId");
+    let action = arg_str(args, "action").to_lowercase();
+    let action = if action.is_empty() { "list" } else { action.as_str() };
+
+    match action {
+        "list" => {
+            let snap = ctx.project_page.list_tabs_for_session(&session_id);
+            Ok(serde_json::to_value(snap).unwrap_or(Value::Null))
+        }
+        "activate" => {
+            let tab_id = arg_str(args, "tabId");
+            if tab_id.is_empty() {
+                return Err(tool_err("INVALID_ARGUMENT", "action=activate 时必须提供 tabId"));
+            }
+            let snap = ctx
+                .project_page
+                .activate_tab_for_session(&ctx.app, &tab_id, &session_id)
+                .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+            Ok(serde_json::to_value(snap).unwrap_or(Value::Null))
+        }
+        "close" => {
+            let tab_id = arg_str(args, "tabId");
+            if tab_id.is_empty() {
+                return Err(tool_err("INVALID_ARGUMENT", "action=close 时必须提供 tabId"));
+            }
+            let snap = ctx
+                .project_page
+                .close_tab_for_session(&ctx.app, &tab_id, &session_id)
+                .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+            Ok(serde_json::to_value(snap).unwrap_or(Value::Null))
+        }
+        _ => Err(tool_err("INVALID_ARGUMENT", format!("不支持的 action：{action}"))),
+    }
+}
+
+async fn tool_navigate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let session_id = arg_str(args, "sessionId");
+    let action = arg_str(args, "action").to_lowercase();
+    let action = if action.is_empty() { "goto" } else { action.as_str() };
+    let tab_id_arg = arg_str(args, "tabId");
+    let wait_until_load = arg_bool(args, "waitUntilLoad", true);
+    let wait_timeout_ms = arg_i64(args, "waitTimeoutMs", 15000, 1, 30000) as u64;
+    let return_snapshot = arg_bool(args, "returnSnapshot", wait_until_load);
+
+    if action != "goto" {
+        let meta = ctx
+            .project_page
+            .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+        let baseline = count_errors_baseline(&meta);
+        return with_agent_tab(ctx, &meta.id, || async {
+            ctx.project_page
+                .navigate_history_for_automation(&ctx.app, &meta.id, action)
+                .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+            let load_state = if wait_until_load {
+                tokio::time::sleep(Duration::from_millis(120)).await;
+                ctx.project_page
+                    .wait_for_tab_load(&meta.id, wait_timeout_ms)
+                    .await
+            } else {
+                "loading".to_string()
+            };
+            let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
+            let snap = if return_snapshot && load_state != "failed" {
+                if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &latest.id) {
+                    capture_snapshot(&wv, 40, false).await
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            let mut out = json!({
+                "ok": load_state != "failed",
+                "action": action,
+                "tabId": latest.id,
+                "url": latest.url,
+                "title": latest.title,
+                "loadState": load_state,
+            });
+            if let Some(s) = snap {
+                out["snapshot"] = s;
+            }
+            if let Some(errs) = collect_new_errors(&latest, baseline) {
+                out["newErrors"] = errs;
+            }
+            Ok(out)
+        })
+        .await;
+    }
+
+    let raw_url = arg_str(args, "url");
+    if raw_url.is_empty() {
+        return Err(tool_err("INVALID_ARGUMENT", "action=goto 时必须提供 url"));
+    }
+    let normalized = normalize_target_url(&raw_url)
+        .map_err(|e| tool_err("INVALID_ARGUMENT", e))?;
+    let new_tab = arg_bool(args, "newTab", false);
+
+    let meta = if !tab_id_arg.is_empty() {
+        ctx.project_page
+            .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+    } else if new_tab {
+        ctx.project_page.create_automation_tab(&ctx.app, &session_id)
+    } else {
+        ctx.project_page
+            .resolve_open_target_for_automation(&ctx.app, &normalized, &session_id)
+    }
+    .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+    let baseline = count_errors_baseline(&meta);
+    with_agent_tab(ctx, &meta.id, || async {
+        ctx.project_page.push_agent_cursor(
+            &ctx.app,
+            &meta.id,
+            None,
+            None,
+            "navigate",
+            "打开页面",
+            false,
+        );
+        ctx.project_page
+            .navigate_tab_for_automation(&ctx.app, &meta.id, &normalized)
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+        let load_state = if wait_until_load {
+            ctx.project_page
+                .wait_for_tab_load(&meta.id, wait_timeout_ms)
+                .await
+        } else {
+            "loading".to_string()
+        };
+        let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
+        let snap = if return_snapshot && load_state != "failed" {
+            if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &latest.id) {
+                capture_snapshot(&wv, 40, false).await
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let mut out = json!({
+            "ok": load_state != "failed",
+            "action": "goto",
+            "tabId": latest.id,
+            "url": latest.url,
+            "title": latest.title,
+            "loadState": load_state,
+        });
+        if let Some(s) = snap {
+            out["snapshot"] = s;
+        }
+        if let Some(errs) = collect_new_errors(&latest, baseline) {
+            out["newErrors"] = errs;
+        }
+        Ok(out)
+    })
+    .await
+}
+
+async fn tool_query(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let session_id = arg_str(args, "sessionId");
+    let tab_id_arg = arg_str(args, "tabId");
+    let meta = ctx
+        .project_page
+        .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+    with_agent_tab(ctx, &meta.id, || async {
+        let (wv, _) = ctx
+            .project_page
+            .get_tab_webview(&ctx.app, &meta.id)
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+        let script_args = json!({
+            "customSelector": arg_str(args, "selector"),
+            "maxItems": arg_i64(args, "limit", 60, 1, 100),
+            "defaultSelector": DEFAULT_INTERACTIVE_SELECTOR,
+            "includeDetails": arg_bool(args, "includeDetails", false),
+        });
+        let mut res = run_page_script(&wv, SCRIPT_QUERY, &script_args, 10000)
+            .await
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+        if let Some(obj) = res.as_object_mut() {
+            obj.insert("tabId".to_string(), json!(meta.id));
+        }
+        Ok(res)
+    })
+    .await
+}
+
+async fn dispatch_mouse_cdp(
+    wv: &tauri::Webview,
+    x: i64,
+    y: i64,
+    button: &str,
+    click_count: i64,
+    hover_only: bool,
+    drag_to: Option<(i64, i64)>,
+) -> Result<Value, String> {
+    webview2_cdp::call_cdp(
+        wv,
+        "Input.dispatchMouseEvent",
+        json!({ "type": "mouseMoved", "x": x, "y": y, "button": "none" }),
+        5000,
+    )
+    .await?;
+    if !hover_only {
+        if let Some((ex, ey)) = drag_to {
+            webview2_cdp::call_cdp(
+                wv,
+                "Input.dispatchMouseEvent",
+                json!({ "type": "mousePressed", "x": x, "y": y, "button": button, "clickCount": 1 }),
+                5000,
+            )
+            .await?;
+            webview2_cdp::call_cdp(
+                wv,
+                "Input.dispatchMouseEvent",
+                json!({ "type": "mouseMoved", "x": ex, "y": ey, "button": button }),
+                5000,
+            )
+            .await?;
+            webview2_cdp::call_cdp(
+                wv,
+                "Input.dispatchMouseEvent",
+                json!({ "type": "mouseReleased", "x": ex, "y": ey, "button": button, "clickCount": 1 }),
+                5000,
+            )
+            .await?;
+        } else {
+            for i in 1..=click_count.clamp(1, 3) {
+                webview2_cdp::call_cdp(
+                    wv,
+                    "Input.dispatchMouseEvent",
+                    json!({ "type": "mousePressed", "x": x, "y": y, "button": button, "clickCount": i }),
+                    5000,
+                )
+                .await?;
+                webview2_cdp::call_cdp(
+                    wv,
+                    "Input.dispatchMouseEvent",
+                    json!({ "type": "mouseReleased", "x": x, "y": y, "button": button, "clickCount": i }),
+                    5000,
+                )
+                .await?;
+            }
+        }
+    }
+    Ok(json!({
+        "ok": true,
+        "channel": "cdp",
+        "x": x,
+        "y": y,
+        "button": button,
+        "clickCount": click_count,
+        "hoverOnly": hover_only,
+        "dragged": drag_to.is_some(),
+    }))
+}
+
+async fn tool_click(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let raw_ref = arg_str(args, "ref");
+    let raw_selector = arg_str(args, "selector");
+    let raw_text = arg_str(args, "text");
+    let has_coords = args.get("x").and_then(Value::as_f64).is_some()
+        && args.get("y").and_then(Value::as_f64).is_some();
+    if raw_ref.is_empty() && raw_selector.is_empty() && raw_text.is_empty() && !has_coords {
+        return Err(tool_err(
+            "INVALID_ARGUMENT",
+            "ref、selector、text 与坐标 (x, y) 不能同时为空",
+        ));
+    }
+
+    let hover_only = arg_bool(args, "hoverOnly", false);
+    let wait_nav = arg_bool(args, "waitForNavigation", true);
+    let return_snapshot = arg_bool(args, "returnSnapshot", true);
+    let button = match arg_str(args, "button").to_lowercase().as_str() {
+        "right" => "right",
+        "middle" => "middle",
+        _ => "left",
+    };
+    let click_count = arg_i64(args, "clickCount", 1, 1, 3);
+    let drag_to = args.get("dragTo").and_then(|d| {
+        let dx = d.get("x").and_then(Value::as_f64)?;
+        let dy = d.get("y").and_then(Value::as_f64)?;
+        Some((dx.round().max(0.0) as i64, dy.round().max(0.0) as i64))
+    });
+
+    let session_id = arg_str(args, "sessionId");
+    let tab_id_arg = arg_str(args, "tabId");
+    let meta = ctx
+        .project_page
+        .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let baseline = count_errors_baseline(&meta);
+    let prev_url = meta.url.clone();
+
+    with_agent_tab(ctx, &meta.id, || async {
+        let (wv, _) = ctx
+            .project_page
+            .get_tab_webview(&ctx.app, &meta.id)
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+        let mut res = if has_coords && raw_ref.is_empty() && raw_selector.is_empty() && raw_text.is_empty() {
+            let x = args["x"].as_f64().unwrap_or(0.0).round().max(0.0) as i64;
+            let y = args["y"].as_f64().unwrap_or(0.0).round().max(0.0) as i64;
+            let action_label = if hover_only {
+                "悬停"
+            } else if drag_to.is_some() {
+                "拖拽"
+            } else {
+                "点击"
+            };
+            ctx.project_page.push_agent_cursor(
+                &ctx.app,
+                &meta.id,
+                Some(x as f64),
+                Some(y as f64),
+                "click",
+                action_label,
+                !hover_only,
+            );
+            let mut m = dispatch_mouse_cdp(&wv, x, y, button, click_count, hover_only, drag_to).await?;
+            if let Some((ex, ey)) = drag_to {
+                ctx.project_page.push_agent_cursor(
+                    &ctx.app,
+                    &meta.id,
+                    Some(ex as f64),
+                    Some(ey as f64),
+                    "click",
+                    "拖拽完成",
+                    false,
+                );
+            }
+            if let Ok(active_el) = run_page_script(&wv, SCRIPT_ACTIVE_ELEMENT, &json!({}), 500).await {
+                if !active_el.is_null() {
+                    m["activeElement"] = active_el;
+                }
+            }
+            if let Some((pw, ph)) = ctx.project_page.get_panel_viewport() {
+                m["panelViewport"] = json!({ "width": pw, "height": ph });
+            }
+            m
+        } else {
+            let script_args = json!({
+                "rawRef": raw_ref,
+                "rawSelector": raw_selector,
+                "rawText": raw_text,
+                "targetIndex": arg_i64(args, "index", 0, 0, 10000),
+                "defaultClickSelector": DEFAULT_CLICK_SELECTOR,
+                "hoverOnly": hover_only,
+            });
+            let mut click_res = run_page_script(&wv, SCRIPT_CLICK, &script_args, 8000)
+                .await
+                .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+            if !click_res.get("ok").and_then(Value::as_bool).unwrap_or(false) {
+                let code = if click_res
+                    .get("staleRef")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+                {
+                    "REF_STALE"
+                } else {
+                    "TARGET_NOT_FOUND"
+                };
+                let msg = click_res
+                    .get("error")
+                    .and_then(Value::as_str)
+                    .unwrap_or("点击元素失败");
+                return Err(tool_err(code, msg));
+            }
+            // 统一通过 CDP 派发真实鼠标事件（isTrusted: true），不再依赖 DOM 合成点击
+            let (Some(x), Some(y)) = (
+                click_res.get("centerX").and_then(Value::as_f64),
+                click_res.get("centerY").and_then(Value::as_f64),
+            ) else {
+                return Err(tool_err("TARGET_NOT_FOUND", "未能获取目标元素的点击坐标"));
+            };
+            let target_hint = click_res
+                .get("text")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .or_else(|| click_res.get("tag").and_then(Value::as_str))
+                .unwrap_or("");
+            let prefix = if hover_only {
+                "悬停"
+            } else if drag_to.is_some() {
+                "拖拽"
+            } else {
+                "点击"
+            };
+            let hud_label = if target_hint.is_empty() {
+                prefix.to_string()
+            } else {
+                let short: String = target_hint.chars().take(16).collect();
+                format!("{prefix} · {short}")
+            };
+            ctx.project_page.push_agent_cursor(
+                &ctx.app,
+                &meta.id,
+                Some(x),
+                Some(y),
+                "click",
+                &hud_label,
+                !hover_only,
+            );
+            dispatch_mouse_cdp(
+                &wv,
+                x.round().max(0.0) as i64,
+                y.round().max(0.0) as i64,
+                button,
+                click_count,
+                hover_only,
+                drag_to,
+            )
+            .await
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+            if let Some((ex, ey)) = drag_to {
+                ctx.project_page.push_agent_cursor(
+                    &ctx.app,
+                    &meta.id,
+                    Some(ex as f64),
+                    Some(ey as f64),
+                    "click",
+                    "拖拽完成",
+                    false,
+                );
+            }
+            if let Some(obj) = click_res.as_object_mut() {
+                obj.insert("channel".to_string(), json!("cdp"));
+                obj.insert("button".to_string(), json!(button));
+                obj.insert("clickCount".to_string(), json!(click_count));
+                obj.insert("dragged".to_string(), json!(drag_to.is_some()));
+            }
+            click_res
+        };
+
+        if wait_nav && !hover_only {
+            tokio::time::sleep(Duration::from_millis(160)).await;
+            let cur = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
+            if cur.is_loading || cur.url != prev_url {
+                let _ = ctx.project_page.wait_for_tab_load(&meta.id, 5000).await;
+            }
+        }
+
+        let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
+        if let Some(obj) = res.as_object_mut() {
+            obj.insert("tabId".to_string(), json!(latest.id));
+            obj.insert("url".to_string(), json!(latest.url));
+            obj.insert("title".to_string(), json!(latest.title));
+            obj.insert("loadState".to_string(), json!(latest.load_state));
+            obj.insert("navigated".to_string(), json!(latest.url != prev_url));
+            if return_snapshot {
+                if let Some(snap) = capture_snapshot(&wv, 40, true).await {
+                    obj.insert("snapshot".to_string(), snap);
+                }
+            }
+            if let Some(errs) = collect_new_errors(&latest, baseline) {
+                obj.insert("newErrors".to_string(), errs);
+            }
+        }
+        Ok(res)
+    })
+    .await
+}
+
+async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let raw_ref = arg_str(args, "ref");
+    let selector = arg_str(args, "selector");
+    if raw_ref.is_empty() && selector.is_empty() {
+        return Err(tool_err("INVALID_ARGUMENT", "ref 与 selector 不能同时为空"));
+    }
+    let text_value = match args.get("value") {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Null) | None => String::new(),
+        Some(other) => other.to_string(),
+    };
+    let clear = arg_bool(args, "clear", true);
+    let submit = arg_bool(args, "submit", false);
+    let return_snapshot = arg_bool(args, "returnSnapshot", true);
+    let index = arg_i64(args, "index", 0, 0, 10000);
+
+    let target = json!({
+        "rawRef": raw_ref,
+        "selector": selector,
+        "index": index,
+        "textValue": text_value,
+        "clear": clear,
+        "submit": submit,
+    });
+
+    let session_id = arg_str(args, "sessionId");
+    let tab_id_arg = arg_str(args, "tabId");
+    let meta = ctx
+        .project_page
+        .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let baseline = count_errors_baseline(&meta);
+
+    with_agent_tab(ctx, &meta.id, || async {
+        let (wv, _) = ctx
+            .project_page
+            .get_tab_webview(&ctx.app, &meta.id)
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+        let prepared = run_page_script(&wv, SCRIPT_FILL_PREPARE, &target, 8000)
+            .await
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+        if !prepared.get("ok").and_then(Value::as_bool).unwrap_or(false) {
+            let code = if prepared
+                .get("staleRef")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                "REF_STALE"
+            } else {
+                "TARGET_NOT_FOUND"
+            };
+            let msg = prepared
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("填充元素失败");
+            return Err(tool_err(code, msg));
+        }
+
+        let fill_x = prepared.get("centerX").and_then(Value::as_f64);
+        let fill_y = prepared.get("centerY").and_then(Value::as_f64);
+        ctx.project_page.push_agent_cursor(
+            &ctx.app,
+            &meta.id,
+            fill_x,
+            fill_y,
+            "fill",
+            if submit { "填入并提交" } else { "填入内容" },
+            false,
+        );
+
+        let mut res = if prepared
+            .get("handled")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
+            prepared
+        } else {
+            // 优先使用 CDP Input.insertText（对 React/Vue 受控组件与非可见视图均有效）
+            if clear && text_value.is_empty() {
+                if !prepared
+                    .get("isEmptyBefore")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+                {
+                    let _ = dispatch_key_cdp(&wv, "Backspace", &[]).await;
+                }
+            } else if !text_value.is_empty() {
+                let _ = webview2_cdp::call_cdp(
+                    &wv,
+                    "Input.insertText",
+                    json!({ "text": text_value }),
+                    5000,
+                )
+                .await;
+            }
+            let read = run_page_script(&wv, SCRIPT_FILL_READ, &target, 5000)
+                .await
+                .unwrap_or(Value::Null);
+            let actual_len = read
+                .get("valueLength")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as usize;
+            if !text_value.is_empty() && actual_len == 0 {
+                // 回退到页面脚本直接填值
+                run_page_script(&wv, SCRIPT_FILL_TYPE, &target, 5000)
+                    .await
+                    .unwrap_or(read)
+            } else {
+                read
+            }
+        };
+
+        if submit {
+            let _ = dispatch_key_cdp(&wv, "Enter", &[]).await;
+            let _ = run_page_script(&wv, SCRIPT_SUBMIT, &target, 5000).await;
+            tokio::time::sleep(Duration::from_millis(160)).await;
+            let cur = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
+            if cur.is_loading {
+                let _ = ctx.project_page.wait_for_tab_load(&meta.id, 5000).await;
+            }
+        }
+
+        let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
+        if let Some(obj) = res.as_object_mut() {
+            obj.insert("ok".to_string(), json!(true));
+            obj.insert("tabId".to_string(), json!(latest.id));
+            obj.insert("url".to_string(), json!(latest.url));
+            obj.insert("title".to_string(), json!(latest.title));
+            if return_snapshot {
+                if let Some(snap) = capture_snapshot(&wv, 40, true).await {
+                    obj.insert("snapshot".to_string(), snap);
+                }
+            }
+            if submit {
+                if let Some(errs) = collect_new_errors(&latest, baseline) {
+                    obj.insert("newErrors".to_string(), errs);
+                }
+            }
+        }
+        Ok(res)
+    })
+    .await
+}
+
+async fn tool_screenshot(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let session_id = arg_str(args, "sessionId");
+    let tab_id_arg = arg_str(args, "tabId");
+    let meta = ctx
+        .project_page
+        .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+    let save_path = arg_str(args, "savePath");
+    let raw_fmt = arg_str(args, "format").to_lowercase();
+    let format = if !raw_fmt.is_empty() {
+        match raw_fmt.as_str() {
+            "png" => "png",
+            "webp" => "webp",
+            _ => "jpeg",
+        }
+    } else if save_path.to_lowercase().ends_with(".png") {
+        "png"
+    } else if save_path.to_lowercase().ends_with(".webp") {
+        "webp"
+    } else {
+        "jpeg"
+    }
+    .to_string();
+
+    let quality = arg_i64(args, "quality", 80, 1, 100) as u8;
+    let max_width = arg_i64(args, "maxWidth", 1280, 1, 4096) as u32;
+    let viewport_width = arg_i64(args, "viewportWidth", 1280, 0, 4096) as u32;
+    let viewport_height = arg_i64(args, "viewportHeight", 800, 1, 4096) as u32;
+    let full_page = arg_bool(args, "fullPage", false);
+
+    with_agent_tab(ctx, &meta.id, || async {
+        let (wv, latest) = ctx
+            .project_page
+            .get_tab_webview(&ctx.app, &meta.id)
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+        ctx.project_page
+            .set_agent_hud_screenshot_hidden(&wv, true)
+            .await;
+        let shot_res = webview2_cdp::capture_screenshot(
+            &wv,
+            CdpScreenshotOptions {
+                viewport_width,
+                viewport_height,
+                max_width,
+                full_page,
+                format: format.clone(),
+                quality,
+            },
+        )
+        .await;
+        ctx.project_page
+            .set_agent_hud_screenshot_hidden(&wv, false)
+            .await;
+        let shot = shot_res.map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+        let saved_path = save_screenshot_file(&shot.bytes, &save_path, &shot.format)?;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&shot.bytes);
+        let mut out = json!({
+            "images": [{ "data": b64, "mimeType": shot.mime_type }],
+            "tabId": latest.id,
+            "url": latest.url,
+            "title": latest.title,
+            "width": shot.width,
+            "height": shot.height,
+            "format": shot.format,
+            "filePath": saved_path,
+        });
+        if let Some((pw, ph)) = ctx.project_page.get_panel_viewport() {
+            out["panelViewport"] = json!({ "width": pw, "height": ph });
+        }
+        Ok(out)
+    })
+    .await
+}
+
+fn save_screenshot_file(bytes: &[u8], save_path: &str, format: &str) -> Result<String, String> {
+    let target = if !save_path.trim().is_empty() {
+        let p = Path::new(save_path.trim());
+        if !p.is_absolute() {
+            return Err(tool_err("INVALID_ARGUMENT", "savePath 必须是绝对路径"));
+        }
+        if let Some(parent) = p.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| tool_err("INVALID_ARGUMENT", format!("创建截图目录失败：{e}")))?;
+        }
+        p.to_path_buf()
+    } else {
+        let ext = match format {
+            "jpeg" => "jpg",
+            "webp" => "webp",
+            _ => "png",
+        };
+        let dir = std::env::var("PUBLIC")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .map(|p| PathBuf::from(p).join("lingxi-browser-mcp"))
+            .unwrap_or_else(|| std::env::temp_dir().join("lingxi-browser-mcp"));
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", format!("创建临时截图目录失败：{e}")))?;
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let short = &Uuid::new_v4().to_string()[..8];
+        dir.join(format!("shot-{ts}-{short}.{ext}"))
+    };
+    std::fs::write(&target, bytes)
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", format!("写入截图文件失败：{e}")))?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+async fn tool_wait(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let raw_selector = arg_str(args, "selector");
+    let raw_text = arg_str(args, "text");
+    let fixed_ms = arg_i64(args, "ms", 0, 1, 15000) as u64;
+    let max_wait = arg_i64(args, "timeoutMs", 10000, 1, 15000) as u64;
+
+    let session_id = arg_str(args, "sessionId");
+    let tab_id_arg = arg_str(args, "tabId");
+    let meta = ctx
+        .project_page
+        .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+    with_agent_tab(ctx, &meta.id, || async {
+        if raw_selector.is_empty() && raw_text.is_empty() {
+            let delay = if fixed_ms > 0 { fixed_ms } else { 1000 };
+            tokio::time::sleep(Duration::from_millis(delay)).await;
+            let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
+            return Ok(json!({
+                "ok": true,
+                "waitedMs": delay,
+                "tabId": latest.id,
+                "url": latest.url,
+                "title": latest.title,
+            }));
+        }
+
+        let (wv, _) = ctx
+            .project_page
+            .get_tab_webview(&ctx.app, &meta.id)
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+        let started = tokio::time::Instant::now();
+        let deadline = started + Duration::from_millis(max_wait);
+        while tokio::time::Instant::now() < deadline {
+            let remaining = deadline
+                .saturating_duration_since(tokio::time::Instant::now())
+                .as_millis()
+                .max(1) as u64;
+            let script_args = json!({
+                "rawSelector": raw_selector,
+                "rawText": raw_text,
+                "timeoutMs": remaining,
+            });
+            match run_page_script(&wv, SCRIPT_WAIT_OBSERVE, &script_args, remaining + 1500).await {
+                Ok(status) => {
+                    if let Some(err) = status.get("error").and_then(Value::as_str) {
+                        return Err(tool_err("INVALID_ARGUMENT", err));
+                    }
+                    if status.get("matched").and_then(Value::as_bool).unwrap_or(false) {
+                        let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
+                        return Ok(json!({
+                            "ok": true,
+                            "matched": true,
+                            "waitedMs": started.elapsed().as_millis() as u64,
+                            "tabId": latest.id,
+                            "url": latest.url,
+                            "title": latest.title,
+                        }));
+                    }
+                }
+                Err(_) => {
+                    tokio::time::sleep(Duration::from_millis(120)).await;
+                }
+            }
+        }
+        Err(tool_err(
+            "WAIT_TIMEOUT",
+            format!("等待目标超时（{max_wait}ms）"),
+        ))
+    })
+    .await
+}
+
+async fn tool_scroll(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let session_id = arg_str(args, "sessionId");
+    let tab_id_arg = arg_str(args, "tabId");
+    let meta = ctx
+        .project_page
+        .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let direction = match arg_str(args, "direction").to_lowercase().as_str() {
+        "up" => "up",
+        "top" => "top",
+        "bottom" => "bottom",
+        _ => "down",
+    };
+    let px = arg_i64(args, "amount", 0, 1, 100000);
+    let selector = arg_str(args, "selector");
+    let return_snapshot = arg_bool(args, "returnSnapshot", true);
+
+    with_agent_tab(ctx, &meta.id, || async {
+        let (wv, _) = ctx
+            .project_page
+            .get_tab_webview(&ctx.app, &meta.id)
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+        let scroll_label = match direction {
+            "up" => "向上滚动",
+            "top" => "滚回顶部",
+            "bottom" => "滚到底部",
+            _ => "向下滚动",
+        };
+        ctx.project_page.push_agent_cursor(
+            &ctx.app,
+            &meta.id,
+            None,
+            None,
+            "scroll",
+            scroll_label,
+            false,
+        );
+        let mut res = run_page_script(
+            &wv,
+            SCRIPT_SCROLL,
+            &json!({ "direction": direction, "px": px, "selector": selector }),
+            5000,
+        )
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+        if !res.get("ok").and_then(Value::as_bool).unwrap_or(false) {
+            let msg = res
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("滚动页面失败");
+            return Err(tool_err("TARGET_NOT_FOUND", msg));
+        }
+        if let Some(obj) = res.as_object_mut() {
+            obj.insert("tabId".to_string(), json!(meta.id));
+            if return_snapshot {
+                if let Some(snap) = capture_snapshot(&wv, 40, true).await {
+                    obj.insert("snapshot".to_string(), snap);
+                }
+            }
+        }
+        Ok(res)
+    })
+    .await
+}
+
+async fn tool_console(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let session_id = arg_str(args, "sessionId");
+    let tab_id_arg = arg_str(args, "tabId");
+    let meta = ctx
+        .project_page
+        .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+    let limit = arg_i64(args, "limit", 50, 1, 200) as usize;
+    let raw_level = arg_str(args, "level").to_lowercase();
+    let filter_level = if raw_level.is_empty() || raw_level == "all" {
+        String::new()
+    } else {
+        webview2_cdp::normalize_console_level(&raw_level)
+    };
+    let clear = arg_bool(args, "clear", false);
+
+    let (total_count, entries): (usize, Vec<ConsoleLogEntry>) = {
+        let Ok(mut guard) = meta.console_logs.lock() else {
+            return Err(tool_err("TAB_UNAVAILABLE", "日志锁异常"));
+        };
+        let filtered: Vec<ConsoleLogEntry> = guard
+            .iter()
+            .filter(|e| filter_level.is_empty() || e.level == filter_level)
+            .cloned()
+            .collect();
+        let total = filtered.len();
+        let start = total.saturating_sub(limit);
+        let slice = filtered[start..].to_vec();
+        if clear {
+            guard.clear();
+        }
+        (total, slice)
+    };
+
+    Ok(json!({
+        "tabId": meta.id,
+        "url": meta.url,
+        "title": meta.title,
+        "totalCount": total_count,
+        "entries": entries,
+        "truncated": total_count > entries.len(),
+    }))
+}
+
+async fn tool_network(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let session_id = arg_str(args, "sessionId");
+    let tab_id_arg = arg_str(args, "tabId");
+    let meta = ctx
+        .project_page
+        .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+    let only_errors = arg_bool(args, "onlyErrors", false);
+    let needle = arg_str(args, "urlContains").to_lowercase();
+    let limit = arg_i64(args, "limit", 50, 1, 200) as usize;
+    let include_headers = arg_bool(args, "includeHeaders", true);
+    let preview_len = arg_i64(args, "bodyPreviewLength", 300, 0, 32000) as usize;
+    let clear = arg_bool(args, "clear", false);
+
+    let (total_count, mut selected): (usize, Vec<NetworkLogEntry>) = {
+        let Ok(mut guard) = meta.network_logs.lock() else {
+            return Err(tool_err("TAB_UNAVAILABLE", "网络日志锁异常"));
+        };
+        let filtered: Vec<NetworkLogEntry> = guard
+            .iter()
+            .filter(|e| {
+                if only_errors && e.ok && e.status_code < 400 && e.error.is_empty() {
+                    return false;
+                }
+                if !needle.is_empty() && !e.url.to_lowercase().contains(&needle) {
+                    return false;
+                }
+                true
+            })
+            .cloned()
+            .collect();
+        let total = filtered.len();
+        let start = total.saturating_sub(limit);
+        let slice = filtered[start..].to_vec();
+        if clear {
+            guard.clear();
+        }
+        (total, slice)
+    };
+
+    if preview_len > 0 {
+        if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &meta.id) {
+            for entry in &mut selected {
+                if !entry.body_captured && !entry.cdp_request_id.is_empty() {
+                    if let Ok((body, is_b64)) =
+                        webview2_cdp::get_network_response_body(&wv, &entry.cdp_request_id).await
+                    {
+                        if !is_b64 {
+                            entry.body_length = body.len();
+                            entry.response_body = body;
+                            entry.body_captured = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let entries: Vec<Value> = selected
+        .into_iter()
+        .map(|e| {
+            let mut obj = json!({
+                "id": e.id,
+                "method": e.method,
+                "url": e.url,
+                "resourceType": e.resource_type,
+                "statusCode": e.status_code,
+                "ok": e.ok,
+                "durationMs": e.duration_ms,
+                "error": e.error,
+                "timestamp": e.timestamp,
+                "contentType": e.content_type,
+                "bodyCaptured": e.body_captured,
+                "bodyLength": e.body_length,
+            });
+            if include_headers {
+                obj["requestHeaders"] = e.request_headers;
+                obj["responseHeaders"] = e.response_headers;
+            }
+            if preview_len > 0 && !e.response_body.is_empty() {
+                let preview: String = e.response_body.chars().take(preview_len).collect();
+                obj["bodyPreview"] = json!(preview);
+            }
+            obj
+        })
+        .collect();
+
+    Ok(json!({
+        "tabId": meta.id,
+        "url": meta.url,
+        "title": meta.title,
+        "cdpNetworkEnabled": true,
+        "totalCount": total_count,
+        "entries": entries,
+        "truncated": total_count > entries.len(),
+    }))
+}
+
+async fn tool_network_detail(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let request_id = arg_str(args, "requestId");
+    if request_id.is_empty() {
+        return Err(tool_err(
+            "INVALID_ARGUMENT",
+            "requestId 不能为空，请先用 browser_network 取 id",
+        ));
+    }
+    let session_id = arg_str(args, "sessionId");
+    let tab_id_arg = arg_str(args, "tabId");
+    let meta = ctx
+        .project_page
+        .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+    let mut entry = {
+        let Ok(guard) = meta.network_logs.lock() else {
+            return Err(tool_err("TAB_UNAVAILABLE", "网络日志锁异常"));
+        };
+        guard
+            .iter()
+            .find(|e| e.id == request_id)
+            .cloned()
+            .ok_or_else(|| {
+                tool_err(
+                    "TARGET_NOT_FOUND",
+                    format!("未找到请求记录: {request_id}，可能已被 clear 清掉"),
+                )
+            })?
+    };
+
+    if !entry.body_captured && !entry.cdp_request_id.is_empty() {
+        if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &meta.id) {
+            if let Ok((body, is_b64)) =
+                webview2_cdp::get_network_response_body(&wv, &entry.cdp_request_id).await
+            {
+                if !is_b64 {
+                    entry.body_length = body.len();
+                    entry.response_body = body;
+                    entry.body_captured = true;
+                }
+            }
+        }
+    }
+
+    let offset = arg_i64(args, "offset", 0, 0, i64::MAX) as usize;
+    let max_len = arg_i64(args, "maxLength", 8000, 1, 32000) as usize;
+    let chars: Vec<char> = entry.response_body.chars().collect();
+    let total_len = chars.len();
+    let slice: String = chars.into_iter().skip(offset).take(max_len).collect();
+
+    Ok(json!({
+        "tabId": meta.id,
+        "id": entry.id,
+        "method": entry.method,
+        "url": entry.url,
+        "resourceType": entry.resource_type,
+        "statusCode": entry.status_code,
+        "ok": entry.ok,
+        "durationMs": entry.duration_ms,
+        "error": entry.error,
+        "timestamp": entry.timestamp,
+        "contentType": entry.content_type,
+        "requestHeaders": entry.request_headers,
+        "responseHeaders": entry.response_headers,
+        "requestBody": entry.request_body,
+        "bodyCaptured": entry.body_captured,
+        "responseBody": slice,
+        "bodyLength": total_len,
+        "offset": offset,
+        "hasMore": offset + max_len < total_len,
+    }))
+}
+
+async fn tool_evaluate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let code = arg_str(args, "expression");
+    if code.is_empty() {
+        return Err(tool_err("INVALID_ARGUMENT", "expression 不能为空"));
+    }
+    let session_id = arg_str(args, "sessionId");
+    let tab_id_arg = arg_str(args, "tabId");
+    let meta = ctx
+        .project_page
+        .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+    with_agent_tab(ctx, &meta.id, || async {
+        let (wv, _) = ctx
+            .project_page
+            .get_tab_webview(&ctx.app, &meta.id)
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+        // 先尝试按表达式包装，若包含语句则按函数体包装
+        let expr_wrapped = format!(
+            r#"(async function () {{
+  try {{
+    const value = await (async () => (
+{code}
+    ))();
+    let json;
+    try {{ json = JSON.stringify(value); }} catch {{ json = JSON.stringify(String(value)); }}
+    if (json === undefined) json = 'undefined';
+    const truncated = json.length > 16000;
+    return {{
+      ok: true,
+      valueType: value === null ? 'null' : typeof value,
+      json: truncated ? json.slice(0, 16000) + '...(truncated)' : json,
+      truncated,
+      url: window.location.href,
+      title: document.title,
+    }};
+  }} catch (error) {{
+    return {{ ok: false, error: error && error.message ? error.message : String(error), url: window.location.href, title: document.title }};
+  }}
+}})()"#
+        );
+
+        let res = match webview2_cdp::eval_js(&wv, &expr_wrapped, 10000).await {
+            Ok(v) => v,
+            Err(_) => {
+                let fn_wrapped = format!(
+                    r#"(async function () {{
+  try {{
+    const value = await (async function () {{
+{code}
+    }})();
+    let json;
+    try {{ json = JSON.stringify(value); }} catch {{ json = JSON.stringify(String(value)); }}
+    if (json === undefined) json = 'undefined';
+    const truncated = json.length > 16000;
+    return {{
+      ok: true,
+      valueType: value === null ? 'null' : typeof value,
+      json: truncated ? json.slice(0, 16000) + '...(truncated)' : json,
+      truncated,
+      url: window.location.href,
+      title: document.title,
+    }};
+  }} catch (error) {{
+    return {{ ok: false, error: error && error.message ? error.message : String(error), url: window.location.href, title: document.title }};
+  }}
+}})()"#
+                );
+                webview2_cdp::eval_js(&wv, &fn_wrapped, 10000)
+                    .await
+                    .map_err(|e| tool_err("INVALID_ARGUMENT", e))?
+            }
+        };
+
+        if !res.get("ok").and_then(Value::as_bool).unwrap_or(false) {
+            let msg = res
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("脚本求值失败");
+            return Err(tool_err("INVALID_ARGUMENT", msg));
+        }
+
+        let raw_json = res.get("json").and_then(Value::as_str).unwrap_or("null");
+        let parsed_val: Value =
+            serde_json::from_str(raw_json).unwrap_or_else(|_| Value::String(raw_json.to_string()));
+        Ok(json!({
+            "ok": true,
+            "type": res.get("valueType").and_then(Value::as_str).unwrap_or("unknown"),
+            "value": parsed_val,
+            "truncated": res.get("truncated").and_then(Value::as_bool).unwrap_or(false),
+            "tabId": meta.id,
+            "url": res.get("url").and_then(Value::as_str).unwrap_or(&meta.url),
+            "title": res.get("title").and_then(Value::as_str).unwrap_or(&meta.title),
+        }))
+    })
+    .await
+}
+
+fn cdp_key_spec(raw_key: &str) -> Result<(String, String, i64, Option<String>), String> {
+    let k = raw_key.trim();
+    if k.is_empty() {
+        return Err(tool_err("UNSUPPORTED_KEY", "key 不能为空"));
+    }
+    let spec = match k {
+        "Enter" | "Return" => ("Enter", "Enter", 13, Some("\r")),
+        "Escape" | "Esc" => ("Escape", "Escape", 27, None),
+        "Tab" => ("Tab", "Tab", 9, None),
+        "Backspace" => ("Backspace", "Backspace", 8, None),
+        "Delete" | "Del" => ("Delete", "Delete", 46, None),
+        "ArrowUp" | "Up" => ("ArrowUp", "ArrowUp", 38, None),
+        "ArrowDown" | "Down" => ("ArrowDown", "ArrowDown", 40, None),
+        "ArrowLeft" | "Left" => ("ArrowLeft", "ArrowLeft", 37, None),
+        "ArrowRight" | "Right" => ("ArrowRight", "ArrowRight", 39, None),
+        "Home" => ("Home", "Home", 36, None),
+        "End" => ("End", "End", 35, None),
+        "PageUp" => ("PageUp", "PageUp", 33, None),
+        "PageDown" => ("PageDown", "PageDown", 34, None),
+        "Space" | " " => (" ", "Space", 32, Some(" ")),
+        _ if k.starts_with('F') && k[1..].parse::<i64>().is_ok() => {
+            let n = k[1..].parse::<i64>().unwrap_or(1);
+            if (1..=24).contains(&n) {
+                return Ok((k.to_string(), k.to_string(), 111 + n, None));
+            }
+            return Err(tool_err("UNSUPPORTED_KEY", format!("不支持的键名：{k}")));
+        }
+        _ if k.chars().count() == 1 => {
+            let ch = k.chars().next().unwrap();
+            let vk = ch.to_ascii_uppercase() as i64;
+            let code = if ch.is_ascii_alphabetic() {
+                format!("Key{}", ch.to_ascii_uppercase())
+            } else if ch.is_ascii_digit() {
+                format!("Digit{ch}")
+            } else {
+                String::new()
+            };
+            return Ok((k.to_string(), code, vk, Some(k.to_string())));
+        }
+        _ => return Err(tool_err("UNSUPPORTED_KEY", format!("不支持的键名：{k}"))),
+    };
+    Ok((
+        spec.0.to_string(),
+        spec.1.to_string(),
+        spec.2,
+        spec.3.map(str::to_string),
+    ))
+}
+
+fn modifiers_mask(modifiers: &[String]) -> i64 {
+    let mut mask = 0i64;
+    for m in modifiers {
+        match m.trim().to_lowercase().as_str() {
+            "alt" => mask |= 1,
+            "control" | "ctrl" => mask |= 2,
+            "meta" | "cmd" | "command" | "super" => mask |= 4,
+            "shift" => mask |= 8,
+            _ => {}
+        }
+    }
+    mask
+}
+
+async fn dispatch_key_cdp(
+    wv: &tauri::Webview,
+    raw_key: &str,
+    modifiers: &[String],
+) -> Result<(), String> {
+    let (key, code, vk, text) = cdp_key_spec(raw_key)?;
+    let mask = modifiers_mask(modifiers);
+    let mut down = json!({
+        "type": if text.is_some() && mask == 0 { "keyDown" } else { "rawKeyDown" },
+        "key": key,
+        "code": code,
+        "windowsVirtualKeyCode": vk,
+        "nativeVirtualKeyCode": vk,
+        "modifiers": mask,
+    });
+    if let Some(ref t) = text {
+        if mask == 0 {
+            down["text"] = json!(t);
+            down["unmodifiedText"] = json!(t);
+        }
+    }
+    webview2_cdp::call_cdp(wv, "Input.dispatchKeyEvent", down, 5000).await?;
+    let up = json!({
+        "type": "keyUp",
+        "key": key,
+        "code": code,
+        "windowsVirtualKeyCode": vk,
+        "nativeVirtualKeyCode": vk,
+        "modifiers": mask,
+    });
+    webview2_cdp::call_cdp(wv, "Input.dispatchKeyEvent", up, 5000).await?;
+    Ok(())
+}
+
+async fn tool_press_key(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let raw_key = arg_str(args, "key");
+    let _ = cdp_key_spec(&raw_key)?;
+    let modifiers: Vec<String> = args
+        .get("modifiers")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let raw_ref = arg_str(args, "ref");
+    let raw_selector = arg_str(args, "selector");
+
+    let session_id = arg_str(args, "sessionId");
+    let tab_id_arg = arg_str(args, "tabId");
+    let meta = ctx
+        .project_page
+        .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+    with_agent_tab(ctx, &meta.id, || async {
+        let (wv, _) = ctx
+            .project_page
+            .get_tab_webview(&ctx.app, &meta.id)
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+        if !raw_ref.is_empty() || !raw_selector.is_empty() {
+            let focused = run_page_script(
+                &wv,
+                SCRIPT_FOCUS,
+                &json!({ "rawRef": raw_ref, "rawSelector": raw_selector }),
+                5000,
+            )
+            .await
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+            if !focused.get("ok").and_then(Value::as_bool).unwrap_or(false) {
+                let code = if focused
+                    .get("staleRef")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+                {
+                    "REF_STALE"
+                } else {
+                    "TARGET_NOT_FOUND"
+                };
+                return Err(tool_err(
+                    code,
+                    focused
+                        .get("error")
+                        .and_then(Value::as_str)
+                        .unwrap_or("聚焦元素失败"),
+                ));
+            }
+        }
+        dispatch_key_cdp(&wv, &raw_key, &modifiers).await?;
+        let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
+        Ok(json!({
+            "ok": true,
+            "key": raw_key,
+            "modifiers": modifiers,
+            "channel": "cdp",
+            "tabId": latest.id,
+            "url": latest.url,
+            "title": latest.title,
+        }))
+    })
+    .await
+}
+
+async fn tool_type(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let text = match args.get("text") {
+        Some(Value::String(s)) => s.clone(),
+        _ => return Err(tool_err("INVALID_ARGUMENT", "text 不能为空")),
+    };
+    let submit = arg_bool(args, "submit", false);
+    let delay_ms = arg_i64(args, "delayMs", 0, 0, 500) as u64;
+    let session_id = arg_str(args, "sessionId");
+    let tab_id_arg = arg_str(args, "tabId");
+    let meta = ctx
+        .project_page
+        .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+
+    with_agent_tab(ctx, &meta.id, || async {
+        let (wv, _) = ctx
+            .project_page
+            .get_tab_webview(&ctx.app, &meta.id)
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+        let segments: Vec<&str> = text.split('\n').collect();
+        for (i, seg) in segments.iter().enumerate() {
+            if !seg.is_empty() {
+                if delay_ms > 0 {
+                    for ch in seg.chars() {
+                        let s = ch.to_string();
+                        if ch.is_ascii() {
+                            let _ = dispatch_key_cdp(&wv, &s, &[]).await;
+                        } else {
+                            let _ = webview2_cdp::call_cdp(
+                                &wv,
+                                "Input.insertText",
+                                json!({ "text": s }),
+                                5000,
+                            )
+                            .await;
+                        }
+                        tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                    }
+                } else {
+                    webview2_cdp::call_cdp(
+                        &wv,
+                        "Input.insertText",
+                        json!({ "text": seg }),
+                        5000,
+                    )
+                    .await
+                    .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+                }
+            }
+            if i + 1 < segments.len() {
+                let _ = dispatch_key_cdp(&wv, "Enter", &[]).await;
+            }
+        }
+        if submit {
+            let _ = dispatch_key_cdp(&wv, "Enter", &[]).await;
+        }
+        let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
+        Ok(json!({
+            "ok": true,
+            "typedLength": text.chars().count(),
+            "submitted": submit,
+            "tabId": latest.id,
+            "url": latest.url,
+            "title": latest.title,
+        }))
+    })
+    .await
+}
+
+async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    let Some(actions) = args.get("actions").and_then(Value::as_array) else {
+        return Err(tool_err("INVALID_ARGUMENT", "actions 不能为空"));
+    };
+    if actions.is_empty() {
+        return Err(tool_err("INVALID_ARGUMENT", "actions 不能为空"));
+    }
+    if actions.len() > 30 {
+        return Err(tool_err("INVALID_ARGUMENT", "actions 最多支持 30 步"));
+    }
+
+    let stop_on_error = arg_bool(args, "stopOnError", true);
+    let default_delay = arg_i64(args, "defaultDelayMs", 30, 0, 5000) as u64;
+    let snapshot_at_end = arg_bool(args, "snapshotAtEnd", true);
+    let default_tab_id = arg_str(args, "tabId");
+    let session_id = arg_str(args, "sessionId");
+
+    let mut validated = Vec::with_capacity(actions.len());
+    for (idx, step) in actions.iter().enumerate() {
+        let tool_name = arg_str(step, "tool");
+        if tool_name.is_empty()
+            || tool_name == "browser_batch"
+            || tool_name == "browser_tabs"
+            || !tool_name.starts_with("browser_")
+        {
+            return Err(tool_err(
+                "INVALID_ARGUMENT",
+                format!("第 {} 步工具名无效或不允许在 batch 中调用：{tool_name}", idx + 1),
+            ));
+        }
+        let mut step_args = step
+            .get("args")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        if !default_tab_id.is_empty() && !step_args.contains_key("tabId") {
+            step_args.insert("tabId".to_string(), json!(default_tab_id));
+        }
+        if !session_id.is_empty() && !step_args.contains_key("sessionId") {
+            step_args.insert("sessionId".to_string(), json!(session_id));
+        }
+        if !step_args.contains_key("returnSnapshot") {
+            step_args.insert("returnSnapshot".to_string(), json!(false));
+        }
+        validated.push((tool_name, Value::Object(step_args)));
+    }
+
+    let mut results = Vec::new();
+    let mut latest_images: Option<Value> = None;
+    let mut last_tab_id = default_tab_id.clone();
+
+    for (idx, (tool_name, step_args)) in validated.into_iter().enumerate() {
+        match dispatch_tool(ctx, &tool_name, step_args).await {
+            Ok(mut res) => {
+                if let Some(tid) = res.get("tabId").and_then(Value::as_str) {
+                    last_tab_id = tid.to_string();
+                }
+                if let Some(imgs) = res.as_object_mut().and_then(|o| o.remove("images")) {
+                    latest_images = Some(imgs);
+                }
+                results.push(json!({
+                    "step": idx + 1,
+                    "tool": tool_name,
+                    "ok": true,
+                    "result": res,
+                }));
+            }
+            Err(err) => {
+                results.push(json!({
+                    "step": idx + 1,
+                    "tool": tool_name,
+                    "ok": false,
+                    "error": err,
+                }));
+                if stop_on_error {
+                    break;
+                }
+            }
+        }
+        if default_delay > 0 {
+            tokio::time::sleep(Duration::from_millis(default_delay)).await;
+        }
+    }
+
+    let all_ok = results
+        .iter()
+        .all(|r| r.get("ok").and_then(Value::as_bool).unwrap_or(false));
+    let mut out = json!({
+        "ok": all_ok,
+        "completedSteps": results.len(),
+        "results": results,
+        "tabId": last_tab_id,
+    });
+    if let Some(imgs) = latest_images {
+        out["images"] = imgs;
+    }
+    if snapshot_at_end && all_ok && !last_tab_id.is_empty() {
+        if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &last_tab_id) {
+            if let Some(snap) = capture_snapshot(&wv, 40, true).await {
+                out["snapshot"] = snap;
+            }
+        }
+    }
+    Ok(out)
+}
+
+// =============================================================================
+// Design 画布工具实现
+// =============================================================================
+
+async fn tool_design_get_state(ctx: &BrowserMcpContext) -> Result<Value, String> {
+    ctx.design_mcp
+        .get_state(&ctx.app)
+        .await
+        .map_err(|e| tool_err(e.code.as_deref().unwrap_or("DESIGN_UNAVAILABLE"), e.message))
+}
+
+async fn tool_design_capture(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    let full_page = arg_bool(args, "fullPage", false);
+    let save_dir = arg_str(args, "saveDir");
+    let save_dir_opt = if save_dir.is_empty() {
+        None
+    } else {
+        Some(save_dir.as_str())
+    };
+    ctx.design_mcp
+        .capture(&ctx.app, args.get("viewports"), full_page, save_dir_opt)
+        .await
+        .map_err(|e| tool_err(e.code.as_deref().unwrap_or("DESIGN_UNAVAILABLE"), e.message))
+}
+
+async fn tool_design_resolve_comment(
+    ctx: &BrowserMcpContext,
+    args: &Value,
+) -> Result<Value, String> {
+    let comment_id = arg_str(args, "commentId");
+    let all = arg_bool(args, "all", false);
+    let cid = if comment_id.is_empty() {
+        None
+    } else {
+        Some(comment_id.as_str())
+    };
+    ctx.design_mcp
+        .resolve_comment(&ctx.app, cid, all)
+        .await
+        .map_err(|e| tool_err(e.code.as_deref().unwrap_or("DESIGN_UNAVAILABLE"), e.message))
+}
+
+// =============================================================================
+// 18 个内置浏览器与 Design 画布 MCP 工具定义
+// =============================================================================
+
+fn build_tool_definitions() -> Vec<McpToolDefinition> {
+    vec![
+        McpToolDefinition {
+            name: "browser_navigate".to_string(),
+            description: "Navigate the built-in desktop browser: open a URL (goto) or go back, forward, or reload. It waits for load and returns a snapshot by default, so do not follow it with browser_query or browser_wait.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["goto", "back", "forward", "reload"], "description": "Navigation action. Defaults to goto." },
+                    "url": { "type": "string", "description": "Target http/https URL (required when action is goto)." },
+                    "tabId": { "type": "string", "description": "Optional tab ID. Defaults to the active tab." },
+                    "newTab": { "type": "boolean", "description": "Force opening a brand-new tab. Defaults to false." },
+                    "waitUntilLoad": { "type": "boolean", "description": "Wait for page load completion. Defaults to true." },
+                    "waitTimeoutMs": { "type": "integer", "minimum": 1, "maximum": 30000, "description": "Load wait timeout in milliseconds (max 30000)." },
+                    "returnSnapshot": { "type": "boolean", "description": "Include a compact interactive elements snapshot with refs after load completes." }
+                }
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_click".to_string(),
+            description: "Click (or hover/drag) an element in the built-in browser page by ref, CSS selector, visible text, or viewport coordinates (x, y).".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "ref": { "type": "string", "description": "Optional element ref from any browser_query result (e.g. \"e3\")." },
+                    "selector": { "type": "string", "description": "Optional CSS selector." },
+                    "text": { "type": "string", "description": "Optional visible text substring to match clickable elements." },
+                    "x": { "type": "integer", "minimum": 0, "description": "Optional viewport X coordinate (pixels)." },
+                    "y": { "type": "integer", "minimum": 0, "description": "Optional viewport Y coordinate (pixels)." },
+                    "button": { "type": "string", "enum": ["left", "right", "middle"], "description": "Mouse button. Defaults to left." },
+                    "clickCount": { "type": "integer", "minimum": 1, "maximum": 3, "description": "Number of clicks (1-3). Defaults to 1." },
+                    "dragTo": {
+                        "type": "object",
+                        "properties": {
+                            "x": { "type": "integer", "minimum": 0 },
+                            "y": { "type": "integer", "minimum": 0 }
+                        },
+                        "required": ["x", "y"]
+                    },
+                    "index": { "type": "integer", "minimum": 0, "description": "Zero-based index when multiple visible elements match." },
+                    "hoverOnly": { "type": "boolean", "description": "Move mouse over the element without clicking." },
+                    "waitForNavigation": { "type": "boolean", "description": "Wait briefly for a navigation started by this click." },
+                    "returnSnapshot": { "type": "boolean", "description": "Include a snapshot of interactive elements changed since the last snapshot." },
+                    "tabId": { "type": "string", "description": "Optional tab ID. Defaults to the active tab." }
+                }
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_fill".to_string(),
+            description: "Fill text into an input, textarea, contenteditable, or select an option in a <select> by ref or CSS selector.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "ref": { "type": "string", "description": "Optional element ref from browser_query." },
+                    "selector": { "type": "string", "description": "Optional CSS selector matching the input/select element." },
+                    "value": { "type": "string", "description": "Text value to fill (or option value/label for <select>)." },
+                    "index": { "type": "integer", "minimum": 0 },
+                    "clear": { "type": "boolean", "description": "Clear existing content before filling. Defaults to true." },
+                    "submit": { "type": "boolean", "description": "Dispatch Enter key and submit enclosing form after filling." },
+                    "returnSnapshot": { "type": "boolean" },
+                    "tabId": { "type": "string" }
+                },
+                "required": ["value"]
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_query".to_string(),
+            description: "Inspect visible interactive elements (including stable ref IDs like \"e1\", roles, states, values, labels, selector hints, text), scroll position, and page text excerpt.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "selector": { "type": "string", "description": "Optional CSS selector filter." },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum elements to return (1-100). Defaults to 60." },
+                    "includeDetails": { "type": "boolean" },
+                    "tabId": { "type": "string" }
+                }
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_screenshot".to_string(),
+            description: "Capture a screenshot of the current built-in browser tab (JPEG quality 80 by default; supports png/webp).".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "tabId": { "type": "string" },
+                    "maxWidth": { "type": "integer", "minimum": 1, "maximum": 4096 },
+                    "viewportWidth": { "type": "integer", "minimum": 0, "maximum": 4096 },
+                    "viewportHeight": { "type": "integer", "minimum": 1, "maximum": 4096 },
+                    "fullPage": { "type": "boolean" },
+                    "format": { "type": "string", "enum": ["jpeg", "png", "webp"] },
+                    "quality": { "type": "integer", "minimum": 1, "maximum": 100 },
+                    "savePath": { "type": "string" }
+                }
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_tabs".to_string(),
+            description: "List, activate, or close tabs in the built-in browser.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["list", "activate", "close"] },
+                    "tabId": { "type": "string" }
+                }
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_wait".to_string(),
+            description: "Wait for a visible selector, page text, or a fixed delay in milliseconds.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "selector": { "type": "string" },
+                    "text": { "type": "string" },
+                    "ms": { "type": "integer", "minimum": 1, "maximum": 15000 },
+                    "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 15000 },
+                    "tabId": { "type": "string" }
+                }
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_scroll".to_string(),
+            description: "Scroll the page or a specific scrollable container (down, up, top, bottom, or by pixel amount).".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "direction": { "type": "string", "enum": ["down", "up", "top", "bottom"] },
+                    "amount": { "type": "integer", "minimum": 1, "maximum": 100000 },
+                    "selector": { "type": "string" },
+                    "returnSnapshot": { "type": "boolean" },
+                    "tabId": { "type": "string" }
+                }
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_console".to_string(),
+            description: "Read captured browser console logs (errors, warnings, info) from the built-in browser tab.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "level": { "type": "string", "enum": ["all", "error", "warning", "info", "verbose"] },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
+                    "clear": { "type": "boolean" },
+                    "tabId": { "type": "string" }
+                }
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_network".to_string(),
+            description: "Read captured HTTP/XHR/Fetch network requests from the built-in browser tab.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "onlyErrors": { "type": "boolean" },
+                    "urlContains": { "type": "string" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
+                    "clear": { "type": "boolean" },
+                    "includeHeaders": { "type": "boolean" },
+                    "bodyPreviewLength": { "type": "integer", "minimum": 0, "maximum": 32000 },
+                    "captureBodies": { "type": "boolean" },
+                    "tabId": { "type": "string" }
+                }
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_network_detail".to_string(),
+            description: "Read full request/response headers, request body, and response body for a specific captured request ID returned by browser_network.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "requestId": { "type": "string" },
+                    "offset": { "type": "integer", "minimum": 0 },
+                    "maxLength": { "type": "integer", "minimum": 1, "maximum": 32000 },
+                    "tabId": { "type": "string" }
+                },
+                "required": ["requestId"]
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_evaluate".to_string(),
+            description: "Evaluate a JavaScript expression in the built-in browser page and return its JSON-serialized result.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "expression": { "type": "string" },
+                    "tabId": { "type": "string" }
+                },
+                "required": ["expression"]
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_press_key".to_string(),
+            description: "Press a keyboard key (with optional modifiers like control, shift, alt, meta) in the built-in browser page.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "key": { "type": "string" },
+                    "modifiers": { "type": "array", "items": { "type": "string" } },
+                    "ref": { "type": "string" },
+                    "selector": { "type": "string" },
+                    "tabId": { "type": "string" }
+                },
+                "required": ["key"]
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_type".to_string(),
+            description: "Type continuous text directly into the currently focused element or canvas without requiring a DOM selector.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "text": { "type": "string" },
+                    "submit": { "type": "boolean" },
+                    "delayMs": { "type": "integer", "minimum": 0, "maximum": 500 },
+                    "tabId": { "type": "string" }
+                },
+                "required": ["text"]
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_batch".to_string(),
+            description: "Execute a sequence of browser actions in a single call.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "actions": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 30,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "tool": { "type": "string" },
+                                "args": { "type": "object" }
+                            },
+                            "required": ["tool"]
+                        }
+                    },
+                    "stopOnError": { "type": "boolean" },
+                    "defaultDelayMs": { "type": "integer", "minimum": 0, "maximum": 5000 },
+                    "snapshotAtEnd": { "type": "boolean" },
+                    "tabId": { "type": "string" }
+                },
+                "required": ["actions"]
+            }),
+        },
+        McpToolDefinition {
+            name: "design_get_state".to_string(),
+            description: "Read the active Design Canvas state: bound workspace HTML file path, current viewport, selected element selector & computed layout/style summary, CSS tweak variables, and unresolved design comments.".to_string(),
+            input_schema: json!({ "type": "object", "properties": {} }),
+        },
+        McpToolDefinition {
+            name: "design_capture".to_string(),
+            description: "Capture rendered PNG screenshots of the active Design Canvas across one or more viewports (defaults to desktop 1280x800 and mobile 390x844) for visual self-check after editing.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "viewports": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": { "type": "string" },
+                                "width": { "type": "integer", "minimum": 320, "maximum": 2560 },
+                                "height": { "type": "integer", "minimum": 400, "maximum": 2400 }
+                            }
+                        }
+                    },
+                    "fullPage": { "type": "boolean" },
+                    "saveDir": { "type": "string" }
+                }
+            }),
+        },
+        McpToolDefinition {
+            name: "design_resolve_comment".to_string(),
+            description: "Mark a Design Canvas comment (by commentId) or all unresolved comments (all: true) as resolved after applying design changes.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "commentId": { "type": "string" },
+                    "all": { "type": "boolean" }
+                }
+            }),
+        },
+    ]
+}

@@ -79,7 +79,7 @@ MCP 是一种让外部工具服务接入 Agent 的协议。`LingXi` 在这里扮
 `LingXi` 自己也会当 MCP 服务的提供方：在本机回环起一条 Streamable-HTTP 服务，把地址与令牌写进 MCP 记录，
 之后**与外部服务走完全相同的连接、命名与调用链路**。当前有两个来源：
 
-- **内置浏览器 / Design 画布**：记录名 `lingxi-browser`，工具由 Electron 主进程实现。
+- **内置浏览器 / Design 画布**：记录名 `lingxi-browser`，工具由 Tauri Rust 宿主进程实现。
 - **插件网关**：记录名 `lx-plugin-<插件id>`，工具由插件在渲染层声明与执行，一个插件一条服务（各自端口与令牌）。
   插件只写 `ctx.mcp.publish({name, description, inputSchema, handler})`，起服务、写记录、停用清理都由宿主完成。
 

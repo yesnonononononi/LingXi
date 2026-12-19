@@ -3,7 +3,7 @@
  * 为一次发布生成签名后的 lx-update 声明块。
  *
  * 产出的 Markdown 片段直接贴进 GitHub Release 的正文即可。
- * 应用侧（electron/updater.cjs）会从正文里解析这个块并用内置公钥验签。
+ * 应用侧（src-tauri/src/updater.rs）会从正文里解析这个块并用内置公钥验签。
  *
  * 用法：
  *   node scripts/sign-update.mjs \
@@ -21,10 +21,10 @@
  *   3. 默认路径 ~/.lingxi/keys/update-private.pem
  *
  * ⚠️ 为什么 sha512 要取「和 latest.yml 里一致的那一份」：
- *    应用侧验签用的 payload 里包含 sha512，而这个 sha512 来自 electron-updater
+ *    应用侧验签用的 payload 里包含 sha512，而这个 sha512 来自客户端
  *    解析 latest.yml 的结果。若这里算的算法/编码跟 latest.yml 不同，
  *    签名永远验不过 —— 表现为「所有客户端拒绝全部更新」。所以这里：
- *      - 优先读 electron-builder 产出的 latest.yml，直接取其中的 sha512（最可靠）
+ *      - 优先读 scripts/gen-latest-yml.mjs 产出的 latest.yml，直接取其中的 sha512（最可靠）
  *      - 读不到才退化为自己算 base64(sha512(文件))
  */
 
@@ -134,18 +134,17 @@ function sha512FromFile() {
 const sha = sha512FromLatestYml() || sha512FromFile();
 if (!sha) {
   fail(
-    '无法确定 sha512。请确认 release/latest.yml 已由 electron-builder 生成，' +
+    '无法确定 sha512。请确认 release/latest.yml 已由 scripts/gen-latest-yml.mjs 生成，' +
       '或用 --exe=<安装包路径> 指定文件。'
   );
 }
 
 // ---------------------------------------------------------------- 3. 组装 payload 并签名
 
-// ⚠️ 与 electron/update-security.cjs#buildSignaturePayload 必须逐字节一致。
-//    这里刻意重复实现（而不是 import）——发布脚本可能要跑在没有构建产物的机器上，
-//    不引入 Electron 侧的依赖链。两处的字段顺序/分隔符改动必须同步。
+// ⚠️ 与 src-tauri/src/updater.rs#build_signature_payload 必须逐字节一致。
+//    两处的字段顺序/分隔符改动必须同步。
 function buildSignaturePayload({ version, sha512, forceupdate, minSupportedVersion }) {
-  // ⚠️ 与 electron/update-security.cjs 保持一致的布尔归一（字符串 'false' 是真值，直接判真值会翻成 true）
+  // ⚠️ 与 src-tauri/src/updater.rs 保持一致的布尔归一（字符串 'false' 是真值，直接判真值会翻成 true）
   const force = forceupdate === true || forceupdate === 'true' || forceupdate === '1';
   return [
     `version=${version}`,

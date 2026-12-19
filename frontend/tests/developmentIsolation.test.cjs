@@ -672,10 +672,6 @@ const TMP_ROOT_GUARDED_FILES = Object.freeze(['developmentIsolation.test.cjs', '
  */
 const CROSS_PROCESS_TMP_EXEMPTIONS = Object.freeze([
   {
-    file: 'electronPackaging.test.cjs',
-    reason: 'fixture 根只喂给 electron-builder 配置，全程只在 JS 侧使用，不与子进程回报的路径比较',
-  },
-  {
     file: 'frameworkDependencies.test.cjs',
     reason: '已用 fs.realpathSync 直接规范 os.tmpdir 的返回值（同一目录得到同一字符串），未迁到共享模块列入未决项',
   },
