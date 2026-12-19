@@ -37,6 +37,7 @@ test('CONTEXT_CHANGED 被翻译成一张变更卡：只留类别与活片段，�
   assert.equal(card.createdAt, 1000);
   assert.equal(card.summaryGeneration, null);
   assert.equal(card.messageCount, null);
+  assert.equal(card.summary, null, '变更卡不带摘要正文：它只说哪几类动态段被改写');
   // 明细已从上位需求里删掉：卡片对象本身不得再夹带任何一侧正文
   const serialized = JSON.stringify(card);
   assert.equal(serialized.includes('旧记忆'), false);
@@ -71,12 +72,35 @@ test('CONTEXT_REBUILT 被翻译成重建卡：代数与消息条数，且不给�
     contextRevision: 1,
     summaryGeneration: 2,
     messageCount: 7,
+    summary: '## 已完成\n- 读取 A',
   }, 5);
   assert.ok(card);
   assert.equal(card.kind, 'rebuilt');
   assert.equal(card.summaryGeneration, 2);
   assert.equal(card.messageCount, 7);
+  assert.equal(card.summary, '## 已完成\n- 读取 A', '重建卡带摘要正文，供卡片做预览');
   assert.deepEqual(card.changedKinds, [], '重建是整份历史被换掉，不是「改了哪几段」');
+});
+
+test('重建卡缺摘要字段或摘要空白时按「没有可预览内容」处理，卡片照样成立', () => {
+  const legacy = toContextFactCard({
+    type: 'CONTEXT_REBUILT',
+    executionId: 'exec-2',
+    contextRevision: 2,
+    summaryGeneration: 1,
+    messageCount: 4,
+  }, 1);
+  assert.equal(legacy?.summary, null, '旧后端不带 summary 字段，不能渲染出 undefined');
+
+  const blank = toContextFactCard({
+    type: 'CONTEXT_REBUILT',
+    executionId: 'exec-2',
+    contextRevision: 3,
+    summaryGeneration: 1,
+    messageCount: 4,
+    summary: '   ',
+  }, 1);
+  assert.equal(blank?.summary, null, '空白摘要没有可预览内容');
 });
 
 test('不是这两类事实的事件一律返回 null，调用方据此继续走别的分支', () => {

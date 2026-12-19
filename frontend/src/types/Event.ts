@@ -364,6 +364,13 @@ export interface ContextRebuiltEvent extends EventInterface {
   summaryGeneration: number;
   /** 重建后上下文里的消息条数，用户据此看出「还剩多少历史」 */
   messageCount: number;
+  /**
+   * 重建所用的摘要正文（压缩产物原文，不含框架的续行提示）：卡片据此给出摘要预览。
+   *
+   * <p>只随事件下发，不做持久化 —— 会话历史里那条系统消息是另一份。旧后端不带此字段，
+   * 消费侧按「没有可预览的摘要」处理。</p>
+   */
+  summary?: string;
 }
 
 /* ------------------------------------------------------------------ */

@@ -85,6 +85,7 @@ function cardOf(overrides: Partial<ContextFactCard> = {}): ContextFactCard {
     liveBlocks: {current: 3, max: 8},
     summaryGeneration: null,
     messageCount: null,
+    summary: null,
     createdAt: 1,
     ...overrides,
   };
@@ -140,6 +141,44 @@ test('没有段明细时退到「动态片段被改写」，不渲染空正文',
   const root = mount(component, {card: cardOf({changedKinds: []})});
   await nextTick();
   assert.match(text(find(root, node => node.props['data-testid'] === 'context-fact-body') as Element), /动态片段被改写/);
+});
+
+test('重建卡带摘要正文：预览默认折叠且可展开收起，文本就是事件里那份原文', async (t) => {
+  const component = (await loadComponent('components/chat/ContextEventCard.vue', t)) as DefineComponent;
+  const summary = '## 已完成\n- 读取 A\n## 待办\n- 修改 B';
+  const root = mount(component, {
+    card: cardOf({
+      id: 'rebuilt:exec-2:3', kind: 'rebuilt', changedKinds: [], reasons: [],
+      prefixPreserved: false, liveBlocks: null, summaryGeneration: 2, messageCount: 7, summary,
+    }),
+  });
+  await nextTick();
+
+  const preview = find(root, node => node.props['data-testid'] === 'context-fact-summary');
+  assert.ok(preview, '带摘要正文的重建卡必须给出预览');
+  assert.equal(text(preview as Element), summary);
+  assert.match(text(root), /查看摘要/);
+
+  const toggle = find(root, node => node.props['data-testid'] === 'context-fact-summary-toggle');
+  (toggle?.props.onClick as () => void)();
+  await nextTick();
+  assert.match(text(root), /收起摘要/);
+  assert.equal(text(find(root, node => node.props['data-testid'] === 'context-fact-summary') as Element), summary,
+    '展开只改限高，不换文本');
+});
+
+test('没有摘要正文的重建卡不出预览区，也不给一个点了没反应的按钮', async (t) => {
+  const component = (await loadComponent('components/chat/ContextEventCard.vue', t)) as DefineComponent;
+  const root = mount(component, {
+    card: cardOf({
+      id: 'rebuilt:exec-2:4', kind: 'rebuilt', changedKinds: [], reasons: [],
+      prefixPreserved: false, liveBlocks: null, summaryGeneration: 1, messageCount: 3,
+    }),
+  });
+  await nextTick();
+
+  assert.equal(find(root, node => node.props['data-testid'] === 'context-fact-summary'), undefined);
+  assert.equal(find(root, node => node.props['data-testid'] === 'context-fact-summary-toggle'), undefined);
 });
 
 test('关闭按钮只上报自己的卡片 id，不连带别的事实', async (t) => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed} from 'vue';
+import {computed, ref} from 'vue';
 import LxNoticeCard from '../common/LxNoticeCard.vue';
 import type {ContextFactCard} from '../../utils/contextFacts';
 import {contextSectionLabel} from '../../utils/contextSectionLabel';
@@ -9,10 +9,15 @@ import {t} from '../../i18n';
  * 上下文事实提示卡（左上角实时渲染）。
  *
  * <p>只回答「哪几类动态段被改写了 / 上下文被重建了」。卡片会自动消失，长文本塞进去等于
- * 用户永远读不完，所以这里不承载差异明细，也不提供跳转入口。</p>
+ * 用户永远读不完，所以这里不承载差异明细；重建卡例外，它带压缩摘要正文，按三行折叠成预览、
+ * 点开后才展开（超出仍限高滚动）。</p>
  */
 const props = defineProps<{ card: ContextFactCard }>();
 const emit = defineEmits<{ (e: 'dismiss', id: string): void }>();
+
+/** 摘要预览的折叠态；卡片按 id 挂载，换一张就是新实例，不必手动复位。 */
+const summaryExpanded = ref(false);
+const summary = computed(() => props.card.summary);
 
 const title = computed(() => t(props.card.kind === 'rebuilt' ? 'chat.contextFact.rebuiltTitle' : 'chat.contextFact.changedTitle'));
 
@@ -61,6 +66,20 @@ const meta = computed(() => {
       <span class="context-fact__title">{{ title }}</span>
     </div>
     <div class="context-fact__body" data-testid="context-fact-body">{{ body }}</div>
+    <div v-if="summary" class="context-fact__summary-block">
+      <div
+        class="context-fact__summary"
+        :class="{'context-fact__summary--expanded': summaryExpanded}"
+        data-testid="context-fact-summary"
+      >{{ summary }}</div>
+      <button
+        type="button"
+        class="context-fact__summary-toggle"
+        data-testid="context-fact-summary-toggle"
+        :aria-expanded="summaryExpanded"
+        @click="summaryExpanded = !summaryExpanded"
+      >{{ summaryExpanded ? t('chat.contextFact.hideSummary') : t('chat.contextFact.showSummary') }}</button>
+    </div>
     <div v-if="meta" class="context-fact__meta">{{ meta }}</div>
   </LxNoticeCard>
 </template>
@@ -90,5 +109,45 @@ const meta = computed(() => {
 .context-fact__meta {
   font-size: var(--lx-font-size-2xs);
   color: var(--lx-text-faint);
+}
+
+/* 摘要预览：折叠时三行到底，展开后限高滚动 —— 摘要可能很长，卡片不能跟着无上限长高。 */
+.context-fact__summary-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.context-fact__summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: var(--lx-font-size-2xs);
+  line-height: 1.5;
+  color: var(--lx-text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.context-fact__summary--expanded {
+  display: block;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.context-fact__summary-toggle {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--lx-font-size-2xs);
+  color: var(--lx-accent);
+  cursor: pointer;
+}
+
+.context-fact__summary-toggle:hover {
+  text-decoration: underline;
 }
 </style>

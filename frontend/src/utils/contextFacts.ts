@@ -7,9 +7,12 @@ import type {ContextChangedEvent, ContextRebuiltEvent, ContextSectionKind,} from
  * 这里只做三件事：把事件翻译成卡片数据、按事实去重、按寿命淘汰。渲染与 i18n 完全在外层，
  * 于是这套判定可以脱离浏览器做靶向测试。</p>
  *
- * <p><b>只留类别，不留两侧全文</b>：卡片要回答的是「哪几类动态段被改写了」。把新旧两段全文
+ * <p><b>变更卡只留类别，不留两侧全文</b>：卡片要回答的是「哪几类动态段被改写了」。把新旧两段全文
  * 搬进前端，除了能渲染一次没人盯着的红绿行，只会让内存和去重签名都跟着膨胀 —— 事实本身
  * 已经说明白，明细就不再呈现。</p>
+ *
+ * <p><b>重建卡例外，它带压缩摘要正文</b>：摘要不进会话持久化之外的任何地方，事件是它唯一的
+ * 来路；卡片按它给出摘要预览，缺字段（旧后端）只是不预览，卡片照样成立。</p>
  */
 
 /** 卡片种类：动态段被改写 / 上下文被摘要重建。 */
@@ -32,6 +35,8 @@ export interface ContextFactCard {
   summaryGeneration: number | null;
   /** 重建后上下文的消息条数；仅重建卡有。 */
   messageCount: number | null;
+  /** 重建所用的摘要正文；仅重建卡可能有，缺字段或空白时为 null。 */
+  summary: string | null;
   createdAt: number;
 }
 
@@ -88,6 +93,11 @@ function resolveSignature(
   return `${kind}:${event.executionId ?? ''}:${event.contextRevision ?? 0}`;
 }
 
+/** 摘要正文只在非空时进卡片：空白等于没有可预览内容，框架也不会发布空摘要。 */
+function readSummary(event: ContextRebuiltEvent): string | null {
+  return typeof event.summary === 'string' && event.summary.trim() ? event.summary : null;
+}
+
 /**
  * 事件 → 卡片；不是这两种事实时返回 null（调用方据此决定是否继续走别的分支）。
  *
@@ -109,6 +119,7 @@ export function toContextFactCard(
       liveBlocks: null,
       summaryGeneration: typeof rebuilt.summaryGeneration === 'number' ? rebuilt.summaryGeneration : null,
       messageCount: typeof rebuilt.messageCount === 'number' ? rebuilt.messageCount : null,
+      summary: readSummary(rebuilt),
       createdAt: now,
     };
   }
@@ -129,6 +140,7 @@ export function toContextFactCard(
     liveBlocks: live,
     summaryGeneration: null,
     messageCount: null,
+    summary: null,
     createdAt: now,
   };
 }
