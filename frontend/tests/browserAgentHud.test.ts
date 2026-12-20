@@ -82,10 +82,11 @@ function installFakeEnv(): FakeClock {
   };
 }
 
-test('createBrowserAgentHudBridge 以 60ms 尾沿节流合并高频思考增量并保留尾部缓冲', () => {
+test('createBrowserAgentHudBridge 以 150ms 尾沿节流合并高频思考增量并保留尾部缓冲', () => {
   const env = installFakeEnv();
   try {
     const hud = createBrowserAgentHudBridge();
+    hud.setTargetAvailable(true);
 
     hud.onEvent(makeEvent('PARTIAL_THINKING', {content: '第一步'}));
     hud.onEvent(makeEvent('PARTIAL_THINKING', {content: '检查页面'}));
@@ -99,7 +100,7 @@ test('createBrowserAgentHudBridge 以 60ms 尾沿节流合并高频思考增量�
       streamText: '第一步',
     });
 
-    env.advance(60);
+    env.advance(150);
     assert.equal(env.calls.length, 2);
     assert.deepEqual(env.calls[1], {
       active: true,
@@ -118,6 +119,7 @@ test('createBrowserAgentHudBridge 识别内置浏览器工具与带 MCP 前缀�
   const env = installFakeEnv();
   try {
     const hud = createBrowserAgentHudBridge();
+    hud.setTargetAvailable(true);
 
     hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r1', toolName: 'lingxi-browser__browser_fill'}));
     assert.deepEqual(env.calls.at(-1), {
@@ -147,6 +149,7 @@ test('createBrowserAgentHudBridge 终态延迟 700ms 隐藏，新轮次启动则
   const env = installFakeEnv();
   try {
     const hud = createBrowserAgentHudBridge();
+    hud.setTargetAvailable(true);
 
     hud.onEvent(makeEvent('EXECUTION_STARTED'));
     hud.onEvent(makeEvent('EXECUTION_COMPLETED'));
@@ -171,6 +174,7 @@ test('createBrowserAgentHudBridge dispose 后取消待发节流与隐藏定时�
   const env = installFakeEnv();
   try {
     const hud = createBrowserAgentHudBridge();
+    hud.setTargetAvailable(true);
 
     hud.onEvent(makeEvent('PARTIAL_THINKING', {content: 'A'}));
     hud.onEvent(makeEvent('PARTIAL_THINKING', {content: 'B'}));
@@ -180,6 +184,35 @@ test('createBrowserAgentHudBridge dispose 后取消待发节流与隐藏定时�
     const countBefore = env.calls.length;
     env.advance(1000);
     assert.equal(env.calls.length, countBefore);
+  } finally {
+    env.restore();
+  }
+});
+
+test('createBrowserAgentHudBridge 无网页标签目标时不推送，目标消失补发一次隐藏', () => {
+  const env = installFakeEnv();
+  try {
+    const hud = createBrowserAgentHudBridge();
+
+    hud.onEvent(makeEvent('PARTIAL_THINKING', {content: '不该发出'}));
+    hud.onEvent(makeEvent('EXECUTION_COMPLETED'));
+    env.advance(1000);
+    assert.equal(env.calls.length, 0);
+
+    hud.setTargetAvailable(true);
+    hud.onEvent(makeEvent('PARTIAL_THINKING', {content: '发出'}));
+    assert.equal(env.calls.length, 1);
+
+    hud.setTargetAvailable(false);
+    assert.deepEqual(env.calls.at(-1), {active: false, streamText: ''});
+    assert.equal(env.calls.length, 2);
+
+    // 目标消失后即便再收到事件也不推，避免面板收起后继续空转 IPC。
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r9', toolName: 'browser_click'}));
+    env.advance(1000);
+    assert.equal(env.calls.length, 2);
+
+    hud.dispose();
   } finally {
     env.restore();
   }

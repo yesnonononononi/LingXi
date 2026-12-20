@@ -1273,7 +1273,7 @@ const {
   handleMessagesWheel,
   handleTouchStart,
   handleTouchMove,
-} = useChatView({ inputAreaRef, messagesContainerRef, subSessionPanelVisible: computed(() => !previewPanelVisible.value) });
+} = useChatView({ inputAreaRef, messagesContainerRef, subSessionPanelVisible: computed(() => !previewPanelVisible.value), pagePreview });
 
 /** 对外将团队委派子代理交给消息列表与概览抽屉。 */
 const teamSubSessions = computed(() => currentActiveSession.value?.subSessions ?? []);

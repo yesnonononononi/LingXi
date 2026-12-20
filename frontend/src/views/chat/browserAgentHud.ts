@@ -1,12 +1,14 @@
 /**
- * 将聊天 SSE 流中的思考增量与工具调用状态（60ms 节流）同步到内置浏览器虚拟鼠标 HUD。
+ * 将聊天 SSE 流中的思考增量与工具调用状态（150ms 节流）同步到内置浏览器虚拟鼠标 HUD。
  *
  * <p>这里只推阶段标签与流式文案，不传 x/y 坐标，保留 Rust `browser_mcp` 驱动的精确指针位置。</p>
+ *
+ * <p>HUD 只对展开着的网页标签有意义，推送与否由 {@link BrowserAgentHudBridge.setTargetAvailable} 统一开关。</p>
  */
 import type {AgentEvent} from '../../types/Event';
 import type {ProjectPageAgentHudRequest} from '../../types/projectPagePreview';
 
-const THROTTLE_MS = 60;
+const THROTTLE_MS = 150;
 const HIDE_DELAY_MS = 700;
 const MAX_BUFFER_CHARS = 160;
 
@@ -45,6 +47,13 @@ function appendRollingTail(current: string, delta: string): string {
 
 export interface BrowserAgentHudBridge {
   onEvent: (event: AgentEvent) => void;
+  /**
+   * 声明当前是否存在可承载 HUD 的网页标签（预览面板展开且有页面标签）。
+   *
+   * <p>目标不存在时主进程没有标签可落，每次 invoke 只会换回 {@code applied:false}，整条链路必须静默。
+   * 置位与清除都由调用方按预览状态驱动；清除瞬间补发一次隐藏，避免再展开时看到过期的气泡文案。</p>
+   */
+  setTargetAvailable: (available: boolean) => void;
   dispose: () => void;
 }
 
@@ -54,9 +63,12 @@ export function createBrowserAgentHudBridge(): BrowserAgentHudBridge {
   let throttleTimer: number | null = null;
   let hideTimer: number | null = null;
   let pendingPatch: ProjectPageAgentHudRequest | null = null;
+  let targetAvailable = false;
 
   const getUpdater = () =>
     typeof window === 'undefined' ? undefined : window.electronAPI?.projectPage?.updateAgentHud;
+
+  const canPush = () => targetAvailable && getUpdater() !== undefined;
 
   const clearHideTimer = () => {
     if (hideTimer !== null) {
@@ -74,13 +86,33 @@ export function createBrowserAgentHudBridge(): BrowserAgentHudBridge {
 
   const sendNow = (patch: ProjectPageAgentHudRequest) => {
     const updateAgentHud = getUpdater();
-    if (!updateAgentHud) return;
+    if (!targetAvailable || !updateAgentHud) return;
     lastSentAt = Date.now();
     void updateAgentHud(patch).catch(() => undefined);
   };
 
+  /** 目标消失时补一次隐藏：关上气泡并清掉主进程手上的流式文案。 */
+  const hideNow = () => {
+    const updateAgentHud = getUpdater();
+    if (!updateAgentHud) return;
+    lastSentAt = Date.now();
+    void updateAgentHud({active: false, streamText: ''}).catch(() => undefined);
+  };
+
+  const setTargetAvailable = (available: boolean) => {
+    const next = available === true;
+    if (next === targetAvailable) return;
+    targetAvailable = next;
+    if (next) return;
+    clearThrottleTimer();
+    clearHideTimer();
+    pendingPatch = null;
+    thinkingBuf = '';
+    hideNow();
+  };
+
   const pushThrottled = (patch: ProjectPageAgentHudRequest) => {
-    if (!getUpdater()) return;
+    if (!canPush()) return;
     clearHideTimer();
     const now = Date.now();
     const elapsed = now - lastSentAt;
@@ -103,7 +135,7 @@ export function createBrowserAgentHudBridge(): BrowserAgentHudBridge {
   };
 
   const pushImmediate = (patch: ProjectPageAgentHudRequest) => {
-    if (!getUpdater()) return;
+    if (!canPush()) return;
     clearHideTimer();
     clearThrottleTimer();
     pendingPatch = null;
@@ -111,7 +143,7 @@ export function createBrowserAgentHudBridge(): BrowserAgentHudBridge {
   };
 
   const scheduleHide = () => {
-    if (!getUpdater()) return;
+    if (!canPush()) return;
     clearThrottleTimer();
     pendingPatch = null;
     clearHideTimer();
@@ -123,7 +155,7 @@ export function createBrowserAgentHudBridge(): BrowserAgentHudBridge {
   };
 
   const onEvent = (event: AgentEvent) => {
-    if (!getUpdater()) return;
+    if (!canPush()) return;
     switch (event.type) {
       case 'EXECUTION_STARTED':
       case 'EXECUTION_RESUME':
@@ -173,5 +205,5 @@ export function createBrowserAgentHudBridge(): BrowserAgentHudBridge {
     thinkingBuf = '';
   };
 
-  return {onEvent, dispose};
+  return {onEvent, setTargetAvailable, dispose};
 }

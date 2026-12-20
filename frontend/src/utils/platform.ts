@@ -105,7 +105,7 @@ export interface ElectronProjectPageAPI {
   layout: (request: ProjectPageLayoutRequest) => Promise<ProjectPageIpcResult<{applied: boolean}>>;
   /** 原生右键菜单文案（按当前语言推送）。旧客户端没有此方法，调用方需判空。 */
   setLabels?: (labels: ProjectPageMenuLabels) => Promise<ProjectPageIpcResult<{applied: boolean}>>;
-  /** 推送内置浏览器虚拟鼠标与流式动作气泡（60ms 节流）。 */
+  /** 推送内置浏览器虚拟鼠标与流式动作气泡（150ms 节流，无网页标签时静默）。 */
   updateAgentHud?: (request: ProjectPageAgentHudRequest) => Promise<ProjectPageIpcResult<{applied: boolean}>>;
   onEvent: (callback: (event: ProjectPageState) => void) => () => void;
   onShowWithAgent?: (callback: (payload: ShowWithAgentPayload) => void) => () => void;

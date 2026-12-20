@@ -62,6 +62,7 @@ import {isOk} from '../../utils/api';
 import {adoptAcceptedAttachments, toOptimisticMessageAttachment} from '../../utils/messageAttachment';
 
 import type {ChatInputCommands} from '../../types/chatInputCommands';
+import type {ProjectPagePreviewApi} from '../../types/projectPagePreview';
 import type ScrollCursorLoader from '../../components/common/ScrollCursorLoader.vue';
 import type ChatMessageList from '../../components/chat/ChatMessageList.vue';
 
@@ -72,6 +73,8 @@ export interface ChatViewTemplateRefs {
   subSessionPanelVisible?: Readonly<Ref<boolean>>;
   inputAreaRef?: Ref<ChatInputCommands | null>;
   messagesContainerRef?: Ref<InstanceType<typeof ScrollCursorLoader> | InstanceType<typeof ChatMessageList> | any>;
+  /** 应用级预览状态：「面板展开且有网页标签」是浏览器 HUD 推送的唯一开关。 */
+  pagePreview?: ProjectPagePreviewApi;
 }
 
 /**
@@ -466,6 +469,18 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    */
   const contextFacts = useContextFacts({scheduleTimeout});
   const browserAgentHud = createBrowserAgentHudBridge();
+  /**
+   * HUD 只服务于展开着的网页标签：预览面板收起或没有页面标签时整条链路静默，
+   * 否则每个思考增量都会换回一次 `applied:false` 的空转 IPC。
+   */
+  const hudTargetPreview = templateRefs?.pagePreview;
+  if (hudTargetPreview) {
+    watch(
+      () => hudTargetPreview.open.value && hudTargetPreview.tabs.value.length > 0,
+      (available) => browserAgentHud.setTargetAvailable(available),
+      {immediate: true},
+    );
+  }
 
   /**
    * 会话级流：发送只做同步受理、不带流，正文与工具轨迹全部由这条流下发。
