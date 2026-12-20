@@ -318,4 +318,105 @@ class StdioAcpClientTest {
             spawned.forEach(AcpSyncAgent::close);
         }
     }
+
+    @Test
+    void askUserAssignsChildSessionOwnershipAcceptsChildSessionDecisionAndNotifiesApprovalLifecycle() throws Exception {
+        Map<String, ToolCall> store = new ConcurrentHashMap<>();
+        ToolCallRepository repo = (ToolCallRepository) java.lang.reflect.Proxy.newProxyInstance(
+                ToolCallRepository.class.getClassLoader(),
+                new Class<?>[]{ToolCallRepository.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "save", "updateById" -> {
+                        ToolCall tc = (ToolCall) args[0];
+                        store.put(tc.getId(), tc);
+                        yield null;
+                    }
+                    case "findById" -> Optional.ofNullable(store.get((String) args[0]));
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+
+        ToolCallConverter converter = new ToolCallConverter(MAPPER);
+        ExternalPermissionBroker broker = new ExternalPermissionBroker(repo, converter, null, null, MAPPER);
+
+        AtomicBoolean agentApproved = new AtomicBoolean(false);
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+
+        StdioAcpClient client = new StdioAcpClient(broker, peer -> {
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> new AcpSchema.NewSessionResponse("remote-sess-child-perm", null, null))
+                    .promptHandler((req, ctx) -> {
+                        boolean allowed = ctx.askPermission("Run mvn test", AcpSchema.ToolKind.EXECUTE);
+                        agentApproved.set(allowed);
+                        ctx.sendMessage(allowed ? "done-after-child-approval" : "rejected-by-user");
+                        return AcpSchema.PromptResponse.endTurn();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        }, Duration.ofSeconds(10));
+
+        var exec = Executors.newSingleThreadExecutor();
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("antigravity")
+                    .name("Antigravity")
+                    .command("agy")
+                    .args(List.of("acp"))
+                    .permissionPolicy(AcpPeer.PermissionPolicy.ASK_USER)
+                    .build();
+
+            List<String> lifecycleEvents = new CopyOnWriteArrayList<>();
+            long rootSessionId = 880L;
+            long childSessionId = 881L;
+
+            Future<AcpClient.PromptOutcome> future = exec.submit(() -> client.prompt(
+                    new AcpClient.PromptCommand(rootSessionId, childSessionId, 990L, 770L, peer, "/repo", "run tests",
+                            new AcpClient.SessionUpdateListener() {
+                                @Override
+                                public void onApprovalWaiting() {
+                                    lifecycleEvents.add("WAITING");
+                                }
+
+                                @Override
+                                public void onApprovalResumed() {
+                                    lifecycleEvents.add("RESUMED");
+                                }
+                            })));
+
+            String interactionId = null;
+            for (int i = 0; i < 100 && interactionId == null; i++) {
+                interactionId = store.keySet().stream().findFirst().orElse(null);
+                if (interactionId == null) {
+                    Thread.sleep(20);
+                }
+            }
+            assertNotNull(interactionId, "应生成归属子会话的待审批卡片");
+            final String pendingId = interactionId;
+            assertEquals(childSessionId, store.get(pendingId).getConversationId(), "审批卡片 conversationId 应归属子会话");
+            assertEquals(List.of("WAITING"), lifecycleEvents, "阻塞等待审批时应先回调 onApprovalWaiting");
+
+            assertThrows(com.summit.dp.shared.exception.ClientException.class,
+                    () -> broker.tryDecide(999L, pendingId, "cmd-wrong-session", ToolCallAction.APPROVE),
+                    "非根会话且非子会话的审批应被拒绝");
+
+            var receipt = broker.tryDecide(childSessionId, pendingId, "cmd-child-approve", ToolCallAction.APPROVE);
+            assertTrue(receipt.isPresent(), "使用子会话 ID 审批应被接受");
+            assertTrue(receipt.get().decisionApplied());
+
+            AcpClient.PromptOutcome outcome = future.get();
+            assertTrue(outcome.isSuccess());
+            assertEquals("done-after-child-approval", outcome.output());
+            assertEquals(1, outcome.interactionCount());
+            assertTrue(agentApproved.get());
+            assertEquals(List.of("WAITING", "RESUMED"), lifecycleEvents, "审批结束后应回调 onApprovalResumed");
+            assertFalse(broker.isPending(pendingId));
+        } finally {
+            exec.shutdownNow();
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
 }

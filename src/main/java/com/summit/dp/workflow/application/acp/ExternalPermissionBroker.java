@@ -58,16 +58,27 @@ public class ExternalPermissionBroker {
 
     public record PermissionContext(
             Long rootSessionId,
+            Long sessionId,
             Long executionId,
             Long turnId,
             AcpPeer peer,
             String workDir
     ) {
+        public PermissionContext(Long rootSessionId, Long executionId, Long turnId,
+                                 AcpPeer peer, String workDir) {
+            this(rootSessionId, rootSessionId, executionId, turnId, peer, workDir);
+        }
+
+        /** 审批卡片归属会话（异步外部子代理归属子会话，未指定时退回根会话）。 */
+        public long effectiveSessionId() {
+            return sessionId != null ? sessionId : rootSessionId;
+        }
     }
 
     private record PendingApproval(
             String interactionId,
             long rootSessionId,
+            long sessionId,
             String peerKey,
             Long turnId,
             CompletableFuture<DecisionKind> future
@@ -141,9 +152,10 @@ public class ExternalPermissionBroker {
                 argsJson);
         String toolName = EXTERNAL_TOOL_PREFIX + (ctx.peer() == null ? "agent" : ctx.peer().getPeerKey());
 
+        long cardSessionId = ctx.effectiveSessionId();
         ToolCall card = ToolCall.builder()
                 .id(interactionId)
-                .conversationId(ctx.rootSessionId())
+                .conversationId(cardSessionId)
                 .executionId(executionId)
                 .toolName(toolName)
                 .type(ToolCallType.PROMISE)
@@ -158,13 +170,14 @@ public class ExternalPermissionBroker {
 
         String peerKey = ctx.peer() == null ? "" : AcpPeer.normalizePeerKey(ctx.peer().getPeerKey());
         CompletableFuture<DecisionKind> future = new CompletableFuture<>();
-        PendingApproval pending = new PendingApproval(interactionId, ctx.rootSessionId(), peerKey, resolvedTurnId, future);
+        PendingApproval pending = new PendingApproval(
+                interactionId, ctx.rootSessionId(), cardSessionId, peerKey, resolvedTurnId, future);
         pendingById.put(interactionId, pending);
         permissionRegistry.register(interactionId);
 
         try {
             toolCallRepository.save(card);
-            broadcastCard(ctx.rootSessionId(), resolvedTurnId, interactionId, title, commandSummary);
+            broadcastCard(ctx.rootSessionId(), cardSessionId, resolvedTurnId, interactionId, title, commandSummary);
             return future.get(DEFAULT_WAIT_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             log.warn("外部 ACP 权限审批超时，自动取消: interactionId={}, rootSessionId={}",
@@ -197,7 +210,7 @@ public class ExternalPermissionBroker {
         if (pending == null) {
             return Optional.empty();
         }
-        if (pending.rootSessionId() != sessionId) {
+        if (pending.rootSessionId() != sessionId && pending.sessionId() != sessionId) {
             throw new ClientException("该外部审批交互不属于当前会话");
         }
         if (action != ToolCallAction.APPROVE && action != ToolCallAction.REJECT) {
@@ -268,21 +281,25 @@ public class ExternalPermissionBroker {
         String rawOutput = toolCallConverter.mutationOutcome(outcome, null, reason);
         if (existing.complete(rawOutput)) {
             toolCallRepository.updateById(existing);
-            if (turnId != null) {
+            if (turnId != null && turnViewBroadcaster != null) {
                 turnViewBroadcaster.broadcastTurn(turnId, BlockEventType.TURN_SNAPSHOT, null);
             }
         }
         return existing;
     }
 
-    private void broadcastCard(long rootSessionId, Long turnId, String interactionId,
+    private void broadcastCard(long rootSessionId, long cardSessionId, Long turnId, String interactionId,
                                String title, String commandSummary) {
-        if (turnId != null) {
+        if (turnId != null && turnViewBroadcaster != null) {
             turnViewBroadcaster.broadcastTurn(turnId, BlockEventType.TURN_SNAPSHOT, null);
+        }
+        if (eventPublisher == null) {
+            return;
         }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("toolCallId", interactionId);
         payload.put("id", interactionId);
+        payload.put("sessionId", cardSessionId);
         payload.put("kind", ToolCallKind.COMMAND.name());
         payload.put("title", title);
         payload.put("command", commandSummary);

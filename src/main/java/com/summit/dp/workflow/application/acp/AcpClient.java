@@ -24,11 +24,20 @@ public interface AcpClient {
 
         default void onThoughtChunk(String thought) {
         }
+
+        /** 外部代理触发 ASK_USER 权限审批、开始挂起等待用户决策时回调。 */
+        default void onApprovalWaiting() {
+        }
+
+        /** 外部代理权限审批结束（批准/拒绝/取消/超时）退出等待态时回调。 */
+        default void onApprovalResumed() {
+        }
     }
 
     /** 一次出站标准 ACP 委派命令。 */
     record PromptCommand(
             Long rootSessionId,
+            Long sessionId,
             Long executionId,
             Long turnId,
             AcpPeer peer,
@@ -42,7 +51,18 @@ public interface AcpClient {
 
         public PromptCommand(Long rootSessionId, Long executionId, Long turnId,
                              AcpPeer peer, String cwd, String promptText) {
-            this(rootSessionId, executionId, turnId, peer, cwd, promptText, SessionUpdateListener.NOOP);
+            this(rootSessionId, rootSessionId, executionId, turnId, peer, cwd, promptText, SessionUpdateListener.NOOP);
+        }
+
+        public PromptCommand(Long rootSessionId, Long executionId, Long turnId,
+                             AcpPeer peer, String cwd, String promptText,
+                             SessionUpdateListener listener) {
+            this(rootSessionId, rootSessionId, executionId, turnId, peer, cwd, promptText, listener);
+        }
+
+        /** 返回审批卡片与执行归属会话（异步子代理为子会话，同步调用退回根会话）。 */
+        public Long effectiveSessionId() {
+            return sessionId != null ? sessionId : rootSessionId;
         }
     }
 

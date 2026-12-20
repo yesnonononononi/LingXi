@@ -292,7 +292,8 @@ public class StdioAcpClient implements AcpClient {
         try {
             TurnContext turn = new TurnContext(
                     new ExternalPermissionBroker.PermissionContext(
-                            command.rootSessionId(), command.executionId(), command.turnId(),
+                            command.rootSessionId(), command.effectiveSessionId(),
+                            command.executionId(), command.turnId(),
                             command.peer(), command.cwd()),
                     command.listener());
             session.activeTurn.set(turn);
@@ -363,13 +364,18 @@ public class StdioAcpClient implements AcpClient {
                 if (permissionBroker == null || turn == null || turn.permissionContext == null) {
                     yield selectOption(req, false);
                 }
-                ExternalPermissionBroker.DecisionKind decision =
-                        permissionBroker.requestApproval(turn.permissionContext, req);
-                yield switch (decision) {
-                    case APPROVED -> selectOption(req, true);
-                    case REJECTED -> selectOption(req, false);
-                    case CANCELLED -> new AcpSchema.RequestPermissionResponse(new AcpSchema.PermissionCancelled());
-                };
+                notifyListenerQuietly(turn.listener::onApprovalWaiting);
+                try {
+                    ExternalPermissionBroker.DecisionKind decision =
+                            permissionBroker.requestApproval(turn.permissionContext, req);
+                    yield switch (decision) {
+                        case APPROVED -> selectOption(req, true);
+                        case REJECTED -> selectOption(req, false);
+                        case CANCELLED -> new AcpSchema.RequestPermissionResponse(new AcpSchema.PermissionCancelled());
+                    };
+                } finally {
+                    notifyListenerQuietly(turn.listener::onApprovalResumed);
+                }
             }
         };
     }
