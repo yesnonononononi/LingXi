@@ -174,14 +174,12 @@ public class ReadImageToolExecutor implements PathFileToolExecutor {
                 throw new ReadRejected("FILE_TOO_LARGE", "图片超过 " + (MAX_BYTES / 1024 / 1024) + "MB");
             }
             WorkspaceFiles files = workspace.bridge().files();
-            raw = files.readBytes(target);
+            raw = files.readBytes(target, (int) MAX_BYTES).orElseThrow(() ->
+                    new ReadRejected("FILE_TOO_LARGE", "图片超过 " + (MAX_BYTES / 1024 / 1024) + "MB"));
         } catch (IOException unreadable) {
             // 沙箱路径映射不等价时，宿主看不到这个文件；不要抛异常炸整轮。
             log.warn("读取图片失败: path={}", displayPath, unreadable);
             throw new ReadRejected("SANDBOX_UNREADABLE", "该工作区无法按字节读取此文件: " + displayPath);
-        }
-        if (raw.length > MAX_BYTES) {
-            throw new ReadRejected("FILE_TOO_LARGE", "图片超过 " + (MAX_BYTES / 1024 / 1024) + "MB");
         }
         return raw;
     }

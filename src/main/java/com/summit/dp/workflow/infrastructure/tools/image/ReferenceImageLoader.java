@@ -86,8 +86,8 @@ public class ReferenceImageLoader {
             ImageToolChecks.rejectIf(!Files.isRegularFile(target), "参考图文件不存在或不是普通文件");
             ImageToolChecks.rejectIf(Files.size(target) > MAX_BYTES, "参考图不能超过 16MB");
         }
-        byte[] bytes = workspace.bridge().files().readBytes(target);
-        ImageToolChecks.rejectIf(bytes.length > MAX_BYTES, "参考图不能超过 16MB");
+        byte[] bytes = workspace.bridge().files().readBytes(target, MAX_BYTES)
+                .orElseThrow(() -> new ClientException("参考图不能超过 16MB"));
         ImageFormat format = ImageFormat.detect(bytes);
         ImageToolChecks.rejectIf(format == null || !format.isPngOrJpeg(), "参考图必须为 PNG 或 JPEG，请先转换图片格式");
         try {

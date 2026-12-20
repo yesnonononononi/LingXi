@@ -85,6 +85,9 @@ import java.nio.file.Path;
         maxOutput = 200,
         timeout = 30_000L)
 public class EditFileToolExecutor implements PathFileToolExecutor {
+    /** 超过这个体积的文本拒绝在线整文件编辑：避免将超大文件读入堆内存。 */
+    private static final int MAX_BYTES = 4 * 1024 * 1024;
+
     private final ObjectMapper objectMapper;
     private final FileEditRecorder fileEditRecorder;
 
@@ -118,7 +121,9 @@ public class EditFileToolExecutor implements PathFileToolExecutor {
             Charset charset = StandardCharsets.UTF_8;
             // 不存在就明确指路：编造空内容会让「打错路径」变成「悄悄新建一个文件」。
             throwIf(!files.exists(target), "文件不存在，新建文件请使用 write_file");
-            String oldContent = files.readString(target, charset);
+            byte[] rawOld = files.readBytes(target, MAX_BYTES).orElseThrow(() -> new ClientException(
+                    "文件过大，无法在线编辑: path=" + request.getPath() + ", 超过上限 " + (MAX_BYTES / 1024 / 1024) + "MB"));
+            String oldContent = new String(rawOld, charset);
 
             FileEditorResult editRes = FileEditor.edit(request.getEdits(), oldContent);
             if (!editRes.isSuccess()) {

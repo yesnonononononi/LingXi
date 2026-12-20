@@ -302,12 +302,12 @@ class GenerateImageReferenceTest {
         when(workspace.encloses(path)).thenReturn(true);
         doReturn(bridge).when(workspace).bridge();
         when(bridge.files()).thenReturn(files);
-        when(files.readBytes(path)).thenReturn(original);
+        when(files.readBytes(eq(path), anyInt())).thenReturn(Optional.of(original));
         Image reference = new ReferenceImageLoader()
                 .loadReferences(mapper.valueToTree(Map.of("reference_image_path", "ref.png")), workspace, Map.of()).getFirst();
         assertEquals("image/png", reference.mimeType());
         assertArrayEquals(original, Base64.getDecoder().decode(reference.getBase64Data()));
-        verify(files).readBytes(path);
+        verify(files).readBytes(eq(path), anyInt());
     }
 
     @Test

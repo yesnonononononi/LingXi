@@ -114,6 +114,12 @@ class SearchFilesToolExecutorSkipCountTest {
         Files.writeString(workspaceRoot.resolve("bin/app.dll"), "canary\n");
         Files.createDirectories(workspaceRoot.resolve("demo.egg-info"));
         Files.writeString(workspaceRoot.resolve("demo.egg-info/PKG-INFO"), "canary\n");
+        Files.createDirectories(workspaceRoot.resolve(".lingxi/development/data"));
+        Files.writeString(workspaceRoot.resolve(".lingxi/development/data/lingxi-h2.mv.db"), "canary\n");
+        Files.createDirectories(workspaceRoot.resolve(".cursor"));
+        Files.writeString(workspaceRoot.resolve(".cursor/state.json"), "canary\n");
+        Files.createDirectories(workspaceRoot.resolve(".terraform"));
+        Files.writeString(workspaceRoot.resolve(".terraform/terraform.tfstate"), "canary\n");
         // packages 是 monorepo 源码目录，误剪就是自伤。
         Files.createDirectories(workspaceRoot.resolve("packages/core"));
         Files.writeString(workspaceRoot.resolve("packages/core/index.ts"), "canary\n");
@@ -127,6 +133,9 @@ class SearchFilesToolExecutorSkipCountTest {
         assertFalse(output.contains("__pycache__"), output);
         assertFalse(output.contains("bin/app.dll"), output);
         assertFalse(output.contains("demo.egg-info"), output);
+        assertFalse(output.contains(".lingxi"), output);
+        assertFalse(output.contains(".cursor"), output);
+        assertFalse(output.contains(".terraform"), output);
     }
 
     private ToolExecuteResult search(String pattern) throws Exception {
@@ -243,6 +252,14 @@ class SearchFilesToolExecutorSkipCountTest {
                 throw new IOException("模拟读取失败");
             }
             return delegate.readBytes(path);
+        }
+
+        @Override
+        public java.util.Optional<byte[]> readBytes(Path path, int maxBytes) throws IOException {
+            if (BOOM_FILE.equals(path.getFileName().toString())) {
+                throw new IOException("模拟读取失败");
+            }
+            return delegate.readBytes(path, maxBytes);
         }
 
         @Override

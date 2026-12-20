@@ -29,6 +29,7 @@ import java.nio.file.PathMatcher;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -98,19 +99,21 @@ public class SearchFilesToolExecutor implements PathFileToolExecutor {
      * 刻意不收 packages：JS monorepo 里它是源码目录，误剪就是自伤。</p>
      */
     private static final Set<String> SKIPPED_DIRECTORIES = Set.of(
-            // 版本库与编辑器
-            ".git", ".svn", ".hg", ".idea", ".vscode",
+            // 版本库、编辑器与 AI 代理运行时状态
+            ".git", ".svn", ".hg", ".idea", ".vscode", ".vs", ".eclipse", ".settings",
+            ".lingxi", ".cursor", ".claude", ".codex", ".windsurf",
             // JVM 构建
             ".mvn", ".gradle", "target", "out",
-            // 通用构建产物
-            "build", "dist", "coverage",
-            // .NET
-            "bin", "obj",
+            // 通用构建产物与缓存
+            "build", "dist", "coverage", ".cache", ".vite",
+            // .NET / C/C++ / Apple / Mobile
+            "bin", "obj", "CMakeFiles", "Pods", "DerivedData", ".dart_tool", ".expo",
             // JS 系依赖与框架缓存
-            "node_modules", "bower_components",
-            ".next", ".nuxt", ".svelte-kit", ".turbo", ".parcel-cache", ".pnpm-store", ".cache",
-            // Python 与其它包管理
-            ".venv", "venv", "__pycache__", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", "vendor",
+            "node_modules", "bower_components", ".yarn", ".pnpm-store",
+            ".next", ".nuxt", ".svelte-kit", ".turbo", ".parcel-cache", ".angular", ".vercel", ".netlify",
+            // Python、基础设施与其它包管理
+            ".venv", "venv", "__pycache__", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache",
+            "vendor", ".terraform", ".serverless", ".aws-sam",
             // 日志与临时
             "logs", "tmp", "temp");
 
@@ -180,9 +183,9 @@ public class SearchFilesToolExecutor implements PathFileToolExecutor {
      */
     private void collectHits(WorkspaceFiles files, Path root, Path file, Pattern pattern,
                              int maxResults, List<String> hits, SkipCounters skipped) {
-        byte[] bytes;
+        Optional<byte[]> bounded;
         try {
-            bytes = files.readBytes(file);
+            bounded = files.readBytes(file, MAX_FILE_BYTES);
         } catch (OutWorkSpaceException rejected) {
             // 越界是安全拦截，吞掉就等于在工作区外给出「没找到」，必须放穿由 execute 转成错误。
             throw rejected;
@@ -191,10 +194,11 @@ public class SearchFilesToolExecutor implements PathFileToolExecutor {
             skipped.failed++;
             return;
         }
-        if (bytes.length > MAX_FILE_BYTES) {
+        if (bounded.isEmpty()) {
             skipped.oversize++;
             return;
         }
+        byte[] bytes = bounded.get();
         if (isBinary(bytes)) {
             skipped.binary++;
             return;

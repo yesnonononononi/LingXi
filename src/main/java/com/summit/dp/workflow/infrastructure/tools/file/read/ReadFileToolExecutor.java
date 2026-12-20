@@ -90,11 +90,10 @@ public class ReadFileToolExecutor implements PathFileToolExecutor {
             log.info("读取文件: path={}, startLine={}, endLine={}", path, request.getStartLine(), request.getEndLine());
 
             WorkspaceFiles files = workspace.bridge().files();
-            // 字节读一次、判定一次，再解码：读两次会把同一份 IO 成本摊到每个文本文件上。
-            byte[] bytes = files.readBytes(path);
+            // 有界读取先于一切解码：大文件在流阶段即被拦截，绝不整文件进堆。
+            byte[] bytes = files.readBytes(path, MAX_BYTES).orElseThrow(() -> new ClientException(
+                    "文件过大，无法整体读取: path=" + request.getPath() + ", 超过上限 " + (MAX_BYTES / 1024 / 1024) + "MB"));
             throwIf(Utf8Text.isBinary(bytes), "这是二进制文件，不能按文本读取: path=" + request.getPath());
-            throwIf(bytes.length > MAX_BYTES,
-                    "文件过大，无法整体读取: path=" + request.getPath() + ", 大小=" + bytes.length + " 字节，请用 startLine/endLine 分段读取");
             List<String> lines = decodeUtf8(bytes, request.getPath()).lines().toList();
             if (lines.isEmpty()) {
                 return ToolExecuteResult.success("");

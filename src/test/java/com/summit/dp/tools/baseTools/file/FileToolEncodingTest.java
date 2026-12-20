@@ -28,9 +28,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /** 文件编码不能继承 Windows 终端的 GBK，否则读取、编辑和回滚会同时损坏内容。 */
@@ -62,7 +65,7 @@ class FileToolEncodingTest {
         when(workspace.resolve("remote-only.txt")).thenReturn(remote);
         doReturn(bridge).when(workspace).bridge();
         when(bridge.files()).thenReturn(files);
-        when(files.readBytes(remote)).thenReturn(ORIGINAL.getBytes(StandardCharsets.UTF_8));
+        when(files.readBytes(eq(remote), anyInt())).thenReturn(Optional.of(ORIGINAL.getBytes(StandardCharsets.UTF_8)));
         ReadFileRequest request = ReadFileRequest.builder().path("remote-only.txt").build();
 
         ToolExecuteResult result = new ReadFileToolExecutor(mapper).execute(ToolExecution.builder()
@@ -71,7 +74,7 @@ class FileToolEncodingTest {
         assertTrue(result.isSuccess(), result.getToolOutput());
         assertEquals(ORIGINAL_NUMBERED, result.getToolOutput());
         assertFalse(Files.exists(remote));
-        verify(files).readBytes(remote);
+        verify(files).readBytes(eq(remote), anyInt());
         verify(bridge, never()).commands();
     }
 

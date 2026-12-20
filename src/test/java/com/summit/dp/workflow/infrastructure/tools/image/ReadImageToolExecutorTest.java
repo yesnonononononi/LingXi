@@ -30,9 +30,12 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /** {@code read_image} 的边界、格式判定与字节读取口径。 */
@@ -125,7 +128,7 @@ class ReadImageToolExecutorTest {
         when(workspace.encloses(any())).thenReturn(true);
         doReturn(bridge).when(workspace).bridge();
         when(bridge.files()).thenReturn(files);
-        when(files.readBytes(image)).thenReturn(new byte[(int) ReadImageToolExecutor.MAX_BYTES + 1]);
+        when(files.readBytes(eq(image), anyInt())).thenReturn(Optional.empty());
         assertEquals("FILE_TOO_LARGE", reason(executor().execute(execution(workspace, "growing.png", true))));
     }
 
@@ -258,7 +261,7 @@ class ReadImageToolExecutorTest {
         when(workspace.encloses(any())).thenReturn(true);
         doReturn(bridge).when(workspace).bridge();
         when(bridge.files()).thenReturn(files);
-        when(files.readBytes(image)).thenThrow(new IOException("沙箱文件操作失败"));
+        when(files.readBytes(eq(image), anyInt())).thenThrow(new IOException("沙箱文件操作失败"));
 
         ToolExecuteResult result = executor().execute(execution(workspace, "remote.png", true));
 

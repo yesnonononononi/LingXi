@@ -26,6 +26,7 @@ import org.springframework.stereotype.Component;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Optional;
 
 /**
  * 整文件写入：新建、全文替换、头插、追加，全都不需要锚点。
@@ -59,6 +60,9 @@ import java.nio.file.Path;
         maxOutput = 200,
         timeout = 30_000L)
 public class WriteFileToolExecutor implements PathFileToolExecutor {
+    /** 覆盖/追加前读取旧文本的体积上限：避免超大文件进入堆内存。 */
+    private static final int MAX_OLD_BYTES = 4 * 1024 * 1024;
+
     private final ObjectMapper objectMapper;
     private final FileEditRecorder fileEditRecorder;
 
@@ -92,7 +96,16 @@ public class WriteFileToolExecutor implements PathFileToolExecutor {
             boolean existed = files.exists(target);
             throwIf(type == WriteType.CREATE && existed, "文件已存在，覆盖全文请使用 OVERRIDE，局部修改请使用 edit_file");
             throwIf(type != WriteType.CREATE && !existed, "文件不存在，新建文件请使用 CREATE");
-            String oldContent = existed ? files.readString(target, charset) : null;
+            String oldContent = null;
+            if (existed) {
+                Optional<byte[]> bounded = files.readBytes(target, MAX_OLD_BYTES);
+                if (bounded.isEmpty()) {
+                    throwIf(type != WriteType.OVERRIDE,
+                            "文件过大，无法追加或前置写入: path=" + request.getPath() + ", 超过上限 " + (MAX_OLD_BYTES / 1024 / 1024) + "MB");
+                } else {
+                    oldContent = new String(bounded.get(), charset);
+                }
+            }
 
             FileEditorResult writeResult = FileWriter.write(type, request.getContent(),
                     oldContent == null ? "" : oldContent);

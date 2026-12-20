@@ -134,9 +134,16 @@ public class DeleteFileToolExecutor implements PathFileToolExecutor {
      * <p>文本判据用读取工具那一份（{@link Utf8Text}），不在这里另写一套。
      * 「记不了差异」也不能升级成「删不掉文件」：能删的东西比能记的东西多得多。</p>
      */
+    /** 删除前登记文本差异的体积上限：大文件直接跳过快照登记，不阻塞删除也不撑爆堆内存。 */
+    private static final int MAX_TEXT_BYTES = 4 * 1024 * 1024;
+
     private String readText(WorkspaceFiles files, Path target) {
         try {
-            byte[] bytes = files.readBytes(target);
+            byte[] bytes = files.readBytes(target, MAX_TEXT_BYTES).orElse(null);
+            if (bytes == null) {
+                log.debug("删除的文件超过文本差异上限，跳过改动登记: path={}, limit={}", target, MAX_TEXT_BYTES);
+                return null;
+            }
             return Utf8Text.isBinary(bytes) ? null : Utf8Text.decode(bytes);
         } catch (IOException | RuntimeException unreadable) {
             log.debug("删除的文件读不出文本，不登记改动: path={}, reason={}", target, unreadable.getMessage());
