@@ -167,7 +167,26 @@
           </div>
           <div class="flex shrink-0 items-center gap-0.5">
             <!-- 侧栏对话与定时任务没有顶栏按钮：两者都是「打开一个面板」的一次性动作，
-                 统一收进输入栏的快捷指令（/side-chat、/scheduled-tasks），顶栏只留常驻的用量审计与预览开关。 -->
+                 统一收进输入栏的快捷指令（/side-chat、/scheduled-tasks），顶栏只留常驻的改动清单、用量审计与预览开关。 -->
+            <!-- 改动清单入口：执行途中也能看本轮净改动（面板只在展开时查一次数据）。
+                 与用量审计同一个浮层锚点，两个面板互斥，由 toggleChangeList / toggleTokenAudit 统一控制。 -->
+            <button
+              v-if="currentActiveSession?.id != null"
+              type="button"
+              data-testid="file-change-panel-entry"
+              :aria-label="t('chat.changeList.open')"
+              :title="t('chat.changeList.open')"
+              :aria-expanded="isChangeListOpen"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+              :class="isChangeListOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary' : 'text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90'"
+              @click="toggleChangeList"
+            >
+              <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 3h8l4 4v14H6z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M14 3v4h4M9.5 12h5M9.5 16h3" />
+              </svg>
+              <span>{{ t('chat.changeList.title') }}</span>
+            </button>
             <!-- 用量审计入口：与预览开关并排。面板是绝对定位抽屉，故入口始终留在入口行里，
                  收起后由它重新打开（面板自带的「收起」按钮只负责关）。 -->
             <button
@@ -179,7 +198,7 @@
               :aria-expanded="isTokenAuditOpen"
               class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
               :class="isTokenAuditOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary' : 'text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90'"
-              @click="isTokenAuditOpen = !isTokenAuditOpen"
+              @click="toggleTokenAudit"
             >
               <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.5 6a7.5 7.5 0 1 0 7.5 7.5h-7.5V6Z" />
@@ -216,6 +235,18 @@
           v-if="currentActiveSession?.id != null"
           v-model:open="isTokenAuditOpen"
           :sessionId="currentActiveSession.id"
+          :executing="currentActiveSession.runStatus === 'RUNNING'"
+        />
+
+        <!-- 改动清单浮动面板：与用量审计同一坐标系（标题栏条带下沿），执行中也能读。
+             轮次取末轮（末轮正在跑时就是当前执行）；数据在展开、轮次切换、每次文件编辑落盘与
+             执行收尾时按需回查，不看就没有这笔开销。 -->
+        <TurnFileChangePanel
+          v-if="currentActiveSession?.id != null"
+          v-model:open="isChangeListOpen"
+          :turnId="lastTurnId"
+          :sessionId="currentActiveSession.id"
+          :editRevision="lastTurnFileEditCount"
           :executing="currentActiveSession.runStatus === 'RUNNING'"
         />
 
@@ -752,6 +783,7 @@ import SessionConnectionNotice from '../../components/chat/SessionConnectionNoti
 import SubAgentSidePanel from '../../components/chat/SubAgentSidePanel.vue';
 import SideChatPanel from '../../components/chat/SideChatPanel.vue';
 import TokenAuditPanel from '../../components/chat/TokenAuditPanel.vue';
+import TurnFileChangePanel from '../../components/chat/TurnFileChangePanel.vue';
 import LxInput from '../../components/common/LxInput.vue';
 import LxMarqueeText from '../../components/common/LxMarqueeText.vue';
 
@@ -1387,6 +1419,19 @@ const lastTurnCompleted = computed<boolean>(() => {
   return turn != null && isCompletedTurnStatus(String(turn.status));
 });
 
+/**
+ * 末轮已落盘的文件编辑次数（带记录标识的工具行个数）。
+ *
+ * <p>改动清单面板把它当回查信号：执行中每完成一次文件编辑，工具块就带着新的记录标识回来，
+ * 计数一变面板就再查一次；流式正文帧不会改变它，因此面板不会变成请求放大器。</p>
+ */
+const lastTurnFileEditCount = computed<number>(() => {
+  const turnId = lastTurnId.value;
+  if (!turnId) return 0;
+  const bubble = displayedMessages.value.find(message => message.role === 'assistant' && message.turnId === turnId);
+  return (bubble?.toolCalls ?? []).filter(trace => !!trace.recordId).length;
+});
+
 const dockedPendingInteractions = computed(() => collectDockedPendingInteractions(displayedMessages.value));
 
 /** 输入框是否为空的镜像：预测闸门之一（有草稿就不该计时）。由 ChatInputArea 上抛。 */
@@ -1419,6 +1464,25 @@ const handleSidebarSessionSelect = (id: string): void => {
  * 二者需要共享同一个开关。默认收起 —— 这是辅助诊断面板，不该默认占屏。</p>
  */
 const isTokenAuditOpen = ref(false);
+
+/**
+ * 改动清单浮动面板的展开态。
+ *
+ * <p>与用量审计同一套浮层锚点（右上角抽屉），因此两个面板互斥：开一个就收另一个 ——
+ * 两块浮层叠在同一坐标上，后开的会把先开的盖住却仍占着请求。默认收起。</p>
+ */
+const isChangeListOpen = ref(false);
+
+/** 两个浮层入口互斥：打开其中一个时收起另一个。 */
+const toggleTokenAudit = (): void => {
+  isTokenAuditOpen.value = !isTokenAuditOpen.value;
+  if (isTokenAuditOpen.value) isChangeListOpen.value = false;
+};
+
+const toggleChangeList = (): void => {
+  isChangeListOpen.value = !isChangeListOpen.value;
+  if (isChangeListOpen.value) isTokenAuditOpen.value = false;
+};
 
 const { elapsedText: executionElapsedText } = useExecutionElapsedTimer({
   isRunning: isSending,

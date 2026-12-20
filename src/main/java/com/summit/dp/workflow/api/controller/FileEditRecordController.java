@@ -1,6 +1,7 @@
 package com.summit.dp.workflow.api.controller;
 
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.shared.vo.block.TurnFileChangeVO;
 import com.summit.dp.workflow.api.request.RollbackFilesRequest;
 import com.summit.dp.workflow.application.filerecord.*;
 import com.summit.dp.workflow.application.projection.TurnViewBroadcaster;
@@ -10,14 +11,18 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 /**
  * 文件编辑记录的接口：按需拉取差异文本、按基线回填。
  *
  * <p>差异不进 SSE 事件（全文会击穿单帧预算），前端只在需要时现取；记录由 {@code edit_file} /
  * {@code write_file} 落盘后登记，这里是唯一暴露口。</p>
  *
- * <p><b>没有「按轮次汇总」端点</b>：改动清单随轮次视图（{@code TurnViewVO.fileChanges}）下发，
- * 避免卡片挂载后再请求一次导致列表高度二次增长。</p>
+ * <p><b>汇总端点只给浮动面板用</b>：对话内的「本轮改动」卡片仍随轮次视图
+ * （{@code TurnViewVO.fileChanges}）同帧下发，避免卡片挂载后再请求一次导致列表高度二次增长；
+ * {@code /turns/{turnId}/summary} 是「改动清单」浮动面板的按需读取口（面板是浮层、不参与消息布局，
+ * 不存在高度突变），也是执行途中查看改动清单的唯一入口。</p>
  *
  * <p><b>回滚必然两段</b>：先 {@code preview} 拿到逐文件的门禁结论，再由用户确认后 {@code rollback}。
  * 不许合成一个「点了就写盘」的端点 —— 跳过的原因必须在他按下确认之前看到。</p>
@@ -61,6 +66,20 @@ public class FileEditRecordController {
     @GetMapping("/latest/{sessionId}")
     public Result<FileEditDiff> latest(@PathVariable long sessionId, @RequestParam String path) {
         return Result.success(turnEdits.latestDiffOf(sessionId, path));
+    }
+
+    /**
+     * 按轮次汇总本轮净改动：执行途中也能读的改动清单。
+     *
+     * <p><b>为什么必须能读非终态轮次</b>：运行中的轮次视图不带 {@code fileChanges}
+     * （文件重放不进「每个工具块收尾」的热路径，见 {@code TurnViewService#resolveFileChanges}），
+     * 而文件编辑记录在工具落盘的当下就已入库 —— 汇总拿到的就是此刻真实的净改动。
+     * 面板只在用户展开时查这一次，不看就没有这笔开销。</p>
+     */
+    @Operation(summary = "按轮次汇总本轮净改动")
+    @GetMapping("/turns/{turnId}/summary")
+    public Result<List<TurnFileChangeVO>> summarizeByTurn(@PathVariable long turnId) {
+        return Result.success(turnEdits.summarize(turnId));
     }
 
     /**
