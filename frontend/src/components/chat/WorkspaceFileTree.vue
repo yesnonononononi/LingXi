@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import {computed, inject} from 'vue';
-import {useWorkspaceFileTree} from '../../composables/useWorkspaceFileTree';
+import {useWorkspaceFileTree, type FileTreeRow} from '../../composables/useWorkspaceFileTree';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import {useI18n} from '../../i18n';
+import {useContextMenu} from '../../composables/useContextMenu';
+import {resolveLocalFileMenuItems} from '../../utils/contextMenu';
+import {resolveBackendOrigin} from '../../utils/apiConfig';
 import LxSkeleton from '../common/LxSkeleton.vue';
 import LxInput from '../common/LxInput.vue';
 
@@ -24,6 +27,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const openFilePreview = inject(FILE_PREVIEW_KEY, null);
+const { openCommandMenu } = useContextMenu();
 
 const sessionId = (): string => String(props.sessionId ?? '');
 const {rows, keyword, isSearching, searching, searchTruncated, searchPartial, rootLoading, rootError, rootCapped, isEmpty, toggleDir, loadMore}
@@ -43,6 +47,30 @@ const treeHint = computed<string>(() => {
 const openFile = (path: string): void => {
   if (!openFilePreview) return;
   openFilePreview({sessionId: props.sessionId ?? undefined, path});
+};
+
+const revealTreeRow = async (path: string): Promise<void> => {
+  const bridge = window.electronAPI?.revealFile;
+  const sid = sessionId();
+  if (!bridge || !sid || !path) return;
+  try {
+    await bridge({
+      sessionId: sid,
+      baseUrl: resolveBackendOrigin(),
+      path,
+    });
+  } catch (err) {
+    console.error('在文件管理器中打开失败:', err);
+  }
+};
+
+const handleRowContextMenu = (event: MouseEvent, row: FileTreeRow): void => {
+  if (row.placeholder || row.more || !row.path) return;
+  event.preventDefault();
+  event.stopPropagation();
+  openCommandMenu(event, resolveLocalFileMenuItems(), {
+    revealLocalFile: () => void revealTreeRow(row.path),
+  });
 };
 </script>
 
@@ -101,6 +129,7 @@ const openFile = (path: string): void => {
           :disabled="row.placeholder"
           :title="row.more ? row.name : row.path"
           @click="row.more ? loadMore(row.parentPath) : (row.dir ? toggleDir(row.path) : openFile(row.path))"
+          @contextmenu="handleRowContextMenu($event, row)"
         >
           <svg v-if="row.dir" class="tree-chevron" :class="{ 'is-open': row.expanded }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6" />

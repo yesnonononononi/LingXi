@@ -25,7 +25,7 @@
  * 的语义，本组件只负责把 `isBranchExpanded / toggleBranch / setBranchExpanded` 绑到模板上（亮色箭头与
  * BranchedMenu 的 `toggleChild` 共用同一份状态，避免两条渲染路径各记一份）。</p>
  */
-import {computed, type Ref} from 'vue';
+import {computed, ref, type Ref} from 'vue';
 import type {BranchedMenuChild, BranchedMenuItem} from '../common/BranchedMenu.vue';
 import BranchedMenu from '../common/BranchedMenu.vue';
 import SessionStateIndicator from './SessionStateIndicator.vue';
@@ -46,6 +46,7 @@ import type {SidebarTreeActions} from '../../types/sidebarSlots';
 import LxInput from '../common/LxInput.vue';
 import LxMarqueeText from '../common/LxMarqueeText.vue';
 import LxTooltip from '../common/LxTooltip.vue';
+import {revealFileInFolder} from '../../utils/platform';
 
 defineOptions({ inheritAttrs: false });
 
@@ -181,7 +182,31 @@ const toggleFullyExpanded = props.toggleFullyExpanded;
 const isHistoryOpen = computed(() => props.isSectionOpen(UNASSIGNED_GROUP_KEY));
 const toggleHistoryExpand = (): void => props.actions.onToggleGroup(UNASSIGNED_GROUP_KEY);
 const toggleWorkspaceExpand = props.toggleWorkspaceExpand;
-const toggleProjectMenu = props.toggleProjectMenu;
+const workspaceMenuPos = ref({ top: 0, left: 0 });
+const activeMenuWorkspace = computed<WorkspaceVO | null>(() => {
+  const id = activeMenuWorkspaceId.value;
+  if (!id) return null;
+  return props.projectGroups.find(g => String(g.workspace.id) === id)?.workspace ?? null;
+});
+const workspaceDir = (ws: WorkspaceVO | null | undefined): string =>
+  (ws?.hostDir || ws?.workDir || '').trim();
+const openWorkspaceMenu = (wsId: string | number, event: Event): void => {
+  const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  if (target) {
+    const rect = target.getBoundingClientRect();
+    workspaceMenuPos.value = {
+      top: Math.round(rect.bottom + 4),
+      left: Math.round(rect.left),
+    };
+  }
+  props.toggleProjectMenu(wsId, event);
+};
+const handleRevealWorkspace = (ws: WorkspaceVO, event: Event): void => {
+  event.stopPropagation();
+  const dir = workspaceDir(ws);
+  if (ws.id != null) props.toggleProjectMenu(ws.id, event);
+  if (dir) void revealFileInFolder(dir);
+};
 const isWorkspaceActive = props.isWorkspaceActive;
 const handleNewSessionInProject = props.handleNewSessionInProject;
 /**
@@ -429,53 +454,15 @@ const emit = emitShim as TreeEmitShim;
             <!-- Header Actions: 工作区操作与新建会话 -->
             <template #header-actions="{ item }">
               <div v-if="item.raw" class="flex items-center gap-1 shrink-0">
-                <div class="relative">
-                                    <button
-                    @click="toggleProjectMenu(item.raw.id, $event)"
-                    class="p-0.5 rounded opacity-0 group-hover/head:opacity-80 hover:opacity-100 hover:text-lx-primary-soft transition cursor-pointer"
-                    :title="t('chat.sidebar.workspaceActions')"
-                  >
-                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-                    </svg>
-                  </button>
-
-                  <!-- Context Menu Floating Panel -->
-                  <Transition
-                    enter-active-class="transition duration-150 ease-out"
-                    enter-from-class="opacity-0 scale-95 translate-y-1"
-                    enter-to-class="opacity-100 scale-100 translate-y-0"
-                    leave-active-class="transition duration-100 ease-in"
-                    leave-from-class="opacity-100 scale-100 translate-y-0"
-                    leave-to-class="opacity-0 scale-95 translate-y-1"
-                  >
-                    <div
-                      v-if="activeMenuWorkspaceId === String(item.raw.id)"
-                      data-slot="tree-menu"
-                      class="absolute right-0 top-6 w-32 py-1 rounded-xl border border-lx-border-subtle lx-material-popover text-lx-secondary z-50 text-xs"
-                    >
-                      <button
-                        @click.stop="toggleBatchMode(item.raw.id!)"
-                        data-slot="batch-operation"
-                        class="w-full text-left px-3 py-1.5 hover:bg-lx-surface-hover text-lx-secondary transition-colors flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
-                        </svg>
-                        <span>{{ t('chat.sidebar.batchOperation') }}</span>
-                      </button>
-                      <button
-                                                @click="handleDeleteProject(item.raw, $event)"
-                        class="w-full text-left px-3 py-1.5 hover:bg-lx-danger/10 text-lx-danger transition-colors flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
-                        <span>{{ t('chat.sidebar.deleteWorkspaceLabel') }}</span>
-                      </button>
-                    </div>
-                  </Transition>
-                </div>
+                <button
+                  @click="openWorkspaceMenu(item.raw.id, $event)"
+                  class="p-0.5 rounded opacity-0 group-hover/head:opacity-80 hover:opacity-100 hover:text-lx-primary-soft transition cursor-pointer"
+                  :title="t('chat.sidebar.workspaceActions')"
+                >
+                  <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
+                  </svg>
+                </button>
 
                 <button
                                     @click="handleNewSessionInProject(item.raw, $event)"
@@ -644,57 +631,19 @@ const emit = emitShim as TreeEmitShim;
               <!-- Right: Three Dots Menu ⋮ and New Chat + -->
               <div class="flex items-center gap-1 shrink-0">
                 <!-- Three Dots Context Menu ⋮ -->
-                <div class="relative">
-                  <button
-                    @click="toggleProjectMenu(group.workspace.id!, $event)"
-                                        :class="[
-                      'p-0.5 rounded transition-opacity cursor-pointer',
-                      isWorkspaceActive(group.workspace) ? 'opacity-80 hover:opacity-100' : 'opacity-0 group-hover:opacity-80 hover:opacity-100',
-                      'hover:text-lx-primary'
-                    ]"
-                    :title="t('chat.sidebar.workspaceActions')"
-                  >
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-                    </svg>
-                  </button>
-
-                  <!-- Context Menu Floating Panel -->
-                  <Transition
-                    enter-active-class="transition duration-150 ease-out"
-                    enter-from-class="opacity-0 scale-95 translate-y-1"
-                    enter-to-class="opacity-100 scale-100 translate-y-0"
-                    leave-active-class="transition duration-100 ease-in"
-                    leave-from-class="opacity-100 scale-100 translate-y-0"
-                    leave-to-class="opacity-0 scale-95 translate-y-1"
-                  >
-                    <div
-                      v-if="activeMenuWorkspaceId === String(group.workspace.id)"
-                      data-slot="tree-menu"
-                      class="absolute right-0 top-6 w-32 py-1 rounded-xl border lx-material-popover border-lx-border text-lx-secondary z-50 text-xs"
-                    >
-                      <button
-                        @click.stop="toggleBatchMode(group.workspace.id!)"
-                        data-slot="batch-operation"
-                        class="w-full text-left px-3 py-1.5 hover:bg-lx-surface-hover text-lx-secondary transition-colors flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
-                        </svg>
-                        <span>{{ t('chat.sidebar.batchOperation') }}</span>
-                      </button>
-                      <button
-                                                @click="handleDeleteProject(group.workspace, $event)"
-                        class="w-full text-left px-3 py-1.5 hover:bg-lx-danger/10 text-lx-danger transition-colors flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
-                        <span>{{ t('chat.sidebar.deleteWorkspaceLabel') }}</span>
-                      </button>
-                    </div>
-                  </Transition>
-                </div>
+                <button
+                  @click="openWorkspaceMenu(group.workspace.id!, $event)"
+                  :class="[
+                    'p-0.5 rounded transition-opacity cursor-pointer',
+                    isWorkspaceActive(group.workspace) ? 'opacity-80 hover:opacity-100' : 'opacity-0 group-hover:opacity-80 hover:opacity-100',
+                    'hover:text-lx-primary'
+                  ]"
+                  :title="t('chat.sidebar.workspaceActions')"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
+                  </svg>
+                </button>
 
                 <!-- + New Chat in this Workspace -->
                 <button
@@ -847,6 +796,55 @@ const emit = emitShim as TreeEmitShim;
               </button>
             </div>
           </div>
+
+          <!-- 工作区 ⋮ 菜单：Teleport 到 body，左缘对齐触发按钮向右展开，避免被侧栏滚动容器裁切或遮挡下方列表 -->
+          <Teleport to="body">
+            <Transition
+              enter-active-class="transition duration-150 ease-out"
+              enter-from-class="opacity-0 scale-95 translate-y-1"
+              enter-to-class="opacity-100 scale-100 translate-y-0"
+              leave-active-class="transition duration-100 ease-in"
+              leave-from-class="opacity-100 scale-100 translate-y-0"
+              leave-to-class="opacity-0 scale-95 translate-y-1"
+            >
+              <div
+                v-if="activeMenuWorkspace"
+                data-slot="tree-menu"
+                :style="{ top: `${workspaceMenuPos.top}px`, left: `${workspaceMenuPos.left}px` }"
+                class="fixed w-max min-w-[144px] py-1 rounded-xl border lx-material-popover border-lx-border text-lx-secondary z-50 text-xs"
+              >
+                <button
+                  v-if="workspaceDir(activeMenuWorkspace)"
+                  @click.stop="handleRevealWorkspace(activeMenuWorkspace, $event)"
+                  class="w-full text-left px-3 py-1.5 hover:bg-lx-surface-hover text-lx-secondary transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+                  </svg>
+                  <span>{{ t('contextMenu.revealLocalFile') }}</span>
+                </button>
+                <button
+                  @click.stop="toggleBatchMode(activeMenuWorkspace.id!)"
+                  data-slot="batch-operation"
+                  class="w-full text-left px-3 py-1.5 hover:bg-lx-surface-hover text-lx-secondary transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                  </svg>
+                  <span>{{ t('chat.sidebar.batchOperation') }}</span>
+                </button>
+                <button
+                  @click="handleDeleteProject(activeMenuWorkspace, $event)"
+                  class="w-full text-left px-3 py-1.5 hover:bg-lx-danger/10 text-lx-danger transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                  <span>{{ t('chat.sidebar.deleteWorkspaceLabel') }}</span>
+                </button>
+              </div>
+            </Transition>
+          </Teleport>
       </div>
 </template>
 

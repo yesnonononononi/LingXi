@@ -231,6 +231,8 @@ struct ApiEnvelope<T> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SessionInfo {
+    cwd: Option<String>,
+    root_session_id: Option<serde_json::Value>,
     workspace_id: Option<serde_json::Value>,
 }
 
@@ -238,6 +240,12 @@ struct SessionInfo {
 #[serde(rename_all = "camelCase")]
 struct WorkspaceInfo {
     host_dir: Option<String>,
+}
+
+fn non_empty_path(raw: Option<String>) -> Option<PathBuf> {
+    raw.map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
 }
 
 pub struct FilePreviewManager {
@@ -315,6 +323,13 @@ impl FilePreviewManager {
         env.data.ok_or_else(|| "会话或工作空间不存在".to_string())
     }
 
+    async fn fetch_workspace_dir(&self, base: &str, ws_id: &str) -> Result<PathBuf, String> {
+        let ws: WorkspaceInfo = self
+            .fetch_data(base, &format!("/workspace/find/{ws_id}"))
+            .await?;
+        non_empty_path(ws.host_dir).ok_or_else(|| "会话没有可用的本地工作目录".to_string())
+    }
+
     async fn resolve_workspace_root(
         &self,
         base_url: Option<&str>,
@@ -326,19 +341,13 @@ impl FilePreviewManager {
         let wid = parse_numeric_id(workspace_id);
 
         if sid.is_none() {
-            let ws_id = wid.ok_or_else(|| "当前会话未绑定本地工作目录，请先选择项目工作空间".to_string())?;
+            let ws_id =
+                wid.ok_or_else(|| "当前会话未绑定本地工作目录，请先选择项目工作空间".to_string())?;
             let key = format!("{base}|ws:{ws_id}");
             if let Some(root) = self.cached_root(&key) {
                 return Ok(root);
             }
-            let ws: WorkspaceInfo = self
-                .fetch_data(&base, &format!("/workspace/find/{ws_id}"))
-                .await?;
-            let host_dir = ws
-                .host_dir
-                .filter(|s| !s.trim().is_empty())
-                .ok_or_else(|| "会话没有可用的本地工作目录".to_string())?;
-            let root = PathBuf::from(host_dir);
+            let root = self.fetch_workspace_dir(&base, &ws_id).await?;
             self.cache_root(key, root.clone());
             return Ok(root);
         }
@@ -351,18 +360,36 @@ impl FilePreviewManager {
         let session: SessionInfo = self
             .fetch_data(&base, &format!("/session/{sid_str}"))
             .await?;
-        let ws_id = parse_numeric_id(session.workspace_id.as_ref())
-            .ok_or_else(|| "当前会话未绑定本地工作目录，请先选择项目工作空间".to_string())?;
-        let ws: WorkspaceInfo = self
-            .fetch_data(&base, &format!("/workspace/find/{ws_id}"))
-            .await?;
-        let host_dir = ws
-            .host_dir
-            .filter(|s| !s.trim().is_empty())
-            .ok_or_else(|| "会话没有可用的本地工作目录".to_string())?;
-        let root = PathBuf::from(host_dir);
-        self.cache_root(key, root.clone());
-        Ok(root)
+
+        // 1. 现行口径：SessionVO 直接携带规范化 cwd
+        if let Some(root) = non_empty_path(session.cwd) {
+            self.cache_root(key, root.clone());
+            return Ok(root);
+        }
+
+        // 2. 子会话自身 cwd 为空，沿 rootSessionId 回溯根会话的 cwd
+        if let Some(root_sid) = parse_numeric_id(session.root_session_id.as_ref())
+            .filter(|id| id != "0" && id != &sid_str)
+        {
+            if let Ok(root_session) = self
+                .fetch_data::<SessionInfo>(&base, &format!("/session/{root_sid}"))
+                .await
+            {
+                if let Some(root) = non_empty_path(root_session.cwd) {
+                    self.cache_root(key, root.clone());
+                    return Ok(root);
+                }
+            }
+        }
+
+        // 3. 兼容回退：若仍带有 workspaceId，则走 /workspace/find/{id}
+        if let Some(ws_id) = parse_numeric_id(session.workspace_id.as_ref()).or(wid) {
+            let root = self.fetch_workspace_dir(&base, &ws_id).await?;
+            self.cache_root(key, root.clone());
+            return Ok(root);
+        }
+
+        Err("当前会话未绑定本地工作目录，请先选择项目工作空间".to_string())
     }
 
     fn cached_root(&self, key: &str) -> Option<PathBuf> {
@@ -383,7 +410,7 @@ impl FilePreviewManager {
         }
     }
 
-    async fn resolve_file_path(
+    async fn resolve_reveal_path(
         &self,
         raw_path: &str,
         base_url: Option<&str>,
@@ -395,16 +422,29 @@ impl FilePreviewManager {
         }
         let candidate = Path::new(raw_path);
         if candidate.is_absolute() {
-            let meta = fs::metadata(candidate).map_err(|_| "文件不存在或无法访问".to_string())?;
-            if !meta.is_file() {
-                return Err("目标路径不是文件".to_string());
-            }
+            fs::metadata(candidate).map_err(|_| "路径不存在或无法访问".to_string())?;
             return Ok(candidate.to_path_buf());
         }
         let root = self
             .resolve_workspace_root(base_url, session_id, workspace_id)
             .await?;
-        resolve_within_root(&root, raw_path)
+        resolve_path_within_root(&root, raw_path)
+    }
+
+    async fn resolve_file_path(
+        &self,
+        raw_path: &str,
+        base_url: Option<&str>,
+        session_id: Option<&serde_json::Value>,
+        workspace_id: Option<&serde_json::Value>,
+    ) -> Result<PathBuf, String> {
+        let path = self
+            .resolve_reveal_path(raw_path, base_url, session_id, workspace_id)
+            .await?;
+        if !path.is_file() {
+            return Err("目标路径不是文件".to_string());
+        }
+        Ok(path)
     }
 
     pub async fn read_preview(
@@ -579,8 +619,8 @@ impl FilePreviewManager {
         app: &AppHandle,
         req: RevealFileRequest,
     ) -> NativeFileResult<()> {
-        let file_path = match self
-            .resolve_file_path(
+        let target_path = match self
+            .resolve_reveal_path(
                 &req.path,
                 req.base_url.as_deref(),
                 req.session_id.as_ref(),
@@ -591,7 +631,13 @@ impl FilePreviewManager {
             Ok(p) => p,
             Err(e) => return NativeFileResult::err(e),
         };
-        match app.opener().reveal_item_in_dir(&file_path) {
+        let res = if target_path.is_dir() {
+            app.opener()
+                .open_path(target_path.to_string_lossy().as_ref(), None::<&str>)
+        } else {
+            app.opener().reveal_item_in_dir(&target_path)
+        };
+        match res {
             Ok(()) => NativeFileResult::ok(()),
             Err(e) => NativeFileResult::err(format!("定位文件失败: {e}")),
         }
@@ -974,7 +1020,7 @@ fn parse_numeric_id(val: Option<&serde_json::Value>) -> Option<String> {
     }
 }
 
-fn resolve_within_root(root: &Path, rel: &str) -> Result<PathBuf, String> {
+fn resolve_path_within_root(root: &Path, rel: &str) -> Result<PathBuf, String> {
     let rel_path = Path::new(rel);
     for comp in rel_path.components() {
         if matches!(comp, Component::ParentDir | Component::RootDir | Component::Prefix(_)) {
@@ -983,28 +1029,17 @@ fn resolve_within_root(root: &Path, rel: &str) -> Result<PathBuf, String> {
     }
     let joined = root.join(rel_path);
     let canon_root = fs::canonicalize(root).map_err(|_| "工作区目录不存在".to_string())?;
-    let canon_file = fs::canonicalize(&joined).map_err(|_| "文件不存在或无法访问".to_string())?;
-    if !canon_file.starts_with(&canon_root) {
-        return Err("文件路径越出工作区边界".to_string());
+    let canon = fs::canonicalize(&joined).map_err(|_| "路径不存在或无法访问".to_string())?;
+    if !canon.starts_with(&canon_root) {
+        return Err("路径越出工作区边界".to_string());
     }
-    if !canon_file.is_file() {
-        return Err("目标路径不是文件".to_string());
-    }
-    Ok(canon_file)
+    Ok(canon)
 }
 
 fn resolve_dir_within_root(root: &Path, rel: &str) -> Result<PathBuf, String> {
-    let rel_path = Path::new(rel);
-    for comp in rel_path.components() {
-        if matches!(comp, Component::ParentDir | Component::RootDir | Component::Prefix(_)) {
-            return Err("目录路径不能越出工作区".to_string());
-        }
-    }
-    let joined = root.join(rel_path);
-    let canon_root = fs::canonicalize(root).map_err(|_| "工作区目录不存在".to_string())?;
-    let canon_dir = fs::canonicalize(&joined).map_err(|_| "目录不存在或无法访问".to_string())?;
-    if !canon_dir.starts_with(&canon_root) || !canon_dir.is_dir() {
-        return Err("目录越出工作区边界或不存在".to_string());
+    let canon_dir = resolve_path_within_root(root, rel)?;
+    if !canon_dir.is_dir() {
+        return Err("目标路径不是目录".to_string());
     }
     Ok(canon_dir)
 }
