@@ -31,7 +31,9 @@ test.beforeEach(() => takeToast());
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 const original: ChatMessage = { id: 'display-user-1', serverMessageId: '9007199254740993',
-  role: 'user', turnId: '101', content: '原问题', timestamp: 1, imageUrls: ['data:image/png;base64,cHJvYmU='] };
+  role: 'user', turnId: '101', content: '原问题', timestamp: 1,
+  attachments: [{ id: 'attachment-1', name: 'note.md', extension: 'md', kind: 'text',
+    mime: 'text/markdown', sizeBytes: 12, pageCount: null }] };
 function session(): ChatSession {
   return { id: '500', title: '验证会话', modelId: '7', createdAt: 1, lastActivityAt: 1, activeTools: [], runStatus: 'IDLE',
     messages: [{ ...original }, { id: 'answer-1', role: 'assistant', turnId: '101', content: '旧回答', timestamp: 2 },
@@ -66,15 +68,19 @@ test('暂停识别业务失败，恢复长请求显式关闭默认超时', async
   assert.deepEqual(post.mock.calls.at(-1)!.arguments[2], { timeout: 0 });
 });
 
-test('历史重发表单带服务端消息 ID，且不再回传图片字节', async t => {
+test('历史重发表单带服务端消息 ID 与附件编辑结果，不回传图片字节', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ code: 1, data: receipt() }));
+  const file = new File([new Uint8Array([1, 2])], 'spec.md', { type: 'text/markdown' });
   await AgentAPI.resendCommand({ input: '改写问题', messageId: original.serverMessageId!, sessionId: '500',
-    workspaceId: 0, agentId: 0, workDir: '', mode: 'AUTO' });
+    keepAttachmentIds: ['attachment-1'], attachments: [file] });
   assert.match(String(fetch.mock.calls[0]!.arguments[0]), /\/a\/completion\/resend$/);
   const body = fetch.mock.calls[0]!.arguments[1]!.body as FormData;
   assert.equal(body.get('messageId'), '9007199254740993');
   assert.equal(body.get('modelId'), null, '重发不带模型：本轮选型只由服务端记录决定');
-  // 图片由后端按 messageId 从原提问里取；客户端再传 Data URL 就是重复上传几 MB 字节。
+  assert.deepEqual(body.getAll('keepAttachmentIds'), ['attachment-1'], '保留的原附件按会话附件标识下发');
+  assert.equal(body.getAll('attachment').length, 1, '新增附件走同一个文件字段，类别由服务端判定');
+  assert.equal((body.getAll('attachment')[0] as File).name, 'spec.md');
+  // 图片不再随请求回传字节：历史缺陷是 Data URL 被表单绑定按逗号切碎。
   assert.deepEqual(body.getAll('imageUrl'), []);
   assert.deepEqual(body.getAll('image'), []);
 });
@@ -286,12 +292,42 @@ test('受理成功后才按回执作废原轮次及后续轮次，保留已经�
   const command = resend.mock.calls[0]!.arguments[0];
   assert.equal(command.messageId, original.serverMessageId);
   assert.equal(command.input, '改写后的问题');
-  // 原提问里的图片留在服务端：命令不再携带，避免把 Data URL 塞进表单通道。
-  assert.equal(command.imageUrl, undefined);
+  // 附件默认不动：字段缺省即表示原附件全保留（空数组才是全删）。
+  assert.equal(command.keepAttachmentIds, undefined);
+  assert.deepEqual(command.attachments, []);
   assert.deepEqual(f.current.value.messages.map(message => message.turnId), ['103']);
   assert.equal(f.current.value.historyRevision, '2');
   assert.equal(f.controls.editTarget.value, null);
   assert.equal(f.current.value.messages.some(message => message.turnId === '101'), false);
+});
+
+test('重发提交附件编辑结果：移掉的附件不进保留列表，新选的文件随表单上传', async t => {
+  const resend = t.mock.method(AgentAPI, 'resendCommand', async () => ({ code: 1, data: receipt() }));
+  const f = fixture(); t.after(() => f.scope.stop());
+  f.controls.edit(f.current.value.messages[0]!);
+  f.controls.draft.value = '改写后的问题';
+  const file = new File([new Uint8Array([7])], 'new.png', { type: 'image/png' });
+  await f.controls.resend({ keepAttachmentIds: [], attachments: [file] });
+  const command = resend.mock.calls[0]!.arguments[0];
+  assert.deepEqual(command.keepAttachmentIds, [], '空列表＝原附件全部移除');
+  assert.deepEqual(command.attachments, [file]);
+});
+
+test('删光附件且正文为空的重发被拦下，不发出去', async t => {
+  const resend = t.mock.method(AgentAPI, 'resendCommand', async () => ({ code: 1, data: receipt() }));
+  const f = fixture(); t.after(() => f.scope.stop());
+  f.controls.edit(f.current.value.messages[0]!);
+  f.controls.draft.value = '   ';
+  await f.controls.resend({ keepAttachmentIds: [], attachments: [] });
+  assert.equal(resend.mock.calls.length, 0);
+  assert.equal(takeToast(), '修改后的提问不能为空');
+});
+
+test('旧格式提问的图片没有附件标识，编辑入口直接说明不能重发', t => {
+  const f = fixture(); t.after(() => f.scope.stop());
+  f.controls.edit({ ...original, attachments: [], imageUrls: ['data:image/png;base64,cHJvYmU='] });
+  assert.equal(f.controls.editTarget.value, null);
+  assert.match(takeToast() ?? '', /旧格式/);
 });
 
 test('重发失败保留原对话和编辑稿，不乐观删除历史', async t => {

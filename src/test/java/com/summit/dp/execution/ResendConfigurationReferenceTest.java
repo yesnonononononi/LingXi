@@ -17,7 +17,7 @@ import com.summit.dp.shared.vo.SessionMessageVO;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.workflow.application.chat.ChatCommand;
+import com.summit.dp.workflow.application.chat.ResendCommand;
 import com.summit.dp.workflow.application.chat.ResendTargetResolver;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.harness.LocalExecutionRepository;
@@ -58,7 +58,7 @@ class ResendConfigurationReferenceTest {
         ExecutionMapper rows = rowPointingAt(publish(store, execution));
 
         ResendTargetResolver.ResendTarget target = resolverOver(rows, dataDir).resolve(
-                new ChatCommand("修改提问", 10L, null, null, 30L, null, SubmitMode.AUTO, List.of(), List.of()));
+                new ResendCommand(30L, 10L, "修改提问", null, List.of()));
 
         assertEquals(1, target.baseline().size());
         assertEquals("压缩后的历史", target.baseline().getFirst().text());

@@ -2,6 +2,7 @@ import {computed, type ComputedRef, onScopeDispose, reactive, ref, watch} from '
 import {AgentAPI} from '../../services/agent';
 import type {ChatAcceptance, ChatMessage, ChatSession} from '../../types/chat';
 import type {ChatCommand} from '../../services/dto/chat_command';
+import type {ResendAttachmentEdit} from '../../services/dto/resend_command';
 import {isOk} from '../../utils/api';
 import {t} from '../../i18n';
 import {applyResendAcceptance} from './chatExecutionState';
@@ -101,29 +102,39 @@ export function useChatExecutionControls(options: Options) {
 
   const edit = (message: ChatMessage) => {
     if (!canResend.value || message.role !== 'user' || message.unsent || message.isResumeSupplement || !message.serverMessageId || !message.turnId) return;
+    // 旧格式提问的图片内嵌在正文里、没有附件标识：编辑无从下手，服务端会拒，入口先说清楚。
+    if (message.imageUrls?.length || message.imageUrl) {
+      toast(t('chat.controls.legacyImagesUnsupported'), 'danger');
+      return;
+    }
     editTarget.value = message;
     editSessionId.value = options.session.value!.id;
     draft.value = message.content;
   };
   const cancelEdit = () => { if (!resending.value) editTarget.value = null; };
 
-  const resend = async () => {
+  /**
+   * 提交重发。
+   *
+   * @param edit 附件编辑结果：保留哪些原附件、本次新选哪些文件；不给表示原附件不动。
+   */
+  const resend = async (edit?: ResendAttachmentEdit) => {
     const session = options.session.value;
     const target = editTarget.value;
     if (!session || !target?.serverMessageId || editSessionId.value !== session.id || !canResend.value) return;
-    const hasOriginalMedia = Boolean(target.imageUrls?.length || target.imageUrl || target.attachments?.length);
-    if (!draft.value.trim() && !hasOriginalMedia) { toast(t('chat.controls.empty'), 'danger'); return; }
-    const command = options.buildCommand(draft.value);
-    command.sessionId = session.id;
-    command.messageId = target.serverMessageId;
-    // 不带图片：重发沿用原提问随消息保存的原图，后端按 messageId 自己取，
-    // 客户端不再回传几 MB 的 Data URL（历史缺陷：单张图会被表单绑定按逗号切碎）。
+    const kept = edit?.keepAttachmentIds ?? target.attachments?.map(item => item.id) ?? [];
+    const added = edit?.attachments ?? [];
+    if (!draft.value.trim() && !kept.length && !added.length) { toast(t('chat.controls.empty'), 'danger'); return; }
     resending.value = true;
     controller = new AbortController();
     try {
       if (!await options.ensureSubscribed(session.id)) throw new Error(t('chat.view.channelNotReady'));
       if (disposed || options.session.value?.id !== session.id) return;
-      const result = await AgentAPI.resendCommand(command, controller.signal);
+      const result = await AgentAPI.resendCommand({
+        sessionId: session.id, messageId: target.serverMessageId, input: draft.value,
+        keepAttachmentIds: edit ? edit.keepAttachmentIds : undefined,
+        attachments: added,
+      }, controller.signal);
       if (disposed) return;
       if (!isOk(result.code) || !result.data?.turnId) throw new Error(result.errMsg || t('chat.controls.resendFailed'));
       applyResendAcceptance(session, result.data);
@@ -136,5 +147,5 @@ export function useChatExecutionControls(options: Options) {
 
   onScopeDispose(() => { disposed = true; controller?.abort(); });
   return { isResuming, resending, canResume, canResend, paused, hasUnresolved,
-    editTarget, draft, resume, edit, cancelEdit, resend };
+    editTarget, editSessionId, draft, resume, edit, cancelEdit, resend };
 }

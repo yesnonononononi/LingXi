@@ -50,11 +50,14 @@ public interface ChatService {
     void reorderPendingCommands(long sessionId, List<String> orderedIds);
 
     /**
-     * 重发：按 checkpoint（{@code messageId} 指明的历史提问）编辑当时输入后重跑，该轮及其之后的历史作废。
+     * 重发：按 checkpoint（{@code messageId} 指明的历史提问）编辑当时的正文与附件后重跑，
+     * 该轮及其之后的历史作废。
      *
      * <p>与 {@link #acceptCommand} 同形态：同步受理、异步执行、不建 emitter。</p>
+     *
+     * @see ResendCommand
      */
-    Result<ChatAcceptanceVO> resend(ChatCommand chatCommand);
+    Result<ChatAcceptanceVO> resend(ResendCommand command);
     /**
      * 订阅会话的实时事件流 —— 纯粹的挂载入口，不产生任何执行。
      *

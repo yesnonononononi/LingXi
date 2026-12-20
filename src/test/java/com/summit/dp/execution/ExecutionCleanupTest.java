@@ -42,7 +42,7 @@ import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.infrastructure.persistence.mapper.ChatTurnMapper;
 import com.summit.dp.turn.infrastructure.persistence.po.ChatTurnPO;
-import com.summit.dp.workflow.application.chat.ChatCommand;
+import com.summit.dp.workflow.application.chat.ResendCommand;
 import com.summit.dp.workflow.application.chat.ResendTargetResolver;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.harness.LocalCheckpointMaintenance;
@@ -460,7 +460,7 @@ class ExecutionCleanupTest {
 
         assertEquals(1L, service.cleanup().deletedCount());
         ResendTargetResolver.ResendTarget target = resolver.resolve(
-                new ChatCommand("修改提问", 10L, null, null, 30L, null, SubmitMode.AUTO, List.of(), List.of()));
+                new ResendCommand(30L, 10L, "修改提问", null, List.of()));
         assertEquals(mapper.writeValueAsString(history.subList(0, 1)), mapper.writeValueAsString(target.baseline()));
         assertEquals(fileId, executions.selectById(100L).getSnapshotFile());
     }

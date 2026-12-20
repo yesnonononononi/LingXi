@@ -616,8 +616,8 @@
     <ChatResendDialog
       :open="!!executionControls.editTarget.value" v-model="executionControls.draft.value"
       :busy="executionControls.resending.value"
-      :imageCount="countMessageImages(executionControls.editTarget.value)"
-      :attachmentCount="countMessageFiles(executionControls.editTarget.value)"
+      :sessionId="executionControls.editSessionId.value ?? ''"
+      :attachments="executionControls.editTarget.value?.attachments ?? []"
       @cancel="executionControls.cancelEdit" @submit="executionControls.resend"
     />
     <Teleport to="body">
@@ -765,7 +765,7 @@ import ChatInputArea from '../../components/chat/ChatInputArea.vue';
 // 命令面契约：inputAreaRef 只按这 11 项命令使用，不再用 InstanceType 绑组件内部形状（B-5 阶段 1a）
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import type {ChatMode, MessageAttachment, PendingTaskEntry} from '../../types/chat';
-import {countMessageFiles, countMessageImages, splitMessageAttachments, toSessionAttachmentRef} from '../../utils/messageAttachment';
+import {splitMessageAttachments, toSessionAttachmentRef} from '../../utils/messageAttachment';
 import type {BackgroundTask} from '../../types/backgroundTask';
 import {assertChatInputCommands} from '../../utils/assertChatInputCommands';
 import TaskProgressDock from '../../components/chat/TaskProgressDock.vue';

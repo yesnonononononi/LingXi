@@ -206,44 +206,56 @@ public class ChatServiceImpl implements ChatService {
     }
 
     /**
-     * 重发：按 checkpoint 编辑当时那条提问后重跑一轮，该轮及其之后的历史全部作废。
+     * 重发：按 checkpoint 编辑当时那条提问的正文与附件后重跑一轮，该轮及其之后的历史全部作废。
      *
      * <p>顺序不能动：回滚必须在取到运行资格之后（否则并发重发各砍一遍历史），
      * 且必须在 {@code commitUserMessage} 之前（否则新提问会被自己删掉）。</p>
      *
+     * <p>新上传的附件先于回滚落盘；受理没走成（忙碌、停止意图、事务回滚）时连字节一起回收，
+     * 不能把它们留在会话附件目录里当无主文件。</p>
+     *
      * <p>与 {@link #acceptCommand} 同形态：同步受理、异步执行、不建 emitter。</p>
      */
     @Override
-    public Result<ChatAcceptanceVO> resend(ChatCommand command) {
+    public Result<ChatAcceptanceVO> resend(ResendCommand command) {
         ResendTarget target = resendTargetResolver.resolve(command);
 
-        // 上下文取目标轮次的历史基线与当时的上下文规格，图片取原提问随消息保存的原图
-        RuntimeContext context = requestPreparer.prepareForResend(command, target);
+        // 上下文取目标轮次的历史基线与当时的上下文规格，附件取「保留的原附件 + 本次新上传」
+        RequestPreparer.PreparedResend prepared = requestPreparer.prepareForResend(command, target);
+        RuntimeContext context = prepared.context();
+        long sessionId = context.executionContext().sessionId();
+        boolean committed = false;
+        try {
+            beginRoot(context.executionContext().rootSessionId(), context.executionContext().executionId());
 
-        long rootSessionId = context.executionContext().rootSessionId();
+            // 解析窗口里用户点过停止：这一轮不该进历史，回执如实说「已停止」。
+            if (acceptance.stopRequestedByUser(context)) {
+                log.info("重发已被停止意图覆盖，本轮不落库: sessionId={}, executionId={}",
+                        sessionId, context.executionContext().executionId());
+                requestPreparer.discardAttachments(sessionId, prepared.storedAttachmentIds());
+                return Result.success(stoppedReceipt(context));
+            }
 
-        beginRoot(rootSessionId, context.executionContext().executionId());
+            ResendAdmission admitted = acceptance.admit(context,
+                    ctx -> conversationRollbackService.rollbackAndAdmit(ctx, target));
+            committed = true;
 
-        // 解析窗口里用户点过停止：这一轮不该进历史，回执如实说「已停止」。
-        if (acceptance.stopRequestedByUser(context)) {
-            log.info("重发已被停止意图覆盖，本轮不落库: sessionId={}, executionId={}",
-                    context.executionContext().sessionId(), context.executionContext().executionId());
-            return Result.success(stoppedReceipt(context));
+            // 异步执行晚于整个受理事务提交，避免模型读取到尚未提交的轮次或检查点。
+            acceptance.launch(admitted.context());
+            return Result.success(ChatAcceptanceVO.builder()
+                    .sessionId(admitted.context().executionContext().sessionId()).turnId(admitted.context().turnId())
+                    .userAttachments(MessageAttachmentVO.fromList(admitted.context().userAttachments()))
+                    .userInputSchemas(ChatInputSchemaVO.fromList(admitted.context().inputSchemas(), sessionId))
+                    .historyRevision(admitted.rollback().historyRevision())
+                    .invalidatedTurnIds(admitted.rollback().invalidatedTurnIds())
+                    .invalidatedExecutionIds(admitted.rollback().invalidatedExecutionIds()).build());
+        } catch (RuntimeException | LinkageError failure) {
+            // 受理没提交：本次新上传的附件没有任何读者（被丢弃的原附件由回滚事务自行收尾）。
+            if (!committed) {
+                requestPreparer.discardAttachments(sessionId, prepared.storedAttachmentIds());
+            }
+            throw failure;
         }
-
-        ResendAdmission admitted = acceptance.admit(context,
-                ctx -> conversationRollbackService.rollbackAndAdmit(ctx, target));
-
-        // 异步执行晚于整个受理事务提交，避免模型读取到尚未提交的轮次或检查点。
-        acceptance.launch(admitted.context());
-        return Result.success(ChatAcceptanceVO.builder()
-                .sessionId(admitted.context().executionContext().sessionId()).turnId(admitted.context().turnId())
-                .userAttachments(MessageAttachmentVO.fromList(admitted.context().userAttachments()))
-                .userInputSchemas(ChatInputSchemaVO.fromList(admitted.context().inputSchemas(),
-                        admitted.context().executionContext().sessionId()))
-                .historyRevision(admitted.rollback().historyRevision())
-                .invalidatedTurnIds(admitted.rollback().invalidatedTurnIds())
-                .invalidatedExecutionIds(admitted.rollback().invalidatedExecutionIds()).build());
     }
 
     /**

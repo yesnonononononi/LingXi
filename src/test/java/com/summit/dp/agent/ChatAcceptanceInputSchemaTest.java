@@ -9,6 +9,7 @@ import com.summit.dp.session.domain.model.CodeReviewSchema;
 import com.summit.dp.session.domain.model.ImageReviewSchema;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
+import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.ChatInputSchemaVO;
 import com.summit.dp.shared.vo.CodeReviewSchemaVO;
 import com.summit.dp.shared.vo.ImageReviewSchemaVO;
@@ -27,6 +28,7 @@ import com.summit.dp.workflow.application.chat.ConversationRollbackService.Rollb
 import com.summit.dp.workflow.application.chat.ExecutionContext;
 import com.summit.dp.workflow.application.chat.PreparedChatExecutor;
 import com.summit.dp.workflow.application.chat.RequestPreparer;
+import com.summit.dp.workflow.application.chat.ResendCommand;
 import com.summit.dp.workflow.application.chat.ResendSnapshot;
 import com.summit.dp.workflow.application.chat.ResendTargetResolver;
 import com.summit.dp.workflow.application.chat.ResendTargetResolver.ResendTarget;
@@ -120,6 +122,11 @@ class ChatAcceptanceInputSchemaTest {
         return new ChatCommand(input, ROOT_SESSION_ID, 7L, null, null, null, SubmitMode.AUTO, List.of(), List.of());
     }
 
+    /** 重发请求：正文改写，附件一律不改动（{@code keepAttachmentIds} 缺省＝全保留）。 */
+    private static ResendCommand resend(String input) {
+        return new ResendCommand(8801L, ROOT_SESSION_ID, input, null, List.of());
+    }
+
     private static RuntimeContext context(String executionId) {
         ExecutionContext executionContext = ExecutionContext.root(ROOT_SESSION_ID, executionId,
                 null, 7L, AgentPermissionMode.FULL_ACCESS);
@@ -191,17 +198,17 @@ class ChatAcceptanceInputSchemaTest {
         CodeReviewSchema code = codeReview();
         ResendTarget target = new ResendTarget(8801L, List.of(), new ResendSnapshot("系统提示词", List.of()),
                 List.of(), List.of(), List.of(image, code));
-        when(resendTargetResolver.resolve(any(ChatCommand.class))).thenReturn(target);
+        when(resendTargetResolver.resolve(any(ResendCommand.class))).thenReturn(target);
         RuntimeContext prepared = RuntimeContextTestSupport.withCommitArtifacts(
                 context("201"), List.of(), List.of(image, code));
-        when(requestPreparer.prepareForResend(any(ChatCommand.class), any(ResendTarget.class)))
-                .thenReturn(prepared);
+        when(requestPreparer.prepareForResend(any(ResendCommand.class), any(ResendTarget.class)))
+                .thenReturn(new RequestPreparer.PreparedResend(prepared, List.of()));
         RuntimeContext admitted = prepared.withTurnId(9101L);
         when(conversationRollbackService.rollbackAndAdmit(any(RuntimeContext.class), any(ResendTarget.class)))
                 .thenReturn(new ResendAdmission(admitted,
                         new RollbackResult(5L, Set.of("8801"), Set.of("77"))));
 
-        ChatAcceptanceVO receipt = chatService.resend(command("帮我改这两处")).getData();
+        ChatAcceptanceVO receipt = chatService.resend(resend("帮我改这两处")).getData();
 
         List<ChatInputSchemaVO> schemas = receipt.getUserInputSchemas();
         assertNotNull(schemas, "重发回执必须带 Schema 列表（无 Schema 时为空列表）");
@@ -215,6 +222,25 @@ class ChatAcceptanceInputSchemaTest {
         assertEquals("ChatCommand.java", codeVO.fileName());
         assertEquals(ChatInputSchemaVO.fromList(admitted.inputSchemas(), ROOT_SESSION_ID),
                 receipt.getUserInputSchemas(), "与受理回执同一份转换：字段名与形态不得分叉");
+    }
+
+    @Test
+    @DisplayName("重发受理没走成时回收本次新落盘的附件字节，不留无主文件")
+    void failedResendRecyclesNewlyStoredAttachments() {
+        ImageReviewSchema image = archivedImageReview();
+        ResendTarget target = new ResendTarget(8801L, List.of(), new ResendSnapshot("系统提示词", List.of()),
+                List.of(), List.of(), List.of(image));
+        when(resendTargetResolver.resolve(any(ResendCommand.class))).thenReturn(target);
+        RuntimeContext prepared = RuntimeContextTestSupport.withCommitArtifacts(
+                context("202"), List.of(), List.of(image));
+        when(requestPreparer.prepareForResend(any(ResendCommand.class), any(ResendTarget.class)))
+                .thenReturn(new RequestPreparer.PreparedResend(prepared, List.of("new-attachment")));
+        when(conversationRollbackService.rollbackAndAdmit(any(RuntimeContext.class), any(ResendTarget.class)))
+                .thenThrow(new ClientException("模拟执行登记失败"));
+
+        assertThrows(ClientException.class, () -> chatService.resend(resend("改写后的提问")));
+
+        verify(requestPreparer).discardAttachments(ROOT_SESSION_ID, List.of("new-attachment"));
     }
 
     @Test

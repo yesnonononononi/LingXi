@@ -1,6 +1,7 @@
 package com.summit.dp.workflow.application.chat;
 
 import com.summit.core.conversation.message.Message;
+import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.MessageRepository;
@@ -14,6 +15,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Objects;
@@ -37,13 +40,48 @@ public class ConversationRollbackService {
     private final ModelContextService modelContextService;
     private final PreparedChatExecutor chatExecutor;
     private final SessionRepository sessions;
+    /** 被丢弃的原附件要连字节一起删：会话还活着时那些文件就再没有读者了。 */
+    private final SessionAttachmentStore sessionAttachments;
 
     /** 作废历史与登记新执行必须同事务，受理失败时原对话才能完整保留。 */
     @Transactional
     public ResendAdmission rollbackAndAdmit(RuntimeContext context, ResendTarget target) {
         RollbackResult rollback = rollbackBefore(context.executionContext().sessionId(), target.turnId(), target.baseline());
         RuntimeContext admitted = chatExecutor.admit(context);
+        discardDroppedAttachments(context.executionContext().sessionId(), target.droppedAttachmentIds());
         return new ResendAdmission(admitted, rollback);
+    }
+
+    /**
+     * 被丢弃的附件跟着受理事务结果收尾：提交才删 —— 回滚时那条提问还在历史里，附件不能先消失。
+     *
+     * <p>没有事务同步（直接调用本类）时当场删，与草稿图片的 afterCommit 口径一致。</p>
+     *
+     * <p>删除是尽力而为：受理已经提交，这里的失败不该把一次成功的重发报成失败，但也不能默不作声。</p>
+     */
+    private void discardDroppedAttachments(Long sessionId, List<String> droppedAttachmentIds) {
+        if (sessionId == null || droppedAttachmentIds == null || droppedAttachmentIds.isEmpty()) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            deleteQuietly(sessionId, droppedAttachmentIds);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                deleteQuietly(sessionId, droppedAttachmentIds);
+            }
+        });
+    }
+
+    private void deleteQuietly(long sessionId, List<String> attachmentIds) {
+        try {
+            sessionAttachments.delete(sessionId, attachmentIds);
+        } catch (RuntimeException failure) {
+            log.warn("删除被丢弃的会话附件失败: sessionId={}, count={}",
+                    sessionId, attachmentIds.size(), failure);
+        }
     }
 
     public record ResendAdmission(RuntimeContext context, RollbackResult rollback) {

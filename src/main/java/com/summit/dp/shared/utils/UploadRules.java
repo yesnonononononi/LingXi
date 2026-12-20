@@ -194,6 +194,26 @@ public final class UploadRules {
         throw new ClientException("暂不支持的附件格式，请确认文件扩展名");
     }
 
+    /**
+     * 上传附件的统一分类入口：按同一批白名单判定它走图片通道还是文档/文本通道。
+     *
+     * <p>重发的「新增附件」图片与文档共用一个文件字段，请求不声明类别 —— 否则客户端可以声称
+     * 一张图是文档来绕过图片张数上限。后缀与 MIME 任一指向图片即按图片校验（浏览器对图片常上报
+     * 空串或 {@code application/octet-stream}，只信 MIME 会误杀），其余交给
+     * {@link #requireSupportedDocument(String, String)}。</p>
+     */
+    public static ResolvedAttachmentType requireSupportedAttachment(String originalFilename, String contentType) {
+        String extension = extractExtension(originalFilename);
+        String normalizedMime = normalizeMime(contentType);
+        if (IMAGE_EXTENSIONS.containsValue(extension)) {
+            return requireSupportedImage(imageMimeByExtension(extension));
+        }
+        if (normalizedMime.startsWith("image/")) {
+            return requireSupportedImage(normalizedMime);
+        }
+        return requireSupportedDocument(originalFilename, contentType);
+    }
+
     /** 文档/文本后缀 → MIME；不在白名单返回 {@code null}。 */
     public static String documentMimeByExtension(String extension) {
         if (extension == null || extension.isBlank()) {

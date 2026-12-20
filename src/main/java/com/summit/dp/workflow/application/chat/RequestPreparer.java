@@ -58,12 +58,14 @@ import com.summit.dp.tools.application.service.ToolListProcessor;
 import com.summit.dp.tools.application.service.ToolProcessingContext;
 import com.summit.dp.turn.application.port.ActiveGoalQuery;
 import com.summit.dp.turn.application.service.ChatTurnService;
+import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.workflow.application.chat.schema.formatter.ChatInputSchemaFormatter;
+import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
 import com.summit.dp.workspace.application.convert.WorkspaceConverter;
@@ -75,7 +77,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
 
@@ -219,41 +223,125 @@ public class RequestPreparer {
     }
 
     /**
-     * 重发准备：与 {@link #prepare} 同一条解析链路，只是模型上下文与图片由重发目标给定。
+     * 重发准备：与 {@link #prepare} 同一条解析链路，只是模型上下文、附件与快照由重发目标给定。
      *
      * <p>重发要复现「目标轮次当时看到的上下文」，而会话当前上下文里还带着即将被回滚掉的尾部。
      * 会话必须已存在 —— 重发是对一条历史提问的重做，不建会话。</p>
      *
-     * <p><b>图片也来自目标消息</b>：原图随用户消息存在库里，重发不再让客户端把几 MB 的
-     * Data URL 重新传一遍。这里拒绝「没有图片快照」的调用，绝不回落到解析请求体 ——
-     * 回落就意味着一次静默的换图。</p>
+     * <p><b>附件只走会话附件标识一条通道</b>：保留的原附件按原序在前，本次新上传的按上传序在后；
+     * 图片与 Office 文档 / 纯文本同在一份序列里 —— 各自怎么进模型（图片进图片位、文档抽正文、
+     * PDF 出索引卡）由 {@code buildUserMessageWithAttachments} 按类别统一分派，这里不再有第二条图片通道。</p>
+     *
+     * <p><b>额度先算后存</b>：图片张数（含原提问留下的评论图）、文档数量与单文件体积在落盘前判完 ——
+     * 先存后判会让一次被拒的重发在会话附件目录里留下一批无主文件。</p>
      *
      * <p><b>系统提示词与记忆段也来自那一刻的快照</b>：这两段逐字进前缀缓存，若按「现在」重建，
      * 旧历史里的动态上下文块与新的记忆段对不上，缓存从该点整段作废 —— 那正是「重发一次、
      * 上下文全价重算」的来源。代价是重发期间改过的 Agent 人设不生效，这与「复现当时」一致。</p>
+     *
+     * @return 上下文与本次新落盘的附件标识；受理没走成时由调用方按后者回收字节
      */
-    public RuntimeContext prepareForResend(ChatCommand command, ResendTargetResolver.ResendTarget target) {
+    public PreparedResend prepareForResend(ResendCommand command, ResendTargetResolver.ResendTarget target) {
         throwIf(command == null || command.sessionId() == null, "重发必须指定会话");
         throwIf(target == null, "重发缺少目标轮次");
         throwIf(target.resendSnapshot() == null, "重发缺少目标轮次的上下文快照");
-        throwIf(target.images() == null, "重发缺少原提问的图片快照");
-        List<String> inheritedAttachmentIds = target.attachments().stream()
-                .map(MessageAttachment::id)
-                .filter(id -> id != null && !id.isBlank())
-                .toList();
-        // 原提问的图片、文档与输入 Schema 一律沿用：已归档的 attachmentId 直接复用，
-        // 不再让客户端搬一次字节，也不会让「换了评论」的重发静默变成另一条提问。
-        List<ChatInputSchema> inheritedSchemas = target.inputSchemas();
-        boolean inheritAttachments = !inheritedAttachmentIds.isEmpty();
-        boolean inheritSchemas = !inheritedSchemas.isEmpty();
-        ChatCommand effective = inheritAttachments || inheritSchemas
-                ? new ChatCommand(command.input(), command.target(), command.mode(),
-                ChatCommand.Attachments.of(command.draftImageIds(), command.imageUrl(),
-                        inheritAttachments ? inheritedAttachmentIds : command.attachmentIds()),
-                inheritedSchemas, command.commandId())
-                : command;
-        return resolve(effective, new ResolveSpec(target.baseline(), target.images(), target.resendSnapshot(),
-                ExecutionOverrides.NONE, null));
+        long sessionId = command.sessionId();
+        List<UploadedAttachment> uploads = readUploads(command.attachments());
+        checkAttachmentBudgets(target, uploads);
+        List<String> storedAttachmentIds = storeAttachments(sessionId, uploads);
+
+        List<String> attachmentIds = new ArrayList<>(target.keptAttachmentIds());
+        attachmentIds.addAll(storedAttachmentIds);
+
+        ChatCommand effective = new ChatCommand(command.input(),
+                new ChatCommand.Target(sessionId, null, null, command.messageId(), null), SubmitMode.AUTO,
+                ChatCommand.Attachments.of(List.of(), List.of(), attachmentIds), target.inputSchemas(), null);
+        try {
+            return new PreparedResend(resolve(effective, new ResolveSpec(target.baseline(), null,
+                    target.resendSnapshot(), ExecutionOverrides.NONE, null)), storedAttachmentIds);
+        } catch (RuntimeException | LinkageError failure) {
+            // 解析没走完（超限、提取失败、模型不识图…）：这批字节只属于这一次请求，留着就是无主文件。
+            discardAttachments(sessionId, storedAttachmentIds);
+            throw failure;
+        }
+    }
+
+    /** 新上传附件的分类与逐个体积校验；类别只由 {@link UploadRules} 的白名单判定，请求不声明类型。 */
+    private List<UploadedAttachment> readUploads(List<MultipartFile> files) {
+        List<UploadedAttachment> uploads = new ArrayList<>(files.size());
+        for (MultipartFile file : files) {
+            if (file == null || file.isEmpty()) {
+                continue;
+            }
+            UploadRules.ResolvedAttachmentType type =
+                    UploadRules.requireSupportedAttachment(file.getOriginalFilename(), file.getContentType());
+            byte[] data = bytesOf(file);
+            if (type.kind() == UploadRules.AttachmentKind.IMAGE) {
+                UploadRules.ensureImageSize(data.length);
+            } else {
+                UploadRules.ensureDocumentSize(data.length);
+            }
+            uploads.add(new UploadedAttachment(file.getOriginalFilename(), type, data));
+        }
+        return uploads;
+    }
+
+    private static byte[] bytesOf(MultipartFile file) {
+        try {
+            return file.getBytes();
+        } catch (IOException failure) {
+            throw new ClientException("读取上传附件失败");
+        }
+    }
+
+    /** 合计额度：保留的原附件 + 新上传 + 原提问留下的评论图共用图片张数上限，文档另算。 */
+    private static void checkAttachmentBudgets(ResendTargetResolver.ResendTarget target,
+                                               List<UploadedAttachment> uploads) {
+        long keptImages = target.keptAttachments().stream().filter(MessageAttachment::isImage).count();
+        long keptDocuments = target.keptAttachments().size() - keptImages;
+        int newImages = (int) uploads.stream().filter(UploadedAttachment::isImage).count();
+        int newDocuments = uploads.size() - newImages;
+        UploadRules.ensureImageCount((int) keptImages + newImages
+                + PendingTask.schemaImageCount(target.inputSchemas()));
+        UploadRules.ensureDocumentCount((int) keptDocuments + newDocuments);
+    }
+
+    /** 落盘新附件；中途失败立刻回收已写的那几个，不给调用方留下「拿到异常还欠着文件」的局面。 */
+    private List<String> storeAttachments(long sessionId, List<UploadedAttachment> uploads) {
+        List<String> storedIds = new ArrayList<>(uploads.size());
+        try {
+            for (UploadedAttachment upload : uploads) {
+                storedIds.add(sessionAttachments.store(sessionId, upload.type(), upload.name(), upload.data()).id());
+            }
+            return storedIds;
+        } catch (RuntimeException | LinkageError failure) {
+            discardAttachments(sessionId, storedIds);
+            throw failure;
+        }
+    }
+
+    /** 丢弃本次新落盘的附件：受理事务没有提交时，这批字节没有任何读者。 */
+    public void discardAttachments(long sessionId, List<String> attachmentIds) {
+        if (attachmentIds == null || attachmentIds.isEmpty()) {
+            return;
+        }
+        sessionAttachments.delete(sessionId, attachmentIds);
+    }
+
+    /** 一次重发准备的结果：已解析的上下文，以及本次新落盘、还没随受理事务提交的附件标识。 */
+    public record PreparedResend(RuntimeContext context, List<String> storedAttachmentIds) {
+
+        public PreparedResend {
+            storedAttachmentIds = storedAttachmentIds == null ? List.of() : List.copyOf(storedAttachmentIds);
+        }
+    }
+
+    /** 已分类、已校验体积、尚未落盘的新上传附件。 */
+    private record UploadedAttachment(String name, UploadRules.ResolvedAttachmentType type, byte[] data) {
+
+        boolean isImage() {
+            return type.kind() == UploadRules.AttachmentKind.IMAGE;
+        }
     }
 
     private record ResolveSpec(List<Message> baseline, List<Image> images, ResendSnapshot resendSnapshot,

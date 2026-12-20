@@ -16,6 +16,7 @@ import {getApiBaseUrl} from '../utils/apiConfig';
 import {authFetch, mediaUrl} from '../utils/apiToken';
 import {t} from '../i18n';
 import type {ChatCommand} from './dto/chat_command';
+import type {ResendCommand} from './dto/resend_command';
 import {serializeInputSchemasForSubmit} from '../types/chatInputSchema';
 import {toSubmitMode} from '../utils/chatCommand';
 import type {ContextCompactionResult} from '../types/contextCompaction';
@@ -62,6 +63,34 @@ const toChatForm = (command: ChatCommand): FormData => {
   return form;
 };
 
+
+/**
+ * 组装历史重发表单。
+ *
+ * <p>附件只走会话附件标识与文件两个字段：客户端不声明类别（分类由服务端白名单判定），
+ * 也不回传图片字节（历史缺陷：Data URL 被表单绑定按逗号切碎）。</p>
+ *
+ * <p>{@code keepAttachmentIds} 缺省表示原附件不动；显式给空数组时传空串 —— 多值参数
+ * 只能靠这个空值表达「一个都不保留」。</p>
+ */
+const toResendForm = (command: ResendCommand): FormData => {
+  const form = new FormData();
+  appendFormValue(form, 'input', command.input);
+  appendFormValue(form, 'messageId', command.messageId);
+  const serverSessionId = toServerSessionId(command.sessionId);
+  if (serverSessionId !== null && serverSessionId !== undefined) {
+    appendFormValue(form, 'sessionId', serverSessionId);
+  }
+  if (command.keepAttachmentIds) {
+    if (command.keepAttachmentIds.length === 0) {
+      form.append('keepAttachmentIds', '');
+    } else {
+      for (const id of command.keepAttachmentIds) appendFormValue(form, 'keepAttachmentIds', id);
+    }
+  }
+  for (const file of command.attachments ?? []) form.append('attachment', file, file.name);
+  return form;
+};
 
 /**
  * `/compact` 的单次超时预算。
@@ -115,9 +144,9 @@ export class AgentAPI {
     return http.post<any, Result<string>>(`/a/completion/${sessionId}/resume`, supplement, { timeout: 0 });
   }
 
-  static async resendCommand(command: ChatCommand, signal?: AbortSignal): Promise<Result<ChatAcceptance>> {
+  static async resendCommand(command: ResendCommand, signal?: AbortSignal): Promise<Result<ChatAcceptance>> {
     const response = await authFetch(`${getApiBaseUrl()}/a/completion/resend`, {
-      method: 'POST', headers: {Accept: 'application/json'}, body: toChatForm(command), signal,
+      method: 'POST', headers: {Accept: 'application/json'}, body: toResendForm(command), signal,
     });
     if (!response.ok) throw new Error(t('chat.controls.resendFailed'));
     return response.json() as Promise<Result<ChatAcceptance>>;

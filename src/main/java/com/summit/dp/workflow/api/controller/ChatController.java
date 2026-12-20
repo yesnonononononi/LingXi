@@ -171,15 +171,25 @@ public class ChatController {
     }
 
     /**
-     * 重发：按 checkpoint 编辑当时那条提问再发一次。
+     * 重发：按 checkpoint 编辑当时那条提问的正文与附件再发一次。
      *
-     * <p>{@code messageId} 指明改哪条历史提问，{@code input} 是新内容；该轮及其之后的历史会被作废。
+     * <p>{@code messageId} 指明改哪条历史提问，{@code input} 是新正文，{@code keepAttachmentIds}
+     * 决定原提问的附件保留哪些（缺省 = 全部保留；显式空 = 全部丢弃），{@code attachment} 是新增的图片或文档文件
+     * （类别由服务端按白名单判定，请求不声明）；该轮及其之后的历史会被作废。
      * 与 {@link #acceptCommand} 同形态：同步受理、异步执行、不建流。</p>
+     *
+     * <p>附件标识没有逗号，{@code @RequestParam} 的列表绑定不会把它切碎 —— 与 {@code imageUrl}
+     * （Data URL 内含逗号，必须按原始参数值读）是两回事。</p>
      */
     @Operation(summary = "编辑历史提问后重发（同步受理）")
     @PostMapping(value = "/completion/resend", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Result<ChatAcceptanceVO> resend(@ModelAttribute ChatRequest chatRequest, HttpServletRequest request) {
-        return chatService.resend(command(chatRequest, imageAddresses(request)));
+    public Result<ChatAcceptanceVO> resend(@RequestParam(required = false) String input,
+                                           @RequestParam(required = false) Long sessionId,
+                                           @RequestParam(required = false) Long messageId,
+                                           @RequestParam(required = false) List<String> keepAttachmentIds,
+                                           @RequestParam(name = "attachment", required = false)
+                                           List<MultipartFile> attachments) {
+        return chatService.resend(new ResendCommand(messageId, sessionId, input, keepAttachmentIds, attachments));
     }
 
     /**
