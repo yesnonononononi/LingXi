@@ -26,7 +26,7 @@ const emit = defineEmits<{
   (e: 'activatePlan', id: string): void;
 }>();
 const preview = inject(PROJECT_PAGE_PREVIEW_KEY, null) ?? useProjectPagePreview();
-const { bookmarks, isBookmarked, toggleBookmark, removeBookmark } = useBrowserBookmarks();
+const { bookmarks, isBookmarked, toggleBookmark, removeBookmark, updateBookmarkMeta } = useBrowserBookmarks();
 const bookmarksOpen = ref(false);
 const bookmarkControlRef = ref<HTMLElement | null>(null);
 const nativeAvailable = typeof window.electronAPI?.projectPage?.command === 'function';
@@ -196,6 +196,13 @@ const submit = (): void => {
 };
 
 const currentBookmarked = computed<boolean>(() => isBookmarked(committedUrl.value));
+
+watch(
+  () => [activeTab.value?.url, activeTab.value?.favicon, activeTab.value?.title] as const,
+  ([url, favicon, title]) => {
+    if (url && favicon) updateBookmarkMeta({url, title, favicon});
+  },
+);
 
 const toggleCurrentBookmark = (): void => {
   if (!committedUrl.value) return;

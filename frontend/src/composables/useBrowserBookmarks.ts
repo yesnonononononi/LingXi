@@ -78,6 +78,21 @@ export function useBrowserBookmarks() {
     writeBookmarks(bookmarks.value);
   };
 
+  const updateBookmarkMeta = (entry: { url: string; title?: string; favicon?: string }): void => {
+    const url = entry.url.trim();
+    if (!url) return;
+    const index = bookmarks.value.findIndex(item => item.url === url);
+    if (index < 0) return;
+    const current = bookmarks.value[index];
+    const nextFavicon = entry.favicon?.trim() || current.favicon;
+    const nextTitle = entry.title?.trim() ? resolveDisplayTitle(url, entry.title) : current.title;
+    if (nextFavicon === current.favicon && nextTitle === current.title) return;
+    const updated = [...bookmarks.value];
+    updated[index] = {...current, title: nextTitle, favicon: nextFavicon};
+    bookmarks.value = updated;
+    writeBookmarks(bookmarks.value);
+  };
+
   const reloadBookmarks = (): void => {
     bookmarks.value = readBookmarks();
   };
@@ -87,6 +102,7 @@ export function useBrowserBookmarks() {
     isBookmarked,
     toggleBookmark,
     removeBookmark,
+    updateBookmarkMeta,
     reloadBookmarks,
   };
 }

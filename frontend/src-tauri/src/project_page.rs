@@ -1639,12 +1639,25 @@ impl ProjectPageManager {
                     dispatch_agent_hud_async(&app_for_load, label, hud_payload);
                 }
                 if matches!(payload.event(), PageLoadEvent::Finished) {
-                    if let Ok(guard) = inner_for_load.lock() {
-                        if let Some(tab) = guard.tabs.iter().find(|t| t.id == tab_id_for_load) {
-                            dispatch_emulated_color_scheme_async(
+                    let finished_info = inner_for_load.lock().ok().and_then(|guard| {
+                        guard
+                            .tabs
+                            .iter()
+                            .find(|t| t.id == tab_id_for_load)
+                            .map(|tab| (tab.label.clone(), guard.theme_mode.clone()))
+                    });
+                    if let Some((tab_label, mode)) = finished_info {
+                        dispatch_emulated_color_scheme_async(
+                            &app_for_load,
+                            tab_label.clone(),
+                            mode,
+                        );
+                        if is_http {
+                            fetch_tab_favicon_async(
                                 &app_for_load,
-                                tab.label.clone(),
-                                guard.theme_mode.clone(),
+                                &inner_for_load,
+                                tab_id_for_load.clone(),
+                                tab_label,
                             );
                         }
                     }
@@ -2200,6 +2213,61 @@ fn dispatch_emulated_color_scheme_async(app: &AppHandle, label: String, mode: St
     });
 }
 
+fn fetch_tab_favicon_async(
+    app: &AppHandle,
+    inner: &Arc<Mutex<SessionState>>,
+    tab_id: String,
+    label: String,
+) {
+    let Some(wv) = app.get_webview(&label) else {
+        return;
+    };
+    let inner_clone = Arc::clone(inner);
+    let app_clone = app.clone();
+    let expr = r#"(() => {
+        const links = Array.from(document.querySelectorAll('link[rel]'));
+        const pick = links.find((l) => /\b(shortcut\s+icon|icon)\b/i.test(l.rel) && l.getAttribute('href'))
+            || links.find((l) => /\bapple-touch-icon\b/i.test(l.rel) && l.getAttribute('href'));
+        if (!pick) return '';
+        try {
+            return new URL(pick.getAttribute('href'), document.baseURI).href;
+        } catch (_) {
+            return '';
+        }
+    })()"#;
+    tauri::async_runtime::spawn(async move {
+        let Ok(val) = webview2_cdp::eval_js(&wv, expr, 800).await else {
+            return;
+        };
+        let Some(href) = val.as_str().map(str::trim).filter(|s| !s.is_empty()) else {
+            return;
+        };
+        let allowed = href.starts_with("http://")
+            || href.starts_with("https://")
+            || href.starts_with("data:image/");
+        if !allowed {
+            return;
+        }
+        let updated = {
+            let Ok(mut guard) = inner_clone.lock() else {
+                return;
+            };
+            let Some(tab) = guard.tabs.iter_mut().find(|t| t.id == tab_id) else {
+                return;
+            };
+            if tab.favicon == href {
+                false
+            } else {
+                tab.favicon = href.to_string();
+                true
+            }
+        };
+        if updated {
+            publish_state(&inner_clone, &app_clone);
+        }
+    });
+}
+
 fn is_bookmarks_panel_url(url: &Url) -> bool {
     url.scheme() == "lx-bookmarks"
         || (matches!(url.scheme(), "http" | "https")
@@ -2318,7 +2386,7 @@ fn render_bookmarks_overlay_html(
             let remove_label = remove_tpl.replace("{name}", display_title);
             let icon_html = if !item.favicon.trim().is_empty() {
                 format!(
-                    r#"<img src="{}" alt="" onerror="this.parentElement.innerHTML=window.__LX_GLOBE_SVG">"#,
+                    r#"<img src="{}" alt="" referrerpolicy="no-referrer" onerror="this.parentElement.innerHTML=window.__LX_GLOBE_SVG">"#,
                     escape_html(item.favicon.trim())
                 )
             } else {

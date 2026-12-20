@@ -99,9 +99,23 @@ if (typeof document !== 'undefined') {
   bindThemeApplier(globalThemeService, document);
 }
 
+let nativeThemeSubscribed = false;
+
+/**
+ * 同步当前主题偏好到原生宿主并订阅系统明暗变更。
+ * 必须在 `installTauriMainBridge()` 之后调用一次（ES import 提升会导致模块顶层执行早于桥挂载）。
+ */
+export function syncNativeTheme(): void {
+  if (typeof window === 'undefined' || !window.electronAPI) return;
+  if (!nativeThemeSubscribed && typeof window.electronAPI.onNativeThemeChange === 'function') {
+    nativeThemeSubscribed = true;
+    // 主进程只在 themeSource 交还系统时才广播，所以这条通道上的值一定是真系统明暗
+    window.electronAPI.onNativeThemeChange(applySystemDark);
+  }
+  void pushNativeTitleBarTheme(themePreference.value);
+}
+
 if (typeof window !== 'undefined') {
-  // 主进程只在 themeSource 交还系统时才广播，所以这条通道上的值一定是真系统明暗
-  window.electronAPI?.onNativeThemeChange?.(applySystemDark);
   try {
     // 显式明暗期间 matchMedia 反映的是我们钉住的 themeSource，拿它当真值会写脏状态
     window.matchMedia?.('(prefers-color-scheme: dark)')
@@ -113,7 +127,7 @@ if (typeof window !== 'undefined') {
   } catch {
     /* 无 matchMedia 的环境（极少）只靠主进程通道 */
   }
-  void pushNativeTitleBarTheme(themePreference.value);
+  syncNativeTheme();
 }
 
 if (typeof document !== 'undefined') {
