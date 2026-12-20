@@ -62,6 +62,7 @@ declare global {
 /** Tauri 宿主命令名集中常量表（与 `src-tauri/src/lib.rs` `generate_handler!` 双向契约对齐）。 */
 export const SHELL_CMD = {
   windowSetTitlebarTheme: 'window_set_titlebar_theme',
+  windowSetTitle: 'window_set_title',
   appQuit: 'app_quit',
   appRelaunch: 'app_relaunch',
   appReload: 'app_reload',
@@ -332,11 +333,46 @@ function normalizeImageBytes<T extends {bytes: unknown}>(
 }
 
 /**
+ * 监听 `document.title` 变更并同步到 Tauri 原生主窗口标题（Windows 任务栏预览与窗口标题栏）。
+ */
+function installDocumentTitleSync(): void {
+  if (typeof document === 'undefined') return;
+  let lastSyncedTitle = '';
+  const syncTitle = (raw: string): void => {
+    const next = raw.trim();
+    if (!next || next === lastSyncedTitle) return;
+    lastSyncedTitle = next;
+    invokeQuiet(SHELL_CMD.windowSetTitle, {title: next});
+  };
+
+  const proto = Document.prototype;
+  const desc = Object.getOwnPropertyDescriptor(proto, 'title');
+  if (desc?.configurable && desc.get && desc.set) {
+    Object.defineProperty(proto, 'title', {
+      configurable: true,
+      enumerable: desc.enumerable ?? true,
+      get() {
+        return desc.get!.call(this);
+      },
+      set(value: string) {
+        desc.set!.call(this, value);
+        if (this === document) {
+          syncTitle(String(value ?? ''));
+        }
+      },
+    });
+  }
+
+  syncTitle(document.title);
+}
+
+/**
  * 为主窗口注入 `window.electronAPI` 桌面桥（仅在 Tauri 宿主下生效）。
  */
 export function installTauriMainBridge(): void {
   if (!isTauriRuntime() || window.electronAPI) return;
   installDesktopProtocolRewriter();
+  installDocumentTitleSync();
 
   const fallbackOrigin = import.meta.env.DEV ? 'http://localhost:8089' : 'http://localhost:8088';
   const defaultBackendOrigin =

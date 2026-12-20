@@ -185,6 +185,17 @@ fn window_set_titlebar_theme(window: WebviewWindow, mode: String) -> Result<bool
 }
 
 #[tauri::command]
+fn window_set_title(window: WebviewWindow, title: String) -> Result<bool, String> {
+    ensure_main_window(&window)?;
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return Ok(false);
+    }
+    window.set_title(trimmed).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
 fn app_quit(webview: Webview, app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
     ensure_main(&webview)?;
     state.shutdown(&app);
@@ -1441,6 +1452,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             window_set_titlebar_theme,
+            window_set_title,
             app_quit,
             app_relaunch,
             app_reload,

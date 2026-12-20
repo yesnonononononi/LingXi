@@ -262,6 +262,14 @@ watch(bookmarksOpen, (isOpen) => {
   }
 });
 
+watch(
+  [bookmarks, () => props.isDark],
+  () => {
+    if (bookmarksOpen.value) syncNativeBookmarksOverlay();
+  },
+  {deep: true},
+);
+
 watch(() => [preview.activeTabId.value, preview.open.value, props.active], () => {
   if (bookmarksOpen.value) bookmarksOpen.value = false;
 });

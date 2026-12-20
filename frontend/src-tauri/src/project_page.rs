@@ -20,6 +20,7 @@ use uuid::Uuid;
 use crate::webview2_cdp::{self, CdpScreenshotOptions, ConsoleLogEntry, NetworkLogEntry};
 
 const SCRIPT_AGENT_HUD: &str = include_str!("../page-scripts/agent-hud.js");
+const BOOKMARKS_OVERLAY_LABEL: &str = "project-page-bookmarks";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -99,12 +100,48 @@ pub struct ProjectPageMenuLabels {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct BookmarksAnchorDto {
+    pub right: f64,
+    pub top: f64,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookmarkItemDto {
+    pub url: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub favicon: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct BookmarksLabelsDto {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub empty_text: String,
+    #[serde(default)]
+    pub remove_label: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProjectPageCommandRequest {
     pub generation: u64,
     pub action: String,
     pub tab_id: Option<String>,
     pub url: Option<String>,
     pub selection_text: Option<String>,
+    #[serde(default)]
+    pub anchor: Option<BookmarksAnchorDto>,
+    #[serde(default)]
+    pub bookmarks: Option<Vec<BookmarkItemDto>>,
+    #[serde(default)]
+    pub labels: Option<BookmarksLabelsDto>,
+    #[serde(default)]
+    pub is_dark: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -427,6 +464,9 @@ impl ProjectPageManager {
             });
         }
         destroy_webviews(app, stale_labels);
+        if !request.visible {
+            close_bookmarks_overlay(app);
+        }
         self.apply_layout(app);
         ProjectPageIpcResult::ok(json!({ "applied": true }))
     }
@@ -679,9 +719,19 @@ impl ProjectPageManager {
                 notify.notify_waiters();
             }
             "open-bookmarks" => {
+                if let Err(err) = self.open_bookmarks_overlay(
+                    app,
+                    request.anchor.as_ref(),
+                    request.bookmarks.unwrap_or_default(),
+                    request.labels.unwrap_or_default(),
+                    request.is_dark.unwrap_or(false),
+                ) {
+                    return ProjectPageIpcResult::err(err);
+                }
                 return ProjectPageIpcResult::ok(json!({ "opened": true }));
             }
             "close-bookmarks" => {
+                close_bookmarks_overlay(app);
                 return ProjectPageIpcResult::ok(json!({ "closed": true }));
             }
             "show-with-agent" => {
@@ -758,6 +808,7 @@ impl ProjectPageManager {
                         labels.push(t.label);
                     }
                 }
+                close_bookmarks_overlay(app);
                 destroy_webviews(app, labels);
             }
             _ => return ProjectPageIpcResult::err("不支持此网页标签操作"),
@@ -786,6 +837,7 @@ impl ProjectPageManager {
                 labels.push(t.label);
             }
         }
+        close_bookmarks_overlay(app);
         destroy_webviews(app, labels);
     }
 
@@ -1802,6 +1854,79 @@ impl ProjectPageManager {
         }
     }
 
+    fn open_bookmarks_overlay(
+        &self,
+        app: &AppHandle,
+        anchor: Option<&BookmarksAnchorDto>,
+        bookmarks: Vec<BookmarkItemDto>,
+        labels: BookmarksLabelsDto,
+        is_dark: bool,
+    ) -> Result<(), String> {
+        let Some(main_window) = app.get_window("main") else {
+            return Err("主窗口未就绪或已关闭".to_string());
+        };
+        let scale = main_window.scale_factor().unwrap_or(1.0).max(0.5);
+        let logical_win = main_window
+            .inner_size()
+            .map(|s| s.to_logical::<f64>(scale))
+            .unwrap_or_else(|_| LogicalSize::new(1280.0, 800.0));
+        let (x, y, width, height) = compute_bookmarks_overlay_bounds(
+            anchor,
+            bookmarks.len(),
+            logical_win.width,
+            logical_win.height,
+        );
+        let payload = json!({
+            "bookmarks": bookmarks,
+            "labels": labels,
+            "isDark": is_dark,
+        });
+
+        if let Some(existing) = app.get_webview(BOOKMARKS_OVERLAY_LABEL) {
+            let _ = existing.set_position(LogicalPosition::new(x, y));
+            let _ = existing.set_size(LogicalSize::new(width, height));
+            let _ = existing.show();
+            let _ = existing.eval(&build_bookmarks_overlay_update_script(&payload));
+            return Ok(());
+        }
+
+        let about_blank = Url::parse("about:blank").map_err(|e| e.to_string())?;
+        let init_script = build_bookmarks_overlay_init_script(&payload);
+        let inner_for_nav = Arc::clone(&self.inner);
+        let app_for_nav = app.clone();
+
+        let builder = WebviewBuilder::new(BOOKMARKS_OVERLAY_LABEL, WebviewUrl::External(about_blank))
+            .initialization_script(&init_script)
+            .on_navigation(move |url| {
+                if let Some((action, target_url)) = parse_bookmarks_navigation(url) {
+                    let generation = inner_for_nav
+                        .lock()
+                        .map(|g| g.generation)
+                        .unwrap_or(0);
+                    let mut event = json!({
+                        "type": "bookmarks-action",
+                        "generation": generation,
+                        "action": action,
+                    });
+                    if let Some(u) = target_url {
+                        event["url"] = Value::String(u);
+                    }
+                    let _ = app_for_nav.emit_to("main", "project-page:event", event);
+                    return false;
+                }
+                url.scheme() == "about"
+            });
+
+        main_window
+            .add_child(
+                builder,
+                LogicalPosition::new(x, y),
+                LogicalSize::new(width, height),
+            )
+            .map_err(|e| format!("创建书签浮层视图失败：{e}"))?;
+        Ok(())
+    }
+
     fn publish(&self, app: &AppHandle) -> ProjectPageStateDto {
         publish_state(&self.inner, app)
     }
@@ -1901,6 +2026,318 @@ fn destroy_webviews(app: &AppHandle, labels: Vec<String>) {
     }
 }
 
+fn close_bookmarks_overlay(app: &AppHandle) {
+    if let Some(wv) = app.get_webview(BOOKMARKS_OVERLAY_LABEL) {
+        let _ = wv.close();
+    }
+}
+
+fn compute_bookmarks_overlay_bounds(
+    anchor: Option<&BookmarksAnchorDto>,
+    item_count: usize,
+    win_width: f64,
+    win_height: f64,
+) -> (f64, f64, f64, f64) {
+    const MARGIN: f64 = 8.0;
+    const HEADER_H: f64 = 38.0;
+    const PAD_V: f64 = 12.0;
+    const ROW_H: f64 = 48.0;
+    const EMPTY_H: f64 = 104.0;
+    const MAX_H: f64 = 360.0;
+
+    let safe_win_w = win_width.max(320.0);
+    let safe_win_h = win_height.max(240.0);
+    let width = 300.0_f64.min((safe_win_w - MARGIN * 2.0).max(200.0));
+    let raw_right = anchor.map(|a| a.right).unwrap_or(safe_win_w - 16.0);
+    let raw_top = anchor.map(|a| a.top).unwrap_or(84.0);
+    let y_min = MARGIN;
+    let avail_h = (safe_win_h - raw_top - MARGIN).max(120.0);
+    let content_h = if item_count == 0 {
+        EMPTY_H
+    } else {
+        HEADER_H + PAD_V + (item_count as f64) * ROW_H
+    };
+    let height = content_h.min(MAX_H).min(avail_h);
+    let x_max = (safe_win_w - width - MARGIN).max(MARGIN);
+    let y_max = (safe_win_h - height - MARGIN).max(y_min);
+    let x = (raw_right - width).clamp(MARGIN, x_max);
+    let y = raw_top.clamp(y_min, y_max);
+    (x, y, width, height)
+}
+
+fn parse_bookmarks_navigation(url: &Url) -> Option<(&'static str, Option<String>)> {
+    if url.scheme() != "lx-bookmarks" {
+        return None;
+    }
+    let target = url
+        .query_pairs()
+        .find(|(k, _)| k == "url")
+        .map(|(_, v)| v.into_owned())
+        .filter(|s| !s.is_empty());
+    match url.host_str()? {
+        "open" => Some(("open", target)),
+        "remove" => Some(("remove", target)),
+        "close" => Some(("close", None)),
+        _ => None,
+    }
+}
+
+fn serialize_js_value(payload: &Value) -> String {
+    serde_json::to_string(payload)
+        .unwrap_or_else(|_| "{}".to_string())
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029")
+}
+
+fn build_bookmarks_overlay_update_script(payload: &Value) -> String {
+    let serialized = serialize_js_value(payload);
+    format!("window.__lxRenderBookmarks && window.__lxRenderBookmarks({serialized});")
+}
+
+fn build_bookmarks_overlay_init_script(payload: &Value) -> String {
+    let serialized = serialize_js_value(payload);
+    format!(
+        r#"(function(initialData) {{
+  if (window.__lxBookmarksInit) {{
+    if (window.__lxRenderBookmarks) window.__lxRenderBookmarks(initialData);
+    return;
+  }}
+  window.__lxBookmarksInit = true;
+
+  const CSS = `
+    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+    html, body {{
+      width: 100%; height: 100%; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      background: var(--bg); color: var(--fg);
+      user-select: none; -webkit-font-smoothing: antialiased;
+    }}
+    :root {{
+      --bg: #ffffff; --fg: #18181b; --muted: #71717a;
+      --border: #e4e4e7; --hover: #f4f4f5; --danger: #dc2626;
+      --danger-bg: rgba(220, 38, 38, 0.1); --scroll: rgba(0, 0, 0, 0.16);
+    }}
+    body.dark {{
+      --bg: #1e1e22; --fg: #f4f4f5; --muted: #a1a1aa;
+      --border: #323238; --hover: #2b2b31; --danger: #f87171;
+      --danger-bg: rgba(248, 113, 113, 0.14); --scroll: rgba(255, 255, 255, 0.2);
+    }}
+    .panel {{
+      display: flex; flex-direction: column; width: 100%; height: 100%;
+      border: 1px solid var(--border); background: var(--bg);
+    }}
+    .header {{
+      display: flex; align-items: center; justify-content: space-between;
+      height: 36px; padding: 0 12px; flex-shrink: 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px; font-weight: 600; color: var(--muted);
+    }}
+    .count {{ font-weight: 500; opacity: 0.85; }}
+    .list {{
+      flex: 1; min-height: 0; overflow-y: auto; padding: 5px;
+    }}
+    .list::-webkit-scrollbar {{ width: 5px; }}
+    .list::-webkit-scrollbar-thumb {{ background: var(--scroll); border-radius: 999px; }}
+    .empty {{
+      display: flex; align-items: center; justify-content: center;
+      height: 100%; padding: 16px; text-align: center;
+      font-size: 12px; color: var(--muted);
+    }}
+    .row {{
+      display: flex; align-items: center; gap: 4px;
+      border-radius: 6px; padding: 2px;
+      transition: background 120ms ease;
+    }}
+    .row:hover {{ background: var(--hover); }}
+    .open-btn {{
+      flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px;
+      padding: 6px 8px; border: 0; background: transparent; color: inherit;
+      text-align: left; cursor: pointer; font: inherit;
+    }}
+    .icon {{
+      width: 16px; height: 16px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; color: var(--muted);
+    }}
+    .icon img {{ width: 16px; height: 16px; border-radius: 3px; object-fit: contain; display: block; }}
+    .meta {{ flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }}
+    .title {{
+      font-size: 12.5px; font-weight: 500; line-height: 1.3; color: var(--fg);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }}
+    .url {{
+      font-size: 11px; line-height: 1.25; color: var(--muted);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }}
+    .remove-btn {{
+      width: 26px; height: 26px; flex-shrink: 0; margin-right: 2px;
+      display: flex; align-items: center; justify-content: center;
+      border: 0; border-radius: 5px; background: transparent;
+      color: var(--muted); cursor: pointer; opacity: 0.72;
+      transition: background 120ms ease, color 120ms ease, opacity 120ms ease;
+    }}
+    .row:hover .remove-btn {{ opacity: 1; }}
+    .remove-btn:hover {{ background: var(--danger-bg); color: var(--danger); }}
+  `;
+
+  const GLOBE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
+  const CLOSE_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+  const ACTION_PREFIX = 'lx-bookmarks' + ':' + '//';
+
+  function dispatchAction(action, url) {{
+    const suffix = url ? ('?url=' + encodeURIComponent(url)) : '';
+    window.location.href = ACTION_PREFIX + action + suffix;
+  }}
+
+  function formatHost(url) {{
+    try {{
+      const parsed = new URL(url);
+      const path = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname : '';
+      return parsed.host + path;
+    }} catch (_) {{
+      return url;
+    }}
+  }}
+
+  function ensureShell() {{
+    if (!document.getElementById('lx-bm-style')) {{
+      const style = document.createElement('style');
+      style.id = 'lx-bm-style';
+      style.textContent = CSS;
+      (document.head || document.documentElement).appendChild(style);
+    }}
+    let panel = document.getElementById('lx-bm-panel');
+    if (!panel && document.body) {{
+      panel = document.createElement('div');
+      panel.id = 'lx-bm-panel';
+      panel.className = 'panel';
+      document.body.innerHTML = '';
+      document.body.appendChild(panel);
+    }}
+    return panel;
+  }}
+
+  window.__lxRenderBookmarks = function(data) {{
+    const panel = ensureShell();
+    if (!panel) return;
+    const isDark = Boolean(data && data.isDark);
+    document.body.classList.toggle('dark', isDark);
+    const bookmarks = Array.isArray(data && data.bookmarks) ? data.bookmarks : [];
+    const labels = (data && data.labels) || {{}};
+
+    panel.innerHTML = '';
+
+    const header = document.createElement('div');
+    header.className = 'header';
+    const titleEl = document.createElement('span');
+    titleEl.textContent = labels.title || '书签';
+    header.appendChild(titleEl);
+    if (bookmarks.length > 0) {{
+      const countEl = document.createElement('span');
+      countEl.className = 'count';
+      countEl.textContent = String(bookmarks.length);
+      header.appendChild(countEl);
+    }}
+    panel.appendChild(header);
+
+    const list = document.createElement('div');
+    list.className = 'list';
+    if (bookmarks.length === 0) {{
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = labels.emptyText || '暂无书签';
+      list.appendChild(empty);
+    }} else {{
+      for (const item of bookmarks) {{
+        const url = String((item && item.url) || '');
+        if (!url) continue;
+        const displayTitle = String((item && item.title) || '').trim() || formatHost(url);
+        const row = document.createElement('div');
+        row.className = 'row';
+
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'open-btn';
+        openBtn.dataset.url = url;
+        openBtn.title = url;
+
+        const icon = document.createElement('span');
+        icon.className = 'icon';
+        if (item && item.favicon) {{
+          const img = document.createElement('img');
+          img.src = String(item.favicon);
+          img.alt = '';
+          img.onerror = function() {{ icon.innerHTML = GLOBE_SVG; }};
+          icon.appendChild(img);
+        }} else {{
+          icon.innerHTML = GLOBE_SVG;
+        }}
+
+        const meta = document.createElement('span');
+        meta.className = 'meta';
+        const tEl = document.createElement('span');
+        tEl.className = 'title';
+        tEl.textContent = displayTitle;
+        const uEl = document.createElement('span');
+        uEl.className = 'url';
+        uEl.textContent = formatHost(url);
+        meta.appendChild(tEl);
+        meta.appendChild(uEl);
+
+        openBtn.appendChild(icon);
+        openBtn.appendChild(meta);
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'remove-btn';
+        removeBtn.dataset.url = url;
+        const removeTpl = String(labels.removeLabel || '移除 {{name}}');
+        const removeText = removeTpl.replace('{{name}}', displayTitle);
+        removeBtn.title = removeText;
+        removeBtn.setAttribute('aria-label', removeText);
+        removeBtn.innerHTML = CLOSE_SVG;
+
+        row.appendChild(openBtn);
+        row.appendChild(removeBtn);
+        list.appendChild(row);
+      }}
+    }}
+    panel.appendChild(list);
+  }};
+
+  document.addEventListener('click', function(event) {{
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    const removeBtn = target.closest('.remove-btn');
+    if (removeBtn instanceof HTMLElement && removeBtn.dataset.url) {{
+      event.preventDefault();
+      event.stopPropagation();
+      dispatchAction('remove', removeBtn.dataset.url);
+      return;
+    }}
+    const openBtn = target.closest('.open-btn');
+    if (openBtn instanceof HTMLElement && openBtn.dataset.url) {{
+      event.preventDefault();
+      dispatchAction('open', openBtn.dataset.url);
+    }}
+  }});
+
+  document.addEventListener('keydown', function(event) {{
+    if (event.key === 'Escape') {{
+      event.preventDefault();
+      dispatchAction('close');
+    }}
+  }});
+
+  const mount = function() {{ window.__lxRenderBookmarks(initialData); }};
+  if (document.readyState === 'loading') {{
+    document.addEventListener('DOMContentLoaded', mount, {{ once: true }});
+  }} else {{
+    mount();
+  }}
+}})({serialized});"#
+    )
+}
+
 pub fn normalize_target_url(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -1914,4 +2351,66 @@ pub fn normalize_target_url(raw: &str) -> Result<String, String> {
         return Err("页面地址不能包含账号密码".to_string());
     }
     Ok(parsed.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bookmarks_overlay_bounds_clamps_inside_window() {
+        let anchor = BookmarksAnchorDto {
+            right: 1260.0,
+            top: 84.0,
+        };
+        let (x, y, w, h) = compute_bookmarks_overlay_bounds(Some(&anchor), 3, 1280.0, 800.0);
+        assert_eq!(w, 300.0);
+        assert_eq!(x, 960.0);
+        assert_eq!(y, 84.0);
+        assert_eq!(h, 194.0);
+
+        let overflow = BookmarksAnchorDto {
+            right: 1400.0,
+            top: 760.0,
+        };
+        let (ox, oy, ow, oh) = compute_bookmarks_overlay_bounds(Some(&overflow), 20, 1000.0, 600.0);
+        assert_eq!(ow, 300.0);
+        assert_eq!(ox, 692.0);
+        assert!(oy + oh <= 592.0 + 0.01);
+
+        let (_, _, _, eh) = compute_bookmarks_overlay_bounds(Some(&anchor), 0, 1280.0, 800.0);
+        assert_eq!(eh, 104.0);
+    }
+
+    #[test]
+    fn bookmarks_navigation_parses_actions_and_decodes_url() {
+        let open_raw = concat!(
+            "lx-bookmarks",
+            "://open?url=http%3A%2F%2F127.0.0.1%3A5173%2Fpath%3Fa%3D1%26b%3D%E4%B8%AD%E6%96%87"
+        );
+        let open_url = Url::parse(open_raw).unwrap();
+        assert_eq!(
+            parse_bookmarks_navigation(&open_url),
+            Some((
+                "open",
+                Some(concat!("http", "://127.0.0.1:5173/path?a=1&b=中文").to_string())
+            ))
+        );
+
+        let remove_raw = concat!(
+            "lx-bookmarks",
+            "://remove?url=http%3A%2F%2F127.0.0.1%3A8088%2F"
+        );
+        let remove_url = Url::parse(remove_raw).unwrap();
+        assert_eq!(
+            parse_bookmarks_navigation(&remove_url),
+            Some(("remove", Some(concat!("http", "://127.0.0.1:8088/").to_string())))
+        );
+
+        let close_url = Url::parse(concat!("lx-bookmarks", "://close")).unwrap();
+        assert_eq!(parse_bookmarks_navigation(&close_url), Some(("close", None)));
+
+        let http_url = Url::parse(concat!("http", "://127.0.0.1:5173/")).unwrap();
+        assert_eq!(parse_bookmarks_navigation(&http_url), None);
+    }
 }
