@@ -31,15 +31,16 @@ const localOrigin = computed(() => {
   return ['http:', '', '127.0.0.1:8080'].join('/');
 });
 
-const registerEndpoint = computed(() => `${localOrigin.value}/api/v1/acp/peers/register`);
-const sessionsEndpoint = computed(() => `${localOrigin.value}/api/v1/sessions`);
+const registerEndpoint = computed(() => `${localOrigin.value}/acp/peers/register`);
+const sessionsEndpoint = computed(() => `${localOrigin.value}/sessions`);
 
 /** 给第三方 Agent 复制的自登记提示词（让 LingXi 可以委派它）。 */
 const outboundPrompt = computed(() => `请将你自身登记为 LingXi 的外部 ACP Agent，以便 LingXi 可以在会话中向你委派任务：
 
-1. 本机自登记端点（幂等 upsert）：
+1. 本机自登记端点（幂等 upsert；全部接口走同一套 Bearer 鉴权，回环地址也不豁免）：
    POST ${registerEndpoint.value}
    Content-Type: application/json
+   Authorization: Bearer <本机接入凭证>
    Body:
    {
      "peerKey": "<你的唯一英文标识，例如 claude-code>",
@@ -48,17 +49,18 @@ const outboundPrompt = computed(() => `请将你自身登记为 LingXi 的外部
      "description": "<擅长领域与能力说明>"
    }
 
-2. 你需要实现的最小 ACP 服务端契约（位于你的 baseUrl 下）：
-   - GET  /acp/peers/health （或 GET /sessions?page=1&pageSize=1）返回 200 用于健康探活
-   - POST /sessions             创建会话，返回 { "sessionId": "..." }
-   - GET  /sessions/{id}/events 推送 text/event-stream（agent_message_chunk / permission_request / turn_completed）
+2. 你需要实现的最小 ACP 服务端契约（位于你的 baseUrl 下，响应统一包在 { "code": 0, "data": ... } 里）：
+   - GET  /sessions?page=1&pageSize=1 返回 2xx 用于健康探活
+   - POST /sessions             创建会话，返回 { "code": 0, "data": { "sessionId": "..." } }
+   - GET  /sessions/{id}/events 推送 text/event-stream：event 为 envelope 的帧，data 为事件信封（agent_message_chunk / permission_request / turn_completed）
    - POST /sessions/{id}/prompt 接收 { "commandId", "prompt": [{"type":"text","text":"..."}] } 触发轮次
-   - POST /sessions/{id}/interactions/{interactionId} 接收权限审批决策`);
+   - POST /sessions/{id}/interactions/{interactionId} 接收权限审批决策
+   - POST /sessions/{id}/cancel 中断当前轮次`);
 
 /** 给第三方 Agent/CLI 复制的入站接入提示词（让外部驱动 LingXi）。 */
 const inboundPrompt = computed(() => `你可以通过本机 ACP 协议直接调用 LingXi 协助完成任务：
 
-1. LingXi 本机 ACP 会话端点：
+1. LingXi 本机 ACP 会话端点（所有请求需带 Authorization: Bearer <本机接入凭证>）：
    - 创建会话：POST ${sessionsEndpoint.value}
      Body: { "cwd": "<工作目录绝对路径>", "name": "<会话名>" }
    - 订阅流式事件：GET ${sessionsEndpoint.value}/{sessionId}/events （SSE: agent_message_chunk / tool_call / permission_request / turn_completed）
@@ -70,7 +72,7 @@ const inboundPrompt = computed(() => `你可以通过本机 ACP 协议直接调�
 
 2. 若本机已安装 LingXi CLI，也可直接通过命令行调用：
    lx run --cwd "<目录>" "<任务>"
-   lx acp --url ${localOrigin.value}/api/v1`);
+   lx acp --url ${localOrigin.value}`);
 
 const loadPeers = async () => {
   loading.value = true;

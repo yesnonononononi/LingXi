@@ -9,6 +9,7 @@
 export const API_PREFIXES = [
   '/application',
   '/a',
+  '/acp',
   '/agent',
   '/api',
   '/checklist',
@@ -20,6 +21,7 @@ export const API_PREFIXES = [
   '/instruction',
   '/log',
   '/mcp',
+  '/memory',
   '/model',
   '/personalization',
   '/profile',
@@ -28,6 +30,7 @@ export const API_PREFIXES = [
   '/sandbox',
   '/scheduled-tasks',
   '/session',
+  '/sessions',
   '/settings',
   '/skill',
   '/speech',
