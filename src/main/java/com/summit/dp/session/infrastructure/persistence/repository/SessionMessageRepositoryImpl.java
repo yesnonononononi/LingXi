@@ -2,7 +2,6 @@ package com.summit.dp.session.infrastructure.persistence.repository;
 
 import cn.hutool.core.util.IdUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -16,6 +15,7 @@ import com.summit.dp.session.domain.model.SessionMessageType;
 import com.summit.dp.session.domain.repo.MessageRepository;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionMapper;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionMessageMapper;
+import com.summit.dp.session.infrastructure.persistence.po.SessionMessageCountPO;
 import com.summit.dp.session.infrastructure.persistence.po.SessionMessagePO;
 import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
 import com.summit.dp.shared.exception.ClientException;
@@ -248,17 +248,11 @@ public class SessionMessageRepositoryImpl
 
     @Override
     public Map<Long, Long> countBySessionIds(Collection<Long> sessionIds) {
+        // 空集合会拼出非法 IN ()，直接给空映射。
         if (sessionIds == null || sessionIds.isEmpty()) return Map.of();
-        QueryWrapper<SessionMessagePO> wrapper = Wrappers.<SessionMessagePO>query()
-                .select("session_id", "COUNT(*) AS cnt")
-                .in("session_id", sessionIds)
-                .groupBy("session_id");
         Map<Long, Long> counts = new HashMap<>();
-        for (Map<String, Object> row : messageMapper.selectMaps(wrapper)) {
-            Object sessionId = row.get("session_id");
-            Object cnt = row.get("cnt");
-            if (sessionId == null) continue;
-            counts.put(((Number) sessionId).longValue(), cnt == null ? 0L : ((Number) cnt).longValue());
+        for (SessionMessageCountPO row : messageMapper.countBySessionIds(sessionIds)) {
+            counts.put(row.getSessionId(), row.getMessageCount());
         }
         return counts;
     }
