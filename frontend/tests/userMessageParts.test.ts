@@ -81,6 +81,38 @@ test('parseUserMessageParts 支持多行评论', () => {
   assert.equal(items[0]?.comment, '第一行\n第二行补充');
 });
 
+test('parseUserMessageParts 容忍块头尾注、缩进与冒号的写法差异', () => {
+  // 后端措辞/排版微调（尾注改成「内容：」、单空格缩进、半角冒号、行首 `*`、无尾注）
+  // 都不能让折叠失效：块头只锤 `[文本](路径:行号)`。
+  const prompt = [
+    '* [a.ts:7](D:/x/a.ts:7) 内容：',
+    ' 7 | const x = 1;',
+    ' 评论: 冒号换半角',
+    '- [b.ts:2](D:/x/b.ts:2)',
+    '\t2｜全角竖线',
+    '\t评论：缩进用 tab',
+  ].join('\n');
+  const parts = parseUserMessageParts(prompt);
+  assert.equal(parts.length, 1);
+  assert.equal(parts[0]?.kind, 'lineReview');
+  const items = (
+    parts[0] as {items: {fileName: string; start: number; end: number; code: string[]; comment: string}[]}
+  ).items;
+  assert.equal(items.length, 2);
+
+  assert.equal(items[0]?.fileName, 'a.ts');
+  assert.equal(items[0]?.start, 7);
+  assert.equal(items[0]?.end, 7);
+  assert.deepEqual(items[0]?.code, ['const x = 1;']);
+  assert.equal(items[0]?.comment, '冒号换半角');
+
+  assert.equal(items[1]?.fileName, 'b.ts');
+  assert.equal(items[1]?.start, 2);
+  assert.equal(items[1]?.end, 2);
+  assert.deepEqual(items[1]?.code, ['全角竖线']);
+  assert.equal(items[1]?.comment, '缩进用 tab');
+});
+
 test('parseUserMessageParts 按顺序分派文本、文档标记与长文本', () => {
   // 短文本保持原样
   assert.deepEqual(

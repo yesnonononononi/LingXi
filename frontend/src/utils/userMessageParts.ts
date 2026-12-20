@@ -36,12 +36,17 @@ export type UserMessagePart =
   | {kind: 'document'; id: string; document: PastedDocument}
   | {kind: 'longText'; id: string; document: PastedDocument};
 
-/** 后端 `LineReviewPrompt` 的块首行：`- [file:7-9](/abs:7) 当前内容：`。 */
-const BLOCK_HEADER = /^-\s\[([^\]]+)\]\(([^()\s]+):(\d+)\)\s*当前内容[：:]\s*$/;
-/** 块内代码行：四空格缩进 + 行号 + ` | `。 */
-const CODE_LINE = /^\s{2,}(\d+)\s\|\s?(.*)$/;
-/** 块内评论行：两空格缩进 + `评论：`。 */
-const COMMENT_LINE = /^\s{2,}评论[：:]\s?(.*)$/;
+/**
+ * 后端 `LineReviewPrompt` 的块首行：`- [file:7-9](/abs:7) 当前内容：`。
+ *
+ * <p>只锤「列表符号 + `[文本](路径:行号)`」：尾注措辞、行首缩进怎么写都能认出来，
+ * 后端改措辞不会让气泡折叠失效。</p>
+ */
+const BLOCK_HEADER = /^[-*]\s*\[([^\]]+)\]\(([^()\s]+):(\d+)\)/;
+/** 块内代码行：`行号 | 内容`，缩进与竖线形态不敏感。 */
+const CODE_LINE = /^\s*(\d+)\s*[|｜]\s?(.*)$/;
+/** 块内评论行：`评论：`，缩进与冒号形态不敏感。 */
+const COMMENT_LINE = /^\s*评论\s*[：:]\s?(.*)$/;
 
 interface RawLineReviewBlock {
   fileName: string;
