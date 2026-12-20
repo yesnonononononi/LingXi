@@ -141,6 +141,13 @@ export class LingXiClient {
     });
   }
 
+  setSessionTitle(sessionId: string, title: string): Promise<SessionSnapshot> {
+    return this.request<SessionSnapshot>(`/sessions/${encodeURIComponent(sessionId)}/title`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title }),
+    });
+  }
+
   sendPrompt(
     sessionId: string,
     body: { prompt: Array<{ type: 'text'; text: string } | { type: 'image'; data?: string; mimeType?: string; uri?: string }>; commandId?: string; mode?: string },

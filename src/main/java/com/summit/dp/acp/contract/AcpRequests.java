@@ -34,6 +34,10 @@ public final class AcpRequests {
     ) {
     }
 
+    /** 设置会话标题请求（对应 ACP {@code session/set_title}）。 */
+    public record SetTitleRequest(String title) {
+    }
+
     /** 发起对话轮次请求。 */
     public record PromptRequest(
             List<ContentBlock> prompt,

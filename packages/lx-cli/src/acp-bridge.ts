@@ -17,9 +17,11 @@ import type {
   PermissionOption,
   PromptResponse,
   RequestPermissionRequest,
+  ResumeSessionResponse,
   SessionConfigOption,
   SessionModeState,
   SessionUpdate,
+  SetSessionTitleResponse,
   StopReason,
   ToolCallStatus,
   ToolKind,
@@ -437,6 +439,22 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
     pendingTurns.delete(sessionId);
   };
 
+  /**
+   * ACP 要求 close 视同 session/cancel：后端停执行，本地把挂起的 prompt 回成 cancelled 再摘流；
+   * 顺序反了（先摘流）会等不到 turn_completed，prompt 请求就永远挂着。
+   */
+  const closeSession = async (sessionId: string): Promise<void> => {
+    const pending = pendingTurns.get(sessionId);
+    pendingTurns.delete(sessionId);
+    try {
+      await client.cancelTurn(sessionId);
+    } catch (err) {
+      log(`session/close 取消执行失败: ${messageOf(err)}`);
+    }
+    pending?.resolve({ stopReason: 'cancelled' });
+    releaseSession(sessionId);
+  };
+
   const applyConfig = async (
     sessionId: string,
     patch: { mode?: string; modelId?: string; permissionMode?: string },
@@ -459,7 +477,7 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
         agentCapabilities: {
           loadSession: true,
           promptCapabilities: { image: true },
-          sessionCapabilities: { list: {}, delete: {} },
+          sessionCapabilities: { list: {}, delete: {}, resume: {}, close: {}, title: {} },
         },
         agentInfo: { name: 'LingXi', version: '0.1.0' },
       };
@@ -477,6 +495,23 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
       const snapshot = await client.loadSession(params.sessionId);
       await ensureSubscribed(snapshot.sessionId);
       return { modes: toSessionModes(snapshot), configOptions: toConfigOptions(snapshot) };
+    })
+    .onRequest('session/resume', async ({ params }): Promise<ResumeSessionResponse> => {
+      // 不重放历史，只回会话当前的模式与配置项（与本桥的 session/load 行为一致）。
+      const snapshot = await client.loadSession(params.sessionId);
+      await ensureSubscribed(snapshot.sessionId);
+      return { modes: toSessionModes(snapshot), configOptions: toConfigOptions(snapshot) };
+    })
+    .onRequest('session/close', async ({ params }) => {
+      await closeSession(params.sessionId);
+    })
+    .onRequest('session/set_title', async ({ params }): Promise<SetSessionTitleResponse> => {
+      const title = params.title.trim();
+      if (!title) {
+        throw RequestError.invalidParams({ sessionId: params.sessionId }, '会话标题不能为空');
+      }
+      const snapshot = await client.setSessionTitle(params.sessionId, title);
+      return { title: snapshot.title ?? title };
     })
     .onRequest('session/list', async ({ params }) => {
       const sessions = await client.listSessions({ cwd: params.cwd ?? undefined });

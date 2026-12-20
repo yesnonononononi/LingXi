@@ -59,6 +59,13 @@ public class AcpSessionController {
         return Result.success();
     }
 
+    @Operation(summary = "设置会话标题")
+    @PatchMapping("/{id}/title")
+    public Result<SessionSnapshot> setTitle(@PathVariable long id,
+                                            @RequestBody(required = false) AcpRequests.SetTitleRequest request) {
+        return Result.success(facade.rename(id, request == null ? null : request.title()));
+    }
+
     @Operation(summary = "更新会话级配置（mode / modelId / permissionMode）")
     @PatchMapping("/{id}/config")
     public Result<SessionSnapshot> patchConfig(@PathVariable long id,

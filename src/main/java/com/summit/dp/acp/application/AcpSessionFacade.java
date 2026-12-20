@@ -6,6 +6,7 @@ import com.summit.dp.acp.contract.ContentBlock;
 import com.summit.dp.acp.contract.SessionSnapshot;
 import com.summit.dp.acp.infrastructure.AcpSseTransport;
 import com.summit.dp.execution.application.service.ExecutionLocator;
+import com.summit.dp.session.application.command.SessionCommand;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.model.SessionExecutionBinding;
 import com.summit.dp.shared.exception.ClientException;
@@ -79,6 +80,24 @@ public class AcpSessionFacade {
             throw new ClientException("会话不存在: " + sessionId);
         }
         return configService.toSnapshot(vo);
+    }
+
+    /**
+     * 设置会话标题（对应 ACP {@code session/set_title}），返回改名后的快照。
+     *
+     * <p>走 {@code SessionService#update} 的改名链路：领域侧 {@code Session.rename} 会把名字归给用户，
+     * 此后首条消息的自动改名不再覆盖它，与 ACP 「响应后不再用生成的标题替换」的要求一致。</p>
+     */
+    public SessionSnapshot rename(long sessionId, String title) {
+        if (title == null || title.isBlank()) {
+            throw new ClientException("会话标题不能为空");
+        }
+        sessionService.update(new SessionCommand(sessionId, title.trim()));
+        SessionVO renamed = sessionService.findById(sessionId).getData();
+        if (renamed == null) {
+            throw new ClientException("会话不存在: " + sessionId);
+        }
+        return configService.toSnapshot(renamed);
     }
 
     /** 从指定轮次分叉新会话。 */
