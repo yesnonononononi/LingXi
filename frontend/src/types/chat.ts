@@ -1166,6 +1166,12 @@ export interface AgentBatchModelRequest {
   modelId: number | string;
 }
 
+/** Agent 批量删除请求 (对应后端 AgentBatchDeleteCommand) */
+export interface AgentBatchDeleteRequest {
+  /** 待删除的智能体标识集合 */
+  ids: (number | string)[];
+}
+
 /** 工具视图对象 (对应后端 ToolVO) */
 export interface ToolVO {
   name: string;

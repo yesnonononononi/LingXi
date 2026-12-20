@@ -488,6 +488,9 @@ const triggerSizes = computed(() => (props.triggerSize === 'sm' ? 'action-menu__
 .action-menu__submenu {
   min-width: 13rem;
   max-width: 18rem;
+  /* 长二级菜单（如模型清单）要内部滚动，否则面板会越过视口下沿被切掉 */
+  max-height: min(60vh, 24rem);
+  overflow-y: auto;
 }
 .action-menu__item {
   display: flex;

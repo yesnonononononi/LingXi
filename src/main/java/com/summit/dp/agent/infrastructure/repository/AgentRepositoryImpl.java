@@ -88,6 +88,18 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                 .map(this::toModel));
     }
 
+    /**
+     * 按标识一次删掉整批记录。
+     *
+     * <p>一次 {@code store.access} 过滤完：逐条 {@code delete} 要反复把全量列表拷进拷出，
+     * 提交前只是白做工（真正落盘仍由事务提交时的同步回调做一次）。</p>
+     */
+    @Override
+    public void deleteByIds(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) return;
+        store.access(true, records -> records.removeIf(po -> ids.contains(resolveId(po))));
+    }
+
     @Override
     protected Agent toModel(AgentPO po) {
         return Agent.builder()

@@ -1,5 +1,6 @@
 package com.summit.dp.agent.application.service.impl;
 
+import com.summit.dp.agent.application.command.AgentBatchDeleteCommand;
 import com.summit.dp.agent.application.command.AgentBatchModelCommand;
 import com.summit.dp.agent.application.command.AgentCommand;
 import com.summit.dp.agent.domain.model.Agent;
@@ -119,6 +120,14 @@ public class AgentValidator {
         // 批量改模型不接受「跟随默认」：清空不是这一次操作想做的事。
         if (command.getModelId() == null || command.getModelId() <= 0) return "请先选择要设置的模型";
         return checkModel(command.getModelId());
+    }
+
+    /** 批量删除只看「删谁」：空选与空标识在入口拒掉，查不到的标识由应用层对账后整体失败。 */
+    public String validateForBatchDelete(AgentBatchDeleteCommand command) {
+        if (command == null) return "批量删除参数不能为空";
+        if (command.getIds() == null || command.getIds().isEmpty()) return "请先选择要删除的智能体";
+        if (command.getIds().stream().anyMatch(Objects::isNull)) return "智能体标识不能为空";
+        return null;
     }
 
     /** 新增的模型来源：显式跟随默认模型，或绑定一个已注册的文本模型，二选一。 */

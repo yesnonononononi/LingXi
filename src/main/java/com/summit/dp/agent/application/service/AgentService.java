@@ -2,6 +2,7 @@ package com.summit.dp.agent.application.service;
 
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.agent.application.command.AgentBatchDeleteCommand;
 import com.summit.dp.agent.application.command.AgentBatchModelCommand;
 import com.summit.dp.agent.application.command.AgentCommand;
 import com.summit.dp.agent.application.vo.AgentVO;
@@ -22,6 +23,8 @@ public interface AgentService {
     /** 批量把多个智能体的基座模型改成同一个，返回实际更新条数。 */
     Result<Integer> changeModelBatch(AgentBatchModelCommand command);
 
+    /** 批量删除智能体：任一勾选项不可删就整体拒绝，返回实际删除条数。 */
+    Result<Integer> batchDel(AgentBatchDeleteCommand command);
 
     Result<Void> delById(Long id);
 

@@ -1,6 +1,7 @@
 import http from './interceptor';
 import type {Result} from './types';
 import type {
+    AgentBatchDeleteRequest,
     AgentBatchModelRequest,
     AgentVO,
     ChatAcceptance,
@@ -291,5 +292,15 @@ export class AgentAPI {
   /** 批量设置基座模型 (POST /agent/batch/model)，返回实际更新条数 */
   static async changeModelBatch(payload: AgentBatchModelRequest): Promise<Result<number>> {
     return http.post<any, Result<number>>('/agent/batch/model', payload);
+  }
+
+  /**
+   * 批量删除智能体 (POST /agent/batch/del)，返回实际删除条数。
+   *
+   * <p>任一勾选项不可删（内置 / 通用子代理 / 仍被会话引用）时后端整批拒掉并回 errMsg，
+   * 不做部分成功：半删的批次在列表里看不出究竟删掉了谁。</p>
+   */
+  static async batchDelete(payload: AgentBatchDeleteRequest): Promise<Result<number>> {
+    return http.post<any, Result<number>>('/agent/batch/del', payload);
   }
 }

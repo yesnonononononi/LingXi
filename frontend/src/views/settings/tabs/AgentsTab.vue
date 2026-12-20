@@ -5,6 +5,7 @@ import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import ToolAssignGrid from '../../../components/common/ToolAssignGrid.vue';
 import {useAgentsTab} from './useAgentsTab';
 import DropUpSelect from '../../../components/common/DropUpSelect.vue';
+import ActionMenu from '../../../components/common/ActionMenu.vue';
 import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
 import {isImageAvatar} from '../../../utils/avatar';
@@ -39,15 +40,15 @@ const {
   filteredAgents,
   isBatchMode,
   selectedAgentIds,
-  batchModelValue,
-  isApplyingBatchModel,
+  isBatchDeleting,
   isAllAgentsSelected,
   isAgentSelected,
+  isAgentDeletable,
   toggleAgentSelection,
   toggleAllAgents,
   enterBatchMode,
   exitBatchMode,
-  handleApplyBatchModel,
+  batchMenuItems,
   loadAgents,
   loadTools,
   getModelName,
@@ -105,7 +106,7 @@ const {
       </div>
 
       <template v-else>
-        <!-- 工具条：默认仅展示搜索与「批量操作」入口；进入批量模式后展开全选与批量改模型 -->
+        <!-- 工具条：默认仅展示搜索与「批量操作」入口；进入批量模式后展开全选与批量动作菜单 -->
         <div class="shrink-0 flex flex-wrap items-center gap-2">
           <!-- 搜索框：只过滤展示，不动已勾选项（勾了再搜不会丢选择） -->
           <div class="relative flex-1 min-w-[7rem]">
@@ -159,35 +160,26 @@ const {
               </span>
             </label>
 
-            <div class="flex items-center gap-2 shrink-0">
-              <span class="text-xs text-lx-muted">
-                {{ t('settings.agents.batchLabel') }}
-              </span>
-              <DropUpSelect
-                v-model="batchModelValue"
-                :options="modelOptions"
-                :isDark="isDark"
-                :searchable="true"
-                :placeholder="t('settings.agents.batchModelPlaceholder')"
-                trigger-class="h-[30px] px-2.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer min-w-[8rem]"
-              />
-              <button
-                type="button"
-                :disabled="isApplyingBatchModel || selectedAgentIds.length === 0"
-                @click="handleApplyBatchModel"
-                class="px-3 py-1.5 rounded-lg text-xs font-medium text-lx-on-accent transition shadow-sm"
-                :class="
-                  isApplyingBatchModel || selectedAgentIds.length === 0
-                    ? 'bg-lx-accent opacity-50 cursor-not-allowed'
-                    : 'bg-lx-accent hover:bg-lx-accent-hover cursor-pointer'
-                "
+            <div class="agents-batch-actions flex items-center gap-2 shrink-0">
+              <!-- 批量动作收进菜单：模型清单在二级子菜单，删除单列一级 -->
+              <ActionMenu
+                :items="batchMenuItems"
+                :label="t('settings.agents.batchMenuLabel')"
+                align="end"
+                trigger-variant="text"
               >
-                {{ t('settings.agents.applyBatch') }}
-              </button>
+                <template #trigger>
+                  <span>{{ t('settings.agents.batchMenuLabel') }}</span>
+                  <svg class="w-3 h-3 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 9l6 6 6-6" />
+                  </svg>
+                </template>
+              </ActionMenu>
               <button
                 type="button"
+                :disabled="isBatchDeleting"
                 @click="exitBatchMode"
-                class="h-[30px] px-2.5 rounded-lg border border-lx-border-subtle bg-lx-surface text-xs text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover transition cursor-pointer"
+                class="h-[30px] px-2.5 rounded-lg border border-lx-border-subtle bg-lx-surface text-xs text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {{ t('common.cancel') }}
               </button>
@@ -293,7 +285,7 @@ const {
                   </svg>
                 </button>
                 <button
-                  v-if="!agent.builtinKey"
+                  v-if="isAgentDeletable(agent)"
                   type="button"
                   @click="handleDeleteAgent(agent)"
                   class="p-1.5 rounded-lg text-lx-muted hover:text-lx-danger-hover transition cursor-pointer"
@@ -554,3 +546,20 @@ const {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* 菜单触发器跟同排的「取消」同高：ActionMenu 文字触发器默认 1.5rem，放到这里显得矮一截 */
+.agents-batch-actions :deep(.action-menu__trigger) {
+  height: 30px;
+  padding: 0 0.75rem;
+  gap: 0.25rem;
+  border: 1px solid var(--lx-border-subtle);
+  border-radius: 0.5rem;
+  background: var(--lx-surface);
+}
+.agents-batch-actions :deep(.action-menu__trigger:hover),
+.agents-batch-actions :deep(.action-menu__trigger[aria-expanded='true']) {
+  background: var(--lx-surface-hover);
+  color: var(--lx-text-primary);
+}
+</style>

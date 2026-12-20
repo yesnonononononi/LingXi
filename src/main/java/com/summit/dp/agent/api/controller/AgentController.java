@@ -2,6 +2,7 @@ package com.summit.dp.agent.api.controller;
 
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.agent.application.command.AgentBatchDeleteCommand;
 import com.summit.dp.agent.application.command.AgentBatchModelCommand;
 import com.summit.dp.agent.application.command.AgentCommand;
 import com.summit.dp.agent.application.service.AgentService;
@@ -60,5 +61,11 @@ public class AgentController {
     @PostMapping("/batch/model")
     public Result<Integer> changeModelBatch(@RequestBody AgentBatchModelCommand command) {
         return service.changeModelBatch(command);
+    }
+
+    /** 批量删除智能体：前置校验不可删项（内置 / 通用子代理 / 被会话引用），任一被挡则整批拒绝。 */
+    @PostMapping("/batch/del")
+    public Result<Integer> batchDel(@RequestBody AgentBatchDeleteCommand command) {
+        return service.batchDel(command);
     }
 }

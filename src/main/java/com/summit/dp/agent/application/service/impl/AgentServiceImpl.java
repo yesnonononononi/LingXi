@@ -3,6 +3,7 @@ package com.summit.dp.agent.application.service.impl;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.agent.application.command.AgentBatchDeleteCommand;
 import com.summit.dp.agent.application.command.AgentBatchModelCommand;
 import com.summit.dp.agent.application.command.AgentCommand;
 import com.summit.dp.agent.application.service.AgentService;
@@ -104,16 +105,35 @@ public class AgentServiceImpl implements AgentService {
     public Result<Void> delById(Long id) {
         throwIf(id == null, "Agent标识不能为空");
         repository.findById(id).ifPresent(agent -> {
-            // 内置 Agent 只允许禁用与改配，不允许删除：删了下次启动还会被种回来，
-            // 用户以为删了却看到它又出现，比直接拒掉更让人困惑。
-            throwIf(agent.getBuiltinKey() != null,
-                    "内置智能体不支持删除，可在「智能体」设置里禁用它或修改它的模型、提示词与工具");
-            long boundSessions = sessionRepository.countByExecutorAgent(id);
-            throwIf(boundSessions > 0,
-                    "有 " + boundSessions + " 个会话以该智能体作为执行体，请先在这些会话里换掉执行设置再删除");
+            String blocker = findDeleteBlocker(List.of(agent));
+            if (blocker != null) throw new ClientException(blocker);
             repository.delete(agent);
         });
         return Result.success();
+    }
+
+    /**
+     * 批量删除智能体。
+     *
+     * <p>前置校验一次判完所有勾选项：有一条不可删就整批拒掉，不做部分成功 ——
+     * 半删的批次在列表里看不出究竟删掉了谁，用户只会以为「都删了」。</p>
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Result<Integer> batchDel(AgentBatchDeleteCommand command) {
+        String error = validator.validateForBatchDelete(command);
+        if (error != null) throw new ClientException(error);
+
+        List<Long> ids = command.getIds().stream().distinct().toList();
+        List<Agent> agents = new ArrayList<>(repository.findList(ids));
+        throwIf(agents.size() != ids.size(), "部分智能体不存在，请刷新列表后重试");
+        String blocker = findDeleteBlocker(agents);
+        if (blocker != null) throw new ClientException(blocker);
+
+        repository.deleteByIds(ids);
+        log.info("批量删除智能体: count={}", ids.size());
+        // 必须走两参重载：`success(Integer)` 是「只设业务码」的版本，条数会落进 code。
+        return Result.success(SUCCESS_CODE, agents.size());
     }
 
     @Override
@@ -170,6 +190,40 @@ public class AgentServiceImpl implements AgentService {
         ReasoningEffort parsed = ReasoningEffort.fromValue(raw);
         throwIf(parsed == null, "思考强度取值不合法: 只支持 none/low/medium/high/xhigh/max，收到 " + raw);
         agent.changeReasoningEffort(parsed);
+    }
+
+    /**
+     * 删除前的统一判据：内置、通用子代理与仍被会话引用为执行体的智能体都不可删。
+     *
+     * <p>单条与批量共用这一份判定，不给任何入口开豁免 —— 否则界面藏了按钮、绕过界面打接口
+     * 却能删掉，判据等于没立。拒绝文案逐条点名是谁挡住的（只带名字：内置主键等内部标识不上屏），
+     * 批量里用户才知道该先处理哪一个。</p>
+     *
+     * @param agents 待删除的智能体
+     * @return {@code null} 表示全部可删，否则为可直接上屏的拒绝原因
+     */
+    private String findDeleteBlocker(List<Agent> agents) {
+        List<String> blockers = new ArrayList<>();
+        for (Agent agent : agents) {
+            // 内置 Agent 只允许禁用与改配：删了下次启动还会被种回来，
+            // 用户以为删了却看到它又出现，比直接拒掉更让人困惑。
+            if (agent.getBuiltinKey() != null) {
+                blockers.add("「" + agent.getName()
+                        + "」是内置智能体，不支持删除，可在「智能体」设置里禁用它或修改它的模型、提示词与工具");
+                continue;
+            }
+            if (agent.isDelegatable()) {
+                blockers.add("「" + agent.getName() + "」是通用子代理，请先取消它的「通用子代理」标记再删除");
+                continue;
+            }
+            long boundSessions = sessionRepository.countByExecutorAgent(agent.getId());
+            if (boundSessions > 0) {
+                blockers.add("「" + agent.getName() + "」被 " + boundSessions
+                        + " 个会话用作执行体，请先在这些会话里换掉执行设置再删除");
+            }
+        }
+        if (blockers.isEmpty()) return null;
+        return blockers.size() == 1 ? blockers.get(0) : "以下智能体不可删除：" + String.join("；", blockers);
     }
 
     /** 入口校验：不满足即抛业务异常，统一走全局异常处理器返回。 */

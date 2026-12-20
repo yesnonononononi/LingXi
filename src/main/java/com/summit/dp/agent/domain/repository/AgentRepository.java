@@ -22,4 +22,14 @@ public interface AgentRepository extends RepositoryTemplate<Agent, Long> {
 
     /** 按内置主键查出厂自带的 Agent；启动期种子靠它判重。 */
     Optional<Agent> findByBuiltinKey(String builtinKey);
+
+    /**
+     * 按标识集合一次删掉整批记录（单次文件访问）。
+     *
+     * <p>批量删除唯一入口：逐条 {@code delete} 会为每条重复扫一遍全量列表，
+     * 也拿不到「一次改动」的事务语义。</p>
+     *
+     * @param ids 待删除的标识；空集合直接返回
+     */
+    void deleteByIds(Collection<Long> ids);
 }

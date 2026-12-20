@@ -6,6 +6,7 @@ import {isOk} from '../../../utils/api';
 import {isImageModel} from '../../../utils/modelCapabilities';
 import {reasoningEffortOptions} from '../../../composables/useReasoningEffort';
 import {useConfirm} from '../../../composables/useConfirm';
+import type {ActionMenuItem} from '../../../components/common/actionMenu';
 import {toast} from '../../../composables/useToast';
 import {useI18n} from '../../../i18n';
 
@@ -58,9 +59,11 @@ export function useAgentsTab() {
   const isBatchMode = ref(false);
   /** 批量操作：勾选的智能体标识，按字符串比较（后端 id 可能是字符串） */
   const selectedAgentIds = ref<Array<number | string>>([]);
-  /** 批量操作：待统一绑定的模型，空串表示还没选 */
-  const batchModelId = ref<number | string>('');
   const isApplyingBatchModel = ref(false);
+  const isBatchDeleting = ref(false);
+
+  /** 可删判据与后端同源：内置与通用子代理都不可删，单条删除入口对它们不出现。 */
+  const isAgentDeletable = (agent: AgentVO): boolean => !agent.builtinKey && !agent.delegatable;
 
   /** 同一性判定统一按字符串，避免 `5` 与 `"5"` 判不等。 */
   const isSameId = (left: number | string, right: number | string): boolean => String(left) === String(right);
@@ -96,10 +99,9 @@ export function useAgentsTab() {
     selectedAgentIds.value = merged;
   };
 
-  /** 退出批量操作：清空勾选与待应用模型，避免下次进来带着上次的状态。 */
+  /** 退出批量操作：清空勾选，避免下次进来带着上次的状态。 */
   const clearBatchSelection = () => {
     selectedAgentIds.value = [];
-    batchModelId.value = '';
   };
 
   const enterBatchMode = () => {
@@ -180,14 +182,6 @@ export function useAgentsTab() {
     get: () => agentForm.value.modelId,
     set: (value) => {
       agentForm.value.modelId = value;
-    },
-  });
-
-  /** 批量栏的模型下拉，与表单里的下拉共用同一批选项。 */
-  const batchModelValue = computed<string | number>({
-    get: () => batchModelId.value,
-    set: (value) => {
-      batchModelId.value = value;
     },
   });
 
@@ -351,22 +345,13 @@ export function useAgentsTab() {
     }
   };
 
-  /** 把勾选的智能体统一绑定到批量栏选中的模型。 */
-  const handleApplyBatchModel = async () => {
-    if (selectedAgentIds.value.length === 0) {
-      toast(t('settings.agents.errBatchNoSelection'), 'danger');
-      return;
-    }
-    if (!batchModelId.value) {
-      toast(t('settings.agents.errBatchNoModel'), 'danger');
-      return;
-    }
-
+  /** 把勾选的智能体统一绑定到二级菜单里选中的模型。 */
+  const handleApplyBatchModel = async (modelId: number | string) => {
     isApplyingBatchModel.value = true;
     try {
       const res = await AgentAPI.changeModelBatch({
         ids: [...selectedAgentIds.value],
-        modelId: batchModelId.value,
+        modelId,
       });
       if (isOk(res.code)) {
         toast(
@@ -385,6 +370,72 @@ export function useAgentsTab() {
       isApplyingBatchModel.value = false;
     }
   };
+
+  /** 批量删除：任一勾选项不可删时后端整批拒掉，errMsg 原样上屏。 */
+  const handleBatchDelete = async () => {
+    const confirmed = await confirm({
+      title: t('settings.agents.confirmBatchDeleteTitle'),
+      message: t('settings.agents.confirmBatchDeleteContent', { count: selectedAgentIds.value.length }),
+      confirmText: t('common.confirmDelete'),
+      cancelText: t('common.cancel'),
+      type: 'danger',
+    });
+    if (!confirmed) return;
+
+    isBatchDeleting.value = true;
+    try {
+      const res = await AgentAPI.batchDelete({ ids: [...selectedAgentIds.value] });
+      if (isOk(res.code)) {
+        toast(
+          t('settings.agents.toastBatchDeleted', { count: res.data ?? selectedAgentIds.value.length }),
+          'success'
+        );
+        exitBatchMode();
+        await loadAgents();
+      } else {
+        toast(res.errMsg || t('settings.agents.errBatchDelete'), 'danger');
+      }
+    } catch {
+      toast(t('settings.agents.errBatchDeleteException'), 'danger');
+    } finally {
+      isBatchDeleting.value = false;
+    }
+  };
+
+  /**
+   * 批量操作二级菜单：一级是「设置基座模型」与「批量删除」。
+   *
+   * <p>模型清单收在「设置基座模型」的子菜单里，选哪一项就直接对已勾选项生效，
+   * 不必先在本条工具栏选好模型再点一次「应用」。</p>
+   */
+  const batchMenuItems = computed<ActionMenuItem[]>(() => {
+    const busy = isApplyingBatchModel.value || isBatchDeleting.value;
+    const noSelection = selectedAgentIds.value.length === 0;
+    const modelChildren: ActionMenuItem[] = modelOptions.value.map(option => ({
+      key: `batch-model-${option.value}`,
+      label: option.label,
+      hint: option.group,
+      disabled: busy,
+      onSelect: () => handleApplyBatchModel(option.value),
+    }));
+    return [
+      {
+        key: 'batch-model',
+        label: t('settings.agents.batchSetModel'),
+        hint: t('settings.agents.batchSetModelHint'),
+        disabled: noSelection || busy || modelChildren.length === 0,
+        children: modelChildren,
+      },
+      {
+        key: 'batch-delete',
+        label: t('settings.agents.batchDelete'),
+        hint: t('settings.agents.batchDeleteHint'),
+        separatorBefore: true,
+        disabled: noSelection || busy,
+        onSelect: () => handleBatchDelete(),
+      },
+    ];
+  });
 
   onMounted(async () => {
     await Promise.all([loadAgents(), loadTools(), loadModels()]);
@@ -410,17 +461,19 @@ export function useAgentsTab() {
     filteredAgents,
     isBatchMode,
     selectedAgentIds,
-    batchModelId,
-    batchModelValue,
     isApplyingBatchModel,
+    isBatchDeleting,
     isAllAgentsSelected,
     isAgentSelected,
+    isAgentDeletable,
     toggleAgentSelection,
     toggleAllAgents,
     enterBatchMode,
     exitBatchMode,
     clearBatchSelection,
     handleApplyBatchModel,
+    handleBatchDelete,
+    batchMenuItems,
     loadAgents,
     loadTools,
     getModelName,

@@ -2,6 +2,7 @@ package com.summit.dp.agent.application.service.impl;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.agent.application.command.AgentBatchDeleteCommand;
 import com.summit.dp.agent.application.command.AgentBatchModelCommand;
 import com.summit.dp.agent.application.command.AgentCommand;
 import com.summit.dp.agent.domain.model.Agent;
@@ -35,9 +36,9 @@ class AgentServiceTest {
     private final AgentRepository repository = mock(AgentRepository.class);
     private final ModelService modelService = mock(ModelService.class);
     private final ToolCatalog toolCatalog = mock(ToolCatalog.class);
+    private final SessionRepository sessionRepository = mock(SessionRepository.class);
     private final AgentServiceImpl service =
-            new AgentServiceImpl(repository, new AgentValidator(modelService, toolCatalog),
-                    mock(SessionRepository.class));
+            new AgentServiceImpl(repository, new AgentValidator(modelService, toolCatalog), sessionRepository);
 
     private AgentCommand validCreate() {
         AgentCommand command = new AgentCommand();
@@ -180,6 +181,95 @@ class AgentServiceTest {
     }
 
     @Test
+    @DisplayName("删除：通用子代理与单条删除同一判据，先取消标记再删")
+    void delByIdRejectsDelegatableAgent() {
+        when(repository.findById(1L)).thenReturn(Optional.of(Agent.builder().id(1L).name("架构师")
+                .delegatable(true).prompt("p").build()));
+
+        ClientException error = assertThrows(ClientException.class, () -> service.delById(1L));
+        assertTrue(error.getMessage().contains("通用子代理"), "拒绝理由要能让用户知道该先改哪一位：" + error.getMessage());
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("删除：仍被会话用作执行体的智能体不可删")
+    void delByIdRejectsSessionBoundAgent() {
+        when(repository.findById(1L)).thenReturn(Optional.of(plainAgent(1L, "客服")));
+        when(sessionRepository.countByExecutorAgent(1L)).thenReturn(3L);
+
+        ClientException error = assertThrows(ClientException.class, () -> service.delById(1L));
+        assertTrue(error.getMessage().contains("3 个会话"), "要求带上引用条数，否则用户不知道从哪查：" + error.getMessage());
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("删除：可删的智能体正常落删")
+    void delByIdDeletesPlainAgent() {
+        Agent agent = plainAgent(1L, "客服");
+        when(repository.findById(1L)).thenReturn(Optional.of(agent));
+
+        service.delById(1L);
+
+        verify(repository).delete(agent);
+    }
+
+    @Test
+    @DisplayName("批量删除：勾选项全部可删时一次删掉整批并返回条数")
+    void batchDelDeletesAllWhenDeletable() {
+        when(repository.findList(any())).thenReturn(List.of(plainAgent(1L, "甲"), plainAgent(2L, "乙")));
+
+        Result<Integer> result = service.batchDel(batchDelete(List.of(1L, 2L)));
+
+        assertEquals(1, result.getCode(), "成功码必须是 1，否则前端 isOk 判失败");
+        assertEquals(2, result.getData(), "条数必须落在 data 上，不能被 success(Integer) 重载吞成业务码");
+        verify(repository).deleteByIds(List.of(1L, 2L));
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("批量删除：勾选里混入内置或通用子代理就整批拒掉，一条都不删")
+    void batchDelRejectsWholeBatchOnUndeletableItem() {
+        Agent plain = plainAgent(1L, "甲");
+        Agent builtin = Agent.builder().id(2L).name("浏览器操控").builtinKey("browser-control").prompt("p").build();
+        Agent generic = Agent.builder().id(3L).name("架构师").delegatable(true).prompt("p").build();
+        when(repository.findList(any())).thenReturn(List.of(plain, builtin, generic));
+
+        ClientException error = assertThrows(ClientException.class,
+                () -> service.batchDel(batchDelete(List.of(1L, 2L, 3L))));
+
+        assertTrue(error.getMessage().contains("浏览器操控"), "拒绝文案要点名是哪一个被挡住了");
+        assertTrue(error.getMessage().contains("架构师"));
+        verify(repository, never()).deleteByIds(any());
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("批量删除：有一个勾选项仍被会话引用就整批拒掉")
+    void batchDelRejectsWhenAnyAgentIsSessionBound() {
+        when(repository.findList(any())).thenReturn(List.of(plainAgent(1L, "甲"), plainAgent(2L, "乙")));
+        when(sessionRepository.countByExecutorAgent(2L)).thenReturn(1L);
+
+        assertThrows(ClientException.class, () -> service.batchDel(batchDelete(List.of(1L, 2L))));
+        verify(repository, never()).deleteByIds(any());
+    }
+
+    @Test
+    @DisplayName("批量删除：有标识查不到就整体失败，不得删掉半个批次")
+    void batchDelRejectsPartialMissing() {
+        when(repository.findList(any())).thenReturn(List.of(plainAgent(1L, "甲")));
+
+        assertThrows(ClientException.class, () -> service.batchDel(batchDelete(List.of(1L, 2L))));
+        verify(repository, never()).deleteByIds(any());
+    }
+
+    @Test
+    @DisplayName("批量删除：未勾选任何智能体直接拒成业务错误")
+    void batchDelRejectsEmptySelection() {
+        assertThrows(ClientException.class, () -> service.batchDel(batchDelete(List.of())));
+        verify(repository, never()).deleteByIds(any());
+    }
+
+    @Test
     @DisplayName("更新：思考强度三态写入，非法档位拒绍落库")
     void updateHandlesEffortThreeStates() {
         stubValidDependencies();
@@ -247,6 +337,16 @@ class AgentServiceTest {
         AgentCommand command = new AgentCommand();
         command.setId(1L);
         command.setReasoningEffort(effort);
+        return command;
+    }
+
+    private Agent plainAgent(Long id, String name) {
+        return Agent.builder().id(id).name(name).modelId(9L).prompt("p").build();
+    }
+
+    private AgentBatchDeleteCommand batchDelete(List<Long> ids) {
+        AgentBatchDeleteCommand command = new AgentBatchDeleteCommand();
+        command.setIds(ids);
         return command;
     }
 
