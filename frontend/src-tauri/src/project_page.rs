@@ -224,6 +224,7 @@ struct TabRecord {
     id: String,
     label: String,
     webview_created: bool,
+    first_paint_ready: bool,
     applied_visible: Option<bool>,
     applied_bounds: Option<(f64, f64, f64, f64)>,
     url: String,
@@ -334,6 +335,7 @@ struct SessionState {
     pending_ctx_selection: String,
     theme_mode: String,
     dark_theme: bool,
+    bookmarks_open: bool,
     bookmarks_html: String,
     bookmarks_rev: u64,
 }
@@ -357,6 +359,7 @@ impl ProjectPageManager {
                 pending_ctx_selection: String::new(),
                 theme_mode: "system".to_string(),
                 dark_theme: false,
+                bookmarks_open: false,
                 bookmarks_html: String::new(),
                 bookmarks_rev: 0,
             })),
@@ -1458,6 +1461,7 @@ impl ProjectPageManager {
             id: tab_id.clone(),
             label: label.clone(),
             webview_created: false,
+            first_paint_ready: false,
             applied_visible: None,
             applied_bounds: None,
             url: initial_url.unwrap_or("").to_string(),
@@ -1618,6 +1622,7 @@ impl ProjectPageManager {
                                 }
                                 tab.is_loading = false;
                                 tab.load_state = "loaded".to_string();
+                                tab.first_paint_ready = true;
                                 notify_load = Some(Arc::clone(&tab.load_notify));
                                 if tab.agent_hud.active {
                                     hud_restore = Some((
@@ -1661,6 +1666,10 @@ impl ProjectPageManager {
                             );
                         }
                     }
+                    let mgr = ProjectPageManager {
+                        inner: Arc::clone(&inner_for_load),
+                    };
+                    mgr.apply_layout(&app_for_load);
                 }
                 if changed {
                     publish_state(&inner_for_load, &app_for_load);
@@ -1710,13 +1719,38 @@ impl ProjectPageManager {
             )
             .map_err(|e| format!("创建内置网页视图失败：{e}"))?;
 
-        if visible {
-            let _ = wv.show();
-        } else {
-            let _ = wv.hide();
-        }
+        // 首次创建先保持隐藏，待首屏文档加载完成（或慢网超时兜底）再显露，避免 WebView2 初始白闪。
+        let _ = wv.hide();
         apply_webview2_color_scheme_to_webview(&wv, &theme_mode);
         dispatch_emulated_color_scheme_async(app, label.to_string(), theme_mode);
+        {
+            let inner_timeout = Arc::clone(&self.inner);
+            let app_timeout = app.clone();
+            let tid_timeout = tab_id.to_string();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(1200)).await;
+                let needs_reveal = inner_timeout
+                    .lock()
+                    .ok()
+                    .and_then(|mut guard| {
+                        guard.tabs.iter_mut().find(|t| t.id == tid_timeout).map(|t| {
+                            if !t.first_paint_ready {
+                                t.first_paint_ready = true;
+                                true
+                            } else {
+                                false
+                            }
+                        })
+                    })
+                    .unwrap_or(false);
+                if needs_reveal {
+                    let mgr = ProjectPageManager {
+                        inner: inner_timeout,
+                    };
+                    mgr.apply_layout(&app_timeout);
+                }
+            });
+        }
 
         // 挂载 CDP 控制台与网络监听，供 browser_console / browser_network 实时读取
         webview2_cdp::attach_event_listeners(&wv, console_logs, network_logs, req_seq);
@@ -1802,10 +1836,11 @@ impl ProjectPageManager {
             });
         });
 
+        let _ = visible;
         if let Ok(mut guard) = self.inner.lock() {
             if let Some(tab) = guard.tabs.iter_mut().find(|t| t.id == tab_id) {
                 tab.webview_created = true;
-                tab.applied_visible = Some(visible);
+                tab.applied_visible = Some(false);
                 tab.applied_bounds = Some((pos_x, pos_y, width, height));
             }
         }
@@ -1847,6 +1882,7 @@ impl ProjectPageManager {
             String,
             bool,
             bool,
+            bool,
             Option<bool>,
             Option<(f64, f64, f64, f64)>,
         );
@@ -1868,6 +1904,7 @@ impl ProjectPageManager {
                             t.label.clone(),
                             !t.url.is_empty(),
                             t.webview_created,
+                            t.first_paint_ready,
                             t.applied_visible,
                             t.applied_bounds,
                         )
@@ -1884,14 +1921,14 @@ impl ProjectPageManager {
         let target_bounds = (layout.x, layout.y, layout.width, layout.height);
         let mut applied_updates: Vec<(String, bool, Option<(f64, f64, f64, f64)>)> = Vec::new();
 
-        for (tab_id, label, has_url, created, prev_visible, prev_bounds) in tabs {
+        for (tab_id, label, has_url, created, first_paint_ready, prev_visible, prev_bounds) in tabs {
             if !created {
                 continue;
             }
             let Some(wv) = app.get_webview(&label) else {
                 continue;
             };
-            let should_show = has_area && tab_id == active_id && has_url;
+            let should_show = has_area && tab_id == active_id && has_url && first_paint_ready;
             if should_show {
                 let pos_changed = prev_bounds
                     .map(|(px, py, _, _)| (px - layout.x).abs() > 0.5 || (py - layout.y).abs() > 0.5)
@@ -1962,6 +1999,7 @@ impl ProjectPageManager {
             let Ok(mut guard) = self.inner.lock() else {
                 return Err("页面预览状态锁异常".to_string());
             };
+            guard.bookmarks_open = true;
             guard.bookmarks_rev += 1;
             guard.bookmarks_html = html;
             guard.bookmarks_rev
@@ -1986,6 +2024,7 @@ impl ProjectPageManager {
 
         let inner_for_nav = Arc::clone(&self.inner);
         let app_for_nav = app.clone();
+        let inner_for_load = Arc::clone(&self.inner);
 
         let builder = WebviewBuilder::new(BOOKMARKS_OVERLAY_LABEL, WebviewUrl::External(panel_url))
             .background_color(bg_color)
@@ -2007,6 +2046,17 @@ impl ProjectPageManager {
                     return false;
                 }
                 is_bookmarks_panel_url(url)
+            })
+            .on_page_load(move |wv, payload| {
+                if matches!(payload.event(), PageLoadEvent::Finished) {
+                    let should_show = inner_for_load
+                        .lock()
+                        .map(|g| g.bookmarks_open)
+                        .unwrap_or(false);
+                    if should_show {
+                        let _ = wv.show();
+                    }
+                }
             });
 
         let wv = main_window
@@ -2016,7 +2066,8 @@ impl ProjectPageManager {
                 LogicalSize::new(width, height),
             )
             .map_err(|e| format!("创建书签浮层视图失败：{e}"))?;
-        let _ = wv.show();
+        // 待 lx-bookmarks 首帧文档加载完成再显露，避免深色模式下弹出瞬间白闪。
+        let _ = wv.hide();
         Ok(())
     }
 
