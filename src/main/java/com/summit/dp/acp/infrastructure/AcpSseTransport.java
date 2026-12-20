@@ -82,8 +82,7 @@ public class AcpSseTransport extends AbstractEventTransport<SseEmitter> {
 
     @Override
     public void publishBusiness(long rootSessionId, String eventName, Object payload) {
-        StreamEnvelope envelope = mapper.mapBusiness(rootSessionId, eventName, payload);
-        if (envelope != null) {
+        for (StreamEnvelope envelope : mapper.mapBusiness(rootSessionId, eventName, payload)) {
             dispatch(rootSessionId, EVENT_ENVELOPE, envelope);
         }
     }
