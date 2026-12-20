@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {computed, onMounted, ref} from 'vue';
+import ActionMenu from '../../../components/common/ActionMenu.vue';
+import type {ActionMenuItem} from '../../../components/common/actionMenu';
 import LxInput from '../../../components/common/LxInput.vue';
-import LxListCard from '../../../components/common/LxListCard.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import {useConfirm} from '../../../composables/useConfirm';
@@ -15,9 +16,9 @@ import {
 import {resolveUserFacingMessage} from '../../../services/interceptor';
 import {isOk} from '../../../utils/api';
 import {resolveBackendOrigin} from '../../../utils/apiConfig';
-import {actionClass, chipClass, type ChipTone} from '../../../utils/listCardTone';
 
 type SubTab = 'outbound' | 'inbound';
+type PeerStatusFilter = 'all' | 'enabled' | 'disabled';
 
 interface AgentPreset {
   peerKey: string;
@@ -388,12 +389,33 @@ const copyInboundPrompt = async () => {
   }
 };
 
-/** 状态唯一：停用优先（配置态），否则展示最近一次握手结果（运行态）。 */
-const statusTone = (peer: AcpPeerView): ChipTone => {
-  if (!peer.enabled) return 'muted';
-  if (peer.probeStatus === 'READY') return 'ok';
-  if (peer.probeStatus === 'ERROR') return 'danger';
-  return 'muted';
+const statusFilter = ref<PeerStatusFilter>('all');
+
+const peerStats = computed(() => {
+  const total = peers.value.length;
+  let enabled = 0;
+  let ready = 0;
+  for (const peer of peers.value) {
+    if (peer.enabled) {
+      enabled += 1;
+      if (peer.probeStatus === 'READY') ready += 1;
+    }
+  }
+  return { total, enabled, disabled: total - enabled, ready };
+});
+
+const filteredPeers = computed(() => {
+  if (statusFilter.value === 'enabled') return peers.value.filter(peer => peer.enabled);
+  if (statusFilter.value === 'disabled') return peers.value.filter(peer => !peer.enabled);
+  return peers.value;
+});
+
+/** 状态圆点颜色：仅用 6px 圆点表达运行态，其余文字统一灰阶。 */
+const statusDotClass = (peer: AcpPeerView): string => {
+  if (!peer.enabled) return 'bg-lx-faint';
+  if (peer.probeStatus === 'READY') return 'bg-lx-success';
+  if (peer.probeStatus === 'ERROR') return 'bg-lx-danger';
+  return 'bg-lx-faint';
 };
 
 const statusLabel = (peer: AcpPeerView): string => {
@@ -402,6 +424,28 @@ const statusLabel = (peer: AcpPeerView): string => {
   if (peer.probeStatus === 'ERROR') return '握手失败';
   return '未测试';
 };
+
+const buildPeerMenuItems = (peer: AcpPeerView): ActionMenuItem[] => [
+  {
+    key: 'probe',
+    label: busyId.value === peer.id ? '握手中…' : '测试握手',
+    disabled: busyId.value === peer.id,
+    onSelect: () => handleProbe(peer),
+  },
+  {
+    key: 'edit',
+    label: '编辑',
+    disabled: busyId.value === peer.id,
+    onSelect: () => startEdit(peer),
+  },
+  {
+    key: 'remove',
+    label: '删除',
+    separatorBefore: true,
+    disabled: busyId.value === peer.id,
+    onSelect: () => handleDelete(peer),
+  },
+];
 
 const policyLabel = (policy: string): string => {
   if (policy === 'AUTO_APPROVE') return '自动批准';
@@ -442,14 +486,14 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="h-full min-h-0 flex flex-col">
     <!-- 页内分栏：出站（委派外部 Agent） / 入站（被外部调用） -->
-    <div class="flex items-center gap-1.5 border-b border-lx-border-subtle pb-2.5">
+    <div class="shrink-0 flex items-center gap-1.5 border-b border-lx-border-subtle pb-2.5">
       <button
         type="button"
-        class="rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
+        class="rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
         :class="activeSubTab === 'outbound'
-          ? 'bg-lx-accent-soft text-lx-primary'
+          ? 'bg-lx-surface-active text-lx-primary'
           : 'text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover'"
         @click="activeSubTab = 'outbound'"
       >
@@ -457,9 +501,9 @@ onMounted(() => {
       </button>
       <button
         type="button"
-        class="rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
+        class="rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
         :class="activeSubTab === 'inbound'
-          ? 'bg-lx-accent-soft text-lx-primary'
+          ? 'bg-lx-surface-active text-lx-primary'
           : 'text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover'"
         @click="activeSubTab = 'inbound'; closeForm()"
       >
@@ -469,147 +513,213 @@ onMounted(() => {
 
     <!-- 分栏 1：出站委派（标准 ACP / stdio） -->
     <template v-if="activeSubTab === 'outbound'">
-      <!-- 列表视图 -->
-      <div v-if="!showForm" class="space-y-4">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <h4 class="text-sm font-semibold text-lx-primary">外部标准 ACP Agent</h4>
-            <p class="mt-0.5 text-lx-fs-sm leading-relaxed text-lx-muted">
-              通过标准 ACP（stdio）按需拉起本机 CLI 并在同会话内复用，权限请求直接桥接到主会话审批卡片。
-            </p>
-          </div>
+      <!-- 列表视图：视口固定，顶部操作栏常驻，下侧列表独立滚动 -->
+      <div v-if="!showForm" class="flex-1 min-h-0 flex flex-col overflow-hidden mt-4">
+        <div class="shrink-0 flex items-center justify-between gap-4 pb-4 border-b border-lx-border-subtle">
+          <p class="text-xs leading-relaxed text-lx-muted min-w-0">
+            通过标准 ACP（stdio）按需拉起本机 CLI 并在同会话内复用，权限请求直接桥接到主会话审批卡片。
+          </p>
           <div class="flex items-center gap-2 shrink-0">
             <button
               type="button"
               :disabled="loading"
-              class="px-3 py-1.5 rounded-xl border border-lx-border-strong text-xs font-medium text-lx-secondary hover:bg-lx-surface-hover cursor-pointer transition disabled:opacity-50"
+              class="inline-flex items-center h-8 px-3 rounded-md border border-lx-border text-xs font-medium text-lx-secondary hover:bg-lx-surface-hover cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap"
               @click="loadPeers"
             >
               刷新
             </button>
             <button
               type="button"
-              class="px-3 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition"
+              class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-md bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition-colors whitespace-nowrap"
               @click="openCreateForm"
             >
-              添加 Agent
+              <span>+</span>
+              <span>添加 Agent</span>
             </button>
           </div>
         </div>
 
-        <!-- 加载中 -->
-        <LxSkeleton v-if="loading && !peers.length" variant="cards" :rows="3" label="正在加载外部连接…" />
-
-        <!-- 加载失败 -->
-        <div v-else-if="errorMsg" class="py-6 text-center text-xs text-lx-danger space-y-2">
-          <p>{{ errorMsg }}</p>
-          <button
-            type="button"
-            class="px-3 py-1 text-xs border border-lx-danger-border text-lx-danger hover:bg-lx-danger-soft rounded-lg cursor-pointer transition"
-            @click="loadPeers"
-          >
-            重试
-          </button>
-        </div>
-
-        <!-- 空状态 -->
-        <div
-          v-else-if="!peers.length"
-          class="py-12 text-center text-xs text-lx-faint border border-dashed rounded-2xl border-lx-border-subtle"
-        >
-          暂无外部 ACP Agent，点击右上角「添加 Agent」配置本机 CLI 或选择内置预设。
-        </div>
-
-        <!-- 卡片列表：统一复用 LxListCard 与 listCardTone -->
-        <div v-else class="space-y-3">
-          <LxListCard v-for="peer in peers" :key="peer.id">
-            <template #header>
-              <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                <span
-                  class="min-w-0 max-w-full truncate text-sm font-semibold text-lx-primary"
-                  :title="peer.name"
-                >
-                  {{ peer.name }}
-                </span>
-                <span :class="chipClass(statusTone(peer))">
-                  {{ statusLabel(peer) }}
-                </span>
-              </div>
-            </template>
-
-            <p v-if="peer.description" class="mt-1.5 text-xs leading-relaxed text-lx-tertiary line-clamp-2 break-words">
-              {{ peer.description }}
-            </p>
-
-            <p
-              class="mt-1 truncate font-mono text-xs text-lx-muted"
-              :title="formatCommandLine(peer)"
-            >
-              {{ formatCommandLine(peer) }}
-            </p>
-
-            <div class="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-lx-fs-sm text-lx-faint">
-              <span :class="chipClass('muted')" class="font-mono">{{ peer.peerKey }}</span>
-              <template v-for="entry in peerMeta(peer)" :key="entry">
-                <span aria-hidden="true" class="opacity-40">·</span>
-                <span class="whitespace-nowrap">{{ entry }}</span>
-              </template>
+        <section class="flex-1 min-h-0 flex flex-col overflow-hidden mt-5">
+          <div class="shrink-0 mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+              <span class="text-xs font-medium text-lx-muted">外部标准 ACP Agent</span>
+              <span v-if="!loading && !errorMsg && peers.length > 0" class="text-xs tabular-nums text-lx-faint">
+                {{ peerStats.enabled }} / {{ peerStats.total }} 已启用 · {{ peerStats.ready }} 握手就绪
+              </span>
             </div>
-
-            <p
-              v-if="peer.enabled && peer.probeStatus === 'ERROR' && peer.lastError"
-              class="mt-2 text-lx-fs-sm text-lx-danger break-words"
+            <div
+              v-if="!loading && !errorMsg && peers.length > 0"
+              role="tablist"
+              class="inline-flex items-center gap-0.5 rounded-md border border-lx-border-subtle bg-lx-surface p-0.5 dark:bg-lx-canvas"
             >
-              握手失败：{{ peer.lastError }}
-            </p>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="statusFilter === 'all'"
+                @click="statusFilter = 'all'"
+                class="h-6 rounded px-2.5 text-xs tabular-nums cursor-pointer transition-colors"
+                :class="statusFilter === 'all' ? 'bg-lx-surface-active text-lx-primary' : 'text-lx-muted hover:text-lx-primary'"
+              >
+                全部 ({{ peerStats.total }})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="statusFilter === 'enabled'"
+                @click="statusFilter = 'enabled'"
+                class="h-6 rounded px-2.5 text-xs tabular-nums cursor-pointer transition-colors"
+                :class="statusFilter === 'enabled' ? 'bg-lx-surface-active text-lx-primary' : 'text-lx-muted hover:text-lx-primary'"
+              >
+                已启用 ({{ peerStats.enabled }})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="statusFilter === 'disabled'"
+                @click="statusFilter = 'disabled'"
+                class="h-6 rounded px-2.5 text-xs tabular-nums cursor-pointer transition-colors"
+                :class="statusFilter === 'disabled' ? 'bg-lx-surface-active text-lx-primary' : 'text-lx-muted hover:text-lx-primary'"
+              >
+                已停用 ({{ peerStats.disabled }})
+              </button>
+            </div>
+          </div>
 
-            <template #actions>
-              <button
-                type="button"
-                :disabled="busyId === peer.id"
-                :class="actionClass('primary')"
-                @click="handleProbe(peer)"
-              >
-                测试握手
-              </button>
-              <button
-                type="button"
-                :disabled="busyId === peer.id"
-                :class="actionClass('muted')"
-                @click="startEdit(peer)"
-              >
-                编辑
-              </button>
-              <button
-                type="button"
-                :disabled="busyId === peer.id"
-                :class="actionClass(peer.enabled ? 'warn' : 'ok')"
-                @click="handleToggle(peer)"
-              >
-                {{ peer.enabled ? '停用' : '启用' }}
-              </button>
-              <button
-                type="button"
-                :disabled="busyId === peer.id"
-                :class="actionClass('danger')"
-                @click="handleDelete(peer)"
-              >
-                删除
-              </button>
-            </template>
-          </LxListCard>
-        </div>
+          <!-- 加载中 -->
+          <LxSkeleton v-if="loading && !peers.length" variant="cards" :rows="3" label="正在加载外部连接…" />
+
+          <!-- 加载失败 -->
+          <div v-else-if="errorMsg" class="py-8 text-center text-xs text-lx-danger space-y-2 rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas">
+            <p>{{ errorMsg }}</p>
+            <button
+              type="button"
+              class="px-3 py-1 text-xs border border-lx-danger-border text-lx-danger hover:bg-lx-danger-soft rounded-md cursor-pointer transition-colors"
+              @click="loadPeers"
+            >
+              重试
+            </button>
+          </div>
+
+          <!-- 空状态 -->
+          <div
+            v-else-if="!peers.length"
+            class="py-12 text-center text-xs text-lx-faint border border-dashed rounded-xl border-lx-border-subtle"
+          >
+            暂无外部 ACP Agent，点击右上角「添加 Agent」配置本机 CLI 或选择内置预设。
+          </div>
+
+          <!-- 统一细线分隔滚动列表 -->
+          <div
+            v-else
+            class="ext-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas divide-y divide-lx-border-subtle"
+          >
+            <div v-if="filteredPeers.length === 0" class="py-10 text-center text-xs text-lx-faint">
+              当前筛选条件下没有外部 ACP Agent
+            </div>
+            <div
+              v-for="peer in filteredPeers"
+              :key="peer.id"
+              class="flex items-start justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-lx-surface-hover/70"
+            >
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span
+                    class="min-w-0 max-w-full truncate text-sm font-medium tracking-tight transition-colors"
+                    :class="peer.enabled ? 'text-lx-primary' : 'text-lx-muted'"
+                    :title="peer.name"
+                  >
+                    {{ peer.name }}
+                  </span>
+                  <span class="inline-flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-lx-muted">
+                    <span
+                      v-if="busyId === peer.id"
+                      class="h-1.5 w-1.5 animate-spin rounded-full border border-current border-t-transparent"
+                      aria-hidden="true"
+                    ></span>
+                    <span
+                      v-else
+                      class="h-1.5 w-1.5 shrink-0 rounded-full transition-colors duration-200"
+                      :class="statusDotClass(peer)"
+                      aria-hidden="true"
+                    ></span>
+                    <span>{{ statusLabel(peer) }}</span>
+                  </span>
+                </div>
+
+                <p
+                  v-if="peer.description"
+                  class="mt-1.5 text-xs leading-relaxed text-lx-muted line-clamp-2 break-words"
+                >
+                  {{ peer.description }}
+                </p>
+
+                <p
+                  class="mt-1.5 truncate font-mono text-xs text-lx-tertiary"
+                  :title="formatCommandLine(peer)"
+                >
+                  {{ formatCommandLine(peer) }}
+                </p>
+
+                <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-lx-faint">
+                  <span class="inline-flex h-5 items-center rounded border border-lx-border-subtle bg-lx-surface-hover/60 px-1.5 font-mono text-[11px] leading-none text-lx-secondary">
+                    {{ peer.peerKey }}
+                  </span>
+                  <template v-for="entry in peerMeta(peer)" :key="entry">
+                    <span aria-hidden="true" class="opacity-40">·</span>
+                    <span class="whitespace-nowrap">{{ entry }}</span>
+                  </template>
+                </div>
+
+                <p
+                  v-if="peer.enabled && peer.probeStatus === 'ERROR' && peer.lastError"
+                  class="mt-2 rounded-md border border-lx-danger-border/40 bg-lx-danger-soft/60 px-2.5 py-1.5 text-xs leading-relaxed text-lx-danger break-all"
+                >
+                  握手失败：{{ peer.lastError }}
+                </p>
+              </div>
+
+              <div class="flex shrink-0 items-center gap-2.5 pt-0.5">
+                <button
+                  type="button"
+                  role="switch"
+                  :aria-checked="peer.enabled"
+                  :aria-label="`${peer.enabled ? '停用' : '启用'} ${peer.name}`"
+                  :disabled="busyId === peer.id"
+                  class="ext-switch"
+                  @click="handleToggle(peer)"
+                >
+                  <span class="ext-switch__thumb" aria-hidden="true" />
+                </button>
+
+                <ActionMenu
+                  :items="buildPeerMenuItems(peer)"
+                  label="更多操作"
+                  align="end"
+                  trigger-class="rounded-md"
+                >
+                  <template #trigger>
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+                      <circle cx="7" cy="2.5" r="1.2" />
+                      <circle cx="7" cy="7" r="1.2" />
+                      <circle cx="7" cy="11.5" r="1.2" />
+                    </svg>
+                  </template>
+                </ActionMenu>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
 
       <!-- 新增 / 编辑表单视图（与 McpTab 表单结构一致） -->
-      <div v-else class="space-y-4">
+      <div v-else class="ext-scroll flex-1 min-h-0 overflow-y-auto space-y-4 mt-4 pr-1 pb-4">
         <div class="flex items-center justify-between">
           <h4 class="text-base font-bold tracking-tight text-lx-primary">
             {{ editingId != null ? '编辑外部 ACP Agent' : '添加外部 ACP Agent' }}
           </h4>
           <button
             type="button"
-            class="px-3 py-1.5 rounded-xl border border-lx-border-strong text-xs font-medium text-lx-secondary hover:bg-lx-surface-hover cursor-pointer transition"
+            class="px-3 py-1.5 rounded-md border border-lx-border text-xs font-medium text-lx-secondary hover:bg-lx-surface-hover cursor-pointer transition-colors"
             @click="closeForm"
           >
             返回列表
@@ -727,23 +837,102 @@ onMounted(() => {
     </template>
 
     <!-- 分栏 2：被外部调用（入站 ACP 接入说明） -->
-    <div v-else class="space-y-4">
-      <div class="flex items-start justify-between gap-3">
+    <div v-else class="flex-1 min-h-0 flex flex-col overflow-hidden mt-4">
+      <div class="shrink-0 flex items-center justify-between gap-4 pb-4 border-b border-lx-border-subtle">
         <div class="min-w-0">
-          <h4 class="text-sm font-semibold text-lx-primary">让外部客户端调用本机 LingXi</h4>
-          <p class="mt-0.5 text-lx-fs-sm leading-relaxed text-lx-muted">
+          <h4 class="text-sm font-medium text-lx-primary">让外部客户端调用本机 LingXi</h4>
+          <p class="mt-0.5 text-xs leading-relaxed text-lx-muted">
             复制下方接入说明发给第三方 Agent，可通过标准 ACP（lx acp）或本机 HTTP 控制面驱动 LingXi。
           </p>
         </div>
         <button
           type="button"
-          class="px-3 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition shrink-0"
+          class="inline-flex items-center h-8 px-3.5 rounded-md bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition-colors shrink-0"
           @click="copyInboundPrompt"
         >
           {{ copied ? '已复制' : '复制提示词' }}
         </button>
       </div>
-      <pre class="text-xs leading-relaxed font-mono text-lx-primary whitespace-pre-wrap break-all p-4 rounded-2xl border border-lx-border bg-lx-surface dark:bg-lx-canvas dark:border-lx-border-subtle">{{ inboundPrompt }}</pre>
+      <pre class="ext-scroll flex-1 min-h-0 overflow-y-auto mt-4 text-xs leading-relaxed font-mono text-lx-primary whitespace-pre-wrap break-all p-4 rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas">{{ inboundPrompt }}</pre>
     </div>
   </div>
 </template>
+
+<style scoped>
+.ext-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  border: 1px solid var(--lx-border-default);
+  border-radius: 999px;
+  background-color: var(--lx-surface-active);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ext-switch:hover:not(:disabled) {
+  border-color: var(--lx-border-strong);
+}
+
+.ext-switch:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.ext-switch[aria-checked='true'] {
+  background-color: var(--lx-accent);
+  border-color: var(--lx-accent);
+}
+
+.ext-switch__thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background-color: var(--lx-text-muted);
+  transform: translateX(0);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.ext-switch:active:not(:disabled) .ext-switch__thumb {
+  transform: translateX(0) scale(0.92);
+}
+
+.ext-switch[aria-checked='true'] .ext-switch__thumb {
+  transform: translateX(14px);
+  background-color: var(--lx-text-on-accent);
+}
+
+.ext-switch[aria-checked='true']:active:not(:disabled) .ext-switch__thumb {
+  transform: translateX(14px) scale(0.92);
+}
+
+.ext-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.ext-scroll::-webkit-scrollbar-button {
+  display: none;
+  height: 0;
+  width: 0;
+}
+
+.ext-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ext-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--lx-border-default);
+  border-radius: 999px;
+}
+
+.ext-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--lx-border-strong);
+}
+</style>

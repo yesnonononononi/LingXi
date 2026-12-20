@@ -112,118 +112,214 @@ watch(isEditingOrAddingMcp, (editing) => {
   isAdvancedOpen.value = editing && hasAdvancedConfig();
 }, {flush: 'post'});
 
+/** 状态筛选：全部 / 运行中 / 已停用 */
+type McpStatusFilter = 'all' | 'enabled' | 'disabled';
+const statusFilter = ref<McpStatusFilter>('all');
+
+const externalStats = computed(() => {
+  const total = mcpList.value.length;
+  let running = 0;
+  let tools = 0;
+  for (const item of mcpList.value) {
+    if (item.status !== 0) {
+      running += 1;
+      const state = mcpStates.value[item.id];
+      if (state?.state === 'CONNECTED') {
+        tools += state.toolCount ?? 0;
+      }
+    }
+  }
+  return { total, running, disabled: total - running, tools };
+});
+
+const filteredMcpList = computed(() => {
+  if (statusFilter.value === 'enabled') return mcpList.value.filter(item => item.status !== 0);
+  if (statusFilter.value === 'disabled') return mcpList.value.filter(item => item.status === 0);
+  return mcpList.value;
+});
+
+const isBrowserMcpActive = computed(() => Boolean(browserMcpRecord.value && browserMcpStatus.value?.running));
+
+const handleToggleBrowserMcp = (): void => {
+  if (isBrowserMcpBusy.value) return;
+  if (browserMcpRecord.value) {
+    void disableBrowserMcp(browserMcpRecord.value);
+  } else {
+    void enableBrowserMcp();
+  }
+};
+
 </script>
 
 <template>
-  <div class="space-y-4">
-    <!-- 列表视图 -->
-    <div v-if="!isEditingOrAddingMcp" class="space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-                    <h4 class="text-base font-bold tracking-tight text-lx-primary">
-            {{ t('settings.mcp.title') }}
-          </h4>
-          <p class="text-xs text-lx-muted dark:text-lx-primary mt-0.5">
-            {{ t('settings.mcp.subtitle') }}
-          </p>
-                </div>
+  <div class="h-full min-h-0 flex flex-col">
+    <!-- 列表视图：视口固定，顶部与内置能力常驻，外部服务列表容器内部滚动 -->
+    <div v-if="!isEditingOrAddingMcp" class="h-full min-h-0 flex flex-col">
+      <div class="shrink-0 flex items-center justify-between gap-4 pb-4 border-b border-lx-border-subtle">
+        <p class="text-xs text-lx-muted leading-relaxed">
+          {{ t('settings.mcp.subtitle') }}
+        </p>
         <button
           type="button"
           @click="startAddMcp"
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-lx-fs-sm font-medium cursor-pointer shadow-sm transition whitespace-nowrap shrink-0"
+          class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-md bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0"
         >
-          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-          </svg>
+          <span>+</span>
           <span class="whitespace-nowrap">{{ t('settings.mcp.add') }}</span>
         </button>
       </div>
 
-      <!-- 内置浏览器可选本地 MCP 能力开关（仅 Electron 桌面端） -->
-      <div
-        v-if="browserMcpSupported"
-        class="p-3.5 rounded-2xl border transition-all space-y-2 bg-lx-surface border-lx-border shadow-lx-1 dark:bg-lx-canvas dark:border-lx-border-subtle dark:shadow-lx-2"
-      >
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-semibold text-lx-primary">{{ t('settings.mcp.browserMcpTitle') }}</span>
-              <span
-                class="px-1.5 py-0.5 rounded-full text-lx-fs-xs font-medium"
-                :class="browserMcpRecord && browserMcpStatus?.running
-                  ? 'bg-lx-success-soft text-lx-success'
-                  : 'bg-lx-surface-active text-lx-muted'"
-              >
-                {{ browserMcpRecord && browserMcpStatus?.running ? t('settings.mcp.browserMcpActive') : t('settings.mcp.browserMcpInactive') }}
-              </span>
+      <!-- 内置能力区块（仅桌面端支持时展示） -->
+      <section v-if="browserMcpSupported" class="shrink-0 mt-5">
+        <div class="mb-2 flex items-center justify-between">
+          <span class="text-xs font-medium text-lx-muted">{{ t('settings.mcp.builtinSection') }}</span>
+        </div>
+        <div class="rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas">
+          <div class="flex items-start justify-between gap-4 px-4 py-3.5">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span
+                  class="text-sm font-medium tracking-tight transition-colors"
+                  :class="isBrowserMcpActive ? 'text-lx-primary' : 'text-lx-muted'"
+                >
+                  {{ t('settings.mcp.browserMcpTitle') }}
+                </span>
+                <span class="inline-flex h-5 items-center rounded border border-lx-border-subtle bg-lx-surface-hover/60 px-1.5 font-mono text-[11px] leading-none text-lx-secondary">
+                  {{ t('settings.mcp.builtinBadge') }}
+                </span>
+                <span class="inline-flex items-center gap-1.5 text-xs text-lx-muted">
+                  <span
+                    class="h-1.5 w-1.5 shrink-0 rounded-full transition-colors duration-200"
+                    :class="isBrowserMcpActive ? 'bg-lx-success' : 'bg-lx-faint'"
+                    aria-hidden="true"
+                  ></span>
+                  <span>
+                    {{
+                      isBrowserMcpBusy
+                        ? (browserMcpRecord ? t('settings.mcp.browserMcpDisabling') : t('settings.mcp.browserMcpEnabling'))
+                        : (isBrowserMcpActive ? t('settings.mcp.browserMcpActive') : t('settings.mcp.browserMcpInactive'))
+                    }}
+                  </span>
+                </span>
+              </div>
+              <p class="mt-1.5 text-xs text-lx-muted leading-relaxed">
+                {{ t('settings.mcp.browserMcpDesc') }}
+              </p>
             </div>
-            <p class="text-xs text-lx-muted mt-1 leading-relaxed">
-              {{ t('settings.mcp.browserMcpDesc') }}
-            </p>
+            <div class="shrink-0 pt-0.5">
+              <button
+                type="button"
+                role="switch"
+                data-testid="browser-mcp-switch"
+                :aria-checked="Boolean(browserMcpRecord)"
+                :aria-label="t('settings.mcp.browserMcpTitle')"
+                :disabled="isBrowserMcpBusy"
+                class="mcp-builtin-switch"
+                @click="handleToggleBrowserMcp"
+              >
+                <span class="mcp-builtin-switch__thumb" aria-hidden="true" />
+              </button>
+            </div>
           </div>
-          <button
-            v-if="!browserMcpRecord"
-            type="button"
-            :disabled="isBrowserMcpBusy"
-            @click="enableBrowserMcp()"
-            class="px-3 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover disabled:opacity-50 text-lx-on-accent text-xs font-medium cursor-pointer shrink-0 transition"
+        </div>
+      </section>
+
+      <!-- 外部服务区块：自适应剩余视口高度并启用容器内滚动 -->
+      <section class="flex-1 min-h-0 flex flex-col overflow-hidden mt-5">
+        <div class="shrink-0 mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-3">
+            <span class="text-xs font-medium text-lx-muted">{{ t('settings.mcp.externalSection') }}</span>
+            <span v-if="!isMcpLoading && !mcpErrorMsg && mcpList.length > 0" class="text-xs tabular-nums text-lx-faint">
+              {{ t('settings.mcp.summaryMeta', { running: externalStats.running, total: externalStats.total, tools: externalStats.tools }) }}
+            </span>
+          </div>
+          <div
+            v-if="!isMcpLoading && !mcpErrorMsg && mcpList.length > 0"
+            role="tablist"
+            class="inline-flex items-center gap-0.5 rounded-md border border-lx-border-subtle bg-lx-surface p-0.5 dark:bg-lx-canvas"
           >
-            {{ isBrowserMcpBusy ? t('settings.mcp.browserMcpEnabling') : t('settings.mcp.browserMcpEnable') }}
-          </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="statusFilter === 'all'"
+              @click="statusFilter = 'all'"
+              class="h-6 rounded px-2.5 text-xs tabular-nums cursor-pointer transition-colors"
+              :class="statusFilter === 'all' ? 'bg-lx-surface-active text-lx-primary' : 'text-lx-muted hover:text-lx-primary'"
+            >
+              {{ t('settings.mcp.filterAll') }} ({{ externalStats.total }})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="statusFilter === 'enabled'"
+              @click="statusFilter = 'enabled'"
+              class="h-6 rounded px-2.5 text-xs tabular-nums cursor-pointer transition-colors"
+              :class="statusFilter === 'enabled' ? 'bg-lx-surface-active text-lx-primary' : 'text-lx-muted hover:text-lx-primary'"
+            >
+              {{ t('settings.mcp.filterRunning') }} ({{ externalStats.running }})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="statusFilter === 'disabled'"
+              @click="statusFilter = 'disabled'"
+              class="h-6 rounded px-2.5 text-xs tabular-nums cursor-pointer transition-colors"
+              :class="statusFilter === 'disabled' ? 'bg-lx-surface-active text-lx-primary' : 'text-lx-muted hover:text-lx-primary'"
+            >
+              {{ t('settings.mcp.filterDisabled') }} ({{ externalStats.disabled }})
+            </button>
+          </div>
+        </div>
+
+        <!-- 加载中 -->
+        <LxSkeleton v-if="isMcpLoading" variant="cards" :rows="3" :label="t('settings.mcp.loading')" />
+
+        <!-- 加载失败 -->
+        <div v-else-if="mcpErrorMsg" class="py-8 text-center text-xs text-lx-danger space-y-2 rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas">
+          <p>{{ mcpErrorMsg }}</p>
           <button
-            v-else
             type="button"
-            :disabled="isBrowserMcpBusy"
-            @click="disableBrowserMcp(browserMcpRecord)"
-            class="px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer shrink-0 transition disabled:opacity-50 border-lx-danger-border text-lx-danger hover:bg-lx-danger-soft"
+            @click="loadMcp"
+            class="px-3 py-1 text-xs border border-lx-danger-border text-lx-danger hover:bg-lx-danger-soft rounded-md cursor-pointer"
           >
-            {{ isBrowserMcpBusy ? t('settings.mcp.browserMcpDisabling') : t('settings.mcp.browserMcpDisable') }}
+            {{ t('common.retry') }}
           </button>
         </div>
-      </div>
 
-      <!-- 加载中 -->
-      <LxSkeleton v-if="isMcpLoading" variant="cards" :rows="3" :label="t('settings.mcp.loading')" />
-
-      <!-- 加载失败 -->
-      <div v-else-if="mcpErrorMsg" class="py-6 text-center text-xs text-lx-danger space-y-2">
-        <p>{{ mcpErrorMsg }}</p>
-        <button
-          type="button"
-          @click="loadMcp"
-                    class="px-3 py-1 text-xs border border-lx-danger-border text-lx-danger hover:bg-lx-danger-soft rounded-lg cursor-pointer"
+        <!-- 空状态 -->
+        <div
+          v-else-if="mcpList.length === 0"
+          class="py-12 text-center text-xs text-lx-faint border border-dashed rounded-xl border-lx-border-subtle"
         >
-          {{ t('common.retry') }}
-        </button>
-      </div>
+          {{ t('settings.mcp.empty') }}
+        </div>
 
-      <!-- 空状态 -->
-      <div
-        v-else-if="mcpList.length === 0"
-        class="py-12 text-center text-xs text-lx-faint border border-dashed rounded-2xl border-lx-border-subtle"
-      >
-        {{ t('settings.mcp.empty') }}
-      </div>
-
-      <!-- 服务卡片列表：分区与操作条由 McpServiceCard + LxListCard 统一保证 -->
-      <div v-else class="space-y-3">
-        <McpServiceCard
-          v-for="item in mcpList"
-          :key="item.id"
-          :item="item"
-          :state="mcpStates[item.id] ?? null"
-          :states-loading="isMcpStatesLoading"
-          :row-connection="mcpRowConnections[item.id] ?? null"
-          :reconnecting="!!mcpReconnecting[item.id]"
-          :authorizing="!!mcpAuthorizing[item.id]"
-          @reconnect="handleReconnectMcp"
-          @authorize="handleAuthorizeMcp"
-          @toggle="handleToggleMcp"
-          @edit="startEditMcp"
-          @remove="handleDeleteMcp"
-          @test="handleConnectSavedMcp"
-        />
-      </div>
+        <!-- 外部服务统一细线分隔滚动列表 -->
+        <div
+          v-else
+          class="mcp-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas divide-y divide-lx-border-subtle"
+        >
+          <div v-if="filteredMcpList.length === 0" class="py-10 text-center text-xs text-lx-faint">
+            {{ t('settings.mcp.filterEmpty') }}
+          </div>
+          <McpServiceCard
+            v-for="item in filteredMcpList"
+            :key="item.id"
+            :item="item"
+            :state="mcpStates[item.id] ?? null"
+            :states-loading="isMcpStatesLoading"
+            :row-connection="mcpRowConnections[item.id] ?? null"
+            :reconnecting="!!mcpReconnecting[item.id]"
+            :authorizing="!!mcpAuthorizing[item.id]"
+            @reconnect="handleReconnectMcp"
+            @authorize="handleAuthorizeMcp"
+            @toggle="handleToggleMcp"
+            @edit="startEditMcp"
+            @remove="handleDeleteMcp"
+            @test="handleConnectSavedMcp"
+          />
+        </div>
+      </section>
     </div>
 
     <!-- 编辑 / 新增表单 -->
@@ -233,7 +329,7 @@ watch(isEditingOrAddingMcp, (editing) => {
       只统计 class/:class 里的字面类串，把类串提成常量会让它当成「类消失」而判漂移，
       等于把后续的令牌化检查弄瞎。要改配色请改令牌，不要在模板里新写字面色阶。
     -->
-    <div v-else class="space-y-4">
+    <div v-else class="h-full min-h-0 overflow-y-auto space-y-4 pr-1 pb-4">
       <h4 class="text-base font-bold tracking-tight text-lx-primary">
                 {{ editingMcpId ? t('settings.mcp.editHeading') : t('settings.mcp.addHeading') }}
       </h4>
@@ -719,3 +815,82 @@ watch(isEditingOrAddingMcp, (editing) => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.mcp-builtin-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  border: 1px solid var(--lx-border-default);
+  border-radius: 999px;
+  background-color: var(--lx-surface-active);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mcp-builtin-switch:hover:not(:disabled) {
+  border-color: var(--lx-border-strong);
+}
+
+.mcp-builtin-switch:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.mcp-builtin-switch[aria-checked='true'] {
+  background-color: var(--lx-accent);
+  border-color: var(--lx-accent);
+}
+
+.mcp-builtin-switch__thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background-color: var(--lx-text-muted);
+  transform: translateX(0);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.mcp-builtin-switch:active:not(:disabled) .mcp-builtin-switch__thumb {
+  transform: translateX(0) scale(0.92);
+}
+
+.mcp-builtin-switch[aria-checked='true'] .mcp-builtin-switch__thumb {
+  transform: translateX(14px);
+  background-color: var(--lx-text-on-accent);
+}
+
+.mcp-builtin-switch[aria-checked='true']:active:not(:disabled) .mcp-builtin-switch__thumb {
+  transform: translateX(14px) scale(0.92);
+}
+
+.mcp-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.mcp-scroll::-webkit-scrollbar-button {
+  display: none;
+  height: 0;
+  width: 0;
+}
+
+.mcp-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.mcp-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--lx-border-default);
+  border-radius: 999px;
+}
+
+.mcp-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--lx-border-strong);
+}
+</style>

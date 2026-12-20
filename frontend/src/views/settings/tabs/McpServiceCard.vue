@@ -1,24 +1,18 @@
 <script setup lang="ts">
 import {computed} from 'vue';
-import LxListCard from '../../../components/common/LxListCard.vue';
-import {actionClass, chipClass} from '../../../utils/listCardTone';
+import ActionMenu from '../../../components/common/ActionMenu.vue';
+import type {ActionMenuItem} from '../../../components/common/actionMenu';
 import {isMcpAuthorizationRequired} from '../../../utils/mcpStatus';
 import type {McpConnectionStateVO, McpVO} from '../../../types/chat';
 import {useI18n} from '../../../i18n';
 
 /**
- * 单个 MCP 服务卡片。
- *
- * 从 McpTab 里拆出来的理由：列表卡片和编辑表单挤在一个 686 行的 SFC 里，
- * 改卡片布局要在一堆表单控件中间找位置，而且卡片是「纯展示 + 冒事件」的叶子，
- * 没有生命周期与请求逻辑，独立成组件后可以单独编译与断言。
+ * 单个 MCP 服务列表行。
  *
  * 展示契约：
- * - **状态唯一**：一张卡只有一个状态徽标（停用 / 运行中·N 个工具 / 连接失败 / 未连接）。
- *   「已启用」与「运行中」原本是两个并列徽标，语义重叠 —— 能跑就是启用，跑不了就是没启用，
- *   分开展示只会让用户在「已启用 + 未连接」这种组合里自己脑补。
- * - 配置事实（传输方式、请求头数、超时）统一走灰阶元信息行，彩色只留给实时状态。
- * - 操作按钮一律落在卡片操作条，由 LxListCard 保证独立成行右对齐。
+ * - 克制的单色暗/浅灰阶体系：仅用 6px 状态圆点表达实时运行态，不铺满彩色胶囊与多色底栏。
+ * - 高频启停动作前置为平滑过渡开关；测试连接、重新连接、编辑、删除收纳进垂直三点 ActionMenu。
+ * - OAuth「需要授权」时在开关左侧显式展示单色「去授权」按钮，确保授权入口一步可达。
  */
 const props = withDefaults(
   defineProps<{
@@ -48,25 +42,24 @@ const emit = defineEmits<{
 
 const {t} = useI18n();
 
+const isEnabled = computed(() => props.item.status !== 0);
+
 /** 状态机：停用优先（配置态），否则按连接表（运行态）；状态表未回时是「不知道自己是谁」。 */
 const statusKind = computed<'DISABLED' | 'PENDING' | 'CONNECTED' | 'FAILED' | 'AUTHORIZATION_REQUIRED' | 'DISCONNECTED'>(() => {
   if (props.item.status === 0) return 'DISABLED';
   if (props.state?.state === 'CONNECTED') return 'CONNECTED';
   if (props.state?.state === 'FAILED') return 'FAILED';
   if (isMcpAuthorizationRequired(props.state?.state)) return 'AUTHORIZATION_REQUIRED';
-  // 无状态行 + 查询在途 = 未知；把未知渲染成「未连接」就是在编事实。
   if (!props.state && props.statesLoading) return 'PENDING';
   return 'DISCONNECTED';
 });
 
-const statusTone = computed(() => {
+const statusDotClass = computed(() => {
   switch (statusKind.value) {
-    case 'CONNECTED': return 'ok' as const;
-    case 'FAILED': return 'danger' as const;
-    case 'AUTHORIZATION_REQUIRED': return 'warn' as const;
-    case 'DISABLED': return 'muted' as const;
-    case 'PENDING': return 'muted' as const;
-    default: return 'warn' as const;
+    case 'CONNECTED': return 'bg-lx-success';
+    case 'FAILED': return 'bg-lx-danger';
+    case 'AUTHORIZATION_REQUIRED': return 'bg-lx-warning';
+    default: return 'bg-lx-faint';
   }
 });
 
@@ -106,73 +99,131 @@ const meta = computed(() => {
 const failureReason = computed(() => (
   statusKind.value === 'FAILED' ? props.state?.error ?? '' : ''
 ));
+
+const menuItems = computed<ActionMenuItem[]>(() => [
+  {
+    key: 'test',
+    label: props.rowConnection?.loading
+      ? t('settings.mcp.connecting')
+      : props.rowConnection?.success
+        ? t('settings.mcp.connected')
+        : t('settings.mcp.testConnection'),
+    disabled: Boolean(props.rowConnection?.loading),
+    onSelect: () => emit('test', props.item),
+  },
+  {
+    key: 'reconnect',
+    label: props.reconnecting ? t('settings.mcp.reconnecting') : t('settings.mcp.reconnect'),
+    disabled: !isEnabled.value || props.reconnecting,
+    onSelect: () => emit('reconnect', props.item),
+  },
+  {
+    key: 'edit',
+    label: t('common.edit'),
+    onSelect: () => emit('edit', props.item),
+  },
+  {
+    key: 'remove',
+    label: t('common.remove'),
+    separatorBefore: true,
+    onSelect: () => emit('remove', props.item),
+  },
+]);
 </script>
 
 <template>
-  <LxListCard data-testid="mcp-service-card">
-    <template #header>
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+  <div
+    data-testid="mcp-service-card"
+    class="mcp-row flex items-start justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-lx-surface-hover/70"
+    :class="{ 'is-disabled': !isEnabled }"
+  >
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <span
-          class="min-w-0 max-w-full truncate text-sm font-semibold text-lx-primary"
+          class="min-w-0 max-w-full truncate text-sm font-medium tracking-tight transition-colors"
+          :class="isEnabled ? 'text-lx-primary' : 'text-lx-muted'"
           :title="item.name"
         >
           {{ item.name }}
         </span>
-        <span data-testid="mcp-connection-state" :class="chipClass(statusTone)">
-          <!-- 检查中：转圈代替实心点，表示这是「进行中的观测」而不是已定论的连接状态 -->
+        <span
+          data-testid="mcp-connection-state"
+          class="inline-flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-lx-muted"
+        >
           <span
-            v-if="statusKind === 'PENDING'"
-            class="h-2 w-2 animate-spin rounded-full border border-current border-t-transparent"
+            v-if="statusKind === 'PENDING' || rowConnection?.loading || reconnecting"
+            class="h-1.5 w-1.5 animate-spin rounded-full border border-current border-t-transparent"
             :aria-label="t('settings.mcp.stateChecking')"
           ></span>
-          {{ statusLabel }}
+          <span
+            v-else
+            class="h-1.5 w-1.5 shrink-0 rounded-full transition-colors duration-200"
+            :class="statusDotClass"
+            aria-hidden="true"
+          ></span>
+          <span>{{ statusLabel }}</span>
         </span>
       </div>
-    </template>
 
-    <!-- 服务描述：随提示词下发给模型，供模型判断相关性 -->
-    <p v-if="item.description" class="mt-1.5 text-xs leading-relaxed text-lx-tertiary line-clamp-2 break-words">
-      {{ item.description }}
-    </p>
-
-    <!-- 端点 / 启动命令：单行省略 + tooltip，长地址不把卡片撑高 -->
-    <p class="mt-1 truncate font-mono text-xs text-lx-muted" :title="connectionLabel">
-      {{ connectionLabel }}
-    </p>
-
-    <!-- 元信息行：传输方式作为事实标签，其余只读参数统一灰阶、「·」分隔 -->
-    <div class="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-lx-fs-sm text-lx-faint">
-      <span :class="chipClass('muted')">{{ item.transport || 'streamable-http' }}</span>
-      <!-- stdio 环境依赖提示：悬停说明 npx/PATH 限制（描边图标，深浅主题都不刺眼） -->
-      <span
-        v-if="item.transport === 'stdio'"
-        class="inline-flex shrink-0 cursor-help text-lx-warning"
-        :title="t('settings.mcp.stdioHintTitle')"
+      <!-- 服务描述：随提示词下发给模型，供模型判断相关性 -->
+      <p
+        v-if="item.description"
+        class="mt-1.5 text-xs leading-relaxed text-lx-muted line-clamp-2 break-words"
       >
-        <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
-          <circle cx="8" cy="8" r="7" />
-          <path stroke-linecap="round" d="M8 4.6v4.2" />
-          <circle cx="8" cy="11.4" r="0.85" fill="currentColor" stroke="none" />
-        </svg>
-      </span>
-      <template v-for="(entry, index) in meta" :key="entry">
-        <span v-if="index > 0" aria-hidden="true" class="opacity-40">·</span>
-        <span class="whitespace-nowrap">{{ entry }}</span>
-      </template>
+        {{ item.description }}
+      </p>
+
+      <!-- 端点 / 启动命令 -->
+      <p
+        v-if="connectionLabel"
+        class="mt-1.5 truncate font-mono text-xs text-lx-tertiary"
+        :title="connectionLabel"
+      >
+        {{ connectionLabel }}
+      </p>
+
+      <!-- 元信息行：单色传输标签 + 灰阶只读参数 -->
+      <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-lx-faint">
+        <span class="inline-flex h-5 items-center rounded border border-lx-border-subtle bg-lx-surface-hover/60 px-1.5 font-mono text-[11px] leading-none text-lx-secondary">
+          {{ item.transport || 'streamable-http' }}
+        </span>
+        <template v-if="item.transport === 'stdio'">
+          <span aria-hidden="true" class="opacity-40">·</span>
+          <span
+            class="cursor-help text-lx-muted"
+            :title="t('settings.mcp.stdioHintTitle')"
+          >
+            {{ t('settings.mcp.stdioLocalProcess') }}
+          </span>
+        </template>
+        <template v-for="entry in meta" :key="entry">
+          <span aria-hidden="true" class="opacity-40">·</span>
+          <span class="whitespace-nowrap">{{ entry }}</span>
+        </template>
+      </div>
+
+      <!-- 行内连接测试结果反馈 -->
+      <p
+        v-if="rowConnection?.success && !rowConnection?.loading"
+        class="mt-2 font-mono text-xs text-lx-secondary"
+      >
+        {{ t('settings.mcp.connected') }}
+      </p>
+
+      <!-- 错误区 -->
+      <p
+        v-if="failureReason"
+        class="mt-2 rounded-md border border-lx-danger-border/40 bg-lx-danger-soft/60 px-2.5 py-1.5 text-xs leading-relaxed text-lx-danger break-all"
+      >{{ t('settings.mcp.stateFailedReason', {reason: failureReason}) }}</p>
+      <p
+        v-if="rowConnection?.error"
+        role="alert"
+        class="mt-2 rounded-md border border-lx-danger-border/40 bg-lx-danger-soft/60 px-2.5 py-1.5 text-xs leading-relaxed text-lx-danger break-all"
+      >{{ rowConnection.error }}</p>
     </div>
 
-    <!-- 错误区：浅底红灯，长文本允许任意断行 -->
-    <p
-      v-if="failureReason"
-      class="mt-2 rounded-lg bg-lx-danger-soft px-2 py-1.5 text-xs leading-relaxed text-lx-danger break-all"
-    >{{ t('settings.mcp.stateFailedReason', {reason: failureReason}) }}</p>
-    <p
-      v-if="rowConnection?.error"
-      role="alert"
-      class="mt-2 rounded-lg bg-lx-danger-soft px-2 py-1.5 text-xs leading-relaxed text-lx-danger break-all"
-    >{{ rowConnection.error }}</p>
-
-    <template #actions>
+    <!-- 右侧操作区：按需授权按钮 + 单色平滑开关 + 垂直三点菜单 -->
+    <div class="flex shrink-0 items-center gap-2.5 pt-0.5">
       <button
         v-if="item.status !== 0 && statusKind === 'AUTHORIZATION_REQUIRED'"
         type="button"
@@ -180,54 +231,93 @@ const failureReason = computed(() => (
         :disabled="authorizing"
         :aria-busy="authorizing || false"
         @click="emit('authorize', item)"
-        :class="actionClass('primary')"
+        class="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-lx-border bg-lx-surface-hover px-2.5 text-xs font-medium text-lx-primary transition-colors hover:border-lx-border-strong disabled:cursor-wait disabled:opacity-60"
       >
-        <span v-if="authorizing" class="h-3 w-3 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden="true"></span>
+        <span
+          v-if="authorizing"
+          class="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+          aria-hidden="true"
+        ></span>
         {{ authorizing ? t('settings.mcp.authorizing') : t('settings.mcp.authorize') }}
       </button>
-      <button
-        v-if="item.status !== 0"
-        type="button"
-        data-testid="mcp-reconnect"
-        :disabled="reconnecting"
-        :aria-busy="reconnecting || false"
-        @click="emit('reconnect', item)"
-        :class="actionClass('warn')"
-      >
-        <span v-if="reconnecting" class="h-3 w-3 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden="true"></span>
-        {{ reconnecting ? t('settings.mcp.reconnecting') : t('settings.mcp.reconnect') }}
-      </button>
+
       <button
         type="button"
+        role="switch"
+        data-testid="mcp-toggle-switch"
+        :aria-checked="isEnabled"
+        :aria-label="`${isEnabled ? t('settings.mcp.disable') : t('settings.mcp.enable')} ${item.name}`"
+        class="mcp-switch"
         @click="emit('toggle', item)"
-        :class="actionClass('muted')"
       >
-        {{ item.status === 0 ? t('settings.mcp.enable') : t('settings.mcp.disable') }}
+        <span class="mcp-switch__thumb" aria-hidden="true" />
       </button>
-      <button
-        type="button"
-        @click="emit('edit', item)"
-        :class="actionClass('accent')"
+
+      <ActionMenu
+        :items="menuItems"
+        :label="t('settings.mcp.moreActions')"
+        align="end"
+        trigger-class="rounded-md"
       >
-        {{ t('common.edit') }}
-      </button>
-      <button
-        type="button"
-        @click="emit('remove', item)"
-        :class="actionClass('danger')"
-      >
-        {{ t('common.remove') }}
-      </button>
-      <button
-        type="button"
-        :disabled="rowConnection?.loading"
-        :aria-busy="rowConnection?.loading || false"
-        @click="emit('test', item)"
-        :class="actionClass('primary')"
-      >
-        <span v-if="rowConnection?.loading" class="h-3 w-3 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden="true"></span>
-        {{ rowConnection?.loading ? t('settings.mcp.connecting') : rowConnection?.success ? t('settings.mcp.connected') : t('settings.mcp.testConnection') }}
-      </button>
-    </template>
-  </LxListCard>
+        <template #trigger>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+            <circle cx="7" cy="2.5" r="1.2" />
+            <circle cx="7" cy="7" r="1.2" />
+            <circle cx="7" cy="11.5" r="1.2" />
+          </svg>
+        </template>
+      </ActionMenu>
+    </div>
+  </div>
 </template>
+
+<style scoped>
+.mcp-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  border: 1px solid var(--lx-border-default);
+  border-radius: 999px;
+  background-color: var(--lx-surface-active);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mcp-switch:hover {
+  border-color: var(--lx-border-strong);
+}
+
+.mcp-switch[aria-checked='true'] {
+  background-color: var(--lx-accent);
+  border-color: var(--lx-accent);
+}
+
+.mcp-switch__thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background-color: var(--lx-text-muted);
+  transform: translateX(0);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.mcp-switch:active .mcp-switch__thumb {
+  transform: translateX(0) scale(0.92);
+}
+
+.mcp-switch[aria-checked='true'] .mcp-switch__thumb {
+  transform: translateX(14px);
+  background-color: var(--lx-text-on-accent);
+}
+
+.mcp-switch[aria-checked='true']:active .mcp-switch__thumb {
+  transform: translateX(14px) scale(0.92);
+}
+</style>

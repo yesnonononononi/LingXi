@@ -291,20 +291,6 @@ const panelClass = computed(() =>
                   <span class="text-lx-faint/70 shrink-0" aria-hidden="true">&gt;</span>
                   <span class="text-lx-primary font-medium truncate">{{ activePageTitle }}</span>
                 </nav>
-                <!--
-                  显式关闭入口。遮罩点击与 Esc 键刻意不关闭面板，避免填写表单时误关。
-                -->
-                <button
-                  type="button"
-                  @click="emit('close')"
-                  :aria-label="t('common.close')"
-                  :title="t('common.close')"
-                  class="p-1.5 rounded-lg text-lx-faint hover:text-lx-primary hover:bg-lx-surface-hover transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-accent"
-                >
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
               </div>
             </SlotOutlet>
 
@@ -312,10 +298,17 @@ const panelClass = computed(() =>
             <div
               ref="content"
               data-slot="settings-content"
-              class="flex-1 min-w-0 min-h-0 overflow-y-auto [scrollbar-gutter:stable]"
+              class="flex-1 min-w-0 min-h-0 [scrollbar-gutter:stable]"
+              :class="(activeTab === 'mcp' || (activeTab === 'teams' && activeSection === 'external')) ? 'overflow-hidden flex flex-col' : 'overflow-y-auto'"
             >
-              <div class="max-w-4xl mx-auto px-6 sm:px-10 py-7 text-sm">
-                <h2 class="text-2xl font-bold tracking-tight text-lx-primary mb-6">
+              <div
+                class="max-w-4xl mx-auto w-full px-6 sm:px-10 py-7 text-sm"
+                :class="(activeTab === 'mcp' || (activeTab === 'teams' && activeSection === 'external')) ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : ''"
+              >
+                <h2
+                  class="text-2xl font-bold tracking-tight text-lx-primary shrink-0"
+                  :class="(activeTab === 'mcp' || (activeTab === 'teams' && activeSection === 'external')) ? 'mb-2' : 'mb-6'"
+                >
                   {{ activePageTitle }}
                 </h2>
 
@@ -324,6 +317,7 @@ const panelClass = computed(() =>
                   <div
                     :key="activeContentKey"
                     class="settings-tab-content"
+                    :class="(activeTab === 'mcp' || (activeTab === 'teams' && activeSection === 'external')) ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : ''"
                     :data-slot="`settings-tab-${activeTab}`"
                     :data-settings-content="activeTab"
                   >

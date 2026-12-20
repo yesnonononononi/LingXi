@@ -16,11 +16,19 @@ interface Element {
   addEventListener: (...args: any[]) => void;
   removeEventListener: (...args: any[]) => void;
   getRootNode: () => { activeElement: null };
+  closest: () => null;
+  getBoundingClientRect: () => { left: number; right: number; top: number; bottom: number; width: number; height: number };
+  focus: () => void;
+  contains: (target: unknown) => boolean;
 }
 
 function element(tag: string, text = ''): Element {
   return { tag, text, props: {}, children: [], parent: null,
-    addEventListener() {}, removeEventListener() {}, getRootNode() { return { activeElement: null }; } };
+    addEventListener() {}, removeEventListener() {}, getRootNode() { return { activeElement: null }; },
+    closest() { return null; },
+    getBoundingClientRect() { return { left: 0, right: 0, top: 0, bottom: 0, width: 140, height: 140 }; },
+    focus() {},
+    contains() { return false; } };
 }
 
 function text(node: Element): string {
@@ -99,6 +107,7 @@ test('实际新增 MCP 组件：按钮可点击，连接中禁用保存，成功
       if (node.parent) node.parent.children.splice(node.parent.children.indexOf(node), 1);
       node.parent = null;
     },
+    querySelector: () => root,
   });
   const root = element('root');
   const app = renderer.createApp(component, { isDark: true });
@@ -107,19 +116,31 @@ test('实际新增 MCP 组件：按钮可点击，连接中禁用保存，成功
   await nextTick();
   await Promise.resolve();
   await nextTick();
-  const rowButton = find(root, node => node.tag === 'button' && text(node).includes('测试连接'))!;
+  const openRowMenu = async () => {
+    const trigger = find(root, node => node.tag === 'button' && node.props['data-testid'] === 'action-menu-trigger')!;
+    assert.ok(trigger, '服务行必须渲染更多操作菜单按钮');
+    await trigger.props.onClick();
+    await nextTick();
+    await nextTick();
+  };
+  await openRowMenu();
+  const rowButton = find(root, node => node.tag === 'button' && node.props['data-testid'] === 'action-menu-test')!;
   assert.ok(rowButton, '停用服务也必须能测试连接');
-  assert.match(rowButton.props.class, /text-lx-success/);
+  assert.match(text(rowButton), /测试连接/);
   const rowPending = rowButton.props.onClick();
   await nextTick();
-  assert.equal(rowButton.props.disabled, true);
-  assert.equal(rowButton.props['aria-busy'], true);
-  assert.match(text(rowButton), /正在连接/);
+  await openRowMenu();
+  const rowBusyButton = find(root, node => node.tag === 'button' && node.props['data-testid'] === 'action-menu-test')!;
+  assert.equal(rowBusyButton.props.disabled, true);
+  assert.match(text(rowBusyButton), /正在连接/);
   finish({ code: 1, data: { toolCount: 0, toolNames: [], elapsedMillis: 10 } });
   await rowPending;
   await nextTick();
-  assert.equal(text(rowButton).trim(), '连接成功');
-  find(root, node => node.tag === 'button' && text(node).trim() === '编辑')!.props.onClick();
+  assert.match(text(root), /连接成功/);
+  await openRowMenu();
+  const editButton = find(root, node => node.tag === 'button' && node.props['data-testid'] === 'action-menu-edit')!;
+  assert.ok(editButton, '更多操作菜单必须包含编辑入口');
+  editButton.props.onClick();
   await nextTick();
   assert.ok(find(root, node => node.tag === 'button' && text(node).includes('测试连接')), '编辑页面必须渲染测试连接按钮');
   find(root, node => node.tag === 'button' && text(node).trim() === '取消')!.props.onClick();
