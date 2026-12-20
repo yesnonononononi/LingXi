@@ -28,7 +28,7 @@ class ProfileArchiveImportTest {
 
     /** 老机器：带本机路径，导出时必须被剥掉。 */
     private static final String SOURCE_SETTINGS = """
-            [{"id":1,"modelId":9,"dataDir":"D:/old-machine/data","skillDir":"D:/old-machine/skill"}]
+            [{"id":1,"model":{"id":9},"storage":{"dataDir":"D:/old-machine/data","skillDir":"D:/old-machine/skill"}}]
             """;
     private static final String SOURCE_MODELS = """
             [{"id":5,"modelName":"gpt-test","apiKey":"sk-imported"}]
@@ -43,7 +43,7 @@ class ProfileArchiveImportTest {
 
     /** 新机器：原有自己的数据目录与工作内容，导入后必须留住。 */
     private static final String TARGET_SETTINGS = """
-            [{"id":1,"modelId":1,"dataDir":"D:/target-machine/data"}]
+            [{"id":1,"model":{"id":1},"storage":{"dataDir":"D:/target-machine/data"}}]
             """;
     private static final String TARGET_AGENTS = """
             [{"id":7,"name":"旧智能体"}]
@@ -71,11 +71,11 @@ class ProfileArchiveImportTest {
                 new MockMultipartFile("file", "profile.lxprofile", "application/octet-stream", archive), PASSWORD);
 
         JsonNode settings = mapper.readTree(Files.readString(target.resolve("settings.json")));
-        assertEquals(9, settings.get(0).path("modelId").asInt(), "包里带的设置必须覆盖本机同名字段");
-        assertEquals("D:/target-machine/data", settings.get(0).path("dataDir").asText(),
+        assertEquals(9, settings.get(0).path("model").path("id").asInt(), "包里带的设置必须覆盖本机同名字段");
+        assertEquals("D:/target-machine/data", settings.get(0).path("storage").path("dataDir").asText(),
                 "剥离的是来源机器的路径，目标机自己的数据目录必须留住，否则下次启动库位置回落默认目录");
         assertEquals(1, report.applied().get("models.json"));
-        assertTrue(report.clearedMachineLocal().contains("settings.json:dataDir"));
+        assertTrue(report.clearedMachineLocal().contains("settings.json:storage.dataDir"));
 
         assertFalse(report.applied().containsKey("mcp-auth.json"), "运行期凭据不属于配置，不得进包");
         assertFalse(report.applied().containsKey("workspaces.json"), "工作区是本机目录映射，不得进包");
@@ -83,7 +83,7 @@ class ProfileArchiveImportTest {
 
         JsonNode backupSettings = mapper.readTree(
                 Files.readString(Path.of(report.backupDir()).resolve("settings.json")));
-        assertEquals("D:/target-machine/data", backupSettings.get(0).path("dataDir").asText(),
+        assertEquals("D:/target-machine/data", backupSettings.get(0).path("storage").path("dataDir").asText(),
                 "备份必须是覆盖前的内容，否则无法回退");
 
         assertTrue(Files.readString(target.resolve("agents.json")).contains("旧智能体"),

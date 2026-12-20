@@ -1,6 +1,9 @@
 package com.summit.dp.user_configs.infrastructure.persistence.po;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -9,81 +12,296 @@ import lombok.NoArgsConstructor;
 import java.time.Instant;
 
 /**
- * UserConfig 的 JSON 记录类型（settings.json 里的单条记录）。
+ * {@code settings.json} 的记录类型：单例一行，设置按模块分组嵌套。
  *
  * <p>库里已不再有 {@code user_configs} 表（V44 退休）：本类只承担 JSON 序列化，
  * 主键固定为 {@code LocalInstance.SETTINGS_ROW_ID}，单例约束由仓储的插入校验保证。</p>
  *
- * <p>{@code ignoreUnknown} 是必须的：旧版本写下的 settings.json 里可能还留着已被移除的键
- * （如执行体迁到会话后的 {@code agentId}），忽略未知键才能把其它字段读出来；首次回写时那些旧键自然消失。</p>
+ * <p><b>布局</b>：行信封（{@code id}/{@code status}/时间戳）留在顶层，其余按功能模块分组 ——
+ * {@code workspace}（运行类型）、{@code security}（权限档位）、{@code model}（对话模型与重试）、
+ * {@code bypass}（旁路模型与开关）、{@code media}（生图/语音模型）、{@code team}（团队与子代理委派）、
+ * {@code plan}（计划提醒）、{@code memory}（项目 wiki 容量）、{@code ui}（主题与字号）、
+ * {@code storage}（数据/技能目录）、{@code plugin}（插件偏好）。分组口径与设置页分区一致：
+ * 新增设置落进已有分组，不再往顶层平铺。未设置的字段不落盘（{@link JsonInclude.Include#NON_NULL}）。</p>
+ *
+ * <p>{@code ignoreUnknown} 仍然保留：文件里的未知键（含已退场的旧键）一律忽略，
+ * 其它字段照常读出，首次回写后这些键自然消失。</p>
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class UserConfigPO {
+
     /** 单例记录主键恒为 {@code LocalInstance.SETTINGS_ROW_ID}，插入时必须显式赋值。 */
     private Long id;
-    private String workspaceType;
-    /** 统一总权限档位（空值时兼容读取历史 commandApprovalPolicy / accessMode） */
-    private String permissionMode;
-    /** 历史命令放行档位（仅用于老数据迁移读取） */
-    private String commandApprovalPolicy;
-    /** 历史会话访问档位（仅用于老数据迁移读取） */
-    private String accessMode;
-    /** 提醒"还有未完成任务"的次数上限（缺省由 PlanReminderPolicy 兜底） */
-    private Integer planMaxReminders;
-    /** 当前用户选中的模型（关联 model_config.id；空表示未选择） */
-    private Long modelId;
-    /** 模型最大 Token 数（空则由模型/框架缺省兜底） */
-    private Integer maxTokens;
-    /** 思考深度/推理等级（空则由模型/框架缺省兜底） */
-    private String reasoningEffort;
-    /** 渲染主题 */
-    private String renderTheme;
-    /** 数据存储目录（H2 库文件所在目录；空则由配置项 lingxi.data.dir 兜底） */
-    private String dataDir;
-    /** 技能根目录（递归查找 SKILL.md 的根；空则由配置项 lingxi.skill.dir 兜底） */
-    private String skillDir;
-    /** 团队最大成员数（空则由配置项 lingxi.team.max-member-size 兜底） */
-    private Integer teamSize;
-    /** 项目 wiki 篇数上限（空则由配置项 lingxi.memory.wiki.max-entries 兜底） */
-    private Integer wikiMaxEntries;
-    /** 单篇 wiki 高水位 token 上限（空则由配置项 lingxi.memory.wiki.max-tokens 兜底） */
-    private Integer wikiMaxTokens;
-    /** 文本旁路模型（关联 model_config.id；空表示未配置，所有旁路功能静默跳过） */
-    private Long bypassModelId;
-    /** 旁路开关：上下文压缩（空表示未设置，读取归一为 false=关闭） */
-    private Boolean bypassCompaction;
-    /** 旁路开关：指令预测（空表示未设置，读取归一为 false=关闭） */
-    private Boolean bypassPrediction;
-    /** 旁路开关：会话命名（空表示未设置，读取归一为 false=关闭） */
-    private Boolean bypassSessionNaming;
-    private Long imageModelId;
-    private Integer imageGenerationMaxCalls;
-    /** 语音合成模型（关联 model_config.id；空表示不朗读） */
-    private Long speechModelId;
-    /** 语音识别模型（关联 model_config.id；空表示不支持语音输入） */
-    private Long transcriptionModelId;
-    /** 界面全局字号档位（SMALL/MEDIUM/LARGE/X_LARGE；空表示未设置，读取归一为 MEDIUM） */
-    private String fontScale;
-    /** 单次模型请求的上下文窗口档位（256k/300k/512k/1m；空表示未设置，读取归一为 256k） */
-    private String contextWindow;
-    /** 普通模型请求是否流式输出（空表示未设置，读取归一为 true=流式） */
-    private Boolean streamChat;
-    /** 非团队会话是否允许委派子代理（空表示未设置，读取归一为 false=关闭） */
-    private Boolean subAgentMode;
-    /** 执行收口后是否自动旁路沉淀记忆（空表示未设置，读取归一为 false=关闭） */
-    private Boolean autoMemoryDistill;
-    /** 一次模型调用失败后的最大重放次数（空表示未设置，读取归一为 3；0 = 不重试） */
-    private Integer modelMaxRetries;
-    /** 相邻两次重放的最长等待间隔毫秒数（空表示未设置，读取归一为 10 秒） */
-    private Integer modelMaxRetryDelayMs;
-    /** 插件启停与 single 槽位仲裁偏好 JSON */
-    private String pluginPrefsJson;
-
     private Integer status;
     private Instant createTime;
     private Instant updateTime;
+
+    /** 工作空间运行类型等环境设置。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private Workspace workspace = new Workspace();
+    /** 权限档位。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private Security security = new Security();
+    /** 对话模型、推理档位与重放策略。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private Model model = new Model();
+    /** 文本旁路模型与各旁路功能开关。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private Bypass bypass = new Bypass();
+    /** 生图、语音合成与语音识别模型。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private Media media = new Media();
+    /** 团队规模上限与非团队会话的子代理委派开关。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private Team team = new Team();
+    /** 计划提醒上限。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private Plan plan = new Plan();
+    /** 项目 wiki 的容量上限。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private Memory memory = new Memory();
+    /** 界面主题与字号。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private Ui ui = new Ui();
+    /** 数据目录与技能目录。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private Storage storage = new Storage();
+    /** 插件启停与 single 槽位仲裁偏好。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private Plugin plugin = new Plugin();
+
+    /** 工作空间运行类型等环境设置。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Workspace {
+        /** 工作空间运行类型（local/sandbox 等）。 */
+        private String type;
+    }
+
+    /** 权限档位。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Security {
+        /** 统一总权限档位（空值时取默认档）。 */
+        private String permissionMode;
+    }
+
+    /** 对话模型、推理档位与重放策略。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Model {
+        /** 当前用户选中的模型（关联 model_config.id；空表示未选择）。 */
+        private Long id;
+        /** 模型最大 Token 数（空则由模型/框架缺省兜底）。 */
+        private Integer maxTokens;
+        /** 思考深度/推理等级（空则由模型/框架缺省兜底）。 */
+        private String reasoningEffort;
+        /** 单次模型请求的上下文窗口档位（空则由缺省兜底）。 */
+        private String contextWindow;
+        /** 普通模型请求是否流式输出（空则由缺省兜底）。 */
+        private Boolean streamChat;
+        /** 调用失败后的重放策略。 */
+        @JsonSetter(nulls = Nulls.SKIP)
+        @Builder.Default
+        private Retry retry = new Retry();
+
+        /** 重放次数与等待间隔。 */
+        @Data
+        @Builder
+        @NoArgsConstructor
+        @AllArgsConstructor
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        public static class Retry {
+            /** 一次模型调用失败后的最大重放次数（空则由缺省兜底；0 = 不重试）。 */
+            private Integer maxRetries;
+            /** 相邻两次重放的最长等待间隔毫秒数（空则由缺省兜底）。 */
+            private Integer maxDelayMs;
+        }
+    }
+
+    /** 文本旁路模型与各旁路功能开关。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Bypass {
+        /** 文本旁路模型（关联 model_config.id；空表示未配置，所有旁路功能静默跳过）。 */
+        private Long modelId;
+        /** 旁路开关：上下文压缩。 */
+        private Boolean compaction;
+        /** 旁路开关：指令预测。 */
+        private Boolean prediction;
+        /** 旁路开关：会话命名。 */
+        private Boolean sessionNaming;
+        /** 旁路开关：执行收口后自动沉淀记忆。 */
+        private Boolean memoryDistill;
+    }
+
+    /** 生图、语音合成与语音识别模型。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Media {
+        @JsonSetter(nulls = Nulls.SKIP)
+        @Builder.Default
+        private Image image = new Image();
+        @JsonSetter(nulls = Nulls.SKIP)
+        @Builder.Default
+        private Speech speech = new Speech();
+        @JsonSetter(nulls = Nulls.SKIP)
+        @Builder.Default
+        private Transcription transcription = new Transcription();
+
+        /** 生图模型与每次执行的调用上限。 */
+        @Data
+        @Builder
+        @NoArgsConstructor
+        @AllArgsConstructor
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        public static class Image {
+            /** 生图模型（关联 model_config.id；空表示未启用生图工具）。 */
+            private Long modelId;
+            /** 每次执行的生图工具调用上限，失败调用也占用次数。 */
+            private Integer maxCalls;
+        }
+
+        /** 语音合成（朗读）模型。 */
+        @Data
+        @Builder
+        @NoArgsConstructor
+        @AllArgsConstructor
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        public static class Speech {
+            /** 语音合成模型（关联 model_config.id；空表示不朗读）。 */
+            private Long modelId;
+        }
+
+        /** 语音识别（输入）模型。 */
+        @Data
+        @Builder
+        @NoArgsConstructor
+        @AllArgsConstructor
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        public static class Transcription {
+            /** 语音识别模型（关联 model_config.id；空表示不支持语音输入）。 */
+            private Long modelId;
+        }
+    }
+
+    /** 团队规模上限与非团队会话的子代理委派开关。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Team {
+        /** 团队最大成员数（空则由配置项 lingxi.team.max-member-size 兜底）。 */
+        private Integer maxSize;
+        /** 非团队会话是否允许委派子代理（空则由缺省兜底）。 */
+        private Boolean subAgentMode;
+    }
+
+    /** 计划提醒上限。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Plan {
+        /** 提醒「还有未完成任务」的次数上限（空则由 PlanReminderPolicy 兜底）。 */
+        private Integer maxReminders;
+    }
+
+    /** 项目 wiki 的容量上限。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Memory {
+        /** 项目 wiki 篇数上限（空则由配置项 lingxi.memory.wiki.max-entries 兜底）。 */
+        private Integer wikiMaxEntries;
+        /** 单篇 wiki 高水位 token 上限（空则由配置项 lingxi.memory.wiki.max-tokens 兜底）。 */
+        private Integer wikiMaxTokens;
+    }
+
+    /** 界面主题与字号。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Ui {
+        /** 渲染主题（LIGHT/DARK；空由缺省兜底）。 */
+        private String theme;
+        /** 界面全局字号档位（SMALL/MEDIUM/LARGE/X_LARGE；空由缺省兜底）。 */
+        private String fontScale;
+    }
+
+    /** 数据目录与技能目录。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Storage {
+        /** 数据存储目录（H2 库文件所在目录；空则由配置项 lingxi.data.dir 兜底）。 */
+        private String dataDir;
+        /** 技能根目录（递归查找 SKILL.md 的根；空则由配置项 lingxi.skill.dir 兜底）。 */
+        private String skillDir;
+    }
+
+    /** 插件启停与 single 槽位仲裁偏好。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Plugin {
+        /** 插件启停与 single 槽位仲裁偏好 JSON。 */
+        private String prefsJson;
+    }
 }

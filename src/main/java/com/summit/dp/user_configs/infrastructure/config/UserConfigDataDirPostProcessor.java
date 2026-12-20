@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 数据目录的启动期解析：设置行里的 {@code dataDir} 优先于 yaml 的 {@code lingxi.data.dir}。
+ * 数据目录的启动期解析：设置行里的 {@code storage.dataDir} 优先于 yaml 的 {@code lingxi.data.dir}。
  *
  * <p><b>为什么只能在这一步做</b>：库位置写在 {@code spring.datasource.url} 里，装配数据源时就定死了，
  * 等能拿到 Spring bean 再改已经来不及；只有「环境刚就绪、bean 还没建」这一刻改属性才有效。</p>
@@ -78,8 +78,10 @@ public class UserConfigDataDirPostProcessor implements EnvironmentPostProcessor,
             }
             List<UserConfigPO> rows = new JsonListCodec<>(UserConfigPO.class).read(path);
             return rows.stream()
-                    .filter(row -> row != null && row.getDataDir() != null && !row.getDataDir().isBlank())
-                    .map(row -> row.getDataDir().trim())
+                    .filter(row -> row != null)
+                    .map(row -> row.getStorage().getDataDir())
+                    .filter(dataDir -> dataDir != null && !dataDir.isBlank())
+                    .map(String::trim)
                     .filter(this::isUsablePath)
                     .findFirst()
                     .orElse(null);

@@ -88,10 +88,10 @@ $settingsPath = Join-Path $sourceConfig 'settings.json'
 $settings = if (Test-Path -LiteralPath $settingsPath) {
     @(Get-Content -LiteralPath $settingsPath -Raw -Encoding UTF8 | ConvertFrom-Json)
 } else { @() }
-$configuredData = $settings | Where-Object { -not [string]::IsNullOrWhiteSpace($_.dataDir) } | Select-Object -First 1
-$configuredSkill = $settings | Where-Object { -not [string]::IsNullOrWhiteSpace($_.skillDir) } | Select-Object -First 1
-$sourceData = if ($configuredData) { $configuredData.dataDir } else { Join-Path $sourceRoot 'data' }
-$sourceSkill = if ($configuredSkill) { $configuredSkill.skillDir } else { Join-Path $sourceRoot 'skill' }
+$configuredData = $settings | Where-Object { -not [string]::IsNullOrWhiteSpace($_.storage.dataDir) } | Select-Object -First 1
+$configuredSkill = $settings | Where-Object { -not [string]::IsNullOrWhiteSpace($_.storage.skillDir) } | Select-Object -First 1
+$sourceData = if ($configuredData) { $configuredData.storage.dataDir } else { Join-Path $sourceRoot 'data' }
+$sourceSkill = if ($configuredSkill) { $configuredSkill.storage.skillDir } else { Join-Path $sourceRoot 'skill' }
 $sourceData = [System.IO.Path]::GetFullPath($sourceData)
 if ($destinationRoot.StartsWith($sourceRoot + [System.IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
     $destinationRoot -eq $sourceRoot -or
@@ -239,10 +239,15 @@ try {
     if (Test-Path -LiteralPath $sourceSkill) {
         Copy-Item -LiteralPath $sourceSkill -Destination (Join-Path $stage 'skill') -Recurse
     }
-    # 副本保留业务设置，仅将可写目录改到开发根目录，避免启动期设置覆盖隔离路径。
+    # 副本保留业务设置，仅将 storage 里的两个可写目录改到开发根目录，避免启动期设置覆盖隔离路径。
     foreach ($row in $settings) {
-        $row | Add-Member -NotePropertyName dataDir -NotePropertyValue (Join-Path $destinationRoot 'data') -Force
-        $row | Add-Member -NotePropertyName skillDir -NotePropertyValue (Join-Path $destinationRoot 'skill') -Force
+        $storage = $row.storage
+        if ($null -eq $storage) {
+            $storage = [pscustomobject]@{}
+            $row | Add-Member -NotePropertyName storage -NotePropertyValue $storage -Force
+        }
+        $storage | Add-Member -NotePropertyName dataDir -NotePropertyValue (Join-Path $destinationRoot 'data') -Force
+        $storage | Add-Member -NotePropertyName skillDir -NotePropertyValue (Join-Path $destinationRoot 'skill') -Force
     }
     if (Test-Path -LiteralPath $settingsPath) {
         $json = ConvertTo-Json -InputObject @($settings) -Depth 50

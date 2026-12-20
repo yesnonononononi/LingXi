@@ -200,7 +200,7 @@ public class ProfileArchive {
             List<Map<String, Object>> rows = readRows(name, entry.getValue());
             for (Map<String, Object> row : rows) {
                 for (MachineLocalField rule : rules) {
-                    if (row.remove(rule.field()) != null) {
+                    if (removeField(row, rule.path())) {
                         cleared.add(rule.label());
                     }
                 }
@@ -249,12 +249,63 @@ public class ProfileArchive {
                 continue;
             }
             for (MachineLocalField rule : rules) {
-                if (row.get(rule.field()) == null && source.get(rule.field()) != null) {
-                    row.put(rule.field(), source.get(rule.field()));
+                if (readField(row, rule.path()) == null) {
+                    Object previous = readField(source, rule.path());
+                    if (previous != null) {
+                        writeField(row, rule.path(), previous);
+                    }
                 }
             }
         }
         return writeRows(importedRows);
+    }
+
+    /** 配置是嵌套 JSON：机器相关字段按记录内的路径定位，中间缺层即视为没有该字段。 */
+    private static Object readField(Map<String, Object> row, List<String> path) {
+        Map<String, Object> parent = parentOf(row, path);
+        return parent == null ? null : parent.get(last(path));
+    }
+
+    private static boolean removeField(Map<String, Object> row, List<String> path) {
+        Map<String, Object> parent = parentOf(row, path);
+        return parent != null && parent.remove(last(path)) != null;
+    }
+
+    /** 写入带回填的值：中间层级缺失时按需建出，否则值会凭空落到路径之外。 */
+    private static void writeField(Map<String, Object> row, List<String> path, Object value) {
+        Map<String, Object> parent = row;
+        for (String key : path.subList(0, path.size() - 1)) {
+            parent = childOrCreate(parent, key);
+        }
+        parent.put(last(path), value);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> parentOf(Map<String, Object> row, List<String> path) {
+        Map<String, Object> parent = row;
+        for (String key : path.subList(0, path.size() - 1)) {
+            Object child = parent.get(key);
+            if (!(child instanceof Map<?, ?>)) {
+                return null;
+            }
+            parent = (Map<String, Object>) child;
+        }
+        return parent;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> childOrCreate(Map<String, Object> parent, String key) {
+        Object child = parent.get(key);
+        if (child instanceof Map<?, ?>) {
+            return (Map<String, Object>) child;
+        }
+        Map<String, Object> created = new LinkedHashMap<>();
+        parent.put(key, created);
+        return created;
+    }
+
+    private static String last(List<String> path) {
+        return path.get(path.size() - 1);
     }
 
     /** 各受管文件的记录条数；同时完成 JSON 合法性校验，导入必须在写盘之前调用它。 */

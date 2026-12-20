@@ -68,7 +68,7 @@ export interface ChatInputModelSelectorSlotProps {
   readonly effortMaxed?: boolean;
   /** 唯一思考档位写入口（内部 `emit('updateReasoningEffort', effort)`）。 */
   readonly onUpdateEffort?: (effort: ReasoningEffort) => void;
-  /** 当前上下文窗口档位（后端 settings.json 的 contextWindow 真值）。 */
+  /** 当前上下文窗口档位（后端 settings.json 的 model.contextWindow 真值）。 */
   readonly contextWindow?: ContextWindowPreset;
   /** 上下文窗口档位表（由小到大）。 */
   readonly contextWindowOptions?: readonly ContextWindowOption[];

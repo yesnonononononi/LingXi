@@ -6,7 +6,7 @@ export interface ProfileImportReport {
   formatVersion: number;
   /** 实际写入的配置文件与记录条数 */
   applied: Record<string, number>;
-  /** 被清空的机器相关字段标识，如 `settings.json:dataDir` */
+  /** 被清空的机器相关字段标识，如 `settings.json:storage.dataDir` */
   clearedMachineLocal: string[];
   /** 导入前现有配置的备份目录 */
   backupDir: string;

@@ -48,8 +48,8 @@ class DevelopmentInitializationTest {
             // 路径比较一律走 Path 口径（见 TestPaths）：CI 的临时目录是 8.3 短名
             // （C:\Users\RUNNER~1\...），业务侧写进 settings.json 的是长名
             // （C:\Users\runneradmin\...）。逐字符比字符串必红，但配置其实是对的。
-            TestPaths.assertSamePath(destination.resolve("data"), Path.of(settings.path("dataDir").asText()),
-                    "settings.json 的 dataDir 必须指向开发副本的 data 目录");
+            TestPaths.assertSamePath(destination.resolve("data"), Path.of(settings.path("storage").path("dataDir").asText()),
+                    "settings.json 的 storage.dataDir 必须指向开发副本的 data 目录");
             assertEquals("原有设置", settings.path("name").asText());
             assertFalse(Files.exists(destination.resolve("data/lingxi.sqlite")));
             assertNotEquals(0, initialize(source, destination));
@@ -143,8 +143,9 @@ class DevelopmentInitializationTest {
         Files.createDirectories(source.resolve("skill"));
         Files.writeString(source.resolve("skill/SKILL.md"), "skill");
         mapper.writeValue(source.resolve("config/settings.json").toFile(), List.of(Map.of(
-                "id", 1, "name", "原有设置", "dataDir", source.resolve("data").toString(),
-                "skillDir", source.resolve("skill").toString())));
+                "id", 1, "name", "原有设置", "storage", Map.of(
+                        "dataDir", source.resolve("data").toString(),
+                        "skillDir", source.resolve("skill").toString()))));
         return source;
     }
 

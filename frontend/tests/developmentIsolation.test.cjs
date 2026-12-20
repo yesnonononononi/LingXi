@@ -409,8 +409,9 @@ test('初始化把 SQLite 迁移成 H2 开发库：产出 H2 库 + 迁移清单 
     fs.writeFileSync(path.join(source, 'data', 'images', 'one.png'), 'image-copy-canary');
     fs.writeFileSync(path.join(source, 'skill', 'SKILL.md'), 'skill-copy-canary');
     fs.writeFileSync(path.join(source, 'config', 'models.json'), '[{"id":"123","name":"same-model"}]');
-    const originalSettings = JSON.stringify([{ id: '1', dataDir: path.join(source, 'data'),
-      skillDir: path.join(source, 'skill'), modelId: '123', accessMode: 'IN_WORKSPACE' }]);
+    const originalSettings = JSON.stringify([{ id: '1',
+      storage: { dataDir: path.join(source, 'data'), skillDir: path.join(source, 'skill') },
+      modelId: '123', accessMode: 'IN_WORKSPACE' }]);
     fs.writeFileSync(path.join(source, 'config', 'settings.json'), originalSettings);
     // 列名用 marker 而不是 value：VALUE 是 H2 2.x 的保留字，写成 value 会直接语法错误。
     // 迁移工具强制「源库每张表都必须在目标库存在」（SqliteToH2Migration.buildTablePlans），
@@ -494,10 +495,10 @@ test('初始化把 SQLite 迁移成 H2 开发库：产出 H2 库 + 迁移清单 
     // 严格相等，只是比较前先规范成长名：PowerShell 改了副本里的 dataDir/skillDir 后回报的是
     // 长名（runneradmin），而 JS 侧的 destination 可能带 8.3 短名成分（RUNNER~1），
     // 直接比字符串就会假不等 —— 这是 CI 上红过的那条断言。
-    assert.equal(canonicalPath(copiedSettings[0].dataDir), canonicalPath(path.join(destination, 'data')),
-      '副本 settings 的 dataDir 必须指向开发目录的 data（比较前先规范化，避免 8.3 短名假不等）');
-    assert.equal(canonicalPath(copiedSettings[0].skillDir), canonicalPath(path.join(destination, 'skill')),
-      '副本 settings 的 skillDir 必须指向开发目录的 skill（比较前先规范化）');
+    assert.equal(canonicalPath(copiedSettings[0].storage.dataDir), canonicalPath(path.join(destination, 'data')),
+      '副本 settings 的 storage.dataDir 必须指向开发目录的 data（比较前先规范化，避免 8.3 短名假不等）');
+    assert.equal(canonicalPath(copiedSettings[0].storage.skillDir), canonicalPath(path.join(destination, 'skill')),
+      '副本 settings 的 storage.skillDir 必须指向开发目录的 skill（比较前先规范化）');
     assert.equal(copiedSettings[0].modelId, '123');
     assert.equal(copiedSettings[0].accessMode, 'IN_WORKSPACE');
     // 已有开发目录不许被覆盖。

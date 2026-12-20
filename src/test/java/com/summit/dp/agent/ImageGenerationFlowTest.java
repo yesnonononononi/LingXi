@@ -125,7 +125,8 @@ class ImageGenerationFlowTest {
             JsonNode settings=mapper.readTree(mvc.perform(get("/config/current")).andReturn().getResponse().getContentAsString()).path("data");
             assertEquals(image,settings.path("imageModelId").asLong());
             assertEquals(1,settings.path("imageGenerationMaxCalls").asInt());
-            assertEquals(image,mapper.readTree(ROOT.resolve("settings.json").toFile()).get(0).path("imageModelId").asLong());
+            assertEquals(image,mapper.readTree(ROOT.resolve("settings.json").toFile()).get(0)
+                    .path("media").path("image").path("modelId").asLong());
             long workspace=postJson("/workspace/add",Map.of("name","生图工具验证","hostDir",work.toString())).path("data").asLong();
             Long sessionId=sessions.ensureDraft("生成帆船插画",work.toString(),null).getData().getId();
             JsonNode accepted=mapper.readTree(mvc.perform(multipart("/a/completion/commands").param("sessionId",sessionId.toString())
