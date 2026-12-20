@@ -12,7 +12,7 @@
  * <p>撤销设备的语义是「删台账行」，所以该设备手上的令牌会被后端立即判定为无效 ——
  * 界面上不需要「等待生效」这类中间态。当前设备不允许撤销，否则本客户端会立刻失去资格。</p>
  */
-import {computed, onMounted, ref} from 'vue';
+import {computed, onMounted, ref, watch} from 'vue';
 import LxInput from '../../../components/common/LxInput.vue';
 import {useI18n} from '../../../i18n';
 import {RemoteAccessAPI, type RemoteDevice, type RemotePairingCode} from '../../../services/remote';
@@ -25,9 +25,15 @@ import {isCurrentBackend, listRemoteBackends, switchRemoteBackend} from '../../.
 import type {Result} from '../../../services/types';
 import {toast} from '../../../composables/useToast';
 
-const props = defineProps<{
+type RemoteSection = 'backends' | 'code' | 'devices';
+
+const props = withDefaults(defineProps<{
   isDark?: boolean;
-}>();
+  section?: RemoteSection;
+  hideSectionTabs?: boolean;
+}>(), {
+  hideSectionTabs: false,
+});
 
 const { t } = useI18n();
 
@@ -41,8 +47,10 @@ const desktop = isDesktopApp();
 const currentBaseUrl = computed(() => resolveBackendOrigin());
 
 /** 页内分栏：与「数据管理」同一套骨架，进来先看后端，需要时再切另一栏。 */
-type RemoteSection = 'backends' | 'code' | 'devices';
-const activeSection = ref<RemoteSection>('backends');
+const activeSection = ref<RemoteSection>(props.section ?? 'backends');
+watch(() => props.section, (next) => {
+  if (next) activeSection.value = next;
+});
 const sections = computed<{ key: RemoteSection; label: string }[]>(() => [
   { key: 'backends', label: t('settings.remote.tabBackends') },
   { key: 'code', label: t('settings.remote.tabCode') },
@@ -209,7 +217,7 @@ onMounted(() => {
 <template>
   <div class="text-lx-fs-md text-lx-secondary">
     <!-- 分栏：标签即标题，一屏只放一件事 -->
-    <div role="tablist" class="flex items-center gap-1 border-b border-lx-border-faint pb-2">
+    <div v-if="!hideSectionTabs" role="tablist" class="flex items-center gap-1 border-b border-lx-border-faint pb-2">
       <button
         v-for="section in sections"
         :key="section.key"
@@ -226,7 +234,7 @@ onMounted(() => {
       </button>
     </div>
 
-    <p :class="['mt-3', sectionDesc]">{{ t('settings.remote.description') }}</p>
+    <p :class="[hideSectionTabs ? '' : 'mt-3', sectionDesc]">{{ t('settings.remote.description') }}</p>
 
     <!-- 已知后端：客户端记着哪些后端，以及再接入一台 -->
     <section v-show="activeSection === 'backends'" role="tabpanel" class="pt-4" data-testid="remote-backends">

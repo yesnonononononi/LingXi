@@ -40,7 +40,16 @@ const {
   overLimit: userMemoryOverLimit, usageText: userMemoryUsage, load: loadUserMemory,
 } = useUserMemory();
 type PersonalizationSection = 'identity' | 'shortcuts' | 'memory' | 'profile';
-const activeSection = ref<PersonalizationSection>('identity');
+const props = withDefaults(defineProps<{
+  section?: PersonalizationSection;
+  hideSectionTabs?: boolean;
+}>(), {
+  hideSectionTabs: false,
+});
+const activeSection = ref<PersonalizationSection>(props.section ?? 'identity');
+watch(() => props.section, (next) => {
+  if (next) activeSection.value = next;
+});
 /** 分栏：标签就是这一屏的标题，字号不靠页内副标题堆。 */
 const tabs = computed<{ key: PersonalizationSection; label: string }[]>(() => [
   { key: 'identity', label: copy.value.tabIdentity },
@@ -209,9 +218,16 @@ async function submit() {
     </div>
     <LxSkeleton v-if="loading && !config" variant="settings" :label="copy.loading" />
 
-    <!-- 分栏：标签即标题，一屏只承载一类设置 -->
-    <div v-if="config" role="tablist" class="flex items-center justify-between gap-3 border-b border-lx-border-faint pb-2">
-      <div class="flex items-center gap-1">
+    <!-- 分栏：标签即标题，一屏只承载一类设置（全屏设置页已将子分栏平铺在左侧导航，仅保留操作条） -->
+    <div
+      v-if="config && (!hideSectionTabs || activeSection === 'identity' || activeSection === 'shortcuts')"
+      :role="hideSectionTabs ? undefined : 'tablist'"
+      :class="[
+        'flex items-center gap-3',
+        hideSectionTabs ? 'justify-end' : 'justify-between border-b border-lx-border-faint pb-2',
+      ]"
+    >
+      <div v-if="!hideSectionTabs" class="flex items-center gap-1">
         <button
           v-for="tab in tabs"
           :key="tab.key"

@@ -15,9 +15,9 @@
  * 坐标重新按视口解释，也就不会再被任何祖先裁切。</p>
  *
  * <p>三个不能动的细节：① 菜单本身用 `pointerdown.prevent` 吞掉按下，否则输入框失焦、
- * 粘贴会落空；② 只有真的弹出才 `preventDefault`，让 Monaco 等自带菜单的区域先声明主权
- * （它们会自己 preventDefault，这里据此让位）；③ 坐标必须实测后夹取，右键点在屏幕右下角时
- * 菜单不会跑到视口外。</p>
+ * 粘贴会落空；② 先检查 `event.defaultPrevented` 让 Monaco 等自带菜单的区域先声明主权，
+ * 其余落点一律 `preventDefault` 禁用浏览器原生右键菜单（无可用命令时不弹空菜单）；
+ * ③ 坐标必须实测后夹取，右键点在屏幕右下角时菜单不会跑到视口外。</p>
  */
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {t} from '../../i18n';
@@ -120,14 +120,15 @@ watch(
   {immediate: true}
 );
 
-/** 打开菜单。落点没有任何可用命令时保持浏览器默认行为。 */
+/** 打开菜单；落点无可用命令时一并禁用浏览器原生右键菜单，避免露出刷新/打印/检查等网页项。 */
 const handleContextMenu = (event: MouseEvent): void => {
   // 自带菜单的组件（Monaco、代码预览）会先 preventDefault，这里让位，不叠两层菜单
   if (event.defaultPrevented) {
     return;
   }
-  if (openTextMenu(event)) {
-    event.preventDefault();
+  event.preventDefault();
+  if (!openTextMenu(event)) {
+    closeTextMenu();
   }
 };
 

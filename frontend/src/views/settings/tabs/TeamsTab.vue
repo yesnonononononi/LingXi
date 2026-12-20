@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, ref} from 'vue';
+import {computed, ref, watch} from 'vue';
 import LxListCard from '../../../components/common/LxListCard.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
@@ -12,9 +12,15 @@ import {avatarOptionPrefix, isImageAvatar} from '../../../utils/avatar';
 import LxInput from '../../../components/common/LxInput.vue';
 import {useVerticalResize} from '../../../composables/useVerticalResize';
 
-const props = defineProps<{
+type TeamSection = 'teams' | 'external';
+
+const props = withDefaults(defineProps<{
   isDark?: boolean;
-}>();
+  section?: TeamSection;
+  hideSectionTabs?: boolean;
+}>(), {
+  hideSectionTabs: false,
+});
 
 const { t } = useI18n();
 const { isDark: themeIsDark } = useTheme();
@@ -47,7 +53,10 @@ const {
 } = useTeamsTab(() => emit('modelUpdated'));
 
 /** 二级 Tab：本地团队列表 / 外部 ACP 连接。 */
-const activeTeamSection = ref<'teams' | 'external'>('teams');
+const activeTeamSection = ref<TeamSection>(props.section ?? 'teams');
+watch(() => props.section, (next) => {
+  if (next) activeTeamSection.value = next;
+});
 
 /**
  * 成员搜索关键词：只过滤候选列表的展示，不改动 `teamForm.agentIds`，
@@ -98,7 +107,7 @@ const {
 <template>
   <div class="space-y-4">
     <!-- 二级 Tab：团队协作 / 外部连接 -->
-    <div class="flex items-center gap-2 border-b border-lx-border-subtle pb-2">
+    <div v-if="!hideSectionTabs" class="flex items-center gap-2 border-b border-lx-border-subtle pb-2">
       <button
         type="button"
         class="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"

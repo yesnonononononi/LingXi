@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, ref} from 'vue';
+import {computed, ref, watch} from 'vue';
 import {useConfirm} from '../../../composables/useConfirm';
 import {useI18n} from '../../../i18n';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
@@ -10,9 +10,15 @@ import {resolveUserFacingMessage} from '../../../services/interceptor';
 import {isOk} from '../../../utils/api';
 import {toast} from '../../../composables/useToast';
 
-const props = defineProps<{
+type DataSection = 'storage' | 'cleanup' | 'transfer';
+
+const props = withDefaults(defineProps<{
   isDark?: boolean;
-}>();
+  section?: DataSection;
+  hideSectionTabs?: boolean;
+}>(), {
+  hideSectionTabs: false,
+});
 
 const { t } = useI18n();
 
@@ -27,8 +33,10 @@ const cleanup = useExecutionCleanup();
 const isDark = computed(() => props.isDark === true);
 
 /** 页内分栏：一屏只放一件事，标签本身就是这一块的标题。 */
-type DataSection = 'storage' | 'cleanup' | 'transfer';
-const activeSection = ref<DataSection>('storage');
+const activeSection = ref<DataSection>(props.section ?? 'storage');
+watch(() => props.section, (next) => {
+  if (next) activeSection.value = next;
+});
 const sections = computed<{ key: DataSection; label: string }[]>(() => [
   { key: 'storage', label: t('settings.data.tabStorage') },
   { key: 'cleanup', label: t('settings.data.tabCleanup') },
@@ -260,7 +268,7 @@ const handleClearSessions = async () => {
 <template>
   <div class="text-lx-fs-md text-lx-secondary">
     <!-- 分栏：标签即标题，一屏只放一件事 -->
-    <div role="tablist" class="flex items-center gap-1 border-b border-lx-border-faint pb-2">
+    <div v-if="!hideSectionTabs" role="tablist" class="flex items-center gap-1 border-b border-lx-border-faint pb-2">
       <button
         v-for="section in sections"
         :key="section.key"
@@ -278,7 +286,7 @@ const handleClearSessions = async () => {
     </div>
 
     <!-- 存储目录：真能力（改了会搬迁现有内容） -->
-    <section v-show="activeSection === 'storage'" role="tabpanel" class="pt-4">
+    <section v-show="activeSection === 'storage'" role="tabpanel" :class="hideSectionTabs ? '' : 'pt-4'">
       <p :class="sectionDesc">{{ t('settings.data.storageDesc') }}</p>
       <div class="mt-2 divide-y divide-lx-border-faint">
         <!-- 数据目录 -->

@@ -7,8 +7,9 @@ import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import type {FontScalePreset} from '../../../utils/enum';
 import type {SoundId} from '../../../notification/sound';
 import LxInput from '../../../components/common/LxInput.vue';
+import AboutTab from './AboutTab.vue';
 
-defineProps<{
+const props = defineProps<{
   isDark?: boolean;
 }>();
 
@@ -48,7 +49,12 @@ const {
 </script>
 
 <template>
-  <div class="space-y-4" @click="closeGeneralDropdowns">
+  <div class="space-y-5" @click="closeGeneralDropdowns">
+    <!-- 更新设置（承载 settings.tab.about 槽位） -->
+    <SlotOutlet name="settings.tab.about" kind="single" :owner="{ isDark: props.isDark === true }">
+      <AboutTab :is-dark="props.isDark" />
+    </SlotOutlet>
+
     <!-- 主题选项 -->
     <section>
       <div class="text-xs font-semibold text-lx-primary-soft dark:text-lx-primary mb-2.5 tracking-wide">{{ t('settings.general.theme') }}</div>

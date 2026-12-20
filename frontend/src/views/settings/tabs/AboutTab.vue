@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 设置 → 关于/更新。
+ * 设置 → 通用 → 更新。
  *
  * ⚠️ 本组件不解析任何版本声明、不构造任何 URL。它拿到什么显示什么：
  *    「不可跳过」的判据 `mandatory` 来自主进程（已验签的 forceupdate 或
@@ -12,13 +12,14 @@ import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
 import {formatBytes} from '../../../types/update';
 import {renderUpdateNotes} from '../../../utils/updateNotes';
+import logoUrl from '../../../assets/lingxi-agent-logo.png';
 
 defineProps<{
   isDark?: boolean;
 }>();
 
-const { t } = useI18n();
-const { isDark } = useTheme();
+const {t} = useI18n();
+const {isDark} = useTheme();
 
 const {
   supported,
@@ -50,17 +51,20 @@ const {
 const primary = computed(() => {
   switch (state.value) {
     case 'checking':
-      return { label: t('settings.about.labelChecking'), action: 'none' as const };
+      return {label: t('settings.about.labelChecking'), action: 'none' as const};
     case 'available':
-      return { label: mandatory.value ? t('settings.about.labelForceUpdate') : t('settings.about.labelDownload'), action: 'download' as const };
+      return {
+        label: mandatory.value ? t('settings.about.labelForceUpdate') : t('settings.about.labelDownload'),
+        action: 'download' as const,
+      };
     case 'downloading':
-      return { label: t('settings.about.labelDownloading', { percent: percent.value }), action: 'none' as const };
+      return {label: t('settings.about.labelDownloading', {percent: percent.value}), action: 'none' as const};
     case 'downloaded':
-      return { label: t('settings.about.labelInstallRestart'), action: 'install' as const };
+      return {label: t('settings.about.labelInstallRestart'), action: 'install' as const};
     case 'installing':
-      return { label: t('settings.about.labelInstalling'), action: 'none' as const };
+      return {label: t('settings.about.labelInstalling'), action: 'none' as const};
     default:
-      return { label: t('settings.about.labelCheck'), action: 'check' as const };
+      return {label: t('settings.about.labelCheck'), action: 'check' as const};
   }
 });
 
@@ -81,141 +85,166 @@ async function onPrimary() {
 }
 
 const hasUpdate = computed(
-  () => !!availableVersion.value && (state.value === 'available' || state.value === 'downloading' || state.value === 'downloaded')
+  () => !!availableVersion.value && (state.value === 'available' || state.value === 'downloading' || state.value === 'downloaded'),
 );
 const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
+
+/** 下载进度小圆环参数（24×24，r=9） */
+const RING_RADIUS = 9;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const clampedPercent = computed(() => Math.max(0, Math.min(100, percent.value || 0)));
+const ringDashOffset = computed(() => RING_CIRCUMFERENCE * (1 - clampedPercent.value / 100));
+
+const isErrorState = computed(() => state.value === 'error' || (!installable.value && !!rejectReason.value));
 </script>
 
 <template>
-  <div class="space-y-5">
-    <!-- 当前版本 -->
-    <div>
-            <div class="text-xs font-semibold text-lx-primary-soft dark:text-lx-primary mb-2.5 tracking-wide">
-        {{ t('settings.about.versionInfo') }}
+  <section class="space-y-2.5" data-testid="update-settings">
+    <div class="flex items-center justify-between gap-2">
+      <div class="text-xs font-semibold text-lx-primary-soft dark:text-lx-primary tracking-wide">
+        {{ t('settings.about.sectionTitle') }}
       </div>
-      <div
-        :class="[
-          'rounded-2xl border p-4 space-y-3',
-          isDark ? 'bg-lx-surface-hover border-lx-border-faint' : 'bg-lx-canvas-subtle border-lx-border-faint',
-        ]"
+      <button
+        v-if="supported"
+        type="button"
+        @click="openLog"
+        class="text-lx-fs-xs text-lx-faint hover:text-lx-secondary underline-offset-2 hover:underline transition cursor-pointer"
       >
-        <div class="flex items-center justify-between">
-          <span class="text-xs text-lx-muted">{{ t('settings.about.currentVersion') }}</span>
-          <span :class="['text-xs font-mono font-semibold', isDark ? 'text-lx-primary-soft' : 'text-lx-primary']">
-            {{ currentVersion || '—' }}
-          </span>
+        {{ t('settings.about.viewLog') }}
+      </button>
+    </div>
+
+    <div class="rounded-2xl border border-lx-border-subtle bg-lx-surface/60 dark:bg-lx-surface-hover/50 divide-y divide-lx-border-faint">
+      <!-- 主版本行：Logo + 版本/状态 + 右侧按钮或小圆环进度 -->
+      <div class="flex items-center justify-between gap-4 px-4 py-3.5">
+        <div class="flex items-center gap-3 min-w-0">
+          <img
+            :src="logoUrl"
+            alt="LingXi"
+            class="w-8 h-8 rounded-lg shrink-0 object-contain bg-white border border-lx-border-faint"
+          />
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-sm font-semibold text-lx-primary">
+                LingXi {{ currentVersion || '—' }}
+              </span>
+              <span
+                v-if="hasUpdate"
+                class="inline-flex items-center gap-1 text-lx-fs-xs font-mono font-medium text-lx-accent"
+              >
+                → {{ availableVersion }}
+              </span>
+              <span
+                v-if="hasUpdate && mandatory"
+                class="px-1.5 py-0.5 rounded text-lx-fs-xs font-semibold bg-lx-danger/15 text-lx-danger"
+              >
+                {{ t('settings.about.mandatory') }}
+              </span>
+            </div>
+            <div class="flex items-center gap-2 mt-0.5 flex-wrap">
+              <span
+                :class="[
+                  'text-xs',
+                  isErrorState ? 'text-lx-danger' : 'text-lx-muted',
+                ]"
+              >
+                {{ supported ? statusText : t('settings.about.desktopOnly') }}
+              </span>
+              <span
+                v-if="state === 'downloading' && bytesPerSecond > 0"
+                class="text-lx-fs-xs font-mono text-lx-faint tabular-nums"
+              >
+                {{ formatBytes(bytesPerSecond) }}/s
+              </span>
+            </div>
+          </div>
         </div>
 
-        <div v-if="hasUpdate" class="flex items-center justify-between">
-          <span class="text-xs text-lx-muted">{{ t('settings.about.availableVersion') }}</span>
-          <span class="flex items-center gap-1.5">
-            <span
-              v-if="mandatory"
-              class="px-1.5 py-0.5 rounded text-lx-fs-xs font-semibold bg-lx-danger/15 text-lx-danger dark:text-lx-danger"
-                        >
-              {{ t('settings.about.mandatory') }}
-            </span>
-            <span class="text-xs font-mono font-semibold text-lx-accent dark:text-lx-accent">
-              {{ availableVersion }}
-            </span>
-          </span>
-        </div>
-
-        <!-- 状态行 -->
-        <div class="flex items-center justify-between pt-1">
-          <span
-            :class="[
-              'text-xs',
-              state === 'error' || (!installable && !!rejectReason)
-                ? 'text-lx-danger dark:text-lx-danger'
-                : isDark
-                  ? 'text-lx-muted'
-                  : 'text-lx-faint',
-            ]"
+        <!-- 右侧：下载中显示小圆环进度，其余状态显示操作按钮 -->
+        <div class="shrink-0 flex items-center gap-2">
+          <div
+            v-if="state === 'downloading'"
+            class="inline-flex items-center gap-2 px-2.5 py-1 rounded-xl border border-lx-border-subtle bg-lx-canvas"
+            role="progressbar"
+            :aria-valuenow="clampedPercent"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            :aria-label="t('settings.about.labelDownloading', { percent: clampedPercent })"
+            data-testid="update-progress-ring"
           >
-            {{ statusText }}
-          </span>
-        </div>
-
-        <!-- 下载进度（仅下载中显示；不定态进度条不用百分比文案以免误导） -->
-        <div v-if="state === 'downloading'" class="space-y-1.5">
-          <div :class="['h-1.5 rounded-full overflow-hidden', isDark ? 'bg-lx-surface-hover' : 'bg-lx-surface-active']">
-            <div
-              class="h-full rounded-full bg-gradient-to-r from-lx-accent to-lx-accent transition-[width] duration-300"
-              :style="{ width: `${Math.max(percent, 2)}%` }"
-            />
-          </div>
-          <div class="flex items-center justify-between">
-            <span :class="['text-lx-fs-xs font-mono', 'text-lx-faint']">
-              {{ percent }}%
+            <svg class="w-5 h-5 -rotate-90 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <circle
+                cx="12"
+                cy="12"
+                :r="RING_RADIUS"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                class="text-lx-surface-active"
+              />
+              <circle
+                cx="12"
+                cy="12"
+                :r="RING_RADIUS"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                :stroke-dasharray="RING_CIRCUMFERENCE"
+                :stroke-dashoffset="ringDashOffset"
+                class="text-lx-accent transition-[stroke-dashoffset] duration-300"
+              />
+            </svg>
+            <span class="text-xs font-mono font-medium text-lx-primary tabular-nums">
+              {{ clampedPercent }}%
             </span>
-            <span v-if="bytesPerSecond > 0" :class="['text-lx-fs-xs font-mono', 'text-lx-faint']">
-              {{ formatBytes(bytesPerSecond) }}/s
-            </span>
           </div>
-        </div>
 
-        <!-- 操作区 -->
-        <div class="flex items-center gap-2 pt-1">
           <button
+            v-else
             type="button"
             :disabled="busy || !supported"
             @click="onPrimary"
             :class="[
-              'px-4 py-2 rounded-xl text-xs font-semibold transition',
+              'inline-flex items-center gap-1.5 h-8 px-3.5 rounded-xl text-xs font-medium transition',
               busy || !supported
                 ? isDark
-                  ? 'bg-lx-surface-hover text-lx-faint cursor-not-allowed'
-                  : 'bg-lx-field-bg text-lx-faint cursor-not-allowed'
+                  ? 'border border-lx-border-faint bg-lx-surface-hover text-lx-faint cursor-not-allowed'
+                  : 'border border-lx-border-faint bg-lx-field-bg text-lx-faint cursor-not-allowed'
                 : mandatory
                   ? 'bg-lx-danger text-lx-on-accent hover:bg-lx-danger-hover shadow-sm cursor-pointer'
-                  : 'bg-lx-accent text-lx-on-accent hover:bg-lx-accent-hover shadow-sm cursor-pointer',
+                  : state === 'available' || state === 'downloaded'
+                    ? 'bg-lx-accent text-lx-on-accent hover:bg-lx-accent-hover shadow-sm cursor-pointer'
+                    : 'border border-lx-border bg-lx-canvas text-lx-primary hover:bg-lx-surface-hover cursor-pointer',
             ]"
           >
-            {{ primary.label }}
-          </button>
-
-          <button
-            v-if="!supported"
-            type="button"
-            disabled
-            class="px-3 py-2 rounded-xl text-xs font-medium bg-transparent cursor-not-allowed"
-            :class="isDark ? 'text-lx-faint' : 'text-lx-muted'"
-          >
-                        {{ t('settings.about.desktopOnly') }}
+            <svg
+              v-if="state === 'checking' || state === 'installing'"
+              class="w-3.5 h-3.5 animate-spin shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.5" class="opacity-25" />
+              <path d="M21 12a9 9 0 00-9-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+            </svg>
+            <span>{{ primary.label }}</span>
           </button>
         </div>
       </div>
-    </div>
 
-    <!-- 更新说明 -->
-    <div v-if="renderedNotes">
-            <div class="text-xs font-semibold text-lx-primary-soft dark:text-lx-primary mb-2.5 tracking-wide">
-        {{ t('settings.about.updateContent') }}
+      <!-- 更新说明（有新版说明时展开在同一卡片内） -->
+      <div v-if="renderedNotes" class="px-4 py-3">
+        <div class="text-lx-fs-xs font-medium text-lx-muted mb-1.5">
+          {{ t('settings.about.updateContent') }}
+        </div>
+        <div
+          class="update-notes text-xs leading-relaxed max-h-56 overflow-y-auto scrollbar-thin text-lx-secondary"
+          v-html="renderedNotes"
+        />
       </div>
-      <div
-        :class="[
-          'update-notes rounded-2xl border p-4 text-xs leading-relaxed max-h-64 overflow-y-auto scrollbar-thin',
-          isDark ? 'bg-lx-surface-hover border-lx-border-faint text-lx-tertiary' : 'bg-lx-canvas-subtle border-lx-border-faint text-lx-secondary',
-        ]"
-        v-html="renderedNotes"
-      />
     </div>
-
-    <!-- 排障入口：用户报「更新失败」时，让 TA 直接把这个日志发过来 -->
-    <div v-if="supported">
-      <button
-        type="button"
-        @click="openLog"
-        :class="[
-          'text-lx-fs-sm underline-offset-2 hover:underline transition cursor-pointer',
-          'text-lx-faint hover:text-lx-tertiary',
-        ]"
-      >
-                {{ t('settings.about.viewLog') }}
-      </button>
-    </div>
-  </div>
+  </section>
 </template>
 
 <style scoped>
@@ -258,12 +287,5 @@ const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
 }
 .update-notes :deep(pre) {
   white-space: pre-wrap;
-}
-.update-notes :deep(code) {
-  font-size: 0.95em;
-}
-.update-notes :deep(blockquote) {
-  padding-left: 0.75rem;
-  border-left: 2px solid var(--lx-border-strong);
 }
 </style>
