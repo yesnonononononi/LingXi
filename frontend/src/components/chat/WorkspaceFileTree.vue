@@ -88,34 +88,36 @@ const openFile = (path: string): void => {
       <p v-else-if="isEmpty" class="tree-notice">{{ t('fileBrowser.emptyWorkspace') }}</p>
       <p v-else-if="treeHint" class="tree-notice">{{ treeHint }}</p>
 
-      <button
-        v-for="row in rows"
-        :key="row.path"
-        type="button"
-        class="tree-row"
-        :class="{ 'is-dir': row.dir, 'is-placeholder': row.placeholder, 'is-more': row.more, 'is-active': !row.more && row.path === activePath }"
-        :style="{ paddingLeft: indentOf(row.depth) }"
-        :data-path="row.path"
-        :aria-expanded="row.dir ? row.expanded : undefined"
-        :disabled="row.placeholder"
-        :title="row.more ? row.name : row.path"
-        @click="row.more ? loadMore(row.parentPath) : (row.dir ? toggleDir(row.path) : openFile(row.path))"
-      >
-        <svg v-if="row.dir" class="tree-chevron" :class="{ 'is-open': row.expanded }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6" />
-        </svg>
-        <span v-else-if="row.more" class="tree-chevron" aria-hidden="true"></span>
-        <span v-else class="tree-chevron-spacer" aria-hidden="true"></span>
-        <svg v-if="row.dir" class="tree-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.5 2h8A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
-        </svg>
-        <svg v-else-if="!row.placeholder && !row.more" class="tree-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M14 3H7a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 7 21h10a1.5 1.5 0 0 0 1.5-1.5V7.5zM14 3v4.5h4.5" />
-        </svg>
-        <span class="tree-name">{{ row.name }}</span>
-        <span v-if="row.more && row.remain" class="tree-count" :title="t('fileBrowser.loadMoreHint', { count: row.remain })">{{ row.remain }}</span>
-        <span v-if="row.loading" class="tree-loading" aria-hidden="true"></span>
-      </button>
+      <template v-if="!rootError && !rootLoading">
+        <button
+          v-for="row in rows"
+          :key="row.path"
+          type="button"
+          class="tree-row"
+          :class="{ 'is-dir': row.dir, 'is-placeholder': row.placeholder, 'is-more': row.more, 'is-active': !row.more && row.path === activePath }"
+          :style="{ paddingLeft: indentOf(row.depth) }"
+          :data-path="row.path"
+          :aria-expanded="row.dir ? row.expanded : undefined"
+          :disabled="row.placeholder"
+          :title="row.more ? row.name : row.path"
+          @click="row.more ? loadMore(row.parentPath) : (row.dir ? toggleDir(row.path) : openFile(row.path))"
+        >
+          <svg v-if="row.dir" class="tree-chevron" :class="{ 'is-open': row.expanded }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6" />
+          </svg>
+          <span v-else-if="row.more" class="tree-chevron" aria-hidden="true"></span>
+          <span v-else class="tree-chevron-spacer" aria-hidden="true"></span>
+          <svg v-if="row.dir" class="tree-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.5 2h8A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
+          </svg>
+          <svg v-else-if="!row.placeholder && !row.more" class="tree-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14 3H7a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 7 21h10a1.5 1.5 0 0 0 1.5-1.5V7.5zM14 3v4.5h4.5" />
+          </svg>
+          <span class="tree-name">{{ row.name }}</span>
+          <span v-if="row.more && row.remain" class="tree-count" :title="t('fileBrowser.loadMoreHint', { count: row.remain })">{{ row.remain }}</span>
+          <span v-if="row.loading" class="tree-loading" aria-hidden="true"></span>
+        </button>
+      </template>
     </div>
 
     <p v-if="searchPartial" class="tree-truncated">{{ t('fileBrowser.searchPartial') }}</p>

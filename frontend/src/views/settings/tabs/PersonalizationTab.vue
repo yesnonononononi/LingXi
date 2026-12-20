@@ -212,11 +212,11 @@ async function submit() {
 
 <template>
   <div class="personalization space-y-4">
-    <div v-if="error" role="alert" class="rounded-xl border border-lx-danger-soft/40 bg-lx-danger-soft p-3 text-xs text-lx-danger dark:bg-lx-danger/30 dark:text-lx-danger">
+    <div v-if="error && activeSection !== 'profile'" role="alert" class="rounded-xl border border-lx-danger-soft/40 bg-lx-danger-soft p-3 text-xs text-lx-danger dark:bg-lx-danger/30 dark:text-lx-danger">
       <p>{{ error }}</p>
       <button v-if="!config" type="button" class="mt-2 underline cursor-pointer" :disabled="loading" @click="load">{{ copy.retry }}</button>
     </div>
-    <LxSkeleton v-if="loading && !config" variant="settings" :label="copy.loading" />
+    <LxSkeleton v-if="loading && !config && activeSection !== 'profile'" variant="settings" :label="copy.loading" />
 
     <!-- 分栏：标签即标题，一屏只承载一类设置（全屏设置页已将子分栏平铺在左侧导航，仅保留操作条） -->
     <div

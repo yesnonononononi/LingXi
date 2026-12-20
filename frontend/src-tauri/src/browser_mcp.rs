@@ -154,46 +154,85 @@ fn count_errors_baseline(meta: &TabMeta) -> (usize, usize) {
     (c, n)
 }
 
+fn extract_url_host(raw: &str) -> Option<&str> {
+    let rest = raw
+        .strip_prefix("https://")
+        .or_else(|| raw.strip_prefix("http://"))?;
+    let authority = rest.split('/').next().unwrap_or("");
+    let host_port = authority.rsplit('@').next().unwrap_or(authority);
+    let host = host_port.split(':').next().unwrap_or("");
+    if host.is_empty() { None } else { Some(host) }
+}
+
+fn is_third_party_transport_noise(page_host: Option<&str>, target_url: &str, status_code: i64, error_text: &str) -> bool {
+    if status_code >= 400 {
+        return false;
+    }
+    let Some(p_host) = page_host else { return false };
+    let Some(t_host) = extract_url_host(target_url) else { return false };
+    if p_host.eq_ignore_ascii_case(t_host) {
+        return false;
+    }
+    error_text.contains("ERR_CONNECTION_RESET")
+        || error_text.contains("ERR_CONNECTION_CLOSED")
+        || error_text.contains("ERR_ABORTED")
+        || error_text.contains("ERR_BLOCKED_BY_CLIENT")
+}
+
 fn collect_new_errors(meta: &TabMeta, baseline: (usize, usize)) -> Option<Value> {
+    let page_host = extract_url_host(&meta.url);
+    let mut suppressed_third_party = 0usize;
     let console_errs: Vec<Value> = meta
         .console_logs
         .lock()
         .map(|g| {
-            g.iter()
-                .skip(baseline.0)
-                .filter(|e| e.level == "error")
-                .take(5)
-                .map(|e| json!({ "message": e.message, "sourceId": e.source_id, "line": e.line }))
-                .collect()
+            let mut out = Vec::new();
+            for e in g.iter().skip(baseline.0).filter(|e| e.level == "error") {
+                if is_third_party_transport_noise(page_host, &e.source_id, 0, &e.message) {
+                    suppressed_third_party += 1;
+                    continue;
+                }
+                if out.len() < 5 {
+                    out.push(json!({ "message": e.message, "sourceId": e.source_id, "line": e.line }));
+                }
+            }
+            out
         })
         .unwrap_or_default();
     let network_errs: Vec<Value> = meta
         .network_logs
         .lock()
         .map(|g| {
-            g.iter()
-                .skip(baseline.1)
-                .filter(|e| !e.ok || e.status_code >= 400 || !e.error.is_empty())
-                .take(5)
-                .map(|e| {
-                    json!({
+            let mut out = Vec::new();
+            for e in g.iter().skip(baseline.1).filter(|e| !e.ok || e.status_code >= 400 || !e.error.is_empty()) {
+                if is_third_party_transport_noise(page_host, &e.url, e.status_code, &e.error) {
+                    suppressed_third_party += 1;
+                    continue;
+                }
+                if out.len() < 5 {
+                    out.push(json!({
                         "id": e.id,
                         "method": e.method,
                         "url": e.url,
                         "statusCode": e.status_code,
                         "error": e.error,
-                    })
-                })
-                .collect()
+                    }));
+                }
+            }
+            out
         })
         .unwrap_or_default();
     if console_errs.is_empty() && network_errs.is_empty() {
         None
     } else {
-        Some(json!({
+        let mut out = json!({
             "console": console_errs,
             "network": network_errs,
-        }))
+        });
+        if suppressed_third_party > 0 {
+            out["suppressedThirdPartyErrors"] = json!(suppressed_third_party);
+        }
+        Some(out)
     }
 }
 
@@ -1007,7 +1046,9 @@ async fn tool_wait(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
     let raw_selector = arg_str(args, "selector");
     let raw_text = arg_str(args, "text");
     let fixed_ms = arg_i64(args, "ms", 0, 1, 15000) as u64;
-    let max_wait = arg_i64(args, "timeoutMs", 10000, 1, 15000) as u64;
+    let stable_ms = arg_i64(args, "stableMs", 0, 0, 10000) as u64;
+    let max_wait = arg_i64(args, "timeoutMs", if stable_ms > 0 { 20000 } else { 10000 }, 1, 30000) as u64;
+    let return_text = arg_bool(args, "returnText", stable_ms > 0);
 
     let session_id = arg_str(args, "sessionId");
     let tab_id_arg = arg_str(args, "tabId");
@@ -1017,7 +1058,7 @@ async fn tool_wait(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
         .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
 
     with_agent_tab(ctx, &meta.id, || async {
-        if raw_selector.is_empty() && raw_text.is_empty() {
+        if raw_selector.is_empty() && raw_text.is_empty() && stable_ms == 0 {
             let delay = if fixed_ms > 0 { fixed_ms } else { 1000 };
             tokio::time::sleep(Duration::from_millis(delay)).await;
             let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
@@ -1045,6 +1086,8 @@ async fn tool_wait(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
             let script_args = json!({
                 "rawSelector": raw_selector,
                 "rawText": raw_text,
+                "stableMs": stable_ms,
+                "returnText": return_text,
                 "timeoutMs": remaining,
             });
             match run_page_script(&wv, SCRIPT_WAIT_OBSERVE, &script_args, remaining + 1500).await {
@@ -1054,14 +1097,32 @@ async fn tool_wait(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
                     }
                     if status.get("matched").and_then(Value::as_bool).unwrap_or(false) {
                         let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
-                        return Ok(json!({
+                        let live_url = status
+                            .get("url")
+                            .and_then(Value::as_str)
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or(&latest.url);
+                        let live_title = status
+                            .get("title")
+                            .and_then(Value::as_str)
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or(&latest.title);
+                        let mut out = json!({
                             "ok": true,
                             "matched": true,
                             "waitedMs": started.elapsed().as_millis() as u64,
                             "tabId": latest.id,
-                            "url": latest.url,
-                            "title": latest.title,
-                        }));
+                            "url": live_url,
+                            "title": live_title,
+                        });
+                        if stable_ms > 0 {
+                            out["settled"] = json!(status.get("settled").and_then(Value::as_bool).unwrap_or(true));
+                        }
+                        if let Some(excerpt) = status.get("textExcerpt").and_then(Value::as_str) {
+                            out["textExcerpt"] = json!(excerpt);
+                            out["textTruncated"] = json!(status.get("textTruncated").and_then(Value::as_bool).unwrap_or(false));
+                        }
+                        return Ok(out);
                     }
                 }
                 Err(_) => {
@@ -1984,14 +2045,16 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
         },
         McpToolDefinition {
             name: "browser_wait".to_string(),
-            description: "Wait for a visible selector, page text, or a fixed delay in milliseconds.".to_string(),
+            description: "Wait for a visible selector, page text, DOM text stability (stableMs for streaming/SPA replies), or a fixed delay.".to_string(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
                     "selector": { "type": "string" },
                     "text": { "type": "string" },
                     "ms": { "type": "integer", "minimum": 1, "maximum": 15000 },
-                    "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 15000 },
+                    "stableMs": { "type": "integer", "minimum": 100, "maximum": 10000, "description": "Wait until matched element (or page body) text stops changing for this many ms. Ideal for streaming AI replies." },
+                    "returnText": { "type": "boolean", "description": "Include deduplicated textExcerpt from matched element or body (defaults to true when stableMs is set)." },
+                    "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 30000 },
                     "tabId": { "type": "string" }
                 }
             }),

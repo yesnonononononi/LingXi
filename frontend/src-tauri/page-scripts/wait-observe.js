@@ -1,11 +1,14 @@
 /**
  * browser_wait 的页面侧事件监听实现：用 MutationObserver 合并回调替代高频跨进程轮询，
- * 仅在纯 CSS 可见性切换场景辅以低频兜底探测。
+ * 支持条件等待（selector / text）以及流式内容稳定等待（stableMs）与文本回传（returnText）。
  */
 
 const rawSelector = args.rawSelector || '';
 const rawText = args.rawText || '';
 const timeoutMs = Number.isFinite(args.timeoutMs) && args.timeoutMs > 0 ? args.timeoutMs : 10000;
+const stableMs = Number.isFinite(args.stableMs) && args.stableMs > 0 ? Math.min(args.stableMs, 10000) : 0;
+const returnText = Boolean(args.returnText);
+const MAX_TEXT_CHARS = 4000;
 
 if (rawSelector) {
   try {
@@ -20,10 +23,60 @@ if (rawSelector) {
   }
 }
 
+function visibleMatchedNodes() {
+  if (!rawSelector) return [];
+  return Array.from(document.querySelectorAll(rawSelector)).filter(lxIsVisible);
+}
+
+/**
+ * 过滤掉已被同集合祖先包含的子节点，避免 `[class*="ds-markdown"]` 这类模糊选择器
+ * 同时命中外层正文容器与内层引用角标导致重复或误取末节点。
+ */
+function topLevelNodes(nodes) {
+  if (nodes.length <= 1) return nodes;
+  const set = new Set(nodes);
+  return nodes.filter(node => {
+    let cur = node.parentElement;
+    while (cur) {
+      if (set.has(cur)) return false;
+      cur = cur.parentElement;
+    }
+    return true;
+  });
+}
+
+function readObservedText() {
+  if (rawSelector) {
+    const roots = topLevelNodes(visibleMatchedNodes());
+    if (roots.length > 0) {
+      const parts = roots
+        .map(el => (el.innerText || '').trim())
+        .filter(Boolean);
+      return parts.join('\n\n');
+    }
+  }
+  return ((document.body && document.body.innerText) || '').trim();
+}
+
+function buildTextPayload() {
+  if (!returnText) return {};
+  const full = readObservedText();
+  if (full.length > MAX_TEXT_CHARS) {
+    return {
+      textExcerpt: full.slice(0, MAX_TEXT_CHARS),
+      textTruncated: true,
+    };
+  }
+  return {
+    textExcerpt: full,
+    textTruncated: false,
+  };
+}
+
 function isConditionMet() {
   let selectorOk = !rawSelector;
   if (rawSelector) {
-    selectorOk = Array.from(document.querySelectorAll(rawSelector)).some(lxIsVisible);
+    selectorOk = visibleMatchedNodes().length > 0;
   }
   let textOk = !rawText;
   if (rawText) {
@@ -39,41 +92,83 @@ function isConditionMet() {
   return selectorOk && textOk;
 }
 
-if (isConditionMet()) {
-  return {matched: true, url: window.location.href, title: document.title};
+if (stableMs <= 0 && isConditionMet()) {
+  return Object.assign(
+    {matched: true, settled: true, url: window.location.href, title: document.title},
+    buildTextPayload(),
+  );
 }
 
 return await new Promise(resolve => {
-  let settled = false;
+  let done = false;
+  let conditionMet = false;
+  let lastText = '';
   let debounceTimer = null;
+  let stableTimer = null;
   let fallbackTimer = null;
   let timeoutTimer = null;
   let observer = null;
 
-  const finish = matched => {
-    if (settled) return;
-    settled = true;
+  const finish = (matched, settled) => {
+    if (done) return;
+    done = true;
     clearTimeout(debounceTimer);
+    clearTimeout(stableTimer);
     clearInterval(fallbackTimer);
     clearTimeout(timeoutTimer);
     if (observer) observer.disconnect();
-    resolve({
-      matched,
-      timedOut: !matched,
-      url: window.location.href,
-      title: document.title,
-    });
+    resolve(Object.assign(
+      {
+        matched,
+        settled,
+        timedOut: !matched || !settled,
+        url: window.location.href,
+        title: document.title,
+      },
+      matched ? buildTextPayload() : {},
+    ));
+  };
+
+  const armStableTimer = () => {
+    clearTimeout(stableTimer);
+    stableTimer = setTimeout(() => {
+      if (done) return;
+      const nowText = readObservedText();
+      if (nowText !== lastText) {
+        lastText = nowText;
+        armStableTimer();
+        return;
+      }
+      finish(true, true);
+    }, stableMs);
   };
 
   const probe = () => {
-    if (settled) return;
-    if (isConditionMet()) finish(true);
+    if (done) return;
+    if (!conditionMet) {
+      if (!isConditionMet()) return;
+      conditionMet = true;
+      if (stableMs <= 0) {
+        finish(true, true);
+        return;
+      }
+      lastText = readObservedText();
+      armStableTimer();
+      return;
+    }
+    if (stableMs > 0) {
+      const nowText = readObservedText();
+      if (nowText !== lastText) {
+        lastText = nowText;
+        armStableTimer();
+      }
+    }
   };
 
   const target = document.documentElement || document.body || document;
   if (typeof MutationObserver === 'function' && target) {
     observer = new MutationObserver(() => {
-      if (settled || debounceTimer) return;
+      if (done || debounceTimer) return;
       debounceTimer = setTimeout(() => {
         debounceTimer = null;
         probe();
@@ -87,6 +182,14 @@ return await new Promise(resolve => {
     });
   }
 
+  probe();
   fallbackTimer = setInterval(probe, 250);
-  timeoutTimer = setTimeout(() => finish(false), timeoutMs);
+  timeoutTimer = setTimeout(() => {
+    // 条件已满足但流式内容在 timeoutMs 内仍在变化：返回已获取的正文并标记 settled=false，不丢弃结果
+    if (conditionMet && stableMs > 0) {
+      finish(true, false);
+    } else {
+      finish(false, false);
+    }
+  }, timeoutMs);
 });

@@ -1309,8 +1309,10 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             @remove-comment="removeLineComment"
             @cancel-comment="editingRange = null"
           />
-          <LxSkeleton v-if="active.loading && !active.data" variant="code" :rows="10" :label="t('filePreview.reading')" class="px-4 py-3" />
-          <div v-else-if="!active.data" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
+          <template v-if="!(hasEdit && isDiffMode)">
+            <LxSkeleton v-if="active.loading && !active.data" variant="code" :rows="10" :label="t('filePreview.reading')" class="px-4 py-3" />
+            <div v-else-if="!active.data" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
+          </template>
         </template>
         <div v-else class="preview-placeholder">{{ t('filePreview.noOpenFile') }}</div>
       </div>

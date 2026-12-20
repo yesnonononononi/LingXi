@@ -161,21 +161,23 @@ onMounted(load);
                           </tr>
                         </template>
             <tr v-else-if='!records.length'><td :colspan='5' class='px-4 py-8 text-center text-xs opacity-60'>{{ t('common.noData') }}</td></tr>
-            <tr v-for='row in records' :key='row.id' :class='rowClass'>
-              <td class='px-4 py-3 opacity-70'>{{ row.id }}</td>
-              <td class='px-4 py-3 font-medium'>{{ row.modelName }}</td>
-              <td class='px-4 py-3 text-xs break-all opacity-90'>{{ row.baseUrl }}</td>
-              <td class='px-4 py-3 text-xs'>
-                                <span v-if='row.credentialConfigured' class='inline-flex items-center px-2 py-0.5 rounded-full bg-lx-success/10 text-lx-success font-medium'>{{ t('model.configured') }}</span>
-                <span v-else class='inline-flex items-center px-2 py-0.5 rounded-full bg-lx-surface-active/10 text-lx-muted'>{{ t('model.notConfigured') }}</span>
-              </td>
-              <td class='px-4 py-3 text-right'>
-                <div class='flex items-center justify-end gap-2'>
-                                    <button @click='goEdit(row.id!)' :class='btnClass'>{{ t('common.edit') }}</button>
-                  <button @click='askDelete(row.id!)' class='px-2.5 py-1 rounded-lg text-xs border border-lx-danger/40 text-lx-danger hover:bg-lx-danger/10 transition'>{{ t('common.remove') }}</button>
-                </div>
-              </td>
-            </tr>
+            <template v-else>
+              <tr v-for='row in records' :key='row.id' :class='rowClass'>
+                <td class='px-4 py-3 opacity-70'>{{ row.id }}</td>
+                <td class='px-4 py-3 font-medium'>{{ row.modelName }}</td>
+                <td class='px-4 py-3 text-xs break-all opacity-90'>{{ row.baseUrl }}</td>
+                <td class='px-4 py-3 text-xs'>
+                  <span v-if='row.credentialConfigured' class='inline-flex items-center px-2 py-0.5 rounded-full bg-lx-success/10 text-lx-success font-medium'>{{ t('model.configured') }}</span>
+                  <span v-else class='inline-flex items-center px-2 py-0.5 rounded-full bg-lx-surface-active/10 text-lx-muted'>{{ t('model.notConfigured') }}</span>
+                </td>
+                <td class='px-4 py-3 text-right'>
+                  <div class='flex items-center justify-end gap-2'>
+                    <button @click='goEdit(row.id!)' :class='btnClass'>{{ t('common.edit') }}</button>
+                    <button @click='askDelete(row.id!)' class='px-2.5 py-1 rounded-lg text-xs border border-lx-danger/40 text-lx-danger hover:bg-lx-danger/10 transition'>{{ t('common.remove') }}</button>
+                  </div>
+                </td>
+              </tr>
+            </template>
           </tbody>
         </table>
       </div>
