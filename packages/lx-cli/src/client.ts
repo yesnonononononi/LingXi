@@ -94,9 +94,10 @@ export interface AcpHistoryPage {
 }
 
 interface ApiResult<T> {
+  /** 后端 Result 信封：1 为成功，其余为错误码。 */
   code: number;
-  msg?: string;
   data: T;
+  errMsg?: string;
 }
 
 export class LingXiClient {
@@ -131,8 +132,8 @@ export class LingXiClient {
       throw new Error(`HTTP ${res.status} ${path}: ${body}`);
     }
     const payload = (await res.json()) as ApiResult<T>;
-    if (payload && typeof payload === 'object' && 'code' in payload && payload.code !== 200 && payload.code !== 0) {
-      throw new Error(payload.msg || `LingXi API error code=${payload.code}`);
+    if (!payload || typeof payload !== 'object' || payload.code !== 1) {
+      throw new Error(payload?.errMsg || `LingXi API error code=${payload?.code}`);
     }
     return payload.data;
   }
