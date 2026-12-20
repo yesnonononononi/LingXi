@@ -332,6 +332,10 @@ struct SessionState {
     layout: Option<LayoutState>,
     menu_labels: ProjectPageMenuLabels,
     pending_ctx_selection: String,
+    theme_mode: String,
+    dark_theme: bool,
+    bookmarks_html: String,
+    bookmarks_rev: u64,
 }
 
 pub struct ProjectPageManager {
@@ -351,7 +355,52 @@ impl ProjectPageManager {
                 layout: None,
                 menu_labels: ProjectPageMenuLabels::default(),
                 pending_ctx_selection: String::new(),
+                theme_mode: "system".to_string(),
+                dark_theme: false,
+                bookmarks_html: String::new(),
+                bookmarks_rev: 0,
             })),
+        }
+    }
+
+    pub fn handle_bookmarks_protocol(
+        &self,
+        _request: &tauri::http::Request<Vec<u8>>,
+    ) -> tauri::http::Response<Vec<u8>> {
+        let html = self
+            .inner
+            .lock()
+            .map(|g| g.bookmarks_html.clone())
+            .unwrap_or_default();
+        tauri::http::Response::builder()
+            .status(tauri::http::StatusCode::OK)
+            .header(tauri::http::header::CONTENT_TYPE, "text/html; charset=utf-8")
+            .header(tauri::http::header::CACHE_CONTROL, "no-store")
+            .body(html.into_bytes())
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+    }
+
+    pub fn set_theme(&self, app: &AppHandle, mode: &str, is_dark: bool) {
+        let labels: Vec<String> = {
+            let Ok(mut guard) = self.inner.lock() else {
+                return;
+            };
+            guard.theme_mode = mode.to_string();
+            guard.dark_theme = is_dark;
+            guard
+                .tabs
+                .iter()
+                .filter(|t| t.webview_created)
+                .map(|t| t.label.clone())
+                .collect()
+        };
+        let bg = tab_bg_color(is_dark);
+        for label in labels {
+            if let Some(wv) = app.get_webview(&label) {
+                let _ = wv.set_background_color(Some(bg));
+                apply_webview2_color_scheme_to_webview(&wv, mode);
+                dispatch_emulated_color_scheme_async(app, label, mode.to_string());
+            }
         }
     }
 
@@ -1509,8 +1558,14 @@ impl ProjectPageManager {
 
         let inner_for_new_win = Arc::clone(&self.inner);
         let app_for_new_win = app.clone();
+        let (theme_mode, dark_theme) = self
+            .inner
+            .lock()
+            .map(|g| (g.theme_mode.clone(), g.dark_theme))
+            .unwrap_or_else(|_| ("system".to_string(), false));
 
         let builder = WebviewBuilder::new(label, WebviewUrl::External(initial_url))
+            .background_color(tab_bg_color(dark_theme))
             .on_navigation(|url| {
                 let scheme = url.scheme();
                 matches!(scheme, "http" | "https" | "about")
@@ -1583,6 +1638,17 @@ impl ProjectPageManager {
                 if let Some((label, hud_payload)) = hud_restore {
                     dispatch_agent_hud_async(&app_for_load, label, hud_payload);
                 }
+                if matches!(payload.event(), PageLoadEvent::Finished) {
+                    if let Ok(guard) = inner_for_load.lock() {
+                        if let Some(tab) = guard.tabs.iter().find(|t| t.id == tab_id_for_load) {
+                            dispatch_emulated_color_scheme_async(
+                                &app_for_load,
+                                tab.label.clone(),
+                                guard.theme_mode.clone(),
+                            );
+                        }
+                    }
+                }
                 if changed {
                     publish_state(&inner_for_load, &app_for_load);
                 }
@@ -1636,6 +1702,8 @@ impl ProjectPageManager {
         } else {
             let _ = wv.hide();
         }
+        apply_webview2_color_scheme_to_webview(&wv, &theme_mode);
+        dispatch_emulated_color_scheme_async(app, label.to_string(), theme_mode);
 
         // 挂载 CDP 控制台与网络监听，供 browser_console / browser_network 实时读取
         webview2_cdp::attach_event_listeners(&wv, console_logs, network_logs, req_seq);
@@ -1877,6 +1945,15 @@ impl ProjectPageManager {
             logical_win.height,
         );
         let html = render_bookmarks_overlay_html(&bookmarks, &labels, is_dark);
+        let rev = {
+            let Ok(mut guard) = self.inner.lock() else {
+                return Err("页面预览状态锁异常".to_string());
+            };
+            guard.bookmarks_rev += 1;
+            guard.bookmarks_html = html;
+            guard.bookmarks_rev
+        };
+        let panel_url = build_bookmarks_panel_url(rev)?;
         let bg_color = if is_dark {
             tauri::window::Color(30, 30, 34, 255)
         } else {
@@ -1888,15 +1965,16 @@ impl ProjectPageManager {
             let _ = existing.set_position(LogicalPosition::new(x, y));
             let _ = existing.set_size(LogicalSize::new(width, height));
             let _ = existing.show();
-            load_bookmarks_html(&existing, &html)?;
+            existing
+                .navigate(panel_url)
+                .map_err(|e| format!("刷新书签浮层失败：{e}"))?;
             return Ok(());
         }
 
-        let initial_url = build_bookmarks_data_url(&html)?;
         let inner_for_nav = Arc::clone(&self.inner);
         let app_for_nav = app.clone();
 
-        let builder = WebviewBuilder::new(BOOKMARKS_OVERLAY_LABEL, WebviewUrl::External(initial_url))
+        let builder = WebviewBuilder::new(BOOKMARKS_OVERLAY_LABEL, WebviewUrl::External(panel_url))
             .background_color(bg_color)
             .on_navigation(move |url| {
                 if let Some((action, target_url)) = parse_bookmarks_navigation(url) {
@@ -1915,7 +1993,7 @@ impl ProjectPageManager {
                     let _ = app_for_nav.emit_to("main", "project-page:event", event);
                     return false;
                 }
-                matches!(url.scheme(), "about" | "data")
+                is_bookmarks_panel_url(url)
             });
 
         let wv = main_window
@@ -2067,8 +2145,77 @@ fn compute_bookmarks_overlay_bounds(
     (x, y, width, height)
 }
 
+fn tab_bg_color(is_dark: bool) -> tauri::window::Color {
+    if is_dark {
+        tauri::window::Color(24, 24, 27, 255)
+    } else {
+        tauri::window::Color(255, 255, 255, 255)
+    }
+}
+
+#[cfg(windows)]
+fn apply_webview2_color_scheme_to_webview(webview: &tauri::Webview, mode: &str) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_13, COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO,
+        COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK, COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
+    };
+    use windows::core::Interface;
+
+    let scheme = match mode {
+        "dark" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK,
+        "light" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
+        _ => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO,
+    };
+    let _ = webview.with_webview(move |platform_wv| {
+        let outcome = unsafe { platform_wv.controller().CoreWebView2() }
+            .and_then(|core| core.cast::<ICoreWebView2_13>())
+            .and_then(|wv13| unsafe { wv13.Profile() })
+            .and_then(|profile| unsafe { profile.SetPreferredColorScheme(scheme) });
+        if let Err(err) = outcome {
+            eprintln!("[project_page] 同步子视图配色方案失败：{err}");
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn apply_webview2_color_scheme_to_webview(_webview: &tauri::Webview, _mode: &str) {}
+
+fn dispatch_emulated_color_scheme_async(app: &AppHandle, label: String, mode: String) {
+    let Some(wv) = app.get_webview(&label) else {
+        return;
+    };
+    let value = match mode.as_str() {
+        "dark" => "dark",
+        "light" => "light",
+        _ => "",
+    };
+    let params = json!({
+        "features": [{
+            "name": "prefers-color-scheme",
+            "value": value,
+        }]
+    });
+    tauri::async_runtime::spawn(async move {
+        let _ = webview2_cdp::call_cdp(&wv, "Emulation.setEmulatedMedia", params, 500).await;
+    });
+}
+
+fn is_bookmarks_panel_url(url: &Url) -> bool {
+    url.scheme() == "lx-bookmarks"
+        || (matches!(url.scheme(), "http" | "https")
+            && url.host_str() == Some("lx-bookmarks.localhost"))
+}
+
+fn build_bookmarks_panel_url(rev: u64) -> Result<Url, String> {
+    #[cfg(windows)]
+    let raw = format!("{}{}{}", "http", "://lx-bookmarks.localhost/panel?v=", rev);
+    #[cfg(not(windows))]
+    let raw = format!("{}{}{}", "lx-bookmarks", "://localhost/panel?v=", rev);
+    Url::parse(&raw).map_err(|e| format!("构造书签浮层地址失败：{e}"))
+}
+
 fn parse_bookmarks_navigation(url: &Url) -> Option<(&'static str, Option<String>)> {
-    if url.scheme() != "lx-bookmarks" {
+    if !is_bookmarks_panel_url(url) {
         return None;
     }
     let target = url
@@ -2076,49 +2223,19 @@ fn parse_bookmarks_navigation(url: &Url) -> Option<(&'static str, Option<String>
         .find(|(k, _)| k == "url")
         .map(|(_, v)| v.into_owned())
         .filter(|s| !s.is_empty());
-    match url.host_str()? {
-        "open" => Some(("open", target)),
-        "remove" => Some(("remove", target)),
-        "close" => Some(("close", None)),
-        _ => None,
+    if url.path() == "/action" {
+        let action = url
+            .query_pairs()
+            .find(|(k, _)| k == "type")
+            .map(|(_, v)| v.into_owned())?;
+        return match action.as_str() {
+            "open" => Some(("open", target)),
+            "remove" => Some(("remove", target)),
+            "close" => Some(("close", None)),
+            _ => None,
+        };
     }
-}
-
-fn build_bookmarks_data_url(html: &str) -> Result<Url, String> {
-    use base64::Engine as _;
-
-    let encoded = base64::engine::general_purpose::STANDARD.encode(html.as_bytes());
-    let raw = format!("data:text/html;charset=utf-8;base64,{encoded}");
-    Url::parse(&raw).map_err(|e| format!("构造书签浮层页面地址失败：{e}"))
-}
-
-#[cfg(windows)]
-fn load_bookmarks_html(webview: &tauri::Webview, html: &str) -> Result<(), String> {
-    use windows::core::HSTRING;
-
-    let html_owned = html.to_string();
-    webview
-        .with_webview(move |platform_wv| {
-            let outcome = unsafe { platform_wv.controller().CoreWebView2() }
-                .map_err(|e| format!("获取书签浮层 CoreWebView2 失败：{e}"))
-                .and_then(|core| {
-                    let h = HSTRING::from(html_owned.as_str());
-                    unsafe { core.NavigateToString(&h) }
-                        .map_err(|e| format!("渲染书签浮层 HTML 失败：{e}"))
-                });
-            if let Err(err) = outcome {
-                eprintln!("[project_page] {err}");
-            }
-        })
-        .map_err(|e| format!("调度书签浮层渲染失败：{e}"))
-}
-
-#[cfg(not(windows))]
-fn load_bookmarks_html(webview: &tauri::Webview, html: &str) -> Result<(), String> {
-    let serialized = serde_json::to_string(html).unwrap_or_else(|_| "\"\"".to_string());
-    webview
-        .eval(&format!("document.open();document.write({serialized});document.close();"))
-        .map_err(|e| format!("渲染书签浮层失败：{e}"))
+    None
 }
 
 fn escape_html(raw: &str) -> String {
@@ -2293,10 +2410,9 @@ body.dark {{
 .remove-btn:hover {{ background: var(--danger-bg); color: var(--danger); }}
 </style></head><body class="{body_class}"><div class="panel"><div class="header"><span>{title}</span>{count}</div><div class="list">{list}</div></div><script>
 window.__LX_GLOBE_SVG = '{globe}';
-const ACTION_PREFIX = 'lx-bookmarks' + ':' + '//';
 function dispatchAction(action, url) {{
-  const suffix = url ? ('?url=' + encodeURIComponent(url)) : '';
-  window.location.href = ACTION_PREFIX + action + suffix;
+  const suffix = url ? ('&url=' + encodeURIComponent(url)) : '';
+  window.location.href = '/action?type=' + encodeURIComponent(action) + suffix;
 }}
 document.addEventListener('click', function(event) {{
   const target = event.target instanceof Element ? event.target : null;
@@ -2376,8 +2492,8 @@ mod tests {
     #[test]
     fn bookmarks_navigation_parses_actions_and_decodes_url() {
         let open_raw = concat!(
-            "lx-bookmarks",
-            "://open?url=http%3A%2F%2F127.0.0.1%3A5173%2Fpath%3Fa%3D1%26b%3D%E4%B8%AD%E6%96%87"
+            "http",
+            "://lx-bookmarks.localhost/action?type=open&url=http%3A%2F%2F127.0.0.1%3A5173%2Fpath%3Fa%3D1%26b%3D%E4%B8%AD%E6%96%87"
         );
         let open_url = Url::parse(open_raw).unwrap();
         assert_eq!(
@@ -2390,7 +2506,7 @@ mod tests {
 
         let remove_raw = concat!(
             "lx-bookmarks",
-            "://remove?url=http%3A%2F%2F127.0.0.1%3A8088%2F"
+            "://localhost/action?type=remove&url=http%3A%2F%2F127.0.0.1%3A8088%2F"
         );
         let remove_url = Url::parse(remove_raw).unwrap();
         assert_eq!(
@@ -2398,10 +2514,15 @@ mod tests {
             Some(("remove", Some(concat!("http", "://127.0.0.1:8088/").to_string())))
         );
 
-        let close_url = Url::parse(concat!("lx-bookmarks", "://close")).unwrap();
+        let close_url = Url::parse(concat!("http", "://lx-bookmarks.localhost/action?type=close")).unwrap();
         assert_eq!(parse_bookmarks_navigation(&close_url), Some(("close", None)));
+
+        let panel_url = Url::parse(concat!("http", "://lx-bookmarks.localhost/panel?v=1")).unwrap();
+        assert_eq!(parse_bookmarks_navigation(&panel_url), None);
+        assert!(is_bookmarks_panel_url(&panel_url));
 
         let http_url = Url::parse(concat!("http", "://127.0.0.1:5173/")).unwrap();
         assert_eq!(parse_bookmarks_navigation(&http_url), None);
+        assert!(!is_bookmarks_panel_url(&http_url));
     }
 }

@@ -199,7 +199,12 @@ fn apply_webview2_color_scheme(window: &WebviewWindow, mode: &str) {
 fn apply_webview2_color_scheme(_window: &WebviewWindow, _mode: &str) {}
 
 #[tauri::command]
-fn window_set_titlebar_theme(window: WebviewWindow, mode: String) -> Result<bool, String> {
+fn window_set_titlebar_theme(
+    window: WebviewWindow,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    mode: String,
+) -> Result<bool, String> {
     ensure_main_window(&window)?;
     let target = match mode.as_str() {
         "dark" => Some(Theme::Dark),
@@ -209,7 +214,13 @@ fn window_set_titlebar_theme(window: WebviewWindow, mode: String) -> Result<bool
     window.set_theme(target).map_err(|e| e.to_string())?;
     apply_webview2_color_scheme(&window, &mode);
     let current = window.theme().map_err(|e| e.to_string())?;
-    Ok(matches!(current, Theme::Dark))
+    let is_dark = match mode.as_str() {
+        "dark" => true,
+        "light" => false,
+        _ => matches!(current, Theme::Dark),
+    };
+    state.project_page.set_theme(&app, &mode, is_dark);
+    Ok(is_dark)
 }
 
 #[tauri::command]
@@ -1362,6 +1373,7 @@ pub fn run() {
     });
     let plugin_ctx = Arc::clone(&protocol_ctx);
     let media_ctx = Arc::clone(&protocol_ctx);
+    let bookmarks_project_page = Arc::clone(&project_page);
 
     let state = AppState {
         user_data_dir: user_data_dir.clone(),
@@ -1386,6 +1398,9 @@ pub fn run() {
     let app = tauri::Builder::default()
         .register_uri_scheme_protocol("lx-plugin", move |_ctx, request| {
             protocols::handle_lx_plugin(&plugin_ctx, &request)
+        })
+        .register_uri_scheme_protocol("lx-bookmarks", move |_ctx, request| {
+            bookmarks_project_page.handle_bookmarks_protocol(&request)
         })
         .register_asynchronous_uri_scheme_protocol("lx-media", move |_ctx, request, responder| {
             let ctx = Arc::clone(&media_ctx);
