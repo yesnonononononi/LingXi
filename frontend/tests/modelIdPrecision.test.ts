@@ -12,7 +12,7 @@ import ts from 'typescript';
 import {AgentAPI} from '../src/services/agent';
 import {draftSessionStubs} from './helpers/draftSessionStubs';
 import type {ChatCommand} from '../src/services/dto/chat_command';
-const WIDE_VIEWPORT = {width: () => 1440, onResize: () => () => {}};
+const WIDE_VIEWPORT = {width: () => 1440, visible: () => true, onResize: () => () => {}};
 
 test('模型切换把列表雪花 ID 原样写入 config/current/update，选中状态保持同一 ID', async (t) => {
   setActivePinia(createPinia());

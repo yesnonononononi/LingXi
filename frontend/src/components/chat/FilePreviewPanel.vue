@@ -22,6 +22,7 @@ import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {askAi} from '../../composables/useAskAi';
 import {useSidePanelWidthGuard} from '../../composables/useSidePanelWidthGuard';
 import {resolveBackendOrigin} from '../../utils/apiConfig';
+import {isViewportVisible} from '../../utils/viewport';
 import {authFetch} from '../../utils/apiToken';
 import {mergeDiffOnly, mergeFullFileDiff, type MergedDiffLine} from '../../utils/fileDiff';
 import {buildNearbyContext} from '../../utils/codeContext';
@@ -401,7 +402,12 @@ const syncHostObserver = (on: boolean): void => {
   const host = shellRef.value?.parentElement;
   if (on && host && typeof ResizeObserver !== 'undefined') {
     // 最大化期间窗口尺寸变化要跟着改宽度；父容器尺寸只受窗口影响，不会被面板自己改变，不会自激。
-    hostObserver = new ResizeObserver(() => { maximizedWidth.value = hostWidth(); });
+    // 最小化 / 隐藏到托盘期间父容器会塌成 0 宽：写进目标宽度会让面板在窗口还原时从 0 一路撑开，
+    // 整页跟着弹性偏移、原生网页视图逐帧追不上，所以不可见时保留上一次的真实宽度。
+    hostObserver = new ResizeObserver(() => {
+      if (!isViewportVisible()) return;
+      maximizedWidth.value = hostWidth();
+    });
     hostObserver.observe(host);
   }
 };

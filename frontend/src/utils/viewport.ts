@@ -1,4 +1,18 @@
 /**
+ * 视口是否真正呈现在用户面前（唯一判据）。
+ *
+ * <p>窗口最小化 / 隐藏到托盘时 Windows 先给窗口一次 0 尺寸，WebView2 随即把布局视口塌成 0×0
+ * 并派发 resize。那段实测值不代表用户看到的窗口，不能写进布局状态：侧栏自动收起会据此误判成窄窗
+ * （窗口还原时整列从 0 缓动撑开，整页跟着弹性偏移），预览面板会把最大化宽度写成 0，
+ * 原生子 WebView 的坐标也会被推成 0。各处别再各自拼 `document.hidden || innerWidth <= 0`，
+ * 统一读这一处。</p>
+ */
+export function isViewportVisible(): boolean {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return false;
+  return !document.hidden && window.innerWidth > 0 && window.innerHeight > 0;
+}
+
+/**
  * 浮层可用的视口尺寸（唯一口径）。
  *
  * <p>为什么不能直接用 `window.innerHeight`：Windows 上最大化窗口会一直延伸到屏幕底边，

@@ -1,7 +1,14 @@
-import {onBeforeUnmount, onMounted, ref, type Ref} from 'vue';
+import {onScopeDispose, ref, type Ref} from 'vue';
+import {isViewportVisible} from '../utils/viewport';
 
 /** 窄窗口阈值（CSS px）：窗口最小宽度 800，1100 以下展开侧栏会把对话列压到不可用。 */
 export const SIDEBAR_AUTO_COLLAPSE_WIDTH = 1100;
+
+/**
+ * resize 落定前的等待时长（ms）：窗口还原途中平台会连发几帧尚未成形的宽度，
+ * 只有落定后的宽度才是用户真正看到的窗口宽度。
+ */
+export const SIDEBAR_RESIZE_SETTLE_MS = 120;
 
 /**
  * 视口来源：窗口能力由宿主注入，测试用假视口替代真实 `window`。
@@ -12,16 +19,24 @@ export const SIDEBAR_AUTO_COLLAPSE_WIDTH = 1100;
 export interface SidebarViewport {
   /** 当前视口宽度（CSS px）。 */
   width(): number;
-  /** 订阅宽度变化，返回取消订阅函数。 */
+  /** 视口是否真正呈现给用户；最小化 / 隐藏到托盘期间为 false。 */
+  visible(): boolean;
+  /** 订阅「宽度或可见性变化」，返回取消订阅函数。 */
   onResize(listener: () => void): () => void;
 }
 
 /** 浏览器视口：生产环境（WebView2）下唯一的真实来源。 */
 export const BROWSER_VIEWPORT: SidebarViewport = {
   width: () => window.innerWidth,
+  visible: () => isViewportVisible(),
   onResize: listener => {
     window.addEventListener('resize', listener);
-    return () => window.removeEventListener('resize', listener);
+    // 可见性本身也算「视口变了」：还原后要按落定宽度重判一次，隐藏期间则一律不判。
+    document.addEventListener('visibilitychange', listener);
+    return () => {
+      window.removeEventListener('resize', listener);
+      document.removeEventListener('visibilitychange', listener);
+    };
   },
 };
 
@@ -48,6 +63,9 @@ export function nextSidebarAutoCollapse(
   width: number,
   threshold: number = SIDEBAR_AUTO_COLLAPSE_WIDTH
 ): SidebarAutoCollapseState {
+  // 窗口最小化或隐藏到托盘时 WebView2 会派发 width=0 的 resize；忽略非正宽度，
+  // 避免后台误判为窄窗并自动折叠，导致重新展开时侧栏从 0 缓动撑开造成整体布局弹性偏移。
+  if (!Number.isFinite(width) || width <= 0) return state;
   const narrow = width <= threshold;
   if (narrow === state.narrow) return state;
   if (narrow) {
@@ -67,6 +85,10 @@ export function nextSidebarAutoCollapse(
  * 回到阈值以上时再展开。状态迁移全在 {@link nextSidebarAutoCollapse} 里，这里只负责
  * 绑定生命周期与手动开合入口。</p>
  *
+ * <p>判定只认**用户看得见的落定宽度**：最小化 / 隐藏到托盘期间、以及还原途中那几帧瞬态宽度
+ * 都不代表用户把窗口缩窄了。把瞬态值算进去会先把侧栏收起、还原时再从 0 缓动撑开 ——
+ * 整页跟着弹性偏移，浮在 DOM 之上的原生子 WebView 也追不上那 300ms 的位移。</p>
+ *
  * @param isCollapsed 侧栏折叠状态（ChatView 与顶栏按钮共用的唯一真源）
  * @param viewport 视口来源，默认读浏览器窗口；测试注入假视口
  */
@@ -74,8 +96,11 @@ export function useSidebarAutoCollapse(isCollapsed: Ref<boolean>, viewport: Side
   /** 当前视口是否处于窄区间：其它窄窗布局（如设置面板）也读它，阈值只此一处。 */
   const isNarrowViewport = ref(false);
   let autoCollapsed = false;
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
   const applyWidth = (width: number): void => {
+    // 不可见期间的宽度是平台给的瞬态值（0 或尚未成形的小值），不构成「用户把窗口缩窄了」。
+    if (!viewport.visible()) return;
     const next = nextSidebarAutoCollapse(
       {narrow: isNarrowViewport.value, collapsed: isCollapsed.value, autoCollapsed},
       width
@@ -85,13 +110,21 @@ export function useSidebarAutoCollapse(isCollapsed: Ref<boolean>, viewport: Side
     autoCollapsed = next.autoCollapsed;
   };
 
-  const handleResize = (): void => applyWidth(viewport.width());
+  const handleResize = (): void => {
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => {
+      settleTimer = undefined;
+      applyWidth(viewport.width());
+    }, SIDEBAR_RESIZE_SETTLE_MS);
+  };
 
-  // 首帧就要定下来：迟一步（onMounted 才判定）会让窄窗启动时先展开再收起地闪一下。
+  // 首帧就要定下来：迟一步（等 resize 落定）会让窄窗启动时先展开再收起地闪一下。
   applyWidth(viewport.width());
-  let unsubscribe: (() => void) | undefined;
-  onMounted(() => { unsubscribe = viewport.onResize(handleResize); });
-  onBeforeUnmount(() => { unsubscribe?.(); });
+  const unsubscribe = viewport.onResize(handleResize);
+  onScopeDispose(() => {
+    clearTimeout(settleTimer);
+    unsubscribe();
+  });
 
   /** 手动开合的唯一入口：用户的显式动作优先，先摘掉「本次收起是自动的」标记。 */
   const toggleCollapsed = (): void => {

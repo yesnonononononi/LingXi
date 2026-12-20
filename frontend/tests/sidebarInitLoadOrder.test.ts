@@ -32,7 +32,7 @@ const SESSION: ChatSession = {
 const WORKSPACE: WorkspaceVO = {id: 7, name: 'LingXi', workDir: 'D:/Code/LingXi'};
 
 /** 视口桩：Node 没有 window，侧栏自动收起由注入的宽视口兑住（不触发窄窗收起）。 */
-const WIDE_VIEWPORT = {width: () => 1440, onResize: () => () => {}};
+const WIDE_VIEWPORT = {width: () => 1440, visible: () => true, onResize: () => () => {}};
 
 /** 手动控制的 Promise：让「工作区响应」停在半路，以便观察中间态。 */
 function deferred<T>(): {promise: Promise<T>; resolve: (value: T) => void} {

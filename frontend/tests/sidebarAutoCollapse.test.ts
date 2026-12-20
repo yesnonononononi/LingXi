@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {effectScope, ref} from 'vue';
 import {
   nextSidebarAutoCollapse,
   SIDEBAR_AUTO_COLLAPSE_WIDTH,
+  SIDEBAR_RESIZE_SETTLE_MS,
+  useSidebarAutoCollapse,
   type SidebarAutoCollapseState,
+  type SidebarViewport,
 } from '../src/composables/useSidebarAutoCollapse';
 
 /**
@@ -49,4 +53,92 @@ test('阈值本身算窄区间（<= 1100 收起）', () => {
     nextSidebarAutoCollapse(expandedWide, SIDEBAR_AUTO_COLLAPSE_WIDTH).collapsed,
     true
   );
+});
+
+test('最小化或隐藏窗口派发 0 / 非正宽度时保持当前状态，还原时不触发侧栏弹开', () => {
+  assert.equal(nextSidebarAutoCollapse(expandedWide, 0), expandedWide);
+  assert.equal(nextSidebarAutoCollapse(expandedWide, -1), expandedWide);
+  assert.equal(nextSidebarAutoCollapse(expandedWide, Number.NaN), expandedWide);
+
+  const afterMinimize = nextSidebarAutoCollapse(expandedWide, 0);
+  assert.equal(nextSidebarAutoCollapse(afterMinimize, WIDE), expandedWide);
+
+  const userCollapsedWide: SidebarAutoCollapseState = {narrow: false, collapsed: true, autoCollapsed: false};
+  assert.equal(nextSidebarAutoCollapse(userCollapsedWide, 0), userCollapsedWide);
+});
+
+/**
+ * 下面三条盯的是同一类事故：窗口最小化 / 隐藏到托盘、以及还原途中的宽度是**瞬态值**，
+ * 拿它判定会自动收起侧栏，还原时整列再从 0 缓动撑开 —— 整页弹性偏移、内嵌网页视图追不上。
+ */
+
+/** 可控视口桩：宽度、可见性与事件全由用例推进。 */
+function controllableWidthViewport(initialWidth: number) {
+  const listeners = new Set<() => void>();
+  const state = {width: initialWidth, visible: true};
+  const viewport: SidebarViewport = {
+    width: () => state.width,
+    visible: () => state.visible,
+    onResize: listener => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
+  const emit = (width: number, visible: boolean) => {
+    state.width = width;
+    state.visible = visible;
+    for (const listener of [...listeners]) listener();
+  };
+  return {viewport, emit};
+}
+
+test('不可见期间的窄宽度不作数：窗口还原后侧栏留在原位', (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const host = controllableWidthViewport(WIDE);
+  const collapsed = ref(false);
+  const scope = effectScope();
+  scope.run(() => useSidebarAutoCollapse(collapsed, host.viewport));
+
+  host.emit(0, false);
+  host.emit(NARROW, false);
+  t.mock.timers.tick(SIDEBAR_RESIZE_SETTLE_MS + 1);
+  assert.equal(collapsed.value, false, '窗口不可见时宽度不作数');
+
+  host.emit(WIDE, true);
+  t.mock.timers.tick(SIDEBAR_RESIZE_SETTLE_MS + 1);
+  assert.equal(collapsed.value, false, '还原后不许先收再弹');
+  scope.stop();
+});
+
+test('还原途中的连帧瞬态宽度只按落定值判定', (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const host = controllableWidthViewport(WIDE);
+  const collapsed = ref(false);
+  const scope = effectScope();
+  scope.run(() => useSidebarAutoCollapse(collapsed, host.viewport));
+
+  host.emit(1, true);
+  host.emit(NARROW, true);
+  assert.equal(collapsed.value, false, '瞬态帧不得写状态');
+  host.emit(WIDE, true);
+  t.mock.timers.tick(SIDEBAR_RESIZE_SETTLE_MS + 1);
+  assert.equal(collapsed.value, false);
+  scope.stop();
+});
+
+test('可见窗口真的缩窄：落定后照常收起，放大后照常展开', (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const host = controllableWidthViewport(WIDE);
+  const collapsed = ref(false);
+  const scope = effectScope();
+  scope.run(() => useSidebarAutoCollapse(collapsed, host.viewport));
+
+  host.emit(NARROW, true);
+  t.mock.timers.tick(SIDEBAR_RESIZE_SETTLE_MS + 1);
+  assert.equal(collapsed.value, true);
+
+  host.emit(WIDE, true);
+  t.mock.timers.tick(SIDEBAR_RESIZE_SETTLE_MS + 1);
+  assert.equal(collapsed.value, false);
+  scope.stop();
 });
