@@ -55,6 +55,15 @@ public class Session {
      */
     private Long agentId;
 
+    /**
+     * 外部标准 ACP Agent 委派节点标识；{@code null}=非外部 ACP 子会话。
+     *
+     * <p>与 {@link #agentId} 职责对称但严格正交：本地子会话按 {@code (root_session_id, agent_id)} 复用，
+     * 外部 ACP 子会话按 {@code (root_session_id, external_peer_key)} 复用，绝不把外部节点 ID 混进
+     * {@code agent_id}，也不污染 {@link SessionSource}。</p>
+     */
+    private final String externalPeerKey;
+
     private String name;
 
     /**

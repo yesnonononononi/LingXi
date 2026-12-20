@@ -8,6 +8,7 @@ import {useConfirm} from '../../../composables/useConfirm';
 import {toast} from '../../../composables/useToast';
 import {
   AcpPeerAPI,
+  type AcpModelOption,
   type AcpPermissionPolicy,
   type AcpPeerView,
 } from '../../../services/acpPeers';
@@ -86,8 +87,11 @@ const showForm = ref(false);
 const editingId = ref<number | null>(null);
 const selectedPresetKey = ref<string | null>(null);
 const submitting = ref(false);
+const probingForm = ref(false);
 const formError = ref('');
 const copied = ref(false);
+const formAvailableModels = ref<AcpModelOption[]>([]);
+const formCurrentModel = ref<string | null>(null);
 
 const form = ref({
   peerKey: '',
@@ -95,7 +99,39 @@ const form = ref({
   command: '',
   argsText: '',
   description: '',
+  defaultModel: '',
   permissionPolicy: 'ASK_USER' as AcpPermissionPolicy,
+});
+
+const modelSelectOptions = computed(() => {
+  const opts: Array<{value: string; label: string; desc?: string}> = [
+    {
+      value: '',
+      label: '跟随 Agent 默认',
+      desc: formCurrentModel.value
+        ? `当前默认：${formCurrentModel.value}`
+        : '不覆盖，沿用外部 Agent 自身默认模型',
+    },
+  ];
+  const seen = new Set<string>(['']);
+  for (const item of formAvailableModels.value) {
+    if (!item.value || seen.has(item.value)) continue;
+    seen.add(item.value);
+    opts.push({
+      value: item.value,
+      label: item.name || item.value,
+      desc: item.description || (item.name && item.name !== item.value ? item.value : undefined),
+    });
+  }
+  const currentVal = form.value.defaultModel.trim();
+  if (currentVal && !seen.has(currentVal)) {
+    opts.push({
+      value: currentVal,
+      label: currentVal,
+      desc: '当前已保存的模型标识',
+    });
+  }
+  return opts;
 });
 
 /** 后端真实 origin：统一走 apiConfig 解析，取不到时回落本机默认端口 8088。 */
@@ -132,12 +168,15 @@ const resetForm = () => {
   editingId.value = null;
   selectedPresetKey.value = null;
   formError.value = '';
+  formAvailableModels.value = [];
+  formCurrentModel.value = null;
   form.value = {
     peerKey: '',
     name: '',
     command: '',
     argsText: '',
     description: '',
+    defaultModel: '',
     permissionPolicy: 'ASK_USER',
   };
 };
@@ -156,12 +195,15 @@ const startEdit = (peer: AcpPeerView) => {
   editingId.value = peer.id;
   selectedPresetKey.value = null;
   formError.value = '';
+  formAvailableModels.value = peer.availableModels || [];
+  formCurrentModel.value = peer.currentModel || null;
   form.value = {
     peerKey: peer.peerKey,
     name: peer.name,
     command: peer.command,
     argsText: (peer.args || []).join(' '),
     description: peer.description || '',
+    defaultModel: peer.defaultModel || '',
     permissionPolicy: (peer.permissionPolicy as AcpPermissionPolicy) || 'ASK_USER',
   };
   showForm.value = true;
@@ -171,12 +213,15 @@ const applyPreset = (preset: AgentPreset) => {
   editingId.value = null;
   selectedPresetKey.value = preset.peerKey;
   formError.value = '';
+  formAvailableModels.value = [];
+  formCurrentModel.value = null;
   form.value = {
     peerKey: preset.peerKey,
     name: preset.name,
     command: preset.command,
     argsText: preset.args.join(' '),
     description: preset.description,
+    defaultModel: '',
     permissionPolicy: form.value.permissionPolicy || 'ASK_USER',
   };
 };
@@ -212,6 +257,7 @@ const handleSave = async () => {
       command: form.value.command.trim(),
       args: parseArgs(form.value.argsText),
       description: form.value.description.trim(),
+      defaultModel: form.value.defaultModel.trim(),
       permissionPolicy: form.value.permissionPolicy,
     };
     const isEdit = editingId.value != null;
@@ -262,7 +308,8 @@ const handleProbe = async (peer: AcpPeerView) => {
     if (updated) {
       peers.value = peers.value.map(item => (item.id === peer.id ? updated : item));
       if (updated.probeStatus === 'READY') {
-        toast(`${updated.name} 握手成功`, 'success');
+        const count = updated.availableModels?.length ?? 0;
+        toast(count > 0 ? `${updated.name} 握手成功（发现 ${count} 个模型）` : `${updated.name} 握手成功`, 'success');
       } else if (updated.lastError) {
         toast(`握手失败：${updated.lastError}`, 'danger');
       }
@@ -271,6 +318,34 @@ const handleProbe = async (peer: AcpPeerView) => {
     toast(resolveUserFacingMessage(e, '握手测试失败'), 'danger');
   } finally {
     busyId.value = null;
+  }
+};
+
+const handleProbeModelsInForm = async () => {
+  if (editingId.value == null) return;
+  probingForm.value = true;
+  try {
+    const res = await AcpPeerAPI.probe(editingId.value);
+    if (!isOk(res.code)) {
+      toast(res.errMsg || '探测模型失败', 'danger');
+      return;
+    }
+    const updated = res.data;
+    if (updated) {
+      peers.value = peers.value.map(item => (item.id === updated.id ? updated : item));
+      formAvailableModels.value = updated.availableModels || [];
+      formCurrentModel.value = updated.currentModel || null;
+      if (updated.probeStatus === 'READY') {
+        const count = formAvailableModels.value.length;
+        toast(count > 0 ? `已探测到 ${count} 个可选模型` : '握手成功，但该 Agent 未声明可选模型列表', count > 0 ? 'success' : 'warning');
+      } else if (updated.lastError) {
+        toast(`探测失败：${updated.lastError}`, 'danger');
+      }
+    }
+  } catch (e: unknown) {
+    toast(resolveUserFacingMessage(e, '探测模型失败'), 'danger');
+  } finally {
+    probingForm.value = false;
   }
 };
 
@@ -337,8 +412,18 @@ const policyLabel = (policy: string): string => {
 const formatCommandLine = (peer: AcpPeerView): string =>
   [peer.command, ...(peer.args || [])].filter(Boolean).join(' ');
 
+const resolveModelLabel = (peer: AcpPeerView, modelValue: string): string => {
+  const matched = (peer.availableModels || []).find(item => item.value === modelValue);
+  return matched?.name || modelValue;
+};
+
 const peerMeta = (peer: AcpPeerView): string[] => {
   const list: string[] = [policyLabel(peer.permissionPolicy)];
+  if (peer.defaultModel) {
+    list.push(`模型 ${resolveModelLabel(peer, peer.defaultModel)}`);
+  } else if (peer.probeStatus === 'READY' && peer.currentModel) {
+    list.push(`默认模型 ${resolveModelLabel(peer, peer.currentModel)}`);
+  }
   if (peer.probeStatus === 'READY') {
     if (peer.protocolVersion != null) {
       list.push(`ACP v${peer.protocolVersion}`);
@@ -573,15 +658,45 @@ onMounted(() => {
           </div>
         </div>
 
-        <div class="space-y-1.5">
-          <label class="text-xs font-medium text-lx-secondary">权限审批策略</label>
-          <SettingsSelect
-            id="acp-peer-permission-policy"
-            label="权限审批策略"
-            :model-value="form.permissionPolicy"
-            :options="PERMISSION_POLICY_OPTIONS"
-            @update:model-value="form.permissionPolicy = ($event as AcpPermissionPolicy)"
-          />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-lx-secondary">权限审批策略</label>
+            <SettingsSelect
+              id="acp-peer-permission-policy"
+              label="权限审批策略"
+              :model-value="form.permissionPolicy"
+              :options="PERMISSION_POLICY_OPTIONS"
+              @update:model-value="form.permissionPolicy = ($event as AcpPermissionPolicy)"
+            />
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-xs font-medium text-lx-secondary">默认模型（可选）</label>
+              <button
+                v-if="editingId != null"
+                type="button"
+                :disabled="probingForm"
+                class="text-lx-fs-xs font-medium text-lx-accent hover:underline cursor-pointer disabled:opacity-50"
+                @click="handleProbeModelsInForm"
+              >
+                {{ probingForm ? '探测中…' : '探测模型' }}
+              </button>
+            </div>
+            <SettingsSelect
+              v-if="formAvailableModels.length > 0"
+              id="acp-peer-default-model"
+              label="默认模型"
+              :model-value="form.defaultModel"
+              :options="modelSelectOptions"
+              @update:model-value="form.defaultModel = $event"
+            />
+            <LxInput
+              v-else
+              v-model="form.defaultModel"
+              placeholder="留空沿用外部 Agent 默认；保存后可探测可选列表"
+              class="w-full"
+            />
+          </div>
         </div>
 
         <div class="space-y-1.5">

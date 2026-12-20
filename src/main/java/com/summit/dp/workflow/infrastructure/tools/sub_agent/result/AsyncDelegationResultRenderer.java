@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.infrastructure.tools.sub_agent.result;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.tool.ToolExecuteResult;
@@ -26,15 +27,27 @@ public class AsyncDelegationResultRenderer {
     private final ObjectMapper objectMapper;
 
     /**
-     * 构建协作式结构化结果。
+     * 构建本地子代理协作式结构化结果。
      *
      * @param subSessionId 目标子会话 id（字符串下发，避免雪花 id 精度丢失）
      * @param agentId      目标 Agent id（数值）
      * @param agentName    目标 Agent 名称
      */
     public ToolExecuteResult render(String subSessionId, Long agentId, String agentName) {
-        AcceptanceReceipt receipt = new AcceptanceReceipt(
-                RUNTIME_MODE_ASYNC, true, subSessionId, agentId, agentName, NOTE);
+        return serialize(new AcceptanceReceipt(
+                RUNTIME_MODE_ASYNC, true, subSessionId, agentId, null, agentName, NOTE));
+    }
+
+    /**
+     * 构建外部 ACP 子代理协作式结构化结果：与本地共用同一份受理回执契约，
+     * 只把目标标识从 {@code agentId} 换为 {@code peerKey}。
+     */
+    public ToolExecuteResult renderExternal(String subSessionId, String peerKey, String peerName) {
+        return serialize(new AcceptanceReceipt(
+                RUNTIME_MODE_ASYNC, true, subSessionId, null, peerKey, peerName, NOTE));
+    }
+
+    private ToolExecuteResult serialize(AcceptanceReceipt receipt) {
         try {
             return ToolExecuteResult.success(objectMapper.writeValueAsString(receipt));
         } catch (JsonProcessingException e) {
@@ -43,7 +56,8 @@ public class AsyncDelegationResultRenderer {
     }
 
     /** 受理回执载荷：字段声明即键名与顺序，写读同源。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private record AcceptanceReceipt(String runtimeMode, boolean delegated, String subSessionId,
-                                     Long agentId, String agentName, String note) {
+                                     Long agentId, String peerKey, String agentName, String note) {
     }
 }

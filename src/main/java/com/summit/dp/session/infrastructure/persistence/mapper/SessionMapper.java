@@ -107,6 +107,11 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
             + " ORDER BY id DESC LIMIT 1")
     SessionPO selectLatestByRootAndAgent(@Param("root") Long rootSessionId, @Param("agentId") Long agentId);
 
+    /** 按 (root_session_id, external_peer_key) 取最新一条外部 ACP 委派子会话，与 {@link #selectLatestByRootAndAgent} 对称。 */
+    @Select("SELECT * FROM session WHERE root_session_id = #{root} AND external_peer_key = #{peerKey}"
+            + " ORDER BY id DESC LIMIT 1")
+    SessionPO selectLatestByRootAndExternalPeer(@Param("root") Long rootSessionId, @Param("peerKey") String peerKey);
+
     /**
      * 某个 Agent 被多少个会话用作执行体（删除 Agent 前的引用计数）。
      *

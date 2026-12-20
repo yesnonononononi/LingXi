@@ -110,8 +110,10 @@ function resolveProcessToolStatus(tool: ToolCallTrace, subSessions: SubSessionVO
   const params = extractSubAgentParams(tool);
   const sessionId = tool.subSessionId ?? params.subSessionId;
   const agentId = params.agentId ?? tool.subAgentId;
+  const peerKey = params.peerKey;
   const sub = subSessions.find(item => sessionId != null && String(item.id) === String(sessionId))
-    ?? subSessions.find(item => agentId != null && String(item.agentId) === String(agentId));
+    ?? subSessions.find(item => agentId != null && String(item.agentId) === String(agentId))
+    ?? subSessions.find(item => peerKey != null && item.externalPeerKey === peerKey);
   switch (asyncSubSessionStatus(sub, tool)) {
     case 'running': return 'calling';
     case 'suspended': return 'pending';

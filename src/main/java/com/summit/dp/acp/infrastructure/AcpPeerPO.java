@@ -29,6 +29,7 @@ public class AcpPeerPO {
     private List<String> args;
     private Map<String, String> env;
     private String description;
+    private String defaultModel;
     private String permissionPolicy;
     private Boolean enabled;
     private Instant createTime;

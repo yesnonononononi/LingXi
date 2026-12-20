@@ -1,6 +1,7 @@
 package com.summit.dp.workflow.infrastructure.lifecycle;
 
 import com.summit.core.agent.Execution;
+import com.summit.core.agent.ExecutionState;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.application.service.ExecutionLocator;
 import com.summit.dp.workflow.application.input.InputWakeupService;
@@ -48,6 +49,35 @@ public class SubExecutionLifecycle {
         log.info("子执行终结唤醒根: rootExecutionId={}, childSessionId={}, state={}, becameEmpty={}",
                 rootExecutionId, childSessionId, execution.getExecutionState(), becameEmpty);
         wakeups.resumeIfInputPending(rootExecutionId);
+    }
+
+    /**
+     * 外部标准 ACP 子代理终结收口：严格沿用「先投递结果通知 → 再注销子依赖 → 再唤醒根」的同一时序。
+     */
+    public void onExternalFinished(Long rootSessionId, Long rootExecutionId,
+                                   Long childSessionId, Long childExecutionId,
+                                   String peerKey, String peerName,
+                                   ExecutionState state, String errorMessage, String finalText) {
+        if (rootSessionId == null || childSessionId == null || childExecutionId == null) {
+            return;
+        }
+        String executionIdStr = String.valueOf(childExecutionId);
+        if (rootExecutionId != null) {
+            try {
+                subAgentCompleteNotifier.notifyExternalCommander(
+                        rootExecutionId, rootSessionId, childSessionId, childExecutionId,
+                        peerKey, peerName, state, errorMessage, finalText);
+            } catch (RuntimeException error) {
+                log.error("投递外部子执行终结提醒失败: executionId={}, rootExecutionId={}, peerKey={}",
+                        childExecutionId, rootExecutionId, peerKey, error);
+            }
+        }
+        boolean becameEmpty = registry.unregisterChild(rootSessionId, childSessionId, executionIdStr);
+        if (rootExecutionId != null) {
+            log.info("外部子执行终结唤醒根: rootExecutionId={}, childSessionId={}, peerKey={}, state={}, becameEmpty={}",
+                    rootExecutionId, childSessionId, peerKey, state, becameEmpty);
+            wakeups.resumeIfInputPending(rootExecutionId);
+        }
     }
 
     /**

@@ -12,6 +12,7 @@ import com.summit.core.conversation.message.content.ImageContent;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.acp.application.AcpPeerRegistryService;
+import com.summit.dp.acp.domain.AcpPeer;
 import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
@@ -51,6 +52,7 @@ import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
+import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.tools.application.service.OrchestrationRole;
 import com.summit.dp.tools.application.service.ToolListProcessor;
 import com.summit.dp.tools.application.service.ToolProcessingContext;
@@ -752,8 +754,10 @@ public class RequestPreparer {
         SettingsView settings = settingsProvider.current().orElse(null);
         boolean imageGeneration = settings != null && settings.imageModelId() != null
                 && settings.imageGenerationMaxCalls() != null && settings.imageGenerationMaxCalls() > 0;
-        boolean hasExternalPeers = acpPeerRegistryService != null
-                && !acpPeerRegistryService.listDelegatablePeers().isEmpty();
+        List<AcpPeer> externalPeers = (!context.unattended() && acpPeerRegistryService != null)
+                ? acpPeerRegistryService.listDelegatablePeers()
+                : List.of();
+        boolean hasExternalPeers = !externalPeers.isEmpty();
         ToolSpec toolSpec = toolListProcessor.processSpec(toolList, ToolProcessingContext.builder()
                 .defaultAgent(defaultAgent)
                 .imageGeneration(imageGeneration)
@@ -778,8 +782,11 @@ public class RequestPreparer {
             // 每轮读最新偏好；未设置时不创建配置，也不向提示词插入空段。
             PersonalizationVO personalization = personalizationRepository.findById(LocalInstance.SETTINGS_ROW_ID)
                     .map(PersonalizationConvert::toVO).orElse(null);
+            String effectiveAgentPrompt = toolSpec.grants(ToolCatalog.CALL_SUB_AGENT)
+                    ? TeamPromptComposer.appendExternalPeers(agentPrompt, externalPeers)
+                    : agentPrompt;
             systemPrompt = systemPromptBuilder.buildRootPrompt(
-                    agentPrompt, personalization, context.workspace(), toolSpec);
+                    effectiveAgentPrompt, personalization, context.workspace(), toolSpec);
             memory = MemoryLoader.resolve(memoryLoaders, context.workspace(), context.messageList());
         }
 

@@ -77,7 +77,11 @@ public class ExternalAgentDelegationService {
         }
     }
 
-    private static String buildPromptText(String task, String extraPrompt) {
+    public AcpPeer requireDelegatable(String peerKey) {
+        return registry.requireDelegatable(peerKey);
+    }
+
+    public static String buildPromptText(String task, String extraPrompt) {
         String trimmedTask = task == null ? "" : task.trim();
         if (extraPrompt == null || extraPrompt.isBlank()) {
             return trimmedTask;

@@ -2,6 +2,8 @@ package com.summit.dp.workflow.application.acp;
 
 import com.summit.dp.acp.domain.AcpPeer;
 
+import java.util.List;
+
 /**
  * 标准 ACP（JSON-RPC over stdio）出站客户端端口：
  * LingXi 作为 ACP Client 拉起外部编码 Agent 子进程（如 Gemini CLI / Antigravity / Claude Code / Codex），
@@ -12,6 +14,18 @@ public interface AcpClient {
     /** 单轮远端执行的最长等待时长；工具声明的超时在此基础上留出收尾余量。 */
     long STREAM_TIMEOUT_MILLIS = 600_000L;
 
+    /** 单轮外部 ACP 流式更新回调（均在 SDK 回调线程触发，实现方自行保证线程安全）。 */
+    interface SessionUpdateListener {
+        SessionUpdateListener NOOP = new SessionUpdateListener() {
+        };
+
+        default void onTextChunk(String text) {
+        }
+
+        default void onThoughtChunk(String thought) {
+        }
+    }
+
     /** 一次出站标准 ACP 委派命令。 */
     record PromptCommand(
             Long rootSessionId,
@@ -19,8 +33,17 @@ public interface AcpClient {
             Long turnId,
             AcpPeer peer,
             String cwd,
-            String promptText
+            String promptText,
+            SessionUpdateListener listener
     ) {
+        public PromptCommand {
+            listener = listener == null ? SessionUpdateListener.NOOP : listener;
+        }
+
+        public PromptCommand(Long rootSessionId, Long executionId, Long turnId,
+                             AcpPeer peer, String cwd, String promptText) {
+            this(rootSessionId, executionId, turnId, peer, cwd, promptText, SessionUpdateListener.NOOP);
+        }
     }
 
     /** 一次远端轮次执行汇总结果。 */
@@ -28,28 +51,57 @@ public interface AcpClient {
             String remoteSessionId,
             String stopReason,
             String output,
+            String thought,
             String errorMessage,
             int interactionCount
     ) {
+        public PromptOutcome(String remoteSessionId, String stopReason, String output,
+                             String errorMessage, int interactionCount) {
+            this(remoteSessionId, stopReason, output, null, errorMessage, interactionCount);
+        }
+
         public boolean isSuccess() {
             return !"error".equalsIgnoreCase(stopReason) && !"cancelled".equalsIgnoreCase(stopReason);
         }
+
+        public boolean isCancelled() {
+            return "cancelled".equalsIgnoreCase(stopReason);
+        }
     }
 
-    /** 手动测试连接（stdio 拉起 + ACP initialize 握手）结果。 */
+    /** 外部 ACP Agent 声明的单个可选模型项（来源于 {@code session/new} 的 {@code configOptions}）。 */
+    record ModelOption(
+            String value,
+            String name,
+            String description
+    ) {
+    }
+
+    /** 手动测试连接（stdio 拉起 + ACP initialize 握手 + 可选模型探测）结果。 */
     record ProbeResult(
             boolean ok,
             Integer protocolVersion,
             String agentName,
             String agentVersion,
+            String currentModel,
+            List<ModelOption> availableModels,
             String errorMessage
     ) {
+        public ProbeResult {
+            availableModels = availableModels == null ? List.of() : List.copyOf(availableModels);
+        }
+
         public static ProbeResult success(Integer protocolVersion, String agentName, String agentVersion) {
-            return new ProbeResult(true, protocolVersion, agentName, agentVersion, null);
+            return new ProbeResult(true, protocolVersion, agentName, agentVersion, null, List.of(), null);
+        }
+
+        public static ProbeResult success(Integer protocolVersion, String agentName, String agentVersion,
+                                          String currentModel, List<ModelOption> availableModels) {
+            return new ProbeResult(true, protocolVersion, agentName, agentVersion, currentModel, availableModels, null);
         }
 
         public static ProbeResult failure(String errorMessage) {
-            return new ProbeResult(false, null, null, null, errorMessage);
+            return new ProbeResult(false, null, null, null, null, List.of(), errorMessage);
         }
     }
 
@@ -64,6 +116,11 @@ public interface AcpClient {
 
     /** 中断某主会话下正在运行的外部 ACP 轮次（发送 {@code session/cancel} 并唤醒挂起审批）。 */
     void cancelSession(long rootSessionId);
+
+    /** 中断某主会话下指定 peerKey 正在运行的外部 ACP 轮次（单子代理终止用）。 */
+    default void cancelPeerSession(long rootSessionId, String peerKey) {
+        cancelSession(rootSessionId);
+    }
 
     /** 配置变更/停用/删除时关闭对应 peerKey 的所有复用子进程。 */
     void closePeerSessions(String peerKey);

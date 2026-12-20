@@ -49,12 +49,14 @@ import java.util.Optional;
         properties = {
             @ToolProperty(key = "agentId", value = @Value(
                 type = ValueType.INTEGER,
-                description = "Agent id from the commander's teammate list.")),
+                description = "Local agent id from the commander's teammate list (mutually exclusive with peerKey).")),
+            @ToolProperty(key = "peerKey", value = @Value(
+                type = ValueType.STRING,
+                description = "Enabled external ACP agent peerKey (mutually exclusive with agentId).")),
             @ToolProperty(key = "agentName", value = @Value(
                 type = ValueType.STRING,
                 description = "That teammate's name. Display only: it never affects which sub-session is terminated."))
         },
-        required = {"agentId"},
         additionalProperties = OptionalBoolean.FALSE),
     concurrentPolicy = ConcurrentPolicy.CONCURRENT,
     hasSideEffects = true,
@@ -75,11 +77,18 @@ public class TerminateSubAgentTool implements ToolExecutor {
             return ToolExecuteResult.err("只有指挥者可以终止子代理，子代理之间不能互相终止");
         }
 
-        Long agentId = parseAgentId(toolExecution.getArgs());
-        if (agentId == null) {
-            return ToolExecuteResult.err("终止子代理需要 agentId 参数（数字形式）");
+        TerminateSubAgentToolArgument arg = parseArgument(toolExecution.getArgs());
+        Long agentId = arg == null ? null : arg.getAgentId();
+        String peerKey = arg == null || arg.getPeerKey() == null ? null : arg.getPeerKey().trim();
+        boolean hasAgentId = agentId != null;
+        boolean hasPeerKey = peerKey != null && !peerKey.isEmpty();
+        if (hasAgentId && hasPeerKey) {
+            return ToolExecuteResult.err("agentId 与 peerKey 不能同时指定，请二选一");
         }
-        if (Objects.equals(agentId, toolScope.resolveCallerAgentId(toolExecution))) {
+        if (!hasAgentId && !hasPeerKey) {
+            return ToolExecuteResult.err("终止子代理需要 agentId 或 peerKey 参数");
+        }
+        if (hasAgentId && Objects.equals(agentId, toolScope.resolveCallerAgentId(toolExecution))) {
             return ToolExecuteResult.err("不能终止自己：请直接结束当前轮次");
         }
         Long rootSessionId = toolScope.resolveRootSessionId(toolExecution);
@@ -88,18 +97,21 @@ public class TerminateSubAgentTool implements ToolExecutor {
         }
 
         try {
-            Optional<Session> subSession = sessionRepository.findByRootAndAgent(rootSessionId, agentId);
+            Optional<Session> subSession = hasPeerKey
+                    ? sessionRepository.findByRootAndExternalPeerKey(rootSessionId, peerKey)
+                    : sessionRepository.findByRootAndAgent(rootSessionId, agentId);
+            String targetLabel = hasPeerKey ? "外部代理 " + peerKey : "队员 " + agentId;
             if (subSession.isEmpty()) {
-                return ToolExecuteResult.err("该 Agent 在本会话内还没有子会话，没有可终止的执行: " + agentId);
+                return ToolExecuteResult.err(targetLabel + " 在本会话内还没有子会话，没有可终止的执行");
             }
             int cancelled = executionStopper.stopChild(rootSessionId, subSession.get().getId());
             if (cancelled == 0) {
-                return ToolExecuteResult.success("队员 " + agentId + " 当前没有在执行的子执行（可能已结束或从未开跑），无需终止。");
+                return ToolExecuteResult.success(targetLabel + " 当前没有在执行的子执行（可能已结束或从未开跑），无需终止。");
             }
             return ToolExecuteResult.success(String.format(
-                    "已向队员 %d 的子执行发出终止（%d 条执行，子会话 %d）。它按用户「停止」同一条取消链路收尾，"
+                    "已向%s的子执行发出终止（%d 条执行，子会话 %d）。它按用户「停止」同一条取消链路收尾，"
                             + "终结后你会收到通知，请据此决定是否重新委派或自己补做。",
-                    agentId, cancelled, subSession.get().getId()));
+                    targetLabel, cancelled, subSession.get().getId()));
         } catch (ClientException e) {
             // 服务层查不到是抛 ClientException（不是返回 null），这里翻译成工具回执文案。
             return ToolExecuteResult.err(e.getMessage());
@@ -113,12 +125,12 @@ public class TerminateSubAgentTool implements ToolExecutor {
     }
 
     /** 参数是模型下发的原始 JSON，不是裸数字。 */
-    private Long parseAgentId(String args) {
+    private TerminateSubAgentToolArgument parseArgument(String args) {
         if (args == null || args.isBlank()) {
             return null;
         }
         try {
-            return ToolArgumentReader.read(args, TerminateSubAgentToolArgument.class).getAgentId();
+            return ToolArgumentReader.read(args, TerminateSubAgentToolArgument.class);
         } catch (Exception e) {
             return null;
         }

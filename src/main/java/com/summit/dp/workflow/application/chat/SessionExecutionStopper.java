@@ -108,7 +108,30 @@ public class SessionExecutionStopper {
                 executionIds.add(executionId);
             }
         }
-        return cancelAll(rootSessionId, executionIds);
+        boolean externalCancelled = cancelExternalChildQuietly(rootSessionId, childSessionId);
+        int cancelled = cancelAll(rootSessionId, executionIds);
+        return (cancelled == 0 && externalCancelled && !executionIds.isEmpty()) ? executionIds.size() : cancelled;
+    }
+
+    private boolean cancelExternalChildQuietly(long rootSessionId, long childSessionId) {
+        if (externalAcpClient == null) {
+            return false;
+        }
+        String peerKey = sessions.findById(childSessionId)
+                .map(Session::getExternalPeerKey)
+                .filter(k -> k != null && !k.isBlank())
+                .orElse(null);
+        if (peerKey == null) {
+            return false;
+        }
+        try {
+            externalAcpClient.cancelPeerSession(rootSessionId, peerKey);
+            return true;
+        } catch (RuntimeException e) {
+            log.debug("取消外部 ACP 子会话失败: rootSessionId={}, childSessionId={}, peerKey={}, error={}",
+                    rootSessionId, childSessionId, peerKey, e.toString());
+            return false;
+        }
     }
 
     /** 锁外逐个取消：批量读取之后可能已终结，跳过是正常情况，但落库失败不能吞掉。 */

@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.infrastructure.tools.sub_agent;
 
+import cn.hutool.core.util.IdUtil;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.agent.AgentRequest;
@@ -10,19 +11,23 @@ import com.summit.core.tool.ConcurrentPolicy;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolExecutor;
+import com.summit.dp.acp.domain.AcpPeer;
 import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.execution.ExecutionEventMetadata;
+import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.application.port.ToolCatalog;
-import com.summit.dp.workflow.application.acp.AcpClient;
 import com.summit.dp.workflow.application.acp.ExternalAgentDelegationService;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.tools.arguments.CallSubAgentToolArgument;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationSubmitter;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.AsyncDelegationTask;
+import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.ExternalAsyncDelegationSubmitter;
+import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.ExternalAsyncDelegationSubmitter.ExternalAsyncDelegationTask;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.SubAgentRequestFactory;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.result.AsyncDelegationResultRenderer;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionResolver;
@@ -52,11 +57,11 @@ import org.springframework.stereotype.Component;
     name = ToolCatalog.CALL_SUB_AGENT,
     executor = CallSubAgentTool.class,
     description = """
-        Delegate one well-scoped task to a configured teammate or an enabled external ACP agent.
-        For local teammates, pass agentId: the delegation is accepted immediately and runs asynchronously so you keep working on the rest of the round. Verify workspace artifacts and validation records yourself; email (send_mail_to_agent) is supplementary and is not the basis for acceptance.
-        Require a changed-file list, actual validation commands and results, and unresolved items. If delivery is empty or unclear, inspect files and run checks yourself; if there is no usable output or the teammate fails, complete the work or re-delegate with this explicit format. Handle these internal failures yourself.
-        Of course, you can terminate this turn, and you will be notified(the notification will be put into your context as the system message) when the teammate completed his task.
-        For enabled external ACP agents, pass peerKey instead of agentId (mutually exclusive); repeated calls to the same peerKey in this session reuse the external subprocess and remote session context.
+        Delegate one well-scoped task to a configured teammate (agentId) or an enabled external ACP agent (peerKey; mutually exclusive with agentId).
+        Both local teammates and external ACP agents are accepted immediately and run asynchronously in their own sub-session so you can keep working or end the turn and receive a system completion notification.
+        Verify workspace artifacts and validation records yourself; email (send_mail_to_agent) is supplementary and is not the basis for acceptance.
+        Require a changed-file list, actual validation commands and results, and unresolved items. If delivery is empty or unclear, inspect files and run checks yourself; if there is no usable output or the delegate fails, complete the work or re-delegate with this explicit format.
+        Repeated calls to the same peerKey in this session reuse its child sub-session, external subprocess, and remote session context.
         """,
     parameters = @ObjectValue(
         properties = {
@@ -84,7 +89,7 @@ import org.springframework.stereotype.Component;
     concurrentPolicy = ConcurrentPolicy.CONCURRENT,
     hasSideEffects = true,
     maxOutput = 20_000,
-    timeout = AcpClient.STREAM_TIMEOUT_MILLIS + 60_000L)
+    timeout = 30_000L)
 public class CallSubAgentTool implements ToolExecutor {
 
     private final ObjectMapper objectMapper;
@@ -100,6 +105,8 @@ public class CallSubAgentTool implements ToolExecutor {
     private final AsyncDelegationResultRenderer asyncResultRenderer;
     /** 外部 ACP 委派服务（可为 null，仅在传入 peerKey 时使用）。 */
     private final ExternalAgentDelegationService externalDelegationService;
+    /** 外部 ACP 异步协作提交器（可为 null，仅在传入 peerKey 时使用）。 */
+    private final ExternalAsyncDelegationSubmitter externalAsyncDelegationSubmitter;
 
     @Autowired
     public CallSubAgentTool(ObjectMapper objectMapper,
@@ -111,7 +118,8 @@ public class CallSubAgentTool implements ToolExecutor {
                             SubAgentToolScope toolScope,
                             AsyncDelegationSubmitter asyncDelegationSubmitter,
                             AsyncDelegationResultRenderer asyncResultRenderer,
-                            ExternalAgentDelegationService externalDelegationService) {
+                            ExternalAgentDelegationService externalDelegationService,
+                            ExternalAsyncDelegationSubmitter externalAsyncDelegationSubmitter) {
         this.objectMapper = objectMapper;
         this.agentService = agentService;
         this.teamService = teamService;
@@ -122,6 +130,7 @@ public class CallSubAgentTool implements ToolExecutor {
         this.asyncDelegationSubmitter = asyncDelegationSubmitter;
         this.asyncResultRenderer = asyncResultRenderer;
         this.externalDelegationService = externalDelegationService;
+        this.externalAsyncDelegationSubmitter = externalAsyncDelegationSubmitter;
     }
 
     public CallSubAgentTool(ObjectMapper objectMapper,
@@ -134,7 +143,7 @@ public class CallSubAgentTool implements ToolExecutor {
                             AsyncDelegationSubmitter asyncDelegationSubmitter,
                             AsyncDelegationResultRenderer asyncResultRenderer) {
         this(objectMapper, agentService, teamService, requestFactory, subSessionResolver,
-                sessionExecutionRegistry, toolScope, asyncDelegationSubmitter, asyncResultRenderer, null);
+                sessionExecutionRegistry, toolScope, asyncDelegationSubmitter, asyncResultRenderer, null, null);
     }
 
     @Override
@@ -169,19 +178,48 @@ public class CallSubAgentTool implements ToolExecutor {
     private ToolExecuteResult delegateExternal(ToolExecution toolExecution,
                                                CallSubAgentToolArgument argument,
                                                String workDir) {
-        if (externalDelegationService == null) {
+        if (externalDelegationService == null || externalAsyncDelegationSubmitter == null) {
             return ToolExecuteResult.err("外部 ACP 委派能力未启用");
         }
+        AcpPeer peer;
+        try {
+            peer = externalDelegationService.requireDelegatable(argument.getPeerKey());
+        } catch (ClientException e) {
+            return ToolExecuteResult.err(e.getMessage());
+        }
+
         Long rootSessionId = toolScope.resolveRootSessionId(toolExecution);
-        Long executionId = ExecutionAttributes.workflowExecutionId(
+        if (rootSessionId == null) {
+            rootSessionId = toolScope.resolveSessionId(toolExecution);
+        }
+        String parentCwd = toolScope.resolveParentCwd(rootSessionId);
+        SubSessionTarget target = subSessionResolver.resolveExternal(rootSessionId, peer);
+        Long numericSubSessionId = target.numericSubSessionId();
+        argument.setSubSessionId(target.subSessionId());
+
+        long childExecutionId = IdUtil.getSnowflakeNextId();
+        String childExecutionIdStr = String.valueOf(childExecutionId);
+        if (!sessionExecutionRegistry.registerPendingChild(rootSessionId, numericSubSessionId,
+                childExecutionIdStr, toolExecution.getExecutionId())) {
+            return ToolExecuteResult.err("主会话已停止，取消启动外部代理");
+        }
+
+        Long rootExecutionId = ExecutionAttributes.workflowExecutionId(
                 toolExecution.getAttributes(), toolExecution.getExecutionId());
-        ExternalAgentDelegationService.DelegationResult result = externalDelegationService.delegate(
-                new ExternalAgentDelegationService.DelegationCommand(
-                        rootSessionId, executionId, null, argument.getPeerKey(),
-                        argument.getTask(), argument.getPrompt(), workDir));
-        return result.success()
-                ? ToolExecuteResult.success(result.payload())
-                : ToolExecuteResult.err(result.payload());
+        Long parentTurnId = ExecutionEventMetadata.turnId(toolExecution.getEventMetaData());
+        Long parsedRevision = ExecutionEventMetadata.parseHistoryRevision(toolExecution.getEventMetaData());
+        long historyRevision = parsedRevision == null || parsedRevision <= 0L ? 1L : parsedRevision;
+        try {
+            externalAsyncDelegationSubmitter.submit(new ExternalAsyncDelegationTask(
+                    rootSessionId, numericSubSessionId, parentCwd, rootExecutionId,
+                    parentTurnId, historyRevision, childExecutionId, target, peer,
+                    argument.getTask(), argument.getPrompt(), workDir));
+        } catch (RuntimeException e) {
+            log.warn("外部 ACP 委派提交失败，登记撤销由提交方负责: rootSessionId={}, subSessionId={}, peerKey={}, executionId={}",
+                    rootSessionId, numericSubSessionId, peer.getPeerKey(), childExecutionIdStr, e);
+            return ToolExecuteResult.err("外部委派提交失败: " + e.getMessage());
+        }
+        return asyncResultRenderer.renderExternal(target.subSessionId(), peer.getPeerKey(), peer.getName());
     }
 
     /** 本地子 Agent 入口编排：把模型参数校验成「可执行的委派」，任何一步不成立都在这里就地收口。 */

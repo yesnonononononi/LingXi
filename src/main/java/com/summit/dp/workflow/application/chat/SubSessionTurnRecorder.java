@@ -82,6 +82,27 @@ public class SubSessionTurnRecorder {
     }
 
     /**
+     * 记录一次外部标准 ACP 子代理执行：与本地子执行共用同一条「建轮次 → 写用户任务消息 → 失败收口」口径，
+     * 区别仅在于没有本地 {@link AgentRequest}（模型快照取外部节点配置的默认模型或留空）。
+     */
+    public long recordExternal(long rootSessionId, long subSessionId, Long parentTurnId,
+                               String executionId, String modelName, String task) {
+        long childTurnId = chatTurnService.acceptTurn(
+                subSessionId,
+                rootSessionId,
+                parentTurnId,
+                ExecutionIdentity.numericOrNull(executionId),
+                TurnAcceptSnapshot.plain(TurnModelSnapshot.of(modelName, null, null)));
+        try {
+            transcriptService.appendUser(subSessionId, rootSessionId, childTurnId, UserMessageEntity.from(task));
+        } catch (RuntimeException error) {
+            markTerminalQuietly(rootSessionId, executionId, ChatTurnStatus.FAILED);
+            throw error;
+        }
+        return childTurnId;
+    }
+
+    /**
      * 收口一条还没跑起来就被放弃的子轮次，避免库里留下永远 ACCEPTED 的孤立行。
      *
      * <p>收口本身失败只告警：原始异常更重要，不能因为清理动作再抛一个把原因盖掉。</p>

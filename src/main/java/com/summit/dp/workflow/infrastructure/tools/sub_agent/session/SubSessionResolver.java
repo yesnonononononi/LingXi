@@ -2,6 +2,7 @@ package com.summit.dp.workflow.infrastructure.tools.sub_agent.session;
 
 import cn.hutool.core.util.IdUtil;
 import com.summit.core.conversation.message.Message;
+import com.summit.dp.acp.domain.AcpPeer;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.model.Session;
@@ -65,6 +66,20 @@ public class SubSessionResolver {
     }
 
     /**
+     * 解析外部标准 ACP Agent 委派应落到的子会话：按 {@code (root_session_id, external_peer_key)} 复用，
+     * 否则派生新雪花 ID（远端上下文由外部 ACP 子进程自行维护，此处不读本地 {@code session_context}）。
+     */
+    public SubSessionTarget resolveExternal(Long rootSessionId, AcpPeer peer) {
+        if (rootSessionId != null && peer != null && peer.getPeerKey() != null && !peer.getPeerKey().isBlank()) {
+            Optional<Session> existing = sessionRepository.findByRootAndExternalPeerKey(rootSessionId, peer.getPeerKey());
+            if (existing.isPresent()) {
+                return SubSessionTarget.reused(String.valueOf(existing.get().getId()), List.of());
+            }
+        }
+        return SubSessionTarget.fresh(String.valueOf(IdUtil.getSnowflakeNextId()));
+    }
+
+    /**
      * 为首次委派补一条子会话 {@code session} 行；复用路径<b>不得</b>调用（重复 insert 会主键冲突）。
      *
      * <p>此前子会话只存在于内存登记与 SSE 映射里，{@code session} 表没有对应行，导致
@@ -85,6 +100,24 @@ public class SubSessionResolver {
                 rootSessionId,
                 cwd,
                 agent == null ? null : agent.getId(),
+                null,
+                SessionSource.USER,
+                name));
+    }
+
+    /** 为外部标准 ACP Agent 首次委派补一条子会话 {@code session} 行（与本地子会话同源 {@code SessionSource.USER}）。 */
+    public void createExternalSubSession(Long subSessionId, Long rootSessionId, String cwd, AcpPeer peer, String task) {
+        String name = SessionNameRules.firstNonBlankName(
+                "外部代理会话",
+                peer == null ? null : peer.getName(),
+                peer == null ? null : peer.getPeerKey(),
+                task);
+        childSessionCreator.create(new ChildSessionSpec(
+                subSessionId,
+                rootSessionId,
+                cwd,
+                null,
+                peer == null ? null : peer.getPeerKey(),
                 SessionSource.USER,
                 name));
     }

@@ -36,10 +36,12 @@ public class AcpPeerRegistryService {
             Integer protocolVersion,
             String agentName,
             String agentVersion,
+            String currentModel,
+            List<AcpClient.ModelOption> availableModels,
             String lastError
     ) {
         static ProbeSnapshot unknown() {
-            return new ProbeSnapshot(ProbeStatus.UNKNOWN, null, null, null, null, null);
+            return new ProbeSnapshot(ProbeStatus.UNKNOWN, null, null, null, null, null, List.of(), null);
         }
     }
 
@@ -62,6 +64,7 @@ public class AcpPeerRegistryService {
             List<String> args,
             Map<String, String> env,
             String description,
+            String defaultModel,
             String permissionPolicy,
             boolean enabled,
             ProbeStatus probeStatus,
@@ -69,6 +72,8 @@ public class AcpPeerRegistryService {
             Integer protocolVersion,
             String agentName,
             String agentVersion,
+            String currentModel,
+            List<AcpClient.ModelOption> availableModels,
             String lastError
     ) {
     }
@@ -80,6 +85,7 @@ public class AcpPeerRegistryService {
             List<String> args,
             Map<String, String> env,
             String description,
+            String defaultModel,
             String permissionPolicy,
             Boolean enabled
     ) {
@@ -124,13 +130,14 @@ public class AcpPeerRegistryService {
         if (repository.findByPeerKey(peerKey).isPresent()) {
             throw new ClientException("外部 ACP Agent 标识已存在: " + peerKey);
         }
-        AcpPeer saved = saveAndReload(AcpPeer.builder()
+        AcpPeer saved = insertAndReload(AcpPeer.builder()
                 .peerKey(peerKey)
                 .name(name)
                 .command(command)
                 .args(normalizeArgs(cmd.args()))
                 .env(normalizeEnv(cmd.env()))
                 .description(trimToEmpty(cmd.description()))
+                .defaultModel(trimToNull(cmd.defaultModel()))
                 .permissionPolicy(AcpPeer.PermissionPolicy.fromString(cmd.permissionPolicy()))
                 .enabled(cmd.enabled() == null || cmd.enabled())
                 .build());
@@ -150,20 +157,29 @@ public class AcpPeerRegistryService {
         if (!newKey.equals(oldKey) && repository.findByPeerKey(newKey).isPresent()) {
             throw new ClientException("外部 ACP Agent 标识已存在: " + newKey);
         }
-        AcpPeer updated = saveAndReload(existing.toBuilder()
+        List<String> newArgs = cmd.args() != null ? normalizeArgs(cmd.args()) : existing.safeArgs();
+        Map<String, String> newEnv = cmd.env() != null ? normalizeEnv(cmd.env()) : existing.safeEnv();
+        boolean launchConfigChanged = !newKey.equals(oldKey)
+                || !newCommand.equals(existing.getCommand())
+                || !newArgs.equals(existing.safeArgs())
+                || !newEnv.equals(existing.safeEnv());
+        AcpPeer updated = updateAndReload(existing.toBuilder()
                 .peerKey(newKey)
                 .name(newName)
                 .command(newCommand)
-                .args(cmd.args() != null ? normalizeArgs(cmd.args()) : existing.safeArgs())
-                .env(cmd.env() != null ? normalizeEnv(cmd.env()) : existing.safeEnv())
+                .args(newArgs)
+                .env(newEnv)
                 .description(cmd.description() != null ? cmd.description().trim() : existing.getDescription())
+                .defaultModel(cmd.defaultModel() != null ? trimToNull(cmd.defaultModel()) : existing.effectiveDefaultModel())
                 .permissionPolicy(cmd.permissionPolicy() != null
                         ? AcpPeer.PermissionPolicy.fromString(cmd.permissionPolicy())
                         : existing.effectivePermissionPolicy())
                 .enabled(cmd.enabled() != null ? cmd.enabled() : existing.isEnabled())
                 .build());
-        lastProbeByKey.remove(oldKey);
-        lastProbeByKey.remove(updated.getPeerKey());
+        if (launchConfigChanged) {
+            lastProbeByKey.remove(oldKey);
+            lastProbeByKey.remove(updated.getPeerKey());
+        }
         closeSessionsQuietly(oldKey);
         closeSessionsQuietly(updated.getPeerKey());
         return toView(updated);
@@ -172,7 +188,7 @@ public class AcpPeerRegistryService {
     public PeerView toggleEnabled(Long id, boolean enabled) {
         AcpPeer existing = repository.findById(id)
                 .orElseThrow(() -> new ClientException("未找到外部 ACP Agent: " + id));
-        AcpPeer updated = saveAndReload(existing.toBuilder().enabled(enabled).build());
+        AcpPeer updated = updateAndReload(existing.toBuilder().enabled(enabled).build());
         if (!enabled) {
             closeSessionsQuietly(updated.getPeerKey());
         }
@@ -187,21 +203,22 @@ public class AcpPeerRegistryService {
         });
     }
 
-    /** 手动触发一次标准 ACP stdio 握手测试（拉起 → initialize → 立即关闭）。 */
+    /** 手动触发一次标准 ACP stdio 握手测试（拉起 → initialize → 探测模型配置 → 立即关闭）。 */
     public PeerView probeNow(Long id) {
         AcpPeer peer = repository.findById(id)
                 .orElseThrow(() -> new ClientException("未找到外部 ACP Agent: " + id));
         if (acpClient == null) {
             lastProbeByKey.put(peer.getPeerKey(), new ProbeSnapshot(
-                    ProbeStatus.ERROR, Instant.now(), null, null, null, "ACP 出站客户端未就绪"));
+                    ProbeStatus.ERROR, Instant.now(), null, null, null, null, List.of(), "ACP 出站客户端未就绪"));
             return toView(peer);
         }
         AcpClient.ProbeResult result = acpClient.probe(peer);
         ProbeSnapshot snapshot = result.ok()
                 ? new ProbeSnapshot(ProbeStatus.READY, Instant.now(),
-                        result.protocolVersion(), result.agentName(), result.agentVersion(), null)
+                        result.protocolVersion(), result.agentName(), result.agentVersion(),
+                        result.currentModel(), result.availableModels(), null)
                 : new ProbeSnapshot(ProbeStatus.ERROR, Instant.now(),
-                        null, null, null, result.errorMessage());
+                        null, null, null, null, List.of(), result.errorMessage());
         lastProbeByKey.put(peer.getPeerKey(), snapshot);
         return toView(peer);
     }
@@ -212,8 +229,13 @@ public class AcpPeerRegistryService {
         }
     }
 
-    private AcpPeer saveAndReload(AcpPeer peer) {
+    private AcpPeer insertAndReload(AcpPeer peer) {
         repository.save(peer);
+        return repository.findByPeerKey(peer.getPeerKey()).orElse(peer);
+    }
+
+    private AcpPeer updateAndReload(AcpPeer peer) {
+        repository.updateById(peer);
         return repository.findByPeerKey(peer.getPeerKey()).orElse(peer);
     }
 
@@ -227,6 +249,7 @@ public class AcpPeerRegistryService {
                 peer.safeArgs(),
                 peer.safeEnv(),
                 peer.getDescription(),
+                peer.effectiveDefaultModel(),
                 peer.effectivePermissionPolicy().name(),
                 peer.isEnabled(),
                 probe.status(),
@@ -234,6 +257,8 @@ public class AcpPeerRegistryService {
                 probe.protocolVersion(),
                 probe.agentName(),
                 probe.agentVersion(),
+                probe.currentModel(),
+                probe.availableModels(),
                 probe.lastError());
     }
 
@@ -289,5 +314,13 @@ public class AcpPeerRegistryService {
 
     private static String trimToEmpty(String raw) {
         return raw == null ? "" : raw.trim();
+    }
+
+    private static String trimToNull(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

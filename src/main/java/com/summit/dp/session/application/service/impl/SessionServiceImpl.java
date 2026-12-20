@@ -493,6 +493,7 @@ public class SessionServiceImpl implements SessionService {
                 .lastOutcome(resolveLastOutcome(states))
                 .agentId(session.getAgentId())
                 .agentName(ctx.agentName())
+                .externalPeerKey(session.getExternalPeerKey())
                 .executorAgentId(session.getExecutorAgentId())
                 .executorAgentName(ctx.executorAgentName())
                 .submitMode((session.getSubmitMode() == null ? SubmitMode.AUTO : session.getSubmitMode()).name())

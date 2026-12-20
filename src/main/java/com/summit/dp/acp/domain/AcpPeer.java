@@ -55,6 +55,8 @@ public class AcpPeer {
     @Builder.Default
     private Map<String, String> env = Map.of();
     private String description;
+    /** 可选默认模型 ID（对应 ACP session/set_config_option 的 model 项；留空沿用外部 Agent 默认模型）。 */
+    private String defaultModel;
     @Builder.Default
     private PermissionPolicy permissionPolicy = PermissionPolicy.ASK_USER;
     @Builder.Default
@@ -64,6 +66,14 @@ public class AcpPeer {
 
     public PermissionPolicy effectivePermissionPolicy() {
         return permissionPolicy == null ? PermissionPolicy.ASK_USER : permissionPolicy;
+    }
+
+    public String effectiveDefaultModel() {
+        if (defaultModel == null) {
+            return null;
+        }
+        String trimmed = defaultModel.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     public List<String> safeArgs() {

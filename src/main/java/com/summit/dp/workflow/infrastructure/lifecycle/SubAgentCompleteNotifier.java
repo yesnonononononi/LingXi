@@ -48,37 +48,73 @@ public class SubAgentCompleteNotifier {
 
         throwIf(senderAgentId == null, "子执行未绑定业务成员");
 
+        // 失败或取消时可能停在工具轮次，不能把中间回复当作最终交付：带工具请求的响应不是最终答复。
+        AiMessageEntity reply = subExecution.getAiMessage();
+        String finalText = reply == null || !ToolRequests.of(reply).isEmpty()
+                ? null : reply.text();
+        sendCommanderNotification(
+                rootExecutionId,
+                rootSessionId,
+                senderAgentId,
+                teamId,
+                "成员 @" + senderAgentId,
+                ExecutionIdentity.sessionId(subExecution),
+                childExecutionId,
+                subExecution.getExecutionState(),
+                subExecution.getErrorMessage(),
+                finalText);
+    }
+
+    /**
+     * 外部标准 ACP 子代理终结提醒：与本地子代理共用同一套主理人通知模板、去重键与收件人解析，
+     * 仅发送者标识沿用主理人 ID（与 {@link #notifyAbandoned} 同口径，不伪造本地 agentId）。
+     */
+    public void notifyExternalCommander(Long rootExecutionId, Long rootSessionId,
+                                        Long childSessionId, Long childExecutionId,
+                                        String peerKey, String peerName,
+                                        ExecutionState state, String errorMessage, String finalText) {
+        throwIf(rootExecutionId == null || rootSessionId == null || childSessionId == null || childExecutionId == null,
+                "外部子执行缺少协作归属标识");
+        throwIf(!ExecutionStateCodec.isTerminalState(state), "只有已结束的子执行可以发送终结提醒");
+        String label = (peerName == null || peerName.isBlank())
+                ? "外部代理 " + peerKey
+                : "外部代理 " + peerName + " (" + peerKey + ")";
+        sendCommanderNotification(rootExecutionId, rootSessionId, null, null, label,
+                childSessionId, childExecutionId, state, errorMessage, finalText);
+    }
+
+    private void sendCommanderNotification(Long rootExecutionId, Long rootSessionId,
+                                           Long explicitSenderAgentId, Long explicitTeamId,
+                                           String actorLabel, Long childSessionId, Long childExecutionId,
+                                           ExecutionState state, String errorMessage, String finalText) {
         Execution root = executionRepository.getObject().findById(String.valueOf(rootExecutionId))
                 .orElseThrow(ClientException::new);
-        Long commanderId = ExecutionAttributes.mailboxRecipientId(root.getAgentRequest().runtimeParametersOrDefault()
-                .getAttributes());
+        Map<String, Object> rootAttrs = root.getAgentRequest().runtimeParametersOrDefault().getAttributes();
+        Long commanderId = ExecutionAttributes.mailboxRecipientId(rootAttrs);
         throwIf(commanderId == null, "协作根执行未绑定主理人");
-        String outcome = switch (subExecution.getExecutionState()) {
+        Long senderId = explicitSenderAgentId != null ? explicitSenderAgentId : commanderId;
+        Long teamId = explicitTeamId != null
+                ? explicitTeamId
+                : ExecutionAttributes.readLong(rootAttrs, ExecutionAttributes.TEAM_ID);
+
+        String outcome = switch (state) {
             case COMPLETED -> "已完成";
             case FAILED -> "执行失败";
             case CANCELLED -> "已取消";
             default -> throw new ClientException("子执行尚未结束");
         };
-        String content = String.format("【系统自动通知】成员 @%s 的子任务%s（子会话：%s，执行：%s）。请核验工作目录中的产物并继续后续安排。",
-                senderAgentId, outcome, ExecutionIdentity.sessionId(subExecution), childExecutionId);
-        if (subExecution.getExecutionState() == ExecutionState.FAILED) {
-            // 框架失败检查点已保存异常 getMessage()，通知沿用原文，避免丢掉诊断信息。
-            String errorMessage = subExecution.getErrorMessage();
+        String content = String.format("【系统自动通知】%s 的子任务%s（子会话：%s，执行：%s）。请核验工作目录中的产物并继续后续安排。",
+                actorLabel, outcome, childSessionId, childExecutionId);
+        if (state == ExecutionState.FAILED) {
             content += "\n异常信息：" + (errorMessage == null || errorMessage.isBlank() ? "异常未提供详细信息" : errorMessage)
                     + "\n请立即评估失败影响，检查现有产物，采取修复、补做或重新委派等措施；其他仍在执行的子任务无需重复委派。";
         }
-
-        // 失败或取消时可能停在工具轮次，不能把中间回复当作最终交付：带工具请求的响应不是最终答复。
-        AiMessageEntity reply = subExecution.getAiMessage();
-        String finalText = reply == null || !ToolRequests.of(reply).isEmpty()
-                ? null : reply.text();
         content += finalText == null || finalText.isBlank()
                 ? "\n\n本次执行未产生最终答复。"
                 : "\n\n子 Agent 最终答复（系统转交原文）：\n" + finalText;
 
         String dedupKey = "sub-agent-finished:" + childExecutionId + ":" + commanderId;
-
-        emailService.sendMailOnce(commanderId, content, new MailSendContext(rootSessionId, senderAgentId, teamId), dedupKey);
+        emailService.sendMailOnce(commanderId, content, new MailSendContext(rootSessionId, senderId, teamId), dedupKey);
     }
 
     /** 未建立执行时仍先投递失败事实，根才能安全解除等待。 */

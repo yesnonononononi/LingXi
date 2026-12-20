@@ -29,6 +29,9 @@ public class SessionPO {
     private Long rootSessionId;
     /** 会话归属的 Agent；根会话/非 Agent 会话为 NULL，子代理会话为其子 Agent。 */
     private Long agentId;
+    /** 外部标准 ACP Agent 委派节点标识；创建时确定，不允许旁路 updateById 覆写。 */
+    @TableField(value = "external_peer_key", updateStrategy = FieldStrategy.NEVER)
+    private String externalPeerKey;
     private String name;
     /**
      * 名字是否仍由系统自动生成（用户手动改名即置 false，此后首条消息不再覆盖）。

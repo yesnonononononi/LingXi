@@ -120,6 +120,117 @@ class StdioAcpClientTest {
     }
 
     @Test
+    void probeDiscoversModelsAndOpenSessionAppliesDefaultModel() {
+        List<AcpSchema.SessionConfigOption> advertisedOptions = List.of(
+                AcpSchema.SessionConfigSelect.model("model", "Model", "gemini-2.5-flash", List.of(
+                        new AcpSchema.SessionConfigSelectOption("gemini-2.5-flash", "Gemini 2.5 Flash", "Fast", null),
+                        new AcpSchema.SessionConfigSelectOption("gemini-2.5-pro", "Gemini 2.5 Pro", "Reasoning", null)
+                ))
+        );
+        List<AcpSchema.SetSessionConfigOptionRequest> appliedConfigs = new CopyOnWriteArrayList<>();
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+
+        StdioAcpClient client = new StdioAcpClient(null, peer -> {
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> new AcpSchema.NewSessionResponse("remote-sess-model", null, advertisedOptions))
+                    .setSessionConfigOptionHandler(req -> {
+                        appliedConfigs.add(req);
+                        return new AcpSchema.SetSessionConfigOptionResponse(advertisedOptions);
+                    })
+                    .promptHandler((req, ctx) -> {
+                        ctx.sendMessage("ok");
+                        return AcpSchema.PromptResponse.endTurn();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        }, Duration.ofSeconds(10));
+
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("gemini")
+                    .name("Gemini CLI")
+                    .command("gemini")
+                    .args(List.of("--experimental-acp"))
+                    .defaultModel("gemini-2.5-pro")
+                    .build();
+
+            AcpClient.ProbeResult probed = client.probe(peer);
+            assertTrue(probed.ok(), () -> "unexpected probe error: " + probed.errorMessage());
+            assertEquals("gemini-2.5-flash", probed.currentModel());
+            assertEquals(2, probed.availableModels().size());
+            assertEquals("gemini-2.5-pro", probed.availableModels().get(1).value());
+
+            AcpClient.PromptOutcome outcome = client.prompt(
+                    new AcpClient.PromptCommand(501L, 601L, 701L, peer, "/repo", "check model"));
+            assertTrue(outcome.isSuccess());
+            assertEquals(1, appliedConfigs.size(), "配置了与当前默认不同的 defaultModel 时应调用 session/set_config_option");
+            assertEquals("remote-sess-model", appliedConfigs.getFirst().sessionId());
+            assertEquals("model", appliedConfigs.getFirst().configId());
+            assertEquals("gemini-2.5-pro", appliedConfigs.getFirst().value());
+        } finally {
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+
+    @Test
+    void promptStreamsTextAndThoughtChunksToListener() {
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+        StdioAcpClient client = new StdioAcpClient(null, peer -> {
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> new AcpSchema.NewSessionResponse("remote-sess-stream", null, null))
+                    .promptHandler((req, ctx) -> {
+                        ctx.sendThought("step-1;");
+                        ctx.sendMessage("part-A ");
+                        ctx.sendMessage("part-B");
+                        return AcpSchema.PromptResponse.endTurn();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        }, Duration.ofSeconds(10));
+
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("stream-peer")
+                    .name("Stream Peer")
+                    .command("dummy")
+                    .permissionPolicy(AcpPeer.PermissionPolicy.AUTO_APPROVE)
+                    .build();
+            List<String> textChunks = new CopyOnWriteArrayList<>();
+            List<String> thoughtChunks = new CopyOnWriteArrayList<>();
+            AcpClient.PromptOutcome outcome = client.prompt(new AcpClient.PromptCommand(
+                    7001L, 8001L, 9001L, peer, "/repo", "ping",
+                    new AcpClient.SessionUpdateListener() {
+                        @Override
+                        public void onTextChunk(String text) {
+                            textChunks.add(text);
+                        }
+
+                        @Override
+                        public void onThoughtChunk(String thought) {
+                            thoughtChunks.add(thought);
+                        }
+                    }));
+            assertTrue(outcome.isSuccess());
+            assertEquals("part-A part-B", outcome.output());
+            assertEquals("step-1;", outcome.thought());
+            assertEquals(List.of("part-A ", "part-B"), textChunks);
+            assertEquals(List.of("step-1;"), thoughtChunks);
+        } finally {
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+
+    @Test
     void askUserPermissionPolicyBridgesThroughMainSessionBroker() throws Exception {
         Map<String, ToolCall> store = new ConcurrentHashMap<>();
         ToolCallRepository repo = mock(ToolCallRepository.class);

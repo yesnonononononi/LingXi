@@ -4,6 +4,12 @@ import type {Result} from './types';
 export type AcpProbeStatus = 'UNKNOWN' | 'READY' | 'ERROR';
 export type AcpPermissionPolicy = 'ASK_USER' | 'AUTO_APPROVE' | 'REJECT_ALL';
 
+export interface AcpModelOption {
+  value: string;
+  name: string;
+  description?: string | null;
+}
+
 export interface AcpPeerView {
   id: number;
   peerKey: string;
@@ -12,6 +18,7 @@ export interface AcpPeerView {
   args: string[];
   env: Record<string, string>;
   description: string;
+  defaultModel: string | null;
   permissionPolicy: AcpPermissionPolicy | string;
   enabled: boolean;
   probeStatus: AcpProbeStatus;
@@ -19,6 +26,8 @@ export interface AcpPeerView {
   protocolVersion: number | null;
   agentName: string | null;
   agentVersion: string | null;
+  currentModel: string | null;
+  availableModels: AcpModelOption[];
   lastError: string | null;
 }
 
@@ -29,6 +38,7 @@ export interface AcpPeerPayload {
   args?: string[];
   env?: Record<string, string>;
   description?: string;
+  defaultModel?: string;
   permissionPolicy?: AcpPermissionPolicy;
   enabled?: boolean;
 }

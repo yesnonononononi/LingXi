@@ -1,5 +1,6 @@
 package com.summit.dp.workflow.application.chat;
 
+import com.summit.dp.acp.domain.AcpPeer;
 import com.summit.dp.agent.application.vo.AgentVO;
 
 import java.util.ArrayList;
@@ -170,6 +171,49 @@ public final class TeamPromptComposer {
                  - 子任务结束后你会收到一条系统通知（写入你的上下文），不需要轮询，也不要重复委派仍在执行的任务。
                 %s
                 """, candidates);
+    }
+
+    /**
+     * 将已启用的外部标准 ACP Agent 名单拼入根提示词：与本地子代理名单共用同一套条目格式，
+     * 让主模型明确知道有哪些可用的 {@code peerKey}，避免误判为「没有已启用的外部代理」。
+     */
+    public static String appendExternalPeers(String basePrompt, List<AcpPeer> peers) {
+        String section = externalPeersSection(peers);
+        if (section.isEmpty()) {
+            return basePrompt == null ? "" : basePrompt;
+        }
+        String normalizedBase = basePrompt == null ? "" : basePrompt.trim();
+        return normalizedBase.isEmpty() ? section : normalizedBase + "\n\n" + section;
+    }
+
+    /** 已启用外部标准 ACP Agent 的提示词段；无可用外部代理时返回空串。 */
+    public static String externalPeersSection(List<AcpPeer> peers) {
+        List<AcpPeer> valid = peers == null ? List.of() : peers.stream()
+                .filter(p -> p != null && p.getPeerKey() != null && !p.getPeerKey().isBlank())
+                .toList();
+        if (valid.isEmpty()) {
+            return "";
+        }
+        String lines = valid.stream().map(TeamPromptComposer::describeExternalPeer).collect(Collectors.joining("\n"));
+        return String.format("""
+                #### **外部标准 ACP Agent(EXTERNAL ACP AGENTS)**
+                - 你可以通过 `call_sub_agent` 并传入 `peerKey`（与本地 `agentId` 互斥）将任务委派给以下已启用的外部编码 Agent；同一会话内重复调用同一 `peerKey` 会自动复用远端上下文。
+                - 只能使用下列已启用的 `peerKey`，不要编造不存在的 `peerKey`。
+
+                ### 可委派外部 Agent(EXTERNAL ACP ROSTER)
+                %s
+                """, lines).trim();
+    }
+
+    private static String describeExternalPeer(AcpPeer peer) {
+        String name = peer.getName() == null || peer.getName().isBlank() ? peer.getPeerKey() : peer.getName().trim();
+        String desc = peer.getDescription() == null || peer.getDescription().isBlank() ? "无" : peer.getDescription().trim();
+        String model = peer.effectiveDefaultModel();
+        if (model != null) {
+            return String.format("- peerKey: %s | name: %s | model: %s | description: %s",
+                    peer.getPeerKey(), name, model, desc);
+        }
+        return String.format("- peerKey: %s | name: %s | description: %s", peer.getPeerKey(), name, desc);
     }
 
     /**

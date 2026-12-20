@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -61,11 +62,14 @@ public class StdioAcpClient implements AcpClient {
 
     private static final class TurnContext {
         final ExternalPermissionBroker.PermissionContext permissionContext;
+        final SessionUpdateListener listener;
         final StringBuilder textBuffer = new StringBuilder();
+        final StringBuilder thoughtBuffer = new StringBuilder();
         final AtomicInteger interactionCount = new AtomicInteger(0);
 
-        TurnContext(ExternalPermissionBroker.PermissionContext permissionContext) {
+        TurnContext(ExternalPermissionBroker.PermissionContext permissionContext, SessionUpdateListener listener) {
             this.permissionContext = permissionContext;
+            this.listener = listener == null ? SessionUpdateListener.NOOP : listener;
         }
     }
 
@@ -175,7 +179,26 @@ public class StdioAcpClient implements AcpClient {
             AcpSchema.InitializeResponse init = client.initialize();
             String agentName = init.agentInfo() != null ? init.agentInfo().name() : null;
             String agentVersion = init.agentInfo() != null ? init.agentInfo().version() : null;
-            return ProbeResult.success(init.protocolVersion(), agentName, agentVersion);
+            String currentModel = null;
+            List<ModelOption> availableModels = List.of();
+            try {
+                AcpSchema.NewSessionResponse created = client.newSession(
+                        new AcpSchema.NewSessionRequest(System.getProperty("user.dir")));
+                if (created != null) {
+                    Optional<AcpSchema.SessionConfigSelect> modelSelect = findModelConfigOption(created.configOptions());
+                    if (modelSelect.isPresent()) {
+                        currentModel = trimToNull(modelSelect.get().currentValue());
+                        availableModels = extractModelOptions(modelSelect.get());
+                    }
+                    if (created.sessionId() != null && !created.sessionId().isBlank()) {
+                        closeRemoteSessionQuietly(client, created.sessionId());
+                    }
+                }
+            } catch (Exception e) {
+                log.debug("外部 ACP Agent 握手成功但探测模型列表跳过: peerKey={}, reason={}",
+                        peer.getPeerKey(), rootMessage(e));
+            }
+            return ProbeResult.success(init.protocolVersion(), agentName, agentVersion, currentModel, availableModels);
         } catch (Exception e) {
             String msg = rootMessage(e);
             log.info("外部 ACP Agent 握手测试失败: peerKey={}, command={}, error={}",
@@ -193,13 +216,30 @@ public class StdioAcpClient implements AcpClient {
         }
         sessions.values().stream()
                 .filter(s -> s.key.rootSessionId() == rootSessionId && s.activeTurn.get() != null)
-                .forEach(s -> {
-                    try {
-                        s.client.cancel(new AcpSchema.CancelNotification(s.remoteSessionId));
-                    } catch (Exception e) {
-                        log.debug("向外部 ACP 子进程发送 cancel 失败: key={}, error={}", s.key, e.toString());
-                    }
-                });
+                .forEach(this::sendCancelQuietly);
+    }
+
+    @Override
+    public void cancelPeerSession(long rootSessionId, String peerKey) {
+        String normalized = AcpPeer.normalizePeerKey(peerKey);
+        if (normalized.isEmpty()) {
+            return;
+        }
+        if (permissionBroker != null) {
+            permissionBroker.cancelPeerInSession(rootSessionId, normalized);
+        }
+        ManagedSession target = sessions.get(new SessionKey(rootSessionId, normalized));
+        if (target != null && target.activeTurn.get() != null) {
+            sendCancelQuietly(target);
+        }
+    }
+
+    private void sendCancelQuietly(ManagedSession session) {
+        try {
+            session.client.cancel(new AcpSchema.CancelNotification(session.remoteSessionId));
+        } catch (Exception e) {
+            log.debug("向外部 ACP 子进程发送 cancel 失败: key={}, error={}", session.key, e.toString());
+        }
     }
 
     @Override
@@ -238,6 +278,7 @@ public class StdioAcpClient implements AcpClient {
             if (created == null || created.sessionId() == null || created.sessionId().isBlank()) {
                 throw new IllegalStateException("外部 ACP Agent 未返回有效的 sessionId");
             }
+            applyDefaultModelIfConfigured(client, peer, created);
             return new ManagedSession(key, peer, client, created.sessionId(), turnRef);
         } catch (RuntimeException e) {
             closeClientQuietly(client, key);
@@ -249,9 +290,11 @@ public class StdioAcpClient implements AcpClient {
     private PromptOutcome executePrompt(ManagedSession session, PromptCommand command) {
         session.turnLock.lock();
         try {
-            TurnContext turn = new TurnContext(new ExternalPermissionBroker.PermissionContext(
-                    command.rootSessionId(), command.executionId(), command.turnId(),
-                    command.peer(), command.cwd()));
+            TurnContext turn = new TurnContext(
+                    new ExternalPermissionBroker.PermissionContext(
+                            command.rootSessionId(), command.executionId(), command.turnId(),
+                            command.peer(), command.cwd()),
+                    command.listener());
             session.activeTurn.set(turn);
             session.lastUsedAt = Instant.now();
             try {
@@ -261,10 +304,12 @@ public class StdioAcpClient implements AcpClient {
                         ? response.stopReason().value()
                         : AcpSchema.StopReason.END_TURN.value();
                 session.lastUsedAt = Instant.now();
+                String thought = turn.thoughtBuffer.length() > 0 ? turn.thoughtBuffer.toString() : null;
                 return new PromptOutcome(
                         session.remoteSessionId,
                         stopReason,
                         turn.textBuffer.toString(),
+                        thought,
                         null,
                         turn.interactionCount.get());
             } finally {
@@ -286,6 +331,22 @@ public class StdioAcpClient implements AcpClient {
             synchronized (turn.textBuffer) {
                 turn.textBuffer.append(text.text());
             }
+            notifyListenerQuietly(() -> turn.listener.onTextChunk(text.text()));
+        } else if (update instanceof AcpSchema.AgentThoughtChunk chunk
+                && chunk.content() instanceof AcpSchema.TextContent text
+                && text.text() != null) {
+            synchronized (turn.thoughtBuffer) {
+                turn.thoughtBuffer.append(text.text());
+            }
+            notifyListenerQuietly(() -> turn.listener.onThoughtChunk(text.text()));
+        }
+    }
+
+    private static void notifyListenerQuietly(Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException e) {
+            log.debug("外部 ACP 流式更新回调异常（已忽略，不影响主流程）: {}", e.toString());
         }
     }
 
@@ -355,6 +416,96 @@ public class StdioAcpClient implements AcpClient {
                 s.turnLock.unlock();
             }
         });
+    }
+
+    private static void applyDefaultModelIfConfigured(AcpSyncClient client, AcpPeer peer,
+                                                      AcpSchema.NewSessionResponse created) {
+        String desiredModel = peer.effectiveDefaultModel();
+        if (desiredModel == null) {
+            return;
+        }
+        Optional<AcpSchema.SessionConfigSelect> modelSelect = findModelConfigOption(created.configOptions());
+        if (modelSelect.isPresent()) {
+            AcpSchema.SessionConfigSelect select = modelSelect.get();
+            if (desiredModel.equals(trimToNull(select.currentValue()))) {
+                return;
+            }
+            String configId = trimToNull(select.id()) != null
+                    ? select.id().trim()
+                    : AcpSchema.SessionConfigOptionCategory.MODEL;
+            try {
+                client.setSessionConfigOption(
+                        AcpSchema.SetSessionConfigOptionRequest.select(created.sessionId(), configId, desiredModel));
+            } catch (Exception e) {
+                throw new IllegalStateException("切换外部 ACP Agent 模型失败(" + peer.getPeerKey()
+                        + ", model=" + desiredModel + "): " + rootMessage(e), e);
+            }
+            return;
+        }
+        try {
+            client.setSessionConfigOption(AcpSchema.SetSessionConfigOptionRequest.select(
+                    created.sessionId(), AcpSchema.SessionConfigOptionCategory.MODEL, desiredModel));
+        } catch (Exception e) {
+            log.warn("外部 ACP Agent 未声明模型配置项且下发默认模型失败，将沿用 Agent 默认模型: peerKey={}, model={}, reason={}",
+                    peer.getPeerKey(), desiredModel, rootMessage(e));
+        }
+    }
+
+    private static Optional<AcpSchema.SessionConfigSelect> findModelConfigOption(
+            List<AcpSchema.SessionConfigOption> options) {
+        if (options == null || options.isEmpty()) {
+            return Optional.empty();
+        }
+        AcpSchema.SessionConfigSelect idFallback = null;
+        for (AcpSchema.SessionConfigOption option : options) {
+            if (!(option instanceof AcpSchema.SessionConfigSelect select)) {
+                continue;
+            }
+            if (AcpSchema.SessionConfigOptionCategory.MODEL.equalsIgnoreCase(select.category())) {
+                return Optional.of(select);
+            }
+            if (idFallback == null && AcpSchema.SessionConfigOptionCategory.MODEL.equalsIgnoreCase(select.id())) {
+                idFallback = select;
+            }
+        }
+        return Optional.ofNullable(idFallback);
+    }
+
+    private static List<ModelOption> extractModelOptions(AcpSchema.SessionConfigSelect select) {
+        if (select == null || select.options() == null) {
+            return List.of();
+        }
+        List<AcpSchema.SessionConfigSelectOption> raw = select.options().allOptions();
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        List<ModelOption> result = new ArrayList<>(raw.size());
+        for (AcpSchema.SessionConfigSelectOption opt : raw) {
+            String value = trimToNull(opt != null ? opt.value() : null);
+            if (value == null) {
+                continue;
+            }
+            String name = trimToNull(opt.name());
+            String desc = trimToNull(opt.description());
+            result.add(new ModelOption(value, name != null ? name : value, desc));
+        }
+        return List.copyOf(result);
+    }
+
+    private static void closeRemoteSessionQuietly(AcpSyncClient client, String sessionId) {
+        try {
+            client.closeSession(new AcpSchema.CloseSessionRequest(sessionId));
+        } catch (Exception ignored) {
+            // session/close 为 ACP 可选能力，关闭客户端子进程时也会回收
+        }
+    }
+
+    private static String trimToNull(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static void closeClientQuietly(AcpSyncClient client, Object contextKey) {

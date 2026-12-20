@@ -13,18 +13,21 @@ export function resolveSubAgentToolCalls(toolCalls: ToolCallTrace[] = [], subSes
   tcs.forEach((tc, idx) => {
     const params = extractSubAgentParams(tc);
     const agentId = params.agentId ?? tc.subAgentId;
+    const peerKey = params.peerKey;
     const subSessionId = tc.subSessionId ?? params.subSessionId;
 
     const matchedSub = (subSessionId
       ? subSessions?.find(s => String(s.id) === String(subSessionId))
       : undefined)
-      || (agentId ? subSessions?.find(s => String(s.agentId) === String(agentId)) : undefined);
+      || (agentId ? subSessions?.find(s => String(s.agentId) === String(agentId)) : undefined)
+      || (peerKey ? subSessions?.find(s => s.externalPeerKey === peerKey) : undefined);
 
     let displayIndex = idx + 1;
     if (subSessions?.length) {
       const subIdx = subSessions.findIndex(s =>
         (subSessionId && String(s.id) === String(subSessionId)) ||
-        (agentId && String(s.agentId) === String(agentId))
+        (agentId && String(s.agentId) === String(agentId)) ||
+        (peerKey && s.externalPeerKey === peerKey)
       );
       if (subIdx !== -1) {
         displayIndex = subIdx + 1;
@@ -35,12 +38,13 @@ export function resolveSubAgentToolCalls(toolCalls: ToolCallTrace[] = [], subSes
       || matchedSub?.name
       || params.agentName
       || tc.subAgentName
+      || (peerKey ? peerKey : undefined)
       || (agentId ? `Agent #${agentId}` : t('chat.message.subAgentIndex', { index: displayIndex }));
 
     const resolvedSubSessionId = subSessionId || matchedSub?.id || tc.subSessionId;
     const resolvedAgentId = agentId || matchedSub?.agentId;
 
-    const key = String(resolvedSubSessionId || resolvedAgentId || tc.id || `tc-${idx}`);
+    const key = String(resolvedSubSessionId || resolvedAgentId || peerKey || tc.id || `tc-${idx}`);
 
     const existing = map.get(key);
     if (existing) {
