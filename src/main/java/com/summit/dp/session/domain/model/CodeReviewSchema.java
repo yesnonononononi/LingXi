@@ -55,7 +55,7 @@ public record CodeReviewSchema(String absolutePath, List<Item> items) implements
      *
      * @param start   起始行（1 起，含）
      * @param end     结束行（1 起，含）
-     * @param code    该区间的各行原文，行数恒等于 {@code end - start + 1}
+     * @param code    该区间的各行原文；携带时行数等于 {@code end - start + 1}，空列表表示未携带原文
      * @param comment 评论正文（去两端空白）
      */
     public record Item(int start, int end, List<String> code, String comment) {
@@ -63,8 +63,24 @@ public record CodeReviewSchema(String absolutePath, List<Item> items) implements
         public Item {
             code = code == null ? List.of() : List.copyOf(code);
             comment = comment == null ? "" : comment.trim();
+            requireAlignedCode(start, end, code);
             if (comment.isEmpty()) {
                 throw new ClientException("评论内容不能为空");
+            }
+        }
+
+        /**
+         * 行对位：携带了原文就必须逐行盖住整个区间。
+         *
+         * <p>渲染端按 {@code start + 下标} 推行号，错位一行整段行号都会歪。空列表表示未携带原文，放过。</p>
+         */
+        private static void requireAlignedCode(int start, int end, List<String> code) {
+            if (code.isEmpty()) {
+                return;
+            }
+            if (code.size() != end - start + 1) {
+                throw new ClientException("代码行评论的代码行数与行区间不符：第 " + start + "-" + end
+                        + " 行应收 " + (end - start + 1) + " 行，实收 " + code.size() + " 行");
             }
         }
     }

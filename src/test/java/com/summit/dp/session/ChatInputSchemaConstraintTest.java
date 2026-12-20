@@ -81,6 +81,21 @@ class ChatInputSchemaConstraintTest {
     }
 
     @Test
+    @DisplayName("代码行评论：携带原文时行数必须盖住整个行区间，空原文放过")
+    void codeReviewCodeMustAlignWithLineSpan() {
+        assertEquals("代码行评论的代码行数与行区间不符：第 18-20 行应收 3 行，实收 1 行",
+                assertThrows(ClientException.class,
+                        () -> new CodeReviewSchema.Item(18, 20, List.of("行内容"), "少两行")).getMessage());
+        assertEquals("代码行评论的代码行数与行区间不符：第 18-18 行应收 1 行，实收 2 行",
+                assertThrows(ClientException.class,
+                        () -> new CodeReviewSchema.Item(18, 18, List.of("甲", "乙"), "多一行")).getMessage());
+
+        assertDoesNotThrow(() -> new CodeReviewSchema.Item(18, 20, List.of("甲", "乙", "丙"), "对齐"));
+        assertDoesNotThrow(() -> new CodeReviewSchema.Item(18, 20, List.of(), "只带评论、不带原文"),
+                "空 code 表示未携带原文，不参与对位");
+    }
+
+    @Test
     @DisplayName("代码行评论：文件路径与评论必填，评论正文不许空白")
     void codeReviewRequiresPathItemsAndNonBlankComment() {
         CodeReviewSchema.Item item = new CodeReviewSchema.Item(18, 18, List.of("行内容"), "这里要补 inputSchemas");
