@@ -189,6 +189,20 @@ class RequestPreparerExecutionBindingTest {
     }
 
     @Test
+    @DisplayName("会话行有档位覆写：优先于全局设置")
+    void sessionOverrideWinsOverGlobalSettings() {
+        stubSession(SessionVO.builder().id(SESSION_ID)
+                .permissionMode(AgentPermissionMode.FULL_ACCESS.name()).build());
+        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
+                .modelId(SETTINGS_MODEL_ID).teamSize(10)
+                .permissionMode(AgentPermissionMode.DELEGATED_APPROVAL).build()));
+
+        RuntimeContext context = preparer.prepare(command(SubmitMode.AUTO));
+
+        assertEquals(AgentPermissionMode.FULL_ACCESS, context.permissionMode());
+    }
+
+    @Test
     @DisplayName("全局未配档位：按默认档生效")
     void missingGlobalModeFallsBackToDefault() {
         stubSession(SessionVO.builder().id(SESSION_ID).build());

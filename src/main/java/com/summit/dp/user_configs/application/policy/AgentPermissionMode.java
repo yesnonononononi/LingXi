@@ -186,7 +186,32 @@ public enum AgentPermissionMode {
         }
     }
 
-    /** 解析用户输入的可选总权限档位（非法或不可选档位抛出 IllegalArgumentException）。 */
+    /**
+     * 解析会话级覆写列：{@code null} 表示继承全局设置。
+     *
+     * <p><b>不能拿 {@link #parse(Object)} 代劳</b>：它对空值返回 {@link #DEFAULT}，会把「继承」
+     * 读成一个具体的审批档，全局配置（完全访问 / 代我审批）就此被静默覆盖。</p>
+     *
+     * <p>只读审阅不作为覆写值（它只随只读意图派生），出现即按继承处理。</p>
+     */
+    public static AgentPermissionMode parseOverride(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        String text = String.valueOf(raw).trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        AgentPermissionMode parsed;
+        try {
+            parsed = valueOf(text.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        return parsed.isVisibleInSessionMenu() ? parsed : null;
+    }
+
+    /** 解析用户输入的可选总权限档位（非法或不可选档位抛出 IllegalArgumentException）。 */    /** 解析用户输入的可选总权限档位（非法或不可选档位抛出 IllegalArgumentException）。 */
     public static AgentPermissionMode parseSelectableStrict(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;

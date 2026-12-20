@@ -406,7 +406,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     protected Session toModel(SessionPO po) {
         return Session.builder().id(po.getId()).name(po.getName())
                 .cwd(po.getCwd())
-                .permissionMode(AgentPermissionMode.parse(po.getPermissionMode()))
+                .permissionMode(AgentPermissionMode.parseOverride(po.getPermissionMode()))
                 .modelId(po.getModelId())
                 // name_auto 缺省 TRUE：历史行与旧代码写出的行都按「自动名」解释，与列默认值一致。
                 .nameAuto(po.getNameAuto() == null || Boolean.TRUE.equals(po.getNameAuto()))

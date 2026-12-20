@@ -657,9 +657,11 @@ public class RequestPreparer {
      * {@code executor_agent_id}；两列皆空即「无 Agent」（模型由全局设置给）。
      * 会话上的 {@code executor_agent_id} 一旦被团队接管即惰性 —— 与「指挥者优先于单 Agent」一致。</p>
      *
-     * <p><b>档位</b>：定时任务的 {@code overrides.permissionMode()} 优先（无人值守一次一算），
-     * 否则取全局设置（{@code user_configs.permissionMode}）；只读意图（PLAN / ASK）的收口在
-     * 最后一步做，不改全局配的档位。档位不是会话绑定的一维 —— 同一个全局值管全部会话。</p>
+     * <p><b>档位（任务覆写 > 会话覆写 > 全局设置）</b>：定时任务的 {@code overrides.permissionMode()}
+     * 优先（无人值守一次一算），其次会话行的 {@code permission_mode} 覆写（{@code null} 表示继承）；
+     * 两者都没有才取全局设置（{@code user_configs.permissionMode}）。只读意图（PLAN / ASK）的收口
+     * 在最后一步做，不改全局配的档位。会话覆写列必须用可空解析，不能用把空值读成默认档的
+     * {@code parse} —— 否则全局配置永远被它盖掉。</p>
      *
      * <p>不碰模型与思考强度：它们仍由 {@link #rootModel} 与全局设置决定。</p>
      *
@@ -684,7 +686,7 @@ public class RequestPreparer {
             }
         }
         AgentPermissionMode sessionPermission = session == null
-                ? null : AgentPermissionMode.parse(session.getPermissionMode());
+                ? null : AgentPermissionMode.parseOverride(session.getPermissionMode());
         AgentPermissionMode configured = overrides.permissionMode() != null
                 ? overrides.permissionMode()
                 : (sessionPermission != null ? sessionPermission : (settings == null ? null : settings.permissionMode()));
