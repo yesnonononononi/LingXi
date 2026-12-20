@@ -113,6 +113,30 @@ test('parseUserMessageParts 容忍块头尾注、缩进与冒号的写法差异'
   assert.equal(items[1]?.comment, '缩进用 tab');
 });
 
+test('parseUserMessageParts 从块头标签取区间，只带评论没有代码行也算数', () => {
+  const prompt = [
+    '- [c.ts:10-14](D:/x/c.ts:10) 当前内容：',
+    '  评论：只带评论不带原文',
+    '- [d.ts:20-18](D:/x/d.ts:20) 当前内容：',
+    '    20 | const y = 2;',
+    '  评论：标签区间倒挂就按代码行数推',
+  ].join('\n');
+  const parts = parseUserMessageParts(prompt);
+  assert.equal(parts.length, 1);
+  assert.equal(parts[0]?.kind, 'lineReview');
+  const items = (
+    parts[0] as {items: {start: number; end: number; code: string[]}[]}
+  ).items;
+  assert.equal(items.length, 2);
+
+  assert.equal(items[0]?.start, 10);
+  assert.equal(items[0]?.end, 14, '区间写在标签里，不靠代码行数推');
+  assert.deepEqual(items[0]?.code, []);
+
+  assert.equal(items[1]?.start, 20);
+  assert.equal(items[1]?.end, 20, '标签区间倒挂时回落成单行');
+});
+
 test('parseUserMessageParts 按顺序分派文本、文档标记与长文本', () => {
   // 短文本保持原样
   assert.deepEqual(

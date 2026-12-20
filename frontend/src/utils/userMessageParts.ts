@@ -47,15 +47,31 @@ const BLOCK_HEADER = /^[-*]\s*\[([^\]]+)\]\(([^()\s]+):(\d+)\)/;
 const CODE_LINE = /^\s*(\d+)\s*[|｜]\s?(.*)$/;
 /** 块内评论行：`评论：`，缩进与冒号形态不敏感。 */
 const COMMENT_LINE = /^\s*评论\s*[：:]\s?(.*)$/;
+/** 块头标签尾部的行区间：`file:3-5` 带区间、`file:7` 只单行（对齐后端 `LineReviewPrompt.span`）。 */
+const LABEL_RANGE = /:(\d+)(?:-(\d+))?\s*$/;
 
 interface RawLineReviewBlock {
   fileName: string;
   filePath: string;
   start: number;
+  end: number;
   code: string[];
   comment: string;
   /** 块结束后的下一行下标。 */
   next: number;
+}
+
+/**
+ * 结束行：优先取块头标签里写明的区间，标签没写或写得倒挂时再按代码行数推。
+ *
+ * <p>评论可以只带正文不带原文（后端 `code` 允许空列表），拿代码行数推区间在那种块里会退成单行，
+ * 而区间本来就写在标签里。</p>
+ */
+function rangeEnd(label: string, start: number, codeRowCount: number): number {
+  const matched = LABEL_RANGE.exec(label);
+  const declared = matched ? Number(matched[2] ?? matched[1]) : Number.NaN;
+  if (Number.isFinite(declared) && declared >= start) return declared;
+  return start + Math.max(codeRowCount, 1) - 1;
 }
 
 /**
@@ -96,11 +112,13 @@ function readLineReviewBlock(lines: string[], index: number): RawLineReviewBlock
     comment = textLines.join('\n').trim();
   }
 
+  const fileName = (header[1] ?? '').replace(/:\d+(?:-\d+)?$/, '') || filePath;
   if (!code.length && !comment) return undefined;
   return {
-    fileName: (header[1] ?? '').replace(/:\d+(?:-\d+)?$/, '') || filePath,
+    fileName,
     filePath,
     start,
+    end: rangeEnd(header[1] ?? '', start, code.length),
     code,
     comment,
     next: cursor
@@ -147,13 +165,12 @@ function splitLineReviewSegments(content: string): RawSegment[] {
       continue;
     }
     flushText();
-    const end = block.start + Math.max(block.code.length, 1) - 1;
     pendingItems.push({
       id: `line_review_${segments.length}_${pendingItems.length}`,
       fileName: block.fileName,
       filePath: block.filePath,
       start: block.start,
-      end,
+      end: block.end,
       code: block.code,
       comment: block.comment
     });
