@@ -36,6 +36,7 @@ import type {
   ToolCallContent,
   ToolCallLocation,
 } from './client.js';
+import { LX_VERSION } from './version.js';
 
 const MODE_LABELS: Record<string, string> = { AUTO: 'Auto', PLAN: 'Plan', ASK: 'Ask' };
 const CONFIG_MODE = 'mode';
@@ -59,29 +60,9 @@ const TOOL_STATUSES: Record<string, ToolCallStatus> = {
   completed: 'completed',
   failed: 'failed',
 };
-/** 轮次快照块类型 → ACP 分片：与历史回放里的 TextBlock / ThinkingBlock 一一对应。 */
-const BLOCK_CHUNK_KINDS: Record<string, 'agent_message_chunk' | 'agent_thought_chunk'> = {
-  TEXT: 'agent_message_chunk',
-  THINKING: 'agent_thought_chunk',
-};
-const SNAPSHOT_COMPLETED = 'COMPLETED';
 
 type PermissionRequestEvent = Extract<StreamEvent, { type: 'permission_request' }>;
 type ElicitationRequestEvent = Extract<StreamEvent, { type: 'elicitation_request' }>;
-type ExtensionEvent = Extract<StreamEvent, { type: 'lx.extension' }>;
-
-/** 轮次快照的块（与历史回放同一份 TurnViewVO 投影）：只认会出正文与思考的两种。 */
-interface TurnSnapshotBlock {
-  type?: string;
-  blockId?: string | null;
-  responseId?: string | null;
-  text?: string | null;
-}
-
-interface TurnSnapshotView {
-  status?: string;
-  blocks?: TurnSnapshotBlock[];
-}
 
 function log(message: string): void {
   process.stderr.write(`[lx-acp] ${message}\n`);
@@ -218,8 +199,6 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
   const pendingTurns = new Map<string, { resolve: (response: PromptResponse) => void; reject: (err: Error) => void }>();
   /** 会话绝对工作目录：locations / diff 里的相对路径要按它归一成绝对路径。 */
   const sessionCwd = new Map<string, string>();
-  /** 已发出的正文/思考块标识（分片与快照补发共用），同一响应不重复出字。 */
-  const emittedChunks = new Map<string, Set<string>>();
   let connectionCtx: AgentContext | undefined;
   let elicitationFormSupported = false;
 
@@ -327,50 +306,6 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
     }
   };
 
-  const channelKey = (sessionUpdate: string, messageId?: string | null): string | null =>
-    (messageId ? `${sessionUpdate}:${messageId}` : null);
-
-  const markEmitted = (sessionId: string, key: string | null): void => {
-    if (!key) return;
-    const existing = emittedChunks.get(sessionId);
-    if (existing) {
-      existing.add(key);
-      return;
-    }
-    emittedChunks.set(sessionId, new Set([key]));
-  };
-
-  /** 首次发出即占位；没有标识的块无从去重，一律放行。 */
-  const claimEmission = (sessionId: string, key: string | null): boolean => {
-    if (!key) return true;
-    if (emittedChunks.get(sessionId)?.has(key)) return false;
-    markEmitted(sessionId, key);
-    return true;
-  };
-
-  /**
-   * 轮次结束快照的正文与思考块。
-   *
-   * <p>非流式配置（设置行 {@code streamChat=false}）下后端不逐片下发正文，只在快照块里给出，
-   * 不补这一步 ACP 客户端整轮看不到助手要说的话；已随分片发过的按 responseId 去重，
-   * 流式配置下不会重复出字。</p>
-   */
-  const snapshotBlockUpdates = (sessionId: string, evt: ExtensionEvent): SessionUpdate[] => {
-    if (evt.name !== 'lx.turn_snapshot') return [];
-    const view = (evt.data as { view?: TurnSnapshotView }).view;
-    if (!view || view.status !== SNAPSHOT_COMPLETED || !Array.isArray(view.blocks)) return [];
-    const updates: SessionUpdate[] = [];
-    for (const block of view.blocks) {
-      const kind = BLOCK_CHUNK_KINDS[block.type ?? ''];
-      const text = block.text ?? '';
-      if (!kind || !text.trim()) continue;
-      const messageId = block.responseId ?? block.blockId ?? null;
-      if (!claimEmission(sessionId, channelKey(kind, messageId))) continue;
-      updates.push({ sessionUpdate: kind, messageId, content: { type: 'text', text } });
-    }
-    return updates;
-  };
-
   /** 审批卡片 → session/request_permission，客户端的选择回填后端交互决策。 */
   const handlePermissionRequest = async (sessionId: string, evt: PermissionRequestEvent): Promise<void> => {
     const interactionId = evt.interactionId ?? '';
@@ -465,12 +400,6 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
   const handleEnvelope = async (sessionId: string, envelope: StreamEnvelope): Promise<void> => {
     const evt = envelope.event;
     switch (evt.type) {
-      case 'lx.extension': {
-        for (const update of snapshotBlockUpdates(sessionId, evt)) {
-          await notifyUpdate(sessionId, update, liveMeta(envelope));
-        }
-        return;
-      }
       case 'turn_completed': {
         const pending = pendingTurns.get(sessionId);
         if (!pending) return;
@@ -492,9 +421,6 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
       default: {
         const update = sessionUpdateOf(sessionId, evt);
         if (update) {
-          if (update.sessionUpdate === 'agent_message_chunk' || update.sessionUpdate === 'agent_thought_chunk') {
-            markEmitted(sessionId, channelKey(update.sessionUpdate, update.messageId));
-          }
           await notifyUpdate(sessionId, update, liveMeta(envelope));
         }
       }
@@ -567,7 +493,11 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
     }
     pendingTurns.delete(sessionId);
     sessionCwd.delete(sessionId);
-    emittedChunks.delete(sessionId);
+  };
+
+  /** 连接关闭即释放全部会话：挂起的 SSE fetch 不摘掉会把 bridge 进程拖住不退。 */
+  const releaseAllSessions = (): void => {
+    for (const sessionId of [...subscriptions.keys()]) releaseSession(sessionId);
   };
 
   /**
@@ -627,6 +557,8 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
   return agent()
     .onConnect((connection) => {
       connectionCtx = connection.client;
+      // stdin 关掉即连接结束：客户端已走，继续挂着 SSE 订阅会让进程退不出去。
+      connection.signal.addEventListener('abort', releaseAllSessions, { once: true });
     })
     .onRequest('initialize', async ({ params }): Promise<InitializeResponse> => {
       elicitationFormSupported = Boolean(params.clientCapabilities?.elicitation?.form);
@@ -637,7 +569,7 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
           promptCapabilities: { image: true },
           sessionCapabilities: { list: {}, delete: {}, resume: {}, close: {}, title: {} },
         },
-        agentInfo: { name: 'LingXi', version: '0.1.0' },
+        agentInfo: { name: 'LingXi', version: LX_VERSION },
       };
     })
     .onRequest('session/new', async ({ params }): Promise<NewSessionResponse> => {
