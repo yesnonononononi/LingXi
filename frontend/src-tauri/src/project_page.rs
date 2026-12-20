@@ -151,7 +151,6 @@ struct AgentHudState {
     y: Option<f64>,
     phase: String,
     label: String,
-    stream_text: String,
 }
 
 impl AgentHudState {
@@ -160,7 +159,6 @@ impl AgentHudState {
             "active": self.active,
             "phase": self.phase,
             "label": self.label,
-            "streamText": self.stream_text,
             "pulse": pulse,
             "instant": instant,
         });
@@ -182,11 +180,12 @@ pub struct ProjectPageAgentHudRequest {
     pub y: Option<f64>,
     pub phase: Option<String>,
     pub label: Option<String>,
-    pub stream_text: Option<String>,
     #[serde(default)]
     pub pulse: bool,
     #[serde(default)]
     pub instant: bool,
+    #[serde(default)]
+    pub release_control: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -703,12 +702,13 @@ impl ProjectPageManager {
                 tab.agent_glow_dismissed = true;
                 if tab.agent_hud.active {
                     tab.agent_hud.active = false;
-                    tab.agent_hud.stream_text.clear();
+                    tab.agent_hud.phase.clear();
+                    tab.agent_hud.label.clear();
                     if tab.webview_created {
                         dispatch_agent_hud_async(
                             app,
                             tab.label.clone(),
-                            tab.agent_hud.to_payload(false, false),
+                            json!({ "active": false }),
                         );
                     }
                 }
@@ -731,7 +731,6 @@ impl ProjectPageManager {
                     if tab.agent_hud.active && tab.webview_created {
                         tab.agent_hud.phase = "paused".to_string();
                         tab.agent_hud.label = "已暂停 · 人工接管".to_string();
-                        tab.agent_hud.stream_text.clear();
                         Some((tab.label.clone(), tab.agent_hud.to_payload(false, false)))
                     } else {
                         None
@@ -1314,6 +1313,8 @@ impl ProjectPageManager {
                 if tab.agent_paused && tab.agent_control_depth == 0 {
                     (true, Arc::clone(&tab.resume_notify))
                 } else {
+                    tab.opened_by_agent = true;
+                    tab.agent_glow_dismissed = false;
                     tab.agent_control_depth += 1;
                     tab.agent_busy = true;
                     (false, Arc::clone(&tab.resume_notify))
@@ -1361,13 +1362,66 @@ impl ProjectPageManager {
         })
     }
 
-    /// 前端流式推送或内部动作调用：更新标签的虚拟鼠标与状态气泡（非阻塞异步下发，不拖慢主链路）。
+    /// 更新标签的虚拟鼠标与动作状态气泡，或在 `release_control=true` 时完整结束本轮操控生命周期。
     pub fn update_agent_hud(
         &self,
         app: &AppHandle,
         req: ProjectPageAgentHudRequest,
     ) -> ProjectPageIpcResult<Value> {
-        let target = { 
+        if req.release_control {
+            let (hide_labels, notifies, state_changed) = {
+                let Ok(mut guard) = self.inner.lock() else {
+                    return ProjectPageIpcResult::err("页面预览状态锁异常");
+                };
+                let filter_id = req.tab_id.trim().to_string();
+                let mut hide_labels = Vec::new();
+                let mut notifies = Vec::new();
+                let mut state_changed = false;
+                for tab in guard.tabs.iter_mut() {
+                    if !filter_id.is_empty() && tab.id != filter_id {
+                        continue;
+                    }
+                    let had_control = tab.opened_by_agent
+                        || tab.agent_glow_dismissed
+                        || tab.agent_busy
+                        || tab.agent_paused
+                        || tab.agent_control_depth > 0;
+                    if had_control {
+                        tab.opened_by_agent = false;
+                        tab.agent_glow_dismissed = false;
+                        tab.agent_busy = false;
+                        tab.agent_control_depth = 0;
+                        if tab.agent_paused {
+                            tab.agent_paused = false;
+                            notifies.push(Arc::clone(&tab.resume_notify));
+                        }
+                        state_changed = true;
+                    }
+                    if tab.agent_hud.active {
+                        tab.agent_hud.active = false;
+                        tab.agent_hud.phase.clear();
+                        tab.agent_hud.label.clear();
+                        if tab.webview_created {
+                            hide_labels.push(tab.label.clone());
+                        }
+                    }
+                }
+                (hide_labels, notifies, state_changed)
+            };
+            for notify in notifies {
+                notify.notify_waiters();
+            }
+            let applied = state_changed || !hide_labels.is_empty();
+            for label in hide_labels {
+                dispatch_agent_hud_async(app, label, json!({ "active": false }));
+            }
+            if state_changed {
+                self.publish(app);
+            }
+            return ProjectPageIpcResult::ok(json!({ "applied": applied }));
+        }
+
+        let target = {
             let Ok(mut guard) = self.inner.lock() else {
                 return ProjectPageIpcResult::err("页面预览状态锁异常");
             };
@@ -1379,10 +1433,14 @@ impl ProjectPageManager {
             let Some(tab) = guard.tabs.iter_mut().find(|t| t.id == target_id) else {
                 return ProjectPageIpcResult::ok(json!({ "applied": false }));
             };
+            if req.active == Some(false) && !tab.agent_hud.active {
+                return ProjectPageIpcResult::ok(json!({ "applied": false }));
+            }
             if let Some(active) = req.active {
                 tab.agent_hud.active = active;
                 if !active {
-                    tab.agent_hud.stream_text.clear();
+                    tab.agent_hud.phase.clear();
+                    tab.agent_hud.label.clear();
                 }
             }
             if let (Some(x), Some(y)) = (req.x, req.y) {
@@ -1397,13 +1455,15 @@ impl ProjectPageManager {
             if let Some(label) = req.label {
                 tab.agent_hud.label = label;
             }
-            if let Some(stream_text) = req.stream_text {
-                tab.agent_hud.stream_text = stream_text;
-            }
             if !tab.webview_created {
                 return ProjectPageIpcResult::ok(json!({ "applied": false }));
             }
-            (tab.label.clone(), tab.agent_hud.to_payload(req.pulse, req.instant))
+            let payload = if tab.agent_hud.active {
+                tab.agent_hud.to_payload(req.pulse, req.instant)
+            } else {
+                json!({ "active": false })
+            };
+            (tab.label.clone(), payload)
         };
         dispatch_agent_hud_async(app, target.0, target.1);
         ProjectPageIpcResult::ok(json!({ "applied": true }))
@@ -1429,9 +1489,9 @@ impl ProjectPageManager {
                 y,
                 phase: Some(phase.to_string()),
                 label: Some(label.to_string()),
-                stream_text: None,
                 pulse,
                 instant: false,
+                release_control: false,
             },
         );
     }
@@ -2081,6 +2141,12 @@ fn build_agent_hud_expr(payload: &Value) -> String {
         .unwrap_or_else(|_| "{}".to_string())
         .replace('\u{2028}', "\\u2028")
         .replace('\u{2029}', "\\u2029");
+    // 隐藏或截图切换无需重注入整份脚本，仅在页面已挂载 HUD 时轻量调用即可。
+    let is_lightweight_toggle = payload.get("active").and_then(Value::as_bool) == Some(false)
+        || payload.get("screenshotHidden").is_some();
+    if is_lightweight_toggle {
+        return format!("if(globalThis.__lx_agent_hud_api__){{globalThis.__lx_agent_hud_api__.update({serialized});}}");
+    }
     format!("({SCRIPT_AGENT_HUD})({serialized})")
 }
 

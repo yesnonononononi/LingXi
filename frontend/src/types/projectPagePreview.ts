@@ -100,9 +100,10 @@ export interface ProjectPageAgentHudRequest {
   y?: number;
   phase?: string;
   label?: string;
-  streamText?: string;
   pulse?: boolean;
   instant?: boolean;
+  /** 结束本轮浏览器操控生命周期：关闭指针、光晕、锁栏并唤醒挂起态。 */
+  releaseControl?: boolean;
 }
 export type ProjectPageIpcResult<T> = {ok: true; data: T} | {ok: false; error: string};
 

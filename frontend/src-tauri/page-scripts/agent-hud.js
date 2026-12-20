@@ -1,5 +1,5 @@
 /**
- * 内置浏览器 Agent 虚拟鼠标指针 + 紧贴指针的流式状态气泡（Closed Shadow DOM 隔离注入）。
+ * 内置浏览器 Agent 虚拟鼠标指针 + 紧贴指针的动作状态气泡（Closed Shadow DOM 隔离注入）。
  *
  * 设计约束：
  * 1. 挂在 document.documentElement 下且使用 closed ShadowRoot，完全隔绝页面样式，
@@ -8,10 +8,16 @@
  * 3. 指针移动使用 rAF + 距离自适应时长 + 轻微二次贝塞尔弧线 + easeOutCubic，
  *    中途收到新坐标时从当前插值点无缝转向，无瞬移、无抖动。
  * 4. 截图前通过 screenshotHidden: true 立即隐藏（无淡出延迟），截完立即恢复。
+ * 5. 非激活态彻底停止 rAF 与脉冲动画，淡出完成后 display: none 释放合成层，零空转开销。
  */
 (function (args) {
   const HOST_ID = '__lx_agent_hud__';
   const API_KEY = '__lx_agent_hud_api__';
+
+  const existingApi = globalThis[API_KEY];
+  if (!existingApi && (!args || args.active === false || typeof args.screenshotHidden === 'boolean')) {
+    return {ok: true};
+  }
 
   function ensureHud() {
     let api = globalThis[API_KEY];
@@ -98,9 +104,9 @@
           position: absolute;
           left: 14px;
           top: 18px;
-          max-width: 248px;
-          min-width: 96px;
-          padding: 6px 10px;
+          max-width: 220px;
+          min-width: 84px;
+          padding: 5px 10px;
           border-radius: 10px;
           background: rgba(17, 17, 20, 0.90);
           color: #f5f5f7;
@@ -142,8 +148,8 @@
           flex-shrink: 0;
           background: #ffffff;
         }
-        .dot.phase-thinking,
-        .dot.phase-busy {
+        .layer.is-active .dot.phase-thinking,
+        .layer.is-active .dot.phase-busy {
           background: #34d399;
           animation: lx-pulse 1.2s ease-in-out infinite;
         }
@@ -164,20 +170,6 @@
           overflow: hidden;
           text-overflow: ellipsis;
         }
-        .stream {
-          margin-top: 3px;
-          font-size: 11px;
-          line-height: 15px;
-          color: rgba(245, 245, 247, 0.76);
-          display: -webkit-box;
-          -webkit-line-clamp: 2;
-          -webkit-box-orient: vertical;
-          overflow: hidden;
-          word-break: break-word;
-        }
-        .stream:empty {
-          display: none;
-        }
       </style>
       <div class="layer">
         <div class="ripple"></div>
@@ -190,7 +182,6 @@
               <span class="dot"></span>
               <span class="label"></span>
             </div>
-            <div class="stream"></div>
           </div>
         </div>
       </div>
@@ -205,15 +196,16 @@
     const bubble = root.querySelector('.bubble');
     const dot = root.querySelector('.dot');
     const labelEl = root.querySelector('.label');
-    const streamEl = root.querySelector('.stream');
 
     const state = {
+      active: false,
       initialized: false,
       curX: 0,
       curY: 0,
       rafId: 0,
       anim: null,
       pressTimer: 0,
+      hideDisplayTimer: 0,
       screenshotHidden: false,
     };
 
@@ -223,8 +215,22 @@
       anchor.style.transform = 'translate3d(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px, 0)';
       const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
       const vh = window.innerHeight || document.documentElement.clientHeight || 800;
-      bubble.classList.toggle('flip-x', x > vw - 268);
-      bubble.classList.toggle('flip-y', y > vh - 92);
+      bubble.classList.toggle('flip-x', x > vw - 240);
+      bubble.classList.toggle('flip-y', y > vh - 72);
+    }
+
+    function stopMotion() {
+      if (state.rafId) {
+        window.cancelAnimationFrame(state.rafId);
+        state.rafId = 0;
+      }
+      state.anim = null;
+      if (state.pressTimer) {
+        window.clearTimeout(state.pressTimer);
+        state.pressTimer = 0;
+      }
+      cursorSvg.classList.remove('is-pressing');
+      ripple.classList.remove('is-firing');
     }
 
     function stepAnimation(now) {
@@ -317,17 +323,18 @@
       }, 130);
     }
 
-    function clampTailText(text, maxLen) {
-      const normalized = String(text || '').replace(/\s+/g, ' ').trim();
-      if (!normalized) return '';
-      if (normalized.length <= maxLen) return normalized;
-      return '…' + normalized.slice(normalized.length - maxLen);
+    function syncHostDisplay() {
+      host.style.display = state.screenshotHidden || !state.active ? 'none' : '';
     }
 
     api = {
       setScreenshotHidden(hidden) {
         state.screenshotHidden = Boolean(hidden);
-        host.style.display = state.screenshotHidden ? 'none' : '';
+        if (state.hideDisplayTimer) {
+          window.clearTimeout(state.hideDisplayTimer);
+          state.hideDisplayTimer = 0;
+        }
+        syncHostDisplay();
       },
       update(patch) {
         if (!patch || typeof patch !== 'object') return;
@@ -336,8 +343,29 @@
           if (patch.screenshotHidden) return;
         }
         if (typeof patch.active === 'boolean') {
-          layer.classList.toggle('is-active', patch.active);
-          if (!patch.active) return;
+          state.active = patch.active;
+          if (!patch.active) {
+            stopMotion();
+            layer.classList.remove('is-active');
+            dot.className = 'dot';
+            labelEl.textContent = '';
+            bubble.classList.add('is-empty');
+            if (state.hideDisplayTimer) window.clearTimeout(state.hideDisplayTimer);
+            state.hideDisplayTimer = window.setTimeout(() => {
+              state.hideDisplayTimer = 0;
+              if (!state.active) host.style.display = 'none';
+            }, 200);
+            return;
+          }
+          if (state.hideDisplayTimer) {
+            window.clearTimeout(state.hideDisplayTimer);
+            state.hideDisplayTimer = 0;
+          }
+          if (!state.screenshotHidden && host.style.display === 'none') {
+            host.style.display = '';
+            void layer.offsetWidth;
+          }
+          layer.classList.add('is-active');
         }
         const hasX = typeof patch.x === 'number' && Number.isFinite(patch.x);
         const hasY = typeof patch.y === 'number' && Number.isFinite(patch.y);
@@ -357,11 +385,7 @@
         if (typeof patch.label === 'string') {
           labelEl.textContent = patch.label.trim().slice(0, 48);
         }
-        if (typeof patch.streamText === 'string') {
-          streamEl.textContent = clampTailText(patch.streamText, 64);
-        }
-        const hasContent = Boolean(labelEl.textContent || streamEl.textContent);
-        bubble.classList.toggle('is-empty', !hasContent);
+        bubble.classList.toggle('is-empty', !labelEl.textContent);
       },
     };
 

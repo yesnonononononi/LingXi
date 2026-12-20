@@ -1,16 +1,18 @@
 /**
- * 将聊天 SSE 流中的思考增量与工具调用状态（150ms 节流）同步到内置浏览器虚拟鼠标 HUD。
+ * 内置浏览器 Agent 虚拟鼠标 HUD 与操控态生命周期桥接。
  *
- * <p>这里只推阶段标签与流式文案，不传 x/y 坐标，保留 Rust `browser_mcp` 驱动的精确指针位置。</p>
+ * <p>状态机严格门控：仅在 Agent 调用内置 {@code lingxi-browser} MCP 浏览器操作工具时进入操控态，
+ * 其余对话思考、外置 MCP 或普通工具调用保持 {@code idle} 零 IPC 空转。</p>
  *
- * <p>HUD 只对展开着的网页标签有意义，推送与否由 {@link BrowserAgentHudBridge.setTargetAvailable} 统一开关。</p>
+ * <p>只同步简洁动作阶段（调用工具名 / 思考中 / 等待确认），不推送流式思考正文，也不传 x/y 坐标，
+ * 指针坐标由 Rust {@code browser_mcp} 精确驱动；执行结束或切离浏览器工具时立即释放操控态与指针。</p>
  */
 import type {AgentEvent} from '../../types/Event';
 import type {ProjectPageAgentHudRequest} from '../../types/projectPagePreview';
 
-const THROTTLE_MS = 150;
-const HIDE_DELAY_MS = 700;
-const MAX_BUFFER_CHARS = 160;
+type BrowserHudState = 'idle' | 'browser_busy' | 'browser_thinking' | 'browser_paused';
+
+const BUILTIN_BROWSER_SERVER_NAMES = new Set(['lingxi-browser', 'lingxi_browser']);
 
 const BROWSER_TOOL_LABELS: Record<string, string> = {
   browser_navigate: '打开页面',
@@ -30,19 +32,27 @@ const BROWSER_TOOL_LABELS: Record<string, string> = {
   browser_batch: '批量操作页面',
 };
 
-function formatToolLabel(rawName: string | undefined): string {
+function extractBuiltInBrowserToolShortName(rawName: string | undefined): string | null {
   const name = String(rawName || '').trim();
-  if (!name) return '调用工具';
-  const shortName = name.includes('__') ? name.split('__').pop() || name : name;
-  if (BROWSER_TOOL_LABELS[shortName]) {
-    return BROWSER_TOOL_LABELS[shortName];
+  if (!name) return null;
+  if (!name.includes('__')) {
+    return BROWSER_TOOL_LABELS[name] ? name : null;
   }
-  return `调用 · ${shortName.slice(0, 24)}`;
+  const parts = name.split('__').filter(Boolean);
+  if (parts.length < 2) return null;
+  const shortName = parts[parts.length - 1];
+  const serverName = parts[parts.length - 2].toLowerCase();
+  if (!BUILTIN_BROWSER_SERVER_NAMES.has(serverName)) return null;
+  return BROWSER_TOOL_LABELS[shortName] ? shortName : null;
 }
 
-function appendRollingTail(current: string, delta: string): string {
-  const next = current + delta;
-  return next.length > MAX_BUFFER_CHARS ? next.slice(next.length - MAX_BUFFER_CHARS) : next;
+export function isBuiltInBrowserTool(rawName: string | undefined): boolean {
+  return extractBuiltInBrowserToolShortName(rawName) !== null;
+}
+
+function formatBrowserToolLabel(rawName: string | undefined): string {
+  const shortName = extractBuiltInBrowserToolShortName(rawName);
+  return shortName ? BROWSER_TOOL_LABELS[shortName] : '操作页面';
 }
 
 export interface BrowserAgentHudBridge {
@@ -50,19 +60,16 @@ export interface BrowserAgentHudBridge {
   /**
    * 声明当前是否存在可承载 HUD 的网页标签（预览面板展开且有页面标签）。
    *
-   * <p>目标不存在时主进程没有标签可落，每次 invoke 只会换回 {@code applied:false}，整条链路必须静默。
-   * 置位与清除都由调用方按预览状态驱动；清除瞬间补发一次隐藏，避免再展开时看到过期的气泡文案。</p>
+   * <p>目标不可用时整条链路静默；若此前处于操控态，目标消失瞬间补发一次释放。</p>
    */
   setTargetAvailable: (available: boolean) => void;
   dispose: () => void;
 }
 
 export function createBrowserAgentHudBridge(): BrowserAgentHudBridge {
-  let thinkingBuf = '';
-  let lastSentAt = 0;
-  let throttleTimer: number | null = null;
-  let hideTimer: number | null = null;
-  let pendingPatch: ProjectPageAgentHudRequest | null = null;
+  let state: BrowserHudState = 'idle';
+  let lastPhase = '';
+  let lastLabel = '';
   let targetAvailable = false;
 
   const getUpdater = () =>
@@ -70,127 +77,73 @@ export function createBrowserAgentHudBridge(): BrowserAgentHudBridge {
 
   const canPush = () => targetAvailable && getUpdater() !== undefined;
 
-  const clearHideTimer = () => {
-    if (hideTimer !== null) {
-      window.clearTimeout(hideTimer);
-      hideTimer = null;
-    }
-  };
-
-  const clearThrottleTimer = () => {
-    if (throttleTimer !== null) {
-      window.clearTimeout(throttleTimer);
-      throttleTimer = null;
-    }
-  };
-
-  const sendNow = (patch: ProjectPageAgentHudRequest) => {
-    const updateAgentHud = getUpdater();
-    if (!targetAvailable || !updateAgentHud) return;
-    lastSentAt = Date.now();
-    void updateAgentHud(patch).catch(() => undefined);
-  };
-
-  /** 目标消失时补一次隐藏：关上气泡并清掉主进程手上的流式文案。 */
-  const hideNow = () => {
+  const pushActive = (nextState: Exclude<BrowserHudState, 'idle'>, phase: string, label: string) => {
+    const unchanged = state === nextState && lastPhase === phase && lastLabel === label;
+    state = nextState;
+    lastPhase = phase;
+    lastLabel = label;
+    if (unchanged || !canPush()) return;
     const updateAgentHud = getUpdater();
     if (!updateAgentHud) return;
-    lastSentAt = Date.now();
-    void updateAgentHud({active: false, streamText: ''}).catch(() => undefined);
+    void updateAgentHud({active: true, phase, label}).catch(() => undefined);
+  };
+
+  /** 结束操控生命周期：关闭指针、解除光晕/锁栏并停止后续派发。 */
+  const releaseControl = () => {
+    if (state === 'idle') return;
+    state = 'idle';
+    lastPhase = '';
+    lastLabel = '';
+    const updateAgentHud = getUpdater();
+    if (!updateAgentHud) return;
+    void updateAgentHud({active: false, releaseControl: true}).catch(() => undefined);
   };
 
   const setTargetAvailable = (available: boolean) => {
     const next = available === true;
     if (next === targetAvailable) return;
     targetAvailable = next;
-    if (next) return;
-    clearThrottleTimer();
-    clearHideTimer();
-    pendingPatch = null;
-    thinkingBuf = '';
-    hideNow();
-  };
-
-  const pushThrottled = (patch: ProjectPageAgentHudRequest) => {
-    if (!canPush()) return;
-    clearHideTimer();
-    const now = Date.now();
-    const elapsed = now - lastSentAt;
-    if (elapsed >= THROTTLE_MS && throttleTimer === null) {
-      pendingPatch = null;
-      sendNow(patch);
-      return;
+    if (!next) {
+      releaseControl();
     }
-    pendingPatch = patch;
-    if (throttleTimer === null) {
-      throttleTimer = window.setTimeout(() => {
-        throttleTimer = null;
-        if (pendingPatch) {
-          const toSend = pendingPatch;
-          pendingPatch = null;
-          sendNow(toSend);
-        }
-      }, Math.max(0, THROTTLE_MS - elapsed));
-    }
-  };
-
-  const pushImmediate = (patch: ProjectPageAgentHudRequest) => {
-    if (!canPush()) return;
-    clearHideTimer();
-    clearThrottleTimer();
-    pendingPatch = null;
-    sendNow(patch);
-  };
-
-  const scheduleHide = () => {
-    if (!canPush()) return;
-    clearThrottleTimer();
-    pendingPatch = null;
-    clearHideTimer();
-    hideTimer = window.setTimeout(() => {
-      hideTimer = null;
-      thinkingBuf = '';
-      sendNow({active: false, streamText: ''});
-    }, HIDE_DELAY_MS);
   };
 
   const onEvent = (event: AgentEvent) => {
-    if (!canPush()) return;
     switch (event.type) {
-      case 'EXECUTION_STARTED':
-      case 'EXECUTION_RESUME':
-        thinkingBuf = '';
-        pushImmediate({active: true, phase: 'thinking', label: '思考中', streamText: ''});
-        break;
-
-      case 'PARTIAL_THINKING': {
-        const chunk = typeof event.content === 'string' ? event.content : '';
-        if (!chunk) return;
-        thinkingBuf = appendRollingTail(thinkingBuf, chunk);
-        pushThrottled({active: true, phase: 'thinking', label: '思考中', streamText: thinkingBuf});
-        break;
-      }
-
       case 'TOOL_CALL_PREPARE':
       case 'TOOL_CALL': {
-        const label = formatToolLabel(event.toolName);
-        pushImmediate({active: true, phase: 'busy', label, streamText: ''});
+        if (isBuiltInBrowserTool(event.toolName)) {
+          pushActive('browser_busy', 'busy', formatBrowserToolLabel(event.toolName));
+        } else {
+          // Agent 切去调用非浏览器工具，立即退出浏览器操控态。
+          releaseControl();
+        }
         break;
       }
 
       case 'TOOL_COMPLETED':
-        thinkingBuf = '';
-        pushThrottled({active: true, phase: 'thinking', label: '分析结果', streamText: ''});
+        if (state === 'browser_busy') {
+          pushActive('browser_thinking', 'thinking', '思考中');
+        }
         break;
 
       case 'EXECUTION_SUSPENDED':
-        pushImmediate({active: true, phase: 'paused', label: '等待确认', streamText: ''});
+        if (state !== 'idle') {
+          pushActive('browser_paused', 'paused', '等待确认');
+        }
         break;
 
+      case 'EXECUTION_RESUME':
+        if (state === 'browser_paused') {
+          pushActive('browser_thinking', 'thinking', '思考中');
+        }
+        break;
+
+      case 'EXECUTION_STARTED':
       case 'EXECUTION_COMPLETED':
       case 'EXECUTION_FAILED':
       case 'EXECUTION_CANCELLED':
-        scheduleHide();
+        releaseControl();
         break;
 
       default:
@@ -199,10 +152,7 @@ export function createBrowserAgentHudBridge(): BrowserAgentHudBridge {
   };
 
   const dispose = () => {
-    clearThrottleTimer();
-    clearHideTimer();
-    pendingPatch = null;
-    thinkingBuf = '';
+    releaseControl();
   };
 
   return {onEvent, setTargetAvailable, dispose};

@@ -142,6 +142,8 @@ export const messages: MessageSchema = {
       revealLocalFile: '在文件管理器中打开',
       previewAttachment: '预览',
       openSideChat: '侧栏对话',
+      reloadPage: '重载页面',
+      openSettings: '设置',
       askAi: '询问',
     },
     format: {
@@ -2521,6 +2523,8 @@ export const messages: MessageSchema = {
       revealLocalFile: 'Show in File Explorer',
       previewAttachment: 'Preview',
       openSideChat: 'Side chat',
+      reloadPage: 'Reload page',
+      openSettings: 'Settings',
       askAi: 'Ask',
     },
     format: {

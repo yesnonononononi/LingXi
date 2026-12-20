@@ -37,7 +37,7 @@ export type AttachmentMenuCommand = 'previewAttachment' | 'revealLocalFile';
  */
 export type SelectionMenuCommand = 'askAi';
 
-export type PageMenuCommand = 'openSideChat';
+export type PageMenuCommand = 'openSideChat' | 'reloadPage' | 'openSettings';
 
 /** 同一个浮层承载的全部命令。 */
 export type ContextMenuCommand = TextEditCommand | ImageMenuCommand | LocalFileMenuCommand | AttachmentMenuCommand | SelectionMenuCommand | PageMenuCommand;

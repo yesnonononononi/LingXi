@@ -709,6 +709,8 @@ import {isOk} from '../../utils/api';
 import {LogAPI} from '../../services/log';
 import {useFilePreview} from '../../composables/useFilePreview';
 import {registerPageMenu} from '../../composables/useContextMenu';
+import type {PageMenuCommand} from '../../utils/contextMenu';
+import {reloadPage} from '../../utils/platform';
 import {configureAskAiContext} from '../../composables/useAskAi';
 import {useProjectPagePreview} from '../../composables/useProjectPagePreview';
 import {useUnifiedPreviewTabs} from '../../composables/useUnifiedPreviewTabs';
@@ -851,14 +853,23 @@ const releaseAskAiContext = configureAskAiContext(() => ({
   sessionTitle: currentActiveSession.value?.title ?? '',
 }));
 
-/** 右键那一刻算页内命令：没有当前会话就不出这一项，菜单里不留灰项。 */
-const pageMenuItems = (): readonly {command: 'openSideChat'}[] => (
-  currentActiveSession.value?.id == null ? [] : [{command: 'openSideChat'}]
-);
+/** 右键那一刻算页内命令：有当前会话时含侧栏对话，常驻重载页面与设置，菜单里不留灰项。 */
+const pageMenuItems = (): readonly {command: PageMenuCommand}[] => {
+  const items: {command: PageMenuCommand}[] = [];
+  if (currentActiveSession.value?.id != null) {
+    items.push({command: 'openSideChat'});
+  }
+  items.push({command: 'reloadPage'}, {command: 'openSettings'});
+  return items;
+};
 
 const unregisterPageMenu = registerPageMenu({
   items: pageMenuItems,
-  actions: {openSideChat: handleToggleSideChatFromInput},
+  actions: {
+    openSideChat: handleToggleSideChatFromInput,
+    reloadPage: () => { void reloadPage(); },
+    openSettings: () => handleOpenSettings(),
+  },
 });
 onBeforeUnmount(() => {
   unregisterPageMenu();

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {AgentEvent} from '../src/types/Event';
 import type {ProjectPageAgentHudRequest} from '../src/types/projectPagePreview';
-import {createBrowserAgentHudBridge} from '../src/views/chat/browserAgentHud';
+import {createBrowserAgentHudBridge, isBuiltInBrowserTool} from '../src/views/chat/browserAgentHud';
 
 function makeEvent<T extends AgentEvent['type']>(
   type: T,
@@ -16,30 +16,16 @@ function makeEvent<T extends AgentEvent['type']>(
   } as AgentEvent;
 }
 
-interface FakeClock {
+interface FakeEnv {
   calls: ProjectPageAgentHudRequest[];
-  advance: (ms: number) => void;
   restore: () => void;
 }
 
-function installFakeEnv(): FakeClock {
-  let now = 1_700_000_000_000;
-  let nextTimerId = 1;
-  const timers = new Map<number, {due: number; fn: () => void}>();
+function installFakeEnv(): FakeEnv {
   const calls: ProjectPageAgentHudRequest[] = [];
-  const origDateNow = Date.now;
   const origWindow = (globalThis as Record<string, unknown>).window;
 
-  Date.now = () => now;
   (globalThis as Record<string, unknown>).window = {
-    setTimeout: (fn: () => void, delay = 0) => {
-      const id = nextTimerId++;
-      timers.set(id, {due: now + Math.max(0, delay), fn});
-      return id;
-    },
-    clearTimeout: (id: number) => {
-      timers.delete(id);
-    },
     electronAPI: {
       projectPage: {
         updateAgentHud: async (req: ProjectPageAgentHudRequest) => {
@@ -52,27 +38,7 @@ function installFakeEnv(): FakeClock {
 
   return {
     calls,
-    advance(ms: number) {
-      const target = now + ms;
-      while (true) {
-        let earliestId: number | null = null;
-        let earliestDue = Infinity;
-        for (const [id, entry] of timers) {
-          if (entry.due <= target && entry.due < earliestDue) {
-            earliestDue = entry.due;
-            earliestId = id;
-          }
-        }
-        if (earliestId === null) break;
-        const entry = timers.get(earliestId);
-        timers.delete(earliestId);
-        now = earliestDue;
-        entry?.fn();
-      }
-      now = target;
-    },
     restore() {
-      Date.now = origDateNow;
       if (origWindow === undefined) {
         delete (globalThis as Record<string, unknown>).window;
       } else {
@@ -82,62 +48,77 @@ function installFakeEnv(): FakeClock {
   };
 }
 
-test('createBrowserAgentHudBridge 以 150ms 尾沿节流合并高频思考增量并保留尾部缓冲', () => {
+test('isBuiltInBrowserTool 仅匹配内置 lingxi-browser 的浏览器操作工具', () => {
+  assert.equal(isBuiltInBrowserTool('browser_click'), true);
+  assert.equal(isBuiltInBrowserTool('lingxi-browser__browser_fill'), true);
+  assert.equal(isBuiltInBrowserTool('mcp__lingxi-browser__browser_navigate'), true);
+  assert.equal(isBuiltInBrowserTool('playwright__browser_click'), false);
+  assert.equal(isBuiltInBrowserTool('search_files'), false);
+  assert.equal(isBuiltInBrowserTool('design_capture'), false);
+  assert.equal(isBuiltInBrowserTool(''), false);
+});
+
+test('idle 态对普通对话、思考增量、非浏览器与外置 MCP 工具完全静默', () => {
   const env = installFakeEnv();
   try {
     const hud = createBrowserAgentHudBridge();
     hud.setTargetAvailable(true);
 
-    hud.onEvent(makeEvent('PARTIAL_THINKING', {content: '第一步'}));
-    hud.onEvent(makeEvent('PARTIAL_THINKING', {content: '检查页面'}));
-    hud.onEvent(makeEvent('PARTIAL_THINKING', {content: '并定位按钮'}));
+    hud.onEvent(makeEvent('EXECUTION_STARTED'));
+    hud.onEvent(makeEvent('PARTIAL_THINKING', {content: '思考中...'}));
+    hud.onEvent(makeEvent('TOOL_CALL_PREPARE', {requestId: 'r1', toolName: 'search_files'}));
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r1', toolName: 'search_files'}));
+    hud.onEvent(makeEvent('TOOL_COMPLETED', {requestId: 'r1'}));
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r2', toolName: 'playwright__browser_click'}));
+    hud.onEvent(makeEvent('EXECUTION_SUSPENDED'));
+    hud.onEvent(makeEvent('EXECUTION_COMPLETED'));
+
+    assert.equal(env.calls.length, 0);
+
+    hud.setTargetAvailable(false);
+    hud.dispose();
+    assert.equal(env.calls.length, 0);
+  } finally {
+    env.restore();
+  }
+});
+
+test('调用内置浏览器工具才进入操控态，同工具 PREPARE/CALL 去重且不覆盖坐标', () => {
+  const env = installFakeEnv();
+  try {
+    const hud = createBrowserAgentHudBridge();
+    hud.setTargetAvailable(true);
+
+    hud.onEvent(makeEvent('TOOL_CALL_PREPARE', {requestId: 'r1', toolName: 'lingxi-browser__browser_fill'}));
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r1', toolName: 'lingxi-browser__browser_fill'}));
 
     assert.equal(env.calls.length, 1);
     assert.deepEqual(env.calls[0], {
       active: true,
-      phase: 'thinking',
-      label: '思考中',
-      streamText: '第一步',
+      phase: 'busy',
+      label: '填入内容',
     });
+    assert.equal('x' in env.calls[0], false);
+    assert.equal('y' in env.calls[0], false);
 
-    env.advance(150);
+    // 完成后切入思考中，且不再为 PARTIAL_THINKING 推送高频正文
+    hud.onEvent(makeEvent('TOOL_COMPLETED', {requestId: 'r1'}));
+    hud.onEvent(makeEvent('PARTIAL_THINKING', {content: '第一步'}));
+    hud.onEvent(makeEvent('PARTIAL_THINKING', {content: '第二步'}));
+
     assert.equal(env.calls.length, 2);
     assert.deepEqual(env.calls[1], {
       active: true,
       phase: 'thinking',
       label: '思考中',
-      streamText: '第一步检查页面并定位按钮',
     });
 
-    hud.dispose();
-  } finally {
-    env.restore();
-  }
-});
+    // 挂起与恢复仅在活跃态流转
+    hud.onEvent(makeEvent('EXECUTION_SUSPENDED'));
+    assert.deepEqual(env.calls[2], {active: true, phase: 'paused', label: '等待确认'});
 
-test('createBrowserAgentHudBridge 识别内置浏览器工具与带 MCP 前缀工具名，且不覆盖坐标', () => {
-  const env = installFakeEnv();
-  try {
-    const hud = createBrowserAgentHudBridge();
-    hud.setTargetAvailable(true);
-
-    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r1', toolName: 'lingxi-browser__browser_fill'}));
-    assert.deepEqual(env.calls.at(-1), {
-      active: true,
-      phase: 'busy',
-      label: '填入内容',
-      streamText: '',
-    });
-    assert.equal('x' in (env.calls.at(-1) ?? {}), false);
-    assert.equal('y' in (env.calls.at(-1) ?? {}), false);
-
-    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r2', toolName: 'search_files'}));
-    assert.deepEqual(env.calls.at(-1), {
-      active: true,
-      phase: 'busy',
-      label: '调用 · search_files',
-      streamText: '',
-    });
+    hud.onEvent(makeEvent('EXECUTION_RESUME'));
+    assert.deepEqual(env.calls[3], {active: true, phase: 'thinking', label: '思考中'});
 
     hud.dispose();
   } finally {
@@ -145,72 +126,61 @@ test('createBrowserAgentHudBridge 识别内置浏览器工具与带 MCP 前缀�
   }
 });
 
-test('createBrowserAgentHudBridge 终态延迟 700ms 隐藏，新轮次启动则取消隐藏', () => {
+test('切离浏览器工具或执行结束时立即释放操控态与指针，且不重复派发', () => {
   const env = installFakeEnv();
   try {
     const hud = createBrowserAgentHudBridge();
     hud.setTargetAvailable(true);
 
-    hud.onEvent(makeEvent('EXECUTION_STARTED'));
-    hud.onEvent(makeEvent('EXECUTION_COMPLETED'));
-    env.advance(400);
-    assert.equal(env.calls.some(c => c.active === false), false);
-
-    hud.onEvent(makeEvent('EXECUTION_STARTED'));
-    env.advance(500);
-    assert.equal(env.calls.some(c => c.active === false), false);
-
-    hud.onEvent(makeEvent('EXECUTION_COMPLETED'));
-    env.advance(700);
-    assert.deepEqual(env.calls.at(-1), {active: false, streamText: ''});
-
-    hud.dispose();
-  } finally {
-    env.restore();
-  }
-});
-
-test('createBrowserAgentHudBridge dispose 后取消待发节流与隐藏定时器', () => {
-  const env = installFakeEnv();
-  try {
-    const hud = createBrowserAgentHudBridge();
-    hud.setTargetAvailable(true);
-
-    hud.onEvent(makeEvent('PARTIAL_THINKING', {content: 'A'}));
-    hud.onEvent(makeEvent('PARTIAL_THINKING', {content: 'B'}));
-    hud.onEvent(makeEvent('EXECUTION_COMPLETED'));
-    hud.dispose();
-
-    const countBefore = env.calls.length;
-    env.advance(1000);
-    assert.equal(env.calls.length, countBefore);
-  } finally {
-    env.restore();
-  }
-});
-
-test('createBrowserAgentHudBridge 无网页标签目标时不推送，目标消失补发一次隐藏', () => {
-  const env = installFakeEnv();
-  try {
-    const hud = createBrowserAgentHudBridge();
-
-    hud.onEvent(makeEvent('PARTIAL_THINKING', {content: '不该发出'}));
-    hud.onEvent(makeEvent('EXECUTION_COMPLETED'));
-    env.advance(1000);
-    assert.equal(env.calls.length, 0);
-
-    hud.setTargetAvailable(true);
-    hud.onEvent(makeEvent('PARTIAL_THINKING', {content: '发出'}));
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r1', toolName: 'browser_click'}));
     assert.equal(env.calls.length, 1);
 
-    hud.setTargetAvailable(false);
-    assert.deepEqual(env.calls.at(-1), {active: false, streamText: ''});
+    // 切到非浏览器工具 -> 立刻释放操控态
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r2', toolName: 'search_files'}));
+    assert.deepEqual(env.calls[1], {active: false, releaseControl: true});
+
+    // 已回 idle，后续终态不再重复派发
+    hud.onEvent(makeEvent('EXECUTION_COMPLETED'));
     assert.equal(env.calls.length, 2);
 
-    // 目标消失后即便再收到事件也不推，避免面板收起后继续空转 IPC。
-    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r9', toolName: 'browser_click'}));
-    env.advance(1000);
+    // 再次进入操控态，终态直接释放
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r3', toolName: 'browser_navigate'}));
+    hud.onEvent(makeEvent('EXECUTION_COMPLETED'));
+    assert.deepEqual(env.calls.at(-1), {active: false, releaseControl: true});
+    assert.equal(env.calls.length, 4);
+
+    hud.dispose();
+    assert.equal(env.calls.length, 4);
+  } finally {
+    env.restore();
+  }
+});
+
+test('无网页标签目标时不推送激活，但仍记录操控态并在终态或面板关闭时释放', () => {
+  const env = installFakeEnv();
+  try {
+    const hud = createBrowserAgentHudBridge();
+
+    // 面板尚未展开时调用内置浏览器工具：不推空转 IPC，但记录进入操控态（Rust 侧会拉起面板）
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r1', toolName: 'browser_navigate'}));
+    assert.equal(env.calls.length, 0);
+
+    // 面板随后展开并执行结束 -> 仍能补发一次释放，确保 Rust 操控态与指针被关掉
+    hud.setTargetAvailable(true);
+    hud.onEvent(makeEvent('EXECUTION_COMPLETED'));
+    assert.deepEqual(env.calls[0], {active: false, releaseControl: true});
+    assert.equal(env.calls.length, 1);
+
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r2', toolName: 'browser_click'}));
     assert.equal(env.calls.length, 2);
+
+    hud.setTargetAvailable(false);
+    assert.deepEqual(env.calls[2], {active: false, releaseControl: true});
+    assert.equal(env.calls.length, 3);
+
+    // 面板关闭后再收到浏览器工具事件不推激活 IPC
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r3', toolName: 'browser_scroll'}));
+    assert.equal(env.calls.length, 3);
 
     hud.dispose();
   } finally {
