@@ -24,6 +24,7 @@ import {useWorkspaceExpansion} from '../../composables/sidebar/useWorkspaceExpan
 import {useSidebarActions} from '../../composables/sidebar/useSidebarActions';
 import {useSessionBatchSelection} from '../../composables/sidebar/useSessionBatchSelection';
 import {useConfirm} from '../../composables/useConfirm';
+import {useSidebarSlide} from '../../composables/sidebar/useSidebarSlide';
 import LxInput from '../common/LxInput.vue';
 
 
@@ -56,6 +57,8 @@ const emit = defineEmits<{
   (e: 'toggleTheme'): void;
   /** 打开定时任务管理面板（全局管理面，不依赖当前会话）。 */
   (e: 'openScheduledTasks'): void;
+  /** 侧栏宽度过渡起止：true 进入过渡，false 落定（aside 的 width transitionend 或兜底定时器）。 */
+  (e: 'slideChange', sliding: boolean): void;
 }>();
 
 /**
@@ -371,6 +374,17 @@ const footerSlotProps = computed<SidebarFooterSlotProps>(() => ({
  * 收起后整列宽度为 0，菜单没地方放，位置也不该跟着侧栏宽度跑，所以整套入口归顶栏管。
  */
 
+const asideRef = ref<HTMLElement | null>(null);
+const {settle: settleSidebarSlide} = useSidebarSlide(
+  () => props.isCollapsed,
+  sliding => emit('slideChange', sliding),
+);
+
+/** 只认 aside 自己的 width 过渡落定：按钮配色、表面层背景等过渡事件同样会冒泡到根节点。 */
+const handleSlideEnd = (event: TransitionEvent): void => {
+  if (event.target === asideRef.value && event.propertyName === 'width') settleSidebarSlide();
+};
+
 onMounted(() => {
   installClickOutside();
 });
@@ -383,6 +397,7 @@ onBeforeUnmount(() => {
 
 <template>
   <aside
+    ref="asideRef"
     data-slot="sidebar"
     :class="[
       // 侧栏是整列独立面板，但**表面**让开条带：底色与虚化都在下面的表面层上，从条带下沿起铺。
@@ -395,6 +410,7 @@ onBeforeUnmount(() => {
       'h-full text-lx-primary-soft',
       isCollapsed ? 'w-0' : 'w-64'
     ]"
+    @transitionend="handleSlideEnd"
   >
     <!-- 表面层：铺在整列背后，顶端从条带下沿开始（.lx-titlebar-offset-top）。
          虚化必须挂在这一层，不能挂 aside —— backdrop-filter 会给 fixed 后代造包含块，

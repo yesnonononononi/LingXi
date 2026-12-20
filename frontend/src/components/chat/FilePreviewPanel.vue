@@ -72,6 +72,13 @@ const props = withDefaults(defineProps<{
   /** 按需为设计画布创建持久化会话。 */
   ensureSession?: (titleSeed?: string) => Promise<string | null | undefined>;
   visible?: boolean;
+  /**
+   * 宿主行宽正在过渡（侧栏开合带动的整行宽度变化）。
+   *
+   * <p>过渡期间本面板宽度由宿主行宽逐帧给出：面板不能再叠一层 240ms 追赶过渡（会拖出
+   * 第二段位移），最大化面板里的原生网页视图也必须停更、落定后再对位。</p>
+   */
+  layoutSliding?: boolean;
   /** 首次打开时是否默认完全展开（最大化）。 */
   defaultMaximized?: boolean;
   /** 右侧工作区目录树是否展开（状态由宿主持有，面板只渲染）。 */
@@ -87,6 +94,7 @@ const props = withDefaults(defineProps<{
   sessionId: undefined,
   ensureSession: undefined,
   visible: true,
+  layoutSliding: false,
   defaultMaximized: false,
   treeVisible: false,
   sessionOptions: () => [],
@@ -343,6 +351,17 @@ const canvasLock = ref(0);
 let slideTimer = 0;
 let hostObserver: ResizeObserver | undefined;
 let coveringChat = false;
+
+/**
+ * 原生网页视图的停更信号：面板自身滑动/拖拽，或侧栏宽度过渡带动本面板改宽。
+ *
+ * <p>侧栏过渡期间最大化面板的宽度由宿主行宽逐帧给出，浮在 DOM 之上、按窗口坐标定位的
+ * 原生子 WebView2 追不上这段位移；非最大化时行宽被对话列吸收、本面板几何不动（停更只会
+ * 白闪），非页面模式也没有原生视图可停。</p>
+ */
+const nativePageSliding = computed<boolean>(
+  () => isSliding.value || resizing.value || (Boolean(props.layoutSliding) && maximized.value && isPageMode.value),
+);
 
 /**
  * 是否正在最大化遮盖（或进出最大化过渡）左侧对话列。
@@ -1019,7 +1038,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
   <aside
     ref="shellRef"
     class="file-preview-panel"
-    :class="{ 'is-dark': isDark, 'is-maximized': maximized, 'is-resizing': resizing, 'is-closed': !slidOpen }"
+    :class="{ 'is-dark': isDark, 'is-maximized': maximized, 'is-resizing': resizing, 'is-closed': !slidOpen, 'is-following-host': layoutSliding }"
     :style="shellStyle"
     :aria-label="panelTitle"
     :aria-hidden="!slidOpen"
@@ -1361,7 +1380,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
     <ProjectPagePreview
       v-show="isPageMode"
       :active="isPageMode && !resizing"
-      :sliding="isSliding || resizing"
+      :sliding="nativePageSliding"
       :hideTabBar="true"
       :fileTabs="tabs"
       :planTabs="planTabs ?? []"
@@ -1479,6 +1498,8 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
   position: relative; flex: none; height: 100%; width: 0; min-width: 0; overflow: hidden; color: var(--file-ink-hover); background: var(--file-bg); border-left: 1px solid var(--file-line); transition: width 240ms cubic-bezier(0.16, 1, 0.3, 1); }
 /* 拖动调宽是实时输入，不能有过渡；滑动结束后面板也可能立刻再拖，所以过渡只在非拖动态生效。 */
 .file-preview-panel.is-resizing { transition: none; }
+/* 侧栏开合时行宽逐帧变化：面板宽度直接跟宿主走，不再叠第二层 240ms 追赶过渡。 */
+.file-preview-panel.is-following-host { transition: none; }
 /* 收起时总宽度为 0：边框宽度也得归零，否则左侧会留一条 1px 的布局占位。 */
 .file-preview-panel.is-closed { border-left-width: 0; }
 /* 画布固定宽度：内容的排版宽度与"外壳当前宽度"解耦，宽度动画只推进裁切窗口。 */

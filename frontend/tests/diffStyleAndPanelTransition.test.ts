@@ -67,8 +67,13 @@ test('右上角控制栏与预览面板过渡动画契约', () => {
   assert.match(panelSrc, /<div class="panel-canvas">/, '内容必须落在固定宽度画布里');
   assert.doesNotMatch(panelSrc, /position: absolute; inset: 0; z-index: 40; width: 100%;/, '最大化不得再靠绝对定位（无法参与宽度过渡）');
 
-  // 6. 原生网页视图：滑动期间必须停更（它浮在 DOM 上、不参与过渡也不被裁切）
-  assert.match(panelSrc, /:sliding="isSliding \|\| resizing"/, '页面模式必须拿到滑动信号');
+  // 6. 原生网页视图：滑动期间（含侧栏开合带动的最大化面板改宽）必须停更（它浮在 DOM 上、不参与过渡也不被裁切）
+  assert.match(panelSrc, /:sliding="nativePageSliding"/, '页面模式必须拿到停更信号');
+  assert.match(
+    panelSrc,
+    /\(Boolean\(props\.layoutSliding\) && maximized\.value && isPageMode\.value\)/,
+    '侧栏开合带动的面板改宽必须纳入原生网页视图停更'
+  );
   const pageSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/chat/ProjectPagePreview.vue'), 'utf8');
   assert.match(pageSrc, /const scheduleViewport = \(\): void => \{\s*if \(props\.sliding\) return;/, '滑动期间必须拦掉逐帧布局同步');
   assert.match(pageSrc, /watch\(\(\) => props\.sliding, applySliding\)/, '滑动结束必须补一次对位');

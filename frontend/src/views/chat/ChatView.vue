@@ -43,6 +43,7 @@
       :activeWorkspaceId="localActiveWorkspaceId"
       :isCollapsed="isSidebarCollapsed"
       :isDark="displayIsDark"
+      @slideChange="sidebarSliding = $event"
       @selectSession="handleSidebarSessionSelect"
       @newSession="startNewSession"
       @deleteSession="handleDeleteSession"
@@ -546,6 +547,7 @@
       <FilePreviewPanel
         v-if="panelMounted"
         :visible="previewPanelVisible"
+        :layoutSliding="sidebarSliding"
         :default-maximized="true"
         :tabs="fileTabs"
         :activeId="activeFileId"
@@ -962,6 +964,8 @@ const {
 });
 
 const previewPanelVisible = computed<boolean>(() => previewPanelOpen.value);
+/** 侧栏宽度过渡信号：Sidebar 的 slideChange 上报，供右侧面板的原生网页视图停更。 */
+const sidebarSliding = ref(false);
 const chatColumnRef = ref<HTMLElement | null>(null);
 /**
  * 预览面板最大化遮盖（含进出过渡）期间锁定的对话画布宽度（px，0 表示随列自适应）。
