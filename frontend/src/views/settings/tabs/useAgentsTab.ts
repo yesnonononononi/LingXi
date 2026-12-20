@@ -54,6 +54,8 @@ export function useAgentsTab() {
     );
   });
 
+  /** 批量操作模式：默认关闭，列表不显示左侧勾选框；点击「批量操作」后再显露。 */
+  const isBatchMode = ref(false);
   /** 批量操作：勾选的智能体标识，按字符串比较（后端 id 可能是字符串） */
   const selectedAgentIds = ref<Array<number | string>>([]);
   /** 批量操作：待统一绑定的模型，空串表示还没选 */
@@ -98,6 +100,15 @@ export function useAgentsTab() {
   const clearBatchSelection = () => {
     selectedAgentIds.value = [];
     batchModelId.value = '';
+  };
+
+  const enterBatchMode = () => {
+    isBatchMode.value = true;
+  };
+
+  const exitBatchMode = () => {
+    isBatchMode.value = false;
+    clearBatchSelection();
   };
 
   const loadAgents = async () => {
@@ -193,6 +204,7 @@ export function useAgentsTab() {
   ]);
 
   const startAddAgent = () => {
+    exitBatchMode();
     editingAgentId.value = null;
     agentForm.value = {
       name: '',
@@ -210,6 +222,7 @@ export function useAgentsTab() {
   };
 
   const startEditAgent = (agent: AgentVO) => {
+    exitBatchMode();
     editingAgentId.value = agent.id;
     agentForm.value = {
       name: agent.name || '',
@@ -360,7 +373,7 @@ export function useAgentsTab() {
           t('settings.agents.toastBatchModelApplied', { count: res.data ?? selectedAgentIds.value.length }),
           'success'
         );
-        clearBatchSelection();
+        exitBatchMode();
         await loadAgents();
       } else {
         // 业务错误是 HTTP 200 + code 非成功：必须把后端文案上屏，否则用户只知道「失败了」。
@@ -395,6 +408,7 @@ export function useAgentsTab() {
     isSubmittingAgent,
     agentSearchQuery,
     filteredAgents,
+    isBatchMode,
     selectedAgentIds,
     batchModelId,
     batchModelValue,
@@ -403,6 +417,8 @@ export function useAgentsTab() {
     isAgentSelected,
     toggleAgentSelection,
     toggleAllAgents,
+    enterBatchMode,
+    exitBatchMode,
     clearBatchSelection,
     handleApplyBatchModel,
     loadAgents,

@@ -37,6 +37,7 @@ const {
   isSubmittingAgent,
   agentSearchQuery,
   filteredAgents,
+  isBatchMode,
   selectedAgentIds,
   batchModelValue,
   isApplyingBatchModel,
@@ -44,6 +45,8 @@ const {
   isAgentSelected,
   toggleAgentSelection,
   toggleAllAgents,
+  enterBatchMode,
+  exitBatchMode,
   handleApplyBatchModel,
   loadAgents,
   loadTools,
@@ -59,18 +62,13 @@ const {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <!-- 列表视图 -->
-    <div v-if="!isEditingOrAddingAgent" class="space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-                    <h4 class="text-base font-bold tracking-tight" :class="isDark ? 'text-lx-primary' : 'text-lx-primary'">
-            {{ t('settings.agents.title') }}
-          </h4>
-          <p class="text-xs mt-0.5" :class="isDark ? 'text-lx-primary' : 'text-lx-faint'">
-            {{ t('settings.agents.subtitle') }}
-          </p>
-        </div>
+  <div class="h-full min-h-0 flex flex-col">
+    <!-- 列表视图：视口固定，头部与工具条常驻，智能体卡片列表在最大高度内滚动 -->
+    <div v-if="!isEditingOrAddingAgent" class="h-full min-h-0 flex flex-col gap-4">
+      <div class="shrink-0 flex items-center justify-between gap-4">
+        <p class="text-xs leading-relaxed text-lx-muted min-w-0">
+          {{ t('settings.agents.subtitle') }}
+        </p>
         <button
           type="button"
           @click="startAddAgent"
@@ -107,8 +105,8 @@ const {
       </div>
 
       <template v-else>
-        <!-- 工具条：搜索 + 勾选 + 批量改模型，与卡片区同宽一行排布 -->
-        <div class="flex flex-wrap items-center gap-2">
+        <!-- 工具条：默认仅展示搜索与「批量操作」入口；进入批量模式后展开全选与批量改模型 -->
+        <div class="shrink-0 flex flex-wrap items-center gap-2">
           <!-- 搜索框：只过滤展示，不动已勾选项（勾了再搜不会丢选择） -->
           <div class="relative flex-1 min-w-[7rem]">
             <svg
@@ -139,64 +137,83 @@ const {
             </button>
           </div>
 
-          <label class="flex items-center gap-2 shrink-0 cursor-pointer select-none px-1">
-            <input
-              type="checkbox"
-              :checked="isAllAgentsSelected"
-              class="rounded text-lx-accent focus:ring-lx-accent h-3.5 w-3.5 cursor-pointer"
-              @change="toggleAllAgents"
-            />
-            <span class="text-xs text-lx-tertiary">
-              {{ t('settings.agents.selectedCount', { count: selectedAgentIds.length }) }}
-            </span>
-          </label>
+          <button
+            v-if="!isBatchMode"
+            type="button"
+            @click="enterBatchMode"
+            class="h-[30px] px-3 rounded-lg border border-lx-border-subtle bg-lx-surface text-xs font-medium text-lx-secondary hover:text-lx-primary hover:bg-lx-surface-hover transition cursor-pointer shrink-0"
+          >
+            {{ t('settings.agents.batchManage') }}
+          </button>
 
-          <div class="flex items-center gap-2 shrink-0">
-            <span class="text-xs text-lx-muted">
-              {{ t('settings.agents.batchLabel') }}
-            </span>
-            <DropUpSelect
-              v-model="batchModelValue"
-              :options="modelOptions"
-              :isDark="isDark"
-              :searchable="true"
-              :placeholder="t('settings.agents.batchModelPlaceholder')"
-              trigger-class="h-[30px] px-2.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer min-w-[8rem]"
-            />
-            <button
-              type="button"
-              :disabled="isApplyingBatchModel || selectedAgentIds.length === 0"
-              @click="handleApplyBatchModel"
-              class="px-3 py-1.5 rounded-lg text-xs font-medium text-lx-on-accent transition shadow-sm"
-              :class="
-                isApplyingBatchModel || selectedAgentIds.length === 0
-                  ? 'bg-lx-accent opacity-50 cursor-not-allowed'
-                  : 'bg-lx-accent hover:bg-lx-accent-hover cursor-pointer'
-              "
-            >
-              {{ t('settings.agents.applyBatch') }}
-            </button>
-          </div>
+          <template v-else>
+            <label class="flex items-center gap-2 shrink-0 cursor-pointer select-none px-1">
+              <input
+                type="checkbox"
+                :checked="isAllAgentsSelected"
+                class="rounded text-lx-accent focus:ring-lx-accent h-3.5 w-3.5 cursor-pointer"
+                @change="toggleAllAgents"
+              />
+              <span class="text-xs text-lx-tertiary">
+                {{ t('settings.agents.selectedCount', { count: selectedAgentIds.length }) }}
+              </span>
+            </label>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-xs text-lx-muted">
+                {{ t('settings.agents.batchLabel') }}
+              </span>
+              <DropUpSelect
+                v-model="batchModelValue"
+                :options="modelOptions"
+                :isDark="isDark"
+                :searchable="true"
+                :placeholder="t('settings.agents.batchModelPlaceholder')"
+                trigger-class="h-[30px] px-2.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer min-w-[8rem]"
+              />
+              <button
+                type="button"
+                :disabled="isApplyingBatchModel || selectedAgentIds.length === 0"
+                @click="handleApplyBatchModel"
+                class="px-3 py-1.5 rounded-lg text-xs font-medium text-lx-on-accent transition shadow-sm"
+                :class="
+                  isApplyingBatchModel || selectedAgentIds.length === 0
+                    ? 'bg-lx-accent opacity-50 cursor-not-allowed'
+                    : 'bg-lx-accent hover:bg-lx-accent-hover cursor-pointer'
+                "
+              >
+                {{ t('settings.agents.applyBatch') }}
+              </button>
+              <button
+                type="button"
+                @click="exitBatchMode"
+                class="h-[30px] px-2.5 rounded-lg border border-lx-border-subtle bg-lx-surface text-xs text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover transition cursor-pointer"
+              >
+                {{ t('common.cancel') }}
+              </button>
+            </div>
+          </template>
         </div>
 
         <!-- 搜索无结果：与「一个智能体都没有」区分开，否则用户以为数据丢了 -->
         <div
           v-if="filteredAgents.length === 0"
-          class="py-10 text-center text-xs border border-dashed rounded-2xl border-lx-border-subtle text-lx-faint"
+          class="shrink-0 py-10 text-center text-xs border border-dashed rounded-2xl border-lx-border-subtle text-lx-faint"
         >
           {{ t('settings.agents.emptySearch') }}
         </div>
 
-        <!-- 智能体卡片列表 -->
-        <div v-else class="space-y-3">
+        <!-- 智能体卡片列表：占满剩余视口高度，内部独立滚动 -->
+        <div v-else class="flex-1 min-h-0 overflow-y-auto pr-1 pb-2 space-y-3 [scrollbar-gutter:stable]">
           <LxListCard
             v-for="agent in filteredAgents"
             :key="agent.id"
-            :highlight="isAgentSelected(agent.id)"
+            :highlight="isBatchMode && isAgentSelected(agent.id)"
           >
             <div class="flex items-start justify-between gap-3">
-              <!-- 勾选列与卡片内容并排；批量改模型只认这一列 -->
+              <!-- 勾选列仅在批量模式下显示 -->
               <input
+                v-if="isBatchMode"
                 type="checkbox"
                 :checked="isAgentSelected(agent.id)"
                 class="mt-1 h-3.5 w-3.5 shrink-0 cursor-pointer rounded text-lx-accent focus:ring-lx-accent"
@@ -294,10 +311,10 @@ const {
     </div>
 
     <!-- 新增 / 编辑表单模式 -->
-    <div v-else class="space-y-4">
-      <div class="flex items-center justify-between border-b pb-3" :class="isDark ? 'border-lx-border-strong' : 'border-lx-border'">
+    <div v-else class="h-full min-h-0 flex flex-col gap-4">
+      <div class="shrink-0 flex items-center justify-between border-b pb-3" :class="isDark ? 'border-lx-border-strong' : 'border-lx-border'">
         <div>
-                    <h4 class="text-base font-bold tracking-tight text-lx-primary">
+          <h4 class="text-base font-bold tracking-tight text-lx-primary">
             {{ editingAgentId ? t('settings.agents.editHeading') : t('settings.agents.addHeading') }}
           </h4>
           <p class="text-xs text-lx-muted mt-0.5">
@@ -309,15 +326,15 @@ const {
           @click="cancelAgentForm"
           class="px-2.5 py-1 text-xs rounded-lg text-lx-muted hover:text-lx-secondary cursor-pointer"
         >
-                    {{ t('common.backToList') }}
+          {{ t('common.backToList') }}
         </button>
       </div>
 
-      <div v-if="agentFormError" class="p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
+      <div v-if="agentFormError" class="shrink-0 p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
         {{ agentFormError }}
       </div>
 
-      <div class="space-y-3 text-xs">
+      <div class="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3 text-xs [scrollbar-gutter:stable]">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
                         <label class="block font-medium mb-1" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
@@ -509,30 +526,30 @@ const {
             :is-dark="isDark"
           />
         </div>
+      </div>
 
-        <div class="flex items-center justify-end gap-2 pt-2 border-t border-lx-border-subtle">
-          <button
-            type="button"
-            @click="cancelAgentForm"
-            class="px-3 py-1.5 rounded-xl border text-xs cursor-pointer transition"
-            :class="isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-primary' : 'border-lx-border-strong text-lx-muted hover:text-lx-secondary'"
-          >
-                        {{ t('common.cancel') }}
-          </button>
-          <button
-            type="button"
-            :disabled="isSubmittingAgent"
-            @click="handleSaveAgent"
-            class="px-4 py-1.5 rounded-xl text-xs font-medium text-lx-on-accent transition shadow-sm"
-            :class="[
-              isSubmittingAgent
-                ? 'bg-lx-accent opacity-50 cursor-not-allowed'
-                : 'bg-lx-accent hover:bg-lx-accent-hover cursor-pointer shadow-lx-glow-accent'
-            ]"
-          >
-            {{ isSubmittingAgent ? t('common.saving') : t('common.save') }}
-          </button>
-        </div>
+      <div class="shrink-0 flex items-center justify-end gap-2 pt-3 border-t border-lx-border-subtle">
+        <button
+          type="button"
+          @click="cancelAgentForm"
+          class="px-3 py-1.5 rounded-xl border text-xs cursor-pointer transition"
+          :class="isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-primary' : 'border-lx-border-strong text-lx-muted hover:text-lx-secondary'"
+        >
+          {{ t('common.cancel') }}
+        </button>
+        <button
+          type="button"
+          :disabled="isSubmittingAgent"
+          @click="handleSaveAgent"
+          class="px-4 py-1.5 rounded-xl text-xs font-medium text-lx-on-accent transition shadow-sm"
+          :class="[
+            isSubmittingAgent
+              ? 'bg-lx-accent opacity-50 cursor-not-allowed'
+              : 'bg-lx-accent hover:bg-lx-accent-hover cursor-pointer shadow-lx-glow-accent'
+          ]"
+        >
+          {{ isSubmittingAgent ? t('common.saving') : t('common.save') }}
+        </button>
       </div>
     </div>
   </div>

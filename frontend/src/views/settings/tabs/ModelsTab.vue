@@ -121,15 +121,10 @@ const capabilityBadgeClass =
   <div class="space-y-4">
     <!-- ============================== 列表 ============================== -->
     <div v-if="mode === 'list'" class="space-y-4">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <h4 class="text-sm font-bold tracking-tight text-lx-primary">
-            {{ t('settings.models.title') }}
-          </h4>
-          <p class="text-lx-fs-sm mt-0.5 leading-relaxed text-lx-muted">
-            {{ t('settings.models.subtitle') }}
-          </p>
-        </div>
+      <div class="flex items-center justify-between gap-3">
+        <p class="text-lx-fs-sm leading-relaxed text-lx-muted min-w-0">
+          {{ t('settings.models.subtitle') }}
+        </p>
         <div class="shrink-0 flex items-center gap-2">
           <button
             type="button"

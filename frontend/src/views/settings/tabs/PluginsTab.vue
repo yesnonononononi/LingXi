@@ -279,15 +279,6 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
 
 <template>
   <div class="plugins-tab space-y-6">
-    <header class="flex items-start justify-between gap-4">
-      <div class="min-w-0">
-        <h2 class="text-base font-semibold text-lx-primary">插件</h2>
-      </div>
-      <div v-if="supported" class="flex shrink-0 items-center gap-2">
-        <ActionMenu :items="pluginActions" label="插件操作" />
-      </div>
-    </header>
-
     <div class="plugins-toolbar">
       <div class="plugins-switch" role="tablist">
         <button
@@ -303,28 +294,31 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
         </button>
       </div>
 
-      <div v-if="supported" class="plugins-search">
-        <svg class="plugins-search__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-        </svg>
-        <LxInput
-          v-model="searchQuery"
-          type="text"
-          class="plugins-search__input"
-          placeholder="搜索名称、ID、作者或描述"
-          label="搜索插件"
-        />
-        <button
-          v-if="searchQuery"
-          type="button"
-          class="plugins-search__clear"
-          title="清空搜索"
-          @click="searchQuery = ''"
-        >
-          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M6 6l12 12M18 6L6 18" />
+      <div v-if="supported" class="flex items-center gap-2">
+        <div class="plugins-search">
+          <svg class="plugins-search__icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
           </svg>
-        </button>
+          <LxInput
+            v-model="searchQuery"
+            type="text"
+            class="plugins-search__input"
+            placeholder="搜索名称、ID、作者或描述"
+            label="搜索插件"
+          />
+          <button
+            v-if="searchQuery"
+            type="button"
+            class="plugins-search__clear"
+            title="清空搜索"
+            @click="searchQuery = ''"
+          >
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+        <ActionMenu :items="pluginActions" label="插件操作" />
       </div>
     </div>
 

@@ -90,23 +90,7 @@ const maxTokensFill = computed(() => {
 
 <template>
   <div class="space-y-4" data-testid="compaction-settings">
-    <div class="flex items-center gap-2.5 min-w-0 pb-1">
-      <button
-        type="button"
-        data-testid="compaction-back"
-        :title="t('settings.compaction.back')"
-        class="p-1.5 rounded-xl transition cursor-pointer text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover shrink-0"
-        @click="emit('back')"
-      >
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-        </svg>
-      </button>
-      <div class="min-w-0">
-        <h4 class="text-sm font-bold tracking-tight text-lx-primary">{{ t('settings.compaction.title') }}</h4>
-        <p :class="hintClass">{{ t('settings.compaction.subtitle') }}</p>
-      </div>
-    </div>
+    <p :class="hintClass">{{ t('settings.compaction.subtitle') }}</p>
 
     <div v-if="loadError" class="py-6 text-center text-xs border border-dashed rounded-2xl border-lx-border-subtle">
       <div class="text-lx-danger">{{ loadError }}</div>

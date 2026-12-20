@@ -92,6 +92,12 @@ const activeNavItem = computed<SettingsNavItem | undefined>(() => {
 
 const activePageTitle = computed(() => activeNavItem.value?.label ?? t('settings.title'));
 const activeContentKey = computed(() => (activeSection.value ? `${activeTab.value}:${activeSection.value}` : activeTab.value));
+const isFixedViewportTab = computed(
+  () =>
+    activeTab.value === 'mcp'
+    || activeTab.value === 'agents'
+    || (activeTab.value === 'teams' && activeSection.value === 'external'),
+);
 
 function isItemActive(item: SettingsNavItem): boolean {
   if (item.tab !== activeTab.value) return false;
@@ -299,15 +305,15 @@ const panelClass = computed(() =>
               ref="content"
               data-slot="settings-content"
               class="flex-1 min-w-0 min-h-0 [scrollbar-gutter:stable]"
-              :class="(activeTab === 'mcp' || (activeTab === 'teams' && activeSection === 'external')) ? 'overflow-hidden flex flex-col' : 'overflow-y-auto'"
+              :class="isFixedViewportTab ? 'overflow-hidden flex flex-col' : 'overflow-y-auto'"
             >
               <div
                 class="max-w-4xl mx-auto w-full px-6 sm:px-10 py-7 text-sm"
-                :class="(activeTab === 'mcp' || (activeTab === 'teams' && activeSection === 'external')) ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : ''"
+                :class="isFixedViewportTab ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : ''"
               >
                 <h2
                   class="text-2xl font-bold tracking-tight text-lx-primary shrink-0"
-                  :class="(activeTab === 'mcp' || (activeTab === 'teams' && activeSection === 'external')) ? 'mb-2' : 'mb-6'"
+                  :class="isFixedViewportTab ? 'mb-2' : 'mb-6'"
                 >
                   {{ activePageTitle }}
                 </h2>
@@ -317,7 +323,7 @@ const panelClass = computed(() =>
                   <div
                     :key="activeContentKey"
                     class="settings-tab-content"
-                    :class="(activeTab === 'mcp' || (activeTab === 'teams' && activeSection === 'external')) ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : ''"
+                    :class="isFixedViewportTab ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : ''"
                     :data-slot="`settings-tab-${activeTab}`"
                     :data-settings-content="activeTab"
                   >

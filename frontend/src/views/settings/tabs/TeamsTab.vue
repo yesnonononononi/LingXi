@@ -134,15 +134,10 @@ const {
 
     <!-- 列表视图 -->
     <div v-else-if="!isEditingOrAddingTeam" class="space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-                    <h4 class="text-base font-bold tracking-tight text-lx-primary">
-            {{ t('settings.teams.title') }}
-          </h4>
-          <p class="text-xs text-lx-muted dark:text-lx-primary mt-0.5">
-            {{ t('settings.teams.subtitle') }}
-          </p>
-        </div>
+      <div class="flex items-center justify-between gap-4">
+        <p class="text-xs text-lx-muted leading-relaxed min-w-0">
+          {{ t('settings.teams.subtitle') }}
+        </p>
         <button
           type="button"
           @click="startAddTeam"
