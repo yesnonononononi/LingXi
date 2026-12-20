@@ -65,6 +65,8 @@ public class UserConfig {
     public static final boolean DEFAULT_STREAM_CHAT = true;
     /** 未设置时的通用子代理委派开关：默认关闭，升级后工具清单与提示词逐字不变。 */
     public static final boolean DEFAULT_SUB_AGENT_MODE = false;
+    /** 未设置时的内嵌浏览器 UA 清洗开关：默认关闭（保留原生默认 UA）。 */
+    public static final boolean DEFAULT_BROWSER_UA_SANITIZATION = false;
     /** 未设置时的执行后自动沉淀记忆开关：默认关闭，避免未配专用压缩模型时静默发起旁路请求。 */
     public static final boolean DEFAULT_AUTO_MEMORY_DISTILL = false;
     /** 未设置时的旁路功能开关：默认关闭，与「配好了才生效」的既有观感一致。 */
@@ -181,6 +183,14 @@ public class UserConfig {
      * 可委派目标限定在 {@code agent.delegatable} 为真的通用池内。</p>
      */
     private Boolean subAgentMode;
+
+    /**
+     * 内嵌浏览器是否开启 UA 清洗。
+     *
+     * <p>空值表示未设置，读取时归一到 {@link #DEFAULT_BROWSER_UA_SANITIZATION}（关闭）。
+     * 开启后清洗为标准桌面 Chrome UA；关闭时保留宿主默认 UA。</p>
+     */
+    private Boolean browserUaSanitization;
 
     /**
      * 执行收口后是否旁路自动沉淀记忆。
@@ -412,6 +422,17 @@ public class UserConfig {
     /** 读取侧归一：未设置按 {@link #DEFAULT_SUB_AGENT_MODE} 输出。 */
     public boolean resolveSubAgentMode() {
         return this.subAgentMode == null ? DEFAULT_SUB_AGENT_MODE : this.subAgentMode;
+    }
+
+    /** 切换内嵌浏览器 UA 清洗开关；{@code null} 表示回到默认（关闭），由读取侧归一。 */
+    public void changeBrowserUaSanitization(Boolean browserUaSanitization) {
+        this.browserUaSanitization = browserUaSanitization;
+        update();
+    }
+
+    /** 读取侧归一：未设置按 {@link #DEFAULT_BROWSER_UA_SANITIZATION} 输出。 */
+    public boolean resolveBrowserUaSanitization() {
+        return this.browserUaSanitization == null ? DEFAULT_BROWSER_UA_SANITIZATION : this.browserUaSanitization;
     }
 
     /** 切换执行后自动沉淀记忆开关；{@code null} 表示回到默认（关闭），由读取侧归一。 */

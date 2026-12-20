@@ -334,6 +334,8 @@ struct SessionState {
     pending_ctx_selection: String,
     theme_mode: String,
     dark_theme: bool,
+    ua_sanitization: bool,
+    default_ua: Arc<Mutex<Option<String>>>,
     bookmarks_open: bool,
     bookmarks_html: String,
     bookmarks_rev: u64,
@@ -358,6 +360,8 @@ impl ProjectPageManager {
                 pending_ctx_selection: String::new(),
                 theme_mode: "system".to_string(),
                 dark_theme: false,
+                ua_sanitization: false,
+                default_ua: Arc::new(Mutex::new(None)),
                 bookmarks_open: false,
                 bookmarks_html: String::new(),
                 bookmarks_rev: 0,
@@ -402,6 +406,29 @@ impl ProjectPageManager {
                 let _ = wv.set_background_color(Some(bg));
                 apply_webview2_color_scheme_to_webview(&wv, mode);
                 dispatch_emulated_color_scheme_async(app, label, mode.to_string());
+            }
+        }
+    }
+
+    pub fn set_ua_sanitization(&self, app: &AppHandle, enabled: bool) {
+        let (labels, cached_base): (Vec<String>, Option<String>) = {
+            let Ok(mut guard) = self.inner.lock() else {
+                return;
+            };
+            guard.ua_sanitization = enabled;
+            let labels = guard
+                .tabs
+                .iter()
+                .filter(|t| t.webview_created)
+                .map(|t| t.label.clone())
+                .collect();
+            let base = guard.default_ua.lock().ok().and_then(|g| g.clone());
+            (labels, base)
+        };
+        let target_ua = resolve_target_user_agent(cached_base.as_deref(), enabled);
+        for label in labels {
+            if let Some(wv) = app.get_webview(&label) {
+                apply_webview2_user_agent_to_webview(&wv, &target_ua);
             }
         }
     }
@@ -1622,13 +1649,19 @@ impl ProjectPageManager {
 
         let inner_for_new_win = Arc::clone(&self.inner);
         let app_for_new_win = app.clone();
-        let (theme_mode, dark_theme) = self
+        let (theme_mode, dark_theme, ua_sanitization, cached_base) = self
             .inner
             .lock()
-            .map(|g| (g.theme_mode.clone(), g.dark_theme))
-            .unwrap_or_else(|_| ("system".to_string(), false));
+            .map(|g| {
+                let base = g.default_ua.lock().ok().and_then(|u| u.clone());
+                (g.theme_mode.clone(), g.dark_theme, g.ua_sanitization, base)
+            })
+            .unwrap_or_else(|_| ("system".to_string(), false, false, None));
+        let target_ua = resolve_target_user_agent(cached_base.as_deref(), ua_sanitization);
 
+        // 首跳请求之前就写入 User-Agent，确保首次导航及 navigator.userAgent 立即命中目标 UA。
         let builder = WebviewBuilder::new(label, WebviewUrl::External(initial_url))
+            .user_agent(&target_ua)
             .background_color(tab_bg_color(dark_theme))
             .on_navigation(|url| {
                 let scheme = url.scheme();
@@ -1781,6 +1814,7 @@ impl ProjectPageManager {
 
         // 首次创建先保持隐藏，待首屏文档加载完成（或慢网超时兜底）再显露，避免 WebView2 初始白闪。
         let _ = wv.hide();
+        apply_webview2_user_agent_to_webview(&wv, &target_ua);
         apply_webview2_color_scheme_to_webview(&wv, &theme_mode);
         dispatch_emulated_color_scheme_async(app, label.to_string(), theme_mode);
         {
@@ -2309,6 +2343,85 @@ fn apply_webview2_color_scheme_to_webview(webview: &tauri::Webview, mode: &str) 
 
 #[cfg(not(windows))]
 fn apply_webview2_color_scheme_to_webview(_webview: &tauri::Webview, _mode: &str) {}
+
+const FALLBACK_CHROME_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
+const ELECTRON_COMPAT_VERSION: &str = "35.0.0";
+
+/// 清洗 User-Agent：剥离桌面壳 / Edge / WebView2 特征 token，保留标准桌面 Chrome UA。
+fn sanitize_user_agent(raw: &str) -> String {
+    raw.split_whitespace()
+        .filter(|token| {
+            let lower = token.to_ascii_lowercase();
+            !lower.starts_with("edg/")
+                && !lower.starts_with("edge/")
+                && !lower.starts_with("electron/")
+                && !lower.starts_with("webview2/")
+                && !lower.starts_with("lx/")
+                && !lower.starts_with("lingxi/")
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// 构造兼容原 Electron 壳的非清洗 UA（含 `<App>/<Ver>` 与 `Electron/<Ver>` 标识），
+/// 使抖音等按 Electron UA 识别桌面客户端的站点继续呈现应用端界面。
+fn build_electron_compat_user_agent(clean_chrome_ua: &str) -> String {
+    let app_token = format!("LX/{}", env!("CARGO_PKG_VERSION"));
+    let electron_token = format!("Electron/{ELECTRON_COMPAT_VERSION}");
+    let mut out = Vec::new();
+    let mut inserted = false;
+    for token in clean_chrome_ua.split_whitespace() {
+        if !inserted && token.starts_with("Chrome/") {
+            out.push(app_token.clone());
+            out.push(token.to_string());
+            out.push(electron_token.clone());
+            inserted = true;
+        } else {
+            out.push(token.to_string());
+        }
+    }
+    if !inserted {
+        out.push(app_token);
+        out.push(electron_token);
+    }
+    out.join(" ")
+}
+
+fn resolve_target_user_agent(cached_base: Option<&str>, sanitize: bool) -> String {
+    let clean = cached_base
+        .filter(|s| !s.trim().is_empty())
+        .map(sanitize_user_agent)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| FALLBACK_CHROME_UA.to_string());
+    if sanitize {
+        clean
+    } else {
+        build_electron_compat_user_agent(&clean)
+    }
+}
+
+#[cfg(windows)]
+fn apply_webview2_user_agent_to_webview(webview: &tauri::Webview, target_ua: &str) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings2;
+    use windows::core::{Interface, PCWSTR};
+
+    let target = target_ua.to_string();
+    let _ = webview.with_webview(move |platform_wv| {
+        let outcome = unsafe { platform_wv.controller().CoreWebView2() }
+            .and_then(|core| unsafe { core.Settings() })
+            .and_then(|settings| settings.cast::<ICoreWebView2Settings2>())
+            .and_then(|settings2| {
+                let wide: Vec<u16> = target.encode_utf16().chain(std::iter::once(0)).collect();
+                unsafe { settings2.SetUserAgent(PCWSTR(wide.as_ptr())) }
+            });
+        if let Err(err) = outcome {
+            eprintln!("[project_page] 同步子视图 User-Agent 失败：{err}");
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn apply_webview2_user_agent_to_webview(_webview: &tauri::Webview, _target_ua: &str) {}
 
 fn dispatch_emulated_color_scheme_async(app: &AppHandle, label: String, mode: String) {
     let Some(wv) = app.get_webview(&label) else {

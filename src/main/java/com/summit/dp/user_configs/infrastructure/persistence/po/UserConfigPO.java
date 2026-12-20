@@ -85,6 +85,10 @@ public class UserConfigPO {
     @JsonSetter(nulls = Nulls.SKIP)
     @Builder.Default
     private Plugin plugin = new Plugin();
+    /** 内嵌浏览器与自动化偏好。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private Browser browser = new Browser();
 
     /** 工作空间运行类型等环境设置。 */
     @Data
@@ -303,5 +307,17 @@ public class UserConfigPO {
     public static class Plugin {
         /** 插件启停与 single 槽位仲裁偏好 JSON。 */
         private String prefsJson;
+    }
+
+    /** 内嵌浏览器与自动化偏好。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Browser {
+        /** 是否开启内嵌浏览器 UA 清洗（空则由缺省兜底）。 */
+        private Boolean uaSanitization;
     }
 }

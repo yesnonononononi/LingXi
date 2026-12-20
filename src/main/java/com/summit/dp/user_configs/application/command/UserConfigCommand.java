@@ -46,6 +46,7 @@ public record UserConfigCommand(
         Integer modelMaxRetries,
         Integer modelMaxRetryDelayMs,
         Boolean subAgentMode,
+        Boolean browserUaSanitization,
         Boolean autoMemoryDistill,
         /** 项目 wiki 篇数上限；null 表示保持原值。 */
         Integer wikiMaxEntries,

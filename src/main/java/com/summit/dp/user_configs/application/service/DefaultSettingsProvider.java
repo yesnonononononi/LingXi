@@ -95,6 +95,7 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .modelMaxRetries(config.resolveModelMaxRetries())
                 .modelMaxRetryDelayMs(config.resolveModelMaxRetryDelayMs())
                 .subAgentMode(config.resolveSubAgentMode())
+                .browserUaSanitization(config.resolveBrowserUaSanitization())
                 .build();
     }
 
@@ -127,6 +128,7 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .modelMaxRetries(UserConfig.DEFAULT_MODEL_RETRIES)
                 .modelMaxRetryDelayMs(UserConfig.DEFAULT_MODEL_RETRY_DELAY_MS)
                 .subAgentMode(UserConfig.DEFAULT_SUB_AGENT_MODE)
+                .browserUaSanitization(UserConfig.DEFAULT_BROWSER_UA_SANITIZATION)
                 .build();
     }
 

@@ -57,7 +57,9 @@ public record SettingsView(
         /* 相邻两次重放的最长等待间隔毫秒数；已在投影时归一，不会为 null。 */
         int modelMaxRetryDelayMs,
         /* 非团队会话是否允许委派子代理；已在投影时归一，不会为 null。团队会话不受它影响。 */
-        boolean subAgentMode
+        boolean subAgentMode,
+        /* 内嵌浏览器是否开启 UA 清洗；已在投影时归一，不会为 null。 */
+        boolean browserUaSanitization
 ) {
     public SettingsView {
         if (bypass == null) {

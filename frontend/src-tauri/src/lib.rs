@@ -147,13 +147,6 @@ fn ensure_main(webview: &Webview) -> Result<(), String> {
     }
 }
 
-fn ensure_main_window(window: &WebviewWindow) -> Result<(), String> {
-    if is_main_label(window.label()) {
-        Ok(())
-    } else {
-        Err(format!("权限拒绝：窗口 '{}' 无权调用主窗口命令", window.label()))
-    }
-}
 
 fn ensure_notification_window(window: &WebviewWindow) -> Result<(), String> {
     if is_notification_label(window.label()) {
@@ -172,7 +165,7 @@ fn ensure_plugin_window(window: &WebviewWindow) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn apply_webview2_color_scheme(window: &WebviewWindow, mode: &str) {
+fn apply_webview2_color_scheme(webview: &Webview, mode: &str) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2_13, COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO,
         COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK, COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
@@ -184,7 +177,7 @@ fn apply_webview2_color_scheme(window: &WebviewWindow, mode: &str) {
         "light" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
         _ => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO,
     };
-    let _ = window.with_webview(move |platform_wv| {
+    let _ = webview.with_webview(move |platform_wv| {
         let outcome = unsafe { platform_wv.controller().CoreWebView2() }
             .and_then(|core| core.cast::<ICoreWebView2_13>())
             .and_then(|wv13| unsafe { wv13.Profile() })
@@ -196,41 +189,103 @@ fn apply_webview2_color_scheme(window: &WebviewWindow, mode: &str) {
 }
 
 #[cfg(not(windows))]
-fn apply_webview2_color_scheme(_window: &WebviewWindow, _mode: &str) {}
+fn apply_webview2_color_scheme(_webview: &Webview, _mode: &str) {}
+
+/// 禁用主窗口 WebView2 内置刷新快捷键（Ctrl+R / Ctrl+Shift+R / F5），
+/// 保留 DevTools（F12 / Ctrl+Shift+I）与编辑快捷键；页面重载统一走菜单栏「视图 → 重载页面」。
+#[cfg(windows)]
+fn disable_webview2_reload_accelerators(webview: &Webview) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
+    };
+    use webview2_com::AcceleratorKeyPressedEventHandler;
+
+    const VK_CONTROL: i32 = 0x11;
+    const VK_MENU: i32 = 0x12;
+    const VK_R: u32 = 0x52;
+    const VK_F5: u32 = 0x74;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetKeyState(n_virt_key: i32) -> i16;
+    }
+
+    let _ = webview.with_webview(|platform_wv| {
+        let controller = platform_wv.controller();
+        let handler = AcceleratorKeyPressedEventHandler::create(Box::new(|_sender, args| {
+            let Some(args) = args else {
+                return Ok(());
+            };
+            let mut kind = Default::default();
+            let mut vk = 0u32;
+            unsafe {
+                args.KeyEventKind(&mut kind)?;
+                args.VirtualKey(&mut vk)?;
+            }
+            if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+                || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN
+            {
+                let ctrl_down = unsafe { GetKeyState(VK_CONTROL) } < 0;
+                let alt_down = unsafe { GetKeyState(VK_MENU) } < 0;
+                let is_reload = (vk == VK_F5 && !alt_down)
+                    || (vk == VK_R && ctrl_down && !alt_down);
+                if is_reload {
+                    unsafe {
+                        args.SetHandled(true)?;
+                    }
+                }
+            }
+            Ok(())
+        }));
+        let mut token = 0i64;
+        if let Err(err) = unsafe { controller.add_AcceleratorKeyPressed(&handler, &mut token) } {
+            eprintln!("[shortcut] 注册 WebView2 刷新快捷键拦截失败：{err}");
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn disable_webview2_reload_accelerators(_webview: &Webview) {}
 
 #[tauri::command]
-fn window_set_titlebar_theme(
-    window: WebviewWindow,
+async fn window_set_titlebar_theme(
+    webview: Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     mode: String,
 ) -> Result<bool, String> {
-    ensure_main_window(&window)?;
-    let target = match mode.as_str() {
-        "dark" => Some(Theme::Dark),
-        "light" => Some(Theme::Light),
-        _ => None,
-    };
-    window.set_theme(target).map_err(|e| e.to_string())?;
-    apply_webview2_color_scheme(&window, &mode);
-    let current = window.theme().map_err(|e| e.to_string())?;
-    let is_dark = match mode.as_str() {
-        "dark" => true,
-        "light" => false,
-        _ => matches!(current, Theme::Dark),
-    };
-    state.project_page.set_theme(&app, &mode, is_dark);
-    Ok(is_dark)
+    ensure_main(&webview)?;
+    let project_page = Arc::clone(&state.project_page);
+    tauri::async_runtime::spawn_blocking(move || {
+        let window = webview.window();
+        let target = match mode.as_str() {
+            "dark" => Some(Theme::Dark),
+            "light" => Some(Theme::Light),
+            _ => None,
+        };
+        window.set_theme(target).map_err(|e| e.to_string())?;
+        apply_webview2_color_scheme(&webview, &mode);
+        let current = window.theme().map_err(|e| e.to_string())?;
+        let is_dark = match mode.as_str() {
+            "dark" => true,
+            "light" => false,
+            _ => matches!(current, Theme::Dark),
+        };
+        project_page.set_theme(&app, &mode, is_dark);
+        Ok::<bool, String>(is_dark)
+    })
+    .await
+    .map_err(|e| format!("切换窗口主题任务异常：{e}"))?
 }
 
 #[tauri::command]
-fn window_set_title(window: WebviewWindow, title: String) -> Result<bool, String> {
-    ensure_main_window(&window)?;
+fn window_set_title(webview: Webview, title: String) -> Result<bool, String> {
+    ensure_main(&webview)?;
     let trimmed = title.trim();
     if trimmed.is_empty() {
         return Ok(false);
     }
-    window.set_title(trimmed).map_err(|e| e.to_string())?;
+    webview.window().set_title(trimmed).map_err(|e| e.to_string())?;
     Ok(true)
 }
 
@@ -250,9 +305,9 @@ fn app_relaunch(webview: Webview, app: AppHandle, state: State<'_, AppState>) ->
 }
 
 #[tauri::command]
-fn app_reload(window: WebviewWindow) -> Result<bool, String> {
-    ensure_main_window(&window)?;
-    window
+fn app_reload(webview: Webview) -> Result<bool, String> {
+    ensure_main(&webview)?;
+    webview
         .eval("window.location.reload()")
         .map_err(|e| e.to_string())?;
     Ok(true)
@@ -373,13 +428,16 @@ async fn file_preview_read(
 }
 
 #[tauri::command]
-fn file_preview_unwatch(
+async fn file_preview_unwatch(
     webview: Webview,
     state: State<'_, AppState>,
     watch_id: String,
 ) -> Result<NativeFileResult<()>, String> {
     ensure_main(&webview)?;
-    Ok(state.file_preview.unwatch(&watch_id))
+    let file_preview = Arc::clone(&state.file_preview);
+    tauri::async_runtime::spawn_blocking(move || file_preview.unwatch(&watch_id))
+        .await
+        .map_err(|e| format!("取消文件监听任务异常：{e}"))
 }
 
 #[tauri::command]
@@ -534,22 +592,25 @@ async fn image_save(
 }
 
 #[tauri::command]
-fn edit_command(window: WebviewWindow, command: String) -> Result<bool, String> {
-    ensure_main_window(&window)?;
-    Ok(media::exec_edit_command(&window, &command))
+fn edit_command(webview: Webview, command: String) -> Result<bool, String> {
+    ensure_main(&webview)?;
+    Ok(media::exec_edit_command(&webview, &command))
 }
 
 // ── 自绘无焦点通知窗口 ──
 
 #[tauri::command]
-fn notify_show(
+async fn notify_show(
     webview: Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     options: NotifyRequest,
 ) -> Result<bool, String> {
     ensure_main(&webview)?;
-    Ok(state.notifications.show(&app, options))
+    let notifications = Arc::clone(&state.notifications);
+    tauri::async_runtime::spawn_blocking(move || notifications.show(&app, options))
+        .await
+        .map_err(|e| format!("通知窗口任务异常：{e}"))
 }
 
 #[tauri::command]
@@ -564,23 +625,31 @@ fn notification_set_hover(
 }
 
 #[tauri::command]
-fn notification_activate(
+async fn notification_activate(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
     ensure_notification_window(&window)?;
-    Ok(state.notifications.activate(&app, window.label()))
+    let notifications = Arc::clone(&state.notifications);
+    let label = window.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || notifications.activate(&app, &label))
+        .await
+        .map_err(|e| format!("激活通知窗口任务异常：{e}"))
 }
 
 #[tauri::command]
-fn notification_dismiss(
+async fn notification_dismiss(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
     ensure_notification_window(&window)?;
-    Ok(state.notifications.dismiss(&app, window.label()))
+    let notifications = Arc::clone(&state.notifications);
+    let label = window.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || notifications.dismiss(&app, &label))
+        .await
+        .map_err(|e| format!("关闭通知窗口任务异常：{e}"))
 }
 
 // ── 插件受控本地文件系统（host-fs） ──
@@ -843,34 +912,46 @@ fn plugins_runtime_stop_all(
 // ── 插件悬浮窗口（主窗口管理命令） ──
 
 #[tauri::command]
-fn plugin_windows_register_plugin(
+async fn plugin_windows_register_plugin(
     webview: Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     manifest: RegisterPluginManifest,
 ) -> Result<PluginWindowSimpleResult, String> {
     ensure_main(&webview)?;
-    let plugin_id = manifest.id.clone();
-    let (res, tray_items) = state.plugin_windows.register_plugin(&app, manifest);
-    state.tray.set_plugin_items(&app, &plugin_id, tray_items);
-    Ok(res)
+    let plugin_windows = Arc::clone(&state.plugin_windows);
+    let tray = Arc::clone(&state.tray);
+    tauri::async_runtime::spawn_blocking(move || {
+        let plugin_id = manifest.id.clone();
+        let (res, tray_items) = plugin_windows.register_plugin(&app, manifest);
+        tray.set_plugin_items(&app, &plugin_id, tray_items);
+        res
+    })
+    .await
+    .map_err(|e| format!("注册插件窗口任务异常：{e}"))
 }
 
 #[tauri::command]
-fn plugin_windows_unregister_plugin(
+async fn plugin_windows_unregister_plugin(
     webview: Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     plugin_id: String,
 ) -> Result<PluginWindowSimpleResult, String> {
     ensure_main(&webview)?;
-    let res = state.plugin_windows.unregister_plugin(&app, &plugin_id);
-    state.tray.remove_plugin_items(&app, &plugin_id);
-    Ok(res)
+    let plugin_windows = Arc::clone(&state.plugin_windows);
+    let tray = Arc::clone(&state.tray);
+    tauri::async_runtime::spawn_blocking(move || {
+        let res = plugin_windows.unregister_plugin(&app, &plugin_id);
+        tray.remove_plugin_items(&app, &plugin_id);
+        res
+    })
+    .await
+    .map_err(|e| format!("注销插件窗口任务异常：{e}"))
 }
 
 #[tauri::command]
-fn plugin_windows_open(
+async fn plugin_windows_open(
     webview: Webview,
     app: AppHandle,
     state: State<'_, AppState>,
@@ -878,13 +959,19 @@ fn plugin_windows_open(
     win_id: String,
 ) -> Result<PluginWindowSimpleResult, String> {
     ensure_main(&webview)?;
-    let res = state.plugin_windows.open(&app, &plugin_id, &win_id);
-    state.tray.refresh(&app);
-    Ok(res)
+    let plugin_windows = Arc::clone(&state.plugin_windows);
+    let tray = Arc::clone(&state.tray);
+    tauri::async_runtime::spawn_blocking(move || {
+        let res = plugin_windows.open(&app, &plugin_id, &win_id);
+        tray.refresh(&app);
+        res
+    })
+    .await
+    .map_err(|e| format!("打开插件窗口任务异常：{e}"))
 }
 
 #[tauri::command]
-fn plugin_windows_close(
+async fn plugin_windows_close(
     webview: Webview,
     app: AppHandle,
     state: State<'_, AppState>,
@@ -892,22 +979,34 @@ fn plugin_windows_close(
     win_id: String,
 ) -> Result<PluginWindowSimpleResult, String> {
     ensure_main(&webview)?;
-    let res = state.plugin_windows.close(&app, &plugin_id, &win_id);
-    state.tray.refresh(&app);
-    Ok(res)
+    let plugin_windows = Arc::clone(&state.plugin_windows);
+    let tray = Arc::clone(&state.tray);
+    tauri::async_runtime::spawn_blocking(move || {
+        let res = plugin_windows.close(&app, &plugin_id, &win_id);
+        tray.refresh(&app);
+        res
+    })
+    .await
+    .map_err(|e| format!("关闭插件窗口任务异常：{e}"))
 }
 
 #[tauri::command]
-fn plugin_windows_close_all(
+async fn plugin_windows_close_all(
     webview: Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     plugin_id: String,
 ) -> Result<PluginWindowSimpleResult, String> {
     ensure_main(&webview)?;
-    let res = state.plugin_windows.close_all(&app, &plugin_id);
-    state.tray.refresh(&app);
-    Ok(res)
+    let plugin_windows = Arc::clone(&state.plugin_windows);
+    let tray = Arc::clone(&state.tray);
+    tauri::async_runtime::spawn_blocking(move || {
+        let res = plugin_windows.close_all(&app, &plugin_id);
+        tray.refresh(&app);
+        res
+    })
+    .await
+    .map_err(|e| format!("关闭全部插件窗口任务异常：{e}"))
 }
 
 #[tauri::command]
@@ -939,7 +1038,7 @@ fn plugin_windows_hide(
 }
 
 #[tauri::command]
-fn plugin_windows_toggle(
+async fn plugin_windows_toggle(
     webview: Webview,
     app: AppHandle,
     state: State<'_, AppState>,
@@ -947,9 +1046,15 @@ fn plugin_windows_toggle(
     win_id: String,
 ) -> Result<PluginWindowSimpleResult, String> {
     ensure_main(&webview)?;
-    let res = state.plugin_windows.toggle(&app, &plugin_id, &win_id);
-    state.tray.refresh(&app);
-    Ok(res)
+    let plugin_windows = Arc::clone(&state.plugin_windows);
+    let tray = Arc::clone(&state.tray);
+    tauri::async_runtime::spawn_blocking(move || {
+        let res = plugin_windows.toggle(&app, &plugin_id, &win_id);
+        tray.refresh(&app);
+        res
+    })
+    .await
+    .map_err(|e| format!("切换插件窗口任务异常：{e}"))
 }
 
 #[tauri::command]
@@ -1228,6 +1333,18 @@ fn project_page_update_agent_hud(
     Ok(state.project_page.update_agent_hud(&app, request))
 }
 
+#[tauri::command]
+fn project_page_set_ua_sanitization(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<bool, String> {
+    ensure_main(&webview)?;
+    state.project_page.set_ua_sanitization(&app, enabled);
+    Ok(true)
+}
+
 // ── 内置浏览器 MCP 服务 ──
 
 #[tauri::command]
@@ -1455,12 +1572,13 @@ pub fn run() {
             }
         })
         .setup(move |app| {
-            if let Some(main_win) = app.get_webview_window("main") {
+            if let Some(main_wv) = app.get_webview("main") {
+                disable_webview2_reload_accelerators(&main_wv);
                 let script = format!(
                     "window.__LINGXI_DEFAULT_ORIGIN__ = {};",
                     serde_json::to_string(&default_origin).unwrap_or_else(|_| "\"\"".to_string())
                 );
-                let _ = main_win.eval(&script);
+                let _ = main_wv.eval(&script);
             }
 
             let app_state = app.state::<AppState>();
@@ -1584,6 +1702,7 @@ pub fn run() {
             project_page_layout,
             project_page_set_labels,
             project_page_update_agent_hud,
+            project_page_set_ua_sanitization,
             browser_mcp_get_status,
             browser_mcp_start,
             browser_mcp_stop,

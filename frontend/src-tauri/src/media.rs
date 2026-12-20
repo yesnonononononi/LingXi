@@ -9,7 +9,7 @@ use base64::Engine;
 use image::imageops::FilterType;
 use image::ImageFormat;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Manager, Webview};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
@@ -490,14 +490,14 @@ pub async fn save_image(
 }
 
 /// 右键菜单文本编辑命令（白名单：cut / copy / paste / selectAll）。
-pub fn exec_edit_command(window: &WebviewWindow, command: &str) -> bool {
+pub fn exec_edit_command(webview: &Webview, command: &str) -> bool {
     let script = match command {
         "cut" => "document.execCommand('cut')",
         "copy" => "document.execCommand('copy')",
         "selectAll" => "document.execCommand('selectAll')",
         "paste" => {
             // WebView2 中若 execCommand('paste') 受限，退回到从原生剪贴板读文本并插入焦点元素。
-            if let Ok(text) = window.app_handle().clipboard().read_text() {
+            if let Ok(text) = webview.app_handle().clipboard().read_text() {
                 let encoded = serde_json::to_string(&text).unwrap_or_else(|_| "\"\"".to_string());
                 let js = format!(
                     "(() => {{ \
@@ -513,11 +513,11 @@ pub fn exec_edit_command(window: &WebviewWindow, command: &str) -> bool {
                       }} \
                     }})();"
                 );
-                return window.eval(&js).is_ok();
+                return webview.eval(&js).is_ok();
             }
             return false;
         }
         _ => return false,
     };
-    window.eval(script).is_ok()
+    webview.eval(script).is_ok()
 }

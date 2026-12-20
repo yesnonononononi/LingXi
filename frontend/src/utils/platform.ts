@@ -107,6 +107,8 @@ export interface ElectronProjectPageAPI {
   setLabels?: (labels: ProjectPageMenuLabels) => Promise<ProjectPageIpcResult<{applied: boolean}>>;
   /** 推送内置浏览器虚拟鼠标与流式动作气泡（150ms 节流，无网页标签时静默）。 */
   updateAgentHud?: (request: ProjectPageAgentHudRequest) => Promise<ProjectPageIpcResult<{applied: boolean}>>;
+  /** 同步内嵌浏览器 UA 清洗开关（WebView2 宿主层即时生效）。 */
+  setUaSanitization?: (enabled: boolean) => Promise<boolean>;
   onEvent: (callback: (event: ProjectPageState) => void) => () => void;
   onShowWithAgent?: (callback: (payload: ShowWithAgentPayload) => void) => () => void;
   onEnsureOpen?: (callback: () => void) => () => void;
@@ -719,6 +721,14 @@ export async function reloadPage(): Promise<boolean> {
     return true;
   }
   return false;
+}
+
+/** 将内嵌浏览器 UA 清洗开关同步到桌面宿主（Web 端静默跳过）。 */
+export function syncBrowserUaSanitization(enabled: boolean): void {
+  if (!isElectron() || !window.electronAPI?.projectPage?.setUaSanitization) return;
+  void window.electronAPI.projectPage.setUaSanitization(enabled).catch((err) => {
+    console.error('[syncBrowserUaSanitization] 同步 UA 清洗开关失败:', err);
+  });
 }
 
 /** 判定当前应用是否处于后台、最小化或失焦状态（用于在用户未查看窗口时触发系统提醒） */

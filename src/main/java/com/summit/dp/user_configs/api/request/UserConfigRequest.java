@@ -81,6 +81,8 @@ public class UserConfigRequest {
     private boolean streamChatPresent;
     /** 非团队会话是否允许委派子代理（空表示保持原值；显式布尔才是设置项） */
     private Boolean subAgentMode;
+    /** 内嵌浏览器是否开启 UA 清洗（空表示保持原值；显式布尔才是设置项） */
+    private Boolean browserUaSanitization;
     /** 执行收口后是否旁路自动沉淀记忆（空表示保持原值；显式布尔才是设置项） */
     private Boolean autoMemoryDistill;
     /** 最大重试次数（0 = 不重试；不传保持原值） */

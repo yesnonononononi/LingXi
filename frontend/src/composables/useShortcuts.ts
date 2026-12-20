@@ -121,6 +121,16 @@ function invokeAction(actionId: string): boolean {
   return true;
 }
 
+/** 判定是否为浏览器默认刷新快捷键（Ctrl/Cmd+R、Ctrl/Cmd+Shift+R、F5）。 */
+function isBrowserReloadShortcut(event: KeyboardEvent): boolean {
+  if (event.altKey) return false;
+  if (event.key === 'F5' || event.code === 'F5') return true;
+  if (event.ctrlKey || event.metaKey) {
+    return event.code === 'KeyR' || event.key.toLowerCase() === 'r';
+  }
+  return false;
+}
+
 /**
  * 窗口级按键分发。
  *
@@ -128,14 +138,25 @@ function invokeAction(actionId: string): boolean {
  * 设置页会拦下；这里是万一存进脏数据时的运行时兜底。</p>
  */
 function onWindowKeydown(event: KeyboardEvent): void {
-  if (event.defaultPrevented || event.repeat || event.isComposing) return;
+  const isReload = isBrowserReloadShortcut(event);
+  if (event.defaultPrevented || event.repeat || event.isComposing) {
+    if (isReload) event.preventDefault();
+    return;
+  }
   const actionId = findMatchingAction(event, 'global');
   if (actionId && invokeAction(actionId)) {
     event.preventDefault();
     return;
   }
   // 注册表里没这么个动作（或暂时没有处理器）才降级到插件原始钩子
-  if (fallbackHandler?.(event)) event.preventDefault();
+  if (fallbackHandler?.(event)) {
+    event.preventDefault();
+    return;
+  }
+  // 禁用浏览器默认刷新快捷键（重载统一走菜单栏「视图 → 重载页面」）
+  if (isReload) {
+    event.preventDefault();
+  }
 }
 
 let dispatcherRefs = 0;

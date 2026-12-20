@@ -1,5 +1,6 @@
 import {defineStore} from 'pinia';
 import {computed, ref} from 'vue';
+import {syncBrowserUaSanitization} from '../utils/platform';
 import {UserConfigAPI} from '../services/userConfig';
 import {notifySettingsChanged} from '../services/settingsBroadcast';
 import {isOk} from '../utils/api';
@@ -65,6 +66,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
    * 团队会话走团队名单，不受这里影响。</p>
    */
   const subAgentMode = ref<boolean>(false);
+  const browserUaSanitization = ref<boolean>(false);
   /** 执行收口后是否旁路自动沉淀记忆（后端 user_configs.auto_memory_distill）。 */
   const autoMemoryDistill = ref<boolean>(false);
   /** 项目 wiki 目录最多展示的篇数（后端已归一，缺省 30）。 */
@@ -189,6 +191,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     skillDir.value = config?.skillDir ?? '';
     teamSize.value = config?.teamSize ?? null;
     subAgentMode.value = config?.subAgentMode === true;
+    browserUaSanitization.value = config?.browserUaSanitization === true;
+    syncBrowserUaSanitization(browserUaSanitization.value);
     autoMemoryDistill.value = config?.autoMemoryDistill === true;
     wikiMaxEntries.value = config?.wikiMaxEntries ?? null;
     wikiMaxTokens.value = config?.wikiMaxTokens ?? null;
@@ -276,6 +280,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'skillDir'
     | 'teamSize'
     | 'subAgentMode'
+    | 'browserUaSanitization'
     | 'autoMemoryDistill'
     | 'wikiMaxEntries'
     | 'wikiMaxTokens'
@@ -308,6 +313,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'skillDir': return skillDir.value;
       case 'teamSize': return teamSize.value;
       case 'subAgentMode': return subAgentMode.value;
+      case 'browserUaSanitization': return browserUaSanitization.value;
       case 'autoMemoryDistill': return autoMemoryDistill.value;
       case 'wikiMaxEntries': return wikiMaxEntries.value;
       case 'wikiMaxTokens': return wikiMaxTokens.value;
@@ -342,6 +348,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'skillDir': skillDir.value = value as string; break;
       case 'teamSize': teamSize.value = value as number | null; break;
       case 'subAgentMode': subAgentMode.value = value as boolean; break;
+      case 'browserUaSanitization':
+        browserUaSanitization.value = value as boolean;
+        syncBrowserUaSanitization(browserUaSanitization.value);
+        break;
       case 'autoMemoryDistill': autoMemoryDistill.value = value as boolean; break;
       case 'wikiMaxEntries': wikiMaxEntries.value = value as number | null; break;
       case 'wikiMaxTokens': wikiMaxTokens.value = value as number | null; break;
@@ -510,6 +520,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     skillDir,
     teamSize,
     subAgentMode,
+    browserUaSanitization,
     autoMemoryDistill,
     wikiMaxEntries,
     wikiMaxTokens,

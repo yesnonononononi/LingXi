@@ -151,6 +151,7 @@ export const SHELL_CMD = {
   projectPageLayout: 'project_page_layout',
   projectPageSetLabels: 'project_page_set_labels',
   projectPageUpdateAgentHud: 'project_page_update_agent_hud',
+  projectPageSetUaSanitization: 'project_page_set_ua_sanitization',
   browserMcpGetStatus: 'browser_mcp_get_status',
   browserMcpStart: 'browser_mcp_start',
   browserMcpStop: 'browser_mcp_stop',
@@ -537,6 +538,7 @@ export function installTauriMainBridge(): void {
       layout: (request) => invoke(SHELL_CMD.projectPageLayout, {request}),
       setLabels: (labels) => invoke(SHELL_CMD.projectPageSetLabels, {labels}),
       updateAgentHud: (request) => invoke(SHELL_CMD.projectPageUpdateAgentHud, {request}),
+      setUaSanitization: (enabled) => invoke<boolean>(SHELL_CMD.projectPageSetUaSanitization, {enabled}),
       onEvent: (callback) => subscribeTauriEvent('project-page:event', callback),
       onShowWithAgent: (callback) =>
         subscribeTauriEvent<Omit<ShowWithAgentPayload, 'imageBuffer'> & {imageBuffer: number[] | Uint8Array}>(

@@ -14,6 +14,7 @@ import CompactionTab from './tabs/CompactionTab.vue';
 import AgentsTab from './tabs/AgentsTab.vue';
 import TeamsTab from './tabs/TeamsTab.vue';
 import McpTab from './tabs/McpTab.vue';
+import BrowserTab from './tabs/BrowserTab.vue';
 import DataTab from './tabs/DataTab.vue';
 import SecurityTab from './tabs/SecurityTab.vue';
 import {useSecurityCopy} from './tabs/securityCopy';
@@ -350,6 +351,9 @@ const panelClass = computed(() =>
                     </SlotOutlet>
                     <SlotOutlet v-else-if="activeTab === 'mcp'" name="settings.tab.mcp" kind="single" :owner="{ isDark }">
                       <McpTab />
+                    </SlotOutlet>
+                    <SlotOutlet v-else-if="activeTab === 'browser'" name="settings.tab.browser" kind="single" :owner="{ isDark }">
+                      <BrowserTab :is-dark="isDark" />
                     </SlotOutlet>
                     <SlotOutlet v-else-if="activeTab === 'data'" name="settings.tab.data" kind="single" :owner="{ isDark }">
                       <DataTab :is-dark="isDark" :section="(activeSection as any) || undefined" :hide-section-tabs="true" @clear-sessions="emit('clearSessions')" />
