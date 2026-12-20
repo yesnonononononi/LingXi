@@ -1,18 +1,21 @@
 #!/usr/bin/env node
 /**
  * LingXi CLI 入口（lx / lx.cmd）：
+ * - lx --version
+ * - lx pair --code <接入码> [--name <设备名>] [--kind DESKTOP] [--url <base>]
  * - lx acp [--url <base>] [--token <token>]
  * - lx status [--url <base>] [--token <token>]
  * - lx sessions ls [--cwd <dir>] [--url <base>] [--token <token>]
  * - lx sessions new [--cwd <dir>] [--mode <mode>] [--model <id>] [--permission <mode>] [--url <base>] [--token <token>]
  * - lx run "<prompt>" [--session <id>] [--cwd <dir>] [--mode <mode>] [--model <id>] [--permission <mode>] [--url <base>] [--token <token>]
  *
- * 凭证：`--token` > `LINGXI_TOKEN` > 用本机桌面端的设备身份自举（见 credentials.ts）。
+ * 凭证：`--token` > `LINGXI_TOKEN` > 用本机设备身份自举（见 credentials.ts，`lx pair` 建立这份身份）。
  */
 import { parseArgs } from 'node:util';
 import { LingXiClient } from './client.js';
 import { runAcpBridge } from './acp-bridge.js';
-import { resolveAccessToken } from './credentials.js';
+import { pairDevice, resolveAccessToken } from './credentials.js';
+import { LX_VERSION } from './version.js';
 
 const DEFAULT_HOST = '127.0.0.1';
 /** 与后端 server.port 对齐（默认 8088）；dev 档 vite 代理目标是 8089，用 --url 指定。 */
@@ -33,8 +36,13 @@ function printHelp(): void {
       '  sessions ls                 List sessions (optional --cwd)',
       '  sessions new                Create or reuse a draft session',
       '  run "<prompt>"              Send a prompt and stream output',
+      '  pair --code <code>          Pair this machine with a backend using a one-time access code',
       '',
       'Options:',
+      '  --version                   Print CLI version (semver)',
+      '  --code <code>               One-time access code issued by the backend',
+      '  --name <deviceName>         Device display name for pair (default: hostname)',
+      '  --kind <DESKTOP|MOBILE>     Device kind for pair (default: DESKTOP)',
       '  --url <baseUrl>             Backend base URL (default http://127.0.0.1:8088, or LINGXI_BASE_URL env)',
       '  --token <token>             Device access token (or LINGXI_TOKEN env); backend requires Bearer auth',
       '  --cwd <dir>                 Normalized working directory path',
@@ -59,22 +67,48 @@ async function main(): Promise<void> {
       mode: { type: 'string' },
       model: { type: 'string' },
       permission: { type: 'string' },
+      code: { type: 'string' },
+      name: { type: 'string' },
+      kind: { type: 'string' },
+      version: { type: 'boolean', short: 'v' },
       help: { type: 'boolean', short: 'h' },
     },
   });
 
+  if (values.version) {
+    process.stdout.write(`${LX_VERSION}\n`);
+    return;
+  }
   if (values.help || positionals.length === 0) {
     printHelp();
     process.exit(values.help ? 0 : 1);
   }
 
   const baseUrl = resolveBaseUrl(typeof values.url === 'string' ? values.url : undefined);
+  const [cmd, sub] = positionals;
+  if (cmd === 'pair') {
+    // 接入前本机还没有凭证：不经凭证自举，直接用接入码登记设备。
+    const code = typeof values.code === 'string' ? values.code : '';
+    if (!code.trim()) {
+      process.stderr.write('[lx] pair 需要 --code <接入码>\n');
+      process.exit(1);
+    }
+    const paired = await pairDevice(baseUrl, code, {
+      deviceName: typeof values.name === 'string' ? values.name : undefined,
+      kind: typeof values.kind === 'string' ? values.kind : undefined,
+    });
+    process.stdout.write(
+      `已接入 ${baseUrl}：设备 ${paired.deviceName}（${paired.deviceId}，${paired.kind}），` +
+        `实例 ${paired.instanceId}\n设备身份与台账：${paired.directory}\n`,
+    );
+    return;
+  }
+
   const token = await resolveAccessToken(
     baseUrl,
     typeof values.token === 'string' ? values.token : process.env.LINGXI_TOKEN,
   );
   const client = new LingXiClient(baseUrl, token);
-  const [cmd, sub] = positionals;
 
   switch (cmd) {
     case 'acp':
