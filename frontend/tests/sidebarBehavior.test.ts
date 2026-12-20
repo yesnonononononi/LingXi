@@ -344,6 +344,23 @@ test('B5-3 activeWorkspaceId 直配时优先于 activeSessionId 生效', async (
   });
 });
 
+test('B5-4 activeWorkspaceId 与 activeSessionId 指向不同工作区时，仅选中会话所属工作区高亮，不得双亮', async () => {
+  const props = baseProps({
+    workspaces: [
+      { id: '1', name: 'lingxi-harness-agent', workDir: '/work/agent' },
+      { id: '2', name: 'LingXi', workDir: '/work/lingxi' },
+    ],
+    sessions: [makeSession('s-lingxi', 'LingXi 会话', { workspaceId: '2' })],
+    activeWorkspaceId: '1',
+    activeSessionId: 's-lingxi',
+  });
+  await renderSidebar(props, html => {
+    const activeMatches = html.match(new RegExp(ACTIVE_WORKSPACE.source, 'g')) ?? [];
+    assert.equal(activeMatches.length, 1, '任意时刻侧栏最多只能有一个工作区处于激活态');
+    assert.match(html, /class="text-lx-primary font-medium truncate text-xs tracking-wide"[^>]*>\s*LingXi\s*<\/span>/, '应高亮当前会话所属工作区 LingXi');
+  });
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // B4 空态
 // ─────────────────────────────────────────────────────────────────────────────// ─────────────────────────────────────────────────────────────────────────────

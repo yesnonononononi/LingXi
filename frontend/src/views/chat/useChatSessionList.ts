@@ -91,6 +91,11 @@ export function useChatSessionList(options: ChatSessionListOptions) {
 
     resetScrollAnchors();
     localActiveId.value = id;
+    // 切换会话立即同步本地已知的 workspaceId，避免详情请求在途期间顶部项目与侧栏工作区状态短暂分叉。
+    const cachedWsId = localSessions.value.find(s => String(s.id) === String(id))?.workspaceId;
+    if (cachedWsId !== undefined && cachedWsId !== null && String(cachedWsId).trim() !== '') {
+      syncWorkspaceId(cachedWsId);
+    }
 
     isLoadingCurrentSession.value = true;
     sessionLoadError.value = '';

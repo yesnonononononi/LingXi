@@ -176,8 +176,9 @@ export function useSessionGrouping(sources: SessionGroupingSources): {
   });
 
   /**
-   * 判定 workspace 是否处于激活态：优先比 activeWorkspaceId；
-   * 否则由 activeSessionId 反查会话，再按归属谓词判断。
+   * 判定 workspace 是否处于激活态（严格互斥，任意时刻最多命中一个工作区）：
+   * 1. 若 `activeSessionId` 指向的会话明确归属某个工作区，仅该工作区为激活态；
+   * 2. 否则（无选中会话、草稿未入表或未归属任何工作区）回落比 `activeWorkspaceId`。
    * 显式传值而非闭包读 props，纯函数可逐条断言。
    */
   const isWorkspaceActive = (
@@ -185,19 +186,18 @@ export function useSessionGrouping(sources: SessionGroupingSources): {
     activeWorkspaceId: string | number | null | undefined,
     activeSessionId: string | null
   ): boolean => {
-    if (activeWorkspaceId !== undefined && activeWorkspaceId !== null && String(activeWorkspaceId) === String(ws.id)) {
-      return true;
-    }
     if (activeSessionId) {
-      const session = sessions.value.find(s => s.id === activeSessionId);
+      const session = sessions.value.find(s => String(s.id) === String(activeSessionId));
       if (session) {
-        if (hasBoundWorkspace(session)) {
-          return String(session.workspaceId) === String(ws.id);
-        }
-        if (session.workDir && ws.workDir && session.workDir === ws.workDir) {
-          return countSameDir(session.workDir, wsList(workspaces.value)) === 1;
+        const list = wsList(workspaces.value);
+        const ownerWorkspace = list.find(candidate => sessionBelongsToWorkspace(session, candidate, list));
+        if (ownerWorkspace) {
+          return String(ownerWorkspace.id) === String(ws.id);
         }
       }
+    }
+    if (activeWorkspaceId !== undefined && activeWorkspaceId !== null && String(activeWorkspaceId).trim() !== '') {
+      return String(activeWorkspaceId) === String(ws.id);
     }
     return false;
   };
