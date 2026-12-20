@@ -6,10 +6,13 @@
  * - lx sessions ls [--cwd <dir>] [--url <base>] [--token <token>]
  * - lx sessions new [--cwd <dir>] [--mode <mode>] [--model <id>] [--permission <mode>] [--url <base>] [--token <token>]
  * - lx run "<prompt>" [--session <id>] [--cwd <dir>] [--mode <mode>] [--model <id>] [--permission <mode>] [--url <base>] [--token <token>]
+ *
+ * 凭证：`--token` > `LINGXI_TOKEN` > 用本机桌面端的设备身份自举（见 credentials.ts）。
  */
 import { parseArgs } from 'node:util';
 import { LingXiClient } from './client.js';
 import { runAcpBridge } from './acp-bridge.js';
+import { resolveAccessToken } from './credentials.js';
 
 const DEFAULT_HOST = '127.0.0.1';
 /** 与后端 server.port 对齐（默认 8088）；dev 档 vite 代理目标是 8089，用 --url 指定。 */
@@ -17,11 +20,6 @@ const DEFAULT_PORT = 8088;
 
 function resolveBaseUrl(flagUrl?: string): string {
   return flagUrl || process.env.LINGXI_BASE_URL || `http://${DEFAULT_HOST}:${DEFAULT_PORT}`;
-}
-
-/** 接入凭证：显式 --token 优先，其次 LINGXI_TOKEN 环境变量；都没有则不带鉴权头。 */
-function resolveToken(flagToken?: string): string | undefined {
-  return flagToken || process.env.LINGXI_TOKEN || undefined;
 }
 
 function printHelp(): void {
@@ -70,10 +68,12 @@ async function main(): Promise<void> {
     process.exit(values.help ? 0 : 1);
   }
 
-  const client = new LingXiClient(
-    resolveBaseUrl(typeof values.url === 'string' ? values.url : undefined),
-    resolveToken(typeof values.token === 'string' ? values.token : undefined),
+  const baseUrl = resolveBaseUrl(typeof values.url === 'string' ? values.url : undefined);
+  const token = await resolveAccessToken(
+    baseUrl,
+    typeof values.token === 'string' ? values.token : process.env.LINGXI_TOKEN,
   );
+  const client = new LingXiClient(baseUrl, token);
   const [cmd, sub] = positionals;
 
   switch (cmd) {
