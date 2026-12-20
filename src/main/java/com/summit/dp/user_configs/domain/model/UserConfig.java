@@ -123,8 +123,8 @@ public class UserConfig {
     /**
      * 单次模型请求的上下文窗口档位；空值表示未设置，读取时归一到 {@link #DEFAULT_CONTEXT_WINDOW}。
      *
-     * <p>它随每次请求下发为框架的 {@code ContextSpec.contextWindow.inputTokens}：改档位只影响之后的执行，
-     * 已在跑的执行仍按它自己那份请求窗口计量与压缩。</p>
+     * <p>它随每次请求下发为框架的 {@code ContextSpec.contextWindow.inputTokens}；修改档位落库后会发布
+     * {@code ContextWindowChangedEvent}，正在运行的执行也会同步刷新内存窗口并在下一个边界检查点生效。</p>
      */
     private ContextWindowPreset contextWindow;
 

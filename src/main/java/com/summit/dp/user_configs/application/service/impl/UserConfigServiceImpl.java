@@ -4,6 +4,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
 import com.summit.dp.model.domain.model.ModelCapability;
+import com.summit.dp.shared.event.ContextWindowChangedEvent;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.local.LocalInstance;
 import com.summit.dp.shared.model.WorkspaceType;
@@ -18,9 +19,10 @@ import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
 import com.summit.dp.user_configs.infrastructure.fs.SettingsDirectoryMigrator;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -33,7 +35,6 @@ import java.util.Optional;
  * 不再按用户定位。首次读取无行时落一条默认行，保证「启动即可用」。</p>
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class UserConfigServiceImpl implements UserConfigService {
     private final UserConfigRepository repository;
@@ -45,6 +46,29 @@ public class UserConfigServiceImpl implements UserConfigService {
     private final SettingsProvider settingsProvider;
     /** 改目录时负责把现有内容搬到新目录；搬成功才允许落库。 */
     private final SettingsDirectoryMigrator directoryMigrator;
+    /** 窗口档位变更通知发布器。 */
+    private final ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    public UserConfigServiceImpl(UserConfigRepository repository,
+                                 ModelService modelService,
+                                 SettingsProvider settingsProvider,
+                                 SettingsDirectoryMigrator directoryMigrator,
+                                 ApplicationEventPublisher eventPublisher) {
+        this.repository = repository;
+        this.modelService = modelService;
+        this.settingsProvider = settingsProvider;
+        this.directoryMigrator = directoryMigrator;
+        this.eventPublisher = eventPublisher;
+    }
+
+    /** 未经 Spring 装配直构（单测）时的入口：无监听者，窗口变更不外发。 */
+    public UserConfigServiceImpl(UserConfigRepository repository,
+                                 ModelService modelService,
+                                 SettingsProvider settingsProvider,
+                                 SettingsDirectoryMigrator directoryMigrator) {
+        this(repository, modelService, settingsProvider, directoryMigrator, event -> { });
+    }
 
     /**
      * 本进程实际打开的库目录：启动时绑定一次，且启动前已由 bootstrap 用设置行的值覆盖配置项，
@@ -91,13 +115,19 @@ public class UserConfigServiceImpl implements UserConfigService {
         // INSERT/UPDATE 按「行是否存在」判断，不能按 id 是否为 null 判断：
         // 默认配置自带主键 1，若按 id 判空会误走 UPDATE，在无行时静默影响 0 行。
         Optional<UserConfig> existing = repository.findSingleton();
+        UserConfig baseline = existing.orElseGet(UserConfig::defaultConfig);
+        int previousContextWindowTokens = baseline.resolveContextWindow().getTokens();
         // 开关与模型配置解耦：开关开着但旁路模型没配不拦截保存，只由前端给出警告 ——
         // 运行时会因为旁路不 active 而跳过，用户随时补配模型即可生效，不必再走一遍保存。
-        UserConfig newC = apply(command, existing.orElseGet(UserConfig::defaultConfig));
+        UserConfig newC = apply(command, baseline);
         if (existing.isPresent()) {
             repository.updateById(newC);
         } else {
             repository.save(newC);
+        }
+        int updatedContextWindowTokens = newC.resolveContextWindow().getTokens();
+        if (updatedContextWindowTokens != previousContextWindowTokens) {
+            eventPublisher.publishEvent(new ContextWindowChangedEvent(updatedContextWindowTokens));
         }
         return Result.success();
     }

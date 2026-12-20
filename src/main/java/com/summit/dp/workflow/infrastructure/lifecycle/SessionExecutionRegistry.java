@@ -1,7 +1,13 @@
 package com.summit.dp.workflow.infrastructure.lifecycle;
 
+import com.summit.core.agent.AgentRequest;
+import com.summit.core.agent.ContextSpec;
+import com.summit.core.agent.ContextWindow;
+import com.summit.core.agent.Execution;
 import com.summit.core.runtime.loop.ExecutionControlSignal;
+import com.summit.dp.shared.event.ContextWindowChangedEvent;
 import com.summit.dp.shared.exception.ClientException;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -16,6 +22,10 @@ import java.util.stream.Stream;
 public class SessionExecutionRegistry {
     private final Map<Long, RootExecution> roots = new ConcurrentHashMap<>();
     private final Map<String, ExecutionControlSlot> slots = new ConcurrentHashMap<>();
+    /** 当前处于运行中的执行实例；进入 execute 时登记、退出 finally 移除，用于运行期同步窗口变更。 */
+    private final Map<String, Execution> activeExecutions = new ConcurrentHashMap<>();
+    /** 进程内最近一次由外部请求变更后的上下文窗口预算，用于覆盖登记并发窗口及恢复执行。 */
+    private volatile Integer latestContextWindowTokens;
 
     public void beginRoot(Long rootSessionId, String executionId) {
         Objects.requireNonNull(rootSessionId, "登记运行前必须解析根会话标识");
@@ -287,6 +297,47 @@ public class SessionExecutionRegistry {
         if (slot == null) return false;
         slot.requireCancel();
         return slot.isRunning();
+    }
+
+    /** 登记正在运行中的执行实例；若本进程已有新窗口预算，先同步一次以避免并发遗漏或恢复旧快照。 */
+    public void bindActiveExecution(Execution execution) {
+        if (execution == null || execution.getId() == null) return;
+        activeExecutions.put(execution.getId(), execution);
+        Integer latest = this.latestContextWindowTokens;
+        if (latest != null) {
+            applyContextWindow(execution, latest);
+        }
+    }
+
+    /** 退出运行循环时移除活跃执行登记；按实例精确移除，避免迟到收尾摘掉新一轮引用。 */
+    public void unbindActiveExecution(Execution execution) {
+        if (execution == null || execution.getId() == null) return;
+        activeExecutions.remove(execution.getId(), execution);
+    }
+
+    /** 监听全局上下文窗口档位变更，实时刷新所有运行中执行的内存窗口，供下个检查点生效。 */
+    @EventListener
+    public void onContextWindowChanged(ContextWindowChangedEvent event) {
+        if (event == null || event.inputTokens() <= 0) return;
+        updateActiveContextWindow(event.inputTokens());
+    }
+
+    /** 将所有运行中执行的输入 token 预算更新为新值，保留各自的压缩阈值与摘要尝试次数。 */
+    public void updateActiveContextWindow(int inputTokens) {
+        if (inputTokens <= 0) return;
+        this.latestContextWindowTokens = inputTokens;
+        for (Execution execution : activeExecutions.values()) {
+            applyContextWindow(execution, inputTokens);
+        }
+    }
+
+    private static void applyContextWindow(Execution execution, int inputTokens) {
+        AgentRequest request = execution.getAgentRequest();
+        ContextSpec spec = request.getContextSpec();
+        ContextWindow current = spec.effectiveContextWindow();
+        if (current.inputTokens() != inputTokens) {
+            spec.setContextWindow(current.toBuilder().inputTokens(inputTokens).build());
+        }
     }
 
     /** 数据库已确认终态，批量补齐读到的旧摘要不能继续占着槽位。 */

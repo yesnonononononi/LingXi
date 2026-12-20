@@ -52,6 +52,7 @@ import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.harness.RuntimeConfigurationProviders;
 import com.summit.dp.workflow.infrastructure.harness.agent.IChatAgent;
 import com.summit.dp.workflow.infrastructure.harness.agent.SubAgent;
+import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.DelegationRecorder;
 import com.summit.runtime.agent.ChatAgent;
 import com.summit.runtime.compact.RequestCompactModelResolver;
@@ -294,6 +295,7 @@ class RuntimeConfigurationIntegrationTest {
             application.registerBean(ScopeMcpProvider.class, () -> scopes);
             application.registerBean(ExecutionRepository.class, () -> mock(ExecutionRepository.class));
             application.registerBean(ExecutionControl.class, () -> mock(ExecutionControl.class));
+            application.registerBean(SessionExecutionRegistry.class, SessionExecutionRegistry::new);
             application.register(IChatAgent.class, SubAgent.class, RuntimeConfigurationProviders.class);
             application.refresh();
             for (ChatAgent agent : List.of(application.getBean(IChatAgent.class), application.getBean(SubAgent.class))) {

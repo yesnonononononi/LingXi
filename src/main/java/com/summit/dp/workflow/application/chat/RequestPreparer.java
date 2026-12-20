@@ -892,7 +892,7 @@ public class RequestPreparer {
                         // 记忆正文不进系统提示词：框架把记忆渲染成每轮的动态上下文（user 消息），
                         // 系统提示词必须逐字稳定，否则整段前缀缓存与 thinking 签名一起作废。
                         .memory(memory)
-                        // 输入预算随设置行的上下文窗口档位下发；改档位从下一次执行起生效。
+                        // 输入预算随设置行的上下文窗口档位下发；运行中改档位会经事件同步并在下个检查点生效。
                         .contextWindow(compactionProperties.contextWindow(settings))
                         .build())
                 .workspaceSpec(context.workspace())
