@@ -65,9 +65,20 @@ interface ApiResult<T> {
 
 export class LingXiClient {
   readonly baseUrl: string;
+  private readonly token?: string;
 
-  constructor(baseUrl: string) {
+  /**
+   * @param baseUrl 后端基址（末尾斜杠会被剔除）
+   * @param token 设备接入凭证；后端统一走 Bearer 鉴权，缺凭证时请求会 401
+   */
+  constructor(baseUrl: string, token?: string) {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
+    this.token = token && token.trim() ? token.trim() : undefined;
+  }
+
+  /** 所有出站请求（REST + SSE）共用的鉴权头；无凭证时不发头，由后端决定是否 401。 */
+  private authHeaders(): Record<string, string> {
+    return this.token ? { Authorization: `Bearer ${this.token}` } : {};
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -75,6 +86,7 @@ export class LingXiClient {
       ...init,
       headers: {
         'Content-Type': 'application/json',
+        ...this.authHeaders(),
         ...(init?.headers ?? {}),
       },
     });
@@ -165,7 +177,7 @@ export class LingXiClient {
   ): Promise<void> {
     const url = `${this.baseUrl}/sessions/${encodeURIComponent(sessionId)}/events`;
     const res = await fetch(url, {
-      headers: { Accept: 'text/event-stream' },
+      headers: { Accept: 'text/event-stream', ...this.authHeaders() },
       signal,
     });
     if (!res.ok || !res.body) {

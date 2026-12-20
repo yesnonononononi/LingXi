@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, onMounted, ref} from 'vue';
 import {AcpPeerAPI, type AcpPeerPayload, type AcpPeerView} from '../../../services/acpPeers';
+import {resolveBackendOrigin} from '../../../utils/apiConfig';
 import LxInput from '../../../components/common/LxInput.vue';
 
 type SubTab = 'outbound' | 'inbound';
@@ -24,12 +25,8 @@ const form = ref<AcpPeerPayload>({
   enabled: true,
 });
 
-const localOrigin = computed(() => {
-  if (typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
-    return window.location.origin;
-  }
-  return ['http:', '', '127.0.0.1:8080'].join('/');
-});
+/** 后端真实 origin：统一走 apiConfig 解析，取不到时回落本机默认端口 8088。 */
+const localOrigin = computed(() => resolveBackendOrigin() || 'http://127.0.0.1:8088');
 
 const registerEndpoint = computed(() => `${localOrigin.value}/acp/peers/register`);
 const sessionsEndpoint = computed(() => `${localOrigin.value}/sessions`);
@@ -70,9 +67,9 @@ const inboundPrompt = computed(() => `你可以通过本机 ACP 协议直接调�
      Body: { "commandId": "<唯一幂等键>", "action": "approve" | "reject", "text": "" }
    - 中断当前轮次：POST ${sessionsEndpoint.value}/{sessionId}/cancel
 
-2. 若本机已安装 LingXi CLI，也可直接通过命令行调用：
-   lx run --cwd "<目录>" "<任务>"
-   lx acp --url ${localOrigin.value}`);
+2. 若本机已安装 LingXi CLI，也可直接通过命令行调用（CLI 与接口同一套 Bearer 鉴权，凭证用 --token 或 LINGXI_TOKEN 传入）：
+   lx run --cwd "<目录>" --url ${localOrigin.value} --token <本机接入凭证> "<任务>"
+   lx acp --url ${localOrigin.value} --token <本机接入凭证>`);
 
 const loadPeers = async () => {
   loading.value = true;

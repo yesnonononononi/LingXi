@@ -1,21 +1,27 @@
 #!/usr/bin/env node
 /**
  * LingXi CLI 入口（lx / lx.cmd）：
- * - lx acp [--url <base>]
- * - lx status [--url <base>]
- * - lx sessions ls [--cwd <dir>] [--url <base>]
- * - lx sessions new [--cwd <dir>] [--mode <mode>] [--model <id>] [--url <base>]
- * - lx run "<prompt>" [--session <id>] [--cwd <dir>] [--url <base>]
+ * - lx acp [--url <base>] [--token <token>]
+ * - lx status [--url <base>] [--token <token>]
+ * - lx sessions ls [--cwd <dir>] [--url <base>] [--token <token>]
+ * - lx sessions new [--cwd <dir>] [--mode <mode>] [--model <id>] [--permission <mode>] [--url <base>] [--token <token>]
+ * - lx run "<prompt>" [--session <id>] [--cwd <dir>] [--mode <mode>] [--model <id>] [--permission <mode>] [--url <base>] [--token <token>]
  */
 import { parseArgs } from 'node:util';
 import { LingXiClient } from './client.js';
 import { runAcpBridge } from './acp-bridge.js';
 
 const DEFAULT_HOST = '127.0.0.1';
-const DEFAULT_PORT = 8080;
+/** 与后端 server.port 对齐（默认 8088）；dev 档 vite 代理目标是 8089，用 --url 指定。 */
+const DEFAULT_PORT = 8088;
 
 function resolveBaseUrl(flagUrl?: string): string {
   return flagUrl || process.env.LINGXI_BASE_URL || `http://${DEFAULT_HOST}:${DEFAULT_PORT}`;
+}
+
+/** 接入凭证：显式 --token 优先，其次 LINGXI_TOKEN 环境变量；都没有则不带鉴权头。 */
+function resolveToken(flagToken?: string): string | undefined {
+  return flagToken || process.env.LINGXI_TOKEN || undefined;
 }
 
 function printHelp(): void {
@@ -31,12 +37,13 @@ function printHelp(): void {
       '  run "<prompt>"              Send a prompt and stream output',
       '',
       'Options:',
-      '  --url <baseUrl>             Backend base URL (or LINGXI_BASE_URL env)',
+      '  --url <baseUrl>             Backend base URL (default http://127.0.0.1:8088, or LINGXI_BASE_URL env)',
+      '  --token <token>             Device access token (or LINGXI_TOKEN env); backend requires Bearer auth',
       '  --cwd <dir>                 Normalized working directory path',
       '  --session <id>              Target session ID for run',
       '  --mode <mode>               AUTO | PLAN | ASK',
       '  --model <id>                Session-level modelId override',
-      '  --permission <mode>         Session-level permissionMode override',
+      '  --permission <mode>         APPROVAL_REQUIRED | DELEGATED_APPROVAL | FULL_ACCESS',
       '',
     ].join('\n'),
   );
@@ -48,6 +55,7 @@ async function main(): Promise<void> {
     strict: false,
     options: {
       url: { type: 'string' },
+      token: { type: 'string' },
       cwd: { type: 'string' },
       session: { type: 'string' },
       mode: { type: 'string' },
@@ -62,7 +70,10 @@ async function main(): Promise<void> {
     process.exit(values.help ? 0 : 1);
   }
 
-  const client = new LingXiClient(resolveBaseUrl(typeof values.url === 'string' ? values.url : undefined));
+  const client = new LingXiClient(
+    resolveBaseUrl(typeof values.url === 'string' ? values.url : undefined),
+    resolveToken(typeof values.token === 'string' ? values.token : undefined),
+  );
   const [cmd, sub] = positionals;
 
   switch (cmd) {
@@ -102,9 +113,22 @@ async function main(): Promise<void> {
         process.stderr.write('[lx] missing prompt text\n');
         process.exit(1);
       }
-      const sessionId = typeof values.session === 'string'
-        ? values.session
-        : (await client.createSession({ cwd: typeof values.cwd === 'string' ? values.cwd : process.cwd() })).sessionId;
+      const modelId = typeof values.model === 'string' ? values.model : undefined;
+      const permissionMode = typeof values.permission === 'string' ? values.permission : undefined;
+      let sessionId: string;
+      if (typeof values.session === 'string') {
+        sessionId = values.session;
+        // 既有会话上要改模型/权限档只能改会话配置；只随 prompt 发是不会生效的。
+        if (modelId !== undefined || permissionMode !== undefined) {
+          await client.patchConfig(sessionId, {modelId, permissionMode});
+        }
+      } else {
+        sessionId = (await client.createSession({
+          cwd: typeof values.cwd === 'string' ? values.cwd : process.cwd(),
+          modelId,
+          permissionMode,
+        })).sessionId;
+      }
 
       const controller = new AbortController();
       let resolveReady!: () => void;
