@@ -26,8 +26,12 @@ class TeamPromptComposerTest {
             agent(6L, "架构师", "负责系统设计"),
             agent(7L, "开发工程师", "负责编码实现"));
 
-    private static final TeamContext COMMANDER = TeamContext.commander(TEAM, 5L, TEAM_DESCRIPTION);
-    private static final TeamContext MEMBER = new TeamContext(TEAM, 6L, 5L, TEAM_DESCRIPTION);
+    /** 主理人所在会话的 subSessionId：成员发信/窥探靠它定位主理人。 */
+    private static final long COMMANDER_SESSION_ID = 500L;
+
+    private static final TeamContext COMMANDER =
+            TeamContext.commander(TEAM, 5L, COMMANDER_SESSION_ID, TEAM_DESCRIPTION);
+    private static final TeamContext MEMBER = new TeamContext(TEAM, 6L, COMMANDER_SESSION_ID, TEAM_DESCRIPTION);
 
     @Test
     @DisplayName("同一份名单渲染：两边共用 roster，行格式完全一致，只剔除自身")
@@ -71,16 +75,16 @@ class TeamPromptComposerTest {
     }
 
     @Test
-    @DisplayName("成员提示词显式带出主理人 agentId：成员发信填 toAgentId，不必猜 id")
-    void memberPromptCarriesCommanderAgentId() {
+    @DisplayName("成员提示词显式带出主理人 subSessionId：成员发信填 subSessionId，不必猜 id")
+    void memberPromptCarriesCommanderSessionId() {
         String member = TeamPromptComposer.memberPrompt("人设", MEMBER, true);
         assertTrue(member.contains("send_mail_to_agent"), "成员可通过邮件补充通知");
-        assertTrue(member.contains("主理人的 agentId 是 5"),
-                "必须显式写出主理人 agentId，否则成员只能猜（send_mail_to_agent 的 toAgentId 是必填入参）");
+        assertTrue(member.contains("主理人的 subSessionId 是 500"),
+                "必须显式写出主理人 subSessionId，否则成员只能猜（send_mail_to_agent 的 subSessionId 是必填入参）");
 
         String memberWithoutCommander = TeamPromptComposer.memberPrompt("人设",
                 new TeamContext(TEAM, 6L, null, TEAM_DESCRIPTION), true);
-        assertTrue(memberWithoutCommander.contains("主理人的 agentId 是 未提供"), "缺主理人 id 时用占位文案，不产生 null 字面量");
+        assertTrue(memberWithoutCommander.contains("主理人的 subSessionId 是 未提供"), "缺主理人会话 id 时用占位文案，不产生 null 字面量");
     }
 
     @Test
@@ -133,7 +137,8 @@ class TeamPromptComposerTest {
     void teamMailSupportsDirectCoordinationAndSupplementaryInformation() {
         String member = TeamPromptComposer.memberPrompt("人设", MEMBER, true);
         assertTrue(member.contains("同一文件") && member.contains("同一工作区"));
-        assertTrue(member.contains("直接协商，无需通知主理人"));
+        assertTrue(member.contains("可回复你收到过的队友邮件"), "互发靠邮件注入文本里的 subSessionId 定位");
+        assertTrue(member.contains("无需通知主理人"));
         assertTrue(member.contains("文件路径、准备修改的范围、执行顺序和交接条件"));
         assertTrue(member.contains("队员互发邮件不会通知或唤醒主理人"));
         assertTrue(member.contains("未收到回复不等于同意"));
@@ -141,9 +146,9 @@ class TeamPromptComposerTest {
         assertTrue(member.contains("主理人也可以发邮件补充需求、约束或新发现"));
 
         String commander = TeamPromptComposer.commanderPrompt("人设", COMMANDER);
-        assertTrue(commander.contains("向正在执行任务的队员补充需求、约束、接口约定或新发现"));
+        assertTrue(commander.contains("向子会话补充需求、约束、接口约定或新发现"));
         assertTrue(commander.contains("日常协调无需通知你"));
-        assertTrue(commander.contains("补充信息用邮件，不要重复委派"));
+        assertTrue(commander.contains("补充信息用 `send_mail_to_agent` 并指定那一路的 `subSessionId`"));
     }
 
     @Test
@@ -156,7 +161,7 @@ class TeamPromptComposerTest {
         assertTrue(readOnly.contains(roster), "名单渲染必须与可写成员逐字一致");
         assertTrue(readOnly.contains("队员互发邮件不会通知或唤醒主理人"), "邮件协调规范不得因只读而缩水");
         assertTrue(readOnly.contains("主理人也可以发邮件补充需求、约束或新发现"));
-        assertTrue(readOnly.contains("主理人的 agentId 是 5"), "只读成员同样要能写信给主理人");
+        assertTrue(readOnly.contains("主理人的 subSessionId 是 500"), "只读成员同样要能写信给主理人");
 
         assertTrue(readOnly.contains("只读团队成员"), "身份段声明只读");
         assertTrue(readOnly.contains("只有只读权限"), "明确只读边界");
@@ -195,9 +200,9 @@ class TeamPromptComposerTest {
                 .startsWith("我是人设"));
 
         assertTrue(TeamPromptComposer.commanderPrompt(null,
-                        TeamContext.commander(List.of(), 5L, TEAM_DESCRIPTION))
+                        TeamContext.commander(List.of(), 5L, COMMANDER_SESSION_ID, TEAM_DESCRIPTION))
                 .contains("（无可委派队友；请自行完成任务）"));
-        assertTrue(TeamPromptComposer.memberPrompt(null, new TeamContext(null, 6L, 5L, TEAM_DESCRIPTION), true)
+        assertTrue(TeamPromptComposer.memberPrompt(null, new TeamContext(null, 6L, COMMANDER_SESSION_ID, TEAM_DESCRIPTION), true)
                 .contains("（暂无其他团队成员）"));
     }
 

@@ -11,6 +11,7 @@ import com.summit.core.agent.Execution;
 import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.dp.email.MailClaimLivenessFake;
 import com.summit.dp.email.MailLeaseTestSupport;
+import com.summit.dp.email.application.command.MailRecipient;
 import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.email.application.service.impl.EmailServiceImpl;
@@ -123,7 +124,7 @@ class MailReceiptDeliveryGuardTest {
     @Test
     @DisplayName("普通 chat 消费 → 普通下一轮 → 冷恢复：已消费邮件全程不重放，新邮件照常注入")
     void ordinaryTurnsNeverReplayConsumedMail() {
-        emails.sendMail(AGENT_ID, "第一轮的邮件 A", new MailSendContext(SESSION_ID, 8L, null));
+        emails.sendMail(new MailRecipient(SESSION_ID, AGENT_ID), "第一轮的邮件 A", new MailSendContext(SESSION_ID, 8L, SESSION_ID, null));
         Execution previous = execution(PREVIOUS_EXECUTION_ID);
         List<EmailMessageVO> batchA = mail.pollPendingItems(previous);
         assertEquals(1, batchA.size(), "第一轮应看到这一封");
@@ -141,7 +142,7 @@ class MailReceiptDeliveryGuardTest {
                 new EmailServiceImpl(mailboxes, messages, receiptRepository)));
         assertTrue(restarted.pollPendingItems(execution("902")).isEmpty(), "重启后首查同样不重放");
 
-        emails.sendMail(AGENT_ID, "第二轮的邮件 B", new MailSendContext(SESSION_ID, 8L, null));
+        emails.sendMail(new MailRecipient(SESSION_ID, AGENT_ID), "第二轮的邮件 B", new MailSendContext(SESSION_ID, 8L, SESSION_ID, null));
         assertEquals(List.of("第二轮的邮件 B"),
                 restarted.pollPendingItems(execution("903")).stream().map(EmailMessageVO::getContent).toList(),
                 "新到达的邮件必须仍能被看到");
@@ -150,7 +151,7 @@ class MailReceiptDeliveryGuardTest {
     @Test
     @DisplayName("旧检查点不带任何回执登记：闸门是回执表，旧属性缺失也不重放")
     void oldCheckpointWithoutDeliveredAttributeDoesNotReplay() {
-        EmailMessageVO sent = emails.sendMail(AGENT_ID, "早已投递的邮件", new MailSendContext(SESSION_ID, 8L, null))
+        EmailMessageVO sent = emails.sendMail(new MailRecipient(SESSION_ID, AGENT_ID), "早已投递的邮件", new MailSendContext(SESSION_ID, 8L, SESSION_ID, null))
                 .getData();
         flusher.flush(executionWithDelivered("904", List.of(sent.getId())));
         assertEquals(1, receiptRepository.findMessageIdsWithReceipt(List.of(sent.getId())).size());
@@ -163,8 +164,8 @@ class MailReceiptDeliveryGuardTest {
     @Test
     @DisplayName("status 已是 CONSUMED 但没有回执：仍必须投递一次（清理不等于已投递）")
     void consumedStatusWithoutReceiptStillDeliveredOnce() {
-        EmailMessageVO sent = emails.sendMail(AGENT_ID, "状态被清理但没留回执",
-                new MailSendContext(SESSION_ID, 8L, null)).getData();
+        EmailMessageVO sent = emails.sendMail(new MailRecipient(SESSION_ID, AGENT_ID), "状态被清理但没留回执",
+                new MailSendContext(SESSION_ID, 8L, SESSION_ID, null)).getData();
         // 模拟历史清理：行还在，但 status 已是 CONSUMED，且没有任何回执。
         messages.consumeByIds(List.of(sent.getId()));
 
@@ -180,8 +181,8 @@ class MailReceiptDeliveryGuardTest {
     @Test
     @DisplayName("注入后、检查点落库前崩溃：重启重新注入；回执落库后重启不重复")
     void crashBeforeCheckpointReinjectsAfterRestart() {
-        EmailMessageVO sent = emails.sendMail(AGENT_ID, "崩溃窗口邮件",
-                new MailSendContext(SESSION_ID, 8L, null)).getData();
+        EmailMessageVO sent = emails.sendMail(new MailRecipient(SESSION_ID, AGENT_ID), "崩溃窗口邮件",
+                new MailSendContext(SESSION_ID, 8L, SESSION_ID, null)).getData();
         Execution previous = execution("914");
         List<EmailMessageVO> batch = mail.pollPendingItems(previous);
         assertEquals(List.of(sent.getId()), batch.stream().map(EmailMessageVO::getId).toList());
@@ -206,7 +207,7 @@ class MailReceiptDeliveryGuardTest {
     @Test
     @DisplayName("两个独立事务反序提交（先大 id、后小 id）：两条都必须被取到")
     void reverseOrderCommitsAreBothDelivered() {
-        Email mailbox = Email.builder().id(5001L).workflowExecutionId(SESSION_ID).recipientAgentId(AGENT_ID)
+        Email mailbox = Email.builder().id(5001L).workflowExecutionId(SESSION_ID).recipientSessionId(SESSION_ID).recipientAgentId(AGENT_ID)
                 .status(Email.STATUS_ACTIVE).build();
         mailboxes.save(mailbox);
         // 大 id 先提交。
@@ -236,8 +237,8 @@ class MailReceiptDeliveryGuardTest {
     @Test
     @DisplayName("受理事务回滚：回执不存在、输入仍可取；重试只成功一次，不建第二轮")
     void admissionRollbackKeepsInputAndRetrySucceedsOnce() {
-        EmailMessageVO sent = emails.sendMail(AGENT_ID, "受理前必须先落库的邮件",
-                new MailSendContext(SESSION_ID, 8L, null)).getData();
+        EmailMessageVO sent = emails.sendMail(new MailRecipient(SESSION_ID, AGENT_ID), "受理前必须先落库的邮件",
+                new MailSendContext(SESSION_ID, 8L, SESSION_ID, null)).getData();
         Execution previous = execution(PREVIOUS_EXECUTION_ID);
         List<EmailMessageVO> batch = mail.pollPendingItems(previous);
         assertEquals(1, batch.size());
@@ -276,7 +277,7 @@ class MailReceiptDeliveryGuardTest {
     @Test
     @DisplayName("受理顺序：保存新执行时它的自动接续计数已经就绪，且旧执行已登记本批已投递")
     void admissionPreparesAttributesBeforeAnySave() {
-        EmailMessageVO sent = emails.sendMail(AGENT_ID, "顺序守卫输入", new MailSendContext(SESSION_ID, 8L, null))
+        EmailMessageVO sent = emails.sendMail(new MailRecipient(SESSION_ID, AGENT_ID), "顺序守卫输入", new MailSendContext(SESSION_ID, 8L, SESSION_ID, null))
                 .getData();
         Execution previous = execution(PREVIOUS_EXECUTION_ID);
         List<EmailMessageVO> batch = mail.pollPendingItems(previous);
@@ -330,7 +331,7 @@ class MailReceiptDeliveryGuardTest {
     @Test
     @DisplayName("回执落库的 SQL 形态：先查已有回执，再按窄查询取邮箱，最后插入与状态清理")
     void receiptFlushSqlShape() {
-        EmailMessageVO sent = emails.sendMail(AGENT_ID, "回执 SQL 形态", new MailSendContext(SESSION_ID, 8L, null))
+        EmailMessageVO sent = emails.sendMail(new MailRecipient(SESSION_ID, AGENT_ID), "回执 SQL 形态", new MailSendContext(SESSION_ID, 8L, SESSION_ID, null))
                 .getData();
         Execution execution = executionWithDelivered("910", List.of(sent.getId()));
         capture.clear();
@@ -372,7 +373,7 @@ class MailReceiptDeliveryGuardTest {
     @Test
     @DisplayName("持有者仍存活（认领时间已被推到很久以前）：B 不得接管该邮件")
     void livingHolderIsNeverTakenOver() {
-        EmailMessageVO sent = emails.sendMail(AGENT_ID, "A 正在跑的邮件", new MailSendContext(SESSION_ID, 8L, null))
+        EmailMessageVO sent = emails.sendMail(new MailRecipient(SESSION_ID, AGENT_ID), "A 正在跑的邮件", new MailSendContext(SESSION_ID, 8L, SESSION_ID, null))
                 .getData();
         liveness.alive("920");
         assertEquals(List.of(sent.getId()),
@@ -389,7 +390,7 @@ class MailReceiptDeliveryGuardTest {
     @Test
     @DisplayName("持有者已结束：B 立刻可接管（无需等租约），接管后仍能确认交付")
     void finishedHolderIsTakenOverImmediately() {
-        EmailMessageVO sent = emails.sendMail(AGENT_ID, "A 已崩溃的邮件", new MailSendContext(SESSION_ID, 8L, null))
+        EmailMessageVO sent = emails.sendMail(new MailRecipient(SESSION_ID, AGENT_ID), "A 已崩溃的邮件", new MailSendContext(SESSION_ID, 8L, SESSION_ID, null))
                 .getData();
         liveness.alive("930");
         List<EmailMessageVO> batchA = mail.pollPendingItems(execution("930"));
@@ -412,7 +413,7 @@ class MailReceiptDeliveryGuardTest {
     @Test
     @DisplayName("持有者挂起（仍登记、非 running）：B 不得接管；A 恢复后能确认交付")
     void suspendedHolderKeepsOwnershipUntilItResumes() {
-        EmailMessageVO sent = emails.sendMail(AGENT_ID, "A 挂起的邮件", new MailSendContext(SESSION_ID, 8L, null))
+        EmailMessageVO sent = emails.sendMail(new MailRecipient(SESSION_ID, AGENT_ID), "A 挂起的邮件", new MailSendContext(SESSION_ID, 8L, SESSION_ID, null))
                 .getData();
         liveness.alive("940");
         assertEquals(1, mail.pollPendingItems(execution("940")).size(), "A 应认领到这一封");
@@ -433,7 +434,7 @@ class MailReceiptDeliveryGuardTest {
     @Test
     @DisplayName("并发：两个独立执行在各自事务里抢同一封，只有一方取得交付权")
     void concurrentClaimsYieldSingleOwner() throws Exception {
-        EmailMessageVO sent = emails.sendMail(AGENT_ID, "并发争抢的邮件", new MailSendContext(SESSION_ID, 8L, null))
+        EmailMessageVO sent = emails.sendMail(new MailRecipient(SESSION_ID, AGENT_ID), "并发争抢的邮件", new MailSendContext(SESSION_ID, 8L, SESSION_ID, null))
                 .getData();
         liveness.alive("950");
         liveness.alive("951");
@@ -460,7 +461,7 @@ class MailReceiptDeliveryGuardTest {
     @Test
     @DisplayName("冷恢复：认领未交付但持有者已不存在 → 重新投递一次（不丢，也不重复）")
     void coldRecoveryRedeliversOnceWhenHolderVanished() {
-        EmailMessageVO sent = emails.sendMail(AGENT_ID, "冷恢复邮件", new MailSendContext(SESSION_ID, 8L, null))
+        EmailMessageVO sent = emails.sendMail(new MailRecipient(SESSION_ID, AGENT_ID), "冷恢复邮件", new MailSendContext(SESSION_ID, 8L, SESSION_ID, null))
                 .getData();
         liveness.alive("960");
         assertEquals(1, mail.pollPendingItems(execution("960")).size());

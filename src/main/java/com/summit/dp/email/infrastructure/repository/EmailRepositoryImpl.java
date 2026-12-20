@@ -20,7 +20,7 @@ import java.util.Optional;
 /**
  * Email 仓储实现。
  * <p>过滤分页直接用 mapper.selectPage + LambdaQueryWrapper（列名经方法引用推导，不拼字符串）；
- * 业务键查询为精确等值条件，与 {@code uk_email_workflow_recipient} 唯一索引同形。</p>
+ * 业务键查询为精确等值条件，与 {@code uk_email_workflow_session} 唯一索引同形（收件会话）。</p>
  */
 @Repository
 public class EmailRepositoryImpl extends AbstractRepository<Email, EmailPO, Long>
@@ -58,14 +58,14 @@ public class EmailRepositoryImpl extends AbstractRepository<Email, EmailPO, Long
     }
 
     @Override
-    public Optional<Email> findByBusinessKey(Long workflowExecutionId, Long recipientAgentId) {
-        if (workflowExecutionId == null || recipientAgentId == null) {
+    public Optional<Email> findByBusinessKey(Long workflowExecutionId, Long recipientSessionId) {
+        if (workflowExecutionId == null || recipientSessionId == null) {
             return Optional.empty();
         }
         // 业务键上有唯一索引，最多命中一行；命中多行意味着数据未完成迁移，属真实数据完整性问题
         EmailPO po = mapper.selectOne(Wrappers.<EmailPO>lambdaQuery()
                 .eq(EmailPO::getWorkflowExecutionId, workflowExecutionId)
-                .eq(EmailPO::getRecipientAgentId, recipientAgentId));
+                .eq(EmailPO::getRecipientSessionId, recipientSessionId));
         return po == null ? Optional.empty() : Optional.of(toModel(po));
     }
 
@@ -76,14 +76,14 @@ public class EmailRepositoryImpl extends AbstractRepository<Email, EmailPO, Long
     }
 
     @Override
-    public Optional<Email> findByBusinessKeyForUpdate(Long workflowExecutionId, Long recipientAgentId) {
-        if (workflowExecutionId == null || recipientAgentId == null) {
+    public Optional<Email> findByBusinessKeyForUpdate(Long workflowExecutionId, Long recipientSessionId) {
+        if (workflowExecutionId == null || recipientSessionId == null) {
             return Optional.empty();
         }
         // 只锁既有邮箱行；不存在时由唯一索引裁决并发创建。
         EmailPO po = mapper.selectOne(Wrappers.<EmailPO>lambdaQuery()
                 .eq(EmailPO::getWorkflowExecutionId, workflowExecutionId)
-                .eq(EmailPO::getRecipientAgentId, recipientAgentId).last("FOR UPDATE"));
+                .eq(EmailPO::getRecipientSessionId, recipientSessionId).last("FOR UPDATE"));
         return po == null ? Optional.empty() : Optional.of(toModel(po));
     }
 
@@ -92,6 +92,7 @@ public class EmailRepositoryImpl extends AbstractRepository<Email, EmailPO, Long
         return Email.builder()
                 .id(po.getId())
                 .workflowExecutionId(po.getWorkflowExecutionId())
+                .recipientSessionId(po.getRecipientSessionId())
                 .recipientAgentId(po.getRecipientAgentId())
                 .teamId(po.getTeamId())
                 .status(po.getStatus())
@@ -105,6 +106,7 @@ public class EmailRepositoryImpl extends AbstractRepository<Email, EmailPO, Long
         return EmailPO.builder()
                 .id(model.getId())
                 .workflowExecutionId(model.getWorkflowExecutionId())
+                .recipientSessionId(model.getRecipientSessionId())
                 .recipientAgentId(model.getRecipientAgentId())
                 .teamId(model.getTeamId())
                 .status(model.getStatus())

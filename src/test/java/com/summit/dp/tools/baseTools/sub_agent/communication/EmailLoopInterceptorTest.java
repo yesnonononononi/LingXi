@@ -30,8 +30,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 /**
- * 循环拦截器的收件范围回归：它必须用与发信侧相同的规则算出邮箱业务键（协作根会话 id），
- * 并且只消费 {@code (根会话 id, recipientAgentId)} 这一把业务键。
+ * 循环拦截器的收件范围回归：它必须用与发信侧相同的规则算出邮箱业务键，
+ * 并且只消费 {@code (协作根会话 id, 本执行所在会话)} 这一把业务键。
  *
  * <p>历史缺陷：拦截器拿自己的 execution ID 去做 {@code root = ? OR target = ?} 查询，
  * 同一个执行 ID 命中任一列就会放行整封邮箱；现在不再有这条路径。业务键提升到会话级后，
@@ -40,6 +40,7 @@ import static org.mockito.Mockito.*;
 class EmailLoopInterceptorTest {
 
     private static final long SESSION_ID = 405L;
+    private static final long CHILD_SESSION_ID = 406L;
 
     private final EmailService emailService = mock(EmailService.class);
     private final EmailLoopInterceptor interceptor = new EmailLoopInterceptor(new MailInputChannel(emailService));
@@ -67,35 +68,36 @@ class EmailLoopInterceptorTest {
     }
 
     @Test
-    @DisplayName("根执行：没有 ROOT_SESSION_ID 属性时取自身 SESSION_ID 作为邮箱业务键")
+    @DisplayName("根执行：没有 ROOT_SESSION_ID 属性时取自身 SESSION_ID 作为邮箱业务键（两列同值）")
     void rootExecutionUsesItsOwnSessionId() {
-        when(emailService.pendingItemsUndelivered(SESSION_ID, 7L)).thenReturn(List.of());
+        when(emailService.pendingItemsUndelivered(SESSION_ID, SESSION_ID)).thenReturn(List.of());
 
         interceptor.onBeforeModelInvoke(context("900",
                 Map.of(ExecutionAttributes.AGENT_ID, "7",
                         ExecutionAttributes.SESSION_ID, String.valueOf(SESSION_ID)), new ArrayList<>()));
 
-        verify(emailService).pendingItemsUndelivered(SESSION_ID, 7L);
+        verify(emailService).pendingItemsUndelivered(SESSION_ID, SESSION_ID);
     }
 
     @Test
-    @DisplayName("子执行：用 ROOT_SESSION_ID 属性作为邮箱业务键，与根执行同一把键")
+    @DisplayName("子执行：根会话取 ROOT_SESSION_ID、归属会话取自身子会话 —— 同根同 Agent 多路各读各的")
     void childExecutionUsesRootSessionAttribute() {
-        when(emailService.pendingItemsUndelivered(SESSION_ID, 8L)).thenReturn(List.of());
+        when(emailService.pendingItemsUndelivered(SESSION_ID, CHILD_SESSION_ID)).thenReturn(List.of());
 
         interceptor.onBeforeModelInvoke(context("1234",
                 Map.of(ExecutionAttributes.AGENT_ID, "8",
+                        ExecutionAttributes.SESSION_ID, String.valueOf(CHILD_SESSION_ID),
                         ExecutionAttributes.ROOT_SESSION_ID, String.valueOf(SESSION_ID),
                         ExecutionAttributes.ROOT_EXECUTION_ID, "900"), new ArrayList<>()));
 
-        verify(emailService).pendingItemsUndelivered(SESSION_ID, 8L);
-        verify(emailService, never()).pendingItemsUndelivered(1234L, 8L);
+        verify(emailService).pendingItemsUndelivered(SESSION_ID, CHILD_SESSION_ID);
+        verify(emailService, never()).pendingItemsUndelivered(1234L, CHILD_SESSION_ID);
     }
 
     @Test
     @DisplayName("消费到的消息以 UserMessage 追加到模型上下文末尾")
     void appendsConsumedMessagesAsUserMessages() {
-        when(emailService.pendingItemsUndelivered(SESSION_ID, 7L)).thenReturn(List.of(
+        when(emailService.pendingItemsUndelivered(SESSION_ID, SESSION_ID)).thenReturn(List.of(
                 message(1L, 100L, "请处理甲"),
                 message(2L, 101L, "请处理乙")));
         // 认领是注入的前置条件（真实实现在轮询时逐条认领，拿不到投递权就不注入）。
@@ -120,7 +122,7 @@ class EmailLoopInterceptorTest {
     @Test
     @DisplayName("空收件箱：保持安静，不注入任何话术")
     void staysSilentWhenInboxEmpty() {
-        when(emailService.pendingItemsUndelivered(SESSION_ID, 7L)).thenReturn(List.of());
+        when(emailService.pendingItemsUndelivered(SESSION_ID, SESSION_ID)).thenReturn(List.of());
 
         List<Message> appended = new ArrayList<>();
         interceptor.onBeforeModelInvoke(context("900",
@@ -134,7 +136,7 @@ class EmailLoopInterceptorTest {
     @Test
     @DisplayName("消费返回 null 数据：同样保持安静，不抛异常")
     void staysSilentWhenConsumeReturnsNullData() {
-        when(emailService.pendingItemsUndelivered(SESSION_ID, 7L)).thenReturn(null);
+        when(emailService.pendingItemsUndelivered(SESSION_ID, SESSION_ID)).thenReturn(null);
 
         List<Message> appended = new ArrayList<>();
         interceptor.onBeforeModelInvoke(context("900",
@@ -147,7 +149,7 @@ class EmailLoopInterceptorTest {
     @Test
     @DisplayName("取信失败必须向上抛出：消息只消费一次，吞掉等于静默丢弃协作方的新需求")
     void propagatesConsumeFailure() {
-        when(emailService.pendingItemsUndelivered(SESSION_ID, 7L)).thenThrow(new IllegalStateException("邮箱不可用"));
+        when(emailService.pendingItemsUndelivered(SESSION_ID, SESSION_ID)).thenThrow(new IllegalStateException("邮箱不可用"));
 
         assertThrows(IllegalStateException.class,
                 () -> interceptor.onBeforeModelInvoke(context("900",

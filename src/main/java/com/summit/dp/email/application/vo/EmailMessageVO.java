@@ -15,6 +15,8 @@ public class EmailMessageVO {
     private final Long id;
     private final Long emailId;
     private final Long senderId;
+    /** 发信方会话 id：模型回信时直接把它填进 {@code send_mail_to_agent} 的 {@code subSessionId}。 */
+    private final Long senderSessionId;
     private String content;
     private EmailMessage.EMStatus status;
     private final Instant createAt;

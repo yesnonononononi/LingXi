@@ -46,11 +46,21 @@ public class Session {
     private final Long rootSessionId;
 
     /**
-     * 会话归属的 Agent；{@code null}=未绑定 Agent。
+     * 本会话所属根会话 id：根会话（{@code root_session_id = 0}）返回自身 id。
      *
-     * <p>本列记的是「这个子会话属于哪个 Agent」：根会话恒为 {@code null}，子代理会话在委派落库时
-     * 写入其子 Agent，构成「同一根会话下同一 Agent 复用同一子会话」的反查键
-     * （见 {@code SessionRepository#findByRootAndAgent}）。
+     * <p>协作链路（邮箱、窥探、终止）要先确认「目标会话是否属于当前协作」，用的就是这一个口径，
+     * 不能在调用方各写一份拆包逻辑。</p>
+     */
+    public Long ownerRootSessionId() {
+        return rootSessionId == null || rootSessionId == ROOT_SESSION_ID ? id : rootSessionId;
+    }
+
+    /**
+     * 会话归属的 Agent；{@code null}=未绑定 Agent（根会话、外部 ACP 子会话）。
+     *
+     * <p>本列记的是「这个子会话属于哪个 Agent」：同根同 Agent 可以有多路并行子会话（靠 {@link #seq}
+     * 区分），因此它不是唯一反查键 —— 缺省复用时取「最新一路」
+     * （{@link com.summit.dp.session.domain.repo.SessionRepository#findByRootAndAgent}）。
      * 这里<b>不是</b>「本会话用哪个 Agent 执行」——那是 {@link #executorAgentId}。</p>
      */
     private Long agentId;
@@ -58,8 +68,8 @@ public class Session {
     /**
      * 外部标准 ACP Agent 委派节点标识；{@code null}=非外部 ACP 子会话。
      *
-     * <p>与 {@link #agentId} 职责对称但严格正交：本地子会话按 {@code (root_session_id, agent_id)} 复用，
-     * 外部 ACP 子会话按 {@code (root_session_id, external_peer_key)} 复用，绝不把外部节点 ID 混进
+     * <p>与 {@link #agentId} 职责对称但严格正交：本地子会话按 {@code agent_id} 归属、
+     * 外部 ACP 子会话按 {@code external_peer_key} 归属，绝不把外部节点 ID 混进
      * {@code agent_id}，也不污染 {@link SessionSource}。</p>
      */
     private final String externalPeerKey;

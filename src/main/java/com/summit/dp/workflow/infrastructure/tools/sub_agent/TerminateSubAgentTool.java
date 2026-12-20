@@ -20,18 +20,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 
 /**
- * 终止子代理：把某个队员在当前会话里的子执行停掉，<b>固定给指挥者</b>。
+ * 终止子代理：把某个子会话在当前协作会话里的子执行停掉，<b>固定给指挥者</b>。
  *
  * <p>取消链路与用户点「停止」完全同一条（{@link SessionExecutionStopper#stopChild}）：先标登记
  * （含「已受理但尚未建行」的待启动窗口），再在锁外逐个落库取消，剩下的收尾、终态广播与主会话唤醒
- * 全由既有生命周期投影承接。本类只负责把「终止哪个队员」翻译成一个子会话标识。</p>
+ * 全由既有生命周期投影承接。本类只负责把「终止哪一路子会话」翻译成一个子会话标识。</p>
  *
- * <p>目标子会话由「根会话 + agentId」唯一确定（同一根会话下层委派复用同一个子会话），
- * 所以模型不必、也不能指定执行标识 —— 能指定就说明它可以终止别人的执行。</p>
+ * <p>目标只按 {@code subSessionId} 定位：同根同 Agent 可以有多路并行子会话，按 Agent 定位要么撞车、
+ * 要么只能停最新一路，另一路就成了拔不掉的钉子。模型不必、也不能指定执行标识 —— 能指定就说明
+ * 它可以终止别人的执行。</p>
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -42,21 +41,17 @@ import java.util.Optional;
     executor = TerminateSubAgentTool.class,
     description = """
         Stop one teammate's running sub-agent execution in this collaboration session. Commander only: sub-agents cannot stop each other.
+        The target is one sub-session, addressed by the subSessionId from its call_sub_agent receipt (or from a mail it sent you); the same agent may run several sub-sessions, and only the addressed one is stopped.
         It goes through the same cancellation path as the user's Stop button, scoped to that one sub-session: the sub-agent is interrupted, its execution closes as cancelled, and you are woken up when it settles.
         Use it when a delegated task is clearly off track, redundant or no longer needed. It does not delete the sub-session, its recorded outcome or any file it already produced.
         """,
     parameters = @ObjectValue(
         properties = {
-            @ToolProperty(key = "agentId", value = @Value(
+            @ToolProperty(key = "subSessionId", value = @Value(
                 type = ValueType.INTEGER,
-                description = "Local agent id from the commander's teammate list (mutually exclusive with peerKey).")),
-            @ToolProperty(key = "peerKey", value = @Value(
-                type = ValueType.STRING,
-                description = "Enabled external ACP agent peerKey (mutually exclusive with agentId).")),
-            @ToolProperty(key = "agentName", value = @Value(
-                type = ValueType.STRING,
-                description = "That teammate's name. Display only: it never affects which sub-session is terminated."))
+                description = "Sub-session id of the target, from its call_sub_agent receipt or from a mail it sent you."))
         },
+        required = {"subSessionId"},
         additionalProperties = OptionalBoolean.FALSE),
     concurrentPolicy = ConcurrentPolicy.CONCURRENT,
     hasSideEffects = true,
@@ -78,40 +73,35 @@ public class TerminateSubAgentTool implements ToolExecutor {
         }
 
         TerminateSubAgentToolArgument arg = parseArgument(toolExecution.getArgs());
-        Long agentId = arg == null ? null : arg.getAgentId();
-        String peerKey = arg == null || arg.getPeerKey() == null ? null : arg.getPeerKey().trim();
-        boolean hasAgentId = agentId != null;
-        boolean hasPeerKey = peerKey != null && !peerKey.isEmpty();
-        if (hasAgentId && hasPeerKey) {
-            return ToolExecuteResult.err("agentId 与 peerKey 不能同时指定，请二选一");
-        }
-        if (!hasAgentId && !hasPeerKey) {
-            return ToolExecuteResult.err("终止子代理需要 agentId 或 peerKey 参数");
-        }
-        if (hasAgentId && Objects.equals(agentId, toolScope.resolveCallerAgentId(toolExecution))) {
-            return ToolExecuteResult.err("不能终止自己：请直接结束当前轮次");
+        Long subSessionId = arg == null ? null : arg.getSubSessionId();
+        if (subSessionId == null) {
+            return ToolExecuteResult.err("终止子代理需要 subSessionId 参数（子会话 id）");
         }
         Long rootSessionId = toolScope.resolveRootSessionId(toolExecution);
         if (rootSessionId == null) {
             return ToolExecuteResult.err("未确定当前会话，无法终止子代理");
         }
+        if (rootSessionId.equals(subSessionId)) {
+            return ToolExecuteResult.err("不能终止主理人自身：请直接结束当前轮次");
+        }
 
         try {
-            Optional<Session> subSession = hasPeerKey
-                    ? sessionRepository.findByRootAndExternalPeerKey(rootSessionId, peerKey)
-                    : sessionRepository.findByRootAndAgent(rootSessionId, agentId);
-            String targetLabel = hasPeerKey ? "外部代理 " + peerKey : "队员 " + agentId;
-            if (subSession.isEmpty()) {
-                return ToolExecuteResult.err(targetLabel + " 在本会话内还没有子会话，没有可终止的执行");
+            Session subSession = sessionRepository.findById(subSessionId).orElse(null);
+            if (subSession == null) {
+                return ToolExecuteResult.err("子会话 " + subSessionId + " 不存在");
             }
-            int cancelled = executionStopper.stopChild(rootSessionId, subSession.get().getId());
+            if (!rootSessionId.equals(subSession.ownerRootSessionId())) {
+                return ToolExecuteResult.err("子会话 " + subSessionId + " 不属于当前协作会话，无法终止");
+            }
+            String targetLabel = "子会话 " + subSession.getName() + "（" + subSessionId + "）";
+            int cancelled = executionStopper.stopChild(rootSessionId, subSessionId);
             if (cancelled == 0) {
                 return ToolExecuteResult.success(targetLabel + " 当前没有在执行的子执行（可能已结束或从未开跑），无需终止。");
             }
             return ToolExecuteResult.success(String.format(
-                    "已向%s的子执行发出终止（%d 条执行，子会话 %d）。它按用户「停止」同一条取消链路收尾，"
+                    "已向%s的子执行发出终止（%d 条执行）。它按用户「停止」同一条取消链路收尾，"
                             + "终结后你会收到通知，请据此决定是否重新委派或自己补做。",
-                    targetLabel, cancelled, subSession.get().getId()));
+                    targetLabel, cancelled));
         } catch (ClientException e) {
             // 服务层查不到是抛 ClientException（不是返回 null），这里翻译成工具回执文案。
             return ToolExecuteResult.err(e.getMessage());

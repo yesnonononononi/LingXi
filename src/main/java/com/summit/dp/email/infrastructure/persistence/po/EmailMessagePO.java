@@ -30,6 +30,8 @@ public class EmailMessagePO {
     private Long id;
     private Long emailId;
     private Long senderId;
+    /** 发信会话 id（V68 新增列）：回应判定与线程归属按会话比对；旧行为空。 */
+    private Long senderSessionId;
     private String dedupKey;
     /** 团队邮件正文（含长指令）：H2 侧 CLOB。 */
     @TableField(jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)

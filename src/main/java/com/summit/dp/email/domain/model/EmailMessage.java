@@ -22,6 +22,13 @@ public class EmailMessage {
     private final Long id;
     private final Long emailId;
     private final Long senderId;
+    /**
+     * 发信方会话 id：回应判定与线程归属按会话比对（回信落在等待者自己的邮箱、来自主理人所在会话）。
+     *
+     * <p>与 {@link #senderId}（发信角色，只用于展示「@123 发来协作消息」）不是同一回事：同根下同一
+     * Agent 可以有多路并行子会话，按 Agent 比对回信会串台。</p>
+     */
+    private final Long senderSessionId;
     private final String dedupKey;
     /**
      * 登记「这封邮件在等主理人回信」的执行 id；null = 普通邮件。

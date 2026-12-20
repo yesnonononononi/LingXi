@@ -84,7 +84,7 @@ public class AgentWorkflowOrchestratorImpl implements AgentWorkflowOrchestrator 
                     TeamPromptComposer.commanderPrompt(
                             Objects.toString(commander.getPrompt(), ""),
                             TeamPromptComposer.TeamContext.commander(
-                                    team.getAgents(), commanderAgentId, team.getDescription())
+                                    team.getAgents(), commanderAgentId, context.session().getId(), team.getDescription())
                     ),
                     context,
                     commander.getToolList()

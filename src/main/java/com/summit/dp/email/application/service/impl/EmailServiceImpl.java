@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.email.application.command.EmailMessageCommand;
+import com.summit.dp.email.application.command.MailRecipient;
 import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.email.application.vo.EmailMessageVO;
@@ -35,8 +36,8 @@ import java.util.*;
  * 校验失败与业务冲突一律抛 {@code ClientException}，由全局异常处理器统一返回错误；
  * 消费路径以条件更新消除 check-then-act 竞态。</p>
  *
- * <p>路由语义：邮箱业务键是 {@code (workflowExecutionId, recipientAgentId)}。
- * 投递走「获取或创建」，并发首次建箱由 {@code uk_email_workflow_recipient} 唯一索引裁决；
+ * <p>路由语义：邮箱业务键是 {@code (workflowExecutionId, recipientSessionId)}。
+ * 投递走「获取或创建」，并发首次建箱由 {@code uk_email_workflow_session} 唯一索引裁决；
  * 消费走精确等值查询，不再使用两个执行 ID 的 {@code OR}。</p>
  */
 @Service
@@ -94,19 +95,20 @@ public class EmailServiceImpl implements EmailService {
 
     @Override
     @Transactional
-    public Result<EmailMessageVO> sendMail(Long toAgentId, String content, MailSendContext context) {
-        validateMail(toAgentId, content, context);
+    public Result<EmailMessageVO> sendMail(MailRecipient recipient, String content, MailSendContext context) {
+        validateMail(recipient, content, context);
         Long workflowExecutionId = context.workflowExecutionId();
         Long senderAgentId = context.senderAgentId();
 
-        // 1) 获取或创建收件 Agent 的角色邮箱（业务键 = 协作根会话 + 收件 Agent）
-        Email mailbox = obtainMailbox(workflowExecutionId, toAgentId, context.teamId());
+        // 1) 获取或创建收件会话的邮箱（业务键 = 协作根会话 + 收件会话）
+        Email mailbox = obtainMailbox(workflowExecutionId, recipient, context.teamId());
 
         // 2) 同一事务内写入一条 PENDING 消息
         EmailMessage message = EmailMessage.builder()
                 .id(IdUtil.getSnowflakeNextId())
                 .emailId(mailbox.getId())
                 .senderId(senderAgentId)
+                .senderSessionId(context.senderSessionId())
                 .content(content)
                 .status(EmailMessage.EMStatus.PENDING)
                 .createAt(Instant.now())
@@ -118,14 +120,15 @@ public class EmailServiceImpl implements EmailService {
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public Result<EmailMessageVO> sendMailOnce(Long toAgentId, String content, MailSendContext context,
+    public Result<EmailMessageVO> sendMailOnce(MailRecipient recipient, String content, MailSendContext context,
                                               String dedupKey) {
-        validateMail(toAgentId, content, context);
+        validateMail(recipient, content, context);
         throwIf(dedupKey == null || dedupKey.isBlank(), "通知去重键不能为空");
         throwIf(dedupKey.length() > EmailMessage.MAX_DEDUP_KEY_LENGTH, "通知去重键不能超过160个字符");
-        Email mailbox = obtainMailbox(context.workflowExecutionId(), toAgentId, context.teamId());
+        Email mailbox = obtainMailbox(context.workflowExecutionId(), recipient, context.teamId());
         EmailMessage message = EmailMessage.builder()
                 .id(IdUtil.getSnowflakeNextId()).emailId(mailbox.getId()).senderId(context.senderAgentId())
+                .senderSessionId(context.senderSessionId())
                 .dedupKey(dedupKey).content(content).status(EmailMessage.EMStatus.PENDING)
                 .createAt(Instant.now()).build();
 
@@ -141,12 +144,13 @@ public class EmailServiceImpl implements EmailService {
         }
     }
 
-    private void validateMail(Long toAgentId, String content, MailSendContext context) {
+    private void validateMail(MailRecipient recipient, String content, MailSendContext context) {
         throwIf(context == null, "发信上下文不能为空");
-        throwIf(toAgentId == null, "收件成员不能为空");
+        throwIf(recipient == null || recipient.sessionId() == null, "收件会话不能为空");
         throwIf(content == null || content.isBlank(), "邮件内容不能为空");
         throwIf(context.workflowExecutionId() == null, "协作根会话不能为空");
-        throwIf(context.senderAgentId() == null, "发件成员不能为空");
+        throwIf(context.senderSessionId() == null, "发件会话不能为空");
+        throwIf(context.senderAgentId() == null, "发件角色不能为空");
     }
 
     private void throwIf(boolean condition, String err) {
@@ -155,28 +159,28 @@ public class EmailServiceImpl implements EmailService {
 
     @Override
     @Transactional
-    public Result<List<EmailMessageVO>> consumePending(Long workflowExecutionId, Long recipientAgentId) {
-        throwIf(workflowExecutionId == null || recipientAgentId == null, "收件箱归属不能为空");
-        List<EmailMessageVO> items = pendingItems(workflowExecutionId, recipientAgentId);
+    public Result<List<EmailMessageVO>> consumePending(Long workflowExecutionId, Long recipientSessionId) {
+        throwIf(workflowExecutionId == null || recipientSessionId == null, "收件箱归属不能为空");
+        List<EmailMessageVO> items = pendingItems(workflowExecutionId, recipientSessionId);
         consumePendingItems(items);
         return Result.success(items);
     }
 
     @Override
-    public List<EmailMessageVO> pendingItems(Long workflowExecutionId, Long recipientAgentId) {
-        if (workflowExecutionId == null || recipientAgentId == null) return List.of();
-        Optional<Email> mailbox = repository.findByBusinessKey(workflowExecutionId, recipientAgentId);
+    public List<EmailMessageVO> pendingItems(Long workflowExecutionId, Long recipientSessionId) {
+        if (workflowExecutionId == null || recipientSessionId == null) return List.of();
+        Optional<Email> mailbox = repository.findByBusinessKey(workflowExecutionId, recipientSessionId);
         if (mailbox.isEmpty()) return List.of();
         return messageRepository.findPendingByEmailIds(List.of(mailbox.get().getId()))
                 .stream().map(this::toMessageVO).toList();
     }
 
     @Override
-    public List<EmailMessageVO> pendingItemsUndelivered(Long workflowExecutionId, Long recipientAgentId) {
-        if (workflowExecutionId == null || recipientAgentId == null) {
+    public List<EmailMessageVO> pendingItemsUndelivered(Long workflowExecutionId, Long recipientSessionId) {
+        if (workflowExecutionId == null || recipientSessionId == null) {
             return List.of();
         }
-        Optional<Email> mailbox = repository.findByBusinessKey(workflowExecutionId, recipientAgentId);
+        Optional<Email> mailbox = repository.findByBusinessKey(workflowExecutionId, recipientSessionId);
         if (mailbox.isEmpty()) {
             return List.of();
         }
@@ -228,15 +232,17 @@ public class EmailServiceImpl implements EmailService {
     }
 
     /** 既有邮箱直接复用，首次创建仍由唯一索引裁决。 */
-    private Email obtainMailbox(Long workflowExecutionId, Long recipientAgentId, Long teamId) {
-        Optional<Email> existing = repository.findByBusinessKey(workflowExecutionId, recipientAgentId);
+    private Email obtainMailbox(Long workflowExecutionId, MailRecipient recipient, Long teamId) {
+        Long recipientSessionId = recipient.sessionId();
+        Optional<Email> existing = repository.findByBusinessKey(workflowExecutionId, recipientSessionId);
         if (existing.isPresent()) {
             return existing.get();
         }
         Email created = Email.builder()
                 .id(IdUtil.getSnowflakeNextId())
                 .workflowExecutionId(workflowExecutionId)
-                .recipientAgentId(recipientAgentId)
+                .recipientSessionId(recipientSessionId)
+                .recipientAgentId(recipient.agentId())
                 .teamId(teamId)
                 .status(Email.STATUS_ACTIVE)
                 .build();
@@ -244,16 +250,16 @@ public class EmailServiceImpl implements EmailService {
             repository.save(created);
             return created;
         } catch (DuplicateKeyException e) {
-            log.debug("邮箱并发首次创建，回查已存在邮箱: workflowExecutionId={}, recipientAgentId={}",
-                    workflowExecutionId, recipientAgentId);
-            return repository.findByBusinessKeyForUpdate(workflowExecutionId, recipientAgentId)
+            log.debug("邮箱并发首次创建，回查已存在邮箱: workflowExecutionId={}, recipientSessionId={}",
+                    workflowExecutionId, recipientSessionId);
+            return repository.findByBusinessKeyForUpdate(workflowExecutionId, recipientSessionId)
                     .orElseThrow(() -> new ClientException("邮箱并发创建后回查失败"));
         }
     }
 
     @Override
-    public boolean hasPending(Long workflowExecutionId, Long recipientAgentId) {
-        return !pendingItems(workflowExecutionId, recipientAgentId).isEmpty();
+    public boolean hasPending(Long workflowExecutionId, Long recipientSessionId) {
+        return !pendingItems(workflowExecutionId, recipientSessionId).isEmpty();
     }
 
     @Override
@@ -331,6 +337,7 @@ public class EmailServiceImpl implements EmailService {
         EmailVO vo = EmailVO.builder()
                 .id(model.getId())
                 .workflowExecutionId(model.getWorkflowExecutionId())
+                .recipientSessionId(model.getRecipientSessionId())
                 .recipientAgentId(model.getRecipientAgentId())
                 .teamId(model.getTeamId())
                 .status(model.getStatus())
@@ -353,6 +360,7 @@ public class EmailServiceImpl implements EmailService {
                 .id(message.getId())
                 .emailId(message.getEmailId())
                 .senderId(message.getSenderId())
+                .senderSessionId(message.getSenderSessionId())
                 .content(message.getContent())
                 .status(message.getStatus())
                 .createAt(message.getCreateAt())

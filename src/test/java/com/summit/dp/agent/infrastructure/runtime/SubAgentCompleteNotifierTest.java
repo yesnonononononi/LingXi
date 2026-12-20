@@ -7,6 +7,7 @@ import com.summit.core.agent.ExecutionState;
 import com.summit.core.conversation.api.ToolCallRequest;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.runtime.loop.ExecutionRepository;
+import com.summit.dp.email.application.command.MailRecipient;
 import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.execution.ExecutionAttributes;
@@ -42,13 +43,13 @@ class SubAgentCompleteNotifierTest {
         SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails);
         notifier.notifyCommander(child("1234", ExecutionState.COMPLETED));
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(emails).sendMailOnce(eq(7L), content.capture(), eq(new MailSendContext(800L, 8L, 2L)),
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), eq(new MailSendContext(800L, 8L, 555L, 2L)),
                 eq("sub-agent-finished:1234:7"));
         assertTrue(content.getValue().contains("成员 @8 的子任务已完成"));
         assertTrue(content.getValue().contains("子会话：555"));
         assertTrue(content.getValue().contains("执行：1234"));
         notifier.notifyCommander(child("1235", ExecutionState.COMPLETED));
-        verify(emails).sendMailOnce(eq(7L), any(), eq(new MailSendContext(800L, 8L, 2L)),
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), any(), eq(new MailSendContext(800L, 8L, 555L, 2L)),
                 eq("sub-agent-finished:1235:7"));
     }
 
@@ -60,9 +61,9 @@ class SubAgentCompleteNotifierTest {
         notifier.notifyCommander(child("1234", ExecutionState.FAILED));
         notifier.notifyCommander(child("1235", ExecutionState.CANCELLED));
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(emails).sendMailOnce(eq(7L), content.capture(), any(), eq("sub-agent-finished:1234:7"));
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), any(), eq("sub-agent-finished:1234:7"));
         assertTrue(content.getValue().contains("执行失败"));
-        verify(emails).sendMailOnce(eq(7L), content.capture(), any(), eq("sub-agent-finished:1235:7"));
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), any(), eq("sub-agent-finished:1235:7"));
         assertTrue(content.getValue().contains("已取消"));
     }
 
@@ -78,7 +79,7 @@ class SubAgentCompleteNotifierTest {
         notifier.notifyCommander(failed);
 
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(emails).sendMailOnce(eq(7L), content.capture(), eq(new MailSendContext(800L, 8L, 2L)),
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), eq(new MailSendContext(800L, 8L, 555L, 2L)),
                 eq("sub-agent-finished:1234:7"));
         assertTrue(content.getValue().contains("异常信息：" + failure.getMessage()));
         assertTrue(content.getValue().contains("请立即评估失败影响"));
@@ -96,7 +97,7 @@ class SubAgentCompleteNotifierTest {
         notifier.notifyCommander(failed);
 
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(emails).sendMailOnce(eq(7L), content.capture(), any(), eq("sub-agent-finished:1234:7"));
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), any(), eq("sub-agent-finished:1234:7"));
         assertTrue(content.getValue().contains("异常信息：异常未提供详细信息"));
     }
 
@@ -120,7 +121,7 @@ class SubAgentCompleteNotifierTest {
         new SubAgentCompleteNotifier(provider, emails).notifyCommander(finished);
 
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(emails).sendMailOnce(eq(7L), content.capture(), eq(new MailSendContext(800L, 8L, 2L)),
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), eq(new MailSendContext(800L, 8L, 555L, 2L)),
                 eq("sub-agent-finished:1234:7"));
         assertTrue(content.getValue().startsWith("【系统自动通知】"));
         assertTrue(content.getValue().endsWith("子 Agent 最终答复（系统转交原文）：\n" + finalText));
@@ -139,7 +140,7 @@ class SubAgentCompleteNotifierTest {
         new SubAgentCompleteNotifier(provider, emails).notifyCommander(finished);
 
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(emails).sendMailOnce(eq(7L), content.capture(), any(), any());
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), any(), any());
         assertTrue(content.getValue().endsWith("本次执行未产生最终答复。"));
         assertFalse(content.getValue().contains("只有思考"));
     }
@@ -152,7 +153,7 @@ class SubAgentCompleteNotifierTest {
         new SubAgentCompleteNotifier(provider, emails).notifyCommander(child("1234", ExecutionState.CANCELLED));
 
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(emails).sendMailOnce(eq(7L), content.capture(), any(), any());
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), any(), any());
         assertTrue(content.getValue().endsWith("本次执行未产生最终答复。"));
     }
 
@@ -168,7 +169,7 @@ class SubAgentCompleteNotifierTest {
         new SubAgentCompleteNotifier(provider, emails).notifyCommander(finished);
 
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(emails).sendMailOnce(eq(7L), content.capture(), any(), any());
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), any(), any());
         assertTrue(content.getValue().endsWith("本次执行未产生最终答复。"));
         assertFalse(content.getValue().contains("我先运行验收"));
     }
@@ -181,14 +182,14 @@ class SubAgentCompleteNotifierTest {
 
         notifier.notifyCommander(soloChild("1234", ExecutionState.COMPLETED));
 
-        verify(emails).sendMailOnce(eq(ExecutionAttributes.BARE_ROOT_MAILBOX_RECIPIENT_ID), any(),
-                eq(new MailSendContext(800L, 8L, null)), eq("sub-agent-finished:1234:0"));
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, ExecutionAttributes.BARE_ROOT_MAILBOX_ROLE_ID)), any(),
+                eq(new MailSendContext(800L, 8L, 555L, null)), eq("sub-agent-finished:1234:0"));
 
         notifier.notifyAbandoned(900L, 555L);
 
-        verify(emails).sendMailOnce(eq(ExecutionAttributes.BARE_ROOT_MAILBOX_RECIPIENT_ID),
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, ExecutionAttributes.BARE_ROOT_MAILBOX_ROLE_ID)),
                 eq("子会话 555 未能建立执行，请检查受理失败原因。"),
-                eq(new MailSendContext(800L, ExecutionAttributes.BARE_ROOT_MAILBOX_RECIPIENT_ID, null)),
+                eq(new MailSendContext(800L, ExecutionAttributes.BARE_ROOT_MAILBOX_ROLE_ID, 800L, null)),
                 eq("sub-agent-abandoned:900:555"));
     }
 

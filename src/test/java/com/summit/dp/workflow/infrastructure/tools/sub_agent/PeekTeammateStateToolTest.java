@@ -1,21 +1,15 @@
 package com.summit.dp.workflow.infrastructure.tools.sub_agent;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.ddd.application.vo.Result;
-import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.vo.SessionVO;
-import com.summit.dp.team.application.service.TeamService;
-import com.summit.dp.team.application.vo.TeamVO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
 import java.util.List;
@@ -23,81 +17,80 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 /**
- * 队员状态查询：参数是模型下发的原始 JSON（不是裸数字）、队员未唤醒时只回文案且不派生会话。
+ * 队员状态查询：参数是模型下发的原始 JSON（不是裸数字），且只按 {@code subSessionId} 定位一个子会话
+ * —— 同根同 Agent 可以有多路并行，按 Agent 定位只能看到最新一路。
  */
 class PeekTeammateStateToolTest {
 
     private static final long ROOT_SESSION_ID = 100L;
     private static final long TEAM_ID = 7L;
-    private static final long AGENT_ID = 12L;
     private static final long SUB_SESSION_ID = 555L;
 
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
     private final SessionService sessionService = mock(SessionService.class);
-    private final TeamService teamService = mock(TeamService.class);
     private final PeekTeammateStateTool tool = new PeekTeammateStateTool(
-            new ObjectMapper(), sessionService, sessionRepository, teamService,
-            new SubAgentToolScope(sessionRepository));
+            sessionService, sessionRepository, new SubAgentToolScope(sessionRepository));
 
-    @ParameterizedTest
-    @ValueSource(strings = {"{\"agentId\":12}", "{\"agentId\":12,\"agentName\":\"展示名\"}"})
-    @DisplayName("携带或省略展示名均能按 agentId 查询，回执名称取自团队名单")
-    void readsRunStatusFromJsonArguments(String args) {
-        when(teamService.findById(TEAM_ID)).thenReturn(Result.success(team()));
-        when(sessionRepository.findByRootAndAgent(ROOT_SESSION_ID, AGENT_ID))
-                .thenReturn(Optional.of(Session.builder().id(SUB_SESSION_ID).build()));
+    @Test
+    @DisplayName("按 subSessionId 查询：回执带会话名与序号，状态取自会话视图")
+    void readsRunStatusFromJsonArguments() {
+        when(sessionRepository.findById(SUB_SESSION_ID))
+                .thenReturn(Optional.of(subSession(SUB_SESSION_ID, ROOT_SESSION_ID)));
         when(sessionService.findById(SUB_SESSION_ID)).thenReturn(Result.success(SessionVO.builder()
                 .id(SUB_SESSION_ID).runStatus("RUNNING").lastOutcome("COMPLETED")
                 .createTime(Instant.parse("2026-10-24T12:34:56Z")).build()));
 
-        ToolExecuteResult result = tool.execute(toolExecution(args, sessionAttributes()));
+        ToolExecuteResult result = tool.execute(toolExecution(
+                "{\"subSessionId\":555}", sessionAttributes()));
 
         assertTrue(result.isSuccess(), result.getToolOutput());
         List<String> fields = result.getToolOutput().lines().map(String::strip).filter(line -> !line.isEmpty()).toList();
-        assertEquals(List.of("队员: 编码", "当前状态: RUNNING", "最近状态: COMPLETED",
+        assertEquals(List.of("子会话: 编码 (1) (555)", "当前状态: RUNNING", "最近状态: COMPLETED",
                 "会话创建时间: 2026-10-24T12:34:56Z"), fields);
-        verify(sessionRepository).findByRootAndAgent(ROOT_SESSION_ID, AGENT_ID);
     }
 
     @Test
-    @DisplayName("队员从未被委派：只回「尚未被唤醒」，不查会话详情、不派生新会话")
-    void neverWokenTeammateDoesNotCreateSession() {
-        when(teamService.findById(TEAM_ID)).thenReturn(Result.success(team()));
-        when(sessionRepository.findByRootAndAgent(ROOT_SESSION_ID, AGENT_ID)).thenReturn(Optional.empty());
+    @DisplayName("子会话不存在或不属于本协作会话：只回提示，不查会话详情、不派生新会话")
+    void missingOrForeignSubSessionDoesNotCreateSession() {
+        when(sessionRepository.findById(SUB_SESSION_ID)).thenReturn(Optional.empty());
 
-        ToolExecuteResult result = tool.execute(toolExecution("{\"agentId\":12}", sessionAttributes()));
+        ToolExecuteResult missing = tool.execute(toolExecution("{\"subSessionId\":555}", sessionAttributes()));
+        assertTrue(missing.isSuccess(), missing.getToolOutput());
+        assertTrue(missing.getToolOutput().contains("本会话内没有子会话 555"), missing.getToolOutput());
 
-        assertTrue(result.isSuccess(), result.getToolOutput());
-        assertTrue(result.getToolOutput().contains("尚未被唤醒"), result.getToolOutput());
+        when(sessionRepository.findById(SUB_SESSION_ID))
+                .thenReturn(Optional.of(subSession(SUB_SESSION_ID, 999L)));
+        ToolExecuteResult foreign = tool.execute(toolExecution("{\"subSessionId\":555}", sessionAttributes()));
+        assertTrue(foreign.isSuccess(), foreign.getToolOutput());
+        assertTrue(foreign.getToolOutput().contains("不属于当前协作会话"), foreign.getToolOutput());
+
         verify(sessionService, never()).findById(anyLong());
         verify(sessionRepository, never()).saveAndReturnId(any());
     }
 
     @Test
-    @DisplayName("不在团队上下文：回中文业务提示，不落成框架兜底的 Tool execution error")
-    void missingTeamReportsBusinessMessage() {
-        Map<String, Object> attributes = Map.of(ExecutionAttributes.SESSION_ID, ROOT_SESSION_ID);
-
-        ToolExecuteResult result = tool.execute(toolExecution("{\"agentId\":12}", attributes));
+    @DisplayName("subSessionId 指向主理人自身：拒绝，窥探只用于队员子会话")
+    void peekingCommanderItselfIsRejected() {
+        ToolExecuteResult result = tool.execute(toolExecution(
+                "{\"subSessionId\":" + ROOT_SESSION_ID + "}", sessionAttributes()));
 
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("团队"), result.getToolOutput());
-        verify(teamService, never()).findById(anyLong());
+        assertTrue(result.getToolOutput().contains("主理人自身"), result.getToolOutput());
+        verifyNoInteractions(sessionService);
     }
 
     @Test
-    @DisplayName("agentId 缺失：直接回参数提示，不查库")
-    void missingAgentIdIsRejected() {
+    @DisplayName("subSessionId 缺失：直接回参数提示，不查库")
+    void missingSubSessionIdIsRejected() {
         ToolExecuteResult result = tool.execute(toolExecution("{}", sessionAttributes()));
 
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("agentId"), result.getToolOutput());
-        verify(teamService, never()).findById(anyLong());
+        assertTrue(result.getToolOutput().contains("subSessionId"), result.getToolOutput());
+        verifyNoInteractions(sessionRepository, sessionService);
     }
 
     @Test
@@ -108,12 +101,15 @@ class PeekTeammateStateToolTest {
                 ExecutionAttributes.ROOT_SESSION_ID, ROOT_SESSION_ID,
                 ExecutionAttributes.TEAM_ID, TEAM_ID);
 
-        ToolExecuteResult result = tool.execute(toolExecution("{\"agentId\":12}", memberAttributes));
+        ToolExecuteResult result = tool.execute(toolExecution("{\"subSessionId\":555}", memberAttributes));
 
         assertFalse(result.isSuccess());
         assertTrue(result.getToolOutput().contains("指挥者"), result.getToolOutput());
-        verify(teamService, never()).findById(anyLong());
-        verify(sessionRepository, never()).findByRootAndAgent(any(), any());
+        verifyNoInteractions(sessionRepository, sessionService);
+    }
+
+    private static Session subSession(long id, long rootSessionId) {
+        return Session.builder().id(id).rootSessionId(rootSessionId).agentId(12L).name("编码 (1)").seq(1).build();
     }
 
     private static Map<String, Object> sessionAttributes() {
@@ -122,12 +118,5 @@ class PeekTeammateStateToolTest {
 
     private static ToolExecution toolExecution(String args, Map<String, Object> attributes) {
         return ToolExecution.builder().args(args).attributes(attributes).build();
-    }
-
-    private static TeamVO team() {
-        AgentVO agent = new AgentVO();
-        agent.setId(AGENT_ID);
-        agent.setName("编码");
-        return TeamVO.builder().id(TEAM_ID).commanderAgentId(99L).agents(List.of(agent)).build();
     }
 }

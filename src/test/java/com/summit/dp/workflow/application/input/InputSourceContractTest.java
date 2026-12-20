@@ -8,6 +8,7 @@ import com.summit.core.agent.ExecutionState;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.runtime.loop.*;
 import com.summit.dp.email.MailClaimLivenessFake;
+import com.summit.dp.email.application.command.MailRecipient;
 import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.email.application.service.impl.EmailServiceImpl;
@@ -58,9 +59,11 @@ class InputSourceContractTest {
     @Test
     void consumedBatchDoesNotSwallowLaterArrivals() throws Exception {
         try (Fixture fixture = new Fixture()) {
-            EmailMessageVO first = fixture.emails.sendMail(7L, "第一份", new MailSendContext(10L, 8L, null)).getData();
+            EmailMessageVO first = fixture.emails.sendMail(new MailRecipient(10L, 7L), "第一份",
+                    new MailSendContext(10L, 8L, 10L, null)).getData();
             List<EmailMessageVO> selected = fixture.mail.pollPendingItems(fixture.execution);
-            EmailMessageVO late = fixture.emails.sendMail(7L, "检查后到达", new MailSendContext(10L, 8L, null)).getData();
+            EmailMessageVO late = fixture.emails.sendMail(new MailRecipient(10L, 7L), "检查后到达",
+                    new MailSendContext(10L, 8L, 10L, null)).getData();
             // 游标只推进到选中批次的最后一条：迟到的那条在游标之后，不算已注入。
             fixture.mail.markConsumed(fixture.execution, selected);
             fixture.mail.cleanupAfterConsume(fixture.execution, selected);
@@ -80,7 +83,8 @@ class InputSourceContractTest {
             // 依赖读取发生的那一刻，最后一份交付刚好落库：随后的待处理读取必须看得到它。
             SessionExecutionRegistry registry = mock(SessionExecutionRegistry.class);
             when(registry.hasUnfinishedChildren(10L)).thenAnswer(call -> {
-                fixture.emails.sendMailOnce(7L, "最后一份交付", new MailSendContext(10L, 8L, null), "last-child");
+                fixture.emails.sendMailOnce(new MailRecipient(10L, 7L), "最后一份交付",
+                        new MailSendContext(10L, 8L, 10L, null), "last-child");
                 return true;
             });
             InputResolver resolver = new InputResolver(fixture.mail,
@@ -97,7 +101,8 @@ class InputSourceContractTest {
     @Test
     void automaticAdmissionCommitsTheSelectedMailAndRollsBackItsNewTurnOnFailure() throws Exception {
         try (Fixture fixture = new Fixture()) {
-            fixture.emails.sendMail(7L, "自动新轮的真实输入", new MailSendContext(10L, 8L, null));
+            fixture.emails.sendMail(new MailRecipient(10L, 7L), "自动新轮的真实输入",
+                    new MailSendContext(10L, 8L, 10L, null));
             PreparedChatExecutor executor = mock(PreparedChatExecutor.class);
             ChatTurnRepository turns = mock(ChatTurnRepository.class);
             ExecutionRepository snapshots = mock(ExecutionRepository.class);

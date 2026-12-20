@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.tool.ToolDefinition;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.email.application.service.EmailService;
+import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.application.chat.TeamPromptComposer;
 import com.summit.dp.workflow.application.input.CommanderMailWakeService;
@@ -26,9 +27,9 @@ import static org.mockito.Mockito.mock;
 /**
  * 交付总监独立验证（QA 严过关）—— T02（工具定义 / 提示词纠偏）对抗性用例。
  *
- * <p>两支独立证据：① {@code memberPrompt} <b>渲染出的字符串</b>里出现主理人 agentId
+ * <p>两支独立证据：① {@code memberPrompt} <b>渲染出的字符串</b>里出现主理人 subSessionId
  * （用正则锁死整句，避免「名单里恰好也有这个 id」的假绿）；② {@code send_mail_to_agent}
- * 的 description 与 {@code toAgentId} 描述已是<b>双向</b>措辞。</p>
+ * 的 description 与 {@code subSessionId} 描述已是<b>双向</b>措辞。</p>
  */
 class QaToolDefinitionAndPromptTest {
 
@@ -44,26 +45,26 @@ class QaToolDefinitionAndPromptTest {
     }
 
     @Test
-    @DisplayName("T02 memberPrompt：渲染结果里出现主理人 agentId（正则锁整句，非仅方法签名）")
+    @DisplayName("T02 memberPrompt：渲染结果里出现主理人 subSessionId（正则锁整句，非仅方法签名）")
     void memberPromptRendersCommanderAgentId() {
-        // 主理人 77，成员 88；名单里天然也含 77，正则必须锁到「主理人的 agentId 是 77」整句。
+        // 主理人会话 77，成员 88；名单里天然也含 77，正则必须锁到「主理人的 subSessionId 是 77」整句。
         List<AgentVO> team = List.of(agent(77L, "交付总监", "统筹"), agent(88L, "工程师", "写代码"));
 
         String prompt = TeamPromptComposer.memberPrompt("人设",
                 new TeamPromptComposer.TeamContext(team, 88L, 77L, "协作团队"), true);
 
-        assertTrue(Pattern.compile("主理人的 agentId 是 77").matcher(prompt).find(),
-                "必须显式渲染出主理人 agentId 整句，否则成员只能从名单猜 id");
+        assertTrue(Pattern.compile("主理人的 subSessionId 是 77").matcher(prompt).find(),
+                "必须显式渲染出主理人 subSessionId 整句，否则成员只能从名单猜 id");
         assertTrue(prompt.contains("send_mail_to_agent"), "成员须知道补充通知的工具");
         assertTrue(prompt.contains("只发一次"), "须约束只发一次，避免重复投递");
     }
 
     @Test
-    @DisplayName("T02 memberPrompt：主理人 id 缺失时用占位文案，不产生 null 字面量")
+    @DisplayName("T02 memberPrompt：主理人 subSessionId 缺失时用占位文案，不产生 null 字面量")
     void memberPromptHandlesMissingCommander() {
         String prompt = TeamPromptComposer.memberPrompt("人设",
                 new TeamPromptComposer.TeamContext(List.of(agent(88L, "工程师", "x")), 88L, null, "团队"), true);
-        assertTrue(prompt.contains("主理人的 agentId 是 未提供"));
+        assertTrue(prompt.contains("主理人的 subSessionId 是 未提供"));
         assertFalse(prompt.contains("null"));
     }
 
@@ -99,14 +100,16 @@ class QaToolDefinitionAndPromptTest {
         assertTrue(description.toLowerCase().contains("asynchron"), "须说明委派是异步协作式");
         assertTrue(description.contains("email (send_mail_to_agent) is supplementary"));
         assertTrue(description.contains("Verify workspace artifacts and validation records"));
-        assertTrue(description.contains("Handle these internal failures yourself"));
+        assertTrue(description.contains("complete the work or re-delegate"),
+                "验收以产物为准，投递内容不作准：交付缺失或代理失败时须自己补做或重新委派");
     }
 
     @Test
-    @DisplayName("T02 send_mail_to_agent：description 与 toAgentId 描述均为双向措辞")
+    @DisplayName("T02 send_mail_to_agent：description 与 subSessionId 描述均为双向措辞")
     void sendMailDefinitionIsBidirectional() throws Exception {
         ToolDefinition<SendMailToAgentTool> definition =
-                AnnotatedToolTestDefinitions.create(SendMailToAgentTool.class, new SendMailToAgentTool(objectMapper, emailService, mock(CommanderMailWakeService.class), mock(MailWakeMisuseDetector.class)));
+                AnnotatedToolTestDefinitions.create(SendMailToAgentTool.class, new SendMailToAgentTool(objectMapper, emailService,
+                        mock(CommanderMailWakeService.class), mock(SessionRepository.class), mock(MailWakeMisuseDetector.class)));
 
         String description = definition.description();
         assertTrue(description.toLowerCase().contains("commander"),
@@ -118,10 +121,10 @@ class QaToolDefinitionAndPromptTest {
         assertTrue(description.contains("even without email"));
 
         JsonNode schema = objectMapper.readTree(definition.parametersJsonSchema());
-        String toAgentId = schema.get("properties").get("toAgentId").get("description").asText();
-        assertTrue(toAgentId.toLowerCase().contains("commander"),
-                "toAgentId 描述必须对「成员发回主理人」这一方向成立");
-        assertTrue(toAgentId.toLowerCase().contains("teammate"),
-                "toAgentId 描述必须对「主理人发给成员」这一方向成立");
+        String subSessionId = schema.get("properties").get("subSessionId").get("description").asText();
+        assertTrue(subSessionId.toLowerCase().contains("commander"),
+                "subSessionId 描述必须对「成员发回主理人」这一方向成立");
+        assertTrue(subSessionId.toLowerCase().contains("teammate"),
+                "subSessionId 描述必须对「主理人发给成员」这一方向成立");
     }
 }

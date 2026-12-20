@@ -21,6 +21,9 @@ public interface EmailRepository extends RepositoryTemplate<Email, Long> {
     /**
      * 分页查询，支持按收件 Agent / 团队快照过滤（任一为 null 表示不过滤该维度）。
      *
+     * <p>收件 Agent 是<b>角色快照</b>的筛选维度（运维视角）。投递与消费不认它，只认
+     * {@link #findByBusinessKey(Long, Long)} 的收件会话。</p>
+     *
      * @param current          页码（从 1 开始）
      * @param size             页大小
      * @param recipientAgentId 收件 Agent，null 不过滤
@@ -30,17 +33,16 @@ public interface EmailRepository extends RepositoryTemplate<Email, Long> {
     IPage<Email> queryByPage(int current, int size, Long recipientAgentId, Long teamId);
 
     /**
-     * 按邮箱业务键精确查询：{@code workflow_execution_id = ? AND recipient_agent_id = ?}。
+     * 按邮箱业务键精确查询：{@code workflow_execution_id = ? AND recipient_session_id = ?}。
      *
-     * <p>这是投递与消费的唯一入口条件，不再使用两个执行 ID 的 {@code OR} 写法——
-     * 旧写法下同一个执行 ID 命中任一列就会放行整封邮箱的待处理消息，无法说明消息到底
-     * 发给某个 Agent、某次执行还是某个协作轮次。</p>
+     * <p>这是投递与消费的唯一入口条件：邮箱属于<b>收件会话</b>（主理人 / 裸根取根会话，子执行取它
+     * 所在的子会话），所以同根同 Agent 的多路并行子会话各有一把邮箱，不会互抢。</p>
      *
      * @param workflowExecutionId 协作根会话 ID（列名保持历史命名，语义已是根会话）
-     * @param recipientAgentId    收件 Agent ID
+     * @param recipientSessionId   收件会话 ID
      * @return 邮箱；任一参数为 null 或无命中返回 {@link Optional#empty()}
      */
-    Optional<Email> findByBusinessKey(Long workflowExecutionId, Long recipientAgentId);
+    Optional<Email> findByBusinessKey(Long workflowExecutionId, Long recipientSessionId);
 
     /**
      * 「尚有未消费消息」的邮箱所属会话 id 集合（去重）。
@@ -64,5 +66,5 @@ public interface EmailRepository extends RepositoryTemplate<Email, Long> {
      *
      * @return 邮箱；任一参数为 null 或无命中返回 {@link Optional#empty()}
      */
-    Optional<Email> findByBusinessKeyForUpdate(Long workflowExecutionId, Long recipientAgentId);
+    Optional<Email> findByBusinessKeyForUpdate(Long workflowExecutionId, Long recipientSessionId);
 }

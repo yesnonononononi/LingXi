@@ -69,7 +69,7 @@ class MemoryWikiPromptTest {
         member.setId(6L);
         member.setPrompt("成员职责");
 
-        String prompt = builder().buildMemberPrompt(member, null, spec(project), writableSpec());
+        String prompt = builder().buildMemberPrompt(member, null, null, spec(project), writableSpec());
 
         assertTrue(prompt.startsWith("成员职责"), prompt);
         assertTrue(prompt.contains("三层记忆规则"), prompt);

@@ -15,7 +15,7 @@ import java.util.stream.Stream;
  * 多 Agent 协作的角色提示词合成：指挥者与团队成员共用同一份「团队成员名单」话术。
  *
  * <p>为什么要共用：团队成员现在也有 {@code TEAM_ID} 与 {@code send_mail_to_agent}，
- * 发信要填 {@code toAgentId}——名单必须和指挥者看到的是<b>同一份渲染</b>（同一个
+ * 发信要填 {@code subSessionId}——名单必须和指挥者看到的是<b>同一份渲染</b>（同一个
  * {@code - id: … | name: … | description: …} 格式、同样的空名单占位），否则成员会猜 id
  * 或写信给不存在的角色。</p>
  *
@@ -31,17 +31,17 @@ public final class TeamPromptComposer {
     }
 
     /**
-     * 一次协作的名单上下文：团队名单、自身 id、主理人 id 与团队描述。
+     * 一次协作的名单上下文：团队名单、自身 id、主理人所在会话（{@code subSessionId}）与团队描述。
      *
-     * <p>这四项本来就是同一件事（我在这支队伍里是谁、能找谁、队伍是干什么的），
-     * 原先摊在 {@code memberPrompt} 的入参里，再挂一个「是否可写」就超过 5 个。
-     * 收成记录后，话术方法只剩「人设 + 上下文 + 是否可写」三件事。</p>
+     * <p>成员发信与窥探靠 {@code subSessionId} 定位，主理人的那一个就是协作根会话，在提示词里给出；
+     * 同根下的每一路队员子会话 id 则由委派回执与邮件注入文本给出。</p>
      */
-    public record TeamContext(List<AgentVO> team, Long selfAgentId, Long commanderAgentId, String teamDescription) {
+    public record TeamContext(List<AgentVO> team, Long selfAgentId, Long commanderSessionId, String teamDescription) {
 
-        /** 指挥者视角：自身即主理人，名单从自身剔除。 */
-        public static TeamContext commander(List<AgentVO> team, Long commanderAgentId, String teamDescription) {
-            return new TeamContext(team, commanderAgentId, commanderAgentId, teamDescription);
+        /** 指挥者视角：自身即主理人，名单从自身剔除；主理人会话就是当前根会话。 */
+        public static TeamContext commander(List<AgentVO> team, Long commanderAgentId, Long commanderSessionId,
+                                            String teamDescription) {
+            return new TeamContext(team, commanderAgentId, commanderSessionId, teamDescription);
         }
     }
 
@@ -64,12 +64,13 @@ public final class TeamPromptComposer {
                 # 协作能力 :
                  - 你拥有委派能力（TOOL: `call_sub_agent`），可以分配任务给成员
                  - 委派为协作式：受理后你继续推进其它主线步骤或者结束本轮次,等待成员工作结束后的系统通知；交付说明与邮件都不是验收依据，必须核验成员工作目录中的实际产物与验证记录，没有可用成果就重新委派。
-                 - 可用 `send_mail_to_agent` 向正在执行任务的队员补充需求、约束、接口约定或新发现；邮件由队员下一次模型调用前读取，不会启动或恢复队员，除非该队员登记了等待回信（它在本轮结束即挂起，你的回信到达会把它恢复一轮）。
+                 - 可用 `send_mail_to_agent` 向子会话补充需求、约束、接口约定或新发现；邮件由子会话下一次模型调用前读取，不会启动或恢复未登记等待回信的队员。
+                 - `send_mail_to_agent`、`terminate_sub_agent`、`peek_teammate_state` 都以 `subSessionId` 定位一个子会话（委派回执里给出）；同一队员的多路并行子会话各管各的那一路。
                  - 队员遇到同一文件或工作区时可直接邮件协商修改范围、顺序和交接，日常协调无需通知你；只有无法解决的冲突、任务范围变更或需要你决策的阻塞才升级给你。
                  - 委派时明确交付格式：改动文件清单、自检结论（实际执行的命令与结果）、未决项；没有未决项也要明确写出。
                 # 注意项 :
-                 - 不要调用自己，不要在同一任务仍在执行时重复委派，也不要调用下列名单之外的 Agent。
-                 - 启动新任务或重新启动已结束的队员只用 `call_sub_agent`；队员仍在执行时，补充信息用邮件，不要重复委派。
+                 - 不要调用自己，也不要调用下列名单之外的 Agent。同一队员可以并行多路：传 `newSession=true` 才会派下一路新子会话，缺省是复用该队员最新一路（新会话没有上一路的历史，按需选择）。
+                 - 启动新任务或重新启动已结束的队员只用 `call_sub_agent`；队员仍在执行时，补充信息用 `send_mail_to_agent` 并指定那一路的 `subSessionId`；要它另开一路并行执行则调 `call_sub_agent` 并传 `newSession=true`。
                  - 不要用 `send_mail_to_agent` 启动任务或反复催办；队员已结束时邮件只会保留待处理，直到它再次执行才可能读取。
                  - 收到子任务失败通知时，立即结合异常信息和已有产物评估影响，优先重新委派,否则委派给其它成员修复或者自己兜底；不必等其他队员结束，也不要重复委派仍在执行的任务。
                  - 最终收口由你负责：核对文件是否真正落盘、内容是否符合任务，亲自执行适用门禁；修复缺陷时还要确认回退能让回归用例变红。成员声称完成不等于验收通过。
@@ -82,12 +83,12 @@ public final class TeamPromptComposer {
      * 团队成员提示词：人设 + 协作职责（无委派能力）+ 团队成员名单。
      *
      * @param defaultPrompt Agent 自身人设
-     * @param context       团队名单、自身 id、主理人 id、团队描述
+     * @param context       团队名单、自身 id、主理人所在会话（subSessionId）、团队描述
      * @param writable      本轮是否具备写能力：只读成员不下发「产物必须落盘」要求，改讲只读边界
      */
     public static String memberPrompt(String defaultPrompt, TeamContext context, boolean writable) {
         String roster = roster(context.team(), context.selfAgentId(), "（暂无其他团队成员）");
-        String commander = context.commanderAgentId() == null ? "未提供" : String.valueOf(context.commanderAgentId());
+        String commander = context.commanderSessionId() == null ? "未提供" : String.valueOf(context.commanderSessionId());
         return String.format("""
                 %s
                 #### **团队协作模式(TEAM COORDINATION MODE)**
@@ -269,12 +270,15 @@ public final class TeamPromptComposer {
     private static List<String> memberCoordination(boolean writable) {
         return Stream.of(
                         writable
-                                ? "遇到与队友修改同一文件或使用同一工作区时，可用 `send_mail_to_agent` 直接协商，"
-                                  + "无需通知主理人。写明文件路径、准备修改的范围、执行顺序和交接条件，避免覆盖彼此的改动。"
-                                : "遇到需要向队友同步信息或确认分工时，可用 `send_mail_to_agent` 直接协商，无需通知主理人。",
+                                ? "遇到与队友修改同一文件或使用同一工作区、需要协商修改范围与顺序时，可回复你收到过的队友邮件"
+                                  + "（邮件注入文本里给出了它的 subSessionId），写明文件路径、准备修改的范围、执行顺序和交接条件，"
+                                  + "避免覆盖彼此的改动，无需通知主理人。"
+                                : "遇到需要向队友同步信息或确认分工时，可回复你收到过的队友邮件"
+                                  + "（邮件注入文本里给出了它的 subSessionId），无需通知主理人。",
                         "日常协调由你们自行解决；只有协商无法解决的冲突、任务范围变更或需要主理人决策的阻塞才通知主理人。"
                         + "队员互发邮件不会通知或唤醒主理人。",
-                        "主理人也可以发邮件补充需求、约束或新发现。每次收到邮件后结合当前任务处理，需要协调时直接回复对应发件人。",
+                        "主理人也可以发邮件补充需求、约束或新发现。每次收到邮件后结合当前任务处理，需要协调时直接回复对应发件人"
+                        + "（收件 subSessionId 见邮件注入文本）。",
                         "邮件异步送达，在收件人下一次模型调用前读取；发送调用不返回回复，也不会启动或恢复已结束的队员。"
                         + "不要因为暂未回信就重发。",
                         "需要主理人中途决策时，给主理人发信可带 `wait`：等待登记成功后本轮结束即挂起，主理人的回信到达会恢复并继续。"
@@ -296,10 +300,10 @@ public final class TeamPromptComposer {
                   + "不要尝试写入工作目录、修改文件或借道其他工具执行写操作；也不要调用下列名单之外的 Agent。");
         notes.add(writable
                 ? "你交付时必须把产物和验证记录写入工作目录，并在最终结果中列出路径。"
-                  + "可用 `send_mail_to_agent` 补充通知，相同交付只发一次；主理人的 agentId 是 " + commander + "。"
+                  + "可用 `send_mail_to_agent` 补充通知，相同交付只发一次；主理人的 subSessionId 是 " + commander + "。"
                 : "若任务包含写入或落盘要求，请在最终回复中直接给出调研结论或草稿正文，"
                   + "并明确写出因只读权限限制而未落盘的事项，交由主理人处理。"
-                  + "可用 `send_mail_to_agent` 补充通知，相同交付只发一次；主理人的 agentId 是 " + commander + "。");
+                  + "可用 `send_mail_to_agent` 补充通知，相同交付只发一次；主理人的 subSessionId 是 " + commander + "。");
         if (writable) {
             notes.add("交付通知只是补充，主理人会核验产物；不能用“已完成”声明代替落盘文件和实际验证，"
                       + "未运行的检查必须如实说明。");

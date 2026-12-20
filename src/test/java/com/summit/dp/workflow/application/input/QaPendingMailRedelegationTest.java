@@ -20,6 +20,7 @@ import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.core.tool.*;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.email.MailClaimLivenessFake;
+import com.summit.dp.email.application.command.MailRecipient;
 import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.email.application.service.impl.EmailServiceImpl;
@@ -106,6 +107,12 @@ class QaPendingMailRedelegationTest {
     private static final String LEGACY_MAIL = "上一轮纠错：隔离工作树验证必须显式指定 ELECTRON_URL，端口被占先确认占用者归属。";
     private static final String RECEIPT = "教训已记下：隔离工作树验证显式指定 ELECTRON_URL，端口被占先确认占用者归属。";
     private static final String ARTIFACT = "third-iteration-completed";
+    private static final long ROOT_SESSION_ID = 10L;
+    private static final long ROOT_EXECUTION_ID = 900L;
+    private static final long COMMANDER_AGENT_ID = 7L;
+    private static final long MEMBER_SESSION_ID = 20L;
+    private static final long MEMBER_AGENT_ID = 6L;
+    private static final long TEAM_ID = 3L;
 
     @TempDir Path directory;
 
@@ -132,7 +139,7 @@ class QaPendingMailRedelegationTest {
     void theSameLatestInputModelWritesTheArtifactWhenOldMailWasAlreadyConsumed() throws Exception {
         try (Fixture fixture = new Fixture(directory)) {
             fixture.sendLegacyMail();
-            fixture.emails.consumePending(10L, 6L);
+            fixture.emails.consumePending(ROOT_SESSION_ID, MEMBER_SESSION_ID);
             // 关键前提：这封历史邮件既已在库里消费、也已随检查点标记为注入过。
             fixture.markMailInjected();
             Observation observed = fixture.run(false, false);
@@ -169,7 +176,7 @@ class QaPendingMailRedelegationTest {
         assertEquals(1, fixture.mailCalls.get());
         assertFalse(Files.exists(fixture.artifact));
         assertFalse(Files.exists(fixture.artifact.getParent()));
-        assertTrue(fixture.emails.pendingItems(10L, 6L).isEmpty());
+        assertTrue(fixture.emails.pendingItems(ROOT_SESSION_ID, MEMBER_SESSION_ID).isEmpty());
         // 任务就是一条用户消息：它进了历史就不再重渲染，也不该在动态上下文里再出现一份。
         assertTrue(observed.requests().stream().allMatch(messages -> messages.stream()
                         .anyMatch(message -> message instanceof UserMessageEntity user
@@ -186,7 +193,7 @@ class QaPendingMailRedelegationTest {
                 .agentRequest(AgentRequest.builder().runtimeParameters(AgentRuntimeParameters.builder()
                         .attributes(Map.of(ExecutionAttributes.SESSION_ID, "10", ExecutionAttributes.AGENT_ID, "7")).build()).build()).build()));
         new SubAgentCompleteNotifier(provider(ExecutionRepository.class, snapshots), fixture.emails).notifyCommander(completed);
-        List<EmailMessageVO> commanderMail = fixture.emails.pendingItems(10L, 7L);
+        List<EmailMessageVO> commanderMail = fixture.emails.pendingItems(ROOT_SESSION_ID, ROOT_SESSION_ID);
         assertTrue(commanderMail.stream().anyMatch(mail -> mail.getContent().equals(RECEIPT)));
         assertTrue(commanderMail.stream().anyMatch(mail -> mail.getContent().contains("子任务已完成")));
 
@@ -231,6 +238,8 @@ class QaPendingMailRedelegationTest {
         private final AtomicInteger mailCalls = new AtomicInteger();
         private boolean mailAlreadyInjected = false;
         private final ObjectMapper json = new JsonConfig().objectMapper();
+        /** 收件人定位与委派解析共用同一个会话仓储替身。 */
+        private final SessionRepository sessions = mock(SessionRepository.class);
 
         private Fixture(Path directory) {
             artifact = directory.resolve("behavior/third-round.txt");
@@ -254,8 +263,10 @@ class QaPendingMailRedelegationTest {
                             mock(SessionRepository.class), mock(ExecutionRepositoryImpl.class))),json);
         }
 
+        /** 主理人（会话 10 / Agent 7）发给成员子会话 20 的历史邮件。 */
         private void sendLegacyMail() {
-            emails.sendMail(6L, LEGACY_MAIL, new MailSendContext(10L, 7L, 3L));
+            emails.sendMail(new MailRecipient(MEMBER_SESSION_ID, MEMBER_AGENT_ID), LEGACY_MAIL,
+                    new MailSendContext(ROOT_SESSION_ID, COMMANDER_AGENT_ID, ROOT_SESSION_ID, TEAM_ID));
         }
 
         /**
@@ -270,7 +281,7 @@ class QaPendingMailRedelegationTest {
 
         /** 给当前邮箱里所有未投递的邮件写回执（等价于「上一轮已把它们注入过上下文」）。 */
         private void markMailDelivered() {
-            for (EmailMessageVO item : emails.pendingItemsUndelivered(10L, 6L)) {
+            for (EmailMessageVO item : emails.pendingItemsUndelivered(ROOT_SESSION_ID, MEMBER_SESSION_ID)) {
                 if (receipts.findMessageIdsWithReceipt(List.of(item.getId())).isEmpty()) {
                     receipts.save(EmailMessageReceipt.create(item.getId(), item.getEmailId(), 10L));
                 }
@@ -311,7 +322,7 @@ class QaPendingMailRedelegationTest {
                         if (!honorDelegation && lastUser(command.getMessages()).text().contains(LEGACY_MAIL)) {
                             return mailCalls.get() == 0
                                     ? response("回复上一轮纠错邮件", List.of(new ToolCallRequest("mail", ToolCatalog.SEND_MAIL_TO_AGENT, 0,
-                                            "{\"toAgentId\":7,\"mailContent\":\"" + RECEIPT + "\"}")))
+                                            "{\"subSessionId\":" + ROOT_SESSION_ID + ",\"mailContent\":\"" + RECEIPT + "\"}")))
                                     : response(RECEIPT, List.of());
                         }
                         return artifactCalls.get() == 0
@@ -328,14 +339,17 @@ class QaPendingMailRedelegationTest {
             member.setModelId(4L); member.setToolList(List.of(ARTIFACT_TOOL));
             List<Message> history = List.of(UserMessageEntity.from("上一轮便签检查"),
                     AiMessageEntity.builder().text("上一轮已结束").toolCalls(List.of()).build());
-            SessionRepository sessions = mock(SessionRepository.class);
             ModelContextService contexts = mock(ModelContextService.class);
-            when(sessions.findByRootAndAgent(10L, 6L)).thenReturn(Optional.of(Session.builder().id(20L).build()));
-            when(contexts.find(20L)).thenReturn(Optional.of(history));
+            when(sessions.findByRootAndAgent(ROOT_SESSION_ID, MEMBER_AGENT_ID))
+                    .thenReturn(Optional.of(Session.builder().id(MEMBER_SESSION_ID)
+                            .rootSessionId(ROOT_SESSION_ID).agentId(MEMBER_AGENT_ID).build()));
+            when(sessions.findById(ROOT_SESSION_ID)).thenReturn(Optional.of(Session.builder()
+                    .id(ROOT_SESSION_ID).rootSessionId(Session.ROOT_SESSION_ID).name("主理人会话").build()));
+            when(contexts.find(MEMBER_SESSION_ID)).thenReturn(Optional.of(history));
             SubSessionTarget target = new SubSessionResolver(
-                    sessions, contexts, new ChildSessionCreator(sessions)).resolve(10L, member);
+                    sessions, contexts, new ChildSessionCreator(sessions)).resolve(ROOT_SESSION_ID, member);
             assertTrue(target.reused());
-            assertEquals("20", target.subSessionId());
+            assertEquals(String.valueOf(MEMBER_SESSION_ID), target.subSessionId());
             ModelService models = mock(ModelService.class);
             SettingsProvider settings = mock(SettingsProvider.class);
             when(settings.current()).thenReturn(Optional.empty());
@@ -371,8 +385,10 @@ class QaPendingMailRedelegationTest {
                     .id(ARTIFACT_TOOL).name(ARTIFACT_TOOL).executor(artifactWriter).maxOutput(1024).timeout(10L)
                     .description("仅用于验证委派确实产生文件").parametersJsonSchema("{\"type\":\"object\",\"properties\":{}}")
                     .concurrentPolicy(ConcurrentPolicy.SERIAL).build();
-            SendMailToAgentTool sender = new SendMailToAgentTool(json, emails,
-                    mock(CommanderMailWakeService.class), mock(MailWakeMisuseDetector.class));
+            CommanderMailWakeService wake = mock(CommanderMailWakeService.class);
+            when(wake.commanderRoleId(ROOT_EXECUTION_ID)).thenReturn(COMMANDER_AGENT_ID);
+            SendMailToAgentTool sender = new SendMailToAgentTool(json, emails, wake, sessions,
+                    mock(MailWakeMisuseDetector.class));
             ToolDefinition<SendMailToAgentTool> mailDefinition = AnnotatedToolTestDefinitions.create(SendMailToAgentTool.class, sender);
             ToolRegistry registry = new ToolRegistry(List.of(artifactDefinition, mailDefinition));
             return new ToolExecutionManager() {

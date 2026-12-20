@@ -53,7 +53,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class SubAgentRequestFactory {
 
-    private final WorkspaceDirResolver workspaceDirResolver;
+
     private final ModelService modelService;
     private final SettingsProvider settingsProvider;
     private final WorkspaceConverter workspaceConverter;
@@ -141,7 +141,8 @@ public class SubAgentRequestFactory {
         return builder
                 .contextSpec(ContextSpec.builder()
                         .context(buildContext(priorMessages, task, argument.getPrompt()))
-                        .systemPrompt(systemPromptBuilder.buildMemberPrompt(subAgent, team, workspaceSpec, toolSpec))
+                        .systemPrompt(systemPromptBuilder.buildMemberPrompt(
+                                subAgent, team, rootSessionId, workspaceSpec, toolSpec))
                         .memory(MemoryLoader.resolve(memoryLoaders, workspaceSpec, priorMessages))
                         .contextWindow(compactionProperties.contextWindow(settings))
                         .build())
@@ -250,7 +251,7 @@ public class SubAgentRequestFactory {
         WorkspaceType type = parentEnvironment == null ? workspaceConverter.resolveType()
                 : parentEnvironment.isolated() ? WorkspaceType.SAND_BOX : WorkspaceType.LOCAL;
         String candidate = workDir != null && !workDir.isBlank() ? workDir : (parentWorkspace != null ? parentCwd : null);
-        String normalized = workspaceDirResolver.normalizeString(candidate);
+        String normalized = WorkspaceDirResolver.normalizeString(candidate);
         if (normalized != null) {
             return new ResolvedWorkspace(normalized, workspaceConverter.toSpec(normalized, type, permissionMode));
         }

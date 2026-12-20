@@ -4,6 +4,7 @@ import com.summit.core.agent.Execution;
 import com.summit.core.agent.ExecutionState;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.runtime.loop.ExecutionRepository;
+import com.summit.dp.email.application.command.MailRecipient;
 import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.execution.ExecutionAttributes;
@@ -48,6 +49,9 @@ public class SubAgentCompleteNotifier {
 
         throwIf(senderAgentId == null, "子执行未绑定业务成员");
 
+        Long senderSessionId = ExecutionIdentity.sessionId(subExecution);
+        throwIf(senderSessionId == null, "子执行缺少所在会话标识");
+
         // 失败或取消时可能停在工具轮次，不能把中间回复当作最终交付：带工具请求的响应不是最终答复。
         AiMessageEntity reply = subExecution.getAiMessage();
         String finalText = reply == null || !ToolRequests.of(reply).isEmpty()
@@ -58,7 +62,7 @@ public class SubAgentCompleteNotifier {
                 senderAgentId,
                 teamId,
                 "成员 @" + senderAgentId,
-                ExecutionIdentity.sessionId(subExecution),
+                senderSessionId,
                 childExecutionId,
                 subExecution.getExecutionState(),
                 subExecution.getErrorMessage(),
@@ -90,9 +94,9 @@ public class SubAgentCompleteNotifier {
         Execution root = executionRepository.getObject().findById(String.valueOf(rootExecutionId))
                 .orElseThrow(ClientException::new);
         Map<String, Object> rootAttrs = root.getAgentRequest().runtimeParametersOrDefault().getAttributes();
-        Long commanderId = ExecutionAttributes.mailboxRecipientId(rootAttrs);
-        throwIf(commanderId == null, "协作根执行未绑定主理人");
-        Long senderId = explicitSenderAgentId != null ? explicitSenderAgentId : commanderId;
+        Long commanderRoleId = ExecutionAttributes.mailboxRoleId(rootAttrs);
+        throwIf(commanderRoleId == null, "协作根执行未绑定主理人");
+        Long senderId = explicitSenderAgentId != null ? explicitSenderAgentId : commanderRoleId;
         Long teamId = explicitTeamId != null
                 ? explicitTeamId
                 : ExecutionAttributes.readLong(rootAttrs, ExecutionAttributes.TEAM_ID);
@@ -113,8 +117,10 @@ public class SubAgentCompleteNotifier {
                 ? "\n\n本次执行未产生最终答复。"
                 : "\n\n子 Agent 最终答复（系统转交原文）：\n" + finalText;
 
-        String dedupKey = "sub-agent-finished:" + childExecutionId + ":" + commanderId;
-        emailService.sendMailOnce(commanderId, content, new MailSendContext(rootSessionId, senderId, teamId), dedupKey);
+        String dedupKey = "sub-agent-finished:" + childExecutionId + ":" + commanderRoleId;
+        // 收件人是主理人所在根会话（邮箱归属会话，角色列只做快照）；发信会话就是发通知的那一路子会话。
+        emailService.sendMailOnce(new MailRecipient(rootSessionId, commanderRoleId), content,
+                new MailSendContext(rootSessionId, senderId, childSessionId, teamId), dedupKey);
     }
 
     /** 未建立执行时仍先投递失败事实，根才能安全解除等待。 */
@@ -122,10 +128,12 @@ public class SubAgentCompleteNotifier {
         Execution root = executionRepository.getObject().findById(String.valueOf(rootExecutionId))
                 .orElseThrow(ClientException::new);
         Map<String, Object> attributes = root.getAgentRequest().runtimeParametersOrDefault().getAttributes();
-        Long commander = ExecutionAttributes.mailboxRecipientId(attributes);
-        throwIf(commander == null, "协作根执行未绑定主理人");
-        emailService.sendMailOnce(commander, "子会话 " + childSessionId + " 未能建立执行，请检查受理失败原因。",
-                new MailSendContext(ExecutionIdentity.sessionId(root), commander,
+        Long commanderRoleId = ExecutionAttributes.mailboxRoleId(attributes);
+        throwIf(commanderRoleId == null, "协作根执行未绑定主理人");
+        Long rootSessionId = ExecutionIdentity.sessionId(root);
+        emailService.sendMailOnce(new MailRecipient(rootSessionId, commanderRoleId),
+                "子会话 " + childSessionId + " 未能建立执行，请检查受理失败原因。",
+                new MailSendContext(rootSessionId, commanderRoleId, rootSessionId,
                         ExecutionAttributes.readLong(attributes, ExecutionAttributes.TEAM_ID)),
                 "sub-agent-abandoned:" + rootExecutionId + ":" + childSessionId);
     }

@@ -105,8 +105,12 @@ public class BusinessSystemPromptBuilder {
      *
      * <p>只保留这一个入口：{@code toolSpec} 决定成员话术取可写版还是只读版，
      * 多一个不带它的重载就等于留一条静默按「能力全开」下发话术的路。</p>
+     *
+     * @param rootSessionId 协作根会话 id（主理人所在会话）：成员发信/窥探靠 subSessionId 定位，这一个由提示词给出；
+     *                      同根下每一路队员子会话 id 由委派回执与邮件注入文本给出
      */
-    public String buildMemberPrompt(AgentVO agent, TeamVO team, WorkspaceSpec workspace, ToolSpec toolSpec) {
+    public String buildMemberPrompt(AgentVO agent, TeamVO team, Long rootSessionId,
+                                    WorkspaceSpec workspace, ToolSpec toolSpec) {
         boolean writable = isWritable(toolSpec);
         String rolePrompt;
         if (team == null) {
@@ -114,7 +118,7 @@ public class BusinessSystemPromptBuilder {
         } else {
             rolePrompt = TeamPromptComposer.memberPrompt(agent.getPrompt(),
                     new TeamPromptComposer.TeamContext(team.getAgents(), agent.getId(),
-                            team.getCommanderAgentId(), team.getDescription()), writable);
+                            rootSessionId, team.getDescription()), writable);
         }
         String memoryPrompt = projectMemoryPrompt.load(workspace, toolSpec);
         return memoryPrompt.isEmpty() ? rolePrompt : rolePrompt + "\n" + memoryPrompt;

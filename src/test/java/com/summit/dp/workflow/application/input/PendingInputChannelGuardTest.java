@@ -10,6 +10,7 @@ import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.AgentRuntimeParameters;
 import com.summit.core.agent.Execution;
 import com.summit.dp.email.MailClaimLivenessFake;
+import com.summit.dp.email.application.command.MailRecipient;
 import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.email.application.service.impl.EmailServiceImpl;
@@ -132,11 +133,11 @@ class PendingInputChannelGuardTest {
     @DisplayName("循环内邮件话术逐字保留，含收件对象与注意事项")
     void loopMailTextIsVerbatim() {
         MailInputChannel channel = new MailInputChannel(emails);
-        EmailMessageVO item = EmailMessageVO.builder().id(1L).emailId(2L).senderId(8L)
+        EmailMessageVO item = EmailMessageVO.builder().id(1L).emailId(2L).senderId(8L).senderSessionId(88L)
                 .content("请补充验收项").build();
         String text = channel.formatForModelContext(execution(7L), List.of(item), InputInjectionStage.LOOP).getFirst();
         assertEquals("""
-                @8 发来协作消息: \n
+                @8 (subSessionId 88) 发来协作消息: \n
                 请补充验收项
                 收件对象: @7 \n
                 注意事项: 此邮件仅补充背景，不替代当前执行的委派任务。处理或回复邮件后，请继续完成当前委派；仅回复邮件不代表委派完成。
@@ -147,8 +148,9 @@ class PendingInputChannelGuardTest {
     @DisplayName("跨轮次续跑的邮件话术逐字保留")
     void continuationTextsAreVerbatim() {
         MailInputChannel channel = new MailInputChannel(emails);
-        EmailMessageVO item = EmailMessageVO.builder().id(1L).emailId(2L).senderId(8L).content("新需求").build();
-        assertEquals("成员 @8 发来消息：\n新需求\n",
+        EmailMessageVO item = EmailMessageVO.builder().id(1L).emailId(2L).senderId(8L).senderSessionId(88L)
+                .content("新需求").build();
+        assertEquals("成员 @8 (subSessionId 88) 发来消息：\n新需求\n",
                 channel.formatForModelContext(execution(7L), List.of(item), InputInjectionStage.CONTINUATION).getFirst());
     }
 
@@ -157,7 +159,8 @@ class PendingInputChannelGuardTest {
     @Test
     @DisplayName("同一轮内不重复注入；回执未落库时重建立即重新取到（重复而非丢失）")
     void receiptKeepsRoundLocalDedupeButNeverLosesInput() {
-        emails.sendMail(7L, "崩溃窗口输入", new MailSendContext(SESSION_ID, 8L, null));
+        emails.sendMail(new MailRecipient(sessionOf(7L), 7L), "崩溃窗口输入",
+                new MailSendContext(SESSION_ID, 8L, sessionOf(8L), null));
         MailInputChannel channel = new MailInputChannel(emails);
         Execution execution = execution(7L);
         List<EmailMessageVO> polled = channel.pollPendingItems(execution);
@@ -179,9 +182,10 @@ class PendingInputChannelGuardTest {
     @Test
     @DisplayName("状态已是 CONSUMED 但没有回执：仍必须投递一次（不按 status 过滤）")
     void consumedWithoutReceiptIsStillDelivered() {
-        EmailMessageVO sent = emails.sendMail(7L, "只消费未写回执", new MailSendContext(SESSION_ID, 8L, null)).getData();
+        EmailMessageVO sent = emails.sendMail(new MailRecipient(sessionOf(7L), 7L), "只消费未写回执",
+                new MailSendContext(SESSION_ID, 8L, sessionOf(8L), null)).getData();
         // 旧实现/人工清理会把消息置 CONSUMED 却不记回执：按 status 过滤就会永久丢掉这条输入。
-        emails.consumePending(SESSION_ID, 7L);
+        emails.consumePending(SESSION_ID, sessionOf(7L));
         List<EmailMessageVO> polled = new MailInputChannel(emails).pollPendingItems(execution(7L));
         assertEquals(List.of(sent.getId()), polled.stream().map(EmailMessageVO::getId).toList(),
                 "判据是回执，不是 status");
@@ -233,8 +237,10 @@ class PendingInputChannelGuardTest {
     @Test
     @DisplayName("多子会话同会话不串归属：每个执行只取自己 Agent 的邮箱")
     void mailboxIsScopedPerAgent() {
-        emails.sendMail(7L, "给七号的", new MailSendContext(SESSION_ID, 8L, null));
-        emails.sendMail(8L, "给八号的", new MailSendContext(SESSION_ID, 7L, null));
+        emails.sendMail(new MailRecipient(sessionOf(7L), 7L), "给七号的",
+                new MailSendContext(SESSION_ID, 8L, sessionOf(8L), null));
+        emails.sendMail(new MailRecipient(sessionOf(8L), 8L), "给八号的",
+                new MailSendContext(SESSION_ID, 7L, sessionOf(7L), null));
         MailInputChannel channel = new MailInputChannel(emails);
 
         List<EmailMessageVO> forSeven = channel.pollPendingItems(execution(7L));
@@ -259,10 +265,16 @@ class PendingInputChannelGuardTest {
         return ChatTurn.builder().id(TURN_ID).sessionId(SESSION_ID).executionId(EXECUTION_ID).build();
     }
 
-    /** 构造一个最小执行：属性里带会话与 Agent，邮箱按键解析依赖它们。 */
+    /** 每个 Agent 在本测试里跑在自己的子会话上：邮箱按会话归属，同会话不足以区分两路。 */
+    private static long sessionOf(long agentId) {
+        return SESSION_ID + agentId;
+    }
+
+    /** 构造一个最小执行：属性里带子会话、根会话与 Agent，邮箱按键解析依赖它们。 */
     private Execution execution(long agentId) {
         Map<String, Object> attributes = new HashMap<>();
-        attributes.put(ExecutionAttributes.SESSION_ID, String.valueOf(SESSION_ID));
+        attributes.put(ExecutionAttributes.SESSION_ID, String.valueOf(sessionOf(agentId)));
+        attributes.put(ExecutionAttributes.ROOT_SESSION_ID, String.valueOf(SESSION_ID));
         attributes.put(ExecutionAttributes.AGENT_ID, String.valueOf(agentId));
         return Execution.builder().id(String.valueOf(EXECUTION_ID)).messages(new ArrayList<>())
                 .agentRequest(AgentRequest.builder().runtimeParameters(

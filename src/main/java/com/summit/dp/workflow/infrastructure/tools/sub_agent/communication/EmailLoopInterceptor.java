@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 每次模型调用前，把「本执行所属 Agent 在本次协作轮次里的邮箱」中的待处理消息注入上下文。<br/>
+ * 每次模型调用前，把「本执行所在会话的邮箱」中的待处理消息注入上下文。<br/>
  * NOTICE: The email sent by the sender agent will be injected into the target context as a {@link
  * com.summit.core.conversation.message.UserMessageEntity}
  *
@@ -57,9 +57,9 @@ public class EmailLoopInterceptor implements LoopInterceptor {
         // 一律经 LoopMessages 取执行，再顺着 agentRequest 的 runtimeParameters 取属性。
         Execution execution = context.getLoopMessages().getExecution();
         Map<String, Object> attributes = execution.getAgentRequest().runtimeParametersOrDefault().getAttributes();
-        if (ExecutionAttributes.mailboxRecipientId(attributes) == null
+        if (ExecutionAttributes.mailboxOwnerSessionId(attributes) == null
                 || ExecutionAttributes.mailboxSessionId(attributes) == null) {
-            log.debug("跳过邮箱注入: executionId={}, reason=未绑定 Agent 或无法解析协作根会话",
+            log.debug("跳过邮箱注入: executionId={}, reason=无法解析协作根会话或本执行所在会话",
                     execution.getId());
             return InterceptorResult.NONE;
         }

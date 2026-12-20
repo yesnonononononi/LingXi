@@ -334,19 +334,32 @@ class H2SchemaPoConsistencyTest {
         return database;
     }
 
-    /** 从脚本里解析唯一索引 → 列序（去掉 DESC 之类的排序修饰）；已退休的表不再产生索引期望。 */
+    /**
+     * 从全量脚本（按版本顺序）里推导唯一索引 → 列序（去掉 DESC 之类的排序修饰）；已退休的表不再产生索引期望。
+     *
+     * <p>按文本顺序同时应用 {@code CREATE UNIQUE INDEX} 与 {@code DROP INDEX}：脚本集是增量叠加的，
+     * 后续迁移撤掉的索引在最终库里也不存在，只看 CREATE 会把「有意撤掉」当成残缺。</p>
+     */
     private Map<String, List<String>> uniqueIndexesOfScript() throws IOException {
+        Pattern drop = Pattern.compile("DROP\\s+INDEX\\s+(?:IF\\s+EXISTS\\s+)?(\\w+)", Pattern.CASE_INSENSITIVE);
+        Pattern any = Pattern.compile(UNIQUE_INDEX.pattern() + "|" + drop.pattern(), Pattern.CASE_INSENSITIVE);
         Map<String, List<String>> indexes = new LinkedHashMap<>();
-        Matcher matcher = UNIQUE_INDEX.matcher(Files.readString(locateScript(), StandardCharsets.UTF_8));
-        while (matcher.find()) {
-            if (H2SchemaInitializer.retiredTables().contains(matcher.group(2).toLowerCase(Locale.ROOT))) {
-                continue;
+        for (SchemaScript script : new H2SchemaInitializer().loadScripts()) {
+            Matcher matcher = any.matcher(script.content());
+            while (matcher.find()) {
+                if (matcher.group(1) == null) {
+                    indexes.remove(matcher.group(4).toUpperCase(Locale.ROOT));
+                    continue;
+                }
+                if (H2SchemaInitializer.retiredTables().contains(matcher.group(2).toLowerCase(Locale.ROOT))) {
+                    continue;
+                }
+                List<String> columns = new ArrayList<>();
+                for (String raw : matcher.group(3).split(",")) {
+                    columns.add(raw.strip().split("\\s+")[0].toUpperCase(Locale.ROOT));
+                }
+                indexes.put(matcher.group(1).toUpperCase(Locale.ROOT), columns);
             }
-            List<String> columns = new ArrayList<>();
-            for (String raw : matcher.group(3).split(",")) {
-                columns.add(raw.strip().split("\\s+")[0].toUpperCase(Locale.ROOT));
-            }
-            indexes.put(matcher.group(1).toUpperCase(Locale.ROOT), columns);
         }
         return indexes;
     }

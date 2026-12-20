@@ -2,11 +2,9 @@ package com.summit.dp.workflow.infrastructure.tools.arguments;
 
 import lombok.Data;
 
-/** 查看队员状态的工具参数。 */
+/** 查看队员状态的工具参数：目标是一个子会话，只按 {@code subSessionId} 定位。 */
 @Data
 public class PeekTeammateStateArgument {
-    /** 目标队员的 Agent id，取自指挥者的成员名单。 */
-    private Long agentId;
-    /** 仅供展示，成员身份与回执名称仍以团队名单为准。 */
-    private String agentName;
+    /** 目标子会话 id（委派回执或邮件注入文本里给出的 subSessionId）。 */
+    private Long subSessionId;
 }

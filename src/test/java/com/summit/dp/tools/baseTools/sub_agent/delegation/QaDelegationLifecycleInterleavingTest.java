@@ -9,6 +9,7 @@ import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.runtime.loop.*;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.email.application.command.MailRecipient;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.email.application.vo.EmailMessageVO;
 import com.summit.dp.execution.ExecutionAttributes;
@@ -214,13 +215,13 @@ class QaDelegationLifecycleInterleavingTest {
         AtomicReference<EmailMessageVO> pendingMail = new AtomicReference<>();
         List<Message> appended = new ArrayList<>();
         lifecycle = new SubExecutionLifecycle(registry, wakeups, executionIdentity, new SubAgentCompleteNotifier(provider(frameworkExecutions), emailService));
-        when(emailService.sendMailOnce(eq(ROOT_AGENT_ID), any(), any(), any())).thenAnswer(invocation -> {
+        when(emailService.sendMailOnce(eq(new MailRecipient(ROOT_SESSION_ID, ROOT_AGENT_ID)), any(), any(), any())).thenAnswer(invocation -> {
             EmailMessageVO mail = EmailMessageVO.builder().id(1L).emailId(9L).senderId(8L)
                     .content(invocation.getArgument(1)).build();
             pendingMail.set(mail);
             return Result.success(mail);
         });
-        when(emailService.pendingItemsUndelivered(ROOT_SESSION_ID, ROOT_AGENT_ID))
+        when(emailService.pendingItemsUndelivered(ROOT_SESSION_ID, ROOT_SESSION_ID))
                 .thenAnswer(invocation -> pendingMail.get() == null ? List.of() : List.of(pendingMail.get()));
         EmailLoopInterceptor mailConsumer = new EmailLoopInterceptor(new MailInputChannel(emailService));
         doAnswer(invocation -> {
@@ -252,7 +253,7 @@ class QaDelegationLifecycleInterleavingTest {
         assertEquals(1, appended.size());
         assertTrue(((UserMessageEntity) appended.getFirst()).text().contains("子任务已完成"));
         assertTrue(((UserMessageEntity) appended.getFirst()).text().contains("子会话：" + CHILD_SESSION_ID));
-        assertFalse(emailService.hasPending(ROOT_SESSION_ID, ROOT_AGENT_ID));
+        assertFalse(emailService.hasPending(ROOT_SESSION_ID, ROOT_SESSION_ID));
         assertTrue(registry.hasUnfinishedChildren(ROOT_SESSION_ID));
         InterceptorResult waiting = waitInterceptor.onBeforeComplete(rootLoopContext());
         assertFalse(waiting.next(), "已处理首个交付后仍须等待另一子执行，不能提前完成");
@@ -335,7 +336,7 @@ class QaDelegationLifecycleInterleavingTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("⑤ 停止后迟到邮件：取信键恒为协作根会话 id，下一轮执行仍能消费到")
+    @DisplayName("⑤ 停止后迟到邮件：取信键 = (协作根会话, 本执行所在会话)，下一轮执行仍能消费到")
     void lateMailAfterStopIsConsumedByNextRoundUnderRootSessionKey() {
         EmailService mailbox = mock(EmailService.class);
         AtomicReference<long[]> consumedKey = new AtomicReference<>();
@@ -351,16 +352,16 @@ class QaDelegationLifecycleInterleavingTest {
         mailConsumer.onBeforeModelInvoke(loopContext("1001", Map.of(
                 ExecutionAttributes.SESSION_ID, String.valueOf(ROOT_SESSION_ID),
                 ExecutionAttributes.AGENT_ID, String.valueOf(ROOT_AGENT_ID))));
-        assertArrayEquals(new long[]{ROOT_SESSION_ID, ROOT_AGENT_ID}, consumedKey.get(),
-                "根执行取信键 = 自身会话 id（即协作根会话 id）");
+        assertArrayEquals(new long[]{ROOT_SESSION_ID, ROOT_SESSION_ID}, consumedKey.get(),
+                "根执行取信键 = (协作根会话, 自身会话) —— 根执行两者同一个值");
 
-        // 子执行发信 / 收信落到同一把键：ROOT_SESSION_ID 优先于子会话 id 与任何执行 id。
+        // 子执行取信落自己子会话的邮箱：同根同 Agent 多路并行时两路不会互抢。
         mailConsumer.onBeforeModelInvoke(loopContext("1234", Map.of(
                 ExecutionAttributes.SESSION_ID, String.valueOf(CHILD_SESSION_ID),
                 ExecutionAttributes.ROOT_SESSION_ID, String.valueOf(ROOT_SESSION_ID),
                 ExecutionAttributes.AGENT_ID, String.valueOf(ROOT_AGENT_ID))));
-        assertArrayEquals(new long[]{ROOT_SESSION_ID, ROOT_AGENT_ID}, consumedKey.get(),
-                "子执行取信键同样收敛到协作根会话 id");
+        assertArrayEquals(new long[]{ROOT_SESSION_ID, CHILD_SESSION_ID}, consumedKey.get(),
+                "子执行取信键 = (协作根会话, 该子会话)");
     }
 
     // ------------------------------------------------------------------

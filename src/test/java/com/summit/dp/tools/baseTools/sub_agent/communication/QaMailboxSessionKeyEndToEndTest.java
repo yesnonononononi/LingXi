@@ -28,6 +28,8 @@ import com.summit.dp.email.infrastructure.repository.EmailMessageReceiptReposito
 import com.summit.dp.email.infrastructure.repository.EmailMessageRepositoryImpl;
 import com.summit.dp.email.infrastructure.repository.EmailRepositoryImpl;
 import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.persistence.MyBatisTypeHandlers;
 import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.shared.support.InputTestSupport;
@@ -49,13 +51,15 @@ import org.mybatis.spring.SqlSessionTemplate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
- * 独立验证（QA）：邮箱业务键由「协作根执行 id」提升为「协作根会话 id」的<b>端到端</b>证据。
+ * 独立验证（QA）：邮箱业务键由「协作根执行 + 收件 Agent」升级为「协作根会话 + 收件会话」的<b>端到端</b>证据。
  *
  * <p>与既有单元测试的分工：既有单元测试用 mock 校验「传了哪个键」。本测试把
  * <b>真实</b> {@link EmailServiceImpl}（H2 镜像 email / email_message 两表）与
@@ -64,13 +68,14 @@ import static org.mockito.Mockito.verify;
  * 证明三处的键在真实落库 / 回查语义下确实指向同一把邮箱，而不是各说各话。</p>
  *
  * <p>核心风险点（停止后迟到邮件）：子执行发信与「下一轮全新根执行」取信，执行 id 不同，
- * 但根会话 id 相同 —— 只要键用的是根会话 id，邮件就一定被下一轮消费；若回退成执行 id，
- * 本测试立刻变红。</p>
+ * 但双方都在同一把「主理人会话邮箱」上 —— 只要键按会话落，邮件就一定被下一轮消费。</p>
  */
 class QaMailboxSessionKeyEndToEndTest {
 
     private static final long ROOT_SESSION_ID = 7001L;
     private static final long CHILD_SESSION_ID = 7002L;
+    private static final long TEAMMATE_SESSION_ID = 7L;
+    private static final long TEAMMATE_AGENT_ID = 7L;
     private static final long ROOT_EXECUTION_ID = 8800L;
     private static final long ROOT_AGENT_ID = 100L;
     private static final long CHILD_AGENT_ID = 8L;
@@ -86,6 +91,8 @@ class QaMailboxSessionKeyEndToEndTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final CommanderMailWakeService commanderMailWakeService = mock(CommanderMailWakeService.class);
+    /** 收件人定位靠子会话行；本测试只镜像 email 两表，会话行用替身给出归属关系。 */
+    private final SessionRepository sessionRepository = mock(SessionRepository.class);
 
     @BeforeEach
     void setup() throws Exception {
@@ -113,6 +120,16 @@ class QaMailboxSessionKeyEndToEndTest {
                 session.getMapper(EmailMessageReceiptMapper.class), new MailClaimLivenessFake());
         flusher = new MailReceiptFlusher(receiptRepository, messageRepository);
         service = new EmailServiceImpl(emailRepository, messageRepository, receiptRepository);
+
+        when(commanderMailWakeService.commanderRoleId(ROOT_EXECUTION_ID)).thenReturn(ROOT_AGENT_ID);
+        when(sessionRepository.findById(ROOT_SESSION_ID)).thenReturn(Optional.of(
+                Session.builder().id(ROOT_SESSION_ID).rootSessionId(Session.ROOT_SESSION_ID).name("主理人会话").build()));
+        when(sessionRepository.findById(TEAMMATE_SESSION_ID)).thenReturn(Optional.of(
+                Session.builder().id(TEAMMATE_SESSION_ID).rootSessionId(ROOT_SESSION_ID)
+                        .agentId(TEAMMATE_AGENT_ID).name("队员 (1)").build()));
+        when(sessionRepository.findById(CHILD_SESSION_ID)).thenReturn(Optional.of(
+                Session.builder().id(CHILD_SESSION_ID).rootSessionId(ROOT_SESSION_ID)
+                        .agentId(CHILD_AGENT_ID).name("队员 (2)").build()));
     }
 
     @AfterEach
@@ -121,60 +138,60 @@ class QaMailboxSessionKeyEndToEndTest {
     }
 
     @Test
-    @DisplayName("投递侧同键：根执行取自身会话、子执行取 ROOT_SESSION_ID —— 都落到协作根会话这一把邮箱键")
+    @DisplayName("投递侧按收件会话落箱：根发给队员子会话 7 → (根会话,7)；子发回主理人 → (根会话,根会话)")
     void rootAndChildProducersShareRootSessionMailboxKey() {
         SendMailToAgentTool tool = new SendMailToAgentTool(objectMapper, service, commanderMailWakeService,
-                mock(MailWakeMisuseDetector.class));
+                sessionRepository, mock(MailWakeMisuseDetector.class));
 
         // 根执行发信：只有 SESSION_ID（= 根会话），没有 ROOT_SESSION_ID。
         assertTrue(tool.execute(execution("900", Map.of(
                 ExecutionAttributes.AGENT_ID, String.valueOf(ROOT_AGENT_ID),
                 ExecutionAttributes.SESSION_ID, String.valueOf(ROOT_SESSION_ID)),
-                "{\"toAgentId\":7,\"mailContent\":\"根发给子\"}")).isSuccess());
+                "{\"subSessionId\":7,\"mailContent\":\"根发给子\"}")).isSuccess());
 
-        // 子执行发信：SESSION_ID 是子会话，ROOT_SESSION_ID 才是协作根会话。
+        // 子执行发信：SESSION_ID 是子会话，ROOT_SESSION_ID 才是协作根会话；收件是主理人所在根会话。
         assertTrue(tool.execute(execution("1234", Map.of(
                 ExecutionAttributes.AGENT_ID, String.valueOf(CHILD_AGENT_ID),
                 ExecutionAttributes.SESSION_ID, String.valueOf(CHILD_SESSION_ID),
                 ExecutionAttributes.ROOT_SESSION_ID, String.valueOf(ROOT_SESSION_ID),
                 ExecutionAttributes.ROOT_EXECUTION_ID, String.valueOf(ROOT_EXECUTION_ID)),
-                "{\"toAgentId\":100,\"mailContent\":\"子发回根\"}")).isSuccess());
+                String.format("{\"subSessionId\":%d,\"mailContent\":\"子发回根\"}", ROOT_SESSION_ID))).isSuccess());
 
-        // 两个邮箱都挂在「协作根会话 7001」下：一个收件 7，一个收件 100。
-        assertEquals(2L, emailMapper.selectCount(null).longValue(), "两封信落在根会话下的两个角色邮箱（收件 7 / 收件 100）");
-        assertTrue(emailRepository.findByBusinessKey(ROOT_SESSION_ID, 7L).isPresent(),
-                "根发信键 = 自身会话 id（即协作根会话 id）");
-        assertTrue(emailRepository.findByBusinessKey(ROOT_SESSION_ID, ROOT_AGENT_ID).isPresent(),
-                "子发信键 = ROOT_SESSION_ID（协作根会话 id），而非子会话 id");
+        // 两把邮箱都挂在「协作根会话 7001」下：一把收件是子会话 7，一把收件是主理人所在根会话。
+        assertEquals(2L, emailMapper.selectCount(null).longValue(), "两封信落在根会话下的两个会话邮箱（收件 7 / 收件 7001）");
+        assertTrue(emailRepository.findByBusinessKey(ROOT_SESSION_ID, TEAMMATE_SESSION_ID).isPresent(),
+                "根发信键 = (协作根会话, 收件子会话)");
+        assertTrue(emailRepository.findByBusinessKey(ROOT_SESSION_ID, ROOT_SESSION_ID).isPresent(),
+                "子发信键 = (协作根会话, 主理人所在根会话)");
 
-        // 反证：绝不存在以「执行 id」或「子会话 id」为键的邮箱。
-        assertTrue(emailRepository.findByBusinessKey(ROOT_EXECUTION_ID, 7L).isEmpty(),
+        // 反证：绝不存在以「执行 id」为键的邮箱。
+        assertTrue(emailRepository.findByBusinessKey(ROOT_EXECUTION_ID, TEAMMATE_SESSION_ID).isEmpty(),
                 "邮箱键不得退化为执行 id");
-        assertTrue(emailRepository.findByBusinessKey(ROOT_EXECUTION_ID, ROOT_AGENT_ID).isEmpty());
-        assertTrue(emailRepository.findByBusinessKey(CHILD_SESSION_ID, ROOT_AGENT_ID).isEmpty(),
-                "邮箱键不得是子会话 id");
+        assertTrue(emailRepository.findByBusinessKey(ROOT_EXECUTION_ID, ROOT_SESSION_ID).isEmpty());
+        assertTrue(emailRepository.findByBusinessKey(CHILD_SESSION_ID, ROOT_SESSION_ID).isEmpty(),
+                "协作根会话列不得被写成子会话 id");
     }
 
     @Test
-    @DisplayName("【核心风险】停止后迟到邮件：根会话键落箱，下一轮全新根执行（新执行 id）仍被消费；三处同键")
+    @DisplayName("【核心风险】停止后迟到邮件：主理人会话邮箱落箱，下一轮全新根执行（新执行 id）仍被消费；三处同键")
     void lateMailAfterRootStopIsConsumedByNextRoundUnderRootSessionKey() {
         SendMailToAgentTool tool = new SendMailToAgentTool(objectMapper, service, commanderMailWakeService,
-                mock(MailWakeMisuseDetector.class));
+                sessionRepository, mock(MailWakeMisuseDetector.class));
 
-        // 1) 根执行 E1 已停止（不再消费）。子执行此刻发来迟到邮件 —— 键 = 根会话；唤醒目标 = 根执行 E1。
+        // 1) 根执行 E1 已停止（不再消费）。子执行此刻发来迟到邮件 —— 收件是主理人会话；唤醒目标 = 根执行 E1。
         assertTrue(tool.execute(execution("1234", Map.of(
                 ExecutionAttributes.AGENT_ID, String.valueOf(CHILD_AGENT_ID),
                 ExecutionAttributes.SESSION_ID, String.valueOf(CHILD_SESSION_ID),
                 ExecutionAttributes.ROOT_SESSION_ID, String.valueOf(ROOT_SESSION_ID),
                 ExecutionAttributes.ROOT_EXECUTION_ID, String.valueOf(ROOT_EXECUTION_ID)),
-                "{\"toAgentId\":100,\"mailContent\":\"交付通知\"}")).isSuccess());
-        verify(commanderMailWakeService).wakeIfRecipient(ROOT_EXECUTION_ID, ROOT_AGENT_ID);
+                String.format("{\"subSessionId\":%d,\"mailContent\":\"交付通知\"}", ROOT_SESSION_ID))).isSuccess());
+        verify(commanderMailWakeService).wakeIfRecipient(ROOT_EXECUTION_ID, ROOT_SESSION_ID);
 
-        // 2) 收尾判定侧（只读）与投递侧同键：hasPending(根会话, 根角色) 必须为真。
-        assertTrue(service.hasPending(ROOT_SESSION_ID, ROOT_AGENT_ID), "收尾判定侧必须用根会话键看到这封信");
+        // 2) 收尾判定侧（只读）与投递侧同键：hasPending(根会话, 主理人会话) 必须为真。
+        assertTrue(service.hasPending(ROOT_SESSION_ID, ROOT_SESSION_ID), "收尾判定侧必须用主理人会话看到这封信");
         // 只读：连判两次，消息仍是 PENDING，绝不被判定掉。
-        assertTrue(service.hasPending(ROOT_SESSION_ID, ROOT_AGENT_ID));
-        Long messageId = emailRepository.findByBusinessKey(ROOT_SESSION_ID, ROOT_AGENT_ID)
+        assertTrue(service.hasPending(ROOT_SESSION_ID, ROOT_SESSION_ID));
+        Long messageId = emailRepository.findByBusinessKey(ROOT_SESSION_ID, ROOT_SESSION_ID)
                 .flatMap(mail -> messageRepository.findPendingByEmailIds(List.of(mail.getId())).stream().findFirst())
                 .map(EmailMessage::getId).orElseThrow();
         assertEquals(EmailMessage.EMStatus.PENDING,
@@ -193,16 +210,16 @@ class QaMailboxSessionKeyEndToEndTest {
         consumer.onBeforeModelInvoke(loopContext(nextRound, new ArrayList<>()));
 
         // 5) 注入后、检查点提交前：库里还没有回执，所以仍算「未投递」—— 崩在这一步只会重复注入。
-        assertTrue(service.hasPending(ROOT_SESSION_ID, ROOT_AGENT_ID),
+        assertTrue(service.hasPending(ROOT_SESSION_ID, ROOT_SESSION_ID),
                 "回执未落库时仍算未投递（宁可重复一次，不可丢）");
 
         // 6) 检查点提交那次事务里写回执：此后同一封邮件不再被任何新执行取到。
         flusher.flush(nextRound);
-        assertFalse(service.hasPending(ROOT_SESSION_ID, ROOT_AGENT_ID), "回执落库后不再是未投递");
+        assertFalse(service.hasPending(ROOT_SESSION_ID, ROOT_SESSION_ID), "回执落库后不再是未投递");
         assertEquals(1, receiptRepository.findMessageIdsByEmailId(
-                        emailRepository.findByBusinessKey(ROOT_SESSION_ID, ROOT_AGENT_ID).orElseThrow().getId())
+                        emailRepository.findByBusinessKey(ROOT_SESSION_ID, ROOT_SESSION_ID).orElseThrow().getId())
                 .size(), "回执是权威判据：一封信只被认领一次");
-        assertTrue(service.pendingItemsUndelivered(ROOT_SESSION_ID, ROOT_AGENT_ID).isEmpty(),
+        assertTrue(service.pendingItemsUndelivered(ROOT_SESSION_ID, ROOT_SESSION_ID).isEmpty(),
                 "已认领的邮件绝不能再进任何一个新执行的上下文");
     }
 
@@ -210,13 +227,13 @@ class QaMailboxSessionKeyEndToEndTest {
     @DisplayName("消费侧真正取回正文：下一轮模型上下文被追加该邮件的用户消息")
     void nextRoundActuallyReceivesTheMailContent() {
         SendMailToAgentTool tool = new SendMailToAgentTool(objectMapper, service, commanderMailWakeService,
-                mock(MailWakeMisuseDetector.class));
+                sessionRepository, mock(MailWakeMisuseDetector.class));
         assertTrue(tool.execute(execution("1234", Map.of(
                 ExecutionAttributes.AGENT_ID, String.valueOf(CHILD_AGENT_ID),
                 ExecutionAttributes.SESSION_ID, String.valueOf(CHILD_SESSION_ID),
                 ExecutionAttributes.ROOT_SESSION_ID, String.valueOf(ROOT_SESSION_ID),
                 ExecutionAttributes.ROOT_EXECUTION_ID, String.valueOf(ROOT_EXECUTION_ID)),
-                "{\"toAgentId\":100,\"mailContent\":\"构建产物已就绪\"}")).isSuccess());
+                String.format("{\"subSessionId\":%d,\"mailContent\":\"构建产物已就绪\"}", ROOT_SESSION_ID))).isSuccess());
 
         List<Message> appended = new ArrayList<>();
         Execution nextRound = execution("E2", ROOT_SESSION_ID, ROOT_AGENT_ID);
@@ -227,7 +244,7 @@ class QaMailboxSessionKeyEndToEndTest {
         assertTrue(appended.getFirst().text().contains("构建产物已就绪"),
                 "实际注入的上下文应包含邮件正文，实际=" + appended.getFirst().text());
         flusher.flush(nextRound);
-        assertFalse(service.hasPending(ROOT_SESSION_ID, ROOT_AGENT_ID));
+        assertFalse(service.hasPending(ROOT_SESSION_ID, ROOT_SESSION_ID));
     }
 
     private static ToolExecution execution(String executionId, Map<String, Object> attributes, String args) {

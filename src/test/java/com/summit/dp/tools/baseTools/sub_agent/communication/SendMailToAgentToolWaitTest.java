@@ -3,35 +3,42 @@ package com.summit.dp.tools.baseTools.sub_agent.communication;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
+import com.summit.dp.email.application.command.MailRecipient;
 import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.workflow.application.input.CommanderMailWakeService;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.communication.MailWakeMisuseDetector;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.communication.SendMailToAgentTool;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /**
- * 发信工具的「等待主理人回复」回归：{@code wait} 只在「子执行 → 主理人」时登记，登记失败不得把
- * 一次已经投出的邮件反报成发信失败。
+ * 发信工具的「等待主理人回复」回归：{@code wait} 只在「子执行 → 主理人所在根会话」时登记，
+ * 登记失败不得把一次已经投出的邮件反报成发信失败。
  *
  * <p>等待位必须落在<b>请求邮件那一行</b>（{@code MailSendContext.awaitReplyExecutionId}），
  * 而不是执行属性 —— 工具写不进执行属性，且等待判据要靠这一列；唤醒仍必须晚于投递。</p>
  */
 class SendMailToAgentToolWaitTest {
 
-    private static final long MAILBOX_SESSION_ID = 405L;
+    private static final long ROOT_SESSION_ID = 405L;
     private static final long ROOT_EXECUTION_ID = 900L;
     private static final long COMMANDER_AGENT_ID = 100L;
     private static final long MEMBER_AGENT_ID = 8L;
+    private static final long MEMBER_SESSION_ID = 7002L;
+    private static final long TEAMMATE_SESSION_ID = 7L;
     private static final long TEAMMATE_AGENT_ID = 7L;
     private static final long TEAM_ID = 3L;
     private static final long MEMBER_EXECUTION_ID = 1234L;
@@ -43,24 +50,33 @@ class SendMailToAgentToolWaitTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final EmailService emailService = mock(EmailService.class);
     private final CommanderMailWakeService commanderMailWakeService = mock(CommanderMailWakeService.class);
+    private final SessionRepository sessionRepository = mock(SessionRepository.class);
     private final MailWakeMisuseDetector wakeMisuseDetector = mock(MailWakeMisuseDetector.class);
     private final SendMailToAgentTool tool = new SendMailToAgentTool(objectMapper, emailService,
-            commanderMailWakeService, wakeMisuseDetector);
+            commanderMailWakeService, sessionRepository, wakeMisuseDetector);
+
+    @BeforeEach
+    void stubSessions() {
+        when(commanderMailWakeService.commanderRoleId(ROOT_EXECUTION_ID)).thenReturn(COMMANDER_AGENT_ID);
+        when(sessionRepository.findById(ROOT_SESSION_ID)).thenReturn(Optional.of(
+                Session.builder().id(ROOT_SESSION_ID).rootSessionId(Session.ROOT_SESSION_ID)
+                        .name("主理人会话").build()));
+        when(sessionRepository.findById(TEAMMATE_SESSION_ID)).thenReturn(Optional.of(
+                Session.builder().id(TEAMMATE_SESSION_ID).rootSessionId(ROOT_SESSION_ID)
+                        .agentId(TEAMMATE_AGENT_ID).name("队友 (1)").build()));
+    }
 
     @Test
     @DisplayName("成员发信给主理人且 wait=true：等待位写上这一封，唤醒仍在投递之后")
     void memberWaitToCommanderRegistersAwaitOnTheSameMessage() {
-        when(commanderMailWakeService.commanderAgentId(ROOT_EXECUTION_ID)).thenReturn(COMMANDER_AGENT_ID);
-
         ToolExecuteResult result = tool.execute(memberExecution(
-                "{\"toAgentId\":100,\"mailContent\":\"请决定接口口径\",\"wait\":true}"));
+                "{\"subSessionId\":405,\"mailContent\":\"请决定接口口径\",\"wait\":true}"));
 
         assertTrue(result.isSuccess(), result.getToolOutput());
         InOrder order = inOrder(emailService, commanderMailWakeService);
-        order.verify(commanderMailWakeService).commanderAgentId(ROOT_EXECUTION_ID);
-        order.verify(emailService).sendMail(COMMANDER_AGENT_ID, "请决定接口口径",
-                new MailSendContext(MAILBOX_SESSION_ID, MEMBER_AGENT_ID, TEAM_ID, MEMBER_EXECUTION_ID));
-        order.verify(commanderMailWakeService).wakeIfRecipient(ROOT_EXECUTION_ID, COMMANDER_AGENT_ID);
+        order.verify(emailService).sendMail(new MailRecipient(ROOT_SESSION_ID, COMMANDER_AGENT_ID), "请决定接口口径",
+                new MailSendContext(ROOT_SESSION_ID, MEMBER_AGENT_ID, MEMBER_SESSION_ID, TEAM_ID, MEMBER_EXECUTION_ID));
+        order.verify(commanderMailWakeService).wakeIfRecipient(ROOT_EXECUTION_ID, ROOT_SESSION_ID);
         order.verifyNoMoreInteractions();
 
         String receipt = result.getToolOutput();
@@ -75,37 +91,40 @@ class SendMailToAgentToolWaitTest {
     void commanderOrTeammateWaitIsNotRegisteredAndReceiptSaysSo() {
         // ① 主理人（根执行）自己带 wait：根执行没有 ROOT_EXECUTION_ID，不构成「子执行等主理人」
         ToolExecuteResult commander = tool.execute(commanderExecution(
-                "{\"toAgentId\":7,\"mailContent\":\"补充约束\",\"wait\":true}"));
+                "{\"subSessionId\":7,\"mailContent\":\"补充约束\",\"wait\":true}"));
         assertTrue(commander.isSuccess(), commander.getToolOutput());
-        verify(emailService).sendMail(TEAMMATE_AGENT_ID, "补充约束",
-                new MailSendContext(MAILBOX_SESSION_ID, COMMANDER_AGENT_ID, TEAM_ID, null));
-        verify(commanderMailWakeService, never()).commanderAgentId(any());
+        verify(emailService).sendMail(new MailRecipient(TEAMMATE_SESSION_ID, TEAMMATE_AGENT_ID), "补充约束",
+                new MailSendContext(ROOT_SESSION_ID, COMMANDER_AGENT_ID, ROOT_SESSION_ID, TEAM_ID, null));
+        verify(commanderMailWakeService).wakeWaiter(TEAMMATE_SESSION_ID);
         assertTrue(commander.getToolOutput().contains(WAIT_IGNORED_MARK), "回执必须说明本次没有登记等待");
         assertTrue(commander.getToolOutput().contains("delivered"), "回执口径不得被说明顶掉");
 
-        // ② 队员发给另一个队员：收件人不是主理人
-        when(commanderMailWakeService.commanderAgentId(ROOT_EXECUTION_ID)).thenReturn(COMMANDER_AGENT_ID);
+        // ② 队员发给另一个队员：收件会话不是主理人所在根会话
         ToolExecuteResult teammate = tool.execute(memberExecution(
-                "{\"toAgentId\":7,\"mailContent\":\"协商修改范围\",\"wait\":true}"));
+                "{\"subSessionId\":7,\"mailContent\":\"协商修改范围\",\"wait\":true}"));
         assertTrue(teammate.isSuccess(), teammate.getToolOutput());
-        verify(emailService).sendMail(TEAMMATE_AGENT_ID, "协商修改范围",
-                new MailSendContext(MAILBOX_SESSION_ID, MEMBER_AGENT_ID, TEAM_ID, null));
-        assertTrue(teammate.getToolOutput().contains(WAIT_IGNORED_MARK), "收件人不是主理人时同样不登记等待");
+        verify(emailService).sendMail(new MailRecipient(TEAMMATE_SESSION_ID, TEAMMATE_AGENT_ID), "协商修改范围",
+                new MailSendContext(ROOT_SESSION_ID, MEMBER_AGENT_ID, MEMBER_SESSION_ID, TEAM_ID, null));
+        assertTrue(teammate.getToolOutput().contains(WAIT_IGNORED_MARK), "收件不是主理人时同样不登记等待");
         assertTrue(teammate.getToolOutput().contains("delivered"));
     }
 
     @Test
-    @DisplayName("登记等待失败（身份解析失败）：退化为普通投递，不把发信反报成失败")
+    @DisplayName("登记等待失败（执行标识不是数字）：退化为普通投递，不把发信反报成失败")
     void waitFailureNeverTurnsDeliveryIntoFailure() {
-        when(commanderMailWakeService.commanderAgentId(ROOT_EXECUTION_ID))
-                .thenThrow(new IllegalStateException("主理人身份读取失败"));
+        ToolExecution nonNumeric = ToolExecution.builder().executionId("not-numeric")
+                .attributes(Map.of(ExecutionAttributes.AGENT_ID, String.valueOf(MEMBER_AGENT_ID),
+                        ExecutionAttributes.SESSION_ID, String.valueOf(MEMBER_SESSION_ID),
+                        ExecutionAttributes.ROOT_SESSION_ID, String.valueOf(ROOT_SESSION_ID),
+                        ExecutionAttributes.ROOT_EXECUTION_ID, String.valueOf(ROOT_EXECUTION_ID),
+                        ExecutionAttributes.TEAM_ID, String.valueOf(TEAM_ID)))
+                .args("{\"subSessionId\":405,\"mailContent\":\"请决定接口口径\",\"wait\":true}").build();
 
-        ToolExecuteResult result = tool.execute(memberExecution(
-                "{\"toAgentId\":100,\"mailContent\":\"请决定接口口径\",\"wait\":true}"));
+        ToolExecuteResult result = tool.execute(nonNumeric);
 
         assertTrue(result.isSuccess(), result.getToolOutput());
-        verify(emailService).sendMail(COMMANDER_AGENT_ID, "请决定接口口径",
-                new MailSendContext(MAILBOX_SESSION_ID, MEMBER_AGENT_ID, TEAM_ID, null));
+        verify(emailService).sendMail(new MailRecipient(ROOT_SESSION_ID, COMMANDER_AGENT_ID), "请决定接口口径",
+                new MailSendContext(ROOT_SESSION_ID, MEMBER_AGENT_ID, MEMBER_SESSION_ID, TEAM_ID, null));
         assertTrue(result.getToolOutput().contains("delivered"), "邮件确实投出去了，回执必须报投递");
         assertTrue(result.getToolOutput().contains(WAIT_REGISTER_FAILED_MARK), "登记失败要在回执里说清楚，不得误报成角色不适用");
         assertFalse(result.getToolOutput().contains(WAIT_IGNORED_MARK), "登记失败不得误用角色不适用的提示");
@@ -114,8 +133,8 @@ class SendMailToAgentToolWaitTest {
     private static ToolExecution memberExecution(String args) {
         return ToolExecution.builder().executionId(String.valueOf(MEMBER_EXECUTION_ID))
                 .attributes(Map.of(ExecutionAttributes.AGENT_ID, String.valueOf(MEMBER_AGENT_ID),
-                        ExecutionAttributes.SESSION_ID, "7002",
-                        ExecutionAttributes.ROOT_SESSION_ID, String.valueOf(MAILBOX_SESSION_ID),
+                        ExecutionAttributes.SESSION_ID, String.valueOf(MEMBER_SESSION_ID),
+                        ExecutionAttributes.ROOT_SESSION_ID, String.valueOf(ROOT_SESSION_ID),
                         ExecutionAttributes.ROOT_EXECUTION_ID, String.valueOf(ROOT_EXECUTION_ID),
                         ExecutionAttributes.TEAM_ID, String.valueOf(TEAM_ID)))
                 .args(args).build();
@@ -124,7 +143,7 @@ class SendMailToAgentToolWaitTest {
     private static ToolExecution commanderExecution(String args) {
         return ToolExecution.builder().executionId(String.valueOf(ROOT_EXECUTION_ID))
                 .attributes(Map.of(ExecutionAttributes.AGENT_ID, String.valueOf(COMMANDER_AGENT_ID),
-                        ExecutionAttributes.SESSION_ID, String.valueOf(MAILBOX_SESSION_ID),
+                        ExecutionAttributes.SESSION_ID, String.valueOf(ROOT_SESSION_ID),
                         ExecutionAttributes.TEAM_ID, String.valueOf(TEAM_ID)))
                 .args(args).build();
     }

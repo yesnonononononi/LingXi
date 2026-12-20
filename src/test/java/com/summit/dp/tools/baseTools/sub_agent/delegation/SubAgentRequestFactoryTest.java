@@ -189,8 +189,9 @@ class SubAgentRequestFactoryTest {
         AgentVO member = agent(6L, "工程师", "执行主理人交付的任务");
         // 复用会话的历史是同一个子 Agent 自己的前缀：开头那条系统消息必须原样留着，
         // 它是缓存前缀与 thinking 签名绑定的起点，改写它等于让复用每轮重新计费。
-        String previousPrompt = "## Business Prompt\n" + new BusinessSystemPromptBuilder("").buildMemberPrompt(member, buildTeam(member), null,
-                ToolSpec.builder().toolList(List.of(ToolCatalog.WRITE_FILE)).build()).strip();
+        String previousPrompt = "## Business Prompt\n" + new BusinessSystemPromptBuilder("")
+                .buildMemberPrompt(member, buildTeam(member), null, null,
+                        ToolSpec.builder().toolList(List.of(ToolCatalog.WRITE_FILE)).build()).strip();
         List<Message> prior = reused ? List.of(SystemMessageEntity.builder().text(previousPrompt).build(),
                 UserMessageEntity.from("旧轮用户输入"),
                 AiMessageEntity.builder().text("旧轮回复").build()) : List.of();

@@ -2,8 +2,6 @@ package com.summit.dp.workflow.infrastructure.tools.sub_agent.communication;
 
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.application.service.ExecutionLocator;
-import com.summit.dp.session.domain.model.Session;
-import com.summit.dp.session.domain.repo.SessionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -19,44 +17,39 @@ import java.util.Optional;
  * 运行期反馈。</p>
  *
  * <p><b>判据两条，缺一都不是本提醒的适用面</b>：①发送方是根执行（根执行没有
- * {@code ROOT_EXECUTION_ID}，即主理人本人）；②收件 Agent 在本次协作里没有任何未终结执行
- * （含「从未被委派」）。队员仍在跑时邮件是有效通道，成员之间的通信也不在此列。</p>
+ * {@code ROOT_EXECUTION_ID}，即主理人本人）；②收件子会话当前没有任何未终结执行。
+ * 收件是根会话（主理人自己）或队员发信都不在此列。</p>
  */
 @Component
 @RequiredArgsConstructor
 public class MailWakeMisuseDetector {
 
-    private final SessionRepository sessionRepository;
     private final ExecutionLocator executionLocator;
 
     /**
-     * @param attributes    发信执行的受控属性
-     * @param toAgentId     收件 Agent id
-     * @param rootSessionId 邮箱业务键（协作根会话 id）
+     * @param attributes         发信执行的受控属性
+     * @param recipientSessionId 收件会话 id
+     * @param rootSessionId      协作根会话 id
      * @return 提醒文案；不构成误用时为空
      */
-    public Optional<String> detect(Map<String, Object> attributes, Long toAgentId, Long rootSessionId) {
+    public Optional<String> detect(Map<String, Object> attributes, Long recipientSessionId, Long rootSessionId) {
         // 1, 只有根执行（主理人）发信才谈得上「用邮件唤醒队员」；成员发信不在适用面内。
         if (ExecutionAttributes.readLong(attributes, ExecutionAttributes.ROOT_EXECUTION_ID) != null) {
             return Optional.empty();
         }
-
-        Long senderAgentId = ExecutionAttributes.readLong(attributes, ExecutionAttributes.AGENT_ID);
-        if (toAgentId == null || rootSessionId == null || toAgentId.equals(senderAgentId)) {
+        // 收件会话就是根会话（邮给自己）也不属适用面。
+        if (recipientSessionId == null || rootSessionId == null || recipientSessionId.equals(rootSessionId)) {
             return Optional.empty();
         }
 
-        // 2, 查无子会话 = 该 Agent 本次协作里从未被委派；有子会话但无未终结执行 = 已收工。
-        //    两种情形那封信都没人马上读，提醒一致。
-        Optional<Long> subSessionId = sessionRepository.findByRootAndAgent(rootSessionId, toAgentId)
-                .map(Session::getId);
-        if (subSessionId.isPresent() && !executionLocator.activeExecutionIds(subSessionId.get()).isEmpty()) {
+        // 2, 收件子会话肯定存在（邮箱归属会话），只看它当前有没有在跑的执行。
+        if (!executionLocator.activeExecutionIds(recipientSessionId).isEmpty()) {
             return Optional.empty();
         }
 
         return Optional.of(String.format(
-                "注意：你正在尝试以不正确的方式委派并唤醒成员 —— agent %d 当前没有在运行的执行，"
+                "注意：你正在尝试以不正确的方式委派并唤醒成员 —— 子会话 %d 当前没有在运行的执行，"
                         + "这封邮件不会被读到。队员结束执行后即终态，不会再被任何消息唤醒；"
-                        + "要它做事请改用 call_sub_agent 委派。", toAgentId));
+                        + "要它做事请改用 call_sub_agent 委派。", recipientSessionId));
     }
 }

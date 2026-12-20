@@ -16,6 +16,7 @@ import com.summit.core.runtime.loop.LoopContext;
 import com.summit.core.runtime.loop.LoopMessages;
 import com.summit.core.runtime.loop.LoopResult;
 import com.summit.dp.email.MailClaimLivenessFake;
+import com.summit.dp.email.application.command.MailRecipient;
 import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.email.application.service.impl.EmailServiceImpl;
@@ -70,6 +71,8 @@ class MailReplyWaitGuardTest {
     private static final long COMMANDER_AGENT_ID = 100L;
     private static final long MEMBER_AGENT_ID = 8L;
     private static final long TEAMMATE_AGENT_ID = 7L;
+    /** 队友自己的子会话：与主理人所在根会话不同，回信判定按会话比对。 */
+    private static final long TEAMMATE_SESSION_ID = 7003L;
     private static final long TEAM_ID = 3L;
     private static final String ROOT_EXECUTION_ID = "900";
     private static final String EXECUTION_ID = "1234";
@@ -145,8 +148,9 @@ class MailReplyWaitGuardTest {
     @DisplayName("队友发来的邮件不算主理人的回应：仍留在等待态")
     void teammateMailDoesNotCountAsTheReply() {
         requestReply(EXECUTION_ID, "请决定接口口径");
-        EmailMessageVO fromTeammate = emails.sendMail(MEMBER_AGENT_ID, "我这边先按 B 方案改",
-                new MailSendContext(ROOT_SESSION_ID, TEAMMATE_AGENT_ID, TEAM_ID)).getData();
+        EmailMessageVO fromTeammate = emails.sendMail(new MailRecipient(SUB_SESSION_ID, MEMBER_AGENT_ID),
+                "我这边先按 B 方案改",
+                new MailSendContext(ROOT_SESSION_ID, TEAMMATE_AGENT_ID, TEAMMATE_SESSION_ID, TEAM_ID)).getData();
         Execution execution = memberExecution(EXECUTION_ID);
 
         mail.markConsumed(execution, List.of(fromTeammate));
@@ -242,14 +246,15 @@ class MailReplyWaitGuardTest {
 
     /** 成员执行登记一封「请求主理人回信」的邮件：等待位与邮件同一次 INSERT 写入。 */
     private EmailMessageVO requestReply(String executionId, String content) {
-        return emails.sendMail(COMMANDER_AGENT_ID, content,
-                new MailSendContext(ROOT_SESSION_ID, MEMBER_AGENT_ID, TEAM_ID, Long.valueOf(executionId))).getData();
+        return emails.sendMail(new MailRecipient(ROOT_SESSION_ID, COMMANDER_AGENT_ID), content,
+                new MailSendContext(ROOT_SESSION_ID, MEMBER_AGENT_ID, SUB_SESSION_ID, TEAM_ID,
+                        Long.valueOf(executionId))).getData();
     }
 
     /** 主理人发回成员信箱的回信（不带等待位）。 */
     private EmailMessageVO commanderReply(String content) {
-        return emails.sendMail(MEMBER_AGENT_ID, content,
-                new MailSendContext(ROOT_SESSION_ID, COMMANDER_AGENT_ID, TEAM_ID)).getData();
+        return emails.sendMail(new MailRecipient(SUB_SESSION_ID, MEMBER_AGENT_ID), content,
+                new MailSendContext(ROOT_SESSION_ID, COMMANDER_AGENT_ID, ROOT_SESSION_ID, TEAM_ID)).getData();
     }
 
     private Execution executionWithDelivered(Execution execution, List<Long> delivered) {

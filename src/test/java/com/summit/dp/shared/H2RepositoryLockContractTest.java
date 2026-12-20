@@ -37,7 +37,8 @@ class H2RepositoryLockContractTest {
             EmailMapper mailboxes = sql.getMapper(EmailMapper.class);
             EmailMessageMapper messages = sql.getMapper(EmailMessageMapper.class);
             sessions.insert(SessionPO.builder().id(7L).name("行锁测试").build());
-            mailboxes.insert(EmailPO.builder().id(10L).workflowExecutionId(900L).recipientAgentId(7L).status(1).build());
+            mailboxes.insert(EmailPO.builder().id(10L).workflowExecutionId(900L).recipientSessionId(7L)
+                    .recipientAgentId(7L).status(1).build());
             messages.insert(EmailMessagePO.builder().id(11L).emailId(10L).senderId(1L)
                     .dedupKey("lock-key").content("正文").status("PENDING").build());
             Runnable lock = switch (target) {

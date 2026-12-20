@@ -118,9 +118,9 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
     /**
      * 按「根会话 + Agent」取已存在的子代理会话。
      *
-     * <p>这是「主理人委派时优先复用而非无脑派生」的反查入口：同一根会话下同一 Agent 只应有一个
-     * 子会话，命中则复用其上下文继续对话。取最新一条（id 倒序）：历史数据若因旧逻辑产生过重复
-     * 子会话，复用的应是用户最近在用的那个。</p>
+     * <p>这是「主理人委派时优先复用而非无脑派生」的反查入口：命中则复用其上下文继续对话。
+     * 取最新一条（id 倒序 = 最大 seq 那一行）：同根同 Agent 可有多路并行子会话，缺省接上的
+     * 就是「上次聊到哪接到哪」。</p>
      *
      * @param rootSessionId 根会话 id
      * @param agentId       子 Agent id

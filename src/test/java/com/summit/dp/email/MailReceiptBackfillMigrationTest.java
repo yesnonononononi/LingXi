@@ -37,6 +37,8 @@ class MailReceiptBackfillMigrationTest {
     private static final long SESSION_ID = 810L;
     private static final long AGENT_ID = 7L;
     private static final long MAILBOX_ID = 6101L;
+    /** 升级前同根同 Agent 的那一路子会话：旧邮箱归属只能靠它反推成会话。 */
+    private static final long LEGACY_SUB_SESSION_ID = 811L;
     private static final long OLD_CONSUMED_MESSAGE_ID = 8_000_000_000_000_001L;
     private static final long OLD_PENDING_MESSAGE_ID = 8_000_000_000_000_002L;
 
@@ -64,7 +66,7 @@ class MailReceiptBackfillMigrationTest {
             initializer.initialize(database);
 
             EmailService emails = service(database);
-            assertTrue(emails.pendingItemsUndelivered(SESSION_ID, AGENT_ID).stream()
+            assertTrue(emails.pendingItemsUndelivered(SESSION_ID, LEGACY_SUB_SESSION_ID).stream()
                             .noneMatch(item -> OLD_CONSUMED_MESSAGE_ID == item.getId()),
                     "迁移前已消费的历史邮件必须按已投递处理，普通新 chat / 旧检查点都不许重放");
             assertEquals(List.of(OLD_CONSUMED_MESSAGE_ID),
@@ -72,7 +74,7 @@ class MailReceiptBackfillMigrationTest {
                     "回填必须留下一条已交付回执");
 
             // 旧检查点：执行属性里没有任何投递记录，同样不许重放。
-            assertTrue(service(database).pendingItemsUndelivered(SESSION_ID, AGENT_ID).stream()
+            assertTrue(service(database).pendingItemsUndelivered(SESSION_ID, LEGACY_SUB_SESSION_ID).stream()
                             .noneMatch(item -> OLD_CONSUMED_MESSAGE_ID == item.getId()),
                     "判据是回执，不依赖执行私有属性");
 
@@ -82,7 +84,7 @@ class MailReceiptBackfillMigrationTest {
             messages.consumeByIds(List.of(OLD_PENDING_MESSAGE_ID));
             assertTrue(receipts(database).findMessageIdsWithReceipt(List.of(OLD_PENDING_MESSAGE_ID)).isEmpty(),
                     "清理只是展示态，不得凭空生成回执");
-            List<EmailMessageVO> afterCleanup = service(database).pendingItemsUndelivered(SESSION_ID, AGENT_ID);
+            List<EmailMessageVO> afterCleanup = service(database).pendingItemsUndelivered(SESSION_ID, LEGACY_SUB_SESSION_ID);
             assertEquals(List.of(OLD_PENDING_MESSAGE_ID),
                     afterCleanup.stream().map(EmailMessageVO::getId).toList(),
                     "迁移后才被清理、且没有回执的邮件仍必须被投递一次（窗口不丢输入）");
@@ -153,8 +155,15 @@ class MailReceiptBackfillMigrationTest {
         return scripts.stream().filter(script -> script.version() <= baselineVersion).toList();
     }
 
-    /** 迁移前的历史数据：一封已消费（旧版已投递过）、一封仍未读。 */
+    /**
+     * 迁移前的历史数据：一封已消费（旧版已投递过）、一封仍未读。
+     *
+     * <p>升级后邮箱按会话归属（{@code recipient_session_id}），旧邮箱归属只有收件 Agent：
+     * 子会话行就是反推依据，否则旧邮箱在新键下查不到。
+     */
     private void seedLegacyMail(H2TestDatabase database) {
+        database.execute("INSERT INTO session (id, root_session_id, agent_id, name) VALUES ("
+                + LEGACY_SUB_SESSION_ID + ", " + SESSION_ID + ", " + AGENT_ID + ", '升级前的子代理会话')");
         EmailRepositoryImpl mailboxes = new EmailRepositoryImpl(mapper(database, EmailMapper.class));
         mailboxes.save(Email.builder().id(MAILBOX_ID).workflowExecutionId(SESSION_ID)
                 .recipientAgentId(AGENT_ID).status(Email.STATUS_ACTIVE).build());

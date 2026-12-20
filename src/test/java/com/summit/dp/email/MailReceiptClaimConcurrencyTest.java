@@ -3,6 +3,7 @@ package com.summit.dp.email;
 import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.AgentRuntimeParameters;
 import com.summit.core.agent.Execution;
+import com.summit.dp.email.application.command.MailRecipient;
 import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.email.application.service.impl.EmailServiceImpl;
@@ -221,7 +222,8 @@ class MailReceiptClaimConcurrencyTest {
     }
 
     private EmailMessageVO sendMail(String content) {
-        return emails.sendMail(AGENT_ID, content, new MailSendContext(SESSION_ID, 8L, null)).getData();
+        return emails.sendMail(new MailRecipient(SESSION_ID, AGENT_ID), content,
+                new MailSendContext(SESSION_ID, 8L, SESSION_ID, null)).getData();
     }
 
     private Execution execution(String executionId) {

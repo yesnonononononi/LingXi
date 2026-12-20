@@ -18,6 +18,7 @@ import com.summit.core.runtime.loop.LoopContext;
 import com.summit.core.runtime.loop.LoopMessages;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.email.application.command.EmailMessageCommand;
+import com.summit.dp.email.application.command.MailRecipient;
 import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.impl.EmailServiceImpl;
 import com.summit.dp.email.application.vo.EmailMessageVO;
@@ -205,19 +206,19 @@ class EmailCrudServiceTest {
 
     @Test
     void duplicateNoticeSurvivesConsumptionAndServiceRecreation() {
-        MailSendContext context = new MailSendContext(800L, 8L, 2L);
+        MailSendContext context = new MailSendContext(800L, 8L, 8L, 2L);
         String key = "sub-agent-finished:1234:7";
-        EmailMessageVO first = service.sendMailOnce(7L, "完成提醒", context, key).getData();
-        assertEquals(first.getId(), service.sendMailOnce(7L, "重复提醒", context, key).getData().getId());
+        EmailMessageVO first = service.sendMailOnce(new MailRecipient(7L, 7L), "完成提醒", context, key).getData();
+        assertEquals(first.getId(), service.sendMailOnce(new MailRecipient(7L, 7L), "重复提醒", context, key).getData().getId());
         service.consumePending(800L, 7L);
         EmailServiceImpl recreated = transactionalService(messageRepository);
-        EmailMessageVO repeated = recreated.sendMailOnce(7L, "再次提醒", context, key).getData();
+        EmailMessageVO repeated = recreated.sendMailOnce(new MailRecipient(7L, 7L), "再次提醒", context, key).getData();
         assertEquals(first.getId(), repeated.getId());
         assertEquals("完成提醒", repeated.getContent());
         assertEquals(EmailMessage.EMStatus.CONSUMED, repeated.getStatus());
         assertEquals(1L, messageMapper.selectCount(null));
         assertTrue(recreated.consumePending(800L, 7L).getData().isEmpty());
-        recreated.sendMailOnce(7L, "新执行提醒", context, "sub-agent-finished:1235:7");
+        recreated.sendMailOnce(new MailRecipient(7L, 7L), "新执行提醒", context, "sub-agent-finished:1235:7");
         assertEquals(2L, messageMapper.selectCount(null));
         assertEquals(1, recreated.consumePending(800L, 7L).getData().size());
     }
@@ -235,7 +236,7 @@ class EmailCrudServiceTest {
                 futures.add(pool.submit(() -> {
                     ready.countDown();
                     assertTrue(start.await(10, TimeUnit.SECONDS));
-                    return service.sendMailOnce(7L, "完成提醒", new MailSendContext(800L, 8L, 2L),
+                    return service.sendMailOnce(new MailRecipient(7L, 7L), "完成提醒", new MailSendContext(800L, 8L, 8L, 2L),
                             "sub-agent-finished:1234:7").getData().getId();
                 }));
             }
@@ -257,12 +258,12 @@ class EmailCrudServiceTest {
                 new TransactionSynchronization() {
                     @Override
                     public void afterCommit() {
-                        service.sendMailOnce(7L, "提交后提醒", new MailSendContext(800L, 8L, 2L), "finished:1234:7");
+                        service.sendMailOnce(new MailRecipient(7L, 7L), "提交后提醒", new MailSendContext(800L, 8L, 8L, 2L), "finished:1234:7");
                     }
                 }));
         assertEquals(1L, messageMapper.selectCount(null));
         outer.executeWithoutResult(status -> {
-            service.sendMailOnce(7L, "独立事务提醒", new MailSendContext(800L, 8L, 2L), "finished:1235:7");
+            service.sendMailOnce(new MailRecipient(7L, 7L), "独立事务提醒", new MailSendContext(800L, 8L, 8L, 2L), "finished:1235:7");
             status.setRollbackOnly();
         });
         assertEquals(2L, messageMapper.selectCount(null));
@@ -278,12 +279,12 @@ class EmailCrudServiceTest {
             return null;
         }).when(failing).save(any(EmailMessage.class));
         EmailServiceImpl sender = transactionalService(failing);
-        MailSendContext context = new MailSendContext(800L, 8L, 2L);
+        MailSendContext context = new MailSendContext(800L, 8L, 8L, 2L);
         assertThrows(DataAccessResourceFailureException.class,
-                () -> sender.sendMailOnce(7L, "完成提醒", context, "finished:1234:7"));
+                () -> sender.sendMailOnce(new MailRecipient(7L, 7L), "完成提醒", context, "finished:1234:7"));
         assertEquals(0L, messageMapper.selectCount(null));
         assertEquals(0L, emailMapper.selectCount(null));
-        sender.sendMailOnce(7L, "完成提醒", context, "finished:1234:7");
+        sender.sendMailOnce(new MailRecipient(7L, 7L), "完成提醒", context, "finished:1234:7");
         assertEquals(1L, messageMapper.selectCount(null));
     }
 
@@ -292,21 +293,21 @@ class EmailCrudServiceTest {
         EmailMessageRepository failing = spy(messageRepository);
         doThrow(new DuplicateKeyException("其他唯一键冲突")).when(failing).save(any(EmailMessage.class));
         assertThrows(DuplicateKeyException.class, () -> transactionalService(failing)
-                .sendMailOnce(7L, "完成提醒", new MailSendContext(800L, 8L, 2L), "finished:1234:7"));
+                .sendMailOnce(new MailRecipient(7L, 7L), "完成提醒", new MailSendContext(800L, 8L, 8L, 2L), "finished:1234:7"));
         assertEquals(0L, emailMapper.selectCount(null));
     }
 
     @Test
     void duplicateKeyCannotBeReusedForAnotherSenderOrMailbox() {
-        service.sendMailOnce(7L, "完成提醒", new MailSendContext(800L, 8L, 2L), "finished:1234:7");
-        assertThrows(ClientException.class, () -> service.sendMailOnce(7L, "错发",
-                new MailSendContext(801L, 8L, 2L), "finished:1234:7"));
-        assertThrows(ClientException.class, () -> service.sendMailOnce(7L, "错发",
-                new MailSendContext(800L, 9L, 2L), "finished:1234:7"));
+        service.sendMailOnce(new MailRecipient(7L, 7L), "完成提醒", new MailSendContext(800L, 8L, 8L, 2L), "finished:1234:7");
+        assertThrows(ClientException.class, () -> service.sendMailOnce(new MailRecipient(7L, 7L), "错发",
+                new MailSendContext(801L, 8L, 8L, 2L), "finished:1234:7"));
+        assertThrows(ClientException.class, () -> service.sendMailOnce(new MailRecipient(7L, 7L), "错发",
+                new MailSendContext(800L, 9L, 9L, 2L), "finished:1234:7"));
         assertEquals(1L, emailMapper.selectCount(null));
         assertEquals(1L, messageMapper.selectCount(null));
-        assertThrows(ClientException.class, () -> service.sendMailOnce(7L, "提醒",
-                new MailSendContext(800L, 8L, 2L), " "));
+        assertThrows(ClientException.class, () -> service.sendMailOnce(new MailRecipient(7L, 7L), "提醒",
+                new MailSendContext(800L, 8L, 8L, 2L), " "));
     }
 
     @AfterEach
@@ -319,15 +320,15 @@ class EmailCrudServiceTest {
     @Test
     @DisplayName("sendMail：首次建箱（雪花 id、状态有效）+ 落一条 PENDING 消息；findById 装载消息")
     void sendMailCreatesMailboxThenLoadsMessages() {
-        Result<EmailMessageVO> first = service.sendMail(7L, "第一条",
-                new MailSendContext(900L, 100L, 3L));
+        Result<EmailMessageVO> first = service.sendMail(new MailRecipient(7L, 7L), "第一条",
+                new MailSendContext(900L, 100L, 100L, 3L));
         assertEquals(1, first.getCode());
         assertEquals(EmailMessage.EMStatus.PENDING, first.getData().getStatus());
         assertNotNull(first.getData().getId(), "消息 id 由服务端雪花生成");
         assertNotNull(first.getData().getEmailId());
 
-        Result<EmailMessageVO> second = service.sendMail(7L, "第二条",
-                new MailSendContext(900L, 100L, 3L));
+        Result<EmailMessageVO> second = service.sendMail(new MailRecipient(7L, 7L), "第二条",
+                new MailSendContext(900L, 100L, 100L, 3L));
         assertEquals(1, second.getCode());
         assertEquals(first.getData().getEmailId(), second.getData().getEmailId(),
                 "同一轮次对同一 Agent 的多封信进入同一邮箱");
@@ -356,13 +357,13 @@ class EmailCrudServiceTest {
     @Test
     @DisplayName("sendMail 参数校验：context/toAgentId/content/workflowExecutionId/senderAgentId 缺失即报错")
     void sendMailRejectsIncompleteInput() {
-        MailSendContext ok = new MailSendContext(900L, 100L, null);
-        assertThrows(ClientException.class, () -> service.sendMail(7L, "x", null));
+        MailSendContext ok = new MailSendContext(900L, 100L, 100L, null);
+        assertThrows(ClientException.class, () -> service.sendMail(new MailRecipient(7L, 7L), "x", null));
         assertThrows(ClientException.class, () -> service.sendMail(null, "x", ok));
-        assertThrows(ClientException.class, () -> service.sendMail(7L, null, ok));
-        assertThrows(ClientException.class, () -> service.sendMail(7L, "  ", ok));
-        assertThrows(ClientException.class, () -> service.sendMail(7L, "x", new MailSendContext(null, 100L, null)));
-        assertThrows(ClientException.class, () -> service.sendMail(7L, "x", new MailSendContext(900L, null, null)));
+        assertThrows(ClientException.class, () -> service.sendMail(new MailRecipient(7L, 7L), null, ok));
+        assertThrows(ClientException.class, () -> service.sendMail(new MailRecipient(7L, 7L), "  ", ok));
+        assertThrows(ClientException.class, () -> service.sendMail(new MailRecipient(7L, 7L), "x", new MailSendContext(null, 100L, 100L, null)));
+        assertThrows(ClientException.class, () -> service.sendMail(new MailRecipient(7L, 7L), "x", new MailSendContext(900L, null, null, null)));
         assertEquals(0L, emailMapper.selectCount(null).longValue(), "校验失败不得留下任何邮箱");
     }
 
@@ -370,8 +371,8 @@ class EmailCrudServiceTest {
     @DisplayName("向尚未启动的 Agent 发信：启动时可读；恢复后仍指向同一邮箱，新信继续进该邮箱")
     void mailToNotYetStartedAgentIsReadableAndMailboxStaysStable() {
         // 收件 Agent 7 此刻没有任何执行实例
-        service.sendMail(7L, "第一条", new MailSendContext(900L, 100L, 3L));
-        service.sendMail(7L, "第二条", new MailSendContext(900L, 100L, 3L));
+        service.sendMail(new MailRecipient(7L, 7L), "第一条", new MailSendContext(900L, 100L, 100L, 3L));
+        service.sendMail(new MailRecipient(7L, 7L), "第二条", new MailSendContext(900L, 100L, 100L, 3L));
 
         List<Email> boxes = List.copyOf(emailRepository.queryByPage(1, 10, null, null).getRecords());
         assertEquals(1, boxes.size());
@@ -390,7 +391,7 @@ class EmailCrudServiceTest {
                 "恢复不改变邮箱归属");
 
         // 恢复后新到的信仍进同一邮箱
-        service.sendMail(7L, "恢复后新到", new MailSendContext(900L, 100L, 3L));
+        service.sendMail(new MailRecipient(7L, 7L), "恢复后新到", new MailSendContext(900L, 100L, 100L, 3L));
         Result<List<EmailMessageVO>> afterResume = service.consumePending(900L, 7L);
         assertEquals(1, afterResume.getData().size());
         assertEquals(mailboxId, afterResume.getData().get(0).getEmailId());
@@ -406,7 +407,7 @@ class EmailCrudServiceTest {
         emailRepository.save(sameWorkflowOtherAgent);
         emailRepository.save(otherWorkflowSameAgent);
 
-        Long mine = service.sendMail(7L, "给 900 轮的 7 号", new MailSendContext(900L, 100L, null))
+        Long mine = service.sendMail(new MailRecipient(7L, 7L), "给 900 轮的 7 号", new MailSendContext(900L, 100L, 100L, null))
                 .getData().getId();
         Long otherAgent = service.addMessage(newMessageCommand(sameWorkflowOtherAgent.getId(), 100L, "给 8 号"))
                 .getData().getId();
@@ -435,7 +436,7 @@ class EmailCrudServiceTest {
     @Test
     @DisplayName("consumePending 二次调用：首轮已全部 CONSUMED，再次拉取为空")
     void consumePendingSecondCallReturnsEmpty() {
-        service.sendMail(7L, "第一轮", new MailSendContext(900L, 100L, null));
+        service.sendMail(new MailRecipient(7L, 7L), "第一轮", new MailSendContext(900L, 100L, 100L, null));
 
         Result<List<EmailMessageVO>> first = service.consumePending(900L, 7L);
         assertEquals(1, first.getCode());
@@ -449,8 +450,8 @@ class EmailCrudServiceTest {
     @Test
     @DisplayName("hasPending 只读判定：不改任何消息状态；消费后转空；空邮箱/参数缺失返回 false")
     void hasPendingIsReadOnlyAndDefensive() {
-        service.sendMail(7L, "待处理", new MailSendContext(900L, 100L, null));
-        Long messageId = service.sendMail(7L, "第二封", new MailSendContext(900L, 100L, null)).getData().getId();
+        service.sendMail(new MailRecipient(7L, 7L), "待处理", new MailSendContext(900L, 100L, 100L, null));
+        Long messageId = service.sendMail(new MailRecipient(7L, 7L), "第二封", new MailSendContext(900L, 100L, 100L, null)).getData().getId();
 
         assertTrue(service.hasPending(900L, 7L), "有 PENDING 消息应返回 true");
 
@@ -486,8 +487,8 @@ class EmailCrudServiceTest {
                 futures.add(pool.submit(() -> {
                     ready.countDown();
                     start.await();
-                    return service.sendMail(7L, "并发首信-" + senderId,
-                            new MailSendContext(900L, senderId, 3L)).getData().getId();
+                    return service.sendMail(new MailRecipient(7L, 7L), "并发首信-" + senderId,
+                            new MailSendContext(900L, senderId, senderId, 3L)).getData().getId();
                 }));
             }
             ready.await();
@@ -740,12 +741,13 @@ class EmailCrudServiceTest {
 
     // ---------------------------------------------------------------- 测试数据
 
-    /** 测试数据准备：角色邮箱（业务键 = 协作根会话 id + recipientAgentId，状态默认有效）。 */
-    private static Email newEmail(Long workflowExecutionId, Long recipientAgentId, Long teamId) {
+    /** 测试数据准备：会话邮箱（业务键 = 协作根会话 id + 收件会话 id，状态默认有效；角色列同值，测试不区分）。 */
+    private static Email newEmail(Long workflowExecutionId, Long recipientSessionId, Long teamId) {
         return Email.builder()
                 .id(IdUtil.getSnowflakeNextId())
                 .workflowExecutionId(workflowExecutionId)
-                .recipientAgentId(recipientAgentId)
+                .recipientSessionId(recipientSessionId)
+                .recipientAgentId(recipientSessionId)
                 .teamId(teamId)
                 .status(Email.STATUS_ACTIVE)
                 .build();

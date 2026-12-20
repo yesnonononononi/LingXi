@@ -8,8 +8,8 @@ public final class ExecutionAttributes {
     /** 协作根会话 id：子执行由委派方下行写入，根执行没有该属性（其 SESSION_ID 即根会话 id）。 */
     public static final String ROOT_SESSION_ID = "lingxi.root_session_id";
     public static final String AGENT_ID = "lingxi.agent_id";
-    /** 裸模型根执行的邮箱收件槽位：与雪花生成的正整数业务 Agent ID 隔离，仅用于无 Agent 绑定的非团队根执行。 */
-    public static final long BARE_ROOT_MAILBOX_RECIPIENT_ID = 0L;
+    /** 裸模型根执行（无 Agent 绑定）的邮箱角色槽位：与雪花生成的正整数业务 Agent ID 隔离。 */
+    public static final long BARE_ROOT_MAILBOX_ROLE_ID = 0L;
     public static final String MODEL_CONFIG_ID = "lingxi.model_config_id";
     /** 本次模型配置的识图声明，随执行快照固定，工具执行时再次校验。 */
     public static final String MODEL_VISION = "lingxi.model_vision";
@@ -94,6 +94,8 @@ public final class ExecutionAttributes {
      * <p>子执行由委派方下行写入 {@link #ROOT_SESSION_ID}，取其即为根会话 id；根执行没有该属性，
      * 回落 {@link #SESSION_ID}（根执行的会话就是根会话）。因此解析只读属性、不查库。</p>
      *
+     * <p>它是邮箱业务键的第一列（隔离作用域）；第二列是 {@link #mailboxOwnerSessionId}。</p>
+     *
      * @param attributes 请求/工具执行携带的不透明属性
      * @return 根会话 id；无法解析返回 {@code null}
      */
@@ -103,14 +105,29 @@ public final class ExecutionAttributes {
     }
 
     /**
-     * 邮箱业务键的收件人标识：优先取绑定的 {@link #AGENT_ID}；
-     * 仅当确认是无 Agent 绑定的非团队根执行（{@code ROOT_EXECUTION_ID == null && TEAM_ID == null && SESSION_ID != null}）时，
-     * 回落到 {@link #BARE_ROOT_MAILBOX_RECIPIENT_ID}，避免掩盖团队根执行或子执行缺失身份的异常。
+     * 邮箱归属会话：本执行所在会话（主理人 / 裸根取根会话，子执行取子会话）。
+     *
+     * <p>邮箱按<b>会话</b>归属（业务键 {@code (根会话, 收件会话)}），因此消费方读的就是自己会话的邮箱；
+     * 同一根下同一 Agent 的多路并行子会话各读各的，不会互抢。</p>
      *
      * @param attributes 请求/工具执行携带的不透明属性
-     * @return 收件人槽位 ID；无法解析或不满足裸模型根条件时返回 {@code null}
+     * @return 邮箱归属会话 id；没有会话标识时返回 {@code null}
      */
-    public static Long mailboxRecipientId(Map<String, Object> attributes) {
+    public static Long mailboxOwnerSessionId(Map<String, Object> attributes) {
+        return readLong(attributes, SESSION_ID);
+    }
+
+    /**
+     * 邮箱角色：邮箱归属会话绑定的 Agent（裸模型根执行回落 {@link #BARE_ROOT_MAILBOX_ROLE_ID}）。
+     *
+     * <p><b>只用于展示与角色快照</b>，不参与邮箱路由（路由认 {@link #mailboxOwnerSessionId}）。
+     * 裸根槽位仅在确认是无 Agent 绑定的非团队根执行（{@code ROOT_EXECUTION_ID == null && TEAM_ID == null
+     * && SESSION_ID != null}）时回落，避免掩盖团队根执行或子执行缺失身份的异常。</p>
+     *
+     * @param attributes 请求/工具执行携带的不透明属性
+     * @return 角色 id（Agent id 或 0）；无法解析或不满足裸根条件时返回 {@code null}
+     */
+    public static Long mailboxRoleId(Map<String, Object> attributes) {
         if (attributes == null) {
             return null;
         }
@@ -121,7 +138,7 @@ public final class ExecutionAttributes {
         if (readLong(attributes, ROOT_EXECUTION_ID) != null || readLong(attributes, TEAM_ID) != null) {
             return null;
         }
-        return readLong(attributes, SESSION_ID) != null ? BARE_ROOT_MAILBOX_RECIPIENT_ID : null;
+        return readLong(attributes, SESSION_ID) != null ? BARE_ROOT_MAILBOX_ROLE_ID : null;
     }
 
     /**
