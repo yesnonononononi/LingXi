@@ -1,5 +1,5 @@
 import {onScopeDispose, ref, type Ref} from 'vue';
-import {isViewportVisible} from '../utils/viewport';
+import {isViewportVisible, WINDOW_MIN_SIZE} from '../utils/viewport';
 
 /** 窄窗口阈值（CSS px）：窗口最小宽度 800，1100 以下展开侧栏会把对话列压到不可用。 */
 export const SIDEBAR_AUTO_COLLAPSE_WIDTH = 1100;
@@ -63,9 +63,9 @@ export function nextSidebarAutoCollapse(
   width: number,
   threshold: number = SIDEBAR_AUTO_COLLAPSE_WIDTH
 ): SidebarAutoCollapseState {
-  // 窗口最小化或隐藏到托盘时 WebView2 会派发 width=0 的 resize；忽略非正宽度，
-  // 避免后台误判为窄窗并自动折叠，导致重新展开时侧栏从 0 缓动撑开造成整体布局弹性偏移。
-  if (!Number.isFinite(width) || width <= 0) return state;
+  // 比主窗口最小尺寸还窄的宽度不是真窗口：窗口最小化后 WebView2 会把视口压成 144×18（实测）
+  // 并派发 resize，拿它判定会自动收起侧栏，窗口还原时整列再从 0 缓动撑开造成整页弹性偏移。
+  if (!Number.isFinite(width) || width < WINDOW_MIN_SIZE.width) return state;
   const narrow = width <= threshold;
   if (narrow === state.narrow) return state;
   if (narrow) {

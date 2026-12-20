@@ -1,15 +1,23 @@
+/** 主窗口最小逻辑尺寸，与 frontend/src-tauri/tauri.conf.json 的 app.windows[0].minWidth/minHeight 同源。 */
+export const WINDOW_MIN_SIZE = {width: 960, height: 640} as const;
+
 /**
  * 视口是否真正呈现在用户面前（唯一判据）。
  *
- * <p>窗口最小化 / 隐藏到托盘时 Windows 先给窗口一次 0 尺寸，WebView2 随即把布局视口塌成 0×0
- * 并派发 resize。那段实测值不代表用户看到的窗口，不能写进布局状态：侧栏自动收起会据此误判成窄窗
- * （窗口还原时整列从 0 缓动撑开，整页跟着弹性偏移），预览面板会把最大化宽度写成 0，
- * 原生子 WebView 的坐标也会被推成 0。各处别再各自拼 `document.hidden || innerWidth <= 0`，
- * 统一读这一处。</p>
+ * <p>两种「假视口」都不能当布局输入：隐藏到托盘 / 切后台时 `document.hidden` 为真；
+ * 窗口最小化后 Windows 把窗口压成任务栏图标尺寸，WebView2 报的视口随之塌成 144×18，
+ * 而 `document.hidden` 仍是 false、`visibilityState` 仍是 visible（实测）。
+ * 比主窗口最小尺寸还小的视口不可能是真窗口，因此判据看的是**尺寸下限**而不是 hidden。</p>
+ *
+ * <p>踩过的后果：最小化期间的 144×18 被窄窗规则当成「用户把窗口缩窄了」⇒ 侧栏自动收起，
+ * 还原时再从 0 缓动撑开（整页弹性偏移、原生子 WebView 逐帧追不上位移）；
+ * 预览面板会把最大化宽度记成退化值；原生子 WebView 的坐标会被推成图标尺寸。</p>
  */
 export function isViewportVisible(): boolean {
   if (typeof document === 'undefined' || typeof window === 'undefined') return false;
-  return !document.hidden && window.innerWidth > 0 && window.innerHeight > 0;
+  return !document.hidden
+    && window.innerWidth >= WINDOW_MIN_SIZE.width
+    && window.innerHeight >= WINDOW_MIN_SIZE.height;
 }
 
 /**

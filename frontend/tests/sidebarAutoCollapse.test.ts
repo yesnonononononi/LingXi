@@ -55,16 +55,22 @@ test('阈值本身算窄区间（<= 1100 收起）', () => {
   );
 });
 
-test('最小化或隐藏窗口派发 0 / 非正宽度时保持当前状态，还原时不触发侧栏弹开', () => {
+test('最小化后的退化视口宽度不构成判定输入，还原时不触发侧栏弹开', () => {
+  // 实测：窗口最小化后 WebView2 报的视口是 144×18（document 仍是 visible），远小于窗口最小宽度。
+  assert.equal(nextSidebarAutoCollapse(expandedWide, 144), expandedWide);
   assert.equal(nextSidebarAutoCollapse(expandedWide, 0), expandedWide);
   assert.equal(nextSidebarAutoCollapse(expandedWide, -1), expandedWide);
   assert.equal(nextSidebarAutoCollapse(expandedWide, Number.NaN), expandedWide);
+  assert.equal(nextSidebarAutoCollapse(expandedWide, SIDEBAR_AUTO_COLLAPSE_WIDTH - 400), expandedWide);
 
-  const afterMinimize = nextSidebarAutoCollapse(expandedWide, 0);
+  const afterMinimize = nextSidebarAutoCollapse(expandedWide, 144);
   assert.equal(nextSidebarAutoCollapse(afterMinimize, WIDE), expandedWide);
 
   const userCollapsedWide: SidebarAutoCollapseState = {narrow: false, collapsed: true, autoCollapsed: false};
-  assert.equal(nextSidebarAutoCollapse(userCollapsedWide, 0), userCollapsedWide);
+  assert.equal(nextSidebarAutoCollapse(userCollapsedWide, 144), userCollapsedWide);
+
+  // 真窗口的窄区间仍然照常收起：下限之上、阈值之内的宽度不作废。
+  assert.equal(nextSidebarAutoCollapse(expandedWide, SIDEBAR_AUTO_COLLAPSE_WIDTH).collapsed, true);
 });
 
 /**
