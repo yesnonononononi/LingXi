@@ -35,7 +35,7 @@ import SessionRowMenu from './SessionRowMenu.vue';
 import BatchCheckbox from './BatchCheckbox.vue';
 import CollapseTransition from '../common/CollapseTransition.vue';
 import {t} from '../../i18n';
-import {SESSION_VISIBLE_LIMIT} from '../../composables/sidebar/useSessionVisibility';
+import {SESSION_VISIBLE_LIMIT, UNASSIGNED_GROUP_KEY} from '../../composables/sidebar/useSessionVisibility';
 import {isSessionActive} from '../../utils/session';
 import {PIN_PATH} from '../../utils/sessionPinIcons';
 import {sessionTooltipMeta} from '../../utils/sessionTooltip';
@@ -81,6 +81,7 @@ export interface SidebarWorkspaceTreeInternalProps {
   readonly limitSessions: (key: string, sessions: ChatSession[]) => ChatSession[];
   readonly isFullyExpanded: (key: string) => boolean;
   readonly toggleFullyExpanded: (key: string) => void;
+  readonly isSectionOpen: (key: string) => boolean;
   readonly toggleWorkspaceExpand: (wsId: string | number) => void;
   readonly isWorkspaceActive: (ws: WorkspaceVO) => boolean;
   readonly handleSelectWorkspace: (ws: WorkspaceVO) => void;
@@ -177,6 +178,8 @@ const isDark = computed(() => props.isDark);
 const limitSessions = props.limitSessions;
 const isFullyExpanded = props.isFullyExpanded;
 const toggleFullyExpanded = props.toggleFullyExpanded;
+const isHistoryOpen = computed(() => props.isSectionOpen(UNASSIGNED_GROUP_KEY));
+const toggleHistoryExpand = (): void => props.actions.onToggleGroup(UNASSIGNED_GROUP_KEY);
 const toggleWorkspaceExpand = props.toggleWorkspaceExpand;
 const toggleProjectMenu = props.toggleProjectMenu;
 const isWorkspaceActive = props.isWorkspaceActive;
@@ -751,34 +754,53 @@ const emit = emitShim as TreeEmitShim;
             </CollapseTransition>
           </div>
 
-          <!-- Unassigned Sessions Section (if any) -->
-          <div v-if="unassignedSessions.length > 0" class="pt-2">
-                        <div class="px-2 py-1 text-lx-fs-sm font-medium text-lx-muted tracking-wider">
-              {{ t('chat.sidebar.history') }}
-            </div>
-            <div class="space-y-0.5">
-              <TransitionGroup tag="div" name="session-move" class="space-y-0.5" data-slot="session-rows">
-                <div v-for="session in limitSessions('ws-unassigned', unassignedSessions)" :key="session.id">
-                  <SidebarSessionRow
-                    :session="session"
-                    :activeId="activeSessionId"
-                    :activeSubSessionId="activeSubSessionId"
-                    :editingSessionId="editingSessionId"
-                    v-model:editingTitle="editingTitle"
-                    :isBranchExpanded="isBranchExpanded"
-                    :toggleBranch="toggleBranch"
-                    v-bind="rowHandlers"
-                  />
-                </div>
-              </TransitionGroup>
-              <button
-                v-if="unassignedSessions.length > SESSION_VISIBLE_LIMIT"
-                @click.stop="toggleFullyExpanded('ws-unassigned')"
-                class="w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-lx-faint hover:text-lx-tertiary"
+          <!-- Unassigned Sessions Section (if any)：与暗色模式共用同一份 sectionOpen 折叠态 -->
+          <div v-if="unassignedSessions.length > 0" data-slot="history-group" class="pt-2">
+            <button
+              type="button"
+              data-slot="history-row"
+              :aria-expanded="isHistoryOpen"
+              @click="toggleHistoryExpand"
+              class="group flex w-full items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover transition-colors cursor-pointer text-left"
+            >
+              <svg
+                class="w-3 h-3 shrink-0 transition-transform duration-200 text-lx-muted group-hover:text-lx-tertiary"
+                :class="isHistoryOpen ? 'rotate-90' : 'rotate-0'"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
               >
-                {{ isFullyExpanded('ws-unassigned') ? t('chat.sidebar.collapseDisplay') : t('chat.sidebar.expandDisplay', { count: unassignedSessions.length }) }}
-              </button>
-            </div>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+              </svg>
+              <span class="truncate tracking-wider">{{ t('chat.sidebar.history') }}</span>
+            </button>
+            <CollapseTransition>
+              <div v-if="isHistoryOpen">
+                <div class="space-y-0.5 pt-0.5">
+                  <TransitionGroup tag="div" name="session-move" class="space-y-0.5" data-slot="session-rows">
+                    <div v-for="session in limitSessions('ws-unassigned', unassignedSessions)" :key="session.id">
+                      <SidebarSessionRow
+                        :session="session"
+                        :activeId="activeSessionId"
+                        :activeSubSessionId="activeSubSessionId"
+                        :editingSessionId="editingSessionId"
+                        v-model:editingTitle="editingTitle"
+                        :isBranchExpanded="isBranchExpanded"
+                        :toggleBranch="toggleBranch"
+                        v-bind="rowHandlers"
+                      />
+                    </div>
+                  </TransitionGroup>
+                  <button
+                    v-if="unassignedSessions.length > SESSION_VISIBLE_LIMIT"
+                    @click.stop="toggleFullyExpanded('ws-unassigned')"
+                    class="w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-lx-faint hover:text-lx-tertiary"
+                  >
+                    {{ isFullyExpanded('ws-unassigned') ? t('chat.sidebar.collapseDisplay') : t('chat.sidebar.expandDisplay', { count: unassignedSessions.length }) }}
+                  </button>
+                </div>
+              </div>
+            </CollapseTransition>
           </div>
         </div>
 

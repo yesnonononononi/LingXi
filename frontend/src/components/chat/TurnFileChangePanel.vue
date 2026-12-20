@@ -185,7 +185,7 @@ watch(
       <!-- 内容区：浮层内部独立滚动，恒定预留滚动条槽位避免结构横向抖动。 -->
       <div
         data-testid="file-change-panel-body"
-        class="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2.5 [scrollbar-gutter:stable]"
+        class="min-h-0 flex-1 space-y-2 overflow-y-auto px-2 py-2 [scrollbar-gutter:stable]"
       >
         <!-- 刷新失败时保留上一份已展示的清单。 -->
         <div
@@ -203,7 +203,7 @@ watch(
         </div>
 
         <!-- 没有可查看的轮次：一行提示，不发请求 -->
-        <p v-if="!canLoad" data-testid="file-change-panel-no-turn" class="text-lx-fs-sm text-lx-muted">
+        <p v-if="!canLoad" data-testid="file-change-panel-no-turn" class="px-1 text-lx-fs-sm text-lx-muted">
           {{ t('chat.changeList.noTurn') }}
         </p>
 
@@ -213,12 +213,12 @@ watch(
             role="status"
             aria-busy="true"
             data-testid="file-change-panel-loading"
-            class="text-lx-fs-sm text-lx-muted"
+            class="px-1 text-lx-fs-sm text-lx-muted"
           >{{ t('chat.changeList.loading') }}</p>
           <p
             v-else-if="!rows.length"
             data-testid="file-change-panel-empty"
-            class="text-lx-fs-sm text-lx-muted"
+            class="px-1 text-lx-fs-sm text-lx-muted"
           >{{ t('chat.changeList.empty') }}</p>
 
           <template v-else>
@@ -228,26 +228,34 @@ watch(
                 v-for="row in rows"
                 :key="row.filePath"
                 :type="row.edit ? 'button' : undefined"
-                :class="['flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left',
-                         row.edit ? 'cursor-pointer hover:bg-lx-surface-hover' : '']"
+                :title="row.filePath"
+                :class="[
+                  'group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors',
+                  row.edit
+                    ? 'cursor-pointer hover:bg-lx-surface-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-lx-border-focus'
+                    : '',
+                ]"
                 data-testid="file-change-panel-row"
                 @click="openDiff(row)"
               >
-                <span class="truncate text-lx-fs-sm text-lx-secondary">{{ row.name }}</span>
-                <span v-if="row.dir" class="truncate text-lx-fs-xs text-lx-faint">{{ row.dir }}</span>
-                <span v-if="row.created" :class="chipClass('ok')">{{ t('turnFileChanges.created') }}</span>
-                <span v-if="row.deleted" data-testid="file-change-panel-row-deleted" :class="chipClass('muted')">
-                  {{ t('turnFileChanges.deleted') }}
+                <span class="min-w-0 flex-1 truncate text-lx-fs-sm text-lx-secondary transition-colors group-hover:text-lx-primary">
+                  {{ row.name }}
                 </span>
-                <span v-if="row.rolledBack" data-testid="file-change-panel-row-rolled-back" :class="chipClass('muted')">
-                  {{ t('turnFileChanges.rolledBack') }}
-                </span>
-                <span v-if="row.edits > 1" :class="chipClass('muted')">
-                  {{ t('turnFileChanges.edits', {count: String(row.edits)}) }}
-                </span>
-                <span class="ml-auto inline-flex shrink-0 items-center gap-1 font-mono text-lx-fs-sm leading-none select-none">
-                  <span class="text-lx-diff-add-ink">+{{ row.plusLines }}</span>
-                  <span class="text-lx-diff-del-ink">-{{ row.minusLines }}</span>
+                <span class="inline-flex shrink-0 items-center gap-1.5">
+                  <span v-if="row.created" :class="chipClass('ok')">{{ t('turnFileChanges.created') }}</span>
+                  <span v-if="row.deleted" data-testid="file-change-panel-row-deleted" :class="chipClass('muted')">
+                    {{ t('turnFileChanges.deleted') }}
+                  </span>
+                  <span v-if="row.rolledBack" data-testid="file-change-panel-row-rolled-back" :class="chipClass('muted')">
+                    {{ t('turnFileChanges.rolledBack') }}
+                  </span>
+                  <span v-if="row.edits > 1" :class="chipClass('muted')">
+                    {{ t('turnFileChanges.edits', {count: String(row.edits)}) }}
+                  </span>
+                  <span class="inline-flex shrink-0 items-center gap-1 font-mono text-lx-fs-sm tabular-nums leading-none select-none">
+                    <span class="text-lx-diff-add-ink">+{{ row.plusLines }}</span>
+                    <span class="text-lx-diff-del-ink">-{{ row.minusLines }}</span>
+                  </span>
                 </span>
               </component>
             </div>
