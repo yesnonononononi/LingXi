@@ -111,8 +111,10 @@ class SubSessionResolverTest {
     }
 
     @Test
-    @DisplayName("首次委派落库：写入复用键两半（root_session_id + agent_id）与截断后的会话名")
+    @DisplayName("首次委派落库：写入复用键两半（root_session_id + agent_id）、序号与带序号后缀的会话名")
     void createSubSessionWritesReuseKey() {
+        when(sessionRepository.nextSeqByRootAndAgent(ROOT_SESSION_ID, CHILD_AGENT_ID)).thenReturn(1);
+
         resolver.createSubSession(999L, ROOT_SESSION_ID, "/project", childAgent(), "任意任务");
 
         ArgumentCaptor<Session> captor = ArgumentCaptor.forClass(Session.class);
@@ -122,7 +124,8 @@ class SubSessionResolverTest {
         assertEquals(ROOT_SESSION_ID, saved.getRootSessionId());
         assertEquals(CHILD_AGENT_ID, saved.getAgentId(), "agent_id 是复用键的另一半，必须写入");
         assertEquals("/project", saved.getCwd());
-        assertEquals("架构师", saved.getName());
+        assertEquals(1, saved.getSeq(), "序号取同根同 Agent 的 MAX(seq)+1");
+        assertEquals("架构师 (1)", saved.getName(), "第几路进会话名，五处读名字的展示点自动生效");
     }
 
     @Test
@@ -140,16 +143,31 @@ class SubSessionResolverTest {
     void subSessionNameFallsBackToTaskAndTruncates() {
         AgentVO nameless = new AgentVO();
         nameless.setId(CHILD_AGENT_ID);
+        when(sessionRepository.nextSeqByRootAndAgent(ROOT_SESSION_ID, CHILD_AGENT_ID)).thenReturn(1, 2);
 
         resolver.createSubSession(1L, ROOT_SESSION_ID, null, nameless, "  写  一份  报告  ");
         ArgumentCaptor<Session> first = ArgumentCaptor.forClass(Session.class);
         verify(sessionRepository).saveAndReturnId(first.capture());
-        assertEquals("写 一份 报告", first.getValue().getName(), "空白需归一化");
+        assertEquals("写 一份 报告 (1)", first.getValue().getName(), "空白需归一化，序号后缀不得被截掉");
 
         String longTask = "任".repeat(Session.MAX_SESSION_NAME_LENGTH + 50);
         resolver.createSubSession(2L, ROOT_SESSION_ID, null, nameless, longTask);
         ArgumentCaptor<Session> second = ArgumentCaptor.forClass(Session.class);
         verify(sessionRepository, org.mockito.Mockito.times(2)).saveAndReturnId(second.capture());
         assertEquals(Session.MAX_SESSION_NAME_LENGTH, second.getAllValues().get(1).getName().length());
+        assertTrue(second.getAllValues().get(1).getName().endsWith(" (2)"),
+                "长任务名截断后仍须保留序号后缀");
+    }
+
+    @Test
+    @DisplayName("newSession=true：即使已有子会话也不复用，直接派新一路")
+    void newSessionSkipsReuseAndDerivesFresh() {
+        SubSessionTarget target = resolver.resolve(ROOT_SESSION_ID, childAgent(), true);
+
+        assertFalse(target.reused(), "显式要求新会话时不得复用既有那一路");
+        assertNotEquals(String.valueOf(EXISTING_SUB_SESSION_ID), target.subSessionId());
+        assertTrue(target.priorMessages().isEmpty(), "新会话拿不到那一路的历史");
+        verify(sessionRepository, never()).findByRootAndAgent(any(), any());
+        verifyNoInteractions(modelContextService);
     }
 }

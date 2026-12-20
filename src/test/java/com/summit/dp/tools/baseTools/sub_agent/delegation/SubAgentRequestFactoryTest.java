@@ -108,16 +108,15 @@ class SubAgentRequestFactoryTest {
     private final CompactionProperties compactionProperties = new CompactionProperties(0.95, 9);
 
     /** Skill 关闭（空配置）时的组装器：本类多数用例的基线。 */
-    private final com.summit.dp.workspace.application.policy.WorkspaceDirResolver dirResolver = mock(com.summit.dp.workspace.application.policy.WorkspaceDirResolver.class);
     private final SubAgentRequestFactory factory = new SubAgentRequestFactory(
-            dirResolver, modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
+            modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
 
     @TempDir
     Path skillDir;
 
     /** Skill 开启时的组装器：根目录指向一个真实存在的临时目录。 */
     private SubAgentRequestFactory factoryWithSkills() {
-        return new SubAgentRequestFactory(dirResolver, modelService, settingsProvider,
+        return new SubAgentRequestFactory(modelService, settingsProvider,
                 workspaceConverter, new SkillRootResolver(skillDir.toString()), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
     }
 
@@ -296,7 +295,7 @@ class SubAgentRequestFactoryTest {
     @Test
     void imageCapabilityUsesTheChildModelRatherThanTheParentModel() {
         stubModel();
-        SubAgentRequestFactory target = new SubAgentRequestFactory(dirResolver, modelService, settingsProvider,
+        SubAgentRequestFactory target = new SubAgentRequestFactory(modelService, settingsProvider,
                 workspaceConverter, new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
         AgentVO member = agent(6L, "图片评审员", "检查图片");
         member.setToolList(List.of(ToolCatalog.READ_FILE));
@@ -624,7 +623,7 @@ class SubAgentRequestFactoryTest {
     void childRequestCarriesTheSameMemoryBodies() {
         stubModel();
         AgentVO member = agent(6L, "工程师", "执行委派任务");
-        SubAgentRequestFactory withMemory = new SubAgentRequestFactory(dirResolver, modelService, settingsProvider,
+        SubAgentRequestFactory withMemory = new SubAgentRequestFactory(modelService, settingsProvider,
                 workspaceConverter, new SkillRootResolver(""), new BusinessSystemPromptBuilder(""),
                 ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(),
                 List.of(workspace -> List.of("公约正文"), workspace -> List.of()), mcpService, compactionProperties);
@@ -681,7 +680,7 @@ class SubAgentRequestFactoryTest {
 
     /** 需要观察冻结调用的用例自建组装器：把运行配置服务握在手里才能验下发内容。 */
     private SubAgentRequestFactory childFactory(RuntimeConfigurationService runtime) {
-        return new SubAgentRequestFactory(dirResolver, modelService, settingsProvider, workspaceConverter,
+        return new SubAgentRequestFactory(modelService, settingsProvider, workspaceConverter,
                 new SkillRootResolver(""), new BusinessSystemPromptBuilder(""),
                 ToolListProcessorTestSupport.create(), runtime, List.of(), mcpService, compactionProperties);
     }

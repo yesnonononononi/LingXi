@@ -17,6 +17,7 @@ import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
 import com.summit.dp.session.application.service.ModelContextService;
+import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
@@ -84,6 +85,11 @@ class CallSubAgentAsyncDelegationTest {
 
     CallSubAgentAsyncDelegationTest() {
         lenient().when(settingsProvider.current()).thenReturn(Optional.empty());
+        // 子会话建行已前移到工具内：序号取号与落库由 sessionRepository 承担，这里给最小可用的桩。
+        lenient().when(sessionRepository.nextSeqByRootAndAgent(any(), any())).thenReturn(1);
+        lenient().when(sessionRepository.nextSeqByRootAndExternalPeer(any(), any())).thenReturn(1);
+        lenient().when(sessionRepository.saveAndReturnId(any()))
+                .thenAnswer(invocation -> invocation.<Session>getArgument(0).getId());
         lenient().when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(
                 com.summit.core.conf.TextModelConfig.builder()
                         .baseUrl("https://example.invalid").apiKey("k").modelName("m").build(), false));
@@ -91,7 +97,7 @@ class CallSubAgentAsyncDelegationTest {
         lenient().when(workspaceService.findByDir(anyString())).thenReturn(Result.success(null));
 
         SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(
-                mock(com.summit.dp.workspace.application.policy.WorkspaceDirResolver.class), modelService,
+                modelService,
                 settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
                 mock(McpService.class), new CompactionProperties(0.95, 9));
         SubSessionResolver subSessionResolver = new SubSessionResolver(

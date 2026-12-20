@@ -21,6 +21,7 @@ import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.application.acp.ExternalAgentDelegationService;
+import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.tools.arguments.CallSubAgentToolArgument;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
@@ -62,6 +63,7 @@ import org.springframework.stereotype.Component;
         Verify workspace artifacts and validation records yourself; email (send_mail_to_agent) is supplementary and is not the basis for acceptance.
         Require a changed-file list, actual validation commands and results, and unresolved items. If delivery is empty or unclear, inspect files and run checks yourself; if there is no usable output or the delegate fails, complete the work or re-delegate with this explicit format.
         Repeated calls to the same peerKey in this session reuse its child sub-session, external subprocess, and remote session context.
+        By default a call reuses the target's latest sub-session in this conversation (keeping its history). Pass newSession=true to start a fresh parallel sub-session for the same target: it carries no prior history and its session name is numbered like "Agent (1)", "Agent (2)". Use newSession=true when the target already has a running sub-session and you need another one.
         """,
     parameters = @ObjectValue(
         properties = {
@@ -82,7 +84,10 @@ import org.springframework.stereotype.Component;
                 description = "Current workspace directory.")),
             @ToolProperty(key = "agentName", value = @Value(
                 type = ValueType.STRING,
-                description = "The name of the target agent."))
+                description = "The name of the target agent.")),
+            @ToolProperty(key = "newSession", value = @Value(
+                type = ValueType.BOOLEAN,
+                description = "Start a fresh sub-session instead of reusing the target's latest one (default false). A fresh sub-session carries no prior history and is numbered in its session name."))
         },
         required = {"task"},
         additionalProperties = OptionalBoolean.FALSE),
@@ -193,33 +198,53 @@ public class CallSubAgentTool implements ToolExecutor {
             rootSessionId = toolScope.resolveSessionId(toolExecution);
         }
         String parentCwd = toolScope.resolveParentCwd(rootSessionId);
-        SubSessionTarget target = subSessionResolver.resolveExternal(rootSessionId, peer);
-        Long numericSubSessionId = target.numericSubSessionId();
-        argument.setSubSessionId(target.subSessionId());
+        boolean newSession = Boolean.TRUE.equals(argument.getNewSession());
+        synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
+            SubSessionTarget target = subSessionResolver.resolveExternal(rootSessionId, peer, newSession);
+            Long numericSubSessionId = target.numericSubSessionId();
+            argument.setSubSessionId(target.subSessionId());
 
-        long childExecutionId = IdUtil.getSnowflakeNextId();
-        String childExecutionIdStr = String.valueOf(childExecutionId);
-        if (!sessionExecutionRegistry.registerPendingChild(rootSessionId, numericSubSessionId,
-                childExecutionIdStr, toolExecution.getExecutionId())) {
-            return ToolExecuteResult.err("主会话已停止，取消启动外部代理");
-        }
+            long childExecutionId = IdUtil.getSnowflakeNextId();
+            String childExecutionIdStr = String.valueOf(childExecutionId);
+            try {
+                if (!sessionExecutionRegistry.registerPendingChild(rootSessionId, numericSubSessionId,
+                        childExecutionIdStr, toolExecution.getExecutionId())) {
+                    return ToolExecuteResult.err("主会话已停止，取消启动外部代理");
+                }
+            } catch (ClientException e) {
+                return ToolExecuteResult.err(e.getMessage()
+                        + "；同一外部代理已有任务在跑，如需并行请传 newSession=true 派新会话");
+            }
+            // 建行前移到工具内（持根控制锁）：序号分配、唯一索引与回执三者对齐，失败就地报回模型。
+            if (!target.reused()) {
+                try {
+                    subSessionResolver.createExternalSubSession(numericSubSessionId, rootSessionId, parentCwd, peer,
+                            argument.getTask());
+                } catch (RuntimeException e) {
+                    sessionExecutionRegistry.revokeChild(rootSessionId, numericSubSessionId, childExecutionIdStr);
+                    log.warn("外部子会话建行失败: rootSessionId={}, subSessionId={}, peerKey={}",
+                            rootSessionId, numericSubSessionId, peer.getPeerKey(), e);
+                    return ToolExecuteResult.err("外部委派子会话创建失败: " + e.getMessage());
+                }
+            }
 
-        Long rootExecutionId = ExecutionAttributes.workflowExecutionId(
-                toolExecution.getAttributes(), toolExecution.getExecutionId());
-        Long parentTurnId = ExecutionEventMetadata.turnId(toolExecution.getEventMetaData());
-        Long parsedRevision = ExecutionEventMetadata.parseHistoryRevision(toolExecution.getEventMetaData());
-        long historyRevision = parsedRevision == null || parsedRevision <= 0L ? 1L : parsedRevision;
-        try {
-            externalAsyncDelegationSubmitter.submit(new ExternalAsyncDelegationTask(
-                    rootSessionId, numericSubSessionId, parentCwd, rootExecutionId,
-                    parentTurnId, historyRevision, childExecutionId, target, peer,
-                    argument.getTask(), argument.getPrompt(), workDir));
-        } catch (RuntimeException e) {
-            log.warn("外部 ACP 委派提交失败，登记撤销由提交方负责: rootSessionId={}, subSessionId={}, peerKey={}, executionId={}",
-                    rootSessionId, numericSubSessionId, peer.getPeerKey(), childExecutionIdStr, e);
-            return ToolExecuteResult.err("外部委派提交失败: " + e.getMessage());
+            Long rootExecutionId = ExecutionAttributes.workflowExecutionId(
+                    toolExecution.getAttributes(), toolExecution.getExecutionId());
+            Long parentTurnId = ExecutionEventMetadata.turnId(toolExecution.getEventMetaData());
+            Long parsedRevision = ExecutionEventMetadata.parseHistoryRevision(toolExecution.getEventMetaData());
+            long historyRevision = parsedRevision == null || parsedRevision <= 0L ? 1L : parsedRevision;
+            try {
+                externalAsyncDelegationSubmitter.submit(new ExternalAsyncDelegationTask(
+                        rootSessionId, numericSubSessionId, parentCwd, rootExecutionId,
+                        parentTurnId, historyRevision, childExecutionId, target, peer,
+                        argument.getTask(), argument.getPrompt(), workDir));
+            } catch (RuntimeException e) {
+                log.warn("外部 ACP 委派提交失败，登记撤销由提交方负责: rootSessionId={}, subSessionId={}, peerKey={}, executionId={}",
+                        rootSessionId, numericSubSessionId, peer.getPeerKey(), childExecutionIdStr, e);
+                return ToolExecuteResult.err("外部委派提交失败: " + e.getMessage());
+            }
+            return asyncResultRenderer.renderExternal(target.subSessionId(), peer.getPeerKey(), peer.getName());
         }
-        return asyncResultRenderer.renderExternal(target.subSessionId(), peer.getPeerKey(), peer.getName());
     }
 
     /** 本地子 Agent 入口编排：把模型参数校验成「可执行的委派」，任何一步不成立都在这里就地收口。 */
@@ -257,32 +282,57 @@ public class CallSubAgentTool implements ToolExecutor {
                                                 AgentVO agent, TeamVO team, String workDir) {
         Long rootSessionId = toolScope.resolveSessionId(toolExecution);
         String parentCwd = toolScope.resolveParentCwd(rootSessionId);
+        boolean newSession = Boolean.TRUE.equals(argument.getNewSession());
 
-        SubSessionTarget target = subSessionResolver.resolve(rootSessionId, agent);
-        Long numericSubSessionId = target.numericSubSessionId();
+        // 同一根会话的委派串行化：查重、取号、建行与占槽必须在一把锁里（与 registerPendingChild 同锁），
+        // 否则并发两路会分到同一个序号，唯一索引只能把竞态变成一次失败。
+        synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
+            SubSessionTarget target = subSessionResolver.resolve(rootSessionId, agent, newSession);
+            Long numericSubSessionId = target.numericSubSessionId();
 
-        AgentRequest request = requestFactory.build(argument, agent, team, toolExecution, workDir,
-                target.subSessionId(), parentCwd, target.priorMessages());
-        argument.setSubSessionId(target.subSessionId());
+            AgentRequest request = requestFactory.build(argument, agent, team, toolExecution, workDir,
+                    target.subSessionId(), parentCwd, target.priorMessages());
+            argument.setSubSessionId(target.subSessionId());
 
-        // 提交前登记「待启动」：把「已受理但尚未开跑」这段窗口也计入「未结束」。
-        if (!sessionExecutionRegistry.registerPendingChild(rootSessionId, numericSubSessionId,
-                request.getExecutionId(), toolExecution.getExecutionId())) {
-            return ToolExecuteResult.err("主会话已停止，取消启动子Agent");
+            // 提交前登记「待启动」：把「已受理但尚未开跑」这段窗口也计入「未结束」。
+            try {
+                if (!sessionExecutionRegistry.registerPendingChild(rootSessionId, numericSubSessionId,
+                        request.getExecutionId(), toolExecution.getExecutionId())) {
+                    return ToolExecuteResult.err("主会话已停止，取消启动子Agent");
+                }
+            } catch (ClientException e) {
+                return ToolExecuteResult.err(e.getMessage()
+                        + "；该 Agent 已有任务在跑，如需并行请传 newSession=true 派新会话");
+            }
+
+            // 建行前移到工具内：取消校验已通过、序号可锁内取，失败与撞键都能就地报回模型，
+            // 而不是先回执「已受理」再在异步线程追认建不出来。
+            if (!target.reused()) {
+                try {
+                    subSessionResolver.createSubSession(numericSubSessionId, rootSessionId, parentCwd, agent,
+                            argument.getTask());
+                } catch (RuntimeException e) {
+                    sessionExecutionRegistry.revokeChild(rootSessionId, numericSubSessionId, request.getExecutionId());
+                    log.warn("子会话建行失败: rootSessionId={}, subSessionId={}, executionId={}",
+                            rootSessionId, numericSubSessionId, request.getExecutionId(), e);
+                    return ToolExecuteResult.err("子会话创建失败: " + e.getMessage());
+                }
+            }
+
+            Long rootExecutionId = ExecutionAttributes.workflowExecutionId(
+                    toolExecution.getAttributes(), toolExecution.getExecutionId());
+            try {
+                asyncDelegationSubmitter.submit(new AsyncDelegationTask(rootSessionId, numericSubSessionId, parentCwd,
+                        rootExecutionId, target, agent, argument, toolExecution, request));
+            } catch (RuntimeException e) {
+                // 线程池拒绝等提交失败：撤销登记由提交方负责（交接前由提交方兜底、交接后归统一入口），
+                // 这里只把失败报回给模型 —— 绝不谎报已委派（否则模型以为已委派而漏做），也不撤第二遍。
+                log.warn("委派提交失败，登记撤销由提交方负责: rootSessionId={}, subSessionId={}, executionId={}",
+                        rootSessionId, numericSubSessionId, request.getExecutionId(), e);
+                return ToolExecuteResult.err("委派提交失败: " + e.getMessage());
+            }
+            return asyncResultRenderer.render(target.subSessionId(), agent.getId(), agent.getName());
         }
-        Long rootExecutionId = ExecutionAttributes.workflowExecutionId(
-                toolExecution.getAttributes(), toolExecution.getExecutionId());
-        try {
-            asyncDelegationSubmitter.submit(new AsyncDelegationTask(rootSessionId, numericSubSessionId, parentCwd,
-                    rootExecutionId, target, agent, argument, toolExecution, request));
-        } catch (RuntimeException e) {
-            // 线程池拒绝等提交失败：撤销登记由提交方负责（交接前由提交方兜底、交接后归统一入口），
-            // 这里只把失败报回给模型 —— 绝不谎报已委派（否则模型以为已委派而漏做），也不撤第二遍。
-            log.warn("委派提交失败，登记撤销由提交方负责: rootSessionId={}, subSessionId={}, executionId={}",
-                    rootSessionId, numericSubSessionId, request.getExecutionId(), e);
-            return ToolExecuteResult.err("委派提交失败: " + e.getMessage());
-        }
-        return asyncResultRenderer.render(target.subSessionId(), agent.getId(), agent.getName());
     }
 
     private String resolveWorkDir(String requestedWorkDir, ToolExecution toolExecution) {

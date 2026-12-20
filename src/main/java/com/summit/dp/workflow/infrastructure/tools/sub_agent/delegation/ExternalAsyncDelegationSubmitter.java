@@ -132,7 +132,7 @@ public class ExternalAsyncDelegationSubmitter {
                 null,
                 () -> sessionExecutionRegistry.tryStartChild(executionId),
                 () -> {
-                    revokeChild(task);
+                    abandonUnstarted(task);
                     log.info("外部子执行未开跑（根已取消）: rootSessionId={}, subSessionId={}, peerKey={}",
                             task.rootSessionId(), task.numericSubSessionId(), task.peer().getPeerKey());
                 },
@@ -144,9 +144,21 @@ public class ExternalAsyncDelegationSubmitter {
                 task.childExecutionIdStr());
     }
 
+    /**
+     * 未开跑即撤销：除撤销待启动登记外，还要收回工具内预建的那条外部子会话行。
+     *
+     * <p>复用的行不能删（那是既有归属）。
+     */
+    private void abandonUnstarted(ExternalAsyncDelegationTask task) {
+        revokeChild(task);
+        if (task.target() != null && !task.target().reused()) {
+            subSessionResolver.discardSubSession(task.numericSubSessionId());
+        }
+    }
+
     private void revokeChildQuietly(ExternalAsyncDelegationTask task, RuntimeException cause) {
         try {
-            revokeChild(task);
+            abandonUnstarted(task);
             log.warn("外部子执行启动请求构造失败，已撤销登记: rootSessionId={}, subSessionId={}",
                     task.rootSessionId(), task.numericSubSessionId(), cause);
         } catch (RuntimeException unresolvable) {
@@ -168,11 +180,7 @@ public class ExternalAsyncDelegationSubmitter {
         AtomicBoolean settled = new AtomicBoolean(false);
 
         try {
-            if (!task.target().reused()) {
-                subSessionResolver.createExternalSubSession(
-                        childSessionId, rootSessionId, task.parentCwd(), peer, task.task());
-            }
-
+            // 外部子会话行已由委派工具在提交前同步建好（含序号与展示名），这里直接落账与开跑。
             childTurnId = subSessionTurnRecorder.recordExternal(
                     rootSessionId, childSessionId, task.parentTurnId(),
                     executionIdStr, peer.effectiveDefaultModel(), task.task());

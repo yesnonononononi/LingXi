@@ -116,7 +116,7 @@ public class AsyncDelegationSubmitter {
         return new ExecutionLaunchSpec(ExecutionLaunchRole.SUB_AGENT, executorService, null,
                 () -> sessionExecutionRegistry.tryStartChild(task.request().getExecutionId()),
                 () -> {
-                    revokeChild(task);
+                    abandonUnstarted(task);
                     log.info("子执行未开跑（根已取消）: rootSessionId={}, subSessionId={}",
                             task.rootSessionId(), task.numericSubSessionId());
                 },
@@ -130,6 +130,19 @@ public class AsyncDelegationSubmitter {
     }
 
     /**
+     * 未开跑即撤销：除撤销待启动登记外，还要收回工具内预建的那条子会话行。
+     *
+     * <p>复用的行不能删（那是既有归属）；启动请求本身没构造出来（{@code target} 为空）时也
+     * 无从知道有没有建过行 —— 那条路径会在 {@code childLaunchSpec} 就抛错，工具侧还走不到建行。</p>
+     */
+    private void abandonUnstarted(AsyncDelegationTask task) {
+        revokeChild(task);
+        if (task.target() != null && !task.target().reused()) {
+            subSessionResolver.discardSubSession(task.numericSubSessionId());
+        }
+    }
+
+    /**
      * 交接前的兜底撤销：启动请求构造失败时用。
      *
      * <p>标识解析不出来（例如子会话 ID 非数字）就无从撤销，只能记日志 —— 那种情况下工具侧
@@ -137,7 +150,7 @@ public class AsyncDelegationSubmitter {
      */
     private void revokeChildQuietly(AsyncDelegationTask task, RuntimeException cause) {
         try {
-            revokeChild(task);
+            abandonUnstarted(task);
             log.warn("启动请求构造失败，已撤销待启动子登记: rootSessionId={}, subSessionId={}",
                     task.rootSessionId(), task.numericSubSessionId(), cause);
         } catch (RuntimeException unresolvable) {
@@ -164,12 +177,7 @@ public class AsyncDelegationSubmitter {
         Long rootSessionId = task.rootSessionId();
         Long childSessionId = task.numericSubSessionId();
         try {
-            // 首次委派才建会话行；复用路径行已存在，重复 insert 会主键冲突。
-            if (!task.target().reused()) {
-                subSessionResolver.createSubSession(childSessionId, rootSessionId, task.parentCwd(),
-                        task.agent(), task.argument().getTask());
-            }
-
+            // 子会话行已由委派工具在提交前同步建好（含序号与展示名），这里直接从落账开始。
             delegationRecorder.record(rootSessionId, task.toolExecution(), task.request(),
                     childSessionId, task.target().subSessionId(), task.agent(), task.argument().getTask());
 

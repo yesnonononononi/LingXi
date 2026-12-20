@@ -107,11 +107,9 @@ class AsyncDelegationSubmitterTest {
         // 排队期间的停止必须在建行前被检查。
         verify(registry).tryStartChild(any());
 
-        // 顺序不可倒置：检查取消 → 建行 → 落账 → 建执行 → 开跑 → 回写。
-        InOrder order = inOrder(registry, subSessionResolver, delegationRecorder, subAgent, modelContextService);
+        // 顺序不可倒置：检查取消 → 落账 → 建执行 → 开跑 → 回写（子会话行已由工具在提交前建好）。
+        InOrder order = inOrder(registry, delegationRecorder, subAgent, modelContextService);
         order.verify(registry).tryStartChild(any());
-        order.verify(subSessionResolver).createSubSession(eq(CHILD_SESSION_ID), eq(ROOT_SESSION_ID), eq("/project"),
-                any(AgentVO.class), eq("子任务"));
         order.verify(delegationRecorder).record(eq(ROOT_SESSION_ID), any(ToolExecution.class), eq(task.request()),
                 eq(CHILD_SESSION_ID), eq(String.valueOf(CHILD_SESSION_ID)), any(AgentVO.class), eq("子任务"));
         order.verify(subAgent).createExecution(task.request());
@@ -141,6 +139,7 @@ class AsyncDelegationSubmitterTest {
         submitter.submit(task);
 
         verify(subSessionResolver, never()).createSubSession(any(), any(), any(), any(), any());
+        verify(subSessionResolver, never()).discardSubSession(any());
         verify(delegationRecorder).record(eq(ROOT_SESSION_ID), any(ToolExecution.class), eq(task.request()),
                 eq(CHILD_SESSION_ID), any(), any(AgentVO.class), any());
         verify(modelContextService).replace(CHILD_SESSION_ID, executed.getMessages());
@@ -149,7 +148,7 @@ class AsyncDelegationSubmitterTest {
     }
 
     @Test
-    @DisplayName("取消前不起跑：绑定失败即撤销待启动登记、不建任何行、不开跑、不兜底唤醒")
+    @DisplayName("取消前不起跑：绑定失败即撤销待启动登记并收回预建行，不开跑、不兜底唤醒")
     void cancelBeforeStartCreatesNothing() {
         AsyncDelegationTask task = task(SubSessionTarget.fresh(String.valueOf(CHILD_SESSION_ID)));
 
@@ -159,7 +158,7 @@ class AsyncDelegationSubmitterTest {
 
         verify(registry, org.mockito.Mockito.times(1))
                 .revokeChild(ROOT_SESSION_ID, CHILD_SESSION_ID, String.valueOf(CHILD_SESSION_ID));
-        verify(subSessionResolver, never()).createSubSession(any(), any(), any(), any(), any());
+        verify(subSessionResolver).discardSubSession(CHILD_SESSION_ID);
         verify(delegationRecorder, never()).record(any(), any(), any(), any(), any(), any(), any());
         verify(subAgent, never()).createExecution(any());
         verify(subAgent, never()).execute(any(Execution.class));
@@ -222,13 +221,13 @@ class AsyncDelegationSubmitterTest {
     }
 
     @Test
-    @DisplayName("落库阶段就失败：无执行可收口，但结束事实兜底仍唤醒根")
+    @DisplayName("落账阶段就失败：无执行可收口，但结束事实兜底仍唤醒根")
     void failureBeforeExecutionCreationStillAbandons() {
         AsyncDelegationTask task = task(SubSessionTarget.fresh(String.valueOf(CHILD_SESSION_ID)));
 
         when(registry.tryStartChild(any())).thenReturn(true);
-        org.mockito.Mockito.doThrow(new IllegalStateException("建会话行失败"))
-                .when(subSessionResolver).createSubSession(any(), any(), any(), any(), any());
+        org.mockito.Mockito.doThrow(new IllegalStateException("落账失败"))
+                .when(delegationRecorder).record(any(), any(), any(), any(), any(), any(), any());
 
         submitter.submit(task);
 

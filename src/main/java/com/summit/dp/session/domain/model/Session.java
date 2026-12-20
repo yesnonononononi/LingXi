@@ -64,6 +64,14 @@ public class Session {
      */
     private final String externalPeerKey;
 
+    /**
+     * 同根会话下同 Agent（或同外部 ACP peer）的第几路子会话编号；根会话/非子会话为空。
+     *
+     * <p>只负责「同根同目标内的展示编号与唯一」，<b>不承担历史身份</b>：真身永远是 {@link #id}。
+     * 与 {@link #agentId} / {@link #externalPeerKey} 一起构成子会话唯一索引的两半。</p>
+     */
+    private Integer seq;
+
     private String name;
 
     /**

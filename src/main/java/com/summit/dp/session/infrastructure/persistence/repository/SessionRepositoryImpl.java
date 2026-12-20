@@ -261,6 +261,16 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .map(this::toModel);
     }
 
+    @Override
+    public int nextSeqByRootAndAgent(Long rootSessionId, Long agentId) {
+        return sessionMapper.selectNextSeqByRootAndAgent(rootSessionId, agentId);
+    }
+
+    @Override
+    public int nextSeqByRootAndExternalPeer(Long rootSessionId, String peerKey) {
+        return sessionMapper.selectNextSeqByRootAndExternalPeer(rootSessionId, peerKey == null ? null : peerKey.trim());
+    }
+
     /**
      * 解析要删的整棵树。{@code id} 是「根会话或子会话」的 id。
      *
@@ -404,6 +414,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                         : session.getRootSessionId())
                 .agentId(session.getAgentId())
                 .externalPeerKey(session.getExternalPeerKey())
+                .seq(session.getSeq())
                 .teamId(session.getTeamId())
                 .executorAgentId(session.getExecutorAgentId())
                 .submitMode((session.getSubmitMode() == null ? SubmitMode.AUTO : session.getSubmitMode()).name())
@@ -434,6 +445,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .rootSessionId(po.getRootSessionId())
                 .agentId(po.getAgentId())
                 .externalPeerKey(po.getExternalPeerKey())
+                .seq(po.getSeq())
                 .teamId(po.getTeamId())
                 .executorAgentId(po.getExecutorAgentId())
                 .submitMode(SubmitMode.parse(po.getSubmitMode()))

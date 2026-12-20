@@ -52,7 +52,7 @@ class SubAgentWorkspaceResolutionTest {
     private final WorkspaceConverter workspaceConverter = mock(WorkspaceConverter.class);
 
     private final SubAgentRequestFactory factory = new SubAgentRequestFactory(
-            mock(com.summit.dp.workspace.application.policy.WorkspaceDirResolver.class), modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""),
+            modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""),
             new BusinessSystemPromptBuilder("", (workspace, toolSpec) -> workspace == null ? "" : "wiki=" + workspace.workDir()),
             ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
             mock(McpService.class), new CompactionProperties(0.95, 9));

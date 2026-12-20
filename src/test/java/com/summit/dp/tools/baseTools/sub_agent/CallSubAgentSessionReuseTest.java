@@ -82,6 +82,11 @@ class CallSubAgentSessionReuseTest {
 
     CallSubAgentSessionReuseTest() {
         lenient().when(settingsProvider.current()).thenReturn(Optional.empty());
+        // 子会话建行已前移到工具内：序号取号与落库由 sessionRepository 承担，这里给最小可用的桩。
+        lenient().when(sessionRepository.nextSeqByRootAndAgent(any(), any())).thenReturn(1);
+        lenient().when(sessionRepository.nextSeqByRootAndExternalPeer(any(), any())).thenReturn(1);
+        lenient().when(sessionRepository.saveAndReturnId(any()))
+                .thenAnswer(invocation -> invocation.<Session>getArgument(0).getId());
         lenient().when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(
                 com.summit.core.conf.TextModelConfig.builder()
                         .baseUrl("https://example.invalid").apiKey("k").modelName("m").build(), false));
@@ -91,7 +96,7 @@ class CallSubAgentSessionReuseTest {
         SubSessionResolver subSessionResolver = new SubSessionResolver(
                 sessionRepository, modelContextService, new ChildSessionCreator(sessionRepository));
         SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(
-                mock(com.summit.dp.workspace.application.policy.WorkspaceDirResolver.class), modelService,
+                modelService,
                 settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
                 mock(McpService.class), new CompactionProperties(0.95, 9));
         this.tool = new CallSubAgentTool(new ObjectMapper(), agentService, teamService, requestFactory,
@@ -176,6 +181,7 @@ class CallSubAgentSessionReuseTest {
         assertFalse(task.target().reused(), "未命中必须标记首派");
         assertNotNull(task.numericSubSessionId());
         assertNotEquals(EXISTING_SUB_SESSION_ID, task.numericSubSessionId(), "未命中时必须派生新 id");
+        verify(sessionRepository).saveAndReturnId(any(Session.class));
         List<Message> delivered = task.request().getContextSpec().getContext();
         assertEquals(1, delivered.size(), "首派上下文只有本次任务");
         assertTrue(delivered.getFirst().text().contains("再评估一下上次的方案"));

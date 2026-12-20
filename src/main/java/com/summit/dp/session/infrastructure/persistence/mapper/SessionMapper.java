@@ -114,6 +114,19 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
     SessionPO selectLatestByRootAndExternalPeer(@Param("root") Long rootSessionId, @Param("peerKey") String peerKey);
 
     /**
+     * 同根同 Agent 的下一个子会话序号：{@code MAX(seq)+1}，一行都没有时为 1。
+     *
+     * <p>调用方必须已经在同一根会话的控制锁内（与 {@code registerPendingChild} 同一把），
+     * 否则两路并发会读到同一个 max —— 唯一的兜底是唯一索引，但那时冲突已经落到库里了。</p>
+     */
+    @Select("SELECT COALESCE(MAX(seq), 0) + 1 FROM session WHERE root_session_id = #{root} AND agent_id = #{agentId}")
+    int selectNextSeqByRootAndAgent(@Param("root") Long rootSessionId, @Param("agentId") Long agentId);
+
+    /** 同根同外部 ACP peer 的下一个子会话序号，与 {@link #selectNextSeqByRootAndAgent} 对称。 */
+    @Select("SELECT COALESCE(MAX(seq), 0) + 1 FROM session WHERE root_session_id = #{root} AND external_peer_key = #{peerKey}")
+    int selectNextSeqByRootAndExternalPeer(@Param("root") Long rootSessionId, @Param("peerKey") String peerKey);
+
+    /**
      * 一批 Agent 各自被多少个会话用作执行体（删除 Agent 前的引用计数）。
      *
      * <p>只返回有引用的那些 Agent：一条 SQL 覆盖整批，批量删除不做逐个往返。

@@ -42,10 +42,12 @@ class ChildSessionCreatorTest {
                 .thenAnswer(invocation -> invocation.<Session>getArgument(0).getId());
 
         String firstTitle = SessionNameRules.firstNonBlankName("子会话", "代码审查", childAgent().getName());
-        creator.create(new ChildSessionSpec(888L, ROOT_SESSION_ID, "/project", 7L, SessionSource.SIDE, firstTitle));
+        creator.create(new ChildSessionSpec(888L, ROOT_SESSION_ID, "/project", 7L, null, SessionSource.SIDE,
+                firstTitle, 1));
 
         String fallbackTitle = SessionNameRules.firstNonBlankName("子会话", "   ", childAgent().getName());
-        creator.create(new ChildSessionSpec(889L, ROOT_SESSION_ID, "/project", 7L, SessionSource.SIDE, fallbackTitle));
+        creator.create(new ChildSessionSpec(889L, ROOT_SESSION_ID, "/project", 7L, null, SessionSource.SIDE,
+                fallbackTitle, 2));
 
         ArgumentCaptor<Session> captor = ArgumentCaptor.forClass(Session.class);
         verify(sessionRepository, times(2)).saveAndReturnId(captor.capture());
@@ -56,6 +58,7 @@ class ChildSessionCreatorTest {
         assertEquals(ROOT_SESSION_ID, first.getRootSessionId());
         assertEquals("/project", first.getCwd());
         assertEquals(7L, first.getAgentId());
+        assertEquals(1, first.getSeq(), "序号必须原样落库（同根同目标内的第几路）");
 
         Session second = captor.getAllValues().get(1);
         assertEquals(SessionSource.SIDE, second.getSource());
@@ -68,9 +71,9 @@ class ChildSessionCreatorTest {
         when(sessionRepository.saveAndReturnId(any(Session.class)))
                 .thenAnswer(invocation -> invocation.<Session>getArgument(0).getId());
 
-        creator.create(new ChildSessionSpec(901L, null, null, null, null, "  写  一份  报告  "));
+        creator.create(new ChildSessionSpec(901L, null, null, null, null, null, "  写  一份  报告  ", null));
         String longName = "任".repeat(Session.MAX_SESSION_NAME_LENGTH + 30);
-        creator.create(new ChildSessionSpec(902L, ROOT_SESSION_ID, null, 7L, SessionSource.USER, longName));
+        creator.create(new ChildSessionSpec(902L, ROOT_SESSION_ID, null, 7L, null, SessionSource.USER, longName, 3));
 
         ArgumentCaptor<Session> captor = ArgumentCaptor.forClass(Session.class);
         verify(sessionRepository, times(2)).saveAndReturnId(captor.capture());
@@ -82,5 +85,6 @@ class ChildSessionCreatorTest {
 
         Session second = captor.getAllValues().get(1);
         assertEquals(Session.MAX_SESSION_NAME_LENGTH, second.getName().length());
+        assertEquals(3, second.getSeq());
     }
 }

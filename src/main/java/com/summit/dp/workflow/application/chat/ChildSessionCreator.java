@@ -31,6 +31,7 @@ public class ChildSessionCreator {
                 .rootSessionId(spec.rootSessionId() == null ? Session.ROOT_SESSION_ID : spec.rootSessionId())
                 .agentId(spec.agentId())
                 .externalPeerKey(spec.externalPeerKey())
+                .seq(spec.seq())
                 .cwd(spec.cwd())
                 .source(spec.source() == null ? SessionSource.USER : spec.source())
                 .name(SessionNameRules.firstNonBlankName(SessionNameRules.DEFAULT_NAME, spec.name()))
@@ -48,12 +49,10 @@ public class ChildSessionCreator {
      * @param externalPeerKey 执行该子会话的外部 ACP 节点标识，与 {@code agentId} 互斥，可为空
      * @param source          子会话来源；为 {@code null} 时默认 {@link SessionSource#USER}
      * @param name            子会话展示名；空白时按 {@link SessionNameRules#DEFAULT_NAME} 兜底并截断
+     * @param seq             同根同目标内的第几路子会话编号；非子会话为 {@code null}
      */
     public record ChildSessionSpec(Long id, Long rootSessionId, String cwd,
-                                   Long agentId, String externalPeerKey, SessionSource source, String name) {
-        public ChildSessionSpec(Long id, Long rootSessionId, String cwd,
-                                Long agentId, SessionSource source, String name) {
-            this(id, rootSessionId, cwd, agentId, null, source, name);
-        }
+                                   Long agentId, String externalPeerKey, SessionSource source, String name,
+                                   Integer seq) {
     }
 }

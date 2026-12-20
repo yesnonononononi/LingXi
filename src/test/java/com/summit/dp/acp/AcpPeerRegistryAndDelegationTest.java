@@ -28,6 +28,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.*;
 
 class AcpPeerRegistryAndDelegationTest {
@@ -97,7 +98,7 @@ class AcpPeerRegistryAndDelegationTest {
         ExternalAgentDelegationService delegationService =
                 new ExternalAgentDelegationService(registry, acpClient, MAPPER);
         SubSessionResolver subSessionResolver = mock(SubSessionResolver.class);
-        when(subSessionResolver.resolveExternal(eq(42L), any())).thenReturn(SubSessionTarget.fresh("90001"));
+        when(subSessionResolver.resolveExternal(eq(42L), any(), anyBoolean())).thenReturn(SubSessionTarget.fresh("90001"));
         SessionExecutionRegistry executionRegistry = mock(SessionExecutionRegistry.class);
         when(executionRegistry.registerPendingChild(eq(42L), eq(90001L), any(), eq("1001"))).thenReturn(true);
         ExternalAsyncDelegationSubmitter externalSubmitter = mock(ExternalAsyncDelegationSubmitter.class);

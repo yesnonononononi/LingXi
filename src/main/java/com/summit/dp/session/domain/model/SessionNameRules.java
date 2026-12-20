@@ -184,6 +184,30 @@ public final class SessionNameRules {
     }
 
     /**
+     * 子会话展示名：{@code 基础名 (n)}，总长按码点截断到会话名上限以内。
+     *
+     * <p><b>为什么序号进名字而不是前端拼</b>：侧栏二级分支、成员卡片、概览抽屉、详情抽屉、
+     * 任务栏胶囊五处都读 {@code session.name}；把「第几路」写进名字，五处自动生效，
+     * 模型在会话树与窥探里也能看出这是第几路。</p>
+     *
+     * <p><b>后缀不可被截掉</b>：先截基础名再拼序号，否则长任务名会把「(2)」切掉一半，
+     * 两路并行时名字又变成一模一样。</p>
+     *
+     * @param base 基础名（通常取 {@link #firstNonBlankName} 的结果）；空白时用 {@link #DEFAULT_NAME}
+     * @param seq  同根同目标内的子会话序号
+     * @return 带序号后缀的子会话名
+     */
+    public static String toSubSessionName(String base, int seq) {
+        String suffix = " (" + seq + ")";
+        String normalized = normalize(base);
+        if (normalized.isEmpty()) {
+            normalized = DEFAULT_NAME;
+        }
+        int budget = Math.max(1, NAME_MAX_CODE_POINTS - suffix.codePointCount(0, suffix.length()));
+        return truncateTo(normalized, budget) + suffix;
+    }
+
+    /**
      * 把用户改的名字截到会话名上限，按 code point 截断，不切断代理对。
      *
      * @param name 用户输入的名字

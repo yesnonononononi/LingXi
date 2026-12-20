@@ -131,6 +131,17 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
     /** 按「根会话 + 外部 ACP peerKey」取已存在的外部子代理会话，与 {@link #findByRootAndAgent} 对称。 */
     Optional<Session> findByRootAndExternalPeerKey(Long rootSessionId, String peerKey);
 
+    /**
+     * 同根同 Agent 的下一个子会话序号（{@code MAX(seq)+1}，无行时为 1）。
+     *
+     * <p>调用方必须已经在根会话控制锁内取号并建行，否则并发两路会拿到同一个号；
+     * 唯一索引只是不变式兑底。</p>
+     */
+    int nextSeqByRootAndAgent(Long rootSessionId, Long agentId);
+
+    /** 同根同外部 ACP peer 的下一个子会话序号，与 {@link #nextSeqByRootAndAgent} 对称。 */
+    int nextSeqByRootAndExternalPeer(Long rootSessionId, String peerKey);
+
     /** 按主键删掉这批会话行。 */
     int deleteByIds(Collection<Long> ids);
 
