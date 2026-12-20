@@ -246,7 +246,13 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
       bookmarks: payload.bookmarks,
       labels: payload.labels,
       isDark: payload.isDark,
-    }).catch(() => undefined);
+    }).then((result) => {
+      if (!result.ok) {
+        console.error('[projectPagePreview] 打开书签浮层失败:', result.error);
+      }
+    }).catch((error) => {
+      console.error('[projectPagePreview] 打开书签浮层异常:', error);
+    });
   };
   const closeBookmarksOverlay = (): void => {
     const bridge = getBridge();

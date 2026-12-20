@@ -1876,27 +1876,21 @@ impl ProjectPageManager {
             logical_win.width,
             logical_win.height,
         );
-        let payload = json!({
-            "bookmarks": bookmarks,
-            "labels": labels,
-            "isDark": is_dark,
-        });
+        let html = render_bookmarks_overlay_html(&bookmarks, &labels, is_dark);
 
         if let Some(existing) = app.get_webview(BOOKMARKS_OVERLAY_LABEL) {
             let _ = existing.set_position(LogicalPosition::new(x, y));
             let _ = existing.set_size(LogicalSize::new(width, height));
             let _ = existing.show();
-            let _ = existing.eval(&build_bookmarks_overlay_update_script(&payload));
+            load_bookmarks_html(&existing, &html)?;
             return Ok(());
         }
 
         let about_blank = Url::parse("about:blank").map_err(|e| e.to_string())?;
-        let init_script = build_bookmarks_overlay_init_script(&payload);
         let inner_for_nav = Arc::clone(&self.inner);
         let app_for_nav = app.clone();
 
         let builder = WebviewBuilder::new(BOOKMARKS_OVERLAY_LABEL, WebviewUrl::External(about_blank))
-            .initialization_script(&init_script)
             .on_navigation(move |url| {
                 if let Some((action, target_url)) = parse_bookmarks_navigation(url) {
                     let generation = inner_for_nav
@@ -1917,13 +1911,15 @@ impl ProjectPageManager {
                 url.scheme() == "about"
             });
 
-        main_window
+        let wv = main_window
             .add_child(
                 builder,
                 LogicalPosition::new(x, y),
                 LogicalSize::new(width, height),
             )
             .map_err(|e| format!("创建书签浮层视图失败：{e}"))?;
+        let _ = wv.show();
+        load_bookmarks_html(&wv, &html)?;
         Ok(())
     }
 
@@ -2082,259 +2078,240 @@ fn parse_bookmarks_navigation(url: &Url) -> Option<(&'static str, Option<String>
     }
 }
 
-fn serialize_js_value(payload: &Value) -> String {
-    serde_json::to_string(payload)
-        .unwrap_or_else(|_| "{}".to_string())
-        .replace('\u{2028}', "\\u2028")
-        .replace('\u{2029}', "\\u2029")
+#[cfg(windows)]
+fn load_bookmarks_html(webview: &tauri::Webview, html: &str) -> Result<(), String> {
+    use windows::core::HSTRING;
+
+    let html_owned = html.to_string();
+    webview
+        .with_webview(move |platform_wv| {
+            let outcome = unsafe { platform_wv.controller().CoreWebView2() }
+                .map_err(|e| format!("获取书签浮层 CoreWebView2 失败：{e}"))
+                .and_then(|core| {
+                    let h = HSTRING::from(html_owned.as_str());
+                    unsafe { core.NavigateToString(&h) }
+                        .map_err(|e| format!("渲染书签浮层 HTML 失败：{e}"))
+                });
+            if let Err(err) = outcome {
+                eprintln!("[project_page] {err}");
+            }
+        })
+        .map_err(|e| format!("调度书签浮层渲染失败：{e}"))
 }
 
-fn build_bookmarks_overlay_update_script(payload: &Value) -> String {
-    let serialized = serialize_js_value(payload);
-    format!("window.__lxRenderBookmarks && window.__lxRenderBookmarks({serialized});")
+#[cfg(not(windows))]
+fn load_bookmarks_html(webview: &tauri::Webview, html: &str) -> Result<(), String> {
+    let serialized = serde_json::to_string(html).unwrap_or_else(|_| "\"\"".to_string());
+    webview
+        .eval(&format!("document.open();document.write({serialized});document.close();"))
+        .map_err(|e| format!("渲染书签浮层失败：{e}"))
 }
 
-fn build_bookmarks_overlay_init_script(payload: &Value) -> String {
-    let serialized = serialize_js_value(payload);
+fn escape_html(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn format_bookmark_host(raw: &str) -> String {
+    if let Ok(parsed) = Url::parse(raw) {
+        if let Some(host) = parsed.host_str() {
+            let port = parsed.port().map(|p| format!(":{p}")).unwrap_or_default();
+            let path = parsed.path();
+            if !path.is_empty() && path != "/" {
+                return format!("{host}{port}{path}");
+            }
+            return format!("{host}{port}");
+        }
+    }
+    raw.to_string()
+}
+
+fn render_bookmarks_overlay_html(
+    bookmarks: &[BookmarkItemDto],
+    labels: &BookmarksLabelsDto,
+    is_dark: bool,
+) -> String {
+    const GLOBE_SVG: &str = r#"<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>"#;
+    const CLOSE_SVG: &str = r#"<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>"#;
+
+    let header_title = if labels.title.trim().is_empty() {
+        "书签"
+    } else {
+        labels.title.trim()
+    };
+    let empty_text = if labels.empty_text.trim().is_empty() {
+        "暂无书签"
+    } else {
+        labels.empty_text.trim()
+    };
+    let remove_tpl = if labels.remove_label.trim().is_empty() {
+        "移除 {name}"
+    } else {
+        labels.remove_label.trim()
+    };
+
+    let count_html = if bookmarks.is_empty() {
+        String::new()
+    } else {
+        format!(r#"<span class="count">{}</span>"#, bookmarks.len())
+    };
+
+    let mut list_html = String::new();
+    if bookmarks.is_empty() {
+        list_html.push_str(&format!(
+            r#"<div class="empty">{}</div>"#,
+            escape_html(empty_text)
+        ));
+    } else {
+        for item in bookmarks {
+            let url = item.url.trim();
+            if url.is_empty() {
+                continue;
+            }
+            let host = format_bookmark_host(url);
+            let display_title = if item.title.trim().is_empty() {
+                host.as_str()
+            } else {
+                item.title.trim()
+            };
+            let remove_label = remove_tpl.replace("{name}", display_title);
+            let icon_html = if !item.favicon.trim().is_empty() {
+                format!(
+                    r#"<img src="{}" alt="" onerror="this.parentElement.innerHTML=window.__LX_GLOBE_SVG">"#,
+                    escape_html(item.favicon.trim())
+                )
+            } else {
+                GLOBE_SVG.to_string()
+            };
+            list_html.push_str(&format!(
+                r#"<div class="row"><button type="button" class="open-btn" data-url="{url}" title="{url}"><span class="icon">{icon}</span><span class="meta"><span class="title">{title}</span><span class="url">{host}</span></span></button><button type="button" class="remove-btn" data-url="{url}" title="{remove}" aria-label="{remove}">{close}</button></div>"#,
+                url = escape_html(url),
+                icon = icon_html,
+                title = escape_html(display_title),
+                host = escape_html(&host),
+                remove = escape_html(&remove_label),
+                close = CLOSE_SVG,
+            ));
+        }
+    }
+
+    let body_class = if is_dark { "dark" } else { "" };
     format!(
-        r#"(function(initialData) {{
-  if (window.__lxBookmarksInit) {{
-    if (window.__lxRenderBookmarks) window.__lxRenderBookmarks(initialData);
+        r#"<!doctype html><html><head><meta charset="utf-8"><style>
+* {{ box-sizing: border-box; margin: 0; padding: 0; }}
+html, body {{
+  width: 100%; height: 100%; overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  background: var(--bg); color: var(--fg);
+  user-select: none; -webkit-font-smoothing: antialiased;
+}}
+:root {{
+  --bg: #ffffff; --fg: #18181b; --muted: #71717a;
+  --border: #e4e4e7; --hover: #f4f4f5; --danger: #dc2626;
+  --danger-bg: rgba(220, 38, 38, 0.1); --scroll: rgba(0, 0, 0, 0.16);
+}}
+body.dark {{
+  --bg: #1e1e22; --fg: #f4f4f5; --muted: #a1a1aa;
+  --border: #323238; --hover: #2b2b31; --danger: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.14); --scroll: rgba(255, 255, 255, 0.2);
+}}
+.panel {{
+  display: flex; flex-direction: column; width: 100%; height: 100%;
+  border: 1px solid var(--border); background: var(--bg);
+}}
+.header {{
+  display: flex; align-items: center; justify-content: space-between;
+  height: 36px; padding: 0 12px; flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px; font-weight: 600; color: var(--muted);
+}}
+.count {{ font-weight: 500; opacity: 0.85; }}
+.list {{ flex: 1; min-height: 0; overflow-y: auto; padding: 5px; }}
+.list::-webkit-scrollbar {{ width: 5px; }}
+.list::-webkit-scrollbar-thumb {{ background: var(--scroll); border-radius: 999px; }}
+.empty {{
+  display: flex; align-items: center; justify-content: center;
+  height: 100%; padding: 16px; text-align: center;
+  font-size: 12px; color: var(--muted);
+}}
+.row {{
+  display: flex; align-items: center; gap: 4px;
+  border-radius: 6px; padding: 2px; transition: background 120ms ease;
+}}
+.row:hover {{ background: var(--hover); }}
+.open-btn {{
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px;
+  padding: 6px 8px; border: 0; background: transparent; color: inherit;
+  text-align: left; cursor: pointer; font: inherit;
+}}
+.icon {{
+  width: 16px; height: 16px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; color: var(--muted);
+}}
+.icon img {{ width: 16px; height: 16px; border-radius: 3px; object-fit: contain; display: block; }}
+.meta {{ flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }}
+.title {{
+  font-size: 12.5px; font-weight: 500; line-height: 1.3; color: var(--fg);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}}
+.url {{
+  font-size: 11px; line-height: 1.25; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}}
+.remove-btn {{
+  width: 26px; height: 26px; flex-shrink: 0; margin-right: 2px;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 5px; background: transparent;
+  color: var(--muted); cursor: pointer; opacity: 0.72;
+  transition: background 120ms ease, color 120ms ease, opacity 120ms ease;
+}}
+.row:hover .remove-btn {{ opacity: 1; }}
+.remove-btn:hover {{ background: var(--danger-bg); color: var(--danger); }}
+</style></head><body class="{body_class}"><div class="panel"><div class="header"><span>{title}</span>{count}</div><div class="list">{list}</div></div><script>
+window.__LX_GLOBE_SVG = '{globe}';
+const ACTION_PREFIX = 'lx-bookmarks' + ':' + '//';
+function dispatchAction(action, url) {{
+  const suffix = url ? ('?url=' + encodeURIComponent(url)) : '';
+  window.location.href = ACTION_PREFIX + action + suffix;
+}}
+document.addEventListener('click', function(event) {{
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+  const removeBtn = target.closest('.remove-btn');
+  if (removeBtn instanceof HTMLElement && removeBtn.dataset.url) {{
+    event.preventDefault();
+    event.stopPropagation();
+    dispatchAction('remove', removeBtn.dataset.url);
     return;
   }}
-  window.__lxBookmarksInit = true;
-
-  const CSS = `
-    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-    html, body {{
-      width: 100%; height: 100%; overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
-      background: var(--bg); color: var(--fg);
-      user-select: none; -webkit-font-smoothing: antialiased;
-    }}
-    :root {{
-      --bg: #ffffff; --fg: #18181b; --muted: #71717a;
-      --border: #e4e4e7; --hover: #f4f4f5; --danger: #dc2626;
-      --danger-bg: rgba(220, 38, 38, 0.1); --scroll: rgba(0, 0, 0, 0.16);
-    }}
-    body.dark {{
-      --bg: #1e1e22; --fg: #f4f4f5; --muted: #a1a1aa;
-      --border: #323238; --hover: #2b2b31; --danger: #f87171;
-      --danger-bg: rgba(248, 113, 113, 0.14); --scroll: rgba(255, 255, 255, 0.2);
-    }}
-    .panel {{
-      display: flex; flex-direction: column; width: 100%; height: 100%;
-      border: 1px solid var(--border); background: var(--bg);
-    }}
-    .header {{
-      display: flex; align-items: center; justify-content: space-between;
-      height: 36px; padding: 0 12px; flex-shrink: 0;
-      border-bottom: 1px solid var(--border);
-      font-size: 12px; font-weight: 600; color: var(--muted);
-    }}
-    .count {{ font-weight: 500; opacity: 0.85; }}
-    .list {{
-      flex: 1; min-height: 0; overflow-y: auto; padding: 5px;
-    }}
-    .list::-webkit-scrollbar {{ width: 5px; }}
-    .list::-webkit-scrollbar-thumb {{ background: var(--scroll); border-radius: 999px; }}
-    .empty {{
-      display: flex; align-items: center; justify-content: center;
-      height: 100%; padding: 16px; text-align: center;
-      font-size: 12px; color: var(--muted);
-    }}
-    .row {{
-      display: flex; align-items: center; gap: 4px;
-      border-radius: 6px; padding: 2px;
-      transition: background 120ms ease;
-    }}
-    .row:hover {{ background: var(--hover); }}
-    .open-btn {{
-      flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px;
-      padding: 6px 8px; border: 0; background: transparent; color: inherit;
-      text-align: left; cursor: pointer; font: inherit;
-    }}
-    .icon {{
-      width: 16px; height: 16px; flex-shrink: 0;
-      display: flex; align-items: center; justify-content: center; color: var(--muted);
-    }}
-    .icon img {{ width: 16px; height: 16px; border-radius: 3px; object-fit: contain; display: block; }}
-    .meta {{ flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }}
-    .title {{
-      font-size: 12.5px; font-weight: 500; line-height: 1.3; color: var(--fg);
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }}
-    .url {{
-      font-size: 11px; line-height: 1.25; color: var(--muted);
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }}
-    .remove-btn {{
-      width: 26px; height: 26px; flex-shrink: 0; margin-right: 2px;
-      display: flex; align-items: center; justify-content: center;
-      border: 0; border-radius: 5px; background: transparent;
-      color: var(--muted); cursor: pointer; opacity: 0.72;
-      transition: background 120ms ease, color 120ms ease, opacity 120ms ease;
-    }}
-    .row:hover .remove-btn {{ opacity: 1; }}
-    .remove-btn:hover {{ background: var(--danger-bg); color: var(--danger); }}
-  `;
-
-  const GLOBE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
-  const CLOSE_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
-  const ACTION_PREFIX = 'lx-bookmarks' + ':' + '//';
-
-  function dispatchAction(action, url) {{
-    const suffix = url ? ('?url=' + encodeURIComponent(url)) : '';
-    window.location.href = ACTION_PREFIX + action + suffix;
+  const openBtn = target.closest('.open-btn');
+  if (openBtn instanceof HTMLElement && openBtn.dataset.url) {{
+    event.preventDefault();
+    dispatchAction('open', openBtn.dataset.url);
   }}
-
-  function formatHost(url) {{
-    try {{
-      const parsed = new URL(url);
-      const path = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname : '';
-      return parsed.host + path;
-    }} catch (_) {{
-      return url;
-    }}
+}});
+document.addEventListener('keydown', function(event) {{
+  if (event.key === 'Escape') {{
+    event.preventDefault();
+    dispatchAction('close');
   }}
-
-  function ensureShell() {{
-    if (!document.getElementById('lx-bm-style')) {{
-      const style = document.createElement('style');
-      style.id = 'lx-bm-style';
-      style.textContent = CSS;
-      (document.head || document.documentElement).appendChild(style);
-    }}
-    let panel = document.getElementById('lx-bm-panel');
-    if (!panel && document.body) {{
-      panel = document.createElement('div');
-      panel.id = 'lx-bm-panel';
-      panel.className = 'panel';
-      document.body.innerHTML = '';
-      document.body.appendChild(panel);
-    }}
-    return panel;
-  }}
-
-  window.__lxRenderBookmarks = function(data) {{
-    const panel = ensureShell();
-    if (!panel) return;
-    const isDark = Boolean(data && data.isDark);
-    document.body.classList.toggle('dark', isDark);
-    const bookmarks = Array.isArray(data && data.bookmarks) ? data.bookmarks : [];
-    const labels = (data && data.labels) || {{}};
-
-    panel.innerHTML = '';
-
-    const header = document.createElement('div');
-    header.className = 'header';
-    const titleEl = document.createElement('span');
-    titleEl.textContent = labels.title || '书签';
-    header.appendChild(titleEl);
-    if (bookmarks.length > 0) {{
-      const countEl = document.createElement('span');
-      countEl.className = 'count';
-      countEl.textContent = String(bookmarks.length);
-      header.appendChild(countEl);
-    }}
-    panel.appendChild(header);
-
-    const list = document.createElement('div');
-    list.className = 'list';
-    if (bookmarks.length === 0) {{
-      const empty = document.createElement('div');
-      empty.className = 'empty';
-      empty.textContent = labels.emptyText || '暂无书签';
-      list.appendChild(empty);
-    }} else {{
-      for (const item of bookmarks) {{
-        const url = String((item && item.url) || '');
-        if (!url) continue;
-        const displayTitle = String((item && item.title) || '').trim() || formatHost(url);
-        const row = document.createElement('div');
-        row.className = 'row';
-
-        const openBtn = document.createElement('button');
-        openBtn.type = 'button';
-        openBtn.className = 'open-btn';
-        openBtn.dataset.url = url;
-        openBtn.title = url;
-
-        const icon = document.createElement('span');
-        icon.className = 'icon';
-        if (item && item.favicon) {{
-          const img = document.createElement('img');
-          img.src = String(item.favicon);
-          img.alt = '';
-          img.onerror = function() {{ icon.innerHTML = GLOBE_SVG; }};
-          icon.appendChild(img);
-        }} else {{
-          icon.innerHTML = GLOBE_SVG;
-        }}
-
-        const meta = document.createElement('span');
-        meta.className = 'meta';
-        const tEl = document.createElement('span');
-        tEl.className = 'title';
-        tEl.textContent = displayTitle;
-        const uEl = document.createElement('span');
-        uEl.className = 'url';
-        uEl.textContent = formatHost(url);
-        meta.appendChild(tEl);
-        meta.appendChild(uEl);
-
-        openBtn.appendChild(icon);
-        openBtn.appendChild(meta);
-
-        const removeBtn = document.createElement('button');
-        removeBtn.type = 'button';
-        removeBtn.className = 'remove-btn';
-        removeBtn.dataset.url = url;
-        const removeTpl = String(labels.removeLabel || '移除 {{name}}');
-        const removeText = removeTpl.replace('{{name}}', displayTitle);
-        removeBtn.title = removeText;
-        removeBtn.setAttribute('aria-label', removeText);
-        removeBtn.innerHTML = CLOSE_SVG;
-
-        row.appendChild(openBtn);
-        row.appendChild(removeBtn);
-        list.appendChild(row);
-      }}
-    }}
-    panel.appendChild(list);
-  }};
-
-  document.addEventListener('click', function(event) {{
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target) return;
-    const removeBtn = target.closest('.remove-btn');
-    if (removeBtn instanceof HTMLElement && removeBtn.dataset.url) {{
-      event.preventDefault();
-      event.stopPropagation();
-      dispatchAction('remove', removeBtn.dataset.url);
-      return;
-    }}
-    const openBtn = target.closest('.open-btn');
-    if (openBtn instanceof HTMLElement && openBtn.dataset.url) {{
-      event.preventDefault();
-      dispatchAction('open', openBtn.dataset.url);
-    }}
-  }});
-
-  document.addEventListener('keydown', function(event) {{
-    if (event.key === 'Escape') {{
-      event.preventDefault();
-      dispatchAction('close');
-    }}
-  }});
-
-  const mount = function() {{ window.__lxRenderBookmarks(initialData); }};
-  if (document.readyState === 'loading') {{
-    document.addEventListener('DOMContentLoaded', mount, {{ once: true }});
-  }} else {{
-    mount();
-  }}
-}})({serialized});"#
+}});
+</script></body></html>"#,
+        body_class = body_class,
+        title = escape_html(header_title),
+        count = count_html,
+        list = list_html,
+        globe = GLOBE_SVG,
     )
 }
 
