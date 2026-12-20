@@ -11,6 +11,7 @@ import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionSource;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionMapper;
+import com.summit.dp.session.infrastructure.persistence.po.ExecutorAgentRefCountPO;
 import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.turn.domain.model.SubmitMode;
@@ -376,11 +377,16 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     }
 
     @Override
-    public long countByExecutorAgent(Long executorAgentId) {
-        if (executorAgentId == null) {
-            return 0L;
+    public Map<Long, Long> countByExecutorAgents(Collection<Long> executorAgentIds) {
+        // 空集合会拼出非法 IN ()，直接给空映射。
+        if (executorAgentIds == null || executorAgentIds.isEmpty()) {
+            return Map.of();
         }
-        return sessionMapper.countByExecutorAgent(executorAgentId);
+        Map<Long, Long> counts = new HashMap<>();
+        for (ExecutorAgentRefCountPO row : sessionMapper.countByExecutorAgents(executorAgentIds)) {
+            counts.put(row.getExecutorAgentId(), row.getSessionCount());
+        }
+        return counts;
     }
 
     @Override

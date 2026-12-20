@@ -2,6 +2,7 @@ package com.summit.dp.session.infrastructure.persistence.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.summit.dp.execution.ExecutionStatusCodes;
+import com.summit.dp.session.infrastructure.persistence.po.ExecutorAgentRefCountPO;
 import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -113,12 +114,18 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
     SessionPO selectLatestByRootAndExternalPeer(@Param("root") Long rootSessionId, @Param("peerKey") String peerKey);
 
     /**
-     * 某个 Agent 被多少个会话用作执行体（删除 Agent 前的引用计数）。
+     * 一批 Agent 各自被多少个会话用作执行体（删除 Agent 前的引用计数）。
      *
-     * <p>只看会话级的执行绑定列，不看 {@code agent_id}（那一列是子会话归属关系）。</p>
+     * <p>只返回有引用的那些 Agent：一条 SQL 覆盖整批，批量删除不做逐个往返。
+     * 只看会话级的执行绑定列，不看 {@code agent_id}（那一列是子会话归属关系）。</p>
+     *
+     * @param agentIds 待查 Agent id，调用前保证非空（空集合会拼出非法 {@code IN ()})
      */
-    @Select("SELECT COUNT(*) FROM session WHERE executor_agent_id = #{agentId}")
-    long countByExecutorAgent(@Param("agentId") Long agentId);
+    @Select("<script>SELECT executor_agent_id, COUNT(*) AS session_count FROM session"
+            + " WHERE executor_agent_id IN "
+            + "<foreach collection='agentIds' item='agentId' open='(' separator=',' close=')'>#{agentId}</foreach>"
+            + " GROUP BY executor_agent_id</script>")
+    List<ExecutorAgentRefCountPO> countByExecutorAgents(@Param("agentIds") Collection<Long> agentIds);
 
     /**
      * 依附在这批会话上的侧栏聊天会话 id。

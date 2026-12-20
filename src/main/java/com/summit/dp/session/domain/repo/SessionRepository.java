@@ -185,12 +185,15 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
     void changeSubmitMode(Long sessionId, SubmitMode submitMode);
 
     /**
-     * 统计有多少会话以某个 Agent 为执行体（删除 Agent 前的引用校验）。
+     * 统计一批 Agent 各被多少个会话用作执行体（删除 Agent 前的引用校验）。
      *
-     * @param executorAgentId 执行体 Agent id；{@code null} 返回 0
-     * @return 引用了它的会话行数
+     * <p>一次分组查询取回整批映射：勾选 N 个智能体就是一条 SQL，不逐个查。
+     * 没有会话引用的 Agent 不在返回值里，调用方按下标取 0。</p>
+     *
+     * @param executorAgentIds 执行体 Agent id；空入参返回空映射
+     * @return Agent id → 引用了它的会话行数
      */
-    long countByExecutorAgent(Long executorAgentId);
+    Map<Long, Long> countByExecutorAgents(Collection<Long> executorAgentIds);
 
     /**
      * 从候选里挑出**仍然存在**的会话 id（一次 {@code IN} 查询）。

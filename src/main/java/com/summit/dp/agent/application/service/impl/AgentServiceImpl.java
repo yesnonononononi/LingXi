@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /** Agent 应用层服务实现（生成骨架） */
 @Service
@@ -204,6 +205,7 @@ public class AgentServiceImpl implements AgentService {
      */
     private String findDeleteBlocker(List<Agent> agents) {
         List<String> blockers = new ArrayList<>();
+        List<Agent> candidates = new ArrayList<>();
         for (Agent agent : agents) {
             // 内置 Agent 只允许禁用与改配：删了下次启动还会被种回来，
             // 用户以为删了却看到它又出现，比直接拒掉更让人困惑。
@@ -216,10 +218,18 @@ public class AgentServiceImpl implements AgentService {
                 blockers.add("「" + agent.getName() + "」是通用子代理，请先取消它的「通用子代理」标记再删除");
                 continue;
             }
-            long boundSessions = sessionRepository.countByExecutorAgent(agent.getId());
-            if (boundSessions > 0) {
-                blockers.add("「" + agent.getName() + "」被 " + boundSessions
-                        + " 个会话用作执行体，请先在这些会话里换掉执行设置再删除");
+            candidates.add(agent);
+        }
+        if (!candidates.isEmpty()) {
+            // 引用计数一次查全批：勾选 N 个就查 N 次，批量删除会退化成 N 次往返。
+            Map<Long, Long> boundSessions = sessionRepository.countByExecutorAgents(
+                    candidates.stream().map(Agent::getId).toList());
+            for (Agent agent : candidates) {
+                long bound = boundSessions.getOrDefault(agent.getId(), 0L);
+                if (bound > 0) {
+                    blockers.add("「" + agent.getName() + "」被 " + bound
+                            + " 个会话用作执行体，请先在这些会话里换掉执行设置再删除");
+                }
             }
         }
         if (blockers.isEmpty()) return null;

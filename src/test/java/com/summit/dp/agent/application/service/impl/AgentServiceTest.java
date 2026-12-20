@@ -20,6 +20,7 @@ import org.mockito.ArgumentCaptor;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -195,7 +196,7 @@ class AgentServiceTest {
     @DisplayName("删除：仍被会话用作执行体的智能体不可删")
     void delByIdRejectsSessionBoundAgent() {
         when(repository.findById(1L)).thenReturn(Optional.of(plainAgent(1L, "客服")));
-        when(sessionRepository.countByExecutorAgent(1L)).thenReturn(3L);
+        when(sessionRepository.countByExecutorAgents(anyCollection())).thenReturn(Map.of(1L, 3L));
 
         ClientException error = assertThrows(ClientException.class, () -> service.delById(1L));
         assertTrue(error.getMessage().contains("3 个会话"), "要求带上引用条数，否则用户不知道从哪查：" + error.getMessage());
@@ -244,12 +245,14 @@ class AgentServiceTest {
     }
 
     @Test
-    @DisplayName("批量删除：有一个勾选项仍被会话引用就整批拒掉")
+    @DisplayName("批量删除：有一个勾选项仍被会话引用就整批拒掉，且引用计数只查一次")
     void batchDelRejectsWhenAnyAgentIsSessionBound() {
         when(repository.findList(any())).thenReturn(List.of(plainAgent(1L, "甲"), plainAgent(2L, "乙")));
-        when(sessionRepository.countByExecutorAgent(2L)).thenReturn(1L);
+        when(sessionRepository.countByExecutorAgents(anyCollection())).thenReturn(Map.of(2L, 1L));
 
-        assertThrows(ClientException.class, () -> service.batchDel(batchDelete(List.of(1L, 2L))));
+        ClientException error = assertThrows(ClientException.class, () -> service.batchDel(batchDelete(List.of(1L, 2L))));
+        assertTrue(error.getMessage().contains("1 个会话"), "拒绝文案要点名被引用条数：" + error.getMessage());
+        verify(sessionRepository, times(1)).countByExecutorAgents(anyCollection());
         verify(repository, never()).deleteByIds(any());
     }
 
