@@ -140,13 +140,15 @@ watch(
 
 <template>
   <Transition name="change-list-slide">
+    <!-- 高度上限：视口高度的 1/4 与容器剩余高度取小 —— 文件再多也只是内部滚动，
+         不会把浮层拉成几乎贴底的整屏抽屉。 -->
     <aside
       v-if="open"
       data-testid="file-change-panel"
       data-slot="file-change-panel"
       role="region"
       :aria-label="t('chat.changeList.title')"
-      class="absolute right-4 top-[calc(var(--lx-titlebar-height,0px)+3rem)] z-30 flex max-h-[calc(100%-4rem-var(--lx-titlebar-height,0px))] w-[320px] flex-col overflow-hidden rounded-lx-lg border border-lx-border bg-lx-surface-elevated shadow-lx-3 backdrop-blur-lx-panel"
+      class="absolute right-4 top-[calc(var(--lx-titlebar-height,0px)+3rem)] z-30 flex max-h-[min(25vh,calc(100%-4rem-var(--lx-titlebar-height,0px)))] w-[320px] flex-col overflow-hidden rounded-lx-lg border border-lx-border bg-lx-surface-elevated shadow-lx-3 backdrop-blur-lx-panel"
     >
       <!-- 头部：标题 + 总量 + 收起。与用量审计面板同一个锚点，两者互斥（由顶栏入口统一控制）。 -->
       <header class="flex shrink-0 items-center justify-between gap-2 border-b border-lx-border-subtle px-3 py-2">
