@@ -1,7 +1,9 @@
 package com.summit.dp.remote.application;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.summit.dp.remote.domain.model.RemoteDevice;
 import com.summit.dp.remote.domain.model.RemoteDeviceKind;
+import com.summit.dp.shared.config.PlainLongSerializer;
 import com.summit.dp.shared.exception.ClientException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -159,6 +161,9 @@ public class RemoteBootstrapService {
     /**
      * 接入结果。
      *
+     * <p><b>{@code expiresInSeconds} 显式按数字下发</b>：全局把 {@code Long}/{@code long} 序列化成字符串
+     * 是为防雪花 ID 丢精度，而有效期是时长不是 ID —— 客户端按整数解析它，拿到字符串整条响应就解析失败。</p>
+     *
      * @param instanceId          后端实例标识，客户端按它归档凭证
      * @param fingerprint         后端签署密钥指纹，客户端记入 known_hosts 等价物
      * @param deviceId            设备标识
@@ -169,15 +174,17 @@ public class RemoteBootstrapService {
      * @param expiresInSeconds    凭证有效期（秒）
      */
     public record BootstrapResult(String instanceId, String fingerprint, String deviceId, String name,
-                                  String kind, String deviceFingerprint, String token, long expiresInSeconds) {
+                                  String kind, String deviceFingerprint, String token,
+                                  @JsonSerialize(using = PlainLongSerializer.class) long expiresInSeconds) {
     }
 
     /**
      * 握手结果。
      *
      * @param token            新签发的凭证
-     * @param expiresInSeconds 有效期（秒）
+     * @param expiresInSeconds 有效期（秒），同 {@link BootstrapResult} 按数字下发
      */
-    public record TokenResult(String token, long expiresInSeconds) {
+    public record TokenResult(String token,
+                              @JsonSerialize(using = PlainLongSerializer.class) long expiresInSeconds) {
     }
 }

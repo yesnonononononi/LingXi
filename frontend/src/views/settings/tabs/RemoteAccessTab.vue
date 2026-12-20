@@ -20,6 +20,7 @@ import {resolveUserFacingMessage} from '../../../services/interceptor';
 import {isDesktopApp, resolveBackendOrigin} from '../../../utils/apiConfig';
 import {isOk} from '../../../utils/api';
 import {type RemoteBackendEntry} from '../../../utils/platform';
+import {describeBackendIpcError} from '../../../composables/useRemotePairing';
 import {isCurrentBackend, listRemoteBackends, switchRemoteBackend} from '../../../utils/remoteBackend';
 import type {Result} from '../../../services/types';
 import {toast} from '../../../composables/useToast';
@@ -144,7 +145,7 @@ async function connectBackend(): Promise<void> {
     form.value = { baseUrl: '', alias: '', code: '' };
     await refreshBackends();
   } catch (e) {
-    toast(e instanceof Error ? e.message : t('settings.remote.connectFailed'), 'danger');
+    toast(describeBackendIpcError(e, t('settings.remote.connectFailed')), 'danger');
   } finally {
     busy.value = false;
   }

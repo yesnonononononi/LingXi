@@ -88,7 +88,7 @@ export async function removeStaleBackend(): Promise<void> {
     state.staleInstanceId = null;
     state.reason = null;
   } catch (error) {
-    state.error = describeIpcError(error);
+    state.error = describeBackendIpcError(error, t('settings.remote.reconnectFailed'));
   } finally {
     state.submitting = false;
   }
@@ -110,7 +110,7 @@ export async function submitRemotePairing(rawCode: string): Promise<boolean> {
     await api.bootstrapRemote({baseUrl: state.baseUrl, code, kind: 'DESKTOP'});
     return true;
   } catch (error) {
-    state.error = describeIpcError(error);
+    state.error = describeBackendIpcError(error, t('settings.remote.reconnectFailed'));
     return false;
   } finally {
     state.submitting = false;
@@ -133,11 +133,21 @@ export function closeRemotePairing(): void {
   dismissed = true;
 }
 
-function describeIpcError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : '';
+/**
+ * 后端接入类 IPC 失败的对外文案。
+ *
+ * <p>宿主的拒绝有两种形态：Electron 抛 {@code Error}，Tauri 把命令的 {@code Result<T, String>}
+ * 直接拒绝成裸字符串。只认 {@code instanceof Error} 会把后者当成空串，真实原因
+ * （如「后端返回非 JSON 响应」）被兜底文案盖掉，弹窗上只剩一句「检查接入码」。</p>
+ *
+ * @param error    宿主拒绝值
+ * @param fallback 无可用文案时的兜底
+ */
+export function describeBackendIpcError(error: unknown, fallback: string): string {
+  const raw = typeof error === 'string' ? error : error instanceof Error ? error.message : '';
   // 主进程抛错经 Electron IPC 会带 "Error invoking remote method '…': Error: " 前缀，去掉后才是给用户看的话。
   const cleaned = raw.replace(/^Error invoking remote method '[^']*':\s*(?:Error:\s*)?/, '').trim();
-  return cleaned || t('settings.remote.reconnectFailed');
+  return cleaned || fallback;
 }
 
 export function useRemotePairing() {
