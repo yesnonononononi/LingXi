@@ -1877,8 +1877,14 @@ impl ProjectPageManager {
             logical_win.height,
         );
         let html = render_bookmarks_overlay_html(&bookmarks, &labels, is_dark);
+        let bg_color = if is_dark {
+            tauri::window::Color(30, 30, 34, 255)
+        } else {
+            tauri::window::Color(255, 255, 255, 255)
+        };
 
         if let Some(existing) = app.get_webview(BOOKMARKS_OVERLAY_LABEL) {
+            let _ = existing.set_background_color(Some(bg_color));
             let _ = existing.set_position(LogicalPosition::new(x, y));
             let _ = existing.set_size(LogicalSize::new(width, height));
             let _ = existing.show();
@@ -1886,11 +1892,12 @@ impl ProjectPageManager {
             return Ok(());
         }
 
-        let about_blank = Url::parse("about:blank").map_err(|e| e.to_string())?;
+        let initial_url = build_bookmarks_data_url(&html)?;
         let inner_for_nav = Arc::clone(&self.inner);
         let app_for_nav = app.clone();
 
-        let builder = WebviewBuilder::new(BOOKMARKS_OVERLAY_LABEL, WebviewUrl::External(about_blank))
+        let builder = WebviewBuilder::new(BOOKMARKS_OVERLAY_LABEL, WebviewUrl::External(initial_url))
+            .background_color(bg_color)
             .on_navigation(move |url| {
                 if let Some((action, target_url)) = parse_bookmarks_navigation(url) {
                     let generation = inner_for_nav
@@ -1908,7 +1915,7 @@ impl ProjectPageManager {
                     let _ = app_for_nav.emit_to("main", "project-page:event", event);
                     return false;
                 }
-                url.scheme() == "about"
+                matches!(url.scheme(), "about" | "data")
             });
 
         let wv = main_window
@@ -1919,7 +1926,6 @@ impl ProjectPageManager {
             )
             .map_err(|e| format!("创建书签浮层视图失败：{e}"))?;
         let _ = wv.show();
-        load_bookmarks_html(&wv, &html)?;
         Ok(())
     }
 
@@ -2076,6 +2082,14 @@ fn parse_bookmarks_navigation(url: &Url) -> Option<(&'static str, Option<String>
         "close" => Some(("close", None)),
         _ => None,
     }
+}
+
+fn build_bookmarks_data_url(html: &str) -> Result<Url, String> {
+    use base64::Engine as _;
+
+    let encoded = base64::engine::general_purpose::STANDARD.encode(html.as_bytes());
+    let raw = format!("data:text/html;charset=utf-8;base64,{encoded}");
+    Url::parse(&raw).map_err(|e| format!("构造书签浮层页面地址失败：{e}"))
 }
 
 #[cfg(windows)]

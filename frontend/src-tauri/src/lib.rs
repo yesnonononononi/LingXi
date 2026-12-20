@@ -171,6 +171,33 @@ fn ensure_plugin_window(window: &WebviewWindow) -> Result<(), String> {
     }
 }
 
+#[cfg(windows)]
+fn apply_webview2_color_scheme(window: &WebviewWindow, mode: &str) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_13, COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO,
+        COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK, COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
+    };
+    use windows::core::Interface;
+
+    let scheme = match mode {
+        "dark" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK,
+        "light" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
+        _ => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO,
+    };
+    let _ = window.with_webview(move |platform_wv| {
+        let outcome = unsafe { platform_wv.controller().CoreWebView2() }
+            .and_then(|core| core.cast::<ICoreWebView2_13>())
+            .and_then(|wv13| unsafe { wv13.Profile() })
+            .and_then(|profile| unsafe { profile.SetPreferredColorScheme(scheme) });
+        if let Err(err) = outcome {
+            eprintln!("[theme] 同步 WebView2 配色方案失败：{err}");
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn apply_webview2_color_scheme(_window: &WebviewWindow, _mode: &str) {}
+
 #[tauri::command]
 fn window_set_titlebar_theme(window: WebviewWindow, mode: String) -> Result<bool, String> {
     ensure_main_window(&window)?;
@@ -180,6 +207,7 @@ fn window_set_titlebar_theme(window: WebviewWindow, mode: String) -> Result<bool
         _ => None,
     };
     window.set_theme(target).map_err(|e| e.to_string())?;
+    apply_webview2_color_scheme(&window, &mode);
     let current = window.theme().map_err(|e| e.to_string())?;
     Ok(matches!(current, Theme::Dark))
 }
