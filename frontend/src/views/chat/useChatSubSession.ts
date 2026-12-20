@@ -19,7 +19,6 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
   const { currentActiveSession } = options;
 
   const isSubPanelOpen = ref(false);
-  const isSubSessionsOverviewOpen = ref(false);
   /**
    * 详情抽屉的目标 id。
    *
@@ -68,12 +67,6 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
     return findChildSessionById(teamSubSessions.value, activeViewingSubSessionId.value);
   });
 
-  const handleOpenSubSessionDetailFromOverview = (sub: SubSessionVO) => {
-    if (sub?.id == null) return;
-    selectedSubSessionDetailId.value = String(sub.id);
-    isSubSessionDetailOpen.value = true;
-  };
-
   /**
    * 用户点选团队子会话（消息区卡片、侧栏二级分支、任务栏团队胶囊）。
    *
@@ -97,7 +90,6 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
 
   return {
     isSubPanelOpen,
-    isSubSessionsOverviewOpen,
     selectedSubSessionForDetail,
     isSubSessionDetailOpen,
     activeViewingSubSessionId,
@@ -112,7 +104,6 @@ export function useChatSubSession(options: ChatSubSessionOptions) {
     activeSubSessionTurnMap: transcript.turnMap,
     activeViewingSubSessionVO,
     resolveRootSessionId,
-    handleOpenSubSessionDetailFromOverview,
     handleSelectSubSessionOption,
     handleLoadMoreSubSessionHistory: transcript.loadMore,
     handleRetrySubSessionMessages: transcript.retry,

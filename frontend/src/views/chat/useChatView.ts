@@ -1462,7 +1462,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     // 弹窗与面板
     isWorkspaceModalOpen: workspace.isWorkspaceModalOpen,
     isTeamModalOpen,
-    isSubSessionsOverviewOpen: subSession.isSubSessionsOverviewOpen,
     selectedSubSessionForDetail: subSession.selectedSubSessionForDetail,
     activeViewingSubSessionId: subSession.activeViewingSubSessionId,
     isSubPanelOpen: subSession.isSubPanelOpen,
@@ -1575,7 +1574,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleRetrySessionLoad: sessionList.handleRetrySessionLoad,
     handleRetrySubSessionMessages: subSession.handleRetrySubSessionMessages,
     handleSelectSubSessionOption: subSession.handleSelectSubSessionOption,
-    handleOpenSubSessionDetailFromOverview: subSession.handleOpenSubSessionDetailFromOverview,
     // 滚动事件
     handleScrollToBottomClick,
     handleMessagesScroll,

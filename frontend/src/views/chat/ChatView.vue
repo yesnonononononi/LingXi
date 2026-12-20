@@ -656,15 +656,6 @@
         @created="handleTeamCreated"
       />
 
-      <!-- 主会话全部子代理会话概览抽屉 -->
-      <SubSessionsOverviewDrawer
-        :isOpen="isSubSessionsOverviewOpen"
-        :subSessions="teamSubSessions"
-        :isDark="displayIsDark"
-        @close="isSubSessionsOverviewOpen = false"
-        @selectSubSession="handleOpenSubSessionDetailFromOverview"
-      />
-
       <!-- 子代理会话独立轨迹详情抽屉 -->
       <SubSessionDetailDrawer
         :isOpen="isSubSessionDetailOpen"
@@ -781,7 +772,6 @@ import ChatResendDialog from '../../components/chat/ChatResendDialog.vue';
 import SettingsModal from '../settings/SettingsModal.vue';
 import WorkspaceModal from '../../components/chat/WorkspaceModal.vue';
 import TeamModal from '../../components/chat/TeamModal.vue';
-import SubSessionsOverviewDrawer from '../../components/chat/SubSessionsOverviewDrawer.vue';
 import SubSessionDetailDrawer from '../../components/chat/SubSessionDetailDrawer.vue';
 import SessionConnectionNotice from '../../components/chat/SessionConnectionNotice.vue';
 import SubAgentSidePanel from '../../components/chat/SubAgentSidePanel.vue';
@@ -1207,7 +1197,6 @@ const {
   selectedTeamId,
   isWorkspaceModalOpen,
   isTeamModalOpen,
-  isSubSessionsOverviewOpen,
   selectedSubSessionForDetail,
   activeViewingSubSessionId,
   isSubPanelOpen,
@@ -1314,7 +1303,6 @@ const {
   handleRetrySessionLoad,
   handleRetrySubSessionMessages,
   handleSelectSubSessionOption,
-  handleOpenSubSessionDetailFromOverview,
   handleScrollToBottomClick,
   handleMessagesScroll,
   handleMessagesWheel,

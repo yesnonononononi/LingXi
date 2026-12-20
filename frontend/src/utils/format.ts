@@ -7,8 +7,7 @@
  * 被替换的位置：
  *   - formatDuration ← components/chat/ChatMessageItem.vue:381-388
  *   - formatClockTime← components/chat/SubSessionDetailDrawer.vue:230
- *                      components/chat/SubSessionsOverviewDrawer.vue:166
- *                      （两处均为无参 `new Date(x).toLocaleTimeString()`，格式一致）
+ *                      （无参 `new Date(x).toLocaleTimeString()`）
  *
  * 说明：ChatMessageItem 的 displayTime 使用 `toLocaleTimeString([], {hour,minute})`
   *       （两位时分，格式与上面两处不同），为避免改变 UI 输出，**未**纳入本模块。
