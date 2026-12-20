@@ -25,10 +25,8 @@ const BROWSER_TOOL_LABELS: Record<string, string> = {
   browser_scroll: '滚动页面',
   browser_console: '检查控制台日志',
   browser_network: '检查网络请求',
-  browser_network_detail: '查看请求详情',
   browser_evaluate: '执行页面脚本',
   browser_press_key: '按键操作',
-  browser_type: '输入文本',
   browser_batch: '批量操作页面',
 };
 

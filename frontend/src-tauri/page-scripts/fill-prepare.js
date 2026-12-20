@@ -1,11 +1,18 @@
 /**
- * browser_fill 的页面侧预处理：定位元素、滚动到位、聚焦并准备好插入位置。
- *
- *select 由本脚本直接改值并派发事件（原生输入通道对下拉无效）；其余元素只做
- * 选区准备，真正的文本写入由主进程走 insertText / CDP，保证 isTrusted。
+ * browser_fill 的页面侧预处理：复用 lxLocateTarget（支持 ref / selector / label / placeholder / within），
+ * 滚动到位、聚焦并准备好选区，回传 resolvedRef 供后续回读/降级/提交精准复用同一元素。
  */
 
-const located = lxLocateIndexed(args.rawRef, args.selector, args.index);
+const located = lxLocateTarget({
+  ref: args.rawRef,
+  selector: args.selector,
+  label: args.label,
+  placeholder: args.placeholder,
+  within: args.within,
+  index: args.index,
+  defaultSelector: args.defaultFillSelector || 'input:not([type="hidden"]), textarea, select, [contenteditable="true"], [contenteditable=""], [role="textbox"], [role="searchbox"], [role="combobox"]',
+});
+
 if (located.error) {
   return {
     ok: false,
@@ -15,33 +22,26 @@ if (located.error) {
   };
 }
 const el = located.el;
+const resolvedRef = lxBindRef(el);
 
 el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
 if (typeof el.focus === 'function') el.focus();
 
 if (el.tagName === 'SELECT') {
-  const options = Array.from(el.options || []);
-  const byValue = options.find(option => option.value === args.textValue);
-  const byText = byValue
-    || options.find(option => lxNormalizeText(option.textContent) === args.textValue)
-    || options.find(option => lxNormalizeText(option.textContent).includes(args.textValue));
-  const resolved = byText ? byText.value : args.textValue;
-  const descriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
-  if (descriptor && descriptor.set) descriptor.set.call(el, resolved);
-  else el.value = resolved;
-  el.dispatchEvent(new Event('input', {bubbles: true}));
-  el.dispatchEvent(new Event('change', {bubbles: true}));
+  lxApplyElementValue(el, args.textValue, true);
   if (args.submit && el.form && typeof el.form.requestSubmit === 'function') el.form.requestSubmit();
-  return {ok: true, handled: true, ...lxDescribe(el)};
+  return {ok: true, handled: true, resolvedRef, ...lxDescribe(el)};
 }
 
 const valueLengthBefore = lxValueLength(el);
 const isEmptyBefore = valueLengthBefore === 0;
 if (el.isContentEditable) {
-  const range = document.createRange();
+  const doc = el.ownerDocument || document;
+  const win = doc.defaultView || window;
+  const range = doc.createRange();
   range.selectNodeContents(el);
   if (!args.clear) range.collapse(false);
-  const selection = window.getSelection();
+  const selection = win.getSelection();
   if (selection) {
     selection.removeAllRanges();
     selection.addRange(range);
@@ -60,4 +60,4 @@ const vh = window.innerHeight || document.documentElement.clientHeight || 0;
 const centerX = vw > 0 ? Math.max(0, Math.min(vw - 1, rawCenter.x)) : rawCenter.x;
 const centerY = vh > 0 ? Math.max(0, Math.min(vh - 1, rawCenter.y)) : rawCenter.y;
 
-return {ok: true, handled: false, isEmptyBefore, valueLengthBefore, centerX, centerY};
+return {ok: true, handled: false, resolvedRef, isEmptyBefore, valueLengthBefore, centerX, centerY};

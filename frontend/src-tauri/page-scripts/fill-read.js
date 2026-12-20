@@ -1,8 +1,15 @@
 /**
- * browser_fill 的页面侧回读：确认文本真的写进去了（insertText 在面板失焦时可能被吞）。
+ * browser_fill 的页面侧回读：确认文本真的写进去了（优先复用 prepare 回传的 resolvedRef）。
  */
 
-const located = lxLocateIndexed(args.rawRef, args.selector, args.index);
+const located = lxLocateTarget({
+  ref: args.rawRef,
+  selector: args.selector,
+  label: args.label,
+  placeholder: args.placeholder,
+  within: args.within,
+  index: args.index,
+});
 if (located.error) {
   return {ok: false, error: located.error, matchedCount: located.matchedCount};
 }
