@@ -358,8 +358,12 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
         }, envelope);
         return;
       case 'usage_update':
-        // ACP usage_update 必须给出上下文窗口大小（size），LingXi 事件只有 token 计数，不臆造字段。
-        log(`usage_update 无上下文窗口大小，跳过标准投影: totalTokens=${evt.totalTokens ?? 'n/a'}`);
+        // 上下文窗口占用：used/size 直接来自后端 ContextUsageMetric 的 tokenCount/maxTokens。
+        await notifyUpdate(sessionId, {
+          sessionUpdate: 'usage_update',
+          used: evt.used,
+          size: evt.size,
+        }, envelope);
         return;
       default:
         return;

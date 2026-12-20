@@ -58,8 +58,8 @@ public sealed interface AcpEvent permits
     record ElicitationRequest(String interactionId, String toolCallId, String prompt, Object schema) implements AcpEvent {
     }
 
-    /** Token 用量更新。 */
-    record UsageUpdate(Long inputTokens, Long outputTokens, Long cachedTokens, Long totalTokens) implements AcpEvent {
+    /** 上下文窗口用量：{@code used} 为当前上下文已用 token，{@code size} 为窗口上限 token（口径同 ACP usage_update）。 */
+    record UsageUpdate(long used, long size) implements AcpEvent {
     }
 
     /** 轮次结束信号：{@code stopReason} 取 {@code end_turn / cancelled / error}。 */

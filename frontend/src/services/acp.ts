@@ -62,7 +62,7 @@ export type AcpEvent =
   | { type: 'tool_call_update'; toolCallId?: string | null; status: string; output?: unknown }
   | { type: 'permission_request'; interactionId?: string | null; toolCallId?: string | null; title?: string | null; payload?: unknown }
   | { type: 'elicitation_request'; interactionId?: string | null; toolCallId?: string | null; prompt?: string | null; schema?: unknown }
-  | { type: 'usage_update'; inputTokens?: number | null; outputTokens?: number | null; cachedTokens?: number | null; totalTokens?: number | null }
+  | { type: 'usage_update'; used: number; size: number }
   | { type: 'turn_completed'; stopReason: string; errorMessage?: string | null }
   | { type: 'lx.extension'; name: string; data: Record<string, unknown> };
 

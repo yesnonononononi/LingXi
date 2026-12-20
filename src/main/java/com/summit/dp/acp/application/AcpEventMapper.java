@@ -2,6 +2,7 @@ package com.summit.dp.acp.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.compact.ContextUsageMetric;
 import com.summit.core.conversation.event.*;
 import com.summit.dp.acp.contract.AcpEvent;
 import com.summit.dp.acp.contract.StreamEnvelope;
@@ -50,6 +51,8 @@ public class AcpEventMapper {
                     new AcpEvent.TurnCompleted("cancelled", null);
             case ExecutionErrorEvent err ->
                     new AcpEvent.TurnCompleted("error", err.getErrMsg());
+            case ContextUpdateEvent usage ->
+                    mapContextUsage(usage);
             default -> {
                 JsonNode tree = objectMapper.valueToTree(event);
                 yield new AcpEvent.LxExtensionEvent("lx." + event.type().toLowerCase(), toMap(tree));
@@ -99,15 +102,21 @@ public class AcpEventMapper {
     }
 
     private AcpEvent mapAiMessage(JsonNode node) {
-        JsonNode usage = node.get("tokenUsage");
-        if (usage != null && usage.isObject()) {
-            return new AcpEvent.UsageUpdate(
-                    longOrNull(usage, "inputTokenCount"),
-                    longOrNull(usage, "outputTokenCount"),
-                    longOrNull(usage, "cachedInputTokenCount"),
-                    longOrNull(usage, "totalTokenCount"));
-        }
         return new AcpEvent.LxExtensionEvent("lx.ai_message", toMap(node));
+    }
+
+    /**
+     * 上下文窗口用量 → ACP {@code usage_update}，{@code used} 为上下文已用 token、{@code size} 为窗口上限。
+     *
+     * <p>上限取执行期生效的 {@code ContextWindow.inputTokens}（即设置行 {@code contextWindow} 档位换算），
+     * 与设置页展示同一份数字。未配置窗口上限时 ACP 必填的 {@code size} 无从得出，退回扩展事件不臆造。</p>
+     */
+    private AcpEvent mapContextUsage(ContextUpdateEvent event) {
+        ContextUsageMetric usage = event.getUsage();
+        if (usage == null || usage.maxTokens() <= 0) {
+            return new AcpEvent.LxExtensionEvent("lx.context_update", toMap(objectMapper.valueToTree(event)));
+        }
+        return new AcpEvent.UsageUpdate(usage.tokenCount(), usage.maxTokens());
     }
 
     private AcpEvent mapInteractionCard(JsonNode node) {
@@ -125,13 +134,6 @@ public class AcpEventMapper {
             return null;
         }
         return node.get(field).asText();
-    }
-
-    private static Long longOrNull(JsonNode node, String field) {
-        if (node == null || !node.has(field) || node.get(field).isNull()) {
-            return null;
-        }
-        return node.get(field).asLong();
     }
 
     @SuppressWarnings("unchecked")
