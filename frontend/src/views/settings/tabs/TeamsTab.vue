@@ -103,8 +103,8 @@ const {
         type="button"
         class="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
         :class="activeTeamSection === 'teams'
-          ? 'bg-lx-primary/10 text-lx-primary'
-          : 'text-lx-muted hover:text-lx-primary hover:bg-lx-primary/5'"
+          ? 'bg-lx-accent-soft text-lx-primary'
+          : 'text-lx-muted hover:text-lx-primary hover:bg-lx-accent-soft/60'"
         @click="activeTeamSection = 'teams'"
       >
         团队列表
@@ -113,8 +113,8 @@ const {
         type="button"
         class="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
         :class="activeTeamSection === 'external'
-          ? 'bg-lx-primary/10 text-lx-primary'
-          : 'text-lx-muted hover:text-lx-primary hover:bg-lx-primary/5'"
+          ? 'bg-lx-accent-soft text-lx-primary'
+          : 'text-lx-muted hover:text-lx-primary hover:bg-lx-accent-soft/60'"
         @click="activeTeamSection = 'external'"
       >
         外部连接

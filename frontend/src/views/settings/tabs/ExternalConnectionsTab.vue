@@ -184,8 +184,8 @@ onMounted(() => {
         type="button"
         class="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
         :class="activeSubTab === 'outbound'
-          ? 'bg-lx-primary/10 text-lx-primary'
-          : 'text-lx-muted hover:text-lx-primary hover:bg-lx-primary/5'"
+          ? 'bg-lx-accent-soft text-lx-primary'
+          : 'text-lx-muted hover:text-lx-primary hover:bg-lx-accent-soft/60'"
         @click="activeSubTab = 'outbound'"
       >
         委派外部 Agent
@@ -194,8 +194,8 @@ onMounted(() => {
         type="button"
         class="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
         :class="activeSubTab === 'inbound'
-          ? 'bg-lx-primary/10 text-lx-primary'
-          : 'text-lx-muted hover:text-lx-primary hover:bg-lx-primary/5'"
+          ? 'bg-lx-accent-soft text-lx-primary'
+          : 'text-lx-muted hover:text-lx-primary hover:bg-lx-accent-soft/60'"
         @click="activeSubTab = 'inbound'"
       >
         被外部调用（ACP 契约）
