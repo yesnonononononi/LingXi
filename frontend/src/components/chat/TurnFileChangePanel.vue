@@ -36,7 +36,7 @@ const props = defineProps<{
   sessionId?: string | number | null;
   /** 该轮已落盘的文件编辑次数：执行中每多一次编辑就变，用来触发回查。 */
   editRevision?: number;
-  /** 该轮是否仍在执行：只用于头部「实时」角标。 */
+  /** 该轮是否仍在执行：只作回查信号（收尾时再查一次），不渲染。 */
   executing?: boolean;
 }>();
 
@@ -148,20 +148,23 @@ watch(
       :aria-label="t('chat.changeList.title')"
       class="absolute right-4 top-[calc(var(--lx-titlebar-height,0px)+3rem)] z-30 flex max-h-[calc(100%-4rem-var(--lx-titlebar-height,0px))] w-[320px] flex-col overflow-hidden rounded-lx-lg border border-lx-border bg-lx-surface-elevated shadow-lx-3 backdrop-blur-lx-panel"
     >
-      <!-- 头部：标题 + 实时角标 + 收起。与用量审计面板同一个锚点，两者互斥（由顶栏入口统一控制）。 -->
+      <!-- 头部：标题 + 总量 + 收起。与用量审计面板同一个锚点，两者互斥（由顶栏入口统一控制）。 -->
       <header class="flex shrink-0 items-center justify-between gap-2 border-b border-lx-border-subtle px-3 py-2">
-        <h3 class="flex items-center gap-1.5 text-lx-fs-md font-semibold text-lx-primary">
-          <svg class="h-3.5 w-3.5 text-lx-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <h3 class="flex min-w-0 items-center gap-1.5 text-lx-fs-md font-semibold text-lx-primary">
+          <svg class="h-3.5 w-3.5 shrink-0 text-lx-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 3h8l4 4v14H6z" />
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 3v4h4M9.5 12h5M9.5 16h3" />
           </svg>
-          <span>{{ t('chat.changeList.title') }}</span>
-          <!-- 执行中给个角标：清单每完成一次文件编辑就回查，用户能分清「这条还在长」还是「已经定型」。 -->
+          <span class="shrink-0">{{ t('chat.changeList.title') }}</span>
+          <!-- 全轮合计增删行数：与每行同一口径的总量，未改动时不画「+0 -0」。 -->
           <span
-            v-if="executing"
-            data-testid="file-change-panel-live"
-            class="flex items-center gap-1 rounded-lx-full border border-lx-border-subtle bg-lx-success-soft px-1.5 py-0.5 text-lx-fs-2xs font-normal text-lx-success"
-          >{{ t('chat.changeList.live') }}</span>
+            v-if="rows.length"
+            data-testid="file-change-panel-totals"
+            class="inline-flex items-center gap-1 font-mono text-lx-fs-sm font-medium leading-none select-none"
+          >
+            <span class="text-lx-diff-add-ink">+{{ totals.plusLines }}</span>
+            <span class="text-lx-diff-del-ink">-{{ totals.minusLines }}</span>
+          </span>
         </h3>
         <button
           type="button"
@@ -217,16 +220,6 @@ watch(
           >{{ t('chat.changeList.empty') }}</p>
 
           <template v-else>
-            <div class="flex items-center justify-between gap-2">
-              <span data-testid="file-change-panel-count" class="text-lx-fs-2xs text-lx-muted">
-                {{ t('turnFileChanges.fileCount', {count: String(rows.length)}) }}
-              </span>
-              <span class="inline-flex items-center gap-1 font-mono text-lx-fs-sm font-medium leading-none select-none">
-                <span class="text-lx-diff-add-ink">+{{ totals.plusLines }}</span>
-                <span class="text-lx-diff-del-ink">-{{ totals.minusLines }}</span>
-              </span>
-            </div>
-
             <div class="flex flex-col gap-0.5">
               <component
                 :is="row.edit ? 'button' : 'div'"
