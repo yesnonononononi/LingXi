@@ -38,7 +38,11 @@ const addressField = ref<{ focus: () => void } | null>(null);
 let animationFrame = 0;
 let resizeObserver: ResizeObserver | undefined;
 let mutationObserver: MutationObserver | undefined;
+let globalListenersBound = false;
+let mounted = false;
 let lastLayout = '';
+
+const isPageActive = computed<boolean>(() => Boolean(props.active && preview.open.value));
 
 const syncViewport = (): void => {
   animationFrame = 0;
@@ -47,15 +51,21 @@ const syncViewport = (): void => {
   // 主窗口隐藏到托盘或最小化期间保留原生视图现有布局，不下发 visible: false 拆掉子 WebView，
   // 避免应用浮现瞬间出现异步重显闪烁。
   if (!isViewportVisible()) return;
-  const rect = element.getBoundingClientRect();
-  // 原生视图位于 DOM 上方；全屏/整块模态弹窗显示期间隐藏。
-  // 收藏列表在桌面端走独立的顶层原生浮层（WebContentsView），既不隐藏网页视图（0 白屏），也不挤占布局（0 压缩）。
-  const modalOpen = Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"], dialog[open]'))
-    .some(modal => modal.getClientRects().length > 0 && getComputedStyle(modal).visibility !== 'hidden');
-  const layout = {
-    visible: preview.open.value && props.active && rect.width > 2 && rect.height > 2 && !modalOpen && getComputedStyle(element).visibility !== 'hidden',
-    bounds: {x: rect.x + 1, y: rect.y + 1, width: Math.max(0, rect.width - 2), height: Math.max(0, rect.height - 2)},
-  };
+  let layout: {visible: boolean; bounds: {x: number; y: number; width: number; height: number}};
+  if (!isPageActive.value) {
+    // 非网页模式（如源码预览）直接发一次隐藏指令并跳过 getBoundingClientRect / 全树 querySelectorAll。
+    layout = {visible: false, bounds: {x: 0, y: 0, width: 0, height: 0}};
+  } else {
+    const rect = element.getBoundingClientRect();
+    // 原生视图位于 DOM 上方；全屏/整块模态弹窗显示期间隐藏。
+    // 收藏列表在桌面端走独立的顶层原生浮层（WebContentsView），既不隐藏网页视图（0 白屏），也不挤占布局（0 压缩）。
+    const modalOpen = Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"], dialog[open]'))
+      .some(modal => modal.getClientRects().length > 0 && getComputedStyle(modal).visibility !== 'hidden');
+    layout = {
+      visible: rect.width > 2 && rect.height > 2 && !modalOpen && getComputedStyle(element).visibility !== 'hidden',
+      bounds: {x: rect.x + 1, y: rect.y + 1, width: Math.max(0, rect.width - 2), height: Math.max(0, rect.height - 2)},
+    };
+  }
   const signature = JSON.stringify([preview.generation.value, layout]);
   if (signature === lastLayout) return;
   lastLayout = signature;
@@ -91,6 +101,30 @@ const scheduleViewport = (): void => {
   if (!animationFrame) animationFrame = requestAnimationFrame(syncViewport);
 };
 
+/** 仅在网页视图真正处于激活态时才挂载全局监听，避免源码预览等模式被全树 MutationObserver 与 transitionend 拖慢。 */
+const bindGlobalViewportListeners = (): void => {
+  if (globalListenersBound || !mounted) return;
+  globalListenersBound = true;
+  mutationObserver = new MutationObserver(scheduleViewport);
+  mutationObserver.observe(document.body, {subtree: true, childList: true, attributes: true,
+    attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-modal']});
+  window.addEventListener('resize', scheduleViewport);
+  window.addEventListener('scroll', scheduleViewport, true);
+  document.addEventListener('transitionend', scheduleViewport, true);
+  document.addEventListener('visibilitychange', scheduleViewport);
+};
+
+const unbindGlobalViewportListeners = (): void => {
+  if (!globalListenersBound) return;
+  globalListenersBound = false;
+  mutationObserver?.disconnect();
+  mutationObserver = undefined;
+  window.removeEventListener('resize', scheduleViewport);
+  window.removeEventListener('scroll', scheduleViewport, true);
+  document.removeEventListener('transitionend', scheduleViewport, true);
+  document.removeEventListener('visibilitychange', scheduleViewport);
+};
+
 /**
  * 面板几何过渡期间**停止同步原生视图**。
  *
@@ -111,13 +145,20 @@ const applySliding = (sliding: boolean): void => {
 };
 watch(() => props.sliding, applySliding);
 
+watch(isPageActive, active => {
+  if (active) bindGlobalViewportListeners();
+  else unbindGlobalViewportListeners();
+});
+
 watch(() => [props.active, preview.open.value, preview.generation.value, preview.activeTabId.value, preview.committedUrl.value], () => {
   if (!preview.open.value || !props.active) lastLayout = '';
   scheduleViewport();
   scrollActiveTabIntoView();
 }, {flush: 'post'});
 onMounted(() => {
+  mounted = true;
   resizeObserver = new ResizeObserver(() => {
+    if (!isPageActive.value) return;
     scheduleViewport();
     // 面板被拖窄时标签栏自身变窄，但没有任何状态变化会触发重排滚位：
     // 必须盯住标签栏自己的宽度，并在布局落定后的下一帧再算一次。
@@ -125,23 +166,14 @@ onMounted(() => {
   });
   if (frameArea.value) resizeObserver.observe(frameArea.value);
   if (tabsBar.value) resizeObserver.observe(tabsBar.value);
-  mutationObserver = new MutationObserver(scheduleViewport);
-  mutationObserver.observe(document.body, {subtree: true, childList: true, attributes: true,
-    attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-modal']});
-  window.addEventListener('resize', scheduleViewport);
-  window.addEventListener('scroll', scheduleViewport, true);
-  document.addEventListener('transitionend', scheduleViewport, true);
-  document.addEventListener('visibilitychange', scheduleViewport);
+  if (isPageActive.value) bindGlobalViewportListeners();
   scheduleViewport();
 });
 onBeforeUnmount(() => {
+  mounted = false;
   if (animationFrame) cancelAnimationFrame(animationFrame);
   resizeObserver?.disconnect();
-  mutationObserver?.disconnect();
-  window.removeEventListener('resize', scheduleViewport);
-  window.removeEventListener('scroll', scheduleViewport, true);
-  document.removeEventListener('transitionend', scheduleViewport, true);
-  document.removeEventListener('visibilitychange', scheduleViewport);
+  unbindGlobalViewportListeners();
   lastLayout = '';
   preview.updateLayout({visible: false, bounds: {x: 0, y: 0, width: 0, height: 0}});
 });

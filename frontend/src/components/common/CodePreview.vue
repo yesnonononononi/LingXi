@@ -208,11 +208,7 @@ const isEditingLine = (line: number): boolean => {
             :aria-label="t('filePreview.lineCommentAddTrigger', {line: index + 1})"
             @mousedown.prevent
             @click.stop="openCommentAtLine(index + 1)"
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-              <path d="M8 3.25a.75.75 0 0 1 .75.75v3.25H12a.75.75 0 0 1 0 1.5H8.75V12a.75.75 0 0 1-1.5 0V8.75H4a.75.75 0 0 1 0-1.5h3.25V4A.75.75 0 0 1 8 3.25Z" fill="currentColor" />
-            </svg>
-          </button>
+          >+</button>
         </span>
         <span class="code-cell" v-html="html"></span>
       </div>
@@ -247,6 +243,9 @@ const isEditingLine = (line: number): boolean => {
   align-items: flex-start;
   min-height: 1.6em;
   white-space: pre;
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 21px;
 }
 .code-no {
   flex: none;
@@ -295,9 +294,12 @@ const isEditingLine = (line: number): boolean => {
   border-radius: 4px;
   background: transparent;
   color: var(--lx-preview-muted);
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
   opacity: 0;
   cursor: pointer;
-  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
 }
 .code-line:hover .code-line-add,
 .code-line-add:focus-visible {
@@ -311,7 +313,6 @@ const isEditingLine = (line: number): boolean => {
   outline: 2px solid var(--lx-preview-focus);
   outline-offset: 1px;
 }
-.code-line-add svg { width: 12px; height: 12px; }
 /* 行定位提示：背景走主题令牌，深色浅色都不用另配。 */
 .code-line.is-flash {
   background-color: color-mix(in srgb, var(--lx-info) 18%, transparent);

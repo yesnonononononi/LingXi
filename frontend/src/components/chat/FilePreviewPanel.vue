@@ -586,6 +586,8 @@ const openReviewFile = (file: FilePreviewReviewFile): void => {
  * 空面板的理由 —— 记录里还有这次改了什么，照它画出来。</p>
  */
 const mergedLines = computed<MergedDiffLine[]>(() => {
+  // 非差异视图不合并也不触发双侧 Shiki 着色：普通源码预览只走 CodePreview 一次高亮。
+  if (!isFileMode.value || !hasEdit.value || !isDiffMode.value) return [];
   const text = activeText.value;
   return text ? mergeFullFileDiff(text.content, currentDiff.value.text) : mergeDiffOnly(currentDiff.value.text);
 });

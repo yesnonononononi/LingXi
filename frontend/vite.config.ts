@@ -78,6 +78,10 @@ const vuePlugin = vue()
 export default defineConfig({
   base: './',
   plugins: [vuePlugin, vueNoHmrTypeCachePlugin(vuePlugin)],
+  worker: {
+    // 源码高亮 Worker 按需懒加载 shiki 语言分包，必须输出 ES module 格式。
+    format: 'es',
+  },
   build: {
     rollupOptions: {
       /**
