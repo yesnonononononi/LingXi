@@ -12,6 +12,7 @@ import {
 } from '../../../utils/shortcuts';
 import {listShortcuts} from '../../../shortcuts/actionRegistry';
 import LxInput from '../../../components/common/LxInput.vue';
+import MarkdownRenderer from '../../../components/chat/MarkdownRenderer.vue';
 import {useMemoryCapacity} from './useMemoryCapacity';
 import {useUserMemory} from './useUserMemory';
 import {openUserMemoryDir} from '../../../utils/platform';
@@ -384,7 +385,7 @@ async function submit() {
         </div>
       </div>
 
-      <!-- 用户记忆：磁盘正文只读展示，用量超上限时只把数字标红，不改写内容 -->
+      <!-- 用户记忆：磁盘正文按 Markdown 只读渲染，用量超上限时只把数字标红，不改写内容 -->
       <div class="personalization-block space-y-3" data-testid="user-memory-block">
         <div class="flex items-start justify-between gap-4">
           <div class="min-w-0">
@@ -406,15 +407,17 @@ async function submit() {
             @click="loadUserMemory"
           >{{ copy.retry }}</button>
         </p>
-        <LxInput
-          id="personalization-user-memory"
-          :model-value="userMemoryContent"
-          multiline
-          readonly
-          :label="copy.userMemory"
-          :placeholder="userMemoryLoading ? copy.userMemoryLoading : copy.userMemoryEmpty"
-          class="w-full min-h-40 max-h-80 leading-relaxed overflow-y-auto resize-none"
-        />
+        <div
+          v-if="!userMemoryError"
+          data-testid="user-memory-body"
+          class="max-h-80 min-h-40 overflow-y-auto scrollbar-thin rounded-xl bg-lx-field-bg px-3 py-2 select-text"
+          :style="{'--lx-font-size-xl': 'var(--lx-font-size-md)'}"
+        >
+          <MarkdownRenderer v-if="userMemoryContent" :content="userMemoryContent" />
+          <p v-else class="m-0 text-xs leading-relaxed text-lx-muted">
+            {{ userMemoryLoading ? copy.userMemoryLoading : copy.userMemoryEmpty }}
+          </p>
+        </div>
       </div>
     </section>
 
