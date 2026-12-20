@@ -55,10 +55,33 @@ export interface SessionSnapshot {
   updatedAt?: string | null;
 }
 
+export interface ToolCallLocation {
+  path: string;
+  line?: number | null;
+}
+
+/** 工具调用的内容项：目前只投影 diff 一种（oldText/newText 取工具入参里的改动片段）。 */
+export type ToolCallContent = {
+  type: 'diff';
+  path: string;
+  oldText?: string | null;
+  newText: string;
+};
+
 export type AcpEvent =
+  | { type: 'user_message_chunk'; messageId?: string | null; text?: string | null }
   | { type: 'agent_message_chunk'; messageId?: string | null; text?: string | null }
   | { type: 'agent_thought_chunk'; messageId?: string | null; text?: string | null }
-  | { type: 'tool_call'; toolCallId?: string | null; name?: string | null; kind?: string | null; status: string; input?: unknown }
+  | {
+      type: 'tool_call';
+      toolCallId?: string | null;
+      name?: string | null;
+      kind?: string | null;
+      status: string;
+      input?: unknown;
+      locations?: ToolCallLocation[] | null;
+      content?: ToolCallContent[] | null;
+    }
   | { type: 'tool_call_update'; toolCallId?: string | null; status: string; output?: unknown }
   | { type: 'permission_request'; interactionId?: string | null; toolCallId?: string | null; title?: string | null; payload?: unknown }
   | { type: 'elicitation_request'; interactionId?: string | null; toolCallId?: string | null; prompt?: string | null; schema?: unknown }
@@ -72,6 +95,19 @@ export interface StreamEnvelope {
   turnId?: string | null;
   timestamp: string;
   event: AcpEvent;
+}
+
+/** 一页会话历史（session/load 回放用）：每轮给正序的事件，契约与实时 SSE 同一份。 */
+export interface AcpHistoryTurn {
+  turnId?: string | null;
+  events: AcpEvent[];
+}
+
+export interface AcpHistoryPage {
+  sessionId: string;
+  turns: AcpHistoryTurn[];
+  nextCursor?: string | null;
+  hasMore: boolean;
 }
 
 export interface CreateSessionRequest {
@@ -119,6 +155,11 @@ export const acpApi = {
 
   loadSession: (sessionId: string): Promise<Result<SessionSnapshot>> =>
     http.get<any, Result<SessionSnapshot>>(`/sessions/${encodeURIComponent(sessionId)}`),
+
+  /** 一页会话历史：游标指向更早的一页（session/load 回放内容）。 */
+  listSessionHistory: (sessionId: string, params?: { cursor?: string; size?: number }):
+    Promise<Result<AcpHistoryPage>> =>
+    http.get<any, Result<AcpHistoryPage>>(`/sessions/${encodeURIComponent(sessionId)}/history`, { params }),
 
   forkSession: (sessionId: string, fromTurnId: string): Promise<Result<SessionSnapshot>> =>
     http.post<any, Result<SessionSnapshot>>(`/sessions/${encodeURIComponent(sessionId)}/fork`, { fromTurnId }),

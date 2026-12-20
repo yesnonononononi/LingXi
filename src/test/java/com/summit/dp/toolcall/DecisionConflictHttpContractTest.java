@@ -31,6 +31,7 @@ import com.summit.dp.toolcall.infrastructure.persistence.repository.ToolCallRepo
 import com.summit.dp.acp.api.AcpSessionController;
 import com.summit.dp.acp.application.AcpConfigService;
 import com.summit.dp.acp.application.AcpEventMapper;
+import com.summit.dp.acp.application.AcpHistoryMapper;
 import com.summit.dp.acp.application.AcpSessionFacade;
 import com.summit.dp.acp.infrastructure.AcpSseTransport;
 import com.summit.dp.execution.application.service.ExecutionLocator;
@@ -201,7 +202,7 @@ class DecisionConflictHttpContractTest {
         return new AcpSessionController(new AcpSessionFacade(
                 mock(SessionService.class), mock(SessionBranchService.class), mock(ChatService.class),
                 service, mock(ExecutionLocator.class), mock(AcpConfigService.class),
-                mock(AcpSseTransport.class), mock(AcpEventMapper.class)));
+                mock(AcpSseTransport.class), mock(AcpEventMapper.class), mock(AcpHistoryMapper.class)));
     }
 
     /** 真实引擎装配：版本校验与冲突抛错都走生产实现，只有协调器用桩（冲突发生在受理之前）。 */

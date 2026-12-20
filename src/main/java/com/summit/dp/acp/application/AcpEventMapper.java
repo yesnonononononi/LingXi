@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.compact.ContextUsageMetric;
 import com.summit.core.conversation.event.*;
+import com.summit.core.tool.ToolCallStatus;
 import com.summit.dp.acp.contract.AcpEvent;
 import com.summit.dp.acp.contract.StreamEnvelope;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public class AcpEventMapper {
 
     private final ObjectMapper objectMapper;
+    private final AcpToolCallProjection toolCallProjection;
     private final ConcurrentHashMap<Long, AtomicLong> sequences = new ConcurrentHashMap<>();
 
     /** 投影框架事件。未识别事件统一落入 {@code lx.extension}，不丢弃信息。 */
@@ -40,11 +42,11 @@ public class AcpEventMapper {
             case AgentPartialThinkingEvent thought ->
                     new AcpEvent.AgentThoughtChunk(thought.responseId(), thought.content());
             case ToolCallPrepareEvent tool ->
-                    new AcpEvent.ToolCallEvent(tool.getToolCallId(), tool.getToolName(), null, "preparing", null);
+                    toolCall(tool.getToolCallId(), tool.getToolName(), "preparing", null);
             case ToolCallStartEvent tool ->
-                    new AcpEvent.ToolCallEvent(tool.getRequestId(), tool.getToolName(), null, "running", tool.getArgs());
+                    toolCall(tool.getRequestId(), tool.getToolName(), "running", tool.getArgs());
             case ToolCallEndEvent tool ->
-                    new AcpEvent.ToolCallUpdateEvent(tool.getRequestId(), "completed", tool.getOutput());
+                    new AcpEvent.ToolCallUpdateEvent(tool.getRequestId(), endStatus(tool.resultStatus()), tool.getOutput());
             case ExecutionCompleteEvent ignored ->
                     new AcpEvent.TurnCompleted("end_turn", null);
             case ExecutionCancelledEvent ignored ->
@@ -75,10 +77,10 @@ public class AcpEventMapper {
                     textOrNull(node, "responseId"), textOrNull(node, "content"));
             case "PARTIAL_THINKING" -> new AcpEvent.AgentThoughtChunk(
                     textOrNull(node, "responseId"), textOrNull(node, "content"));
-            case "TOOL_CALL_PREPARE" -> new AcpEvent.ToolCallEvent(
-                    textOrNull(node, "toolCallId"), textOrNull(node, "toolName"), null, "preparing", null);
-            case "TOOL_CALL" -> new AcpEvent.ToolCallEvent(
-                    textOrNull(node, "requestId"), textOrNull(node, "toolName"), null, "running", node.get("args"));
+            case "TOOL_CALL_PREPARE" -> toolCall(
+                    textOrNull(node, "toolCallId"), textOrNull(node, "toolName"), "preparing", null);
+            case "TOOL_CALL" -> toolCall(
+                    textOrNull(node, "requestId"), textOrNull(node, "toolName"), "running", node.get("args"));
             case "TOOL_COMPLETED" -> new AcpEvent.ToolCallUpdateEvent(
                     textOrNull(node, "requestId"), "completed", node.get("output"));
             case "AI_MESSAGE" -> mapAiMessage(node);
@@ -99,6 +101,22 @@ public class AcpEventMapper {
     private StreamEnvelope wrap(long rootSessionId, String turnId, AcpEvent event) {
         long seq = sequences.computeIfAbsent(rootSessionId, ignored -> new AtomicLong(0)).incrementAndGet();
         return new StreamEnvelope(seq, Long.toString(rootSessionId), turnId, Instant.now(), event);
+    }
+
+    /** 工具调用事件：{@code kind}/{@code locations}/{@code content} 一律由投影给出，两处不各自判一遍。 */
+    private AcpEvent toolCall(String toolCallId, String toolName, String status, Object args) {
+        AcpToolCallProjection.Projection projection = toolCallProjection.project(toolName, args);
+        return new AcpEvent.ToolCallEvent(toolCallId, toolName, projection.kind(), status, args,
+                projection.locations(), projection.content());
+    }
+
+    /** 工具结束状态码：被拒／失败／超时／取消一律归为 {@code failed}，其余按已收尾处理。 */
+    private static String endStatus(ToolCallStatus status) {
+        if (status == ToolCallStatus.FAILED || status == ToolCallStatus.REJECTED
+                || status == ToolCallStatus.TIMED_OUT || status == ToolCallStatus.CANCELLED) {
+            return "failed";
+        }
+        return "completed";
     }
 
     private AcpEvent mapAiMessage(JsonNode node) {

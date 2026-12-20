@@ -1,6 +1,7 @@
 package com.summit.dp.acp.application;
 
 import com.summit.ddd.application.vo.PageResult;
+import com.summit.dp.acp.contract.AcpHistoryPage;
 import com.summit.dp.acp.contract.AcpRequests;
 import com.summit.dp.acp.contract.ContentBlock;
 import com.summit.dp.acp.contract.SessionSnapshot;
@@ -10,6 +11,7 @@ import com.summit.dp.session.application.command.SessionCommand;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.model.SessionExecutionBinding;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.vo.SessionMessagePageVO;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.toolcall.api.dto.ToolCallDecisionCommand;
 import com.summit.dp.toolcall.api.dto.ToolCallDecisionReceipt;
@@ -43,6 +45,7 @@ public class AcpSessionFacade {
     private final AcpConfigService configService;
     private final AcpSseTransport sseTransport;
     private final AcpEventMapper eventMapper;
+    private final AcpHistoryMapper historyMapper;
 
     /** 创建或幂等获取会话，并按需应用初始会话级配置。 */
     public SessionSnapshot create(AcpRequests.CreateSessionRequest request) {
@@ -80,6 +83,21 @@ public class AcpSessionFacade {
             throw new ClientException("会话不存在: " + sessionId);
         }
         return configService.toSnapshot(vo);
+    }
+
+    /**
+     * 一页会话历史（{@code session/load} 回放用）：按轮次游标取块视图，再投影成 ACP 事件序列。
+     *
+     * <p>游标语义与 {@code /session/{id}/messages} 同一份：{@code nextCursor} 指向更早的一页，
+     * 调用方倒序取全后正序回放。历史正在变更时服务层会报错，此处不拿半份历史冒充全量。</p>
+     */
+    public AcpHistoryPage history(long sessionId, String cursor, Integer size) {
+        SessionMessagePageVO page = sessionService.messages(sessionId, cursor, size).getData();
+        if (page == null) {
+            throw new ClientException("会话不存在: " + sessionId);
+        }
+        return new AcpHistoryPage(Long.toString(sessionId), historyMapper.turns(page.getTurnViews()),
+                page.getNextCursor(), page.isHasMore());
     }
 
     /**

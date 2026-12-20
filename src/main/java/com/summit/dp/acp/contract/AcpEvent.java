@@ -3,6 +3,7 @@ package com.summit.dp.acp.contract;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -13,6 +14,7 @@ import java.util.Map;
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
+        @JsonSubTypes.Type(value = AcpEvent.UserMessageChunk.class, name = "user_message_chunk"),
         @JsonSubTypes.Type(value = AcpEvent.AgentMessageChunk.class, name = "agent_message_chunk"),
         @JsonSubTypes.Type(value = AcpEvent.AgentThoughtChunk.class, name = "agent_thought_chunk"),
         @JsonSubTypes.Type(value = AcpEvent.ToolCallEvent.class, name = "tool_call"),
@@ -24,6 +26,7 @@ import java.util.Map;
         @JsonSubTypes.Type(value = AcpEvent.LxExtensionEvent.class, name = "lx.extension")
 })
 public sealed interface AcpEvent permits
+        AcpEvent.UserMessageChunk,
         AcpEvent.AgentMessageChunk,
         AcpEvent.AgentThoughtChunk,
         AcpEvent.ToolCallEvent,
@@ -34,6 +37,10 @@ public sealed interface AcpEvent permits
         AcpEvent.TurnCompleted,
         AcpEvent.LxExtensionEvent {
 
+    /** 用户消息回放分片：{@code session/load} 的历史回放专用，实时链路不再下发客户端已发的提问。 */
+    record UserMessageChunk(String messageId, String text) implements AcpEvent {
+    }
+
     /** 助手回复文本分片，携带稳定 {@code messageId} 防止气泡碎裂。 */
     record AgentMessageChunk(String messageId, String text) implements AcpEvent {
     }
@@ -42,8 +49,23 @@ public sealed interface AcpEvent permits
     record AgentThoughtChunk(String messageId, String text) implements AcpEvent {
     }
 
-    /** 工具调用开始或准备。 */
-    record ToolCallEvent(String toolCallId, String name, String kind, String status, Object input) implements AcpEvent {
+    /**
+     * 工具调用开始或准备。
+     *
+     * <p>{@code locations}/{@code content} 是 ACP 标准的文件位置与差异内容，由工具入参投影而来；
+     * 历史重放与实时使用同一份投影（见 {@code AcpToolCallProjection}）。</p>
+     */
+    record ToolCallEvent(String toolCallId, String name, String kind, String status, Object input,
+                         List<ToolCallLocation> locations, List<ToolCallContent> content) implements AcpEvent {
+
+        public ToolCallEvent(String toolCallId, String name, String kind, String status, Object input) {
+            this(toolCallId, name, kind, status, input, List.of(), List.of());
+        }
+
+        public ToolCallEvent {
+            locations = locations == null ? List.of() : List.copyOf(locations);
+            content = content == null ? List.of() : List.copyOf(content);
+        }
     }
 
     /** 工具调用状态更新（completed / failed / pending）。 */

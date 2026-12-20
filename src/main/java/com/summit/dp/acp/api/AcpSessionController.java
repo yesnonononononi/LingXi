@@ -2,6 +2,7 @@ package com.summit.dp.acp.api;
 
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.acp.application.AcpSessionFacade;
+import com.summit.dp.acp.contract.AcpHistoryPage;
 import com.summit.dp.acp.contract.AcpRequests;
 import com.summit.dp.acp.contract.SessionSnapshot;
 import com.summit.dp.toolcall.api.dto.ToolCallDecisionReceipt;
@@ -78,6 +79,14 @@ public class AcpSessionController {
     public Result<AcpRequests.PromptAcceptedResponse> prompt(@PathVariable long id,
                                                              @RequestBody AcpRequests.PromptRequest request) {
         return Result.success(facade.prompt(id, request));
+    }
+
+    @Operation(summary = "一页会话历史（session/load 回放内容）")
+    @GetMapping("/{id}/history")
+    public Result<AcpHistoryPage> history(@PathVariable long id,
+                                          @RequestParam(required = false) String cursor,
+                                          @RequestParam(required = false) Integer size) {
+        return Result.success(facade.history(id, cursor, size));
     }
 
     @Operation(summary = "订阅会话级 ACP SSE 事件流")

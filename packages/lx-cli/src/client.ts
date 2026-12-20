@@ -32,15 +32,38 @@ export interface SessionSnapshot {
 }
 
 export type StreamEvent =
+  | { type: 'user_message_chunk'; messageId?: string | null; text?: string | null }
   | { type: 'agent_message_chunk'; messageId?: string | null; text?: string | null }
   | { type: 'agent_thought_chunk'; messageId?: string | null; text?: string | null }
-  | { type: 'tool_call'; toolCallId?: string | null; name?: string | null; kind?: string | null; status: string; input?: unknown }
+  | {
+      type: 'tool_call';
+      toolCallId?: string | null;
+      name?: string | null;
+      kind?: string | null;
+      status: string;
+      input?: unknown;
+      locations?: ToolCallLocation[] | null;
+      content?: ToolCallContent[] | null;
+    }
   | { type: 'tool_call_update'; toolCallId?: string | null; status: string; output?: unknown }
   | { type: 'permission_request'; interactionId?: string | null; toolCallId?: string | null; title?: string | null; payload?: unknown }
   | { type: 'elicitation_request'; interactionId?: string | null; toolCallId?: string | null; prompt?: string | null; schema?: unknown }
   | { type: 'usage_update'; used: number; size: number }
   | { type: 'turn_completed'; stopReason: string; errorMessage?: string | null }
   | { type: 'lx.extension'; name: string; data: Record<string, unknown> };
+
+export interface ToolCallLocation {
+  path: string;
+  line?: number | null;
+}
+
+/** 工具调用的内容项：目前只投影 diff 一种（oldText/newText 取工具入参里的改动片段）。 */
+export type ToolCallContent = {
+  type: 'diff';
+  path: string;
+  oldText?: string | null;
+  newText: string;
+};
 
 export interface StreamEnvelope {
   seq: number;
@@ -55,6 +78,19 @@ export interface PromptAcceptedResponse {
   turnId?: string | null;
   accepted: boolean;
   state: string;
+}
+
+/** 一页会话历史（session/load 回放用）：每轮给正序的事件，契约与实时 SSE 同一份。 */
+export interface AcpHistoryTurn {
+  turnId?: string | null;
+  events: StreamEvent[];
+}
+
+export interface AcpHistoryPage {
+  sessionId: string;
+  turns: AcpHistoryTurn[];
+  nextCursor?: string | null;
+  hasMore: boolean;
 }
 
 interface ApiResult<T> {
@@ -125,6 +161,17 @@ export class LingXiClient {
 
   loadSession(sessionId: string): Promise<SessionSnapshot> {
     return this.request<SessionSnapshot>(`/sessions/${encodeURIComponent(sessionId)}`);
+  }
+
+  /** 一页会话历史：游标指向更早的一页，调用方倒序取全再正序回放。 */
+  listSessionHistory(sessionId: string, cursor?: string | null, size?: number): Promise<AcpHistoryPage> {
+    const search = new URLSearchParams();
+    if (cursor) search.set('cursor', cursor);
+    if (size) search.set('size', String(size));
+    const query = search.toString();
+    return this.request<AcpHistoryPage>(
+      `/sessions/${encodeURIComponent(sessionId)}/history${query ? `?${query}` : ''}`,
+    );
   }
 
   deleteSession(sessionId: string): Promise<void> {

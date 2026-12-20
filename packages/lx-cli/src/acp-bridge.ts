@@ -5,6 +5,7 @@
  * - 业务状态与审批乐观锁全部留在 Spring Boot 后端 `/sessions`
  */
 import { randomUUID } from 'node:crypto';
+import { isAbsolute, resolve } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { agent, ndJsonStream, PROTOCOL_VERSION, RequestError, type AgentApp, type AgentContext } from '@agentclientprotocol/sdk';
 import type {
@@ -26,7 +27,15 @@ import type {
   ToolCallStatus,
   ToolKind,
 } from '@agentclientprotocol/sdk';
-import type { LingXiClient, SessionSnapshot, StreamEnvelope, StreamEvent } from './client.js';
+import type {
+  AcpHistoryTurn,
+  LingXiClient,
+  SessionSnapshot,
+  StreamEnvelope,
+  StreamEvent,
+  ToolCallContent,
+  ToolCallLocation,
+} from './client.js';
 
 const MODE_LABELS: Record<string, string> = { AUTO: 'Auto', PLAN: 'Plan', ASK: 'Ask' };
 const CONFIG_MODE = 'mode';
@@ -187,6 +196,8 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
 
   const subscriptions = new Map<string, Subscription>();
   const pendingTurns = new Map<string, { resolve: (response: PromptResponse) => void; reject: (err: Error) => void }>();
+  /** 会话绝对工作目录：locations / diff 里的相对路径要按它归一成绝对路径。 */
+  const sessionCwd = new Map<string, string>();
   let connectionCtx: AgentContext | undefined;
   let elicitationFormSupported = false;
 
@@ -198,17 +209,99 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
     }
   };
 
-  const notifyUpdate = async (sessionId: string, update: SessionUpdate, envelope: StreamEnvelope): Promise<void> => {
+  const notifyUpdate = async (sessionId: string, update: SessionUpdate, lingxi: Record<string, unknown>): Promise<void> => {
     if (!connectionCtx) return;
     try {
       await connectionCtx.notify('session/update', {
         sessionId,
         update,
-        // LingXi 未映射到标准字段的原始事件放扩展字段，客户端可忽略，也不丢信息。
-        _meta: { lingxi: { seq: envelope.seq, turnId: envelope.turnId ?? null, timestamp: envelope.timestamp, event: envelope.event } },
+        // LingXi 未映射到标准字段的原始信息放扩展字段，客户端可忽略，也不丢信息。
+        _meta: { lingxi },
       });
     } catch (err) {
       log(`session/update 发送失败: ${messageOf(err)}`);
+    }
+  };
+
+  /** 实时帧的扩展载荷：原始事件与序号。 */
+  const liveMeta = (envelope: StreamEnvelope): Record<string, unknown> => ({
+    seq: envelope.seq,
+    turnId: envelope.turnId ?? null,
+    timestamp: envelope.timestamp,
+    event: envelope.event,
+  });
+
+  const rememberCwd = (sessionId: string, cwd?: string | null): void => {
+    if (cwd) sessionCwd.set(sessionId, cwd);
+  };
+
+  /** 相对路径按会话 cwd 归一；没拿到 cwd 就原样给出，不猜绝对路径。 */
+  const absolutePath = (sessionId: string, target: string): string => {
+    if (isAbsolute(target)) return target;
+    const cwd = sessionCwd.get(sessionId);
+    return cwd ? resolve(cwd, target) : target;
+  };
+
+  const toLocations = (sessionId: string, evt: StreamEvent & { type: 'tool_call' }): ToolCallLocation[] =>
+    (evt.locations ?? []).map((location) => ({
+      path: absolutePath(sessionId, location.path),
+      line: location.line ?? null,
+    }));
+
+  const toContents = (sessionId: string, evt: StreamEvent & { type: 'tool_call' }): ToolCallContent[] =>
+    (evt.content ?? []).map((item) => ({ ...item, path: absolutePath(sessionId, item.path) }));
+
+  /**
+   * 事件 → ACP session/update。实时 SSE 与 session/load 的历史回放共用这一份映射：
+   * 两边同形，客户端不需要为「刚发生」和「回放」维护两套对账逻辑。
+   */
+  const sessionUpdateOf = (sessionId: string, evt: StreamEvent): SessionUpdate | null => {
+    switch (evt.type) {
+      case 'user_message_chunk':
+        return {
+          sessionUpdate: 'user_message_chunk',
+          messageId: evt.messageId ?? null,
+          content: { type: 'text', text: evt.text ?? '' },
+        };
+      case 'agent_message_chunk':
+        return {
+          sessionUpdate: 'agent_message_chunk',
+          messageId: evt.messageId ?? null,
+          content: { type: 'text', text: evt.text ?? '' },
+        };
+      case 'agent_thought_chunk':
+        return {
+          sessionUpdate: 'agent_thought_chunk',
+          messageId: evt.messageId ?? null,
+          content: { type: 'text', text: evt.text ?? '' },
+        };
+      case 'tool_call': {
+        const locations = toLocations(sessionId, evt);
+        const content = toContents(sessionId, evt);
+        return {
+          sessionUpdate: 'tool_call',
+          toolCallId: evt.toolCallId ?? '',
+          title: evt.name ?? 'tool',
+          name: evt.name ?? null,
+          kind: toToolKind(evt.kind),
+          status: toToolStatus(evt.status),
+          rawInput: evt.input,
+          ...(locations.length ? { locations } : {}),
+          ...(content.length ? { content } : {}),
+        };
+      }
+      case 'tool_call_update':
+        return {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: evt.toolCallId ?? '',
+          status: toToolStatus(evt.status) ?? null,
+          rawOutput: evt.output,
+        };
+      case 'usage_update':
+        // 上下文窗口占用：used/size 直接来自后端 ContextUsageMetric 的 tokenCount/maxTokens。
+        return { sessionUpdate: 'usage_update', used: evt.used, size: evt.size };
+      default:
+        return null;
     }
   };
 
@@ -326,49 +419,12 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
       case 'elicitation_request':
         await handleElicitationRequest(sessionId, evt);
         return;
-      case 'agent_message_chunk':
-        await notifyUpdate(sessionId, {
-          sessionUpdate: 'agent_message_chunk',
-          messageId: evt.messageId ?? null,
-          content: { type: 'text', text: evt.text ?? '' },
-        }, envelope);
-        return;
-      case 'agent_thought_chunk':
-        await notifyUpdate(sessionId, {
-          sessionUpdate: 'agent_thought_chunk',
-          messageId: evt.messageId ?? null,
-          content: { type: 'text', text: evt.text ?? '' },
-        }, envelope);
-        return;
-      case 'tool_call':
-        await notifyUpdate(sessionId, {
-          sessionUpdate: 'tool_call',
-          toolCallId: evt.toolCallId ?? '',
-          title: evt.name ?? 'tool',
-          name: evt.name ?? null,
-          kind: toToolKind(evt.kind),
-          status: toToolStatus(evt.status),
-          rawInput: evt.input,
-        }, envelope);
-        return;
-      case 'tool_call_update':
-        await notifyUpdate(sessionId, {
-          sessionUpdate: 'tool_call_update',
-          toolCallId: evt.toolCallId ?? '',
-          status: toToolStatus(evt.status) ?? null,
-          rawOutput: evt.output,
-        }, envelope);
-        return;
-      case 'usage_update':
-        // 上下文窗口占用：used/size 直接来自后端 ContextUsageMetric 的 tokenCount/maxTokens。
-        await notifyUpdate(sessionId, {
-          sessionUpdate: 'usage_update',
-          used: evt.used,
-          size: evt.size,
-        }, envelope);
-        return;
-      default:
-        return;
+      default: {
+        const update = sessionUpdateOf(sessionId, evt);
+        if (update) {
+          await notifyUpdate(sessionId, update, liveMeta(envelope));
+        }
+      }
     }
   };
 
@@ -437,6 +493,34 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
       subscription.controller.abort();
     }
     pendingTurns.delete(sessionId);
+    sessionCwd.delete(sessionId);
+  };
+
+  /**
+   * session/load 的历史回放：先倒序取全所有游标页，再按轮次与事件正序发。
+   *
+   * <p>游标指向更早一页（与桌面历史同口径），因此页要反着走；游标不再前进就停，
+   * 不拿同一个游标死循环到天荒地老。</p>
+   */
+  const replayHistory = async (sessionId: string): Promise<void> => {
+    const pages: AcpHistoryTurn[][] = [];
+    let cursor: string | null | undefined;
+    for (;;) {
+      const page = await client.listSessionHistory(sessionId, cursor);
+      pages.push(page.turns);
+      if (!page.hasMore || !page.nextCursor || page.nextCursor === cursor) break;
+      cursor = page.nextCursor;
+    }
+    for (const turns of pages.reverse()) {
+      for (const turn of turns) {
+        for (const evt of turn.events) {
+          const update = sessionUpdateOf(sessionId, evt);
+          if (update) {
+            await notifyUpdate(sessionId, update, { replay: true, turnId: turn.turnId ?? null });
+          }
+        }
+      }
+    }
   };
 
   /**
@@ -484,6 +568,7 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
     })
     .onRequest('session/new', async ({ params }): Promise<NewSessionResponse> => {
       const snapshot = await client.createSession({ cwd: params.cwd });
+      rememberCwd(snapshot.sessionId, snapshot.cwd ?? params.cwd);
       await ensureSubscribed(snapshot.sessionId);
       return {
         sessionId: snapshot.sessionId,
@@ -493,12 +578,17 @@ export function createAcpAgent(client: LingXiClient): AgentApp {
     })
     .onRequest('session/load', async ({ params }): Promise<LoadSessionResponse> => {
       const snapshot = await client.loadSession(params.sessionId);
+      rememberCwd(snapshot.sessionId, snapshot.cwd ?? params.cwd);
+      // ACP：load 负责回放历史，且要在响应之前以 session/update 发出；resume 明确不回放。
+      await replayHistory(snapshot.sessionId);
       await ensureSubscribed(snapshot.sessionId);
       return { modes: toSessionModes(snapshot), configOptions: toConfigOptions(snapshot) };
     })
     .onRequest('session/resume', async ({ params }): Promise<ResumeSessionResponse> => {
-      // 不重放历史，只回会话当前的模式与配置项（与本桥的 session/load 行为一致）。
+      // 不重放历史（ACP schema 的 ResumeSessionRequest 明确「不返回 previous messages」），
+      // 只回会话当前的模式与配置项。
       const snapshot = await client.loadSession(params.sessionId);
+      rememberCwd(snapshot.sessionId, snapshot.cwd ?? params.cwd);
       await ensureSubscribed(snapshot.sessionId);
       return { modes: toSessionModes(snapshot), configOptions: toConfigOptions(snapshot) };
     })
