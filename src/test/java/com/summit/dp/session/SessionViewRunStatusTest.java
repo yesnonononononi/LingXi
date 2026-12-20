@@ -20,10 +20,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.ArgumentMatchers;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -59,8 +57,6 @@ class SessionViewRunStatusTest {
         Session done = newSession(14L);
         when(aggregate.sessionTree(10L)).thenReturn(new SessionAggregateService.SessionTree(
                 10L, List.of(idle, running, suspended, done)));
-        when(aggregate.countMessages(ArgumentMatchers.<Collection<Long>>any()))
-                .thenReturn(Map.of(11L, 0L, 12L, 1L, 13L, 2L, 14L, 3L));
         when(executionQueryService.latestStatesBySession(any())).thenReturn(Map.of(
                 12L, List.of(ExecutionStatus.RUNNING),
                 13L, List.of(ExecutionStatus.SUSPENDED),
@@ -75,7 +71,6 @@ class SessionViewRunStatusTest {
         assertEquals("SUSPENDED", nodes.get(2).getRunStatus());
         assertEquals("IDLE", nodes.get(3).getRunStatus(), "无进行中 → IDLE");
         assertEquals("COMPLETED", nodes.get(3).getLastOutcome());
-        assertEquals(List.of(0L, 1L, 2L, 3L), nodes.stream().map(SessionVO::getMessageCount).toList());
     }
 
     @Test
@@ -83,7 +78,6 @@ class SessionViewRunStatusTest {
     void treeOutputsRunningWithLastFailed() {
         Session session = newSession(21L);
         when(aggregate.sessionTree(20L)).thenReturn(new SessionAggregateService.SessionTree(20L, List.of(session)));
-        when(aggregate.countMessages(ArgumentMatchers.<Collection<Long>>any())).thenReturn(Map.of(21L, 0L));
         when(executionQueryService.latestStatesBySession(any())).thenReturn(Map.of(
                 21L, List.of(ExecutionStatus.RUNNING, ExecutionStatus.FAILED)));
 
@@ -111,7 +105,6 @@ class SessionViewRunStatusTest {
         assertNull(records.get(0).getLastOutcome());
         assertEquals("RUNNING", records.get(1).getRunStatus());
         assertEquals("CANCELLED", records.get(1).getLastOutcome());
-        assertNull(records.get(0).getMessageCount(), "未查询消息条数时不能输出假零值");
     }
 
     @Test
@@ -153,7 +146,6 @@ class SessionViewRunStatusTest {
         when(aggregate.sessionTree(sessionId)).thenReturn(
                 new SessionAggregateService.SessionTree(sessionId, List.of(session)));
         when(aggregate.requireOwned(sessionId)).thenReturn(session);
-        when(aggregate.countMessages(List.of(sessionId))).thenReturn(Map.of());
         when(executionQueryService.latestStatesBySession(any())).thenReturn(Map.of());
 
         SessionVO node = service.tree(sessionId).getData().getSessions().getFirst();

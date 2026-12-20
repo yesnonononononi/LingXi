@@ -123,9 +123,6 @@ public class SessionVO {
     /** 所属定时任务 id（仅 SCHEDULED 会话非空）。 */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long scheduledTaskId;
-    /** 树查询批量统计的消息条数；未查询时不输出该字段。 */
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    private Long messageCount;
 
     /**
      * 上下文用量快照（三项同源，来自最近一次终结执行回写的 session 表快照）：

@@ -307,16 +307,6 @@ public class SessionAggregateService {
                 sessionRepository.findSessionTree(rootSessionId));
     }
 
-    /** 会话消息条数。 */
-    public long countMessages(Long sessionId) {
-        return messageRepository.countBySessionId(sessionId);
-    }
-
-    /** 批量统计会话消息条数，一次查询代替逐会话 count。 */
-    public Map<Long, Long> countMessages(Collection<Long> sessionIds) {
-        return messageRepository.countBySessionIds(sessionIds);
-    }
-
     /**
      * 根会话分页。列表视图只需要会话元数据，不加载消息正文（消息按需走
      * {@link #messageSlice(Long, String, Integer)} 游标分页）。

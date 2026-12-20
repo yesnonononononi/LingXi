@@ -79,7 +79,7 @@ public class SessionServiceImpl implements SessionService {
 
         return Result.success(sessions.stream()
                 .map(session -> toVO(session, new SessionViewContext(
-                        states.get(session.getId()), null,
+                        states.get(session.getId()),
                         agentNames.get(session.getAgentId()), agentNames.get(session.getExecutorAgentId()),
                         pinned.getOrDefault(session.getId(), false))))
                 .toList());
@@ -304,7 +304,7 @@ public class SessionServiceImpl implements SessionService {
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(sessions);
         return sessions.stream()
                 .map(session -> toVO(session, new SessionViewContext(
-                        statesBySession.get(session.getId()), null,
+                        statesBySession.get(session.getId()),
                         agentNames.get(session.getAgentId()), agentNames.get(session.getExecutorAgentId()),
                         pinned.getOrDefault(session.getId(), false))))
                 .toList();
@@ -318,7 +318,7 @@ public class SessionServiceImpl implements SessionService {
         Map<Long, String> agentNames = resolveAgentNames(List.of(session));
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(List.of(session));
         return Result.success(toVO(session, new SessionViewContext(
-                executionQueryService.latestStatesBySession(List.of(id)).get(id), null,
+                executionQueryService.latestStatesBySession(List.of(id)).get(id),
                 agentNames.get(session.getAgentId()), agentNames.get(session.getExecutorAgentId()),
                 pinned.getOrDefault(session.getId(), false))));
     }
@@ -462,8 +462,7 @@ public class SessionServiceImpl implements SessionService {
         SessionAggregateService.SessionTree tree = sessionAggregateService.sessionTree(sessionId);
         List<Session> sessions = tree.sessions();
         List<Long> ids = sessions.stream().map(Session::getId).toList();
-        Map<Long, Long> counts = sessionAggregateService.countMessages(ids);
-        // 执行状态列表与消息条数同为「一次 IN 批量取」，逐会话组合。
+        // 执行状态列表一次 IN 批量取，逐会话组合。
         Map<Long, List<ExecutionStatus>> statesBySession = executionQueryService.latestStatesBySession(ids);
         Map<Long, String> agentNames = resolveAgentNames(sessions);
         // 树里的子会话没有自己的置顶，按所属根会话继承（见 resolvePinnedBySessionId）。
@@ -473,7 +472,6 @@ public class SessionServiceImpl implements SessionService {
                 .sessions(sessions.stream()
                         .map(session -> toVO(session, new SessionViewContext(
                                 statesBySession.get(session.getId()),
-                                counts.getOrDefault(session.getId(), 0L),
                                 agentNames.get(session.getAgentId()),
                                 agentNames.get(session.getExecutorAgentId()),
                                 pinned.getOrDefault(session.getId(), false))))
@@ -508,14 +506,13 @@ public class SessionServiceImpl implements SessionService {
                 .teamId(session.getTeamId())
                 .source((session.getSource() == null ? SessionSource.USER : session.getSource()).name())
                 .scheduledTaskId(session.getScheduledTaskId())
-                .messageCount(ctx.messageCount())
                 .contextTokenCount(contextTokensOf(session))
                 .contextMaxTokens(session.getContextMaxTokens())
                 .contextRatio(session.getContextRatio())
                 .build();
     }
 
-    private record SessionViewContext(List<ExecutionStatus> states, Long messageCount, String agentName,
+    private record SessionViewContext(List<ExecutionStatus> states, String agentName,
                                       String executorAgentName, boolean pinned) {
     }
 

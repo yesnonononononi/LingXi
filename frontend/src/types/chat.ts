@@ -815,8 +815,6 @@ export interface SessionVO {
    * <p>侧栏排序与「多久没动过」标签的口径；已读、置顶、改名、上下文用量回写都不推进它。</p>
    */
   lastActivityTime?: string | number;
-  /** 仅树查询返回消息条数；缺失表示未查询。 */
-  messageCount?: number;
   teamId?: string | null;
   /** 本会话的单 Agent 执行体（未绑定为 null）。 */
   executorAgentId?: string | null;

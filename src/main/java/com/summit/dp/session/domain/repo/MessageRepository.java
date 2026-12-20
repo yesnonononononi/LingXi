@@ -5,7 +5,6 @@ import com.summit.dp.session.domain.model.SessionMessage;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /** session_message 表仓储。 */
@@ -117,9 +116,6 @@ public interface MessageRepository extends RepositoryTemplate<SessionMessage, Lo
 
     /** 会话的消息条数。 */
     long countBySessionId(Long sessionId);
-
-    /** 批量统计多个会话的消息条数，避免逐会话 count 的 N+1。 */
-    Map<Long, Long> countBySessionIds(Collection<Long> sessionIds);
 
     void deleteBySessionId(Long sessionId);
 

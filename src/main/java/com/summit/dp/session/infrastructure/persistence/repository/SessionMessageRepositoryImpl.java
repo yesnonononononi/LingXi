@@ -15,7 +15,6 @@ import com.summit.dp.session.domain.model.SessionMessageType;
 import com.summit.dp.session.domain.repo.MessageRepository;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionMapper;
 import com.summit.dp.session.infrastructure.persistence.mapper.SessionMessageMapper;
-import com.summit.dp.session.infrastructure.persistence.po.SessionMessageCountPO;
 import com.summit.dp.session.infrastructure.persistence.po.SessionMessagePO;
 import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
 import com.summit.dp.shared.exception.ClientException;
@@ -244,17 +243,6 @@ public class SessionMessageRepositoryImpl
     @Override
     public long countBySessionId(Long sessionId) {
         return messageMapper.countBySessionId(sessionId);
-    }
-
-    @Override
-    public Map<Long, Long> countBySessionIds(Collection<Long> sessionIds) {
-        // 空集合会拼出非法 IN ()，直接给空映射。
-        if (sessionIds == null || sessionIds.isEmpty()) return Map.of();
-        Map<Long, Long> counts = new HashMap<>();
-        for (SessionMessageCountPO row : messageMapper.countBySessionIds(sessionIds)) {
-            counts.put(row.getSessionId(), row.getMessageCount());
-        }
-        return counts;
     }
 
     @Override
