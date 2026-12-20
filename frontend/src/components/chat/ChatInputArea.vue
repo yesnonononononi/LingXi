@@ -1594,8 +1594,8 @@ const hasQueueableInput = computed(() => (!!props.queueMessage || !!props.update
   && !fileMention.resolving.value
   && (attachments.value.length > 0 || inputText.value.trim().length > 0 || pastedDocuments.value.length > 0 || fileMention.mentionedFiles.value.length > 0 || !!selectedSkillName.value || !!pageContext.value));
 const canQueue = computed(() => hasQueueableInput.value && !queueSubmitting.value);
-// 运行中但输入框已有可入队文本时，按钮切换为「可发送」态，点击即存入待发送队列。
-const showStop = computed(() => !!props.isSending && !hasQueueableInput.value);
+// 暂停态主按钮始终保持「取消执行」态（发送/入队已收进 hover 辐射分支）；运行中但输入框有可入队内容时切为「可发送」态。
+const showStop = computed(() => !!props.pausedActions || (!!props.isSending && !hasQueueableInput.value));
 const isReadyToSend = computed(() => (props.isSending || props.queueMessage ? canQueue.value : canSend.value));
 const armed = computed(() => showStop.value || isReadyToSend.value);
 
@@ -2869,10 +2869,10 @@ defineExpose({
             <HugeiconsIcon v-else :icon="Mic01Icon as IconArray" :size="15" :stroke-width="2" />
           </button>
 
-          <!-- 发送 / 停止按钮：暂停态外面套一层 group，主按钮 hover 时淡入恢复动作条（继续 / 发送 / 入队） -->
+          <!-- 发送 / 停止按钮：暂停态外面套一层命名 group/paused-send，仅主按钮 hover/聚焦时淡入辐射恢复动作（继续 / 发送 / 入队） -->
           <div
             class="relative flex shrink-0 items-center"
-            :class="pausedActions ? 'group' : ''"
+            :class="pausedActions ? 'group/paused-send' : ''"
             data-testid="send-button-wrap"
           >
             <slot name="sendButton" v-bind="sendButtonSlotProps">

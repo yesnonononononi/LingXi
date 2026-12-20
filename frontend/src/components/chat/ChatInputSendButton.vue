@@ -24,7 +24,9 @@ const props = defineProps<ChatInputSendButtonSlotProps>();
     class="relative inline-flex items-center justify-center w-8 h-8 rounded-full outline-none select-none transition-colors duration-150 shrink-0 cursor-pointer disabled:cursor-not-allowed"
     :class="[
       props.isSending
-        ? 'border border-lx-accent bg-lx-accent-soft shadow-[inset_0_1px_4px_color-mix(in_oklab,var(--lx-accent)_24%,transparent)] dark:shadow-[inset_0_1px_4px_color-mix(in_oklab,var(--lx-accent)_16%,transparent)] hover:bg-lx-accent/20 hover:border-lx-accent-hover active:scale-95'
+        ? (props.isDark
+          ? 'border-0 bg-lx-canvas hover:bg-lx-surface active:scale-95'
+          : 'border border-lx-accent bg-lx-accent-soft shadow-[inset_0_1px_4px_color-mix(in_oklab,var(--lx-accent)_24%,transparent)] hover:bg-lx-accent/20 hover:border-lx-accent-hover active:scale-95')
         : props.armed
           ? 'bg-lx-accent hover:bg-lx-accent-hover active:bg-lx-accent active:scale-95 text-lx-on-accent shadow-xs'
           : 'bg-lx-accent/40 text-lx-on-accent cursor-not-allowed'
