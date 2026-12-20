@@ -506,13 +506,13 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
                 <div class="flex items-center gap-2 min-w-0 flex-1">
                   <span
                     class="w-2 h-2 rounded-full shrink-0"
-                    :class="peer.status === 'ONLINE' ? 'bg-emerald-500' : peer.status === 'DEGRADED' ? 'bg-amber-500' : 'bg-lx-muted/50'"
+                    :class="peer.probeStatus === 'READY' ? 'bg-emerald-500' : peer.probeStatus === 'ERROR' ? 'bg-lx-danger' : 'bg-lx-muted/50'"
                   />
                   <span class="min-w-0 truncate text-lx-primary">{{ peer.name }}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <span class="text-xs" :class="MUTED">
-                    {{ peer.status === 'ONLINE' ? t('chat.input.plusConnectionsOnline') : peer.status === 'DEGRADED' ? t('chat.input.plusConnectionsDegraded') : peer.status === 'OFFLINE' ? t('chat.input.plusConnectionsOffline') : t('chat.input.plusConnectionsUnknown') }}
+                    {{ peer.probeStatus === 'READY' ? t('chat.input.plusConnectionsOnline') : peer.probeStatus === 'ERROR' ? t('chat.input.plusConnectionsOffline') : t('chat.input.plusConnectionsUnknown') }}
                   </span>
                   <button
                     type="button"

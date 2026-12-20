@@ -1,95 +1,87 @@
 package com.summit.dp.acp.application;
 
 import com.summit.dp.acp.domain.AcpPeer;
-import com.summit.dp.acp.domain.AcpPeerHealth;
 import com.summit.dp.acp.domain.AcpPeerRepository;
 import com.summit.dp.shared.exception.ClientException;
-import jakarta.annotation.PreDestroy;
+import com.summit.dp.workflow.application.acp.AcpClient;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 
 /**
- * 外部 ACP Peer 登记册服务：负责 CRUD、外部自登记与到期探活的编排；健康态与活跃流计数
- * 由 {@link AcpPeerHealthTracker} 持有。
+ * 外部标准 ACP Agent 登记册服务：负责 stdio ACP Agent 配置的 CRUD 与按需手动握手测试。
  *
- * <p>探活跑在自有的守护线程 + 虚拟线程上，不占用 Spring 默认的单线程 {@code @Scheduled} 池，
- * 避免离线节点的同步 HTTP 等待拖住全应用的其它定时任务。</p>
+ * <p>stdio 子进程按需拉起、按会话复用，不再维护后台 HTTP 心跳轮询和远端自登记。</p>
  */
 @Slf4j
 @Service
 public class AcpPeerRegistryService {
 
-    private static final long PROBE_TICK_SECONDS = 10L;
-    private static final long PROBE_INITIAL_DELAY_SECONDS = 15L;
-
-    private final AcpPeerRepository repository;
-    private final AcpHealthProber prober;
-    private final AcpPeerHealthTracker tracker;
-    private final Set<String> probing = ConcurrentHashMap.newKeySet();
-    private final ScheduledExecutorService probeTicker = Executors.newSingleThreadScheduledExecutor(
-            Thread.ofPlatform().daemon().name("acp-peer-probe").factory());
-    private final ExecutorService probeWorkers = Executors.newVirtualThreadPerTaskExecutor();
-
-    public AcpPeerRegistryService(AcpPeerRepository repository,
-                                  AcpHealthProber prober,
-                                  AcpPeerHealthTracker tracker) {
-        this.repository = repository;
-        this.prober = prober;
-        this.tracker = tracker;
-        probeTicker.scheduleWithFixedDelay(this::probeDuePeers,
-                PROBE_INITIAL_DELAY_SECONDS, PROBE_TICK_SECONDS, TimeUnit.SECONDS);
+    public enum ProbeStatus {
+        UNKNOWN,
+        READY,
+        ERROR
     }
 
-    @PreDestroy
-    public void shutdown() {
-        probeTicker.shutdownNow();
-        probeWorkers.shutdownNow();
+    private record ProbeSnapshot(
+            ProbeStatus status,
+            Instant probedAt,
+            Integer protocolVersion,
+            String agentName,
+            String agentVersion,
+            String lastError
+    ) {
+        static ProbeSnapshot unknown() {
+            return new ProbeSnapshot(ProbeStatus.UNKNOWN, null, null, null, null, null);
+        }
+    }
+
+    private final AcpPeerRepository repository;
+    private final AcpClient acpClient;
+    private final Map<String, ProbeSnapshot> lastProbeByKey = new ConcurrentHashMap<>();
+
+    @Autowired
+    public AcpPeerRegistryService(AcpPeerRepository repository,
+                                  @Autowired(required = false) AcpClient acpClient) {
+        this.repository = repository;
+        this.acpClient = acpClient;
     }
 
     public record PeerView(
             Long id,
             String peerKey,
             String name,
-            String baseUrl,
+            String command,
+            List<String> args,
+            Map<String, String> env,
             String description,
-            boolean hasAuthToken,
+            String permissionPolicy,
             boolean enabled,
-            String source,
-            AcpPeerHealth.Status status,
-            Instant lastSeenAt,
-            int consecutiveFailures,
-            Instant nextProbeAt,
-            String lastError,
-            int activeStreams
+            ProbeStatus probeStatus,
+            Instant lastProbedAt,
+            Integer protocolVersion,
+            String agentName,
+            String agentVersion,
+            String lastError
     ) {
     }
 
-    public record CreatePeerCommand(
+    public record SavePeerCommand(
             String peerKey,
             String name,
-            String baseUrl,
+            String command,
+            List<String> args,
+            Map<String, String> env,
             String description,
-            String authToken,
+            String permissionPolicy,
             Boolean enabled
-    ) {
-    }
-
-    public record RegisterPeerCommand(
-            String peerKey,
-            String name,
-            String baseUrl,
-            String description,
-            String authToken
     ) {
     }
 
@@ -97,7 +89,7 @@ public class AcpPeerRegistryService {
         return repository.findAll().stream().map(this::toView).toList();
     }
 
-    /** 已登记、已启用且在线的外部节点：根执行据此决定是否开放委派能力。 */
+    /** 已登记、已启用且配置了启动命令的外部标准 ACP Agent：根执行据此决定是否开放委派能力。 */
     public List<AcpPeer> listDelegatablePeers() {
         return repository.findAll().stream().filter(this::delegatable).toList();
     }
@@ -106,231 +98,151 @@ public class AcpPeerRegistryService {
         return repository.findByPeerKey(peerKey);
     }
 
-    public AcpPeerHealth healthOf(String peerKey) {
-        return tracker.healthOf(peerKey);
-    }
-
     /**
-     * 可委派准入的唯一判据：已登记、已启用、在线。委派编排与前端都走这里，
-     * 不满足时抛出带可执行原因说明的 {@link ClientException}。
+     * 可委派准入的唯一判据：已登记、已启用且配置了启动命令。
      */
     public AcpPeer requireDelegatable(String rawPeerKey) {
         AcpPeer peer = repository.findByPeerKey(rawPeerKey)
-                .orElseThrow(() -> new ClientException("未找到已登记的外部 Agent: " + rawPeerKey));
+                .orElseThrow(() -> new ClientException("未找到已登记的外部 ACP Agent: " + rawPeerKey));
         if (!peer.isEnabled()) {
-            throw new ClientException("外部 Agent 已被禁用，无法委派: " + peer.getPeerKey());
+            throw new ClientException("外部 ACP Agent 已被禁用，无法委派: " + peer.getPeerKey());
         }
-        AcpPeerHealth health = tracker.healthOf(peer.getPeerKey());
-        if (!delegatable(peer)) {
-            throw new ClientException("外部 Agent 当前不在线（状态: " + health.status()
-                    + "），请先在「外部连接」确认连通: " + peer.getPeerKey());
+        if (peer.getCommand() == null || peer.getCommand().isBlank()) {
+            throw new ClientException("外部 ACP Agent 未配置启动命令，无法委派: " + peer.getPeerKey());
         }
         return peer;
     }
 
-    /** 委派准入判据：已启用且健康态为 ONLINE，列名单与单点校验共用。 */
     private boolean delegatable(AcpPeer peer) {
-        return peer.isEnabled() && tracker.healthOf(peer.getPeerKey()).isOnline();
+        return peer.isEnabled() && peer.getCommand() != null && !peer.getCommand().isBlank();
     }
 
-    public PeerView create(CreatePeerCommand cmd) {
-        String baseUrl = requireBaseUrl(cmd.baseUrl());
+    public PeerView create(SavePeerCommand cmd) {
+        String command = requireCommand(cmd.command());
         String name = requireName(cmd.name(), cmd.peerKey());
         String peerKey = resolvePeerKey(cmd.peerKey(), name);
         if (repository.findByPeerKey(peerKey).isPresent()) {
-            throw new ClientException("外部 Agent 标识已存在: " + peerKey);
+            throw new ClientException("外部 ACP Agent 标识已存在: " + peerKey);
         }
         AcpPeer saved = saveAndReload(AcpPeer.builder()
                 .peerKey(peerKey)
                 .name(name)
-                .baseUrl(baseUrl)
+                .command(command)
+                .args(normalizeArgs(cmd.args()))
+                .env(normalizeEnv(cmd.env()))
                 .description(trimToEmpty(cmd.description()))
-                .authToken(trimToNull(cmd.authToken()))
+                .permissionPolicy(AcpPeer.PermissionPolicy.fromString(cmd.permissionPolicy()))
                 .enabled(cmd.enabled() == null || cmd.enabled())
-                .source(AcpPeer.SOURCE_MANUAL)
                 .build());
-        probePeer(saved);
         return toView(saved);
     }
 
-    public PeerView update(Long id, CreatePeerCommand cmd) {
+    public PeerView update(Long id, SavePeerCommand cmd) {
         AcpPeer existing = repository.findById(id)
-                .orElseThrow(() -> new ClientException("未找到外部 Agent: " + id));
+                .orElseThrow(() -> new ClientException("未找到外部 ACP Agent: " + id));
         String oldKey = existing.getPeerKey();
-        String newBaseUrl = cmd.baseUrl() == null || cmd.baseUrl().isBlank()
-                ? existing.getBaseUrl() : requireBaseUrl(cmd.baseUrl());
+        String newCommand = cmd.command() == null || cmd.command().isBlank()
+                ? existing.getCommand() : requireCommand(cmd.command());
         String newName = cmd.name() == null || cmd.name().isBlank()
                 ? existing.getName() : cmd.name().trim();
         String newKey = cmd.peerKey() == null || cmd.peerKey().isBlank()
-                ? oldKey : AcpPeer.normalizePeerKey(cmd.peerKey());
+                ? oldKey : resolvePeerKey(cmd.peerKey(), newName);
         if (!newKey.equals(oldKey) && repository.findByPeerKey(newKey).isPresent()) {
-            throw new ClientException("外部 Agent 标识已存在: " + newKey);
+            throw new ClientException("外部 ACP Agent 标识已存在: " + newKey);
         }
         AcpPeer updated = saveAndReload(existing.toBuilder()
                 .peerKey(newKey)
                 .name(newName)
-                .baseUrl(newBaseUrl)
+                .command(newCommand)
+                .args(cmd.args() != null ? normalizeArgs(cmd.args()) : existing.safeArgs())
+                .env(cmd.env() != null ? normalizeEnv(cmd.env()) : existing.safeEnv())
                 .description(cmd.description() != null ? cmd.description().trim() : existing.getDescription())
-                .authToken(cmd.authToken() != null ? trimToNull(cmd.authToken()) : existing.getAuthToken())
+                .permissionPolicy(cmd.permissionPolicy() != null
+                        ? AcpPeer.PermissionPolicy.fromString(cmd.permissionPolicy())
+                        : existing.effectivePermissionPolicy())
                 .enabled(cmd.enabled() != null ? cmd.enabled() : existing.isEnabled())
                 .build());
-        if (!newKey.equals(oldKey)) {
-            tracker.forget(oldKey);
-        }
-        if (updated.isEnabled()) {
-            probePeer(updated);
-        } else {
-            tracker.forget(updated.getPeerKey());
-        }
+        lastProbeByKey.remove(oldKey);
+        lastProbeByKey.remove(updated.getPeerKey());
+        closeSessionsQuietly(oldKey);
+        closeSessionsQuietly(updated.getPeerKey());
         return toView(updated);
     }
 
     public PeerView toggleEnabled(Long id, boolean enabled) {
         AcpPeer existing = repository.findById(id)
-                .orElseThrow(() -> new ClientException("未找到外部 Agent: " + id));
+                .orElseThrow(() -> new ClientException("未找到外部 ACP Agent: " + id));
         AcpPeer updated = saveAndReload(existing.toBuilder().enabled(enabled).build());
-        if (enabled) {
-            probePeer(updated);
-        } else {
-            tracker.forget(updated.getPeerKey());
+        if (!enabled) {
+            closeSessionsQuietly(updated.getPeerKey());
         }
         return toView(updated);
     }
 
     public void delete(Long id) {
         repository.findById(id).ifPresent(peer -> {
-            tracker.forget(peer.getPeerKey());
+            lastProbeByKey.remove(peer.getPeerKey());
+            closeSessionsQuietly(peer.getPeerKey());
             repository.delete(peer);
         });
     }
 
-    /**
-     * 外部 Agent 自登记入口（幂等 upsert）：落盘后立即真实探活，探活通过才标为 ONLINE。
-     *
-     * <p>手动登记的条目归用户所有：自登记不能顶替或改写它（按 peerKey 或 baseUrl 命中即拒绝）。</p>
-     */
-    public PeerView register(RegisterPeerCommand cmd) {
-        String baseUrl = requireBaseUrl(cmd.baseUrl());
-        String name = requireName(cmd.name(), cmd.peerKey());
-        String peerKey = resolvePeerKey(cmd.peerKey(), name);
-
-        AcpPeer existing = repository.findByPeerKey(peerKey)
-                .or(() -> repository.findByBaseUrl(baseUrl))
-                .orElse(null);
-        if (existing != null && !AcpPeer.SOURCE_SELF_REGISTERED.equals(existing.getSource())) {
-            throw new ClientException("该标识或地址已被手动登记的外部 Agent 占用: " + existing.getPeerKey());
-        }
-
-        AcpPeer toSave = existing == null
-                ? AcpPeer.builder()
-                        .peerKey(peerKey)
-                        .name(name)
-                        .baseUrl(baseUrl)
-                        .description(trimToEmpty(cmd.description()))
-                        .authToken(trimToNull(cmd.authToken()))
-                        .enabled(true)
-                        .source(AcpPeer.SOURCE_SELF_REGISTERED)
-                        .build()
-                : existing.toBuilder()
-                        .peerKey(existing.getPeerKey())
-                        .name(name)
-                        .baseUrl(baseUrl)
-                        .description(cmd.description() != null && !cmd.description().isBlank()
-                                ? cmd.description().trim() : existing.getDescription())
-                        .authToken(cmd.authToken() != null && !cmd.authToken().isBlank()
-                                ? cmd.authToken().trim() : existing.getAuthToken())
-                        .build();
-
-        AcpPeer saved = saveAndReload(toSave);
-        probePeer(saved);
-        log.info("外部 ACP Agent 已自登记: peerKey={}, baseUrl={}, status={}",
-                saved.getPeerKey(), saved.getBaseUrl(), tracker.healthOf(saved.getPeerKey()).status());
-        return toView(saved);
-    }
-
+    /** 手动触发一次标准 ACP stdio 握手测试（拉起 → initialize → 立即关闭）。 */
     public PeerView probeNow(Long id) {
         AcpPeer peer = repository.findById(id)
-                .orElseThrow(() -> new ClientException("未找到外部 Agent: " + id));
-        probePeer(peer);
+                .orElseThrow(() -> new ClientException("未找到外部 ACP Agent: " + id));
+        if (acpClient == null) {
+            lastProbeByKey.put(peer.getPeerKey(), new ProbeSnapshot(
+                    ProbeStatus.ERROR, Instant.now(), null, null, null, "ACP 出站客户端未就绪"));
+            return toView(peer);
+        }
+        AcpClient.ProbeResult result = acpClient.probe(peer);
+        ProbeSnapshot snapshot = result.ok()
+                ? new ProbeSnapshot(ProbeStatus.READY, Instant.now(),
+                        result.protocolVersion(), result.agentName(), result.agentVersion(), null)
+                : new ProbeSnapshot(ProbeStatus.ERROR, Instant.now(),
+                        null, null, null, result.errorMessage());
+        lastProbeByKey.put(peer.getPeerKey(), snapshot);
         return toView(peer);
     }
 
-    /** 探活轮次：定时器与运维手动触发都走这一入口，就绪的节点各占一条虚拟线程并行探活。 */
-    public void probeDuePeers() {
-        try {
-            Instant now = Instant.now();
-            for (AcpPeer peer : repository.findAll()) {
-                scheduleProbeIfDue(peer, now);
-            }
-        } catch (Exception e) {
-            log.warn("外部 ACP Agent 探活轮次异常: {}", e.toString(), e);
-        }
-    }
-
-    private void scheduleProbeIfDue(AcpPeer peer, Instant now) {
-        if (!peer.isEnabled() || tracker.hasActiveStream(peer.getPeerKey())) {
-            return;
-        }
-        AcpPeerHealth health = tracker.healthOf(peer.getPeerKey());
-        if (health.nextProbeAt() != null && now.isBefore(health.nextProbeAt())) {
-            return;
-        }
-        String peerKey = peer.getPeerKey();
-        if (!probing.add(peerKey)) {
-            return;
-        }
-        probeWorkers.submit(() -> {
-            try {
-                probePeer(peer);
-            } catch (Exception e) {
-                log.warn("外部 ACP Agent 探活失败: peerKey={}, error={}", peerKey, e.toString());
-            } finally {
-                probing.remove(peerKey);
-            }
-        });
-    }
-
-    private void probePeer(AcpPeer peer) {
-        String error = prober.probe(peer);
-        if (error == null) {
-            tracker.markAlive(peer.getPeerKey());
-        } else {
-            tracker.markFailure(peer.getPeerKey(), error);
+    private void closeSessionsQuietly(String peerKey) {
+        if (acpClient != null && peerKey != null && !peerKey.isBlank()) {
+            acpClient.closePeerSessions(peerKey);
         }
     }
 
     private AcpPeer saveAndReload(AcpPeer peer) {
         repository.save(peer);
-        return repository.findByPeerKey(peer.getPeerKey())
-                .orElseThrow(() -> new IllegalStateException("外部 Agent 保存后未能读回: " + peer.getPeerKey()));
+        return repository.findByPeerKey(peer.getPeerKey()).orElse(peer);
     }
 
     private PeerView toView(AcpPeer peer) {
-        AcpPeerHealth health = tracker.healthOf(peer.getPeerKey());
+        ProbeSnapshot probe = lastProbeByKey.getOrDefault(peer.getPeerKey(), ProbeSnapshot.unknown());
         return new PeerView(
                 peer.getId(),
                 peer.getPeerKey(),
                 peer.getName(),
-                peer.getBaseUrl(),
+                peer.getCommand(),
+                peer.safeArgs(),
+                peer.safeEnv(),
                 peer.getDescription(),
-                peer.getAuthToken() != null && !peer.getAuthToken().isBlank(),
+                peer.effectivePermissionPolicy().name(),
                 peer.isEnabled(),
-                peer.getSource(),
-                health.status(),
-                health.lastSeenAt(),
-                health.consecutiveFailures(),
-                health.nextProbeAt(),
-                health.lastError(),
-                tracker.activeStreamCount(peer.getPeerKey())
-        );
+                probe.status(),
+                probe.probedAt(),
+                probe.protocolVersion(),
+                probe.agentName(),
+                probe.agentVersion(),
+                probe.lastError());
     }
 
-    private static String requireBaseUrl(String raw) {
-        String normalized = AcpPeer.normalizeBaseUrl(raw);
-        if (normalized.isEmpty() || (!normalized.startsWith("http://") && !normalized.startsWith("https://"))) {
-            throw new ClientException("baseUrl 必须以 http:// 或 https:// 开头");
+    private static String requireCommand(String raw) {
+        String command = raw == null ? "" : raw.trim();
+        if (command.isEmpty()) {
+            throw new ClientException("启动命令不能为空");
         }
-        return normalized;
+        return command;
     }
 
     private static String requireName(String name, String peerKey) {
@@ -340,25 +252,42 @@ public class AcpPeerRegistryService {
         if (peerKey != null && !peerKey.isBlank()) {
             return peerKey.trim();
         }
-        throw new ClientException("外部 Agent 名称不能为空");
+        throw new ClientException("外部 ACP Agent 名称不能为空");
     }
 
     private static String resolvePeerKey(String rawKey, String fallbackName) {
-        String normalized = AcpPeer.normalizePeerKey(rawKey == null || rawKey.isBlank() ? fallbackName : rawKey);
+        String candidate = rawKey != null && !rawKey.isBlank() ? rawKey : fallbackName;
+        String normalized = AcpPeer.normalizePeerKey(candidate);
         if (normalized.isEmpty()) {
-            throw new ClientException("外部 Agent 标识不能为空");
+            throw new ClientException("无法生成有效的 peerKey，请提供英文标识");
         }
         return normalized;
     }
 
-    private static String trimToEmpty(String value) {
-        return value == null ? "" : value.trim();
+    private static List<String> normalizeArgs(List<String> rawArgs) {
+        if (rawArgs == null || rawArgs.isEmpty()) {
+            return List.of();
+        }
+        return rawArgs.stream()
+                .filter(s -> s != null && !s.isBlank())
+                .map(String::trim)
+                .toList();
     }
 
-    private static String trimToNull(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
+    private static Map<String, String> normalizeEnv(Map<String, String> rawEnv) {
+        if (rawEnv == null || rawEnv.isEmpty()) {
+            return Map.of();
         }
-        return value.trim();
+        Map<String, String> result = new LinkedHashMap<>();
+        rawEnv.forEach((k, v) -> {
+            if (k != null && !k.isBlank() && v != null) {
+                result.put(k.trim(), v);
+            }
+        });
+        return result;
+    }
+
+    private static String trimToEmpty(String raw) {
+        return raw == null ? "" : raw.trim();
     }
 }

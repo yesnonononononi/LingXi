@@ -5,11 +5,13 @@ import com.summit.dp.execution.domain.model.Execution;
 import com.summit.dp.execution.domain.repository.ExecutionRepository;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
+import com.summit.dp.workflow.application.acp.AcpClient;
 import com.summit.dp.workflow.application.pending.PendingTaskService;
 import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
@@ -28,12 +30,16 @@ public class SessionExecutionStopper {
     private final ExecutionControl control;
     private final PendingTaskService pendingTasks;
 
+    @Autowired(required = false)
+    private AcpClient externalAcpClient;
+
     public void stop(long rootSessionId) {
         Set<String> executionIds;
         synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
             pendingTasks.pauseForStop(rootSessionId);
             executionIds = collectRunning(rootSessionId);
         }
+        cancelExternalAcpQuietly(rootSessionId);
         cancelAll(rootSessionId, executionIds);
     }
 
@@ -52,7 +58,19 @@ public class SessionExecutionStopper {
         synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
             executionIds = collectRunning(rootSessionId);
         }
+        cancelExternalAcpQuietly(rootSessionId);
         cancelAll(rootSessionId, executionIds);
+    }
+
+    private void cancelExternalAcpQuietly(long rootSessionId) {
+        if (externalAcpClient == null) {
+            return;
+        }
+        try {
+            externalAcpClient.cancelSession(rootSessionId);
+        } catch (RuntimeException e) {
+            log.debug("取消外部 ACP 会话失败: rootSessionId={}, error={}", rootSessionId, e.toString());
+        }
     }
 
     /** 锁内收集「本会话树上所有可能还在跑的执行」：进程内登记 + 库里的未终结行。 */

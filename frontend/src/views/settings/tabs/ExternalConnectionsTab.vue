@@ -1,63 +1,114 @@
 <script setup lang="ts">
 import {computed, onMounted, ref} from 'vue';
-import {AcpPeerAPI, type AcpPeerPayload, type AcpPeerView} from '../../../services/acpPeers';
-import {resolveBackendOrigin} from '../../../utils/apiConfig';
 import LxInput from '../../../components/common/LxInput.vue';
+import LxListCard from '../../../components/common/LxListCard.vue';
+import LxSkeleton from '../../../components/common/LxSkeleton.vue';
+import SettingsSelect from '../../../components/common/SettingsSelect.vue';
+import {useConfirm} from '../../../composables/useConfirm';
+import {toast} from '../../../composables/useToast';
+import {
+  AcpPeerAPI,
+  type AcpPermissionPolicy,
+  type AcpPeerView,
+} from '../../../services/acpPeers';
+import {resolveUserFacingMessage} from '../../../services/interceptor';
+import {isOk} from '../../../utils/api';
+import {resolveBackendOrigin} from '../../../utils/apiConfig';
+import {actionClass, chipClass, type ChipTone} from '../../../utils/listCardTone';
 
 type SubTab = 'outbound' | 'inbound';
+
+interface AgentPreset {
+  peerKey: string;
+  name: string;
+  command: string;
+  args: string[];
+  description: string;
+}
+
+const AGENT_PRESETS: AgentPreset[] = [
+  {
+    peerKey: 'gemini-cli',
+    name: 'Gemini CLI',
+    command: 'gemini',
+    args: ['--experimental-acp'],
+    description: 'Google Gemini CLI（原生标准 ACP）',
+  },
+  {
+    peerKey: 'antigravity',
+    name: 'Google Antigravity',
+    command: 'agy',
+    args: ['acp'],
+    description: 'Google Antigravity 代理（原生标准 ACP）',
+  },
+  {
+    peerKey: 'claude-code',
+    name: 'Claude Code',
+    command: 'npx',
+    args: ['-y', '@agentclientprotocol/claude-agent-acp'],
+    description: 'Claude Code（官方 ACP 适配器）',
+  },
+  {
+    peerKey: 'codex',
+    name: 'OpenAI Codex',
+    command: 'npx',
+    args: ['-y', '@agentclientprotocol/codex-acp'],
+    description: 'OpenAI Codex CLI（官方 ACP 适配器）',
+  },
+];
+
+const PERMISSION_POLICY_OPTIONS = [
+  {
+    value: 'ASK_USER',
+    label: '每次由我审批',
+    desc: '外部 Agent 请求受控操作时，实时推送到主会话审批卡片等待确认',
+  },
+  {
+    value: 'AUTO_APPROVE',
+    label: '自动批准',
+    desc: '自动选择允许（优先 allow_once），适合已信任的自动化委派',
+  },
+  {
+    value: 'REJECT_ALL',
+    label: '一律拒绝',
+    desc: '拒绝所有需要审批的受控操作，仅允许只读或免审批步骤',
+  },
+];
+
+const {confirm} = useConfirm();
 
 const activeSubTab = ref<SubTab>('outbound');
 const peers = ref<AcpPeerView[]>([]);
 const loading = ref(false);
 const errorMsg = ref('');
 const busyId = ref<number | null>(null);
-const showAddForm = ref(false);
+const showForm = ref(false);
+const editingId = ref<number | null>(null);
+const selectedPresetKey = ref<string | null>(null);
 const submitting = ref(false);
 const formError = ref('');
-const copiedKey = ref<string | null>(null);
+const copied = ref(false);
 
-const form = ref<AcpPeerPayload>({
+const form = ref({
   peerKey: '',
   name: '',
-  baseUrl: '',
+  command: '',
+  argsText: '',
   description: '',
-  authToken: '',
-  enabled: true,
+  permissionPolicy: 'ASK_USER' as AcpPermissionPolicy,
 });
 
 /** 后端真实 origin：统一走 apiConfig 解析，取不到时回落本机默认端口 8088。 */
 const localOrigin = computed(() => resolveBackendOrigin() || 'http://127.0.0.1:8088');
-
-const registerEndpoint = computed(() => `${localOrigin.value}/acp/peers/register`);
 const sessionsEndpoint = computed(() => `${localOrigin.value}/sessions`);
 
-/** 给第三方 Agent 复制的自登记提示词（让 LingXi 可以委派它）。 */
-const outboundPrompt = computed(() => `请将你自身登记为 LingXi 的外部 ACP Agent，以便 LingXi 可以在会话中向你委派任务：
-
-1. 本机自登记端点（幂等 upsert；全部接口走同一套 Bearer 鉴权，回环地址也不豁免）：
-   POST ${registerEndpoint.value}
-   Content-Type: application/json
-   Authorization: Bearer <本机接入凭证>
-   Body:
-   {
-     "peerKey": "<你的唯一英文标识，例如 claude-code>",
-     "name": "<展示名称>",
-     "baseUrl": "<你对外暴露的 ACP 服务基址>",
-     "description": "<擅长领域与能力说明>"
-   }
-
-2. 你需要实现的最小 ACP 服务端契约（位于你的 baseUrl 下，响应统一包在 { "code": 0, "data": ... } 里）：
-   - GET  /sessions?page=1&pageSize=1 返回 2xx 用于健康探活
-   - POST /sessions             创建会话，返回 { "code": 0, "data": { "sessionId": "..." } }
-   - GET  /sessions/{id}/events 推送 text/event-stream：event 为 envelope 的帧，data 为事件信封（agent_message_chunk / permission_request / turn_completed）
-   - POST /sessions/{id}/prompt 接收 { "commandId", "prompt": [{"type":"text","text":"..."}] } 触发轮次
-   - POST /sessions/{id}/interactions/{interactionId} 接收权限审批决策
-   - POST /sessions/{id}/cancel 中断当前轮次`);
-
 /** 给第三方 Agent/CLI 复制的入站接入提示词（让外部驱动 LingXi）。 */
-const inboundPrompt = computed(() => `你可以通过本机 ACP 协议直接调用 LingXi 协助完成任务：
+const inboundPrompt = computed(() => `你可以通过标准 ACP（stdio）或本机 HTTP 控制面调用 LingXi 协助完成任务：
 
-1. LingXi 本机 ACP 会话端点（所有请求需带 Authorization: Bearer <本机接入凭证>）：
+1. 标准 ACP（推荐，适用于 Orca 等 ACP 客户端）：
+   lx acp --url ${localOrigin.value} --token <本机接入凭证>
+
+2. 本机 HTTP + SSE 控制面（所有请求需带 Authorization: Bearer <本机接入凭证>）：
    - 创建会话：POST ${sessionsEndpoint.value}
      Body: { "cwd": "<工作目录绝对路径>", "name": "<会话名>" }
    - 订阅流式事件：GET ${sessionsEndpoint.value}/{sessionId}/events （SSE: agent_message_chunk / tool_call / permission_request / turn_completed）
@@ -67,44 +118,115 @@ const inboundPrompt = computed(() => `你可以通过本机 ACP 协议直接调�
      Body: { "commandId": "<唯一幂等键>", "action": "approve" | "reject", "text": "" }
    - 中断当前轮次：POST ${sessionsEndpoint.value}/{sessionId}/cancel
 
-2. 若本机已安装 LingXi CLI，也可直接通过命令行调用（CLI 与接口同一套 Bearer 鉴权，凭证用 --token 或 LINGXI_TOKEN 传入）：
-   lx run --cwd "<目录>" --url ${localOrigin.value} --token <本机接入凭证> "<任务>"
-   lx acp --url ${localOrigin.value} --token <本机接入凭证>`);
+3. 命令行单轮调用：
+   lx run --cwd "<目录>" --url ${localOrigin.value} --token <本机接入凭证> "<任务>"`);
+
+const parseArgs = (raw: string): string[] => {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  const matches = trimmed.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g);
+  return (matches ?? []).map(token => token.replace(/^(['"])(.*)\1$/, '$2'));
+};
+
+const resetForm = () => {
+  editingId.value = null;
+  selectedPresetKey.value = null;
+  formError.value = '';
+  form.value = {
+    peerKey: '',
+    name: '',
+    command: '',
+    argsText: '',
+    description: '',
+    permissionPolicy: 'ASK_USER',
+  };
+};
+
+const openCreateForm = () => {
+  resetForm();
+  showForm.value = true;
+};
+
+const closeForm = () => {
+  showForm.value = false;
+  resetForm();
+};
+
+const startEdit = (peer: AcpPeerView) => {
+  editingId.value = peer.id;
+  selectedPresetKey.value = null;
+  formError.value = '';
+  form.value = {
+    peerKey: peer.peerKey,
+    name: peer.name,
+    command: peer.command,
+    argsText: (peer.args || []).join(' '),
+    description: peer.description || '',
+    permissionPolicy: (peer.permissionPolicy as AcpPermissionPolicy) || 'ASK_USER',
+  };
+  showForm.value = true;
+};
+
+const applyPreset = (preset: AgentPreset) => {
+  editingId.value = null;
+  selectedPresetKey.value = preset.peerKey;
+  formError.value = '';
+  form.value = {
+    peerKey: preset.peerKey,
+    name: preset.name,
+    command: preset.command,
+    argsText: preset.args.join(' '),
+    description: preset.description,
+    permissionPolicy: form.value.permissionPolicy || 'ASK_USER',
+  };
+};
 
 const loadPeers = async () => {
   loading.value = true;
   errorMsg.value = '';
   try {
     const res = await AcpPeerAPI.list();
-    peers.value = Array.isArray(res?.data) ? res.data : [];
-  } catch (e: any) {
-    errorMsg.value = e?.message || '加载外部连接列表失败';
+    if (!isOk(res.code)) {
+      errorMsg.value = res.errMsg || '加载外部连接列表失败';
+      return;
+    }
+    peers.value = Array.isArray(res.data) ? res.data : [];
+  } catch (e: unknown) {
+    errorMsg.value = resolveUserFacingMessage(e, '加载外部连接列表失败');
   } finally {
     loading.value = false;
   }
 };
 
-const handleCreate = async () => {
+const handleSave = async () => {
   formError.value = '';
-  if (!form.value.name?.trim() || !form.value.baseUrl?.trim()) {
-    formError.value = '名称与服务地址不能为空';
+  if (!form.value.name.trim() || !form.value.command.trim()) {
+    formError.value = '名称与启动命令不能为空';
     return;
   }
   submitting.value = true;
   try {
-    await AcpPeerAPI.create({
-      peerKey: form.value.peerKey?.trim() || undefined,
+    const payload = {
+      peerKey: form.value.peerKey.trim() || undefined,
       name: form.value.name.trim(),
-      baseUrl: form.value.baseUrl.trim(),
-      description: form.value.description?.trim() || '',
-      authToken: form.value.authToken?.trim() || undefined,
-      enabled: true,
-    });
-    form.value = {peerKey: '', name: '', baseUrl: '', description: '', authToken: '', enabled: true};
-    showAddForm.value = false;
+      command: form.value.command.trim(),
+      args: parseArgs(form.value.argsText),
+      description: form.value.description.trim(),
+      permissionPolicy: form.value.permissionPolicy,
+    };
+    const isEdit = editingId.value != null;
+    const res = isEdit
+      ? await AcpPeerAPI.update(editingId.value!, payload)
+      : await AcpPeerAPI.create({...payload, enabled: true});
+    if (!isOk(res.code)) {
+      formError.value = res.errMsg || (isEdit ? '保存修改失败' : '添加失败');
+      return;
+    }
+    closeForm();
+    toast(isEdit ? '已保存修改' : '已添加外部 Agent', 'success');
     await loadPeers();
-  } catch (e: any) {
-    formError.value = e?.message || '添加失败';
+  } catch (e: unknown) {
+    formError.value = resolveUserFacingMessage(e, editingId.value != null ? '保存修改失败' : '添加失败');
   } finally {
     submitting.value = false;
   }
@@ -114,10 +236,15 @@ const handleToggle = async (peer: AcpPeerView) => {
   busyId.value = peer.id;
   try {
     const res = await AcpPeerAPI.toggleEnabled(peer.id, !peer.enabled);
-    const updated = res?.data;
-    if (updated) {
-      peers.value = peers.value.map(item => (item.id === peer.id ? updated : item));
+    if (!isOk(res.code)) {
+      toast(res.errMsg || '状态切换失败', 'danger');
+      return;
     }
+    if (res.data) {
+      peers.value = peers.value.map(item => (item.id === peer.id ? res.data : item));
+    }
+  } catch (e: unknown) {
+    toast(resolveUserFacingMessage(e, '状态切换失败'), 'danger');
   } finally {
     busyId.value = null;
   }
@@ -127,48 +254,101 @@ const handleProbe = async (peer: AcpPeerView) => {
   busyId.value = peer.id;
   try {
     const res = await AcpPeerAPI.probe(peer.id);
-    const updated = res?.data;
+    if (!isOk(res.code)) {
+      toast(res.errMsg || '握手测试失败', 'danger');
+      return;
+    }
+    const updated = res.data;
     if (updated) {
       peers.value = peers.value.map(item => (item.id === peer.id ? updated : item));
+      if (updated.probeStatus === 'READY') {
+        toast(`${updated.name} 握手成功`, 'success');
+      } else if (updated.lastError) {
+        toast(`握手失败：${updated.lastError}`, 'danger');
+      }
     }
+  } catch (e: unknown) {
+    toast(resolveUserFacingMessage(e, '握手测试失败'), 'danger');
   } finally {
     busyId.value = null;
   }
 };
 
 const handleDelete = async (peer: AcpPeerView) => {
+  const accepted = await confirm({
+    title: '删除外部 Agent',
+    content: `确认删除「${peer.name}」吗？`,
+    warning: '删除后会立即关闭该 Agent 正在复用的子进程并取消在途审批。',
+    type: 'danger',
+    confirmText: '确认删除',
+  });
+  if (!accepted) return;
+
   busyId.value = peer.id;
   try {
-    await AcpPeerAPI.delete(peer.id);
+    const res = await AcpPeerAPI.delete(peer.id);
+    if (!isOk(res.code)) {
+      toast(res.errMsg || '删除失败', 'danger');
+      return;
+    }
     peers.value = peers.value.filter(item => item.id !== peer.id);
+    toast(`已删除 ${peer.name}`, 'success');
+  } catch (e: unknown) {
+    toast(resolveUserFacingMessage(e, '删除失败'), 'danger');
   } finally {
     busyId.value = null;
   }
 };
 
-const copyText = async (key: string, text: string) => {
+const copyInboundPrompt = async () => {
   try {
-    await navigator.clipboard.writeText(text);
-    copiedKey.value = key;
+    await navigator.clipboard.writeText(inboundPrompt.value);
+    copied.value = true;
+    toast('已复制接入提示词', 'success');
     setTimeout(() => {
-      if (copiedKey.value === key) copiedKey.value = null;
+      copied.value = false;
     }, 1800);
   } catch {
-    // 忽略无剪贴板权限的环境
+    toast('复制失败，请手动复制文本', 'warning');
   }
 };
 
-const statusDotClass = (status: AcpPeerView['status']) => {
-  if (status === 'ONLINE') return 'bg-emerald-500';
-  if (status === 'DEGRADED') return 'bg-amber-500';
-  return 'bg-lx-muted/50';
+/** 状态唯一：停用优先（配置态），否则展示最近一次握手结果（运行态）。 */
+const statusTone = (peer: AcpPeerView): ChipTone => {
+  if (!peer.enabled) return 'muted';
+  if (peer.probeStatus === 'READY') return 'ok';
+  if (peer.probeStatus === 'ERROR') return 'danger';
+  return 'muted';
 };
 
-const statusLabel = (status: AcpPeerView['status']) => {
-  if (status === 'ONLINE') return '在线';
-  if (status === 'DEGRADED') return '波动重试中';
-  if (status === 'OFFLINE') return '离线';
-  return '待探测';
+const statusLabel = (peer: AcpPeerView): string => {
+  if (!peer.enabled) return '已停用';
+  if (peer.probeStatus === 'READY') return '握手就绪';
+  if (peer.probeStatus === 'ERROR') return '握手失败';
+  return '未测试';
+};
+
+const policyLabel = (policy: string): string => {
+  if (policy === 'AUTO_APPROVE') return '自动批准';
+  if (policy === 'REJECT_ALL') return '一律拒绝';
+  return '人工审批';
+};
+
+const formatCommandLine = (peer: AcpPeerView): string =>
+  [peer.command, ...(peer.args || [])].filter(Boolean).join(' ');
+
+const peerMeta = (peer: AcpPeerView): string[] => {
+  const list: string[] = [policyLabel(peer.permissionPolicy)];
+  if (peer.probeStatus === 'READY') {
+    if (peer.protocolVersion != null) {
+      list.push(`ACP v${peer.protocolVersion}`);
+    }
+    const agentInfo = [peer.agentName, peer.agentVersion].filter(Boolean).join(' ');
+    if (agentInfo) {
+      list.push(agentInfo);
+    }
+  }
+  return list;
 };
 
 onMounted(() => {
@@ -178,172 +358,277 @@ onMounted(() => {
 
 <template>
   <div class="space-y-4">
-    <!-- 三级 Tab：出站（委派外部 Agent） / 入站（被外部调用） -->
-    <div class="flex items-center gap-2 border-b border-lx-border-subtle pb-2">
+    <!-- 页内分栏：出站（委派外部 Agent） / 入站（被外部调用） -->
+    <div class="flex items-center gap-1.5 border-b border-lx-border-subtle pb-2.5">
       <button
         type="button"
-        class="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+        class="rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
         :class="activeSubTab === 'outbound'
           ? 'bg-lx-accent-soft text-lx-primary'
-          : 'text-lx-muted hover:text-lx-primary hover:bg-lx-accent-soft/60'"
+          : 'text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover'"
         @click="activeSubTab = 'outbound'"
       >
         委派外部 Agent
       </button>
       <button
         type="button"
-        class="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+        class="rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
         :class="activeSubTab === 'inbound'
           ? 'bg-lx-accent-soft text-lx-primary'
-          : 'text-lx-muted hover:text-lx-primary hover:bg-lx-accent-soft/60'"
-        @click="activeSubTab = 'inbound'"
+          : 'text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover'"
+        @click="activeSubTab = 'inbound'; closeForm()"
       >
-        被外部调用（ACP 契约）
+        被外部调用
       </button>
     </div>
 
-    <!-- 三级 Tab 1：委派外部 Agent（登记册管理 + 自登记提示词） -->
-    <div v-if="activeSubTab === 'outbound'" class="space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h5 class="text-sm font-semibold text-lx-primary">已登记外部 Agent</h5>
-          <p class="text-xs text-lx-muted mt-0.5">
-            外部 Agent 登记并探测在线后，主会话可通过 call_sub_agent（传 peerKey）委派任务并复用 SSE 心跳。
-          </p>
+    <!-- 分栏 1：出站委派（标准 ACP / stdio） -->
+    <template v-if="activeSubTab === 'outbound'">
+      <!-- 列表视图 -->
+      <div v-if="!showForm" class="space-y-4">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h4 class="text-sm font-semibold text-lx-primary">外部标准 ACP Agent</h4>
+            <p class="mt-0.5 text-lx-fs-sm leading-relaxed text-lx-muted">
+              通过标准 ACP（stdio）按需拉起本机 CLI 并在同会话内复用，权限请求直接桥接到主会话审批卡片。
+            </p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              :disabled="loading"
+              class="px-3 py-1.5 rounded-xl border border-lx-border-strong text-xs font-medium text-lx-secondary hover:bg-lx-surface-hover cursor-pointer transition disabled:opacity-50"
+              @click="loadPeers"
+            >
+              刷新
+            </button>
+            <button
+              type="button"
+              class="px-3 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition"
+              @click="openCreateForm"
+            >
+              添加 Agent
+            </button>
+          </div>
         </div>
-        <div class="flex items-center gap-2">
+
+        <!-- 加载中 -->
+        <LxSkeleton v-if="loading && !peers.length" variant="cards" :rows="3" label="正在加载外部连接…" />
+
+        <!-- 加载失败 -->
+        <div v-else-if="errorMsg" class="py-6 text-center text-xs text-lx-danger space-y-2">
+          <p>{{ errorMsg }}</p>
           <button
             type="button"
-            class="px-2.5 py-1.5 rounded-lg border border-lx-border-subtle text-xs text-lx-primary hover:bg-lx-primary/5 cursor-pointer"
+            class="px-3 py-1 text-xs border border-lx-danger-border text-lx-danger hover:bg-lx-danger-soft rounded-lg cursor-pointer transition"
             @click="loadPeers"
           >
-            刷新
+            重试
           </button>
-          <button
-            type="button"
-            class="px-3 py-1.5 rounded-lg bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer"
-            @click="showAddForm = !showAddForm"
-          >
-            {{ showAddForm ? '取消添加' : '手动添加' }}
-          </button>
+        </div>
+
+        <!-- 空状态 -->
+        <div
+          v-else-if="!peers.length"
+          class="py-12 text-center text-xs text-lx-faint border border-dashed rounded-2xl border-lx-border-subtle"
+        >
+          暂无外部 ACP Agent，点击右上角「添加 Agent」配置本机 CLI 或选择内置预设。
+        </div>
+
+        <!-- 卡片列表：统一复用 LxListCard 与 listCardTone -->
+        <div v-else class="space-y-3">
+          <LxListCard v-for="peer in peers" :key="peer.id">
+            <template #header>
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                <span
+                  class="min-w-0 max-w-full truncate text-sm font-semibold text-lx-primary"
+                  :title="peer.name"
+                >
+                  {{ peer.name }}
+                </span>
+                <span :class="chipClass(statusTone(peer))">
+                  {{ statusLabel(peer) }}
+                </span>
+              </div>
+            </template>
+
+            <p v-if="peer.description" class="mt-1.5 text-xs leading-relaxed text-lx-tertiary line-clamp-2 break-words">
+              {{ peer.description }}
+            </p>
+
+            <p
+              class="mt-1 truncate font-mono text-xs text-lx-muted"
+              :title="formatCommandLine(peer)"
+            >
+              {{ formatCommandLine(peer) }}
+            </p>
+
+            <div class="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-lx-fs-sm text-lx-faint">
+              <span :class="chipClass('muted')" class="font-mono">{{ peer.peerKey }}</span>
+              <template v-for="entry in peerMeta(peer)" :key="entry">
+                <span aria-hidden="true" class="opacity-40">·</span>
+                <span class="whitespace-nowrap">{{ entry }}</span>
+              </template>
+            </div>
+
+            <p
+              v-if="peer.enabled && peer.probeStatus === 'ERROR' && peer.lastError"
+              class="mt-2 text-lx-fs-sm text-lx-danger break-words"
+            >
+              握手失败：{{ peer.lastError }}
+            </p>
+
+            <template #actions>
+              <button
+                type="button"
+                :disabled="busyId === peer.id"
+                :class="actionClass('primary')"
+                @click="handleProbe(peer)"
+              >
+                测试握手
+              </button>
+              <button
+                type="button"
+                :disabled="busyId === peer.id"
+                :class="actionClass('muted')"
+                @click="startEdit(peer)"
+              >
+                编辑
+              </button>
+              <button
+                type="button"
+                :disabled="busyId === peer.id"
+                :class="actionClass(peer.enabled ? 'warn' : 'ok')"
+                @click="handleToggle(peer)"
+              >
+                {{ peer.enabled ? '停用' : '启用' }}
+              </button>
+              <button
+                type="button"
+                :disabled="busyId === peer.id"
+                :class="actionClass('danger')"
+                @click="handleDelete(peer)"
+              >
+                删除
+              </button>
+            </template>
+          </LxListCard>
         </div>
       </div>
 
-      <!-- 手动添加表单 -->
-      <div v-if="showAddForm" class="p-3 rounded-xl border border-lx-border-subtle bg-lx-surface-subtle/40 space-y-2.5">
-        <div class="grid grid-cols-2 gap-2.5">
-          <LxInput v-model="form.name" placeholder="名称（如 Claude Code）" size="sm" />
-          <LxInput v-model="form.peerKey" placeholder="标识 peerKey（可选，默认按名称生成）" size="sm" />
+      <!-- 新增 / 编辑表单视图（与 McpTab 表单结构一致） -->
+      <div v-else class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h4 class="text-base font-bold tracking-tight text-lx-primary">
+            {{ editingId != null ? '编辑外部 ACP Agent' : '添加外部 ACP Agent' }}
+          </h4>
+          <button
+            type="button"
+            class="px-3 py-1.5 rounded-xl border border-lx-border-strong text-xs font-medium text-lx-secondary hover:bg-lx-surface-hover cursor-pointer transition"
+            @click="closeForm"
+          >
+            返回列表
+          </button>
         </div>
-        <LxInput v-model="form.baseUrl" placeholder="远端 ACP 服务地址（含协议与端口）" size="sm" />
-        <div class="grid grid-cols-2 gap-2.5">
-          <LxInput v-model="form.description" placeholder="能力描述（可选）" size="sm" />
-          <LxInput v-model="form.authToken" placeholder="Bearer Token（可选）" size="sm" />
+
+        <!-- 内置预设（仅新增模式显示） -->
+        <div v-if="editingId == null" class="space-y-1.5">
+          <label class="text-xs font-medium text-lx-secondary">从常用预设填充</label>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button
+              v-for="preset in AGENT_PRESETS"
+              :key="preset.peerKey"
+              type="button"
+              class="rounded-xl border px-3 py-2 text-left transition cursor-pointer"
+              :class="selectedPresetKey === preset.peerKey
+                ? 'border-lx-accent bg-lx-accent-soft/60 text-lx-primary'
+                : 'border-lx-border bg-lx-surface text-lx-secondary hover:border-lx-border-strong dark:bg-lx-canvas dark:border-lx-border-subtle'"
+              @click="applyPreset(preset)"
+            >
+              <div class="text-xs font-semibold text-lx-primary truncate">{{ preset.name }}</div>
+              <div class="mt-0.5 font-mono text-lx-fs-xs text-lx-faint truncate">{{ preset.command }}</div>
+            </button>
+          </div>
         </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-lx-secondary">名称</label>
+            <LxInput v-model="form.name" placeholder="例如 Gemini CLI" class="w-full" />
+          </div>
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-lx-secondary">标识 peerKey（可选）</label>
+            <LxInput v-model="form.peerKey" placeholder="默认按名称生成，例如 gemini-cli" class="w-full" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-lx-secondary">启动命令</label>
+            <LxInput v-model="form.command" placeholder="例如 gemini / agy / npx" class="w-full" />
+          </div>
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-lx-secondary">启动参数（空格分隔）</label>
+            <LxInput v-model="form.argsText" placeholder="例如 --experimental-acp" class="w-full" />
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="text-xs font-medium text-lx-secondary">权限审批策略</label>
+          <SettingsSelect
+            id="acp-peer-permission-policy"
+            label="权限审批策略"
+            :model-value="form.permissionPolicy"
+            :options="PERMISSION_POLICY_OPTIONS"
+            @update:model-value="form.permissionPolicy = ($event as AcpPermissionPolicy)"
+          />
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="text-xs font-medium text-lx-secondary">能力描述（可选）</label>
+          <LxInput v-model="form.description" placeholder="说明该外部 Agent 擅长的任务领域" class="w-full" />
+        </div>
+
         <p v-if="formError" class="text-xs text-lx-danger">{{ formError }}</p>
-        <div class="flex justify-end">
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-lx-border-subtle">
+          <button
+            type="button"
+            class="px-3.5 py-1.5 rounded-xl border border-lx-border-strong text-xs font-medium text-lx-secondary hover:bg-lx-surface-hover cursor-pointer transition"
+            @click="closeForm"
+          >
+            取消
+          </button>
           <button
             type="button"
             :disabled="submitting"
-            class="px-3 py-1.5 rounded-lg bg-lx-accent text-lx-on-accent text-xs font-medium cursor-pointer disabled:opacity-50"
-            @click="handleCreate"
+            class="px-4 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition disabled:opacity-50"
+            @click="handleSave"
           >
-            {{ submitting ? '保存中…' : '保存并探测' }}
+            {{ submitting ? '保存中…' : (editingId != null ? '保存修改' : '保存配置') }}
           </button>
         </div>
       </div>
+    </template>
 
-      <!-- 列表 -->
-      <p v-if="errorMsg" class="text-xs text-lx-danger">{{ errorMsg }}</p>
-      <div v-else-if="loading && !peers.length" class="py-4 text-center text-xs text-lx-muted">正在加载外部连接…</div>
-      <div v-else-if="!peers.length" class="py-6 text-center text-xs text-lx-muted border border-dashed border-lx-border-subtle rounded-xl">
-        暂无已登记外部 Agent，可点击右上角「手动添加」或复制下方提示词让第三方 Agent 自动登记。
-      </div>
-      <div v-else class="space-y-2">
-        <div
-          v-for="peer in peers"
-          :key="peer.id"
-          class="flex items-center justify-between gap-3 p-3 rounded-xl border border-lx-border-subtle bg-lx-surface"
-        >
-          <div class="min-w-0 flex-1 space-y-0.5">
-            <div class="flex items-center gap-2">
-              <span class="w-2 h-2 rounded-full shrink-0" :class="statusDotClass(peer.status)" />
-              <span class="text-sm font-medium text-lx-primary truncate">{{ peer.name }}</span>
-              <span class="text-[11px] px-1.5 py-0.5 rounded bg-lx-primary/8 text-lx-muted font-mono">{{ peer.peerKey }}</span>
-              <span class="text-[11px] text-lx-muted">{{ statusLabel(peer.status) }}</span>
-            </div>
-            <p class="text-xs text-lx-muted truncate font-mono">{{ peer.baseUrl }}</p>
-            <p v-if="peer.description" class="text-xs text-lx-muted truncate">{{ peer.description }}</p>
-            <p v-if="peer.lastError && peer.status !== 'ONLINE'" class="text-[11px] text-lx-danger truncate">
-              最近失败：{{ peer.lastError }}
-            </p>
-          </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              :disabled="busyId === peer.id"
-              class="px-2 py-1 rounded-md text-xs bg-lx-primary/8 text-lx-primary hover:bg-lx-primary/14 cursor-pointer disabled:opacity-50"
-              @click="handleProbe(peer)"
-            >
-              探活
-            </button>
-            <button
-              type="button"
-              :disabled="busyId === peer.id"
-              class="px-2 py-1 rounded-md text-xs bg-lx-primary/8 text-lx-primary hover:bg-lx-primary/14 cursor-pointer disabled:opacity-50"
-              @click="handleToggle(peer)"
-            >
-              {{ peer.enabled ? '停用' : '启用' }}
-            </button>
-            <button
-              type="button"
-              :disabled="busyId === peer.id"
-              class="px-2 py-1 rounded-md text-xs text-lx-danger hover:bg-lx-danger/10 cursor-pointer disabled:opacity-50"
-              @click="handleDelete(peer)"
-            >
-              删除
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 复制提示词给第三方 Agent 自登记 -->
-      <div class="p-3 rounded-xl border border-lx-border-subtle bg-lx-surface-subtle/40 space-y-2">
-        <div class="flex items-center justify-between">
-          <div>
-            <h6 class="text-xs font-semibold text-lx-primary">复制给第三方 Agent 的自登记提示词</h6>
-            <p class="text-[11px] text-lx-muted">包含本机登记端点与外部 Agent 需满足的最小 ACP 协议契约。</p>
-          </div>
-          <button
-            type="button"
-            class="px-2.5 py-1 rounded-lg bg-lx-primary/10 hover:bg-lx-primary/16 text-xs text-lx-primary font-medium cursor-pointer"
-            @click="copyText('outbound', outboundPrompt)"
-          >
-            {{ copiedKey === 'outbound' ? '已复制' : '复制提示词' }}
-          </button>
-        </div>
-        <pre class="text-[11px] leading-relaxed font-mono text-lx-muted whitespace-pre-wrap break-all max-h-44 overflow-y-auto p-2.5 rounded-lg bg-lx-surface border border-lx-border-subtle">{{ outboundPrompt }}</pre>
-      </div>
-    </div>
-
-    <!-- 三级 Tab 2：被外部调用（复制本机 ACP 接入提示词） -->
-    <div v-else class="space-y-3">
-      <div class="flex items-center justify-between">
-        <div>
-          <h5 class="text-sm font-semibold text-lx-primary">让第三方 Agent 调用本机 LingXi</h5>
-          <p class="text-xs text-lx-muted mt-0.5">
-            复制下方提示词发给第三方 Agent，即可通过标准 ACP HTTP + SSE 端点或 lx CLI 驱动 LingXi。
+    <!-- 分栏 2：被外部调用（入站 ACP 接入说明） -->
+    <div v-else class="space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h4 class="text-sm font-semibold text-lx-primary">让外部客户端调用本机 LingXi</h4>
+          <p class="mt-0.5 text-lx-fs-sm leading-relaxed text-lx-muted">
+            复制下方接入说明发给第三方 Agent，可通过标准 ACP（lx acp）或本机 HTTP 控制面驱动 LingXi。
           </p>
         </div>
         <button
           type="button"
-          class="px-3 py-1.5 rounded-lg bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer"
-          @click="copyText('inbound', inboundPrompt)"
+          class="px-3 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition shrink-0"
+          @click="copyInboundPrompt"
         >
-          {{ copiedKey === 'inbound' ? '已复制' : '复制提示词' }}
+          {{ copied ? '已复制' : '复制提示词' }}
         </button>
       </div>
-      <pre class="text-xs leading-relaxed font-mono text-lx-primary whitespace-pre-wrap break-all p-3 rounded-xl bg-lx-surface border border-lx-border-subtle">{{ inboundPrompt }}</pre>
+      <pre class="text-xs leading-relaxed font-mono text-lx-primary whitespace-pre-wrap break-all p-4 rounded-2xl border border-lx-border bg-lx-surface dark:bg-lx-canvas dark:border-lx-border-subtle">{{ inboundPrompt }}</pre>
     </div>
   </div>
 </template>

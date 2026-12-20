@@ -2,9 +2,8 @@ package com.summit.dp.acp.api;
 
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.acp.application.AcpPeerRegistryService;
-import com.summit.dp.acp.application.AcpPeerRegistryService.CreatePeerCommand;
 import com.summit.dp.acp.application.AcpPeerRegistryService.PeerView;
-import com.summit.dp.acp.application.AcpPeerRegistryService.RegisterPeerCommand;
+import com.summit.dp.acp.application.AcpPeerRegistryService.SavePeerCommand;
 import com.summit.dp.shared.exception.ClientException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -15,31 +14,31 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 外部 ACP Agent 登记册控制面：供前端设置页/输入栏管理，以及外部 Agent 主动自登记。
+ * 外部标准 ACP Agent 登记册控制面：供前端设置页/输入栏管理 stdio ACP Agent 并按需执行握手测试。
  */
 @RestController
 @RequestMapping("/acp/peers")
 @RequiredArgsConstructor
-@Tag(name = "ACP 外部连接接口", description = "外部 ACP Agent 登记册 CRUD、自登记与健康探活")
+@Tag(name = "ACP 外部连接接口", description = "外部标准 ACP (stdio) Agent 登记册 CRUD 与握手测试")
 public class AcpPeerController {
 
     private final AcpPeerRegistryService registry;
 
-    @Operation(summary = "列出全部外部 ACP Agent 及实时健康状态")
+    @Operation(summary = "列出全部外部标准 ACP Agent")
     @GetMapping
     public Result<List<PeerView>> list() {
         return Result.success(registry.listViews());
     }
 
-    @Operation(summary = "手动新增外部 ACP Agent")
+    @Operation(summary = "新增外部标准 ACP Agent")
     @PostMapping
-    public Result<PeerView> create(@RequestBody CreatePeerCommand command) {
+    public Result<PeerView> create(@RequestBody SavePeerCommand command) {
         return Result.success(registry.create(command));
     }
 
-    @Operation(summary = "更新外部 ACP Agent 配置")
+    @Operation(summary = "更新外部标准 ACP Agent 配置")
     @PutMapping("/{id}")
-    public Result<PeerView> update(@PathVariable Long id, @RequestBody CreatePeerCommand command) {
+    public Result<PeerView> update(@PathVariable Long id, @RequestBody SavePeerCommand command) {
         return Result.success(registry.update(id, command));
     }
 
@@ -47,7 +46,7 @@ public class AcpPeerController {
     public record ToggleEnabledCommand(Boolean enabled) {
     }
 
-    @Operation(summary = "切换外部 ACP Agent 启用状态")
+    @Operation(summary = "切换外部标准 ACP Agent 启用状态")
     @PatchMapping("/{id}/enabled")
     public Result<PeerView> toggleEnabled(@PathVariable Long id, @RequestBody ToggleEnabledCommand command) {
         if (command == null || command.enabled() == null) {
@@ -56,23 +55,17 @@ public class AcpPeerController {
         return Result.success(registry.toggleEnabled(id, command.enabled()));
     }
 
-    @Operation(summary = "删除外部 ACP Agent")
+    @Operation(summary = "删除外部标准 ACP Agent")
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         registry.delete(id);
         return Result.success();
     }
 
-    @Operation(summary = "立即探活并重置退避")
+    @Operation(summary = "手动执行标准 ACP stdio 握手测试")
     @PostMapping("/{id}/probe")
     public Result<PeerView> probe(@PathVariable Long id) {
         return Result.success(registry.probeNow(id));
-    }
-
-    @Operation(summary = "外部 Agent 自登记入口（幂等 upsert）")
-    @PostMapping("/register")
-    public Result<PeerView> register(@RequestBody RegisterPeerCommand command) {
-        return Result.success(registry.register(command));
     }
 
     @Operation(summary = "本机 ACP 健康检查端点")

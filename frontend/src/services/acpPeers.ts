@@ -1,35 +1,39 @@
 import http from './interceptor';
 import type {Result} from './types';
 
-export type AcpPeerStatus = 'ONLINE' | 'DEGRADED' | 'OFFLINE' | 'UNKNOWN';
+export type AcpProbeStatus = 'UNKNOWN' | 'READY' | 'ERROR';
+export type AcpPermissionPolicy = 'ASK_USER' | 'AUTO_APPROVE' | 'REJECT_ALL';
 
 export interface AcpPeerView {
   id: number;
   peerKey: string;
   name: string;
-  baseUrl: string;
+  command: string;
+  args: string[];
+  env: Record<string, string>;
   description: string;
-  hasAuthToken: boolean;
+  permissionPolicy: AcpPermissionPolicy | string;
   enabled: boolean;
-  source: 'MANUAL' | 'SELF_REGISTERED' | string;
-  status: AcpPeerStatus;
-  lastSeenAt: string | null;
-  consecutiveFailures: number;
-  nextProbeAt: string | null;
+  probeStatus: AcpProbeStatus;
+  lastProbedAt: string | null;
+  protocolVersion: number | null;
+  agentName: string | null;
+  agentVersion: string | null;
   lastError: string | null;
-  activeStreams: number;
 }
 
 export interface AcpPeerPayload {
   peerKey?: string;
   name: string;
-  baseUrl: string;
+  command: string;
+  args?: string[];
+  env?: Record<string, string>;
   description?: string;
-  authToken?: string;
+  permissionPolicy?: AcpPermissionPolicy;
   enabled?: boolean;
 }
 
-/** 外部 ACP Agent 登记册 API（对应后端 AcpPeerController）。 */
+/** 外部标准 ACP Agent（stdio）登记册 API（对应后端 AcpPeerController）。 */
 export class AcpPeerAPI {
   static async list(): Promise<Result<AcpPeerView[]>> {
     return http.get<any, Result<AcpPeerView[]>>('/acp/peers');

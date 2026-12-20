@@ -38,6 +38,7 @@
         <jjwt.version>0.13.0</jjwt.version>
         <apache-poi.version>5.4.0</apache-poi.version>
         <apache-pdfbox.version>3.0.4</apache-pdfbox.version>
+        <acp-sdk.version>0.84.0</acp-sdk.version>
         <lingxi-starter>1.1.9</lingxi-starter>
         <ddd-starter>1.1.0</ddd-starter>
         <!-- 变异测试（Pitest）：用法与结果解读见 docs/mutation-testing.md -->
@@ -191,6 +192,23 @@
             <groupId>org.apache.pdfbox</groupId>
             <artifactId>pdfbox</artifactId>
             <version>${apache-pdfbox.version}</version>
+        </dependency>
+        <!-- 官方 ACP (Agent Client Protocol) Java SDK：用于出站标准 stdio 驱动外部编码 Agent。 -->
+        <dependency>
+            <groupId>com.agentclientprotocol</groupId>
+            <artifactId>acp-core</artifactId>
+            <version>${acp-sdk.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.agentclientprotocol</groupId>
+            <artifactId>acp-json-jackson2</artifactId>
+            <version>${acp-sdk.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.agentclientprotocol</groupId>
+            <artifactId>acp-test</artifactId>
+            <version>${acp-sdk.version}</version>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 

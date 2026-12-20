@@ -1,0 +1,210 @@
+package com.summit.dp.workflow.infrastructure.acp;
+
+import com.agentclientprotocol.sdk.agent.AcpAgent;
+import com.agentclientprotocol.sdk.agent.AcpSyncAgent;
+import com.agentclientprotocol.sdk.agent.transport.InMemoryTransportPair;
+import com.agentclientprotocol.sdk.spec.AcpSchema;
+import com.agentclientprotocol.sdk.test.MockAcpAgent;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.dp.acp.domain.AcpPeer;
+import com.summit.dp.toolcall.application.convert.ToolCallConverter;
+import com.summit.dp.toolcall.domain.model.ToolCall;
+import com.summit.dp.toolcall.domain.model.ToolCallAction;
+import com.summit.dp.toolcall.domain.repo.ToolCallRepository;
+import com.summit.dp.workflow.application.acp.AcpClient;
+import com.summit.dp.workflow.application.acp.ExternalPermissionBroker;
+import com.summit.dp.workflow.application.projection.TurnViewBroadcaster;
+import com.summit.dp.workflow.infrastructure.stream.AgentEventPublisher;
+import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class StdioAcpClientTest {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    @Test
+    void probeHandshakesAndReportsAgentInfo() {
+        List<MockAcpAgent> spawned = new CopyOnWriteArrayList<>();
+        StdioAcpClient client = new StdioAcpClient(null, peer -> {
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            MockAcpAgent agent = MockAcpAgent.createDefault(pair.agentTransport());
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        }, Duration.ofSeconds(10));
+
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("gemini")
+                    .name("Gemini CLI")
+                    .command("gemini")
+                    .args(List.of("--experimental-acp"))
+                    .build();
+            AcpClient.ProbeResult result = client.probe(peer);
+            assertTrue(result.ok(), () -> "unexpected error: " + result.errorMessage());
+            assertNotNull(result.protocolVersion());
+            assertEquals(1, spawned.size());
+            assertEquals(1, spawned.getFirst().getReceivedInitRequests().size());
+        } finally {
+            client.shutdown();
+            spawned.forEach(MockAcpAgent::close);
+        }
+    }
+
+    @Test
+    void promptReusesSubprocessAndRemoteSessionAcrossTurns() {
+        AtomicInteger spawnCount = new AtomicInteger();
+        AtomicInteger newSessionCount = new AtomicInteger();
+        AtomicInteger promptCount = new AtomicInteger();
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+
+        StdioAcpClient client = new StdioAcpClient(null, peer -> {
+            spawnCount.incrementAndGet();
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> {
+                        newSessionCount.incrementAndGet();
+                        return new AcpSchema.NewSessionResponse("remote-sess-1", null, null);
+                    })
+                    .promptHandler((req, ctx) -> {
+                        promptCount.incrementAndGet();
+                        ctx.sendMessage("reply:" + req.text());
+                        return AcpSchema.PromptResponse.endTurn();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        }, Duration.ofSeconds(10));
+
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("codex")
+                    .name("Codex")
+                    .command("npx")
+                    .args(List.of("-y", "@agentclientprotocol/codex-acp"))
+                    .build();
+            AcpClient.PromptOutcome first = client.prompt(
+                    new AcpClient.PromptCommand(101L, 201L, 301L, peer, "/repo", "first task"));
+            AcpClient.PromptOutcome second = client.prompt(
+                    new AcpClient.PromptCommand(101L, 202L, 302L, peer, "/repo", "second task"));
+
+            assertTrue(first.isSuccess());
+            assertTrue(second.isSuccess());
+            assertEquals("reply:first task", first.output());
+            assertEquals("reply:second task", second.output());
+            assertEquals("remote-sess-1", first.remoteSessionId());
+            assertEquals(first.remoteSessionId(), second.remoteSessionId());
+            assertEquals(1, spawnCount.get(), "同一主会话多次委派同一 Agent 应复用同一个子进程");
+            assertEquals(1, newSessionCount.get(), "同一主会话应复用远端 session");
+            assertEquals(2, promptCount.get());
+        } finally {
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+
+    @Test
+    void askUserPermissionPolicyBridgesThroughMainSessionBroker() throws Exception {
+        Map<String, ToolCall> store = new ConcurrentHashMap<>();
+        ToolCallRepository repo = mock(ToolCallRepository.class);
+        doAnswer(inv -> {
+            ToolCall tc = inv.getArgument(0);
+            store.put(tc.getId(), tc);
+            return null;
+        }).when(repo).save(any(ToolCall.class));
+        when(repo.findById(any())).thenAnswer(inv -> Optional.ofNullable(store.get(inv.<String>getArgument(0))));
+        doAnswer(inv -> {
+            ToolCall tc = inv.getArgument(0);
+            store.put(tc.getId(), tc);
+            return null;
+        }).when(repo).updateById(any(ToolCall.class));
+
+        ToolCallConverter converter = new ToolCallConverter(MAPPER);
+        TurnViewBroadcaster broadcaster = mock(TurnViewBroadcaster.class);
+        AgentEventPublisher publisher = mock(AgentEventPublisher.class);
+        ExternalPermissionBroker broker = new ExternalPermissionBroker(repo, converter, broadcaster, publisher, MAPPER);
+
+        AtomicBoolean agentApproved = new AtomicBoolean(false);
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+
+        StdioAcpClient client = new StdioAcpClient(broker, peer -> {
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> new AcpSchema.NewSessionResponse("remote-sess-perm", null, null))
+                    .promptHandler((req, ctx) -> {
+                        boolean allowed = ctx.askPermission("Run npm test", AcpSchema.ToolKind.EXECUTE);
+                        agentApproved.set(allowed);
+                        ctx.sendMessage(allowed ? "done-after-approval" : "rejected-by-user");
+                        return AcpSchema.PromptResponse.endTurn();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        }, Duration.ofSeconds(10));
+
+        var exec = Executors.newSingleThreadExecutor();
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("antigravity")
+                    .name("Antigravity")
+                    .command("agy")
+                    .args(List.of("acp"))
+                    .permissionPolicy(AcpPeer.PermissionPolicy.ASK_USER)
+                    .build();
+
+            Future<AcpClient.PromptOutcome> future = exec.submit(() -> client.prompt(
+                    new AcpClient.PromptCommand(88L, 99L, 77L, peer, "/repo", "run tests")));
+
+            String interactionId = null;
+            for (int i = 0; i < 100 && interactionId == null; i++) {
+                interactionId = store.keySet().stream().findFirst().orElse(null);
+                if (interactionId == null) {
+                    Thread.sleep(20);
+                }
+            }
+            assertNotNull(interactionId, "应生成待审批卡片");
+            final String pendingId = interactionId;
+            assertTrue(broker.isPending(pendingId));
+
+            assertThrows(com.summit.dp.shared.exception.ClientException.class,
+                    () -> broker.tryDecide(999L, pendingId, "cmd-wrong-session", ToolCallAction.APPROVE),
+                    "跨会话越权审批应被拒绝");
+            assertThrows(com.summit.dp.shared.exception.ClientException.class,
+                    () -> broker.tryDecide(88L, pendingId, "cmd-wrong-action", ToolCallAction.ANSWER),
+                    "非 approve/reject 动作应被拒绝");
+
+            var receipt = broker.tryDecide(88L, pendingId, "cmd-1", ToolCallAction.APPROVE);
+            assertTrue(receipt.isPresent());
+            assertTrue(receipt.get().decisionApplied());
+
+            AcpClient.PromptOutcome outcome = future.get();
+            assertTrue(outcome.isSuccess());
+            assertEquals("done-after-approval", outcome.output());
+            assertEquals(1, outcome.interactionCount());
+            assertTrue(agentApproved.get(), "外部 Agent 应收到审批通过结果");
+            assertFalse(broker.isPending(interactionId));
+        } finally {
+            exec.shutdownNow();
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+}

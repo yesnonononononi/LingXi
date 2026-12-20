@@ -34,14 +34,14 @@ import org.springframework.stereotype.Component;
 
 /**
  * 委派工具：统一承载「本地子 Agent 协作式异步委派（{@code agentId}）」与
- * 「已登记在线外部 ACP Agent 委派（{@code peerKey}）」，两个目标字段互斥。
+ * 「已启用外部标准 ACP Agent 委派（{@code peerKey}）」，两个目标字段互斥。
  *
  * <p>本地分支的目标来源有且只有两种，互斥且各有权威：<b>团队会话</b>取团队名单（团队成员不必标记通用）；
  * <b>非团队会话</b>取通用子代理池（{@code agent.delegatable = true}）。判定收在
  * {@link SubAgentToolScope#validateDelegationTarget} 一处，本类不再写第二份。</p>
  *
- * <p>外部 ACP 分支经 {@link ExternalAgentDelegationService} 调用登记册中已启用且在线的远端节点，
- * 复用 SSE 心跳并在同主会话内自动延续远端会话上下文，结果直接落主会话工具消息。</p>
+ * <p>外部 ACP 分支经 {@link ExternalAgentDelegationService} 通过标准 ACP（stdio）按需拉起外部子进程，
+ * 并在同主会话内复用子进程与远端会话上下文，结果直接落主会话工具消息。</p>
  *
  * NOTICE: The delegated task will be injected into the target context as a {@link UserMessageEntity}
  */
@@ -52,11 +52,11 @@ import org.springframework.stereotype.Component;
     name = ToolCatalog.CALL_SUB_AGENT,
     executor = CallSubAgentTool.class,
     description = """
-        Delegate one well-scoped task to a configured teammate or a registered online external ACP agent.
+        Delegate one well-scoped task to a configured teammate or an enabled external ACP agent.
         For local teammates, pass agentId: the delegation is accepted immediately and runs asynchronously so you keep working on the rest of the round. Verify workspace artifacts and validation records yourself; email (send_mail_to_agent) is supplementary and is not the basis for acceptance.
         Require a changed-file list, actual validation commands and results, and unresolved items. If delivery is empty or unclear, inspect files and run checks yourself; if there is no usable output or the teammate fails, complete the work or re-delegate with this explicit format. Handle these internal failures yourself.
         Of course, you can terminate this turn, and you will be notified(the notification will be put into your context as the system message) when the teammate completed his task.
-        For registered online external ACP agents, pass peerKey instead of agentId (mutually exclusive); repeated calls to the same peerKey in this session continue the remote session context.
+        For enabled external ACP agents, pass peerKey instead of agentId (mutually exclusive); repeated calls to the same peerKey in this session reuse the external subprocess and remote session context.
         """,
     parameters = @ObjectValue(
         properties = {
@@ -65,7 +65,7 @@ import org.springframework.stereotype.Component;
                 description = "Local agent id from the commander's teammate list (mutually exclusive with peerKey).")),
             @ToolProperty(key = "peerKey", value = @Value(
                 type = ValueType.STRING,
-                description = "Registered online external ACP agent peerKey (mutually exclusive with agentId).")),
+                description = "Enabled external ACP agent peerKey (mutually exclusive with agentId).")),
             @ToolProperty(key = "task", value = @Value(
                 type = ValueType.STRING,
                 description = "A concrete, self-contained task for the teammate or external agent.")),
@@ -173,9 +173,12 @@ public class CallSubAgentTool implements ToolExecutor {
             return ToolExecuteResult.err("外部 ACP 委派能力未启用");
         }
         Long rootSessionId = toolScope.resolveRootSessionId(toolExecution);
+        Long executionId = ExecutionAttributes.workflowExecutionId(
+                toolExecution.getAttributes(), toolExecution.getExecutionId());
         ExternalAgentDelegationService.DelegationResult result = externalDelegationService.delegate(
                 new ExternalAgentDelegationService.DelegationCommand(
-                        rootSessionId, argument.getPeerKey(), argument.getTask(), argument.getPrompt(), workDir));
+                        rootSessionId, executionId, null, argument.getPeerKey(),
+                        argument.getTask(), argument.getPrompt(), workDir));
         return result.success()
                 ? ToolExecuteResult.success(result.payload())
                 : ToolExecuteResult.err(result.payload());

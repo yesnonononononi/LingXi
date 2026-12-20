@@ -133,7 +133,7 @@ public class RequestPreparer {
     private final SessionAutoNamer sessionAutoNamer;
     /** 输入 Schema 的统一格式化入口：把代码评论与图片评论翻译成模型文本与有序图片。 */
     private final ChatInputSchemaFormatter chatInputSchemaFormatter;
-    /** 外部 ACP Peer 登记册：存在已启用且在线的外部节点时向根会话开放 call_sub_agent。 */
+    /** 外部标准 ACP Agent 登记册：存在已启用的外部节点时向根会话开放 call_sub_agent。 */
     private final AcpPeerRegistryService acpPeerRegistryService;
 
     /**

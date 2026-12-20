@@ -1,17 +1,27 @@
 package com.summit.dp.workflow.application.acp;
 
-import com.summit.dp.acp.contract.AcpEvent;
 import com.summit.dp.acp.domain.AcpPeer;
 
-import java.util.function.Consumer;
-
 /**
- * ACP 出站客户端端口：LingXi 主动连接已登记的外部 ACP Agent 并驱动会话、消费事件流、转发交互决策。
+ * 标准 ACP（JSON-RPC over stdio）出站客户端端口：
+ * LingXi 作为 ACP Client 拉起外部编码 Agent 子进程（如 Gemini CLI / Antigravity / Claude Code / Codex），
+ * 按会话复用子进程并驱动 {@code initialize → session/new → session/prompt}，同时桥接权限审批。
  */
 public interface AcpClient {
 
     /** 单轮远端执行的最长等待时长；工具声明的超时在此基础上留出收尾余量。 */
     long STREAM_TIMEOUT_MILLIS = 600_000L;
+
+    /** 一次出站标准 ACP 委派命令。 */
+    record PromptCommand(
+            Long rootSessionId,
+            Long executionId,
+            Long turnId,
+            AcpPeer peer,
+            String cwd,
+            String promptText
+    ) {
+    }
 
     /** 一次远端轮次执行汇总结果。 */
     record PromptOutcome(
@@ -19,33 +29,42 @@ public interface AcpClient {
             String stopReason,
             String output,
             String errorMessage,
-            int interactionCount,
-            boolean remoteSessionLost
+            int interactionCount
     ) {
         public boolean isSuccess() {
             return !"error".equalsIgnoreCase(stopReason) && !"cancelled".equalsIgnoreCase(stopReason);
         }
     }
 
-    /** 在远端 ACP 节点创建会话并返回远端 sessionId。 */
-    String createSession(AcpPeer peer, String cwd, String name);
+    /** 手动测试连接（stdio 拉起 + ACP initialize 握手）结果。 */
+    record ProbeResult(
+            boolean ok,
+            Integer protocolVersion,
+            String agentName,
+            String agentVersion,
+            String errorMessage
+    ) {
+        public static ProbeResult success(Integer protocolVersion, String agentName, String agentVersion) {
+            return new ProbeResult(true, protocolVersion, agentName, agentVersion, null);
+        }
+
+        public static ProbeResult failure(String errorMessage) {
+            return new ProbeResult(false, null, null, null, errorMessage);
+        }
+    }
 
     /**
-     * 向远端会话发起一轮提示并消费事件流直至 {@code turn_completed} 或超时。
-     *
-     * @param peer            已登记且在线的外部节点
-     * @param remoteSessionId 远端会话标识
-     * @param promptText      委派任务全文
-     * @param onEvent         远端事件回调（用以感知权限审批等交互请求）
+     * 向已配置的外部标准 ACP Agent 发起一轮提示：
+     * 同一 {@code (rootSessionId, peerKey)} 自动复用常驻子进程与远端 {@code sessionId}。
      */
-    PromptOutcome promptAndStream(AcpPeer peer,
-                                  String remoteSessionId,
-                                  String promptText,
-                                  Consumer<AcpEvent> onEvent);
+    PromptOutcome prompt(PromptCommand command);
 
-    /** 向远端会话回传人工交互/权限审批结果。 */
-    void respondInteraction(AcpPeer peer, String remoteSessionId, String interactionId, String action, String text);
+    /** 一次性探活：拉起子进程完成标准 ACP {@code initialize} 握手后立即优雅关闭。 */
+    ProbeResult probe(AcpPeer peer);
 
-    /** 中断远端会话正在执行的轮次。 */
-    void cancelSession(AcpPeer peer, String remoteSessionId);
+    /** 中断某主会话下正在运行的外部 ACP 轮次（发送 {@code session/cancel} 并唤醒挂起审批）。 */
+    void cancelSession(long rootSessionId);
+
+    /** 配置变更/停用/删除时关闭对应 peerKey 的所有复用子进程。 */
+    void closePeerSessions(String peerKey);
 }

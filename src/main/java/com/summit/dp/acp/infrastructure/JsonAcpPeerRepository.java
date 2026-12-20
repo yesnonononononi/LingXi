@@ -9,11 +9,13 @@ import org.springframework.stereotype.Repository;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
- * 外部 ACP Peer 仓储：持久化到 JSON 配置文件（{@code acp-peers.json}），与 {@code agents.json} 同构。
+ * 外部标准 ACP Agent 仓储：持久化到 JSON 配置文件（{@code acp-peers.json}），与 {@code agents.json} 同构。
  */
 @Repository
 public class JsonAcpPeerRepository extends AbstractJsonRepository<AcpPeer, AcpPeerPO>
@@ -68,29 +70,17 @@ public class JsonAcpPeerRepository extends AbstractJsonRepository<AcpPeer, AcpPe
     }
 
     @Override
-    public Optional<AcpPeer> findByBaseUrl(String baseUrl) {
-        String normalized = AcpPeer.normalizeBaseUrl(baseUrl);
-        if (normalized.isEmpty()) {
-            return Optional.empty();
-        }
-        return store.access(false, records -> records.stream()
-                .filter(po -> normalized.equalsIgnoreCase(AcpPeer.normalizeBaseUrl(po.getBaseUrl())))
-                .findFirst()
-                .map(this::toModel));
-    }
-
-    @Override
     protected AcpPeer toModel(AcpPeerPO po) {
         return AcpPeer.builder()
                 .id(po.getId())
                 .peerKey(po.getPeerKey())
                 .name(po.getName())
-                .baseUrl(po.getBaseUrl())
+                .command(po.getCommand())
+                .args(po.getArgs() == null ? List.of() : List.copyOf(po.getArgs()))
+                .env(po.getEnv() == null ? Map.of() : Map.copyOf(po.getEnv()))
                 .description(po.getDescription())
-                .authToken(po.getAuthToken())
-                // 历史配置可能没有 enabled 字段：缺省视为启用。
+                .permissionPolicy(AcpPeer.PermissionPolicy.fromString(po.getPermissionPolicy()))
                 .enabled(po.getEnabled() == null || po.getEnabled())
-                .source(po.getSource())
                 .createTime(po.getCreateTime())
                 .updateTime(po.getUpdateTime())
                 .build();
@@ -102,11 +92,12 @@ public class JsonAcpPeerRepository extends AbstractJsonRepository<AcpPeer, AcpPe
                 .id(model.getId())
                 .peerKey(model.getPeerKey())
                 .name(model.getName())
-                .baseUrl(model.getBaseUrl())
+                .command(model.getCommand())
+                .args(model.safeArgs().isEmpty() ? List.of() : List.copyOf(model.safeArgs()))
+                .env(model.safeEnv().isEmpty() ? Map.of() : new LinkedHashMap<>(model.safeEnv()))
                 .description(model.getDescription())
-                .authToken(model.getAuthToken())
+                .permissionPolicy(model.effectivePermissionPolicy().name())
                 .enabled(model.isEnabled())
-                .source(model.getSource())
                 .createTime(model.getCreateTime())
                 .updateTime(model.getUpdateTime())
                 .build();

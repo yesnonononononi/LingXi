@@ -18,11 +18,13 @@ import com.summit.dp.toolcall.api.dto.ToolCallDecisionReceipt;
 import com.summit.dp.toolcall.domain.model.ToolCallAction;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.ChatAcceptanceVO;
+import com.summit.dp.workflow.application.acp.ExternalPermissionBroker;
 import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ChatService;
 import com.summit.dp.workflow.application.decision.VersionedToolCallDecisionService;
 import com.summit.dp.workflow.application.session.SessionBranchService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -46,6 +48,9 @@ public class AcpSessionFacade {
     private final AcpSseTransport sseTransport;
     private final AcpEventMapper eventMapper;
     private final AcpHistoryMapper historyMapper;
+
+    @Autowired(required = false)
+    private ExternalPermissionBroker externalPermissionBroker;
 
     /** 创建或幂等获取会话，并按需应用初始会话级配置。 */
     public SessionSnapshot create(AcpRequests.CreateSessionRequest request) {
@@ -218,6 +223,12 @@ public class AcpSessionFacade {
         String commandId = request.commandId() == null || request.commandId().isBlank()
                 ? UUID.randomUUID().toString()
                 : request.commandId().trim();
+        if (externalPermissionBroker != null) {
+            var externalReceipt = externalPermissionBroker.tryDecide(sessionId, interactionId, commandId, action);
+            if (externalReceipt.isPresent()) {
+                return externalReceipt.get();
+            }
+        }
         return decisionService.decide(new ToolCallDecisionCommand(
                 sessionId, interactionId, commandId, request.expectedVersion(), action, request.text()));
     }

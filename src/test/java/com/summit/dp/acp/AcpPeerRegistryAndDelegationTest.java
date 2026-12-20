@@ -3,18 +3,14 @@ package com.summit.dp.acp;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
-import com.summit.dp.acp.application.AcpHealthProber;
-import com.summit.dp.acp.application.AcpPeerHealthTracker;
 import com.summit.dp.acp.application.AcpPeerRegistryService;
-import com.summit.dp.acp.application.AcpPeerRegistryService.CreatePeerCommand;
 import com.summit.dp.acp.application.AcpPeerRegistryService.PeerView;
-import com.summit.dp.acp.application.AcpPeerRegistryService.RegisterPeerCommand;
-import com.summit.dp.acp.domain.AcpPeerHealth;
+import com.summit.dp.acp.application.AcpPeerRegistryService.SavePeerCommand;
+import com.summit.dp.acp.domain.AcpPeer;
 import com.summit.dp.acp.infrastructure.JsonAcpPeerRepository;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.workflow.application.acp.AcpClient;
-import com.summit.dp.workflow.application.acp.AcpExternalSessionStore;
 import com.summit.dp.workflow.application.acp.ExternalAgentDelegationService;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
@@ -22,12 +18,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class AcpPeerRegistryAndDelegationTest {
@@ -42,147 +37,82 @@ class AcpPeerRegistryAndDelegationTest {
     }
 
     @Test
-    void selfRegistrationPersistsAndIsOnlineOnlyAfterRealProbe() {
+    void createPersistsStdioConfigAndManualProbeRecordsAgentInfo() {
         Path configFile = tempDir.resolve("acp-peers.json");
         JsonAcpPeerRepository repository = new JsonAcpPeerRepository(configFile.toString());
-        AcpPeerRegistryService registry = new AcpPeerRegistryService(
-                repository, peer -> null, new AcpPeerHealthTracker());
-        try {
-            PeerView registered = registry.register(new RegisterPeerCommand(
-                    "Claude-Code", "Claude Code", "http://localhost:9101/", "代码助手", null));
-            assertEquals("claude-code", registered.peerKey());
-            assertEquals("http://localhost:9101", registered.baseUrl());
-            assertEquals(AcpPeerHealth.Status.ONLINE, registered.status());
-            assertTrue(configFile.toFile().exists());
+        AcpClient acpClient = mock(AcpClient.class);
+        when(acpClient.probe(any())).thenReturn(AcpClient.ProbeResult.success(1, "Antigravity ACP Server", "1.2.0"));
 
-            JsonAcpPeerRepository reloaded = new JsonAcpPeerRepository(configFile.toString());
-            assertEquals(1, reloaded.findAll().size());
-            assertEquals("claude-code", reloaded.findAll().getFirst().getPeerKey());
-        } finally {
-            registry.shutdown();
-        }
+        AcpPeerRegistryService registry = new AcpPeerRegistryService(repository, acpClient);
+        PeerView created = registry.create(new SavePeerCommand(
+                "Antigravity", "Google Antigravity", "agy", List.of("acp"),
+                Map.of(), "Google 编码代理", "ASK_USER", true));
+
+        assertEquals("antigravity", created.peerKey());
+        assertEquals("agy", created.command());
+        assertEquals(List.of("acp"), created.args());
+        assertEquals("ASK_USER", created.permissionPolicy());
+        assertEquals(AcpPeerRegistryService.ProbeStatus.UNKNOWN, created.probeStatus());
+        assertTrue(configFile.toFile().exists());
+
+        PeerView probed = registry.probeNow(created.id());
+        assertEquals(AcpPeerRegistryService.ProbeStatus.READY, probed.probeStatus());
+        assertEquals(1, probed.protocolVersion());
+        assertEquals("Antigravity ACP Server", probed.agentName());
+
+        JsonAcpPeerRepository reloaded = new JsonAcpPeerRepository(configFile.toString());
+        assertEquals(1, reloaded.findAll().size());
+        assertEquals("agy", reloaded.findAll().getFirst().getCommand());
     }
 
     @Test
-    void selfRegistrationProbeFailureStaysOutOfDelegationPool() {
-        AcpPeerRegistryService registry = new AcpPeerRegistryService(
-                repository("acp-peers.json"), peer -> "connection refused", new AcpPeerHealthTracker());
-        try {
-            PeerView registered = registry.register(new RegisterPeerCommand(
-                    "codex", "Codex", "http://localhost:9202", "终端助手", null));
-            assertEquals(AcpPeerHealth.Status.DEGRADED, registered.status());
-            assertTrue(registry.listDelegatablePeers().isEmpty());
-            assertThrows(ClientException.class, () -> registry.requireDelegatable("codex"));
-        } finally {
-            registry.shutdown();
-        }
+    void disabledPeerCannotBeDelegatedAndClosesCachedSessions() {
+        AcpClient acpClient = mock(AcpClient.class);
+        AcpPeerRegistryService registry = new AcpPeerRegistryService(repository("acp-peers.json"), acpClient);
+        PeerView created = registry.create(new SavePeerCommand(
+                "codex", "Codex", "npx", List.of("-y", "@agentclientprotocol/codex-acp"),
+                Map.of(), "Codex CLI", "AUTO_APPROVE", true));
+
+        assertEquals(1, registry.listDelegatablePeers().size());
+        registry.toggleEnabled(created.id(), false);
+
+        assertTrue(registry.listDelegatablePeers().isEmpty());
+        verify(acpClient).closePeerSessions("codex");
+        assertThrows(ClientException.class, () -> registry.requireDelegatable("codex"));
     }
 
     @Test
-    void selfRegistrationCannotOverwriteManualPeer() {
-        AcpHealthProber prober = peer -> null;
-        AcpPeerRegistryService registry = new AcpPeerRegistryService(
-                repository("acp-peers.json"), prober, new AcpPeerHealthTracker());
-        try {
-            registry.create(new CreatePeerCommand("codex", "Codex", "http://localhost:9202", "手动登记", null, true));
-            ClientException error = assertThrows(ClientException.class, () ->
-                    registry.register(new RegisterPeerCommand("other", "Other", "http://localhost:9202/", null, null)));
-            assertTrue(error.getMessage().contains("手动登记"));
-        } finally {
-            registry.shutdown();
-        }
-    }
+    void callSubAgentToolDelegatesToExternalStdioAcpPeer() {
+        AcpClient acpClient = mock(AcpClient.class);
+        when(acpClient.prompt(any())).thenReturn(
+                new AcpClient.PromptOutcome("remote-sess-1", "end_turn", "patch applied", null, 1));
 
-    @Test
-    void dueProbesSkipWhileStreamActiveAndBackoffOfflinesPeer() {
-        AtomicInteger probeCalls = new AtomicInteger();
-        AcpHealthProber prober = peer -> {
-            probeCalls.incrementAndGet();
-            return null;
-        };
-        AcpPeerHealthTracker tracker = new AcpPeerHealthTracker();
-        AcpPeerRegistryService registry = new AcpPeerRegistryService(repository("acp-peers.json"), prober, tracker);
-        try {
-            registry.create(new CreatePeerCommand("codex", "Codex", "http://localhost:9202", null, null, true));
-            assertEquals(1, probeCalls.get());
+        AcpPeerRegistryService registry = new AcpPeerRegistryService(repository("acp-peers.json"), acpClient);
+        registry.create(new SavePeerCommand(
+                "gemini", "Gemini CLI", "gemini", List.of("--experimental-acp"),
+                Map.of(), "Gemini 编码代理", "ASK_USER", true));
 
-            tracker.onStreamOpened("codex");
-            registry.probeDuePeers();
-            assertEquals(1, probeCalls.get(), "活跃 SSE 流存续期间应跳过空闲探活");
-            tracker.onStreamClosed("codex");
+        ExternalAgentDelegationService delegationService =
+                new ExternalAgentDelegationService(registry, acpClient, MAPPER);
 
-            tracker.markFailure("codex", "err1");
-            tracker.markFailure("codex", "err2");
-            assertEquals(AcpPeerHealth.Status.DEGRADED, registry.healthOf("codex").status());
-            tracker.markFailure("codex", "err3");
-            assertEquals(AcpPeerHealth.Status.OFFLINE, registry.healthOf("codex").status());
-            assertTrue(registry.listDelegatablePeers().isEmpty());
-        } finally {
-            registry.shutdown();
-        }
-    }
-
-    @Test
-    void delegationReusesRemoteSessionAutoRejectsInteractionAndRetriesLostSession() {
-        AcpPeerHealthTracker tracker = new AcpPeerHealthTracker();
-        AcpPeerRegistryService registry = new AcpPeerRegistryService(
-                repository("peers.json"), peer -> null, tracker);
-        try {
-            registry.create(new CreatePeerCommand("codex", "Codex", "http://localhost:9202", "终端助手", null, true));
-            AcpClient acpClient = mock(AcpClient.class);
-            AcpExternalSessionStore sessionStore = new AcpExternalSessionStore();
-            ExternalAgentDelegationService delegation = new ExternalAgentDelegationService(
-                    registry, acpClient, sessionStore, MAPPER);
-            CallSubAgentTool tool = new CallSubAgentTool(
-                    MAPPER, null, null, null, null, null, rootScope(), null, null, delegation);
-
-            ToolExecuteResult conflict = tool.execute(exec("{\"agentId\":1,\"peerKey\":\"codex\",\"task\":\"冲突测试\"}"));
-            assertFalse(conflict.isSuccess());
-            assertTrue(conflict.getToolOutput().contains("不能同时指定"));
-
-            ToolExecution delegateExec = exec("{\"peerKey\":\"codex\",\"task\":\"检查构建\",\"workDir\":\"/repo\"}");
-            when(acpClient.createSession(any(), eq("/repo"), any())).thenReturn("remote-99");
-            when(acpClient.promptAndStream(any(), eq("remote-99"), any(), any())).thenAnswer(invocation -> {
-                invocation.<java.util.function.Consumer<com.summit.dp.acp.contract.AcpEvent>>getArgument(3)
-                        .accept(new com.summit.dp.acp.contract.AcpEvent.PermissionRequest(
-                                "int-1", "call-1", "执行命令", null));
-                return new AcpClient.PromptOutcome("remote-99", "end_turn", "构建通过", null, 1, false);
-            });
-
-            ToolExecuteResult first = tool.execute(delegateExec);
-            assertTrue(first.isSuccess(), first.getToolOutput());
-            assertTrue(first.getToolOutput().contains("构建通过"));
-            verify(acpClient).respondInteraction(any(), eq("remote-99"), eq("int-1"), eq("reject"), any());
-
-            // 二次委派复用同一远端会话，并自动拒绝远端再次发起的交互请求。
-            ToolExecuteResult second = tool.execute(delegateExec);
-            assertTrue(second.isSuccess(), second.getToolOutput());
-            verify(acpClient, times(1)).createSession(any(), eq("/repo"), any());
-            verify(acpClient, times(2)).promptAndStream(any(), eq("remote-99"), any(), any());
-
-            // 远端会话失效（404）时重建绑定并重试一次。
-            sessionStore.clear(42L, "codex");
-            when(acpClient.createSession(any(), eq("/repo"), any())).thenReturn("remote-100");
-            when(acpClient.promptAndStream(any(), eq("remote-100"), any(), any()))
-                    .thenReturn(new AcpClient.PromptOutcome("remote-100", "end_turn", "重建成功", null, 0, false));
-            ToolExecuteResult third = tool.execute(delegateExec);
-            assertTrue(third.isSuccess(), third.getToolOutput());
-            verify(acpClient, times(2)).createSession(any(), eq("/repo"), any());
-        } finally {
-            registry.shutdown();
-        }
-    }
-
-    private SubAgentToolScope rootScope() {
         SubAgentToolScope scope = mock(SubAgentToolScope.class);
         when(scope.resolveRootSessionId(any())).thenReturn(42L);
-        return scope;
-    }
+        CallSubAgentTool tool = new CallSubAgentTool(
+                MAPPER, null, null, null, null, null, scope, null, null, delegationService);
 
-    private ToolExecution exec(String args) {
-        return ToolExecution.builder()
-                .args(args)
-                .attributes(Map.of(ExecutionAttributes.SESSION_ID, "42"))
-                .build();
+        ToolExecution execution = mock(ToolExecution.class);
+        when(execution.getArgs()).thenReturn("{\"peerKey\":\"gemini\",\"task\":\"fix bug\",\"workDir\":\"/repo\"}");
+        when(execution.getExecutionId()).thenReturn("1001");
+        when(execution.getAttributes()).thenReturn(Map.of(ExecutionAttributes.SESSION_ID, "42"));
+
+        ToolExecuteResult result = tool.execute(execution);
+        assertTrue(result.isSuccess());
+        assertTrue(result.getToolOutput().contains("\"source\":\"external_acp\""));
+        assertTrue(result.getToolOutput().contains("patch applied"));
+        verify(acpClient).prompt(argThat(cmd ->
+                cmd.rootSessionId().equals(42L)
+                        && cmd.executionId().equals(1001L)
+                        && cmd.peer().getPeerKey().equals("gemini")
+                        && cmd.peer().effectivePermissionPolicy() == AcpPeer.PermissionPolicy.ASK_USER));
     }
 }
