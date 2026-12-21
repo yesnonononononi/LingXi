@@ -2,6 +2,7 @@
 import {computed, nextTick, ref, watch} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import LxModal from '../../components/common/LxModal.vue';
+import LxInput from '../../components/common/LxInput.vue';
 import {normalizeSettingsTab} from '../../utils/enum';
 import {usePluginHost} from '../../plugins/pluginHost';
 import PluginErrorBoundary from '../../plugins/PluginErrorBoundary.vue';
@@ -194,12 +195,13 @@ const panelClass = computed(() =>
                 >
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
                 </svg>
-                <input
+                <LxInput
                   v-model="searchQuery"
                   type="text"
                   :placeholder="t('settings.searchPlaceholder')"
-                  :aria-label="t('settings.searchPlaceholder')"
-                  class="w-full h-8 pl-8 pr-7 rounded-lg border border-lx-border-subtle bg-lx-surface text-xs text-lx-primary placeholder:text-lx-field-placeholder focus:outline-none focus:border-lx-field-border-focus transition-colors"
+                  :label="t('settings.searchPlaceholder')"
+                  size="sm"
+                  class="w-full h-8 pl-8 pr-7"
                 />
                 <button
                   v-if="searchQuery"
