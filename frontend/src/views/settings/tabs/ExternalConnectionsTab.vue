@@ -387,6 +387,8 @@ const handleDelete = async (peer: AcpPeerView) => {
   }
 };
 
+const inboundPromptExpanded = ref(false);
+
 const copyInboundPrompt = async () => {
   try {
     await navigator.clipboard.writeText(inboundPrompt.value);
@@ -853,18 +855,44 @@ onMounted(() => {
         <div class="min-w-0">
           <h4 class="text-sm font-medium text-lx-primary">让外部客户端调用本机 LingXi</h4>
           <p class="mt-0.5 text-xs leading-relaxed text-lx-muted">
-            复制下方接入说明发给第三方 Agent，可通过标准 ACP（lx acp）或本机 HTTP 控制面驱动 LingXi。
+            复制接入说明发给第三方 Agent，可通过标准 ACP（lx acp）或本机 HTTP 控制面驱动 LingXi。
           </p>
         </div>
-        <button
-          type="button"
-          class="inline-flex items-center h-8 px-3.5 rounded-md bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition-colors shrink-0"
-          @click="copyInboundPrompt"
-        >
-          {{ copied ? '已复制' : '复制提示词' }}
-        </button>
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-lx-border-subtle bg-lx-surface hover:bg-lx-surface-hover text-lx-secondary text-xs font-medium cursor-pointer transition-colors"
+            :aria-expanded="inboundPromptExpanded"
+            @click="inboundPromptExpanded = !inboundPromptExpanded"
+          >
+            <span>{{ inboundPromptExpanded ? '收起提示词' : '查看提示词' }}</span>
+            <svg
+              class="w-3.5 h-3.5 transition-transform duration-150"
+              :class="{ 'rotate-180': inboundPromptExpanded }"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center h-8 px-3.5 rounded-md bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition-colors"
+            @click="copyInboundPrompt"
+          >
+            {{ copied ? '已复制' : '复制提示词' }}
+          </button>
+        </div>
       </div>
-      <pre class="ext-scroll flex-1 min-h-0 overflow-y-auto mt-4 text-xs leading-relaxed font-mono text-lx-primary whitespace-pre-wrap break-all p-4 rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas">{{ inboundPrompt }}</pre>
+      <pre
+        v-if="inboundPromptExpanded"
+        class="ext-scroll flex-1 min-h-0 overflow-y-auto mt-4 text-xs leading-relaxed font-mono text-lx-primary whitespace-pre-wrap break-all p-4 rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas"
+      >{{ inboundPrompt }}</pre>
     </div>
   </div>
 </template>
