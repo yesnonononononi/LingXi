@@ -548,6 +548,7 @@
         v-if="panelMounted"
         :visible="previewPanelVisible"
         :layoutSliding="sidebarSliding"
+        :layoutCollapsed="isSidebarCollapsed"
         :default-maximized="true"
         :tabs="fileTabs"
         :activeId="activeFileId"

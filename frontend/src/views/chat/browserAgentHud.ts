@@ -29,18 +29,32 @@ const BROWSER_TOOL_LABELS: Record<string, string> = {
   browser_batch: '批量操作页面',
 };
 
+const BUILTIN_BROWSER_SINGLE_UNDERSCORE_PREFIXES = [
+  'mcp_lingxi-browser_',
+  'mcp_lingxi_browser_',
+  'lingxi-browser_',
+  'lingxi_browser_',
+];
+
 function extractBuiltInBrowserToolShortName(rawName: string | undefined): string | null {
   const name = String(rawName || '').trim();
   if (!name) return null;
-  if (!name.includes('__')) {
-    return BROWSER_TOOL_LABELS[name] ? name : null;
+  if (name.includes('__')) {
+    const parts = name.split('__').filter(Boolean);
+    if (parts.length < 2) return null;
+    const shortName = parts[parts.length - 1];
+    const serverName = parts[parts.length - 2].toLowerCase();
+    if (!BUILTIN_BROWSER_SERVER_NAMES.has(serverName)) return null;
+    return BROWSER_TOOL_LABELS[shortName] ? shortName : null;
   }
-  const parts = name.split('__').filter(Boolean);
-  if (parts.length < 2) return null;
-  const shortName = parts[parts.length - 1];
-  const serverName = parts[parts.length - 2].toLowerCase();
-  if (!BUILTIN_BROWSER_SERVER_NAMES.has(serverName)) return null;
-  return BROWSER_TOOL_LABELS[shortName] ? shortName : null;
+  const lower = name.toLowerCase();
+  for (const prefix of BUILTIN_BROWSER_SINGLE_UNDERSCORE_PREFIXES) {
+    if (lower.startsWith(prefix)) {
+      const shortName = name.slice(prefix.length);
+      return BROWSER_TOOL_LABELS[shortName] ? shortName : null;
+    }
+  }
+  return BROWSER_TOOL_LABELS[name] ? name : null;
 }
 
 export function isBuiltInBrowserTool(rawName: string | undefined): boolean {

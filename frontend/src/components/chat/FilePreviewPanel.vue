@@ -69,6 +69,8 @@ const props = withDefaults(defineProps<{
   taskFeed?: BackgroundTasksState;
   /** 当前会话 ID，供设计画布落盘与监听工作区原型文件。 */
   sessionId?: string | number | null;
+  /** 当前激活工作区的本机目录，供终端等常驻面板插件定位默认工作目录。 */
+  workspaceDir?: string | null;
   /** 按需为设计画布创建持久化会话。 */
   ensureSession?: (titleSeed?: string) => Promise<string | null | undefined>;
   visible?: boolean;
@@ -79,6 +81,7 @@ const props = withDefaults(defineProps<{
    * 第二段位移），最大化面板里的原生网页视图也必须停更、落定后再对位。</p>
    */
   layoutSliding?: boolean;
+  layoutCollapsed?: boolean;
   /** 首次打开时是否默认完全展开（最大化）。 */
   defaultMaximized?: boolean;
   /** 右侧工作区目录树是否展开（状态由宿主持有，面板只渲染）。 */
@@ -92,9 +95,11 @@ const props = withDefaults(defineProps<{
   taskTabs: () => [],
   taskFeed: undefined,
   sessionId: undefined,
+  workspaceDir: null,
   ensureSession: undefined,
   visible: true,
   layoutSliding: false,
+  layoutCollapsed: false,
   defaultMaximized: false,
   treeVisible: false,
   sessionOptions: () => [],
@@ -361,6 +366,12 @@ let coveringChat = false;
  */
 const nativePageSliding = computed<boolean>(
   () => isSliding.value || resizing.value || (Boolean(props.layoutSliding) && maximized.value && isPageMode.value),
+);
+/** 仅侧栏开合带动最大化网页改宽时不隐藏原生视图，避免整页白闪；自身滑入滑出与拖拽仍隐藏。 */
+const hidePageWhileSliding = computed<boolean>(() => isSliding.value || resizing.value);
+/** 侧栏展开（w-0 → w-64）期间先在左侧让出 256px，防止顶层原生 WebView2 遮住滑入中的侧栏。 */
+const pageSlideInsetLeft = computed<number>(
+  () => (Boolean(props.layoutSliding) && !props.layoutCollapsed && maximized.value && isPageMode.value ? 256 : 0),
 );
 
 /**
@@ -781,6 +792,7 @@ const contentSlotProps = computed<PreviewPanelContentOwner>(() => ({
 const overlaySlotProps = computed<PreviewPanelOverlayOwner>(() => ({
   isDark: props.isDark,
   sessionId: props.sessionId ?? null,
+  workspaceDir: props.workspaceDir ?? null,
   activeTabKey: effectiveActiveKey.value,
   tabs: effectiveTabs.value,
   actions: previewPanelActions,
@@ -1383,6 +1395,8 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       v-show="isPageMode"
       :active="isPageMode && !resizing"
       :sliding="nativePageSliding"
+      :hideWhileSliding="hidePageWhileSliding"
+      :slideInsetLeft="pageSlideInsetLeft"
       :hideTabBar="true"
       :fileTabs="tabs"
       :planTabs="planTabs ?? []"

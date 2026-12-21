@@ -52,9 +52,14 @@ test('isBuiltInBrowserTool 仅匹配内置 lingxi-browser 的浏览器操作工�
   assert.equal(isBuiltInBrowserTool('browser_click'), true);
   assert.equal(isBuiltInBrowserTool('lingxi-browser__browser_fill'), true);
   assert.equal(isBuiltInBrowserTool('mcp__lingxi-browser__browser_navigate'), true);
+  assert.equal(isBuiltInBrowserTool('mcp_lingxi-browser_browser_navigate'), true);
+  assert.equal(isBuiltInBrowserTool('mcp_lingxi-browser_browser_click'), true);
+  assert.equal(isBuiltInBrowserTool('mcp_lingxi_browser_browser_fill'), true);
+  assert.equal(isBuiltInBrowserTool('lingxi-browser_browser_tabs'), true);
   assert.equal(isBuiltInBrowserTool('browser_type'), false);
   assert.equal(isBuiltInBrowserTool('browser_network_detail'), false);
   assert.equal(isBuiltInBrowserTool('playwright__browser_click'), false);
+  assert.equal(isBuiltInBrowserTool('mcp_playwright_browser_click'), false);
   assert.equal(isBuiltInBrowserTool('search_files'), false);
   assert.equal(isBuiltInBrowserTool('design_capture'), false);
   assert.equal(isBuiltInBrowserTool(''), false);

@@ -15,11 +15,13 @@ import LxInput from '../common/LxInput.vue';
 const props = withDefaults(defineProps<{
   active?: boolean;
   sliding?: boolean;
+  hideWhileSliding?: boolean;
+  slideInsetLeft?: number;
   hideTabBar?: boolean;
   fileTabs?: FilePreviewTab[];
   planTabs?: PlanPreviewTab[];
   isDark?: boolean;
-}>(), {active: true, sliding: false, hideTabBar: false});
+}>(), {active: true, sliding: false, hideWhileSliding: true, slideInsetLeft: 0, hideTabBar: false});
 
 const emit = defineEmits<{
   (e: 'openFiles'): void;
@@ -136,9 +138,31 @@ const unbindGlobalViewportListeners = (): void => {
 const applySliding = (sliding: boolean): void => {
   if (sliding) {
     if (animationFrame) { cancelAnimationFrame(animationFrame); animationFrame = 0; }
-    // 滑动隐藏直接向主进程发了 visible: false，必须让 lastLayout 失效，否则滑完若尺寸未变会命中旧缓存跳过重显。
-    lastLayout = '';
-    preview.updateLayout({visible: false, bounds: {x: 0, y: 0, width: 0, height: 0}});
+    if (props.hideWhileSliding) {
+      // 滑动隐藏直接向主进程发了 visible: false，必须让 lastLayout 失效，否则滑完若尺寸未变会命中旧缓存跳过重显。
+      lastLayout = '';
+      preview.updateLayout({visible: false, bounds: {x: 0, y: 0, width: 0, height: 0}});
+      return;
+    }
+    // 侧栏开合期间保留原生网页可见（避免整页白闪）：
+    // - 收起时维持当前区域静止，落定后再一次性扩满；
+    // - 展开时先按目标左侧留白收窄，防止浮在 DOM 之上的原生 WebView2 遮住滑入中的侧栏。
+    if (props.slideInsetLeft > 0 && isPageActive.value && isViewportVisible() && frameArea.value) {
+      const rect = frameArea.value.getBoundingClientRect();
+      const nextWidth = Math.max(0, rect.width - 2 - props.slideInsetLeft);
+      if (nextWidth > 2 && rect.height > 2) {
+        lastLayout = '';
+        preview.updateLayout({
+          visible: true,
+          bounds: {
+            x: rect.x + 1 + props.slideInsetLeft,
+            y: rect.y + 1,
+            width: nextWidth,
+            height: Math.max(0, rect.height - 2),
+          },
+        });
+      }
+    }
     return;
   }
   scheduleViewport();
@@ -609,11 +633,11 @@ onBeforeUnmount(() => {
 .agent-takeover-btn.is-paused { border-color: rgba(217, 119, 6, .55); background: rgba(245, 158, 11, .14); color: #b45309; }
 .diagnose-text { margin: 0; font-size: var(--lx-font-size-sm); color: #b45309; }
 .frame-area { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--file-line, #e4e4e7); border-radius: 10px; background: var(--file-bg, #fff); transition: border-color .2s ease, box-shadow .2s ease; }
-.frame-area.is-agent-glow { border-color: rgba(59, 130, 246, .72); box-shadow: 0 0 0 2px rgba(59, 130, 246, .2), 0 0 14px rgba(59, 130, 246, .16); }
+.frame-area.is-agent-glow { border-color: rgba(59, 130, 246, .85); box-shadow: 0 0 0 2px rgba(59, 130, 246, .28), 0 0 18px rgba(59, 130, 246, .24); }
 .frame-area.is-agent-busy { animation: agent-frame-pulse 2.2s ease-in-out infinite; }
 @keyframes agent-frame-pulse {
-  0%, 100% { box-shadow: 0 0 0 2px rgba(59, 130, 246, .2), 0 0 14px rgba(59, 130, 246, .16); }
-  50% { box-shadow: 0 0 0 2px rgba(96, 165, 250, .34), 0 0 20px rgba(59, 130, 246, .28); }
+  0%, 100% { box-shadow: 0 0 0 2px rgba(59, 130, 246, .28), 0 0 18px rgba(59, 130, 246, .24); }
+  50% { box-shadow: 0 0 0 3px rgba(96, 165, 250, .44), 0 0 24px rgba(59, 130, 246, .38); }
 }
 .frame-launcher { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .frame-placeholder { height: 100%; display: grid; place-items: center; padding: 0 20px; font-size: var(--lx-font-size-md); color: var(--file-muted, #71717a); text-align: center; }
