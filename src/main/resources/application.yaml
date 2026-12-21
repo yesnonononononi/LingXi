@@ -32,8 +32,8 @@ spring:
       # 探测 SQL
       validation-query: SELECT 1
       connection-init-sqls: SET TIME ZONE 'UTC'
-      # 借出时检查，确保拿到的连接一定是好的
-      test-on-borrow: true
+      # 仅依赖空闲探活（test-while-idle），关闭借出前逐次 SELECT 1 校验以减少本地 H2 额外往返
+      test-on-borrow: false
       # 定期清理任务执行的间隔（毫秒）
       time-between-eviction-runs-millis: 60000
       # 连接在池中保持空闲而不被回收的最小时间
