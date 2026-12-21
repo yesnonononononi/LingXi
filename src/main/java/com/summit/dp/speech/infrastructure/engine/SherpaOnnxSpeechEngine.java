@@ -16,6 +16,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,6 +54,10 @@ public class SherpaOnnxSpeechEngine implements LocalSpeechEngine {
     private static final long RUN_TIMEOUT_SECONDS = 150L;
     /** 失败时回传给用户看的输出尾部行数。 */
     private static final int MAX_LOG_TAIL_LINES = 5;
+    /** 进程日志尾部读取上限（256KB），避免超长日志导致内存溢出。 */
+    static final int MAX_PROCESS_OUTPUT_BYTES = 256 * 1024;
+    /** 单次合成 WAV 文件读取上限（64MB），避免异常大文件导致内存溢出。 */
+    static final long MAX_SYNTHESIS_WAV_BYTES = 64L * 1024 * 1024;
     /** 单次推理的临时工作目录名前缀。 */
     private static final String WORKSPACE_PREFIX = "utterance-";
 
@@ -122,8 +131,15 @@ public class SherpaOnnxSpeechEngine implements LocalSpeechEngine {
             if (result.exitCode() != 0) {
                 throw new ClientException("本地语音朗读失败: " + tailLines(result.output(), model.id()));
             }
-            if (!Files.isRegularFile(outputWav) || Files.size(outputWav) == 0L) {
+            if (!Files.isRegularFile(outputWav)) {
                 throw new ClientException("本地语音朗读未产出音频文件: " + tailLines(result.output(), model.id()));
+            }
+            long wavSize = Files.size(outputWav);
+            if (wavSize == 0L) {
+                throw new ClientException("本地语音朗读未产出音频文件: " + tailLines(result.output(), model.id()));
+            }
+            if (wavSize > MAX_SYNTHESIS_WAV_BYTES) {
+                throw new ClientException("本地语音朗读产出的音频过大，请缩短内容后重试");
             }
             return Files.readAllBytes(outputWav);
         });
@@ -200,9 +216,65 @@ public class SherpaOnnxSpeechEngine implements LocalSpeechEngine {
             throw new ClientException("启动本地语音推理进程失败: " + failure.getMessage(), failure);
         }
         int exitCode = awaitExit(process, actionLabel);
-        String output = Files.exists(outputFile)
-                ? Files.readString(outputFile, StandardCharsets.UTF_8) : "";
+        String output = readProcessOutput(outputFile);
         return new CliRunResult(exitCode, output);
+    }
+
+    /** 读取进程日志尾部（不超过 {@link #MAX_PROCESS_OUTPUT_BYTES}）并安全解码。 */
+    static String readProcessOutput(Path outputFile) throws IOException {
+        if (!Files.isRegularFile(outputFile)) {
+            return "";
+        }
+        byte[] bytes;
+        long startOffset;
+        try (SeekableByteChannel channel = Files.newByteChannel(outputFile)) {
+            long size = channel.size();
+            if (size <= 0L) {
+                return "";
+            }
+            startOffset = Math.max(0L, size - MAX_PROCESS_OUTPUT_BYTES);
+            channel.position(startOffset);
+            int toRead = (int) (size - startOffset);
+            ByteBuffer buffer = ByteBuffer.allocate(toRead);
+            while (buffer.hasRemaining() && channel.read(buffer) >= 0) {
+                // 继续读满尾部窗口。
+            }
+            bytes = buffer.position() == toRead ? buffer.array() : java.util.Arrays.copyOf(buffer.array(), buffer.position());
+        }
+        if (startOffset > 0L) {
+            // 从文件中间截断可能劈开多字节字符，丢弃首个换行前的残行以保住后续 UTF-8 JSON。
+            int newline = findNewline(bytes);
+            if (newline >= 0 && newline + 1 < bytes.length) {
+                bytes = java.util.Arrays.copyOfRange(bytes, newline + 1, bytes.length);
+            }
+        }
+        return decodeProcessOutput(bytes, SpeechPlatform.isWindows());
+    }
+
+    /** 先按严格 UTF-8 解码，遇到非 UTF-8 字节时 Windows 回退 GBK、其他平台按 UTF-8 替换解码。 */
+    static String decodeProcessOutput(byte[] bytes, boolean windows) {
+        if (bytes == null || bytes.length == 0) {
+            return "";
+        }
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes))
+                    .toString();
+        } catch (CharacterCodingException nonUtf8) {
+            Charset fallback = windows ? Charset.forName("GBK") : StandardCharsets.UTF_8;
+            return new String(bytes, fallback);
+        }
+    }
+
+    private static int findNewline(byte[] bytes) {
+        for (int i = 0; i < bytes.length; i++) {
+            if (bytes[i] == '\n') {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private int awaitExit(Process process, String actionLabel) {

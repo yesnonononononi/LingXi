@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -115,6 +117,42 @@ class SherpaOnnxSpeechEngineTest {
             assertTrue(Files.isDirectory(installedModel));
         } finally {
             deleteRecursively(root);
+        }
+    }
+
+    @Test
+    void readProcessOutputDecodesNonUtf8BytesWithoutThrowing() throws IOException {
+        Path logFile = Files.createTempFile("sherpa-gbk-", ".log");
+        try {
+            byte[] gbkBytes = "本地语音引擎日志: 中文路径".getBytes(Charset.forName("GBK"));
+            Files.write(logFile, gbkBytes);
+
+            String decodedOnWin = SherpaOnnxSpeechEngine.decodeProcessOutput(gbkBytes, true);
+            String decodedOnPosix = SherpaOnnxSpeechEngine.decodeProcessOutput(gbkBytes, false);
+            String readFromDisk = SherpaOnnxSpeechEngine.readProcessOutput(logFile);
+
+            assertEquals("本地语音引擎日志: 中文路径", decodedOnWin);
+            assertFalse(decodedOnPosix.isBlank());
+            assertFalse(readFromDisk.isBlank());
+        } finally {
+            Files.deleteIfExists(logFile);
+        }
+    }
+
+    @Test
+    void readProcessOutputCapsTailBytesToPreventOom() throws IOException {
+        Path logFile = Files.createTempFile("sherpa-large-", ".log");
+        try {
+            String padding = "x".repeat(SherpaOnnxSpeechEngine.MAX_PROCESS_OUTPUT_BYTES + 40 * 1024);
+            String tailJson = "{\"text\": \"你好世界\"}\n";
+            Files.writeString(logFile, padding + "\n" + tailJson, StandardCharsets.UTF_8);
+
+            String output = SherpaOnnxSpeechEngine.readProcessOutput(logFile);
+
+            assertTrue(output.getBytes(StandardCharsets.UTF_8).length <= SherpaOnnxSpeechEngine.MAX_PROCESS_OUTPUT_BYTES);
+            assertEquals("你好世界", SherpaOnnxSpeechEngine.parseTranscript(output, new ObjectMapper()));
+        } finally {
+            Files.deleteIfExists(logFile);
         }
     }
 
