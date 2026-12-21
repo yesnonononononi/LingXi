@@ -1,9 +1,10 @@
 import xtermCss from '@xterm/xterm/css/xterm.css?inline';
 import {markRaw} from 'vue';
 import type {Disposable, PluginCtx} from './contract';
-import {bindHostContext, releaseHostContext} from './host';
+import {bindHostContext, releaseHostContext, TERMINAL_ICON} from './host';
 import NewTabCard from './NewTabCard.vue';
 import TerminalLayer from './TerminalLayer.vue';
+import TerminalSettingsTab from './TerminalSettingsTab.vue';
 import {createTerminal, dispatchTerminalCommand, openTerminal} from './terminals';
 
 export {createTerminal, openTerminal} from './terminals';
@@ -64,6 +65,12 @@ export function activate(ctx: PluginCtx): Disposable {
       run: () => {
         openTerminal(ctx);
       },
+    }),
+    ctx.registerSettingsTab({
+      id: 'settings',
+      title: '终端',
+      iconPath: TERMINAL_ICON,
+      component: markRaw(TerminalSettingsTab),
     }),
   ];
 
