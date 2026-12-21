@@ -32,6 +32,22 @@ export function formatDuration(ms: number): string {
 }
 
 /**
+ * 紧凑耗时展示（供「工作了 15s」这类折叠标题使用）：`<1s` 显示 `1s`，`<60s` 显示 `15s`，
+ * `<1h` 显示 `1m 5s`（整分显示 `2m`），`>=1h` 显示 `1h 3m`（整时显示 `1h`）。
+ */
+export function formatCompactDuration(ms: number): string {
+  if (!ms || ms <= 0) return '1s';
+  const totalSec = Math.max(1, Math.round(ms / 1000));
+  if (totalSec < 60) return `${totalSec}s`;
+  const totalMin = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  if (totalMin < 60) return secs > 0 ? `${totalMin}m ${secs}s` : `${totalMin}m`;
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+}
+
+/**
  * 耗时展示文案（可为空）：null/undefined 返回「暂无统计」，绝不显示成 0；有值走 {@link formatDuration}。
  *
  * <p>回答组工具条的耗时真源是轮次摘要的 elapsedMs（null = startedAt 缺失、无法计算）；
