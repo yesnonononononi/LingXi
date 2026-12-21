@@ -220,7 +220,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     for (const key of tabOrder.value) {
       if (key.startsWith('file:')) {
         const tab = fileMap.get(key);
-        if (tab) result.push({ key, kind: 'file', targetId: tab.id, title: tab.name });
+        if (tab) result.push({ key, kind: 'file', targetId: tab.id, title: tab.name, address: tab.request.path });
       } else if (key.startsWith('page:')) {
         const tab = pageMap.get(key);
         if (tab) {
@@ -230,6 +230,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
             targetId: tab.id,
             title: resolvePageTitle(tab.url, tab.title),
             url: tab.url,
+            address: tab.url,
             favicon: tab.favicon,
             isLoading: tab.isLoading,
           });

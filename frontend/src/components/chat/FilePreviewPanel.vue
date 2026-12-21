@@ -127,6 +127,7 @@ const effectiveTabs = computed<UnifiedPreviewTab[]>(() => {
     kind: 'file' as PreviewTabKind,
     targetId: tab.id,
     title: tab.name,
+    address: tab.request.path,
   }));
 });
 
@@ -1041,7 +1042,7 @@ const fileTreeSlotOwner = computed(() => ({
 
 const copyTabPath = (tab: UnifiedPreviewTab): void => {
   tabMenu.value = null;
-  void copy(tab.url ?? tab.targetId);
+  if (tab.address) void copy(tab.address);
 };
 </script>
 

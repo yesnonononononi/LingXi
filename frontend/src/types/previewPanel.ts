@@ -11,6 +11,13 @@ export interface UnifiedPreviewTab {
   title: string;
   /** 仅 page 类型可能携带 */
   url?: string;
+  /**
+   * 标签指向的地址：「复制地址」拷的就是它。
+   *
+   * <p>文件标签填真实文件路径（`targetId` 是 `abs:…` 这类内部标识，不是给人看的地址），
+   * 页面标签填 URL；没有可复制地址的标签不填 —— 菜单据此决定出不出这一项，不再按 kind 猜。</p>
+   */
+  address?: string;
   favicon?: string;
   isLoading?: boolean;
   /** 仅 plugin 类型携带：标签归属的插件 id，内容渲染器据此认领（`targetId` 是插件内的标签 id）。 */

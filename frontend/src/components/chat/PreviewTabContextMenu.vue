@@ -40,8 +40,8 @@ const {position} = useAnchoredMenu({
   onClose: () => emit('close'),
 });
 
-/** 只有文件/页面标签有可复制的地址，设计原型与计划书没有。 */
-const canCopyPath = computed(() => props.tab.kind === 'file' || props.tab.kind === 'page');
+/** 能复制的前提是标签真的指向一个地址：空白页面标签与插件标签都不出这一项。 */
+const canCopyPath = computed(() => !!props.tab.address);
 
 const menuActions: PreviewPanelTabMenuOwner['actions'] = {
   closeTab: tab => emit('closeTab', tab),
