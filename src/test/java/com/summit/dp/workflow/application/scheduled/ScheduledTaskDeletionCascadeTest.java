@@ -34,7 +34,6 @@ class ScheduledTaskDeletionCascadeTest {
     private final ScheduledTaskService service = new ScheduledTaskService(repository,
             attachmentStore,
             sessionService,
-            mock(com.summit.dp.workspace.application.policy.WorkspaceDirResolver.class),
             mock(ModelService.class),
             mock(AgentService.class),
             new ChatInputRules(4000),

@@ -47,7 +47,6 @@ public class ScheduledTaskService {
     private final ScheduledTaskRepository repository;
     private final ScheduledTaskAttachmentStore attachmentStore;
     private final SessionService sessionService;
-    private final WorkspaceDirResolver workspaceDirResolver;
     private final ModelService modelService;
     private final AgentService agentService;
     private final ChatInputRules chatInputRules;
@@ -368,9 +367,9 @@ public class ScheduledTaskService {
         } catch (IllegalArgumentException invalid) {
             throw new ClientException(invalid.getMessage());
         }
-        String normalizedCwd = workspaceDirResolver.normalizeString(command.cwd());
+        String normalizedCwd = WorkspaceDirResolver.normalizeString(command.cwd());
         if (normalizedCwd != null) {
-            workspaceDirResolver.resolveOptionalExisting(normalizedCwd);
+            WorkspaceDirResolver.resolveOptionalExisting(normalizedCwd);
         }
         if (command.modelId() != null && modelService.findById(command.modelId()).getData() == null) {
             throw new ClientException("指定的模型不存在: " + command.modelId());

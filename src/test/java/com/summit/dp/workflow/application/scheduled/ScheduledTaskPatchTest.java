@@ -34,7 +34,6 @@ class ScheduledTaskPatchTest {
     private final ScheduledTaskService service = new ScheduledTaskService(repository,
             mock(ScheduledTaskAttachmentStore.class),
             mock(SessionService.class),
-            mock(com.summit.dp.workspace.application.policy.WorkspaceDirResolver.class),
             mock(ModelService.class),
             mock(AgentService.class),
             new ChatInputRules(4000),
