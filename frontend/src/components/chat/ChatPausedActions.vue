@@ -158,7 +158,7 @@ const trigger = (key: ActionKey): void => {
   </div>
 </template>
 
-<style scoped>
+<style>
 .paused-radial-node {
   opacity: 0;
   transform: translate(-50%, -50%) translate(0px, 0px) scale(0.5);
@@ -170,14 +170,14 @@ const trigger = (key: ActionKey): void => {
     color 150ms ease-out;
 }
 
-:global(.group\/paused-send:hover) .paused-radial-node,
-:global(.group\/paused-send:focus-within) .paused-radial-node {
+.group\/paused-send:hover .paused-radial-node,
+.group\/paused-send:focus-within .paused-radial-node {
   opacity: 1;
   transform: translate(-50%, -50%) translate(var(--tx), var(--ty)) scale(1);
 }
 
-:global(.group\/paused-send:hover) .paused-radial-node:active:not(:disabled),
-:global(.group\/paused-send:focus-within) .paused-radial-node:active:not(:disabled) {
+.group\/paused-send:hover .paused-radial-node:active:not(:disabled),
+.group\/paused-send:focus-within .paused-radial-node:active:not(:disabled) {
   transform: translate(-50%, -50%) translate(var(--tx), var(--ty)) scale(0.94);
 }
 
