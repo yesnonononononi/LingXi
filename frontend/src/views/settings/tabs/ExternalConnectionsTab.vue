@@ -140,23 +140,34 @@ const localOrigin = computed(() => resolveBackendOrigin() || 'http://127.0.0.1:8
 const sessionsEndpoint = computed(() => `${localOrigin.value}/sessions`);
 
 /** 给第三方 Agent/CLI 复制的入站接入提示词（让外部驱动 LingXi）。 */
-const inboundPrompt = computed(() => `你可以通过标准 ACP（stdio）或本机 HTTP 控制面调用 LingXi 协助完成任务：
+const inboundPrompt = computed(() => `你可以通过 lx CLI（推荐给命令行/脚本型 Agent）、标准 ACP 或本机 HTTP + SSE 控制面调用 LingXi。
 
-1. 标准 ACP（推荐，适用于 Orca 等 ACP 客户端）：
-   lx acp --url ${localOrigin.value} --token <本机接入凭证>
+【前提条件】
+- 本机 LingXi 后端正在运行（当前地址：${localOrigin.value}）。
+- 使用 lx CLI 前，确保 lx 可执行（已在 PATH 中，或使用仓库/安装目录的 bin/lx.cmd），且本机已通过 LingXi 桌面端登录或执行过 \`lx pair --code <接入码> --url ${localOrigin.value}\` 完成设备配对（配对后 lx 自动握手换凭证，无需手传 --token）。
+- 直接调用 HTTP + SSE 控制面时，所有请求必须携带 \`Authorization: Bearer <token>\`（回环地址不豁免）。
 
-2. 本机 HTTP + SSE 控制面（所有请求需带 Authorization: Bearer <本机接入凭证>）：
-   - 创建会话：POST ${sessionsEndpoint.value}
-     Body: { "cwd": "<工作目录绝对路径>", "name": "<会话名>" }
-   - 订阅流式事件：GET ${sessionsEndpoint.value}/{sessionId}/events （SSE: agent_message_chunk / tool_call / permission_request / turn_completed）
-   - 发送任务轮次：POST ${sessionsEndpoint.value}/{sessionId}/prompt
-     Body: { "commandId": "<唯一幂等键>", "prompt": [{"type": "text", "text": "<任务内容>"}] }
-   - 响应审批交互：POST ${sessionsEndpoint.value}/{sessionId}/interactions/{interactionId}
-     Body: { "commandId": "<唯一幂等键>", "action": "approve" | "reject", "text": "" }
-   - 中断当前轮次：POST ${sessionsEndpoint.value}/{sessionId}/cancel
+【完整协议文档】
+需要完整字段定义、错误码与多 Agent 协作规范（并发防冲突、幂等草稿语义）时，先读：
+- 桌面安装版：<LingXi安装目录>/resources/docs/lx-cli-guide.md
+- 源码仓库：packages/lx-cli/README.md
 
-3. 命令行单轮调用：
-   lx run --cwd "<目录>" --url ${localOrigin.value} --token <本机接入凭证> "<任务>"`);
+【快速参考】
+1. lx CLI（命令行/脚本型 Agent 优先）：
+   - 检查连接：lx status --url ${localOrigin.value}
+   - 创建/复用会话：lx sessions new --cwd "<绝对路径>" --url ${localOrigin.value} [--mode AUTO|PLAN|ASK] [--permission APPROVAL_REQUIRED|DELEGATED_APPROVAL|FULL_ACCESS]
+   - 执行任务（支持多轮复用）：lx run --session <sessionId> --url ${localOrigin.value} "<任务>"
+   - 无人值守免审批可传 --permission FULL_ACCESS；否则遇到审批/提问会在 stderr 提示 interactionId 并等待处理。
+
+2. 标准 ACP（仅适用于 Orca 等 ACP 宿主客户端，请勿在命令行 Agent 中直接运行阻塞 stdio）：
+   lx acp --url ${localOrigin.value}
+
+3. 本机 HTTP + SSE 控制面速查（REST 统一返回 { "code": 1, "data": ... }）：
+   - 创建/复用会话：POST ${sessionsEndpoint.value}（会话 ID 在 data.sessionId）
+   - 订阅事件流：GET ${sessionsEndpoint.value}/{sessionId}/events（先收到 event: READY 再发 prompt；业务事件在 event: envelope 的 data.event）
+   - 发送轮次：POST ${sessionsEndpoint.value}/{sessionId}/prompt
+   - 响应审批或提问：POST ${sessionsEndpoint.value}/{sessionId}/interactions/{interactionId}（action: "approve" | "reject" | "answer"）
+   - 中断轮次：POST ${sessionsEndpoint.value}/{sessionId}/cancel`);
 
 const parseArgs = (raw: string): string[] => {
   const trimmed = raw.trim();

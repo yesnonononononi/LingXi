@@ -179,6 +179,22 @@ async function main(): Promise<void> {
             const evt = envelope.event;
             if (evt.type === 'agent_message_chunk' && evt.text) {
               process.stdout.write(evt.text);
+            } else if (evt.type === 'permission_request') {
+              const id = evt.interactionId ?? '<interactionId>';
+              const title = evt.title ? `（${evt.title}）` : '';
+              process.stderr.write(
+                `\n[lx] 等待审批${title}: sessionId=${sessionId} interactionId=${id}。` +
+                  `可在 LingXi 桌面端处理，或调用 POST ${client.baseUrl}/sessions/${sessionId}/interactions/${id}` +
+                  `（{"action":"approve"|"reject"}）；免审批运行可传 --permission FULL_ACCESS\n`,
+              );
+            } else if (evt.type === 'elicitation_request') {
+              const id = evt.interactionId ?? '<interactionId>';
+              const prompt = evt.prompt ? `（${evt.prompt}）` : '';
+              process.stderr.write(
+                `\n[lx] 等待提问回答${prompt}: sessionId=${sessionId} interactionId=${id}。` +
+                  `可在 LingXi 桌面端处理，或调用 POST ${client.baseUrl}/sessions/${sessionId}/interactions/${id}` +
+                  `（{"action":"answer","text":"..."}）\n`,
+              );
             } else if (evt.type === 'turn_completed') {
               if (evt.errorMessage) process.stderr.write(`\n[error] ${evt.errorMessage}\n`);
               else process.stdout.write('\n');

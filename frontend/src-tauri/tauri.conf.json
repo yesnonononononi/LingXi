@@ -40,6 +40,7 @@
       "../../plugins-dist/builtin/*.zip": "resources/plugins/",
       "../../plugins/README.md": "resources/docs/plugins-guide.md",
       "../../docs/product/mcp.md": "resources/docs/mcp-guide.md",
+      "../../packages/lx-cli/README.md": "resources/docs/lx-cli-guide.md",
       "../../skills": "resources/skills"
     },
     "windows": {
