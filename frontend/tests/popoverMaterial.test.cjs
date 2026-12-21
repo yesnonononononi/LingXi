@@ -94,11 +94,13 @@ test('浮层材质单一入口：已知浮层出口全部挂上 utility', () => 
     'components/chat/CodeLineMenu.vue': 1,
     'components/chat/PreviewTabContextMenu.vue': 1,
     'components/chat/ProjectDropdown.vue': 1,
-    'components/chat/SidebarWorkspaceTree.vue': 2,
+    // 侧梁工作区树只留行内菜单一个出口，计数随之从 2 降到 1
+    'components/chat/SidebarWorkspaceTree.vue': 1,
     'components/chat/TokenUsagePopover.vue': 1,
     // 主面板 + 一级子菜单面板各自挂一次浮层材质
     'components/common/ActionMenu.vue': 2,
-    'components/common/ContextMenu.vue': 1,
+    // 同 ActionMenu：主面板 + 二级子菜单面板（ctx 复制子菜单）
+    'components/common/ContextMenu.vue': 2,
     'components/common/LxSelect.vue': 2,
     'components/common/LxTooltip.vue': 1,
     'views/settings/tabs/ModelsTab.vue': 1,
