@@ -142,7 +142,7 @@ export interface ProjectPagePreviewApi {
     bookmarks: ProjectPageBookmarkItem[];
     labels: ProjectPageBookmarksLabels;
     isDark: boolean;
-  }) => void;
+  }) => Promise<boolean>;
   closeBookmarksOverlay?: () => void;
   onBookmarksAction?: (handler: (event: ProjectPageBookmarksActionEvent) => void) => () => void;
   /**

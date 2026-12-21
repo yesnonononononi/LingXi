@@ -552,7 +552,7 @@ impl ProjectPageManager {
         }
         destroy_webviews(app, stale_labels);
         if !request.visible {
-            close_bookmarks_overlay(app);
+            self.hide_bookmarks_overlay(app);
         }
         self.apply_layout(app);
         ProjectPageIpcResult::ok(json!({ "applied": true }))
@@ -818,7 +818,7 @@ impl ProjectPageManager {
                 return ProjectPageIpcResult::ok(json!({ "opened": true }));
             }
             "close-bookmarks" => {
-                close_bookmarks_overlay(app);
+                self.hide_bookmarks_overlay(app);
                 return ProjectPageIpcResult::ok(json!({ "closed": true }));
             }
             "show-with-agent" => {
@@ -895,7 +895,7 @@ impl ProjectPageManager {
                         labels.push(t.label);
                     }
                 }
-                close_bookmarks_overlay(app);
+                self.destroy_bookmarks_overlay(app);
                 destroy_webviews(app, labels);
             }
             _ => return ProjectPageIpcResult::err("不支持此网页标签操作"),
@@ -924,7 +924,7 @@ impl ProjectPageManager {
                 labels.push(t.label);
             }
         }
-        close_bookmarks_overlay(app);
+        self.destroy_bookmarks_overlay(app);
         destroy_webviews(app, labels);
     }
 
@@ -2228,16 +2228,16 @@ impl ProjectPageManager {
             let _ = existing.set_background_color(Some(bg_color));
             let _ = existing.set_position(LogicalPosition::new(x, y));
             let _ = existing.set_size(LogicalSize::new(width, height));
-            let _ = existing.show();
-            existing
-                .navigate(panel_url)
-                .map_err(|e| format!("刷新书签浮层失败：{e}"))?;
-            return Ok(());
+            if existing.navigate(panel_url.clone()).is_ok() {
+                let _ = existing.show();
+                return Ok(());
+            }
+            // 若旧句柄已失效，彻底关闭后重建，避免卡死在半销毁态。
+            let _ = existing.close();
         }
 
         let inner_for_nav = Arc::clone(&self.inner);
         let app_for_nav = app.clone();
-        let inner_for_load = Arc::clone(&self.inner);
 
         let builder = WebviewBuilder::new(BOOKMARKS_OVERLAY_LABEL, WebviewUrl::External(panel_url))
             .background_color(bg_color)
@@ -2259,17 +2259,6 @@ impl ProjectPageManager {
                     return false;
                 }
                 is_bookmarks_panel_url(url)
-            })
-            .on_page_load(move |wv, payload| {
-                if matches!(payload.event(), PageLoadEvent::Finished) {
-                    let should_show = inner_for_load
-                        .lock()
-                        .map(|g| g.bookmarks_open)
-                        .unwrap_or(false);
-                    if should_show {
-                        let _ = wv.show();
-                    }
-                }
             });
 
         let wv = main_window
@@ -2279,9 +2268,28 @@ impl ProjectPageManager {
                 LogicalSize::new(width, height),
             )
             .map_err(|e| format!("创建书签浮层视图失败：{e}"))?;
-        // 待 lx-bookmarks 首帧文档加载完成再显露，避免深色模式下弹出瞬间白闪。
-        let _ = wv.hide();
+        // 背景色已通过 WebviewBuilder::background_color 预置，直接显露即可；
+        // 不再 add_child 后 hide 等 PageLoadEvent::Finished，彻底消除竞态卡死与远程图标阻塞。
+        let _ = wv.show();
         Ok(())
+    }
+
+    fn hide_bookmarks_overlay(&self, app: &AppHandle) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.bookmarks_open = false;
+        }
+        if let Some(wv) = app.get_webview(BOOKMARKS_OVERLAY_LABEL) {
+            let _ = wv.hide();
+        }
+    }
+
+    fn destroy_bookmarks_overlay(&self, app: &AppHandle) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.bookmarks_open = false;
+        }
+        if let Some(wv) = app.get_webview(BOOKMARKS_OVERLAY_LABEL) {
+            let _ = wv.close();
+        }
     }
 
     fn publish(&self, app: &AppHandle) -> ProjectPageStateDto {
@@ -2389,11 +2397,7 @@ fn destroy_webviews(app: &AppHandle, labels: Vec<String>) {
     }
 }
 
-fn close_bookmarks_overlay(app: &AppHandle) {
-    if let Some(wv) = app.get_webview(BOOKMARKS_OVERLAY_LABEL) {
-        let _ = wv.close();
-    }
-}
+// 书签浮层的隐藏复用与销毁已收敛至 ProjectPageManager::{hide,destroy}_bookmarks_overlay。
 
 fn compute_bookmarks_overlay_bounds(
     anchor: Option<&BookmarksAnchorDto>,
@@ -2748,18 +2752,16 @@ fn render_bookmarks_overlay_html(
                 item.title.trim()
             };
             let remove_label = remove_tpl.replace("{name}", display_title);
-            let icon_html = if !item.favicon.trim().is_empty() {
-                format!(
-                    r#"<img src="{}" alt="" referrerpolicy="no-referrer" onerror="this.parentElement.innerHTML=window.__LX_GLOBE_SVG">"#,
-                    escape_html(item.favicon.trim())
-                )
+            let favicon_attr = if !item.favicon.trim().is_empty() {
+                format!(r#" data-favicon="{}""#, escape_html(item.favicon.trim()))
             } else {
-                GLOBE_SVG.to_string()
+                String::new()
             };
             list_html.push_str(&format!(
-                r#"<div class="row"><button type="button" class="open-btn" data-url="{url}" title="{url}"><span class="icon">{icon}</span><span class="meta"><span class="title">{title}</span><span class="url">{host}</span></span></button><button type="button" class="remove-btn" data-url="{url}" title="{remove}" aria-label="{remove}">{close}</button></div>"#,
+                r#"<div class="row"><button type="button" class="open-btn" data-url="{url}" title="{url}"><span class="icon"{favicon_attr}>{icon}</span><span class="meta"><span class="title">{title}</span><span class="url">{host}</span></span></button><button type="button" class="remove-btn" data-url="{url}" title="{remove}" aria-label="{remove}">{close}</button></div>"#,
                 url = escape_html(url),
-                icon = icon_html,
+                favicon_attr = favicon_attr,
+                icon = GLOBE_SVG,
                 title = escape_html(display_title),
                 host = escape_html(&host),
                 remove = escape_html(&remove_label),
@@ -2867,6 +2869,17 @@ document.addEventListener('keydown', function(event) {{
     event.preventDefault();
     dispatchAction('close');
   }}
+}});
+requestAnimationFrame(function() {{
+  document.querySelectorAll('.icon[data-favicon]').forEach(function(slot) {{
+    const src = slot.getAttribute('data-favicon');
+    if (!src) return;
+    const img = new Image();
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.onload = function() {{ slot.innerHTML = ''; slot.appendChild(img); }};
+    img.src = src;
+  }});
 }});
 </script></body></html>"#,
         body_class = body_class,
