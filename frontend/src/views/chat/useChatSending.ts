@@ -104,14 +104,30 @@ export function useChatSending(options: ChatSendingOptions) {
   let lastAttemptKey: string | null = null;
   let lastAttemptCommandId: string | null = null;
 
+  /** 判定本次命令是否带有任何可提交载荷（正文、图片、附件或结构化输入 Schema）。 */
+  const hasCommandContent = (command: ChatCommand): boolean => Boolean(
+    command.input.trim()
+    || command.draftImageIds?.length
+    || command.imageUrl?.length
+    || command.attachmentIds?.length
+    || command.inputSchemas?.length,
+  );
+
   /**
-   * 取本次发送的幂等键：同一「会话 + 正文」的重试复用上次的键。
+   * 取本次发送的幂等键：同一「会话 + 完整载荷（正文/图片/附件/Schema）」的重试复用上次的键。
    *
    * <p>只在受理失败后有意义；成功后由 {@link clearAttempt} 清掉，避免把用户的显式重复发送
    * 也判成重试。</p>
    */
-  const resolveCommandId = (sessionId: string, input: string): string => {
-    const key = `${sessionId}\u0000${input}`;
+  const resolveCommandId = (sessionId: string, command: ChatCommand): string => {
+    const key = JSON.stringify([
+      sessionId,
+      command.input,
+      command.draftImageIds ?? [],
+      command.imageUrl ?? [],
+      command.attachmentIds ?? [],
+      command.inputSchemas ?? [],
+    ]);
     if (lastAttemptKey !== key || !lastAttemptCommandId) {
       lastAttemptKey = key;
       lastAttemptCommandId = crypto.randomUUID();
@@ -167,7 +183,7 @@ export function useChatSending(options: ChatSendingOptions) {
   /** 待发送回执不能改变当前轮次的运行状态。 */
   const submitCommand = async (command: ChatCommand,
                                submitOptions?: {expectQueued?: boolean}): Promise<ChatCommandReceipt | null> => {
-    if (!command.input.trim()) return null;
+    if (!hasCommandContent(command)) return null;
 
     const sessionId = command.sessionId != null ? String(command.sessionId) : '';
 
@@ -206,7 +222,7 @@ export function useChatSending(options: ChatSendingOptions) {
 
       acceptDispatched = true;
       const result = await AgentAPI.acceptCommand(
-        {...command, commandId: resolveCommandId(sessionId, command.input)},
+        {...command, commandId: resolveCommandId(sessionId, command)},
         controller.signal,
       );
       const data = result.data;
@@ -285,7 +301,7 @@ export function useChatSending(options: ChatSendingOptions) {
   const handleSendMessage = async (command: ChatCommand,
                                    submitOptions?: {expectQueued?: boolean}): Promise<ChatCommandReceipt | null> => {
     if (isSubmitting.value) return null;
-    if (!command.input.trim()) return null;
+    if (!hasCommandContent(command)) return null;
     return submitCommand(command, submitOptions);
   };
 

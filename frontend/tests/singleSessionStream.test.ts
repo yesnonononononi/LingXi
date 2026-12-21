@@ -678,6 +678,77 @@ test('活跃会话接受待发送回执且保持原运行状态', async t => {
   assert.equal(sending.isSubmitting.value, false);
 });
 
+test('纯图片评论（input 为空但带 inputSchemas）可正常提交，且空载荷仍拦截、不同评论重试不复用幂等键', async t => {
+  setActivePinia(createPinia());
+  const session = ref<ChatSession>({
+    id: ROOT, title: '当前会话', messages: [], createdAt: 0, lastActivityAt: 0,
+    modelId: '', activeTools: [], runStatus: 'IDLE',
+  });
+  const capturedCommandIds: string[] = [];
+  let shouldFail = false;
+  const accept = t.mock.method(AgentAPI, 'acceptCommand', async (form: any) => {
+    capturedCommandIds.push(form.commandId);
+    if (shouldFail) throw new Error('network error');
+    return { code: 1, data: { sessionId: ROOT, turnId: T1 } };
+  });
+  const sending = useChatSending({
+    currentActiveSession: computed(() => session.value),
+    ensureSubscribed: async () => true,
+    reconnectStream: () => {},
+    reconcileSessionAfterStream: async () => {},
+    scrollToBottomForce: () => {},
+  });
+
+  // 1. 纯空消息仍被拦截
+  const emptyReceipt = await sending.handleSendMessage({
+    input: '   ', sessionId: ROOT, workDir: '', workspaceId: 1, agentId: 1, mode: 'AUTO',
+  });
+  assert.equal(emptyReceipt, null, '无正文无附件无 Schema 时必须拦截');
+  assert.equal(accept.mock.callCount(), 0);
+
+  // 2. 纯图片评论（input === ''，仅带 inputSchemas）正常提交
+  const imageReviewA = {
+    input: '',
+    sessionId: ROOT,
+    workDir: '',
+    workspaceId: 1,
+    agentId: 1,
+    mode: 'AUTO' as const,
+    inputSchemas: [{
+      type: 'image_review' as const,
+      primaryImage: { draftImageId: 'img-1', name: 'image.png' },
+      items: [{
+        index: 1,
+        cropImage: { draftImageId: 'crop-1', name: 'crop-1.png' },
+        rect: { x: 0.1, y: 0.2, w: 0.3, h: 0.4 },
+        comment: '模仿这个更新通知',
+      }],
+    }],
+  };
+  const receipt = await sending.handleSendMessage(imageReviewA);
+  assert.ok(receipt && 'turnId' in receipt, '纯图片评论应返回轮次回执');
+  assert.equal(receipt.sessionId, ROOT);
+  assert.equal(receipt.turnId, T1);
+  assert.equal(accept.mock.callCount(), 1);
+
+  // 3. 失败重试复用同一个 commandId；换成另一条纯图片评论则生成新 commandId
+  shouldFail = true;
+  await sending.handleSendMessage(imageReviewA);
+  await sending.handleSendMessage(imageReviewA);
+  const imageReviewB = {
+    ...imageReviewA,
+    inputSchemas: [{
+      ...imageReviewA.inputSchemas[0],
+      items: [{ ...imageReviewA.inputSchemas[0].items[0], comment: '改成另一条评论' }],
+    }],
+  };
+  await sending.handleSendMessage(imageReviewB);
+
+  assert.equal(capturedCommandIds.length, 4);
+  assert.equal(capturedCommandIds[1], capturedCommandIds[2], '同一条纯图片评论失败重试应复用幂等键');
+  assert.notEqual(capturedCommandIds[2], capturedCommandIds[3], '不同纯图片评论不得复用上次失败的幂等键');
+});
+
 /* ------------------------------------------------------------------ */
 /* 5. 历史合并规则（唯一链路：后端轮次视图 → upsertTurnViewIntoMessages）  */
 /* ------------------------------------------------------------------ */
