@@ -10,7 +10,7 @@ import PromptCard from './PromptCard.vue';
  * 通过 `< 1 / N >` 逐条审阅，避免多张审批卡纵向平铺占满视口。
  */
 const props = defineProps<{
-  kind: 'COMMAND' | 'FILE_WRITE';
+  kind: 'COMMAND' | 'FILE_WRITE' | 'BROWSER';
   entries: PromptCardEntry[];
   sessionId?: string | number;
   isDark?: boolean;
@@ -47,7 +47,13 @@ const activeIndex = computed(() => {
 
 const active = computed(() => props.entries[activeIndex.value] ?? props.entries[0]);
 
-const testPrefix = computed(() => props.kind === 'FILE_WRITE' ? 'file-approval' : 'command-approval');
+/** 叠卡测试前缀与分组列表同口径（与 InteractionCardGroup 的 GROUP_LABELS 一一对应）。 */
+const TEST_PREFIXES: Record<'COMMAND' | 'FILE_WRITE' | 'BROWSER', string> = {
+  COMMAND: 'command-approval',
+  FILE_WRITE: 'file-approval',
+  BROWSER: 'browser-approval',
+};
+const testPrefix = computed(() => TEST_PREFIXES[props.kind]);
 
 function navigate(offset: number) {
   const next = props.entries[activeIndex.value + offset];

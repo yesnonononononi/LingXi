@@ -14,6 +14,8 @@ public enum ToolCallKind {
     COMMAND,
     /** 文件改动越界审批：批准后按快照重放那次写类工具调用。 */
     FILE_WRITE,
+    /** 浏览器敏感操作审批：批准后按快照重放那次内置浏览器 MCP 工具调用。 */
+    BROWSER,
     EXECUTE;
 
     /** 宽松解析；识别不了返回 {@code null}（降级为「状态不可用」，不抛异常）。 */

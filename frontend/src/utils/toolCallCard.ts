@@ -13,7 +13,7 @@ import {t} from '../i18n';
  */
 
 /** 后端可识别的卡片形态（{@code content.kind} 的合法取值）。 */
-const KNOWN_CARD_KINDS = ['PLAN', 'CHOICE', 'COMMAND', 'FILE_WRITE'] as const;
+const KNOWN_CARD_KINDS = ['PLAN', 'CHOICE', 'COMMAND', 'FILE_WRITE', 'BROWSER'] as const;
 
 type CardKind = PromptCardData['kind'];
 
@@ -39,12 +39,30 @@ export function resolveCardKind(content: unknown): CardKind {
  * <p>写类工具要在这里列出：越过工作区边界时后端会为它们挂起并产出 {@code FILE_WRITE} 卡片，
  * 漏一个就等于「后端卡住了，前端看不见，用户永远批不了」。</p>
  */
+/**
+ * 内置浏览器 MCP 的工具名前缀（与后端 `McpToolNaming.buildPrefix('lingxi-browser')` 同源）。
+ *
+ * <p>内置浏览器工具只通过网关调用，模型看到的真实工具名带着它：`mcp_lingxi-browser_browser_fill`。
+ * 审批卡挂在这三个可能被「敏感操作前确认」拦下的动作上。</p>
+ */
+const BUILTIN_BROWSER_TOOL_PREFIX = 'mcp_lingxi-browser_';
+/** 只有这三个浏览器动作会挂起成 `BROWSER` 审批卡；其余浏览器工具永远不会产生卡片。 */
+const BROWSER_APPROVAL_TOOLS = ['browser_fill', 'browser_evaluate', 'browser_batch'] as const;
+
 export function isCardToolName(toolName?: string | null): boolean {
   return isIntrinsicCardToolName(toolName)
     || toolName === AgentToolName.ExecuteCommand
     || toolName === AgentToolName.WriteFile
     || toolName === AgentToolName.EditFile
-    || toolName === AgentToolName.DeleteFile;
+    || toolName === AgentToolName.DeleteFile
+    || isBrowserApprovalTool(toolName);
+}
+
+/** 内置浏览器里可能被挂起成审批卡的工具名（导航 / 截图等不产生卡片，列进来只会做无效拉卡）。 */
+function isBrowserApprovalTool(toolName?: string | null): boolean {
+  if (typeof toolName !== 'string' || !toolName.startsWith(BUILTIN_BROWSER_TOOL_PREFIX)) return false;
+  const shortName = toolName.slice(BUILTIN_BROWSER_TOOL_PREFIX.length);
+  return (BROWSER_APPROVAL_TOOLS as readonly string[]).includes(shortName);
 }
 
 /**
@@ -94,7 +112,7 @@ function resolveCardStatus(status?: string): PromptCardData['status'] {
   }
 }
 
-/** 按形态取卡片正文（PLAN 计划书 / CHOICE 问题 / COMMAND 命令 / FILE_WRITE 目标路径）。 */
+/** 按形态取卡片正文（PLAN 计划书 / CHOICE 问题 / COMMAND 命令 / FILE_WRITE 目标路径 / BROWSER 敏感动作）。 */
 function resolveCardContent(kind: CardKind, content: Record<string, any> | null): string {
   if (!content) return '';
   switch (kind) {
@@ -106,6 +124,8 @@ function resolveCardContent(kind: CardKind, content: Record<string, any> | null)
       return content.command != null ? toText(content.command) : '';
     case 'FILE_WRITE':
       return content.path != null ? toText(content.path) : '';
+    case 'BROWSER':
+      return content.action != null ? toText(content.action) : '';
     default:
       return '';
   }
@@ -140,6 +160,7 @@ export function toPromptCardData(card: ToolCallVO): PromptCardData {
     shell: content && content.shell != null ? toText(content.shell) : undefined,
     command: content && content.command != null ? toText(content.command) : undefined,
     path: content && content.path != null ? toText(content.path) : undefined,
+    target: content && content.target != null ? toText(content.target) : undefined,
     intention: content && content.intention != null ? toText(content.intention) : undefined,
     status: resolveCardStatus(card.status),
     version: card.version != null ? String(card.version) : undefined,
@@ -205,6 +226,7 @@ const CARD_KIND_LABEL_KEY: Record<CardKind, string> = {
   CHOICE: 'card.kind.choice',
   COMMAND: 'card.kind.command',
   FILE_WRITE: 'card.kind.fileWrite',
+  BROWSER: 'card.kind.browser',
   UNAVAILABLE: 'card.kind.unavailable'
 };
 
@@ -239,6 +261,18 @@ export function resolveCardStatusLabel(card: PromptCardData): string {
     ? t(CARD_OUTCOME_LABEL_KEY[card.outcome] ?? '')
       || card.outcome
     : t(CARD_STATUS_LABEL_KEY[card.status]);
+}
+
+/**
+ * 审批卡的单行摘要（分组列表头部 / 悬停提示）：命令取意图或命令、文件改动取路径、
+ * 浏览器操作取动作并附带目标；都没有时回落到卡片标题。
+ */
+export function resolveApprovalHeadline(card: PromptCardData): string {
+  if (card.kind === 'BROWSER') {
+    const action = card.content || '';
+    return card.target ? `${action}：${card.target}` : action;
+  }
+  return card.intention || card.command || card.path || card.title || '';
 }
 
 /** 卡片单行摘要文案：有结论按结论，无结论按生命周期阶段。 */

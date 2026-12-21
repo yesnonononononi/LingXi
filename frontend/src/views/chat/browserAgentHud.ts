@@ -8,7 +8,6 @@
  * 指针坐标由 Rust {@code browser_mcp} 精确驱动；执行结束或切离浏览器工具时立即释放操控态与指针。</p>
  */
 import type {AgentEvent} from '../../types/Event';
-import type {ProjectPageAgentHudRequest} from '../../types/projectPagePreview';
 
 type BrowserHudState = 'idle' | 'browser_busy' | 'browser_thinking' | 'browser_paused';
 

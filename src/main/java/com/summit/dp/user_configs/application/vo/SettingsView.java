@@ -2,6 +2,7 @@ package com.summit.dp.user_configs.application.vo;
 
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.user_configs.domain.model.BrowserSettings;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import lombok.Builder;
 
@@ -59,11 +60,16 @@ public record SettingsView(
         /* 非团队会话是否允许委派子代理；已在投影时归一，不会为 null。团队会话不受它影响。 */
         boolean subAgentMode,
         /* 内嵌浏览器是否开启 UA 清洗；已在投影时归一，不会为 null。 */
-        boolean browserUaSanitization
+        boolean browserUaSanitization,
+        /* 浏览器与自动化偏好；已在投影时归一，不会为 null。 */
+        BrowserSettings browserSettings
 ) {
     public SettingsView {
         if (bypass == null) {
             bypass = BypassSettings.disabled();
+        }
+        if (browserSettings == null) {
+            browserSettings = BrowserSettings.defaults();
         }
         // 未给预算（含手写测试构造）一律按 256K 归一：窗口预算为正数才能落到框架 ContextWindow。
         if (contextWindowTokens <= 0) {

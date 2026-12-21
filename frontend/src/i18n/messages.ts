@@ -278,6 +278,7 @@ export const messages: MessageSchema = {
         choice: '提问',
         command: '命令审批',
         fileWrite: '文件改动审批',
+        browser: '浏览器操作审批',
         unavailable: '互动卡片',
       },
       outcome: {
@@ -1576,6 +1577,7 @@ export const messages: MessageSchema = {
       approval: {
         groupTitle: '命令审批',
         fileGroupTitle: '文件改动审批',
+        browserGroupTitle: '浏览器操作审批',
         groupCount: '{count} 条',
         groupPending: '{count} 条待审批',
         previous: '上一条',
@@ -1596,6 +1598,8 @@ export const messages: MessageSchema = {
         rejected: '已拒绝执行该命令',
         fileApproved: '已批准该文件改动',
         fileRejected: '已拒绝该文件改动',
+        browserApproved: '已批准该浏览器操作',
+        browserRejected: '已拒绝该浏览器操作',
         preparing: '准备中',
         statusUnknown: '状态未知',
         rejectAction: '拒绝',
@@ -2709,6 +2713,7 @@ export const messages: MessageSchema = {
         choice: 'Question',
         command: 'Command approval',
         fileWrite: 'File change approval',
+        browser: 'Browser action approval',
         unavailable: 'Interactive card',
       },
       outcome: {
@@ -4008,6 +4013,7 @@ export const messages: MessageSchema = {
       approval: {
         groupTitle: 'Command approvals',
         fileGroupTitle: 'File change approvals',
+        browserGroupTitle: 'Browser action approvals',
         groupCount: '{count} commands',
         groupPending: '{count} awaiting approval',
         previous: 'Previous',
@@ -4028,6 +4034,8 @@ export const messages: MessageSchema = {
         rejected: 'This command was rejected',
         fileApproved: 'This file change was approved',
         fileRejected: 'This file change was rejected',
+        browserApproved: 'This browser action was approved',
+        browserRejected: 'This browser action was rejected',
         preparing: 'Preparing',
         statusUnknown: 'Status unknown',
         rejectAction: 'Reject',

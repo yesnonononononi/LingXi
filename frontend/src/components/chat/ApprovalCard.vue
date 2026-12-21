@@ -14,7 +14,7 @@ import {useI18n} from '../../i18n';
 import {toast} from '../../composables/useToast';
 
 const props = defineProps<{
-  /** 统一卡片数据（COMMAND 命令审批 / FILE_WRITE 文件改动审批） */
+  /** 统一卡片数据（COMMAND 命令审批 / FILE_WRITE 文件改动审批 / BROWSER 浏览器敏感操作审批） */
   promptCard: PromptCardData;
   sessionId?: string | number;
   isDark?: boolean;
@@ -35,21 +35,29 @@ const submittingAction = ref<'approve' | 'reject' | null>(null);
 const { isCopied: copied, copy: copyRaw } = useCopyFeedback();
 
 /**
- * 本组件同时承载两种审批形态：命令审批（正文是命令行）与文件改动审批（正文是目标路径）。
+ * 本组件同时承载三种审批形态：命令（正文是命令行）、文件改动（正文是目标路径）
+ * 与浏览器敏感操作（正文是待批准的动作）。
  *
- * <p>两者的批准/拒绝语义完全一致，只有正文来源与已决文案不同 —— 不为此拆成两个组件，
+ * <p>三者的批准/拒绝语义完全一致，只有正文来源与已决文案不同 —— 不为此拆成多个组件，
  * 否则提交、按钮门控、错误提示这几段会各写一份，迟早漂移。</p>
  */
 const isFileWrite = computed(() => props.promptCard.kind === 'FILE_WRITE');
-/** 正文：命令审批取命令行，文件改动审批取目标路径；都缺时回落到卡片正文 */
+const isBrowser = computed(() => props.promptCard.kind === 'BROWSER');
+/** 正文：命令审批取命令行，文件改动审批取目标路径，浏览器审批取敏感动作名 */
 const primaryText = computed(() => props.promptCard.command || props.promptCard.path || props.promptCard.content || '');
-/** 模型声明的意图（content.intention）；缺失时整行不渲染 */
-const targetIntention = computed(() => props.promptCard.intention || '');
+/** 模型声明的意图（content.intention）；浏览器审批则展示动作目标摘要 */
+const targetIntention = computed(() => isBrowser.value ? (props.promptCard.target || '') : (props.promptCard.intention || ''));
 /** 复制按钮文案随形态变 */
 const copyActionLabel = computed(() => isFileWrite.value ? t('chat.approval.copyPath') : t('chat.approval.copyCommand'));
-/** 已决态文案随形态变，避免「已批准执行该命令」出现在文件改动卡上 */
-const approvedLabel = computed(() => isFileWrite.value ? t('chat.approval.fileApproved') : t('chat.approval.approved'));
-const rejectedLabel = computed(() => isFileWrite.value ? t('chat.approval.fileRejected') : t('chat.approval.rejected'));
+/** 已决态文案随形态变，避免「已批准执行该命令」出现在其它形态的卡上 */
+const approvedLabel = computed(() => {
+  if (isFileWrite.value) return t('chat.approval.fileApproved');
+  return isBrowser.value ? t('chat.approval.browserApproved') : t('chat.approval.approved');
+});
+const rejectedLabel = computed(() => {
+  if (isFileWrite.value) return t('chat.approval.fileRejected');
+  return isBrowser.value ? t('chat.approval.browserRejected') : t('chat.approval.rejected');
+});
 
 /**
  * 是否可操作：**叠加权威 `pending`**（= type==='PROMISE' && status==='pending'），
@@ -133,6 +141,7 @@ const handleReject = () => submit(false);
         <div class="scrollbar-thin max-h-36 overflow-y-auto break-all font-mono text-lx-fs-lg font-semibold leading-snug text-lx-primary select-text">{{ primaryText }}</div>
 
         <button
+          v-if="!isBrowser"
           type="button"
           @click="copyText"
           :aria-label="copyActionLabel"

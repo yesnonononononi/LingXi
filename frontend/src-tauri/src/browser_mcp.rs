@@ -840,17 +840,31 @@ async fn type_into_focused_cdp(
     }
 }
 
+/** 单次 fill 的目标与策略参数：参数过多时收成结构体，避免继续往签名里加位。 */
+struct FillTarget<'a> {
+    item: &'a Value,
+    default_within: &'a str,
+    default_clear: bool,
+    submit: bool,
+    delay_ms: u64,
+    hud_label: &'a str,
+    /// 未带 sessionId 的外部 MCP 客户端：本地确认闸门在此生效；会话调用由 Java 审批卡把关。
+    external_client: bool,
+}
+
 async fn fill_single_target(
     ctx: &BrowserMcpContext,
     wv: &tauri::Webview,
     tab_id: &str,
-    item: &Value,
-    default_within: &str,
-    default_clear: bool,
-    submit: bool,
-    delay_ms: u64,
-    hud_label: &str,
+    req: &FillTarget<'_>,
 ) -> Result<Value, String> {
+    let item = req.item;
+    let default_within = req.default_within;
+    let default_clear = req.default_clear;
+    let submit = req.submit;
+    let delay_ms = req.delay_ms;
+    let hud_label = req.hud_label;
+    let external_client = req.external_client;
     let raw_ref = arg_str(item, "ref");
     let selector = arg_str(item, "selector");
     let label = arg_str(item, "label");
@@ -866,7 +880,8 @@ async fn fill_single_target(
     let index = arg_i64(item, "index", 0, 0, 10000);
 
     // 自动提交属于敏感操作，必须在页面脚本产生副作用之前拦截。
-    if ctx.project_page.browser_settings().confirm_sensitive_actions && submit {
+    // 会话调用（带 sessionId）的自动提交由后端审批卡把关；未带 sessionId 的外部客户端走本地闸门。
+    if external_client && ctx.project_page.browser_settings().confirm_sensitive_actions && submit {
         return Err(tool_err(
             "CONFIRMATION_REQUIRED",
             "安全策略已开启「敏感操作前确认」：自动提交当前表单前请先向用户确认，或请用户在页面中手动操作。",
@@ -909,6 +924,7 @@ async fn fill_single_target(
         .get("isPassword")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    // 密码框只能由页面 DOM 认出来，后端策略在调用前看不到这个事实，所以这一条对会话调用同样生效。
     if ctx.project_page.browser_settings().confirm_sensitive_actions && is_password {
         return Err(tool_err(
             "CONFIRMATION_REQUIRED",
@@ -1025,6 +1041,8 @@ async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
     }
 
     let session_id = arg_str(args, "sessionId");
+    // 会话调用（带 sessionId）的敏感操作由后端审批卡把关；未带 sessionId 的外部客户端仍由本地闸门拦截。
+    let external_client = session_id.is_empty();
     let tab_id_arg = arg_str(args, "tabId");
     let meta = ctx
         .project_page
@@ -1062,12 +1080,15 @@ async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
                     ctx,
                     &wv,
                     &meta.id,
-                    item,
-                    &within,
-                    clear,
-                    is_last && submit,
-                    delay_ms,
-                    label_text,
+                    &FillTarget {
+                        item,
+                        default_within: &within,
+                        default_clear: clear,
+                        submit: is_last && submit,
+                        delay_ms,
+                        hud_label: label_text,
+                        external_client,
+                    },
                 )
                 .await
                 .map_err(|e| format!("fields[{idx}] 失败: {e}"))?;
@@ -1084,12 +1105,15 @@ async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
                 ctx,
                 &wv,
                 &meta.id,
-                args,
-                &within,
-                clear,
-                submit,
-                delay_ms,
-                if submit { "填入并提交" } else { "填入内容" },
+                &FillTarget {
+                    item: args,
+                    default_within: &within,
+                    default_clear: clear,
+                    submit,
+                    delay_ms,
+                    hud_label: if submit { "填入并提交" } else { "填入内容" },
+                    external_client,
+                },
             )
             .await?
         } else {
@@ -1709,14 +1733,14 @@ async fn tool_evaluate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, S
         return Err(tool_err("INVALID_ARGUMENT", "expression 不能为空"));
     }
     let settings = ctx.project_page.browser_settings();
-    if settings.confirm_sensitive_actions {
+    let session_id = arg_str(args, "sessionId");
+    if session_id.is_empty() && settings.confirm_sensitive_actions {
         return Err(tool_err(
             "CONFIRMATION_REQUIRED",
             "安全策略已开启「敏感操作前确认」：在页面中执行自定义脚本（browser_evaluate）前请先向用户确认。",
         ));
     }
     let eval_timeout_ms = settings.action_timeout_ms();
-    let session_id = arg_str(args, "sessionId");
     let tab_id_arg = arg_str(args, "tabId");
     let meta = ctx
         .project_page

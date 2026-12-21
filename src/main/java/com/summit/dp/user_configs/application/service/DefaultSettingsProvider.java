@@ -5,6 +5,7 @@ import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
+import com.summit.dp.user_configs.domain.model.BrowserSettings;
 import com.summit.dp.user_configs.domain.model.BypassFeature;
 import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.user_configs.domain.model.UserConfig;
@@ -96,6 +97,7 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .modelMaxRetryDelayMs(config.resolveModelMaxRetryDelayMs())
                 .subAgentMode(config.resolveSubAgentMode())
                 .browserUaSanitization(config.resolveBrowserUaSanitization())
+                .browserSettings(config.resolveBrowserSettings())
                 .build();
     }
 
@@ -129,6 +131,7 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .modelMaxRetryDelayMs(UserConfig.DEFAULT_MODEL_RETRY_DELAY_MS)
                 .subAgentMode(UserConfig.DEFAULT_SUB_AGENT_MODE)
                 .browserUaSanitization(UserConfig.DEFAULT_BROWSER_UA_SANITIZATION)
+                .browserSettings(BrowserSettings.defaults())
                 .build();
     }
 
