@@ -2313,6 +2313,7 @@ export const messages: MessageSchema = {
         restartUnsupported: '当前环境不支持自动重启，请手动重启应用。',
         errDataDirSave: '数据目录保存失败，请检查目录是否为空且可写',
         errSkillDirSave: '技能目录保存失败，请检查目录是否可写',
+        errDirOpen: '打开目录失败，请确认目录存在且在桌面端运行',
 
         profileDesc: '打包模型、提供商、智能体、团队、MCP 与个性化设置，包内用口令加密。',
         profilePasswordLabel: '包口令',
@@ -4695,6 +4696,7 @@ export const messages: MessageSchema = {
         restartUnsupported: 'Automatic restart is unavailable here; please restart the app manually.',
         errDataDirSave: 'Failed to save the data folder. Make sure it is empty and writable.',
         errSkillDirSave: 'Failed to save the skills folder. Make sure it is writable.',
+        errDirOpen: 'Failed to open folder. Make sure it exists and you are using the desktop app.',
 
         profileDesc: 'Package models, providers, agents, teams, MCP and personalization, encrypted with your passphrase.',
         profilePasswordLabel: 'Passphrase',

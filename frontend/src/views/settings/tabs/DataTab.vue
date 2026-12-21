@@ -3,7 +3,7 @@ import {computed, ref, watch} from 'vue';
 import {useConfirm} from '../../../composables/useConfirm';
 import {useI18n} from '../../../i18n';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
-import {openDirectoryPicker, relaunchApp} from '../../../utils/platform';
+import {openDirectoryPicker, relaunchApp, revealFileInFolder} from '../../../utils/platform';
 import {useExecutionCleanup} from './useExecutionCleanup';
 import {ProfileAPI, type ProfileImportReport} from '../../../services/profile';
 import {resolveUserFacingMessage} from '../../../services/interceptor';
@@ -80,6 +80,13 @@ const changeDirectory = async (field: 'dataDir' | 'skillDir'): Promise<void> => 
     );
   }
   busyField.value = '';
+};
+
+const openDirectory = async (path: string): Promise<void> => {
+  if (!path || busyField.value || cleanup.busy.value) return;
+  if (!await revealFileInFolder(path)) {
+    toast(t('settings.data.errDirOpen'), 'danger');
+  }
 };
 
 const restartNow = async (): Promise<void> => {
@@ -298,14 +305,25 @@ const handleClearSessions = async () => {
               {{ userConfig.dataDir || '—' }}
             </p>
           </div>
-          <button
-            type="button"
-            :disabled="busyField !== '' || cleanup.busy.value"
-            @click="changeDirectory('dataDir')"
-            :class="secondaryBtn"
-          >
-            {{ busyField === 'dataDir' ? t('settings.data.migrating') : t('settings.data.change') }}
-          </button>
+          <div class="flex shrink-0 gap-1.5">
+            <button
+              type="button"
+              :disabled="busyField !== '' || cleanup.busy.value"
+              @click="changeDirectory('dataDir')"
+              :class="secondaryBtn"
+            >
+              {{ busyField === 'dataDir' ? t('settings.data.migrating') : t('settings.data.change') }}
+            </button>
+            <button
+              type="button"
+              data-testid="open-data-dir"
+              :disabled="!userConfig.dataDir || busyField !== '' || cleanup.busy.value"
+              @click="openDirectory(userConfig.dataDir)"
+              :class="secondaryBtn"
+            >
+              {{ t('contextMenu.revealLocalFile') }}
+            </button>
+          </div>
         </div>
 
         <!-- 技能目录 -->
@@ -317,14 +335,25 @@ const handleClearSessions = async () => {
               {{ userConfig.skillDir || t('settings.data.skillDisabled') }}
             </p>
           </div>
-          <button
-            type="button"
-            :disabled="busyField !== '' || cleanup.busy.value"
-            @click="changeDirectory('skillDir')"
-            :class="secondaryBtn"
-          >
-            {{ busyField === 'skillDir' ? t('settings.data.migrating') : t('settings.data.change') }}
-          </button>
+          <div class="flex shrink-0 gap-1.5">
+            <button
+              type="button"
+              :disabled="busyField !== '' || cleanup.busy.value"
+              @click="changeDirectory('skillDir')"
+              :class="secondaryBtn"
+            >
+              {{ busyField === 'skillDir' ? t('settings.data.migrating') : t('settings.data.change') }}
+            </button>
+            <button
+              type="button"
+              data-testid="open-skill-dir"
+              :disabled="!userConfig.skillDir || busyField !== '' || cleanup.busy.value"
+              @click="openDirectory(userConfig.skillDir)"
+              :class="secondaryBtn"
+            >
+              {{ t('contextMenu.revealLocalFile') }}
+            </button>
+          </div>
         </div>
       </div>
 

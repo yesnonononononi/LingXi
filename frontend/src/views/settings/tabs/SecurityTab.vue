@@ -56,13 +56,19 @@ function resolveRuleKey(rule: SecurityRule): number {
   return keySeed;
 }
 
-/* 卡片 / 控件 / 按钮：与设置页其它 tab 同一套圆角与配色（卡片 2xl、控件 xl、图标按钮 lg） */
-const panel = 'rounded-2xl border border-lx-border-faint dark:border-lx-border-subtle bg-lx-canvas-subtle/60 dark:bg-lx-surface-hover p-4';
-const button = 'rounded-xl border border-lx-border dark:border-lx-border-subtle px-3 py-1.5 text-xs font-medium transition cursor-pointer hover:bg-lx-surface-hover active:scale-[0.97] dark:hover:bg-lx-surface-hover disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100';
-const primary = 'rounded-xl bg-lx-accent px-4 py-1.5 text-xs font-medium text-lx-on-accent shadow-sm transition cursor-pointer hover:bg-lx-accent-hover active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100';
-const iconButton = 'grid h-6 w-6 shrink-0 place-items-center rounded-lg border border-lx-border text-lx-muted transition cursor-pointer dark:border-lx-border-subtle hover:border-lx-border-strong hover:bg-lx-surface-hover hover:text-lx-primary dark:hover:border-lx-border-subtle dark:hover:bg-lx-surface-hover dark:hover:text-lx-primary disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent';
-const stateChip = 'shrink-0 rounded-full border px-1.5 py-0.5 text-lx-fs-xs font-medium';
+/* 卡片 / 控件 / 按钮：统一两层表面（canvas → surface），避免多层半透明灰叠加发闷 */
+const panel = 'rounded-2xl border border-lx-border bg-lx-surface p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-none';
+const button = 'rounded-full border border-lx-border-strong bg-lx-surface px-3 py-1 text-xs font-medium text-lx-secondary transition cursor-pointer hover:bg-lx-canvas-subtle hover:text-lx-primary active:scale-[0.98] dark:hover:bg-lx-surface-hover disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100';
+const primary = 'rounded-full bg-lx-accent px-3.5 py-1.5 text-xs font-medium text-lx-on-accent transition cursor-pointer hover:bg-lx-accent-hover active:scale-[0.98] disabled:opacity-35 disabled:cursor-not-allowed disabled:active:scale-100';
+const backButton = 'grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-lx-border bg-lx-surface text-lx-muted transition-colors cursor-pointer hover:border-lx-border-strong hover:bg-lx-canvas-subtle hover:text-lx-primary dark:hover:bg-lx-surface-hover';
+const iconButton = 'grid h-7 w-7 shrink-0 place-items-center rounded-lg text-lx-faint transition-colors cursor-pointer hover:bg-lx-surface-hover hover:text-lx-primary disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent';
+const stateChip = 'shrink-0 rounded-full border px-2 py-0.5 text-lx-fs-xs font-medium';
 function label(action: SecurityAction) { return copy.value[action === 'ALLOW' ? 'allow' : action === 'ASK' ? 'ask' : 'deny']; }
+function actionTextTone(action: string | null | undefined): string {
+  if (action === 'DENY') return 'text-lx-danger';
+  if (action === 'ASK') return 'text-lx-warning';
+  return 'text-lx-success';
+}
 function validate(table: SecurityRuleView | undefined, selected: SecurityCategory): asserts table is SecurityRuleView {
   if (!table || !['NATIVE_NEXT_WORKSPACE', 'IMMEDIATE', 'OUTBOUND_OPEN'].includes(table.activation) || table.category !== selected || typeof table.revision !== 'string' || !/^(0|[1-9]\d*)$/.test(table.revision)
     || !Array.isArray(table.rules) || !Array.isArray(table.supportedActions) || !table.supportedActions.length
@@ -139,23 +145,23 @@ void load();
   <div class="space-y-4 min-w-0 text-lx-primary-soft" data-testid="security-center">
     <!-- 第一层：策略清单。沙箱总开关决定 AI 是否跑在隔离环境里，其余三类各自进第二层编辑。 -->
     <template v-if="view === 'list'">
-      <section class="sec-rise">
+      <section :class="[panel, 'sec-rise']">
         <div class="flex items-start justify-between gap-3">
           <div class="flex min-w-0 flex-col">
-            <span class="flex items-center gap-1.5 text-xs font-medium text-lx-primary-soft dark:text-lx-primary">
+            <span class="flex items-center gap-1.5 text-xs font-medium text-lx-primary">
               {{ copy.sandboxTitle }}
               <button type="button" class="sec-info" :aria-label="copy.scope" :aria-expanded="showScope" @click="showScope = !showScope">
-                <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" /></svg>
+                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" /></svg>
               </button>
             </span>
-            <span class="mt-0.5 text-lx-fs-sm leading-snug text-lx-muted dark:text-lx-muted">{{ copy.sandboxDesc }}</span>
+            <span class="mt-0.5 text-lx-fs-sm leading-snug text-lx-muted">{{ copy.sandboxDesc }}</span>
           </div>
           <div class="flex shrink-0 items-center gap-2">
             <span :class="[stateChip, sandboxState === 'ON'
-              ? 'border-lx-success/25 bg-lx-success/10 text-lx-success dark:text-lx-success'
+              ? 'border-lx-success/25 bg-lx-success-soft text-lx-success'
               : sandboxState === 'OFF'
-                ? 'border-lx-border text-lx-muted dark:border-lx-border-subtle'
-                : 'border-lx-warning/25 bg-lx-warning/10 text-lx-warning dark:text-lx-warning']" data-testid="security-sandbox-state">{{ sandboxStateLabel }}</span>
+                ? 'border-lx-border bg-lx-surface-sunken text-lx-muted'
+                : 'border-lx-warning/25 bg-lx-warning-soft text-lx-warning']" data-testid="security-sandbox-state">{{ sandboxStateLabel }}</span>
             <button type="button" role="switch" :aria-checked="sandboxState === 'ON'" :aria-label="copy.sandboxTitle" :disabled="isSavingEnv"
               :class="['sec-switch', sandboxState === 'ON' ? 'is-on' : '']" data-testid="security-sandbox-toggle" @click="setSandboxEnabled(sandboxState !== 'ON')">
               <span class="sec-switch__knob" />
@@ -163,21 +169,21 @@ void load();
           </div>
         </div>
 
-        <div v-if="showScope" class="sec-rise mt-2 rounded-xl border border-lx-border-faint bg-lx-surface-hover p-2.5 dark:border-lx-border-subtle dark:bg-lx-surface-hover">
-          <p class="text-lx-fs-sm font-medium text-lx-tertiary">{{ copy.scope }}</p>
+        <div v-if="showScope" class="sec-rise mt-3 rounded-xl border border-lx-border-subtle bg-lx-canvas-subtle p-3">
+          <p class="text-lx-fs-sm font-medium text-lx-secondary">{{ copy.scope }}</p>
           <p class="mt-1 text-lx-fs-sm leading-5 text-lx-muted">{{ copy.fileLimits }}</p>
         </div>
       </section>
 
       <!-- 三个入口行：标题 + 一句说明 + 箭头 -->
-      <div class="sec-rise divide-y divide-lx-border-faint dark:divide-lx-border-subtle" :style="{ '--sec-delay': '60ms' }">
+      <div class="sec-rise overflow-hidden rounded-2xl border border-lx-border bg-lx-surface divide-y divide-lx-border-faint shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-none" :style="{ '--sec-delay': '60ms' }">
         <button v-for="item in categories" :key="item" type="button" :data-testid="`security-tab-${item}`" @click="open(item)"
-          class="sec-nav flex w-full items-center justify-between gap-3 rounded-xl px-2 py-3 text-left transition-colors cursor-pointer hover:bg-lx-surface-hover dark:hover:bg-lx-surface-hover">
+          class="sec-nav flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors cursor-pointer hover:bg-lx-canvas-subtle dark:hover:bg-lx-surface-hover">
           <span class="flex min-w-0 flex-col">
-            <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ copy[item] }}</span>
-            <span class="mt-0.5 text-lx-fs-sm leading-snug text-lx-muted dark:text-lx-muted">{{ copy[categoryDesc[item]] }}</span>
+            <span class="text-xs font-medium text-lx-primary">{{ copy[item] }}</span>
+            <span class="mt-0.5 text-lx-fs-sm leading-snug text-lx-muted">{{ copy[categoryDesc[item]] }}</span>
           </span>
-          <svg class="sec-nav-chevron h-3.5 w-3.5 shrink-0 text-lx-tertiary dark:text-lx-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
+          <svg class="sec-nav-chevron h-3.5 w-3.5 shrink-0 text-lx-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
         </button>
       </div>
     </template>
@@ -185,11 +191,11 @@ void load();
     <!-- 第二层：某一类策略的编辑器 -->
     <template v-else>
       <div class="sec-rise flex items-center justify-between gap-2">
-        <div class="flex min-w-0 items-center gap-2">
-          <button type="button" :class="[iconButton, 'h-6 w-6']" :aria-label="copy.back" data-testid="security-back" @click="back">
-            <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
+        <div class="flex min-w-0 items-center gap-2.5">
+          <button type="button" :class="backButton" :aria-label="copy.back" data-testid="security-back" @click="back">
+            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
           </button>
-          <h4 class="truncate text-xs font-semibold tracking-wide text-lx-primary-soft dark:text-lx-primary">{{ copy[category] }}</h4>
+          <h4 class="truncate text-sm font-semibold text-lx-primary">{{ copy[category] }}</h4>
         </div>
         <button v-if="category !== 'net' && current" type="button" :class="button" :disabled="busy" @click="reset" data-testid="security-reset">{{ copy.defaults }}</button>
       </div>
@@ -197,22 +203,22 @@ void load();
 
       <!-- 统一权限档位策略：同时控制命令审批与工作区边界（全局设置，管全部会话） -->
       <section v-if="category === 'files' || category === 'terminal'" :class="[panel, 'sec-rise']" :style="{ '--sec-delay': '70ms' }">
-        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <div class="flex min-w-0 flex-col">
-            <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.permissionMode') }}</span>
-            <span class="mt-0.5 text-lx-fs-sm leading-snug text-lx-muted dark:text-lx-muted">{{ t('settings.general.permissionModeDesc') }}</span>
+            <span class="text-xs font-medium text-lx-primary">{{ t('settings.general.permissionMode') }}</span>
+            <span class="mt-0.5 text-lx-fs-sm leading-snug text-lx-muted">{{ t('settings.general.permissionModeDesc') }}</span>
           </div>
-          <div class="w-full min-w-0 shrink-0 sm:w-64">
+          <div class="w-full min-w-0 shrink-0 sm:w-56">
             <SettingsSelect id="security-permission-mode" data-testid="security-permission-mode" :label="t('settings.general.permissionMode')"
               :model-value="permissionMode" :options="permissionModeOptions" @update:model-value="selectPermissionMode" />
           </div>
         </div>
         <!-- 档位单独看会骗人：同一档位在本地与沙箱下能写到哪儿不同，这里把组合后的实际效果写出来 -->
         <p
-          class="mt-2 flex items-start gap-1.5 rounded-lg px-2 py-1.5 text-lx-fs-sm leading-snug"
+          class="mt-3 flex items-start gap-1.5 rounded-xl border px-3 py-2 text-lx-fs-sm leading-snug"
           :class="permissionModeImpact.warn
-            ? 'bg-lx-warning/10 text-lx-warning dark:text-lx-warning'
-            : 'bg-lx-surface-hover text-lx-muted dark:bg-lx-surface-hover'"
+            ? 'border-lx-warning/25 bg-lx-warning-soft text-lx-warning'
+            : 'border-lx-border-subtle bg-lx-canvas-subtle text-lx-tertiary'"
           data-testid="security-access-impact"
         >
           <span class="shrink-0 font-medium">{{ t('settings.general.accessImpact') }}：</span>
@@ -220,10 +226,10 @@ void load();
         </p>
       </section>
 
-      <div v-if="error" role="alert" :class="['sec-rise flex flex-wrap items-center gap-2 rounded-xl border border-lx-danger/20 bg-lx-danger/10 p-2.5 text-xs text-lx-danger dark:text-lx-danger']" data-testid="security-error">
+      <div v-if="error" role="alert" class="sec-rise flex flex-wrap items-center gap-2 rounded-xl border border-lx-danger/25 bg-lx-danger-soft p-3 text-xs text-lx-danger" data-testid="security-error">
         <svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" /></svg>
         <span class="min-w-0 flex-1 leading-5">{{ error }}</span>
-        <button type="button" :class="[button, 'shrink-0 border-lx-danger/30 text-lx-danger hover:bg-lx-danger/10 dark:border-lx-danger/30 dark:text-lx-danger dark:hover:bg-lx-danger/15']" :disabled="busy" @click="load()">{{ copy.retry }}</button>
+        <button type="button" :class="[button, 'shrink-0 border-lx-danger/30 text-lx-danger hover:bg-lx-danger-soft']" :disabled="busy" @click="load()">{{ copy.retry }}</button>
       </div>
 
       <!-- 首屏只铺骨架；已有数据时保留内容不抽空，否则保存失败会把用户的草稿从眼前抹掉 -->
@@ -253,78 +259,94 @@ void load();
 
         <fieldset v-else :disabled="busy" :class="[panel, 'sec-rise min-w-0']">
           <legend class="sr-only">{{ copy.rules }}</legend>
-          <form class="flex flex-wrap items-center gap-2" @submit.prevent="add">
+          <form class="flex flex-wrap items-center gap-1.5 rounded-xl border border-lx-border bg-lx-canvas-subtle p-1.5 transition-colors focus-within:border-lx-border-strong focus-within:bg-lx-surface dark:bg-lx-surface-sunken dark:focus-within:bg-lx-surface" @submit.prevent="add">
             <div v-if="category === 'terminal'" class="w-28 shrink-0">
               <SettingsSelect id="security-match-type" data-testid="security-match-type" :label="copy.prefix" :model-value="matchType"
                 :options="[{ value: 'PREFIX', label: copy.prefix }, { value: 'PROGRAM', label: copy.program }]"
                 @update:model-value="selectMatchType" />
             </div>
-            <LxInput v-model="pattern" class="min-w-0 flex-1 w-full" :placeholder="copy[category === 'files' ? 'filePlaceholder' : 'terminalPlaceholder']" :label="copy.add" data-testid="security-pattern" />
+            <span v-if="category === 'terminal'" class="hidden h-4 w-px shrink-0 bg-lx-border sm:block" aria-hidden="true" />
+            <LxInput v-model="pattern" variant="plain" class="min-w-0 flex-1 px-2 py-1 text-lx-primary" :placeholder="copy[category === 'files' ? 'filePlaceholder' : 'terminalPlaceholder']" :label="copy.add" data-testid="security-pattern" />
             <button type="submit" :class="[primary, 'flex shrink-0 items-center gap-1']" data-testid="security-add">
               <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4.5v15m7.5-7.5h-15" /></svg>{{ copy.add }}
             </button>
           </form>
 
-          <div class="mt-3 mb-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span class="flex items-center gap-1.5 text-lx-fs-sm font-medium text-lx-muted">{{ copy.rules }}
-              <span class="rounded-full bg-lx-surface-hover px-1.5 text-lx-fs-xs font-semibold tabular-nums dark:bg-lx-surface-hover">{{ current.rules.length }}</span>
-            </span>
-            <span class="text-lx-fs-sm leading-5 text-lx-faint">{{ copy.moveHint }}</span>
+          <div class="mt-4 mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span class="flex items-center gap-1.5 text-lx-fs-sm font-medium text-lx-secondary">{{ copy.rules }}
+                <span class="rounded-full bg-lx-surface-sunken px-1.5 py-0.5 text-lx-fs-xs font-semibold tabular-nums text-lx-muted">{{ current.rules.length }}</span>
+              </span>
+              <span class="text-lx-fs-sm leading-5 text-lx-faint">{{ copy.moveHint }}</span>
+            </div>
+            <span v-if="category === 'files' && current.rules.length" class="text-lx-fs-xs text-lx-faint">{{ copy.access }}</span>
           </div>
 
           <!-- 空态：虚线框 + 图标，与 MCP 列表的空态同一语气 -->
-          <div v-if="!current.rules.length" class="grid place-items-center gap-2 rounded-2xl border border-dashed border-lx-border py-10 text-center dark:border-lx-border-subtle">
-            <svg class="h-6 w-6 text-lx-tertiary dark:text-lx-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.57-.598-3.75h-.152c-3.196 0-6.1-1.248-8.25-3.285z" /></svg>
+          <div v-if="!current.rules.length" class="grid place-items-center gap-2 rounded-xl border border-dashed border-lx-border py-10 text-center">
+            <svg class="h-6 w-6 text-lx-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.57-.598-3.75h-.152c-3.196 0-6.1-1.248-8.25-3.285z" /></svg>
             <p class="text-lx-fs-sm text-lx-faint">{{ copy.empty }}</p>
           </div>
 
-          <div v-for="(rule, index) in current.rules" :key="resolveRuleKey(rule)"
-            :class="['sec-rise group mt-2 rounded-xl border border-lx-border/80 bg-lx-surface-hover p-2.5 transition-colors hover:border-lx-border-strong hover:bg-lx-surface dark:border-lx-border-subtle dark:bg-lx-surface-hover dark:hover:border-lx-border-subtle dark:hover:bg-lx-surface-hover',
-              rule.enabled ? '' : 'opacity-55', rule === freshRule ? 'sec-flash' : '']"
-            :style="{ '--sec-delay': `${Math.min(index, 10) * 30}ms` }" data-testid="security-rule">
-            <div class="flex items-start gap-2 min-w-0">
-              <span :class="['shrink-0 rounded-full border px-1.5 py-0.5 text-lx-fs-xs font-medium',
-                rule.preset ? 'border-lx-accent/25 bg-lx-accent/10 text-lx-accent' : 'border-lx-border text-lx-muted dark:border-lx-border-subtle']">{{ rule.preset ? copy.preset : copy.custom }}</span>
-              <code class="min-w-0 flex-1 rounded-md bg-lx-surface-hover px-1.5 py-0.5 font-mono text-xs leading-5 text-lx-secondary [overflow-wrap:anywhere] dark:bg-lx-surface-hover">{{ rule.pattern }}</code>
-              <span class="flex shrink-0 items-center gap-1">
+          <div v-else class="divide-y divide-lx-border-faint overflow-hidden rounded-xl border border-lx-border-subtle bg-lx-surface">
+            <div v-for="(rule, index) in current.rules" :key="resolveRuleKey(rule)"
+              :class="['sec-rise group flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 transition-colors hover:bg-lx-canvas-subtle dark:hover:bg-lx-surface-hover',
+                rule.enabled ? '' : 'opacity-50', rule === freshRule ? 'sec-flash' : '']"
+              :style="{ '--sec-delay': `${Math.min(index, 10) * 24}ms` }" data-testid="security-rule">
+              <div class="flex min-w-0 flex-1 items-center gap-2.5">
                 <label class="sec-check" :title="copy.enabled">
                   <input type="checkbox" v-model="rule.enabled" @change="change" class="sec-check__input" :aria-label="copy.enabled" />
                   <svg class="sec-check__tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
                 </label>
-                <button type="button" :class="iconButton" :aria-label="copy.up" :disabled="index === 0" @click="move(index, -1)">
-                  <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4.5 15.75l7.5-7.5 7.5 7.5" /></svg>
-                </button>
-                <button type="button" :class="iconButton" :aria-label="copy.down" :disabled="index === current.rules.length - 1" @click="move(index, 1)">
-                  <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
-                </button>
-                <button type="button" :class="[iconButton, 'hover:border-lx-danger/40 hover:bg-lx-danger/10 hover:text-lx-danger-hover dark:hover:border-lx-danger/40 dark:hover:bg-lx-danger/15 dark:hover:text-lx-danger-hover']" :aria-label="copy.remove" @click="remove(index)">
-                  <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12" /></svg>
-                </button>
-              </span>
-            </div>
-            <div class="mt-2 flex flex-wrap items-center justify-end gap-2">
-              <template v-if="category === 'files'">
-                <span class="text-lx-fs-sm text-lx-muted">{{ copy.access }}</span>
-                <div class="w-28 shrink-0">
-                  <SettingsSelect :id="`security-rule-access-${index}`" data-testid="security-access" :label="`${rule.pattern} ${copy.access}`" :model-value="rule.read ?? ''"
-                    :options="current.supportedActions.map(action => ({ value: action, label: label(action) }))" @update:model-value="setAccess(rule, $event)" />
+                <code class="min-w-0 flex-1 font-mono text-xs font-medium leading-5 text-lx-primary [overflow-wrap:anywhere]">{{ rule.pattern }}</code>
+                <span :class="['shrink-0 rounded-md px-1.5 py-0.5 text-lx-fs-xs font-medium',
+                  rule.preset ? 'bg-lx-surface-sunken text-lx-muted' : 'border border-lx-border-strong bg-lx-surface text-lx-secondary']">{{ rule.preset ? copy.preset : copy.custom }}</span>
+              </div>
+              <div class="flex shrink-0 items-center gap-1.5">
+                <div class="w-24 shrink-0">
+                  <SettingsSelect
+                    :id="category === 'files' ? `security-rule-access-${index}` : `security-rule-action-${index}`"
+                    :data-testid="category === 'files' ? 'security-access' : 'security-action'"
+                    :label="category === 'files' ? `${rule.pattern} ${copy.access}` : rule.pattern"
+                    :model-value="(category === 'files' ? rule.read : rule.action) ?? ''"
+                    :options="current.supportedActions.map(action => ({ value: action, label: label(action) }))"
+                    @update:model-value="category === 'files' ? setAccess(rule, $event) : setAction(rule, $event)"
+                  >
+                    <template #trigger="{ selected }">
+                      <span class="truncate font-medium" :class="actionTextTone(selected?.value)">{{ selected?.label ?? '' }}</span>
+                    </template>
+                    <template #option="{ option, selected }">
+                      <span class="truncate" :class="actionTextTone(option.value)">{{ option.label }}</span>
+                      <svg v-if="selected" class="h-3.5 w-3.5 shrink-0 text-lx-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="m5 13 4 4L19 7" />
+                      </svg>
+                    </template>
+                  </SettingsSelect>
                 </div>
-              </template>
-              <div v-else class="w-28 shrink-0">
-                <SettingsSelect :id="`security-rule-action-${index}`" data-testid="security-action" :label="rule.pattern" :model-value="rule.action ?? ''"
-                  :options="current.supportedActions.map(action => ({ value: action, label: label(action) }))" @update:model-value="setAction(rule, $event)" />
+                <span class="mx-0.5 h-3.5 w-px bg-lx-border-faint" aria-hidden="true" />
+                <span class="flex shrink-0 items-center gap-0.5">
+                  <button type="button" :class="iconButton" :aria-label="copy.up" :disabled="index === 0" @click="move(index, -1)">
+                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.5 15.75l7.5-7.5 7.5 7.5" /></svg>
+                  </button>
+                  <button type="button" :class="iconButton" :aria-label="copy.down" :disabled="index === current.rules.length - 1" @click="move(index, 1)">
+                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
+                  </button>
+                  <button type="button" :class="[iconButton, 'hover:bg-lx-danger-soft hover:text-lx-danger']" :aria-label="copy.remove" @click="remove(index)">
+                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                  </button>
+                </span>
               </div>
             </div>
           </div>
         </fieldset>
 
-        <!-- 保存底栏：浮起的玻璃条，滚动时压住下方规则（sticky 不能被带 transform 的祖先包住） -->
-        <div v-if="category !== 'net'" class="sec-rise sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-lx-border/80 bg-lx-surface-hover px-3 py-2 shadow-lg backdrop-blur dark:border-lx-border-subtle dark:bg-lx-canvas/90" :style="{ '--sec-delay': '140ms' }">
-          <span role="status" class="flex items-center gap-1.5 text-lx-fs-sm text-lx-muted">
+        <!-- 保存底栏：浮起的清透表面，滚动时压住下方规则（sticky 不能被带 transform 的祖先包住） -->
+        <div v-if="category !== 'net'" class="sec-rise sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-lx-border bg-lx-surface/95 px-4 py-2.5 shadow-sm backdrop-blur-md dark:bg-lx-panel-surface/95" :style="{ '--sec-delay': '140ms' }">
+          <span role="status" class="text-lx-fs-sm" :class="dirty[category] ? 'font-medium text-lx-primary-soft' : 'text-lx-muted'">
             {{ dirty[category] ? copy.dirty : '' }}
           </span>
           <button type="button" :disabled="!dirty[category] || busy" :class="[primary, 'flex shrink-0 items-center gap-1.5']" @click="save" data-testid="security-save">
-            <span v-if="busy" class="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-lx-border-subtle border-t-lx-primary" aria-hidden="true" />
+            <span v-if="busy" class="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-lx-on-accent/30 border-t-lx-on-accent" aria-hidden="true" />
             {{ copy.save }}
           </button>
         </div>
@@ -392,40 +414,39 @@ void load();
   transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.sec-switch.is-on .sec-switch__knob { transform: translateX(16px); }
+.sec-switch.is-on .sec-switch__knob {
+  @apply bg-lx-on-accent;
+  transform: translateX(16px);
+}
 
-.dark .sec-switch { @apply bg-lx-surface-hover; }
-.dark .sec-switch:hover { @apply bg-lx-surface-hover; }
-.dark .sec-switch.is-on { @apply bg-lx-info; }
-.dark .sec-switch.is-on:hover { background-color: var(--lx-info-hover); }
+.dark .sec-switch { @apply bg-lx-surface-active; }
+.dark .sec-switch:hover { @apply bg-lx-surface-active; }
+.dark .sec-switch.is-on { @apply bg-lx-accent; }
+.dark .sec-switch.is-on:hover { @apply bg-lx-accent-hover; }
 
 /* ================= 自绘复选框 =================
-   原生勾选框的选中色是平台渲染的，和这套界面格格不入；改成自绘后勾号还能做一次缩放进入。 */
+   原生勾选框的选中色是平台渲染的，和这套界面格格不入；改成自绘后勾号还能做一次缩放进入。
+   勾号用 text-lx-on-accent（亮色白 / 暗色深灰），与 bg-lx-accent 形成清晰对比。 */
 .sec-check {
-  @apply relative grid h-3.5 w-3.5 shrink-0 cursor-pointer place-items-center;
+  @apply relative grid h-4 w-4 shrink-0 cursor-pointer place-items-center;
 }
 
 .sec-check__input {
-  @apply h-3.5 w-3.5 cursor-pointer appearance-none rounded-[5px] border border-lx-border-strong bg-lx-surface;
+  @apply h-4 w-4 cursor-pointer appearance-none rounded-[5px] border border-lx-border-strong bg-lx-surface;
   transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.sec-check__input:hover { @apply border-lx-border; }
+.sec-check__input:hover { @apply border-lx-muted; }
 .sec-check__input:checked { @apply border-lx-accent bg-lx-accent; }
-.sec-check__input:focus-visible { @apply outline-none ring-2 ring-lx-accent/30; }
+.sec-check__input:focus-visible { @apply outline-none ring-2 ring-lx-accent/25; }
 
 .sec-check__tick {
-  @apply pointer-events-none absolute h-2.5 w-2.5 text-lx-primary opacity-0;
+  @apply pointer-events-none absolute h-2.5 w-2.5 text-lx-on-accent opacity-0;
   transform: scale(0.6);
   transition: opacity 0.14s ease, transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sec-check__input:checked + .sec-check__tick { opacity: 1; transform: scale(1); }
-
-.dark .sec-check__input { @apply border-lx-border-subtle bg-lx-surface-hover; }
-.dark .sec-check__input:hover { @apply border-lx-border-subtle; }
-.dark .sec-check__input:checked { @apply border-lx-info bg-lx-info; }
-.dark .sec-check__input:focus-visible { @apply ring-lx-info/30; }
 
 @media (prefers-reduced-motion: reduce) {
   .sec-rise,
