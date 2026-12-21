@@ -298,8 +298,9 @@ const handleToggle = async (peer: AcpPeerView) => {
       toast(res.errMsg || '状态切换失败', 'danger');
       return;
     }
-    if (res.data) {
-      peers.value = peers.value.map(item => (item.id === peer.id ? res.data : item));
+    const updated = res.data;
+    if (updated) {
+      peers.value = peers.value.map(item => (item.id === peer.id ? updated : item));
     }
   } catch (e: unknown) {
     toast(resolveUserFacingMessage(e, '状态切换失败'), 'danger');
@@ -349,7 +350,7 @@ const handleProbeModelsInForm = async () => {
       formCurrentModel.value = updated.currentModel || null;
       if (updated.probeStatus === 'READY') {
         const count = formAvailableModels.value.length;
-        toast(count > 0 ? `已探测到 ${count} 个可选模型` : '握手成功，但该 Agent 未声明可选模型列表', count > 0 ? 'success' : 'warning');
+        toast(count > 0 ? `已探测到 ${count} 个可选模型` : '握手成功，但该 Agent 未声明可选模型列表', count > 0 ? 'success' : 'info');
       } else if (updated.lastError) {
         toast(`探测失败：${updated.lastError}`, 'danger');
       }
@@ -398,7 +399,7 @@ const copyInboundPrompt = async () => {
       copied.value = false;
     }, 1800);
   } catch {
-    toast('复制失败，请手动复制文本', 'warning');
+    toast('复制失败，请手动复制文本', 'danger');
   }
 };
 
