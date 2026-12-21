@@ -1,5 +1,6 @@
 package com.summit.dp.user_configs.application.command;
 
+import com.summit.dp.user_configs.domain.model.BrowserSettings;
 import lombok.Builder;
 
 /**
@@ -47,6 +48,7 @@ public record UserConfigCommand(
         Integer modelMaxRetryDelayMs,
         Boolean subAgentMode,
         Boolean browserUaSanitization,
+        BrowserSettings browserSettings,
         Boolean autoMemoryDistill,
         /** 项目 wiki 篇数上限；null 表示保持原值。 */
         Integer wikiMaxEntries,

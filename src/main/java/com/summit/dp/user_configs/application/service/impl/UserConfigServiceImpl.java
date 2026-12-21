@@ -223,6 +223,7 @@ public class UserConfigServiceImpl implements UserConfigService {
         // 委派开关只需要「改/不改」两态：显式传值即改，不传保持原值。
         if (command.subAgentMode() != null) model.changeSubAgentMode(command.subAgentMode());
         if (command.browserUaSanitization() != null) model.changeBrowserUaSanitization(command.browserUaSanitization());
+        if (command.browserSettings() != null) model.changeBrowserSettings(command.browserSettings());
         if (command.autoMemoryDistill() != null) model.changeBypassFeature(BypassFeature.MEMORY_DISTILL, command.autoMemoryDistill());
         if (command.pluginPrefsJsonPresent()) model.changePluginPrefsJson(command.pluginPrefsJson());
         // 重试参数不传即保持原值：越界由领域方法抛 ClientException，入口不重复一份区间判断。
@@ -354,6 +355,7 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .streamChat(model.resolveStreamChat())
                 .subAgentMode(model.resolveSubAgentMode())
                 .browserUaSanitization(model.resolveBrowserUaSanitization())
+                .browserSettings(model.resolveBrowserSettings())
                 .autoMemoryDistill(model.resolveBypassEnabled(BypassFeature.MEMORY_DISTILL))
                 .modelMaxRetries(model.resolveModelMaxRetries())
                 .modelMaxRetryDelayMs(model.resolveModelMaxRetryDelayMs())

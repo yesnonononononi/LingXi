@@ -94,3 +94,15 @@ MCP 是一种让外部工具服务接入 Agent 的协议。`LingXi` 在这里扮
 - 记录名决定模型看到的工具前缀（`lx-plugin-desktop-pet` → `mcp_lx-plugin-desktop-pet_*`，连字符保留），插件之间不会撞名；
   服务名同时是唯一键，不能与用户手配的服务重名，也不允许同一插件内工具重名。
 - 服务名上限 64 字符（插件 id 上限 63 再加前缀会超）：超长时截断并补稳定短哈希后缀，同一插件每次算出的名字一致。
+
+### 内置浏览器的设置同步与安全闸门
+
+“设置 → 浏览器与自动化”的取值只有一份真源：后端 `settings.json` 的 `browser` 节点，
+变更时由前端调 `browser_settings_sync` 推给 Tauri 宿主的内存态（`BrowserSettingsStore`），不另建本地配置文件。
+
+- 域名黑名单与 `allowLocalNetwork`：`browser_navigate` 的 goto 目标以及**自动化操控期间的所有 http/https 导航**
+  （含 30x 重定向、点击跳转、脚本跳转）都过 `validate_automation_url`，命中时导航被取消并返回 `DOMAIN_BLOCKED`；
+  主机名按 WHATWG URL 规则归一（末尾点、大小写、punycode、十进制 IP、IPv4 映射 IPv6 均不能绕过）。用户手动导航不受限。
+- `confirmSensitiveActions`：自动提交表单（在页面脚本前就拦住）、向密码框填值、`browser_evaluate` 返回
+  `CONFIRMATION_REQUIRED`；恢复路径是用户改设置或在页面里手动操作。
+- `actionTimeoutSec` 是导航加载等待、`browser_wait` 与 `browser_evaluate` 的默认动作超时（实测上限 120000ms）。

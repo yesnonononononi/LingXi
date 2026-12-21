@@ -189,3 +189,42 @@ test('无网页标签目标时不推送激活，但仍记录操控态并在终�
     env.restore();
   }
 });
+
+test('onFirstBrowserTool 单轮内仅在首次内置浏览器调用时触发一次，终态或新一轮开始后重置', () => {
+  const env = installFakeEnv();
+  try {
+    let openCount = 0;
+    const hud = createBrowserAgentHudBridge({
+      onFirstBrowserTool: () => {
+        openCount += 1;
+      },
+    });
+
+    hud.onEvent(makeEvent('EXECUTION_STARTED'));
+    // 非浏览器与外置 MCP 工具不触发
+    hud.onEvent(makeEvent('TOOL_CALL_PREPARE', {requestId: 'r0', toolName: 'search_files'}));
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r0b', toolName: 'playwright__browser_click'}));
+    assert.equal(openCount, 0);
+
+    // 首次内置浏览器工具触发 1 次，PREPARE + CALL 及后续多次调用均不重复触发
+    hud.onEvent(makeEvent('TOOL_CALL_PREPARE', {requestId: 'r1', toolName: 'lingxi-browser__browser_navigate'}));
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r1', toolName: 'lingxi-browser__browser_navigate'}));
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r2', toolName: 'browser_click'}));
+    assert.equal(openCount, 1);
+
+    // 用户中途收起面板后继续调用内置浏览器工具，不再强行弹开
+    hud.setTargetAvailable(false);
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r3', toolName: 'browser_scroll'}));
+    assert.equal(openCount, 1);
+
+    // 本轮结束进入新一轮，再次首次调用时恢复触发
+    hud.onEvent(makeEvent('EXECUTION_COMPLETED'));
+    hud.onEvent(makeEvent('EXECUTION_STARTED'));
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r4', toolName: 'browser_navigate'}));
+    assert.equal(openCount, 2);
+
+    hud.dispose();
+  } finally {
+    env.restore();
+  }
+});

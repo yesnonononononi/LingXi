@@ -17,6 +17,9 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, Webv
 use tokio::sync::Notify;
 use uuid::Uuid;
 
+use tauri_plugin_opener::OpenerExt;
+
+use crate::browser_settings::{BrowserSettings, BrowserSettingsStore};
 use crate::webview2_cdp::{self, CdpScreenshotOptions, ConsoleLogEntry, NetworkLogEntry};
 
 const SCRIPT_AGENT_HUD: &str = include_str!("../page-scripts/agent-hud.js");
@@ -343,10 +346,11 @@ struct SessionState {
 
 pub struct ProjectPageManager {
     inner: Arc<Mutex<SessionState>>,
+    browser_settings: Arc<BrowserSettingsStore>,
 }
 
 impl ProjectPageManager {
-    pub fn new() -> Self {
+    pub fn new(browser_settings: Arc<BrowserSettingsStore>) -> Self {
         Self {
             inner: Arc::new(Mutex::new(SessionState {
                 generation: 0,
@@ -366,7 +370,12 @@ impl ProjectPageManager {
                 bookmarks_html: String::new(),
                 bookmarks_rev: 0,
             })),
+            browser_settings,
         }
+    }
+
+    pub fn browser_settings(&self) -> BrowserSettings {
+        self.browser_settings.get()
     }
 
     pub fn handle_bookmarks_protocol(
@@ -927,7 +936,8 @@ impl ProjectPageManager {
         if app.get_window("main").is_none() {
             return Err("主窗口未就绪或已关闭".to_string());
         }
-        let should_send_open = {
+        let auto_open = self.browser_settings.get().auto_open_panel;
+        let should_send_open = if auto_open {
             let Ok(mut guard) = self.inner.lock() else {
                 return Err("页面预览状态锁异常".to_string());
             };
@@ -937,6 +947,8 @@ impl ProjectPageManager {
             } else {
                 false
             }
+        } else {
+            false
         };
         if should_send_open {
             let _ = app.emit_to("main", "project-page:ensure-open", json!({}));
@@ -1272,7 +1284,7 @@ impl ProjectPageManager {
         if !meta.is_loading && meta.load_state == "loaded" {
             return "loaded".to_string();
         }
-        let deadline = tokio::time::Instant::now() + Duration::from_millis(timeout_ms.clamp(100, 30000));
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(timeout_ms.clamp(100, 120_000));
         loop {
             let state = self
                 .inner
@@ -1448,6 +1460,10 @@ impl ProjectPageManager {
             return ProjectPageIpcResult::ok(json!({ "applied": applied }));
         }
 
+        if !self.browser_settings.get().show_agent_hud && req.active != Some(false) {
+            return ProjectPageIpcResult::ok(json!({ "applied": false }));
+        }
+
         let target = {
             let Ok(mut guard) = self.inner.lock() else {
                 return ProjectPageIpcResult::err("页面预览状态锁异常");
@@ -1527,6 +1543,66 @@ impl ProjectPageManager {
     pub async fn set_agent_hud_screenshot_hidden(&self, wv: &tauri::Webview, hidden: bool) {
         let expr = build_agent_hud_expr(&json!({ "screenshotHidden": hidden }));
         let _ = webview2_cdp::eval_js(wv, &expr, 300).await;
+    }
+
+    /// 将最新的浏览器运行时设置即时同步至所有已创建的内置标签页。
+    pub fn apply_browser_settings(&self, app: &AppHandle, settings: &BrowserSettings) {
+        let zoom = settings.zoom_factor();
+        let allow_devtools = settings.allow_devtools;
+        let hide_hud = !settings.show_agent_hud;
+        let (labels, hud_hide_labels) = {
+            let Ok(mut guard) = self.inner.lock() else {
+                return;
+            };
+            let mut all_labels = Vec::new();
+            let mut hide_labels = Vec::new();
+            for tab in guard.tabs.iter_mut() {
+                if tab.webview_created {
+                    all_labels.push(tab.label.clone());
+                    if hide_hud && tab.agent_hud.active {
+                        tab.agent_hud.active = false;
+                        tab.agent_hud.phase.clear();
+                        tab.agent_hud.label.clear();
+                        hide_labels.push(tab.label.clone());
+                    }
+                }
+            }
+            (all_labels, hide_labels)
+        };
+        for label in labels {
+            if let Some(wv) = app.get_webview(&label) {
+                let _ = wv.set_zoom(zoom);
+                apply_webview2_devtools_to_webview(&wv, allow_devtools);
+            }
+        }
+        for label in hud_hide_labels {
+            dispatch_agent_hud_async(app, label, json!({ "active": false }));
+        }
+    }
+
+    /// 通过 CDP 清理内置浏览器的 Cookie 与缓存（WebView2 共享同一 Profile，任一存活子视图即可）。
+    pub async fn clear_browser_data(&self, app: &AppHandle) -> Result<(), String> {
+        let label = {
+            let Ok(guard) = self.inner.lock() else {
+                return Err("页面预览状态锁异常".to_string());
+            };
+            guard
+                .tabs
+                .iter()
+                .filter(|t| t.webview_created)
+                .map(|t| t.label.clone())
+                .find(|label| app.get_webview(label).is_some())
+        };
+        let Some(wv) = label.and_then(|label| app.get_webview(&label)) else {
+            return Err("当前没有打开的内置网页标签，无法清理浏览数据".to_string());
+        };
+        webview2_cdp::call_cdp(&wv, "Network.clearBrowserCookies", json!({}), 3000)
+            .await
+            .map_err(|e| format!("清理浏览器 Cookie 失败：{e}"))?;
+        webview2_cdp::call_cdp(&wv, "Network.clearBrowserCache", json!({}), 3000)
+            .await
+            .map_err(|e| format!("清理浏览器缓存失败：{e}"))?;
+        Ok(())
     }
 
     // =========================================================================
@@ -1640,6 +1716,7 @@ impl ProjectPageManager {
             .ok_or_else(|| "网页标签已关闭，请重新打开".to_string())?;
 
         let inner_for_load = Arc::clone(&self.inner);
+        let settings_for_load = Arc::clone(&self.browser_settings);
         let tab_id_for_load = tab_id.to_string();
         let app_for_load = app.clone();
 
@@ -1648,6 +1725,7 @@ impl ProjectPageManager {
         let app_for_title = app.clone();
 
         let inner_for_new_win = Arc::clone(&self.inner);
+        let settings_for_new_win = Arc::clone(&self.browser_settings);
         let app_for_new_win = app.clone();
         let (theme_mode, dark_theme, ua_sanitization, cached_base) = self
             .inner
@@ -1658,14 +1736,45 @@ impl ProjectPageManager {
             })
             .unwrap_or_else(|_| ("system".to_string(), false, false, None));
         let target_ua = resolve_target_user_agent(cached_base.as_deref(), ua_sanitization);
+        let runtime_settings = self.browser_settings.get();
 
-        // 首跳请求之前就写入 User-Agent，确保首次导航及 navigator.userAgent 立即命中目标 UA。
-        let builder = WebviewBuilder::new(label, WebviewUrl::External(initial_url))
+        // 首跳请求之前就写入 User-Agent 与代理设置，确保首次导航及 navigator.userAgent 立即命中目标配置。
+        let mut builder = WebviewBuilder::new(label, WebviewUrl::External(initial_url))
             .user_agent(&target_ua)
-            .background_color(tab_bg_color(dark_theme))
-            .on_navigation(|url| {
+            .background_color(tab_bg_color(dark_theme));
+        if let Some(proxy) = runtime_settings.parsed_proxy_url() {
+            builder = builder.proxy_url(proxy);
+        }
+        let inner_for_nav = Arc::clone(&self.inner);
+        let settings_for_nav = Arc::clone(&self.browser_settings);
+        let tab_id_for_nav = tab_id.to_string();
+        let builder = builder
+            .on_navigation(move |url| {
                 let scheme = url.scheme();
-                matches!(scheme, "http" | "https" | "about")
+                if matches!(scheme, "about") {
+                    return true;
+                }
+                if !matches!(scheme, "http" | "https") {
+                    return false;
+                }
+                // 自动化操控期间的导航（含重定向、点击跳转、脚本跳转）受安全边界约束；用户手动导航不受限。
+                let agent_controlled = inner_for_nav
+                    .lock()
+                    .map(|g| {
+                        g.tabs
+                            .iter()
+                            .find(|t| t.id == tab_id_for_nav)
+                            .map(|t| t.agent_busy)
+                            .unwrap_or(false)
+                    })
+                    .unwrap_or(false);
+                if !agent_controlled {
+                    return true;
+                }
+                settings_for_nav
+                    .get()
+                    .validate_automation_url(url.as_str())
+                    .is_ok()
             })
             .on_page_load(move |_wv, payload| {
                 let url_str = payload.url().to_string();
@@ -1761,6 +1870,7 @@ impl ProjectPageManager {
                     }
                     let mgr = ProjectPageManager {
                         inner: Arc::clone(&inner_for_load),
+                        browser_settings: Arc::clone(&settings_for_load),
                     };
                     mgr.apply_layout(&app_for_load);
                 }
@@ -1790,16 +1900,21 @@ impl ProjectPageManager {
             .on_new_window(move |url, _features| {
                 let target = url.to_string();
                 if target.starts_with("http://") || target.starts_with("https://") {
-                    let mgr = ProjectPageManager {
-                        inner: Arc::clone(&inner_for_new_win),
-                    };
-                    let app_clone = app_for_new_win.clone();
-                    tauri::async_runtime::spawn(async move {
-                        if mgr.create_tab(&app_clone, Some(&target), false, false, "").is_ok() {
-                            mgr.apply_layout(&app_clone);
-                            mgr.publish(&app_clone);
-                        }
-                    });
+                    if settings_for_new_win.get().new_window_behavior == "external" {
+                        let _ = app_for_new_win.opener().open_url(&target, None::<&str>);
+                    } else {
+                        let mgr = ProjectPageManager {
+                            inner: Arc::clone(&inner_for_new_win),
+                            browser_settings: Arc::clone(&settings_for_new_win),
+                        };
+                        let app_clone = app_for_new_win.clone();
+                        tauri::async_runtime::spawn(async move {
+                            if mgr.create_tab(&app_clone, Some(&target), false, false, "").is_ok() {
+                                mgr.apply_layout(&app_clone);
+                                mgr.publish(&app_clone);
+                            }
+                        });
+                    }
                 }
                 NewWindowResponse::Deny
             });
@@ -1814,11 +1929,14 @@ impl ProjectPageManager {
 
         // 首次创建先保持隐藏，待首屏文档加载完成（或慢网超时兜底）再显露，避免 WebView2 初始白闪。
         let _ = wv.hide();
+        let _ = wv.set_zoom(runtime_settings.zoom_factor());
         apply_webview2_user_agent_to_webview(&wv, &target_ua);
+        apply_webview2_devtools_to_webview(&wv, runtime_settings.allow_devtools);
         apply_webview2_color_scheme_to_webview(&wv, &theme_mode);
         dispatch_emulated_color_scheme_async(app, label.to_string(), theme_mode);
         {
             let inner_timeout = Arc::clone(&self.inner);
+            let settings_timeout = Arc::clone(&self.browser_settings);
             let app_timeout = app.clone();
             let tid_timeout = tab_id.to_string();
             tauri::async_runtime::spawn(async move {
@@ -1840,6 +1958,7 @@ impl ProjectPageManager {
                 if needs_reveal {
                     let mgr = ProjectPageManager {
                         inner: inner_timeout,
+                        browser_settings: settings_timeout,
                     };
                     mgr.apply_layout(&app_timeout);
                 }
@@ -2422,6 +2541,21 @@ fn apply_webview2_user_agent_to_webview(webview: &tauri::Webview, target_ua: &st
 
 #[cfg(not(windows))]
 fn apply_webview2_user_agent_to_webview(_webview: &tauri::Webview, _target_ua: &str) {}
+
+#[cfg(windows)]
+fn apply_webview2_devtools_to_webview(webview: &tauri::Webview, enabled: bool) {
+    let _ = webview.with_webview(move |platform_wv| {
+        let outcome = unsafe { platform_wv.controller().CoreWebView2() }
+            .and_then(|core| unsafe { core.Settings() })
+            .and_then(|settings| unsafe { settings.SetAreDevToolsEnabled(enabled) });
+        if let Err(err) = outcome {
+            eprintln!("[project_page] 同步子视图 DevTools 开关失败：{err}");
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn apply_webview2_devtools_to_webview(_webview: &tauri::Webview, _enabled: bool) {}
 
 fn dispatch_emulated_color_scheme_async(app: &AppHandle, label: String, mode: String) {
     let Some(wv) = app.get_webview(&label) else {

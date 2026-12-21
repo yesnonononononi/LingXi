@@ -6,6 +6,7 @@ import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.shared.model.ContextWindowPreset;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.user_configs.domain.model.BrowserSettings;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
 import com.summit.dp.user_configs.infrastructure.persistence.po.UserConfigPO;
@@ -87,6 +88,7 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                 .streamChat(model.getStreamChat())
                 .subAgentMode(po.getTeam().getSubAgentMode())
                 .browserUaSanitization(po.getBrowser().getUaSanitization())
+                .browserSettings(toBrowserSettings(po.getBrowser()))
                 .autoMemoryDistill(po.getBypass().getMemoryDistill())
                 .modelMaxRetries(model.getRetry().getMaxRetries())
                 .modelMaxRetryDelayMs(model.getRetry().getMaxDelayMs())
@@ -169,9 +171,7 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                 .plugin(UserConfigPO.Plugin.builder()
                         .prefsJson(model.getPluginPrefsJson())
                         .build())
-                .browser(UserConfigPO.Browser.builder()
-                        .uaSanitization(model.getBrowserUaSanitization())
-                        .build())
+                .browser(toBrowserPO(model.getBrowserUaSanitization(), model.getBrowserSettings()))
                 .createTime(model.getCreateAt())
                 .updateTime(model.getUpdateAt())
                 .build();
@@ -180,5 +180,45 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
     @Override
     public Optional<UserConfig> findSingleton() {
         return findById(LocalInstance.SETTINGS_ROW_ID);
+    }
+
+    private static BrowserSettings toBrowserSettings(UserConfigPO.Browser browser) {
+        if (browser == null) {
+            return null;
+        }
+        return BrowserSettings.builder()
+                .autoOpenPanel(browser.getAutoOpenPanel())
+                .showAgentHud(browser.getShowAgentHud())
+                .actionTimeoutSec(browser.getActionTimeoutSec())
+                .allowLocalNetwork(browser.getAllowLocalNetwork())
+                .blockedDomains(browser.getBlockedDomains())
+                .confirmSensitiveActions(browser.getConfirmSensitiveActions())
+                .searchEngine(browser.getSearchEngine())
+                .customSearchUrl(browser.getCustomSearchUrl())
+                .newWindowBehavior(browser.getNewWindowBehavior())
+                .defaultZoom(browser.getDefaultZoom())
+                .allowDevtools(browser.getAllowDevtools())
+                .proxyUrl(browser.getProxyUrl())
+                .build();
+    }
+
+    private static UserConfigPO.Browser toBrowserPO(Boolean uaSanitization, BrowserSettings settings) {
+        UserConfigPO.Browser.BrowserBuilder builder = UserConfigPO.Browser.builder()
+                .uaSanitization(uaSanitization);
+        if (settings != null) {
+            builder.autoOpenPanel(settings.getAutoOpenPanel())
+                    .showAgentHud(settings.getShowAgentHud())
+                    .actionTimeoutSec(settings.getActionTimeoutSec())
+                    .allowLocalNetwork(settings.getAllowLocalNetwork())
+                    .blockedDomains(settings.getBlockedDomains())
+                    .confirmSensitiveActions(settings.getConfirmSensitiveActions())
+                    .searchEngine(settings.getSearchEngine())
+                    .customSearchUrl(settings.getCustomSearchUrl())
+                    .newWindowBehavior(settings.getNewWindowBehavior())
+                    .defaultZoom(settings.getDefaultZoom())
+                    .allowDevtools(settings.getAllowDevtools())
+                    .proxyUrl(settings.getProxyUrl());
+        }
+        return builder.build();
     }
 }

@@ -21,7 +21,7 @@ public final class ToolCallKeys {
     // content：多态卡片载荷
     // ------------------------------------------------------------------
 
-    /** 卡片形态判别键（PLAN / CHOICE / COMMAND）。 */
+    /** 卡片形态判别键（PLAN / CHOICE / COMMAND / FILE_WRITE / BROWSER）。 */
     public static final String KIND = "kind";
 
     /** PLAN 卡片：标题。 */
@@ -47,6 +47,11 @@ public final class ToolCallKeys {
 
     /** FILE_WRITE 卡片：待改动的目标路径（模型原始 arg，未做解析）。 */
     public static final String PATH = "path";
+
+    /** BROWSER 卡片：待批准的敏感动作名（填写网页内容 / 执行页面脚本），审批卡直接展示。 */
+    public static final String BROWSER_ACTION = "action";
+    /** BROWSER 卡片：动作目标摘要（目标元素描述或脚本正文），审批卡正文字段。 */
+    public static final String BROWSER_TARGET = "target";
 
     // ------------------------------------------------------------------
     // raw_input：输入载荷

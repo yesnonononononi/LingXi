@@ -3,6 +3,7 @@ import type {ModelCapability, ModelProtocol} from '../utils/modelCapabilities';
 import type {ResponsePosition} from '../utils/responseOrder';
 import type {TurnFileChangeVO, TurnViewVO} from './block';
 import type {ChatInputSchema} from './chatInputSchema';
+import type {BrowserSettings} from './browserSettings';
 
 /** 消息角色定义 */
 export type MessageRole = 'user' | 'assistant' | 'system';
@@ -525,7 +526,7 @@ export interface ToolCallVO {
   status?: 'pending' | 'in_progress' | 'completed' | string;
   /** 卡片标题 */
   title?: string;
-  /** 多态内容块：{kind:'PLAN'|'CHOICE'|'COMMAND'|'FILE_WRITE', ...} */
+  /** 多态内容块：{kind:'PLAN'|'CHOICE'|'COMMAND'|'FILE_WRITE'|'BROWSER', ...} */
   content?: any;
   /** 输入载荷：{args, answers?} */
   rawInput?: any;
@@ -552,18 +553,18 @@ export interface ToolCallVO {
  */
 export interface PromptCardData {
   /**
-   * 卡片形态：`PLAN` / `CHOICE` / `COMMAND` / `FILE_WRITE`（= `toolCall.content.kind`）。
+   * 卡片形态：`PLAN` / `CHOICE` / `COMMAND` / `FILE_WRITE` / `BROWSER`（= `toolCall.content.kind`）。
    * `UNAVAILABLE` 表示 `content.kind` 缺失/非法（后端 `fromName()` 识别不了返回 `null`），
    * 渲染为「状态不可用」，**绝不**回落成 `COMMAND`（否则语义未知的卡片会被渲染成带「批准并执行」按钮的命令审批卡）。
    */
-  kind: 'PLAN' | 'CHOICE' | 'COMMAND' | 'FILE_WRITE' | 'UNAVAILABLE';
+  kind: 'PLAN' | 'CHOICE' | 'COMMAND' | 'FILE_WRITE' | 'BROWSER' | 'UNAVAILABLE';
   /** 决策锚点：tool_call.id / 模型 call_id */
   toolCallId: string;
   /** 归属会话（= session.id）；提交决策时回传 */
   conversationId?: string;
   /** 卡片标题（PLAN 计划标题 / CHOICE 问题 / COMMAND 命令审批） */
   title: string;
-  /** 卡片正文：PLAN 为计划书 Markdown；CHOICE 为问题正文；COMMAND 为命令 */
+  /** 卡片正文：PLAN 为计划书 Markdown；CHOICE 为问题正文；COMMAND 为命令；BROWSER 为待批准的敏感动作名 */
   content: string;
   /** CHOICE：候选答案；空数组表示只需自由输入 */
   options?: string[];
@@ -575,6 +576,8 @@ export interface PromptCardData {
   intention?: string;
   /** FILE_WRITE：待改动的工作区外路径（content.path，模型原始 arg） */
   path?: string;
+  /** BROWSER：敏感动作的目标摘要（content.target，目标元素描述或脚本正文） */
+  target?: string;
   /** 生命周期：pending / in_progress / completed */
   status: 'preparing' | 'pending' | 'in_progress' | 'completed';
   version?: string;
@@ -970,6 +973,8 @@ export interface UserConfigVO {
   subAgentMode?: boolean;
   /** 内嵌浏览器是否开启 UA 清洗（默认 false：保留原生默认 UA）。 */
   browserUaSanitization?: boolean;
+  /** 浏览器与自动化扩展设置（后端 settings.json 的 browser 节点）。 */
+  browserSettings?: Partial<BrowserSettings> | null;
   /** 执行收口后是否旁路自动沉淀记忆（默认 false）。 */
   autoMemoryDistill?: boolean;
   /**

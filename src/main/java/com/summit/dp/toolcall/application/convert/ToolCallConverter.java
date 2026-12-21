@@ -327,6 +327,21 @@ public class ToolCallConverter {
         return node.toString();
     }
 
+    /**
+     * {@code content.kind=BROWSER}：{@code {kind,action,target,args}}。
+     *
+     * <p>{@code action}/{@code target} 供审批卡直接展示；{@code args} 是模型下发的原始参数，
+     * 恢复时按它重放同一次调用，两者任一不一致即说明审批已过期。</p>
+     */
+    public String browserContent(String action, String target, String args) {
+        ObjectNode node = objectMapper.createObjectNode();
+        node.put(ToolCallKeys.KIND, ToolCallKind.BROWSER.name());
+        node.put(ToolCallKeys.BROWSER_ACTION, action);
+        node.put(ToolCallKeys.BROWSER_TARGET, target);
+        node.put(ToolCallKeys.ARGS, args);
+        return node.toString();
+    }
+
     /** {@code raw_output}（文件改动审批结论）：{@code {outcome,output?,reason?}}。 */
     public String mutationOutcome(ToolCallOutcome outcome, String output, String reason) {
         ObjectNode node = objectMapper.createObjectNode();

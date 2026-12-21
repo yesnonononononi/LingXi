@@ -468,12 +468,19 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * {@code ContextFactFeed} 里，这里只把宿主的定时器登记交给它，保证卸载后不再回调。</p>
    */
   const contextFacts = useContextFacts({scheduleTimeout});
-  const browserAgentHud = createBrowserAgentHudBridge();
+  const hudTargetPreview = templateRefs?.pagePreview;
+  const browserAgentHud = createBrowserAgentHudBridge({
+    onFirstBrowserTool: () => {
+      if (!userConfig.browserSettings.autoOpenPanel) return;
+      if (hudTargetPreview && !hudTargetPreview.open.value) {
+        hudTargetPreview.openAddress();
+      }
+    },
+  });
   /**
    * HUD 只服务于展开着的网页标签：预览面板收起或没有页面标签时整条链路静默，
    * 否则每个思考增量都会换回一次 `applied:false` 的空转 IPC。
    */
-  const hudTargetPreview = templateRefs?.pagePreview;
   if (hudTargetPreview) {
     watch(
       () => hudTargetPreview.open.value && hudTargetPreview.tabs.value.length > 0,

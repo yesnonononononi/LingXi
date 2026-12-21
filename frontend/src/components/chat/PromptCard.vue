@@ -90,4 +90,14 @@ const resolvedApprovalCard = computed(() => slotOverrides?.approvalCard ?? Appro
     :is-dark="isDark"
     :docked="docked"
   />
+
+  <!-- 浏览器敏感操作审批同形：正文换成待批准的动作与目标，按钮语义不变 -->
+  <component
+    :is="resolvedApprovalCard"
+    v-else-if="kind === 'BROWSER'"
+    :prompt-card="promptCard"
+    :session-id="sessionId"
+    :is-dark="isDark"
+    :docked="docked"
+  />
 </template>

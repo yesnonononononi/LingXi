@@ -2,6 +2,8 @@
 import {computed, getCurrentInstance, onBeforeUnmount, reactive, ref, watch} from 'vue';
 import {t, useI18n} from '../i18n';
 import type {ElectronProjectPageAPI} from '../utils/platform';
+import {useUserConfigStore} from '../stores/userConfigStore';
+import {buildSearchEngineUrl, type BrowserSearchEngine} from '../types/browserSettings';
 import type {
     ProjectPageBookmarkItem,
     ProjectPageBookmarksActionEvent,
@@ -30,6 +32,37 @@ const FAILURE_HINT_KEYS: Record<number, string> = {
   [-118]: 'projectPagePreview.failureConnectionTimeout', [-101]: 'projectPagePreview.failureConnectionReset',
   [-105]: 'projectPagePreview.failureNameNotResolved', [-202]: 'projectPagePreview.failureCertificate', [-200]: 'projectPagePreview.failureCertificate',
 };
+
+const SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//;
+const LOCAL_HOST_RE = /^(localhost|127\.\d+\.\d+\.\d+|\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-fA-F:]+\])(?::\d+)?(?:[/?#].*)?$/i;
+const DOMAIN_LIKE_RE = /^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?::\d+)?(?:[/?#].*)?$/;
+
+export function resolveProjectPageInput(
+  input: string,
+  searchConfig?: {searchEngine: BrowserSearchEngine; customSearchUrl?: string},
+): ProjectPageUrlResult {
+  const raw = typeof input === 'string' ? input.trim() : '';
+  if (!raw) {
+    return {ok: false, reason: 'empty'};
+  }
+  if (SCHEME_RE.test(raw)) {
+    return validateProjectPageUrl(raw);
+  }
+  if (!/\s/.test(raw)) {
+    if (LOCAL_HOST_RE.test(raw)) {
+      return validateProjectPageUrl(`${['http', '://'].join('')}${raw}`);
+    }
+    if (DOMAIN_LIKE_RE.test(raw)) {
+      return validateProjectPageUrl(`${['https', '://'].join('')}${raw}`);
+    }
+  }
+  const searchUrl = buildSearchEngineUrl(
+    raw,
+    searchConfig?.searchEngine ?? 'bing',
+    searchConfig?.customSearchUrl,
+  );
+  return validateProjectPageUrl(searchUrl);
+}
 
 export function validateProjectPageUrl(input: string): ProjectPageUrlResult {
   const raw = typeof input === 'string' ? input.trim() : '';
@@ -101,7 +134,8 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
   };
   watch(locale, syncMenuLabels, {immediate: true});
   // 主进程只在「浏览器这一代还没露过面」时才推这条：用户收起面板后 agent 在后台跑，
-  // 这里不会被叫醒。别在这里补「总是展开」之类的逻辑，那是视觉打扰。
+  // 这里不会被叫醒。别在这里补「总是展开」之类的逻辑，那是视觉打扰；
+  // 单轮首次调用内置浏览器工具的自动展开由 browserAgentHud 的 onFirstBrowserTool 单独负责。
   unsubscribeEnsureOpen = getBridge()?.onEnsureOpen?.(() => {
     if (!open.value) open.value = true;
   });
@@ -187,7 +221,14 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
     open.value = true;
     if (address === undefined) return;
     addressError.value = '';
-    const result = validateProjectPageUrl(address);
+    let searchConfig: {searchEngine: BrowserSearchEngine; customSearchUrl?: string} | undefined;
+    try {
+      const userConfig = useUserConfigStore();
+      searchConfig = userConfig.browserSettings;
+    } catch {
+      // 非 Pinia 上下文（如单测）下回落默认引擎
+    }
+    const result = resolveProjectPageInput(address, searchConfig);
     if (!result.ok) { addressError.value = t(REJECT_KEYS[result.reason]); return; }
     const reuseTab = options?.reuseTab !== false;
     // 草稿只属于「就地导航的那个标签」：书签可能落到别的标签，写进当前标签会让地址栏

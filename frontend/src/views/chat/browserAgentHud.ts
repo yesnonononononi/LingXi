@@ -8,7 +8,6 @@
  * 指针坐标由 Rust {@code browser_mcp} 精确驱动；执行结束或切离浏览器工具时立即释放操控态与指针。</p>
  */
 import type {AgentEvent} from '../../types/Event';
-import type {ProjectPageAgentHudRequest} from '../../types/projectPagePreview';
 
 type BrowserHudState = 'idle' | 'browser_busy' | 'browser_thinking' | 'browser_paused';
 
@@ -53,6 +52,11 @@ function formatBrowserToolLabel(rawName: string | undefined): string {
   return shortName ? BROWSER_TOOL_LABELS[shortName] : '操作页面';
 }
 
+export interface BrowserAgentHudOptions {
+  /** 单轮执行首次调用内置 lingxi-browser 工具时触发（用于按设置自动展开右侧预览面板，同轮内不重复弹开）。 */
+  onFirstBrowserTool?: () => void;
+}
+
 export interface BrowserAgentHudBridge {
   onEvent: (event: AgentEvent) => void;
   /**
@@ -64,11 +68,12 @@ export interface BrowserAgentHudBridge {
   dispose: () => void;
 }
 
-export function createBrowserAgentHudBridge(): BrowserAgentHudBridge {
+export function createBrowserAgentHudBridge(options?: BrowserAgentHudOptions): BrowserAgentHudBridge {
   let state: BrowserHudState = 'idle';
   let lastPhase = '';
   let lastLabel = '';
   let targetAvailable = false;
+  let autoOpenedInRun = false;
 
   const getUpdater = () =>
     typeof window === 'undefined' ? undefined : window.electronAPI?.projectPage?.updateAgentHud;
@@ -111,6 +116,10 @@ export function createBrowserAgentHudBridge(): BrowserAgentHudBridge {
       case 'TOOL_CALL_PREPARE':
       case 'TOOL_CALL': {
         if (isBuiltInBrowserTool(event.toolName)) {
+          if (!autoOpenedInRun) {
+            autoOpenedInRun = true;
+            options?.onFirstBrowserTool?.();
+          }
           pushActive('browser_busy', 'busy', formatBrowserToolLabel(event.toolName));
         } else {
           // Agent 切去调用非浏览器工具，立即退出浏览器操控态。
@@ -141,6 +150,7 @@ export function createBrowserAgentHudBridge(): BrowserAgentHudBridge {
       case 'EXECUTION_COMPLETED':
       case 'EXECUTION_FAILED':
       case 'EXECUTION_CANCELLED':
+        autoOpenedInRun = false;
         releaseControl();
         break;
 
@@ -150,6 +160,7 @@ export function createBrowserAgentHudBridge(): BrowserAgentHudBridge {
   };
 
   const dispose = () => {
+    autoOpenedInRun = false;
     releaseControl();
   };
 
