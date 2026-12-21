@@ -67,6 +67,20 @@ function resolveShell(kind) {
   return wanted;
 }
 
+function resolveSpawnCwd(requestedCwd) {
+  if (typeof requestedCwd === 'string') {
+    const trimmed = requestedCwd.trim();
+    if (trimmed) {
+      try {
+        if (fs.statSync(trimmed).isDirectory()) return trimmed;
+      } catch {
+        // 工作区目录已被删除、尚未创建，或是容器内路径时回落默认目录，不能让终端起不来
+      }
+    }
+  }
+  return process.env.USERPROFILE || process.env.HOME || process.cwd();
+}
+
 function startSession(params) {
   const shell = resolveShell(typeof params.shell === 'string' ? params.shell : '');
   const pty = loadPty();
@@ -75,7 +89,7 @@ function startSession(params) {
     name: 'xterm-256color',
     cols: Number(params.cols) > 0 ? Number(params.cols) : 80,
     rows: Number(params.rows) > 0 ? Number(params.rows) : 24,
-    cwd: params.cwd || process.env.USERPROFILE || process.cwd(),
+    cwd: resolveSpawnCwd(params.cwd),
     env: buildSpawnEnv(process.env),
     useConpty: true,
   });
