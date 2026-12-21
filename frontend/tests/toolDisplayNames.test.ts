@@ -147,7 +147,7 @@ test('MCP 动态工具渲染成「服务名 原生名」（去 mcp_ 前缀），
   // 旧格式（mcp_<原生名>，前缀后无服务名段）退化为原生名，不显示「工具」
   assert.equal(resolveToolRenderName('mcp_resolve-library-id'), 'resolve-library-id');
   assert.equal(resolveMcpToolParts('mcp_resolve-library-id'), null);
-  // 未登记的非 MCP 工具仍走「工具」兜底
-  assert.equal(resolveToolFullName('future_tool'), '工具');
-  assert.equal(resolveToolRenderName('constructor'), '工具');
+  // 未登记的非 MCP 工具兜底返回原名字符串
+  assert.equal(resolveToolFullName('future_tool'), 'future_tool');
+  assert.equal(resolveToolRenderName('constructor'), 'constructor');
 });

@@ -74,10 +74,6 @@ export const TOOL_DISPLAY_NAMES: ReadonlyMap<AgentToolName, ToolDisplayName> = n
   [AgentToolName.DeleteScheduledTask, defineToolName('删除定时任务', 'Delete scheduled task', 'tool.category.scheduleDelete')],
 ]);
 
-const unknownToolName: ToolDisplayName = {
-  get fullName() { return t('tool.category.default'); },
-  get renderName() { return t('tool.category.default'); },
-};
 const emptyToolName: ToolDisplayName = { fullName: '', renderName: '' };
 
 /** MCP 工具名前缀（框架转换器拼接，业务侧服务名接在其后） */
@@ -127,7 +123,7 @@ export function resolveToolDisplayName(toolName?: string | null): ToolDisplayNam
   if (!toolName) return emptyToolName;
   const known = TOOL_DISPLAY_NAMES.get(toolName as AgentToolName);
   if (known) return known;
-  return resolveMcpToolDisplayName(toolName) ?? unknownToolName;
+  return resolveMcpToolDisplayName(toolName) ?? { fullName: toolName, renderName: toolName };
 }
 
 export function resolveToolFullName(toolName?: string | null): string {

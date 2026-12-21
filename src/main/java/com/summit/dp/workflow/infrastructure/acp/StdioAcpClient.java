@@ -65,6 +65,7 @@ public class StdioAcpClient implements AcpClient {
         final SessionUpdateListener listener;
         final StringBuilder textBuffer = new StringBuilder();
         final StringBuilder thoughtBuffer = new StringBuilder();
+        final AcpToolCallTracker toolCallTracker = new AcpToolCallTracker();
         final AtomicInteger interactionCount = new AtomicInteger(0);
 
         TurnContext(ExternalPermissionBroker.PermissionContext permissionContext, SessionUpdateListener listener) {
@@ -298,14 +299,13 @@ public class StdioAcpClient implements AcpClient {
                     command.listener());
             session.activeTurn.set(turn);
             session.lastUsedAt = Instant.now();
+            String stopReason = null;
             try {
                 AcpSchema.PromptResponse response = session.client.prompt(
                         AcpSchema.PromptRequest.text(session.remoteSessionId, command.promptText()));
-                String stopReason = response != null && response.stopReason() != null
-                        ? response.stopReason().value()
-                        : AcpSchema.StopReason.END_TURN.value();
+                stopReason = response.stopReason() != null ? response.stopReason().value() : null;
                 session.lastUsedAt = Instant.now();
-                String thought = turn.thoughtBuffer.length() > 0 ? turn.thoughtBuffer.toString() : null;
+                String thought = !turn.thoughtBuffer.isEmpty() ? turn.thoughtBuffer.toString() : null;
                 return new PromptOutcome(
                         session.remoteSessionId,
                         stopReason,
@@ -314,6 +314,9 @@ public class StdioAcpClient implements AcpClient {
                         null,
                         turn.interactionCount.get());
             } finally {
+                ToolCallPhase fallbackPhase = "cancelled".equalsIgnoreCase(stopReason)
+                        ? ToolCallPhase.CANCELLED : ToolCallPhase.FAILED;
+                dispatchToolSignals(turn.listener, turn.toolCallTracker.settleOutstanding(fallbackPhase));
                 session.activeTurn.set(null);
             }
         } finally {
@@ -322,24 +325,40 @@ public class StdioAcpClient implements AcpClient {
     }
 
     private void handleSessionUpdate(TurnContext turn, AcpSchema.SessionNotification notification) {
-        if (turn == null || notification == null || notification.update() == null) {
+        if (turn == null || notification == null) {
             return;
         }
         AcpSchema.SessionUpdate update = notification.update();
-        if (update instanceof AcpSchema.AgentMessageChunk chunk
-                && chunk.content() instanceof AcpSchema.TextContent text
-                && text.text() != null) {
+        if (update instanceof AcpSchema.AgentMessageChunk chunk && chunk.content() instanceof AcpSchema.TextContent text) {
+            String content = text.text();
+            if (content == null || content.isEmpty()) {
+                return;
+            }
             synchronized (turn.textBuffer) {
-                turn.textBuffer.append(text.text());
+                turn.textBuffer.append(content);
+                notifyListenerQuietly(() -> turn.listener.onTextChunk(content));
             }
-            notifyListenerQuietly(() -> turn.listener.onTextChunk(text.text()));
-        } else if (update instanceof AcpSchema.AgentThoughtChunk chunk
-                && chunk.content() instanceof AcpSchema.TextContent text
-                && text.text() != null) {
+        } else if (update instanceof AcpSchema.AgentThoughtChunk chunk && chunk.content() instanceof AcpSchema.TextContent text) {
+            String content = text.text();
+            if (content == null || content.isEmpty()) {
+                return;
+            }
             synchronized (turn.thoughtBuffer) {
-                turn.thoughtBuffer.append(text.text());
+                turn.thoughtBuffer.append(content);
+                notifyListenerQuietly(() -> turn.listener.onThoughtChunk(content));
             }
-            notifyListenerQuietly(() -> turn.listener.onThoughtChunk(text.text()));
+        } else if (update instanceof AcpSchema.ToolCall || update instanceof AcpSchema.ToolCallUpdateNotification) {
+            dispatchToolSignals(turn.listener, turn.toolCallTracker.accept(update));
+        }
+    }
+
+    private static void dispatchToolSignals(SessionUpdateListener listener, List<AcpToolCallTracker.Signal> signals) {
+        for (AcpToolCallTracker.Signal signal : signals) {
+            if (signal.phase() == ToolCallPhase.STARTED) {
+                notifyListenerQuietly(() -> listener.onToolCall(signal.update()));
+            } else {
+                notifyListenerQuietly(() -> listener.onToolCallCompleted(signal.update()));
+            }
         }
     }
 

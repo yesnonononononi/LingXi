@@ -420,3 +420,175 @@ class StdioAcpClientTest {
         }
     }
 }
+
+    @Test
+    void promptForwardsPairedToolCallLifecycleAndDeduplicatesTerminalUpdates() {
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+        StdioAcpClient client = new StdioAcpClient(null, peer -> {
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> new AcpSchema.NewSessionResponse("remote-sess-tool", null, null))
+                    .promptHandler((req, ctx) -> {
+                        ctx.sendSessionUpdate(new AcpSchema.ToolCall(
+                                null, "tc-1", "Read file", "read_file", AcpSchema.ToolKind.READ,
+                                AcpSchema.ToolCallStatus.IN_PROGRESS, null, null,
+                                Map.of("path", "README.md"), null, null));
+                        ctx.sendSessionUpdate(new AcpSchema.ToolCallUpdateNotification(
+                                null, "tc-1", null, null, null,
+                                AcpSchema.ToolCallStatus.COMPLETED, null, null, null, "hello", null));
+                        ctx.sendSessionUpdate(new AcpSchema.ToolCallUpdateNotification(
+                                null, "tc-1", "Duplicate", null, null,
+                                AcpSchema.ToolCallStatus.FAILED, null, null, null, "ignored", null));
+                        return AcpSchema.PromptResponse.endTurn();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        }, Duration.ofSeconds(10));
+
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("tool-peer")
+                    .name("Tool Peer")
+                    .command("dummy")
+                    .permissionPolicy(AcpPeer.PermissionPolicy.AUTO_APPROVE)
+                    .build();
+            List<AcpClient.ToolCallUpdate> started = new CopyOnWriteArrayList<>();
+            List<AcpClient.ToolCallUpdate> completed = new CopyOnWriteArrayList<>();
+            AcpClient.PromptOutcome outcome = client.prompt(new AcpClient.PromptCommand(
+                    7101L, 8101L, 9101L, peer, "/repo", "read readme",
+                    new AcpClient.SessionUpdateListener() {
+                        @Override
+                        public void onToolCall(AcpClient.ToolCallUpdate update) {
+                            started.add(update);
+                        }
+
+                        @Override
+                        public void onToolCallCompleted(AcpClient.ToolCallUpdate update) {
+                            completed.add(update);
+                        }
+                    }));
+
+            assertTrue(outcome.isSuccess());
+            assertEquals(1, started.size());
+            assertEquals(1, completed.size(), "重复终态更新不得重复回调");
+            assertEquals("tc-1", started.getFirst().toolCallId());
+            assertEquals("read_file", started.getFirst().name());
+            assertEquals("Read file", started.getFirst().title());
+            assertEquals("read", started.getFirst().kind());
+            assertEquals("{\"path\":\"README.md\"}", started.getFirst().rawInputJson());
+            assertEquals(AcpClient.ToolCallPhase.STARTED, started.getFirst().phase());
+
+            assertEquals("tc-1", completed.getFirst().toolCallId());
+            assertEquals("read_file", completed.getFirst().name());
+            assertEquals("{\"path\":\"README.md\"}", completed.getFirst().rawInputJson());
+            assertEquals("hello", completed.getFirst().rawOutputText());
+            assertEquals(AcpClient.ToolCallPhase.COMPLETED, completed.getFirst().phase());
+        } finally {
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+
+    @Test
+    void promptSettlesUnfinishedToolCallAsFailedOnNormalReturn() {
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+        StdioAcpClient client = new StdioAcpClient(null, peer -> {
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> new AcpSchema.NewSessionResponse("remote-sess-unclosed", null, null))
+                    .promptHandler((req, ctx) -> {
+                        ctx.sendSessionUpdate(new AcpSchema.ToolCall(
+                                null, "tc-open", "Run", "execute_command", AcpSchema.ToolKind.EXECUTE,
+                                AcpSchema.ToolCallStatus.IN_PROGRESS, null, null, null, null, null));
+                        return AcpSchema.PromptResponse.endTurn();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        }, Duration.ofSeconds(10));
+
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("unclosed-peer")
+                    .name("Unclosed Peer")
+                    .command("dummy")
+                    .permissionPolicy(AcpPeer.PermissionPolicy.AUTO_APPROVE)
+                    .build();
+            List<AcpClient.ToolCallUpdate> started = new CopyOnWriteArrayList<>();
+            List<AcpClient.ToolCallUpdate> completed = new CopyOnWriteArrayList<>();
+            AcpClient.PromptOutcome outcome = client.prompt(new AcpClient.PromptCommand(
+                    7201L, 8201L, 9201L, peer, "/repo", "run",
+                    new AcpClient.SessionUpdateListener() {
+                        @Override
+                        public void onToolCall(AcpClient.ToolCallUpdate update) {
+                            started.add(update);
+                        }
+
+                        @Override
+                        public void onToolCallCompleted(AcpClient.ToolCallUpdate update) {
+                            completed.add(update);
+                        }
+                    }));
+
+            assertTrue(outcome.isSuccess());
+            assertEquals(1, started.size());
+            assertEquals(1, completed.size(), "轮次返回但工具未收口时必须在 finally 补发一条 FAILED");
+            assertEquals("tc-open", completed.getFirst().toolCallId());
+            assertEquals(AcpClient.ToolCallPhase.FAILED, completed.getFirst().phase());
+        } finally {
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+
+    @Test
+    void promptSettlesUnfinishedToolCallAsCancelledWhenStopReasonIsCancelled() {
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+        StdioAcpClient client = new StdioAcpClient(null, peer -> {
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> new AcpSchema.NewSessionResponse("remote-sess-cancel", null, null))
+                    .promptHandler((req, ctx) -> {
+                        ctx.sendSessionUpdate(new AcpSchema.ToolCall(
+                                null, "tc-cancel", "Run", "execute_command", AcpSchema.ToolKind.EXECUTE,
+                                AcpSchema.ToolCallStatus.IN_PROGRESS, null, null, null, null, null));
+                        return AcpSchema.PromptResponse.cancelled();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        }, Duration.ofSeconds(10));
+
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("cancel-peer")
+                    .name("Cancel Peer")
+                    .command("dummy")
+                    .permissionPolicy(AcpPeer.PermissionPolicy.AUTO_APPROVE)
+                    .build();
+            List<AcpClient.ToolCallUpdate> completed = new CopyOnWriteArrayList<>();
+            AcpClient.PromptOutcome outcome = client.prompt(new AcpClient.PromptCommand(
+                    7301L, 8301L, 9301L, peer, "/repo", "run",
+                    new AcpClient.SessionUpdateListener() {
+                        @Override
+                        public void onToolCallCompleted(AcpClient.ToolCallUpdate update) {
+                            completed.add(update);
+                        }
+                    }));
+
+            assertTrue(outcome.isCancelled());
+            assertEquals(1, completed.size());
+            assertEquals("tc-cancel", completed.getFirst().toolCallId());
+            assertEquals(AcpClient.ToolCallPhase.CANCELLED, completed.getFirst().phase());
+        } finally {
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }

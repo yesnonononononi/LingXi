@@ -1,0 +1,348 @@
+package com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation;
+
+import com.summit.core.conversation.api.ToolCallRequest;
+import com.summit.core.conversation.event.AgentPartialTextEvent;
+import com.summit.core.conversation.event.AgentPartialThinkingEvent;
+import com.summit.core.conversation.event.RuntimeEventPublisher;
+import com.summit.core.conversation.event.ToolCallEndEvent;
+import com.summit.core.conversation.event.ToolCallStartEvent;
+import com.summit.core.conversation.message.AiMessageEntity;
+import com.summit.core.conversation.message.ToolMessageEntity;
+import com.summit.core.runtime.RuntimeListener;
+import com.summit.core.tool.ToolCallStatus;
+import com.summit.dp.acp.domain.AcpPeer;
+import com.summit.dp.execution.ExecutionEventMetadata;
+import com.summit.dp.execution.domain.repository.ExecutionRepository;
+import com.summit.dp.session.application.service.ConversationTranscriptService;
+import com.summit.dp.turn.application.service.ChatTurnService;
+import com.summit.dp.workflow.application.acp.AcpClient;
+import com.summit.dp.workflow.application.chat.SubSessionTurnRecorder;
+import com.summit.dp.workflow.application.lifecycle.ExecutionLaunchGateway;
+import com.summit.dp.workflow.application.lifecycle.ExecutionLaunchSpec;
+import com.summit.dp.workflow.application.projection.TurnViewBroadcaster;
+import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
+import com.summit.dp.workflow.infrastructure.lifecycle.SubExecutionLifecycle;
+import com.summit.dp.workflow.infrastructure.listener.agent.AgentEventListener;
+import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionResolver;
+import com.summit.dp.workflow.infrastructure.tools.sub_agent.session.SubSessionTarget;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class ExternalAsyncDelegationSubmitterTest {
+
+    @Test
+    void streamChunksAdvanceOffsetsByUtf16LengthAndMatchPersistedRound() {
+        AcpClient acpClient = mock(AcpClient.class);
+        SessionExecutionRegistry sessionExecutionRegistry = mock(SessionExecutionRegistry.class);
+        SubSessionResolver subSessionResolver = mock(SubSessionResolver.class);
+        SubSessionTurnRecorder subSessionTurnRecorder = mock(SubSessionTurnRecorder.class);
+        ExecutionRepository executionRepository = mock(ExecutionRepository.class);
+        ChatTurnService chatTurnService = mock(ChatTurnService.class);
+        ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
+        TurnViewBroadcaster turnViewBroadcaster = mock(TurnViewBroadcaster.class);
+        AgentEventListener agentEventListener = mock(AgentEventListener.class);
+        SubExecutionLifecycle subExecutionLifecycle = mock(SubExecutionLifecycle.class);
+        ExecutionLaunchGateway executionLaunchGateway = mock(ExecutionLaunchGateway.class);
+
+        when(subSessionTurnRecorder.recordExternal(anyLong(), anyLong(), any(), anyString(), any(), anyString()))
+                .thenReturn(3001L);
+        when(sessionExecutionRegistry.tryStartChild("2001")).thenReturn(true);
+
+        List<AgentPartialThinkingEvent> thinkingEvents = new ArrayList<>();
+        List<AgentPartialTextEvent> textEvents = new ArrayList<>();
+        doAnswer(inv -> {
+            thinkingEvents.add(inv.getArgument(0));
+            return null;
+        }).when(agentEventListener).onPartialThinking(any());
+        doAnswer(inv -> {
+            textEvents.add(inv.getArgument(0));
+            return null;
+        }).when(agentEventListener).onPartialText(any());
+
+        when(acpClient.prompt(any())).thenAnswer(inv -> {
+            AcpClient.PromptCommand cmd = inv.getArgument(0);
+            AcpClient.SessionUpdateListener listener = cmd.listener();
+            listener.onThoughtChunk("I'm starting ");
+            listener.onThoughtChunk("");
+            listener.onThoughtChunk(null);
+            listener.onThoughtChunk("检查代码");
+            listener.onThoughtChunk("😀done");
+
+            listener.onTextChunk("Note ");
+            listener.onTextChunk("");
+            listener.onTextChunk("and summary");
+            listener.onTextChunk("!");
+            return new AcpClient.PromptOutcome(
+                    "remote-1",
+                    "end_turn",
+                    "Note and summary!",
+                    "I'm starting 检查代码😀done",
+                    null,
+                    0);
+        });
+
+        doAnswer(inv -> {
+            ExecutionLaunchSpec spec = inv.getArgument(0);
+            spec.body().run();
+            return null;
+        }).when(executionLaunchGateway).submit(any());
+
+        ExternalAsyncDelegationSubmitter submitter = new ExternalAsyncDelegationSubmitter(
+                acpClient,
+                sessionExecutionRegistry,
+                subSessionResolver,
+                subSessionTurnRecorder,
+                executionRepository,
+                chatTurnService,
+                transcriptService,
+                turnViewBroadcaster,
+                agentEventListener,
+                subExecutionLifecycle,
+                executionLaunchGateway,
+                new RuntimeEventPublisher(List.of()));
+
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("antigravity")
+                    .name("Google Antigravity")
+                    .command("agy")
+                    .args(List.of("acp"))
+                    .build();
+            submitter.submit(new ExternalAsyncDelegationSubmitter.ExternalAsyncDelegationTask(
+                    100L, 1001L, "/repo", 500L, 600L, 1L, 2001L,
+                    SubSessionTarget.fresh("1001"), peer, "review diff", null, "/repo"));
+
+            assertEquals(3, thinkingEvents.size());
+            assertEquals(0, thinkingEvents.get(0).offset());
+            assertEquals("I'm starting ".length(), thinkingEvents.get(1).offset());
+            assertEquals("I'm starting 检查代码".length(), thinkingEvents.get(2).offset());
+
+            assertEquals(3, textEvents.size());
+            assertEquals(0, textEvents.get(0).offset());
+            assertEquals("Note ".length(), textEvents.get(1).offset());
+            assertEquals("Note and summary".length(), textEvents.get(2).offset());
+
+            ArgumentCaptor<AiMessageEntity> messageCaptor = ArgumentCaptor.forClass(AiMessageEntity.class);
+            verify(transcriptService).appendRound(
+                    eq(1001L), eq(100L), eq(3001L), messageCaptor.capture(), eq(List.of()),
+                    eq(textEvents.get(0).responseId()));
+            assertEquals("I'm starting 检查代码😀done", messageCaptor.getValue().getThinking());
+            assertEquals("Note and summary!", messageCaptor.getValue().text());
+        } finally {
+            submitter.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void persistsToolOnlyRoundWithMatchingEventIdentityAndMetadata() {
+        AcpClient acpClient = mock(AcpClient.class);
+        SessionExecutionRegistry sessionExecutionRegistry = mock(SessionExecutionRegistry.class);
+        SubSessionResolver subSessionResolver = mock(SubSessionResolver.class);
+        SubSessionTurnRecorder subSessionTurnRecorder = mock(SubSessionTurnRecorder.class);
+        ExecutionRepository executionRepository = mock(ExecutionRepository.class);
+        ChatTurnService chatTurnService = mock(ChatTurnService.class);
+        ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
+        TurnViewBroadcaster turnViewBroadcaster = mock(TurnViewBroadcaster.class);
+        AgentEventListener agentEventListener = mock(AgentEventListener.class);
+        SubExecutionLifecycle subExecutionLifecycle = mock(SubExecutionLifecycle.class);
+        ExecutionLaunchGateway executionLaunchGateway = mock(ExecutionLaunchGateway.class);
+
+        when(subSessionTurnRecorder.recordExternal(anyLong(), anyLong(), any(), anyString(), any(), anyString()))
+                .thenReturn(3002L);
+        when(sessionExecutionRegistry.tryStartChild("2002")).thenReturn(true);
+
+        List<ToolCallStartEvent> starts = new ArrayList<>();
+        List<ToolCallEndEvent> ends = new ArrayList<>();
+        RuntimeEventPublisher runtimeEventPublisher = new RuntimeEventPublisher(List.of(new RuntimeListener() {
+            @Override
+            public int order() {
+                return 0;
+            }
+
+            @Override
+            public void onToolCall(ToolCallStartEvent event) {
+                starts.add(event);
+            }
+
+            @Override
+            public void onToolCallOutput(ToolCallEndEvent event) {
+                ends.add(event);
+            }
+        }));
+
+        when(acpClient.prompt(any())).thenAnswer(inv -> {
+            AcpClient.PromptCommand cmd = inv.getArgument(0);
+            AcpClient.SessionUpdateListener listener = cmd.listener();
+            listener.onToolCall(new AcpClient.ToolCallUpdate(
+                    "raw-1", "read_file", "Read", "read", AcpClient.ToolCallPhase.STARTED, "{\"path\":\"README.md\"}", null));
+            listener.onToolCallCompleted(new AcpClient.ToolCallUpdate(
+                    "raw-1", "read_file", "Read", "read", AcpClient.ToolCallPhase.COMPLETED, null, "ok"));
+            return new AcpClient.PromptOutcome("remote-2", "end_turn", "", null, null, 0);
+        });
+
+        doAnswer(inv -> {
+            ExecutionLaunchSpec spec = inv.getArgument(0);
+            spec.body().run();
+            return null;
+        }).when(executionLaunchGateway).submit(any());
+
+        ExternalAsyncDelegationSubmitter submitter = new ExternalAsyncDelegationSubmitter(
+                acpClient,
+                sessionExecutionRegistry,
+                subSessionResolver,
+                subSessionTurnRecorder,
+                executionRepository,
+                chatTurnService,
+                transcriptService,
+                turnViewBroadcaster,
+                agentEventListener,
+                subExecutionLifecycle,
+                executionLaunchGateway,
+                runtimeEventPublisher);
+
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("antigravity")
+                    .name("Google Antigravity")
+                    .command("agy")
+                    .args(List.of("acp"))
+                    .build();
+            submitter.submit(new ExternalAsyncDelegationSubmitter.ExternalAsyncDelegationTask(
+                    100L, 1002L, "/repo", 500L, 600L, 1L, 2002L,
+                    SubSessionTarget.fresh("1002"), peer, "inspect readme", null, "/repo"));
+
+            assertEquals(1, starts.size());
+            assertEquals(1, ends.size());
+            ToolCallStartEvent startEvent = starts.getFirst();
+            ToolCallEndEvent endEvent = ends.getFirst();
+            assertEquals("100", startEvent.getMetaData().get(ExecutionEventMetadata.ROOT_SESSION_ID));
+            assertEquals("1002", startEvent.getMetaData().get(ExecutionEventMetadata.SESSION_ID));
+            assertEquals("3002", startEvent.getMetaData().get(ExecutionEventMetadata.TURN_ID));
+            assertEquals(ToolCallStatus.COMPLETED, endEvent.resultStatus());
+            assertEquals(startEvent.getResponseId(), endEvent.getResponseId());
+
+            ArgumentCaptor<AiMessageEntity> aiCaptor = ArgumentCaptor.forClass(AiMessageEntity.class);
+            ArgumentCaptor<List<ToolMessageEntity>> toolMessagesCaptor = ArgumentCaptor.forClass(List.class);
+            verify(transcriptService, times(1)).appendRound(
+                    eq(1002L), eq(100L), eq(3002L),
+                    aiCaptor.capture(), toolMessagesCaptor.capture(), eq(startEvent.getResponseId()));
+
+            assertNull(aiCaptor.getValue().text());
+            assertNull(aiCaptor.getValue().getThinking());
+            List<ToolCallRequest> requests = aiCaptor.getValue().getToolCalls();
+            assertEquals(1, requests.size());
+            assertEquals(startEvent.getRequestId(), requests.getFirst().id());
+            assertEquals(startEvent.getRequestIndex(), requests.getFirst().requestIndex());
+            assertEquals(1, toolMessagesCaptor.getValue().size());
+            assertEquals(startEvent.getRequestId(), toolMessagesCaptor.getValue().getFirst().getId());
+        } finally {
+            submitter.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void persistsCollectedToolRoundOnceWhenPromptThrows() {
+        AcpClient acpClient = mock(AcpClient.class);
+        SessionExecutionRegistry sessionExecutionRegistry = mock(SessionExecutionRegistry.class);
+        SubSessionResolver subSessionResolver = mock(SubSessionResolver.class);
+        SubSessionTurnRecorder subSessionTurnRecorder = mock(SubSessionTurnRecorder.class);
+        ExecutionRepository executionRepository = mock(ExecutionRepository.class);
+        ChatTurnService chatTurnService = mock(ChatTurnService.class);
+        ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
+        TurnViewBroadcaster turnViewBroadcaster = mock(TurnViewBroadcaster.class);
+        AgentEventListener agentEventListener = mock(AgentEventListener.class);
+        SubExecutionLifecycle subExecutionLifecycle = mock(SubExecutionLifecycle.class);
+        ExecutionLaunchGateway executionLaunchGateway = mock(ExecutionLaunchGateway.class);
+
+        when(subSessionTurnRecorder.recordExternal(anyLong(), anyLong(), any(), anyString(), any(), anyString()))
+                .thenReturn(3003L);
+        when(sessionExecutionRegistry.tryStartChild("2003")).thenReturn(true);
+
+        List<ToolCallEndEvent> ends = new ArrayList<>();
+        RuntimeEventPublisher runtimeEventPublisher = new RuntimeEventPublisher(List.of(new RuntimeListener() {
+            @Override
+            public int order() {
+                return 0;
+            }
+
+            @Override
+            public void onToolCallOutput(ToolCallEndEvent event) {
+                ends.add(event);
+            }
+        }));
+
+        when(acpClient.prompt(any())).thenAnswer(inv -> {
+            AcpClient.PromptCommand cmd = inv.getArgument(0);
+            AcpClient.SessionUpdateListener listener = cmd.listener();
+            listener.onToolCall(new AcpClient.ToolCallUpdate(
+                    "raw-err", "execute_command", "Run", "execute", AcpClient.ToolCallPhase.STARTED, null, null));
+            listener.onToolCallCompleted(new AcpClient.ToolCallUpdate(
+                    "raw-err", "execute_command", "Run", "execute", AcpClient.ToolCallPhase.FAILED, null, "broken"));
+            throw new IllegalStateException("downstream crashed");
+        });
+
+        doAnswer(inv -> {
+            ExecutionLaunchSpec spec = inv.getArgument(0);
+            spec.body().run();
+            return null;
+        }).when(executionLaunchGateway).submit(any());
+
+        ExternalAsyncDelegationSubmitter submitter = new ExternalAsyncDelegationSubmitter(
+                acpClient,
+                sessionExecutionRegistry,
+                subSessionResolver,
+                subSessionTurnRecorder,
+                executionRepository,
+                chatTurnService,
+                transcriptService,
+                turnViewBroadcaster,
+                agentEventListener,
+                subExecutionLifecycle,
+                executionLaunchGateway,
+                runtimeEventPublisher);
+
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("antigravity")
+                    .name("Google Antigravity")
+                    .command("agy")
+                    .args(List.of("acp"))
+                    .build();
+            submitter.submit(new ExternalAsyncDelegationSubmitter.ExternalAsyncDelegationTask(
+                    100L, 1003L, "/repo", 500L, 600L, 1L, 2003L,
+                    SubSessionTarget.fresh("1003"), peer, "run build", null, "/repo"));
+
+            assertEquals(1, ends.size());
+            ArgumentCaptor<AiMessageEntity> aiCaptor = ArgumentCaptor.forClass(AiMessageEntity.class);
+            ArgumentCaptor<List<ToolMessageEntity>> toolMessagesCaptor = ArgumentCaptor.forClass(List.class);
+            verify(transcriptService, times(1)).appendRound(
+                    eq(1003L), eq(100L), eq(3003L),
+                    aiCaptor.capture(), toolMessagesCaptor.capture(), eq(ends.getFirst().getResponseId()));
+            assertNull(aiCaptor.getValue().text());
+            assertNull(aiCaptor.getValue().getThinking());
+            assertEquals(1, aiCaptor.getValue().getToolCalls().size());
+            assertEquals(1, toolMessagesCaptor.getValue().size());
+            assertTrue(toolMessagesCaptor.getValue().getFirst().isError());
+        } finally {
+            submitter.close();
+        }
+    }
+}

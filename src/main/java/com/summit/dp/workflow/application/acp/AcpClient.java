@@ -14,6 +14,36 @@ public interface AcpClient {
     /** 单轮远端执行的最长等待时长；工具声明的超时在此基础上留出收尾余量。 */
     long STREAM_TIMEOUT_MILLIS = 600_000L;
 
+    /** 外部工具调用的四态归一口径：应用层不再解析 ACP 状态字符串。 */
+    enum ToolCallPhase {
+        STARTED,
+        COMPLETED,
+        FAILED,
+        CANCELLED
+    }
+
+    /**
+     * 外部工具调用更新快照。
+     *
+     * @param toolCallId    下游原始 id（解析层保证非空）
+     * @param name          下游程序名，可空
+     * @param title         下游标题，可空
+     * @param kind          下游分类码，可空
+     * @param phase         业务归一后的阶段
+     * @param rawInputJson  参数 JSON 文本，可空
+     * @param rawOutputText 输出文本摘要（已截断），可空
+     */
+    record ToolCallUpdate(
+            String toolCallId,
+            String name,
+            String title,
+            String kind,
+            ToolCallPhase phase,
+            String rawInputJson,
+            String rawOutputText
+    ) {
+    }
+
     /** 单轮外部 ACP 流式更新回调（均在 SDK 回调线程触发，实现方自行保证线程安全）。 */
     interface SessionUpdateListener {
         SessionUpdateListener NOOP = new SessionUpdateListener() {
@@ -23,6 +53,14 @@ public interface AcpClient {
         }
 
         default void onThoughtChunk(String thought) {
+        }
+
+        /** 外部代理开始执行某个工具调用（或首帧即终态补齐开始信号）时回调。 */
+        default void onToolCall(ToolCallUpdate update) {
+        }
+
+        /** 外部代理某个工具调用到达终态（完成/失败/取消）时回调。 */
+        default void onToolCallCompleted(ToolCallUpdate update) {
         }
 
         /** 外部代理触发 ASK_USER 权限审批、开始挂起等待用户决策时回调。 */
