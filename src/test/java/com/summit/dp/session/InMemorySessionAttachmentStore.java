@@ -2,6 +2,7 @@ package com.summit.dp.session;
 
 import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.shared.utils.UploadRules;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -18,7 +19,7 @@ public final class InMemorySessionAttachmentStore implements SessionAttachmentSt
 
     @Override
     public StoredAttachment store(long sessionId, UploadRules.ResolvedAttachmentType type,
-                                  String originalName, byte[] data) {
+                                  String originalName, byte[] data, @Nullable String sourcePath) {
         byte[] copy = data == null ? new byte[0] : data.clone();
         if (type.kind() == UploadRules.AttachmentKind.IMAGE) {
             UploadRules.ensureImageSize(copy.length);
@@ -28,7 +29,7 @@ public final class InMemorySessionAttachmentStore implements SessionAttachmentSt
         String id = UUID.randomUUID().toString().replace("-", "").toLowerCase(Locale.ROOT);
         String name = (originalName == null || originalName.isBlank()) ? id + "." + type.extension() : originalName;
         StoredAttachment meta = new StoredAttachment(id, name, type.mime(), type.extension(), type.kind().code(),
-                copy.length);
+                copy.length, sourcePath);
         bySession.computeIfAbsent(sessionId, ignored -> new LinkedHashMap<>())
                 .put(id, new StoredRecord(meta, copy));
         return meta;

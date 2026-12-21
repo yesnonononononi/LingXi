@@ -119,6 +119,7 @@ test('useChatFileMentions：工作区 @ 引用非图片统一经 readWorkspaceAt
   const prevWindow = (globalThis as { window?: unknown }).window;
   const uploadedImages: File[] = [];
   const uploadedAttachments: File[] = [];
+  const uploadedSourcePaths: Array<string | undefined> = [];
   const searchCalls: Array<{ workspaceId?: string; baseUrl: string; keyword: string }> = [];
   let readImageCalls = 0;
 
@@ -177,8 +178,9 @@ test('useChatFileMentions：工作区 @ 引用非图片统一经 readWorkspaceAt
       uploadedImages.push(file);
       return { id: 'img-1', name: file.name };
     },
-    uploadAttachment: async file => {
+    uploadAttachment: async (file, sourcePath) => {
       uploadedAttachments.push(file);
+      uploadedSourcePaths.push(sourcePath);
       const id = 'a'.repeat(32);
       return { id, name: file.name, size: file.size, mime: 'application/octet-stream', kind: 'document' };
     },
@@ -209,6 +211,7 @@ test('useChatFileMentions：工作区 @ 引用非图片统一经 readWorkspaceAt
     assert.deepEqual(okRes.uploadedImages, [{ id: 'img-1', name: 'shot.png' }]);
   }
   assert.deepEqual(uploadedAttachments.map(f => f.name), ['spec.docx', 'big.log']);
+  assert.deepEqual(uploadedSourcePaths, ['docs/spec.docx', 'logs/big.log'], '工作区相对路径要随附件上传交给模型定位');
   assert.equal(uploadedImages.length, 1);
   assert.equal(readImageCalls, 1);
 

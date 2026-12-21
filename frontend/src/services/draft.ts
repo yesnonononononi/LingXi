@@ -93,10 +93,18 @@ export async function deleteDraftImage(sessionId: string, imageId: string): Prom
     `/session/${encodeURIComponent(sessionId)}/draft/images/${encodeURIComponent(imageId)}`);
 }
 
-/** 上传一个文档或纯文本附件：服务端落盘并回权威 id，绝不回传宿主磁盘路径。 */
-export async function uploadSessionAttachment(sessionId: string, file: File): Promise<Result<SessionAttachmentRef>> {
+/**
+ * 上传一个文档或纯文本附件：服务端落盘并回权威 id，绝不回传宿主磁盘路径。
+ *
+ * @param sourcePath `@` 引用工作区文件时的相对工作区路径：只写进附件元数据供模型定位，
+ *                   绝对路径与上跳路径由服务端丢弃
+ */
+export async function uploadSessionAttachment(sessionId: string, file: File, sourcePath?: string): Promise<Result<SessionAttachmentRef>> {
   const form = new FormData();
   form.append('file', file, file.name);
+  if (sourcePath) {
+    form.append('sourcePath', sourcePath);
+  }
   return http.post<unknown, Result<SessionAttachmentRef>>(
     `/session/${encodeURIComponent(sessionId)}/attachments`, form);
 }

@@ -372,7 +372,7 @@ export function useSideChat(options: SideChatOptions) {
   /** 删侧栏自己的草稿图片（不删字节就会被会话级张数上限挡下，与主输入区同一条链路）。 */
   const deleteImage = (imageId: string): Promise<void> => draft.deleteImage(imageId);
   /** 上传文档/文本附件：字节落在侧栏自己的会话附件目录里。 */
-  const uploadAttachment = (file: File): Promise<SessionAttachmentRef | null> => draft.uploadAttachment(file);
+  const uploadAttachment = (file: File, sourcePath?: string): Promise<SessionAttachmentRef | null> => draft.uploadAttachment(file, sourcePath);
 
   // ---------- 卡片决策（人工在环：审批 / 多选） ----------
   const applyCardReceipt = (receipt: ToolCallDecisionReceipt): void => {

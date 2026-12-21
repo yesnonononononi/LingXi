@@ -132,8 +132,8 @@ const props = defineProps<{
   uploadDraftImage?: (file: File) => Promise<DraftImageRef | null>;
   /** 从当前会话的草稿里删掉一张图（张数上限数的是磁盘，所以必须真删）。 */
   deleteDraftImage?: (imageId: string) => Promise<void>;
-  /** 把文档或纯文本附件上传到当前会话并拿回权威标识；返回 null 表示失败。 */
-  uploadAttachment?: (file: File) => Promise<SessionAttachmentRef | null>;
+  /** 把文档或纯文本附件上传到当前会话并拿回权威标识；返回 null 表示失败。`sourcePath` 是工作区相对来源路径（可选）。 */
+  uploadAttachment?: (file: File, sourcePath?: string) => Promise<SessionAttachmentRef | null>;
   queueMessage?: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[], attachments?: SessionAttachmentRef[], inputSchemas?: ChatInputSchema[]) => Promise<boolean>;
   /**
    * 编辑态下的提交：把输入框内容原位写回队列里的**那一条**（`PUT`），而不是发新消息。
@@ -349,8 +349,8 @@ const fileMention = useChatFileMentions({
   uploadDraftImage: file => props.uploadDraftImage
     ? props.uploadDraftImage(file)
     : Promise.resolve(null),
-  uploadAttachment: file => props.uploadAttachment
-    ? props.uploadAttachment(file)
+  uploadAttachment: (file, sourcePath) => props.uploadAttachment
+    ? props.uploadAttachment(file, sourcePath)
     : Promise.resolve(null),
 });
 

@@ -34,7 +34,7 @@ class SessionAttachmentEndpointTest {
     @Test
     void uploadReturnsMetadataWithoutHostPath() throws Exception {
         String id = "c".repeat(32);
-        when(attachmentService.upload(eq(SESSION), any()))
+        when(attachmentService.upload(eq(SESSION), any(), any()))
                 .thenReturn(Result.success(new SessionAttachmentVO(
                         id, "需求文档.docx", 2048L,
                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -50,7 +50,7 @@ class SessionAttachmentEndpointTest {
                 .andExpect(jsonPath("$.data.kind").value("document"))
                 .andExpect(jsonPath("$.data.path").doesNotExist());
 
-        verify(attachmentService).upload(eq(SESSION), any());
+        verify(attachmentService).upload(eq(SESSION), any(), any());
     }
 
     @Test

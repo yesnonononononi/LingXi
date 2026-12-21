@@ -17,7 +17,9 @@ import java.util.List;
  * 将请求携带的文档/文本附件（{@code attachmentIds}）解析为「模型通道文本 + 展示通道附件清单」。
  *
  * <p>模型通道保持原有协议：Office/纯文本附件提取正文、PDF 附件写入轻量索引卡，均以
- * {@code [文档: 标题]} 代码围栏拼入 {@code modelText}；展示通道只保留用户输入的干净文本
+ * {@code [文档: 标题]} 代码围栏拼入 {@code modelText}；`@` 引用工作区文件时标题取
+ * 元数据里的工作区相对路径（无则回退文件名），模型因此不用再搜一遍才能定位。
+ * 展示通道只保留用户输入的干净文本
  * （{@code displayText}）与结构化文件元信息（{@code attachments}），彻底避免把
  * {@code attachmentId} 与工具调用说明书泄漏到用户气泡、待发送队列或编辑重发弹窗。</p>
  *
@@ -91,8 +93,9 @@ public class ChatDocumentResolver {
                     .orElseThrow(() -> new ClientException("文档附件已失效，请重新上传"));
 
             String title = located.meta().name();
+            String label = blockLabel(located, title);
             int separator = usedChars > 0 ? SEPARATOR_CHARS : 0;
-            int headerAllowance = title.codePointCount(0, title.length()) + BLOCK_OVERHEAD_CHARS;
+            int headerAllowance = label.codePointCount(0, label.length()) + BLOCK_OVERHEAD_CHARS;
             int remainingBudget = maxChars - usedChars - separator - headerAllowance;
             if (remainingBudget < 1) {
                 throw new ClientException("文档「" + title + "」已超出正文剩余额度，请精简前文或减少文档数量");
@@ -109,7 +112,7 @@ public class ChatDocumentResolver {
                 content = extractInline(located, title, remainingBudget);
             }
 
-            String block = formatBlock(title, content);
+            String block = formatBlock(label, content);
             usedChars += separator + block.codePointCount(0, block.length());
             if (usedChars > maxChars) {
                 throw new ClientException("文档「" + title + "」解析后的内容超过 " + maxChars
@@ -131,6 +134,12 @@ public class ChatDocumentResolver {
             throw new ClientException("文档「" + title + "」未包含可提取的文本内容");
         }
         return extracted;
+    }
+
+    /** 块标题：有工作区相对来源路径就用它，否则回退文件名。 */
+    private static String blockLabel(AttachmentFile located, String name) {
+        String sourcePath = located.meta().sourcePath();
+        return sourcePath == null || sourcePath.isBlank() ? name : sourcePath;
     }
 
     private static String formatBlock(String title, String content) {

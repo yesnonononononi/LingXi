@@ -9,6 +9,7 @@ import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.shared.vo.SessionAttachmentVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -35,11 +36,12 @@ public class SessionAttachmentService {
     /**
      * 上传一个文档或纯文本附件到会话附件目录。
      *
-     * @param sessionId 会话 id
-     * @param file      表单里的上传文件
+     * @param sessionId  会话 id
+     * @param file       表单里的上传文件
+     * @param sourcePath 工作区相对来源路径（可为空；后端归一后才写进附件元数据）
      * @return 上传回执（绝不含磁盘路径）
      */
-    public Result<SessionAttachmentVO> upload(Long sessionId, MultipartFile file) {
+    public Result<SessionAttachmentVO> upload(Long sessionId, MultipartFile file, @Nullable String sourcePath) {
         throwIf(sessionId == null, "会话ID不能为空");
         throwIf(file == null || file.isEmpty(), "请选择要上传的附件");
         sessions.requireOwned(sessionId);
@@ -54,7 +56,7 @@ public class SessionAttachmentService {
             log.warn("读取上传附件失败: sessionId={}, name={}", sessionId, file.getOriginalFilename(), failure);
             throw new ClientException("读取上传附件失败");
         }
-        StoredAttachment stored = attachments.store(sessionId, resolved, file.getOriginalFilename(), data);
+        StoredAttachment stored = attachments.store(sessionId, resolved, file.getOriginalFilename(), data, sourcePath);
         return Result.success(new SessionAttachmentVO(
                 stored.id(), stored.name(), stored.size(), stored.mime(), stored.kind()));
     }

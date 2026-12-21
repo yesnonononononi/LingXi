@@ -7,6 +7,7 @@ import com.summit.dp.shared.storage.DataDirectoryRoot;
 import com.summit.dp.shared.storage.StorageLayout;
 import com.summit.dp.shared.utils.UploadRules;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -35,6 +36,8 @@ public class LocalSessionAttachmentStore implements SessionAttachmentStore {
     private static final Pattern ATTACHMENT_ID = Pattern.compile("^[0-9a-f]{32}$");
     private static final String META_SUFFIX = ".meta.json";
     private static final String TEMP_SUFFIX = ".tmp";
+    /** 来源路径上限：它是给模型看的定位提示，超长宁可回退文件名也不往上下文里塞垃圾。 */
+    private static final int MAX_SOURCE_PATH_CHARS = 400;
 
     private final Path root;
     private final ObjectMapper objectMapper;
@@ -46,7 +49,7 @@ public class LocalSessionAttachmentStore implements SessionAttachmentStore {
 
     @Override
     public StoredAttachment store(long sessionId, UploadRules.ResolvedAttachmentType type,
-                                  String originalName, byte[] data) {
+                                  String originalName, byte[] data, @Nullable String sourcePath) {
         throwIf(type == null, "附件类型不能为空");
         String extension = type.extension();
         if (type.kind() == UploadRules.AttachmentKind.IMAGE) {
@@ -64,7 +67,8 @@ public class LocalSessionAttachmentStore implements SessionAttachmentStore {
         Path target = fileIn(directory, id + "." + extension);
         Path metaFile = fileIn(directory, id + META_SUFFIX);
         String name = displayName(originalName, target);
-        StoredAttachment meta = new StoredAttachment(id, name, type.mime(), extension, type.kind().code(), data.length);
+        StoredAttachment meta = new StoredAttachment(id, name, type.mime(), extension, type.kind().code(), data.length,
+                normalizeSourcePath(sourcePath));
 
         try {
             Files.createDirectories(directory);
@@ -366,6 +370,33 @@ public class LocalSessionAttachmentStore implements SessionAttachmentStore {
         String flattened = originalName.replace('\\', '/');
         String name = flattened.substring(flattened.lastIndexOf('/') + 1).trim();
         return name.isEmpty() ? target.getFileName().toString() : name;
+    }
+
+    /**
+     * 归一工作区来源路径：只接受相对工作区的正斜杠路径，绝对路径、含 {@code ..} 段或过长一律丢弃。
+     *
+     * <p>客户端传什么都要过这一道：它是会写进 meta 并拼进模型上下文的字符串。</p>
+     */
+    private static @Nullable String normalizeSourcePath(@Nullable String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String path = raw.trim().replace('\\', '/');
+        while (path.startsWith("./")) {
+            path = path.substring(2);
+        }
+        if (path.isEmpty() || path.startsWith("/") || path.length() > MAX_SOURCE_PATH_CHARS) {
+            return null;
+        }
+        if (path.length() > 1 && path.charAt(1) == ':') {
+            return null;
+        }
+        for (String segment : path.split("/")) {
+            if ("..".equals(segment)) {
+                return null;
+            }
+        }
+        return path;
     }
 
     private static void deleteQuietly(Path path) {

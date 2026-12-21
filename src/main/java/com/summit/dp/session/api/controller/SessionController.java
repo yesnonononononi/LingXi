@@ -143,12 +143,15 @@ public class SessionController {
     /**
      * 上传一个文档或纯文本附件：先落盘，返回可回传的无意义标识。
      *
-     * <p>字段名固定为 {@code file}（单文件），绝不返回服务端路径。</p>
+     * <p>字段名固定为 {@code file}（单文件），绝不返回服务端路径；可选字段 {@code sourcePath}
+     * 是 {@code @} 引用工作区文件时的相对来源路径，只写进附件元数据供模型定位。</p>
      */
     @PostMapping(value = "/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Result<SessionAttachmentVO> uploadAttachment(@PathVariable Long id,
-                                                        @RequestParam("file") MultipartFile file) {
-        return sessionAttachmentService.upload(id, file);
+                                                        @RequestParam("file") MultipartFile file,
+                                                        @RequestParam(value = "sourcePath", required = false)
+                                                        String sourcePath) {
+        return sessionAttachmentService.upload(id, file, sourcePath);
     }
 
     /**

@@ -67,6 +67,27 @@ class ChatDocumentResolverTest {
         assertNull(resolved.attachments().get(0).pageCount());
     }
 
+    /**
+     * {@code @} 引用的工作区文件：模型通道的块标题取工作区相对路径（模型不必再搜一遍才能定位），
+     * 不合法的来源路径回退文件名，绝不把宿主绝对路径写进上下文。
+     */
+    @Test
+    void labelsMentionedWorkspaceFileWithRelativeSourcePath() {
+        LocalSessionAttachmentStore store = new LocalSessionAttachmentStore(tempDir.toString(), new ObjectMapper());
+        byte[] source = "class Demo {}".getBytes(StandardCharsets.UTF_8);
+        UploadRules.ResolvedAttachmentType java = UploadRules.requireSupportedDocument("Demo.java", "");
+        String relativeId = store.store(SESSION, java, "Demo.java", source, "src/main/java/Demo.java").id();
+        String absoluteId = store.store(SESSION, java, "Demo.java", source, "D:\\projects\\Demo.java").id();
+
+        ChatDocumentResolver resolver = ChatDocumentResolverFixtures.resolver(store, registry, new ChatInputRules(200_000));
+
+        assertTrue(resolver.resolve(SESSION, "改一下", List.of(relativeId)).modelText()
+                .contains("[文档: src/main/java/Demo.java]"));
+        String absoluteText = resolver.resolve(SESSION, "", List.of(absoluteId)).modelText();
+        assertTrue(absoluteText.startsWith("[文档: Demo.java]"), "绝对路径必须被丢弃: " + absoluteText);
+        assertFalse(absoluteText.contains("projects"), "不得把宿主路径写进模型上下文");
+    }
+
     @Test
     void allowsDocumentOnlyMessagesViaRequestPreparer() throws IOException {
         LocalSessionAttachmentStore store = new LocalSessionAttachmentStore(tempDir.toString(), new ObjectMapper());

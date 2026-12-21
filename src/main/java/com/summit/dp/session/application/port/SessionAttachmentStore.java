@@ -1,6 +1,7 @@
 package com.summit.dp.session.application.port;
 
 import com.summit.dp.shared.utils.UploadRules;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.Collection;
@@ -16,8 +17,13 @@ import java.util.Optional;
  */
 public interface SessionAttachmentStore {
 
-    /** 已落盘附件的元数据。 */
-    record StoredAttachment(String id, String name, String mime, String extension, String kind, long size) {
+    /**
+     * 已落盘附件的元数据。
+     *
+     * @param sourcePath 工作区相对来源路径（可空）：只供模型定位文件，不参与磁盘寻址
+     */
+    record StoredAttachment(String id, String name, String mime, String extension, String kind, long size,
+                            @Nullable String sourcePath) {
     }
 
     /** 已落盘附件在磁盘上的定位结果。 */
@@ -28,8 +34,15 @@ public interface SessionAttachmentStore {
     record AttachmentContent(StoredAttachment meta, byte[] data) {
     }
 
-    /** 保存一个已校验格式的附件（图片、文档或纯文本）。 */
-    StoredAttachment store(long sessionId, UploadRules.ResolvedAttachmentType type, String originalName, byte[] data);
+    /** 保存一个已校验格式的附件（图片、文档或纯文本）；{@code sourcePath} 为工作区相对来源路径，可为空。 */
+    StoredAttachment store(long sessionId, UploadRules.ResolvedAttachmentType type, String originalName, byte[] data,
+                           @Nullable String sourcePath);
+
+    /** 没有来源路径的存储入口（图片附件、待发送队列与执行期归档）。 */
+    default StoredAttachment store(long sessionId, UploadRules.ResolvedAttachmentType type, String originalName,
+                                   byte[] data) {
+        return store(sessionId, type, originalName, data, null);
+    }
 
     /** 定位单个附件（做会话隔离与符号链接逃逸校验）。 */
     Optional<AttachmentFile> locate(long sessionId, String attachmentId);

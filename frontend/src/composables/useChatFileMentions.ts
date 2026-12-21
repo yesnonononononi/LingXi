@@ -19,7 +19,7 @@ export interface UseChatFileMentionsOptions {
   canAttachImages: ComputedRef<boolean>;
   currentImageCount: () => number;
   uploadDraftImage: (file: File) => Promise<DraftImageRef | null>;
-  uploadAttachment: (file: File) => Promise<SessionAttachmentRef | null>;
+  uploadAttachment: (file: File, sourcePath?: string) => Promise<SessionAttachmentRef | null>;
 }
 
 export type ResolveMentionsResult =
@@ -44,7 +44,8 @@ function displayPathOf(path: string): string {
  * 管理输入区 `@` 文件搜索菜单、已选附件列表及发送前统一上传链路。
  *
  * <p>图片走草稿图片通道，文档与纯文本统一上传到 {@code POST /session/{id}/attachments}，
- * 渲染层绝不拼接或传递宿主绝对路径，也不在前端读大文档全文。</p>
+ * 渲染层绝不拼接或传递宿主绝对路径，也不在前端读大文档全文；`@` 引用的工作区文件只额外
+ * 附带工作区相对路径（模型拿来定位，绝不带宿主盘符），本机绝对路径一律不送。</p>
  */
 export function useChatFileMentions(options: UseChatFileMentionsOptions) {
   const isOpen = ref(false);
@@ -303,14 +304,14 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
     resolving.value = true;
     try {
       const uploadedAttachments: SessionAttachmentRef[] = [];
-      const attachmentFiles: File[] = [];
+      const attachmentFiles: {file: File; sourcePath?: string}[] = [];
       for (const entry of attachmentEntries) {
         if (entry.uploadedRef) {
           uploadedAttachments.push(entry.uploadedRef);
           continue;
         }
         if (entry.file) {
-          attachmentFiles.push(entry.file);
+          attachmentFiles.push({file: entry.file});
           continue;
         }
         const res = await client!.readWorkspaceAttachment!({
@@ -327,11 +328,15 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
         const rawBytes = res.data.bytes instanceof Uint8Array
           ? new Uint8Array(res.data.bytes)
           : new Uint8Array(res.data.bytes as ArrayLike<number>);
-        attachmentFiles.push(new File([rawBytes], res.data.name || entry.name));
+        attachmentFiles.push({
+          file: new File([rawBytes], res.data.name || entry.name),
+          // 只有工作区内的相对路径才是模型能用的定位：本机绝对路径不往上下文里送。
+          ...(isAbsoluteLocalPath(entry.path) ? {} : {sourcePath: entry.path}),
+        });
       }
 
-      for (const file of attachmentFiles) {
-        const ref = await options.uploadAttachment(file);
+      for (const {file, sourcePath} of attachmentFiles) {
+        const ref = await options.uploadAttachment(file, sourcePath);
         if (!ref) {
           const err = t('chat.input.fileMentionAttachmentUploadFailed', { name: file.name });
           toast(err, 'danger');

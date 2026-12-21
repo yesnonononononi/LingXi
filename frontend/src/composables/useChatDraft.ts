@@ -163,8 +163,8 @@ export function useChatDraft(bridge: ChatDraftBridge) {
     }
   };
 
-  /** 上传一个文档/文本附件到当前会话；没有会话时复用同一条草稿会话预建链路。 */
-  const uploadAttachment = async (file: File): Promise<SessionAttachmentRef | null> => {
+  /** 上传一个文档/文本附件到当前会话；`sourcePath` 为工作区相对来源路径（可选）。没有会话时复用同一条草稿会话预建链路。 */
+  const uploadAttachment = async (file: File, sourcePath?: string): Promise<SessionAttachmentRef | null> => {
     let sessionId = bridge.sessionId();
     if (!sessionId && bridge.resolveSessionId) {
       sessionId = await bridge.resolveSessionId();
@@ -175,7 +175,7 @@ export function useChatDraft(bridge: ChatDraftBridge) {
       return null;
     }
     try {
-      const result = await uploadSessionAttachment(sessionId, file);
+      const result = await uploadSessionAttachment(sessionId, file, sourcePath);
       if (!isOk(result.code) || !result.data?.id) {
         console.warn('上传会话附件失败:', result.errMsg);
         return null;
