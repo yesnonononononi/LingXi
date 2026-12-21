@@ -13,8 +13,7 @@ import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.dp.acp.domain.AcpPeer;
 import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.execution.ExecutionStatusCodes;
-import com.summit.dp.execution.domain.model.Execution;
-import com.summit.dp.execution.domain.repository.ExecutionRepository;
+import com.summit.dp.execution.application.service.ExecutionCheckpointService;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
 import com.summit.dp.shared.event.BlockEventType;
 import com.summit.dp.turn.application.service.ChatTurnService;
@@ -35,11 +34,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 外部标准 ACP 子代理的异步协作提交与生命周期编排：
@@ -73,7 +72,7 @@ public class ExternalAsyncDelegationSubmitter {
     private final SessionExecutionRegistry sessionExecutionRegistry;
     private final SubSessionResolver subSessionResolver;
     private final SubSessionTurnRecorder subSessionTurnRecorder;
-    private final ExecutionRepository executionRepository;
+    private final ExecutionCheckpointService executionCheckpointService;
     private final ChatTurnService chatTurnService;
     private final ConversationTranscriptService transcriptService;
     private final TurnViewBroadcaster turnViewBroadcaster;
@@ -87,7 +86,7 @@ public class ExternalAsyncDelegationSubmitter {
                                             SessionExecutionRegistry sessionExecutionRegistry,
                                             SubSessionResolver subSessionResolver,
                                             SubSessionTurnRecorder subSessionTurnRecorder,
-                                            ExecutionRepository executionRepository,
+                                            ExecutionCheckpointService executionCheckpointService,
                                             ChatTurnService chatTurnService,
                                             ConversationTranscriptService transcriptService,
                                             TurnViewBroadcaster turnViewBroadcaster,
@@ -99,7 +98,7 @@ public class ExternalAsyncDelegationSubmitter {
         this.sessionExecutionRegistry = sessionExecutionRegistry;
         this.subSessionResolver = subSessionResolver;
         this.subSessionTurnRecorder = subSessionTurnRecorder;
-        this.executionRepository = executionRepository;
+        this.executionCheckpointService = executionCheckpointService;
         this.chatTurnService = chatTurnService;
         this.transcriptService = transcriptService;
         this.turnViewBroadcaster = turnViewBroadcaster;
@@ -172,7 +171,8 @@ public class ExternalAsyncDelegationSubmitter {
         String executionIdStr = task.childExecutionIdStr();
         AcpPeer peer = task.peer();
 
-        Execution executionRow = null;
+        boolean executionPersisted = false;
+        AtomicInteger executionStatus = new AtomicInteger(ExecutionStatusCodes.CREATED);
         Long childTurnId = null;
         Map<String, Object> eventMeta = null;
         ExternalTurnRecorder turnRecorder = null;
@@ -185,12 +185,15 @@ public class ExternalAsyncDelegationSubmitter {
                     rootSessionId, childSessionId, task.parentTurnId(),
                     executionIdStr, peer.effectiveDefaultModel(), task.task());
 
-            LocalDateTime startedLocal = LocalDateTime.now();
-            executionRow = Execution.createCheckpoint(
-                    childExecutionId, childSessionId, ExecutionStatusCodes.RUNNING,
-                    null, startedLocal, startedLocal, null);
-            executionRepository.save(executionRow);
-            chatTurnService.markRunning(executionIdStr, Instant.now(), rootSessionId);
+            // 经统一检查点服务建行并推进到 RUNNING，触发 SessionExecutionStateChanged 广播。
+            Instant startedAt = Instant.now();
+            executionCheckpointService.save(childExecutionId, childSessionId,
+                    ExecutionStatusCodes.CREATED, null, startedAt, null, null);
+            executionPersisted = true;
+            executionCheckpointService.save(childExecutionId, childSessionId,
+                    ExecutionStatusCodes.RUNNING, null, null, startedAt, null);
+            executionStatus.set(ExecutionStatusCodes.RUNNING);
+            chatTurnService.markRunning(executionIdStr, startedAt, rootSessionId);
 
             eventMeta = ExecutionEventMetadata.ofSubAgent(
                     rootSessionId, childSessionId, childTurnId, task.parentTurnId(),
@@ -205,7 +208,6 @@ public class ExternalAsyncDelegationSubmitter {
                             rootSessionId, childSessionId, childExecutionId, executionIdStr, childTurnId, eventMeta));
             ExternalTurnRecorder finalTurnRecorder = turnRecorder;
             Map<String, Object> finalMeta = eventMeta;
-            Execution finalExecutionRow = executionRow;
             Long finalChildTurnId = childTurnId;
             AcpClient.SessionUpdateListener streamListener = new AcpClient.SessionUpdateListener() {
                 private final Object textStreamLock = new Object();
@@ -277,8 +279,9 @@ public class ExternalAsyncDelegationSubmitter {
                             return;
                         }
                         try {
-                            finalExecutionRow.changeCheckpoint(ExecutionStatusCodes.SUSPENDED, null, null, null);
-                            executionRepository.updateById(finalExecutionRow);
+                            executionCheckpointService.save(childExecutionId, childSessionId,
+                                    ExecutionStatusCodes.SUSPENDED, null, null, null, null);
+                            executionStatus.set(ExecutionStatusCodes.SUSPENDED);
                             chatTurnService.markWaiting(executionIdStr, rootSessionId);
                             transitioned = true;
                         } catch (RuntimeException e) {
@@ -302,10 +305,11 @@ public class ExternalAsyncDelegationSubmitter {
                         if (settled.get() || !sessionExecutionRegistry.tryStartChild(executionIdStr)) {
                             return;
                         }
-                        if (Integer.valueOf(ExecutionStatusCodes.SUSPENDED).equals(finalExecutionRow.getStatus())) {
+                        if (executionStatus.get() == ExecutionStatusCodes.SUSPENDED) {
                             try {
-                                finalExecutionRow.changeCheckpoint(ExecutionStatusCodes.RUNNING, null, null, null);
-                                executionRepository.updateById(finalExecutionRow);
+                                executionCheckpointService.save(childExecutionId, childSessionId,
+                                        ExecutionStatusCodes.RUNNING, null, null, null, null);
+                                executionStatus.set(ExecutionStatusCodes.RUNNING);
                                 chatTurnService.markRunning(executionIdStr, Instant.now(), rootSessionId);
                                 resumed = true;
                             } catch (RuntimeException e) {
@@ -351,29 +355,29 @@ public class ExternalAsyncDelegationSubmitter {
                 finishQuietly(turnRecorder, executionIdStr);
             }
 
-            settleTerminal(task, executionRow, stateLock, settled, childTurnId, eventMeta, terminalState, errorMessage, outputText);
+            settleTerminal(task, executionStatus, stateLock, settled, childTurnId, eventMeta, terminalState, errorMessage, outputText);
         } catch (RuntimeException e) {
             boolean slotCancelled = !sessionExecutionRegistry.tryStartChild(executionIdStr);
             log.warn("外部 ACP 异步子执行{}: rootSessionId={}, subSessionId={}, peerKey={}, error={}",
                     slotCancelled ? "已取消" : "失败", rootSessionId, childSessionId, peer.getPeerKey(), e.toString());
-            if (executionRow == null) {
+            if (!executionPersisted) {
                 subExecutionLifecycle.abandonChild(rootSessionId, childSessionId, executionIdStr, task.rootExecutionId());
             } else if (slotCancelled) {
                 finishQuietly(turnRecorder, executionIdStr);
-                settleTerminal(task, executionRow, stateLock, settled, childTurnId, eventMeta, ExecutionState.CANCELLED, null, null);
+                settleTerminal(task, executionStatus, stateLock, settled, childTurnId, eventMeta, ExecutionState.CANCELLED, null, null);
             } else {
                 finishQuietly(turnRecorder, executionIdStr);
                 String errorMessage = e.getMessage() != null && !e.getMessage().isBlank() ? e.getMessage() : e.toString();
-                settleTerminal(task, executionRow, stateLock, settled, childTurnId, eventMeta, ExecutionState.FAILED, errorMessage, null);
+                settleTerminal(task, executionStatus, stateLock, settled, childTurnId, eventMeta, ExecutionState.FAILED, errorMessage, null);
             }
         } catch (Error error) {
             log.error("外部 ACP 异步子执行发生严重错误: rootSessionId={}, subSessionId={}, peerKey={}",
                     rootSessionId, childSessionId, peer.getPeerKey(), error);
-            if (executionRow == null) {
+            if (!executionPersisted) {
                 subExecutionLifecycle.abandonChild(rootSessionId, childSessionId, executionIdStr, task.rootExecutionId());
             } else {
                 finishQuietly(turnRecorder, executionIdStr);
-                settleTerminal(task, executionRow, stateLock, settled, childTurnId, eventMeta, ExecutionState.FAILED, error.toString(), null);
+                settleTerminal(task, executionStatus, stateLock, settled, childTurnId, eventMeta, ExecutionState.FAILED, error.toString(), null);
             }
             throw error;
         } finally {
@@ -393,7 +397,7 @@ public class ExternalAsyncDelegationSubmitter {
     }
 
     private void settleTerminal(ExternalAsyncDelegationTask task,
-                                Execution executionRow,
+                                AtomicInteger executionStatus,
                                 Object stateLock,
                                 AtomicBoolean settled,
                                 Long childTurnId,
@@ -429,9 +433,10 @@ public class ExternalAsyncDelegationSubmitter {
             }
 
             try {
-                executionRow.changeCheckpoint(statusCode, null, null, LocalDateTime.now());
-                executionRepository.updateById(executionRow);
-                executionRepository.clearClosurePending(childExecutionId);
+                executionCheckpointService.save(childExecutionId, childSessionId,
+                        statusCode, null, null, null, Instant.now());
+                executionStatus.set(statusCode);
+                executionCheckpointService.clearClosurePending(childExecutionId);
             } catch (RuntimeException e) {
                 log.warn("收口外部子执行行失败: executionId={}, statusCode={}, error={}", executionIdStr, statusCode, e.toString());
             }

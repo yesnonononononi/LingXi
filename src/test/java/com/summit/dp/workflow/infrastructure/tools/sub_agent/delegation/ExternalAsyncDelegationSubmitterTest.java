@@ -12,7 +12,8 @@ import com.summit.core.runtime.RuntimeListener;
 import com.summit.core.tool.ToolCallStatus;
 import com.summit.dp.acp.domain.AcpPeer;
 import com.summit.dp.execution.ExecutionEventMetadata;
-import com.summit.dp.execution.domain.repository.ExecutionRepository;
+import com.summit.dp.execution.ExecutionStatusCodes;
+import com.summit.dp.execution.application.service.ExecutionCheckpointService;
 import com.summit.dp.session.application.service.ConversationTranscriptService;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.workflow.application.acp.AcpClient;
@@ -54,7 +55,7 @@ class ExternalAsyncDelegationSubmitterTest {
         SessionExecutionRegistry sessionExecutionRegistry = mock(SessionExecutionRegistry.class);
         SubSessionResolver subSessionResolver = mock(SubSessionResolver.class);
         SubSessionTurnRecorder subSessionTurnRecorder = mock(SubSessionTurnRecorder.class);
-        ExecutionRepository executionRepository = mock(ExecutionRepository.class);
+        ExecutionCheckpointService executionCheckpointService = mock(ExecutionCheckpointService.class);
         ChatTurnService chatTurnService = mock(ChatTurnService.class);
         ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
         TurnViewBroadcaster turnViewBroadcaster = mock(TurnViewBroadcaster.class);
@@ -138,7 +139,7 @@ class ExternalAsyncDelegationSubmitterTest {
                 sessionExecutionRegistry,
                 subSessionResolver,
                 subSessionTurnRecorder,
-                executionRepository,
+                executionCheckpointService,
                 chatTurnService,
                 transcriptService,
                 turnViewBroadcaster,
@@ -208,6 +209,15 @@ class ExternalAsyncDelegationSubmitterTest {
             assertEquals("Note and summary", messageCaptor.getAllValues().get(1).text());
             assertTrue(messageCaptor.getAllValues().get(1).getToolCalls().isEmpty());
             assertTrue(toolMessagesCaptor.getAllValues().get(1).isEmpty());
+
+            var checkpointOrder = org.mockito.Mockito.inOrder(executionCheckpointService);
+            checkpointOrder.verify(executionCheckpointService).save(
+                    eq(2001L), eq(1001L), eq(ExecutionStatusCodes.CREATED), any(), any(), any(), any());
+            checkpointOrder.verify(executionCheckpointService).save(
+                    eq(2001L), eq(1001L), eq(ExecutionStatusCodes.RUNNING), any(), any(), any(), any());
+            checkpointOrder.verify(executionCheckpointService).save(
+                    eq(2001L), eq(1001L), eq(ExecutionStatusCodes.COMPLETED), any(), any(), any(), any());
+            checkpointOrder.verify(executionCheckpointService).clearClosurePending(2001L);
         } finally {
             submitter.close();
         }
@@ -220,7 +230,7 @@ class ExternalAsyncDelegationSubmitterTest {
         SessionExecutionRegistry sessionExecutionRegistry = mock(SessionExecutionRegistry.class);
         SubSessionResolver subSessionResolver = mock(SubSessionResolver.class);
         SubSessionTurnRecorder subSessionTurnRecorder = mock(SubSessionTurnRecorder.class);
-        ExecutionRepository executionRepository = mock(ExecutionRepository.class);
+        ExecutionCheckpointService executionCheckpointService = mock(ExecutionCheckpointService.class);
         ChatTurnService chatTurnService = mock(ChatTurnService.class);
         ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
         TurnViewBroadcaster turnViewBroadcaster = mock(TurnViewBroadcaster.class);
@@ -272,7 +282,7 @@ class ExternalAsyncDelegationSubmitterTest {
                 sessionExecutionRegistry,
                 subSessionResolver,
                 subSessionTurnRecorder,
-                executionRepository,
+                executionCheckpointService,
                 chatTurnService,
                 transcriptService,
                 turnViewBroadcaster,
@@ -328,7 +338,7 @@ class ExternalAsyncDelegationSubmitterTest {
         SessionExecutionRegistry sessionExecutionRegistry = mock(SessionExecutionRegistry.class);
         SubSessionResolver subSessionResolver = mock(SubSessionResolver.class);
         SubSessionTurnRecorder subSessionTurnRecorder = mock(SubSessionTurnRecorder.class);
-        ExecutionRepository executionRepository = mock(ExecutionRepository.class);
+        ExecutionCheckpointService executionCheckpointService = mock(ExecutionCheckpointService.class);
         ChatTurnService chatTurnService = mock(ChatTurnService.class);
         ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
         TurnViewBroadcaster turnViewBroadcaster = mock(TurnViewBroadcaster.class);
@@ -376,7 +386,7 @@ class ExternalAsyncDelegationSubmitterTest {
                 sessionExecutionRegistry,
                 subSessionResolver,
                 subSessionTurnRecorder,
-                executionRepository,
+                executionCheckpointService,
                 chatTurnService,
                 transcriptService,
                 turnViewBroadcaster,
@@ -407,6 +417,10 @@ class ExternalAsyncDelegationSubmitterTest {
             assertEquals(1, aiCaptor.getValue().getToolCalls().size());
             assertEquals(1, toolMessagesCaptor.getValue().size());
             assertTrue(toolMessagesCaptor.getValue().getFirst().isError());
+
+            verify(executionCheckpointService).save(
+                    eq(2003L), eq(1003L), eq(ExecutionStatusCodes.FAILED), any(), any(), any(), any());
+            verify(executionCheckpointService).clearClosurePending(2003L);
         } finally {
             submitter.close();
         }
