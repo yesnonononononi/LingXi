@@ -7,7 +7,7 @@
  */
 import {reactive} from 'vue';
 import {isDesktopApp, resolveBackendOrigin} from '../utils/apiConfig';
-import {reloadPage, type ElectronAPI} from '../utils/platform';
+import {reloadPage, type DesktopAPI} from '../utils/platform';
 import {t} from '../i18n';
 
 /** 接入码长度：后端启动期接入码是 6 位数字。 */
@@ -36,8 +36,8 @@ const state = reactive<RemotePairingState>({
 /** 用户本次页面生命周期里关过一次：后续 401 不再自动弹出来打扰。 */
 let dismissed = false;
 
-function electron(): ElectronAPI | undefined {
-  return typeof window === 'undefined' ? undefined : window.electronAPI;
+function desktopApi(): DesktopAPI | undefined {
+  return typeof window === 'undefined' ? undefined : window.desktopAPI;
 }
 
 function normalizeBase(url: string): string {
@@ -51,7 +51,7 @@ function normalizeBase(url: string): string {
  */
 export function requestRemotePairing(reason: string | null = null): void {
   if (state.open || state.submitting || dismissed) return;
-  const api = electron();
+  const api = desktopApi();
   if (!isDesktopApp() || !api?.bootstrapRemote) return;
 
   state.baseUrl = resolveBackendOrigin();
@@ -63,7 +63,7 @@ export function requestRemotePairing(reason: string | null = null): void {
 
 /** 找当前地址在客户端记着的旧后端记录：身份变了要先删它才能重新接入。 */
 async function loadStaleRecord(): Promise<void> {
-  const api = electron();
+  const api = desktopApi();
   if (!api?.listRemoteBackends) return;
   try {
     const entries = await api.listRemoteBackends();
@@ -77,7 +77,7 @@ async function loadStaleRecord(): Promise<void> {
 
 /** 删掉当前后端的旧记录（身份变化后的恢复动作）。 */
 export async function removeStaleBackend(): Promise<void> {
-  const api = electron();
+  const api = desktopApi();
   const instanceId = state.staleInstanceId;
   if (!api?.removeRemoteBackend || !instanceId || state.submitting) return;
 
@@ -100,7 +100,7 @@ export async function removeStaleBackend(): Promise<void> {
  * @param rawCode 用户输入的接入码（非数字会被剔除）
  */
 export async function submitRemotePairing(rawCode: string): Promise<boolean> {
-  const api = electron();
+  const api = desktopApi();
   const code = rawCode.replace(/\D/g, '');
   if (!api?.bootstrapRemote || state.submitting || code.length !== PAIRING_CODE_LENGTH) return false;
 
@@ -136,18 +136,16 @@ export function closeRemotePairing(): void {
 /**
  * 后端接入类 IPC 失败的对外文案。
  *
- * <p>宿主的拒绝有两种形态：Electron 抛 {@code Error}，Tauri 把命令的 {@code Result<T, String>}
- * 直接拒绝成裸字符串。只认 {@code instanceof Error} 会把后者当成空串，真实原因
- * （如「后端返回非 JSON 响应」）被兜底文案盖掉，弹窗上只剩一句「检查接入码」。</p>
+ * <p>Tauri 命令失败时把 {@code Result<T, String>} 直接拒绝成裸字符串；
+ * 同时也兼容普通 {@code Error} 实例。只认 {@code instanceof Error} 会把裸字符串当成空串，
+ * 真实原因（如「后端返回非 JSON 响应」）会被兜底文案盖掉。</p>
  *
  * @param error    宿主拒绝值
  * @param fallback 无可用文案时的兜底
  */
 export function describeBackendIpcError(error: unknown, fallback: string): string {
   const raw = typeof error === 'string' ? error : error instanceof Error ? error.message : '';
-  // 主进程抛错经 Electron IPC 会带 "Error invoking remote method '…': Error: " 前缀，去掉后才是给用户看的话。
-  const cleaned = raw.replace(/^Error invoking remote method '[^']*':\s*(?:Error:\s*)?/, '').trim();
-  return cleaned || fallback;
+  return raw.trim() || fallback;
 }
 
 export function useRemotePairing() {

@@ -17,7 +17,7 @@ export async function listRemoteBackends(): Promise<RemoteBackendEntry[]> {
   if (!isDesktopApp()) {
     return [];
   }
-  const api = window.electronAPI;
+  const api = window.desktopAPI;
   if (!api?.listRemoteBackends) {
     return [];
   }

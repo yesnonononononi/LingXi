@@ -5,7 +5,7 @@ import {freezeHostComponents} from './hostComponents';
 import {t} from '../i18n';
 import {resolveDesktopProtocolUrl} from '../utils/tauriBridge';
 
-import type {ElectronPluginsAPI, InstalledPluginManifest, PluginPackagePreview} from '../utils/platform';
+import type {DesktopPluginsAPI, InstalledPluginManifest, PluginPackagePreview} from '../utils/platform';
 import {
     forgetPluginActivation,
     registerPlugin,
@@ -39,9 +39,9 @@ const loadFailures = ref<PluginLoadFailure[]>([]);
 let initialized = false;
 let moduleLoadSeq = 0;
 
-function resolvePluginsApi(): ElectronPluginsAPI | undefined {
+function resolvePluginsApi(): DesktopPluginsAPI | undefined {
   if (typeof window === 'undefined') return undefined;
-  return window.electronAPI?.plugins;
+  return window.desktopAPI?.plugins;
 }
 
 /**
@@ -58,7 +58,7 @@ function resolvePluginsApi(): ElectronPluginsAPI | undefined {
  * 插件显示的就是 key，所以搬运时只许用稳定 key。</p>
  */
 function exposeHostRuntime(): void {
-  const hostFs = typeof window !== 'undefined' ? (window.electronAPI?.hostFs ?? null) : null;
+  const hostFs = typeof window !== 'undefined' ? (window.desktopAPI?.hostFs ?? null) : null;
   const components = freezeHostComponents();
   Object.assign(globalThis, {
     LingXi: Object.freeze({hostApiVersion: HOST_API_VERSION, vue: Vue, hostFs, components, i18n: {t}}),
@@ -141,7 +141,7 @@ async function importPluginModule(source: string): Promise<PluginModule> {
 }
 
 /** 安装的插件先按清单注册；入口模块推迟到用户应用时才下载执行，未应用的插件不跑任何代码。 */
-function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest): LingXiPlugin {
+function toLazyPlugin(api: DesktopPluginsAPI, manifest: InstalledPluginManifest): LingXiPlugin {
   return {
     id: manifest.id,
     name: manifest.name,
@@ -273,7 +273,7 @@ function toLazyPlugin(api: ElectronPluginsAPI, manifest: InstalledPluginManifest
   };
 }
 
-function registerInstalled(api: ElectronPluginsAPI, manifest: InstalledPluginManifest): Promise<void> {
+function registerInstalled(api: DesktopPluginsAPI, manifest: InstalledPluginManifest): Promise<void> {
   return registerPlugin(toLazyPlugin(api, manifest), {
     sourceDir: manifest.sourceDir || undefined,
     sourceType: manifest.sourceType ?? '',

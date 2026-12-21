@@ -80,7 +80,7 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
     activeIndex.value = 0;
   };
 
-  const checkSearchEnvironment = (): { sid?: string; wid?: string; client: NonNullable<Window['electronAPI']> } | null => {
+  const checkSearchEnvironment = (): { sid?: string; wid?: string; client: NonNullable<Window['desktopAPI']> } | null => {
     const sid = normalizeId(options.sessionId());
     const wid = normalizeId(options.workspaceId());
     if (!sid && !wid) {
@@ -88,7 +88,7 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
       searchError.value = t('chat.input.fileMentionNoWorkspace');
       return null;
     }
-    const client = typeof window !== 'undefined' ? window.electronAPI : undefined;
+    const client = typeof window !== 'undefined' ? window.desktopAPI : undefined;
     if (!client?.searchPreviewFiles) {
       clearSearchResults();
       searchError.value = t('chat.input.fileMentionDesktopRequired');
@@ -199,7 +199,7 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
    */
   const addLocalFiles = (files: File[]): File[] => {
     const images: File[] = [];
-    const pathForFile = typeof window !== 'undefined' ? window.electronAPI?.pathForFile : undefined;
+    const pathForFile = typeof window !== 'undefined' ? window.desktopAPI?.pathForFile : undefined;
     for (const file of files) {
       const kind = classifyLocalFile(file.name);
       if (kind === 'image') {
@@ -269,7 +269,7 @@ export function useChatFileMentions(options: UseChatFileMentionsOptions) {
     if (resolving.value) {
       return { ok: false, error: t('chat.input.fileMentionResolving') };
     }
-    const client = typeof window !== 'undefined' ? window.electronAPI : undefined;
+    const client = typeof window !== 'undefined' ? window.desktopAPI : undefined;
     const sid = normalizeId(options.sessionId());
     const wid = normalizeId(options.workspaceId());
     const attachmentEntries = mentionedFiles.value.filter(item => item.kind !== 'image');

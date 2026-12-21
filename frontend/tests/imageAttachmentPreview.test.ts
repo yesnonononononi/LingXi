@@ -15,7 +15,7 @@ import {h, nextTick} from 'vue';
  *   <li>单一实现：输入区与消息气泡都复用 `common/ImageLightbox.vue`，不许各自再写一套 dialog。</li>
  * </ol>
  *
- * <p>为什么用组件挂载而不是 Electron 真 DOM：`AgentAPI.chatLimits()` 是选图前置条件，
+ * <p>为什么用组件挂载而不是桌面端真 DOM：`AgentAPI.chatLimits()` 是选图前置条件，
  * 真渲染没有后端就永远 `canAttach=false`，用例只能靠桩才稳定。原生 dialog 的 UA 行为
  * （焦点陷阱 / Esc）由 `tests/messageImages.smoke.cjs` 在真 DOM 里覆盖，两层各管一段。</p>
  */
@@ -328,10 +328,10 @@ test('第三处消费方：用户历史消息图片也复用 ImageLightbox，禁
   assert.match(itemSource, /import ImageLightbox from '\.\.\/common\/ImageLightbox\.vue';/,
     '用户消息图片必须复用同一份预览组件，不要再写第二套');
   assert.doesNotMatch(itemSource, /<dialog/, '用户消息不得自建 dialog 预览');
-  // 缺陷回归：`window.open` 把 data:/blob: 图片交给 Electron，主进程只放行 http(s) 外链，
+  // 缺陷回归：`window.open` 把 data:/blob: 图片交给桌面宿主，宿主只放行 http(s) 外链，
   // 其余落到 action:'allow'，开出一个没有 preload 的空白窗口。
   assert.doesNotMatch(itemSource, /window\.open\(/,
-    '用户图片放大不得走 window.open：Electron 里只会得到一个白窗');
+    '用户图片放大不得走 window.open：桌面端只会得到一个白窗');
   assert.match(itemSource, /@click="openImagePreview\(imageUrl, index\)"/,
     '缩略图点击必须切到受控预览状态');
   assert.match(itemSource, /test-id="user-image-lightbox"/, '预览 dialog 要有稳定选择器供真 DOM 用例锚定');

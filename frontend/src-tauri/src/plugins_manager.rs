@@ -53,11 +53,6 @@ pub struct PluginRuntimeDecl {
     pub node: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PluginEngineDecl {
-    pub electron: String,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,7 +72,6 @@ pub struct InstalledPluginManifest {
     pub module: String,
     pub dependencies: HashMap<String, String>,
     pub runtime: Option<PluginRuntimeDecl>,
-    pub engine: PluginEngineDecl,
     pub permissions: Vec<String>,
     pub builtin: bool,
     pub legacy_v2: bool,
@@ -1475,13 +1469,6 @@ fn normalize_manifest(raw: &Value) -> Result<InstalledPluginManifest, String> {
     let permissions = normalize_permissions(obj.get("permissions"))?;
     let dependencies = normalize_dependencies(obj.get("dependencies"))?;
     let runtime = normalize_runtime(obj.get("runtime"))?;
-    let engine_electron = obj
-        .get("engine")
-        .and_then(Value::as_object)
-        .and_then(|e| e.get("electron"))
-        .and_then(Value::as_str)
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default();
 
     let is_builtin = obj.get("builtin").and_then(Value::as_bool).unwrap_or(false);
     let contributes = normalize_contributes(obj.get("contributes"), is_builtin)?;
@@ -1501,9 +1488,6 @@ fn normalize_manifest(raw: &Value) -> Result<InstalledPluginManifest, String> {
         module,
         dependencies,
         runtime,
-        engine: PluginEngineDecl {
-            electron: engine_electron,
-        },
         permissions,
         builtin: is_builtin,
         legacy_v2: false,

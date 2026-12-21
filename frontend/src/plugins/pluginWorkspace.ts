@@ -18,7 +18,7 @@ export function buildPluginWorkspaceApi(track?: (fn: Disposable) => Disposable):
 
   return {
     async writeDesignDocument(request) {
-      const api = window.electronAPI;
+      const api = window.desktopAPI;
       if (!api?.writeDesignDocument) throw new Error('设计原型保存需要桌面客户端');
       const result = await api.writeDesignDocument({
         sessionId: String(request.sessionId),
@@ -31,7 +31,7 @@ export function buildPluginWorkspaceApi(track?: (fn: Disposable) => Disposable):
     },
 
     async watchFile(request, onChange): Promise<WorkspaceFileWatchResult> {
-      const api = window.electronAPI;
+      const api = window.desktopAPI;
       const readFile = api?.previewFile;
       if (!readFile) throw new Error('监听工作区文件需要桌面客户端');
       const watchKey = createLocalId('plugin-watch');

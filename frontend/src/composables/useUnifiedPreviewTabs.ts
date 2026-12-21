@@ -113,7 +113,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     {immediate: true}
   );
 
-  // 同步浏览页面标签增删（来自 Electron 主进程状态）
+  // 同步浏览页面标签增删（来自桌面宿主状态）
   watch(
     () => pagePreview.tabs.value.map(tab => tab.id),
     (ids, prevIds) => {
@@ -263,7 +263,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   });
 
   const createNewTab = (): void => {
-    if (typeof window !== 'undefined' && typeof window.electronAPI?.projectPage?.command === 'function') {
+    if (typeof window !== 'undefined' && typeof window.desktopAPI?.projectPage?.command === 'function') {
       openPageFromNewTab('');
       return;
     }

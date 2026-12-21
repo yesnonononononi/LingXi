@@ -50,7 +50,7 @@ export function useFilePreview() {
     tab.loading = true;
     tab.error = '';
     try {
-      const api = window.electronAPI;
+      const api = window.desktopAPI;
       if (!api?.previewFile) throw new Error(t('filePreview.desktopRequired'));
       const result = await api.previewFile(toFilePreviewIpcRequest(tab.request));
       if (!result.ok) throw new Error(result.error);
@@ -103,8 +103,8 @@ export function useFilePreview() {
     }
     activeFileId.value = id;
     filePreviewOpen.value = true;
-    if (!unsubscribe && window.electronAPI?.onFileChanged) {
-      unsubscribe = window.electronAPI.onFileChanged(({ watchId }) => {
+    if (!unsubscribe && window.desktopAPI?.onFileChanged) {
+      unsubscribe = window.desktopAPI.onFileChanged(({ watchId }) => {
         const changed = fileTabs.value.find(item => item.data?.watchId === watchId);
         if (changed) void refreshFile(changed);
       });
@@ -116,7 +116,7 @@ export function useFilePreview() {
     const index = fileTabs.value.findIndex(tab => tab.id === id);
     const tab = fileTabs.value[index];
     if (!tab) return;
-    if (tab.data?.watchId) void window.electronAPI?.unwatchFile?.(tab.data.watchId);
+    if (tab.data?.watchId) void window.desktopAPI?.unwatchFile?.(tab.data.watchId);
     releaseTabData(tab.data);
     fileTabs.value.splice(index, 1);
     if (activeFileId.value === id) activeFileId.value = fileTabs.value[Math.min(index, fileTabs.value.length - 1)]?.id ?? '';
@@ -127,7 +127,7 @@ export function useFilePreview() {
     const tab = activeFile.value;
     if (!tab) return;
     try {
-      const handler = action === 'open' ? window.electronAPI?.openFile : window.electronAPI?.revealFile;
+      const handler = action === 'open' ? window.desktopAPI?.openFile : window.desktopAPI?.revealFile;
       if (!handler) throw new Error(t('filePreview.operationDesktopRequired'));
       const result = await handler(toFilePreviewIpcRequest(tab.request));
       if (!result.ok) throw new Error(result.error);
@@ -140,7 +140,7 @@ export function useFilePreview() {
   onBeforeUnmount(() => {
     unsubscribe?.();
     for (const tab of fileTabs.value) {
-      if (tab.data?.watchId) void window.electronAPI?.unwatchFile?.(tab.data.watchId);
+      if (tab.data?.watchId) void window.desktopAPI?.unwatchFile?.(tab.data.watchId);
       releaseTabData(tab.data);
     }
     fileTabs.value = [];

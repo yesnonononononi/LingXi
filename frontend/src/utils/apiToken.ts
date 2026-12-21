@@ -2,7 +2,7 @@
  * 渲染层的远程接入凭证缓存。
  *
  * <p>后端对包括回环在内的所有请求统一鉴权，因此每个请求都要带 Bearer。凭证由主进程用本机设备私钥换出
- * （见 `electron/remote-identity.cjs`），渲染层只能经 IPC 取用。</p>
+ * （见 `src-tauri/src/remote_identity.rs`），渲染层只能经 IPC 取用。</p>
  *
  * <p><b>寻址用的是「后端真实 origin」而不是请求基址</b>：开发态请求走 Vite 代理，请求基址是空串，
  * 而凭证按后端 origin 记账 —— 拿空串去查凭证必然查不到，表现就是全站 401。</p>
@@ -61,7 +61,7 @@ function absorbRenewal(renewal: RemoteAuthRenewal | null): string | null {
 }
 
 
-/** 取凭证；非 Electron 环境（纯浏览器调试）返回 null，由后端按匿名端点处理。 */
+/** 取凭证；非桌面端环境（纯浏览器调试）返回 null，由后端按匿名端点处理。 */
 export function loadApiToken(): Promise<string | null> {
   if (token.value) {
     return Promise.resolve(token.value);
@@ -69,7 +69,7 @@ export function loadApiToken(): Promise<string | null> {
   if (pending) {
     return pending;
   }
-  const api = typeof window === 'undefined' ? undefined : window.electronAPI;
+  const api = typeof window === 'undefined' ? undefined : window.desktopAPI;
   const readToken = api?.authToken;
   if (!readToken) {
     return Promise.resolve(null);
@@ -151,7 +151,7 @@ export function resetApiToken(): void {
 export async function refreshApiToken(): Promise<boolean> {
   const previous = token.value;
   resetApiToken();
-  const api = typeof window === 'undefined' ? undefined : window.electronAPI;
+  const api = typeof window === 'undefined' ? undefined : window.desktopAPI;
   const renew = api?.renewRemoteToken;
   if (renew) {
     // 握手失败（未接入、后端身份变化、后端不可达）不改变结果：调用方按既有的 401 分支处理。

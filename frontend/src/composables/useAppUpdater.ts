@@ -30,9 +30,9 @@ export function useAppUpdater() {
   const errorMessage = ref('');
   const /** 是否已订阅（避免重复注册） */ subscribed = ref(false);
 
-  /** 是否处于 Electron 桌面端且更新接口可用 */
+  /** 是否处于桌面端且更新接口可用 */
   const supported =
-    typeof window !== 'undefined' && typeof window.electronAPI?.updater?.getState === 'function';
+    typeof window !== 'undefined' && typeof window.desktopAPI?.updater?.getState === 'function';
 
   let unsubscribe: (() => void) | null = null;
 
@@ -60,7 +60,7 @@ export function useAppUpdater() {
    */
   async function refresh() {
     if (!supported) return;
-    const initial = await window.electronAPI!.updater!.getState();
+    const initial = await window.desktopAPI!.updater!.getState();
     if (!initial) return;
     currentVersion.value = initial.currentVersion;
     if (!initial.enabled) {
@@ -92,7 +92,7 @@ export function useAppUpdater() {
   /** 手动检查更新。返回是否成功发起（不代表「有更新」） */
   async function check(): Promise<boolean> {
     if (!supported) return false;
-    const r = await window.electronAPI!.updater!.check();
+    const r = await window.desktopAPI!.updater!.check();
     if (!r.ok && r.error) {
       errorMessage.value = r.error;
       state.value = 'error';
@@ -102,7 +102,7 @@ export function useAppUpdater() {
 
   async function download(): Promise<boolean> {
     if (!supported) return false;
-    const r = await window.electronAPI!.updater!.download();
+    const r = await window.desktopAPI!.updater!.download();
     if (!r.ok && r.error) {
       errorMessage.value = r.error;
       state.value = 'error';
@@ -112,19 +112,19 @@ export function useAppUpdater() {
 
   async function install(): Promise<boolean> {
     if (!supported) return false;
-    const r = await window.electronAPI!.updater!.install();
+    const r = await window.desktopAPI!.updater!.install();
     if (!r.ok && r.error) errorMessage.value = r.error;
     return r.ok;
   }
 
   async function openLog() {
     if (!supported) return;
-    await window.electronAPI!.updater!.openLog();
+    await window.desktopAPI!.updater!.openLog();
   }
 
   onMounted(() => {
     if (!supported || subscribed.value) return;
-    unsubscribe = window.electronAPI!.updater!.onState(apply);
+    unsubscribe = window.desktopAPI!.updater!.onState(apply);
     subscribed.value = true;
     // 先订阅再拉初值：反序会丢掉「订阅建立前」已经发生的状态变化
     void refresh();

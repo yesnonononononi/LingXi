@@ -6,6 +6,12 @@ import {describe, test} from 'node:test';
 import {resolveTerminalTheme, TERMINAL_MIN_CONTRAST_RATIO} from '../../plugins/lingxi-terminal/src/xtermTheme';
 import {resolveTerminalOptions} from '../../plugins/lingxi-terminal/src/xtermOptions';
 import {createTerminalMenuActions, resolveTerminalMenuCommands} from '../../plugins/lingxi-terminal/src/terminalContextMenu';
+import {
+  AUTO_CD_WORKSPACE_KEY,
+  readAutoCdWorkspace,
+  resolveSpawnCwd,
+  writeAutoCdWorkspace,
+} from '../../plugins/lingxi-terminal/src/settings';
 import {validateShortcutText} from '../src/utils/shortcuts';
 
 /**
@@ -14,7 +20,7 @@ import {validateShortcutText} from '../src/utils/shortcuts';
  * <p>两层：①清单必须带 `native` + `runtime.node` + 依赖版本，否则宿主根本不起进程；
  * ②node 侧协议要真能跑 —— 在**普通 Node** 里加载真实的 `runtime/terminal.cjs`，
  * 用假的 `process.parentPort` 冒充宿主。node-pty 是 N-API 且包内自带 prebuilds，
- * Node 与 Electron 里加载的是同一份二进制，不用为了测它去起 Electron。</p>
+ * Node 与桌面宿主里加载的是同一份二进制，不用为了测它去起桌面壳。</p>
  */
 
 const require_ = createRequire(import.meta.url);
@@ -113,6 +119,36 @@ describe('清单与依赖', () => {
 
     const bundle = fs.readFileSync(path.join(PLUGIN_DIR, 'dist', 'index.js'), 'utf8');
     assert.match(bundle, /registerShortcut\(\{\s*id: "open"/);
+  });
+
+  test('产物里注册了终端设置页与自动导航工作区开关', () => {
+    const bundle = fs.readFileSync(path.join(PLUGIN_DIR, 'dist', 'index.js'), 'utf8');
+    assert.match(bundle, /registerSettingsTab\(/);
+    assert.match(bundle, /terminal-auto-cd-workspace-switch/);
+  });
+});
+
+describe('设置：自动导航到工作区', () => {
+  test('默认开启，关闭后不向 pty.spawn 传工作区目录', () => {
+    const backing = new Map<string, unknown>();
+    const storage = {
+      get<T>(key: string, fallback: T): T {
+        return backing.has(key) ? (backing.get(key) as T) : fallback;
+      },
+      set(key: string, value: unknown): void {
+        backing.set(key, value);
+      },
+    };
+
+    assert.equal(readAutoCdWorkspace(storage), true, '缺省应自动进入工作区');
+    assert.equal(resolveSpawnCwd('D:\\Code\\demo ', readAutoCdWorkspace(storage)), 'D:\\Code\\demo');
+    assert.equal(resolveSpawnCwd('   ', readAutoCdWorkspace(storage)), undefined);
+    assert.equal(resolveSpawnCwd(null, readAutoCdWorkspace(storage)), undefined);
+
+    writeAutoCdWorkspace(storage, false);
+    assert.equal(backing.get(AUTO_CD_WORKSPACE_KEY), false);
+    assert.equal(readAutoCdWorkspace(storage), false);
+    assert.equal(resolveSpawnCwd('D:\\Code\\demo', readAutoCdWorkspace(storage)), undefined);
   });
 });
 
@@ -229,7 +265,7 @@ describe('终端右键菜单：复制、粘贴、剪切', () => {
       },
     });
 
-    assert.equal(actions.paste, undefined, '粘贴应回落宿主原生 webContents.paste()');
+    assert.equal(actions.paste, undefined, '粘贴应回落宿主原生粘贴命令');
 
     await actions.copy?.();
     assert.deepEqual(written, ['npm run build']);
@@ -434,6 +470,38 @@ describe('node 侧协议', {skip: process.platform !== 'win32'}, () => {
     } finally {
       // 断言失败时 shell 还活着，不收掉这个 conpty 测试进程就退不出去
       call('pty.kill', {sessionId: session.sessionId});
+    }
+  });
+
+  test('pty.spawn 传入合法 cwd 时落在目标目录；非法目录安全回落不报错', async () => {
+    const {call, events, waitFor} = loadRuntime();
+    const targetDir = path.join(PLUGIN_DIR, 'runtime');
+    const validSpawn = call('pty.spawn', {shell: 'cmd', cols: 120, rows: 30, cwd: targetDir});
+    assert.equal(validSpawn.ok, true, String(validSpawn.error));
+    const validId = (validSpawn.result as {sessionId: string}).sessionId;
+
+    const missingDir = path.join(PLUGIN_DIR, '__non_existent_workspace_dir__');
+    const fallbackSpawn = call('pty.spawn', {shell: 'cmd', cols: 120, rows: 30, cwd: missingDir});
+    assert.equal(fallbackSpawn.ok, true, `非法 cwd 应回落默认目录而非报错：${String(fallbackSpawn.error)}`);
+    const fallbackId = (fallbackSpawn.result as {sessionId: string}).sessionId;
+
+    const outputOf = (sessionId: string): string =>
+      events
+        .filter(item => item.event === 'pty.data' && item.payload.sessionId === sessionId)
+        .map(item => String(item.payload.data))
+        .join('');
+
+    try {
+      call('pty.write', {sessionId: validId, data: 'cd\r\n'});
+      await waitFor(
+        () => outputOf(validId).toLowerCase().includes(targetDir.toLowerCase()),
+        'cmd 落在指定工作区目录',
+      );
+      call('pty.write', {sessionId: fallbackId, data: 'echo LX-FALLBACK-OK\r\n'});
+      await waitFor(() => outputOf(fallbackId).includes('LX-FALLBACK-OK'), '非法目录回落后会话可正常交互');
+    } finally {
+      call('pty.kill', {sessionId: validId});
+      call('pty.kill', {sessionId: fallbackId});
     }
   });
 });

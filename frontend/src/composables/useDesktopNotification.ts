@@ -33,7 +33,7 @@ export type NotifyOutcome = NotifyKind;
  * 通知闸门：决定「这一刻该不该弹」。
  *
  * <p>抽成独立类而不是塞进 composable，是因为它的判定是通知功能里唯一值得
- * 做变异测试的部分 —— 没有 DOM、没有 Electron，纯时间与状态。</p>
+ * 做变异测试的部分 —— 没有 DOM、没有桌面宿主，纯时间与状态。</p>
  */
 export class NotificationGate {
   /** key = `${sessionId}|${kind}`，值是上次放行的时间戳。 */

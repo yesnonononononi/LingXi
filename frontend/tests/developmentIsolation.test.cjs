@@ -35,7 +35,7 @@ test('显式配置在开发页面同样生效，未配置时开发走代理、�
     } }).code;
     let configured = 'http://localhost:8088';
     const module = { exports: {} };
-    vm.runInNewContext(code, { module, exports: module.exports, window: { electronAPI: {} },
+    vm.runInNewContext(code, { module, exports: module.exports, window: { desktopAPI: {} },
       localStorage: { getItem: () => configured } });
     // 显式保存的地址就是用户意图（开发调试常要连隧道/局域网后端），两种构建都尊重它。
     assert.equal(module.exports.getApiBaseUrl(), configured);
@@ -53,7 +53,7 @@ test('开发态凭证按主进程给出的默认后端 origin 寻址，不拿空
   } }).code;
   const module = { exports: {} };
   vm.runInNewContext(code, { module, exports: module.exports,
-    window: { electronAPI: { defaultBackendOrigin: 'http://localhost:8099' },
+    window: { desktopAPI: { defaultBackendOrigin: 'http://localhost:8099' },
       location: { origin: 'http://localhost:5174' } },
     localStorage: { getItem: () => null } });
   // 请求基址仍然是空串（走 Vite 代理），但凭证不能拿它当后端身份。
@@ -84,7 +84,7 @@ test('绝对路径预览使用生效的后端地址，未配置时开发版走�
       localStorage: { getItem: key => key === 'lingxi_api_base_url' ? storedUrl : null },
       window: {
         location: { origin: development ? origin : 'file://' },
-        electronAPI: {
+        desktopAPI: {
           previewFile: async request => {
             baseUrls.push(request.baseUrl);
             return { ok: true, data: {} };
@@ -120,7 +120,7 @@ test('Vite 的实际代理表将业务请求送到开发端口', () => {
   }
 });
 
-test('Vite 监听源码，但跳过 Electron 验证缓存目录', { timeout: 15000 }, async t => {
+test('Vite 监听源码，但跳过桌面验证缓存目录', { timeout: 15000 }, async t => {
   const root = path.resolve(__dirname, '..');
   fs.mkdirSync(path.join(root, '.run'), { recursive: true });
   const temporary = fs.mkdtempSync(path.join(root, '.run', 'watch-canary-'));

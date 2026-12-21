@@ -2,7 +2,7 @@
  * `utils/imageTransfer.ts` 的纯逻辑单测：文件名推导 + 取字节的边界。
  *
  * <p>取字节只在 node 里测 `data:` 与不可读地址两条：`blob:` 需要真实浏览器（由
- * `tests/imageContextMenu.smoke.cjs` 在 Electron 里覆盖），这里测的是「大小上限、空内容、
+ * 这里测的是「大小上限、空内容、
  * 失败要抛中文错误」这些用户真的会撞上的分支。</p>
  */
 

@@ -5,7 +5,7 @@ import {useConfirm} from '../src/composables/useConfirm';
 /**
  * 弹窗三态的唯一实现点：`confirm`（问 yes/no）、`notice`（只说一句）、`busy`（进行中，不可关闭）。
  *
- * <p>本轮的技术债就是「把 `window.alert` 全部换掉」：原生弹窗的标题由 Electron 按 app name 填
+ * <p>本轮的技术债就是「把 `window.alert` 全部换掉」：原生弹窗的标题由桌面 WebView 按应用名填
  * （历史包名一路漏到用户脸上）、样式与主题脱钩、阻塞渲染。要换干净就得先保证替代品在这三种
  * 语义上各自正确 —— 尤其是 `busy`：它被用来包住整树删除 / 整库清空，一旦能被 Enter 或 Esc
  * 关掉，用户会以为操作被取消了，而后端其实还在删。</p>

@@ -50,7 +50,7 @@ const openFile = (path: string): void => {
 };
 
 const revealTreeRow = async (path: string): Promise<void> => {
-  const bridge = window.electronAPI?.revealFile;
+  const bridge = window.desktopAPI?.revealFile;
   const sid = sessionId();
   if (!bridge || !sid || !path) return;
   try {

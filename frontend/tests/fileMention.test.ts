@@ -70,7 +70,7 @@ test('addLocalFiles：图片退回草稿上传，文档与文本直接保留 Fil
   (globalThis as { window: unknown }).window = {
     location: { origin: 'http://localhost:8088' },
     localStorage: { getItem: () => null },
-    electronAPI: {
+    desktopAPI: {
       pathForFile: (file: File) => `D:\\downloads\\${file.name}`,
     },
   };
@@ -126,7 +126,7 @@ test('useChatFileMentions：工作区 @ 引用非图片统一经 readWorkspaceAt
   (globalThis as { window: unknown }).window = {
     location: { origin: 'http://localhost:8088' },
     localStorage: { getItem: () => null },
-    electronAPI: {
+    desktopAPI: {
       searchPreviewFiles: async (req: { workspaceId?: string; baseUrl: string; keyword: string }) => {
         searchCalls.push(req);
         return {

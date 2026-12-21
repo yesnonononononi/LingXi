@@ -35,7 +35,7 @@ test('扫光类用渐变裁切文字并驱动动画', () => {
   assert.match(css, /@keyframes\s+lx-sweep-text-shift\s*\{/, '缺少扫光关键帧');
   // 不能写成 /background-clip:\s*text/：它会命中 "-webkit-background-clip: text" 造成假绿。
   assert.match(block, /[\s;{]background-clip:\s*text/, '必须裁切到文字，否则是一块色带糊在字上');
-  assert.match(block, /-webkit-background-clip:\s*text/, 'Electron/Chromium 需要 -webkit 前缀');
+  assert.match(block, /-webkit-background-clip:\s*text/, 'Chromium/WebView 需要 -webkit 前缀');
   assert.match(block, /color:\s*transparent/, '文字本体必须透明，让渐变透出来');
   assert.match(block, /animation:\s*lx-sweep-text-shift/, '样式块必须引用扫光关键帧');
 });

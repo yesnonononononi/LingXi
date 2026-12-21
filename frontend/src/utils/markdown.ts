@@ -196,7 +196,7 @@ const LOCAL_DIR_ICON = '<svg class="lx-local-file-icon" viewBox="0 0 24 24" fill
  * 本地文件或目录链接开标签：不写 href 与 target。
  *
  * <p>没有 href 就不会被浏览器当成需要跳转的链接 —— 中键、Ctrl+点击、键盘激活都不会另开一个
- * Electron 窗口，行为只剩 MarkdownRenderer 的点击委托。少了 href 也意味着必须自己补
+ * 桌面窗口，行为只剩 MarkdownRenderer 的点击委托。少了 href 也意味着必须自己补
  * `role`/`tabindex`，否则键盘用户永远点不到它。</p>
  *
  * <p>行号徽标走 CSS `::after` + 属性，而不是塞进标签内容：`link_close` 才是链接文本的收尾，

@@ -204,7 +204,7 @@ const FRONTEND_ROOT = path.resolve(HERE, '..');
  * C-8：插件在源码里 import 的纯 JS 依赖，不得同时出现在宿主 `dependencies`。
  *
  * <p>这类依赖由构建期内联进插件产物（见 `plugin-build.mjs` 的 `hostDependencyResolver`），
- * 宿主只需要在 `devDependencies` 里装一份供构建解析。写进 `dependencies` 会被 electron-builder
+ * 宿主只需要在 `devDependencies` 里装一份供构建解析。写进 `dependencies` 会被打包进运行时依赖，
  * 打进安装包 —— 用户白白多装一份已经内联过的包。</p>
  *
  * @param frontendRoot 宿主目录（读它的 `package.json`）

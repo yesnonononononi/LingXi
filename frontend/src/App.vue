@@ -8,7 +8,7 @@ import LxToast from './components/common/LxToast.vue'
 import AskAiPopover from './components/chat/AskAiPopover.vue'
 import DesktopTitleBar from './components/common/DesktopTitleBar.vue'
 import SlotOutlet from './extensions/slots/SlotOutlet.vue'
-import {isElectron} from './utils/platform'
+import {isDesktop} from './utils/platform'
 import {useSettingsSync} from './composables/useSettingsSync'
 import {useProjectPagePreview} from './composables/useProjectPagePreview'
 import {syncBrowserMcpOnStartup} from './composables/useBrowserMcp'
@@ -20,7 +20,7 @@ import {
   uninstallShortcutDispatcher
 } from './composables/useShortcuts'
 
-const hasDesktopTitleBar = isElectron() && window.electronAPI?.customTitleBar === true
+const hasDesktopTitleBar = isDesktop() && window.desktopAPI?.customTitleBar === true
 const applicationSessions = useApplicationSessionStore()
 // 设置真源在服务端，多窗口各持一份镜像：挂载时接上「焦点回读 + 广播回读」。
 useSettingsSync()
@@ -82,7 +82,7 @@ html:has(.lx-chat-shell) body {
 }
 
 /* 顶部标题栏条带高度：唯一定义点（CSS 侧）。
-   必须与 electron/main.cjs 里 `titleBarOverlay.height` 一致 —— 那条是系统画窗口按钮的
+   必须与 Tauri 窗口自定义标题栏高度一致 —— 那条是系统画窗口按钮的
    可点击区域，对不上就等于留了一块别人看不见、用户点不动的死区。
    挂到根元素而不是各列身上：Teleport 到 body 的全屏层（设置面板）也要读它，
    否则面板的关闭按钮会落在系统窗口按钮那一小块上。 */

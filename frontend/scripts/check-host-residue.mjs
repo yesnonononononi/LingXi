@@ -3,7 +3,7 @@
  *
  * <p>三条判据：
  * <ol>
- *   <li>宿主源码与配置（`electron` / `src` / `scripts` / `tests` / 根配置 / CI 工作流）
+ *   <li>宿主源码与配置（`src-tauri` / `src` / `scripts` / `tests` / 根配置 / CI 工作流）
  *       里不得出现这一族标识符：ASCII 词根与中文写法两族都判，见
  *       {@link RESIDUE_PATTERN} 与 {@link CN_RESIDUE_PATTERN}；</li>
  *   <li>随包分发目录与安装包落地产物里不得出现桌宠插件包；</li>

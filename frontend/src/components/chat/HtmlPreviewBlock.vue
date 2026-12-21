@@ -156,7 +156,7 @@ watch(
 
     if (!visible) return;
 
-    const previewFile = window.electronAPI?.previewFile;
+    const previewFile = window.desktopAPI?.previewFile;
     if (!previewFile) {
       loading.value = false;
       htmlContent.value = '';

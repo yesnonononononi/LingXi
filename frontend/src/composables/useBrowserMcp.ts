@@ -11,7 +11,7 @@ import {
 } from '../services/hostMcp';
 import type {McpRequest, McpVO} from '../types/chat';
 import {isOk} from '../utils/api';
-import {type BrowserMcpServerStatus, isElectron} from '../utils/platform';
+import {type BrowserMcpServerStatus, isDesktop} from '../utils/platform';
 import {toast} from './useToast';
 
 export const BROWSER_MCP_SERVER_NAME = 'lingxi-browser';
@@ -41,10 +41,10 @@ function endpointOf(status: { url: string; token: string }): HostMcpEndpoint {
   };
 }
 
-/** 当前 Electron 暴露的内置浏览器 MCP 通道；非桌面端为 undefined。 */
+/** 当前桌面宿主暴露的内置浏览器 MCP 通道；非桌面端为 undefined。 */
 function browserMcpApi() {
-  if (!isElectron()) return undefined;
-  return window.electronAPI?.browserMcp;
+  if (!isDesktop()) return undefined;
+  return window.desktopAPI?.browserMcp;
 }
 
 /**

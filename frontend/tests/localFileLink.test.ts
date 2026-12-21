@@ -14,8 +14,8 @@ import {renderMarkdownHtml} from '../src/utils/markdown';
 
 test('本地绝对路径链接：盘符路径、前导斜杠写法与行号', () => {
   // 用户/模型最常见的写法：Markdown 里给绝对路径补一个前导斜杠。
-  assert.deepEqual(parseLocalFileLink('/D:/Code/LingXi/frontend/electron/file-preview.cjs:34'),
-    { path: 'D:/Code/LingXi/frontend/electron/file-preview.cjs', line: 34 });
+  assert.deepEqual(parseLocalFileLink('/D:/Code/LingXi/frontend/src/utils/platform.ts:34'),
+    { path: 'D:/Code/LingXi/frontend/src/utils/platform.ts', line: 34 });
   assert.deepEqual(parseLocalFileLink('D:/Code/LingXi/a.md'), { path: 'D:/Code/LingXi/a.md' });
   assert.deepEqual(parseLocalFileLink('/home/summit/a.py:7'), { path: '/home/summit/a.py', line: 7 });
 });

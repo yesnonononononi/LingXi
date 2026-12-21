@@ -90,7 +90,7 @@ export function createBrowserAgentHudBridge(options?: BrowserAgentHudOptions): B
   let autoOpenedInRun = false;
 
   const getUpdater = () =>
-    typeof window === 'undefined' ? undefined : window.electronAPI?.projectPage?.updateAgentHud;
+    typeof window === 'undefined' ? undefined : window.desktopAPI?.projectPage?.updateAgentHud;
 
   const canPush = () => targetAvailable && getUpdater() !== undefined;
 

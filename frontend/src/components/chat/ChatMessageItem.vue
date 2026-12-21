@@ -212,13 +212,13 @@
       >
       <div class="w-full min-w-0" data-testid="whole-process" data-slot="process-panel">
         <button v-if="showWholeProcessToggle" type="button" data-testid="whole-process-toggle" :aria-expanded="wholeProcessExpanded"
-          class="flex w-full min-w-0 items-center gap-2 py-1 text-left text-lx-fs-md cursor-pointer"
+          class="inline-flex max-w-full min-w-0 items-center gap-1.5 py-0.5 text-left text-lx-fs-md font-normal text-lx-muted hover:text-lx-secondary transition-colors cursor-pointer"
           @click="processExpansion = !wholeProcessExpanded">
-          <svg class="h-3.5 w-3.5 shrink-0 transition-transform" :class="wholeProcessExpanded ? 'rotate-90' : ''"
+          <span class="tabular-nums">{{ wholeProcessLabel }}</span>
+          <svg class="h-3.5 w-3.5 shrink-0 opacity-80 transition-transform" :class="wholeProcessExpanded ? 'rotate-90' : ''"
             viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7" />
           </svg>
-          <span class="font-medium">{{ t('chat.message.process') }}</span>
           <span v-if="!wholeProcessExpanded && wholeProcessStatus" class="min-w-0 truncate text-lx-fs-sm text-lx-warning dark:text-lx-warning"
             data-testid="whole-process-status">{{ wholeProcessStatus }}</span>
         </button>
@@ -360,7 +360,7 @@ import {
   toTurnStatus,
   turnStatusLabel
 } from '../../utils/turnStatus';
-import {formatDurationOrPlaceholder} from '../../utils/format';
+import {formatCompactDuration, formatDurationOrPlaceholder} from '../../utils/format';
 import {resolveTokenUsage} from '../../utils/tokenUsage';
 import {resolveAwaitModelResponse} from '../../utils/awaitModelResponse';
 import {hasPendingTool, hasTerminalEvidence, resolveTurnRunning} from '../../utils/turnRunning';
@@ -393,7 +393,7 @@ import {
 import type {PastedDocument} from '../../utils/pastedDocument';
 import {parseUserMessageParts} from '../../utils/userMessageParts';
 import {openSessionAttachment, resolveSessionAttachmentFile} from '../../utils/openSessionAttachment';
-import {isElectron, revealFileInFolder} from '../../utils/platform';
+import {isDesktop, revealFileInFolder} from '../../utils/platform';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import {splitMessageAttachments} from '../../utils/messageAttachment';
 import {sessionAttachmentUrl} from '../../services/draft';
@@ -470,7 +470,7 @@ const userImageUrls = computed(() => {
 const openingAttachmentId = ref<string | null>(null);
 const attachmentOpenError = ref<{ id: string; message: string } | null>(null);
 /** 右键菜单只在桌面端可用：临时副本、文件管理器与预览框都是主进程能力。 */
-const attachmentMenuEnabled = isElectron();
+const attachmentMenuEnabled = isDesktop();
 /** 右侧预览的注入通道；由 ChatView 提供，独立挂载时没有。 */
 const openFilePreview = inject(FILE_PREVIEW_KEY, null);
 
@@ -703,6 +703,13 @@ const wholeProcessExpanded = computed(() => !showWholeProcessToggle.value || (pr
 // 整组总览直接合并各段摘要，不再对全部 items 跑第二趟 summarizeProcess（每 token 省一趟）。
 const wholeProcessSummary = computed(() => processViews.value.totals);
 const wholeProcessStatus = computed(() => formatProcessStatus(wholeProcessSummary.value, { running: 'never' }));
+const wholeProcessLabel = computed(() => {
+  const ms = execSummary.value ? execSummary.value.elapsedMs : props.message.durationMs;
+  if (ms != null && ms > 0) {
+    return t('chat.message.workedFor', { duration: formatCompactDuration(ms) });
+  }
+  return t('chat.message.process');
+});
 
 
 /** 过程折叠区之外的互动卡片（映射为卡片展示数据；启用底部停靠时过滤掉已上浮的非 PLAN 未决卡）。 */
@@ -964,7 +971,7 @@ const actionsSlotProps = computed<ChatMessageActionsSlotProps>(() => ({
  * 用户消息图片的放大预览状态：null = 未打开。
  *
  * <p>受控状态归本组件，{@code ImageLightbox} 只发 `close`。这里不用 `window.open`：
- * Electron 里 data:/blob: 图片会新开一个没有 preload 的空白窗口。</p>
+ * 桌面端 WebView 里 data:/blob: 图片不能新开外部空白窗口。</p>
  */
 const previewImage = ref<{url: string; name: string} | null>(null);
 

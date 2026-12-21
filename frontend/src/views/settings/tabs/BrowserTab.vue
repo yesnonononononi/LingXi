@@ -4,7 +4,7 @@ import {t} from '../../../i18n';
 import LxInput from '../../../components/common/LxInput.vue';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {useToast} from '../../../composables/useToast';
-import {isElectron} from '../../../utils/platform';
+import {isDesktop} from '../../../utils/platform';
 import {
   ACTION_TIMEOUT_OPTIONS,
   ZOOM_OPTIONS,
@@ -36,7 +36,7 @@ const customSearchDraft = ref('');
 const proxyUrlDraft = ref('');
 
 const hasDesktopBridge = computed(
-  () => isElectron() && Boolean(window.electronAPI?.browserSettings),
+  () => isDesktop() && Boolean(window.desktopAPI?.browserSettings),
 );
 const dataInfo = ref<BrowserDataInfo | null>(null);
 const clearingData = ref(false);
@@ -117,7 +117,7 @@ const newWindowOptions: ReadonlyArray<{value: BrowserNewWindowBehavior; labelKey
 ];
 
 const loadDataInfo = async (): Promise<void> => {
-  const api = window.electronAPI?.browserSettings;
+  const api = window.desktopAPI?.browserSettings;
   if (!api) return;
   try {
     const res = await api.getDataInfo();
@@ -130,7 +130,7 @@ const loadDataInfo = async (): Promise<void> => {
 };
 
 const handleOpenDataDir = async (): Promise<void> => {
-  const api = window.electronAPI?.browserSettings;
+  const api = window.desktopAPI?.browserSettings;
   if (!api) return;
   try {
     const res = await api.openDataDir();
@@ -143,7 +143,7 @@ const handleOpenDataDir = async (): Promise<void> => {
 };
 
 const handleClearData = async (): Promise<void> => {
-  const api = window.electronAPI?.browserSettings;
+  const api = window.desktopAPI?.browserSettings;
   if (!api || clearingData.value) return;
   clearingData.value = true;
   try {

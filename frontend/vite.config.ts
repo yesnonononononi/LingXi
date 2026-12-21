@@ -104,7 +104,7 @@ export default defineConfig({
   },
   server: {
     port: 5174,
-    // Electron 验证产物与 Tauri Rust 构建产物含独占锁定文件，监听它们会导致开发服务器退出。
+    // 桌面验证产物与 Tauri Rust 构建产物含独占锁定文件，监听它们会导致开发服务器退出。
     watch: { ignored: ['**/.run/**', '**/src-tauri/**'] },
     proxy,
     /**

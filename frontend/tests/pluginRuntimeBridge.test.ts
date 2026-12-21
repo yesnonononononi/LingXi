@@ -23,7 +23,7 @@ let runtimeEventHandler: ((event: PluginRuntimeEvent) => void) | undefined;
 let pagehideHandler: (() => void) | undefined;
 let callResult: {ok: boolean; result?: unknown; error?: string} = {ok: true, result: {pid: 7}};
 
-function installElectronStub(): void {
+function installDesktopStub(): void {
   calls = [];
   runtimeEventHandler = undefined;
   pagehideHandler = undefined;
@@ -33,7 +33,7 @@ function installElectronStub(): void {
     addEventListener: (name: string, handler: () => void) => {
       if (name === 'pagehide') pagehideHandler = handler;
     },
-    electronAPI: {
+    desktopAPI: {
       plugins: {
         runtimeStart: async (pluginId: string) => {
           calls.push({channel: 'runtime-start', payload: pluginId});
@@ -72,7 +72,7 @@ function installElectronStub(): void {
 beforeEach(() => {
   resetPluginHost();
   resetPluginRuntimeForTest();
-  installElectronStub();
+  installDesktopStub();
 });
 
 async function activateCapturingPlugin(id: string): Promise<PluginContext> {
@@ -148,7 +148,7 @@ test('插件停用：退订并停掉进程', async () => {
   assert.deepEqual(seen, [], '停用后不许再往已卸载的组件里写状态');
 });
 
-test('页面卸载（重载不销毁 webContents）时收掉本页名下的进程', async () => {
+test('页面卸载（重载不销毁宿主 WebView）时收掉本页名下的进程', async () => {
   const ctx = await activateCapturingPlugin('demo.term');
   ctx.runtime.on('pty.data', () => {});
   pagehideHandler?.();

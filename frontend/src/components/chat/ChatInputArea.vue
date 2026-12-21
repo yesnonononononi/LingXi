@@ -1688,7 +1688,7 @@ onMounted(() => {
   fetchAgents(1);
   // 声明式快捷键触发的命令要读当前输入框，上下文由这里提供
   disposeCommandContext = provideInputCommandContext(buildInputActionContext);
-  disposeFileDrop = window.electronAPI?.onFileDrop?.((event) => {
+  disposeFileDrop = window.desktopAPI?.onFileDrop?.((event) => {
     isFileDragOver.value = false;
     if (event.paths.length > 0) {
       fileMention.addDroppedPaths(event.paths);

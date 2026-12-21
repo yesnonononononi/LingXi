@@ -7,7 +7,7 @@
  *   <li>渲染链路坏在哪儿分不清：资产 URL 404、样式没生效、装的那份插件是旧产物缺文件、
  *       透明窗口底色不透 —— 肉眼只能看出「图坏了」。这里把每个 `&lt;img&gt;` 的 src / complete /
  *       naturalWidth、body 与 html 的计算背景色、样式表 href、失败请求逐条列出来。</li>
- *   <li><b>不复制宿主逻辑</b>：旧版是自建一个 Electron 主进程、自己注册 `lx-plugin://`、
+ *   <li><b>不复制宿主逻辑</b>：旧版是自建一个桌面主进程、自己注册 `lx-plugin://`、
  *       自己攒 preload，测的是「探针版的协议实现」而不是宿主那份。新版直接挂在**真机应用的
  *       WebView2** 上（`--remote-debugging-port`），页面里跑的就是真实的 `lx-plugin://` 协议、
  *       真实的 Rust 路径解析与真实的容器页引导脚本。</li>

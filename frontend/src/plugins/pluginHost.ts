@@ -334,7 +334,7 @@ function buildPluginStorage(pluginId: string): PluginStorage {
 function buildPluginSystemApi(): PluginSystemApi {
   return {
     async prefersReducedMotion(): Promise<boolean> {
-      const api = typeof window !== 'undefined' ? window.electronAPI?.plugins?.windows : undefined;
+      const api = typeof window !== 'undefined' ? window.desktopAPI?.plugins?.windows : undefined;
       if (!api) return false;
       return Boolean(await api.prefersReducedMotion());
     },
@@ -344,7 +344,7 @@ function buildPluginSystemApi(): PluginSystemApi {
 function buildPluginWindowsApi(pluginId: string): ScopedWindowsApi {
   const handles = new Map<string, PluginWindowHandle>();
   const resolveApi = () => {
-    const api = typeof window !== 'undefined' ? window.electronAPI?.plugins?.windows : undefined;
+    const api = typeof window !== 'undefined' ? window.desktopAPI?.plugins?.windows : undefined;
     if (!api) throw new Error('当前环境不支持插件窗口能力');
     return api;
   };
@@ -441,7 +441,7 @@ function buildContext(entry: PluginEntry): PluginContext {
     designCanvas: entry.trusted ? buildPluginDesignCanvasContext(track) : undefined,
     // 工具通道按权限装配：声明了 mcp 但当前环境无桌面桥时返回显式抛错桩，而不是静默 undefined
     mcp: entry.permissions.includes('mcp')
-      ? (window.electronAPI?.pluginMcp
+      ? (window.desktopAPI?.pluginMcp
           ? buildPluginMcpApi(entry.plugin.id, track)
           : {
               publish() {

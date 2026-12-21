@@ -1,7 +1,7 @@
 import type {ComputedRef} from 'vue';
 import {computed, ref} from 'vue';
-import type {ElectronBackgroundAPI} from '../utils/platform';
-import {isElectron} from '../utils/platform';
+import type {DesktopBackgroundAPI} from '../utils/platform';
+import {isDesktop} from '../utils/platform';
 
 /**
  * 主页背景偏好（**外观偏好**，只在本机，不进后端 user_configs）。
@@ -204,10 +204,10 @@ function applyToDocument(): void {
   documentVariablesApplied = true;
 }
 
-/** 取桌面端背景 IPC；非 Electron（浏览器 / 视觉场景）返回 null。 */
-function backgroundApi(): ElectronBackgroundAPI | null {
-  if (!isElectron() || typeof window === 'undefined') return null;
-  return window.electronAPI?.background ?? null;
+/** 取桌面端背景 IPC；非桌面端（浏览器 / 视觉场景）返回 null。 */
+function backgroundApi(): DesktopBackgroundAPI | null {
+  if (!isDesktop() || typeof window === 'undefined') return null;
+  return window.desktopAPI?.background ?? null;
 }
 
 /**
@@ -218,7 +218,7 @@ function backgroundApi(): ElectronBackgroundAPI | null {
 async function pickImage(): Promise<boolean> {
   const api = backgroundApi();
   if (!api) return false;
-  let result: Awaited<ReturnType<ElectronBackgroundAPI['pick']>> | null = null;
+  let result: Awaited<ReturnType<DesktopBackgroundAPI['pick']>> | null = null;
   try {
     result = await api.pick();
   } catch {
@@ -320,7 +320,7 @@ async function init(): Promise<void> {
     return;
   }
   preference.value = stored;
-  let result: Awaited<ReturnType<ElectronBackgroundAPI['load']>> | null = null;
+  let result: Awaited<ReturnType<DesktopBackgroundAPI['load']>> | null = null;
   try {
     result = await api.load(stored.fileName);
   } catch {

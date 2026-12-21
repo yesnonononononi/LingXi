@@ -1,7 +1,7 @@
 /** 主进程管理标签与加载，前端只保存每个标签尚未提交的地址草稿。 */
 import {computed, getCurrentInstance, onBeforeUnmount, reactive, ref, watch} from 'vue';
 import {t, useI18n} from '../i18n';
-import type {ElectronProjectPageAPI} from '../utils/platform';
+import type {DesktopProjectPageAPI} from '../utils/platform';
 import {useUserConfigStore} from '../stores/userConfigStore';
 import {buildSearchEngineUrl, type BrowserSearchEngine} from '../types/browserSettings';
 import type {
@@ -84,8 +84,8 @@ export function validateProjectPageUrl(input: string): ProjectPageUrlResult {
   return {ok: true, url: parsed.toString(), origin: parsed.origin};
 }
 
-function getBridge(): ElectronProjectPageAPI | undefined {
-  return typeof window === 'undefined' ? undefined : window.electronAPI?.projectPage;
+function getBridge(): DesktopProjectPageAPI | undefined {
+  return typeof window === 'undefined' ? undefined : window.desktopAPI?.projectPage;
 }
 
 export function useProjectPagePreview(): ProjectPagePreviewApi {
@@ -270,30 +270,34 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
     const targetId = tabId || activeTabId.value;
     if (targetId) execute({action: 'resume-agent', tabId: targetId});
   };
-  const openBookmarksOverlay = (payload: {
+  const openBookmarksOverlay = async (payload: {
     anchor: ProjectPageBookmarksAnchor;
     bookmarks: ProjectPageBookmarkItem[];
     labels: ProjectPageBookmarksLabels;
     isDark: boolean;
-  }): void => {
+  }): Promise<boolean> => {
     const bridge = getBridge();
-    if (!bridge || !open.value) return;
+    if (!bridge || !open.value) return false;
     unsubscribe ??= bridge.onEvent(handleEvent);
     const attempt = generation.value;
-    void bridge.command({
-      action: 'open-bookmarks',
-      generation: attempt,
-      anchor: payload.anchor,
-      bookmarks: payload.bookmarks,
-      labels: payload.labels,
-      isDark: payload.isDark,
-    }).then((result) => {
+    try {
+      const result = await bridge.command({
+        action: 'open-bookmarks',
+        generation: attempt,
+        anchor: payload.anchor,
+        bookmarks: payload.bookmarks,
+        labels: payload.labels,
+        isDark: payload.isDark,
+      });
       if (!result.ok) {
         console.error('[projectPagePreview] 打开书签浮层失败:', result.error);
+        return false;
       }
-    }).catch((error) => {
+      return true;
+    } catch (error) {
       console.error('[projectPagePreview] 打开书签浮层异常:', error);
-    });
+      return false;
+    }
   };
   const closeBookmarksOverlay = (): void => {
     const bridge = getBridge();

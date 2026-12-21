@@ -16,7 +16,7 @@ import {loadApiToken, mediaUrl, peekAuthFailure, refreshApiToken, resetApiToken}
 function stubBridge(initial: string): {set: (next: string) => void} {
   let current = initial;
   (globalThis as unknown as {window: unknown}).window = {
-    electronAPI: {authToken: async () => current},
+    desktopAPI: {authToken: async () => current},
   };
   return {set: (next: string) => { current = next; }};
 }
@@ -57,7 +57,7 @@ test('MT-3 已有 access_token 的地址只替换不放第二个，其余查询�
 
 test('MT-4 握手失败原因被保留：后端身份变化不会被吞成笼统 401', async () => {
   (globalThis as unknown as {window: unknown}).window = {
-    electronAPI: {
+    desktopAPI: {
       authToken: async () => null,
       renewRemoteToken: async () => ({token: null, failure: {code: 'IDENTITY_CHANGED', message: '后端身份已变化'}}),
     },

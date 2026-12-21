@@ -182,7 +182,7 @@ export interface WorkspaceFileWatchResult {
  * 工作区能力（仅受信 / 内置插件可用）。
  *
  * <p>设计原型这类功能要「画布保存到工作区 + Agent 改完自动刷新」，这两件事都得经主进程白名单；
- * 插件不许自己摸 `window.electronAPI`，否则契约外行为既无类型也无回收。</p>
+ * 插件不许自己摸 `window.desktopAPI`，否则契约外行为既无类型也无回收。</p>
  */
 export interface PluginWorkspaceApi {
   readonly writeDesignDocument: (request: WorkspaceWriteRequest) => Promise<WorkspaceWriteResult>;
@@ -213,7 +213,7 @@ export interface DesignCanvasResponse {
  * 设计画布 MCP 通道（仅受信 / 内置插件可用）。
  *
  * <p>主进程把 Agent 的 `design_get_state` / `design_resolve_comment` 广播给渲染层，
- * 画面板的插件必须自己能应答；以前这条通道是宿主画布直接抓 `window.electronAPI.designMcp`。</p>
+ * 画面板的插件必须自己能应答；以前这条通道是宿主画布直接抓 `window.desktopAPI.designMcp`。</p>
  */
 export interface PluginDesignCanvasApi {
   readonly onRequest: (handler: (request: DesignCanvasRequest) => void) => Disposable;
@@ -399,7 +399,7 @@ export interface PluginContextMenuApi {
    * 在右键落点弹出文本编辑菜单（只显示此刻可用的命令）。
    *
    * <p>返回 true 时调用方需 `event.preventDefault()`，避免文档监听再弹一份；
-   * 没传自定义动作的命令自动走宿主默认文本命令通路（如 `paste` 走主进程 `webContents.paste()`）。</p>
+   * 没传自定义动作的命令自动走宿主默认文本命令通路（如 `paste` 走宿主原生粘贴命令）。</p>
    */
   readonly openTextCommands: (
     event: MouseEvent,

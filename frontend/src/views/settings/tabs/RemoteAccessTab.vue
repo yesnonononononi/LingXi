@@ -138,7 +138,7 @@ async function refreshBackends(): Promise<void> {
 
 /** 用接入码接入一台后端；后端身份不符时主进程会明确报错，这里原样展示。 */
 async function connectBackend(): Promise<void> {
-  const api = window.electronAPI;
+  const api = window.desktopAPI;
   if (!api?.bootstrapRemote || busy.value) {
     return;
   }
@@ -160,7 +160,7 @@ async function connectBackend(): Promise<void> {
 }
 
 async function removeBackend(entry: RemoteBackendEntry): Promise<void> {
-  const api = window.electronAPI;
+  const api = window.desktopAPI;
   if (!api?.removeRemoteBackend) {
     return;
   }

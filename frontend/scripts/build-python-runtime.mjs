@@ -6,7 +6,7 @@
  *   python.exe / pythonw.exe / python313.dll / python313.zip / *.pyd  ← 官方 embeddable 原样解包
  *   python313._pth                  ← 打开 Lib\site-packages 与 import site，pip 才落得进、看得见
  *   Lib/site-packages/pip           ← 只有 pip，不预装任何第三方库
- * electron-builder 通过 extraResources 把它整体拷进安装包的 resources/python。
+ * Tauri 打包时通过 resources 把它整体拷进安装包的 resources/python。
  *
  * 为什么选 embeddable：标准库压在 python313.zip 里，不带 tcl/tk、测试套件与 ensurepip，
  * 解包 32 MB 上下、安装包增量约 12 MB；python-build-standalone 的 install_only 解包就 90 MB+，

@@ -1,12 +1,12 @@
 /**
  * 把仓库里的 `plugins/<id>/` 打成 `<id>.zip`，供应用随包分发。
  *
- * <p><b>为什么内置插件也要 zip：</b>打包态的内置插件在 `resources/` 下（asar 外），
+ * <p><b>为什么内置插件也要 zip：</b>打包态的内置插件在 `resources/` 下，
  * 目录形态意味着一堆散文件、且与用户安装的插件是两套加载/校验路径。统一成 zip 后，
  * 内置与第三方走同一套「解压 → 校验 → 装到 userData」的流程，只有信任级别不同。</p>
  *
- * <p>产物写到仓库根的 `plugins-dist/`（不进源码树，也不被打包进 asar）：
- * `electron-builder` 的 `extraResources` 只搬这一目录里的 `*.zip`。</p>
+ * <p>产物写到仓库根的 `plugins-dist/`（不进源码树）：
+ * Tauri 打包配置只搬这一目录里的 `*.zip`。</p>
  *
  * <p>zip 结构是 `<id>/manifest.json` + `<id>/dist/…`，与 `plugins:install-from-zip`
  * 要求的「顶层单目录且名等于 id」一致 —— 内置包与用户包同构，安装器不必分支。</p>

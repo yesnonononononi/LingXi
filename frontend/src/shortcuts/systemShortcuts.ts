@@ -1,9 +1,9 @@
 import {parseShortcut} from '../utils/shortcuts';
 
 /**
- * 规范绑定文本 → Electron accelerator。
+ * 规范绑定文本 → 桌面宿主快捷键 accelerator。
  *
- * <p>两套词表真的不同名的只有方向键与 Enter：Electron 认 `Up` / `Return`，
+ * <p>两套词表真的不同名的只有方向键与 Enter：桌面宿主词表认 `Up` / `Return`，
  * 我们的规范文本用 DOM 名（`ArrowUp` / `Enter`）。翻译不过来就返回 null，
  * 由调用方跳过而不是把一个必然失败的热键注册进去。</p>
  */
@@ -25,7 +25,7 @@ const NAMED_KEYS: Readonly<Record<string, string>> = {
   PageDown: 'PageDown',
 };
 
-export function toElectronAccelerator(text: string | null | undefined): string | null {
+export function toSystemShortcutAccelerator(text: string | null | undefined): string | null {
   const binding = parseShortcut(text);
   if (!binding) return null;
   const parts: string[] = [];
@@ -40,7 +40,7 @@ export function toElectronAccelerator(text: string | null | undefined): string |
 
 export interface SystemShortcutEntry {
   readonly id: string;
-  /** 已翻译成 Electron accelerator 的组合键。 */
+  /** 已翻译成桌面宿主 accelerator 的组合键。 */
   readonly accelerator: string;
 }
 
@@ -52,7 +52,7 @@ export interface SystemShortcutEntry {
  * 的动作 id 会回来，供设置页提示，不静默假装成功。</p>
  */
 export async function syncSystemShortcuts(entries: readonly SystemShortcutEntry[]): Promise<readonly string[]> {
-  const api = typeof window === 'undefined' ? undefined : window.electronAPI?.shortcuts;
+  const api = typeof window === 'undefined' ? undefined : window.desktopAPI?.shortcuts;
   if (!api) return [];
   try {
     const result = await api.syncSystem([...entries]);
@@ -64,7 +64,7 @@ export async function syncSystemShortcuts(entries: readonly SystemShortcutEntry[
 
 /** 订阅系统级热键触发；返回取消订阅函数。Web 端与不支持的环境返回 no-op。 */
 export function onSystemShortcutTriggered(handler: (actionId: string) => void): () => void {
-  const api = typeof window === 'undefined' ? undefined : window.electronAPI?.shortcuts;
+  const api = typeof window === 'undefined' ? undefined : window.desktopAPI?.shortcuts;
   if (!api?.onTriggered) return () => undefined;
   return api.onTriggered(handler);
 }

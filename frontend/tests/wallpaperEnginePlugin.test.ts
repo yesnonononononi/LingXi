@@ -6,7 +6,7 @@ import {afterEach, beforeEach, test} from 'node:test';
 import {initInstalledPlugins, resetInstalledPluginsForTest} from '../src/plugins/installedPlugins';
 import {resetPluginHost, togglePlugin, usePluginHost} from '../src/plugins/pluginHost';
 import {globalSlotRegistry, globalThemeService} from '../src/extensions';
-import type {ElectronHostFsAPI, ElectronPluginsAPI, InstalledPluginManifest} from '../src/utils/platform';
+import type {DesktopHostFsAPI, DesktopPluginsAPI, InstalledPluginManifest} from '../src/utils/platform';
 
 const PLUGIN_DIR = resolve(process.cwd(), '../plugins/wallpaper-engine');
 
@@ -186,7 +186,7 @@ runWithPlugin('Steam 壁纸工坊插件仅挂载 app.background.media、支持�
   let batchCalls = 0;
   let readTextCalls = 0;
 
-  const pluginsApi: ElectronPluginsAPI = {
+  const pluginsApi: DesktopPluginsAPI = {
     async list() {
       return { ok: true, plugins: [pkg.manifest] };
     },
@@ -217,7 +217,7 @@ runWithPlugin('Steam 壁纸工坊插件仅挂载 app.background.media、支持�
     },
   };
 
-  const hostFsApi: ElectronHostFsAPI = {
+  const hostFsApi: DesktopHostFsAPI = {
     async pickDirectory() {
       return { ok: true, grantId: 'grant1', dir: 'D:\\Steam\\431960' };
     },
@@ -276,7 +276,7 @@ runWithPlugin('Steam 壁纸工坊插件仅挂载 app.background.media、支持�
   const prevStorage = globals.localStorage;
   const prevDocument = globals.document;
 
-  globals.window = { electronAPI: { plugins: pluginsApi, hostFs: hostFsApi } };
+  globals.window = { desktopAPI: { plugins: pluginsApi, hostFs: hostFsApi } };
   globals.localStorage = {
     getItem: (k: string) => storageMap.get(k) ?? null,
     setItem: (k: string, v: string) => { storageMap.set(k, String(v)); },

@@ -219,7 +219,7 @@ export function resolveLocalFileMenuItems(): Array<ContextMenuItem<LocalFileMenu
 /**
  * 会话附件卡片的右键项：恒有「在文件管理器中打开」，纯文本附件再往前补一项「预览」。
  *
- * <p>预览框只读得懂文本与图（见 electron/file-preview.cjs 的读取分流），PDF / Office 附件是二进制，
+ * <p>预览框只读得懂文本与图（见 `src-tauri/src/file_preview.rs` 的读取分流），PDF / Office 附件是二进制，
  * 点进去只能得到一句「二进制文件无法按代码预览」。所以按附件类别决定出不出预览项，
  * 而不是弹一个必然失败的灰项。</p>
  *

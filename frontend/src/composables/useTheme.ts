@@ -14,9 +14,9 @@ export {THEME_STORAGE_KEY};
 /**
  * 读取系统当前明暗。
  *
- * <p>Electron 里 `prefers-color-scheme` 会被主进程的 `nativeTheme.themeSource` 覆盖：
+ * <p>桌面端里 `prefers-color-scheme` 会被宿主窗口主题设置覆盖：
  * 只有 `themeSource` 交给系统（`'system'`）时它才是真实系统值。所以这里只是首帧回落，
- * 运行时真源是主进程推来的 `window:native-theme-changed`（见 `electron/main.cjs`）。</p>
+ * 运行时真源是宿主推来的 `window:native-theme-changed`。</p>
  */
 const readSystemDark = (): boolean => {
   try {
@@ -80,8 +80,8 @@ const applySystemDark = (isDark: boolean) => {
  * 钉住的 `themeSource`，拿它覆盖 {@link systemDark} 只会写入假信息。</p>
  */
 const pushNativeTitleBarTheme = async (preference: ThemePreference): Promise<void> => {
-  if (typeof window === 'undefined' || !window.electronAPI?.setTitleBarTheme) return;
-  const request = window.electronAPI.setTitleBarTheme(preference === 'system' ? 'system' : preference === 'dark');
+  if (typeof window === 'undefined' || !window.desktopAPI?.setTitleBarTheme) return;
+  const request = window.desktopAPI.setTitleBarTheme(preference === 'system' ? 'system' : preference === 'dark');
   try {
     const isDark = await request;
     if (preference === 'system' && typeof isDark === 'boolean') {
@@ -106,11 +106,11 @@ let nativeThemeSubscribed = false;
  * 必须在 `installTauriMainBridge()` 之后调用一次（ES import 提升会导致模块顶层执行早于桥挂载）。
  */
 export function syncNativeTheme(): void {
-  if (typeof window === 'undefined' || !window.electronAPI) return;
-  if (!nativeThemeSubscribed && typeof window.electronAPI.onNativeThemeChange === 'function') {
+  if (typeof window === 'undefined' || !window.desktopAPI) return;
+  if (!nativeThemeSubscribed && typeof window.desktopAPI.onNativeThemeChange === 'function') {
     nativeThemeSubscribed = true;
     // 主进程只在 themeSource 交还系统时才广播，所以这条通道上的值一定是真系统明暗
-    window.electronAPI.onNativeThemeChange(applySystemDark);
+    window.desktopAPI.onNativeThemeChange(applySystemDark);
   }
   void pushNativeTitleBarTheme(themePreference.value);
 }

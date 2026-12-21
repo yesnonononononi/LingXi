@@ -7,7 +7,7 @@ import {t} from '../i18n';
  * 语音输入（录音 → 后端语音转文字 → 文本）。
  *
  * <p>录音用 MediaRecorder，识别走后端语音输入模型：宿主 Chromium 的 SpeechRecognition
- * 在 Electron 构建里没有引擎，接口在、识别恒失败，所以这里不再依赖它。</p>
+ * 在桌面 WebView 里没有内置引擎，接口在、识别恒失败，所以这里不再依赖它。</p>
  *
  * <p>本 composable 只管「录」和「转」，不碰输入框：文本从 {@link VoiceInputSources.onText}
  * 交出去，插到哪里、光标怎么放由调用方决定。语音输入模型有没有配好由后端说（它是唯一判据）。</p>

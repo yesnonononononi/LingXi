@@ -913,7 +913,7 @@ onMounted(() => {
   assertChatInputCommands(inputAreaRef.value, 'ChatView.onMounted');
   // 快捷键真源在后端个性化配置：先拉一次，读失败会回落默认值（任何功能都还能用）。
   void loadShortcutBindings();
-  const offShowWithAgent = window.electronAPI?.projectPage?.onShowWithAgent?.((payload: ShowWithAgentPayload) => {
+  const offShowWithAgent = window.desktopAPI?.projectPage?.onShowWithAgent?.((payload: ShowWithAgentPayload) => {
     showWithAgentPayload.value = payload;
     showWithAgentOpen.value = true;
   });
@@ -983,7 +983,7 @@ const handlePreviewCoverChange = (covering: boolean): void => {
 /** 快捷键绑定的只读视图：设置页保存后即时生效，标题提示跟着一起变。 */
 const shortcuts = useShortcuts();
 const togglePreviewPanelTitle = computed<string>(() => {
-  const shortcut = shortcuts.label('togglePreview', window.electronAPI?.platform);
+  const shortcut = shortcuts.label('togglePreview', window.desktopAPI?.platform);
   return `${t('filePreview.togglePanel')} (${shortcut})`;
 });
 /** 顶部横条左侧展示的会话名：空态（未建会话 / 待首次发送）给占位文案，不留一段空白。 */

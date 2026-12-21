@@ -94,7 +94,7 @@ onBeforeUnmount(() => {
   left: 0;
   right: 0;
   z-index: 20;
-  /* 与 electron/main.cjs 的 titleBarOverlay.height 是同一条带；内容区由 .desktop-content 的
+  /* 与 Tauri 窗口标题栏高度保持一致；内容区由 .desktop-content 的
      padding-top 让开它（CSS 侧唯一定义点是 App.vue 的 --lx-titlebar-height） */
   height: var(--lx-titlebar-height, 36px);
   background: transparent;

@@ -85,7 +85,7 @@ export function useConfirm() {
   /**
    * 提示框：只有一个「确定」，不关心返回值。
    *
-   * <p><b>为什么不用 `window.alert`</b>：标题由 Electron 按 app name 填（历史包名会一路漏到
+   * <p><b>为什么不用 `window.alert`</b>：标题由桌面 WebView 按应用名填（历史包名会一路漏到
    * 用户脸上）、样式与主题脱钩、阻塞渲染线程，而且进不了本项目的模态策略用例。</p>
    */
   const notice = async (optionsOrMessage: string | ConfirmOptions): Promise<void> => {

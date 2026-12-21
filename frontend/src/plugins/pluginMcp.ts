@@ -8,8 +8,8 @@
  * 宿主停用时也是同步遍历 dispose，逐次并发同步会出现「并发新增撞名」「旧快照覆盖新快照」
  * 「停用时的删除被更早的写入复活」——详见 {@code serialTaskQueue}。</p>
  */
-import type {ElectronPluginMcpAPI} from '../utils/platform';
-import {isElectron} from '../utils/platform';
+import type {DesktopPluginMcpAPI} from '../utils/platform';
+import {isDesktop} from '../utils/platform';
 import {McpAPI} from '../services/mcp';
 import {findHostMcpRecord, removeHostMcpRecord, upsertHostMcpRecord} from '../services/hostMcp';
 import {isOk} from '../utils/api';
@@ -31,14 +31,14 @@ const queue = createSerialTaskQueue(error => {
 
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
-function channel(): ElectronPluginMcpAPI | undefined {
-  if (!isElectron()) return undefined;
-  return window.electronAPI?.pluginMcp;
+function channel(): DesktopPluginMcpAPI | undefined {
+  if (!isDesktop()) return undefined;
+  return window.desktopAPI?.pluginMcp;
 }
 
 /** 回答一次工具调用；插件已停用或工具已撤销时明确失败，让模型知道是工具没了而不是执行出错。 */
 async function respondToolCall(
-  api: ElectronPluginMcpAPI,
+  api: DesktopPluginMcpAPI,
   payload: {requestId: string; pluginId: string; name: string; args: Record<string, unknown>},
 ): Promise<void> {
   const tool = registries.get(payload.pluginId)?.get(payload.name);
@@ -59,7 +59,7 @@ async function respondToolCall(
 }
 
 /** 订阅主进程下发的调用；有活跃工具时挂载，全部卸载后释放。 */
-function ensureBridge(api: ElectronPluginMcpAPI): void {
+function ensureBridge(api: DesktopPluginMcpAPI): void {
   if (bridgeUnlisten) return;
   bridgeUnlisten = api.onRequest(payload => {
     void respondToolCall(api, payload);
@@ -85,7 +85,7 @@ async function findRecord(name: string) {
  * <p>空工具表也走同一条 sync：主进程据此关闭服务并回报记录名，这里再删记录。
  * 两个入口维护同一份状态只会多出一处「谁先谁后」的坑。</p>
  */
-async function syncTools(pluginId: string, api: ElectronPluginMcpAPI): Promise<void> {
+async function syncTools(pluginId: string, api: DesktopPluginMcpAPI): Promise<void> {
   const tools = [...(registries.get(pluginId)?.values() ?? [])];
   const synced = await api.sync(pluginId, tools.map(({name, description, inputSchema}) => ({
     name,
@@ -115,7 +115,7 @@ async function syncTools(pluginId: string, api: ElectronPluginMcpAPI): Promise<v
 }
 
 /** 退避重试：后端未就绪是常态（开发态尤其），但别无限重试——失败就等下一次发布或页面重载。 */
-async function syncToolsWithRetry(pluginId: string, api: ElectronPluginMcpAPI): Promise<void> {
+async function syncToolsWithRetry(pluginId: string, api: DesktopPluginMcpAPI): Promise<void> {
   for (let attempt = 0; attempt < SYNC_RETRY_DELAYS_MS.length; attempt += 1) {
     const delay = SYNC_RETRY_DELAYS_MS[attempt] ?? 0;
     if (delay > 0) await sleep(delay);

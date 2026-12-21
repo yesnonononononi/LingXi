@@ -2,7 +2,7 @@
  * Tauri v2 桌面宿主桥接层。
  *
  * <p>当页面运行在 Tauri WebView2 宿主内时，将 Tauri 的 `invoke` / `listen` 适配为
- * `window.electronAPI` / `window.notificationAPI` / `window.pluginWindowAPI` 契约。</p>
+ * `window.desktopAPI` / `window.notificationAPI` / `window.pluginWindowAPI` 契约。</p>
  *
  * <p>错误语义约定：
  * 1. 业务信封型命令（如 `NativeFileResult` / `{ ok, error }`）在业务失败时 resolve 为 `{ ok: false, error }`；
@@ -17,15 +17,15 @@ import type {
   BackgroundClearResult,
   BackgroundLoadResult,
   BackgroundPickResult,
-  ElectronAPI,
-  ElectronBrowserMcpAPI,
-  ElectronBrowserSettingsAPI,
-  ElectronHostFsAPI,
-  ElectronPluginMcpAPI,
-  ElectronPluginsAPI,
-  ElectronProjectPageAPI,
-  ElectronShortcutsAPI,
-  ElectronUpdaterAPI,
+  DesktopAPI,
+  DesktopBrowserMcpAPI,
+  DesktopBrowserSettingsAPI,
+  DesktopHostFsAPI,
+  DesktopPluginMcpAPI,
+  DesktopPluginsAPI,
+  DesktopProjectPageAPI,
+  DesktopShortcutsAPI,
+  DesktopUpdaterAPI,
   NotifyActivation,
   NotifyRequest,
   PluginRuntimeEvent,
@@ -373,10 +373,10 @@ function installDocumentTitleSync(): void {
 }
 
 /**
- * 为主窗口注入 `window.electronAPI` 桌面桥（仅在 Tauri 宿主下生效）。
+ * 为主窗口注入 `window.desktopAPI` 桌面桥（仅在 Tauri 宿主下生效）。
  */
 export function installTauriMainBridge(): void {
-  if (!isTauriRuntime() || window.electronAPI) return;
+  if (!isTauriRuntime() || window.desktopAPI) return;
   installDesktopProtocolRewriter();
   installDocumentTitleSync();
 
@@ -386,7 +386,7 @@ export function installTauriMainBridge(): void {
       ? window.__LINGXI_DEFAULT_ORIGIN__
       : fallbackOrigin;
 
-  const bridge: ElectronAPI = {
+  const bridge: DesktopAPI = {
     defaultBackendOrigin,
     platform: 'win32',
     customTitleBar: true,
@@ -478,7 +478,7 @@ export function installTauriMainBridge(): void {
       importFile: (request) => invoke(SHELL_CMD.hostFsImportFile, {request}),
       listDataFiles: (request) => invoke(SHELL_CMD.hostFsListDataFiles, {request}),
       deleteDataFile: (request) => invoke(SHELL_CMD.hostFsDeleteDataFile, {request}),
-    } satisfies ElectronHostFsAPI,
+    } satisfies DesktopHostFsAPI,
 
     // 前端插件管理器、原生运行时与派生窗口池
     plugins: {
@@ -514,13 +514,13 @@ export function installTauriMainBridge(): void {
           invoke(SHELL_CMD.pluginWindowsSendCommand, {pluginId, winId, command, payload}),
         prefersReducedMotion: () => invoke<boolean>(SHELL_CMD.pluginWindowsPrefersReducedMotion),
       },
-    } satisfies ElectronPluginsAPI,
+    } satisfies DesktopPluginsAPI,
 
     // 系统级全局快捷键
     shortcuts: {
       syncSystem: (entries) => invoke(SHELL_CMD.pluginShortcutsSync, {entries}),
       onTriggered: (callback) => subscribeTauriEvent<string>('plugin-shortcuts:triggered', callback),
-    } satisfies ElectronShortcutsAPI,
+    } satisfies DesktopShortcutsAPI,
 
     // 插件 MCP 网关与 Design 画布 MCP 桥
     pluginMcp: {
@@ -529,7 +529,7 @@ export function installTauriMainBridge(): void {
       respond: (payload) => {
         invokeQuiet(SHELL_CMD.pluginMcpRespond, {payload});
       },
-    } satisfies ElectronPluginMcpAPI,
+    } satisfies DesktopPluginMcpAPI,
     designMcp: {
       onRequest: (callback) => subscribeTauriEvent('design-mcp:request', callback),
       respond: (payload) => {
@@ -553,18 +553,18 @@ export function installTauriMainBridge(): void {
           },
         ),
       onEnsureOpen: (callback) => subscribeTauriEvent('project-page:ensure-open', () => callback()),
-    } satisfies ElectronProjectPageAPI,
+    } satisfies DesktopProjectPageAPI,
     browserMcp: {
       getStatus: () => invoke(SHELL_CMD.browserMcpGetStatus),
       start: () => invoke(SHELL_CMD.browserMcpStart),
       stop: () => invoke(SHELL_CMD.browserMcpStop),
-    } satisfies ElectronBrowserMcpAPI,
+    } satisfies DesktopBrowserMcpAPI,
     browserSettings: {
       sync: (settings) => invoke(SHELL_CMD.browserSettingsSync, {settings}),
       getDataInfo: () => invoke(SHELL_CMD.browserDataGetInfo),
       clearData: () => invoke(SHELL_CMD.browserDataClear),
       openDataDir: () => invoke(SHELL_CMD.browserDataOpenDir),
-    } satisfies ElectronBrowserSettingsAPI,
+    } satisfies DesktopBrowserSettingsAPI,
     updater: {
       getState: () => invoke(SHELL_CMD.updaterGetState),
       check: () => invoke(SHELL_CMD.updaterCheck),
@@ -572,7 +572,7 @@ export function installTauriMainBridge(): void {
       install: () => invoke(SHELL_CMD.updaterInstall),
       openLog: () => invoke<boolean>(SHELL_CMD.updaterOpenLog),
       onState: (callback) => subscribeTauriEvent('updater:state', callback),
-    } satisfies ElectronUpdaterAPI,
+    } satisfies DesktopUpdaterAPI,
 
     // 生命周期与标题栏主题
     quitApp: () => invoke<boolean>(SHELL_CMD.appQuit),
@@ -586,7 +586,7 @@ export function installTauriMainBridge(): void {
       subscribeTauriEvent<boolean>('window:native-theme-changed', (isDark) => callback(isDark === true)),
   };
 
-  window.electronAPI = bridge;
+  window.desktopAPI = bridge;
 }
 
 /** 为通知窗口注入 `window.notificationAPI` 桌面桥（仅在 Tauri 宿主下生效）。 */

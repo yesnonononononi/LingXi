@@ -2,19 +2,12 @@
 /**
  * 前端测试统一 runner。
  *
- * 为什么存在：旧的 `test:all` 是一条 3886 字符的 `&&` 长链（tsx 段 ×2 + node 段 ×1 + electron smoke ×16）。
- * 它有三个结构性缺陷：
- *   1. `&&` 语义下「一个红就中断后续全部」——排在后面的段根本不会被执行，历史漏红就是这么来的；
- *   2. 无法只跑一个子集（改一行卡片代码也要等 17 分钟全量）；
- *   3. 没有耗时可见性，无法判断哪一段在拖后腿。
- *
- * 本 runner 把那条长链拆成显式的「场景（scene）→ 块（chunk）」结构：
- *   - 块 = 一次子进程调用：一个 tsx 批次、一个 node 批次，或一个 electron smoke（单文件）；
+ * 本 runner 将前端测试拆成显式的「场景（scene）→ 块（chunk）」结构：
+ *   - 块 = 一次子进程调用：一个 tsx 批次或一个 node 批次；
  *   - 场景 = 按域聚合的一组块（slots / process / session / cards / settings / unit），
- *            `all` 场景与旧 `test:all` 逐字等价（成员集合和顺序都一致）；
+ *            `all` 场景为全量测试集合；
  *   - 默认「失败聚合不中断」：所有块都跑完，末尾打印汇总表，任一红则退出码 1；
- *   - tsx / node 段按原有并行度串行执行；electron smoke 走独立并发池（`--parallel`），
- *     不与 tsx/node 混跑抢占 CPU。
+ *   - tsx / node 段按其自身并行度串行执行。
  *
  * 产物（全部落在 frontend/node_modules/.tmp/test-runner 下，不进 git、不污染源码树）：
  *   - logs/<runId>/<stepId>.log：每个块的完整 stdout/stderr；
@@ -39,11 +32,10 @@ const ARTIFACT_ROOT = path.join(FRONTEND_ROOT, 'node_modules', '.tmp', 'test-run
 const LOG_ROOT = path.join(ARTIFACT_ROOT, 'logs');
 const DURATION_FILE = path.join(ARTIFACT_ROOT, 'durations.json');
 
-/** 块类型：三种子进程形态。 */
+/** 块类型：两种子进程形态。 */
 const KIND_TSX = 'tsx';
 const KIND_NODE = 'node';
-const KIND_SMOKE = 'smoke';
-const VALID_KINDS = [KIND_TSX, KIND_NODE, KIND_SMOKE];
+const VALID_KINDS = [KIND_TSX, KIND_NODE];
 
 /** 退出码约定：0 全绿 / 1 有红 / 2 用法错误 / 3 内部分组配置自证失败。 */
 const EXIT_OK = 0;
@@ -51,7 +43,7 @@ const EXIT_FAILED = 1;
 const EXIT_USAGE = 2;
 const EXIT_CONFIG = 3;
 
-/** 单个块的兜底超时（毫秒）。smoke 自身多数有 180s 内部 deadline，这里给足余量。 */
+/** 单个块的兜底超时（毫秒）。 */
 const DEFAULT_CHUNK_TIMEOUT_MS = 15 * 60 * 1000;
 /** 在内存中保留给失败摘要的末尾行数。 */
 const TAIL_LINE_LIMIT = 40;
@@ -160,7 +152,7 @@ const NODE_SEGMENT = [
   'tests/collapseTransitionClip.test.cjs',
   'tests/loadingSweep.test.cjs',
   'tests/statusIndicator.test.cjs',
-  'tests/electronPackaging.test.cjs',
+  'tests/tauriPackaging.test.cjs',
   'tests/footerStatusWidth.test.cjs',
   'tests/chatColumnWidth.test.cjs',
   'tests/frameworkDependencies.test.cjs',
@@ -178,29 +170,23 @@ const NODE_SEGMENT = [
   'tests/visualExpectInventory.test.cjs',
 ];
 
-/** 桌面 smoke 列表（当前为空）。 */
-const SMOKE_SEGMENT = [];
-
 /**
  * 场景分组表（唯一可信配置源，全部显式写死，便于审阅）。
  *
- * 每个场景给出三类块的成员：
+ * 每个场景给出两类块的成员：
  *   - `tsx`：tsx 批次文件（按批次渲染成 `npx tsx --test <files>`）；
- *   - `node`：node 批次文件（按批次渲染成 `node --test <files>`）；
- *   - `smoke`：electron smoke 的 id 列表（每个 id 单独一次 `npx electron tests/<id>.smoke.cjs`，可并行）。
+ *   - `node`：node 批次文件（按批次渲染成 `node --test <files>`）。
  *
  * 约束（启动时由 `verifySceneCoverage()` 强校验）：
- *   - 除 `all` 外所有场景的成员并集 = `all` 的成员全集，且两两不重叠（不重不漏）；
- *   - `all` 的块列表与 `LEGACY_TEST_ALL` 逐字等价。
+ *   - 除 `all` 外所有场景的成员并集 = `all` 的成员全集，且两两不重叠（不重不漏）。
  */
 const SCENES = {
   all: {
-    description: '旧 test:all 全量（默认；成员集合与顺序逐字等价）',
+    description: '全量单测（默认）',
     chunks: [
       { kind: KIND_TSX, files: TSX_SEGMENT_ONE },
       { kind: KIND_TSX, files: TSX_SEGMENT_TWO },
       { kind: KIND_NODE, files: NODE_SEGMENT },
-      ...SMOKE_SEGMENT.map((smokeId) => ({ kind: KIND_SMOKE, files: [toSmokeTestPath(smokeId)] })),
     ],
   },
   slots: {
@@ -285,7 +271,7 @@ const SCENES = {
     ],
   },
   unit: {
-    description: '其余纯单测（tsx + node，不启 electron）',
+    description: '其余纯单测（tsx + node）',
     chunks: [
       {
         kind: KIND_TSX,
@@ -350,7 +336,7 @@ const SCENES = {
           'tests/collapseTransitionClip.test.cjs',
           'tests/loadingSweep.test.cjs',
           'tests/statusIndicator.test.cjs',
-          'tests/electronPackaging.test.cjs',
+          'tests/tauriPackaging.test.cjs',
           'tests/footerStatusWidth.test.cjs',
           'tests/chatColumnWidth.test.cjs',
           'tests/frameworkDependencies.test.cjs',
@@ -369,15 +355,6 @@ const SCENES = {
   },
 };
 
-/**
- * 把 smoke id 映射成相对路径。
- * @param {string} smokeId 例如 `chatMessageSlots`
- * @returns {string} 例如 `tests/chatMessageSlots.smoke.cjs`
- */
-function toSmokeTestPath(smokeId) {
-  return `tests/${smokeId}.smoke.cjs`;
-}
-
 /** 场景名列表（保持声明顺序，供报错与 `--list` 使用）。 */
 const SCENE_NAMES = Object.keys(SCENES);
 
@@ -389,19 +366,19 @@ const USAGE_TEXT = [
   '  node scripts/test-runner.mjs [选项]',
   '',
   '选项：',
-  '  --scenes <name[,name...]>  只跑指定场景组；缺省等价 all（= 旧 test:all 全集）',
-  '  --parallel <n>             electron smoke 并发上限，默认 min(4, max(2, cpus/2))；n=1 为串行',
+  '  --scenes <name[,name...]>  只跑指定场景组；缺省等价 all（全量）',
+  '  --parallel <n>             保留参数（兼容旧调用）',
   '  --filter <keyword>         按关键字（匹配文件路径）从所有组里挑出命中项跑；与 --scenes 互斥',
-  '  --fail-fast                命中失败立即中断（旧 && 行为），默认是失败聚合不中断',
+  '  --fail-fast                命中失败立即中断，默认是失败聚合不中断',
   '  --list                     只打印场景组、成员与历史耗时，不执行任何测试',
   '  --help                     打印本说明',
   '',
   `合法场景组：${SCENE_NAMES.join(' / ')}`,
   '',
   '示例：',
-  '  npm run test:scenes -- --scenes slots --parallel 2',
+  '  npm run test:scenes -- --scenes slots',
   '  npm run test:scenes -- --filter planPreview',
-  '  node scripts/test-runner.mjs --scenes all --parallel 2',
+  '  node scripts/test-runner.mjs --scenes all',
 ].join('\n');
 
 /**
@@ -439,10 +416,7 @@ function buildCommandLine(chunk) {
   if (chunk.kind === KIND_TSX) {
     return `npx tsx --test ${joined}`;
   }
-  if (chunk.kind === KIND_NODE) {
-    return `node --test ${joined}`;
-  }
-  return `npx electron ${joined}`;
+  return `node --test ${joined}`;
 }
 
 /**
@@ -572,11 +546,7 @@ function parseLegacyChunks(legacyText) {
       chunks.push({ kind: KIND_NODE, files: tokens.slice(2) });
       continue;
     }
-    if (tokens.length === 3 && tokens[0] === 'npx' && tokens[1] === 'electron') {
-      chunks.push({ kind: KIND_SMOKE, files: [tokens[2]] });
-      continue;
-    }
-    throw new Error(`旧 test:all 片段无法识别：${segment.slice(0, 80)}`);
+    throw new Error(`测试片段无法识别：${segment.slice(0, 80)}`);
   }
   return chunks;
 }
@@ -613,9 +583,6 @@ function verifySceneCoverage() {
       }
       if (chunk.files.length === 0) {
         problems.push(`场景 ${sceneName} 存在空块`);
-      }
-      if (chunk.kind === KIND_SMOKE && chunk.files.length !== 1) {
-        problems.push(`场景 ${sceneName} 的 smoke 块必须只含一个文件`);
       }
       for (const file of chunk.files) {
         if (seenInScene.has(file)) {
@@ -698,11 +665,6 @@ async function updateDurationHistory(newEntries) {
  * @returns {string} 例如 `slots.chatMessageSlots` / `all.tsx#2`
  */
 function stepIdFor(sceneName, chunk, ordinal) {
-  if (chunk.kind === KIND_SMOKE) {
-    const fileName = path.basename(chunk.files[0]);
-    const stem = fileName.replace(/\.smoke\.cjs$/, '').replace(/\.cjs$/, '');
-    return `${sceneName}.${stem}`;
-  }
   return `${sceneName}.${chunk.kind}#${ordinal}`;
 }
 
@@ -859,43 +821,6 @@ function printResult(result) {
   console.log(`${label} ${result.step.id.padEnd(28, ' ')} ${formatDuration(result.durationMs).padStart(8, ' ')}${suffix}`);
 }
 
-/**
- * 并发受限地执行一批块。
- * @param {{id: string, scene: string, kind: string, files: string[]}[]} steps 块计划
- * @param {number} limit 并发上限
- * @param {(step: object) => Promise<object>} worker 单块执行函数
- * @param {{aborted: boolean}} state 中断状态（fail-fast 使用）
- * @returns {Promise<object[]>} 结果列表（可能少于输入，fail-fast 时截断）
- */
-async function runWithLimit(steps, limit, worker, state) {
-  const results = [];
-  let cursor = 0;
-  const safeLimit = Math.max(1, Math.min(limit, steps.length === 0 ? 1 : steps.length));
-
-  const launch = async () => {
-    while (cursor < steps.length) {
-      if (state.aborted) {
-        return;
-      }
-      const currentIndex = cursor;
-      cursor += 1;
-      const result = await worker(steps[currentIndex]);
-      results.push(result);
-      if (!result.ok) {
-        if (state.onFailure?.(result) === true) {
-          state.aborted = true;
-        }
-      }
-    }
-  };
-
-  const workers = [];
-  for (let slot = 0; slot < safeLimit; slot += 1) {
-    workers.push(launch());
-  }
-  await Promise.all(workers);
-  return results;
-}
 
 /**
  * 打印场景清单（`--list`）。
@@ -922,13 +847,9 @@ function printSceneList(history) {
       const historyText = historyEntry && typeof historyEntry.seconds === 'number'
         ? `  [历史 ${formatDuration(historyEntry.seconds * 1000)}${historyEntry.ok ? '' : ' · 上次失败'}]`
         : '';
-      if (chunk.kind === KIND_SMOKE) {
-        console.log(`    ${stepId}  npx electron ${chunk.files[0]}${historyText}`);
-      } else {
-        console.log(`    ${stepId}  ${chunk.kind === KIND_TSX ? 'npx tsx --test' : 'node --test'} ${chunk.files.length} 个文件${historyText}`);
-        for (const file of chunk.files) {
-          console.log(`        - ${file}`);
-        }
+      console.log(`    ${stepId}  ${chunk.kind === KIND_TSX ? 'npx tsx --test' : 'node --test'} ${chunk.files.length} 个文件${historyText}`);
+      for (const file of chunk.files) {
+        console.log(`        - ${file}`);
       }
     }
   }
@@ -1017,8 +938,7 @@ async function main() {
     }
   }
 
-  const batchSteps = plan.filter((step) => step.kind !== KIND_SMOKE);
-  const smokeSteps = plan.filter((step) => step.kind === KIND_SMOKE);
+  const batchSteps = plan;
   const totalMembers = plan.reduce((total, step) => total + step.files.length, 0);
   const runId = `${new Date().toISOString().replace(/[:.]/g, '-')}`;
   const runLogDir = path.join(LOG_ROOT, runId);
@@ -1027,8 +947,7 @@ async function main() {
 
   console.log('====== 前端测试 runner ======');
   console.log(`场景：${options.filter !== null ? `filter:"${options.filter}"` : requestedScenes.join(',')}`);
-  console.log(`块：${batchSteps.length} 个批处理段 + ${smokeSteps.length} 个 electron smoke（共 ${totalMembers} 个测试文件）`);
-  console.log(`electron 并发上限：${options.parallel}${options.parallel === 1 ? '（串行）' : ''}`);
+  console.log(`块：${batchSteps.length} 个批处理段（共 ${totalMembers} 个测试文件）`);
   console.log(`失败策略：${options.failFast ? 'fail-fast（命中即中断）' : '聚合不中断（跑完全部再收口）'}`);
   console.log(`日志目录：${path.relative(FRONTEND_ROOT, runLogDir)}`);
   console.log('');
@@ -1040,7 +959,7 @@ async function main() {
   }
 
   if (batchSteps.length > 0) {
-    console.log('--- tsx / node 段（按其自身并行度串行执行，不与 electron 混跑）---');
+    console.log('--- tsx / node 段（按其自身并行度串行执行）---');
     for (const step of batchSteps) {
       if (state.aborted) {
         break;
@@ -1052,17 +971,6 @@ async function main() {
         state.aborted = true;
       }
     }
-    console.log('');
-  }
-
-  if (smokeSteps.length > 0 && !state.aborted) {
-    console.log(`--- electron smoke（并发 ${options.parallel}）---`);
-    const smokeResults = await runWithLimit(smokeSteps, options.parallel, async (step) => {
-      const result = await runStep(step, runLogDir);
-      printResult(result);
-      return result;
-    }, state);
-    results.push(...smokeResults);
     console.log('');
   }
 

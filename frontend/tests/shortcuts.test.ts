@@ -25,7 +25,7 @@ import {
     useShortcuts
 } from '../src/composables/useShortcuts';
 import {declareShortcut, listShortcuts, pluginShortcutId, resetShortcutRegistry} from '../src/shortcuts/actionRegistry';
-import {toElectronAccelerator} from '../src/shortcuts/systemShortcuts';
+import {toSystemShortcutAccelerator} from '../src/shortcuts/systemShortcuts';
 import type {PersonalizationVO} from '../src/services/personalization';
 import {PersonalizationAPI} from '../src/services/personalization';
 import {useToast} from '../src/composables/useToast';
@@ -389,12 +389,12 @@ test('插件动作的默认组合非法时在声明期抛错，不把问题推�
   }));
 });
 
-test('系统级热键：规范文本翻成 Electron accelerator', () => {
-  assert.equal(toElectronAccelerator('Mod+Shift+K'), 'CommandOrControl+Shift+K');
-  assert.equal(toElectronAccelerator('Alt+Enter'), 'Alt+Return');
-  assert.equal(toElectronAccelerator('Mod+ArrowDown'), 'CommandOrControl+Down');
-  assert.equal(toElectronAccelerator('Mod+\\'), 'CommandOrControl+\\');
-  assert.equal(toElectronAccelerator('Hyper+K'), null);
+test('系统级热键：规范文本翻成桌面宿主 accelerator', () => {
+  assert.equal(toSystemShortcutAccelerator('Mod+Shift+K'), 'CommandOrControl+Shift+K');
+  assert.equal(toSystemShortcutAccelerator('Alt+Enter'), 'Alt+Return');
+  assert.equal(toSystemShortcutAccelerator('Mod+ArrowDown'), 'CommandOrControl+Down');
+  assert.equal(toSystemShortcutAccelerator('Mod+\\'), 'CommandOrControl+\\');
+  assert.equal(toSystemShortcutAccelerator('Hyper+K'), null);
 });
 
 test('manifest 声明式快捷键接到命令执行入口，不另造一套执行逻辑', () => {
@@ -420,7 +420,7 @@ test('系统级热键：accelerator 同步给主进程，回调驱动同一处�
     removeEventListener: (type: string, handler: (event: unknown) => void) => {
       if (type === 'keydown') listeners.delete(handler);
     },
-    electronAPI: {
+    desktopAPI: {
       shortcuts: {
         syncSystem: async (entries: { id: string; accelerator: string }[]) => {
           synced.push(entries);

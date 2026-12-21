@@ -76,9 +76,9 @@ node scripts/visual/compare.mjs --baseline <dir> --current <dir> --pixel-delta 6
 ## 组件级 / 交互态 harness（headless Chromium + CDP）
 
 **引擎**：两套 harness 都走 `scene-kit.openScene` —— 先用 `node:http` 起一个只读静态服务托 `node_modules/.tmp/scenes/<suite>/dist`
-（**不能用 `file://`**：Vite 产物是 ES module，Chromium 按 `null` origin 拦掉；旧 Electron 宿主能跑是因为 `loadFile` 有特权），
+（**不能用 `file://`**：Vite 产物是 ES module，Chromium 按 `null` origin 拦掉），
 再用 `cdp.mjs` 的 headless Chromium 打开 `?scene=<key>`、等 `window.ready` 置真。
-截图（容器图 / 整页图 / 元素 ROI）与命令通道全走 CDP，不再需要 `electron` 二进制。
+截图（容器图 / 整页图 / 元素 ROI）与命令通道全走 CDP。
 
 设置弹窗之外的两层补充，都复用 `scene-kit.cjs`（令牌解析 + 主题断言 + 迷你 App 构建，只实现一次）：
 
@@ -110,7 +110,7 @@ node scripts/visual/compare.mjs --baseline <dir> --current <dir> --pixel-delta 6
   `visual:components:selfcheck:theme` 两种破坏方式（丢标记位、亮色仍取暗令牌）都必须报红。
 - `hover-states.cjs` 会注入一段**场景稳定性 CSS**（禁光标闪烁/动画/过渡）：Tip 输入框的闪烁光标会让同一份代码两次截图不一致，产生假红。它只作用于隔离场景，不改生产样式。
 - 两套 harness 的基线同样**不入仓**（`.lingxi/tmp/visual/**`）。
-- 换渲染器（Electron offscreen → headless Chromium）这类变更会让三套基线的像素整体失效：
+- 换渲染器这类变更会让三套基线的像素整体失效：
   必须用 `--mode baseline` 全量重建并把 `visual-baseline-md5.json` 的指纹同批提交，不要在
   diff 图里逐张找原因。
 

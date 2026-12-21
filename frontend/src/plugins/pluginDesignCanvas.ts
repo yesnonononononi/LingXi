@@ -9,7 +9,7 @@ import type {Disposable, PluginDesignCanvasApi} from './types';
  * <p>订阅必须经宿主的 `track` 登记：插件停用要能摘掉监听，否则停用的画布还在抢答 Agent 请求。</p>
  */
 export function buildPluginDesignCanvasContext(track: (fn: Disposable) => Disposable): PluginDesignCanvasApi {
-  const bridge = window.electronAPI?.designMcp;
+  const bridge = window.desktopAPI?.designMcp;
   return {
     onRequest(handler) {
       if (!bridge?.onRequest) return () => {};

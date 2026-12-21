@@ -2,7 +2,7 @@
 /**
  * 过程区测试共享挂载 harness（唯一 stub 清单）。
  *
- * <p>历史问题：三个 Electron-free 套件各自维护一份 `.vue` 白名单，**只列举要真实加载的组件**，
+ * <p>历史问题：三个纯单测套件各自维护一份 `.vue` 白名单，**只列举要真实加载的组件**，
  * 其余一律桩成「只透传 slots」的空壳。于是 `components/chat/process/` 下新建的 renderer 会被
  * 静默吞成空壳 —— 断言表现为「找不到节点」，更糟的是断言数量不变而测试假绿。</p>
  *
@@ -69,7 +69,7 @@ const PLAN_CARD_STUBS = new Set(['PromptCard', 'PlanCard', 'CardActionButton']);
 /**
  * 「只关心过程区」的最小加载集：交互卡片、正文/底栏插槽、审批卡等按历史语义走桩。
  *
- * <p>这些组件在 Electron-free 套件里从来没有被真实加载过（它们各自有独立套件，且会拉起
+ * <p>这些组件在纯单测套件里从来没有被真实加载过（它们各自有独立套件，且会拉起
  * Pinia store 与网络服务）。协作式委派/QA 对抗两个套件只断言过程段的呈现，用
  * `restrictToRealPrefixes` 保持与改造前完全一致的加载面。</p>
  */
@@ -246,7 +246,7 @@ function element(tag, text = '') {
     /**
      * 记录真实注册的事件处理器（`v-model` 走指令自带的 addEventListener，不经过 patchProp）。
      *
-     * <p>历史实现是空实现，导致「模拟用户输入」在 Electron-free 套件里无法驱动 v-model ——
+     * <p>历史实现是空实现，导致「模拟用户输入」在纯单测套件里无法驱动 v-model ——
      * 于是「用户敲一个字符」这类缺陷只能靠源码断言间接覆盖。记录后可直接派发。</p>
      */
     listeners: {},

@@ -23,7 +23,7 @@ export interface ImageSaveResult {
 }
 
 /** 渲染层的图片动作通道（Web 端为 undefined）。 */
-export interface ElectronImageAPI {
+export interface DesktopImageAPI {
   copy: (bytes: ArrayBuffer) => Promise<ImageCopyResult>;
   save: (bytes: ArrayBuffer, suggestedName: string) => Promise<ImageSaveResult>;
 }

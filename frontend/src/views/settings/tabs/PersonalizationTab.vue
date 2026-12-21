@@ -94,7 +94,7 @@ const instructionInput = ref<{ inputEl: HTMLInputElement | HTMLTextAreaElement |
 const editingInstruction = ref(false);
 let instructionBeforeEdit = '';
 /** 展示用的平台名：macOS 走符号，其它平台走 Ctrl/Alt 全称。 */
-const platform = typeof window === 'undefined' ? undefined : window.electronAPI?.platform;
+const platform = typeof window === 'undefined' ? undefined : window.desktopAPI?.platform;
 /** 正在录制的动作；null 表示没有在录制。 */
 const recording = ref<string | null>(null);
 /** 录制过程中按下的键不被接受时的提示（就地显示，不打断其它行的编辑）。 */
@@ -104,7 +104,7 @@ const conflictText = computed<string>(() => shortcutConflicts.value
   .map(conflict => `${conflict.actions.map(action => shortcutLabel(action)).join(' / ')} → ${formatShortcutLabel(conflict.text, platform)}`)
   .join('；'));
 
-/** 系统级热键被占用的动作名（Electron 注册失败，只在应用失焦场景失效）。 */
+/** 系统级热键被占用的动作名（桌面宿主注册失败，只在应用失焦场景失效）。 */
 const systemFailureText = computed<string>(() => systemShortcutFailures.value
   .map(action => shortcutLabel(action))
   .join(' / '));

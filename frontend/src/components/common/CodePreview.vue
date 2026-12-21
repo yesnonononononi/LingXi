@@ -13,7 +13,7 @@ import type {LineCommentRange} from '../../types/lineReview';
  *
  * <p>渲染载体是普通 DOM，不是编辑器——着色真源与差异视图、Markdown 围栏同一个
  * （`utils/codeHighlight.ts`，shiki），换来三处配色与语法完全一致，也省掉整个编辑器内核。
- * 读盘上限 3000 行（`electron/file-preview.cjs`），全量 DOM 没有性能问题。</p>
+ * 读盘上限 3000 行（`src-tauri/src/file_preview.rs`），全量 DOM 没有性能问题。</p>
  *
  * <p>行菜单与内联评论只在交互发生时读取当前 DOM 选区或抛出行区间：行组件不持有评论草稿状态 ——
  * 这样同一份代码在「只是看」和「要评论」两种场景下渲染完全一致。</p>

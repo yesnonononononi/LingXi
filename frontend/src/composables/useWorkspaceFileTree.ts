@@ -72,7 +72,7 @@ export function useWorkspaceFileTree(sessionId: () => string) {
     if (node?.loading || node?.loadingMore) return;
     if (offset === 0 && node?.loaded) return;
     const session = String(sessionId() ?? '');
-    const client = window.electronAPI;
+    const client = window.desktopAPI;
     if (!session) {
       rootError.value = t('fileBrowser.noWorkspace');
       return;
@@ -135,7 +135,7 @@ export function useWorkspaceFileTree(sessionId: () => string) {
       return;
     }
     const session = String(sessionId() ?? '');
-    const client = window.electronAPI;
+    const client = window.desktopAPI;
     if (!session || !client?.searchPreviewFiles) {
       searchResults.value = [];
       return;

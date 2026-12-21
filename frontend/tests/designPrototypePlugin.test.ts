@@ -111,13 +111,13 @@ test('清单 id 必须等于目录名（否则内置根扫描会把插件当坏�
   assert.equal(manifest.frontend.styles, 'dist/index.css', '搬迁后的画布有 CSS 产物，清单必须声明');
 });
 
-test('插件源码里不许出现宿主内部依赖：不碰 window.electronAPI，不 import frontend/src', () => {
+test('插件源码里不许出现宿主内部依赖：不碰 window.desktopAPI，不 import frontend/src', () => {
   const files = listTsFiles(join(PLUGIN_DIR, 'src'));
   assert.ok(files.length >= 6, '插件源码必须包含入口、画布与纯逻辑搬运件');
   for (const file of files) {
     const source = readFileSync(file, 'utf8');
     const label = file.slice(PLUGIN_DIR.length + 1);
-    assert.doesNotMatch(source, /window\.electronAPI/, `${label} 直接摸了 window.electronAPI，应走 ctx.workspace / ctx.designCanvas`);
+    assert.doesNotMatch(source, /window\.desktopAPI/, `${label} 直接摸了 window.desktopAPI，应走 ctx.workspace / ctx.designCanvas`);
     assert.doesNotMatch(source, /from '\.\.\/\.\.\//, `${label} 引用了插件目录之外的路径，插件产物是单文件 ESM，解析不到`);
     assert.doesNotMatch(source, /from '\.\.\/\.\.\/\.\.\//, `${label} 引用了插件目录之外的路径`);
   }

@@ -173,7 +173,7 @@ async function ensureBrowser() {
  * 开一个场景页：本地静态服务托 `dist/` → headless Chromium 导航 → 等入口把 window.ready 置真。
  *
  * <p><b>为什么起本地静态服务而不是 `file://`：</b>Vite 产物是 ES module，Chromium 对 `file://`
- * 的模块脚本按 `null` origin 处理直接 CORS 拦掉（旧 Electron 宿主能跑是因为 `loadFile` 有特权）。
+ * 的模块脚本按 `null` origin 处理直接 CORS 拦掉（不能直接用 file:// 加载）。
  * 静态服务只用 `node:http` + `node:fs`，零 npm 依赖。</p>
  *
  * <p><b>G-5 起支持 `query`：</b>每个场景一个独立 page（一页只挂一个场景容器），
@@ -410,8 +410,8 @@ async function themeImagePath(dir, theme, fileName) {
 /**
  * 每页截图器：CDP 直通（`Page.captureScreenshot` / `DOM.*` / `CSS.*` 走同一条通道）。
  *
- * <p>引擎已从 Electron offscreen 换成 chrome-headless-shell（见 openScene），
- * 因此不再有 `webContents.debugger` / `capturePage()` / `nativeImage`：截图结果是
+ * <p>引擎使用 chrome-headless-shell（见 openScene），
+ * 截图与命令通道全部走 CDP：截图结果是
  * 图像对象（`getSize() / toPNG() / decode()`），裁切由 `cropImage` 用 `compare.mjs` 同一份 PNG 编解码完成。</p>
  *
  * <p>容器图与 ROI 都走 `Page.captureScreenshot({clip})`：不再有 1032 px 的高度夹取，
@@ -541,7 +541,7 @@ function imageRatio(image, pageWidth) {
 /**
  * 收尾并退出：先关共享浏览器与本地静态服务，再按给定退出码结束进程。
  *
- * <p>取代旧 Electron 入口的 `app.exit()`：两个 harness 的每条退出路径都归这里，
+ * <p>统一退出入口：两个 harness 的每条退出路径都归这里，
  * 退出码语义不变（0 通过 / 1 视觉差异或断言失败 / 2 基线或形态故障 / 3 基础设施故障）。</p>
  *
  * @param {number} code 退出码

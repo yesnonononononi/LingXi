@@ -32,8 +32,8 @@ const preview = inject(PROJECT_PAGE_PREVIEW_KEY, null) ?? useProjectPagePreview(
 const { bookmarks, isBookmarked, toggleBookmark, removeBookmark, updateBookmarkMeta } = useBrowserBookmarks();
 const bookmarksOpen = ref(false);
 const bookmarkControlRef = ref<HTMLElement | null>(null);
-const nativeAvailable = typeof window.electronAPI?.projectPage?.command === 'function';
-const useNativeBookmarksOverlay = nativeAvailable && typeof preview.openBookmarksOverlay === 'function';
+const nativeAvailable = typeof window.desktopAPI?.projectPage?.command === 'function';
+const hasNativeBookmarksBridge = nativeAvailable && typeof preview.openBookmarksOverlay === 'function';
 const frameArea = ref<HTMLElement | null>(null);
 const tabsBar = ref<HTMLElement | null>(null);
 const addressField = ref<{ focus: () => void } | null>(null);
@@ -60,7 +60,7 @@ const syncViewport = (): void => {
   } else {
     const rect = element.getBoundingClientRect();
     // 原生视图位于 DOM 上方；全屏/整块模态弹窗显示期间隐藏。
-    // 收藏列表在桌面端走独立的顶层原生浮层（WebContentsView），既不隐藏网页视图（0 白屏），也不挤占布局（0 压缩）。
+    // 收藏列表在桌面端走独立的顶层原生浮层（WebView 覆盖层），既不隐藏网页视图（0 白屏），也不挤占布局（0 压缩）。
     const modalOpen = Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"], dialog[open]'))
       .some(modal => modal.getClientRects().length > 0 && getComputedStyle(modal).visibility !== 'hidden');
     layout = {
@@ -281,10 +281,18 @@ const toggleBookmarks = (): void => {
   bookmarksOpen.value = !bookmarksOpen.value;
 };
 
-const syncNativeBookmarksOverlay = (): void => {
-  if (!useNativeBookmarksOverlay || !bookmarksOpen.value) return;
+// 只有真实显示原生网页 WebView 时才启用原生书签浮层防遮挡；空白/新建标签页直接走 DOM 弹窗（0 延迟）。
+const useNativeBookmarksOverlay = computed<boolean>(() =>
+  hasNativeBookmarksBridge && isPageActive.value && Boolean(committedUrl.value),
+);
+
+let bookmarksOverlaySeq = 0;
+
+const syncNativeBookmarksOverlay = async (): Promise<void> => {
+  if (!useNativeBookmarksOverlay.value || !bookmarksOpen.value) return;
+  const seq = ++bookmarksOverlaySeq;
   const rect = bookmarkControlRef.value?.getBoundingClientRect();
-  preview.openBookmarksOverlay?.({
+  const ok = await preview.openBookmarksOverlay?.({
     anchor: {
       right: rect ? rect.right : window.innerWidth - 16,
       top: rect ? rect.bottom + 6 : 84,
@@ -297,6 +305,9 @@ const syncNativeBookmarksOverlay = (): void => {
     },
     isDark: Boolean(props.isDark),
   });
+  if (seq === bookmarksOverlaySeq && ok === false && bookmarksOpen.value && useNativeBookmarksOverlay.value) {
+    bookmarksOpen.value = false;
+  }
 };
 
 const handleOutsidePointerDown = (event: PointerEvent): void => {
@@ -319,9 +330,10 @@ const unsubscribeBookmarksAction = preview.onBookmarksAction?.((event) => {
 
 watch(bookmarksOpen, (isOpen) => {
   if (isOpen) {
-    syncNativeBookmarksOverlay();
+    void syncNativeBookmarksOverlay();
     window.addEventListener('pointerdown', handleOutsidePointerDown);
   } else {
+    bookmarksOverlaySeq++;
     preview.closeBookmarksOverlay?.();
     window.removeEventListener('pointerdown', handleOutsidePointerDown);
   }
@@ -330,12 +342,14 @@ watch(bookmarksOpen, (isOpen) => {
 watch(
   [bookmarks, () => props.isDark],
   () => {
-    if (bookmarksOpen.value) syncNativeBookmarksOverlay();
+    if (bookmarksOpen.value && useNativeBookmarksOverlay.value) {
+      void syncNativeBookmarksOverlay();
+    }
   },
   {deep: true},
 );
 
-watch(() => [preview.activeTabId.value, preview.open.value, props.active], () => {
+watch([() => preview.activeTabId.value, () => preview.open.value, () => props.active, useNativeBookmarksOverlay], () => {
   if (bookmarksOpen.value) bookmarksOpen.value = false;
 });
 

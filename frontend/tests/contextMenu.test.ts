@@ -6,7 +6,7 @@
  * 另一个契约是文案必须走 i18n：中英文各有一份，组件里不许写死中文。</p>
  *
  * <p>样式与坐标夹取只在组件里用，这里测的是「算出来的项」与「夹取后的坐标」。曲面渲染由
- * Electron 冒烟用例覆盖，本文件跑在 node 里，不碰 DOM。</p>
+ * 本文件跑在 node 里，不碰 DOM。</p>
  */
 
 import assert from 'node:assert/strict';

@@ -1,7 +1,7 @@
 /**
  * 跨平台环境与系统能力抽象层。
  *
- * 在桌面客户端 (Electron) 下调用操作系统原生能力 (系统文件夹选择、原生横幅通知、托盘交互等)，
+ * 在桌面客户端 (Tauri) 下调用操作系统原生能力 (系统文件夹选择、原生横幅通知、托盘交互等)，
  * 在 Web 浏览器环境下自动优雅降级。
  */
 
@@ -22,7 +22,7 @@ import type {
   WorkspaceSearchResult
 } from '../types/filePreview';
 import type {BrowserDataInfo, BrowserSettings} from '../types/browserSettings';
-import type {ElectronImageAPI} from '../types/imageActions';
+import type {DesktopImageAPI} from '../types/imageActions';
 import type {
   ProjectPageAgentHudRequest,
   ProjectPageState,
@@ -94,14 +94,14 @@ export interface BackgroundClearResult {
  * <p>⚠️ 三个方法都只接受/返回**文件名与 data URL**，没有任何传路径的入口 ——
  * 目录穿越在主进程侧就会被文件名白名单拒绝。</p>
  */
-export interface ElectronBackgroundAPI {
+export interface DesktopBackgroundAPI {
   pick: () => Promise<BackgroundPickResult>;
   load: (fileName: string) => Promise<BackgroundLoadResult>;
   clear: () => Promise<BackgroundClearResult>;
 }
 
 /** 网页视图仅在主进程创建，远程页面不持有此通道。 */
-export interface ElectronProjectPageAPI {
+export interface DesktopProjectPageAPI {
   command: (request: ProjectPageCommandRequest) => Promise<ProjectPageIpcResult<ProjectPageState>>;
   layout: (request: ProjectPageLayoutRequest) => Promise<ProjectPageIpcResult<{applied: boolean}>>;
   /** 原生右键菜单文案（按当前语言推送）。旧客户端没有此方法，调用方需判空。 */
@@ -122,13 +122,13 @@ export interface BrowserMcpServerStatus {
   token: string;
 }
 
-export interface ElectronBrowserMcpAPI {
+export interface DesktopBrowserMcpAPI {
   getStatus: () => Promise<ProjectPageIpcResult<BrowserMcpServerStatus>>;
   start: () => Promise<ProjectPageIpcResult<BrowserMcpServerStatus>>;
   stop: () => Promise<ProjectPageIpcResult<BrowserMcpServerStatus>>;
 }
 
-export interface ElectronBrowserSettingsAPI {
+export interface DesktopBrowserSettingsAPI {
   sync: (settings: BrowserSettings) => Promise<ProjectPageIpcResult<BrowserSettings>>;
   getDataInfo: () => Promise<ProjectPageIpcResult<BrowserDataInfo>>;
   clearData: () => Promise<ProjectPageIpcResult<{dataDir: string; dataSizeBytes: number}>>;
@@ -136,14 +136,14 @@ export interface ElectronBrowserSettingsAPI {
 }
 
 /** 插件工具的线上形态：只有描述信息，处理函数留在渲染层。 */
-export interface ElectronPluginMcpToolDefinition {
+export interface DesktopPluginMcpToolDefinition {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
 }
 
 /** 插件网关端点：服务地址随工具集变化重发，serverName 由主进程统一命名（后端服务名上限 64）。 */
-export interface ElectronPluginMcpEndpoint extends BrowserMcpServerStatus {
+export interface DesktopPluginMcpEndpoint extends BrowserMcpServerStatus {
   serverName: string;
 }
 
@@ -153,13 +153,13 @@ export interface ElectronPluginMcpEndpoint extends BrowserMcpServerStatus {
  * <p>插件只声明工具；起服务、写后端记录、清记录都由宿主完成，工具执行再回到渲染层。
  * 空工具表也走 `sync`：主进程据此关闭该插件的服务并回报记录名，避免两个入口维护同一状态。</p>
  */
-export interface ElectronPluginMcpAPI {
-  sync: (pluginId: string, tools: readonly ElectronPluginMcpToolDefinition[]) => Promise<ProjectPageIpcResult<ElectronPluginMcpEndpoint>>;
+export interface DesktopPluginMcpAPI {
+  sync: (pluginId: string, tools: readonly DesktopPluginMcpToolDefinition[]) => Promise<ProjectPageIpcResult<DesktopPluginMcpEndpoint>>;
   onRequest: (callback: (payload: { requestId: string; pluginId: string; name: string; args: Record<string, unknown> }) => void) => () => void;
   respond: (payload: { requestId: string; ok: boolean; result?: unknown; error?: string }) => void;
 }
 
-/** 系统级快捷键条目：id 是动作 id，accelerator 是 Electron 词表的组合键。 */
+/** 系统级快捷键条目：id 是动作 id，accelerator 是桌面宿主词表的组合键。 */
 export interface SystemShortcutRegistration {
   readonly id: string;
   readonly accelerator: string;
@@ -171,7 +171,7 @@ export interface SystemShortcutRegistration {
  * <p>整表覆盖式同步：主进程先注销自己登记过的热键再按这张表重注册，
  * 所以改键、停插件、卸载都不需要单独的注销接口。`failed` 里是被其它应用占用注册失败的动作。</p>
  */
-export interface ElectronShortcutsAPI {
+export interface DesktopShortcutsAPI {
   syncSystem: (entries: SystemShortcutRegistration[]) => Promise<{ok: boolean; failed?: string[]}>;
   /** 订阅热键触发；返回取消订阅函数。 */
   onTriggered: (callback: (actionId: string) => void) => () => void;
@@ -218,7 +218,7 @@ export interface RemoteAuthRenewal {
   failure: { code: string; message: string } | null;
 }
 
-export interface ElectronAPI {
+export interface DesktopAPI {
   /** 当前档位的默认后端 origin（安装版 8088 / 开发版 8089），由宿主单点给出。 */
   defaultBackendOrigin?: string;
   /** 订阅宿主主窗口原生文件拖放事件（回传本机绝对路径）；Web 端为 undefined。 */
@@ -272,7 +272,7 @@ export interface ElectronAPI {
   relaunchApp?: () => Promise<boolean>;
   /** 退出应用（仅桌面端；主进程走 before-quit / will-quit 的统一收尾）。Web 端为 undefined。 */
   quitApp?: () => Promise<boolean>;
-  /** 重载主窗口页面（仅桌面端；经主进程调用 webContents.reload 绕开 will-navigate 防护）。Web 端为 undefined。 */
+  /** 重载主窗口页面（仅桌面端；经宿主命令执行页面重载）。Web 端为 undefined。 */
   reloadPage?: () => Promise<boolean>;
   /** 发送任务通知（自绘云母卡片，系统不支持时退回原生横幅） */
   notify: (options: NotifyRequest) => Promise<boolean>;
@@ -291,19 +291,19 @@ export interface ElectronAPI {
   onNativeThemeChange?: (callback: (isDark: boolean) => void) => () => void;
   customTitleBar?: boolean;
   /** 主页背景（选图 / 读图 / 清除）。Web 端为 undefined，调用方需判空。 */
-  background?: ElectronBackgroundAPI;
-  plugins?: ElectronPluginsAPI;
-  hostFs?: ElectronHostFsAPI;
+  background?: DesktopBackgroundAPI;
+  plugins?: DesktopPluginsAPI;
+  hostFs?: DesktopHostFsAPI;
   /** 插件系统级快捷键通道（应用失焦也生效）。Web 端为 undefined，调用方需判空。 */
-  shortcuts?: ElectronShortcutsAPI;
+  shortcuts?: DesktopShortcutsAPI;
   /** 项目页面原生视图通道。Web 端为 undefined，调用方需判空。 */
-  projectPage?: ElectronProjectPageAPI;
+  projectPage?: DesktopProjectPageAPI;
   /** 内置浏览器本地 MCP 服务通道。Web 端为 undefined，调用方需判空。 */
-  browserMcp?: ElectronBrowserMcpAPI;
+  browserMcp?: DesktopBrowserMcpAPI;
   /** 内置浏览器运行时配置同步与本地缓存管理通道。Web 端为 undefined，调用方需判空。 */
-  browserSettings?: ElectronBrowserSettingsAPI;
+  browserSettings?: DesktopBrowserSettingsAPI;
   /** 插件 MCP 网关通道。Web 端为 undefined，调用方需判空。 */
-  pluginMcp?: ElectronPluginMcpAPI;
+  pluginMcp?: DesktopPluginMcpAPI;
   /** Design 画布本地 MCP 桥接通道（响应主进程状态读取与批注解决指令）。Web 端为 undefined。 */
   designMcp?: {
     onRequest: (callback: (payload: { requestId: string; action: string; payload?: Record<string, unknown> }) => void) => () => void;
@@ -316,12 +316,12 @@ export interface ElectronAPI {
     respond: (payload: { requestId: string; ok: boolean; data?: unknown; code?: string; error?: string }) => void;
   };
   /** 自动更新（桌面端打包态可用）。Web 端为 undefined，调用方需判空。 */
-  updater?: ElectronUpdaterAPI;
+  updater?: DesktopUpdaterAPI;
   /**
    * 文本编辑命令（右键菜单的剪切/复制/粘贴/全选）。
    *
    * <p>为什么必须走主进程：渲染层的 `document.execCommand('paste')` 被 Chromium 禁用，
-   * 只有 `webContents.paste()` 能把系统剪贴板内容落进焦点输入框（也才进撤销栈）。
+   * 只有宿主原生粘贴命令能把系统剪贴板内容落进焦点输入框（也才进撤销栈）。
    * 四条命令在主进程按白名单校验，渲染层给不了别的动作。</p>
    */
   edit?: (command: TextEditCommand) => Promise<boolean>;
@@ -331,7 +331,7 @@ export interface ElectronAPI {
    * <p>字节由渲染层取好再交过来：图源可能是只有渲染进程能解析的 `blob:`。主进程只做
    * 「写剪贴板」与「弹系统保存对话框」这两件渲染层做不到的事。</p>
    */
-  image?: ElectronImageAPI;
+  image?: DesktopImageAPI;
 }
 
 /** 已安装插件的清单：只描述身份，插件改了哪些界面由插件自己决定。 */
@@ -419,8 +419,6 @@ export interface InstalledPluginManifest {
   readonly dependencies?: Readonly<Record<string, string>>;
   /** 插件自己的 node 运行时入口（相对插件目录）；声明了才允许起 utilityProcess。 */
   readonly runtime?: { readonly node: string } | null;
-  /** 声明支持的最低宿主 Electron 版本；只做展示与诊断，不做硬校验（N-API 模块跨版本可用）。 */
-  readonly engine?: { readonly electron: string };
   /** 安装来源类型：`dir`（从目录安装，可刷新）或 `zip`（安装包，只能重装）。 */
   readonly sourceType?: 'dir' | 'zip' | '';
   /**
@@ -453,7 +451,7 @@ export interface HostFsDataFileItem {
   readonly mediaUrl: string;
 }
 
-export interface ElectronHostFsAPI {
+export interface DesktopHostFsAPI {
   pickDirectory: (request: { pluginId: string; title?: string; defaultPath?: string }) => Promise<{
     ok: boolean;
     canceled?: boolean;
@@ -556,7 +554,7 @@ export interface PluginRuntimeStatusInfo {
   readonly diagnostics: readonly string[];
 }
 
-export interface ElectronPluginsAPI {
+export interface DesktopPluginsAPI {
   list: () => Promise<{ ok: boolean; plugins?: InstalledPluginManifest[]; error?: string }>;
   /** 加载前体检：依赖、node 运行时、权限声明一次验完；失败要整体跳过而不是半注册。 */
   inspect: (pluginId: string) => Promise<{ ok: boolean; inspect?: PluginInspectResult; error?: string }>;
@@ -600,7 +598,7 @@ export interface ElectronPluginsAPI {
     params?: unknown;
   }) => Promise<{ ok: boolean; result?: unknown; error?: string }>;
   runtimeStatus: (pluginId: string) => Promise<{ ok: boolean; result?: PluginRuntimeStatusInfo; error?: string }>;
-  /** 停掉本页面名下的全部插件运行时：页面重载不销毁 webContents，得由渲染层在卸载时开口。 */
+  /** 停掉本页面名下的全部插件运行时：页面重载不销毁宿主 WebView，得由渲染层在卸载时开口。 */
   runtimeStopAll: () => Promise<{ ok: boolean; result?: {readonly stopped: number}; error?: string }>;
   /** 订阅插件运行时事件（退出 / 插件自推事件）；返回取消订阅函数。 */
   onRuntimeEvent: (callback: (event: PluginRuntimeEvent) => void) => () => void;
@@ -625,7 +623,7 @@ export interface ElectronPluginsAPI {
  * ⚠️ 这里刻意只有「读状态」和「发意图」两类方法，没有任何涉及 URL 或文件的方法。
  *    下载、校验、安装全部在主进程完成 —— 渲染层接触不到，也就无法被注入利用。
  */
-export interface ElectronUpdaterAPI {
+export interface DesktopUpdaterAPI {
   getState: () => Promise<UpdateLookupResult | null>;
   check: () => Promise<UpdateActionResult>;
   download: () => Promise<UpdateActionResult>;
@@ -637,30 +635,30 @@ export interface ElectronUpdaterAPI {
 
 declare global {
   interface Window {
-    electronAPI?: ElectronAPI;
+    desktopAPI?: DesktopAPI;
   }
 }
 
 /** 当前是否运行于桌面宿主环境（存在桌面桥接对象）。 */
 export function hasDesktopBridge(): boolean {
-  return typeof window !== 'undefined' && Boolean(window.electronAPI);
+  return typeof window !== 'undefined' && Boolean(window.desktopAPI);
 }
 
 /** `hasDesktopBridge()` 的兼容别名。 */
-export function isElectron(): boolean {
+export function isDesktop(): boolean {
   return hasDesktopBridge();
 }
 
 /**
  * 调起本地文件夹选择器。
  *
- * - 在 Electron 环境下：调用原生系统的选择目录对话框，返回选中的真实物理绝对路径。
+ * - 在桌面端环境下：调用原生系统的选择目录对话框，返回选中的真实物理绝对路径。
  * - 在 Web 浏览器环境下：返回 null（调用方可提示或降级为手动输入）。
  */
 export async function openDirectoryPicker(): Promise<string | null> {
-  if (isElectron() && window.electronAPI?.selectDirectory) {
+  if (isDesktop() && window.desktopAPI?.selectDirectory) {
     try {
-      const selected = await window.electronAPI.selectDirectory();
+      const selected = await window.desktopAPI.selectDirectory();
       return selected || null;
     } catch (err) {
       console.error('[openDirectoryPicker] 原生目录选择失败:', err);
@@ -679,9 +677,9 @@ export async function openDirectoryPicker(): Promise<string | null> {
  * @returns 是否真的把重启意图交给了桌面端
  */
 export async function relaunchApp(): Promise<boolean> {
-  if (isElectron() && window.electronAPI?.relaunchApp) {
+  if (isDesktop() && window.desktopAPI?.relaunchApp) {
     try {
-      await window.electronAPI.relaunchApp();
+      await window.desktopAPI.relaunchApp();
       return true;
     } catch (err) {
       console.error('[relaunchApp] 重启失败:', err);
@@ -699,9 +697,9 @@ export async function relaunchApp(): Promise<boolean> {
  * @returns 是否真的把退出意图交给了桌面端
  */
 export async function quitApp(): Promise<boolean> {
-  if (isElectron() && window.electronAPI?.quitApp) {
+  if (isDesktop() && window.desktopAPI?.quitApp) {
     try {
-      await window.electronAPI.quitApp();
+      await window.desktopAPI.quitApp();
       return true;
     } catch (err) {
       console.error('[quitApp] 退出失败:', err);
@@ -714,13 +712,13 @@ export async function quitApp(): Promise<boolean> {
 /**
  * 重载当前页面（标题栏菜单条的「视图 → 重载页面」）。
  *
- * <p>桌面端走主进程 `webContents.reload()`，避免被主窗口 `will-navigate` 防拖放拦截；
+ * <p>桌面端走宿主 `app_reload` 命令，避免被主窗口导航防护拦截；
  * Web 端直接走 `window.location.reload()`。</p>
  */
 export async function reloadPage(): Promise<boolean> {
-  if (isElectron() && window.electronAPI?.reloadPage) {
+  if (isDesktop() && window.desktopAPI?.reloadPage) {
     try {
-      return Boolean(await window.electronAPI.reloadPage());
+      return Boolean(await window.desktopAPI.reloadPage());
     } catch (err) {
       console.error('[reloadPage] 重载失败:', err);
       return false;
@@ -735,16 +733,16 @@ export async function reloadPage(): Promise<boolean> {
 
 /** 将内嵌浏览器 UA 清洗开关同步到桌面宿主（Web 端静默跳过）。 */
 export function syncBrowserUaSanitization(enabled: boolean): void {
-  if (!isElectron() || !window.electronAPI?.projectPage?.setUaSanitization) return;
-  void window.electronAPI.projectPage.setUaSanitization(enabled).catch((err) => {
+  if (!isDesktop() || !window.desktopAPI?.projectPage?.setUaSanitization) return;
+  void window.desktopAPI.projectPage.setUaSanitization(enabled).catch((err) => {
     console.error('[syncBrowserUaSanitization] 同步 UA 清洗开关失败:', err);
   });
 }
 
 /** 将后端真源的浏览器与自动化设置同步到桌面宿主内存态（Web 端静默跳过）。 */
 export function syncBrowserSettings(settings: BrowserSettings): void {
-  if (!isElectron() || !window.electronAPI?.browserSettings?.sync) return;
-  void window.electronAPI.browserSettings.sync(settings).catch((err) => {
+  if (!isDesktop() || !window.desktopAPI?.browserSettings?.sync) return;
+  void window.desktopAPI.browserSettings.sync(settings).catch((err) => {
     console.error('[syncBrowserSettings] 同步浏览器设置失败:', err);
   });
 }
@@ -771,10 +769,10 @@ export async function sendDesktopNotification(
   }
   const { title, body } = request;
 
-  // 1. Electron 桌面端：主进程建自绘云母窗口，建不出来时它自己退回原生横幅
-  if (isElectron() && window.electronAPI?.notify) {
+  // 1. 桌面端：宿主建自绘云母窗口，建不出来时它自己退回原生横幅
+  if (isDesktop() && window.desktopAPI?.notify) {
     try {
-      return await window.electronAPI.notify(request);
+      return await window.desktopAPI.notify(request);
     } catch (err) {
       console.warn('[sendDesktopNotification] 桌面通知发送失败:', err);
     }
@@ -798,17 +796,17 @@ export async function sendDesktopNotification(
  * @returns 取消订阅函数；非桌面端返回空实现
  */
 export function onNotificationActivate(handler: (payload: NotifyActivation) => void): () => void {
-  if (!isElectron() || !window.electronAPI?.onNotificationActivate) {
+  if (!isDesktop() || !window.desktopAPI?.onNotificationActivate) {
     return () => {};
   }
-  return window.electronAPI.onNotificationActivate(handler);
+  return window.desktopAPI.onNotificationActivate(handler);
 }
 
 /**
  * 执行一条文本编辑命令（右键菜单的剪切 / 复制 / 粘贴 / 全选）。
  *
  * <p>桌面端恒走主进程：`document.execCommand('paste')` 在 Chromium 里被禁用，
- * 只有 `webContents.paste()` 能读系统剪贴板且保留撤销栈。Web 端（`vite dev` 直接开浏览器）
+ * 只有宿主原生粘贴命令能读系统剪贴板且保留撤销栈。Web 端（`vite dev` 直接开浏览器）
  * 退回 `execCommand`，粘贴则读剪贴板后手动插入。</p>
  *
  * @param command 命令 id
@@ -818,7 +816,7 @@ export async function runTextEditCommand(command: TextEditCommand): Promise<bool
   if (typeof document === 'undefined') {
     return false;
   }
-  const bridge = isElectron() ? window.electronAPI?.edit : undefined;
+  const bridge = isDesktop() ? window.desktopAPI?.edit : undefined;
   if (bridge) {
     try {
       return await bridge(command);
@@ -855,7 +853,7 @@ export async function copyImageToClipboard(src: string): Promise<boolean> {
   try {
     const blob = await readImageBlob(src);
     const png = await toPngBytes(blob);
-    const bridge = isElectron() ? window.electronAPI?.image : undefined;
+    const bridge = isDesktop() ? window.desktopAPI?.image : undefined;
     if (bridge) {
       const result = await bridge.copy(png);
       if (!result.ok) {
@@ -885,7 +883,7 @@ export async function saveImageFile(src: string, suggestedName: string): Promise
   try {
     const blob = await readImageBlob(src);
     const fileName = suggestImageFileName(suggestedName, blob.type);
-    const bridge = isElectron() ? window.electronAPI?.image : undefined;
+    const bridge = isDesktop() ? window.desktopAPI?.image : undefined;
     if (bridge) {
       const result = await bridge.save(await blob.arrayBuffer(), fileName);
       if (result.ok) {
@@ -920,7 +918,7 @@ export async function saveImageFile(src: string, suggestedName: string): Promise
  * @returns 定位成功为 true；失败已打日志，调用方无需再提示
  */
 export async function revealFileInFolder(path: string): Promise<boolean> {
-  const bridge = isElectron() ? window.electronAPI?.revealFile : undefined;
+  const bridge = isDesktop() ? window.desktopAPI?.revealFile : undefined;
   if (!bridge) {
     console.error('当前环境不支持在文件管理器中定位文件');
     return false;
@@ -946,7 +944,7 @@ export async function revealFileInFolder(path: string): Promise<boolean> {
  * @returns 是否真的把目录打开；失败已打日志，调用方只需给出提示
  */
 export async function openUserMemoryDir(): Promise<boolean> {
-  const bridge = isElectron() ? window.electronAPI?.openMemoryDir : undefined;
+  const bridge = isDesktop() ? window.desktopAPI?.openMemoryDir : undefined;
   if (!bridge) {
     console.error('当前环境不支持打开记忆目录');
     return false;

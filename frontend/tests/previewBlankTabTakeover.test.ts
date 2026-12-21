@@ -15,12 +15,12 @@ interface Harness {
   createCalls: number;
 }
 
-function installElectronProjectPageBridge(t: TestContext): void {
+function installDesktopProjectPageBridge(t: TestContext): void {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: {
-      electronAPI: {
+      desktopAPI: {
         projectPage: {
           command: () => Promise.resolve({ok: true, data: {}}),
         },
@@ -143,7 +143,7 @@ test('空白浏览页当前时，插件标签顶掉它的位子并关闭主进�
   openPluginTab('design-prototype', {id: 'canvas-1', title: '设计原型'});
   await nextTick();
 
-  assert.deepEqual(closeCalls, ['page-1'], '被顶掉的空白页应直接关闭，避免残留隐藏 webContents');
+  assert.deepEqual(closeCalls, ['page-1'], '被顶掉的空白页应直接关闭，避免残留隐藏子 WebView');
   assert.equal(tabs.value.length, 0, '主进程关闭最后一张空白页后不再自动补建');
   assert.deepEqual(host.unifiedTabs.value.map(tab => tab.key), ['plugin:design-prototype:canvas-1'], '空白浏览页必须退场，不能并排');
   assert.equal(host.activeTabKey.value, 'plugin:design-prototype:canvas-1', '必须切到插件标签（否则用户点完还停在空白页）');
@@ -166,7 +166,7 @@ test('已导航的浏览页不被顶掉：插件标签并排加在后面', async
 });
 
 test('插件标签与空白页共存时，关闭空白页能彻底删除，且之后仍可点击新建标签页', async t => {
-  installElectronProjectPageBridge(t);
+  installDesktopProjectPageBridge(t);
   const harness = buildHost([]);
   const {host, tabs, closeCalls} = harness;
   await nextTick();

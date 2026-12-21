@@ -25,10 +25,10 @@ let pageUnloadHooked = false;
 
 function resolveApi() {
   if (typeof window === 'undefined') return undefined;
-  return window.electronAPI?.plugins;
+  return window.desktopAPI?.plugins;
 }
 
-/** 页面卸载（重载/关窗）不会销毁 webContents，主进程收不到任何信号，只能由渲染层开口。 */
+/** 页面卸载（重载/关窗）不会销毁宿主 WebView，宿主收不到任何信号，只能由渲染层开口。 */
 function ensurePageUnloadHook(): void {
   if (pageUnloadHooked || typeof window === 'undefined') return;
   pageUnloadHooked = true;

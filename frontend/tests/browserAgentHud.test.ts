@@ -26,7 +26,7 @@ function installFakeEnv(): FakeEnv {
   const origWindow = (globalThis as Record<string, unknown>).window;
 
   (globalThis as Record<string, unknown>).window = {
-    electronAPI: {
+    desktopAPI: {
       projectPage: {
         updateAgentHud: async (req: ProjectPageAgentHudRequest) => {
           calls.push(req);

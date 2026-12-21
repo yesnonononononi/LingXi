@@ -5,7 +5,7 @@
  * 产物落到 frontend/build/backend/：
  *   build/backend/app.jar          ← 后端可执行 jar
  *   build/backend/runtime/         ← jlink 产出的精简 JRE（含 bin/javaw.exe）
- * electron-builder 通过 extraResources 把它整体拷进安装包的 resources/backend。
+ * Tauri 打包时通过 resources 把它整体拷进安装包的 resources/backend。
  *
  * 用法：
  *   node scripts/build-backend-runtime.mjs                # 打 jar + 生成 JRE

@@ -4,7 +4,7 @@ import {toServerId} from '../../utils/ids';
 import {useUserConfigStore} from '../../stores/userConfigStore';
 import type {ChatSession, ModelConfig, WorkspaceRequest, WorkspaceVO} from '../../types/chat';
 import {normalizeSettingsTab, type SettingsTabKey} from '../../utils/enum';
-import {isElectron, openDirectoryPicker} from '../../utils/platform';
+import {isDesktop, openDirectoryPicker} from '../../utils/platform';
 import {isLocalBackend} from '../../utils/apiConfig';
 import {extractLastSegment} from '../../utils/path';
 import {t} from '../../i18n';
@@ -98,7 +98,7 @@ export function useChatWorkspace(options: ChatWorkspaceOptions) {
   const handleOpenNewWorkspace = async () => {
     // 桌面端 + 后端就在本机：调起系统目录框，选完即建（最快路径）。
     // 后端在另一台机器时不能弹本机目录框 —— 选出的路径它看不到，只能走服务端目录浏览。
-    if (isElectron() && await isLocalBackend()) {
+    if (isDesktop() && await isLocalBackend()) {
       try {
         const selectedPath = await openDirectoryPicker();
         if (selectedPath) {

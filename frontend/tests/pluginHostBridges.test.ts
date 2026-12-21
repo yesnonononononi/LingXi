@@ -22,7 +22,7 @@ let unwatched: string[] = [];
 let previewContent = '<html>v1</html>';
 let writeSucceeds = true;
 
-function installElectronStub(): void {
+function installDesktopStub(): void {
   calls = [];
   mcpRequestHandler = undefined;
   fileChangedHandler = undefined;
@@ -31,7 +31,7 @@ function installElectronStub(): void {
   writeSucceeds = true;
   (globalThis as unknown as {window: Record<string, unknown>}).window = {
     location: {origin: 'http://localhost'},
-    electronAPI: {
+    desktopAPI: {
       previewFile: async (request: {path: string; watchKey: string}) => {
         calls.push({channel: 'file-preview:read', payload: request});
         return {
@@ -70,7 +70,7 @@ function installElectronStub(): void {
 
 beforeEach(() => {
   resetPluginHost();
-  installElectronStub();
+  installDesktopStub();
 });
 
 async function activateCapturingPlugin(id: string, options: {trusted?: boolean} = {}): Promise<PluginContext> {

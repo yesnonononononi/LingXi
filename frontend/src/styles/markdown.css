@@ -3,7 +3,7 @@
    1) 正文基准 = var(--lx-font-size-xl)（14px，与改造前的 0.875rem / 14px 逐位相等）；
    2) 标题与块内字号一律相对正文令牌缩放 —— 整篇 markdown 随字号偏好等比缩放，不会再出现
       改造前那种「标题跟着根字号走、正文却是固定 px」的分裂；
-   3) 为什么用 calc(令牌 × 分数) 而不是 em：Electron 实测（.lingxi/tmp/fsprobe）em 走 float32，
+   3) 为什么用 calc(令牌 × 分数) 而不是 em：Chromium/WebView 实测（.lingxi/tmp/fsprobe）em 走 float32，
       h1 写成 1.4857142857142858em 时计算值是 20.7999px，比改造前的 20.8px 少 0.0001px；
       而 calc(var(--lx-font-size-xl) * 52 / 35) 的计算值就是 20.8px，与旧 rem 值**逐位相等**。
       视觉基线是逐像素比对，0.0001px 也会让字形亚像素定位偏移，所以宁可选精确写法。

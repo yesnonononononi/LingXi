@@ -10,7 +10,7 @@ import {
     type ShortcutMap,
 } from '../utils/shortcuts';
 import {listShortcuts} from '../shortcuts/actionRegistry';
-import {onSystemShortcutTriggered, syncSystemShortcuts, toElectronAccelerator} from '../shortcuts/systemShortcuts';
+import {onSystemShortcutTriggered, syncSystemShortcuts, toSystemShortcutAccelerator} from '../shortcuts/systemShortcuts';
 
 /**
  * 运行时快捷键绑定：模块级单例。
@@ -166,7 +166,7 @@ let disposeSystemTrigger: (() => void) | null = null;
 /**
  * 系统级热键注册失败的动作 id。
  *
- * <p>被别的应用占用的组合键，Electron 注册会失败 —— 那不是"设置保存失败"，而是
+ * <p>被别的应用占用的组合键，桌面宿主注册会失败 —— 那不是"设置保存失败"，而是
  * 「这个键在应用失焦时不管用」，必须让用户在设置页看见，不能静默吞掉。</p>
  */
 export const systemShortcutFailures = ref<readonly string[]>([]);
@@ -175,7 +175,7 @@ export const systemShortcutFailures = ref<readonly string[]>([]);
 function syncSystemHotkeys(): void {
   const descriptors = listShortcuts().filter(descriptor => descriptor.system === true && descriptor.scope === 'global');
   const entries = descriptors
-    .map(descriptor => ({ id: descriptor.id, accelerator: toElectronAccelerator(bindings.value[descriptor.id]) }))
+    .map(descriptor => ({ id: descriptor.id, accelerator: toSystemShortcutAccelerator(bindings.value[descriptor.id]) }))
     .filter((entry): entry is { id: string; accelerator: string } => entry.accelerator !== null);
   void syncSystemShortcuts(entries).then(failed => {
     systemShortcutFailures.value = failed;

@@ -1,7 +1,7 @@
 /**
  * API 服务地址配置中心。
  *
- * 解决桌面客户端 (Electron) 与 Web 端在生产环境下的接口寻址问题：
+ * 解决桌面客户端 (Tauri) 与 Web 端在生产环境下的接口寻址问题：
  * - 桌面客户端或生产构建中没有 Vite 开发代理，需直连后端服务 (默认 http://localhost:8088)。
  * - 支持用户在通用设置中自定义后端地址 (例如连接局域网/远程服务器)，开发页面同样生效。
  * - Web 开发环境未配置时才走 Vite 代理 (空相对路径)。
@@ -9,10 +9,10 @@
 
 const STORAGE_KEY_API_BASE_URL = 'lingxi_api_base_url';
 
-/** 检测当前是否运行在桌面客户端环境 (Electron) */
+/** 检测当前是否运行在桌面客户端环境 (Tauri) */
 export function isDesktopApp(): boolean {
-  // electronAPI 的类型见 utils/platform.ts 的 declare global 块，无需类型逃逸
-  return typeof window !== 'undefined' && Boolean(window.electronAPI);
+  // desktopAPI 的类型见 utils/platform.ts 的 declare global 块，无需类型逃逸
+  return typeof window !== 'undefined' && Boolean(window.desktopAPI);
 }
 
 /** 获取当前生效的 API Base URL */
@@ -70,7 +70,7 @@ export function resetApiBaseUrl(): void {
  * 后端真实 origin —— 凭证寻址、「当前后端」判定与主进程直连请求都按它记账。
  *
  * <p><b>与 {@link getApiBaseUrl} 不是一个概念</b>：开发态请求走 Vite 代理，请求基址是空串；
- * 后端真实 origin 由主进程按当前档位给出（{@code electronAPI.defaultBackendOrigin}）。
+ * 后端真实 origin 由主进程按当前档位给出（{@code desktopAPI.defaultBackendOrigin}）。
  * 拿请求基址去查凭证必然查不到 —— 那正是「开发环境全站 401」的根因。</p>
  */
 export function resolveBackendOrigin(): string {
@@ -78,7 +78,7 @@ export function resolveBackendOrigin(): string {
   if (configured) {
     return configured;
   }
-  const desktopDefault = typeof window === 'undefined' ? undefined : window.electronAPI?.defaultBackendOrigin;
+  const desktopDefault = typeof window === 'undefined' ? undefined : window.desktopAPI?.defaultBackendOrigin;
   if (desktopDefault) {
     return desktopDefault;
   }
@@ -95,11 +95,11 @@ export function resolveBackendOrigin(): string {
  * <p>浏览器没有本机身份，一律返回 false（云端模式：目录由后端接口提供）。</p>
  */
 export async function isLocalBackend(): Promise<boolean> {
-  if (!isDesktopApp() || typeof window.electronAPI?.isLocalBackend !== 'function') {
+  if (!isDesktopApp() || typeof window.desktopAPI?.isLocalBackend !== 'function') {
     return false;
   }
   try {
-    return Boolean(await window.electronAPI.isLocalBackend(resolveBackendOrigin()));
+    return Boolean(await window.desktopAPI.isLocalBackend(resolveBackendOrigin()));
   } catch {
     return false;
   }

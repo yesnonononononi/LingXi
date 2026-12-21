@@ -39,7 +39,7 @@ export async function resolveSessionAttachmentFile(
   if (!sid) {
     return {ok: false, error: '当前会话尚未就绪，无法打开附件'};
   }
-  const bridge = typeof window !== 'undefined' ? window.electronAPI?.materializeSessionAttachment : undefined;
+  const bridge = typeof window !== 'undefined' ? window.desktopAPI?.materializeSessionAttachment : undefined;
   if (!bridge) {
     return {ok: false, error: '当前环境不支持读取本机附件文件'};
   }
@@ -71,7 +71,7 @@ export async function openSessionAttachment(
   if (!sid) {
     return {ok: false, error: '当前会话尚未就绪，无法打开附件'};
   }
-  const bridge = typeof window !== 'undefined' ? window.electronAPI?.openSessionAttachment : undefined;
+  const bridge = typeof window !== 'undefined' ? window.desktopAPI?.openSessionAttachment : undefined;
   if (bridge) {
     try {
       const baseUrl = resolveBackendOrigin();

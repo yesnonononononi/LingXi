@@ -164,14 +164,14 @@ const requirePassword = (): boolean => {
   return false;
 };
 
-/** 浏览器与 Electron 通用：用 a[download] 触发保存，不依赖额外桌面 IPC。 */
+/** 浏览器与桌面端通用：用 a[download] 触发保存，不依赖额外桌面 IPC。 */
 const saveBlob = (blob: Blob, fileName: string): void => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = fileName;
   link.click();
-  // 立即释放会让部分 Chromium/Electron 版本读到空 URL，延后释放更稳
+  // 立即释放会让部分 Chromium/WebView 版本读到空 URL，延后释放更稳
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 };
 

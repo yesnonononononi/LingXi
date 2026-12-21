@@ -1,7 +1,7 @@
 /**
  * 轻量同步 LaTeX → 原生 MathML 转换器。
  *
- * <p>Electron/Chromium 原生支持 MathML，无需额外字体包或异步加载，
+ * <p>Chromium/WebView2 原生支持 MathML，无需额外字体包或异步加载，
  * 保证与 `codeHighlight.ts` 一致的同步渲染路径，不打断流式逐字显现。</p>
  */
 

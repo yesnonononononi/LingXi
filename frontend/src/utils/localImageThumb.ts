@@ -41,7 +41,7 @@ export async function resolveLocalImageUrl(path: string): Promise<string | undef
 
 /** 真正读盘并建 URL。 */
 async function load(path: string): Promise<string | undefined> {
-  const previewFile = window.electronAPI?.previewFile;
+  const previewFile = window.desktopAPI?.previewFile;
   if (!previewFile) return undefined;
   try {
     const result = await previewFile({path, watchKey: createLocalId('chat-image'), watch: false});
