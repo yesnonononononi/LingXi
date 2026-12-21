@@ -7,11 +7,12 @@
  *
  * <p>不复用全站 {@code common/ContextMenu.vue}：那套是「落点探测 + 文本/图片命令」，只在可编辑元素
  * 与图片上开菜单；行菜单锚在面板内、带行号语义，硬塞进去只会让它的探测逻辑多一条与文本无关的分支。
+ * 浮层几何与关闭手势仍走 {@link ../../composables/useAnchoredMenu}，与全局菜单同一份实现。
  * 行上的 contextmenu 由 {@code prevent.stop} 吞掉，全局监听看不到这次右键 —— 与标签菜单同一套互斥口径。</p>
  */
-import {computed, nextTick, onBeforeUnmount, onMounted, ref} from 'vue';
+import {computed, useTemplateRef} from 'vue';
 import {t} from '../../i18n';
-import {clampMenuPosition} from '../../utils/contextMenu';
+import {useAnchoredMenu} from '../../composables/useAnchoredMenu';
 import type {LineCommentRange} from '../../types/lineReview';
 
 const props = defineProps<{
@@ -37,52 +38,16 @@ const emit = defineEmits<{
   (e: 'askAi', payload: { line: number; range: LineCommentRange; selectionText: string }): void;
 }>();
 
-const menuRef = ref<HTMLElement | null>(null);
-const position = ref({x: props.x, y: props.y});
-
-/** 实测尺寸后才夹取：菜单高度取决于语言，靠估算会在屏幕右下角露头。 */
-const syncPosition = (): void => {
-  const element = menuRef.value;
-  if (!element) return;
-  const rect = element.getBoundingClientRect();
-  position.value = clampMenuPosition(
-    {x: props.x, y: props.y},
-    {width: rect.width, height: rect.height},
-    {width: window.innerWidth, height: window.innerHeight},
-  );
-};
-
-const handlePointerDown = (event: PointerEvent): void => {
-  const element = menuRef.value;
-  if (element && event.target instanceof Node && element.contains(event.target)) return;
-  emit('close');
-};
-
-const handleKeydown = (event: KeyboardEvent): void => {
-  if (event.key === 'Escape') {
-    event.stopPropagation();
-    emit('close');
-  }
-};
+const menuRef = useTemplateRef<HTMLElement>('menuRef');
+const {position} = useAnchoredMenu({
+  menuRef,
+  anchor: () => ({x: props.x, y: props.y}),
+  onClose: () => emit('close'),
+});
 
 const editLabel = computed(() => {
   const base = props.hasComment ? t('filePreview.lineMenuEdit') : t('filePreview.lineMenuAdd');
   return props.range.start === props.range.end ? base : `${base} (${props.range.start}-${props.range.end})`;
-});
-
-onMounted(async () => {
-  await nextTick();
-  syncPosition();
-  // 捕获阶段：面板内的按钮点击也会先关菜单，不必让每行自己 emit close
-  window.addEventListener('pointerdown', handlePointerDown, true);
-  window.addEventListener('keydown', handleKeydown, true);
-  window.addEventListener('resize', syncPosition);
-});
-
-onBeforeUnmount(() => {
-  window.removeEventListener('pointerdown', handlePointerDown, true);
-  window.removeEventListener('keydown', handleKeydown, true);
-  window.removeEventListener('resize', syncPosition);
 });
 </script>
 

@@ -97,17 +97,32 @@ test('AM-7 没有包含块偏移也没有祖先滤镜时（亮色），校正不
   assert.equal(correctMenuPosition(desired, desired), desired);
 });
 
-test('AM-8 两个浮层组件都必须走校正：ActionMenu 与 ContextMenu 谁漏了都会在暗色弹窗里漂', () => {
-  const menu = readFileSync(new URL('../src/components/common/ActionMenu.vue', import.meta.url), 'utf8');
-  const contextMenu = readFileSync(new URL('../src/components/common/ContextMenu.vue', import.meta.url), 'utf8');
+test('AM-8 浮层都必须走校正：ActionMenu 自带一份，右键菜单三件套统一走 useAnchoredMenu', () => {
+  const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), 'utf8');
+  const menu = read('../src/components/common/ActionMenu.vue');
 
-  for (const [name, source] of [['ActionMenu', menu], ['ContextMenu', contextMenu]]) {
-    assert.ok(source.includes('correctMenuPosition'), `${name} 没接校正函数，祖先一带 backdrop-filter 就会漂`);
-    assert.ok(
-      /await settlePosition\(\)/.test(source),
-      `${name} 打开时没有等落位校正完成（少这一次 await 会先画在错误位置再跳一下）`
-    );
+  assert.ok(menu.includes('correctMenuPosition'), 'ActionMenu 没接校正函数，祖先一带 backdrop-filter 就会漂');
+  assert.ok(
+    /await settlePosition\(\)/.test(menu),
+    'ActionMenu 打开时没有等落位校正完成（少这一次 await 会先画在错误位置再跳一下）'
+  );
+
+  // 三套右键菜单外壳只许共用这一份：定位、夹取、校正各自抄一遍就会有人漏
+  assert.ok(
+    read('../src/composables/useAnchoredMenu.ts').includes('correctMenuPosition'),
+    'useAnchoredMenu 没接校正函数，祖先一带 backdrop-filter 就会漂'
+  );
+  for (const file of [
+    '../src/components/common/ContextMenu.vue',
+    '../src/components/chat/CodeLineMenu.vue',
+    '../src/components/chat/PreviewTabContextMenu.vue',
+  ]) {
+    assert.ok(read(file).includes('useAnchoredMenu'), `${file} 必须走 useAnchoredMenu，不许自己量 DOM 夹取`);
   }
+  assert.ok(
+    /await settlePosition\(\)/.test(read('../src/components/common/ContextMenu.vue')),
+    'ContextMenu 打开时没有等落位校正完成（少这一次 await 会先画在错误位置再跳一下）'
+  );
 });
 
 test('AM-9 子菜单默认落在触发项右侧并对齐顶端；右侧放不下时翻到左侧，底部夹进视口', () => {

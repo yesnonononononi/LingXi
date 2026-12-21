@@ -4,15 +4,16 @@
  *
  * <p>为什么不用全局 {@code ContextMenu}：那套是「落点探测 + 文本/图片命令」，只在可编辑元素与
  * 图片上开菜单，锚点也是屏幕坐标的一次性快照；标签菜单锚在面板内、要带插件插槽，硬塞进去会让
- * 探测逻辑多一条与文本无关的分支。两套菜单互斥：标签上的 contextmenu 由本组件
+ * 探测逻辑多一条与文本无关的分支。浮层几何与关闭手势仍走 {@link ../../composables/useAnchoredMenu}，
+ * 与全局菜单同一份实现。两套菜单互斥：标签上的 contextmenu 由本组件
  * `prevent.stop`，全局监听看不到这次右键。</p>
  */
-import {computed, nextTick, onBeforeUnmount, onMounted, ref} from 'vue';
+import {computed, useTemplateRef} from 'vue';
 import {t} from '../../i18n';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {PreviewPanelTabMenuOwner} from '../../extensions';
 import type {UnifiedPreviewTab} from '../../types/previewPanel';
-import {clampMenuPosition} from '../../utils/contextMenu';
+import {useAnchoredMenu} from '../../composables/useAnchoredMenu';
 
 const props = defineProps<{
   /** 右键落点（屏幕坐标）。 */
@@ -32,8 +33,12 @@ const emit = defineEmits<{
   (e: 'copyPath', tab: UnifiedPreviewTab): void;
 }>();
 
-const menuRef = ref<HTMLElement | null>(null);
-const position = ref({x: props.x, y: props.y});
+const menuRef = useTemplateRef<HTMLElement>('menuRef');
+const {position} = useAnchoredMenu({
+  menuRef,
+  anchor: () => ({x: props.x, y: props.y}),
+  onClose: () => emit('close'),
+});
 
 /** 只有文件/页面标签有可复制的地址，设计原型与计划书没有。 */
 const canCopyPath = computed(() => props.tab.kind === 'file' || props.tab.kind === 'page');
@@ -53,46 +58,6 @@ const slotOwner = computed<PreviewPanelTabMenuOwner>(() => ({
   sessionId: props.sessionId,
   actions: menuActions,
 }));
-
-/** 实测尺寸后才夹取：菜单高度取决于语言与插件加了几行。 */
-const syncPosition = (): void => {
-  const element = menuRef.value;
-  if (!element) return;
-  const rect = element.getBoundingClientRect();
-  position.value = clampMenuPosition(
-    {x: props.x, y: props.y},
-    {width: rect.width, height: rect.height},
-    {width: window.innerWidth, height: window.innerHeight},
-  );
-};
-
-const handlePointerDown = (event: PointerEvent): void => {
-  const element = menuRef.value;
-  if (element && event.target instanceof Node && element.contains(event.target)) return;
-  emit('close');
-};
-
-const handleKeydown = (event: KeyboardEvent): void => {
-  if (event.key === 'Escape') {
-    event.stopPropagation();
-    emit('close');
-  }
-};
-
-onMounted(async () => {
-  await nextTick();
-  syncPosition();
-  // 捕获阶段：面板内的按钮点击也会先关菜单，不必让每行自己 emit close
-  window.addEventListener('pointerdown', handlePointerDown, true);
-  window.addEventListener('keydown', handleKeydown, true);
-  window.addEventListener('resize', syncPosition);
-});
-
-onBeforeUnmount(() => {
-  window.removeEventListener('pointerdown', handlePointerDown, true);
-  window.removeEventListener('keydown', handleKeydown, true);
-  window.removeEventListener('resize', syncPosition);
-});
 </script>
 
 <template>

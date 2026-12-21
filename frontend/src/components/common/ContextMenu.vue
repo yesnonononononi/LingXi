@@ -19,18 +19,13 @@
  * 其余落点一律 `preventDefault` 禁用浏览器原生右键菜单（无可用命令时不弹空菜单）；
  * ③ 坐标必须实测后夹取，右键点在屏幕右下角时菜单不会跑到视口外。</p>
  */
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch} from 'vue';
 import {t} from '../../i18n';
 import {useContextMenu} from '../../composables/useContextMenu';
-import {clampMenuPosition} from '../../utils/contextMenu';
-import {resolveViewportSize} from '../../utils/viewport';
-import {correctMenuPosition} from './actionMenuPosition';
+import {useAnchoredMenu} from '../../composables/useAnchoredMenu';
 
 const {state, openTextMenu, closeTextMenu, runMenuCommand} = useContextMenu();
 
-const menuRef = ref<HTMLElement | null>(null);
-/** 实测尺寸后夹取到的落点；未测量前先用右键坐标顶上，避免闪到左上角。 */
-const position = ref({x: 0, y: 0});
 /** 菜单打开时的高亮项下标（-1 表示没有高亮）。 */
 const activeIndex = ref(-1);
 /** 当前展开二级菜单的一级项下标（-1 表示未展开）。 */
@@ -55,23 +50,16 @@ const initialActiveIndex = (): number => (items.value.length ? 0 : -1);
 
 const SUBMENU_MIN_WIDTH = 136;
 
-/**
- * 按实测尺寸把浮层夹进视口，并计算二级菜单是否需要向左翻转。
- */
-const syncPosition = (): void => {
-  const element = menuRef.value;
-  if (!element) {
-    return;
-  }
-  const rect = element.getBoundingClientRect();
-  const viewport = resolveViewportSize();
-  position.value = clampMenuPosition(
-    {x: state.x, y: state.y},
-    {width: rect.width, height: rect.height},
-    viewport
-  );
-  submenuFlipLeft.value = position.value.x + rect.width + SUBMENU_MIN_WIDTH + 8 > viewport.width;
-};
+const menuRef = useTemplateRef<HTMLElement>('menuRef');
+const {position, settlePosition} = useAnchoredMenu({
+  menuRef,
+  anchor: () => ({x: state.x, y: state.y}),
+  onClose: closeTextMenu,
+  // 二级菜单靠右展开，右侧放不下就翻到左侧：判据用夹取后的落点，不是原始右键坐标
+  onClamped: measured => {
+    submenuFlipLeft.value = measured.position.x + measured.width + SUBMENU_MIN_WIDTH + 8 > measured.viewport.width;
+  },
+});
 
 /**
  * 把浮层送进 top layer。
@@ -85,31 +73,6 @@ const showMenuPopover = (): void => {
     return;
   }
   element.showPopover();
-};
-
-/**
- * 落位后再校一轮。
- *
- * <p>和 `ActionMenu` 同一个坑：浮层是 `position: fixed`，祖先一旦带 `backdrop-filter`
- * （暗色设置弹窗的 `backdrop-blur-2xl`），包含块就变成那个祖先，视口坐标被当局部坐标用，
- * 菜单整体往右下飘。偏量是常量，实测一次补回去即可。</p>
- */
-const settlePosition = async (): Promise<void> => {
-  syncPosition();
-  await nextTick();
-  const element = menuRef.value;
-  if (!element) {
-    return;
-  }
-  const painted = element.getBoundingClientRect();
-  // position 在这里是 {x, y} 形状，校正函数统一用 {left, top}，两侧各自显式映射，不共用别名
-  const corrected = correctMenuPosition(
-    {left: position.value.x, top: position.value.y},
-    {left: painted.left, top: painted.top}
-  );
-  if (corrected.left !== position.value.x || corrected.top !== position.value.y) {
-    position.value = {x: corrected.left, y: corrected.top};
-  }
 };
 
 watch(
@@ -141,18 +104,7 @@ const handleContextMenu = (event: MouseEvent): void => {
   }
 };
 
-/** 点/滚轮/失焦都关闭：只响应用户主动滚轮或触控板手势，避免流式渲染、布局变化或程序吸底触发的 scroll 反复隐藏菜单。 */
-const handlePointerDown = (event: PointerEvent): void => {
-  if (!state.open) {
-    return;
-  }
-  const element = menuRef.value;
-  if (element && event.target instanceof Node && element.contains(event.target)) {
-    return;
-  }
-  closeTextMenu();
-};
-
+/** 滚轮/失焦都关闭：只响应用户主动滚轮或触控板手势，避免流式渲染、布局变化或程序吸底触发的 scroll 反复隐藏菜单。 */
 const handleDismiss = (): void => {
   if (state.open) {
     closeTextMenu();
@@ -208,12 +160,7 @@ const handleKeydown = (event: KeyboardEvent): void => {
   if (!state.open) {
     return;
   }
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    event.stopPropagation();
-    closeTextMenu();
-    return;
-  }
+  // Esc 由 useAnchoredMenu 接管（它在 window 捕获阶段 stopPropagation，事件到不了本监听）
   if (event.key === 'ArrowRight') {
     const item = items.value[activeIndex.value];
     if (item?.children?.length) {
@@ -261,18 +208,14 @@ const handleKeydown = (event: KeyboardEvent): void => {
 
 onMounted(() => {
   document.addEventListener('contextmenu', handleContextMenu);
-  document.addEventListener('pointerdown', handlePointerDown, true);
   document.addEventListener('keydown', handleKeydown, true);
-  window.addEventListener('resize', handleDismiss);
   window.addEventListener('blur', handleDismiss);
   window.addEventListener('wheel', handleDismiss, {capture: true, passive: true});
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener('contextmenu', handleContextMenu);
-  document.removeEventListener('pointerdown', handlePointerDown, true);
   document.removeEventListener('keydown', handleKeydown, true);
-  window.removeEventListener('resize', handleDismiss);
   window.removeEventListener('blur', handleDismiss);
   window.removeEventListener('wheel', handleDismiss, {capture: true});
 });
