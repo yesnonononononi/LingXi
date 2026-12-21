@@ -18,6 +18,12 @@ import {
     parseLocalFileLink
 } from './localFileLink';
 import {IMAGE_MENU_NAME_ATTR, IMAGE_MENU_TARGET_ATTR} from './contextMenu';
+import {
+    HTML_PREVIEW_FENCE_LANG,
+    HTML_PREVIEW_INDEX_ATTR,
+    type HtmlPreviewSpec,
+    parseHtmlPreviewBlock
+} from './htmlPreviewBlock';
 
 export interface MermaidDiagram {
   source: string;
@@ -27,6 +33,7 @@ export interface MermaidDiagram {
 export interface MarkdownDocument {
   html: string;
   diagrams: MermaidDiagram[];
+  htmlPreviews: HtmlPreviewSpec[];
   /** 本次渲染里因为语法包还没就绪而退化成纯文本的语言；调用方加载完把这些语言补上色即可。 */
   pendingLangs: string[];
 }
@@ -34,6 +41,7 @@ export interface MarkdownDocument {
 interface DiagramEnvironment {
   [key: PropertyKey]: unknown;
   diagrams: MermaidDiagram[];
+  htmlPreviews: HtmlPreviewSpec[];
   lines: string[];
   streaming: boolean;
 }
@@ -547,16 +555,25 @@ function rendererOnce(isDark: boolean): Md {
   md.renderer.rules.fence = (tokens, index, _options, environment) => {
     const env = environment as DiagramEnvironment | undefined;
     const token = tokens[index]!;
-    if (!env?.diagrams || token.info.trim().split(/\s+/)[0]?.toLowerCase() !== 'mermaid') {
-      return renderFence(md, token.content, token.info, isDark);
+    const lang = token.info.trim().split(/\s+/)[0]?.toLowerCase();
+    const isClosed = () => {
+      // Markdown 允许围栏在正文末尾隐式结束，但流式末尾仍可能继续收到源码。
+      const lastLine = env?.lines[(token.map?.[1] ?? 0) - 1] ?? '';
+      const closing = lastLine.trim().replace(/^(?:>\s*)+/, '').trim();
+      return closing.length >= token.markup.length && [...closing].every(char => char === token.markup[0]);
+    };
+
+    if (env?.diagrams && lang === 'mermaid') {
+      const diagramIndex = env.diagrams.push({source: token.content, complete: isClosed() || !env.streaming}) - 1;
+      return `<div data-mermaid-index="${diagramIndex}"></div>\n`;
     }
 
-    // Markdown 允许围栏在正文末尾隐式结束，但流式末尾仍可能继续收到图表源码。
-    const lastLine = env.lines[(token.map?.[1] ?? 0) - 1] ?? '';
-    const closing = lastLine.trim().replace(/^(?:>\s*)+/, '').trim();
-    const closed = closing.length >= token.markup.length && [...closing].every(char => char === token.markup[0]);
-    const diagramIndex = env.diagrams.push({source: token.content, complete: closed || !env.streaming}) - 1;
-    return `<div data-mermaid-index="${diagramIndex}"></div>\n`;
+    if (env?.htmlPreviews && lang === HTML_PREVIEW_FENCE_LANG) {
+      const previewIndex = env.htmlPreviews.push(parseHtmlPreviewBlock(token.content, isClosed() || !env.streaming)) - 1;
+      return `<div ${HTML_PREVIEW_INDEX_ATTR}="${previewIndex}"></div>\n`;
+    }
+
+    return renderFence(md, token.content, token.info, isDark);
   };
 
   md.renderer.rules.link_open = function (tokens: any[], idx: number, options: any) {
@@ -607,11 +624,16 @@ function rendererOnce(isDark: boolean): Md {
  */
 export function renderMarkdownHtml(content: string, streaming: boolean, isDark: boolean): MarkdownDocument {
   const md = rendererOnce(isDark);
-  const env: DiagramEnvironment = {diagrams: [], lines: content.replace(/\r\n?/g, '\n').split('\n'), streaming};
+  const env: DiagramEnvironment = {
+    diagrams: [],
+    htmlPreviews: [],
+    lines: content.replace(/\r\n?/g, '\n').split('\n'),
+    streaming,
+  };
   // 待加载语言跟着「这一次渲染」走：多个渲染器（聊天气泡、过程段、导出预览）各自渲染同一段正文时，
   // 谁也不会把别人的待加载语言抢走，各自按自己那份结果决定要不要补色。
   const {result: html, pending: pendingLangs} = capturePendingCodeLangs(() => md.render(content, env));
-  return {html, diagrams: env.diagrams, pendingLangs};
+  return {html, diagrams: env.diagrams, htmlPreviews: env.htmlPreviews, pendingLangs};
 }
 
 /** 渲染整篇文档；`isDark` 决定围栏代码的着色主题。 */
@@ -619,7 +641,7 @@ export function renderMarkdownDocument(content: string, streaming: boolean, isDa
   const rendered = renderMarkdownHtml(content, streaming, isDark);
   const html = DOMPurify.sanitize(rendered.html, {
     ADD_ATTR: [
-      'target', 'rel', 'data-code', 'data-shell', 'hidden', 'data-mermaid-index',
+      'target', 'rel', 'data-code', 'data-shell', 'hidden', 'data-mermaid-index', HTML_PREVIEW_INDEX_ATTR,
       'type', 'checked', 'disabled', 'aria-label', 'aria-haspopup', 'aria-expanded', 'role', 'cx', 'cy', 'r', 'display',
       LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_END_ATTR, LOCAL_FILE_DIR_ATTR, LOCAL_FILE_LINE_BADGE_ATTR,
       IMAGE_MENU_TARGET_ATTR, IMAGE_MENU_NAME_ATTR,
@@ -630,5 +652,10 @@ export function renderMarkdownDocument(content: string, streaming: boolean, isDa
       'mfrac', 'msqrt', 'munderover', 'munder', 'mover', 'mtext',
     ]
   });
-  return {html, diagrams: rendered.diagrams, pendingLangs: rendered.pendingLangs};
+  return {
+    html,
+    diagrams: rendered.diagrams,
+    htmlPreviews: rendered.htmlPreviews,
+    pendingLangs: rendered.pendingLangs,
+  };
 }

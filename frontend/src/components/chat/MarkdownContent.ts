@@ -2,7 +2,9 @@ import type {PropType, VNodeChild} from 'vue';
 import {computed, createVNode, defineComponent, h, onBeforeUnmount, ref, Text} from 'vue';
 import type {MarkdownDocument} from '../../utils/markdown';
 import {TEXT_ARRIVAL_DURATION, ProgressiveFadeState} from '../../utils/progressiveFade';
+import {HTML_PREVIEW_INDEX_ATTR} from '../../utils/htmlPreviewBlock';
 import MermaidBlock from './MermaidBlock.vue';
+import HtmlPreviewBlock from './HtmlPreviewBlock.vue';
 import MessageImage from './MessageImage.vue';
 import MarkdownTable from './MarkdownTable.vue';
 
@@ -14,6 +16,7 @@ interface TopBlockMeta {
   start: number;
   end: number;
   hasMermaid: boolean;
+  hasHtmlPreview: boolean;
   hasTable: boolean;
 }
 
@@ -59,12 +62,17 @@ export default defineComponent({
       const tableOrdinals = new Map<Node, number>();
       let text = '';
       let currentHasMermaid = false;
+      let currentHasHtmlPreview = false;
       let currentHasTable = false;
       let tableCount = 0;
       const collect = (node: Node, inTextBlock = false): void => {
         if (node instanceof Element) {
           if (node.hasAttribute('data-mermaid-index')) {
             currentHasMermaid = true;
+            return;
+          }
+          if (node.hasAttribute(HTML_PREVIEW_INDEX_ATTR)) {
+            currentHasHtmlPreview = true;
             return;
           }
           if (node.classList.contains('block-toolbar')) return;
@@ -93,9 +101,16 @@ export default defineComponent({
       for (let top = template.content.firstChild; top; top = top.nextSibling) {
         const start = text.length;
         currentHasMermaid = false;
+        currentHasHtmlPreview = false;
         currentHasTable = false;
         collect(top, false);
-        blockMeta.set(top, { start, end: text.length, hasMermaid: currentHasMermaid, hasTable: currentHasTable });
+        blockMeta.set(top, {
+          start,
+          end: text.length,
+          hasMermaid: currentHasMermaid,
+          hasHtmlPreview: currentHasHtmlPreview,
+          hasTable: currentHasTable,
+        });
       }
       return { template, offsets, blockMeta, tableOrdinals, text };
     });
@@ -170,6 +185,21 @@ export default defineComponent({
         const index = node.getAttribute('data-mermaid-index');
         const diagram = index === null ? undefined : props.document.diagrams[Number(index)];
         if (diagram) return [h(MermaidBlock, { key: `mermaid-${index}`, ...diagram, isDark: props.isDark })];
+        const previewIndex = node.getAttribute(HTML_PREVIEW_INDEX_ATTR);
+        const htmlPreview = previewIndex === null ? undefined : props.document.htmlPreviews[Number(previewIndex)];
+        if (htmlPreview) {
+          return [h(HtmlPreviewBlock, {
+            key: `html-preview-${previewIndex}`,
+            source: htmlPreview.source,
+            complete: htmlPreview.complete,
+            path: htmlPreview.path,
+            title: htmlPreview.title,
+            height: htmlPreview.height,
+            errorCode: htmlPreview.errorCode,
+            isDark: props.isDark,
+            streaming: isStreaming,
+          })];
+        }
         if (node.localName === 'img' && node.getAttribute('src')) {
           return [h(MessageImage, {
             key, src: node.getAttribute('src')!, alt: node.getAttribute('alt') || undefined,
@@ -206,9 +236,9 @@ export default defineComponent({
           meta.end > meta.start &&
           reveal.ranges.some(range => range.start < meta.end && range.end > meta.start)
         );
-        // 已定型、且不含图表或表格的顶层块直接复用 VNode，让 Vue patch 在顶层短路。
+        // 已定型、且不含图表、内嵌预览或表格的顶层块直接复用 VNode，让 Vue patch 在顶层短路。
         // 表格块必须重新走进 toNodes：展开态在 vnode props 上，复用旧 vnode 会让它永远停在旧值。
-        if (!hasReveal && !meta?.hasMermaid && !meta?.hasTable) {
+        if (!hasReveal && !meta?.hasMermaid && !meta?.hasHtmlPreview && !meta?.hasTable) {
           const html = node.outerHTML;
           const cached = staticBlockCache[index];
           if (cached && cached.html === html && cached.isDark === dark) {

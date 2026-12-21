@@ -43,8 +43,10 @@ class RenderSyntaxPromptTest {
         assertTrue(section.contains("## 本地文件链接"), "必须写明本地文件链接语法");
         assertTrue(section.contains("## 本地图片"), "必须写明本地图片语法（渲染成可点击的图，点击打开预览面板）");
         assertTrue(section.contains("## Mermaid 图表"), "必须写明 Mermaid 围栏");
+        assertTrue(section.contains("## HTML 页面预览"), "必须写明 HTML 页面预览语法");
         assertTrue(section.contains("## 代码块"), "必须写明代码块围栏");
         assertTrue(section.contains("```mermaid"), "Mermaid 必须给出可直接抄的围栏写法");
+        assertTrue(section.contains("```lx-preview"), "HTML 页面预览必须给出可直接抄的围栏写法");
         assertTrue(section.contains("定位到该行"), "要说明点击后会发生什么，否则模型没动机去用");
     }
 
@@ -86,10 +88,20 @@ class RenderSyntaxPromptTest {
     }
 
     @Test
+    void htmlPreviewSectionTeachesSelfContainedSingleFileContract() {
+        String section = new RenderSyntaxPrompt().load();
+        assertTrue(section.contains("path: /D:/x/demo.html"), "示例必须给出前端可解析的绝对路径 .html 文件");
+        assertTrue(section.contains("单文件自包含"), "必须明确要求 HTML 文件单文件自包含");
+        assertTrue(section.contains("<style>") && section.contains("<script>"), "必须说明 CSS/JS 需要内联");
+        assertTrue(section.contains("沙箱"), "必须说明正文预览运行在沙箱中");
+    }
+
+    @Test
     void sectionDoesNotLeakImplementationDetails() {
         String section = new RenderSyntaxPrompt().load();
         // 前端类名与属性名是实现细节，写进提示词只会诱导模型去猜 DOM。
         assertFalse(section.contains("data-local-file"), "不应把前端属性名写进提示词");
+        assertFalse(section.contains("data-html-preview"), "不应把 HTML 预览占位属性写进提示词");
         assertFalse(section.contains("lx-local-file"), "不应把前端类名写进提示词");
         assertFalse(section.contains("lx-local-image"), "不应把图片框类名写进提示词");
         assertFalse(section.contains("file-preview:"), "不应把 IPC 通道名写进提示词");
