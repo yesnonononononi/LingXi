@@ -7,6 +7,7 @@
  */
 import {computed, nextTick, ref, useId, watch} from 'vue';
 import {t} from '../../i18n';
+import LxInput from './LxInput.vue';
 import type {LineCommentRange} from '../../types/lineReview';
 
 const props = defineProps<{
@@ -23,7 +24,7 @@ const emit = defineEmits<{
 
 const inputId = useId();
 const formRef = ref<HTMLFormElement | null>(null);
-const textareaRef = ref<HTMLTextAreaElement | null>(null);
+const textareaRef = ref<InstanceType<typeof LxInput> | null>(null);
 const draft = ref('');
 
 const isEditingExisting = computed(() => Boolean(props.initial));
@@ -35,7 +36,7 @@ const submitLabel = computed(() => (
 watch(() => [props.range.start, props.range.end, props.initial], async () => {
   draft.value = props.initial ?? '';
   await nextTick();
-  const textarea = textareaRef.value;
+  const textarea = textareaRef.value?.inputEl ?? null;
   if (!textarea) return;
   textarea.focus();
   textarea.scrollIntoView({block: 'nearest'});
@@ -69,16 +70,17 @@ const handleKeydown = (event: KeyboardEvent): void => {
   >
     <form ref="formRef" class="inline-comment-card" @submit.prevent="submit">
       <label :for="inputId" class="sr-only">{{ t('filePreview.lineCommentTitle') }}</label>
-      <textarea
+      <LxInput
         :id="inputId"
         ref="textareaRef"
         v-model="draft"
         data-testid="line-comment-input"
-        class="inline-comment-input"
+        multiline
         rows="2"
+        class="inline-comment-input"
         :placeholder="t('filePreview.lineCommentPlaceholder')"
         @keydown="handleKeydown"
-      ></textarea>
+      />
       <div class="inline-comment-actions">
         <div class="inline-comment-left">
           <button

@@ -6,6 +6,7 @@ import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import type {MessageAttachment} from '../../types/chat';
 import type {ResendAttachmentEdit} from '../../services/dto/resend_command';
 import {sessionAttachmentUrl} from '../../services/draft';
+import LxInput from '../common/LxInput.vue';
 import {isImageAttachment, resolveAttachmentExtLabel} from '../../utils/messageAttachment';
 
 /**
@@ -28,7 +29,7 @@ const emit = defineEmits<{
   (event: 'submit', payload: ResendAttachmentEdit): void;
 }>();
 
-const textarea = ref<HTMLTextAreaElement | null>(null);
+const textarea = ref<InstanceType<typeof LxInput> | null>(null);
 const filePicker = ref<HTMLInputElement | null>(null);
 /** 原提问附件里保留的那些；移除即从这条序列里消失。 */
 const kept = ref<MessageAttachment[]>([]);
@@ -53,11 +54,15 @@ const pickFiles = (event: Event): void => {
   // 清空选择，同一批文件移掉后还能再选一次。
   input.value = '';
 };
+/** 共享输入框吐出的可能是 number/null，统一收成字符串再抛给上层。 */
+const updateText = (value: string | number | null | undefined): void => {
+  emit('update:modelValue', value == null ? '' : String(value));
+};
+
 const submit = (): void => {
   if (props.busy || emptyEdit.value) return;
   emit('submit', {keepAttachmentIds: kept.value.map(item => item.id), attachments: [...added.value]});
-};
-</script>
+};</script>
 
 <template>
   <Teleport to="body">
@@ -67,9 +72,17 @@ const submit = (): void => {
         class="w-full max-w-2xl rounded-2xl border border-lx-border dark:border-lx-border-subtle bg-lx-surface p-5 shadow-xl">
         <h2 class="text-base font-semibold text-lx-primary dark:text-lx-primary-soft">{{ t('chat.controls.editResend') }}</h2>
         <p class="mt-2 text-sm text-lx-muted">{{ t('chat.controls.resendWarning') }}</p>
-        <textarea ref="textarea" :value="modelValue" :disabled="busy" :aria-label="t('chat.controls.editedPrompt')" rows="7"
-          class="mt-4 w-full resize-y rounded-xl border border-lx-border-strong dark:border-lx-border-subtle bg-transparent p-3 text-sm text-lx-primary select-text outline-none"
-          @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)" />
+        <LxInput
+          ref="textarea"
+          :model-value="modelValue"
+          :disabled="busy"
+          :label="t('chat.controls.editedPrompt')"
+          multiline
+          size="lg"
+          rows="7"
+          class="mt-4 w-full resize-y select-text"
+          @update:model-value="updateText"
+        />
         <div class="mt-3" data-testid="resend-attachments">
           <div class="flex items-center gap-2">
             <span class="text-xs text-lx-faint">{{ t('chat.controls.resendAttachmentsLabel') }}</span>

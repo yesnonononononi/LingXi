@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import type {ImageReviewDraftItem, NormalizedRect} from '../../types/chatInputSchema';
+import LxInput from '../common/LxInput.vue';
 
 const props = defineProps<{
   open: boolean;
@@ -26,7 +27,7 @@ const pendingItem = ref<ImageReviewDraftItem | null>(null);
 const draftCommentText = ref('');
 
 const imgRef = ref<HTMLImageElement | null>(null);
-const textareaRef = ref<HTMLTextAreaElement | null>(null);
+const textareaRef = ref<InstanceType<typeof LxInput> | null>(null);
 
 /** 拖拽画框时的临时可视化归一化选区 */
 const drawingRect = ref<NormalizedRect | null>(null);
@@ -521,12 +522,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
                       </span>
                       <span class="text-lx-muted">{{ pendingItem ? '添加评论' : '编辑评论' }}</span>
                     </div>
-                    <textarea
+                    <LxInput
                       ref="textareaRef"
                       v-model="draftCommentText"
+                      multiline
+                      size="sm"
                       rows="3"
                       placeholder="输入评论内容（Enter 保存，Shift+Enter 换行）"
-                      class="w-full rounded-md border border-lx-border-subtle bg-lx-field-bg px-2 py-1.5 text-xs leading-relaxed text-lx-primary resize-none outline-none focus:border-lx-accent"
+                      class="w-full resize-none leading-relaxed"
                       @keydown="onTextareaKeydown"
                     />
                     <div class="flex items-center justify-between gap-2">
