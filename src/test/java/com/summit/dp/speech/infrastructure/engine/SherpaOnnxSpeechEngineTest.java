@@ -90,6 +90,50 @@ class SherpaOnnxSpeechEngineTest {
         assertFalse(cmd.stream().anyMatch(arg -> arg.startsWith("--vits-data-dir")));
         assertEquals("--", cmd.get(cmd.size() - 2));
         assertEquals("-- 你好世界", cmd.getLast());
+        assertFalse(cmd.stream().anyMatch(arg -> arg.startsWith("--tts-rule-fsts=")));
+    }
+
+    @Test
+    void vitsSynthesizeCommandAttachesRuleFstsInCanonicalOrder() throws IOException {
+        Path modelDir = Files.createTempDirectory("vits-rules-");
+        try {
+            Files.writeString(modelDir.resolve("number.fst"), "n");
+            Files.writeString(modelDir.resolve("new_heteronym.fst"), "h");
+            Files.writeString(modelDir.resolve("date.fst"), "d");
+            Files.writeString(modelDir.resolve("phone.fst"), "p");
+            Files.writeString(modelDir.resolve("rule.fst"), "r");
+            when(modelManager.modelDir("vits-melo-tts-zh_en")).thenReturn(modelDir);
+
+            SpeechModelManifest.ModelSpec model = model("vits-melo-tts-zh_en", "sherpa-onnx-vits", SpeechCapability.TTS,
+                    List.of("model.onnx", "tokens.txt", "lexicon.txt"));
+            List<String> cmd = engine.buildSynthesizeCommand(TTS_EXE, model, "2026年12月22日", OUTPUT_WAV);
+
+            String expected = String.join(",",
+                    modelDir.resolve("phone.fst").toString(),
+                    modelDir.resolve("date.fst").toString(),
+                    modelDir.resolve("number.fst").toString(),
+                    modelDir.resolve("new_heteronym.fst").toString());
+            assertTrue(cmd.contains("--tts-rule-fsts=" + expected));
+        } finally {
+            deleteRecursively(modelDir);
+        }
+    }
+
+    @Test
+    void vitsSynthesizeCommandFallsBackToSingleRuleFstWhenSplitRulesAbsent() throws IOException {
+        Path modelDir = Files.createTempDirectory("vits-single-rule-");
+        try {
+            Files.writeString(modelDir.resolve("rule.fst"), "r");
+            when(modelManager.modelDir("vits-icefall-zh-aishell3")).thenReturn(modelDir);
+
+            SpeechModelManifest.ModelSpec model = model("vits-icefall-zh-aishell3", "sherpa-onnx-vits", SpeechCapability.TTS,
+                    List.of("model.onnx", "tokens.txt", "lexicon.txt"));
+            List<String> cmd = engine.buildSynthesizeCommand(TTS_EXE, model, "2026年12月22日", OUTPUT_WAV);
+
+            assertTrue(cmd.contains("--tts-rule-fsts=" + modelDir.resolve("rule.fst")));
+        } finally {
+            deleteRecursively(modelDir);
+        }
     }
 
     @Test

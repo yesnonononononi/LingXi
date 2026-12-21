@@ -73,7 +73,7 @@ public class SpeechService {
      * @return 内联音频与 MIME
      */
     public SpeechAudioVO synthesize(String text) {
-        String speechText = clip(text);
+        String speechText = clip(SpeechTextCleaner.clean(text));
         throwIf(speechText.isBlank(), "没有可朗读的正文");
         SettingsView settings = settingsProvider.current().orElse(null);
         if (settings != null && settings.speechMode() == TranscriptionMode.LOCAL) {

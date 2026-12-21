@@ -60,6 +60,11 @@ public class SherpaOnnxSpeechEngine implements LocalSpeechEngine {
     static final long MAX_SYNTHESIS_WAV_BYTES = 64L * 1024 * 1024;
     /** 单次推理的临时工作目录名前缀。 */
     private static final String WORKSPACE_PREFIX = "utterance-";
+    /** 文本正则化 FST 文件的官方顺序（phone/date 必须在 number 之前）。 */
+    private static final List<String> ORDERED_RULE_FSTS = List.of(
+            "phone.fst", "date.fst", "number.fst", "new_heteronym.fst");
+    /** 当分拆规则不存在时使用的回退单文件规则名。 */
+    private static final String FALLBACK_RULE_FST = "rule.fst";
 
     private final ClasspathSpeechModelCatalog catalog;
     private final LocalSpeechModelManager modelManager;
@@ -328,6 +333,10 @@ public class SherpaOnnxSpeechEngine implements LocalSpeechEngine {
             cmd.add("--vits-model=" + modelDir.resolve("model.onnx"));
             cmd.add("--vits-tokens=" + modelDir.resolve("tokens.txt"));
             cmd.add("--vits-lexicon=" + modelDir.resolve("lexicon.txt"));
+            String ruleFsts = resolveRuleFsts(modelDir);
+            if (!ruleFsts.isEmpty()) {
+                cmd.add("--tts-rule-fsts=" + ruleFsts);
+            }
         } else {
             throw new ClientException("不支持的本地朗读引擎类型: " + model.engineType());
         }
@@ -336,6 +345,27 @@ public class SherpaOnnxSpeechEngine implements LocalSpeechEngine {
         cmd.add("--");
         cmd.add(text);
         return cmd;
+    }
+
+    /** 按官方顺序收集模型目录中存在的文本正则化 FST 文件；均不存在时回退检查 {@code rule.fst}。 */
+    static String resolveRuleFsts(Path modelDir) {
+        if (modelDir == null || !Files.isDirectory(modelDir)) {
+            return "";
+        }
+        List<String> resolved = new ArrayList<>();
+        for (String name : ORDERED_RULE_FSTS) {
+            Path candidate = modelDir.resolve(name);
+            if (Files.isRegularFile(candidate)) {
+                resolved.add(candidate.toString());
+            }
+        }
+        if (resolved.isEmpty()) {
+            Path fallback = modelDir.resolve(FALLBACK_RULE_FST);
+            if (Files.isRegularFile(fallback)) {
+                resolved.add(fallback.toString());
+            }
+        }
+        return String.join(",", resolved);
     }
 
     private static List<String> baseCommand(Path executable) {

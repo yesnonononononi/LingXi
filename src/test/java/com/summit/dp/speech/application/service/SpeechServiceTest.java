@@ -193,6 +193,49 @@ class SpeechServiceTest {
         assertEquals("ja", transcribed.getLast().options().language());
     }
 
+    /** 朗读前清理常见 Markdown 标记，同时保留链接文本、代码内容与合法下划线/乘号。 */
+    @Test
+    void synthesizeStripsMarkdownBeforeCloudAndLocalCalls() {
+        String markdown = """
+                ## 结论
+                > 日本首相是**高市早苗**，1961 年 3 月 7 日出生，*今年 65 岁*。
+                
+                - 访问 [chat.deepseek.com](https://chat.deepseek.com/a/chat/s/123) 查看 `foo_bar`
+                - 计算 3 * 4，保留 ![示意图](https://example.test/a.png) 和 ~~旧说法~~
+                ```text
+                内容由 AI 生成
+                ```
+                ---
+                | 键 | 值 |
+                | --- | --- |
+                | 状态 | 完成<br/>正常 |
+                """;
+        String expected = """
+                结论
+                日本首相是高市早苗，1961 年 3 月 7 日出生，今年 65 岁。
+
+                访问 chat.deepseek.com 查看 foo_bar
+                计算 3 * 4，保留 示意图 和 旧说法
+                内容由 AI 生成
+                键 ， 值
+                状态 ， 完成
+                正常""";
+
+        service.synthesize(markdown);
+        assertEquals(expected, spoken.getLast().text());
+
+        LocalSpeechEngine engine = mock(LocalSpeechEngine.class);
+        SpeechService local = new SpeechService(models, settings, gateway, engine);
+        when(settings.current()).thenReturn(Optional.of(SettingsView.builder()
+                .speechMode(TranscriptionMode.LOCAL)
+                .localSpeechModelId("vits-melo-tts-zh_en").build()));
+        when(engine.synthesize(expected, "vits-melo-tts-zh_en")).thenReturn(new byte[]{1, 2, 3, 4});
+        assertEquals("audio/wav", local.synthesize(markdown).mimeType());
+
+        when(settings.current()).thenReturn(Optional.of(current));
+        assertThrows(ClientException.class, () -> service.synthesize("```\n```\n---\n| --- | --- |"));
+    }
+
     private static ModelConfigVO modelOf(Long id, ModelCapability capability) {
         return ModelConfigVO.builder().id(id).capability(capability).build();
     }
