@@ -5,8 +5,10 @@ import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.event.ContextWindowChangedEvent;
+import com.summit.dp.shared.event.TranscriptionConfigChangedEvent;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.local.LocalInstance;
+import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.user_configs.application.command.UserConfigCommand;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
@@ -26,6 +28,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -117,6 +120,9 @@ public class UserConfigServiceImpl implements UserConfigService {
         Optional<UserConfig> existing = repository.findSingleton();
         UserConfig baseline = existing.orElseGet(UserConfig::defaultConfig);
         int previousContextWindowTokens = baseline.resolveContextWindow().getTokens();
+        TranscriptionMode previousTranscriptionMode = baseline.resolveTranscriptionMode();
+        String previousLocalTranscriptionModelId = baseline.getLocalTranscriptionModelId();
+        String previousTranscriptionLanguage = baseline.getTranscriptionLanguage();
         // 开关与模型配置解耦：开关开着但旁路模型没配不拦截保存，只由前端给出警告 ——
         // 运行时会因为旁路不 active 而跳过，用户随时补配模型即可生效，不必再走一遍保存。
         UserConfig newC = apply(command, baseline);
@@ -128,6 +134,15 @@ public class UserConfigServiceImpl implements UserConfigService {
         int updatedContextWindowTokens = newC.resolveContextWindow().getTokens();
         if (updatedContextWindowTokens != previousContextWindowTokens) {
             eventPublisher.publishEvent(new ContextWindowChangedEvent(updatedContextWindowTokens));
+        }
+        TranscriptionMode updatedTranscriptionMode = newC.resolveTranscriptionMode();
+        String updatedLocalTranscriptionModelId = newC.getLocalTranscriptionModelId();
+        String updatedTranscriptionLanguage = newC.getTranscriptionLanguage();
+        if (updatedTranscriptionMode != previousTranscriptionMode
+                || !Objects.equals(updatedLocalTranscriptionModelId, previousLocalTranscriptionModelId)
+                || !Objects.equals(updatedTranscriptionLanguage, previousTranscriptionLanguage)) {
+            eventPublisher.publishEvent(new TranscriptionConfigChangedEvent(
+                    updatedTranscriptionMode, updatedLocalTranscriptionModelId, updatedTranscriptionLanguage));
         }
         return Result.success();
     }
@@ -218,6 +233,13 @@ public class UserConfigServiceImpl implements UserConfigService {
         if (command.imageGenerationMaxCalls() != null) model.changeImageGenerationMaxCalls(command.imageGenerationMaxCalls());
         if (command.speechModelIdPresent()) model.changeSpeechModel(command.speechModelId());
         if (command.transcriptionModelIdPresent()) model.changeTranscriptionModel(command.transcriptionModelId());
+        if (command.transcriptionModePresent()) model.changeTranscriptionMode(command.transcriptionMode());
+        if (command.localTranscriptionModelIdPresent()) {
+            model.changeLocalTranscriptionModel(command.localTranscriptionModelId());
+        }
+        if (command.transcriptionLanguagePresent()) {
+            model.changeTranscriptionLanguage(command.transcriptionLanguage());
+        }
         // 流式开关与旁路模型同构：显式带上才改，不传保持原值。
         if (command.streamChatPresent()) model.changeStreamChat(command.streamChat());
         // 委派开关只需要「改/不改」两态：显式传值即改，不传保持原值。
@@ -352,6 +374,9 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .imageGenerationMaxCalls(model.resolveImageGenerationMaxCalls())
                 .speechModelId(model.getSpeechModelId())
                 .transcriptionModelId(model.getTranscriptionModelId())
+                .transcriptionMode(model.resolveTranscriptionMode().name())
+                .localTranscriptionModelId(model.getLocalTranscriptionModelId())
+                .transcriptionLanguage(model.getTranscriptionLanguage())
                 .streamChat(model.resolveStreamChat())
                 .subAgentMode(model.resolveSubAgentMode())
                 .browserUaSanitization(model.resolveBrowserUaSanitization())

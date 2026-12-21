@@ -58,6 +58,12 @@ public class UserConfigVO {
     /** 语音识别模型（关联 model_config.id）；空表示不支持语音输入。 */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long transcriptionModelId;
+    /** 语音识别模式：CLOUD / LOCAL；未设置已归一为 CLOUD。 */
+    private String transcriptionMode;
+    /** 本地语音识别模型 ID；空表示未选中。 */
+    private String localTranscriptionModelId;
+    /** 识别语言代码；空表示自动检测。 */
+    private String transcriptionLanguage;
     /** 普通模型请求是否流式输出；未设置已归一为 true（流式）。 */
     private Boolean streamChat;
     /** 非团队会话是否允许委派子代理；未设置已归一为 false（关闭）。 */

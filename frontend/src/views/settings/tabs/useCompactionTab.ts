@@ -1,11 +1,14 @@
-import {computed, onMounted, ref, watch} from 'vue';
+import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {ModelAPI} from '../../../services/model';
 import {CompactionSettingsAPI} from '../../../services/compaction';
+import {SpeechAPI, type LocalSpeechModelVO, type LocalSpeechOverviewVO} from '../../../services/speech';
 import {isOk} from '../../../utils/api';
 import {t} from '../../../i18n';
 import type {CompactionParamsVO, ModelConfigVO, ProviderModelGroupVO} from '../../../types/chat';
 import type {SelectOption} from '../../../types/ui';
+import type {TranscriptionMode} from '../../../utils/enum';
+import {formatBytes} from '../../../types/update';
 import {isChatModel, isImageModel, isSpeechModel, isTranscriptionModel} from '../../../utils/modelCapabilities';
 import {providerGroupedOptions} from '../../../utils/modelOptions';
 import {toast} from '../../../composables/useToast';
@@ -23,6 +26,31 @@ export interface BypassSwitchItem {
   disabled: boolean;
   onToggle: (next: boolean) => void;
 }
+
+/** 本地语音模型展示行（随当前识别语言动态计算质量与推荐标记）。 */
+export interface LocalSpeechModelRow {
+  model: LocalSpeechModelVO;
+  qualityKey: string;
+  qualityLabel: string;
+  unsupported: boolean;
+  recommended: boolean;
+  active: boolean;
+  sizeText: string;
+  busy: boolean;
+}
+
+const TRANSCRIPTION_LANGUAGE_CODES = ['zh', 'en', 'ja', 'ko', 'yue', 'fr', 'de', 'es'] as const;
+const TRANSCRIPTION_LANGUAGE_NATIVE_NAMES: Record<string, string> = {
+  zh: '中文 (zh)',
+  en: 'English (en)',
+  ja: '日本語 (ja)',
+  ko: '한국어 (ko)',
+  yue: '粤语 (yue)',
+  fr: 'Français (fr)',
+  de: 'Deutsch (de)',
+  es: 'Español (es)',
+};
+const LOCAL_POLL_INTERVAL_MS = 800;
 
 /**
  * 其它模型配置页的状态与动作。
@@ -180,8 +208,47 @@ export function useCompactionTab() {
   // ---- 语音模型（朗读 / 语音输入两路，同属一张卡，候选各自过滤） ----
   const speechModels = computed(() => models.value.filter(model => model.credentialConfigured && isSpeechModel(model)));
   const transcriptionModels = computed(() => models.value.filter(model => model.credentialConfigured && isTranscriptionModel(model)));
-  /** 两路只要有任一路没有候选就提示去建行：合成与转写不能共选一行。 */
-  const audioModelsMissing = computed(() => speechModels.value.length === 0 || transcriptionModels.value.length === 0);
+
+  const transcriptionMode = computed<TranscriptionMode>(() => store.transcriptionMode);
+  const transcriptionModeDisabled = computed(() => !store.loaded || loading.value
+    || store.savingKeys.has('transcriptionMode'));
+
+  async function chooseTranscriptionMode(mode: TranscriptionMode) {
+    if (transcriptionModeDisabled.value || mode === store.transcriptionMode) return;
+    if (!await store.patch('transcriptionMode', mode, {transcriptionMode: mode})) {
+      toast(t('settings.compaction.saveFailed'), 'danger');
+    }
+  }
+
+  const transcriptionLanguage = computed<string>(() => store.transcriptionLanguage ?? '');
+  const transcriptionLanguageOptions = computed<SelectOption<string>[]>(() => [
+    {value: '', label: t('settings.compaction.transcriptionLangAuto')},
+    ...TRANSCRIPTION_LANGUAGE_CODES.map(code => ({
+      value: code,
+      label: TRANSCRIPTION_LANGUAGE_NATIVE_NAMES[code] ?? code,
+    })),
+  ]);
+  const transcriptionLanguageDisabled = computed(() => !store.loaded || loading.value
+    || store.savingKeys.has('transcriptionLanguage'));
+
+  async function chooseTranscriptionLanguage(value: string) {
+    if (transcriptionLanguageDisabled.value) return;
+    const lang = value || null;
+    if (!await store.patch('transcriptionLanguage', lang, {transcriptionLanguage: lang})) {
+      toast(t('settings.compaction.saveFailed'), 'danger');
+    }
+  }
+
+  const localOverview = ref<LocalSpeechOverviewVO | null>(null);
+  const localModelsError = ref('');
+  const localModelsBusyIds = ref(new Set<string>());
+  const localStatusAnnouncement = ref('');
+  let pollTimer: ReturnType<typeof setTimeout> | null = null;
+  let disposed = false;
+
+  /** 云端模式下缺少转写模型才提示去模型页添加；本地模式不再要求云端转写模型。 */
+  const audioModelsMissing = computed(() => speechModels.value.length === 0
+    || (transcriptionMode.value === 'CLOUD' && transcriptionModels.value.length === 0));
 
   const speechSelectedId = computed(() => (store.speechModelId == null ? '' : String(store.speechModelId)));
   const speechOptions = computed<SelectOption<string>[]>(
@@ -218,15 +285,177 @@ export function useCompactionTab() {
     }
   }
 
+  const qualityLabelOf = (quality: string): string => {
+    switch (quality) {
+      case 'good': return t('settings.compaction.localModelQualityGood');
+      case 'fair': return t('settings.compaction.localModelQualityFair');
+      case 'poor': return t('settings.compaction.localModelQualityPoor');
+      case 'unsupported': return t('settings.compaction.localModelQualityUnsupported');
+      default: return t('settings.compaction.localModelQualityUnknown');
+    }
+  };
+
+  const effectiveLangKey = computed(() => transcriptionLanguage.value || 'auto');
+
+  const localModelRows = computed<LocalSpeechModelRow[]>(() => {
+    const overview = localOverview.value;
+    if (!overview) return [];
+    const langKey = effectiveLangKey.value;
+    return overview.models.map(model => {
+      const quality = String(model.qualityByLang[langKey] ?? '');
+      const sizeBytes = model.status === 'INSTALLED' && model.diskBytes > 0
+        ? model.diskBytes
+        : (model.sizeBytes ?? 0);
+      return {
+        model,
+        qualityKey: quality,
+        qualityLabel: qualityLabelOf(quality),
+        unsupported: quality === 'unsupported',
+        recommended: model.recommendedFor.includes(langKey),
+        active: store.localTranscriptionModelId === model.id,
+        sizeText: sizeBytes > 0 ? formatBytes(sizeBytes) : '—',
+        busy: localModelsBusyIds.value.has(model.id),
+      };
+    });
+  });
+
+  const hasActiveLocalDownload = (overview: LocalSpeechOverviewVO | null): boolean => {
+    if (!overview) return false;
+    return overview.runtime.status === 'DOWNLOADING'
+      || overview.models.some(model => model.status === 'DOWNLOADING');
+  };
+
+  const stopPolling = (): void => {
+    if (pollTimer != null) {
+      clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+  };
+
+  const schedulePolling = (): void => {
+    stopPolling();
+    if (disposed || !hasActiveLocalDownload(localOverview.value)) return;
+    pollTimer = setTimeout(() => {
+      pollTimer = null;
+      void reloadLocalModels();
+    }, LOCAL_POLL_INTERVAL_MS);
+  };
+
+  const applyLocalOverview = (next: LocalSpeechOverviewVO): void => {
+    const previous = localOverview.value;
+    const newlyInstalled = next.models.filter(model => {
+      const prev = previous?.models.find(item => item.id === model.id);
+      return prev?.status === 'DOWNLOADING' && model.status === 'INSTALLED';
+    });
+    localOverview.value = next;
+    localModelsError.value = '';
+    if (newlyInstalled.length > 0) {
+      localStatusAnnouncement.value = `${newlyInstalled.map(item => item.name).join('、')} · ${t('settings.compaction.localModelReadyNotice')}`;
+      if (store.localTranscriptionModelId == null && next.localModelId != null) {
+        void store.load(true);
+      }
+    }
+    schedulePolling();
+  };
+
+  async function reloadLocalModels() {
+    try {
+      const result = await SpeechAPI.localModels();
+      if (isOk(result.code) && result.data) {
+        applyLocalOverview(result.data);
+      } else {
+        localModelsError.value = t('settings.compaction.localModelsLoadFailed');
+      }
+    } catch (error) {
+      console.error('读取本地语音模型失败:', error);
+      localModelsError.value = t('settings.compaction.localModelsLoadFailed');
+    }
+  }
+
+  const withLocalBusy = async (id: string, action: () => Promise<void>): Promise<void> => {
+    const next = new Set(localModelsBusyIds.value);
+    next.add(id);
+    localModelsBusyIds.value = next;
+    try {
+      await action();
+    } finally {
+      const done = new Set(localModelsBusyIds.value);
+      done.delete(id);
+      localModelsBusyIds.value = done;
+    }
+  };
+
+  async function downloadLocalModel(id: string) {
+    await withLocalBusy(id, async () => {
+      try {
+        const result = await SpeechAPI.startLocalModelDownload(id);
+        if (!isOk(result.code) || !result.data) {
+          toast(result.errMsg || t('settings.compaction.localModelsActionFailed'), 'danger');
+          return;
+        }
+        applyLocalOverview(result.data);
+      } catch (error) {
+        console.error('启动本地语音模型下载失败:', error);
+        toast(t('settings.compaction.localModelsActionFailed'), 'danger');
+      }
+    });
+  }
+
+  async function cancelLocalModelDownload(id: string) {
+    await withLocalBusy(id, async () => {
+      try {
+        const result = await SpeechAPI.cancelLocalModelDownload(id);
+        if (!isOk(result.code) || !result.data) {
+          toast(result.errMsg || t('settings.compaction.localModelsActionFailed'), 'danger');
+          return;
+        }
+        applyLocalOverview(result.data);
+      } catch (error) {
+        console.error('取消本地语音模型下载失败:', error);
+        toast(t('settings.compaction.localModelsActionFailed'), 'danger');
+      }
+    });
+  }
+
+  async function chooseLocalTranscriptionModel(id: string) {
+    if (!store.loaded || store.savingKeys.has('localTranscriptionModelId')) return;
+    if (!await store.patch('localTranscriptionModelId', id, {localTranscriptionModelId: id})) {
+      toast(t('settings.compaction.saveFailed'), 'danger');
+    }
+  }
+
+  async function deleteLocalModel(id: string) {
+    await withLocalBusy(id, async () => {
+      try {
+        const wasActive = store.localTranscriptionModelId === id;
+        const result = await SpeechAPI.deleteLocalModel(id);
+        if (!isOk(result.code) || !result.data) {
+          toast(result.errMsg || t('settings.compaction.localModelsActionFailed'), 'danger');
+          return;
+        }
+        applyLocalOverview(result.data);
+        localStatusAnnouncement.value = t('settings.compaction.localModelDeletedNotice');
+        if (wasActive) {
+          await store.load(true);
+        }
+      } catch (error) {
+        console.error('删除本地语音模型失败:', error);
+        toast(t('settings.compaction.localModelsActionFailed'), 'danger');
+      }
+    });
+  }
+
   async function load() {
     loading.value = true;
     loadError.value = '';
     paramsError.value = '';
+    localModelsError.value = '';
     try {
-      const [config, catalog, compaction] = await Promise.allSettled([
+      const [config, catalog, compaction, localModels] = await Promise.allSettled([
         store.load(true),
         ModelAPI.catalog(),
         CompactionSettingsAPI.params(),
+        SpeechAPI.localModels(),
       ]);
       if (config.status === 'rejected' || !config.value
         || catalog.status === 'rejected' || !isOk(catalog.value.code)) {
@@ -240,6 +469,13 @@ export function useCompactionTab() {
         params.value = null;
         paramsError.value = t('settings.compaction.loadFailed');
       }
+      // 本地模型管理接口独立容错：失败不阻断云端配置与其它设置。
+      if (localModels.status === 'fulfilled' && isOk(localModels.value.code) && localModels.value.data) {
+        applyLocalOverview(localModels.value.data);
+      } else {
+        localOverview.value = null;
+        localModelsError.value = t('settings.compaction.localModelsLoadFailed');
+      }
     } catch (error) {
       console.error('载入旁路模型配置失败:', error);
       loadError.value = t('settings.compaction.loadFailed');
@@ -249,6 +485,10 @@ export function useCompactionTab() {
   }
 
   onMounted(load);
+  onBeforeUnmount(() => {
+    disposed = true;
+    stopPolling();
+  });
 
   return {
     store,
@@ -260,6 +500,11 @@ export function useCompactionTab() {
     speechSelectedId, speechOptions, speechDisabled, speechUnavailable, chooseSpeech,
     transcriptionSelectedId, transcriptionOptions, transcriptionDisabled, transcriptionUnavailable,
     chooseTranscription, audioModelsMissing,
+    transcriptionMode, transcriptionModeDisabled, chooseTranscriptionMode,
+    transcriptionLanguage, transcriptionLanguageOptions, transcriptionLanguageDisabled, chooseTranscriptionLanguage,
+    localOverview, localModelRows, localModelsError, localStatusAnnouncement,
+    reloadLocalModels, downloadLocalModel, cancelLocalModelDownload,
+    chooseLocalTranscriptionModel, deleteLocalModel,
     params, loading, loadError, paramsError, load,
   };
 }

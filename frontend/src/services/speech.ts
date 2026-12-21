@@ -9,7 +9,60 @@ import type {Result} from './types';
  */
 const SPEECH_TIMEOUT_MS = 180_000;
 
-/** 语音能力 API（对应后端 SpeechController）：朗读与语音转文字各用各的模型配置。 */
+/** 本地模型或运行时的安装状态。 */
+export type LocalModelInstallStatus = 'NOT_INSTALLED' | 'DOWNLOADING' | 'INSTALLED' | 'FAILED';
+
+/** 模型在指定语言下的质量评级。 */
+export type LocalModelQuality = 'good' | 'fair' | 'poor' | 'unsupported';
+
+/** 本地推理运行时状态视图（对应后端 LocalSpeechRuntimeVO）。 */
+export interface LocalSpeechRuntimeVO {
+  version?: string | null;
+  platform: string;
+  status: LocalModelInstallStatus;
+  percent: number;
+  downloadedBytes: number;
+  totalBytes: number;
+  diskBytes: number;
+  expectedSizeBytes?: number | null;
+  downloadable: boolean;
+  unavailableReason?: string | null;
+  error?: string | null;
+  workerRunning: boolean;
+  activeWorkerModelId?: string | null;
+}
+
+/** 单条本地语音识别模型视图（对应后端 LocalSpeechModelVO）。 */
+export interface LocalSpeechModelVO {
+  id: string;
+  name: string;
+  description: string;
+  engineType: string;
+  sizeBytes?: number | null;
+  recommendedFor: string[];
+  qualityByLang: Record<string, LocalModelQuality | string>;
+  status: LocalModelInstallStatus;
+  percent: number;
+  downloadedBytes: number;
+  totalBytes: number;
+  diskBytes: number;
+  stage?: 'RUNTIME' | 'MODEL' | string | null;
+  error?: string | null;
+  downloadable: boolean;
+  unavailableReason?: string | null;
+}
+
+/** 本地语音识别总览响应（对应后端 LocalSpeechOverviewVO）。 */
+export interface LocalSpeechOverviewVO {
+  mode: string;
+  localModelId?: string | null;
+  language?: string | null;
+  platform: string;
+  runtime: LocalSpeechRuntimeVO;
+  models: LocalSpeechModelVO[];
+}
+
+/** 语音能力 API（对应后端 SpeechController 与 LocalSpeechModelController）：朗读与语音转文字各用各的模型配置。 */
 export class SpeechAPI {
   /** 把正文读成内联音频。 */
   static async synthesize(text: string): Promise<Result<{base64Data: string; mimeType: string}>> {
@@ -27,5 +80,28 @@ export class SpeechAPI {
     const form = new FormData();
     form.append('file', recording, `recording.${extension}`);
     return http.post<any, Result<string>>('/speech/transcribe', form, {timeout: SPEECH_TIMEOUT_MS});
+  }
+
+  /** 读取本地语音模型清单、运行时状态及当前配置。 */
+  static async localModels(): Promise<Result<LocalSpeechOverviewVO>> {
+    return http.get<any, Result<LocalSpeechOverviewVO>>('/speech/local-models');
+  }
+
+  /** 启动指定本地语音模型下载（缺失运行时时后端自动先下载运行时）。 */
+  static async startLocalModelDownload(id: string): Promise<Result<LocalSpeechOverviewVO>> {
+    return http.post<any, Result<LocalSpeechOverviewVO>>(
+      `/speech/local-models/${encodeURIComponent(id)}/download`);
+  }
+
+  /** 取消进行中的本地语音模型下载。 */
+  static async cancelLocalModelDownload(id: string): Promise<Result<LocalSpeechOverviewVO>> {
+    return http.delete<any, Result<LocalSpeechOverviewVO>>(
+      `/speech/local-models/${encodeURIComponent(id)}/download`);
+  }
+
+  /** 删除已安装的本地语音模型。 */
+  static async deleteLocalModel(id: string): Promise<Result<LocalSpeechOverviewVO>> {
+    return http.delete<any, Result<LocalSpeechOverviewVO>>(
+      `/speech/local-models/${encodeURIComponent(id)}`);
   }
 }

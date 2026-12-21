@@ -217,7 +217,7 @@ public class UserConfigPO {
             private Long modelId;
         }
 
-        /** 语音识别（输入）模型。 */
+        /** 语音识别（输入）配置。 */
         @Data
         @Builder
         @NoArgsConstructor
@@ -225,8 +225,14 @@ public class UserConfigPO {
         @JsonIgnoreProperties(ignoreUnknown = true)
         @JsonInclude(JsonInclude.Include.NON_NULL)
         public static class Transcription {
-            /** 语音识别模型（关联 model_config.id；空表示不支持语音输入）。 */
+            /** 语音识别模型（关联 model_config.id；空表示未选择云端模型）。 */
             private Long modelId;
+            /** 语音识别模式（CLOUD/LOCAL；空表示缺省 CLOUD）。 */
+            private String mode;
+            /** 本地语音识别模型 ID（对应清单条目；空表示未选中）。 */
+            private String localModelId;
+            /** 识别语言代码（如 zh/en/ja；空表示自动检测）。 */
+            private String language;
         }
     }
 

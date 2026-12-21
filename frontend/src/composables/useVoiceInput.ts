@@ -1,6 +1,8 @@
 import {onBeforeUnmount, ref} from 'vue';
 import {SpeechAPI} from '../services/speech';
 import {classifyResult, resolveUserFacingMessage, toApiError} from '../services/interceptor';
+import {useUserConfigStore} from '../stores/userConfigStore';
+import {encodeBlobToWav16kMono} from '../utils/audioWav';
 import {t} from '../i18n';
 
 /**
@@ -28,7 +30,11 @@ const pickMimeType = (): string => {
   return MIME_CANDIDATES.find(type => MediaRecorder.isTypeSupported(type)) ?? '';
 };
 
-const extensionOf = (mimeType: string): string => (mimeType.includes('ogg') ? 'ogg' : 'webm');
+const extensionOf = (mimeType: string): string => {
+  if (mimeType.includes('wav')) return 'wav';
+  if (mimeType.includes('ogg')) return 'ogg';
+  return 'webm';
+};
 
 /** 麦克风被拒与「环境不支持」要分开说：前者用户能在系统设置里改，后者不能。 */
 const isPermissionDenied = (error: unknown): boolean => error instanceof DOMException
@@ -50,7 +56,20 @@ export function useVoiceInput(sources: VoiceInputSources) {
   const transcribe = async (blob: Blob, mimeType: string): Promise<void> => {
     transcribing.value = true;
     try {
-      const result = await SpeechAPI.transcribe(blob, extensionOf(mimeType));
+      const store = useUserConfigStore();
+      let payload = blob;
+      let uploadMime = mimeType;
+      if (store.transcriptionMode === 'LOCAL') {
+        try {
+          payload = await encodeBlobToWav16kMono(blob);
+          uploadMime = 'audio/wav';
+        } catch (encodeError) {
+          console.error('录音转码 WAV 失败:', encodeError);
+          sources.onNotice(t('chat.input.voiceEncodeFailed'));
+          return;
+        }
+      }
+      const result = await SpeechAPI.transcribe(payload, extensionOf(uploadMime));
       const failure = classifyResult(result);
       if (failure) {
         sources.onNotice(resolveUserFacingMessage(failure, t('chat.input.voiceFailed')));

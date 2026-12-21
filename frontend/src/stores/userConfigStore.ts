@@ -7,13 +7,14 @@ import {UserConfigAPI} from '../services/userConfig';
 import {notifySettingsChanged} from '../services/settingsBroadcast';
 import {isOk} from '../utils/api';
 import {t} from '../i18n';
-import type {ContextWindowPreset, FontScalePreset} from '../utils/enum';
+import type {ContextWindowPreset, FontScalePreset, TranscriptionMode} from '../utils/enum';
 import {
     CONTEXT_WINDOW_TOKENS,
     normalizeContextWindow,
     normalizeFontScale,
     normalizePermissionMode,
     normalizeReasoningEffort,
+    normalizeTranscriptionMode,
     normalizeWorkspaceEnvType,
 } from '../utils/enum';
 import type {
@@ -90,6 +91,12 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const speechModelId = ref<string | number | null>(null);
   /** 语音输入（语音转文字）模型；null 表示未配置，麦克风据此置灰。 */
   const transcriptionModelId = ref<string | number | null>(null);
+  /** 语音识别模式：CLOUD（云端）或 LOCAL（这台电脑）。 */
+  const transcriptionMode = ref<TranscriptionMode>('CLOUD');
+  /** 本地语音识别模型 ID；null 表示未选中。 */
+  const localTranscriptionModelId = ref<string | null>(null);
+  /** 识别语言代码；null 表示自动检测。 */
+  const transcriptionLanguage = ref<string | null>(null);
   /** 普通模型请求是否流式输出；后端在缺省时归一为 true。 */
   const streamChat = ref<boolean>(true);
   /** 模型调用最大重试次数；后端已归一（未设置为 3），0 表示不重试。 */
@@ -209,6 +216,9 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     imageGenerationMaxCalls.value = config?.imageGenerationMaxCalls ?? null;
     speechModelId.value = config?.speechModelId ?? null;
     transcriptionModelId.value = config?.transcriptionModelId ?? null;
+    transcriptionMode.value = normalizeTranscriptionMode(config?.transcriptionMode);
+    localTranscriptionModelId.value = config?.localTranscriptionModelId ?? null;
+    transcriptionLanguage.value = config?.transcriptionLanguage ?? null;
     streamChat.value = config?.streamChat !== false;
     modelMaxRetries.value = config?.modelMaxRetries ?? 3;
     modelMaxRetryDelayMs.value = config?.modelMaxRetryDelayMs ?? 10000;
@@ -297,6 +307,9 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'imageGenerationMaxCalls'
     | 'speechModelId'
     | 'transcriptionModelId'
+    | 'transcriptionMode'
+    | 'localTranscriptionModelId'
+    | 'transcriptionLanguage'
     | 'streamChat'
     | 'modelMaxRetries'
     | 'modelMaxRetryDelayMs'
@@ -330,6 +343,9 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'imageGenerationMaxCalls': return imageGenerationMaxCalls.value;
       case 'speechModelId': return speechModelId.value;
       case 'transcriptionModelId': return transcriptionModelId.value;
+      case 'transcriptionMode': return transcriptionMode.value;
+      case 'localTranscriptionModelId': return localTranscriptionModelId.value;
+      case 'transcriptionLanguage': return transcriptionLanguage.value;
       case 'streamChat': return streamChat.value;
       case 'modelMaxRetries': return modelMaxRetries.value;
       case 'modelMaxRetryDelayMs': return modelMaxRetryDelayMs.value;
@@ -368,6 +384,9 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'imageGenerationMaxCalls': imageGenerationMaxCalls.value = value as number | null; break;
       case 'speechModelId': speechModelId.value = value as string | number | null; break;
       case 'transcriptionModelId': transcriptionModelId.value = value as string | number | null; break;
+      case 'transcriptionMode': transcriptionMode.value = value as TranscriptionMode; break;
+      case 'localTranscriptionModelId': localTranscriptionModelId.value = value as string | null; break;
+      case 'transcriptionLanguage': transcriptionLanguage.value = value as string | null; break;
       case 'streamChat': streamChat.value = value as boolean; break;
       case 'modelMaxRetries': modelMaxRetries.value = value as number; break;
       case 'modelMaxRetryDelayMs': modelMaxRetryDelayMs.value = value as number; break;
@@ -567,6 +586,9 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     imageGenerationMaxCalls,
     speechModelId,
     transcriptionModelId,
+    transcriptionMode,
+    localTranscriptionModelId,
+    transcriptionLanguage,
     streamChat,
     modelMaxRetries,
     modelMaxRetryDelayMs,

@@ -40,6 +40,15 @@ public record UserConfigCommand(
         /** 语音识别模型；显式传 null 才清除，靠 {@link #transcriptionModelIdPresent} 区分「没传」。 */
         Long transcriptionModelId,
         boolean transcriptionModelIdPresent,
+        /** 语音识别模式（CLOUD/LOCAL）；靠 {@link #transcriptionModePresent} 区分「没传」。 */
+        String transcriptionMode,
+        boolean transcriptionModePresent,
+        /** 本地语音识别模型 ID；靠 {@link #localTranscriptionModelIdPresent} 区分「没传」。 */
+        String localTranscriptionModelId,
+        boolean localTranscriptionModelIdPresent,
+        /** 识别语言代码（null 或 auto 表示自动检测）；靠 {@link #transcriptionLanguagePresent} 区分「没传」。 */
+        String transcriptionLanguage,
+        boolean transcriptionLanguagePresent,
         Boolean streamChat,
         boolean streamChatPresent,
         String pluginPrefsJson,

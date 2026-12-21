@@ -76,6 +76,15 @@ public class UserConfigRequest {
     /** 语音识别模型（关联 model_config.id；空表示不支持语音输入） */
     private Long transcriptionModelId;
     private boolean transcriptionModelIdPresent;
+    /** 语音识别模式（CLOUD/LOCAL；显式传 null 回到默认 CLOUD） */
+    private String transcriptionMode;
+    private boolean transcriptionModePresent;
+    /** 本地语音识别模型 ID（显式传 null 取消选中） */
+    private String localTranscriptionModelId;
+    private boolean localTranscriptionModelIdPresent;
+    /** 识别语言代码（显式传 null 或 auto 表示自动检测） */
+    private String transcriptionLanguage;
+    private boolean transcriptionLanguagePresent;
 
     /** 普通模型请求是否流式输出（空表示保持原值；显式布尔才是设置项） */
     private Boolean streamChat;
@@ -124,6 +133,27 @@ public class UserConfigRequest {
     public void markTranscriptionModelIdPresent(Long transcriptionModelId) {
         this.transcriptionModelId = transcriptionModelId;
         this.transcriptionModelIdPresent = true;
+    }
+
+    /** 显式 null 回到默认 CLOUD，未传入则保持原值。 */
+    @JsonSetter("transcriptionMode")
+    public void markTranscriptionModePresent(String transcriptionMode) {
+        this.transcriptionMode = transcriptionMode;
+        this.transcriptionModePresent = true;
+    }
+
+    /** 显式 null 取消本地语音模型，未传入则保持原值。 */
+    @JsonSetter("localTranscriptionModelId")
+    public void markLocalTranscriptionModelIdPresent(String localTranscriptionModelId) {
+        this.localTranscriptionModelId = localTranscriptionModelId;
+        this.localTranscriptionModelIdPresent = true;
+    }
+
+    /** 显式 null 回到自动检测语言，未传入则保持原值。 */
+    @JsonSetter("transcriptionLanguage")
+    public void markTranscriptionLanguagePresent(String transcriptionLanguage) {
+        this.transcriptionLanguage = transcriptionLanguage;
+        this.transcriptionLanguagePresent = true;
     }
 
     /** 流式开关同 {@code bypassModelId}：显式带上才改，不带保持原值；用 setter 留痕区分「传 null」与「没传」。 */

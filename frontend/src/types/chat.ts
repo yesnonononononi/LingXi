@@ -4,6 +4,7 @@ import type {ResponsePosition} from '../utils/responseOrder';
 import type {TurnFileChangeVO, TurnViewVO} from './block';
 import type {ChatInputSchema} from './chatInputSchema';
 import type {BrowserSettings} from './browserSettings';
+import type {TranscriptionMode} from '../utils/enum';
 
 /** 消息角色定义 */
 export type MessageRole = 'user' | 'assistant' | 'system';
@@ -934,8 +935,14 @@ export interface UserConfigVO {
   imageGenerationMaxCalls?: number | null;
   /** 朗读（语音合成）模型（关联 model_config.id）；空表示未配置，朗读按钮不可用。 */
   speechModelId?: number | string | null;
-  /** 语音输入（语音转文字）模型；空表示未配置，麦克风不可用。 */
+  /** 语音输入（语音转文字）模型；null 表示未配置，麦克风不可用。 */
   transcriptionModelId?: number | string | null;
+  /** 语音识别模式：CLOUD / LOCAL；缺省 CLOUD。 */
+  transcriptionMode?: TranscriptionMode | string;
+  /** 本地语音识别模型 ID；空表示未选中。 */
+  localTranscriptionModelId?: string | null;
+  /** 识别语言代码；空表示自动检测。 */
+  transcriptionLanguage?: string | null;
   /** 普通模型请求是否流式输出；未设置已归一为 true（流式）。 */
   streamChat?: boolean;
   /** 一次模型调用失败后的最大重放次数；未设置已归一为 3，0 表示不重试。 */

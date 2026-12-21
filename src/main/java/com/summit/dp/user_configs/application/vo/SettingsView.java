@@ -1,5 +1,6 @@
 package com.summit.dp.user_configs.application.vo;
 
+import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.domain.model.BrowserSettings;
@@ -51,6 +52,12 @@ public record SettingsView(
         Long speechModelId,
         /* 语音识别模型（关联 model_config.id）；null 表示不支持语音输入。 */
         Long transcriptionModelId,
+        /* 语音识别模式；已在投影时归一，不会为 null。 */
+        TranscriptionMode transcriptionMode,
+        /* 本地语音识别模型 ID；null 表示未选中。 */
+        String localTranscriptionModelId,
+        /* 语音识别语言代码；null 表示自动检测。 */
+        String transcriptionLanguage,
         /* 普通模型请求是否流式输出；已在投影时归一，不会为 null。 */
         boolean streamChat,
         /* 一次模型调用失败后的最大重放次数；已在投影时归一，不会为 null。0 = 不重试。 */
@@ -74,6 +81,9 @@ public record SettingsView(
         // 未给预算（含手写测试构造）一律按 256K 归一：窗口预算为正数才能落到框架 ContextWindow。
         if (contextWindowTokens <= 0) {
             contextWindowTokens = UserConfig.DEFAULT_CONTEXT_WINDOW.getTokens();
+        }
+        if (transcriptionMode == null) {
+            transcriptionMode = TranscriptionMode.DEFAULT;
         }
     }
 }

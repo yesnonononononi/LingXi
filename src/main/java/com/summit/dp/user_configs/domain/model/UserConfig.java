@@ -5,6 +5,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.local.LocalInstance;
 import com.summit.dp.shared.model.ContextWindowPreset;
 import com.summit.dp.shared.model.ReasoningEffort;
+import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import lombok.Builder;
@@ -12,6 +13,8 @@ import lombok.Getter;
 import lombok.NonNull;
 
 import java.time.Instant;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * 通用配置领域模型：本地实例的默认环境（工作区类型、未完成任务提醒上限等）。
@@ -92,6 +95,11 @@ public class UserConfig {
     /** 单篇 wiki 高水位 token 的合法区间：低于 200 装不下一段模块知识，过高则分段读取成本失控。 */
     public static final int MIN_WIKI_MAX_TOKENS = 200;
     public static final int MAX_WIKI_MAX_TOKENS = 100_000;
+    /** 本地语音模型 ID 最大长度与字符白名单，防止路径穿越或非法文件名。 */
+    private static final int MAX_LOCAL_MODEL_ID_LENGTH = 100;
+    private static final Pattern LOCAL_MODEL_ID_PATTERN = Pattern.compile("^[a-zA-Z0-9._-]+$");
+    /** 语音识别语言代码白名单（BCP-47 简码，如 zh/en/ja/yue/pt-br）。 */
+    private static final Pattern TRANSCRIPTION_LANGUAGE_PATTERN = Pattern.compile("^[a-z]{2,8}(-[a-z0-9]{2,8})?$");
 
     private final Long id;
 
@@ -160,6 +168,12 @@ public class UserConfig {
     private Long speechModelId;
     /** 语音识别模型（关联 model_config.id）：把录音转成输入框文本，空表示不支持语音输入。 */
     private Long transcriptionModelId;
+    /** 语音识别模式：CLOUD / LOCAL；空值表示未设置，读取时归一为 {@link TranscriptionMode#DEFAULT}。 */
+    private TranscriptionMode transcriptionMode;
+    /** 本地语音识别模型 ID；空值表示未选中。 */
+    private String localTranscriptionModelId;
+    /** 语音识别语言代码；空值表示自动检测。 */
+    private String transcriptionLanguage;
 
     /**
      * 最大团队规模
@@ -391,6 +405,45 @@ public class UserConfig {
     /** 切换语音输入（识别）模型；空值表示不支持语音输入。 */
     public void changeTranscriptionModel(Long transcriptionModelId) {
         this.transcriptionModelId = transcriptionModelId;
+        update();
+    }
+
+    /** 切换语音识别模式；空值回到默认（CLOUD），不清空已配置的云端 {@link #transcriptionModelId}。 */
+    public void changeTranscriptionMode(String rawMode) {
+        this.transcriptionMode = TranscriptionMode.parseStrict(rawMode);
+        update();
+    }
+
+    /** 读取侧归一：未设置时按 {@link TranscriptionMode#DEFAULT} 输出。 */
+    public TranscriptionMode resolveTranscriptionMode() {
+        return this.transcriptionMode == null ? TranscriptionMode.DEFAULT : this.transcriptionMode;
+    }
+
+    /** 切换本地语音识别模型；空值表示取消选中。 */
+    public void changeLocalTranscriptionModel(String localModelId) {
+        if (localModelId == null || localModelId.isBlank()) {
+            this.localTranscriptionModelId = null;
+            update();
+            return;
+        }
+        String trimmed = localModelId.trim();
+        throwIf(trimmed.length() > MAX_LOCAL_MODEL_ID_LENGTH || !LOCAL_MODEL_ID_PATTERN.matcher(trimmed).matches(),
+                "本地语音模型标识不合法: " + localModelId);
+        this.localTranscriptionModelId = trimmed;
+        update();
+    }
+
+    /** 切换语音识别语言；空值或 {@code auto} 表示自动检测。 */
+    public void changeTranscriptionLanguage(String language) {
+        if (language == null || language.isBlank() || "auto".equalsIgnoreCase(language.trim())) {
+            this.transcriptionLanguage = null;
+            update();
+            return;
+        }
+        String normalized = language.trim().toLowerCase(Locale.ROOT);
+        throwIf(!TRANSCRIPTION_LANGUAGE_PATTERN.matcher(normalized).matches(),
+                "识别语言代码格式不正确: " + language);
+        this.transcriptionLanguage = normalized;
         update();
     }
 

@@ -1,0 +1,162 @@
+{
+  "runtime": {
+    "version": "v2.0.4",
+    "engineType": "sherpa-onnx",
+    "platforms": {
+      "win-x64": {
+        "sizeBytes": 32427158,
+        "executable": "bin/sherpa-onnx-offline-websocket-server.exe",
+        "artifacts": {
+          "primaryUrl": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-no-tts.tar.bz2",
+          "mirrorUrl": "https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-no-tts.tar.bz2",
+          "sha256": "156c0bc9d11c2e487988af145b1884e52b407930e4fbe5f0ff16fb65c7a639a8",
+          "requiredFiles": [
+            "bin/sherpa-onnx-offline-websocket-server.exe",
+            "bin/onnxruntime.dll",
+            "bin/onnxruntime_providers_shared.dll"
+          ]
+        }
+      },
+      "osx-arm64": {
+        "sizeBytes": 30081908,
+        "executable": "bin/sherpa-onnx-offline-websocket-server",
+        "artifacts": {
+          "primaryUrl": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-osx-arm64-shared-no-tts.tar.bz2",
+          "mirrorUrl": "https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-osx-arm64-shared-no-tts.tar.bz2",
+          "sha256": "3cc8adbcccd438e6246c830ad27dff1bae7606fe83353a0af513b4c920dda824",
+          "requiredFiles": [
+            "bin/sherpa-onnx-offline-websocket-server",
+            "lib/libonnxruntime.dylib"
+          ]
+        }
+      },
+      "osx-x64": {
+        "sizeBytes": 33829674,
+        "executable": "bin/sherpa-onnx-offline-websocket-server",
+        "artifacts": {
+          "primaryUrl": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-osx-x64-shared-no-tts.tar.bz2",
+          "mirrorUrl": "https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-osx-x64-shared-no-tts.tar.bz2",
+          "sha256": "d91a4de138514c454adc7f5c684358e1a8d32b6478ea0ac53529b3ff0e72598c",
+          "requiredFiles": [
+            "bin/sherpa-onnx-offline-websocket-server",
+            "lib/libonnxruntime.dylib"
+          ]
+        }
+      },
+      "linux-x64": {
+        "sizeBytes": 41877951,
+        "executable": "bin/sherpa-onnx-offline-websocket-server",
+        "artifacts": {
+          "primaryUrl": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts.tar.bz2",
+          "mirrorUrl": "https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts.tar.bz2",
+          "sha256": "cfcec5d93bf52bd3d4653fe766a6cf6018ca2986563a4245617b9353c1eb1327",
+          "requiredFiles": [
+            "bin/sherpa-onnx-offline-websocket-server",
+            "lib/libonnxruntime.so"
+          ]
+        }
+      },
+      "linux-aarch64": {
+        "sizeBytes": 43867763,
+        "executable": "bin/sherpa-onnx-offline-websocket-server",
+        "artifacts": {
+          "primaryUrl": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-aarch64-shared-cpu.tar.bz2",
+          "mirrorUrl": "https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-aarch64-shared-cpu.tar.bz2",
+          "sha256": "e17a7c8a8871863f7d6ea5521d33b1ac9700dbf5ee131772834fbe17a1eced4e",
+          "requiredFiles": [
+            "bin/sherpa-onnx-offline-websocket-server",
+            "lib/libonnxruntime.so"
+          ]
+        }
+      }
+    }
+  },
+  "models": [
+    {
+      "id": "sense-voice-int8",
+      "name": "SenseVoice Small (INT8)",
+      "description": "面向中文、粤语、日语、韩语与英语的轻量离线模型，推理速度快，CPU 环境表现均衡。",
+      "engineType": "sherpa-onnx-sense-voice",
+      "sizeBytes": 165783878,
+      "recommendedFor": ["auto", "zh", "ja", "ko", "yue"],
+      "qualityByLang": {
+        "auto": "good",
+        "zh": "good",
+        "en": "good",
+        "ja": "good",
+        "ko": "good",
+        "yue": "good",
+        "fr": "unsupported",
+        "de": "unsupported",
+        "es": "unsupported"
+      },
+      "artifacts": {
+        "primaryUrl": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2",
+        "mirrorUrl": "https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2",
+        "sha256": "7305f7905bfcf77fa0b39388a313f3da35c68d971661a65475b56fb2162c8e63",
+        "requiredFiles": [
+          "model.int8.onnx",
+          "tokens.txt"
+        ]
+      }
+    },
+    {
+      "id": "whisper-tiny",
+      "name": "Whisper Tiny",
+      "description": "体积最小的多语言离线模型，适合低内存环境与英文短句识别，复杂中文场景准确率偏低。",
+      "engineType": "sherpa-onnx-whisper",
+      "sizeBytes": 116204861,
+      "recommendedFor": [],
+      "qualityByLang": {
+        "auto": "fair",
+        "zh": "poor",
+        "en": "fair",
+        "ja": "poor",
+        "ko": "poor",
+        "yue": "poor",
+        "fr": "fair",
+        "de": "fair",
+        "es": "fair"
+      },
+      "artifacts": {
+        "primaryUrl": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2",
+        "mirrorUrl": "https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2",
+        "sha256": "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1",
+        "requiredFiles": [
+          "tiny-encoder.int8.onnx",
+          "tiny-decoder.int8.onnx",
+          "tiny-tokens.txt"
+        ]
+      }
+    },
+    {
+      "id": "whisper-large-v3-turbo",
+      "name": "Whisper Large v3 Turbo",
+      "description": "高精度多语言离线模型，覆盖中英日及常见欧洲语言，体积与内存占用较高。",
+      "engineType": "sherpa-onnx-whisper",
+      "sizeBytes": 563790207,
+      "recommendedFor": ["en", "fr", "de", "es"],
+      "qualityByLang": {
+        "auto": "good",
+        "zh": "good",
+        "en": "good",
+        "ja": "good",
+        "ko": "good",
+        "yue": "fair",
+        "fr": "good",
+        "de": "good",
+        "es": "good"
+      },
+      "artifacts": {
+        "primaryUrl": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2",
+        "mirrorUrl": "https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2",
+        "sha256": "b11acbbcd660b44a8e0df33724feb5aaa709cf65668f2823d59f656312544f22",
+        "requiredFiles": [
+          "turbo-encoder.int8.onnx",
+          "turbo-decoder.int8.onnx",
+          "turbo-tokens.txt"
+        ]
+      }
+    }
+  ]
+}

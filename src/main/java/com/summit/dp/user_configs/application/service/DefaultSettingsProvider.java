@@ -1,6 +1,7 @@
 package com.summit.dp.user_configs.application.service;
 
 import com.summit.dp.shared.local.LocalInstance;
+import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.application.vo.BypassSettings;
@@ -92,6 +93,9 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .imageGenerationMaxCalls(config.resolveImageGenerationMaxCalls())
                 .speechModelId(config.getSpeechModelId())
                 .transcriptionModelId(config.getTranscriptionModelId())
+                .transcriptionMode(config.resolveTranscriptionMode())
+                .localTranscriptionModelId(config.getLocalTranscriptionModelId())
+                .transcriptionLanguage(config.getTranscriptionLanguage())
                 .streamChat(config.resolveStreamChat())
                 .modelMaxRetries(config.resolveModelMaxRetries())
                 .modelMaxRetryDelayMs(config.resolveModelMaxRetryDelayMs())
@@ -126,6 +130,7 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .wikiMaxTokens(defaultWikiMaxTokens)
                 .bypass(BypassSettings.disabled())
                 .imageGenerationMaxCalls(UserConfig.DEFAULT_IMAGE_GENERATION_MAX_CALLS)
+                .transcriptionMode(TranscriptionMode.DEFAULT)
                 .streamChat(UserConfig.DEFAULT_STREAM_CHAT)
                 .modelMaxRetries(UserConfig.DEFAULT_MODEL_RETRIES)
                 .modelMaxRetryDelayMs(UserConfig.DEFAULT_MODEL_RETRY_DELAY_MS)

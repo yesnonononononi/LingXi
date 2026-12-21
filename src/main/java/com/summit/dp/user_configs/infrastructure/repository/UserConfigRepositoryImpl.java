@@ -5,6 +5,7 @@ import com.summit.dp.shared.local.LocalInstance;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.shared.model.ContextWindowPreset;
+import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.domain.model.BrowserSettings;
 import com.summit.dp.user_configs.domain.model.UserConfig;
@@ -85,6 +86,9 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                 .imageGenerationMaxCalls(po.getMedia().getImage().getMaxCalls())
                 .speechModelId(po.getMedia().getSpeech().getModelId())
                 .transcriptionModelId(po.getMedia().getTranscription().getModelId())
+                .transcriptionMode(TranscriptionMode.fromString(po.getMedia().getTranscription().getMode()))
+                .localTranscriptionModelId(po.getMedia().getTranscription().getLocalModelId())
+                .transcriptionLanguage(po.getMedia().getTranscription().getLanguage())
                 .streamChat(model.getStreamChat())
                 .subAgentMode(po.getTeam().getSubAgentMode())
                 .browserUaSanitization(po.getBrowser().getUaSanitization())
@@ -147,6 +151,9 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                                 .build())
                         .transcription(UserConfigPO.Media.Transcription.builder()
                                 .modelId(model.getTranscriptionModelId())
+                                .mode(model.getTranscriptionMode() == null ? null : model.getTranscriptionMode().name())
+                                .localModelId(model.getLocalTranscriptionModelId())
+                                .language(model.getTranscriptionLanguage())
                                 .build())
                         .build())
                 .team(UserConfigPO.Team.builder()

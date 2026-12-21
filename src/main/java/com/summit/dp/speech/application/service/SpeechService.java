@@ -14,11 +14,12 @@ import com.summit.dp.model.application.vo.ModelConfigVO;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.speech.application.vo.SpeechAudioVO;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -34,7 +35,6 @@ import java.util.List;
  * 未选择时给中文终态，不回落任何默认模型 —— 猜一个模型名只会在调用时才失败。</p>
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class SpeechService {
 
@@ -46,6 +46,25 @@ public class SpeechService {
     private final ModelService modelService;
     private final SettingsProvider settingsProvider;
     private final ModelGateway modelGateway;
+    private final LocalTranscriptionEngine localTranscriptionEngine;
+
+    @Autowired
+    public SpeechService(ModelService modelService,
+                         SettingsProvider settingsProvider,
+                         ModelGateway modelGateway,
+                         LocalTranscriptionEngine localTranscriptionEngine) {
+        this.modelService = modelService;
+        this.settingsProvider = settingsProvider;
+        this.modelGateway = modelGateway;
+        this.localTranscriptionEngine = localTranscriptionEngine;
+    }
+
+    /** 仅云端模式的直构入口（供未挂载本地引擎的单测使用）。 */
+    public SpeechService(ModelService modelService,
+                         SettingsProvider settingsProvider,
+                         ModelGateway modelGateway) {
+        this(modelService, settingsProvider, modelGateway, null);
+    }
 
     /**
      * 把一段正文读成音频。
@@ -81,23 +100,54 @@ public class SpeechService {
         throwIf(file == null || file.isEmpty(), "没有收到录音数据");
         throwIf(file.getSize() > MAX_TRANSCRIPTION_BYTES, "录音过大（上限 20MB），请缩短后重试");
         SettingsView settings = settingsProvider.current().orElse(null);
+        // 本地模式分流必须在云端 modelId 与 AUDIO_TRANSCRIPTION 校验之前执行，
+        // 否则未配置云端语音模型时本地模式会被错误拦截。
+        if (settings != null && settings.transcriptionMode() == TranscriptionMode.LOCAL) {
+            return transcribeLocally(file, settings);
+        }
         Long modelId = settings == null ? null : settings.transcriptionModelId();
         throwIf(modelId == null, "请先在「其它模型配置」中选择语音输入模型");
 
-        byte[] data;
+        byte[] data = readRecordingBytes(file);
+        AudioModelConfig config = audioConfig(modelId, settings, ModelCapability.AUDIO_TRANSCRIPTION, "语音输入模型");
+        TranscriptionOptions options = transcriptionOptions(settings == null ? null : settings.transcriptionLanguage());
+        // 同朗读：厂商异常交给全局 handler，不在这里改写成通用文案。
+        Transcription transcription = transcribe(config, Audio.from(Base64.getEncoder().encodeToString(data), mimeOf(file)),
+                options);
+        throwIf(transcription == null || transcription.text() == null || transcription.text().isBlank(),
+                "没有识别到语音内容，请再说一次");
+        return transcription.text().strip();
+    }
+
+    private String transcribeLocally(MultipartFile file, SettingsView settings) {
+        String localModelId = settings.localTranscriptionModelId();
+        throwIf(localModelId == null || localModelId.isBlank(),
+                "请先在「其它模型配置」中下载并选择本地语音模型");
+        throwIf(localTranscriptionEngine == null,
+                "本地语音识别引擎未就绪，请前往「其它模型配置」检查");
+        throwIf(!localTranscriptionEngine.isRuntimeInstalled()
+                        || !localTranscriptionEngine.isModelInstalled(localModelId),
+                "所选本地语音模型或推理运行时尚未安装，请前往「其它模型配置」下载");
+        String text = localTranscriptionEngine.transcribe(
+                readRecordingBytes(file), localModelId, settings.transcriptionLanguage());
+        throwIf(text == null || text.isBlank(), "没有识别到语音内容，请再说一次");
+        return text.strip();
+    }
+
+    private byte[] readRecordingBytes(MultipartFile file) {
         try {
-            data = file.getBytes();
+            return file.getBytes();
         } catch (IOException failure) {
             log.warn("读取录音失败: size={}", file.getSize(), failure);
             throw new ClientException("读取录音失败，请重试");
         }
-        AudioModelConfig config = audioConfig(modelId, settings, ModelCapability.AUDIO_TRANSCRIPTION, "语音输入模型");
-        // 同朗读：厂商异常交给全局 handler，不在这里改写成通用文案。
-        Transcription transcription = transcribe(config, Audio.from(Base64.getEncoder().encodeToString(data), mimeOf(file)),
-                TranscriptionOptions.EMPTY);
-        throwIf(transcription == null || transcription.text() == null || transcription.text().isBlank(),
-                "没有识别到语音内容，请再说一次");
-        return transcription.text().strip();
+    }
+
+    private static TranscriptionOptions transcriptionOptions(String language) {
+        if (language == null || language.isBlank()) {
+            return TranscriptionOptions.EMPTY;
+        }
+        return TranscriptionOptions.builder().language(language.strip()).build();
     }
 
     /**
