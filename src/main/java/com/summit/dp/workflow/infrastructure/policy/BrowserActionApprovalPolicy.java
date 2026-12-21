@@ -7,10 +7,12 @@ import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolExecutionPolicy;
 import com.summit.dp.execution.UnattendedGuard;
+import com.summit.dp.toolcall.application.convert.ToolCallConverter;
+import com.summit.dp.toolcall.domain.model.ToolCallKind;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.BrowserSettings;
-import com.summit.dp.workflow.application.decision.BrowserApprovalRegistrar;
+import com.summit.dp.workflow.application.decision.ApprovalCardRegistrar;
 import com.summit.dp.workflow.infrastructure.tools.browser.BuiltinBrowserTools;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -34,7 +36,8 @@ public class BrowserActionApprovalPolicy implements ToolExecutionPolicy {
 
     private final ObjectMapper objectMapper;
     private final SettingsProvider settingsProvider;
-    private final BrowserApprovalRegistrar approvalRegistrar;
+    private final ApprovalCardRegistrar approvalCards;
+    private final ToolCallConverter converter;
 
     /** 待审批的敏感动作：审批卡展示的动作名与目标摘要。 */
     private record SensitiveAction(String label, String target) {
@@ -61,7 +64,8 @@ public class BrowserActionApprovalPolicy implements ToolExecutionPolicy {
         if (unattended != null) {
             return unattended;
         }
-        approvalRegistrar.register(execution, action.label(), action.target());
+        approvalCards.register(execution, ToolCallKind.BROWSER, "浏览器操作审批",
+                converter.browserContent(action.label(), action.target(), execution.getArgs()));
         return ToolExecuteResult.promise("浏览器操作尚未执行，正在等待用户批准：" + action.label());
     }
 

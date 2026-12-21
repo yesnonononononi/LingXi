@@ -5,10 +5,12 @@ import com.summit.core.tool.ToolDefinition;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolExecutor;
+import com.summit.dp.toolcall.application.convert.ToolCallConverter;
+import com.summit.dp.toolcall.domain.model.ToolCallKind;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.BrowserSettings;
-import com.summit.dp.workflow.application.decision.BrowserApprovalRegistrar;
+import com.summit.dp.workflow.application.decision.ApprovalCardRegistrar;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
@@ -17,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -35,7 +37,7 @@ class BrowserActionApprovalPolicyTest {
     private static final String BATCH = "mcp_lingxi-browser_browser_batch";
 
     private final ObjectMapper mapper = new ObjectMapper();
-    private final BrowserApprovalRegistrar registrar = mock(BrowserApprovalRegistrar.class);
+    private final ApprovalCardRegistrar registrar = mock(ApprovalCardRegistrar.class);
     private final SettingsProvider settings = mock(SettingsProvider.class);
 
     private BrowserActionApprovalPolicy policy(boolean confirmSensitiveActions) {
@@ -44,7 +46,7 @@ class BrowserActionApprovalPolicyTest {
                 .build();
         when(settings.current()).thenReturn(Optional.of(
                 SettingsView.builder().browserSettings(browserSettings).build()));
-        return new BrowserActionApprovalPolicy(mapper, settings, registrar);
+        return new BrowserActionApprovalPolicy(mapper, settings, registrar, new ToolCallConverter(mapper));
     }
 
     private ToolExecution call(String toolName, String args) {
@@ -61,11 +63,13 @@ class BrowserActionApprovalPolicyTest {
         BrowserActionApprovalPolicy policy = policy(true);
 
         assertNotNull(policy.beforeExecution(call(EVALUATE, "{\"expression\":\"document.title\"}")));
-        verify(registrar).register(any(), eq("执行页面脚本"), eq("document.title"));
+        verify(registrar).register(any(), eq(ToolCallKind.BROWSER), eq("浏览器操作审批"),
+                argThat(content -> content.contains("执行页面脚本") && content.contains("document.title")));
 
         assertNotNull(policy.beforeExecution(
                 call(FILL, "{\"selector\":\"#q\",\"value\":\"x\",\"submit\":true}")));
-        verify(registrar).register(any(), eq("填写并提交表单"), eq("selector: #q"));
+        verify(registrar).register(any(), eq(ToolCallKind.BROWSER), eq("浏览器操作审批"),
+                argThat(content -> content.contains("填写并提交表单") && content.contains("selector: #q")));
     }
 
     @Test
@@ -78,7 +82,7 @@ class BrowserActionApprovalPolicyTest {
         assertNull(policy.beforeExecution(call(BATCH,
                 "{\"actions\":[{\"tool\":\"browser_navigate\",\"args\":{\"url\":\"https://a.test\"}},"
                         + "{\"tool\":\"browser_fill\",\"args\":{\"selector\":\"#q\",\"value\":\"x\"}}]}")));
-        verify(registrar, never()).register(any(), anyString(), anyString());
+        verify(registrar, never()).register(any(), any(), any(), any());
     }
 
     @Test
@@ -89,8 +93,9 @@ class BrowserActionApprovalPolicyTest {
                 "{\"actions\":[{\"tool\":\"browser_fill\",\"args\":{\"selector\":\"#q\","
                         + "\"value\":\"x\",\"submit\":\"true\"}},{\"tool\":\"browser_evaluate\","
                         + "\"args\":{\"expression\":\"1+1\"}}]}")));
-        verify(registrar).register(any(), eq("批量操作页面"),
-                eq("填写并提交表单 ×1、执行页面脚本 ×1"));
+        verify(registrar).register(any(), eq(ToolCallKind.BROWSER), eq("浏览器操作审批"),
+                argThat(content -> content.contains("批量操作页面")
+                        && content.contains("填写并提交表单 ×1、执行页面脚本 ×1")));
     }
 
     @Test
@@ -98,7 +103,7 @@ class BrowserActionApprovalPolicyTest {
         BrowserActionApprovalPolicy policy = policy(false);
 
         assertNull(policy.beforeExecution(call(EVALUATE, "{\"expression\":\"document.title\"}")));
-        verify(registrar, never()).register(any(), anyString(), anyString());
+        verify(registrar, never()).register(any(), any(), any(), any());
     }
 
     @Test
