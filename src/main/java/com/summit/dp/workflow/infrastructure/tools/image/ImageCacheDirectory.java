@@ -1,6 +1,8 @@
 package com.summit.dp.workflow.infrastructure.tools.image;
 
-import com.summit.dp.session.application.port.SessionImageCache;
+import com.summit.dp.session.application.port.SessionImageCache;import com.summit.dp.session.application.port.SessionImageCache;
+import com.summit.dp.shared.storage.DataDirectoryRoot;
+import com.summit.dp.shared.storage.StorageLayout;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -37,7 +39,7 @@ public class ImageCacheDirectory implements SessionImageCache {
     private final Path root;
 
     public ImageCacheDirectory(@Value("${lingxi.data.dir}") String dataDir) {
-        this.root = Path.of(dataDir).toAbsolutePath().normalize().resolve("images");
+        this.root = StorageLayout.of(dataDir).root(DataDirectoryRoot.IMAGES);
     }
 
     /** 同内容复用缓存，避免同一执行反复读图时重复落盘。 */

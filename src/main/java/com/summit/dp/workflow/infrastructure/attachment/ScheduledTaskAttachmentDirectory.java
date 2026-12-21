@@ -1,7 +1,9 @@
 package com.summit.dp.workflow.infrastructure.attachment;
 
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.shared.utils.UploadRules;
+import com.summit.dp.shared.storage.DataDirectoryRoot;
+import com.summit.dp.shared.storage.StorageLayout;
+import com.summit.dp.shared.utils.UploadRules;import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.workflow.application.scheduled.ScheduledTaskAttachmentStore;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskAttachment;
 import lombok.extern.slf4j.Slf4j;
@@ -34,7 +36,7 @@ public class ScheduledTaskAttachmentDirectory implements ScheduledTaskAttachment
     private final Path root;
 
     public ScheduledTaskAttachmentDirectory(@Value("${lingxi.data.dir}") String dataDir) {
-        this.root = Path.of(dataDir).toAbsolutePath().normalize().resolve("scheduled-attachments");
+        this.root = StorageLayout.of(dataDir).root(DataDirectoryRoot.SCHEDULED_ATTACHMENTS);
     }
 
     @Override

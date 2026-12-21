@@ -1,7 +1,9 @@
 package com.summit.dp.execution.infrastructure.checkpoint;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.summit.dp.execution.application.port.ExecutionCheckpointStore;
+import com.summit.dp.execution.application.port.ExecutionCheckpointStore;import com.summit.dp.execution.application.port.ExecutionCheckpointStore;
+import com.summit.dp.shared.storage.DataDirectoryRoot;
+import com.summit.dp.shared.storage.StorageLayout;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -80,7 +82,7 @@ public class LocalFileCheckpointStore implements ExecutionCheckpointStore {
      * <p>生产用默认 10 秒；测试与需要快速失败的场景传 0，表示「拿不到就立刻拒绝」。</p>
      */
     public LocalFileCheckpointStore(String dataDir, ObjectMapper mapper, long quietWindowSeconds) {
-        this.root = Path.of(dataDir).toAbsolutePath().normalize().resolve("checkpoints");
+        this.root = StorageLayout.of(dataDir).root(DataDirectoryRoot.CHECKPOINTS);
         this.mapper = mapper;
         this.copyQuietWindowSeconds = Math.max(0L, quietWindowSeconds);
     }
@@ -367,7 +369,7 @@ public class LocalFileCheckpointStore implements ExecutionCheckpointStore {
         if (targetDataDir == null || targetDataDir.isBlank()) {
             throw new IllegalArgumentException("目标数据目录不能为空");
         }
-        Path targetRoot = Path.of(targetDataDir).toAbsolutePath().normalize().resolve("checkpoints");
+        Path targetRoot = StorageLayout.of(targetDataDir).root(DataDirectoryRoot.CHECKPOINTS);
         acquireWriteQuiesce("检查点目录复制被中断");
         try {
             return copyLocked(targetRoot);

@@ -2,7 +2,9 @@ package com.summit.dp.session.infrastructure.attachment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.session.application.port.SessionAttachmentStore;
-import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.exception.ClientException;import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.storage.DataDirectoryRoot;
+import com.summit.dp.shared.storage.StorageLayout;
 import com.summit.dp.shared.utils.UploadRules;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,7 +40,7 @@ public class LocalSessionAttachmentStore implements SessionAttachmentStore {
     private final ObjectMapper objectMapper;
 
     public LocalSessionAttachmentStore(@Value("${lingxi.data.dir}") String dataDir, ObjectMapper objectMapper) {
-        this.root = Path.of(dataDir).toAbsolutePath().normalize().resolve("attachments");
+        this.root = StorageLayout.of(dataDir).root(DataDirectoryRoot.ATTACHMENTS);
         this.objectMapper = objectMapper;
     }
 

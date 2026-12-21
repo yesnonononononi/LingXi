@@ -14,10 +14,20 @@ public final class StorageLayout {
         this.dataDir = dataDir.toAbsolutePath().normalize();
     }
 
+    /** 由配置里的数据目录字符串构造；空值校验与归一化和路径构造同一口径。 */
+    public static StorageLayout of(String dataDir) {
+        return new StorageLayout(dataDir == null ? null : Path.of(dataDir));
+    }
+
+    /** 数据目录下一级根目录的路径，目录名只有 {@link DataDirectoryRoot} 一处取值。 */
+    public Path root(DataDirectoryRoot root) {
+        return dataDir.resolve(root.directoryName());
+    }
+
     public Path dataDir() { return dataDir; }
     public Path databaseFile() { return dataDir.resolve(H2Storage.DATABASE_FILE_NAME); }
     public Path legacySqliteFile() { return dataDir.resolve("lingxi.sqlite"); }
-    public Path checkpointsDir() { return dataDir.resolve("checkpoints"); }
+    public Path checkpointsDir() { return root(DataDirectoryRoot.CHECKPOINTS); }
     public Path migrationManifest() { return dataDir.resolve("migration-from-sqlite.json"); }
 
     /** 强退后残留的日志也算旧数据，不能把它当成首装目录。 */

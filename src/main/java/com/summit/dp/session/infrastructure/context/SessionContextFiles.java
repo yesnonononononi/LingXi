@@ -1,5 +1,8 @@
 package com.summit.dp.session.infrastructure.context;
 
+import com.summit.dp.shared.storage.DataDirectoryRoot;
+import com.summit.dp.shared.storage.StorageLayout;
+
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -17,14 +20,13 @@ import java.util.stream.Stream;
  */
 final class SessionContextFiles {
 
-    private static final String DIRECTORY = "session-context";
     /** 会话标识直接参与目录名，只接受数字（雪花 id），禁止任何路径分隔或上跳。 */
     private static final Pattern SESSION_ID = Pattern.compile("^[0-9]{1,19}$");
 
     private final Path root;
 
     SessionContextFiles(String dataDir) {
-        this.root = Path.of(dataDir).toAbsolutePath().normalize().resolve(DIRECTORY);
+        this.root = StorageLayout.of(dataDir).root(DataDirectoryRoot.SESSION_CONTEXT);
     }
 
     /** 上下文根目录，供需要枚举会话目录的调用方使用。 */

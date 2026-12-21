@@ -1,6 +1,8 @@
 package com.summit.dp.workflow.infrastructure.tools.file.record;
 
-import lombok.extern.slf4j.Slf4j;
+import com.summit.dp.shared.storage.DataDirectoryRoot;
+import com.summit.dp.shared.storage.StorageLayout;
+import lombok.extern.slf4j.Slf4j;import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -33,7 +35,7 @@ public class BaselineFileStore {
     private final Path root;
 
     public BaselineFileStore(@Value("${lingxi.data.dir}") String dataDir) {
-        this.root = Path.of(dataDir).toAbsolutePath().normalize().resolve("file-records");
+        this.root = StorageLayout.of(dataDir).root(DataDirectoryRoot.FILE_RECORDS);
     }
 
     /**

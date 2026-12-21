@@ -1,7 +1,9 @@
 package com.summit.dp.session.infrastructure.draft;
 
 import com.summit.dp.session.application.port.SessionDraftImageStore;
-import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.exception.ClientException;import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.storage.DataDirectoryRoot;
+import com.summit.dp.shared.storage.StorageLayout;
 import com.summit.dp.shared.utils.UploadRules;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,7 +39,7 @@ public class LocalSessionDraftImageStore implements SessionDraftImageStore {
     private final Path root;
 
     public LocalSessionDraftImageStore(@Value("${lingxi.data.dir}") String dataDir) {
-        this.root = Path.of(dataDir).toAbsolutePath().normalize().resolve("attachments");
+        this.root = StorageLayout.of(dataDir).root(DataDirectoryRoot.ATTACHMENTS);
     }
 
     @Override

@@ -1,6 +1,7 @@
 package com.summit.dp.session.infrastructure.persistence.repository;
 
 import com.summit.dp.session.application.port.SessionBulkClearPort;
+import com.summit.dp.shared.storage.DataDirectoryRoot;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -29,8 +30,10 @@ import java.util.List;
  *   <li>配置保留：{@code workspace}、{@code agent}、{@code team}、{@code email}、{@code email_message}、
  *       {@code email_message_receipt}、{@code runtime_config_revision} 一律不动；
  *       模型 / 提供商 / MCP / 用户设置已全部转为 JSON 文件存储，库内没有对应表（V44 退休）。</li>
- *   <li>磁盘侧：库表清空后再清理 {@code checkpoints}、{@code file-records}、{@code contexts}、
- *       {@code images}、{@code drafts}、{@code attachments} 下的全部子目录，顺带回收历史孤儿目录。</li>
+ *   <li>磁盘侧：库表清空后再清理 {@link DataDirectoryRoot#allClearedWithSessions()} 里登记的
+ *       全部根目录（会话与执行的衍生数据）下的子目录，顺带回收历史孤儿目录；定时任务的附件不在其中。
+ *       目录清单只取那一份口径 —— 曾在这里写成不存在的 {@code contexts}，真正的
+ *       {@code session-context} 因此每轮都被漏清。</li>
  * </ul>
  */
 @Component
@@ -55,16 +58,8 @@ public class H2SessionBulkClearAdapter implements SessionBulkClearPort {
             "session"
     );
 
-    private static final List<String> CLEARABLE_DATA_DIRS = List.of(
-            "checkpoints",
-            "file-records",
-            "contexts",
-            "images",
-            // 草稿文件的库内归属是 session 行，清空会话后它们全是垃圾。
-            "drafts",
-            // 附件目录按会话存放（files/ 文档附件 + draft/ 草稿图片）：会话行已截断，附件再无读者。
-            "attachments"
-    );
+    /** 清空清单与写入方同源，不在本地再抄一份目录名。 */
+    private static final List<DataDirectoryRoot> CLEARABLE_DATA_DIRS = DataDirectoryRoot.allClearedWithSessions();
 
     private final DataSource dataSource;
     private final TransactionTemplate requiresNewTx;
@@ -84,11 +79,11 @@ public class H2SessionBulkClearAdapter implements SessionBulkClearPort {
         for (String table : CLEARABLE_TABLES) {
             truncateInShortTransaction(table);
         }
-        for (String dir : CLEARABLE_DATA_DIRS) {
-            clearDirectoryContents(dataRoot.resolve(dir));
+        for (DataDirectoryRoot dir : CLEARABLE_DATA_DIRS) {
+            clearDirectoryContents(dataRoot.resolve(dir.directoryName()));
         }
-        log.info("已完成 H2 会话及衍生数据全量清空: tables={}, dirs={}",
-                CLEARABLE_TABLES.size(), CLEARABLE_DATA_DIRS);
+        log.info("已完成 H2 会话及衍生数据全量清空: tables={}, dirs={}", CLEARABLE_TABLES.size(),
+                CLEARABLE_DATA_DIRS.stream().map(DataDirectoryRoot::directoryName).toList());
     }
 
     private void truncateInShortTransaction(String table) {

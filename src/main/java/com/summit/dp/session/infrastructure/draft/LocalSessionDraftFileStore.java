@@ -6,7 +6,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.session.application.port.SessionDraftStore;
 import com.summit.dp.session.domain.model.SessionDraft;
 import com.summit.dp.session.domain.model.SessionDraftImage;
-import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.exception.ClientException;import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.storage.DataDirectoryRoot;
+import com.summit.dp.shared.storage.StorageLayout;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -36,8 +38,6 @@ import java.util.stream.Stream;
 @Component
 public class LocalSessionDraftFileStore implements SessionDraftStore {
 
-    /** 数据目录下的子目录名：与 session-context、images 平级。 */
-    private static final String DIRECTORY = "drafts";
     private static final String SUFFIX = ".json";
     /** 临时文件后缀：最终文件名是 {@code <sessionId>.json.tmp}。 */
     private static final String TEMP_SUFFIX = ".tmp";
@@ -52,7 +52,7 @@ public class LocalSessionDraftFileStore implements SessionDraftStore {
     public LocalSessionDraftFileStore(@Value("${lingxi.data.dir}") String dataDir,
                                       @Value("${lingxi.chat.input-max-chars:200000}") int maxChars,
                                       ObjectMapper mapper) {
-        this.root = Path.of(dataDir).toAbsolutePath().normalize().resolve(DIRECTORY);
+        this.root = StorageLayout.of(dataDir).root(DataDirectoryRoot.DRAFTS);
         this.maxChars = maxChars <= 0 ? 200000 : maxChars;
         this.mapper = mapper;
     }

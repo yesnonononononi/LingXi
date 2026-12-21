@@ -70,13 +70,15 @@ class H2SessionBulkClearIntegrationTest {
         database.execute("INSERT INTO file_record (id, execution_id, version, file_path, diff, create_at) VALUES ('fr1', '500', 1, 'a.txt', 'diff', CURRENT_TIMESTAMP)");
         database.execute("INSERT INTO instruction_predict (session_id, turn_id, next_instruction) VALUES (10, 300, 'next')");
 
-        // 2. 创建对应的磁盘目录与文件
+        // 2. 创建对应的磁盘目录与文件（含定时任务附件：它不属于会话衍生数据）
         for (String rel : List.of(
                 "checkpoints/500/abc.json",
                 "file-records/500/fr1.baseline",
-                "contexts/10/ctx.json",
+                "session-context/10/ctx.jsonl",
                 "images/10/img.png",
-                "attachments/10/draft/img.png")) {
+                "drafts/10.json",
+                "attachments/10/draft/img.png",
+                "scheduled-attachments/9000/task.png")) {
             Path file = dataDir.resolve(rel);
             Files.createDirectories(file.getParent());
             Files.writeString(file, "payload");
@@ -95,11 +97,14 @@ class H2SessionBulkClearIntegrationTest {
                     "表应已清空: " + table);
         }
 
-        // 4. 验证 5 个磁盘目录全部清空（根目录保留、内部无残留）
-        for (String dir : List.of("checkpoints", "file-records", "contexts", "images", "attachments")) {
+        // 4. 验证会话与执行的磁盘目录全部清空（根目录保留、内部无残留）
+        for (String dir : List.of("checkpoints", "file-records", "session-context", "images", "drafts", "attachments")) {
             try (Stream<Path> children = Files.list(dataDir.resolve(dir))) {
                 assertTrue(children.findAny().isEmpty(), "目录应已清空: " + dir);
             }
         }
+        // 5. 定时任务附件跟着定时任务走，不带被「清空所有对话」误删
+        assertTrue(Files.isRegularFile(dataDir.resolve("scheduled-attachments/9000/task.png")),
+                "定时任务附件不应被清空");
     }
 }
