@@ -1440,6 +1440,16 @@ mod tests {
         format!("{scheme}://{authority}{path}")
     }
 
+    /// 当前包版本的下一个补丁号：供「待安装更新」类用例当作目标版本。
+    ///
+    /// <p>写死版本号会随发版自爆：发到那个版本时 `current_version` 与目标版相等，
+    /// `is_update_allowed` 判「已是最新」，`restore_pending` 按设计丢弃记录。</p>
+    fn next_patch_release() -> String {
+        let current = parse_semver(env!("CARGO_PKG_VERSION"))
+            .expect("CARGO_PKG_VERSION 必须能解析为三段版本号");
+        format!("{}.{}.{}", current.major, current.minor, current.patch + 1)
+    }
+
     fn temp_updates_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("lx-updater-{}-{tag}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -1572,23 +1582,26 @@ releaseDate: '2026-12-19T00:00:00.000Z'
 
     #[test]
     fn downloaded_pending_survives_restart_until_installed() {
+        let target = next_patch_release();
+        let file_name = format!("LX.Setup.{target}.exe");
+        let sha512 = format!("sha512-of-{target}");
         let dir = temp_updates_dir("persist");
-        let installer = dir.join("updates").join("LX.Setup.0.0.35.exe");
+        let installer = dir.join("updates").join(&file_name);
         fs::write(&installer, b"installer").unwrap();
 
         let manager = UpdaterManager::new(dir.clone());
         {
             let mut inner = manager.inner.lock().unwrap();
             inner.pending = Some(PendingUpdate {
-                version: "0.0.35".to_string(),
+                version: target.clone(),
                 release_notes: "说明".to_string(),
                 forceupdate: false,
                 mandatory: false,
                 installable: true,
                 reject_reason: None,
-                download_url: make_url("https", "github.com", "/LX.Setup.0.0.35.exe"),
-                expected_sha512: "sha512-of-0.0.35".to_string(),
-                file_name: "LX.Setup.0.0.35.exe".to_string(),
+                download_url: make_url("https", "github.com", &format!("/{file_name}")),
+                expected_sha512: sha512.clone(),
+                file_name: file_name.clone(),
                 downloaded_file: Some(installer.clone()),
             });
             inner.phase = "downloaded".to_string();
@@ -1601,15 +1614,18 @@ releaseDate: '2026-12-19T00:00:00.000Z'
         restarted.restore_pending();
         let state = restarted.get_state();
         assert_eq!(state.phase, "downloaded");
-        assert_eq!(state.pending.as_ref().map(|p| p.version.as_str()), Some("0.0.35"));
+        assert_eq!(
+            state.pending.as_ref().map(|p| p.version.as_str()),
+            Some(target.as_str())
+        );
         assert!(restarted.has_downloaded_pending());
         assert_eq!(
-            restarted.reusable_downloaded_file("0.0.35", "sha512-of-0.0.35"),
+            restarted.reusable_downloaded_file(&target, &sha512),
             Some(installer.clone())
         );
         assert!(
             restarted
-                .reusable_downloaded_file("0.0.35", "sha512-of-another-build")
+                .reusable_downloaded_file(&target, "sha512-of-another-build")
                 .is_none(),
             "安装包 sha512 变了不得复用旧包"
         );
