@@ -776,6 +776,11 @@ const previewPanelActions: PreviewPanelActions = {
   createNewTab: () => emit('createNewTab'),
   sendToChat: payload => emit('sendToChat', payload),
   openTab: payload => emit('newTabAction', payload),
+  openFile: request => emit('openEdit', {
+    path: request.path,
+    ...(request.line != null ? {line: request.line} : {}),
+    ...(request.sessionId != null ? {sessionId: request.sessionId} : {}),
+  }),
 };
 
 const contentSlotProps = computed<PreviewPanelContentOwner>(() => ({

@@ -20,6 +20,11 @@ export interface PreviewPanelActions {
     readonly tabId: string;
     readonly url?: string;
   }) => void;
+  readonly openFile?: (request: {
+    readonly path: string;
+    readonly line?: number;
+    readonly sessionId?: string | number | null;
+  }) => void;
 }
 
 /** 内容区 owner：`select` 据此判断要不要接管当前激活标签。 */
@@ -44,6 +49,8 @@ export interface PreviewPanelContentOwner {
 export interface PreviewPanelOverlayOwner {
   readonly isDark: boolean;
   readonly sessionId: string | number | null;
+  /** 当前激活工作区的本机目录；供终端等常驻面板插件在新建会话时定位默认工作目录。 */
+  readonly workspaceDir?: string | null;
   readonly activeTabKey: string;
   readonly tabs: readonly UnifiedPreviewTab[];
   readonly actions: PreviewPanelActions;

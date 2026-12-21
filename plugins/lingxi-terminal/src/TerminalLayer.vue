@@ -50,6 +50,9 @@ const activeKey = computed(() => props.activeTabKey);
       :tab-id="pane.tabId"
       :runtime="ctx.runtime"
       :shell="pane.shell"
+      :workspace-dir="props.workspaceDir ?? ''"
+      :session-id="props.sessionId ?? null"
+      :actions="props.actions"
       :active="pane.key === activeKey"
       :is-dark="props.isDark"
     />

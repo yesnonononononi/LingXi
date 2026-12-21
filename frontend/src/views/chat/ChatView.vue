@@ -558,6 +558,7 @@
         :taskTabs="taskTabs"
         :taskFeed="backgroundTasks"
         :sessionId="localActiveId"
+        :workspaceDir="activeWorkspaceDir"
         :sessionOptions="lineReviewSessions"
         :ensureSession="ensureDesignSession"
         :isDark="displayIsDark"
@@ -1018,6 +1019,15 @@ const lineReviewSessions = computed<LineReviewSessionOption[]>(() => {
       id: session.id,
       name: session.title?.trim() || t('chat.sidebar.newSession'),
     }));
+});
+
+/** 当前激活工作区的本机目录（供终端等常驻插件定位默认 cwd）。 */
+const activeWorkspaceDir = computed<string | null>(() => {
+  const workspace = localWorkspaces.value.find(
+    item => String(item.id) === String(localActiveWorkspaceId.value ?? ''),
+  );
+  const dir = (workspace?.hostDir || workspace?.workDir || '').trim();
+  return dir || null;
 });
 
 const handleLineReviewAccepted = (sessionId: string | number): void => {

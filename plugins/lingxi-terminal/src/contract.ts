@@ -37,11 +37,30 @@ export interface PluginTabView {
   readonly data?: unknown;
 }
 
+export interface PreviewPanelActions {
+  readonly activateTab: (key: string) => void;
+  readonly closeTab: (tab: PluginTabView) => void;
+  readonly createNewTab: () => void;
+  readonly sendToChat: (payload: {readonly prompt: string; readonly files?: File[]; readonly autoSend?: boolean}) => void;
+  readonly openTab: (payload: {
+    readonly type: 'url' | 'page' | 'design' | 'files';
+    readonly tabId: string;
+    readonly url?: string;
+  }) => void;
+  readonly openFile?: (request: {
+    readonly path: string;
+    readonly line?: number;
+    readonly sessionId?: string | number | null;
+  }) => void;
+}
+
 export interface PreviewPanelOverlayOwner {
   readonly isDark: boolean;
   readonly sessionId: string | number | null;
+  readonly workspaceDir?: string | null;
   readonly activeTabKey: string;
   readonly tabs: readonly PluginTabView[];
+  readonly actions?: PreviewPanelActions;
 }
 
 /** 新标签页卡片的 owner：只告诉插件「是哪一页」和主题，开标签由插件自己发起。 */
@@ -70,6 +89,15 @@ export interface ShortcutContribution {
   readonly scope?: 'global' | 'input';
   readonly system?: boolean;
   readonly run: () => void;
+}
+
+/** 插件向设置弹窗注册的页签声明（与宿主 `SettingsTabContribution` 对齐）。 */
+export interface SettingsTabContribution {
+  readonly id: string;
+  readonly title: string;
+  readonly component: unknown;
+  readonly iconPath?: string;
+  readonly order?: number;
 }
 
 export interface SpawnResult {
@@ -112,6 +140,8 @@ export interface PluginCtx {
   };
   /** 声明快捷键动作：进宿主动作注册表，用户可在设置页改键。 */
   readonly registerShortcut: (contribution: ShortcutContribution) => Disposable;
+  /** 注册插件设置页签：在设置 → 扩展分组下展示，停用插件时自动撤销。 */
+  readonly registerSettingsTab: (tab: SettingsTabContribution) => Disposable;
   /** 宿主统一右键菜单通道。 */
   readonly contextMenu: {
     readonly openTextCommands: (

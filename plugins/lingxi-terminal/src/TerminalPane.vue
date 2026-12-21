@@ -1,11 +1,20 @@
 <script setup lang="ts">
 import {FitAddon} from '@xterm/addon-fit';
-import {Terminal} from '@xterm/xterm';
+import {Terminal, type IDisposable, type ILink} from '@xterm/xterm';
 import {computed, nextTick, onBeforeUnmount, ref, useCssModule, watch} from 'vue';
-import type {PluginRuntimeApi, RuntimeExitInfo, SpawnResult, TerminalShellInfo} from './contract';
+import type {
+  PluginRuntimeApi,
+  PreviewPanelActions,
+  RuntimeExitInfo,
+  SpawnResult,
+  TerminalShellInfo,
+} from './contract';
 import {SHELL_PREF_KEY, useHostContext} from './host';
 import LxSelect from './lxSelect';
+import {readAutoCdWorkspace, resolveSpawnCwd} from './settings';
 import {createTerminalMenuActions, resolveTerminalMenuCommands} from './terminalContextMenu';
+import {findTerminalLinks, formatSelectionForChat, resolveWorkspaceFilePath} from './terminalLinks';
+import {findBufferMatches, stepSearchIndex, type TerminalSearchMatch} from './terminalSearch';
 import {
   drainTerminalCommands,
   registerTerminalWriter,
@@ -30,6 +39,12 @@ const props = defineProps<{
   readonly runtime: PluginRuntimeApi;
   /** 打开标签时带的 shell（空串 = 跟着设置里存的那份走）。只在连接时读。 */
   readonly shell: string;
+  /** 当前激活工作区的本机目录；只在新建、重连或切换 shell 时读取，不驱动已打开终端跳转。 */
+  readonly workspaceDir?: string;
+  /** 当前会话 ID，供文件链接跳转定位工作区。 */
+  readonly sessionId?: string | number | null;
+  /** 宿主预览面板注入的协同动作（打开网页/文件、回填对话）。 */
+  readonly actions?: PreviewPanelActions;
   readonly active: boolean;
   readonly isDark: boolean;
 }>();
@@ -39,12 +54,26 @@ type PaneState = 'idle' | 'starting' | 'running' | 'exited' | 'failed';
 const ctx = useHostContext();
 const cssModule = useCssModule();
 const hostEl = ref<HTMLDivElement | null>(null);
+const searchInputEl = ref<HTMLInputElement | null>(null);
 const state = ref<PaneState>('idle');
 const message = ref('');
 const shellLabel = ref('终端');
 /** 头部下拉的候选项：`shells.list` 现查，没装的机器不该看到点了报错的选项。 */
 const shells = ref<TerminalShellInfo[]>([]);
 const selectedShell = ref(props.shell || ctx.storage.get<string>(SHELL_PREF_KEY, ''));
+
+/** 终端内搜索栏状态。 */
+const searchOpen = ref(false);
+const searchQuery = ref('');
+const searchMatches = ref<TerminalSearchMatch[]>([]);
+const searchIndex = ref(-1);
+
+const searchCountText = computed(() => {
+  const total = searchMatches.value.length;
+  if (!searchQuery.value) return '';
+  if (total === 0) return '0/0';
+  return `${searchIndex.value + 1}/${total}`;
+});
 
 /** 交给宿主 LxSelect 的选项：未安装的置灰而不是藏掉，用户才知道「本来有这个 shell」。 */
 const shellOptions = computed(() =>
@@ -60,7 +89,8 @@ let fit: FitAddon | null = null;
 let sessionId = '';
 let offData: (() => void) | undefined;
 let offExit: (() => void) | undefined;
-let dataDisposable: {dispose: () => void} | undefined;
+let dataDisposable: IDisposable | undefined;
+let linkDisposable: IDisposable | undefined;
 let observer: ResizeObserver | null = null;
 let resizeFrame = 0;
 
@@ -89,11 +119,159 @@ function scheduleSync(): void {
   });
 }
 
+function focusMatch(index: number): void {
+  if (!term) return;
+  const match = searchMatches.value[index];
+  if (!match) {
+    term.clearSelection();
+    return;
+  }
+  term.select(match.startCol, match.row, match.length);
+  term.scrollToLine(Math.max(0, match.row - Math.floor(term.rows / 3)));
+}
+
+function runSearch(direction: 1 | -1 = 1, resetIndex = false): void {
+  if (!term) return;
+  const q = searchQuery.value;
+  if (!q) {
+    searchMatches.value = [];
+    searchIndex.value = -1;
+    term.clearSelection();
+    return;
+  }
+  const matches = findBufferMatches(term.buffer.active, q);
+  searchMatches.value = matches;
+  if (matches.length === 0) {
+    searchIndex.value = -1;
+    term.clearSelection();
+    return;
+  }
+  const next = resetIndex ? matches.length - 1 : stepSearchIndex(searchIndex.value, matches.length, direction);
+  searchIndex.value = next;
+  focusMatch(next);
+}
+
+function openSearch(): void {
+  searchOpen.value = true;
+  if (term) {
+    const selected = term.getSelection().trim();
+    if (selected && !selected.includes('\n') && selected.length <= 80) {
+      searchQuery.value = selected;
+    }
+  }
+  void nextTick(() => {
+    searchInputEl.value?.focus();
+    searchInputEl.value?.select();
+    if (searchQuery.value) runSearch(1, true);
+  });
+}
+
+function closeSearch(): void {
+  searchOpen.value = false;
+  searchMatches.value = [];
+  searchIndex.value = -1;
+  term?.focus();
+}
+
+function onSearchKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeSearch();
+    return;
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    runSearch(event.shiftKey ? -1 : 1, false);
+  }
+}
+
+function onPaneKeydown(event: KeyboardEvent): void {
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
+    event.preventDefault();
+    openSearch();
+  }
+}
+
+/** 读取当前选区；无选区时回退抓取当前可见屏的非空输出，便于一键带回对话排查。 */
+function captureTextForChat(): string {
+  if (!term) return '';
+  const selected = term.getSelection();
+  if (selected.trim()) return selected;
+  const buffer = term.buffer.active;
+  const lines: string[] = [];
+  const start = buffer.viewportY;
+  const end = Math.min(buffer.length, start + term.rows);
+  for (let row = start; row < end; row += 1) {
+    const line = buffer.getLine(row)?.translateToString(true) ?? '';
+    lines.push(line);
+  }
+  return lines.join('\n').trim();
+}
+
+function sendOutputToChat(): void {
+  if (!props.actions?.sendToChat) return;
+  const formatted = formatSelectionForChat(captureTextForChat());
+  if (!formatted) return;
+  props.actions.sendToChat({prompt: formatted, autoSend: false});
+}
+
+function registerLinks(instance: Terminal): void {
+  linkDisposable?.dispose();
+  linkDisposable = instance.registerLinkProvider({
+    provideLinks(bufferLineNumber, callback) {
+      const line = instance.buffer.active.getLine(bufferLineNumber - 1);
+      const text = line?.translateToString(true) ?? '';
+      const matches = findTerminalLinks(text);
+      if (matches.length === 0) {
+        callback(undefined);
+        return;
+      }
+      const links: ILink[] = matches.map(match => ({
+        range: {
+          start: {x: match.startCol + 1, y: bufferLineNumber},
+          end: {x: match.endCol, y: bufferLineNumber},
+        },
+        text: match.text,
+        decorations: {pointerCursor: true, underline: true},
+        activate() {
+          if (match.kind === 'url') {
+            props.actions?.openTab({type: 'url', tabId: '', url: match.url});
+            return;
+          }
+          const resolvedPath = resolveWorkspaceFilePath(match.path, props.workspaceDir);
+          if (!resolvedPath) return;
+          props.actions?.openFile?.({
+            path: resolvedPath,
+            ...(match.line != null ? {line: match.line} : {}),
+            sessionId: props.sessionId ?? null,
+          });
+        },
+      }));
+      callback(links);
+    },
+  });
+}
+
 function createTerminal(): Terminal {
   const instance = new Terminal(resolveTerminalOptions());
   fit = new FitAddon();
   instance.loadAddon(fit);
   instance.open(hostEl.value as HTMLDivElement);
+  instance.attachCustomKeyEventHandler(event => {
+    if (
+      event.type === 'keydown' &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.shiftKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === 'f'
+    ) {
+      event.preventDefault();
+      openSearch();
+      return false;
+    }
+    return true;
+  });
+  registerLinks(instance);
   // 键盘字节原样交给 pty：换行与补全都由 shell 决定，前端不许替用户改
   dataDisposable = instance.onData(data => {
     if (!sessionId) return;
@@ -140,10 +318,12 @@ async function connect(): Promise<void> {
     syncSize();
     // 重连要先把上一台 shell 的屏幕清掉：旧提示符留着，用户会以为新 shell 没起来
     if (!created) term.reset();
+    const cwd = resolveSpawnCwd(props.workspaceDir, readAutoCdWorkspace(ctx.storage));
     const result = await props.runtime.request<SpawnResult>('pty.spawn', {
       shell: selectedShell.value,
       cols: term.cols,
       rows: term.rows,
+      ...(cwd ? {cwd} : {}),
     });
     sessionId = result.sessionId;
     shellLabel.value = result.shellLabel;
@@ -217,7 +397,8 @@ watch(
     if (!active) return;
     void nextTick(() => {
       syncSize();
-      term?.focus();
+      if (searchOpen.value) searchInputEl.value?.focus();
+      else term?.focus();
     });
   },
 );
@@ -231,6 +412,11 @@ watch(
   },
 );
 
+watch(searchQuery, () => {
+  if (!searchOpen.value) return;
+  runSearch(1, true);
+});
+
 /** 换 shell：断掉旧会话，用新的重连（设置页已砍，选择权就在这颗下拉里）。 */
 watch(
   () => props.shell,
@@ -243,6 +429,7 @@ onBeforeUnmount(() => {
   offData?.();
   offExit?.();
   dataDisposable?.dispose();
+  linkDisposable?.dispose();
   observer?.disconnect();
   if (resizeFrame) cancelAnimationFrame(resizeFrame);
   const id = sessionId;
@@ -265,7 +452,7 @@ void nextTick(() => {
 </script>
 
 <template>
-  <section :class="$style.pane">
+  <section :class="$style.pane" @keydown="onPaneKeydown">
     <header :class="$style.bar">
       <span :class="$style.dot" :data-state="state"></span>
       <LxSelect
@@ -283,11 +470,48 @@ void nextTick(() => {
       />
       <span v-else :class="$style.title">{{ shellLabel }}</span>
       <span :class="$style.spacer"></span>
+      <button
+        v-if="props.actions?.sendToChat"
+        :class="$style.action"
+        type="button"
+        title="将选中输出（或当前可见屏）回填到对话输入框"
+        data-testid="terminal-send-to-chat"
+        @click="sendOutputToChat"
+      >
+        发送到对话
+      </button>
+      <button
+        :class="[$style.action, searchOpen ? $style.actionActive : '']"
+        type="button"
+        title="搜索终端输出 (Ctrl+F)"
+        data-testid="terminal-search-toggle"
+        @click="searchOpen ? closeSearch() : openSearch()"
+      >
+        搜索
+      </button>
       <button v-if="state === 'exited' || state === 'failed'" :class="$style.action" type="button" @click="reconnect">
         重新连接
       </button>
     </header>
-    <div ref="hostEl" :class="$style.viewport" @contextmenu="onContextMenu"></div>
+
+    <div :class="$style.stage">
+      <div ref="hostEl" :class="$style.viewport" @contextmenu="onContextMenu"></div>
+      <div v-if="searchOpen" :class="$style.searchBar" data-testid="terminal-search-bar">
+        <input
+          ref="searchInputEl"
+          v-model="searchQuery"
+          type="text"
+          :class="$style.searchInput"
+          placeholder="搜索输出..."
+          @keydown="onSearchKeydown"
+        />
+        <span v-if="searchCountText" :class="$style.searchCount">{{ searchCountText }}</span>
+        <button type="button" :class="$style.searchBtn" title="上一处 (Shift+Enter)" @click="runSearch(-1, false)">↑</button>
+        <button type="button" :class="$style.searchBtn" title="下一处 (Enter)" @click="runSearch(1, false)">↓</button>
+        <button type="button" :class="$style.searchBtn" title="关闭 (Esc)" @click="closeSearch">×</button>
+      </div>
+    </div>
+
     <p v-if="message" :class="$style.notice">{{ message }}</p>
   </section>
 </template>
@@ -361,6 +585,21 @@ void nextTick(() => {
   color: var(--lx-text-secondary, #a1a1aa);
   font-size: 11px;
   cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.action:hover,
+.actionActive {
+  color: var(--lx-text-primary, #e4e4e7);
+  border-color: var(--lx-border-strong, rgba(255, 255, 255, 0.24));
+}
+
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .viewport {
@@ -368,6 +607,58 @@ void nextTick(() => {
   min-height: 0;
   padding: 6px 8px;
   overflow: hidden;
+}
+
+.searchBar {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--lx-border-subtle, rgba(255, 255, 255, 0.16));
+  border-radius: 8px;
+  background: var(--lx-preview-surface, #141419);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+}
+
+.searchInput {
+  width: 156px;
+  padding: 2px 6px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--lx-text-primary, #e4e4e7);
+  font-size: 12px;
+}
+
+.searchCount {
+  min-width: 28px;
+  text-align: right;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--lx-text-muted, #71717a);
+}
+
+.searchBtn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--lx-text-secondary, #a1a1aa);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.searchBtn:hover {
+  background: var(--lx-surface-hover, rgba(255, 255, 255, 0.1));
+  color: var(--lx-text-primary, #e4e4e7);
 }
 
 .notice {
