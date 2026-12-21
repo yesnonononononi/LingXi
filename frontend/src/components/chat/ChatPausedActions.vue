@@ -2,7 +2,7 @@
 /**
  * 暂停态发送按钮 hover 时向外展开的圆形辐射动作组：继续 / 发送 / 入队。
  *
- * <p>以发送按钮圆心为原点，向右外侧弧线展开圆形节点（无连线）：
+ * <p>以发送按钮圆心为原点，向左上方弧线展开圆形节点（无连线），避免在右侧面板展开或窄列下被主对话列裁切：
  * <ul>
  *   <li>继续：无论输入框是否有文字都显示；</li>
  *   <li>发送：仅在输入框有文字时显示，按当前正文调用 resume + supplement；</li>
@@ -37,13 +37,13 @@ interface RadialNode {
   primary?: boolean;
 }
 
-/** 辐射画布尺寸（32px 发送按钮左缘对齐画布左缘，圆心在 (16, 74)）。 */
-const CANVAS_W = 112;
-const CANVAS_H = 144;
+/** 辐射画布尺寸（32px 发送按钮位于画布右下角 [96..128, 96..128]，圆心在 (112, 112)，不向右或向下溢出）。 */
+const CANVAS_W = 128;
+const CANVAS_H = 128;
 
 /** 圆形节点通用样式：统一走浮层材质类，hover 时反色高亮，不留刺眼白块。 */
 const NODE_BTN =
-  'paused-radial-node pointer-events-none group-hover/paused-send:pointer-events-auto group-focus-within/paused-send:pointer-events-auto absolute left-[16px] top-[74px] inline-flex h-9 w-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full border p-0 text-lx-fs-sm font-medium leading-none outline-none select-none cursor-pointer lx-material-popover hover:bg-lx-accent hover:text-lx-on-accent hover:border-lx-accent focus-visible:ring-2 focus-visible:ring-lx-border-focus disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-current disabled:hover:border-lx-border';
+  'paused-radial-node pointer-events-none group-hover/paused-send:pointer-events-auto group-focus-within/paused-send:pointer-events-auto absolute left-[112px] top-[112px] inline-flex h-9 w-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full border p-0 text-lx-fs-sm font-medium leading-none outline-none select-none cursor-pointer lx-material-popover hover:bg-lx-accent hover:text-lx-on-accent hover:border-lx-accent focus-visible:ring-2 focus-visible:ring-lx-border-focus disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-current disabled:hover:border-lx-border';
 
 const visibleActions = computed<ActionKey[]>(() => {
   const list: ActionKey[] = ['resume'];
@@ -76,37 +76,37 @@ const nodes = computed<RadialNode[]>(() => {
   };
 
   if (keys.length === 1) {
-    return [{ key: 'resume', ...meta.resume, dx: 62, dy: 0 }];
+    return [{ key: 'resume', ...meta.resume, dx: -14, dy: -56 }];
   }
 
   if (keys.length === 2) {
     return [
-      { key: keys[0]!, ...meta[keys[0]!], dx: 60, dy: -27 },
-      { key: keys[1]!, ...meta[keys[1]!], dx: 63, dy: 18 },
+      { key: keys[0]!, ...meta[keys[0]!], dx: -6, dy: -62 },
+      { key: keys[1]!, ...meta[keys[1]!], dx: -50, dy: -38 },
     ];
   }
 
-  // 三分支沿右外侧弧线等角（-50° / -14° / +22°，半径 68px）向外展开，底缘严格不超出视口底边
+  // 三分支沿左上方 90° 弧线等角展开（半径 66px），右缘与底缘严格对齐发送按钮，避免被聊天列 overflow-hidden 裁切
   return [
-    { key: 'resume', ...meta.resume, dx: 44, dy: -52 },
-    { key: 'send', ...meta.send, dx: 66, dy: -16 },
-    { key: 'enqueue', ...meta.enqueue, dx: 63, dy: 25 },
+    { key: 'resume', ...meta.resume, dx: -2, dy: -66 },
+    { key: 'send', ...meta.send, dx: -47, dy: -47 },
+    { key: 'enqueue', ...meta.enqueue, dx: -66, dy: -2 },
   ];
 });
 
 /**
- * 扇形透明鼠标桥：仅覆盖发送按钮右侧外缘（x >= 32）到各圆形节点之间的扇区，
+ * 扇形透明鼠标桥：紧贴发送按钮上缘（y=96）与左缘（x=96）覆盖左上方各圆形节点扇区，
  * 指针从发送按钮移向任意圆形按钮时不会跨空隙收起，同时完全不遮挡发送按钮本体。
  */
 const hoverBridgePath = computed(() => {
   const count = nodes.value.length;
   if (count === 1) {
-    return 'M 32 56 L 96 56 L 96 92 L 32 92 Z';
+    return 'M 96 96 L 80 74 L 80 38 L 116 38 L 128 96 Z';
   }
   if (count === 2) {
-    return 'M 32 58 L 58 29 L 97 29 L 97 110 L 61 110 L 32 90 Z';
+    return 'M 96 112 L 44 92 L 44 56 L 88 32 L 124 32 L 128 96 L 96 96 Z';
   }
-  return 'M 20 58 L 42 4 L 78 4 L 100 40 L 97 117 L 61 117 L 32 90 L 32 58 Z';
+  return 'M 96 128 L 28 128 L 28 92 L 47 47 L 92 28 L 128 28 L 128 96 L 96 96 Z';
 });
 
 const trigger = (key: ActionKey): void => {
@@ -123,7 +123,7 @@ const trigger = (key: ActionKey): void => {
     data-slot="chat-input-paused-actions"
     role="group"
     :aria-label="t('chat.controls.pausedActions.label')"
-    class="paused-actions-root pointer-events-none absolute left-0 top-[-58px] z-50 h-[144px] w-[112px]"
+    class="paused-actions-root pointer-events-none absolute left-[-96px] top-[-96px] z-50 h-[128px] w-[128px]"
   >
     <svg
       :viewBox="`0 0 ${CANVAS_W} ${CANVAS_H}`"
