@@ -68,8 +68,18 @@ impl TrayManager {
                         if let Some(act) = action {
                             match act {
                                 TrayAction::ToggleWindow { plugin_id, win_id } => {
-                                    this.plugin_windows.toggle(app_handle, &plugin_id, &win_id);
-                                    this.refresh(app_handle);
+                                    // 托盘菜单回调运行在主线程，toggle 可能触发 WebviewWindowBuilder::build()，
+                                    // 在 Windows WebView2 下必须切出主线程执行以避免事件循环死锁。
+                                    let tray_mgr = Arc::clone(&this);
+                                    let app_clone = app_handle.clone();
+                                    tauri::async_runtime::spawn_blocking(move || {
+                                        tray_mgr.plugin_windows.toggle(
+                                            &app_clone,
+                                            &plugin_id,
+                                            &win_id,
+                                        );
+                                        tray_mgr.refresh(&app_clone);
+                                    });
                                 }
                                 TrayAction::SendCommand { plugin_id, command } => {
                                     this.plugin_windows.send_command_to_plugin(
@@ -130,10 +140,9 @@ impl TrayManager {
         let Ok(menu) = self.build_menu(app) else {
             return;
         };
-        if let Ok(guard) = self.inner.lock() {
-            if let Some(tray) = &guard.tray {
-                let _ = tray.set_menu(Some(menu));
-            }
+        let tray = self.inner.lock().ok().and_then(|g| g.tray.clone());
+        if let Some(tray) = tray {
+            let _ = tray.set_menu(Some(menu));
         }
     }
 
