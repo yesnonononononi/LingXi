@@ -11,7 +11,7 @@ import java.util.List;
  */
 public interface AcpClient {
 
-    /** 单轮远端执行的最长等待时长；工具声明的超时在此基础上留出收尾余量。 */
+    /** 单轮远端执行的默认空闲超时时长（连续无任何流式更新且非审批等待时触发中断）。 */
     long STREAM_TIMEOUT_MILLIS = 600_000L;
 
     /** 外部工具调用的四态归一口径：应用层不再解析 ACP 状态字符串。 */

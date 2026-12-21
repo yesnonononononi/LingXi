@@ -23,10 +23,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -419,7 +422,6 @@ class StdioAcpClientTest {
             spawned.forEach(AcpSyncAgent::close);
         }
     }
-}
 
     @Test
     void promptForwardsPairedToolCallLifecycleAndDeduplicatesTerminalUpdates() {
@@ -592,3 +594,226 @@ class StdioAcpClientTest {
             spawned.forEach(AcpSyncAgent::close);
         }
     }
+
+    @Test
+    void promptDoesNotTimeOutWhileStreamingBeyondIdleWindow() {
+        AtomicInteger spawnCount = new AtomicInteger();
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+        StdioAcpClient client = new StdioAcpClient(null, peer -> {
+            spawnCount.incrementAndGet();
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> new AcpSchema.NewSessionResponse("remote-sess-idle-ok", null, null))
+                    .promptHandler((req, ctx) -> {
+                        for (int i = 1; i <= 6; i++) {
+                            try {
+                                Thread.sleep(200L);
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                                throw new RuntimeException(e);
+                            }
+                            ctx.sendMessage("chunk-" + i + ";");
+                        }
+                        return AcpSchema.PromptResponse.endTurn();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        }, Duration.ofMillis(800));
+
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("idle-stream-peer")
+                    .name("Idle Stream Peer")
+                    .command("dummy")
+                    .permissionPolicy(AcpPeer.PermissionPolicy.AUTO_APPROVE)
+                    .build();
+            long startNanos = System.nanoTime();
+            AcpClient.PromptOutcome outcome = client.prompt(
+                    new AcpClient.PromptCommand(7401L, 8401L, 9401L, peer, "/repo", "long stream"));
+            long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
+            assertTrue(outcome.isSuccess());
+            assertEquals("chunk-1;chunk-2;chunk-3;chunk-4;chunk-5;chunk-6;", outcome.output());
+            assertTrue(elapsedMs >= 800L, () -> "应覆盖超出空闲窗口的流式时长，实际耗时: " + elapsedMs + "ms");
+            assertEquals(1, spawnCount.get(), "持续流式输出期间看门狗不应触发或重建子进程");
+        } finally {
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+
+    @Test
+    void promptTimesOutWhenDownstreamStaysSilentWithoutRetrying() {
+        AtomicInteger spawnCount = new AtomicInteger();
+        AtomicInteger promptCount = new AtomicInteger();
+        CountDownLatch hangLatch = new CountDownLatch(1);
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+        StdioAcpClient client = new StdioAcpClient(null, peer -> {
+            spawnCount.incrementAndGet();
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> new AcpSchema.NewSessionResponse("remote-sess-idle-timeout", null, null))
+                    .promptHandler((req, ctx) -> {
+                        if (promptCount.incrementAndGet() == 1) {
+                            ctx.sendMessage("ok");
+                            return AcpSchema.PromptResponse.endTurn();
+                        }
+                        try {
+                            hangLatch.await(15, TimeUnit.SECONDS);
+                        } catch (InterruptedException ignored) {
+                            Thread.currentThread().interrupt();
+                        }
+                        return AcpSchema.PromptResponse.endTurn();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        }, Duration.ofMillis(500));
+
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("idle-timeout-peer")
+                    .name("Idle Timeout Peer")
+                    .command("dummy")
+                    .permissionPolicy(AcpPeer.PermissionPolicy.AUTO_APPROVE)
+                    .build();
+            AcpClient.PromptOutcome first = client.prompt(
+                    new AcpClient.PromptCommand(7501L, 8501L, 9501L, peer, "/repo", "warmup"));
+            assertTrue(first.isSuccess());
+
+            long startNanos = System.nanoTime();
+            RuntimeException ex = assertThrows(RuntimeException.class, () -> client.prompt(
+                    new AcpClient.PromptCommand(7501L, 8502L, 9502L, peer, "/repo", "hang")));
+            long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
+            assertTrue(ex.getMessage() != null && ex.getMessage().contains("空闲超时"),
+                    () -> "期望空闲超时错误信息，实际为: " + ex.getMessage());
+            assertTrue(elapsedMs < 5_000L, () -> "期望空闲超时及时返回，实际耗时: " + elapsedMs + "ms");
+            assertEquals(1, spawnCount.get(), "空闲超时不得重建复用子进程重试");
+        } finally {
+            hangLatch.countDown();
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+
+    @Test
+    void promptDoesNotIdleTimeoutWhileWaitingForUserApproval() throws Exception {
+        ToolCallRepository repo = mock(ToolCallRepository.class);
+        when(repo.findById(any())).thenReturn(Optional.empty());
+        ToolCallConverter converter = new ToolCallConverter(MAPPER);
+        TurnViewBroadcaster broadcaster = mock(TurnViewBroadcaster.class);
+        AgentEventPublisher publisher = mock(AgentEventPublisher.class);
+        ExternalPermissionBroker broker = new ExternalPermissionBroker(repo, converter, broadcaster, publisher, MAPPER);
+
+        AtomicReference<String> pendingInteractionId = new AtomicReference<>();
+        CountDownLatch cardCreated = new CountDownLatch(1);
+        doAnswer(inv -> {
+            ToolCall tc = inv.getArgument(0);
+            pendingInteractionId.set(tc.getId());
+            when(repo.findById(tc.getId())).thenReturn(Optional.of(tc));
+            cardCreated.countDown();
+            return null;
+        }).when(repo).save(any(ToolCall.class));
+
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+        StdioAcpClient client = new StdioAcpClient(broker, peer -> {
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> new AcpSchema.NewSessionResponse("remote-sess-idle-approval", null, null))
+                    .promptHandler((req, ctx) -> {
+                        boolean allowed = ctx.askPermission("Run check", AcpSchema.ToolKind.EXECUTE);
+                        if (allowed) {
+                            ctx.sendMessage("approved-done");
+                        }
+                        return AcpSchema.PromptResponse.endTurn();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        }, Duration.ofMillis(600));
+
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("idle-approval-peer")
+                    .name("Idle Approval Peer")
+                    .command("dummy")
+                    .permissionPolicy(AcpPeer.PermissionPolicy.ASK_USER)
+                    .build();
+            Future<AcpClient.PromptOutcome> future = pool.submit(() -> client.prompt(
+                    new AcpClient.PromptCommand(7601L, 8601L, 9601L, peer, "/repo", "need approval")));
+            assertTrue(cardCreated.await(5, TimeUnit.SECONDS), "应创建审批卡片");
+            Thread.sleep(1_200L);
+            assertTrue(broker.tryDecide(7601L, pendingInteractionId.get(), "cmd-approve", ToolCallAction.APPROVE).isPresent());
+
+            AcpClient.PromptOutcome outcome = future.get(5, TimeUnit.SECONDS);
+            assertTrue(outcome.isSuccess());
+            assertEquals("approved-done", outcome.output());
+        } finally {
+            broker.shutdown();
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+
+    @Test
+    void promptRespawnsSubprocessOnSameKeyAfterIdleTimeout() {
+        AtomicInteger spawnCount = new AtomicInteger();
+        CountDownLatch hangLatch = new CountDownLatch(1);
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+        StdioAcpClient client = new StdioAcpClient(null, peer -> {
+            int generation = spawnCount.incrementAndGet();
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> new AcpSchema.NewSessionResponse("remote-sess-gen-" + generation, null, null))
+                    .promptHandler((req, ctx) -> {
+                        if (generation == 1) {
+                            try {
+                                hangLatch.await(15, TimeUnit.SECONDS);
+                            } catch (InterruptedException ignored) {
+                                Thread.currentThread().interrupt();
+                            }
+                            return AcpSchema.PromptResponse.endTurn();
+                        }
+                        ctx.sendMessage("recovered:" + req.text());
+                        return AcpSchema.PromptResponse.endTurn();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        }, Duration.ofMillis(500));
+
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("idle-respawn-peer")
+                    .name("Idle Respawn Peer")
+                    .command("dummy")
+                    .permissionPolicy(AcpPeer.PermissionPolicy.AUTO_APPROVE)
+                    .build();
+
+            RuntimeException ex = assertThrows(RuntimeException.class, () -> client.prompt(
+                    new AcpClient.PromptCommand(7701L, 8701L, 9701L, peer, "/repo", "hang once")));
+            assertTrue(ex.getMessage() != null && ex.getMessage().contains("空闲超时"),
+                    () -> "期望空闲超时错误信息，实际为: " + ex.getMessage());
+            assertEquals(1, spawnCount.get(), "首轮空闲超时不得立即重试拉起新子进程");
+
+            AcpClient.PromptOutcome recovered = client.prompt(
+                    new AcpClient.PromptCommand(7701L, 8702L, 9702L, peer, "/repo", "retry after timeout"));
+            assertTrue(recovered.isSuccess());
+            assertEquals("recovered:retry after timeout", recovered.output());
+            assertEquals("remote-sess-gen-2", recovered.remoteSessionId());
+            assertEquals(2, spawnCount.get(), "空闲超时后同 key 再次委派应重建子进程");
+        } finally {
+            hangLatch.countDown();
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+}
