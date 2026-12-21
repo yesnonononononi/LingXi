@@ -6,6 +6,7 @@ import {useI18n} from '../../../i18n';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {openDirectoryPicker, relaunchApp, revealFileInFolder} from '../../../utils/platform';
 import {useExecutionCleanup} from './useExecutionCleanup';
+import {useStorageUsage} from './useStorageUsage';
 import {ProfileAPI, type ProfileImportReport} from '../../../services/profile';
 import {resolveUserFacingMessage} from '../../../services/interceptor';
 import {isOk} from '../../../utils/api';
@@ -30,6 +31,7 @@ const emit = defineEmits<{
 const { confirm } = useConfirm();
 const userConfig = useUserConfigStore();
 const cleanup = useExecutionCleanup();
+const usage = useStorageUsage();
 
 const isDark = computed(() => props.isDark === true);
 
@@ -37,7 +39,13 @@ const isDark = computed(() => props.isDark === true);
 const activeSection = ref<DataSection>(props.section ?? 'storage');
 watch(() => props.section, (next) => {
   if (next) activeSection.value = next;
+});watch(() => props.section, (next) => {
+  if (next) activeSection.value = next;
 });
+// 打开「数据清理」分栏才扫盘：一次遍历几百毫秒，其他分栏的用户不该等它。
+watch(activeSection, (next) => {
+  if (next === 'cleanup' && usage.report.value === null) void usage.load();
+}, {immediate: true});
 const sections = computed<{ key: DataSection; label: string }[]>(() => [
   { key: 'storage', label: t('settings.data.tabStorage') },
   { key: 'cleanup', label: t('settings.data.tabCleanup') },
@@ -413,6 +421,51 @@ const handleClearSessions = async () => {
               {{ cleanup.busy.value && cleanup.count.value !== null ? cleanup.copy.value.cleaning : cleanup.copy.value.action }}
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- 占用构成：柱状宽度就是占合计的比例，只报文件系统口径（库内拆不出分类占用） -->
+      <div class="mt-6 border-t border-lx-border-faint pt-4" data-testid="storage-usage">
+        <div class="flex items-start justify-between gap-4">
+          <div class="min-w-0">
+            <p :class="rowTitle">{{ usage.copy.value.title }}</p>
+            <p :class="rowDesc">{{ usage.copy.value.description }}</p>
+          </div>
+          <button
+            type="button"
+            data-testid="storage-usage-refresh"
+            :disabled="usage.busy.value || busyField !== '' || userConfig.dataDirRestartRequired"
+            @click="usage.load"
+            :class="secondaryBtn"
+          >
+            {{ usage.copy.value.refresh }}
+          </button>
+        </div>
+
+        <div v-if="usage.report.value" class="mt-3 space-y-2" data-testid="storage-usage-chart">
+          <div
+            v-for="row in usage.rows.value"
+            :key="row.key"
+            :data-testid="`storage-usage-row-${row.key}`"
+          >
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="text-lx-fs-sm text-lx-secondary">{{ row.label }}</span>
+              <span class="text-lx-fs-sm tabular-nums text-lx-muted">{{ row.size }} · {{ row.percent }}</span>
+            </div>
+            <div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-lx-canvas-subtle">
+              <div class="h-full rounded-full bg-lx-accent" :style="{width: `${row.width}%`}" />
+            </div>
+          </div>
+          <p class="text-lx-fs-sm text-lx-muted" aria-live="polite">
+            {{ usage.copy.value.total(usage.totalText.value) }}
+          </p>
+          <p v-if="usage.report.value.partial" class="text-lx-fs-sm text-lx-warning" aria-live="polite">
+            {{ usage.copy.value.partial }}
+          </p>
+        </div>
+        <div v-else-if="usage.busy.value" role="status" aria-busy="true" class="mt-3">
+          <div class="lx-skeleton h-4 w-full" aria-hidden="true" />
+          <span class="sr-only">{{ usage.copy.value.loading }}</span>
         </div>
       </div>
 
