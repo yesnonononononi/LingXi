@@ -119,7 +119,7 @@ jobs:
 
       - name: 验证桌面打包与签名/命令契约
         working-directory: frontend
-        run: node --test tests/backendRuntimeMaven.test.cjs tests/frameworkDependencies.test.cjs tests/electronPackaging.test.cjs tests/backendSandbox.test.cjs tests/updateSignatureContract.test.cjs tests/tauriCommandContract.test.cjs tests/pluginReleasePipeline.test.cjs
+        run: node --test tests/backendRuntimeMaven.test.cjs tests/frameworkDependencies.test.cjs tests/tauriPackaging.test.cjs tests/backendSandbox.test.cjs tests/updateSignatureContract.test.cjs tests/tauriCommandContract.test.cjs tests/pluginReleasePipeline.test.cjs
 
       - name: 构建锁定框架与后端运行产物（fat jar + jlink 精简 JRE）
         working-directory: frontend

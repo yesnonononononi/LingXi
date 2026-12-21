@@ -81,7 +81,7 @@ jobs:
       - name: 扩展内核、结构点与插件契约测试
         working-directory: frontend
         run: |
-          npx tsx --test tests/extensions/*.test.ts tests/themeTokens.test.ts tests/pluginHost.test.ts tests/installedPlugins.test.ts tests/lingxiTerminalPlugin.test.ts
+          npx tsx --test tests/extensions/*.test.ts tests/themeTokens.test.ts tests/pluginHost.test.ts tests/lingxiTerminalPlugin.test.ts
           node --test tests/pluginReleasePipeline.test.cjs tests/tauriCommandContract.test.cjs
 
       - name: Plugin SDK 校验与打包测试

@@ -50,7 +50,7 @@ jobs:
           node scripts/check-host-residue.mjs
 
       - name: 桌面打包、命令与签名契约单测
-        run: node --test tests/electronPackaging.test.cjs tests/tauriCommandContract.test.cjs tests/updateSignatureContract.test.cjs tests/hostResidueGate.test.cjs
+        run: node --test tests/tauriPackaging.test.cjs tests/tauriCommandContract.test.cjs tests/updateSignatureContract.test.cjs tests/hostResidueGate.test.cjs
 
       - name: Build
         run: npm run build
