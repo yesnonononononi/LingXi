@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from 'vue';
 import {t} from '../../../i18n';
+import LxInput from '../../../components/common/LxInput.vue';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {useToast} from '../../../composables/useToast';
 import {isElectron} from '../../../utils/platform';
@@ -357,12 +358,12 @@ onMounted(async () => {
           </div>
 
           <div class="flex items-center gap-2">
-            <input
+            <LxInput
               v-model="newDomainInput"
-              type="text"
               :disabled="settingsDisabled"
               :placeholder="t('settings.browser.blockedDomainPlaceholder')"
-              class="min-w-0 flex-1 rounded-xl border border-lx-border-subtle bg-lx-surface-sunken px-3 py-1.5 text-xs text-lx-primary outline-none transition placeholder:text-lx-faint focus:border-lx-border-strong"
+              :label="t('settings.browser.blockedDomainsTitle')"
+              class="min-w-0 flex-1 h-[30px]"
               @keydown.enter.prevent="addBlockedDomain"
             />
             <button
@@ -475,12 +476,12 @@ onMounted(async () => {
           </div>
 
           <div v-if="settings.searchEngine === 'custom'" class="flex items-center gap-2">
-            <input
+            <LxInput
               v-model="customSearchDraft"
-              type="text"
               :disabled="settingsDisabled"
               :placeholder="t('settings.browser.customSearchUrlPlaceholder')"
-              class="min-w-0 flex-1 rounded-xl border border-lx-border-subtle bg-lx-surface-sunken px-3 py-1.5 text-xs text-lx-primary outline-none transition placeholder:text-lx-faint focus:border-lx-border-strong"
+              :label="t('settings.browser.searchEngineTitle')"
+              class="min-w-0 flex-1 h-[30px]"
               @blur="commitCustomSearchUrl"
               @keydown.enter.prevent="commitCustomSearchUrl"
             />
@@ -595,12 +596,12 @@ onMounted(async () => {
             </p>
           </div>
           <div class="flex items-center gap-2">
-            <input
+            <LxInput
               v-model="proxyUrlDraft"
-              type="text"
               :disabled="settingsDisabled"
               :placeholder="t('settings.browser.proxyUrlPlaceholder')"
-              class="min-w-0 flex-1 rounded-xl border border-lx-border-subtle bg-lx-surface-sunken px-3 py-1.5 font-mono text-xs text-lx-primary outline-none transition placeholder:font-sans placeholder:text-lx-faint focus:border-lx-border-strong"
+              :label="t('settings.browser.proxyUrlTitle')"
+              class="min-w-0 flex-1 h-[30px] font-mono placeholder:font-sans"
               @blur="commitProxyUrl"
               @keydown.enter.prevent="commitProxyUrl"
             />

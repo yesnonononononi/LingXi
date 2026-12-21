@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue';
 import {useConfirm} from '../../../composables/useConfirm';
+import LxInput from '../../../components/common/LxInput.vue';
 import {useI18n} from '../../../i18n';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {openDirectoryPicker, relaunchApp, revealFileInFolder} from '../../../utils/platform';
@@ -441,14 +442,15 @@ const handleClearSessions = async () => {
             <p :class="rowDesc">{{ t('settings.data.profilePasswordDesc') }}</p>
           </div>
           <div class="flex h-7 w-[268px] shrink-0 items-center gap-1 rounded-full border border-lx-border-strong pl-3 pr-1.5">
-            <input
+            <LxInput
               id="profile-password"
               v-model="profilePassword"
               :type="profilePasswordVisible ? 'text' : 'password'"
               autocomplete="new-password"
               :placeholder="t('settings.data.profilePasswordPlaceholder')"
               data-testid="profile-password"
-              class="min-w-0 flex-1 bg-transparent font-mono text-lx-fs-md text-lx-secondary outline-none placeholder:font-sans placeholder:text-lx-field-placeholder"
+              variant="plain"
+              class="min-w-0 flex-1 font-mono text-lx-fs-md text-lx-secondary placeholder:font-sans"
             />
             <button
               type="button"
