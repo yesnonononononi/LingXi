@@ -109,7 +109,7 @@ public class LocalSpeechModelManager {
         }
     }
 
-    /** 应用启动时清理无主 {@code .part} / {@code .tmp} 临时产物。 */
+    /** 应用启动时清理无主 {@code .part} / {@code .tmp} 临时产物，并按清单的 prune 剔除已装目录里的无用大文件。 */
     @PostConstruct
     public void cleanupOrphans() {
         if (!Files.isDirectory(rootDir)) {
@@ -124,6 +124,24 @@ public class LocalSpeechModelManager {
             }
         } catch (IOException failure) {
             log.warn("清理本地语音模型残留临时文件失败: dir={}, reason={}", rootDir, failure.getMessage());
+        }
+        pruneInstalledModels();
+    }
+
+    /** prune 是期望状态：早先装好的目录也按当前清单剔掉声明用不到的文件。 */
+    private void pruneInstalledModels() {
+        for (SpeechModelManifest.ModelSpec model : catalog.models()) {
+            SpeechModelManifest.ArtifactSpec artifact = model.artifacts();
+            if (artifact == null || artifact.prune().isEmpty()) {
+                continue;
+            }
+            Path dir = modelDir(model.id());
+            if (!hasRequiredFiles(dir, artifact)) {
+                continue;
+            }
+            for (String relative : artifact.prune()) {
+                deleteQuietly(dir.resolve(relative).normalize());
+            }
         }
     }
 

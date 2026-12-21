@@ -54,14 +54,34 @@ class SpeechArtifactExtractorTest {
     @Test
     void requiredFilesGateTheArtifactSpec() {
         SpeechModelManifest.ArtifactSpec complete = new SpeechModelManifest.ArtifactSpec(
-                "https://example.test/a.tar.bz2", null, "abc", List.of("tokens.txt"));
+                "https://example.test/a.tar.bz2", null, "abc", List.of("tokens.txt"), List.of());
         // 缺 sha256 要给明确原因，绝不静默跳过校验。
         SpeechModelManifest.ArtifactSpec noDigest = new SpeechModelManifest.ArtifactSpec(
-                "https://example.test/a.tar.bz2", null, null, List.of("tokens.txt"));
+                "https://example.test/a.tar.bz2", null, null, List.of("tokens.txt"), List.of());
 
         assertTrue(complete.isDownloadable());
         assertFalse(noDigest.isDownloadable());
         assertEquals("清单缺少校验摘要(sha256)", noDigest.unavailableReason());
+    }
+
+    @Test
+    void pruneDropsListedFilesButKeepsRequiredOnes() throws IOException {
+        SpeechModelManifest.ArtifactSpec artifact = new SpeechModelManifest.ArtifactSpec(
+                "https://example.test/a.tar.bz2", null, "abc", List.of("tokens.txt"), List.of("rule.far"));
+        Path dir = Files.createDirectory(tempDir.resolve("prune-target"));
+        Files.writeString(dir.resolve("tokens.txt"), "tokens");
+        Files.writeString(dir.resolve("rule.far"), "huge rules");
+
+        SpeechArtifactDownloader.pruneUnused(dir, artifact);
+
+        assertTrue(Files.isRegularFile(dir.resolve("tokens.txt")));
+        assertFalse(Files.exists(dir.resolve("rule.far")));
+    }
+
+    @Test
+    void pruneOverlappingRequiredFilesIsRejectedAtLoadTime() {
+        assertThrows(IllegalArgumentException.class, () -> new SpeechModelManifest.ArtifactSpec(
+                "https://example.test/a.tar.bz2", null, "abc", List.of("tokens.txt"), List.of("tokens.txt")));
     }
 
     /** 归档条目：普通文件带内容，符号链接带目标。 */

@@ -66,15 +66,27 @@ public final class SpeechModelManifest {
         }
     }
 
-    /** 下载制品契约：主地址、国内镜像、SHA-256 摘要与解压后必备文件清单。 */
+    /**
+     * 下载制品契约：主地址、国内镜像、SHA-256 摘要、解压后必备文件与装完要删的文件。
+     *
+     * <p>{@code prune} 只列引擎用不到的体积大户（如没接线的 ITN 规则包），
+     * 与 {@code requiredFiles} 重叡即加载清单就报错。
+     */
     public record ArtifactSpec(
             String primaryUrl,
             String mirrorUrl,
             String sha256,
-            List<String> requiredFiles
+            List<String> requiredFiles,
+            List<String> prune
     ) {
         public ArtifactSpec {
             requiredFiles = requiredFiles == null ? List.of() : List.copyOf(requiredFiles);
+            prune = prune == null ? List.of() : List.copyOf(prune);
+            for (String name : prune) {
+                if (requiredFiles.contains(name)) {
+                    throw new IllegalArgumentException("清单的 prune 与必备文件重叠: " + name);
+                }
+            }
         }
 
         /**

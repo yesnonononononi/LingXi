@@ -159,7 +159,7 @@ class SherpaOnnxSpeechEngineTest {
     private static SpeechModelManifest.ModelSpec model(String id, String engineType, SpeechCapability capability,
                                                        List<String> requiredFiles) {
         return new SpeechModelManifest.ModelSpec(id, id, null, engineType, capability, 1L, List.of(), Map.of(),
-                new SpeechModelManifest.ArtifactSpec("https://example.test/" + id, null, "sha", requiredFiles));
+                new SpeechModelManifest.ArtifactSpec("https://example.test/" + id, null, "sha", requiredFiles, List.of()));
     }
 
     private static void deleteRecursively(Path root) throws IOException {

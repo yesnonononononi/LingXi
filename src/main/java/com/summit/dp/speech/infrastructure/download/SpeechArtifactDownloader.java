@@ -87,6 +87,7 @@ public class SpeechArtifactDownloader {
         throwIfCancelled(cancelled);
 
         verifyRequiredFiles(tmpDir, artifact);
+        pruneUnused(tmpDir, artifact);
         moveAtomically(tmpDir, finalDir);
         Files.deleteIfExists(partFile);
     }
@@ -219,6 +220,18 @@ public class SpeechArtifactDownloader {
             if (!target.startsWith(tmpDir.toAbsolutePath().normalize()) || !Files.isRegularFile(target)) {
                 throw new IOException("解压后缺少必备文件: " + relative);
             }
+        }
+    }
+
+    /** 删除清单里声明用不到的大体积文件；文件不存在则直接跳过。 */
+    static void pruneUnused(Path tmpDir, SpeechModelManifest.ArtifactSpec artifact) throws IOException {
+        Path root = tmpDir.toAbsolutePath().normalize();
+        for (String relative : artifact.prune()) {
+            Path target = tmpDir.resolve(relative).normalize();
+            if (!target.startsWith(root)) {
+                throw new IOException("要删除的文件越出解压目录: " + relative);
+            }
+            Files.deleteIfExists(target);
         }
     }
 

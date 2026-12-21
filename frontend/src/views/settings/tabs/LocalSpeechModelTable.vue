@@ -97,7 +97,8 @@ const ghostBtnClass =
             </span>
           </td>
           <td class="px-2.5 py-2.5 whitespace-nowrap text-lx-fs-sm text-lx-muted tabular-nums">
-            {{ row.sizeText }}
+            <span class="block">{{ row.sizeText }}</span>
+            <span v-if="row.diskText" class="block text-lx-fs-sm text-lx-muted">{{ row.diskText }}</span>
           </td>
           <td class="px-3 py-2.5 text-right whitespace-nowrap">
             <div class="inline-flex items-center justify-end gap-1.5">

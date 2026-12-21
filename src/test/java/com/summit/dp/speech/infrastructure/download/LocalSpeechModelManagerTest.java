@@ -41,11 +41,11 @@ class LocalSpeechModelManagerTest {
         when(catalog.findModel(MODEL_ID)).thenReturn(Optional.of(new SpeechModelManifest.ModelSpec(
                 MODEL_ID, MODEL_ID, null, "sherpa-onnx-whisper", SpeechCapability.ASR, 10L, List.of(), Map.of(),
                 new SpeechModelManifest.ArtifactSpec("https://example.test/model.tar.bz2", null, "sha",
-                        List.of("tiny-tokens.txt")))));
+                        List.of("tiny-tokens.txt"), List.of()))));
         when(catalog.runtimeForCurrentPlatform()).thenReturn(Optional.of(new SpeechModelManifest.PlatformRuntimeSpec(
                 20L, "bin/sherpa-onnx-offline.exe", "bin/sherpa-onnx-offline-tts.exe",
                 new SpeechModelManifest.ArtifactSpec("https://example.test/runtime.tar.bz2", null, "sha",
-                        List.of("bin/sherpa-onnx-offline.exe")))));
+                        List.of("bin/sherpa-onnx-offline.exe"), List.of()))));
         manager = new LocalSpeechModelManager(catalog, downloader, dataDir.toString());
     }
 
@@ -73,6 +73,23 @@ class LocalSpeechModelManagerTest {
                 ArgumentCaptor.forClass(SpeechArtifactDownloader.DownloadSpec.class);
         verify(downloader, timeout(3000)).downloadAndInstall(spec.capture(), any(), any());
         assertEquals(LocalSpeechModelManager.RUNTIME_DIR_NAME, spec.getValue().targetId());
+    }
+
+    @Test
+    void startupPruneDropsUnusedFilesFromAnExistingInstall() throws Exception {
+        SpeechModelManifest.ModelSpec aishell3 = new SpeechModelManifest.ModelSpec(
+                "aishell3", "aishell3", null, "sherpa-onnx-vits", SpeechCapability.TTS, 1L, List.of(), Map.of(),
+                new SpeechModelManifest.ArtifactSpec("https://example.test/a.tar.bz2", null, "sha",
+                        List.of("tokens.txt"), List.of("rule.far")));
+        when(catalog.models()).thenReturn(List.of(aishell3));
+        Path dir = Files.createDirectories(manager.modelDir("aishell3"));
+        Files.writeString(dir.resolve("tokens.txt"), "tokens");
+        Files.writeString(dir.resolve("rule.far"), "huge rules");
+
+        manager.cleanupOrphans();
+
+        assertTrue(Files.isRegularFile(dir.resolve("tokens.txt")));
+        assertFalse(Files.exists(dir.resolve("rule.far")));
     }
 
     @Test

@@ -198,6 +198,9 @@
           "model.onnx",
           "tokens.txt",
           "lexicon.txt"
+        ],
+        "prune": [
+          "model.int8.onnx"
         ]
       }
     },
@@ -228,6 +231,9 @@
           "model.onnx",
           "tokens.txt",
           "lexicon.txt"
+        ],
+        "prune": [
+          "rule.far"
         ]
       }
     }

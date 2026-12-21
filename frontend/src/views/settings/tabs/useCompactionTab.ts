@@ -36,6 +36,7 @@ export interface LocalSpeechModelRow {
   recommended: boolean;
   active: boolean;
   sizeText: string;
+  diskText: string;
   busy: boolean;
 }
 
@@ -319,9 +320,8 @@ export function useCompactionTab() {
       .filter(model => model.capability === capability)
       .map(model => {
         const quality = isAsr ? String(model.qualityByLang[langKey] ?? '') : '';
-        const sizeBytes = model.status === 'INSTALLED' && model.diskBytes > 0
-          ? model.diskBytes
-          : (model.sizeBytes ?? 0);
+        const sizeBytes = model.sizeBytes ?? 0;
+        const diskBytes = model.status === 'INSTALLED' ? Math.max(0, model.diskBytes ?? 0) : 0;
         return {
           model,
           qualityKey: quality,
@@ -330,6 +330,9 @@ export function useCompactionTab() {
           recommended: model.recommendedFor.includes(langKey),
           active: activeId === model.id,
           sizeText: sizeBytes > 0 ? formatBytes(sizeBytes) : '—',
+          diskText: diskBytes > 0
+            ? `${t('settings.compaction.localModelOnDisk')} ${formatBytes(diskBytes)}`
+            : '',
           busy: localModelsBusyIds.value.has(model.id),
         };
       });
