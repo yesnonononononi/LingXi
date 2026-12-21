@@ -18,11 +18,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.Set;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -32,11 +29,15 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Stream;
 
 /**
- * 本地语音模型与运行时下载状态机和落盘管理器。
+ * 本地语音模型与推理运行时的下载状态机和落盘管理器。
  *
  * <p>状态完全由「磁盘实物 + 内存下载任务」推导，不落库、不维护第二份真源。
  * 取消时先置任务态再中断，并在持锁的 {@code finally} 内删除 {@code .part}/{@code .tmp}，
  * 避免旧任务的清理误删新任务的产物。</p>
+ *
+ * <p>推理运行时与模型是两条独立生命周期：装哪个模型都不顺带装运行时，
+ * 运行时由 {@link #startRuntimeDownload()} / {@link #uninstallRuntime()} 单独装卸，
+ * 装好之后所有本地模型共用同一份。</p>
  */
 @Component
 @Slf4j
@@ -51,7 +52,7 @@ public class LocalSpeechModelManager {
 
     /** 模型级进行中/最近失败的任务状态（键 = modelId）。 */
     private final ConcurrentHashMap<String, ModelDownloadTask> modelTasks = new ConcurrentHashMap<>();
-    /** 共享的运行时下载任务：并发下载多个模型时复用同一次运行时安装，避免互相踩写。 */
+    /** 独立的运行时下载任务。 */
     private final AtomicReference<RuntimeDownloadTask> runtimeTask = new AtomicReference<>();
     /** 目标级文件锁：保护 .part / .tmp / 最终目录的写删串行化。 */
     private final ConcurrentHashMap<String, ReentrantLock> fileLocks = new ConcurrentHashMap<>();
@@ -74,15 +75,13 @@ public class LocalSpeechModelManager {
             long downloadedBytes,
             long totalBytes,
             long diskBytes,
-            String error,
-            String stage
+            String error
     ) {
     }
 
     private static final class ModelDownloadTask {
         final String modelId;
         final AtomicBoolean cancelRequested = new AtomicBoolean(false);
-        volatile String stage = "MODEL";
         volatile int percent;
         volatile long downloadedBytes;
         volatile long totalBytes;
@@ -97,9 +96,7 @@ public class LocalSpeechModelManager {
     }
 
     private static final class RuntimeDownloadTask {
-        final Set<String> waiters = ConcurrentHashMap.newKeySet();
         final AtomicBoolean cancelRequested = new AtomicBoolean(false);
-        final CompletableFuture<Void> completion = new CompletableFuture<>();
         volatile int percent;
         volatile long downloadedBytes;
         volatile long totalBytes;
@@ -141,15 +138,7 @@ public class LocalSpeechModelManager {
             }
         });
         modelTasks.clear();
-        RuntimeDownloadTask rt = runtimeTask.getAndSet(null);
-        if (rt != null) {
-            rt.cancelRequested.set(true);
-            Future<?> future = rt.future;
-            if (future != null) {
-                future.cancel(true);
-            }
-            rt.completion.cancel(true);
-        }
+        cancelRuntimeTask();
         executor.shutdownNow();
     }
 
@@ -186,46 +175,46 @@ public class LocalSpeechModelManager {
     public TargetState modelState(SpeechModelManifest.ModelSpec model) {
         if (hasRequiredFiles(modelDir(model.id()), model.artifacts())) {
             long diskBytes = directorySize(modelDir(model.id()));
-            return new TargetState(InstallStatus.INSTALLED, 100, diskBytes, diskBytes, diskBytes, null, null);
+            return new TargetState(InstallStatus.INSTALLED, 100, diskBytes, diskBytes, diskBytes, null);
         }
         ModelDownloadTask task = modelTasks.get(model.id());
         if (task != null) {
             if (task.failed) {
                 return new TargetState(InstallStatus.FAILED, task.percent, task.downloadedBytes,
-                        task.totalBytes, 0L, task.error, null);
+                        task.totalBytes, 0L, task.error);
             }
             return new TargetState(InstallStatus.DOWNLOADING, task.percent, task.downloadedBytes,
-                    task.totalBytes, 0L, null, task.stage);
+                    task.totalBytes, 0L, null);
         }
         long expected = model.sizeBytes() == null ? 0L : model.sizeBytes();
-        return new TargetState(InstallStatus.NOT_INSTALLED, 0, 0L, expected, 0L, null, null);
+        return new TargetState(InstallStatus.NOT_INSTALLED, 0, 0L, expected, 0L, null);
     }
 
     /** 读取当前平台运行时状态快照。 */
     public TargetState runtimeState() {
         if (isRuntimeInstalled()) {
             long diskBytes = directorySize(runtimeDir());
-            return new TargetState(InstallStatus.INSTALLED, 100, diskBytes, diskBytes, diskBytes, null, null);
+            return new TargetState(InstallStatus.INSTALLED, 100, diskBytes, diskBytes, diskBytes, null);
         }
-        RuntimeDownloadTask rt = runtimeTask.get();
-        if (rt != null) {
-            if (rt.failed) {
-                return new TargetState(InstallStatus.FAILED, rt.percent, rt.downloadedBytes,
-                        rt.totalBytes, 0L, rt.error, "RUNTIME");
+        RuntimeDownloadTask task = runtimeTask.get();
+        if (task != null) {
+            if (task.failed) {
+                return new TargetState(InstallStatus.FAILED, task.percent, task.downloadedBytes,
+                        task.totalBytes, 0L, task.error);
             }
-            return new TargetState(InstallStatus.DOWNLOADING, rt.percent, rt.downloadedBytes,
-                    rt.totalBytes, 0L, null, "RUNTIME");
+            return new TargetState(InstallStatus.DOWNLOADING, task.percent, task.downloadedBytes,
+                    task.totalBytes, 0L, null);
         }
         long expected = catalog.runtimeForCurrentPlatform()
                 .map(SpeechModelManifest.PlatformRuntimeSpec::sizeBytes)
                 .orElse(0L);
-        return new TargetState(InstallStatus.NOT_INSTALLED, 0, 0L, expected, 0L, null, null);
+        return new TargetState(InstallStatus.NOT_INSTALLED, 0, 0L, expected, 0L, null);
     }
 
     /**
-     * 启动模型下载；若缺少运行时则先自动串联下载运行时。
+     * 启动模型下载；不牵动推理运行时 —— 运行时缺失时模型照样能下，识别前再单独装运行时。
      *
-     * <p>下载中重入为幂等无操作；模型与运行时均已安装时直接返回。</p>
+     * <p>下载中重入为幂等无操作；模型已安装时直接返回。</p>
      */
     public void startDownload(String modelId, Runnable onModelInstalled) {
         SpeechModelManifest.ModelSpec model = catalog.findModel(modelId)
@@ -234,27 +223,15 @@ public class LocalSpeechModelManager {
         if (modelUnavailable != null) {
             throw new ClientException("该模型暂不可下载: " + modelUnavailable);
         }
-        boolean needRuntime = !isRuntimeInstalled();
-        SpeechModelManifest.PlatformRuntimeSpec runtimeSpec = null;
-        if (needRuntime) {
-            runtimeSpec = catalog.runtimeForCurrentPlatform()
-                    .orElseThrow(() -> new ClientException("当前平台暂未提供本地推理运行时: " + catalog.currentPlatformId()));
-            String runtimeUnavailable = runtimeSpec.artifacts() == null
-                    ? "清单缺少运行时制品信息" : runtimeSpec.artifacts().unavailableReason();
-            if (runtimeUnavailable != null) {
-                throw new ClientException("本地推理运行时暂不可下载: " + runtimeUnavailable);
-            }
-        }
-        if (!needRuntime && hasRequiredFiles(modelDir(model.id()), model.artifacts())) {
+        if (hasRequiredFiles(modelDir(model.id()), model.artifacts())) {
             return;
         }
         ModelDownloadTask existing = modelTasks.get(modelId);
         if (existing != null && !existing.failed && !existing.cancelRequested.get()) {
             return;
         }
-        long expectedModelBytes = model.sizeBytes() == null ? 0L : model.sizeBytes();
-        long expectedRuntimeBytes = needRuntime && runtimeSpec.sizeBytes() != null ? runtimeSpec.sizeBytes() : 0L;
-        ModelDownloadTask task = new ModelDownloadTask(modelId, expectedModelBytes + expectedRuntimeBytes);
+        long expectedBytes = model.sizeBytes() == null ? 0L : model.sizeBytes();
+        ModelDownloadTask task = new ModelDownloadTask(modelId, expectedBytes);
         if (existing != null && existing.failed) {
             modelTasks.replace(modelId, existing, task);
         } else {
@@ -266,9 +243,7 @@ public class LocalSpeechModelManager {
                 modelTasks.put(modelId, task);
             }
         }
-
-        SpeechModelManifest.PlatformRuntimeSpec finalRuntimeSpec = runtimeSpec;
-        task.future = executor.submit(() -> runModelPipeline(task, model, finalRuntimeSpec, onModelInstalled));
+        task.future = executor.submit(() -> runModelPipeline(task, model, onModelInstalled));
     }
 
     /**
@@ -288,20 +263,60 @@ public class LocalSpeechModelManager {
         if (future != null) {
             future.cancel(true);
         }
-        RuntimeDownloadTask rt = runtimeTask.get();
-        if (rt != null) {
-            rt.waiters.remove(modelId);
-            if (rt.waiters.isEmpty() && runtimeTask.compareAndSet(rt, null)) {
-                rt.cancelRequested.set(true);
-                Future<?> rtFuture = rt.future;
-                if (rtFuture != null) {
-                    rtFuture.cancel(true);
-                }
-            }
+    }
+
+    /**
+     * 启动当前平台推理运行时的下载；已安装或下载中为幂等无操作。
+     */
+    public void startRuntimeDownload() {
+        if (isRuntimeInstalled()) {
+            return;
+        }
+        SpeechModelManifest.PlatformRuntimeSpec runtimeSpec = catalog.runtimeForCurrentPlatform()
+                .orElseThrow(() -> new ClientException("当前平台暂未提供本地推理运行时: " + catalog.currentPlatformId()));
+        String unavailable = runtimeSpec.artifacts() == null
+                ? "清单缺少运行时制品信息" : runtimeSpec.artifacts().unavailableReason();
+        if (unavailable != null) {
+            throw new ClientException("本地推理运行时暂不可下载: " + unavailable);
+        }
+        RuntimeDownloadTask existing = runtimeTask.get();
+        if (existing != null && !existing.failed && !existing.cancelRequested.get()) {
+            return;
+        }
+        long total = runtimeSpec.sizeBytes() == null ? 0L : runtimeSpec.sizeBytes();
+        RuntimeDownloadTask task = new RuntimeDownloadTask(total);
+        if (!runtimeTask.compareAndSet(existing, task)) {
+            return;
+        }
+        task.future = executor.submit(() -> runRuntimeDownload(task, runtimeSpec));
+    }
+
+    /** 取消进行中的运行时下载。 */
+    public void cancelRuntimeDownload() {
+        cancelRuntimeTask();
+    }
+
+    /** 卸载当前平台的推理运行时；模型文件不受影响。下载中拒绝卸载。 */
+    public void uninstallRuntime() {
+        RuntimeDownloadTask task = runtimeTask.get();
+        if (task != null && !task.failed && !task.cancelRequested.get()) {
+            throw new ClientException("推理运行时正在下载中，请先取消下载");
+        }
+        ReentrantLock lock = fileLock(RUNTIME_DIR_NAME);
+        lock.lock();
+        try {
+            runtimeTask.set(null);
+            SpeechArtifactDownloader.deleteRecursively(runtimeDir());
+            deleteQuietly(rootDir.resolve(RUNTIME_DIR_NAME + ".part"));
+            deleteQuietly(rootDir.resolve(RUNTIME_DIR_NAME + ".tmp"));
+        } catch (IOException failure) {
+            throw new ClientException("卸载推理运行时失败: " + failure.getMessage(), failure);
+        } finally {
+            lock.unlock();
         }
     }
 
-    /** 删除已安装模型目录及关联临时文件。调用方需先停掉引用该模型的推理进程。 */
+    /** 删除已安装模型目录及关联临时文件。 */
     public void deleteModel(String modelId) {
         ModelDownloadTask task = modelTasks.get(modelId);
         if (task != null && !task.failed && !task.cancelRequested.get()) {
@@ -323,22 +338,8 @@ public class LocalSpeechModelManager {
 
     private void runModelPipeline(ModelDownloadTask task,
                                   SpeechModelManifest.ModelSpec model,
-                                  SpeechModelManifest.PlatformRuntimeSpec runtimeSpec,
                                   Runnable onModelInstalled) {
         try {
-            long runtimeOffset = 0L;
-            if (runtimeSpec != null && !isRuntimeInstalled()) {
-                task.stage = "RUNTIME";
-                runtimeOffset = runtimeSpec.sizeBytes() == null ? 0L : runtimeSpec.sizeBytes();
-                awaitRuntime(task, runtimeSpec, runtimeOffset);
-            }
-            if (isCancelled(task)) {
-                return;
-            }
-            task.stage = "MODEL";
-            long modelTotal = model.sizeBytes() == null ? 0L : model.sizeBytes();
-            long combinedTotal = runtimeOffset + modelTotal;
-            long baseOffset = runtimeOffset;
             ReentrantLock lock = fileLock(model.id());
             lock.lock();
             try {
@@ -348,10 +349,8 @@ public class LocalSpeechModelManager {
                 if (!hasRequiredFiles(modelDir(model.id()), model.artifacts())) {
                     SpeechArtifactDownloader.DownloadSpec spec = new SpeechArtifactDownloader.DownloadSpec(
                             model.id(), model.artifacts(), model.sizeBytes(), rootDir);
-                    downloader.downloadAndInstall(spec, () -> isCancelled(task), (downloaded, total) -> {
-                        long effectiveTotal = total > 0 ? baseOffset + total : combinedTotal;
-                        updateTaskProgress(task, baseOffset + downloaded, effectiveTotal);
-                    });
+                    downloader.downloadAndInstall(spec, () -> isCancelled(task), (downloaded, total) ->
+                            updateTaskProgress(task, downloaded, total > 0 ? total : task.totalBytes));
                 }
             } finally {
                 if (isCancelled(task)) {
@@ -387,88 +386,38 @@ public class LocalSpeechModelManager {
         }
     }
 
-    private void awaitRuntime(ModelDownloadTask modelTask,
-                              SpeechModelManifest.PlatformRuntimeSpec runtimeSpec,
-                              long expectedRuntimeBytes) throws Exception {
-        RuntimeDownloadTask rt = acquireRuntimeTask(modelTask.modelId, runtimeSpec);
-        try {
-            while (!rt.completion.isDone()) {
-                if (isCancelled(modelTask)) {
-                    throw new CancellationException("已取消等待运行时下载");
-                }
-                updateTaskProgress(modelTask, rt.downloadedBytes,
-                        Math.max(modelTask.totalBytes, rt.totalBytes));
-                Thread.sleep(150);
-            }
-            rt.completion.get();
-            updateTaskProgress(modelTask, expectedRuntimeBytes, modelTask.totalBytes);
-        } catch (ExecutionException wrapped) {
-            Throwable cause = wrapped.getCause();
-            if (cause instanceof Exception exception) {
-                throw exception;
-            }
-            throw new IllegalStateException("下载推理运行时失败", cause);
-        } finally {
-            rt.waiters.remove(modelTask.modelId);
-        }
-    }
-
-    private RuntimeDownloadTask acquireRuntimeTask(String modelId,
-                                                   SpeechModelManifest.PlatformRuntimeSpec runtimeSpec) {
-        while (true) {
-            RuntimeDownloadTask current = runtimeTask.get();
-            if (current != null && !current.failed && !current.cancelRequested.get()) {
-                current.waiters.add(modelId);
-                if (!current.cancelRequested.get()) {
-                    return current;
-                }
-            }
-            long total = runtimeSpec.sizeBytes() == null ? 0L : runtimeSpec.sizeBytes();
-            RuntimeDownloadTask created = new RuntimeDownloadTask(total);
-            created.waiters.add(modelId);
-            if (runtimeTask.compareAndSet(current, created)) {
-                created.future = executor.submit(() -> runRuntimeDownload(created, runtimeSpec));
-                return created;
-            }
-        }
-    }
-
-    private void runRuntimeDownload(RuntimeDownloadTask rt, SpeechModelManifest.PlatformRuntimeSpec runtimeSpec) {
+    private void runRuntimeDownload(RuntimeDownloadTask task,
+                                    SpeechModelManifest.PlatformRuntimeSpec runtimeSpec) {
         ReentrantLock lock = fileLock(RUNTIME_DIR_NAME);
         lock.lock();
         try {
-            if (isRuntimeCancelled(rt)) {
-                rt.completion.cancel(true);
+            if (isCancelled(task)) {
                 return;
             }
             if (!isRuntimeInstalled()) {
                 SpeechArtifactDownloader.DownloadSpec spec = new SpeechArtifactDownloader.DownloadSpec(
                         RUNTIME_DIR_NAME, runtimeSpec.artifacts(), runtimeSpec.sizeBytes(), rootDir);
-                downloader.downloadAndInstall(spec, () -> isRuntimeCancelled(rt), (downloaded, total) -> {
-                    rt.downloadedBytes = downloaded;
-                    rt.totalBytes = total > 0 ? total : rt.totalBytes;
-                    rt.percent = calcPercent(downloaded, rt.totalBytes);
+                downloader.downloadAndInstall(spec, () -> isCancelled(task), (downloaded, total) -> {
+                    task.downloadedBytes = downloaded;
+                    task.totalBytes = total > 0 ? total : task.totalBytes;
+                    task.percent = calcPercent(downloaded, task.totalBytes);
                 });
             }
-            runtimeTask.compareAndSet(rt, null);
-            rt.completion.complete(null);
+            runtimeTask.compareAndSet(task, null);
         } catch (CancellationException | InterruptedException cancelled) {
             Thread.currentThread().interrupt();
-            runtimeTask.compareAndSet(rt, null);
-            rt.completion.cancel(true);
+            runtimeTask.compareAndSet(task, null);
         } catch (Exception failure) {
-            if (isRuntimeCancelled(rt)) {
-                runtimeTask.compareAndSet(rt, null);
-                rt.completion.cancel(true);
+            if (isCancelled(task)) {
+                runtimeTask.compareAndSet(task, null);
                 return;
             }
             log.warn("下载本地推理运行时失败: reason={}", failure.getMessage());
-            rt.failed = true;
-            rt.error = failure.getMessage() == null || failure.getMessage().isBlank()
+            task.failed = true;
+            task.error = failure.getMessage() == null || failure.getMessage().isBlank()
                     ? "推理运行时下载失败，请检查网络后重试" : failure.getMessage();
-            rt.completion.completeExceptionally(failure);
         } finally {
-            if (isRuntimeCancelled(rt)) {
+            if (isCancelled(task)) {
                 deleteQuietly(rootDir.resolve(RUNTIME_DIR_NAME + ".part"));
                 deleteQuietly(rootDir.resolve(RUNTIME_DIR_NAME + ".tmp"));
             }
@@ -476,11 +425,24 @@ public class LocalSpeechModelManager {
         }
     }
 
+    private void cancelRuntimeTask() {
+        RuntimeDownloadTask task = runtimeTask.get();
+        if (task == null) {
+            return;
+        }
+        task.cancelRequested.set(true);
+        runtimeTask.compareAndSet(task, null);
+        Future<?> future = task.future;
+        if (future != null) {
+            future.cancel(true);
+        }
+    }
+
     private boolean isCancelled(ModelDownloadTask task) {
         return task.cancelRequested.get() || Thread.currentThread().isInterrupted();
     }
 
-    private boolean isRuntimeCancelled(RuntimeDownloadTask task) {
+    private boolean isCancelled(RuntimeDownloadTask task) {
         return task.cancelRequested.get() || Thread.currentThread().isInterrupted();
     }
 

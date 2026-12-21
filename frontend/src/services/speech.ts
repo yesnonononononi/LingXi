@@ -44,7 +44,6 @@ export interface LocalSpeechModelVO {
   downloadedBytes: number;
   totalBytes: number;
   diskBytes: number;
-  stage?: 'RUNTIME' | 'MODEL' | string | null;
   error?: string | null;
   downloadable: boolean;
   unavailableReason?: string | null;
@@ -101,5 +100,20 @@ export class SpeechAPI {
   static async deleteLocalModel(id: string): Promise<Result<LocalSpeechOverviewVO>> {
     return http.delete<any, Result<LocalSpeechOverviewVO>>(
       `/speech/local-models/${encodeURIComponent(id)}`);
+  }
+
+  /** 安装当前平台的推理运行时（独立于模型生命周期）。 */
+  static async installLocalRuntime(): Promise<Result<LocalSpeechOverviewVO>> {
+    return http.post<any, Result<LocalSpeechOverviewVO>>('/speech/local-runtime/download');
+  }
+
+  /** 取消进行中的推理运行时下载。 */
+  static async cancelLocalRuntimeDownload(): Promise<Result<LocalSpeechOverviewVO>> {
+    return http.delete<any, Result<LocalSpeechOverviewVO>>('/speech/local-runtime/download');
+  }
+
+  /** 卸载推理运行时（已装模型保留）。 */
+  static async uninstallLocalRuntime(): Promise<Result<LocalSpeechOverviewVO>> {
+    return http.delete<any, Result<LocalSpeechOverviewVO>>('/speech/local-runtime');
   }
 }

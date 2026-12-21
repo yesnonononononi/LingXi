@@ -42,9 +42,27 @@ public class LocalSpeechModelService {
         return new LocalSpeechOverviewVO(mode.name(), localModelId, language, catalog.currentPlatformId(), runtime, models);
     }
 
-    /** 发起模型下载（若运行时缺失则先串联下载）；下载中重入幂等。 */
+    /** 发起模型下载；运行时是独立生命周期，这里不顺带装。下载中重入幂等。 */
     public LocalSpeechOverviewVO startDownload(String modelId) {
         modelManager.startDownload(modelId, () -> autoActivateIfUnset(modelId));
+        return overview();
+    }
+
+    /** 安装当前平台的推理运行时（与模型无关，装好之后所有本地模型共用）。 */
+    public LocalSpeechOverviewVO installRuntime() {
+        modelManager.startRuntimeDownload();
+        return overview();
+    }
+
+    /** 取消进行中的推理运行时下载。 */
+    public LocalSpeechOverviewVO cancelRuntimeDownload() {
+        modelManager.cancelRuntimeDownload();
+        return overview();
+    }
+
+    /** 卸载推理运行时；已装模型不受影响。 */
+    public LocalSpeechOverviewVO uninstallRuntime() {
+        modelManager.uninstallRuntime();
         return overview();
     }
 
@@ -131,7 +149,6 @@ public class LocalSpeechModelService {
                 .downloadedBytes(state.downloadedBytes())
                 .totalBytes(state.totalBytes())
                 .diskBytes(state.diskBytes())
-                .stage(state.stage())
                 .error(state.error())
                 .downloadable(unavailableReason == null)
                 .unavailableReason(unavailableReason)

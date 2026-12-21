@@ -61,12 +61,16 @@ const {
   localOverview,
   localModelRows,
   localModelsError,
+  localRuntimeBusy,
   localStatusAnnouncement,
   reloadLocalModels,
   downloadLocalModel,
   cancelLocalModelDownload,
   chooseLocalTranscriptionModel,
   deleteLocalModel,
+  installLocalRuntime,
+  cancelLocalRuntimeDownload,
+  uninstallLocalRuntime,
   audioModelsMissing,
   params,
   loading,
@@ -381,20 +385,54 @@ const maxTokensFill = computed(() => {
                     {{ t('settings.compaction.localRuntimeStatus') }} · {{ localOverview.runtime.platform }}
                     <span v-if="localOverview.runtime.version"> ({{ localOverview.runtime.version }})</span>
                   </span>
-                  <span v-if="localOverview.runtime.status === 'INSTALLED'" class="text-lx-success">
-                    {{ t('settings.compaction.localRuntimeInstalled') }}
-                  </span>
-                  <span v-else-if="localOverview.runtime.status === 'DOWNLOADING'" class="tabular-nums text-lx-primary-soft">
-                    {{ t('settings.compaction.localRuntimeDownloading') }} {{ localOverview.runtime.percent }}%
-                  </span>
-                  <span v-else-if="localOverview.runtime.status === 'FAILED'" class="text-lx-danger">
-                    {{ localOverview.runtime.error || localOverview.runtime.unavailableReason }}
-                  </span>
-                  <span v-else>
-                    {{ localOverview.runtime.downloadable
-                      ? t('settings.compaction.localRuntimeMissing')
-                      : localOverview.runtime.unavailableReason }}
-                  </span>
+                  <div class="inline-flex items-center gap-1.5">
+                    <span v-if="localOverview.runtime.status === 'INSTALLED'" class="text-lx-success">
+                      {{ t('settings.compaction.localRuntimeInstalled') }}
+                    </span>
+                    <span v-else-if="localOverview.runtime.status === 'DOWNLOADING'" class="tabular-nums text-lx-primary-soft">
+                      {{ t('settings.compaction.localRuntimeDownloading') }} {{ localOverview.runtime.percent }}%
+                    </span>
+                    <span v-else-if="localOverview.runtime.status === 'FAILED'" class="text-lx-danger">
+                      {{ localOverview.runtime.error || localOverview.runtime.unavailableReason }}
+                    </span>
+                    <span v-else>
+                      {{ localOverview.runtime.downloadable
+                        ? t('settings.compaction.localRuntimeMissing')
+                        : localOverview.runtime.unavailableReason }}
+                    </span>
+                    <button
+                      v-if="localOverview.runtime.status === 'INSTALLED'"
+                      type="button"
+                      :class="ghostBtnClass"
+                      :disabled="localRuntimeBusy"
+                      data-testid="local-runtime-uninstall"
+                      @click="uninstallLocalRuntime"
+                    >
+                      {{ t('settings.compaction.localRuntimeUninstall') }}
+                    </button>
+                    <button
+                      v-else-if="localOverview.runtime.status === 'DOWNLOADING'"
+                      type="button"
+                      :class="ghostBtnClass"
+                      :disabled="localRuntimeBusy"
+                      data-testid="local-runtime-cancel"
+                      @click="cancelLocalRuntimeDownload"
+                    >
+                      {{ t('settings.compaction.localModelCancel') }}
+                    </button>
+                    <button
+                      v-else
+                      type="button"
+                      :class="ghostBtnClass"
+                      :disabled="localRuntimeBusy || !localOverview.runtime.downloadable"
+                      data-testid="local-runtime-install"
+                      @click="installLocalRuntime"
+                    >
+                      {{ localOverview.runtime.status === 'FAILED'
+                        ? t('settings.compaction.localModelRetry')
+                        : t('settings.compaction.localRuntimeInstall') }}
+                    </button>
+                  </div>
                 </div>
 
                 <div class="overflow-x-auto rounded-xl border border-lx-border-faint">
@@ -442,9 +480,6 @@ const maxTokensFill = computed(() => {
                               :aria-label="`${row.model.name} ${t('settings.compaction.localModelDownloading')}`"
                             />
                             <span class="text-lx-fs-sm text-lx-muted tabular-nums whitespace-nowrap">
-                              <template v-if="row.model.stage === 'RUNTIME'">
-                                {{ t('settings.compaction.localModelRuntimePreparing') }}
-                              </template>
                               {{ row.model.percent }}%
                             </span>
                           </div>

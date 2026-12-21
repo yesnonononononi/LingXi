@@ -25,7 +25,6 @@ public record LocalSpeechModelVO(
         @JsonSerialize(using = PlainLongSerializer.class) long downloadedBytes,
         @JsonSerialize(using = PlainLongSerializer.class) long totalBytes,
         @JsonSerialize(using = PlainLongSerializer.class) long diskBytes,
-        String stage,
         String error,
         boolean downloadable,
         String unavailableReason

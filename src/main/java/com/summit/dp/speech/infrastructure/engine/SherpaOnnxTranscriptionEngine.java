@@ -89,8 +89,11 @@ public class SherpaOnnxTranscriptionEngine implements LocalTranscriptionEngine {
             throw new ClientException("当前模型「" + model.name() + "」不支持所选识别语言: " + normalizedLang);
         }
         String effectiveLang = resolveEffectiveLanguage(model, normalizedLang);
-        if (!isRuntimeInstalled() || !isModelInstalled(modelId)) {
-            throw new ClientException("本地语音模型或推理运行时尚未安装，请前往「其它模型配置」下载");
+        if (!isRuntimeInstalled()) {
+            throw new ClientException("本地语音推理运行时尚未安装，请先在「其它模型配置」中安装运行时");
+        }
+        if (!isModelInstalled(modelId)) {
+            throw new ClientException("本地语音模型尚未安装，请先在「其它模型配置」中下载");
         }
         WavPcmValidator.validate(wavBytes);
 

@@ -242,6 +242,7 @@ export function useCompactionTab() {
   const localOverview = ref<LocalSpeechOverviewVO | null>(null);
   const localModelsError = ref('');
   const localModelsBusyIds = ref(new Set<string>());
+  const localRuntimeBusy = ref(false);
   const localStatusAnnouncement = ref('');
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
@@ -347,8 +348,13 @@ export function useCompactionTab() {
       const prev = previous?.models.find(item => item.id === model.id);
       return prev?.status === 'DOWNLOADING' && model.status === 'INSTALLED';
     });
+    const runtimeJustInstalled = previous?.runtime.status === 'DOWNLOADING'
+      && next.runtime.status === 'INSTALLED';
     localOverview.value = next;
     localModelsError.value = '';
+    if (runtimeJustInstalled) {
+      localStatusAnnouncement.value = t('settings.compaction.localRuntimeInstalledNotice');
+    }
     if (newlyInstalled.length > 0) {
       localStatusAnnouncement.value = `${newlyInstalled.map(item => item.name).join('、')} · ${t('settings.compaction.localModelReadyNotice')}`;
       if (store.localTranscriptionModelId == null && next.localModelId != null) {
@@ -445,6 +451,61 @@ export function useCompactionTab() {
     });
   }
 
+  async function uninstallLocalRuntime() {
+    if (localRuntimeBusy.value) return;
+    localRuntimeBusy.value = true;
+    try {
+      const result = await SpeechAPI.uninstallLocalRuntime();
+      if (!isOk(result.code) || !result.data) {
+        toast(result.errMsg || t('settings.compaction.localModelsActionFailed'), 'danger');
+        return;
+      }
+      applyLocalOverview(result.data);
+      localStatusAnnouncement.value = t('settings.compaction.localRuntimeUninstalledNotice');
+    } catch (error) {
+      console.error('卸载本地语音推理运行时失败:', error);
+      toast(t('settings.compaction.localModelsActionFailed'), 'danger');
+    } finally {
+      localRuntimeBusy.value = false;
+    }
+  }
+
+  async function installLocalRuntime() {
+    if (localRuntimeBusy.value) return;
+    localRuntimeBusy.value = true;
+    try {
+      const result = await SpeechAPI.installLocalRuntime();
+      if (!isOk(result.code) || !result.data) {
+        toast(result.errMsg || t('settings.compaction.localModelsActionFailed'), 'danger');
+        return;
+      }
+      applyLocalOverview(result.data);
+    } catch (error) {
+      console.error('安装本地语音推理运行时失败:', error);
+      toast(t('settings.compaction.localModelsActionFailed'), 'danger');
+    } finally {
+      localRuntimeBusy.value = false;
+    }
+  }
+
+  async function cancelLocalRuntimeDownload() {
+    if (localRuntimeBusy.value) return;
+    localRuntimeBusy.value = true;
+    try {
+      const result = await SpeechAPI.cancelLocalRuntimeDownload();
+      if (!isOk(result.code) || !result.data) {
+        toast(result.errMsg || t('settings.compaction.localModelsActionFailed'), 'danger');
+        return;
+      }
+      applyLocalOverview(result.data);
+    } catch (error) {
+      console.error('取消本地语音推理运行时下载失败:', error);
+      toast(t('settings.compaction.localModelsActionFailed'), 'danger');
+    } finally {
+      localRuntimeBusy.value = false;
+    }
+  }
+
   async function load() {
     loading.value = true;
     loadError.value = '';
@@ -502,9 +563,10 @@ export function useCompactionTab() {
     chooseTranscription, audioModelsMissing,
     transcriptionMode, transcriptionModeDisabled, chooseTranscriptionMode,
     transcriptionLanguage, transcriptionLanguageOptions, transcriptionLanguageDisabled, chooseTranscriptionLanguage,
-    localOverview, localModelRows, localModelsError, localStatusAnnouncement,
+    localOverview, localModelRows, localModelsError, localRuntimeBusy, localStatusAnnouncement,
     reloadLocalModels, downloadLocalModel, cancelLocalModelDownload,
     chooseLocalTranscriptionModel, deleteLocalModel,
+    installLocalRuntime, cancelLocalRuntimeDownload, uninstallLocalRuntime,
     params, loading, loadError, paramsError, load,
   };
 }
