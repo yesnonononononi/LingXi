@@ -8,8 +8,10 @@ import com.summit.dp.sandbox_security.application.CommandRiskClassifier;
 import com.summit.dp.sandbox_security.application.TerminalSecurityPolicy;
 import com.summit.dp.sandbox_security.domain.model.SecurityAction;
 import com.summit.dp.sandbox_security.domain.model.SecurityDecision;
+import com.summit.dp.toolcall.application.convert.ToolCallConverter;
+import com.summit.dp.toolcall.domain.model.ToolCallKind;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
-import com.summit.dp.workflow.application.decision.CommandApprovalRegistrar;
+import com.summit.dp.workflow.application.decision.ApprovalCardRegistrar;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ExecuteCommandRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentException;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
@@ -25,12 +27,12 @@ public class CommandPolicyConfig {
     /** 本业务的挂起话题：框架不知道它的含义，前端按它渲染审批卡片。 */
     public static final String APPROVAL_TOPIC = "command.approval";
 
-    public ToolExecutionPolicy commandApprovalPolicy(CommandApprovalRegistrar approvalRegistrar) {
-        return commandApprovalPolicy(approvalRegistrar, null);
+    public ToolExecutionPolicy commandApprovalPolicy(ApprovalCardRegistrar approvalCards, ToolCallConverter converter) {
+        return commandApprovalPolicy(approvalCards, converter, null);
     }
 
     @Bean
-    public ToolExecutionPolicy commandApprovalPolicy(CommandApprovalRegistrar approvalRegistrar,
+    public ToolExecutionPolicy commandApprovalPolicy(ApprovalCardRegistrar approvalCards, ToolCallConverter converter,
                                                      TerminalSecurityPolicy security) {
         return execution -> {
             if (execution.getToolDefinition() == null
@@ -93,7 +95,9 @@ public class CommandPolicyConfig {
             if (execution.getWorkspace() == null || shell == null) {
                 return ToolExecuteResult.err("命令执行环境不可用，无法发起审批");
             }
-            approvalRegistrar.register(execution, command, shell);
+            approvalCards.register(execution, ToolCallKind.COMMAND, "命令审批",
+                    converter.commandContent(command, execution.getWorkspace().workDir(),
+                            shell.id(), execution.getWorkspace().id(), execution.getArgs()));
             return ToolExecuteResult.promise("命令尚未执行，正在等待用户批准：" + command);
         };
     }

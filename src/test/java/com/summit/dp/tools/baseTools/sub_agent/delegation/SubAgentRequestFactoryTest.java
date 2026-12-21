@@ -36,13 +36,14 @@ import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.team.application.vo.TeamVO;
+import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.workflow.application.chat.BusinessSystemPromptBuilder;
-import com.summit.dp.workflow.application.decision.CommandApprovalRegistrar;
+import com.summit.dp.workflow.application.decision.ApprovalCardRegistrar;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.policy.CommandPolicyConfig;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
@@ -160,8 +161,8 @@ class SubAgentRequestFactoryTest {
                 .attributes(AgentPermissionMode.toAttributes(AgentPermissionMode.FULL_ACCESS)).build();
         AgentRequest child = build(member, buildTeam(member), parent);
         ObjectMapper json = new ObjectMapper();
-        CommandApprovalRegistrar approvals = mock(CommandApprovalRegistrar.class);
-        ToolExecutionPolicy policy = new CommandPolicyConfig().commandApprovalPolicy(approvals);
+        ApprovalCardRegistrar approvals = mock(ApprovalCardRegistrar.class);
+        ToolExecutionPolicy policy = new CommandPolicyConfig().commandApprovalPolicy(approvals, new ToolCallConverter(json));
         Workspace workspace = mock(Workspace.class);
         when(workspace.runtimeEnvironment()).thenReturn(RuntimeEnvironment.builder()
                 .osType(OsType.WINDOWS).shellType(ShellType.CMD).build());

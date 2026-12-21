@@ -7,9 +7,10 @@ import com.summit.core.tool.ToolDefinition;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolExecutor;
+import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
-import com.summit.dp.workflow.application.decision.FileWriteApprovalRegistrar;
+import com.summit.dp.workflow.application.decision.ApprovalCardRegistrar;
 import com.summit.dp.workflow.infrastructure.policy.FileWriteApprovalPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -24,7 +25,6 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 /**
@@ -38,13 +38,13 @@ class FileWriteApprovalPolicyTest {
     @TempDir
     Path workspaceRoot;
 
-    private FileWriteApprovalRegistrar registrar;
+    private ApprovalCardRegistrar registrar;
     private FileWriteApprovalPolicy policy;
 
     @BeforeEach
     void setUp() {
-        registrar = mock(FileWriteApprovalRegistrar.class);
-        policy = new FileWriteApprovalPolicy(new ObjectMapper(), registrar);
+        registrar = mock(ApprovalCardRegistrar.class);
+        policy = new FileWriteApprovalPolicy(new ObjectMapper(), registrar, new ToolCallConverter(new ObjectMapper()));
     }
 
     @ParameterizedTest
@@ -54,7 +54,7 @@ class FileWriteApprovalPolicyTest {
         ToolExecuteResult result = policy.beforeExecution(call(toolName, outsideArgs(), AgentPermissionMode.APPROVAL_REQUIRED));
 
         assertTrue(result.isPromise(), "越界写必须挂起等批准，而不是直接执行或直接报错");
-        verify(registrar).register(any(), anyString());
+        verify(registrar).register(any(), any(), any(), any());
     }
 
     @Test
@@ -64,7 +64,7 @@ class FileWriteApprovalPolicyTest {
                 "{\"type\":\"CREATE\",\"path\":\"notes.txt\",\"content\":\"x\"}", AgentPermissionMode.APPROVAL_REQUIRED));
 
         assertNull(result, "工作区内写入不该产生审批卡");
-        verify(registrar, never()).register(any(), anyString());
+        verify(registrar, never()).register(any(), any(), any(), any());
     }
 
     @Test
@@ -74,7 +74,7 @@ class FileWriteApprovalPolicyTest {
                 AgentPermissionMode.FULL_ACCESS));
 
         assertNull(result, "完全访问档不应再弹卡");
-        verify(registrar, never()).register(any(), anyString());
+        verify(registrar, never()).register(any(), any(), any(), any());
     }
 
     @Test
@@ -84,7 +84,7 @@ class FileWriteApprovalPolicyTest {
                 AgentPermissionMode.APPROVAL_REQUIRED));
 
         assertNull(result, "读文件不在本策略范围内");
-        verify(registrar, never()).register(any(), anyString());
+        verify(registrar, never()).register(any(), any(), any(), any());
     }
 
     @Test
@@ -94,7 +94,7 @@ class FileWriteApprovalPolicyTest {
                 "{\"content\":\"x\"}", AgentPermissionMode.APPROVAL_REQUIRED));
 
         assertNull(result);
-        verify(registrar, never()).register(any(), anyString());
+        verify(registrar, never()).register(any(), any(), any(), any());
     }
 
     @Test
@@ -109,7 +109,7 @@ class FileWriteApprovalPolicyTest {
         ToolExecuteResult result = policy.beforeExecution(withoutWorkspace);
 
         assertTrue(result.getToolOutput().contains("无法发起审批"));
-        verify(registrar, never()).register(any(), anyString());
+        verify(registrar, never()).register(any(), any(), any(), any());
     }
 
     @Test

@@ -84,7 +84,7 @@ class MemoryWriteGuardPolicyTest {
 
     @Test
     void runsBeforeFileSecurityAndApprovalPolicies() {
-        assertTrue(policy.order() < new FileWriteApprovalPolicy(null, null).order());
+        assertTrue(policy.order() < new FileWriteApprovalPolicy(null, null, null).order());
         assertTrue(policy.order() < new FileSecurityPolicy(null, null).order());
     }
 

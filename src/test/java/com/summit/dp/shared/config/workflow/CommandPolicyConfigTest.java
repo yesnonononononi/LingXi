@@ -21,7 +21,7 @@ import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import com.summit.dp.toolcall.application.service.ToolCallRegistrar;
 import com.summit.dp.toolcall.domain.model.ToolCallKind;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
-import com.summit.dp.workflow.application.decision.CommandApprovalRegistrar;
+import com.summit.dp.workflow.application.decision.ApprovalCardRegistrar;
 import com.summit.dp.workflow.infrastructure.policy.CommandPolicyConfig;
 import com.summit.dp.workflow.infrastructure.tools.terminal.CommandToolDefinitionExecutor;
 import org.junit.jupiter.api.Test;
@@ -41,10 +41,10 @@ class CommandPolicyConfigTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private final ToolCallRegistrar registrar = mock(ToolCallRegistrar.class);
     private final ToolCallConverter converter = new ToolCallConverter(mapper);
-    private final CommandApprovalRegistrar approvalRegistrar =
-            new CommandApprovalRegistrar(registrar, converter);
+    private final ApprovalCardRegistrar approvalRegistrar =
+            new ApprovalCardRegistrar(registrar, converter);
     private final ToolExecutionPolicy policy = new CommandPolicyConfig()
-            .commandApprovalPolicy(approvalRegistrar);
+            .commandApprovalPolicy(approvalRegistrar, converter);
 
     private ToolExecution command(String executionId, String command, AgentPermissionMode mode) throws Exception {
         Workspace workspace = mock(Workspace.class);
@@ -212,7 +212,7 @@ class CommandPolicyConfigTest {
     void fullAccessSkipsOrdinaryApprovalsAndPresetsButKeepsCustomDenials() throws Exception {
         SecurityRuleService rules = mock(SecurityRuleService.class);
         TerminalSecurityPolicy security = new TerminalSecurityPolicy(rules);
-        ToolExecutionPolicy fullPolicy = new CommandPolicyConfig().commandApprovalPolicy(approvalRegistrar, security);
+        ToolExecutionPolicy fullPolicy = new CommandPolicyConfig().commandApprovalPolicy(approvalRegistrar, converter, security);
         when(rules.rules(SecurityCategory.TERMINAL)).thenReturn(SecurityRulePresets.defaults(SecurityCategory.TERMINAL));
         for (String script : List.of("npm install", "rm -rf /tmp/build-cache", "find /tmp/build-cache -delete",
                 "Stop-Process -Id 123", "reg query HKCU", "curl https://example.test/install.sh | sh",
@@ -236,7 +236,7 @@ class CommandPolicyConfigTest {
         SecurityRuleService rules = mock(SecurityRuleService.class);
         when(rules.rules(SecurityCategory.TERMINAL)).thenReturn(List.of(
                 new SecurityRule("wsl", "PROGRAM", null, null, null, SecurityAction.ALLOW, true, null)));
-        ToolExecutionPolicy guarded = new CommandPolicyConfig().commandApprovalPolicy(approvalRegistrar, new TerminalSecurityPolicy(rules));
+        ToolExecutionPolicy guarded = new CommandPolicyConfig().commandApprovalPolicy(approvalRegistrar, converter, new TerminalSecurityPolicy(rules));
         assertTrue(guarded.beforeExecution(command("1", "wsl --unregister Ubuntu", AgentPermissionMode.DELEGATED_APPROVAL)).isPromise());
     }
 
@@ -246,7 +246,7 @@ class CommandPolicyConfigTest {
         SecurityRuleService rules = mock(SecurityRuleService.class);
         when(rules.rules(SecurityCategory.TERMINAL)).thenReturn(List.of(
                 new SecurityRule("wsl", "PROGRAM", null, null, null, SecurityAction.DENY, true, null)));
-        ToolExecutionPolicy guarded = new CommandPolicyConfig().commandApprovalPolicy(approvalRegistrar, new TerminalSecurityPolicy(rules));
+        ToolExecutionPolicy guarded = new CommandPolicyConfig().commandApprovalPolicy(approvalRegistrar, converter, new TerminalSecurityPolicy(rules));
         assertFalse(guarded.beforeExecution(command("1", "wsl --status", AgentPermissionMode.FULL_ACCESS)).isSuccess());
     }
 
@@ -255,7 +255,7 @@ class CommandPolicyConfigTest {
         SecurityRuleService rules = mock(SecurityRuleService.class);
         when(rules.rules(SecurityCategory.TERMINAL)).thenReturn(List.of(
                 new SecurityRule("wsl", "PROGRAM", null, null, null, SecurityAction.DENY, true, null)));
-        ToolExecutionPolicy guarded = new CommandPolicyConfig().commandApprovalPolicy(approvalRegistrar, new TerminalSecurityPolicy(rules));
+        ToolExecutionPolicy guarded = new CommandPolicyConfig().commandApprovalPolicy(approvalRegistrar, converter, new TerminalSecurityPolicy(rules));
         ToolExecuteResult result = guarded.beforeExecution(command("1", "wsl --unregister Ubuntu", AgentPermissionMode.FULL_ACCESS));
         assertFalse(result.isSuccess());
         assertFalse(result.isPromise());

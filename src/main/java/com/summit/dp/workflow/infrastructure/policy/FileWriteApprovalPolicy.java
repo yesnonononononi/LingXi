@@ -8,9 +8,11 @@ import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolExecutionPolicy;
 import com.summit.dp.execution.UnattendedGuard;
+import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import com.summit.dp.toolcall.domain.model.ToolCallKeys;
+import com.summit.dp.toolcall.domain.model.ToolCallKind;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
-import com.summit.dp.workflow.application.decision.FileWriteApprovalRegistrar;
+import com.summit.dp.workflow.application.decision.ApprovalCardRegistrar;
 import com.summit.dp.workflow.infrastructure.tools.file.FileMutationTools;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -27,7 +29,8 @@ import org.springframework.stereotype.Component;
 public class FileWriteApprovalPolicy implements ToolExecutionPolicy {
 
     private final ObjectMapper objectMapper;
-    private final FileWriteApprovalRegistrar approvalRegistrar;
+    private final ApprovalCardRegistrar approvalCards;
+    private final ToolCallConverter converter;
 
     /**
      * 越界判定与命令审批互不相干，但仍要给出自己的次序：
@@ -64,7 +67,8 @@ public class FileWriteApprovalPolicy implements ToolExecutionPolicy {
         if (unattended != null) {
             return unattended;
         }
-        approvalRegistrar.register(execution, path);
+        approvalCards.register(execution, ToolCallKind.FILE_WRITE, "文件改动审批",
+                converter.fileWriteContent(path, workspace.workDir(), workspace.id(), execution.getArgs()));
         return ToolExecuteResult.promise("文件改动尚未执行，正在等待用户批准：" + path);
     }
 

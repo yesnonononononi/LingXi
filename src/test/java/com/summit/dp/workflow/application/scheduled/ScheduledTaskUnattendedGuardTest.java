@@ -25,8 +25,7 @@ import com.summit.dp.tools.application.service.OrchestrationRole;
 import com.summit.dp.tools.application.service.ToolListProcessor;
 import com.summit.dp.tools.application.service.ToolProcessingContext;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
-import com.summit.dp.workflow.application.decision.CommandApprovalRegistrar;
-import com.summit.dp.workflow.application.decision.FileWriteApprovalRegistrar;
+import com.summit.dp.workflow.application.decision.ApprovalCardRegistrar;
 import com.summit.dp.workflow.infrastructure.review.ReadOnlyReviewJudge;
 import com.summit.dp.workflow.infrastructure.review.ReviewEvidenceCollector;
 import com.summit.dp.workflow.infrastructure.goal.GoalGapDelivery;
@@ -101,8 +100,9 @@ class ScheduledTaskUnattendedGuardTest {
     void unattendedCommandPolicyRejectsWithoutRegisteringApproval() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         ToolCallRegistrar registrar = mock(ToolCallRegistrar.class);
+        ToolCallConverter converter = new ToolCallConverter(mapper);
         ToolExecutionPolicy policy = new CommandPolicyConfig()
-                .commandApprovalPolicy(new CommandApprovalRegistrar(registrar, new ToolCallConverter(mapper)));
+                .commandApprovalPolicy(new ApprovalCardRegistrar(registrar, converter), converter);
 
         Workspace workspace = mock(Workspace.class);
         when(workspace.workDir()).thenReturn(tempDir.toString());
@@ -137,8 +137,9 @@ class ScheduledTaskUnattendedGuardTest {
 
     @Test
     void unattendedFileWriteOutsideWorkspaceRejectsWithoutRegisteringApproval() {
-        FileWriteApprovalRegistrar registrar = mock(FileWriteApprovalRegistrar.class);
-        FileWriteApprovalPolicy policy = new FileWriteApprovalPolicy(new ObjectMapper(), registrar);
+        ApprovalCardRegistrar registrar = mock(ApprovalCardRegistrar.class);
+        FileWriteApprovalPolicy policy = new FileWriteApprovalPolicy(new ObjectMapper(), registrar,
+                new ToolCallConverter(new ObjectMapper()));
 
         Workspace workspace = mock(Workspace.class);
         when(workspace.resolveInside(anyString()))

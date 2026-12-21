@@ -130,7 +130,7 @@ class FileSecurityPolicyTest {
     @Test
     void runsBeforeTheOutOfWorkspaceApprovalCard() {
         // 先裁决再弹卡：被规则禁止的路径不该先给用户一张「点批准就能写」的卡。
-        assertTrue(policy.order() < new FileWriteApprovalPolicy(null, null).order(),
+        assertTrue(policy.order() < new FileWriteApprovalPolicy(null, null, null).order(),
                 "文件规则必须早于越界写入审批");
     }
 
