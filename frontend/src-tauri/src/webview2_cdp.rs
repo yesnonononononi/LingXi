@@ -4,10 +4,10 @@
 //! 提供脚本求值、视口/整页截图、键鼠输入派发与控制台/网络事件监听，
 //! 同时服务于内嵌浏览器（`project_page` / `browser_mcp`）和 Design 画布离屏截图。
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::io::Cursor;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
@@ -175,24 +175,75 @@ pub async fn call_cdp(
     Err("当前平台暂不支持 WebView2 CDP".to_string())
 }
 
-/// 在 WebView2 中执行 JavaScript（支持 Promise）并返回反序列化后的 JSON 值。
-pub async fn eval_js(
+/// 隔离世界名称：同一文档下复用同一 worldName 会返回相同 executionContextId，
+/// 使 `common.js` 的 `WeakMap` / `WeakRef` 元素引用表在多次调用间持续有效且不暴露给目标页主世界。
+const ISOLATED_WORLD_NAME: &str = "lingxi_isolated";
+
+fn isolated_worlds() -> &'static Mutex<HashMap<String, i64>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, i64>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn cached_isolated_world(label: &str) -> Option<i64> {
+    isolated_worlds().lock().ok().and_then(|g| g.get(label).copied())
+}
+
+fn store_isolated_world(label: &str, ctx_id: i64) {
+    if let Ok(mut guard) = isolated_worlds().lock() {
+        guard.insert(label.to_string(), ctx_id);
+    }
+}
+
+/// 清理指定 WebView 缓存的隔离世界 executionContextId（标签页关闭或主文档切换时调用）。
+pub fn clear_isolated_world(label: &str) {
+    if let Ok(mut guard) = isolated_worlds().lock() {
+        guard.remove(label);
+    }
+}
+
+fn is_stale_context_error(err: &str) -> bool {
+    let lower = err.to_ascii_lowercase();
+    lower.contains("cannot find context")
+        || lower.contains("execution context was destroyed")
+        || lower.contains("no execution context")
+        || lower.contains("-32000")
+}
+
+enum EvalOutcome {
+    Value(Value),
+    JsException(String),
+    CdpError(String),
+}
+
+async fn eval_js_with_context(
     webview: &tauri::Webview,
     expression: &str,
+    context_id: Option<i64>,
     timeout_ms: u64,
-) -> Result<Value, String> {
-    let resp = call_cdp(
-        webview,
-        "Runtime.evaluate",
-        json!({
-            "expression": expression,
-            "awaitPromise": true,
-            "returnByValue": true,
-            "userGesture": true,
-        }),
-        timeout_ms,
-    )
-    .await?;
+) -> EvalOutcome {
+    let mut params = json!({
+        "expression": expression,
+        "awaitPromise": true,
+        "returnByValue": true,
+        "userGesture": true,
+    });
+    if let Some(cid) = context_id {
+        params["contextId"] = json!(cid);
+    }
+
+    let resp = match call_cdp(webview, "Runtime.evaluate", params, timeout_ms).await {
+        Ok(r) => r,
+        Err(e) => return EvalOutcome::CdpError(e),
+    };
+
+    if let Some(err_obj) = resp.get("error") {
+        let msg = err_obj
+            .get("message")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| err_obj.to_string());
+        return EvalOutcome::CdpError(msg);
+    }
 
     if let Some(exc) = resp.get("exceptionDetails") {
         let msg = exc
@@ -200,13 +251,90 @@ pub async fn eval_js(
             .and_then(Value::as_str)
             .or_else(|| exc.get("text").and_then(Value::as_str))
             .unwrap_or("脚本执行异常");
-        return Err(msg.to_string());
+        return EvalOutcome::JsException(msg.to_string());
     }
 
-    Ok(resp
-        .pointer("/result/value")
-        .cloned()
-        .unwrap_or(Value::Null))
+    EvalOutcome::Value(
+        resp.pointer("/result/value")
+            .cloned()
+            .unwrap_or(Value::Null),
+    )
+}
+
+async fn ensure_isolated_world(webview: &tauri::Webview, timeout_ms: u64) -> Result<i64, String> {
+    let cdp_timeout = timeout_ms.clamp(1000, 5000);
+    let tree = call_cdp(webview, "Page.getFrameTree", json!({}), cdp_timeout).await?;
+    let frame_id = tree
+        .pointer("/frameTree/frame/id")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "未能获取主帧 frameId，无法创建隔离世界".to_string())?;
+
+    // CDP 协议字段名固定拼写为 `grantUniveralAccess`（无 s）。
+    let created = call_cdp(
+        webview,
+        "Page.createIsolatedWorld",
+        json!({
+            "frameId": frame_id,
+            "worldName": ISOLATED_WORLD_NAME,
+            "grantUniveralAccess": true,
+        }),
+        cdp_timeout,
+    )
+    .await?;
+
+    let ctx_id = created
+        .get("executionContextId")
+        .and_then(Value::as_i64)
+        .ok_or_else(|| "创建隔离世界未返回 executionContextId".to_string())?;
+    store_isolated_world(webview.label(), ctx_id);
+    Ok(ctx_id)
+}
+
+/// 在 WebView2 主世界中执行 JavaScript（支持 Promise）并返回反序列化后的 JSON 值。
+pub async fn eval_js(
+    webview: &tauri::Webview,
+    expression: &str,
+    timeout_ms: u64,
+) -> Result<Value, String> {
+    match eval_js_with_context(webview, expression, None, timeout_ms).await {
+        EvalOutcome::Value(v) => Ok(v),
+        EvalOutcome::JsException(e) | EvalOutcome::CdpError(e) => Err(e),
+    }
+}
+
+/// 在 WebView2 独立隔离世界（CDP `Page.createIsolatedWorld`）中执行 JavaScript。
+///
+/// 隔离世界与目标页共享 DOM，但拥有独立的 `globalThis` 与原型链，避免将 `__lx_isolated_refs__`
+/// 等内部状态暴露给目标网页脚本，同时绕过站点 CSP 限制；主文档导航导致上下文失效时自动重建重试一次。
+pub async fn eval_js_isolated(
+    webview: &tauri::Webview,
+    expression: &str,
+    timeout_ms: u64,
+) -> Result<Value, String> {
+    let label = webview.label().to_string();
+    if let Some(cached_id) = cached_isolated_world(&label) {
+        match eval_js_with_context(webview, expression, Some(cached_id), timeout_ms).await {
+            EvalOutcome::Value(v) => return Ok(v),
+            EvalOutcome::JsException(e) => return Err(e),
+            EvalOutcome::CdpError(e) if is_stale_context_error(&e) => {
+                clear_isolated_world(&label);
+            }
+            EvalOutcome::CdpError(e) => return Err(e),
+        }
+    }
+
+    let ctx_id = ensure_isolated_world(webview, timeout_ms).await?;
+    match eval_js_with_context(webview, expression, Some(ctx_id), timeout_ms).await {
+        EvalOutcome::Value(v) => Ok(v),
+        EvalOutcome::JsException(e) => Err(e),
+        EvalOutcome::CdpError(e) => {
+            if is_stale_context_error(&e) {
+                clear_isolated_world(&label);
+            }
+            Err(e)
+        }
+    }
 }
 
 /// 使用 CDP `Page.captureScreenshot` 截图，支持视口覆盖、整页截图、质量与最大宽度缩放。
@@ -350,6 +478,7 @@ pub fn attach_event_listeners(
     };
     use windows::core::{HSTRING, PWSTR};
 
+    let label_for_clear = webview.label().to_string();
     let _ = webview.with_webview(move |platform_wv| {
         let Ok(core) = (unsafe { platform_wv.controller().CoreWebView2() }) else {
             return;
@@ -656,6 +785,21 @@ pub fn attach_event_listeners(
             }
         }
 
+        // 6. Runtime.executionContextsCleared：主文档导航或刷新时立刻失效隔离世界缓存
+        {
+            let ev_name = HSTRING::from("Runtime.executionContextsCleared");
+            if let Ok(receiver) = unsafe { core.GetDevToolsProtocolEventReceiver(&ev_name) } {
+                let mut token = 0i64;
+                let handler = DevToolsProtocolEventReceivedEventHandler::create(Box::new(
+                    move |_wv, _args| {
+                        clear_isolated_world(&label_for_clear);
+                        Ok(())
+                    },
+                ));
+                let _ = unsafe { receiver.add_DevToolsProtocolEventReceived(&handler, &mut token) };
+            }
+        }
+
         enable_domain("Runtime.enable");
         enable_domain("Log.enable");
         enable_domain("Network.enable");
@@ -726,5 +870,29 @@ pub fn normalize_console_level(raw: &str) -> String {
         "warning" | "warn" => "warning".to_string(),
         "debug" | "verbose" | "trace" => "verbose".to_string(),
         _ => "info".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stale_context_error_detection() {
+        assert!(is_stale_context_error("Cannot find context with specified id"));
+        assert!(is_stale_context_error("Execution context was destroyed."));
+        assert!(is_stale_context_error("CDP 调用失败：-32000"));
+        assert!(!is_stale_context_error("TypeError: Cannot read properties of null"));
+    }
+
+    #[test]
+    fn isolated_world_cache_lifecycle() {
+        let label = "test-isolated-world-tab-lifecycle";
+        clear_isolated_world(label);
+        assert_eq!(cached_isolated_world(label), None);
+        store_isolated_world(label, 42);
+        assert_eq!(cached_isolated_world(label), Some(42));
+        clear_isolated_world(label);
+        assert_eq!(cached_isolated_world(label), None);
     }
 }

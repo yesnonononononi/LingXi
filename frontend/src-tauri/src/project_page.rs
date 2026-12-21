@@ -481,7 +481,7 @@ impl ProjectPageManager {
                     else {
                         return;
                     };
-                    let html = webview2_cdp::eval_js(
+                    let html = webview2_cdp::eval_js_isolated(
                         &wv,
                         "document.documentElement ? document.documentElement.outerHTML : ''",
                         5000,
@@ -856,7 +856,7 @@ impl ProjectPageManager {
                     Ok(s) => s,
                     Err(e) => return ProjectPageIpcResult::err(format!("页面截图失败：{e}")),
                 };
-                let html = webview2_cdp::eval_js(
+                let html = webview2_cdp::eval_js_isolated(
                     &wv,
                     "document.documentElement ? document.documentElement.outerHTML : ''",
                     5000,
@@ -1542,7 +1542,7 @@ impl ProjectPageManager {
     /// 截图前立即隐藏 HUD、截完立即恢复，防止虚拟鼠标与思考气泡污染模型截图。
     pub async fn set_agent_hud_screenshot_hidden(&self, wv: &tauri::Webview, hidden: bool) {
         let expr = build_agent_hud_expr(&json!({ "screenshotHidden": hidden }));
-        let _ = webview2_cdp::eval_js(wv, &expr, 300).await;
+        let _ = webview2_cdp::eval_js_isolated(wv, &expr, 300).await;
     }
 
     /// 将最新的浏览器运行时设置即时同步至所有已创建的内置标签页。
@@ -2317,7 +2317,7 @@ fn dispatch_agent_hud_async(app: &AppHandle, label: String, payload: Value) {
     };
     let expr = build_agent_hud_expr(&payload);
     tauri::async_runtime::spawn(async move {
-        let _ = webview2_cdp::eval_js(&wv, &expr, 300).await;
+        let _ = webview2_cdp::eval_js_isolated(&wv, &expr, 300).await;
     });
 }
 
@@ -2391,6 +2391,7 @@ fn check_generation(
 
 fn destroy_webviews(app: &AppHandle, labels: Vec<String>) {
     for label in labels {
+        webview2_cdp::clear_isolated_world(&label);
         if let Some(wv) = app.get_webview(&label) {
             let _ = wv.close();
         }
@@ -2604,7 +2605,7 @@ fn fetch_tab_favicon_async(
         }
     })()"#;
     tauri::async_runtime::spawn(async move {
-        let Ok(val) = webview2_cdp::eval_js(&wv, expr, 800).await else {
+        let Ok(val) = webview2_cdp::eval_js_isolated(&wv, expr, 800).await else {
             return;
         };
         let Some(href) = val.as_str().map(str::trim).filter(|s| !s.is_empty()) else {

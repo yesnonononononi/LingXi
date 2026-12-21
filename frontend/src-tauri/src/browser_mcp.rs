@@ -121,7 +121,7 @@ async fn run_page_script(
     timeout_ms: u64,
 ) -> Result<Value, String> {
     let expr = build_page_script(body, args);
-    webview2_cdp::eval_js(wv, &expr, timeout_ms).await
+    webview2_cdp::eval_js_isolated(wv, &expr, timeout_ms).await
 }
 
 async fn run_snapshot_script(
@@ -1753,13 +1753,13 @@ async fn tool_evaluate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, S
             .get_tab_webview(&ctx.app, &meta.id)
             .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
 
-        // 先尝试按表达式求值，若包含多条语句则回退为 async 函数体；均内置 lx 页内 SDK
+        // 先尝试按表达式求值，若包含多条语句则回退为 async 函数体；均在隔离世界运行并内置 lx 页内 SDK
         let expr_wrapped = build_evaluate_script(&code, false);
-        let res = match webview2_cdp::eval_js(&wv, &expr_wrapped, eval_timeout_ms).await {
+        let res = match webview2_cdp::eval_js_isolated(&wv, &expr_wrapped, eval_timeout_ms).await {
             Ok(v) => v,
             Err(_) => {
                 let fn_wrapped = build_evaluate_script(&code, true);
-                webview2_cdp::eval_js(&wv, &fn_wrapped, eval_timeout_ms)
+                webview2_cdp::eval_js_isolated(&wv, &fn_wrapped, eval_timeout_ms)
                     .await
                     .map_err(|e| tool_err("INVALID_ARGUMENT", e))?
             }
