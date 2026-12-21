@@ -9,6 +9,7 @@ import type {
   UnifiedPreviewTab,
 } from '../types/previewPanel';
 import {resolveLivePlanTab} from '../utils/toolCallCard';
+import {resolvePreviewPath} from '../utils/filePreviewPath';
 import {globalEventBus} from '../extensions/events/defineEvent';
 import {closePluginTab, pluginPanelTabs, pluginTabReveal} from '../plugins/pluginPreviewTabs';
 
@@ -286,8 +287,23 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     showPreviewPanel();
   };
 
+  /**
+   * 标签地址的锚点：打开它的那个会话的工作目录。
+   *
+   * <p>与主进程解析相对路径的锚点同源（会话 cwd），但只在打开的这一刻用过一次 ——
+   * 标签一旦开了，它的地址就与「当前会话的工作目录」无关。</p>
+   */
+  const anchorDirOf = (request: FilePreviewOpenRequest): string | null => {
+    const id = String(request.sessionId ?? '');
+    if (!id) return null;
+    return sessions?.().find(session => String(session.id) === id)?.cwd ?? null;
+  };
+
   const openFilePreviewInPanel = (request: FilePreviewOpenRequest): void => {
-    openFilePreview(request);
+    // 相对地址在这里就落成绝对地址：否则用户切到另一个工作区后，同一个标签会按新会话的
+    // 工作目录去读盘、去送行评论 —— 读错文件、评论落到错的目录里。
+    const anchored = resolvePreviewPath(request.path, anchorDirOf(request));
+    openFilePreview(anchored === request.path ? request : {...request, path: anchored});
     if (activeFileId.value) {
       const key = `file:${activeFileId.value}`;
       ensureInOrder(key);

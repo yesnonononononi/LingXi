@@ -34,6 +34,7 @@ import {
 } from '../../utils/filePreviewDiffView';
 import {isMarkdownFile} from '../../utils/filePreviewMarkdown';
 import {escapeCodeHtml, highlightCodeLines, resolveCodeLang} from '../../utils/codeHighlight';
+import {relativePreviewPath} from '../../utils/filePreviewPath';
 import {t} from '../../i18n';
 import ProjectPagePreview from './ProjectPagePreview.vue';
 import PreviewTabContextMenu from './PreviewTabContextMenu.vue';
@@ -1023,6 +1024,21 @@ const sendLineComments = async (): Promise<void> => {
   emit('lineReviewAccepted', sessionId);
 };
 
+/**
+ * 目录树高亮的相对路径。
+ *
+ * <p>标签地址在打开时已落成绝对地址，而树里的 path 是相对当前会话工作目录的写法 ——
+ * 两边不同源，不能直接比。文件不在当前工作区时返回空串，宁可不亮也不能点亮另一个目录的同名行。</p>
+ */
+const treeActivePath = computed<string>(() =>
+  relativePreviewPath(active.value?.request.path ?? '', props.workspaceDir ?? null)
+);
+/** 目录树插槽宿主参数：会话决定树列哪个工作区，高亮用相对路径。 */
+const fileTreeSlotOwner = computed(() => ({
+  sessionId: props.sessionId,
+  activePath: treeActivePath.value,
+}));
+
 const copyTabPath = (tab: UnifiedPreviewTab): void => {
   tabMenu.value = null;
   void copy(tab.url ?? tab.targetId);
@@ -1409,11 +1425,11 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
         v-if="showTree"
         name="conversation.workspace.fileTree"
         kind="single"
-        :owner="{ sessionId: props.sessionId, activePath: active?.request.path ?? '' }"
+        :owner="fileTreeSlotOwner"
       >
         <WorkspaceFileTree
           :sessionId="props.sessionId"
-          :activePath="active?.request.path ?? ''"
+          :activePath="treeActivePath"
           class="panel-tree"
           @toggleTree="emit('toggleTree')"
         />

@@ -99,7 +99,8 @@ test('正文文件链接点开后预览面板必须自动展开', () => {
   const start = tabsSrc.indexOf('const openFilePreviewInPanel = ');
   assert.ok(start >= 0, '缺少 openFilePreviewInPanel 实现');
   const body = tabsSrc.slice(start, tabsSrc.indexOf('\n  };', start));
-  assert.match(body, /openFilePreview\(request\);/, '包装入口必须先开标签');
+  assert.match(body, /openFilePreview\(/, '包装入口必须先开标签');
+  assert.match(body, /resolvePreviewPath\(/, '相对地址必须在打开标签时就锚成绝对地址，否则切工作区后同一标签会解析到别的目录');
   assert.match(body, /activeTabKey\.value = key;/, '包装入口必须激活对应统一文件 tab');
   assert.match(body, /showPreviewPanel\(\);/, '包装入口必须展开面板（唯一展开入口 showPreviewPanel）');
 
