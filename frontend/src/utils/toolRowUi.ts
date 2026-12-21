@@ -126,7 +126,7 @@ export interface ToolStatusText {
 export function toolStatusText(status?: string): ToolStatusText | null {
   switch (status) {
     case 'calling':
-      return {label: t('chat.message.toolStatus.calling'), toneClass: 'text-lx-warning'};
+      return {label: t('chat.message.toolStatus.calling'), toneClass: 'lx-sweep-text'};
     case 'pending':
       return {label: t('chat.message.toolStatus.pending'), toneClass: 'text-lx-warning'};
     case 'failed':

@@ -103,7 +103,7 @@ test('resolveToolRowDiff：写入工具解析出增删行，读文件工具不�
 });
 
 test('toolStatusText：成功态不挂标记，pending/unknown 不得显示成成功或失败', () => {
-  assert.deepEqual(toolStatusText('calling'), {label: '执行中', toneClass: 'text-lx-warning'});
+  assert.deepEqual(toolStatusText('calling'), {label: '执行中', toneClass: 'lx-sweep-text'});
   assert.deepEqual(toolStatusText('pending'), {label: '等待决策', toneClass: 'text-lx-warning'});
   assert.deepEqual(toolStatusText('failed'), {label: '失败', toneClass: 'text-lx-danger'});
   assert.deepEqual(toolStatusText('unknown'), {label: '状态未知', toneClass: 'text-lx-muted'});

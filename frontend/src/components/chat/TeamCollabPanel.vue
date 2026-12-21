@@ -127,7 +127,7 @@ function openMember(id: string | number): void {
               <AgentAvatar :name="member.agentName" :size="18" />
               <span class="task-name">{{ member.agentName }}</span>
               <span class="team-index">#{{ idx + 1 }}</span>
-              <span class="task-state">{{ statusLabel(member.status) }}</span>
+              <span class="task-state"><span :class="{ 'lx-sweep-text': member.status === 'running' }">{{ statusLabel(member.status) }}</span></span>
             </button>
           </li>
         </ul>

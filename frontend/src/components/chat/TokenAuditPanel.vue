@@ -317,7 +317,7 @@ watch(
           <span
             v-if="isStreamDriven"
             data-testid="token-audit-live"
-            class="flex items-center gap-1 rounded-lx-full border border-lx-border-subtle bg-lx-success-soft px-1.5 py-0.5 text-lx-fs-2xs font-normal text-lx-success"
+            class="text-lx-fs-2xs font-normal text-lx-muted"
           >
             {{ t('chat.tokenAudit.live') }}
           </span>

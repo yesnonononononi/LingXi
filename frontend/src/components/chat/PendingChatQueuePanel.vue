@@ -284,13 +284,11 @@ onBeforeUnmount(() => {
         <span class="min-w-0 flex-1 truncate leading-5" :title="entry.input">{{ entry.input }}</span>
         <span
           v-if="entry.status === 'AWAITING_CONFIRM'"
-          class="inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-lx-fs-sm font-medium"
-          :class="isDark ? 'bg-lx-warning/15 text-lx-warning' : 'bg-lx-warning/10 text-lx-warning'"
+          class="shrink-0 text-lx-fs-sm font-medium text-lx-muted"
         >{{ t('chat.pending.awaitingConfirm') }}</span>
         <span
           v-if="entry.dispatching"
-          class="inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-lx-fs-sm font-medium"
-          :class="isDark ? 'bg-lx-success/15 text-lx-success' : 'bg-lx-success/10 text-lx-success'"
+          class="shrink-0 text-lx-fs-sm font-medium lx-sweep-text"
         >
           {{ t('chat.pending.sending') }}
         </span>

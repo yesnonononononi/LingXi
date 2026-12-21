@@ -271,7 +271,7 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
         <div :class="['px-6 py-2.5 border-b text-xs flex items-center justify-between gap-4 flex-wrap select-none', isDark ? 'border-lx-border-subtle bg-lx-surface-hover text-lx-faint' : 'border-lx-border-faint bg-lx-canvas-subtle/40 text-lx-muted']">
           <div class="flex items-center gap-4">
             <span class="flex items-center gap-1.5">
-              <span>{{ subStatusText }}</span>
+              <span :class="{ 'lx-sweep-text': subStatus === 'running' }">{{ subStatusText }}</span>
             </span>
           </div>
           <div v-if="subSession?.createTime" class="font-mono opacity-80 text-lx-fs-sm">

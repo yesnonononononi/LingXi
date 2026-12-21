@@ -2,7 +2,7 @@
 import {computed, inject, ref} from 'vue';
 import type {PlanPreviewTab} from '../../types/previewPanel';
 import {DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
-import {type CardTone, cardToneClass} from '../../utils/cardUi';
+import type {CardTone} from '../../utils/cardUi';
 import {canDecideCard} from '../../utils/toolCallCard';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 import LxInput from '../common/LxInput.vue';
@@ -114,7 +114,7 @@ const decide = async (approved: boolean) => {
         >
           <CopyStateIcon :copied="isCopied" />
         </button>
-        <span :class="['plan-status-pill', cardToneClass(statusTone, isDark)]">{{ statusLabel }}</span>
+        <span :class="['plan-status-text', statusTone === 'rejected' ? 'text-lx-danger' : (tab.promptCard.status === 'in_progress' || tab.promptCard.status === 'preparing') ? 'lx-sweep-text' : 'text-lx-muted']">{{ statusLabel }}</span>
       </div>
     </header>
 
@@ -231,12 +231,10 @@ const decide = async (approved: boolean) => {
   background: var(--file-tab, var(--lx-surface-sunken));
   color: inherit;
 }
-.plan-status-pill {
+.plan-status-text {
   flex-shrink: 0;
   font-size: var(--lx-font-size-xs, 11px);
   font-weight: 500;
-  padding: 3px 9px;
-  border-radius: 9999px;
 }
 .plan-preview-body {
   flex: 1 1 0%;
