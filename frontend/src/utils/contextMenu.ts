@@ -17,8 +17,12 @@ export type TextEditCommand = 'cut' | 'copy' | 'paste' | 'selectAll';
 /** 图片预览上的命令：复制到系统剪贴板、另存到用户选定的位置。 */
 export type ImageMenuCommand = 'copyImage' | 'saveImage';
 
-/** 正文本地文件链接上的命令：把文件所在目录交给系统文件管理器。 */
-export type LocalFileMenuCommand = 'revealLocalFile';
+/** 正文本地文件链接上的命令：定位到文件管理器，或通过二级菜单复制绝对路径 / 文件名。 */
+export type LocalFileMenuCommand =
+  | 'revealLocalFile'
+  | 'copyLocalFile'
+  | 'copyLocalFilePath'
+  | 'copyLocalFileName';
 
 /**
  * 会话附件卡片上的命令：在右侧预览框里打开、把本机副本交给系统文件管理器。
@@ -51,6 +55,8 @@ export type ContextMenuCommand = TextEditCommand | ImageMenuCommand | LocalFileM
  */
 export interface ContextMenuItem<C extends ContextMenuCommand = ContextMenuCommand> {
   readonly command: C;
+  /** 可选二级子菜单项；存在时该项仅作为父级触发器展开子菜单。 */
+  readonly children?: readonly ContextMenuItem<C>[];
 }
 
 /**
@@ -137,8 +143,17 @@ const MENU_ORDER: readonly TextEditCommand[] = ['cut', 'copy', 'paste', 'selectA
 /** 图片菜单项顺序固定（复制 → 另存为）。 */
 const IMAGE_MENU_ORDER: readonly ImageMenuCommand[] = ['copyImage', 'saveImage'];
 
-/** 本地文件链接菜单项顺序固定（当前只有一项）。 */
-const LOCAL_FILE_MENU_ORDER: readonly LocalFileMenuCommand[] = ['revealLocalFile'];
+/** 本地文件链接菜单项顺序固定（在文件管理器中打开 → 复制[绝对路径 / 文件名]）。 */
+const LOCAL_FILE_MENU_ITEMS: readonly ContextMenuItem<LocalFileMenuCommand>[] = [
+  {command: 'revealLocalFile'},
+  {
+    command: 'copyLocalFile',
+    children: [
+      {command: 'copyLocalFilePath'},
+      {command: 'copyLocalFileName'},
+    ],
+  },
+];
 
 /** 会话附件卡片菜单项顺序固定（预览 → 在文件管理器中打开）。 */
 const ATTACHMENT_MENU_ORDER: readonly AttachmentMenuCommand[] = ['previewAttachment', 'revealLocalFile'];
@@ -179,9 +194,7 @@ export function resolveImageMenuItems(
   const items: Array<ContextMenuItem<ImageMenuCommand | LocalFileMenuCommand>> =
     IMAGE_MENU_ORDER.map(command => ({command}));
   if (hasLocalPath) {
-    for (const command of LOCAL_FILE_MENU_ORDER) {
-      items.push({command});
-    }
+    items.push({command: 'revealLocalFile'});
   }
   return items;
 }
@@ -195,7 +208,9 @@ export function resolveImageMenuItems(
  * @returns 恒为一项的菜单项
  */
 export function resolveLocalFileMenuItems(): Array<ContextMenuItem<LocalFileMenuCommand>> {
-  return LOCAL_FILE_MENU_ORDER.map(command => ({command}));
+  return LOCAL_FILE_MENU_ITEMS.map(item => (
+    item.children ? {command: item.command, children: item.children.map(child => ({command: child.command}))} : {command: item.command}
+  ));
 }
 
 /**

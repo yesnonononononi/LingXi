@@ -37,7 +37,7 @@ import {
   readSelectionTextWithin,
 } from '../utils/contextMenu';
 import {askAi} from './useAskAi';
-import {LOCAL_FILE_PATH_ATTR} from '../utils/localFileLink';
+import {extractLocalFileName, LOCAL_FILE_PATH_ATTR} from '../utils/localFileLink';
 import {copyImageToClipboard, revealFileInFolder, runTextEditCommand, saveImageFile} from '../utils/platform';
 
 /** 菜单项的执行动作：图片命令自己带动作，文本命令走主进程白名单。 */
@@ -314,13 +314,26 @@ const openImageMenu = (event: MouseEvent): boolean => {
   return true;
 };
 
+const copyTextToClipboard = async (text: string): Promise<void> => {
+  if (!text) return;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    }
+  } catch (err) {
+    console.error('复制到剪贴板失败:', err);
+  }
+};
+
 /**
- * 本地文件链接命令的执行动作表：交给主进程在系统文件管理器里定位。
+ * 本地文件链接命令的执行动作表：定位到文件管理器，或复制绝对路径 / 文件名。
  *
  * @param path 链接声明的本机绝对路径
  */
 const localFileActions = (path: string): Partial<Record<LocalFileMenuCommand, ContextMenuAction>> => ({
   revealLocalFile: () => void revealFileInFolder(path),
+  copyLocalFilePath: () => void copyTextToClipboard(path),
+  copyLocalFileName: () => void copyTextToClipboard(extractLocalFileName(path)),
 });
 
 /**

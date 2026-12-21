@@ -80,6 +80,18 @@ export function formatLocalFileLocation(target: LocalFileLinkTarget): string {
 }
 
 /**
+ * 从本机绝对路径中提取文件名（或目录名），兼容 `/` 与 `\` 分隔符及末尾斜杠。
+ */
+export function extractLocalFileName(path: string): string {
+  const trimmed = typeof path === 'string' ? path.trim() : '';
+  if (!trimmed) return '';
+  const withoutTrailing = trimmed.replace(/[\\/]+$/, '');
+  if (!withoutTrailing) return trimmed;
+  const parts = withoutTrailing.split(/[\\/]/).filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : withoutTrailing;
+}
+
+/**
  * 判断一段可见文本里是否已经写了这个行号。
  *
  * <p>链接文本常常自带「(line 34)」「第 34 行」，界面再补一个徽标就是同一件事说两遍。

@@ -33,6 +33,12 @@ const menuRef = ref<HTMLElement | null>(null);
 const position = ref({x: 0, y: 0});
 /** 菜单打开时的高亮项下标（-1 表示没有高亮）。 */
 const activeIndex = ref(-1);
+/** 当前展开二级菜单的一级项下标（-1 表示未展开）。 */
+const openSubmenuIndex = ref(-1);
+/** 二级菜单内当前高亮的子项下标（-1 表示未高亮）。 */
+const activeSubIndex = ref(-1);
+/** 二级菜单是否因贴近视口右侧而向左翻转展开。 */
+const submenuFlipLeft = ref(false);
 
 const items = computed(() => state.items);
 
@@ -47,11 +53,10 @@ const mountTarget = computed<string | HTMLElement>(() => state.mountTarget ?? 'b
 /** 菜单打开时高亮第一项；菜单里只有可用命令，所以恒为 0（空菜单不会打开）。 */
 const initialActiveIndex = (): number => (items.value.length ? 0 : -1);
 
+const SUBMENU_MIN_WIDTH = 136;
+
 /**
- * 按实测尺寸把浮层夹进视口。
- *
- * <p>必须在渲染后测：菜单高度取决于语言（中英文行高不同）与菜单项数量，
- * 靠估算会在边界处露头。</p>
+ * 按实测尺寸把浮层夹进视口，并计算二级菜单是否需要向左翻转。
  */
 const syncPosition = (): void => {
   const element = menuRef.value;
@@ -59,11 +64,13 @@ const syncPosition = (): void => {
     return;
   }
   const rect = element.getBoundingClientRect();
+  const viewport = resolveViewportSize();
   position.value = clampMenuPosition(
     {x: state.x, y: state.y},
     {width: rect.width, height: rect.height},
-    resolveViewportSize()
+    viewport
   );
+  submenuFlipLeft.value = position.value.x + rect.width + SUBMENU_MIN_WIDTH + 8 > viewport.width;
 };
 
 /**
@@ -108,6 +115,8 @@ const settlePosition = async (): Promise<void> => {
 watch(
   () => [state.open, state.x, state.y] as const,
   async ([open]) => {
+    openSubmenuIndex.value = -1;
+    activeSubIndex.value = -1;
     if (!open) {
       return;
     }
@@ -150,12 +159,43 @@ const handleDismiss = (): void => {
   }
 };
 
+const handleItemMouseEnter = (index: number): void => {
+  activeIndex.value = index;
+  const item = items.value[index];
+  if (item?.children?.length) {
+    openSubmenuIndex.value = index;
+    activeSubIndex.value = -1;
+  } else {
+    openSubmenuIndex.value = -1;
+    activeSubIndex.value = -1;
+  }
+};
+
+const handleItemClick = (index: number): void => {
+  const item = items.value[index];
+  if (!item) return;
+  if (item.children?.length) {
+    openSubmenuIndex.value = index;
+    activeSubIndex.value = 0;
+    return;
+  }
+  runMenuCommand(item.command);
+};
+
 const moveActive = (step: number): void => {
+  const openItem = openSubmenuIndex.value >= 0 ? items.value[openSubmenuIndex.value] : null;
+  if (openItem?.children?.length && activeSubIndex.value >= 0) {
+    const subCount = openItem.children.length;
+    activeSubIndex.value = (activeSubIndex.value + step + subCount) % subCount;
+    return;
+  }
   const count = items.value.length;
   if (!count) {
     return;
   }
   activeIndex.value = (activeIndex.value + step + count) % count;
+  openSubmenuIndex.value = -1;
+  activeSubIndex.value = -1;
 };
 
 /**
@@ -174,6 +214,25 @@ const handleKeydown = (event: KeyboardEvent): void => {
     closeTextMenu();
     return;
   }
+  if (event.key === 'ArrowRight') {
+    const item = items.value[activeIndex.value];
+    if (item?.children?.length) {
+      event.preventDefault();
+      event.stopPropagation();
+      openSubmenuIndex.value = activeIndex.value;
+      activeSubIndex.value = 0;
+    }
+    return;
+  }
+  if (event.key === 'ArrowLeft') {
+    if (openSubmenuIndex.value >= 0) {
+      event.preventDefault();
+      event.stopPropagation();
+      openSubmenuIndex.value = -1;
+      activeSubIndex.value = -1;
+    }
+    return;
+  }
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault();
     event.stopPropagation();
@@ -181,13 +240,22 @@ const handleKeydown = (event: KeyboardEvent): void => {
     return;
   }
   if (event.key === 'Enter') {
+    const openItem = openSubmenuIndex.value >= 0 ? items.value[openSubmenuIndex.value] : null;
+    if (openItem?.children?.length && activeSubIndex.value >= 0) {
+      const subItem = openItem.children[activeSubIndex.value];
+      if (!subItem) return;
+      event.preventDefault();
+      event.stopPropagation();
+      runMenuCommand(subItem.command);
+      return;
+    }
     const item = items.value[activeIndex.value];
     if (!item) {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
-    runMenuCommand(item.command);
+    handleItemClick(activeIndex.value);
   }
 };
 
@@ -215,9 +283,9 @@ onBeforeUnmount(() => {
  * <p>一律用语义令牌（`lx-*`），不写死 zinc/black —— 换主题包时菜单跟着走，
  * 也不用在中英文之外再维护一套明暗分支。</p>
  */
-const itemClass = (index: number): string[] => [
-  'w-full px-3 py-1.5 rounded-lx-sm text-left text-xs leading-[18px] transition-colors select-none border-0 cursor-pointer text-lx-secondary',
-  index === activeIndex.value ? 'bg-lx-surface-selected' : 'bg-transparent',
+const itemClass = (active: boolean): string[] => [
+  'w-full px-3 py-1.5 rounded-lx-sm text-left text-xs leading-[18px] transition-colors select-none border-0 cursor-pointer text-lx-secondary flex items-center justify-between gap-3 whitespace-nowrap',
+  active ? 'bg-lx-surface-selected' : 'bg-transparent',
 ];
 </script>
 
@@ -230,21 +298,75 @@ const itemClass = (index: number): string[] => [
       aria-orientation="vertical"
       data-slot="context-menu"
       popover="manual"
-      class="lx-context-menu fixed z-[1000] flex flex-col gap-0.5 min-w-[8.5rem] rounded-lx-md border p-1 lx-material-popover border-lx-border-strong"
+      class="lx-context-menu fixed z-[1000] flex flex-col gap-0.5 min-w-[8.5rem] rounded-lx-md border p-1 lx-material-popover border-lx-border-strong overflow-visible"
       :style="{left: position.x + 'px', top: position.y + 'px'}"
       @pointerdown.prevent
       @contextmenu.prevent
     >
-      <button
+      <div
         v-for="(item, index) in items"
         :key="item.command"
-        type="button"
-        role="menuitem"
-        :data-command="item.command"
-        :class="itemClass(index)"
-        @mouseenter="activeIndex = index"
-        @click="runMenuCommand(item.command)"
-      >{{ t(`contextMenu.${item.command}`) }}</button>
+        class="relative"
+        @mouseenter="handleItemMouseEnter(index)"
+      >
+        <button
+          type="button"
+          role="menuitem"
+          :aria-haspopup="item.children?.length ? 'menu' : undefined"
+          :aria-expanded="item.children?.length ? openSubmenuIndex === index : undefined"
+          :data-command="item.command"
+          :class="itemClass(index === activeIndex)"
+          @click="handleItemClick(index)"
+        >
+          <span>{{ t(`contextMenu.${item.command}`) }}</span>
+          <svg
+            v-if="item.children?.length"
+            viewBox="0 0 16 16"
+            fill="none"
+            class="h-3.5 w-3.5 shrink-0 text-lx-muted"
+            aria-hidden="true"
+          >
+            <path
+              d="M6 3.5L10.5 8L6 12.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+
+        <!-- 二级子菜单（默认靠右展开，贴近视口右侧时自动向左翻转） -->
+        <div
+          v-if="item.children?.length && openSubmenuIndex === index"
+          role="menu"
+          aria-orientation="vertical"
+          data-slot="context-submenu"
+          :class="[
+            'absolute -top-1 z-[1001] flex flex-col gap-0.5 min-w-[7.5rem] rounded-lx-md border p-1 lx-material-popover border-lx-border-strong',
+            submenuFlipLeft ? 'right-[calc(100%+4px)]' : 'left-[calc(100%+4px)]',
+          ]"
+        >
+          <!-- 跨越 4px 间隙的隐形悬停桥，避免鼠标移入子菜单瞬间误关 -->
+          <span
+            aria-hidden="true"
+            :class="[
+              'absolute top-0 bottom-0 w-2',
+              submenuFlipLeft ? '-right-2' : '-left-2',
+            ]"
+          />
+          <button
+            v-for="(sub, subIndex) in item.children"
+            :key="sub.command"
+            type="button"
+            role="menuitem"
+            :data-command="sub.command"
+            :class="itemClass(subIndex === activeSubIndex)"
+            @mouseenter="activeSubIndex = subIndex"
+            @click.stop="runMenuCommand(sub.command)"
+          >{{ t(`contextMenu.${sub.command}`) }}</button>
+        </div>
+      </div>
     </div>
   </Teleport>
 </template>

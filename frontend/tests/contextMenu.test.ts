@@ -31,11 +31,18 @@ import {
   resolveTextMenuItems,
 } from '../src/utils/contextMenu';
 import {messages} from '../src/i18n/messages';
+import {extractLocalFileName} from '../src/utils/localFileLink';
 import {resolveViewportSize} from '../src/utils/viewport';
 
 const COMMANDS: readonly TextEditCommand[] = ['cut', 'copy', 'paste', 'selectAll'];
 const IMAGE_COMMANDS: readonly ImageMenuCommand[] = ['copyImage', 'saveImage'];
 const LOCAL_FILE_COMMANDS: readonly LocalFileMenuCommand[] = ['revealLocalFile'];
+const LOCAL_FILE_ALL_COMMANDS: readonly LocalFileMenuCommand[] = [
+  'revealLocalFile',
+  'copyLocalFile',
+  'copyLocalFilePath',
+  'copyLocalFileName',
+];
 const ATTACHMENT_COMMANDS: readonly AttachmentMenuCommand[] = ['previewAttachment', 'revealLocalFile'];
 
 /** 读一个源文件并先做金丝雀校验，避免「路径写错 → 到处都找不到 → 静默变绿」。 */
@@ -268,31 +275,46 @@ test('IM-7 浮层必须是 top layer 的 popover，且先进 top layer 再测量
   );
 });
 
-// ───────────────────────── 本地文件链接菜单（在文件管理器中打开） ─────────────────────────
+// ───────────────────────── 本地文件链接菜单（在文件管理器中打开 / 复制子菜单） ─────────────────────────
 
-test('LF-1 本地文件链接恒出「在文件管理器中打开」一项', () => {
+test('LF-1 本地文件链接恒出「在文件管理器中打开」与「复制（绝对路径 / 文件名）」两项', () => {
+  const items = resolveLocalFileMenuItems();
   assert.deepEqual(
-    resolveLocalFileMenuItems().map(item => item.command),
-    [...LOCAL_FILE_COMMANDS],
-    '本地文件链接的右键菜单必须恒为一项且顺序固定'
+    items.map(item => item.command),
+    ['revealLocalFile', 'copyLocalFile'],
+    '本地文件链接一级菜单顺序必须固定为：在文件管理器中打开 → 复制'
+  );
+  assert.deepEqual(
+    items[1]?.children?.map(child => child.command),
+    ['copyLocalFilePath', 'copyLocalFileName'],
+    '复制二级菜单顺序必须固定为：绝对路径 → 文件名'
   );
 });
 
+test('LF-1b extractLocalFileName 正确提取文件名与目录名', () => {
+  assert.equal(extractLocalFileName('D:\\Code\\LingXi\\src\\ApprovalKindHandler.java'), 'ApprovalKindHandler.java');
+  assert.equal(extractLocalFileName('/Users/dev/project/index.ts'), 'index.ts');
+  assert.equal(extractLocalFileName('D:/Code/LingXi/docs/'), 'docs');
+  assert.equal(extractLocalFileName(''), '');
+});
+
 test('LF-2 本地文件命令不走文本编辑白名单', () => {
-  for (const command of LOCAL_FILE_COMMANDS) {
+  for (const command of LOCAL_FILE_ALL_COMMANDS) {
     assert.equal(isTextEditCommand(command), false, `${command} 绝不能走主进程 edit:command`);
   }
 });
 
-test('LF-3 中英文都有「在文件管理器中打开」文案，且与图片/文本文案不重复', () => {
+test('LF-3 中英文都有本地文件定位与复制二级菜单文案', () => {
   const zh = messages['zh-CN'].contextMenu as unknown as Record<string, string>;
   const en = messages['en-US'].contextMenu as unknown as Record<string, string>;
-  for (const [locale, dict] of [['zh-CN', zh], ['en-US', en]] as const) {
-    const label = dict.revealLocalFile;
-    assert.equal(typeof label, 'string', `${locale} 缺少 contextMenu.revealLocalFile`);
-    assert.ok(label.trim().length > 0, `${locale} 的 contextMenu.revealLocalFile 不能是空串`);
+  for (const command of LOCAL_FILE_ALL_COMMANDS) {
+    for (const [locale, dict] of [['zh-CN', zh], ['en-US', en]] as const) {
+      const label = dict[command];
+      assert.equal(typeof label, 'string', `${locale} 缺少 contextMenu.${command}`);
+      assert.ok(label.trim().length > 0, `${locale} 的 contextMenu.${command} 不能是空串`);
+    }
+    assert.notEqual(zh[command], en[command], `contextMenu.${command} 中英文必须真的翻译过`);
   }
-  assert.notEqual(zh.revealLocalFile, en.revealLocalFile, '中英文必须真的翻译过');
   assert.notEqual(zh.revealLocalFile, zh.copyImage, '本地文件命令不能借用图片文案');
 });
 
