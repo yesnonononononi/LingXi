@@ -21,6 +21,7 @@ import type {
   WorkspaceSearchRequest,
   WorkspaceSearchResult
 } from '../types/filePreview';
+import type {BrowserDataInfo, BrowserSettings} from '../types/browserSettings';
 import type {ElectronImageAPI} from '../types/imageActions';
 import type {
   ProjectPageAgentHudRequest,
@@ -125,6 +126,13 @@ export interface ElectronBrowserMcpAPI {
   getStatus: () => Promise<ProjectPageIpcResult<BrowserMcpServerStatus>>;
   start: () => Promise<ProjectPageIpcResult<BrowserMcpServerStatus>>;
   stop: () => Promise<ProjectPageIpcResult<BrowserMcpServerStatus>>;
+}
+
+export interface ElectronBrowserSettingsAPI {
+  sync: (settings: BrowserSettings) => Promise<ProjectPageIpcResult<BrowserSettings>>;
+  getDataInfo: () => Promise<ProjectPageIpcResult<BrowserDataInfo>>;
+  clearData: () => Promise<ProjectPageIpcResult<{dataDir: string; dataSizeBytes: number}>>;
+  openDataDir: () => Promise<ProjectPageIpcResult<boolean>>;
 }
 
 /** 插件工具的线上形态：只有描述信息，处理函数留在渲染层。 */
@@ -292,6 +300,8 @@ export interface ElectronAPI {
   projectPage?: ElectronProjectPageAPI;
   /** 内置浏览器本地 MCP 服务通道。Web 端为 undefined，调用方需判空。 */
   browserMcp?: ElectronBrowserMcpAPI;
+  /** 内置浏览器运行时配置同步与本地缓存管理通道。Web 端为 undefined，调用方需判空。 */
+  browserSettings?: ElectronBrowserSettingsAPI;
   /** 插件 MCP 网关通道。Web 端为 undefined，调用方需判空。 */
   pluginMcp?: ElectronPluginMcpAPI;
   /** Design 画布本地 MCP 桥接通道（响应主进程状态读取与批注解决指令）。Web 端为 undefined。 */
@@ -728,6 +738,14 @@ export function syncBrowserUaSanitization(enabled: boolean): void {
   if (!isElectron() || !window.electronAPI?.projectPage?.setUaSanitization) return;
   void window.electronAPI.projectPage.setUaSanitization(enabled).catch((err) => {
     console.error('[syncBrowserUaSanitization] 同步 UA 清洗开关失败:', err);
+  });
+}
+
+/** 将后端真源的浏览器与自动化设置同步到桌面宿主内存态（Web 端静默跳过）。 */
+export function syncBrowserSettings(settings: BrowserSettings): void {
+  if (!isElectron() || !window.electronAPI?.browserSettings?.sync) return;
+  void window.electronAPI.browserSettings.sync(settings).catch((err) => {
+    console.error('[syncBrowserSettings] 同步浏览器设置失败:', err);
   });
 }
 

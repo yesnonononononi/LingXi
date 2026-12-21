@@ -3,6 +3,7 @@ import type {ModelCapability, ModelProtocol} from '../utils/modelCapabilities';
 import type {ResponsePosition} from '../utils/responseOrder';
 import type {TurnFileChangeVO, TurnViewVO} from './block';
 import type {ChatInputSchema} from './chatInputSchema';
+import type {BrowserSettings} from './browserSettings';
 
 /** 消息角色定义 */
 export type MessageRole = 'user' | 'assistant' | 'system';
@@ -970,6 +971,8 @@ export interface UserConfigVO {
   subAgentMode?: boolean;
   /** 内嵌浏览器是否开启 UA 清洗（默认 false：保留原生默认 UA）。 */
   browserUaSanitization?: boolean;
+  /** 浏览器与自动化扩展设置（后端 settings.json 的 browser 节点）。 */
+  browserSettings?: Partial<BrowserSettings> | null;
   /** 执行收口后是否旁路自动沉淀记忆（默认 false）。 */
   autoMemoryDistill?: boolean;
   /**

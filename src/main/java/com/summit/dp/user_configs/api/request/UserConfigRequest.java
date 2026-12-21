@@ -1,6 +1,7 @@
 package com.summit.dp.user_configs.api.request;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
+import com.summit.dp.user_configs.domain.model.BrowserSettings;
 import lombok.Data;
 
 /** UserConfig 接口层入参（生成骨架） */
@@ -83,6 +84,8 @@ public class UserConfigRequest {
     private Boolean subAgentMode;
     /** 内嵌浏览器是否开启 UA 清洗（空表示保持原值；显式布尔才是设置项） */
     private Boolean browserUaSanitization;
+    /** 内嵌浏览器与自动化偏好局部补丁（仅非 null 字段生效，空表示保持原值） */
+    private BrowserSettings browserSettings;
     /** 执行收口后是否旁路自动沉淀记忆（空表示保持原值；显式布尔才是设置项） */
     private Boolean autoMemoryDistill;
     /** 最大重试次数（0 = 不重试；不传保持原值） */

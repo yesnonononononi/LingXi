@@ -1,6 +1,8 @@
 import {defineStore} from 'pinia';
 import {computed, ref} from 'vue';
-import {syncBrowserUaSanitization} from '../utils/platform';
+import {syncBrowserSettings, syncBrowserUaSanitization} from '../utils/platform';
+import type {BrowserSettings, BrowserSettingsPatch} from '../types/browserSettings';
+import {DEFAULT_BROWSER_SETTINGS, normalizeBrowserSettings} from '../types/browserSettings';
 import {UserConfigAPI} from '../services/userConfig';
 import {notifySettingsChanged} from '../services/settingsBroadcast';
 import {isOk} from '../utils/api';
@@ -67,6 +69,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
    */
   const subAgentMode = ref<boolean>(false);
   const browserUaSanitization = ref<boolean>(false);
+  const browserSettings = ref<BrowserSettings>({...DEFAULT_BROWSER_SETTINGS});
   /** 执行收口后是否旁路自动沉淀记忆（后端 user_configs.auto_memory_distill）。 */
   const autoMemoryDistill = ref<boolean>(false);
   /** 项目 wiki 目录最多展示的篇数（后端已归一，缺省 30）。 */
@@ -193,6 +196,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     subAgentMode.value = config?.subAgentMode === true;
     browserUaSanitization.value = config?.browserUaSanitization === true;
     syncBrowserUaSanitization(browserUaSanitization.value);
+    browserSettings.value = normalizeBrowserSettings(config?.browserSettings);
+    syncBrowserSettings(browserSettings.value);
     autoMemoryDistill.value = config?.autoMemoryDistill === true;
     wikiMaxEntries.value = config?.wikiMaxEntries ?? null;
     wikiMaxTokens.value = config?.wikiMaxTokens ?? null;
@@ -504,6 +509,35 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     }
   };
 
+  /**
+   * 局部更新浏览器与自动化设置：乐观更新本地并同步到桌面宿主内存态，落库后端 settings.json，失败则整体回滚。
+   */
+  const patchBrowserSettings = async (patchPayload: BrowserSettingsPatch): Promise<boolean> => {
+    const previous: BrowserSettings = {
+      ...browserSettings.value,
+      blockedDomains: [...browserSettings.value.blockedDomains],
+    };
+    const optimistic = normalizeBrowserSettings({...previous, ...patchPayload});
+    browserSettings.value = optimistic;
+    syncBrowserSettings(optimistic);
+    savingKeys.value = new Set(savingKeys.value).add('browserSettings');
+    try {
+      const result = await UserConfigAPI.updateCurrent({browserSettings: patchPayload});
+      if (!isOk(result.code)) throw new Error(t('config.saveFailed'));
+      notifySettingsChanged();
+      return true;
+    } catch (error) {
+      console.error('保存浏览器设置失败:', error);
+      browserSettings.value = previous;
+      syncBrowserSettings(previous);
+      return false;
+    } finally {
+      const next = new Set(savingKeys.value);
+      next.delete('browserSettings');
+      savingKeys.value = next;
+    }
+  };
+
   return {
     // 状态
     loaded,
@@ -521,6 +555,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     teamSize,
     subAgentMode,
     browserUaSanitization,
+    browserSettings,
     autoMemoryDistill,
     wikiMaxEntries,
     wikiMaxTokens,
@@ -549,6 +584,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     applyConfig,
     reconcile,
     patch,
+    patchBrowserSettings,
     saveModelRetry,
     setReasoningEffort,
   };

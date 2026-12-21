@@ -348,7 +348,8 @@ async fn tool_navigate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, S
     let action = if action.is_empty() { "goto" } else { action.as_str() };
     let tab_id_arg = arg_str(args, "tabId");
     let wait_until_load = arg_bool(args, "waitUntilLoad", true);
-    let wait_timeout_ms = arg_i64(args, "waitTimeoutMs", 15000, 1, 30000) as u64;
+    let default_timeout_ms = ctx.project_page.browser_settings().action_timeout_ms() as i64;
+    let wait_timeout_ms = arg_i64(args, "waitTimeoutMs", default_timeout_ms, 1, 120_000) as u64;
     let return_snapshot = arg_bool(args, "returnSnapshot", wait_until_load);
 
     if action != "goto" {
@@ -404,6 +405,10 @@ async fn tool_navigate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, S
     }
     let normalized = normalize_target_url(&raw_url)
         .map_err(|e| tool_err("INVALID_ARGUMENT", e))?;
+    ctx.project_page
+        .browser_settings()
+        .validate_automation_url(&normalized)
+        .map_err(|e| tool_err("DOMAIN_BLOCKED", e))?;
     let new_tab = arg_bool(args, "newTab", false);
 
     let meta = if !tab_id_arg.is_empty() {
@@ -860,6 +865,14 @@ async fn fill_single_target(
     let clear = arg_bool(item, "clear", default_clear);
     let index = arg_i64(item, "index", 0, 0, 10000);
 
+    // 自动提交属于敏感操作，必须在页面脚本产生副作用之前拦截。
+    if ctx.project_page.browser_settings().confirm_sensitive_actions && submit {
+        return Err(tool_err(
+            "CONFIRMATION_REQUIRED",
+            "安全策略已开启「敏感操作前确认」：自动提交当前表单前请先向用户确认，或请用户在页面中手动操作。",
+        ));
+    }
+
     let target = json!({
         "rawRef": raw_ref,
         "selector": selector,
@@ -890,6 +903,17 @@ async fn fill_single_target(
             .and_then(Value::as_str)
             .unwrap_or("填充元素失败");
         return Err(tool_err(code, msg));
+    }
+
+    let is_password = prepared
+        .get("isPassword")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if ctx.project_page.browser_settings().confirm_sensitive_actions && is_password {
+        return Err(tool_err(
+            "CONFIRMATION_REQUIRED",
+            "安全策略已开启「敏感操作前确认」：向密码输入框填入内容前请先向用户确认，或请用户在页面中手动操作。",
+        ));
     }
 
     let fill_x = prepared.get("centerX").and_then(Value::as_f64);
@@ -1255,7 +1279,13 @@ async fn tool_wait(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
     let raw_text = arg_str(args, "text");
     let fixed_ms = arg_i64(args, "ms", 0, 1, 15000) as u64;
     let stable_ms = arg_i64(args, "stableMs", 0, 0, 10000) as u64;
-    let max_wait = arg_i64(args, "timeoutMs", if stable_ms > 0 { 20000 } else { 10000 }, 1, 30000) as u64;
+    let default_wait_ms = ctx.project_page.browser_settings().action_timeout_ms() as i64;
+    let fallback_wait = if stable_ms > 0 {
+        default_wait_ms.max(20000)
+    } else {
+        default_wait_ms
+    };
+    let max_wait = arg_i64(args, "timeoutMs", fallback_wait, 1, 120_000) as u64;
     let return_text = arg_bool(args, "returnText", stable_ms > 0);
 
     let session_id = arg_str(args, "sessionId");
@@ -1678,6 +1708,14 @@ async fn tool_evaluate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, S
     if code.is_empty() {
         return Err(tool_err("INVALID_ARGUMENT", "expression 不能为空"));
     }
+    let settings = ctx.project_page.browser_settings();
+    if settings.confirm_sensitive_actions {
+        return Err(tool_err(
+            "CONFIRMATION_REQUIRED",
+            "安全策略已开启「敏感操作前确认」：在页面中执行自定义脚本（browser_evaluate）前请先向用户确认。",
+        ));
+    }
+    let eval_timeout_ms = settings.action_timeout_ms();
     let session_id = arg_str(args, "sessionId");
     let tab_id_arg = arg_str(args, "tabId");
     let meta = ctx
@@ -1693,11 +1731,11 @@ async fn tool_evaluate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, S
 
         // 先尝试按表达式求值，若包含多条语句则回退为 async 函数体；均内置 lx 页内 SDK
         let expr_wrapped = build_evaluate_script(&code, false);
-        let res = match webview2_cdp::eval_js(&wv, &expr_wrapped, 15000).await {
+        let res = match webview2_cdp::eval_js(&wv, &expr_wrapped, eval_timeout_ms).await {
             Ok(v) => v,
             Err(_) => {
                 let fn_wrapped = build_evaluate_script(&code, true);
-                webview2_cdp::eval_js(&wv, &fn_wrapped, 15000)
+                webview2_cdp::eval_js(&wv, &fn_wrapped, eval_timeout_ms)
                     .await
                     .map_err(|e| tool_err("INVALID_ARGUMENT", e))?
             }
@@ -2066,7 +2104,7 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
                     "tabId": { "type": "string", "description": "Optional tab ID. Defaults to the active tab." },
                     "newTab": { "type": "boolean", "description": "Force opening a brand-new tab. Defaults to false." },
                     "waitUntilLoad": { "type": "boolean", "description": "Wait for page load completion. Defaults to true." },
-                    "waitTimeoutMs": { "type": "integer", "minimum": 1, "maximum": 30000, "description": "Load wait timeout in milliseconds (max 30000)." },
+                    "waitTimeoutMs": { "type": "integer", "minimum": 1, "maximum": 120000, "description": "Load wait timeout in milliseconds (defaults to the configured action timeout, max 120000)." },
                     "returnSnapshot": { "type": "boolean", "description": "Include a compact tree snapshot with refs after load completes. Defaults to true." }
                 }
             }),
@@ -2198,7 +2236,7 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
                     "ms": { "type": "integer", "minimum": 1, "maximum": 15000 },
                     "stableMs": { "type": "integer", "minimum": 100, "maximum": 10000, "description": "Wait until matched element (or page body) text stops changing for this many ms. Ideal for streaming AI replies." },
                     "returnText": { "type": "boolean", "description": "Include deduplicated textExcerpt from matched element or body (defaults to true when stableMs is set)." },
-                    "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 30000 },
+                    "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 120000 },
                     "tabId": { "type": "string" }
                 }
             }),

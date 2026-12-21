@@ -60,4 +60,17 @@ const vh = window.innerHeight || document.documentElement.clientHeight || 0;
 const centerX = vw > 0 ? Math.max(0, Math.min(vw - 1, rawCenter.x)) : rawCenter.x;
 const centerY = vh > 0 ? Math.max(0, Math.min(vh - 1, rawCenter.y)) : rawCenter.y;
 
-return {ok: true, handled: false, resolvedRef, isEmptyBefore, valueLengthBefore, centerX, centerY};
+const isPassword = Boolean(
+  el.tagName === 'INPUT' && String(el.type || '').toLowerCase() === 'password',
+);
+
+return {
+  ok: true,
+  handled: false,
+  resolvedRef,
+  isEmptyBefore,
+  valueLengthBefore,
+  centerX,
+  centerY,
+  isPassword,
+};

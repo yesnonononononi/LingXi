@@ -10,6 +10,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.util.List;
 
 /**
  * {@code settings.json} 的记录类型：单例一行，设置按模块分组嵌套。
@@ -319,5 +320,29 @@ public class UserConfigPO {
     public static class Browser {
         /** 是否开启内嵌浏览器 UA 清洗（空则由缺省兜底）。 */
         private Boolean uaSanitization;
+        /** 首次调用内置浏览器 MCP 工具时自动展开右侧预览面板。 */
+        private Boolean autoOpenPanel;
+        /** Agent 操控期间是否在页面内显示虚拟光标与状态胶囊。 */
+        private Boolean showAgentHud;
+        /** 导航加载 / 等待 / 脚本执行的默认超时（秒）。 */
+        private Integer actionTimeoutSec;
+        /** 是否允许自动化访问本机回环与局域网地址。 */
+        private Boolean allowLocalNetwork;
+        /** 禁止自动化访问的域名规则列表。 */
+        private List<String> blockedDomains;
+        /** 高风险操作（密码框填值、表单提交、页面脚本执行）是否拦截。 */
+        private Boolean confirmSensitiveActions;
+        /** 地址栏关键词默认搜索引擎。 */
+        private String searchEngine;
+        /** 自定义搜索引擎模板（含 {q} 占位符）。 */
+        private String customSearchUrl;
+        /** 网页打开新窗口的方式：tab | external。 */
+        private String newWindowBehavior;
+        /** 内嵌页面默认缩放百分比（50–200）。 */
+        private Integer defaultZoom;
+        /** 是否允许在内嵌网页中打开开发者工具。 */
+        private Boolean allowDevtools;
+        /** 独立代理地址（留空表示跟随系统代理）。 */
+        private String proxyUrl;
     }
 }

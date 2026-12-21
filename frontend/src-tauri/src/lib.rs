@@ -5,6 +5,7 @@
 
 mod backend;
 mod browser_mcp;
+mod browser_settings;
 mod design_mcp;
 mod file_preview;
 mod identity;
@@ -36,6 +37,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::backend::BackendManager;
 use crate::browser_mcp::BrowserMcpManager;
+use crate::browser_settings::{BrowserDataInfo, BrowserSettings, BrowserSettingsStore};
 use crate::design_mcp::{DesignMcpBridge, DesignMcpRespondPayload};
 use crate::file_preview::{
     DesignDocumentWriteRequest, DesignWriteResult, FilePreviewIpcRequest, FilePreviewManager,
@@ -96,6 +98,7 @@ struct AppState {
     tray: Arc<TrayManager>,
     plugin_mcp: Arc<PluginMcpGateway>,
     design_mcp: Arc<DesignMcpBridge>,
+    browser_settings: Arc<BrowserSettingsStore>,
     project_page: Arc<ProjectPageManager>,
     browser_mcp: Arc<OnceLock<Arc<BrowserMcpManager>>>,
     updater: Arc<UpdaterManager>,
@@ -1345,6 +1348,79 @@ fn project_page_set_ua_sanitization(
     Ok(true)
 }
 
+#[tauri::command]
+fn browser_settings_sync(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    settings: BrowserSettings,
+) -> Result<ProjectPageIpcResult<BrowserSettings>, String> {
+    ensure_main(&webview)?;
+    let applied = state.browser_settings.replace(settings);
+    state.project_page.apply_browser_settings(&app, &applied);
+    Ok(ProjectPageIpcResult::ok(applied))
+}
+
+#[tauri::command]
+async fn browser_data_get_info(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ProjectPageIpcResult<BrowserDataInfo>, String> {
+    ensure_main(&webview)?;
+    let data_dir = browser_settings::resolve_webview_data_dir(&app, &state.user_data_dir);
+    let dir_for_size = data_dir.clone();
+    let data_size_bytes = tauri::async_runtime::spawn_blocking(move || {
+        browser_settings::compute_dir_size(&dir_for_size)
+    })
+    .await
+    .unwrap_or(0);
+    Ok(ProjectPageIpcResult::ok(BrowserDataInfo {
+        data_dir: data_dir.to_string_lossy().to_string(),
+        data_size_bytes,
+    }))
+}
+
+#[tauri::command]
+async fn browser_data_clear(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ProjectPageIpcResult<serde_json::Value>, String> {
+    ensure_main(&webview)?;
+    if let Err(err) = state.project_page.clear_browser_data(&app).await {
+        return Ok(ProjectPageIpcResult::err(err));
+    }
+    let data_dir = browser_settings::resolve_webview_data_dir(&app, &state.user_data_dir);
+    let dir_for_size = data_dir.clone();
+    let data_size_bytes = tauri::async_runtime::spawn_blocking(move || {
+        browser_settings::compute_dir_size(&dir_for_size)
+    })
+    .await
+    .unwrap_or(0);
+    Ok(ProjectPageIpcResult::ok(serde_json::json!({
+        "dataDir": data_dir.to_string_lossy().to_string(),
+        "dataSizeBytes": data_size_bytes,
+    })))
+}
+
+#[tauri::command]
+fn browser_data_open_dir(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ProjectPageIpcResult<bool>, String> {
+    ensure_main(&webview)?;
+    let data_dir = browser_settings::resolve_webview_data_dir(&app, &state.user_data_dir);
+    if !data_dir.exists() {
+        let _ = fs::create_dir_all(&data_dir);
+    }
+    match app.opener().open_path(data_dir.to_string_lossy().as_ref(), None::<&str>) {
+        Ok(()) => Ok(ProjectPageIpcResult::ok(true)),
+        Err(err) => Ok(ProjectPageIpcResult::err(format!("打开浏览器数据目录失败：{err}"))),
+    }
+}
+
 // ── 内置浏览器 MCP 服务 ──
 
 #[tauri::command]
@@ -1479,7 +1555,8 @@ pub fn run() {
     let tray = Arc::new(TrayManager::new(Arc::clone(&plugin_windows)));
     let plugin_mcp = Arc::new(PluginMcpGateway::new());
     let design_mcp = Arc::new(DesignMcpBridge::new());
-    let project_page = Arc::new(ProjectPageManager::new());
+    let browser_settings = Arc::new(BrowserSettingsStore::new());
+    let project_page = Arc::new(ProjectPageManager::new(Arc::clone(&browser_settings)));
     let browser_mcp: Arc<OnceLock<Arc<BrowserMcpManager>>> = Arc::new(OnceLock::new());
     let updater = Arc::new(UpdaterManager::new(user_data_dir.clone()));
 
@@ -1507,6 +1584,7 @@ pub fn run() {
         tray,
         plugin_mcp,
         design_mcp,
+        browser_settings,
         project_page,
         browser_mcp,
         updater,
@@ -1703,6 +1781,10 @@ pub fn run() {
             project_page_set_labels,
             project_page_update_agent_hud,
             project_page_set_ua_sanitization,
+            browser_settings_sync,
+            browser_data_get_info,
+            browser_data_clear,
+            browser_data_open_dir,
             browser_mcp_get_status,
             browser_mcp_start,
             browser_mcp_stop,

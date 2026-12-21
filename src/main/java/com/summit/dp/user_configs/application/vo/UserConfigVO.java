@@ -3,6 +3,7 @@ package com.summit.dp.user_configs.application.vo;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.summit.dp.shared.model.WorkspaceType;
+import com.summit.dp.user_configs.domain.model.BrowserSettings;
 import lombok.Builder;
 import lombok.Data;
 
@@ -63,6 +64,8 @@ public class UserConfigVO {
     private Boolean subAgentMode;
     /** 内嵌浏览器是否开启 UA 清洗；未设置已归一为 false（关闭）。 */
     private Boolean browserUaSanitization;
+    /** 内嵌浏览器与自动化完整配置（已按默认值归一）。 */
+    private BrowserSettings browserSettings;
     /** 执行收口后是否旁路自动沉淀记忆；未设置已归一为 false（关闭）。 */
     private Boolean autoMemoryDistill;
     /** 一次模型调用失败后的最大重放次数；未设置已归一为 3，0 表示不重试。 */

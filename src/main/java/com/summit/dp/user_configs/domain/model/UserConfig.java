@@ -192,6 +192,9 @@ public class UserConfig {
      */
     private Boolean browserUaSanitization;
 
+    /** 内嵌浏览器与自动化完整偏好（对应 settings.json 的 browser 分组）。 */
+    private BrowserSettings browserSettings;
+
     /**
      * 执行收口后是否旁路自动沉淀记忆。
      *
@@ -433,6 +436,21 @@ public class UserConfig {
     /** 读取侧归一：未设置按 {@link #DEFAULT_BROWSER_UA_SANITIZATION} 输出。 */
     public boolean resolveBrowserUaSanitization() {
         return this.browserUaSanitization == null ? DEFAULT_BROWSER_UA_SANITIZATION : this.browserUaSanitization;
+    }
+
+    /** 合并更新浏览器与自动化设置（仅非 null 字段生效）；非法代理地址直接拒绝，不静默回落。 */
+    public void changeBrowserSettings(BrowserSettings patch) {
+        if (patch != null) {
+            throwIf(!BrowserSettings.isValidProxyUrl(patch.getProxyUrl()),
+                    "代理地址格式不正确：以 http://、https://、socks5:// 或 socks5h:// 开头，例如 socks5://127.0.0.1:7890");
+        }
+        this.browserSettings = BrowserSettings.mergePatch(this.browserSettings, patch);
+        update();
+    }
+
+    /** 读取侧归一：未设置字段按默认值补全。 */
+    public BrowserSettings resolveBrowserSettings() {
+        return BrowserSettings.resolved(this.browserSettings);
     }
 
     /** 切换执行后自动沉淀记忆开关；{@code null} 表示回到默认（关闭），由读取侧归一。 */
