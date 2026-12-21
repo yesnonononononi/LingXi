@@ -12,6 +12,9 @@ const SPEECH_TIMEOUT_MS = 180_000;
 /** 本地模型或运行时的安装状态。 */
 export type LocalModelInstallStatus = 'NOT_INSTALLED' | 'DOWNLOADING' | 'INSTALLED' | 'FAILED';
 
+/** 本地语音模型的能力类型。 */
+export type SpeechCapability = 'ASR' | 'TTS';
+
 /** 模型在指定语言下的质量评级。 */
 export type LocalModelQuality = 'good' | 'fair' | 'poor' | 'unsupported';
 
@@ -30,12 +33,13 @@ export interface LocalSpeechRuntimeVO {
   error?: string | null;
 }
 
-/** 单条本地语音识别模型视图（对应后端 LocalSpeechModelVO）。 */
+/** 单条本地语音模型视图（覆盖识别与朗读，对应后端 LocalSpeechModelVO）。 */
 export interface LocalSpeechModelVO {
   id: string;
   name: string;
   description: string;
   engineType: string;
+  capability: SpeechCapability;
   sizeBytes?: number | null;
   recommendedFor: string[];
   qualityByLang: Record<string, LocalModelQuality | string>;
@@ -84,7 +88,7 @@ export class SpeechAPI {
     return http.get<any, Result<LocalSpeechOverviewVO>>('/speech/local-models');
   }
 
-  /** 启动指定本地语音模型下载（缺失运行时时后端自动先下载运行时）。 */
+  /** 启动指定本地语音模型下载。 */
   static async startLocalModelDownload(id: string): Promise<Result<LocalSpeechOverviewVO>> {
     return http.post<any, Result<LocalSpeechOverviewVO>>(
       `/speech/local-models/${encodeURIComponent(id)}/download`);

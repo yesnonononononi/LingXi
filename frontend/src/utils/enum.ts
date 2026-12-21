@@ -85,11 +85,11 @@ export function normalizeContextWindow(raw: unknown, fallback: ContextWindowPres
   return CONTEXT_WINDOW_PRESETS.includes(normalized) ? normalized : fallback;
 }
 
-/** 语音识别模式：对应后端 {@code TranscriptionMode}（CLOUD / LOCAL）。 */
+/** 语音运行模式（朗读与语音输入共用）：对应后端 {@code TranscriptionMode}（CLOUD / LOCAL）。 */
 export const TRANSCRIPTION_MODES = ['CLOUD', 'LOCAL'] as const;
 export type TranscriptionMode = (typeof TRANSCRIPTION_MODES)[number];
 
-/** 归一化语音识别模式：缺省或未知值一律回落 CLOUD，保持与历史云端行为一致。 */
+/** 归一化语音运行模式：缺省或未知值一律回落 CLOUD，保持与历史云端行为一致。 */
 export function normalizeTranscriptionMode(
   raw: unknown,
   fallback: TranscriptionMode = 'CLOUD'

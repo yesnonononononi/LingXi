@@ -1,5 +1,6 @@
 package com.summit.dp.speech.infrastructure.download;
 
+import com.summit.dp.speech.domain.model.SpeechCapability;
 import com.summit.dp.speech.domain.model.SpeechModelManifest;
 import com.summit.dp.speech.infrastructure.catalog.ClasspathSpeechModelCatalog;
 import org.junit.jupiter.api.AfterEach;
@@ -38,11 +39,11 @@ class LocalSpeechModelManagerTest {
     @BeforeEach
     void setUp() {
         when(catalog.findModel(MODEL_ID)).thenReturn(Optional.of(new SpeechModelManifest.ModelSpec(
-                MODEL_ID, MODEL_ID, null, "sherpa-onnx-whisper", 10L, List.of(), Map.of(),
+                MODEL_ID, MODEL_ID, null, "sherpa-onnx-whisper", SpeechCapability.ASR, 10L, List.of(), Map.of(),
                 new SpeechModelManifest.ArtifactSpec("https://example.test/model.tar.bz2", null, "sha",
                         List.of("tiny-tokens.txt")))));
         when(catalog.runtimeForCurrentPlatform()).thenReturn(Optional.of(new SpeechModelManifest.PlatformRuntimeSpec(
-                20L, "bin/sherpa-onnx-offline.exe",
+                20L, "bin/sherpa-onnx-offline.exe", "bin/sherpa-onnx-offline-tts.exe",
                 new SpeechModelManifest.ArtifactSpec("https://example.test/runtime.tar.bz2", null, "sha",
                         List.of("bin/sherpa-onnx-offline.exe")))));
         manager = new LocalSpeechModelManager(catalog, downloader, dataDir.toString());

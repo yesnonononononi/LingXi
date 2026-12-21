@@ -151,7 +151,7 @@ class SpeechServiceTest {
     /** 本地一路必须在云端 modelId 校验之前分流：没配云端语音模型也该能走本地。 */
     @Test
     void localModeRoutesToTheEngineEvenWithoutACloudModel() {
-        LocalTranscriptionEngine engine = mock(LocalTranscriptionEngine.class);
+        LocalSpeechEngine engine = mock(LocalSpeechEngine.class);
         SpeechService local = new SpeechService(models, settings, gateway, engine);
         when(settings.current()).thenReturn(Optional.of(SettingsView.builder()
                 .transcriptionMode(TranscriptionMode.LOCAL)
@@ -161,6 +161,24 @@ class SpeechServiceTest {
         MultipartFile file = new MockMultipartFile("file", "a.wav", "audio/wav", new byte[]{1, 2});
 
         assertEquals("本地识别", local.transcribe(file));
+        verifyNoInteractions(gateway);
+    }
+
+    /** 本地朗读一路同样在云端 speechModelId 校验之前分流，返回 WAV 内联音频。 */
+    @Test
+    void localSpeechModeRoutesToTheEngineEvenWithoutACloudModel() {
+        LocalSpeechEngine engine = mock(LocalSpeechEngine.class);
+        SpeechService local = new SpeechService(models, settings, gateway, engine);
+        byte[] wavBytes = new byte[]{82, 73, 70, 70};
+        when(settings.current()).thenReturn(Optional.of(SettingsView.builder()
+                .speechMode(TranscriptionMode.LOCAL)
+                .localSpeechModelId("vits-melo-tts-zh_en").build()));
+        when(engine.synthesize("你好", "vits-melo-tts-zh_en")).thenReturn(wavBytes);
+
+        SpeechAudioVO audio = local.synthesize("  你好  ");
+
+        assertEquals(Base64.getEncoder().encodeToString(wavBytes), audio.base64Data());
+        assertEquals("audio/wav", audio.mimeType());
         verifyNoInteractions(gateway);
     }
 

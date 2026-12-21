@@ -73,6 +73,12 @@ public class UserConfigRequest {
     /** 语音合成模型（关联 model_config.id；空表示不朗读） */
     private Long speechModelId;
     private boolean speechModelIdPresent;
+    /** 语音朗读模式（CLOUD/LOCAL；显式传 null 回到默认 CLOUD） */
+    private String speechMode;
+    private boolean speechModePresent;
+    /** 本地语音朗读模型 ID（显式传 null 取消选中） */
+    private String localSpeechModelId;
+    private boolean localSpeechModelIdPresent;
     /** 语音识别模型（关联 model_config.id；空表示不支持语音输入） */
     private Long transcriptionModelId;
     private boolean transcriptionModelIdPresent;
@@ -126,6 +132,20 @@ public class UserConfigRequest {
     public void markSpeechModelIdPresent(Long speechModelId) {
         this.speechModelId = speechModelId;
         this.speechModelIdPresent = true;
+    }
+
+    /** 显式 null 回到默认 CLOUD，未传入则保持原值。 */
+    @JsonSetter("speechMode")
+    public void markSpeechModePresent(String speechMode) {
+        this.speechMode = speechMode;
+        this.speechModePresent = true;
+    }
+
+    /** 显式 null 取消本地朗读模型，未传入则保持原值。 */
+    @JsonSetter("localSpeechModelId")
+    public void markLocalSpeechModelIdPresent(String localSpeechModelId) {
+        this.localSpeechModelId = localSpeechModelId;
+        this.localSpeechModelIdPresent = true;
     }
 
     /** 显式 null 取消语音输入模型，未传入则保持原值。 */

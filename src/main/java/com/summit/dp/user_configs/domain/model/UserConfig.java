@@ -166,6 +166,10 @@ public class UserConfig {
     private Integer imageGenerationMaxCalls;
     /** 语音合成模型（关联 model_config.id）：朗读一轮回复的正文，空表示不朗读。 */
     private Long speechModelId;
+    /** 语音朗读模式：CLOUD / LOCAL；空值表示未设置，读取时归一为 {@link TranscriptionMode#DEFAULT}。 */
+    private TranscriptionMode speechMode;
+    /** 本地语音朗读模型 ID；空值表示未选中。 */
+    private String localSpeechModelId;
     /** 语音识别模型（关联 model_config.id）：把录音转成输入框文本，空表示不支持语音输入。 */
     private Long transcriptionModelId;
     /** 语音识别模式：CLOUD / LOCAL；空值表示未设置，读取时归一为 {@link TranscriptionMode#DEFAULT}。 */
@@ -402,6 +406,23 @@ public class UserConfig {
         update();
     }
 
+    /** 切换语音朗读模式；空值回到默认（CLOUD），不清空已配置的云端 {@link #speechModelId}。 */
+    public void changeSpeechMode(String rawMode) {
+        this.speechMode = TranscriptionMode.parseStrict(rawMode);
+        update();
+    }
+
+    /** 读取侧归一：未设置时按 {@link TranscriptionMode#DEFAULT} 输出。 */
+    public TranscriptionMode resolveSpeechMode() {
+        return this.speechMode == null ? TranscriptionMode.DEFAULT : this.speechMode;
+    }
+
+    /** 切换本地语音朗读模型；空值表示取消选中。 */
+    public void changeLocalSpeechModel(String localModelId) {
+        this.localSpeechModelId = normalizeLocalModelId(localModelId);
+        update();
+    }
+
     /** 切换语音输入（识别）模型；空值表示不支持语音输入。 */
     public void changeTranscriptionModel(Long transcriptionModelId) {
         this.transcriptionModelId = transcriptionModelId;
@@ -421,16 +442,18 @@ public class UserConfig {
 
     /** 切换本地语音识别模型；空值表示取消选中。 */
     public void changeLocalTranscriptionModel(String localModelId) {
+        this.localTranscriptionModelId = normalizeLocalModelId(localModelId);
+        update();
+    }
+
+    private String normalizeLocalModelId(String localModelId) {
         if (localModelId == null || localModelId.isBlank()) {
-            this.localTranscriptionModelId = null;
-            update();
-            return;
+            return null;
         }
         String trimmed = localModelId.trim();
         throwIf(trimmed.length() > MAX_LOCAL_MODEL_ID_LENGTH || !LOCAL_MODEL_ID_PATTERN.matcher(trimmed).matches(),
                 "本地语音模型标识不合法: " + localModelId);
-        this.localTranscriptionModelId = trimmed;
-        update();
+        return trimmed;
     }
 
     /** 切换语音识别语言；空值或 {@code auto} 表示自动检测。 */

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import {computed, useId} from 'vue';
-import {Delete02Icon} from '@hugeicons/core-free-icons';
-import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import {useI18n} from '../../../i18n';
 import {useCompactionTab} from './useCompactionTab';
+import LocalSpeechModelTable from './LocalSpeechModelTable.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import ModelSelectTrigger from '../../../components/model/ModelSelectTrigger.vue';
 import LxInput from '../../../components/common/LxInput.vue';
@@ -51,15 +50,20 @@ const {
   transcriptionDisabled,
   transcriptionUnavailable,
   chooseTranscription,
+  speechMode,
+  speechModeDisabled,
+  chooseSpeechMode,
   transcriptionMode,
   transcriptionModeDisabled,
   chooseTranscriptionMode,
+  anyLocalSpeechMode,
   transcriptionLanguage,
   transcriptionLanguageOptions,
   transcriptionLanguageDisabled,
   chooseTranscriptionLanguage,
   localOverview,
-  localModelRows,
+  localTranscriptionModelRows,
+  localSpeechModelRows,
   localModelsError,
   localRuntimeBusy,
   localStatusAnnouncement,
@@ -67,6 +71,7 @@ const {
   downloadLocalModel,
   cancelLocalModelDownload,
   chooseLocalTranscriptionModel,
+  chooseLocalSpeechModel,
   deleteLocalModel,
   installLocalRuntime,
   cancelLocalRuntimeDownload,
@@ -82,8 +87,6 @@ const {
 const cardClass = 'rounded-2xl border border-lx-border-subtle';
 const titleClass = 'text-xs font-semibold text-lx-primary-soft dark:text-lx-primary';
 const hintClass = 'text-lx-fs-sm leading-relaxed text-lx-muted';
-const primaryBtnClass =
-  'h-8 px-3 rounded-xl text-xs font-medium transition cursor-pointer bg-lx-accent text-lx-on-accent hover:bg-lx-accent-hover disabled:cursor-not-allowed disabled:opacity-50';
 const ghostBtnClass =
   'h-8 px-3 rounded-xl border text-xs font-medium transition cursor-pointer border-lx-border text-lx-secondary hover:bg-lx-surface-hover disabled:cursor-not-allowed disabled:opacity-50';
 const trackClass = 'h-1.5 w-full rounded-full overflow-hidden bg-lx-surface-active';
@@ -260,23 +263,149 @@ const maxTokensFill = computed(() => {
             <p :class="[hintClass, 'mt-0.5']">{{ t('settings.compaction.speechHelp') }}</p>
           </div>
 
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <label :for="`${id}-speech-model`" class="min-w-0 text-xs font-medium text-lx-secondary">{{ t('settings.compaction.speechChoose') }}</label>
-            <div class="w-full sm:w-52 shrink-0">
-              <SettingsSelect
-                :id="`${id}-speech-model`"
-                :label="t('settings.compaction.speechChoose')"
-                :model-value="speechSelectedId"
-                :options="speechOptions"
-                :disabled="speechDisabled"
-                data-testid="speech-model-select"
-                @update:model-value="chooseSpeech"
-              >
-                <template #trigger="{ selected, isOpen: menuOpen }">
-                  <ModelSelectTrigger :selected="selected" :is-open="menuOpen" :placeholder="t('settings.compaction.speechChoose')" />
-                </template>
-              </SettingsSelect>
+          <!-- 任一路启用本地模式时展示共享的推理运行时状态栏与通知区 -->
+          <div v-if="anyLocalSpeechMode" class="space-y-2 pt-2 border-t border-lx-border-faint">
+            <div role="status" aria-live="polite" class="sr-only">{{ localStatusAnnouncement }}</div>
+
+            <div v-if="localModelsError" class="rounded-xl border border-dashed border-lx-border-subtle px-3 py-2.5 text-xs text-lx-danger">
+              {{ localModelsError }}
+              <button type="button" class="ml-1.5 underline cursor-pointer text-lx-muted" @click="reloadLocalModels">
+                {{ t('settings.compaction.retry') }}
+              </button>
             </div>
+
+            <div v-else-if="localOverview" class="flex flex-wrap items-center justify-between gap-2 text-lx-fs-sm text-lx-muted">
+              <span>
+                {{ t('settings.compaction.localRuntimeStatus') }} · {{ localOverview.runtime.platform }}
+                <span v-if="localOverview.runtime.version"> ({{ localOverview.runtime.version }})</span>
+              </span>
+              <div class="inline-flex items-center gap-1.5">
+                <span v-if="localOverview.runtime.status === 'INSTALLED'" class="text-lx-success">
+                  {{ t('settings.compaction.localRuntimeInstalled') }}
+                </span>
+                <span v-else-if="localOverview.runtime.status === 'DOWNLOADING'" class="tabular-nums text-lx-primary-soft">
+                  {{ t('settings.compaction.localRuntimeDownloading') }} {{ localOverview.runtime.percent }}%
+                </span>
+                <span v-else-if="localOverview.runtime.status === 'FAILED'" class="text-lx-danger">
+                  {{ localOverview.runtime.error || localOverview.runtime.unavailableReason }}
+                </span>
+                <span v-else>
+                  {{ localOverview.runtime.downloadable
+                    ? t('settings.compaction.localRuntimeMissing')
+                    : localOverview.runtime.unavailableReason }}
+                </span>
+                <button
+                  v-if="localOverview.runtime.status === 'INSTALLED'"
+                  type="button"
+                  :class="ghostBtnClass"
+                  :disabled="localRuntimeBusy"
+                  data-testid="local-runtime-uninstall"
+                  @click="uninstallLocalRuntime"
+                >
+                  {{ t('settings.compaction.localRuntimeUninstall') }}
+                </button>
+                <button
+                  v-else-if="localOverview.runtime.status === 'DOWNLOADING'"
+                  type="button"
+                  :class="ghostBtnClass"
+                  :disabled="localRuntimeBusy"
+                  data-testid="local-runtime-cancel"
+                  @click="cancelLocalRuntimeDownload"
+                >
+                  {{ t('settings.compaction.localModelCancel') }}
+                </button>
+                <button
+                  v-else
+                  type="button"
+                  :class="ghostBtnClass"
+                  :disabled="localRuntimeBusy || !localOverview.runtime.downloadable"
+                  data-testid="local-runtime-install"
+                  @click="installLocalRuntime"
+                >
+                  {{ localOverview.runtime.status === 'FAILED'
+                    ? t('settings.compaction.localModelRetry')
+                    : t('settings.compaction.localRuntimeInstall') }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 朗读方式：[这台电脑 | 云端] 分段开关与模型选择 -->
+          <div class="pt-2 border-t border-lx-border-faint space-y-2.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <span :id="`${id}-speech-mode-label`" class="min-w-0 text-xs font-medium text-lx-secondary">
+                {{ t('settings.compaction.speechMode') }}
+              </span>
+              <div
+                role="radiogroup"
+                :aria-labelledby="`${id}-speech-mode-label`"
+                data-testid="speech-mode-switch"
+                class="inline-flex shrink-0 rounded-xl border border-lx-border-subtle bg-lx-surface-sunken p-0.5"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  :aria-checked="speechMode === 'LOCAL'"
+                  :disabled="speechModeDisabled"
+                  data-testid="speech-mode-local"
+                  :class="[
+                    'h-7 px-3 rounded-lg text-xs font-medium transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
+                    speechMode === 'LOCAL'
+                      ? 'bg-lx-accent text-lx-on-accent shadow-sm'
+                      : 'text-lx-secondary hover:text-lx-primary hover:bg-lx-surface-hover',
+                  ]"
+                  @click="chooseSpeechMode('LOCAL')"
+                >
+                  {{ t('settings.compaction.transcriptionModeLocal') }}
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  :aria-checked="speechMode === 'CLOUD'"
+                  :disabled="speechModeDisabled"
+                  data-testid="speech-mode-cloud"
+                  :class="[
+                    'h-7 px-3 rounded-lg text-xs font-medium transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
+                    speechMode === 'CLOUD'
+                      ? 'bg-lx-accent text-lx-on-accent shadow-sm'
+                      : 'text-lx-secondary hover:text-lx-primary hover:bg-lx-surface-hover',
+                  ]"
+                  @click="chooseSpeechMode('CLOUD')"
+                >
+                  {{ t('settings.compaction.transcriptionModeCloud') }}
+                </button>
+              </div>
+            </div>
+
+            <div v-if="speechMode === 'CLOUD'" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <label :for="`${id}-speech-model`" class="min-w-0 text-xs font-medium text-lx-secondary">{{ t('settings.compaction.speechChoose') }}</label>
+              <div class="w-full sm:w-52 shrink-0">
+                <SettingsSelect
+                  :id="`${id}-speech-model`"
+                  :label="t('settings.compaction.speechChoose')"
+                  :model-value="speechSelectedId"
+                  :options="speechOptions"
+                  :disabled="speechDisabled"
+                  data-testid="speech-model-select"
+                  @update:model-value="chooseSpeech"
+                >
+                  <template #trigger="{ selected, isOpen: menuOpen }">
+                    <ModelSelectTrigger :selected="selected" :is-open="menuOpen" :placeholder="t('settings.compaction.speechChoose')" />
+                  </template>
+                </SettingsSelect>
+              </div>
+            </div>
+
+            <LocalSpeechModelTable
+              v-else-if="localOverview"
+              :rows="localSpeechModelRows"
+              :show-quality="false"
+              test-id="local-tts-models-panel"
+              @download="downloadLocalModel"
+              @cancel="cancelLocalModelDownload"
+              @use="chooseLocalSpeechModel"
+              @delete="deleteLocalModel"
+            />
           </div>
 
           <div class="pt-2 border-t border-lx-border-faint space-y-2.5">
@@ -368,199 +497,20 @@ const maxTokensFill = computed(() => {
               </div>
             </template>
 
-            <!-- 本地模式：推理运行时状态与模型清单 -->
-            <div v-else class="space-y-2" data-testid="local-speech-models-panel">
-              <div role="status" aria-live="polite" class="sr-only">{{ localStatusAnnouncement }}</div>
-
-              <div v-if="localModelsError" class="rounded-xl border border-dashed border-lx-border-subtle px-3 py-2.5 text-xs text-lx-danger">
-                {{ localModelsError }}
-                <button type="button" class="ml-1.5 underline cursor-pointer text-lx-muted" @click="reloadLocalModels">
-                  {{ t('settings.compaction.retry') }}
-                </button>
-              </div>
-
-              <template v-else-if="localOverview">
-                <div class="flex flex-wrap items-center justify-between gap-2 text-lx-fs-sm text-lx-muted">
-                  <span>
-                    {{ t('settings.compaction.localRuntimeStatus') }} · {{ localOverview.runtime.platform }}
-                    <span v-if="localOverview.runtime.version"> ({{ localOverview.runtime.version }})</span>
-                  </span>
-                  <div class="inline-flex items-center gap-1.5">
-                    <span v-if="localOverview.runtime.status === 'INSTALLED'" class="text-lx-success">
-                      {{ t('settings.compaction.localRuntimeInstalled') }}
-                    </span>
-                    <span v-else-if="localOverview.runtime.status === 'DOWNLOADING'" class="tabular-nums text-lx-primary-soft">
-                      {{ t('settings.compaction.localRuntimeDownloading') }} {{ localOverview.runtime.percent }}%
-                    </span>
-                    <span v-else-if="localOverview.runtime.status === 'FAILED'" class="text-lx-danger">
-                      {{ localOverview.runtime.error || localOverview.runtime.unavailableReason }}
-                    </span>
-                    <span v-else>
-                      {{ localOverview.runtime.downloadable
-                        ? t('settings.compaction.localRuntimeMissing')
-                        : localOverview.runtime.unavailableReason }}
-                    </span>
-                    <button
-                      v-if="localOverview.runtime.status === 'INSTALLED'"
-                      type="button"
-                      :class="ghostBtnClass"
-                      :disabled="localRuntimeBusy"
-                      data-testid="local-runtime-uninstall"
-                      @click="uninstallLocalRuntime"
-                    >
-                      {{ t('settings.compaction.localRuntimeUninstall') }}
-                    </button>
-                    <button
-                      v-else-if="localOverview.runtime.status === 'DOWNLOADING'"
-                      type="button"
-                      :class="ghostBtnClass"
-                      :disabled="localRuntimeBusy"
-                      data-testid="local-runtime-cancel"
-                      @click="cancelLocalRuntimeDownload"
-                    >
-                      {{ t('settings.compaction.localModelCancel') }}
-                    </button>
-                    <button
-                      v-else
-                      type="button"
-                      :class="ghostBtnClass"
-                      :disabled="localRuntimeBusy || !localOverview.runtime.downloadable"
-                      data-testid="local-runtime-install"
-                      @click="installLocalRuntime"
-                    >
-                      {{ localOverview.runtime.status === 'FAILED'
-                        ? t('settings.compaction.localModelRetry')
-                        : t('settings.compaction.localRuntimeInstall') }}
-                    </button>
-                  </div>
-                </div>
-
-                <div class="overflow-x-auto rounded-xl border border-lx-border-faint">
-                  <table class="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr class="border-b border-lx-border-faint bg-lx-surface-sunken text-lx-fs-sm text-lx-muted">
-                        <th scope="col" class="px-3 py-2 font-medium">{{ t('settings.compaction.localModelColModel') }}</th>
-                        <th scope="col" class="px-2.5 py-2 font-medium whitespace-nowrap">{{ t('settings.compaction.localModelColQuality') }}</th>
-                        <th scope="col" class="px-2.5 py-2 font-medium whitespace-nowrap">{{ t('settings.compaction.localModelColSize') }}</th>
-                        <th scope="col" class="px-3 py-2 font-medium text-right whitespace-nowrap">{{ t('settings.compaction.localModelColAction') }}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr
-                        v-for="row in localModelRows"
-                        :key="row.model.id"
-                        :data-testid="`local-model-row-${row.model.id}`"
-                        :class="[
-                          'border-t border-lx-border-faint first:border-t-0 align-middle',
-                          row.unsupported ? 'opacity-50' : '',
-                        ]"
-                      >
-                        <td class="px-3 py-2.5 min-w-0">
-                          <div class="flex flex-wrap items-center gap-1.5">
-                            <span class="font-medium text-lx-primary-soft">{{ row.model.name }}</span>
-                            <span
-                              v-if="row.recommended"
-                              class="rounded-md bg-lx-accent-soft px-1.5 py-0.5 text-lx-fs-xs font-medium text-lx-accent"
-                            >
-                              {{ t('settings.compaction.localModelRecommended') }}
-                            </span>
-                          </div>
-                          <p :class="[hintClass, 'mt-0.5']">{{ row.model.description }}</p>
-                          <p v-if="!row.model.downloadable && row.model.unavailableReason" class="mt-0.5 text-lx-fs-sm text-lx-warning">
-                            {{ row.model.unavailableReason }}
-                          </p>
-                          <p v-else-if="row.model.status === 'FAILED' && row.model.error" class="mt-0.5 text-lx-fs-sm text-lx-danger">
-                            {{ row.model.error }}
-                          </p>
-                          <div v-if="row.model.status === 'DOWNLOADING'" class="mt-1.5 flex items-center gap-2">
-                            <progress
-                              class="local-speech-progress h-1.5 flex-1"
-                              :value="row.model.percent"
-                              max="100"
-                              :aria-label="`${row.model.name} ${t('settings.compaction.localModelDownloading')}`"
-                            />
-                            <span class="text-lx-fs-sm text-lx-muted tabular-nums whitespace-nowrap">
-                              {{ row.model.percent }}%
-                            </span>
-                          </div>
-                        </td>
-                        <td class="px-2.5 py-2.5 whitespace-nowrap">
-                          <span
-                            :class="[
-                              'text-lx-fs-sm font-medium',
-                              row.qualityKey === 'good' ? 'text-lx-success'
-                                : row.qualityKey === 'poor' ? 'text-lx-warning'
-                                : row.unsupported ? 'text-lx-danger'
-                                : 'text-lx-secondary',
-                            ]"
-                          >
-                            {{ row.qualityLabel }}
-                          </span>
-                        </td>
-                        <td class="px-2.5 py-2.5 whitespace-nowrap text-lx-fs-sm text-lx-muted tabular-nums">
-                          {{ row.sizeText }}
-                        </td>
-                        <td class="px-3 py-2.5 text-right whitespace-nowrap">
-                          <div class="inline-flex items-center justify-end gap-1.5">
-                            <template v-if="row.model.status === 'INSTALLED'">
-                              <span
-                                v-if="row.active"
-                                class="inline-flex h-8 items-center rounded-xl bg-lx-accent-soft px-2.5 text-xs font-medium text-lx-accent"
-                              >
-                                {{ t('settings.compaction.localModelInUse') }}
-                              </span>
-                              <button
-                                v-else
-                                type="button"
-                                :class="ghostBtnClass"
-                                :disabled="row.busy"
-                                @click="chooseLocalTranscriptionModel(row.model.id)"
-                              >
-                                {{ t('settings.compaction.localModelUse') }}
-                              </button>
-                              <button
-                                type="button"
-                                class="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-lx-border text-lx-muted hover:text-lx-danger hover:bg-lx-surface-hover transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-                                :aria-label="`${t('settings.compaction.localModelDelete')} ${row.model.name}`"
-                                :disabled="row.busy"
-                                @click="deleteLocalModel(row.model.id)"
-                              >
-                                <HugeiconsIcon :icon="Delete02Icon as IconArray" :size="14" :stroke-width="1.8" aria-hidden="true" />
-                              </button>
-                            </template>
-                            <template v-else-if="row.model.status === 'DOWNLOADING'">
-                              <button
-                                type="button"
-                                :class="ghostBtnClass"
-                                :disabled="row.busy"
-                                @click="cancelLocalModelDownload(row.model.id)"
-                              >
-                                {{ t('settings.compaction.localModelCancel') }}
-                              </button>
-                            </template>
-                            <template v-else>
-                              <button
-                                type="button"
-                                :class="row.recommended ? primaryBtnClass : ghostBtnClass"
-                                :disabled="row.busy || row.unsupported || !row.model.downloadable"
-                                @click="downloadLocalModel(row.model.id)"
-                              >
-                                {{ row.model.status === 'FAILED'
-                                  ? t('settings.compaction.localModelRetry')
-                                  : t('settings.compaction.localModelDownload') }}
-                              </button>
-                            </template>
-                          </div>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </template>
-            </div>
+            <!-- 本地模式：识别模型清单 -->
+            <LocalSpeechModelTable
+              v-else-if="localOverview"
+              :rows="localTranscriptionModelRows"
+              :show-quality="true"
+              test-id="local-speech-models-panel"
+              @download="downloadLocalModel"
+              @cancel="cancelLocalModelDownload"
+              @use="chooseLocalTranscriptionModel"
+              @delete="deleteLocalModel"
+            />
           </div>
 
-          <p v-if="speechUnavailable || (transcriptionMode === 'CLOUD' && transcriptionUnavailable)" class="text-lx-fs-sm text-lx-warning">
+          <p v-if="(speechMode === 'CLOUD' && speechUnavailable) || (transcriptionMode === 'CLOUD' && transcriptionUnavailable)" class="text-lx-fs-sm text-lx-warning">
             {{ t('settings.compaction.speechUnavailable') }}
           </p>
           <div v-if="audioModelsMissing">
@@ -624,30 +574,3 @@ const maxTokensFill = computed(() => {
     </template>
   </div>
 </template>
-
-<style scoped>
-/* 原生 <progress> 自定义轨道与填充（WebKit/Firefox 伪元素分规则编写，遵循主题令牌） */
-.local-speech-progress {
-  appearance: none;
-  border: 0 solid;
-  border-radius: 9999px;
-  overflow: clip;
-  background: var(--lx-surface-active);
-}
-
-.local-speech-progress::-webkit-progress-bar {
-  background: transparent;
-}
-
-.local-speech-progress::-webkit-progress-value {
-  background: var(--lx-accent);
-  border-radius: 9999px;
-  transition: inline-size 0.3s;
-}
-
-.local-speech-progress::-moz-progress-bar {
-  background: var(--lx-accent);
-  border-radius: 9999px;
-  transition: inline-size 0.3s;
-}
-</style>

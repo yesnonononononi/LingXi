@@ -2,7 +2,7 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {ModelAPI} from '../../../services/model';
 import {CompactionSettingsAPI} from '../../../services/compaction';
-import {SpeechAPI, type LocalSpeechModelVO, type LocalSpeechOverviewVO} from '../../../services/speech';
+import {SpeechAPI, type LocalSpeechModelVO, type LocalSpeechOverviewVO, type SpeechCapability} from '../../../services/speech';
 import {isOk} from '../../../utils/api';
 import {t} from '../../../i18n';
 import type {CompactionParamsVO, ModelConfigVO, ProviderModelGroupVO} from '../../../types/chat';
@@ -209,16 +209,27 @@ export function useCompactionTab() {
   const speechModels = computed(() => models.value.filter(model => model.credentialConfigured && isSpeechModel(model)));
   const transcriptionModels = computed(() => models.value.filter(model => model.credentialConfigured && isTranscriptionModel(model)));
 
-  const transcriptionMode = computed<TranscriptionMode>(() => store.transcriptionMode);
-  const transcriptionModeDisabled = computed(() => !store.loaded || loading.value
-    || store.savingKeys.has('transcriptionMode'));
+  const isModeDisabled = (field: 'speechMode' | 'transcriptionMode') => (
+    !store.loaded || loading.value || store.savingKeys.has(field)
+  );
 
-  async function chooseTranscriptionMode(mode: TranscriptionMode) {
-    if (transcriptionModeDisabled.value || mode === store.transcriptionMode) return;
-    if (!await store.patch('transcriptionMode', mode, {transcriptionMode: mode})) {
+  async function chooseMode(field: 'speechMode' | 'transcriptionMode', mode: TranscriptionMode) {
+    if (isModeDisabled(field) || mode === store[field]) return;
+    const payload = field === 'speechMode' ? {speechMode: mode} : {transcriptionMode: mode};
+    if (!await store.patch(field, mode, payload)) {
       toast(t('settings.compaction.saveFailed'), 'danger');
     }
   }
+
+  const speechMode = computed<TranscriptionMode>(() => store.speechMode);
+  const speechModeDisabled = computed(() => isModeDisabled('speechMode'));
+  const chooseSpeechMode = (mode: TranscriptionMode) => chooseMode('speechMode', mode);
+
+  const transcriptionMode = computed<TranscriptionMode>(() => store.transcriptionMode);
+  const transcriptionModeDisabled = computed(() => isModeDisabled('transcriptionMode'));
+  const chooseTranscriptionMode = (mode: TranscriptionMode) => chooseMode('transcriptionMode', mode);
+
+  const anyLocalSpeechMode = computed(() => speechMode.value === 'LOCAL' || transcriptionMode.value === 'LOCAL');
 
   const transcriptionLanguage = computed<string>(() => store.transcriptionLanguage ?? '');
   const transcriptionLanguageOptions = computed<SelectOption<string>[]>(() => [
@@ -247,8 +258,8 @@ export function useCompactionTab() {
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
 
-  /** 云端模式下缺少转写模型才提示去模型页添加；本地模式不再要求云端转写模型。 */
-  const audioModelsMissing = computed(() => speechModels.value.length === 0
+  /** 仅在云端模式下缺失对应云端模型时提示去模型页添加。 */
+  const audioModelsMissing = computed(() => (speechMode.value === 'CLOUD' && speechModels.value.length === 0)
     || (transcriptionMode.value === 'CLOUD' && transcriptionModels.value.length === 0));
 
   const speechSelectedId = computed(() => (store.speechModelId == null ? '' : String(store.speechModelId)));
@@ -298,27 +309,34 @@ export function useCompactionTab() {
 
   const effectiveLangKey = computed(() => transcriptionLanguage.value || 'auto');
 
-  const localModelRows = computed<LocalSpeechModelRow[]>(() => {
+  const buildLocalModelRows = (capability: SpeechCapability): LocalSpeechModelRow[] => {
     const overview = localOverview.value;
     if (!overview) return [];
-    const langKey = effectiveLangKey.value;
-    return overview.models.map(model => {
-      const quality = String(model.qualityByLang[langKey] ?? '');
-      const sizeBytes = model.status === 'INSTALLED' && model.diskBytes > 0
-        ? model.diskBytes
-        : (model.sizeBytes ?? 0);
-      return {
-        model,
-        qualityKey: quality,
-        qualityLabel: qualityLabelOf(quality),
-        unsupported: quality === 'unsupported',
-        recommended: model.recommendedFor.includes(langKey),
-        active: store.localTranscriptionModelId === model.id,
-        sizeText: sizeBytes > 0 ? formatBytes(sizeBytes) : '—',
-        busy: localModelsBusyIds.value.has(model.id),
-      };
-    });
-  });
+    const isAsr = capability === 'ASR';
+    const langKey = isAsr ? effectiveLangKey.value : 'auto';
+    const activeId = isAsr ? store.localTranscriptionModelId : store.localSpeechModelId;
+    return overview.models
+      .filter(model => model.capability === capability)
+      .map(model => {
+        const quality = isAsr ? String(model.qualityByLang[langKey] ?? '') : '';
+        const sizeBytes = model.status === 'INSTALLED' && model.diskBytes > 0
+          ? model.diskBytes
+          : (model.sizeBytes ?? 0);
+        return {
+          model,
+          qualityKey: quality,
+          qualityLabel: isAsr ? qualityLabelOf(quality) : '',
+          unsupported: isAsr && quality === 'unsupported',
+          recommended: model.recommendedFor.includes(langKey),
+          active: activeId === model.id,
+          sizeText: sizeBytes > 0 ? formatBytes(sizeBytes) : '—',
+          busy: localModelsBusyIds.value.has(model.id),
+        };
+      });
+  };
+
+  const localTranscriptionModelRows = computed<LocalSpeechModelRow[]>(() => buildLocalModelRows('ASR'));
+  const localSpeechModelRows = computed<LocalSpeechModelRow[]>(() => buildLocalModelRows('TTS'));
 
   const hasActiveLocalDownload = (overview: LocalSpeechOverviewVO | null): boolean => {
     if (!overview) return false;
@@ -357,7 +375,11 @@ export function useCompactionTab() {
     }
     if (newlyInstalled.length > 0) {
       localStatusAnnouncement.value = `${newlyInstalled.map(item => item.name).join('、')} · ${t('settings.compaction.localModelReadyNotice')}`;
-      if (store.localTranscriptionModelId == null && next.localModelId != null) {
+      const shouldReloadConfig = newlyInstalled.some(item => (
+        (item.capability === 'ASR' && store.localTranscriptionModelId == null)
+        || (item.capability === 'TTS' && store.localSpeechModelId == null)
+      ));
+      if (shouldReloadConfig) {
         void store.load(true);
       }
     }
@@ -423,17 +445,23 @@ export function useCompactionTab() {
     });
   }
 
-  async function chooseLocalTranscriptionModel(id: string) {
-    if (!store.loaded || store.savingKeys.has('localTranscriptionModelId')) return;
-    if (!await store.patch('localTranscriptionModelId', id, {localTranscriptionModelId: id})) {
+  async function chooseLocalModel(field: 'localTranscriptionModelId' | 'localSpeechModelId', id: string) {
+    if (!store.loaded || store.savingKeys.has(field)) return;
+    const payload = field === 'localSpeechModelId'
+      ? {localSpeechModelId: id}
+      : {localTranscriptionModelId: id};
+    if (!await store.patch(field, id, payload)) {
       toast(t('settings.compaction.saveFailed'), 'danger');
     }
   }
 
+  const chooseLocalTranscriptionModel = (id: string) => chooseLocalModel('localTranscriptionModelId', id);
+  const chooseLocalSpeechModel = (id: string) => chooseLocalModel('localSpeechModelId', id);
+
   async function deleteLocalModel(id: string) {
     await withLocalBusy(id, async () => {
       try {
-        const wasActive = store.localTranscriptionModelId === id;
+        const wasActive = store.localTranscriptionModelId === id || store.localSpeechModelId === id;
         const result = await SpeechAPI.deleteLocalModel(id);
         if (!isOk(result.code) || !result.data) {
           toast(result.errMsg || t('settings.compaction.localModelsActionFailed'), 'danger');
@@ -561,11 +589,14 @@ export function useCompactionTab() {
     speechSelectedId, speechOptions, speechDisabled, speechUnavailable, chooseSpeech,
     transcriptionSelectedId, transcriptionOptions, transcriptionDisabled, transcriptionUnavailable,
     chooseTranscription, audioModelsMissing,
+    speechMode, speechModeDisabled, chooseSpeechMode,
     transcriptionMode, transcriptionModeDisabled, chooseTranscriptionMode,
+    anyLocalSpeechMode,
     transcriptionLanguage, transcriptionLanguageOptions, transcriptionLanguageDisabled, chooseTranscriptionLanguage,
-    localOverview, localModelRows, localModelsError, localRuntimeBusy, localStatusAnnouncement,
+    localOverview, localTranscriptionModelRows, localSpeechModelRows,
+    localModelsError, localRuntimeBusy, localStatusAnnouncement,
     reloadLocalModels, downloadLocalModel, cancelLocalModelDownload,
-    chooseLocalTranscriptionModel, deleteLocalModel,
+    chooseLocalTranscriptionModel, chooseLocalSpeechModel, deleteLocalModel,
     installLocalRuntime, cancelLocalRuntimeDownload, uninstallLocalRuntime,
     params, loading, loadError, paramsError, load,
   };

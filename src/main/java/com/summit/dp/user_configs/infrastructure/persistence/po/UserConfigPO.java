@@ -205,7 +205,7 @@ public class UserConfigPO {
             private Integer maxCalls;
         }
 
-        /** 语音合成（朗读）模型。 */
+        /** 语音合成（朗读）配置。 */
         @Data
         @Builder
         @NoArgsConstructor
@@ -215,6 +215,10 @@ public class UserConfigPO {
         public static class Speech {
             /** 语音合成模型（关联 model_config.id；空表示不朗读）。 */
             private Long modelId;
+            /** 语音朗读模式（CLOUD/LOCAL；空表示缺省 CLOUD）。 */
+            private String mode;
+            /** 本地语音朗读模型 ID（对应清单条目；空表示未选中）。 */
+            private String localModelId;
         }
 
         /** 语音识别（输入）配置。 */

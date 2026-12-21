@@ -1,6 +1,7 @@
 package com.summit.dp.speech.infrastructure.engine;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.dp.speech.domain.model.SpeechCapability;
 import com.summit.dp.speech.domain.model.SpeechModelManifest;
 import com.summit.dp.speech.infrastructure.catalog.ClasspathSpeechModelCatalog;
 import com.summit.dp.speech.infrastructure.download.LocalSpeechModelManager;
@@ -21,50 +22,72 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** 一次性 CLI 的命令行组装与结果解析：参数拼错或解析挑错行都会让识别静默失败。 */
-class SherpaOnnxTranscriptionEngineTest {
+/** 一次性 CLI 的命令行组装与结果解析：参数拼错或解析挑错行都会让识别或朗读失败。 */
+class SherpaOnnxSpeechEngineTest {
 
-    private static final Path RUNTIME_EXE = Path.of("runtime", "bin", "sherpa-onnx-offline.exe");
+    private static final Path ASR_EXE = Path.of("runtime", "bin", "sherpa-onnx-offline.exe");
+    private static final Path TTS_EXE = Path.of("runtime", "bin", "sherpa-onnx-offline-tts.exe");
     private static final Path AUDIO = Path.of("workspace", "utterance-1", "audio.wav");
+    private static final Path OUTPUT_WAV = Path.of("workspace", "utterance-1", "speech.wav");
     private static final Path WHISPER_DIR = Path.of("models", "whisper-tiny");
     private static final Path SENSE_VOICE_DIR = Path.of("models", "sense-voice-int8");
+    private static final Path MELO_DIR = Path.of("models", "vits-melo-tts-zh_en");
 
     private final LocalSpeechModelManager modelManager = mock(LocalSpeechModelManager.class);
-    private final SherpaOnnxTranscriptionEngine engine = new SherpaOnnxTranscriptionEngine(
+    private final SherpaOnnxSpeechEngine engine = new SherpaOnnxSpeechEngine(
             mock(ClasspathSpeechModelCatalog.class), modelManager, new ObjectMapper());
 
     @BeforeEach
     void modelDirs() {
         when(modelManager.modelDir("whisper-tiny")).thenReturn(WHISPER_DIR);
         when(modelManager.modelDir("sense-voice-int8")).thenReturn(SENSE_VOICE_DIR);
+        when(modelManager.modelDir("vits-melo-tts-zh_en")).thenReturn(MELO_DIR);
     }
 
     @Test
     void whisperCommandPointsAtModelFilesAndEndsWithTheAudioFile() {
-        SpeechModelManifest.ModelSpec model = model("whisper-tiny", "sherpa-onnx-whisper",
+        SpeechModelManifest.ModelSpec model = model("whisper-tiny", "sherpa-onnx-whisper", SpeechCapability.ASR,
                 List.of("tiny-encoder.int8.onnx", "tiny-decoder.int8.onnx", "tiny-tokens.txt"));
 
-        List<String> cmd = engine.buildCommand(RUNTIME_EXE, model, "en", AUDIO);
+        List<String> cmd = engine.buildTranscribeCommand(ASR_EXE, model, "en", AUDIO);
 
-        assertEquals(RUNTIME_EXE.toString(), cmd.getFirst());
+        assertEquals(ASR_EXE.toString(), cmd.getFirst());
         assertTrue(cmd.contains("--tokens=" + WHISPER_DIR.resolve("tiny-tokens.txt")));
         assertTrue(cmd.contains("--whisper-encoder=" + WHISPER_DIR.resolve("tiny-encoder.int8.onnx")));
         assertTrue(cmd.contains("--whisper-decoder=" + WHISPER_DIR.resolve("tiny-decoder.int8.onnx")));
         assertTrue(cmd.contains("--whisper-language=en"));
-        // 音频文件是位置参数，必须落在最后。
         assertEquals(AUDIO.toString(), cmd.getLast());
     }
 
     @Test
     void senseVoiceCommandFallsBackToAutoLanguage() {
-        SpeechModelManifest.ModelSpec model = model("sense-voice-int8", "sherpa-onnx-sense-voice",
+        SpeechModelManifest.ModelSpec model = model("sense-voice-int8", "sherpa-onnx-sense-voice", SpeechCapability.ASR,
                 List.of("model.int8.onnx", "tokens.txt"));
 
-        List<String> cmd = engine.buildCommand(RUNTIME_EXE, model, null, AUDIO);
+        List<String> cmd = engine.buildTranscribeCommand(ASR_EXE, model, null, AUDIO);
 
         assertTrue(cmd.contains("--sense-voice-model=" + SENSE_VOICE_DIR.resolve("model.int8.onnx")));
         assertTrue(cmd.contains("--sense-voice-language=auto"));
         assertEquals(AUDIO.toString(), cmd.getLast());
+    }
+
+    @Test
+    void vitsSynthesizeCommandPointsAtFp32ModelAndEndsWithText() {
+        SpeechModelManifest.ModelSpec model = model("vits-melo-tts-zh_en", "sherpa-onnx-vits", SpeechCapability.TTS,
+                List.of("model.onnx", "tokens.txt", "lexicon.txt"));
+
+        List<String> cmd = engine.buildSynthesizeCommand(TTS_EXE, model, "-- 你好世界", OUTPUT_WAV);
+
+        assertEquals(TTS_EXE.toString(), cmd.getFirst());
+        assertTrue(cmd.stream().anyMatch(arg -> arg.startsWith("--num-threads=")));
+        assertTrue(cmd.contains("--provider=cpu"));
+        assertTrue(cmd.contains("--vits-model=" + MELO_DIR.resolve("model.onnx")));
+        assertTrue(cmd.contains("--vits-tokens=" + MELO_DIR.resolve("tokens.txt")));
+        assertTrue(cmd.contains("--vits-lexicon=" + MELO_DIR.resolve("lexicon.txt")));
+        assertTrue(cmd.contains("--output-filename=" + OUTPUT_WAV));
+        assertFalse(cmd.stream().anyMatch(arg -> arg.startsWith("--vits-data-dir")));
+        assertEquals("--", cmd.get(cmd.size() - 2));
+        assertEquals("-- 你好世界", cmd.getLast());
     }
 
     @Test
@@ -75,7 +98,7 @@ class SherpaOnnxTranscriptionEngineTest {
                 "{\"lang\": \"en\", \"text\": \"  hello world  \", \"tokens\":[\" hello\"]}",
                 "Elapsed seconds: 0.9 s");
 
-        assertEquals("hello world", SherpaOnnxTranscriptionEngine.parseTranscript(output, new ObjectMapper()));
+        assertEquals("hello world", SherpaOnnxSpeechEngine.parseTranscript(output, new ObjectMapper()));
     }
 
     @Test
@@ -95,8 +118,9 @@ class SherpaOnnxTranscriptionEngineTest {
         }
     }
 
-    private static SpeechModelManifest.ModelSpec model(String id, String engineType, List<String> requiredFiles) {
-        return new SpeechModelManifest.ModelSpec(id, id, null, engineType, 1L, List.of(), Map.of(),
+    private static SpeechModelManifest.ModelSpec model(String id, String engineType, SpeechCapability capability,
+                                                       List<String> requiredFiles) {
+        return new SpeechModelManifest.ModelSpec(id, id, null, engineType, capability, 1L, List.of(), Map.of(),
                 new SpeechModelManifest.ArtifactSpec("https://example.test/" + id, null, "sha", requiredFiles));
     }
 

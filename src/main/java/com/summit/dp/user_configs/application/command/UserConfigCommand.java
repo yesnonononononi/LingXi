@@ -37,6 +37,12 @@ public record UserConfigCommand(
         /** 语音合成模型；显式传 null 才清除，靠 {@link #speechModelIdPresent} 区分「没传」。 */
         Long speechModelId,
         boolean speechModelIdPresent,
+        /** 语音朗读模式（CLOUD/LOCAL）；靠 {@link #speechModePresent} 区分「没传」。 */
+        String speechMode,
+        boolean speechModePresent,
+        /** 本地语音朗读模型 ID；靠 {@link #localSpeechModelIdPresent} 区分「没传」。 */
+        String localSpeechModelId,
+        boolean localSpeechModelIdPresent,
         /** 语音识别模型；显式传 null 才清除，靠 {@link #transcriptionModelIdPresent} 区分「没传」。 */
         Long transcriptionModelId,
         boolean transcriptionModelIdPresent,

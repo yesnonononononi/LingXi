@@ -4,7 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.speech.application.service.LocalTranscriptionEngine;
+import com.summit.dp.speech.application.service.LocalSpeechEngine;
+import com.summit.dp.speech.domain.model.SpeechCapability;
 import com.summit.dp.speech.domain.model.SpeechModelManifest;
 import com.summit.dp.speech.domain.model.SpeechPlatform;
 import com.summit.dp.speech.infrastructure.catalog.ClasspathSpeechModelCatalog;
@@ -23,46 +24,47 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
- * 基于 {@code sherpa-onnx-offline} 一次性 CLI 的本地离线识别引擎。
+ * 基于 {@code sherpa-onnx} 一次性 CLI 的本地离线语音引擎（识别与朗读共用）。
  *
- * <p>官方预编译包里只有一次性 CLI 与常驻 websocket 服务两种形态：websocket 服务没有
- * bind 参数、只能监听所有网卡，会把一个无鉴权的识别端口暴露到局域网，因此这里选一次性 CLI ——
- * 每次请求冷加载模型、跑完即退，不占端口也不留进程。冷加载耗时可忽略（whisper-tiny 实测约 1 秒）。</p>
+ * <p>识别调用 {@code sherpa-onnx-offline}，朗读调用 {@code sherpa-onnx-offline-tts}：
+ * 每次请求冷加载模型、跑完即退，不占端口也不留常驻进程。</p>
  *
- * <p>任务目录 {@code speech-models/utterance-*} 由 {@link #transcribe} 自建、finally 内清理：
- * 里面放本次的 WAV 与进程输出，进程输出重定向到文件，避免管道写满导致子进程卡死。</p>
+ * <p>任务目录 {@code speech-models/utterance-*} 由每次调用自建并在 {@code finally} 内清理：
+ * 里面存放本次输入/输出音频与进程日志，进程输出重定向到文件，避免管道写满导致子进程阻塞。</p>
  */
 @Component
 @Slf4j
-public class SherpaOnnxTranscriptionEngine implements LocalTranscriptionEngine {
+public class SherpaOnnxSpeechEngine implements LocalSpeechEngine {
 
     private static final String ENGINE_SENSE_VOICE = "sherpa-onnx-sense-voice";
     private static final String ENGINE_WHISPER = "sherpa-onnx-whisper";
+    private static final String ENGINE_VITS = "sherpa-onnx-vits";
     private static final Set<String> SENSE_VOICE_LANGUAGES = Set.of("auto", "zh", "en", "ja", "ko", "yue");
 
-    /** 一次识别的进程预算：冷加载 + 长录音推理，须小于前端 180 秒的请求超时。 */
+    /** 单次推理进程预算：冷加载 + 推理，须小于前端 180 秒的请求超时。 */
     private static final long RUN_TIMEOUT_SECONDS = 150L;
     /** 失败时回传给用户看的输出尾部行数。 */
     private static final int MAX_LOG_TAIL_LINES = 5;
-    /** 单次识别的临时工作目录名前缀。 */
+    /** 单次推理的临时工作目录名前缀。 */
     private static final String WORKSPACE_PREFIX = "utterance-";
 
     private final ClasspathSpeechModelCatalog catalog;
     private final LocalSpeechModelManager modelManager;
     private final ObjectMapper objectMapper;
 
-    public SherpaOnnxTranscriptionEngine(ClasspathSpeechModelCatalog catalog,
-                                         LocalSpeechModelManager modelManager,
-                                         ObjectMapper objectMapper) {
+    public SherpaOnnxSpeechEngine(ClasspathSpeechModelCatalog catalog,
+                                  LocalSpeechModelManager modelManager,
+                                  ObjectMapper objectMapper) {
         this.catalog = catalog;
         this.modelManager = modelManager;
         this.objectMapper = objectMapper;
     }
 
-    /** 应用启动时清理上次异常退出遗留的工作目录（内含当时那次录音的 WAV）。 */
+    /** 应用启动时清理上次异常退出遗留的工作目录。 */
     @PostConstruct
     void cleanupOrphanWorkspaces() {
         Path rootDir = modelManager.rootDir();
@@ -76,46 +78,55 @@ public class SherpaOnnxTranscriptionEngine implements LocalTranscriptionEngine {
                 }
             }
         } catch (IOException failure) {
-            log.warn("清理本地语音识别残留工作目录失败: dir={}, reason={}", rootDir, failure.getMessage());
+            log.warn("清理本地语音残留工作目录失败: dir={}, reason={}", rootDir, failure.getMessage());
         }
     }
 
     @Override
     public String transcribe(byte[] wavBytes, String modelId, String language) {
-        SpeechModelManifest.ModelSpec model = catalog.findModel(modelId)
-                .orElseThrow(() -> new ClientException("未找到本地语音模型: " + modelId + "，请前往「其它模型配置」重新选择"));
+        SpeechModelManifest.ModelSpec model = requireInstalledModel(modelId, SpeechCapability.ASR, "本地语音识别");
         String normalizedLang = normalizeLanguage(language);
         if (model.isLanguageUnsupported(normalizedLang)) {
             throw new ClientException("当前模型「" + model.name() + "」不支持所选识别语言: " + normalizedLang);
         }
         String effectiveLang = resolveEffectiveLanguage(model, normalizedLang);
-        if (!isRuntimeInstalled()) {
-            throw new ClientException("本地语音推理运行时尚未安装，请先在「其它模型配置」中安装运行时");
-        }
-        if (!isModelInstalled(modelId)) {
-            throw new ClientException("本地语音模型尚未安装，请先在「其它模型配置」中下载");
-        }
         WavPcmValidator.validate(wavBytes);
 
-        Path workspace = null;
-        try {
-            workspace = Files.createTempDirectory(modelManager.rootDir(), WORKSPACE_PREFIX);
+        return withWorkspace("本地语音识别", workspace -> {
             Path audioFile = workspace.resolve("audio.wav");
             Path outputFile = workspace.resolve("run.log");
             Files.write(audioFile, wavBytes);
-            Process process = startProcess(model, effectiveLang, audioFile, outputFile);
-            int exitCode = awaitExit(process);
-            String output = Files.exists(outputFile)
-                    ? Files.readString(outputFile, StandardCharsets.UTF_8) : "";
-            if (exitCode != 0) {
-                throw new ClientException("本地语音识别失败: " + tailLines(output, model.id()));
+            Path executable = resolveExecutable(SpeechModelManifest.PlatformRuntimeSpec::executable);
+            List<String> command = buildTranscribeCommand(executable, model, effectiveLang, audioFile);
+            CliRunResult result = runProcess(modelManager.runtimeDir(), command, outputFile, "本地语音识别");
+            if (result.exitCode() != 0) {
+                throw new ClientException("本地语音识别失败: " + tailLines(result.output(), model.id()));
             }
-            return parseTranscript(output, objectMapper);
-        } catch (IOException failure) {
-            throw new ClientException("本地语音识别失败: " + failure.getMessage(), failure);
-        } finally {
-            deleteWorkspace(workspace);
+            return parseTranscript(result.output(), objectMapper);
+        });
+    }
+
+    @Override
+    public byte[] synthesize(String text, String modelId) {
+        if (text == null || text.isBlank()) {
+            throw new ClientException("没有可朗读的正文");
         }
+        SpeechModelManifest.ModelSpec model = requireInstalledModel(modelId, SpeechCapability.TTS, "本地语音朗读");
+
+        return withWorkspace("本地语音朗读", workspace -> {
+            Path outputWav = workspace.resolve("speech.wav");
+            Path outputLog = workspace.resolve("run.log");
+            Path executable = resolveExecutable(SpeechModelManifest.PlatformRuntimeSpec::synthesisExecutable);
+            List<String> command = buildSynthesizeCommand(executable, model, text, outputWav);
+            CliRunResult result = runProcess(modelManager.runtimeDir(), command, outputLog, "本地语音朗读");
+            if (result.exitCode() != 0) {
+                throw new ClientException("本地语音朗读失败: " + tailLines(result.output(), model.id()));
+            }
+            if (!Files.isRegularFile(outputWav) || Files.size(outputWav) == 0L) {
+                throw new ClientException("本地语音朗读未产出音频文件: " + tailLines(result.output(), model.id()));
+            }
+            return Files.readAllBytes(outputWav);
+        });
     }
 
     @Override
@@ -128,31 +139,73 @@ public class SherpaOnnxTranscriptionEngine implements LocalTranscriptionEngine {
         return modelManager.isRuntimeInstalled();
     }
 
-    private Process startProcess(SpeechModelManifest.ModelSpec model, String effectiveLang,
-                                 Path audioFile, Path outputFile) throws IOException {
+    private SpeechModelManifest.ModelSpec requireInstalledModel(String modelId,
+                                                                SpeechCapability expectedCapability,
+                                                                String actionLabel) {
+        SpeechModelManifest.ModelSpec model = catalog.findModel(modelId)
+                .orElseThrow(() -> new ClientException("未找到本地语音模型: " + modelId + "，请前往「其它模型配置」重新选择"));
+        if (model.capability() != expectedCapability) {
+            throw new ClientException("当前模型「" + model.name() + "」不适用于" + actionLabel);
+        }
+        if (!isRuntimeInstalled()) {
+            throw new ClientException("本地语音推理运行时尚未安装，请先在「其它模型配置」中安装运行时");
+        }
+        if (!isModelInstalled(modelId)) {
+            throw new ClientException("本地语音模型尚未安装，请先在「其它模型配置」中下载");
+        }
+        return model;
+    }
+
+    private <T> T withWorkspace(String actionLabel, WorkspaceTask<T> task) {
+        Path workspace = null;
+        try {
+            workspace = Files.createTempDirectory(modelManager.rootDir(), WORKSPACE_PREFIX);
+            return task.run(workspace);
+        } catch (IOException failure) {
+            throw new ClientException(actionLabel + "失败: " + failure.getMessage(), failure);
+        } finally {
+            deleteWorkspace(workspace);
+        }
+    }
+
+    private Path resolveExecutable(Function<SpeechModelManifest.PlatformRuntimeSpec, String> selector) {
         SpeechModelManifest.PlatformRuntimeSpec runtimeSpec = catalog.runtimeForCurrentPlatform()
                 .orElseThrow(() -> new ClientException("当前平台暂未提供本地推理运行时: " + catalog.currentPlatformId()));
+        String relativePath = selector.apply(runtimeSpec);
+        if (relativePath == null || relativePath.isBlank()) {
+            throw new ClientException("当前平台运行时清单缺少可执行文件配置，请更新后重试");
+        }
         Path runtimeDir = modelManager.runtimeDir();
-        Path executable = runtimeDir.resolve(runtimeSpec.executable()).normalize();
+        Path executable = runtimeDir.resolve(relativePath).normalize();
         if (!Files.isRegularFile(executable)) {
-            throw new ClientException("本地推理运行时可执行文件缺失，请重新下载模型");
+            throw new ClientException("本地推理运行时可执行文件缺失，请重新安装运行时");
         }
         if (!SpeechPlatform.isWindows()) {
             executable.toFile().setExecutable(true, false);
         }
-        ProcessBuilder builder = new ProcessBuilder(buildCommand(executable, model, effectiveLang, audioFile))
+        return executable;
+    }
+
+    private CliRunResult runProcess(Path runtimeDir, List<String> command, Path outputFile,
+                                    String actionLabel) throws IOException {
+        ProcessBuilder builder = new ProcessBuilder(command)
                 .directory(runtimeDir.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(outputFile.toFile());
         configureLibraryPath(builder, runtimeDir.resolve("lib"));
+        Process process;
         try {
-            return builder.start();
+            process = builder.start();
         } catch (IOException failure) {
             throw new ClientException("启动本地语音推理进程失败: " + failure.getMessage(), failure);
         }
+        int exitCode = awaitExit(process, actionLabel);
+        String output = Files.exists(outputFile)
+                ? Files.readString(outputFile, StandardCharsets.UTF_8) : "";
+        return new CliRunResult(exitCode, output);
     }
 
-    private int awaitExit(Process process) {
+    private int awaitExit(Process process, String actionLabel) {
         try {
             if (process.waitFor(RUN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 return process.exitValue();
@@ -160,20 +213,15 @@ public class SherpaOnnxTranscriptionEngine implements LocalTranscriptionEngine {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             process.destroyForcibly();
-            throw new ClientException("本地语音识别被中断，请重试", interrupted);
+            throw new ClientException(actionLabel + "被中断，请重试", interrupted);
         }
         process.destroyForcibly();
-        throw new ClientException("本地语音识别超时（超过 " + RUN_TIMEOUT_SECONDS + " 秒），请缩短录音后重试");
+        throw new ClientException(actionLabel + "超时（超过 " + RUN_TIMEOUT_SECONDS + " 秒），请缩短内容后重试");
     }
 
-    List<String> buildCommand(Path executable, SpeechModelManifest.ModelSpec model,
-                                      String effectiveLang, Path audioFile) {
-        int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
-        List<String> cmd = new ArrayList<>();
-        cmd.add(executable.toString());
-        cmd.add("--num-threads=" + threads);
-        cmd.add("--provider=cpu");
-
+    List<String> buildTranscribeCommand(Path executable, SpeechModelManifest.ModelSpec model,
+                                        String effectiveLang, Path audioFile) {
+        List<String> cmd = baseCommand(executable);
         Path modelDir = modelManager.modelDir(model.id());
         if (ENGINE_SENSE_VOICE.equals(model.engineType())) {
             cmd.add("--tokens=" + modelDir.resolve("tokens.txt"));
@@ -199,7 +247,35 @@ public class SherpaOnnxTranscriptionEngine implements LocalTranscriptionEngine {
         return cmd;
     }
 
-    /** 结果在 stdout 的最后一行 JSON 里（实测整份 stdout 只有这一行）；其余行是模型日志，按 text 字段取舍。 */
+    List<String> buildSynthesizeCommand(Path executable, SpeechModelManifest.ModelSpec model,
+                                        String text, Path outputWav) {
+        List<String> cmd = baseCommand(executable);
+        Path modelDir = modelManager.modelDir(model.id());
+        if (ENGINE_VITS.equals(model.engineType())) {
+            // 仅使用 fp32 model.onnx，避免 int8 在 v2.0.4 win-x64 下崩溃。
+            cmd.add("--vits-model=" + modelDir.resolve("model.onnx"));
+            cmd.add("--vits-tokens=" + modelDir.resolve("tokens.txt"));
+            cmd.add("--vits-lexicon=" + modelDir.resolve("lexicon.txt"));
+        } else {
+            throw new ClientException("不支持的本地朗读引擎类型: " + model.engineType());
+        }
+        cmd.add("--output-filename=" + outputWav);
+        // 用 -- 终止选项解析，避免以 -- 开头的回复正文被 CLI 误判为非法参数。
+        cmd.add("--");
+        cmd.add(text);
+        return cmd;
+    }
+
+    private static List<String> baseCommand(Path executable) {
+        int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+        List<String> cmd = new ArrayList<>();
+        cmd.add(executable.toString());
+        cmd.add("--num-threads=" + threads);
+        cmd.add("--provider=cpu");
+        return cmd;
+    }
+
+    /** 结果在 stdout 的最后一行 JSON 里（其余行是模型日志），按 text 字段取舍。 */
     static String parseTranscript(String output, ObjectMapper objectMapper) {
         String transcript = "";
         for (String line : output.split("\\R")) {
@@ -233,7 +309,7 @@ public class SherpaOnnxTranscriptionEngine implements LocalTranscriptionEngine {
         try {
             SpeechArtifactDownloader.deleteRecursively(workspace);
         } catch (IOException failure) {
-            log.warn("清理本地语音识别临时目录失败: path={}, reason={}", workspace, failure.getMessage());
+            log.warn("清理本地语音临时目录失败: path={}, reason={}", workspace, failure.getMessage());
         }
     }
 
@@ -275,5 +351,13 @@ public class SherpaOnnxTranscriptionEngine implements LocalTranscriptionEngine {
                 .filter(name -> name.endsWith(suffix))
                 .findFirst()
                 .orElseThrow(() -> new ClientException("模型清单缺少必需文件: *" + suffix));
+    }
+
+    private record CliRunResult(int exitCode, String output) {
+    }
+
+    @FunctionalInterface
+    private interface WorkspaceTask<T> {
+        T run(Path workspace) throws IOException;
     }
 }

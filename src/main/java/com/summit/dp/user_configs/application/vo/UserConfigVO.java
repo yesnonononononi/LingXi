@@ -55,6 +55,10 @@ public class UserConfigVO {
     /** 语音合成模型（关联 model_config.id）；空表示不朗读。 */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long speechModelId;
+    /** 语音朗读模式：CLOUD / LOCAL；未设置已归一为 CLOUD。 */
+    private String speechMode;
+    /** 本地语音朗读模型 ID；空表示未选中。 */
+    private String localSpeechModelId;
     /** 语音识别模型（关联 model_config.id）；空表示不支持语音输入。 */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long transcriptionModelId;

@@ -46,17 +46,17 @@ public class SpeechService {
     private final ModelService modelService;
     private final SettingsProvider settingsProvider;
     private final ModelGateway modelGateway;
-    private final LocalTranscriptionEngine localTranscriptionEngine;
+    private final LocalSpeechEngine localSpeechEngine;
 
     @Autowired
     public SpeechService(ModelService modelService,
                          SettingsProvider settingsProvider,
                          ModelGateway modelGateway,
-                         LocalTranscriptionEngine localTranscriptionEngine) {
+                         LocalSpeechEngine localSpeechEngine) {
         this.modelService = modelService;
         this.settingsProvider = settingsProvider;
         this.modelGateway = modelGateway;
-        this.localTranscriptionEngine = localTranscriptionEngine;
+        this.localSpeechEngine = localSpeechEngine;
     }
 
     /** 仅云端模式的直构入口（供未挂载本地引擎的单测使用）。 */
@@ -76,6 +76,9 @@ public class SpeechService {
         String speechText = clip(text);
         throwIf(speechText.isBlank(), "没有可朗读的正文");
         SettingsView settings = settingsProvider.current().orElse(null);
+        if (settings != null && settings.speechMode() == TranscriptionMode.LOCAL) {
+            return synthesizeLocally(speechText, settings);
+        }
         Long modelId = settings == null ? null : settings.speechModelId();
         throwIf(modelId == null, "请先在「其它模型配置」中选择朗读模型");
 
@@ -119,12 +122,22 @@ public class SpeechService {
         return transcription.text().strip();
     }
 
+    /** 本地朗读一路：模型没选是设置问题，其余（是否已安装、运行时是否就绪）由引擎自己给终态。 */
+    private SpeechAudioVO synthesizeLocally(String speechText, SettingsView settings) {
+        String localModelId = settings.localSpeechModelId();
+        throwIf(localModelId == null || localModelId.isBlank(),
+                "请先在「其它模型配置」中下载并选择本地朗读模型");
+        byte[] wavBytes = localSpeechEngine.synthesize(speechText, localModelId);
+        throwIf(wavBytes == null || wavBytes.length == 0, "朗读模型没有返回音频，请重试");
+        return new SpeechAudioVO(Base64.getEncoder().encodeToString(wavBytes), "audio/wav");
+    }
+
     /** 本地一路：模型没选是设置问题，其余（是否已安装、语言是否受支持）由引擎自己给终态，不在这里重复判。 */
     private String transcribeLocally(MultipartFile file, SettingsView settings) {
         String localModelId = settings.localTranscriptionModelId();
         throwIf(localModelId == null || localModelId.isBlank(),
                 "请先在「其它模型配置」中下载并选择本地语音模型");
-        String text = localTranscriptionEngine.transcribe(
+        String text = localSpeechEngine.transcribe(
                 readRecordingBytes(file), localModelId, settings.transcriptionLanguage());
         throwIf(text == null || text.isBlank(), "没有识别到语音内容，请再说一次");
         return text.strip();

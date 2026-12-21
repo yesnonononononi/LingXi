@@ -36,15 +36,17 @@ public final class SpeechModelManifest {
     }
 
     /** 单平台的预编译运行时制品信息。 */
-    public record PlatformRuntimeSpec(Long sizeBytes, String executable, ArtifactSpec artifacts) {
+    public record PlatformRuntimeSpec(Long sizeBytes, String executable, String synthesisExecutable,
+                                      ArtifactSpec artifacts) {
     }
 
-    /** 单条本地离线语音识别模型清单项。 */
+    /** 单条本地离线语音模型清单项。 */
     public record ModelSpec(
             String id,
             String name,
             String description,
             String engineType,
+            SpeechCapability capability,
             Long sizeBytes,
             List<String> recommendedFor,
             Map<String, String> qualityByLang,

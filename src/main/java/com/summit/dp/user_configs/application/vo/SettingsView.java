@@ -50,6 +50,10 @@ public record SettingsView(
         Integer imageGenerationMaxCalls,
         /* 语音合成模型（关联 model_config.id）；null 表示不朗读。 */
         Long speechModelId,
+        /* 语音朗读模式；已在投影时归一，不会为 null。 */
+        TranscriptionMode speechMode,
+        /* 本地语音朗读模型 ID；null 表示未选中。 */
+        String localSpeechModelId,
         /* 语音识别模型（关联 model_config.id）；null 表示不支持语音输入。 */
         Long transcriptionModelId,
         /* 语音识别模式；已在投影时归一，不会为 null。 */
@@ -81,6 +85,9 @@ public record SettingsView(
         // 未给预算（含手写测试构造）一律按 256K 归一：窗口预算为正数才能落到框架 ContextWindow。
         if (contextWindowTokens <= 0) {
             contextWindowTokens = UserConfig.DEFAULT_CONTEXT_WINDOW.getTokens();
+        }
+        if (speechMode == null) {
+            speechMode = TranscriptionMode.DEFAULT;
         }
         if (transcriptionMode == null) {
             transcriptionMode = TranscriptionMode.DEFAULT;

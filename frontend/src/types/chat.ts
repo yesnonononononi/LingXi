@@ -935,6 +935,10 @@ export interface UserConfigVO {
   imageGenerationMaxCalls?: number | null;
   /** 朗读（语音合成）模型（关联 model_config.id）；空表示未配置，朗读按钮不可用。 */
   speechModelId?: number | string | null;
+  /** 语音朗读模式：CLOUD / LOCAL；缺省 CLOUD。 */
+  speechMode?: TranscriptionMode | string;
+  /** 本地语音朗读模型 ID；空表示未选中。 */
+  localSpeechModelId?: string | null;
   /** 语音输入（语音转文字）模型；null 表示未配置，麦克风不可用。 */
   transcriptionModelId?: number | string | null;
   /** 语音识别模式：CLOUD / LOCAL；缺省 CLOUD。 */

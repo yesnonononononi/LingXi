@@ -5,6 +5,7 @@ import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.speech.application.vo.LocalSpeechModelVO;
 import com.summit.dp.speech.application.vo.LocalSpeechOverviewVO;
 import com.summit.dp.speech.application.vo.LocalSpeechRuntimeVO;
+import com.summit.dp.speech.domain.model.SpeechCapability;
 import com.summit.dp.speech.domain.model.SpeechModelManifest;
 import com.summit.dp.speech.infrastructure.catalog.ClasspathSpeechModelCatalog;
 import com.summit.dp.speech.infrastructure.download.LocalSpeechModelManager;
@@ -81,11 +82,19 @@ public class LocalSpeechModelService {
             throw new ClientException("模型正在下载中，请先取消下载");
         }
         SettingsView settings = settingsProvider.current().orElse(null);
-        if (settings != null && Objects.equals(settings.localTranscriptionModelId(), modelId)) {
-            userConfigService.update(UserConfigCommand.builder()
-                    .localTranscriptionModelId(null)
-                    .localTranscriptionModelIdPresent(true)
-                    .build());
+        if (settings != null) {
+            boolean clearTranscription = Objects.equals(settings.localTranscriptionModelId(), modelId);
+            boolean clearSpeech = Objects.equals(settings.localSpeechModelId(), modelId);
+            if (clearTranscription || clearSpeech) {
+                UserConfigCommand.UserConfigCommandBuilder builder = UserConfigCommand.builder();
+                if (clearTranscription) {
+                    builder.localTranscriptionModelId(null).localTranscriptionModelIdPresent(true);
+                }
+                if (clearSpeech) {
+                    builder.localSpeechModelId(null).localSpeechModelIdPresent(true);
+                }
+                userConfigService.update(builder.build());
+            }
         }
         modelManager.deleteModel(modelId);
         return overview();
@@ -93,13 +102,21 @@ public class LocalSpeechModelService {
 
     private void autoActivateIfUnset(String modelId) {
         SettingsView settings = settingsProvider.current().orElse(null);
-        if (settings == null || settings.localTranscriptionModelId() != null) {
+        SpeechModelManifest.ModelSpec model = catalog.findModel(modelId).orElse(null);
+        if (settings == null || model == null || model.capability() == null) {
             return;
         }
-        userConfigService.update(UserConfigCommand.builder()
-                .localTranscriptionModelId(modelId)
-                .localTranscriptionModelIdPresent(true)
-                .build());
+        if (model.capability() == SpeechCapability.ASR && settings.localTranscriptionModelId() == null) {
+            userConfigService.update(UserConfigCommand.builder()
+                    .localTranscriptionModelId(modelId)
+                    .localTranscriptionModelIdPresent(true)
+                    .build());
+        } else if (model.capability() == SpeechCapability.TTS && settings.localSpeechModelId() == null) {
+            userConfigService.update(UserConfigCommand.builder()
+                    .localSpeechModelId(modelId)
+                    .localSpeechModelIdPresent(true)
+                    .build());
+        }
     }
 
     private void assertModelExists(String modelId) {
@@ -141,6 +158,7 @@ public class LocalSpeechModelService {
                 .name(model.name())
                 .description(model.description())
                 .engineType(model.engineType())
+                .capability(model.capability())
                 .sizeBytes(model.sizeBytes())
                 .recommendedFor(model.recommendedFor())
                 .qualityByLang(model.qualityByLang())

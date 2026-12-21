@@ -232,6 +232,10 @@ public class UserConfigServiceImpl implements UserConfigService {
         if (command.imageModelIdPresent()) model.changeImageModel(command.imageModelId());
         if (command.imageGenerationMaxCalls() != null) model.changeImageGenerationMaxCalls(command.imageGenerationMaxCalls());
         if (command.speechModelIdPresent()) model.changeSpeechModel(command.speechModelId());
+        if (command.speechModePresent()) model.changeSpeechMode(command.speechMode());
+        if (command.localSpeechModelIdPresent()) {
+            model.changeLocalSpeechModel(command.localSpeechModelId());
+        }
         if (command.transcriptionModelIdPresent()) model.changeTranscriptionModel(command.transcriptionModelId());
         if (command.transcriptionModePresent()) model.changeTranscriptionMode(command.transcriptionMode());
         if (command.localTranscriptionModelIdPresent()) {
@@ -373,6 +377,8 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .imageModelId(model.getImageModelId())
                 .imageGenerationMaxCalls(model.resolveImageGenerationMaxCalls())
                 .speechModelId(model.getSpeechModelId())
+                .speechMode(model.resolveSpeechMode().name())
+                .localSpeechModelId(model.getLocalSpeechModelId())
                 .transcriptionModelId(model.getTranscriptionModelId())
                 .transcriptionMode(model.resolveTranscriptionMode().name())
                 .localTranscriptionModelId(model.getLocalTranscriptionModelId())

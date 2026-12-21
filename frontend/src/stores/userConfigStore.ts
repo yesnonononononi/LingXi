@@ -89,6 +89,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const imageGenerationMaxCalls = ref<number | null>(null);
   /** 朗读（语音合成）模型；null 表示未配置，朗读按钮据此置灰。 */
   const speechModelId = ref<string | number | null>(null);
+  /** 语音朗读模式：CLOUD（云端）或 LOCAL（这台电脑）。 */
+  const speechMode = ref<TranscriptionMode>('CLOUD');
+  /** 本地语音朗读模型 ID；null 表示未选中。 */
+  const localSpeechModelId = ref<string | null>(null);
   /** 语音输入（语音转文字）模型；null 表示未配置，麦克风据此置灰。 */
   const transcriptionModelId = ref<string | number | null>(null);
   /** 语音识别模式：CLOUD（云端）或 LOCAL（这台电脑）。 */
@@ -215,6 +219,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     imageModelId.value = config?.imageModelId ?? null;
     imageGenerationMaxCalls.value = config?.imageGenerationMaxCalls ?? null;
     speechModelId.value = config?.speechModelId ?? null;
+    speechMode.value = normalizeTranscriptionMode(config?.speechMode);
+    localSpeechModelId.value = config?.localSpeechModelId ?? null;
     transcriptionModelId.value = config?.transcriptionModelId ?? null;
     transcriptionMode.value = normalizeTranscriptionMode(config?.transcriptionMode);
     localTranscriptionModelId.value = config?.localTranscriptionModelId ?? null;
@@ -306,6 +312,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'imageModelId'
     | 'imageGenerationMaxCalls'
     | 'speechModelId'
+    | 'speechMode'
+    | 'localSpeechModelId'
     | 'transcriptionModelId'
     | 'transcriptionMode'
     | 'localTranscriptionModelId'
@@ -342,6 +350,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'imageModelId': return imageModelId.value;
       case 'imageGenerationMaxCalls': return imageGenerationMaxCalls.value;
       case 'speechModelId': return speechModelId.value;
+      case 'speechMode': return speechMode.value;
+      case 'localSpeechModelId': return localSpeechModelId.value;
       case 'transcriptionModelId': return transcriptionModelId.value;
       case 'transcriptionMode': return transcriptionMode.value;
       case 'localTranscriptionModelId': return localTranscriptionModelId.value;
@@ -383,6 +393,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'imageModelId': imageModelId.value = value as string | number | null; break;
       case 'imageGenerationMaxCalls': imageGenerationMaxCalls.value = value as number | null; break;
       case 'speechModelId': speechModelId.value = value as string | number | null; break;
+      case 'speechMode': speechMode.value = value as TranscriptionMode; break;
+      case 'localSpeechModelId': localSpeechModelId.value = value as string | null; break;
       case 'transcriptionModelId': transcriptionModelId.value = value as string | number | null; break;
       case 'transcriptionMode': transcriptionMode.value = value as TranscriptionMode; break;
       case 'localTranscriptionModelId': localTranscriptionModelId.value = value as string | null; break;
@@ -585,6 +597,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     imageModelId,
     imageGenerationMaxCalls,
     speechModelId,
+    speechMode,
+    localSpeechModelId,
     transcriptionModelId,
     transcriptionMode,
     localTranscriptionModelId,

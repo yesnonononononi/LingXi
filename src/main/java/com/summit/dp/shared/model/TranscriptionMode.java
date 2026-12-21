@@ -5,7 +5,7 @@ import com.summit.dp.shared.exception.ClientException;
 import java.util.Locale;
 
 /**
- * 语音识别模式：云端模型（{@link #CLOUD}）或本地推理引擎（{@link #LOCAL}）。
+ * 语音运行模式：语音识别与语音朗读共用的模式开关，云端模型（{@link #CLOUD}）或本地推理引擎（{@link #LOCAL}）。
  *
  * <p>缺省为 {@link #CLOUD}，存量设置未写入 {@code mode} 时保持原有云端行为。</p>
  */
@@ -13,7 +13,7 @@ public enum TranscriptionMode {
     CLOUD,
     LOCAL;
 
-    /** 未配置时的默认识别模式。 */
+    /** 未配置时的默认运行模式。 */
     public static final TranscriptionMode DEFAULT = CLOUD;
 
     /**
@@ -41,7 +41,7 @@ public enum TranscriptionMode {
         }
         TranscriptionMode parsed = fromString(raw);
         if (parsed == null) {
-            throw new ClientException("语音识别模式不支持: " + raw + "，可选 CLOUD/LOCAL");
+            throw new ClientException("语音运行模式不支持: " + raw + "，可选 CLOUD/LOCAL");
         }
         return parsed;
     }
