@@ -5,6 +5,7 @@ import ConfirmModal from './components/common/ConfirmModal.vue'
 import RemotePairingModal from './components/common/RemotePairingModal.vue'
 import ContextMenu from './components/common/ContextMenu.vue'
 import LxToast from './components/common/LxToast.vue'
+import UpdateNoticeCard from './components/common/UpdateNoticeCard.vue'
 import AskAiPopover from './components/chat/AskAiPopover.vue'
 import DesktopTitleBar from './components/common/DesktopTitleBar.vue'
 import SlotOutlet from './extensions/slots/SlotOutlet.vue'
@@ -60,6 +61,8 @@ onBeforeUnmount(() => {
     <ContextMenu />
     <!-- 轻提示层全局唯一：任何组件 toast() 都渲染到这一处 -->
     <LxToast />
+    <!-- 更新通知全站唯一一份：进入应用后的检查结果与后台下载进度都在这里提醒 -->
+    <UpdateNoticeCard />
     <!-- 问 AI 浮层是全站唯一的一份：聊天正文、文件预览行菜单都打同一个状态 -->
     <AskAiPopover />
   </div>

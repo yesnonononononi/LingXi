@@ -103,6 +103,8 @@ test('浮层材质单一入口：已知浮层出口全部挂上 utility', () => 
     'components/common/ContextMenu.vue': 2,
     'components/common/LxSelect.vue': 2,
     'components/common/LxTooltip.vue': 1,
+    // 更新通知卡片（右下角浮层）：发现新版本 / 下载中 / 下载完成三档共用一份浮层材质
+    'components/common/UpdateNoticeCard.vue': 1,
     'views/settings/tabs/ModelsTab.vue': 1,
   };
   const actual = {};

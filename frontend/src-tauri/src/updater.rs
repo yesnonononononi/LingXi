@@ -40,7 +40,8 @@ const ALLOWED_DOWNLOAD_HOSTS: &[&str] = &[
     "release-assets.githubusercontent.com",
 ];
 
-const FIRST_CHECK_DELAY: Duration = Duration::from_secs(20);
+/// 进入应用即检查：启动后很快发起首轮检查，发现新版本时通知才来得及出现在用户眼前。
+const FIRST_CHECK_DELAY: Duration = Duration::from_secs(3);
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 const PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(150);
 
@@ -100,6 +101,35 @@ impl PendingUpdate {
             reject_reason: self.reject_reason.clone(),
         }
     }
+
+    fn to_persisted(&self) -> Option<PersistedPending> {
+        self.downloaded_file.as_ref()?;
+        Some(PersistedPending {
+            version: self.version.clone(),
+            release_notes: self.release_notes.clone(),
+            forceupdate: self.forceupdate,
+            mandatory: self.mandatory,
+            download_url: self.download_url.clone(),
+            expected_sha512: self.expected_sha512.clone(),
+            file_name: self.file_name.clone(),
+        })
+    }
+}
+
+/// 已下载、待安装更新的落盘形态。
+///
+/// 为什么要落盘：用户点「稍后」后可能直接关掉应用，重进时要能接着装同一个包，
+/// 而不是把安装包再下一遍。安装包路径不入盘 —— 恢复时按 `file_name` 从 updates
+/// 目录推回，避免这条本地记录被改后指到目录外。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PersistedPending {
+    version: String,
+    release_notes: String,
+    forceupdate: bool,
+    mandatory: bool,
+    download_url: String,
+    expected_sha512: String,
+    file_name: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -231,6 +261,7 @@ impl UpdaterManager {
             inner.phase = "idle".to_string();
             inner.disabled_reason = None;
         }
+        self.restore_pending();
         self.log_line(
             "INFO",
             &format!(
@@ -261,6 +292,111 @@ impl UpdaterManager {
 
     fn is_stopped(&self) -> bool {
         self.inner.lock().map(|g| g.stopped).unwrap_or(true)
+    }
+
+    fn updates_dir(&self) -> PathBuf {
+        self.user_data_dir.join("updates")
+    }
+
+    fn pending_state_path(&self) -> PathBuf {
+        self.updates_dir().join("pending.json")
+    }
+
+    /// 记下「已下载、尚未安装」的更新，供跨重启的「稍后自行重启」接着用。
+    fn persist_pending(&self) {
+        let persisted = {
+            let inner = self.inner.lock().unwrap();
+            inner.pending.as_ref().and_then(PendingUpdate::to_persisted)
+        };
+        let Some(persisted) = persisted else { return };
+        let Ok(json) = serde_json::to_vec_pretty(&persisted) else {
+            self.log_line("WARN", "序列化待安装更新记录失败");
+            return;
+        };
+        let path = self.pending_state_path();
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if let Err(err) = fs::write(&path, json) {
+            self.log_line("WARN", &format!("写入待安装更新记录失败: {err}"));
+        }
+    }
+
+    fn clear_pending_state(&self) {
+        let _ = fs::remove_file(self.pending_state_path());
+    }
+
+    /// 启动时接回上次下载完成、尚未安装的更新；版本已升或安装包不在则丢弃记录。
+    fn restore_pending(&self) {
+        let path = self.pending_state_path();
+        let Ok(raw) = fs::read(&path) else { return };
+        let Ok(saved) = serde_json::from_slice::<PersistedPending>(&raw) else {
+            self.log_line("WARN", "待安装更新记录损坏，已丢弃");
+            let _ = fs::remove_file(&path);
+            return;
+        };
+        let installer = self.updates_dir().join(sanitize_file_name(&saved.file_name));
+        let still_needed = matches!(
+            is_update_allowed(&self.current_version, &saved.version, None),
+            VersionGate::Allowed { .. }
+        );
+        if !still_needed || !installer.is_file() {
+            let _ = fs::remove_file(&path);
+            return;
+        }
+        if let Ok(mut inner) = self.inner.lock() {
+            inner.pending = Some(PendingUpdate {
+                version: saved.version,
+                release_notes: saved.release_notes,
+                forceupdate: saved.forceupdate,
+                mandatory: saved.mandatory,
+                installable: true,
+                reject_reason: None,
+                download_url: saved.download_url,
+                expected_sha512: saved.expected_sha512,
+                file_name: saved.file_name,
+                downloaded_file: Some(installer),
+            });
+            inner.phase = "downloaded".to_string();
+            inner.progress = UpdateProgress {
+                percent: 100,
+                ..UpdateProgress::default()
+            };
+            inner.last_error = None;
+        }
+        self.log_line("INFO", "已恢复上次下载完成、尚未安装的更新");
+    }
+
+    /// 同一份安装包已经下载过就复用它，别让「已下载」被新一轮检查打回「待下载」。
+    fn reusable_downloaded_file(&self, version: &str, expected_sha512: &str) -> Option<PathBuf> {
+        let inner = self.inner.lock().ok()?;
+        let pending = inner.pending.as_ref()?;
+        if !pending.installable
+            || pending.version != version
+            || pending.expected_sha512 != expected_sha512
+        {
+            return None;
+        }
+        pending
+            .downloaded_file
+            .as_ref()
+            .filter(|path| path.is_file())
+            .cloned()
+    }
+
+    /// 是否已有「下载完成、待安装」的更新；这种状态不能被新一轮检查抹掉。
+    fn has_downloaded_pending(&self) -> bool {
+        self.inner
+            .lock()
+            .map(|inner| {
+                inner.phase == "downloaded"
+                    && inner
+                        .pending
+                        .as_ref()
+                        .map(|p| p.downloaded_file.is_some())
+                        .unwrap_or(false)
+            })
+            .unwrap_or(false)
     }
 
     fn set_disabled(&self, reason: &str) {
@@ -296,7 +432,12 @@ impl UpdaterManager {
             };
         }
 
-        self.set_phase("checking", None);
+        // 已下载完成的更新保持「待安装」：检查只在后台看有没有更新的版本，
+        // 不该把已就绪的安装包显示成「检查中 / 待下载」。
+        let has_downloaded = self.has_downloaded_pending();
+        if !has_downloaded {
+            self.set_phase("checking", None);
+        }
 
         match self.fetch_latest_release().await {
             Ok(Some(candidate)) => {
@@ -307,11 +448,18 @@ impl UpdaterManager {
                 }
             }
             Ok(None) => {
+                if has_downloaded {
+                    return UpdateActionResult {
+                        ok: true,
+                        error: None,
+                    };
+                }
                 if let Ok(mut inner) = self.inner.lock() {
                     inner.pending = None;
                     inner.phase = "not-available".to_string();
                     inner.last_error = None;
                 }
+                self.clear_pending_state();
                 self.emit_state(None, None);
                 UpdateActionResult {
                     ok: true,
@@ -322,7 +470,7 @@ impl UpdaterManager {
                 self.log_line("WARN", &format!("检查更新失败: {err}"));
                 if manual {
                     self.set_error(&err);
-                } else {
+                } else if !has_downloaded {
                     self.set_phase("idle", None);
                 }
                 UpdateActionResult {
@@ -417,7 +565,7 @@ impl UpdaterManager {
             };
         }
 
-        let updates_dir = self.user_data_dir.join("updates");
+        let updates_dir = self.updates_dir();
         if let Err(err) = fs::create_dir_all(&updates_dir) {
             let msg = format!("创建更新缓存目录失败: {err}");
             self.set_error(&msg);
@@ -548,6 +696,7 @@ impl UpdaterManager {
             is_mandatory
         };
         self.log_line("INFO", &format!("更新下载并校验完成: {}", target_path.display()));
+        self.persist_pending();
         self.emit_state(None, None);
 
         if mandatory {
@@ -601,6 +750,7 @@ impl UpdaterManager {
         match std::process::Command::new(&installer_path).spawn() {
             Ok(_) => {
                 self.log_line("INFO", &format!("已启动安装程序: {}", installer_path.display()));
+                self.clear_pending_state();
                 if let Some(handle) = app_handle {
                     std::thread::spawn(move || {
                         std::thread::sleep(Duration::from_millis(250));
@@ -762,6 +912,7 @@ impl UpdaterManager {
                     inner.phase = "error".to_string();
                     inner.last_error = Some(reason.clone());
                 }
+                self.clear_pending_state();
                 self.emit_state(Some(reason), None);
                 return;
             }
@@ -789,11 +940,14 @@ impl UpdaterManager {
                     inner.phase = "not-available".to_string();
                     inner.last_error = None;
                 }
+                self.clear_pending_state();
                 self.emit_state(None, None);
                 return;
             }
             VersionGate::Allowed { mandatory: gate_mandatory } => {
                 let mandatory = forceupdate || gate_mandatory;
+                let reused = self.reusable_downloaded_file(&candidate.version, &candidate.sha512);
+                let downloaded = reused.is_some();
                 if let Ok(mut inner) = self.inner.lock() {
                     inner.pending = Some(PendingUpdate {
                         version: candidate.version,
@@ -805,14 +959,20 @@ impl UpdaterManager {
                         download_url: candidate.download_url,
                         expected_sha512: candidate.sha512,
                         file_name: candidate.file_name,
-                        downloaded_file: None,
+                        downloaded_file: reused,
                     });
-                    inner.phase = "available".to_string();
+                    inner.phase = if downloaded { "downloaded" } else { "available" }.to_string();
+                    if downloaded {
+                        inner.progress = UpdateProgress {
+                            percent: 100,
+                            ..UpdateProgress::default()
+                        };
+                    }
                     inner.last_error = None;
                 }
                 self.emit_state(None, None);
 
-                if mandatory {
+                if mandatory && !downloaded {
                     self.log_line("INFO", "强制更新，自动开始下载");
                     let manager = Arc::clone(self);
                     tauri::async_runtime::spawn(async move {
@@ -1280,6 +1440,13 @@ mod tests {
         format!("{scheme}://{authority}{path}")
     }
 
+    fn temp_updates_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("lx-updater-{}-{tag}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("updates")).unwrap();
+        dir
+    }
+
     #[test]
     fn validate_download_url_enforces_https_default_port_and_host_whitelist() {
         for host in ALLOWED_DOWNLOAD_HOSTS {
@@ -1401,5 +1568,58 @@ releaseDate: '2026-12-19T00:00:00.000Z'
         assert!(!constant_time_eq(b"abc", b"ab"));
 
         assert_eq!(sanitize_file_name("../../evil setup?.exe"), "evil_setup_.exe");
+    }
+
+    #[test]
+    fn downloaded_pending_survives_restart_until_installed() {
+        let dir = temp_updates_dir("persist");
+        let installer = dir.join("updates").join("LX.Setup.0.0.35.exe");
+        fs::write(&installer, b"installer").unwrap();
+
+        let manager = UpdaterManager::new(dir.clone());
+        {
+            let mut inner = manager.inner.lock().unwrap();
+            inner.pending = Some(PendingUpdate {
+                version: "0.0.35".to_string(),
+                release_notes: "说明".to_string(),
+                forceupdate: false,
+                mandatory: false,
+                installable: true,
+                reject_reason: None,
+                download_url: make_url("https", "github.com", "/LX.Setup.0.0.35.exe"),
+                expected_sha512: "sha512-of-0.0.35".to_string(),
+                file_name: "LX.Setup.0.0.35.exe".to_string(),
+                downloaded_file: Some(installer.clone()),
+            });
+            inner.phase = "downloaded".to_string();
+        }
+        manager.persist_pending();
+        assert!(manager.pending_state_path().is_file());
+
+        // 重启应用：接回同一份已下载更新，用户选过「稍后」也能接着装上
+        let restarted = UpdaterManager::new(dir.clone());
+        restarted.restore_pending();
+        let state = restarted.get_state();
+        assert_eq!(state.phase, "downloaded");
+        assert_eq!(state.pending.as_ref().map(|p| p.version.as_str()), Some("0.0.35"));
+        assert!(restarted.has_downloaded_pending());
+        assert_eq!(
+            restarted.reusable_downloaded_file("0.0.35", "sha512-of-0.0.35"),
+            Some(installer.clone())
+        );
+        assert!(
+            restarted
+                .reusable_downloaded_file("0.0.35", "sha512-of-another-build")
+                .is_none(),
+            "安装包 sha512 变了不得复用旧包"
+        );
+
+        // 安装包不在：记录作废，绝不指向不存在的文件
+        fs::remove_file(&installer).unwrap();
+        let stale = UpdaterManager::new(dir.clone());
+        stale.restore_pending();
+        assert_eq!(stale.get_state().phase, "idle");
+        assert!(!stale.pending_state_path().is_file());
+        let _ = fs::remove_dir_all(&dir);
     }
 }
