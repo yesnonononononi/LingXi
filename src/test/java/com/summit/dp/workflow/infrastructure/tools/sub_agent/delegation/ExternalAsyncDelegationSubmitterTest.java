@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,7 +48,8 @@ import static org.mockito.Mockito.when;
 class ExternalAsyncDelegationSubmitterTest {
 
     @Test
-    void streamChunksAdvanceOffsetsByUtf16LengthAndMatchPersistedRound() {
+    @SuppressWarnings("unchecked")
+    void streamChunksResetOffsetsPerSegmentAndPersistEachSegment() {
         AcpClient acpClient = mock(AcpClient.class);
         SessionExecutionRegistry sessionExecutionRegistry = mock(SessionExecutionRegistry.class);
         SubSessionResolver subSessionResolver = mock(SubSessionResolver.class);
@@ -75,6 +77,25 @@ class ExternalAsyncDelegationSubmitterTest {
             return null;
         }).when(agentEventListener).onPartialText(any());
 
+        List<ToolCallStartEvent> starts = new ArrayList<>();
+        List<ToolCallEndEvent> ends = new ArrayList<>();
+        RuntimeEventPublisher runtimeEventPublisher = new RuntimeEventPublisher(List.of(new RuntimeListener() {
+            @Override
+            public int order() {
+                return 0;
+            }
+
+            @Override
+            public void onToolCall(ToolCallStartEvent event) {
+                starts.add(event);
+            }
+
+            @Override
+            public void onToolCallOutput(ToolCallEndEvent event) {
+                ends.add(event);
+            }
+        }));
+
         when(acpClient.prompt(any())).thenAnswer(inv -> {
             AcpClient.PromptCommand cmd = inv.getArgument(0);
             AcpClient.SessionUpdateListener listener = cmd.listener();
@@ -84,15 +105,24 @@ class ExternalAsyncDelegationSubmitterTest {
             listener.onThoughtChunk("检查代码");
             listener.onThoughtChunk("😀done");
 
-            listener.onTextChunk("Note ");
+            listener.onTextChunk("Step 1 ");
             listener.onTextChunk("");
+            listener.onTextChunk("check");
+
+            listener.onToolCall(new AcpClient.ToolCallUpdate(
+                    "raw-1", "read_file", "Read", "read", AcpClient.ToolCallPhase.STARTED, "{\"p\":\"a\"}", null));
+            listener.onToolCallCompleted(new AcpClient.ToolCallUpdate(
+                    "raw-1", "read_file", "Read", "read", AcpClient.ToolCallPhase.COMPLETED, null, "ok"));
+
+            listener.onThoughtChunk("Then ");
+            listener.onThoughtChunk("wrap up");
+            listener.onTextChunk("Note ");
             listener.onTextChunk("and summary");
-            listener.onTextChunk("!");
             return new AcpClient.PromptOutcome(
                     "remote-1",
                     "end_turn",
-                    "Note and summary!",
-                    "I'm starting 检查代码😀done",
+                    "Step 1 checkNote and summary",
+                    "ignored-thought",
                     null,
                     0);
         });
@@ -115,7 +145,7 @@ class ExternalAsyncDelegationSubmitterTest {
                 agentEventListener,
                 subExecutionLifecycle,
                 executionLaunchGateway,
-                new RuntimeEventPublisher(List.of()));
+                runtimeEventPublisher);
 
         try {
             AcpPeer peer = AcpPeer.builder()
@@ -128,22 +158,56 @@ class ExternalAsyncDelegationSubmitterTest {
                     100L, 1001L, "/repo", 500L, 600L, 1L, 2001L,
                     SubSessionTarget.fresh("1001"), peer, "review diff", null, "/repo"));
 
-            assertEquals(3, thinkingEvents.size());
+            assertEquals(5, thinkingEvents.size());
+            String seg1Id = thinkingEvents.get(0).responseId();
+            String seg2Id = thinkingEvents.get(3).responseId();
+            assertNotEquals(seg1Id, seg2Id);
+
+            assertEquals(seg1Id, thinkingEvents.get(1).responseId());
+            assertEquals(seg1Id, thinkingEvents.get(2).responseId());
             assertEquals(0, thinkingEvents.get(0).offset());
             assertEquals("I'm starting ".length(), thinkingEvents.get(1).offset());
             assertEquals("I'm starting 检查代码".length(), thinkingEvents.get(2).offset());
 
-            assertEquals(3, textEvents.size());
+            assertEquals(seg2Id, thinkingEvents.get(4).responseId());
+            assertEquals(0, thinkingEvents.get(3).offset());
+            assertEquals("Then ".length(), thinkingEvents.get(4).offset());
+
+            assertEquals(4, textEvents.size());
+            assertEquals(seg1Id, textEvents.get(0).responseId());
+            assertEquals(seg1Id, textEvents.get(1).responseId());
             assertEquals(0, textEvents.get(0).offset());
-            assertEquals("Note ".length(), textEvents.get(1).offset());
-            assertEquals("Note and summary".length(), textEvents.get(2).offset());
+            assertEquals("Step 1 ".length(), textEvents.get(1).offset());
+
+            assertEquals(seg2Id, textEvents.get(2).responseId());
+            assertEquals(seg2Id, textEvents.get(3).responseId());
+            assertEquals(0, textEvents.get(2).offset());
+            assertEquals("Note ".length(), textEvents.get(3).offset());
+
+            assertEquals(1, starts.size());
+            assertEquals(1, ends.size());
+            assertEquals(seg1Id, starts.getFirst().getResponseId());
+            assertEquals(0, starts.getFirst().getRequestIndex());
+            assertEquals(seg1Id, ends.getFirst().getResponseId());
+            assertEquals(0, ends.getFirst().getRequestIndex());
 
             ArgumentCaptor<AiMessageEntity> messageCaptor = ArgumentCaptor.forClass(AiMessageEntity.class);
-            verify(transcriptService).appendRound(
-                    eq(1001L), eq(100L), eq(3001L), messageCaptor.capture(), eq(List.of()),
-                    eq(textEvents.get(0).responseId()));
-            assertEquals("I'm starting 检查代码😀done", messageCaptor.getValue().getThinking());
-            assertEquals("Note and summary!", messageCaptor.getValue().text());
+            ArgumentCaptor<List<ToolMessageEntity>> toolMessagesCaptor = ArgumentCaptor.forClass(List.class);
+            ArgumentCaptor<String> responseIdCaptor = ArgumentCaptor.forClass(String.class);
+            verify(transcriptService, times(2)).appendRound(
+                    eq(1001L), eq(100L), eq(3001L),
+                    messageCaptor.capture(), toolMessagesCaptor.capture(), responseIdCaptor.capture());
+
+            assertEquals(List.of(seg1Id, seg2Id), responseIdCaptor.getAllValues());
+            assertEquals("I'm starting 检查代码😀done", messageCaptor.getAllValues().get(0).getThinking());
+            assertEquals("Step 1 check", messageCaptor.getAllValues().get(0).text());
+            assertEquals(1, messageCaptor.getAllValues().get(0).getToolCalls().size());
+            assertEquals(1, toolMessagesCaptor.getAllValues().get(0).size());
+
+            assertEquals("Then wrap up", messageCaptor.getAllValues().get(1).getThinking());
+            assertEquals("Note and summary", messageCaptor.getAllValues().get(1).text());
+            assertTrue(messageCaptor.getAllValues().get(1).getToolCalls().isEmpty());
+            assertTrue(toolMessagesCaptor.getAllValues().get(1).isEmpty());
         } finally {
             submitter.close();
         }
@@ -292,6 +356,8 @@ class ExternalAsyncDelegationSubmitterTest {
         when(acpClient.prompt(any())).thenAnswer(inv -> {
             AcpClient.PromptCommand cmd = inv.getArgument(0);
             AcpClient.SessionUpdateListener listener = cmd.listener();
+            listener.onThoughtChunk("streaming thought");
+            listener.onTextChunk("streaming partial");
             listener.onToolCall(new AcpClient.ToolCallUpdate(
                     "raw-err", "execute_command", "Run", "execute", AcpClient.ToolCallPhase.STARTED, null, null));
             listener.onToolCallCompleted(new AcpClient.ToolCallUpdate(

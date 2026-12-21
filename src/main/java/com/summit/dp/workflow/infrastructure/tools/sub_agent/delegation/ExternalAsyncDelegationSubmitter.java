@@ -1,8 +1,6 @@
 package com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation;
 
-import cn.hutool.core.util.IdUtil;
 import com.summit.core.agent.ExecutionState;
-import com.summit.core.conversation.api.ToolCallRequest;
 import com.summit.core.conversation.event.AgentPartialTextEvent;
 import com.summit.core.conversation.event.AgentPartialThinkingEvent;
 import com.summit.core.conversation.event.ExecutionCancelledEvent;
@@ -12,7 +10,6 @@ import com.summit.core.conversation.event.ExecutionResumedEvent;
 import com.summit.core.conversation.event.ExecutionStartEvent;
 import com.summit.core.conversation.event.ExecutionSuspendedEvent;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
-import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.dp.acp.domain.AcpPeer;
 import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.execution.ExecutionStatusCodes;
@@ -39,12 +36,10 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 外部标准 ACP 子代理的异步协作提交与生命周期编排：
@@ -180,11 +175,9 @@ public class ExternalAsyncDelegationSubmitter {
         Execution executionRow = null;
         Long childTurnId = null;
         Map<String, Object> eventMeta = null;
-        ExternalToolCallRecorder toolCallRecorder = null;
+        ExternalTurnRecorder turnRecorder = null;
         Object stateLock = new Object();
         AtomicBoolean settled = new AtomicBoolean(false);
-        // 保证同一 responseId 在正常、失败与取消路径下最多落库一次，避免二次写入触发漂移校验异常。
-        AtomicBoolean roundPersisted = new AtomicBoolean(false);
 
         try {
             // 外部子会话行已由委派工具在提交前同步建好（含序号与展示名），这里直接落账与开跑。
@@ -205,27 +198,39 @@ public class ExternalAsyncDelegationSubmitter {
             agentEventListener.onExecutionStart(new ExecutionStartEvent(executionIdStr, eventMeta));
             turnViewBroadcaster.broadcastTurn(childTurnId, BlockEventType.TURN_SNAPSHOT, null);
 
-            String responseId = String.valueOf(IdUtil.getSnowflakeNextId());
-            toolCallRecorder = new ExternalToolCallRecorder(
+            turnRecorder = new ExternalTurnRecorder(
                     runtimeEventPublisher,
-                    new ExternalToolCallRecorder.ToolCallScope(
-                            childExecutionId, executionIdStr, childTurnId, responseId, eventMeta));
-            ExternalToolCallRecorder finalToolCallRecorder = toolCallRecorder;
-            Object textStreamLock = new Object();
-            Object thinkingStreamLock = new Object();
-            AtomicInteger textOffset = new AtomicInteger(0);
-            AtomicInteger thinkingOffset = new AtomicInteger(0);
+                    transcriptService,
+                    new ExternalTurnRecorder.TurnScope(
+                            rootSessionId, childSessionId, childExecutionId, executionIdStr, childTurnId, eventMeta));
+            ExternalTurnRecorder finalTurnRecorder = turnRecorder;
             Map<String, Object> finalMeta = eventMeta;
             Execution finalExecutionRow = executionRow;
             Long finalChildTurnId = childTurnId;
             AcpClient.SessionUpdateListener streamListener = new AcpClient.SessionUpdateListener() {
+                private final Object textStreamLock = new Object();
+                private final Object thinkingStreamLock = new Object();
+                private String textResponseId;
+                private int textOffset;
+                private String thinkingResponseId;
+                private int thinkingOffset;
+
                 @Override
                 public void onTextChunk(String text) {
                     if (text == null || text.isEmpty()) {
                         return;
                     }
                     synchronized (textStreamLock) {
-                        int offset = textOffset.getAndAdd(text.length());
+                        String responseId = finalTurnRecorder.recordText(text);
+                        if (responseId == null) {
+                            return;
+                        }
+                        if (!responseId.equals(textResponseId)) {
+                            textResponseId = responseId;
+                            textOffset = 0;
+                        }
+                        int offset = textOffset;
+                        textOffset += text.length();
                         agentEventListener.onPartialText(new AgentPartialTextEvent(
                                 peer.getPeerKey(), executionIdStr, responseId, text,
                                 offset, finalMeta, Instant.now()));
@@ -238,7 +243,16 @@ public class ExternalAsyncDelegationSubmitter {
                         return;
                     }
                     synchronized (thinkingStreamLock) {
-                        int offset = thinkingOffset.getAndAdd(thought.length());
+                        String responseId = finalTurnRecorder.recordThought(thought);
+                        if (responseId == null) {
+                            return;
+                        }
+                        if (!responseId.equals(thinkingResponseId)) {
+                            thinkingResponseId = responseId;
+                            thinkingOffset = 0;
+                        }
+                        int offset = thinkingOffset;
+                        thinkingOffset += thought.length();
                         agentEventListener.onPartialThinking(new AgentPartialThinkingEvent(
                                 peer.getPeerKey(), executionIdStr, thought,
                                 offset, responseId, finalMeta, Instant.now()));
@@ -247,12 +261,12 @@ public class ExternalAsyncDelegationSubmitter {
 
                 @Override
                 public void onToolCall(AcpClient.ToolCallUpdate update) {
-                    finalToolCallRecorder.start(update);
+                    finalTurnRecorder.start(update);
                 }
 
                 @Override
                 public void onToolCallCompleted(AcpClient.ToolCallUpdate update) {
-                    finalToolCallRecorder.complete(update);
+                    finalTurnRecorder.complete(update);
                 }
 
                 @Override
@@ -331,8 +345,11 @@ public class ExternalAsyncDelegationSubmitter {
             }
 
             String outputText = blankToNull(outcome.output());
-            String thoughtText = blankToNull(outcome.thought());
-            persistRoundOnce(roundPersisted, task, toolCallRecorder, outputText, thoughtText);
+            if (terminalState == ExecutionState.COMPLETED) {
+                turnRecorder.finish(false);
+            } else {
+                finishQuietly(turnRecorder, executionIdStr);
+            }
 
             settleTerminal(task, executionRow, stateLock, settled, childTurnId, eventMeta, terminalState, errorMessage, outputText);
         } catch (RuntimeException e) {
@@ -342,10 +359,10 @@ public class ExternalAsyncDelegationSubmitter {
             if (executionRow == null) {
                 subExecutionLifecycle.abandonChild(rootSessionId, childSessionId, executionIdStr, task.rootExecutionId());
             } else if (slotCancelled) {
-                persistRoundQuietly(roundPersisted, task, toolCallRecorder);
+                finishQuietly(turnRecorder, executionIdStr);
                 settleTerminal(task, executionRow, stateLock, settled, childTurnId, eventMeta, ExecutionState.CANCELLED, null, null);
             } else {
-                persistRoundQuietly(roundPersisted, task, toolCallRecorder);
+                finishQuietly(turnRecorder, executionIdStr);
                 String errorMessage = e.getMessage() != null && !e.getMessage().isBlank() ? e.getMessage() : e.toString();
                 settleTerminal(task, executionRow, stateLock, settled, childTurnId, eventMeta, ExecutionState.FAILED, errorMessage, null);
             }
@@ -355,7 +372,7 @@ public class ExternalAsyncDelegationSubmitter {
             if (executionRow == null) {
                 subExecutionLifecycle.abandonChild(rootSessionId, childSessionId, executionIdStr, task.rootExecutionId());
             } else {
-                persistRoundQuietly(roundPersisted, task, toolCallRecorder);
+                finishQuietly(turnRecorder, executionIdStr);
                 settleTerminal(task, executionRow, stateLock, settled, childTurnId, eventMeta, ExecutionState.FAILED, error.toString(), null);
             }
             throw error;
@@ -364,40 +381,14 @@ public class ExternalAsyncDelegationSubmitter {
         }
     }
 
-    /** 统一轮次落库出口：有文本、思考或工具请求时才写入，并通过 {@code roundPersisted} 确保同轮仅落一次。 */
-    private void persistRoundOnce(AtomicBoolean roundPersisted,
-                                  ExternalAsyncDelegationTask task,
-                                  ExternalToolCallRecorder recorder,
-                                  String text,
-                                  String thinking) {
+    private static void finishQuietly(ExternalTurnRecorder recorder, String executionIdStr) {
         if (recorder == null) {
             return;
         }
-        List<ToolCallRequest> requests = recorder.toolRequests();
-        if (text == null && thinking == null && requests.isEmpty()) {
-            return;
-        }
-        if (!roundPersisted.compareAndSet(false, true)) {
-            return;
-        }
-        AiMessageEntity aiMessage = new AiMessageEntity(text, thinking, requests);
-        transcriptService.appendRound(
-                task.numericSubSessionId(),
-                task.rootSessionId(),
-                recorder.scope().childTurnId(),
-                aiMessage,
-                recorder.toolMessages(),
-                recorder.scope().responseId());
-    }
-
-    private void persistRoundQuietly(AtomicBoolean roundPersisted,
-                                     ExternalAsyncDelegationTask task,
-                                     ExternalToolCallRecorder recorder) {
         try {
-            persistRoundOnce(roundPersisted, task, recorder, null, null);
+            recorder.finish(true);
         } catch (RuntimeException e) {
-            log.warn("异常收口时落库外部 ACP 工具轮次失败: executionId={}, error={}",
-                    task.childExecutionIdStr(), e.toString());
+            log.warn("异常收口时落库外部 ACP 在飞段失败: executionId={}, error={}", executionIdStr, e.toString());
         }
     }
 
