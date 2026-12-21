@@ -559,7 +559,6 @@
         :taskFeed="backgroundTasks"
         :sessionId="localActiveId"
         :workspaceDir="activeWorkspaceDir"
-        :sessionOptions="lineReviewSessions"
         :ensureSession="ensureDesignSession"
         :isDark="displayIsDark"
         :treeVisible="fileTreeOpen"
@@ -741,9 +740,6 @@ import ContextEventCard from '../../components/chat/ContextEventCard.vue';
 import ScheduledTaskNoticeCard from '../../components/chat/ScheduledTaskNoticeCard.vue';
 import ScheduledTasksModal from '../../components/chat/ScheduledTasksModal.vue';
 import {useScheduledTaskNotifications} from '../../composables/useScheduledTaskNotifications';
-import {isMainListSession} from '../../utils/sessionVisibility';
-import type {LineReviewSessionOption} from '../../types/lineReview';
-import {sessionBelongsToWorkspace} from '../../composables/sidebar/useSessionGrouping';
 import {useChatView} from './useChatView';
 import {useExecutionElapsedTimer} from './executionElapsedTimer';
 import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
@@ -992,34 +988,6 @@ const togglePreviewPanelTitle = computed<string>(() => {
 });
 /** 顶部横条左侧展示的会话名：空态（未建会话 / 待首次发送）给占位文案，不留一段空白。 */
 const headerSessionName = computed<string>(() => currentActiveSession.value?.title?.trim() || t('chat.sidebar.newSession'));
-
-/**
- * 行评论送审可选的会话：侧栏列表的结构投影，面板只认 id 与显示名。
- *
- * <p>直接投整条 {@code ChatSession} 会让预览面板与侧栏列表的形状绑死 —— 列表加一个字段，
- * 面板就得跟着改一次，而它其实只用得上这两项。</p>
- *
- * <p><b>只给当前文件夹里的会话</b>：预览面板看的文件属于当前工作空间，把别的工作空间的会话
- * 混进候选，等于允许把「A 目录的行评论」投到「B 目录的对话」—— 后端按目标会话的工作目录解析
- * 相对路径，投错就会读成另一个文件。归属判据复用侧栏分区的
- * {@link sessionBelongsToWorkspace}，不另写一份路径比较。</p>
- *
- * <p>草稿会话不进候选（没有上下文可承接），唯一例外是当前会话自己 —— 它是默认目标，
- * 也是面板此时正看着的那条对话。</p>
- */
-const lineReviewSessions = computed<LineReviewSessionOption[]>(() => {
-  const workspaceList = localWorkspaces.value;
-  const workspace = workspaceList.find(item => String(item.id) === String(localActiveWorkspaceId.value ?? ''));
-  if (!workspace) return [];
-  const currentId = String(currentActiveSession.value?.id ?? '');
-  return localSessions.value
-    .filter(session => sessionBelongsToWorkspace(session, workspace, workspaceList)
-      && (String(session.id) === currentId || isMainListSession(session)))
-    .map(session => ({
-      id: session.id,
-      name: session.title?.trim() || t('chat.sidebar.newSession'),
-    }));
-});
 
 /** 当前激活工作区的本机目录（供终端等常驻插件定位默认 cwd）。 */
 const activeWorkspaceDir = computed<string | null>(() => {

@@ -43,10 +43,8 @@ import BackgroundTaskOutputView from './BackgroundTaskOutputView.vue';
 import WorkspaceFileTree from './WorkspaceFileTree.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
-import LxSelect from '../common/LxSelect.vue';
-import type {SelectOption} from '../../types/ui';
 import CodeLineMenu from './CodeLineMenu.vue';
-import type {LineCommentDraft, LineCommentRange, LineReviewSessionOption} from '../../types/lineReview';
+import type {LineCommentDraft, LineCommentRange} from '../../types/lineReview';
 import {submitLineReview} from '../../services/lineReview';
 import {toast} from '../../composables/useToast';
 
@@ -86,8 +84,6 @@ const props = withDefaults(defineProps<{
   defaultMaximized?: boolean;
   /** 右侧工作区目录树是否展开（状态由宿主持有，面板只渲染）。 */
   treeVisible?: boolean;
-  /** 行评论送审可选的会话（侧栏列表投影）：默认当前会话，用户可改投别的会话。 */
-  sessionOptions?: LineReviewSessionOption[];
 }>(), {
   unifiedTabs: undefined,
   activeTabKey: undefined,
@@ -102,7 +98,6 @@ const props = withDefaults(defineProps<{
   layoutCollapsed: false,
   defaultMaximized: false,
   treeVisible: false,
-  sessionOptions: () => [],
 });
 const emit = defineEmits<{
   (e: 'activate', id: string): void;
@@ -859,8 +854,8 @@ const lineComments = ref<Record<string, LineCommentDraft[]>>({});
 const lineMenu = ref<{ line: number; range: LineCommentRange; x: number; y: number; selectionText: string } | null>(null);
 /** 正在写的那条评论锚定的区间；null 表示内联输入框未打开。 */
 const editingRange = ref<LineCommentRange | null>(null);
-/** 送审目标会话：默认跟随当前会话。 */
-const reviewSessionId = ref<string | number | null>(null);
+/** 送审目标恒为当前会话：行评论是「让当前对话的 Agent 处理这几行」，不提供改投。 */
+const reviewTargetId = computed<string | number | null>(() => props.sessionId ?? null);
 const reviewSending = ref(false);
 
 const activeFilePath = computed<string>(() => active.value?.request.path ?? '');
@@ -892,11 +887,6 @@ const existingCommentForMenu = (menu: { line: number; range: LineCommentRange })
     ? activeLineComments.value.find(item => rangeKey(item) === rangeKey(menu.range))
     : commentCovering(menu.line)
 );
-
-// 换会话就换投递目标：留在上一个会话会让人以为发错了地方，而这恰恰是最难事后发现的一类错。
-watch(() => props.sessionId, (id) => {
-  reviewSessionId.value = id ?? null;
-}, {immediate: true});
 
 watch(activeFilePath, () => {
   editingRange.value = null;
@@ -1011,24 +1001,10 @@ const copyLineText = (line: number): void => {
   void copy(lineTextAt(line));
 };
 
-const reviewTargetName = computed<string>(() => {
-  const target = props.sessionOptions.find(option => String(option.id) === String(reviewSessionId.value));
-  return target?.name || t('filePreview.lineCommentCurrentSession');
-});
-
-/** 送审目标下拉的选项投影：{@code LxSelect} 只认 label/value，面板不额外传整条会话。 */
-const reviewSessionChoices = computed<SelectOption<string | number>[]>(() =>
-  props.sessionOptions.map(option => ({label: option.name, value: option.id}))
-);
-
-const handleReviewSessionChange = (value: string | number): void => {
-  reviewSessionId.value = value;
-};
-
 const sendLineComments = async (): Promise<void> => {
   const path = activeFilePath.value;
   const comments = [...activeLineComments.value];
-  const sessionId = reviewSessionId.value;
+  const sessionId = reviewTargetId.value;
   if (!path || !comments.length || sessionId == null || reviewSending.value) return;
   reviewSending.value = true;
   const result = await submitLineReview({sessionId, path, comments});
@@ -1041,9 +1017,9 @@ const sendLineComments = async (): Promise<void> => {
   const rest = {...lineComments.value};
   delete rest[path];
   lineComments.value = rest;
-  toast(t('filePreview.lineCommentSent', {name: reviewTargetName.value}), 'success');
-  // 投递没走输入区那条链路，会话的转正/改名/列表位置都得由宿主持有者对齐 ——
-  // 面板只管「发给谁」，不碰会话列表。
+  toast(t('filePreview.lineCommentSent'), 'success');
+  // 投递没走输入区那条链路，会话的转正/改名/列表位置仍由宿主持有者对齐 ——
+  // 面板只管把评论送出去，不碰会话列表。
   emit('lineReviewAccepted', sessionId);
 };
 
@@ -1364,27 +1340,11 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       <!-- 行评论送审栏：只有真的要发的时候才占位，平时不挤压代码区 -->
       <div v-if="activeLineComments.length" class="line-review-bar" data-testid="line-review-bar">
         <span class="line-review-summary">{{ t('filePreview.lineCommentCount', {count: activeLineComments.length}) }}</span>
-        <!-- 目标会话用全站唯一下拉外壳；面板贴底，浮层由 LxSelect 自己往上翻 -->
-        <div v-if="sessionOptions.length > 1" class="line-review-target-slot">
-          <LxSelect
-            id="line-review-session"
-            data-testid="line-review-session"
-            variant="popup"
-            align="right"
-            triggerClass="line-review-trigger"
-            :modelValue="reviewSessionId ?? ''"
-            :options="reviewSessionChoices"
-            :label="t('filePreview.lineCommentTarget')"
-            :isDark="isDark"
-            @change="handleReviewSessionChange"
-          />
-        </div>
-        <span v-else class="line-review-target">{{ reviewTargetName }}</span>
         <button
           type="button"
           class="line-review-send"
           data-testid="line-review-send"
-          :disabled="reviewSending || reviewSessionId === null"
+          :disabled="reviewSending || reviewTargetId === null"
           @click="sendLineComments"
         >{{ reviewSending ? t('filePreview.lineCommentSending') : t('filePreview.lineCommentSend') }}</button>
       </div>
@@ -1537,17 +1497,6 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 /* 行评论送审栏：与状态栏同一层留白语言，但有评论时自己是一整行 */
 .line-review-bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--file-line); font-size: var(--lx-font-size-sm, 12.5px); }
 .line-review-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--file-ink); }
-.line-review-target { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--file-muted); }
-.line-review-target-slot { flex: 0 1 auto; min-width: 0; max-width: 42%; }
-/* LxSelect 的触发器尺寸由面板收口：条形高度比默认 h-8 更紧，标题超长必须省略而不是撑破 */
-.line-review-target-slot :deep(.line-review-trigger) {
-  height: 26px;
-  max-width: 100%;
-  padding: 0 8px;
-  border-radius: 8px;
-  font-size: var(--lx-font-size-sm, 12.5px);
-}
-.line-review-target-slot :deep(.line-review-trigger > span) { min-width: 0; }
 .line-review-send { flex: none; padding: 5px 12px; border-radius: 8px; background: var(--file-ink); color: var(--file-ink-contrast); font-size: var(--lx-font-size-sm, 12.5px); }
 .line-review-send:disabled { opacity: .5; cursor: default; }
 /* 内容列 + 右侧目录树：树只改自己的列宽，不动面板宽度，也不参与收起动画 */

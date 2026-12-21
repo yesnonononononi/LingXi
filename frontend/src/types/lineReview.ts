@@ -29,17 +29,6 @@ export interface LineReviewPayload {
   comments: LineCommentDraft[];
 }
 
-/**
- * 送审目标会话。
- *
- * <p>面板只需要 id 与显示名，不引入整条 {@code ChatSession}：把整对象传进组件会让
- * 面板与侧栏列表的形状绑死，列表字段一改面板就得跟着改。</p>
- */
-export interface LineReviewSessionOption {
-  id: string | number;
-  name: string;
-}
-
 /** 送审回执：失败必须带回一句能直接展示的原因。 */
 export interface LineReviewSubmitResult {
   ok: boolean;

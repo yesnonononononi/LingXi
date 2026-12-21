@@ -8,8 +8,8 @@ import type {LineReviewPayload, LineReviewSubmitResult} from '../types/lineRevie
 /**
  * 行评论送审：同步受理、异步执行，回执只表示「已进该会话的执行队列」。
  *
- * <p>结果不在这里回推——它通过目标会话的事件流与历史接口呈现，
- * 前端切到那个会话即可看到，所以回执里没有轮次内容。</p>
+ * <p>结果不在这里回推——它通过当前会话的事件流与历史接口呈现，
+ * 前端不必跳转就能看到那轮执行。</p>
  */
 export async function submitLineReview(payload: LineReviewPayload): Promise<LineReviewSubmitResult> {
   const failure = t('filePreview.lineCommentSendFailed');
