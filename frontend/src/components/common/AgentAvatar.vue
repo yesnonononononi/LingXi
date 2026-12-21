@@ -28,6 +28,6 @@ const boxStyle = computed(() => ({
   <span
     aria-hidden="true"
     :style="boxStyle"
-    class="inline-flex shrink-0 select-none items-center justify-center rounded-lg font-semibold leading-none"
+    class="inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold leading-none"
   >{{ letter }}</span>
 </template>

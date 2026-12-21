@@ -325,7 +325,7 @@ defineExpose({
     <!-- 2.2 未选中具体子会话时：展示全部成员 Options 概览列表 -->
     <div v-else class="flex flex-col h-full overflow-hidden">
       <!-- 面板顶栏：协作状态与折叠操作 -->
-      <div :class="['px-4 py-3 border-b flex items-center justify-between shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/80' : 'border-lx-border/80 bg-lx-surface-hover']">
+      <div :class="['px-4 py-3 border-b flex items-center justify-between gap-2 shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/80' : 'border-lx-border/80 bg-lx-surface-hover']">
         <div class="flex items-center gap-2.5 min-w-0">
           <div
             v-if="headerAvatars.length"
@@ -340,14 +340,14 @@ defineExpose({
               :class="[
                 'ring-2',
                 idx > 0 ? '-ml-2.5' : '',
-                isDark ? 'ring-lx-panel-surface-strong' : 'ring-lx-surface-hover'
+                isDark ? 'ring-lx-panel-surface-strong' : 'ring-lx-canvas-subtle'
               ]"
             />
           </div>
           <div
             v-else
             :class="[
-              'w-7 h-7 rounded-xl flex items-center justify-center shrink-0',
+              'w-7 h-7 rounded-full flex items-center justify-center shrink-0',
               isDark ? 'bg-lx-surface-elevated text-lx-muted' : 'bg-lx-surface-sunken text-lx-muted'
             ]"
           >
@@ -369,7 +369,7 @@ defineExpose({
                 <!-- 折叠面板按钮 -->
         <button
           @click="emit('toggleOpen')"
-          :class="['p-1.5 rounded-lg border transition cursor-pointer text-lx-muted hover:text-lx-secondary', isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover' : 'border-lx-border hover:bg-lx-surface-sunken']"
+          :class="['shrink-0 p-1.5 rounded-lg border transition cursor-pointer text-lx-muted hover:text-lx-secondary', isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover' : 'border-lx-border hover:bg-lx-surface-sunken']"
           :title="t('chat.subAgent.collapsePanel')"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
