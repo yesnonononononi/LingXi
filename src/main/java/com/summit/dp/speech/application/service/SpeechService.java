@@ -119,15 +119,11 @@ public class SpeechService {
         return transcription.text().strip();
     }
 
+    /** 本地一路：模型没选是设置问题，其余（是否已安装、语言是否受支持）由引擎自己给终态，不在这里重复判。 */
     private String transcribeLocally(MultipartFile file, SettingsView settings) {
         String localModelId = settings.localTranscriptionModelId();
         throwIf(localModelId == null || localModelId.isBlank(),
                 "请先在「其它模型配置」中下载并选择本地语音模型");
-        throwIf(localTranscriptionEngine == null,
-                "本地语音识别引擎未就绪，请前往「其它模型配置」检查");
-        throwIf(!localTranscriptionEngine.isRuntimeInstalled()
-                        || !localTranscriptionEngine.isModelInstalled(localModelId),
-                "所选本地语音模型或推理运行时尚未安装，请前往「其它模型配置」下载");
         String text = localTranscriptionEngine.transcribe(
                 readRecordingBytes(file), localModelId, settings.transcriptionLanguage());
         throwIf(text == null || text.isBlank(), "没有识别到语音内容，请再说一次");

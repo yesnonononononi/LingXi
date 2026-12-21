@@ -193,6 +193,13 @@
             <artifactId>pdfbox</artifactId>
             <version>${apache-pdfbox.version}</version>
         </dependency>
+        <!-- 归档解压（本地语音模型的 tar.bz2 / zip）：原先是 poi-ooxml 的传递依赖，
+             显式声明避免上游换依赖时这里静默编译失败。 -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-compress</artifactId>
+            <version>1.27.1</version>
+        </dependency>
         <!-- 官方 ACP (Agent Client Protocol) Java SDK：用于出站标准 stdio 驱动外部编码 Agent。 -->
         <dependency>
             <groupId>com.agentclientprotocol</groupId>

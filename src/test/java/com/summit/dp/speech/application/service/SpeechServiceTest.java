@@ -16,6 +16,7 @@ import com.summit.dp.model.application.vo.ModelConfigVO;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.speech.application.vo.SpeechAudioVO;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
@@ -145,6 +146,33 @@ class SpeechServiceTest {
         NonRetriableModelException thrown = assertThrows(NonRetriableModelException.class,
                 () -> service.synthesize("你好"));
         assertEquals(providerMessage, thrown.getMessage());
+    }
+
+    /** 本地一路必须在云端 modelId 校验之前分流：没配云端语音模型也该能走本地。 */
+    @Test
+    void localModeRoutesToTheEngineEvenWithoutACloudModel() {
+        LocalTranscriptionEngine engine = mock(LocalTranscriptionEngine.class);
+        SpeechService local = new SpeechService(models, settings, gateway, engine);
+        when(settings.current()).thenReturn(Optional.of(SettingsView.builder()
+                .transcriptionMode(TranscriptionMode.LOCAL)
+                .localTranscriptionModelId("whisper-tiny")
+                .transcriptionLanguage("zh").build()));
+        when(engine.transcribe(any(byte[].class), eq("whisper-tiny"), eq("zh"))).thenReturn(" 本地识别 ");
+        MultipartFile file = new MockMultipartFile("file", "a.wav", "audio/wav", new byte[]{1, 2});
+
+        assertEquals("本地识别", local.transcribe(file));
+        verifyNoInteractions(gateway);
+    }
+
+    /** 云端一路只把所选语言透传进去，不另起一套识别参数。 */
+    @Test
+    void cloudTranscriptionPassesTheSelectedLanguage() {
+        when(settings.current()).thenReturn(Optional.of(SettingsView.builder()
+                .transcriptionModelId(TRANSCRIPTION_MODEL_ID).transcriptionLanguage("ja").build()));
+
+        service.transcribe(new MockMultipartFile("file", "a.webm", "audio/webm", new byte[]{1}));
+
+        assertEquals("ja", transcribed.getLast().options().language());
     }
 
     private static ModelConfigVO modelOf(Long id, ModelCapability capability) {
