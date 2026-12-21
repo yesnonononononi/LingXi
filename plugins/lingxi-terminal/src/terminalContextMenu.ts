@@ -12,6 +12,8 @@ export interface TerminalMenuActionDeps {
   readonly selectedText: string;
   readonly term: TerminalSelectionTarget;
   readonly writeClipboard?: (text: string) => Promise<boolean>;
+  /** 将终端输出发给模型分析的动作（由 TerminalPane 传入冻结快照闭包）。 */
+  readonly onAnalyze?: () => void | Promise<void>;
 }
 
 /**
@@ -33,19 +35,22 @@ async function defaultWriteClipboard(text: string): Promise<boolean> {
 }
 
 /**
- * 按终端当前状态计算右键菜单可用命令（顺序与宿主文本菜单一致：剪切 → 复制 → 粘贴 → 全选）。
+ * 按终端当前状态计算右键菜单可用命令（顺序：剪切 → 复制 → 粘贴 → 全选 → 分析）。
  *
- * <p>只出此刻能执行的项：有选区才给复制，终端运行中且有选区才给剪切，终端运行中才给粘贴。</p>
+ * <p>只出此刻能执行的项：有选区才给复制，终端运行中且有选区才给剪切，终端运行中才给粘贴，
+ * 可回填对话且有内容时才给分析。</p>
  */
 export function resolveTerminalMenuCommands(input: {
   readonly hasSelection: boolean;
   readonly canWrite: boolean;
+  readonly canAnalyze?: boolean;
 }): TerminalEditCommand[] {
   const commands: TerminalEditCommand[] = [];
   if (input.hasSelection && input.canWrite) commands.push('cut');
   if (input.hasSelection) commands.push('copy');
   if (input.canWrite) commands.push('paste');
   commands.push('selectAll');
+  if (input.canAnalyze) commands.push('analyzeOutput');
   return commands;
 }
 
@@ -75,5 +80,6 @@ export function createTerminalMenuActions(
       deps.term.selectAll();
       deps.term.focus();
     },
+    ...(deps.onAnalyze ? {analyzeOutput: deps.onAnalyze} : {}),
   };
 }

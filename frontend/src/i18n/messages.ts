@@ -148,6 +148,7 @@ export const messages: MessageSchema = {
       reloadPage: '重载页面',
       openSettings: '设置',
       askAi: '询问',
+      analyzeOutput: '分析',
     },
     format: {
       oneSecond: '1秒',
@@ -2587,6 +2588,7 @@ export const messages: MessageSchema = {
       reloadPage: 'Reload page',
       openSettings: 'Settings',
       askAi: 'Ask',
+      analyzeOutput: 'Analyze',
     },
     format: {
       oneSecond: '1s',

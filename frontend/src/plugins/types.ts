@@ -10,7 +10,7 @@ import type {
     ThemeSnapshot,
     ThemeTokenOverrides,
 } from '../extensions';
-import type {TextEditCommand} from '../utils/contextMenu';
+import type {TerminalMenuCommand, TextEditCommand} from '../utils/contextMenu';
 import type {ImageProcessItem} from '../utils/readImageTools';
 import type {RendererContext} from '../components/chat/process/processRenderers';
 import type {ChatBackgroundSlots} from '../types/backgroundSlots';
@@ -403,8 +403,8 @@ export interface PluginContextMenuApi {
    */
   readonly openTextCommands: (
     event: MouseEvent,
-    commands: readonly TextEditCommand[],
-    actions?: Partial<Record<TextEditCommand, () => void | Promise<void>>>,
+    commands: readonly (TextEditCommand | TerminalMenuCommand)[],
+    actions?: Partial<Record<TextEditCommand | TerminalMenuCommand, () => void | Promise<void>>>,
   ) => boolean;
 }
 

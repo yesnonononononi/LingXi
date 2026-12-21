@@ -43,8 +43,11 @@ export type SelectionMenuCommand = 'askAi';
 
 export type PageMenuCommand = 'openSideChat' | 'reloadPage' | 'openSettings';
 
+/** 终端插件扩展的右键菜单命令：仅走插件自定义回调，不进主进程 edit:command 白名单。 */
+export type TerminalMenuCommand = 'analyzeOutput';
+
 /** 同一个浮层承载的全部命令。 */
-export type ContextMenuCommand = TextEditCommand | ImageMenuCommand | LocalFileMenuCommand | AttachmentMenuCommand | SelectionMenuCommand | PageMenuCommand;
+export type ContextMenuCommand = TextEditCommand | ImageMenuCommand | LocalFileMenuCommand | AttachmentMenuCommand | SelectionMenuCommand | PageMenuCommand | TerminalMenuCommand;
 
 /**
  * 一个菜单项：只有命令 id。文案由组件按 `contextMenu.<command>` 取 i18n。

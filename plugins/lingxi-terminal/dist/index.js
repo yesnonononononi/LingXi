@@ -1,4 +1,4 @@
-/* #bundle-source-hash: 1338f23b767fcab8242000072f4a9b60a16149aa */
+/* #bundle-source-hash: bda52bb558e8047a3c6f2b64ad3bc39cfe64ad3d */
 const et = ".xterm{cursor:text;position:relative;user-select:none;-ms-user-select:none;-webkit-user-select:none}.xterm.focus,.xterm:focus{outline:none}.xterm .xterm-helpers{position:absolute;top:0;z-index:5}.xterm .xterm-helper-textarea{padding:0;border:0;margin:0;position:absolute;opacity:0;left:-9999em;top:0;width:0;height:0;z-index:-5;white-space:nowrap;overflow:hidden;resize:none}.xterm .composition-view{background:#000;color:#fff;display:none;position:absolute;white-space:nowrap;z-index:1}.xterm .composition-view.active{display:block}.xterm .xterm-viewport{background-color:#000;overflow-y:scroll;cursor:default;position:absolute;inset:0}.xterm .xterm-screen{position:relative}.xterm .xterm-screen canvas{position:absolute;left:0;top:0}.xterm .xterm-scroll-area{visibility:hidden}.xterm-char-measure-element{display:inline-block;visibility:hidden;position:absolute;top:0;left:-9999em;line-height:normal}.xterm.enable-mouse-events{cursor:default}.xterm.xterm-cursor-pointer,.xterm .xterm-cursor-pointer{cursor:pointer}.xterm.column-select.focus{cursor:crosshair}.xterm .xterm-accessibility:not(.debug),.xterm .xterm-message{position:absolute;inset:0;z-index:10;color:transparent;pointer-events:none}.xterm .xterm-accessibility-tree:not(.debug) *::selection{color:transparent}.xterm .xterm-accessibility-tree{user-select:text;white-space:pre}.xterm .live-region{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.xterm-dim{opacity:1!important}.xterm-underline-1{text-decoration:underline}.xterm-underline-2{text-decoration:double underline}.xterm-underline-3{text-decoration:wavy underline}.xterm-underline-4{text-decoration:dotted underline}.xterm-underline-5{text-decoration:dashed underline}.xterm-overline{text-decoration:overline}.xterm-overline.xterm-underline-1{text-decoration:overline underline}.xterm-overline.xterm-underline-2{text-decoration:overline double underline}.xterm-overline.xterm-underline-3{text-decoration:overline wavy underline}.xterm-overline.xterm-underline-4{text-decoration:overline dotted underline}.xterm-overline.xterm-underline-5{text-decoration:overline dashed underline}.xterm-strikethrough{text-decoration:line-through}.xterm-screen .xterm-decoration-container .xterm-decoration{z-index:6;position:absolute}.xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer{z-index:7}.xterm-decoration-overview-ruler{z-index:8;position:absolute;top:0;right:0;pointer-events:none}.xterm-decoration-top{z-index:2;position:relative}", L = globalThis.LingXi && globalThis.LingXi.vue;
 if (!L) throw new Error("插件需要宿主 Vue 运行时：globalThis.LingXi.vue 不可用");
 L.BaseTransition;
@@ -31,7 +31,7 @@ L.compatUtils;
 L.compile;
 const we = L.computed;
 L.createApp;
-const Ke = L.createBlock, pe = L.createCommentVNode, ae = L.createElementBlock, te = L.createElementVNode;
+const Ke = L.createBlock, Se = L.createCommentVNode, ae = L.createElementBlock, te = L.createElementVNode;
 L.createHydrationRenderer;
 L.createPropsRestProxy;
 L.createRenderer;
@@ -182,7 +182,7 @@ function De() {
   return ke;
 }
 let ct = 0;
-const de = [], Le = /* @__PURE__ */ new Map(), ge = /* @__PURE__ */ new Map();
+const de = [], Le = /* @__PURE__ */ new Map(), pe = /* @__PURE__ */ new Map();
 function Ve(P, O, N) {
   return P.previewTabs.open({
     id: O,
@@ -207,8 +207,8 @@ function ut(P) {
   Le.delete(P);
 }
 function _t(P) {
-  const O = ge.get(P);
-  return O ? (ge.delete(P), O) : [];
+  const O = pe.get(P);
+  return O ? (pe.delete(P), O) : [];
 }
 function ft(P, O) {
   if (!O.command) return;
@@ -222,11 +222,11 @@ function ft(P, O) {
     Y(I);
     return;
   }
-  const M = ge.get(N);
-  M ? M.push(I) : ge.set(N, [I]);
+  const M = pe.get(N);
+  M ? M.push(I) : pe.set(N, [I]);
 }
 function vt(P) {
-  Le.delete(P), ge.delete(P);
+  Le.delete(P), pe.delete(P);
   const O = de.indexOf(P);
   O >= 0 && de.splice(O, 1);
 }
@@ -799,7 +799,7 @@ WARNING: This link could potentially be dangerous`)) {
                   if (x === "ansi") this._themeService.modifyColors((($) => $.ansi[C.index] = k.channels.toColor(...C.color)));
                   else {
                     const $ = x;
-                    this._themeService.modifyColors(((X) => X[$] = k.channels.toColor(...C.color)));
+                    this._themeService.modifyColors(((G) => G[$] = k.channels.toColor(...C.color)));
                   }
                   break;
                 case 2:
@@ -832,8 +832,8 @@ WARNING: This link could potentially be dangerous`)) {
             if (!this.textarea || !this.buffer.isCursorInViewport || this._compositionHelper.isComposing || !this._renderService) return;
             const T = this.buffer.ybase + this.buffer.y, C = this.buffer.lines.get(T);
             if (!C) return;
-            const x = Math.min(this.buffer.x, this.cols - 1), A = this._renderService.dimensions.css.cell.height, W = C.getWidth(x), $ = this._renderService.dimensions.css.cell.width * W, X = this.buffer.y * this._renderService.dimensions.css.cell.height, Q = x * this._renderService.dimensions.css.cell.width;
-            this.textarea.style.left = Q + "px", this.textarea.style.top = X + "px", this.textarea.style.width = $ + "px", this.textarea.style.height = A + "px", this.textarea.style.lineHeight = A + "px", this.textarea.style.zIndex = "-5";
+            const x = Math.min(this.buffer.x, this.cols - 1), A = this._renderService.dimensions.css.cell.height, W = C.getWidth(x), $ = this._renderService.dimensions.css.cell.width * W, G = this.buffer.y * this._renderService.dimensions.css.cell.height, Q = x * this._renderService.dimensions.css.cell.width;
+            this.textarea.style.left = Q + "px", this.textarea.style.top = G + "px", this.textarea.style.width = $ + "px", this.textarea.style.height = A + "px", this.textarea.style.lineHeight = A + "px", this.textarea.style.zIndex = "-5";
           }
           _initGlobal() {
             this._bindKeys(), this.register((0, u.addDisposableDomListener)(this.element, "copy", ((C) => {
@@ -877,8 +877,8 @@ WARNING: This link could potentially be dangerous`)) {
           bindMouse() {
             const T = this, C = this.element;
             function x($) {
-              const X = T._mouseService.getMouseReportCoords($, T.screenElement);
-              if (!X) return !1;
+              const G = T._mouseService.getMouseReportCoords($, T.screenElement);
+              if (!G) return !1;
               let Q, ee;
               switch ($.overrideType || $.type) {
                 case "mousemove":
@@ -897,7 +897,7 @@ WARNING: This link could potentially be dangerous`)) {
                 default:
                   return !1;
               }
-              return !(ee === void 0 || Q === void 0 || Q > 4) && T.coreMouseService.triggerMouseEvent({ col: X.col, row: X.row, x: X.x, y: X.y, button: Q, action: ee, ctrl: $.ctrlKey, alt: $.altKey, shift: $.shiftKey });
+              return !(ee === void 0 || Q === void 0 || Q > 4) && T.coreMouseService.triggerMouseEvent({ col: G.col, row: G.row, x: G.x, y: G.y, button: Q, action: ee, ctrl: $.ctrlKey, alt: $.altKey, shift: $.shiftKey });
             }
             const A = { mouseup: null, wheel: null, mousedrag: null, mousemove: null }, W = { mouseup: ($) => (x($), $.buttons || (this._document.removeEventListener("mouseup", A.mouseup), A.mousedrag && this._document.removeEventListener("mousemove", A.mousedrag)), this.cancel($)), wheel: ($) => (x($), this.cancel($, !0)), mousedrag: ($) => {
               $.buttons && x($);
@@ -912,11 +912,11 @@ WARNING: This link could potentially be dangerous`)) {
               if (!A.wheel) {
                 if (this._customWheelEventHandler && this._customWheelEventHandler($) === !1) return !1;
                 if (!this.buffer.hasScrollback) {
-                  const X = this.viewport.getLinesScrolled($);
-                  if (X === 0) return;
+                  const G = this.viewport.getLinesScrolled($);
+                  if (G === 0) return;
                   const Q = q.C0.ESC + (this.coreService.decPrivateModes.applicationCursorKeys ? "O" : "[") + ($.deltaY < 0 ? "A" : "B");
                   let ee = "";
-                  for (let ie = 0; ie < Math.abs(X); ie++) ee += Q;
+                  for (let ie = 0; ie < Math.abs(G); ie++) ee += Q;
                   return this.coreService.triggerDataEvent(ee, !0), this.cancel($, !0);
                 }
                 return this.viewport.handleWheel($) ? this.cancel($) : void 0;
@@ -1532,7 +1532,7 @@ WARNING: This link could potentially be dangerous`)) {
         const n = o(3787), d = o(2550), _ = o(2223), p = o(6171), h = o(6052), s = o(4725), t = o(8055), e = o(8460), i = o(844), a = o(2585), v = "xterm-dom-renderer-owner-", f = "xterm-rows", g = "xterm-fg-", l = "xterm-bg-", m = "xterm-focus", E = "xterm-selection";
         let k = 1, R = r.DomRenderer = class extends i.Disposable {
           constructor(b, B, F, z, q, U, S, y, w, D, H, j, V) {
-            super(), this._terminal = b, this._document = B, this._element = F, this._screenElement = z, this._viewportElement = q, this._helperContainer = U, this._linkifier2 = S, this._charSizeService = w, this._optionsService = D, this._bufferService = H, this._coreBrowserService = j, this._themeService = V, this._terminalClass = k++, this._rowElements = [], this._selectionRenderModel = (0, h.createSelectionRenderModel)(), this.onRequestRedraw = this.register(new e.EventEmitter()).event, this._rowContainer = this._document.createElement("div"), this._rowContainer.classList.add(f), this._rowContainer.style.lineHeight = "normal", this._rowContainer.setAttribute("aria-hidden", "true"), this._refreshRowElements(this._bufferService.cols, this._bufferService.rows), this._selectionContainer = this._document.createElement("div"), this._selectionContainer.classList.add(E), this._selectionContainer.setAttribute("aria-hidden", "true"), this.dimensions = (0, p.createRenderDimensions)(), this._updateDimensions(), this.register(this._optionsService.onOptionChange((() => this._handleOptionsChanged()))), this.register(this._themeService.onChangeColors(((G) => this._injectCss(G)))), this._injectCss(this._themeService.colors), this._rowFactory = y.createInstance(n.DomRendererRowFactory, document), this._element.classList.add(v + this._terminalClass), this._screenElement.appendChild(this._rowContainer), this._screenElement.appendChild(this._selectionContainer), this.register(this._linkifier2.onShowLinkUnderline(((G) => this._handleLinkHover(G)))), this.register(this._linkifier2.onHideLinkUnderline(((G) => this._handleLinkLeave(G)))), this.register((0, i.toDisposable)((() => {
+            super(), this._terminal = b, this._document = B, this._element = F, this._screenElement = z, this._viewportElement = q, this._helperContainer = U, this._linkifier2 = S, this._charSizeService = w, this._optionsService = D, this._bufferService = H, this._coreBrowserService = j, this._themeService = V, this._terminalClass = k++, this._rowElements = [], this._selectionRenderModel = (0, h.createSelectionRenderModel)(), this.onRequestRedraw = this.register(new e.EventEmitter()).event, this._rowContainer = this._document.createElement("div"), this._rowContainer.classList.add(f), this._rowContainer.style.lineHeight = "normal", this._rowContainer.setAttribute("aria-hidden", "true"), this._refreshRowElements(this._bufferService.cols, this._bufferService.rows), this._selectionContainer = this._document.createElement("div"), this._selectionContainer.classList.add(E), this._selectionContainer.setAttribute("aria-hidden", "true"), this.dimensions = (0, p.createRenderDimensions)(), this._updateDimensions(), this.register(this._optionsService.onOptionChange((() => this._handleOptionsChanged()))), this.register(this._themeService.onChangeColors(((X) => this._injectCss(X)))), this._injectCss(this._themeService.colors), this._rowFactory = y.createInstance(n.DomRendererRowFactory, document), this._element.classList.add(v + this._terminalClass), this._screenElement.appendChild(this._rowContainer), this._screenElement.appendChild(this._selectionContainer), this.register(this._linkifier2.onShowLinkUnderline(((X) => this._handleLinkHover(X)))), this.register(this._linkifier2.onHideLinkUnderline(((X) => this._handleLinkLeave(X)))), this.register((0, i.toDisposable)((() => {
               this._element.classList.remove(v + this._terminalClass), this._rowContainer.remove(), this._selectionContainer.remove(), this._widthCache.dispose(), this._themeStyleElement.remove(), this._dimensionsStyleElement.remove();
             }))), this._widthCache = new d.WidthCache(this._document, this._helperContainer), this._widthCache.setFont(this._optionsService.rawOptions.fontFamily, this._optionsService.rawOptions.fontSize, this._optionsService.rawOptions.fontWeight, this._optionsService.rawOptions.fontWeightBold), this._setDefaultSpacing();
           }
@@ -1634,10 +1634,10 @@ WARNING: This link could potentially be dangerous`)) {
             const S = this._bufferService.rows - 1;
             F = Math.max(Math.min(F, S), 0), z = Math.max(Math.min(z, S), 0), q = Math.min(q, this._bufferService.cols);
             const y = this._bufferService.buffer, w = y.ybase + y.y, D = Math.min(y.x, q - 1), H = this._optionsService.rawOptions.cursorBlink, j = this._optionsService.rawOptions.cursorStyle, V = this._optionsService.rawOptions.cursorInactiveStyle;
-            for (let G = F; G <= z; ++G) {
-              const T = G + y.ydisp, C = this._rowElements[G], x = y.lines.get(T);
+            for (let X = F; X <= z; ++X) {
+              const T = X + y.ydisp, C = this._rowElements[X], x = y.lines.get(T);
               if (!C || !x) break;
-              C.replaceChildren(...this._rowFactory.createRow(x, T, T === w, j, V, D, H, this.dimensions.css.cell.width, this._widthCache, U ? G === F ? b : 0 : -1, U ? (G === z ? B : q) - 1 : -1));
+              C.replaceChildren(...this._rowFactory.createRow(x, T, T === w, j, V, D, H, this.dimensions.css.cell.width, this._widthCache, U ? X === F ? b : 0 : -1, U ? (X === z ? B : q) - 1 : -1));
             }
           }
         };
@@ -1666,32 +1666,32 @@ WARNING: This link could potentially be dangerous`)) {
             const q = [], U = this._characterJoinerService.getJoinedCharacters(g), S = this._themeService.colors;
             let y, w = f.getNoBgTrimmedLength();
             l && w < k + 1 && (w = k + 1);
-            let D = 0, H = "", j = 0, V = 0, G = 0, T = !1, C = 0, x = !1, A = 0;
+            let D = 0, H = "", j = 0, V = 0, X = 0, T = !1, C = 0, x = !1, A = 0;
             const W = [], $ = F !== -1 && z !== -1;
-            for (let X = 0; X < w; X++) {
-              f.loadCell(X, this._workCell);
+            for (let G = 0; G < w; G++) {
+              f.loadCell(G, this._workCell);
               let Q = this._workCell.getWidth();
               if (Q === 0) continue;
-              let ee = !1, ie = X, J = this._workCell;
-              if (U.length > 0 && X === U[0][0]) {
+              let ee = !1, ie = G, J = this._workCell;
+              if (U.length > 0 && G === U[0][0]) {
                 ee = !0;
                 const se = U.shift();
                 J = new t.JoinedCellData(this._workCell, f.translateToString(!0, se[0], se[1]), se[1] - se[0]), ie = se[1] - 1, Q = J.getWidth();
               }
-              const ue = this._isCellInSelection(X, g), Te = l && X === k, Ae = $ && X >= F && X <= z;
+              const ue = this._isCellInSelection(G, g), Te = l && G === k, Ae = $ && G >= F && G <= z;
               let Be = !1;
-              this._decorationService.forEachDecorationAtCell(X, g, void 0, ((se) => {
+              this._decorationService.forEachDecorationAtCell(G, g, void 0, ((se) => {
                 Be = !0;
               }));
-              let me = J.getChars() || d.WHITESPACE_CELL_CHAR;
-              if (me === " " && (J.isUnderline() || J.isOverline()) && (me = " "), A = Q * b - B.get(me, J.isBold(), J.isItalic()), y) {
-                if (D && (ue && x || !ue && !x && J.bg === j) && (ue && x && S.selectionForeground || J.fg === V) && J.extended.ext === G && Ae === T && A === C && !Te && !ee && !Be) {
-                  J.isInvisible() ? H += d.WHITESPACE_CELL_CHAR : H += me, D++;
+              let ge = J.getChars() || d.WHITESPACE_CELL_CHAR;
+              if (ge === " " && (J.isUnderline() || J.isOverline()) && (ge = " "), A = Q * b - B.get(ge, J.isBold(), J.isItalic()), y) {
+                if (D && (ue && x || !ue && !x && J.bg === j) && (ue && x && S.selectionForeground || J.fg === V) && J.extended.ext === X && Ae === T && A === C && !Te && !ee && !Be) {
+                  J.isInvisible() ? H += d.WHITESPACE_CELL_CHAR : H += ge, D++;
                   continue;
                 }
                 D && (y.textContent = H), y = this._document.createElement("span"), D = 0, H = "";
               } else y = this._document.createElement("span");
-              if (j = J.bg, V = J.fg, G = J.extended.ext, T = Ae, C = A, x = ue, ee && k >= X && k <= ie && (k = X), !this._coreService.isCursorHidden && Te && this._coreService.isCursorInitialized) {
+              if (j = J.bg, V = J.fg, X = J.extended.ext, T = Ae, C = A, x = ue, ee && k >= G && k <= ie && (k = G), !this._coreService.isCursorHidden && Te && this._coreService.isCursorInitialized) {
                 if (W.push("xterm-cursor"), this._coreBrowserService.isFocused) R && W.push("xterm-cursor-blink"), W.push(m === "bar" ? "xterm-cursor-bar" : m === "underline" ? "xterm-cursor-underline" : "xterm-cursor-block");
                 else if (E) switch (E) {
                   case "outline":
@@ -1721,10 +1721,10 @@ WARNING: This link could potentially be dangerous`)) {
                 const Qe = _e;
                 _e = fe, fe = Qe;
               }
-              let le, Se, ce, ve = !1;
-              switch (this._decorationService.forEachDecorationAtCell(X, g, void 0, ((se) => {
-                se.options.layer !== "top" && ve || (se.backgroundColorRGB && (fe = 50331648, he = se.backgroundColorRGB.rgba >> 8 & 16777215, le = se.backgroundColorRGB), se.foregroundColorRGB && (_e = 50331648, ne = se.foregroundColorRGB.rgba >> 8 & 16777215, Se = se.foregroundColorRGB), ve = se.options.layer === "top");
-              })), !ve && ue && (le = this._coreBrowserService.isFocused ? S.selectionBackgroundOpaque : S.selectionInactiveBackgroundOpaque, he = le.rgba >> 8 & 16777215, fe = 50331648, ve = !0, S.selectionForeground && (_e = 50331648, ne = S.selectionForeground.rgba >> 8 & 16777215, Se = S.selectionForeground)), ve && W.push("xterm-decoration-top"), fe) {
+              let le, me, ce, ve = !1;
+              switch (this._decorationService.forEachDecorationAtCell(G, g, void 0, ((se) => {
+                se.options.layer !== "top" && ve || (se.backgroundColorRGB && (fe = 50331648, he = se.backgroundColorRGB.rgba >> 8 & 16777215, le = se.backgroundColorRGB), se.foregroundColorRGB && (_e = 50331648, ne = se.foregroundColorRGB.rgba >> 8 & 16777215, me = se.foregroundColorRGB), ve = se.options.layer === "top");
+              })), !ve && ue && (le = this._coreBrowserService.isFocused ? S.selectionBackgroundOpaque : S.selectionInactiveBackgroundOpaque, he = le.rgba >> 8 & 16777215, fe = 50331648, ve = !0, S.selectionForeground && (_e = 50331648, ne = S.selectionForeground.rgba >> 8 & 16777215, me = S.selectionForeground)), ve && W.push("xterm-decoration-top"), fe) {
                 case 16777216:
                 case 33554432:
                   ce = S.ansi[he], W.push(`xterm-bg-${he}`);
@@ -1742,12 +1742,12 @@ WARNING: This link could potentially be dangerous`)) {
                   break;
                 case 50331648:
                   const se = h.channels.toColor(ne >> 16 & 255, ne >> 8 & 255, 255 & ne);
-                  this._applyMinimumContrast(y, ce, se, J, le, Se) || this._addStyle(y, `color:#${v(ne.toString(16), "0", 6)}`);
+                  this._applyMinimumContrast(y, ce, se, J, le, me) || this._addStyle(y, `color:#${v(ne.toString(16), "0", 6)}`);
                   break;
                 default:
-                  this._applyMinimumContrast(y, ce, S.foreground, J, le, Se) || Me && W.push(`xterm-fg-${n.INVERTED_DEFAULT_COLOR}`);
+                  this._applyMinimumContrast(y, ce, S.foreground, J, le, me) || Me && W.push(`xterm-fg-${n.INVERTED_DEFAULT_COLOR}`);
               }
-              W.length && (y.className = W.join(" "), W.length = 0), Te || ee || Be ? y.textContent = H : D++, A !== this.defaultSpacing && (y.style.letterSpacing = `${A}px`), q.push(y), X = ie;
+              W.length && (y.className = W.join(" "), W.length = 0), Te || ee || Be ? y.textContent = H : D++, A !== this.defaultSpacing && (y.style.letterSpacing = `${A}px`), q.push(y), G = ie;
             }
             return y && D && (y.textContent = H), q;
           }
@@ -2470,8 +2470,8 @@ WARNING: This link could potentially be dangerous`)) {
             } else {
               let j = l[0], V = l[0];
               b.getWidth(j) === 0 && (U++, j--), b.getWidth(V) === 2 && (S++, V++);
-              const G = b.getString(V).length;
-              for (G > 1 && (w += G - 1, z += G - 1); j > 0 && F > 0 && !this._isCharWordSeparator(b.loadCell(j - 1, this._workCell)); ) {
+              const X = b.getString(V).length;
+              for (X > 1 && (w += X - 1, z += X - 1); j > 0 && F > 0 && !this._isCharWordSeparator(b.loadCell(j - 1, this._workCell)); ) {
                 b.loadCell(j - 1, this._workCell);
                 const T = this._workCell.getChars().length;
                 this._workCell.getWidth() === 0 ? (U++, j--) : T > 1 && (y += T - 1, F -= T - 1), F--, j--;
@@ -2490,8 +2490,8 @@ WARNING: This link could potentially be dangerous`)) {
                 if (j && b.isWrapped && j.getCodePoint(this._bufferService.cols - 1) !== 32) {
                   const V = this._getWordAt([this._bufferService.cols - 1, l[1] - 1], !1, !0, !1);
                   if (V) {
-                    const G = this._bufferService.cols - V.start;
-                    D -= G, H += G;
+                    const X = this._bufferService.cols - V.start;
+                    D -= X, H += X;
                   }
                 }
               }
@@ -2998,8 +2998,8 @@ WARNING: This link could potentially be dangerous`)) {
           getAttrData() {
             return this._curAttrData;
           }
-          constructor(S, y, w, D, H, j, V, G, T = new _.EscapeSequenceParser()) {
-            super(), this._bufferService = S, this._charsetService = y, this._coreService = w, this._logService = D, this._optionsService = H, this._oscLinkService = j, this._coreMouseService = V, this._unicodeService = G, this._parser = T, this._parseBuffer = new Uint32Array(4096), this._stringDecoder = new h.StringToUtf32(), this._utf8Decoder = new h.Utf8ToUtf32(), this._workCell = new i.CellData(), this._windowTitle = "", this._iconName = "", this._windowTitleStack = [], this._iconNameStack = [], this._curAttrData = s.DEFAULT_ATTR_DATA.clone(), this._eraseAttrDataInternal = s.DEFAULT_ATTR_DATA.clone(), this._onRequestBell = this.register(new t.EventEmitter()), this.onRequestBell = this._onRequestBell.event, this._onRequestRefreshRows = this.register(new t.EventEmitter()), this.onRequestRefreshRows = this._onRequestRefreshRows.event, this._onRequestReset = this.register(new t.EventEmitter()), this.onRequestReset = this._onRequestReset.event, this._onRequestSendFocus = this.register(new t.EventEmitter()), this.onRequestSendFocus = this._onRequestSendFocus.event, this._onRequestSyncScrollBar = this.register(new t.EventEmitter()), this.onRequestSyncScrollBar = this._onRequestSyncScrollBar.event, this._onRequestWindowsOptionsReport = this.register(new t.EventEmitter()), this.onRequestWindowsOptionsReport = this._onRequestWindowsOptionsReport.event, this._onA11yChar = this.register(new t.EventEmitter()), this.onA11yChar = this._onA11yChar.event, this._onA11yTab = this.register(new t.EventEmitter()), this.onA11yTab = this._onA11yTab.event, this._onCursorMove = this.register(new t.EventEmitter()), this.onCursorMove = this._onCursorMove.event, this._onLineFeed = this.register(new t.EventEmitter()), this.onLineFeed = this._onLineFeed.event, this._onScroll = this.register(new t.EventEmitter()), this.onScroll = this._onScroll.event, this._onTitleChange = this.register(new t.EventEmitter()), this.onTitleChange = this._onTitleChange.event, this._onColor = this.register(new t.EventEmitter()), this.onColor = this._onColor.event, this._parseStack = { paused: !1, cursorStartX: 0, cursorStartY: 0, decodedLength: 0, position: 0 }, this._specialColors = [256, 257, 258], this.register(this._parser), this._dirtyRowTracker = new z(this._bufferService), this._activeBuffer = this._bufferService.buffer, this.register(this._bufferService.buffers.onBufferActivate(((C) => this._activeBuffer = C.activeBuffer))), this._parser.setCsiHandlerFallback(((C, x) => {
+          constructor(S, y, w, D, H, j, V, X, T = new _.EscapeSequenceParser()) {
+            super(), this._bufferService = S, this._charsetService = y, this._coreService = w, this._logService = D, this._optionsService = H, this._oscLinkService = j, this._coreMouseService = V, this._unicodeService = X, this._parser = T, this._parseBuffer = new Uint32Array(4096), this._stringDecoder = new h.StringToUtf32(), this._utf8Decoder = new h.Utf8ToUtf32(), this._workCell = new i.CellData(), this._windowTitle = "", this._iconName = "", this._windowTitleStack = [], this._iconNameStack = [], this._curAttrData = s.DEFAULT_ATTR_DATA.clone(), this._eraseAttrDataInternal = s.DEFAULT_ATTR_DATA.clone(), this._onRequestBell = this.register(new t.EventEmitter()), this.onRequestBell = this._onRequestBell.event, this._onRequestRefreshRows = this.register(new t.EventEmitter()), this.onRequestRefreshRows = this._onRequestRefreshRows.event, this._onRequestReset = this.register(new t.EventEmitter()), this.onRequestReset = this._onRequestReset.event, this._onRequestSendFocus = this.register(new t.EventEmitter()), this.onRequestSendFocus = this._onRequestSendFocus.event, this._onRequestSyncScrollBar = this.register(new t.EventEmitter()), this.onRequestSyncScrollBar = this._onRequestSyncScrollBar.event, this._onRequestWindowsOptionsReport = this.register(new t.EventEmitter()), this.onRequestWindowsOptionsReport = this._onRequestWindowsOptionsReport.event, this._onA11yChar = this.register(new t.EventEmitter()), this.onA11yChar = this._onA11yChar.event, this._onA11yTab = this.register(new t.EventEmitter()), this.onA11yTab = this._onA11yTab.event, this._onCursorMove = this.register(new t.EventEmitter()), this.onCursorMove = this._onCursorMove.event, this._onLineFeed = this.register(new t.EventEmitter()), this.onLineFeed = this._onLineFeed.event, this._onScroll = this.register(new t.EventEmitter()), this.onScroll = this._onScroll.event, this._onTitleChange = this.register(new t.EventEmitter()), this.onTitleChange = this._onTitleChange.event, this._onColor = this.register(new t.EventEmitter()), this.onColor = this._onColor.event, this._parseStack = { paused: !1, cursorStartX: 0, cursorStartY: 0, decodedLength: 0, position: 0 }, this._specialColors = [256, 257, 258], this.register(this._parser), this._dirtyRowTracker = new z(this._bufferService), this._activeBuffer = this._bufferService.buffer, this.register(this._bufferService.buffers.onBufferActivate(((C) => this._activeBuffer = C.activeBuffer))), this._parser.setCsiHandlerFallback(((C, x) => {
               this._logService.debug("Unknown CSI code: ", { identifier: this._parser.identToString(C), params: x.toArray() });
             })), this._parser.setEscHandlerFallback(((C) => {
               this._logService.debug("Unknown ESC code: ", { identifier: this._parser.identToString(C) });
@@ -3041,12 +3041,12 @@ WARNING: This link could potentially be dangerous`)) {
               if (w = this._parser.parse(this._parseBuffer, C)) return this._preserveStack(D, H, C, 0), this._logSlowResolvingAsync(w), w;
             }
             this._activeBuffer.x === D && this._activeBuffer.y === H || this._onCursorMove.fire();
-            const G = this._dirtyRowTracker.end + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp), T = this._dirtyRowTracker.start + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp);
-            T < this._bufferService.rows && this._onRequestRefreshRows.fire(Math.min(T, this._bufferService.rows - 1), Math.min(G, this._bufferService.rows - 1));
+            const X = this._dirtyRowTracker.end + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp), T = this._dirtyRowTracker.start + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp);
+            T < this._bufferService.rows && this._onRequestRefreshRows.fire(Math.min(T, this._bufferService.rows - 1), Math.min(X, this._bufferService.rows - 1));
           }
           print(S, y, w) {
             let D, H;
-            const j = this._charsetService.charset, V = this._optionsService.rawOptions.screenReaderMode, G = this._bufferService.cols, T = this._coreService.decPrivateModes.wraparound, C = this._coreService.modes.insertMode, x = this._curAttrData;
+            const j = this._charsetService.charset, V = this._optionsService.rawOptions.screenReaderMode, X = this._bufferService.cols, T = this._coreService.decPrivateModes.wraparound, C = this._coreService.modes.insertMode, x = this._curAttrData;
             let A = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
             this._dirtyRowTracker.markDirty(this._activeBuffer.y), this._activeBuffer.x && w - y > 0 && A.getWidth(this._activeBuffer.x - 1) === 2 && A.setCellFromCodepoint(this._activeBuffer.x - 1, 0, 1, x);
             let W = this._parser.precedingJoinState;
@@ -3055,23 +3055,23 @@ WARNING: This link could potentially be dangerous`)) {
                 const ie = j[String.fromCharCode(D)];
                 ie && (D = ie.charCodeAt(0));
               }
-              const X = this._unicodeService.charProperties(D, W);
-              H = f.UnicodeService.extractWidth(X);
-              const Q = f.UnicodeService.extractShouldJoin(X), ee = Q ? f.UnicodeService.extractWidth(W) : 0;
-              if (W = X, V && this._onA11yChar.fire((0, h.stringFromCodePoint)(D)), this._getCurrentLinkId() && this._oscLinkService.addLineToLink(this._getCurrentLinkId(), this._activeBuffer.ybase + this._activeBuffer.y), this._activeBuffer.x + H - ee > G) {
+              const G = this._unicodeService.charProperties(D, W);
+              H = f.UnicodeService.extractWidth(G);
+              const Q = f.UnicodeService.extractShouldJoin(G), ee = Q ? f.UnicodeService.extractWidth(W) : 0;
+              if (W = G, V && this._onA11yChar.fire((0, h.stringFromCodePoint)(D)), this._getCurrentLinkId() && this._oscLinkService.addLineToLink(this._getCurrentLinkId(), this._activeBuffer.ybase + this._activeBuffer.y), this._activeBuffer.x + H - ee > X) {
                 if (T) {
                   const ie = A;
                   let J = this._activeBuffer.x - ee;
-                  for (this._activeBuffer.x = ee, this._activeBuffer.y++, this._activeBuffer.y === this._activeBuffer.scrollBottom + 1 ? (this._activeBuffer.y--, this._bufferService.scroll(this._eraseAttrData(), !0)) : (this._activeBuffer.y >= this._bufferService.rows && (this._activeBuffer.y = this._bufferService.rows - 1), this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).isWrapped = !0), A = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y), ee > 0 && A instanceof s.BufferLine && A.copyCellsFrom(ie, J, 0, ee, !1); J < G; ) ie.setCellFromCodepoint(J++, 0, 1, x);
-                } else if (this._activeBuffer.x = G - 1, H === 2) continue;
+                  for (this._activeBuffer.x = ee, this._activeBuffer.y++, this._activeBuffer.y === this._activeBuffer.scrollBottom + 1 ? (this._activeBuffer.y--, this._bufferService.scroll(this._eraseAttrData(), !0)) : (this._activeBuffer.y >= this._bufferService.rows && (this._activeBuffer.y = this._bufferService.rows - 1), this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).isWrapped = !0), A = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y), ee > 0 && A instanceof s.BufferLine && A.copyCellsFrom(ie, J, 0, ee, !1); J < X; ) ie.setCellFromCodepoint(J++, 0, 1, x);
+                } else if (this._activeBuffer.x = X - 1, H === 2) continue;
               }
               if (Q && this._activeBuffer.x) {
                 const ie = A.getWidth(this._activeBuffer.x - 1) ? 1 : 2;
                 A.addCodepointToCell(this._activeBuffer.x - ie, D, H);
                 for (let J = H - ee; --J >= 0; ) A.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, x);
-              } else if (C && (A.insertCells(this._activeBuffer.x, H - ee, this._activeBuffer.getNullCell(x)), A.getWidth(G - 1) === 2 && A.setCellFromCodepoint(G - 1, e.NULL_CELL_CODE, e.NULL_CELL_WIDTH, x)), A.setCellFromCodepoint(this._activeBuffer.x++, D, H, x), H > 0) for (; --H; ) A.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, x);
+              } else if (C && (A.insertCells(this._activeBuffer.x, H - ee, this._activeBuffer.getNullCell(x)), A.getWidth(X - 1) === 2 && A.setCellFromCodepoint(X - 1, e.NULL_CELL_CODE, e.NULL_CELL_WIDTH, x)), A.setCellFromCodepoint(this._activeBuffer.x++, D, H, x), H > 0) for (; --H; ) A.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, x);
             }
-            this._parser.precedingJoinState = W, this._activeBuffer.x < G && w - y > 0 && A.getWidth(this._activeBuffer.x) === 0 && !A.hasContent(this._activeBuffer.x) && A.setCellFromCodepoint(this._activeBuffer.x, 0, 1, x), this._dirtyRowTracker.markDirty(this._activeBuffer.y);
+            this._parser.precedingJoinState = W, this._activeBuffer.x < X && w - y > 0 && A.getWidth(this._activeBuffer.x) === 0 && !A.hasContent(this._activeBuffer.x) && A.setCellFromCodepoint(this._activeBuffer.x, 0, 1, x), this._dirtyRowTracker.markDirty(this._activeBuffer.y);
           }
           registerCsiHandler(S, y) {
             return S.final !== "t" || S.prefix || S.intermediates ? this._parser.registerCsiHandler(S, y) : this._parser.registerCsiHandler(S, ((w) => !R(w.params[0], this._optionsService.rawOptions.windowOptions) || y(w)));
@@ -3309,13 +3309,13 @@ WARNING: This link could potentially be dangerous`)) {
             const y = this._parser.precedingJoinState;
             if (!y) return !0;
             const w = S.params[0] || 1, D = f.UnicodeService.extractWidth(y), H = this._activeBuffer.x - D, j = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).getString(H), V = new Uint32Array(j.length * w);
-            let G = 0;
+            let X = 0;
             for (let C = 0; C < j.length; ) {
               const x = j.codePointAt(C) || 0;
-              V[G++] = x, C += x > 65535 ? 2 : 1;
+              V[X++] = x, C += x > 65535 ? 2 : 1;
             }
-            let T = G;
-            for (let C = 1; C < w; ++C) V.copyWithin(T, 0, G), T += G;
+            let T = X;
+            for (let C = 1; C < w; ++C) V.copyWithin(T, 0, X), T += X;
             return this.print(V, 0, T), !0;
           }
           sendDeviceAttributesPrimary(S) {
@@ -3476,9 +3476,9 @@ WARNING: This link could potentially be dangerous`)) {
             return !0;
           }
           requestMode(S, y) {
-            const w = this._coreService.decPrivateModes, { activeProtocol: D, activeEncoding: H } = this._coreMouseService, j = this._coreService, { buffers: V, cols: G } = this._bufferService, { active: T, alt: C } = V, x = this._optionsService.rawOptions, A = (Q) => Q ? 1 : 2, W = S.params[0];
-            return $ = W, X = y ? W === 2 ? 4 : W === 4 ? A(j.modes.insertMode) : W === 12 ? 3 : W === 20 ? A(x.convertEol) : 0 : W === 1 ? A(w.applicationCursorKeys) : W === 3 ? x.windowOptions.setWinLines ? G === 80 ? 2 : G === 132 ? 1 : 0 : 0 : W === 6 ? A(w.origin) : W === 7 ? A(w.wraparound) : W === 8 ? 3 : W === 9 ? A(D === "X10") : W === 12 ? A(x.cursorBlink) : W === 25 ? A(!j.isCursorHidden) : W === 45 ? A(w.reverseWraparound) : W === 66 ? A(w.applicationKeypad) : W === 67 ? 4 : W === 1e3 ? A(D === "VT200") : W === 1002 ? A(D === "DRAG") : W === 1003 ? A(D === "ANY") : W === 1004 ? A(w.sendFocus) : W === 1005 ? 4 : W === 1006 ? A(H === "SGR") : W === 1015 ? 4 : W === 1016 ? A(H === "SGR_PIXELS") : W === 1048 ? 1 : W === 47 || W === 1047 || W === 1049 ? A(T === C) : W === 2004 ? A(w.bracketedPasteMode) : 0, j.triggerDataEvent(`${n.C0.ESC}[${y ? "" : "?"}${$};${X}$y`), !0;
-            var $, X;
+            const w = this._coreService.decPrivateModes, { activeProtocol: D, activeEncoding: H } = this._coreMouseService, j = this._coreService, { buffers: V, cols: X } = this._bufferService, { active: T, alt: C } = V, x = this._optionsService.rawOptions, A = (Q) => Q ? 1 : 2, W = S.params[0];
+            return $ = W, G = y ? W === 2 ? 4 : W === 4 ? A(j.modes.insertMode) : W === 12 ? 3 : W === 20 ? A(x.convertEol) : 0 : W === 1 ? A(w.applicationCursorKeys) : W === 3 ? x.windowOptions.setWinLines ? X === 80 ? 2 : X === 132 ? 1 : 0 : 0 : W === 6 ? A(w.origin) : W === 7 ? A(w.wraparound) : W === 8 ? 3 : W === 9 ? A(D === "X10") : W === 12 ? A(x.cursorBlink) : W === 25 ? A(!j.isCursorHidden) : W === 45 ? A(w.reverseWraparound) : W === 66 ? A(w.applicationKeypad) : W === 67 ? 4 : W === 1e3 ? A(D === "VT200") : W === 1002 ? A(D === "DRAG") : W === 1003 ? A(D === "ANY") : W === 1004 ? A(w.sendFocus) : W === 1005 ? 4 : W === 1006 ? A(H === "SGR") : W === 1015 ? 4 : W === 1016 ? A(H === "SGR_PIXELS") : W === 1048 ? 1 : W === 47 || W === 1047 || W === 1049 ? A(T === C) : W === 2004 ? A(w.bracketedPasteMode) : 0, j.triggerDataEvent(`${n.C0.ESC}[${y ? "" : "?"}${$};${G}$y`), !0;
+            var $, G;
           }
           _updateAttrColor(S, y, w, D, H) {
             return y === 2 ? (S |= 50331648, S &= -16777216, S |= a.AttributeData.fromColorRGB([w, D, H])) : y === 5 && (S &= -50331904, S |= 33554432 | 255 & w), S;
@@ -3489,10 +3489,10 @@ WARNING: This link could potentially be dangerous`)) {
             do {
               if (D[j + H] = S.params[y + j], S.hasSubParams(y + j)) {
                 const V = S.getSubParams(y + j);
-                let G = 0;
+                let X = 0;
                 do
-                  D[1] === 5 && (H = 1), D[j + G + 1 + H] = V[G];
-                while (++G < V.length && G + j + 1 + H < D.length);
+                  D[1] === 5 && (H = 1), D[j + X + 1 + H] = V[X];
+                while (++X < V.length && X + j + 1 + H < D.length);
                 break;
               }
               if (D[1] === 5 && j + H >= 2 || D[1] === 2 && j + H >= 5) break;
@@ -6413,7 +6413,7 @@ async function It(P) {
 }
 function Ht(P) {
   const O = [];
-  return P.hasSelection && P.canWrite && O.push("cut"), P.hasSelection && O.push("copy"), P.canWrite && O.push("paste"), O.push("selectAll"), O;
+  return P.hasSelection && P.canWrite && O.push("cut"), P.hasSelection && O.push("copy"), P.canWrite && O.push("paste"), O.push("selectAll"), P.canAnalyze && O.push("analyzeOutput"), O;
 }
 function Ft(P) {
   const O = P.writeClipboard ?? It, N = async (K) => {
@@ -6424,7 +6424,8 @@ function Ft(P) {
     cut: () => N(!0),
     selectAll: () => {
       P.term.selectAll(), P.term.focus();
-    }
+    },
+    ...P.onAnalyze ? { analyzeOutput: P.onAnalyze } : {}
   };
 }
 const Wt = /https?:\/\/[^\s<>"'`)\]]+/g, $t = /[A-Za-z]:[\\/][^\s<>"'|?*:]+(?::(\d+)(?::(\d+))?)?/g, Nt = /(?<![A-Za-z0-9_/:\\])(?:\.{1,2}[\\/])?[A-Za-z0-9_@.-]+(?:[\\/][A-Za-z0-9_@.-]+)+(?::(\d+)(?::(\d+))?)?(?!\w)/g, Ut = /(?<![A-Za-z0-9_/:\\])[A-Za-z0-9_.-]+\.(?:[tj]sx?|mjs|cjs|vue|css|scss|html?|json|md|py|rs|java|kt|go|yaml|yml|toml|xml|sql|sh|ps1):(\d+)(?::(\d+))?(?!\w)/g, zt = /[.,;:!?]+$/, jt = /\.(?:[tj]sx?|mjs|cjs|vue|css|scss|less|html?|json|md|txt|log|py|rs|java|kt|go|c|cc|cpp|h|hpp|yaml|yml|toml|xml|sql|sh|bat|cmd|ps1|cjs|env)$/i;
@@ -6655,8 +6656,8 @@ const ei = ["data-state"], ti = /* @__PURE__ */ xe({
         p.value = -1, t.clearSelection();
         return;
       }
-      const X = A ? $.length - 1 : Xt(p.value, $.length, x);
-      p.value = X, b(X);
+      const G = A ? $.length - 1 : Xt(p.value, $.length, x);
+      p.value = G, b(G);
     }
     function F() {
       if (n.value = !0, t) {
@@ -6685,23 +6686,23 @@ const ei = ["data-state"], ti = /* @__PURE__ */ xe({
       if (!t) return "";
       const x = t.getSelection();
       if (x.trim()) return x;
-      const A = t.buffer.active, W = [], $ = A.viewportY, X = Math.min(A.length, $ + t.rows);
-      for (let Q = $; Q < X; Q += 1) {
+      const A = t.buffer.active, W = [], $ = A.viewportY, G = Math.min(A.length, $ + t.rows);
+      for (let Q = $; Q < G; Q += 1) {
         const ee = A.getLine(Q)?.translateToString(!0) ?? "";
         W.push(ee);
       }
       return W.join(`
 `).trim();
     }
-    function y() {
+    function y(x) {
       if (!O.actions?.sendToChat) return;
-      const x = Vt(S());
-      x && O.actions.sendToChat({ prompt: x, autoSend: !1 });
+      const A = Vt(x);
+      A && O.actions.sendToChat({ prompt: A, autoSend: !1 });
     }
     function w(x) {
       g?.dispose(), g = x.registerLinkProvider({
         provideLinks(A, W) {
-          const X = x.buffer.active.getLine(A - 1)?.translateToString(!0) ?? "", Q = Kt(X);
+          const G = x.buffer.active.getLine(A - 1)?.translateToString(!0) ?? "", Q = Kt(G);
           if (Q.length === 0) {
             W(void 0);
             return;
@@ -6751,8 +6752,8 @@ const ei = ["data-state"], ti = /* @__PURE__ */ xe({
         M.value = "starting", r.value = "";
         try {
           await O.runtime.start(), c.value = await O.runtime.request("shells.list");
-          const x = c.value.filter((X) => X.available);
-          x.some((X) => X.kind === u.value) || (u.value = x.length > 0 ? x[0].kind : "");
+          const x = c.value.filter((G) => G.available);
+          x.some((G) => G.kind === u.value) || (u.value = x.length > 0 ? x[0].kind : "");
           const A = t === null;
           t ??= D(), H(), k(), A || t.reset();
           const W = Pt(O.workspaceDir, Ye(N.storage)), $ = await O.runtime.request("pty.spawn", {
@@ -6761,13 +6762,13 @@ const ei = ["data-state"], ti = /* @__PURE__ */ xe({
             rows: t.rows,
             ...W ? { cwd: W } : {}
           });
-          i = $.sessionId, o.value = $.shellLabel, u.value = $.shell, M.value = "running", dt(O.tabId, (X) => {
-            i && (O.runtime.request("pty.write", { sessionId: i, data: X }).catch((Q) => {
+          i = $.sessionId, o.value = $.shellLabel, u.value = $.shell, M.value = "running", dt(O.tabId, (G) => {
+            i && (O.runtime.request("pty.write", { sessionId: i, data: G }).catch((Q) => {
               r.value = E(Q);
             }), t?.focus());
           });
-          for (const X of _t(O.tabId))
-            O.runtime.request("pty.write", { sessionId: i, data: X }).catch((Q) => {
+          for (const G of _t(O.tabId))
+            O.runtime.request("pty.write", { sessionId: i, data: G }).catch((Q) => {
               r.value = E(Q);
             });
           k(), O.active && t.focus();
@@ -6779,26 +6780,31 @@ const ei = ["data-state"], ti = /* @__PURE__ */ xe({
     async function V(x) {
       u.value = x, N.storage.set($e, x), await T();
     }
-    async function G() {
+    async function X() {
       ut(O.tabId);
       const x = i;
       i = "", M.value = "idle", x && await O.runtime.request("pty.kill", { sessionId: x }).catch(() => {
       });
     }
     async function T() {
-      await G(), await j();
+      await X(), await j();
     }
     function C(x) {
       if (!t) return;
-      const A = t.getSelection(), W = Ht({
+      const A = t.getSelection(), W = O.actions?.sendToChat ? S() : "", $ = Ht({
         hasSelection: A.length > 0,
-        canWrite: M.value === "running" && i !== ""
+        canWrite: M.value === "running" && i !== "",
+        canAnalyze: !!(O.actions?.sendToChat && W)
       });
-      if (W.length === 0) return;
+      if ($.length === 0) return;
       t.focus(), N.contextMenu.openTextCommands(
         x,
-        W,
-        Ft({ selectedText: A, term: t })
+        $,
+        Ft({
+          selectedText: A,
+          term: t,
+          onAnalyze: W ? () => y(W) : void 0
+        })
       ) && x.preventDefault();
     }
     return be(
@@ -6877,20 +6883,6 @@ const ei = ["data-state"], ti = /* @__PURE__ */ xe({
               2
               /* CLASS */
             ),
-            O.actions?.sendToChat ? (re(), ae(
-              "button",
-              {
-                key: 2,
-                class: Z(x.$style.action),
-                type: "button",
-                title: "将选中输出（或当前可见屏）回填到对话输入框",
-                "data-testid": "terminal-send-to-chat",
-                onClick: y
-              },
-              " 发送到对话 ",
-              2
-              /* CLASS */
-            )) : pe("v-if", !0),
             te(
               "button",
               {
@@ -6907,7 +6899,7 @@ const ei = ["data-state"], ti = /* @__PURE__ */ xe({
             M.value === "exited" || M.value === "failed" ? (re(), ae(
               "button",
               {
-                key: 3,
+                key: 2,
                 class: Z(x.$style.action),
                 type: "button",
                 onClick: T
@@ -6915,7 +6907,7 @@ const ei = ["data-state"], ti = /* @__PURE__ */ xe({
               " 重新连接 ",
               2
               /* CLASS */
-            )) : pe("v-if", !0)
+            )) : Se("v-if", !0)
           ],
           2
           /* CLASS */
@@ -6972,7 +6964,7 @@ const ei = ["data-state"], ti = /* @__PURE__ */ xe({
                   Pe(h.value),
                   3
                   /* TEXT, CLASS */
-                )) : pe("v-if", !0),
+                )) : Se("v-if", !0),
                 te(
                   "button",
                   {
@@ -7012,7 +7004,7 @@ const ei = ["data-state"], ti = /* @__PURE__ */ xe({
               ],
               2
               /* CLASS */
-            )) : pe("v-if", !0)
+            )) : Se("v-if", !0)
           ],
           2
           /* CLASS */
@@ -7026,7 +7018,7 @@ const ei = ["data-state"], ti = /* @__PURE__ */ xe({
           Pe(r.value),
           3
           /* TEXT, CLASS */
-        )) : pe("v-if", !0)
+        )) : Se("v-if", !0)
       ],
       34
       /* CLASS, NEED_HYDRATION */

@@ -208,9 +208,9 @@ function captureTextForChat(): string {
   return lines.join('\n').trim();
 }
 
-function sendOutputToChat(): void {
+function sendOutputToChat(snapshot: string): void {
   if (!props.actions?.sendToChat) return;
-  const formatted = formatSelectionForChat(captureTextForChat());
+  const formatted = formatSelectionForChat(snapshot);
   if (!formatted) return;
   props.actions.sendToChat({prompt: formatted, autoSend: false});
 }
@@ -376,9 +376,11 @@ async function reconnect(): Promise<void> {
 function onContextMenu(event: MouseEvent): void {
   if (!term) return;
   const selectedText = term.getSelection();
+  const analyzeSnapshot = props.actions?.sendToChat ? captureTextForChat() : '';
   const commands = resolveTerminalMenuCommands({
     hasSelection: selectedText.length > 0,
     canWrite: state.value === 'running' && sessionId !== '',
+    canAnalyze: Boolean(props.actions?.sendToChat && analyzeSnapshot),
   });
   if (commands.length === 0) return;
   // 粘贴走宿主原生 paste 事件，依赖焦点停在 xterm 隐藏 textarea 上（菜单用 pointerdown.prevent 保焦点）
@@ -386,7 +388,11 @@ function onContextMenu(event: MouseEvent): void {
   const opened = ctx.contextMenu.openTextCommands(
     event,
     commands,
-    createTerminalMenuActions({selectedText, term}),
+    createTerminalMenuActions({
+      selectedText,
+      term,
+      onAnalyze: analyzeSnapshot ? () => sendOutputToChat(analyzeSnapshot) : undefined,
+    }),
   );
   if (opened) event.preventDefault();
 }
@@ -470,16 +476,6 @@ void nextTick(() => {
       />
       <span v-else :class="$style.title">{{ shellLabel }}</span>
       <span :class="$style.spacer"></span>
-      <button
-        v-if="props.actions?.sendToChat"
-        :class="$style.action"
-        type="button"
-        title="将选中输出（或当前可见屏）回填到对话输入框"
-        data-testid="terminal-send-to-chat"
-        @click="sendOutputToChat"
-      >
-        发送到对话
-      </button>
       <button
         :class="[$style.action, searchOpen ? $style.actionActive : '']"
         type="button"

@@ -108,8 +108,8 @@ export interface SpawnResult {
   readonly pid: number;
 }
 
-/** 宿主右键菜单文本编辑命令（与 `frontend/src/utils/contextMenu.ts` 对齐）。 */
-export type TerminalEditCommand = 'cut' | 'copy' | 'paste' | 'selectAll';
+/** 宿主右键菜单文本编辑与终端扩展命令（与 `frontend/src/utils/contextMenu.ts` 对齐）。 */
+export type TerminalEditCommand = 'cut' | 'copy' | 'paste' | 'selectAll' | 'analyzeOutput';
 
 export interface PluginCtx {
   readonly pluginId: string;
