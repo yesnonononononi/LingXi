@@ -82,6 +82,21 @@ class SpeechArtifactExtractorTest {
     void pruneOverlappingRequiredFilesIsRejectedAtLoadTime() {
         assertThrows(IllegalArgumentException.class, () -> new SpeechModelManifest.ArtifactSpec(
                 "https://example.test/a.tar.bz2", null, "abc", List.of("tokens.txt"), List.of("tokens.txt")));
+        assertThrows(IllegalArgumentException.class, () -> new SpeechModelManifest.ArtifactSpec(
+                "https://example.test/a.tar.bz2", null, "abc", List.of("tokens.txt"), List.of("rule.fst"),
+                List.of("rule.fst")));
+    }
+
+    @Test
+    void catalogLoadsDeclaredRuleFstsFromManifest() {
+        com.summit.dp.speech.infrastructure.catalog.ClasspathSpeechModelCatalog catalog =
+                new com.summit.dp.speech.infrastructure.catalog.ClasspathSpeechModelCatalog(
+                        new com.fasterxml.jackson.databind.ObjectMapper());
+
+        assertEquals(List.of("phone.fst", "date.fst", "number.fst", "new_heteronym.fst"),
+                catalog.findModel("vits-melo-tts-zh_en").orElseThrow().artifacts().ruleFsts());
+        assertEquals(List.of("rule.fst"),
+                catalog.findModel("vits-icefall-zh-aishell3").orElseThrow().artifacts().ruleFsts());
     }
 
     /** 归档条目：普通文件带内容，符号链接带目标。 */

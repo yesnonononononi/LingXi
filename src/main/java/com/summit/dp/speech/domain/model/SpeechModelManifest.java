@@ -67,26 +67,37 @@ public final class SpeechModelManifest {
     }
 
     /**
-     * 下载制品契约：主地址、国内镜像、SHA-256 摘要、解压后必备文件与装完要删的文件。
+     * 下载制品契约：主地址、国内镜像、SHA-256 摘要、解压后必备文件、装完要删的文件与可选的文本正则化规则列表。
      *
      * <p>{@code prune} 只列引擎用不到的体积大户（如没接线的 ITN 规则包），
-     * 与 {@code requiredFiles} 重叡即加载清单就报错。
+     * 与 {@code requiredFiles} 或 {@code ruleFsts} 重叠即加载清单就报错。</p>
      */
     public record ArtifactSpec(
             String primaryUrl,
             String mirrorUrl,
             String sha256,
             List<String> requiredFiles,
-            List<String> prune
+            List<String> prune,
+            List<String> ruleFsts
     ) {
         public ArtifactSpec {
             requiredFiles = requiredFiles == null ? List.of() : List.copyOf(requiredFiles);
             prune = prune == null ? List.of() : List.copyOf(prune);
+            ruleFsts = ruleFsts == null ? List.of() : List.copyOf(ruleFsts);
             for (String name : prune) {
                 if (requiredFiles.contains(name)) {
                     throw new IllegalArgumentException("清单的 prune 与必备文件重叠: " + name);
                 }
+                if (ruleFsts.contains(name)) {
+                    throw new IllegalArgumentException("清单的 prune 与 ruleFsts 重叠: " + name);
+                }
             }
+        }
+
+        /** 未声明 {@code ruleFsts} 时的兼容构造入口。 */
+        public ArtifactSpec(String primaryUrl, String mirrorUrl, String sha256,
+                            List<String> requiredFiles, List<String> prune) {
+            this(primaryUrl, mirrorUrl, sha256, requiredFiles, prune, List.of());
         }
 
         /**

@@ -201,6 +201,12 @@
         ],
         "prune": [
           "model.int8.onnx"
+        ],
+        "ruleFsts": [
+          "phone.fst",
+          "date.fst",
+          "number.fst",
+          "new_heteronym.fst"
         ]
       }
     },
@@ -234,6 +240,9 @@
         ],
         "prune": [
           "rule.far"
+        ],
+        "ruleFsts": [
+          "rule.fst"
         ]
       }
     }
