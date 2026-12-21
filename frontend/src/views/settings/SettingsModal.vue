@@ -321,15 +321,14 @@ const panelClass = computed(() =>
                   {{ activePageTitle }}
                 </h2>
 
-                <Transition name="settings-tab" mode="out-in">
-                  <!-- 每个页签一个独立锚点：`settings-tab-<key>`。插件按页签做样式时用它。 -->
-                  <div
-                    :key="activeContentKey"
-                    class="settings-tab-content"
-                    :class="isFixedViewportTab ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : ''"
-                    :data-slot="`settings-tab-${activeTab}`"
-                    :data-settings-content="activeTab"
-                  >
+                <!-- 每个页签一个独立锚点：`settings-tab-<key>`。插件按页签做样式时用它。 -->
+                <div
+                  :key="activeContentKey"
+                  class="settings-tab-content"
+                  :class="isFixedViewportTab ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : ''"
+                  :data-slot="`settings-tab-${activeTab}`"
+                  :data-settings-content="activeTab"
+                >
                     <SlotOutlet v-if="activeTab === 'general'" name="settings.tab.general" kind="single" :owner="{ isDark }">
                       <GeneralTab :is-dark="isDark" />
                     </SlotOutlet>
@@ -378,8 +377,7 @@ const panelClass = computed(() =>
                         :plugin-id="activePluginTab.pluginId"
                       />
                     </PluginErrorBoundary>
-                  </div>
-                </Transition>
+                </div>
               </div>
             </div>
           </div>
@@ -406,28 +404,5 @@ html[data-theme="light"] .settings-nav-item.is-active {
 }
 .settings-tab-content {
   min-width: 0;
-}
-.settings-tab-enter-active {
-  transition: opacity 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.settings-tab-leave-active {
-  transition: opacity 80ms ease;
-  pointer-events: none;
-}
-.settings-tab-enter-from {
-  opacity: 0;
-  transform: translateY(4px);
-}
-.settings-tab-leave-to {
-  opacity: 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .settings-tab-enter-active,
-  .settings-tab-leave-active {
-    transition: none;
-  }
-  .settings-tab-enter-from {
-    transform: none;
-  }
 }
 </style>
