@@ -44,6 +44,8 @@ import BackgroundTaskOutputView from './BackgroundTaskOutputView.vue';
 import WorkspaceFileTree from './WorkspaceFileTree.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
+import ActionMenu from '../common/ActionMenu.vue';
+import type {ActionMenuItem} from '../common/actionMenu';
 import CodeLineMenu from './CodeLineMenu.vue';
 import type {LineCommentDraft, LineCommentRange} from '../../types/lineReview';
 import {submitLineReview} from '../../services/lineReview';
@@ -284,8 +286,78 @@ const panelWidth = ref(540);
 const resizing = ref(false);
 /** 面板自身最小宽度：拖到再窄，代码区就没法读了。 */
 const MIN_PANEL_WIDTH = 320;
-const { copy, isCopied } = useCopyFeedback();
+const { copy } = useCopyFeedback();
 let dragStart: { x: number; width: number } | undefined;
+
+const activeResolvedPath = computed(() => active.value?.data?.path ?? active.value?.request.path ?? '');
+
+const copyWithFeedback = async (text: string): Promise<void> => {
+  if (!text) return;
+  if (await copy(text)) {
+    toast(t('common.copied'), 'success');
+  }
+};
+
+const fileActionMenuItems = computed<ActionMenuItem[]>(() => {
+  const current = active.value;
+  if (!current) return [];
+  const copyChildren: ActionMenuItem[] = [];
+  if (activeText.value) {
+    const content = activeText.value.content;
+    copyChildren.push({
+      key: 'copy-content',
+      label: t('filePreview.copyContent'),
+      onSelect: () => copyWithFeedback(content),
+    });
+  }
+  if (activeResolvedPath.value) {
+    const fullPath = activeResolvedPath.value;
+    copyChildren.push({
+      key: 'copy-absolute-path',
+      label: t('filePreview.copyAbsolutePath'),
+      onSelect: () => copyWithFeedback(fullPath),
+    });
+  }
+  if (current.name) {
+    const fileName = current.name;
+    copyChildren.push({
+      key: 'copy-file-name',
+      label: t('filePreview.copyFileName'),
+      onSelect: () => copyWithFeedback(fileName),
+    });
+  }
+
+  const items: ActionMenuItem[] = [];
+  if (copyChildren.length > 0) {
+    items.push({
+      key: 'copy',
+      label: t('common.copy'),
+      children: copyChildren,
+    });
+  }
+  items.push(
+    {
+      key: 'refresh',
+      label: t('common.refresh'),
+      disabled: current.loading,
+      separatorBefore: copyChildren.length > 0,
+      onSelect: () => refreshActive(),
+    },
+    {
+      key: 'open',
+      label: t('common.open'),
+      hint: t('filePreview.openWithSystem'),
+      onSelect: () => emit('open'),
+    },
+    {
+      key: 'reveal',
+      label: t('filePreview.reveal'),
+      hint: t('filePreview.revealInFolder'),
+      onSelect: () => emit('reveal'),
+    },
+  );
+  return items;
+});
 
 /** 面板根元素：宽度守卫要拿它的父元素（弹性行）实测宽度。 */
 const shellRef = ref<HTMLElement | null>(null);
@@ -1199,9 +1271,8 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
     <template v-if="isFileMode">
       <!-- 文件正文自身判空（不再用 v-if="active" 包住整块）：页面模式没有 active 也必须能渲染别的内容 -->
       <div v-if="active" class="preview-toolbar">
-        <div class="file-heading" :title="active.data?.path ?? active.request.path">
+        <div class="file-heading" :title="activeResolvedPath">
           <strong>{{ active.name }}</strong>
-          <span>{{ active.data?.path ?? active.request.path }}</span>
         </div>
         <div class="toolbar-actions">
           <!-- 差异/视图切换：普通 Markdown 文件展示「预览 / 源码」；带编辑上下文时展示差异档位（Markdown 额外带「预览」） -->
@@ -1235,11 +1306,13 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             <button type="button" data-testid="file-preview-zoom-label" :title="t('filePreview.zoomFitHint')" @click="resetImageZoom">{{ imageZoomLabel }}</button>
             <button type="button" data-testid="file-preview-zoom-in" :title="t('filePreview.zoomIn')" @click="zoomImageBy(1.25)">+</button>
           </div>
-          <button v-if="activeText" type="button" :disabled="!activeText" @click="copy(activeText.content)">{{ isCopied ? t('common.copied') : t('common.copy') }}</button>
-          <button type="button" :disabled="active.loading" @click="refreshActive">{{ t('common.refresh') }}</button>
-          <button type="button" :title="t('filePreview.openWithSystem')" @click="emit('open')">{{ t('common.open') }}</button>
-          <button type="button" :title="t('filePreview.revealInFolder')" @click="emit('reveal')">{{ t('filePreview.reveal') }}</button>
           <SlotOutlet name="preview.panel.fileActions" kind="list" :owner="fileActionsSlotProps" />
+          <ActionMenu
+            v-if="fileActionMenuItems.length > 0"
+            :items="fileActionMenuItems"
+            :label="t('filePreview.moreActions')"
+            align="end"
+          />
         </div>
       </div>
       <div v-if="active?.error" class="preview-error" role="alert">
@@ -1549,10 +1622,9 @@ button { cursor: pointer; color: inherit; background: transparent; border: 0; bo
 button:hover { background: var(--file-tab); }
 button:focus-visible { outline: 2px solid var(--file-focus); outline-offset: -2px; }
 button:disabled { opacity: .4; cursor: default; }
-.preview-toolbar { align-items: flex-start; flex-wrap: wrap; padding-bottom: 14px; }
-.file-heading { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1 1 140px; }
+.preview-toolbar { align-items: center; flex-wrap: wrap; padding-bottom: 10px; }
+.file-heading { display: flex; align-items: center; min-width: 0; flex: 1 1 140px; }
 .file-heading strong { font-size: var(--lx-font-size-xl); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.file-heading > span { font-size: var(--lx-font-size-sm); color: var(--file-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-preview { flex: 1; min-height: 0; overflow: hidden; }
 /*
  * 图片视图：默认「适应窗口」。
