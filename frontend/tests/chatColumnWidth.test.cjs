@@ -212,11 +212,11 @@ test('C0 金丝雀：解析器能从合成样本里抓到容器令牌与 max-w �
 // 断言 A：固定适度收窄后的列宽，避免输入框再次铺得过宽
 // ─────────────────────────────────────────────────────────────────────────────
 
-test('C1 @theme inline 里的 --container-lx-chat 为 56rem', () => {
+test('C1 @theme inline 里的 --container-lx-chat 为 60rem', () => {
   const themeBody = extractBlock(styleCss, '@theme inline');
   const rem = parseChatColumnRem(themeBody);
   assert.notEqual(rem, null, 'src/style.css 的 @theme inline 里必须有 --container-lx-chat: <数值>rem');
-  assert.equal(rem, 56, '对话列宽应保持 56rem，让输入框适度收窄');
+  assert.equal(rem, 60, '对话列宽应保持 60rem，兼顾收束留白与输入框比例');
 });
 
 test('C2 令牌是字面量宽度，不得引入 var() 引用（布局宽度不属于主题包令牌）', () => {
