@@ -50,9 +50,4 @@ public final class SpeechPlatform {
     public static boolean isLinux() {
         return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("linux");
     }
-
-    /** 丢弃子进程日志文件的空设备路径，避免运行期在数据目录产生无用日志文件。 */
-    public static String nullDevicePath() {
-        return isWindows() ? "NUL" : "/dev/null";
-    }
 }

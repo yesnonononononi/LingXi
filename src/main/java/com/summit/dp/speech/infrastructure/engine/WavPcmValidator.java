@@ -6,26 +6,24 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 /**
- * 标准 RIFF/WAVE 解析器：校验 16kHz 单声道 16-bit PCM 并归一化为 float32 小端字节数组。
+ * RIFF/WAVE 格式校验：一次性识别 CLI 只吃 16kHz 单声道 16-bit PCM WAV，
+ * 不合格的录音在起子进程之前就给中文终态，不让它跑到模型加载里再失败。
  */
-public final class WavPcmReader {
+public final class WavPcmValidator {
 
     /** 本地引擎要求的固定采样率。 */
     public static final int EXPECTED_SAMPLE_RATE = 16_000;
     private static final int PCM_FORMAT_TAG = 1;
     private static final int EXPECTED_CHANNELS = 1;
     private static final int EXPECTED_BITS_PER_SAMPLE = 16;
+    private static final int MIN_HEADER_BYTES = 44;
 
-    private WavPcmReader() {
+    private WavPcmValidator() {
     }
 
-    /** 解码后的 PCM 载荷。 */
-    public record PcmFloat32(int sampleRate, byte[] littleEndianFloatBytes) {
-    }
-
-    /** 解析并校验 WAV 字节数组。 */
-    public static PcmFloat32 read(byte[] wavBytes) {
-        if (wavBytes == null || wavBytes.length < 44) {
+    /** 校验 WAV 字节数组格式与是否含音频数据。 */
+    public static void validate(byte[] wavBytes) {
+        if (wavBytes == null || wavBytes.length < MIN_HEADER_BYTES) {
             throw invalidFormat();
         }
         ByteBuffer buffer = ByteBuffer.wrap(wavBytes).order(ByteOrder.LITTLE_ENDIAN);
@@ -37,8 +35,7 @@ public final class WavPcmReader {
         int channels = 0;
         int sampleRate = 0;
         int bitsPerSample = 0;
-        int dataOffset = -1;
-        int dataSize = 0;
+        int dataSize = -1;
 
         int pos = 12;
         while (pos + 8 <= wavBytes.length) {
@@ -54,7 +51,6 @@ public final class WavPcmReader {
                 bitsPerSample = Short.toUnsignedInt(buffer.getShort(bodyOffset + 14));
                 hasFmt = true;
             } else if (matchesTag(wavBytes, pos, "data")) {
-                dataOffset = bodyOffset;
                 dataSize = chunkSize;
                 break;
             }
@@ -62,24 +58,16 @@ public final class WavPcmReader {
             pos = bodyOffset + chunkSize + (chunkSize & 1);
         }
 
-        if (!hasFmt || dataOffset < 0
+        if (!hasFmt || dataSize < 0
                 || audioFormat != PCM_FORMAT_TAG
                 || channels != EXPECTED_CHANNELS
                 || bitsPerSample != EXPECTED_BITS_PER_SAMPLE
                 || sampleRate != EXPECTED_SAMPLE_RATE) {
             throw invalidFormat();
         }
-        int sampleCount = dataSize / 2;
-        if (sampleCount <= 0) {
+        if (dataSize / 2 <= 0) {
             throw new ClientException("录音内容为空，请重新录制");
         }
-        byte[] floatBytes = new byte[sampleCount * 4];
-        ByteBuffer out = ByteBuffer.wrap(floatBytes).order(ByteOrder.LITTLE_ENDIAN);
-        for (int i = 0; i < sampleCount; i++) {
-            short sample = buffer.getShort(dataOffset + i * 2);
-            out.putFloat(sample / 32768.0f);
-        }
-        return new PcmFloat32(sampleRate, floatBytes);
     }
 
     private static boolean matchesTag(byte[] bytes, int offset, String tag) {

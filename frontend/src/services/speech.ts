@@ -28,8 +28,6 @@ export interface LocalSpeechRuntimeVO {
   downloadable: boolean;
   unavailableReason?: string | null;
   error?: string | null;
-  workerRunning: boolean;
-  activeWorkerModelId?: string | null;
 }
 
 /** 单条本地语音识别模型视图（对应后端 LocalSpeechModelVO）。 */

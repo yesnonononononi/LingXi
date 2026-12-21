@@ -20,8 +20,6 @@ public record LocalSpeechRuntimeVO(
         @JsonSerialize(using = PlainLongSerializer.class) Long expectedSizeBytes,
         boolean downloadable,
         String unavailableReason,
-        String error,
-        boolean workerRunning,
-        String activeWorkerModelId
+        String error
 ) {
 }

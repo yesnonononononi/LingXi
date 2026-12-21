@@ -27,7 +27,6 @@ public class LocalSpeechModelService {
 
     private final ClasspathSpeechModelCatalog catalog;
     private final LocalSpeechModelManager modelManager;
-    private final LocalTranscriptionEngine transcriptionEngine;
     private final SettingsProvider settingsProvider;
     private final UserConfigService userConfigService;
 
@@ -56,14 +55,13 @@ public class LocalSpeechModelService {
         return overview();
     }
 
-    /** 删除已安装模型；若该模型为当前激活项，先停 worker 再清空配置并删盘。 */
+    /** 删除已安装模型；若该模型为当前激活项，先清空配置再删盘。 */
     public LocalSpeechOverviewVO deleteModel(String modelId) {
         assertModelExists(modelId);
         LocalSpeechModelManager.TargetState state = modelManager.modelState(catalog.findModel(modelId).orElseThrow());
         if (state.status() == SpeechModelManifest.InstallStatus.DOWNLOADING) {
             throw new ClientException("模型正在下载中，请先取消下载");
         }
-        transcriptionEngine.stopIfModel(modelId);
         SettingsView settings = settingsProvider.current().orElse(null);
         if (settings != null && Objects.equals(settings.localTranscriptionModelId(), modelId)) {
             userConfigService.update(UserConfigCommand.builder()
@@ -100,7 +98,6 @@ public class LocalSpeechModelService {
                 ? "当前平台暂未提供本地推理运行时: " + platform
                 : (spec.artifacts() == null ? "清单缺少运行时制品信息" : spec.artifacts().unavailableReason());
         LocalSpeechModelManager.TargetState state = modelManager.runtimeState();
-        LocalTranscriptionEngine.WorkerStatus worker = transcriptionEngine.workerStatus();
 
         return LocalSpeechRuntimeVO.builder()
                 .version(version)
@@ -114,8 +111,6 @@ public class LocalSpeechModelService {
                 .downloadable(unavailableReason == null)
                 .unavailableReason(unavailableReason)
                 .error(state.error())
-                .workerRunning(worker.running())
-                .activeWorkerModelId(worker.modelId())
                 .build();
     }
 
