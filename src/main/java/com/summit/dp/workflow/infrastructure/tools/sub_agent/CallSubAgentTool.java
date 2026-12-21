@@ -20,7 +20,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.application.port.ToolCatalog;
-import com.summit.dp.workflow.application.acp.ExternalAgentDelegationService;
+import com.summit.dp.acp.application.AcpPeerRegistryService;
 import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.tools.arguments.CallSubAgentToolArgument;
@@ -46,8 +46,8 @@ import org.springframework.stereotype.Component;
  * <b>非团队会话</b>取通用子代理池（{@code agent.delegatable = true}）。判定收在
  * {@link SubAgentToolScope#validateDelegationTarget} 一处，本类不再写第二份。</p>
  *
- * <p>外部 ACP 分支经 {@link ExternalAgentDelegationService} 通过标准 ACP（stdio）按需拉起外部子进程，
- * 并在同主会话内复用子进程与远端会话上下文，结果直接落主会话工具消息。</p>
+ * <p>外部 ACP 分支经 {@link AcpPeerRegistryService} 准入校验后，由 {@link ExternalAsyncDelegationSubmitter}
+ * 异步提交到独立子会话，通过标准 ACP（stdio）按需拉起并复用外部子进程与远端会话上下文。</p>
  *
  * NOTICE: The delegated task will be injected into the target context as a {@link UserMessageEntity}
  */
@@ -108,8 +108,8 @@ public class CallSubAgentTool implements ToolExecutor {
     private final AsyncDelegationSubmitter asyncDelegationSubmitter;
     /** 受理回执渲染：结构化 JSON（英文键，禁含子代理正文）。 */
     private final AsyncDelegationResultRenderer asyncResultRenderer;
-    /** 外部 ACP 委派服务（可为 null，仅在传入 peerKey 时使用）。 */
-    private final ExternalAgentDelegationService externalDelegationService;
+    /** 外部 ACP 节点登记册（可为 null，仅在传入 peerKey 时用于准入校验）。 */
+    private final AcpPeerRegistryService acpPeerRegistryService;
     /** 外部 ACP 异步协作提交器（可为 null，仅在传入 peerKey 时使用）。 */
     private final ExternalAsyncDelegationSubmitter externalAsyncDelegationSubmitter;
 
@@ -123,7 +123,7 @@ public class CallSubAgentTool implements ToolExecutor {
                             SubAgentToolScope toolScope,
                             AsyncDelegationSubmitter asyncDelegationSubmitter,
                             AsyncDelegationResultRenderer asyncResultRenderer,
-                            ExternalAgentDelegationService externalDelegationService,
+                            AcpPeerRegistryService acpPeerRegistryService,
                             ExternalAsyncDelegationSubmitter externalAsyncDelegationSubmitter) {
         this.objectMapper = objectMapper;
         this.agentService = agentService;
@@ -134,7 +134,7 @@ public class CallSubAgentTool implements ToolExecutor {
         this.toolScope = toolScope;
         this.asyncDelegationSubmitter = asyncDelegationSubmitter;
         this.asyncResultRenderer = asyncResultRenderer;
-        this.externalDelegationService = externalDelegationService;
+        this.acpPeerRegistryService = acpPeerRegistryService;
         this.externalAsyncDelegationSubmitter = externalAsyncDelegationSubmitter;
     }
 
@@ -183,12 +183,12 @@ public class CallSubAgentTool implements ToolExecutor {
     private ToolExecuteResult delegateExternal(ToolExecution toolExecution,
                                                CallSubAgentToolArgument argument,
                                                String workDir) {
-        if (externalDelegationService == null || externalAsyncDelegationSubmitter == null) {
+        if (acpPeerRegistryService == null || externalAsyncDelegationSubmitter == null) {
             return ToolExecuteResult.err("外部 ACP 委派能力未启用");
         }
         AcpPeer peer;
         try {
-            peer = externalDelegationService.requireDelegatable(argument.getPeerKey());
+            peer = acpPeerRegistryService.requireDelegatable(argument.getPeerKey());
         } catch (ClientException e) {
             return ToolExecuteResult.err(e.getMessage());
         }

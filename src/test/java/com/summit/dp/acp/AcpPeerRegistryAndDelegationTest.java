@@ -11,7 +11,6 @@ import com.summit.dp.acp.infrastructure.JsonAcpPeerRepository;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.workflow.application.acp.AcpClient;
-import com.summit.dp.workflow.application.acp.ExternalAgentDelegationService;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.ExternalAsyncDelegationSubmitter;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.result.AsyncDelegationResultRenderer;
@@ -95,8 +94,6 @@ class AcpPeerRegistryAndDelegationTest {
                 "gemini", "Gemini CLI", "gemini", List.of("--experimental-acp"),
                 Map.of(), "Gemini 编码代理", null, "ASK_USER", true));
 
-        ExternalAgentDelegationService delegationService =
-                new ExternalAgentDelegationService(registry, acpClient, MAPPER);
         SubSessionResolver subSessionResolver = mock(SubSessionResolver.class);
         when(subSessionResolver.resolveExternal(eq(42L), any(), anyBoolean())).thenReturn(SubSessionTarget.fresh("90001"));
         SessionExecutionRegistry executionRegistry = mock(SessionExecutionRegistry.class);
@@ -109,7 +106,7 @@ class AcpPeerRegistryAndDelegationTest {
         when(scope.resolveParentCwd(42L)).thenReturn("/repo");
         CallSubAgentTool tool = new CallSubAgentTool(
                 MAPPER, null, null, null, subSessionResolver, executionRegistry, scope, null,
-                renderer, delegationService, externalSubmitter);
+                renderer, registry, externalSubmitter);
 
         ToolExecution execution = mock(ToolExecution.class);
         when(execution.getArgs()).thenReturn("{\"peerKey\":\"gemini\",\"task\":\"fix bug\",\"workDir\":\"/repo\"}");
