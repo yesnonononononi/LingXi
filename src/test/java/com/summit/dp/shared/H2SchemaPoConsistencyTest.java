@@ -71,6 +71,7 @@ class H2SchemaPoConsistencyTest {
             "session_token_audit.framework_document",
             "session_message.content",
             "session_message.attachments",
+            "session_message.input_schemas",
             "tool_call.content",
             "tool_call.raw_input",
             "tool_call.raw_output",
@@ -89,6 +90,7 @@ class H2SchemaPoConsistencyTest {
             // 待发送队列（V23）：排队正文与附件清单都无上界，只能进 CLOB。
             "pending_task.input_text",
             "pending_task.attachments",
+            "pending_task.input_schemas",
             // Token 累计快照（V25）：JSON 正文按大文本存，避免 H2 把 TEXT 变成十亿字符 VARCHAR。
             "token_usage_summary.payload",
             // Agent 定时任务（V38）：指令正文与图片附件清单按大文本存。
@@ -367,7 +369,7 @@ class H2SchemaPoConsistencyTest {
     /** 按版本合并建表与补列脚本，核对最终结构。 */
     private static Map<String, Set<String>> loadSchema() throws IOException {
         Map<String, Set<String>> tables = new LinkedHashMap<>();
-        Pattern addColumn = Pattern.compile("ALTER\\s+TABLE\\s+(\\w+)\\s+ADD\\s+COLUMN\\s+IF\\s+NOT\\s+EXISTS\\s+(\\w+)", Pattern.CASE_INSENSITIVE);
+        Pattern addColumn = Pattern.compile("ALTER\\s+TABLE\\s+(\\w+)\\s+ADD\\s+COLUMN\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(\\w+)", Pattern.CASE_INSENSITIVE);
         for (SchemaScript script : new H2SchemaInitializer().loadScripts()) {
             Matcher matcher = CREATE_TABLE.matcher(script.content());
             while (matcher.find()) {

@@ -180,8 +180,11 @@ class JsonRepositoriesTest {
                 .apiKey("secret").createTime(now).build()));
         seed(path("mcp"), McpPO.class, List.of(McpPO.builder().id(8L).name("服务甲").transport("stdio").status(1)
                 .command("[\"node\",\"server.js\"]").env("{\"TOKEN\":\"secret\"}").createTime(now).build()));
-        seed(path("users"), UserConfigPO.class, List.of(UserConfigPO.builder().id(1L).modelId(42L).workspaceType("local")
-                .reasoningEffort("high").renderTheme("DARK").createTime(now).build()));
+        seed(path("users"), UserConfigPO.class, List.of(UserConfigPO.builder().id(1L)
+                .model(UserConfigPO.Model.builder().id(42L).reasoningEffort("high").build())
+                .workspace(UserConfigPO.Workspace.builder().type("local").build())
+                .ui(UserConfigPO.Ui.builder().theme("DARK").build())
+                .createTime(now).build()));
         assertEquals("secret", models.findById(42L).orElseThrow().getApiKey());
         assertEquals(List.of("node", "server.js"), mcps.findById(8L).orElseThrow().getCommand());
         assertEquals(Map.of("TOKEN", "secret"), mcps.findByName(" 服务甲 ").orElseThrow().getEnv());
@@ -301,7 +304,7 @@ class JsonRepositoriesTest {
             UserConfig config = users.findSingleton().orElseThrow();
             config.changeModel(6L);
             users.updateById(config);
-            assertNull(new JsonListCodec<>(UserConfigPO.class).read(path("users")).getFirst().getModelId());
+            assertNull(new JsonListCodec<>(UserConfigPO.class).read(path("users")).getFirst().getModel().getId());
         });
         assertEquals(6L, users.findSingleton().orElseThrow().getModelId());
     }
