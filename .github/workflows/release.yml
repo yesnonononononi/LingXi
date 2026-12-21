@@ -113,14 +113,10 @@ jobs:
         working-directory: frontend
         run: node scripts/check-host-residue.mjs
 
-      - name: 运行 Rust 桌面壳单元测试
-        working-directory: frontend/src-tauri
-        run: cargo test
-
-      - name: 验证桌面打包与签名/命令契约
-        working-directory: frontend
-        run: node --test tests/backendRuntimeMaven.test.cjs tests/frameworkDependencies.test.cjs tests/tauriPackaging.test.cjs tests/backendSandbox.test.cjs tests/updateSignatureContract.test.cjs tests/tauriCommandContract.test.cjs tests/pluginReleasePipeline.test.cjs
-
+      # ⚠️ 资源构建必须排在 Rust 单测之前：tauri_build 在构建脚本阶段就校验
+      #    tauri.conf.json 的 resources（../plugins-dist/builtin/*.zip、../build/backend、../build/python），
+      #    通配未命中就会让 cargo test 直接红（实测：glob pattern ../../plugins-dist/builtin/*.zip
+      #    path not found or didn't match any files）。这些目录都是 .gitignore 产物，干净 runner 上不存在。
       - name: 构建锁定框架与后端运行产物（fat jar + jlink 精简 JRE）
         working-directory: frontend
         run: npm run backend:runtime
@@ -145,6 +141,14 @@ jobs:
         working-directory: frontend
         run: |
           node -e "const fs=require('fs');const dir=require('path').resolve('../plugins-dist/builtin');const zips=fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>f.endsWith('.zip')):[];if(zips.length===0){console.error('::error::plugins-dist/builtin 里没有 zip，安装包会缺内置插件');process.exit(1);}console.log('内置插件 zip:',zips.join(', '));"
+
+      - name: 运行 Rust 桌面壳单元测试
+        working-directory: frontend/src-tauri
+        run: cargo test
+
+      - name: 验证桌面打包与签名/命令契约
+        working-directory: frontend
+        run: node --test tests/backendRuntimeMaven.test.cjs tests/frameworkDependencies.test.cjs tests/tauriPackaging.test.cjs tests/backendSandbox.test.cjs tests/updateSignatureContract.test.cjs tests/tauriCommandContract.test.cjs tests/pluginReleasePipeline.test.cjs
 
       - name: 构建并打包 Tauri NSIS 安装包并生成 latest.yml
         working-directory: frontend
