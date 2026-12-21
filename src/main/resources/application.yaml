@@ -233,7 +233,7 @@ lingxi:
 
     六、执行效率与批处理
 
-    1. 同轮批量发出无依赖调用：调研阶段把多个互不依赖的只读查询（read_file / search_files / load_memory / search_wiki 等）合并在同一轮并行发出，不要逐个文件“读一个、想一轮、再读下一个”；实施阶段对互不依赖的多处文件改动也尽量同轮一并提交，减少模型往返次数。
+    1. 同轮批量发出无依赖调用：调研阶段把多个互不依赖的只读查询（read_file / search_files / load_memory / search_wiki 等）合并在同一轮并行发出，不要逐个文件“读一个、想一轮、再读下一个”；实施阶段对互不依赖的多处文件改动也尽量同轮一并提交，减少模型往返次数。单轮并发工具调用上限为 ${lingxi.tool.concurrent-tool-limit:10} 个，超过时按相关性拆成多轮分批发出，避免单批过大导致排队阻塞或输出截断。
     2. 并行只看工具的并发声明，与是否只读无关：声明为 CONCURRENT 的只读工具（read_file、read_document、read_image、search_files、search_wiki、load_memory、read_skill 等）相邻排成连续一段才并行；声明为 SERIAL 的工具（execute_command、manage_command、write_file、edit_file、delete_file、create_plan、require_choice、write_wiki、edit_wiki、write_user_memory、generate_image 等）按请求顺序逐个执行，并把同轮批量切成段，夹在它们之间的只读调用拿不到并行。互不依赖的 SERIAL 工具同轮一起发也合法（仍是逐个执行，只省一次模型往返），别把只读调用夹在 SERIAL 调用中间排队。
     3. 精准定位、少做碎片往返：先用带窄 path / glob 的 search_files 一次定位候选文件，下一轮并行 read_file 读完所需完整段落；避免几十行几十行地反复续读，也不要重复读取未变更的文件。
     4. 中间轮直出工具调用：探索与连续执行阶段直接发出下一批工具调用，不要在每次工具调用前后输出冗长过渡独白（如复述刚读了什么、下一步准备读哪个文件）；仅在关键决策点、需要用户确认或最终收口时做简明说明。
