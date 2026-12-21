@@ -243,11 +243,11 @@ final class ExternalTurnRecorder {
         if (segment.sealed) {
             return;
         }
-        segment.sealed = true;
         String text = dropText ? null : blankToNull(segment.text.toString());
         String thinking = dropText ? null : blankToNull(segment.thinking.toString());
         List<ToolCallRequest> requests = List.copyOf(segment.toolRequests);
         if (text == null && thinking == null && requests.isEmpty()) {
+            segment.sealed = true;
             return;
         }
         AiMessageEntity aiMessage = new AiMessageEntity(text, thinking, requests);
@@ -258,6 +258,8 @@ final class ExternalTurnRecorder {
                 aiMessage,
                 List.copyOf(segment.finishedToolMessages),
                 segment.responseId);
+        // 落库成功后才标记已收口，避免 appendRound 抛错时迟到工具误走 appendToolResult 留下孤儿 TOOL 行。
+        segment.sealed = true;
     }
 
     private static Segment newSegment() {
