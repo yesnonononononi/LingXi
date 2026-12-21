@@ -157,17 +157,17 @@ public class AcpSessionFacade {
         StringBuilder text = new StringBuilder();
         List<String> imageUrls = new ArrayList<>();
         for (ContentBlock block : request.prompt()) {
-            if (block instanceof ContentBlock.TextBlock tb && tb.text() != null) {
+            if (block instanceof ContentBlock.TextBlock(String text1) && text1 != null) {
                 if (!text.isEmpty()) {
                     text.append('\n');
                 }
-                text.append(tb.text());
-            } else if (block instanceof ContentBlock.ImageBlock ib) {
-                if (ib.uri() != null && !ib.uri().isBlank()) {
-                    imageUrls.add(ib.uri());
-                } else if (ib.data() != null && !ib.data().isBlank()) {
-                    String mime = ib.mimeType() == null || ib.mimeType().isBlank() ? "image/png" : ib.mimeType();
-                    imageUrls.add("data:" + mime + ";base64," + ib.data());
+                text.append(text1);
+            } else if (block instanceof ContentBlock.ImageBlock(String data, String mimeType, String uri)) {
+                if (uri != null && !uri.isBlank()) {
+                    imageUrls.add(uri);
+                } else if (data != null && !data.isBlank()) {
+                    String mime = mimeType == null || mimeType.isBlank() ? "image/png" : mimeType;
+                    imageUrls.add("data:" + mime + ";base64," + data);
                 }
             }
         }
