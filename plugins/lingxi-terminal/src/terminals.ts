@@ -1,5 +1,6 @@
 import type {PluginCtx} from './contract';
 import {SHELL_PREF_KEY, TERMINAL_ICON} from './host';
+import {t} from './i18n';
 
 /**
  * 终端标签的打开口径（插件内唯一真源）。
@@ -23,7 +24,7 @@ const pendingCommands = new Map<string, string[]>();
 function open(ctx: PluginCtx, id: string, replaceKey?: string): string {
   return ctx.previewTabs.open({
     id,
-    title: '终端',
+    title: t('terminalPlugin.tabTitle', undefined, '终端'),
     iconPath: TERMINAL_ICON,
     data: {shell: ctx.storage.get<string>(SHELL_PREF_KEY, '')},
     replaceKey,

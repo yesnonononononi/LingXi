@@ -94,7 +94,7 @@ export interface ShortcutContribution {
 /** 插件向设置弹窗注册的页签声明（与宿主 `SettingsTabContribution` 对齐）。 */
 export interface SettingsTabContribution {
   readonly id: string;
-  readonly title: string;
+  readonly title: string | (() => string);
   readonly component: unknown;
   readonly iconPath?: string;
   readonly order?: number;

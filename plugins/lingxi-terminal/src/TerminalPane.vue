@@ -10,6 +10,7 @@ import type {
   TerminalShellInfo,
 } from './contract';
 import {SHELL_PREF_KEY, useHostContext} from './host';
+import {t} from './i18n';
 import LxSelect from './lxSelect';
 import {readAutoCdWorkspace, resolveSpawnCwd} from './settings';
 import {createTerminalMenuActions, resolveTerminalMenuCommands} from './terminalContextMenu';
@@ -57,7 +58,7 @@ const hostEl = ref<HTMLDivElement | null>(null);
 const searchInputEl = ref<HTMLInputElement | null>(null);
 const state = ref<PaneState>('idle');
 const message = ref('');
-const shellLabel = ref('终端');
+const shellLabel = ref('');
 /** 头部下拉的候选项：`shells.list` 现查，没装的机器不该看到点了报错的选项。 */
 const shells = ref<TerminalShellInfo[]>([]);
 const selectedShell = ref(props.shell || ctx.storage.get<string>(SHELL_PREF_KEY, ''));
@@ -79,7 +80,7 @@ const searchCountText = computed(() => {
 const shellOptions = computed(() =>
   shells.value.map(item => ({
     value: item.kind,
-    label: item.available ? item.label : `${item.label}（未安装）`,
+    label: item.available ? item.label : t('terminalPlugin.pane.notInstalled', {label: item.label}, `${item.label}（未安装）`),
     disabled: !item.available,
   })),
 );
@@ -294,8 +295,8 @@ function bindRuntimeEvents(): void {
     state.value = 'exited';
     message.value =
       info.stderrTail.length > 0
-        ? `终端进程退出（code=${info.code}）：${info.stderrTail[info.stderrTail.length - 1]}`
-        : `终端进程退出（code=${info.code}）`;
+        ? t('terminalPlugin.pane.processExitedWithDetail', {code: info.code, detail: info.stderrTail[info.stderrTail.length - 1]}, `终端进程退出（code=${info.code}）：${info.stderrTail[info.stderrTail.length - 1]}`)
+        : t('terminalPlugin.pane.processExited', {code: info.code}, `终端进程退出（code=${info.code}）`);
   });
 }
 
@@ -469,24 +470,24 @@ void nextTick(() => {
         size="sm"
         panel-width="content"
         :trigger-class="cssModule.shellTrigger"
-        label="选择 shell"
+        :label="t('terminalPlugin.pane.selectShell', undefined, '选择 shell')"
         :disabled="state === 'starting'"
         data-testid="terminal-shell-select"
         @update:model-value="onShellChange"
       />
-      <span v-else :class="$style.title">{{ shellLabel }}</span>
+      <span v-else :class="$style.title">{{ shellLabel || t('terminalPlugin.tabTitle', undefined, '终端') }}</span>
       <span :class="$style.spacer"></span>
       <button
         :class="[$style.action, searchOpen ? $style.actionActive : '']"
         type="button"
-        title="搜索终端输出 (Ctrl+F)"
+        :title="t('terminalPlugin.pane.searchToggleTitle', undefined, '搜索终端输出 (Ctrl+F)')"
         data-testid="terminal-search-toggle"
         @click="searchOpen ? closeSearch() : openSearch()"
       >
-        搜索
+        {{ t('terminalPlugin.pane.search', undefined, '搜索') }}
       </button>
       <button v-if="state === 'exited' || state === 'failed'" :class="$style.action" type="button" @click="reconnect">
-        重新连接
+        {{ t('terminalPlugin.pane.reconnect', undefined, '重新连接') }}
       </button>
     </header>
 
@@ -498,13 +499,13 @@ void nextTick(() => {
           v-model="searchQuery"
           type="text"
           :class="$style.searchInput"
-          placeholder="搜索输出..."
+          :placeholder="t('terminalPlugin.pane.searchPlaceholder', undefined, '搜索输出...')"
           @keydown="onSearchKeydown"
         />
         <span v-if="searchCountText" :class="$style.searchCount">{{ searchCountText }}</span>
-        <button type="button" :class="$style.searchBtn" title="上一处 (Shift+Enter)" @click="runSearch(-1, false)">↑</button>
-        <button type="button" :class="$style.searchBtn" title="下一处 (Enter)" @click="runSearch(1, false)">↓</button>
-        <button type="button" :class="$style.searchBtn" title="关闭 (Esc)" @click="closeSearch">×</button>
+        <button type="button" :class="$style.searchBtn" :title="t('terminalPlugin.pane.searchPrevTitle', undefined, '上一处 (Shift+Enter)')" @click="runSearch(-1, false)">↑</button>
+        <button type="button" :class="$style.searchBtn" :title="t('terminalPlugin.pane.searchNextTitle', undefined, '下一处 (Enter)')" @click="runSearch(1, false)">↓</button>
+        <button type="button" :class="$style.searchBtn" :title="t('terminalPlugin.pane.searchCloseTitle', undefined, '关闭 (Esc)')" @click="closeSearch">×</button>
       </div>
     </div>
 

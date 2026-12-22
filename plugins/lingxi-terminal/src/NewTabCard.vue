@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {PreviewNewTabCardOwner} from './contract';
 import {TERMINAL_ICON, useHostContext} from './host';
+import {t} from './i18n';
 import {createTerminal} from './terminals';
 
 /**
@@ -24,7 +25,7 @@ function open(): void {
     type="button"
     :class="$style.card"
     data-testid="new-tab-open-terminal"
-    title="终端：在右侧预览面板打开本机 shell"
+    :title="t('terminalPlugin.newTabCardTooltip', undefined, '终端：在右侧预览面板打开本机 shell')"
     @click="open"
   >
     <span :class="$style.icon">
@@ -33,8 +34,8 @@ function open(): void {
       </svg>
     </span>
     <span :class="$style.meta">
-      <span :class="$style.title">终端</span>
-      <span :class="$style.desc">打开本机 PowerShell 或命令提示符，以你的用户权限执行</span>
+      <span :class="$style.title">{{ t('terminalPlugin.newTabCardTitle', undefined, '终端') }}</span>
+      <span :class="$style.desc">{{ t('terminalPlugin.newTabCardDesc', undefined, '打开本机 PowerShell 或命令提示符，以你的用户权限执行') }}</span>
     </span>
   </button>
 </template>

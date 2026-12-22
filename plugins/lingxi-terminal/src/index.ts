@@ -2,6 +2,7 @@ import xtermCss from '@xterm/xterm/css/xterm.css?inline';
 import {markRaw} from 'vue';
 import type {Disposable, PluginCtx} from './contract';
 import {bindHostContext, releaseHostContext, TERMINAL_ICON} from './host';
+import {t} from './i18n';
 import NewTabCard from './NewTabCard.vue';
 import TerminalLayer from './TerminalLayer.vue';
 import TerminalSettingsTab from './TerminalSettingsTab.vue';
@@ -48,7 +49,7 @@ export function activate(ctx: PluginCtx): Disposable {
     ctx.commands.register({
       key: 'lingxi-terminal.open',
       name: 'terminal',
-      desc: '在右侧预览面板打开本机终端',
+      desc: t('terminalPlugin.commandDesc', undefined, '在右侧预览面板打开本机终端'),
       // 菜单图标：终端提示符形状（1024 视框），宿主按 currentColor 填充
       icon: ['M469.333333 512l-301.696 301.696-60.330666-60.330667L348.672 512 107.306667 270.634667 167.637333 210.346667 469.290667 512z m0 298.666667h426.666667v85.333333H469.333333v-85.333333z'],
       run: () => {
@@ -60,7 +61,7 @@ export function activate(ctx: PluginCtx): Disposable {
     // 要多开就点到新标签页里的「终端」卡片 —— 那一路走 createTerminal。
     ctx.registerShortcut({
       id: 'open',
-      label: '打开/切换终端',
+      label: t('terminalPlugin.shortcutToggle', undefined, '打开/切换终端'),
       keys: 'Mod+`',
       run: () => {
         openTerminal(ctx);
@@ -68,7 +69,7 @@ export function activate(ctx: PluginCtx): Disposable {
     }),
     ctx.registerSettingsTab({
       id: 'settings',
-      title: '终端',
+      title: () => t('terminalPlugin.settings.tabTitle', undefined, '终端'),
       iconPath: TERMINAL_ICON,
       component: markRaw(TerminalSettingsTab),
     }),

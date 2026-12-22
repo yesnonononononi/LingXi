@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {ref} from 'vue';
 import {useHostContext} from './host';
+import {t} from './i18n';
 import {readAutoCdWorkspace, writeAutoCdWorkspace} from './settings';
 
 /**
@@ -28,16 +29,16 @@ function toggleAutoCdWorkspace(): void {
   <div :class="$style.root" data-testid="terminal-settings-tab">
     <section :class="$style.section">
       <div :class="$style.sectionHead">
-        <h3 :class="$style.sectionTitle">启动目录</h3>
-        <p :class="$style.sectionDesc">控制新建或重连终端时的初始工作目录。</p>
+        <h3 :class="$style.sectionTitle">{{ t('terminalPlugin.settings.startupDirTitle', undefined, '启动目录') }}</h3>
+        <p :class="$style.sectionDesc">{{ t('terminalPlugin.settings.startupDirDesc', undefined, '控制新建或重连终端时的初始工作目录。') }}</p>
       </div>
 
       <div :class="$style.card">
         <div :class="$style.row">
           <div :class="$style.meta">
-            <h4 :class="$style.itemTitle">自动导航到工作区</h4>
+            <h4 :class="$style.itemTitle">{{ t('terminalPlugin.settings.autoCdTitle', undefined, '自动导航到工作区') }}</h4>
             <p :class="$style.itemDesc">
-              打开新终端、重新连接或切换 shell 时，自动在当前工作区目录启动；已打开的终端不会随工作区切换自动跳转。
+              {{ t('terminalPlugin.settings.autoCdDesc', undefined, '打开新终端、重新连接或切换 shell 时，自动在当前工作区目录启动；已打开的终端不会随工作区切换自动跳转。') }}
             </p>
           </div>
           <button
@@ -45,7 +46,7 @@ function toggleAutoCdWorkspace(): void {
             role="switch"
             data-testid="terminal-auto-cd-workspace-switch"
             :aria-checked="autoCdWorkspace"
-            aria-label="自动导航到工作区"
+            :aria-label="t('terminalPlugin.settings.autoCdTitle', undefined, '自动导航到工作区')"
             :class="[$style.toggle, autoCdWorkspace ? $style.toggleOn : $style.toggleOff]"
             @click="toggleAutoCdWorkspace"
           >
