@@ -15,7 +15,7 @@
     @scroll="handleScroll"
   >
     <div :class="['w-full', { 'lx-chat-canvas': !compact }]">
-    <div :class="['flex-1 w-full space-y-3', compact ? 'px-3.5 py-4' : 'max-w-lx-chat mx-auto pt-6 pb-3 px-4']">
+    <div ref="listRef" :class="['flex-1 w-full space-y-3', compact ? 'px-3.5 py-4' : 'max-w-lx-chat mx-auto pt-6 pb-3 px-4']">
       <!-- 历史消息加载失败：可见失败态 + 重试 -->
       <div
         v-if="historyLoadError"
@@ -58,21 +58,28 @@
         {{ t('chat.message.noMessages') }}
       </div>
 
-      <!-- 消息列表渲染 -->
+      <!-- 消息列表渲染（虚拟滚动）：只渲染视口附近的行，两端占位撑住滚动高度 -->
       <template v-else>
-        <template v-for="(msg, idx) in messages" :key="msg.id">
+        <div
+          v-if="topSpacerHeight > 0"
+          class="pointer-events-none"
+          :style="{height: topSpacerHeight + 'px', margin: '0'}"
+          aria-hidden="true"
+        ></div>
+        <template v-for="entry in visibleMessages" :key="entry.message.id">
+          <div :data-message-slot="entry.message.id" :data-message-id="entry.message.id" class="min-w-0">
           <SlotOutlet
             name="conversation.message.item"
             kind="single"
             :owner="{
-              message: msg,
+              message: entry.message,
               taskRecipientName,
               subSessions,
               sessionId,
               isDark: !!isDark,
-              turn: turnMap?.get(msg)?.turn ?? null,
-              isGroupTail: turnMap ? (turnMap.get(msg)?.isGroupTail ?? false) : undefined,
-              isLastAssistant: idx === computedLastAssistantIndex,
+              turn: turnMap?.get(entry.message)?.turn ?? null,
+              isGroupTail: turnMap ? (turnMap.get(entry.message)?.isGroupTail ?? false) : undefined,
+              isLastAssistant: entry.index === computedLastAssistantIndex,
               isSending: !!isSending,
               canResend: Boolean(allowResend && !isSending),
               dockPendingInteractionCards: !!dockPendingInteractionCards,
@@ -85,14 +92,14 @@
             <component
               :is="injectedMessageItem"
               v-if="injectedMessageItem"
-              :message="msg"
+              :message="entry.message"
               :taskRecipientName="taskRecipientName"
               :subSessions="subSessions"
               :sessionId="sessionId"
               :isDark="isDark"
-              :turn="turnMap?.get(msg)?.turn ?? null"
-              :isGroupTail="turnMap ? (turnMap.get(msg)?.isGroupTail ?? false) : undefined"
-              :isLastAssistant="idx === computedLastAssistantIndex"
+              :turn="turnMap?.get(entry.message)?.turn ?? null"
+              :isGroupTail="turnMap ? (turnMap.get(entry.message)?.isGroupTail ?? false) : undefined"
+              :isLastAssistant="entry.index === computedLastAssistantIndex"
               :isSending="isSending"
               :canResend="allowResend && !isSending"
               :dockPendingInteractionCards="dockPendingInteractionCards"
@@ -103,14 +110,14 @@
             />
             <ChatMessageItem
               v-else
-              :message="msg"
+              :message="entry.message"
               :taskRecipientName="taskRecipientName"
               :subSessions="subSessions"
               :sessionId="sessionId"
               :isDark="isDark"
-              :turn="turnMap?.get(msg)?.turn ?? null"
-              :isGroupTail="turnMap ? (turnMap.get(msg)?.isGroupTail ?? false) : undefined"
-              :isLastAssistant="idx === computedLastAssistantIndex"
+              :turn="turnMap?.get(entry.message)?.turn ?? null"
+              :isGroupTail="turnMap ? (turnMap.get(entry.message)?.isGroupTail ?? false) : undefined"
+              :isLastAssistant="entry.index === computedLastAssistantIndex"
               :isSending="isSending"
               :canResend="allowResend && !isSending"
               :dockPendingInteractionCards="dockPendingInteractionCards"
@@ -120,7 +127,14 @@
               @branch="(turnId) => emit('branch', turnId)"
             />
           </SlotOutlet>
+          </div>
         </template>
+        <div
+          v-if="bottomSpacerHeight > 0"
+          class="pointer-events-none"
+          :style="{height: bottomSpacerHeight + 'px', margin: '0'}"
+          aria-hidden="true"
+        ></div>
       </template>
     </div>
     </div>
@@ -137,6 +151,7 @@ import {CHAT_MESSAGE_SLOTS_KEY} from '../../types/chatMessageSlots';
 import ScrollCursorLoader from '../common/ScrollCursorLoader.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
 import ChatMessageItem from './ChatMessageItem.vue';
+import {useMessageVirtualScroll} from '../../views/chat/useMessageVirtualScroll';
 
 const slotOverrides = inject(CHAT_MESSAGE_SLOTS_KEY, undefined);
 const injectedMessageItem = computed(() => slotOverrides?.messageItem);
@@ -185,8 +200,33 @@ const computedLastAssistantIndex = computed(() => {
   return -1;
 });
 
+const listRef = ref<HTMLElement | null>(null);
+
+/** 窗口化渲染：量不到布局时退回整列渲染，绝不出空白面板。 */
+const {
+  ready: windowReady,
+  plan: windowPlan,
+  handleScroll: handleWindowScroll
+} = useMessageVirtualScroll({
+  messages: () => props.messages ?? [],
+  container: () => scrollLoaderRef.value?.getContainer?.() ?? null,
+  list: () => listRef.value
+});
+
+const visibleMessages = computed(() => {
+  const messages = props.messages ?? [];
+  if (!windowReady.value) return messages.map((message, index) => ({message, index}));
+  const start = Math.min(Math.max(windowPlan.value.start, 0), messages.length);
+  const end = Math.min(Math.max(windowPlan.value.end, start), messages.length);
+  return messages.slice(start, end).map((message, offset) => ({message, index: start + offset}));
+});
+
+const topSpacerHeight = computed(() => (windowReady.value ? windowPlan.value.topSpacer : 0));
+const bottomSpacerHeight = computed(() => (windowReady.value ? windowPlan.value.bottomSpacer : 0));
+
 const handleScroll = (e: Event) => {
   emit('scroll', e);
+  handleWindowScroll();
 };
 
 defineExpose({
