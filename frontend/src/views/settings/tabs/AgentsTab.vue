@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import {computed} from 'vue';
+import { computed, ref, watch } from 'vue';
 import LxListCard from '../../../components/common/LxListCard.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import ToolAssignGrid from '../../../components/common/ToolAssignGrid.vue';
-import {useAgentsTab} from './useAgentsTab';
+import { useAgentsTab } from './useAgentsTab';
 import DropUpSelect from '../../../components/common/DropUpSelect.vue';
 import ActionMenu from '../../../components/common/ActionMenu.vue';
-import {useTheme} from '../../../composables/useTheme';
-import {useI18n} from '../../../i18n';
-import {isImageAvatar} from '../../../utils/avatar';
+import { useTheme } from '../../../composables/useTheme';
+import { useI18n } from '../../../i18n';
+import { isImageAvatar } from '../../../utils/avatar';
 import LxInput from '../../../components/common/LxInput.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
-import type {ReasoningEffort} from '../../../types/chat';
+import type { ReasoningEffort } from '../../../types/chat';
 
 const props = defineProps<{
   isDark?: boolean;
@@ -60,25 +60,49 @@ const {
   handleSaveAgent,
   handleDeleteAgent,
 } = useAgentsTab();
+
+const editSubTab = ref<'identity' | 'capabilities'>('identity');
+const promptExpanded = ref(false);
+
+const underlineTabBase = 'relative inline-flex items-center gap-1.5 pb-2.5 text-xs transition cursor-pointer';
+
+watch(isEditingOrAddingAgent, (editing) => {
+  if (editing) {
+    editSubTab.value = 'identity';
+    promptExpanded.value = false;
+  }
+});
+
+const promptLineCount = computed(() => {
+  const val = agentForm.value.prompt || '';
+  return val ? val.split('\n').length : 0;
+});
+
+const promptCharCount = computed(() => (agentForm.value.prompt || '').length);
+
+const avatarFallbackChar = computed(() => {
+  const name = (agentForm.value.name || '').trim();
+  return name ? name.slice(0, 1).toUpperCase() : '?';
+});
 </script>
 
 <template>
-  <div class="h-full min-h-0 flex flex-col">
-    <!-- 列表视图：视口固定，头部与工具条常驻，智能体卡片列表在最大高度内滚动 -->
-    <div v-if="!isEditingOrAddingAgent" class="h-full min-h-0 flex flex-col gap-4">
-      <div class="shrink-0 flex items-center justify-between gap-4">
+  <div>
+    <!-- 列表视图：跟随外层设置页自然滚动 -->
+    <div v-if="!isEditingOrAddingAgent" class="space-y-4">
+      <div class="flex items-center justify-between gap-4">
         <p class="text-xs leading-relaxed text-lx-muted min-w-0">
           {{ t('settings.agents.subtitle') }}
         </p>
         <button
           type="button"
           @click="startAddAgent"
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer shadow-sm transition"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer shadow-sm transition shrink-0"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
           </svg>
-                    <span>{{ t('settings.agents.add') }}</span>
+          <span>{{ t('settings.agents.add') }}</span>
         </button>
       </div>
 
@@ -91,7 +115,7 @@ const {
         <button
           type="button"
           @click="loadAgents"
-                    class="px-3 py-1 text-xs border border-lx-danger/30 text-lx-danger hover:bg-lx-danger/10 rounded-lg cursor-pointer"
+          class="px-3 py-1 text-xs border border-lx-danger/30 text-lx-danger hover:bg-lx-danger/10 rounded-lg cursor-pointer"
         >
           {{ t('common.retry') }}
         </button>
@@ -107,7 +131,7 @@ const {
 
       <template v-else>
         <!-- 工具条：默认仅展示搜索与「批量操作」入口；进入批量模式后展开全选与批量动作菜单 -->
-        <div class="shrink-0 flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <!-- 搜索框：只过滤展示，不动已勾选项（勾了再搜不会丢选择） -->
           <div class="relative flex-1 min-w-[7rem]">
             <svg
@@ -190,13 +214,13 @@ const {
         <!-- 搜索无结果：与「一个智能体都没有」区分开，否则用户以为数据丢了 -->
         <div
           v-if="filteredAgents.length === 0"
-          class="shrink-0 py-10 text-center text-xs border border-dashed rounded-2xl border-lx-border-subtle text-lx-faint"
+          class="py-10 text-center text-xs border border-dashed rounded-2xl border-lx-border-subtle text-lx-faint"
         >
           {{ t('settings.agents.emptySearch') }}
         </div>
 
-        <!-- 智能体卡片列表：占满剩余视口高度，内部独立滚动 -->
-        <div v-else class="flex-1 min-h-0 overflow-y-auto pr-1 pb-2 space-y-3 [scrollbar-gutter:stable]">
+        <!-- 智能体卡片列表 -->
+        <div v-else class="space-y-3 pb-2">
           <LxListCard
             v-for="agent in filteredAgents"
             :key="agent.id"
@@ -225,7 +249,7 @@ const {
                     class="w-5 h-5 rounded-full flex items-center justify-center text-xs leading-none shrink-0 select-none"
                     :class="isDark ? 'bg-lx-surface-hover' : 'bg-lx-surface-active/80'"
                   >{{ agent.avatar }}</span>
-                  <span class="text-sm font-semibold truncate" :class="isDark ? 'text-lx-primary' : 'text-lx-primary'">
+                  <span class="text-sm font-semibold truncate text-lx-primary">
                     {{ agent.name }}
                   </span>
                   <!-- 内置标记：出厂自带，可编辑与禁用但不可删除 -->
@@ -267,7 +291,7 @@ const {
                     {{ t('settings.agents.delegatableBadge') }}
                   </span>
                 </div>
-                              <p class="text-xs line-clamp-2 text-lx-muted">
+                <p class="text-xs line-clamp-2 text-lx-muted">
                   {{ agent.description || t('settings.agents.noDescription') }}
                 </p>
               </div>
@@ -302,34 +326,95 @@ const {
       </template>
     </div>
 
-    <!-- 新增 / 编辑表单模式 -->
-    <div v-else class="h-full min-h-0 flex flex-col gap-4">
-      <div class="shrink-0 flex items-center justify-between border-b pb-3" :class="isDark ? 'border-lx-border-strong' : 'border-lx-border'">
-        <div>
-          <h4 class="text-base font-bold tracking-tight text-lx-primary">
-            {{ editingAgentId ? t('settings.agents.editHeading') : t('settings.agents.addHeading') }}
+    <!-- 新增 / 编辑表单模式：下划线二级 Tab + 自然外层滚动 -->
+    <div v-else class="space-y-5 pb-6">
+      <!-- 吸顶操作栏：返回 + 名称 + 取消/保存 -->
+      <div class="sticky top-0 z-10 -mx-1 px-1 py-2.5 bg-lx-canvas border-b border-lx-border-faint flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            @click="cancelAgentForm"
+            :title="t('common.backToList')"
+            :aria-label="t('common.backToList')"
+            class="p-1.5 -ml-1 rounded-lg text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover transition cursor-pointer shrink-0"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <h4 class="text-sm font-semibold tracking-tight text-lx-primary truncate">
+            {{ editingAgentId ? (agentForm.name.trim() || t('settings.agents.editHeading')) : t('settings.agents.addHeading') }}
           </h4>
-          <p class="text-xs text-lx-muted mt-0.5">
-            {{ t('settings.agents.formSubtitle') }}
-          </p>
         </div>
-        <button
-          type="button"
-          @click="cancelAgentForm"
-          class="px-2.5 py-1 text-xs rounded-lg text-lx-muted hover:text-lx-secondary cursor-pointer"
-        >
-          {{ t('common.backToList') }}
-        </button>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            @click="cancelAgentForm"
+            class="px-3 py-1.5 rounded-xl border border-lx-border-subtle bg-lx-surface text-xs text-lx-secondary hover:text-lx-primary hover:bg-lx-surface-hover cursor-pointer transition"
+          >
+            {{ t('common.cancel') }}
+          </button>
+          <button
+            type="button"
+            :disabled="isSubmittingAgent"
+            @click="handleSaveAgent"
+            class="px-4 py-1.5 rounded-xl text-xs font-medium text-lx-on-accent transition shadow-sm"
+            :class="[
+              isSubmittingAgent
+                ? 'bg-lx-accent opacity-50 cursor-not-allowed'
+                : 'bg-lx-accent hover:bg-lx-accent-hover cursor-pointer shadow-lx-glow-accent'
+            ]"
+          >
+            {{ isSubmittingAgent ? t('common.saving') : t('common.save') }}
+          </button>
+        </div>
       </div>
 
-      <div v-if="agentFormError" class="shrink-0 p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
+      <!-- 表单校验/提交错误 -->
+      <div v-if="agentFormError" class="p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
         {{ agentFormError }}
       </div>
 
-      <div class="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3 text-xs [scrollbar-gutter:stable]">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <!-- 下划线二级 Tab：角色与提示词 / 模型与工具能力 -->
+      <div role="tablist" class="flex items-center gap-5 border-b border-lx-border-faint">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="editSubTab === 'identity'"
+          data-testid="agent-form-tab-identity"
+          :class="[underlineTabBase, editSubTab === 'identity' ? 'font-medium text-lx-primary' : 'text-lx-muted hover:text-lx-primary']"
+          @click="editSubTab = 'identity'"
+        >
+          <span>{{ t('settings.agents.formTabIdentity') }}</span>
+          <span v-if="editSubTab === 'identity'" class="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-lx-primary" />
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="editSubTab === 'capabilities'"
+          data-testid="agent-form-tab-capabilities"
+          :class="[underlineTabBase, editSubTab === 'capabilities' ? 'font-medium text-lx-primary' : 'text-lx-muted hover:text-lx-primary']"
+          @click="editSubTab = 'capabilities'"
+        >
+          <span>{{ t('settings.agents.formTabCapabilities') }}</span>
+          <span class="text-[11px] font-normal tabular-nums text-lx-faint">
+            {{ agentForm.toolList.length }}/{{ availableTools.length }}
+          </span>
+          <span v-if="editSubTab === 'capabilities'" class="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-lx-primary" />
+        </button>
+      </div>
+
+      <!-- Tab 1：角色与提示词（单列垂直排布） -->
+      <div v-show="editSubTab === 'identity'" role="tabpanel" class="space-y-4 text-xs">
+        <!-- 身份信息 -->
+        <section class="rounded-xl border border-lx-border-subtle bg-lx-surface-card p-5 space-y-4">
+          <h5 class="text-xs font-semibold text-lx-primary">
+            {{ t('settings.agents.sectionIdentity') }}
+          </h5>
+
           <div>
-                        <label class="block font-medium mb-1" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
+            <label class="block font-medium mb-1.5 text-lx-secondary">
               {{ t('settings.agents.nameLabel') }} <span class="text-lx-danger">*</span>
             </label>
             <LxInput
@@ -338,12 +423,102 @@ const {
               class="w-full"
             />
           </div>
+
           <div>
-                        <label class="block font-medium mb-1" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
-              {{ t('settings.agents.modelLabel') }}
-              <span v-if="!agentForm.followDefaultModel" class="text-lx-danger">*</span>
+            <label class="block font-medium mb-1.5 text-lx-secondary">
+              {{ t('settings.agents.avatarLabel') }}
             </label>
-            <!-- 基座模型：与输入框共用同一套分组下拉，替代原生 select 的系统外观 -->
+            <div class="flex items-center gap-3">
+              <div
+                class="w-9 h-9 rounded-full shrink-0 overflow-hidden border border-lx-border-subtle bg-lx-surface-hover flex items-center justify-center"
+              >
+                <img
+                  v-if="isImageAvatar(agentForm.avatar)"
+                  :src="agentForm.avatar"
+                  :alt="agentForm.name || t('settings.agents.avatarLabel')"
+                  class="w-full h-full object-cover"
+                />
+                <span
+                  v-else-if="agentForm.avatar.trim()"
+                  class="text-base leading-none select-none"
+                >{{ agentForm.avatar.trim() }}</span>
+                <span
+                  v-else
+                  class="text-xs font-semibold text-lx-muted select-none"
+                >{{ avatarFallbackChar }}</span>
+              </div>
+              <LxInput
+                v-model="agentForm.avatar"
+                :placeholder="t('settings.agents.avatarPlaceholder')"
+                class="flex-1 min-w-0"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="block font-medium mb-1.5 text-lx-secondary">
+              {{ t('settings.agents.descriptionLabel') }}
+            </label>
+            <LxInput
+              v-model="agentForm.description"
+              :placeholder="t('settings.agents.descriptionPlaceholder')"
+              class="w-full"
+            />
+          </div>
+        </section>
+
+        <!-- 角色设定 / 提示词（视觉重心） -->
+        <section class="rounded-xl border border-lx-border-subtle bg-lx-surface-card p-5 space-y-2.5">
+          <div class="flex items-center justify-between gap-3">
+            <label class="font-semibold text-lx-primary">
+              {{ t('settings.agents.promptLabel') }} <span class="text-lx-danger">*</span>
+            </label>
+            <button
+              type="button"
+              @click="promptExpanded = !promptExpanded"
+              class="text-xs text-lx-muted hover:text-lx-primary transition cursor-pointer"
+            >
+              {{ promptExpanded ? t('settings.agents.promptCollapse') : t('settings.agents.promptExpand') }}
+            </button>
+          </div>
+          <LxInput
+            v-model="agentForm.prompt"
+            multiline
+            :rows="promptExpanded ? 18 : 10"
+            :placeholder="t('settings.agents.promptPlaceholder')"
+            :class="['w-full font-mono text-xs leading-relaxed resize-y', promptExpanded ? 'min-h-[360px]' : 'min-h-[220px]']"
+          />
+          <div class="text-right text-[11px] tabular-nums text-lx-faint">
+            {{ t('settings.agents.promptStats', { lines: promptLineCount, chars: promptCharCount }) }}
+          </div>
+        </section>
+      </div>
+
+      <!-- Tab 2：模型与工具能力（单列垂直排布 + 复用全局下拉组件 + 无内层高度锁定） -->
+      <div v-show="editSubTab === 'capabilities'" role="tabpanel" class="space-y-4 text-xs">
+        <!-- 模型与推理 -->
+        <section class="rounded-xl border border-lx-border-subtle bg-lx-surface-card p-5 space-y-4">
+          <h5 class="text-xs font-semibold text-lx-primary">
+            {{ t('settings.agents.sectionModel') }}
+          </h5>
+
+          <div>
+            <div class="flex items-center justify-between gap-3 mb-1.5">
+              <label class="font-medium text-lx-secondary">
+                {{ t('settings.agents.modelLabel') }}
+                <span v-if="!agentForm.followDefaultModel" class="text-lx-danger">*</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                <input
+                  v-model="agentForm.followDefaultModel"
+                  type="checkbox"
+                  data-testid="agent-follow-default-model"
+                  class="h-3.5 w-3.5 shrink-0 cursor-pointer rounded text-lx-accent focus:ring-lx-accent"
+                />
+                <span class="text-lx-secondary">{{ t('settings.agents.followDefaultModelLabel') }}</span>
+              </label>
+            </div>
+            <!-- 基座模型：复用全局 DropUpSelect -->
             <DropUpSelect
               v-model="selectedModelValue"
               :options="modelOptions"
@@ -354,84 +529,35 @@ const {
               class="w-full"
               trigger-class="w-full h-[34px] px-3 rounded-xl text-xs bg-lx-field-bg flex items-center justify-between gap-2 cursor-pointer"
             />
-            <label class="mt-1.5 flex items-center gap-2 cursor-pointer select-none">
-              <input
-                v-model="agentForm.followDefaultModel"
-                type="checkbox"
-                data-testid="agent-follow-default-model"
-                class="h-3.5 w-3.5 shrink-0 cursor-pointer rounded text-lx-accent focus:ring-lx-accent"
-              />
-              <span :class="isDark ? 'text-lx-primary-soft' : 'text-lx-secondary'">{{ t('settings.agents.followDefaultModelLabel') }}</span>
-            </label>
-            <p class="text-lx-fs-sm mt-0.5 text-lx-muted">{{ t('settings.agents.followDefaultModelDesc') }}</p>
           </div>
-        </div>
 
-        <div>
-          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
-            {{ t('settings.agents.descriptionLabel') }}
-          </label>
-          <LxInput
-            v-model="agentForm.description"
-            :placeholder="t('settings.agents.descriptionPlaceholder')"
-            class="w-full"
-          />
-        </div>
+          <div>
+            <label for="agent-effort-select" class="block font-medium mb-1.5 text-lx-secondary">
+              {{ t('settings.agents.reasoningEffortLabel') }}
+            </label>
+            <!-- 思考强度：复用全局 SettingsSelect -->
+            <SettingsSelect
+              id="agent-effort-select"
+              :label="t('settings.agents.reasoningEffortLabel')"
+              :model-value="agentForm.reasoningEffort"
+              :options="agentReasoningEffortOptions"
+              :is-dark="isDark"
+              data-testid="agent-reasoning-effort"
+              @update:model-value="agentForm.reasoningEffort = $event as ReasoningEffort | ''"
+            />
+          </div>
+        </section>
 
-        <div>
-          <label for="agent-effort-select" class="block font-medium mb-1" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
-            {{ t('settings.agents.reasoningEffortLabel') }}
-          </label>
-          <SettingsSelect
-            id="agent-effort-select"
-            :label="t('settings.agents.reasoningEffortLabel')"
-            :model-value="agentForm.reasoningEffort"
-            :options="agentReasoningEffortOptions"
-            :is-dark="isDark"
-            data-testid="agent-reasoning-effort"
-            @update:model-value="agentForm.reasoningEffort = $event as ReasoningEffort | ''"
-          />
-          <p class="text-lx-fs-sm mt-0.5 text-lx-muted">{{ t('settings.agents.reasoningEffortHelp') }}</p>
-        </div>
-
-        <div>
-          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
-            {{ t('settings.agents.avatarLabel') }}
-          </label>
-          <LxInput
-            v-model="agentForm.avatar"
-            :placeholder="t('settings.agents.avatarPlaceholder')"
-            class="w-full"
-          />
-        </div>
-
-        <div>
-          <label class="block font-medium mb-1" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
-                        {{ t('settings.agents.promptLabel') }} <span class="text-lx-danger">*</span>
-          </label>
-          <LxInput
-            v-model="agentForm.prompt"
-            multiline
-            rows="3"
-            :placeholder="t('settings.agents.promptPlaceholder')"
-            class="w-full min-h-16 resize-y"
-          ></LxInput>
-        </div>
-
-        <!-- 通用标记：决定这个 Agent 能否被非团队会话委派 -->
-        <div
-          class="flex items-center justify-between gap-4 rounded-xl border px-3 py-2.5"
-          :class="isDark ? 'border-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border bg-lx-canvas-subtle'"
-        >
+        <!-- 通用子代理开关 -->
+        <section class="flex items-center justify-between gap-4 rounded-xl border border-lx-border-subtle bg-lx-surface-card px-5 py-3.5">
           <div class="min-w-0">
             <label
               for="agent-delegatable-switch"
-              class="block font-medium"
-              :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'"
+              class="block font-medium text-lx-primary"
             >
               {{ t('settings.agents.delegatableLabel') }}
             </label>
-            <p class="text-lx-fs-sm mt-0.5 text-lx-muted">{{ t('settings.agents.delegatableDesc') }}</p>
+            <p class="text-[11px] mt-0.5 text-lx-muted">{{ t('settings.agents.delegatableShortDesc') }}</p>
           </div>
           <button
             id="agent-delegatable-switch"
@@ -454,34 +580,32 @@ const {
               ]"
             />
           </button>
-        </div>
+        </section>
 
-        <!-- 工具分配模块 -->
-        <div class="pt-1">
-          <div class="flex items-center justify-between mb-1.5">
-            <label class="block font-medium" :class="isDark ? 'text-lx-primary' : 'text-lx-secondary'">
-                            {{ t('settings.agents.toolsLabel') }}
-              <span class="font-normal ml-1 text-lx-muted">
+        <!-- 分配工具：自然延展，不再锁定内层滚动 -->
+        <section class="rounded-xl border border-lx-border-subtle bg-lx-surface-card p-5 space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <label class="font-semibold text-lx-primary">
+              {{ t('settings.agents.toolsLabel') }}
+              <span class="font-normal ml-1 tabular-nums text-lx-muted">
                 {{ t('settings.agents.toolsCount', { selected: agentForm.toolList.length, total: availableTools.length }) }}
               </span>
             </label>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 @click="selectAllAgentTools"
-                class="cursor-pointer"
-                :class="isDark ? 'text-lx-primary hover:text-lx-accent-hover' : 'text-lx-accent hover:text-lx-accent-hover'"
+                class="cursor-pointer text-lx-accent hover:text-lx-accent-hover transition"
               >
-                                {{ t('settings.agents.selectAll') }}
+                {{ t('settings.agents.selectAll') }}
               </button>
-              <span :class="isDark ? 'text-lx-faint' : 'text-lx-muted'">|</span>
+              <span class="text-lx-faint">|</span>
               <button
                 type="button"
                 @click="clearAgentTools"
-                class="cursor-pointer"
-                :class="isDark ? 'text-lx-muted hover:text-lx-secondary' : 'text-lx-muted hover:text-lx-faint'"
+                class="cursor-pointer text-lx-muted hover:text-lx-primary transition"
               >
-                                {{ t('settings.agents.clear') }}
+                {{ t('settings.agents.clear') }}
               </button>
             </div>
           </div>
@@ -500,7 +624,7 @@ const {
             <button
               type="button"
               @click="loadTools"
-                            class="text-lx-accent hover:text-lx-accent-hover cursor-pointer"
+              class="text-lx-accent hover:text-lx-accent-hover cursor-pointer"
             >
               {{ t('common.retry') }}
             </button>
@@ -517,31 +641,7 @@ const {
             :tools="availableTools"
             :is-dark="isDark"
           />
-        </div>
-      </div>
-
-      <div class="shrink-0 flex items-center justify-end gap-2 pt-3 border-t border-lx-border-subtle">
-        <button
-          type="button"
-          @click="cancelAgentForm"
-          class="px-3 py-1.5 rounded-xl border text-xs cursor-pointer transition"
-          :class="isDark ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-primary' : 'border-lx-border-strong text-lx-muted hover:text-lx-secondary'"
-        >
-          {{ t('common.cancel') }}
-        </button>
-        <button
-          type="button"
-          :disabled="isSubmittingAgent"
-          @click="handleSaveAgent"
-          class="px-4 py-1.5 rounded-xl text-xs font-medium text-lx-on-accent transition shadow-sm"
-          :class="[
-            isSubmittingAgent
-              ? 'bg-lx-accent opacity-50 cursor-not-allowed'
-              : 'bg-lx-accent hover:bg-lx-accent-hover cursor-pointer shadow-lx-glow-accent'
-          ]"
-        >
-          {{ isSubmittingAgent ? t('common.saving') : t('common.save') }}
-        </button>
+        </section>
       </div>
     </div>
   </div>

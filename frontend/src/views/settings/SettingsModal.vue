@@ -98,7 +98,6 @@ const activeContentKey = computed(() => (activeSection.value ? `${activeTab.valu
 const isFixedViewportTab = computed(
   () =>
     activeTab.value === 'mcp'
-    || activeTab.value === 'agents'
     || activeTab.value === 'skills'
     || activeTab.value === 'security'
     || activeTab.value === 'plugins'

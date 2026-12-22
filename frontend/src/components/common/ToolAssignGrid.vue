@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import {computed, ref} from 'vue';
-import type {ToolVO} from '../../types/chat';
-import {resolveToolFullName} from '../../utils/toolDisplayNames';
-import {isGroupFullySelected, resolveToolGroups, toggleGroupSelection, type ToolGroup,} from '../../utils/toolGroups';
-import {useI18n} from '../../i18n';
-import CollapseTransition from './CollapseTransition.vue';
+import { computed, ref } from 'vue';
+import type { ToolVO } from '../../types/chat';
+import { resolveToolFullName } from '../../utils/toolDisplayNames';
+import { isGroupFullySelected, resolveToolGroups, toggleGroupSelection, type ToolGroup } from '../../utils/toolGroups';
+import { useI18n } from '../../i18n';
 
 /**
  * 工具分配面板：按后端下发的类别判别码分段渲染，勾选结果以工具机器名数组回传。
@@ -25,11 +24,12 @@ const props = defineProps<{
   compact?: boolean;
 }>();
 
-const emit = defineEmits<{(e: 'update:modelValue', value: string[]): void}>();
+const emit = defineEmits<{ (e: 'update:modelValue', value: string[]): void }>();
 
 const { t } = useI18n();
 
 const groups = computed<ToolGroup[]>(() => resolveToolGroups(props.tools));
+const selectedSet = computed(() => new Set(props.modelValue));
 
 /** 已展开的组判别码：默认空数组即全部收起，切换智能体重新挂载时自然复位。 */
 const openCodes = ref<string[]>([]);
@@ -43,11 +43,17 @@ const toggleOpen = (code: string): void => {
 };
 
 /** 组内已选数量：组标题右侧的 x/y 用它，不参与勾选判断。 */
-const groupSelectedCount = (group: ToolGroup): number =>
-  group.tools.filter(tool => props.modelValue.includes(tool.name)).length;
+const groupSelectedCount = (group: ToolGroup): number => {
+  const set = selectedSet.value;
+  let count = 0;
+  for (const tool of group.tools) {
+    if (set.has(tool.name)) count++;
+  }
+  return count;
+};
 
 const toggleTool = (toolName: string): void => {
-  const next = props.modelValue.includes(toolName)
+  const next = selectedSet.value.has(toolName)
     ? props.modelValue.filter(name => name !== toolName)
     : [...props.modelValue, toolName];
   emit('update:modelValue', next);
@@ -90,7 +96,7 @@ const toggleGroup = (group: ToolGroup): void => {
           <span class="font-medium truncate" :class="isDark ? 'text-lx-primary' : 'text-lx-tertiary'">
             {{ group.label }}
           </span>
-          <span class="text-lx-fs-2xs shrink-0 text-lx-faint">
+          <span class="text-lx-fs-2xs shrink-0 text-lx-faint tabular-nums">
             {{ t('toolCategory.groupCount', { selected: groupSelectedCount(group), total: group.tools.length }) }}
           </span>
         </div>
@@ -104,50 +110,79 @@ const toggleGroup = (group: ToolGroup): void => {
         </button>
       </div>
 
-      <CollapseTransition>
-        <div v-if="isOpen(group.code)" :class="compact ? 'px-1.5 pb-1.5' : 'px-2 pb-2'">
-          <div class="grid grid-cols-1 sm:grid-cols-2" :class="compact ? 'gap-1.5' : 'gap-2'">
-            <div
-              v-for="tool in group.tools"
-              :key="tool.name"
-              class="rounded-lg border transition-all cursor-pointer flex flex-col justify-between text-left"
-              :class="[
-                compact ? 'p-1.5' : 'p-2.5',
-                modelValue.includes(tool.name)
-                  ? (isDark ? 'bg-lx-accent-soft border-lx-border-strong text-lx-primary' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent')
-                  : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-tertiary hover:border-lx-border-subtle' : 'bg-lx-canvas-subtle/80 border-lx-border-subtle text-lx-secondary hover:border-lx-border-strong')
-              ]"
-              @click="toggleTool(tool.name)"
-            >
-              <div class="flex items-center justify-between gap-1">
-                <div class="flex items-center min-w-0" :class="compact ? 'gap-1.5' : 'gap-2'">
-                  <input
-                    type="checkbox"
-                    :checked="modelValue.includes(tool.name)"
-                    class="rounded text-lx-accent focus:ring-lx-accent pointer-events-none"
-                    :class="compact ? 'h-3 w-3' : 'h-3.5 w-3.5'"
-                  />
-                  <span class="font-medium truncate" :class="compact ? 'text-lx-fs-sm' : ''">{{ resolveToolFullName(tool.name) }}</span>
-                </div>
-                <span
-                  class="text-lx-fs-2xs px-1.5 py-0.5 rounded font-normal shrink-0"
-                  :class="tool.readOnly ? (isDark ? 'bg-lx-success/20 text-lx-success' : 'bg-lx-success-soft text-lx-success') : (isDark ? 'bg-lx-warning/20 text-lx-warning' : 'bg-lx-warning-soft text-lx-warning')"
-                >
-                  {{ tool.readOnly ? t('toolCategory.readOnly') : t('toolCategory.readWrite') }}
-                </span>
-              </div>
+      <!-- 用 CSS Grid 0fr/1fr 做折叠过渡：避免点击瞬间 v-if 同步挂载 DOM + scrollHeight 强制回流 + clip-path 逐帧重绘导致掉帧 -->
+      <div
+        class="tool-group-collapse"
+        :class="{ 'is-open': isOpen(group.code) }"
+        :aria-hidden="!isOpen(group.code)"
+        :inert="!isOpen(group.code)"
+      >
+        <div class="tool-group-collapse__inner">
+          <div :class="compact ? 'px-1.5 pb-1.5' : 'px-2 pb-2'">
+            <div class="grid grid-cols-1 sm:grid-cols-2" :class="compact ? 'gap-1.5' : 'gap-2'">
               <div
-                v-if="tool.description"
-                class="truncate"
-                :class="compact ? 'text-lx-fs-xs mt-0.5 text-lx-faint' : 'text-lx-fs-sm mt-1 text-lx-muted'"
-                :title="tool.description"
+                v-for="tool in group.tools"
+                :key="tool.name"
+                class="rounded-lg border transition-colors cursor-pointer flex flex-col justify-between text-left"
+                :class="[
+                  compact ? 'p-1.5' : 'p-2.5',
+                  selectedSet.has(tool.name)
+                    ? (isDark ? 'bg-lx-accent-soft border-lx-border-strong text-lx-primary' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent')
+                    : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-tertiary hover:border-lx-border-subtle' : 'bg-lx-canvas-subtle/80 border-lx-border-subtle text-lx-secondary hover:border-lx-border-strong')
+                ]"
+                @click="toggleTool(tool.name)"
               >
-                {{ tool.description }}
+                <div class="flex items-center justify-between gap-1">
+                  <div class="flex items-center min-w-0" :class="compact ? 'gap-1.5' : 'gap-2'">
+                    <input
+                      type="checkbox"
+                      :checked="selectedSet.has(tool.name)"
+                      class="rounded text-lx-accent focus:ring-lx-accent pointer-events-none"
+                      :class="compact ? 'h-3 w-3' : 'h-3.5 w-3.5'"
+                    />
+                    <span class="font-medium truncate" :class="compact ? 'text-lx-fs-sm' : ''">{{ resolveToolFullName(tool.name) }}</span>
+                  </div>
+                  <span
+                    class="text-lx-fs-2xs px-1.5 py-0.5 rounded font-normal shrink-0"
+                    :class="tool.readOnly ? (isDark ? 'bg-lx-success/20 text-lx-success' : 'bg-lx-success-soft text-lx-success') : (isDark ? 'bg-lx-warning/20 text-lx-warning' : 'bg-lx-warning-soft text-lx-warning')"
+                  >
+                    {{ tool.readOnly ? t('toolCategory.readOnly') : t('toolCategory.readWrite') }}
+                  </span>
+                </div>
+                <div
+                  v-if="tool.description"
+                  class="truncate"
+                  :class="compact ? 'text-lx-fs-xs mt-0.5 text-lx-faint' : 'text-lx-fs-sm mt-1 text-lx-muted'"
+                  :title="tool.description"
+                >
+                  {{ tool.description }}
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </CollapseTransition>
+      </div>
     </section>
   </div>
 </template>
+
+<style scoped>
+.tool-group-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 160ms ease;
+  will-change: grid-template-rows;
+}
+
+.tool-group-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.tool-group-collapse__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+</style>
