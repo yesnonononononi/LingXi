@@ -8,7 +8,7 @@ use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use tauri::AppHandle;
 use uuid::Uuid;
 
@@ -1963,6 +1963,41 @@ async fn tool_press_key(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, 
 
 
 
+/// 子步骤自己写的文本参数（缺失与空串同义）。
+///
+/// batch 只在这些值为空时才补顶层默认值：子步骤显式给的值一律优先。
+fn step_arg_str<'a>(step: &'a Value, key: &str) -> &'a str {
+    step.get("args")
+        .and_then(|args| args.get(key))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("")
+}
+
+/// 只要有一个子步骤没写 `tabId`，batch 开头就要解析一次默认标签页。
+fn batch_needs_default_tab(actions: &[Value]) -> bool {
+    actions.iter().any(|step| step_arg_str(step, "tabId").is_empty())
+}
+
+/// 把 batch 顶层的默认标签页、会话与观察开关补到单个子步骤入参上。
+fn bind_step_defaults(step: &Value, default_tab_id: &str, session_id: &str) -> Map<String, Value> {
+    let mut step_args = step
+        .get("args")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    if !default_tab_id.is_empty() && step_arg_str(step, "tabId").is_empty() {
+        step_args.insert("tabId".to_string(), json!(default_tab_id));
+    }
+    if !session_id.is_empty() && step_arg_str(step, "sessionId").is_empty() {
+        step_args.insert("sessionId".to_string(), json!(session_id));
+    }
+    if !step_args.contains_key("returnSnapshot") {
+        step_args.insert("returnSnapshot".to_string(), json!(false));
+    }
+    step_args
+}
+
 async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
     let Some(actions) = args.get("actions").and_then(Value::as_array) else {
         return Err(tool_err("INVALID_ARGUMENT", "actions 不能为空"));
@@ -1977,8 +2012,22 @@ async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
     let stop_on_error = arg_bool(args, "stopOnError", true);
     let default_delay = arg_i64(args, "defaultDelayMs", 30, 0, 5000) as u64;
     let snapshot_at_end = arg_bool(args, "snapshotAtEnd", true);
-    let default_tab_id = arg_str(args, "tabId");
+    let explicit_tab_id = arg_str(args, "tabId");
     let session_id = arg_str(args, "sessionId");
+    // 默认标签页只在 batch 开头解析一次：子步骤各自解析会各自开空白页，
+    // 顶层 `tabId` 也会以空串返回，模型无从知道自己在哪个页面上。
+    let default_tab_id = if batch_needs_default_tab(actions) {
+        ctx.project_page
+            .ensure_automation_ready(&ctx.app)
+            .await
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+        ctx.project_page
+            .resolve_automation_tab(&ctx.app, Some(&explicit_tab_id), &session_id)
+            .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?
+            .id
+    } else {
+        explicit_tab_id
+    };
 
     let mut validated = Vec::with_capacity(actions.len());
     for (idx, step) in actions.iter().enumerate() {
@@ -1993,26 +2042,13 @@ async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
                 format!("第 {} 步工具名无效或不允许在 batch 中调用：{tool_name}", idx + 1),
             ));
         }
-        let mut step_args = step
-            .get("args")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        if !default_tab_id.is_empty() && !step_args.contains_key("tabId") {
-            step_args.insert("tabId".to_string(), json!(default_tab_id));
-        }
-        if !session_id.is_empty() && !step_args.contains_key("sessionId") {
-            step_args.insert("sessionId".to_string(), json!(session_id));
-        }
-        if !step_args.contains_key("returnSnapshot") {
-            step_args.insert("returnSnapshot".to_string(), json!(false));
-        }
+        let step_args = bind_step_defaults(step, &default_tab_id, &session_id);
         validated.push((tool_name, Value::Object(step_args)));
     }
 
     let mut results = Vec::new();
     let mut latest_images: Option<Value> = None;
-    let mut last_tab_id = default_tab_id.clone();
+    let mut last_tab_id = default_tab_id;
 
     for (idx, (tool_name, step_args)) in validated.into_iter().enumerate() {
         match dispatch_tool(ctx, &tool_name, step_args).await {
@@ -2411,4 +2447,45 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
             }),
         },
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn batch_resolves_default_tab_when_any_step_omits_tab_id() {
+        let explicit = json!({"tool": "browser_click", "args": {"tabId": "tab-a"}});
+        assert!(!batch_needs_default_tab(&[explicit.clone()]));
+
+        let omitted = json!({"tool": "browser_wait", "args": {"selector": "#ok"}});
+        assert!(batch_needs_default_tab(&[explicit.clone(), omitted]));
+
+        let blank = json!({"tool": "browser_click", "args": {"tabId": "  "}});
+        assert!(batch_needs_default_tab(&[blank]));
+
+        let no_args = json!({"tool": "browser_query"});
+        assert!(batch_needs_default_tab(&[no_args]));
+    }
+
+    #[test]
+    fn step_defaults_fill_tab_session_and_snapshot_without_overriding_explicit_args() {
+        let adopted = json!({"tool": "browser_click", "args": {"selector": "#q"}});
+        let bound = bind_step_defaults(&adopted, "tab-a", "s-1");
+        assert_eq!(bound.get("tabId").and_then(Value::as_str), Some("tab-a"));
+        assert_eq!(bound.get("sessionId").and_then(Value::as_str), Some("s-1"));
+        assert_eq!(bound.get("returnSnapshot"), Some(&json!(false)));
+
+        let own = json!({"tool": "browser_click", "args": {
+            "selector": "#q", "tabId": "tab-b", "sessionId": "s-2", "returnSnapshot": true
+        }});
+        let bound = bind_step_defaults(&own, "tab-a", "s-1");
+        assert_eq!(bound.get("tabId").and_then(Value::as_str), Some("tab-b"));
+        assert_eq!(bound.get("sessionId").and_then(Value::as_str), Some("s-2"));
+        assert_eq!(bound.get("returnSnapshot"), Some(&json!(true)));
+
+        let blank_tab = json!({"tool": "browser_click", "args": {"tabId": ""}});
+        let bound = bind_step_defaults(&blank_tab, "tab-a", "s-1");
+        assert_eq!(bound.get("tabId").and_then(Value::as_str), Some("tab-a"));
+    }
 }
