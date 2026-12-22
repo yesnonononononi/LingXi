@@ -25,13 +25,13 @@ public record FixedIntervalSchedule(long intervalMs) implements ScheduleSpec {
     }
 
     @Override
-    public Instant nextAfter(Instant reference) {
+    public Instant nextAfter(Instant reference, CronTrigger cron) {
         return reference.plusMillis(intervalMs);
     }
 
     /** 百分比短窗口，不做指数退避：每次重试都是同一个窗口。 */
     @Override
-    public long retryDelayMs(int retryIntervalPercent, Instant reference) {
+    public long retryDelayMs(int retryIntervalPercent, Instant reference, CronTrigger cron) {
         double scaled = intervalMs * (Math.clamp(retryIntervalPercent, 1, 100) / 100.0);
         return Math.max(MIN_RETRY_DELAY_MS, Math.round(scaled));
     }

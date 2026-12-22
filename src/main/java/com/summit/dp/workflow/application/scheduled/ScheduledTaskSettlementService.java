@@ -1,6 +1,7 @@
 package com.summit.dp.workflow.application.scheduled;
 
 import com.summit.dp.shared.event.ScheduledTaskNotificationEvent;
+import com.summit.dp.workflow.domain.scheduled.model.CronTrigger;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTask;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskSettlementPhase;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskStatus;
@@ -29,6 +30,8 @@ public class ScheduledTaskSettlementService {
     private final ScheduledTaskRepository repository;
     private final ScheduledTaskExecutionTracker tracker;
     private final ApplicationEventPublisher events;
+    /** cron 格点计算：结算推进下一周期时由域服务接口取得实现。 */
+    private final CronTrigger cronTrigger;
 
     /** 发布任务开始通知（在抢占成功且事务提交后调用）。 */
     public void notifyStarted(ScheduledTask task, long executionId, long sessionId, Instant startedAt) {
@@ -49,7 +52,8 @@ public class ScheduledTaskSettlementService {
     /** 正常完成结算：条件写回，窗口内被并发修改（用户暂停等）则重读重算。 */
     @Transactional(rollbackFor = Exception.class)
     public void settleSuccess(long taskId, long executionId, Instant finishedAt) {
-        SettleOutcome outcome = settle(taskId, executionId, finishedAt, ScheduledTask::settleSuccess);
+        SettleOutcome outcome = settle(taskId, executionId, finishedAt,
+                (task, finished) -> task.settleSuccess(finished, cronTrigger));
         if (outcome == null) {
             return;
         }
@@ -65,7 +69,7 @@ public class ScheduledTaskSettlementService {
     @Transactional(rollbackFor = Exception.class)
     public void settleFailure(long taskId, long executionId, String error, Instant finishedAt) {
         SettleOutcome outcome = settle(taskId, executionId, finishedAt,
-                (task, finished) -> task.settleFailure(error, finished));
+                (task, finished) -> task.settleFailure(error, finished, cronTrigger));
         if (outcome == null) {
             return;
         }
@@ -106,7 +110,8 @@ public class ScheduledTaskSettlementService {
     /** 取消结算：用户手动停止时不触发重试，重置连续重试计数并按完成时间顺延下周期。 */
     @Transactional(rollbackFor = Exception.class)
     public void settleCancelled(long taskId, long executionId, Instant finishedAt) {
-        SettleOutcome outcome = settle(taskId, executionId, finishedAt, ScheduledTask::settleCancelled);
+        SettleOutcome outcome = settle(taskId, executionId, finishedAt,
+                (task, finished) -> task.settleCancelled(finished, cronTrigger));
         if (outcome == null) {
             return;
         }
@@ -127,7 +132,7 @@ public class ScheduledTaskSettlementService {
         Long expectedExecutionId = task.getCurrentExecutionId();
         ScheduledTaskStatus expectedStatus = task.getStatus();
         tracker.unregister(Long.toString(expectedExecutionId));
-        task.settleFailure("应用异常重启，本次执行已中断", now);
+        task.settleFailure("应用异常重启，本次执行已中断", now, cronTrigger);
         if (!repository.applySettlement(taskId, expectedExecutionId, expectedStatus, task)) {
             log.warn("定时任务崩溃收口期间被并发修改，跳过本条: taskId={}", taskId);
             return;

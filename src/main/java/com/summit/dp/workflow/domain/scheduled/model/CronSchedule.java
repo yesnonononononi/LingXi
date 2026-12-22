@@ -1,18 +1,15 @@
 package com.summit.dp.workflow.domain.scheduled.model;
 
-import org.springframework.scheduling.support.CronExpression;
-
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 
 /**
  * cron 日历调度：到点触发，与前一次跑多久无关。
  *
  * <p><b>只接受 5 段表达式</b>（分 时 日 月 周）。理由不是口味问题：调度器是 5 秒一轮扫表，
- * 若允许含秒的 6 段表达式，触发会稳定漂移甚至跳点。解析由 Spring 自带
- * {@link CronExpression} 完成（补上秒位 {@code 0 } 后交给它），不引第三方库。</p>
+ * 若允许含秒的 6 段表达式，触发会稳定漂移甚至跳点。日历格点的解析交给 {@link CronTrigger}
+ * 的实现在基础设施层完成（Spring CronExpression），领域模型本身不引 Spring。</p>
  *
  * <p><b>时区必须显式绑定</b>：DDL 的时间列统一按 UTC 存，而「每天 9 点」是业务时区的 9 点。
  * 创建时固化 {@code ZoneId}，用户之后改系统时区也不会让既有任务漂到别的时刻。</p>
@@ -31,10 +28,9 @@ public record CronSchedule(String expression, ZoneId zone) implements ScheduleSp
         if (zone == null) {
             throw new IllegalArgumentException("cron 表达式必须绑定业务时区");
         }
-        String normalized = normalize(expression);
-        // 构造期就把非法表达式挡在门外：入聚合之后再炸，错误会跑到结算线程里没人看见。
-        parse(normalized);
-        expression = normalized;
+        // 只在这里做段数与空白归一；字段级合法性由 CronTrigger 实现校验，
+        // 创建任务时先算一次下一个格点，把非法表达式挡在落库之前。
+        expression = normalize(expression);
     }
 
     @Override
@@ -43,15 +39,14 @@ public record CronSchedule(String expression, ZoneId zone) implements ScheduleSp
     }
 
     @Override
-    public Instant nextAfter(Instant reference) {
-        ZonedDateTime next = parse(expression).next(reference.atZone(zone));
-        return next == null ? null : next.toInstant();
+    public Instant nextAfter(Instant reference, CronTrigger cron) {
+        return cron.nextAfter(expression, zone, reference);
     }
 
     /** 短窗口重试，但绝不越过下一个触发点：否则重试会与正常触发撞在同一次运行上。 */
     @Override
-    public long retryDelayMs(int retryIntervalPercent, Instant reference) {
-        Instant next = nextAfter(reference);
+    public long retryDelayMs(int retryIntervalPercent, Instant reference, CronTrigger cron) {
+        Instant next = nextAfter(reference, cron);
         if (next == null) {
             return RETRY_DELAY_MS;
         }
@@ -72,14 +67,5 @@ public record CronSchedule(String expression, ZoneId zone) implements ScheduleSp
                     "cron 表达式必须为 5 段（分 时 日 月 周），当前 " + fields.length + " 段");
         }
         return String.join(" ", fields);
-    }
-
-    /** 秒位固定补 0：5 段表达式在 Spring 侧等价于「每分 0 秒」，与 5 秒扫描粒度相容。 */
-    private static CronExpression parse(String normalized) {
-        try {
-            return CronExpression.parse("0 " + normalized);
-        } catch (IllegalArgumentException invalid) {
-            throw new IllegalArgumentException("cron 表达式非法: " + invalid.getMessage());
-        }
     }
 }

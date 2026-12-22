@@ -37,7 +37,8 @@ class ScheduledTaskDeletionCascadeTest {
             mock(ModelService.class),
             mock(AgentService.class),
             new ChatInputRules(4000),
-            mock(ApplicationEventPublisher.class));
+            mock(ApplicationEventPublisher.class),
+            com.summit.dp.workflow.domain.scheduled.CronTriggerTestSupport.SPRING);
 
     @Test
     @DisplayName("删除任务：先删它派生的审计会话，再删任务行与磁盘附件")

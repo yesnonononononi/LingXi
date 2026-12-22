@@ -32,7 +32,8 @@ class ScheduledTaskChangeEventTest {
             mock(com.summit.dp.session.application.service.SessionService.class),
             mock(com.summit.dp.model.application.service.ModelService.class),
             mock(com.summit.dp.agent.application.service.AgentService.class),
-            new ChatInputRules(4000), events);
+            new ChatInputRules(4000), events,
+            com.summit.dp.workflow.domain.scheduled.CronTriggerTestSupport.SPRING);
 
     @Test
     @DisplayName("创建任务：推 CREATED，带任务 ID 与名称")

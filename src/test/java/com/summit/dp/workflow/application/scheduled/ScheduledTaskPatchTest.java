@@ -37,7 +37,8 @@ class ScheduledTaskPatchTest {
             mock(ModelService.class),
             mock(AgentService.class),
             new ChatInputRules(4000),
-            mock(ApplicationEventPublisher.class));
+            mock(ApplicationEventPublisher.class),
+            com.summit.dp.workflow.domain.scheduled.CronTriggerTestSupport.SPRING);
 
     @Test
     @DisplayName("只改标题：指令、调度、权限档位、重试口径全部沿用现值")

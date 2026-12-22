@@ -16,6 +16,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  */
 class ScheduledTaskSettlementTest {
 
+    /** 固定间隔调度不使用 cron 格点计算：被调用说明调度实现串了。 */
+    private static final CronTrigger CRON = (expression, zone, reference) -> {
+        throw new AssertionError("固定间隔调度不应调用 cron 触发器");
+    };
+
     private static ScheduledTask newTask(long intervalMs, int retryPercent, int maxRetries, Integer targetSuccess) {
         Instant t0 = Instant.parse("2026-11-27T10:00:00Z");
         return ScheduledTask.builder()
@@ -45,7 +50,7 @@ class ScheduledTaskSettlementTest {
         ScheduledTask task = newTask(600_000L, 10, 2, 2);
         Instant firstDone = Instant.parse("2026-11-27T10:02:30Z");
 
-        ScheduledTaskSettlementPhase phase1 = task.settleSuccess(firstDone);
+        ScheduledTaskSettlementPhase phase1 = task.settleSuccess(firstDone, CRON);
 
         assertEquals(ScheduledTaskSettlementPhase.SUCCEEDED, phase1);
         assertEquals(ScheduledTaskStatus.ACTIVE, task.getStatus());
@@ -64,7 +69,7 @@ class ScheduledTaskSettlementTest {
                 .build();
         Instant secondDone = Instant.parse("2026-11-27T10:15:00Z");
 
-        ScheduledTaskSettlementPhase phase2 = task.settleSuccess(secondDone);
+        ScheduledTaskSettlementPhase phase2 = task.settleSuccess(secondDone, CRON);
 
         assertEquals(ScheduledTaskSettlementPhase.SUCCEEDED, phase2);
         assertEquals(ScheduledTaskStatus.COMPLETED, task.getStatus());
@@ -78,21 +83,21 @@ class ScheduledTaskSettlementTest {
         ScheduledTask task = newTask(600_000L, 10, 2, null);
         Instant fail1 = Instant.parse("2026-11-27T10:01:00Z");
 
-        assertEquals(ScheduledTaskSettlementPhase.RETRY_SCHEDULED, task.settleFailure("timeout 1", fail1));
+        assertEquals(ScheduledTaskSettlementPhase.RETRY_SCHEDULED, task.settleFailure("timeout 1", fail1, CRON));
         assertEquals(ScheduledTaskStatus.ACTIVE, task.getStatus());
         assertEquals(1, task.getConsecutiveRetryCount());
         assertEquals(fail1.plusMillis(60_000L), task.getNextRunAt());
 
         task = task.toBuilder().status(ScheduledTaskStatus.ACTIVE).currentExecutionId(9002L).build();
         Instant fail2 = Instant.parse("2026-11-27T10:02:30Z");
-        assertEquals(ScheduledTaskSettlementPhase.RETRY_SCHEDULED, task.settleFailure("timeout 2", fail2));
+        assertEquals(ScheduledTaskSettlementPhase.RETRY_SCHEDULED, task.settleFailure("timeout 2", fail2, CRON));
         assertEquals(2, task.getConsecutiveRetryCount());
         // 不做指数退避：仍然是 +60_000ms
         assertEquals(fail2.plusMillis(60_000L), task.getNextRunAt());
 
         task = task.toBuilder().status(ScheduledTaskStatus.ACTIVE).currentExecutionId(9003L).build();
         Instant fail3 = Instant.parse("2026-11-27T10:04:00Z");
-        assertEquals(ScheduledTaskSettlementPhase.FAILED, task.settleFailure("timeout 3", fail3));
+        assertEquals(ScheduledTaskSettlementPhase.FAILED, task.settleFailure("timeout 3", fail3, CRON));
         // 连续重试次数耗尽：归零，保持 ACTIVE 等下一正常周期（+600_000ms）
         assertEquals(0, task.getConsecutiveRetryCount());
         assertEquals(ScheduledTaskStatus.ACTIVE, task.getStatus());
@@ -102,7 +107,7 @@ class ScheduledTaskSettlementTest {
     @Test
     void retryDelayRespectsLowerBoundOfFiveSeconds() {
         ScheduledTask task = newTask(10_000L, 1, 1, null);
-        assertEquals(ScheduledTask.MIN_RETRY_DELAY_MS, task.computeRetryDelayMs(Instant.parse("2026-11-27T10:00:00Z")));
+        assertEquals(ScheduledTask.MIN_RETRY_DELAY_MS, task.computeRetryDelayMs(Instant.parse("2026-11-27T10:00:00Z"), CRON));
     }
 
     @Test
@@ -112,7 +117,7 @@ class ScheduledTaskSettlementTest {
         task.pause(now);
         assertEquals(ScheduledTaskStatus.PAUSED, task.getStatus());
 
-        task.settleSuccess(now.plusSeconds(10));
+        task.settleSuccess(now.plusSeconds(10), CRON);
         assertEquals(ScheduledTaskStatus.PAUSED, task.getStatus());
         assertNull(task.getNextRunAt());
         assertEquals(1, task.getSuccessCount());
@@ -123,7 +128,7 @@ class ScheduledTaskSettlementTest {
         ScheduledTask task = newTask(300_000L, 20, 0, null);
         Instant bootTime = Instant.parse("2026-11-27T10:10:00Z");
 
-        ScheduledTaskSettlementPhase phase = task.settleFailure("应用异常重启，本次执行已中断", bootTime);
+        ScheduledTaskSettlementPhase phase = task.settleFailure("应用异常重启，本次执行已中断", bootTime, CRON);
 
         assertEquals(ScheduledTaskSettlementPhase.FAILED, phase);
         assertEquals(ScheduledTaskStatus.ACTIVE, task.getStatus());

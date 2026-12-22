@@ -51,6 +51,8 @@ public class ScheduledTaskService {
     private final AgentService agentService;
     private final ChatInputRules chatInputRules;
     private final ApplicationEventPublisher events;
+    /** cron 格点计算：领域模型不引 Spring，解析能力由本字段（基础设施实现）提供。 */
+    private final CronTrigger cronTrigger;
 
     public List<ScheduledTaskVO> list() {
         return repository.findAll().stream().map(ScheduledTaskVO::from).toList();
@@ -65,7 +67,7 @@ public class ScheduledTaskService {
         ValidatedInput input = validate(command);
         Instant now = Instant.now();
         boolean runImmediately = Boolean.TRUE.equals(command.runImmediately());
-        Instant nextRunAt = runImmediately ? now : input.schedule().nextAfter(now);
+        Instant nextRunAt = runImmediately ? now : input.schedule().nextAfter(now, cronTrigger);
         ScheduledTask task = ScheduledTask.builder()
                 .id(IdUtil.getSnowflakeNextId())
                 .title(input.title())
@@ -118,10 +120,10 @@ public class ScheduledTaskService {
         if (updated.getTargetSuccessCount() != null && updated.getSuccessCount() >= updated.getTargetSuccessCount()) {
             updated = updated.toBuilder().status(ScheduledTaskStatus.COMPLETED).nextRunAt(null).build();
         } else if (updated.getStatus() == ScheduledTaskStatus.COMPLETED) {
-            updated.resume(now, runImmediately);
+            updated.resume(now, runImmediately, cronTrigger);
         } else if (updated.getStatus() == ScheduledTaskStatus.ACTIVE && (scheduleChanged || runImmediately)) {
             Instant base = updated.getLastFinishedAt() != null ? updated.getLastFinishedAt() : now;
-            updated = reschedule(updated, base, runImmediately);
+            updated = reschedule(updated, base, runImmediately, cronTrigger);
         }
         repository.update(updated);
         publishChanged(ScheduledTaskChangedEvent.UPDATED, updated);
@@ -217,11 +219,11 @@ public class ScheduledTaskService {
      * <p>cron 表达式可能已无后续格点：此时直接收为 COMPLETED，与聚合根结算时的口径保持一致，
      * 不让「等待中但永不触发」的状态从更新入口溜进库。</p>
      */
-    private static ScheduledTask reschedule(ScheduledTask task, Instant base, boolean runImmediately) {
+    private static ScheduledTask reschedule(ScheduledTask task, Instant base, boolean runImmediately, CronTrigger cronTrigger) {
         if (runImmediately) {
             return task.toBuilder().nextRunAt(base).build();
         }
-        Instant next = task.getSchedule().nextAfter(base);
+        Instant next = task.getSchedule().nextAfter(base, cronTrigger);
         return next == null
                 ? task.toBuilder().status(ScheduledTaskStatus.COMPLETED).nextRunAt(null).build()
                 : task.toBuilder().nextRunAt(next).build();
@@ -242,7 +244,7 @@ public class ScheduledTaskService {
         if (task.isRunning()) {
             return ScheduledTaskVO.from(task);
         }
-        task.resume(Instant.now(), runImmediately);
+        task.resume(Instant.now(), runImmediately, cronTrigger);
         repository.update(task);
         publishChanged(ScheduledTaskChangedEvent.RESUMED, task);
         return ScheduledTaskVO.from(task);
@@ -390,7 +392,11 @@ public class ScheduledTaskService {
     private ScheduleSpec resolveSchedule(ScheduledTaskCommand command) {
         try {
             if (resolveScheduleType(command) == ScheduledTaskScheduleType.CRON) {
-                return new CronSchedule(command.cronExpression(), resolveZone(command.timezone()));
+                CronSchedule cron = new CronSchedule(command.cronExpression(), resolveZone(command.timezone()));
+                // 表达式字段级合法性由触发器实现校验：先算一次下一个格点，把非法表达式挡在落库之前。
+                // “无后续格点”是合法结果（直接收为 COMPLETED），不在这里报错。
+                cronTrigger.nextAfter(cron.expression(), cron.zone(), Instant.now());
+                return cron;
             }
             long intervalMs = command.intervalMs() == null ? DEFAULT_INTERVAL_MS : command.intervalMs();
             return new FixedIntervalSchedule(intervalMs);

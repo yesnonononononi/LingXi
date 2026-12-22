@@ -39,7 +39,8 @@ class ScheduledTaskSettlementConcurrencyTest {
     private final ScheduledTaskSettlementService service = new ScheduledTaskSettlementService(
             repository,
             new ScheduledTaskExecutionTracker(),
-            new CapturingEventPublisher(events));
+            new CapturingEventPublisher(events),
+            com.summit.dp.workflow.domain.scheduled.CronTriggerTestSupport.SPRING);
 
     @Test
     void pauseCommittedDuringSettlementWindowIsNotOverwritten() {

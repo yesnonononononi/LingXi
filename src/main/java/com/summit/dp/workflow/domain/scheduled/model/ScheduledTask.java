@@ -12,9 +12,9 @@ import java.util.List;
  *
  * <p>核心口径：</p>
  * <ul>
- *   <li>下一次正常触发时间一律由 {@link ScheduleSpec#nextAfter(Instant)} 给出：固定间隔是
+ *   <li>下一次正常触发时间一律由 {@link ScheduleSpec#nextAfter(Instant, CronTrigger)} 给出：固定间隔是
  *       {@code lastFinishedAt + intervalMs}，cron 是「参考时刻之后的第一个日历格点」；</li>
- *   <li>单轮失败后若连续重试次数未达上限，则在 {@link ScheduleSpec#retryDelayMs(int, Instant)}
+ *   <li>单轮失败后若连续重试次数未达上限，则在 {@link ScheduleSpec#retryDelayMs(int, Instant, CronTrigger)}
  *       给出的短窗口后重试（不做退避，受 {@value ScheduleSpec#MIN_RETRY_DELAY_MS} ms 下限约束）；</li>
  *   <li>连续重试耗尽仍失败时：<b>归零 {@code consecutiveRetryCount}</b>，任务保持 {@code ACTIVE}
  *       等待下一正常周期，不因单次或局部失败永久停摆；</li>
@@ -71,12 +71,12 @@ public class ScheduledTask {
     }
 
     /** 计算单次失败后的重试延迟（不做指数退避）；口径由调度规范决定。 */
-    public long computeRetryDelayMs(Instant reference) {
-        return schedule.retryDelayMs(retryIntervalPercent, reference);
+    public long computeRetryDelayMs(Instant reference, CronTrigger cron) {
+        return schedule.retryDelayMs(retryIntervalPercent, reference, cron);
     }
 
     /** 成功结算：成功计数 +1、重试计数归零，达标则 COMPLETED，否则按调度规范推进。 */
-    public ScheduledTaskSettlementPhase settleSuccess(Instant finishedAt) {
+    public ScheduledTaskSettlementPhase settleSuccess(Instant finishedAt, CronTrigger cron) {
         Instant end = finishedAt == null ? Instant.now() : finishedAt;
         this.successCount++;
         this.consecutiveRetryCount = 0;
@@ -95,7 +95,7 @@ public class ScheduledTask {
             this.nextRunAt = null;
         } else if (this.status != ScheduledTaskStatus.PAUSED) {
             this.status = ScheduledTaskStatus.ACTIVE;
-            advanceOrComplete(end);
+            advanceOrComplete(end, cron);
         } else {
             this.nextRunAt = null;
         }
@@ -107,7 +107,7 @@ public class ScheduledTask {
      * 若未超连续重试上限则进入短窗口重试（返回 {@code RETRY_SCHEDULED}）；
      * 若已耗尽则归零连续重试计数并等待下一正常周期（返回 {@code FAILED}）。
      */
-    public ScheduledTaskSettlementPhase settleFailure(String error, Instant finishedAt) {
+    public ScheduledTaskSettlementPhase settleFailure(String error, Instant finishedAt, CronTrigger cron) {
         Instant end = finishedAt == null ? Instant.now() : finishedAt;
         this.lastRunStatus = ScheduledTaskRunStatus.FAILED;
         this.lastError = truncateError(error);
@@ -127,18 +127,18 @@ public class ScheduledTask {
         if (this.consecutiveRetryCount < this.maxConsecutiveRetries) {
             this.consecutiveRetryCount++;
             this.status = ScheduledTaskStatus.ACTIVE;
-            this.nextRunAt = end.plusMillis(computeRetryDelayMs(end));
+            this.nextRunAt = end.plusMillis(computeRetryDelayMs(end, cron));
             return ScheduledTaskSettlementPhase.RETRY_SCHEDULED;
         }
         // 连续重试次数已达上限：归零后保持 ACTIVE 等下一正常周期继续工作。
         this.consecutiveRetryCount = 0;
         this.status = ScheduledTaskStatus.ACTIVE;
-        advanceOrComplete(end);
+        advanceOrComplete(end, cron);
         return ScheduledTaskSettlementPhase.FAILED;
     }
 
     /** 用户主动取消本次运行：归零连续重试计数并按调度规范等下一周期，不触发失败重试。 */
-    public ScheduledTaskSettlementPhase settleCancelled(Instant finishedAt) {
+    public ScheduledTaskSettlementPhase settleCancelled(Instant finishedAt, CronTrigger cron) {
         Instant end = finishedAt == null ? Instant.now() : finishedAt;
         this.consecutiveRetryCount = 0;
         this.lastRunStatus = ScheduledTaskRunStatus.CANCELLED;
@@ -153,7 +153,7 @@ public class ScheduledTask {
 
         if (this.status != ScheduledTaskStatus.PAUSED) {
             this.status = ScheduledTaskStatus.ACTIVE;
-            advanceOrComplete(end);
+            advanceOrComplete(end, cron);
         } else {
             this.nextRunAt = null;
         }
@@ -171,7 +171,7 @@ public class ScheduledTask {
     }
 
     /** 恢复调度：若已达目标成功次数仍回到 COMPLETED，否则激活并设置下次运行时间。 */
-    public void resume(Instant now, boolean runImmediately) {
+    public void resume(Instant now, boolean runImmediately, CronTrigger cron) {
         Instant ts = now == null ? Instant.now() : now;
         this.updatedAt = ts;
         if (targetSuccessCount != null && this.successCount >= targetSuccessCount) {
@@ -184,7 +184,7 @@ public class ScheduledTask {
         if (runImmediately) {
             this.nextRunAt = ts;
         } else {
-            advanceOrComplete(ts);
+            advanceOrComplete(ts, cron);
         }
     }
 
@@ -195,8 +195,8 @@ public class ScheduledTask {
      * {@code COMPLETED}：留着 {@code ACTIVE} + {@code nextRunAt=null} 会让任务永远不被扫到，
      * 用户面对一个「等待中但永不运行」的任务无从判断。
      */
-    private void advanceOrComplete(Instant reference) {
-        Instant next = schedule.nextAfter(reference);
+    private void advanceOrComplete(Instant reference, CronTrigger cron) {
+        Instant next = schedule.nextAfter(reference, cron);
         this.nextRunAt = next;
         if (next == null) {
             this.status = ScheduledTaskStatus.COMPLETED;
