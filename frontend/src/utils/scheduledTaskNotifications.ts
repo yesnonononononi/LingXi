@@ -16,7 +16,6 @@ export interface ScheduledTaskNoticeCard {
   createdAt: number;
 }
 
-export const DEFAULT_SCHEDULED_NOTICE_TTL_MS = 20_000;
 export const DEFAULT_SCHEDULED_NOTICE_LIMIT = 3;
 
 const VALID_PHASES: ReadonlySet<string> = new Set([
@@ -52,7 +51,7 @@ export function toScheduledTaskNoticeCard(
   };
 }
 
-/** 定时任务通知队列：按 eventId 去重、限长淘汰、按寿命过期。 */
+/** 定时任务通知队列：按 eventId 去重、限长淘汰、手动关闭（不加计时自动关闭）。 */
 export class ScheduledTaskNoticeFeed {
   private items: ScheduledTaskNoticeCard[] = [];
   private readonly limit: number;
@@ -70,10 +69,6 @@ export class ScheduledTaskNoticeFeed {
 
   dismiss(id: string): void {
     this.items = this.items.filter(item => item.id !== id);
-  }
-
-  expire(now: number, ttlMs: number = DEFAULT_SCHEDULED_NOTICE_TTL_MS): void {
-    this.items = this.items.filter(item => now - item.createdAt < ttlMs);
   }
 
   clear(): void {

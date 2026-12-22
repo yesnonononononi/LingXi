@@ -464,10 +464,10 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   /**
    * 上下文事实卡片（左上角实时提示）。
    *
-   * <p>框架把「上下文被改了什么 / 被重建」当事实发布，业务侧只做呈现：判定全在
-   * {@code ContextFactFeed} 里，这里只把宿主的定时器登记交给它，保证卸载后不再回调。</p>
+   * <p>框架把「上下文被改了什么 / 被重建」当事实发布，业务侧只做呈现：去重与上限淘汰全在
+   * {@code ContextFactFeed} 里，卡片仅支持用户手动关闭，不自动计时消失。</p>
    */
-  const contextFacts = useContextFacts({scheduleTimeout});
+  const contextFacts = useContextFacts();
   const hudTargetPreview = templateRefs?.pagePreview;
   const browserAgentHud = createBrowserAgentHudBridge({
     onFirstBrowserTool: () => {

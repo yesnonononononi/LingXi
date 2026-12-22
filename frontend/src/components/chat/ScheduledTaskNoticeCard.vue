@@ -95,5 +95,7 @@ const badgeToneClass = computed(() => {
   line-height: 1.45;
   color: var(--lx-text-secondary);
   overflow-wrap: anywhere;
+  max-height: 120px;
+  overflow-y: auto;
 }
 </style>

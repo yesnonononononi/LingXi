@@ -88,12 +88,12 @@
         :class="lockedChatWidth > 0 ? 'shrink-0' : 'w-full'"
         :style="lockedChatWidth > 0 ? { width: `${lockedChatWidth}px` } : undefined"
       >
-        <!-- 上下文事实提示：贴本列左上角浮起（绝对定位，不占流内高度，横条与消息区不会因它跳动）。
-             容器自身不吃点击（pointer-events-none），只有卡片吃，避免挡住底下的标题与入口。
-             绝对定位锚在本列的 padding 盒上（不受 padding-top 影响），所以顶部偏移要自己加上条带高度。 -->
+        <!-- 左上角系统通知卡片栈（绝对定位，不占流内高度，横条与消息区不会因它跳动）。
+             卡片仅支持手动关闭，并按队列上限淘汰旧卡；容器限高限宽并支持内部滚动，防止多卡叠加撑爆页面 DOM。
+             容器自身不吃点击（pointer-events-none），只有卡片吃，避免挡住底下的标题与入口。 -->
         <div
           v-if="contextFacts.cards.value.length || scheduledNotifications.cards.value.length"
-          class="pointer-events-none absolute left-3 top-[calc(var(--lx-titlebar-height,0px)+0.5rem)] z-30 flex flex-col gap-2"
+          class="pointer-events-none absolute left-3 top-[calc(var(--lx-titlebar-height,0px)+0.5rem)] z-30 flex max-h-[calc(100%-var(--lx-titlebar-height,0px)-1rem)] max-w-[calc(100%-1.5rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden overscroll-contain"
           data-testid="context-fact-stack"
         >
           <ContextEventCard

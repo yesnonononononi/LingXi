@@ -51,8 +51,10 @@ const emit = defineEmits<{
   position: relative;
   display: flex;
   align-items: flex-start;
+  flex-shrink: 0;
   gap: 10px;
   width: 286px;
+  max-width: 100%;
   box-sizing: border-box;
   padding: 12px 12px 12px 13px;
   border-radius: var(--lx-radius-lg);

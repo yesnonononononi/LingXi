@@ -4,8 +4,8 @@ import type {ContextChangedEvent, ContextRebuiltEvent, ContextSectionKind,} from
  * 上下文事实卡片的纯逻辑层（无 Vue、无 DOM）。
  *
  * <p>框架把「上下文变了什么」当成**事实**发布（{@code CONTEXT_CHANGED} / {@code CONTEXT_REBUILT}），
- * 这里只做三件事：把事件翻译成卡片数据、按事实去重、按寿命淘汰。渲染与 i18n 完全在外层，
- * 于是这套判定可以脱离浏览器做靶向测试。</p>
+ * 这里只做三件事：把事件翻译成卡片数据、按事实去重、按上限淘汰（卡片仅支持手动关闭，不自动计时过期）。
+ * 渲染与 i18n 完全在外层，于是这套判定可以脱离浏览器做靶向测试。</p>
  *
  * <p><b>变更卡只留类别，不留两侧全文</b>：卡片要回答的是「哪几类动态段被改写了」。把新旧两段全文
  * 搬进前端，除了能渲染一次没人盯着的红绿行，只会让内存和去重签名都跟着膨胀 —— 事实本身
@@ -40,10 +40,7 @@ export interface ContextFactCard {
   createdAt: number;
 }
 
-/** 卡片默认存活时间：够读完，也不至于挡住对话区。 */
-export const DEFAULT_CONTEXT_FACT_TTL_MS = 20_000;
-
-/** 同时最多保留几张卡：上下文事实通常成对出现，堆成瀑布只会遮挡内容。 */
+/** 同时最多保留几张卡：防止多条事实持续叠加撑爆 DOM 或遮挡内容。 */
 export const DEFAULT_CONTEXT_FACT_LIMIT = 3;
 
 /** 动态段种类的稳定顺序，保证同一份事实渲染出的类别顺序恒定。 */
@@ -146,7 +143,7 @@ export function toContextFactCard(
 }
 
 /**
- * 卡片队列：去重、限长、按寿命淘汰。
+ * 卡片队列：去重、限长淘汰、手动关闭（不加计时自动关闭）。
  *
  * <p>不用「按 id 覆盖」：同一份事实重复投递连卡片都不该重建（否则动画会重播）。</p>
  */
@@ -171,16 +168,11 @@ export class ContextFactFeed {
     this.items = this.items.filter(item => item.id !== id);
   }
 
-  /** 惰性过期：宿主按时钟调用，过期即移除。 */
-  expire(now: number, ttlMs: number = DEFAULT_CONTEXT_FACT_TTL_MS): void {
-    this.items = this.items.filter(item => now - item.createdAt < ttlMs);
-  }
-
   clear(): void {
     this.items = [];
   }
 
   list(): ContextFactCard[] {
-    return this.items;
+    return [...this.items];
   }
 }

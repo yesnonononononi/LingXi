@@ -4,7 +4,6 @@ import {
     type ContextFactCard,
     ContextFactFeed,
     DEFAULT_CONTEXT_FACT_LIMIT,
-    DEFAULT_CONTEXT_FACT_TTL_MS,
     toContextFactCard,
 } from '../src/utils/contextFacts';
 import {useContextFacts} from '../src/composables/useContextFacts';
@@ -151,14 +150,21 @@ test('超出上限时淘汰最旧的那张：新事实永远比旧事实更值�
   assert.equal(DEFAULT_CONTEXT_FACT_LIMIT, 3);
 });
 
-test('过期只按创建时刻算：到点即移除，未到点一律保留', () => {
-  const feed = new ContextFactFeed(3);
-  const card = toContextFactCard(changedEvent(), 0) as ContextFactCard;
-  feed.push(card);
-  feed.expire(DEFAULT_CONTEXT_FACT_TTL_MS - 1);
-  assert.equal(feed.list().length, 1, '还没到寿命不能提前消失');
-  feed.expire(DEFAULT_CONTEXT_FACT_TTL_MS);
-  assert.equal(feed.list().length, 0);
+test('连续涌入大量事实时队列严格封顶，不撑爆 DOM', () => {
+  const feed = new ContextFactFeed();
+  for (let i = 1; i <= 20; i++) {
+    const card = toContextFactCard(changedEvent({contextRevision: i}), i) as ContextFactCard;
+    feed.push(card);
+  }
+  assert.equal(feed.list().length, DEFAULT_CONTEXT_FACT_LIMIT);
+  assert.deepEqual(
+    feed.list().map(card => card.id),
+    ['changed:exec-1:18', 'changed:exec-1:19', 'changed:exec-1:20'],
+  );
+
+  const snapshot = feed.list();
+  snapshot.length = 0;
+  assert.equal(feed.list().length, DEFAULT_CONTEXT_FACT_LIMIT, 'list 必须返回副本');
 });
 
 test('dismiss 只拿掉指定那张，别的提示不受牵连', () => {
@@ -173,21 +179,19 @@ test('dismiss 只拿掉指定那张，别的提示不受牵连', () => {
   assert.deepEqual(feed.list().map(card => card.id), [second.id]);
 });
 
-test('Vue 外壳只对上下文事实返回 true，重复事实也算已消费', () => {
-  const scheduled: number[] = [];
-  const facts = useContextFacts({scheduleTimeout: (_handler, delayMs) => {
-    scheduled.push(delayMs);
-    return scheduled.length;
-  }});
+test('Vue 外壳不加计时关闭逻辑，仅支持用户手动关闭', (t) => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date']});
+  const facts = useContextFacts();
 
   assert.equal(facts.accept({type: 'TEXT_DELTA'}), false, '无关事件必须放行给聊天状态机');
   assert.equal(facts.accept(changedEvent(), 10), true);
   assert.equal(facts.cards.value.length, 1);
-  assert.deepEqual(scheduled, [DEFAULT_CONTEXT_FACT_TTL_MS], '入队即登记一次过期回收');
 
   assert.equal(facts.accept(changedEvent(), 11), true, '重复事实不呈现，但它确实是上下文事实');
   assert.equal(facts.cards.value.length, 1);
-  assert.equal(scheduled.length, 1, '重复事实不该再登记一次回收');
+
+  t.mock.timers.tick(3_600_000);
+  assert.equal(facts.cards.value.length, 1, '经过任意长时间也不应自动关闭');
 
   facts.dismiss(facts.cards.value[0].id);
   assert.equal(facts.cards.value.length, 0);

@@ -3,34 +3,20 @@ import {
     type ContextFactCard,
     ContextFactFeed,
     DEFAULT_CONTEXT_FACT_LIMIT,
-    DEFAULT_CONTEXT_FACT_TTL_MS,
     toContextFactCard,
 } from '../utils/contextFacts';
 
 export interface UseContextFactsOptions {
-  /** 宿主注入的定时器登记（保证卸载后回调不再触发）；缺省用裸 setTimeout。 */
-  scheduleTimeout?: (handler: () => void, delayMs: number) => number;
-  ttlMs?: number;
   limit?: number;
 }
 
-/** 上下文事实卡片（实时渲染）的 Vue 外壳：判定全在 {@link ContextFactFeed}。 */
+/** 上下文事实卡片（实时渲染）的 Vue 外壳：仅支持手动关闭与上限淘汰，判定全在 {@link ContextFactFeed}。 */
 export function useContextFacts(options: UseContextFactsOptions = {}) {
-  const ttlMs = options.ttlMs ?? DEFAULT_CONTEXT_FACT_TTL_MS;
   const feed = new ContextFactFeed(options.limit ?? DEFAULT_CONTEXT_FACT_LIMIT);
   const cards: Ref<ContextFactCard[]> = ref([]);
-  const schedule = options.scheduleTimeout
-    ?? ((handler: () => void, delayMs: number) => setTimeout(handler, delayMs) as unknown as number);
 
   const sync = (): void => {
     cards.value = feed.list();
-  };
-
-  const scheduleExpiry = (): void => {
-    schedule(() => {
-      feed.expire(Date.now(), ttlMs);
-      sync();
-    }, ttlMs);
   };
 
   /**
@@ -44,7 +30,6 @@ export function useContextFacts(options: UseContextFactsOptions = {}) {
     // 重复事实也返回 true：它确实是上下文事实，只是不必重复呈现
     if (feed.push(card)) {
       sync();
-      scheduleExpiry();
     }
     return true;
   };
