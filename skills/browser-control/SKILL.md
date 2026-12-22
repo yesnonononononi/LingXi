@@ -17,11 +17,11 @@ description: 内置浏览器（lingxi-browser MCP）的操控规范：ref 语义
 
 - `mcp_lingxi-browser_browser_navigate`: `{ action?: "goto"|"back"|"forward"|"reload", url?, newTab?: false, waitUntilLoad?: true, returnSnapshot?: true, tabId? }`
 - `mcp_lingxi-browser_browser_query`: `{ selector?, limit?: 60, includeDetails?: false, tabId? }`（返回交互元素 `ref`、滚动位置与整页 `textExcerpt`）
-- `mcp_lingxi-browser_browser_fill`: `{ ref?, selector?, value, clear?: true, submit?: false, returnSnapshot?: true, tabId? }`
-- `mcp_lingxi-browser_browser_click`: `{ ref?, selector?, index?: 0, returnSnapshot?: true, tabId? }`
+- `mcp_lingxi-browser_browser_fill`: `{ ref?, selector?, value, clear?: true, submit?: false, returnSnapshot?: true, dialogAction?: "dismiss"|"accept", tabId? }`
+- `mcp_lingxi-browser_browser_click`: `{ ref?, selector?, index?: 0, returnSnapshot?: true, dialogAction?: "dismiss"|"accept", tabId? }`
 - `mcp_lingxi-browser_browser_wait`: `{ selector?, text?, stableMs?: 1200, returnText?: true, timeoutMs?: 20000, ms?, tabId? }`（流式/SPA 回答传 `stableMs` 等待文本停止变化并直接带回 `textExcerpt`，上限 `timeoutMs` 30000）
-- `mcp_lingxi-browser_browser_batch`: `{ actions: [{ tool: "browser_fill", args: {...} }, ...], defaultDelayMs?: 0, snapshotAtEnd?: true, stopOnError?: true, tabId? }`（内部 `tool` 填短名如 `browser_fill` / `browser_wait`，最多 30 步）
-- `mcp_lingxi-browser_browser_evaluate`: `{ expression, tabId? }`
+- `mcp_lingxi-browser_browser_batch`: `{ actions: [{ tool: "browser_fill", args: {...} }, ...], defaultDelayMs?: 0, snapshotAtEnd?: true, stopOnError?: true, dialogAction?: "dismiss"|"accept", tabId? }`（内部 `tool` 填短名如 `browser_fill` / `browser_wait`，最多 30 步）
+- `mcp_lingxi-browser_browser_evaluate`: `{ expression, world?: "isolated"|"main", dialogAction?: "dismiss"|"accept", tabId? }`
 
 ## 硬约束
 
@@ -36,6 +36,11 @@ description: 内置浏览器（lingxi-browser MCP）的操控规范：ref 语义
 9. **iframe / frameset 套壳页面用穿透定位，不用裸 DOM 查询。** 穿透只在 `browser_query`、快照以及 `lx.find` / `lx.findAll` 上生效；裸 `document.querySelectorAll` 只扫顶层文档，在框架页上一条都查不到 —— 找链接与表单元素用 `lx.findAll(selector)`。
 10. **一次 `browser_evaluate` 把同一页面的信息打包带回。** 要摸清一个静态表单，就在一次调用里一起取：radio / checkbox 组（取值与文本）、hidden 字段、提交函数名、是否弹 `confirm` / `alert`；禁止对同一个页面连发多轮单点探测。
 11. **同构重复任务合并成一条 `browser_batch`。** 30 步上限足够装下 N 条同构页面（每条 2~3 步）；把每条地址直接写进自己的步骤里，不要按条拆批、也不要先跑一批再回来取剩余地址。
+
+## 执行世界与页面弹窗
+
+- **执行世界（`browser_evaluate`）**：默认 `world: "isolated"`（隔离世界，内置 `lx.*` 与稳定 `ref`）；`world: "main"` 用于反射或调用页面主世界挂在 `window` 上的函数与全局变量，主世界不注入 `lx` SDK（无 `lx` 定位与 `ref`），返回体通过 `world` 与 `lxAvailable: false` 如实标明。非法 `world` 取值按 `INVALID_ARGUMENT` 报错。
+- **页面弹窗（`confirm` / `alert` / `prompt` / `beforeunload`）**：`browser_click`、`browser_fill`、`browser_evaluate`、`browser_batch` 支持 `dialogAction?: "dismiss" | "accept"`。`browser_batch` 顶层的 `dialogAction` 会补入未显式指定该字段的子步骤，子步骤显式指定的值优先。agent 控制期间未指定或 `"dismiss"` 时宿主自动取消弹窗而不阻塞超时，无需通过覆写 `window.confirm` 绕过；需要放行确认框时显式传 `dialogAction: "accept"`。非 agent 控制期间保留浏览器原生弹窗。调用期间触发的弹窗会随返回体的 `dialogs` 字段带回（每条含 `type` / `message` / `accepted`）。
 
 ## 标准流程
 
