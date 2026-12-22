@@ -20,9 +20,9 @@ import static org.mockito.Mockito.when;
 /**
  * {@link ToolCallRegistrarImpl} 幂等 UPSERT 单测（QA 补充覆盖）。
  *
- * <p>证明设计 §5.2 的「关键顺序不变式」：同一 {@code callId} 先
- * {@code markExecuteStarted}（EXECUTE/in_progress）再 {@code registerPromise}（PROMISE/pending）
- * 后**只保留一行**且终态为 PROMISE/pending；{@code completeExecute} 对 PROMISE 行是 no-op；
+ * <p>锁定形态一次定型的口径：同一 {@code callId} 先 {@code markExecuteStarted} 再 {@code registerPromise}
+ * 时，互动工具（{@code create_plan} / {@code require_choice}）的 START 不落 EXECUTE 占位，
+ * 由 {@code registerPromise} 直接建立 PROMISE 行；{@code completeExecute} 对 PROMISE 行是 no-op；
  * 已存在行不会被 {@code markExecuteStarted} 降级。</p>
  *
  * <p>用内存假仓储（而非 Mockito 桩）真实断言「行数」与「整行终态」，而非仅校验方法被调用。</p>
@@ -51,13 +51,12 @@ class ToolCallRegistrarImplTest {
     }
 
     @Test
-    void markThenPromiseUpsertsToExactlyOneRowInPendingPromise() {
+    void promiseToolSkipsExecutePlaceholderAndCreatesOnePromiseRow() {
         when(identity.sessionId("100")).thenReturn(5L);
 
+        // 互动工具在 START 时不落 EXECUTE 占位：形态一次定型，不存在「先占位再重分类」。
         registrar.markExecuteStarted("call-x", 100L, "create_plan", "{}");
-        assertEquals(1, repository.rowCount(), "EXECUTE 开始应先落一行占位");
-        assertEquals(ToolCallType.EXECUTE, repository.findById("call-x").orElseThrow().getType());
-        assertEquals(ToolCallStatus.IN_PROGRESS, repository.findById("call-x").orElseThrow().getStatus());
+        assertEquals(0, repository.rowCount(), "互动工具不得先落 EXECUTE 占位");
 
         registrar.registerPromise(ToolCallRegisterCommand.promise(
                 "call-x", 5L, 100L, "create_plan", ToolCallKind.PLAN, "重构计划", "{\"kind\":\"PLAN\"}", "{\"args\":{}}"));
@@ -134,7 +133,7 @@ class ToolCallRegistrarImplTest {
     void markExecuteStartedSkipsWhenConversationCannotBeResolved() {
         when(identity.sessionId("100")).thenThrow(new IllegalStateException("Unknown execution"));
 
-        registrar.markExecuteStarted("call-no-conv", 100L, "create_plan", "{}");
+        registrar.markExecuteStarted("call-no-conv", 100L, "read_file", "{}");
 
         assertEquals(0, repository.rowCount(), "无法定位会话时应降级跳过，不写脏行、不抛异常");
     }

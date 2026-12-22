@@ -10,6 +10,7 @@ import com.summit.dp.toolcall.domain.model.ToolCallOutcome;
 import com.summit.dp.toolcall.domain.model.ToolCallStatus;
 import com.summit.dp.toolcall.domain.model.ToolCallType;
 import com.summit.dp.toolcall.domain.repo.ToolCallRepository;
+import com.summit.dp.tools.application.port.ToolCatalog;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -18,12 +19,20 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /** 登记时只建立准备槽位；重复登记不得覆盖已开放或已处理的互动。 */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ToolCallRegistrarImpl implements ToolCallRegistrar {
+
+    /**
+     * 执行体内自行登记 PROMISE 的互动工具：它们在 START 时不得先落一行 EXECUTE 占位，
+     * 否则会在「已占位」与「待决卡片」之间出现形态切换。
+     */
+    private static final Set<String> PROMISE_TOOLS =
+            Set.of(ToolCatalog.CREATE_PLAN, ToolCatalog.REQUIRE_CHOICE);
 
     private final ToolCallRepository toolCallRepository;
     private final ToolCallConverter converter;
@@ -61,8 +70,10 @@ public class ToolCallRegistrarImpl implements ToolCallRegistrar {
                 return cmd.toolCallId();
             }
             if (existing.isCompleted()) return cmd.toolCallId();
-            existing.promoteToPromise(ToolCallType.PROMISE, cmd.toolName(), title, cmd.content(), cmd.rawInput());
-            toolCallRepository.updateById(existing);
+            // 到这里只可能是已有 PROMISE 行（上方分支已返回），或异常的同 id EXECUTE 行：
+            // 互动工具在 START 时不落占位、审批策略又在 START 之前就返回 promise，
+            // 因此普通执行行与互动登记不再共享同一 call id；真撞上就直接失败，不做隐式重分类。
+            throw new IllegalStateException("工具调用已登记为普通执行，不能登记为互动: " + cmd.toolCallId());
         }
         return cmd.toolCallId();
     }
@@ -72,6 +83,9 @@ public class ToolCallRegistrarImpl implements ToolCallRegistrar {
     public void markExecuteStarted(String toolCallId, long executionId, String toolName, String argsJson) {
         if (toolCallId == null || toolCallId.isBlank()) {
             return;
+        }
+        if (PROMISE_TOOLS.contains(toolName)) {
+            return;   // 互动工具自己登记 PROMISE 行，START 事件不先落 EXECUTE 占位
         }
         if (toolCallRepository.existsById(toolCallId)) {
             return;   // 已存在（含 PROMISE 升级行）→ no-op

@@ -71,32 +71,26 @@ class ToolCallStateMachineTest {
     }
 
     @Test
-    void promoteToPromiseUpgradesExecutePlaceholderAndIsNoOpOnceCompleted() {
-        ToolCall executing = ToolCall.builder()
-                .id("call-promote")
+    void promiseCardGoesReadyFromPreparingOnlyOnce() {
+        ToolCall promise = ToolCall.builder()
+                .id("call-promise")
                 .conversationId(1L)
                 .executionId(2L)
-                .toolName("read_file")
-                .type(ToolCallType.EXECUTE)
-                .status(ToolCallStatus.IN_PROGRESS)
+                .toolName("create_plan")
+                .type(ToolCallType.PROMISE)
+                .status(ToolCallStatus.PREPARING)
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
                 .build();
 
-        executing.promoteToPromise(ToolCallType.PROMISE, "create_plan", "计划", "{\"kind\":\"PLAN\"}", "{\"args\":{}}");
-        assertEquals(ToolCallType.PROMISE, executing.getType());
-        assertEquals(ToolCallStatus.PREPARING, executing.getStatus());
-        assertFalse(executing.isApprovalPending());
-        assertFalse(executing.markInProgress());
-        assertTrue(executing.markReady());
-        assertFalse(executing.markReady());
-        assertTrue(executing.isApprovalPending());
+        assertFalse(promise.markInProgress());
+        assertTrue(promise.markReady());
+        assertFalse(promise.markReady());
+        assertTrue(promise.isApprovalPending());
 
         // 已终态的行不因登记器 UPSERT 被降级。
-        executing.complete("{\"outcome\":\"APPROVED\"}");
-        executing.promoteToPromise(ToolCallType.PROMISE, "other", "t", "{}", "{}");
-        assertEquals(ToolCallStatus.COMPLETED, executing.getStatus());
-        assertEquals("create_plan", executing.getToolName());
+        promise.complete("{\"outcome\":\"APPROVED\"}");
+        assertEquals(ToolCallStatus.COMPLETED, promise.getStatus());
     }
 
     @Test

@@ -38,7 +38,7 @@ public class ToolCall {
     /** 原始工具名（仅展示，不作卡片判别依据）。 */
     private String toolName;
 
-    /** 执行占位可升级为互动，已登记的互动不能再次覆盖。 */
+    /** 工具调用形态：普通执行或待人工决断的互动卡片，登记时一次定型，之后不再改。 */
     private ToolCallType type;
 
     @Builder.Default
@@ -180,37 +180,6 @@ public class ToolCall {
     public void attachOutput(String rawOutputJson) {
         if (isCompleted()) return;
         this.rawOutput = rawOutputJson;
-        this.updatedAt = Instant.now();
-    }
-
-    /**
-     * 只升级未完成的执行占位，已有互动不能再次登记或降级。
-     *
-     * <p><b>为什么这里可以绕过 {@link #transferTo}</b>：本方法不是「推进生命周期」，
-     * 而是「重新分类」—— {@code ToolCallRegistrarImpl#markExecuteStarted} 先按普通工具
-     * 落一行 {@code EXECUTE + IN_PROGRESS} 占位，模型随后用同一个 call id 发起
-     * {@code create_plan} / {@code require_choice} 时，靠这次重分类把它转成待决卡片。
-     * {@code IN_PROGRESS} 在这里是「工具已被框架调度」的记录，不是「用户已批准，正在执行」，
-     * 因此打回 {@code PREPARING} 是正确的，且 {@code transferTo} 本就拒绝该迁移。</p>
-     */
-    public void promoteToPromise(ToolCallType type, String toolName, String title, String content, String rawInput) {
-        if (status == ToolCallStatus.COMPLETED || this.type == ToolCallType.PROMISE) {
-            return;
-        }
-        this.type = type;
-        this.status = ToolCallStatus.PREPARING;
-        if (toolName != null) {
-            this.toolName = toolName;
-        }
-        if (title != null) {
-            this.title = title;
-        }
-        if (content != null) {
-            this.content = content;
-        }
-        if (rawInput != null) {
-            this.rawInput = rawInput;
-        }
         this.updatedAt = Instant.now();
     }
 
