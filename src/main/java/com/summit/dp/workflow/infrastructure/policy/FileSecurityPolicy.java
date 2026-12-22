@@ -1,13 +1,11 @@
 package com.summit.dp.workflow.infrastructure.policy;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolExecutionPolicy;
 import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.sandbox_security.domain.model.SecurityDecision;
-import com.summit.dp.toolcall.domain.model.ToolCallKeys;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
 import lombok.RequiredArgsConstructor;
@@ -54,12 +52,12 @@ public class FileSecurityPolicy implements ToolExecutionPolicy {
         if (operation == null) {
             return null;
         }
-        String path = readPath(execution.getArgs());
+        String path = FilePathTargets.readPath(objectMapper, execution.getArgs());
         if (path == null || path.isBlank()) {
             // 参数缺失不属于规则范围：交给执行器按自己的参数校验报错。
             return null;
         }
-        Path target = resolveTarget(execution, path);
+        Path target = FilePathTargets.resolve(execution.getWorkspace(), path);
         if (target == null) {
             return null;
         }
@@ -68,34 +66,4 @@ public class FileSecurityPolicy implements ToolExecutionPolicy {
         return decision == null ? null : ToolExecuteResult.err(decision.describeFile(path));
     }
 
-    /**
-     * 按工作区解析目标路径。
-     *
-     * <p>用 {@code resolve} 而不是 {@code resolveInside}：被规则保护的多半是工作区外的隐私目录，
-     * 越界本身由越界审批管，这里只关心「落在哪条规则的范围里」。</p>
-     */
-    private Path resolveTarget(ToolExecution execution, String path) {
-        if (execution.getWorkspace() == null) {
-            return null;
-        }
-        try {
-            return execution.getWorkspace().resolve(path).toAbsolutePath().normalize();
-        } catch (RuntimeException unusable) {
-            // 路径非法（含空字符等）：交给执行器报错，不在策略层猜它算哪条规则。
-            return null;
-        }
-    }
-
-    private String readPath(String args) {
-        if (args == null || args.isBlank()) {
-            return null;
-        }
-        try {
-            JsonNode node = objectMapper.readTree(args);
-            return node != null && node.hasNonNull(ToolCallKeys.PATH)
-                    ? node.get(ToolCallKeys.PATH).asText() : null;
-        } catch (Exception unreadable) {
-            return null;
-        }
-    }
 }

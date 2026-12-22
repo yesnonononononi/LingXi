@@ -302,7 +302,7 @@ public class SessionAggregateService {
      */
     public SessionTree sessionTree(Long sessionId) {
         Session session = requireOwned(sessionId);
-        Long rootSessionId = session.isSubSession() ? session.getRootSessionId() : session.getId();
+        Long rootSessionId = session.ownerRootSessionId();
         return new SessionTree(rootSessionId,
                 sessionRepository.findSessionTree(rootSessionId));
     }

@@ -31,7 +31,7 @@ class ExecutionJsonTest {
     void supportedSandboxPoliciesAndAttributesSurviveExecutionSnapshot() throws Exception {
         for (AgentPermissionMode mode : new AgentPermissionMode[]{AgentPermissionMode.APPROVAL_REQUIRED, AgentPermissionMode.READ_ONLY_REVIEW}) {
             WindowsWorkspaceSpec spec = new SandboxPolicyFactory(Map.of())
-                    .build(Path.of("project").toAbsolutePath().toString(), mode);
+                    .build(Path.of("project").toAbsolutePath().toString());
             Execution original = execution(spec, AgentPermissionMode.toAttributes(mode));
             Execution restored = mapper.readValue(mapper.writeValueAsBytes(original), Execution.class);
             WindowsWorkspaceSpec restoredSpec = (WindowsWorkspaceSpec) restored.getAgentRequest().getWorkspaceSpec();

@@ -59,12 +59,6 @@ public class AsyncDelegationSubmitter {
                                     StartupFailureCloser startupFailureCloser,
                                     SubExecutionLifecycle subExecutionLifecycle,
                                     ExecutionLaunchGateway executionLaunchGateway) {
-        if (subAgent == null || sessionExecutionRegistry == null || subSessionResolver == null
-                || delegationRecorder == null || modelContextService == null || executionControl == null
-                || startupFailureCloser == null || subExecutionLifecycle == null
-                || executionLaunchGateway == null) {
-            throw new IllegalArgumentException("子执行协作方不能为空");
-        }
         this.subAgent = subAgent;
         this.sessionExecutionRegistry = sessionExecutionRegistry;
         this.subSessionResolver = subSessionResolver;

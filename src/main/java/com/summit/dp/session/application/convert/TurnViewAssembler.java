@@ -598,7 +598,7 @@ public class TurnViewAssembler {
             return;
         }
         if (message.getType() == SessionMessageType.TOOL) {
-            // TOOL 行的 content 即 call_id（设计 §7.3）。
+            // TOOL 行的 content 即 call_id。
             if (message.getText() != null && !message.getText().isBlank()) {
                 ids.add(message.getText().trim());
             }

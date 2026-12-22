@@ -314,9 +314,7 @@ public class ChatServiceImpl implements ChatService {
     @Override
     public Result<Void> stop(Long sessionId) {
         Session selected = sessionRepository.findById(sessionId).orElse(null);
-        Long rootSessionId = selected != null && selected.isSubSession()
-                ? selected.getRootSessionId()
-                : sessionId;
+        Long rootSessionId = selected != null ? selected.ownerRootSessionId() : sessionId;
 
         executionStopper.stop(rootSessionId);
         log.info("请求停止会话树: sessionId={}, rootSessionId={}", sessionId, rootSessionId);

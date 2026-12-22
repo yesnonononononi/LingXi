@@ -32,10 +32,13 @@ public class AcpToolCallProjection {
     private static final Map<String, String> KINDS = Map.ofEntries(
             Map.entry(ToolCatalog.READ_FILE, "read"),
             Map.entry(ToolCatalog.READ_DOCUMENT, "read"),
+            Map.entry(ToolCatalog.READ_IMAGE, "read"),
+            Map.entry(ToolCatalog.LOAD_MEMORY, "read"),
             Map.entry(ToolCatalog.EDIT_FILE, "edit"),
             Map.entry(ToolCatalog.WRITE_FILE, "edit"),
             Map.entry(ToolCatalog.EDIT_WIKI, "edit"),
             Map.entry(ToolCatalog.WRITE_WIKI, "edit"),
+            Map.entry(ToolCatalog.WRITE_USER_MEMORY, "edit"),
             Map.entry(ToolCatalog.DELETE_FILE, "delete"),
             Map.entry(ToolCatalog.SEARCH_FILES, "search"),
             Map.entry(ToolCatalog.SEARCH_WIKI, "search"),

@@ -8,9 +8,15 @@ import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolExecutor;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.infrastructure.memory.MemorySettings;
+import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
+import com.summit.dp.workflow.infrastructure.tools.file.delete.DeleteFileToolExecutor;
+import com.summit.dp.workflow.infrastructure.tools.file.edit.EditFileToolExecutor;
+import com.summit.dp.workflow.infrastructure.tools.file.read.ReadFileToolExecutor;
+import com.summit.dp.workflow.infrastructure.tools.file.write.WriteFileToolExecutor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
 
 import java.nio.file.Path;
 import java.util.Map;
@@ -99,7 +105,19 @@ class MemoryWriteGuardPolicyTest {
                 .workspace(workspace)
                 .args(mapper.writeValueAsString(Map.of("path", path)))
                 .toolDefinition(ToolDefinition.builder().name(toolName).id(toolName)
-                        .executor(mock(ToolExecutor.class)).maxOutput(100).timeout(5L).build())
+                        .executor(executorFor(toolName)).maxOutput(100).timeout(5L).build())
                 .build();
+    }
+
+    /** 策略按执行器自述的文件操作判定，测试也用真实执行器（只问操作，不跑 execute）。 */
+    private static ToolExecutor executorFor(String toolName) {
+        Class<? extends PathFileToolExecutor> type = switch (toolName) {
+            case ToolCatalog.WRITE_FILE -> WriteFileToolExecutor.class;
+            case ToolCatalog.EDIT_FILE -> EditFileToolExecutor.class;
+            case ToolCatalog.DELETE_FILE -> DeleteFileToolExecutor.class;
+            case ToolCatalog.READ_FILE -> ReadFileToolExecutor.class;
+            default -> throw new IllegalArgumentException("测试没有登记该工具: " + toolName);
+        };
+        return Mockito.mock(type, Mockito.CALLS_REAL_METHODS);
     }
 }

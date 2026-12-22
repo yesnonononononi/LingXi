@@ -2,37 +2,54 @@ package com.summit.dp.tools.application.service;
 
 import com.summit.core.agent.ToolSpec;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.tools.application.vo.ToolCategory;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** 所有补充规则先执行，权限限制最后执行，避免后补工具绕过只读与身份约束。 */
 @Component
 @RequiredArgsConstructor
 public class ToolListProcessor {
 
-    /** 协作类工具全集：取舍只由 {@link OrchestrationRole} 决定，不依赖 Agent 自己配了什么。 */
-    private static final Set<String> COLLABORATION_TOOLS = Set.of(
-            ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
-            ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT);
+    /**
+     * 协作类工具全集：从配置分组的声明派生，新增协作工具只需在 {@link ToolCatalog#CATEGORY_BY_TOOL} 登记一处。
+     * 取舍只由 {@link OrchestrationRole} 决定，不依赖 Agent 自己配了什么。
+     */
+    private static final Set<String> COLLABORATION_TOOLS = toolsIn(ToolCategory.COLLABORATION);
+
+    /** 终端命令工具：与写文件权限正交，由档位的终端开关单独判定。 */
+    private static final Set<String> TERMINAL_TOOLS =
+            Set.of(ToolCatalog.EXECUTE_COMMAND, ToolCatalog.MANAGE_COMMAND);
 
     /**
      * 只读问答（{@code ASK}）不需要的能力：出方案、弹交互卡、记执行清单、派人干活。
      *
      * <p>这些工具本身<b>没有文件写副作用</b>，所以只读档的「剔写工具」规则会放过它们；
      * 但问答的语义是「直接回答」，让模型在这里排计划、等确认或派子代理都是答非所问。
-     * 判据只落在这个集合上，别在各处再写一遍模式判断。</p>
+     * 名单按配置分组派生，新增同类工具自动被排除。</p>
      */
-    private static final Set<String> ASK_EXCLUDED_TOOLS = Set.of(
-            ToolCatalog.CREATE_PLAN, ToolCatalog.REQUIRE_CHOICE,
-            ToolCatalog.CREATE_CHECKLIST, ToolCatalog.GET_CURRENT_CHECKLIST, ToolCatalog.GET_CHECKLIST,
-            ToolCatalog.UPDATE_CHECKLIST_STEP, ToolCatalog.MODIFY_CHECKLIST, ToolCatalog.DELETE_CHECKLIST,
-            ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
-            ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT);
+    private static final Set<String> ASK_EXCLUDED_TOOLS =
+            toolsIn(ToolCategory.PLAN, ToolCategory.CHECKLIST, ToolCategory.COLLABORATION);
+
+    /** 无人值守执行严禁进入的能力：交互卡、子代理协作、定时任务自繁殖。 */
+    private static final Set<String> UNATTENDED_EXCLUDED_TOOLS =
+            toolsIn(ToolCategory.PLAN, ToolCategory.COLLABORATION, ToolCategory.SCHEDULE);
+
+    /** 指定配置分组下的全部已登记工具名。 */
+    private static Set<String> toolsIn(ToolCategory... categories) {
+        Set<ToolCategory> scope = Set.of(categories);
+        return ToolCatalog.CATEGORY_BY_TOOL.entrySet().stream()
+                .filter(entry -> scope.contains(entry.getValue()))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
+    }
 
     /**
      * 项目级记忆工具全集：读写的都是「工作区目录/.lingxi/memory/wiki」下的项目 wiki。
@@ -144,25 +161,24 @@ public class ToolListProcessor {
         // {@code SubmitMode#isReadOnly()} 一处，重复调用是幂等的，不构成两套口径。
         AgentPermissionMode effectiveMode = AgentPermissionMode.resolveEffective(
                 context.permissionMode(), context.submitMode().isReadOnly());
-        if (!effectiveMode.allowsWriteTools()) {
-            Set<String> readOnly = toolCatalog.readOnlyNames();
-            // 只读审阅（计划 / 问答语义）下禁用文件写工具与终端工具，经黑名单拦截而非改写静态 toolList。
+        // 终端工具与写文件权限正交，两条各判一次；只读档同时不通过两者。
+        if (!effectiveMode.allowsTerminalTools()) {
             for (String name : tools) {
-                boolean isTerminal = ToolCatalog.EXECUTE_COMMAND.equals(name) || ToolCatalog.MANAGE_COMMAND.equals(name);
-                if (isTerminal) {
-                    if (!effectiveMode.allowsTerminalTools()) {
-                        forbidden.add(name);
-                    }
-                } else if (!readOnly.contains(name) && !isCommanderExempt(name, context.unattended())) {
+                if (TERMINAL_TOOLS.contains(name)) {
                     forbidden.add(name);
                 }
             }
-        } else if (!effectiveMode.allowsTerminalTools()) {
-            if (tools.contains(ToolCatalog.EXECUTE_COMMAND)) {
-                forbidden.add(ToolCatalog.EXECUTE_COMMAND);
-            }
-            if (tools.contains(ToolCatalog.MANAGE_COMMAND)) {
-                forbidden.add(ToolCatalog.MANAGE_COMMAND);
+        }
+        if (!effectiveMode.allowsWriteTools()) {
+            Set<String> readOnly = toolCatalog.readOnlyNames();
+            // 只读审阅（计划 / 问答语义）下禁用文件写工具，经黑名单拦截而非改写静态 toolList。
+            for (String name : tools) {
+                if (TERMINAL_TOOLS.contains(name)
+                        || readOnly.contains(name)
+                        || isCommanderExempt(name, context.unattended())) {
+                    continue;
+                }
+                forbidden.add(name);
             }
         }
         // 只读问答只要「回答」：计划卡、选择卡、执行清单、子代理协作一律不进本次执行。
@@ -173,19 +189,10 @@ public class ToolListProcessor {
                 }
             }
         }
-        // 无人值守执行严禁进入人工交互或子代理委派等待，源头禁用相关工具。
-        // 定时任务四件同样剔除：无人值守会话若能建或改定时任务，任务会自我繁殖、自我改写。
+        // 无人值守执行严禁进入人工交互、子代理委派与定时任务：名单按配置分组派生，
+        // 定时任务能自我繁殖、自我改写，四件一律剔除。
         if (context.unattended()) {
-            forbidden.add(ToolCatalog.CREATE_PLAN);
-            forbidden.add(ToolCatalog.REQUIRE_CHOICE);
-            forbidden.add(ToolCatalog.CALL_SUB_AGENT);
-            forbidden.add(ToolCatalog.TERMINATE_SUB_AGENT);
-            forbidden.add(ToolCatalog.PEEK_TEAMMATE_STATE);
-            forbidden.add(ToolCatalog.SEND_MAIL_TO_AGENT);
-            forbidden.add(ToolCatalog.CREATE_SCHEDULED_TASK);
-            forbidden.add(ToolCatalog.LIST_SCHEDULED_TASKS);
-            forbidden.add(ToolCatalog.UPDATE_SCHEDULED_TASK);
-            forbidden.add(ToolCatalog.DELETE_SCHEDULED_TASK);
+            forbidden.addAll(UNATTENDED_EXCLUDED_TOOLS);
         }
         return forbidden;
     }

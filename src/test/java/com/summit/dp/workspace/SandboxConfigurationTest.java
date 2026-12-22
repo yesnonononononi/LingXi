@@ -54,7 +54,7 @@ class SandboxConfigurationTest {
             String inherited = System.getenv("PATH");
             if (windows && inherited != null && !inherited.isBlank()) assertTrue(path.endsWith(inherited));
             SandboxPolicyFactory factory = context.getBean(SandboxPolicyFactory.class);
-            WindowsWorkspaceSpec spec = factory.build(temporary.resolve("project").toString(), AgentPermissionMode.APPROVAL_REQUIRED);
+            WindowsWorkspaceSpec spec = factory.build(temporary.resolve("project").toString());
             assertEquals(properties.environment(), spec.environment());
             assertEquals("C.UTF-8", spec.environment().get("LANG"));
         });

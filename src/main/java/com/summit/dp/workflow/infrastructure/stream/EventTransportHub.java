@@ -18,9 +18,8 @@ import java.util.List;
  * 业务侧只依赖本枢纽这一个入口，新增通道（WS / 未来其它）自动受益。</p>
  *
  * <p><b>为什么用 {@link ObjectProvider} 而不是 {@code List} 直接注入</b>：
- * 本类自身也是 {@link AgentEventTransport} 的 bean，构造期直接注入 {@code List} 会要求
- * 「构造自己所需列表时自己已存在」而形成循环依赖。{@code ObjectProvider} 延迟到调用时解析，
- * 既避开循环，也自动纳入后续新增的通道 bean。</p>
+ * 传输通道 bean 随配置陆续注册，{@code ObjectProvider} 延迟到调用时解析，自动纳入新增通道；
+ * 本类只实现 {@link AgentEventPublisher}、不是传输通道，不会出现在该列表中。</p>
  *
  * <p><b>单通道失败不阻断其它通道</b>：各通道自身已实现「写失败摘流」，
  * 这里再兜一层防御异常外溢 —— 某个通道的序列化或发送 bug 不能让整条推送链断掉，
@@ -66,10 +65,9 @@ public class EventTransportHub implements AgentEventPublisher {
         return activeChannels().stream().mapToInt(AgentEventTransport::connectedCount).sum();
     }
 
-    /** 全部通道，排除自身（本类不是传输通道）。 */
+    /** 全部已注册的传输通道。 */
     private List<AgentEventTransport> activeChannels() {
         return channels.stream()
-                .filter(channel -> channel != this)
                 .toList();
     }
 }

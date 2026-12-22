@@ -4,9 +4,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.acp.application.AcpToolCallProjection;
 import com.summit.dp.acp.contract.ToolCallContent;
 import com.summit.dp.acp.contract.ToolCallLocation;
+import com.summit.dp.tools.application.port.ToolCatalog;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -79,5 +87,29 @@ class AcpToolCallProjectionTest {
         assertEquals("edit", preparing.kind());
         assertTrue(preparing.locations().isEmpty());
         assertTrue(preparing.content().isEmpty());
+    }
+
+    /**
+     * 守卫：kind 表登记的工具名必须都在 {@link ToolCatalog} 里有对应常量。
+     *
+     * <p>这张表是第二份手写映射，工具改名时不会编译报错，只会静默落到 {@code other}。</p>
+     */
+    @Test
+    void kindTableOnlyRegistersDeclaredToolNames() throws Exception {
+        Field kinds = AcpToolCallProjection.class.getDeclaredField("KINDS");
+        kinds.setAccessible(true);
+        Map<?, ?> table = (Map<?, ?>) kinds.get(null);
+        assertFalse(table.isEmpty(), "kind 表一个条目都读不到，反射口径已失效");
+
+        List<String> declared = new ArrayList<>();
+        for (Field field : ToolCatalog.class.getDeclaredFields()) {
+            if (field.getType() == String.class && Modifier.isStatic(field.getModifiers())) {
+                declared.add((String) field.get(null));
+            }
+        }
+        assertFalse(declared.isEmpty(), "工具名常量一个都没读到，反射口径已失效");
+        for (Object toolName : table.keySet()) {
+            assertTrue(declared.contains(toolName), "ACP kind 表登记了未声明的工具名: " + toolName);
+        }
     }
 }

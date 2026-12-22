@@ -2,7 +2,7 @@ package com.summit.dp.toolcall.domain.model;
 
 /**
  * {@code tool_call} 各 JSON 载荷（{@code content} / {@code raw_input} / {@code raw_output} /
- * {@code meta_data}）的键名单一真源（评审 P2-⑦）。
+ * {@code meta_data}）的键名单一真源。
  *
  * <p><b>为什么集中：</b>这些键名同时被写侧（{@code ToolCallConverter}）与读侧
  * （卡片形态判别 {@code kind}、命令审批快照解析、计划附件渲染）使用，前端也靠

@@ -134,6 +134,20 @@ class FileSecurityPolicyTest {
                 "文件规则必须早于越界写入审批");
     }
 
+    @Test
+    void absolutePathIsStillJudgedWithoutAWorkspace() throws Exception {
+        denyEverything();
+        ToolExecution noWorkspace = ToolExecution.builder()
+                .args(mapper.writeValueAsString(Map.of("path", protectedDir.resolve("id_rsa").toString())))
+                .toolDefinition(ToolDefinition.builder().name(ToolCatalog.READ_FILE).id(ToolCatalog.READ_FILE)
+                        .executor(Mockito.mock(ReadFileToolExecutor.class, Mockito.CALLS_REAL_METHODS))
+                        .maxOutput(100).timeout(5L).build())
+                .build();
+        ToolExecuteResult result = policy.beforeExecution(noWorkspace);
+        assertNotNull(result, "没有工作区时绝对路径仍必须受规则约束");
+        assertFalse(result.isSuccess());
+    }
+
     /**
      * 守卫：带 {@code path} 参数的工具必须自述文件操作。
      *

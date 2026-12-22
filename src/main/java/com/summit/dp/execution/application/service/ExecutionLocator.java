@@ -39,7 +39,7 @@ public class ExecutionLocator {
     public long resolveRootSessionId(long sessionId) {
         Session session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new IllegalStateException("会话不存在: sessionId=" + sessionId));
-        return session.isSubSession() ? session.getRootSessionId() : sessionId;
+        return session.ownerRootSessionId();
     }
 
     /**
@@ -57,7 +57,7 @@ public class ExecutionLocator {
         if (session == null) {
             return null;
         }
-        return session.isSubSession() ? session.getRootSessionId() : session.getId();
+        return session.ownerRootSessionId();
     }
 
     /**

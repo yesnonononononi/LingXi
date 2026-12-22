@@ -559,7 +559,7 @@ public class SessionServiceImpl implements SessionService {
         }
         Set<Long> missingRootIds = new LinkedHashSet<>();
         for (Session session : sessions) {
-            Long rootId = session.isSubSession() ? session.getRootSessionId() : session.getId();
+            Long rootId = session.ownerRootSessionId();
             if (rootId != null && !pinnedByRootId.containsKey(rootId)) {
                 missingRootIds.add(rootId);
             }
@@ -569,7 +569,7 @@ public class SessionServiceImpl implements SessionService {
         }
         Map<Long, Boolean> pinnedBySessionId = new HashMap<>();
         for (Session session : sessions) {
-            Long rootId = session.isSubSession() ? session.getRootSessionId() : session.getId();
+            Long rootId = session.ownerRootSessionId();
             pinnedBySessionId.put(session.getId(), Boolean.TRUE.equals(pinnedByRootId.get(rootId)));
         }
         return pinnedBySessionId;

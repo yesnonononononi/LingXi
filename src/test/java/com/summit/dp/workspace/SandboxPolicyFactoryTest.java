@@ -18,38 +18,30 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class SandboxPolicyFactoryTest {
     @TempDir Path temporary;
 
-    @Test void rootPermissionsUseTheRequestedMode() {
+    @Test void sandboxSpecCarriesWorkDirAndLocalScope() {
         SandboxPolicyFactory factory = new SandboxPolicyFactory(Map.of());
         String project = temporary.resolve("project").toString();
-        for (AgentPermissionMode mode : new AgentPermissionMode[]{AgentPermissionMode.APPROVAL_REQUIRED, AgentPermissionMode.READ_ONLY_REVIEW}) {
-            WindowsWorkspaceSpec spec = factory.build(project, mode);
-            assertEquals(project, spec.workDir());
-            assertEquals(LocalInstance.ID, spec.scope());
-        }
+        WindowsWorkspaceSpec spec = factory.build(project);
+        assertEquals(project, spec.workDir());
+        assertEquals(LocalInstance.ID, spec.scope());
     }
 
-    @Test void missingModeUsesTheWritableWorkspaceDefault() {
-        SandboxPolicyFactory factory = new SandboxPolicyFactory(Map.of());
-        String project = temporary.toString();
-        assertEquals(factory.build(project, AgentPermissionMode.DEFAULT), factory.build(project, null));
-    }
-
-    @Test void reusingTheFactoryDoesNotLeakPreviousProjectPathsOrPermissions() {
+    @Test void reusingTheFactoryDoesNotLeakPreviousProjectPaths() {
         SandboxPolicyFactory factory = new SandboxPolicyFactory(Map.of());
         String first = temporary.resolve("first project").toString();
         String second = temporary.resolve("second project").toString();
-        WindowsWorkspaceSpec writable = factory.build(first, AgentPermissionMode.APPROVAL_REQUIRED);
-        WindowsWorkspaceSpec readonly = factory.build(second, AgentPermissionMode.READ_ONLY_REVIEW);
-        assertEquals(first, writable.workDir());
-        assertEquals(second, readonly.workDir());
-        assertEquals(writable, factory.build(first, AgentPermissionMode.APPROVAL_REQUIRED));
+        WindowsWorkspaceSpec firstSpec = factory.build(first);
+        WindowsWorkspaceSpec secondSpec = factory.build(second);
+        assertEquals(first, firstSpec.workDir());
+        assertEquals(second, secondSpec.workDir());
+        assertEquals(firstSpec, factory.build(first));
     }
 
     @Test void callerEnvironmentCannotChangeAnAlreadyCreatedPolicy() {
         Map<String, String> environment = new HashMap<>(Map.of("LANG", "C.UTF-8"));
         SandboxPolicyFactory factory = new SandboxPolicyFactory(environment);
         environment.put("NODE_OPTIONS", "--require=unexpected-preload.js");
-        WindowsWorkspaceSpec spec = factory.build(temporary.toString(), AgentPermissionMode.APPROVAL_REQUIRED);
+        WindowsWorkspaceSpec spec = factory.build(temporary.toString());
         assertEquals(Map.of("LANG", "C.UTF-8"), spec.environment());
         assertThrows(UnsupportedOperationException.class, () -> spec.environment().put("LANG", "changed"));
     }

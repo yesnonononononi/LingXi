@@ -109,7 +109,7 @@ public class ExternalPermissionBroker {
         this.turnViewBroadcaster = turnViewBroadcaster;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
-        this.permissionRegistry = permissionRegistry == null ? new LiveExternalPermissionRegistry() : permissionRegistry;
+        this.permissionRegistry = permissionRegistry;
     }
 
     public ExternalPermissionBroker(ToolCallRepository toolCallRepository,

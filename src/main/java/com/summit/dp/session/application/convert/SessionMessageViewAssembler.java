@@ -21,7 +21,7 @@ import java.util.List;
 /**
  * 会话消息视图装配器（纯转换）：{@link SessionMessage} → {@link SessionMessageVO}，只做纯内存解析。
  *
- * <p><b>不持有仓储、不发起查询（评审 P1-③）：</b>工具调用的聚合装载由应用层
+ * <p><b>不持有仓储、不发起查询：</b>工具调用的聚合装载由应用层
  * {@code SessionMessageQueryService} 在一次批量查询内完成；本类是纯函数，可独立单测、可复用。</p>
  */
 @Slf4j
@@ -74,7 +74,7 @@ public class SessionMessageViewAssembler {
                 }
             }
             case TOOL -> {
-                // content 即 call_id（设计 §7.3）；结果与状态由应用层批量装载回填。
+                // content 即 call_id；结果与状态由应用层批量装载回填。
                 builder.toolCallId(stored.getText());
             }
         }

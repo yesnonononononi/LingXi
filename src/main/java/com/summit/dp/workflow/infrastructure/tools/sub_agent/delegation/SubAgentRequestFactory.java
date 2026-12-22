@@ -98,7 +98,7 @@ public class SubAgentRequestFactory {
 
         AgentPermissionMode permissionMode = AgentPermissionMode.from(toolExecution == null ? null : toolExecution.getAttributes());
 
-        ResolvedWorkspace resolvedWorkspace = resolveWorkspace(workDir, parentWorkspace, parentCwd, permissionMode);
+        ResolvedWorkspace resolvedWorkspace = resolveWorkspace(workDir, parentWorkspace, parentCwd);
         WorkspaceSpec workspaceSpec = resolvedWorkspace.spec();
 
         if (parentWorkspace != null && workspaceSpec == null) {
@@ -243,8 +243,7 @@ public class SubAgentRequestFactory {
      */
     private ResolvedWorkspace resolveWorkspace(String workDir,
                                                Workspace parentWorkspace,
-                                               String parentCwd,
-                                               AgentPermissionMode permissionMode
+                                               String parentCwd
     ) {
         RuntimeEnvironment parentEnvironment = parentWorkspace == null ? null : parentWorkspace.runtimeEnvironment();
         // 已开始的执行沿用父环境，设置页切换运行类型不能把子执行带出父沙箱。
@@ -253,7 +252,7 @@ public class SubAgentRequestFactory {
         String candidate = workDir != null && !workDir.isBlank() ? workDir : (parentWorkspace != null ? parentCwd : null);
         String normalized = WorkspaceDirResolver.normalizeString(candidate);
         if (normalized != null) {
-            return new ResolvedWorkspace(normalized, workspaceConverter.toSpec(normalized, type, permissionMode));
+            return new ResolvedWorkspace(normalized, workspaceConverter.toSpec(normalized, type));
         }
         return new ResolvedWorkspace(null, null);
     }

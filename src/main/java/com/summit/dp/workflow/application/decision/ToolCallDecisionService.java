@@ -18,7 +18,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * <ol>
  *   <li><b>先 connect 再 decide</b>：恢复请求在决策事务提交后立刻派发，若此时还没连接，
  *       恢复期事件就会丢在空气里。</li>
- *   <li><b>落定驱动关流</b>：恢复改由 Phase3 持久化队列承担
+ *   <li><b>落定驱动关流</b>：恢复改由持久化队列承担
  *       （{@link ResumeIntent#COORDINATOR}），关流时机由协调器的落定回调给出 ——
  *       成功、被取代、门禁暂缓、启动失败、中断、派发被拒都会落定，
  *       因此不存在「恢复结束了但流还开着」或反之。</li>

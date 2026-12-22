@@ -34,7 +34,7 @@ public class FileEditSceneScope {
         Session session = this.sessions.findById(sessionId)
                 .orElseThrow(() -> new ClientException("会话不存在或已删除"));
         // 子会话要回到根：同一棵树下所有轮次都算「同一个文件的历史」。
-        Long rootId = session.isSubSession() ? session.getRootSessionId() : session.getId();
+        Long rootId = session.ownerRootSessionId();
         List<Long> treeSessionIds = this.sessions.findSessionTree(rootId).stream()
                 .map(Session::getId)
                 .toList();

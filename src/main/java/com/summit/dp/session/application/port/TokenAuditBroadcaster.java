@@ -18,7 +18,7 @@ import com.summit.dp.shared.vo.SessionTokenAuditVO;
 public interface TokenAuditBroadcaster {
 
     /**
-     * SSE 业务事件名（设计 §5.1）：payload 与 {@code GET /session/{id}/token-audit} 的 {@code data} 同构。
+     * SSE 业务事件名：payload 与 {@code GET /session/{id}/token-audit} 的 {@code data} 同构。
      *
      * <p>事件名属于「传输契约」，因此和工作流侧的推送实现放在一起，而不是留在业务服务里 ——
      * 业务侧只负责「算出来、存下去、喊一声」，喊什么都由实现方定义。</p>

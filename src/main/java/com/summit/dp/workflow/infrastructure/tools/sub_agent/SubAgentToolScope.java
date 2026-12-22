@@ -86,6 +86,12 @@ public class SubAgentToolScope {
         return ExecutionAttributes.readLong(attributes, ExecutionAttributes.TEAM_ID);
     }
 
+    /** 是否子执行：子执行带 {@code ROOT_SESSION_ID}，带它即为队员，不是指挥者。 */
+    public boolean isSubExecution(ToolExecution toolExecution) {
+        Map<String, Object> attributes = toolExecution == null ? null : toolExecution.getAttributes();
+        return ExecutionAttributes.readLong(attributes, ExecutionAttributes.ROOT_SESSION_ID) != null;
+    }
+
     /** 协作根会话 id：子执行带 {@code ROOT_SESSION_ID}，根执行回落自身 {@code SESSION_ID}。 */
     public Long resolveRootSessionId(ToolExecution toolExecution) {
         Map<String, Object> attributes = toolExecution == null ? null : toolExecution.getAttributes();

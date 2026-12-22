@@ -7,6 +7,7 @@ import com.summit.core.tool.ToolDefinition;
 import com.summit.core.tool.ToolExecutor;
 import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.mcp.domain.model.Mcp;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
 
@@ -17,6 +18,7 @@ import java.util.List;
  * 按名字逐个匹配等于每加一个服务就要回头改一次判断；而用户手配的服务不该凭空收到额外参数，
  * 那会让它们的入参 schema 校验直接失败。</p>
  */
+@Slf4j
 final class HostMcpToolSessionBinder {
 
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
@@ -67,7 +69,9 @@ final class HostMcpToolSessionBinder {
             }
             obj.put("sessionId", sessionId);
             return JSON_MAPPER.writeValueAsString(obj);
-        } catch (Exception ignored) {
+        } catch (Exception failure) {
+            log.warn("宿主 MCP 工具入参不是合法 JSON 对象，未能注入 sessionId，按原入参继续: error={}",
+                    failure.toString());
             return rawArgs;
         }
     }

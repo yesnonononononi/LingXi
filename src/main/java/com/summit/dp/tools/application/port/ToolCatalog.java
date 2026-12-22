@@ -99,7 +99,7 @@ public interface ToolCatalog {
      * 一变整段前缀作废；放进基础集后，默认 Agent 的声明与是否勾选无关。</p>
      *
      * <p>只读档位不必在这里分叉：工具加工层会按注册表的只读标记剔除写工具，
-     * 只读模式保留终端，禁用编辑工具；终端写入副作用不由档位保证。</p>
+     * 并按档位的终端开关剔除终端工具 —— 只读档下写文件工具与终端工具都不可用。</p>
      */
     List<String> DEFAULT_AGENT_TOOLS =
             List.of(EXECUTE_COMMAND, MANAGE_COMMAND, READ_FILE, READ_DOCUMENT, SEARCH_FILES, LOAD_MEMORY, SEARCH_WIKI,

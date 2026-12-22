@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.infrastructure.policy;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.exception.OutWorkSpaceException;
 import com.summit.core.runtime.workspace.Workspace;
@@ -9,7 +8,6 @@ import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolExecutionPolicy;
 import com.summit.dp.execution.UnattendedGuard;
 import com.summit.dp.toolcall.application.convert.ToolCallConverter;
-import com.summit.dp.toolcall.domain.model.ToolCallKeys;
 import com.summit.dp.toolcall.domain.model.ToolCallKind;
 import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
 import com.summit.dp.workflow.application.decision.ApprovalCardRegistrar;
@@ -51,13 +49,14 @@ public class FileWriteApprovalPolicy implements ToolExecutionPolicy {
         if (AgentPermissionMode.from(execution.getAttributes()).allowsOutsideWorkspace()) {
             return null;
         }
-        String path = readPath(execution.getArgs());
+        String path = FilePathTargets.readPath(objectMapper, execution.getArgs());
         if (path == null || path.isBlank()) {
             // 参数缺失不属于审批范围：交给执行器按自己的参数校验报错。
             return null;
         }
         Workspace workspace = execution.getWorkspace();
         if (workspace == null) {
+            // 没有工作区就谈不上「越界」，审批卡也无从带上工作目录：直接拒绝而不是放行。
             return ToolExecuteResult.err("文件改动环境不可用，无法发起审批");
         }
         if (!isOutsideWorkspace(workspace, path)) {
@@ -70,19 +69,6 @@ public class FileWriteApprovalPolicy implements ToolExecutionPolicy {
         approvalCards.register(execution, ToolCallKind.FILE_WRITE, "文件改动审批",
                 converter.fileWriteContent(path, workspace.workDir(), workspace.id(), execution.getArgs()));
         return ToolExecuteResult.promise("文件改动尚未执行，正在等待用户批准：" + path);
-    }
-
-    private String readPath(String args) {
-        if (args == null || args.isBlank()) {
-            return null;
-        }
-        try {
-            JsonNode node = objectMapper.readTree(args);
-            return node != null && node.hasNonNull(ToolCallKeys.PATH)
-                    ? node.get(ToolCallKeys.PATH).asText() : null;
-        } catch (Exception unreadable) {
-            return null;
-        }
     }
 
     /** 与执行器同一处边界判定：解析不出工作区内的路径即为越界。 */

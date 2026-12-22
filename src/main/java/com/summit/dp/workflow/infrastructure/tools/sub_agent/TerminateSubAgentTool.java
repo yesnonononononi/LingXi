@@ -6,7 +6,6 @@ import com.summit.core.tool.ConcurrentPolicy;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolExecutor;
-import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
@@ -18,8 +17,6 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-
-import java.util.Map;
 
 /**
  * 终止子代理：把某个子会话在当前协作会话里的子执行停掉，<b>固定给指挥者</b>。
@@ -68,7 +65,7 @@ public class TerminateSubAgentTool implements ToolExecutor {
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         // 固定给指挥者：子执行同样带 TEAM_ID，光靠工具名单拦截挡不住配置绕过，执行层再挡一次。
-        if (isSubExecution(toolExecution)) {
+        if (toolScope.isSubExecution(toolExecution)) {
             return ToolExecuteResult.err("只有指挥者可以终止子代理，子代理之间不能互相终止");
         }
 
@@ -106,12 +103,6 @@ public class TerminateSubAgentTool implements ToolExecutor {
             // 服务层查不到是抛 ClientException（不是返回 null），这里翻译成工具回执文案。
             return ToolExecuteResult.err(e.getMessage());
         }
-    }
-
-    /** 子执行才带 {@code ROOT_SESSION_ID}；带它即为队员，不是指挥者。 */
-    private static boolean isSubExecution(ToolExecution toolExecution) {
-        Map<String, Object> attributes = toolExecution == null ? null : toolExecution.getAttributes();
-        return ExecutionAttributes.readLong(attributes, ExecutionAttributes.ROOT_SESSION_ID) != null;
     }
 
     /** 参数是模型下发的原始 JSON，不是裸数字。 */

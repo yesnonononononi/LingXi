@@ -167,8 +167,6 @@ class RequestPreparerExecutionBindingTest {
 
         assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, context.permissionMode());
         assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, context.executionContext().permissionMode());
-        verify(workspaceConverter).toSpec(nullable(WorkspaceVO.class), any(WorkspaceType.class),
-                eq(AgentPermissionMode.READ_ONLY_REVIEW));
     }
 
     @Test

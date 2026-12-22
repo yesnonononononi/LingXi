@@ -117,7 +117,7 @@ public class ConversationRollbackService {
                 .map(String::valueOf).collect(Collectors.toSet());
         // 历史版本号必须随回滚一起推进：前端靠它丢弃旧历史缓存，漏推进会继续展示已作废的轮次。
         Session owned = sessions.findById(sessionId).orElseThrow(ClientException::new);
-        long rootId = owned.isSubSession() ? owned.getRootSessionId() : owned.getId();
+        long rootId = owned.ownerRootSessionId();
         Session root = sessions.findById(rootId).orElseThrow(ClientException::new);
         root.advanceHistoryRevision();
         sessions.updateById(root);

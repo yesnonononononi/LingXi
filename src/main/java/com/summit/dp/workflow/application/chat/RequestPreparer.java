@@ -404,7 +404,7 @@ public class RequestPreparer {
                 : (overrides.workspaceType() != null ? overrides.workspaceType() : workspaceConverter.resolveType());
         // 档位已在 resolveBinding 里算完（任务覆写 > 会话覆写 > 全局设置 → 只读收口），这里只取结果。
         AgentPermissionMode permissionMode = binding.permissionMode();
-        WorkspaceSpec spec = workspaceConverter.toSpec(cwd, workspaceType, permissionMode);
+        WorkspaceSpec spec = workspaceConverter.toSpec(cwd, workspaceType);
 
         // 模型上下文是可变的、也可能已被压缩；查不到上下文即视为新会话。
         // 只有展示用的 transcript 是只追加的，它任何时候都不会回喂给模型。

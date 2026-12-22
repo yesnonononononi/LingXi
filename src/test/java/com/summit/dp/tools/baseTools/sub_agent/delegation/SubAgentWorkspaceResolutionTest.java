@@ -40,7 +40,7 @@ import static org.mockito.Mockito.*;
  * 子执行工作区解析的回归守卫：cwd 取值优先级（显式 workDir 胜出、空白时回落父会话 cwd）、
  * 运行类型与访问档位随父执行继承，以及确实没有 cwd 时不下发 workspaceSpec。
  *
- * <p>解析只按 cwd 字符串经 {@link WorkspaceConverter#toSpec(String, WorkspaceType, AgentPermissionMode)}
+ * <p>解析只按 cwd 字符串经 {@link WorkspaceConverter#toSpec(String, WorkspaceType)}
  * 组快照，不再回查工作区记录：同一条路径在不同运行类型下都由 {@code type} 决定挂载方式。</p>
  */
 class SubAgentWorkspaceResolutionTest {
@@ -68,13 +68,13 @@ class SubAgentWorkspaceResolutionTest {
         WorkspaceSpec spec = mock(WorkspaceSpec.class);
         when(spec.workDir()).thenReturn("/explicit");
         when(workspaceConverter.resolveType()).thenReturn(WorkspaceType.LOCAL);
-        when(workspaceConverter.toSpec(normalize("/explicit"), WorkspaceType.LOCAL, AgentPermissionMode.APPROVAL_REQUIRED))
+        when(workspaceConverter.toSpec(normalize("/explicit"), WorkspaceType.LOCAL))
                 .thenReturn(spec);
 
         WorkspaceSpec resolved = build("/explicit", mock(Workspace.class), "/parent", AgentPermissionMode.APPROVAL_REQUIRED);
 
         assertSame(spec, resolved);
-        verify(workspaceConverter).toSpec(normalize("/explicit"), WorkspaceType.LOCAL, AgentPermissionMode.APPROVAL_REQUIRED);
+        verify(workspaceConverter).toSpec(normalize("/explicit"), WorkspaceType.LOCAL);
         assertEquals(normalize("/explicit"), ExecutionAttributes.readString(lastRequest.runtimeParametersOrDefault().getAttributes(), ExecutionAttributes.CWD));
         assertTrue(lastRequest.getContextSpec().getSystemPrompt().contains("wiki=/explicit"));
     }
@@ -83,13 +83,13 @@ class SubAgentWorkspaceResolutionTest {
     void blankWorkDirFallsBackToParentCwd() {
         WorkspaceSpec spec = mock(WorkspaceSpec.class);
         when(workspaceConverter.resolveType()).thenReturn(WorkspaceType.LOCAL);
-        when(workspaceConverter.toSpec(normalize("/parent"), WorkspaceType.LOCAL, AgentPermissionMode.APPROVAL_REQUIRED))
+        when(workspaceConverter.toSpec(normalize("/parent"), WorkspaceType.LOCAL))
                 .thenReturn(spec);
 
         WorkspaceSpec resolved = build("   ", mock(Workspace.class), "/parent", AgentPermissionMode.APPROVAL_REQUIRED);
 
         assertSame(spec, resolved);
-        verify(workspaceConverter).toSpec(normalize("/parent"), WorkspaceType.LOCAL, AgentPermissionMode.APPROVAL_REQUIRED);
+        verify(workspaceConverter).toSpec(normalize("/parent"), WorkspaceType.LOCAL);
         assertEquals(normalize("/parent"), ExecutionAttributes.readString(lastRequest.runtimeParametersOrDefault().getAttributes(), ExecutionAttributes.CWD));
     }
 
@@ -99,12 +99,12 @@ class SubAgentWorkspaceResolutionTest {
         Workspace parent = mock(Workspace.class);
         when(parent.runtimeEnvironment()).thenReturn(RuntimeEnvironment.builder().isolated(true).build());
         when(workspaceConverter.resolveType()).thenReturn(WorkspaceType.LOCAL);
-        when(workspaceConverter.toSpec(normalize("/project"), WorkspaceType.SAND_BOX, AgentPermissionMode.READ_ONLY_REVIEW)).thenReturn(spec);
+        when(workspaceConverter.toSpec(normalize("/project"), WorkspaceType.SAND_BOX)).thenReturn(spec);
 
         WorkspaceSpec resolved = build(null, parent, "/project", AgentPermissionMode.READ_ONLY_REVIEW);
 
         assertSame(spec, resolved);
-        verify(workspaceConverter).toSpec(normalize("/project"), WorkspaceType.SAND_BOX, AgentPermissionMode.READ_ONLY_REVIEW);
+        verify(workspaceConverter).toSpec(normalize("/project"), WorkspaceType.SAND_BOX);
     }
 
     @Test
@@ -113,10 +113,10 @@ class SubAgentWorkspaceResolutionTest {
         Workspace parent = mock(Workspace.class);
         when(parent.runtimeEnvironment()).thenReturn(RuntimeEnvironment.builder().isolated(true).build());
         when(workspaceConverter.resolveType()).thenReturn(WorkspaceType.LOCAL);
-        when(workspaceConverter.toSpec(normalize("/project"), WorkspaceType.SAND_BOX, AgentPermissionMode.FULL_ACCESS)).thenReturn(spec);
+        when(workspaceConverter.toSpec(normalize("/project"), WorkspaceType.SAND_BOX)).thenReturn(spec);
 
         assertSame(spec, build(null, parent, "/project", AgentPermissionMode.FULL_ACCESS));
-        verify(workspaceConverter).toSpec(normalize("/project"), WorkspaceType.SAND_BOX, AgentPermissionMode.FULL_ACCESS);
+        verify(workspaceConverter).toSpec(normalize("/project"), WorkspaceType.SAND_BOX);
     }
 
     @Test
@@ -124,14 +124,14 @@ class SubAgentWorkspaceResolutionTest {
         WorkspaceSpec resolved = build(null, null, "/parent", AgentPermissionMode.APPROVAL_REQUIRED);
 
         assertNull(resolved);
-        verify(workspaceConverter, never()).toSpec(anyString(), any(WorkspaceType.class), any(AgentPermissionMode.class));
+        verify(workspaceConverter, never()).toSpec(anyString(), any(WorkspaceType.class));
     }
 
     @Test
     void subAgentWithWorkspaceDoesNotAutoReceiveWriteWiki() {
         WorkspaceSpec spec = mock(WorkspaceSpec.class);
         when(workspaceConverter.resolveType()).thenReturn(WorkspaceType.LOCAL);
-        when(workspaceConverter.toSpec(normalize("/host/dir"), WorkspaceType.LOCAL, AgentPermissionMode.APPROVAL_REQUIRED)).thenReturn(spec);
+        when(workspaceConverter.toSpec(normalize("/host/dir"), WorkspaceType.LOCAL)).thenReturn(spec);
 
         build("/host/dir", mock(Workspace.class), "/host/dir", AgentPermissionMode.APPROVAL_REQUIRED, List.of(ToolCatalog.READ_FILE));
         List<String> withoutWriteWiki = lastRequest.getToolSpec().getToolList();

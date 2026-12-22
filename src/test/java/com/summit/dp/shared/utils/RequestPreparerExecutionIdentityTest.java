@@ -138,7 +138,7 @@ class RequestPreparerExecutionIdentityTest {
         when(modelContextService.find(SESSION_ID)).thenReturn(Optional.empty());
         when(mcpService.currentConfig()).thenReturn(null);
         when(workspaceConverter.toSpec(any(com.summit.dp.shared.vo.WorkspaceVO.class),
-                any(com.summit.dp.shared.model.WorkspaceType.class), any(AgentPermissionMode.class))).thenReturn(null);
+                any(com.summit.dp.shared.model.WorkspaceType.class))).thenReturn(null);
         when(toolCatalog.names()).thenReturn(java.util.Set.of());
         when(toolCatalog.readOnlyNames()).thenReturn(java.util.Set.of());
     }
@@ -176,7 +176,7 @@ class RequestPreparerExecutionIdentityTest {
         RuntimeContext context = preparer.prepare(command());
         assertEquals(AgentPermissionMode.FULL_ACCESS, context.permissionMode());
         assertEquals(AgentPermissionMode.FULL_ACCESS, context.executionContext().permissionMode());
-        verify(workspaceConverter).toSpec(workspace, WorkspaceType.SAND_BOX, AgentPermissionMode.FULL_ACCESS);
+        verify(workspaceConverter).toSpec("/project", WorkspaceType.SAND_BOX);
         assertEquals(AgentPermissionMode.FULL_ACCESS,
                 AgentPermissionMode.from(preparer.buildRequest("prompt", context, List.of()).runtimeParametersOrDefault().getAttributes()));
     }
