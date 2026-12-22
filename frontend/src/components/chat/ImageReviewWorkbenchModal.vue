@@ -16,7 +16,8 @@ const emit = defineEmits<{
   (e: 'save', items: ImageReviewDraftItem[]): void;
 }>();
 
-const ZOOM_STEPS = [50, 75, 100, 125, 150] as const;
+const ZOOM_STEPS = [50, 75, 100, 125, 150, 175, 200] as const;
+const ZOOM_WHEEL_STEP = 10;
 const DRAG_THRESHOLD = 8;
 
 const zoom = ref<number>(100);
@@ -109,13 +110,21 @@ const renderCropFromImage = (rect: NormalizedRect): Promise<{dataUrl: string; bl
 };
 
 const zoomOut = () => {
-  const idx = ZOOM_STEPS.indexOf(zoom.value as (typeof ZOOM_STEPS)[number]);
-  if (idx > 0) zoom.value = ZOOM_STEPS[idx - 1];
+  const prev = [...ZOOM_STEPS].reverse().find(step => step < zoom.value);
+  if (prev !== undefined) zoom.value = prev;
 };
 
 const zoomIn = () => {
-  const idx = ZOOM_STEPS.indexOf(zoom.value as (typeof ZOOM_STEPS)[number]);
-  if (idx >= 0 && idx < ZOOM_STEPS.length - 1) zoom.value = ZOOM_STEPS[idx + 1];
+  const next = ZOOM_STEPS.find(step => step > zoom.value);
+  if (next !== undefined) zoom.value = next;
+};
+
+const onCanvasWheel = (event: WheelEvent) => {
+  if (!event.ctrlKey && !event.metaKey) return;
+  event.preventDefault();
+  if (event.deltaY === 0) return;
+  const delta = event.deltaY < 0 ? ZOOM_WHEEL_STEP : -ZOOM_WHEEL_STEP;
+  zoom.value = clamp(zoom.value + delta, ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.length - 1]);
 };
 
 const clearAll = () => {
@@ -432,7 +441,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
         <!-- 主工作台两栏：左侧画布 + 右侧 332px 评论列表 -->
         <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_332px]">
           <!-- 左侧画布区 + 左下角悬浮缩放 -->
-          <div class="relative min-w-0 min-h-0 flex bg-lx-surface-sunken">
+          <div class="relative min-w-0 min-h-0 flex bg-lx-surface-sunken" @wheel="onCanvasWheel">
             <div class="flex-1 min-w-0 min-h-0 overflow-auto flex items-center justify-center p-6 select-none">
               <div
                 class="relative inline-block leading-none border border-lx-border bg-lx-surface shadow-md origin-center"
