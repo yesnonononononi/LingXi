@@ -13,7 +13,7 @@ description: 内置浏览器（lingxi-browser MCP）的操控规范：ref 语义
 
 ## 高频工具速查（不要逐个分轮 `search_tool`）
 
-以下核心工具参数已固定，**禁止按步骤逐个 `search_tool`**；如需未列出的工具（如 `console`/`network`/`tabs`），在首轮一次 `search_tool` 拉齐：
+下表签名即权威：**直接 `call_mcp_tool` 调用，不要再 `list_mcp_tools` 或 `search_tool` 探测表里已有的工具**；只有要用表外的工具（`browser_console` / `browser_network` / `browser_network_detail` / `browser_screenshot` / `browser_tabs`）时，在首轮一次 `search_tool` 拉齐：
 
 - `mcp_lingxi-browser_browser_navigate`: `{ action?: "goto"|"back"|"forward"|"reload", url?, newTab?: false, waitUntilLoad?: true, returnSnapshot?: true, tabId? }`
 - `mcp_lingxi-browser_browser_query`: `{ selector?, limit?: 60, includeDetails?: false, tabId? }`（返回交互元素 `ref`、滚动位置与整页 `textExcerpt`）
@@ -33,6 +33,9 @@ description: 内置浏览器（lingxi-browser MCP）的操控规范：ref 语义
 6. **等待要有条件，流式回答用 `stableMs` + `returnText`。** 提交问题或触发异步渲染后，直接用 `browser_batch([browser_fill(..., submit: true), browser_wait({ stableMs: 1200, timeoutMs: 25000, returnText: true })])` 一步拿到完整正文；不要用 `ms` 盲睡，也不要 `fill` 完回一轮再 `wait`。
 7. **读正文避免脆弱的末节点选择器。** 优先使用 `browser_wait(..., returnText: true)` 或 `browser_query` 返回的 `textExcerpt`；确实需要 `browser_evaluate` 时一次收集完整容器或 `document.body.innerText` 尾部，**不要**用 `[class*="..."]` 取 `els[els.length - 1]`（极易误命中引用角标或嵌套子元素）。
 8. **日志只在需要全量时读。** 动作结果已带 `newErrors`（已过滤无关第三方连接重置噪声）。`browser_console` / `browser_network` 用于读完整缓冲；`browser_network_detail` 只读 `browser_network` 给过的 id。
+9. **iframe / frameset 套壳页面用穿透定位，不用裸 DOM 查询。** 穿透只在 `browser_query`、快照以及 `lx.find` / `lx.findAll` 上生效；裸 `document.querySelectorAll` 只扫顶层文档，在框架页上一条都查不到 —— 找链接与表单元素用 `lx.findAll(selector)`。
+10. **一次 `browser_evaluate` 把同一页面的信息打包带回。** 要摸清一个静态表单，就在一次调用里一起取：radio / checkbox 组（取值与文本）、hidden 字段、提交函数名、是否弹 `confirm` / `alert`；禁止对同一个页面连发多轮单点探测。
+11. **同构重复任务合并成一条 `browser_batch`。** 30 步上限足够装下 N 条同构页面（每条 2~3 步）；把每条地址直接写进自己的步骤里，不要按条拆批、也不要先跑一批再回来取剩余地址。
 
 ## 标准流程
 
@@ -49,3 +52,7 @@ description: 内置浏览器（lingxi-browser MCP）的操控规范：ref 语义
 - 用截图找按钮或链接。
 - 填表用「click 聚焦 + `browser_type`」两步，`browser_fill` 一步就够。
 - `browser_wait({ms: 6000})` 盲等流式回答，而不用 `stableMs` + `returnText`。
+- 读了本技能，还去 `search_tool` 探一遍表里已列出的 `browser_*` 签名。
+- 在 frameset / iframe 套壳页面里用 `document.querySelectorAll` 找链接或表单，而不是 `lx.findAll`。
+- 对同一个表单连发 3~4 轮 `browser_evaluate`：查 radio → 查 hidden → 扒脚本 → 算分。
+- 4 条同构页面拆成 2 批 `browser_batch` 跑。
