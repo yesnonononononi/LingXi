@@ -1436,3 +1436,13 @@ export interface SkillVO {
   name: string;
   description: string;
 }
+
+/** 单个 Skill 的详情（对应后端 SkillDetailVO）：正文与入口文件路径随详情单独下发 */
+export interface SkillDetailVO {
+  name: string;
+  description: string | null;
+  /** 生效那份 SKILL.md 的绝对路径 */
+  path: string;
+  /** SKILL.md 原文 */
+  content: string;
+}

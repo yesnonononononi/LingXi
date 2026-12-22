@@ -61,7 +61,7 @@ export interface BuildSettingsNavOptions {
  * 按 tab 级数平铺展开：
  * - 顶部独立入口：通用设置、插件管理
  * - 个性设置分组：身份与风格 / 快捷键 / 记忆 / 用户资料
- * - 智能体分组：模型配置 / 其它模型配置 / 智能体库 / 团队列表 / 外部连接 / MCP 服务
+ * - 智能体分组：模型配置 / 其它模型配置 / 智能体库 / 团队列表 / 外部连接 / MCP 服务 / 技能
  * - 安全与连接分组：安全中心 / 后端 / 接入码 / 设备
  * - 数据管理分组：存储目录 / 数据清理 / 资料迁移
  * - 系统分组：关于更新
@@ -211,6 +211,18 @@ export function buildSettingsNavGroups(options: BuildSettingsNavOptions): Settin
           groupLabel: agentsGroupLabel,
           iconPaths: ['M5 12h14M5 12a7 7 0 0114 0M5 12a7 7 0 0014 0M12 5V3m0 18v-2m7-7h2M3 12h2'],
           keywords: ['mcp', 'tools', 'server', '工具', '服务'],
+        },
+        {
+          id: 'skills',
+          tab: 'skills',
+          isPrimaryTabEntry: true,
+          label: t('settings.nav.skills'),
+          groupLabel: agentsGroupLabel,
+          iconPaths: [
+            'M22 9l-10-5L2 9l10 5 10-5z',
+            'M6 11.5V17c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5v-5.5',
+          ],
+          keywords: ['skills', 'skill', 'skill.md', '技能'],
         },
         {
           id: 'browser',

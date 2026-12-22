@@ -62,6 +62,11 @@ declare module '../slots/contract' {
       readonly kind: 'single';
       readonly owner: {readonly isDark: boolean};
     };
+    /** 「技能」设置页。 */
+    'settings.tab.skills': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
     /** 「数据管理」设置页。 */
     'settings.tab.data': {
       readonly kind: 'single';
@@ -107,6 +112,7 @@ export const SETTINGS_AND_MODEL_SLOT_NAMES = [
   'settings.tab.agents',
   'settings.tab.teams',
   'settings.tab.mcp',
+  'settings.tab.skills',
   'settings.tab.data',
   'settings.tab.security',
   'settings.tab.remote',

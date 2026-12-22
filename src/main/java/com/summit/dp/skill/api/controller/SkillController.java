@@ -2,10 +2,12 @@ package com.summit.dp.skill.api.controller;
 
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.skill.application.service.SkillQueryService;
+import com.summit.dp.skill.application.vo.SkillDetailVO;
 import com.summit.dp.skill.application.vo.SkillVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -25,5 +27,11 @@ public class SkillController {
     @GetMapping("/list")
     public Result<List<SkillVO>> list() {
         return Result.success(skillQueryService.listSkills());
+    }
+
+    /** 单个 Skill 的详情与正文；名字取自清单，清单里没有时按业务错误返回。 */
+    @GetMapping("/detail")
+    public Result<SkillDetailVO> detail(@RequestParam("name") String name) {
+        return Result.success(skillQueryService.skillDetail(name));
     }
 }
