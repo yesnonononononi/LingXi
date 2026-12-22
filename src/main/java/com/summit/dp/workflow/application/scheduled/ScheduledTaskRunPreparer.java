@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.application.scheduled;
 
-import cn.hutool.core.codec.Base64;
 import com.summit.core.agent.Image;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.turn.domain.model.SubmitMode;
@@ -8,6 +7,7 @@ import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ExecutionOverrides;
 import com.summit.dp.workflow.application.chat.RequestPreparer;
 import com.summit.dp.workflow.application.chat.RuntimeContext;
+import com.summit.dp.workflow.application.image.ModelImageEncoder;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTask;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskAttachment;
 import lombok.RequiredArgsConstructor;
@@ -66,7 +66,7 @@ public class ScheduledTaskRunPreparer {
         }
         List<Image> images = new ArrayList<>(stored.size());
         for (ScheduledTaskAttachment attachment : stored) {
-            images.add(Image.from(Base64.encode(attachmentStore.read(attachment)), attachment.mime()));
+            images.add(ModelImageEncoder.encode(attachmentStore.read(attachment), attachment.mime()));
         }
         return images;
     }

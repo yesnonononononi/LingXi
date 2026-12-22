@@ -1,9 +1,9 @@
 package com.summit.dp.workflow.application.chat.schema.formatter;
 
-import cn.hutool.core.codec.Base64;
 import com.summit.core.agent.Image;
 import com.summit.dp.session.domain.model.ImageReviewSchema;
 import com.summit.dp.workflow.application.chat.schema.SchemaImageArchiver;
+import com.summit.dp.workflow.application.image.ModelImageEncoder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -58,6 +58,6 @@ public class ImageReviewFormatterStrategy implements InputSchemaFormatterStrateg
     }
 
     private static Image toImage(SchemaImageArchiver.ArchivedImage archived) {
-        return Image.from(Base64.encode(archived.bytes()), archived.mime());
+        return ModelImageEncoder.encode(archived.bytes(), archived.mime());
     }
 }

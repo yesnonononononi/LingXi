@@ -5,6 +5,7 @@ import com.summit.core.agent.Image;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
+import com.summit.dp.workflow.application.image.ModelImageEncoder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -49,7 +50,7 @@ public class ChatImageResolver {
         List<Image> all = new ArrayList<>(detailed.size());
         for (ResolvedImage item : detailed) {
             if (item instanceof UploadedImage uploaded) {
-                all.add(Image.from(Base64.encode(uploaded.bytes()), uploaded.mime()));
+                all.add(ModelImageEncoder.encode(uploaded.bytes(), uploaded.mime()));
             } else if (item instanceof ExternalImage external) {
                 all.add(external.image());
             }

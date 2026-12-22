@@ -270,7 +270,7 @@ impl BackendManager {
                 "-Duser.language=zh",
                 "-Duser.country=CN",
                 "-Xms64m",
-                "-Xmx512m",
+                "-Xmx768m",
                 "-Xss512k",
                 "-XX:MaxMetaspaceSize=192m",
                 "-XX:ReservedCodeCacheSize=96m",

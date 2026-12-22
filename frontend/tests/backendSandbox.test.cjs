@@ -26,11 +26,11 @@ test('安装版启动器只传安装根目录与独立状态目录，并轮询 /
   assert.match(backendRs, /\/startup\/ready/);
 });
 
-test('安装版 JVM 堆上限固定为 512MiB，并剥离 Windows verbatim 路径前缀', () => {
+test('安装版 JVM 堆上限固定为 768MiB，并剥离 Windows verbatim 路径前缀', () => {
   const xmxMatches = [...backendRs.matchAll(/"-Xmx(\d+)([kmg])"/gi)];
   assert.equal(xmxMatches.length, 1, '应仅配置一条 -Xmx 堆上限参数');
   const unitBytes = { k: 1024, m: 1024 ** 2, g: 1024 ** 3 };
   const heapBytes = Number(xmxMatches[0][1]) * unitBytes[xmxMatches[0][2].toLowerCase()];
-  assert.equal(heapBytes, 512 * 1024 ** 2);
+  assert.equal(heapBytes, 768 * 1024 ** 2);
   assert.match(backendRs, /fn strip_verbatim_prefix\(/);
 });

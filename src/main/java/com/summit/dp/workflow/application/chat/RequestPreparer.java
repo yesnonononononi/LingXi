@@ -1,6 +1,5 @@
 package com.summit.dp.workflow.application.chat;
 
-import cn.hutool.core.codec.Base64;
 import cn.hutool.core.util.IdUtil;
 import com.summit.core.agent.*;
 import com.summit.core.conf.McpConfig;
@@ -65,6 +64,7 @@ import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.workflow.application.chat.schema.formatter.ChatInputSchemaFormatter;
+import com.summit.dp.workflow.application.image.ModelImageEncoder;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
@@ -973,7 +973,7 @@ public class RequestPreparer {
                         && UploadRules.AttachmentKind.IMAGE.code().equals(located.get().meta().kind())) {
                     SessionAttachmentStore.AttachmentContent content = sessionAttachments.readBytes(sessionId, id)
                             .orElseThrow(() -> new ClientException("图片附件已失效，请重新上传"));
-                    modelImages.add(Image.from(Base64.encode(content.data()), content.meta().mime()));
+                    modelImages.add(ModelImageEncoder.encode(content.data(), content.meta().mime()));
                     imageAttachments.add(MessageAttachment.fromStored(content.meta(), null));
                 } else {
                     documentAttachmentIds.add(id);
@@ -992,7 +992,7 @@ public class RequestPreparer {
                     UploadRules.ResolvedAttachmentType type = UploadRules.requireSupportedImage(uploaded.mime());
                     SessionAttachmentStore.StoredAttachment stored = sessionAttachments.store(
                             sessionId, type, uploaded.name(), uploaded.bytes());
-                    modelImages.add(Image.from(Base64.encode(uploaded.bytes()), type.mime()));
+                    modelImages.add(ModelImageEncoder.encode(uploaded.bytes(), type.mime()));
                     imageAttachments.add(MessageAttachment.fromStored(stored, null));
                 } else if (item instanceof ChatImageResolver.ExternalImage external) {
                     modelImages.add(external.image());

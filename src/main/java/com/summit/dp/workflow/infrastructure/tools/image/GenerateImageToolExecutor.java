@@ -23,6 +23,7 @@ import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.model.ModelHeaderTemplates;
 import com.summit.dp.tools.application.port.ToolCatalog;
+import com.summit.dp.workflow.application.image.ModelImageEncoder;
 import com.summit.dp.workflow.infrastructure.tools.file.FileEditRecorder;
 import com.summit.dp.workflow.infrastructure.tools.file.FileEditReport;
 import com.summit.dp.workflow.infrastructure.tools.file.FileMutation;
@@ -34,7 +35,6 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -124,8 +124,8 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
             return ToolExecuteResult.success(mapper.writeValueAsString(Map.of("ok", true, "path", target.relativePath(),
                     "previewUrl", url, "bytes", bytes.length, "modelName", quota.config().getModelName(), "size", options.size(),
                     "note", "图片随本次结果一并送达模型，可直接描述画面；文件已保存到工作区。")), ToolResultType.NORMAL, Map.copyOf(metadata))
-                    .withImages(List.of(ToolImage.of(Image.from(Base64.getEncoder().encodeToString(bytes),
-                            mimeTypeOf(bytes)), "生成的" + target.relativePath())));
+                    .withImages(List.of(ToolImage.of(ModelImageEncoder.encode(bytes, mimeTypeOf(bytes)),
+                            "生成的" + target.relativePath())));
         } catch (Exception error) {
             if (error instanceof InterruptedException) Thread.currentThread().interrupt();
             return ToolExecuteResult.err("生图失败: " + error.getMessage(), ToolResultType.NORMAL, Map.copyOf(metadata));

@@ -159,9 +159,9 @@ class RequestPreparerModelFallbackTest {
         assertEquals(true, request.runtimeParametersOrDefault().getAttributes().get(ExecutionAttributes.MODEL_VISION));
     }
 
-    /** Data URL 只要是合法 base64 即可：这些用例验证的是准入判定，不验证像素本身。 */
+    /** 用例验证的是准入判定：图片本体仍须是能解码的真图，模型图片编码入口会校验像素可读性。 */
     private static final String PNG_DATA_URL = "data:image/png;base64,"
-            + "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AH+7EAAAAASUVORK5CYII=";
+            + "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
     private static ChatCommand commandWithImage() {
         return new ChatCommand("这张图里是什么", SESSION_ID, null, null, null, null, SubmitMode.AUTO,
