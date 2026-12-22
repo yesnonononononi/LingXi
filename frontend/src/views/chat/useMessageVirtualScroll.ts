@@ -10,6 +10,8 @@ import {
 const FOLLOW_THRESHOLD_PX = 96;
 /** 连续补算上限：新渲染出的行仍没盖住视口时最多再算几轮，防止空转。 */
 const MAX_FOLLOW_UP_PASSES = 6;
+/** 列宽落定的判静窗口（ms）：侧栏收缩的宽度动画约 300ms，结束后静默这么久再重新量高。 */
+const WIDTH_SETTLE_MS = 150;
 
 export interface VirtualMessageScrollOptions {
   /** 当前展示的消息序列（旧 → 新） */
@@ -44,6 +46,9 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
   let observer: ResizeObserver | null = null;
   /** 上一轮的消息头 id：用来识别「触顶前置插入历史」，那一轮不做锚定补偿。 */
   let lastHeadId: string | null = null;
+  /** 上一次参与测量时的列宽：宽度变化期间只记宽度、不测量不重排。 */
+  let lastMeasuredWidth: number | undefined;
+  let widthSettleTimer: ReturnType<typeof setTimeout> | null = null;
 
   const renderSlots = (): HTMLElement[] => {
     const listEl = options.list();
@@ -128,6 +133,15 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
       : setTimeout(run, 16) as unknown as number;
   };
 
+  const scheduleWidthSettle = (): void => {
+    if (widthSettleTimer !== null) clearTimeout(widthSettleTimer);
+    widthSettleTimer = setTimeout(() => {
+      widthSettleTimer = null;
+      passes = 0;
+      sync();
+    }, WIDTH_SETTLE_MS);
+  };
+
   /** 一次完整对账：量高 → 算窗口 → 补渲染 → 还原锚点。 */
   const sync = (): void => {
     if (disposed) return;
@@ -136,6 +150,18 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
     if (!el || !listEl || el.clientHeight <= 0 || typeof el.getBoundingClientRect !== 'function') {
       ready.value = false;
       return;
+    }
+    // 列宽变化（侧栏 w-0↔w-64 的 300ms 过渡、拖宽面板）会让每一行重新折行：
+    // 这些帧里量高与改窗口都是白忙，还给浏览器叠一层强制重排。只记新宽度，落定后再量。
+    const width = listEl.clientWidth;
+    if (width > 0) {
+      if (lastMeasuredWidth === undefined) {
+        lastMeasuredWidth = width;
+      } else if (width !== lastMeasuredWidth) {
+        lastMeasuredWidth = width;
+        scheduleWidthSettle();
+        return;
+      }
     }
     const messages = options.messages();
     if (messages.length === 0) {
@@ -202,6 +228,10 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
     disposed = true;
     observer?.disconnect();
     observer = null;
+    if (widthSettleTimer !== null) {
+      clearTimeout(widthSettleTimer);
+      widthSettleTimer = null;
+    }
     if (rafId !== null) {
       if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
       else clearTimeout(rafId as unknown as ReturnType<typeof setTimeout>);
