@@ -8,7 +8,7 @@ import com.summit.dp.toolcall.domain.model.ToolCall;
 import com.summit.dp.toolcall.domain.model.ToolCallAction;
 import com.summit.dp.toolcall.domain.model.ToolCallKind;
 import com.summit.dp.toolcall.domain.repo.ToolCallRepository;
-import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
+import com.summit.dp.workflow.application.port.SessionEventStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -35,7 +35,7 @@ public class ToolCallWorkflowService {
     private final ApprovalKindHandlers approvalHandlers;
 
     /** v1 请求级 SSE：命令审批在提交前先建流，恢复期事件与命令输出经它下发。 */
-    private final SseEventPublisher sseEventPublisher;
+    private final SessionEventStream sseEventPublisher;
     private final ExecutionLocator executionLocator;
 
     /**

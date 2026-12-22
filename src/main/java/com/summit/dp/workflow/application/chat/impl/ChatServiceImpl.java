@@ -17,9 +17,9 @@ import com.summit.dp.workflow.application.chat.ResendTargetResolver.ResendTarget
 import com.summit.dp.workflow.application.input.InputWakeupService;
 import com.summit.dp.workflow.application.lifecycle.*;
 import com.summit.dp.workflow.application.pending.*;
+import com.summit.dp.workflow.application.port.SessionEventStream;
 import com.summit.dp.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
-import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -40,7 +40,7 @@ import java.util.UUID;
 @Slf4j
 public class ChatServiceImpl implements ChatService {
 
-    private final SseEventPublisher sseEventPublisher;
+    private final SessionEventStream sseEventPublisher;
     private final RequestPreparer requestPreparer;
     /** 生命周期统一编排：暂停与恢复都从它走，ChatServiceImpl 不再直接碰控制信号。 */
     private final ExecutionLifecycleOrchestrator lifecycle;

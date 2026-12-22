@@ -2,6 +2,7 @@ package com.summit.dp.workflow.infrastructure.stream;
 
 import com.summit.core.conversation.event.Event;
 import com.summit.dp.remote.application.RemoteCredentialResolver;
+import com.summit.dp.workflow.application.port.SessionEventStream;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.ContextClosedEvent;
@@ -31,7 +32,7 @@ import java.util.concurrent.TimeUnit;
  */
 @Slf4j
 @Component
-public class SseEventPublisher extends AbstractEventTransport<SseEmitter> {
+public class SseEventPublisher extends AbstractEventTransport<SseEmitter> implements SessionEventStream {
 
     private static final long HEARTBEAT_INTERVAL_SECONDS = 30;
 
@@ -83,6 +84,7 @@ public class SseEventPublisher extends AbstractEventTransport<SseEmitter> {
      * @param rootSessionId 根会话 ID；根会话自身的订阅与子会话事件都路由到该键
      * @return the emitter to write to
      */
+    @Override
     public SseEmitter connect(long rootSessionId) {
         SseEmitter emitter = newEmitter();
         if (!register(rootSessionId, emitter)) {
@@ -120,6 +122,7 @@ public class SseEventPublisher extends AbstractEventTransport<SseEmitter> {
      *
      * @param emitter 待收尾的流
      */
+    @Override
     public void finish(SseEmitter emitter) {
         if (emitter == null) {
             return;

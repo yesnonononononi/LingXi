@@ -4,7 +4,7 @@ import com.summit.dp.execution.application.service.ExecutionLocator;
 import com.summit.dp.shared.utils.CommandDigest;
 import com.summit.dp.toolcall.domain.model.ToolCall;
 import com.summit.dp.toolcall.domain.model.ToolCallAction;
-import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
+import com.summit.dp.workflow.application.port.SessionEventStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -31,7 +31,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class ToolCallDecisionService {
 
     private final ExecutionLocator executionLocator;
-    private final SseEventPublisher sseEventPublisher;
+    private final SessionEventStream sseEventPublisher;
     private final InteractionDecisionEngine engine;
     private final ReactiveDecisionContract contract;
 
