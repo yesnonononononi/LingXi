@@ -21,3 +21,14 @@ _lx_run_default_uninstall:
 
 _lx_done_legacy_uninstall:
 !macroend
+
+; 随包 lx CLI 的启动器：写在安装目录，用 %~dp0 相对定位随包 node 与 CLI 产物，
+; 卸载时随安装目录一起清除，不往 PATH 或系统目录留任何东西。
+!macro NSIS_HOOK_POSTINSTALL
+  FileOpen $0 "$INSTDIR\lx.cmd" w
+  FileWrite $0 '@echo off$\r$\n'
+  FileWrite $0 'setlocal$\r$\n'
+  FileWrite $0 '"%~dp0resources\node\node.exe" "%~dp0resources\lx-cli\index.js" %*$\r$\n'
+  FileWrite $0 'exit /b %ERRORLEVEL%$\r$\n'
+  FileClose $0
+!macroend
