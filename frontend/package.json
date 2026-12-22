@@ -46,7 +46,7 @@
     "tauri:build": "tauri build",
     "backend:runtime": "node scripts/build-backend-runtime.mjs",
     "python:runtime": "node scripts/build-python-runtime.mjs",
-    "cli:runtime": "npm --prefix ../packages/lx-cli ci && npm --prefix ../packages/lx-cli run build",
+    "cli:runtime": "node scripts/build-cli-runtime.mjs",
     "node:runtime": "node scripts/build-node-runtime.mjs",
     "backend:test": "node scripts/build-backend.mjs test",
     "backend:verify": "node scripts/build-backend.mjs verify",

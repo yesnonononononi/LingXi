@@ -40,7 +40,9 @@ _lx_done_legacy_uninstall:
   _lx_path_added:
 !macroend
 
-; 卸载前把安装目录从 PATH 摘掉，不留指向已删除目录的死条目。
+; 卸载前把安装目录从 PATH 摘掉，不留指向已删除目录的死条目；
+; 启动器是运行时生成的，卸载器不会自己清，得手动删。
 !macro NSIS_HOOK_PREUNINSTALL
+  Delete "$INSTDIR\lx.cmd"
   ExecWait 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\scripts\lx-path.ps1" -Action remove -Dir "$INSTDIR"' $1
 !macroend
