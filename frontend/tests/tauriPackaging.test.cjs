@@ -50,6 +50,11 @@ test('Tauri 打包配置（tauri.conf.json / Cargo.toml / NSIS hooks）与版本
   assert.equal(tauriConf.identifier, 'com.lingxi.lx');
   assert.equal(tauriConf.productName, 'LX');
   assert.ok(Array.isArray(tauriConf.bundle.icon) && tauriConf.bundle.icon.includes('icons/icon.ico'));
+  assert.equal(
+    tauriConf.bundle.resources['../../packages/lx-cli/dist/index.js'],
+    'resources/lx-cli/index.js',
+    '安装包必须携带 lx CLI 产物'
+  );
   assert.equal(tauriConf.bundle.windows.nsis.installerHooks, 'nsis/hooks.nsh');
 
   const hooks = fs.readFileSync(path.join(frontendRoot, 'src-tauri/nsis/hooks.nsh'), 'utf8');

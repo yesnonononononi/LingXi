@@ -56,7 +56,9 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            packages/lx-cli/package-lock.json
 
       - name: 设置 Rust 工具链与缓存
         uses: dtolnay/rust-toolchain@stable
@@ -129,6 +131,14 @@ jobs:
       - name: 构建随包 Python（embeddable + pip）
         working-directory: frontend
         run: npm run python:runtime
+
+      # 随包 CLI 产物：packages/lx-cli/dist 是 .gitignore 目录，干净 runner 上不存在，
+      # 漏了这步 tauri_build 在构建脚本阶段校验 resources 时就会直接红。
+      - name: 构建随包 lx CLI（esbuild 单文件产物）
+        working-directory: packages/lx-cli
+        run: |
+          npm ci
+          npm run build
 
       # ⚠️ plugins-dist/ 是 .gitignore 目录，干净 runner 上不存在，而 extraResources 从 ../plugins-dist 取
       #    *.zip —— 漏了这步就打出一个「一个内置插件都没有」的安装包，而且闸门全绿。
