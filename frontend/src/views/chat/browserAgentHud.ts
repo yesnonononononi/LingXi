@@ -1,11 +1,12 @@
 /**
  * 内置浏览器 Agent 虚拟鼠标 HUD 与操控态生命周期桥接。
  *
- * <p>状态机严格门控：仅在 Agent 调用内置 {@code lingxi-browser} MCP 浏览器操作工具时进入操控态，
- * 其余对话思考、外置 MCP 或普通工具调用保持 {@code idle} 零 IPC 空转。</p>
+ * <p>状态机严格门控：仅在 Agent 本轮首次调用内置 {@code lingxi-browser} MCP 浏览器操作工具时进入操控态，
+ * 未触及浏览器工具的普通对话与外置 MCP 调用保持 {@code idle} 零 IPC 空转。</p>
  *
  * <p>只同步简洁动作阶段（调用工具名 / 思考中 / 等待确认），不推送流式思考正文，也不传 x/y 坐标，
- * 指针坐标由 Rust {@code browser_mcp} 精确驱动；执行结束或切离浏览器工具时立即释放操控态与指针。</p>
+ * 指针坐标由 Rust {@code browser_mcp} 精确驱动；进入操控态后持续保持光晕与虚拟鼠标（中途调用非浏览器工具不关闭），
+ * 直到本轮会话执行结束时统一释放操控态与指针。</p>
  */
 import type {AgentEvent} from '../../types/Event';
 
@@ -76,9 +77,11 @@ export interface BrowserAgentHudBridge {
   /**
    * 声明当前是否存在可承载 HUD 的网页标签（预览面板展开且有页面标签）。
    *
-   * <p>目标不可用时整条链路静默；若此前处于操控态，目标消失瞬间补发一次释放。</p>
+   * <p>目标不可用时整条链路静默；目标就绪且当前已处于操控态时立刻补发激活，目标消失时释放。</p>
    */
   setTargetAvailable: (available: boolean) => void;
+  /** 显式结束本轮操控态（用于会话运行态转非运行态兜底，避免断流漏掉终态事件导致光晕残留）。 */
+  release: () => void;
   dispose: () => void;
 }
 
@@ -120,7 +123,14 @@ export function createBrowserAgentHudBridge(options?: BrowserAgentHudOptions): B
     const next = available === true;
     if (next === targetAvailable) return;
     targetAvailable = next;
-    if (!next) {
+    if (next) {
+      if (state !== 'idle') {
+        const updateAgentHud = getUpdater();
+        if (updateAgentHud) {
+          void updateAgentHud({active: true, phase: lastPhase, label: lastLabel}).catch(() => undefined);
+        }
+      }
+    } else {
       releaseControl();
     }
   };
@@ -135,9 +145,9 @@ export function createBrowserAgentHudBridge(options?: BrowserAgentHudOptions): B
             options?.onFirstBrowserTool?.();
           }
           pushActive('browser_busy', 'busy', formatBrowserToolLabel(event.toolName));
-        } else {
-          // Agent 切去调用非浏览器工具，立即退出浏览器操控态。
-          releaseControl();
+        } else if (state === 'browser_busy') {
+          // 会话执行尚未结束：切去调用非浏览器工具时保持光晕与虚拟鼠标，仅切回思考态。
+          pushActive('browser_thinking', 'thinking', '思考中');
         }
         break;
       }
@@ -173,10 +183,14 @@ export function createBrowserAgentHudBridge(options?: BrowserAgentHudOptions): B
     }
   };
 
-  const dispose = () => {
+  const release = () => {
     autoOpenedInRun = false;
     releaseControl();
   };
 
-  return {onEvent, setTargetAvailable, dispose};
+  const dispose = () => {
+    release();
+  };
+
+  return {onEvent, setTargetAvailable, release, dispose};
 }

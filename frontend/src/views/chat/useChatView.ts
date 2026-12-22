@@ -641,6 +641,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       if (status === previous) return;
       invalidateReconcile();
       if (!isSessionRunning(String(status))) {
+        browserAgentHud.release();
         const owner = currentActiveSession.value?.id ?? null;
         if (owner) {
           void reconcileSessionAfterStream(String(owner));
