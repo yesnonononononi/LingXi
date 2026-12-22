@@ -261,8 +261,9 @@ lingxi:
       max-iterations: 1024
       # 连续压缩轮次上限：连续这么多轮都在压缩就直接结束本次执行，避免烧光预算。
       max-consecutive-compactions: 3
-      # 每多少轮上报一次上下文用量（进度显示用）。上报要数一遍全量 token，不必每轮都做。
-      usage-report-interval: 5
+      # 每多少轮上报一次上下文用量（进度显示用）。每轮报：token 计数每个检查点本来就要做，
+      # 上报只是一帧小事件；整轮快照只在摘要压缩相位推（见 TurnViewRuntimeListener）。
+      usage-report-interval: 1
 
 
 

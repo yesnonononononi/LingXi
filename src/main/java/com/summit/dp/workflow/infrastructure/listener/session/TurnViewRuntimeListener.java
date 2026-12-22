@@ -8,14 +8,13 @@ import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
 
 /**
- * 轮次**状态边界**与**用量变化**上的块快照推送：开始 / 挂起 / 恢复 / 终态 / 上下文用量变化各推一帧整轮快照。
+ * 轮次**状态边界**与**摘要压缩**上的块快照推送：开始 / 挂起 / 恢复 / 终态 / 摘要压缩各推一帧整轮快照。
  *
  * <p><b>为什么这些时点必须推整轮而不是增量</b>：状态边界往往伴随块的**结构性变化**
  * （新一轮模型调用产生新的思考/正文/工具块），增量列表表达不了「多了几块」。
  * 整轮快照由前端按 {@code viewVersion} 整体替换，天然幂等 —— 重复或乱序到达都无害。</p>
  *
- * <p><b>为什么用量变化也要推</b>：上下文压缩发生在轮次内部，不触发任何执行状态边界，
- * 但前端需要立即看到用量回落（见 {@link #onContextUpdated}）。</p>
+ * <p><b>为什么不是每个用量事件都推</b>：见 {@link #onContextUpdated}。</p>
  *
  * <p><b>为什么 order 低于 {@code ChatTurnRuntimeListener}</b>：快照读的是
  * {@code chat_turn} 的<b>已落库状态</b>。轮次监听器负责把状态先写进去（它取
@@ -67,20 +66,33 @@ public class TurnViewRuntimeListener implements RuntimeListener, ContextListener
     }
 
     /**
-     * 上下文用量变化也推整轮快照。
+     * 摘要压缩相位推整轮快照，其余用量事件不推。
      *
-     * <p><b>为什么单独挂这一钩子</b>：用量（{@code ContextUsageMetric}）变化<b>不改变执行状态</b> ——
-     * 压缩在轮次内部发生，期间不会触发 start/suspend/resume/completed 任一状态边界。
-     * 若只挂状态边界，前端在上下文被压缩时看不到用量从「将满」回落到「宽松」，
-     * 直到本轮终态才一次性对齐。这里补上，保持「前端看到的用量始终是权威值」。</p>
+     * <p><b>为什么摘要压缩必须推</b>：压缩在轮次内部发生，不触发任何状态边界，但会话上的落库用量
+     * 会被改写（{@code ContextCompactionService} 写回），前端需要立即看到用量回落与块结构校准，
+     * 否则只能等到本轮终态才一次性对齐。</p>
      *
-     * <p>快照读的是已落库的 {@code chat_turn} + {@code session}；用量由
-     * {@code TurnViewAssembler#resolveMetric} 从会话快照取。压缩阶段事件本身的 {@code usage}
-     * 不入快照 —— 真源仍是会话上的持久化用量，避免「事件里的瞬时值」与「落库值」两套口径。</p>
+     * <p><b>为什么普通用量更新（{@code UPDATE}）不推</b>：那只是进度显示，前端已由 {@code CONTEXT_UPDATE}
+     * 小帧刷新用量环；为它每轮再装配一帧整轮快照要读整轮消息、组装全部块，成本随轮数平方增长，
+     * 而运行中会话的落库用量此刻并没有变（{@code TurnViewAssembler#resolveMetric} 取的是会话快照）。</p>
+     *
+     * <p><b>为什么跳过 PRUNE 档</b>：本地剪枝在每个检查点都会跑，既不落库用量，前端也不把它渲染成
+     * 「压缩中」，推它只是白费一次整轮装配。</p>
      */
     @Override
     public void onContextUpdated(ContextUpdateEvent event) {
+        if (!rewritesContext(event)) {
+            return;
+        }
         snapshot(event);
+    }
+
+    /** 只有摘要压缩真正改写了上下文与用量；普通用量更新与本地剪枝都只是观测。 */
+    private static boolean rewritesContext(ContextUpdateEvent event) {
+        return event != null
+                && event.getPhase() != null
+                && event.getPhase() != ContextUpdateEvent.Phase.UPDATE
+                && event.getBand() != ContextUpdateEvent.Band.PRUNE;
     }
 
     /** 取执行 ID 推整轮快照；异常由 {@code RuntimeEventPublisher} 按 {@code Behavior.CONTAIN} 统一隔离。 */
