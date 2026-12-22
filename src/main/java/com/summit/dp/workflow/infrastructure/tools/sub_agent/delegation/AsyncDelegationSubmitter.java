@@ -36,7 +36,8 @@ public class AsyncDelegationSubmitter {
 
     private final SubAgent subAgent;
     private final SessionExecutionRegistry sessionExecutionRegistry;
-    private final SubSessionResolver subSessionResolver;
+    /** 启动编排骨架：准入、启动请求构造与未开跑撤销与外部 ACP 子代理共用一份实现。 */
+    private final DelegationLaunchSupport launchSupport;
     private final DelegationRecorder delegationRecorder;
     private final ModelContextService modelContextService;
     private final ExecutionControl executionControl;
@@ -61,7 +62,7 @@ public class AsyncDelegationSubmitter {
                                     ExecutionLaunchGateway executionLaunchGateway) {
         this.subAgent = subAgent;
         this.sessionExecutionRegistry = sessionExecutionRegistry;
-        this.subSessionResolver = subSessionResolver;
+        this.launchSupport = new DelegationLaunchSupport(sessionExecutionRegistry, subSessionResolver);
         this.delegationRecorder = delegationRecorder;
         this.modelContextService = modelContextService;
         this.executionControl = executionControl;
@@ -83,7 +84,7 @@ public class AsyncDelegationSubmitter {
      *   <li><b>交接后</b>（{@link ExecutionLaunchGateway#submit} 已拿到请求）：线程池拒绝与准入被拒
      *       都由网关调 {@code onUnstarted} 撤销，本类不再兜第二遍。</li>
      * </ul>
-     * 两段互斥，撤销动作也只有 {@link #revokeChild} 一份实现 —— 这正是之前「统一入口撤一次、
+     * 两段互斥，撤销动作也只有 {@link DelegationLaunchSupport#revokeChild} 一份实现 —— 这正是之前「统一入口撤一次、
      * 工具侧再撤一次」那个双重归属被收敛掉的地方。工具侧现在只负责把失败报回给模型。
      */
     public void submit(AsyncDelegationTask task) {
@@ -107,33 +108,8 @@ public class AsyncDelegationSubmitter {
         throwIf(task == null, "委派任务不能为空");
         throwIf(task.numericSubSessionId() == null, "子会话标识不能为空");
         throwIf(task.request() == null || task.request().getExecutionId() == null, "子执行请求缺少执行标识");
-        return new ExecutionLaunchSpec(ExecutionLaunchRole.SUB_AGENT, executorService, null,
-                () -> sessionExecutionRegistry.tryStartChild(task.request().getExecutionId()),
-                () -> {
-                    abandonUnstarted(task);
-                    log.info("子执行未开跑（根已取消）: rootSessionId={}, subSessionId={}",
-                            task.rootSessionId(), task.numericSubSessionId());
-                },
-                () -> runChild(task));
-    }
-
-    /** 撤销子登记的唯一实现：调用点只有「交接前兜底」与「网关 onUnstarted」两处，且互斥。 */
-    private void revokeChild(AsyncDelegationTask task) {
-        sessionExecutionRegistry.revokeChild(task.rootSessionId(), task.numericSubSessionId(),
-                task.request().getExecutionId());
-    }
-
-    /**
-     * 未开跑即撤销：除撤销待启动登记外，还要收回工具内预建的那条子会话行。
-     *
-     * <p>复用的行不能删（那是既有归属）；启动请求本身没构造出来（{@code target} 为空）时也
-     * 无从知道有没有建过行 —— 那条路径会在 {@code childLaunchSpec} 就抛错，工具侧还走不到建行。</p>
-     */
-    private void abandonUnstarted(AsyncDelegationTask task) {
-        revokeChild(task);
-        if (task.target() != null && !task.target().reused()) {
-            subSessionResolver.discardSubSession(task.numericSubSessionId());
-        }
+        return launchSupport.launchSpec(task.request().getExecutionId(), executorService, task.rootSessionId(),
+                task.numericSubSessionId(), task.target(), () -> runChild(task), "子执行");
     }
 
     /**
@@ -143,13 +119,13 @@ public class AsyncDelegationSubmitter {
      * 也走不到登记那一步，不会有残留。</p>
      */
     private void revokeChildQuietly(AsyncDelegationTask task, RuntimeException cause) {
-        try {
-            abandonUnstarted(task);
-            log.warn("启动请求构造失败，已撤销待启动子登记: rootSessionId={}, subSessionId={}",
-                    task.rootSessionId(), task.numericSubSessionId(), cause);
-        } catch (RuntimeException unresolvable) {
-            log.error("启动请求构造失败且无法撤销子登记: task={}", task, cause);
+        if (task == null) {
+            log.error("启动请求构造失败且无法撤销子登记: task=null", cause);
+            return;
         }
+        launchSupport.revokeQuietly(task.rootSessionId(), task.numericSubSessionId(),
+                task.request() == null ? null : task.request().getExecutionId(), task.target(),
+                cause, "子执行");
     }
 
     /** 统一启动入口：与根会话共用同一个实例。 */

@@ -50,16 +50,13 @@ public class SubSessionTurnRecorder {
         TextModelConfig model = modelSpec == null
                 ? null
                 : runtimeConfigurations.resolveModel(modelSpec.getId(), modelSpec.getVersion());
-        long childTurnId = chatTurnService.acceptTurn(
-                turn.subSessionId(),
-                turn.rootSessionId(),
-                turn.parentTurnId(),
-                ExecutionIdentity.numericOrNull(turn.request().getExecutionId()),
+        long childTurnId = acceptChildTurn(turn.rootSessionId(), turn.subSessionId(), turn.parentTurnId(),
+                turn.request().getExecutionId(),
                 // 子执行不是用户直接发起的请求：没有发送意图，也不挂在调用方的目标上。
-                TurnAcceptSnapshot.plain(model == null
+                model == null
                         ? TurnModelSnapshot.of(null, null, null)
                         // 框架配置不再带 provider 名，新轮次的提供方如实留空。
-                        : TurnModelSnapshot.of(model.getModelName(), null, model.getReasoningEffort())));
+                        : TurnModelSnapshot.of(model.getModelName(), null, model.getReasoningEffort()));
 
         // 子执行自己的事件归属：会话是子会话、轮次是刚建的子轮次，根会话与代际由调用方给定。
         turn.request().runtimeParametersOrDefault().setEventMetaData(ExecutionEventMetadata.ofSubAgent(
@@ -71,13 +68,8 @@ public class SubSessionTurnRecorder {
                 agentId(turn),
                 agentName(turn)));
 
-        try {
-            transcriptService.appendUser(turn.subSessionId(), turn.rootSessionId(), childTurnId,
-                    UserMessageEntity.from(turn.task()));
-        } catch (RuntimeException error) {
-            markTerminalQuietly(turn.rootSessionId(), turn.request().getExecutionId(), ChatTurnStatus.FAILED);
-            throw error;
-        }
+        appendTaskMessage(turn.rootSessionId(), turn.subSessionId(), childTurnId,
+                turn.request().getExecutionId(), turn.task());
         return childTurnId;
     }
 
@@ -87,19 +79,32 @@ public class SubSessionTurnRecorder {
      */
     public long recordExternal(long rootSessionId, long subSessionId, Long parentTurnId,
                                String executionId, String modelName, String task) {
-        long childTurnId = chatTurnService.acceptTurn(
+        long childTurnId = acceptChildTurn(rootSessionId, subSessionId, parentTurnId, executionId,
+                TurnModelSnapshot.of(modelName, null, null));
+        appendTaskMessage(rootSessionId, subSessionId, childTurnId, executionId, task);
+        return childTurnId;
+    }
+
+    /** 建子轮次：两条子执行入口共用同一份接受快照口径。 */
+    private long acceptChildTurn(long rootSessionId, long subSessionId, Long parentTurnId, String executionId,
+                                 TurnModelSnapshot modelSnapshot) {
+        return chatTurnService.acceptTurn(
                 subSessionId,
                 rootSessionId,
                 parentTurnId,
                 ExecutionIdentity.numericOrNull(executionId),
-                TurnAcceptSnapshot.plain(TurnModelSnapshot.of(modelName, null, null)));
+                TurnAcceptSnapshot.plain(modelSnapshot));
+    }
+
+    /** 追加用户任务消息：消息没写成时把刚建的轮次收口为失败终态，不留孤立 ACCEPTED 行。 */
+    private void appendTaskMessage(long rootSessionId, long subSessionId, long childTurnId,
+                                   String executionId, String task) {
         try {
             transcriptService.appendUser(subSessionId, rootSessionId, childTurnId, UserMessageEntity.from(task));
         } catch (RuntimeException error) {
             markTerminalQuietly(rootSessionId, executionId, ChatTurnStatus.FAILED);
             throw error;
         }
-        return childTurnId;
     }
 
     /**

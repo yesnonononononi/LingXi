@@ -70,7 +70,8 @@ public class ExternalAsyncDelegationSubmitter {
 
     private final AcpClient acpClient;
     private final SessionExecutionRegistry sessionExecutionRegistry;
-    private final SubSessionResolver subSessionResolver;
+    /** 启动编排骨架：与本地子代理提交器共用准入、启动请求构造与未开跑撤销。 */
+    private final DelegationLaunchSupport launchSupport;
     private final SubSessionTurnRecorder subSessionTurnRecorder;
     private final ExecutionCheckpointService executionCheckpointService;
     private final ChatTurnService chatTurnService;
@@ -96,7 +97,7 @@ public class ExternalAsyncDelegationSubmitter {
                                             RuntimeEventPublisher runtimeEventPublisher) {
         this.acpClient = acpClient;
         this.sessionExecutionRegistry = sessionExecutionRegistry;
-        this.subSessionResolver = subSessionResolver;
+        this.launchSupport = new DelegationLaunchSupport(sessionExecutionRegistry, subSessionResolver);
         this.subSessionTurnRecorder = subSessionTurnRecorder;
         this.executionCheckpointService = executionCheckpointService;
         this.chatTurnService = chatTurnService;
@@ -123,45 +124,17 @@ public class ExternalAsyncDelegationSubmitter {
         if (task == null || task.numericSubSessionId() == null || task.peer() == null) {
             throw new IllegalArgumentException("外部委派任务参数不完整");
         }
-        String executionId = task.childExecutionIdStr();
-        return new ExecutionLaunchSpec(
-                ExecutionLaunchRole.SUB_AGENT,
-                executorService,
-                null,
-                () -> sessionExecutionRegistry.tryStartChild(executionId),
-                () -> {
-                    abandonUnstarted(task);
-                    log.info("外部子执行未开跑（根已取消）: rootSessionId={}, subSessionId={}, peerKey={}",
-                            task.rootSessionId(), task.numericSubSessionId(), task.peer().getPeerKey());
-                },
-                () -> runExternalChild(task));
-    }
-
-    private void revokeChild(ExternalAsyncDelegationTask task) {
-        sessionExecutionRegistry.revokeChild(task.rootSessionId(), task.numericSubSessionId(),
-                task.childExecutionIdStr());
-    }
-
-    /**
-     * 未开跑即撤销：除撤销待启动登记外，还要收回工具内预建的那条外部子会话行。
-     *
-     * <p>复用的行不能删（那是既有归属）。
-     */
-    private void abandonUnstarted(ExternalAsyncDelegationTask task) {
-        revokeChild(task);
-        if (task.target() != null && !task.target().reused()) {
-            subSessionResolver.discardSubSession(task.numericSubSessionId());
-        }
+        return launchSupport.launchSpec(task.childExecutionIdStr(), executorService, task.rootSessionId(),
+                task.numericSubSessionId(), task.target(), () -> runExternalChild(task), "外部子执行");
     }
 
     private void revokeChildQuietly(ExternalAsyncDelegationTask task, RuntimeException cause) {
-        try {
-            abandonUnstarted(task);
-            log.warn("外部子执行启动请求构造失败，已撤销登记: rootSessionId={}, subSessionId={}",
-                    task.rootSessionId(), task.numericSubSessionId(), cause);
-        } catch (RuntimeException unresolvable) {
-            log.error("外部子执行启动请求构造失败且无法撤销登记: task={}", task, cause);
+        if (task == null) {
+            log.error("外部子执行启动请求构造失败且无法撤销登记: task=null", cause);
+            return;
         }
+        launchSupport.revokeQuietly(task.rootSessionId(), task.numericSubSessionId(), task.childExecutionIdStr(),
+                task.target(), cause, "外部子执行");
     }
 
     private void runExternalChild(ExternalAsyncDelegationTask task) {
