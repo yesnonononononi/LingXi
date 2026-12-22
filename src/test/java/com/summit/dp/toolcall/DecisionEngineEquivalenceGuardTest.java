@@ -148,11 +148,13 @@ class DecisionEngineEquivalenceGuardTest {
         ReactiveDecisionContract reactive = new ReactiveDecisionContract(
                 new CardAvailabilityPolicy(new com.summit.dp.workflow.infrastructure.harness.HarnessExecutionGate(
                         provider(executions), provider(activity))));
+        DecisionStreamTemplate streamTemplate = new DecisionStreamTemplate(locator(), sseEventPublisher);
+        DecisionCommandFactory commands = new DecisionCommandFactory(converter, approvalHandlers);
         workflowService = new ToolCallWorkflowService(tools, converter, engine,
-                new ToolCallDecisionService(locator(), sseEventPublisher, engine, reactive),
-                reactive, approvalHandlers, sseEventPublisher, locator());
-        versionedService = new VersionedToolCallDecisionService(tools, converter, engine,
-                new VersionedDecisionContract(converter), approvalHandlers);
+                new ToolCallDecisionService(streamTemplate, commands, engine, reactive),
+                reactive, streamTemplate, commands);
+        versionedService = new VersionedToolCallDecisionService(tools, commands, engine,
+                new VersionedDecisionContract(converter));
         choiceService = new ChoiceAnswersService(
                 new ChoiceAnswersValidator(mapper, new SessionMessageRepositoryImpl(
                         messageMapper, session.getMapper(SessionMapper.class))),

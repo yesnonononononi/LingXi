@@ -155,8 +155,9 @@ class ApprovalResumeSuccessMainChainSmokeTest {
                 ExecutionRepositoryTestFactory.provider(executions), contexts, transactions,
                 new CoordinatorResumeAcceptance(coordinator),
                 new UnresolvedToolSuspensionGate(tools), immediate, commandStrategy, approvalHandlers);
-        versionedService = new VersionedToolCallDecisionService(tools, converter, engine,
-                new VersionedDecisionContract(converter), approvalHandlers);
+        versionedService = new VersionedToolCallDecisionService(tools,
+                new DecisionCommandFactory(converter, approvalHandlers), engine,
+                new VersionedDecisionContract(converter));
         runtime = runtime(executionControl);
     }
 

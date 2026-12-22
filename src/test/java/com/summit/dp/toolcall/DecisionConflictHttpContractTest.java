@@ -218,8 +218,9 @@ class DecisionConflictHttpContractTest {
                 new UnresolvedToolSuspensionGate(tools), immediate,
                 new TwoPhaseApprovalStrategy(mock(TwoPhaseApprovalExecutor.class), tools, converter),
                 approvalHandlers);
-        return new VersionedToolCallDecisionService(tools, converter, engine,
-                new VersionedDecisionContract(converter), approvalHandlers);
+        return new VersionedToolCallDecisionService(tools,
+                new DecisionCommandFactory(converter, approvalHandlers), engine,
+                new VersionedDecisionContract(converter));
     }
 
     /** 挂起执行 + 一张待决计划卡：版本 1，供过期版本用例撞冲突。 */

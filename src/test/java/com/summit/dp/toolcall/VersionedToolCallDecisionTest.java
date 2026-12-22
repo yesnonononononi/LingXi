@@ -149,7 +149,8 @@ class VersionedToolCallDecisionTest {
         InteractionDecisionEngine engine = new InteractionDecisionEngine(toolCallRepository, converter,
                 provider(executionRepository), modelContextService, transactions, new CoordinatorResumeAcceptance(resumeCoordinator),
                 new UnresolvedToolSuspensionGate(toolCallRepository), immediate, commandStrategy, approvalHandlers);
-        service = new VersionedToolCallDecisionService(toolCallRepository, converter, engine, contract, approvalHandlers);
+        service = new VersionedToolCallDecisionService(toolCallRepository,
+                new DecisionCommandFactory(converter, approvalHandlers), engine, contract);
     }
 
     // ------------------------------------------------------------------
@@ -548,7 +549,7 @@ class VersionedToolCallDecisionTest {
     }
 
     /**
-     * 决策摘要：与生产侧 {@code VersionedToolCallDecisionService#buildDigest} 调同一个
+     * 决策摘要：与生产侧 {@code DecisionCommandFactory#assemble} 调同一个
      * {@link CommandDigest}，测试不重写一份算法（重写就会在算法演进时静默假绿）。
      */
     private String buildDigest(ToolCallDecisionCommand command) {

@@ -223,10 +223,13 @@ class CommandTwoPhaseGuardTest {
                 commandStrategy, commandHandlers());
         ReactiveDecisionContract reactive = new ReactiveDecisionContract(
                 new CardAvailabilityPolicy(new HarnessExecutionGate(provider(executions), provider(activity))));
+        DecisionStreamTemplate streamTemplate = new DecisionStreamTemplate(locator(), sse);
+        DecisionCommandFactory commands = new DecisionCommandFactory(converter, commandHandlers());
         workflowService = new ToolCallWorkflowService(tools, converter, engine,
-                new ToolCallDecisionService(locator(), sse, engine, reactive), reactive, commandHandlers(), sse, locator());
-        versionedService = new VersionedToolCallDecisionService(tools, converter, engine,
-                new VersionedDecisionContract(converter), commandHandlers());
+                new ToolCallDecisionService(streamTemplate, commands, engine, reactive),
+                reactive, streamTemplate, commands);
+        versionedService = new VersionedToolCallDecisionService(tools, commands, engine,
+                new VersionedDecisionContract(converter));
     }
 
     // ------------------------------------------------------------------
@@ -537,10 +540,13 @@ class CommandTwoPhaseGuardTest {
                 commandStrategy, commandHandlers());
         ReactiveDecisionContract reactive = new ReactiveDecisionContract(
                 new CardAvailabilityPolicy(new HarnessExecutionGate(provider(executions), provider(activity))));
+        DecisionStreamTemplate streamTemplate = new DecisionStreamTemplate(locator(), sse);
+        DecisionCommandFactory commands = new DecisionCommandFactory(converter, commandHandlers());
         workflowService = new ToolCallWorkflowService(tools, converter, engine,
-                new ToolCallDecisionService(locator(), sse, engine, reactive), reactive, commandHandlers(), sse, locator());
-        versionedService = new VersionedToolCallDecisionService(tools, converter, engine,
-                new VersionedDecisionContract(converter), commandHandlers());
+                new ToolCallDecisionService(streamTemplate, commands, engine, reactive),
+                reactive, streamTemplate, commands);
+        versionedService = new VersionedToolCallDecisionService(tools, commands, engine,
+                new VersionedDecisionContract(converter));
     }
 
     /** 一条挂起执行 + 一张待批命令卡；命令快照与工作空间桩完全对得上。 */

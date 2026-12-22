@@ -153,9 +153,11 @@ class ToolCallDecisionTest {
         InteractionDecisionEngine engine = new InteractionDecisionEngine(toolCallRepository, converter,
                 provider(executionRepository), modelContextService, transactions, new CoordinatorResumeAcceptance(coordinator(resumer)),
                 new UnresolvedToolSuspensionGate(toolCallRepository), immediate, commandStrategy, approvalHandlers);
+        DecisionStreamTemplate streamTemplate = new DecisionStreamTemplate(executionIdentity, sseEventPublisher);
+        DecisionCommandFactory commands = new DecisionCommandFactory(converter, approvalHandlers);
         service = new ToolCallWorkflowService(toolCallRepository, converter, engine,
-                new ToolCallDecisionService(executionIdentity, sseEventPublisher, engine, contract),
-                contract, approvalHandlers, sseEventPublisher, executionIdentity);
+                new ToolCallDecisionService(streamTemplate, commands, engine, contract),
+                contract, streamTemplate, commands);
         // 恢复协调器异步派发：任务行桩成「已入队可领取」，让命令 T2 真的走到 executionControl.resume。
         when(resumeTaskRepository.enqueue(anyLong(), anyLong(), any(), any())).thenReturn(resumeTask());
         when(resumeTaskRepository.findByExecutionId(3L)).thenReturn(List.of(resumeTask()));

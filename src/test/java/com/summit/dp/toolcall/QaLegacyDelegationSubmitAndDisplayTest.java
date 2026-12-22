@@ -69,7 +69,8 @@ class QaLegacyDelegationSubmitAndDisplayTest {
         // 命令/文件改动形态都不进这条链路（用例验的是「不可识别形态」），引擎只需要存在。
         InteractionDecisionEngine engine = mock(InteractionDecisionEngine.class);
         ToolCallWorkflowService service = new ToolCallWorkflowService(repository, converter, engine, decisionService,
-                contract, new ApprovalKindHandlers(), sse, identity);
+                contract, new DecisionStreamTemplate(identity, sse),
+                new DecisionCommandFactory(converter, new ApprovalKindHandlers()));
 
         ClientException failure = assertThrows(ClientException.class,
                 () -> service.decide(2L, legacy.getId(), true, "批准"),

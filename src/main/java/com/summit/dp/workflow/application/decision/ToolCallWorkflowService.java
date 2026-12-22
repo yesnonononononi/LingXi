@@ -1,26 +1,22 @@
 package com.summit.dp.workflow.application.decision;
 
-import com.summit.dp.execution.application.service.ExecutionLocator;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.shared.utils.CommandDigest;
 import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import com.summit.dp.toolcall.domain.model.ToolCall;
 import com.summit.dp.toolcall.domain.model.ToolCallAction;
 import com.summit.dp.toolcall.domain.model.ToolCallKind;
 import com.summit.dp.toolcall.domain.repo.ToolCallRepository;
-import com.summit.dp.workflow.application.port.SessionEventStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-
 
 /**
  * v1 决策入口：只做输入/输出转换与流管理，业务一律交给统一引擎。
  *
  * <p><b>两阶段形态为什么必须单独一条</b>：v1 要求「先建流、再提交、恢复落定才关流」。
  * 受理闸门、幂等三态、执行态与形态判定全部由 {@link InteractionDecisionEngine} 承担 ——
- * 这里只保留建流、提交与异常收尾三件事，绝不再自建第二套校验。</p>
+ * 这里只保留形态分流、建流、提交与异常收尾，绝不再自建第二套校验。</p>
  */
 @Slf4j
 @Service
@@ -32,11 +28,8 @@ public class ToolCallWorkflowService {
     private final InteractionDecisionEngine engine;
     private final ToolCallDecisionService decisionService;
     private final ReactiveDecisionContract contract;
-    private final ApprovalKindHandlers approvalHandlers;
-
-    /** v1 请求级 SSE：命令审批在提交前先建流，恢复期事件与命令输出经它下发。 */
-    private final SessionEventStream sseEventPublisher;
-    private final ExecutionLocator executionLocator;
+    private final DecisionStreamTemplate streamTemplate;
+    private final DecisionCommandFactory commands;
 
     /**
      * 受理一次 v1 决策。
@@ -53,39 +46,20 @@ public class ToolCallWorkflowService {
         // 形态必须先判：它决定走哪条链路，也决定「不可识别 / 无需审批」这两条旧文案。
         throwIf(kind == null, "互动内容不可识别，请刷新后重试");
         // 哪些形态要两阶段审批由处理器注册表回答，入口不再维护第二份清单。
-        boolean twoPhase = approvalHandlers.supports(kind);
+        boolean twoPhase = commands.twoPhase(located);
         throwIf(kind != ToolCallKind.PLAN && kind != ToolCallKind.CHOICE && !twoPhase,
                 "该工具调用无需人工审批，子代理结果会自动回填");
-        if (!twoPhase) {
-            // 普通互动：归属、准备中、已处理、活跃执行与执行态全部由引擎按 v1 契约判定。
-            return decisionService.decide(located, approved, text);
-        }
-        return decideApproval(conversationId, located, approved);
+        return twoPhase ? decideApproval(located, approved) : decisionService.decide(located, approved, text);
     }
 
     /** 两阶段审批：建流 → 交给统一引擎（T1/T2 与恢复全在引擎与策略里）→ 落定回调关流。 */
-    private SseEmitter decideApproval(Long conversationId, ToolCall located, boolean approved) {
-        // 先建流再提交：恢复请求在 T1 提交后立刻派发，此时必须已经有连接可接事件。
-        SseEmitter emitter = sseEventPublisher.connect(
-                executionLocator.resolveRootSessionId(located.getConversationId()));
-        DecisionReceipt receipt;
-        try {
-            ToolCallAction action = approved ? ToolCallAction.APPROVE : ToolCallAction.REJECT;
-            receipt = engine.decide(new TwoPhaseDecision(located.getConversationId(), located.getId(), null, null,
-                    action,
-                    CommandDigest.build(located.getId(), located.getConversationId(), located.getVersion(),
-                            action.wireValue(), null),
-                    ResumeIntent.COORDINATOR, () -> sseEventPublisher.finish(emitter)), contract);
-        } catch (RuntimeException failure) {
-            // 决策没落库：这条流不会有任何后续事件，必须当场以错误收尾再原样抛出。
-            emitter.completeWithError(failure);
-            throw failure;
-        }
-        if (!receipt.decisionApplied()) {
-            // 幂等 no-op：没有登记恢复，也不会有落定回调，这里直接关流。
-            sseEventPublisher.finish(emitter);
-        }
-        return emitter;
+    private SseEmitter decideApproval(ToolCall located, boolean approved) {
+        long conversationId = located.getConversationId();
+        return streamTemplate.submit(conversationId, settled -> engine.decide(
+                commands.assemble(new DecisionSubmission(conversationId, located, null, null,
+                        located.getVersion(), approved ? ToolCallAction.APPROVE : ToolCallAction.REJECT,
+                        null, settled)),
+                contract));
     }
 
     private void throwIf(boolean condition, String err) {
@@ -94,4 +68,3 @@ public class ToolCallWorkflowService {
         }
     }
 }
-

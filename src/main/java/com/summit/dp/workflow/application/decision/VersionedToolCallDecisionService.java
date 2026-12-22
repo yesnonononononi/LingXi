@@ -1,10 +1,8 @@
 package com.summit.dp.workflow.application.decision;
 
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.shared.utils.CommandDigest;
 import com.summit.dp.toolcall.api.dto.ToolCallDecisionCommand;
 import com.summit.dp.toolcall.api.dto.ToolCallDecisionReceipt;
-import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import com.summit.dp.toolcall.domain.model.ToolCall;
 import com.summit.dp.toolcall.domain.model.ToolCallAction;
 import com.summit.dp.toolcall.domain.repo.ToolCallRepository;
@@ -13,10 +11,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * v2 决策入口：<b>薄适配器</b>，只做入参校验、动作/形态转换与回执装配。
+ * v2 决策入口：<b>薄适配器</b>，只做入参校验与回执装配。
  *
  * <p>判定顺序、幂等三态、冲突语义、单事务写入全部在
- * {@link InteractionDecisionEngine}；本类刻意不留任何落库编排，
+ * {@link InteractionDecisionEngine}；形态分流与摘要、命令成型在
+ * {@link DecisionCommandFactory}；本类刻意不留任何落库编排，
  * 避免再出现「v1 一套、v2 一套」的双轨实现。</p>
  */
 @Slf4j
@@ -25,10 +24,9 @@ import org.springframework.stereotype.Service;
 public class VersionedToolCallDecisionService {
 
     private final ToolCallRepository toolCallRepository;
-    private final ToolCallConverter converter;
+    private final DecisionCommandFactory commands;
     private final InteractionDecisionEngine engine;
     private final VersionedDecisionContract contract;
-    private final ApprovalKindHandlers approvalHandlers;
 
     /**
      * 受理一次 v2 决策。
@@ -38,28 +36,12 @@ public class VersionedToolCallDecisionService {
      */
     public ToolCallDecisionReceipt decide(ToolCallDecisionCommand command) {
         requireArguments(command);
-        String digest = buildDigest(command);
-        DecisionReceipt receipt = engine.decide(toDecision(command, digest), contract);
+        ToolCall located = toolCallRepository.findById(command.toolCallId()).orElseThrow(ClientException::new);
+        DecisionReceipt receipt = engine.decide(commands.assemble(new DecisionSubmission(
+                command.conversationId(), located, command.commandId(), command.expectedVersion(),
+                command.expectedVersion(), command.action(), command.text(), null)), contract);
         return new ToolCallDecisionReceipt(receipt.commandId(), receipt.decisionApplied(), receipt.decision(),
                 receipt.singleView(), receipt.resumeDisposition());
-    }
-
-    /**
-     * 把 v2 请求转成统一决议输入。
-     *
-     * <p>形态要从卡片读出：有外部副作用的形态必须走两阶段，不能与立即形态混用一条事务边界。
-     * 哪些形态属于这一类由处理器注册表回答。</p>
-     */
-    private SlotDecisionCommand toDecision(
-            ToolCallDecisionCommand command, String digest) {
-        ToolCall located = toolCallRepository.findById(command.toolCallId()).orElseThrow(ClientException::new);
-        boolean twoPhase = approvalHandlers.supports(converter.resolveKind(located.getContent()));
-        return twoPhase
-                ? new TwoPhaseDecision(command.conversationId(), command.toolCallId(), command.commandId(),
-                        command.expectedVersion(), command.action(), digest, ResumeIntent.COORDINATOR, null)
-                : new ImmediateDecision(command.conversationId(), command.toolCallId(), command.commandId(),
-                        command.expectedVersion(), command.action(), command.text(), digest,
-                        ResumeIntent.COORDINATOR, null);
     }
 
     /** 入口参数校验：缺字段属于客户端错误，不查库也不落库。 */
@@ -72,18 +54,9 @@ public class VersionedToolCallDecisionService {
                 && (command.text() == null || command.text().isBlank()), "回答动作必须带答复内容");
     }
 
-    /** 决策请求摘要：同 commandId 不同内容即拒绝。 */
-    private static String buildDigest(ToolCallDecisionCommand command) {
-        return CommandDigest.build(command.toolCallId(), command.conversationId(),
-                command.expectedVersion(), command.action() == null ? null : command.action().wireValue(),
-                command.text());
-    }
-
     private void throwIf(boolean condition, String message) {
         if (condition) {
             throw new ClientException(message);
         }
     }
 }
-
-

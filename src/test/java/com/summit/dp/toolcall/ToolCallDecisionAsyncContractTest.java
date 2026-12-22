@@ -91,8 +91,9 @@ class ToolCallDecisionAsyncContractTest {
         ToolCall plan = planCall();
         ToolCallDecisionService service = service(plan);
 
-        service.decide(plan, true, "可以");
+        SseEmitter returned = service.decide(plan, true, "可以");
 
+        assertEquals(emitter, returned, "入口必须把本次请求的流交回调用方");
         assertEquals(List.of("connect", "accept"), events,
                 "恢复请求在连接之后提交，且落定前不得关流，实际: " + events);
         Runnable settled = settledCallback();
@@ -151,14 +152,17 @@ class ToolCallDecisionAsyncContractTest {
         ReactiveDecisionContract contract = new ReactiveDecisionContract(
                 new CardAvailabilityPolicy(new HarnessExecutionGate(provider(executionRepository),
                         provider(mock(ExecutionActivity.class)))));
+        ApprovalKindHandlers handlers = new ApprovalKindHandlers(
+                new CommandApprovalHandler(mock(ApprovedCommandRestorer.class), converter));
         InteractionDecisionEngine engine = new InteractionDecisionEngine(toolCallRepository, converter,
                 provider(executionRepository), modelContextService, transactions, new CoordinatorResumeAcceptance(coordinator),
                 unresolvedGate,
                 new ImmediateSlotResolutionStrategy(converter,
                         new ChoiceAnswersValidator(new ObjectMapper(), mock(MessageRepository.class)), toolCallRepository),
                 new TwoPhaseApprovalStrategy(mock(TwoPhaseApprovalExecutor.class), toolCallRepository, converter),
-                new ApprovalKindHandlers(new CommandApprovalHandler(mock(ApprovedCommandRestorer.class), converter)));
-        return new ToolCallDecisionService(executionLocator, sseEventPublisher, engine, contract);
+                handlers);
+        return new ToolCallDecisionService(new DecisionStreamTemplate(executionLocator, sseEventPublisher),
+                new DecisionCommandFactory(converter, handlers), engine, contract);
     }
 
     private ToolCall planCall() {
