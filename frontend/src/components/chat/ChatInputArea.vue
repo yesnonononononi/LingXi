@@ -265,11 +265,17 @@ defineSlots<{
 
 // PromptBar 样式常量已抽到 utils/promptBarStyles.ts（供留在本组件的按钮与默认实现组件共用）
 const commandContainerRef = ref<HTMLDivElement | null>(null);
+const inputRowRef = ref<HTMLDivElement | null>(null);
+const inlineTagsRef = ref<HTMLDivElement | null>(null);
 const inputContainerRef = ref<HTMLDivElement | null>(null);
 const sparkRef = ref<InstanceType<typeof SparkTrail> | null>(null);
 
 const inputText = ref('');
 const inputRef = ref<HTMLTextAreaElement | null>(null);
+/** 行内意图/文件标签单行叠放在首行左端，靠 textarea 首行 text-indent 让出空间，第二行起自动顶格。 */
+const inlineTagsOverlay = ref(false);
+const inlineTagIndent = ref(0);
+const inputScrollTop = ref(0);
 /** 有预测且没在录音/plan 模式时，占位文本就是那条建议 + 补全提示。 */
 const predictionHint = computed(() => {
   const text = (props.prediction ?? '').trim();
@@ -553,13 +559,21 @@ watch(inputText, () => {
   }
 });
 
-watch(inputText, () => {
+const syncTextareaHeight = (): void => {
   const input = inputRef.value;
   if (!input) return;
-  // 清空和回填也要重算高度，避免沿用上一条长消息的尺寸。
+  // 清空、回填和首行缩进变化都要重算高度，避免沿用旧尺寸或滚动位置。
   input.style.height = '22px';
   input.style.height = `${Math.min(120, Math.max(22, input.scrollHeight))}px`;
-}, { flush: 'post' });
+  inputScrollTop.value = input.scrollTop;
+};
+
+const handleInputScroll = (event: Event): void => {
+  const target = event.target as HTMLTextAreaElement | null;
+  inputScrollTop.value = target ? target.scrollTop : 0;
+};
+
+watch(inputText, syncTextareaHeight, { flush: 'post' });
 
 // ====== 粘贴大文本转文档小卡片管理 ======
 const pastedDocuments = ref<PastedDocument[]>([]);
@@ -1679,7 +1693,67 @@ const resumeFromActions = (withText: boolean): void => {
   });
 };
 
+const INLINE_TAG_GAP_PX = 6;
+const MIN_INLINE_INPUT_WIDTH_PX = 140;
+
+const hasInlineTags = computed(() =>
+  chatMode.value !== 'auto'
+  || goalDraftMode.value
+  || Boolean(goalBadgeText.value)
+  || Boolean(currentTeamName.value)
+  || Boolean(currentAgentName.value)
+  || Boolean(selectedSkillName.value)
+  || Boolean(pageContext.value)
+  || fileMention.mentionedFiles.value.length > 0,
+);
+
+const inlineTagsSignature = computed(() => [
+  chatMode.value,
+  goalDraftMode.value ? '1' : '0',
+  goalBadgeText.value ?? '',
+  currentTeamName.value ?? '',
+  currentAgentName.value ?? '',
+  selectedSkillName.value ?? '',
+  pageContext.value ? (pageContext.value.title || pageContext.value.url) : '',
+  fileMention.mentionedFiles.value.map(entry => entry.path).join('\0'),
+].join('|'));
+
+const syncInlineTagLayout = (): void => {
+  const rowEl = inputRowRef.value;
+  const tagsEl = inlineTagsRef.value;
+  if (!rowEl || !tagsEl || !hasInlineTags.value) {
+    inlineTagsOverlay.value = false;
+    inlineTagIndent.value = 0;
+    inputScrollTop.value = 0;
+    return;
+  }
+  const containerWidth = rowEl.clientWidth;
+  const items = Array.from(tagsEl.children) as HTMLElement[];
+  if (items.length === 0 || containerWidth <= 0) {
+    inlineTagsOverlay.value = false;
+    inlineTagIndent.value = 0;
+    return;
+  }
+  // 直接量每个标签自身的固有宽度，不依赖容器当前是 overlay 还是堆叠态，避免切换抖动。
+  const tagsWidth = items.reduce((sum, el, index) => {
+    const width = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect().width : 0;
+    return sum + width + (index > 0 ? INLINE_TAG_GAP_PX : 0);
+  }, 0);
+  if (tagsWidth <= 0) {
+    inlineTagsOverlay.value = false;
+    inlineTagIndent.value = 0;
+    return;
+  }
+  const fitsOneLine = containerWidth - tagsWidth - INLINE_TAG_GAP_PX >= MIN_INLINE_INPUT_WIDTH_PX;
+  inlineTagsOverlay.value = fitsOneLine;
+  inlineTagIndent.value = fitsOneLine ? Math.ceil(tagsWidth + INLINE_TAG_GAP_PX) : 0;
+};
+
+watch(inlineTagsSignature, syncInlineTagLayout, { flush: 'post' });
+watch([inlineTagIndent, inlineTagsOverlay], syncTextareaHeight, { flush: 'post' });
+
 let disposeFileDrop: (() => void) | null = null;
+let inputRowResizeObserver: ResizeObserver | null = null;
 
 onMounted(() => {
   void loadLimits();
@@ -1695,11 +1769,21 @@ onMounted(() => {
       focusInput();
     }
   }) ?? null;
+  if (typeof ResizeObserver !== 'undefined' && inputRowRef.value) {
+    inputRowResizeObserver = new ResizeObserver(() => {
+      syncInlineTagLayout();
+      syncTextareaHeight();
+    });
+    inputRowResizeObserver.observe(inputRowRef.value);
+  }
+  syncInlineTagLayout();
 });
 
 onBeforeUnmount(() => {
   inputDisposed = true;
   document.removeEventListener('mousedown', handleClickOutside);
+  inputRowResizeObserver?.disconnect();
+  inputRowResizeObserver = null;
   clearImageAttachments();
   clearPastedDocuments();
   fileMention.clearFiles();
@@ -2577,78 +2661,90 @@ defineExpose({
       </div>
 
       <!-- 文本输入区 -->
-      <div class="flex flex-wrap items-start gap-x-1.5 gap-y-1 w-full min-w-0">
-        <!-- 模式徽标与协作徽标同一套蓝色底色：两者都是「这一轮带什么意图」的标记，
-             用两种颜色反而要用户去记哪块是模式、哪块是团队 -->
-        <ChatInputInlineTag
-          v-if="chatMode !== 'auto'"
-          :test-id="isPlanMode ? 'chat-input-plan-badge' : 'chat-input-ask-badge'"
-          :label="isPlanMode ? '/plan' : '/ask'"
-          :title="isPlanMode ? t('chat.input.exitPlanTip') : t('chat.input.exitAskTip')"
-          @click="chatMode = 'auto'"
-        />
+      <div
+        ref="inputRowRef"
+        class="relative w-full min-w-0"
+        :class="{ 'overflow-hidden': inlineTagsOverlay }"
+      >
+        <div
+          v-if="hasInlineTags"
+          ref="inlineTagsRef"
+          class="flex flex-wrap items-start gap-x-1.5 gap-y-1 min-w-0"
+          :class="inlineTagsOverlay ? 'chat-inline-tags-overlay absolute top-0 left-0 z-[1] max-w-full pointer-events-none' : 'mb-1'"
+          :style="inlineTagsOverlay ? { transform: `translateY(-${inputScrollTop}px)` } : undefined"
+        >
+          <!-- 模式徽标与协作徽标同一套蓝色底色：两者都是「这一轮带什么意图」的标记，
+               用两种颜色反而要用户去记哪块是模式、哪块是团队 -->
+          <ChatInputInlineTag
+            v-if="chatMode !== 'auto'"
+            :test-id="isPlanMode ? 'chat-input-plan-badge' : 'chat-input-ask-badge'"
+            :label="isPlanMode ? '/plan' : '/ask'"
+            :title="isPlanMode ? t('chat.input.exitPlanTip') : t('chat.input.exitAskTip')"
+            @click="chatMode = 'auto'"
+          />
 
-        <!-- 目标徽标与 /plan 同一个组件同一个位置：两者都是「这一轮/这一会话带什么意图」的标记 -->
-        <ChatInputInlineTag
-          v-if="goalDraftMode"
-          test-id="chat-input-goal-draft-badge"
-          :label="`🎯 ${t('chat.input.goalBadge')}`"
-          :title="t('chat.input.cancelGoalDraftTip')"
-          @click="cancelGoalDraft"
-        />
+          <!-- 目标徽标与 /plan 同一个组件同一个位置：两者都是「这一轮/这一会话带什么意图」的标记 -->
+          <ChatInputInlineTag
+            v-if="goalDraftMode"
+            test-id="chat-input-goal-draft-badge"
+            :label="`🎯 ${t('chat.input.goalBadge')}`"
+            :title="t('chat.input.cancelGoalDraftTip')"
+            @click="cancelGoalDraft"
+          />
 
-        <ChatInputInlineTag
-          v-else-if="goalBadgeText"
-          test-id="chat-input-goal-badge"
-          :label="`🎯 ${goalBadgeText}`"
-          :title="t('chat.input.exitGoalTip')"
-          @click="clearGoalBadge"
-        />
+          <ChatInputInlineTag
+            v-else-if="goalBadgeText"
+            test-id="chat-input-goal-badge"
+            :label="`🎯 ${goalBadgeText}`"
+            :title="t('chat.input.exitGoalTip')"
+            @click="clearGoalBadge"
+          />
 
-        <!-- 协作徽标与 /plan 同一套纯文本标签：投影「本轮跑在哪个团队」，点击退出协作 -->
-        <ChatInputInlineTag
-          v-if="currentTeamName"
-          test-id="chat-input-team-badge"
-          :label="`👥 ${currentTeamName}`"
-          :title="bindingLocked ? t('chat.input.bindingLocked') : t('chat.input.exitTeamTip')"
-          :disabled="bindingLocked"
-          @click="clearSelectedTeam"
-        />
+          <!-- 协作徽标与 /plan 同一套纯文本标签：投影「本轮跑在哪个团队」，点击退出协作 -->
+          <ChatInputInlineTag
+            v-if="currentTeamName"
+            test-id="chat-input-team-badge"
+            :label="`👥 ${currentTeamName}`"
+            :title="bindingLocked ? t('chat.input.bindingLocked') : t('chat.input.exitTeamTip')"
+            :disabled="bindingLocked"
+            @click="clearSelectedTeam"
+          />
 
-        <ChatInputInlineTag
-          v-if="currentAgentName"
-          test-id="chat-input-agent-badge"
-          :label="`🤖 ${currentAgentName}`"
-          :title="t('chat.input.exitAgentTip')"
-          @click="clearSelectedAgent"
-        />
+          <ChatInputInlineTag
+            v-if="currentAgentName"
+            test-id="chat-input-agent-badge"
+            :label="`🤖 ${currentAgentName}`"
+            :title="t('chat.input.exitAgentTip')"
+            @click="clearSelectedAgent"
+          />
 
-        <ChatInputInlineTag
-          v-if="selectedSkillName"
-          test-id="chat-input-skill-badge"
-          :label="selectedSkillName"
-          :title="t('chat.input.exitSkillTip')"
-          @click="clearSelectedSkill"
-        />
+          <ChatInputInlineTag
+            v-if="selectedSkillName"
+            test-id="chat-input-skill-badge"
+            :label="selectedSkillName"
+            :title="t('chat.input.exitSkillTip')"
+            @click="clearSelectedSkill"
+          />
 
-        <ChatInputInlineTag
-          v-if="pageContext"
-          test-id="chat-input-page-badge"
-          :label="pageContext.title || pageContext.url"
-          :title="t('chat.input.exitPageContextTip')"
-          @click="clearPageContext"
-        />
+          <ChatInputInlineTag
+            v-if="pageContext"
+            test-id="chat-input-page-badge"
+            :label="pageContext.title || pageContext.url"
+            :title="t('chat.input.exitPageContextTip')"
+            @click="clearPageContext"
+          />
 
-        <ChatInputInlineTag
-          v-for="(entry, index) in fileMention.mentionedFiles.value"
-          :key="entry.path"
-          test-id="chat-input-file-mention-badge"
-          :label="`@${entry.name}`"
-          :title="`${entry.path} · ${t('chat.input.fileMentionRemoveNamed', { name: entry.name })}`"
-          @click="fileMention.removeFile(index)"
-        />
+          <ChatInputInlineTag
+            v-for="(entry, index) in fileMention.mentionedFiles.value"
+            :key="entry.path"
+            test-id="chat-input-file-mention-badge"
+            :label="`@${entry.name}`"
+            :title="`${entry.path} · ${t('chat.input.fileMentionRemoveNamed', { name: entry.name })}`"
+            @click="fileMention.removeFile(index)"
+          />
+        </div>
 
-        <div ref="inputContainerRef" class="relative min-w-[140px] flex-1">
+        <div ref="inputContainerRef" class="relative w-full min-w-0">
           <textarea
             ref="inputRef"
             v-model="inputText"
@@ -2657,9 +2753,11 @@ defineExpose({
             :maxlength="maxInputChars"
             rows="1"
             class="chat-text-input w-full text-lx-fs-xl leading-[22px] text-lx-primary caret-lx-primary cursor-text select-text"
+            :style="inlineTagIndent > 0 ? { textIndent: `${inlineTagIndent}px` } : undefined"
             @focus="effortOpen = false"
             @blur="emit('inputBlur')"
             @input="handleInput"
+            @scroll="handleInputScroll"
             @keydown="handleKeyDown"
           />
         </div>
@@ -2914,6 +3012,10 @@ defineExpose({
 .chat-input-chip-preview:focus-visible {
   outline: 2px solid var(--lx-text-primary);
   outline-offset: 2px;
+}
+
+.chat-inline-tags-overlay > * {
+  pointer-events: auto;
 }
 
 .chat-text-input {
