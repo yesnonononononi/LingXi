@@ -74,6 +74,11 @@ test('数组结果不当作对象（只接受 JSON 对象）', () => {
 test('命令回执剥掉尾部 Exiting code :N，正文中间的同名文本原样保留', () => {
   assert.equal(stripExitCodeSuffix('build ok\n\nExiting code :0'), 'build ok', '尾部后缀连同空行一起剥干净');
   assert.equal(stripExitCodeSuffix('Exiting code :-1'), '', '非零码同样剥掉，退出码走独立字段');
+  assert.equal(
+    stripExitCodeSuffix('build ok\n\nExiting code :0 (shell exit code; pipelines and scripts can mask failures)'),
+    'build ok',
+    '带括号语义说明的退出码行整行剥掉，正文不留提示碎片'
+  );
   assert.equal(stripExitCodeSuffix('echo Exiting code :0 done'), 'echo Exiting code :0 done', '只吃尾部，正文中间的不许动');
   assert.equal(stripExitCodeSuffix('no suffix here'), 'no suffix here');
 });

@@ -96,6 +96,16 @@ import java.util.Map;
     truncationMode = OutputTruncationMode.HEAD_TAIL,
     timeout = ExecuteCommandRequest.FOREGROUND_TOOL_TIMEOUT_MILLIS)
 public class CommandToolDefinitionExecutor implements ToolExecutor {
+
+    /**
+     * 退出码行的固定语义后缀：回执里的 {@code Exiting code} 是外壳进程的退出码，不是命令成败的结论。
+     *
+     * <p>cmd/bash 的管道取末段退出码、脚本内的失败会被后续成功语句接走，都会让失败照样报告成 0；
+     * 而「有没有管道」只能读命令文本猜（引号、转义还剩更多掩盖写法），所以改成每条回执无条件说明。</p>
+     */
+    private static final String EXIT_CODE_SEMANTICS =
+            " (shell exit code; pipelines and scripts can mask failures)";
+
     private final ObjectMapper objectMapper;
     private final TerminalSecurityPolicy security;
     private final BackendProcesser background;
@@ -211,10 +221,15 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
         }
     }
 
+    /** 拼一条带语义后缀的退出码行；负数占位（如 {@code -999}）只用于估算预算。 */
+    private static String exitCodeLine(int exitCode) {
+        return "Exiting code :" + exitCode + EXIT_CODE_SEMANTICS;
+    }
+
     /** 计算扣除尾部退出码回执开销后的前台进程采集 token 预算。 */
     public static int foregroundCaptureTokens(int maxOutputTokens, Tokenizer tokenizer) {
         int maxTokens = Math.max(1, maxOutputTokens);
-        int exitReserve = tokenizer.countText("\nExiting code :-999") + 2;
+        int exitReserve = tokenizer.countText("\n" + exitCodeLine(-999)) + 2;
         return Math.max(1, maxTokens - exitReserve);
     }
 
@@ -332,14 +347,14 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
         }
 
         String rawOutput = result.output() == null ? "" : result.output();
-        String exitCodeLine = "Exiting code :" + result.exitCode();
-        int exitOverheadTokens = tokenizer.countText("\n" + exitCodeLine) + 2;
+        String exitLine = exitCodeLine(result.exitCode());
+        int exitOverheadTokens = tokenizer.countText("\n" + exitLine) + 2;
         TerminalOutputFormatter.FormattedTerminalOutput formatted = TerminalOutputFormatter.truncateBody(
                 tokenizer, rawOutput, result.truncated(), maxOutputTokens - exitOverheadTokens, truncation);
         String body = formatted.text();
         String processResult = body.isEmpty()
-                ? exitCodeLine
-                : (body.endsWith("\n") ? body + exitCodeLine : body + "\n" + exitCodeLine);
+                ? exitLine
+                : (body.endsWith("\n") ? body + exitLine : body + "\n" + exitLine);
 
         // 退出码与截断标记只走工具元数据通道：输出文本是给模型读的，改成 JSON 会让换行变成转义序
         // 列，反而更难读；而退出码到不了前端（ToolExecuteResult.exitCode 只停在框架层）。

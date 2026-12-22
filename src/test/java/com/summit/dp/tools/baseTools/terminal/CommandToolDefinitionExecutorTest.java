@@ -393,7 +393,9 @@ class CommandToolDefinitionExecutorTest {
         assertTrue(out.startsWith("line-01:"), out);
         assertTrue(out.contains("[OUTPUT_TRUNCATED:"), out);
         assertTrue(out.contains("line-40:"), out);
-        assertTrue(out.endsWith("Exiting code :0"), out);
+        String lastLine = out.substring(out.lastIndexOf('\n') + 1);
+        assertTrue(lastLine.startsWith("Exiting code :0"), out);
+        assertTrue(lastLine.contains("shell exit code"), "退出码行必须声明它是外壳进程退出码，不能冒充命令成败：" + out);
 
         int markerStart = out.indexOf("\n...[OUTPUT_TRUNCATED:");
         int markerEnd = out.indexOf("]...\n", markerStart) + 5;
