@@ -12,6 +12,9 @@
 | 命令行 / 脚本型 Agent（单轮或多轮委派） | `lx` CLI（`lx sessions new` + `lx run --session <id>`） | 自动完成设备身份握手与 SSE 解析，正文直出 `stdout`，无需手写 HTTP/SSE。 |
 | 需要程序化实时审批、自定义事件处理或并发多会话监控 | 本机 HTTP + SSE 控制面 | 直接调用 `/sessions` REST 与 `/sessions/{id}/events` SSE 流。 |
 
+> 桌面端安装版随包提供 `lx.cmd`（位于安装目录并已登记进当前用户 PATH），解释器为随包的 `resources\node\node.exe`，
+> CLI 产物在 `resources\lx-cli\index.js`，本文档副本在 `resources\docs\lx-cli-guide.md`。
+
 ---
 
 ## 2. 凭证与认证机制

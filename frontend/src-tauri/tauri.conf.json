@@ -38,6 +38,7 @@
       "../build/backend": "resources/backend",
       "../build/python": "resources/python",
       "../build/node": "resources/node",
+      "scripts/lx-path.ps1": "resources/scripts/lx-path.ps1",
       "../../packages/lx-cli/dist/index.js": "resources/lx-cli/index.js",
       "../../plugins-dist/builtin/*.zip": "resources/plugins/",
       "../../plugins/README.md": "resources/docs/plugins-guide.md",

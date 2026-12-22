@@ -60,11 +60,17 @@ test('Tauri 打包配置（tauri.conf.json / Cargo.toml / NSIS hooks）与版本
     'resources/node',
     '安装包必须携带 lx CLI 的随包 Node 解释器'
   );
+  assert.equal(
+    tauriConf.bundle.resources['scripts/lx-path.ps1'],
+    'resources/scripts/lx-path.ps1',
+    '安装包必须携带 PATH 登记脚本'
+  );
   assert.equal(tauriConf.bundle.windows.nsis.installerHooks, 'nsis/hooks.nsh');
 
   const hooks = fs.readFileSync(path.join(frontendRoot, 'src-tauri/nsis/hooks.nsh'), 'utf8');
   assert.match(hooks, /NSIS_HOOK_PREINSTALL/);
   assert.match(hooks, /NSIS_HOOK_POSTINSTALL/);
+  assert.match(hooks, /NSIS_HOOK_PREUNINSTALL/);
   assert.doesNotMatch(hooks, /\b0\s+\+\d+\b/, 'NSIS hooks 不得使用脆弱的相对偏移跳转');
 });
 

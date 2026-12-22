@@ -31,4 +31,16 @@ _lx_done_legacy_uninstall:
   FileWrite $0 '"%~dp0resources\node\node.exe" "%~dp0resources\lx-cli\index.js" %*$\r$\n'
   FileWrite $0 'exit /b %ERRORLEVEL%$\r$\n'
   FileClose $0
+
+  ; 把安装目录登记进当前用户 PATH，让 `lx` 直接敲得动；脚本抬头在 resources\scripts\lx-path.ps1。
+  ; 幂等：PATH 里已有本目录就直接退出；写回保留原值类型，不把 %VAR% 拍平。
+  ExecWait 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\scripts\lx-path.ps1" -Action add -Dir "$INSTDIR"' $1
+  StrCmp $1 0 _lx_path_added
+  DetailPrint "lx 命令注册失败（powershell 退出码 $1），可直接调用 $INSTDIR\lx.cmd"
+  _lx_path_added:
+!macroend
+
+; 卸载前把安装目录从 PATH 摘掉，不留指向已删除目录的死条目。
+!macro NSIS_HOOK_PREUNINSTALL
+  ExecWait 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\scripts\lx-path.ps1" -Action remove -Dir "$INSTDIR"' $1
 !macroend
