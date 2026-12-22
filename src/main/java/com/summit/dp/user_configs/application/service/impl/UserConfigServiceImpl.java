@@ -11,7 +11,7 @@ import com.summit.dp.shared.local.LocalInstance;
 import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.user_configs.application.command.UserConfigCommand;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.service.UserConfigService;
 import com.summit.dp.user_configs.application.vo.SettingsView;

@@ -21,7 +21,7 @@ import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionAttachmentStore.AttachmentFile;
 import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.tools.application.port.ToolCatalog;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
 import com.summit.dp.workflow.infrastructure.document.PdfDocumentReader;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ReadDocumentRequest;

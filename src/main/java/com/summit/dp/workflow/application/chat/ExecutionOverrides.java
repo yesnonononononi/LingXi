@@ -1,7 +1,7 @@
 package com.summit.dp.workflow.application.chat;
 
 import com.summit.dp.shared.model.WorkspaceType;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 
 /**
  * 每次执行的可选运行覆写：用于定时任务等无人值守场景独立指定权限档位与运行环境，

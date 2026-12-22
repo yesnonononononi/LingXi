@@ -19,7 +19,7 @@ import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.turn.application.convert.ChatTurnConverter;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.ExecutionContext;
 import com.summit.dp.workflow.application.chat.RequestPreparer;
 import com.summit.dp.workflow.application.chat.RequestPreparerTestSupport;

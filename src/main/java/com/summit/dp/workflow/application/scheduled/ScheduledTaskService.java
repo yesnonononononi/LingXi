@@ -8,7 +8,7 @@ import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.shared.event.ScheduledTaskChangedEvent;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.SessionVO;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.domain.scheduled.model.*;
 import com.summit.dp.workflow.domain.scheduled.repo.ScheduledTaskRepository;

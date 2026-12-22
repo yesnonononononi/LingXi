@@ -9,7 +9,7 @@ import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolImage;
 import com.summit.dp.execution.ExecutionAttributes;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ReadImageRequest;
 import com.summit.runtime.workspace.LocalWorkspace;
 import org.junit.jupiter.api.Test;

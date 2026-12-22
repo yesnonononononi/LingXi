@@ -5,7 +5,7 @@ import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.shared.support.ObjectProviderStub;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.lifecycle.StartupFailureCloser;
 import com.summit.dp.workflow.application.turn.TurnPostEndContext;
 import com.summit.dp.workflow.application.turn.TurnPostEndListener;

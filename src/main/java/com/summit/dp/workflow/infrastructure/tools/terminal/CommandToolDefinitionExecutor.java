@@ -20,7 +20,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.task.domain.model.Task;
 import com.summit.dp.toolcall.domain.model.ToolCallKeys;
 import com.summit.dp.tools.application.port.ToolCatalog;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ExecuteCommandRequest;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentException;

@@ -11,7 +11,7 @@ import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.tools.application.service.ToolListProcessor;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.UserConfig;

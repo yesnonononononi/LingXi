@@ -3,7 +3,7 @@ package com.summit.dp.workflow.infrastructure.tools.file.read;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.runtime.workspace.LocalWorkspace;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;

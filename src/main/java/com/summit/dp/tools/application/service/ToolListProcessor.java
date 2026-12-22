@@ -3,7 +3,7 @@ package com.summit.dp.tools.application.service;
 import com.summit.core.agent.ToolSpec;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.tools.application.vo.ToolCategory;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

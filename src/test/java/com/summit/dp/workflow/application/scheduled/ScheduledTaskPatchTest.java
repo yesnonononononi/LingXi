@@ -4,7 +4,7 @@ import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.domain.scheduled.model.*;
 import com.summit.dp.workflow.domain.scheduled.repo.ScheduledTaskRepository;

@@ -7,7 +7,7 @@ import com.summit.core.tool.ToolExecution;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.session.infrastructure.attachment.LocalSessionAttachmentStore;
 import com.summit.dp.shared.utils.UploadRules;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.document.*;
 import com.summit.dp.workflow.infrastructure.tools.config.properties.PdfDocumentProperties;
 import com.summit.dp.workflow.infrastructure.tools.image.ImageCacheDirectory;

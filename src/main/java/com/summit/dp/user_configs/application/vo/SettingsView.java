@@ -2,7 +2,7 @@ package com.summit.dp.user_configs.application.vo;
 
 import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.shared.model.WorkspaceType;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.user_configs.domain.model.BrowserSettings;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import lombok.Builder;

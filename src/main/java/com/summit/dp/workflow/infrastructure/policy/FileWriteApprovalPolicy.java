@@ -9,7 +9,7 @@ import com.summit.core.tool.ToolExecutionPolicy;
 import com.summit.dp.execution.UnattendedGuard;
 import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import com.summit.dp.toolcall.domain.model.ToolCallKind;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.decision.ApprovalCardRegistrar;
 import com.summit.dp.workflow.infrastructure.tools.file.FileMutationTools;
 import lombok.RequiredArgsConstructor;

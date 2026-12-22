@@ -10,7 +10,7 @@ import com.summit.core.tool.*;
 import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.tools.application.port.ToolCatalog;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import com.summit.dp.workflow.infrastructure.tools.arguments.WriteFileRequest;
 import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;

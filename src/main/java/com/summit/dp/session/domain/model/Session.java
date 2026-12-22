@@ -8,7 +8,7 @@ import lombok.NonNull;
 
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 
 import java.time.Instant;
 import java.util.List;

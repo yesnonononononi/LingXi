@@ -1,6 +1,6 @@
 package com.summit.dp.user_configs;
 
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

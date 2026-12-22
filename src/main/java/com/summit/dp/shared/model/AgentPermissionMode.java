@@ -1,4 +1,4 @@
-package com.summit.dp.user_configs.application.policy;
+package com.summit.dp.shared.model;
 
 import com.summit.core.workspace.WorkspaceAccessMode;
 import com.summit.core.workspace.WorkspaceOptions;

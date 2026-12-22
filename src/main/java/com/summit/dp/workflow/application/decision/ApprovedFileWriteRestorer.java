@@ -13,7 +13,7 @@ import com.summit.core.workspace.WorkspaceOptions;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.toolcall.domain.model.ToolCall;
 import com.summit.dp.toolcall.domain.model.ToolCallKeys;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.file.FileMutationTools;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;

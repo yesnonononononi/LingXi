@@ -19,7 +19,7 @@ import com.summit.dp.toolcall.domain.model.ToolCall;
 import com.summit.dp.toolcall.domain.model.ToolCallStatus;
 import com.summit.dp.toolcall.domain.model.ToolCallType;
 import com.summit.dp.tools.application.port.ToolCatalog;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.decision.ApprovalWorkspaceResolver;
 import com.summit.dp.workflow.application.decision.ApprovedFileWriteRestorer;
 import org.junit.jupiter.api.BeforeEach;

@@ -1,6 +1,6 @@
 package com.summit.dp.workflow.domain.scheduled;
 
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.domain.scheduled.model.CronSchedule;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTask;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskSettlementPhase;

@@ -6,7 +6,7 @@ import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolExecutionPolicy;
 import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.sandbox_security.domain.model.SecurityDecision;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

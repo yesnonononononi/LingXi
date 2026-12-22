@@ -7,7 +7,7 @@ import com.summit.dp.shared.model.ContextWindowPreset;
 import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.shared.model.WorkspaceType;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NonNull;

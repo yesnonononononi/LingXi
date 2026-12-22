@@ -6,7 +6,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.shared.vo.SessionVO;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.scheduled.ScheduledTaskCommand;
 import com.summit.dp.workflow.application.scheduled.ScheduledTaskService;
 import com.summit.dp.workflow.application.scheduled.ScheduledTaskVO;

@@ -6,7 +6,7 @@ import com.summit.core.exception.OutWorkSpaceException;
 import com.summit.core.runtime.workspace.LocalWorkspaceBridge;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import org.springframework.stereotype.Component;
 
 import javax.imageio.ImageIO;

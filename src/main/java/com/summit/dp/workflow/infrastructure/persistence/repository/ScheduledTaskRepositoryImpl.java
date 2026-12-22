@@ -8,7 +8,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.ddd.infrastructure.repository.AbstractRepository;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.domain.scheduled.model.*;
 import com.summit.dp.workflow.domain.scheduled.repo.ScheduledTaskRepository;
 import com.summit.dp.workflow.infrastructure.persistence.mapper.ScheduledTaskMapper;

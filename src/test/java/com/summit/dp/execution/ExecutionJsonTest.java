@@ -8,7 +8,7 @@ import com.summit.core.conf.SkillConfig;
 import com.summit.core.conversation.message.*;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.dp.shared.local.LocalInstance;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.dp.workspace.application.convert.LingXiWorkspaceSpec;

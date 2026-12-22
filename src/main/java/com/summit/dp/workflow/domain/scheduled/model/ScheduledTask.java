@@ -1,6 +1,6 @@
 package com.summit.dp.workflow.domain.scheduled.model;
 
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import lombok.Builder;
 import lombok.Getter;
 

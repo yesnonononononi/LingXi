@@ -2,7 +2,7 @@ package com.summit.dp.tools.application.service;
 
 import com.summit.core.conf.McpConfig;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import lombok.Builder;
 
 /**

@@ -3,7 +3,7 @@ package com.summit.dp.workspace;
 import com.summit.core.workspace.BasicWorkspaceSpec;
 import com.summit.core.workspace.WorkspaceProvider;
 import com.summit.core.workspace.WorkspaceResolver;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.config.SandboxConfiguration;
 import com.summit.dp.workflow.infrastructure.config.SandboxProperties;
 import com.summit.dp.workspace.application.policy.SandboxPolicyFactory;

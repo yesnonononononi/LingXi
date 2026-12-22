@@ -1,7 +1,7 @@
 package com.summit.dp.workflow.application.scheduled;
 
 import com.summit.dp.shared.event.ScheduledTaskNotificationEvent;
-import com.summit.dp.user_configs.application.policy.AgentPermissionMode;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.domain.scheduled.model.FixedIntervalSchedule;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTask;
 import com.summit.dp.workflow.domain.scheduled.model.ScheduledTaskStatus;
