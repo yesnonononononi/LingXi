@@ -20,7 +20,9 @@ use uuid::Uuid;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::browser_settings::{BrowserSettings, BrowserSettingsStore};
-use crate::webview2_cdp::{self, CdpScreenshotOptions, ConsoleLogEntry, NetworkLogEntry};
+use crate::webview2_cdp::{
+    self, CdpScreenshotOptions, ConsoleLogEntry, DialogLogEntry, DialogPolicy, NetworkLogEntry,
+};
 
 const SCRIPT_AGENT_HUD: &str = include_str!("../page-scripts/agent-hud.js");
 const BOOKMARKS_OVERLAY_LABEL: &str = "project-page-bookmarks";
@@ -65,6 +67,8 @@ pub struct TabMeta {
     pub error_description: String,
     pub console_logs: Arc<Mutex<VecDeque<ConsoleLogEntry>>>,
     pub network_logs: Arc<Mutex<VecDeque<NetworkLogEntry>>>,
+    pub dialog_policy: Arc<Mutex<DialogPolicy>>,
+    pub dialog_logs: Arc<Mutex<VecDeque<DialogLogEntry>>>,
     pub load_notify: Arc<Notify>,
     pub resume_notify: Arc<Notify>,
 }
@@ -247,6 +251,8 @@ struct TabRecord {
     agent_hud: AgentHudState,
     console_logs: Arc<Mutex<VecDeque<ConsoleLogEntry>>>,
     network_logs: Arc<Mutex<VecDeque<NetworkLogEntry>>>,
+    dialog_policy: Arc<Mutex<DialogPolicy>>,
+    dialog_logs: Arc<Mutex<VecDeque<DialogLogEntry>>>,
     req_seq: Arc<AtomicU64>,
     load_notify: Arc<Notify>,
     resume_notify: Arc<Notify>,
@@ -286,6 +292,8 @@ impl TabRecord {
             error_description: self.error_description.clone(),
             console_logs: Arc::clone(&self.console_logs),
             network_logs: Arc::clone(&self.network_logs),
+            dialog_policy: Arc::clone(&self.dialog_policy),
+            dialog_logs: Arc::clone(&self.dialog_logs),
             load_notify: Arc::clone(&self.load_notify),
             resume_notify: Arc::clone(&self.resume_notify),
         }
@@ -1006,6 +1014,34 @@ impl ProjectPageManager {
         }
     }
 
+    /// 读出会话默认标签页判定，并在判为「认领」时就地写下归属。
+    ///
+    /// 纯函数 `decide_session_default_tab` 只做选择，写归属是这里的职责；
+    /// `CreateNew` 的 `background` 由调用方照用，不另行判一次。
+    fn apply_session_default_tab(&self, session_id: &str) -> Result<DefaultTabDecision, String> {
+        let Ok(mut guard) = self.inner.lock() else {
+            return Err("页面预览状态锁异常".to_string());
+        };
+        let decision = {
+            let candidates: Vec<TabSelectCandidate<'_>> = guard
+                .tabs
+                .iter()
+                .map(|t| TabSelectCandidate {
+                    id: t.id.as_str(),
+                    owner_session_id: t.owner_session_id.as_str(),
+                })
+                .collect();
+            decide_session_default_tab(&candidates, &guard.active_tab_id, session_id)
+        };
+        if let DefaultTabDecision::ClaimUnowned(id) = &decision {
+            if let Some(tab) = guard.tabs.iter_mut().find(|t| t.id == *id) {
+                tab.owner_session_id = session_id.to_string();
+                tab.opened_by_agent = true;
+            }
+        }
+        Ok(decision)
+    }
+
     pub fn resolve_automation_tab(
         &self,
         app: &AppHandle,
@@ -1029,37 +1065,18 @@ impl ProjectPageManager {
         }
 
         if !session_id.is_empty() {
-            let existing = {
-                let Ok(mut guard) = self.inner.lock() else {
-                    return Err("页面预览状态锁异常".to_string());
-                };
-                let active_id = guard.active_tab_id.clone();
-                if let Some(t) = guard
-                    .tabs
-                    .iter()
-                    .find(|t| t.id == active_id && t.owner_session_id == session_id)
-                {
-                    Some(t.to_meta())
-                } else if let Some(t) = guard.tabs.iter().find(|t| t.owner_session_id == session_id)
-                {
-                    Some(t.to_meta())
-                } else if let Some(t) = guard.tabs.iter_mut().find(|t| {
-                    t.id == active_id && t.owner_session_id.is_empty() && t.url.is_empty()
-                }) {
-                    t.owner_session_id = session_id.to_string();
-                    t.opened_by_agent = true;
-                    Some(t.to_meta())
-                } else {
-                    None
+            return match self.apply_session_default_tab(session_id)? {
+                DefaultTabDecision::ReuseOwned(id) | DefaultTabDecision::ClaimUnowned(id) => {
+                    self.get_tab_meta(&id)
+                }
+                DefaultTabDecision::CreateNew { background } => {
+                    let new_id = self.create_tab(app, None, background, true, session_id)?;
+                    self.get_tab_meta(&new_id)
                 }
             };
-            if let Some(meta) = existing {
-                return Ok(meta);
-            }
-            let new_id = self.create_tab(app, None, false, true, session_id)?;
-            return self.get_tab_meta(&new_id);
         }
 
+        // 未带 sessionId 的外部调用保留原有回退顺序（优先 active，否则首个标签页），不并入会话默认决策纯函数。
         let found = {
             let Ok(mut guard) = self.inner.lock() else {
                 return Err("页面预览状态锁异常".to_string());
@@ -1420,21 +1437,12 @@ impl ProjectPageManager {
                     if !filter_id.is_empty() && tab.id != filter_id {
                         continue;
                     }
-                    let had_control = tab.opened_by_agent
-                        || tab.agent_glow_dismissed
-                        || tab.agent_busy
-                        || tab.agent_paused
-                        || tab.agent_control_depth > 0;
-                    if had_control {
-                        tab.opened_by_agent = false;
-                        tab.agent_glow_dismissed = false;
-                        tab.agent_busy = false;
-                        tab.agent_control_depth = 0;
-                        if tab.agent_paused {
-                            tab.agent_paused = false;
-                            notifies.push(Arc::clone(&tab.resume_notify));
-                        }
+                    let (released, notify) = release_tab_control(tab);
+                    if released {
                         state_changed = true;
+                    }
+                    if let Some(n) = notify {
+                        notifies.push(n);
                     }
                     if tab.agent_hud.active {
                         tab.agent_hud.active = false;
@@ -1649,6 +1657,8 @@ impl ProjectPageManager {
             agent_hud: AgentHudState::default(),
             console_logs: Arc::new(Mutex::new(VecDeque::new())),
             network_logs: Arc::new(Mutex::new(VecDeque::new())),
+            dialog_policy: Arc::new(Mutex::new(DialogPolicy::Unspecified)),
+            dialog_logs: Arc::new(Mutex::new(VecDeque::new())),
             req_seq: Arc::new(AtomicU64::new(0)),
             load_notify: Arc::new(Notify::new()),
             resume_notify: Arc::new(Notify::new()),
@@ -1684,7 +1694,20 @@ impl ProjectPageManager {
             .get_window("main")
             .ok_or_else(|| "主窗口未就绪或已关闭".to_string())?;
 
-        let (pos_x, pos_y, width, height, visible, console_logs, network_logs, req_seq) = self
+        struct SpawnTabCtx {
+            pos_x: f64,
+            pos_y: f64,
+            width: f64,
+            height: f64,
+            visible: bool,
+            console_logs: Arc<Mutex<VecDeque<ConsoleLogEntry>>>,
+            network_logs: Arc<Mutex<VecDeque<NetworkLogEntry>>>,
+            dialog_policy: Arc<Mutex<DialogPolicy>>,
+            dialog_logs: Arc<Mutex<VecDeque<DialogLogEntry>>>,
+            req_seq: Arc<AtomicU64>,
+        }
+
+        let spawn_ctx = self
             .inner
             .lock()
             .ok()
@@ -1702,18 +1725,32 @@ impl ProjectPageManager {
                         }
                     })
                     .unwrap_or((-10000.0, -10000.0, 1.0, 1.0, false));
-                Some((
-                    x,
-                    y,
-                    w,
-                    h,
-                    vis,
-                    Arc::clone(&tab.console_logs),
-                    Arc::clone(&tab.network_logs),
-                    Arc::clone(&tab.req_seq),
-                ))
+                Some(SpawnTabCtx {
+                    pos_x: x,
+                    pos_y: y,
+                    width: w,
+                    height: h,
+                    visible: vis,
+                    console_logs: Arc::clone(&tab.console_logs),
+                    network_logs: Arc::clone(&tab.network_logs),
+                    dialog_policy: Arc::clone(&tab.dialog_policy),
+                    dialog_logs: Arc::clone(&tab.dialog_logs),
+                    req_seq: Arc::clone(&tab.req_seq),
+                })
             })
             .ok_or_else(|| "网页标签已关闭，请重新打开".to_string())?;
+        let SpawnTabCtx {
+            pos_x,
+            pos_y,
+            width,
+            height,
+            visible,
+            console_logs,
+            network_logs,
+            dialog_policy,
+            dialog_logs,
+            req_seq,
+        } = spawn_ctx;
 
         let inner_for_load = Arc::clone(&self.inner);
         let settings_for_load = Arc::clone(&self.browser_settings);
@@ -1967,6 +2004,22 @@ impl ProjectPageManager {
 
         // 挂载 CDP 控制台与网络监听，供 browser_console / browser_network 实时读取
         webview2_cdp::attach_event_listeners(&wv, console_logs, network_logs, req_seq);
+
+        // 挂载 CDP 页面弹窗监听：仅在 agent 控制期间按策略接管并记录，平时保留默认弹窗
+        let inner_for_dialog = Arc::clone(&self.inner);
+        let tab_id_for_dialog = tab_id.to_string();
+        webview2_cdp::attach_dialog_handler(&wv, dialog_policy, dialog_logs, move || {
+            inner_for_dialog
+                .lock()
+                .ok()
+                .and_then(|g| {
+                    g.tabs
+                        .iter()
+                        .find(|t| t.id == tab_id_for_dialog)
+                        .map(|t| (t.agent_control_depth, t.agent_busy))
+                })
+                .unwrap_or((0, false))
+        });
 
         // 拦截默认右键菜单，弹出与 Electron 对齐的「分析 / 后退 / 前进 / 重新加载」原生菜单
         let inner_for_ctx = Arc::clone(&self.inner);
@@ -2321,10 +2374,90 @@ fn dispatch_agent_hud_async(app: &AppHandle, label: String, payload: Value) {
     });
 }
 
+/// 默认标签页选择所需的最小只读快照：只看「哪个是 active」与「归属于谁」。
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TabSelectCandidate<'a> {
+    id: &'a str,
+    owner_session_id: &'a str,
+}
+
+/// 会话自动化默认标签页决策结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum DefaultTabDecision {
+    ReuseOwned(String),
+    ClaimUnowned(String),
+    CreateNew { background: bool },
+}
+
+/// 纯函数：为带 `session_id` 的工具调用决定默认标签页。
+///
+/// 判据顺序：
+/// 1. `active` 且属于本会话 → 复用；
+/// 2. 任意一个属于本会话的标签页 → 复用；
+/// 3. `active` 且无主（不要求 url 为空）→ 认领；
+/// 4. 其余 → 后台新建，避免抢占用户正在查看的页面。
+///
+/// 说明：`resolve_open_target_for_automation` 是「打开新网址」语义（要求空白页或同 URL 才复用），
+/// 不能照搬到此处「认领正在查看的页面」；空 `session_id` 老分支则保留在调用方独立处理。
+fn decide_session_default_tab(
+    tabs: &[TabSelectCandidate<'_>],
+    active_id: &str,
+    session_id: &str,
+) -> DefaultTabDecision {
+    if let Some(t) = tabs
+        .iter()
+        .find(|t| t.id == active_id && t.owner_session_id == session_id)
+    {
+        return DefaultTabDecision::ReuseOwned(t.id.to_string());
+    }
+    if let Some(t) = tabs.iter().find(|t| t.owner_session_id == session_id) {
+        return DefaultTabDecision::ReuseOwned(t.id.to_string());
+    }
+    if let Some(t) = tabs
+        .iter()
+        .find(|t| t.id == active_id && t.owner_session_id.is_empty())
+    {
+        return DefaultTabDecision::ClaimUnowned(t.id.to_string());
+    }
+    DefaultTabDecision::CreateNew { background: true }
+}
+
+/// 释放标签页上的本轮自动化控制状态与会话归属。
+///
+/// `owner_session_id` 生命周期：
+/// - 置位：认领无主标签页，或本会话新建自动化标签页；
+/// - 清除：执行终态（`EXECUTION_COMPLETED/FAILED/CANCELLED`）及新执行开始（`EXECUTION_STARTED`）
+///   由前端 `browserAgentHud.ts` 的 `releaseControl` 触发 `update_agent_hud(release_control=true)` 统一清零；
+/// - 清不掉的影响：若某次终态通知未送达，归属最多残留至下一次执行开始再次触发 `release_control`，
+///   或用户关闭该标签页后自然销毁。
+fn release_tab_control(tab: &mut TabRecord) -> (bool, Option<Arc<Notify>>) {
+    let had_control = tab.opened_by_agent
+        || tab.agent_glow_dismissed
+        || tab.agent_busy
+        || tab.agent_paused
+        || tab.agent_control_depth > 0
+        || !tab.owner_session_id.is_empty();
+    if !had_control {
+        return (false, None);
+    }
+    tab.owner_session_id.clear();
+    tab.opened_by_agent = false;
+    tab.agent_glow_dismissed = false;
+    tab.agent_busy = false;
+    tab.agent_control_depth = 0;
+    let notify = if tab.agent_paused {
+        tab.agent_paused = false;
+        Some(Arc::clone(&tab.resume_notify))
+    } else {
+        None
+    };
+    (true, notify)
+}
+
 fn assert_tab_session(tab: &TabRecord, session_id: &str) -> Result<(), String> {
     if !tab.owner_session_id.is_empty() && session_id.is_empty() {
         return Err(format!(
-            "会话隔离拒绝：标签页 {} 已绑定会话 {}，调用必须携带一致的 sessionId",
+            "会话隔离拒绝：标签页 {} 当前归属会话 {}，未携带 sessionId 的调用无权操作。请移除参数中的 tabId（宿主将自动选择可用标签页），或关闭该标签页后重试。",
             tab.id, tab.owner_session_id
         ));
     }
@@ -2333,7 +2466,7 @@ fn assert_tab_session(tab: &TabRecord, session_id: &str) -> Result<(), String> {
         && tab.owner_session_id != session_id
     {
         return Err(format!(
-            "会话隔离拒绝：标签页 {} 属于会话 {}，当前会话 {} 无权操作",
+            "会话隔离拒绝：标签页 {} 当前归属会话 {}，当前会话 {} 无权操作。请改用不带 tabId 的调用（宿主将自动选择可用标签页），或关闭该标签页后重试。",
             tab.id, tab.owner_session_id, session_id
         ));
     }
@@ -2970,5 +3103,106 @@ mod tests {
         let http_url = Url::parse(concat!("http", "://127.0.0.1:5173/")).unwrap();
         assert_eq!(parse_bookmarks_navigation(&http_url), None);
         assert!(!is_bookmarks_panel_url(&http_url));
+    }
+
+    fn make_test_tab(id: &str, owner_session_id: &str, opened_by_agent: bool) -> TabRecord {
+        TabRecord {
+            id: id.to_string(),
+            label: format!("lbl-{id}"),
+            webview_created: false,
+            first_paint_ready: false,
+            applied_visible: None,
+            applied_bounds: None,
+            url: "https://example.edu/eval".to_string(),
+            title: String::new(),
+            favicon: String::new(),
+            load_state: "loaded".to_string(),
+            is_loading: false,
+            error_code: 0,
+            error_description: String::new(),
+            history: Vec::new(),
+            history_index: -1,
+            owner_session_id: owner_session_id.to_string(),
+            opened_by_agent,
+            agent_glow_dismissed: false,
+            agent_busy: false,
+            agent_paused: false,
+            agent_control_depth: 0,
+            agent_hud: AgentHudState::default(),
+            console_logs: Arc::new(Mutex::new(VecDeque::new())),
+            network_logs: Arc::new(Mutex::new(VecDeque::new())),
+            dialog_policy: Arc::new(Mutex::new(DialogPolicy::Unspecified)),
+            dialog_logs: Arc::new(Mutex::new(VecDeque::new())),
+            req_seq: Arc::new(AtomicU64::new(0)),
+            load_notify: Arc::new(Notify::new()),
+            resume_notify: Arc::new(Notify::new()),
+        }
+    }
+
+    fn candidate<'a>(id: &'a str, owner_session_id: &'a str) -> TabSelectCandidate<'a> {
+        TabSelectCandidate { id, owner_session_id }
+    }
+
+    #[test]
+    fn session_default_tab_reuses_owned_active_first_then_any_owned() {
+        let owned_active_first = [candidate("owned-bg", "s-1"), candidate("owned-active", "s-1")];
+        assert_eq!(
+            decide_session_default_tab(&owned_active_first, "owned-active", "s-1"),
+            DefaultTabDecision::ReuseOwned("owned-active".to_string())
+        );
+
+        let unowned_active_second = [candidate("owned-bg", "s-1"), candidate("unowned-active", "")];
+        assert_eq!(
+            decide_session_default_tab(&unowned_active_second, "unowned-active", "s-1"),
+            DefaultTabDecision::ReuseOwned("owned-bg".to_string())
+        );
+    }
+
+    #[test]
+    fn session_default_tab_claims_active_unowned_tab() {
+        let tabs = [candidate("other-owned", "s-2"), candidate("user-viewing", "")];
+        assert_eq!(
+            decide_session_default_tab(&tabs, "user-viewing", "s-1"),
+            DefaultTabDecision::ClaimUnowned("user-viewing".to_string())
+        );
+    }
+
+    #[test]
+    fn session_default_tab_creates_background_tab_when_no_owned_or_active_unowned() {
+        let other_owned = [candidate("other-owned", "s-2")];
+        assert_eq!(
+            decide_session_default_tab(&other_owned, "other-owned", "s-1"),
+            DefaultTabDecision::CreateNew { background: true }
+        );
+        assert_eq!(
+            decide_session_default_tab(&[], "", "s-1"),
+            DefaultTabDecision::CreateNew { background: true }
+        );
+    }
+
+    #[test]
+    fn release_tab_control_clears_owner_session_and_unblocks_next_session() {
+        let mut tab = make_test_tab("tab-1", "s-1", true);
+        tab.agent_control_depth = 2;
+        tab.agent_busy = true;
+
+        let cross_err = assert_tab_session(&tab, "s-2").unwrap_err();
+        assert!(cross_err.contains("s-1"));
+        assert!(cross_err.contains("tabId"));
+        assert!(cross_err.contains("关闭该标签页"));
+
+        let empty_err = assert_tab_session(&tab, "").unwrap_err();
+        assert!(empty_err.contains("s-1"));
+        assert!(empty_err.contains("tabId"));
+        assert!(empty_err.contains("关闭该标签页"));
+
+        let (changed, _) = release_tab_control(&mut tab);
+        assert!(changed);
+        assert!(tab.owner_session_id.is_empty());
+        assert!(!tab.opened_by_agent);
+        assert_eq!(tab.agent_control_depth, 0);
+        assert!(!tab.agent_busy);
+        assert!(assert_tab_session(&tab, "s-2").is_ok());
+        assert!(assert_tab_session(&tab, "").is_ok());
     }
 }

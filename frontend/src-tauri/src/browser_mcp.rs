@@ -4,7 +4,7 @@
 //! 页面 DOM 脚本直接内嵌 `src-tauri/page-scripts/*.js` 保持单真源，所有页面交互与截图均走 WebView2 CDP。
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
@@ -15,7 +15,9 @@ use uuid::Uuid;
 use crate::design_mcp::DesignMcpBridge;
 use crate::mcp_server::{LoopbackMcpServer, LoopbackMcpStatus, McpToolDefinition};
 use crate::project_page::{normalize_target_url, ProjectPageManager, TabMeta};
-use crate::webview2_cdp::{self, CdpScreenshotOptions, ConsoleLogEntry, NetworkLogEntry};
+use crate::webview2_cdp::{
+    self, CdpScreenshotOptions, ConsoleLogEntry, DialogLogEntry, DialogPolicy, NetworkLogEntry,
+};
 
 // 内置页面 DOM 脚本（位于 src-tauri/page-scripts/）
 const SCRIPT_COMMON: &str = include_str!("../page-scripts/common.js");
@@ -276,9 +278,43 @@ fn dispatch_tool<'a>(
     })
 }
 
+/// 解析 `dialogAction` 可选参数；缺失或空串视为未指定（控制期间默认取消弹窗）。
+fn parse_dialog_policy(raw: &str) -> Result<DialogPolicy, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "" => Ok(DialogPolicy::Unspecified),
+        "dismiss" => Ok(DialogPolicy::Dismiss),
+        "accept" => Ok(DialogPolicy::Accept),
+        other => Err(tool_err(
+            "INVALID_ARGUMENT",
+            format!("dialogAction 取值无效：{other}，仅支持 dismiss 或 accept"),
+        )),
+    }
+}
+
+/// 在单次工具调用退出（含错误或 Future 取消）时把弹窗策略复位为未指定。
+struct DialogPolicyGuard {
+    policy: Arc<Mutex<DialogPolicy>>,
+}
+
+impl Drop for DialogPolicyGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.policy.lock() {
+            *guard = DialogPolicy::Unspecified;
+        }
+    }
+}
+
+fn collect_new_dialogs(meta: &TabMeta, baseline: usize) -> Vec<DialogLogEntry> {
+    meta.dialog_logs
+        .lock()
+        .map(|g| g.iter().skip(baseline).cloned().collect())
+        .unwrap_or_default()
+}
+
 async fn with_agent_tab<F, Fut>(
     ctx: &BrowserMcpContext,
     tab_id: &str,
+    dialog_policy: DialogPolicy,
     f: F,
 ) -> Result<Value, String>
 where
@@ -289,7 +325,29 @@ where
         .begin_agent_control(&ctx.app, tab_id)
         .await
         .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
-    let res = f().await;
+    let meta = ctx.project_page.get_tab_meta(tab_id).ok();
+    let dialog_baseline = meta
+        .as_ref()
+        .and_then(|m| m.dialog_logs.lock().ok().map(|g| g.len()))
+        .unwrap_or(0);
+    let policy_guard = meta.as_ref().map(|m| {
+        if let Ok(mut guard) = m.dialog_policy.lock() {
+            *guard = dialog_policy;
+        }
+        DialogPolicyGuard {
+            policy: Arc::clone(&m.dialog_policy),
+        }
+    });
+    let mut res = f().await;
+    drop(policy_guard);
+    if let (Ok(ref mut val), Some(ref m)) = (res.as_mut(), meta.as_ref()) {
+        let dialogs = collect_new_dialogs(m, dialog_baseline);
+        if !dialogs.is_empty() {
+            if let Some(obj) = val.as_object_mut() {
+                obj.insert("dialogs".to_string(), json!(dialogs));
+            }
+        }
+    }
     ctx.project_page.end_agent_control(&ctx.app, tab_id);
     res
 }
@@ -358,7 +416,7 @@ async fn tool_navigate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, S
             .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
             .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
         let baseline = count_errors_baseline(&meta);
-        return with_agent_tab(ctx, &meta.id, || async {
+        return with_agent_tab(ctx, &meta.id, DialogPolicy::Unspecified, || async {
             ctx.project_page
                 .navigate_history_for_automation(&ctx.app, &meta.id, action)
                 .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
@@ -423,7 +481,7 @@ async fn tool_navigate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, S
     .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
 
     let baseline = count_errors_baseline(&meta);
-    with_agent_tab(ctx, &meta.id, || async {
+    with_agent_tab(ctx, &meta.id, DialogPolicy::Unspecified, || async {
         ctx.project_page.push_agent_cursor(
             &ctx.app,
             &meta.id,
@@ -484,7 +542,7 @@ async fn tool_query(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
         .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
         .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
 
-    with_agent_tab(ctx, &meta.id, || async {
+    with_agent_tab(ctx, &meta.id, DialogPolicy::Unspecified, || async {
         let (wv, _) = ctx
             .project_page
             .get_tab_webview(&ctx.app, &meta.id)
@@ -625,6 +683,7 @@ async fn tool_click(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
     });
 
     let session_id = arg_str(args, "sessionId");
+    let dialog_policy = parse_dialog_policy(&arg_str(args, "dialogAction"))?;
     let tab_id_arg = arg_str(args, "tabId");
     let meta = ctx
         .project_page
@@ -633,7 +692,7 @@ async fn tool_click(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
     let baseline = count_errors_baseline(&meta);
     let prev_url = meta.url.clone();
 
-    with_agent_tab(ctx, &meta.id, || async {
+    with_agent_tab(ctx, &meta.id, dialog_policy, || async {
         let (wv, _) = ctx
             .project_page
             .get_tab_webview(&ctx.app, &meta.id)
@@ -1041,6 +1100,7 @@ async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
     }
 
     let session_id = arg_str(args, "sessionId");
+    let dialog_policy = parse_dialog_policy(&arg_str(args, "dialogAction"))?;
     // 会话调用（带 sessionId）的敏感操作由后端审批卡把关；未带 sessionId 的外部客户端仍由本地闸门拦截。
     let external_client = session_id.is_empty();
     let tab_id_arg = arg_str(args, "tabId");
@@ -1050,7 +1110,7 @@ async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
         .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
     let baseline = count_errors_baseline(&meta);
 
-    with_agent_tab(ctx, &meta.id, || async {
+    with_agent_tab(ctx, &meta.id, dialog_policy, || async {
         let (wv, _) = ctx
             .project_page
             .get_tab_webview(&ctx.app, &meta.id)
@@ -1212,7 +1272,7 @@ async fn tool_screenshot(ctx: &BrowserMcpContext, args: &Value) -> Result<Value,
     let viewport_height = arg_i64(args, "viewportHeight", 800, 1, 4096) as u32;
     let full_page = arg_bool(args, "fullPage", false);
 
-    with_agent_tab(ctx, &meta.id, || async {
+    with_agent_tab(ctx, &meta.id, DialogPolicy::Unspecified, || async {
         let (wv, latest) = ctx
             .project_page
             .get_tab_webview(&ctx.app, &meta.id)
@@ -1319,7 +1379,7 @@ async fn tool_wait(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
         .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
         .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
 
-    with_agent_tab(ctx, &meta.id, || async {
+    with_agent_tab(ctx, &meta.id, DialogPolicy::Unspecified, || async {
         if raw_selector.is_empty() && raw_text.is_empty() && stable_ms == 0 {
             let delay = if fixed_ms > 0 { fixed_ms } else { 1000 };
             tokio::time::sleep(Duration::from_millis(delay)).await;
@@ -1421,7 +1481,7 @@ async fn tool_scroll(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Str
     let selector = arg_str(args, "selector");
     let return_snapshot = arg_bool(args, "returnSnapshot", true);
 
-    with_agent_tab(ctx, &meta.id, || async {
+    with_agent_tab(ctx, &meta.id, DialogPolicy::Unspecified, || async {
         let (wv, _) = ctx
             .project_page
             .get_tab_webview(&ctx.app, &meta.id)
@@ -1691,18 +1751,60 @@ async fn tool_network(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, St
     }))
 }
 
-fn build_evaluate_script(code: &str, as_function_body: bool) -> String {
+/// `browser_evaluate` 的执行世界。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EvalWorld {
+    Isolated,
+    Main,
+}
+
+impl EvalWorld {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Isolated => "isolated",
+            Self::Main => "main",
+        }
+    }
+}
+
+/// 解析 `world` 字符串取值；空串默认隔离世界，非法值明确报错。
+fn parse_eval_world(raw: &str) -> Result<EvalWorld, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "" | "isolated" => Ok(EvalWorld::Isolated),
+        "main" => Ok(EvalWorld::Main),
+        other => Err(tool_err(
+            "INVALID_ARGUMENT",
+            format!("world 取值无效：{other}，仅支持 isolated 或 main"),
+        )),
+    }
+}
+
+/// 从工具入参提取并校验 `world`；非字符串类型按 `INVALID_ARGUMENT` 拒绝。
+fn parse_eval_world_arg(args: &Value) -> Result<EvalWorld, String> {
+    match args.get("world") {
+        None | Some(Value::Null) => Ok(EvalWorld::Isolated),
+        Some(Value::String(s)) => parse_eval_world(s),
+        Some(other) => Err(tool_err(
+            "INVALID_ARGUMENT",
+            format!("world 必须是字符串（isolated 或 main），实际为：{other}"),
+        )),
+    }
+}
+
+fn build_evaluate_script(code: &str, as_function_body: bool, inject_sdk: bool) -> String {
     let runner = if as_function_body {
         format!("await (async function () {{\n{code}\n}})()")
     } else {
         format!("await (async () => (\n{code}\n))()")
     };
+    let sdk_prefix = if inject_sdk {
+        format!("{SCRIPT_COMMON}\n{SCRIPT_SNAPSHOT_LIB}\n{SCRIPT_EVAL_SDK}\n")
+    } else {
+        String::new()
+    };
     format!(
         r#"(async function () {{
-{SCRIPT_COMMON}
-{SCRIPT_SNAPSHOT_LIB}
-{SCRIPT_EVAL_SDK}
-  try {{
+{sdk_prefix}  try {{
     const value = {runner};
     let json;
     try {{ json = JSON.stringify(value); }} catch {{ json = JSON.stringify(String(value)); }}
@@ -1723,6 +1825,18 @@ fn build_evaluate_script(code: &str, as_function_body: bool) -> String {
     )
 }
 
+async fn eval_script_in_world(
+    wv: &tauri::Webview,
+    world: EvalWorld,
+    script: &str,
+    timeout_ms: u64,
+) -> Result<Value, String> {
+    match world {
+        EvalWorld::Isolated => webview2_cdp::eval_js_isolated(wv, script, timeout_ms).await,
+        EvalWorld::Main => webview2_cdp::eval_js(wv, script, timeout_ms).await,
+    }
+}
+
 async fn tool_evaluate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
     ctx.project_page
         .ensure_automation_ready(&ctx.app)
@@ -1732,6 +1846,9 @@ async fn tool_evaluate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, S
     if code.is_empty() {
         return Err(tool_err("INVALID_ARGUMENT", "expression 不能为空"));
     }
+    let world = parse_eval_world_arg(args)?;
+    let dialog_policy = parse_dialog_policy(&arg_str(args, "dialogAction"))?;
+    let inject_sdk = matches!(world, EvalWorld::Isolated);
     let settings = ctx.project_page.browser_settings();
     let session_id = arg_str(args, "sessionId");
     if session_id.is_empty() && settings.confirm_sensitive_actions {
@@ -1747,19 +1864,19 @@ async fn tool_evaluate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, S
         .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
         .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
 
-    with_agent_tab(ctx, &meta.id, || async {
+    with_agent_tab(ctx, &meta.id, dialog_policy, || async {
         let (wv, _) = ctx
             .project_page
             .get_tab_webview(&ctx.app, &meta.id)
             .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
 
-        // 先尝试按表达式求值，若包含多条语句则回退为 async 函数体；均在隔离世界运行并内置 lx 页内 SDK
-        let expr_wrapped = build_evaluate_script(&code, false);
-        let res = match webview2_cdp::eval_js_isolated(&wv, &expr_wrapped, eval_timeout_ms).await {
+        // 先尝试按表达式求值，若包含多条语句则回退为 async 函数体；仅隔离世界注入 lx SDK，避免污染主世界全局
+        let expr_wrapped = build_evaluate_script(&code, false, inject_sdk);
+        let res = match eval_script_in_world(&wv, world, &expr_wrapped, eval_timeout_ms).await {
             Ok(v) => v,
             Err(_) => {
-                let fn_wrapped = build_evaluate_script(&code, true);
-                webview2_cdp::eval_js_isolated(&wv, &fn_wrapped, eval_timeout_ms)
+                let fn_wrapped = build_evaluate_script(&code, true, inject_sdk);
+                eval_script_in_world(&wv, world, &fn_wrapped, eval_timeout_ms)
                     .await
                     .map_err(|e| tool_err("INVALID_ARGUMENT", e))?
             }
@@ -1781,6 +1898,8 @@ async fn tool_evaluate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, S
             "type": res.get("valueType").and_then(Value::as_str).unwrap_or("unknown"),
             "value": parsed_val,
             "truncated": res.get("truncated").and_then(Value::as_bool).unwrap_or(false),
+            "world": world.as_str(),
+            "lxAvailable": inject_sdk,
             "tabId": meta.id,
             "url": res.get("url").and_then(Value::as_str).unwrap_or(&meta.url),
             "title": res.get("title").and_then(Value::as_str).unwrap_or(&meta.title),
@@ -1913,7 +2032,7 @@ async fn tool_press_key(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, 
         .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
         .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
 
-    with_agent_tab(ctx, &meta.id, || async {
+    with_agent_tab(ctx, &meta.id, DialogPolicy::Unspecified, || async {
         let (wv, _) = ctx
             .project_page
             .get_tab_webview(&ctx.app, &meta.id)
@@ -1979,8 +2098,13 @@ fn batch_needs_default_tab(actions: &[Value]) -> bool {
     actions.iter().any(|step| step_arg_str(step, "tabId").is_empty())
 }
 
-/// 把 batch 顶层的默认标签页、会话与观察开关补到单个子步骤入参上。
-fn bind_step_defaults(step: &Value, default_tab_id: &str, session_id: &str) -> Map<String, Value> {
+/// 把 batch 顶层的默认标签页、会话、弹窗策略与观察开关补到单个子步骤入参上。
+fn bind_step_defaults(
+    step: &Value,
+    default_tab_id: &str,
+    session_id: &str,
+    dialog_action: &str,
+) -> Map<String, Value> {
     let mut step_args = step
         .get("args")
         .and_then(Value::as_object)
@@ -1991,6 +2115,9 @@ fn bind_step_defaults(step: &Value, default_tab_id: &str, session_id: &str) -> M
     }
     if !session_id.is_empty() && step_arg_str(step, "sessionId").is_empty() {
         step_args.insert("sessionId".to_string(), json!(session_id));
+    }
+    if !dialog_action.is_empty() && step_arg_str(step, "dialogAction").is_empty() {
+        step_args.insert("dialogAction".to_string(), json!(dialog_action));
     }
     if !step_args.contains_key("returnSnapshot") {
         step_args.insert("returnSnapshot".to_string(), json!(false));
@@ -2014,6 +2141,9 @@ async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
     let snapshot_at_end = arg_bool(args, "snapshotAtEnd", true);
     let explicit_tab_id = arg_str(args, "tabId");
     let session_id = arg_str(args, "sessionId");
+    let dialog_action = arg_str(args, "dialogAction");
+    // 顶层取值先校验：非法值就在动手前明确失败，不等子步骤逐个报错。
+    parse_dialog_policy(&dialog_action)?;
     // 默认标签页只在 batch 开头解析一次：子步骤各自解析会各自开空白页，
     // 顶层 `tabId` 也会以空串返回，模型无从知道自己在哪个页面上。
     let default_tab_id = if batch_needs_default_tab(actions) {
@@ -2042,7 +2172,7 @@ async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
                 format!("第 {} 步工具名无效或不允许在 batch 中调用：{tool_name}", idx + 1),
             ));
         }
-        let step_args = bind_step_defaults(step, &default_tab_id, &session_id);
+        let step_args = bind_step_defaults(step, &default_tab_id, &session_id, &dialog_action);
         validated.push((tool_name, Value::Object(step_args)));
     }
 
@@ -2151,6 +2281,14 @@ async fn tool_design_resolve_comment(
 // 16 个内置浏览器（13）与 Design 画布（3）MCP 工具定义
 // =============================================================================
 
+fn dialog_action_schema() -> Value {
+    json!({
+        "type": "string",
+        "enum": ["dismiss", "accept"],
+        "description": "How to handle JS alert/confirm/prompt/beforeunload dialogs during this call. Defaults to dismiss."
+    })
+}
+
 fn build_tool_definitions() -> Vec<McpToolDefinition> {
     vec![
         McpToolDefinition {
@@ -2196,6 +2334,7 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
                     "hoverOnly": { "type": "boolean", "description": "Move mouse over the element without clicking." },
                     "waitForNavigation": { "type": "boolean", "description": "Wait briefly for a navigation started by this click." },
                     "returnSnapshot": { "type": "boolean", "description": "Include a delta tree snapshot of elements changed since the last snapshot." },
+                    "dialogAction": dialog_action_schema(),
                     "tabId": { "type": "string", "description": "Optional tab ID. Defaults to the active tab." }
                 }
             }),
@@ -2237,6 +2376,7 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
                     "delayMs": { "type": "integer", "minimum": 0, "maximum": 500, "description": "Optional per-character typing delay in milliseconds." },
                     "submit": { "type": "boolean", "description": "Dispatch Enter key and submit enclosing form after filling." },
                     "returnSnapshot": { "type": "boolean" },
+                    "dialogAction": dialog_action_schema(),
                     "tabId": { "type": "string" }
                 }
             }),
@@ -2349,11 +2489,13 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
         },
         McpToolDefinition {
             name: "browser_evaluate".to_string(),
-            description: "Run an async JavaScript expression or multi-statement script in the page with built-in `lx` helpers (`lx.ref`, `lx.find`, `lx.findAll`, `lx.click`, `lx.fill`, `lx.waitFor`, `lx.snapshot`, `lx.text`) penetrating Shadow DOM & same-origin iframes. Ideal for multi-step conditional flows and structured data extraction in one call.".to_string(),
+            description: "Run an async JavaScript expression or multi-statement script in the page. Defaults to world=\"isolated\" with built-in `lx` helpers (`lx.ref`, `lx.find`, `lx.findAll`, `lx.click`, `lx.fill`, `lx.waitFor`, `lx.snapshot`, `lx.text`) penetrating Shadow DOM & same-origin iframes; pass world=\"main\" to inspect or invoke page globals without injecting `lx`.".to_string(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "expression": { "type": "string", "description": "JavaScript expression or async function body (can use `await` and `lx.*` helpers, returning a JSON-serializable value)." },
+                    "expression": { "type": "string", "description": "JavaScript expression or async function body (can use `await`; `lx.*` helpers are only available when world=\"isolated\")." },
+                    "world": { "type": "string", "enum": ["isolated", "main"], "description": "Execution world. Defaults to isolated; main runs in the page global scope without injecting `lx`." },
+                    "dialogAction": dialog_action_schema(),
                     "tabId": { "type": "string" }
                 },
                 "required": ["expression"]
@@ -2403,6 +2545,7 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
                     "stopOnError": { "type": "boolean" },
                     "defaultDelayMs": { "type": "integer", "minimum": 0, "maximum": 5000 },
                     "snapshotAtEnd": { "type": "boolean" },
+                    "dialogAction": dialog_action_schema(),
                     "tabId": { "type": "string" }
                 },
                 "required": ["actions"]
@@ -2471,21 +2614,94 @@ mod tests {
     #[test]
     fn step_defaults_fill_tab_session_and_snapshot_without_overriding_explicit_args() {
         let adopted = json!({"tool": "browser_click", "args": {"selector": "#q"}});
-        let bound = bind_step_defaults(&adopted, "tab-a", "s-1");
+        let bound = bind_step_defaults(&adopted, "tab-a", "s-1", "accept");
         assert_eq!(bound.get("tabId").and_then(Value::as_str), Some("tab-a"));
         assert_eq!(bound.get("sessionId").and_then(Value::as_str), Some("s-1"));
+        assert_eq!(bound.get("dialogAction").and_then(Value::as_str), Some("accept"));
         assert_eq!(bound.get("returnSnapshot"), Some(&json!(false)));
 
         let own = json!({"tool": "browser_click", "args": {
-            "selector": "#q", "tabId": "tab-b", "sessionId": "s-2", "returnSnapshot": true
+            "selector": "#q", "tabId": "tab-b", "sessionId": "s-2", "dialogAction": "dismiss", "returnSnapshot": true
         }});
-        let bound = bind_step_defaults(&own, "tab-a", "s-1");
+        let bound = bind_step_defaults(&own, "tab-a", "s-1", "accept");
         assert_eq!(bound.get("tabId").and_then(Value::as_str), Some("tab-b"));
         assert_eq!(bound.get("sessionId").and_then(Value::as_str), Some("s-2"));
+        assert_eq!(bound.get("dialogAction").and_then(Value::as_str), Some("dismiss"));
         assert_eq!(bound.get("returnSnapshot"), Some(&json!(true)));
 
-        let blank_tab = json!({"tool": "browser_click", "args": {"tabId": ""}});
-        let bound = bind_step_defaults(&blank_tab, "tab-a", "s-1");
+        let blank_tab = json!({"tool": "browser_click", "args": {"tabId": "", "dialogAction": "  "}});
+        let bound = bind_step_defaults(&blank_tab, "tab-a", "s-1", "accept");
         assert_eq!(bound.get("tabId").and_then(Value::as_str), Some("tab-a"));
+        assert_eq!(bound.get("dialogAction").and_then(Value::as_str), Some("accept"));
+    }
+
+    #[test]
+    fn evaluate_script_injects_sdk_only_for_isolated_world() {
+        let isolated = build_evaluate_script("lx.text()", false, true);
+        assert!(isolated.contains("__lx_isolated_refs__"));
+        assert!(isolated.contains("const lx = Object.freeze"));
+
+        let main_expr = build_evaluate_script("typeof window.saveData", false, false);
+        assert!(!main_expr.contains("__lx_isolated_refs__"));
+        assert!(!main_expr.contains("const lx = Object.freeze"));
+        assert!(main_expr.contains("JSON.stringify"));
+        assert!(main_expr.contains("16000"));
+
+        let main_fn = build_evaluate_script("return window.saveData();", true, false);
+        assert!(!main_fn.contains("__lx_isolated_refs__"));
+        assert!(!main_fn.contains("const lx = Object.freeze"));
+        assert!(main_fn.contains("JSON.stringify"));
+        assert!(main_fn.contains("16000"));
+    }
+
+    #[test]
+    fn parse_eval_world_and_dialog_policy_reject_invalid_values() {
+        assert_eq!(parse_eval_world(""), Ok(EvalWorld::Isolated));
+        assert_eq!(parse_eval_world("isolated"), Ok(EvalWorld::Isolated));
+        assert_eq!(parse_eval_world("main"), Ok(EvalWorld::Main));
+        assert_eq!(parse_eval_world_arg(&json!({})), Ok(EvalWorld::Isolated));
+        assert_eq!(
+            parse_eval_world_arg(&json!({"world": "main"})),
+            Ok(EvalWorld::Main)
+        );
+        let bad_world = parse_eval_world("page").unwrap_err();
+        assert!(bad_world.starts_with("[INVALID_ARGUMENT]"));
+        let non_str_world = parse_eval_world_arg(&json!({"world": 123})).unwrap_err();
+        assert!(non_str_world.starts_with("[INVALID_ARGUMENT]"));
+
+        assert_eq!(parse_dialog_policy(""), Ok(DialogPolicy::Unspecified));
+        assert_eq!(parse_dialog_policy("dismiss"), Ok(DialogPolicy::Dismiss));
+        assert_eq!(parse_dialog_policy("accept"), Ok(DialogPolicy::Accept));
+        let bad_dialog = parse_dialog_policy("confirm").unwrap_err();
+        assert!(bad_dialog.starts_with("[INVALID_ARGUMENT]"));
+    }
+
+    #[test]
+    fn tool_schemas_expose_dialog_action_and_evaluate_world() {
+        let defs = build_tool_definitions();
+        for name in [
+            "browser_click",
+            "browser_fill",
+            "browser_evaluate",
+            "browser_batch",
+        ] {
+            let def = defs
+                .iter()
+                .find(|d| d.name == name)
+                .unwrap_or_else(|| panic!("缺少工具定义：{name}"));
+            let enum_vals = def
+                .input_schema
+                .pointer("/properties/dialogAction/enum")
+                .expect("缺少 dialogAction schema");
+            assert_eq!(enum_vals, &json!(["dismiss", "accept"]));
+        }
+        let eval_def = defs
+            .iter()
+            .find(|d| d.name == "browser_evaluate")
+            .expect("缺少 browser_evaluate 定义");
+        assert_eq!(
+            eval_def.input_schema.pointer("/properties/world/enum"),
+            Some(&json!(["isolated", "main"]))
+        );
     }
 }

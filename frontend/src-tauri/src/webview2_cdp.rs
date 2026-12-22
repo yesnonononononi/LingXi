@@ -53,6 +53,59 @@ pub struct NetworkLogEntry {
     pub body_length: usize,
 }
 
+/// 单次工具调用期间的页面弹窗（`alert` / `confirm` / `prompt` / `beforeunload`）处理策略。
+///
+/// - 置位：由 `browser_mcp::with_agent_tab` 在工具执行前写入（显式 `dialogAction` 或 `Unspecified`）。
+/// - 清除：同一入口中的 `Drop` 守卫在调用返回、报错或 Future 被取消时复位为 `Unspecified`。
+/// - 清不掉的影响：若宿主进程异常终止则标签态随进程消失；单次调用内因 `Drop` 保证必定复位。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DialogPolicy {
+    #[default]
+    Unspecified,
+    Dismiss,
+    Accept,
+}
+
+/// 页面弹窗事件的处理决策。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DialogDecision {
+    /// 非 agent 控制期间透传，保留 WebView2 默认原生弹窗。
+    PassThrough,
+    /// agent 控制期间通过 CDP 即时应答（`true` 接受，`false` 取消）。
+    Handle { accept: bool },
+}
+
+/// 单条被拦截并处理的页面弹窗记录。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DialogLogEntry {
+    #[serde(rename = "type")]
+    pub dialog_type: String,
+    pub message: String,
+    pub accepted: bool,
+}
+
+/// 纯函数：根据标签页当前 agent 控制态与本次调用策略决定弹窗处理方式。
+///
+/// - `agent_control_depth == 0 && !agent_busy`：不接管，保留 WebView2 默认弹窗；
+/// - 控制中且策略为 `Accept`：接受并记录为已接受；
+/// - 控制中且策略为 `Unspecified` 或 `Dismiss`：默认取消并记录，避免脚本与 `Runtime.evaluate` 挂起超时。
+pub fn decide_dialog_handling(
+    agent_control_depth: u32,
+    agent_busy: bool,
+    policy: DialogPolicy,
+) -> DialogDecision {
+    if agent_control_depth == 0 && !agent_busy {
+        return DialogDecision::PassThrough;
+    }
+    match policy {
+        DialogPolicy::Accept => DialogDecision::Handle { accept: true },
+        DialogPolicy::Unspecified | DialogPolicy::Dismiss => {
+            DialogDecision::Handle { accept: false }
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct CdpScreenshotOptions {
     pub viewport_width: u32,
@@ -815,6 +868,125 @@ pub fn attach_event_listeners(
 ) {
 }
 
+/// 通过 CDP `Page.javascriptDialogOpening` 拦截并按策略即时应答页面弹窗。
+///
+/// 保持 WebView2 默认弹窗开启（不调用 `SetAreDefaultScriptDialogsEnabled(false)`）：
+/// 无 agent 控制时回调直接返回以保留原生弹窗；agent 控制期间通过 `Page.handleJavaScriptDialog`
+/// 即时应答并写入记录，避免 `Runtime.evaluate` 或点击被模态框阻塞超时，且对已打开页面即时生效。
+#[cfg(windows)]
+pub fn attach_dialog_handler<F>(
+    webview: &tauri::Webview,
+    dialog_policy: Arc<Mutex<DialogPolicy>>,
+    dialog_logs: Arc<Mutex<VecDeque<DialogLogEntry>>>,
+    read_agent_state: F,
+) where
+    F: Fn() -> (u32, bool) + Send + Sync + 'static,
+{
+    use webview2_com::{
+        take_pwstr, CallDevToolsProtocolMethodCompletedHandler,
+        DevToolsProtocolEventReceivedEventHandler,
+    };
+    use windows::core::{HSTRING, PWSTR};
+
+    let read_state = Arc::new(read_agent_state);
+    let _ = webview.with_webview(move |platform_wv| {
+        let Ok(core) = (unsafe { platform_wv.controller().CoreWebView2() }) else {
+            return;
+        };
+
+        let ev_name = HSTRING::from("Page.javascriptDialogOpening");
+        if let Ok(receiver) = unsafe { core.GetDevToolsProtocolEventReceiver(&ev_name) } {
+            let policy_slot = Arc::clone(&dialog_policy);
+            let logs = Arc::clone(&dialog_logs);
+            let state_reader = Arc::clone(&read_state);
+            let mut token = 0i64;
+            let handler = DevToolsProtocolEventReceivedEventHandler::create(Box::new(
+                move |sender, args| {
+                    let (depth, busy) = state_reader();
+                    let policy = policy_slot
+                        .lock()
+                        .map(|g| *g)
+                        .unwrap_or(DialogPolicy::Unspecified);
+                    let DialogDecision::Handle { accept } =
+                        decide_dialog_handling(depth, busy, policy)
+                    else {
+                        return Ok(());
+                    };
+
+                    let (dialog_type, message) = args
+                        .and_then(|a| {
+                            let mut raw = PWSTR::null();
+                            if unsafe { a.ParameterObjectAsJson(&mut raw) }.is_ok() {
+                                let text = take_pwstr(raw);
+                                serde_json::from_str::<Value>(&text).ok()
+                            } else {
+                                None
+                            }
+                        })
+                        .map(|val| {
+                            let dtype = val
+                                .get("type")
+                                .and_then(Value::as_str)
+                                .unwrap_or("alert")
+                                .to_string();
+                            let msg: String = val
+                                .get("message")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .chars()
+                                .take(1000)
+                                .collect();
+                            (dtype, msg)
+                        })
+                        .unwrap_or_else(|| ("alert".to_string(), String::new()));
+
+                    push_ring(
+                        &logs,
+                        DialogLogEntry {
+                            dialog_type,
+                            message,
+                            accepted: accept,
+                        },
+                    );
+
+                    if let Some(core_wv) = sender {
+                        let method = HSTRING::from("Page.handleJavaScriptDialog");
+                        let params_json = json!({ "accept": accept }).to_string();
+                        let params = HSTRING::from(params_json.as_str());
+                        let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
+                            |_, _| Ok(()),
+                        ));
+                        let _ = unsafe {
+                            core_wv.CallDevToolsProtocolMethod(&method, &params, &done)
+                        };
+                    }
+                    Ok(())
+                },
+            ));
+            let _ = unsafe { receiver.add_DevToolsProtocolEventReceived(&handler, &mut token) };
+        }
+
+        let enable_method = HSTRING::from("Page.enable");
+        let enable_params = HSTRING::from("{}");
+        let enable_done =
+            CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+        let _ = unsafe {
+            core.CallDevToolsProtocolMethod(&enable_method, &enable_params, &enable_done)
+        };
+    });
+}
+
+#[cfg(not(windows))]
+pub fn attach_dialog_handler<F>(
+    _webview: &tauri::Webview,
+    _dialog_policy: Arc<Mutex<DialogPolicy>>,
+    _dialog_logs: Arc<Mutex<VecDeque<DialogLogEntry>>>,
+    _read_agent_state: F,
+) where
+    F: Fn() -> (u32, bool) + Send + Sync + 'static,
+{
+}
+
 /// 拦截子 WebView2 默认右键菜单，改为回调宿主弹出自定义原生菜单（含选中文本）。
 #[cfg(windows)]
 pub fn attach_context_menu_handler<F>(webview: &tauri::Webview, on_request: F)
@@ -894,5 +1066,53 @@ mod tests {
         assert_eq!(cached_isolated_world(label), Some(42));
         clear_isolated_world(label);
         assert_eq!(cached_isolated_world(label), None);
+    }
+
+    #[test]
+    fn dialog_decision_passthrough_when_not_agent_controlled() {
+        assert_eq!(
+            decide_dialog_handling(0, false, DialogPolicy::Unspecified),
+            DialogDecision::PassThrough
+        );
+        assert_eq!(
+            decide_dialog_handling(0, false, DialogPolicy::Dismiss),
+            DialogDecision::PassThrough
+        );
+        assert_eq!(
+            decide_dialog_handling(0, false, DialogPolicy::Accept),
+            DialogDecision::PassThrough
+        );
+    }
+
+    #[test]
+    fn dialog_decision_accepts_when_agent_controlled_and_accept_policy() {
+        assert_eq!(
+            decide_dialog_handling(1, true, DialogPolicy::Accept),
+            DialogDecision::Handle { accept: true }
+        );
+        assert_eq!(
+            decide_dialog_handling(1, false, DialogPolicy::Accept),
+            DialogDecision::Handle { accept: true }
+        );
+        assert_eq!(
+            decide_dialog_handling(0, true, DialogPolicy::Accept),
+            DialogDecision::Handle { accept: true }
+        );
+    }
+
+    #[test]
+    fn dialog_decision_dismisses_by_default_or_dismiss_policy_when_agent_controlled() {
+        assert_eq!(
+            decide_dialog_handling(1, true, DialogPolicy::Unspecified),
+            DialogDecision::Handle { accept: false }
+        );
+        assert_eq!(
+            decide_dialog_handling(1, true, DialogPolicy::Dismiss),
+            DialogDecision::Handle { accept: false }
+        );
+        assert_eq!(
+            decide_dialog_handling(0, true, DialogPolicy::Unspecified),
+            DialogDecision::Handle { accept: false }
+        );
     }
 }
