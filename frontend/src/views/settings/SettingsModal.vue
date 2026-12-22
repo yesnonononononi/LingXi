@@ -4,7 +4,7 @@ import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import LxModal from '../../components/common/LxModal.vue';
 import LxInput from '../../components/common/LxInput.vue';
 import {normalizeSettingsTab} from '../../utils/enum';
-import {usePluginHost} from '../../plugins/pluginHost';
+import {resolveSettingsTabTitle, usePluginHost} from '../../plugins/pluginHost';
 import PluginErrorBoundary from '../../plugins/PluginErrorBoundary.vue';
 import GeneralTab from './tabs/GeneralTab.vue';
 import PersonalizationTab from './tabs/PersonalizationTab.vue';
@@ -99,7 +99,12 @@ const isFixedViewportTab = computed(
   () =>
     activeTab.value === 'mcp'
     || activeTab.value === 'agents'
-    || (activeTab.value === 'teams' && activeSection.value === 'external'),
+    || activeTab.value === 'skills'
+    || activeTab.value === 'security'
+    || activeTab.value === 'plugins'
+    || activeTab.value === 'teams'
+    || activeTab.value === 'models'
+    || activeTab.value === 'remote',
 );
 
 function isItemActive(item: SettingsNavItem): boolean {
@@ -373,7 +378,7 @@ const panelClass = computed(() =>
                       v-else-if="activePluginTab"
                       :reset-key="activePluginTab.key"
                       :plugin-id="activePluginTab.pluginId"
-                      :label="activePluginTab.title"
+                      :label="resolveSettingsTabTitle(activePluginTab.title)"
                     >
                       <component
                         :is="activePluginTab.component"

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue';
 import {useConfirm} from '../../../composables/useConfirm';
-import {setSingleSlotSelection, togglePlugin, usePluginHost} from '../../../plugins/pluginHost';
+import {t} from '../../../i18n';
+import {resolveSettingsTabTitle, setSingleSlotSelection, togglePlugin, usePluginHost} from '../../../plugins/pluginHost';
 import {globalCommandRegistry, globalSlotRegistry, type SlotAssemblySnapshot} from '../../../extensions';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
@@ -35,14 +36,19 @@ const { confirm } = useConfirm();
  * <p>`native` 意味着插件带原生模块或自带 node 运行时，会以当前登录用户的本机权限执行 ——
  * 这句话必须写在确认框里，而不是藏在插件文档里。</p>
  */
-const PERMISSION_LABELS: Readonly<Record<string, string>> = {
-  native: '原生模块 / node 运行时（以本机用户权限执行）',
-  window: '可创建置顶悬浮窗口并读取光标位置',
-  storage: '插件私有存储',
-  slots: '界面槽位',
-  settings: '设置页 Tab',
-  mcp: '可向 Agent 注册工具（模型会调用它执行动作）',
+const PERMISSION_KEYS: Readonly<Record<string, string>> = {
+  native: 'settings.plugins.permissionNative',
+  window: 'settings.plugins.permissionWindow',
+  storage: 'settings.plugins.permissionStorage',
+  slots: 'settings.plugins.permissionSlots',
+  settings: 'settings.plugins.permissionSettings',
+  mcp: 'settings.plugins.permissionMcp',
 };
+
+function permissionLabel(permission: string): string {
+  const key = PERMISSION_KEYS[permission];
+  return key ? t(key) : permission;
+}
 
 const busyId = ref<string | null>(null);
 const installing = ref(false);
@@ -51,10 +57,9 @@ const showAssembly = ref(false);
 /** 内置插件随应用分发、拆不掉；第三方插件是用户自己装的。两类混在一个列表里看不过来。 */
 type PluginGroupKey = 'builtin' | 'thirdParty';
 
-const GROUP_LABELS: Readonly<Record<PluginGroupKey, string>> = {
-  builtin: '内置插件',
-  thirdParty: '第三方插件',
-};
+function groupLabel(group: PluginGroupKey): string {
+  return group === 'builtin' ? t('settings.plugins.groupBuiltin') : t('settings.plugins.groupThirdParty');
+}
 
 const builtinPlugins = computed(() => plugins.value.filter(p => p.builtin));
 const thirdPartyPlugins = computed(() => plugins.value.filter(p => !p.builtin));
@@ -78,8 +83,8 @@ const activeGroup = computed<PluginGroupKey>(() => {
 });
 
 const pluginGroups = computed<{ key: PluginGroupKey; label: string; count: number }[]>(() => [
-  { key: 'builtin', label: GROUP_LABELS.builtin, count: builtinPlugins.value.length },
-  { key: 'thirdParty', label: GROUP_LABELS.thirdParty, count: thirdPartyPlugins.value.length },
+  { key: 'builtin', label: groupLabel('builtin'), count: builtinPlugins.value.length },
+  { key: 'thirdParty', label: groupLabel('thirdParty'), count: thirdPartyPlugins.value.length },
 ]);
 
 /**
@@ -105,10 +110,12 @@ const visiblePlugins = computed(() => {
 });
 
 /** 没有声明作者的插件归到这一段，永远排在最后。 */
-const UNKNOWN_AUTHOR = '未署名创作者';
+const UNKNOWN_AUTHOR_KEY = '__unknown__';
 
 interface PluginAuthorSection {
+  key: string;
   author: string;
+  isUnknown: boolean;
   plugins: RegisteredPluginInfo[];
 }
 
@@ -121,15 +128,20 @@ interface PluginAuthorSection {
 const pluginSections = computed<PluginAuthorSection[]>(() => {
   const buckets = new Map<string, RegisteredPluginInfo[]>();
   for (const plugin of visiblePlugins.value) {
-    const author = plugin.author?.trim() || UNKNOWN_AUTHOR;
-    const bucket = buckets.get(author);
+    const key = plugin.author?.trim() || UNKNOWN_AUTHOR_KEY;
+    const bucket = buckets.get(key);
     if (bucket) bucket.push(plugin);
-    else buckets.set(author, [plugin]);
+    else buckets.set(key, [plugin]);
   }
   return [...buckets]
-    .map(([author, list]) => ({ author, plugins: list }))
+    .map(([key, list]) => ({
+      key,
+      author: key === UNKNOWN_AUTHOR_KEY ? t('settings.plugins.unknownAuthor') : key,
+      isUnknown: key === UNKNOWN_AUTHOR_KEY,
+      plugins: list,
+    }))
     .sort((a, b) => {
-      const unknownDelta = Number(a.author === UNKNOWN_AUTHOR) - Number(b.author === UNKNOWN_AUTHOR);
+      const unknownDelta = Number(a.isUnknown) - Number(b.isUnknown);
       if (unknownDelta !== 0) return unknownDelta;
       return b.plugins.length - a.plugins.length;
     });
@@ -150,28 +162,28 @@ function switchToOtherGroup(): void {
 const pluginActions = computed<ActionMenuItem[]>(() => [
   {
     key: 'open-dir',
-    label: '打开插件目录',
-    hint: '在文件管理器里打开已安装插件目录',
+    label: t('settings.plugins.actionOpenDir'),
+    hint: t('settings.plugins.actionOpenDirHint'),
     onSelect: () => runAction(openPluginsDir),
   },
   {
     key: 'rescan',
-    label: '重新扫描清单',
-    hint: '只重读已安装插件的 manifest，不复制文件',
+    label: t('settings.plugins.actionRescan'),
+    hint: t('settings.plugins.actionRescanHint'),
     disabled: loading.value,
     onSelect: () => runAction(reloadInstalledPlugins),
   },
   {
     key: 'install-dir',
-    label: installing.value ? '从目录安装（安装中…）' : '从目录安装',
-    hint: '选开发中的插件目录，改完源码可用卡片上的刷新快照重新拷贝',
+    label: installing.value ? t('settings.plugins.actionInstallDirBusy') : t('settings.plugins.actionInstallDir'),
+    hint: t('settings.plugins.actionInstallDirHint'),
     disabled: installing.value,
     onSelect: handleInstall,
   },
   {
     key: 'install-package',
-    label: installing.value ? '安装插件包（安装中…）' : '安装插件包',
-    hint: '选 zip 安装包，顶层须是插件目录；安装前会列出它用到的能力',
+    label: installing.value ? t('settings.plugins.actionInstallPackageBusy') : t('settings.plugins.actionInstallPackage'),
+    hint: t('settings.plugins.actionInstallPackageHint'),
     disabled: installing.value,
     onSelect: handleInstallPackage,
   },
@@ -187,12 +199,12 @@ function handleSelectSingle(slotName: string, value: string): void {
 /** 装配下拉选项：空值＝自动（单候选优先），内置默认单独一档，退位候选把原因写进描述。 */
 function buildSlotOptions(item: SlotAssemblySnapshot): { value: string; label: string; desc?: string }[] {
   return [
-    { value: '', label: '自动（单候选优先）' },
-    { value: 'host/default', label: '内置默认' },
+    { value: '', label: t('settings.plugins.slotAutoOption') },
+    { value: 'host/default', label: t('settings.plugins.slotBuiltinDefault') },
     ...item.entries.map(cand => ({
       value: cand.key,
       label: cand.key,
-      desc: cand.abdicated ? '已退位（渲染异常，暂不参与）' : undefined,
+      desc: cand.abdicated ? t('settings.plugins.slotAbdicatedDesc') : undefined,
     })),
   ];
 }
@@ -203,9 +215,9 @@ function resolvePluginTabs(pluginId: string): RegisteredSettingsTab[] {
 
 /** 刷新快照的禁用原因：zip 安装的插件没有源目录，只能重装新版本。 */
 function refreshBlockReason(plugin: RegisteredPluginInfo): string {
-  if (plugin.sourceType === 'zip') return '该插件是安装包安装的，没有源目录可刷新（请重装新版本）';
-  if (plugin.sourceDir) return `重新从 ${plugin.sourceDir} 拷贝快照并重新应用`;
-  return '该插件没有记录安装来源（内置插件或旧版安装），无法刷新快照';
+  if (plugin.sourceType === 'zip') return t('settings.plugins.refreshReasonZip');
+  if (plugin.sourceDir) return t('settings.plugins.refreshReasonDir', { dir: plugin.sourceDir });
+  return t('settings.plugins.refreshReasonNoSource');
 }
 
 async function runAction(action: () => Promise<unknown>): Promise<void> {
@@ -240,13 +252,13 @@ async function handleInstallPackage(): Promise<void> {
     if (!preview) return;
     const permissions = preview.manifest.permissions ?? [];
     const permissionText = permissions.length
-      ? `\n\n它会用到：${permissions.map(item => PERMISSION_LABELS[item] ?? item).join('、')}`
+      ? `\n\n${t('settings.plugins.installConfirmPermissions', { permissions: permissions.map(permissionLabel).join(t('settings.plugins.listSeparator')) })}`
       : '';
     const description = preview.manifest.description ? `\n\n${preview.manifest.description}` : '';
     const confirmed = await confirm({
-      title: '安装插件',
-      content: `安装「${preview.manifest.name}」v${preview.manifest.version}？${description}${permissionText}`,
-      confirmText: '安装',
+      title: t('settings.plugins.installConfirmTitle'),
+      content: `${t('settings.plugins.installConfirmQuestion', { name: preview.manifest.name, version: preview.manifest.version })}${description}${permissionText}`,
+      confirmText: t('settings.plugins.installConfirmButton'),
     });
     if (!confirmed) return;
     await installPluginPackage(preview);
@@ -265,10 +277,10 @@ async function handleRefresh(plugin: RegisteredPluginInfo): Promise<void> {
 
 async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
   const confirmed = await confirm({
-    title: '卸载插件',
-    content: `确定卸载「${plugin.name}」吗？插件文件会从本机删除，它带来的界面改动会立即撤销。`,
+    title: t('settings.plugins.uninstallConfirmTitle'),
+    content: t('settings.plugins.uninstallConfirmContent', { name: plugin.name }),
     type: 'danger',
-    confirmText: '卸载',
+    confirmText: t('settings.plugins.uninstallConfirmButton'),
   });
   if (!confirmed) return;
   busyId.value = plugin.id;
@@ -278,8 +290,8 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
 </script>
 
 <template>
-  <div class="plugins-tab space-y-6">
-    <div class="plugins-toolbar">
+  <div class="plugins-tab h-full min-h-0 flex flex-col gap-4">
+    <div class="plugins-toolbar shrink-0">
       <div class="plugins-switch" role="tablist">
         <button
           v-for="group in pluginGroups"
@@ -303,14 +315,14 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
             v-model="searchQuery"
             type="text"
             class="plugins-search__input"
-            placeholder="搜索名称、ID、作者或描述"
-            label="搜索插件"
+            :placeholder="t('settings.plugins.searchPlaceholder')"
+            :label="t('settings.plugins.searchLabel')"
           />
           <button
             v-if="searchQuery"
             type="button"
             class="plugins-search__clear"
-            title="清空搜索"
+            :title="t('settings.plugins.clearSearch')"
             @click="searchQuery = ''"
           >
             <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -318,34 +330,35 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
             </svg>
           </button>
         </div>
-        <ActionMenu :items="pluginActions" label="插件操作" />
+        <ActionMenu :items="pluginActions" :label="t('settings.plugins.actionsLabel')" />
       </div>
     </div>
 
-    <p v-if="loadError" class="plugins-error">{{ loadError }}</p>
+    <p v-if="loadError" class="plugins-error shrink-0">{{ loadError }}</p>
 
+    <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-6 pr-1 pb-2 [scrollbar-gutter:stable]">
     <section>
-      <p v-if="!supported" class="plugins-empty">安装第三方插件仅在桌面端可用。</p>
-      <LxSkeleton v-else-if="loading && visiblePlugins.length === 0" variant="cards" :rows="3" label="正在加载插件列表" />
+      <p v-if="!supported" class="plugins-empty">{{ t('settings.plugins.desktopOnly') }}</p>
+      <LxSkeleton v-else-if="loading && visiblePlugins.length === 0" variant="cards" :rows="3" :label="t('settings.plugins.loadingLabel')" />
       <p v-else-if="visiblePlugins.length === 0" class="plugins-empty">
         <template v-if="searchKeyword">
-          {{ activeGroup === 'builtin' ? '内置插件' : '第三方插件' }}里没有匹配「{{ searchQuery.trim() }}」的插件。
+          {{ t('settings.plugins.searchNoMatch', { group: groupLabel(activeGroup), query: searchQuery.trim() }) }}
           <button
             v-if="otherGroupMatchCount > 0"
             type="button"
             class="plugins-link"
             @click="switchToOtherGroup"
           >
-            在{{ GROUP_LABELS[otherGroup(activeGroup)] }}中查看 {{ otherGroupMatchCount }} 个匹配
+            {{ t('settings.plugins.searchOtherGroup', { group: groupLabel(otherGroup(activeGroup)), count: otherGroupMatchCount }) }}
           </button>
         </template>
         <template v-else-if="activeGroup === 'thirdParty'">
-          还没有安装第三方插件。点右上角「安装插件包」选 zip 安装包，或「从目录安装」选包含 manifest.json 的插件目录。
+          {{ t('settings.plugins.emptyThirdParty') }}
         </template>
-        <template v-else>没有内置插件。</template>
+        <template v-else>{{ t('settings.plugins.emptyBuiltin') }}</template>
       </p>
       <div v-else class="space-y-4">
-        <div v-for="section in pluginSections" :key="section.author" class="plugins-group" :data-plugin-author="section.author">
+        <div v-for="section in pluginSections" :key="section.key" class="plugins-group" :data-plugin-author="section.author">
           <div class="plugins-group__head">
             <h3 class="plugins-group__author">{{ section.author }}</h3>
             <span class="plugins-group__count">{{ section.plugins.length }}</span>
@@ -356,8 +369,8 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
                 <div class="flex items-center gap-2">
                   <span class="truncate text-sm font-medium text-lx-primary">{{ plugin.name }}</span>
                   <span class="text-[11px] text-lx-tertiary">v{{ plugin.version }}</span>
-                  <span v-if="plugin.builtin" class="plugins-badge plugins-badge--builtin">内置</span>
-                  <span v-if="plugin.active" class="plugins-badge">已应用</span>
+                  <span v-if="plugin.builtin" class="plugins-badge plugins-badge--builtin">{{ t('settings.plugins.badgeBuiltin') }}</span>
+                  <span v-if="plugin.active" class="plugins-badge">{{ t('settings.plugins.badgeActive') }}</span>
                 </div>
                 <p v-if="plugin.description" class="mt-0.5 line-clamp-2 text-xs text-lx-secondary">{{ plugin.description }}</p>
                 <p v-if="plugin.error" class="mt-1 text-xs text-lx-danger">{{ plugin.error }}</p>
@@ -370,7 +383,7 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
                   class="plugins-btn"
                   @click="emit('openTab', tab.key)"
                 >
-                  {{ tab.title }}
+                  {{ resolveSettingsTabTitle(tab.title) }}
                 </button>
                 <button
                   type="button"
@@ -380,7 +393,7 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
                   :title="refreshBlockReason(plugin)"
                   @click="handleRefresh(plugin)"
                 >
-                  {{ busyId === plugin.id ? '刷新中…' : '刷新快照' }}
+                  {{ busyId === plugin.id ? t('settings.plugins.refreshBusy') : t('settings.plugins.refreshSnapshot') }}
                 </button>
                 <button
                   v-if="plugin.removable"
@@ -389,7 +402,7 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
                   :disabled="busyId === plugin.id"
                   @click="handleUninstall(plugin)"
                 >
-                  卸载
+                  {{ t('settings.plugins.uninstall') }}
                 </button>
                 <button
                   type="button"
@@ -397,7 +410,7 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
                   :disabled="busyId === plugin.id"
                   @click="handleToggle(plugin)"
                 >
-                  {{ plugin.active ? '停用' : '应用' }}
+                  {{ plugin.active ? t('settings.plugins.disable') : t('settings.plugins.apply') }}
                 </button>
               </div>
             </li>
@@ -409,8 +422,8 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
     <!-- 体检不过的插件不会进入上面的列表（整体跳过注册），原因必须单独显示，否则用户只看到它"消失了" -->
     <section v-if="loadFailures.length > 0" class="space-y-2 border-t border-lx-border-subtle pt-4">
       <div>
-        <h3 class="text-sm font-medium text-lx-primary">加载失败（{{ loadFailures.length }}）</h3>
-        <p class="text-xs text-lx-tertiary">这些插件体检没通过，没有被加载。修好后点「重新扫描清单」重试。</p>
+        <h3 class="text-sm font-medium text-lx-primary">{{ t('settings.plugins.loadFailuresTitle', { count: loadFailures.length }) }}</h3>
+        <p class="text-xs text-lx-tertiary">{{ t('settings.plugins.loadFailuresDesc') }}</p>
       </div>
       <ul class="space-y-2">
         <li v-for="failure in loadFailures" :key="failure.id" class="plugins-card">
@@ -420,7 +433,7 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
               <span class="text-[11px] font-mono text-lx-tertiary">{{ failure.code }}</span>
             </div>
             <p class="mt-0.5 text-xs text-lx-danger">{{ failure.message }}</p>
-            <p class="mt-0.5 text-[11px] text-lx-tertiary">插件 ID：{{ failure.id }}</p>
+            <p class="mt-0.5 text-[11px] text-lx-tertiary">{{ t('settings.plugins.pluginIdLabel', { id: failure.id }) }}</p>
           </div>
         </li>
       </ul>
@@ -429,19 +442,19 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
     <section class="space-y-3 border-t border-lx-border-subtle pt-4">
       <div class="flex items-center justify-between gap-2">
         <div>
-          <h3 class="text-sm font-medium text-lx-primary">当前装配</h3>
-          <p class="text-xs text-lx-tertiary">查看已声明槽位的候选、生效项、冲突与异常退位状态。</p>
+          <h3 class="text-sm font-medium text-lx-primary">{{ t('settings.plugins.assemblyTitle') }}</h3>
+          <p class="text-xs text-lx-tertiary">{{ t('settings.plugins.assemblyDesc') }}</p>
         </div>
         <button type="button" class="plugins-btn" @click="showAssembly = !showAssembly">
-          {{ showAssembly ? '收起装配' : '查看当前装配' }}
+          {{ showAssembly ? t('settings.plugins.assemblyCollapse') : t('settings.plugins.assemblyExpand') }}
         </button>
       </div>
 
       <div v-if="showAssembly" class="space-y-3">
         <div v-if="slotErrors.length > 0" class="plugins-error space-y-1">
-          <div class="font-medium">已捕获并退位的渲染异常（{{ slotErrors.length }}）</div>
+          <div class="font-medium">{{ t('settings.plugins.slotErrorsTitle', { count: slotErrors.length }) }}</div>
           <div v-for="err in slotErrors" :key="`${err.slot}::${err.key}`" class="text-xs">
-            {{ err.slot }} / {{ err.key }}：{{ err.message }}
+            {{ err.slot }} / {{ err.key }}: {{ err.message }}
           </div>
         </div>
 
@@ -459,21 +472,21 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
                   v-if="item.singleResolution?.status === 'conflict'"
                   class="text-xs text-lx-warning"
                 >
-                  多候选冲突（已回落内置）
+                  {{ t('settings.plugins.slotConflict') }}
                 </span>
               </div>
               <div class="mt-1 text-xs text-lx-tertiary">
-                候选：{{ item.entries.length ? item.entries.map(e => e.key + (e.abdicated ? ' [已退位]' : '')).join('、') : '内置默认' }}
+                {{ t('settings.plugins.slotCandidatesLabel', { candidates: item.entries.length ? item.entries.map(e => e.key + (e.abdicated ? t('settings.plugins.slotAbdicatedTag') : '')).join(t('settings.plugins.listSeparator')) : t('settings.plugins.slotBuiltinDefault') }) }}
               </div>
             </div>
             <!-- 宽度由外层收口：LxSelect 触发器是 w-full，在 flex 行里不给定宽会塌成内容宽 -->
             <div v-if="item.kind === 'single' && item.entries.length > 0" class="w-64 shrink-0">
               <SettingsSelect
                 :id="`slot-select-${item.slot}`"
-                :label="`${item.slot} 生效插件`"
+                :label="t('settings.plugins.slotSelectLabel', { slot: item.slot })"
                 :model-value="item.selectedKey ?? ''"
                 :options="buildSlotOptions(item)"
-                placeholder="未生效"
+                :placeholder="t('settings.plugins.slotInactivePlaceholder')"
                 @update:model-value="handleSelectSingle(item.slot, $event)"
               />
             </div>
@@ -481,10 +494,11 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
         </div>
 
         <div v-if="registeredCommands.length > 0" class="text-xs text-lx-secondary">
-          已注册命令（{{ registeredCommands.length }}）：{{ registeredCommands.map(c => `/${c.name} (${c.key})`).join('、') }}
+          {{ t('settings.plugins.registeredCommands', { count: registeredCommands.length, commands: registeredCommands.map(c => `/${c.name} (${c.key})`).join(t('settings.plugins.listSeparator')) }) }}
         </div>
       </div>
     </section>
+    </div>
   </div>
 </template>
 

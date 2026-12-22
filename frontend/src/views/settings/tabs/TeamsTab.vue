@@ -105,7 +105,7 @@ const {
 </script>
 
 <template>
-  <div :class="activeTeamSection === 'external' ? 'h-full min-h-0 flex flex-col' : 'space-y-4'">
+  <div class="h-full min-h-0 flex flex-col gap-4">
     <!-- 二级 Tab：团队协作 / 外部连接 -->
     <div v-if="!hideSectionTabs" class="shrink-0 flex items-center gap-2 border-b border-lx-border-subtle pb-2">
       <button
@@ -133,15 +133,15 @@ const {
     <ExternalConnectionsTab v-if="activeTeamSection === 'external'" class="flex-1 min-h-0" />
 
     <!-- 列表视图 -->
-    <div v-else-if="!isEditingOrAddingTeam" class="space-y-4">
-      <div class="flex items-center justify-between gap-4">
+    <div v-else-if="!isEditingOrAddingTeam" class="flex-1 min-h-0 flex flex-col gap-4">
+      <div class="shrink-0 flex items-center justify-between gap-4">
         <p class="text-xs text-lx-muted leading-relaxed min-w-0">
           {{ t('settings.teams.subtitle') }}
         </p>
         <button
           type="button"
           @click="startAddTeam"
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer shadow-sm transition"
+          class="flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer shadow-sm transition"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -150,6 +150,7 @@ const {
         </button>
       </div>
 
+      <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pr-1 pb-2 [scrollbar-gutter:stable]">
       <!-- 加载中 -->
       <LxSkeleton v-if="isTeamsLoading" variant="cards" :rows="3" :label="t('settings.teams.loading')" />
 
@@ -295,11 +296,12 @@ const {
       </div>
       <!-- 全局高级配置：规模上限与通用子代理委派模式，默认折叠置于页尾 -->
       <TeamsAdvancedSettings />
+      </div>
     </div>
 
     <!-- 新增 / 编辑团队表单模式 -->
-    <div v-else class="space-y-4">
-      <div class="flex items-center justify-between border-b pb-3" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border'">
+    <div v-else class="flex-1 min-h-0 flex flex-col gap-4">
+      <div class="shrink-0 flex items-center justify-between border-b pb-3" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border'">
         <div>
           <h4 class="text-base font-bold tracking-tight text-lx-primary">
                         {{ editingTeamId ? t('settings.teams.editHeading', { name: teamForm.name || t('settings.teams.unnamedTeam') }) : t('settings.teams.addHeading') }}
@@ -318,11 +320,11 @@ const {
       </div>
 
       <!-- 表单错误信息提示 -->
-      <div v-if="teamFormError" class="p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
+      <div v-if="teamFormError" class="shrink-0 p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
         {{ teamFormError }}
       </div>
 
-      <div class="space-y-3.5 text-xs">
+      <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3.5 pr-1 pb-2 text-xs [scrollbar-gutter:stable]">
         <!-- 团队名称 -->
         <div>
           <label class="block text-lx-secondary dark:text-lx-tertiary font-medium mb-1">
@@ -505,35 +507,35 @@ const {
             @update:model-value="selectCommander"
           />
         </div>
+      </div>
 
-        <!-- 底部操作按钮 -->
-        <div class="flex items-center justify-end gap-2.5 pt-3 border-t" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border'">
-          <button
-            type="button"
-            @click="cancelTeamForm"
-            :class="[
-              'px-4 py-1.5 rounded-xl border text-xs font-medium transition cursor-pointer',
-              isDark
-                ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-tertiary'
-                : 'border-lx-border hover:bg-lx-canvas-subtle text-lx-secondary'
-            ]"
-          >
-                        {{ t('common.cancel') }}
-          </button>
-          <button
-            type="button"
-            :disabled="isSubmittingTeam"
-            @click="handleSaveTeam"
-            class="px-4 py-1.5 rounded-xl text-xs font-medium text-lx-on-accent transition shadow-sm"
-            :class="[
-              isSubmittingTeam
-                ? 'bg-lx-accent opacity-50 cursor-not-allowed'
-                : 'bg-lx-accent hover:bg-lx-accent-hover cursor-pointer shadow-lx-glow-accent'
-            ]"
-          >
-            {{ isSubmittingTeam ? t('common.saving') : t('common.save') }}
-          </button>
-        </div>
+      <!-- 底部操作按钮 -->
+      <div class="shrink-0 flex items-center justify-end gap-2.5 pt-3 border-t" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border'">
+        <button
+          type="button"
+          @click="cancelTeamForm"
+          :class="[
+            'px-4 py-1.5 rounded-xl border text-xs font-medium transition cursor-pointer',
+            isDark
+              ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-tertiary'
+              : 'border-lx-border hover:bg-lx-canvas-subtle text-lx-secondary'
+          ]"
+        >
+                      {{ t('common.cancel') }}
+        </button>
+        <button
+          type="button"
+          :disabled="isSubmittingTeam"
+          @click="handleSaveTeam"
+          class="px-4 py-1.5 rounded-xl text-xs font-medium text-lx-on-accent transition shadow-sm"
+          :class="[
+            isSubmittingTeam
+              ? 'bg-lx-accent opacity-50 cursor-not-allowed'
+              : 'bg-lx-accent hover:bg-lx-accent-hover cursor-pointer shadow-lx-glow-accent'
+          ]"
+        >
+          {{ isSubmittingTeam ? t('common.saving') : t('common.save') }}
+        </button>
       </div>
     </div>
   </div>

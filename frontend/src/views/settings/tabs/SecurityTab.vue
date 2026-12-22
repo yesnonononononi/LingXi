@@ -142,9 +142,9 @@ async function save() {
 void load();
 </script>
 <template>
-  <div class="space-y-4 min-w-0 text-lx-primary-soft" data-testid="security-center">
+  <div class="h-full min-h-0 flex flex-col gap-3.5 min-w-0 text-lx-primary-soft" data-testid="security-center">
     <!-- 第一层：策略清单。沙箱总开关决定 AI 是否跑在隔离环境里，其余三类各自进第二层编辑。 -->
-    <template v-if="view === 'list'">
+    <div v-if="view === 'list'" class="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pr-1 pb-2 [scrollbar-gutter:stable]">
       <section :class="[panel, 'sec-rise']">
         <div class="flex items-start justify-between gap-3">
           <div class="flex min-w-0 flex-col">
@@ -186,11 +186,11 @@ void load();
           <svg class="sec-nav-chevron h-3.5 w-3.5 shrink-0 text-lx-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
         </button>
       </div>
-    </template>
+    </div>
 
-    <!-- 第二层：某一类策略的编辑器 -->
+    <!-- 第二层：某一类策略的编辑器（视口固定，规则列表独立滚动，底栏常驻不遮挡内容） -->
     <template v-else>
-      <div class="sec-rise flex items-center justify-between gap-2">
+      <div class="sec-rise shrink-0 flex items-center justify-between gap-2">
         <div class="flex min-w-0 items-center gap-2.5">
           <button type="button" :class="backButton" :aria-label="copy.back" data-testid="security-back" @click="back">
             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
@@ -199,10 +199,10 @@ void load();
         </div>
         <button v-if="category !== 'net' && current" type="button" :class="button" :disabled="busy" @click="reset" data-testid="security-reset">{{ copy.defaults }}</button>
       </div>
-      <p class="sec-rise text-lx-fs-sm leading-5 text-lx-muted" :style="{ '--sec-delay': '40ms' }">{{ hint }}</p>
+      <p class="sec-rise shrink-0 text-lx-fs-sm leading-5 text-lx-muted" :style="{ '--sec-delay': '40ms' }">{{ hint }}</p>
 
       <!-- 统一权限档位策略：同时控制命令审批与工作区边界（全局设置，管全部会话） -->
-      <section v-if="category === 'files' || category === 'terminal'" :class="[panel, 'sec-rise']" :style="{ '--sec-delay': '70ms' }">
+      <section v-if="category === 'files' || category === 'terminal'" :class="[panel, 'sec-rise shrink-0']" :style="{ '--sec-delay': '70ms' }">
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <div class="flex min-w-0 flex-col">
             <span class="text-xs font-medium text-lx-primary">{{ t('settings.general.permissionMode') }}</span>
@@ -226,14 +226,14 @@ void load();
         </p>
       </section>
 
-      <div v-if="error" role="alert" class="sec-rise flex flex-wrap items-center gap-2 rounded-xl border border-lx-danger/25 bg-lx-danger-soft p-3 text-xs text-lx-danger" data-testid="security-error">
+      <div v-if="error" role="alert" class="sec-rise shrink-0 flex flex-wrap items-center gap-2 rounded-xl border border-lx-danger/25 bg-lx-danger-soft p-3 text-xs text-lx-danger" data-testid="security-error">
         <svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" /></svg>
         <span class="min-w-0 flex-1 leading-5">{{ error }}</span>
         <button type="button" :class="[button, 'shrink-0 border-lx-danger/30 text-lx-danger hover:bg-lx-danger-soft']" :disabled="busy" @click="load()">{{ copy.retry }}</button>
       </div>
 
       <!-- 首屏只铺骨架；已有数据时保留内容不抽空，否则保存失败会把用户的草稿从眼前抹掉 -->
-      <div v-if="busy && !current" role="status" aria-busy="true" class="space-y-3">
+      <div v-if="busy && !current" role="status" aria-busy="true" class="shrink-0 space-y-3">
         <span class="sr-only">{{ copy.loading }}</span>
         <div :class="[panel, 'space-y-2.5']" aria-hidden="true">
           <div class="lx-skeleton h-3 w-24"></div>
@@ -247,19 +247,19 @@ void load();
       </div>
 
       <template v-if="current">
-        <p role="status" class="sec-rise flex items-start gap-1.5 text-lx-fs-sm leading-5 text-lx-muted">
+        <p role="status" class="sec-rise shrink-0 flex items-start gap-1.5 text-lx-fs-sm leading-5 text-lx-muted">
           <svg class="mt-[3px] h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" /></svg>
           <span class="min-w-0">{{ activeHint }}</span>
         </p>
 
-        <section v-if="category === 'net'" :class="[panel, 'sec-rise']" data-testid="security-net-allow">
+        <section v-if="category === 'net'" :class="[panel, 'sec-rise shrink-0']" data-testid="security-net-allow">
           <span class="text-xs font-semibold text-lx-primary-soft dark:text-lx-primary">{{ copy.netStatus }}</span>
           <p class="mt-2 text-lx-fs-sm leading-5 text-lx-muted">{{ copy.netDetail }}</p>
         </section>
 
-        <fieldset v-else :disabled="busy" :class="[panel, 'sec-rise min-w-0']">
+        <fieldset v-else :disabled="busy" :class="[panel, 'sec-rise flex-1 min-h-0 flex flex-col overflow-hidden min-w-0']">
           <legend class="sr-only">{{ copy.rules }}</legend>
-          <form class="flex flex-wrap items-center gap-1.5 rounded-xl border border-lx-border bg-lx-canvas-subtle p-1.5 transition-colors focus-within:border-lx-border-strong focus-within:bg-lx-surface dark:bg-lx-surface-sunken dark:focus-within:bg-lx-surface" @submit.prevent="add">
+          <form class="shrink-0 flex flex-wrap items-center gap-1.5 rounded-xl border border-lx-border bg-lx-canvas-subtle p-1.5 transition-colors focus-within:border-lx-border-strong focus-within:bg-lx-surface dark:bg-lx-surface-sunken dark:focus-within:bg-lx-surface" @submit.prevent="add">
             <div v-if="category === 'terminal'" class="w-28 shrink-0">
               <SettingsSelect id="security-match-type" data-testid="security-match-type" :label="copy.prefix" :model-value="matchType"
                 :options="[{ value: 'PREFIX', label: copy.prefix }, { value: 'PROGRAM', label: copy.program }]"
@@ -272,7 +272,7 @@ void load();
             </button>
           </form>
 
-          <div class="mt-4 mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div class="shrink-0 mt-3.5 mb-2 flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span class="flex items-center gap-1.5 text-lx-fs-sm font-medium text-lx-secondary">{{ copy.rules }}
                 <span class="rounded-full bg-lx-surface-sunken px-1.5 py-0.5 text-lx-fs-xs font-semibold tabular-nums text-lx-muted">{{ current.rules.length }}</span>
@@ -283,12 +283,12 @@ void load();
           </div>
 
           <!-- 空态：虚线框 + 图标，与 MCP 列表的空态同一语气 -->
-          <div v-if="!current.rules.length" class="grid place-items-center gap-2 rounded-xl border border-dashed border-lx-border py-10 text-center">
+          <div v-if="!current.rules.length" class="flex-1 min-h-0 grid place-items-center gap-2 rounded-xl border border-dashed border-lx-border py-10 text-center">
             <svg class="h-6 w-6 text-lx-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.57-.598-3.75h-.152c-3.196 0-6.1-1.248-8.25-3.285z" /></svg>
             <p class="text-lx-fs-sm text-lx-faint">{{ copy.empty }}</p>
           </div>
 
-          <div v-else class="divide-y divide-lx-border-faint overflow-hidden rounded-xl border border-lx-border-subtle bg-lx-surface">
+          <div v-else class="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-lx-border-faint rounded-xl border border-lx-border-subtle bg-lx-surface [scrollbar-gutter:stable]">
             <div v-for="(rule, index) in current.rules" :key="resolveRuleKey(rule)"
               :class="['sec-rise group flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 transition-colors hover:bg-lx-canvas-subtle dark:hover:bg-lx-surface-hover',
                 rule.enabled ? '' : 'opacity-50', rule === freshRule ? 'sec-flash' : '']"
@@ -340,8 +340,8 @@ void load();
           </div>
         </fieldset>
 
-        <!-- 保存底栏：浮起的清透表面，滚动时压住下方规则（sticky 不能被带 transform 的祖先包住） -->
-        <div v-if="category !== 'net'" class="sec-rise sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-lx-border bg-lx-surface/95 px-4 py-2.5 shadow-sm backdrop-blur-md dark:bg-lx-panel-surface/95" :style="{ '--sec-delay': '140ms' }">
+        <!-- 保存底栏：固定贴底，与上方独立滚动的规则列表分离，不遮挡规则项 -->
+        <div v-if="category !== 'net'" class="sec-rise shrink-0 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-lx-border bg-lx-surface px-4 py-2.5 shadow-sm dark:bg-lx-panel-surface" :style="{ '--sec-delay': '140ms' }">
           <span role="status" class="text-lx-fs-sm" :class="dirty[category] ? 'font-medium text-lx-primary-soft' : 'text-lx-muted'">
             {{ dirty[category] ? copy.dirty : '' }}
           </span>

@@ -92,6 +92,11 @@ function removeWhere<T>(list: T[], predicate: (item: T) => boolean): void {
   }
 }
 
+/** 解析插件设置页标题：支持静态文案或跟随当前语言变化的 getter。 */
+export function resolveSettingsTabTitle(title: string | (() => string)): string {
+  return typeof title === 'function' ? title() : title;
+}
+
 /** 过渡期投影：从 `globalSlotRegistry` 按 `single` 仲裁契约同步回旧 `pluginSlots` 6 域对象。 */
 function rebuildPluginSlots(): void {
   const domains = Object.keys(pluginSlots) as PluginSlotDomain[];

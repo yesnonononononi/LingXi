@@ -118,10 +118,10 @@ const capabilityBadgeClass =
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="h-full min-h-0 flex flex-col">
     <!-- ============================== 列表 ============================== -->
-    <div v-if="mode === 'list'" class="space-y-4">
-      <div class="flex items-center justify-between gap-3">
+    <div v-if="mode === 'list'" class="h-full min-h-0 flex flex-col gap-4">
+      <div class="shrink-0 flex items-center justify-between gap-3">
         <p class="text-lx-fs-sm leading-relaxed text-lx-muted min-w-0">
           {{ t('settings.models.subtitle') }}
         </p>
@@ -144,6 +144,7 @@ const capabilityBadgeClass =
         </div>
       </div>
 
+      <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pr-1 pb-2 [scrollbar-gutter:stable]">
       <LxSkeleton v-if="isModelLoading" variant="cards" :rows="3" :label="t('settings.models.loading')" />
 
       <div v-else-if="modelErrorMsg" class="py-6 text-center text-xs text-lx-danger space-y-2 rounded-2xl border border-dashed border-lx-border-subtle">
@@ -237,11 +238,12 @@ const capabilityBadgeClass =
 
       <!-- 高级设置：流式输出与重试策略都是「影响所有对话」的低频项，收在列表底部默认折叠 -->
       <ModelsAdvancedSettings />
+      </div>
     </div>
 
     <!-- ========================== 提供商表单 ========================== -->
-    <div v-else-if="mode === 'provider-form'" class="space-y-4">
-      <div class="flex items-center justify-between pb-3 border-b border-lx-border-faint">
+    <div v-else-if="mode === 'provider-form'" class="h-full min-h-0 flex flex-col gap-4">
+      <div class="shrink-0 flex items-center justify-between pb-3 border-b border-lx-border-faint">
         <div class="flex items-center gap-2">
           <button
             type="button"
@@ -260,7 +262,7 @@ const capabilityBadgeClass =
         <span class="text-lx-fs-sm text-lx-muted">{{ t('settings.models.providerFormSubtitle') }}</span>
       </div>
 
-      <div class="space-y-3.5">
+      <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3.5 pr-1 pb-2 [scrollbar-gutter:stable]">
         <div v-if="providerForm.id === null" class="flex items-center gap-3 text-xs text-lx-muted" aria-label="steps">
           <span class="text-lx-accent font-medium">1 · {{ importCopy.connection }}</span><span>→</span><span>2 · {{ importCopy.selection }}</span>
         </div>
@@ -327,7 +329,7 @@ const capabilityBadgeClass =
         <div v-if="providerFormError" class="text-xs text-lx-danger font-medium">{{ providerFormError }}</div>
       </div>
 
-      <div class="flex items-center justify-end gap-2.5 pt-2">
+      <div class="shrink-0 flex items-center justify-end gap-2.5 border-t border-lx-border-faint pt-3">
         <button type="button" @click="cancelForm" :class="[ghostBtnClass, 'h-9 px-4']">{{ t('common.cancel') }}</button>
         <button
           type="button"
@@ -344,17 +346,18 @@ const capabilityBadgeClass =
     </div>
 
     <!-- ============================ 模型表单 ============================ -->
-    <BatchModelsForm v-else-if="mode === 'batch-form' && batchProvider" :key="batchProvider.id"
-      :provider="batchProvider" :existing-keys="batchExistingKeys" :is-dark="isDark"
-      @back="cancelForm" @edit="startEditProvider(batchProvider)" @updated="refreshAfterChange" />
-
-    <div v-else-if="mode === 'batch-form'" class="space-y-3 text-xs" role="alert">
-      <p>{{ t('settings.models.errLoadConfig') }}</p>
-      <button type="button" :class="ghostBtnClass" @click="cancelForm">{{ importCopy.back }}</button>
+    <div v-else-if="mode === 'batch-form'" class="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 pb-2 [scrollbar-gutter:stable]">
+      <BatchModelsForm v-if="batchProvider" :key="batchProvider.id"
+        :provider="batchProvider" :existing-keys="batchExistingKeys" :is-dark="isDark"
+        @back="cancelForm" @edit="startEditProvider(batchProvider)" @updated="refreshAfterChange" />
+      <div v-else class="space-y-3 text-xs" role="alert">
+        <p>{{ t('settings.models.errLoadConfig') }}</p>
+        <button type="button" :class="ghostBtnClass" @click="cancelForm">{{ importCopy.back }}</button>
+      </div>
     </div>
 
-    <div v-else-if="mode === 'model-form'" class="space-y-4">
-      <div class="flex items-center justify-between pb-3 border-b border-lx-border-faint">
+    <div v-else-if="mode === 'model-form'" class="h-full min-h-0 flex flex-col gap-4">
+      <div class="shrink-0 flex items-center justify-between pb-3 border-b border-lx-border-faint">
         <div class="flex items-center gap-2">
           <button
             type="button"
@@ -373,7 +376,7 @@ const capabilityBadgeClass =
         <span class="text-lx-fs-sm text-lx-muted">{{ t('settings.models.modelFormSubtitle') }}</span>
       </div>
 
-      <div class="space-y-3.5">
+      <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3.5 pr-1 pb-2 [scrollbar-gutter:stable]">
         <div>
           <label :class="labelClass">{{ t('settings.models.providerSelectLabel') }}</label>
           <DropUpSelect
@@ -540,7 +543,7 @@ const capabilityBadgeClass =
         <div v-if="modelFormError" class="text-xs text-lx-danger font-medium">{{ modelFormError }}</div>
       </div>
 
-      <div class="flex items-center justify-end gap-2.5 pt-2">
+      <div class="shrink-0 flex items-center justify-end gap-2.5 border-t border-lx-border-faint pt-3">
         <button type="button" @click="cancelForm" :class="[ghostBtnClass, 'h-9 px-4']">{{ t('common.cancel') }}</button>
         <button
           type="button"

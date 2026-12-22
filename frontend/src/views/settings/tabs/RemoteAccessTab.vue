@@ -26,6 +26,8 @@ import type {Result} from '../../../services/types';
 import {toast} from '../../../composables/useToast';
 
 type RemoteSection = 'backends' | 'code' | 'devices';
+type BackendSubTab = 'list' | 'connect';
+type DeviceFilter = 'ALL' | 'DESKTOP' | 'MOBILE';
 
 const props = withDefaults(defineProps<{
   isDark?: boolean;
@@ -40,8 +42,12 @@ const { t } = useI18n();
 const pairingCode = ref<RemotePairingCode | null>(null);
 const devices = ref<RemoteDevice[]>([]);
 const busy = ref(false);
+const devicesLoading = ref(false);
 
 const backends = ref<RemoteBackendEntry[]>([]);
+const backendSubTab = ref<BackendSubTab>('list');
+const deviceFilter = ref<DeviceFilter>('ALL');
+const confirmingDeviceId = ref<string | null>(null);
 const form = ref({baseUrl: '', alias: '', code: ''});
 const desktop = isDesktopApp();
 const currentBaseUrl = computed(() => resolveBackendOrigin());
@@ -57,6 +63,14 @@ const sections = computed<{ key: RemoteSection; label: string }[]>(() => [
   { key: 'devices', label: t('settings.remote.tabDevices') },
 ]);
 
+const desktopDeviceCount = computed(() => devices.value.filter(d => d.kind === 'DESKTOP').length);
+const mobileDeviceCount = computed(() => devices.value.filter(d => d.kind !== 'DESKTOP').length);
+const filteredDevices = computed(() => {
+  if (deviceFilter.value === 'ALL') return devices.value;
+  if (deviceFilter.value === 'DESKTOP') return devices.value.filter(d => d.kind === 'DESKTOP');
+  return devices.value.filter(d => d.kind !== 'DESKTOP');
+});
+
 const isDark = computed(() => props.isDark === true);
 
 /** 面板样式常量：同一语义只定义一次，避免各处各写一套后漂移。 */
@@ -65,12 +79,16 @@ const sectionDesc = 'text-lx-fs-sm leading-relaxed text-lx-muted';
 const rowTitle = 'text-lx-fs-md font-medium text-lx-secondary';
 const rowDesc = 'mt-1 text-lx-fs-sm text-lx-muted';
 const secondaryBtn = computed(() => [
-  'shrink-0 rounded-full border px-3 py-1 text-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
+  'shrink-0 rounded-lg border px-2.5 py-1 text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
   isDark.value
-    ? 'border-lx-border-strong text-lx-secondary hover:bg-lx-surface-hover'
-    : 'border-lx-border-strong text-lx-secondary hover:bg-lx-canvas-subtle',
+    ? 'border-lx-border-subtle bg-lx-surface text-lx-primary hover:bg-lx-surface-hover'
+    : 'border-lx-border-subtle bg-lx-surface text-lx-primary hover:bg-lx-canvas-subtle',
 ].join(' '));
-const primaryBtn = 'shrink-0 rounded-full bg-lx-accent px-3 py-1 text-xs font-medium text-lx-on-accent transition hover:bg-lx-accent-hover disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed';
+const primaryBtn = 'shrink-0 rounded-lg bg-lx-accent px-3.5 py-1.5 text-xs font-medium text-lx-on-accent transition hover:bg-lx-accent-hover disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed';
+const textActionBtn = 'shrink-0 rounded-md px-2 py-1 text-xs text-lx-secondary transition hover:bg-lx-surface-hover hover:text-lx-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+const dangerTextBtn = 'shrink-0 rounded-md px-2 py-1 text-xs text-lx-muted transition hover:bg-lx-danger/10 hover:text-lx-danger cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+const dangerConfirmBtn = 'shrink-0 rounded-md border border-lx-danger/30 bg-lx-danger/10 px-2.5 py-1 text-xs font-medium text-lx-danger transition hover:bg-lx-danger/15 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+const underlineTabBase = 'relative inline-flex cursor-pointer items-center gap-1.5 pb-2.5 pt-1 text-[13px] transition-colors';
 
 /**
  * 请求结论：{@code ok} 表示业务是否成功，{@code data} 是成功时的载荷。
@@ -100,9 +118,14 @@ async function run<T>(action: () => Promise<Result<T>>, fallback: string): Promi
 }
 
 async function refreshDevices(): Promise<void> {
-  const outcome = await run(() => RemoteAccessAPI.devices(), t('settings.remote.failed'));
-  if (outcome.ok && outcome.data) {
-    devices.value = outcome.data;
+  devicesLoading.value = true;
+  try {
+    const outcome = await run(() => RemoteAccessAPI.devices(), t('settings.remote.failed'));
+    if (outcome.ok && outcome.data) {
+      devices.value = outcome.data;
+    }
+  } finally {
+    devicesLoading.value = false;
   }
 }
 
@@ -124,6 +147,7 @@ async function revoke(deviceId: string): Promise<void> {
     // 业务失败会带后端中文文案（例如「不能撤销当前正在使用的设备」），直接展示即可。
     const outcome = await run(() => RemoteAccessAPI.revoke(deviceId), t('settings.remote.failed'));
     if (outcome.ok) {
+      confirmingDeviceId.value = null;
       await refreshDevices();
     }
   } finally {
@@ -152,6 +176,7 @@ async function connectBackend(): Promise<void> {
     });
     form.value = { baseUrl: '', alias: '', code: '' };
     await refreshBackends();
+    backendSubTab.value = 'list';
   } catch (e) {
     toast(describeBackendIpcError(e, t('settings.remote.connectFailed')), 'danger');
   } finally {
@@ -184,6 +209,15 @@ function switchBackend(entry: RemoteBackendEntry): void {
   switchRemoteBackend(entry.baseUrl);
 }
 
+function isLocalOrigin(baseUrl: string): boolean {
+  try {
+    const host = new URL(baseUrl).hostname;
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
 async function copyText(value: string): Promise<void> {
   if (!navigator.clipboard?.writeText) return;
   try {
@@ -201,11 +235,11 @@ function formatExpiry(raw: string): string {
 }
 
 /** 指纹很长，列表里只留前缀；完整值放 title，排错时能复制。 */
-function shortFingerprint(value: string | undefined): string {
+function shortFingerprint(value: string | undefined | null): string {
   if (!value) {
     return '';
   }
-  return value.length > 24 ? `${value.slice(0, 24)}…` : value;
+  return value.length > 26 ? `${value.slice(0, 26)}…` : value;
 }
 
 onMounted(() => {
@@ -215,9 +249,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="text-lx-fs-md text-lx-secondary">
+  <div class="h-full min-h-0 flex flex-col text-lx-fs-md text-lx-secondary">
     <!-- 分栏：标签即标题，一屏只放一件事 -->
-    <div v-if="!hideSectionTabs" role="tablist" class="flex items-center gap-1 border-b border-lx-border-faint pb-2">
+    <div v-if="!hideSectionTabs" role="tablist" class="shrink-0 flex items-center gap-1 border-b border-lx-border-faint pb-2">
       <button
         v-for="section in sections"
         :key="section.key"
@@ -234,93 +268,171 @@ onMounted(() => {
       </button>
     </div>
 
-    <p :class="[hideSectionTabs ? '' : 'mt-3', sectionDesc]">{{ t('settings.remote.description') }}</p>
+    <!-- 已知后端：下划线二级 Tab（已保存后端 / 接入新后端） -->
+    <section v-show="activeSection === 'backends'" role="tabpanel" :class="hideSectionTabs ? 'flex-1 min-h-0 flex flex-col gap-4' : 'flex-1 min-h-0 flex flex-col gap-4 pt-4'" data-testid="remote-backends">
+      <p :class="[sectionDesc, 'shrink-0']">{{ t('settings.remote.backendsHint') }}</p>
 
-    <!-- 已知后端：客户端记着哪些后端，以及再接入一台 -->
-    <section v-show="activeSection === 'backends'" role="tabpanel" class="pt-4" data-testid="remote-backends">
-      <p :class="sectionDesc">{{ t('settings.remote.backendsHint') }}</p>
-
-      <p v-if="!desktop" class="mt-2 text-lx-fs-sm text-lx-warning">{{ t('settings.remote.backendUnavailable') }}</p>
+      <p v-if="!desktop" class="shrink-0 text-lx-fs-sm text-lx-warning">{{ t('settings.remote.backendUnavailable') }}</p>
 
       <template v-else>
-        <p v-if="!backends.length" class="mt-3 text-lx-fs-sm text-lx-muted">{{ t('settings.remote.backendsEmpty') }}</p>
-        <ul v-else class="mt-2 divide-y divide-lx-border-faint">
-          <li
-            v-for="entry in backends"
-            :key="entry.instanceId"
-            class="flex items-start justify-between gap-4 py-3"
+        <div role="tablist" :aria-label="t('settings.remote.tabBackends')" class="shrink-0 flex items-center gap-5 border-b border-lx-border-faint">
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="backendSubTab === 'list'"
+            data-testid="backend-subtab-list"
+            :class="[underlineTabBase, backendSubTab === 'list' ? 'font-medium text-lx-primary' : 'text-lx-muted hover:text-lx-primary']"
+            @click="backendSubTab = 'list'"
           >
-            <div class="min-w-0">
-              <p :class="rowTitle">
-                {{ entry.alias }}
-                <span
-                  v-if="isCurrentBackend(entry, currentBaseUrl)"
-                  class="ml-1 text-xs font-normal text-lx-accent"
-                >{{ t('settings.remote.backendCurrent') }}</span>
-              </p>
-              <p class="mt-1 truncate font-mono text-lx-fs-sm text-lx-tertiary">{{ entry.baseUrl }}</p>
-              <p
-                class="mt-0.5 truncate font-mono text-lx-fs-sm text-lx-muted"
-                :title="`${t('settings.remote.fingerprint')} ${entry.fingerprint}`"
-              >{{ shortFingerprint(entry.fingerprint) }}</p>
-            </div>
-            <div class="flex shrink-0 gap-1.5">
-              <button
-                v-if="!isCurrentBackend(entry, currentBaseUrl)"
-                type="button"
-                :disabled="busy"
-                :class="secondaryBtn"
-                @click="switchBackend(entry)"
-              >{{ t('settings.remote.backendSwitch') }}</button>
-              <button
-                type="button"
-                :disabled="busy"
-                :class="secondaryBtn"
-                @click="removeBackend(entry)"
-              >{{ t('settings.remote.backendRemove') }}</button>
-            </div>
-          </li>
-        </ul>
+            <span>{{ t('settings.remote.backendSubtabList') }}</span>
+            <span class="text-[11px] font-normal tabular-nums text-lx-faint">{{ backends.length }}</span>
+            <span v-if="backendSubTab === 'list'" class="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-lx-primary" />
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="backendSubTab === 'connect'"
+            data-testid="backend-subtab-connect"
+            :class="[underlineTabBase, backendSubTab === 'connect' ? 'font-medium text-lx-primary' : 'text-lx-muted hover:text-lx-primary']"
+            @click="backendSubTab = 'connect'"
+          >
+            <span>{{ t('settings.remote.backendSubtabConnect') }}</span>
+            <span v-if="backendSubTab === 'connect'" class="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-lx-primary" />
+          </button>
+        </div>
 
-        <form class="mt-4 border-t border-lx-border-faint pt-4" @submit.prevent="connectBackend">
-          <p :class="rowTitle">{{ t('settings.remote.connectTitle') }}</p>
-          <p :class="rowDesc">{{ t('settings.remote.connectHint') }}</p>
-          <div class="mt-2 flex flex-wrap items-center gap-2">
-            <LxInput
-              v-model="form.baseUrl"
-              type="url"
-              required
-              size="sm"
-              class="min-w-0 flex-1 font-mono"
-              :label="t('settings.remote.connectBaseUrl')"
-              :placeholder="t('settings.remote.connectBaseUrl')"
-            />
-            <LxInput
-              v-model="form.alias"
-              size="sm"
-              class="w-32"
-              :label="t('settings.remote.connectAlias')"
-              :placeholder="t('settings.remote.connectAlias')"
-            />
+        <!-- 子页签 1：已保存后端 -->
+        <div v-if="backendSubTab === 'list'" class="flex-1 min-h-0 flex flex-col overflow-hidden rounded-xl border border-lx-border-subtle bg-lx-surface-card">
+          <div v-if="!backends.length" class="flex flex-1 min-h-0 flex-col items-center justify-center gap-3 px-4 py-9 text-center text-xs text-lx-muted">
+            <p>{{ t('settings.remote.backendsEmpty') }}</p>
+            <button type="button" :class="secondaryBtn" @click="backendSubTab = 'connect'">
+              {{ t('settings.remote.backendGoConnect') }}
+            </button>
+          </div>
+          <ul v-else class="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-lx-border-faint [scrollbar-gutter:stable]">
+            <li
+              v-for="entry in backends"
+              :key="entry.instanceId"
+              class="flex items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-lx-surface-hover/50"
+              :class="isCurrentBackend(entry, currentBaseUrl) ? 'bg-lx-canvas-subtle/60' : ''"
+            >
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex items-center gap-2">
+                  <span
+                    class="h-1.5 w-1.5 shrink-0 rounded-full"
+                    :class="isCurrentBackend(entry, currentBaseUrl) ? 'bg-emerald-500' : 'bg-lx-border-strong'"
+                    aria-hidden="true"
+                  />
+                  <span class="truncate text-[13.5px] font-medium text-lx-primary">{{ entry.alias }}</span>
+                  <span
+                    class="shrink-0 text-xs"
+                    :class="isCurrentBackend(entry, currentBaseUrl) ? 'font-medium text-lx-secondary' : 'text-lx-muted'"
+                  >
+                    {{ isCurrentBackend(entry, currentBaseUrl)
+                      ? t('settings.remote.backendCurrent')
+                      : (isLocalOrigin(entry.baseUrl) ? t('settings.remote.backendLocal') : t('settings.remote.backendRemote')) }}
+                  </span>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-3.5 font-mono text-xs text-lx-muted">
+                  <button
+                    type="button"
+                    class="max-w-full cursor-pointer truncate text-lx-secondary transition-colors hover:text-lx-primary hover:underline"
+                    :title="t('settings.remote.copy')"
+                    @click="copyText(entry.baseUrl)"
+                  >{{ entry.baseUrl }}</button>
+                  <span v-if="entry.fingerprint" class="text-lx-faint select-none">·</span>
+                  <button
+                    v-if="entry.fingerprint"
+                    type="button"
+                    class="max-w-full cursor-pointer truncate text-lx-muted transition-colors hover:text-lx-primary hover:underline"
+                    :title="`${t('settings.remote.fingerprint')} ${entry.fingerprint}`"
+                    @click="copyText(entry.fingerprint)"
+                  >{{ shortFingerprint(entry.fingerprint) }}</button>
+                </div>
+              </div>
+              <div class="flex shrink-0 items-center gap-1.5">
+                <button
+                  v-if="!isCurrentBackend(entry, currentBaseUrl)"
+                  type="button"
+                  :disabled="busy"
+                  :class="secondaryBtn"
+                  @click="switchBackend(entry)"
+                >{{ t('settings.remote.backendSwitchShort') }}</button>
+                <button
+                  type="button"
+                  :disabled="busy"
+                  :class="dangerTextBtn"
+                  @click="removeBackend(entry)"
+                >{{ t('settings.remote.backendRemoveShort') }}</button>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- 子页签 2：接入新后端 -->
+        <div v-else class="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 pb-2 [scrollbar-gutter:stable]">
+        <form
+          class="space-y-4 rounded-xl border border-lx-border-subtle bg-lx-surface-card p-5"
+          @submit.prevent="connectBackend"
+        >
+          <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+            <div class="min-w-0 space-y-1.5">
+              <label class="block text-xs font-medium text-lx-secondary">{{ t('settings.remote.connectBaseUrl') }}</label>
+              <LxInput
+                v-model="form.baseUrl"
+                type="url"
+                required
+                size="sm"
+                class="w-full font-mono"
+                :label="t('settings.remote.connectBaseUrl')"
+                :placeholder="t('settings.remote.connectBaseUrl')"
+              />
+            </div>
+            <div class="min-w-0 space-y-1.5">
+              <label class="block text-xs font-medium text-lx-secondary">{{ t('settings.remote.connectAlias') }}</label>
+              <LxInput
+                v-model="form.alias"
+                size="sm"
+                class="w-full"
+                :label="t('settings.remote.connectAlias')"
+                :placeholder="t('settings.remote.connectAlias')"
+              />
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="block text-xs font-medium text-lx-secondary">{{ t('settings.remote.connectCode') }}</label>
             <LxInput
               v-model="form.code"
               required
               inputmode="numeric"
               size="sm"
-              class="w-28 font-mono tracking-widest"
+              class="w-full max-w-[240px] font-mono tracking-widest"
               :label="t('settings.remote.connectCode')"
-              :placeholder="t('settings.remote.connectCode')"
+              :placeholder="t('settings.remote.reconnectCodeAria')"
             />
-            <button type="submit" :disabled="busy" :class="primaryBtn">
-              {{ t('settings.remote.connectSubmit') }}
-            </button>
+            <p class="text-[11.5px] leading-relaxed text-lx-muted">{{ t('settings.remote.connectHint') }}</p>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 border-t border-lx-border-faint pt-3.5">
+            <p class="text-xs text-lx-muted">{{ t('settings.remote.backendConnectTrustNote') }}</p>
+            <div class="flex shrink-0 items-center gap-2">
+              <button type="button" :class="textActionBtn" @click="backendSubTab = 'list'">
+                {{ t('settings.remote.backendBackToList') }}
+              </button>
+              <button type="submit" :disabled="busy" :class="primaryBtn">
+                {{ t('settings.remote.connectSubmit') }}
+              </button>
+            </div>
           </div>
         </form>
+        </div>
       </template>
     </section>
 
     <!-- 接入码：交给另一台设备的一次性入场券 -->
-    <section v-show="activeSection === 'code'" role="tabpanel" class="pt-4" data-testid="remote-code">
+    <section v-show="activeSection === 'code'" role="tabpanel" :class="hideSectionTabs ? 'flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pr-1 pb-2 [scrollbar-gutter:stable]' : 'flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pt-4 pr-1 pb-2 [scrollbar-gutter:stable]'" data-testid="remote-code">
+      <p :class="sectionDesc">{{ t('settings.remote.description') }}</p>
       <div class="flex items-start justify-between gap-4">
         <div class="min-w-0">
           <p :class="rowTitle">{{ t('settings.remote.pairing') }}</p>
@@ -331,7 +443,7 @@ onMounted(() => {
         </button>
       </div>
 
-      <div v-if="pairingCode" class="mt-4 space-y-3 border-t border-lx-border-faint pt-4">
+      <div v-if="pairingCode" class="space-y-3 border-t border-lx-border-faint pt-4">
         <div class="flex items-baseline gap-3">
           <span class="font-mono text-2xl tracking-[0.3em] text-lx-primary">{{ pairingCode.code }}</span>
           <span class="text-lx-fs-sm text-lx-muted">{{ t('settings.remote.expiresAt', { time: formatExpiry(pairingCode.expiresAt) }) }}</span>
@@ -353,32 +465,120 @@ onMounted(() => {
       </div>
     </section>
 
-    <!-- 设备台账：谁还能进来，以及把人请出去 -->
-    <section v-show="activeSection === 'devices'" role="tabpanel" class="pt-4" data-testid="remote-devices">
-      <p v-if="!devices.length" class="text-lx-fs-sm text-lx-muted">{{ t('settings.remote.devicesEmpty') }}</p>
-      <ul v-else class="divide-y divide-lx-border-faint">
-        <li
-          v-for="device in devices"
-          :key="device.deviceId"
-          class="flex items-start justify-between gap-4 py-3"
+    <!-- 设备台账：方案 A（下划线类型筛选 + 分组台账 + 行内撤销确认） -->
+    <section v-show="activeSection === 'devices'" role="tabpanel" :class="hideSectionTabs ? 'flex-1 min-h-0 flex flex-col gap-4' : 'flex-1 min-h-0 flex flex-col gap-4 pt-4'" data-testid="remote-devices">
+      <div class="shrink-0 flex flex-wrap items-center justify-between gap-3">
+        <p :class="sectionDesc">{{ t('settings.remote.devicesDesc') }}</p>
+        <button type="button" :disabled="devicesLoading || busy" :class="secondaryBtn" @click="refreshDevices">
+          {{ t('settings.remote.devicesRefresh') }}
+        </button>
+      </div>
+
+      <div role="tablist" :aria-label="t('settings.remote.devices')" class="shrink-0 flex items-center gap-5 border-b border-lx-border-faint">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="deviceFilter === 'ALL'"
+          :class="[underlineTabBase, deviceFilter === 'ALL' ? 'font-medium text-lx-primary' : 'text-lx-muted hover:text-lx-primary']"
+          @click="deviceFilter = 'ALL'; confirmingDeviceId = null"
         >
-          <div class="min-w-0">
-            <p :class="rowTitle">
-              {{ device.name }}
-              <span class="ml-1 text-xs font-normal text-lx-muted">
-                {{ device.kind === 'DESKTOP' ? t('settings.remote.kindDesktop') : t('settings.remote.kindMobile') }}
+          <span>{{ t('settings.remote.devicesFilterAll') }}</span>
+          <span class="text-[11px] font-normal tabular-nums text-lx-faint">{{ devices.length }}</span>
+          <span v-if="deviceFilter === 'ALL'" class="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-lx-primary" />
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="deviceFilter === 'DESKTOP'"
+          :class="[underlineTabBase, deviceFilter === 'DESKTOP' ? 'font-medium text-lx-primary' : 'text-lx-muted hover:text-lx-primary']"
+          @click="deviceFilter = 'DESKTOP'; confirmingDeviceId = null"
+        >
+          <span>{{ t('settings.remote.devicesFilterDesktop') }}</span>
+          <span class="text-[11px] font-normal tabular-nums text-lx-faint">{{ desktopDeviceCount }}</span>
+          <span v-if="deviceFilter === 'DESKTOP'" class="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-lx-primary" />
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="deviceFilter === 'MOBILE'"
+          :class="[underlineTabBase, deviceFilter === 'MOBILE' ? 'font-medium text-lx-primary' : 'text-lx-muted hover:text-lx-primary']"
+          @click="deviceFilter = 'MOBILE'; confirmingDeviceId = null"
+        >
+          <span>{{ t('settings.remote.devicesFilterMobile') }}</span>
+          <span class="text-[11px] font-normal tabular-nums text-lx-faint">{{ mobileDeviceCount }}</span>
+          <span v-if="deviceFilter === 'MOBILE'" class="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-lx-primary" />
+        </button>
+      </div>
+
+      <div class="flex-1 min-h-0 flex flex-col overflow-hidden rounded-xl border border-lx-border-subtle bg-lx-surface-card">
+        <p v-if="!devices.length" class="px-4 py-9 text-center text-xs text-lx-muted">
+          {{ t('settings.remote.devicesEmpty') }}
+        </p>
+        <p v-else-if="!filteredDevices.length" class="px-4 py-9 text-center text-xs text-lx-muted">
+          {{ t('settings.remote.devicesFilterEmpty') }}
+        </p>
+        <ul v-else class="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-lx-border-faint [scrollbar-gutter:stable]">
+          <li
+            v-for="device in filteredDevices"
+            :key="device.deviceId"
+            class="flex items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-lx-surface-hover/50"
+          >
+            <div class="flex min-w-0 flex-1 items-start gap-3">
+              <span class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center text-lx-muted" aria-hidden="true">
+                <svg v-if="device.kind === 'DESKTOP'" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 20 20">
+                  <rect x="2.5" y="3.5" width="15" height="10" rx="1.8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M7.5 16.5h5M10 13.5v3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <svg v-else class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 20 20">
+                  <rect x="5.5" y="2.5" width="9" height="15" rx="2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M9.5 14.8h1" stroke-width="1.5" stroke-linecap="round" />
+                </svg>
               </span>
-            </p>
-            <p class="mt-1 truncate font-mono text-lx-fs-sm text-lx-tertiary">{{ device.deviceId }}</p>
-          </div>
-          <button
-            type="button"
-            :disabled="busy"
-            :class="secondaryBtn"
-            @click="revoke(device.deviceId)"
-          >{{ t('settings.remote.revoke') }}</button>
-        </li>
-      </ul>
+              <div class="min-w-0 flex-1 space-y-0.5">
+                <div class="flex items-center gap-2">
+                  <span class="truncate text-[13.5px] font-medium text-lx-primary">{{ device.name }}</span>
+                  <span class="shrink-0 text-xs text-lx-muted">
+                    {{ device.kind === 'DESKTOP' ? t('settings.remote.kindDesktop') : t('settings.remote.kindMobile') }}
+                  </span>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-xs text-lx-muted">
+                  <button
+                    type="button"
+                    class="max-w-full cursor-pointer truncate text-left transition-colors hover:text-lx-primary hover:underline"
+                    :title="t('settings.remote.copy')"
+                    @click="copyText(device.deviceId)"
+                  >{{ device.deviceId }}</button>
+                  <span v-if="device.fingerprint" class="text-lx-faint select-none">·</span>
+                  <button
+                    v-if="device.fingerprint"
+                    type="button"
+                    class="max-w-full cursor-pointer truncate text-left transition-colors hover:text-lx-primary hover:underline"
+                    :title="device.fingerprint"
+                    @click="copyText(device.fingerprint)"
+                  >{{ shortFingerprint(device.fingerprint) }}</button>
+                </div>
+              </div>
+            </div>
+            <div class="flex shrink-0 items-center gap-1.5">
+              <template v-if="confirmingDeviceId === device.deviceId">
+                <button type="button" :disabled="busy" :class="textActionBtn" @click="confirmingDeviceId = null">
+                  {{ t('common.cancel') }}
+                </button>
+                <button type="button" :disabled="busy" :class="dangerConfirmBtn" @click="revoke(device.deviceId)">
+                  {{ t('settings.remote.revokeConfirm') }}
+                </button>
+              </template>
+              <button
+                v-else
+                type="button"
+                :disabled="busy"
+                :class="dangerTextBtn"
+                @click="confirmingDeviceId = device.deviceId"
+              >{{ t('settings.remote.revoke') }}</button>
+            </div>
+          </li>
+        </ul>
+      </div>
     </section>
   </div>
 </template>

@@ -113,7 +113,7 @@ export interface ProcessRendererContribution {
 /** 插件往设置页追加的 Tab：插件停用时随上下文一起撤销。 */
 export interface SettingsTabContribution {
   readonly id: string;
-  readonly title: string;
+  readonly title: string | (() => string);
   readonly component: Component;
   /** 导航图标的 SVG path（24x24 视窗，描边绘制），缺省用插件图标。 */
   readonly iconPath?: string;

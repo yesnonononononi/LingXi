@@ -63,6 +63,15 @@ export function useSkillsTab() {
     void loadDetail(name);
   };
 
+  /** 返回技能列表：递增请求序号，防止在途的详情请求返回后回写已关闭的详情态。 */
+  const clearSelection = (): void => {
+    ++detailSeq;
+    selectedName.value = null;
+    detail.value = null;
+    detailError.value = '';
+    detailLoading.value = false;
+  };
+
   /** 刷新清单：目录里增删 SKILL.md 后无需重开设置页；选中项已不存在就清掉详情。 */
   const refresh = async (): Promise<void> => {
     await loadList();
@@ -72,9 +81,7 @@ export function useSkillsTab() {
       await loadDetail(name);
       return;
     }
-    selectedName.value = null;
-    detail.value = null;
-    detailError.value = '';
+    clearSelection();
   };
 
   const retryDetail = (): void => {
@@ -94,6 +101,7 @@ export function useSkillsTab() {
     detailError,
     refresh,
     selectSkill,
+    clearSelection,
     retryDetail,
   };
 }

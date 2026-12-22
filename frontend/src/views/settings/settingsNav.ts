@@ -1,3 +1,4 @@
+import {resolveSettingsTabTitle} from '../../plugins/pluginHost';
 import type {RegisteredSettingsTab} from '../../plugins/types';
 
 export interface SettingsNavItem {
@@ -329,16 +330,19 @@ export function buildSettingsNavGroups(options: BuildSettingsNavOptions): Settin
     groups.push({
       id: 'extensions',
       label: extGroupLabel,
-      items: pluginSettingsTabs.map(tab => ({
-        id: tab.key,
-        tab: tab.key,
-        isPrimaryTabEntry: true,
-        label: tab.title,
-        groupLabel: extGroupLabel,
-        iconPaths: [tab.iconPath || DEFAULT_PLUGIN_TAB_ICON],
-        pluginId: tab.pluginId,
-        keywords: [tab.title, tab.key, tab.pluginId],
-      })),
+      items: pluginSettingsTabs.map(tab => {
+        const title = resolveSettingsTabTitle(tab.title);
+        return {
+          id: tab.key,
+          tab: tab.key,
+          isPrimaryTabEntry: true,
+          label: title,
+          groupLabel: extGroupLabel,
+          iconPaths: [tab.iconPath || DEFAULT_PLUGIN_TAB_ICON],
+          pluginId: tab.pluginId,
+          keywords: [title, tab.key, tab.pluginId],
+        };
+      }),
     });
   }
 
