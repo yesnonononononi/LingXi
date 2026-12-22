@@ -50,7 +50,18 @@ export interface CodeReviewSchema {
   items: CodeReviewSchemaItem[];
 }
 
-export type ChatInputSchema = CodeReviewSchema | ImageReviewSchema;
+/**
+ * 技能选择 Schema：只带技能名。
+ *
+ * <p>技能正文不随消息下发 —— 后端组装模型输入时按当前技能目录解析并注入模型文本，
+ * 回放只凭这个技能名显示「当时选了哪个技能」。</p>
+ */
+export interface SkillSchema {
+  type: 'skill';
+  name: string;
+}
+
+export type ChatInputSchema = CodeReviewSchema | ImageReviewSchema | SkillSchema;
 
 /** 工作台内的草稿评论项（前端编辑态，发送时裁剪图上传后转为 ImageReviewItem）。 */
 export interface ImageReviewDraftItem {
@@ -107,6 +118,9 @@ export function cloneInputSchemas(schemas?: ChatInputSchema[] | null): ChatInput
         })),
       };
     }
+    if (schema.type === 'skill') {
+      return {type: 'skill', name: schema.name};
+    }
     return {
       type: 'code_review',
       fileName: schema.fileName,
@@ -149,6 +163,9 @@ export function serializeInputSchemasForSubmit(schemas: ChatInputSchema[]): stri
           comment: item.comment,
         })),
       };
+    }
+    if (schema.type === 'skill') {
+      return {type: 'skill', name: schema.name};
     }
     return {
       type: 'code_review',

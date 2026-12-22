@@ -12,9 +12,10 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
         @JsonSubTypes.Type(value = CodeReviewSchema.class, name = "code_review"),
-        @JsonSubTypes.Type(value = ImageReviewSchema.class, name = "image_review")
+        @JsonSubTypes.Type(value = ImageReviewSchema.class, name = "image_review"),
+        @JsonSubTypes.Type(value = SkillSchema.class, name = "skill")
 })
-public sealed interface ChatInputSchema permits CodeReviewSchema, ImageReviewSchema {
+public sealed interface ChatInputSchema permits CodeReviewSchema, ImageReviewSchema, SkillSchema {
 
     /** Schema 类型标识，同时是 JSON 的多态判别键。 */
     String type();

@@ -331,6 +331,6 @@ public final class RequestPreparerTestSupport {
         }
         SchemaImageArchiver archiver = new SchemaImageArchiver(sessionAttachments, sessionDraftImageStore);
         return new ChatInputSchemaFormatter(List.of(new CodeReviewFormatterStrategy(),
-                new ImageReviewFormatterStrategy(archiver)));
+                new ImageReviewFormatterStrategy(archiver)), new ChatInputRules(200_000));
     }
 }

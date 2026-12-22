@@ -2,6 +2,7 @@ package com.summit.dp.workflow.application.chat.schema.formatter;
 
 import com.summit.core.agent.Image;
 import com.summit.dp.session.domain.model.ChatInputSchema;
+import com.summit.dp.workflow.application.chat.ChatInputRules;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -15,13 +16,23 @@ import java.util.Map;
  *
  * <p>构造时把策略折叠成不可变分发表：分发键是 Schema 的运行时类型，新增一种 Schema 就必须
  * 同时登记一条策略，缺策略当场失败（而不是悄悄产出一段空文本）。</p>
+ *
+ * <p><b>预算在这里扣</b>：输入上限来自 {@link ChatInputRules}，每段落拿到的剩余额度 = 总上限 −
+ * 已拼正文 − 段落分隔符。带正文的段落（技能）必须靠它提前判越界，不能等拼完后被一句
+ * 「输入内容不能超过 N 个字符」笼统拒掉。</p>
  */
 @Component
 public class ChatInputSchemaFormatter {
 
+    /** 段落间空行分隔符（{@code "\n\n"}）的长度：预算扣除与实际拼接共用这一个口径。 */
+    private static final int SEPARATOR_CHARS = 2;
+
     private final Map<Class<?>, InputSchemaFormatterStrategy<?>> strategies;
 
-    public ChatInputSchemaFormatter(List<InputSchemaFormatterStrategy<?>> strategies) {
+    /** 输入长度上限的唯一来源。 */
+    private final ChatInputRules chatInputRules;
+
+    public ChatInputSchemaFormatter(List<InputSchemaFormatterStrategy<?>> strategies, ChatInputRules chatInputRules) {
         Map<Class<?>, InputSchemaFormatterStrategy<?>> byType = new HashMap<>();
         for (InputSchemaFormatterStrategy<?> strategy : strategies) {
             if (byType.put(strategy.schemaType(), strategy) != null) {
@@ -29,6 +40,7 @@ public class ChatInputSchemaFormatter {
             }
         }
         this.strategies = Map.copyOf(byType);
+        this.chatInputRules = chatInputRules;
     }
 
     /**
@@ -46,6 +58,8 @@ public class ChatInputSchemaFormatter {
         if (schemas == null || schemas.isEmpty()) {
             return new FormattedResult(baseText, List.of(), List.of());
         }
+        int maxChars = chatInputRules.maxChars();
+        int usedChars = baseText.codePointCount(0, baseText.length());
         List<String> segments = new ArrayList<>(schemas.size() + 1);
         if (!baseText.isBlank()) {
             segments.add(baseText);
@@ -54,9 +68,12 @@ public class ChatInputSchemaFormatter {
         List<ChatInputSchema> persistedSchemas = new ArrayList<>(schemas.size());
         int nextImageIndex = existingImageCount + 1;
         for (ChatInputSchema schema : schemas) {
+            int separator = segments.isEmpty() ? 0 : SEPARATOR_CHARS;
             InputSchemaFormatterStrategy.FormattedSchemaSegment segment = formatOne(schema,
-                    new InputSchemaFormatterStrategy.FormatContext(sessionId, nextImageIndex));
+                    new InputSchemaFormatterStrategy.FormatContext(sessionId, nextImageIndex,
+                            Math.max(0, maxChars - usedChars - separator)));
             if (!segment.modelText().isBlank()) {
+                usedChars += separator + segment.modelText().codePointCount(0, segment.modelText().length());
                 segments.add(segment.modelText());
             }
             extraImages.addAll(segment.modelImages());

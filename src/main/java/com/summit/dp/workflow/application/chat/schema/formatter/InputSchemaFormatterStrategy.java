@@ -33,8 +33,10 @@ public interface InputSchemaFormatterStrategy<T extends ChatInputSchema> {
      *
      * @param sessionId       会话标识（图片目录按它组织）
      * @param imageStartIndex 本段落第一张图片在本轮图片序列里的序号（1 起）
+     * @param remainingChars  本段落模型文本还可用的字符额度（code point）：由编排器按总上限
+     *                        扣掉已拼正文与段落分隔符算出，带正文的段落（技能）据此判越界
      */
-    record FormatContext(long sessionId, int imageStartIndex) {
+    record FormatContext(long sessionId, int imageStartIndex, int remainingChars) {
     }
 
     /**

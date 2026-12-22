@@ -76,3 +76,24 @@
 - **详情**：`GET /skill/detail?name=`，返回描述、入口文件绝对路径与 `SKILL.md` 原文。名字只在框架解析出的清单里定位，要读的文件路径也取自 `SkillResume.path`，不接受调用方传入路径，因此不存在越界读取的路。
 - **打开技能目录**：用设置真源里的用户技能目录（`UserConfigVO.skillDir`，含 yaml 缺省），由宿主 `reveal_file` 打开目录；目录为空（能力关闭）时按钮置灰、空态写明原因，不报错。
 - 目录里增删 `SKILL.md` 后，页签的「刷新」重拉清单（同一进程内无缓存），无需重开设置页或重启应用。
+
+## 八、用户选定技能的注入
+
+输入区选中技能后，前端不再往用户正文里拼「请使用 Skill 完成工作，Skill 名称：…」这句话（那既重复——模型还得再 `read_skill` 一次，又会被当成用户原文回放）。链路改为结构化提交，两侧同沿 `inputSchemas` 通道：
+
+1. 前端把选择作为输入 Schema 提交：`{"type":"skill","name":"..."}`，与代码行评论、图片截取评论同一条通道（见 [对话输入 Schema](chat-input-schema-design.md)）。
+2. 后端 `SkillFormatterStrategy` 在组装模型输入时按当前技能目录解析该技能（`SkillQueryService.skillDetail`，与设置页同一条 `SkillLoader` 链路），把块拼进**模型侧**的用户消息：
+
+   ```
+   [技能: <name>]
+   name: <name>
+   path: <SKILL.md 绝对路径>
+   resourceDirectory: <技能所在目录>
+   content:
+   <SKILL.md 原文>
+   ```
+
+   字段与 `read_skill` 的输出同构，框架技能提示词里那句「全文已在会话里就别再 read_skill」因此成立。
+3. **落库只有技能名**：`session_message.input_schemas` 存的仍是 `{"type":"skill","name":"..."}`，下发 VO 也只带名字；正文不落库、不回放，气泡里只显技能名的加粗文本块。技能改了正文，下一次发送就生效（技能是文件，不存快照）。
+4. **预算与文档附件同一口径**：`ChatInputSchemaFormatter` 把 `lingxi.chat.input-max-chars` 扣掉已拼正文与段落分隔符后的剩余额度交给策略，技能块超出就明确拒绝并指名技能，不截断——半截执行说明比报错更糟。
+5. 重发与待发送队列沿用 `inputSchemas` 通道，重发按当时的技能名重新解析当前正文；旧消息里那句文本提示词保持原样可读，不迁移。

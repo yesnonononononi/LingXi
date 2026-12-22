@@ -391,7 +391,7 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
                 :key="skill.name"
                 type="button"
                 :class="ROW"
-                :title="t('chat.input.skillFillTemplate', {name: skill.name})"
+                :title="t('chat.input.skillPickTip', {name: skill.name})"
                 @click="emit('selectSkill', skill)"
               >
                 <span class="shrink-0 max-w-[45%] truncate font-medium text-lx-primary">{{ skill.name }}</span>

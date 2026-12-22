@@ -182,11 +182,11 @@ async function pickSkillFromPlusMenu(root: MemoryNode, skillName: string): Promi
   await nextTick();
 }
 
-test('选中 Skill 后展示技能名称占位标签（蓝色字体、无背景和框），发送时拼接模板并清空标签', async t => {
-  const sent: Array<{text: string; mode: string}> = [];
+test('选中 Skill 后展示技能名称占位标签（蓝色字体、无背景和框），发送时以技能 Schema 携带并清空标签', async t => {
+  const sent: Array<{text: string; mode: string; schemas: Array<{type: string; name?: string}>}> = [];
   const root = mountInputArea(t, {
-    onSendMessage: (msg: string, mode: string) => {
-      sent.push({text: msg, mode});
+    onSendMessage: (msg: string, mode: string, _team: unknown, _agent: unknown, _images: unknown, _attachments: unknown, schemas: Array<{type: string; name?: string}>) => {
+      sent.push({text: msg, mode, schemas: schemas ?? []});
     },
   });
   await nextTick();
@@ -220,9 +220,40 @@ test('选中 Skill 后展示技能名称占位标签（蓝色字体、无背景�
   await nextTick();
 
   assert.equal(sent.length, 1, '应该发送一条消息');
-  assert.ok(sent[0]!.text.includes('algorithmic-art'), `发送内容应包含 Skill 名称，实际「${sent[0]!.text}」`);
-  assert.ok(sent[0]!.text.includes('画一个分形树'), `发送内容应包含用户输入正文，实际「${sent[0]!.text}」`);
+  assert.equal(sent[0]!.text.trim(), '画一个分形树',
+    `技能不再拼进正文（正文由后端解析注入），实际「${sent[0]!.text}」`);
+  assert.deepEqual(sent[0]!.schemas, [{type: 'skill', name: 'algorithmic-art'}],
+    '技能必须以结构化 Schema 提交，不能在正文里拼一句提示词');
   assert.equal(byTestId(root, 'chat-input-skill-badge'), undefined, '发送后应清空 Skill 标签');
+});
+
+test('只选 Skill 不写正文也可提交：正文为空，载荷带技能 Schema', async t => {
+  const sent: Array<{text: string; schemas: Array<{type: string; name?: string}>}> = [];
+  const root = mountInputArea(t, {
+    onSendMessage: (msg: string, _mode: string, _team: unknown, _agent: unknown, _images: unknown, _attachments: unknown, schemas: Array<{type: string; name?: string}>) => {
+      sent.push({text: msg, schemas: schemas ?? []});
+    },
+  });
+  await nextTick();
+
+  await pickSkillFromPlusMenu(root, 'algorithmic-art');
+
+  const textarea = harness.find(root, node => node.tag === 'textarea');
+  assert.ok(textarea, '找不到 textarea');
+  (textarea!.props.onKeydown as (e: unknown) => void)({
+    key: 'Enter',
+    isComposing: false,
+    shiftKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    preventDefault() {},
+  });
+  await nextTick();
+
+  assert.equal(sent.length, 1, '只选 Skill 也必须能发出这一轮');
+  assert.equal(sent[0]!.text.trim(), '', '技能不污染正文');
+  assert.deepEqual(sent[0]!.schemas, [{type: 'skill', name: 'algorithmic-art'}]);
 });
 
 test('点击 Skill 标签本身可清除已选 Skill（无 × 按钮）', async t => {

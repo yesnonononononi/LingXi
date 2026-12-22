@@ -7,6 +7,7 @@ import com.summit.dp.session.domain.model.CodeReviewSchema;
 import com.summit.dp.session.domain.model.ImageReviewSchema;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
+import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.chat.schema.SchemaImageArchiver;
 import com.summit.dp.workflow.application.linereview.LineReviewPrompt;
 import com.summit.dp.workflow.application.linereview.ValidatedLineReview;
@@ -32,7 +33,8 @@ class SchemaFormatterTest {
     private final InMemorySessionDraftImageStore drafts = new InMemorySessionDraftImageStore();
     private final SchemaImageArchiver archiver = new SchemaImageArchiver(attachments, drafts);
     private final ChatInputSchemaFormatter formatter = new ChatInputSchemaFormatter(
-            List.of(new CodeReviewFormatterStrategy(), new ImageReviewFormatterStrategy(archiver)));
+            List.of(new CodeReviewFormatterStrategy(), new ImageReviewFormatterStrategy(archiver)),
+            new ChatInputRules(200_000));
 
     private String archive(String name, byte[] bytes) {
         return attachments.store(SESSION, UploadRules.requireSupportedImage("image/png"), name, bytes).id();

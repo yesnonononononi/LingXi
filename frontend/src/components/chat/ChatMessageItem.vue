@@ -70,6 +70,15 @@
               :items="items"
             />
           </div>
+          <!-- 结构化技能选择（来自 inputSchemas: skill）：只显技能名，正文是模型输入、不进气泡 -->
+          <div
+            v-if="structuredSkills.length"
+            class="flex flex-wrap gap-x-2 gap-y-1 whitespace-normal font-semibold"
+            :class="(userAttachments.length || userMessageParts.length || structuredImageReviews.length || structuredCodeReviews.length) ? 'mb-2' : ''"
+            data-testid="user-message-skills"
+          >
+            <span v-for="skill in structuredSkills" :key="skill.name" data-testid="user-message-skill">{{ skill.name }}</span>
+          </div>
           <!-- 发送意图标签：只有「计划模式发出」与「挂在目标下」才标，AUTO 不标 —— 每条都标等于没标。
                标签进气泡内、与正文同一行（`/plan 1111`）：放在气泡外看着像两条消息，
                而它本来就属于这条提问。有正文时并到第一个文本片段前面，没有正文时单独一行。 -->
@@ -389,6 +398,7 @@ import {
   toUserLineReviewItems,
   type CodeReviewSchema,
   type ImageReviewSchema,
+  type SkillSchema,
 } from '../../types/chatInputSchema';
 import type {PastedDocument} from '../../utils/pastedDocument';
 import {parseUserMessageParts} from '../../utils/userMessageParts';
@@ -555,6 +565,11 @@ const structuredCodeReviews = computed(() =>
         .filter((s): s is CodeReviewSchema => s.type === 'code_review')
         .map((schema, idx) => toUserLineReviewItems(schema, `schema_lr_${idx}`))
         .filter(items => items.length > 0)
+    : []
+);
+const structuredSkills = computed<SkillSchema[]>(() =>
+  props.message.role === 'user' && !isDelegatedTask.value
+    ? (props.message.inputSchemas ?? []).filter((s): s is SkillSchema => s.type === 'skill')
     : []
 );
 const userMessageParts = computed(() =>

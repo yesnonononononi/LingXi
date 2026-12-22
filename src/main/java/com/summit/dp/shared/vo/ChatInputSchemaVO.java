@@ -3,6 +3,7 @@ package com.summit.dp.shared.vo;
 import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.session.domain.model.CodeReviewSchema;
 import com.summit.dp.session.domain.model.ImageReviewSchema;
+import com.summit.dp.session.domain.model.SkillSchema;
 
 import java.util.List;
 
@@ -13,9 +14,9 @@ import java.util.List;
  *
  * <p>同一条消息的 Schema 列表为空时，前端降级走纯文本反解（旧数据与普通文本消息都是这种形态）。</p>
  */
-public sealed interface ChatInputSchemaVO permits CodeReviewSchemaVO, ImageReviewSchemaVO {
+public sealed interface ChatInputSchemaVO permits CodeReviewSchemaVO, ImageReviewSchemaVO, SkillSchemaVO {
 
-    /** Schema 类型标识：{@code code_review} / {@code image_review}。 */
+    /** Schema 类型标识：{@code code_review} / {@code image_review} / {@code skill}。 */
     String type();
 
     /**
@@ -43,6 +44,7 @@ public sealed interface ChatInputSchemaVO permits CodeReviewSchemaVO, ImageRevie
         return switch (schema) {
             case CodeReviewSchema review -> CodeReviewSchemaVO.from(review);
             case ImageReviewSchema review -> ImageReviewSchemaVO.from(review, sessionId);
+            case SkillSchema skill -> SkillSchemaVO.from(skill);
         };
     }
 }

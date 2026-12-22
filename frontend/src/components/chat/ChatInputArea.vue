@@ -915,6 +915,15 @@ const selectSkill = (skill: { name: string }) => {
   focusInput();
 };
 
+/**
+ * 把已选技能转成结构化输入 Schema。
+ *
+ * <p>正文由后端按当前技能目录解析后注入模型输入，前端不再往正文里拼一句「请使用 Skill…」——
+ * 那句话既重复（模型还得再 read_skill），又会被当成用户原文在回放里展示。</p>
+ */
+const withSkillSchema = (schemas: ChatInputSchema[]): ChatInputSchema[] =>
+  selectedSkillName.value ? [...schemas, {type: 'skill', name: selectedSkillName.value}] : schemas;
+
 watch(
   [isAgentMenuOpen, activeAgentIndex, filteredAgentList],
   () => {
@@ -2100,7 +2109,8 @@ const resolveAndSend = async (
   const allImages = [...images, ...resolved.uploadedImages];
   const prepared = await prepareImageReviewPayload(allImages);
   if (!prepared) return;
-  const { plainImages, inputSchemas } = prepared;
+  const plainImages = prepared.plainImages;
+  const inputSchemas = withSkillSchema(prepared.inputSchemas);
   const uploadedAttachments = resolved.uploadedAttachments;
   const combinedText = resolved.combinedText;
   if (props.editingQueued && props.updateQueuedMessage) {
@@ -2214,19 +2224,13 @@ const handleSend = () => {
   const beforeSend = runBeforeSendHooks(draft.text.trim());
   if (beforeSend.cancelled) return;
   const text = beforeSend.text;
-  const skillSentence = selectedSkillName.value
-    ? t('chat.input.skillFillTemplate', { name: selectedSkillName.value })
-    : '';
-  const bodyWithPage = pageContext.value
+  const textWithContext = pageContext.value
     ? composePageContextPrompt(pageContext.value, text)
     : text;
-  const textWithContext = skillSentence
-    ? (bodyWithPage ? `${skillSentence}\n${bodyWithPage}` : skillSentence)
-    : bodyWithPage;
   const images = toRefs();
   const docs = pastedDocuments.value;
   const hasMentions = fileMention.mentionedFiles.value.length > 0;
-  if ((!textWithContext && images.length === 0 && docs.length === 0 && !hasMentions) || props.reasoningEffortPending || queueSubmitting.value || uploadingImageReviews.value || props.isCompacting) return;
+  if ((!textWithContext && images.length === 0 && docs.length === 0 && !hasMentions && !selectedSkillName.value) || props.reasoningEffortPending || queueSubmitting.value || uploadingImageReviews.value || props.isCompacting) return;
 
   if (hasMentions) {
     void resolveAndSend(textWithContext, docs, draft.mode, images);
@@ -2235,7 +2239,8 @@ const handleSend = () => {
 
   const combinedText = composeMessageWithDocuments(textWithContext, docs);
 
-  const dispatchAfterPrepare = (plainImages: DraftImageRef[], inputSchemas: ChatInputSchema[]) => {
+  const dispatchAfterPrepare = (plainImages: DraftImageRef[], imageSchemas: ChatInputSchema[]) => {
+    const inputSchemas = withSkillSchema(imageSchemas);
     // 编辑态排在最前：这条本来就在队列里，提交只能是原位更新；走成「发一条新的」就是两条消息。
     if (props.editingQueued && props.updateQueuedMessage) {
       submitQueued(props.updateQueuedMessage, combinedText, draft.mode, plainImages, [], inputSchemas);
