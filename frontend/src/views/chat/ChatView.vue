@@ -377,31 +377,6 @@
             </SlotOutlet>
           </div>
 
-          <!-- 发送失败横幅：受理失败没有落库轮次，作为独立界面状态提示，不属于任何回答组 -->
-          <div
-            v-if="sendFailureNotice"
-            class="w-full shrink-0 rounded-xl border border-lx-danger/40 bg-lx-danger/10 px-4 py-3 text-sm text-lx-danger dark:text-lx-danger flex items-start gap-3"
-            role="alert"
-          >
-            <span class="flex-1">{{ sendFailureNotice.message }}</span>
-            <!-- 文件预览要拿 sessionId 去解析工作区，新建会话受理失败时还没有会话，这个入口就别给了 -->
-            <button
-              v-if="sendFailureNotice.sessionId"
-              type="button"
-              class="shrink-0 rounded-md px-2 py-1 text-xs underline decoration-dotted underline-offset-2 opacity-80 hover:opacity-100 transition-opacity"
-              @click="openErrorLog"
-            >
-              {{ logOpening ? t('chat.view.logOpening') : t('chat.view.openErrorLog') }}
-            </button>
-            <button
-              type="button"
-              class="shrink-0 rounded-md px-2 py-1 text-xs opacity-70 hover:opacity-100 transition-opacity"
-              @click="dismissSendFailure"
-            >
-                            {{ t('common.gotIt') }}
-            </button>
-          </div>
-
           <SessionConnectionNotice :state="streamHealthState" @reconnect="handleReconnectStream" />
           <TaskProgressDock :background="backgroundTasks" :checklist="checklist" :isDark="displayIsDark"
             :subAgents="availableSubSessionItems"
@@ -697,8 +672,6 @@
 import type {Component} from 'vue';
 import {computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowReactive, watch} from 'vue';
 import {t} from '../../i18n';
-import {isOk} from '../../utils/api';
-import {LogAPI} from '../../services/log';
 import {useFilePreview} from '../../composables/useFilePreview';
 import {registerPageMenu} from '../../composables/useContextMenu';
 import type {PageMenuCommand} from '../../utils/contextMenu';
@@ -1140,29 +1113,6 @@ const handleUpdateQueuedMessage = async (text: string, mode: ChatMode,
   return updated;
 };
 
-
-const logOpening = ref(false);
-
-/**
- * 在文件预览面板里打开 WARN/ERROR 日志。
- *
- * <p>日志位置由后端进程自己报告（<code>/log/location</code>），前端不自行拼接 —— 桌面端可能复用一个
- * 已在跑的实例，那种实例的日志目录不是本次启动器算出来的。失败横幅的 sessionId 就是本轮受理的会话，
- * 文件预览需要拿它去解析工作区，所以横幅没给出会话时这个入口不显示。</p>
- */
-const openErrorLog = async (): Promise<void> => {
-  const sessionId = sendFailureNotice.value?.sessionId;
-  if (!sessionId || logOpening.value) return;
-  logOpening.value = true;
-  try {
-    const result = await LogAPI.location();
-    if (!isOk(result.code) || !result.data?.warnError) return;
-    openFilePreviewInPanel({ sessionId, path: result.data.warnError });
-  } finally {
-    logOpening.value = false;
-  }
-};
-
 const {
   isSidebarCollapsed,
   toggleSidebar,
@@ -1212,8 +1162,6 @@ const {
   displayedMessages,
   contextUsageIndicator,
   hasMessages,
-  sendFailureNotice,
-  dismissSendFailure,
   streamHealthState,
   handleReconnectStream,
   lastAssistantIndex,

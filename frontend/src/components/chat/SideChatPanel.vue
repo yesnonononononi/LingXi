@@ -136,8 +136,6 @@ const {
   models,
   streamHealthState,
   isSending,
-  sendFailureNotice,
-  dismissSendFailure,
   handleSendMessage,
   handleStopGeneration,
   uploadImage,
@@ -449,16 +447,6 @@ const handleInputSend = (
         :isDark="isDark"
         background-output="inline"
       />
-
-      <!-- 发送失败提示：受理被拒时的唯一可见出口（侧栏没有队列面板兜底） -->
-      <div
-        v-if="sendFailureNotice"
-        :class="['shrink-0 flex items-start gap-2 px-3 py-1.5 text-lx-fs-sm', isDark ? 'bg-lx-danger/30 text-lx-danger' : 'bg-lx-danger-soft text-lx-danger']"
-        role="alert"
-      >
-        <span class="flex-1">{{ sendFailureNotice.message }}</span>
-        <button type="button" class="shrink-0 cursor-pointer underline" @click="dismissSendFailure()">{{ t('common.close') }}</button>
-      </div>
 
       <!-- 输入区：独立实例（草稿与附件绑本侧栏会话 id，不能与主输入区共用） -->
       <div class="shrink-0 px-3 pb-3 pt-1">

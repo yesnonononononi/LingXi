@@ -6,6 +6,7 @@ import {isSessionRunning} from '../../utils/session';
 import {isOk} from '../../utils/api';
 import type {ChatCommand} from '../../services/dto/chat_command';
 import {t} from '../../i18n';
+import {toast} from '../../composables/useToast';
 import {useUserConfigStore} from '../../stores/userConfigStore';
 
 export interface ChatSendingOptions {
@@ -167,8 +168,13 @@ export function useChatSending(options: ChatSendingOptions) {
     }
   };
 
+  const notifySendFailure = (sessionId: string, message: string): void => {
+    sendFailureNotice.value = { sessionId, message };
+    toast(message, 'danger');
+  };
+
   const reportStopFailure = (sessionId: string): void => {
-    sendFailureNotice.value = { sessionId, message: t('chat.controls.stopFailed') };
+    notifySendFailure(sessionId, t('chat.controls.stopFailed'));
   };
 
   /** 撤销一条刚被排进待发送队列、且用户已经取消的命令；失败只留日志（队列会自行刷新对齐）。 */
@@ -191,7 +197,7 @@ export function useChatSending(options: ChatSendingOptions) {
     // 必须拦住并说明原因 —— 让消息发出去再丢失，比当场发不出去糟糕得多。
     if (useUserConfigStore().dataDirRestartRequired) {
       const message = t('chat.view.dataDirRestartRequired');
-      sendFailureNotice.value = { sessionId, message };
+      notifySendFailure(sessionId, message);
       onSendFailure?.(sessionId, message);
       return null;
     }
@@ -279,7 +285,7 @@ export function useChatSending(options: ChatSendingOptions) {
       if (isAbortError(error)) return null;
 
       const message = error instanceof Error ? error.message : t('chat.view.sendFailed');
-      sendFailureNotice.value = { sessionId, message };
+      notifySendFailure(sessionId, message);
       onSendFailure?.(sessionId, message);
       // 受理被拒（例如会话还有挂起执行）时，本地乐观写下的 RUNNING 必须按权威状态纠正，
       // 否则界面永远显示「生成中」，且会话级流的开关条件不再成立。
