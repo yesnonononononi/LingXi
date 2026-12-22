@@ -6,10 +6,10 @@ import com.summit.core.mcp.McpSessionType;
 import com.summit.core.tool.ConcurrentPolicy;
 import com.summit.core.tool.ToolDefinition;
 import com.summit.core.tool.ToolExecutor;
-import mcp.McpClientSettings;
-import mcp.McpSessionFactory;
-import mcp.transport.McpHttpTransportBuilder;
-import mcp.transport.McpStdioTransportBuilder;
+import com.summit.harness.net.mcp.McpClientSettings;
+import com.summit.harness.net.mcp.McpSessionFactory;
+import com.summit.harness.net.mcp.transport.McpHttpTransportBuilder;
+import com.summit.harness.net.mcp.transport.McpStdioTransportBuilder;
 
 import java.util.ArrayList;
 import java.util.List;

@@ -20,7 +20,7 @@ import java.util.Map;
  * <p><b>为什么挂在这里：</b>{@code DefaultToolExecutionManager} 在 {@code invokeTool} 之前回调
  * {@link #onToolCall}、在 {@code publishEndEvent} 回调 {@link #onToolCallOutput}，后者携带
  * {@code requestId}（call id）/ {@code executionId} / {@code toolName} / {@code args} / {@code output} /
- * {@code resultStatus}。业务侧的 {@code ToolExecutionPolicy} 只有前置钩子、拿不到结果，
+ * {@code resultStatus}。业务侧的 {@code LoopInterceptor} 只有前置钩子、拿不到结果，
  * 因此这是唯一能在业务侧观测工具**结果**的框架挂载路径。</p>
  *
  * <p><b>PROMISE 工具不在此收尾：</b>{@code create_plan} / {@code require_choice} / 命令审批

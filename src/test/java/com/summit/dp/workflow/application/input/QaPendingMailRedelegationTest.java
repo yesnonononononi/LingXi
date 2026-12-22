@@ -301,13 +301,13 @@ class QaPendingMailRedelegationTest {
             DefaultTokenizer tokenizer = new DefaultTokenizer();
             RuntimeEventPublisher events = new RuntimeEventPublisher(List.of());
             InMemoryActiveExecutionRegistry checkpoints = new InMemoryActiveExecutionRegistry(json);
-            DefaultRuntimeLifeStyleManager lifecycle = new DefaultRuntimeLifeStyleManager(events);
+            DefaultRuntimeLifecycleManager lifecycle = new DefaultRuntimeLifecycleManager(events);
             // 框架升级：BoundaryChecker 需显式注入 ContextUsageReporter/ToolRegistry（null 会空指针）。
             ContextUsageReporter usage = new ContextUsageReporter(tokenizer, new ContextEventPublisher(List.of()), 1);
             RuntimeProcessorTemplate runtime = new RuntimeProcessorTemplate(RuntimeContext.builder()
                     .executionRepository(checkpoints).conversationManager(conversations)
                     .executionControl(new DefaultExecutionController(() -> null, checkpoints, events, lifecycle))
-                    .runtimeLifeStyleManager(lifecycle).runtimeEventPublisher(events).toolExecutionManager(tools())
+                    .runtimeLifecycleManager(lifecycle).runtimeEventPublisher(events).toolExecutionManager(tools())
                     .loopInterceptorProcessor(new DefaultLoopInterceptorProcessor(List.of(new DefaultLoopInterceptor(),
                             new EmailLoopInterceptor(mail), new SubAgentWaitInterceptor(inputs))))
                     .runtimeBoundaryChecker(new BoundaryChecker(AgentConfig.builder().maxIterations(5).build(), tokenizer,

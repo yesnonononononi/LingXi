@@ -429,12 +429,14 @@ public class ExternalAsyncDelegationSubmitter {
                     case COMPLETED -> agentEventListener.onExecutionCompleted(
                             new ExecutionCompleteEvent(executionIdStr, null, eventMeta));
                     case CANCELLED -> agentEventListener.onExecutionCancelled(
-                            new ExecutionCancelledEvent(executionIdStr, eventMeta));
+                            new ExecutionCancelledEvent(executionIdStr, null, eventMeta));
                     default -> agentEventListener.onExecutionError(
                             new ExecutionErrorEvent(
                                     errorMessage == null ? "外部代理执行失败" : errorMessage,
                                     null,
                                     executionIdStr,
+                                    null,
+                                    null,
                                     eventMeta));
                 }
             } catch (RuntimeException e) {

@@ -1,9 +1,9 @@
 package com.summit.dp.workflow.infrastructure.policy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.runtime.loop.LoopInterceptor;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
-import com.summit.core.tool.ToolExecutionPolicy;
 import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.workflow.infrastructure.memory.MemorySettings;
 import com.summit.dp.workflow.infrastructure.tools.file.PathFileToolExecutor;
@@ -21,7 +21,7 @@ import java.nio.file.Path;
  */
 @Component
 @RequiredArgsConstructor
-public class MemoryWriteGuardPolicy implements ToolExecutionPolicy {
+public class MemoryWriteGuardPolicy implements LoopInterceptor {
 
     private final ObjectMapper objectMapper;
     private final MemorySettings settings;
@@ -36,7 +36,7 @@ public class MemoryWriteGuardPolicy implements ToolExecutionPolicy {
     }
 
     @Override
-    public ToolExecuteResult beforeExecution(ToolExecution execution) {
+    public ToolExecuteResult onBeforeToolExecution(ToolExecution execution) {
         if (execution == null || execution.getToolDefinition() == null) {
             return null;
         }

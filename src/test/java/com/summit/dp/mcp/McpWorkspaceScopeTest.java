@@ -11,7 +11,7 @@ import com.summit.dp.mcp.domain.model.Mcp;
 import com.summit.dp.mcp.domain.repository.McpRepository;
 import com.summit.dp.mcp.infrastructure.McpManager;
 import com.summit.dp.workflow.infrastructure.mcp.HostMcpScopeProvider;
-import mcp.McpSessionFactory;
+import com.summit.harness.net.mcp.McpSessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 

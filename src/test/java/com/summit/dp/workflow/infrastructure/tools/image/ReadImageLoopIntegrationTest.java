@@ -21,6 +21,7 @@ import com.summit.core.tool.ToolRegistry;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.workflow.infrastructure.tools.config.AnnotatedToolTestDefinitions;
+import com.summit.harness.net.openai.*;
 import com.summit.runtime.agent.AgentConfig;
 import com.summit.runtime.context.RuntimeContext;
 import com.summit.runtime.conversation.DefaultConversationManager;
@@ -33,7 +34,6 @@ import com.summit.runtime.model.invoker.DefaultChatModelInvoker;
 import com.summit.runtime.tool.DefaultToolExecutionManager;
 import com.summit.runtime.workspace.LocalWorkspace;
 import com.sun.net.httpserver.HttpServer;
-import openAi.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -123,7 +123,7 @@ class ReadImageLoopIntegrationTest {
                     new ToolRegistry(List.of(definition)));
             try (DefaultToolExecutionManager tools = new DefaultToolExecutionManager(
                     new ToolExecutionContext(events, new ToolRegistry(List.of(definition)), 4),
-                    invocation -> ((ToolExecutor) invocation.getTarget()).execute(invocation.getContext()), List.of())) {
+                    new DefaultLoopInterceptorProcessor(List.of(new DefaultLoopInterceptor())))) {
                 RuntimeContext context = RuntimeContext.builder().conversationManager(conversations)
                         .workspace(new LocalWorkspace("test", workspaceRoot.toString())).runtimeEventPublisher(events)
                         .toolExecutionManager(tools).runtimeBoundaryChecker(budget).usage(usage)

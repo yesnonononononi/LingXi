@@ -18,7 +18,6 @@ import com.summit.dp.workflow.infrastructure.tools.config.AnnotatedToolTestDefin
 import com.summit.runtime.context.RuntimeContext;
 import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
-import com.summit.runtime.interceptor.DefaultInterceptorProcessor;
 import com.summit.runtime.loop.AgentLoopStepRunner;
 import com.summit.runtime.loop.DefaultLoopInterceptorProcessor;
 import com.summit.runtime.model.invoker.DefaultChatModelInvoker;
@@ -60,7 +59,7 @@ class MemoryWikiConversationTest {
 
         try (DefaultToolExecutionManager tools = new DefaultToolExecutionManager(
                 ToolExecutionContext.builder().toolRegistry(new ToolRegistry(List.of(definition)))
-                        .runtimeEventPublisher(events).build(), new DefaultInterceptorProcessor<>(List.of()), List.of())) {
+                        .runtimeEventPublisher(events).build(), new DefaultLoopInterceptorProcessor(List.of()))) {
             AgentLoopStepRunner runner = new AgentLoopStepRunner(RuntimeContext.builder()
                     // 与框架无项目请求的回落一致，不能因存在进程工作目录而读取其中的 wiki。
                     .workspace(new LocalWorkspace("fallback", System.getProperty("user.dir")))

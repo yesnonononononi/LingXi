@@ -14,10 +14,11 @@ import com.summit.dp.mcp.infrastructure.oauth.OAuthMcpAuthorizationProvider;
 import com.summit.dp.mcp.infrastructure.oauth.OAuthMetadataClient;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.TestTimeouts;
+import com.summit.harness.net.mcp.McpClientSettings;
+import com.summit.harness.net.mcp.McpSessionFactory;
+import com.summit.harness.net.mcp.transport.McpHttpTransportBuilder;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import mcp.McpClientSettings;
-import mcp.McpSessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -153,7 +154,7 @@ class McpOAuthFlowTest {
 
     private McpSession openServer() {
         sessionFactory = new McpSessionFactory(McpClientSettings.defaults(),
-                List.of(new mcp.transport.McpHttpTransportBuilder(json,
+                List.of(new McpHttpTransportBuilder(json,
                         new OAuthMcpAuthorizationProvider(engine))), null, json);
         return sessionFactory.openSession(server(), null, McpSessionType.PER_REQUEST, "");
     }

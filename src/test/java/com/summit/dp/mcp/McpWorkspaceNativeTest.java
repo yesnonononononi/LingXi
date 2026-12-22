@@ -14,7 +14,7 @@ import com.summit.dp.mcp.domain.repository.McpRepository;
 import com.summit.dp.mcp.infrastructure.McpManager;
 import com.summit.dp.shared.utils.TestTimeouts;
 import com.summit.dp.workflow.infrastructure.mcp.HostMcpScopeProvider;
-import mcp.McpSessionFactory;
+import com.summit.harness.net.mcp.McpSessionFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;

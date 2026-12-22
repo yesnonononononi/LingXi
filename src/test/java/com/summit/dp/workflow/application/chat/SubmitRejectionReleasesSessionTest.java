@@ -28,7 +28,7 @@ import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.harness.LocalExecutionRepository;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.runtime.loop.DefaultExecutionController;
-import com.summit.runtime.loop.DefaultRuntimeLifeStyleManager;
+import com.summit.runtime.loop.DefaultRuntimeLifecycleManager;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.AfterEach;
@@ -94,7 +94,7 @@ class SubmitRejectionReleasesSessionTest {
                 new JsonConfig().objectMapper(), chatTurnService);
         RuntimeEventPublisher events = new RuntimeEventPublisher(List.of());
         ExecutionControl control = new DefaultExecutionController(() -> null, repository, events,
-                new DefaultRuntimeLifeStyleManager(events));
+                new DefaultRuntimeLifecycleManager(events));
 
         registry = new SessionExecutionRegistry();
         AgentWorkflowOrchestrator orchestrator = mock(AgentWorkflowOrchestrator.class);

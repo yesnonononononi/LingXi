@@ -28,6 +28,12 @@ import com.summit.dp.session.application.service.SessionTokenAuditCollector;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.listener.agent.AgentEventListener;
 import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
+import com.summit.harness.net.anthropic.AnthropicChatModelProvider;
+import com.summit.harness.net.openai.ModelChatResolver;
+import com.summit.harness.net.openai.MessageSerializer;
+import com.summit.harness.net.openai.OpenAiChatModelProvider;
+import com.summit.harness.net.openai.RequestBodyFactory;
+import com.summit.harness.net.openai.ResponseSerializer;
 import com.summit.runtime.agent.AgentConfig;
 import com.summit.runtime.context.RuntimeContext;
 import com.summit.runtime.conversation.DefaultConversationManager;
@@ -35,7 +41,6 @@ import com.summit.runtime.conversation.DefaultTokenizer;
 import com.summit.runtime.loop.*;
 import com.summit.runtime.loop.control.InMemoryActiveExecutionRegistry;
 import com.summit.runtime.model.DefaultModelGateway;
-import anthropic.AnthropicChatModelProvider;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.sun.net.httpserver.HttpsConfigurator;
@@ -46,11 +51,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import openAi.ModelChatResolver;
-import openAi.MessageSerializer;
-import openAi.OpenAiChatModelProvider;
-import openAi.RequestBodyFactory;
-import openAi.ResponseSerializer;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -238,7 +238,7 @@ class HttpClientNetworkComparisonTest {
             }));
             DefaultConversationManager conversations = DefaultConversationManager.builder().contextAttachmentProvider(ContextAttachmentProvider.NONE).build();
             DefaultTokenizer tokenizer = new DefaultTokenizer();
-            DefaultRuntimeLifeStyleManager lifecycle = new DefaultRuntimeLifeStyleManager(events);
+            DefaultRuntimeLifecycleManager lifecycle = new DefaultRuntimeLifecycleManager(events);
             ToolExecutionManager tools = new ToolExecutionManager() {
                 public List<ToolExecuteResult> execute(ToolExecuteCommand command) { return List.of(); }
                 public ToolRegistry toolRegistry() { return new ToolRegistry(List.of()); }
@@ -248,7 +248,7 @@ class HttpClientNetworkComparisonTest {
             runtime = new RuntimeProcessorTemplate(RuntimeContext.builder()
                     .executionRepository(repository).conversationManager(conversations)
                     .executionControl(new DefaultExecutionController(() -> null, repository, events, lifecycle))
-                    .runtimeLifeStyleManager(lifecycle).runtimeEventPublisher(events).toolExecutionManager(tools)
+                    .runtimeLifecycleManager(lifecycle).runtimeEventPublisher(events).toolExecutionManager(tools)
                     // 流式增量与终局 AI 消息走独立通道：只接 runtimeEventPublisher 时 AI_MESSAGE 一片不落地。
                     .agentEventPublisher(new AgentEventPublisher(List.of(bridge)))
                     .loopInterceptorProcessor(new DefaultLoopInterceptorProcessor(List.of(new DefaultLoopInterceptor())))

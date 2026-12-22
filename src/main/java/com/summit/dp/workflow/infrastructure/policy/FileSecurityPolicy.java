@@ -1,9 +1,9 @@
 package com.summit.dp.workflow.infrastructure.policy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.runtime.loop.LoopInterceptor;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
-import com.summit.core.tool.ToolExecutionPolicy;
 import com.summit.dp.sandbox_security.application.FileRuleMatcher;
 import com.summit.dp.sandbox_security.domain.model.SecurityDecision;
 import com.summit.dp.shared.model.AgentPermissionMode;
@@ -26,7 +26,7 @@ import java.nio.file.Path;
  */
 @Component
 @RequiredArgsConstructor
-public class FileSecurityPolicy implements ToolExecutionPolicy {
+public class FileSecurityPolicy implements LoopInterceptor {
 
     private final ObjectMapper objectMapper;
     private final FileRuleMatcher matcher;
@@ -41,7 +41,7 @@ public class FileSecurityPolicy implements ToolExecutionPolicy {
     }
 
     @Override
-    public ToolExecuteResult beforeExecution(ToolExecution execution) {
+    public ToolExecuteResult onBeforeToolExecution(ToolExecution execution) {
         if (execution == null || execution.getToolDefinition() == null) {
             return null;
         }

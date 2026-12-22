@@ -37,7 +37,7 @@ import com.summit.dp.workflow.infrastructure.listener.agent.AgentEventListener;
 import com.summit.dp.workflow.infrastructure.listener.turn.ChatTurnRuntimeListener;
 import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
 import com.summit.runtime.loop.DefaultExecutionController;
-import com.summit.runtime.loop.DefaultRuntimeLifeStyleManager;
+import com.summit.runtime.loop.DefaultRuntimeLifecycleManager;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.AfterEach;
@@ -66,7 +66,7 @@ import static org.mockito.Mockito.when;
  * 断言退化成「某个 mock 被调用过」——把广播那一环整个删掉也照样绿，前端却会永远停在「生成中」。
  * 只有这里用<b>真实 emitter</b> 接一条真实 SSE 链，逐环都是生产实现：
  * {@code LocalExecutionRepository} / {@code DefaultExecutionController} /
- * {@code DefaultRuntimeLifeStyleManager} / {@code RuntimeEventPublisher} / {@code AgentEventListener} /
+ * {@code DefaultRuntimeLifecycleManager} / {@code RuntimeEventPublisher} / {@code AgentEventListener} /
  * {@code ChatTurnRuntimeListener} /
  * {@code ChatTurnServiceImpl}（H2 真表）。只 mock 模型调用与请求准备。</p>
  */
@@ -155,7 +155,7 @@ class StartupFailureEndToEndTest {
         when(orchestrator.execute(any(RuntimeContext.class), any(Execution.class)))
                 .thenThrow(new IllegalStateException("模型不可用"));
         ExecutionControl control = new DefaultExecutionController(() -> null, repository, events,
-                new DefaultRuntimeLifeStyleManager(events));
+                new DefaultRuntimeLifecycleManager(events));
         registry = new SessionExecutionRegistry();
         @SuppressWarnings("unchecked")
         ObjectProvider<com.summit.core.runtime.loop.ExecutionRepository> repositoryProvider = mock(ObjectProvider.class);

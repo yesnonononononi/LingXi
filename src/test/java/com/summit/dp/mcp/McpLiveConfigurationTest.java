@@ -13,7 +13,7 @@ import com.summit.dp.mcp.domain.model.McpAuth;
 import com.summit.dp.mcp.domain.repository.McpRepository;
 import com.summit.dp.mcp.infrastructure.McpManager;
 import com.summit.dp.shared.exception.ClientException;
-import mcp.McpSessionFactory;
+import com.summit.harness.net.mcp.McpSessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

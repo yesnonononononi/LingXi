@@ -92,7 +92,7 @@ class ConcurrentCheckpointSaveTransactionTest {
             runtime.save(source);
             AtomicInteger calls = new AtomicInteger();
             RuntimeEventPublisher events = new RuntimeEventPublisher(List.of());
-            DefaultRuntimeLifeStyleManager lifecycle = new DefaultRuntimeLifeStyleManager(events);
+            DefaultRuntimeLifecycleManager lifecycle = new DefaultRuntimeLifecycleManager(events);
             DefaultTokenizer tokenizer = new DefaultTokenizer();
             DefaultConversationManager conversations = DefaultConversationManager.builder().contextAttachmentProvider(ContextAttachmentProvider.NONE).build();
             ToolExecutionManager tools = new ToolExecutionManager() {
@@ -106,7 +106,7 @@ class ConcurrentCheckpointSaveTransactionTest {
             new RuntimeProcessorTemplate(RuntimeContext.builder().conversationManager(conversations)
                     .executionRepository(runtime)
                     .executionControl(new DefaultExecutionController(() -> null, runtime, events, lifecycle))
-                    .runtimeLifeStyleManager(lifecycle).runtimeEventPublisher(events)
+                    .runtimeLifecycleManager(lifecycle).runtimeEventPublisher(events)
                     .loopInterceptorProcessor(new DefaultLoopInterceptorProcessor(List.of(new DefaultLoopInterceptor())))
                     .runtimeBoundaryChecker(new BoundaryChecker(AgentConfig.builder().maxIterations(5).build(),
                             tokenizer, conversations, null, null, usage, tools.toolRegistry()))

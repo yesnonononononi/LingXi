@@ -31,7 +31,7 @@ class UserImageViewTest {
         SessionMessage stored = SessionMessage.builder().id(10L).sessionId(42L).turnId(43L)
                 .type(SessionMessageType.USER).text(json.writeValueAsString(user)).createTime(Instant.EPOCH).build();
         SessionMessage otherTurn = SessionMessage.builder().id(9L).sessionId(42L).turnId(44L)
-                .type(SessionMessageType.USER).text(json.writeValueAsString(UserMessageEntity.from("其他轮次", Image.from("eA==")))).build();
+                .type(SessionMessageType.USER).text(json.writeValueAsString(UserMessageEntity.from("其他轮次", List.of(Image.from("eA=="))))).build();
         SessionMessageVO message = new SessionMessageViewAssembler(json, new ToolCallConverter(json)).toVO(stored);
         assertEquals("比较图片", message.getText());
         assertEquals(expected, message.getImageUrls());

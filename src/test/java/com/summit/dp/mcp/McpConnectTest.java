@@ -11,7 +11,7 @@ import com.summit.dp.mcp.application.service.impl.McpValidator;
 import com.summit.dp.mcp.domain.repository.McpRepository;
 import com.summit.dp.mcp.infrastructure.McpManager;
 import com.summit.dp.shared.config.GlobalExceptionHandler;
-import mcp.McpSessionFactory;
+import com.summit.harness.net.mcp.McpSessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;

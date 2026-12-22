@@ -2,10 +2,10 @@ package com.summit.dp.workflow.infrastructure.policy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.runtime.loop.LoopInterceptor;
 import com.summit.core.tool.ToolDefinition;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
-import com.summit.core.tool.ToolExecutionPolicy;
 import com.summit.dp.execution.UnattendedGuard;
 import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import com.summit.dp.toolcall.domain.model.ToolCallKind;
@@ -32,7 +32,7 @@ import java.util.List;
  */
 @Component
 @RequiredArgsConstructor
-public class BrowserActionApprovalPolicy implements ToolExecutionPolicy {
+public class BrowserActionApprovalPolicy implements LoopInterceptor {
 
     private final ObjectMapper objectMapper;
     private final SettingsProvider settingsProvider;
@@ -50,7 +50,7 @@ public class BrowserActionApprovalPolicy implements ToolExecutionPolicy {
     }
 
     @Override
-    public ToolExecuteResult beforeExecution(ToolExecution execution) {
+    public ToolExecuteResult onBeforeToolExecution(ToolExecution execution) {
         ToolDefinition<?> definition = execution.getToolDefinition();
         String name = definition == null ? null : definition.name();
         if (!BuiltinBrowserTools.isBrowserTool(name) || !confirmSensitiveActions()) {

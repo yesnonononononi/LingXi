@@ -30,7 +30,7 @@ import com.summit.dp.workflow.infrastructure.listener.agent.AgentEventListener;
 import com.summit.dp.workflow.infrastructure.listener.turn.ChatTurnRuntimeListener;
 import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
 import com.summit.runtime.loop.DefaultExecutionController;
-import com.summit.runtime.loop.DefaultRuntimeLifeStyleManager;
+import com.summit.runtime.loop.DefaultRuntimeLifecycleManager;
 import jakarta.annotation.PreDestroy;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
@@ -93,10 +93,10 @@ class PreparedChatExecutorTest {
                 new ChatTurnRuntimeListener(chatTurnService), agentEvents));
         LocalExecutionRepository repository = ExecutionRepositoryTestFactory.create(
                 executionMapper, new JsonConfig().objectMapper(), chatTurnService);
-        DefaultRuntimeLifeStyleManager lifeStyle = new DefaultRuntimeLifeStyleManager(publisher);
+        DefaultRuntimeLifecycleManager lifecycle = new DefaultRuntimeLifecycleManager(publisher);
         // 同一份控制器交给执行器与收口器：收口必须走生产那条 fail 链，另造一个实例就测不到真实行为。
         DefaultExecutionController realController = new DefaultExecutionController(
-                () -> null, repository, publisher, lifeStyle);
+                () -> null, repository, publisher, lifecycle);
         realChainExecutor = new PreparedChatExecutor(orchestrator, requestPreparer, modelContextService, registry,
                 realController, new StartupFailureCloser(realController));
     }
@@ -211,7 +211,7 @@ class PreparedChatExecutorTest {
             LocalExecutionRepository repository = ExecutionRepositoryTestFactory.create(
                     executionMapper, new JsonConfig().objectMapper(), chatTurnService);
             DefaultExecutionController realController = new DefaultExecutionController(() -> null, repository,
-                    events, new DefaultRuntimeLifeStyleManager(events));
+                    events, new DefaultRuntimeLifecycleManager(events));
             PreparedChatExecutor executor = new PreparedChatExecutor(orchestrator, requestPreparer,
                     modelContextService, registry, realController, new StartupFailureCloser(realController));
 

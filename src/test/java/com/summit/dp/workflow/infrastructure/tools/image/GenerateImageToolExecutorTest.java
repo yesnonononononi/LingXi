@@ -28,10 +28,10 @@ import com.summit.dp.workflow.infrastructure.tools.file.record.DefaultFileRecord
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecord;
 import com.summit.dp.workflow.infrastructure.tools.file.record.FileRecordManager;
 import com.summit.dp.workflow.infrastructure.tools.file.record.InMemoryFileRecordStore;
+import com.summit.harness.net.openai.image.DefaultImageModel;
 import com.summit.runtime.model.DefaultModelGateway;
 import com.summit.runtime.workspace.LocalWorkspace;
 import com.sun.net.httpserver.HttpServer;
-import openAi.image.DefaultImageModel;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

@@ -2,10 +2,10 @@ package com.summit.dp.workflow.infrastructure.policy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.exception.OutWorkSpaceException;
+import com.summit.core.runtime.loop.LoopInterceptor;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
-import com.summit.core.tool.ToolExecutionPolicy;
 import com.summit.dp.execution.UnattendedGuard;
 import com.summit.dp.toolcall.application.convert.ToolCallConverter;
 import com.summit.dp.toolcall.domain.model.ToolCallKind;
@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-public class FileWriteApprovalPolicy implements ToolExecutionPolicy {
+public class FileWriteApprovalPolicy implements LoopInterceptor {
 
     private final ObjectMapper objectMapper;
     private final ApprovalCardRegistrar approvalCards;
@@ -40,7 +40,7 @@ public class FileWriteApprovalPolicy implements ToolExecutionPolicy {
     }
 
     @Override
-    public ToolExecuteResult beforeExecution(ToolExecution execution) {
+    public ToolExecuteResult onBeforeToolExecution(ToolExecution execution) {
         if (execution.getToolDefinition() == null
                 || !FileMutationTools.contains(execution.getToolDefinition().name())) {
             return null;

@@ -62,11 +62,11 @@ class BrowserActionApprovalPolicyTest {
     void gatesScriptEvaluationAndAutoSubmit() {
         BrowserActionApprovalPolicy policy = policy(true);
 
-        assertNotNull(policy.beforeExecution(call(EVALUATE, "{\"expression\":\"document.title\"}")));
+        assertNotNull(policy.onBeforeToolExecution(call(EVALUATE, "{\"expression\":\"document.title\"}")));
         verify(registrar).register(any(), eq(ToolCallKind.BROWSER), eq("浏览器操作审批"),
                 argThat(content -> content.contains("执行页面脚本") && content.contains("document.title")));
 
-        assertNotNull(policy.beforeExecution(
+        assertNotNull(policy.onBeforeToolExecution(
                 call(FILL, "{\"selector\":\"#q\",\"value\":\"x\",\"submit\":true}")));
         verify(registrar).register(any(), eq(ToolCallKind.BROWSER), eq("浏览器操作审批"),
                 argThat(content -> content.contains("填写并提交表单") && content.contains("selector: #q")));
@@ -76,10 +76,10 @@ class BrowserActionApprovalPolicyTest {
     void leavesPlainFillAndNavigationAlone() {
         BrowserActionApprovalPolicy policy = policy(true);
 
-        assertNull(policy.beforeExecution(call(FILL, "{\"selector\":\"#q\",\"value\":\"x\"}")));
-        assertNull(policy.beforeExecution(call("mcp_lingxi-browser_browser_navigate",
+        assertNull(policy.onBeforeToolExecution(call(FILL, "{\"selector\":\"#q\",\"value\":\"x\"}")));
+        assertNull(policy.onBeforeToolExecution(call("mcp_lingxi-browser_browser_navigate",
                 "{\"url\":\"https://example.test\"}")));
-        assertNull(policy.beforeExecution(call(BATCH,
+        assertNull(policy.onBeforeToolExecution(call(BATCH,
                 "{\"actions\":[{\"tool\":\"browser_navigate\",\"args\":{\"url\":\"https://a.test\"}},"
                         + "{\"tool\":\"browser_fill\",\"args\":{\"selector\":\"#q\",\"value\":\"x\"}}]}")));
         verify(registrar, never()).register(any(), any(), any(), any());
@@ -89,7 +89,7 @@ class BrowserActionApprovalPolicyTest {
     void gatesBatchOnlyWhenAStepIsSensitive() {
         BrowserActionApprovalPolicy policy = policy(true);
 
-        assertNotNull(policy.beforeExecution(call(BATCH,
+        assertNotNull(policy.onBeforeToolExecution(call(BATCH,
                 "{\"actions\":[{\"tool\":\"browser_fill\",\"args\":{\"selector\":\"#q\","
                         + "\"value\":\"x\",\"submit\":\"true\"}},{\"tool\":\"browser_evaluate\","
                         + "\"args\":{\"expression\":\"1+1\"}}]}")));
@@ -102,7 +102,7 @@ class BrowserActionApprovalPolicyTest {
     void doesNothingWhenConfirmationIsOff() {
         BrowserActionApprovalPolicy policy = policy(false);
 
-        assertNull(policy.beforeExecution(call(EVALUATE, "{\"expression\":\"document.title\"}")));
+        assertNull(policy.onBeforeToolExecution(call(EVALUATE, "{\"expression\":\"document.title\"}")));
         verify(registrar, never()).register(any(), any(), any(), any());
     }
 
@@ -110,9 +110,9 @@ class BrowserActionApprovalPolicyTest {
     void staysOutOfTheWayOfNonBrowserTools() {
         BrowserActionApprovalPolicy policy = policy(true);
 
-        assertNull(policy.beforeExecution(call("mcp_other_browser_evaluate",
+        assertNull(policy.onBeforeToolExecution(call("mcp_other_browser_evaluate",
                 "{\"expression\":\"document.title\"}")));
-        assertNull(policy.beforeExecution(call("execute_command", "{\"command\":\"dir\"}")));
+        assertNull(policy.onBeforeToolExecution(call("execute_command", "{\"command\":\"dir\"}")));
         assertTrue(policy.order() < 0);
     }
 }

@@ -1,6 +1,5 @@
 package com.summit.dp.agent;
 
-import anthropic.AnthropicChatModel;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.agent.AgentRequest;
@@ -25,6 +24,8 @@ import com.summit.dp.session.application.service.SessionTokenAuditCollector;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.listener.agent.AgentEventListener;
 import com.summit.dp.workflow.infrastructure.stream.SseEventPublisher;
+import com.summit.harness.net.anthropic.AnthropicChatModel;
+import com.summit.harness.net.openai.*;
 import com.summit.runtime.agent.AgentConfig;
 import com.summit.runtime.context.RuntimeContext;
 import com.summit.runtime.conversation.DefaultConversationManager;
@@ -34,7 +35,6 @@ import com.summit.runtime.loop.control.InMemoryActiveExecutionRegistry;
 import com.summit.runtime.model.invoker.DefaultChatModelInvoker;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import openAi.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -119,7 +119,7 @@ class StreamingRetryContractTest {
             InMemoryActiveExecutionRegistry repository = new InMemoryActiveExecutionRegistry();
             DefaultConversationManager conversations = DefaultConversationManager.builder().contextAttachmentProvider(ContextAttachmentProvider.NONE).build();
             DefaultTokenizer tokenizer = new DefaultTokenizer();
-            DefaultRuntimeLifeStyleManager lifecycle = new DefaultRuntimeLifeStyleManager(events);
+            DefaultRuntimeLifecycleManager lifecycle = new DefaultRuntimeLifecycleManager(events);
             ToolExecutionManager tools = new ToolExecutionManager() {
                 public List<ToolExecuteResult> execute(ToolExecuteCommand command) { return List.of(); }
                 public ToolRegistry toolRegistry() { return new ToolRegistry(List.of()); }
@@ -129,7 +129,7 @@ class StreamingRetryContractTest {
             RuntimeProcessorTemplate runtime = new RuntimeProcessorTemplate(RuntimeContext.builder()
                     .executionRepository(repository).conversationManager(conversations)
                     .executionControl(new DefaultExecutionController(() -> null, repository, events, lifecycle))
-                    .runtimeLifeStyleManager(lifecycle).runtimeEventPublisher(events).toolExecutionManager(tools)
+                    .runtimeLifecycleManager(lifecycle).runtimeEventPublisher(events).toolExecutionManager(tools)
                     // 流式事件走的是独立通道：只接 runtimeEventPublisher 时 AI_MESSAGE 一片不落地，
                     // 断言"终局 AI 消息只出现一次"就会得到 0。渲染用监听器必须同时被两条通道唤醒。
                     .agentEventPublisher(new AgentEventPublisher(List.of(bridge)))

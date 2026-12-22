@@ -223,14 +223,14 @@ class ApprovalResumeSuccessMainChainSmokeTest {
     private RuntimeProcessorTemplate runtime(ExecutionControl control) {
         ToolExecutionManager tools = toolManager();
         RuntimeEventPublisher events = new RuntimeEventPublisher(List.of());
-        DefaultRuntimeLifeStyleManager lifecycle = new DefaultRuntimeLifeStyleManager(events);
+        DefaultRuntimeLifecycleManager lifecycle = new DefaultRuntimeLifecycleManager(events);
         DefaultTokenizer tokenizer = new DefaultTokenizer();
         DefaultConversationManager conversations = DefaultConversationManager.builder().contextAttachmentProvider(ContextAttachmentProvider.NONE).build();
         return new RuntimeProcessorTemplate(RuntimeContext.builder()
                 .executionRepository(executions)
                 .conversationManager(conversations)
                 .executionControl(control)
-                .runtimeLifeStyleManager(lifecycle)
+                .runtimeLifecycleManager(lifecycle)
                 .runtimeEventPublisher(events)
                 .toolExecutionManager(tools)
                 .loopInterceptorProcessor(new DefaultLoopInterceptorProcessor(List.of(new DefaultLoopInterceptor())))

@@ -397,7 +397,7 @@ class AgentEventListenerTest {
     void stripsExceptionPrefixesBeforeBroadcast() {
         resolveRootExecution();
         String original = "dev.langchain4j.exception.TimeoutException: java.net.http.HttpTimeoutException: request timed out";
-        ExecutionErrorEvent event = new ExecutionErrorEvent(original, null, EXECUTION_ID,
+        ExecutionErrorEvent event = new ExecutionErrorEvent(original, null, EXECUTION_ID, null, null,
                 Map.of("turnId", Long.toString(TURN_ID)));
 
         listener.onExecutionError(event);
@@ -417,7 +417,7 @@ class AgentEventListenerTest {
     void stripsFrameworkExceptionPrefixesBeforeBroadcast() {
         resolveRootExecution();
         String original = "com.summit.core.exception.RetriableModelException: java.net.http.HttpTimeoutException: request timed out";
-        ExecutionErrorEvent event = new ExecutionErrorEvent(original, null, EXECUTION_ID,
+        ExecutionErrorEvent event = new ExecutionErrorEvent(original, null, EXECUTION_ID, null, null,
                 Map.of("turnId", Long.toString(TURN_ID)));
 
         listener.onExecutionError(event);
@@ -434,8 +434,8 @@ class AgentEventListenerTest {
     @DisplayName("根执行失败 / 取消：照常广播到根会话")
     void failureAndCancellationBroadcastTerminalEvents() {
         resolveRootExecution();
-        ExecutionErrorEvent failure = new ExecutionErrorEvent("boom", null, EXECUTION_ID);
-        ExecutionCancelledEvent cancelled = new ExecutionCancelledEvent(EXECUTION_ID);
+        ExecutionErrorEvent failure = new ExecutionErrorEvent("boom", null, EXECUTION_ID, null, null, null);
+        ExecutionCancelledEvent cancelled = new ExecutionCancelledEvent(EXECUTION_ID, null, null);
 
         listener.onExecutionError(failure);
         listener.onExecutionCancelled(cancelled);
@@ -473,8 +473,8 @@ class AgentEventListenerTest {
         int connected = livePublisher.connectedCount();
 
         liveListener.onExecutionCompleted(new ExecutionCompleteEvent(EXECUTION_ID, null));
-        liveListener.onExecutionError(new ExecutionErrorEvent("boom", null, EXECUTION_ID));
-        liveListener.onExecutionCancelled(new ExecutionCancelledEvent(EXECUTION_ID));
+        liveListener.onExecutionError(new ExecutionErrorEvent("boom", null, EXECUTION_ID, null, null, null));
+        liveListener.onExecutionCancelled(new ExecutionCancelledEvent(EXECUTION_ID, null, null));
 
         // 终态事件确实写进了这条流（挂载时的 READY 之外，每条终态各一帧）。
         verify(emitter, times(4)).send(any(SseEmitter.SseEventBuilder.class));

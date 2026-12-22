@@ -51,7 +51,7 @@ class FileWriteApprovalPolicyTest {
     @ValueSource(strings = {ToolCatalog.WRITE_FILE, ToolCatalog.EDIT_FILE, ToolCatalog.DELETE_FILE})
     @DisplayName("写类工具越界：登记卡片并挂起等待批准")
     void outsideMutationRequestsApproval(String toolName) {
-        ToolExecuteResult result = policy.beforeExecution(call(toolName, outsideArgs(), AgentPermissionMode.APPROVAL_REQUIRED));
+        ToolExecuteResult result = policy.onBeforeToolExecution(call(toolName, outsideArgs(), AgentPermissionMode.APPROVAL_REQUIRED));
 
         assertTrue(result.isPromise(), "越界写必须挂起等批准，而不是直接执行或直接报错");
         verify(registrar).register(any(), any(), any(), any());
@@ -60,7 +60,7 @@ class FileWriteApprovalPolicyTest {
     @Test
     @DisplayName("工作区内的写入：直通，不打扰用户")
     void insideMutationGoesStraightThrough() {
-        ToolExecuteResult result = policy.beforeExecution(call(ToolCatalog.WRITE_FILE,
+        ToolExecuteResult result = policy.onBeforeToolExecution(call(ToolCatalog.WRITE_FILE,
                 "{\"type\":\"CREATE\",\"path\":\"notes.txt\",\"content\":\"x\"}", AgentPermissionMode.APPROVAL_REQUIRED));
 
         assertNull(result, "工作区内写入不该产生审批卡");
@@ -70,7 +70,7 @@ class FileWriteApprovalPolicyTest {
     @Test
     @DisplayName("完全访问档：越界写入是用户的明确授权，不再逐次批准")
     void fullAccessModeSkipsApproval() {
-        ToolExecuteResult result = policy.beforeExecution(call(ToolCatalog.WRITE_FILE, outsideArgs(),
+        ToolExecuteResult result = policy.onBeforeToolExecution(call(ToolCatalog.WRITE_FILE, outsideArgs(),
                 AgentPermissionMode.FULL_ACCESS));
 
         assertNull(result, "完全访问档不应再弹卡");
@@ -80,7 +80,7 @@ class FileWriteApprovalPolicyTest {
     @Test
     @DisplayName("非写类工具：策略完全不参与")
     void nonMutationToolIsIgnored() {
-        ToolExecuteResult result = policy.beforeExecution(call(ToolCatalog.READ_FILE, outsideArgs(),
+        ToolExecuteResult result = policy.onBeforeToolExecution(call(ToolCatalog.READ_FILE, outsideArgs(),
                 AgentPermissionMode.APPROVAL_REQUIRED));
 
         assertNull(result, "读文件不在本策略范围内");
@@ -90,7 +90,7 @@ class FileWriteApprovalPolicyTest {
     @Test
     @DisplayName("参数里没有 path：交给执行器按自己的参数校验报错，策略不猜")
     void missingPathIsLeftToExecutor() {
-        ToolExecuteResult result = policy.beforeExecution(call(ToolCatalog.WRITE_FILE,
+        ToolExecuteResult result = policy.onBeforeToolExecution(call(ToolCatalog.WRITE_FILE,
                 "{\"content\":\"x\"}", AgentPermissionMode.APPROVAL_REQUIRED));
 
         assertNull(result);
@@ -106,7 +106,7 @@ class FileWriteApprovalPolicyTest {
                 .toolDefinition(execution.getToolDefinition()).args(execution.getArgs())
                 .attributes(execution.getAttributes()).build();
 
-        ToolExecuteResult result = policy.beforeExecution(withoutWorkspace);
+        ToolExecuteResult result = policy.onBeforeToolExecution(withoutWorkspace);
 
         assertTrue(result.getToolOutput().contains("无法发起审批"));
         verify(registrar, never()).register(any(), any(), any(), any());

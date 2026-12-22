@@ -47,14 +47,14 @@ class MemoryWriteGuardPolicyTest {
 
     @Test
     void blocksWriteAndEditOnProjectWikiAndRedirectsToWriteWiki() throws Exception {
-        ToolExecuteResult writeBlocked = policy.beforeExecution(
+        ToolExecuteResult writeBlocked = policy.onBeforeToolExecution(
                 call(ToolCatalog.WRITE_FILE, ".lingxi/memory/wiki/记忆系统.md"));
         assertNotNull(writeBlocked);
         assertFalse(writeBlocked.isSuccess());
         assertTrue(writeBlocked.getToolOutput().contains("write_wiki"), writeBlocked.getToolOutput());
         assertTrue(writeBlocked.getToolOutput().contains("记忆系统.md"), writeBlocked.getToolOutput());
 
-        ToolExecuteResult nestedBlocked = policy.beforeExecution(
+        ToolExecuteResult nestedBlocked = policy.onBeforeToolExecution(
                 call(ToolCatalog.EDIT_FILE, ".lingxi/memory/wiki/sub/模块.md"));
         assertNotNull(nestedBlocked);
         assertFalse(nestedBlocked.isSuccess());
@@ -63,19 +63,19 @@ class MemoryWriteGuardPolicyTest {
 
     @Test
     void allowsDeleteAndReadOnProjectWiki() throws Exception {
-        assertNull(policy.beforeExecution(call(ToolCatalog.DELETE_FILE, ".lingxi/memory/wiki/记忆系统.md")));
-        assertNull(policy.beforeExecution(call(ToolCatalog.READ_FILE, ".lingxi/memory/wiki/记忆系统.md")));
+        assertNull(policy.onBeforeToolExecution(call(ToolCatalog.DELETE_FILE, ".lingxi/memory/wiki/记忆系统.md")));
+        assertNull(policy.onBeforeToolExecution(call(ToolCatalog.READ_FILE, ".lingxi/memory/wiki/记忆系统.md")));
     }
 
     @Test
     void blocksWriteAndEditOnUserMemoryAndRedirectsToWriteUserMemory() throws Exception {
-        ToolExecuteResult writeBlocked = policy.beforeExecution(
+        ToolExecuteResult writeBlocked = policy.onBeforeToolExecution(
                 call(ToolCatalog.WRITE_FILE, userMemoryFile.toString()));
         assertNotNull(writeBlocked);
         assertFalse(writeBlocked.isSuccess());
         assertTrue(writeBlocked.getToolOutput().contains("write_user_memory"), writeBlocked.getToolOutput());
 
-        ToolExecuteResult editBlocked = policy.beforeExecution(
+        ToolExecuteResult editBlocked = policy.onBeforeToolExecution(
                 call(ToolCatalog.EDIT_FILE, userMemoryFile.toString()));
         assertNotNull(editBlocked);
         assertFalse(editBlocked.isSuccess());
@@ -84,8 +84,8 @@ class MemoryWriteGuardPolicyTest {
 
     @Test
     void allowsRegularWorkspaceFilesAndWorkMemory() throws Exception {
-        assertNull(policy.beforeExecution(call(ToolCatalog.WRITE_FILE, "src/Main.java")));
-        assertNull(policy.beforeExecution(call(ToolCatalog.WRITE_FILE, ".lingxi/memory/work/2026-11-27.md")));
+        assertNull(policy.onBeforeToolExecution(call(ToolCatalog.WRITE_FILE, "src/Main.java")));
+        assertNull(policy.onBeforeToolExecution(call(ToolCatalog.WRITE_FILE, ".lingxi/memory/work/2026-11-27.md")));
     }
 
     @Test

@@ -2,9 +2,9 @@ package com.summit.dp.mcp.infrastructure.oauth;
 
 import com.summit.core.conf.McpAuthMode;
 import com.summit.core.conf.McpConfig;
+import com.summit.harness.net.mcp.McpAuthorizationProvider;
+import com.summit.harness.net.mcp.McpServerAuthorization;
 import lombok.RequiredArgsConstructor;
-import mcp.McpAuthorizationProvider;
-import mcp.McpServerAuthorization;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 

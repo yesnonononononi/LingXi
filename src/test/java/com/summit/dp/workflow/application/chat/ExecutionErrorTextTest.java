@@ -24,13 +24,13 @@ class ExecutionErrorTextTest {
             "java.lang.IllegalStateException|执行异常"
     })
     void removesOnlyLeadingExceptionClasses(String original, String expected) {
-        assertEquals(expected, ExecutionErrorText.resolve(new ExecutionErrorEvent(original, null, "1001")));
+        assertEquals(expected, ExecutionErrorText.resolve(new ExecutionErrorEvent(original, null, "1001", null, null, null)));
     }
 
     @Test
     void emptyPrimaryUsesTheCleanedSupplementaryMessage() {
         assertEquals("request timed out", ExecutionErrorText.resolve(new ExecutionErrorEvent(
-                "java.lang.RuntimeException:", "java.net.http.HttpTimeoutException: request timed out", "1001")));
-        assertEquals("执行异常", ExecutionErrorText.resolve(new ExecutionErrorEvent(null, "  ", "1001")));
+                "java.lang.RuntimeException:", "java.net.http.HttpTimeoutException: request timed out", "1001", null, null, null)));
+        assertEquals("执行异常", ExecutionErrorText.resolve(new ExecutionErrorEvent(null, "  ", "1001", null, null, null)));
     }
 }

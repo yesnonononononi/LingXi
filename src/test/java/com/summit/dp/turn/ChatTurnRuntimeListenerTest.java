@@ -47,7 +47,7 @@ class ChatTurnRuntimeListenerTest {
     @Test
     @DisplayName("失败事件：先记原因再入账用量，两件事都做")
     void failureRecordsReasonThenUsage() {
-        listener.onExecutionError(new ExecutionErrorEvent("boom", null, "3002", usage(80, 20, 100), null));
+        listener.onExecutionError(new ExecutionErrorEvent("boom", null, "3002", usage(80, 20, 100), null, null));
 
         verify(chatTurnService).recordFailureReason("3002", "boom", null);
         verify(chatTurnService).refreshUsage("3002", 80L, 20L, 100L, 7L, 4L, null);
@@ -66,7 +66,7 @@ class ChatTurnRuntimeListenerTest {
     void skipsEventsWithoutUsage() {
         // tokenInfo 为 null 是框架在 tokenUsage 缺失时的真实形态：三个终态事件一视同仁。
         listener.onExecutionCompleted(new ExecutionCompleteEvent("3004", null));
-        listener.onExecutionError(new ExecutionErrorEvent("boom", null, "3005", null, null));
+        listener.onExecutionError(new ExecutionErrorEvent("boom", null, "3005", null, null, null));
         listener.onExecutionCancelled(new ExecutionCancelledEvent("3006", null, null));
         // 事件本身缺失同样跳过。
         listener.onExecutionCompleted(null);
@@ -97,7 +97,7 @@ class ChatTurnRuntimeListenerTest {
         assertDoesNotThrow(() -> publisher.onExecutionComplete(
                 new ExecutionCompleteEvent("3008", usage(1, 1, 2))));
         assertDoesNotThrow(() -> publisher.onExecutionError(
-                new ExecutionErrorEvent("boom", null, "3009", usage(1, 1, 2), null)));
+                new ExecutionErrorEvent("boom", null, "3009", usage(1, 1, 2), null, null)));
         assertDoesNotThrow(() -> publisher.onExecutionCancelled(
                 new ExecutionCancelledEvent("3010", usage(1, 1, 2), null)));
     }
@@ -105,7 +105,7 @@ class ChatTurnRuntimeListenerTest {
     @Test
     @DisplayName("失败原因写到轮次上：主文案取 errMsg，归属由服务按 executionId 解析")
     void recordsErrMsgAsFailureReason() {
-        listener.onExecutionError(new ExecutionErrorEvent("模型服务不可用", "命令审批执行失败", "1001"));
+        listener.onExecutionError(new ExecutionErrorEvent("模型服务不可用", "命令审批执行失败", "1001", null, null, null));
 
         verify(chatTurnService).recordFailureReason("1001", "模型服务不可用", null);
     }
@@ -114,7 +114,7 @@ class ChatTurnRuntimeListenerTest {
     @DisplayName("轮次保存可读原因，框架原始异常文本保持不变")
     void stripsExceptionPrefixesBeforeRecordingReason() {
         String original = "dev.langchain4j.exception.TimeoutException: java.net.http.HttpTimeoutException: request timed out";
-        ExecutionErrorEvent event = new ExecutionErrorEvent(original, null, "1001");
+        ExecutionErrorEvent event = new ExecutionErrorEvent(original, null, "1001", null, null, null);
 
         listener.onExecutionError(event);
 
@@ -127,7 +127,7 @@ class ChatTurnRuntimeListenerTest {
     @DisplayName("框架自有异常同样只保留可读原因")
     void stripsFrameworkExceptionPrefixesBeforeRecordingReason() {
         String original = "com.summit.core.exception.RetriableModelException: java.net.http.HttpTimeoutException: request timed out";
-        ExecutionErrorEvent event = new ExecutionErrorEvent(original, null, "1001");
+        ExecutionErrorEvent event = new ExecutionErrorEvent(original, null, "1001", null, null, null);
 
         listener.onExecutionError(event);
 
@@ -138,18 +138,18 @@ class ChatTurnRuntimeListenerTest {
     @Test
     @DisplayName("文案兜底：errMsg 缺失取 extraDes，两者皆空取常量，绝不写空原因")
     void fallsBackToExtraDesThenConstant() {
-        listener.onExecutionError(new ExecutionErrorEvent(null, "命令审批执行失败", "1002"));
+        listener.onExecutionError(new ExecutionErrorEvent(null, "命令审批执行失败", "1002", null, null, null));
         verify(chatTurnService).recordFailureReason("1002", "命令审批执行失败", null);
 
         // NPE 的 getMessage() 为 null 是真实形态：两个字段都空仍要留下可见的失败痕迹。
-        listener.onExecutionError(new ExecutionErrorEvent(null, null, "1003"));
+        listener.onExecutionError(new ExecutionErrorEvent(null, null, "1003", null, null, null));
         verify(chatTurnService).recordFailureReason("1003", "执行异常", null);
     }
 
     @Test
     @DisplayName("无执行标识的事件不写轮次")
     void ignoresEventWithoutExecutionId() {
-        assertDoesNotThrow(() -> listener.onExecutionError(new ExecutionErrorEvent("boom", null, null)));
+        assertDoesNotThrow(() -> listener.onExecutionError(new ExecutionErrorEvent("boom", null, null, null, null, null)));
 
         verify(chatTurnService, never()).recordFailureReason(anyString(), anyString(), any());
     }
@@ -161,7 +161,7 @@ class ChatTurnRuntimeListenerTest {
                 .recordFailureReason(anyString(), anyString(), any());
 
         assertDoesNotThrow(() -> listener.onExecutionError(
-                new ExecutionErrorEvent("boom", null, "3011", usage(1, 1, 2), null)));
+                new ExecutionErrorEvent("boom", null, "3011", usage(1, 1, 2), null, null)));
         verify(chatTurnService).refreshUsage("3011", 1L, 1L, 2L, 7L, 4L, null);
     }
 

@@ -76,7 +76,7 @@ class FileSecurityPolicyTest {
     @Test
     void deniedPathStopsTheCallWithAnExplanationNamingThePath() throws Exception {
         denyEverything();
-        ToolExecuteResult result = policy.beforeExecution(
+        ToolExecuteResult result = policy.onBeforeToolExecution(
                 call(ReadFileToolExecutor.class, ToolCatalog.READ_FILE, protectedDir.resolve("id_rsa").toString()));
         assertNotNull(result, "命中拒绝规则时必须返回拒绝结果，而不是放行");
         assertFalse(result.isSuccess());
@@ -89,14 +89,14 @@ class FileSecurityPolicyTest {
         when(matcher.evaluate(any(), any(), any())).thenReturn(null);
         String target = protectedDir.resolve("key").toString();
 
-        policy.beforeExecution(call(ReadFileToolExecutor.class, ToolCatalog.READ_FILE, target));
-        policy.beforeExecution(call(ReadDocumentToolExecutor.class, ToolCatalog.READ_DOCUMENT, target));
-        policy.beforeExecution(call(SearchFilesToolExecutor.class, ToolCatalog.SEARCH_FILES, target));
-        policy.beforeExecution(call(ReadImageToolExecutor.class, ToolCatalog.READ_IMAGE, target));
-        policy.beforeExecution(call(WriteFileToolExecutor.class, ToolCatalog.WRITE_FILE, target));
-        policy.beforeExecution(call(EditFileToolExecutor.class, ToolCatalog.EDIT_FILE, target));
-        policy.beforeExecution(call(GenerateImageToolExecutor.class, ToolCatalog.GENERATE_IMAGE, target));
-        policy.beforeExecution(call(DeleteFileToolExecutor.class, ToolCatalog.DELETE_FILE, target));
+        policy.onBeforeToolExecution(call(ReadFileToolExecutor.class, ToolCatalog.READ_FILE, target));
+        policy.onBeforeToolExecution(call(ReadDocumentToolExecutor.class, ToolCatalog.READ_DOCUMENT, target));
+        policy.onBeforeToolExecution(call(SearchFilesToolExecutor.class, ToolCatalog.SEARCH_FILES, target));
+        policy.onBeforeToolExecution(call(ReadImageToolExecutor.class, ToolCatalog.READ_IMAGE, target));
+        policy.onBeforeToolExecution(call(WriteFileToolExecutor.class, ToolCatalog.WRITE_FILE, target));
+        policy.onBeforeToolExecution(call(EditFileToolExecutor.class, ToolCatalog.EDIT_FILE, target));
+        policy.onBeforeToolExecution(call(GenerateImageToolExecutor.class, ToolCatalog.GENERATE_IMAGE, target));
+        policy.onBeforeToolExecution(call(DeleteFileToolExecutor.class, ToolCatalog.DELETE_FILE, target));
 
         Path resolved = Path.of(target).toAbsolutePath().normalize();
         verify(matcher, times(4)).evaluate(eq(resolved), eq(Operation.READ), any());
@@ -110,8 +110,8 @@ class FileSecurityPolicyTest {
         denyEverything();
         ToolExecutor command = mock(ToolExecutor.class);
         ToolExecutor checklist = mock(ToolExecutor.class);
-        assertNull(policy.beforeExecution(call(command, ToolCatalog.EXECUTE_COMMAND, protectedDir.toString())));
-        assertNull(policy.beforeExecution(call(checklist, ToolCatalog.CREATE_CHECKLIST, protectedDir.toString())));
+        assertNull(policy.onBeforeToolExecution(call(command, ToolCatalog.EXECUTE_COMMAND, protectedDir.toString())));
+        assertNull(policy.onBeforeToolExecution(call(checklist, ToolCatalog.CREATE_CHECKLIST, protectedDir.toString())));
         verifyNoInteractions(matcher);
     }
 
@@ -123,7 +123,7 @@ class FileSecurityPolicyTest {
                 .toolDefinition(ToolDefinition.builder().name(ToolCatalog.READ_FILE).id(ToolCatalog.READ_FILE)
                         .executor(mock(ReadFileToolExecutor.class)).maxOutput(100).timeout(5L).build())
                 .build();
-        assertNull(policy.beforeExecution(broken));
+        assertNull(policy.onBeforeToolExecution(broken));
         verifyNoInteractions(matcher);
     }
 
@@ -143,7 +143,7 @@ class FileSecurityPolicyTest {
                         .executor(Mockito.mock(ReadFileToolExecutor.class, Mockito.CALLS_REAL_METHODS))
                         .maxOutput(100).timeout(5L).build())
                 .build();
-        ToolExecuteResult result = policy.beforeExecution(noWorkspace);
+        ToolExecuteResult result = policy.onBeforeToolExecution(noWorkspace);
         assertNotNull(result, "没有工作区时绝对路径仍必须受规则约束");
         assertFalse(result.isSuccess());
     }

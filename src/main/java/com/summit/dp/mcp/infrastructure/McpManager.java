@@ -21,8 +21,8 @@ import io.modelcontextprotocol.client.transport.McpHttpClientTransportAuthorizat
 import jakarta.annotation.PreDestroy;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import com.summit.harness.net.mcp.McpSessionFactory;
 import lombok.extern.slf4j.Slf4j;
-import mcp.McpSessionFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;

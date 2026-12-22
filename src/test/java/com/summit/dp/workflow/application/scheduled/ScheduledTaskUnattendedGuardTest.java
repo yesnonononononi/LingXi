@@ -7,6 +7,7 @@ import com.summit.core.agent.Execution;
 import com.summit.core.runtime.RuntimeEnvironment;
 import com.summit.core.runtime.loop.InterceptorResult;
 import com.summit.core.runtime.loop.LoopContext;
+import com.summit.core.runtime.loop.LoopInterceptor;
 import com.summit.core.runtime.loop.LoopMessages;
 import com.summit.core.runtime.workspace.OsType;
 import com.summit.core.runtime.workspace.ShellType;
@@ -101,7 +102,7 @@ class ScheduledTaskUnattendedGuardTest {
         ObjectMapper mapper = new ObjectMapper();
         ToolCallRegistrar registrar = mock(ToolCallRegistrar.class);
         ToolCallConverter converter = new ToolCallConverter(mapper);
-        ToolExecutionPolicy policy = new CommandPolicyConfig()
+        LoopInterceptor policy = new CommandPolicyConfig()
                 .commandApprovalPolicy(new ApprovalCardRegistrar(registrar, converter), converter);
 
         Workspace workspace = mock(Workspace.class);
@@ -127,7 +128,7 @@ class ScheduledTaskUnattendedGuardTest {
                 .attributes(attributes)
                 .build();
 
-        ToolExecuteResult result = policy.beforeExecution(execution);
+        ToolExecuteResult result = policy.onBeforeToolExecution(execution);
 
         assertNotNull(result);
         assertFalse(result.isSuccess());
@@ -162,7 +163,7 @@ class ScheduledTaskUnattendedGuardTest {
                 .attributes(attributes)
                 .build();
 
-        ToolExecuteResult result = policy.beforeExecution(execution);
+        ToolExecuteResult result = policy.onBeforeToolExecution(execution);
 
         assertNotNull(result);
         assertFalse(result.isSuccess());

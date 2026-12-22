@@ -21,6 +21,7 @@ import com.summit.core.model.ModelProvider;
 import com.summit.core.model.chat.ChatModel;
 import com.summit.core.runtime.RuntimeEnvironment;
 import com.summit.core.runtime.loop.ContextUsageReporter;
+import com.summit.core.runtime.loop.LoopInterceptor;
 import com.summit.core.runtime.workspace.OsType;
 import com.summit.core.runtime.workspace.ShellType;
 import com.summit.core.runtime.workspace.Workspace;
@@ -162,7 +163,7 @@ class SubAgentRequestFactoryTest {
         AgentRequest child = build(member, buildTeam(member), parent);
         ObjectMapper json = new ObjectMapper();
         ApprovalCardRegistrar approvals = mock(ApprovalCardRegistrar.class);
-        ToolExecutionPolicy policy = new CommandPolicyConfig().commandApprovalPolicy(approvals, new ToolCallConverter(json));
+        LoopInterceptor policy = new CommandPolicyConfig().commandApprovalPolicy(approvals, new ToolCallConverter(json));
         Workspace workspace = mock(Workspace.class);
         when(workspace.runtimeEnvironment()).thenReturn(RuntimeEnvironment.builder()
                 .osType(OsType.WINDOWS).shellType(ShellType.CMD).build());
@@ -178,7 +179,7 @@ class SubAgentRequestFactoryTest {
                     .toolDefinition(definition).workspace(workspace)
                     .attributes(child.runtimeParametersOrDefault().getAttributes())
                     .args(json.writeValueAsString(Map.of("command", command))).build();
-            assertNull(policy.beforeExecution(execution), command);
+            assertNull(policy.onBeforeToolExecution(execution), command);
         }
         verifyNoInteractions(approvals);
     }
@@ -275,11 +276,11 @@ class SubAgentRequestFactoryTest {
         ToolExecutionManager tools = mock(ToolExecutionManager.class);
         when(tools.toolRegistry()).thenReturn(new ToolRegistry(List.of()));
         InMemoryActiveExecutionRegistry snapshots = new InMemoryActiveExecutionRegistry(json);
-        DefaultRuntimeLifeStyleManager lifecycle = new DefaultRuntimeLifeStyleManager(events);
+        DefaultRuntimeLifecycleManager lifecycle = new DefaultRuntimeLifecycleManager(events);
         RuntimeProcessorTemplate runtime = new RuntimeProcessorTemplate(RuntimeContext.builder()
                 .executionRepository(snapshots).conversationManager(conversations).toolExecutionManager(tools)
                 .executionControl(new DefaultExecutionController(() -> null, snapshots, events, lifecycle))
-                .runtimeLifeStyleManager(lifecycle).runtimeEventPublisher(events).usage(usage)
+                .runtimeLifecycleManager(lifecycle).runtimeEventPublisher(events).usage(usage)
                 // 框架升级：BoundaryChecker 需显式注入 ContextUsageReporter/ToolRegistry（null 会空指针）。
                 .runtimeBoundaryChecker(new BoundaryChecker(config, tokenizer, conversations, null, null,
                         usage, tools.toolRegistry()))

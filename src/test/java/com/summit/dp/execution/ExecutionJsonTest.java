@@ -156,6 +156,6 @@ class ExecutionJsonTest {
                 .executionState(ExecutionState.SUSPENDED).createAt(Instant.parse("2026-09-27T01:02:03.123456789Z"))
                 .messages(history).aiMessage(ai).tokenUsage(new TokenUsageEntity(12, new TokenUsageEntity.InputTokens(8, 3),
                         new TokenUsageEntity.OutputTokens(4, 2)))
-                .thinking(true).streaming(true).maxSteps(10).build();
+                .streaming(true).maxSteps(10).build();
     }
 }
