@@ -1,8 +1,8 @@
 package com.summit.dp.session.domain.repo;
 
-import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.summit.ddd.domain.repository.RepositoryTemplate;
 import com.summit.dp.session.domain.model.Session;
+import com.summit.dp.shared.model.PageSlice;
 import com.summit.dp.turn.domain.model.SubmitMode;
 
 import java.util.Collection;
@@ -99,8 +99,13 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
     /** 应用状态快照必须包含子会话，供重连补齐未读状态。 */
     List<Session> findApplicationSessions();
 
-    /** 根会话分页：过滤掉子代理会话与定时任务会话，可选按规范化 cwd 过滤。 */
-    IPage<Session> queryRootPage(int current, int size, String cwd);
+    /**
+     * 根会话分页：过滤掉子代理会话与定时任务会话，可选按规范化 cwd 过滤。
+     *
+     * <p>{@code IPage} 不进领域：分页结果用领域值对象 {@link PageSlice} 返回，
+     * 持久层分页类留在实现内转换。</p>
+     */
+    PageSlice<Session> queryRootPage(int current, int size, String cwd);
 
     /** 按定时任务 ID 查询该任务产生的根审计会话（按创建时间倒序）。 */
     List<Session> findByScheduledTaskId(Long scheduledTaskId);

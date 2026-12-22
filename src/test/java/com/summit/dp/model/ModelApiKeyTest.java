@@ -1,6 +1,5 @@
 package com.summit.dp.model;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.conf.VisionModelConfig;
 import com.summit.dp.model.application.command.ModelConfigCommand;
@@ -11,6 +10,7 @@ import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.model.domain.repo.ModelConfigRepository;
 import com.summit.dp.provider.application.service.ProviderConfigService;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.PageSlice;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -111,8 +111,7 @@ class ModelApiKeyTest {
     @Test void detailAndListNeverReturnTheFullKey() throws Exception {
         ModelConfig model = model("0123456789");
         when(repository.findById(1L)).thenReturn(Optional.of(model));
-        Page<ModelConfig> page = new Page<>(1, 10, 1);
-        page.setRecords(List.of(model));
+        PageSlice<ModelConfig> page = new PageSlice<>(1, 10, 1, List.of(model));
         when(repository.page(1, 10)).thenReturn(page);
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         String detail = mapper.writeValueAsString(service.findById(1L));

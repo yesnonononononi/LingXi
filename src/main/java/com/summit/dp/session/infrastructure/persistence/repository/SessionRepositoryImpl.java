@@ -3,9 +3,7 @@ package com.summit.dp.session.infrastructure.persistence.repository;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.summit.ddd.infrastructure.repository.AbstractRepository;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionSource;
@@ -14,6 +12,7 @@ import com.summit.dp.session.infrastructure.persistence.mapper.SessionMapper;
 import com.summit.dp.session.infrastructure.persistence.po.ExecutorAgentRefCountPO;
 import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.PageSlice;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workspace.application.policy.WorkspaceDirResolver;
@@ -205,14 +204,12 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     }
 
     @Override
-    public IPage<Session> queryRootPage(int current, int size, String cwd) {
+    public PageSlice<Session> queryRootPage(int current, int size, String cwd) {
         String normalizedCwd = WorkspaceDirResolver.normalizeString(cwd);
         long offset = (long) (Math.max(current, 1) - 1) * Math.max(size, 1);
         long total = sessionMapper.countRoot(Session.ROOT_SESSION_ID, normalizedCwd);
         List<SessionPO> source = sessionMapper.selectRootPage(SessionPO.ROOT_SESSION_ID, normalizedCwd, offset, Math.max(size, 1));
-        Page<Session> result = new Page<>(current, size, total);
-        result.setRecords(source.stream().map(this::toModel).toList());
-        return result;
+        return new PageSlice<>(current, size, total, source.stream().map(this::toModel).toList());
     }
 
     @Override

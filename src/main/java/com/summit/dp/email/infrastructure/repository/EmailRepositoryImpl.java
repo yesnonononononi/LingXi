@@ -9,6 +9,7 @@ import com.summit.ddd.infrastructure.repository.AbstractRepository;
 import com.summit.dp.email.domain.model.Email;
 import com.summit.dp.email.domain.model.EmailMessage;
 import com.summit.dp.email.domain.repository.EmailRepository;
+import com.summit.dp.shared.model.PageSlice;
 import com.summit.dp.email.infrastructure.persistence.mapper.EmailMapper;
 import com.summit.dp.email.infrastructure.persistence.po.EmailPO;
 import org.springframework.stereotype.Repository;
@@ -43,7 +44,7 @@ public class EmailRepositoryImpl extends AbstractRepository<Email, EmailPO, Long
     }
 
     @Override
-    public IPage<Email> queryByPage(int current, int size, Long recipientAgentId, Long teamId) {
+    public PageSlice<Email> queryByPage(int current, int size, Long recipientAgentId, Long teamId) {
         LambdaQueryWrapper<EmailPO> wrapper = Wrappers.<EmailPO>lambdaQuery();
         if (recipientAgentId != null) {
             wrapper.eq(EmailPO::getRecipientAgentId, recipientAgentId);
@@ -53,8 +54,9 @@ public class EmailRepositoryImpl extends AbstractRepository<Email, EmailPO, Long
         }
         // 雪花主键趋势递增，按 id 倒序 = 新邮箱在前，且分页顺序确定
         wrapper.orderByDesc(EmailPO::getId);
-        return mapper.selectPage(new Page<>(Math.max(current, 1), Math.max(size, 1)), wrapper)
+        IPage<Email> page = mapper.selectPage(new Page<>(Math.max(current, 1), Math.max(size, 1)), wrapper)
                 .convert(this::toModel);
+        return new PageSlice<>(page.getCurrent(), page.getSize(), page.getTotal(), page.getRecords());
     }
 
     @Override

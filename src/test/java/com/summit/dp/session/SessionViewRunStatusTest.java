@@ -1,6 +1,5 @@
 package com.summit.dp.session;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.agent.domain.repository.AgentRepository;
@@ -12,6 +11,7 @@ import com.summit.dp.session.application.service.TurnViewService;
 import com.summit.dp.session.application.service.impl.SessionServiceImpl;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
+import com.summit.dp.shared.model.PageSlice;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.turn.application.convert.ChatTurnConverter;
 import com.summit.dp.turn.application.service.ChatTurnService;
@@ -92,8 +92,7 @@ class SessionViewRunStatusTest {
     void listOutputsRunStatusAndLastOutcome() {
         Session fresh = newSession(1L);
         Session running = newSession(2L);
-        Page<Session> page = new Page<>(1, 10, 2);
-        page.setRecords(List.of(fresh, running));
+        PageSlice<Session> page = new PageSlice<>(1, 10, 2, List.of(fresh, running));
         when(aggregate.page(1, 10, null)).thenReturn(page);
         when(executionQueryService.latestStatesBySession(any())).thenReturn(Map.of(
                 2L, List.of(ExecutionStatus.RUNNING, ExecutionStatus.CANCELLED)));
@@ -112,8 +111,7 @@ class SessionViewRunStatusTest {
     void voOutputsTeamIdNullSafe() {
         Session bound = newSession(31L).toBuilder().teamId(9L).build();
         Session unbound = newSession(32L);
-        Page<Session> page = new Page<>(1, 10, 2);
-        page.setRecords(List.of(bound, unbound));
+        PageSlice<Session> page = new PageSlice<>(1, 10, 2, List.of(bound, unbound));
         when(aggregate.page(1, 10, null)).thenReturn(page);
         when(executionQueryService.latestStatesBySession(any())).thenReturn(Map.of());
 

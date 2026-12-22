@@ -198,9 +198,9 @@ class JsonRepositoriesTest {
     void crudPaginationAndClearingFieldsWork() {
         Long id = models.saveAndReturnId(new ModelConfig(null, "http://localhost", "secret", "甲", "provider", false));
         models.save(new ModelConfig(null, "http://localhost", "other", "乙", null, false));
-        assertEquals(2, models.page(1, 1).getTotal());
+        assertEquals(2, models.page(1, 1).total());
         assertEquals(1, models.queryByPage(0, 0).getRecords().size());
-        assertTrue(models.page(Integer.MAX_VALUE, 10).getRecords().isEmpty());
+        assertTrue(models.page(Integer.MAX_VALUE, 10).records().isEmpty());
         ModelConfig config = models.findById(id).orElseThrow();
         config.changeModelName("修改");
         config.changeBaseUrl("http://localhost/new");
@@ -298,7 +298,7 @@ class JsonRepositoriesTest {
         });
         assertEquals(previous, Files.readString(path("users")));
         assertNull(users.findSingleton().orElseThrow().getModelId());
-        assertEquals(0, models.page(1, 10).getTotal());
+        assertEquals(0, models.page(1, 10).total());
         assertTrue(mcps.findById(5L).isEmpty());
         transaction.executeWithoutResult(status -> {
             UserConfig config = users.findSingleton().orElseThrow();
@@ -323,7 +323,7 @@ class JsonRepositoriesTest {
             List<Long> ids = new ArrayList<>();
             for (Future<Long> future : futures) ids.add(future.get());
             assertEquals(30, ids.stream().distinct().count());
-            assertEquals(30, models.page(1, 100).getTotal());
+            assertEquals(30, models.page(1, 100).total());
         }
     }
 
@@ -335,7 +335,7 @@ class JsonRepositoriesTest {
         Files.writeString(path("models"), "");
         assertThrows(IllegalStateException.class, () -> models.page(1, 10));
         Files.writeString(path("models"), "[]");
-        assertEquals(0, models.page(1, 10).getTotal());
+        assertEquals(0, models.page(1, 10).total());
     }
 
     @Test

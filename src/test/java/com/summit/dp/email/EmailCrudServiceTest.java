@@ -374,7 +374,7 @@ class EmailCrudServiceTest {
         service.sendMail(new MailRecipient(7L, 7L), "第一条", new MailSendContext(900L, 100L, 100L, 3L));
         service.sendMail(new MailRecipient(7L, 7L), "第二条", new MailSendContext(900L, 100L, 100L, 3L));
 
-        List<Email> boxes = List.copyOf(emailRepository.queryByPage(1, 10, null, null).getRecords());
+        List<Email> boxes = List.copyOf(emailRepository.queryByPage(1, 10, null, null).records());
         assertEquals(1, boxes.size());
         Long mailboxId = boxes.get(0).getId();
 
@@ -503,7 +503,7 @@ class EmailCrudServiceTest {
         assertEquals(1L, emailMapper.selectCount(null).longValue(), "并发首次建箱只能有一条邮箱");
         assertEquals(threads, messageMapper.selectCount(null).intValue(), "每封信都必须落库，一封不丢");
 
-        List<Email> boxes = List.copyOf(emailRepository.queryByPage(1, 10, null, null).getRecords());
+        List<Email> boxes = List.copyOf(emailRepository.queryByPage(1, 10, null, null).records());
         assertEquals(1, boxes.size());
         assertEquals(900L, boxes.get(0).getWorkflowExecutionId());
         assertEquals(7L, boxes.get(0).getRecipientAgentId());

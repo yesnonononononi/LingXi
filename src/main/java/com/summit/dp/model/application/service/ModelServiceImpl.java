@@ -1,6 +1,5 @@
 package com.summit.dp.model.application.service;
 
-import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.summit.core.conf.TextModelConfig;
 import com.summit.core.model.ModelProtocol;
 import com.summit.ddd.application.vo.PageResult;
@@ -17,6 +16,7 @@ import com.summit.dp.model.domain.repo.ModelConfigRepository;
 import com.summit.dp.provider.application.service.ProviderConfigService;
 import com.summit.dp.provider.application.vo.ProviderConfigVO;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.PageSlice;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.BypassFeature;
 import lombok.RequiredArgsConstructor;
@@ -107,13 +107,13 @@ public class ModelServiceImpl implements ModelService {
     public Result<PageResult<ModelConfigVO>> list(Integer page, Integer pageSize) {
         int current = page == null || page < 1 ? 1 : page;
         int size = pageSize == null || pageSize < 1 ? 10 : pageSize;
-        IPage<ModelConfig> pRes = modelConfigRepository.page(current, size);
+        PageSlice<ModelConfig> pRes = modelConfigRepository.page(current, size);
         Map<Long, ProviderConfigVO> providers = providerIndex();
         PageResult<ModelConfigVO> result = new PageResult<>(
-                pRes.getCurrent(),
-                pRes.getSize(),
-                pRes.getTotal(),
-                pRes.getRecords().stream().map(model -> toVo(model, providers.get(model.getProviderConfigId()))).toList());
+                pRes.current(),
+                pRes.size(),
+                pRes.total(),
+                pRes.records().stream().map(model -> toVo(model, providers.get(model.getProviderConfigId()))).toList());
         return Result.success(result);
     }
 

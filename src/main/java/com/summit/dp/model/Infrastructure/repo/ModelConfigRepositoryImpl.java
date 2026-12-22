@@ -6,6 +6,7 @@ import com.summit.dp.model.infrastructure.persistence.po.ModelConfigPO;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.model.domain.repo.ModelConfigRepository;
+import com.summit.dp.shared.model.PageSlice;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.BeanUtils;
@@ -77,8 +78,9 @@ public class ModelConfigRepositoryImpl extends AbstractJsonRepository<ModelConfi
     }
 
     @Override
-    public IPage<ModelConfig> page(Integer page, Integer pageSize) {
-       return   queryByPage(page,pageSize);
+    public PageSlice<ModelConfig> page(Integer page, Integer pageSize) {
+        IPage<ModelConfig> source = queryByPage(page, pageSize);
+        return new PageSlice<>(source.getCurrent(), source.getSize(), source.getTotal(), source.getRecords());
     }
 
     @Override

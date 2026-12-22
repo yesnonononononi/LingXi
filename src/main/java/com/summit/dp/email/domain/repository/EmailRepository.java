@@ -1,8 +1,8 @@
 package com.summit.dp.email.domain.repository;
 
-import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.summit.ddd.domain.repository.RepositoryTemplate;
 import com.summit.dp.email.domain.model.Email;
+import com.summit.dp.shared.model.PageSlice;
 
 import java.util.Collection;
 import java.util.List;
@@ -30,7 +30,7 @@ public interface EmailRepository extends RepositoryTemplate<Email, Long> {
      * @param teamId           团队快照，null 不过滤
      * @return 分页结果
      */
-    IPage<Email> queryByPage(int current, int size, Long recipientAgentId, Long teamId);
+    PageSlice<Email> queryByPage(int current, int size, Long recipientAgentId, Long teamId);
 
     /**
      * 按邮箱业务键精确查询：{@code workflow_execution_id = ? AND recipient_session_id = ?}。

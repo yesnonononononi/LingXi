@@ -17,6 +17,7 @@ import com.summit.dp.email.domain.repository.EmailMessageReceiptRepository;
 import com.summit.dp.email.domain.repository.EmailMessageRepository;
 import com.summit.dp.email.domain.repository.EmailRepository;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.PageSlice;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.CannotAcquireLockException;
@@ -65,9 +66,9 @@ public class EmailServiceImpl implements EmailService {
                                                 Long recipientAgentId, Long teamId) {
         int current = page == null ? 1 : Math.max(page, 1);
         int size = pageSize == null ? 10 : Math.max(pageSize, 1);
-        IPage<Email> pageResult = repository.queryByPage(current, size, recipientAgentId, teamId);
-        PageResult<EmailVO> result = new PageResult<>(pageResult.getCurrent(), pageResult.getSize(),
-                pageResult.getTotal(), pageResult.getRecords().stream().map(this::toVO).toList());
+        PageSlice<Email> pageResult = repository.queryByPage(current, size, recipientAgentId, teamId);
+        PageResult<EmailVO> result = new PageResult<>(pageResult.current(), pageResult.size(),
+                pageResult.total(), pageResult.records().stream().map(this::toVO).toList());
         return Result.success(result);
     }
 

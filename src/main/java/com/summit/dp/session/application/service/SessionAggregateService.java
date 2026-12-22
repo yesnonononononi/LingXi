@@ -1,7 +1,5 @@
 package com.summit.dp.session.application.service;
 
-import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.summit.dp.session.application.port.SessionBulkClearPort;
 import com.summit.dp.session.application.port.SessionExecutionGuard;
 import com.summit.dp.session.domain.exception.SessionNoFoundException;
@@ -11,6 +9,7 @@ import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.session.domain.repo.MessageRepository;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.model.CursorResult;
+import com.summit.dp.shared.model.PageSlice;
 import com.summit.dp.turn.domain.model.ChatTurn;
 import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
@@ -311,11 +310,8 @@ public class SessionAggregateService {
      * 根会话分页。列表视图只需要会话元数据，不加载消息正文（消息按需走
      * {@link #messageSlice(Long, String, Integer)} 游标分页）。
      */
-    public Page<Session> page(int current, int size, String cwd) {
-        IPage<Session> source = sessionRepository.queryRootPage(current, size, cwd);
-        Page<Session> result = new Page<>(source.getCurrent(), source.getSize(), source.getTotal());
-        result.setRecords(source.getRecords());
-        return result;
+    public PageSlice<Session> page(int current, int size, String cwd) {
+        return sessionRepository.queryRootPage(current, size, cwd);
     }
 
     private Session withMessages(Session session, List<SessionMessage> messages) {

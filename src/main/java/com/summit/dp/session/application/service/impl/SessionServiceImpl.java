@@ -1,7 +1,6 @@
 package com.summit.dp.session.application.service.impl;
 
 import cn.hutool.core.util.IdUtil;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.agent.domain.model.Agent;
@@ -21,6 +20,7 @@ import com.summit.dp.session.domain.model.SessionSource;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.model.CursorResult;
+import com.summit.dp.shared.model.PageSlice;
 import com.summit.dp.shared.vo.*;
 import com.summit.dp.shared.vo.block.TurnViewVO;
 import com.summit.dp.team.application.service.TeamService;
@@ -282,12 +282,12 @@ public class SessionServiceImpl implements SessionService {
     public Result<PageResult<SessionVO>> list(Integer page, Integer pageSize, String cwd) {
         int current = page == null || page < 1 ? 1 : page;
         int size = pageSize == null || pageSize < 1 ? 10 : Math.min(pageSize, 100);
-        Page<Session> source = sessionAggregateService.page(current, size, cwd);
+        PageSlice<Session> source = sessionAggregateService.page(current, size, cwd);
         PageResult<SessionVO> result = new PageResult<>(
-                source.getCurrent(),
-                source.getSize(),
-                source.getTotal(),
-                toSessionVOs(source.getRecords())
+                source.current(),
+                source.size(),
+                source.total(),
+                toSessionVOs(source.records())
         );
         return Result.success(result);
     }
