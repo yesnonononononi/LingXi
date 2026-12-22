@@ -1,5 +1,6 @@
 import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
 import {toast} from '../../../composables/useToast';
+import {useI18n} from '../../../i18n';
 import {CliNodeRuntimeAPI, type NodeRuntimeVO} from '../../../services/cliNodeRuntime';
 import {resolveUserFacingMessage} from '../../../services/interceptor';
 import {formatBytes} from '../../../types/update';
@@ -7,7 +8,6 @@ import {isOk} from '../../../utils/api';
 
 /** 下载进度轮询间隔（秒级反馈足够，避免把探测子进程刷爆）。 */
 const POLL_INTERVAL_MS = 1000;
-const NODE_REQUIREMENT = 'Node.js v20 及以上';
 
 /**
  * lx CLI 前置 Node 依赖：宿主 node 探测结果与按需下载运行时的状态机，附装卸动作。
@@ -15,6 +15,7 @@ const NODE_REQUIREMENT = 'Node.js v20 及以上';
  * <p>「已满足」的判据只有一条：宿主 node 达标，或下载的运行时装好 —— 与 {@code lx.cmd} 的解析顺序一致。</p>
  */
 export function useNodeRuntime() {
+  const {t} = useI18n();
   const runtime = ref<NodeRuntimeVO | null>(null);
   const busy = ref(false);
   const loadError = ref('');
@@ -31,17 +32,20 @@ export function useNodeRuntime() {
 
   const summaryText = computed(() => {
     const value = runtime.value;
-    if (!value) return `缺少 ${NODE_REQUIREMENT}，lx 命令无法使用`;
+    if (!value) return t('settings.externalConnections.nodeMissing');
     if (value.status === 'INSTALLED') {
-      return `已下载 Node ${value.version ?? ''}（占用 ${formatBytes(Math.max(0, value.diskBytes))}）`;
+      return t('settings.externalConnections.nodeInstalled', {
+        version: value.version ?? '',
+        size: formatBytes(Math.max(0, value.diskBytes)),
+      });
     }
     if (value.status === 'DOWNLOADING') {
-      return `正在下载 Node 运行时 ${value.percent}%`;
+      return t('settings.externalConnections.nodeDownloading', {percent: value.percent});
     }
     if (value.hostAvailable) {
-      return `宿主 node ${value.hostVersion ?? ''} 可用`;
+      return t('settings.externalConnections.nodeHostAvailable', {version: value.hostVersion ?? ''});
     }
-    return `缺少 ${NODE_REQUIREMENT}，lx 命令无法使用`;
+    return t('settings.externalConnections.nodeMissing');
   });
 
   const hintText = computed(() => {
@@ -81,9 +85,9 @@ export function useNodeRuntime() {
         apply(result.data);
         return;
       }
-      loadError.value = result.errMsg || '读取 lx CLI 前置依赖状态失败';
+      loadError.value = result.errMsg || t('settings.externalConnections.nodeLoadFailed');
     } catch (error) {
-      loadError.value = resolveUserFacingMessage(error, '读取 lx CLI 前置依赖状态失败');
+      loadError.value = resolveUserFacingMessage(error, t('settings.externalConnections.nodeLoadFailed'));
     }
   }
 
@@ -94,12 +98,12 @@ export function useNodeRuntime() {
     try {
       const result = await action();
       if (!isOk(result.code) || !result.data) {
-        toast(result.errMsg || '操作失败，请稍后重试', 'danger');
+        toast(result.errMsg || t('error.defaultUserFacing'), 'danger');
         return;
       }
       apply(result.data);
     } catch (error) {
-      toast(resolveUserFacingMessage(error, '操作失败，请稍后重试'), 'danger');
+      toast(resolveUserFacingMessage(error, t('error.defaultUserFacing')), 'danger');
     } finally {
       busy.value = false;
     }

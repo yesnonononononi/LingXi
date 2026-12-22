@@ -7,6 +7,7 @@ import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import {useConfirm} from '../../../composables/useConfirm';
 import {toast} from '../../../composables/useToast';
+import {useI18n} from '../../../i18n';
 import {
   AcpPeerAPI,
   type AcpModelOption,
@@ -29,56 +30,58 @@ interface AgentPreset {
   description: string;
 }
 
-const AGENT_PRESETS: AgentPreset[] = [
+/** 内置预设：能力描述随当前语言切换，其余字段与协议无关。 */
+const agentPresets = computed<AgentPreset[]>(() => [
   {
     peerKey: 'gemini-cli',
     name: 'Gemini CLI',
     command: 'gemini',
     args: ['--experimental-acp'],
-    description: 'Google Gemini CLI（原生标准 ACP）',
+    description: t('settings.externalConnections.presetGeminiDesc'),
   },
   {
     peerKey: 'antigravity',
     name: 'Google Antigravity',
     command: 'agy',
     args: ['acp'],
-    description: 'Google Antigravity 代理（原生标准 ACP）',
+    description: t('settings.externalConnections.presetAntigravityDesc'),
   },
   {
     peerKey: 'claude-code',
     name: 'Claude Code',
     command: 'npx',
     args: ['-y', '@agentclientprotocol/claude-agent-acp'],
-    description: 'Claude Code（官方 ACP 适配器）',
+    description: t('settings.externalConnections.presetClaudeDesc'),
   },
   {
     peerKey: 'codex',
     name: 'OpenAI Codex',
     command: 'npx',
     args: ['-y', '@agentclientprotocol/codex-acp'],
-    description: 'OpenAI Codex CLI（官方 ACP 适配器）',
+    description: t('settings.externalConnections.presetCodexDesc'),
   },
-];
+]);
 
-const PERMISSION_POLICY_OPTIONS = [
+const permissionPolicyOptions = computed(() => [
   {
     value: 'ASK_USER',
-    label: '每次由我审批',
-    desc: '外部 Agent 请求受控操作时，实时推送到主会话审批卡片等待确认',
+    label: t('settings.externalConnections.policyAskLabel'),
+    desc: t('settings.externalConnections.policyAskDesc'),
   },
   {
     value: 'AUTO_APPROVE',
-    label: '自动批准',
-    desc: '自动选择允许（优先 allow_once），适合已信任的自动化委派',
+    label: t('settings.externalConnections.policyAutoLabel'),
+    desc: t('settings.externalConnections.policyAutoDesc'),
   },
   {
     value: 'REJECT_ALL',
-    label: '一律拒绝',
-    desc: '拒绝所有需要审批的受控操作，仅允许只读或免审批步骤',
+    label: t('settings.externalConnections.policyRejectLabel'),
+    desc: t('settings.externalConnections.policyRejectDesc'),
   },
-];
+]);
 
 const {confirm} = useConfirm();
+const {t} = useI18n();
 
 /** lx CLI 前置 Node 依赖：宿主探测与按需下载的运行时装卸。 */
 const {
@@ -122,10 +125,10 @@ const modelSelectOptions = computed(() => {
   const opts: Array<{value: string; label: string; desc?: string}> = [
     {
       value: '',
-      label: '跟随 Agent 默认',
+      label: t('settings.externalConnections.modelFollowAgentDefault'),
       desc: formCurrentModel.value
-        ? `当前默认：${formCurrentModel.value}`
-        : '不覆盖，沿用外部 Agent 自身默认模型',
+        ? t('settings.externalConnections.modelCurrentDefault', {model: formCurrentModel.value})
+        : t('settings.externalConnections.modelFollowAgentDesc'),
     },
   ];
   const seen = new Set<string>(['']);
@@ -143,7 +146,7 @@ const modelSelectOptions = computed(() => {
     opts.push({
       value: currentVal,
       label: currentVal,
-      desc: '当前已保存的模型标识',
+      desc: t('settings.externalConnections.modelSavedIdDesc'),
     });
   }
   return opts;
@@ -154,34 +157,10 @@ const localOrigin = computed(() => resolveBackendOrigin() || 'http://127.0.0.1:8
 const sessionsEndpoint = computed(() => `${localOrigin.value}/sessions`);
 
 /** 给第三方 Agent/CLI 复制的入站接入提示词（让外部驱动 LingXi）。 */
-const inboundPrompt = computed(() => `你可以通过 lx CLI（推荐给命令行/脚本型 Agent）、标准 ACP 或本机 HTTP + SSE 控制面调用 LingXi。
-
-【前提条件】
-- 本机 LingXi 后端正在运行（当前地址：${localOrigin.value}）。
-- 使用 lx CLI 前，确保 lx 可执行（已在 PATH 中，或使用仓库/安装目录的 bin/lx.cmd），且本机已通过 LingXi 桌面端登录或执行过 \`lx pair --code <接入码> --url ${localOrigin.value}\` 完成设备配对（配对后 lx 自动握手换凭证，无需手传 --token）。
-- 直接调用 HTTP + SSE 控制面时，所有请求必须携带 \`Authorization: Bearer <token>\`（回环地址不豁免）。
-
-【完整协议文档】
-需要完整字段定义、错误码与多 Agent 协作规范（并发防冲突、幂等草稿语义）时，先读：
-- 桌面安装版：<LingXi安装目录>/resources/docs/lx-cli-guide.md
-- 源码仓库：packages/lx-cli/README.md
-
-【快速参考】
-1. lx CLI（命令行/脚本型 Agent 优先）：
-   - 检查连接：lx status --url ${localOrigin.value}
-   - 创建/复用会话：lx sessions new --cwd "<绝对路径>" --url ${localOrigin.value} [--mode AUTO|PLAN|ASK] [--permission APPROVAL_REQUIRED|DELEGATED_APPROVAL|FULL_ACCESS]
-   - 执行任务（支持多轮复用）：lx run --session <sessionId> --url ${localOrigin.value} "<任务>"
-   - 无人值守免审批可传 --permission FULL_ACCESS；否则遇到审批/提问会在 stderr 提示 interactionId 并等待处理。
-
-2. 标准 ACP（仅适用于 Orca 等 ACP 宿主客户端，请勿在命令行 Agent 中直接运行阻塞 stdio）：
-   lx acp --url ${localOrigin.value}
-
-3. 本机 HTTP + SSE 控制面速查（REST 统一返回 { "code": 1, "data": ... }）：
-   - 创建/复用会话：POST ${sessionsEndpoint.value}（会话 ID 在 data.sessionId）
-   - 订阅事件流：GET ${sessionsEndpoint.value}/{sessionId}/events（先收到 event: READY 再发 prompt；业务事件在 event: envelope 的 data.event）
-   - 发送轮次：POST ${sessionsEndpoint.value}/{sessionId}/prompt
-   - 响应审批或提问：POST ${sessionsEndpoint.value}/{sessionId}/interactions/{interactionId}（action: "approve" | "reject" | "answer"）
-   - 中断轮次：POST ${sessionsEndpoint.value}/{sessionId}/cancel`);
+const inboundPrompt = computed(() => t('settings.externalConnections.inboundPrompt', {
+  origin: localOrigin.value,
+  sessions: sessionsEndpoint.value,
+}));
 
 const parseArgs = (raw: string): string[] => {
   const trimmed = raw.trim();
@@ -258,12 +237,12 @@ const loadPeers = async () => {
   try {
     const res = await AcpPeerAPI.list();
     if (!isOk(res.code)) {
-      errorMsg.value = res.errMsg || '加载外部连接列表失败';
+      errorMsg.value = res.errMsg || t('settings.externalConnections.loadFailed');
       return;
     }
     peers.value = Array.isArray(res.data) ? res.data : [];
   } catch (e: unknown) {
-    errorMsg.value = resolveUserFacingMessage(e, '加载外部连接列表失败');
+    errorMsg.value = resolveUserFacingMessage(e, t('settings.externalConnections.loadFailed'));
   } finally {
     loading.value = false;
   }
@@ -272,7 +251,7 @@ const loadPeers = async () => {
 const handleSave = async () => {
   formError.value = '';
   if (!form.value.name.trim() || !form.value.command.trim()) {
-    formError.value = '名称与启动命令不能为空';
+    formError.value = t('settings.externalConnections.errNameCommandRequired');
     return;
   }
   submitting.value = true;
@@ -291,14 +270,18 @@ const handleSave = async () => {
       ? await AcpPeerAPI.update(editingId.value!, payload)
       : await AcpPeerAPI.create({...payload, enabled: true});
     if (!isOk(res.code)) {
-      formError.value = res.errMsg || (isEdit ? '保存修改失败' : '添加失败');
+      formError.value = res.errMsg || (isEdit
+        ? t('settings.externalConnections.saveFailed')
+        : t('settings.externalConnections.addFailed'));
       return;
     }
     closeForm();
-    toast(isEdit ? '已保存修改' : '已添加外部 Agent', 'success');
+    toast(isEdit ? t('settings.externalConnections.savedToast') : t('settings.externalConnections.addedToast'), 'success');
     await loadPeers();
   } catch (e: unknown) {
-    formError.value = resolveUserFacingMessage(e, editingId.value != null ? '保存修改失败' : '添加失败');
+    formError.value = resolveUserFacingMessage(e, editingId.value != null
+      ? t('settings.externalConnections.saveFailed')
+      : t('settings.externalConnections.addFailed'));
   } finally {
     submitting.value = false;
   }
@@ -309,7 +292,7 @@ const handleToggle = async (peer: AcpPeerView) => {
   try {
     const res = await AcpPeerAPI.toggleEnabled(peer.id, !peer.enabled);
     if (!isOk(res.code)) {
-      toast(res.errMsg || '状态切换失败', 'danger');
+      toast(res.errMsg || t('settings.externalConnections.toggleFailed'), 'danger');
       return;
     }
     const updated = res.data;
@@ -317,7 +300,7 @@ const handleToggle = async (peer: AcpPeerView) => {
       peers.value = peers.value.map(item => (item.id === peer.id ? updated : item));
     }
   } catch (e: unknown) {
-    toast(resolveUserFacingMessage(e, '状态切换失败'), 'danger');
+    toast(resolveUserFacingMessage(e, t('settings.externalConnections.toggleFailed')), 'danger');
   } finally {
     busyId.value = null;
   }
@@ -328,7 +311,7 @@ const handleProbe = async (peer: AcpPeerView) => {
   try {
     const res = await AcpPeerAPI.probe(peer.id);
     if (!isOk(res.code)) {
-      toast(res.errMsg || '握手测试失败', 'danger');
+      toast(res.errMsg || t('settings.externalConnections.probeFailed'), 'danger');
       return;
     }
     const updated = res.data;
@@ -336,13 +319,15 @@ const handleProbe = async (peer: AcpPeerView) => {
       peers.value = peers.value.map(item => (item.id === peer.id ? updated : item));
       if (updated.probeStatus === 'READY') {
         const count = updated.availableModels?.length ?? 0;
-        toast(count > 0 ? `${updated.name} 握手成功（发现 ${count} 个模型）` : `${updated.name} 握手成功`, 'success');
+        toast(count > 0
+          ? t('settings.externalConnections.probeOkWithModels', {name: updated.name, count})
+          : t('settings.externalConnections.probeOk', {name: updated.name}), 'success');
       } else if (updated.lastError) {
-        toast(`握手失败：${updated.lastError}`, 'danger');
+        toast(t('settings.externalConnections.probeError', {error: updated.lastError}), 'danger');
       }
     }
   } catch (e: unknown) {
-    toast(resolveUserFacingMessage(e, '握手测试失败'), 'danger');
+    toast(resolveUserFacingMessage(e, t('settings.externalConnections.probeFailed')), 'danger');
   } finally {
     busyId.value = null;
   }
@@ -354,7 +339,7 @@ const handleProbeModelsInForm = async () => {
   try {
     const res = await AcpPeerAPI.probe(editingId.value);
     if (!isOk(res.code)) {
-      toast(res.errMsg || '探测模型失败', 'danger');
+      toast(res.errMsg || t('settings.externalConnections.probeModelsFailed'), 'danger');
       return;
     }
     const updated = res.data;
@@ -364,13 +349,15 @@ const handleProbeModelsInForm = async () => {
       formCurrentModel.value = updated.currentModel || null;
       if (updated.probeStatus === 'READY') {
         const count = formAvailableModels.value.length;
-        toast(count > 0 ? `已探测到 ${count} 个可选模型` : '握手成功，但该 Agent 未声明可选模型列表', count > 0 ? 'success' : 'info');
+        toast(count > 0
+          ? t('settings.externalConnections.probedModelsOk', {count})
+          : t('settings.externalConnections.probedModelsNone'), count > 0 ? 'success' : 'info');
       } else if (updated.lastError) {
-        toast(`探测失败：${updated.lastError}`, 'danger');
+        toast(t('settings.externalConnections.probeModelsError', {error: updated.lastError}), 'danger');
       }
     }
   } catch (e: unknown) {
-    toast(resolveUserFacingMessage(e, '探测模型失败'), 'danger');
+    toast(resolveUserFacingMessage(e, t('settings.externalConnections.probeModelsFailed')), 'danger');
   } finally {
     probingForm.value = false;
   }
@@ -378,11 +365,11 @@ const handleProbeModelsInForm = async () => {
 
 const handleDelete = async (peer: AcpPeerView) => {
   const accepted = await confirm({
-    title: '删除外部 Agent',
-    content: `确认删除「${peer.name}」吗？`,
-    warning: '删除后会立即关闭该 Agent 正在复用的子进程并取消在途审批。',
+    title: t('settings.externalConnections.deleteTitle'),
+    content: t('settings.externalConnections.deleteContent', {name: peer.name}),
+    warning: t('settings.externalConnections.deleteWarning'),
     type: 'danger',
-    confirmText: '确认删除',
+    confirmText: t('common.confirmDelete'),
   });
   if (!accepted) return;
 
@@ -390,13 +377,13 @@ const handleDelete = async (peer: AcpPeerView) => {
   try {
     const res = await AcpPeerAPI.delete(peer.id);
     if (!isOk(res.code)) {
-      toast(res.errMsg || '删除失败', 'danger');
+      toast(res.errMsg || t('settings.externalConnections.deleteFailed'), 'danger');
       return;
     }
     peers.value = peers.value.filter(item => item.id !== peer.id);
-    toast(`已删除 ${peer.name}`, 'success');
+    toast(t('settings.externalConnections.deletedToast', {name: peer.name}), 'success');
   } catch (e: unknown) {
-    toast(resolveUserFacingMessage(e, '删除失败'), 'danger');
+    toast(resolveUserFacingMessage(e, t('settings.externalConnections.deleteFailed')), 'danger');
   } finally {
     busyId.value = null;
   }
@@ -408,12 +395,12 @@ const copyInboundPrompt = async () => {
   try {
     await navigator.clipboard.writeText(inboundPrompt.value);
     copied.value = true;
-    toast('已复制接入提示词', 'success');
+    toast(t('settings.externalConnections.copiedPromptToast'), 'success');
     setTimeout(() => {
       copied.value = false;
     }, 1800);
   } catch {
-    toast('复制失败，请手动复制文本', 'danger');
+    toast(t('settings.externalConnections.copyFailedToast'), 'danger');
   }
 };
 
@@ -447,28 +434,30 @@ const statusDotClass = (peer: AcpPeerView): string => {
 };
 
 const statusLabel = (peer: AcpPeerView): string => {
-  if (!peer.enabled) return '已停用';
-  if (peer.probeStatus === 'READY') return '握手就绪';
-  if (peer.probeStatus === 'ERROR') return '握手失败';
-  return '未测试';
+  if (!peer.enabled) return t('settings.externalConnections.statusDisabled');
+  if (peer.probeStatus === 'READY') return t('settings.externalConnections.statusReady');
+  if (peer.probeStatus === 'ERROR') return t('settings.externalConnections.statusError');
+  return t('settings.externalConnections.statusUntested');
 };
 
 const buildPeerMenuItems = (peer: AcpPeerView): ActionMenuItem[] => [
   {
     key: 'probe',
-    label: busyId.value === peer.id ? '握手中…' : '测试握手',
+    label: busyId.value === peer.id
+      ? t('settings.externalConnections.menuProbing')
+      : t('settings.externalConnections.menuProbe'),
     disabled: busyId.value === peer.id,
     onSelect: () => handleProbe(peer),
   },
   {
     key: 'edit',
-    label: '编辑',
+    label: t('common.edit'),
     disabled: busyId.value === peer.id,
     onSelect: () => startEdit(peer),
   },
   {
     key: 'remove',
-    label: '删除',
+    label: t('common.remove'),
     separatorBefore: true,
     disabled: busyId.value === peer.id,
     onSelect: () => handleDelete(peer),
@@ -476,9 +465,9 @@ const buildPeerMenuItems = (peer: AcpPeerView): ActionMenuItem[] => [
 ];
 
 const policyLabel = (policy: string): string => {
-  if (policy === 'AUTO_APPROVE') return '自动批准';
-  if (policy === 'REJECT_ALL') return '一律拒绝';
-  return '人工审批';
+  if (policy === 'AUTO_APPROVE') return t('settings.externalConnections.policyAutoLabel');
+  if (policy === 'REJECT_ALL') return t('settings.externalConnections.policyRejectLabel');
+  return t('settings.externalConnections.policyManualLabel');
 };
 
 const formatCommandLine = (peer: AcpPeerView): string =>
@@ -492,9 +481,9 @@ const resolveModelLabel = (peer: AcpPeerView, modelValue: string): string => {
 const peerMeta = (peer: AcpPeerView): string[] => {
   const list: string[] = [policyLabel(peer.permissionPolicy)];
   if (peer.defaultModel) {
-    list.push(`模型 ${resolveModelLabel(peer, peer.defaultModel)}`);
+    list.push(t('settings.externalConnections.metaModel', {model: resolveModelLabel(peer, peer.defaultModel)}));
   } else if (peer.probeStatus === 'READY' && peer.currentModel) {
-    list.push(`默认模型 ${resolveModelLabel(peer, peer.currentModel)}`);
+    list.push(t('settings.externalConnections.metaDefaultModel', {model: resolveModelLabel(peer, peer.currentModel)}));
   }
   if (peer.probeStatus === 'READY') {
     if (peer.protocolVersion != null) {
@@ -525,7 +514,7 @@ onMounted(() => {
           : 'text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover'"
         @click="activeSubTab = 'outbound'"
       >
-        委派外部 Agent
+        {{ t('settings.externalConnections.subtabOutbound') }}
       </button>
       <button
         type="button"
@@ -535,7 +524,7 @@ onMounted(() => {
           : 'text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover'"
         @click="activeSubTab = 'inbound'; closeForm()"
       >
-        被外部调用
+        {{ t('settings.externalConnections.subtabInbound') }}
       </button>
     </div>
 
@@ -545,7 +534,7 @@ onMounted(() => {
       <div v-if="!showForm" class="flex-1 min-h-0 flex flex-col overflow-hidden mt-4">
         <div class="shrink-0 flex items-center justify-between gap-4 pb-4 border-b border-lx-border-subtle">
           <p class="text-xs leading-relaxed text-lx-muted min-w-0">
-            通过标准 ACP（stdio）按需拉起本机 CLI 并在同会话内复用，权限请求直接桥接到主会话审批卡片。
+            {{ t('settings.externalConnections.outboundHint') }}
           </p>
           <div class="flex items-center gap-2 shrink-0">
             <button
@@ -554,7 +543,7 @@ onMounted(() => {
               class="inline-flex items-center h-8 px-3 rounded-md border border-lx-border text-xs font-medium text-lx-secondary hover:bg-lx-surface-hover cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap"
               @click="loadPeers"
             >
-              刷新
+              {{ t('common.refresh') }}
             </button>
             <button
               type="button"
@@ -562,7 +551,7 @@ onMounted(() => {
               @click="openCreateForm"
             >
               <span>+</span>
-              <span>添加 Agent</span>
+              <span>{{ t('settings.externalConnections.addAgent') }}</span>
             </button>
           </div>
         </div>
@@ -570,9 +559,9 @@ onMounted(() => {
         <section class="flex-1 min-h-0 flex flex-col overflow-hidden mt-5">
           <div class="shrink-0 mb-2 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-3">
-              <span class="text-xs font-medium text-lx-muted">外部标准 ACP Agent</span>
+              <span class="text-xs font-medium text-lx-muted">{{ t('settings.externalConnections.listTitle') }}</span>
               <span v-if="!loading && !errorMsg && peers.length > 0" class="text-xs tabular-nums text-lx-faint">
-                {{ peerStats.enabled }} / {{ peerStats.total }} 已启用 · {{ peerStats.ready }} 握手就绪
+                {{ t('settings.externalConnections.statsLine', {enabled: peerStats.enabled, total: peerStats.total, ready: peerStats.ready}) }}
               </span>
             </div>
             <div
@@ -588,7 +577,7 @@ onMounted(() => {
                 class="h-6 rounded px-2.5 text-xs tabular-nums cursor-pointer transition-colors"
                 :class="statusFilter === 'all' ? 'bg-lx-surface-active text-lx-primary' : 'text-lx-muted hover:text-lx-primary'"
               >
-                全部 ({{ peerStats.total }})
+                {{ t('settings.externalConnections.filterAll', {total: peerStats.total}) }}
               </button>
               <button
                 type="button"
@@ -598,7 +587,7 @@ onMounted(() => {
                 class="h-6 rounded px-2.5 text-xs tabular-nums cursor-pointer transition-colors"
                 :class="statusFilter === 'enabled' ? 'bg-lx-surface-active text-lx-primary' : 'text-lx-muted hover:text-lx-primary'"
               >
-                已启用 ({{ peerStats.enabled }})
+                {{ t('settings.externalConnections.filterEnabled', {enabled: peerStats.enabled}) }}
               </button>
               <button
                 type="button"
@@ -608,13 +597,13 @@ onMounted(() => {
                 class="h-6 rounded px-2.5 text-xs tabular-nums cursor-pointer transition-colors"
                 :class="statusFilter === 'disabled' ? 'bg-lx-surface-active text-lx-primary' : 'text-lx-muted hover:text-lx-primary'"
               >
-                已停用 ({{ peerStats.disabled }})
+                {{ t('settings.externalConnections.filterDisabled', {disabled: peerStats.disabled}) }}
               </button>
             </div>
           </div>
 
           <!-- 加载中 -->
-          <LxSkeleton v-if="loading && !peers.length" variant="cards" :rows="3" label="正在加载外部连接…" />
+          <LxSkeleton v-if="loading && !peers.length" variant="cards" :rows="3" :label="t('settings.externalConnections.loading')" />
 
           <!-- 加载失败 -->
           <div v-else-if="errorMsg" class="py-8 text-center text-xs text-lx-danger space-y-2 rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas">
@@ -624,7 +613,7 @@ onMounted(() => {
               class="px-3 py-1 text-xs border border-lx-danger-border text-lx-danger hover:bg-lx-danger-soft rounded-md cursor-pointer transition-colors"
               @click="loadPeers"
             >
-              重试
+              {{ t('common.retry') }}
             </button>
           </div>
 
@@ -633,7 +622,7 @@ onMounted(() => {
             v-else-if="!peers.length"
             class="py-12 text-center text-xs text-lx-faint border border-dashed rounded-xl border-lx-border-subtle"
           >
-            暂无外部 ACP Agent，点击右上角「添加 Agent」配置本机 CLI 或选择内置预设。
+            {{ t('settings.externalConnections.empty') }}
           </div>
 
           <!-- 统一细线分隔滚动列表 -->
@@ -642,7 +631,7 @@ onMounted(() => {
             class="ext-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas divide-y divide-lx-border-subtle"
           >
             <div v-if="filteredPeers.length === 0" class="py-10 text-center text-xs text-lx-faint">
-              当前筛选条件下没有外部 ACP Agent
+              {{ t('settings.externalConnections.emptyFiltered') }}
             </div>
             <div
               v-for="peer in filteredPeers"
@@ -702,7 +691,7 @@ onMounted(() => {
                   v-if="peer.enabled && peer.probeStatus === 'ERROR' && peer.lastError"
                   class="mt-2 rounded-md border border-lx-danger-border/40 bg-lx-danger-soft/60 px-2.5 py-1.5 text-xs leading-relaxed text-lx-danger break-all"
                 >
-                  握手失败：{{ peer.lastError }}
+                  {{ t('settings.externalConnections.probeError', {error: peer.lastError}) }}
                 </p>
               </div>
 
@@ -711,7 +700,9 @@ onMounted(() => {
                   type="button"
                   role="switch"
                   :aria-checked="peer.enabled"
-                  :aria-label="`${peer.enabled ? '停用' : '启用'} ${peer.name}`"
+                  :aria-label="peer.enabled
+                    ? t('settings.externalConnections.toggleDisableAria', {name: peer.name})
+                    : t('settings.externalConnections.toggleEnableAria', {name: peer.name})"
                   :disabled="busyId === peer.id"
                   class="ext-switch"
                   @click="handleToggle(peer)"
@@ -721,7 +712,7 @@ onMounted(() => {
 
                 <ActionMenu
                   :items="buildPeerMenuItems(peer)"
-                  label="更多操作"
+                  :label="t('settings.externalConnections.moreActions')"
                   align="end"
                   trigger-class="rounded-md"
                 >
@@ -743,23 +734,25 @@ onMounted(() => {
       <div v-else class="ext-scroll flex-1 min-h-0 overflow-y-auto space-y-4 mt-4 pr-1 pb-4">
         <div class="flex items-center justify-between">
           <h4 class="text-base font-bold tracking-tight text-lx-primary">
-            {{ editingId != null ? '编辑外部 ACP Agent' : '添加外部 ACP Agent' }}
+            {{ editingId != null
+              ? t('settings.externalConnections.formEditTitle')
+              : t('settings.externalConnections.formCreateTitle') }}
           </h4>
           <button
             type="button"
             class="px-3 py-1.5 rounded-md border border-lx-border text-xs font-medium text-lx-secondary hover:bg-lx-surface-hover cursor-pointer transition-colors"
             @click="closeForm"
           >
-            返回列表
+            {{ t('common.backToList') }}
           </button>
         </div>
 
         <!-- 内置预设（仅新增模式显示） -->
         <div v-if="editingId == null" class="space-y-1.5">
-          <label class="text-xs font-medium text-lx-secondary">从常用预设填充</label>
+          <label class="text-xs font-medium text-lx-secondary">{{ t('settings.externalConnections.presetLabel') }}</label>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button
-              v-for="preset in AGENT_PRESETS"
+              v-for="preset in agentPresets"
               :key="preset.peerKey"
               type="button"
               class="rounded-xl border px-3 py-2 text-left transition cursor-pointer"
@@ -776,40 +769,40 @@ onMounted(() => {
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="space-y-1.5">
-            <label class="text-xs font-medium text-lx-secondary">名称</label>
-            <LxInput v-model="form.name" placeholder="例如 Gemini CLI" class="w-full" />
+            <label class="text-xs font-medium text-lx-secondary">{{ t('settings.externalConnections.nameLabel') }}</label>
+            <LxInput v-model="form.name" :placeholder="t('settings.externalConnections.namePlaceholder')" class="w-full" />
           </div>
           <div class="space-y-1.5">
-            <label class="text-xs font-medium text-lx-secondary">标识 peerKey（可选）</label>
-            <LxInput v-model="form.peerKey" placeholder="默认按名称生成，例如 gemini-cli" class="w-full" />
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium text-lx-secondary">启动命令</label>
-            <LxInput v-model="form.command" placeholder="例如 gemini / agy / npx" class="w-full" />
-          </div>
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium text-lx-secondary">启动参数（空格分隔）</label>
-            <LxInput v-model="form.argsText" placeholder="例如 --experimental-acp" class="w-full" />
+            <label class="text-xs font-medium text-lx-secondary">{{ t('settings.externalConnections.peerKeyLabel') }}</label>
+            <LxInput v-model="form.peerKey" :placeholder="t('settings.externalConnections.peerKeyPlaceholder')" class="w-full" />
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="space-y-1.5">
-            <label class="text-xs font-medium text-lx-secondary">权限审批策略</label>
+            <label class="text-xs font-medium text-lx-secondary">{{ t('settings.externalConnections.commandLabel') }}</label>
+            <LxInput v-model="form.command" :placeholder="t('settings.externalConnections.commandPlaceholder')" class="w-full" />
+          </div>
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-lx-secondary">{{ t('settings.externalConnections.argsLabel') }}</label>
+            <LxInput v-model="form.argsText" :placeholder="t('settings.externalConnections.argsPlaceholder')" class="w-full" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-lx-secondary">{{ t('settings.externalConnections.permissionPolicyLabel') }}</label>
             <SettingsSelect
               id="acp-peer-permission-policy"
-              label="权限审批策略"
+              :label="t('settings.externalConnections.permissionPolicyLabel')"
               :model-value="form.permissionPolicy"
-              :options="PERMISSION_POLICY_OPTIONS"
+              :options="permissionPolicyOptions"
               @update:model-value="form.permissionPolicy = ($event as AcpPermissionPolicy)"
             />
           </div>
           <div class="space-y-1.5">
             <div class="flex items-center justify-between gap-2">
-              <label class="text-xs font-medium text-lx-secondary">默认模型（可选）</label>
+              <label class="text-xs font-medium text-lx-secondary">{{ t('settings.externalConnections.defaultModelLabel') }}</label>
               <button
                 v-if="editingId != null"
                 type="button"
@@ -817,13 +810,15 @@ onMounted(() => {
                 class="text-lx-fs-xs font-medium text-lx-accent hover:underline cursor-pointer disabled:opacity-50"
                 @click="handleProbeModelsInForm"
               >
-                {{ probingForm ? '探测中…' : '探测模型' }}
+                {{ probingForm
+                  ? t('settings.externalConnections.probingModels')
+                  : t('settings.externalConnections.probeModels') }}
               </button>
             </div>
             <SettingsSelect
               v-if="formAvailableModels.length > 0"
               id="acp-peer-default-model"
-              label="默认模型"
+              :label="t('settings.externalConnections.defaultModelSelectLabel')"
               :model-value="form.defaultModel"
               :options="modelSelectOptions"
               @update:model-value="form.defaultModel = $event"
@@ -831,15 +826,15 @@ onMounted(() => {
             <LxInput
               v-else
               v-model="form.defaultModel"
-              placeholder="留空沿用外部 Agent 默认；保存后可探测可选列表"
+              :placeholder="t('settings.externalConnections.defaultModelPlaceholder')"
               class="w-full"
             />
           </div>
         </div>
 
         <div class="space-y-1.5">
-          <label class="text-xs font-medium text-lx-secondary">能力描述（可选）</label>
-          <LxInput v-model="form.description" placeholder="说明该外部 Agent 擅长的任务领域" class="w-full" />
+          <label class="text-xs font-medium text-lx-secondary">{{ t('settings.externalConnections.descriptionLabel') }}</label>
+          <LxInput v-model="form.description" :placeholder="t('settings.externalConnections.descriptionPlaceholder')" class="w-full" />
         </div>
 
         <p v-if="formError" class="text-xs text-lx-danger">{{ formError }}</p>
@@ -850,7 +845,7 @@ onMounted(() => {
             class="px-3.5 py-1.5 rounded-xl border border-lx-border-strong text-xs font-medium text-lx-secondary hover:bg-lx-surface-hover cursor-pointer transition"
             @click="closeForm"
           >
-            取消
+            {{ t('common.cancel') }}
           </button>
           <button
             type="button"
@@ -858,7 +853,11 @@ onMounted(() => {
             class="px-4 py-1.5 rounded-xl bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition disabled:opacity-50"
             @click="handleSave"
           >
-            {{ submitting ? '保存中…' : (editingId != null ? '保存修改' : '保存配置') }}
+            {{ submitting
+              ? t('settings.externalConnections.saving')
+              : (editingId != null
+                ? t('settings.externalConnections.saveChanges')
+                : t('settings.externalConnections.saveConfig')) }}
           </button>
         </div>
       </div>
@@ -868,9 +867,9 @@ onMounted(() => {
     <div v-else class="flex-1 min-h-0 flex flex-col overflow-hidden mt-4">
       <div class="shrink-0 flex items-center justify-between gap-4 pb-4 border-b border-lx-border-subtle">
         <div class="min-w-0">
-          <h4 class="text-sm font-medium text-lx-primary">让外部客户端调用本机 LingXi</h4>
+          <h4 class="text-sm font-medium text-lx-primary">{{ t('settings.externalConnections.inboundTitle') }}</h4>
           <p class="mt-0.5 text-xs leading-relaxed text-lx-muted">
-            复制接入说明发给第三方 Agent，可通过标准 ACP（lx acp）或本机 HTTP 控制面驱动 LingXi。
+            {{ t('settings.externalConnections.inboundDesc') }}
           </p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
@@ -880,7 +879,9 @@ onMounted(() => {
             :aria-expanded="inboundPromptExpanded"
             @click="inboundPromptExpanded = !inboundPromptExpanded"
           >
-            <span>{{ inboundPromptExpanded ? '收起提示词' : '查看提示词' }}</span>
+            <span>{{ inboundPromptExpanded
+              ? t('settings.externalConnections.hidePrompt')
+              : t('settings.externalConnections.showPrompt') }}</span>
             <svg
               class="w-3.5 h-3.5 transition-transform duration-150"
               :class="{ 'rotate-180': inboundPromptExpanded }"
@@ -900,16 +901,18 @@ onMounted(() => {
             class="inline-flex items-center h-8 px-3.5 rounded-md bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition-colors"
             @click="copyInboundPrompt"
           >
-            {{ copied ? '已复制' : '复制提示词' }}
+            {{ copied
+              ? t('common.copied')
+              : t('settings.externalConnections.copyPrompt') }}
           </button>
         </div>
       </div>
       <div class="shrink-0 mt-4 rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas p-4">
         <div class="flex items-start justify-between gap-4">
           <div class="min-w-0">
-            <h5 class="text-xs font-medium text-lx-primary">lx CLI 前置依赖</h5>
+            <h5 class="text-xs font-medium text-lx-primary">{{ t('settings.externalConnections.nodeTitle') }}</h5>
             <p class="mt-1 text-xs leading-relaxed text-lx-muted">
-              lx 命令需要一个 Node.js 运行时，由应用按需下载到本机数据目录，不随安装包分发。
+              {{ t('settings.externalConnections.nodeDesc') }}
             </p>
             <p class="mt-2 text-xs font-medium text-lx-primary-soft">{{ nodeSummary }}</p>
             <p v-if="nodeHint" class="mt-0.5 text-xs leading-relaxed text-lx-muted">{{ nodeHint }}</p>
@@ -918,7 +921,7 @@ onMounted(() => {
               class="ext-progress mt-2 h-1.5 w-56 max-w-full"
               :value="nodeRuntime?.percent ?? 0"
               max="100"
-              aria-label="Node 运行时下载进度"
+              :aria-label="t('settings.externalConnections.nodeProgressAria')"
             />
           </div>
           <div class="flex items-center gap-2 shrink-0">
@@ -929,7 +932,7 @@ onMounted(() => {
               class="inline-flex items-center h-8 px-3 rounded-md border border-lx-border-subtle bg-lx-surface hover:bg-lx-surface-hover text-lx-secondary text-xs font-medium cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               @click="cancelNodeRuntimeDownload"
             >
-              取消下载
+              {{ t('settings.externalConnections.nodeCancel') }}
             </button>
             <button
               v-else-if="nodeRuntime?.status === 'INSTALLED'"
@@ -938,7 +941,7 @@ onMounted(() => {
               class="inline-flex items-center h-8 px-3 rounded-md border border-lx-border-subtle bg-lx-surface hover:bg-lx-surface-hover text-lx-secondary text-xs font-medium cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               @click="uninstallNodeRuntime"
             >
-              卸载
+              {{ t('settings.externalConnections.nodeUninstall') }}
             </button>
             <button
               v-else-if="nodeCanDownload"
@@ -947,7 +950,9 @@ onMounted(() => {
               class="inline-flex items-center h-8 px-3.5 rounded-md bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               @click="downloadNodeRuntime"
             >
-              {{ nodeRuntime?.status === 'FAILED' ? '重试下载' : '下载运行时' }}
+              {{ nodeRuntime?.status === 'FAILED'
+                ? t('settings.externalConnections.nodeRetry')
+                : t('settings.externalConnections.nodeDownload') }}
             </button>
           </div>
         </div>
