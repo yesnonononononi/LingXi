@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, watch} from 'vue';
-import type {CSSProperties} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {
   PreviewPanelActions,
@@ -45,6 +44,7 @@ import WorkspaceFileTree from './WorkspaceFileTree.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
 import ActionMenu from '../common/ActionMenu.vue';
+import ImageViewport from '../common/ImageViewport.vue';
 import type {ActionMenuItem} from '../common/actionMenu';
 import CodeLineMenu from './CodeLineMenu.vue';
 import type {LineCommentDraft, LineCommentRange} from '../../types/lineReview';
@@ -175,81 +175,16 @@ const activeImage = computed(() => {
   const data = active.value?.data;
   return data?.kind === 'image' ? data : undefined;
 });
-/** 图片解码失败（扩展名是图、内容不是图）：给一次明确说法，别留一片空白。 */
-const imageUnreadable = ref(false);
+/* ---------------- 图片缩放（复用通用 ImageViewport） ---------------- */
 
-/* ---------------- 图片缩放 ---------------- */
+const imageViewportRef = ref<InstanceType<typeof ImageViewport> | null>(null);
 
-/** 图片舞台：缩放要把滚动量按视口中心回填，所以必须拿到真实元素。 */
-const imageStage = ref<HTMLElement | null>(null);
-/** 图片原始像素宽度：读不到时按 1 算，缩放只影响显示宽度。 */
-const imageNaturalWidth = ref(0);
-/** `true` 表示「适应窗口」，此时按容器约束显示；滚动、缩放都会切到像素宽模式。 */
-const imageFit = ref(true);
-const imageZoom = ref(1);
-const IMAGE_MIN_ZOOM = 0.1;
-const IMAGE_MAX_ZOOM = 8;
-
-const resetImageZoom = (): void => {
-  imageFit.value = true;
-  imageZoom.value = 1;
-};
-
-/**
- * 缩放锚点：视口中心正压着图片的哪个相对位置（0~1）。
- * 从「适应窗口」进来时锚点天然是 0.5（整图居中），像素档里则按当前滚动量换算。
- */
-const zoomAnchor = (): { x: number; y: number } => {
-  const stage = imageStage.value;
-  if (!stage || imageFit.value) return { x: 0.5, y: 0.5 };
-  return {
-    x: (stage.scrollLeft + stage.clientWidth / 2) / stage.scrollWidth,
-    y: (stage.scrollTop + stage.clientHeight / 2) / stage.scrollHeight,
-  };
-};
-
-/**
- * 缩到/放到指定倍数：越界一律夹住，别让用户滚出 0.0001 倍那种没法收拾的状态。
- * 缩放后把锚点比例还原成滚动量 —— 否则图片永远从左上角往外长，看着像「在角落放大」。
- */
-const applyImageZoom = (next: number): void => {
-  const anchor = zoomAnchor();
-  imageZoom.value = Math.min(IMAGE_MAX_ZOOM, Math.max(IMAGE_MIN_ZOOM, next));
-  imageFit.value = false;
-  void nextTick(() => {
-    const stage = imageStage.value;
-    if (!stage) return;
-    stage.scrollLeft = anchor.x * stage.scrollWidth - stage.clientWidth / 2;
-    stage.scrollTop = anchor.y * stage.scrollHeight - stage.clientHeight / 2;
-  });
-};
-
-const zoomImageBy = (factor: number): void => applyImageZoom(imageZoom.value * factor);
-
-/** Ctrl/⌘ + 滚轮才缩放：普通滚轮留给滚动条，否则大图根本滚不动。 */
-const handleImageWheel = (event: WheelEvent): void => {
-  if (!event.ctrlKey && !event.metaKey) return;
-  event.preventDefault();
-  zoomImageBy(event.deltaY < 0 ? 1.15 : 1 / 1.15);
-};
-
-const imageStyle = computed<CSSProperties>(() => {
-  if (imageFit.value) return {};
-  return {
-    width: `${Math.max(1, Math.round((imageNaturalWidth.value || 1) * imageZoom.value))}px`,
-    height: 'auto',
-    maxWidth: 'none',
-    maxHeight: 'none',
-  };
-});
-
-const imageZoomLabel = computed<string>(() =>
-  imageFit.value ? t('filePreview.zoomFit') : `${Math.round(imageZoom.value * 100)}%`);
-
-watch(activeImage, () => {
-  imageUnreadable.value = false;
-  imageNaturalWidth.value = 0;
-  resetImageZoom();
+const resetImageZoom = (): void => imageViewportRef.value?.resetZoom();
+const zoomImageBy = (factor: number): void => imageViewportRef.value?.zoomBy(factor);
+const imageZoomLabel = computed<string>(() => {
+  const vp = imageViewportRef.value;
+  if (!vp || vp.isFit) return t('filePreview.zoomFit');
+  return `${vp.zoomPercent}%`;
 });
 const activePlanTab = computed<PlanPreviewTab | undefined>(() =>
   isPlanMode.value ? props.planTabs.find(tab => tab.id === activeTargetId.value) : undefined
@@ -1388,26 +1323,24 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
               :reveal-initial="false"
             />
           </div>
-          <!-- 图片标签：只渲染一张 <img>，源码/差异/行定位一律不参与；Ctrl/⌘+滚轮或双击缩放 -->
-          <div
+          <!-- 图片标签：复用通用 ImageViewport，支持真实尺寸缩放、Ctrl/⌘+滚轮、双击切换与右键拖动 -->
+          <ImageViewport
             v-if="activeImage"
-            ref="imageStage"
-            class="image-preview"
-            :class="{ 'is-zoomed': !imageFit }"
+            ref="imageViewportRef"
+            class="image-preview-host"
+            viewport-class="image-preview"
+            :src="activeImage.objectUrl"
+            :alt="active?.name ?? ''"
+            zoom-mode="natural"
+            :min-zoom="0.1"
+            :max-zoom="8"
+            dblclick-toggle
             data-testid="file-image-preview"
-            @wheel="handleImageWheel"
-            @dblclick="imageFit ? applyImageZoom(1) : resetImageZoom()"
           >
-            <img
-              v-if="!imageUnreadable"
-              :src="activeImage.objectUrl"
-              :alt="active?.name ?? ''"
-              :style="imageStyle"
-              @load="imageNaturalWidth = ($event.target as HTMLImageElement).naturalWidth"
-              @error="imageUnreadable = true"
-            />
-            <div v-else class="preview-placeholder">{{ t('filePreview.imageUnreadable') }}</div>
-          </div>
+            <template #error>
+              <div class="preview-placeholder">{{ t('filePreview.imageUnreadable') }}</div>
+            </template>
+          </ImageViewport>
           <CodePreview
             v-show="!!activeText && !(hasEdit && isDiffMode) && !showMarkdownPreview"
             :tabs="tabs" :activeId="activeFileIdResolved" :isDark="isDark"
@@ -1626,45 +1559,13 @@ button:disabled { opacity: .4; cursor: default; }
 .file-heading { display: flex; align-items: center; min-width: 0; flex: 1 1 140px; }
 .file-heading strong { font-size: var(--lx-font-size-xl); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-preview { flex: 1; min-height: 0; overflow: hidden; }
-/*
- * 图片视图：默认「适应窗口」。
- * 用 flex 而不是 grid —— 百分比 max-height 要相对**有确定高度**的容器解析，grid 的自动轨道
- * 会让它退化成 none，图直接被裁掉一半（2026-11-29 实际踩到）。
- */
-.image-preview {
+/* 图片视图外壳：具体真实尺寸缩放与右键拖动由通用 ImageViewport 承载 */
+.image-preview-host {
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
+}
+.image-preview-host :deep(.image-preview) {
   padding: 12px;
-  box-sizing: border-box;
   background-color: color-mix(in srgb, var(--file-line) 20%, transparent);
-}
-.image-preview img {
-  display: block;
-  /*
-   * 必须是 flex:none。img 是 flex item，默认 `flex-shrink:1` 且 `min-width:auto` 按固有宽度解析：
-   * 内联 width 一旦大于容器就被压回容器宽、小于原图又被固有宽度顶住 —— 放大/缩小两端都被吞掉，
-   * 只剩标签上的百分比在变（2026-12 用户实际踩到）。
-   */
-  flex: none;
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-}
-/*
- * 放大档：容器可滚动，但**不能用 align-items/justify-content 居中** —— 内容超出容器时
- * 居中对齐会把左上角推到滚动区之外，永远滚不到。所以交给 img 的 `margin:auto`：
- * 小于容器时自动外边距吸收剩余空间（居中），大于容器时 auto 归零，从左上起排且能滚到四角。
- */
-.image-preview.is-zoomed {
-  overflow: auto;
-  align-items: flex-start;
-  justify-content: flex-start;
-}
-.image-preview.is-zoomed img {
-  margin: auto;
 }
 .image-zoom {
   display: inline-flex;

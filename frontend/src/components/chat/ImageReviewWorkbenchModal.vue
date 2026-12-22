@@ -2,6 +2,7 @@
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import type {ImageReviewDraftItem, NormalizedRect} from '../../types/chatInputSchema';
 import LxInput from '../common/LxInput.vue';
+import ImageViewport from '../common/ImageViewport.vue';
 
 const props = defineProps<{
   open: boolean;
@@ -16,19 +17,31 @@ const emit = defineEmits<{
   (e: 'save', items: ImageReviewDraftItem[]): void;
 }>();
 
-const ZOOM_STEPS = [50, 75, 100, 125, 150, 175, 200] as const;
-const ZOOM_WHEEL_STEP = 10;
+const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+const ZOOM_WHEEL_STEP = 0.1;
 const DRAG_THRESHOLD = 8;
+const POPOVER_WIDTH = 268;
+const POPOVER_HEIGHT = 180;
+const POPOVER_GAP = 10;
+const POPOVER_EDGE_PAD = 8;
 
-const zoom = ref<number>(100);
+const sidebarCollapsed = ref(false);
+const viewportTick = ref(0);
 const items = ref<ImageReviewDraftItem[]>([]);
 const selectedId = ref<string | null>(null);
 const editingId = ref<string | null>(null);
 const pendingItem = ref<ImageReviewDraftItem | null>(null);
 const draftCommentText = ref('');
 
-const imgRef = ref<HTMLImageElement | null>(null);
+const imageViewportRef = ref<InstanceType<typeof ImageViewport> | null>(null);
 const textareaRef = ref<InstanceType<typeof LxInput> | null>(null);
+
+const zoom = computed<number>(() => imageViewportRef.value?.zoomPercent ?? 100);
+const isPanning = computed<boolean>(() => imageViewportRef.value?.isPanning ?? false);
+const baseSize = computed<{width: number; height: number} | null>(() => imageViewportRef.value?.baseSize ?? null);
+const viewportRef = computed<HTMLElement | null>(() => imageViewportRef.value?.viewportEl ?? null);
+const stageRef = computed<HTMLElement | null>(() => imageViewportRef.value?.stageEl ?? null);
+const imgRef = computed<HTMLImageElement | null>(() => imageViewportRef.value?.imgEl ?? null);
 
 /** 拖拽画框时的临时可视化归一化选区 */
 const drawingRect = ref<NormalizedRect | null>(null);
@@ -67,7 +80,11 @@ watch(
     editingId.value = null;
     pendingItem.value = null;
     draftCommentText.value = '';
-    zoom.value = 100;
+    sidebarCollapsed.value = false;
+    void nextTick(() => {
+      imageViewportRef.value?.resetZoom();
+      imageViewportRef.value?.recomputeBaseSize();
+    });
   },
   {immediate: true},
 );
@@ -109,23 +126,8 @@ const renderCropFromImage = (rect: NormalizedRect): Promise<{dataUrl: string; bl
   }
 };
 
-const zoomOut = () => {
-  const prev = [...ZOOM_STEPS].reverse().find(step => step < zoom.value);
-  if (prev !== undefined) zoom.value = prev;
-};
-
-const zoomIn = () => {
-  const next = ZOOM_STEPS.find(step => step > zoom.value);
-  if (next !== undefined) zoom.value = next;
-};
-
-const onCanvasWheel = (event: WheelEvent) => {
-  if (!event.ctrlKey && !event.metaKey) return;
-  event.preventDefault();
-  if (event.deltaY === 0) return;
-  const delta = event.deltaY < 0 ? ZOOM_WHEEL_STEP : -ZOOM_WHEEL_STEP;
-  zoom.value = clamp(zoom.value + delta, ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.length - 1]);
-};
+const zoomOut = () => imageViewportRef.value?.zoomOut();
+const zoomIn = () => imageViewportRef.value?.zoomIn();
 
 const clearAll = () => {
   items.value = [];
@@ -369,15 +371,88 @@ const handleConfirm = async () => {
   emit('save', finalized);
 };
 
+watch(sidebarCollapsed, () => {
+  void nextTick(() => {
+    viewportTick.value += 1;
+  });
+});
+
 const popoverStyle = computed(() => {
   const target = activePopoverItem.value;
   if (!target) return {};
-  const placeLeft = target.rect.x + target.rect.w > 0.68;
+  void viewportTick.value;
+  const factor = zoom.value / 100;
+  const stageW = baseSize.value
+    ? Math.max(1, Math.round(baseSize.value.width * factor))
+    : (stageRef.value?.clientWidth || imgRef.value?.clientWidth || 0);
+  const stageH = baseSize.value
+    ? Math.max(1, Math.round(baseSize.value.height * factor))
+    : (stageRef.value?.clientHeight || imgRef.value?.clientHeight || 0);
+
+  if (!stageW || !stageH) {
+    return {
+      left: `${Math.min(0.68, target.rect.x + target.rect.w + 0.015) * 100}%`,
+      top: `${clamp(target.rect.y, 0.02, 0.65) * 100}%`,
+    };
+  }
+
+  const boxLeft = target.rect.x * stageW;
+  const boxRight = (target.rect.x + target.rect.w) * stageW;
+  const boxTop = target.rect.y * stageH;
+  const boxBottom = (target.rect.y + target.rect.h) * stageH;
+
+  // 将滚动视口的可视边界映射到画布舞台像素坐标系，兼容放大滚动与缩小居中留白
+  let visLeft = 0;
+  let visRight = stageW;
+  let visTop = 0;
+  let visBottom = stageH;
+  const vp = viewportRef.value;
+  const stage = stageRef.value;
+  if (vp && stage) {
+    const vpRect = vp.getBoundingClientRect();
+    const stageRect = stage.getBoundingClientRect();
+    if (vpRect.width > 0 && vpRect.height > 0) {
+      visLeft = vpRect.left - stageRect.left;
+      visRight = vpRect.right - stageRect.left;
+      visTop = vpRect.top - stageRect.top;
+      visBottom = vpRect.bottom - stageRect.top;
+    }
+  }
+
+  const minX = visLeft + POPOVER_EDGE_PAD;
+  const maxX = Math.max(minX, visRight - POPOVER_WIDTH - POPOVER_EDGE_PAD);
+  const minY = visTop + POPOVER_EDGE_PAD;
+  const maxY = Math.max(minY, visBottom - POPOVER_HEIGHT - POPOVER_EDGE_PAD);
+
+  const rightCandidate = boxRight + POPOVER_GAP;
+  const leftCandidate = boxLeft - POPOVER_WIDTH - POPOVER_GAP;
+  const fitsRight = rightCandidate + POPOVER_WIDTH <= visRight - POPOVER_EDGE_PAD;
+  const fitsLeft = leftCandidate >= visLeft + POPOVER_EDGE_PAD;
+
+  let left: number;
+  let top: number;
+  if (fitsRight) {
+    left = rightCandidate;
+    top = clamp(boxTop, minY, maxY);
+  } else if (fitsLeft) {
+    left = leftCandidate;
+    top = clamp(boxTop, minY, maxY);
+  } else {
+    left = clamp(boxLeft, minX, maxX);
+    const belowCandidate = boxBottom + POPOVER_GAP;
+    const aboveCandidate = boxTop - POPOVER_HEIGHT - POPOVER_GAP;
+    if (belowCandidate + POPOVER_HEIGHT <= visBottom - POPOVER_EDGE_PAD) {
+      top = belowCandidate;
+    } else if (aboveCandidate >= visTop + POPOVER_EDGE_PAD) {
+      top = aboveCandidate;
+    } else {
+      top = clamp(boxTop, minY, maxY);
+    }
+  }
+
   return {
-    left: placeLeft
-      ? `${Math.max(0.02, target.rect.x - 0.34) * 100}%`
-      : `${Math.min(0.68, target.rect.x + target.rect.w + 0.015) * 100}%`,
-    top: `${clamp(target.rect.y, 0.02, 0.65) * 100}%`,
+    left: `${Math.round(left)}px`,
+    top: `${Math.round(top)}px`,
   };
 });
 
@@ -392,8 +467,19 @@ const onGlobalKeydown = (e: KeyboardEvent) => {
   }
 };
 
-onMounted(() => window.addEventListener('keydown', onGlobalKeydown));
-onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
+const onWindowResize = () => {
+  if (!props.open) return;
+  viewportTick.value += 1;
+};
+
+onMounted(() => {
+  window.addEventListener('keydown', onGlobalKeydown);
+  window.addEventListener('resize', onWindowResize);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onGlobalKeydown);
+  window.removeEventListener('resize', onWindowResize);
+});
 </script>
 
 <template>
@@ -422,6 +508,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
           <div class="flex items-center gap-2 flex-none">
             <button
               type="button"
+              class="h-8 px-2.5 rounded-lg border border-lx-border-subtle bg-transparent text-xs text-lx-secondary hover:text-lx-primary hover:bg-lx-primary/5 inline-flex items-center gap-1.5 transition cursor-pointer"
+              :title="sidebarCollapsed ? '展开评论列表' : '收起评论列表'"
+              :aria-label="sidebarCollapsed ? '展开评论列表' : '收起评论列表'"
+              :aria-expanded="!sidebarCollapsed"
+              data-testid="image-review-sidebar-toggle"
+              @click="sidebarCollapsed = !sidebarCollapsed"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="M15 3v18" />
+              </svg>
+              <span v-if="sidebarCollapsed && items.length > 0" class="tabular-nums">{{ items.length }}</span>
+            </button>
+            <button
+              type="button"
               class="h-8 px-3 rounded-lg border border-lx-border-subtle bg-transparent text-xs text-lx-secondary hover:text-lx-primary hover:bg-lx-primary/5 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
               :disabled="items.length === 0"
               @click="clearAll"
@@ -439,25 +540,31 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
         </header>
 
         <!-- 主工作台两栏：左侧画布 + 右侧 332px 评论列表 -->
-        <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_332px]">
-          <!-- 左侧画布区 + 左下角悬浮缩放 -->
-          <div class="relative min-w-0 min-h-0 flex bg-lx-surface-sunken" @wheel="onCanvasWheel">
-            <div class="flex-1 min-w-0 min-h-0 overflow-auto flex items-center justify-center p-6 select-none">
-              <div
-                class="relative inline-block leading-none border border-lx-border bg-lx-surface shadow-md origin-center"
-                :class="canAddMore ? 'cursor-crosshair' : 'cursor-default'"
-                :style="{transform: `scale(${zoom / 100})`}"
-                @mousedown="onCanvasMouseDown"
-              >
-                <img
-                  ref="imgRef"
-                  :src="imageSrc"
-                  :alt="imageName"
-                  crossorigin="anonymous"
-                  class="block max-w-full max-h-[calc(86vh-140px)] w-auto h-auto pointer-events-none"
-                  draggable="false"
-                />
-
+        <div
+          class="flex-1 min-h-0 grid grid-cols-1"
+          :class="sidebarCollapsed ? '' : 'lg:grid-cols-[minmax(0,1fr)_332px]'"
+        >
+          <!-- 左侧画布区 + 左下角悬浮缩放（真实尺寸缩放与右键拖动复用通用 ImageViewport） -->
+          <div class="relative min-w-0 min-h-0 flex bg-lx-surface-sunken">
+            <ImageViewport
+              ref="imageViewportRef"
+              :src="imageSrc"
+              :alt="imageName"
+              zoom-mode="fit-relative"
+              :min-zoom="ZOOM_STEPS[0]"
+              :max-zoom="ZOOM_STEPS[ZOOM_STEPS.length - 1]"
+              :zoom-steps="ZOOM_STEPS"
+              :wheel-step="ZOOM_WHEEL_STEP"
+              :fit-padding="48"
+              block-context-menu
+              crossorigin="anonymous"
+              viewport-class="p-6"
+              :stage-class="`border border-lx-border bg-lx-surface shadow-md ${isPanning ? 'cursor-grabbing' : canAddMore ? 'cursor-crosshair' : 'cursor-default'}`"
+              :image-class="baseSize ? 'block w-full h-full pointer-events-none' : 'block max-w-full max-h-[calc(86vh-140px)] w-auto h-auto pointer-events-none'"
+              @stage-mousedown="onCanvasMouseDown"
+              @viewport-change="viewportTick += 1"
+            >
+              <template #overlay>
                 <!-- 选区叠加层 -->
                 <div class="absolute inset-0">
                   <!-- 正在拖拽中的虚线框 -->
@@ -571,8 +678,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
                     </div>
                   </div>
                 </div>
-              </div>
-            </div>
+              </template>
+            </ImageViewport>
 
             <!-- 左下角悬浮缩放控件 -->
             <div
@@ -583,7 +690,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
                 type="button"
                 class="w-6 h-6 rounded grid place-items-center text-sm text-lx-secondary hover:text-lx-primary hover:bg-lx-primary/8 disabled:opacity-35 bg-transparent border-0 cursor-pointer"
                 aria-label="缩小画布"
-                :disabled="zoom <= ZOOM_STEPS[0]"
+                :disabled="zoom <= Math.round(ZOOM_STEPS[0] * 100)"
                 @click="zoomOut"
               >
                 −
@@ -593,7 +700,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
                 type="button"
                 class="w-6 h-6 rounded grid place-items-center text-sm text-lx-secondary hover:text-lx-primary hover:bg-lx-primary/8 disabled:opacity-35 bg-transparent border-0 cursor-pointer"
                 aria-label="放大画布"
-                :disabled="zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]"
+                :disabled="zoom >= Math.round(ZOOM_STEPS[ZOOM_STEPS.length - 1] * 100)"
                 @click="zoomIn"
               >
                 +
@@ -602,7 +709,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
           </div>
 
           <!-- 右侧 332px 评论列表侧栏 -->
-          <aside class="border-t lg:border-t-0 lg:border-l border-lx-border-subtle bg-lx-surface flex flex-col justify-between min-h-0">
+          <aside
+            v-if="!sidebarCollapsed"
+            class="border-t lg:border-t-0 lg:border-l border-lx-border-subtle bg-lx-surface flex flex-col justify-between min-h-0"
+          >
             <div class="flex-1 min-h-0 flex flex-col">
               <div class="flex-none px-[18px] py-3 border-b border-lx-border-subtle flex items-center justify-between gap-2">
                 <h2 class="m-0 text-[13.5px] font-semibold tracking-tight text-lx-primary">评论列表</h2>

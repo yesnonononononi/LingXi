@@ -2,6 +2,7 @@
 import {computed, nextTick, ref, watch} from 'vue';
 import {t} from '../../i18n';
 import {IMAGE_MENU_NAME_ATTR, IMAGE_MENU_SRC_ATTR, IMAGE_MENU_TARGET_ATTR} from '../../utils/contextMenu';
+import ImageViewport from './ImageViewport.vue';
 
 /**
  * 图片放大预览对话框 —— 全站唯一实现。
@@ -10,9 +11,8 @@ import {IMAGE_MENU_NAME_ATTR, IMAGE_MENU_SRC_ATTR, IMAGE_MENU_TARGET_ATTR} from 
  * 浏览器会把焦点还给触发元素；各写一份迟早走偏。消息气泡（`MessageImage`）与输入区附件 chip
  * 都指到这里，不要再手写第二套遮罩/关闭逻辑。</p>
  *
- * <p>右键菜单也不在这里另挂一套监听：大图只声明「我是可操作的图片」这组属性，
- * 全站唯一的右键菜单（`common/ContextMenu.vue`）据此改出「复制图片 / 保存图片」两项。
- * 属性名从 `utils/contextMenu` 取，渲染方与探测方共用同一份字面量。</p>
+ * <p>真实尺寸缩放与右键拖动复用通用 `ImageViewport`；右键菜单仍由全站唯一的 `common/ContextMenu.vue`
+ * 接管——原地右键松开时放行 `contextmenu` 弹出「复制图片 / 保存图片」，右键拖动超过阈值时自动抑制菜单。</p>
  */
 
 const props = withDefaults(defineProps<{
@@ -34,6 +34,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{(event: 'close'): void}>();
 
 const dialogRef = ref<HTMLDialogElement | null>(null);
+const viewportRef = ref<InstanceType<typeof ImageViewport> | null>(null);
 
 /**
  * 大图上的右键菜单落点属性。
@@ -46,6 +47,16 @@ const imageMenuAttrs = computed<Record<string, string>>(() => ({
   [IMAGE_MENU_SRC_ATTR]: props.src,
   [IMAGE_MENU_NAME_ATTR]: props.name,
 }));
+
+const zoomLabel = computed<string>(() => {
+  const vp = viewportRef.value;
+  if (!vp || vp.isFit) return t('filePreview.zoomFit');
+  return `${vp.zoomPercent}%`;
+});
+
+const zoomOut = (): void => viewportRef.value?.zoomOut();
+const zoomIn = (): void => viewportRef.value?.zoomIn();
+const resetZoom = (): void => viewportRef.value?.resetZoom();
 
 /** 请求关闭：只发意图，受控状态归宿主。 */
 const requestClose = (): void => {
@@ -76,6 +87,9 @@ watch(() => props.open, async (open: boolean) => {
   // 首帧元素还没挂上（immediate），等一次渲染再同步。
   await nextTick();
   syncDialog(open);
+  if (open) {
+    viewportRef.value?.resetZoom();
+  }
 }, {immediate: true});
 
 /**
@@ -115,15 +129,54 @@ const handleKeydown = (event: KeyboardEvent): void => {
           :title="t('common.close')"
           @click.stop="requestClose"
         >×</button>
+        <div class="lx-image-lightbox__zoom" role="group" :aria-label="t('filePreview.imageZoom')">
+          <button
+            type="button"
+            class="lx-image-lightbox__zoom-btn"
+            :title="t('filePreview.zoomOut')"
+            :aria-label="t('filePreview.zoomOut')"
+            @click.stop="zoomOut"
+          >−</button>
+          <button
+            type="button"
+            class="lx-image-lightbox__zoom-label"
+            :title="t('filePreview.zoomFitHint')"
+            @click.stop="resetZoom"
+          >{{ zoomLabel }}</button>
+          <button
+            type="button"
+            class="lx-image-lightbox__zoom-btn"
+            :title="t('filePreview.zoomIn')"
+            :aria-label="t('filePreview.zoomIn')"
+            @click.stop="zoomIn"
+          >+</button>
+        </div>
       </div>
-      <img
+      <ImageViewport
         v-if="open"
-        class="lx-image-lightbox__image"
+        ref="viewportRef"
+        class="lx-image-lightbox__viewport"
         :src="src"
         :alt="name"
-        decoding="async"
-        v-bind="imageMenuAttrs"
-      />
+        zoom-mode="natural"
+        :min-zoom="0.1"
+        :max-zoom="8"
+        dblclick-toggle
+      >
+        <template #image="{imageStyle, onLoad, onError}">
+          <img
+            class="lx-image-lightbox__image"
+            :src="src"
+            :alt="name"
+            :style="imageStyle"
+            decoding="async"
+            draggable="false"
+            v-bind="imageMenuAttrs"
+            @load="onLoad"
+            @error="onError"
+          />
+        </template>
+      </ImageViewport>
     </dialog>
   </Teleport>
 </template>
@@ -143,17 +196,64 @@ const handleKeydown = (event: KeyboardEvent): void => {
   color: var(--lx-text-secondary);
 }
 
+.lx-image-lightbox[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .lx-image-lightbox::backdrop {
   background: var(--lx-overlay);
 }
 
 .lx-image-lightbox__toolbar {
+  flex: none;
   display: flex;
+  flex-direction: row-reverse;
   align-items: center;
-  /* 只剩关闭按钮：靠右对齐，别让 justify-content: space-between 把它顶到左边。 */
-  justify-content: flex-end;
-  gap: 1rem;
+  justify-content: flex-start;
+  gap: 0.75rem;
   margin-bottom: 0.75rem;
+}
+
+.lx-image-lightbox__zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--lx-border-subtle);
+  border-radius: var(--lx-radius-sm);
+  background: var(--lx-surface);
+}
+
+.lx-image-lightbox__zoom-btn,
+.lx-image-lightbox__zoom-label {
+  height: 1.625rem;
+  border: 0;
+  border-radius: calc(var(--lx-radius-sm) - 2px);
+  background: transparent;
+  color: inherit;
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.lx-image-lightbox__zoom-btn {
+  width: 1.625rem;
+  font-size: 0.95rem;
+}
+
+.lx-image-lightbox__zoom-label {
+  min-width: 3.25rem;
+  padding: 0 0.375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lx-image-lightbox__zoom-btn:hover,
+.lx-image-lightbox__zoom-label:hover {
+  background: var(--lx-surface-hover);
+  color: var(--lx-text-primary);
 }
 
 .lx-image-lightbox__close {
@@ -174,13 +274,23 @@ const handleKeydown = (event: KeyboardEvent): void => {
   background: var(--lx-surface-hover);
 }
 
-.lx-image-lightbox__close:focus-visible {
+.lx-image-lightbox__close:focus-visible,
+.lx-image-lightbox__zoom-btn:focus-visible,
+.lx-image-lightbox__zoom-label:focus-visible {
   outline: 2px solid currentColor;
-  outline-offset: 3px;
+  outline-offset: 2px;
+}
+
+.lx-image-lightbox__viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  max-height: 78vh;
 }
 
 .lx-image-lightbox__image {
   display: block;
+  flex: none;
   max-width: 100%;
   max-height: 78vh;
   margin: auto;

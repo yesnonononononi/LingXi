@@ -93,9 +93,15 @@ function mountInputArea(t: unknown): MemoryNode {
     .replace('<Teleport to="body">', '')
     .replace('</Teleport>', '');
   assert.ok(!lightboxSource.includes('Teleport'), '摘掉 Teleport 外壳失败：模板结构变了，请同步本用例');
+  const viewport = harness.componentFromSrc('components/common/ImageViewport.vue', {
+    compileId: 'image-viewport-under-test',
+  });
   const lightbox = harness.componentFromSrc('components/common/ImageLightbox.vue', {
     compileId: 'image-lightbox-under-test',
     sourceOverrides: [{test: /common[/\\]ImageLightbox\.vue$/, source: lightboxSource}],
+    moduleStubs: [
+      {test: /ImageViewport\.vue$/, exports: {__esModule: true, default: viewport}},
+    ],
   });
   const component = harness.componentFromSrc('components/chat/ChatInputArea.vue', {
     compileId: 'chat-input-image-preview',
