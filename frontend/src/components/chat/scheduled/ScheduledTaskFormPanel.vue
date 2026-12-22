@@ -7,12 +7,14 @@
  */
 import { computed, reactive, ref } from 'vue';
 import LxSelect from '../../common/LxSelect.vue';
+import LxInput from '../../common/LxInput.vue';
+import CronSchedulePicker from '../../common/CronSchedulePicker.vue';
 import { t } from '../../../i18n';
 import type { AgentVO, ModelConfig, WorkspaceVO } from '../../../types/chat';
 import type { ScheduledTaskCommand, ScheduledTaskPermissionMode, ScheduledTaskScheduleType, ScheduledTaskVO } from '../../../types/scheduledTask';
 import type { SelectOption } from '../../../types/ui';
 import { providerGroupedOptions } from '../../../utils/modelOptions';
-import LxInput from '../../common/LxInput.vue';
+import { DEFAULT_CRON_EXPRESSION } from '../../../utils/cronSchedule';
 
 const props = defineProps<{
   models: ModelConfig[];
@@ -42,7 +44,7 @@ type FormState = {
   intervalSeconds: number | '';
   /** 调度类型：固定间隔或 cron，决定提交哪一组调度参数。 */
   scheduleType: ScheduledTaskScheduleType;
-  /** 5 段 cron 表达式（分 时 日 月 周）；语法对错由后端权威判定。 */
+  /** 5 段 cron 表达式（分 时 日 月 周）；由 CronSchedulePicker 可视化维护。 */
   cronExpression: string;
   retryPercent: number | '';
   /** 留空 = 不限次数。 */
@@ -67,7 +69,7 @@ function defaultForm(): FormState {
     inputText: '',
     intervalSeconds: 600,
     scheduleType: 'FIXED_INTERVAL',
-    cronExpression: '',
+    cronExpression: DEFAULT_CRON_EXPRESSION,
     retryPercent: 10,
     targetSuccess: '',
     maxRetries: 0,
@@ -92,7 +94,7 @@ function formFromTask(task: ScheduledTaskVO): FormState {
     inputText: task.inputText,
     intervalSeconds: Math.round((task.intervalMs ?? 600_000) / 1000),
     scheduleType: task.scheduleType ?? 'FIXED_INTERVAL',
-    cronExpression: task.cronExpression ?? '',
+    cronExpression: task.cronExpression ?? DEFAULT_CRON_EXPRESSION,
     retryPercent: task.retryIntervalPercent,
     targetSuccess: task.targetSuccessCount ?? '',
     maxRetries: task.maxConsecutiveRetries,
@@ -140,6 +142,13 @@ const agentOptions = computed<SelectOption<string>[]>(() => [
   { value: '', label: t('chat.scheduledTasks.fields.defaultOption') },
   ...props.agents.map(agent => ({ value: String(agent.id), label: agent.name })),
 ]);
+
+function selectScheduleType(next: ScheduledTaskScheduleType): void {
+  form.scheduleType = next;
+  if (next === 'CRON' && !form.cronExpression.trim()) {
+    form.cronExpression = DEFAULT_CRON_EXPRESSION;
+  }
+}
 
 /**
  * 附件部分上传失败后的收口：任务本身已入库，切到编辑态并把没传成功的文件留在待传列表，
@@ -216,179 +225,208 @@ defineExpose({ markUploadRetry });
 </script>
 
 <template>
-  <div class="mt-4 flex-1 overflow-y-auto pr-1 space-y-3 text-xs">
-    <div class="grid grid-cols-2 gap-3">
-      <label class="flex flex-col gap-1">
-        <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.title') }}</span>
-        <LxInput
-          v-model="form.title"
-          type="text"
-          class="w-full"
-          :placeholder="t('chat.scheduledTasks.fields.titlePlaceholder')"
-        />
-      </label>
-      <label class="flex flex-col gap-1">
-        <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.permission') }}</span>
-        <LxSelect
-          id="scheduled-task-permission"
-          v-model="form.permission"
-          data-testid="scheduled-permission-select"
-          :label="t('chat.scheduledTasks.fields.permission')"
-          :options="permissionOptions"
-        />
-      </label>
-    </div>
-
-    <label class="flex flex-col gap-1">
-      <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.inputText') }}</span>
-      <LxInput
-        v-model="form.inputText"
-        multiline
-        rows="4"
-        class="w-full resize-y"
-        :placeholder="t('chat.scheduledTasks.fields.inputPlaceholder')"
-      />
-    </label>
-
-    <div class="grid grid-cols-2 gap-3">
-      <label class="flex flex-col gap-1">
-        <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.scheduleType') }}</span>
-        <LxSelect
-          id="scheduled-task-schedule-type"
-          v-model="form.scheduleType"
-          data-testid="scheduled-schedule-type-select"
-          :label="t('chat.scheduledTasks.fields.scheduleType')"
-          :options="scheduleTypeOptions"
-        />
-      </label>
-      <label v-if="form.scheduleType === 'CRON'" class="flex flex-col gap-1">
-        <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.cronExpression') }}</span>
-        <LxInput
-          v-model="form.cronExpression"
-          type="text"
-          class="w-full"
-          :placeholder="t('chat.scheduledTasks.fields.cronPlaceholder')"
-        />
-      </label>
-    </div>
-
-    <div class="grid grid-cols-4 gap-3">
-      <label v-if="form.scheduleType === 'FIXED_INTERVAL'" class="flex flex-col gap-1">
-        <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.intervalSeconds') }}</span>
-        <LxInput
-          v-model.number="form.intervalSeconds"
-          type="number"
-          min="10"
-          step="1"
-          class="w-full"
-        />
-      </label>
-      <label class="flex flex-col gap-1">
-        <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.retryPercent') }}</span>
-        <LxInput
-          v-model.number="form.retryPercent"
-          type="number"
-          min="1"
-          max="100"
-          class="w-full"
-        />
-      </label>
-      <label class="flex flex-col gap-1">
-        <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.maxRetries') }}</span>
-        <LxInput
-          v-model.number="form.maxRetries"
-          type="number"
-          min="0"
-          class="w-full"
-        />
-      </label>
-      <label class="flex flex-col gap-1">
-        <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.targetSuccess') }}</span>
-        <LxInput
-          v-model.number="form.targetSuccess"
-          type="number"
-          min="1"
-          :placeholder="t('chat.scheduledTasks.fields.unlimited')"
-          class="w-full"
-        />
-      </label>
-    </div>
-
-    <div class="grid grid-cols-3 gap-3">
-      <label class="flex flex-col gap-1">
-        <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.workspace') }}</span>
-        <LxSelect
-          id="scheduled-task-workspace"
-          v-model="form.workspaceId"
-          data-testid="scheduled-workspace-select"
-          :label="t('chat.scheduledTasks.fields.workspace')"
-          :options="workspaceOptions"
-        />
-      </label>
-      <label class="flex flex-col gap-1">
-        <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.model') }}</span>
-        <LxSelect
-          id="scheduled-task-model"
-          v-model="form.modelId"
-          data-testid="scheduled-model-select"
-          searchable
-          :label="t('chat.scheduledTasks.fields.model')"
-          :options="modelOptions"
-        />
-      </label>
-      <label class="flex flex-col gap-1">
-        <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.agent') }}</span>
-        <LxSelect
-          id="scheduled-task-agent"
-          v-model="form.agentId"
-          data-testid="scheduled-agent-select"
-          :label="t('chat.scheduledTasks.fields.agent')"
-          :options="agentOptions"
-        />
-      </label>
-    </div>
-
-    <div class="flex flex-col gap-2">
-      <div class="flex items-center justify-between">
-        <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.attachments') }}</span>
-        <label class="px-2.5 py-1 rounded-lg border border-lx-border hover:bg-lx-surface-hover cursor-pointer">
-          {{ t('chat.scheduledTasks.fields.addImages') }}
-          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden" @change="onPickFiles" />
+  <div class="flex-1 min-h-0 flex flex-col text-xs">
+    <!-- 主体双栏：左侧标题与提示词主编辑区 | 右侧结构化配置栏 -->
+    <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <!-- 左栏：标题 + 全高提示词 + 图片附件 -->
+      <section class="min-w-0 min-h-0 flex flex-col gap-3.5 px-6 pt-5 pb-4">
+        <label class="flex-none flex flex-col gap-1.5">
+          <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.title') }}</span>
+          <LxInput
+            v-model="form.title"
+            type="text"
+            autocomplete="off"
+            class="w-full"
+            :placeholder="t('chat.scheduledTasks.fields.titlePlaceholder')"
+          />
         </label>
-      </div>
-      <div v-if="pendingFiles.length" class="flex flex-wrap gap-2">
-        <span
-          v-for="(file, idx) in pendingFiles"
-          :key="`${file.name}-${idx}`"
-          class="inline-flex items-center gap-1.5 rounded-lg border border-lx-border px-2 py-1 text-lx-secondary"
+
+        <label class="flex-1 min-h-0 flex flex-col gap-2">
+          <span class="text-xs font-medium text-lx-secondary">{{ t('chat.scheduledTasks.fields.inputText') }}</span>
+          <LxInput
+            v-model="form.inputText"
+            multiline
+            rows="4"
+            class="flex-1 min-h-[180px] w-full resize-none"
+            :placeholder="t('chat.scheduledTasks.fields.inputPlaceholder')"
+          />
+        </label>
+
+        <div class="flex-none flex items-center justify-between gap-3 min-h-[28px]">
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+            <template v-if="pendingFiles.length">
+              <span
+                v-for="(file, idx) in pendingFiles"
+                :key="`${file.name}-${idx}`"
+                class="inline-flex items-center gap-1.5 h-6 max-w-[220px] rounded-md border border-lx-border bg-lx-input px-2 text-lx-secondary"
+              >
+                <span class="truncate">{{ file.name }}</span>
+                <button
+                  type="button"
+                  class="text-lx-muted hover:text-lx-danger bg-transparent border-0 p-0 cursor-pointer leading-none"
+                  @click="removePendingFile(idx)"
+                >×</button>
+              </span>
+            </template>
+            <span v-else class="text-lx-muted">{{ t('chat.scheduledTasks.fields.attachments') }}</span>
+          </div>
+          <label class="flex-none h-7 px-2.5 rounded-lg border border-lx-border text-lx-secondary hover:text-lx-primary hover:bg-lx-surface-hover inline-flex items-center cursor-pointer transition-colors">
+            {{ t('chat.scheduledTasks.fields.addImages') }}
+            <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden" @change="onPickFiles" />
+          </label>
+        </div>
+      </section>
+
+      <!-- 右栏：配置面板 -->
+      <aside class="min-w-0 min-h-0 overflow-y-auto border-t lg:border-t-0 lg:border-l border-lx-border-subtle px-5 py-4 space-y-4">
+        <label class="flex flex-col gap-1.5">
+          <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.agent') }}</span>
+          <LxSelect
+            id="scheduled-task-agent"
+            v-model="form.agentId"
+            data-testid="scheduled-agent-select"
+            :label="t('chat.scheduledTasks.fields.agent')"
+            :options="agentOptions"
+          />
+        </label>
+
+        <label class="flex flex-col gap-1.5">
+          <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.model') }}</span>
+          <LxSelect
+            id="scheduled-task-model"
+            v-model="form.modelId"
+            data-testid="scheduled-model-select"
+            searchable
+            :label="t('chat.scheduledTasks.fields.model')"
+            :options="modelOptions"
+          />
+        </label>
+
+        <label class="flex flex-col gap-1.5">
+          <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.workspace') }}</span>
+          <LxSelect
+            id="scheduled-task-workspace"
+            v-model="form.workspaceId"
+            data-testid="scheduled-workspace-select"
+            :label="t('chat.scheduledTasks.fields.workspace')"
+            :options="workspaceOptions"
+          />
+        </label>
+
+        <label class="flex flex-col gap-1.5">
+          <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.permission') }}</span>
+          <LxSelect
+            id="scheduled-task-permission"
+            v-model="form.permission"
+            data-testid="scheduled-permission-select"
+            :label="t('chat.scheduledTasks.fields.permission')"
+            :options="permissionOptions"
+          />
+        </label>
+
+        <!-- 调度方式：分段切换 -->
+        <div class="flex flex-col gap-1.5">
+          <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.scheduleType') }}</span>
+          <div
+            class="grid grid-cols-2 gap-1 p-1 rounded-lg border border-lx-border-subtle bg-lx-surface-sunken"
+            role="group"
+            data-testid="scheduled-schedule-type-select"
+            :aria-label="t('chat.scheduledTasks.fields.scheduleType')"
+          >
+            <button
+              v-for="opt in scheduleTypeOptions"
+              :key="opt.value"
+              type="button"
+              class="h-7 rounded-md text-xs font-medium transition-colors cursor-pointer border-0"
+              :class="
+                form.scheduleType === opt.value
+                  ? 'bg-lx-surface text-lx-primary shadow-xs'
+                  : 'bg-transparent text-lx-secondary hover:text-lx-primary'
+              "
+              :aria-pressed="form.scheduleType === opt.value"
+              @click="selectScheduleType(opt.value)"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+        </div>
+
+        <!-- 固定间隔 / 可视化 Cron 日程 -->
+        <label v-if="form.scheduleType === 'FIXED_INTERVAL'" class="flex flex-col gap-1.5">
+          <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.intervalSeconds') }}</span>
+          <LxInput
+            v-model.number="form.intervalSeconds"
+            type="number"
+            min="10"
+            step="1"
+            class="w-full"
+          />
+        </label>
+
+        <CronSchedulePicker
+          v-else
+          v-model="form.cronExpression"
+        />
+
+        <label class="flex flex-col gap-1.5">
+          <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.targetSuccess') }}</span>
+          <LxInput
+            v-model.number="form.targetSuccess"
+            type="number"
+            min="1"
+            :placeholder="t('chat.scheduledTasks.fields.unlimited')"
+            class="w-full"
+          />
+        </label>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <label class="flex flex-col gap-1.5">
+            <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.retryPercent') }}</span>
+            <LxInput
+              v-model.number="form.retryPercent"
+              type="number"
+              min="1"
+              max="100"
+              class="w-full"
+            />
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.maxRetries') }}</span>
+            <LxInput
+              v-model.number="form.maxRetries"
+              type="number"
+              min="0"
+              class="w-full"
+            />
+          </label>
+        </div>
+      </aside>
+    </div>
+
+    <!-- 底栏：左立即执行选项 | 右取消与保存 -->
+    <footer class="flex-none px-5 py-3 border-t border-lx-border-subtle flex items-center justify-between gap-4">
+      <label class="inline-flex items-center gap-2 text-lx-secondary cursor-pointer select-none">
+        <input v-model="form.runImmediately" type="checkbox" class="cursor-pointer" />
+        <span>{{ t('chat.scheduledTasks.fields.runImmediately') }}</span>
+      </label>
+
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          class="h-8 px-3.5 rounded-lg border border-lx-border text-lx-secondary hover:text-lx-primary hover:bg-lx-surface-hover cursor-pointer transition-colors"
+          @click="emit('cancel')"
         >
-          <span>{{ file.name }}</span>
-          <button type="button" class="text-lx-danger cursor-pointer" @click="removePendingFile(idx)">×</button>
-        </span>
+          {{ t('common.cancel') }}
+        </button>
+        <button
+          type="button"
+          :disabled="saving"
+          class="h-8 px-4 rounded-lg bg-lx-accent text-lx-on-accent font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer transition-opacity"
+          @click="submit"
+        >
+          {{ saving ? t('common.saving') : t('common.save') }}
+        </button>
       </div>
-    </div>
-
-    <label class="inline-flex items-center gap-2 text-lx-secondary cursor-pointer">
-      <input v-model="form.runImmediately" type="checkbox" />
-      <span>{{ t('chat.scheduledTasks.fields.runImmediately') }}</span>
-    </label>
-
-    <div class="flex justify-end gap-2 pt-3 border-t border-lx-border-subtle">
-      <button
-        type="button"
-        class="px-3 py-1.5 rounded-lg border border-lx-border text-lx-secondary hover:bg-lx-surface-hover cursor-pointer"
-        @click="emit('cancel')"
-      >
-        {{ t('common.cancel') }}
-      </button>
-      <button
-        type="button"
-        :disabled="saving"
-        class="px-4 py-1.5 rounded-lg bg-lx-accent text-lx-on-accent font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer"
-        @click="submit"
-      >
-        {{ saving ? t('common.saving') : t('common.save') }}
-      </button>
-    </div>
+    </footer>
   </div>
 </template>

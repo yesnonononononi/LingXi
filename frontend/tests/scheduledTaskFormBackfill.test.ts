@@ -221,8 +221,10 @@ test('编辑任务：保存提交的是原任务配置 + 原任务 id（不是�
 
 test('cron 任务：调度方式与表达式回填，间隔输入让位且提交不带 intervalMs', async context => {
   const {root, submitted} = mountPanel(context, {...TASK, scheduleType: 'CRON', intervalMs: null, cronExpression: '0 9 * * *'});
-  assert.equal(value(field(root, node => node.props.placeholder === t('chat.scheduledTasks.fields.cronPlaceholder'))),
-    '0 9 * * *', 'cron 表达式未回填');
+  const hourInput = harness.find(root, node => node.props?.['data-testid'] === 'cron-hour-input');
+  const minuteInput = harness.find(root, node => node.props?.['data-testid'] === 'cron-minute-input');
+  assert.equal(value(hourInput!), '9', 'cron 小时未回填');
+  assert.equal(value(minuteInput!), '00', 'cron 分钟未回填');
   assert.equal(harness.find(root, node => node.props?.min === '10'), undefined, 'cron 任务不该显示固定间隔输入');
   await save(root);
   assert.equal(submitted[0].scheduleType, 'CRON');

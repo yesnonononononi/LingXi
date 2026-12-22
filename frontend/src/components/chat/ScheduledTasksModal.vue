@@ -71,7 +71,8 @@ const selectedTask = computed(() => tasks.value.find(item => item.id === selecte
 
 const panelClass = computed(() =>
   [
-    'w-[960px] max-w-[calc(100vw-2rem)] h-[680px] max-h-[calc(100vh-2rem)] rounded-3xl p-6 shadow-2xl border flex flex-col overflow-hidden',
+    'w-[980px] max-w-[calc(100vw-2rem)] h-[680px] max-h-[calc(100vh-2rem)] rounded-2xl shadow-2xl border flex flex-col overflow-hidden',
+    formOpen.value ? 'p-0' : 'p-6',
     isDark.value
       ? 'bg-lx-canvas border-lx-border-subtle text-lx-primary-soft shadow-lx-3 backdrop-blur-2xl'
       : 'bg-lx-surface border-lx-border text-lx-primary-soft',
@@ -296,13 +297,19 @@ function handleOpenAuditSession(sessionId: string): void {
     :panel-class="panelClass"
     @close="emit('close')"
   >
-    <div class="flex items-center justify-between gap-4 pb-4 border-b border-lx-border-subtle">
+    <div
+      class="flex items-center justify-between gap-4 border-b border-lx-border-subtle"
+      :class="formOpen ? 'h-13 px-5 flex-none' : 'pb-4'"
+    >
       <div>
-        <h2 class="text-base font-semibold text-lx-primary">{{ t('chat.scheduledTasks.title') }}</h2>
-        <p class="text-xs text-lx-tertiary mt-0.5">{{ t('chat.scheduledTasks.subtitle') }}</p>
+        <h2 class="font-semibold text-lx-primary" :class="formOpen ? 'text-sm' : 'text-base'">
+          {{ formOpen ? (editingTask ? t('chat.scheduledTasks.edit') : t('chat.scheduledTasks.create')) : t('chat.scheduledTasks.title') }}
+        </h2>
+        <p v-if="!formOpen" class="text-xs text-lx-tertiary mt-0.5">{{ t('chat.scheduledTasks.subtitle') }}</p>
       </div>
       <div class="flex items-center gap-2">
         <button
+          v-if="!formOpen"
           type="button"
           class="px-3 py-1.5 rounded-lg text-xs font-medium bg-lx-accent text-lx-on-accent hover:opacity-90 cursor-pointer"
           @click="openCreateForm"
@@ -311,15 +318,21 @@ function handleOpenAuditSession(sessionId: string): void {
         </button>
         <button
           type="button"
-          class="px-2.5 py-1.5 rounded-lg text-xs text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover cursor-pointer"
-          @click="emit('close')"
+          class="rounded-lg text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover cursor-pointer"
+          :class="formOpen ? 'w-7 h-7 grid place-items-center text-base leading-none' : 'px-2.5 py-1.5 text-xs'"
+          :aria-label="t('common.close')"
+          @click="formOpen ? (formOpen = false) : emit('close')"
         >
-          {{ t('common.close') }}
+          {{ formOpen ? '×' : t('common.close') }}
         </button>
       </div>
     </div>
 
-    <div v-if="errorMessage" class="mt-3 rounded-xl border border-lx-danger/40 bg-lx-danger/10 px-3 py-2 text-xs text-lx-danger">
+    <div
+      v-if="errorMessage"
+      class="rounded-xl border border-lx-danger/40 bg-lx-danger/10 px-3 py-2 text-xs text-lx-danger"
+      :class="formOpen ? 'mx-5 mt-3' : 'mt-3'"
+    >
       {{ errorMessage }}
     </div>
 
