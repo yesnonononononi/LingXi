@@ -33,6 +33,20 @@ export const messages: MessageSchema = {
     app: {
       titlebar: 'LingXi Harness',
     },
+    backendBoot: {
+      starting: '正在启动服务…',
+      failedTitle: '后端服务未能启动',
+      openLog: '打开日志目录',
+      enterAnyway: '仍然进入',
+      reason: {
+        portBusy: '端口被其它程序占用，且对方不是本应用的后端。关闭占用该端口的程序后重试。',
+        artifactMissing: '缺少后端运行产物（app.jar 或 Java 运行时），请重新安装客户端。',
+        spawnFailed: '后端进程没能启动，日志里有失败原因。',
+        exited: '后端进程在就绪前退出，日志里有退出原因。',
+        timeout: '等待后端启动超时。',
+        unknown: '后端服务启动失败。',
+      },
+    },
     update: {
       disabled: '当前环境不支持自动更新',
       idle: '已是最新版本',
@@ -2646,6 +2660,20 @@ export const messages: MessageSchema = {
 
     app: {
       titlebar: 'LingXi · Agent Workspace',
+    },
+    backendBoot: {
+      starting: 'Starting backend service…',
+      failedTitle: 'Backend service failed to start',
+      openLog: 'Open log directory',
+      enterAnyway: 'Continue anyway',
+      reason: {
+        portBusy: 'The port is taken by another program that is not this app\'s backend. Free the port and retry.',
+        artifactMissing: 'Backend artifacts (app.jar or Java runtime) are missing. Reinstall the client.',
+        spawnFailed: 'The backend process could not be started. The log has the reason.',
+        exited: 'The backend process exited before it became ready. The log has the reason.',
+        timeout: 'Timed out waiting for the backend to start.',
+        unknown: 'The backend service failed to start.',
+      },
     },
     update: {
       disabled: 'Automatic updates are not supported in this environment',

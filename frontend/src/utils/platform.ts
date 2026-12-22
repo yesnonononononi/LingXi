@@ -218,6 +218,26 @@ export interface RemoteAuthRenewal {
   failure: { code: string; message: string } | null;
 }
 
+/**
+ * 宿主托管后端的启动归因。
+ *
+ * <p>就绪判据是 {@code GET /startup/ready}；这份状态只回答「为什么还没就绪」，
+ * 不参与「能不能开始发请求」的判定。</p>
+ */
+export interface BackendBootReport {
+  phase: 'unmanaged' | 'starting' | 'ready' | 'failed';
+  /** 失败归因机器码：portBusy / artifactMissing / spawnFailed / exited / timeout。 */
+  reason?: string;
+}
+
+/** 桌面端后端启动通道（Web 端为 undefined）。 */
+export interface DesktopBackendBootAPI {
+  report: () => Promise<BackendBootReport>;
+  /** 只从失败态重来一轮；返回宿主是否真的重新拉起。 */
+  retry: () => Promise<boolean>;
+  openLogDir: () => Promise<{ok: boolean; error?: string}>;
+}
+
 export interface DesktopAPI {
   /** 当前档位的默认后端 origin（安装版 8088 / 开发版 8089），由宿主单点给出。 */
   defaultBackendOrigin?: string;
@@ -315,6 +335,8 @@ export interface DesktopAPI {
      */
     respond: (payload: { requestId: string; ok: boolean; data?: unknown; code?: string; error?: string }) => void;
   };
+  /** 后端启动状态与失败归因（桌面端）。Web 端为 undefined，调用方需判空。 */
+  backendBoot?: DesktopBackendBootAPI;
   /** 自动更新（桌面端打包态可用）。Web 端为 undefined，调用方需判空。 */
   updater?: DesktopUpdaterAPI;
   /**
@@ -666,6 +688,18 @@ export async function openDirectoryPicker(): Promise<string | null> {
     }
   }
   return null;
+}
+
+/** 在文件管理器中打开后端日志目录（桌面端）；Web 端没有宿主，返回 false。 */
+export async function openBackendLogDir(): Promise<boolean> {
+  if (!isDesktop() || !window.desktopAPI?.backendBoot) return false;
+  try {
+    const res = await window.desktopAPI.backendBoot.openLogDir();
+    return Boolean(res?.ok);
+  } catch (err) {
+    console.error('[openBackendLogDir] 打开后端日志目录失败:', err);
+    return false;
+  }
 }
 
 /**

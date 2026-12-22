@@ -11,7 +11,7 @@ const backendRs = fs.readFileSync(backendRsPath, 'utf8');
 test('Rust 后端托管区分安装版 8088 与开发态 8089，开发态不自动拉起本地 jar', () => {
   assert.match(backendRs, /pub const BACKEND_PORT:\s*u16\s*=\s*8088;/);
   assert.match(backendRs, /pub const DEV_BACKEND_PORT:\s*u16\s*=\s*8089;/);
-  assert.match(backendRs, /if !user_data::is_packaged\(\)\s*\{\s*return;\s*\}/);
+  assert.match(backendRs, /if !user_data::is_packaged\(\)\s*\{\s*self\.set_state\(BootState::Unmanaged\);\s*return;\s*\}/);
 });
 
 test('安装版启动器只传安装根目录与独立状态目录，并轮询 /startup/ready 就绪信号', () => {

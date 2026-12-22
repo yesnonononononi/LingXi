@@ -35,7 +35,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, Theme, Webview, Webvie
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
-use crate::backend::BackendManager;
+use crate::backend::{BackendManager, BootReport};
 use crate::browser_mcp::BrowserMcpManager;
 use crate::browser_settings::{BrowserDataInfo, BrowserSettings, BrowserSettingsStore};
 use crate::design_mcp::{DesignMcpBridge, DesignMcpRespondPayload};
@@ -250,6 +250,62 @@ fn disable_webview2_reload_accelerators(webview: &Webview) {
 #[cfg(not(windows))]
 fn disable_webview2_reload_accelerators(_webview: &Webview) {}
 
+/// 判断主窗口新窗口请求是否属于允许交给系统默认程序打开的外部协议。
+#[cfg(any(windows, test))]
+fn is_allowed_main_external_url(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("mailto:")
+        || lower.starts_with("tel:")
+}
+
+/// 为主窗口注册独立的 `NewWindowRequested` 处理器，拦截 `target="_blank"` 与 `window.open`
+/// 并交给系统默认浏览器打开，替代会污染内置浏览器子视图的 opener 全局 click 劫持脚本。
+#[cfg(windows)]
+fn attach_main_webview_external_link_handler(webview: &Webview, app: AppHandle) {
+    use webview2_com::{take_pwstr, NewWindowRequestedEventHandler};
+    use windows::core::PWSTR;
+
+    let _ = webview.with_webview(move |platform_wv| {
+        let core = match unsafe { platform_wv.controller().CoreWebView2() } {
+            Ok(core) => core,
+            Err(err) => {
+                eprintln!("[opener] 获取主窗口 CoreWebView2 失败：{err}");
+                return;
+            }
+        };
+        let handler = NewWindowRequestedEventHandler::create(Box::new(move |_sender, args| {
+            let Some(args) = args else {
+                return Ok(());
+            };
+            let _ = unsafe { args.SetHandled(true) };
+            let mut raw = PWSTR::null();
+            if unsafe { args.Uri(&mut raw) }.is_ok() {
+                let uri = take_pwstr(raw);
+                if is_allowed_main_external_url(&uri) {
+                    let app_for_open = app.clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        let _ = app_for_open.opener().open_url(&uri, None::<&str>);
+                    });
+                }
+            }
+            Ok(())
+        }));
+        let mut token = 0i64;
+        if let Err(err) = unsafe { core.add_NewWindowRequested(&handler, &mut token) } {
+            eprintln!("[opener] 注册主窗口外链拦截失败：{err}");
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn attach_main_webview_external_link_handler(_webview: &Webview, _app: AppHandle) {}
+
 #[tauri::command]
 async fn window_set_titlebar_theme(
     webview: Webview,
@@ -314,6 +370,62 @@ fn app_reload(webview: Webview) -> Result<bool, String> {
         .eval("window.location.reload()")
         .map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+// ── 后端启动状态（首屏门控只问失败归因，就绪判据是 /startup/ready 探针） ──
+
+#[tauri::command]
+fn backend_boot_report(webview: Webview, state: State<'_, AppState>) -> Result<BootReport, String> {
+    ensure_main(&webview)?;
+    Ok(state.backend.report())
+}
+
+#[tauri::command]
+fn backend_retry(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    ensure_main(&webview)?;
+    if !state.backend.begin_retry() {
+        return Ok(false);
+    }
+    let backend = Arc::clone(&state.backend);
+    let resources_dir = app.path().resource_dir().ok();
+    let data_dir = state.user_data_dir.clone();
+    tauri::async_runtime::spawn(async move {
+        backend.start_if_needed(resources_dir, data_dir).await;
+    });
+    Ok(true)
+}
+
+#[tauri::command]
+fn backend_open_log_dir(
+    webview: Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<OpenDirResult, String> {
+    ensure_main(&webview)?;
+    let log_dir = state.user_data_dir.join("logs");
+    if let Err(err) = fs::create_dir_all(&log_dir) {
+        return Ok(OpenDirResult {
+            ok: false,
+            error: Some(err.to_string()),
+        });
+    }
+    Ok(match app
+        .opener()
+        .open_path(log_dir.to_string_lossy().as_ref(), None::<&str>)
+    {
+        Ok(()) => OpenDirResult {
+            ok: true,
+            error: None,
+        },
+        Err(err) => OpenDirResult {
+            ok: false,
+            error: Some(err.to_string()),
+        },
+    })
 }
 
 #[tauri::command]
@@ -1614,7 +1726,13 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
+        // 禁用 opener 全局 click 劫持脚本，避免注入到内置浏览器子视图（proj-page-*）抢占
+        // target="_blank" 点击并阻断 on_new_window；主窗口外链由独立 NewWindowRequested 处理器接管。
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(state)
@@ -1652,6 +1770,7 @@ pub fn run() {
         .setup(move |app| {
             if let Some(main_wv) = app.get_webview("main") {
                 disable_webview2_reload_accelerators(&main_wv);
+                attach_main_webview_external_link_handler(&main_wv, app.handle().clone());
                 let script = format!(
                     "window.__LINGXI_DEFAULT_ORIGIN__ = {};",
                     serde_json::to_string(&default_origin).unwrap_or_else(|_| "\"\"".to_string())
@@ -1660,6 +1779,15 @@ pub fn run() {
             }
 
             let app_state = app.state::<AppState>();
+
+            // 后端冷启动与本进程其余能力互不依赖：先把它放出去，不等托盘与浏览器 MCP 就位。
+            let resources_dir = app.path().resource_dir().ok();
+            let backend_handle = Arc::clone(&app_state.backend);
+            let data_dir = app_state.user_data_dir.clone();
+            tauri::async_runtime::spawn(async move {
+                backend_handle.start_if_needed(resources_dir, data_dir).await;
+            });
+
             let bm = Arc::new(BrowserMcpManager::new(
                 app.handle().clone(),
                 Arc::clone(&app_state.project_page),
@@ -1676,13 +1804,6 @@ pub fn run() {
                 let _ = app.handle().emit_to("main", "host:warning", serde_json::json!({ "scope": "tray", "message": msg }));
             }
 
-            let resources_dir = app.path().resource_dir().ok();
-            let backend_handle = Arc::clone(&app_state.backend);
-            let data_dir = app_state.user_data_dir.clone();
-            tauri::async_runtime::spawn(async move {
-                backend_handle.start_if_needed(resources_dir, data_dir).await;
-            });
-
             app_state.updater.start(app.handle().clone(), |handle| {
                 handle.state::<AppState>().shutdown(handle);
             });
@@ -1695,6 +1816,9 @@ pub fn run() {
             app_quit,
             app_relaunch,
             app_reload,
+            backend_boot_report,
+            backend_retry,
+            backend_open_log_dir,
             remote_auth_token,
             remote_auth_renew,
             remote_backends,
@@ -1827,5 +1951,19 @@ mod tests {
         assert!(!is_plugin_window_label("main"));
         assert!(!is_plugin_window_label("notification-1"));
         assert!(!is_plugin_window_label("project-page-1"));
+    }
+
+    #[test]
+    fn main_external_url_scheme_guard_only_allows_safe_external_schemes() {
+        assert!(is_allowed_main_external_url("http://example.com"));
+        assert!(is_allowed_main_external_url("https://example.com/path?a=1"));
+        assert!(is_allowed_main_external_url("HTTPS://EXAMPLE.COM"));
+        assert!(is_allowed_main_external_url("mailto:test@example.com"));
+        assert!(is_allowed_main_external_url("tel:+8613800138000"));
+        assert!(!is_allowed_main_external_url(""));
+        assert!(!is_allowed_main_external_url("about:blank"));
+        assert!(!is_allowed_main_external_url("javascript:alert(1)"));
+        assert!(!is_allowed_main_external_url("file:///C:/Windows/win.ini"));
+        assert!(!is_allowed_main_external_url("tauri://localhost"));
     }
 }

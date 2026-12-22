@@ -66,30 +66,22 @@ export async function syncBrowserMcpRecord(existing: McpVO): Promise<McpVO> {
 }
 
 /**
- * 桌面端启动时若用户已安装并启用内置浏览器 MCP，则拉起本地服务并同步新端口与 Token。
- * 后端启动通常晚于渲染层挂载，因此遇到网络/启动期异常时按退避重试，避免永久保留旧端口。
+ * 桌面端后端就绪后同步内置浏览器 MCP：用户已安装并启用时拉起本地服务，把新端口与 Token 写回记录。
+ *
+ * <p>调用方是首屏门控（此时后端已经能接请求），所以只做一次，不带退避重试。</p>
  */
-export async function syncBrowserMcpOnStartup(
-  retryDelaysMs: number[] = [0, 1500, 3000, 5000, 8000],
-): Promise<void> {
+export async function syncBrowserMcpOnStartup(): Promise<void> {
   if (!browserMcpApi()) return;
-  for (let i = 0; i < retryDelaysMs.length; i++) {
-    const delay = retryDelaysMs[i] ?? 0;
-    if (delay > 0) {
-      await new Promise(resolve => setTimeout(resolve, delay));
-    }
-    try {
-      const listRes = await McpAPI.list(1, 100);
-      if (!isOk(listRes.code) || !listRes.data?.records) continue;
-      const existing = findBrowserMcpRecord(listRes.data.records);
-      if (!existing || existing.status !== 1) return;
+  try {
+    const listRes = await McpAPI.list(1, 100);
+    if (!isOk(listRes.code) || !listRes.data?.records) return;
+    const existing = findBrowserMcpRecord(listRes.data.records);
+    if (!existing || existing.status !== 1) return;
 
-      const synced = await syncBrowserMcpRecord(existing);
-      await McpAPI.reconnect(synced).catch(() => undefined);
-      return;
-    } catch {
-      // 后端尚未就绪时继续下一次退避重试
-    }
+    const synced = await syncBrowserMcpRecord(existing);
+    await McpAPI.reconnect(synced).catch(() => undefined);
+  } catch (err) {
+    console.warn('同步内置浏览器 MCP 失败:', err);
   }
 }
 

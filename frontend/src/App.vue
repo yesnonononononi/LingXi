@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onBeforeUnmount, onMounted, provide} from 'vue'
+import {onBeforeUnmount, onMounted, provide, watch} from 'vue'
 import {useApplicationSessionStore} from './stores/applicationSessionStore'
 import ConfirmModal from './components/common/ConfirmModal.vue'
 import RemotePairingModal from './components/common/RemotePairingModal.vue'
@@ -9,10 +9,12 @@ import UpdateNoticeCard from './components/common/UpdateNoticeCard.vue'
 import AskAiPopover from './components/chat/AskAiPopover.vue'
 import DesktopTitleBar from './components/common/DesktopTitleBar.vue'
 import SlotOutlet from './extensions/slots/SlotOutlet.vue'
-import {isDesktop} from './utils/platform'
+import {isDesktop, openBackendLogDir} from './utils/platform'
 import {useSettingsSync} from './composables/useSettingsSync'
 import {useProjectPagePreview} from './composables/useProjectPagePreview'
 import {syncBrowserMcpOnStartup} from './composables/useBrowserMcp'
+import {useBackendBootGate} from './composables/useBackendBootGate'
+import BackendBootScreen from './components/common/BackendBootScreen.vue'
 import {PROJECT_PAGE_PREVIEW_KEY} from './types/projectPagePreview'
 import {runGlobalShortcutHooks} from './plugins/pluginHost'
 import {
@@ -23,19 +25,33 @@ import {
 
 const hasDesktopTitleBar = isDesktop() && window.desktopAPI?.customTitleBar === true
 const applicationSessions = useApplicationSessionStore()
+// 首屏门控：后端能接请求之前不挂载业务页面，否则会话/工作区/模型的首批请求全打进一个还没起来的端口。
+const {phase: bootPhase, failure: bootFailure, retry: retryBackend, enterAnyway} = useBackendBootGate()
 // 设置真源在服务端，多窗口各持一份镜像：挂载时接上「焦点回读 + 广播回读」。
 useSettingsSync()
 // 浏览器面板具有独立于会话与 ChatView 的应用级生命周期，避免切会话或切路由时销毁已打开的网页。
 const pagePreview = useProjectPagePreview()
 provide(PROJECT_PAGE_PREVIEW_KEY, pagePreview)
 
+/** 后端就绪后的应用级消费：会话状态流与内置浏览器 MCP 都要打在已经可以服务的端口上。 */
+let backendConsumersStarted = false
+function startBackendConsumers(): void {
+  if (backendConsumersStarted) return
+  backendConsumersStarted = true
+  applicationSessions.start()
+  void syncBrowserMcpOnStartup()
+}
+
+watch(bootPhase, phase => {
+  if (phase === 'ready') startBackendConsumers()
+})
+
 // 快捷键分发器只有一个：注册表里的动作（内置 + 插件）先分发，没命中才降级给插件的原始按键钩子。
 // 之前在 App 里另挂一条 window 监听，preventDefault 拦不住同元素上的后一个监听，同键会双触发。
 onMounted(() => {
-  applicationSessions.start()
-  void syncBrowserMcpOnStartup()
   setShortcutFallbackHandler(event => runGlobalShortcutHooks(event))
   installShortcutDispatcher()
+  if (bootPhase.value === 'ready') startBackendConsumers()
 })
 onBeforeUnmount(() => {
   applicationSessions.close()
@@ -50,7 +66,15 @@ onBeforeUnmount(() => {
       <DesktopTitleBar />
     </SlotOutlet>
     <main :class="{ 'desktop-content': hasDesktopTitleBar }">
-      <router-view />
+      <router-view v-if="bootPhase === 'ready'" />
+      <BackendBootScreen
+        v-else
+        :phase="bootPhase === 'failed' ? 'failed' : 'starting'"
+        :failure="bootFailure"
+        @retry="retryBackend"
+        @open-log="openBackendLogDir"
+        @enter="enterAnyway"
+      />
     </main>
     <div class="pointer-events-none fixed inset-0 z-40">
       <SlotOutlet name="shell.overlay" kind="list" />

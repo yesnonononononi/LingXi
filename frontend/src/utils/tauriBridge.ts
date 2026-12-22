@@ -17,6 +17,7 @@ import type {
   BackgroundClearResult,
   BackgroundLoadResult,
   BackgroundPickResult,
+  BackendBootReport,
   DesktopAPI,
   DesktopBrowserMcpAPI,
   DesktopBrowserSettingsAPI,
@@ -67,6 +68,9 @@ export const SHELL_CMD = {
   appQuit: 'app_quit',
   appRelaunch: 'app_relaunch',
   appReload: 'app_reload',
+  backendBootReport: 'backend_boot_report',
+  backendRetry: 'backend_retry',
+  backendOpenLogDir: 'backend_open_log_dir',
   remoteAuthToken: 'remote_auth_token',
   remoteAuthRenew: 'remote_auth_renew',
   remoteBackends: 'remote_backends',
@@ -400,6 +404,11 @@ export function installTauriMainBridge(): void {
       invoke<number>(SHELL_CMD.remoteBackendsRemove, {instanceId}),
     isLocalBackend: (baseUrl: string) =>
       invoke<boolean>(SHELL_CMD.hostIdentityIsLocalBackend, {baseUrl}),
+    backendBoot: {
+      report: () => invoke<BackendBootReport>(SHELL_CMD.backendBootReport),
+      retry: () => invoke<boolean>(SHELL_CMD.backendRetry),
+      openLogDir: () => invoke<{ok: boolean; error?: string}>(SHELL_CMD.backendOpenLogDir),
+    },
     selectDirectory: () => invoke<string | null>(SHELL_CMD.dialogSelectDirectory),
     openMemoryDir: () => invoke<{ok: boolean; error?: string}>(SHELL_CMD.memoryOpenDir),
 

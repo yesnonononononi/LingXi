@@ -7,6 +7,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
+
 use crate::user_data;
 
 /// 安装版与开发态默认后端端口。
@@ -15,6 +17,8 @@ pub const DEV_BACKEND_PORT: u16 = 8089;
 
 const READY_TIMEOUT: Duration = Duration::from_secs(90);
 const READY_POLL_INTERVAL: Duration = Duration::from_millis(300);
+/// 单次就绪探针的请求上限：探针只在本机回环上打，等不到响应就该轮到下一轮判定。
+const PROBE_TIMEOUT: Duration = Duration::from_millis(1500);
 
 /// 返回当前构建档位的默认后端端口。
 pub fn default_backend_port() -> u16 {
@@ -28,6 +32,82 @@ pub fn default_backend_port() -> u16 {
 /// 返回当前构建档位的默认后端 origin。
 pub fn default_backend_origin() -> String {
     format!("http://localhost:{}", default_backend_port())
+}
+
+/// 宿主托管后端的启动失败归因。
+///
+/// <p>前端按 [`BootFailure::code`] 映射文案：原因必须可枚举、可本地化，不收自由文本。</p>
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BootFailure {
+    /// 端口被别的程序占用，且对方没有通过就绪探针。
+    PortBusy,
+    /// 缺少后端运行产物（app.jar / Java 运行时缺失，或取不到资源目录）。
+    ArtifactMissing,
+    /// 拉起 JVM 失败。
+    SpawnFailed,
+    /// 拉起的 JVM 在就绪前退出。
+    Exited,
+    /// 超过就绪等待上限。
+    Timeout,
+}
+
+impl BootFailure {
+    /// 对外机器码。
+    pub fn code(self) -> &'static str {
+        match self {
+            BootFailure::PortBusy => "portBusy",
+            BootFailure::ArtifactMissing => "artifactMissing",
+            BootFailure::SpawnFailed => "spawnFailed",
+            BootFailure::Exited => "exited",
+            BootFailure::Timeout => "timeout",
+        }
+    }
+}
+
+/// 宿主托管后端的启动状态。
+///
+/// <p>置位：`start_if_needed` 一进来就是 `Starting`，探针放行置 `Ready`，失败分支置 `Failed`，
+/// 开发态（宿主不拉起后端）置 `Unmanaged`。清除：只有 `begin_retry` 能把 `Failed` 重置为
+/// `Starting`；就绪之后不再回退。</p>
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BootState {
+    /// 宿主不托管后端（开发态），首屏不等待。
+    Unmanaged,
+    Starting,
+    Ready,
+    Failed(BootFailure),
+}
+
+impl BootState {
+    /// 对外阶段名。
+    pub fn phase(self) -> &'static str {
+        match self {
+            BootState::Unmanaged => "unmanaged",
+            BootState::Starting => "starting",
+            BootState::Ready => "ready",
+            BootState::Failed(_) => "failed",
+        }
+    }
+
+    /// 失败归因；非失败态为 `None`。
+    pub fn failure(self) -> Option<BootFailure> {
+        match self {
+            BootState::Failed(failure) => Some(failure),
+            _ => None,
+        }
+    }
+}
+
+/// 「后端为什么还没就绪」的对外形态。
+///
+/// <p>就绪判据本身是 `GET /startup/ready` 200，这份状态只回答失败归因，不替代探针。</p>
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BootReport {
+    /// unmanaged / starting / ready / failed
+    pub phase: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'static str>,
 }
 
 #[cfg(windows)]
@@ -56,37 +136,74 @@ struct BackendProcess {
 /// 托管后端生命周期的状态容器；仅结束本进程亲手拉起的 JVM。
 pub struct BackendManager {
     inner: Mutex<Option<BackendProcess>>,
+    /// 启动状态；与进程句柄分两把锁，读状态不必等拉起流程。
+    boot: Mutex<BootState>,
 }
 
 impl BackendManager {
     pub fn new() -> Self {
         Self {
             inner: Mutex::new(None),
+            boot: Mutex::new(BootState::Starting),
+        }
+    }
+
+    /// 当前启动状态（未开始即按 `Starting` 上报：让前端继续等，而不是一上来判失败）。
+    pub fn report(&self) -> BootReport {
+        let state = self.state();
+        BootReport {
+            phase: state.phase(),
+            reason: state.failure().map(BootFailure::code),
+        }
+    }
+
+    /// 只允许从失败态重来一轮；其它状态返回 false，避免重复拉起。
+    pub fn begin_retry(&self) -> bool {
+        match self.boot.lock() {
+            Ok(mut guard) if matches!(*guard, BootState::Failed(_)) => {
+                *guard = BootState::Starting;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn state(&self) -> BootState {
+        self.boot.lock().map(|guard| *guard).unwrap_or(BootState::Starting)
+    }
+
+    fn set_state(&self, next: BootState) {
+        if let Ok(mut guard) = self.boot.lock() {
+            *guard = next;
         }
     }
 
     /// 启动或复用后端（适合在后台任务中调用，不阻塞首屏渲染）。
+    ///
+    /// <p>每条退出路径都要把结论落到 [`BootState`]：首屏挂载与否由 `/startup/ready` 探针决定，
+    /// 宿主侧负责回答「为什么还没就绪」。</p>
     pub async fn start_if_needed(&self, resources_dir: Option<PathBuf>, user_data_dir: PathBuf) {
+        self.set_state(BootState::Starting);
         let port = default_backend_port();
+        let ready_url = format!("http://127.0.0.1:{port}/startup/ready");
+        let client = reqwest::Client::new();
 
         if is_port_open(port) {
-            if !wait_until_reused_ready(port).await {
-                crate::path_safety::host_log(
-                    &user_data_dir,
-                    "WARN",
-                    "Backend",
-                    &format!("端口 127.0.0.1:{port} 已被其他进程占用且未通过 LingXi /startup/ready 校验，跳过复用"),
-                );
-            }
+            // 端口上已经有服务：只接受通过就绪探针的那一个，其余归因为端口被占用。
+            let started = Instant::now();
+            let state = self.await_ready(&client, &ready_url).await;
+            self.log_boot_result(&user_data_dir, state, started.elapsed());
             return;
         }
 
         // 开发态不自动拉起旧 target jar，直接等待开发者在 IDE 中启动的 8089 后端。
         if !user_data::is_packaged() {
+            self.set_state(BootState::Unmanaged);
             return;
         }
 
         let Some(raw_res_dir) = resources_dir else {
+            self.set_state(BootState::Failed(BootFailure::ArtifactMissing));
             return;
         };
         let res_dir = strip_verbatim_prefix(&raw_res_dir);
@@ -111,6 +228,7 @@ impl BackendManager {
                 "Backend",
                 &format!("缺少后端运行产物: jar={:?} java={:?}", jar_path, java_exe),
             );
+            self.set_state(BootState::Failed(BootFailure::ArtifactMissing));
             return;
         }
 
@@ -201,12 +319,66 @@ impl BackendManager {
                         _job: job,
                     });
                 }
-                wait_until_ready(port).await;
+                let started = Instant::now();
+                let state = self.await_ready(&client, &ready_url).await;
+                self.log_boot_result(&user_data_dir, state, started.elapsed());
             }
             Err(err) => {
-                eprintln!("[Backend] 启动后端进程失败: {err}");
+                crate::path_safety::host_log(
+                    &user_data_dir,
+                    "ERROR",
+                    "Backend",
+                    &format!("启动后端进程失败: {err}"),
+                );
+                self.set_state(BootState::Failed(BootFailure::SpawnFailed));
             }
         }
+    }
+
+    /// 轮询就绪探针直到有结论，并把结论落到状态里；判失败时收掉本轮拉起的进程。
+    async fn await_ready(&self, client: &reqwest::Client, ready_url: &str) -> BootState {
+        let deadline = Instant::now() + READY_TIMEOUT;
+        let state = loop {
+            let probe = probe_ready(client, ready_url).await;
+            let decision = decide_boot_step(probe, self.child_exited(), Instant::now() >= deadline);
+            match decision {
+                BootDecision::Ready => break BootState::Ready,
+                BootDecision::KeepWaiting => tokio::time::sleep(READY_POLL_INTERVAL).await,
+                BootDecision::Fail(failure) => break BootState::Failed(failure),
+            }
+        };
+        if matches!(state, BootState::Failed(_)) {
+            // 判失败就收掉本轮拉起的进程：超时但 JVM 还活着时，重试不能再起第二个。
+            self.stop();
+        }
+        self.set_state(state);
+        state
+    }
+
+    /// 本进程拉起的 JVM 是否已经退出（顺带回收子进程句柄）。
+    fn child_exited(&self) -> bool {
+        match self.inner.lock() {
+            Ok(mut guard) => match guard.as_mut() {
+                Some(process) => matches!(process.child.try_wait(), Ok(Some(_))),
+                None => false,
+            },
+            Err(_) => false,
+        }
+    }
+
+    /// 把一轮启动的耗时与结论写进宿主日志，作为冷启动基线读数。
+    fn log_boot_result(&self, user_data_dir: &Path, state: BootState, elapsed: Duration) {
+        let level = if matches!(state, BootState::Ready) { "INFO" } else { "WARN" };
+        let detail = match state.failure() {
+            Some(failure) => format!("后端未就绪：{}", failure.code()),
+            None => format!("后端状态：{}", state.phase()),
+        };
+        crate::path_safety::host_log(
+            user_data_dir,
+            level,
+            "Backend",
+            &format!("{detail}，耗时 {}ms", elapsed.as_millis()),
+        );
     }
 
     /// 停止由本进程拉起的后端 JVM。
@@ -274,54 +446,54 @@ fn resolve_writable_dir(preferred: &Path, fallback: &Path) -> PathBuf {
     fallback.to_path_buf()
 }
 
-async fn wait_until_reused_ready(port: u16) -> bool {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_millis(1500))
-        .build();
-    let Ok(client) = client else { return false };
-    let url = format!("http://127.0.0.1:{port}/startup/ready");
-    let deadline = Instant::now() + READY_TIMEOUT;
-    while Instant::now() < deadline {
-        match client.get(&url).send().await {
-            Ok(resp) => {
-                let status = resp.status().as_u16();
-                if status == 503 {
-                    tokio::time::sleep(READY_POLL_INTERVAL).await;
-                    continue;
-                }
-                if !resp.status().is_success() {
-                    return false;
-                }
-                // 校验响应体确实包含 LingXi 就绪结构（JSON 对象且含 ready/status 字段），避免误把其它本机服务当作后端
-                if let Ok(body) = resp.json::<serde_json::Value>().await {
-                    let is_lingxi = body.is_object()
-                        && (body.get("ready").is_some()
-                            || body.get("status").is_some()
-                            || body.get("data").and_then(|d| d.get("ready")).is_some());
-                    return is_lingxi;
-                }
-                return false;
-            }
-            Err(_) => return false,
-        }
-    }
-    false
+/// 一次就绪探针的观察结果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProbeOutcome {
+    /// 返回 200：启动期走完。
+    Ready,
+    /// 返回 503 或连不上：后端还在启动。
+    Pending,
+    /// 其它状态码：端口上站着别的服务。
+    Foreign,
 }
 
-async fn wait_until_ready(port: u16) {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_millis(1500))
-        .build();
-    let Ok(client) = client else { return };
-    let url = format!("http://127.0.0.1:{port}/startup/ready");
-    let deadline = Instant::now() + READY_TIMEOUT;
-    while Instant::now() < deadline {
-        if let Ok(resp) = client.get(&url).send().await {
-            if resp.status().is_success() {
-                return;
-            }
-        }
-        tokio::time::sleep(READY_POLL_INTERVAL).await;
+/// 一轮轮询里的一步判定结论。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BootDecision {
+    Ready,
+    KeepWaiting,
+    Fail(BootFailure),
+}
+
+/// 单步判定：只由本轮观察值决定。
+///
+/// <p>探针已放行就以探针为准；子进程已经退出时不该再等满 `READY_TIMEOUT`；
+/// 端口上站着别的服务立刻判端口被占用。</p>
+fn decide_boot_step(probe: ProbeOutcome, child_exited: bool, timed_out: bool) -> BootDecision {
+    if probe == ProbeOutcome::Ready {
+        return BootDecision::Ready;
+    }
+    if child_exited {
+        return BootDecision::Fail(BootFailure::Exited);
+    }
+    if probe == ProbeOutcome::Foreign {
+        return BootDecision::Fail(BootFailure::PortBusy);
+    }
+    if timed_out {
+        return BootDecision::Fail(BootFailure::Timeout);
+    }
+    BootDecision::KeepWaiting
+}
+
+/// 探一次 `/startup/ready`：判据只有状态码 —— 后端契约显式只返回状态码，不返回信封。
+async fn probe_ready(client: &reqwest::Client, url: &str) -> ProbeOutcome {
+    match client.get(url).timeout(PROBE_TIMEOUT).send().await {
+        Ok(response) => match response.status().as_u16() {
+            200 => ProbeOutcome::Ready,
+            503 => ProbeOutcome::Pending,
+            _ => ProbeOutcome::Foreign,
+        },
+        Err(_) => ProbeOutcome::Pending,
     }
 }
 
@@ -343,6 +515,66 @@ fn strip_verbatim_prefix(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ready_probe_wins_over_late_exit_flag() {
+        assert_eq!(
+            decide_boot_step(ProbeOutcome::Ready, true, true),
+            BootDecision::Ready
+        );
+    }
+
+    #[test]
+    fn exited_process_fails_without_waiting_for_timeout() {
+        assert_eq!(
+            decide_boot_step(ProbeOutcome::Pending, true, false),
+            BootDecision::Fail(BootFailure::Exited)
+        );
+    }
+
+    #[test]
+    fn foreign_service_on_port_reports_port_busy() {
+        assert_eq!(
+            decide_boot_step(ProbeOutcome::Foreign, false, false),
+            BootDecision::Fail(BootFailure::PortBusy)
+        );
+    }
+
+    #[test]
+    fn pending_probe_only_fails_after_timeout() {
+        assert_eq!(
+            decide_boot_step(ProbeOutcome::Pending, false, false),
+            BootDecision::KeepWaiting
+        );
+        assert_eq!(
+            decide_boot_step(ProbeOutcome::Pending, false, true),
+            BootDecision::Fail(BootFailure::Timeout)
+        );
+    }
+
+    #[test]
+    fn boot_report_carries_failure_code_only_when_failed() {
+        let failed = BootState::Failed(BootFailure::PortBusy);
+        assert_eq!(failed.phase(), "failed");
+        assert_eq!(failed.failure(), Some(BootFailure::PortBusy));
+        assert_eq!(failed.failure().map(BootFailure::code), Some("portBusy"));
+
+        assert_eq!(BootState::Ready.failure(), None);
+        assert_eq!(BootState::Starting.phase(), "starting");
+        assert_eq!(BootState::Unmanaged.phase(), "unmanaged");
+    }
+
+    #[test]
+    fn retry_is_only_allowed_from_failed_state() {
+        let manager = BackendManager::new();
+        manager.set_state(BootState::Failed(BootFailure::Timeout));
+        assert!(manager.begin_retry(), "失败态必须能重来一轮");
+        assert_eq!(manager.report().phase, "starting");
+        assert!(!manager.begin_retry(), "启动中不许重复拉起");
+
+        manager.set_state(BootState::Ready);
+        assert!(!manager.begin_retry(), "已就绪不许重复拉起");
+    }
 
     #[test]
     fn backend_ports_remain_distinct_for_prod_and_dev() {
