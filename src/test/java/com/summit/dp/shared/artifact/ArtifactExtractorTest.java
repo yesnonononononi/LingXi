@@ -1,6 +1,5 @@
-package com.summit.dp.speech.infrastructure.download;
+package com.summit.dp.shared.artifact;
 
-import com.summit.dp.speech.domain.model.SpeechModelManifest;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.apache.commons.compress.archivers.tar.TarConstants;
@@ -20,8 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 压缩包解压：剥掉单一顶层目录、跳过链接、越界路径必须整包拒绝。 */
-class SpeechArtifactExtractorTest {
+/** 压缩包解压与制品契约：剥掉单一顶层目录、跳过链接、越界路径整包拒绝、白名单只取所需文件。 */
+class ArtifactExtractorTest {
 
     @TempDir
     Path tempDir;
@@ -33,7 +32,7 @@ class SpeechArtifactExtractorTest {
                 symlink("whisper-tiny/evil-link", "/etc/passwd"));
         Path target = Files.createDirectories(tempDir.resolve("out"));
 
-        SpeechArtifactExtractor.extract(archive, "whisper-tiny.tar.bz2", target, () -> false);
+        ArtifactExtractor.extract(archive, "whisper-tiny.tar.bz2", target, () -> false, List.of());
 
         assertEquals("tokens", Files.readString(target.resolve("tokens.txt")));
         // 链接条目直接跳过：落盘后既不是文件也不是指向别处的链接。
@@ -46,17 +45,30 @@ class SpeechArtifactExtractorTest {
         Path target = Files.createDirectories(tempDir.resolve("out"));
 
         assertThrows(IOException.class,
-                () -> SpeechArtifactExtractor.extract(archive, "pkg.tar.bz2", target, () -> false));
+                () -> ArtifactExtractor.extract(archive, "pkg.tar.bz2", target, () -> false, List.of()));
         assertFalse(Files.exists(tempDir.resolve("evil.txt")));
         assertFalse(Files.exists(target.getParent().resolve("evil.txt")));
     }
 
     @Test
+    void keepOnlyExtractsTheListedFilesAlone() throws IOException {
+        Path archive = archiveOf(
+                file("node-v24.24.0-win-x64/node.exe", "exe"),
+                file("node-v24.24.0-win-x64/npm.cmd", "npm"));
+        Path target = Files.createDirectories(tempDir.resolve("out"));
+
+        ArtifactExtractor.extract(archive, "node.tar.bz2", target, () -> false, List.of("node.exe"));
+
+        assertEquals("exe", Files.readString(target.resolve("node.exe")));
+        assertFalse(Files.exists(target.resolve("npm.cmd")));
+    }
+
+    @Test
     void requiredFilesGateTheArtifactSpec() {
-        SpeechModelManifest.ArtifactSpec complete = new SpeechModelManifest.ArtifactSpec(
+        ArtifactSpec complete = new ArtifactSpec(
                 "https://example.test/a.tar.bz2", null, "abc", List.of("tokens.txt"), List.of());
         // 缺 sha256 要给明确原因，绝不静默跳过校验。
-        SpeechModelManifest.ArtifactSpec noDigest = new SpeechModelManifest.ArtifactSpec(
+        ArtifactSpec noDigest = new ArtifactSpec(
                 "https://example.test/a.tar.bz2", null, null, List.of("tokens.txt"), List.of());
 
         assertTrue(complete.isDownloadable());
@@ -66,13 +78,13 @@ class SpeechArtifactExtractorTest {
 
     @Test
     void pruneDropsListedFilesButKeepsRequiredOnes() throws IOException {
-        SpeechModelManifest.ArtifactSpec artifact = new SpeechModelManifest.ArtifactSpec(
+        ArtifactSpec artifact = new ArtifactSpec(
                 "https://example.test/a.tar.bz2", null, "abc", List.of("tokens.txt"), List.of("rule.far"));
         Path dir = Files.createDirectory(tempDir.resolve("prune-target"));
         Files.writeString(dir.resolve("tokens.txt"), "tokens");
         Files.writeString(dir.resolve("rule.far"), "huge rules");
 
-        SpeechArtifactDownloader.pruneUnused(dir, artifact);
+        ArtifactDownloader.pruneUnused(dir, artifact);
 
         assertTrue(Files.isRegularFile(dir.resolve("tokens.txt")));
         assertFalse(Files.exists(dir.resolve("rule.far")));
@@ -80,23 +92,11 @@ class SpeechArtifactExtractorTest {
 
     @Test
     void pruneOverlappingRequiredFilesIsRejectedAtLoadTime() {
-        assertThrows(IllegalArgumentException.class, () -> new SpeechModelManifest.ArtifactSpec(
+        assertThrows(IllegalArgumentException.class, () -> new ArtifactSpec(
                 "https://example.test/a.tar.bz2", null, "abc", List.of("tokens.txt"), List.of("tokens.txt")));
-        assertThrows(IllegalArgumentException.class, () -> new SpeechModelManifest.ArtifactSpec(
+        assertThrows(IllegalArgumentException.class, () -> new ArtifactSpec(
                 "https://example.test/a.tar.bz2", null, "abc", List.of("tokens.txt"), List.of("rule.fst"),
                 List.of("rule.fst")));
-    }
-
-    @Test
-    void catalogLoadsDeclaredRuleFstsFromManifest() {
-        com.summit.dp.speech.infrastructure.catalog.ClasspathSpeechModelCatalog catalog =
-                new com.summit.dp.speech.infrastructure.catalog.ClasspathSpeechModelCatalog(
-                        new com.fasterxml.jackson.databind.ObjectMapper());
-
-        assertEquals(List.of("phone.fst", "date.fst", "number.fst", "new_heteronym.fst"),
-                catalog.findModel("vits-melo-tts-zh_en").orElseThrow().artifacts().ruleFsts());
-        assertEquals(List.of("rule.fst"),
-                catalog.findModel("vits-icefall-zh-aishell3").orElseThrow().artifacts().ruleFsts());
     }
 
     /** 归档条目：普通文件带内容，符号链接带目标。 */

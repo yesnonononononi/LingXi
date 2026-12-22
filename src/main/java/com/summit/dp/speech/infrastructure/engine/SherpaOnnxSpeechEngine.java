@@ -7,10 +7,10 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.speech.application.service.LocalSpeechEngine;
 import com.summit.dp.speech.domain.model.SpeechCapability;
 import com.summit.dp.speech.domain.model.SpeechModelManifest;
-import com.summit.dp.speech.domain.model.SpeechPlatform;
+import com.summit.dp.shared.platform.PlatformId;
 import com.summit.dp.speech.infrastructure.catalog.ClasspathSpeechModelCatalog;
 import com.summit.dp.speech.infrastructure.download.LocalSpeechModelManager;
-import com.summit.dp.speech.infrastructure.download.SpeechArtifactDownloader;
+import com.summit.dp.shared.artifact.ArtifactDownloader;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -196,7 +196,7 @@ public class SherpaOnnxSpeechEngine implements LocalSpeechEngine {
         if (!Files.isRegularFile(executable)) {
             throw new ClientException("本地推理运行时可执行文件缺失，请重新安装运行时");
         }
-        if (!SpeechPlatform.isWindows()) {
+        if (!PlatformId.isWindows()) {
             executable.toFile().setExecutable(true, false);
         }
         return executable;
@@ -248,7 +248,7 @@ public class SherpaOnnxSpeechEngine implements LocalSpeechEngine {
                 bytes = java.util.Arrays.copyOfRange(bytes, newline + 1, bytes.length);
             }
         }
-        return decodeProcessOutput(bytes, SpeechPlatform.isWindows());
+        return decodeProcessOutput(bytes, PlatformId.isWindows());
     }
 
     /** 先按严格 UTF-8 解码，遇到非 UTF-8 字节时 Windows 回退 GBK、其他平台按 UTF-8 替换解码。 */
@@ -402,7 +402,7 @@ public class SherpaOnnxSpeechEngine implements LocalSpeechEngine {
             return;
         }
         try {
-            SpeechArtifactDownloader.deleteRecursively(workspace);
+            ArtifactDownloader.deleteRecursively(workspace);
         } catch (IOException failure) {
             log.warn("清理本地语音临时目录失败: path={}, reason={}", workspace, failure.getMessage());
         }
@@ -413,9 +413,9 @@ public class SherpaOnnxSpeechEngine implements LocalSpeechEngine {
             return;
         }
         String libPath = libDir.toAbsolutePath().normalize().toString();
-        if (SpeechPlatform.isMac()) {
+        if (PlatformId.isMac()) {
             builder.environment().merge("DYLD_LIBRARY_PATH", libPath, (oldVal, newVal) -> newVal + ":" + oldVal);
-        } else if (SpeechPlatform.isLinux()) {
+        } else if (PlatformId.isLinux()) {
             builder.environment().merge("LD_LIBRARY_PATH", libPath, (oldVal, newVal) -> newVal + ":" + oldVal);
         }
     }

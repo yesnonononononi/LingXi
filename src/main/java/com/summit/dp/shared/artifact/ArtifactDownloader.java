@@ -1,7 +1,6 @@
-package com.summit.dp.speech.infrastructure.download;
+package com.summit.dp.shared.artifact;
 
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.speech.domain.model.SpeechModelManifest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -28,15 +27,15 @@ import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
 /**
- * 语音制品下载与原子落盘器。
+ * 远程制品下载与原子落盘器（本地语音运行时/模型、随包 CLI 的前置 Node 运行时共用这一份）。
  *
  * <p>流水线：下载至 {@code <targetId>.part}（支持 HTTP Range 断点续传与国内镜像回落）
- * → 校验 SHA-256 → 解压至 {@code <targetId>.tmp} → 校验必备文件齐全
+ * → 校验 SHA-256 → 解压至 {@code <targetId>.tmp} → 按清单 prune 剔除无用大户、校验必备文件齐全
  * → {@code ATOMIC_MOVE} 至 {@code <targetId>/} 并删除 {@code .part}。</p>
  */
 @Component
 @Slf4j
-public class SpeechArtifactDownloader {
+public class ArtifactDownloader {
 
     private static final int BUFFER_SIZE = 64 * 1024;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(20);
@@ -50,7 +49,7 @@ public class SpeechArtifactDownloader {
     /** 下载参数集合。 */
     public record DownloadSpec(
             String targetId,
-            SpeechModelManifest.ArtifactSpec artifact,
+            ArtifactSpec artifact,
             Long expectedSizeBytes,
             Path rootDir
     ) {
@@ -65,7 +64,7 @@ public class SpeechArtifactDownloader {
     /** 执行完整的下载、校验、解压与原子落盘流程。 */
     public void downloadAndInstall(DownloadSpec spec, BooleanSupplier cancelled, ProgressListener progress)
             throws IOException, InterruptedException {
-        SpeechModelManifest.ArtifactSpec artifact = spec.artifact();
+        ArtifactSpec artifact = spec.artifact();
         String unavailable = artifact == null ? "清单缺少制品信息" : artifact.unavailableReason();
         if (unavailable != null) {
             throw new ClientException(unavailable);
@@ -83,7 +82,7 @@ public class SpeechArtifactDownloader {
 
         deleteRecursively(tmpDir);
         Files.createDirectories(tmpDir);
-        SpeechArtifactExtractor.extract(partFile, artifact.primaryUrl(), tmpDir, cancelled);
+        ArtifactExtractor.extract(partFile, artifact.primaryUrl(), tmpDir, cancelled, artifact.keepOnly());
         throwIfCancelled(cancelled);
 
         verifyRequiredFiles(tmpDir, artifact);
@@ -95,7 +94,7 @@ public class SpeechArtifactDownloader {
     private void downloadWithFallback(DownloadSpec spec, Path partFile,
                                       BooleanSupplier cancelled, ProgressListener progress)
             throws IOException, InterruptedException {
-        SpeechModelManifest.ArtifactSpec artifact = spec.artifact();
+        ArtifactSpec artifact = spec.artifact();
         try {
             downloadFromUrl(artifact.primaryUrl(), partFile, spec.expectedSizeBytes(), cancelled, progress);
         } catch (CancellationException | InterruptedException cancelledError) {
@@ -136,7 +135,7 @@ public class SpeechArtifactDownloader {
             throws IOException, InterruptedException {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(REQUEST_TIMEOUT)
-                .header("User-Agent", "LingXi-Speech-Downloader")
+                .header("User-Agent", "LingXi-Artifact-Downloader")
                 .GET();
         if (offset > 0) {
             request.header("Range", "bytes=" + offset + "-");
@@ -214,7 +213,7 @@ public class SpeechArtifactDownloader {
         }
     }
 
-    private static void verifyRequiredFiles(Path tmpDir, SpeechModelManifest.ArtifactSpec artifact) throws IOException {
+    private static void verifyRequiredFiles(Path tmpDir, ArtifactSpec artifact) throws IOException {
         for (String relative : artifact.requiredFiles()) {
             Path target = tmpDir.resolve(relative).normalize();
             if (!target.startsWith(tmpDir.toAbsolutePath().normalize()) || !Files.isRegularFile(target)) {
@@ -223,15 +222,19 @@ public class SpeechArtifactDownloader {
         }
     }
 
-    /** 删除清单里声明用不到的大体积文件；文件不存在则直接跳过。 */
-    static void pruneUnused(Path tmpDir, SpeechModelManifest.ArtifactSpec artifact) throws IOException {
+    /** 删除清单里声明用不到的大体积文件/目录；不存在则直接跳过。 */
+    static void pruneUnused(Path tmpDir, ArtifactSpec artifact) throws IOException {
         Path root = tmpDir.toAbsolutePath().normalize();
         for (String relative : artifact.prune()) {
             Path target = tmpDir.resolve(relative).normalize();
             if (!target.startsWith(root)) {
                 throw new IOException("要删除的文件越出解压目录: " + relative);
             }
-            Files.deleteIfExists(target);
+            if (Files.isDirectory(target)) {
+                deleteRecursively(target);
+            } else {
+                Files.deleteIfExists(target);
+            }
         }
     }
 

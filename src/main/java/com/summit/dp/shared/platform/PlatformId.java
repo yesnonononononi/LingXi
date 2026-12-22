@@ -1,13 +1,13 @@
-package com.summit.dp.speech.domain.model;
+package com.summit.dp.shared.platform;
 
 import java.util.Locale;
 
 /**
- * 当前运行环境的平台标识：用于匹配 {@code speech-models.json} 中的预编译运行时制品。
+ * 当前运行环境的平台标识：用于匹配各类清单（{@code speech-models.json}、{@code node-runtime.json}）中的预编译制品。
  */
-public final class SpeechPlatform {
+public final class PlatformId {
 
-    private SpeechPlatform() {
+    private PlatformId() {
     }
 
     /** 返回归一化平台标识（如 {@code win-x64} / {@code osx-arm64} / {@code linux-x64}）。 */

@@ -1,6 +1,6 @@
-package com.summit.dp.speech.infrastructure.download;
+package com.summit.dp.shared.artifact;
 
-import com.summit.dp.speech.domain.model.SpeechPlatform;
+import com.summit.dp.shared.platform.PlatformId;
 import org.apache.commons.compress.archivers.ArchiveEntry;
 import org.apache.commons.compress.archivers.ArchiveInputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
@@ -26,12 +27,15 @@ import java.util.function.BooleanSupplier;
  * <p>自动剥离所有条目共享的单一顶层目录（等价 {@code --strip-components=1}），
  * 校验目标路径不越出解压根目录，跳过符号链接/硬链接以防目录穿越，并在非 Windows
  * 平台为 {@code bin/} 下文件补齐可执行位。</p>
+ *
+ * <p>{@code keepOnly} 非空时只解出白名单里的文件（条目路径精确相等或以该条目为目录前缀），
+ * 其余条目直接跳过 —— 用于「几十 MB 的归档里只要一个 exe」这类制品。</p>
  */
-public final class SpeechArtifactExtractor {
+public final class ArtifactExtractor {
 
     private static final int BUFFER_SIZE = 64 * 1024;
 
-    private SpeechArtifactExtractor() {
+    private ArtifactExtractor() {
     }
 
     /**
@@ -41,11 +45,14 @@ public final class SpeechArtifactExtractor {
      * @param archiveName 用于判断压缩格式的原始文件名或 URL
      * @param targetDir   已创建的目标目录
      * @param cancelled   取消信号；触发后抛 {@link CancellationException}
+     * @param keepOnly    只解出的文件白名单；空表示全量解压
      */
-    public static void extract(Path archiveFile, String archiveName, Path targetDir, BooleanSupplier cancelled)
-            throws IOException {
+    public static void extract(Path archiveFile, String archiveName, Path targetDir, BooleanSupplier cancelled,
+                               List<String> keepOnly) throws IOException {
         Path normalizedRoot = targetDir.toAbsolutePath().normalize();
         String lowerName = archiveName == null ? "" : archiveName.toLowerCase(Locale.ROOT);
+        List<String> whiteList = keepOnly == null ? List.of() : keepOnly;
+        boolean filtered = !whiteList.isEmpty();
         String singleTopPrefix = detectSingleTopPrefix(archiveFile, lowerName, cancelled);
 
         byte[] buffer = new byte[BUFFER_SIZE];
@@ -60,11 +67,17 @@ public final class SpeechArtifactExtractor {
                 if (relative.isEmpty()) {
                     continue;
                 }
-                Path destination = resolveSafe(normalizedRoot, relative);
                 if (entry.isDirectory()) {
-                    Files.createDirectories(destination);
+                    // 过滤模式下的目录按需由文件路径创建，不必先建一堆空目录。
+                    if (!filtered) {
+                        Files.createDirectories(resolveSafe(normalizedRoot, relative));
+                    }
                     continue;
                 }
+                if (filtered && !matchesWhiteList(relative, whiteList)) {
+                    continue;
+                }
+                Path destination = resolveSafe(normalizedRoot, relative);
                 Files.createDirectories(destination.getParent());
                 try (OutputStream output = Files.newOutputStream(destination)) {
                     int read;
@@ -73,11 +86,24 @@ public final class SpeechArtifactExtractor {
                         output.write(buffer, 0, read);
                     }
                 }
-                if (!SpeechPlatform.isWindows() && isExecutableEntry(relative)) {
+                if (!PlatformId.isWindows() && isExecutableEntry(relative)) {
                     destination.toFile().setExecutable(true, false);
                 }
             }
         }
+    }
+
+    private static boolean matchesWhiteList(String relative, List<String> whiteList) {
+        for (String keeper : whiteList) {
+            if (keeper == null || keeper.isBlank()) {
+                continue;
+            }
+            String normalized = keeper.endsWith("/") ? keeper : keeper + "/";
+            if (relative.equals(keeper) || relative.startsWith(normalized)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String detectSingleTopPrefix(Path archiveFile, String lowerName, BooleanSupplier cancelled)

@@ -1,6 +1,7 @@
 package com.summit.dp.speech.infrastructure.engine;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.dp.shared.artifact.ArtifactSpec;
 import com.summit.dp.speech.domain.model.SpeechCapability;
 import com.summit.dp.speech.domain.model.SpeechModelManifest;
 import com.summit.dp.speech.infrastructure.catalog.ClasspathSpeechModelCatalog;
@@ -207,7 +208,7 @@ class SherpaOnnxSpeechEngineTest {
     private static SpeechModelManifest.ModelSpec model(String id, String engineType, SpeechCapability capability,
                                                        List<String> requiredFiles, List<String> ruleFsts) {
         return new SpeechModelManifest.ModelSpec(id, id, null, engineType, capability, 1L, List.of(), Map.of(),
-                new SpeechModelManifest.ArtifactSpec("https://example.test/" + id, null, "sha",
+                new ArtifactSpec("https://example.test/" + id, null, "sha",
                         requiredFiles, List.of(), ruleFsts));
     }
 

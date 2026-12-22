@@ -1,6 +1,8 @@
 package com.summit.dp.speech.infrastructure.download;
 
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.artifact.ArtifactDownloader;
+import com.summit.dp.shared.artifact.ArtifactSpec;
 import com.summit.dp.shared.storage.DataDirectoryRoot;
 import com.summit.dp.shared.storage.StorageLayout;
 import com.summit.dp.speech.domain.model.SpeechModelManifest;
@@ -47,7 +49,7 @@ public class LocalSpeechModelManager {
     public static final String RUNTIME_DIR_NAME = "_runtime";
 
     private final ClasspathSpeechModelCatalog catalog;
-    private final SpeechArtifactDownloader downloader;
+    private final ArtifactDownloader downloader;
     private final Path rootDir;
 
     /** 模型级进行中/最近失败的任务状态（键 = modelId）。 */
@@ -61,7 +63,7 @@ public class LocalSpeechModelManager {
 
     public LocalSpeechModelManager(
             ClasspathSpeechModelCatalog catalog,
-            SpeechArtifactDownloader downloader,
+            ArtifactDownloader downloader,
             @Value("${lingxi.data.dir}") String dataDir) {
         this.catalog = catalog;
         this.downloader = downloader;
@@ -131,7 +133,7 @@ public class LocalSpeechModelManager {
     /** prune 是期望状态：早先装好的目录也按当前清单剔掉声明用不到的文件。 */
     private void pruneInstalledModels() {
         for (SpeechModelManifest.ModelSpec model : catalog.models()) {
-            SpeechModelManifest.ArtifactSpec artifact = model.artifacts();
+            ArtifactSpec artifact = model.artifacts();
             if (artifact == null || artifact.prune().isEmpty()) {
                 continue;
             }
@@ -324,7 +326,7 @@ public class LocalSpeechModelManager {
         lock.lock();
         try {
             runtimeTask.set(null);
-            SpeechArtifactDownloader.deleteRecursively(runtimeDir());
+            ArtifactDownloader.deleteRecursively(runtimeDir());
             deleteQuietly(rootDir.resolve(RUNTIME_DIR_NAME + ".part"));
             deleteQuietly(rootDir.resolve(RUNTIME_DIR_NAME + ".tmp"));
         } catch (IOException failure) {
@@ -344,7 +346,7 @@ public class LocalSpeechModelManager {
         lock.lock();
         try {
             modelTasks.remove(modelId);
-            SpeechArtifactDownloader.deleteRecursively(modelDir(modelId));
+            ArtifactDownloader.deleteRecursively(modelDir(modelId));
             deleteQuietly(rootDir.resolve(modelId + ".part"));
             deleteQuietly(rootDir.resolve(modelId + ".tmp"));
         } catch (IOException failure) {
@@ -365,7 +367,7 @@ public class LocalSpeechModelManager {
                     return;
                 }
                 if (!hasRequiredFiles(modelDir(model.id()), model.artifacts())) {
-                    SpeechArtifactDownloader.DownloadSpec spec = new SpeechArtifactDownloader.DownloadSpec(
+                    ArtifactDownloader.DownloadSpec spec = new ArtifactDownloader.DownloadSpec(
                             model.id(), model.artifacts(), model.sizeBytes(), rootDir);
                     downloader.downloadAndInstall(spec, () -> isCancelled(task), (downloaded, total) ->
                             updateTaskProgress(task, downloaded, total > 0 ? total : task.totalBytes));
@@ -413,7 +415,7 @@ public class LocalSpeechModelManager {
                 return;
             }
             if (!isRuntimeInstalled()) {
-                SpeechArtifactDownloader.DownloadSpec spec = new SpeechArtifactDownloader.DownloadSpec(
+                ArtifactDownloader.DownloadSpec spec = new ArtifactDownloader.DownloadSpec(
                         RUNTIME_DIR_NAME, runtimeSpec.artifacts(), runtimeSpec.sizeBytes(), rootDir);
                 downloader.downloadAndInstall(spec, () -> isCancelled(task), (downloaded, total) -> {
                     task.downloadedBytes = downloaded;
@@ -468,7 +470,7 @@ public class LocalSpeechModelManager {
         return fileLocks.computeIfAbsent(targetId, ignored -> new ReentrantLock());
     }
 
-    private static boolean hasRequiredFiles(Path directory, SpeechModelManifest.ArtifactSpec artifact) {
+    private static boolean hasRequiredFiles(Path directory, ArtifactSpec artifact) {
         if (artifact == null || artifact.requiredFiles().isEmpty() || !Files.isDirectory(directory)) {
             return false;
         }
@@ -523,7 +525,7 @@ public class LocalSpeechModelManager {
 
     private static void deleteQuietly(Path target) {
         try {
-            SpeechArtifactDownloader.deleteRecursively(target);
+            ArtifactDownloader.deleteRecursively(target);
         } catch (IOException failure) {
             log.warn("清理本地语音临时文件失败: path={}, reason={}", target, failure.getMessage());
         }

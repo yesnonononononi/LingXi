@@ -1,8 +1,8 @@
 package com.summit.dp.speech.infrastructure.catalog;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.dp.shared.platform.PlatformId;
 import com.summit.dp.speech.domain.model.SpeechModelManifest;
-import com.summit.dp.speech.domain.model.SpeechPlatform;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
@@ -50,7 +50,7 @@ public class ClasspathSpeechModelCatalog {
 
     /** 当前运行平台标识。 */
     public String currentPlatformId() {
-        return SpeechPlatform.currentId();
+        return PlatformId.currentId();
     }
 
     /** 返回当前平台的运行时制品配置；未覆盖的平台返回空。 */
