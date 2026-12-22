@@ -1237,6 +1237,30 @@ async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
     .await
 }
 
+/// 判断标签页是否仍为空白/新建标签页（尚未加载任何实际网页）。
+/// 空白标签不会展示子 WebView2（或仅挂载隐藏的 1x1 `about:blank` 视图），
+/// 直接调 `Page.captureScreenshot` 会在 WebView2 合成器上干等直至 15s 超时。
+fn is_blank_tab_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    lower == "about:blank" || lower.starts_with("about:blank#") || lower.starts_with("about:blank?")
+}
+
+fn validate_screenshot_tab_url(tab_id: &str, url: &str) -> Result<(), String> {
+    if is_blank_tab_url(url) {
+        return Err(tool_err(
+            "TAB_BLANK",
+            format!(
+                "当前标签页（{tab_id}）是空白/新建标签页，尚未加载网页，无法截图；请先调用 browser_navigate 打开目标网址，或调用 browser_tabs 切换到已有网页标签"
+            ),
+        ));
+    }
+    Ok(())
+}
+
 async fn tool_screenshot(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
     ctx.project_page
         .ensure_automation_ready(&ctx.app)
@@ -1248,6 +1272,8 @@ async fn tool_screenshot(ctx: &BrowserMcpContext, args: &Value) -> Result<Value,
         .project_page
         .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
         .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    // 空白/新建标签页提前快速失败，避免无意义创建隐藏 about:blank 子视图并干等 15s CDP 超时
+    validate_screenshot_tab_url(&meta.id, &meta.url)?;
 
     let save_path = arg_str(args, "savePath");
     let raw_fmt = arg_str(args, "format").to_lowercase();
@@ -1277,6 +1303,12 @@ async fn tool_screenshot(ctx: &BrowserMcpContext, args: &Value) -> Result<Value,
             .project_page
             .get_tab_webview(&ctx.app, &meta.id)
             .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+        validate_screenshot_tab_url(&latest.id, &latest.url)?;
+        if !latest.is_loading {
+            if let Ok(live_url) = wv.url() {
+                validate_screenshot_tab_url(&latest.id, live_url.as_str())?;
+            }
+        }
 
         ctx.project_page
             .set_agent_hud_screenshot_hidden(&wv, true)
@@ -2595,6 +2627,19 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn screenshot_rejects_blank_and_about_blank_tabs_immediately() {
+        for blank in ["", "   ", "about:blank", "ABOUT:BLANK", "about:blank#top", "about:blank?x=1"] {
+            assert!(is_blank_tab_url(blank), "应识别为空白页: {blank}");
+            let err = validate_screenshot_tab_url("tab-1", blank).unwrap_err();
+            assert!(err.starts_with("[TAB_BLANK]"), "应快速返回 TAB_BLANK: {err}");
+        }
+        for loaded in ["https://example.com", "http://localhost:3000", "file:///D:/demo.html"] {
+            assert!(!is_blank_tab_url(loaded), "不应误判已加载页面: {loaded}");
+            assert!(validate_screenshot_tab_url("tab-1", loaded).is_ok());
+        }
+    }
 
     #[test]
     fn batch_resolves_default_tab_when_any_step_omits_tab_id() {
