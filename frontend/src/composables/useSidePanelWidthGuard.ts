@@ -15,6 +15,12 @@ import { resolveSidePanelMaxWidth } from '../utils/chatColumnLayout';
 export function useSidePanelWidthGuard(hostRef: Ref<HTMLElement | null>, width: Ref<number>, minPanelWidth: number) {
   /** 弹性行实测宽度：量不到（首帧 / 内存渲染器没有布局 API）时为 0。 */
   const rowWidth = ref(0);
+  /**
+   * 用户期望宽度：只有来自外部（初始读取 / 拖拽 / 双击复位）的写入才更新它；
+   * 守卫自身因行宽变窄触发的临时夹紧不覆盖它，窗口从托盘还原或侧栏收起后能自动恢复原宽度。
+   */
+  let preferredWidth = width.value;
+  let applyingGuard = false;
   let observer: ResizeObserver | undefined;
 
   const measure = (): void => {
@@ -28,24 +34,59 @@ export function useSidePanelWidthGuard(hostRef: Ref<HTMLElement | null>, width: 
     return Math.min(floored, resolveSidePanelMaxWidth(rowWidth.value, minPanelWidth));
   };
 
+  const syncGuardedWidth = (): void => {
+    // 窗口隐藏到托盘或最小化期间会触发 0 / 极小瞬态宽度，此时不做夹紧，避免重新打开时意外收缩。
+    if (typeof document !== 'undefined' && document.hidden) return;
+    measure();
+    if (rowWidth.value <= 0) return;
+    const next = clampWidth(preferredWidth);
+    if (next === width.value) return;
+    applyingGuard = true;
+    try {
+      width.value = next;
+    } finally {
+      applyingGuard = false;
+    }
+  };
+
+  const onVisibilityChange = (): void => {
+    if (typeof document !== 'undefined' && !document.hidden) {
+      syncGuardedWidth();
+    }
+  };
+
+  watch(
+    width,
+    (next) => {
+      if (!applyingGuard) {
+        preferredWidth = next;
+      }
+    },
+    { flush: 'sync' },
+  );
+
   const attach = (host: HTMLElement | null): void => {
     observer?.disconnect();
     observer = undefined;
     measure();
     const row = host?.parentElement;
     if (!row || typeof ResizeObserver === 'undefined') return;
-    observer = new ResizeObserver(() => {
-      measure();
-      width.value = clampWidth(width.value);
-    });
+    observer = new ResizeObserver(syncGuardedWidth);
     observer.observe(row);
   };
 
   watch(hostRef, attach, { immediate: true });
 
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
+
   onBeforeUnmount(() => {
     observer?.disconnect();
     observer = undefined;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
   });
 
   return { clampWidth, rowWidth };
