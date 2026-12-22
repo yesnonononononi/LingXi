@@ -30,7 +30,9 @@ public enum DataDirectoryRoot {
     /** 定时任务图片附件 {@code scheduled-attachments/<taskId>/}：跟着定时任务走，清空对话不碰它。 */
     SCHEDULED_ATTACHMENTS("scheduled-attachments", false),
     /** 本地语音识别模型与运行时 {@code speech-models/}：全局资产，清空对话不碰它。 */
-    SPEECH_MODELS("speech-models", false);
+    SPEECH_MODELS("speech-models", false),
+    /** lx CLI 前置 Node 运行时 {@code node-runtime/}：全局资产，清空对话不碰它。 */
+    NODE_RUNTIME("node-runtime", false);
 
     private final String directoryName;
     private final boolean clearedWithSessions;

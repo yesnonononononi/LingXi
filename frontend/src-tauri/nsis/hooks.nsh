@@ -22,15 +22,10 @@ _lx_run_default_uninstall:
 _lx_done_legacy_uninstall:
 !macroend
 
-; 随包 lx CLI 的启动器：写在安装目录，用 %~dp0 相对定位随包 node 与 CLI 产物，
-; 卸载时随安装目录一起清除，不往 PATH 或系统目录留任何东西。
+; 随包 lx CLI 启动器：把 resources\scripts\lx.cmd 拷到安装根目录，脚本里按「按需下载的运行时 → 宿主 node」
+; 的优先顺序解析解释器，两者都缺时提示到应用设置里下载前置依赖。卸载时随安装目录一起清除。
 !macro NSIS_HOOK_POSTINSTALL
-  FileOpen $0 "$INSTDIR\lx.cmd" w
-  FileWrite $0 '@echo off$\r$\n'
-  FileWrite $0 'setlocal$\r$\n'
-  FileWrite $0 '"%~dp0resources\node\node.exe" "%~dp0resources\lx-cli\index.js" %*$\r$\n'
-  FileWrite $0 'exit /b %ERRORLEVEL%$\r$\n'
-  FileClose $0
+  CopyFiles /SILENT "$INSTDIR\resources\scripts\lx.cmd" "$INSTDIR\lx.cmd"
 
   ; 把安装目录登记进当前用户 PATH，让 `lx` 直接敲得动；脚本抬头在 resources\scripts\lx-path.ps1。
   ; 幂等：PATH 里已有本目录就直接退出；写回保留原值类型，不把 %VAR% 拍平。
@@ -41,7 +36,7 @@ _lx_done_legacy_uninstall:
 !macroend
 
 ; 卸载前把安装目录从 PATH 摘掉，不留指向已删除目录的死条目；
-; 启动器是运行时生成的，卸载器不会自己清，得手动删。
+; 启动器是安装时拷进去的，卸载器不会自己清，得手动删。
 !macro NSIS_HOOK_PREUNINSTALL
   Delete "$INSTDIR\lx.cmd"
   ExecWait 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\scripts\lx-path.ps1" -Action remove -Dir "$INSTDIR"' $1

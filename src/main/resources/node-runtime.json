@@ -1,0 +1,17 @@
+{
+  "version": "v24.24.0",
+  "platforms": {
+    "win-x64": {
+      "sizeBytes": 37858374,
+      "artifacts": {
+        "primaryUrl": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip",
+        "mirrorUrl": "https://npmmirror.com/mirrors/node/v24.24.0/node-v24.24.0-win-x64.zip",
+        "sha256": "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc",
+        "requiredFiles": ["node.exe"],
+        "prune": [],
+        "ruleFsts": [],
+        "keepOnly": ["node.exe"]
+      }
+    }
+  }
+}

@@ -56,9 +56,14 @@ test('Tauri 打包配置（tauri.conf.json / Cargo.toml / NSIS hooks）与版本
     '安装包必须携带 lx CLI 产物'
   );
   assert.equal(
+    tauriConf.bundle.resources['scripts/lx.cmd'],
+    'resources/scripts/lx.cmd',
+    '安装包必须携带 lx CLI 启动器'
+  );
+  assert.equal(
     tauriConf.bundle.resources['../build/node'],
-    'resources/node',
-    '安装包必须携带 lx CLI 的随包 Node 解释器'
+    undefined,
+    'Node 运行时改为按需下载，安装包不得再随包分发'
   );
   assert.equal(
     tauriConf.bundle.resources['scripts/lx-path.ps1'],
@@ -71,6 +76,8 @@ test('Tauri 打包配置（tauri.conf.json / Cargo.toml / NSIS hooks）与版本
   assert.match(hooks, /NSIS_HOOK_PREINSTALL/);
   assert.match(hooks, /NSIS_HOOK_POSTINSTALL/);
   assert.match(hooks, /NSIS_HOOK_PREUNINSTALL/);
+  assert.match(hooks, /resources\\scripts\\lx\.cmd/, 'POSTINSTALL 必须从打包资源拷出 lx.cmd');
+  assert.doesNotMatch(hooks, /resources\\node\\node\.exe/, '启动器不得再引用随包 node');
   assert.doesNotMatch(hooks, /\b0\s+\+\d+\b/, 'NSIS hooks 不得使用脆弱的相对偏移跳转');
 });
 

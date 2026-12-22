@@ -16,6 +16,7 @@ import {
 import {resolveUserFacingMessage} from '../../../services/interceptor';
 import {isOk} from '../../../utils/api';
 import {resolveBackendOrigin} from '../../../utils/apiConfig';
+import {useNodeRuntime} from './useNodeRuntime';
 
 type SubTab = 'outbound' | 'inbound';
 type PeerStatusFilter = 'all' | 'enabled' | 'disabled';
@@ -78,6 +79,19 @@ const PERMISSION_POLICY_OPTIONS = [
 ];
 
 const {confirm} = useConfirm();
+
+/** lx CLI 前置 Node 依赖：宿主探测与按需下载的运行时装卸。 */
+const {
+  runtime: nodeRuntime,
+  busy: nodeBusy,
+  downloading: nodeDownloading,
+  canDownload: nodeCanDownload,
+  summaryText: nodeSummary,
+  hintText: nodeHint,
+  download: downloadNodeRuntime,
+  cancelDownload: cancelNodeRuntimeDownload,
+  uninstall: uninstallNodeRuntime,
+} = useNodeRuntime();
 
 const activeSubTab = ref<SubTab>('outbound');
 const peers = ref<AcpPeerView[]>([]);
@@ -890,6 +904,54 @@ onMounted(() => {
           </button>
         </div>
       </div>
+      <div class="shrink-0 mt-4 rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas p-4">
+        <div class="flex items-start justify-between gap-4">
+          <div class="min-w-0">
+            <h5 class="text-xs font-medium text-lx-primary">lx CLI 前置依赖</h5>
+            <p class="mt-1 text-xs leading-relaxed text-lx-muted">
+              lx 命令需要一个 Node.js 运行时，由应用按需下载到本机数据目录，不随安装包分发。
+            </p>
+            <p class="mt-2 text-xs font-medium text-lx-primary-soft">{{ nodeSummary }}</p>
+            <p v-if="nodeHint" class="mt-0.5 text-xs leading-relaxed text-lx-muted">{{ nodeHint }}</p>
+            <progress
+              v-if="nodeDownloading"
+              class="ext-progress mt-2 h-1.5 w-56 max-w-full"
+              :value="nodeRuntime?.percent ?? 0"
+              max="100"
+              aria-label="Node 运行时下载进度"
+            />
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              v-if="nodeDownloading"
+              type="button"
+              :disabled="nodeBusy"
+              class="inline-flex items-center h-8 px-3 rounded-md border border-lx-border-subtle bg-lx-surface hover:bg-lx-surface-hover text-lx-secondary text-xs font-medium cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+              @click="cancelNodeRuntimeDownload"
+            >
+              取消下载
+            </button>
+            <button
+              v-else-if="nodeRuntime?.status === 'INSTALLED'"
+              type="button"
+              :disabled="nodeBusy"
+              class="inline-flex items-center h-8 px-3 rounded-md border border-lx-border-subtle bg-lx-surface hover:bg-lx-surface-hover text-lx-secondary text-xs font-medium cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+              @click="uninstallNodeRuntime"
+            >
+              卸载
+            </button>
+            <button
+              v-else-if="nodeCanDownload"
+              type="button"
+              :disabled="nodeBusy"
+              class="inline-flex items-center h-8 px-3.5 rounded-md bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+              @click="downloadNodeRuntime"
+            >
+              {{ nodeRuntime?.status === 'FAILED' ? '重试下载' : '下载运行时' }}
+            </button>
+          </div>
+        </div>
+      </div>
       <pre
         v-if="inboundPromptExpanded"
         class="ext-scroll flex-1 min-h-0 overflow-y-auto mt-4 text-xs leading-relaxed font-mono text-lx-primary whitespace-pre-wrap break-all p-4 rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas"
@@ -951,6 +1013,31 @@ onMounted(() => {
 
 .ext-switch[aria-checked='true']:active:not(:disabled) .ext-switch__thumb {
   transform: translateX(14px) scale(0.92);
+}
+
+/* 原生 <progress> 自定义轨道与填充（WebKit/Firefox 分规则编写，遵循主题令牌） */
+.ext-progress {
+  appearance: none;
+  border: 0 solid;
+  border-radius: 9999px;
+  overflow: clip;
+  background: var(--lx-surface-active);
+}
+
+.ext-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.ext-progress::-webkit-progress-value {
+  background: var(--lx-accent);
+  border-radius: 9999px;
+  transition: inline-size 0.3s;
+}
+
+.ext-progress::-moz-progress-bar {
+  background: var(--lx-accent);
+  border-radius: 9999px;
+  transition: inline-size 0.3s;
 }
 
 .ext-scroll::-webkit-scrollbar {

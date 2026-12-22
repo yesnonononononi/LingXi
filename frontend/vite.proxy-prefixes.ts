@@ -13,6 +13,7 @@ export const API_PREFIXES = [
   '/agent',
   '/api',
   '/checklist',
+  '/cli',
   '/config',
   '/email',
   '/execution',

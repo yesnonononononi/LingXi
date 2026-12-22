@@ -12,8 +12,10 @@
 | 命令行 / 脚本型 Agent（单轮或多轮委派） | `lx` CLI（`lx sessions new` + `lx run --session <id>`） | 自动完成设备身份握手与 SSE 解析，正文直出 `stdout`，无需手写 HTTP/SSE。 |
 | 需要程序化实时审批、自定义事件处理或并发多会话监控 | 本机 HTTP + SSE 控制面 | 直接调用 `/sessions` REST 与 `/sessions/{id}/events` SSE 流。 |
 
-> 桌面端安装版随包提供 `lx.cmd`（位于安装目录并已登记进当前用户 PATH），解释器为随包的 `resources\node\node.exe`，
-> CLI 产物在 `resources\lx-cli\index.js`，本文档副本在 `resources\docs\lx-cli-guide.md`。
+> 桌面端安装版提供 `lx.cmd`（位于安装目录并已登记进当前用户 PATH），CLI 产物在 `resources\lx-cli\index.js`，
+> 本文档副本在 `resources\docs\lx-cli-guide.md`。解释器按「应用在设置 → 外部连接 下按需下载的 Node 运行时（数据目录
+> `node-runtime\node\node.exe`）优先，其次宿主 PATH 上的 `node`（主版本不低于 20）」解析；两者都不可用时
+> `lx.cmd` 会直接说明原因，此时到该设置项下载前置依赖或安装 Node.js v20+ 即可恢复。
 
 ---
 
