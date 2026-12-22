@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import {computed, ref, watch} from 'vue';
+import {computed, nextTick, ref, watch} from 'vue';
 import LxListCard from '../../../components/common/LxListCard.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
-import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import {useTeamsTab} from './useTeamsTab';
 import TeamsAdvancedSettings from './TeamsAdvancedSettings.vue';
 import ExternalConnectionsTab from './ExternalConnectionsTab.vue';
 import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
-import {avatarOptionPrefix, isImageAvatar} from '../../../utils/avatar';
+import {isImageAvatar} from '../../../utils/avatar';
 import LxInput from '../../../components/common/LxInput.vue';
-import {useVerticalResize} from '../../../composables/useVerticalResize';
+import {toast} from '../../../composables/useToast';
 
 type TeamSection = 'teams' | 'external';
+type MemberSubTab = 'selected' | 'add';
 
 const props = withDefaults(defineProps<{
   isDark?: boolean;
@@ -58,49 +58,71 @@ watch(() => props.section, (next) => {
   if (next) activeTeamSection.value = next;
 });
 
-/**
- * 成员搜索关键词：只过滤候选列表的展示，不改动 `teamForm.agentIds`，
- * 已勾选成员不会因为被筛掉而丢失。
- */
+/** 团队编辑内成员区二级 Tab：已选成员 / 添加成员。 */
+const memberSubTab = ref<MemberSubTab>('selected');
 const memberKeyword = ref('');
+const memberSearchRef = ref<InstanceType<typeof LxInput> | null>(null);
+const avatarLoadFailed = ref(false);
 
-const filteredAgents = computed(() => {
-  const keyword = memberKeyword.value.trim().toLowerCase();
-  if (!keyword) return agentsList.value;
-  return agentsList.value.filter(agent =>
-    agent.name?.toLowerCase().includes(keyword)
-    || agent.description?.toLowerCase().includes(keyword));
+watch(() => teamForm.value.avatar, () => {
+  avatarLoadFailed.value = false;
 });
 
-/**
- * 管理者下拉的选项模型：`SettingsSelect` 只认字符串 value，
- * 这里统一转成 String(id) 展示，回写时再映射回后端原始 id（number|string），
- * 否则 `agentIds.includes(commanderAgentId)` 会因类型不一致判成「管理者不是成员」。
- */
-const commanderOptions = computed(() => selectedTeamAgents.value.map(agent => ({
-  value: String(agent.id),
-  label: `${avatarOptionPrefix(agent.avatar)}${agent.name}`,
-  desc: agent.description || undefined,
-})));
+watch(isEditingOrAddingTeam, (open) => {
+  if (!open) return;
+  memberSubTab.value = 'selected';
+  memberKeyword.value = '';
+  avatarLoadFailed.value = false;
+});
 
-const selectCommander = (value: string) => {
-  const agent = selectedTeamAgents.value.find(item => String(item.id) === value);
-  teamForm.value.commanderAgentId = agent ? agent.id : '';
+const switchMemberSubTab = (tab: MemberSubTab) => {
+  if (memberSubTab.value === tab) return;
+  memberSubTab.value = tab;
+  if (tab === 'add') {
+    void nextTick(() => memberSearchRef.value?.focus());
+  }
 };
 
-/**
- * 成员选择框高度：默认 288px（原来固定 176px，成员一多就得在小窗口里翻），
- * 右下角可拖拽微调，高度按 localStorage 记住。
- */
-const {
-  height: memberBoxHeight,
-  resizing: memberBoxResizing,
-  startResize: startMemberBoxResize,
-} = useVerticalResize({
-  storageKey: 'lingxi-teams-member-box-height',
-  defaultHeight: 288,
-  minHeight: 144,
-  maxHeight: 512,
+/** 已选成员：管理者固定置顶，其余按原序展示。 */
+const orderedSelectedAgents = computed(() => {
+  const cmdId = teamForm.value.commanderAgentId;
+  return [...selectedTeamAgents.value].sort((a, b) => {
+    if (a.id === cmdId) return -1;
+    if (b.id === cmdId) return 1;
+    return 0;
+  });
+});
+
+/** 候选智能体：按搜索词过滤，未加入的排在上方以便直接点选。 */
+const candidateAgents = computed(() => {
+  const keyword = memberKeyword.value.trim().toLowerCase();
+  const base = keyword
+    ? agentsList.value.filter(agent =>
+      agent.name?.toLowerCase().includes(keyword)
+      || agent.description?.toLowerCase().includes(keyword))
+    : agentsList.value;
+  const selected = teamForm.value.agentIds;
+  return [...base].sort((a, b) => {
+    const aj = selected.includes(a.id) ? 1 : 0;
+    const bj = selected.includes(b.id) ? 1 : 0;
+    return aj - bj;
+  });
+});
+
+const isMemberLimitReached = computed(() => teamForm.value.agentIds.length >= maxMemberSize.value);
+
+const handleAddMember = (agentId: number | string) => {
+  if (teamForm.value.agentIds.includes(agentId)) return;
+  if (isMemberLimitReached.value) {
+    toast(t('settings.teams.errTooManyMembers', { max: maxMemberSize.value }), 'danger');
+    return;
+  }
+  toggleTeamMember(agentId);
+};
+
+const teamAvatarInitial = computed(() => {
+  const name = teamForm.value.name.trim();
+  return name ? name.slice(0, 1) : '团';
 });
 </script>
 
@@ -300,238 +322,319 @@ const {
     </div>
 
     <!-- 新增 / 编辑团队表单模式 -->
-    <div v-else class="flex-1 min-h-0 flex flex-col gap-4">
-      <div class="shrink-0 flex items-center justify-between border-b pb-3" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border'">
-        <div>
-          <h4 class="text-base font-bold tracking-tight text-lx-primary">
-                        {{ editingTeamId ? t('settings.teams.editHeading', { name: teamForm.name || t('settings.teams.unnamedTeam') }) : t('settings.teams.addHeading') }}
-          </h4>
-          <p class="text-xs text-lx-muted dark:text-lx-primary mt-0.5">
-            {{ t('settings.teams.formSubtitle') }}
-          </p>
-        </div>
+    <div v-else class="flex-1 min-h-0 flex flex-col">
+      <!-- 顶部返回与标题行 -->
+      <div class="shrink-0 flex items-center gap-2.5 pb-4 mb-5 border-b border-lx-border-faint">
         <button
           type="button"
           @click="cancelTeamForm"
-          class="px-2.5 py-1 text-xs rounded-lg text-lx-muted hover:text-lx-secondary cursor-pointer"
+          :title="t('common.backToList')"
+          :aria-label="t('common.backToList')"
+          class="w-7 h-7 rounded-md border border-lx-border-subtle bg-lx-surface text-lx-secondary hover:text-lx-primary hover:bg-lx-surface-hover flex items-center justify-center shrink-0 transition-colors cursor-pointer"
         >
-                    {{ t('common.backToList') }}
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 19l-7-7 7-7" />
+          </svg>
         </button>
+        <h4 class="text-[17px] font-semibold tracking-tight text-lx-primary truncate">
+          {{ editingTeamId ? (teamForm.name || t('settings.teams.unnamedTeam')) : t('settings.teams.addHeading') }}
+        </h4>
       </div>
 
       <!-- 表单错误信息提示 -->
-      <div v-if="teamFormError" class="shrink-0 p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
+      <div v-if="teamFormError" class="shrink-0 mb-4 px-3 py-2 rounded-lg bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
         {{ teamFormError }}
       </div>
 
-      <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3.5 pr-1 pb-2 text-xs [scrollbar-gutter:stable]">
-        <!-- 团队名称 -->
-        <div>
-          <label class="block text-lx-secondary dark:text-lx-tertiary font-medium mb-1">
-                        {{ t('settings.teams.nameLabel') }} <span class="text-lx-danger">*</span>
+      <!-- 基本信息区：104px 标签列 + 统一右边界控件列 -->
+      <section class="shrink-0 space-y-4 pb-6 mb-5 border-b border-lx-border-faint">
+        <div class="grid grid-cols-1 sm:grid-cols-[104px_minmax(0,1fr)] items-start sm:items-center gap-1.5 sm:gap-4">
+          <label class="text-xs font-medium text-lx-secondary">
+            {{ t('settings.teams.nameLabel') }} <span class="text-lx-danger">*</span>
           </label>
           <LxInput
             v-model="teamForm.name"
             :placeholder="t('settings.teams.namePlaceholder')"
-            class="w-full"
+            class="w-full h-9 !rounded-lg !border !border-lx-border-subtle focus:!border-lx-border-strong !outline-none !ring-0"
           />
         </div>
 
-        <!-- 团队描述 (编辑团队描述) -->
-        <div>
-          <label class="block text-lx-secondary dark:text-lx-tertiary font-medium mb-1">
-                        {{ t('settings.teams.descriptionLabel') }}
+        <div class="grid grid-cols-1 sm:grid-cols-[104px_minmax(0,1fr)] items-start gap-1.5 sm:gap-4">
+          <label class="text-xs font-medium text-lx-secondary sm:pt-2">
+            {{ t('settings.teams.descriptionLabel') }}
           </label>
           <LxInput
             v-model="teamForm.description"
             multiline
             rows="2"
             :placeholder="t('settings.teams.descriptionPlaceholder')"
-            class="w-full resize-none"
-          ></LxInput>
-        </div>
-
-        <!-- 团队头像 -->
-        <div>
-          <label class="block text-lx-secondary dark:text-lx-tertiary font-medium mb-1">
-            {{ t('settings.teams.avatarLabel') }}
-          </label>
-          <LxInput
-            v-model="teamForm.avatar"
-            :placeholder="t('settings.teams.avatarPlaceholder')"
-            class="w-full"
+            class="w-full resize-none leading-relaxed !rounded-lg !border !border-lx-border-subtle focus:!border-lx-border-strong !outline-none !ring-0"
           />
         </div>
 
-        <!-- 团队成员选择：列表高度可拖拽（右下角手柄），拖过的值会被记住 -->
-        <div class="relative">
-          <div class="flex items-center justify-between mb-1.5">
-            <label class="block text-lx-secondary dark:text-lx-tertiary font-medium">
-                            {{ t('settings.teams.membersSelectLabel') }} <span class="text-lx-danger">*</span>
-              <span class="text-lx-muted font-normal ml-1">
-                {{ t('settings.teams.membersSelectCount', { selected: teamForm.agentIds.length, max: maxMemberSize }) }}
+        <div class="grid grid-cols-1 sm:grid-cols-[104px_minmax(0,1fr)] items-start sm:items-center gap-1.5 sm:gap-4">
+          <label class="text-xs font-medium text-lx-secondary">
+            {{ t('settings.teams.avatarLabel') }}
+          </label>
+          <div class="flex items-center gap-2.5 w-full min-w-0">
+            <div
+              class="w-9 h-9 rounded-full border border-lx-border-subtle bg-lx-surface-sunken shrink-0 overflow-hidden flex items-center justify-center text-xs font-semibold text-lx-secondary select-none"
+            >
+              <img
+                v-if="isImageAvatar(teamForm.avatar) && !avatarLoadFailed"
+                :src="teamForm.avatar"
+                :alt="teamForm.name || t('settings.teams.unnamedTeam')"
+                class="w-full h-full object-cover"
+                @error="avatarLoadFailed = true"
+              />
+              <span v-else-if="teamForm.avatar.trim() && !isImageAvatar(teamForm.avatar)" class="leading-none">
+                {{ teamForm.avatar.trim().slice(0, 2) }}
               </span>
-            </label>
+              <span v-else>{{ teamAvatarInitial }}</span>
+            </div>
+            <LxInput
+              v-model="teamForm.avatar"
+              :placeholder="t('settings.teams.avatarPlaceholder')"
+              class="flex-1 min-w-0 h-9 !rounded-lg !border !border-lx-border-subtle focus:!border-lx-border-strong !outline-none !ring-0"
+            />
+            <button
+              v-if="teamForm.avatar.trim()"
+              type="button"
+              @click="teamForm.avatar = ''"
+              class="shrink-0 h-9 px-2.5 rounded-lg text-xs text-lx-muted hover:text-lx-primary transition-colors cursor-pointer"
+            >
+              清空
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 团队成员区：二级 Tab（已选成员 / 添加成员）+ 同容器固定高度表格 -->
+      <section class="flex-1 min-h-0 flex flex-col">
+        <div class="shrink-0 flex items-center justify-between gap-4 border-b border-lx-border-faint mb-3">
+          <div class="flex items-center gap-6" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="memberSubTab === 'selected'"
+              @click="switchMemberSubTab('selected')"
+              class="relative h-9 text-[13px] inline-flex items-center transition-colors cursor-pointer bg-transparent border-0 p-0"
+              :class="memberSubTab === 'selected' ? 'text-lx-primary font-semibold' : 'text-lx-muted hover:text-lx-primary'"
+            >
+              <span>已选成员</span>
+              <span
+                v-if="memberSubTab === 'selected'"
+                class="absolute left-0 right-0 -bottom-px h-[2px] rounded-sm bg-lx-accent"
+              />
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="memberSubTab === 'add'"
+              @click="switchMemberSubTab('add')"
+              class="relative h-9 text-[13px] inline-flex items-center transition-colors cursor-pointer bg-transparent border-0 p-0"
+              :class="memberSubTab === 'add' ? 'text-lx-primary font-semibold' : 'text-lx-muted hover:text-lx-primary'"
+            >
+              <span>添加成员</span>
+              <span
+                v-if="memberSubTab === 'add'"
+                class="absolute left-0 right-0 -bottom-px h-[2px] rounded-sm bg-lx-accent"
+              />
+            </button>
           </div>
 
-          <!-- 成员搜索：只筛候选列表，已勾选但被筛掉的成员仍然保留在 teamForm.agentIds 里 -->
-          <div class="mb-1.5">
+          <!-- 仅在「添加成员」下展示轻量搜索框 -->
+          <div v-if="memberSubTab === 'add'" class="pb-1.5 w-52 sm:w-60">
             <LxInput
+              ref="memberSearchRef"
               v-model="memberKeyword"
               type="search"
               size="sm"
               autocomplete="off"
               spellcheck="false"
               data-testid="team-member-search"
-              class="w-full"
+              class="w-full h-7 !rounded-md !border !border-lx-border-subtle focus:!border-lx-border-strong !outline-none !ring-0"
               :placeholder="t('settings.teams.memberSearchPlaceholder')"
               :label="t('settings.teams.memberSearchPlaceholder')"
             />
           </div>
+        </div>
 
-          <div
-            class="rounded-xl border divide-y overflow-y-auto"
-            :class="[
-              isDark ? 'border-lx-border-subtle divide-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border divide-lx-border-faint bg-lx-canvas'
-            ]"
-            :style="{ height: `${memberBoxHeight}px` }"
-          >
-            <div v-if="agentsList.length === 0" class="p-4 text-center text-xs text-lx-muted">
-              {{ t('settings.teams.noAgents') }}
-            </div>
-            <div v-else-if="filteredAgents.length === 0" class="p-4 text-center text-xs text-lx-muted">
-              {{ t('settings.teams.memberSearchEmpty', { keyword: memberKeyword.trim() }) }}
-            </div>
+        <!-- 固定视口表格卡片 -->
+        <div class="flex-1 min-h-0 flex flex-col rounded-lg border border-lx-border-subtle bg-lx-surface overflow-hidden">
+          <!-- 已选成员视图 -->
+          <template v-if="memberSubTab === 'selected'">
             <div
-              v-for="agent in filteredAgents"
-              :key="agent.id"
-              @click="toggleTeamMember(agent.id)"
-              :class="[
-                'p-2.5 flex items-center justify-between cursor-pointer transition-colors text-xs',
-                teamForm.agentIds.includes(agent.id)
-                  ? (isDark ? 'bg-lx-info/15' : 'bg-lx-canvas')
-                  : (isDark ? 'hover:bg-lx-surface-hover' : 'hover:bg-lx-surface-sunken')
-              ]"
+              class="shrink-0 grid grid-cols-[minmax(0,1fr)_104px_56px] items-center gap-3 px-4 h-9 border-b border-lx-border-faint bg-lx-surface-sunken/60 text-[11px] font-medium text-lx-muted select-none"
             >
-              <div class="flex items-center gap-2.5 min-w-0 flex-1 mr-2">
-                <input
-                  type="checkbox"
-                  :checked="teamForm.agentIds.includes(agent.id)"
-                  class="rounded text-lx-accent focus:ring-lx-accent h-4 w-4 pointer-events-none"
-                />
-                <div class="truncate">
-                <div class="flex items-center gap-1.5">
-                  <!-- 成员小头像：URL 走 <img>，其余按 Emoji 文本渲染 -->
-                  <img
-                    v-if="isImageAvatar(agent.avatar)"
-                    :src="agent.avatar"
-                    :alt="agent.name"
-                    class="w-3.5 h-3.5 rounded-full object-cover shrink-0"
-                  />
-                  <span
-                    v-else-if="agent.avatar"
-                    class="text-lx-fs-xs leading-none shrink-0 select-none"
-                  >{{ agent.avatar }}</span>
-                  <span class="font-medium text-lx-primary-soft dark:text-lx-secondary truncate">
-                    {{ agent.name }}
-                  </span>
-                    <span
-                      v-if="agent.toolList && agent.toolList.length > 0"
-                      class="px-1.5 py-0.2 text-lx-fs-2xs rounded bg-lx-accent/15 text-lx-accent dark:text-lx-accent border border-lx-accent/20"
-                    >
-                                            {{ t('settings.teams.agentToolCount', { count: agent.toolList.length }) }}
-                    </span>
-                  </div>
-                  <div class="text-lx-fs-sm text-lx-muted truncate">
-                    {{ agent.description || t('settings.agents.noDescription') }}
-                  </div>
-                </div>
-              </div>
+              <span>成员</span>
+              <span>角色</span>
+              <span class="text-right">操作</span>
+            </div>
 
-              <div class="flex items-center gap-1.5 shrink-0">
-                <span
-                  v-if="teamForm.commanderAgentId === agent.id"
-                  class="px-2 py-0.5 text-lx-fs-xs rounded-full bg-lx-info/20 text-lx-info border border-lx-info/30 font-medium"
-                >
-                                    {{ t('settings.teams.commander') }}
-                </span>
+            <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-lx-border-faint [scrollbar-gutter:stable]">
+              <div v-if="orderedSelectedAgents.length === 0" class="py-12 text-center space-y-1.5">
+                <p class="text-xs font-medium text-lx-secondary">尚未配置成员</p>
                 <button
-                  v-else-if="teamForm.agentIds.includes(agent.id)"
                   type="button"
-                  @click.stop="teamForm.commanderAgentId = agent.id"
-                  class="px-1.5 py-0.5 text-lx-fs-xs rounded text-lx-muted hover:text-lx-info-hover hover:bg-lx-info/10 cursor-pointer transition"
+                  @click="switchMemberSubTab('add')"
+                  class="text-xs text-lx-muted hover:text-lx-primary underline underline-offset-4 cursor-pointer bg-transparent border-0 p-0"
                 >
-                                    {{ t('settings.teams.setAsCommander') }}
+                  前往「添加成员」选择智能体
                 </button>
               </div>
+
+              <div
+                v-for="agent in orderedSelectedAgents"
+                :key="agent.id"
+                class="grid grid-cols-[minmax(0,1fr)_104px_56px] items-center gap-3 px-4 py-2.5 hover:bg-lx-surface-hover/70 transition-colors"
+              >
+                <div class="flex items-center gap-3 min-w-0">
+                  <div
+                    class="w-7 h-7 rounded-full shrink-0 overflow-hidden flex items-center justify-center text-[11px] font-medium select-none"
+                    :class="teamForm.commanderAgentId === agent.id
+                      ? 'bg-lx-accent text-lx-on-accent'
+                      : 'bg-lx-surface-sunken text-lx-secondary border border-lx-border-faint'"
+                  >
+                    <img
+                      v-if="isImageAvatar(agent.avatar)"
+                      :src="agent.avatar"
+                      :alt="agent.name"
+                      class="w-full h-full object-cover"
+                    />
+                    <span v-else-if="agent.avatar" class="leading-none">{{ agent.avatar }}</span>
+                    <span v-else>{{ (agent.name || '?').slice(0, 1) }}</span>
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <div class="text-[13px] font-medium text-lx-primary truncate">{{ agent.name }}</div>
+                    <div class="text-[11px] text-lx-muted truncate mt-0.5">
+                      {{ agent.description || t('settings.agents.noDescription') }}
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex items-center">
+                  <span
+                    v-if="teamForm.commanderAgentId === agent.id"
+                    class="inline-flex items-center gap-1.5 text-xs font-medium text-lx-primary"
+                  >
+                    <span class="w-1.5 h-1.5 rounded-full bg-lx-accent shrink-0" />
+                    {{ t('settings.teams.commander') }}
+                  </span>
+                  <button
+                    v-else
+                    type="button"
+                    @click="teamForm.commanderAgentId = agent.id"
+                    class="text-xs text-lx-muted hover:text-lx-primary transition-colors cursor-pointer bg-transparent border-0 p-0 text-left"
+                  >
+                    {{ t('settings.teams.setAsCommander') }}
+                  </button>
+                </div>
+
+                <div class="text-right">
+                  <button
+                    type="button"
+                    @click="toggleTeamMember(agent.id)"
+                    class="text-xs text-lx-faint hover:text-lx-danger transition-colors cursor-pointer bg-transparent border-0 p-0"
+                  >
+                    移除
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
+          </template>
 
-          <!-- 拖拽手柄：贴在选择框右下角，只改高度，不参与列表滚动 -->
-          <span
-            role="separator"
-            aria-orientation="horizontal"
-            :aria-label="t('settings.teams.membersResizeHint')"
-            :title="t('settings.teams.membersResizeHint')"
-            class="absolute bottom-0 right-0 z-10 flex h-4 w-4 cursor-ns-resize touch-none items-end justify-end p-0.5 text-lx-faint transition-colors hover:text-lx-tertiary"
-            :class="memberBoxResizing ? 'text-lx-tertiary' : ''"
-            @pointerdown="startMemberBoxResize"
-          >
-            <svg class="h-2.5 w-2.5" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
-              <path stroke-linecap="round" d="M9 3L3 9M9 6.5L6.5 9" />
-            </svg>
-          </span>
+          <!-- 添加成员视图 -->
+          <template v-else>
+            <div
+              class="shrink-0 grid grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-3 px-4 h-9 border-b border-lx-border-faint bg-lx-surface-sunken/60 text-[11px] font-medium text-lx-muted select-none"
+            >
+              <span>智能体</span>
+              <span>工具数</span>
+              <span class="text-right">操作</span>
+            </div>
+
+            <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-lx-border-faint [scrollbar-gutter:stable]">
+              <div v-if="agentsList.length === 0" class="py-12 text-center text-xs text-lx-muted">
+                {{ t('settings.teams.noAgents') }}
+              </div>
+              <div v-else-if="candidateAgents.length === 0" class="py-12 text-center text-xs text-lx-muted">
+                {{ t('settings.teams.memberSearchEmpty', { keyword: memberKeyword.trim() }) }}
+              </div>
+
+              <div
+                v-for="agent in candidateAgents"
+                :key="agent.id"
+                class="grid grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-3 px-4 py-2.5 hover:bg-lx-surface-hover/70 transition-colors"
+                :class="teamForm.agentIds.includes(agent.id) ? 'opacity-60' : ''"
+              >
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-7 h-7 rounded-full bg-lx-surface-sunken border border-lx-border-faint shrink-0 overflow-hidden flex items-center justify-center text-[11px] font-medium text-lx-secondary select-none">
+                    <img
+                      v-if="isImageAvatar(agent.avatar)"
+                      :src="agent.avatar"
+                      :alt="agent.name"
+                      class="w-full h-full object-cover"
+                    />
+                    <span v-else-if="agent.avatar" class="leading-none">{{ agent.avatar }}</span>
+                    <span v-else>{{ (agent.name || '?').slice(0, 1) }}</span>
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <div class="text-[13px] font-medium text-lx-primary truncate">{{ agent.name }}</div>
+                    <div class="text-[11px] text-lx-muted truncate mt-0.5">
+                      {{ agent.description || t('settings.agents.noDescription') }}
+                    </div>
+                  </div>
+                </div>
+
+                <div class="text-xs tabular-nums text-lx-muted">
+                  {{ agent.toolList?.length ?? 0 }}
+                </div>
+
+                <div class="text-right">
+                  <button
+                    v-if="teamForm.agentIds.includes(agent.id)"
+                    type="button"
+                    @click="toggleTeamMember(agent.id)"
+                    class="text-xs text-lx-faint hover:text-lx-danger transition-colors cursor-pointer bg-transparent border-0 p-0"
+                  >
+                    已加入
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    :disabled="isMemberLimitReached"
+                    @click="handleAddMember(agent.id)"
+                    class="text-xs font-medium transition-colors bg-transparent border-0 p-0"
+                    :class="isMemberLimitReached ? 'text-lx-faint opacity-50 cursor-not-allowed' : 'text-lx-secondary hover:text-lx-primary cursor-pointer'"
+                  >
+                    添加
+                  </button>
+                </div>
+              </div>
+            </div>
+          </template>
         </div>
-
-        <!-- 团队管理者选择 -->
-        <div>
-          <label class="block text-lx-secondary dark:text-lx-tertiary font-medium mb-1">
-                        {{ t('settings.teams.commanderLabel') }} <span class="text-lx-danger">*</span>
-            <span class="text-lx-muted font-normal ml-1">
-              {{ t('settings.teams.commanderHint') }}
-            </span>
-          </label>
-
-          <div v-if="selectedTeamAgents.length === 0" class="text-xs text-lx-warning dark:text-lx-warning p-2.5 rounded-xl border border-lx-warning/30 bg-lx-warning/5">
-                        {{ t('settings.teams.selectMembersFirst') }}
-          </div>
-
-          <SettingsSelect
-            v-else
-            id="team-commander-select"
-            data-testid="team-commander-select"
-            :label="t('settings.teams.commanderLabel')"
-            :placeholder="t('chat.team.managerPlaceholder')"
-            :model-value="String(teamForm.commanderAgentId ?? '')"
-            :options="commanderOptions"
-            @update:model-value="selectCommander"
-          />
-        </div>
-      </div>
+      </section>
 
       <!-- 底部操作按钮 -->
-      <div class="shrink-0 flex items-center justify-end gap-2.5 pt-3 border-t" :class="isDark ? 'border-lx-border-subtle' : 'border-lx-border'">
+      <div class="shrink-0 flex items-center justify-end gap-2 pt-4 mt-5 border-t border-lx-border-faint">
         <button
           type="button"
           @click="cancelTeamForm"
-          :class="[
-            'px-4 py-1.5 rounded-xl border text-xs font-medium transition cursor-pointer',
-            isDark
-              ? 'border-lx-border-subtle hover:bg-lx-surface-hover text-lx-tertiary'
-              : 'border-lx-border hover:bg-lx-canvas-subtle text-lx-secondary'
-          ]"
+          class="h-8 px-4 rounded-lg border border-lx-border-subtle bg-lx-surface hover:bg-lx-surface-hover text-lx-secondary hover:text-lx-primary text-xs font-medium transition-colors cursor-pointer"
         >
-                      {{ t('common.cancel') }}
+          {{ t('common.cancel') }}
         </button>
         <button
           type="button"
           :disabled="isSubmittingTeam"
           @click="handleSaveTeam"
-          class="px-4 py-1.5 rounded-xl text-xs font-medium text-lx-on-accent transition shadow-sm"
+          class="h-8 px-5 rounded-lg text-xs font-medium text-lx-on-accent transition"
           :class="[
             isSubmittingTeam
               ? 'bg-lx-accent opacity-50 cursor-not-allowed'
-              : 'bg-lx-accent hover:bg-lx-accent-hover cursor-pointer shadow-lx-glow-accent'
+              : 'bg-lx-accent hover:bg-lx-accent-hover cursor-pointer'
           ]"
         >
           {{ isSubmittingTeam ? t('common.saving') : t('common.save') }}
