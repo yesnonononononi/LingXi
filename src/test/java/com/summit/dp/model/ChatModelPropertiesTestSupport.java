@@ -1,6 +1,6 @@
 package com.summit.dp.model;
 
-import com.summit.dp.model.Infrastructure.config.ChatModelProperties;
+import com.summit.dp.model.infrastructure.config.ChatModelProperties;
 
 import java.time.Duration;
 

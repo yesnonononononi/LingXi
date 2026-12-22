@@ -4,7 +4,7 @@ import com.summit.dp.acp.application.AcpPeerRegistryService;
 import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.mcp.application.service.McpService;
-import com.summit.dp.model.Infrastructure.config.CompactionProperties;
+import com.summit.dp.model.infrastructure.config.CompactionProperties;
 import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.personalization.domain.repository.PersonalizationRepository;
 import com.summit.dp.session.InMemorySessionAttachmentStore;

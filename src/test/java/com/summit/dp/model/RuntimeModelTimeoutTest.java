@@ -1,7 +1,7 @@
 package com.summit.dp.model;
 
 import com.summit.core.model.ModelProtocol;
-import com.summit.dp.model.Infrastructure.config.ChatModelProperties;
+import com.summit.dp.model.infrastructure.config.ChatModelProperties;
 import com.summit.dp.model.application.service.ModelServiceImpl;
 import com.summit.dp.model.application.vo.PromptCacheOptions;
 import com.summit.dp.model.application.vo.RuntimeModel;

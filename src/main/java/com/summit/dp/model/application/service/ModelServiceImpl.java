@@ -5,7 +5,7 @@ import com.summit.core.conf.TextModelConfig;
 import com.summit.core.model.ModelProtocol;
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
-import com.summit.dp.model.Infrastructure.config.ChatModelProperties;
+import com.summit.dp.model.infrastructure.config.ChatModelProperties;
 import com.summit.dp.model.application.command.ModelConfigCommand;
 import com.summit.dp.model.application.vo.ModelConfigVO;
 import com.summit.dp.model.application.vo.ProviderModelGroupVO;

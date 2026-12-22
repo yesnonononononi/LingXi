@@ -1,4 +1,4 @@
-package com.summit.dp.model.Infrastructure.config;
+package com.summit.dp.model.infrastructure.config;
 
 import com.summit.dp.model.application.vo.PromptCacheOptions;
 import lombok.Getter;

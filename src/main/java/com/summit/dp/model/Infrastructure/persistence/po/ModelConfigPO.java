@@ -1,4 +1,4 @@
-package com.summit.dp.model.Infrastructure.persistence.po;
+package com.summit.dp.model.infrastructure.persistence.po;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

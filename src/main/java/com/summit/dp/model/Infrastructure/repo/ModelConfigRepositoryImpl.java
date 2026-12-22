@@ -1,8 +1,8 @@
-package com.summit.dp.model.Infrastructure.repo;
+package com.summit.dp.model.infrastructure.repo;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
-import com.summit.dp.model.Infrastructure.persistence.po.ModelConfigPO;
+import com.summit.dp.model.infrastructure.persistence.po.ModelConfigPO;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.model.domain.model.ModelConfig;
 import com.summit.dp.model.domain.repo.ModelConfigRepository;

@@ -1,6 +1,6 @@
 package com.summit.dp.model;
 
-import com.summit.dp.model.Infrastructure.repo.ModelConfigRepositoryImpl;
+import com.summit.dp.model.infrastructure.repo.ModelConfigRepositoryImpl;
 import com.summit.dp.model.application.command.BatchModelCommand;
 import com.summit.dp.model.application.service.BatchModelService;
 import com.summit.dp.model.application.vo.BatchModelResult;
