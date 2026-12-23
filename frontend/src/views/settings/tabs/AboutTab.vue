@@ -11,7 +11,7 @@ import {useAppUpdater} from '../../../composables/useAppUpdater';
 import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
 import {formatBytes} from '../../../types/update';
-import {renderUpdateNotes} from '../../../utils/updateNotes';
+import {renderStaticMarkdown} from '../../../utils/staticMarkdown';
 import logoUrl from '../../../assets/lingxi-agent-logo.png';
 
 defineProps<{
@@ -87,7 +87,7 @@ async function onPrimary() {
 const hasUpdate = computed(
   () => !!availableVersion.value && (state.value === 'available' || state.value === 'downloading' || state.value === 'downloaded'),
 );
-const renderedNotes = computed(() => renderUpdateNotes(releaseNotes.value));
+const renderedNotes = computed(() => renderStaticMarkdown(releaseNotes.value, {breaks: true}));
 
 /** 下载进度小圆环参数（24×24，r=9） */
 const RING_RADIUS = 9;

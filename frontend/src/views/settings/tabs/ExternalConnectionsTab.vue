@@ -17,7 +17,8 @@ import {
 } from '../../../services/acpPeers';
 import {resolveUserFacingMessage} from '../../../services/interceptor';
 import {isOk} from '../../../utils/api';
-import {resolveBackendOrigin} from '../../../utils/apiConfig';
+import {renderStaticMarkdown} from '../../../utils/staticMarkdown';
+import inboundDoc from '../../../../../docs/lx-cli-acp-mechanism.md?raw';
 import {useNodeRuntime} from './useNodeRuntime';
 
 type SubTab = 'outbound' | 'inbound';
@@ -108,7 +109,6 @@ const selectedPresetKey = ref<string | null>(null);
 const submitting = ref(false);
 const probingForm = ref(false);
 const formError = ref('');
-const copied = ref(false);
 const formAvailableModels = ref<AcpModelOption[]>([]);
 const formCurrentModel = ref<string | null>(null);
 
@@ -153,15 +153,8 @@ const modelSelectOptions = computed(() => {
   return opts;
 });
 
-/** 后端真实 origin：统一走 apiConfig 解析，取不到时回落本机默认端口 8088。 */
-const localOrigin = computed(() => resolveBackendOrigin() || 'http://127.0.0.1:8088');
-const sessionsEndpoint = computed(() => `${localOrigin.value}/sessions`);
-
-/** 给第三方 Agent/CLI 复制的入站接入提示词（让外部驱动 LingXi）。 */
-const inboundPrompt = computed(() => t('settings.externalConnections.inboundPrompt', {
-  origin: localOrigin.value,
-  sessions: sessionsEndpoint.value,
-}));
+/** 入站接入文档：正文真源是仓库 docs 下的机制文档，以原文打进前端包，安装态也能直接展示。 */
+const inboundDocHtml = computed(() => renderStaticMarkdown(inboundDoc));
 
 const parseArgs = (raw: string): string[] => {
   const trimmed = raw.trim();
@@ -390,20 +383,7 @@ const handleDelete = async (peer: AcpPeerView) => {
   }
 };
 
-const inboundPromptExpanded = ref(false);
-
-const copyInboundPrompt = async () => {
-  try {
-    await navigator.clipboard.writeText(inboundPrompt.value);
-    copied.value = true;
-    toast(t('settings.externalConnections.copiedPromptToast'), 'success');
-    setTimeout(() => {
-      copied.value = false;
-    }, 1800);
-  } catch {
-    toast(t('settings.externalConnections.copyFailedToast'), 'danger');
-  }
-};
+const inboundDocExpanded = ref(false);
 
 const statusFilter = ref<PeerStatusFilter>('all');
 
@@ -871,16 +851,16 @@ onMounted(() => {
         <div class="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            class="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-lx-border-subtle bg-lx-surface hover:bg-lx-surface-hover text-lx-secondary text-xs font-medium cursor-pointer transition-colors"
-            :aria-expanded="inboundPromptExpanded"
-            @click="inboundPromptExpanded = !inboundPromptExpanded"
+            class="inline-flex items-center gap-1 h-8 px-3.5 rounded-md bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition-colors"
+            :aria-expanded="inboundDocExpanded"
+            @click="inboundDocExpanded = !inboundDocExpanded"
           >
-            <span>{{ inboundPromptExpanded
-              ? t('settings.externalConnections.hidePrompt')
-              : t('settings.externalConnections.showPrompt') }}</span>
+            <span>{{ inboundDocExpanded
+              ? t('settings.externalConnections.collapseDoc')
+              : t('settings.externalConnections.openDoc') }}</span>
             <svg
               class="w-3.5 h-3.5 transition-transform duration-150"
-              :class="{ 'rotate-180': inboundPromptExpanded }"
+              :class="{ 'rotate-180': inboundDocExpanded }"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -891,15 +871,6 @@ onMounted(() => {
             >
               <path d="m6 9 6 6 6-6" />
             </svg>
-          </button>
-          <button
-            type="button"
-            class="inline-flex items-center h-8 px-3.5 rounded-md bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition-colors"
-            @click="copyInboundPrompt"
-          >
-            {{ copied
-              ? t('common.copied')
-              : t('settings.externalConnections.copyPrompt') }}
           </button>
         </div>
       </div>
@@ -953,10 +924,11 @@ onMounted(() => {
           </div>
         </div>
       </div>
-      <pre
-        v-if="inboundPromptExpanded"
-        class="ext-scroll flex-1 min-h-0 overflow-y-auto mt-4 text-xs leading-relaxed font-mono text-lx-primary whitespace-pre-wrap break-all p-4 rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas"
-      >{{ inboundPrompt }}</pre>
+      <div
+        v-if="inboundDocExpanded"
+        class="ext-scroll inbound-doc flex-1 min-h-0 overflow-y-auto overscroll-contain mt-4 px-5 py-4 rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas"
+        v-html="inboundDocHtml"
+      ></div>
     </div>
   </div>
 </template>
@@ -985,6 +957,123 @@ onMounted(() => {
   background: var(--lx-accent);
   border-radius: 9999px;
   transition: inline-size 0.3s;
+}
+
+/* 入站机制文档：正文基准取设置页字号，标题只靠字号与上边距分层 */
+.inbound-doc {
+  font-size: var(--lx-font-size-md);
+  line-height: 1.75;
+  color: var(--lx-text-secondary);
+}
+
+.inbound-doc :deep(h1) {
+  font-size: var(--lx-font-size-xl);
+  font-weight: 600;
+  color: var(--lx-text-primary);
+}
+
+.inbound-doc :deep(h2) {
+  margin-top: 1.75rem;
+  margin-bottom: 0.5rem;
+  font-size: var(--lx-font-size-lg);
+  font-weight: 600;
+  color: var(--lx-text-primary);
+}
+
+.inbound-doc :deep(h3) {
+  margin-top: 1.25rem;
+  margin-bottom: 0.4rem;
+  font-size: var(--lx-font-size-md);
+  font-weight: 600;
+  color: var(--lx-text-primary);
+}
+
+.inbound-doc :deep(p),
+.inbound-doc :deep(ul),
+.inbound-doc :deep(ol),
+.inbound-doc :deep(blockquote),
+.inbound-doc :deep(pre),
+.inbound-doc :deep(table) {
+  margin-top: 0.6rem;
+}
+
+.inbound-doc :deep(ul) {
+  padding-left: 1.25rem;
+  list-style-type: disc;
+}
+
+.inbound-doc :deep(ol) {
+  padding-left: 1.25rem;
+  list-style-type: decimal;
+}
+
+.inbound-doc :deep(li) {
+  margin-top: 0.25rem;
+}
+
+.inbound-doc :deep(strong) {
+  font-weight: 600;
+  color: var(--lx-text-primary);
+}
+
+.inbound-doc :deep(code) {
+  padding: 0.1rem 0.3rem;
+  border-radius: 0.35rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 0.92em;
+  background-color: var(--lx-inline-code-bg);
+  color: var(--lx-text-primary-soft);
+}
+
+.inbound-doc :deep(pre) {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--lx-code-block-border);
+  border-radius: 0.75rem;
+  background-color: var(--lx-code-block-bg);
+  overflow-x: auto;
+  line-height: 1.55;
+}
+
+.inbound-doc :deep(pre code) {
+  padding: 0;
+  background-color: transparent;
+  color: var(--lx-code-text);
+  font-size: 0.92em;
+}
+
+.inbound-doc :deep(table) {
+  display: block;
+  width: 100%;
+  border-collapse: collapse;
+  overflow-x: auto;
+  font-size: var(--lx-font-size-sm);
+}
+
+.inbound-doc :deep(th),
+.inbound-doc :deep(td) {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--lx-border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+
+.inbound-doc :deep(th) {
+  font-weight: 600;
+  color: var(--lx-text-primary);
+  background-color: var(--lx-surface-sunken);
+}
+
+.inbound-doc :deep(blockquote) {
+  padding-left: 0.85rem;
+  border-left: 2px solid var(--lx-border-strong);
+  color: var(--lx-text-muted);
+}
+
+.inbound-doc :deep(hr) {
+  height: 1px;
+  margin: 1.25rem 0;
+  border: none;
+  background-color: var(--lx-border-subtle);
 }
 
 .ext-scroll::-webkit-scrollbar {

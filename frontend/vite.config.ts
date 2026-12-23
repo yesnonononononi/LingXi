@@ -104,6 +104,13 @@ export default defineConfig({
   },
   server: {
     port: 5174,
+    /**
+     * 允许读取仓库根：设置页的接入文档直接 `?raw` 引用 `docs/` 下的真源，
+     * 默认只放行 `frontend/`，不放行会在 dev 下被拒。
+     */
+    fs: {
+      allow: [resolve(__dirname, '..')],
+    },
     // 桌面验证产物与 Tauri Rust 构建产物含独占锁定文件，监听它们会导致开发服务器退出。
     watch: { ignored: ['**/.run/**', '**/src-tauri/**'] },
     proxy,

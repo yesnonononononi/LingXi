@@ -36,6 +36,7 @@
 | 让它自己定时跑起来要注意什么 | [定时任务机制](scheduled-task-mechanism.md) |
 | 在文件里对某几行提意见怎么变成一次请求 | [行评论送审机制](line-comment-review.md) |
 | 手机能不能远程连上来、凭什么判定它被允许 | [远程接入机制](remote-access-mechanism.md) |
+| 外部 Agent 怎么驱动本机、本机又怎么把活派出去 | [lx CLI 与 ACP 链路](lx-cli-acp-mechanism.md) |
 | 换台机器怎么把模型、智能体和密钥带过去 | [配置迁移机制](profile-package-mechanism.md) |
 
 ## 篇目
@@ -59,6 +60,7 @@
 
 **能力集成**
 - [MCP 接入与授权](mcp-mechanism.md) — 外部工具服务的连接、命名、授权与失败处理。
+- [lx CLI 与 ACP 链路](lx-cli-acp-mechanism.md) — 谁驱动谁、状态放在哪、审批在没有人值守时怎么收尾。
 
 **运行与治理**
 - [权限档位与安全边界](security-policy-mechanism.md) — 三档权限、两个执行环境、以及哪些约束其实不存在。
