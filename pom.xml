@@ -39,6 +39,8 @@
         <apache-poi.version>5.4.0</apache-poi.version>
         <apache-pdfbox.version>3.0.4</apache-pdfbox.version>
         <acp-sdk.version>0.84.0</acp-sdk.version>
+        <!-- SSH 客户端与服务端同一套实现：SSH 主机探测用它完成密钥交换、公钥认证与 known_hosts 校验。 -->
+        <sshd.version>2.21.0</sshd.version>
         <lingxi-starter>1.1.9</lingxi-starter>
         <ddd-starter>1.1.0</ddd-starter>
         <!-- 变异测试（Pitest）：用法与结果解读见 docs/mutation-testing.md -->
@@ -216,6 +218,12 @@
             <artifactId>acp-test</artifactId>
             <version>${acp-sdk.version}</version>
             <scope>test</scope>
+        </dependency>
+        <!-- Apache MINA SSHD：SSH 主机探测的客户端实现（握手、公钥认证、known_hosts 校验）。 -->
+        <dependency>
+            <groupId>org.apache.sshd</groupId>
+            <artifactId>sshd-core</artifactId>
+            <version>${sshd.version}</version>
         </dependency>
     </dependencies>
 
