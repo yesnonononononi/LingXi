@@ -78,7 +78,7 @@ test('hasFilePathTarget：只认文件系统六件，其余工具的 target 即�
     AgentToolName.LoadMemory,
     AgentToolName.WriteWiki,
     AgentToolName.EditWiki,
-    AgentToolName.CallMcpTool,
+    AgentToolName.CallTool,
     AgentToolName.CreateScheduledTask,
     AgentToolName.ExecuteCommand,
   ];

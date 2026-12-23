@@ -76,7 +76,7 @@ const KNOWN_TOOL_CATEGORY: Partial<Record<AgentToolName, string>> = {
   // 渐进披露：检索工具 / 列举 MCP 工具 / 转发调用
   [AgentToolName.SearchTool]: TOOL_CATEGORY.TOOL_SEARCH,
   [AgentToolName.ListMcpTools]: TOOL_CATEGORY.MCP_LIST,
-  [AgentToolName.CallMcpTool]: TOOL_CATEGORY.MCP_CALL,
+  [AgentToolName.CallTool]: TOOL_CATEGORY.MCP_CALL,
   // Skill 正文读取
   [AgentToolName.ReadSkill]: TOOL_CATEGORY.SKILL,
   // 定时任务：建、查、改、删同属一类，靠工具行短名区分动作
@@ -345,7 +345,7 @@ export function resolveToolMeta(input: ToolMetaInput): ToolMeta {
       description = field('title');
       break;
 
-    case AgentToolName.CallMcpTool: {
+    case AgentToolName.CallTool: {
       // 网关行的正文只能是它要调的远端工具名：`name` 缺失时留空，不臆断。
       const remote = field('name').trim();
       target = remote;

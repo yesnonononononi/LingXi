@@ -11,7 +11,8 @@ import org.springframework.context.annotation.Configuration;
 /**
  * token 审计的接线。
  *
- * <p><b>不再注入 MCP 定义</b>：远端工具从不单独进入模型工具表，一律经 {@code call_mcp_tool} 网关转发。
+ * <p><b>不再注入 MCP 定义</b>：未声明的工具（远端 MCP 与按需披露的本地工具）从不单独进入模型工具表，
+ * 一律经 {@code call_tool} 网关转发。
  * 因此模型为工具定义付的 token 就是「静态工具 + 网关」这一份，{@code DefaultTokenAuditor} 自己按
  * 注册表与请求名单算得出来，MCP 定义那一桶恒为零；外部再喂一份定义清单只会得到重复计数。</p>
  *

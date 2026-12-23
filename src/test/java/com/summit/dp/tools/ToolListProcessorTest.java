@@ -1,5 +1,6 @@
 package com.summit.dp.tools;
 
+import com.summit.core.agent.ToolSpec;
 import com.summit.core.conf.McpConfig;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.tools.application.service.OrchestrationRole;
@@ -88,8 +89,11 @@ class ToolListProcessorTest {
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
         assertEquals(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI),
                 processor.process(List.of(ToolCatalog.WRITE_WIKI), customReadOnly));
-        assertTrue(processor.processSpec(List.of(ToolCatalog.WRITE_WIKI), customReadOnly).getToolList()
-                .contains(ToolCatalog.WRITE_WIKI));
+        assertEquals(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI),
+                processor.processSpec(List.of(ToolCatalog.WRITE_WIKI), customReadOnly).getToolList(),
+                "下沉的写工具不进声明表，只列举按需披露那一档");
+        assertEquals(List.of(ToolCatalog.WRITE_WIKI),
+                processor.processSpec(List.of(ToolCatalog.WRITE_WIKI), customReadOnly).getDeferredTools());
         assertEquals(List.of(ToolCatalog.WRITE_WIKI),
                 processor.processSpec(List.of(ToolCatalog.WRITE_WIKI), customReadOnly).getForbiddenTools());
 
@@ -256,6 +260,36 @@ class ToolListProcessorTest {
                 List.of(ToolCatalog.LIST_SCHEDULED_TASKS, ToolCatalog.CREATE_SCHEDULED_TASK), context);
         assertEquals(List.of(ToolCatalog.LIST_SCHEDULED_TASKS), tools,
                 "建任务是写副作用，只读档必须拦掉；查询是只读，按注册表放行");
+    }
+
+    @Test
+    void defaultAgentDeferrsTheRareToolsAndKeepsTheCoreDeclared() {
+        ToolProcessingContext context = ToolProcessingContext.builder().projectMemory(true)
+                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
+        ToolSpec spec = processor.processSpec(ToolCatalog.DEFAULT_AGENT_TOOLS, context);
+
+        assertEquals(Set.copyOf(ToolCatalog.DEFERRED_TOOLS), Set.copyOf(spec.getDeferredTools()));
+        assertTrue(spec.getToolList().containsAll(List.of(ToolCatalog.READ_FILE, ToolCatalog.READ_DOCUMENT,
+                ToolCatalog.WRITE_FILE, ToolCatalog.EXECUTE_COMMAND,
+                ToolCatalog.UPDATE_CHECKLIST_STEP)), "核心工具必须常驻声明");
+        for (String deferred : ToolCatalog.DEFERRED_TOOLS) {
+            assertFalse(spec.getToolList().contains(deferred), deferred);
+            assertTrue(spec.grants(deferred), "下沉只改披露，不改授权：" + deferred);
+        }
+        assertEquals(ToolCatalog.DEFAULT_AGENT_TOOLS.size(),
+                spec.getToolList().size() + spec.getDeferredTools().size(),
+                "两档合起来就是 Agent 的授权全集，一个不多一个不少");
+    }
+
+    @Test
+    void thePlanRoundDeclaresCreatePlanInsteadOfDeferringIt() {
+        ToolProcessingContext planRound = ToolProcessingContext.builder().projectMemory(true)
+                .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).plan(true).build();
+        ToolSpec spec = processor.processSpec(ToolCatalog.DEFAULT_AGENT_TOOLS, planRound);
+
+        assertTrue(spec.getToolList().contains(ToolCatalog.CREATE_PLAN),
+                "/plan 轮次就是为那张方案卡来的，必须当场声明");
+        assertFalse(spec.getDeferredTools().contains(ToolCatalog.CREATE_PLAN));
     }
 
     private ToolProcessingContext root() {

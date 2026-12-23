@@ -2,7 +2,7 @@ package com.summit.dp.tools.application.port;
 
 
 import com.summit.dp.tools.application.vo.ToolCategory;
-import com.summit.kernel.tools.mcp.CallMcpToolExecutor;
+import com.summit.kernel.tools.gateway.CallToolExecutor;
 import com.summit.kernel.tools.mcp.ListMcpToolsExecutor;
 import com.summit.kernel.tools.search.SearchToolExecutor;
 import com.summit.kernel.tools.skill.ReadSkillTool;
@@ -109,6 +109,21 @@ public interface ToolCatalog {
                     UPDATE_SCHEDULED_TASK, DELETE_SCHEDULED_TASK);
 
     /**
+     * 按需披露的工具清单：授权仍然成立（Agent 勾选即可用），但运行时<b>不随请求下发声明</b> ——
+     * 名字与一行描述进每轮的 {@code <context>} 动态段，schema 由模型经 {@code search_tool} 取，
+     * 调用统一经 {@link #CALL_TOOL} 网关。
+     *
+     * <p>入选依据是实测调用频次与声明体量：声明表是每轮都付的固定开销，低频工具挪出声明表既不
+     * 动提示词前缀缓存，也不丢能力。刻意不在列的两类：角色注入的协作工具（委派与邮件是团队主路径）
+     * 与本轮上下文注入的工具（{@code create_plan} 在 /plan 轮次、读图与生图按能力开关）——
+     * 它们该被声明，不该被藏。</p>
+     */
+    List<String> DEFERRED_TOOLS = List.of(
+            WRITE_WIKI, EDIT_WIKI, WRITE_USER_MEMORY, GET_CHECKLIST, MODIFY_CHECKLIST, DELETE_CHECKLIST,
+            CREATE_SCHEDULED_TASK, LIST_SCHEDULED_TASKS, UPDATE_SCHEDULED_TASK, DELETE_SCHEDULED_TASK,
+            CREATE_PLAN);
+
+    /**
      * 工具检索工具名。实现归框架侧（{@code harness-kernel-tools} 的 {@link SearchToolExecutor}）。
      *
      * <p>内核工具由框架默认注册、恒准入，业务侧<b>不再往 toolList 里写</b>；这里的常量只为测试与
@@ -120,10 +135,11 @@ public interface ToolCatalog {
     String LIST_MCP_TOOLS = ListMcpToolsExecutor.NAME;
 
     /**
-     * MCP 调用网关名。远端工具从不单独进入模型工具表，模型拿到名字与 schema 后统一经它转发。
-     * 实现归框架侧（{@code harness-kernel-tools} 的 {@link CallMcpToolExecutor}），这里是名字转发。
+     * 工具调用网关名：本轮未声明的工具（远端 MCP 工具与按需披露的本地工具）不单独进入模型工具表，
+     * 模型拿到名字与 schema 后统一经它转发。实现归框架侧（{@code harness-kernel-tools} 的
+     * {@link CallToolExecutor}），这里是名字转发。
      */
-    String CALL_MCP_TOOL = CallMcpToolExecutor.NAME;
+    String CALL_TOOL = CallToolExecutor.NAME;
 
     /**
      * Skill 正文读取工具名。实现归框架侧（{@code harness-kernel-tools} 的 {@link ReadSkillTool}），
@@ -181,7 +197,7 @@ public interface ToolCatalog {
             // MCP 与工具检索
             Map.entry(SEARCH_TOOL, ToolCategory.MCP),
             Map.entry(LIST_MCP_TOOLS, ToolCategory.MCP),
-            Map.entry(CALL_MCP_TOOL, ToolCategory.MCP),
+            Map.entry(CALL_TOOL, ToolCategory.MCP),
             // 技能
             Map.entry(READ_SKILL, ToolCategory.SKILL),
             // 定时任务

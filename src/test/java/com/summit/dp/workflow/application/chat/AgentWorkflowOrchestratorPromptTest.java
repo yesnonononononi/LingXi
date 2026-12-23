@@ -28,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -117,9 +118,12 @@ class AgentWorkflowOrchestratorPromptTest {
         assertSame(context.pendingUserMessage(), request.getContextSpec().getContext().getLast());
         assertEquals(input, request.getContextSpec().getContext().getLast().text());
         assertEquals(1L, request.getContextSpec().getContext().stream().filter(message -> input.equals(message.text())).count());
+        // 无工作区：项目 wiki 工具无落脚点，与按需披露名单一样不进声明表
+        List<String> undeclared = new ArrayList<>(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI,
+                ToolCatalog.WRITE_WIKI, ToolCatalog.EDIT_WIKI));
+        undeclared.addAll(ToolCatalog.DEFERRED_TOOLS);
         assertEquals(ToolCatalog.DEFAULT_AGENT_TOOLS.stream()
-                        .filter(tool -> !List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI,
-                                ToolCatalog.WRITE_WIKI, ToolCatalog.EDIT_WIKI).contains(tool)).toList(),
+                        .filter(tool -> !undeclared.contains(tool)).toList(),
                 request.getToolSpec().getToolList());
         verifyNoInteractions(teamService);
     }

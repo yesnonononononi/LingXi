@@ -39,7 +39,7 @@ import static org.mockito.Mockito.when;
  *   <li><b>框架语义：名单即授权。</b>未配清单不再等于「不加限制」—— 不显式写出来的静态工具
  *       一律不暴露。这消除了「清单组装失败变成 null，静默放大为进程内全部能力」的隐患。</li>
  *   <li><b>内核工具不进名单。</b>{@code search_tool} / {@code list_mcp_tools} /
- *       {@code call_mcp_tool} / {@code read_skill} / {@code compact_context} 由框架默认注册并
+ *       {@code call_tool} / {@code read_skill} / {@code compact_context} 由框架默认注册并
  *       恒准入，业务侧既不补也不滤：它们换名字、换口径都由框架一个地方决定。</li>
  * </ol>
  *
@@ -142,16 +142,19 @@ class CollaborationToolExposureTest {
         for (String writer : List.of(ToolCatalog.CREATE_CHECKLIST, ToolCatalog.UPDATE_CHECKLIST_STEP,
                 ToolCatalog.MODIFY_CHECKLIST, ToolCatalog.DELETE_CHECKLIST)) {
             AgentRequest request = request(null, null, List.of(writer), REGISTERED, false);
-            assertEquals(List.of(writer, ToolCatalog.GET_CURRENT_CHECKLIST), request.getToolSpec().getToolList());
+            assertTrue(request.getToolSpec().grants(writer), writer);
+            assertTrue(request.getToolSpec().getToolList().contains(ToolCatalog.GET_CURRENT_CHECKLIST),
+                    "读入口恒常驻：写回执不再携带整份清单，模型得能按需读到权威 stepId");
             AgentRequest readOnly = request(null, null, List.of(writer), REGISTERED, false,
                     AgentPermissionMode.READ_ONLY_REVIEW, Set.of(ToolCatalog.GET_CURRENT_CHECKLIST));
-            assertEquals(List.of(writer, ToolCatalog.GET_CURRENT_CHECKLIST), readOnly.getToolSpec().getToolList());
+            assertTrue(readOnly.getToolSpec().getToolList().contains(ToolCatalog.GET_CURRENT_CHECKLIST));
             assertEquals(List.of(writer), readOnly.getToolSpec().getForbiddenTools());
         }
     }
 
     /**
-     * 默认 Agent 应拿到的静态工具集：从 {@link ToolCatalog#DEFAULT_AGENT_TOOLS} 派生。
+     * 默认 Agent 应拿到的声明表：从 {@link ToolCatalog#DEFAULT_AGENT_TOOLS} 减去无落脚点的项目
+     * wiki 工具与按需披露名单（下沉工具靠动态段提名字，不进声明）。
      *
      * <p>不逐字写死：这份期望本来就只是「基础工具集减去本会话无法落脚的部分」，
      * 抄一份字面量只会让每次新增工具都变成修测试。本会话未绑定工作区，
@@ -161,7 +164,7 @@ class CollaborationToolExposureTest {
         List<String> wikiTools = List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI,
                 ToolCatalog.WRITE_WIKI, ToolCatalog.EDIT_WIKI);
         return ToolCatalog.DEFAULT_AGENT_TOOLS.stream()
-                .filter(name -> !wikiTools.contains(name))
+                .filter(name -> !wikiTools.contains(name) && !ToolCatalog.DEFERRED_TOOLS.contains(name))
                 .toList();
     }
 

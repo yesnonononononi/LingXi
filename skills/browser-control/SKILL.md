@@ -13,7 +13,7 @@ A browser task should take at most **4 model turns** by default. Slowness usuall
 
 ## High-Frequency Tool Reference (Do Not Call `search_tool` One by One)
 
-The signatures below are authoritative: **invoke them directly via `call_mcp_tool` without re-probing with `list_mcp_tools` or `search_tool`**. Only when you need tools outside this table (`browser_console` / `browser_network` / `browser_network_detail` / `browser_screenshot` / `browser_tabs`), fetch them in a single `search_tool` call on turn 1:
+The signatures below are authoritative: **invoke them directly via `call_tool` without re-probing with `list_mcp_tools` or `search_tool`**. Only when you need tools outside this table (`browser_console` / `browser_network` / `browser_network_detail` / `browser_screenshot` / `browser_tabs`), fetch them in a single `search_tool` call on turn 1:
 
 - `mcp_lingxi-browser_browser_navigate`: `{ action?: "goto"|"back"|"forward"|"reload", url?, newTab?: false, waitUntilLoad?: true, returnSnapshot?: true, tabId? }`
 - `mcp_lingxi-browser_browser_query`: `{ selector?, limit?: 60, includeDetails?: false, tabId? }` (returns interactive element `ref`s, scroll position, and full-page `textExcerpt`)

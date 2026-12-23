@@ -239,7 +239,7 @@ class ApplicationContextAssemblyTest {
         // compact_context 无 ToolCatalog 常量（实现在框架内核），只能写字面量，
         // 改框架侧名字时这里会红——这正是要的效果。
         Set<String> expectedDefinitionBeanNames = new TreeSet<>(Set.of("compact_context",
-                ToolCatalog.SEARCH_TOOL, ToolCatalog.LIST_MCP_TOOLS, ToolCatalog.CALL_MCP_TOOL, ToolCatalog.READ_SKILL));
+                ToolCatalog.SEARCH_TOOL, ToolCatalog.LIST_MCP_TOOLS, ToolCatalog.CALL_TOOL, ToolCatalog.READ_SKILL));
         Set<String> definitionBeanNames = new TreeSet<>();
         context.getBeansOfType(ToolDefinition.class).values()
                 .forEach(definition -> definitionBeanNames.add(definition.name()));

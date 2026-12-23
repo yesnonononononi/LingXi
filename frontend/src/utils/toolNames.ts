@@ -7,7 +7,7 @@
  *       send_mail_to_agent / peek_teammate_state / execute_command / read_file / edit_file / search_tool / list_mcp_tools；</li>
  *   <li>各 {@code ToolDefinition} 注册名：{@code FileToolConfiguration}（read_file / edit_file）、
  *       {@code CommandToolConfiguration}（终端工具属性）、{@code ToolConfig}（require_choice）；</li>
- *   <li>框架内核工具：{@code search_tool} / {@code list_mcp_tools}（harness-kernel-tools）、
+ *   <li>框架内核工具：{@code search_tool} / {@code list_mcp_tools} / {@code call_tool}（harness-kernel-tools）、
  *       {@code compact_context}（上下文压缩）、{@code read_skill}（Skill 正文读取）。</li>
  * </ul>
  *
@@ -86,8 +86,8 @@ export const AgentToolName = {
   SearchTool: 'search_tool',
   /** MCP 工具清单（渐进披露第一级） */
   ListMcpTools: 'list_mcp_tools',
-  /** MCP 调用网关：远端工具不单独出现在工具表里，模型经它转发调用 */
-  CallMcpTool: 'call_mcp_tool',
+  /** 工具调用网关：未声明的工具（远端 MCP 与按需披露的本地工具）不单独出现在工具表里，模型经它转发调用 */
+  CallTool: 'call_tool',
   /** Skill 正文读取（入口路径由框架的 Skill 提示词下发） */
   ReadSkill: 'read_skill',
 } as const;

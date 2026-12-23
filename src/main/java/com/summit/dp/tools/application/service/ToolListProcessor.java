@@ -64,20 +64,53 @@ public class ToolListProcessor {
 
     private final ToolCatalog toolCatalog;
 
+    /**
+     * 产出本轮的工具授权表：声明名单（{@link ToolSpec#getToolList()}）、按需披露名单
+     * （{@link ToolSpec#getDeferredTools()}）与禁用名单（{@link ToolSpec#getForbiddenTools()}）。
+     *
+     * <p>声明名单即模型可见的工具表，单次执行内恒定 —— 下沉工具不进声明，靠框架的
+     * {@code <context>} 动态段提名字、{@code search_tool} 取 schema、{@code call_tool} 网关调用。</p>
+     */
     public ToolSpec processSpec(List<String> configured, ToolProcessingContext context) {
         Set<String> tools = collectEligibleTools(configured, context);
         Set<String> forbidden = collectForbiddenTools(tools, context);
+        Set<String> deferred = deferredOf(tools, configured, context);
+        Set<String> declared = new LinkedHashSet<>(tools);
+        declared.removeAll(deferred);
         return ToolSpec.builder()
-                .toolList(List.copyOf(tools))
+                .toolList(List.copyOf(declared))
                 .forbiddenTools(List.copyOf(forbidden))
+                .deferredTools(List.copyOf(deferred))
                 .build();
     }
 
+    /** 本轮可用工具全集（声明 + 按需披露 − 禁用）；需要分档时用 {@link #processSpec}。 */
     public List<String> process(List<String> configured, ToolProcessingContext context) {
         Set<String> tools = collectEligibleTools(configured, context);
         Set<String> forbidden = collectForbiddenTools(tools, context);
         tools.removeAll(forbidden);
         return List.copyOf(tools);
+    }
+
+    /**
+     * 本轮按需披露的集合：Agent 自己配的、列在 {@link ToolCatalog#DEFERRED_TOOLS} 里的工具。
+     *
+     * <p>两条不入选的口径：不在 configured 里的（本轮上下文补齐的）一律常驻 —— 上下文临时放行的
+     * 工具藏起来，等于让模型先搜一轮才能用；{@code /plan} 轮次的 {@code create_plan} 同理，那一轮
+     * 就是为这张卡片来的，必须当场声明。</p>
+     */
+    private static Set<String> deferredOf(Set<String> eligible, List<String> configured, ToolProcessingContext context) {
+        Set<String> deferred = new LinkedHashSet<>();
+        for (String name : eligible) {
+            if (!ToolCatalog.DEFERRED_TOOLS.contains(name) || !ToolSpec.named(configured, name)) {
+                continue;
+            }
+            if (context.plan() && ToolCatalog.CREATE_PLAN.equals(name)) {
+                continue;
+            }
+            deferred.add(name);
+        }
+        return deferred;
     }
 
     private Set<String> collectEligibleTools(List<String> configured, ToolProcessingContext context) {
