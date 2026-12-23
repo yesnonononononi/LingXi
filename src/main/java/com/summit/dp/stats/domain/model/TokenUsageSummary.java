@@ -5,9 +5,9 @@ import java.time.Instant;
 /**
  * 单行实体的实体（表 {@code token_usage_summary}，主键固定 {@value #SINGLETON_ID}）。
  *
- * <p><b>它现在只记「结算状态」</b>：最近一次对账时刻，以及单日超限提醒的去重水位。
- * 累计读数改由账本聚合得出（口径可切换，标量快照存不下多套口径），
- * 于是这份 JSON 快照退场、{@code payload} 列不再写入。</p>
+ * <p><b>它现在只记「结算状态」</b>：最近一次对账时刻、单日超限提醒的去重水位，以及账本清空水位
+ * （{@code clearedAt}，用户重置统计时置位）。累计读数改由账本聚合得出（口径可切换，
+ * 标量快照存不下多套口径），于是那份 JSON 快照退场、{@code payload} 列不再写入。</p>
  *
  * <p><b>去重为什么不是「一个开关」而是「日 + 阈值」两个值</b>：同一本地日只提醒一次，
  * 但用户当天把阈值调高后再次越线应当再提醒一次 —— 判据落在「上次提醒时的阈值」上，
@@ -27,34 +27,32 @@ public class TokenUsageSummary {
     private Instant refreshedAt;
     private String lastAlertDay;
     private Long lastAlertThreshold;
+    private Instant clearedAt;
     private Instant createTime;
     private Instant updateTime;
 
-    private TokenUsageSummary(Long id, Long version, Instant refreshedAt, String lastAlertDay,
-                              Long lastAlertThreshold, Instant createTime, Instant updateTime) {
-        this.id = id;
-        this.version = version;
-        this.refreshedAt = refreshedAt;
-        this.lastAlertDay = lastAlertDay;
-        this.lastAlertThreshold = lastAlertThreshold;
-        this.createTime = createTime;
-        this.updateTime = updateTime;
+    private TokenUsageSummary(Builder builder) {
+        this.id = builder.id == null ? SINGLETON_ID : builder.id;
+        this.version = builder.version;
+        this.refreshedAt = builder.refreshedAt;
+        this.lastAlertDay = builder.lastAlertDay;
+        this.lastAlertThreshold = builder.lastAlertThreshold;
+        this.clearedAt = builder.clearedAt;
+        this.createTime = builder.createTime;
+        this.updateTime = builder.updateTime;
     }
 
-    /** 库里还没有那一行时用的空实体：从未结算、从未提醒。 */
+    /** 库里还没有那一行时用的空实体：从未结算、从未清空、从未提醒。 */
     public static TokenUsageSummary empty() {
-        return new TokenUsageSummary(SINGLETON_ID, null, null, null, null, null, null);
+        return builder().build();
     }
 
-    /** 从库里的行还原。 */
-    public static TokenUsageSummary restore(Long id, Long version, Instant refreshedAt,
-                                            String lastAlertDay, Long lastAlertThreshold,
-                                            Instant createTime, Instant updateTime) {
-        return new TokenUsageSummary(id, version, refreshedAt, lastAlertDay, lastAlertThreshold,
-                createTime, updateTime);
+    /** 组装结算状态（八项字段均可省，缺省即「没有这个状态」）。 */
+    public static Builder builder() {
+        return new Builder();
     }
 
-    /** 记一次对账完成（只推进时刻，不动提醒水位）。 */
+    /** 记一次对账完成（只推进时刻，不动提醒水位与清空水位）。 */
     public void markRefreshed(Instant now) {
         this.refreshedAt = now;
     }
@@ -69,6 +67,21 @@ public class TokenUsageSummary {
     public void recordAlert(String statDay, long threshold) {
         this.lastAlertDay = statDay;
         this.lastAlertThreshold = threshold;
+    }
+
+    /**
+     * 记一次账本清空（重置 Token 用量统计）。
+     *
+     * <p><b>水位只置位、永不清除</b>：对账据此跳过清空前已结算的轮次 ——
+     * 只删账本行的话，下一次结算会把它们原样写回来。</p>
+     *
+     * <p><b>提醒水位一并清掉</b>：用量从 0 重新累计，同一 (本地日, 阈值) 再次越线是用户
+     * 重置之后的新事实，应当允许再提醒一次；留着旧水位会把这次提醒判成重复。</p>
+     */
+    public void recordCleared(Instant now) {
+        this.clearedAt = now;
+        this.lastAlertDay = null;
+        this.lastAlertThreshold = null;
     }
 
     public Long getId() {
@@ -91,11 +104,76 @@ public class TokenUsageSummary {
         return lastAlertThreshold;
     }
 
+    /** 账本清空水位（UTC 终态时刻）；{@code null} 表示从未清空过。 */
+    public Instant getClearedAt() {
+        return clearedAt;
+    }
+
     public Instant getCreateTime() {
         return createTime;
     }
 
     public Instant getUpdateTime() {
         return updateTime;
+    }
+
+    /** 单行结算状态的组装器。 */
+    public static final class Builder {
+
+        private Long id = SINGLETON_ID;
+        private Long version;
+        private Instant refreshedAt;
+        private String lastAlertDay;
+        private Long lastAlertThreshold;
+        private Instant clearedAt;
+        private Instant createTime;
+        private Instant updateTime;
+
+        private Builder() {
+        }
+
+        public Builder id(Long id) {
+            this.id = id;
+            return this;
+        }
+
+        public Builder version(Long version) {
+            this.version = version;
+            return this;
+        }
+
+        public Builder refreshedAt(Instant refreshedAt) {
+            this.refreshedAt = refreshedAt;
+            return this;
+        }
+
+        public Builder lastAlertDay(String lastAlertDay) {
+            this.lastAlertDay = lastAlertDay;
+            return this;
+        }
+
+        public Builder lastAlertThreshold(Long lastAlertThreshold) {
+            this.lastAlertThreshold = lastAlertThreshold;
+            return this;
+        }
+
+        public Builder clearedAt(Instant clearedAt) {
+            this.clearedAt = clearedAt;
+            return this;
+        }
+
+        public Builder createTime(Instant createTime) {
+            this.createTime = createTime;
+            return this;
+        }
+
+        public Builder updateTime(Instant updateTime) {
+            this.updateTime = updateTime;
+            return this;
+        }
+
+        public TokenUsageSummary build() {
+            return new TokenUsageSummary(this);
+        }
     }
 }

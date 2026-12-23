@@ -2,6 +2,7 @@ package com.summit.dp.stats.infrastructure.persistence.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.summit.dp.stats.infrastructure.persistence.po.TokenUsageLedgerPO;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 
@@ -37,4 +38,15 @@ public interface TokenUsageLedgerMapper extends BaseMapper<TokenUsageLedgerPO> {
             + " WHERE session_source <> 'SCHEDULED' AND is_sub_agent = FALSE"
             + " ORDER BY turn_id")
     List<TokenUsageLedgerPO> findManualRows();
+
+    /**
+     * 清空账本（重置 Token 用量统计）。
+     *
+     * <p>账本平时只增不删（删会话不代表没花过），只有用户显式重置统计才走这条路径。
+     * 清空后靠 {@code token_usage_summary.cleared_at} 水位挡住「下一次对账把旧轮次写回来」。</p>
+     *
+     * @return 被删除的行数
+     */
+    @Delete("DELETE FROM token_usage_ledger")
+    int deleteAllRows();
 }

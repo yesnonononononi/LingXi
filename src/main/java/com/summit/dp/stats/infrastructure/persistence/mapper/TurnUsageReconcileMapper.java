@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+import java.time.Instant;
 import java.util.List;
 
 /** 账本对账查询：把 {@code chat_turn} 的当前用量与账本已计入用量比出差集。 */
@@ -30,9 +31,12 @@ public interface TurnUsageReconcileMapper {
      *   <li><b>维度与用量同一趟抄下来</b>：{@code session} 用 LEFT JOIN —— 会话行缺失时
      *       （理论上删会话会连带删轮次，但历史数据可能有洞）来源按 {@code USER}、非子代理，
      *       绝不能因为维度读不到就把这一轮的用量丢掉。</li>
+     *   <li><b>清空水位之前的轮次不再结算</b>：用户重置过统计后，这些轮次已经不该回到账本 ——
+     *       删账本容易，难的是删完不被下一次对账原样写回来。</li>
      * </ul>
      *
      * @param tzOffsetMinutes UTC 换算到结算本地日要加的分钟数（东八区 = 480）
+     * @param clearedAt      清空水位（UTC）；终态时刻不晚于它的轮次不再结算，{@code null} 表示从未清空
      * @return 待结算行，按轮次 id 升序
      */
     @Select("SELECT t.turn_id AS turn_id, t.session_id AS session_id, t.stat_day AS stat_day,"
@@ -68,6 +72,8 @@ public interface TurnUsageReconcileMapper {
             + " WHERE c.total_token_count IS NOT NULL"
             + " AND c.completed_at IS NOT NULL"
             + " AND c.branch_source_turn_id IS NULL"
+            + " AND (#{clearedAt,jdbcType=TIMESTAMP} IS NULL"
+            + " OR c.completed_at > #{clearedAt,jdbcType=TIMESTAMP})"
             + " AND (l.turn_id IS NULL"
             + " OR l.total_tokens <> COALESCE(c.total_token_count, 0)"
             + " OR l.input_tokens <> COALESCE(c.input_token_count, 0)"
@@ -76,5 +82,6 @@ public interface TurnUsageReconcileMapper {
             + " OR l.reasoning_tokens <> COALESCE(c.reasoning_tokens, 0))"
             + " ) t"
             + " ORDER BY t.turn_id")
-    List<TokenUsageLedgerPO> findPending(@Param("tzOffsetMinutes") int tzOffsetMinutes);
+    List<TokenUsageLedgerPO> findPending(@Param("tzOffsetMinutes") int tzOffsetMinutes,
+                                         @Param("clearedAt") Instant clearedAt);
 }

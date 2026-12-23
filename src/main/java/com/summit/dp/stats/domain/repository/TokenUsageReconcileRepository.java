@@ -2,6 +2,7 @@ package com.summit.dp.stats.domain.repository;
 
 import com.summit.dp.stats.domain.model.TokenUsageLedger;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -23,7 +24,8 @@ public interface TokenUsageReconcileRepository {
      * 因此同一轮被重复触发时第二次返回空列表，天然幂等。</p>
      *
      * @param tzOffsetMinutes UTC 换算到结算本地日要加的分钟数
+     * @param clearedAt 清空水位（UTC）；终态时刻不晚于它的轮次不再结算，{@code null} 表示从未清空
      * @return 待写进账本的行，按轮次 id 升序
      */
-    List<TokenUsageLedger> findPending(int tzOffsetMinutes);
+    List<TokenUsageLedger> findPending(int tzOffsetMinutes, Instant clearedAt);
 }

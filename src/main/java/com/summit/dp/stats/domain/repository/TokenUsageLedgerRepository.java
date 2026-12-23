@@ -31,4 +31,15 @@ public interface TokenUsageLedgerRepository extends RepositoryTemplate<TokenUsag
      * @return 账本行，按轮次 id 升序
      */
     List<TokenUsageLedger> findRows(boolean includeAutomation);
+
+    /**
+     * 清空账本（重置 Token 用量统计）。
+     *
+     * <p><b>账本唯一的删除入口</b>：平时只增不删（删会话不代表没花过），只有用户显式重置统计
+     * 才走这里。单删表不够 —— 结算是对账，下一次对账会把清空前的轮次原样写回来，
+     * 因此调用方必须同事务置上 {@code token_usage_summary} 的清空水位。</p>
+     *
+     * @return 被删除的行数
+     */
+    int clearAll();
 }

@@ -6,6 +6,7 @@ import com.summit.dp.stats.infrastructure.persistence.convert.TokenUsageLedgerCo
 import com.summit.dp.stats.infrastructure.persistence.mapper.TurnUsageReconcileMapper;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.List;
 
 /** 对账读口实现：SQL 给出跨表投影，这里只做投影到账本行的转换。 */
@@ -19,8 +20,8 @@ public class TokenUsageReconcileRepositoryImpl implements TokenUsageReconcileRep
     }
 
     @Override
-    public List<TokenUsageLedger> findPending(int tzOffsetMinutes) {
-        return mapper.findPending(tzOffsetMinutes).stream()
+    public List<TokenUsageLedger> findPending(int tzOffsetMinutes, Instant clearedAt) {
+        return mapper.findPending(tzOffsetMinutes, clearedAt).stream()
                 .map(TokenUsageLedgerConverter::toModel)
                 .toList();
     }

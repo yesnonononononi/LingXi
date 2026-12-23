@@ -35,6 +35,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -152,15 +153,26 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
     void settleOnce() {
         Boolean settled = transactionRetry.execute(() -> {
             int tzOffsetMinutes = currentSystemOffsetMinutes();
-            List<TokenUsageLedger> pending = reconcileRepository.findPending(tzOffsetMinutes);
+            TokenUsageSummary summary = summaryRepository.findSingleton();
+            List<TokenUsageLedger> pending =
+                    reconcileRepository.findPending(tzOffsetMinutes, summary.getClearedAt());
             if (pending.isEmpty()) {
                 return Boolean.FALSE;
+            }
+            // 清空与结算会交错：写账本前重读一次水位，否则「清空后正处于路上的那次结算」
+            // 会把刚被清掉的旧轮次原样写回来。
+            TokenUsageSummary latest = summaryRepository.findSingleton();
+            if (!Objects.equals(latest.getClearedAt(), summary.getClearedAt())) {
+                pending = settledAfter(latest.getClearedAt(), pending);
+                if (pending.isEmpty()) {
+                    return Boolean.FALSE;
+                }
+                summary = latest;
             }
             // 账本先落库：即便后面推进结算时刻失败回滚，事务会把账本一起回滚，不会出现「账本前进而状态没写」。
             for (TokenUsageLedger row : pending) {
                 ledgerRepository.upsert(row);
             }
-            TokenUsageSummary summary = summaryRepository.findSingleton();
             summary.markRefreshed(Instant.now());
             summaryRepository.saveSingleton(summary);
             return Boolean.TRUE;
@@ -169,6 +181,17 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
             // 提醒判定放在事务之后：账本已经提交，读到的今日用量才代表落库的事实。
             evaluateDailyAlert();
         }
+    }
+
+    @Override
+    public Result<Void> resetUsage() {
+        transactionRetry.execute(() -> {
+            ledgerRepository.clearAll();
+            // 删账本与置水位必须同事务：只删不置水位，下一次对账就把清空前的轮次全写回去。
+            summaryRepository.recordCleared(Instant.now());
+            return Boolean.TRUE;
+        });
+        return Result.success();
     }
 
     @Override
@@ -292,6 +315,17 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
     private static long alertThreshold(ProfileStats preferences) {
         Long configured = preferences.getDailyAlertThresholdTokens();
         return configured == null ? 0L : configured;
+    }
+
+    /** 只留下终态时刻晚于清空水位的轮次；水位为空表示从未清空过（不过滤）。 */
+    private static List<TokenUsageLedger> settledAfter(Instant clearedAt, List<TokenUsageLedger> rows) {
+        if (clearedAt == null) {
+            return rows;
+        }
+        return rows.stream()
+                .filter(row -> row.dimensions().completedAt() != null
+                        && row.dimensions().completedAt().isAfter(clearedAt))
+                .toList();
     }
 
     /** 工作区目录 → 工作区名；只在按工作区分组时读一次设置文件（按模型分组不需要它）。 */

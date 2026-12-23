@@ -60,4 +60,17 @@ public interface TokenUsageStatsService {
      * @return 分布明细；超出条数上限的部分收口为一项
      */
     Result<TokenUsageBreakdownVO> breakdown(TokenUsageBreakdownQuery query);
+
+    /**
+     * 清空 Token 用量统计（重置）：累计用量、活动热力图与用量分布一起归零。
+     *
+     * <p><b>清空不只是删账本</b>：结算是对账（{@code chat_turn} 的当前用量 vs 账本已计入值），
+     * {@code chat_turn} 一直在库里，单删账本下一次结算就会把全部历史轮次原样写回来。
+     * 因此同一个事务里既删账本、又在单行结算状态上记清空水位：对账只结算晚于水位的轮次。</p>
+     *
+     * <p>会话、轮次与单会话审计明细都不动 —— 这是统计重置，不是删历史。</p>
+     *
+     * @return 空结果（成功后读数即为 0）
+     */
+    Result<Void> resetUsage();
 }

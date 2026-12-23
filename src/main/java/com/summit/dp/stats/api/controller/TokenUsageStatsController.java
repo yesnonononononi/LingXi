@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -73,5 +74,16 @@ public class TokenUsageStatsController {
         return statsService.breakdown(new TokenUsageBreakdownQuery(
                 TokenUsageGroupBy.parse(groupBy), TokenUsageRange.parse(range),
                 new TokenUsageStatsQuery(includeAutomation, timeZone), limit));
+    }
+
+    /**
+     * 重置 Token 用量统计：清空用户维度账本，累计用量 / 热力图 / 用量分布一起归零。
+     *
+     * <p>只清统计账本，会话、轮次与单会话审计明细都不动；清空后新发生的轮次照常计入。</p>
+     */
+    @Operation(summary = "重置 Token 用量统计")
+    @PostMapping("/token-usage/reset")
+    public Result<Void> resetTokenUsage() {
+        return statsService.resetUsage();
     }
 }

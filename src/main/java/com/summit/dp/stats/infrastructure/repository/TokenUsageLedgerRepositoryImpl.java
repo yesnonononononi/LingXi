@@ -52,6 +52,11 @@ public class TokenUsageLedgerRepositoryImpl
     }
 
     @Override
+    public int clearAll() {
+        return mapper.deleteAllRows();
+    }
+
+    @Override
     protected TokenUsageLedgerPO toPO(TokenUsageLedger entity) {
         return TokenUsageLedgerConverter.toPO(entity);
     }

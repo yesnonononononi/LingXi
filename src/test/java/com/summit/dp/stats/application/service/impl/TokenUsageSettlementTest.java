@@ -205,6 +205,33 @@ class TokenUsageSettlementTest {
         assertEquals(1L, settled.turnCount(), "同一笔消耗只能算一轮");
     }
 
+    @Test
+    @DisplayName("重置统计：读数归零，再次结算不会把清空前的轮次写回来")
+    void resetClearsLedgerAndStaysCleared() {
+        String today = LocalDate.now(ZONE).toString();
+        insertTurnOnLocalDay(1001L, 400L, today);
+        service.settleOnce();
+        assertEquals(400L, service.currentSummary(QUERY).getData().totalTokens());
+
+        service.resetUsage();
+
+        assertEquals(0L, service.currentSummary(QUERY).getData().totalTokens(), "重置后累计读数归零");
+        assertEquals(0L, service.dailyUsage(null, QUERY).getData().totalTokens(), "热力图与累计同源，一起归零");
+
+        // 结算是对账：chat_turn 一直在库里，清空水位必须挡住旧轮次，否则一次结算就又回来了
+        service.settleOnce();
+        assertEquals(0L, service.currentSummary(QUERY).getData().totalTokens(),
+                "清空前的轮次不得被下一次对账写回账本");
+
+        // 清空之后发生的轮次照常计入
+        Instant afterReset = Instant.now().plusSeconds(60);
+        insertTurn(2001L, 70L, afterReset.toString(), afterReset.plusSeconds(60).toString());
+        service.settleOnce();
+        TokenUsageSummaryVO settled = service.currentSummary(QUERY).getData();
+        assertEquals(70L, settled.totalTokens(), "清空后新发生的轮次必须能入账");
+        assertEquals(1L, settled.turnCount());
+    }
+
     // ------------------------------------------------------------------
     // 夹具
     // ------------------------------------------------------------------

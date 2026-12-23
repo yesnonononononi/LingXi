@@ -8,6 +8,8 @@ import com.summit.dp.stats.infrastructure.persistence.mapper.TokenUsageSummaryMa
 import com.summit.dp.stats.infrastructure.persistence.po.TokenUsageSummaryPO;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
+
 /** 单行结算状态仓储：版本推进与列映射都在这一层。 */
 @Repository
 public class TokenUsageSummaryRepositoryImpl
@@ -55,6 +57,22 @@ public class TokenUsageSummaryRepositoryImpl
         }
     }
 
+    /**
+     * 记一次账本清空：置清空水位并清掉提醒水位。
+     *
+     * <p>「清掉提醒水位」是写 {@code NULL}，{@code updateById} 的 NOT_NULL 策略写不进去，
+     * 所以走专用语句；那一行还没落库时（从未结算过）才补插一行。</p>
+     */
+    @Override
+    public void recordCleared(Instant clearedAt) {
+        if (mapper.markCleared(TokenUsageSummary.SINGLETON_ID, clearedAt) > 0) {
+            return;
+        }
+        TokenUsageSummary summary = TokenUsageSummary.empty();
+        summary.recordCleared(clearedAt);
+        saveSingleton(summary);
+    }
+
     @Override
     protected TokenUsageSummaryPO toPO(TokenUsageSummary entity) {
         return TokenUsageSummaryPO.builder()
@@ -63,6 +81,7 @@ public class TokenUsageSummaryRepositoryImpl
                 .refreshedAt(entity.getRefreshedAt())
                 .lastAlertDay(entity.getLastAlertDay())
                 .lastAlertThreshold(entity.getLastAlertThreshold())
+                .clearedAt(entity.getClearedAt())
                 .createTime(entity.getCreateTime())
                 .updateTime(entity.getUpdateTime())
                 .build();
@@ -70,7 +89,15 @@ public class TokenUsageSummaryRepositoryImpl
 
     @Override
     protected TokenUsageSummary toModel(TokenUsageSummaryPO po) {
-        return TokenUsageSummary.restore(po.getId(), po.getVersion(), po.getRefreshedAt(),
-                po.getLastAlertDay(), po.getLastAlertThreshold(), po.getCreateTime(), po.getUpdateTime());
+        return TokenUsageSummary.builder()
+                .id(po.getId())
+                .version(po.getVersion())
+                .refreshedAt(po.getRefreshedAt())
+                .lastAlertDay(po.getLastAlertDay())
+                .lastAlertThreshold(po.getLastAlertThreshold())
+                .clearedAt(po.getClearedAt())
+                .createTime(po.getCreateTime())
+                .updateTime(po.getUpdateTime())
+                .build();
     }
 }

@@ -15,6 +15,8 @@ import java.time.Instant;
  *
  * <p>{@code payload} 列在 V69 之后不再写入（原 JSON 快照已退场，累计读数由账本聚合），
  * 因此这里没有对应字段；列本身被脚本门禁禁 DROP，留在库里作历史遗迹。</p>
+ *
+ * <p>{@code cleared_at}（V71）是账本清空水位：置位后对账只结算晚于它的轮次。</p>
  */
 @Data
 @Builder
@@ -30,6 +32,8 @@ public class TokenUsageSummaryPO {
     private Instant refreshedAt;
     private String lastAlertDay;
     private Long lastAlertThreshold;
+    /** 账本清空水位（UTC 终态时刻）；空表示从未清空过。 */
+    private Instant clearedAt;
     private Instant createTime;
     private Instant updateTime;
 }

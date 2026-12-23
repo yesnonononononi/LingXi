@@ -30,4 +30,11 @@ export class TokenUsageStatsAPI {
   static async summary(signal?: AbortSignal): Promise<Result<TokenUsageSummaryVO>> {
     return http.get<unknown, Result<TokenUsageSummaryVO>>('/stats/token-usage', {signal});
   }
+
+  /**
+   * 清空 Token 用量统计账本（重置）：累计用量、活动热力图与用量分布同源，一起归零。
+   */
+  static async resetUsage(): Promise<Result<void>> {
+    return http.post<unknown, Result<void>>('/stats/token-usage/reset');
+  }
 }
