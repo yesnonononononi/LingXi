@@ -66,9 +66,6 @@ public class SessionPO {
     private Boolean isPinned;
     /** 规范化后的宿主机工作目录绝对路径；NULL 表示未绑定工作目录。 */
     private String cwd;
-    /** 会话级权限档位覆写；NULL 表示继承全局设置。 */
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
-    private String permissionMode;
     /** 会话级模型覆写；NULL 表示继承默认解析。 */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long modelId;

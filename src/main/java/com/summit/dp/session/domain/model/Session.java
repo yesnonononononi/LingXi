@@ -8,7 +8,6 @@ import lombok.NonNull;
 
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.shared.model.AgentPermissionMode;
 
 import java.time.Instant;
 import java.util.List;
@@ -130,9 +129,6 @@ public class Session {
 
     /** 规范化后的宿主机工作目录绝对路径；{@code null} 表示无工作目录的纯聊天会话。 */
     private String cwd;
-
-    /** 会话级权限档位覆写；{@code null} 表示继承全局默认。 */
-    private AgentPermissionMode permissionMode;
 
     /** 会话级模型配置覆写；{@code null} 表示按 Agent 绑定或全局默认模型解析。 */
     private Long modelId;
@@ -278,7 +274,8 @@ public class Session {
      * 在调用本方法之前问过（{@code SessionExecutionGuard#requireNoUnfinishedExecution}）；
      * 领域模型不感知执行状态。变更后统一刷新 {@code updateTime}（与 rename 同构）。</p>
      *
-     * <p>审批档位不在本方法里：它是全局设置，改它不针对某个会话（见 {@code user_configs.permissionMode}）。</p>
+     * <p>权限档位不在本方法里：它是执行体 Agent 记录上的属性，会话既不持有也不改它
+     * （读侧见 {@code RequestPreparer#resolveBinding}）。</p>
      */
     public void changeExecutionBinding(SessionExecutionBinding binding) {
         if (binding == null) {
@@ -298,12 +295,6 @@ public class Session {
      */
     public void changeSubmitMode(SubmitMode submitMode) {
         this.submitMode = submitMode == null ? SubmitMode.AUTO : submitMode;
-        update();
-    }
-
-    /** 变更会话级权限档位覆写；{@code null} 表示恢复继承全局默认。 */
-    public void changePermissionMode(AgentPermissionMode permissionMode) {
-        this.permissionMode = permissionMode;
         update();
     }
 

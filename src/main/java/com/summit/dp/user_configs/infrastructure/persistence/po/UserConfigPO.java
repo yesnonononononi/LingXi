@@ -19,7 +19,7 @@ import java.util.List;
  * 主键固定为 {@code LocalInstance.SETTINGS_ROW_ID}，单例约束由仓储的插入校验保证。</p>
  *
  * <p><b>布局</b>：行信封（{@code id}/{@code status}/时间戳）留在顶层，其余按功能模块分组 ——
- * {@code workspace}（运行类型）、{@code security}（权限档位）、{@code model}（对话模型与重试）、
+ * {@code workspace}（运行类型）、{@code model}（对话模型与重试）、
  * {@code bypass}（旁路模型与开关）、{@code media}（生图/语音模型）、{@code team}（团队与子代理委派）、
  * {@code plan}（计划提醒）、{@code memory}（项目 wiki 容量）、{@code ui}（主题与字号）、
  * {@code storage}（数据/技能目录）、{@code plugin}（插件偏好）。分组口径与设置页分区一致：
@@ -46,10 +46,6 @@ public class UserConfigPO {
     @JsonSetter(nulls = Nulls.SKIP)
     @Builder.Default
     private Workspace workspace = new Workspace();
-    /** 权限档位。 */
-    @JsonSetter(nulls = Nulls.SKIP)
-    @Builder.Default
-    private Security security = new Security();
     /** 对话模型、推理档位与重放策略。 */
     @JsonSetter(nulls = Nulls.SKIP)
     @Builder.Default
@@ -101,18 +97,6 @@ public class UserConfigPO {
     public static class Workspace {
         /** 工作空间运行类型（local/sandbox 等）。 */
         private String type;
-    }
-
-    /** 权限档位。 */
-    @Data
-    @Builder
-    @NoArgsConstructor
-    @AllArgsConstructor
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    public static class Security {
-        /** 统一总权限档位（空值时取默认档）。 */
-        private String permissionMode;
     }
 
     /** 对话模型、推理档位与重放策略。 */

@@ -7,7 +7,6 @@ import com.summit.dp.shared.model.ContextWindowPreset;
 import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.shared.model.WorkspaceType;
-import com.summit.dp.shared.model.AgentPermissionMode;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NonNull;
@@ -105,10 +104,6 @@ public class UserConfig {
     private final Long id;
 
     private WorkSpaceConfig workSpaceConfig;
-    /**
-     * 统一总权限档位（合并工作区访问边界与命令审批策略的全局真源）。
-     */
-    private AgentPermissionMode permissionMode;
     private Integer planMaxReminders;
     /**
      * 当前用户选中的模型（关联 model_config.id；空表示未选择）
@@ -274,7 +269,6 @@ public class UserConfig {
     public static UserConfig defaultConfig() {
         return UserConfig.builder()
                 .id(LocalInstance.SETTINGS_ROW_ID)
-                .permissionMode(AgentPermissionMode.DEFAULT)
                 .planMaxReminders(DEFAULT_PLAN_MAX_REMINDERS)
                 .reasoningEffort(ReasoningEffort.LOW)
                 .maxTokens(DEFAULT_MAX_TOKENS)
@@ -613,17 +607,6 @@ public class UserConfig {
 
     public int resolveImageGenerationMaxCalls() {
         return imageGenerationMaxCalls == null ? DEFAULT_IMAGE_GENERATION_MAX_CALLS : imageGenerationMaxCalls;
-    }
-
-    /**
-     * 切换全局总权限档位；只读审阅是只读意图执行时的收口结果，不是一个可以配出来的档位。
-     */
-    public void changePermissionMode(@NonNull AgentPermissionMode permissionMode) {
-        if (!permissionMode.isVisibleInSessionMenu()) {
-            throw new ClientException("只读审阅仅在 Plan 模式下生效，不可直接设置为全局权限档位");
-        }
-        this.permissionMode = permissionMode;
-        update();
     }
 
     public void changeMaxTokens(Integer maxTokens) {

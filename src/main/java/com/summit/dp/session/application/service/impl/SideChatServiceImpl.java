@@ -75,11 +75,10 @@ public class SideChatServiceImpl implements SideChatService {
                 .nameAuto(false)
                 .rootSessionId(Session.ROOT_SESSION_ID)
                 .cwd(source.getCwd())
-                .permissionMode(source.getPermissionMode())
                 .modelId(source.getModelId())
                 .agentId(source.getAgentId())
                 .teamId(source.getTeamId())
-                // 执行身份与会话级覆写随源会话当时的值复制。
+                // 执行身份随源会话当时的值复制。
                 .executorAgentId(source.getExecutorAgentId())
                 .source(SessionSource.SIDE)
                 .sideSourceSessionId(source.getId())

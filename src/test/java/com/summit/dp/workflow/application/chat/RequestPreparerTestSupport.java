@@ -19,6 +19,7 @@ import com.summit.dp.session.application.service.ConversationTranscriptService;
 import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.repo.SessionRepository;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.tools.application.service.ToolListProcessor;
@@ -151,7 +152,7 @@ public final class RequestPreparerTestSupport {
         return new RequestPreparerTestSupport();
     }
 
-    /** 内置默认智能体的桩：跟随默认模型、出厂空人设，未指定执行体的会话落到它身上。 */
+    /** 内置默认智能体的桩：跟随默认模型、出厂空人设、审批模式档位，未指定执行体的会话落到它身上。 */
     public static AgentVO defaultAgent() {
         AgentVO agent = new AgentVO();
         agent.setId(DEFAULT_AGENT_ID);
@@ -159,6 +160,7 @@ public final class RequestPreparerTestSupport {
         agent.setPrompt("");
         agent.setFollowDefaultModel(true);
         agent.setBuiltinKey(Agent.BUILTIN_KEY_DEFAULT);
+        agent.setPermissionMode(AgentPermissionMode.APPROVAL_REQUIRED.name());
         return agent;
     }
 

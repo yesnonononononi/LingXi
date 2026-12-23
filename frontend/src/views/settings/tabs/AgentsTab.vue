@@ -11,7 +11,7 @@ import { useI18n } from '../../../i18n';
 import { isImageAvatar } from '../../../utils/avatar';
 import LxInput from '../../../components/common/LxInput.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
-import type { ReasoningEffort } from '../../../types/chat';
+import type { AgentPermissionMode, ReasoningEffort } from '../../../types/chat';
 
 const props = defineProps<{
   isDark?: boolean;
@@ -30,6 +30,7 @@ const {
   toolsErrorMsg,
   modelOptions,
   agentReasoningEffortOptions,
+  agentPermissionModeOptions,
   selectedModelValue,
   isEditingOrAddingAgent,
   editingAgentId,
@@ -44,6 +45,9 @@ const {
   isAllAgentsSelected,
   isAgentSelected,
   isAgentDeletable,
+  isDefaultAgent,
+  editingIsDefaultAgent,
+  toggleDelegatable,
   toggleAgentSelection,
   toggleAllAgents,
   enterBatchMode,
@@ -262,7 +266,7 @@ const avatarFallbackChar = computed(() => {
                         ? 'bg-lx-surface-active border-lx-border-strong text-lx-primary-soft'
                         : 'bg-lx-canvas-subtle border-lx-border text-lx-secondary'
                     ]"
-                    :title="t('settings.agents.builtinHint')"
+                    :title="isDefaultAgent(agent) ? t('settings.agents.defaultAgentHint') : t('settings.agents.builtinHint')"
                   >
                     {{ t('settings.agents.builtinBadge') }}
                   </span>
@@ -546,6 +550,23 @@ const avatarFallbackChar = computed(() => {
               @update:model-value="agentForm.reasoningEffort = $event as ReasoningEffort | ''"
             />
           </div>
+
+          <div>
+            <label for="agent-permission-select" class="block font-medium mb-1.5 text-lx-secondary">
+              {{ t('settings.agents.permissionModeLabel') }}
+            </label>
+            <!-- 权限档位：该智能体执行时的审批与文件边界；默认智能体的这一档位就是全局权限 -->
+            <SettingsSelect
+              id="agent-permission-select"
+              :label="t('settings.agents.permissionModeLabel')"
+              :model-value="agentForm.permissionMode"
+              :options="agentPermissionModeOptions"
+              :is-dark="isDark"
+              data-testid="agent-permission-mode"
+              @update:model-value="agentForm.permissionMode = $event as AgentPermissionMode"
+            />
+            <p class="mt-1 text-[11px] text-lx-muted">{{ t('settings.agents.permissionModeDesc') }}</p>
+          </div>
         </section>
 
         <!-- 通用子代理开关 -->
@@ -557,7 +578,9 @@ const avatarFallbackChar = computed(() => {
             >
               {{ t('settings.agents.delegatableLabel') }}
             </label>
-            <p class="text-[11px] mt-0.5 text-lx-muted">{{ t('settings.agents.delegatableShortDesc') }}</p>
+            <p class="text-[11px] mt-0.5 text-lx-muted">
+              {{ editingIsDefaultAgent ? t('settings.agents.defaultAgentDelegatableHint') : t('settings.agents.delegatableShortDesc') }}
+            </p>
           </div>
           <button
             id="agent-delegatable-switch"
@@ -566,12 +589,15 @@ const avatarFallbackChar = computed(() => {
             data-testid="agent-delegatable-switch"
             :aria-checked="agentForm.delegatable"
             :aria-label="t('settings.agents.delegatableLabel')"
-            :title="t('settings.agents.delegatableHint')"
+            :aria-disabled="editingIsDefaultAgent ? 'true' : undefined"
+            :disabled="editingIsDefaultAgent"
+            :title="editingIsDefaultAgent ? t('settings.agents.defaultAgentDelegatableHint') : t('settings.agents.delegatableHint')"
             :class="[
-              'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer',
+              'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition',
+              editingIsDefaultAgent ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
               agentForm.delegatable ? 'bg-lx-accent' : 'bg-lx-surface-active',
             ]"
-            @click="agentForm.delegatable = !agentForm.delegatable"
+            @click="toggleDelegatable"
           >
             <span
               :class="[

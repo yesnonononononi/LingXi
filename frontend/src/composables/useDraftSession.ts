@@ -47,7 +47,6 @@ export function useDraftSession(options: DraftSessionOptions) {
     messages: [],
     workspaceId: vo.workspaceId,
     cwd: vo.cwd ?? null,
-    permissionMode: vo.permissionMode ?? null,
     workDir: vo.workDir ?? vo.cwd ?? undefined,
     teamId: vo.teamId ?? null,
     executorAgentId: vo.executorAgentId ?? null,

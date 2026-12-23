@@ -12,6 +12,7 @@ import com.summit.dp.agent.domain.model.Agent;
 import com.summit.dp.agent.domain.repository.AgentRepository;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.shared.model.ReasoningEffort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -163,8 +164,24 @@ public class AgentServiceImpl implements AgentService {
         if (command.getPrompt() != null) agent.changePrompt(command.getPrompt());
         if (command.getAvatar() != null) agent.changeAvatar(command.getAvatar());
         if (command.getDelegatable() != null) agent.changeDelegatable(command.getDelegatable());
+        if (command.getPermissionMode() != null) agent.changePermissionMode(parsePermissionMode(command.getPermissionMode()));
         applyReasoningEffort(agent, command.getReasoningEffort());
         return agent;
+    }
+
+    /**
+     * 权限档位的严格解析：非法取值与显式空串当场拒。
+     *
+     * <p>「没传」已经在调用方用 {@code null} 区分，走到这里就必项是一个具体档位。</p>
+     */
+    private static AgentPermissionMode parsePermissionMode(String raw) {
+        try {
+            AgentPermissionMode parsed = AgentPermissionMode.parseSelectableStrict(raw);
+            if (parsed == null) throw new ClientException("智能体权限档位不能为空");
+            return parsed;
+        } catch (IllegalArgumentException invalid) {
+            throw new ClientException(invalid.getMessage());
+        }
     }
 
     /**
@@ -212,6 +229,12 @@ public class AgentServiceImpl implements AgentService {
         List<String> blockers = new ArrayList<>();
         List<Agent> candidates = new ArrayList<>();
         for (Agent agent : agents) {
+            // 默认智能体不能被删除、也不能被禁用或设为通用子代理：它是未指定智能体时唯一的执行体。
+            if (agent.isBuiltinDefault()) {
+                blockers.add("「" + agent.getName()
+                        + "」是默认智能体：会话未指定智能体时由它执行，不支持删除、禁用或设为通用子代理");
+                continue;
+            }
             // 内置 Agent 只允许禁用与改配：删了下次启动还会被种回来，
             // 用户以为删了却看到它又出现，比直接拒掉更让人困惑。
             if (agent.getBuiltinKey() != null) {
@@ -251,6 +274,8 @@ public class AgentServiceImpl implements AgentService {
         BeanUtils.copyProperties(model, vo);
         // 领域侧是枚举、前端只认线上小写字面量：类型不同，BeanUtils 拷不过来，这里显式落值。
         vo.setReasoningEffort(model.getReasoningEffort() == null ? null : model.getReasoningEffort().getValue());
+        vo.setPermissionMode((model.getPermissionMode() == null
+                ? AgentPermissionMode.DEFAULT : model.getPermissionMode()).name());
         return vo;
     }
 
@@ -266,6 +291,8 @@ public class AgentServiceImpl implements AgentService {
                 .description(command.getDescription())
                 .avatar(command.getAvatar())
                 .delegatable(Boolean.TRUE.equals(command.getDelegatable()))
+                .permissionMode(command.getPermissionMode() == null
+                        ? AgentPermissionMode.DEFAULT : parsePermissionMode(command.getPermissionMode()))
                 .build();
         applyReasoningEffort(model, command.getReasoningEffort());
         return model;

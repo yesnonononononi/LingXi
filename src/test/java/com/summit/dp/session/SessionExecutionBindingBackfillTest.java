@@ -42,8 +42,8 @@ import static org.mockito.Mockito.*;
  * <p>每条判据都落到真实的 H2 行与真实的 settings.json 文件上：迁移的价值就是「老会话昨天
  * 用哪个 Agent，升级后照样用哪个」，只看内存对象或只看文件都验不出「搬错行」与「键没被消费」。</p>
  *
- * <p>审批档位不在迁移范围里：它是全局设置（{@code user_configs.permissionMode}），
- * 设置文件里那个 {@code permissionMode} 键重写后照旧保留。</p>
+ * <p>权限档位已收敛到 Agent 记录：迁移只碰 {@code agentId}，设置文件里已退场的
+ * {@code security} 分组不参与迁移，随重写自然消失。</p>
  */
 class SessionExecutionBindingBackfillTest {
 
@@ -87,11 +87,14 @@ class SessionExecutionBindingBackfillTest {
         return directory.resolve("settings.json");
     }
 
-    /** 造一份带旧 {@code agentId} 键的设置文件；{@code modelId} 用 19 位雪花 id 钉住「不得被改写」。 */
+    /** 造一份带旧 {@code agentId} 键的设置文件；{@code model.id} 用 19 位雪花 id 钉住「不得被改写」。 */
     private void writeLegacySettings(String agentId) throws IOException {
         Files.writeString(settingsFile(), """
-                [{"id":1,"workspaceType":"local","agentId":%s,"permissionMode":"FULL_ACCESS",
-                  "modelId":"2120720297891090434","reasoningEffort":"medium","teamSize":15,"status":1}]
+                [{"id":1,"status":1,"agentId":%s,
+                  "workspace":{"type":"local"},
+                  "security":{"permissionMode":"FULL_ACCESS"},
+                  "model":{"id":"2120720297891090434","reasoningEffort":"medium"},
+                  "team":{"maxSize":15}}]
                 """.formatted(agentId));
     }
 
@@ -124,7 +127,7 @@ class SessionExecutionBindingBackfillTest {
     }
 
     @Test
-    @DisplayName("旧 agentId 键在：全库空列被填上，该键从 settings.json 消失，档位与其它设置原样保留")
+    @DisplayName("旧 agentId 键在：全库空列被填上，该键与档位旧键从 settings.json 消失，其它设置原样保留")
     void fillsEveryEmptyColumnThenConsumesTheLegacyKey() throws IOException {
         existingAgent(LEGACY_AGENT_ID);
         writeLegacySettings("7");
@@ -141,9 +144,11 @@ class SessionExecutionBindingBackfillTest {
         String rewritten = Files.readString(settingsFile());
         assertFalse(rewritten.contains("agentId"), "旧 Agent 键必须被消费掉");
         JsonNode record = new ObjectMapper().readTree(rewritten).get(0);
-        assertEquals("FULL_ACCESS", record.path("permissionMode").asText(),
-                "审批档位是全局设置，不得随 Agent 迁移一起被消费掉");
-        assertTrue(rewritten.contains("2120720297891090434"), "19 位模型标识不得被改写");
+        assertTrue(record.path("security").isMissingNode(),
+                "权限档位已收敛到 Agent 记录，设置文件里的旧全局分组随重写消失");
+        assertEquals("2120720297891090434", record.path("model").path("id").asText(),
+                "19 位模型标识不得被改写");
+        assertEquals(15, record.path("team").path("maxSize").asInt(), "其它设置必须原样保留");
         assertTrue(legacyReader().read().isEmpty(), "迁移完成判据：旧键不再出现");
     }
 

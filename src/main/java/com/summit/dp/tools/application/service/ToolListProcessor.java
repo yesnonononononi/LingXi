@@ -196,8 +196,8 @@ public class ToolListProcessor {
     }
 
     /**
-     * 只读档的豁免：指挥者专属协作工具（委派、终止）自身没有写副作用 —— 子执行的档位由
-     * {@code SubAgentRequestFactory} 一并下行继承，只读档委派出去的子代理同样改不了文件；
+     * 只读档的豁免：指挥者专属协作工具（委派、终止）自身没有写副作用 —— 只读轮次委派出去的子执行
+     * 同样收口为只读（子代理用自己的权限档位，但父执行的只读意图随委派下行），
      * 终止只是取消已有执行，更不改文件。但在无人值守模式下不得豁免。
      */
     private static boolean isCommanderExempt(String toolName, boolean unattended) {

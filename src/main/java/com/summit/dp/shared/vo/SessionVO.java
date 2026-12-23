@@ -99,8 +99,6 @@ public class SessionVO {
     private Instant lastActivityTime;
     /** 绑定的规范化工作目录绝对路径（可空） */
     private String cwd;
-    /** 会话级权限档位覆写（可空，空表示继承全局默认） */
-    private String permissionMode;
     /** 会话级模型配置覆写（可空，空表示继承默认解析） */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long modelId;

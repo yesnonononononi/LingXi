@@ -165,7 +165,6 @@ export class SessionAPI {
       title?: string | null;
       status?: string;
       currentMode?: string;
-      permissionMode?: string | null;
       createdAt?: string;
     }>>(`/sessions/${encodeURIComponent(String(sessionId))}/fork`, {
       fromTurnId: String(turnId),
@@ -181,7 +180,6 @@ export class SessionAPI {
         name: snap.title ?? '',
         cwd: snap.cwd ?? null,
         workDir: snap.cwd ?? undefined,
-        permissionMode: snap.permissionMode ?? null,
         submitMode: snap.currentMode as SessionVO['submitMode'],
         runStatus: snap.status as SessionVO['runStatus'],
         createTime: snap.createdAt,

@@ -274,6 +274,11 @@ export class AgentAPI {
     return http.get<any, Result<AgentVO>>(`/agent/find/${id}`);
   }
 
+  /** 内置默认智能体 (GET /agent/default)：未指定执行体时由它执行，也是全局权限档位的归属记录 */
+  static async defaultAgent(): Promise<Result<AgentVO>> {
+    return http.get<any, Result<AgentVO>>('/agent/default');
+  }
+
   /** 创建 Agent (POST /agent/add) */
   static async add(data: CreateAgentRequest): Promise<Result<void>> {
     return http.post<any, Result<void>>('/agent/add', data);

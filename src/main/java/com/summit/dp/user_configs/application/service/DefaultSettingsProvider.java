@@ -3,7 +3,6 @@ package com.summit.dp.user_configs.application.service;
 import com.summit.dp.shared.local.LocalInstance;
 import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.shared.model.WorkspaceType;
-import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.user_configs.domain.model.BrowserSettings;
@@ -72,11 +71,9 @@ public class DefaultSettingsProvider implements SettingsProvider {
         }
         UserConfig.WorkSpaceConfig workSpaceConfig = config.getWorkSpaceConfig();
         WorkspaceType workspaceType = workSpaceConfig == null ? null : workSpaceConfig.type();
-        AgentPermissionMode permissionMode = config.getPermissionMode();
         ReasoningEffort effort = config.getReasoningEffort();
         return SettingsView.builder()
                 .workspaceType(workspaceType)
-                .permissionMode(permissionMode)
                 .planMaxReminders(config.getPlanMaxReminders())
                 .modelId(config.getModelId())
                 .maxTokens(config.getMaxTokens())
@@ -121,7 +118,6 @@ public class DefaultSettingsProvider implements SettingsProvider {
     SettingsView defaultView() {
         return SettingsView.builder()
                 .workspaceType(WorkspaceType.hostDefault())
-                .permissionMode(AgentPermissionMode.DEFAULT)
                 .planMaxReminders(UserConfig.DEFAULT_PLAN_MAX_REMINDERS)
                 .maxTokens(UserConfig.DEFAULT_MAX_TOKENS)
                 .contextWindowTokens(UserConfig.DEFAULT_CONTEXT_WINDOW.getTokens())

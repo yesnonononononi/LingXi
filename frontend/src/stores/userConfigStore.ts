@@ -6,6 +6,7 @@ import {DEFAULT_BROWSER_SETTINGS, normalizeBrowserSettings} from '../types/brows
 import type {CollectUrl} from '../types/collectUrl';
 import {clearLegacyCollectUrls, normalizeCollectUrls, readLegacyCollectUrls} from '../types/collectUrl';
 import {UserConfigAPI} from '../services/userConfig';
+import {AgentAPI} from '../services/agent';
 import {notifySettingsChanged} from '../services/settingsBroadcast';
 import {isOk} from '../utils/api';
 import {t} from '../i18n';
@@ -21,6 +22,7 @@ import {
 } from '../utils/enum';
 import type {
     AgentPermissionMode,
+    AgentVO,
     ReasoningEffort,
     UserConfigVO,
     WorkspaceEnvType,
@@ -48,11 +50,14 @@ export const useUserConfigStore = defineStore('userConfig', () => {
 
   const modelId = ref<string | number | null>(null);
   /**
-   * 全局审批档位（后端 {@code user_configs.permission_mode}），管全部会话。
+   * 权限档位（安全中心的「权限档位」与输入区三档上拉框读的都是它）。
    *
-   * <p>会话不单独持有档位：一轮执行按当前全局值运行，Plan / Ask 只读意图由后端收口为只读审阅。</p>
+   * <p>档位是 Agent 粒度的属性：这一份就是内置默认智能体（未指定执行体时由它执行）的档位，
+   * 全局设置里不再单独存一份。Plan / Ask 只读意图由后端收口为只读审阅。</p>
    */
   const permissionMode = ref<AgentPermissionMode>('APPROVAL_REQUIRED');
+  /** 默认智能体的标识：写权限档位改的是它那条记录。 */
+  let defaultAgentId: string | number | null = null;
   const reasoningEffort = ref<ReasoningEffort>('low');
   const maxTokens = ref<number | null>(null);
   const planMaxReminders = ref<number>(3);
@@ -188,16 +193,6 @@ export const useUserConfigStore = defineStore('userConfig', () => {
    */
   const applyConfig = (config?: UserConfigVO | null): void => {
     modelId.value = config?.modelId ?? null;
-    // 档位过规范化：后端下发未知值时宁可拒死也不能强转把脏值写进状态（界面会显示一个无法运行的档）
-    const rawPermissionMode = config?.permissionMode;
-    const hasPermissionMode = typeof rawPermissionMode === 'string'
-      ? rawPermissionMode.trim() !== ''
-      : rawPermissionMode != null;
-    const normalizedPermissionMode = normalizePermissionMode(rawPermissionMode);
-    if (hasPermissionMode && !normalizedPermissionMode) {
-      throw new Error(`后端返回未知权限档位: ${String(rawPermissionMode)}`);
-    }
-    permissionMode.value = normalizedPermissionMode ?? 'APPROVAL_REQUIRED';
     reasoningEffort.value = normalizeReasoningEffort(config?.reasoningEffort, 'low') ?? 'low';
     persistedEffort = reasoningEffort.value;
     maxTokens.value = config?.maxTokens ?? null;
@@ -242,6 +237,28 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   };
 
   /**
+   * 用默认智能体记录对齐权限档位。
+   *
+   * <p>档位过规范化：后端下发未知值时宁可拒死也不能强转把脏值写进状态（界面会显示一个无法运行的档）。</p>
+   */
+  const applyDefaultAgent = (agent: AgentVO): void => {
+    defaultAgentId = agent.id;
+    const raw = agent.permissionMode;
+    const normalized = normalizePermissionMode(raw);
+    if ((typeof raw === 'string' ? raw.trim() !== '' : raw != null) && !normalized) {
+      throw new Error(`后端返回未知权限档位: ${String(raw)}`);
+    }
+    permissionMode.value = normalized ?? 'APPROVAL_REQUIRED';
+  };
+
+  /** 拉一次默认智能体（权限档位的真源）。 */
+  const loadDefaultAgent = async (): Promise<void> => {
+    const result = await AgentAPI.defaultAgent();
+    if (!isOk(result.code) || !result.data) throw new Error(t('config.readFailed'));
+    applyDefaultAgent(result.data);
+  };
+
+  /**
    * 与后端重新对齐已落库的设置。
    *
    * <p>设置在服务端只有一份，但每个窗口各持一份镜像：另一个窗口改档位后，本窗口的滑杆会继续
@@ -253,11 +270,15 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const reconcile = async (): Promise<void> => {
     if (!loaded.value || savingKeys.value.size > 0) return;
     try {
-      const result = await UserConfigAPI.current();
+      const [result, defaultAgentResult] = await Promise.all([
+        UserConfigAPI.current(),
+        AgentAPI.defaultAgent(),
+      ]);
       if (!isOk(result.code)) return;
       // 回读期间用户可能已经开始改下一项：这时整份覆盖会丢掉他的选择。
       if (savingKeys.value.size > 0) return;
       applyConfig(result.data);
+      if (isOk(defaultAgentResult.code) && defaultAgentResult.data) applyDefaultAgent(defaultAgentResult.data);
     } catch (error) {
       // 对齐失败不打扰用户：本地值仍可用，下一次焦点/广播还会再来一次。
       console.error('回读全局配置失败:', error);
@@ -275,6 +296,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
         const result = await UserConfigAPI.current();
                 if (!isOk(result.code)) throw new Error(t('config.readFailed'));
         applyConfig(result.data);
+        // 权限档位在默认智能体记录上，随同一轮载入对齐（未知档位由 applyDefaultAgent 拒掉）。
+        await loadDefaultAgent();
         loaded.value = true;
         await adoptLegacyCollectUrls();
         return true;
@@ -492,6 +515,39 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   };
 
   /**
+   * 切换全局权限档位：它落在内置默认智能体那条记录的权限档位上（与安全中心、输入区同一处真源）。
+   *
+   * <p>乐观更新与失败回滚与 {@link patch} 同一条路径，调用方只看返回值。</p>
+   */
+  const setPermissionMode = async (mode: AgentPermissionMode): Promise<boolean> => {
+    if (permissionMode.value === mode) return true;
+    const previous = permissionMode.value;
+    permissionMode.value = mode;
+    savingKeys.value = new Set(savingKeys.value).add('permissionMode');
+    try {
+      let targetId = defaultAgentId;
+      if (targetId == null) {
+        const current = await AgentAPI.defaultAgent();
+        if (!isOk(current.code) || !current.data) throw new Error(t('config.readFailed'));
+        applyDefaultAgent(current.data);
+        targetId = defaultAgentId;
+      }
+      const result = await AgentAPI.update({id: targetId as string | number, permissionMode: mode});
+      if (!isOk(result.code)) throw new Error(t('config.saveFailed'));
+      notifySettingsChanged();
+      return true;
+    } catch (error) {
+      console.error('保存权限档位失败:', error);
+      permissionMode.value = previous;
+      return false;
+    } finally {
+      const next = new Set(savingKeys.value);
+      next.delete('permissionMode');
+      savingKeys.value = next;
+    }
+  };
+
+  /**
    * 乐观更新一个字段并落库。
    *
    * <p>先改本地（界面立即响应），PUT 失败则回滚到写前值并返回 false，**不抛异常** ——
@@ -511,6 +567,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     // 走普通 patch 会让 persistedEffort 失同步，保存循环的追平判断随之失效。
     if (field === 'reasoningEffort') {
       return setReasoningEffort(value as ReasoningEffort);
+    }
+    // 权限档位落在默认智能体记录上，不走全局配置接线。
+    if (field === 'permissionMode') {
+      return setPermissionMode(value as AgentPermissionMode);
     }
 
     const previous = readField(field);

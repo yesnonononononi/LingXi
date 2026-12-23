@@ -8,6 +8,7 @@ import com.summit.dp.model.application.service.ModelService;
 import com.summit.dp.model.application.vo.ModelConfigVO;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.model.domain.ModelNoFoundException;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,6 +47,9 @@ public class AgentValidator {
         String modelError = checkModelBinding(command);
         if (modelError != null) return modelError;
 
+        String permissionError = checkPermissionMode(command.getPermissionMode());
+        if (permissionError != null) return permissionError;
+
         return checkTools(command.getToolList());
     }
 
@@ -77,6 +81,10 @@ public class AgentValidator {
         if (!Boolean.TRUE.equals(command.getFollowDefaultModel()) && command.getModelId() != null) {
             String modelError = checkModel(command.getModelId());
             if (modelError != null) return modelError;
+        }
+        if (command.getPermissionMode() != null) {
+            String permissionError = checkPermissionMode(command.getPermissionMode());
+            if (permissionError != null) return permissionError;
         }
         if (command.getToolList() != null) {
             String toolsError = checkTools(command.getToolList());
@@ -130,7 +138,23 @@ public class AgentValidator {
         return null;
     }
 
-    /** 新增的模型来源：显式跟随默认模型，或绑定一个已注册的文本模型，二选一。 */
+    /**
+     * 权限档位：只接可选档位（只读审阅随只读意图派生，不落到记录上）。
+     *
+     * <p>{@code null} 表示没传这一项（新建时按审批模式，更新时不修改）；显式传空串是非法取值。</p>
+     */
+    private String checkPermissionMode(String raw) {
+        if (raw == null) return null;
+        if (raw.isBlank()) return "智能体权限档位不能为空";
+        try {
+            AgentPermissionMode.parseSelectableStrict(raw);
+        } catch (IllegalArgumentException invalid) {
+            return invalid.getMessage();
+        }
+        return null;
+    }
+
+    /** 根据模型绑定校验：跟随默认模型或绑定具体模型二选一。 */
     private String checkModelBinding(AgentCommand command) {
         if (Boolean.TRUE.equals(command.getFollowDefaultModel())) return null;
         return checkModel(command.getModelId());

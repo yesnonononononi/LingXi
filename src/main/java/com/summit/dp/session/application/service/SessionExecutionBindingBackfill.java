@@ -25,8 +25,8 @@ import java.util.Optional;
  * 任何会唤醒执行的重启收尾（{@code @Order(100)} 起）之前：否则末态恢复会带着「无 Agent」的
  * 快照先跑起来。</p>
  *
- * <p><b>只搬 {@code agentId} 这一项</b>：审批档位不是会话级的（它是全局设置
- * {@code user_configs.permissionMode}，本类既不读也不消费它）；发送意图没有历史值。</p>
+ * <p><b>只搬 {@code agentId} 这一项</b>：权限档位不是会话级的（它是执行体 Agent 记录上的属性，
+ * 本类既不读也不消费它）；发送意图没有历史值。</p>
  *
  * <p><b>幂等判据 / 谁置位 / 谁清除</b>：完成判据就是「{@code settings.json} 里不再有 {@code agentId} 键」；
  * 置位方是下面的回填（列上带谓词的批量 UPDATE，只填空列），清除方是
@@ -86,7 +86,7 @@ public class SessionExecutionBindingBackfill implements ApplicationListener<Appl
      * 消费掉设置文件里的旧 {@code agentId} 键。
      *
      * <p>经仓储重写（而不是手工改文本）：{@code UserConfigPO} 已没有该字段，写回即消失；
-     * {@code modelId}/{@code permissionMode} 等其它键由仓储序列化原样保留。</p>
+     * {@code modelId} 等其它键由仓储序列化原样保留。</p>
      *
      * <p>写在回填之后：写文件失败时库里的值已经落下（下次重试的 UPDATE 带列谓词，不覆盖），
      * 键仍在 → 下次启动重试的只是这一步。</p>

@@ -19,8 +19,6 @@ public class UserConfigVO {
     @JsonSerialize(using = ToStringSerializer.class)
     private Long modelId;
     private WorkspaceType type;
-    /** 统一总权限档位：APPROVAL_REQUIRED/DELEGATED_APPROVAL/FULL_ACCESS；空值表示沿用缺省。 */
-    private String permissionMode;
     private Integer planMaxReminders;
     /** 模型最大 Token 数；空值表示沿用模型/框架缺省。 */
     private Integer maxTokens;

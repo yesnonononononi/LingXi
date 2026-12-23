@@ -15,7 +15,6 @@ import java.util.List;
 @Builder
 public record UserConfigCommand(
         Long id,
-        String permissionMode,
         Integer planMaxReminders,
         Long modelId,
         String workspaceType,

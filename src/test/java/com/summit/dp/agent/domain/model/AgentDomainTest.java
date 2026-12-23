@@ -1,6 +1,7 @@
 package com.summit.dp.agent.domain.model;
 
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.shared.model.ReasoningEffort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -134,6 +135,35 @@ class AgentDomainTest {
         Agent agent = agent();
         agent.changeStatus(Agent.STATUS_ENABLED);
         assertEquals(Agent.STATUS_ENABLED, agent.getStatus());
+    }
+
+    @Test
+    @DisplayName("权限档位：未配置即审批模式；空值与只读审阅拒绍写入，可选档位正常落位")
+    void changesPermissionMode() {
+        Agent agent = agent();
+        assertEquals(AgentPermissionMode.DEFAULT, agent.getPermissionMode(), "未配置即审批模式");
+
+        assertThrows(ClientException.class, () -> agent.changePermissionMode(null));
+        assertThrows(ClientException.class, () -> agent.changePermissionMode(AgentPermissionMode.READ_ONLY_REVIEW));
+
+        agent.changePermissionMode(AgentPermissionMode.FULL_ACCESS);
+        assertEquals(AgentPermissionMode.FULL_ACCESS, agent.getPermissionMode());
+        assertNotNull(agent.getUpdateAt());
+    }
+
+    @Test
+    @DisplayName("默认智能体：不可禁用、不可设为通用子代理；其它内置与普通 Agent 不受限")
+    void defaultAgentCannotBeDisabledOrDelegatable() {
+        Agent defaultAgent = Agent.builder().id(1L).builtinKey(Agent.BUILTIN_KEY_DEFAULT).build();
+        assertThrows(ClientException.class, () -> defaultAgent.changeStatus(0));
+        assertThrows(ClientException.class, () -> defaultAgent.changeDelegatable(true));
+        defaultAgent.changeStatus(Agent.STATUS_ENABLED);
+        assertFalse(defaultAgent.isDelegatable(), "被拒的写入不得改动已存值");
+
+        Agent browser = Agent.builder().id(2L).builtinKey(Agent.BUILTIN_KEY_BROWSER_CONTROL).build();
+        browser.changeStatus(0);
+        browser.changeDelegatable(true);
+        assertTrue(browser.isDelegatable());
     }
 
     private static List<String> overSizedTools() {

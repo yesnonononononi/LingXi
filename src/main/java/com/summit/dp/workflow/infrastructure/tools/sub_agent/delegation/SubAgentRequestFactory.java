@@ -96,7 +96,7 @@ public class SubAgentRequestFactory {
 
         Workspace parentWorkspace = toolExecution == null ? null : toolExecution.getWorkspace();
 
-        AgentPermissionMode permissionMode = AgentPermissionMode.from(toolExecution == null ? null : toolExecution.getAttributes());
+        AgentPermissionMode permissionMode = resolvePermissionMode(subAgent, toolExecution);
 
         ResolvedWorkspace resolvedWorkspace = resolveWorkspace(workDir, parentWorkspace, parentCwd);
         WorkspaceSpec workspaceSpec = resolvedWorkspace.spec();
@@ -196,6 +196,21 @@ public class SubAgentRequestFactory {
     }
 
     /**
+     * 本次子执行的权限档位：<b>取被委派 Agent 自己的档位，不继承主会话的档位</b>。
+     *
+     * <p>唯一要继承的是父执行的<b>只读意图</b>（PLAN / ASK 收口后的
+     * {@link AgentPermissionMode#READ_ONLY_REVIEW}）：不继承它，主会话在只读轮次里
+     * 委派一个可写的子代理，就等于用委派绕过了本轮只读。</p>
+     */
+    private static AgentPermissionMode resolvePermissionMode(AgentVO subAgent, ToolExecution toolExecution) {
+        AgentPermissionMode parentMode = AgentPermissionMode.from(
+                toolExecution == null ? null : toolExecution.getAttributes());
+        return AgentPermissionMode.resolveEffective(
+                AgentPermissionMode.parse(subAgent == null ? null : subAgent.getPermissionMode()),
+                parentMode == AgentPermissionMode.READ_ONLY_REVIEW);
+    }
+
+    /**
      * 子执行的受控属性。
      *
      * <p>{@code TEAM_ID} <b>随委派一并下行</b>：团队成员现在也有 {@code send_mail_to_agent}，
@@ -211,7 +226,7 @@ public class SubAgentRequestFactory {
     private Map<String, Object> childAttributes(AgentVO subAgent, ToolExecution toolExecution, String subSessionId,
                                                RuntimeModel childModel, String cwd) {
         Map<String, Object> attributes = new HashMap<>(AgentPermissionMode.toAttributes(
-                AgentPermissionMode.from(toolExecution.getAttributes())));
+                resolvePermissionMode(subAgent, toolExecution)));
 
         attributes.put(ExecutionAttributes.SESSION_ID, subSessionId);
         attributes.put(ExecutionAttributes.MODEL_VISION, childModel.vision());
@@ -239,7 +254,8 @@ public class SubAgentRequestFactory {
     /**
      * 为子执行解析可用的 {@link WorkspaceSpec}。
      *
-     * 优先使用显式 workDir，未指定时沿用父工作目录；访问档位继承父请求快照，避免委派时放宽权限。
+     * 优先使用显式 workDir，未指定时沿用父工作目录；执行环境（沙箱 / 本地）也沿用父执行，
+     * 设置页切换运行类型不能把子执行带出父沙箱。访问边界由子执行自己的权限档位决定。
      */
     private ResolvedWorkspace resolveWorkspace(String workDir,
                                                Workspace parentWorkspace,

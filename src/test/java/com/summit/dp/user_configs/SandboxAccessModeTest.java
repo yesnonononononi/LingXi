@@ -15,14 +15,14 @@ import static org.junit.jupiter.api.Assertions.*;
 class SandboxAccessModeTest {
 
     @Test
-    @DisplayName("可选档位与只读收口：只读审阅不出现在菜单里，只由只读意图收口出来")
+    @DisplayName("可选档位与只读收口：只读审阅不可选为 Agent 档位，只由只读意图收口出来")
     void selectableModesAndReadOnlyResolution() {
         assertEquals(
                 List.of(AgentPermissionMode.APPROVAL_REQUIRED, AgentPermissionMode.DELEGATED_APPROVAL,
                         AgentPermissionMode.FULL_ACCESS),
                 AgentPermissionMode.selectableModes()
         );
-        assertFalse(AgentPermissionMode.READ_ONLY_REVIEW.isVisibleInSessionMenu());
+        assertFalse(AgentPermissionMode.READ_ONLY_REVIEW.isSelectable());
         assertEquals(AgentPermissionMode.READ_ONLY_REVIEW,
                 AgentPermissionMode.resolveEffective(AgentPermissionMode.FULL_ACCESS, true));
         assertEquals(AgentPermissionMode.DELEGATED_APPROVAL,
@@ -32,7 +32,7 @@ class SandboxAccessModeTest {
     }
 
     @Test
-    @DisplayName("严格解析：只读审阅与未知档位都拒绝（全局档位入参用）")
+    @DisplayName("严格解析：只读审阅与未知档位都拒绝（Agent 权限档位入参用）")
     void strictParseRejectsNonSelectableValues() {
         assertNull(AgentPermissionMode.parseSelectableStrict(null), "空白表示不改该维");
         assertNull(AgentPermissionMode.parseSelectableStrict("  "));

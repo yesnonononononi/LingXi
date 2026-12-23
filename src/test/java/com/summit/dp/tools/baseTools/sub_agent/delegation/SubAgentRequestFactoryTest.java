@@ -124,12 +124,16 @@ class SubAgentRequestFactoryTest {
 
     @ParameterizedTest
     @EnumSource(AgentPermissionMode.class)
-    void childInheritsApprovalFromParentSnapshotEvenWhenSettingsDiffer(AgentPermissionMode mode) throws Exception {
+    void childUsesItsOwnAgentPermissionModeInsteadOfParentSnapshot(AgentPermissionMode mode) throws Exception {
         stubModel();
         when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder().teamSize(10).build()));
         AgentVO member = agent(6L, "工程师", "执行委派任务");
+        member.setPermissionMode(mode.name());
+        // 父执行的档位故意与本 Agent 不同（非只读）：子执行取自己的记录，不继承父档位。
+        AgentPermissionMode parentMode = mode == AgentPermissionMode.APPROVAL_REQUIRED
+                ? AgentPermissionMode.FULL_ACCESS : AgentPermissionMode.APPROVAL_REQUIRED;
         ToolExecution parent = ToolExecution.builder().executionId("900")
-                .attributes(Map.of(AgentPermissionMode.ATTRIBUTE_KEY, mode.name(),
+                .attributes(Map.of(AgentPermissionMode.ATTRIBUTE_KEY, parentMode.name(),
                         "unrelated.parent.attribute", "不应下行")).build();
         ObjectMapper json = new JsonConfig().objectMapper();
         for (boolean reused : List.of(false, true)) {
@@ -146,6 +150,24 @@ class SubAgentRequestFactoryTest {
     }
 
     @Test
+    @DisplayName("父执行是只读审阅：只读意图随委派下行，可写的子 Agent 也被收口为只读")
+    void readOnlyParentCapsWritableChildAgent() {
+        stubModel();
+        AgentVO member = agent(6L, "工程师", "执行委派任务");
+        member.setPermissionMode(AgentPermissionMode.FULL_ACCESS.name());
+        member.setToolList(List.of(ToolCatalog.READ_FILE, ToolCatalog.EDIT_FILE, ToolCatalog.EXECUTE_COMMAND));
+        ToolExecution parent = ToolExecution.builder().executionId("900")
+                .attributes(AgentPermissionMode.toAttributes(AgentPermissionMode.READ_ONLY_REVIEW)).build();
+
+        AgentRequest request = build(member, buildTeam(member), parent);
+
+        assertEquals(AgentPermissionMode.READ_ONLY_REVIEW,
+                AgentPermissionMode.from(request.runtimeParametersOrDefault().getAttributes()));
+        assertTrue(request.getToolSpec().getForbiddenTools().contains(ToolCatalog.EDIT_FILE));
+        assertTrue(request.getToolSpec().getForbiddenTools().contains(ToolCatalog.EXECUTE_COMMAND));
+    }
+
+    @Test
     void childWithoutParentApprovalPolicyCarriesTheDefaultExplicitly() {
         stubModel();
         AgentVO member = agent(6L, "工程师", "执行委派任务");
@@ -158,8 +180,10 @@ class SubAgentRequestFactoryTest {
     void fullAccessDelegationPassesTheReportedCleanupCommandWithoutApproval() throws Exception {
         stubModel();
         AgentVO member = agent(6L, "工程师", "执行委派任务");
+        // 完全访问是子 Agent 自己的档位（不再继承主会话）。
+        member.setPermissionMode(AgentPermissionMode.FULL_ACCESS.name());
         ToolExecution parent = ToolExecution.builder().executionId("900")
-                .attributes(AgentPermissionMode.toAttributes(AgentPermissionMode.FULL_ACCESS)).build();
+                .attributes(AgentPermissionMode.toAttributes(AgentPermissionMode.APPROVAL_REQUIRED)).build();
         AgentRequest child = build(member, buildTeam(member), parent);
         ObjectMapper json = new ObjectMapper();
         ApprovalCardRegistrar approvals = mock(ApprovalCardRegistrar.class);

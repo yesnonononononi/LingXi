@@ -14,7 +14,6 @@ import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.model.PageSlice;
 import com.summit.dp.turn.domain.model.SubmitMode;
-import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workspace.application.policy.WorkspaceDirResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -400,7 +399,6 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     protected SessionPO toPO(Session session) {
         return SessionPO.builder().id(session.getId()).name(session.getName())
                 .cwd(session.getCwd())
-                .permissionMode(session.getPermissionMode() == null ? null : session.getPermissionMode().name())
                 .modelId(session.getModelId())
                 .nameAuto(session.isNameAuto())
                 .draftKey(session.getDraftKey())
@@ -430,7 +428,6 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     protected Session toModel(SessionPO po) {
         return Session.builder().id(po.getId()).name(po.getName())
                 .cwd(po.getCwd())
-                .permissionMode(AgentPermissionMode.parseOverride(po.getPermissionMode()))
                 .modelId(po.getModelId())
                 // name_auto 缺省 TRUE：历史行与旧代码写出的行都按「自动名」解释，与列默认值一致。
                 .nameAuto(po.getNameAuto() == null || Boolean.TRUE.equals(po.getNameAuto()))

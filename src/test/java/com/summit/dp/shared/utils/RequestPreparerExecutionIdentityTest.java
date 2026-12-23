@@ -4,6 +4,7 @@ import com.summit.core.agent.AgentRequest;
 import com.summit.core.conf.TextModelConfig;
 import com.summit.core.model.ModelProtocol;
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.personalization.domain.model.Personalization;
@@ -166,9 +167,13 @@ class RequestPreparerExecutionIdentityTest {
     @Test
     void sandboxFullAccessSurvivesPreparationAndRequestAttributes() {
         WorkspaceVO workspace = WorkspaceVO.builder().id(9L).name("project").hostDir("/project").workDir("/project").build();
+        // 未指定执行体时的档位来源是默认智能体的记录（“全局权限”就是它的档位）。
+        AgentVO defaultAgent = RequestPreparerTestSupport.defaultAgent();
+        defaultAgent.setPermissionMode(AgentPermissionMode.FULL_ACCESS.name());
+        when(agentService.findById(RequestPreparerTestSupport.DEFAULT_AGENT_ID))
+                .thenReturn(Result.success(defaultAgent));
         when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
                 .workspaceType(WorkspaceType.SAND_BOX)
-                .permissionMode(AgentPermissionMode.FULL_ACCESS)
                 .teamSize(10).build()));
         when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(SessionVO.builder().id(SESSION_ID)
                 .cwd("/project").build()));

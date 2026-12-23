@@ -39,12 +39,11 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
-/**
  * 读侧单点 {@code RequestPreparer#resolveBinding}：身份（团队指挥者 > 会话执行体 > 内置默认智能体）
- * 与档位（任务覆写 > 全局设置 → 只读收口），以及受理时把发送意图写回会话行。
+ * 与档位（任务覆写 > 执行体的权限档位 → 只读收口），以及受理时把发送意图写回会话行。
  *
- * <p>身份来自会话行、模型仍按全局设置 / Agent 预设解析、审批档位是全局设置：
- * 这里同时钉住三者没有互相污染。</p>
+ * <p>身份来自会话行、模型仍按全局设置 / Agent 预设解析、权限档位是 Agent 粒度的属性（全局权限
+ * 就是默认智能体的那一档）：这里同时钉住三者没有互相污染。</p>
  */
 class RequestPreparerExecutionBindingTest {
 
@@ -101,11 +100,25 @@ class RequestPreparerExecutionBindingTest {
         RequestPreparerTestSupport.stubDefaultAgent(agentService);
     }
 
+    /** 绑具体模型的 Agent 桩：档位缺省为审批模式，个别用例显式改档。 */
     private void stubAgent(long agentId) {
+        stubAgent(agentId, AgentPermissionMode.APPROVAL_REQUIRED);
+    }
+
+    private void stubAgent(long agentId, AgentPermissionMode permissionMode) {
         AgentVO agent = new AgentVO();
         agent.setId(agentId);
         agent.setModelId(AGENT_MODEL_ID);
+        agent.setPermissionMode(permissionMode.name());
         when(agentService.findById(agentId)).thenReturn(Result.success(agent));
+    }
+
+    /** 默认智能体的档位覆写（「全局权限」就是它的档位）。 */
+    private void stubDefaultAgentMode(AgentPermissionMode permissionMode) {
+        AgentVO agent = RequestPreparerTestSupport.defaultAgent();
+        agent.setPermissionMode(permissionMode.name());
+        when(agentService.defaultAgent()).thenReturn(agent);
+        when(agentService.findById(RequestPreparerTestSupport.DEFAULT_AGENT_ID)).thenReturn(Result.success(agent));
     }
 
     private void stubSession(SessionVO session) {
@@ -158,12 +171,10 @@ class RequestPreparerExecutionBindingTest {
     }
 
     @Test
-    @DisplayName("全局配了完全访问但本轮是计划模式：生效档位仍被收口为只读审阅")
+    @DisplayName("默认智能体配了完全访问但本轮是计划模式：生效档位仍被收口为只读审阅")
     void fullAccessGlobalModeWithPlanIntentCollapsesToReadOnly() {
         stubSession(SessionVO.builder().id(SESSION_ID).build());
-        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
-                .modelId(SETTINGS_MODEL_ID).teamSize(10)
-                .permissionMode(AgentPermissionMode.FULL_ACCESS).build()));
+        stubDefaultAgentMode(AgentPermissionMode.FULL_ACCESS);
 
         RuntimeContext context = preparer.prepare(command(SubmitMode.PLAN));
 
@@ -172,12 +183,10 @@ class RequestPreparerExecutionBindingTest {
     }
 
     @Test
-    @DisplayName("档位跟着全局设置走：全局选了代我审批，本轮就是代我审批")
-    void globalSettingsPermissionModeDrivesTheRun() {
+    @DisplayName("默认智能体的档位就是全局权限：它选了代我审批，未指定执行体的会话就是代我审批")
+    void defaultAgentPermissionIsTheGlobalTier() {
         stubSession(SessionVO.builder().id(SESSION_ID).build());
-        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
-                .modelId(SETTINGS_MODEL_ID).teamSize(10)
-                .permissionMode(AgentPermissionMode.DELEGATED_APPROVAL).build()));
+        stubDefaultAgentMode(AgentPermissionMode.DELEGATED_APPROVAL);
 
         RuntimeContext context = preparer.prepare(command(SubmitMode.AUTO));
 
@@ -189,27 +198,27 @@ class RequestPreparerExecutionBindingTest {
     }
 
     @Test
-    @DisplayName("会话行有档位覆写：优先于全局设置")
-    void sessionOverrideWinsOverGlobalSettings() {
-        stubSession(SessionVO.builder().id(SESSION_ID)
-                .permissionMode(AgentPermissionMode.FULL_ACCESS.name()).build());
-        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
-                .modelId(SETTINGS_MODEL_ID).teamSize(10)
-                .permissionMode(AgentPermissionMode.DELEGATED_APPROVAL).build()));
+    @DisplayName("会话绑定了执行体：本轮档位读该 Agent 自己的，不读默认智能体的")
+    void executorAgentOwnPermissionModeDrivesTheRun() {
+        stubSession(SessionVO.builder().id(SESSION_ID).executorAgentId(EXECUTOR_AGENT_ID).build());
+        stubAgent(EXECUTOR_AGENT_ID, AgentPermissionMode.FULL_ACCESS);
+        stubDefaultAgentMode(AgentPermissionMode.APPROVAL_REQUIRED);
 
         RuntimeContext context = preparer.prepare(command(SubmitMode.AUTO));
 
         assertEquals(AgentPermissionMode.FULL_ACCESS, context.permissionMode());
+        assertEquals(AgentPermissionMode.FULL_ACCESS, context.executionContext().permissionMode());
     }
 
     @Test
-    @DisplayName("全局未配档位：按默认档生效")
-    void missingGlobalModeFallsBackToDefault() {
-        stubSession(SessionVO.builder().id(SESSION_ID).build());
+    @DisplayName("团队会话：档位读指挥者自己的")
+    void teamSessionUsesCommanderPermissionMode() {
+        stubSession(SessionVO.builder().id(SESSION_ID).teamId(TEAM_ID).build());
+        stubAgent(COMMANDER_AGENT_ID, AgentPermissionMode.DELEGATED_APPROVAL);
 
         RuntimeContext context = preparer.prepare(command(SubmitMode.AUTO));
 
-        assertEquals(AgentPermissionMode.DEFAULT, context.permissionMode());
+        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, context.permissionMode());
     }
 
     @Test

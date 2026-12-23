@@ -8,15 +8,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 会话总权限档位（合并原工作区访问边界与命令审批策略为单一真源）。
+ * 智能体权限档位（合并原工作区访问边界与命令审批策略为单一真源）。
  *
- * <p>工具集裁剪、工作区读写/越界围栏、命令审批级别以及沙箱 {@code writable} 标志
- * 全部从本枚举派生，避免多处各自组合判断导致状态撕裂。</p>
+ * <p>档位是 <b>Agent 粒度</b>的属性：每个 Agent 记录自己执行时的命令审批策略与工作区访问边界，
+ * 工具集裁剪、工作区读写/越界围栏、命令审批级别以及沙箱 {@code writable} 标志全部从本枚举派生。
+ * 「全局权限」就是内置默认智能体（会话未指定执行体时由它执行）的那一份；委派出去的子执行用
+ * 被委派 Agent 自己的档位。两个例外：定时任务的档位覆写（无人值守一次一算）优先；只读意图
+ * （PLAN / ASK）一律收口为 {@link #READ_ONLY_REVIEW}，不落到任何 Agent 记录上。</p>
  */
 public enum AgentPermissionMode {
 
     /**
-     * 只读审阅：仅在业务 Plan 语义下生效，不展示在会话权限修改菜单中。
+     * 只读审阅：仅在业务 Plan / Ask 语义下生效，不可选为 Agent 的权限档位。
      * 剔除写文件工具与终端工具，工作区沙箱也以只读模式运行。
      */
     READ_ONLY_REVIEW(false, false, false, false, false, CommandApprovalKind.NONE),
@@ -49,20 +52,20 @@ public enum AgentPermissionMode {
     /** 未显式配置时的默认总权限档位。 */
     public static final AgentPermissionMode DEFAULT = APPROVAL_REQUIRED;
 
-    private final boolean visibleInSessionMenu;
+    private final boolean selectable;
     private final boolean allowsWriteTools;
     private final boolean allowsTerminalTools;
     private final boolean allowsOutsideWorkspace;
     private final boolean workspaceWritable;
     private final CommandApprovalKind commandApprovalKind;
 
-    AgentPermissionMode(boolean visibleInSessionMenu,
+    AgentPermissionMode(boolean selectable,
                         boolean allowsWriteTools,
                         boolean allowsTerminalTools,
                         boolean allowsOutsideWorkspace,
                         boolean workspaceWritable,
                         CommandApprovalKind commandApprovalKind) {
-        this.visibleInSessionMenu = visibleInSessionMenu;
+        this.selectable = selectable;
         this.allowsWriteTools = allowsWriteTools;
         this.allowsTerminalTools = allowsTerminalTools;
         this.allowsOutsideWorkspace = allowsOutsideWorkspace;
@@ -70,9 +73,9 @@ public enum AgentPermissionMode {
         this.commandApprovalKind = commandApprovalKind;
     }
 
-    /** 是否展示在会话权限修改菜单中（只读审阅仅随 Plan 语义生效，不直接暴露给用户选择）。 */
-    public boolean isVisibleInSessionMenu() {
-        return visibleInSessionMenu;
+    /** 是否可选为 Agent 的权限档位（只读审阅仅随只读意图派生，不直接暴露给用户选择）。 */
+    public boolean isSelectable() {
+        return selectable;
     }
 
     /** 是否允许暴露文件写入/修改/删除工具。 */
@@ -134,21 +137,21 @@ public enum AgentPermissionMode {
         return this == FULL_ACCESS;
     }
 
-    /** 供前端会话权限修改菜单展示的可选档位列表（不含 READ_ONLY_REVIEW）。 */
+    /** 可选定为 Agent 权限档位的列表（不含随只读意图派生的 READ_ONLY_REVIEW）。 */
     public static List<AgentPermissionMode> selectableModes() {
         return Arrays.stream(values())
-                .filter(AgentPermissionMode::isVisibleInSessionMenu)
+                .filter(AgentPermissionMode::isSelectable)
                 .toList();
     }
 
     /**
-     * 根据只读意图解析本次执行真正生效的总权限档位：只读意图一律收口为
-     * {@link #READ_ONLY_REVIEW}，否则沿用用户配置档位。
+     * 根据只读意图解析本次执行真正生效的权限档位：只读意图一律收口为
+     * {@link #READ_ONLY_REVIEW}，否则沿用配置档位。
      *
      * <p>判据只有一个：{@code SubmitMode#isReadOnly()}（计划模式与问答模式共用）。本类不认识
      * 「发送模式」这个概念，只认「这次是不是只读」—— 权限策略不该反过来依赖轮次域。</p>
      *
-     * @param configured     用户配置的档位；{@code null} 取默认档
+     * @param configured     配置的档位（执行体 Agent 自己的档位）；{@code null} 取默认档
      * @param readOnlyIntent 本次是否只读（{@code PLAN} / {@code ASK}）
      */
     public static AgentPermissionMode resolveEffective(AgentPermissionMode configured, boolean readOnlyIntent) {
@@ -186,32 +189,7 @@ public enum AgentPermissionMode {
         }
     }
 
-    /**
-     * 解析会话级覆写列：{@code null} 表示继承全局设置。
-     *
-     * <p><b>不能拿 {@link #parse(Object)} 代劳</b>：它对空值返回 {@link #DEFAULT}，会把「继承」
-     * 读成一个具体的审批档，全局配置（完全访问 / 代我审批）就此被静默覆盖。</p>
-     *
-     * <p>只读审阅不作为覆写值（它只随只读意图派生），出现即按继承处理。</p>
-     */
-    public static AgentPermissionMode parseOverride(Object raw) {
-        if (raw == null) {
-            return null;
-        }
-        String text = String.valueOf(raw).trim();
-        if (text.isEmpty()) {
-            return null;
-        }
-        AgentPermissionMode parsed;
-        try {
-            parsed = valueOf(text.toUpperCase());
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
-        return parsed.isVisibleInSessionMenu() ? parsed : null;
-    }
-
-    /** 解析用户输入的可选总权限档位（非法或不可选档位抛出 IllegalArgumentException）。 */    /** 解析用户输入的可选总权限档位（非法或不可选档位抛出 IllegalArgumentException）。 */
+    /** 解析用户输入的可选权限档位（非法或不可选档位抛出 IllegalArgumentException）。 */
     public static AgentPermissionMode parseSelectableStrict(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -224,9 +202,9 @@ public enum AgentPermissionMode {
             throw new IllegalArgumentException(
                     "不支持的权限档位: " + raw + "，可选 " + selectableModes());
         }
-        if (!parsed.isVisibleInSessionMenu()) {
+        if (!parsed.isSelectable()) {
             throw new IllegalArgumentException(
-                    "只读审阅仅在 Plan 模式下生效，不可直接设置为全局权限档位");
+                    "只读审阅仅在 Plan / 问答模式下生效，不可直接设置为权限档位");
         }
         return parsed;
     }

@@ -518,7 +518,6 @@ public class SessionServiceImpl implements SessionService {
                 .updateTime(session.getUpdateTime())
                 .lastActivityTime(session.getLastActivityTime())
                 .cwd(session.getCwd())
-                .permissionMode(session.getPermissionMode() == null ? null : session.getPermissionMode().name())
                 .modelId(session.getModelId())
                 .teamId(session.getTeamId())
                 .source((session.getSource() == null ? SessionSource.USER : session.getSource()).name())

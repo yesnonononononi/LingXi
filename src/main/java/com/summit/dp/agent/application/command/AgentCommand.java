@@ -25,6 +25,8 @@ public class AgentCommand {
     private String avatar;
     /** 是否可作为子代理被委派；null 表示不修改（更新时）或取默认 false（新建时） */
     private Boolean delegatable;
+    /** 权限档位（审批模式 / 代我审批 / 完全访问）；null 表示不修改，新建时缺省为审批模式 */
+    private String permissionMode;
     /** 思考强度（none/low/medium/high/xhigh/max）：null 不修改，空串=沿用全局设置 */
     private String reasoningEffort;
 }

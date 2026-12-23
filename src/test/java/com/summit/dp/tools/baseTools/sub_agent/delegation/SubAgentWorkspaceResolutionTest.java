@@ -94,7 +94,7 @@ class SubAgentWorkspaceResolutionTest {
     }
 
     @Test
-    void childInheritsParentSandboxAndReadOnlySnapshotAfterGlobalSettingsChange() {
+    void childKeepsParentSandboxEnvironmentWhileOwnTierIsReadOnly() {
         WorkspaceSpec spec = mock(WorkspaceSpec.class);
         Workspace parent = mock(Workspace.class);
         when(parent.runtimeEnvironment()).thenReturn(RuntimeEnvironment.builder().isolated(true).build());
@@ -108,7 +108,7 @@ class SubAgentWorkspaceResolutionTest {
     }
 
     @Test
-    void childInheritsParentSandboxFullAccessAfterGlobalSettingsChange() {
+    void childKeepsParentSandboxEnvironmentWithOwnFullAccessTier() {
         WorkspaceSpec spec = mock(WorkspaceSpec.class);
         Workspace parent = mock(Workspace.class);
         when(parent.runtimeEnvironment()).thenReturn(RuntimeEnvironment.builder().isolated(true).build());
@@ -161,6 +161,8 @@ class SubAgentWorkspaceResolutionTest {
         member.setName("架构师");
         member.setModelId(4L);
         member.setToolList(toolList);
+        // 子执行的档位取自己记录上的：这里与父执行给同一个档位，方便按场景验沙箱与工具裁剪。
+        member.setPermissionMode(accessMode.name());
 
         CallSubAgentToolArgument argument = new CallSubAgentToolArgument();
         argument.setAgentId(6L);

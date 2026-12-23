@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.shared.model.WorkspaceType;
-import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
 import com.summit.dp.user_configs.infrastructure.fs.SettingsLegacyAgentDefault;
@@ -55,7 +54,6 @@ class SettingsLegacyKeysToleranceTest {
         writeSettings("""
                 [{"id":1,"status":1,
                   "workspace":{"type":"local"},
-                  "security":{"permissionMode":"FULL_ACCESS"},
                   "model":{"id":"2120720297891090434","maxTokens":102400,"reasoningEffort":"high",
                            "contextWindow":"512k","streamChat":false,
                            "retry":{"maxRetries":9,"maxDelayMs":15000}},
@@ -73,7 +71,6 @@ class SettingsLegacyKeysToleranceTest {
         UserConfig loaded = new UserConfigRepositoryImpl(settingsFile().toString()).findSingleton().orElseThrow();
 
         assertEquals(WorkspaceType.LOCAL, loaded.getWorkSpaceConfig().type());
-        assertEquals(AgentPermissionMode.FULL_ACCESS, loaded.getPermissionMode());
         assertEquals(MODEL_ID, loaded.getModelId(), "19 位标识不得被精度截断");
         assertEquals(102400, loaded.getMaxTokens());
         assertEquals(ReasoningEffort.HIGH, loaded.getReasoningEffort());
@@ -102,7 +99,7 @@ class SettingsLegacyKeysToleranceTest {
     }
 
     @Test
-    @DisplayName("未知键与已退场旧键：忽略即可，其余嵌套字段照常读出")
+    @DisplayName("已退场的 security 分组与未知键：忽略即可，其余嵌套字段照常读出")
     void unknownKeysAreIgnored() throws IOException {
         writeSettings("""
                 [{"id":1,"agentId":"987654321","accessMode":"OUT_OF_WORKSPACE",
@@ -112,7 +109,6 @@ class SettingsLegacyKeysToleranceTest {
                 """);
         UserConfig loaded = new UserConfigRepositoryImpl(settingsFile().toString()).findSingleton().orElseThrow();
 
-        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, loaded.getPermissionMode());
         assertEquals(7L, loaded.getModelId());
     }
 
@@ -135,8 +131,7 @@ class SettingsLegacyKeysToleranceTest {
         JsonNode record = new ObjectMapper().readTree(rewritten).get(0);
         assertEquals("2120720297891090434", record.path("model").path("id").asText(),
                 "19 位模型标识必须原样保留（不得被精度截断）");
-        assertEquals("DELEGATED_APPROVAL", record.path("security").path("permissionMode").asText(),
-                "档位是全局设置，重写后照旧在");
+        assertFalse(record.has("security"), "权限档位已收敛到 Agent 记录，这个旧分组随重写消失");
         assertEquals("medium", record.path("model").path("reasoningEffort").asText(), "思考强度必须原样保留");
         assertEquals(15, record.path("team").path("maxSize").asInt(), "其它设置必须原样保留");
         assertFalse(record.has("modelId"), "顶层不再平铺旧扁平键");
@@ -144,7 +139,6 @@ class SettingsLegacyKeysToleranceTest {
         Optional<UserConfig> reloaded = users.findSingleton();
         assertTrue(reloaded.isPresent());
         assertEquals(MODEL_ID, reloaded.get().getModelId());
-        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, reloaded.get().getPermissionMode());
         assertEquals(ReasoningEffort.MEDIUM, reloaded.get().getReasoningEffort());
     }
 

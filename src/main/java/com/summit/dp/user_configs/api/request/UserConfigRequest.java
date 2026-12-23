@@ -12,8 +12,6 @@ import java.util.List;
 public class UserConfigRequest {
     private Long id;
     private String type;
-    /** 统一总权限档位（APPROVAL_REQUIRED/DELEGATED_APPROVAL/FULL_ACCESS） */
-    private String permissionMode;
     private Integer planMaxReminders;
     /** 当前用户选中的模型ID（关联 model_config.id） */
     private Long modelId;

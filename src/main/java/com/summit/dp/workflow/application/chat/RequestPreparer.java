@@ -364,15 +364,15 @@ public class RequestPreparer {
         // 新消息受理与重发都经过这里，长度校验只此一处。
         chatInputRules.check(command.input());
 
-        // 单例设置：档位与模型缺省的唯一来源；查询失败按无设置处理（各项走各自缺省）。
+        // 单例设置：模型缺省的唯一来源；查询失败按无设置处理（各项走各自缺省）。
         SettingsView settings = settingsProvider.current().orElse(null);
 
         // 会话自带 workspaceId / teamId：workspaceId 创建后不可变（改写会把会话引到另一个宿主机目录），
         // teamId 可变但只经 PUT /session/{id}/execution-binding 变更 —— 两条路径都只读取，聊天请求不回写。
         SessionVO session = requireSession(command.sessionId());
 
-        // 执行绑定一次性解析：身份（团队指挥者 > 会话执行体 > 无 Agent）与档位（任务覆写 > 全局设置）。
-        ResolvedBinding binding = resolveBinding(session, settings, overrides, command.submitMode().isReadOnly());
+        // 执行绑定一次性解析：身份（团队指挥者 > 会话执行体 > 默认智能体）与档位（任务覆写 > 执行体的权限档位）。
+        ResolvedBinding binding = resolveBinding(session, overrides, command.submitMode().isReadOnly());
         Long effectiveTeamId = session == null ? null : session.getTeamId();
 
         // 绑定执行身份并回落模型：team → 指挥者；model → 会话级覆写 → agent 配置 → 单例设置。
@@ -402,7 +402,7 @@ public class RequestPreparer {
         WorkspaceType workspaceType = !hasCwd
                 ? WorkspaceType.NONE
                 : (overrides.workspaceType() != null ? overrides.workspaceType() : workspaceConverter.resolveType());
-        // 档位已在 resolveBinding 里算完（任务覆写 > 会话覆写 > 全局设置 → 只读收口），这里只取结果。
+        // 档位已在 resolveBinding 里算完（任务覆写 > 执行体的权限档位 → 只读收口），这里只取结果。
         AgentPermissionMode permissionMode = binding.permissionMode();
         WorkspaceSpec spec = workspaceConverter.toSpec(cwd, workspaceType);
 
@@ -742,22 +742,19 @@ public class RequestPreparer {
      * 没有「无 Agent」的第二态。会话上的 {@code executor_agent_id} 一旦被团队接管即惰性 ——
      * 与「指挥者优先于单 Agent」一致。</p>
      *
-     * <p><b>档位（任务覆写 > 会话覆写 > 全局设置）</b>：定时任务的 {@code overrides.permissionMode()}
-     * 优先（无人值守一次一算），其次会话行的 {@code permission_mode} 覆写（{@code null} 表示继承）；
-     * 两者都没有才取全局设置（{@code user_configs.permissionMode}）。只读意图（PLAN / ASK）的收口
-     * 在最后一步做，不改全局配的档位。会话覆写列必须用可空解析，不能用把空值读成默认档的
-     * {@code parse} —— 否则全局配置永远被它盖掉。</p>
+     * <p><b>档位（任务覆写 > 执行体的权限档位）</b>：定时任务的 {@code overrides.permissionMode()}
+     * 优先（无人值守一次一算），否则取本轮执行体（指挥者 / 会话绑定的 Agent / 默认智能体）
+     * 自己记录上的权限档位。档位是 Agent 粒度的属性，会话不再持有它；全局权限就是默认智能体
+     * 的这一档位。只读意图（PLAN / ASK）的收口在最后一步做，不改 Agent 配的档位。</p>
      *
      * <p>不碰模型与思考强度：它们仍由 {@link #rootModel} 与 Agent 记录决定。</p>
      *
      * @param session   会话视图；为空表示本轮还没有会话（本轮同样按默认智能体跑）
-     * @param settings  全局设置快照；{@code null} 表示无设置（档位走默认）
-     * @param overrides 本轮执行覆写（定时任务）；空集合时仅取全局设置
+     * @param overrides 本轮执行覆写（定时任务）；未覆写时取执行体自己的档位
      * @param readOnly  本轮是否只读意图（PLAN / ASK）
      * @return 本轮的执行体与生效档位
      */
-    private ResolvedBinding resolveBinding(SessionVO session, SettingsView settings,
-                                           ExecutionOverrides overrides, boolean readOnly) {
+    private ResolvedBinding resolveBinding(SessionVO session, ExecutionOverrides overrides, boolean readOnly) {
         Long agentId;
         if (session != null && session.getTeamId() != null) {
             TeamVO team = teamService.findById(session.getTeamId()).getData();
@@ -770,11 +767,15 @@ public class RequestPreparer {
             Long bound = session == null ? null : session.getExecutorAgentId();
             agentId = bound != null ? bound : defaultAgentId();
         }
-        AgentPermissionMode sessionPermission = session == null
-                ? null : AgentPermissionMode.parseOverride(session.getPermissionMode());
+        AgentPermissionMode agentPermission = null;
+        if (agentId != null) {
+            AgentVO agent = agentService.findById(agentId).getData();
+            if (agent == null) throw new ClientException("未找到指定的 Agent: " + agentId);
+            agentPermission = AgentPermissionMode.parse(agent.getPermissionMode());
+        }
         AgentPermissionMode configured = overrides.permissionMode() != null
                 ? overrides.permissionMode()
-                : (sessionPermission != null ? sessionPermission : (settings == null ? null : settings.permissionMode()));
+                : agentPermission;
         return new ResolvedBinding(agentId, AgentPermissionMode.resolveEffective(configured, readOnly));
     }
 

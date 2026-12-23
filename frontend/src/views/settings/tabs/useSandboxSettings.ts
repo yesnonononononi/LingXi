@@ -19,7 +19,7 @@ export type {SandboxState} from '../../../utils/accessModePresentation';
  * 安全中心的沙箱级设置：执行环境与权限档位。
  *
  * <p>两项语义都是沙箱隔离策略，因此随安全中心一起走；通用页只保留主题、语言与服务地址。
- * 权限档位是全局设置（{@code user_configs.permission_mode}），与输入区徽标同一处真源。</p>
+ * 权限档位是内置默认智能体记录上的属性（全局权限就是它的那一档），与输入区徽标同一处真源。</p>
  *
  * <p>patch 的 key 一律是 store 字段名（如 `envType`），后端字段名不一致时由 payload
  * 单独给出 —— 两者混用会出现「键值对不上」的静默 bug。</p>
@@ -72,7 +72,8 @@ export function useSandboxSettings(emitModelUpdated: () => void) {
   });
 
   const handleSelectPermissionMode = async (opt: AgentPermissionMode): Promise<void> => {
-    await userConfig.patch('permissionMode', opt, { permissionMode: opt });
+    // 写的是默认智能体的权限档位（见 store 的 permissionMode 通道）。
+    await userConfig.patch('permissionMode', opt, {});
   };
 
   return {

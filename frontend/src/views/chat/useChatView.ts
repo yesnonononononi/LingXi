@@ -1236,7 +1236,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * 「载入前」的 null 永久固化。症状：界面按死值为空渲染，数据早已到位却看不见。</p>
    */
   const selectedAgentId = collaboration.selectedAgentId;
-  // 审批档位是全局设置：展示值读 userConfigStore（与安全中心同一处真源），不随会话变化
+  // 权限档位是内置默认智能体记录上的属性（全局权限就是它的那一档）：展示值读 userConfigStore（与安全中心同一处真源）
   const accessMode = computed<AgentPermissionMode>(() => userConfig.permissionMode);
   // 档位含义随执行环境变化，输入区徽标必须一起拿到（同样不能读成取值快照）
   const envType = computed(() => userConfig.envType);
@@ -1244,11 +1244,11 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   /**
    * 输入区权限上拉框切档。
    *
-   * <p>写的是全局设置 {@code user_configs.permission_mode}：同一个值管全部会话，包括以后新建的；
-   * 乐观更新与失败回滚由 store 负责，界面不会停在一个没落库的档位上。</p>
+   * <p>写的是内置默认智能体（未指定智能体时执行会话的那个）的权限档位：它管所有未绑定其他执行体的
+   * 会话，也就是原来的全局档位；乐观更新与失败回滚由 store 负责，界面不会停在一个没落库的档位上。</p>
    */
   const handleUpdateAccessMode = async (mode: AgentPermissionMode): Promise<void> => {
-    await userConfig.patch('permissionMode', mode, {permissionMode: mode});
+    await userConfig.patch('permissionMode', mode, {});
   };
 
   /**

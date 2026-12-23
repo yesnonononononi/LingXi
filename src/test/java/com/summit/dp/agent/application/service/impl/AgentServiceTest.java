@@ -12,6 +12,7 @@ import com.summit.dp.model.application.vo.ModelConfigVO;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import org.junit.jupiter.api.DisplayName;
@@ -172,12 +173,69 @@ class AgentServiceTest {
     }
 
     @Test
+    @DisplayName("新增：权限档位未传落在审批模式，传了按可选档位落库")
+    void addCarriesPermissionMode() {
+        stubValidDependencies();
+        service.add(validCreate());
+        AgentCommand full = validCreate();
+        full.setPermissionMode("full_access");
+        service.add(full);
+
+        ArgumentCaptor<Agent> saved = ArgumentCaptor.forClass(Agent.class);
+        verify(repository, times(2)).save(saved.capture());
+        assertEquals(AgentPermissionMode.APPROVAL_REQUIRED, saved.getAllValues().get(0).getPermissionMode(),
+                "智能体权限档位不可为空，缺省审批模式");
+        assertEquals(AgentPermissionMode.FULL_ACCESS, saved.getAllValues().get(1).getPermissionMode());
+    }
+
+    @Test
+    @DisplayName("更新：只传权限档位也能落库；空串与只读审阅拒绍写入，已存值不变")
+    void updateAppliesPermissionModeOnly() {
+        stubValidDependencies();
+        Agent existing = Agent.builder().id(1L).name("旧名").modelId(9L).prompt("旧词").build();
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        AgentCommand command = new AgentCommand();
+        command.setId(1L);
+        command.setPermissionMode("delegated_approval");
+        service.update(command);
+        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, existing.getPermissionMode());
+
+        command.setPermissionMode("");
+        ClientException blank = assertThrows(ClientException.class, () -> service.update(command));
+        assertTrue(blank.getMessage().contains("不能为空"), blank.getMessage());
+        command.setPermissionMode(AgentPermissionMode.READ_ONLY_REVIEW.name());
+        assertThrows(ClientException.class, () -> service.update(command));
+        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, existing.getPermissionMode(), "被拒的写入不得改动已存值");
+    }
+
+    @Test
+    @DisplayName("查询：权限档位随认可档位名下发，缺省回审批模式")
+    void findByIdExposesPermissionMode() {
+        when(repository.findById(5L)).thenReturn(Optional.of(Agent.builder().id(5L).name("甲").prompt("p").build()));
+
+        assertEquals(AgentPermissionMode.APPROVAL_REQUIRED.name(), service.findById(5L).getData().getPermissionMode());
+    }
+
+    @Test
     @DisplayName("删除：内置智能体拒绍删除，只能禁用或改配")
     void delByIdRejectsBuiltinAgent() {
         when(repository.findById(1L)).thenReturn(Optional.of(Agent.builder().id(1L).name("浏览器操控")
                 .builtinKey("browser-control").prompt("p").build()));
 
         assertThrows(ClientException.class, () -> service.delById(1L));
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("删除：默认智能体被点名拒绍，理由是它本身就是会话的执行体")
+    void delByIdRejectsDefaultAgent() {
+        when(repository.findById(1L)).thenReturn(Optional.of(Agent.builder().id(1L).name("默认智能体")
+                .builtinKey(Agent.BUILTIN_KEY_DEFAULT).prompt("p").build()));
+
+        ClientException error = assertThrows(ClientException.class, () -> service.delById(1L));
+        assertTrue(error.getMessage().contains("默认智能体"), error.getMessage());
+        assertTrue(error.getMessage().contains("不支持删除"), error.getMessage());
         verify(repository, never()).delete(any());
     }
 

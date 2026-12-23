@@ -350,7 +350,6 @@ export interface ChatSession {
   messages: ChatMessage[];
   workspaceId?: number | string;     // 关联的工作空间书签ID（桌面端 UI 展示用）
   cwd?: string | null;               // 会话绑定的规范化工作目录绝对路径
-  permissionMode?: string | null;    // 会话级权限档位覆写
   workDir?: string;                  // 工作目录 (workDir)
   teamId?: string | null;            // 绑定的协作团队 ID（未绑定为 null；后端 JSON 序列化为字符串）
   executorAgentId?: string | null;   // 本会话的单 Agent 执行体（未绑定为 null）
@@ -831,7 +830,6 @@ export interface SessionVO {
   scheduledTaskId?: string | null;
   workspaceId?: number | string;
   cwd?: string | null;
-  permissionMode?: string | null;
   modelId?: string | null;
   workDir?: string;
   /** 展示状态组合（后端唯一来源）：进行中状态 IDLE | RUNNING | SUSPENDED。 */
@@ -893,6 +891,9 @@ export interface LogLocationVO {
   exists: boolean;
 }
 
+/** 内置默认智能体的主键，与后端 {@code Agent.BUILTIN_KEY_DEFAULT} 同值。 */
+export const DEFAULT_AGENT_BUILTIN_KEY = 'default';
+
 /** 会话权限档位：对应后端 AgentPermissionMode（APPROVAL_REQUIRED | DELEGATED_APPROVAL | FULL_ACCESS） */
 export type AgentPermissionMode = 'APPROVAL_REQUIRED' | 'DELEGATED_APPROVAL' | 'FULL_ACCESS';
 
@@ -903,8 +904,6 @@ export interface UserConfigVO {
   id?: number | string;
   type?: WorkspaceEnvType | string;
   modelId?: number | string;
-  /** 全局审批档位：APPROVAL_REQUIRED / DELEGATED_APPROVAL / FULL_ACCESS（空值表示沿用缺省） */
-  permissionMode?: AgentPermissionMode | string;
   /** 提醒"还有未完成任务"的次数上限（0-20，缺省 3） */
   planMaxReminders?: number;
   /** 模型最大 Token 数；空值表示沿用模型/框架缺省 */
@@ -1124,6 +1123,8 @@ export interface AgentVO {
   delegatable?: boolean;
   /** 思考强度（off/low/medium/high/xhigh/max）；空表示沿用全局设置 */
   reasoningEffort?: ReasoningEffort | null;
+  /** 执行时的权限档位；不可为空，缺省审批模式。未指定智能体时由它决定本轮边界 */
+  permissionMode?: AgentPermissionMode | string;
   /** 内置智能体的稳定主键；用户自建的为空，前端据此展示徽标并隐藏删除 */
   builtinKey?: string | null;
 }
@@ -1173,6 +1174,8 @@ export interface CreateAgentRequest {
   status?: number;
   /** 是否可作为通用子代理被委派；缺省 false，仅非团队会话的委派目录使用 */
   delegatable?: boolean;
+  /** 权限档位；不传 = 不修改，新建缺省为审批模式 */
+  permissionMode?: AgentPermissionMode | string;
   /** 思考强度；空串 = 沿用全局设置，不传 = 不修改 */
   reasoningEffort?: ReasoningEffort | '';
 }

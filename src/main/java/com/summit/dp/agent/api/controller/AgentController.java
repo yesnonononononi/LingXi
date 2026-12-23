@@ -35,6 +35,16 @@ public class AgentController {
         return service.findPage(page, pageSize);
     }
 
+    /**
+     * 内置默认智能体：会话未指定执行体时由它执行。
+     *
+     * <p>它同时也是「全局权限档位」的归属记录——没有全局设置行可改，改的是它的权限档位。</p>
+     */
+    @GetMapping("/default")
+    public Result<AgentVO> defaultAgent() {
+        return Result.success(service.defaultAgent());
+    }
+
     @PostMapping("/add")
     public Result<Void> add(@RequestBody AgentCommand command) {
         return service.add(command);

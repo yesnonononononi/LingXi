@@ -6,6 +6,7 @@ import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
 import com.summit.dp.agent.domain.model.Agent;
 import com.summit.dp.agent.domain.repository.AgentRepository;
 import com.summit.dp.agent.infrastructure.persistence.po.AgentPO;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.shared.model.ReasoningEffort;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -112,6 +113,7 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                 .description(po.getDescription())
                 .avatar(po.getAvatar())
                 .delegatable(Boolean.TRUE.equals(po.getDelegatable()))
+                .permissionMode(AgentPermissionMode.parse(po.getPermissionMode()))
                 .reasoningEffort(ReasoningEffort.fromValue(po.getReasoningEffort()))
                 .builtinKey(po.getBuiltinKey())
                 .status(po.getStatus())
@@ -132,6 +134,8 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                .description(model.getDescription())
                .avatar(model.getAvatar())
                .delegatable(model.isDelegatable())
+               .permissionMode((model.getPermissionMode() == null
+                       ? AgentPermissionMode.DEFAULT : model.getPermissionMode()).name())
                .reasoningEffort(model.getReasoningEffort() == null ? null : model.getReasoningEffort().getValue())
                .builtinKey(model.getBuiltinKey())
                .status(model.getStatus())

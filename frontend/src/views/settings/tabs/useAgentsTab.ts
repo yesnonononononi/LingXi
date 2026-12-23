@@ -1,6 +1,6 @@
 import {computed, onMounted, ref} from 'vue';
 import {AgentAPI, ModelAPI, ToolAPI} from '../../../services/api';
-import type {AgentVO, ModelConfigVO, ReasoningEffort, ToolVO} from '../../../types/chat';
+import {DEFAULT_AGENT_BUILTIN_KEY, type AgentPermissionMode, type AgentVO, type ModelConfigVO, type ReasoningEffort, type ToolVO} from '../../../types/chat';
 import type {SelectOption} from '../../../types/ui';
 import {isOk} from '../../../utils/api';
 import {isImageModel} from '../../../utils/modelCapabilities';
@@ -36,6 +36,8 @@ export function useAgentsTab() {
     toolList: [] as string[],
     /** 是否可作为通用子代理被委派；只在非团队会话的委派目录里生效 */
     delegatable: false,
+    /** 权限档位：该智能体执行时的审批与文件边界；不可为空，缺省审批模式 */
+    permissionMode: 'APPROVAL_REQUIRED' as AgentPermissionMode,
     /** 思考强度；空串表示沿用全局设置 */
     reasoningEffort: '' as ReasoningEffort | '',
   });
@@ -64,6 +66,13 @@ export function useAgentsTab() {
 
   /** 可删判据与后端同源：内置与通用子代理都不可删，单条删除入口对它们不出现。 */
   const isAgentDeletable = (agent: AgentVO): boolean => !agent.builtinKey && !agent.delegatable;
+
+  /** 是否为内置默认智能体：它就是会话自己，不可禁用、删除或设为通用子代理。 */
+  const isDefaultAgent = (agent: AgentVO): boolean => agent.builtinKey === DEFAULT_AGENT_BUILTIN_KEY;
+
+  /** 当前编辑的是否是默认智能体（表单据此禁用「通用子代理」开关）。 */
+  const editingIsDefaultAgent = computed(() => editingAgentId.value != null
+    && agentsList.value.some(agent => isSameId(agent.id, editingAgentId.value as number | string) && isDefaultAgent(agent)));
 
   /** 同一性判定统一按字符串，避免 `5` 与 `"5"` 判不等。 */
   const isSameId = (left: number | string, right: number | string): boolean => String(left) === String(right);
@@ -191,6 +200,19 @@ export function useAgentsTab() {
     return found?.modelName || t('settings.agents.modelFallback', { id: modelId });
   };
 
+  /** 权限档位下拉：三档与安全中心同源（同一套文案，不另写一份）。 */
+  const agentPermissionModeOptions = computed<SelectOption<string>[]>(() => [
+    {value: 'APPROVAL_REQUIRED', label: t('settings.general.permissionApprovalRequired')},
+    {value: 'DELEGATED_APPROVAL', label: t('settings.general.permissionDelegatedApproval')},
+    {value: 'FULL_ACCESS', label: t('settings.general.permissionFull')},
+  ]);
+
+  /** 切换通用子代理开关：默认智能体不可开启，点击直接无效。 */
+  const toggleDelegatable = () => {
+    if (editingIsDefaultAgent.value) return;
+    agentForm.value.delegatable = !agentForm.value.delegatable;
+  };
+
   /** 思考强度下拉：首项「沿用全局」，其后是白名单档位；空串交给后端清掉本 Agent 的声明。 */
   const agentReasoningEffortOptions = computed<SelectOption<string>[]>(() => [
     {value: '', label: t('settings.agents.reasoningEffortFollowGlobal')},
@@ -209,6 +231,7 @@ export function useAgentsTab() {
       prompt: '',
       toolList: [],
       delegatable: false,
+      permissionMode: 'APPROVAL_REQUIRED',
       reasoningEffort: '',
     };
     agentFormError.value = '';
@@ -228,6 +251,7 @@ export function useAgentsTab() {
       prompt: agent.prompt || '',
       toolList: agent.toolList ? [...agent.toolList] : [],
       delegatable: agent.delegatable === true,
+      permissionMode: (agent.permissionMode as AgentPermissionMode) ?? 'APPROVAL_REQUIRED',
       reasoningEffort: agent.reasoningEffort ?? '',
     };
     agentFormError.value = '';
@@ -284,6 +308,7 @@ export function useAgentsTab() {
           prompt: agentForm.value.prompt.trim(),
           toolList: [...agentForm.value.toolList],
           delegatable: agentForm.value.delegatable,
+          permissionMode: agentForm.value.permissionMode,
           reasoningEffort,
         });
                 if (isOk(res.code)) {
@@ -303,6 +328,7 @@ export function useAgentsTab() {
           prompt: agentForm.value.prompt.trim(),
           toolList: agentForm.value.toolList.length > 0 ? [...agentForm.value.toolList] : undefined,
           delegatable: agentForm.value.delegatable,
+          permissionMode: agentForm.value.permissionMode,
           reasoningEffort,
         });
                 if (isOk(res.code)) {
@@ -451,6 +477,7 @@ export function useAgentsTab() {
     modelsList,
     modelOptions,
     agentReasoningEffortOptions,
+    agentPermissionModeOptions,
     selectedModelValue,
     isEditingOrAddingAgent,
     editingAgentId,
@@ -466,6 +493,9 @@ export function useAgentsTab() {
     isAllAgentsSelected,
     isAgentSelected,
     isAgentDeletable,
+    isDefaultAgent,
+    editingIsDefaultAgent,
+    toggleDelegatable,
     toggleAgentSelection,
     toggleAllAgents,
     enterBatchMode,

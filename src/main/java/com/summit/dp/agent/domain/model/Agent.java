@@ -1,6 +1,7 @@
 package com.summit.dp.agent.domain.model;
 
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.shared.model.ReasoningEffort;
 import lombok.Builder;
 import lombok.Getter;
@@ -74,10 +75,22 @@ public class Agent {
      * 也是委派入口的严格校验依据。团队模式不走这个标记 —— 团队会话的委派目标来自团队名单。</p>
      */
     private boolean delegatable;
+    /**
+     * 本 Agent 执行时的权限档位：命令审批与工作区访问边界都由它派生。
+     *
+     * <p>它不带可空语义：未配置的记录一律落在 {@link AgentPermissionMode#DEFAULT}（审批模式）。</p>
+     */
+    @Builder.Default
+    private AgentPermissionMode permissionMode = AgentPermissionMode.DEFAULT;
     /** 状态: 1正常 0禁用 */
     private Integer status;
     private Instant updateAt;
         private Instant createAt;
+
+    /** 是否为内置默认智能体：会话未指定执行体时唯一的执行体。 */
+    public boolean isBuiltinDefault() {
+        return BUILTIN_KEY_DEFAULT.equals(builtinKey);
+    }
 
     /** 名称必填；空白或超长一律拒绝，不静默丢弃（静默丢弃会让调用方误判为已生效）。 */
     public void changeName(String name) {
@@ -114,8 +127,23 @@ public class Agent {
         update();
     }
 
+    /**
+     * 写入启停状态：默认智能体不允许禁用。
+     *
+     * <p>它是未指定智能体时唯一的执行体，禁用等于让未绑定执行体的会话没有落点。</p>
+     */
     public void changeStatus(int status) {
+        if (isBuiltinDefault() && status != STATUS_ENABLED)
+            throw new ClientException("默认智能体不支持禁用：会话未指定智能体时由它执行");
         this.status = status;
+        update();
+    }
+
+    /** 写入权限档位：只接受可选档位，空值与随只读意图派生的只读审阅一律拒绝。 */
+    public void changePermissionMode(AgentPermissionMode permissionMode) {
+        if (permissionMode == null || !permissionMode.isSelectable())
+            throw new ClientException("智能体权限档位必须是可选档位：审批模式 / 代我审批 / 完全访问");
+        this.permissionMode = permissionMode;
         update();
     }
 
@@ -173,8 +201,10 @@ public class Agent {
         update();
     }
 
-    /** 切换「可作为子代理被委派」标记；两个方向都合法，没有需要拒绝的取值。 */
+    /** 切换「可作为子代理被委派」标记；默认智能体就是会话自己，不接受设为通用子代理。 */
     public void changeDelegatable(boolean delegatable) {
+        if (isBuiltinDefault() && delegatable)
+            throw new ClientException("默认智能体不支持设为通用子代理：它就是会话自己，不能成为被委派的目标");
         this.delegatable = delegatable;
         update();
     }

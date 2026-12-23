@@ -2,6 +2,7 @@ package com.summit.dp.agent.infrastructure.seed;
 
 import com.summit.dp.agent.domain.model.Agent;
 import com.summit.dp.agent.domain.repository.AgentRepository;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.shared.model.ReasoningEffort;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import org.junit.jupiter.api.DisplayName;
@@ -43,6 +44,8 @@ class BuiltinAgentSeederTest {
         assertFalse(defaultAgent.isDelegatable(), "默认智能体就是会话自己，不进可委派目录");
         assertTrue(defaultAgent.isFollowDefaultModel(), "出厂即跟随默认模型");
         assertNull(defaultAgent.getReasoningEffort(), "思考强度沿用全局设置");
+        assertEquals(AgentPermissionMode.APPROVAL_REQUIRED, defaultAgent.getPermissionMode(),
+                "出厂档位就是审批模式（不可为空）");
         assertTrue(defaultAgent.enabled());
     }
 
