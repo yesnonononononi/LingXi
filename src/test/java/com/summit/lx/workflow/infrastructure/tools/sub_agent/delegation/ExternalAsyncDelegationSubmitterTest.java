@@ -1,6 +1,7 @@
 package com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation;
 
 import com.summit.core.conversation.api.ToolCallRequest;
+import com.summit.core.conversation.event.AgentMessageEvent;
 import com.summit.core.conversation.event.AgentPartialTextEvent;
 import com.summit.core.conversation.event.AgentPartialThinkingEvent;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
@@ -69,14 +70,27 @@ class ExternalAsyncDelegationSubmitterTest {
 
         List<AgentPartialThinkingEvent> thinkingEvents = new ArrayList<>();
         List<AgentPartialTextEvent> textEvents = new ArrayList<>();
+        List<AgentMessageEvent> aiMessages = new ArrayList<>();
+        List<String> timeline = new ArrayList<>();
         doAnswer(inv -> {
-            thinkingEvents.add(inv.getArgument(0));
+            AgentPartialThinkingEvent event = inv.getArgument(0);
+            thinkingEvents.add(event);
+            timeline.add("PARTIAL_THINKING:" + event.responseId() + ":" + event.offset() + ":" + event.content());
             return null;
         }).when(agentEventListener).onPartialThinking(any());
         doAnswer(inv -> {
-            textEvents.add(inv.getArgument(0));
+            AgentPartialTextEvent event = inv.getArgument(0);
+            textEvents.add(event);
+            timeline.add("PARTIAL_TEXT:" + event.responseId() + ":" + event.offset() + ":" + event.content());
             return null;
         }).when(agentEventListener).onPartialText(any());
+        doAnswer(inv -> {
+            AgentMessageEvent event = inv.getArgument(0);
+            aiMessages.add(event);
+            AiMessageEntity ai = event.getChatResponseEntity().getAiMessageEntity();
+            timeline.add("AI_MESSAGE:" + event.getResponseId() + ":text=" + ai.text() + ":thinking=" + ai.getThinking());
+            return null;
+        }).when(agentEventListener).onAiMessage(any());
 
         List<ToolCallStartEvent> starts = new ArrayList<>();
         List<ToolCallEndEvent> ends = new ArrayList<>();
@@ -89,6 +103,7 @@ class ExternalAsyncDelegationSubmitterTest {
             @Override
             public void onToolCall(ToolCallStartEvent event) {
                 starts.add(event);
+                timeline.add("TOOL_CALL:" + event.getResponseId() + ":" + event.getRequestId());
             }
 
             @Override
@@ -191,6 +206,27 @@ class ExternalAsyncDelegationSubmitterTest {
             assertEquals(0, starts.getFirst().getRequestIndex());
             assertEquals(seg1Id, ends.getFirst().getResponseId());
             assertEquals(0, ends.getFirst().getRequestIndex());
+
+            assertEquals(4, aiMessages.size());
+            for (AgentMessageEvent aiEvent : aiMessages) {
+                assertNull(aiEvent.getChatResponseEntity().getMetrics());
+                assertNull(aiEvent.getChatResponseEntity().getTokenUsage());
+            }
+            assertEquals(List.of(
+                    "PARTIAL_THINKING:" + seg1Id + ":0:I'm starting ",
+                    "PARTIAL_THINKING:" + seg1Id + ":13:检查代码",
+                    "PARTIAL_THINKING:" + seg1Id + ":17:😀done",
+                    "AI_MESSAGE:" + seg1Id + ":text=null:thinking=I'm starting 检查代码😀done",
+                    "PARTIAL_TEXT:" + seg1Id + ":0:Step 1 ",
+                    "PARTIAL_TEXT:" + seg1Id + ":7:check",
+                    "AI_MESSAGE:" + seg1Id + ":text=Step 1 check:thinking=null",
+                    "TOOL_CALL:" + seg1Id + ":ext-tc-2001-raw-1",
+                    "PARTIAL_THINKING:" + seg2Id + ":0:Then ",
+                    "PARTIAL_THINKING:" + seg2Id + ":5:wrap up",
+                    "AI_MESSAGE:" + seg2Id + ":text=null:thinking=Then wrap up",
+                    "PARTIAL_TEXT:" + seg2Id + ":0:Note ",
+                    "PARTIAL_TEXT:" + seg2Id + ":5:and summary",
+                    "AI_MESSAGE:" + seg2Id + ":text=Note and summary:thinking=null"), timeline);
 
             ArgumentCaptor<AiMessageEntity> messageCaptor = ArgumentCaptor.forClass(AiMessageEntity.class);
             ArgumentCaptor<List<ToolMessageEntity>> toolMessagesCaptor = ArgumentCaptor.forClass(List.class);
@@ -421,6 +457,76 @@ class ExternalAsyncDelegationSubmitterTest {
             verify(executionCheckpointService).save(
                     eq(2003L), eq(1003L), eq(ExecutionStatusCodes.FAILED), any(), any(), any(), any());
             verify(executionCheckpointService).clearClosurePending(2003L);
+        } finally {
+            submitter.close();
+        }
+    }
+
+    @Test
+    void doesNotEmitAiMessageWhenPromptThrowsDuringInFlightThinking() {
+        AcpClient acpClient = mock(AcpClient.class);
+        SessionExecutionRegistry sessionExecutionRegistry = mock(SessionExecutionRegistry.class);
+        SubSessionResolver subSessionResolver = mock(SubSessionResolver.class);
+        SubSessionTurnRecorder subSessionTurnRecorder = mock(SubSessionTurnRecorder.class);
+        ExecutionCheckpointService executionCheckpointService = mock(ExecutionCheckpointService.class);
+        ChatTurnService chatTurnService = mock(ChatTurnService.class);
+        ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
+        TurnViewBroadcaster turnViewBroadcaster = mock(TurnViewBroadcaster.class);
+        AgentEventListener agentEventListener = mock(AgentEventListener.class);
+        SubExecutionLifecycle subExecutionLifecycle = mock(SubExecutionLifecycle.class);
+        ExecutionLaunchGateway executionLaunchGateway = mock(ExecutionLaunchGateway.class);
+
+        when(subSessionTurnRecorder.recordExternal(anyLong(), anyLong(), any(), anyString(), any(), anyString()))
+                .thenReturn(3004L);
+        when(sessionExecutionRegistry.tryStartChild("2004")).thenReturn(true);
+
+        List<AgentMessageEvent> aiMessages = new ArrayList<>();
+        doAnswer(inv -> {
+            aiMessages.add(inv.getArgument(0));
+            return null;
+        }).when(agentEventListener).onAiMessage(any());
+
+        when(acpClient.prompt(any())).thenAnswer(inv -> {
+            AcpClient.PromptCommand cmd = inv.getArgument(0);
+            cmd.listener().onThoughtChunk("thinking before crash");
+            throw new IllegalStateException("downstream crashed");
+        });
+
+        doAnswer(inv -> {
+            ExecutionLaunchSpec spec = inv.getArgument(0);
+            spec.body().run();
+            return null;
+        }).when(executionLaunchGateway).submit(any());
+
+        ExternalAsyncDelegationSubmitter submitter = new ExternalAsyncDelegationSubmitter(
+                acpClient,
+                sessionExecutionRegistry,
+                subSessionResolver,
+                subSessionTurnRecorder,
+                executionCheckpointService,
+                chatTurnService,
+                transcriptService,
+                turnViewBroadcaster,
+                agentEventListener,
+                subExecutionLifecycle,
+                executionLaunchGateway,
+                new RuntimeEventPublisher(List.of()));
+
+        try {
+            AcpPeer peer = AcpPeer.builder()
+                    .peerKey("antigravity")
+                    .name("Google Antigravity")
+                    .command("agy")
+                    .args(List.of("acp"))
+                    .build();
+            submitter.submit(new ExternalAsyncDelegationSubmitter.ExternalAsyncDelegationTask(
+                    100L, 1004L, "/repo", 500L, 600L, 1L, 2004L,
+                    SubSessionTarget.fresh("1004"), peer, "run build", null, "/repo"));
+
+            assertTrue(aiMessages.isEmpty());
+            verify(transcriptService, times(0)).appendRound(any(), any(), any(), any(), any(), any());
+            verify(executionCheckpointService).save(
+                    eq(2004L), eq(1004L), eq(ExecutionStatusCodes.FAILED), any(), any(), any(), any());
         } finally {
             submitter.close();
         }

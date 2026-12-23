@@ -1,8 +1,6 @@
 package com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation;
 
 import com.summit.core.agent.ExecutionState;
-import com.summit.core.conversation.event.AgentPartialTextEvent;
-import com.summit.core.conversation.event.AgentPartialThinkingEvent;
 import com.summit.core.conversation.event.ExecutionCancelledEvent;
 import com.summit.core.conversation.event.ExecutionCompleteEvent;
 import com.summit.core.conversation.event.ExecutionErrorEvent;
@@ -173,64 +171,26 @@ public class ExternalAsyncDelegationSubmitter {
             agentEventListener.onExecutionStart(new ExecutionStartEvent(executionIdStr, eventMeta));
             turnViewBroadcaster.broadcastTurn(childTurnId, BlockEventType.TURN_SNAPSHOT, null);
 
-            turnRecorder = new ExternalTurnRecorder(
-                    runtimeEventPublisher,
-                    transcriptService,
-                    new ExternalTurnRecorder.TurnScope(
-                            rootSessionId, childSessionId, childExecutionId, executionIdStr, childTurnId, eventMeta));
+            turnRecorder = ExternalTurnRecorder.builder()
+                    .runtimeEvents(runtimeEventPublisher)
+                    .streamListener(agentEventListener)
+                    .transcriptService(transcriptService)
+                    .scope(new ExternalTurnRecorder.TurnScope(
+                            rootSessionId, childSessionId, childExecutionId, executionIdStr,
+                            childTurnId, peer.getPeerKey(), eventMeta))
+                    .build();
             ExternalTurnRecorder finalTurnRecorder = turnRecorder;
             Map<String, Object> finalMeta = eventMeta;
             Long finalChildTurnId = childTurnId;
             AcpClient.SessionUpdateListener streamListener = new AcpClient.SessionUpdateListener() {
-                private final Object textStreamLock = new Object();
-                private final Object thinkingStreamLock = new Object();
-                private String textResponseId;
-                private int textOffset;
-                private String thinkingResponseId;
-                private int thinkingOffset;
-
                 @Override
                 public void onTextChunk(String text) {
-                    if (text == null || text.isEmpty()) {
-                        return;
-                    }
-                    synchronized (textStreamLock) {
-                        String responseId = finalTurnRecorder.recordText(text);
-                        if (responseId == null) {
-                            return;
-                        }
-                        if (!responseId.equals(textResponseId)) {
-                            textResponseId = responseId;
-                            textOffset = 0;
-                        }
-                        int offset = textOffset;
-                        textOffset += text.length();
-                        agentEventListener.onPartialText(new AgentPartialTextEvent(
-                                peer.getPeerKey(), executionIdStr, responseId, text,
-                                offset, finalMeta, Instant.now()));
-                    }
+                    finalTurnRecorder.recordText(text);
                 }
 
                 @Override
                 public void onThoughtChunk(String thought) {
-                    if (thought == null || thought.isEmpty()) {
-                        return;
-                    }
-                    synchronized (thinkingStreamLock) {
-                        String responseId = finalTurnRecorder.recordThought(thought);
-                        if (responseId == null) {
-                            return;
-                        }
-                        if (!responseId.equals(thinkingResponseId)) {
-                            thinkingResponseId = responseId;
-                            thinkingOffset = 0;
-                        }
-                        int offset = thinkingOffset;
-                        thinkingOffset += thought.length();
-                        agentEventListener.onPartialThinking(new AgentPartialThinkingEvent(
-                                peer.getPeerKey(), executionIdStr, thought,
-                                offset, responseId, finalMeta, Instant.now()));
-                    }
+                    finalTurnRecorder.recordThought(thought);
                 }
 
                 @Override

@@ -1,11 +1,15 @@
 package com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation;
 
 import com.summit.core.conversation.api.ToolCallRequest;
+import com.summit.core.conversation.event.AgentMessageEvent;
+import com.summit.core.conversation.event.AgentPartialTextEvent;
+import com.summit.core.conversation.event.AgentPartialThinkingEvent;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.core.conversation.event.ToolCallEndEvent;
 import com.summit.core.conversation.event.ToolCallStartEvent;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.ToolMessageEntity;
+import com.summit.core.runtime.AgentStreamListener;
 import com.summit.core.runtime.RuntimeListener;
 import com.summit.core.tool.ToolCallStatus;
 import com.summit.lx.execution.ExecutionEventMetadata;
@@ -39,6 +43,15 @@ class ExternalTurnRecorderTest {
     private static final class SpyRuntimeListener implements RuntimeListener {
         final List<ToolCallStartEvent> starts = new ArrayList<>();
         final List<ToolCallEndEvent> ends = new ArrayList<>();
+        final List<String> timeline;
+
+        SpyRuntimeListener() {
+            this(new ArrayList<>());
+        }
+
+        SpyRuntimeListener(List<String> timeline) {
+            this.timeline = timeline;
+        }
 
         @Override
         public int order() {
@@ -48,11 +61,48 @@ class ExternalTurnRecorderTest {
         @Override
         public void onToolCall(ToolCallStartEvent event) {
             starts.add(event);
+            timeline.add("TOOL_CALL:" + event.getResponseId() + ":" + event.getRequestId());
         }
 
         @Override
         public void onToolCallOutput(ToolCallEndEvent event) {
             ends.add(event);
+            timeline.add("TOOL_END:" + event.getResponseId() + ":" + event.getRequestId());
+        }
+    }
+
+    private static final class SpyStreamListener implements AgentStreamListener {
+        final List<AgentPartialThinkingEvent> thoughts = new ArrayList<>();
+        final List<AgentPartialTextEvent> texts = new ArrayList<>();
+        final List<AgentMessageEvent> aiMessages = new ArrayList<>();
+        final List<String> timeline;
+
+        SpyStreamListener(List<String> timeline) {
+            this.timeline = timeline;
+        }
+
+        @Override
+        public int order() {
+            return 0;
+        }
+
+        @Override
+        public void onPartialThinking(AgentPartialThinkingEvent event) {
+            thoughts.add(event);
+            timeline.add("PARTIAL_THINKING:" + event.responseId() + ":" + event.offset() + ":" + event.content());
+        }
+
+        @Override
+        public void onPartialText(AgentPartialTextEvent event) {
+            texts.add(event);
+            timeline.add("PARTIAL_TEXT:" + event.responseId() + ":" + event.offset() + ":" + event.content());
+        }
+
+        @Override
+        public void onAiMessage(AgentMessageEvent event) {
+            aiMessages.add(event);
+            AiMessageEntity ai = event.getChatResponseEntity().getAiMessageEntity();
+            timeline.add("AI_MESSAGE:" + event.getResponseId() + ":text=" + ai.text() + ":thinking=" + ai.getThinking());
         }
     }
 
@@ -62,10 +112,11 @@ class ExternalTurnRecorderTest {
         SpyRuntimeListener spy = new SpyRuntimeListener();
         ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
         Map<String, Object> meta = ExecutionEventMetadata.ofSubAgent(100L, 1001L, 3001L, 600L, 1L, null, "Peer");
-        ExternalTurnRecorder recorder = new ExternalTurnRecorder(
-                new RuntimeEventPublisher(List.of(spy)),
-                transcriptService,
-                new ExternalTurnRecorder.TurnScope(100L, 1001L, 2001L, "2001", 3001L, meta));
+        ExternalTurnRecorder recorder = ExternalTurnRecorder.builder()
+                .runtimeEvents(new RuntimeEventPublisher(List.of(spy)))
+                .transcriptService(transcriptService)
+                .scope(new ExternalTurnRecorder.TurnScope(100L, 1001L, 2001L, "2001", 3001L, "antigravity", meta))
+                .build();
 
         String seg1ThoughtId = recorder.recordThought("plan 1");
         String seg1TextId = recorder.recordText("before");
@@ -149,10 +200,11 @@ class ExternalTurnRecorderTest {
     void lateToolCompletionAfterFinishStillEmitsEndEventAndAppendsToolResult() {
         SpyRuntimeListener spy = new SpyRuntimeListener();
         ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
-        ExternalTurnRecorder recorder = new ExternalTurnRecorder(
-                new RuntimeEventPublisher(List.of(spy)),
-                transcriptService,
-                new ExternalTurnRecorder.TurnScope(100L, 1002L, 2002L, "2002", 3002L, Map.of()));
+        ExternalTurnRecorder recorder = ExternalTurnRecorder.builder()
+                .runtimeEvents(new RuntimeEventPublisher(List.of(spy)))
+                .transcriptService(transcriptService)
+                .scope(new ExternalTurnRecorder.TurnScope(100L, 1002L, 2002L, "2002", 3002L, "antigravity", Map.of()))
+                .build();
 
         recorder.start(new ToolCallUpdate("t1", "read_file", "Read", "read", ToolCallPhase.STARTED, "{}", null));
         String seg1Id = spy.starts.getFirst().getResponseId();
@@ -183,10 +235,11 @@ class ExternalTurnRecorderTest {
     void dropInFlightTextClearsTextAndThinkingButPreservesToolRequestsAndMessages() {
         SpyRuntimeListener spy = new SpyRuntimeListener();
         ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
-        ExternalTurnRecorder recorder = new ExternalTurnRecorder(
-                new RuntimeEventPublisher(List.of(spy)),
-                transcriptService,
-                new ExternalTurnRecorder.TurnScope(100L, 1003L, 2003L, "2003", 3003L, Map.of()));
+        ExternalTurnRecorder recorder = ExternalTurnRecorder.builder()
+                .runtimeEvents(new RuntimeEventPublisher(List.of(spy)))
+                .transcriptService(transcriptService)
+                .scope(new ExternalTurnRecorder.TurnScope(100L, 1003L, 2003L, "2003", 3003L, "antigravity", Map.of()))
+                .build();
 
         String segId = recorder.recordThought("partial thinking");
         recorder.recordText("partial text");
@@ -211,28 +264,31 @@ class ExternalTurnRecorderTest {
     @Test
     void skipsPersistingEmptyOrTextDroppedEmptySegments() {
         ConversationTranscriptService emptyTranscript = mock(ConversationTranscriptService.class);
-        ExternalTurnRecorder emptyRecorder = new ExternalTurnRecorder(
-                new RuntimeEventPublisher(List.of()),
-                emptyTranscript,
-                new ExternalTurnRecorder.TurnScope(100L, 1004L, 2004L, "2004", 3004L, Map.of()));
+        ExternalTurnRecorder emptyRecorder = ExternalTurnRecorder.builder()
+                .runtimeEvents(new RuntimeEventPublisher(List.of()))
+                .transcriptService(emptyTranscript)
+                .scope(new ExternalTurnRecorder.TurnScope(100L, 1004L, 2004L, "2004", 3004L, "antigravity", Map.of()))
+                .build();
         emptyRecorder.finish(false);
         verifyNoInteractions(emptyTranscript);
 
         ConversationTranscriptService droppedTranscript = mock(ConversationTranscriptService.class);
-        ExternalTurnRecorder droppedRecorder = new ExternalTurnRecorder(
-                new RuntimeEventPublisher(List.of()),
-                droppedTranscript,
-                new ExternalTurnRecorder.TurnScope(100L, 1005L, 2005L, "2005", 3005L, Map.of()));
+        ExternalTurnRecorder droppedRecorder = ExternalTurnRecorder.builder()
+                .runtimeEvents(new RuntimeEventPublisher(List.of()))
+                .transcriptService(droppedTranscript)
+                .scope(new ExternalTurnRecorder.TurnScope(100L, 1005L, 2005L, "2005", 3005L, "antigravity", Map.of()))
+                .build();
         droppedRecorder.recordThought("only thought");
         droppedRecorder.recordText("only text");
         droppedRecorder.finish(true);
         verifyNoInteractions(droppedTranscript);
 
         ConversationTranscriptService blankTranscript = mock(ConversationTranscriptService.class);
-        ExternalTurnRecorder blankRecorder = new ExternalTurnRecorder(
-                new RuntimeEventPublisher(List.of()),
-                blankTranscript,
-                new ExternalTurnRecorder.TurnScope(100L, 1006L, 2006L, "2006", 3006L, Map.of()));
+        ExternalTurnRecorder blankRecorder = ExternalTurnRecorder.builder()
+                .runtimeEvents(new RuntimeEventPublisher(List.of()))
+                .transcriptService(blankTranscript)
+                .scope(new ExternalTurnRecorder.TurnScope(100L, 1006L, 2006L, "2006", 3006L, "antigravity", Map.of()))
+                .build();
         blankRecorder.recordText("  \n");
         blankRecorder.finish(false);
         verify(blankTranscript, never()).appendRound(
@@ -247,10 +303,11 @@ class ExternalTurnRecorderTest {
         SpyRuntimeListener spy = new SpyRuntimeListener();
         ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
         Map<String, Object> meta = ExecutionEventMetadata.ofSubAgent(100L, 1007L, 3007L, 600L, 1L, null, "Peer");
-        ExternalTurnRecorder recorder = new ExternalTurnRecorder(
-                new RuntimeEventPublisher(List.of(spy)),
-                transcriptService,
-                new ExternalTurnRecorder.TurnScope(100L, 1007L, 2007L, "2007", 3007L, meta));
+        ExternalTurnRecorder recorder = ExternalTurnRecorder.builder()
+                .runtimeEvents(new RuntimeEventPublisher(List.of(spy)))
+                .transcriptService(transcriptService)
+                .scope(new ExternalTurnRecorder.TurnScope(100L, 1007L, 2007L, "2007", 3007L, "antigravity", meta))
+                .build();
 
         String rawShort = "call-1";
         String rawLongA = "x".repeat(140) + "-A";
@@ -323,6 +380,158 @@ class ExternalTurnRecorderTest {
         assertFalse(messages.get(0).isError());
         assertTrue(messages.get(1).isError());
         assertFalse(messages.get(2).isError());
+    }
+
+    @Test
+    void settlesThinkingBeforeFirstToolAndDeduplicatesForSubsequentTools() {
+        List<String> timeline = new ArrayList<>();
+        SpyRuntimeListener runtimeSpy = new SpyRuntimeListener(timeline);
+        SpyStreamListener streamSpy = new SpyStreamListener(timeline);
+        ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
+        ExternalTurnRecorder recorder = ExternalTurnRecorder.builder()
+                .runtimeEvents(new RuntimeEventPublisher(List.of(runtimeSpy)))
+                .streamListener(streamSpy)
+                .transcriptService(transcriptService)
+                .scope(new ExternalTurnRecorder.TurnScope(100L, 1008L, 2008L, "2008", 3008L, "antigravity", Map.of()))
+                .build();
+
+        String segId = recorder.recordThought("step A ");
+        recorder.recordThought("step B");
+        recorder.start(new ToolCallUpdate("t1", "read_file", "Read", "read", ToolCallPhase.STARTED, "{}", null));
+        recorder.start(new ToolCallUpdate("t2", "run_command", "Run", "execute", ToolCallPhase.STARTED, "{}", null));
+        recorder.finish(false);
+
+        assertEquals(1, streamSpy.aiMessages.size());
+        assertNull(streamSpy.aiMessages.getFirst().getChatResponseEntity().getMetrics());
+        assertNull(streamSpy.aiMessages.getFirst().getChatResponseEntity().getTokenUsage());
+        assertEquals(List.of(
+                "PARTIAL_THINKING:" + segId + ":0:step A ",
+                "PARTIAL_THINKING:" + segId + ":7:step B",
+                "AI_MESSAGE:" + segId + ":text=null:thinking=step A step B",
+                "TOOL_CALL:" + segId + ":ext-tc-2008-t1",
+                "TOOL_CALL:" + segId + ":ext-tc-2008-t2"), timeline);
+    }
+
+    @Test
+    void settlesThinkingBeforeTextAndTextBeforeToolInOrder() {
+        List<String> timeline = new ArrayList<>();
+        SpyRuntimeListener runtimeSpy = new SpyRuntimeListener(timeline);
+        SpyStreamListener streamSpy = new SpyStreamListener(timeline);
+        ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
+        ExternalTurnRecorder recorder = ExternalTurnRecorder.builder()
+                .runtimeEvents(new RuntimeEventPublisher(List.of(runtimeSpy)))
+                .streamListener(streamSpy)
+                .transcriptService(transcriptService)
+                .scope(new ExternalTurnRecorder.TurnScope(100L, 1009L, 2009L, "2009", 3009L, "antigravity", Map.of()))
+                .build();
+
+        String segId = recorder.recordThought("think 1");
+        recorder.recordText("body ");
+        recorder.recordText("part");
+        recorder.start(new ToolCallUpdate("t1", "read_file", "Read", "read", ToolCallPhase.STARTED, "{}", null));
+        recorder.finish(false);
+
+        assertEquals(List.of(
+                "PARTIAL_THINKING:" + segId + ":0:think 1",
+                "AI_MESSAGE:" + segId + ":text=null:thinking=think 1",
+                "PARTIAL_TEXT:" + segId + ":0:body ",
+                "PARTIAL_TEXT:" + segId + ":5:part",
+                "AI_MESSAGE:" + segId + ":text=body part:thinking=null",
+                "TOOL_CALL:" + segId + ":ext-tc-2009-t1"), timeline);
+    }
+
+    @Test
+    void splitsSegmentOnThoughtAfterTextWithoutToolsAndSettlesPreviousText() {
+        List<String> timeline = new ArrayList<>();
+        SpyRuntimeListener runtimeSpy = new SpyRuntimeListener(timeline);
+        SpyStreamListener streamSpy = new SpyStreamListener(timeline);
+        ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
+        ExternalTurnRecorder recorder = ExternalTurnRecorder.builder()
+                .runtimeEvents(new RuntimeEventPublisher(List.of(runtimeSpy)))
+                .streamListener(streamSpy)
+                .transcriptService(transcriptService)
+                .scope(new ExternalTurnRecorder.TurnScope(100L, 1010L, 2010L, "2010", 3010L, "antigravity", Map.of()))
+                .build();
+
+        String seg1Id = recorder.recordThought("t1");
+        recorder.recordText("body1");
+        String seg2Id = recorder.recordThought("t2");
+        recorder.finish(false);
+
+        assertNotEquals(seg1Id, seg2Id);
+        assertTrue(Long.parseLong(seg2Id) > Long.parseLong(seg1Id));
+        assertEquals(List.of(
+                "PARTIAL_THINKING:" + seg1Id + ":0:t1",
+                "AI_MESSAGE:" + seg1Id + ":text=null:thinking=t1",
+                "PARTIAL_TEXT:" + seg1Id + ":0:body1",
+                "AI_MESSAGE:" + seg1Id + ":text=body1:thinking=null",
+                "PARTIAL_THINKING:" + seg2Id + ":0:t2",
+                "AI_MESSAGE:" + seg2Id + ":text=null:thinking=t2"), timeline);
+
+        ArgumentCaptor<String> responseIdCaptor = ArgumentCaptor.forClass(String.class);
+        verify(transcriptService, times(2)).appendRound(
+                eq(1010L), eq(100L), eq(3010L),
+                org.mockito.ArgumentMatchers.any(AiMessageEntity.class),
+                org.mockito.ArgumentMatchers.anyList(),
+                responseIdCaptor.capture());
+        assertEquals(List.of(seg1Id, seg2Id), responseIdCaptor.getAllValues());
+    }
+
+    @Test
+    void doesNotEmitAiMessageOnAbortFinish() {
+        List<String> timeline = new ArrayList<>();
+        SpyStreamListener streamSpy = new SpyStreamListener(timeline);
+        ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
+        ExternalTurnRecorder recorder = ExternalTurnRecorder.builder()
+                .runtimeEvents(new RuntimeEventPublisher(List.of()))
+                .streamListener(streamSpy)
+                .transcriptService(transcriptService)
+                .scope(new ExternalTurnRecorder.TurnScope(100L, 1011L, 2011L, "2011", 3011L, "antigravity", Map.of()))
+                .build();
+
+        recorder.recordThought("aborting");
+        recorder.finish(true);
+
+        assertTrue(streamSpy.aiMessages.isEmpty());
+        verifyNoInteractions(transcriptService);
+    }
+
+    @Test
+    void settlesWhitespaceOnlyThinkingWhileSkippingEmptyTranscript() {
+        List<String> timeline = new ArrayList<>();
+        SpyRuntimeListener runtimeSpy = new SpyRuntimeListener(timeline);
+        SpyStreamListener streamSpy = new SpyStreamListener(timeline);
+        ConversationTranscriptService transcriptService = mock(ConversationTranscriptService.class);
+        ExternalTurnRecorder recorder = ExternalTurnRecorder.builder()
+                .runtimeEvents(new RuntimeEventPublisher(List.of(runtimeSpy)))
+                .streamListener(streamSpy)
+                .transcriptService(transcriptService)
+                .scope(new ExternalTurnRecorder.TurnScope(100L, 1012L, 2012L, "2012", 3012L, "antigravity", Map.of()))
+                .build();
+
+        String segId = recorder.recordThought("\n");
+        recorder.start(new ToolCallUpdate("t1", "read_file", "Read", "read", ToolCallPhase.STARTED, "{}", null));
+        assertEquals(List.of(
+                "PARTIAL_THINKING:" + segId + ":0:\n",
+                "AI_MESSAGE:" + segId + ":text=null:thinking=\n",
+                "TOOL_CALL:" + segId + ":ext-tc-2012-t1"), timeline);
+
+        List<String> emptyTimeline = new ArrayList<>();
+        SpyStreamListener emptyStreamSpy = new SpyStreamListener(emptyTimeline);
+        ConversationTranscriptService emptyTranscript = mock(ConversationTranscriptService.class);
+        ExternalTurnRecorder emptyRecorder = ExternalTurnRecorder.builder()
+                .runtimeEvents(new RuntimeEventPublisher(List.of()))
+                .streamListener(emptyStreamSpy)
+                .transcriptService(emptyTranscript)
+                .scope(new ExternalTurnRecorder.TurnScope(100L, 1013L, 2013L, "2013", 3013L, "antigravity", Map.of()))
+                .build();
+
+        String emptySegId = emptyRecorder.recordThought("   ");
+        emptyRecorder.finish(false);
+        assertEquals(List.of(
+                "PARTIAL_THINKING:" + emptySegId + ":0:   ",
+                "AI_MESSAGE:" + emptySegId + ":text=null:thinking=   "), emptyTimeline);
+        verifyNoInteractions(emptyTranscript);
     }
 
     private static String sha256Prefix24(String value) throws Exception {
