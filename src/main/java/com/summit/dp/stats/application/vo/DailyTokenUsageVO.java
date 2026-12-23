@@ -14,17 +14,13 @@ import java.util.List;
  * <p>{@code totalTokens} 与 {@code maxDailyTokens} 由后端一次算好：分档阈值和顶部的合计
  * 必须来自同一批数据，否则前端再算一遍就多了一份可能与列表不一致的口径。</p>
  *
- * <p><b>没有时区参数</b>：本口径的切天发生在结算时（把 {@code completed_at} 换成用户本地日
- * 再写进 {@code token_usage_ledger.stat_day}），查询侧只是按字符串范围读，没有可以传的时区。
- * 硬加一个 {@code tzOffsetMinutes} 会让调用方以为它生效，而实际上改它只会改缓存键。</p>
+ * <p><b>切天在读侧按业务时区做</b>：账本存 UTC 终态时刻，因此「这是哪一天」由请求带的
+ * （或缺省读配置的）时区决定；窗口是自然年而不是滑动 12 个月，热力图的横轴是日历月。</p>
  *
- * <p><b>没有口径参数</b>：这里是 Token 用量，且只有这一档。参数化一个唯一值等于给
- * 「传错」留接口。</p>
- *
- * @param year            窗口所属年份（用户本地时区口径）
- * @param totalTokens     窗口内合计 Token 用量
- * @param maxDailyTokens  单日最高 Token 用量；窗口内无用量时为 0
- * @param days            有用量的天，按日期升序
+ * @param year           窗口所属年份
+ * @param totalTokens    窗口内合计 Token 用量
+ * @param maxDailyTokens 单日最高 Token 用量；窗口内无用量时为 0
+ * @param days           有用量的天，按日期升序
  */
 public record DailyTokenUsageVO(int year,
                                 @JsonSerialize(using = PlainLongSerializer.class) long totalTokens,

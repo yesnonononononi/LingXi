@@ -2,18 +2,28 @@ package com.summit.dp.stats.application.service.impl;
 
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.shared.concurrent.ManagedAsyncExecutor;
+import com.summit.dp.shared.event.TokenUsageAlertEvent;
+import com.summit.dp.shared.model.BusinessTimeZone;
 import com.summit.dp.shared.persistence.TransactionRetryTemplate;
+import com.summit.dp.stats.application.query.TokenUsageBreakdownQuery;
+import com.summit.dp.stats.application.query.TokenUsageStatsQuery;
 import com.summit.dp.stats.application.service.TokenUsageStatsService;
 import com.summit.dp.stats.application.vo.DailyTokenUsagePointVO;
 import com.summit.dp.stats.application.vo.DailyTokenUsageVO;
+import com.summit.dp.stats.application.vo.TokenUsageBreakdownVO;
 import com.summit.dp.stats.application.vo.TokenUsageSummaryVO;
 import com.summit.dp.stats.domain.model.*;
-import com.summit.dp.stats.domain.repository.TokenUsageCalendarRepository;
 import com.summit.dp.stats.domain.repository.TokenUsageLedgerRepository;
 import com.summit.dp.stats.domain.repository.TokenUsageReconcileRepository;
 import com.summit.dp.stats.domain.repository.TokenUsageSummaryRepository;
+import com.summit.dp.user_configs.domain.model.ProfileStats;
+import com.summit.dp.user_configs.domain.model.UserConfig;
+import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
+import com.summit.dp.workspace.domain.model.Workspace;
+import com.summit.dp.workspace.domain.repository.WorkspaceRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -22,35 +32,34 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Token 累计用量的结算与读取。
+ * Token 用量统计的结算与读取。
  *
- * <h2>为什么是「对账」而不是「累加」</h2>
+ * <h2>结算为什么是「对账」而不是「累加」</h2>
  *
  * <p>终态通知天生不唯一：收口脚本会被 {@code ExecutionStartupReaper} 按
  * {@code closure_pending = 1} 重做；同一轮在 resume 之后再完成时框架会带着该执行的
  * <b>最终</b>用量再收口一次。任何「收到事件就 +=」的实现都会在这些路径上重复计数。</p>
  *
- * <p>本类的做法是把幂等判据放在<b>状态比较</b>上：每次结算先问「库里的轮次用量」与
- * 「账本已计入的用量」差多少，只把这个差值并进快照，并把账本覆盖成当前值。
- * 于是同一轮被处理一次、两次还是五次，结果完全一致 —— 重复触发的代价只是多算一次差值为 0。</p>
+ * <p>幂等判据放在<b>值比较</b>上：对账 SQL 直接比「库里的轮次用量」与「账本已计入用量」，
+ * 只把差集覆盖写进账本。同一轮被处理一次、两次还是五次，账本都是同一行同样的值。</p>
  *
- * <h2>为什么结算必须串行</h2>
+ * <h2>读数为什么不再走快照</h2>
  *
- * <p>「读差值 → 写账本 → 写快照」跨越多个语句，两个线程交错就能各自读到同一份差异。
- * 这里用单实例锁把结算串成一条线：并发请求不排队，而是合并成「再跑一轮」——
- * 后到的调用只需把 {@code dirty} 置位，正在跑的那一轮结束后会再对一次账，
- * 那时新数据已经落库，差值为 0 或正好补上。</p>
+ * <p>口径可以按「是否剔除定时任务与子代理」切换，而快照存的是单套标量 —— 想支持切换就得存两份
+ * 并保证它们永远同步。账本一行一轮、维度（模型 / 工作区 / 来源 / 子代理 / 终态时刻）都在行上，
+ * 任意口径都是一次聚合，天然不会漂移，日粒度与分布也不必各自维护一份状态。</p>
  *
- * <h2>为什么不放在请求线程里</h2>
+ * <h2>为什么结算与读侧都不放在请求线程里/不在请求里做写</h2>
  *
- * <p>对账要扫一遍 {@code chat_turn}（只读数值列），几十毫秒起步。它的结果不影响用户这一轮
- * 看到的消息，放进终态收口的事务里只会拖长「界面转圈」的时间。因此走
- * {@link ManagedAsyncExecutor} 的虚拟线程，且<b>失败只记日志</b>：下一次任何终态都会重做，
- * 不做补偿队列 —— 权威数据一直在库里，快照只是缓存。</p>
+ * <p>对账要扫一遍 {@code chat_turn}（只读数值列），几十毫秒起步，放进终态收口的事务里只会拖长
+ * 「界面转圈」的时间。因此走 {@link ManagedAsyncExecutor} 的虚拟线程，且<b>失败只记日志</b>：
+ * 下一次任何终态都会重做，不做补偿队列 —— 权威数据一直在库里，账本聚合是纯读。</p>
  */
 @Slf4j
 @Service
@@ -65,9 +74,11 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
     private final TokenUsageReconcileRepository reconcileRepository;
     private final TokenUsageLedgerRepository ledgerRepository;
     private final TokenUsageSummaryRepository summaryRepository;
-    private final TokenUsageCalendarRepository calendarRepository;
+    private final UserConfigRepository userConfigRepository;
+    private final WorkspaceRepository workspaceRepository;
     private final ManagedAsyncExecutor executor;
     private final TransactionRetryTemplate transactionRetry;
+    private final ApplicationEventPublisher eventPublisher;
 
     /** 是否已有一个结算任务在跑：决定「提交」还是「只置位」。 */
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -77,16 +88,20 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
     public TokenUsageStatsServiceImpl(TokenUsageReconcileRepository reconcileRepository,
                                       TokenUsageLedgerRepository ledgerRepository,
                                       TokenUsageSummaryRepository summaryRepository,
-                                      TokenUsageCalendarRepository calendarRepository,
+                                      UserConfigRepository userConfigRepository,
+                                      WorkspaceRepository workspaceRepository,
                                       ManagedAsyncExecutor executor,
-                                      ObjectProvider<PlatformTransactionManager> transactionManager) {
+                                      ObjectProvider<PlatformTransactionManager> transactionManager,
+                                      ApplicationEventPublisher eventPublisher) {
         this.reconcileRepository = reconcileRepository;
         this.ledgerRepository = ledgerRepository;
         this.summaryRepository = summaryRepository;
-        this.calendarRepository = calendarRepository;
+        this.userConfigRepository = userConfigRepository;
+        this.workspaceRepository = workspaceRepository;
         this.executor = executor;
         // 用例里可能没有事务基础设施（直接 new），此时降级为「只跑一次」，行为仍然正确。
         this.transactionRetry = new TransactionRetryTemplate(transactionManager.getIfAvailable(), RETRY_OPERATION);
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -129,80 +144,176 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
     }
 
     /**
-     * 一次完整对账：读差异 → 覆盖账本 → 并入快照，三步同事务。
+     * 一次完整对账：读差异 → 覆盖账本 → 推进结算时刻，三步同事务。
      *
      * <p>包级可见是为了让用例能同步驱动结算：{@link #requestRefresh()} 走后台线程，
      * 断言只能靠轮询，而「重复对账结果不变」这件事必须被确定性地验证到。</p>
      */
     void settleOnce() {
-        transactionRetry.execute(() -> {
+        Boolean settled = transactionRetry.execute(() -> {
             int tzOffsetMinutes = currentSystemOffsetMinutes();
-            List<TurnUsageReconcile> pending = reconcileRepository.findPending(tzOffsetMinutes);
+            List<TokenUsageLedger> pending = reconcileRepository.findPending(tzOffsetMinutes);
             if (pending.isEmpty()) {
-                return null;
+                return Boolean.FALSE;
             }
-            // 账本先落库：即便后面写快照失败回滚，事务会把账本一起回滚，不会出现「账本前进而快照没加」。
-            for (TurnUsageReconcile row : pending) {
-                ledgerRepository.upsert(row.toLedger());
-            }
-            List<TokenUsageDelta> deltas = pending.stream()
-                    .map(TurnUsageReconcile::toDelta)
-                    .filter(delta -> !delta.isNoop())
-                    .toList();
-            if (deltas.isEmpty()) {
-                return null;
+            // 账本先落库：即便后面推进结算时刻失败回滚，事务会把账本一起回滚，不会出现「账本前进而状态没写」。
+            for (TokenUsageLedger row : pending) {
+                ledgerRepository.upsert(row);
             }
             TokenUsageSummary summary = summaryRepository.findSingleton();
-            Instant now = Instant.now();
-            summary.refreshTo(summary.getSnapshot().merge(deltas, now));
+            summary.markRefreshed(Instant.now());
             summaryRepository.saveSingleton(summary);
-            log.debug("Token 用量结算完成: turns={}, totalTokens={}", deltas.size(),
-                    summary.getSnapshot().totalTokens());
-            return null;
+            return Boolean.TRUE;
         });
+        if (Boolean.TRUE.equals(settled)) {
+            // 提醒判定放在事务之后：账本已经提交，读到的今日用量才代表落库的事实。
+            evaluateDailyAlert();
+        }
     }
 
     @Override
-    public Result<TokenUsageSummaryVO> currentSummary() {
-        TokenUsageSnapshot snapshot = summaryRepository.findSingleton().getSnapshot();
-        LocalDate today = TokenUsageCalendar.today();
-        // 日粒度读数一律现算：账本是唯一真源，快照里不存峰值/连续天数（那份状态机会在跨天
-        // resume 时把同一轮算到两天，峰值被低估）。一次 GROUP BY 换来两个读数永不分叉。
-        TokenUsageCalendar calendar = loadCalendar(today.getYear());
+    public Result<TokenUsageSummaryVO> currentSummary(TokenUsageStatsQuery query) {
+        ProfileStats preferences = preferences();
+        ResolvedScope scope = resolveScope(query, preferences);
+        List<TokenUsageLedger> rows = ledgerRepository.findRows(scope.includeAutomation());
+        TokenUsageAggregate aggregate = TokenUsageAggregate.of(rows);
+        LocalDate today = TokenUsageCalendar.today(scope.zone());
+        TokenUsageCalendar calendar = TokenUsageCalendar.of(today.getYear(), rows, scope.zone());
+        long todayTokens = calendar.tokensOn(today);
+        long threshold = alertThreshold(preferences);
+        boolean alertTriggered = Boolean.TRUE.equals(preferences.getDailyAlertEnabled())
+                && threshold > 0L && todayTokens >= threshold;
+        Instant refreshedAt = summaryRepository.findSingleton().getRefreshedAt();
         return Result.success(new TokenUsageSummaryVO(
-                snapshot.totalTokens(),
-                snapshot.inputTokens(),
-                snapshot.outputTokens(),
-                snapshot.cacheTokens(),
-                snapshot.reasoningTokens(),
-                snapshot.turnCount(),
+                aggregate.totalTokens(),
+                aggregate.inputTokens(),
+                aggregate.outputTokens(),
+                aggregate.cacheTokens(),
+                aggregate.reasoningTokens(),
+                aggregate.turnCount(),
                 calendar.peakDailyTokens(),
-                calendar.tokensOn(today),
-                snapshot.longestTaskMillis(),
+                todayTokens,
+                aggregate.longestTaskMillis(),
                 calendar.longestStreakDays(),
                 calendar.currentStreakDays(today),
-                snapshot.refreshedAt() == null ? null : DateTimeFormatter.ISO_INSTANT.format(snapshot.refreshedAt())));
+                refreshedAt == null ? null : DateTimeFormatter.ISO_INSTANT.format(refreshedAt),
+                alertTriggered,
+                threshold,
+                scope.zone().getId()));
     }
 
     @Override
-    public Result<DailyTokenUsageVO> currentYearDailyUsage() {
-        int year = TokenUsageCalendar.today().getYear();
-        TokenUsageCalendar calendar = loadCalendar(year);
+    public Result<DailyTokenUsageVO> dailyUsage(Integer year, TokenUsageStatsQuery query) {
+        ProfileStats preferences = preferences();
+        ResolvedScope scope = resolveScope(query, preferences);
+        LocalDate today = TokenUsageCalendar.today(scope.zone());
+        int targetYear = year == null ? today.getYear() : year;
+        TokenUsageCalendar calendar = TokenUsageCalendar.of(targetYear,
+                ledgerRepository.findRows(scope.includeAutomation()), scope.zone());
         List<DailyTokenUsagePointVO> points = calendar.days().stream()
                 .map(day -> new DailyTokenUsagePointVO(day.day(), day.tokens()))
                 .toList();
-        return Result.success(new DailyTokenUsageVO(year, calendar.totalTokens(),
+        return Result.success(new DailyTokenUsageVO(targetYear, calendar.totalTokens(),
                 calendar.peakDailyTokens(), points));
     }
 
-    /** 按本地日区间从账本聚合某一年；口径与窗口都在领域对象里，这里只做边界换算。 */
-    private TokenUsageCalendar loadCalendar(int year) {
-        return new TokenUsageCalendar(year, calendarRepository.findDailyTotals(
-                TokenUsageCalendar.yearStart(year), TokenUsageCalendar.yearEndExclusive(year)));
+    @Override
+    public Result<TokenUsageBreakdownVO> breakdown(TokenUsageBreakdownQuery query) {
+        ProfileStats preferences = preferences();
+        ResolvedScope scope = resolveScope(query.scope(), preferences);
+        TokenUsageBreakdownSpec spec = new TokenUsageBreakdownSpec(query.groupBy(), query.range(),
+                scope.zone(), TokenUsageCalendar.today(scope.zone()), query.resolvedLimit(),
+                workspaceNames(query.groupBy()));
+        TokenUsageBreakdown breakdown = TokenUsageBreakdown.of(
+                ledgerRepository.findRows(scope.includeAutomation()), spec);
+        return Result.success(TokenUsageBreakdownVO.of(breakdown));
     }
 
-    /** 结算用的本地时区偏移：桌面端服务与用户同机，JVM 默认时区即用户时区。 */
+    /**
+     * 单日用量越线时推送提醒事件（同一 {@code (本地日, 阈值)} 只推一次）。
+     *
+     * <p>去重水位落在 {@code token_usage_summary} 单行上：次日日期变了自然重置；
+     * 用户当天调高阈值并再次越线时阈值不同，允许再提醒一次。</p>
+     */
+    private void evaluateDailyAlert() {
+        ProfileStats preferences = preferences();
+        if (!Boolean.TRUE.equals(preferences.getDailyAlertEnabled())) {
+            return;
+        }
+        long threshold = alertThreshold(preferences);
+        if (threshold <= 0L) {
+            return;
+        }
+        boolean includeAutomation = Boolean.TRUE.equals(preferences.getIncludeAutomation());
+        ZoneId zone = BusinessTimeZone.resolve(preferences.getBusinessTimeZone());
+        LocalDate today = TokenUsageCalendar.today(zone);
+        long todayTokens = TokenUsageCalendar.of(today.getYear(),
+                ledgerRepository.findRows(includeAutomation), zone).tokensOn(today);
+        if (todayTokens < threshold) {
+            return;
+        }
+        String statDay = today.toString();
+        Boolean published = transactionRetry.execute(() -> {
+            TokenUsageSummary summary = summaryRepository.findSingleton();
+            if (summary.alerted(statDay, threshold)) {
+                return Boolean.FALSE;
+            }
+            summary.recordAlert(statDay, threshold);
+            summaryRepository.saveSingleton(summary);
+            return Boolean.TRUE;
+        });
+        if (!Boolean.TRUE.equals(published)) {
+            return;
+        }
+        eventPublisher.publishEvent(new TokenUsageAlertEvent(
+                "token-alert:" + statDay + ":" + threshold, statDay, todayTokens, threshold,
+                includeAutomation, System.currentTimeMillis()));
+    }
+
+    /** 生效的统计偏好；设置行缺失时取默认（与 {@code UserConfig#resolveProfileStats} 同一套归一）。 */
+    private ProfileStats preferences() {
+        return userConfigRepository.findSingleton()
+                .map(UserConfig::resolveProfileStats)
+                .orElseGet(ProfileStats::defaults);
+    }
+
+    /** 查询参数优先，缺省读配置：两处缺省落同一个归一值，不存在「接口默认」与「配置默认」两套。 */
+    private ResolvedScope resolveScope(TokenUsageStatsQuery query, ProfileStats preferences) {
+        Boolean requestedAutomation = query == null ? null : query.includeAutomation();
+        boolean includeAutomation = requestedAutomation != null
+                ? requestedAutomation
+                : !Boolean.FALSE.equals(preferences.getIncludeAutomation());
+        String requestedZone = query == null ? null : query.timeZone();
+        String zone = requestedZone == null || requestedZone.isBlank()
+                ? preferences.getBusinessTimeZone() : requestedZone;
+        return new ResolvedScope(includeAutomation, BusinessTimeZone.resolve(zone));
+    }
+
+    private static long alertThreshold(ProfileStats preferences) {
+        Long configured = preferences.getDailyAlertThresholdTokens();
+        return configured == null ? 0L : configured;
+    }
+
+    /** 工作区目录 → 工作区名；只在按工作区分组时读一次设置文件（按模型分组不需要它）。 */
+    private Map<String, String> workspaceNames(TokenUsageGroupBy groupBy) {
+        if (groupBy != TokenUsageGroupBy.WORKSPACE) {
+            return Map.of();
+        }
+        Map<String, String> names = new LinkedHashMap<>();
+        for (Workspace workspace : workspaceRepository.findAll()) {
+            if (workspace.getHostDir() != null && workspace.getName() != null) {
+                names.put(workspace.getHostDir(), workspace.getName());
+            }
+        }
+        return names;
+    }
+
+    /** 结算用的本地时区偏移：桌面端服务与用户同机，JVM 默认时区即结算日的时区。 */
     private int currentSystemOffsetMinutes() {
         return ZoneId.systemDefault().getRules().getOffset(LocalDateTime.now()).getTotalSeconds() / 60;
+    }
+
+    /** 一次请求里解析好的生效口径：是否计入自动化 + 生效时区。 */
+    private record ResolvedScope(boolean includeAutomation, ZoneId zone) {
     }
 }

@@ -1,10 +1,8 @@
 package com.summit.dp.stats.infrastructure.persistence.po;
 
 import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.summit.dp.shared.persistence.handler.LargeTextTypeHandler;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -13,11 +11,10 @@ import lombok.NoArgsConstructor;
 import java.time.Instant;
 
 /**
- * 单行快照（{@code token_usage_summary}）。
+ * 单行结算状态（{@code token_usage_summary}）。
  *
- * <p>{@code payload} 显式挂 {@link LargeTextTypeHandler}：列是 CLOB，走默认的
- * {@code StringTypeHandler} 也能用 {@code getString} 读，但写侧行为依赖驱动实现，
- * 显式声明才能保证「列是 CLOB ⇒ 值按字符大对象落盘」这条不变量。</p>
+ * <p>{@code payload} 列在 V69 之后不再写入（原 JSON 快照已退场，累计读数由账本聚合），
+ * 因此这里没有对应字段；列本身被脚本门禁禁 DROP，留在库里作历史遗迹。</p>
  */
 @Data
 @Builder
@@ -30,9 +27,9 @@ public class TokenUsageSummaryPO {
     @TableId(type = IdType.INPUT)
     private Long id;
     private Long version;
-    @TableField(typeHandler = LargeTextTypeHandler.class)
-    private String payload;
     private Instant refreshedAt;
+    private String lastAlertDay;
+    private Long lastAlertThreshold;
     private Instant createTime;
     private Instant updateTime;
 }

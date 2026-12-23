@@ -1,48 +1,77 @@
 package com.summit.dp.stats.api.controller;
 
 import com.summit.ddd.application.vo.Result;
+import com.summit.dp.stats.application.query.TokenUsageBreakdownQuery;
+import com.summit.dp.stats.application.query.TokenUsageStatsQuery;
 import com.summit.dp.stats.application.service.TokenUsageStatsService;
 import com.summit.dp.stats.application.vo.DailyTokenUsageVO;
+import com.summit.dp.stats.application.vo.TokenUsageBreakdownVO;
 import com.summit.dp.stats.application.vo.TokenUsageSummaryVO;
+import com.summit.dp.stats.domain.model.TokenUsageGroupBy;
+import com.summit.dp.stats.domain.model.TokenUsageRange;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Token 用量接口：设置页统计条与活动热力图的数据来源。 */
+/** Token 用量接口：设置页统计条、活动热力图与用量分布的数据来源。 */
 @RestController
 @RequestMapping("/stats")
-@Tag(name = "Token 统计", description = "用户维度的累计用量与派生指标")
+@Tag(name = "Token 统计", description = "用户维度的累计用量、每日用量与分布")
 @RequiredArgsConstructor
 public class TokenUsageStatsController {
 
     private final TokenUsageStatsService statsService;
 
     /**
-     * 读累计用量快照。
+     * 读累计用量读数。
      *
-     * <p>不加时区参数：快照在结算时已经按本机时区切成「本地日」（桌面端服务与用户同机），
-     * 读侧只做「连续天数 / 今日已用」的断档修正，不需要重新定义切天边界。</p>
+     * <p>两个口径参数都可省：省了读 {@code settings.json} 的 {@code profileStats}。
+     * 它们必须能按次切换 —— 开关「是否剔除定时任务与子代理」、换业务时区都是同一本账的
+     * 不同问法，藏在设置里只能等重启才生效。</p>
      */
     @Operation(summary = "累计 Token 用量")
     @GetMapping("/token-usage")
-    public Result<TokenUsageSummaryVO> tokenUsage() {
-        return statsService.currentSummary();
+    public Result<TokenUsageSummaryVO> tokenUsage(
+            @RequestParam(required = false) Boolean includeAutomation,
+            @RequestParam(required = false) String timeZone) {
+        return statsService.currentSummary(new TokenUsageStatsQuery(includeAutomation, timeZone));
     }
 
     /**
-     * 读今年逐日的 Token 用量（活动热力图数据源）。
+     * 读某一年逐日的 Token 用量（活动热力图数据源）。
      *
-     * <p><b>有意不接任何参数</b>：口径只有 Token 用量这一档，窗口固定今年，切天发生在结算时
-     * （{@code token_usage_ledger.stat_day} 已是本地日）。三个维度全都不可自由组合，
-     * 参数化它们只会给「传错」留接口——传个去年、传个时区，后端除了忽略它别无选择，
-     * 而调用方会以为自己生效了。</p>
+     * <p>窗口是自然年，默认取生效业务时区的当年；{@code year} 只在翻年对照时需要。
+     * 切天发生在读侧（按 UTC 终态时刻 + 生效时区），所以换时区等于整张图重新切天。</p>
      */
-    @Operation(summary = "今年每日 Token 用量")
+    @Operation(summary = "每日 Token 用量")
     @GetMapping("/daily-tokens")
-    public Result<DailyTokenUsageVO> dailyTokens() {
-        return statsService.currentYearDailyUsage();
+    public Result<DailyTokenUsageVO> dailyTokens(
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Boolean includeAutomation,
+            @RequestParam(required = false) String timeZone) {
+        return statsService.dailyUsage(year, new TokenUsageStatsQuery(includeAutomation, timeZone));
+    }
+
+    /**
+     * 读用量分布：按模型或按工作区分组，窗口 7D / 30D / ALL。
+     *
+     * <p>{@code groupBy} 与 {@code range} 的非法取值直接失败并说明可选值，不静默回落 ——
+     * 回落会让调用方以为参数生效了。</p>
+     */
+    @Operation(summary = "Token 用量分布")
+    @GetMapping("/token-breakdown")
+    public Result<TokenUsageBreakdownVO> tokenBreakdown(
+            @RequestParam(required = false) String groupBy,
+            @RequestParam(required = false) String range,
+            @RequestParam(required = false) Boolean includeAutomation,
+            @RequestParam(required = false) String timeZone,
+            @RequestParam(required = false) Integer limit) {
+        return statsService.breakdown(new TokenUsageBreakdownQuery(
+                TokenUsageGroupBy.parse(groupBy), TokenUsageRange.parse(range),
+                new TokenUsageStatsQuery(includeAutomation, timeZone), limit));
     }
 }

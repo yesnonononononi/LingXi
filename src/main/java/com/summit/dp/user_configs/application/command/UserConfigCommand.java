@@ -2,6 +2,7 @@ package com.summit.dp.user_configs.application.command;
 
 import com.summit.dp.user_configs.domain.model.BrowserSettings;
 import com.summit.dp.user_configs.domain.model.CollectUrl;
+import com.summit.dp.user_configs.domain.model.ProfileStats;
 import lombok.Builder;
 
 import java.util.List;
@@ -74,6 +75,8 @@ public record UserConfigCommand(
         /** 单篇 wiki 高水位 token 上限；null 表示保持原值。 */
         Integer wikiMaxTokens,
         /** 上下文窗口档位（256k/300k/512k/1m）；null 或空串表示回到未设置（默认 256K）。 */
-        String contextWindow
+        String contextWindow,
+        /** 用量统计偏好局部补丁；null 表示保持原值。 */
+        ProfileStats profileStats
 ) {
 }

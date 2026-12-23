@@ -86,6 +86,10 @@ public class UserConfigPO {
     @JsonSetter(nulls = Nulls.SKIP)
     @Builder.Default
     private Browser browser = new Browser();
+    /** 用量统计偏好（统计口径、热力图展示与单日超限提醒）。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private ProfileStats profileStats = new ProfileStats();
 
     /** 工作空间运行类型等环境设置。 */
     @Data
@@ -302,6 +306,28 @@ public class UserConfigPO {
     public static class Plugin {
         /** 插件启停与 single 槽位仲裁偏好 JSON。 */
         private String prefsJson;
+    }
+
+    /** 用量统计偏好。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class ProfileStats {
+        /** 统计是否计入定时任务与子代理轮次（空则由缺省兜底）。 */
+        private Boolean includeAutomation;
+        /** 单日用量超限提醒开关（空则由缺省兜底）。 */
+        private Boolean dailyAlertEnabled;
+        /** 单日用量阈值（token，空则由缺省兜底）。 */
+        private Long dailyAlertThresholdTokens;
+        /** 热力图周首日：MONDAY / SUNDAY。 */
+        private String weekStartsOn;
+        /** 热力图色阶：BLUE / GREEN / GRAY。 */
+        private String heatmapPalette;
+        /** 业务时区：SYSTEM 或 IANA 时区 ID。 */
+        private String businessTimeZone;
     }
 
     /** 内嵌浏览器与自动化偏好。 */

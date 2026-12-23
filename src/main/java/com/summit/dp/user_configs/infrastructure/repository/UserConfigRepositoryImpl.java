@@ -8,6 +8,7 @@ import com.summit.dp.shared.model.ContextWindowPreset;
 import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.user_configs.domain.model.BrowserSettings;
 import com.summit.dp.user_configs.domain.model.CollectUrl;
+import com.summit.dp.user_configs.domain.model.ProfileStats;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
 import com.summit.dp.user_configs.infrastructure.persistence.po.UserConfigPO;
@@ -91,6 +92,7 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                 .browserUaSanitization(po.getBrowser().getUaSanitization())
                 .browserSettings(toBrowserSettings(po.getBrowser()))
                 .collectUrls(toCollectUrls(po.getBrowser()))
+                .profileStats(toProfileStats(po.getProfileStats()))
                 .autoMemoryDistill(po.getBypass().getMemoryDistill())
                 .modelMaxRetries(model.getRetry().getMaxRetries())
                 .modelMaxRetryDelayMs(model.getRetry().getMaxDelayMs())
@@ -177,6 +179,7 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                         .build())
                 .browser(toBrowserPO(model.getBrowserUaSanitization(), model.getBrowserSettings(),
                         model.resolveCollectUrls()))
+                .profileStats(toProfileStatsPO(model.getProfileStats()))
                 .createTime(model.getCreateAt())
                 .updateTime(model.getUpdateAt())
                 .build();
@@ -185,6 +188,35 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
     @Override
     public Optional<UserConfig> findSingleton() {
         return findById(LocalInstance.SETTINGS_ROW_ID);
+    }
+
+    private static ProfileStats toProfileStats(UserConfigPO.ProfileStats po) {
+        if (po == null) {
+            return null;
+        }
+        return ProfileStats.builder()
+                .includeAutomation(po.getIncludeAutomation())
+                .dailyAlertEnabled(po.getDailyAlertEnabled())
+                .dailyAlertThresholdTokens(po.getDailyAlertThresholdTokens())
+                .weekStartsOn(po.getWeekStartsOn())
+                .heatmapPalette(po.getHeatmapPalette())
+                .businessTimeZone(po.getBusinessTimeZone())
+                .build();
+    }
+
+    /** 域字段全为 null 时不落盘（settings.json 不写空分组）；写过半个字段的补丁则按已归一值整体写出。 */
+    private static UserConfigPO.ProfileStats toProfileStatsPO(ProfileStats stats) {
+        if (stats == null) {
+            return null;
+        }
+        return UserConfigPO.ProfileStats.builder()
+                .includeAutomation(stats.getIncludeAutomation())
+                .dailyAlertEnabled(stats.getDailyAlertEnabled())
+                .dailyAlertThresholdTokens(stats.getDailyAlertThresholdTokens())
+                .weekStartsOn(stats.getWeekStartsOn())
+                .heatmapPalette(stats.getHeatmapPalette())
+                .businessTimeZone(stats.getBusinessTimeZone())
+                .build();
     }
 
     private static BrowserSettings toBrowserSettings(UserConfigPO.Browser browser) {

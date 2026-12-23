@@ -82,6 +82,7 @@ public class UserConfigController {
                 .wikiMaxEntries(request.getWikiMaxEntries())
                 .wikiMaxTokens(request.getWikiMaxTokens())
                 .contextWindow(request.getContextWindow())
+                .profileStats(request.getProfileStats())
                 .build();
     }
 }

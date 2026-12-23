@@ -208,6 +208,8 @@ public class UserConfig {
 
     /** 内嵌浏览器与自动化完整偏好（对应 settings.json 的 browser 分组）。 */
     private BrowserSettings browserSettings;
+    /** 用量统计偏好（对应 settings.json 的 profileStats 分组）；空表示全部取默认。 */
+    private ProfileStats profileStats;
 
     /**
      * 网址收藏列表（对应 settings.json 的 {@code browser.collectUrls}）：右侧栏网页面板的书签。
@@ -672,6 +674,19 @@ public class UserConfig {
         return trimmed;
     }
 
+
+    /**
+     * 局部更新用量统计偏好：仅非 null 字段生效，非法取值由 {@link ProfileStats#mergePatch} 直接拒绝。
+     */
+    public void changeProfileStats(ProfileStats patch) {
+        this.profileStats = ProfileStats.mergePatch(this.profileStats, patch);
+        update();
+    }
+
+    /** 读取侧归一：未设置的字段按默认值补全，前端与统计口径都不必各自猜缺省。 */
+    public ProfileStats resolveProfileStats() {
+        return ProfileStats.resolved(this.profileStats);
+    }
 
     private void update() {
         this.updateAt = Instant.now();

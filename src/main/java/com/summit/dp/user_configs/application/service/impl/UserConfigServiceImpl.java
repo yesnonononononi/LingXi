@@ -239,6 +239,8 @@ public class UserConfigServiceImpl implements UserConfigService {
         if (command.browserSettings() != null) model.changeBrowserSettings(command.browserSettings());
         // 收藏列表整表覆盖：不传保持原值，空数组即清空。
         if (command.collectUrls() != null) model.changeCollectUrls(command.collectUrls());
+        // 统计偏好局部补丁：仅非 null 字段生效，非法取值由领域方法抛 ClientException。
+        if (command.profileStats() != null) model.changeProfileStats(command.profileStats());
         if (command.autoMemoryDistill() != null) model.changeBypassFeature(BypassFeature.MEMORY_DISTILL, command.autoMemoryDistill());
         if (command.pluginPrefsJsonPresent()) model.changePluginPrefsJson(command.pluginPrefsJson());
         // 重试参数不传即保持原值：越界由领域方法抛 ClientException，入口不重复一份区间判断。
@@ -375,6 +377,7 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .browserUaSanitization(model.resolveBrowserUaSanitization())
                 .browserSettings(model.resolveBrowserSettings())
                 .collectUrls(model.resolveCollectUrls())
+                .profileStats(model.resolveProfileStats())
                 .autoMemoryDistill(model.resolveBypassEnabled(BypassFeature.MEMORY_DISTILL))
                 .modelMaxRetries(model.resolveModelMaxRetries())
                 .modelMaxRetryDelayMs(model.resolveModelMaxRetryDelayMs())

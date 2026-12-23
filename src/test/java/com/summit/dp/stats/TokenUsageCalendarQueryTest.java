@@ -1,6 +1,7 @@
 package com.summit.dp.stats;
 
 import com.summit.dp.shared.support.H2TestDatabase;
+import com.summit.dp.stats.application.query.TokenUsageStatsQuery;
 import com.summit.dp.stats.application.service.impl.TokenUsageStatsServiceImpl;
 import com.summit.dp.stats.application.vo.DailyTokenUsagePointVO;
 import com.summit.dp.stats.application.vo.DailyTokenUsageVO;
@@ -140,7 +141,7 @@ class TokenUsageCalendarQueryTest {
 
     private DailyTokenUsageVO query(H2TestDatabase database) {
         TokenUsageStatsServiceImpl service = StatsServiceFixture.service(database);
-        return service.currentYearDailyUsage().getData();
+        return service.dailyUsage(null, TokenUsageStatsQuery.defaults()).getData();
     }
 
     /** 直接写账本：本用例验的是「按天聚合」这条 SQL，结算链路已由 {@link TokenUsageSettlementTest} 覆盖。 */

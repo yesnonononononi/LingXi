@@ -5,6 +5,7 @@ import com.summit.dp.remote.application.RemoteDeviceRevoked;
 import com.summit.dp.session.application.service.SessionStateChanged;
 import com.summit.dp.shared.event.ScheduledTaskChangedEvent;
 import com.summit.dp.shared.event.ScheduledTaskNotificationEvent;
+import com.summit.dp.shared.event.TokenUsageAlertEvent;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.ContextClosedEvent;
@@ -79,6 +80,17 @@ public class ApplicationEventStream {
         }
         for (SseEmitter emitter : connections) {
             send(emitter, "SCHEDULED_TASK", event);
+        }
+    }
+
+    /** 单日 Token 用量越线提醒：推到全部活跃应用事件流，与当前停在哪个会话无关。 */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onTokenUsageAlert(TokenUsageAlertEvent event) {
+        if (event == null) {
+            return;
+        }
+        for (SseEmitter emitter : connections) {
+            send(emitter, "TOKEN_USAGE_ALERT", event);
         }
     }
 

@@ -53,6 +53,10 @@ class CrashTurnUsageSettlementTest {
     private static final int INPUT_TOKENS = 200;
     private static final int OUTPUT_TOKENS = 60;
 
+    /** 读侧口径：全按配置。 */
+    private static final com.summit.dp.stats.application.query.TokenUsageStatsQuery QUERY =
+            com.summit.dp.stats.application.query.TokenUsageStatsQuery.defaults();
+
     private H2TestDatabase database;
     private ChatTurnMapper chatTurnMapper;
     private ChatTurnServiceImpl turns;
@@ -90,14 +94,14 @@ class CrashTurnUsageSettlementTest {
         // 崩溃前结算：还没有结束时间，账本不得把它算进来（否则等于凭空造出一次消耗）。
         stats.settleOnce();
         assertNull(chatTurnMapper.selectById(TURN_ID).getCompletedAt(), "崩溃时轮次没有结束时间");
-        assertEquals(0L, stats.currentSummary().getData().totalTokens(), "没有结束时间的轮次不入账");
+        assertEquals(0L, stats.currentSummary(QUERY).getData().totalTokens(), "没有结束时间的轮次不入账");
 
         // 重启：收尸补结束时间 + 触发对账（等价于 ChatTurnStartupReaper 的两步）。
         assertEquals(1, turns.reapOrphans(), "崩溃残留的 RUNNING 轮次应被收口");
         assertNotNull(chatTurnMapper.selectById(TURN_ID).getCompletedAt(), "收尸必须补上结束时间");
         stats.settleOnce();
 
-        TokenUsageSummaryVO settled = stats.currentSummary().getData();
+        TokenUsageSummaryVO settled = stats.currentSummary(QUERY).getData();
         assertEquals(TOTAL_TOKENS, settled.totalTokens(), "崩溃执行已消耗的用量必须进账本");
         assertEquals(1L, settled.turnCount());
         assertEquals(INPUT_TOKENS, settled.inputTokens());

@@ -33,6 +33,10 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  */
 class TokenUsageSettlementTest {
 
+    /** 读侧口径：全按配置（设置行为缺省偏好）。 */
+    private static final com.summit.dp.stats.application.query.TokenUsageStatsQuery QUERY =
+            com.summit.dp.stats.application.query.TokenUsageStatsQuery.defaults();
+
     /** 用例里的逻辑时区：与生产一致，取本机时区。 */
     private static final ZoneId ZONE = ZoneId.systemDefault();
 
@@ -58,11 +62,11 @@ class TokenUsageSettlementTest {
         insertTurn(1001L, 100L, "2026-03-01T02:00:00Z", "2026-03-01T02:01:00Z");
 
         service.settleOnce();
-        TokenUsageSummaryVO first = service.currentSummary().getData();
+        TokenUsageSummaryVO first = service.currentSummary(QUERY).getData();
 
         service.settleOnce();
         service.settleOnce();
-        TokenUsageSummaryVO again = service.currentSummary().getData();
+        TokenUsageSummaryVO again = service.currentSummary(QUERY).getData();
 
         assertEquals(100L, first.totalTokens(), "首次结算应计入该轮用量");
         assertEquals(1L, first.turnCount());
@@ -75,13 +79,13 @@ class TokenUsageSettlementTest {
     void largerUsageOnSameTurnOnlyCountsTheDifference() {
         insertTurn(1001L, 100L, "2026-03-01T02:00:00Z", "2026-03-01T02:01:00Z");
         service.settleOnce();
-        assertEquals(100L, service.currentSummary().getData().totalTokens());
+        assertEquals(100L, service.currentSummary(QUERY).getData().totalTokens());
 
         // resume 之后框架带着最终用量再次收口：同一轮，值从 100 变成 260。
         updateTurnTotal(1001L, 260L, 210L, 50L);
         service.settleOnce();
 
-        TokenUsageSummaryVO settled = service.currentSummary().getData();
+        TokenUsageSummaryVO settled = service.currentSummary(QUERY).getData();
         assertEquals(260L, settled.totalTokens(), "必须补上 160 的增量，而不是再加一次 260");
         assertEquals(1L, settled.turnCount(), "同一轮不得被算成两轮");
         assertEquals(210L, settled.inputTokens());
@@ -95,17 +99,17 @@ class TokenUsageSettlementTest {
         insertTurnOnLocalDay(1001L, 400L, today);
         insertTurnOnLocalDay(1002L, 600L, today);
         service.settleOnce();
-        assertEquals(1000L, service.currentSummary().getData().totalTokens());
-        assertEquals(1000L, service.currentYearDailyUsage().getData().totalTokens());
+        assertEquals(1000L, service.currentSummary(QUERY).getData().totalTokens());
+        assertEquals(1000L, service.dailyUsage(null, QUERY).getData().totalTokens());
 
         // SessionDataPurger#purge 的真实动作：轮次行随会话一起删掉。
         databases.get(0).execute("DELETE FROM chat_turn");
         service.settleOnce();
 
-        TokenUsageSummaryVO afterPurge = service.currentSummary().getData();
+        TokenUsageSummaryVO afterPurge = service.currentSummary(QUERY).getData();
         assertEquals(1000L, afterPurge.totalTokens(), "删会话是「不看了」，不是「没花过」");
         assertEquals(2L, afterPurge.turnCount());
-        assertEquals(1000L, service.currentYearDailyUsage().getData().totalTokens(),
+        assertEquals(1000L, service.dailyUsage(null, QUERY).getData().totalTokens(),
                 "热力图读账本，删会话后当天用量同样不能变浅");
     }
 
@@ -127,7 +131,7 @@ class TokenUsageSettlementTest {
         insertTurnOnLocalDay(2004L, 120L, today.toString());
 
         service.settleOnce();
-        TokenUsageSummaryVO settled = service.currentSummary().getData();
+        TokenUsageSummaryVO settled = service.currentSummary(QUERY).getData();
 
         assertEquals(470L, settled.totalTokens());
         assertEquals(300L, settled.peakDailyTokens(), "峰值取单日本地日合计，不是单轮最大值");
@@ -147,7 +151,7 @@ class TokenUsageSettlementTest {
         // 昨天首次收口：600。
         insertTurnOnLocalDay(1001L, 600L, yesterday.toString());
         service.settleOnce();
-        assertEquals(600L, service.currentSummary().getData().peakDailyTokens());
+        assertEquals(600L, service.currentSummary(QUERY).getData().peakDailyTokens());
 
         // resume 之后再收口：同一轮的完成时间被搬到今天，用量变成 1100。
         // 账本按 turn_id 覆盖写 ⇒ 今天这一行直接是 1100，昨天不再有这一轮。
@@ -155,12 +159,12 @@ class TokenUsageSettlementTest {
         updateTurnTotal(1001L, 1100L, 900L, 200L);
         service.settleOnce();
 
-        TokenUsageSummaryVO settled = service.currentSummary().getData();
+        TokenUsageSummaryVO settled = service.currentSummary(QUERY).getData();
         assertEquals(1100L, settled.totalTokens(), "同一轮只补差值：600 → 1100");
         assertEquals(1100L, settled.peakDailyTokens(),
                 "峰值必须按账本重算：增量状态机会把 600 留在昨天、把差值记在今天，峰值停在 600");
         assertEquals(1100L, settled.todayTokens(), "今天这一天的合计就是 1100");
-        assertEquals(1100L, service.currentYearDailyUsage().getData().maxDailyTokens(),
+        assertEquals(1100L, service.dailyUsage(null, QUERY).getData().maxDailyTokens(),
                 "热力图最亮的那一格与统计条的峰值必须来自同一份聚合");
     }
 
@@ -175,7 +179,7 @@ class TokenUsageSettlementTest {
                 + " TIMESTAMP '2026-03-01 05:00:05')");
 
         service.settleOnce();
-        TokenUsageSummaryVO settled = service.currentSummary().getData();
+        TokenUsageSummaryVO settled = service.currentSummary(QUERY).getData();
 
         assertEquals(30L, settled.totalTokens(), "只有两轮有用量，NULL 那轮不得计入");
         assertEquals(2L, settled.turnCount());
@@ -195,7 +199,7 @@ class TokenUsageSettlementTest {
                 + " TIMESTAMP '" + utcWallClock(Instant.parse("2026-03-01T02:01:00Z")) + "', 1001)");
 
         service.settleOnce();
-        TokenUsageSummaryVO settled = service.currentSummary().getData();
+        TokenUsageSummaryVO settled = service.currentSummary(QUERY).getData();
 
         assertEquals(100L, settled.totalTokens(), "复制行不是新消耗，总量不得翻倍");
         assertEquals(1L, settled.turnCount(), "同一笔消耗只能算一轮");

@@ -3,6 +3,8 @@ package com.summit.dp.stats.domain.repository;
 import com.summit.ddd.domain.repository.RepositoryTemplate;
 import com.summit.dp.stats.domain.model.TokenUsageLedger;
 
+import java.util.List;
+
 /**
  * Token 账本仓储：只增，不随会话删除而减少。
  *
@@ -21,4 +23,12 @@ public interface TokenUsageLedgerRepository extends RepositoryTemplate<TokenUsag
      * @param ledger 账本行
      */
     void upsert(TokenUsageLedger ledger);
+
+    /**
+     * 读出账本行供统计聚合。
+     *
+     * @param includeAutomation 是否把定时任务审计会话与子代理轮次也读进来
+     * @return 账本行，按轮次 id 升序
+     */
+    List<TokenUsageLedger> findRows(boolean includeAutomation);
 }

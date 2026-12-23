@@ -3,6 +3,7 @@ package com.summit.dp.user_configs.api.request;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.summit.dp.user_configs.domain.model.BrowserSettings;
 import com.summit.dp.user_configs.domain.model.CollectUrl;
+import com.summit.dp.user_configs.domain.model.ProfileStats;
 import lombok.Data;
 
 import java.util.List;
@@ -104,6 +105,9 @@ public class UserConfigRequest {
     private BrowserSettings browserSettings;
     /** 网址收藏列表（整表替换；不传保持原值，空数组清空收藏） */
     private List<CollectUrl> collectUrls;
+    /** 用量统计偏好局部补丁（仅非 null 字段生效，空表示保持原值） */
+    private ProfileStats profileStats;
+
     /** 执行收口后是否旁路自动沉淀记忆（空表示保持原值；显式布尔才是设置项） */
     private Boolean autoMemoryDistill;
     /** 最大重试次数（0 = 不重试；不传保持原值） */
