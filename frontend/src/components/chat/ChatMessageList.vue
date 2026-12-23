@@ -11,15 +11,18 @@
     :hasMore="!isLoading && !!hasMore"
     :loading="isLoadingMore"
     loadingText=""
+    :preserve-scroll="!windowReady"
+    :native-anchor="!windowReady"
     @load="emit('load')"
     @scroll="handleScroll"
   >
     <div :class="['w-full', { 'lx-chat-canvas': !compact }]">
-    <div ref="listRef" :class="['flex-1 w-full space-y-3', compact ? 'px-3.5 py-4' : 'max-w-lx-chat mx-auto pt-6 pb-3 px-4']">
+    <!-- 内边距与失败横幅留在窗口坐标系之外：listRef 的顶边就是量高原点，不扣掉就整体错位 -->
+    <div :class="['w-full', compact ? 'px-3.5 pt-4' : 'max-w-lx-chat mx-auto pt-6 pb-3 px-4']">
       <!-- 历史消息加载失败：可见失败态 + 重试 -->
       <div
         v-if="historyLoadError"
-        :class="['flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs', isDark ? 'bg-lx-danger/40 border-lx-danger/60 text-lx-danger' : 'bg-lx-danger-soft border-lx-danger-soft text-lx-danger']"
+        :class="['flex items-center justify-between gap-2 px-3 py-2 mb-3 rounded-xl border text-xs', isDark ? 'bg-lx-danger/40 border-lx-danger/60 text-lx-danger' : 'bg-lx-danger-soft border-lx-danger-soft text-lx-danger']"
       >
         <span>{{ historyLoadError }}</span>
         <button
@@ -30,6 +33,8 @@
                     {{ t('common.retry') }}
         </button>
       </div>
+
+      <div ref="listRef" class="w-full">
 
       <!-- 首次会话消息加载中 -->
       <LxSkeleton
@@ -63,11 +68,12 @@
         <div
           v-if="topSpacerHeight > 0"
           class="pointer-events-none"
-          :style="{height: topSpacerHeight + 'px', margin: '0'}"
+          :style="{height: topSpacerHeight + 'px'}"
           aria-hidden="true"
         ></div>
-        <template v-for="entry in visibleMessages" :key="entry.message.id">
-          <div :data-message-slot="entry.message.id" :data-message-id="entry.message.id" class="min-w-0">
+        <template v-for="entry in visibleMessages" :key="entry.key">
+          <div class="min-w-0" :style="{paddingBottom: rowGapPx}">
+          <div :data-message-slot="entry.key" :data-message-id="entry.key" class="min-w-0">
           <SlotOutlet
             name="conversation.message.item"
             kind="single"
@@ -128,14 +134,16 @@
             />
           </SlotOutlet>
           </div>
+          </div>
         </template>
         <div
           v-if="bottomSpacerHeight > 0"
           class="pointer-events-none"
-          :style="{height: bottomSpacerHeight + 'px', margin: '0'}"
+          :style="{height: bottomSpacerHeight + 'px'}"
           aria-hidden="true"
         ></div>
       </template>
+      </div>
     </div>
     </div>
   </ScrollCursorLoader>
@@ -152,6 +160,7 @@ import ScrollCursorLoader from '../common/ScrollCursorLoader.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
 import ChatMessageItem from './ChatMessageItem.vue';
 import {useMessageVirtualScroll} from '../../views/chat/useMessageVirtualScroll';
+import {MESSAGE_ROW_GAP_PX, messageSlotKeys} from '../../views/chat/messageWindow';
 
 const slotOverrides = inject(CHAT_MESSAGE_SLOTS_KEY, undefined);
 const injectedMessageItem = computed(() => slotOverrides?.messageItem);
@@ -202,6 +211,9 @@ const computedLastAssistantIndex = computed(() => {
 
 const listRef = ref<HTMLElement | null>(null);
 
+/** 行槽底部间距：写在槽自己身上，模型就不用再猜它算不算在行高里。 */
+const rowGapPx = `${MESSAGE_ROW_GAP_PX}px`;
+
 /** 窗口化渲染：量不到布局时退回整列渲染，绝不出空白面板。 */
 const {
   ready: windowReady,
@@ -209,16 +221,27 @@ const {
   handleScroll: handleWindowScroll
 } = useMessageVirtualScroll({
   messages: () => props.messages ?? [],
+  sessionId: () => props.sessionId,
   container: () => scrollLoaderRef.value?.getContainer?.() ?? null,
   list: () => listRef.value
 });
 
+/** 槽键：同 id 不同对象的气泡靠它区分，模板 key 与行高表、锚点用的是同一套。 */
+const slotKeys = computed(() => messageSlotKeys(props.messages ?? []));
+
 const visibleMessages = computed(() => {
   const messages = props.messages ?? [];
-  if (!windowReady.value) return messages.map((message, index) => ({message, index}));
+  const keys = slotKeys.value;
+  if (!windowReady.value) {
+    return messages.map((message, index) => ({message, index, key: keys[index]}));
+  }
   const start = Math.min(Math.max(windowPlan.value.start, 0), messages.length);
   const end = Math.min(Math.max(windowPlan.value.end, start), messages.length);
-  return messages.slice(start, end).map((message, offset) => ({message, index: start + offset}));
+  return messages.slice(start, end).map((message, offset) => ({
+    message,
+    index: start + offset,
+    key: keys[start + offset],
+  }));
 });
 
 const topSpacerHeight = computed(() => (windowReady.value ? windowPlan.value.topSpacer : 0));
@@ -229,12 +252,34 @@ const handleScroll = (e: Event) => {
   handleWindowScroll();
 };
 
+/**
+ * 顶页翻页的位置补偿归谁做。
+ *
+ * <p>进入窗口化后位置由 {@code useMessageVirtualScroll} 统一负责（它能把前置段算进模型），
+ * 滚动加载器再补一次就是二次补偿。滚动器自己排的那份补偿（triggerLoad 时预置的）同样要关掉，
+ * 因此 {@code preserve-scroll} 也一并按 ready 关闭。</p>
+ */
+let loaderPrependArmed = false;
+
+const beforePrepend = () => {
+  loaderPrependArmed = !windowReady.value;
+  if (loaderPrependArmed) scrollLoaderRef.value?.beforePrepend();
+};
+
+const afterPrepend = () => {
+  if (!loaderPrependArmed) return;
+  loaderPrependArmed = false;
+  scrollLoaderRef.value?.afterPrepend();
+};
+
 defineExpose({
   scrollToBottom: (behavior?: ScrollBehavior) => scrollLoaderRef.value?.scrollToBottom(behavior),
   scrollToTop: (behavior?: ScrollBehavior) => scrollLoaderRef.value?.scrollToTop(behavior),
-  beforePrepend: () => scrollLoaderRef.value?.beforePrepend(),
-  afterPrepend: () => scrollLoaderRef.value?.afterPrepend(),
-  restoreScrollPosition: () => scrollLoaderRef.value?.restoreScrollPosition(),
+  beforePrepend,
+  afterPrepend,
+  restoreScrollPosition: () => {
+    if (!windowReady.value) scrollLoaderRef.value?.restoreScrollPosition();
+  },
   getContainer: () => scrollLoaderRef.value?.getContainer(),
   containerRef: computed(() => scrollLoaderRef.value?.containerRef),
   scrollLoaderRef

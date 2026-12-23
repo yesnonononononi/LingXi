@@ -177,6 +177,12 @@ export function useChatScroll(options: ChatScrollOptions) {
       isSmoothScrolling = false;
       programmaticScrollTimer = null;
       updateScrollMetrics();
+      // 收敛：消息列表窗口化后 scrollHeight 是「已测行 + 未测行按兜底估」算出来的，
+      // 这一滚可能落不到真正的底部（实测行高替掉估算值后内容又长高一截）。
+      // 吸底意图还在就补滚一次，否则视口停在半路，下一拍还会被当成用户上滑把自动吸底关掉。
+      if (shouldAutoScroll.value && !isNearBottom.value) {
+        performScrollToBottom('auto');
+      }
     }, duration);
   };
 

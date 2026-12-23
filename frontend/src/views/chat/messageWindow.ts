@@ -23,6 +23,29 @@ export interface MessageWindowPlan {
   bottomSpacer: number;
 }
 
+/**
+ * 消息槽的渲染键（也是行高表与锚点的键）：正常就是消息 id。
+ *
+ * <p>聚合器给同一轮的助手气泡发稳定 id，跨页各聚合一次就会出现两条同 id 不同对象的气泡
+ * （见 {@code utils/session.ts} 的键说明）；拿裸 id 当键时两行会争同一格缓存，
+ * 渲染 key 重复更会让 Vue 把两行错配。这里按出现次序给重复项补后缀。</p>
+ */
+export function messageSlotKeys(messages: readonly {id: string}[]): string[] {
+  const taken = new Set<string>();
+  return messages.map(message => {
+    const id = message.id;
+    if (!taken.has(id)) {
+      taken.add(id);
+      return id;
+    }
+    let suffix = 2;
+    while (taken.has(`${id}#${suffix}`)) suffix++;
+    const key = `${id}#${suffix}`;
+    taken.add(key);
+    return key;
+  });
+}
+
 /** 单行槽高：量到就用实测值，没量到用兜底值，两者都加上行距。 */
 export function messageRowSlotHeight(
   id: string,
@@ -34,10 +57,34 @@ export function messageRowSlotHeight(
 }
 
 /**
+ * 触顶前置插入的那一段在模型坐标系里占的高度。
+ *
+ * <p>新插入的行还没进过视口、没有实测高度，占位只能按兜底行高估。这段位移直接决定
+ * 滚动位置的补偿量，算错就等于把用户丢到新历史页顶部。</p>
+ *
+ * @param keys 新消息序列的槽键（旧 → 新，已含前置段）
+ * @param count 前置段条数
+ * @param heights 已测行高表
+ * @param fallback 未测行高的兜底值
+ */
+export function prependedSlotHeight(
+  keys: readonly string[],
+  count: number,
+  heights: ReadonlyMap<string, number>,
+  fallback: number,
+): number {
+  let total = 0;
+  for (let index = 0; index < count; index++) {
+    total += messageRowSlotHeight(keys[index], heights, fallback);
+  }
+  return total;
+}
+
+/**
  * 由视口上下边界推出渲染窗口。
  *
- * @param ids      消息 id 序列（旧 → 新，与列表渲染顺序一致）
- * @param heights  已测行高表（键为消息 id，值为像素高）
+ * @param ids      消息槽键序列（旧 → 新，与列表渲染顺序一致）
+ * @param heights  已测行高表（键为槽键，值为像素高）
  * @param fallback 未测行高的兜底值
  * @param viewTop  视口顶边在列表坐标系里的位置（列表顶为 0；上滚会变成负值）
  * @param viewBottom 视口底边在同一坐标系里的位置

@@ -22,6 +22,8 @@ const props = withDefaults(defineProps<{
   showFinished?: boolean;
   /** 是否禁用监听 */
   disabled?: boolean;
+  /** 是否交给浏览器原生滚动锚定；滚动位置由调用方自己补偿时必须关掉，两套补偿打架就是跳屏 */
+  nativeAnchor?: boolean;
 }>(), {
   hasMore: false,
   loading: false,
@@ -31,7 +33,8 @@ const props = withDefaults(defineProps<{
   loadingText: '',
   finishedText: '',
   showFinished: false,
-  disabled: false
+  disabled: false,
+  nativeAnchor: true
 });
 
 const emit = defineEmits<{
@@ -173,6 +176,7 @@ defineExpose({
     ref="containerRef"
     class="relative w-full h-full overflow-y-auto"
     style="overflow-anchor: auto; scrollbar-gutter: stable;"
+    :style="nativeAnchor ? undefined : {overflowAnchor: 'none'}"
     @scroll="handleScroll"
   >
     <!-- 顶部历史加载动画条：平滑过渡展开/收起，带微光圈与平滑指示动画 -->

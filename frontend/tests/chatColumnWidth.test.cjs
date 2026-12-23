@@ -40,7 +40,7 @@ const CONSUMERS = [
   {
     rel: '../src/components/chat/ChatMessageList.vue',
     label: '消息列表容器',
-    // :class="['flex-1 w-full space-y-3', compact ? 'px-3.5 py-4' : 'max-w-lx-chat mx-auto pt-6 pb-3 px-4']"
+    // :class="['w-full', compact ? 'px-3.5 pt-4' : 'max-w-lx-chat mx-auto pt-6 pb-3 px-4']"
     anchor: /max-w-lx-chat\s+mx-auto\s+pt-6\s+pb-3\s+px-4/,
   },
   {
@@ -327,4 +327,25 @@ test('C7 用户气泡自身的 sm:max-w-2xl 不受影响（不在本次范围内
     /sm:max-w-2xl/,
     '用户气泡的 sm:max-w-2xl 属于气泡自身上限，不应被列宽改造波及'
   );
+});
+
+/** 内边距 / 行距工具类：窗口宿主身上不该出现这些，否则它就不是零点容器。 */
+const PADDING_OR_GAP_CLASS = /(?:^|\s)(?:p|px|py|pt|pb|pl|pr|space-y)-[^\s"']+/;
+
+/**
+ * C9 消息窗口宿主（`ref="listRef"`）必须是「零点容器」：不带内边距、不带行距。
+ *
+ * <p>行高表、两端占位与 `viewTop` 全以它的顶边为原点。把 padding 或 `space-y-3` 放回它身上，
+ * 每一行就多一层边距，`topSpacer` 后第一条消息的位置跟着偷跑一个行距 ——
+ * 表现是窗口边界每次在 0 与 >0 之间切换都抖一下。行距必须写在消息槽自己的外层。
+ */
+test('C9 消息窗口宿主不带内边距与行距，行距写在消息槽外层', () => {
+  assert.ok(PADDING_OR_GAP_CLASS.test('w-full pt-6 space-y-3'), '扫描器失灵：命中不到 padding/行距类名');
+  const list = CONSUMERS.find((consumer) => consumer.rel.endsWith('ChatMessageList.vue'));
+  const host = scanElementTags(list.source).find((tag) => /\sref="listRef"/.test(tag));
+  assert.notEqual(host, undefined, '未找到消息窗口宿主（ref="listRef"）');
+  assert.equal(PADDING_OR_GAP_CLASS.test(classTextOfTag(host)), false,
+    `消息窗口宿主不得带内边距或行距：${classTextOfTag(host)}`);
+  assert.match(list.source, /:style="\{paddingBottom: rowGapPx\}"/,
+    '每条消息槽外层必须自带行距（与 MESSAGE_ROW_GAP_PX 同一个值）');
 });
