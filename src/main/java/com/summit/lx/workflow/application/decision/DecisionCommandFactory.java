@@ -33,15 +33,21 @@ public class DecisionCommandFactory {
      */
     public SlotDecisionCommand assemble(DecisionSubmission submission) {
         ToolCall card = submission.card();
-        String digest = CommandDigest.build(card.getId(), submission.conversationId(),
-                submission.digestVersion(), submission.action().wireValue(), submission.text());
         if (twoPhase(card)) {
+            String digest = CommandDigest.build(card.getId(), submission.conversationId(),
+                    submission.digestVersion(), submission.action().wireValue(), submission.text());
             return new TwoPhaseDecision(submission.conversationId(), card.getId(), submission.commandId(),
                     submission.expectedVersion(), submission.action(), digest,
                     ResumeIntent.COORDINATOR, submission.settledCallback());
         }
+        String digest = submission.decisionAnswers().isEmpty()
+                ? CommandDigest.build(card.getId(), submission.conversationId(),
+                        submission.digestVersion(), submission.action().wireValue(), submission.text())
+                : CommandDigest.build(card.getId(), submission.conversationId(),
+                        submission.digestVersion(), submission.action().wireValue(), submission.text(),
+                        CommandDigest.formatEntries(submission.decisionAnswers()));
         return new ImmediateDecision(submission.conversationId(), card.getId(), submission.commandId(),
-                submission.expectedVersion(), submission.action(), submission.text(), digest,
-                ResumeIntent.COORDINATOR, submission.settledCallback());
+                submission.expectedVersion(), submission.action(), submission.text(),
+                submission.decisionAnswers(), digest, ResumeIntent.COORDINATOR, submission.settledCallback());
     }
 }

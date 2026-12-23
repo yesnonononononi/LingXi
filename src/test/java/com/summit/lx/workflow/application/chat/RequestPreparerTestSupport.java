@@ -113,6 +113,7 @@ public final class RequestPreparerTestSupport {
     /** 输入 Schema 格式化器；未显式指定时按当前附件/草稿图存储现搭一份。 */
     private ChatInputSchemaFormatter chatInputSchemaFormatter;
     private AcpPeerRegistryService acpPeerRegistryService = mock(AcpPeerRegistryService.class);
+    private ExecutorPermissionResolver executorPermissionResolver;
 
     private RequestPreparerTestSupport() {
         this.sessionService = mock(SessionService.class);
@@ -329,6 +330,11 @@ public final class RequestPreparerTestSupport {
         return this;
     }
 
+    public RequestPreparerTestSupport executorPermissionResolver(ExecutorPermissionResolver value) {
+        this.executorPermissionResolver = value;
+        return this;
+    }
+
     /**
      * 装配被测对象。
      *
@@ -373,7 +379,10 @@ public final class RequestPreparerTestSupport {
                 sessionAttachments,          // 27 sessionAttachments
                 sessionAutoNamer,            // 28 sessionAutoNamer
                 formatter(),                 // 29 chatInputSchemaFormatter
-                acpPeerRegistryService);     // 30 acpPeerRegistryService
+                acpPeerRegistryService,      // 30 acpPeerRegistryService
+                executorPermissionResolver != null
+                        ? executorPermissionResolver
+                        : new ExecutorPermissionResolver(agentService, teamService)); // 31 executorPermissionResolver
     }
 
     /** 默认格式化器：与生产同构的策略集，归档器共用这一份附件/草稿图存储。 */

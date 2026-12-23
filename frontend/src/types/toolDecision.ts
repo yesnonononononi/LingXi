@@ -10,6 +10,8 @@ export interface ToolDecisionPayload {
   action: ToolCallAction;
   /** 用户答复原文（ANSWER 必填，PLAN/COMMAND 的补充建议选填） */
   text?: string;
+  /** PLAN 卡片内嵌待拍板项答案映射（decisionId -> answer） */
+  decisionAnswers?: Record<string, string>;
   /** 卡片当前版本；提交给后端做冲突判定，避免过期界面覆盖先到的结论 */
   expectedVersion?: string | number | null;
 }

@@ -30,7 +30,7 @@ import type {
     WorkspaceVO
 } from '../types/chat';
 import type {TurnViewVO} from '../types/block';
-import type {ChoiceAnswersPayload, ChoiceAnswersReceipt} from '../types/toolDecision';
+import type {ChoiceAnswersPayload, ChoiceAnswersReceipt, ToolDecisionPayload} from '../types/toolDecision';
 
 /**
  * fetch* 的判别结果：让调用方能区分「加载失败（可重试）」与「确实为空」。
@@ -98,32 +98,22 @@ export const chatApi = {
    * <p><b>为什么不再建流</b>：恢复期的实时事实全部由会话级 v3 流下发。请求级 SSE 与会话级流
    * 会各渲染一遍同一批事件（子会话思考/正文逐字双写）。回执只承诺「决策已落库 + 恢复处置」，
    * 供调用方控制按钮等待/错误提示；请求失败**不得**擅自改动卡片的业务状态。</p>
-   *
-   * @param conversationId 归属会话 id（= session.id）
-   * @param toolCallId     决策锚点（tool_call.id / 模型 call_id）
-   * @param action         动作判别：APPROVE / REJECT / ANSWER
-   * @param expectedVersion 客户端看到的卡片版本（可空）；与库中不符即冲突
-   * @param commandId      决策命令身份；同 ID 重试不重复提交
    */
   async answerChoices(payload: ChoiceAnswersPayload): Promise<ChoiceAnswersReceipt> {
     return ToolCallAPI.answerChoices(payload);
   },
 
   async decideToolCall(
-    conversationId: string | number,
-    toolCallId: string,
-    action: 'APPROVE' | 'REJECT' | 'ANSWER',
-    text: string,
-    expectedVersion?: string | number | null,
-    commandId?: string
+    payload: ToolDecisionPayload & { commandId?: string }
   ): Promise<ToolCallDecisionReceipt> {
     return ToolCallAPI.decide({
-      conversationId,
-      toolCallId,
-      commandId: commandId ?? createLocalId('cmd-decision'),
-      expectedVersion: expectedVersion ?? null,
-      action,
-      text
+      conversationId: payload.conversationId,
+      toolCallId: payload.toolCallId,
+      commandId: payload.commandId ?? createLocalId('cmd-decision'),
+      expectedVersion: payload.expectedVersion ?? null,
+      action: payload.action,
+      text: payload.text ?? '',
+      decisionAnswers: payload.decisionAnswers,
     });
   },
 

@@ -158,9 +158,11 @@ class ToolCallDecisionAsyncContractTest {
                 provider(executionRepository), modelContextService, transactions, new CoordinatorResumeAcceptance(coordinator),
                 unresolvedGate,
                 new ImmediateSlotResolutionStrategy(converter,
-                        new ChoiceAnswersValidator(new ObjectMapper(), mock(MessageRepository.class)), toolCallRepository),
+                        new ChoiceAnswersValidator(new ObjectMapper(), mock(MessageRepository.class)), toolCallRepository,
+                        mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class)),
                 new TwoPhaseApprovalStrategy(mock(TwoPhaseApprovalExecutor.class), toolCallRepository, converter),
-                handlers);
+                handlers,
+                mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class));
         return new ToolCallDecisionService(new DecisionStreamTemplate(executionLocator, sseEventPublisher),
                 new DecisionCommandFactory(converter, handlers), engine, contract);
     }

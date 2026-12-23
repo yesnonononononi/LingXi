@@ -1,6 +1,7 @@
 package com.summit.lx.acp.contract;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * ACP 统一控制面请求体集合。
@@ -58,12 +59,16 @@ public final class AcpRequests {
     ) {
     }
 
-    /** 人工交互决策请求（权限审批或结构化提问）。 */
+    /** 人工交互决策请求（权限审批、计划审批或结构化提问）。 */
     public record InteractionResponseRequest(
             String commandId,
             String action,
             Long expectedVersion,
-            String text
+            String text,
+            Map<String, String> decisionAnswers
     ) {
+        public InteractionResponseRequest(String commandId, String action, Long expectedVersion, String text) {
+            this(commandId, action, expectedVersion, text, null);
+        }
     }
 }

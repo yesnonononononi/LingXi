@@ -237,14 +237,40 @@ class RequestPreparerExecutionBindingTest {
     }
 
     @Test
-    @DisplayName("/plan 落在只读访问档位上：受理前直接拒，不静默退化成普通只读轮")
-    void planCommandIsRejectedUnderReadOnlyAccessTier() {
+    @DisplayName("/plan 落在只读访问档位上：允许受理，仍以只读执行并标记 PLAN_MODE 与模型侧规划指引")
+    void planCommandIsAcceptedUnderReadOnlyAccessTier() {
         stubSession(SessionVO.builder().id(SESSION_ID).build());
         stubDefaultAgentMode(AgentPermissionMode.READ_ONLY_REVIEW);
 
-        ClientException error = assertThrows(ClientException.class, () -> preparer.prepare(command(true)));
+        RuntimeContext context = preparer.prepare(command(true));
 
-        assertTrue(error.getMessage().contains("只读访问"), error.getMessage());
+        assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, context.permissionMode());
+        assertTrue(context.plan());
+        assertTrue(context.pendingUserMessage().text().contains("create_plan"),
+                "发给模型的消息应追加规划模式指引");
+        assertTrue(context.pendingUserMessage().text().contains("decisions"));
+        assertTrue(context.pendingUserMessage().text().contains("require_choice"));
+        assertEquals("你好", context.displayUserMessage().text(), "用户展示原文不得混入规划指引");
+        var request = preparer.buildRequest(
+                new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context);
+        assertEquals(Boolean.TRUE,
+                request.runtimeParametersOrDefault().getAttributes().get(ExecutionAttributes.PLAN_MODE));
+        assertFalse(request.getContextSpec().getSystemPrompt().contains("规划模式指引"),
+                "严禁改写 systemPrompt 以保前缀缓存");
+    }
+
+    @Test
+    @DisplayName("普通轮次不设置 PLAN_MODE 且不追加规划指引")
+    void normalRoundOmitsPlanModeAndGuidance() {
+        stubSession(SessionVO.builder().id(SESSION_ID).build());
+        stubDefaultAgentMode(AgentPermissionMode.FULL_ACCESS);
+
+        RuntimeContext context = preparer.prepare(command(false));
+        var request = preparer.buildRequest(
+                new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context);
+
+        assertFalse(request.runtimeParametersOrDefault().getAttributes().containsKey(ExecutionAttributes.PLAN_MODE));
+        assertEquals("你好", context.pendingUserMessage().text());
     }
 
     @Test

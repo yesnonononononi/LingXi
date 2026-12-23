@@ -219,8 +219,10 @@ class CommandTwoPhaseGuardTest {
         commandStrategy = new TwoPhaseApprovalStrategy(executor, tools, converter);
         engine = new InteractionDecisionEngine(tools, converter, provider(executions), contexts, transactions,
                 new CoordinatorResumeAcceptance(coordinator), new UnresolvedToolSuspensionGate(tools),
-                new ImmediateSlotResolutionStrategy(converter, mock(ChoiceAnswersValidator.class), tools),
-                commandStrategy, commandHandlers());
+                new ImmediateSlotResolutionStrategy(converter, mock(ChoiceAnswersValidator.class), tools,
+                        mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class)),
+                commandStrategy, commandHandlers(),
+                mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class));
         ReactiveDecisionContract reactive = new ReactiveDecisionContract(
                 new CardAvailabilityPolicy(new HarnessExecutionGate(provider(executions), provider(activity))));
         DecisionStreamTemplate streamTemplate = new DecisionStreamTemplate(locator(), sse);
@@ -536,8 +538,10 @@ class CommandTwoPhaseGuardTest {
         commandStrategy = new TwoPhaseApprovalStrategy(replacement, tools, converter);
         engine = new InteractionDecisionEngine(tools, converter, provider(executions), contexts, transactions,
                 new CoordinatorResumeAcceptance(coordinator), new UnresolvedToolSuspensionGate(tools),
-                new ImmediateSlotResolutionStrategy(converter, mock(ChoiceAnswersValidator.class), tools),
-                commandStrategy, commandHandlers());
+                new ImmediateSlotResolutionStrategy(converter, mock(ChoiceAnswersValidator.class), tools,
+                        mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class)),
+                commandStrategy, commandHandlers(),
+                mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class));
         ReactiveDecisionContract reactive = new ReactiveDecisionContract(
                 new CardAvailabilityPolicy(new HarnessExecutionGate(provider(executions), provider(activity))));
         DecisionStreamTemplate streamTemplate = new DecisionStreamTemplate(locator(), sse);

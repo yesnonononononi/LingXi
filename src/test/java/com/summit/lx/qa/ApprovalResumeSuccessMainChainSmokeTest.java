@@ -145,7 +145,8 @@ class ApprovalResumeSuccessMainChainSmokeTest {
         ToolCallConverter converter = new ToolCallConverter(mapper);
         ImmediateSlotResolutionStrategy immediate = new ImmediateSlotResolutionStrategy(converter,
                 new ChoiceAnswersValidator(mapper, new SessionMessageRepositoryImpl(
-                        session.getMapper(SessionMessageMapper.class), session.getMapper(SessionMapper.class))), tools);
+                        session.getMapper(SessionMessageMapper.class), session.getMapper(SessionMapper.class))), tools,
+                mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class));
         TwoPhaseApprovalStrategy commandStrategy = new TwoPhaseApprovalStrategy(
                 mock(TwoPhaseApprovalExecutor.class), tools, converter);
         ApprovalKindHandlers approvalHandlers = new ApprovalKindHandlers(new CommandApprovalHandler(
@@ -153,7 +154,8 @@ class ApprovalResumeSuccessMainChainSmokeTest {
         engine = new InteractionDecisionEngine(tools, converter,
                 ExecutionRepositoryTestFactory.provider(executions), contexts, transactions,
                 new CoordinatorResumeAcceptance(coordinator),
-                new UnresolvedToolSuspensionGate(tools), immediate, commandStrategy, approvalHandlers);
+                new UnresolvedToolSuspensionGate(tools), immediate, commandStrategy, approvalHandlers,
+                mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class));
         versionedService = new VersionedToolCallDecisionService(tools,
                 new DecisionCommandFactory(converter, approvalHandlers), engine,
                 new VersionedDecisionContract(converter));

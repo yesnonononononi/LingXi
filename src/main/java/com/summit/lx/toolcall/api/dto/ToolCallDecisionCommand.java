@@ -2,6 +2,8 @@ package com.summit.lx.toolcall.api.dto;
 
 import com.summit.lx.toolcall.domain.model.ToolCallAction;
 
+import java.util.Map;
+
 /**
  * v2 决策请求：以动作判别，不再把「CHOICE 的回答」隐含为 {@code approved=true}。
  *
@@ -14,12 +16,13 @@ import com.summit.lx.toolcall.domain.model.ToolCallAction;
  * 没有版本号，后到的请求会拿着过期的界面状态覆盖先到的结论，且无法被检测。
  * 版本冲突是可判定的（回 {@code STATE_CONFLICT}），而静默覆盖不可。</p>
  *
- * @param conversationId 会话 id，用于归属校验；可空（不校验）
- * @param toolCallId     工具调用 id（定位键）
- * @param commandId      决策命令身份；同 ID 重试据此返回首次结论
+ * @param conversationId  会话 id，用于归属校验；可空（不校验）
+ * @param toolCallId      工具调用 id（定位键）
+ * @param commandId       决策命令身份；同 ID 重试据此返回首次结论
  * @param expectedVersion 客户端看到的卡片版本；与库中不符即 {@code STATE_CONFLICT}
- * @param action         动作判别
- * @param text           用户答复原文（{@code ANSWER} 必填，其余可空）
+ * @param action          动作判别
+ * @param text            用户答复原文（{@code ANSWER} 必填，其余可空）
+ * @param decisionAnswers PLAN 卡片内嵌待拍板项的答案映射（decisionId -> answer）；可空
  */
 public record ToolCallDecisionCommand(
         Long conversationId,
@@ -27,6 +30,12 @@ public record ToolCallDecisionCommand(
         String commandId,
         Long expectedVersion,
         ToolCallAction action,
-        String text
+        String text,
+        Map<String, String> decisionAnswers
 ) {
+    /** 不携带待拍板项答案的常规决策命令。 */
+    public ToolCallDecisionCommand(Long conversationId, String toolCallId, String commandId,
+                                   Long expectedVersion, ToolCallAction action, String text) {
+        this(conversationId, toolCallId, commandId, expectedVersion, action, text, null);
+    }
 }

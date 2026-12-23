@@ -35,7 +35,7 @@ public class ToolCallDecisionService {
         return streamTemplate.submit(conversationId, settled -> engine.decide(
                 commands.assemble(new DecisionSubmission(conversationId, toolCall, null, null,
                         toolCall.getVersion(), approved ? ToolCallAction.APPROVE : ToolCallAction.REJECT,
-                        text, settled)),
+                        text, java.util.Map.of(), settled)),
                 contract));
     }
 }

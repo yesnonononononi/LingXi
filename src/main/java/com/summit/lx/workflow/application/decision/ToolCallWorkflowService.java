@@ -58,7 +58,7 @@ public class ToolCallWorkflowService {
         return streamTemplate.submit(conversationId, settled -> engine.decide(
                 commands.assemble(new DecisionSubmission(conversationId, located, null, null,
                         located.getVersion(), approved ? ToolCallAction.APPROVE : ToolCallAction.REJECT,
-                        null, settled)),
+                        null, java.util.Map.of(), settled)),
                 contract));
     }
 

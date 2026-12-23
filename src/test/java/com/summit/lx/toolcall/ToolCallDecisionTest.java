@@ -147,12 +147,14 @@ class ToolCallDecisionTest {
         ReactiveDecisionContract contract = new ReactiveDecisionContract( availability);
         ImmediateSlotResolutionStrategy immediate = new ImmediateSlotResolutionStrategy(converter,
                 new ChoiceAnswersValidator(mapper, mock(MessageRepository.class)),
-                toolCallRepository);
+                toolCallRepository,
+                mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class));
         TwoPhaseApprovalStrategy commandStrategy = new TwoPhaseApprovalStrategy(
                 commandApprovalExecutor, toolCallRepository, converter);
         InteractionDecisionEngine engine = new InteractionDecisionEngine(toolCallRepository, converter,
                 provider(executionRepository), modelContextService, transactions, new CoordinatorResumeAcceptance(coordinator(resumer)),
-                new UnresolvedToolSuspensionGate(toolCallRepository), immediate, commandStrategy, approvalHandlers);
+                new UnresolvedToolSuspensionGate(toolCallRepository), immediate, commandStrategy, approvalHandlers,
+                mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class));
         DecisionStreamTemplate streamTemplate = new DecisionStreamTemplate(executionIdentity, sseEventPublisher);
         DecisionCommandFactory commands = new DecisionCommandFactory(converter, approvalHandlers);
         service = new ToolCallWorkflowService(toolCallRepository, converter, engine,

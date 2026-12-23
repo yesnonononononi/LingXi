@@ -1,4 +1,4 @@
-import type {ChatMessage, ChatSession, PromptCardData, ToolCallVO} from '../types/chat';
+import type {ChatMessage, ChatSession, PlanDecisionItem, PromptCardData, ToolCallVO} from '../types/chat';
 import type {PlanPreviewTab} from '../types/previewPanel';
 import {asObject, toText} from './json';
 import {AgentToolName} from './toolNames';
@@ -137,6 +137,38 @@ function resolveOptions(content: Record<string, any> | null): string[] | undefin
   return content.options.map((item: unknown) => String(item ?? '').trim()).filter(Boolean);
 }
 
+/** PLAN 待拍板项：逐项校验 id/question 非空，options 转为字符串数组。 */
+function resolvePlanDecisions(content: Record<string, any> | null): PlanDecisionItem[] | undefined {
+  if (!content || !Array.isArray(content.decisions)) return undefined;
+  const items: PlanDecisionItem[] = [];
+  for (const raw of content.decisions) {
+    const entry = asObject(raw);
+    if (!entry) continue;
+    const id = entry.id != null ? toText(entry.id).trim() : '';
+    const question = entry.question != null ? toText(entry.question).trim() : '';
+    if (!id || !question) continue;
+    const options = Array.isArray(entry.options)
+      ? entry.options.map((opt: unknown) => String(opt ?? '').trim()).filter(Boolean)
+      : [];
+    items.push({ id, question, options });
+  }
+  return items.length > 0 ? items : undefined;
+}
+
+/** PLAN 已拍板答案：仅接受纯对象并转为非空字符串映射，其余忽略。 */
+function resolveDecisionAnswers(rawOutput: Record<string, any> | null): Record<string, string> | undefined {
+  const source = rawOutput ? asObject(rawOutput.decisionAnswers) : null;
+  if (!source) return undefined;
+  const answers: Record<string, string> = {};
+  for (const [rawKey, rawValue] of Object.entries(source)) {
+    const key = rawKey.trim();
+    if (!key || rawValue == null) continue;
+    const value = toText(rawValue).trim();
+    if (value) answers[key] = value;
+  }
+  return Object.keys(answers).length > 0 ? answers : undefined;
+}
+
 /** 把权威 {@link ToolCallVO} 映射为卡片展示数据。 */
 export function toPromptCardData(card: ToolCallVO): PromptCardData {
   const content = asObject(card.content);
@@ -144,6 +176,7 @@ export function toPromptCardData(card: ToolCallVO): PromptCardData {
   const kind = resolveCardKind(card.content);
 
   const planTitle = content && content.title != null ? toText(content.title) : '';
+  const planSummary = kind === 'PLAN' && content && content.summary != null ? toText(content.summary).trim() : '';
   const title = planTitle || card.title || '';
 
   const exitCodeRaw = rawOutput ? rawOutput.exitCode : undefined;
@@ -155,6 +188,9 @@ export function toPromptCardData(card: ToolCallVO): PromptCardData {
     conversationId: card.conversationId != null ? String(card.conversationId) : undefined,
     title,
     content: resolveCardContent(kind, content),
+    summary: planSummary || undefined,
+    decisions: kind === 'PLAN' ? resolvePlanDecisions(content) : undefined,
+    decisionAnswers: kind === 'PLAN' ? resolveDecisionAnswers(rawOutput) : undefined,
     options: kind === 'CHOICE' ? resolveOptions(content) : undefined,
     workDir: content && content.workDir != null ? toText(content.workDir) : undefined,
     shell: content && content.shell != null ? toText(content.shell) : undefined,

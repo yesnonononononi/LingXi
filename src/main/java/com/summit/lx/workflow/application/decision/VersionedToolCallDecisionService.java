@@ -39,7 +39,8 @@ public class VersionedToolCallDecisionService {
         ToolCall located = toolCallRepository.findById(command.toolCallId()).orElseThrow(ClientException::new);
         DecisionReceipt receipt = engine.decide(commands.assemble(new DecisionSubmission(
                 command.conversationId(), located, command.commandId(), command.expectedVersion(),
-                command.expectedVersion(), command.action(), command.text(), null)), contract);
+                command.expectedVersion(), command.action(), command.text(), command.decisionAnswers(), null)),
+                contract);
         return new ToolCallDecisionReceipt(receipt.commandId(), receipt.decisionApplied(), receipt.decision(),
                 receipt.singleView(), receipt.resumeDisposition());
     }

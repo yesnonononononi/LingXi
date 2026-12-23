@@ -231,7 +231,8 @@ public class AcpSessionFacade {
             }
         }
         return decisionService.decide(new ToolCallDecisionCommand(
-                sessionId, interactionId, commandId, request.expectedVersion(), action, request.text()));
+                sessionId, interactionId, commandId, request.expectedVersion(), action, request.text(),
+                request.decisionAnswers()));
     }
 
     private static ToolCallAction parseAction(String raw) {

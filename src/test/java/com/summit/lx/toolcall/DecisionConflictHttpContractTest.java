@@ -208,7 +208,8 @@ class DecisionConflictHttpContractTest {
     private VersionedToolCallDecisionService realVersionedService() {
         ToolCallConverter converter = new ToolCallConverter(mapper);
         ImmediateSlotResolutionStrategy immediate = new ImmediateSlotResolutionStrategy(converter,
-                mock(ChoiceAnswersValidator.class), tools);
+                mock(ChoiceAnswersValidator.class), tools,
+                mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class));
         ApprovalKindHandlers approvalHandlers = new ApprovalKindHandlers(
                 new CommandApprovalHandler(mock(ApprovedCommandRestorer.class), converter));
         InteractionDecisionEngine engine = new InteractionDecisionEngine(tools, converter, provider(executions),
@@ -216,7 +217,8 @@ class DecisionConflictHttpContractTest {
                 new CoordinatorResumeAcceptance(mock(ExecutionResumeCoordinator.class)),
                 new UnresolvedToolSuspensionGate(tools), immediate,
                 new TwoPhaseApprovalStrategy(mock(TwoPhaseApprovalExecutor.class), tools, converter),
-                approvalHandlers);
+                approvalHandlers,
+                mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class));
         return new VersionedToolCallDecisionService(tools,
                 new DecisionCommandFactory(converter, approvalHandlers), engine,
                 new VersionedDecisionContract(converter));

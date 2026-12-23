@@ -52,6 +52,7 @@ public class InteractionDecisionEngine {
     private final ImmediateSlotResolutionStrategy immediate;
     private final TwoPhaseApprovalStrategy twoPhase;
     private final ApprovalKindHandlers approvalHandlers;
+    private final PlanApprovalPermissionReloader planPermissionReloader;
 
     /**
      * 受理一次决策。
@@ -145,6 +146,11 @@ public class InteractionDecisionEngine {
                 card.attachDecision(command.commandId(), command.digest());
                 card.complete(item.rawOutput());
                 toolCalls.updateById(card);
+            }
+            if (command instanceof ImmediateDecision single && items.size() == 1) {
+                ToolCall card = items.getFirst().card();
+                planPermissionReloader.reloadIfNeeded(execution, converter.resolveKind(card.getContent()),
+                        single.action(), card.getConversationId());
             }
             executions.getObject().save(execution);
             contexts.replace(cards.getFirst().getConversationId(), execution.getMessages());

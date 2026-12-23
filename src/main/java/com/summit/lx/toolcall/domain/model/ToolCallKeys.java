@@ -26,8 +26,14 @@ public final class ToolCallKeys {
 
     /** PLAN 卡片：标题。 */
     public static final String TITLE = "title";
+    /** PLAN 卡片：可选摘要。 */
+    public static final String SUMMARY = "summary";
     /** PLAN 卡片：正文。 */
     public static final String TEXT = "text";
+    /** PLAN 卡片：内嵌待拍板项数组。 */
+    public static final String DECISIONS = "decisions";
+    /** PLAN 卡片：待拍板项唯一标识。 */
+    public static final String ID = "id";
 
     /** CHOICE 卡片：问题。 */
     public static final String QUESTION = "question";
@@ -68,6 +74,8 @@ public final class ToolCallKeys {
     public static final String OUTCOME = "outcome";
     /** 用户答复原文（PLAN / CHOICE 批准时）。 */
     public static final String ANSWER = "answer";
+    /** PLAN 卡片：用户提交的待拍板项答案映射（decisionId -> answer）。 */
+    public static final String DECISION_ANSWERS = "decisionAnswers";
     /** 决策落定时间。 */
     public static final String DECIDED_AT = "decidedAt";
     /** 命令标准输出（APPROVED / SUCCEEDED）。 */

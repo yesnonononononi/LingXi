@@ -524,6 +524,13 @@ export interface ToolCallVO {
   updatedAt?: string | number;
 }
 
+/** 计划书内嵌待拍板项 */
+export interface PlanDecisionItem {
+  id: string;
+  question: string;
+  options: string[];
+}
+
 /**
  * 互动卡片展示数据（由 {@link ToolCallVO} 映射而来，供卡片组件消费）。
  *
@@ -546,6 +553,12 @@ export interface PromptCardData {
   title: string;
   /** 卡片正文：PLAN 为计划书 Markdown；CHOICE 为问题正文；COMMAND 为命令；BROWSER 为待批准的敏感动作名 */
   content: string;
+  /** PLAN：可选的一行摘要（content.summary） */
+  summary?: string;
+  /** PLAN：内嵌待拍板项（content.decisions） */
+  decisions?: PlanDecisionItem[];
+  /** PLAN：已提交的待拍板项答案映射（raw_output.decisionAnswers） */
+  decisionAnswers?: Record<string, string>;
   /** CHOICE：候选答案；空数组表示只需自由输入 */
   options?: string[];
   /** COMMAND：执行工作目录 / shell 类型 / 原始命令 */

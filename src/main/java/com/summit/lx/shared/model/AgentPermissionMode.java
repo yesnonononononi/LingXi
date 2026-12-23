@@ -19,7 +19,7 @@ import java.util.Map;
  *
  * <p>档位之外只有两条独立的一次性判定，都不改写 Agent 记录上的档位：定时任务的档位覆写
  * （无人值守一次一算）优先；单轮 {@code /plan} 快捷命令让本轮以只读访问档位执行并额外放行
- * {@code create_plan}（该命令在只读访问档位下被拒，见 {@code RequestPreparer}）。</p>
+ * {@code create_plan}（执行体本身配为只读访问档位时同样允许，计划获批后按执行体真实档位解除临时只读压制）。</p>
  */
 public enum AgentPermissionMode {
 

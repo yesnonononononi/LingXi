@@ -310,6 +310,36 @@ class ToolListProcessorTest {
         assertEquals(List.of(), spec.getDeferredTools());
     }
 
+    @Test
+    void recomputeForbiddenToolsMatchesProcessSpecWithoutChangingDeclaredOrDeferred() {
+        when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_FILE, ToolCatalog.CREATE_CHECKLIST));
+        ToolSpec initial = processor.processSpec(ToolCatalog.DEFAULT_AGENT_TOOLS, ToolProcessingContext.builder()
+                .projectMemory(true)
+                .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW)
+                .plan(true)
+                .deferRareTools(true)
+                .build());
+
+        for (AgentPermissionMode mode : List.of(AgentPermissionMode.APPROVAL_REQUIRED,
+                AgentPermissionMode.FULL_ACCESS, AgentPermissionMode.READ_ONLY_REVIEW)) {
+            for (boolean unattended : List.of(false, true)) {
+                ToolSpec expected = processor.processSpec(ToolCatalog.DEFAULT_AGENT_TOOLS,
+                        ToolProcessingContext.builder()
+                                .projectMemory(true)
+                                .permissionMode(mode)
+                                .plan(false)
+                                .unattended(unattended)
+                                .deferRareTools(true)
+                                .build());
+                ToolSpec recomputed = processor.recomputeForbiddenTools(initial, mode, unattended);
+                assertEquals(initial.getToolList(), recomputed.getToolList());
+                assertEquals(initial.getDeferredTools(), recomputed.getDeferredTools());
+                assertEquals(Set.copyOf(expected.getForbiddenTools()), Set.copyOf(recomputed.getForbiddenTools()),
+                        "mode=" + mode + ", unattended=" + unattended);
+            }
+        }
+    }
+
     private ToolProcessingContext root() {
         return ToolProcessingContext.builder().permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
     }

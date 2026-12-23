@@ -44,7 +44,7 @@ class StaticToolDeclarationContractTest {
         for (Class<? extends ToolExecutor> executorType : executorTypes) {
             Tool declaration = executorType.getAnnotation(Tool.class);
             assertNotNull(declaration);
-            if (executorType == EditFileToolExecutor.class) {
+            if (executorType == EditFileToolExecutor.class || executorType == CreatePlanTool.class) {
                 assertFalse(declaration.parametersJsonSchema().isBlank(), executorType.getSimpleName());
             } else {
                 assertEquals("", declaration.parametersJsonSchema(), executorType.getSimpleName());

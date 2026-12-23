@@ -20,8 +20,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * 工具调用领域对象 → 视图对象转换，以及 JSON 载荷「写读同源」构建。
@@ -266,13 +269,150 @@ public class ToolCallConverter {
         }
     }
 
-    /** {@code content.kind=PLAN}：{@code {kind,title,text}}。 */
-    public String planContent(String title, String text) {
+    /** 计划书内嵌待拍板项（写读同源）。 */
+    public record PlanDecision(String id, String question, List<String> options) {
+        public PlanDecision {
+            options = options == null ? List.of() : List.copyOf(options);
+        }
+    }
+
+    /** {@code content.kind=PLAN} 的结构化载荷（写读同源）。 */
+    public record PlanContent(String title, String summary, String text, List<PlanDecision> decisions) {
+        public PlanContent {
+            decisions = decisions == null ? List.of() : List.copyOf(decisions);
+        }
+    }
+
+    /**
+     * PROMISE 结论载荷（写读同源）。
+     *
+     * <p>{@code decisionAnswers} 在规范构造器内归一化为按 key 排序的不可变映射，保证 JSON 输出稳定。</p>
+     */
+    public record DecisionOutcomePayload(ToolCallOutcome outcome, String answer,
+                                         Map<String, String> decisionAnswers, boolean withDecidedAt) {
+        public DecisionOutcomePayload {
+            decisionAnswers = sortDecisionAnswers(decisionAnswers);
+        }
+
+        /** 不携带待拍板答案的常规结论载荷。 */
+        public static DecisionOutcomePayload of(ToolCallOutcome outcome, String answer, boolean withDecidedAt) {
+            return new DecisionOutcomePayload(outcome, answer, Map.of(), withDecidedAt);
+        }
+    }
+
+    /** {@code content.kind=PLAN}：{@code {kind,title,summary?,text,decisions?:[{id,question,options[]}]}}。 */
+    public String planContent(PlanContent plan) {
         ObjectNode node = objectMapper.createObjectNode();
         node.put(ToolCallKeys.KIND, ToolCallKind.PLAN.name());
-        node.put(ToolCallKeys.TITLE, title);
-        node.put(ToolCallKeys.TEXT, text);
+        node.put(ToolCallKeys.TITLE, plan.title());
+        if (plan.summary() != null && !plan.summary().isBlank()) {
+            node.put(ToolCallKeys.SUMMARY, plan.summary());
+        }
+        node.put(ToolCallKeys.TEXT, plan.text());
+        if (!plan.decisions().isEmpty()) {
+            ArrayNode decisions = node.putArray(ToolCallKeys.DECISIONS);
+            for (PlanDecision item : plan.decisions()) {
+                ObjectNode itemNode = decisions.addObject();
+                itemNode.put(ToolCallKeys.ID, item.id());
+                itemNode.put(ToolCallKeys.QUESTION, item.question());
+                ArrayNode options = itemNode.putArray(ToolCallKeys.OPTIONS);
+                item.options().forEach(options::add);
+            }
+        }
         return node.toString();
+    }
+
+    /**
+     * 从 {@code content} 读回计划书待拍板项；历史卡片无该字段时返回空列表。
+     *
+     * @param contentJson 工具调用 {@code content} JSON 文本
+     * @return 合法的待拍板项列表（保持原顺序）
+     */
+    public List<PlanDecision> readPlanDecisions(String contentJson) {
+        JsonNode root = parse(contentJson);
+        if (root == null || !root.isObject()) {
+            return List.of();
+        }
+        JsonNode array = root.get(ToolCallKeys.DECISIONS);
+        if (array == null || !array.isArray()) {
+            return List.of();
+        }
+        List<PlanDecision> result = new ArrayList<>();
+        for (JsonNode item : array) {
+            if (!item.isObject()) {
+                continue;
+            }
+            String id = item.path(ToolCallKeys.ID).asText("").trim();
+            String question = item.path(ToolCallKeys.QUESTION).asText("").trim();
+            if (id.isEmpty() || question.isEmpty()) {
+                continue;
+            }
+            List<String> options = new ArrayList<>();
+            JsonNode optionsNode = item.get(ToolCallKeys.OPTIONS);
+            if (optionsNode != null && optionsNode.isArray()) {
+                for (JsonNode option : optionsNode) {
+                    if (option != null && !option.isNull()) {
+                        String text = option.asText("").trim();
+                        if (!text.isEmpty()) {
+                            options.add(text);
+                        }
+                    }
+                }
+            }
+            result.add(new PlanDecision(id, question, options));
+        }
+        return List.copyOf(result);
+    }
+
+    /**
+     * 从 {@code raw_output} 读回已落库的拍板答案（按 key 排序）；缺失或非对象返回空映射。
+     *
+     * @param rawOutputJson 工具调用 {@code raw_output} JSON 文本
+     * @return 排序后的 {@code decisionId -> answer} 不可变映射
+     */
+    public Map<String, String> readDecisionAnswers(String rawOutputJson) {
+        JsonNode root = parse(rawOutputJson);
+        if (root == null || !root.isObject()) {
+            return Map.of();
+        }
+        JsonNode node = root.get(ToolCallKeys.DECISION_ANSWERS);
+        if (node == null || !node.isObject()) {
+            return Map.of();
+        }
+        Map<String, String> answers = new TreeMap<>();
+        var fields = node.fields();
+        while (fields.hasNext()) {
+            Map.Entry<String, JsonNode> entry = fields.next();
+            String key = entry.getKey() == null ? "" : entry.getKey().trim();
+            JsonNode value = entry.getValue();
+            if (key.isEmpty() || value == null || value.isNull()) {
+                continue;
+            }
+            String text = value.asText("").trim();
+            if (!text.isEmpty()) {
+                answers.put(key, text);
+            }
+        }
+        return answers.isEmpty() ? Map.of() : Collections.unmodifiableMap(answers);
+    }
+
+    /** 把待拍板答案按 key 排序并剔除空键值，保证序列化稳定。 */
+    private static Map<String, String> sortDecisionAnswers(Map<String, String> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> sorted = new TreeMap<>();
+        for (Map.Entry<String, String> entry : raw.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null) {
+                continue;
+            }
+            String key = entry.getKey().trim();
+            String value = entry.getValue().trim();
+            if (!key.isEmpty() && !value.isEmpty()) {
+                sorted.put(key, value);
+            }
+        }
+        return sorted.isEmpty() ? Map.of() : Collections.unmodifiableMap(sorted);
     }
 
     /** {@code content.kind=CHOICE}：{@code {kind,question,options[]}}。 */
@@ -375,14 +515,18 @@ public class ToolCallConverter {
         }
     }
 
-    /** {@code raw_output}（PROMISE 结论）：{@code {outcome,answer?,decidedAt?}}。 */
-    public String decisionOutcome(ToolCallOutcome outcome, String answer, boolean withDecidedAt) {
+    /** {@code raw_output}（PROMISE 结论）：{@code {outcome,answer?,decisionAnswers?,decidedAt?}}。 */
+    public String decisionOutcome(DecisionOutcomePayload payload) {
         ObjectNode node = objectMapper.createObjectNode();
-        node.put(ToolCallKeys.OUTCOME, outcome.value());
-        if (answer != null) {
-            node.put(ToolCallKeys.ANSWER, answer);
+        node.put(ToolCallKeys.OUTCOME, payload.outcome().value());
+        if (payload.answer() != null) {
+            node.put(ToolCallKeys.ANSWER, payload.answer());
         }
-        if (withDecidedAt) {
+        if (!payload.decisionAnswers().isEmpty()) {
+            ObjectNode answersNode = node.putObject(ToolCallKeys.DECISION_ANSWERS);
+            payload.decisionAnswers().forEach(answersNode::put);
+        }
+        if (payload.withDecidedAt()) {
             node.put(ToolCallKeys.DECIDED_AT, Instant.now().toString());
         }
         return node.toString();

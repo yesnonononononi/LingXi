@@ -445,3 +445,46 @@ test('10. 计划预览 Tab 与会话权威卡片同步：决策回执替换 prom
 
   assert.equal(resolveLivePlanTab(snapshotTab, []).promptCard, snapshotTab.promptCard);
 });
+
+test('11. PLAN 新字段映射：summary / decisions / decisionAnswers 与历史兼容', () => {
+  const richPlan = toPromptCardData({
+    id: 'plan-rich',
+    type: 'PROMISE',
+    status: 'completed',
+    pending: false,
+    content: {
+      kind: 'PLAN',
+      title: '重构计划',
+      summary: '  拆解权限解析  ',
+      text: '## 详情',
+      decisions: [
+        { id: 'd1', question: '缓存策略？', options: ['内存', '  ', '落盘'] },
+        { id: '', question: '缺少 id 应跳过', options: ['A'] },
+        { id: 'd2', question: '', options: ['B'] },
+        { id: 'd3', question: '自由输入题？' },
+      ],
+    },
+    rawOutput: {
+      outcome: 'APPROVED',
+      decisionAnswers: { d1: '落盘', d3: '  自定义  ', empty: '   ' },
+    },
+  } as ToolCallVO);
+  assert.equal(richPlan.summary, '拆解权限解析');
+  assert.deepStrictEqual(richPlan.decisions, [
+    { id: 'd1', question: '缓存策略？', options: ['内存', '落盘'] },
+    { id: 'd3', question: '自由输入题？', options: [] },
+  ]);
+  assert.deepStrictEqual(richPlan.decisionAnswers, { d1: '落盘', d3: '自定义' });
+
+  const legacyPlan = toPromptCardData({
+    id: 'plan-legacy',
+    type: 'PROMISE',
+    status: 'pending',
+    pending: true,
+    content: { kind: 'PLAN', title: '旧计划', text: '正文' },
+    rawOutput: { decisionAnswers: 'invalid' },
+  } as ToolCallVO);
+  assert.equal(legacyPlan.summary, undefined);
+  assert.equal(legacyPlan.decisions, undefined);
+  assert.equal(legacyPlan.decisionAnswers, undefined);
+});

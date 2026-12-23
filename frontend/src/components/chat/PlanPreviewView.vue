@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, inject, ref} from 'vue';
+import {computed, inject, nextTick, ref, watch} from 'vue';
 import type {PlanPreviewTab} from '../../types/previewPanel';
 import {DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
 import type {CardTone} from '../../utils/cardUi';
@@ -25,11 +25,41 @@ const decideToolCall = inject(DECIDE_TOOL_CALL_KEY, null);
 
 const tipText = ref('');
 const isSubmitting = ref(false);
+const selectedAnswers = ref<Record<string, string>>({});
+const customModes = ref<Record<string, boolean>>({});
+const customInputs = ref<Record<string, string>>({});
+const customInputRefs = new Map<string, { focus: () => void }>();
+
+watch(
+  () => props.tab.promptCard.toolCallId,
+  () => {
+    selectedAnswers.value = {};
+    customModes.value = {};
+    customInputs.value = {};
+    customInputRefs.clear();
+  }
+);
 
 const isPending = computed(() => canDecideCard(props.tab.promptCard, 'APPROVE'));
 const planBody = computed(() => props.tab.promptCard.content || '');
 const planTitle = computed(() => props.tab.promptCard.title || props.tab.title || t('chat.plan.defaultTitle'));
 const outcome = computed(() => String(props.tab.promptCard.outcome ?? '').trim().toUpperCase());
+const decisions = computed(() => props.tab.promptCard.decisions ?? []);
+const hasDecisions = computed(() => decisions.value.length > 0);
+const resolvedAnswers = computed(() => props.tab.promptCard.decisionAnswers ?? {});
+
+const answeredCount = computed(() => {
+  let count = 0;
+  for (const item of decisions.value) {
+    if ((selectedAnswers.value[item.id] ?? '').trim().length > 0) {
+      count += 1;
+    }
+  }
+  return count;
+});
+
+const allDecisionsAnswered = computed(() => !hasDecisions.value || answeredCount.value === decisions.value.length);
+const isApproveDisabled = computed(() => isSubmitting.value || (hasDecisions.value && !allDecisionsAnswered.value));
 
 const {isCopied, copy} = useCopyFeedback();
 /** 复制计划书完整正文：与预览渲染的是同一份 content，不夹带未提交的 Tip 草稿 */
@@ -52,6 +82,61 @@ const statusLabel = computed(() => {
   return t('chat.plan.statusUnknown');
 });
 
+const setCustomInputRef = (id: string, el: unknown) => {
+  if (el && typeof (el as { focus?: unknown }).focus === 'function') {
+    customInputRefs.set(id, el as { focus: () => void });
+  } else {
+    customInputRefs.delete(id);
+  }
+};
+
+const isOptionSelected = (id: string, option: string) =>
+  !customModes.value[id] && selectedAnswers.value[id] === option;
+
+const selectOption = (id: string, option: string) => {
+  if (!isPending.value) return;
+  customModes.value = { ...customModes.value, [id]: false };
+  selectedAnswers.value = { ...selectedAnswers.value, [id]: option };
+};
+
+const selectCustom = (id: string) => {
+  if (!isPending.value) return;
+  customModes.value = { ...customModes.value, [id]: true };
+  selectedAnswers.value = {
+    ...selectedAnswers.value,
+    [id]: (customInputs.value[id] ?? '').trim(),
+  };
+  void nextTick(() => customInputRefs.get(id)?.focus());
+};
+
+const onCustomFocus = (id: string) => {
+  if (!isPending.value) return;
+  customModes.value = { ...customModes.value, [id]: true };
+  selectedAnswers.value = {
+    ...selectedAnswers.value,
+    [id]: (customInputs.value[id] ?? '').trim(),
+  };
+};
+
+const onCustomInput = (id: string, value: string) => {
+  if (!isPending.value) return;
+  customInputs.value = { ...customInputs.value, [id]: value };
+  customModes.value = { ...customModes.value, [id]: true };
+  selectedAnswers.value = { ...selectedAnswers.value, [id]: value.trim() };
+};
+
+const collectSubmittedAnswers = (): Record<string, string> | undefined => {
+  if (!hasDecisions.value) return undefined;
+  const result: Record<string, string> = {};
+  for (const item of decisions.value) {
+    const answer = (selectedAnswers.value[item.id] ?? '').trim();
+    if (answer) {
+      result[item.id] = answer;
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+};
+
 const handleInsertTip = () => {
   const trimmed = tipText.value.trim();
   if (!trimmed) return;
@@ -60,6 +145,7 @@ const handleInsertTip = () => {
 
 const decide = async (approved: boolean) => {
   if (isSubmitting.value || !isPending.value) return;
+  if (approved && !allDecisionsAnswered.value) return;
 
   const conversationId = props.tab.promptCard.conversationId
     ?? (props.tab.sessionId != null && props.tab.sessionId !== '' ? String(props.tab.sessionId) : '');
@@ -85,6 +171,7 @@ const decide = async (approved: boolean) => {
       toolCallId: String(toolCallId),
       action: approved ? 'APPROVE' : 'REJECT',
       text: tipText.value.trim(),
+      decisionAnswers: collectSubmittedAnswers(),
       expectedVersion: props.tab.promptCard.version ?? null
     });
   } catch (err: unknown) {
@@ -121,6 +208,104 @@ const decide = async (approved: boolean) => {
     <div class="plan-preview-body" data-testid="plan-preview-content">
       <MarkdownRenderer v-if="planBody" :content="planBody" :is-dark="isDark" />
       <div v-else class="plan-empty">{{ t('filePreview.noContent') }}</div>
+
+      <section
+        v-if="hasDecisions"
+        class="plan-decisions-section"
+        data-testid="plan-decisions-section"
+      >
+        <div class="plan-decisions-header">
+          <h3 class="plan-decisions-title">{{ t('chat.plan.decisionsTitle') }}</h3>
+          <span v-if="isPending" class="plan-decisions-progress" data-testid="plan-decisions-progress">
+            {{ t('chat.plan.decisionsProgress', { answered: answeredCount, total: decisions.length }) }}
+          </span>
+        </div>
+
+        <div class="plan-decisions-list">
+          <fieldset
+            v-for="(item, qIndex) in decisions"
+            :key="item.id"
+            class="plan-decision-group"
+          >
+            <legend class="plan-decision-question">
+              {{ qIndex + 1 }}. {{ item.question }}
+            </legend>
+
+            <div v-if="isPending" class="space-y-2 mt-2">
+              <button
+                v-for="(option, optIndex) in item.options"
+                :key="optIndex"
+                type="button"
+                :aria-pressed="isOptionSelected(item.id, option)"
+                @click="selectOption(item.id, option)"
+                :class="[
+                  'w-full text-left flex items-start sm:items-center gap-2.5 p-2.5 rounded-xl border transition-all cursor-pointer select-none group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-accent/50',
+                  isOptionSelected(item.id, option)
+                    ? (isDark ? 'bg-lx-surface-hover border-lx-border-strong' : 'bg-lx-surface border-lx-border-strong ring-1 ring-lx-border-strong/10')
+                    : (isDark ? 'border-lx-border-subtle bg-lx-surface hover:bg-lx-surface-hover hover:border-lx-border-strong' : 'border-lx-border/75 bg-lx-surface hover:bg-lx-canvas-subtle/70 hover:border-lx-border-strong')
+                ]"
+              >
+                <span
+                  :class="[
+                    'w-6 h-6 rounded-md flex items-center justify-center text-xs font-semibold flex-shrink-0 transition-colors mt-0.5 sm:mt-0',
+                    isOptionSelected(item.id, option)
+                      ? 'bg-lx-surface text-lx-primary'
+                      : (isDark ? 'bg-lx-surface-hover text-lx-muted group-hover:text-lx-secondary' : 'bg-lx-surface-sunken text-lx-muted group-hover:text-lx-primary-soft')
+                  ]"
+                >
+                  {{ optIndex + 1 }}
+                </span>
+                <span :class="['text-sm font-medium transition-colors whitespace-pre-wrap break-words flex-1 min-w-0', isDark ? 'text-lx-primary-soft' : 'text-lx-primary']">
+                  {{ option }}
+                </span>
+              </button>
+
+              <div
+                @click="selectCustom(item.id)"
+                :class="[
+                  'flex items-center gap-3 p-2.5 rounded-xl border transition-all cursor-text',
+                  customModes[item.id]
+                    ? (isDark ? 'bg-lx-surface-hover border-lx-border-strong' : 'bg-lx-surface border-lx-border-strong ring-1 ring-lx-border-strong/10')
+                    : (isDark ? 'border-lx-border-subtle bg-lx-surface hover:bg-lx-surface-hover hover:border-lx-border-strong' : 'border-lx-border/75 bg-lx-surface hover:bg-lx-canvas-subtle/70 hover:border-lx-border-strong')
+                ]"
+              >
+                <div
+                  :class="[
+                    'w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0 transition-colors',
+                    customModes[item.id]
+                      ? 'bg-lx-surface text-lx-primary'
+                      : (isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-sunken text-lx-muted')
+                  ]"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                  </svg>
+                </div>
+                <LxInput
+                  :id="`plan-decision-custom-${item.id}`"
+                  :ref="(el: unknown) => setCustomInputRef(item.id, el)"
+                  :model-value="customInputs[item.id] ?? ''"
+                  @update:model-value="(val: string | number | null | undefined) => onCustomInput(item.id, String(val ?? ''))"
+                  @focus="onCustomFocus(item.id)"
+                  type="text"
+                  variant="plain"
+                  size="lg"
+                  :placeholder="t('chat.choice.customAnswerPlaceholder')"
+                  class="w-full text-lx-primary-soft"
+                />
+              </div>
+            </div>
+
+            <div
+              v-else
+              class="plan-decision-resolved"
+              data-testid="plan-decision-resolved-answer"
+            >
+              {{ resolvedAnswers[item.id] || t('chat.plan.decisionUnanswered') }}
+            </div>
+          </fieldset>
+        </div>
+      </section>
     </div>
 
     <footer class="plan-preview-footer">
@@ -136,6 +321,15 @@ const decide = async (approved: boolean) => {
           class="w-full resize-none"
         ></LxInput>
         <div class="plan-tip-actions">
+          <span
+            v-if="isPending && hasDecisions && !allDecisionsAnswered"
+            role="status"
+            aria-live="polite"
+            class="plan-decisions-hint"
+            data-testid="plan-decisions-incomplete-hint"
+          >
+            {{ t('chat.plan.decisionsIncompleteHint', { count: decisions.length }) }}
+          </span>
           <button
             type="button"
             data-testid="plan-insert-tip"
@@ -158,7 +352,7 @@ const decide = async (approved: boolean) => {
               type="button"
               data-testid="plan-tab-execute"
               class="plan-btn-primary"
-              :disabled="isSubmitting"
+              :disabled="isApproveDisabled"
               @click="decide(true)"
             >
               {{ t('chat.plan.executeAction') }}
@@ -250,6 +444,60 @@ const decide = async (approved: boolean) => {
   place-items: center;
   color: var(--file-muted, var(--lx-text-muted));
   font-size: var(--lx-font-size-md, 13px);
+}
+.plan-decisions-section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--file-line, var(--lx-border-subtle));
+}
+.plan-decisions-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.plan-decisions-title {
+  margin: 0;
+  font-size: var(--lx-font-size-lg, 14px);
+  font-weight: 600;
+}
+.plan-decisions-progress {
+  font-size: var(--lx-font-size-xs, 11px);
+  color: var(--file-muted, var(--lx-text-muted));
+  font-weight: 500;
+}
+.plan-decisions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.plan-decision-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.plan-decision-question {
+  padding: 0;
+  font-size: var(--lx-font-size-md, 13px);
+  font-weight: 600;
+  line-height: 1.5;
+  word-break: break-word;
+}
+.plan-decision-resolved {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--file-line, var(--lx-border-subtle));
+  font-size: var(--lx-font-size-sm, 12px);
+  color: var(--file-muted, var(--lx-text-muted));
+  word-break: break-word;
+}
+.plan-decisions-hint {
+  margin-inline-end: auto;
+  font-size: var(--lx-font-size-xs, 11px);
+  color: var(--file-muted, var(--lx-text-muted));
 }
 .plan-preview-footer {
   flex-shrink: 0;

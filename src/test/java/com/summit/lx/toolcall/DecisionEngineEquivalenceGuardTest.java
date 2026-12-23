@@ -137,14 +137,16 @@ class DecisionEngineEquivalenceGuardTest {
         converter = new ToolCallConverter(mapper);
         ImmediateSlotResolutionStrategy immediate = new ImmediateSlotResolutionStrategy(converter,
                 new ChoiceAnswersValidator(mapper, new SessionMessageRepositoryImpl(
-                        messageMapper, session.getMapper(SessionMapper.class))), tools);
+                        messageMapper, session.getMapper(SessionMapper.class))), tools,
+                mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class));
         TwoPhaseApprovalStrategy commandStrategy = new TwoPhaseApprovalStrategy(
                 mock(TwoPhaseApprovalExecutor.class), tools, converter);
         ApprovalKindHandlers approvalHandlers = new ApprovalKindHandlers(
                 new CommandApprovalHandler(mock(ApprovedCommandRestorer.class), converter));
         engine = new InteractionDecisionEngine(tools, converter, provider(executions), contexts, transactions,
                 new CoordinatorResumeAcceptance(coordinator), new UnresolvedToolSuspensionGate(tools), immediate,
-                commandStrategy, approvalHandlers);
+                commandStrategy, approvalHandlers,
+                mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class));
         ReactiveDecisionContract reactive = new ReactiveDecisionContract(
                 new CardAvailabilityPolicy(new com.summit.lx.workflow.infrastructure.harness.HarnessExecutionGate(
                         provider(executions), provider(activity))));

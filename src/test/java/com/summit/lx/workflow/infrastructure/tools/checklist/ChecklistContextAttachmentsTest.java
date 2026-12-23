@@ -86,9 +86,9 @@ class ChecklistContextAttachmentsTest {
         ToolCallConverter converter = new ToolCallConverter(json);
         when(plans.listByExecutionId(1001L)).thenReturn(List.of(
                 ToolCall.builder().id("old").type(ToolCallType.PROMISE)
-                        .content(converter.planContent("旧计划", "旧计划正文")).build(),
+                        .content(converter.planContent(new ToolCallConverter.PlanContent("旧计划", null, "旧计划正文", List.of()))).build(),
                 ToolCall.builder().id("new").type(ToolCallType.PROMISE)
-                        .content(converter.planContent("当前计划", "计划正文")).build()));
+                        .content(converter.planContent(new ToolCallConverter.PlanContent("当前计划", null, "计划正文", List.of()))).build()));
         PlanContextAttachmentProvider plan = new PlanContextAttachmentProvider(plans, converter);
         attachments = ContextAttachmentProvider.compose(List.of(checklist, plan));
     }

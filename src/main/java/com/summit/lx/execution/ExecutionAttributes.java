@@ -18,6 +18,19 @@ public final class ExecutionAttributes {
     public static final String LAST_RESUME_SUPPLEMENT_ID = "lingxi.last_resume_supplement_id";
     /** 无人值守模式标识：定时任务执行全程置为 true，禁止进入人工审批/提问/目标挂起。 */
     public static final String UNATTENDED = "lingxi.unattended";
+    /**
+     * {@code /plan} 单轮规划标识：标记本轮由 {@code /plan} 快捷命令发起、处于临时只读压制态。
+     *
+     * <p>生命周期：
+     * <ul>
+     *   <li><b>谁置位</b>：{@code RequestPreparer#attributes} 在 {@code context.plan()} 为真时写入 {@code Boolean.TRUE}；</li>
+     *   <li><b>谁清除</b>：{@code PlanApprovalPermissionReloader} 在 PLAN 卡片 {@code APPROVE} 解除临时只读压制、
+     *       并随检查点落库时移除该键；</li>
+     *   <li><b>清不掉会怎样</b>：未获批（拒绝/取消/失败/自然结束）时执行直接进入终态不再恢复；
+     *       同一批准命令重放时决策引擎走幂等分支返回首次结论，不会重复触发解禁。</li>
+     * </ul></p>
+     */
+    public static final String PLAN_MODE = "lingxi.plan_mode";
     /** 所属定时任务 ID（仅定时任务执行携带，供监听器/追踪器关联）。 */
     public static final String SCHEDULED_TASK_ID = "lingxi.scheduled_task_id";
     /**
@@ -178,6 +191,18 @@ public final class ExecutionAttributes {
             return false;
         }
         Object raw = attributes.get(UNATTENDED);
+        if (raw instanceof Boolean flag) {
+            return flag;
+        }
+        return raw != null && Boolean.parseBoolean(String.valueOf(raw).trim());
+    }
+
+    /** 判断本次执行是否处于 {@code /plan} 临时只读规划态（兼容 Boolean 与字符串序列化形态）。 */
+    public static boolean isPlanMode(Map<String, Object> attributes) {
+        if (attributes == null) {
+            return false;
+        }
+        Object raw = attributes.get(PLAN_MODE);
         if (raw instanceof Boolean flag) {
             return flag;
         }

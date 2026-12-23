@@ -19,6 +19,8 @@ export interface ToolCallDecisionPayload {
   action: ToolCallAction;
   /** 用户答复原文（ANSWER 必填） */
   text?: string;
+  /** PLAN 卡片内嵌待拍板项答案映射（decisionId -> answer） */
+  decisionAnswers?: Record<string, string>;
 }
 
 /**
@@ -43,14 +45,18 @@ export class ToolCallAPI {
   static async decide(payload: ToolCallDecisionPayload): Promise<ToolCallDecisionReceipt> {
     const sessionId = encodeURIComponent(String(payload.conversationId));
     const interactionId = encodeURIComponent(payload.toolCallId);
+    const body: Record<string, unknown> = {
+      action: payload.action,
+      commandId: payload.commandId,
+      expectedVersion: payload.expectedVersion ?? null,
+      text: payload.text ?? '',
+    };
+    if (payload.decisionAnswers && Object.keys(payload.decisionAnswers).length > 0) {
+      body.decisionAnswers = payload.decisionAnswers;
+    }
     const res = await http.post<any, Result<ToolCallDecisionReceipt>>(
       `/sessions/${sessionId}/interactions/${interactionId}`,
-      {
-        action: payload.action,
-        commandId: payload.commandId,
-        expectedVersion: payload.expectedVersion ?? null,
-        text: payload.text ?? '',
-      }
+      body
     );
     if (!isOk(res.code) || !res.data) {
       throw new Error(res.errMsg || t('chat.toolCall.submitFailed'));

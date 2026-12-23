@@ -84,6 +84,31 @@ public class ToolListProcessor {
                 .build();
     }
 
+    /**
+     * 基于既有的声明清单与按需披露清单重算禁用名单，不改写 {@code toolList} 与 {@code deferredTools}。
+     *
+     * <p>用于 {@code /plan} 轮次计划获批后解除临时只读压制：保持声明清单恒定以保前缀缓存，
+     * 按执行体真实档位且 {@code plan=false} 复用同一份 {@link #collectForbiddenTools} 判据。</p>
+     */
+    public ToolSpec recomputeForbiddenTools(ToolSpec current, AgentPermissionMode targetMode, boolean unattended) {
+        List<String> declared = current == null || current.getToolList() == null
+                ? List.of() : List.copyOf(current.getToolList());
+        List<String> deferred = current == null || current.getDeferredTools() == null
+                ? List.of() : List.copyOf(current.getDeferredTools());
+        Set<String> eligible = new LinkedHashSet<>(declared);
+        eligible.addAll(deferred);
+        Set<String> forbidden = collectForbiddenTools(eligible, ToolProcessingContext.builder()
+                .permissionMode(targetMode)
+                .plan(false)
+                .unattended(unattended)
+                .build());
+        return ToolSpec.builder()
+                .toolList(declared)
+                .deferredTools(deferred)
+                .forbiddenTools(List.copyOf(forbidden))
+                .build();
+    }
+
     /** 本轮可用工具全集（声明 + 按需披露 − 禁用）；需要分档时用 {@link #processSpec}。 */
     public List<String> process(List<String> configured, ToolProcessingContext context) {
         Set<String> tools = collectEligibleTools(configured, context);
@@ -211,7 +236,6 @@ public class ToolListProcessor {
             }
         }
         // 只读访问档位不放行计划工具；/plan 轮次是本档位唯一例外 —— 它正是为了那张方案卡。
-        // 两者同时出现已在受理前被拒，此处判据仍写全，避免绕过入口的调用落进半开状态。
         if (!effectiveMode.allowsPlanTools() && !context.plan()) {
             for (String name : tools) {
                 if (PLAN_TOOLS.contains(name)) {

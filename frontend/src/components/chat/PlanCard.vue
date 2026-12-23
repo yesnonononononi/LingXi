@@ -29,6 +29,9 @@ const isSubmitting = ref(false);
 
 const isPending = computed(() => canDecideCard(props.promptCard, 'APPROVE'));
 const planTitle = computed(() => props.promptCard.title || t('chat.plan.defaultTitle'));
+const decisions = computed(() => props.promptCard.decisions ?? []);
+const hasDecisions = computed(() => decisions.value.length > 0);
+const decidedCount = computed(() => Object.keys(props.promptCard.decisionAnswers ?? {}).length);
 const planExcerpt = computed(() => {
   const raw = String(props.promptCard.content ?? '');
   if (!raw.trim()) return '';
@@ -44,6 +47,7 @@ const planExcerpt = computed(() => {
     .trim()
     .slice(0, 140);
 });
+const cardSummary = computed(() => props.promptCard.summary?.trim() || planExcerpt.value);
 const outcome = computed(() => String(props.promptCard.outcome ?? '').trim().toUpperCase());
 
 const statusTone = computed<CardTone>(() => {
@@ -76,9 +80,13 @@ const handleOpenPlan = () => {
   });
 };
 
-/** 提交审批决定；后端负责恢复 loop */
+/** 提交审批决定；带待拍板项的计划不允许在列表卡片跳过拍板直接批准。 */
 const decide = async (approved: boolean) => {
   if (isSubmitting.value || !isPending.value) return;
+  if (approved && hasDecisions.value) {
+    handleOpenPlan();
+    return;
+  }
 
   const conversationId = props.promptCard.conversationId
     ?? (props.sessionId != null && props.sessionId !== '' ? String(props.sessionId) : '');
@@ -126,20 +134,40 @@ const decide = async (approved: boolean) => {
   >
     <div class="flex flex-col gap-2.5 p-4">
       <div class="flex flex-col gap-1 min-w-0">
-        <span class="text-sm font-semibold truncate" :class="isDark ? 'text-lx-primary-soft' : 'text-lx-primary'">
-          {{ planTitle }}
-        </span>
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-sm font-semibold truncate" :class="isDark ? 'text-lx-primary-soft' : 'text-lx-primary'">
+            {{ planTitle }}
+          </span>
+          <span
+            v-if="isPending && hasDecisions"
+            data-testid="plan-pending-decisions-badge"
+            class="shrink-0 px-2 py-0.5 rounded-md text-xs font-medium border"
+            :class="isDark ? 'border-lx-border-strong text-lx-secondary bg-lx-surface-hover' : 'border-lx-border text-lx-secondary bg-lx-surface-sunken'"
+          >
+            {{ t('chat.plan.pendingDecisionsCount', { count: decisions.length }) }}
+          </span>
+        </div>
         <p
-          v-if="planExcerpt"
+          v-if="cardSummary"
           class="m-0 text-xs truncate"
           :class="isDark ? 'text-lx-muted' : 'text-lx-faint'"
         >
-          {{ planExcerpt }}
+          {{ cardSummary }}
         </p>
       </div>
 
       <button
-        v-if="isPending"
+        v-if="isPending && hasDecisions"
+        type="button"
+        data-testid="plan-review-decisions-button"
+        class="self-start px-5 py-1.5 rounded-lg bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lx-accent/50"
+        @click.stop="handleOpenPlan"
+      >
+        {{ t('chat.plan.reviewAndDecideAction') }}
+      </button>
+
+      <button
+        v-else-if="isPending"
         type="button"
         data-testid="plan-execute-button"
         :disabled="isSubmitting"
@@ -149,11 +177,20 @@ const decide = async (approved: boolean) => {
         {{ t('chat.plan.executeAction') }}
       </button>
 
-      <div
-        v-else
-        :class="['self-start text-xs px-3 py-1.5 rounded-lg font-medium', cardToneClass(statusTone, isDark)]"
-      >
-        {{ statusLabel }}
+      <div v-else class="flex items-center gap-2 flex-wrap">
+        <div
+          :class="['text-xs px-3 py-1.5 rounded-lg font-medium', cardToneClass(statusTone, isDark)]"
+        >
+          {{ statusLabel }}
+        </div>
+        <span
+          v-if="decidedCount > 0"
+          data-testid="plan-decided-count-tag"
+          class="text-xs px-2.5 py-1 rounded-lg border font-medium"
+          :class="isDark ? 'border-lx-border-subtle text-lx-muted' : 'border-lx-border/80 text-lx-muted'"
+        >
+          {{ t('chat.plan.decidedCountTag', { count: decidedCount }) }}
+        </span>
       </div>
     </div>
   </div>

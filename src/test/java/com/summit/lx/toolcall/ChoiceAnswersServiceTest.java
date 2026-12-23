@@ -113,9 +113,11 @@ class ChoiceAnswersServiceTest {
         VersionedDecisionContract contract = new VersionedDecisionContract(converter);
         InteractionDecisionEngine engine = new InteractionDecisionEngine(tools, converter, provider, contexts,
                 transactions, new CoordinatorResumeAcceptance(coordinator), new UnresolvedToolSuspensionGate(tools),
-                new ImmediateSlotResolutionStrategy(converter, validator, tools),
+                new ImmediateSlotResolutionStrategy(converter, validator, tools,
+                        mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class)),
                 new TwoPhaseApprovalStrategy(mock(TwoPhaseApprovalExecutor.class), tools, converter),
-                new ApprovalKindHandlers(new CommandApprovalHandler(mock(ApprovedCommandRestorer.class), converter)));
+                new ApprovalKindHandlers(new CommandApprovalHandler(mock(ApprovedCommandRestorer.class), converter)),
+                mock(com.summit.lx.workflow.application.decision.PlanApprovalPermissionReloader.class));
         service = new ChoiceAnswersService(validator, engine, contract);
         seed();
     }

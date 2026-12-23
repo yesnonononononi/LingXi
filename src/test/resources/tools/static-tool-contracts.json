@@ -387,21 +387,55 @@
   {
     "id": "create_plan",
     "name": "create_plan",
-    "description": "Create a plan for the given task.\nThe user may have embedded some tips in your plan so it is common if you see other text that differs from the original plan text.\nHowever, you don't ignore them.\n",
+    "description": "Submit a structured implementation plan for user approval. Calling this tool displays a plan card and suspends execution until the user approves it (with any decision answers and optional tips) or rejects it (with revision feedback).\nWhen to call: mandatory to finalize a `/plan` round; in normal mode, use for high-impact, multi-file, or architectural changes. Do not call for single-step edits, pure Q&A, or before reading the relevant code.\nTool boundaries: `create_plan` is blocking pre-execution approval, while `create_checklist` is non-blocking step tracking during execution. Use `require_choice` for early research questions that block plan design; use this tool's `decisions` when the plan is ready and only implementation branches remain for the user to choose.\nPlan body: write concise, concrete Markdown covering the goal, change scope, core design, boundaries and risks, and verification as needed — omit filler.\n",
     "schema": {
       "type": "object",
       "properties": {
         "title": {
           "type": "string",
-          "description": "The title of the plan to create."
+          "description": "Concise title of the plan."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Optional one-line summary shown on the collapsed plan card."
         },
         "text": {
           "type": "string",
-          "description": "The text of the plan to create. it is displayed by the format of MARKDOWN"
+          "description": "Full Markdown body of the plan."
+        },
+        "decisions": {
+          "type": "array",
+          "maxItems": 10,
+          "description": "Optional implementation branches the user must decide before execution (up to 10 items).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Optional alphanumeric identifier. Missing, duplicate, or invalid ids are normalized to d1, d2, ..."
+              },
+              "question": {
+                "type": "string",
+                "description": "Decision question presented to the user."
+              },
+              "options": {
+                "type": "array",
+                "description": "Optional preset answer options shown as selectable choices.",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "question"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
-        "title"
+        "title",
+        "text"
       ],
       "additionalProperties": false
     },

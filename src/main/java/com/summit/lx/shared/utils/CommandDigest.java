@@ -4,6 +4,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * 命令请求摘要：把「决定这一轮内容的字段」压成一个稳定短串。
@@ -20,6 +22,9 @@ public final class CommandDigest {
 
     /** 字段分隔符：选控制字符，避免与用户输入里可能出现的普通分隔符混淆。 */
     private static final char SEPARATOR = '\u0001';
+    /** 键值映射分隔符：与字段分隔符正交，确保不同键值对边界不会碰撞。 */
+    private static final char ENTRY_KV_SEPARATOR = '\u0002';
+    private static final char ENTRY_PAIR_SEPARATOR = '\u0003';
 
     /** 参与摘要的最大图片字节数；超长图片只取头部，避免大图把摘要算到几十 MB。 */
     private static final int IMAGE_SAMPLE_BYTES = 64 * 1024;
@@ -42,6 +47,27 @@ public final class CommandDigest {
     }
 
 
+
+    /**
+     * 把键值映射按 key 字典序编码为稳定文本，供摘要计算使用。
+     *
+     * @param entries 键值映射；为 {@code null} 或空时返回空串
+     * @return 稳定有序编码串
+     */
+    public static String formatEntries(Map<String, String> entries) {
+        if (entries == null || entries.isEmpty()) {
+            return "";
+        }
+        Map<String, String> sorted = new TreeMap<>(entries);
+        StringBuilder encoded = new StringBuilder();
+        for (Map.Entry<String, String> entry : sorted.entrySet()) {
+            encoded.append(text(entry.getKey()))
+                    .append(ENTRY_KV_SEPARATOR)
+                    .append(text(entry.getValue()))
+                    .append(ENTRY_PAIR_SEPARATOR);
+        }
+        return encoded.toString();
+    }
 
     private static String text(Object value) {
         return value == null ? "" : value.toString();

@@ -387,13 +387,7 @@ export function useSideChat(options: SideChatOptions) {
   };
 
   const decideToolCall: ToolDecisionHandler = async (payload) => {
-    const receipt = await chatApi.decideToolCall(
-      payload.conversationId,
-      payload.toolCallId,
-      payload.action,
-      payload.text ?? '',
-      payload.expectedVersion ?? null,
-    );
+    const receipt = await chatApi.decideToolCall(payload);
     applyCardReceipt(receipt);
     return receipt;
   };

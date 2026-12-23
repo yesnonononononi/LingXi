@@ -3,6 +3,7 @@ package com.summit.lx.workflow.application.decision;
 import com.summit.core.agent.Execution;
 import com.summit.core.conversation.message.ToolMessageEntity;
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.toolcall.api.dto.ChoiceAnswersCommand;
 import com.summit.lx.toolcall.application.convert.ToolCallConverter;
 import com.summit.lx.toolcall.application.vo.DecisionErrorCode;
@@ -27,9 +28,13 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public final class ImmediateSlotResolutionStrategy implements SlotResolutionStrategy {
 
+    private static final String READ_ONLY_AFTER_APPROVAL_REMINDER =
+            "注意：当前执行体权限档位仍为「只读访问」，无法修改文件或执行命令；请明确提醒用户调整权限档位后再继续。";
+
     private final ToolCallConverter converter;
     private final ChoiceAnswersValidator validator;
     private final ToolCallRepository toolCalls;
+    private final PlanApprovalPermissionReloader planPermissionReloader;
 
     @Override
     public List<SlotResolutionItem> prepareSlotResolutions(Execution execution, List<ToolCall> cards,
@@ -53,9 +58,76 @@ public final class ImmediateSlotResolutionStrategy implements SlotResolutionStra
         ToolCallOutcome outcome = resolveOutcome(kind, command.action());
         boolean affirmative = outcome == ToolCallOutcome.APPROVED || outcome == ToolCallOutcome.ANSWERED;
         requireSlot(execution, card, card.getToolName(), "找不到原工具结果，不能恢复执行");
+        if (kind == ToolCallKind.PLAN) {
+            return preparePlan(execution, card, command, outcome, affirmative);
+        }
         return new SlotResolutionItem(card,
                 affirmative ? affirmativeText(command.text()) : "用户已拒绝该互动",
-                converter.decisionOutcome(outcome, command.text(), affirmative), outcome);
+                converter.decisionOutcome(ToolCallConverter.DecisionOutcomePayload.of(
+                        outcome, command.text(), affirmative)), outcome);
+    }
+
+    /** 计划卡：校验待拍板项完整性与未知 id，还原题干回填槽位并按批准后档位提示只读限制。 */
+    private SlotResolutionItem preparePlan(Execution execution, ToolCall card, ImmediateDecision command,
+                                           ToolCallOutcome outcome, boolean affirmative) {
+        List<ToolCallConverter.PlanDecision> decisions = converter.readPlanDecisions(card.getContent());
+        Map<String, String> submitted = command.decisionAnswers();
+        Set<String> validIds = decisions.stream()
+                .map(ToolCallConverter.PlanDecision::id)
+                .collect(Collectors.toSet());
+        for (String id : submitted.keySet()) {
+            if (!validIds.contains(id)) {
+                throw new ClientException("包含未知的待拍板项标识: " + id);
+            }
+        }
+        if (affirmative && !decisions.isEmpty()) {
+            long missingCount = decisions.stream()
+                    .filter(item -> !submitted.containsKey(item.id()))
+                    .count();
+            if (missingCount > 0) {
+                throw new ClientException("请先完成全部待拍板项的选择，尚缺 " + missingCount + " 项");
+            }
+        }
+        List<String> decisionLines = new ArrayList<>(submitted.size());
+        for (ToolCallConverter.PlanDecision item : decisions) {
+            String answer = submitted.get(item.id());
+            if (answer != null) {
+                decisionLines.add("- " + item.question() + " → " + answer);
+            }
+        }
+        String note = command.text() == null ? "" : command.text().trim();
+        String outputText = formatPlanOutput(execution, card, affirmative, decisionLines, note);
+        String rawOutput = converter.decisionOutcome(new ToolCallConverter.DecisionOutcomePayload(
+                outcome, command.text(), submitted, affirmative));
+        return new SlotResolutionItem(card, outputText, rawOutput, outcome);
+    }
+
+    private String formatPlanOutput(Execution execution, ToolCall card, boolean affirmative,
+                                    List<String> decisionLines, String note) {
+        if (affirmative) {
+            StringBuilder out = new StringBuilder();
+            if (decisionLines.isEmpty()) {
+                out.append(affirmativeText(note));
+            } else {
+                out.append("用户已批准该计划，拍板结果如下：\n").append(String.join("\n", decisionLines));
+                if (!note.isEmpty()) {
+                    out.append("\n\n补充说明：\n").append(note);
+                }
+            }
+            if (planPermissionReloader.resolveEffectiveModeAfterApproval(execution, card.getConversationId())
+                    == AgentPermissionMode.READ_ONLY_REVIEW) {
+                out.append("\n\n").append(READ_ONLY_AFTER_APPROVAL_REMINDER);
+            }
+            return out.toString();
+        }
+        StringBuilder out = new StringBuilder("用户已拒绝该互动");
+        if (!decisionLines.isEmpty()) {
+            out.append("\n\n已勾选的拍板参考：\n").append(String.join("\n", decisionLines));
+        }
+        if (!note.isEmpty()) {
+            out.append("\n\n修改意见：\n").append(note);
+        }
+        return out.toString();
     }
 
     /** 整组：成员、版本、形态、槽位与完整性全部通过才产出决议项。 */
@@ -76,7 +148,8 @@ public final class ImmediateSlotResolutionStrategy implements SlotResolutionStra
             requireSlot(execution, card, null, "找不到原问题的工具结果，不能恢复执行");
             String text = texts.get(card.getId());
             items.add(new SlotResolutionItem(card, text,
-                    converter.decisionOutcome(ToolCallOutcome.ANSWERED, text, true), ToolCallOutcome.ANSWERED));
+                    converter.decisionOutcome(ToolCallConverter.DecisionOutcomePayload.of(
+                            ToolCallOutcome.ANSWERED, text, true)), ToolCallOutcome.ANSWERED));
         }
         return items;
     }

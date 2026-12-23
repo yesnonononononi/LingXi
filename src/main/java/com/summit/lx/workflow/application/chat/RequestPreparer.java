@@ -146,6 +146,20 @@ public class RequestPreparer {
     private final ChatInputSchemaFormatter chatInputSchemaFormatter;
     /** 外部标准 ACP Agent 登记册：存在已启用的外部节点时向根会话开放 call_sub_agent。 */
     private final AcpPeerRegistryService acpPeerRegistryService;
+    /** 执行体身份与真实权限档位的共享解析器（与计划获批解禁共用同一份判据）。 */
+    private final ExecutorPermissionResolver executorPermissionResolver;
+
+    /** {@code /plan} 轮次仅追加到模型消息的规划指引，不改写用户展示原文与 systemPrompt。 */
+    private static final String PLAN_ROUND_GUIDANCE = """
+            
+            ---
+            [规划模式指引]
+            本次请求由 `/plan` 发起：计划获批前按只读访问档位执行。请按以下要求工作：
+            1. 先充分阅读相关代码并调研现状，不要在未读代码前拍脑袋出方案。
+            2. 阻塞方案设计的前置疑问，先调用 `require_choice` 向用户澄清。
+            3. 方案成型后必须调用 `create_plan` 提交计划书审批，不要只在回复正文里贴计划。
+            4. 方案中尚有需要用户拍板的实现分支时，把问题与候选项放进 `create_plan` 的 `decisions` 字段。
+            5. 计划获批后以批准结论为准直接进入实施，不要再次调用 `create_plan`。""";
 
     /**
      * 解析本轮生效的模型：显式 modelId → 单例设置 {@code user_configs.model_id} → 无则报错。
@@ -739,20 +753,13 @@ public class RequestPreparer {
     /**
      * 执行绑定的读侧单点：一次性解析本轮的执行身份与权限档位。
      *
-     * <p><b>身份（唯一判据）</b>：会话绑了团队就是团队指挥者；否则取会话的
-     * {@code executor_agent_id}；未指定即内置默认智能体 —— 对话永远有一个 Agent 在执行，
-     * 没有「无 Agent」的第二态。会话上的 {@code executor_agent_id} 一旦被团队接管即惰性 ——
-     * 与「指挥者优先于单 Agent」一致。</p>
-     *
-     * <p><b>档位（任务覆写 > 执行体的自定义档位 > 默认智能体档位）</b>：定时任务的
-     * {@code overrides.permissionMode()} 优先（无人值守一次一算），否则取本轮执行体（指挥者 /
-     * 会话绑定的 Agent / 默认智能体）记录上的自定义档位；执行体选了「跟随默认档位」（未自定义）时，
-     * 根执行继承默认智能体的档位 —— 那一位就是全局权限。档位是 Agent 粒度的属性，会话不持有它。</p>
+     * <p><b>身份与真实档位</b>统一委托给 {@link ExecutorPermissionResolver}（团队指挥者 &gt;
+     * 会话执行体 &gt; 内置默认智能体；任务覆写 &gt; 执行体自定义档位 &gt; 默认智能体档位）。</p>
      *
      * <p><b>{@code /plan} 轮次</b>是本方法唯一的读写例外：它要的是「先出方案再动手」，因此本轮以
      * 只读访问档位执行（沙箱只读、无写工具与终端，委派目标也必须是只读的），另由工具加工层按
-     * {@code plan} 放行 {@code create_plan}。档位配置本身就是只读访问时这条命令没有可加的东西，
-     * 当场拒绝而不静默退化成普通只读轮。</p>
+     * {@code plan} 放行 {@code create_plan}。执行体本身配为只读访问档时同样允许 {@code /plan}：
+     * 出计划书并获批后保持只读，由模型提醒用户切档位；其他档位在计划获批后解除临时只读压制并恢复真实档位。</p>
      *
      * <p>不碰模型与思考强度：它们仍由 {@link #rootModel} 与 Agent 记录决定。</p>
      *
@@ -762,56 +769,10 @@ public class RequestPreparer {
      * @return 本轮的执行体与生效档位
      */
     private ResolvedBinding resolveBinding(SessionVO session, ExecutionOverrides overrides, boolean plan) {
-        Long agentId;
-        if (session != null && session.getTeamId() != null) {
-            TeamVO team = teamService.findById(session.getTeamId()).getData();
-            if (team == null) {
-                throw new ClientException("未找到指定的团队: " + session.getTeamId());
-            }
-            // 团队没绑指挥者时留空，由编排器按「团队未指定指挥者」拒掉，不替它塞默认智能体。
-            agentId = team.getCommanderAgentId();
-        } else {
-            Long bound = session == null ? null : session.getExecutorAgentId();
-            agentId = bound != null ? bound : defaultAgentId();
-        }
-        AgentPermissionMode configured = overrides.permissionMode();
-        if (configured == null && agentId != null) {
-            AgentVO agent = agentService.findById(agentId).getData();
-            if (agent == null) throw new ClientException("未找到指定的 Agent: " + agentId);
-            configured = AgentPermissionMode.ownMode(agent.getPermissionMode(), agent.getFollowDefaultPermission());
-            if (configured == null) {
-                // 未自定义档位：根执行继承默认智能体的档位（那一位就是全局权限）。
-                configured = defaultAgentPermissionMode();
-            }
-        }
-        if (configured == null) {
-            configured = AgentPermissionMode.DEFAULT;
-        }
-        if (!plan) {
-            return new ResolvedBinding(agentId, configured);
-        }
-        if (configured == AgentPermissionMode.READ_ONLY_REVIEW) {
-            throw new ClientException("当前执行体的权限档位已是「只读访问」，不支持 /plan："
-                    + "该档位本身已禁用写工具与终端，无需再出方案等确认；请直接发送，或换用其他档位后再用");
-        }
-        return new ResolvedBinding(agentId, AgentPermissionMode.READ_ONLY_REVIEW);
-    }
-
-    /** 未指定执行体的落点：内置默认智能体（随包播种、不可删除）。 */
-    private Long defaultAgentId() {
-        return agentService.defaultAgent().getId();
-    }
-
-    /**
-     * 默认智能体的档位（全局权限）：根执行未自定义档位时继承它。
-     *
-     * <p>默认智能体不允许跟随默认档位（领域层拒绝），回落到 {@code DEFAULT} 只兜住被手改过的记录。</p>
-     */
-    private AgentPermissionMode defaultAgentPermissionMode() {
-        AgentVO defaultAgent = agentService.defaultAgent();
-        AgentPermissionMode own = AgentPermissionMode.ownMode(defaultAgent.getPermissionMode(),
-                defaultAgent.getFollowDefaultPermission());
-        return own == null ? AgentPermissionMode.DEFAULT : own;
+        ExecutorPermissionResolver.ResolvedExecutor resolved =
+                executorPermissionResolver.resolve(session, overrides.permissionMode());
+        AgentPermissionMode effectiveMode = plan ? AgentPermissionMode.READ_ONLY_REVIEW : resolved.permissionMode();
+        return new ResolvedBinding(resolved.agentId(), effectiveMode);
     }
 
     /** 本轮的执行身份与生效权限档位（{@link #resolveBinding} 的产出）。 */
@@ -1108,6 +1069,10 @@ public class RequestPreparer {
         throwIf((modelInput == null || modelInput.isBlank()) && modelImages.isEmpty()
                 && formatted.persistedSchemas().isEmpty(), "聊天内容不能为空");
         String displayInput = docs.displayText() == null ? "" : docs.displayText();
+        if (chatCommand.plan()) {
+            // 只向发给模型的用户消息追加规划指引，保持展示消息与 systemPrompt 前缀不变。
+            modelInput = (modelInput == null ? "" : modelInput) + PLAN_ROUND_GUIDANCE;
+        }
         List<MessageAttachment> allAttachments = new ArrayList<>(imageAttachments.size() + docs.attachments().size());
         allAttachments.addAll(imageAttachments);
         allAttachments.addAll(docs.attachments());
@@ -1150,6 +1115,9 @@ public class RequestPreparer {
         attributes.put(ExecutionAttributes.MODEL_VISION, context.vision());
         if (context.unattended()) {
             attributes.put(ExecutionAttributes.UNATTENDED, Boolean.TRUE);
+        }
+        if (context.plan()) {
+            attributes.put(ExecutionAttributes.PLAN_MODE, Boolean.TRUE);
         }
         if (context.scheduledTaskId() != null) {
             attributes.put(ExecutionAttributes.SCHEDULED_TASK_ID, context.scheduledTaskId().toString());

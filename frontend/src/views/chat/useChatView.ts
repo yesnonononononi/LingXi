@@ -1026,13 +1026,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * 展示错误（不在此吞掉，也不改卡片业务状态）。由 ChatView 通过 {@link DECIDE_TOOL_CALL_KEY} 注入。</p>
    */
   const decideToolCall: ToolDecisionHandler = async (payload) => {
-    const receipt = await chatApi.decideToolCall(
-      payload.conversationId,
-      payload.toolCallId,
-      payload.action,
-      payload.text ?? '',
-      payload.expectedVersion ?? null
-    );
+    const receipt = await chatApi.decideToolCall(payload);
     applyCardReceipt(receipt);
     return receipt;
   };
