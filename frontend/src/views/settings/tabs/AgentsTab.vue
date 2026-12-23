@@ -553,6 +553,24 @@ const avatarFallbackChar = computed(() => {
           </div>
 
           <div>
+            <label for="agent-max-steps-input" class="block font-medium mb-1.5 text-lx-secondary">
+              {{ t('settings.agents.maxStepsLabel') }}
+            </label>
+            <!-- 最大循环轮数：留空表示未声明，沿用框架默认（500） -->
+            <LxInput
+              id="agent-max-steps-input"
+              v-model.number="agentForm.maxSteps"
+              type="number"
+              min="1"
+              step="1"
+              :placeholder="t('settings.agents.maxStepsPlaceholder')"
+              data-testid="agent-max-steps"
+              class="w-full"
+            />
+            <p class="mt-1 text-[11px] text-lx-muted">{{ t('settings.agents.maxStepsDesc') }}</p>
+          </div>
+
+          <div>
             <label for="agent-permission-select" class="block font-medium mb-1.5 text-lx-secondary">
               {{ t('settings.agents.permissionModeLabel') }}
             </label>

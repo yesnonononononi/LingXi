@@ -167,6 +167,7 @@ public class AgentServiceImpl implements AgentService {
         if (command.getDelegatable() != null) agent.changeDelegatable(command.getDelegatable());
         if (command.getPermissionMode() != null) agent.changePermissionMode(parsePermissionMode(command.getPermissionMode()));
         applyReasoningEffort(agent, command.getReasoningEffort());
+        if (command.getMaxSteps() != null) agent.changeMaxSteps(command.getMaxSteps());
         return agent;
     }
 
@@ -295,6 +296,7 @@ public class AgentServiceImpl implements AgentService {
                 .delegatable(Boolean.TRUE.equals(command.getDelegatable()))
                 .permissionMode(command.getPermissionMode() == null
                         ? AgentPermissionMode.DEFAULT : parsePermissionMode(command.getPermissionMode()))
+                .maxSteps(command.getMaxSteps())
                 .build();
         applyReasoningEffort(model, command.getReasoningEffort());
         return model;

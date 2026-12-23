@@ -606,6 +606,21 @@ class SubAgentRequestFactoryTest {
     }
 
     @Test
+    @DisplayName("子执行的最大轮数随 Agent 声明下行；未声明时交由框架默认兑底")
+    void childRequestCarriesTheAgentMaxSteps() {
+        stubModel();
+        AgentVO declared = agent(6L, "架构师", "你是架构师");
+        declared.setMaxSteps(12);
+        assertEquals(12, build(declared, buildTeam(declared), parentToolExecution(), List.of()).getMaxSteps(),
+                "Agent 声明的最大轮数必须原样下发到子执行");
+
+        AgentVO undeclared = agent(6L, "架构师", "你是架构师");
+        assertEquals(AgentRequest.DEFAULT_MAX_STEPS,
+                build(undeclared, buildTeam(undeclared), parentToolExecution(), List.of()).getMaxSteps(),
+                "未声明轮数的 Agent 走框架默认，不额外造一个业务默认");
+    }
+
+    @Test
     @DisplayName("子执行的思考强度按 Agent 声明覆写：跟随默认模型也不丢档位")
     void childModelEffortFollowsTheAgentDeclaration() {
         stubModel();

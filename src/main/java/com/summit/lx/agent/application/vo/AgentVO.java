@@ -26,6 +26,8 @@ public class AgentVO {
     private Integer status;
     /** 思考强度（none/low/medium/high/xhigh/max）；空表示沿用全局设置 */
     private String reasoningEffort;
+    /** 本 Agent 单次执行的最大模型轮数；空表示未声明，沿用框架默认（500） */
+    private Integer maxSteps;
     /** 执行时的权限档位（APPROVAL_REQUIRED / DELEGATED_APPROVAL / FULL_ACCESS）；不可为空，缺省审批模式 */
     private String permissionMode;
     /** 内置 Agent 的稳定主键；用户自建的为空。前端据此展示内置徒标并隐藏删除 */

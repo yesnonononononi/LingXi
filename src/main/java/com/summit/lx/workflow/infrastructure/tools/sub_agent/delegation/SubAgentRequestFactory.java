@@ -118,6 +118,10 @@ public class SubAgentRequestFactory {
 
         AgentRequest.AgentRequestBuilder builder = AgentRequest.builder()
                 .workspaceOptions(permissionMode.workspaceOptions());
+        // 目标 Agent 声明的最大轮数随委派下行；未声明时留给框架默认兑底。
+        if (subAgent.getMaxSteps() != null) {
+            builder.maxSteps(subAgent.getMaxSteps());
+        }
 
         if (workspaceSpec != null) {
             builder.workspaceSpec(workspaceSpec);

@@ -117,6 +117,7 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                 .delegatable(Boolean.TRUE.equals(po.getDelegatable()))
                 .permissionMode(AgentPermissionMode.parse(po.getPermissionMode()))
                 .reasoningEffort(ReasoningEffort.fromValue(po.getReasoningEffort()))
+                .maxSteps(po.getMaxSteps())
                 .builtinKey(po.getBuiltinKey())
                 .status(po.getStatus())
                 .createAt(po.getCreateTime())
@@ -140,6 +141,7 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                .permissionMode((model.getPermissionMode() == null
                        ? AgentPermissionMode.DEFAULT : model.getPermissionMode()).name())
                .reasoningEffort(model.getReasoningEffort() == null ? null : model.getReasoningEffort().getValue())
+               .maxSteps(model.getMaxSteps())
                .builtinKey(model.getBuiltinKey())
                .status(model.getStatus())
                .createTime(model.getCreateAt())

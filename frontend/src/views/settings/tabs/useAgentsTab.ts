@@ -47,6 +47,8 @@ export function useAgentsTab() {
     permissionMode: 'APPROVAL_REQUIRED' as AgentPermissionMode,
     /** 思考强度；空串表示沿用全局设置 */
     reasoningEffort: '' as ReasoningEffort | '',
+    /** 单次执行的最大模型轮数；空串表示未声明，沿用框架默认 */
+    maxSteps: '' as number | '',
   });
   const isSubmittingAgent = ref(false);
 
@@ -242,6 +244,7 @@ export function useAgentsTab() {
       delegatable: false,
       permissionMode: 'APPROVAL_REQUIRED',
       reasoningEffort: '',
+      maxSteps: '',
     };
     isEditingOrAddingAgent.value = true;
   };
@@ -262,6 +265,7 @@ export function useAgentsTab() {
       delegatable: agent.delegatable === true,
       permissionMode: (agent.permissionMode as AgentPermissionMode) ?? 'APPROVAL_REQUIRED',
       reasoningEffort: agent.reasoningEffort ?? '',
+      maxSteps: agent.maxSteps ?? '',
     };
     isEditingOrAddingAgent.value = true;
   };
@@ -322,6 +326,12 @@ export function useAgentsTab() {
       toast(t('settings.agents.errPromptRequired'), 'danger');
       return;
     }
+    // 轮数三态：空串 = 不修改（沿用后端原值），正整数 = 生效；非正数在前端就拒。
+    const maxSteps = agentForm.value.maxSteps === '' ? undefined : agentForm.value.maxSteps;
+    if (maxSteps !== undefined && (!Number.isInteger(maxSteps) || maxSteps <= 0)) {
+      toast(t('settings.agents.maxStepsInvalid'), 'danger');
+      return;
+    }
     // 与后端 Agent.AVATAR_MAX_LENGTH 一致（init.sql 列宽同为 255）
     if (agentForm.value.avatar.trim().length > AGENT_AVATAR_MAX_LENGTH) {
       toast(t('settings.agents.errAvatarTooLong', { max: AGENT_AVATAR_MAX_LENGTH }), 'danger');
@@ -349,6 +359,7 @@ export function useAgentsTab() {
           delegatable: agentForm.value.delegatable,
           permissionMode: agentForm.value.permissionMode,
           reasoningEffort,
+          maxSteps,
         });
                 if (isOk(res.code)) {
           toast(t('settings.agents.toastUpdated'), 'success');
@@ -371,6 +382,7 @@ export function useAgentsTab() {
           delegatable: agentForm.value.delegatable,
           permissionMode: agentForm.value.permissionMode,
           reasoningEffort,
+          maxSteps,
         });
                 if (isOk(res.code)) {
           toast(t('settings.agents.toastCreated'), 'success');

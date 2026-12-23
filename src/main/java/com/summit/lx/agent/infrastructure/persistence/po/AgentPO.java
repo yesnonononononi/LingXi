@@ -44,6 +44,8 @@ public class AgentPO {
     private String reasoningEffort;
     /** 内置 Agent 的稳定主键；用户自建的为空。只由启动期种子写入，不经接口修改 */
     private String builtinKey;
+    /** 本 Agent 单次执行的最大模型轮数；空表示未声明，沿用框架默认（500） */
+    private Integer maxSteps;
     private Integer status;
     private Instant createTime;
     private Instant updateTime;

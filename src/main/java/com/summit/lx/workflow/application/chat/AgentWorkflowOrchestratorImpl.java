@@ -75,7 +75,8 @@ public class AgentWorkflowOrchestratorImpl implements AgentWorkflowOrchestrator 
                     ),
                     commander.getToolList(),
                     commander.getRequireSkills(),
-                    commander.isBuiltinDefault()
+                    commander.isBuiltinDefault(),
+                    commander.getMaxSteps()
             ), context);
         }
         // 未指定执行体在 RequestPreparer#resolveBinding 就落成了内置默认智能体，不会为空。
@@ -83,7 +84,7 @@ public class AgentWorkflowOrchestratorImpl implements AgentWorkflowOrchestrator 
         if (executor == null) throw new ClientException("未找到指定的 Agent: " + context.agentId());
         return requestPreparer.buildRequest(new RequestPreparer.ExecutorProfile(
                 executor.getName(), executorPrompt(executor), executor.getToolList(), executor.getRequireSkills(),
-                executor.isBuiltinDefault()
+                executor.isBuiltinDefault(), executor.getMaxSteps()
         ), context);
     }
 

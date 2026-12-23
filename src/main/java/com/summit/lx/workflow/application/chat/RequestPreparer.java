@@ -843,13 +843,20 @@ public class RequestPreparer {
      * @param toolList       工具清单
      * @param requireSkills  预喂给模型的技能名（最多 3 项）
      * @param deferRareTools 是否将低频工具下沉为按需披露（仅内置默认智能体为真）
+     * @param maxSteps       本 Agent 声明的单次执行最大轮数；{@code null} 表示沿用框架默认
      */
     public record ExecutorProfile(String agentName, String prompt, List<String> toolList,
-                                  List<String> requireSkills, boolean deferRareTools) {
+                                  List<String> requireSkills, boolean deferRareTools, Integer maxSteps) {
 
         public ExecutorProfile {
             toolList = toolList == null ? List.of() : List.copyOf(toolList);
             requireSkills = requireSkills == null ? List.of() : List.copyOf(requireSkills);
+        }
+
+        /** 未声明轮数的调用方：走框架默认。 */
+        public ExecutorProfile(String agentName, String prompt, List<String> toolList,
+                               List<String> requireSkills, boolean deferRareTools) {
+            this(agentName, prompt, toolList, requireSkills, deferRareTools, null);
         }
     }
 
@@ -925,10 +932,13 @@ public class RequestPreparer {
         ModelHeaderTemplates.HeaderContext headerContext = ModelHeaderTemplates.HeaderContext.of(
                 executionContext.sessionId(), executionContext.rootSessionId(), executionId);
         RuntimeModel.HeaderTemplates headerTemplates = context.profile().headerTemplates();
+        // 未声明轮数的执行体不写请求，交由框架默认（500）兑底；声明的则原样下发。
+        int maxSteps = profile.maxSteps() == null ? AgentRequest.DEFAULT_MAX_STEPS : profile.maxSteps();
 
         return AgentRequest
                 .builder()
                 .executionId(executionId)
+                .maxSteps(maxSteps)
                 .contextSpec(ContextSpec.builder()
                         .context(context.messageList())
                         .systemPrompt(systemPrompt)

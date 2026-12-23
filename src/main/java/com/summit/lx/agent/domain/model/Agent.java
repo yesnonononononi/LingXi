@@ -31,8 +31,7 @@ public class Agent {
     /** 单个 Agent 允许预置的技能数量上限：正文直接进上下文，多一篇就多一份预算 */
     public static final int REQUIRED_SKILL_MAX_SIZE = 3;
     /** 状态：正常 */
-    public static final int STATUS_ENABLED = 1;
-    /** 基座模型来源未选定时的一口径拒绝文案：绑定具体模型与显式跟随默认模型二选一。 */
+    public static final int STATUS_ENABLED = 1;    /** 基座模型来源未选定时的一口径拒绝文案：绑定具体模型与显式跟随默认模型二选一。 */
     public static final String MODEL_REQUIRED_MESSAGE = "请为智能体选择基座模型，或勾选「跟随默认模型」";
 
     /** 内置浏览器操控子智能体的主键。 */
@@ -95,6 +94,14 @@ public class Agent {
     private AgentPermissionMode permissionMode = AgentPermissionMode.DEFAULT;
     /** 状态: 1正常 0禁用 */
     private Integer status;
+
+    /**
+     * 本 Agent 单次执行允许的最大模型轮数；{@code null} 表示未声明，沿用框架默认（500）。
+     *
+     * <p>根执行与子执行都认它：根请求在 {@code RequestPreparer} 落值，委派在
+     * {@code SubAgentRequestFactory} 落值，缺省时不写请求，交由框架默认兜底。</p>
+     */
+    private Integer maxSteps;
     private Instant updateAt;
         private Instant createAt;
 
@@ -135,6 +142,18 @@ public class Agent {
     /** 思考强度：{@code null} 表示回到「沿用全局设置」。 */
     public void changeReasoningEffort(ReasoningEffort reasoningEffort) {
         this.reasoningEffort = reasoningEffort;
+        update();
+    }
+
+    /**
+     * 写入单次执行的最大轮数：{@code null} 表示清掉声明（回到框架默认），其余必须是正整数。
+     *
+     * <p>非正数当场拒：0 或负数会让执行一启动就停，静默接受等于留一个看起来配好了的坏值。</p>
+     */
+    public void changeMaxSteps(Integer maxSteps) {
+        if (maxSteps != null && maxSteps <= 0)
+            throw new ClientException("最大循环轮数必须是正整数，收到 " + maxSteps);
+        this.maxSteps = maxSteps;
         update();
     }
 

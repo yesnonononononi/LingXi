@@ -1118,6 +1118,8 @@ export interface AgentVO {
   delegatable?: boolean;
   /** 思考强度（off/low/medium/high/xhigh/max）；空表示沿用全局设置 */
   reasoningEffort?: ReasoningEffort | null;
+  /** 本 Agent 单次执行的最大模型轮数；空表示未声明，沿用框架默认（500） */
+  maxSteps?: number | null;
   /** 执行时的权限档位；不可为空，缺省审批模式。未指定智能体时由它决定本轮边界 */
   permissionMode?: AgentPermissionMode | string;
   /** 内置智能体的稳定主键；用户自建的为空，前端据此展示徽标并隐藏删除 */
@@ -1182,6 +1184,8 @@ export interface CreateAgentRequest {
   permissionMode?: AgentPermissionMode | string;
   /** 思考强度；空串 = 沿用全局设置，不传 = 不修改 */
   reasoningEffort?: ReasoningEffort | '';
+  /** 单次执行的最大模型轮数；不传 = 不修改，正整数生效 */
+  maxSteps?: number | null;
 }
 
 /** Agent 批量设置基座模型请求 (对应后端 AgentBatchModelRequest) */

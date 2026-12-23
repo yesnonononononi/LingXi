@@ -31,4 +31,6 @@ public class AgentCommand {
     private String permissionMode;
     /** 思考强度（none/low/medium/high/xhigh/max）：null 不修改，空串=沿用全局设置 */
     private String reasoningEffort;
+    /** 单次执行的最大模型轮数：null 不修改，正整数生效 */
+    private Integer maxSteps;
 }
