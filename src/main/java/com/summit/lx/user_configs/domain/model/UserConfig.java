@@ -1,10 +1,11 @@
 package com.summit.lx.user_configs.domain.model;
 
 
+import com.summit.core.conf.ReasoningEffortPlan;
+import com.summit.core.conf.ReasoningEffortPreset;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.local.LocalInstance;
 import com.summit.lx.shared.model.ContextWindowPreset;
-import com.summit.lx.shared.model.ReasoningEffort;
 import com.summit.lx.shared.model.TranscriptionMode;
 import com.summit.lx.shared.model.WorkspaceType;
 import lombok.Builder;
@@ -114,9 +115,9 @@ public class UserConfig {
      */
     private Integer maxTokens;
     /**
-     * 思考深度/推理等级；空表示沿用模型/框架缺省。
+     * 思考强度：命中框架预设即预设强度，其余是自定义强度；空表示沿用框架缺省。
      */
-    private ReasoningEffort reasoningEffort;
+    private String reasoningEffort;
     /**
      * 前端界面主题
      */
@@ -272,7 +273,7 @@ public class UserConfig {
         return UserConfig.builder()
                 .id(LocalInstance.SETTINGS_ROW_ID)
                 .planMaxReminders(DEFAULT_PLAN_MAX_REMINDERS)
-                .reasoningEffort(ReasoningEffort.LOW)
+                .reasoningEffort(ReasoningEffortPreset.LOW.value())
                 .maxTokens(DEFAULT_MAX_TOKENS)
                 .streamChat(DEFAULT_STREAM_CHAT)
                 .modelMaxRetries(DEFAULT_MODEL_RETRIES)
@@ -617,7 +618,11 @@ public class UserConfig {
         update();
     }
 
-    public void changeReasoningEffort(@NonNull ReasoningEffort reasoningEffort) {
+    /** 思考强度：命中框架预设即预设强度，其余是自定义强度；形态不合法当场拒。 */
+    public void changeReasoningEffort(String reasoningEffort) {
+        throwIf(reasoningEffort != null && ReasoningEffortPlan.invalidValueReason(reasoningEffort) != null,
+                "思考强度取值不合法：须为不含空白与控制字符的单个词，长度不超过 "
+                        + ReasoningEffortPlan.MAX_STRENGTH_LENGTH + "，收到 " + reasoningEffort);
         this.reasoningEffort = reasoningEffort;
         update();
     }

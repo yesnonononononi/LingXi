@@ -2,7 +2,6 @@ package com.summit.lx.agent.domain.model;
 
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.model.AgentPermissionMode;
-import com.summit.lx.shared.model.ReasoningEffort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -62,11 +61,18 @@ class AgentDomainTest {
     }
 
     @Test
-    @DisplayName("思考强度可声明可清除：null 表示沿用全局设置")
+    @DisplayName("思考强度可声明可清除：预设与自定义强度都收，形态不合法当场拒")
     void declaresAndClearsReasoningEffort() {
         Agent agent = agent();
-        agent.changeReasoningEffort(ReasoningEffort.LOW);
-        assertEquals(ReasoningEffort.LOW, agent.getReasoningEffort());
+        agent.changeReasoningEffort("low");
+        assertEquals("low", agent.getReasoningEffort());
+
+        agent.changeReasoningEffort("ultra");
+        assertEquals("ultra", agent.getReasoningEffort(), "命中不了预设的值是自定义强度");
+
+        ClientException error = assertThrows(ClientException.class, () -> agent.changeReasoningEffort("two words"));
+        assertTrue(error.getMessage().contains("two words"));
+        assertEquals("ultra", agent.getReasoningEffort(), "被拒的写入不得改动已存值");
 
         agent.changeReasoningEffort(null);
         assertNull(agent.getReasoningEffort());

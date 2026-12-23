@@ -7,7 +7,6 @@ import com.summit.lx.agent.domain.model.Agent;
 import com.summit.lx.agent.domain.repository.AgentRepository;
 import com.summit.lx.agent.infrastructure.persistence.po.AgentPO;
 import com.summit.lx.shared.model.AgentPermissionMode;
-import com.summit.lx.shared.model.ReasoningEffort;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
@@ -123,7 +122,7 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                 .delegatable(Boolean.TRUE.equals(po.getDelegatable()))
                 .followDefaultPermission(resolveFollowDefaultPermission(po))
                 .permissionMode(AgentPermissionMode.fromRecord(po.getPermissionMode()))
-                .reasoningEffort(ReasoningEffort.fromValue(po.getReasoningEffort()))
+                .reasoningEffort(po.getReasoningEffort())
                 .maxSteps(po.getMaxSteps())
                 .builtinKey(po.getBuiltinKey())
                 .status(po.getStatus())
@@ -147,7 +146,7 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                .delegatable(model.isDelegatable())
                .followDefaultPermission(model.isFollowDefaultPermission())
                .permissionMode(model.getPermissionMode() == null ? null : model.getPermissionMode().name())
-               .reasoningEffort(model.getReasoningEffort() == null ? null : model.getReasoningEffort().getValue())
+               .reasoningEffort(model.getReasoningEffort())
                .maxSteps(model.getMaxSteps())
                .builtinKey(model.getBuiltinKey())
                .status(model.getStatus())

@@ -5,7 +5,6 @@ import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.user_configs.application.command.UserConfigCommand;
 import com.summit.lx.user_configs.application.service.DefaultSettingsProvider;
 import com.summit.lx.user_configs.application.service.impl.UserConfigServiceImpl;
-import com.summit.lx.shared.model.ReasoningEffort;
 import com.summit.lx.user_configs.domain.model.UserConfig;
 import com.summit.lx.user_configs.domain.repository.UserConfigRepository;
 import com.summit.lx.user_configs.infrastructure.fs.SettingsDirectoryMigrator;
@@ -20,11 +19,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /**
- * 思考强度入参的校验口径。
+ * 思考强度入参的校验口径：命中框架预设即预设强度，其余合法单词是自定义强度。
  *
- * <p>非法档位此前落进 {@code Objects.requireNonNull}，前端拿到的是 500 + 空指针堆栈 ——
- * 用户看不出哪个值不合法，日志里也没有业务语义。这里钉住：非法值必须是中文业务提示，
- * 且**一个字段都不许落库**（半截保存比报错更难查）。</p>
+ * <p>形态不合法（含空白/控制字符或超长）必须是中文业务提示，且**一个字段都不许落库**
+ * （半截保存比报错更难查）。</p>
  */
 class UserConfigReasoningEffortTest {
 
@@ -43,23 +41,32 @@ class UserConfigReasoningEffortTest {
     }
 
     @Test
-    @DisplayName("非法档位：中文业务提示，且不落库")
-    void unknownEffortFailsWithBusinessMessage() {
+    @DisplayName("形态不合法的值：中文业务提示，且不落库")
+    void malformedEffortFailsWithBusinessMessage() {
         ClientException error = assertThrows(ClientException.class,
-                () -> service.update(command("ultra")));
+                () -> service.update(command("two words")));
 
         assertTrue(error.getMessage().contains("思考强度"), "提示必须说清是哪个字段: " + error.getMessage());
-        assertTrue(error.getMessage().contains("ultra"), "提示必须带上收到的值: " + error.getMessage());
-        assertEquals(ReasoningEffort.LOW, config.getReasoningEffort(), "校验失败不许改动已存值");
+        assertTrue(error.getMessage().contains("two words"), "提示必须带上收到的值: " + error.getMessage());
+        assertEquals("low", config.getReasoningEffort(), "校验失败不许改动已存值");
         verify(repository, never()).updateById(config);
     }
 
     @Test
-    @DisplayName("合法档位照常落库")
-    void knownEffortIsPersisted() {
+    @DisplayName("预设照常落库")
+    void presetEffortIsPersisted() {
         service.update(command("xhigh"));
 
-        assertEquals(ReasoningEffort.XHIGH, config.getReasoningEffort());
+        assertEquals("xhigh", config.getReasoningEffort());
+        verify(repository).updateById(config);
+    }
+
+    @Test
+    @DisplayName("自定义强度原样落库：预设不是入参白名单")
+    void customEffortIsPersisted() {
+        service.update(command("ultra"));
+
+        assertEquals("ultra", config.getReasoningEffort());
         verify(repository).updateById(config);
     }
 
@@ -68,7 +75,7 @@ class UserConfigReasoningEffortTest {
     void absentEffortKeepsStoredValue() {
         service.update(command(null));
 
-        assertEquals(ReasoningEffort.LOW, config.getReasoningEffort());
+        assertEquals("low", config.getReasoningEffort(), "默认值就是框架预设 low");
     }
 
     private static UserConfigCommand command(String reasoningEffort) {

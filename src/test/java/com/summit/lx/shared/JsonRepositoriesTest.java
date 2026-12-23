@@ -14,7 +14,6 @@ import com.summit.lx.model.domain.model.ModelConfig;
 import com.summit.lx.personalization.domain.model.Personalization;
 import com.summit.lx.personalization.domain.model.ReplyStylePreset;
 import com.summit.lx.personalization.infrastructure.repository.PersonalizationRepositoryImpl;
-import com.summit.lx.shared.model.ReasoningEffort;
 import com.summit.lx.shared.support.H2TestDatabase;
 import com.summit.lx.team.domain.model.Team;
 import com.summit.lx.team.infrastructure.repository.TeamRepositoryImpl;
@@ -434,7 +433,7 @@ class JsonRepositoriesTest {
         AgentRepositoryImpl agents = new AgentRepositoryImpl(new ObjectMapper(), path("agents").toString());
         agents.save(Agent.builder().name("可委派").toolList(List.of("read_file", "write_file"))
                 .prompt("你是子代理").delegatable(true).status(1)
-                .builtinKey("browser-control").reasoningEffort(ReasoningEffort.LOW).build());
+                .builtinKey("browser-control").reasoningEffort("low").build());
         agents.save(Agent.builder().name("不可委派").toolList(List.of()).prompt("普通人设").delegatable(false).build());
         // 禁用的 Agent 必须撤出可委派池：否则用户禁用了它，委派目录里还看得到。
         agents.save(Agent.builder().name("已禁用").toolList(List.of()).prompt("禁用了").delegatable(true)
@@ -446,7 +445,7 @@ class JsonRepositoriesTest {
         assertEquals("你是子代理", reloaded.getPrompt());
         assertTrue(reloaded.isDelegatable());
         assertEquals("browser-control", reloaded.getBuiltinKey());
-        assertEquals(ReasoningEffort.LOW, reloaded.getReasoningEffort(), "内置档位必须原样往返，否则重启后被静默降级");
+        assertEquals("low", reloaded.getReasoningEffort(), "内置档位必须原样往返，否则重启后被静默降级");
     }
 
     @Test

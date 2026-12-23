@@ -13,7 +13,6 @@ import com.summit.lx.agent.domain.repository.AgentRepository;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.model.AgentPermissionMode;
-import com.summit.lx.shared.model.ReasoningEffort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -218,7 +217,7 @@ public class AgentServiceImpl implements AgentService {
 
     /**
      * 思考强度的三态写入：{@code null} 不修改，空串清除（回到沿用全局设置），
-     * 其余必须是白名单档位 —— 非法值当场拒，否则界面显示「已设置」而实际下发的是另一个值。
+     * 其余交给领域方法按框架判据校验 —— 命中预设即预设强度，否则是自定义强度。
      */
     private void applyReasoningEffort(Agent agent, String raw) {
         if (raw == null) return;
@@ -226,9 +225,7 @@ public class AgentServiceImpl implements AgentService {
             agent.changeReasoningEffort(null);
             return;
         }
-        ReasoningEffort parsed = ReasoningEffort.fromValue(raw);
-        throwIf(parsed == null, "思考强度取值不合法: 只支持 none/low/medium/high/xhigh/max，收到 " + raw);
-        agent.changeReasoningEffort(parsed);
+        agent.changeReasoningEffort(raw);
     }
 
     /**
@@ -288,8 +285,7 @@ public class AgentServiceImpl implements AgentService {
     private AgentVO toVO(Agent model) {
         AgentVO vo = new AgentVO();
         BeanUtils.copyProperties(model, vo);
-        // 领域侧是枚举、前端只认线上小写字面量：类型不同，BeanUtils 拷不过来，这里显式落值。
-        vo.setReasoningEffort(model.getReasoningEffort() == null ? null : model.getReasoningEffort().getValue());
+        // 权限档位领域侧是枚举，前端只认名：类型不同，BeanUtils 拷不过来，这里显式落值。
         vo.setPermissionMode(model.getPermissionMode() == null ? null : model.getPermissionMode().name());
         return vo;
     }

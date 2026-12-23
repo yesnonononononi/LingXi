@@ -1,8 +1,8 @@
 package com.summit.lx.agent.infrastructure.seed;
 
+import com.summit.core.conf.ReasoningEffortPreset;
 import com.summit.lx.agent.domain.model.Agent;
 import com.summit.lx.shared.model.AgentPermissionMode;
-import com.summit.lx.shared.model.ReasoningEffort;
 import com.summit.lx.tools.application.port.ToolCatalog;
 
 import java.util.List;
@@ -35,7 +35,7 @@ public final class BuiltinAgentCatalog {
      * @param followDefaultModel 出厂即跟随默认模型（模型留空，运行期读设置里的默认模型）——
      *                         出厂时不可能知道用户的模型预设
      * @param permissionMode   出厂权限档位；必为具体档位（内置默认智能体不支持跟随默认档位）
-     * @param reasoningEffort  默认思考强度；{@code null} 表示沿用全局设置
+     * @param reasoningEffort  默认思考强度（预设或自定义强度）；{@code null} 表示沿用全局设置
      */
     public record Definition(String builtinKey,
                              String name,
@@ -46,7 +46,7 @@ public final class BuiltinAgentCatalog {
                              boolean delegatable,
                              boolean followDefaultModel,
                              AgentPermissionMode permissionMode,
-                             ReasoningEffort reasoningEffort) {
+                             String reasoningEffort) {
     }
 
     /** 全部内置定义。新增内置只加条目，不另起一套机制。 */
@@ -103,7 +103,7 @@ public final class BuiltinAgentCatalog {
                 // 只看工作区内的文件：出厂档位审批模式，不随主会话档位抬升。
                 AgentPermissionMode.DEFAULT,
                 // 浏览器任务以动作序列为主，不需要深度思考；起点定低，按任务再调。
-                ReasoningEffort.LOW);
+                ReasoningEffortPreset.LOW.value());
     }
 
     private static final String DEFAULT_AGENT_PROMPT = """

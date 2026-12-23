@@ -53,10 +53,9 @@ public class SubSessionTurnRecorder {
         long childTurnId = acceptChildTurn(turn.rootSessionId(), turn.subSessionId(), turn.parentTurnId(),
                 turn.request().getExecutionId(),
                 // 子执行不是用户直接发起的请求：没有发送意图，也不挂在调用方的目标上。
-                model == null
-                        ? TurnModelSnapshot.of(null, null, null)
-                        // 框架配置不再带 provider 名，新轮次的提供方如实留空。
-                        : TurnModelSnapshot.of(model.getModelName(), null, model.getReasoningEffort()));
+                // 轮次行记本轮生效强度：请求声明了就用它，未声明才看模型配置上的全局设置。
+                // 框架配置不再带 provider 名，新轮次的提供方如实留空。
+                TurnModelSnapshot.of(model == null ? null : model.getModelName(), null, childReasoningEffort(turn, model)));
 
         // 子执行自己的事件归属：会话是子会话、轮次是刚建的子轮次，根会话与代际由调用方给定。
         turn.request().runtimeParametersOrDefault().setEventMetaData(ExecutionEventMetadata.ofSubAgent(
@@ -83,6 +82,13 @@ public class SubSessionTurnRecorder {
                 TurnModelSnapshot.of(modelName, null, null));
         appendTaskMessage(rootSessionId, subSessionId, childTurnId, executionId, task);
         return childTurnId;
+    }
+
+    /** 子执行轮次上的思考强度：请求声明的强度压过模型配置上的全局设置。 */
+    private static String childReasoningEffort(ChildTurn turn, TextModelConfig model) {
+        String declared = turn.request().getReasoningEffort();
+        if (declared != null) return declared;
+        return model == null ? null : model.getReasoningEffort();
     }
 
     /** 建子轮次：两条子执行入口共用同一份接受快照口径。 */

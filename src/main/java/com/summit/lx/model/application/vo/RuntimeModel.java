@@ -87,18 +87,6 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
     }
 
     /**
-     * 以调用方声明的档位覆写本次执行的思考强度。
-     *
-     * <p>档位只有两级来源：Agent 上声明的档位（更具体）与全局设置（兜底）。模型行不再自带档位，
-     * 否则用户会在两处为同一个问题做决定，而其中一处永远赢。</p>
-     *
-     * @param reasoningEffort Agent 声明的档位；{@code null} 表示沿用全局设置
-     */
-    public void overrideReasoningEffort(String reasoningEffort) {
-        if (reasoningEffort != null) textConfig().setReasoningEffort(reasoningEffort);
-    }
-
-    /**
      * 对话循环只服务文本模型。
      *
      * <p>生图与语音各自有专用通道：把非文本行装配进对话请求，整轮回复会变成一张图或一段音频。
@@ -187,8 +175,8 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
         if (settings != null) {
             config.setMaxTokens(settings.maxTokens());
         }
-        // 模型行不保存档位：本段先落全局设置，Agent 声明的档位再由调用方经
-        // {@link #overrideReasoningEffort} 覆写；两者都没有就交由框架缺省。
+        // 模型行不保存思考强度：本段先落全局设置作为兑底，Agent 声明的强度由调用方经
+        // AgentRequest.reasoningEffort 随请求透传（请求值压过这里）；两者都没有就交由框架缺省。
         config.setReasoningEffort(settings == null ? null : settings.reasoningEffort());
         if (compactModel != null) {
             // 两个开关必须同进同退：只关 reuseModelForCompaction 而不给 compactModel，

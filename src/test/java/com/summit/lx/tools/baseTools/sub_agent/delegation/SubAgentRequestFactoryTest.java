@@ -629,25 +629,28 @@ class SubAgentRequestFactoryTest {
     }
 
     @Test
-    @DisplayName("子执行的思考强度按 Agent 声明覆写：跟随默认模型也不丢档位")
+    @DisplayName("子执行的思考强度随请求透传：跟随默认模型也不丢强度，自定义强度原样带着走")
     void childModelEffortFollowsTheAgentDeclaration() {
         stubModel();
         RuntimeConfigurationService runtime = RuntimeConfigurationTestSupport.create();
         SettingsView global = SettingsView.builder().modelId(9L).reasoningEffort("high").teamSize(10).build();
         when(settingsProvider.current()).thenReturn(Optional.of(global));
         when(modelService.resolveRuntimeConfig(eq(9L), any()))
-                .thenReturn(new RuntimeModel(TextModelConfig.builder().modelName("child-model").build(), false));
+                .thenReturn(new RuntimeModel(TextModelConfig.builder().modelName("child-model")
+                        .reasoningEffort(global.reasoningEffort()).build(), false));
         AgentVO member = agent(6L, "浏览器操控", "操控内置浏览器");
         member.setModelId(null);
         member.setFollowDefaultModel(true);
-        member.setReasoningEffort("low");
+        member.setReasoningEffort("ultra");
 
-        build(childFactory(runtime), member, buildTeam(member), parentToolExecution(), List.of());
+        AgentRequest request = build(childFactory(runtime), member, buildTeam(member), parentToolExecution(), List.of());
 
         ArgumentCaptor<TextModelConfig> frozen = ArgumentCaptor.forClass(TextModelConfig.class);
         verify(runtime).freezeModel(eq(9L), frozen.capture());
-        assertEquals("low", frozen.getValue().getReasoningEffort(),
-                "Agent 声明的档位必须压过全局设置：默认模型是回落目标，不是档位来源");
+        assertEquals("ultra", request.getReasoningEffort(),
+                "Agent 声明的强度随请求透传：默认模型是回落目标，不是强度来源");
+        assertEquals("high", frozen.getValue().getReasoningEffort(),
+                "冻结的模型配置只落全局设置，不随 Agent 的强度换修订");
     }
 
     @Test

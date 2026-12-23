@@ -94,8 +94,6 @@ public class SubAgentRequestFactory {
                               List<Message> priorMessages) {
         ResolvedChildModel child = resolveChildModel(subAgent);
         RuntimeModel childModel = child.model();
-        // Agent 声明的思考强度比全局设置更具体：子执行与根执行按同一条判据覆写。
-        childModel.overrideReasoningEffort(reasoningEffortOf(subAgent));
 
         Workspace parentWorkspace = toolExecution == null ? null : toolExecution.getWorkspace();
 
@@ -117,7 +115,9 @@ public class SubAgentRequestFactory {
                 && settings.imageGenerationMaxCalls() != null && settings.imageGenerationMaxCalls() > 0;
 
         AgentRequest.AgentRequestBuilder builder = AgentRequest.builder()
-                .workspaceOptions(permissionMode.workspaceOptions());
+                .workspaceOptions(permissionMode.workspaceOptions())
+                // Agent 声明的思考强度比全局设置更具体：随请求透传，与根执行同一条判据。
+                .reasoningEffort(reasoningEffortOf(subAgent));
         // 目标 Agent 声明的最大轮数随委派下行；未声明时留给框架默认兑底。
         if (subAgent.getMaxSteps() != null) {
             builder.maxSteps(subAgent.getMaxSteps());
@@ -317,9 +317,9 @@ public class SubAgentRequestFactory {
         }
     }
 
-    /** Agent 上声明的思考强度字面量；未声明时为 {@code null}，沿用全局设置。 */
+    /** Agent 上声明的思考强度（预设或自定义强度）；未声明时为 {@code null}，沿用全局设置。 */
     private static String reasoningEffortOf(AgentVO subAgent) {
-        return subAgent == null || subAgent.getReasoningEffort() == null ? null : subAgent.getReasoningEffort();
+        return subAgent == null ? null : subAgent.getReasoningEffort();
     }
 
 }

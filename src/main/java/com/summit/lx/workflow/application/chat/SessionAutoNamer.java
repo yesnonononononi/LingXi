@@ -11,7 +11,7 @@ import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.BypassSettings;
 import com.summit.lx.user_configs.application.vo.SettingsView;
 import com.summit.lx.user_configs.domain.model.BypassFeature;
-import com.summit.lx.shared.model.ReasoningEffort;
+import com.summit.core.conf.ReasoningEffortPreset;
 import com.summit.lx.workflow.infrastructure.stream.AgentEventPublisher;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
@@ -98,7 +98,7 @@ public class SessionAutoNamer {
             // 正文留空（实测 finishReason=LENGTH、text=null，名字永远是截断兜底名）。
             // returnThinking/sendThinking 只管「思考内容传不传」，管不了「模型思不思考」。
             TextModelConfig request = modelService.runtimeConfig(bypass.modelId(), settings).toBuilder()
-                    .reasoningEffort(ReasoningEffort.NONE.getValue())
+                    .reasoningEffort(ReasoningEffortPreset.NONE.value())
                     .returnThinking(false)
                     .sendThinking(false)
                     .maxTokens(MAX_TOKENS)

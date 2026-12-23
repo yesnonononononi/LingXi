@@ -52,28 +52,30 @@ class AgentModelConfigurationTest {
         when(models.resolveRuntimeConfig(7L, selected)).thenReturn(new RuntimeModel(explicit, false));
         when(models.resolveRuntimeConfig(99L, selected)).thenReturn(new RuntimeModel(fallback, false));
         // 显式 modelId 优先；未指定时回落单例设置（user_configs.model_id）。
-        assertSame(explicit, ((RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", 7L, selected, null)).config());
-        assertSame(fallback, ((RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", null, selected, null)).config());
+        assertSame(explicit, ((RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", 7L, selected)).config());
+        assertSame(fallback, ((RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", null, selected)).config());
         // 无显式、无设置：业务侧不再读 lingxi.agent.model.conf.*，直接报「未配置可用的模型连接」。
         SettingsView unconfigured = SettingsView.builder()
                 .maxTokens(1000).reasoningEffort("low").teamSize(10).build();
         ClientException error = assertThrows(ClientException.class,
-                () -> ReflectionTestUtils.invokeMethod(root, "rootModel", null, unconfigured, null));
+                () -> ReflectionTestUtils.invokeMethod(root, "rootModel", null, unconfigured));
         assertTrue(error.getMessage().contains("未配置可用的模型连接"));
     }
 
     @Test
-    void agentDeclaredEffortOverridesTheGlobalSettingOnRootRequests() {
+    void agentDeclaredEffortWinsWithoutRewritingTheModelConfig() {
         RequestPreparer root = rootPreparer();
         SettingsView selected = SettingsView.builder()
                 .modelId(99L).maxTokens(1234).reasoningEffort("high").teamSize(10).build();
         when(models.resolveRuntimeConfig(99L, selected)).thenReturn(resolved(selected, "default"));
         when(agents.findById(7L)).thenReturn(Result.success(agent(7L, "low")));
 
-        RuntimeModel model = (RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", null, selected, 7L);
+        RuntimeModel model = (RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", null, selected);
 
-        assertEquals("low", model.textConfig().getReasoningEffort(),
-                "Agent 声明的档位必须压过全局设置，否则同一 Agent 在根执行与委派里下发两个档位");
+        assertEquals("high", model.textConfig().getReasoningEffort(),
+                "模型配置只落全局设置：Agent 的强度随请求透传，不写进冻结的配置修订");
+        assertEquals("low", ReflectionTestUtils.invokeMethod(root, "agentReasoningEffort", 7L),
+                "Agent 声明的强度压过全局设置，否则同一 Agent 在根执行与委派里下发两个强度");
     }
 
     @Test
@@ -84,9 +86,8 @@ class AgentModelConfigurationTest {
         when(models.resolveRuntimeConfig(99L, selected)).thenReturn(resolved(selected, "default"));
         when(agents.findById(7L)).thenReturn(Result.success(agent(7L, null)));
 
-        RuntimeModel model = (RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", null, selected, 7L);
-
-        assertEquals("high", model.textConfig().getReasoningEffort(), "Agent 未声明档位时全局设置仍是唯一来源");
+        assertNull(ReflectionTestUtils.invokeMethod(root, "agentReasoningEffort", 7L),
+                "Agent 未声明强度：请求不写强度，由模型配置上的全局设置生效");
     }
 
     @Test

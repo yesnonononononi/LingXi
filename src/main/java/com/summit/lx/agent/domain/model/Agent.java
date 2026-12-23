@@ -1,8 +1,8 @@
 package com.summit.lx.agent.domain.model;
 
+import com.summit.core.conf.ReasoningEffortPlan;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.model.AgentPermissionMode;
-import com.summit.lx.shared.model.ReasoningEffort;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -71,8 +71,8 @@ public class Agent {
     private String description;
     /** 头像（Emoji 或图片 URL），可空 */
     private String avatar;
-    /** 本 Agent 声明的思考强度；{@code null} 表示沿用全局设置。 */
-    private ReasoningEffort reasoningEffort;
+    /** 本 Agent 声明的思考强度（框架预设或自定义强度）；{@code null} 表示沿用全局设置。 */
+    private String reasoningEffort;
     /**
      * 出厂自带的 Agent 的稳定主键；用户自建的 Agent 为 {@code null}。
      *
@@ -148,8 +148,17 @@ public class Agent {
         update();
     }
 
-    /** 思考强度：{@code null} 表示回到「沿用全局设置」。 */
-    public void changeReasoningEffort(ReasoningEffort reasoningEffort) {
+    /**
+     * 思考强度：{@code null} 表示回到「沿用全局设置」。
+     *
+     * <p>命中框架预设即预设强度，其余按框架判据作为自定义强度原样透传；形态不合法当场拒，
+     * 否则界面显示「已设置」而实际下发的是另一个值。</p>
+     */
+    public void changeReasoningEffort(String reasoningEffort) {
+        if (reasoningEffort != null && ReasoningEffortPlan.invalidValueReason(reasoningEffort) != null) {
+            throw new ClientException("思考强度取值不合法：须为不含空白与控制字符的单个词，长度不超过 "
+                    + ReasoningEffortPlan.MAX_STRENGTH_LENGTH + "，收到 " + reasoningEffort);
+        }
         this.reasoningEffort = reasoningEffort;
         update();
     }

@@ -75,16 +75,22 @@ public record RuntimeContext(
      */
     public record RunProfile(ModelBinding model, IntentProfile intent, ScheduleBinding schedule) {
 
-        /** 模型连接、识图声明与动态请求头模板：三者来自同一次配置读取，模板不参与 ModelConfig 冻结。 */
+        /** 模型连接、识图声明、动态请求头模板与本轮 Agent 声明的思考强度（请求级覆盖）：前三者来自同一次配置读取，模板不参与 ModelConfig 冻结。 */
         public record ModelBinding(TextModelConfig modelConfig, boolean vision,
-                                   RuntimeModel.HeaderTemplates headerTemplates) {
+                                   RuntimeModel.HeaderTemplates headerTemplates, String reasoningEffort) {
             public ModelBinding {
                 headerTemplates = headerTemplates == null ? RuntimeModel.HeaderTemplates.EMPTY : headerTemplates;
             }
 
+            /** 兼容存量三参构造：不声明思考强度，由框架缺省或模型配置上的全局设置生效。 */
+            public ModelBinding(TextModelConfig modelConfig, boolean vision,
+                               RuntimeModel.HeaderTemplates headerTemplates) {
+                this(modelConfig, vision, headerTemplates, null);
+            }
+
             /** 兼容存量调用点的两参构造：无动态请求头模板。 */
             public ModelBinding(TextModelConfig modelConfig, boolean vision) {
-                this(modelConfig, vision, RuntimeModel.HeaderTemplates.EMPTY);
+                this(modelConfig, vision, RuntimeModel.HeaderTemplates.EMPTY, null);
             }
         }
 

@@ -1,5 +1,6 @@
 package com.summit.lx.workflow.application.chat;
 
+import com.summit.core.agent.AgentRequest;
 import com.summit.core.conf.TextModelConfig;
 import com.summit.ddd.application.vo.Result;
 import com.summit.lx.agent.application.service.AgentService;
@@ -86,7 +87,11 @@ class RequestPreparerExecutionBindingTest {
                 SettingsView.builder().modelId(SETTINGS_MODEL_ID).teamSize(10).build()));
         when(modelContextService.find(SESSION_ID)).thenReturn(Optional.empty());
         when(modelService.resolveRuntimeConfig(anyLong(), any())).thenAnswer(invocation -> new RuntimeModel(
-                TextModelConfig.builder().modelName("model-" + invocation.getArgument(0, Long.class)).build(), false));
+                TextModelConfig.builder().modelName("model-" + invocation.getArgument(0, Long.class))
+                        // 与 ModelServiceImpl 同形：全局设置里的思考强度落在模型配置上作兑底。
+                        .reasoningEffort(invocation.getArgument(1) == null ? null
+                                : ((SettingsView) invocation.getArgument(1)).reasoningEffort())
+                        .build(), false));
         when(modelService.findById(anyLong())).thenAnswer(invocation -> Result.success(
                 ModelConfigVO.builder().id(invocation.getArgument(0, Long.class)).build()));
         when(sessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(Session.builder()
@@ -153,6 +158,42 @@ class RequestPreparerExecutionBindingTest {
         assertEquals(AGENT_MODEL_ID, context.executionContext().modelConfigId());
         assertEquals(String.valueOf(EXECUTOR_AGENT_ID), preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context)
                 .runtimeParametersOrDefault().getAttributes().get(ExecutionAttributes.AGENT_ID));
+    }
+
+    @Test
+    @DisplayName("思考强度随请求透传：Agent 声明的自定义强度原样带到请求，冻结的模型配置只留全局设置")
+    void agentDeclaredEffortTravelsOnTheRequest() {
+        stubSession(SessionVO.builder().id(SESSION_ID).executorAgentId(EXECUTOR_AGENT_ID).build());
+        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
+                .modelId(SETTINGS_MODEL_ID).reasoningEffort("high").teamSize(10).build()));
+        AgentVO agent = new AgentVO();
+        agent.setId(EXECUTOR_AGENT_ID);
+        agent.setModelId(AGENT_MODEL_ID);
+        agent.setPermissionMode(AgentPermissionMode.APPROVAL_REQUIRED.name());
+        agent.setReasoningEffort("ultra");
+        when(agentService.findById(EXECUTOR_AGENT_ID)).thenReturn(Result.success(agent));
+
+        RuntimeContext context = preparer.prepare(command(false));
+        AgentRequest request = preparer.buildRequest(
+                new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context);
+
+        assertEquals("ultra", request.getReasoningEffort(), "无法命中预设的强度是自定义强度，原样透传");
+        assertEquals("high", context.modelConfig().getReasoningEffort(), "全局设置仍留在模型配置里做兑底");
+    }
+
+    @Test
+    @DisplayName("Agent 未声明思考强度：请求不写强度，框架按模型配置上的全局设置生效")
+    void undeclaredEffortInheritsTheGlobalSetting() {
+        stubSession(SessionVO.builder().id(SESSION_ID).executorAgentId(EXECUTOR_AGENT_ID).build());
+        when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
+                .modelId(SETTINGS_MODEL_ID).reasoningEffort("high").teamSize(10).build()));
+
+        RuntimeContext context = preparer.prepare(command(false));
+        AgentRequest request = preparer.buildRequest(
+                new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context);
+
+        assertNull(request.getReasoningEffort(), "请求不写强度才让模型配置上的全局设置生效");
+        assertEquals("high", context.modelConfig().getReasoningEffort(), "全局设置仍留在模型配置里做兑底");
     }
 
     @Test

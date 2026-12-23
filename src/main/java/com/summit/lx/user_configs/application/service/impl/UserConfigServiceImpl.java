@@ -16,7 +16,6 @@ import com.summit.lx.user_configs.application.service.UserConfigService;
 import com.summit.lx.user_configs.application.vo.SettingsView;
 import com.summit.lx.user_configs.application.vo.UserConfigVO;
 import com.summit.lx.user_configs.domain.model.BypassFeature;
-import com.summit.lx.shared.model.ReasoningEffort;
 import com.summit.lx.user_configs.domain.model.UserConfig;
 import com.summit.lx.user_configs.domain.repository.UserConfigRepository;
 import com.summit.lx.user_configs.infrastructure.fs.SettingsDirectoryMigrator;
@@ -258,11 +257,8 @@ public class UserConfigServiceImpl implements UserConfigService {
             model.changeMaxTokens(maxTokens);
 
         String reasoningEffort = command.reasoningEffort();
-        if (reasoningEffort != null) {
-            ReasoningEffort parsed = ReasoningEffort.fromValue(reasoningEffort);
-            throwIf(parsed == null, "思考强度取值不合法: 只支持 none/low/medium/high/xhigh/max，收到 " + reasoningEffort);
-            model.changeReasoningEffort(parsed);
-        }
+        if (reasoningEffort != null)
+            applyGuarded(() -> model.changeReasoningEffort(reasoningEffort));
 
         String renderTheme = command.renderTheme();
         if (renderTheme != null)
@@ -341,7 +337,6 @@ public class UserConfigServiceImpl implements UserConfigService {
 
     private UserConfigVO toVO(UserConfig model, SettingsView settings) {
         UserConfig.WorkSpaceConfig workSpaceConfig = model.getWorkSpaceConfig();
-        ReasoningEffort reasoningEffort = model.getReasoningEffort();
         String dataDir = effectiveDataDir(model);
         return UserConfigVO.builder()
                 .id(model.getId())
@@ -349,7 +344,7 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .type(workSpaceConfig == null ? null : workSpaceConfig.type())
                 .planMaxReminders(model.getPlanMaxReminders())
                 .maxTokens(model.getMaxTokens())
-                .reasoningEffort(reasoningEffort == null ? null : reasoningEffort.getValue())
+                .reasoningEffort(model.getReasoningEffort())
                 .renderTheme(model.getRenderTheme() == null ? null : model.getRenderTheme().toString())
                 // 未设置按默认档位输出：前端不必为「老库无值」再写一份默认值。
                 .fontScale(model.resolveFontScale().name())

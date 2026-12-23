@@ -166,22 +166,18 @@ public class RequestPreparer {
      *
      * <p>应用级模型配置已从框架下线（不再有 {@code chatModelConfig} 这类 bean），
      * 业务侧也就没有可回落的 YAML 分支。</p>
-     *
-     * <p>Agent 声明的思考强度在解析后覆写上去：根执行与委派子执行共用同一条判据，
-     * 同一个 Agent 不会在两处拿到不同档位。</p>
      */
-    private RuntimeModel rootModel(Long modelId, SettingsView settings, Long agentId) {
+    private RuntimeModel rootModel(Long modelId, SettingsView settings) {
         Long selected = modelId != null ? modelId : settings == null ? null : settings.modelId();
         if (selected == null) {
             throw new ClientException("未配置可用的模型连接");
         }
         RuntimeModel model = modelService.resolveRuntimeConfig(selected, settings);
         model.requireChatModel();
-        model.overrideReasoningEffort(agentReasoningEffort(agentId));
         return model;
     }
 
-    /** Agent 上声明的思考强度；没有 Agent 身份或它没声明时为 {@code null}，沿用全局设置。 */
+    /** Agent 上声明的思考强度（预设或自定义强度）；没有 Agent 身份或它没声明时为 {@code null}，沿用全局设置。 */
     private String agentReasoningEffort(Long agentId) {
         if (agentId == null) return null;
         AgentVO agent = agentService.findById(agentId).getData();
@@ -433,7 +429,9 @@ public class RequestPreparer {
         BuiltUserMessage built = buildUserMessageWithAttachments(effective, images, preparedSessionId);
         UserMessageEntity modelUserMessage = built.modelEntity();
         // 模型连接与识图声明只解析一次：带图请求的准入判定与下面的 RunProfile 共用这一份快照。
-        RuntimeModel runtimeModel = rootModel(effective.modelId(), settings, binding.agentId());
+        RuntimeModel runtimeModel = rootModel(effective.modelId(), settings);
+        // Agent 声明的思考强度随请求透传（请求值压过模型配置里的全局设置），不进冻结的模型配置修订。
+        String reasoningEffort = agentReasoningEffort(binding.agentId());
         requireVisionForImages(runtimeModel.vision(), modelUserMessage);
         // 重发：基线来自目标轮次的历史快照；常规请求：基线来自当前模型上下文。
         List<Message> messageList = baseline != null
@@ -459,8 +457,8 @@ public class RequestPreparer {
                 RuntimeContext.SessionBinding.beforeAdmission(session, spec),
                 // 模型连接与识图声明来自同一份配置快照；意图与调度各自成组。
                 new RuntimeContext.RunProfile(
-                        new RuntimeContext.RunProfile.ModelBinding(
-                                runtimeModel.textConfig(), runtimeModel.vision(), runtimeModel.headerTemplates()),
+                        new RuntimeContext.RunProfile.ModelBinding(runtimeModel.textConfig(), runtimeModel.vision(),
+                                runtimeModel.headerTemplates(), reasoningEffort),
                         new RuntimeContext.RunProfile.IntentProfile(permissionMode, effective.plan()),
                         new RuntimeContext.RunProfile.ScheduleBinding(overrides.unattended(), overrides.scheduledTaskId())),
                 // 用户消息此刻**还没有落库**：调用方先取运行资格，再调 commitUserMessage。
@@ -540,10 +538,14 @@ public class RequestPreparer {
         }
 
         TextModelConfig modelConfig = context.modelConfig();
+        // 轮次行记本轮生效强度：Agent 声明压过模型配置上的全局设置，两者都没有就留空。
+        String declaredEffort = context.profile().model().reasoningEffort();
+        String reasoningEffort = declaredEffort != null ? declaredEffort
+                : modelConfig == null ? null : modelConfig.getReasoningEffort();
         // 框架配置不再带 provider 名，提供方一列只对历史轮次有意义；新轮次如实留空。
         TurnModelSnapshot model = modelConfig == null
                 ? TurnModelSnapshot.of(null, null, null)
-                : TurnModelSnapshot.of(modelConfig.getModelName(), null, modelConfig.getReasoningEffort());
+                : TurnModelSnapshot.of(modelConfig.getModelName(), null, reasoningEffort);
 
         long rootSessionId = executionContext.sessionId();
         // 目标在受理这一刻定死：之后目标被重设，不影响这条消息的历史归属。
@@ -931,6 +933,7 @@ public class RequestPreparer {
                 .workspaceOptions(context.permissionMode().workspaceOptions())
                 .toolSpec(toolSpec)
                 .modelConfigSpec(runtimeConfigurations.freezeModel(executionContext.modelConfigId(), context.modelConfig()))
+                .reasoningEffort(context.profile().model().reasoningEffort())
                 .requestHeaders(headerTemplates.renderPrimary(headerContext))
                 .compactRequestHeaders(headerTemplates.renderCompact(headerContext))
                 .retryConfig(ModelRetrySettings.toRequestConfig(settings))

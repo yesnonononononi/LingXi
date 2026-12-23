@@ -3,7 +3,6 @@ package com.summit.lx.agent.infrastructure.seed;
 import com.summit.lx.agent.domain.model.Agent;
 import com.summit.lx.agent.domain.repository.AgentRepository;
 import com.summit.lx.shared.model.AgentPermissionMode;
-import com.summit.lx.shared.model.ReasoningEffort;
 import com.summit.lx.tools.application.port.ToolCatalog;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,7 +32,7 @@ class BuiltinAgentSeederTest {
         verify(repository, times(2)).save(saved.capture());
 
         Agent browser = seeded(saved, Agent.BUILTIN_KEY_BROWSER_CONTROL);
-        assertEquals(ReasoningEffort.LOW, browser.getReasoningEffort(), "浏览器操控出厂档位就是 low");
+        assertEquals("low", browser.getReasoningEffort(), "浏览器操控出厂档位就是预设 low");
         assertNull(browser.getModelId(), "出厂不绑定模型：跟随用户当前选中的默认模型");
         assertTrue(browser.isDelegatable(), "通用子代理必须进可委派目录");
         assertTrue(browser.enabled());
@@ -61,7 +60,7 @@ class BuiltinAgentSeederTest {
     @DisplayName("已有同键记录时原样保留：用户改过的档位与名字不被出厂值覆盖")
     void existingBuiltinAgentIsLeftUntouched() {
         Agent existing = Agent.builder().id(1L).builtinKey(Agent.BUILTIN_KEY_BROWSER_CONTROL)
-                .name("我的浏览器助手").prompt("我改过的提示词").reasoningEffort(ReasoningEffort.HIGH).build();
+                .name("我的浏览器助手").prompt("我改过的提示词").reasoningEffort("high").build();
         Agent existingDefault = Agent.builder().id(2L).builtinKey(Agent.BUILTIN_KEY_DEFAULT)
                 .name("我的默认智能体").prompt("我改过的提示词").build();
         when(repository.findByBuiltinKey(Agent.BUILTIN_KEY_BROWSER_CONTROL)).thenReturn(Optional.of(existing));

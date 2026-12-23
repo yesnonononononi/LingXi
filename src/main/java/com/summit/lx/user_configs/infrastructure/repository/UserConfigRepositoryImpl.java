@@ -3,7 +3,6 @@ package com.summit.lx.user_configs.infrastructure.repository;
 import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
 import com.summit.lx.shared.local.LocalInstance;
 import com.summit.lx.shared.model.WorkspaceType;
-import com.summit.lx.shared.model.ReasoningEffort;
 import com.summit.lx.shared.model.ContextWindowPreset;
 import com.summit.lx.shared.model.TranscriptionMode;
 import com.summit.lx.user_configs.domain.model.BrowserSettings;
@@ -64,7 +63,7 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                 .planMaxReminders(po.getPlan().getMaxReminders())
                 .modelId(model.getId())
                 .maxTokens(model.getMaxTokens())
-                .reasoningEffort(ReasoningEffort.fromValue(model.getReasoningEffort()))
+                .reasoningEffort(model.getReasoningEffort())
                 .workSpaceConfig(new UserConfig.WorkSpaceConfig(WorkspaceType.fromCode(po.getWorkspace().getType())))
                 .renderTheme(renderTheme == null ? null : UserConfig.RenderTheme.valueOf(renderTheme))
                 .fontScale(UserConfig.FontScale.fromString(po.getUi().getFontScale()))
@@ -110,7 +109,6 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
 
         UserConfig.WorkSpaceConfig workSpaceConfig = model.getWorkSpaceConfig();
         WorkspaceType type = workSpaceConfig == null ? null : workSpaceConfig.type();
-        ReasoningEffort reasoningEffort = model.getReasoningEffort();
         ContextWindowPreset contextWindow = model.getContextWindow();
         UserConfig.RenderTheme theme = model.getRenderTheme();
 
@@ -123,7 +121,7 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                 .model(UserConfigPO.Model.builder()
                         .id(model.getModelId())
                         .maxTokens(model.getMaxTokens())
-                        .reasoningEffort(reasoningEffort == null ? null : reasoningEffort.getValue())
+                        .reasoningEffort(model.getReasoningEffort())
                         .contextWindow(contextWindow == null ? null : contextWindow.getValue())
                         .streamChat(model.getStreamChat())
                         .retry(UserConfigPO.Model.Retry.builder()

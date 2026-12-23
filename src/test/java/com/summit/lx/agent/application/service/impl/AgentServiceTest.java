@@ -14,7 +14,6 @@ import com.summit.lx.model.domain.model.ModelCapability;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.model.AgentPermissionMode;
-import com.summit.lx.shared.model.ReasoningEffort;
 import com.summit.lx.skill.application.service.SkillQueryService;
 import com.summit.lx.skill.application.vo.SkillVO;
 import com.summit.lx.tools.application.port.ToolCatalog;
@@ -376,26 +375,29 @@ class AgentServiceTest {
     }
 
     @Test
-    @DisplayName("更新：思考强度三态写入，非法档位拒绍落库")
+    @DisplayName("更新：思考强度三态写入，自定义强度原样落库，形态不合法拒绍落库")
     void updateHandlesEffortThreeStates() {
         stubValidDependencies();
         Agent existing = Agent.builder().id(1L).name("旧名").modelId(9L).prompt("旧词").build();
         when(repository.findById(1L)).thenReturn(Optional.of(existing));
 
         service.update(effortCommand("low"));
-        assertEquals(ReasoningEffort.LOW, existing.getReasoningEffort());
+        assertEquals("low", existing.getReasoningEffort());
 
         // 不传即保持原值：别把「没提交这个字段」当成清除。
         service.update(effortCommand(null));
-        assertEquals(ReasoningEffort.LOW, existing.getReasoningEffort());
+        assertEquals("low", existing.getReasoningEffort());
+
+        service.update(effortCommand("ultra"));
+        assertEquals("ultra", existing.getReasoningEffort(), "命中不了预设的值是自定义强度，原样落库");
 
         service.update(effortCommand(""));
         assertNull(existing.getReasoningEffort(), "空串表示回到沿用全局设置");
 
         service.update(effortCommand("medium"));
-        ClientException invalid = assertThrows(ClientException.class, () -> service.update(effortCommand("turbo")));
-        assertTrue(invalid.getMessage().contains("turbo"));
-        assertEquals(ReasoningEffort.MEDIUM, existing.getReasoningEffort(), "非法档位不得改动已存值");
+        ClientException invalid = assertThrows(ClientException.class, () -> service.update(effortCommand("two words")));
+        assertTrue(invalid.getMessage().contains("two words"));
+        assertEquals("medium", existing.getReasoningEffort(), "非法形态不得改动已存值");
     }
 
     @Test

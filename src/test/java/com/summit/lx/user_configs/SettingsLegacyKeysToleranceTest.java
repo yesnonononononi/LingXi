@@ -2,7 +2,6 @@ package com.summit.lx.user_configs;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.summit.lx.shared.model.ReasoningEffort;
 import com.summit.lx.shared.model.WorkspaceType;
 import com.summit.lx.user_configs.domain.model.UserConfig;
 import com.summit.lx.user_configs.infrastructure.fs.SettingsLegacyAgentDefault;
@@ -72,7 +71,7 @@ class SettingsLegacyKeysToleranceTest {
         assertEquals(WorkspaceType.LOCAL, loaded.getWorkSpaceConfig().type());
         assertEquals(MODEL_ID, loaded.getModelId(), "19 位标识不得被精度截断");
         assertEquals(102400, loaded.getMaxTokens());
-        assertEquals(ReasoningEffort.HIGH, loaded.getReasoningEffort());
+        assertEquals("high", loaded.getReasoningEffort());
         assertEquals("512k", loaded.getContextWindow().getValue());
         assertFalse(loaded.resolveStreamChat());
         assertEquals(9, loaded.resolveModelMaxRetries());
@@ -138,7 +137,7 @@ class SettingsLegacyKeysToleranceTest {
         Optional<UserConfig> reloaded = users.findSingleton();
         assertTrue(reloaded.isPresent());
         assertEquals(MODEL_ID, reloaded.get().getModelId());
-        assertEquals(ReasoningEffort.MEDIUM, reloaded.get().getReasoningEffort());
+        assertEquals("medium", reloaded.get().getReasoningEffort());
     }
 
     @Test
