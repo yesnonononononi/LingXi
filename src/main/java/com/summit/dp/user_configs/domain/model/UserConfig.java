@@ -275,7 +275,7 @@ public class UserConfig {
                 .modelMaxRetryDelayMs(DEFAULT_MODEL_RETRY_DELAY_MS)
                 .createAt(Instant.now())
                 .updateAt(Instant.now())
-                .workSpaceConfig(new WorkSpaceConfig(WorkspaceType.SAND_BOX))
+                .workSpaceConfig(new WorkSpaceConfig(WorkspaceType.hostDefault()))
                 .build();
     }
 

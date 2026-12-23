@@ -120,7 +120,7 @@ public class DefaultSettingsProvider implements SettingsProvider {
     /** 与 {@link UserConfig#defaultConfig()} 同源的缺省值；仅在设置行不存在时使用。 */
     SettingsView defaultView() {
         return SettingsView.builder()
-                .workspaceType(WorkspaceType.SAND_BOX)
+                .workspaceType(WorkspaceType.hostDefault())
                 .permissionMode(AgentPermissionMode.DEFAULT)
                 .planMaxReminders(UserConfig.DEFAULT_PLAN_MAX_REMINDERS)
                 .maxTokens(UserConfig.DEFAULT_MAX_TOKENS)

@@ -19,7 +19,6 @@ import java.util.Map;
 @Component
 @RequiredArgsConstructor
 public class WorkspaceConverter {
-    private static final WorkspaceType DEFAULT_TYPE = WorkspaceType.SAND_BOX;
     private final SettingsProvider settingsProvider;
     private final SandboxPolicyFactory sandboxPolicyFactory;
 
@@ -40,7 +39,7 @@ public class WorkspaceConverter {
     }
 
     public WorkspaceType resolveType() {
-        return settingsProvider.current().map(SettingsView::workspaceType).orElse(DEFAULT_TYPE);
+        return settingsProvider.current().map(SettingsView::workspaceType).orElseGet(WorkspaceType::hostDefault);
     }
 
     public String resolveWorkDir(Workspace workspace) {
@@ -52,7 +51,7 @@ public class WorkspaceConverter {
         // 新建的工作间由 WorkspaceDirResolver 落绝对路径；保留 toAbsolutePath 只为了兜住历史记录里
         // 用户手输的相对路径（当年按后端进程目录解析的语义），不要让旧数据突然变成一个不存在的相对目录。
         String workDir = Path.of(hostDir).toAbsolutePath().normalize().toString();
-        WorkspaceType effective = type == null ? DEFAULT_TYPE : type;
+        WorkspaceType effective = type == null ? WorkspaceType.hostDefault() : type;
         if (effective == WorkspaceType.SAND_BOX) {
             return sandboxPolicyFactory.build(workDir);
         }
