@@ -121,22 +121,6 @@
         @click="confirmRollback"
       >{{ rollbackPhase === 'running' ? t('turnFileChanges.rollbackRunning') : t('turnFileChanges.rollbackConfirm') }}</button>
     </div>
-
-    <div v-if="rollbackPhase === 'done'" data-testid="file-rollback-result"
-         :class="['mt-2 rounded-lg px-2 py-2 text-lx-fs-sm',
-                  isDark ? 'bg-lx-surface-hover text-lx-secondary' : 'bg-lx-surface-hover text-lx-secondary']">
-      <div>{{ t('turnFileChanges.rollbackDone', {count: String(rollbackSuccessCount)}) }}</div>
-      <div v-if="rollbackFailureCount" class="mt-1 text-lx-diff-del-ink">
-        {{ t('turnFileChanges.rollbackFailed', {count: String(rollbackFailureCount)}) }}
-      </div>
-      <div :class="['mt-1 text-lx-fs-xs', isDark ? 'text-lx-muted' : 'text-lx-faint']">
-        {{ t('turnFileChanges.rollbackBackupHint') }}
-      </div>
-      <button type="button" data-testid="file-rollback-finish"
-              :class="['mt-2 rounded-lg px-2 py-1 text-lx-fs-xs',
-                       isDark ? 'text-lx-tertiary hover:bg-lx-surface-hover' : 'text-lx-tertiary hover:bg-lx-surface-hover']"
-              @click="rollback.reset()">{{ t('turnFileChanges.rollbackFinish') }}</button>
-    </div>
   </div>
 </template>
 
@@ -184,7 +168,6 @@ const rollback = useFileRollback();
 const {
   phase: rollbackPhase,
   selected: rollbackSelection,
-  result: rollbackResult,
   selecting: rollbackSelecting,
   canConfirm: rollbackCanConfirm
 } = rollback;
@@ -196,10 +179,6 @@ const reviewFiles = computed(() => toReviewFiles(rows.value));
 /** 回滚按执行生效：只有整张卡的所有行同属一个执行时才给入口（多于一个说明数据异常）。 */
 const rollbackExecutionId = computed(() =>
   resolveRollbackExecutionId((props.items ?? []).map(item => item.executionId)));
-const rollbackSuccessCount = computed(() =>
-  rollbackResult.value?.outcomes.filter(outcome => outcome.success).length ?? 0);
-const rollbackFailureCount = computed(() =>
-  (rollbackResult.value?.outcomes.length ?? 0) - rollbackSuccessCount.value);
 
 /** 行门禁：只问 composable 拿结论，前端不自己判「这条能不能撤」。 */
 const gate = (row: TurnFileChangeRow): RollbackRowState => rollback.gate(row.filePath);

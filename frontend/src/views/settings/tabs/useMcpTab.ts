@@ -442,17 +442,27 @@ export function useMcpTab() {
     mcpEnvPristine.value = false;
   };
 
+  const reportMcpFormError = (message: string) => {
+    mcpFormError.value = message;
+    toast(message, 'danger');
+  };
+
+  const reportMcpConnectionError = (message: string) => {
+    mcpConnectionError.value = message;
+    toast(message, 'danger');
+  };
+
   const buildMcpPayload = (): McpRequest | null => {
     mcpFormError.value = '';
     const trimmedName = mcpForm.value.name.trim();
     const isStdio = mcpForm.value.transport === 'stdio';
 
-        if (!trimmedName) {
-      mcpFormError.value = t('settings.mcp.errNameRequired');
+    if (!trimmedName) {
+      reportMcpFormError(t('settings.mcp.errNameRequired'));
       return null;
     }
     if (trimmedName.length > 64) {
-      mcpFormError.value = t('settings.mcp.errNameTooLong');
+      reportMcpFormError(t('settings.mcp.errNameTooLong'));
       return null;
     }
 
@@ -464,8 +474,8 @@ export function useMcpTab() {
 
     if (isStdio) {
       command = linesToCommand(mcpForm.value.commandLines);
-            if (command.length === 0) {
-        mcpFormError.value = t('settings.mcp.errCommandRequired');
+      if (command.length === 0) {
+        reportMcpFormError(t('settings.mcp.errCommandRequired'));
         return null;
       }
       // 仅在用户改动过环境变量时才提交该字段，否则后端保留库中原值
@@ -473,18 +483,18 @@ export function useMcpTab() {
         try {
           env = linesToEnv(mcpForm.value.envLines);
         } catch (e: any) {
-          mcpFormError.value = e?.message || t('settings.mcp.errEnvFormat');
+          reportMcpFormError(e?.message || t('settings.mcp.errEnvFormat'));
           return null;
         }
       }
     } else {
       const trimmedUrl = mcpForm.value.url.trim();
-            if (!trimmedUrl) {
-        mcpFormError.value = t('settings.mcp.errUrlRequired');
+      if (!trimmedUrl) {
+        reportMcpFormError(t('settings.mcp.errUrlRequired'));
         return null;
       }
       if (!/^https?:\/\/.+/i.test(trimmedUrl)) {
-        mcpFormError.value = t('settings.mcp.errUrlScheme');
+        reportMcpFormError(t('settings.mcp.errUrlScheme'));
         return null;
       }
       url = trimmedUrl;
@@ -493,26 +503,26 @@ export function useMcpTab() {
         try {
           headers = itemsToHeaders(mcpForm.value.headerItems);
         } catch (e: any) {
-          mcpFormError.value = e?.message || t('settings.mcp.errHeadersFormat');
+          reportMcpFormError(e?.message || t('settings.mcp.errHeadersFormat'));
           return null;
         }
       }
     }
 
-        if (mcpForm.value.description && mcpForm.value.description.length > 200) {
-      mcpFormError.value = t('settings.mcp.errDescriptionTooLong');
+    if (mcpForm.value.description && mcpForm.value.description.length > 200) {
+      reportMcpFormError(t('settings.mcp.errDescriptionTooLong'));
       return null;
     }
     if (mcpForm.value.initializationTimeout !== null && mcpForm.value.initializationTimeout <= 0) {
-      mcpFormError.value = t('settings.mcp.errInitTimeout');
+      reportMcpFormError(t('settings.mcp.errInitTimeout'));
       return null;
     }
     if (mcpForm.value.executionTimeout !== null && mcpForm.value.executionTimeout <= 0) {
-      mcpFormError.value = t('settings.mcp.errExecTimeout');
+      reportMcpFormError(t('settings.mcp.errExecTimeout'));
       return null;
     }
     if (mcpForm.value.maxOutput !== null && mcpForm.value.maxOutput <= 0) {
-      mcpFormError.value = t('settings.mcp.errMaxOutput');
+      reportMcpFormError(t('settings.mcp.errMaxOutput'));
       return null;
     }
 
@@ -523,17 +533,17 @@ export function useMcpTab() {
     if (protocolVersion !== null
       && (protocolVersion.length > MCP_PROTOCOL_VERSION_MAX_LENGTH
         || !MCP_PROTOCOL_VERSION_PATTERN.test(protocolVersion))) {
-      mcpFormError.value = t('settings.mcp.errProtocolVersionFormat');
+      reportMcpFormError(t('settings.mcp.errProtocolVersionFormat'));
       return null;
     }
     const healthCheckInterval = toNullableMilliseconds(mcpForm.value.healthCheckInterval);
     if (healthCheckInterval !== null && (!Number.isInteger(healthCheckInterval) || healthCheckInterval < 1)) {
-      mcpFormError.value = t('settings.mcp.errHealthCheckInterval');
+      reportMcpFormError(t('settings.mcp.errHealthCheckInterval'));
       return null;
     }
     const reconnectInterval = toNullableMilliseconds(mcpForm.value.reconnectInterval);
     if (reconnectInterval !== null && (!Number.isInteger(reconnectInterval) || reconnectInterval < 1)) {
-      mcpFormError.value = t('settings.mcp.errReconnectInterval');
+      reportMcpFormError(t('settings.mcp.errReconnectInterval'));
       return null;
     }
 
@@ -542,7 +552,7 @@ export function useMcpTab() {
     const authorizationServer = mcpForm.value.authServer.trim();
     const usesOauth = mcpForm.value.authMode === 'oauth' && !isStdio;
     if (usesOauth && authorizationServer !== '' && !/^https?:\/\/.+/i.test(authorizationServer)) {
-      mcpFormError.value = t('settings.mcp.errAuthServerScheme');
+      reportMcpFormError(t('settings.mcp.errAuthServerScheme'));
       return null;
     }
     // none 也要显式下发：否则把服务从 oauth 改回静态凭据时，库里会一直留着 oauth。
@@ -594,13 +604,13 @@ export function useMcpTab() {
       if (isOk(res.code) && res.data) {
         mcpConnectionResult.value = res.data;
       } else {
-                mcpConnectionError.value = res.errMsg || t('settings.mcp.errConnectFailed');
+        reportMcpConnectionError(res.errMsg || t('settings.mcp.errConnectFailed'));
       }
     } catch (error: unknown) {
       if (request === connectionRequest) {
-        mcpConnectionError.value = error instanceof ApiError && error.kind === 'network'
+        reportMcpConnectionError(error instanceof ApiError && error.kind === 'network'
           ? t('settings.mcp.errConnectNetwork')
-          : error instanceof Error ? error.message : t('settings.mcp.errConnectGeneric');
+          : error instanceof Error ? error.message : t('settings.mcp.errConnectGeneric'));
       }
     } finally {
       isConnectingMcp.value = false;
@@ -655,7 +665,7 @@ export function useMcpTab() {
           isEditingOrAddingMcp.value = false;
           await loadMcp();
         } else {
-          mcpFormError.value = res.errMsg || t('settings.mcp.errUpdate');
+          reportMcpFormError(res.errMsg || t('settings.mcp.errUpdate'));
         }
       } else {
         const res = await McpAPI.add(payload);
@@ -664,11 +674,11 @@ export function useMcpTab() {
           isEditingOrAddingMcp.value = false;
           await loadMcp();
         } else {
-          mcpFormError.value = res.errMsg || t('settings.mcp.errCreate');
+          reportMcpFormError(res.errMsg || t('settings.mcp.errCreate'));
         }
       }
     } catch (e: any) {
-      mcpFormError.value = e?.message || t('settings.mcp.errSave');
+      reportMcpFormError(e?.message || t('settings.mcp.errSave'));
     } finally {
       isSubmittingMcp.value = false;
     }

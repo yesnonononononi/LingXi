@@ -7,6 +7,7 @@ import {isOk} from '../../utils/api';
 import {resolveUserFacingMessage} from '../../services/interceptor';
 import {WorkspaceAPI} from '../../services/workspace';
 import {useTheme} from '../../composables/useTheme';
+import {toast} from '../../composables/useToast';
 import {t} from '../../i18n';
 import LxInput from '../common/LxInput.vue';
 import RemoteDirectoryTreeNode, {type DirectoryTreeNode} from './RemoteDirectoryTreeNode.vue';
@@ -35,7 +36,6 @@ const panelClass = computed(() =>
 );
 
 const pathInput = ref('');
-const errorMsg = ref('');
 const showManualInput = ref(false);
 
 /** 服务端目录树状态：本机桌面端在 useChatWorkspace 中直接拉起系统目录选择器，本弹窗专用于服务端目录浏览与手输路径。 */
@@ -67,7 +67,6 @@ watch(
     if (!open) return;
     openSeq += 1;
     pathInput.value = '';
-    errorMsg.value = '';
     showManualInput.value = false;
     rootNodes.value = [];
     rootError.value = '';
@@ -172,10 +171,9 @@ async function loadMoreNode(node: DirectoryTreeNode): Promise<void> {
 }
 
 const handleSave = () => {
-  errorMsg.value = '';
   const trimmedPath = pathInput.value.trim();
   if (!trimmedPath) {
-    errorMsg.value = t('chat.workspace.errNoDir');
+    toast(t('chat.workspace.errNoDir'), 'danger');
     return;
   }
   const folderName = extractLastSegment(trimmedPath);
@@ -224,10 +222,6 @@ const handleSave = () => {
 
     <!-- 内容区 -->
     <div class="mt-4 space-y-4 text-sm">
-      <div v-if="errorMsg" class="p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
-        {{ errorMsg }}
-      </div>
-
       <!-- 后端目录树选择器（本机桌面端直接使用系统原生目录框，不进本弹窗） -->
       <div class="space-y-2.5">
         <p class="text-xs leading-relaxed" :class="isDark ? 'text-lx-muted' : 'text-lx-tertiary'">

@@ -50,7 +50,8 @@ test('两段式：先 preview 拿门禁结论，再提交勾中的文件', () =>
 test('结果只认后端逐文件回执，不做乐观渲染', () => {
   assert.match(rollback, /response\.data/, '结果必须来自接口回执');
   assert.doesNotMatch(rollback, /success\s*=\s*true/);
-  assert.match(card, /outcomes\.filter/, '成功/失败数按后端逐文件 outcomes 统计');
+  assert.match(rollback, /outcomes\.filter/, '成功/失败数按后端逐文件 outcomes 统计');
+  assert.doesNotMatch(card, /file-rollback-result/, '回滚完成后不再在卡片内嵌结果确认框');
 });
 
 test('回滚交互不再走弹窗组件', () => {

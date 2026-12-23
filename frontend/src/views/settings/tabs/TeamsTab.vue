@@ -37,7 +37,6 @@ const {
   isEditingOrAddingTeam,
   editingTeamId,
   teamForm,
-  teamFormError,
   isSubmittingTeam,
   agentsList,
   maxMemberSize,
@@ -341,10 +340,6 @@ const teamAvatarInitial = computed(() => {
         </h4>
       </div>
 
-      <!-- 表单错误信息提示 -->
-      <div v-if="teamFormError" class="shrink-0 mb-4 px-3 py-2 rounded-lg bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
-        {{ teamFormError }}
-      </div>
 
       <!-- 基本信息区：104px 标签列 + 统一右边界控件列 -->
       <section class="shrink-0 space-y-4 pb-6 mb-5 border-b border-lx-border-faint">

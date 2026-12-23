@@ -14,6 +14,7 @@ import ScheduledTaskDetailPane from './scheduled/ScheduledTaskDetailPane.vue';
 import { ScheduledTaskAPI } from '../../services/scheduledTask';
 import { AgentAPI } from '../../services/agent';
 import { useConfirm } from '../../composables/useConfirm';
+import { toast } from '../../composables/useToast';
 import { useApplicationSessionStore } from '../../stores/applicationSessionStore';
 import { useTheme } from '../../composables/useTheme';
 import { isOk } from '../../utils/api';
@@ -48,7 +49,6 @@ const tasks = ref<ScheduledTaskVO[]>([]);
 const agents = ref<AgentVO[]>([]);
 const loading = ref(false);
 const saving = ref(false);
-const errorMessage = ref('');
 
 const selectedTaskId = ref<string | null>(null);
 const auditSessions = ref<SessionVO[]>([]);
@@ -89,11 +89,11 @@ async function loadAuditSessions(taskId: string): Promise<void> {
     } else {
       auditSessions.value = [];
       // 审计列表拉不到要说出来：静默当空列表会让用户以为任务从没跑过。
-      errorMessage.value = res.errMsg || t('chat.scheduledTasks.auditLoadFailed');
+      toast(res.errMsg || t('chat.scheduledTasks.auditLoadFailed'), 'danger');
     }
   } catch (err) {
     auditSessions.value = [];
-    errorMessage.value = err instanceof Error ? err.message : t('chat.scheduledTasks.auditLoadFailed');
+    toast(err instanceof Error ? err.message : t('chat.scheduledTasks.auditLoadFailed'), 'danger');
   } finally {
     loadingSessions.value = false;
   }
@@ -113,11 +113,10 @@ async function loadAgents(): Promise<void> {
 
 async function loadTasks(preserveSelection = true): Promise<void> {
   loading.value = true;
-  errorMessage.value = '';
   try {
     const res = await ScheduledTaskAPI.list();
     if (!isOk(res.code) || !res.data) {
-      errorMessage.value = res.errMsg || t('chat.scheduledTasks.loadFailed');
+      toast(res.errMsg || t('chat.scheduledTasks.loadFailed'), 'danger');
       return;
     }
     tasks.value = res.data;
@@ -134,7 +133,7 @@ async function loadTasks(preserveSelection = true): Promise<void> {
       selectedTaskId.value = nextId;
     }
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : t('chat.scheduledTasks.loadFailed');
+    toast(err instanceof Error ? err.message : t('chat.scheduledTasks.loadFailed'), 'danger');
   } finally {
     loading.value = false;
   }
@@ -183,26 +182,23 @@ watch(selectedTaskId, (id) => {
 });
 
 function openCreateForm(): void {
-  errorMessage.value = '';
   editingTask.value = null;
   formOpen.value = true;
 }
 
 function openEditForm(task: ScheduledTaskVO): void {
-  errorMessage.value = '';
   editingTask.value = task;
   formOpen.value = true;
 }
 
 async function saveForm(command: ScheduledTaskCommand, files: File[], editingId: string | null): Promise<void> {
   saving.value = true;
-  errorMessage.value = '';
   try {
     const res = editingId
       ? await ScheduledTaskAPI.update(editingId, command)
       : await ScheduledTaskAPI.create(command);
     if (!isOk(res.code) || !res.data) {
-      errorMessage.value = res.errMsg || t('chat.scheduledTasks.saveFailed');
+      toast(res.errMsg || t('chat.scheduledTasks.saveFailed'), 'danger');
       return;
     }
     let saved = res.data;
@@ -212,7 +208,7 @@ async function saveForm(command: ScheduledTaskCommand, files: File[], editingId:
         formRef.value?.markUploadRetry(saved.id, index);
         selectedTaskId.value = saved.id;
         await loadTasks();
-        errorMessage.value = uploadRes.errMsg || t('chat.scheduledTasks.uploadFailed');
+        toast(uploadRes.errMsg || t('chat.scheduledTasks.uploadFailed'), 'danger');
         return;
       }
       saved = uploadRes.data;
@@ -221,7 +217,7 @@ async function saveForm(command: ScheduledTaskCommand, files: File[], editingId:
     formOpen.value = false;
     await loadTasks();
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : t('chat.scheduledTasks.saveFailed');
+    toast(err instanceof Error ? err.message : t('chat.scheduledTasks.saveFailed'), 'danger');
   } finally {
     saving.value = false;
   }
@@ -328,14 +324,6 @@ function handleOpenAuditSession(sessionId: string): void {
       </div>
     </div>
 
-    <div
-      v-if="errorMessage"
-      class="rounded-xl border border-lx-danger/40 bg-lx-danger/10 px-3 py-2 text-xs text-lx-danger"
-      :class="formOpen ? 'mx-5 mt-3' : 'mt-3'"
-    >
-      {{ errorMessage }}
-    </div>
-
     <ScheduledTaskFormPanel
       v-if="formOpen"
       :key="editingTask?.id ?? 'new'"
@@ -347,7 +335,7 @@ function handleOpenAuditSession(sessionId: string): void {
       :initial-task="editingTask"
       @submit="saveForm"
       @cancel="formOpen = false"
-      @invalid="errorMessage = $event"
+      @invalid="toast($event, 'danger')"
     />
 
     <div v-else class="mt-4 flex-1 min-h-0 grid grid-cols-12 gap-4">

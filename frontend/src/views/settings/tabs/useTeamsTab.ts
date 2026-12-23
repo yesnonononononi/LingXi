@@ -43,7 +43,6 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
     commanderAgentId: '' as number | string,
     agentIds: [] as (number | string)[],
   });
-  const teamFormError = ref('');
   const isSubmittingTeam = ref(false);
 
   const agentsList = ref<AgentVO[]>([]);
@@ -95,7 +94,6 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
       commanderAgentId: '',
       agentIds: [],
     };
-    teamFormError.value = '';
     isEditingOrAddingTeam.value = true;
   };
 
@@ -110,14 +108,12 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
       commanderAgentId: team.commanderAgentId ?? (allIds[0] ?? ''),
       agentIds: allIds,
     };
-    teamFormError.value = '';
     isEditingOrAddingTeam.value = true;
   };
 
   const cancelTeamForm = () => {
     isEditingOrAddingTeam.value = false;
     editingTeamId.value = null;
-    teamFormError.value = '';
   };
 
   const toggleTeamMember = (agentId: number | string) => {
@@ -140,40 +136,39 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
   });
 
   const handleSaveTeam = async () => {
-    teamFormError.value = '';
     const trimmedName = teamForm.value.name.trim();
-        if (!trimmedName) {
-      teamFormError.value = t('settings.teams.errNameRequired');
+    if (!trimmedName) {
+      toast(t('settings.teams.errNameRequired'), 'danger');
       return;
     }
     if (trimmedName.length > 100) {
-      teamFormError.value = t('settings.teams.errNameTooLong');
+      toast(t('settings.teams.errNameTooLong'), 'danger');
       return;
     }
     if (teamForm.value.description
       && teamForm.value.description.trim().length > TEAM_DESCRIPTION_MAX_LENGTH) {
-      teamFormError.value = t('settings.teams.errDescTooLong', { max: TEAM_DESCRIPTION_MAX_LENGTH });
+      toast(t('settings.teams.errDescTooLong', { max: TEAM_DESCRIPTION_MAX_LENGTH }), 'danger');
       return;
     }
     // 与后端 Team.MAX_AVATAR_LENGTH 一致（init.sql 列宽同为 255）
     if (teamForm.value.avatar.trim().length > TEAM_AVATAR_MAX_LENGTH) {
-      teamFormError.value = t('settings.teams.errAvatarTooLong', { max: TEAM_AVATAR_MAX_LENGTH });
+      toast(t('settings.teams.errAvatarTooLong', { max: TEAM_AVATAR_MAX_LENGTH }), 'danger');
       return;
     }
     if (teamForm.value.agentIds.length === 0) {
-      teamFormError.value = t('settings.teams.errMembersRequired');
+      toast(t('settings.teams.errMembersRequired'), 'danger');
       return;
     }
     if (teamForm.value.agentIds.length > maxMemberSize.value) {
-      teamFormError.value = t('settings.teams.errTooManyMembers', { max: maxMemberSize.value });
+      toast(t('settings.teams.errTooManyMembers', { max: maxMemberSize.value }), 'danger');
       return;
     }
     if (!teamForm.value.commanderAgentId) {
-      teamFormError.value = t('settings.teams.errCommanderRequired');
+      toast(t('settings.teams.errCommanderRequired'), 'danger');
       return;
     }
     if (!teamForm.value.agentIds.includes(teamForm.value.commanderAgentId)) {
-      teamFormError.value = t('settings.teams.errCommanderNotMember');
+      toast(t('settings.teams.errCommanderNotMember'), 'danger');
       return;
     }
 
@@ -195,7 +190,7 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
           await loadTeams();
           emit('modelUpdated');
         } else {
-          teamFormError.value = res.errMsg || t('settings.teams.errUpdate');
+          toast(res.errMsg || t('settings.teams.errUpdate'), 'danger');
         }
       } else {
         const res = await TeamAPI.add({
@@ -211,11 +206,11 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
           await loadTeams();
           emit('modelUpdated');
         } else {
-          teamFormError.value = res.errMsg || t('settings.teams.errCreate');
+          toast(res.errMsg || t('settings.teams.errCreate'), 'danger');
         }
       }
     } catch (e: any) {
-      teamFormError.value = e?.message || t('settings.teams.errSave');
+      toast(e?.message || t('settings.teams.errSave'), 'danger');
     } finally {
       isSubmittingTeam.value = false;
     }
@@ -262,7 +257,6 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
     isEditingOrAddingTeam,
     editingTeamId,
     teamForm,
-    teamFormError,
     isSubmittingTeam,
     agentsList,
     maxMemberSize,

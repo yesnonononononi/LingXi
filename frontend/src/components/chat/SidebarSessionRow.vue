@@ -217,7 +217,7 @@ const onRowClick = (): void => {
     <div v-if="editingSessionId !== session.id && !batch"
       data-slot="session-row-actions"
       :class="[
-        'absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-md px-1 py-0.5 bg-lx-surface-active',
+        'absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center',
         'opacity-0 pointer-events-none transition-opacity',
         'group-hover/session:opacity-100 group-hover/session:pointer-events-auto'
       ]">

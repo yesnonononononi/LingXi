@@ -1,16 +1,16 @@
 /**
- * 「本轮改动」清单的回滚交互状态机：空闲 → 读计划 → 勾选 → 提交 → 出结果。
+ * 「本轮改动」清单的回滚交互状态机：空闲 → 读计划 → 勾选 → 提交 → 轻提示后归位。
  *
  * <p><b>两段式是契约</b>：必须先把计划拉回来（`preview` 只读），用户看到哪些能撤、哪些为什么不能，
  * 才允许提交。所以进入勾选态的入口只有一个 `begin`，它不发写盘请求。</p>
  *
- * <p><b>结果只认后端回执</b>：不做乐观渲染，写成功与否逐文件看 `outcomes`。
- * 清单里「已回滚」标记由后端重推轮次视图刷新，这里不自己改。</p>
+ * <p><b>结果只认后端回执</b>：不做乐观渲染，写成功与否逐文件看 `outcomes`，通过全局 toast 反馈后直接回到空闲态，
+ * 不在卡片内残留结果确认框；清单里「已回滚」标记由后端重推轮次视图刷新，这里不自己改。</p>
  */
 import {computed, type ComputedRef, ref, type Ref} from 'vue';
 import {t} from '../i18n';
 import {isOk} from '../utils/api';
-import {FileRollbackAPI, type FileRollbackResult} from '../services/fileRollback';
+import {FileRollbackAPI} from '../services/fileRollback';
 import {toast} from './useToast';
 import {
     defaultRollbackSelection,
@@ -19,14 +19,13 @@ import {
     submittedRollbackPaths
 } from '../utils/fileRollbackPlan';
 
-export type RollbackPhase = 'idle' | 'loading' | 'selecting' | 'running' | 'done';
+export type RollbackPhase = 'idle' | 'loading' | 'selecting' | 'running';
 
 /** 一段风险动作的可见状态：`selecting`/`running` 时清单要切换成勾选形态。 */
 export interface FileRollback {
   phase: Ref<RollbackPhase>;
   rows: Ref<RollbackRowState[]>;
   selected: Ref<string[]>;
-  result: Ref<FileRollbackResult | null>;
   selecting: ComputedRef<boolean>;
   canConfirm: ComputedRef<boolean>;
   begin: (executionId: string, filePaths: string[]) => Promise<void>;
@@ -48,7 +47,6 @@ export function useFileRollback(): FileRollback {
   const phase = ref<RollbackPhase>('idle');
   const rows = ref<RollbackRowState[]>([]);
   const selected = ref<string[]>([]);
-  const result = ref<FileRollbackResult | null>(null);
 
   const selecting = computed(() => phase.value === 'selecting' || phase.value === 'running');
   const canConfirm = computed(() => phase.value === 'selecting' && selected.value.length > 0);
@@ -63,12 +61,10 @@ export function useFileRollback(): FileRollback {
     phase.value = 'idle';
     rows.value = [];
     selected.value = [];
-    result.value = null;
   };
 
   const begin = async (executionId: string, filePaths: string[]): Promise<void> => {
     phase.value = 'loading';
-    result.value = null;
     selected.value = [];
     try {
       const response = await FileRollbackAPI.preview(executionId);
@@ -104,14 +100,24 @@ export function useFileRollback(): FileRollback {
         phase.value = 'selecting';
         return;
       }
-      result.value = response.data;
-      phase.value = 'done';
+      const outcomes = response.data.outcomes ?? [];
+      const successCount = outcomes.filter(outcome => outcome.success).length;
+      const failureCount = outcomes.length - successCount;
+      if (failureCount > 0) {
+        const summary = successCount > 0
+          ? `${t('turnFileChanges.rollbackDone', {count: String(successCount)})} · ${t('turnFileChanges.rollbackFailed', {count: String(failureCount)})}`
+          : t('turnFileChanges.rollbackFailed', {count: String(failureCount)});
+        toast(summary, 'danger');
+      } else {
+        toast(t('turnFileChanges.rollbackDone', {count: String(successCount)}), 'success');
+      }
+      reset();
     } catch (failure) {
       toast(describeFailure(failure), 'danger');
       phase.value = 'selecting';
     }
   };
 
-  return {phase, rows, selected, result, selecting, canConfirm,
+  return {phase, rows, selected, selecting, canConfirm,
     begin, toggle, confirm, reset, gate, isSelected};
 }

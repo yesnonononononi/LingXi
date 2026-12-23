@@ -4,6 +4,7 @@ import type { ToolVO } from '../../types/chat';
 import { resolveToolFullName } from '../../utils/toolDisplayNames';
 import { isGroupFullySelected, resolveToolGroups, toggleGroupSelection, type ToolGroup } from '../../utils/toolGroups';
 import { useI18n } from '../../i18n';
+import LxCheckbox from './LxCheckbox.vue';
 
 /**
  * 工具分配面板：按后端下发的类别判别码分段渲染，勾选结果以工具机器名数组回传。
@@ -123,28 +124,35 @@ const toggleGroup = (group: ToolGroup): void => {
               <div
                 v-for="tool in group.tools"
                 :key="tool.name"
-                class="rounded-lg border transition-colors cursor-pointer flex flex-col justify-between text-left"
+                class="rounded-xl border transition-colors cursor-pointer flex flex-col justify-between text-left"
                 :class="[
-                  compact ? 'p-1.5' : 'p-2.5',
+                  compact ? 'px-2 py-1.5' : 'px-3 py-2.5',
                   selectedSet.has(tool.name)
-                    ? (isDark ? 'bg-lx-accent-soft border-lx-border-strong text-lx-primary' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent')
-                    : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-tertiary hover:border-lx-border-subtle' : 'bg-lx-canvas-subtle/80 border-lx-border-subtle text-lx-secondary hover:border-lx-border-strong')
+                    ? 'bg-lx-surface-selected border-lx-border text-lx-primary'
+                    : 'bg-lx-surface border-lx-border-subtle text-lx-tertiary hover:bg-lx-surface-hover hover:border-lx-border hover:text-lx-secondary'
                 ]"
                 @click="toggleTool(tool.name)"
               >
-                <div class="flex items-center justify-between gap-1">
+                <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center min-w-0" :class="compact ? 'gap-1.5' : 'gap-2'">
-                    <input
-                      type="checkbox"
-                      :checked="selectedSet.has(tool.name)"
-                      class="rounded text-lx-accent focus:ring-lx-accent pointer-events-none"
-                      :class="compact ? 'h-3 w-3' : 'h-3.5 w-3.5'"
+                    <LxCheckbox
+                      :model-value="selectedSet.has(tool.name)"
+                      class="pointer-events-none"
                     />
-                    <span class="font-medium truncate" :class="compact ? 'text-lx-fs-sm' : ''">{{ resolveToolFullName(tool.name) }}</span>
+                    <span
+                      class="truncate transition-colors"
+                      :class="[
+                        compact ? 'text-lx-fs-sm' : '',
+                        selectedSet.has(tool.name) ? 'font-medium text-lx-primary' : 'font-normal'
+                      ]"
+                    >{{ resolveToolFullName(tool.name) }}</span>
                   </div>
                   <span
-                    class="text-lx-fs-2xs px-1.5 py-0.5 rounded font-normal shrink-0"
-                    :class="tool.readOnly ? (isDark ? 'bg-lx-success/20 text-lx-success' : 'bg-lx-success-soft text-lx-success') : (isDark ? 'bg-lx-warning/20 text-lx-warning' : 'bg-lx-warning-soft text-lx-warning')"
+                    class="text-lx-fs-2xs px-1.5 py-0.5 rounded font-normal shrink-0 transition-opacity"
+                    :class="[
+                      tool.readOnly ? 'bg-lx-success-soft text-lx-success' : 'bg-lx-warning-soft text-lx-warning',
+                      selectedSet.has(tool.name) ? 'opacity-100' : 'opacity-65'
+                    ]"
                   >
                     {{ tool.readOnly ? t('toolCategory.readOnly') : t('toolCategory.readWrite') }}
                   </span>
@@ -152,7 +160,10 @@ const toggleGroup = (group: ToolGroup): void => {
                 <div
                   v-if="tool.description"
                   class="truncate"
-                  :class="compact ? 'text-lx-fs-xs mt-0.5 text-lx-faint' : 'text-lx-fs-sm mt-1 text-lx-muted'"
+                  :class="[
+                    compact ? 'text-lx-fs-xs mt-0.5' : 'text-lx-fs-sm mt-1',
+                    selectedSet.has(tool.name) ? 'text-lx-muted' : 'text-lx-faint'
+                  ]"
                   :title="tool.description"
                 >
                   {{ tool.description }}

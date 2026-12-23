@@ -36,11 +36,9 @@ const {
   mcpErrorMsg,
   isEditingOrAddingMcp,
   editingMcpId,
-  mcpFormError,
   isSubmittingMcp,
   isConnectingMcp,
   mcpConnectionResult,
-  mcpConnectionError,
   mcpRowConnections,
   mcpStates,
   isMcpStatesLoading,
@@ -756,18 +754,6 @@ const handleToggleBrowserMcp = (): void => {
         <span class="text-xs text-lx-secondary">{{ t('settings.mcp.enableService') }}</span>
       </label>
 
-      <!-- 表单错误 -->
-      <div
-        v-if="mcpFormError"
-        class="p-2.5 rounded-xl text-xs bg-lx-danger-soft border border-lx-danger-soft text-lx-danger"
-      >
-        {{ mcpFormError }}
-      </div>
-
-      <div v-if="mcpConnectionError" role="alert"
-        class="p-2.5 rounded-xl text-xs bg-lx-danger-soft border border-lx-danger-soft text-lx-danger">
-        {{ mcpConnectionError }}
-      </div>
       <div v-if="mcpConnectionResult" role="status"
         class="p-2.5 rounded-xl text-xs bg-lx-success-soft border border-lx-success-soft text-lx-success space-y-1">
                 <p>{{ t('settings.mcp.connectionSuccess', { count: mcpConnectionResult.toolCount, ms: mcpConnectionResult.elapsedMillis }) }}</p>
