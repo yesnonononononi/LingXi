@@ -6,6 +6,7 @@ import {resolveSettingsTabTitle, setSingleSlotSelection, togglePlugin, usePlugin
 import {globalCommandRegistry, globalSlotRegistry, type SlotAssemblySnapshot} from '../../../extensions';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
+import LxListCard from '../../../components/common/LxListCard.vue';
 import ActionMenu from '../../../components/common/ActionMenu.vue';
 import type {ActionMenuItem} from '../../../components/common/actionMenu';
 import {
@@ -364,7 +365,7 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
             <span class="plugins-group__count">{{ section.plugins.length }}</span>
           </div>
           <ul class="space-y-2">
-            <li v-for="plugin in section.plugins" :key="plugin.id" class="plugins-card" :data-plugin-id="plugin.id">
+            <LxListCard v-for="plugin in section.plugins" :key="plugin.id" as="li" class="flex items-start justify-between gap-4" :data-plugin-id="plugin.id">
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2">
                   <span class="truncate text-sm font-medium text-lx-primary">{{ plugin.name }}</span>
@@ -413,7 +414,7 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
                   {{ plugin.active ? t('settings.plugins.disable') : t('settings.plugins.apply') }}
                 </button>
               </div>
-            </li>
+            </LxListCard>
           </ul>
         </div>
       </div>
@@ -503,15 +504,6 @@ async function handleUninstall(plugin: RegisteredPluginInfo): Promise<void> {
 </template>
 
 <style scoped>
-.plugins-card {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--lx-border-subtle);
-  border-radius: var(--lx-radius-md);
-  background: var(--lx-surface-elevated);
-}
 .plugins-group__head {
   display: flex;
   align-items: center;

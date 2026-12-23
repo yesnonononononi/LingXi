@@ -3,6 +3,7 @@ import {computed, onMounted, ref} from 'vue';
 import ActionMenu from '../../../components/common/ActionMenu.vue';
 import type {ActionMenuItem} from '../../../components/common/actionMenu';
 import LxInput from '../../../components/common/LxInput.vue';
+import LxSwitch from '../../../components/common/LxSwitch.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import {useConfirm} from '../../../composables/useConfirm';
@@ -696,19 +697,14 @@ onMounted(() => {
               </div>
 
               <div class="flex shrink-0 items-center gap-2.5 pt-0.5">
-                <button
-                  type="button"
-                  role="switch"
-                  :aria-checked="peer.enabled"
-                  :aria-label="peer.enabled
+                <LxSwitch
+                  :model-value="peer.enabled"
+                  :label="peer.enabled
                     ? t('settings.externalConnections.toggleDisableAria', {name: peer.name})
                     : t('settings.externalConnections.toggleEnableAria', {name: peer.name})"
                   :disabled="busyId === peer.id"
-                  class="ext-switch"
-                  @click="handleToggle(peer)"
-                >
-                  <span class="ext-switch__thumb" aria-hidden="true" />
-                </button>
+                  @update:model-value="handleToggle(peer)"
+                />
 
                 <ActionMenu
                   :items="buildPeerMenuItems(peer)"
@@ -966,60 +962,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.ext-switch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  width: 34px;
-  height: 20px;
-  padding: 2px;
-  border: 1px solid var(--lx-border-default);
-  border-radius: 999px;
-  background-color: var(--lx-surface-active);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.ext-switch:hover:not(:disabled) {
-  border-color: var(--lx-border-strong);
-}
-
-.ext-switch:disabled {
-  opacity: 0.5;
-  cursor: wait;
-}
-
-.ext-switch[aria-checked='true'] {
-  background-color: var(--lx-accent);
-  border-color: var(--lx-accent);
-}
-
-.ext-switch__thumb {
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  background-color: var(--lx-text-muted);
-  transform: translateX(0);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-              background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
-}
-
-.ext-switch:active:not(:disabled) .ext-switch__thumb {
-  transform: translateX(0) scale(0.92);
-}
-
-.ext-switch[aria-checked='true'] .ext-switch__thumb {
-  transform: translateX(14px);
-  background-color: var(--lx-text-on-accent);
-}
-
-.ext-switch[aria-checked='true']:active:not(:disabled) .ext-switch__thumb {
-  transform: translateX(14px) scale(0.92);
-}
-
 /* 原生 <progress> 自定义轨道与填充（WebKit/Firefox 分规则编写，遵循主题令牌） */
 .ext-progress {
   appearance: none;

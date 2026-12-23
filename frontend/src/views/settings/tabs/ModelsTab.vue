@@ -9,6 +9,8 @@ import ModelsAdvancedSettings from './ModelsAdvancedSettings.vue';
 import ProviderIcon from '../../../components/model/ProviderIcon.vue';
 import DropUpSelect from '../../../components/common/DropUpSelect.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
+import LxListCard from '../../../components/common/LxListCard.vue';
+import LxCheckbox from '../../../components/common/LxCheckbox.vue';
 import type {SelectOption} from '../../../types/ui';
 import BatchModelsForm from './BatchModelsForm.vue';
 import {useModelImportCopy} from './useModelImportCopy';
@@ -104,7 +106,6 @@ const editProviderOfGroup = (providerConfigId?: string | number | null) => {
 };
 
 const labelClass = 'block text-xs font-medium text-lx-primary-soft mb-1.5';
-const cardClass = 'rounded-2xl border border-lx-border-subtle overflow-hidden transition-colors';
 const ghostBtnClass =
   'h-8 px-3 rounded-xl border border-lx-border text-xs font-medium text-lx-secondary hover:bg-lx-surface-hover hover:text-lx-primary transition cursor-pointer';
 const primaryBtnClass =
@@ -167,7 +168,7 @@ const capabilityBadgeClass =
         </div>
 
         <!-- 提供商卡片：图标 + 名称 + 模型数 + 编辑/删除，下挂模型列表 -->
-        <section v-for="(group, groupIndex) in catalogGroups" :key="group.providerConfigId ?? `ungrouped-${groupIndex}`" :class="cardClass">
+        <LxListCard v-for="(group, groupIndex) in catalogGroups" :key="group.providerConfigId ?? `ungrouped-${groupIndex}`" as="section" flush>
           <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-lx-border-faint">
             <div class="flex items-center gap-2 min-w-0">
               <ProviderIcon :icon="group.providerIcon" :name="group.providerName" :size="18" />
@@ -233,7 +234,7 @@ const capabilityBadgeClass =
               {{ t('settings.models.addModel') }}
             </button>
           </div>
-        </section>
+        </LxListCard>
       </div>
 
       <!-- 高级设置：流式输出与重试策略都是「影响所有对话」的低频项，收在列表底部默认折叠 -->
@@ -473,7 +474,7 @@ const capabilityBadgeClass =
           <label
             class="mb-2 flex items-start gap-2 rounded-xl border border-lx-border hover:border-lx-border-strong px-3 py-2.5 cursor-pointer select-none transition"
           >
-            <input v-model="modelForm.followProviderEndpoint" :disabled="!modelForm.providerConfigId" data-testid="model-follow-endpoint" type="checkbox" class="mt-0.5 accent-lx-accent disabled:opacity-50" />
+            <LxCheckbox v-model="modelForm.followProviderEndpoint" :disabled="!modelForm.providerConfigId" data-testid="model-follow-endpoint" class="mt-0.5" />
             <span class="min-w-0">
               <span class="block text-xs font-medium text-lx-secondary">
                 {{ t('settings.models.useProviderEndpointLabel') }}
@@ -500,7 +501,7 @@ const capabilityBadgeClass =
           <label
             class="mb-2 flex items-start gap-2 rounded-xl border border-lx-border hover:border-lx-border-strong px-3 py-2.5 cursor-pointer select-none transition"
           >
-            <input v-model="modelForm.useProvider" data-testid="model-use-provider" type="checkbox" class="mt-0.5 accent-lx-accent" />
+            <LxCheckbox v-model="modelForm.useProvider" data-testid="model-use-provider" class="mt-0.5" />
             <span class="min-w-0">
               <span class="block text-xs font-medium text-lx-secondary">
                 {{ t('settings.models.useProviderApiKeyLabel') }}

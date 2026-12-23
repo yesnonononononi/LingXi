@@ -3,6 +3,7 @@ import {t} from '../../../i18n';
 import {TEAM_SIZE_MAX, TEAM_SIZE_MIN} from './useTeamsTab';
 import {useTeamsAdvancedSettings} from './useTeamsAdvancedSettings';
 import LxInput from '../../../components/common/LxInput.vue';
+import LxSwitch from '../../../components/common/LxSwitch.vue';
 
 /**
  * 团队页底部的高级设置区：团队规模上限与通用子代理委派模式。
@@ -79,26 +80,13 @@ const {
             {{ t('settings.teams.subAgentModeDesc') }}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
+        <LxSwitch
           data-testid="sub-agent-mode-switch"
-          :aria-checked="store.subAgentMode"
-          :aria-label="t('settings.teams.subAgentModeToggleLabel')"
+          :model-value="store.subAgentMode"
+          :label="t('settings.teams.subAgentModeToggleLabel')"
           :disabled="subAgentModeDisabled"
-          :class="[
-            'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
-            store.subAgentMode ? 'bg-lx-accent' : 'bg-lx-surface-active',
-          ]"
-          @click="toggleSubAgentMode(!store.subAgentMode)"
-        >
-          <span
-            :class="[
-              'absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition',
-              store.subAgentMode ? 'translate-x-4' : 'translate-x-1',
-            ]"
-          />
-        </button>
+          @update:model-value="toggleSubAgentMode($event)"
+        />
       </div>
     </div>
   </details>

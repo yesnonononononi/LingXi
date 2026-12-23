@@ -10,6 +10,8 @@ import { useTheme } from '../../../composables/useTheme';
 import { useI18n } from '../../../i18n';
 import { isImageAvatar } from '../../../utils/avatar';
 import LxInput from '../../../components/common/LxInput.vue';
+import LxSwitch from '../../../components/common/LxSwitch.vue';
+import LxCheckbox from '../../../components/common/LxCheckbox.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import type { AgentPermissionMode, ReasoningEffort } from '../../../types/chat';
 
@@ -177,11 +179,9 @@ const avatarFallbackChar = computed(() => {
 
           <template v-else>
             <label class="flex items-center gap-2 shrink-0 cursor-pointer select-none px-1">
-              <input
-                type="checkbox"
-                :checked="isAllAgentsSelected"
-                class="rounded text-lx-accent focus:ring-lx-accent h-3.5 w-3.5 cursor-pointer"
-                @change="toggleAllAgents"
+              <LxCheckbox
+                :model-value="isAllAgentsSelected"
+                @update:model-value="toggleAllAgents"
               />
               <span class="text-xs text-lx-tertiary">
                 {{ t('settings.agents.selectedCount', { count: selectedAgentIds.length }) }}
@@ -232,12 +232,11 @@ const avatarFallbackChar = computed(() => {
           >
             <div class="flex items-start justify-between gap-3">
               <!-- 勾选列仅在批量模式下显示 -->
-              <input
+              <LxCheckbox
                 v-if="isBatchMode"
-                type="checkbox"
-                :checked="isAgentSelected(agent.id)"
-                class="mt-1 h-3.5 w-3.5 shrink-0 cursor-pointer rounded text-lx-accent focus:ring-lx-accent"
-                @change="toggleAgentSelection(agent.id)"
+                :model-value="isAgentSelected(agent.id)"
+                class="mt-0.5"
+                @update:model-value="toggleAgentSelection(agent.id)"
               />
               <div class="space-y-1.5 min-w-0 flex-1">
                 <div class="flex items-center gap-2 flex-wrap">
@@ -513,11 +512,9 @@ const avatarFallbackChar = computed(() => {
                 <span v-if="!agentForm.followDefaultModel" class="text-lx-danger">*</span>
               </label>
               <label class="flex items-center gap-1.5 cursor-pointer select-none">
-                <input
+                <LxCheckbox
                   v-model="agentForm.followDefaultModel"
-                  type="checkbox"
                   data-testid="agent-follow-default-model"
-                  class="h-3.5 w-3.5 shrink-0 cursor-pointer rounded text-lx-accent focus:ring-lx-accent"
                 />
                 <span class="text-lx-secondary">{{ t('settings.agents.followDefaultModelLabel') }}</span>
               </label>
@@ -582,30 +579,16 @@ const avatarFallbackChar = computed(() => {
               {{ editingIsDefaultAgent ? t('settings.agents.defaultAgentDelegatableHint') : t('settings.agents.delegatableShortDesc') }}
             </p>
           </div>
-          <button
+          <LxSwitch
             id="agent-delegatable-switch"
-            type="button"
-            role="switch"
             data-testid="agent-delegatable-switch"
-            :aria-checked="agentForm.delegatable"
-            :aria-label="t('settings.agents.delegatableLabel')"
+            :model-value="agentForm.delegatable"
+            :label="t('settings.agents.delegatableLabel')"
             :aria-disabled="editingIsDefaultAgent ? 'true' : undefined"
             :disabled="editingIsDefaultAgent"
             :title="editingIsDefaultAgent ? t('settings.agents.defaultAgentDelegatableHint') : t('settings.agents.delegatableHint')"
-            :class="[
-              'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition',
-              editingIsDefaultAgent ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
-              agentForm.delegatable ? 'bg-lx-accent' : 'bg-lx-surface-active',
-            ]"
-            @click="toggleDelegatable"
-          >
-            <span
-              :class="[
-                'absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition',
-                agentForm.delegatable ? 'translate-x-4' : 'translate-x-1',
-              ]"
-            />
-          </button>
+            @update:model-value="toggleDelegatable"
+          />
         </section>
 
         <!-- 分配工具：自然延展，不再锁定内层滚动 -->

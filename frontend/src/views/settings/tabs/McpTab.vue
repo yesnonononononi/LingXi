@@ -9,6 +9,8 @@ import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import CollapseTransition from '../../../components/common/CollapseTransition.vue';
 import {useI18n} from '../../../i18n';
 import LxInput from '../../../components/common/LxInput.vue';
+import LxSwitch from '../../../components/common/LxSwitch.vue';
+import LxCheckbox from '../../../components/common/LxCheckbox.vue';
 
 const props = defineProps<{
 }>();
@@ -207,18 +209,13 @@ const handleToggleBrowserMcp = (): void => {
               </p>
             </div>
             <div class="shrink-0 pt-0.5">
-              <button
-                type="button"
-                role="switch"
+              <LxSwitch
                 data-testid="browser-mcp-switch"
-                :aria-checked="Boolean(browserMcpRecord)"
-                :aria-label="t('settings.mcp.browserMcpTitle')"
+                :model-value="Boolean(browserMcpRecord)"
+                :label="t('settings.mcp.browserMcpTitle')"
                 :disabled="isBrowserMcpBusy"
-                class="mcp-builtin-switch"
-                @click="handleToggleBrowserMcp"
-              >
-                <span class="mcp-builtin-switch__thumb" aria-hidden="true" />
-              </button>
+                @update:model-value="handleToggleBrowserMcp"
+              />
             </div>
           </div>
         </div>
@@ -755,7 +752,7 @@ const handleToggleBrowserMcp = (): void => {
 
       <!-- 启用开关 -->
       <label class="flex items-center gap-2 cursor-pointer select-none">
-        <input v-model="mcpForm.enabled" type="checkbox" class="w-3.5 h-3.5 cursor-pointer accent-lx-accent" />
+        <LxCheckbox v-model="mcpForm.enabled" />
         <span class="text-xs text-lx-secondary">{{ t('settings.mcp.enableService') }}</span>
       </label>
 
@@ -817,60 +814,6 @@ const handleToggleBrowserMcp = (): void => {
 </template>
 
 <style scoped>
-.mcp-builtin-switch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  width: 34px;
-  height: 20px;
-  padding: 2px;
-  border: 1px solid var(--lx-border-default);
-  border-radius: 999px;
-  background-color: var(--lx-surface-active);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.mcp-builtin-switch:hover:not(:disabled) {
-  border-color: var(--lx-border-strong);
-}
-
-.mcp-builtin-switch:disabled {
-  opacity: 0.5;
-  cursor: wait;
-}
-
-.mcp-builtin-switch[aria-checked='true'] {
-  background-color: var(--lx-accent);
-  border-color: var(--lx-accent);
-}
-
-.mcp-builtin-switch__thumb {
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  background-color: var(--lx-text-muted);
-  transform: translateX(0);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-              background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
-}
-
-.mcp-builtin-switch:active:not(:disabled) .mcp-builtin-switch__thumb {
-  transform: translateX(0) scale(0.92);
-}
-
-.mcp-builtin-switch[aria-checked='true'] .mcp-builtin-switch__thumb {
-  transform: translateX(14px);
-  background-color: var(--lx-text-on-accent);
-}
-
-.mcp-builtin-switch[aria-checked='true']:active:not(:disabled) .mcp-builtin-switch__thumb {
-  transform: translateX(14px) scale(0.92);
-}
-
 .mcp-scroll::-webkit-scrollbar {
   width: 6px;
 }

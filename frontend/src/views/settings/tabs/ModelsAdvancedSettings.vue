@@ -2,6 +2,7 @@
 import {t} from '../../../i18n';
 import {useModelAdvancedSettings} from './useModelAdvancedSettings';
 import LxInput from '../../../components/common/LxInput.vue';
+import LxSwitch from '../../../components/common/LxSwitch.vue';
 
 /**
  * 模型页底部的高级设置区：流式输出与重试策略。
@@ -53,26 +54,13 @@ const saveBtnClass =
             {{ t('settings.models.streamChatDesc') }}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
+        <LxSwitch
           data-testid="stream-chat-switch"
-          :aria-checked="store.streamChat"
-          :aria-label="t('settings.models.streamChatToggleLabel')"
+          :model-value="store.streamChat"
+          :label="t('settings.models.streamChatToggleLabel')"
           :disabled="streamChatDisabled"
-          :class="[
-            'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
-            store.streamChat ? 'bg-lx-accent' : 'bg-lx-surface-active',
-          ]"
-          @click="toggleStreamChat(!store.streamChat)"
-        >
-          <span
-            :class="[
-              'absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition',
-              store.streamChat ? 'translate-x-4' : 'translate-x-1',
-            ]"
-          />
-        </button>
+          @update:model-value="toggleStreamChat($event)"
+        />
       </div>
 
       <!-- 重试策略：对所有对话与子 Agent 生效，次数 0 即不重试 -->

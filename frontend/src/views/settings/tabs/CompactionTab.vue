@@ -6,6 +6,7 @@ import LocalSpeechModelTable from './LocalSpeechModelTable.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import ModelSelectTrigger from '../../../components/model/ModelSelectTrigger.vue';
 import LxInput from '../../../components/common/LxInput.vue';
+import LxSwitch from '../../../components/common/LxSwitch.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 
 /**
@@ -183,21 +184,13 @@ const maxTokensFill = computed(() => {
                 <h5 class="text-xs font-medium text-lx-primary-soft">{{ item.title }}</h5>
                 <p :class="[hintClass, 'mt-0.5']">{{ item.description }}</p>
               </div>
-              <button
-                type="button"
-                role="switch"
+              <LxSwitch
                 :data-testid="item.testId"
-                :aria-checked="item.enabled"
-                :aria-label="item.title"
+                :model-value="item.enabled"
+                :label="item.title"
                 :disabled="item.disabled"
-                :class="[
-                  'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
-                  item.enabled ? 'bg-lx-accent' : 'bg-lx-surface-active',
-                ]"
-                @click="item.onToggle(!item.enabled)"
-              >
-                <span :class="['absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition', item.enabled ? 'translate-x-4' : 'translate-x-1']" />
-              </button>
+                @update:model-value="item.onToggle($event)"
+              />
             </div>
           </div>
         </div>

@@ -2,6 +2,7 @@
 import {computed, onMounted, ref, watch} from 'vue';
 import {t} from '../../../i18n';
 import LxInput from '../../../components/common/LxInput.vue';
+import LxSwitch from '../../../components/common/LxSwitch.vue';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {useToast} from '../../../composables/useToast';
 import {isDesktop} from '../../../utils/platform';
@@ -194,25 +195,12 @@ onMounted(async () => {
               {{ t('settings.browser.autoOpenPanelDesc') }}
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
+          <LxSwitch
             data-testid="browser-auto-open-panel-switch"
-            :aria-checked="settings.autoOpenPanel"
+            :model-value="settings.autoOpenPanel"
             :disabled="settingsDisabled"
-            :class="[
-              'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
-              settings.autoOpenPanel ? 'bg-lx-accent' : 'bg-lx-surface-active',
-            ]"
-            @click="savePatch({autoOpenPanel: !settings.autoOpenPanel})"
-          >
-            <span
-              :class="[
-                'absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition',
-                settings.autoOpenPanel ? 'translate-x-4' : 'translate-x-1',
-              ]"
-            />
-          </button>
+            @update:model-value="savePatch({autoOpenPanel: $event})"
+          />
         </div>
 
         <div class="flex items-center justify-between gap-4 px-4 py-3.5">
@@ -224,25 +212,12 @@ onMounted(async () => {
               {{ t('settings.browser.showAgentHudDesc') }}
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
+          <LxSwitch
             data-testid="browser-show-agent-hud-switch"
-            :aria-checked="settings.showAgentHud"
+            :model-value="settings.showAgentHud"
             :disabled="settingsDisabled"
-            :class="[
-              'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
-              settings.showAgentHud ? 'bg-lx-accent' : 'bg-lx-surface-active',
-            ]"
-            @click="savePatch({showAgentHud: !settings.showAgentHud})"
-          >
-            <span
-              :class="[
-                'absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition',
-                settings.showAgentHud ? 'translate-x-4' : 'translate-x-1',
-              ]"
-            />
-          </button>
+            @update:model-value="savePatch({showAgentHud: $event})"
+          />
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
@@ -296,25 +271,12 @@ onMounted(async () => {
               {{ t('settings.browser.allowLocalNetworkDesc') }}
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
+          <LxSwitch
             data-testid="browser-allow-local-network-switch"
-            :aria-checked="settings.allowLocalNetwork"
+            :model-value="settings.allowLocalNetwork"
             :disabled="settingsDisabled"
-            :class="[
-              'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
-              settings.allowLocalNetwork ? 'bg-lx-accent' : 'bg-lx-surface-active',
-            ]"
-            @click="savePatch({allowLocalNetwork: !settings.allowLocalNetwork})"
-          >
-            <span
-              :class="[
-                'absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition',
-                settings.allowLocalNetwork ? 'translate-x-4' : 'translate-x-1',
-              ]"
-            />
-          </button>
+            @update:model-value="savePatch({allowLocalNetwork: $event})"
+          />
         </div>
 
         <div class="flex items-center justify-between gap-4 px-4 py-3.5">
@@ -326,25 +288,12 @@ onMounted(async () => {
               {{ t('settings.browser.confirmSensitiveDesc') }}
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
+          <LxSwitch
             data-testid="browser-confirm-sensitive-switch"
-            :aria-checked="settings.confirmSensitiveActions"
+            :model-value="settings.confirmSensitiveActions"
             :disabled="settingsDisabled"
-            :class="[
-              'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
-              settings.confirmSensitiveActions ? 'bg-lx-accent' : 'bg-lx-surface-active',
-            ]"
-            @click="savePatch({confirmSensitiveActions: !settings.confirmSensitiveActions})"
-          >
-            <span
-              :class="[
-                'absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition',
-                settings.confirmSensitiveActions ? 'translate-x-4' : 'translate-x-1',
-              ]"
-            />
-          </button>
+            @update:model-value="savePatch({confirmSensitiveActions: $event})"
+          />
         </div>
 
         <div class="space-y-3 px-4 py-3.5">
@@ -423,26 +372,13 @@ onMounted(async () => {
               {{ t('settings.browser.uaSanitizationDesc') }}
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
+          <LxSwitch
             data-testid="browser-ua-sanitization-switch"
-            :aria-checked="store.browserUaSanitization"
-            :aria-label="t('settings.browser.uaSanitizationToggleLabel')"
+            :model-value="store.browserUaSanitization"
+            :label="t('settings.browser.uaSanitizationToggleLabel')"
             :disabled="uaSanitizationDisabled"
-            :class="[
-              'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
-              store.browserUaSanitization ? 'bg-lx-accent' : 'bg-lx-surface-active',
-            ]"
-            @click="toggleUaSanitization(!store.browserUaSanitization)"
-          >
-            <span
-              :class="[
-                'absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition',
-                store.browserUaSanitization ? 'translate-x-4' : 'translate-x-1',
-              ]"
-            />
-          </button>
+            @update:model-value="toggleUaSanitization($event)"
+          />
         </div>
 
         <!-- 默认搜索引擎 -->
@@ -564,25 +500,12 @@ onMounted(async () => {
               {{ t('settings.browser.allowDevtoolsDesc') }}
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
+          <LxSwitch
             data-testid="browser-allow-devtools-switch"
-            :aria-checked="settings.allowDevtools"
+            :model-value="settings.allowDevtools"
             :disabled="settingsDisabled"
-            :class="[
-              'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
-              settings.allowDevtools ? 'bg-lx-accent' : 'bg-lx-surface-active',
-            ]"
-            @click="savePatch({allowDevtools: !settings.allowDevtools})"
-          >
-            <span
-              :class="[
-                'absolute h-4 w-4 rounded-full bg-lx-on-accent shadow transition',
-                settings.allowDevtools ? 'translate-x-4' : 'translate-x-1',
-              ]"
-            />
-          </button>
+            @update:model-value="savePatch({allowDevtools: $event})"
+          />
         </div>
 
         <!-- 自定义代理 -->

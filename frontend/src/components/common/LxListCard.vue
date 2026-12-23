@@ -4,9 +4,9 @@ import {computed} from 'vue';
 /**
  * 设置页列表卡片外壳：外框 + 头部插槽 + 内容插槽 + 操作条插槽。
  *
- * 存在的理由：McpTab / AgentsTab / TeamsTab 各自抄了一遍
- * `rounded-2xl border px-4 py-3.5 transition-all` + 一大坨 `isDark ? A : B` 的外框样式，
- * 想统一一下卡片底色或 hover 边框得改三处，还容易漏。
+ * 存在的理由：AgentsTab / TeamsTab / ModelsTab / PluginsTab 各自抄了一遍
+ * `rounded-2xl border ... transition-all` 的外框样式，想统一一下卡片底色或 hover 边框
+ * 得改多处，还容易漏。
  *
  * 分区契约（也是「条目别乱飞」的根因修复）：
  * - `#header`：标题行，只放名称与状态，`flex-wrap` 换行只发生在同类元素之间；
@@ -15,15 +15,18 @@ import {computed} from 'vue';
  *   别把按钮塞回标题行 —— 那正是窄容器里徽标与按钮互相挤压变形的来源。
  *
  * 不猜业务样式：外框配色只有「普通 / 高亮（选中）」两档，其余由调用方给内容。
- * 明暗差异一律交给 `dark:` 变体 + 主题令牌，**不再收 `isDark` prop**：
- * 卡片壳没有主题判断要做，多一个布尔就多一条各调用点自己传错的机会。
+ * 明暗差异一律交给 `dark:` 变体 + 主题令牌，**不再收 `isDark` prop**。
  */
 const props = withDefaults(
   defineProps<{
     /** 高亮态：用于多选列表里的「已勾选」卡片 */
     highlight?: boolean;
+    /** 根元素标签，保留语义化（如 ul 下的 li、分组卡片的 section） */
+    as?: 'div' | 'section' | 'li';
+    /** 贴边模式：去掉默认内边距并裁剪圆角，适用于内部自带全宽分隔线的分组卡片（如 ModelsTab） */
+    flush?: boolean;
   }>(),
-  {highlight: false}
+  {highlight: false, as: 'div', flush: false}
 );
 
 // 普通态卡片与弹窗底色同源（亮白 / 暗黑），靠 1px 描边 + 投影拉开层次：
@@ -36,7 +39,11 @@ const surfaceClass = computed(() =>
 </script>
 
 <template>
-  <div class="rounded-2xl border px-4 py-3.5 transition-all" :class="surfaceClass">
+  <component
+    :is="as"
+    class="rounded-2xl border transition-all"
+    :class="[flush ? 'overflow-hidden' : 'px-4 py-3.5', surfaceClass]"
+  >
     <slot name="header" />
     <slot />
     <div
@@ -46,5 +53,5 @@ const surfaceClass = computed(() =>
     >
       <slot name="actions" />
     </div>
-  </div>
+  </component>
 </template>

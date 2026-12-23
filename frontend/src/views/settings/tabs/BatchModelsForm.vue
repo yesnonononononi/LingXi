@@ -7,6 +7,7 @@ import ModelVisionField from '../../../components/model/ModelVisionField.vue';
 import ModelInvocationField from '../../../components/model/ModelInvocationField.vue';
 import ProviderIcon from '../../../components/model/ProviderIcon.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
+import LxCheckbox from '../../../components/common/LxCheckbox.vue';
 import {useModelImportCopy} from './useModelImportCopy';
 import LxInput from '../../../components/common/LxInput.vue';
 import {modelIdentity, type ModelCapability} from '../../../utils/modelCapabilities';
@@ -116,7 +117,7 @@ async function save() {
           <div class="import-selection"><span>{{ copy.available }} {{ remote.length }} · {{ copy.selected }} {{ selected.length }}</span><button type="button" class="import-link" :disabled="saving" @click="selectVisible">{{ copy.selectAll }}</button><button type="button" class="import-link" :disabled="saving" @click="selected = []">{{ copy.clear }}</button></div>
           <div class="import-list">
             <label v-for="model in visible" :key="model.id" :class="{ 'is-selected': selected.includes(model.id), 'is-existing': existing.has(identityOf(model.id)) }">
-              <input v-model="selected" type="checkbox" :value="model.id" :disabled="existing.has(identityOf(model.id)) || saving" />
+              <LxCheckbox v-model="selected" :value="model.id" :disabled="existing.has(identityOf(model.id)) || saving" />
               <span>{{ model.id }}</span><small v-if="existing.has(identityOf(model.id))">{{ copy.existing }}</small>
             </label>
             <p v-if="!visible.length" class="import-empty">{{ copy.noMatch }}</p>

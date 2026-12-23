@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed} from 'vue';
 import ActionMenu from '../../../components/common/ActionMenu.vue';
+import LxSwitch from '../../../components/common/LxSwitch.vue';
 import type {ActionMenuItem} from '../../../components/common/actionMenu';
 import {isMcpAuthorizationRequired} from '../../../utils/mcpStatus';
 import type {McpConnectionStateVO, McpVO} from '../../../types/chat';
@@ -241,17 +242,12 @@ const menuItems = computed<ActionMenuItem[]>(() => [
         {{ authorizing ? t('settings.mcp.authorizing') : t('settings.mcp.authorize') }}
       </button>
 
-      <button
-        type="button"
-        role="switch"
+      <LxSwitch
         data-testid="mcp-toggle-switch"
-        :aria-checked="isEnabled"
-        :aria-label="`${isEnabled ? t('settings.mcp.disable') : t('settings.mcp.enable')} ${item.name}`"
-        class="mcp-switch"
-        @click="emit('toggle', item)"
-      >
-        <span class="mcp-switch__thumb" aria-hidden="true" />
-      </button>
+        :model-value="isEnabled"
+        :label="`${isEnabled ? t('settings.mcp.disable') : t('settings.mcp.enable')} ${item.name}`"
+        @update:model-value="emit('toggle', item)"
+      />
 
       <ActionMenu
         :items="menuItems"
@@ -270,54 +266,3 @@ const menuItems = computed<ActionMenuItem[]>(() => [
     </div>
   </div>
 </template>
-
-<style scoped>
-.mcp-switch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  width: 34px;
-  height: 20px;
-  padding: 2px;
-  border: 1px solid var(--lx-border-default);
-  border-radius: 999px;
-  background-color: var(--lx-surface-active);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.mcp-switch:hover {
-  border-color: var(--lx-border-strong);
-}
-
-.mcp-switch[aria-checked='true'] {
-  background-color: var(--lx-accent);
-  border-color: var(--lx-accent);
-}
-
-.mcp-switch__thumb {
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  background-color: var(--lx-text-muted);
-  transform: translateX(0);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-              background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
-}
-
-.mcp-switch:active .mcp-switch__thumb {
-  transform: translateX(0) scale(0.92);
-}
-
-.mcp-switch[aria-checked='true'] .mcp-switch__thumb {
-  transform: translateX(14px);
-  background-color: var(--lx-text-on-accent);
-}
-
-.mcp-switch[aria-checked='true']:active .mcp-switch__thumb {
-  transform: translateX(14px) scale(0.92);
-}
-</style>

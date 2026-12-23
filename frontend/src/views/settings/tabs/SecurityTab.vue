@@ -9,6 +9,8 @@ import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import {useSecurityCopy} from './securityCopy';
 import {useSandboxSettings} from './useSandboxSettings';
 import LxInput from '../../../components/common/LxInput.vue';
+import LxSwitch from '../../../components/common/LxSwitch.vue';
+import LxCheckbox from '../../../components/common/LxCheckbox.vue';
 import {toast} from '../../../composables/useToast';
 
 const emit = defineEmits<{ (e: 'modelUpdated'): void }>();
@@ -162,10 +164,13 @@ void load();
               : sandboxState === 'OFF'
                 ? 'border-lx-border bg-lx-surface-sunken text-lx-muted'
                 : 'border-lx-warning/25 bg-lx-warning-soft text-lx-warning']" data-testid="security-sandbox-state">{{ sandboxStateLabel }}</span>
-            <button type="button" role="switch" :aria-checked="sandboxState === 'ON'" :aria-label="copy.sandboxTitle" :disabled="isSavingEnv"
-              :class="['sec-switch', sandboxState === 'ON' ? 'is-on' : '']" data-testid="security-sandbox-toggle" @click="setSandboxEnabled(sandboxState !== 'ON')">
-              <span class="sec-switch__knob" />
-            </button>
+            <LxSwitch
+              :model-value="sandboxState === 'ON'"
+              :label="copy.sandboxTitle"
+              :disabled="isSavingEnv"
+              data-testid="security-sandbox-toggle"
+              @update:model-value="setSandboxEnabled($event)"
+            />
           </div>
         </div>
 
@@ -294,10 +299,12 @@ void load();
                 rule.enabled ? '' : 'opacity-50', rule === freshRule ? 'sec-flash' : '']"
               :style="{ '--sec-delay': `${Math.min(index, 10) * 24}ms` }" data-testid="security-rule">
               <div class="flex min-w-0 flex-1 items-center gap-2.5">
-                <label class="sec-check" :title="copy.enabled">
-                  <input type="checkbox" v-model="rule.enabled" @change="change" class="sec-check__input" :aria-label="copy.enabled" />
-                  <svg class="sec-check__tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                </label>
+                <LxCheckbox
+                  v-model="rule.enabled"
+                  :label="copy.enabled"
+                  :title="copy.enabled"
+                  @change="change"
+                />
                 <code class="min-w-0 flex-1 font-mono text-xs font-medium leading-5 text-lx-primary [overflow-wrap:anywhere]">{{ rule.pattern }}</code>
                 <span :class="['shrink-0 rounded-md px-1.5 py-0.5 text-lx-fs-xs font-medium',
                   rule.preset ? 'bg-lx-surface-sunken text-lx-muted' : 'border border-lx-border-strong bg-lx-surface text-lx-secondary']">{{ rule.preset ? copy.preset : copy.custom }}</span>
@@ -398,67 +405,13 @@ void load();
 
 .sec-info:hover { @apply text-lx-secondary; }
 
-/* ================= 总开关 ================= */
-.sec-switch {
-  @apply relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full bg-lx-surface-active;
-  transition: background-color 0.22s ease;
-}
-
-.sec-switch:hover { @apply bg-lx-surface-active; }
-.sec-switch.is-on { @apply bg-lx-accent; }
-.sec-switch.is-on:hover { @apply bg-lx-accent-hover; }
-.sec-switch:disabled { @apply cursor-not-allowed opacity-50; }
-
-.sec-switch__knob {
-  @apply absolute left-0.5 h-4 w-4 rounded-full bg-lx-surface shadow-sm;
-  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.sec-switch.is-on .sec-switch__knob {
-  @apply bg-lx-on-accent;
-  transform: translateX(16px);
-}
-
-.dark .sec-switch { @apply bg-lx-surface-active; }
-.dark .sec-switch:hover { @apply bg-lx-surface-active; }
-.dark .sec-switch.is-on { @apply bg-lx-accent; }
-.dark .sec-switch.is-on:hover { @apply bg-lx-accent-hover; }
-
-/* ================= 自绘复选框 =================
-   原生勾选框的选中色是平台渲染的，和这套界面格格不入；改成自绘后勾号还能做一次缩放进入。
-   勾号用 text-lx-on-accent（亮色白 / 暗色深灰），与 bg-lx-accent 形成清晰对比。 */
-.sec-check {
-  @apply relative grid h-4 w-4 shrink-0 cursor-pointer place-items-center;
-}
-
-.sec-check__input {
-  @apply h-4 w-4 cursor-pointer appearance-none rounded-[5px] border border-lx-border-strong bg-lx-surface;
-  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
-}
-
-.sec-check__input:hover { @apply border-lx-muted; }
-.sec-check__input:checked { @apply border-lx-accent bg-lx-accent; }
-.sec-check__input:focus-visible { @apply outline-none ring-2 ring-lx-accent/25; }
-
-.sec-check__tick {
-  @apply pointer-events-none absolute h-2.5 w-2.5 text-lx-on-accent opacity-0;
-  transform: scale(0.6);
-  transition: opacity 0.14s ease, transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.sec-check__input:checked + .sec-check__tick { opacity: 1; transform: scale(1); }
-
 @media (prefers-reduced-motion: reduce) {
   .sec-rise,
   .sec-rise.sec-flash {
     animation: none !important;
   }
 
-  .sec-nav-chevron,
-  .sec-switch,
-  .sec-switch__knob,
-  .sec-check__input,
-  .sec-check__tick {
+  .sec-nav-chevron {
     transition: none !important;
   }
 }
