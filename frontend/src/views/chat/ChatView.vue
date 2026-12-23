@@ -1246,6 +1246,31 @@ watch(() => pendingQueue.snapshot.value, snapshot => {
 });
 
 /**
+ * 窄窗三栏互斥守卫：左侧栏（256）+ 对话列下限（400）+ 右侧面板下限（320）= 976px。
+ * 视口低于该值时，左右两侧不同时展开，保证对话列始终不低于可用宽度。
+ */
+const THREE_COLUMN_MIN_WIDTH = 976;
+const isThreeColumnCramped = (): boolean =>
+  typeof window !== 'undefined' && window.innerWidth < THREE_COLUMN_MIN_WIDTH;
+const hasOpenRightPanel = computed(() =>
+  previewPanelVisible.value
+  || Boolean(sideChatSourceId.value)
+  || (isSubPanelOpen.value && availableSubSessionItems.value.length > 0)
+);
+
+watch(isSidebarCollapsed, (collapsed) => {
+  if (collapsed || !hasOpenRightPanel.value || !isThreeColumnCramped()) return;
+  if (previewPanelVisible.value) closePreviewPanel();
+  if (sideChatSourceId.value) sideChatSourceId.value = null;
+  if (isSubPanelOpen.value) isSubPanelOpen.value = false;
+});
+
+watch(hasOpenRightPanel, (open) => {
+  if (!open || isSidebarCollapsed.value || !isThreeColumnCramped()) return;
+  isSidebarCollapsed.value = true;
+});
+
+/**
  * 窗口级快捷键分发：只把已有入口再调一次，不新增任何业务分支。
  *
  * <p>目标态全部读当前 ref，所以「设置页改完立即生效」不需要重新挂监听 —— 监听只挂一次，

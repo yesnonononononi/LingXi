@@ -1,5 +1,5 @@
 /** 主窗口最小逻辑尺寸，与 frontend/src-tauri/tauri.conf.json 的 app.windows[0].minWidth/minHeight 同源。 */
-export const WINDOW_MIN_SIZE = {width: 960, height: 640} as const;
+export const WINDOW_MIN_SIZE = {width: 720, height: 640} as const;
 
 /**
  * 视口是否真正呈现在用户面前（唯一判据）。

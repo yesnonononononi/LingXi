@@ -1,7 +1,7 @@
 import {onScopeDispose, ref, type Ref} from 'vue';
 import {isViewportVisible, WINDOW_MIN_SIZE} from '../utils/viewport';
 
-/** 窄窗口阈值（CSS px）：窗口最小宽度 800，1100 以下展开侧栏会把对话列压到不可用。 */
+/** 窄窗口阈值（CSS px）：窗口最小宽度 720，1100 以下展开侧栏会把对话列压到不可用。 */
 export const SIDEBAR_AUTO_COLLAPSE_WIDTH = 1100;
 
 /**

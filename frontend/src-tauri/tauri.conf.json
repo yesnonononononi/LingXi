@@ -16,7 +16,7 @@
         "title": "LingXi",
         "width": 1280,
         "height": 840,
-        "minWidth": 960,
+        "minWidth": 720,
         "minHeight": 640,
         "decorations": false,
         "resizable": true,
