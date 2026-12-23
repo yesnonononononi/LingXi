@@ -346,10 +346,10 @@ export function resolveToolMeta(input: ToolMetaInput): ToolMeta {
       break;
 
     case AgentToolName.CallTool: {
-      // 网关行的正文只能是它要调的远端工具名：`name` 缺失时留空，不臆断。
-      const remote = field('name').trim();
-      target = remote;
-      description = remote;
+      // 网关行的正文只能是它要调的目标工具名：`name` 缺失时留空，不臆断。
+      const targetTool = field('name').trim();
+      target = targetTool;
+      description = targetTool;
       break;
     }
 

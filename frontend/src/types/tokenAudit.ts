@@ -307,7 +307,7 @@ export interface TokenAuditContextAttribution {
   /**
    * 动态上下文的按段拆分；`null` = 后端没给（框架没切段/历史快照），**不是「各段为 0」**。
    *
-   * <p>只保留已知段类（MCP / SKILL / MEMORY / TASK），未知段类整行丢弃；同一段类只留一条。</p>
+   * <p>只保留已知段类（MCP / SKILL / SKILL_BODY / MEMORY / DEFERRED_TOOLS / TASK），未知段类整行丢弃；同一段类只留一条。</p>
    */
   sections: TokenAuditContextSection[] | null;
   /**
@@ -330,7 +330,7 @@ export interface TokenAuditContextSection {
  *
  * <p>{@code MEMORY} 与 {@code contextAttribution.memoryTokens} 同源，渲染时二选一。</p>
  */
-export type TokenAuditContextSectionKind = 'MCP' | 'SKILL' | 'MEMORY' | 'TASK';
+export type TokenAuditContextSectionKind = 'MCP' | 'SKILL' | 'SKILL_BODY' | 'MEMORY' | 'DEFERRED_TOOLS' | 'TASK';
 
 /**
  * 会话级时序汇总（**已归一**）。

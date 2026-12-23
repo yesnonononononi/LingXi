@@ -89,10 +89,10 @@ class ToolListProcessorTest {
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
         assertEquals(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI),
                 processor.process(List.of(ToolCatalog.WRITE_WIKI), customReadOnly));
-        assertEquals(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI),
+        assertEquals(List.of(ToolCatalog.WRITE_WIKI, ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI),
                 processor.processSpec(List.of(ToolCatalog.WRITE_WIKI), customReadOnly).getToolList(),
-                "下沉的写工具不进声明表，只列举按需披露那一档");
-        assertEquals(List.of(ToolCatalog.WRITE_WIKI),
+                "自定义 Agent 显式勾选的写工具留在声明表，由禁用名单拦截");
+        assertEquals(List.of(),
                 processor.processSpec(List.of(ToolCatalog.WRITE_WIKI), customReadOnly).getDeferredTools());
         assertEquals(List.of(ToolCatalog.WRITE_WIKI),
                 processor.processSpec(List.of(ToolCatalog.WRITE_WIKI), customReadOnly).getForbiddenTools());
@@ -263,15 +263,16 @@ class ToolListProcessorTest {
     }
 
     @Test
-    void defaultAgentDeferrsTheRareToolsAndKeepsTheCoreDeclared() {
+    void defaultAgentDefersTheRareToolsAndKeepsTheCoreDeclared() {
         ToolProcessingContext context = ToolProcessingContext.builder().projectMemory(true)
-                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
+                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).deferRareTools(true).build();
         ToolSpec spec = processor.processSpec(ToolCatalog.DEFAULT_AGENT_TOOLS, context);
 
-        assertEquals(Set.copyOf(ToolCatalog.DEFERRED_TOOLS), Set.copyOf(spec.getDeferredTools()));
+        assertEquals(ToolCatalog.DEFERRED_TOOLS, Set.copyOf(spec.getDeferredTools()));
         assertTrue(spec.getToolList().containsAll(List.of(ToolCatalog.READ_FILE, ToolCatalog.READ_DOCUMENT,
-                ToolCatalog.WRITE_FILE, ToolCatalog.EXECUTE_COMMAND,
-                ToolCatalog.UPDATE_CHECKLIST_STEP)), "核心工具必须常驻声明");
+                ToolCatalog.WRITE_FILE, ToolCatalog.EXECUTE_COMMAND, ToolCatalog.CREATE_PLAN,
+                ToolCatalog.UPDATE_CHECKLIST_STEP)), "核心工具与 create_plan 必须常驻声明");
+        assertFalse(spec.getDeferredTools().contains(ToolCatalog.CREATE_PLAN));
         for (String deferred : ToolCatalog.DEFERRED_TOOLS) {
             assertFalse(spec.getToolList().contains(deferred), deferred);
             assertTrue(spec.grants(deferred), "下沉只改披露，不改授权：" + deferred);
@@ -282,14 +283,31 @@ class ToolListProcessorTest {
     }
 
     @Test
-    void thePlanRoundDeclaresCreatePlanInsteadOfDeferringIt() {
+    void planRoundKeepsTheSameDeclaredToolsAsANormalRound() {
+        ToolProcessingContext normalRound = ToolProcessingContext.builder().projectMemory(true)
+                .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).deferRareTools(true).build();
         ToolProcessingContext planRound = ToolProcessingContext.builder().projectMemory(true)
-                .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).plan(true).build();
-        ToolSpec spec = processor.processSpec(ToolCatalog.DEFAULT_AGENT_TOOLS, planRound);
+                .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).plan(true).deferRareTools(true).build();
+        ToolSpec normal = processor.processSpec(ToolCatalog.DEFAULT_AGENT_TOOLS, normalRound);
+        ToolSpec planned = processor.processSpec(ToolCatalog.DEFAULT_AGENT_TOOLS, planRound);
 
-        assertTrue(spec.getToolList().contains(ToolCatalog.CREATE_PLAN),
-                "/plan 轮次就是为那张方案卡来的，必须当场声明");
-        assertFalse(spec.getDeferredTools().contains(ToolCatalog.CREATE_PLAN));
+        assertTrue(normal.getToolList().contains(ToolCatalog.CREATE_PLAN));
+        assertTrue(planned.getToolList().contains(ToolCatalog.CREATE_PLAN));
+        assertEquals(normal.getToolList(), planned.getToolList(),
+                "普通轮与 /plan 轮声明表必须完全一致，避免切换时打穿前缀缓存");
+        assertFalse(planned.getDeferredTools().contains(ToolCatalog.CREATE_PLAN));
+    }
+
+    @Test
+    void customAgentKeepsExplicitlyConfiguredToolsDeclared() {
+        List<String> configured = List.of(ToolCatalog.READ_FILE, ToolCatalog.WRITE_WIKI,
+                ToolCatalog.CREATE_SCHEDULED_TASK);
+        ToolProcessingContext custom = ToolProcessingContext.builder().projectMemory(true)
+                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
+        ToolSpec spec = processor.processSpec(configured, custom);
+
+        assertTrue(spec.getToolList().containsAll(configured), "自定义 Agent 显式勾选的工具不该被下沉");
+        assertEquals(List.of(), spec.getDeferredTools());
     }
 
     private ToolProcessingContext root() {

@@ -56,17 +56,19 @@ export const TOOL_GROUP_LABEL_KEY: Readonly<Record<TokenAuditToolGroupKind, stri
 };
 
 /**
- * 动态上下文各段的固定展示顺序：与框架渲染背景块的顺序一致（MCP → 技能 → 记忆 → 任务）。
+ * 动态上下文各段的固定展示顺序：与框架渲染背景块的顺序一致（MCP → 技能 → 记忆 → 按需工具 → 任务）。
  *
  * <p>后端只保证「同段类已合并」，顺序不作保证，前端按业务语义定序。</p>
  */
-export const CONTEXT_SECTION_ORDER: readonly TokenAuditContextSectionKind[] = ['MCP', 'SKILL', 'MEMORY', 'TASK'];
+export const CONTEXT_SECTION_ORDER: readonly TokenAuditContextSectionKind[] = ['MCP', 'SKILL', 'SKILL_BODY', 'MEMORY', 'DEFERRED_TOOLS', 'TASK'];
 
 /** 动态上下文各段的标签 i18n 键。 */
 export const CONTEXT_SECTION_LABEL_KEY: Readonly<Record<TokenAuditContextSectionKind, string>> = {
   MCP: 'chat.tokenAudit.attribution.section.mcp',
   SKILL: 'chat.tokenAudit.attribution.section.skill',
+  SKILL_BODY: 'chat.tokenAudit.attribution.section.skillBody',
   MEMORY: 'chat.tokenAudit.attribution.section.memory',
+  DEFERRED_TOOLS: 'chat.tokenAudit.attribution.section.deferredTools',
   TASK: 'chat.tokenAudit.attribution.section.task',
 };
 

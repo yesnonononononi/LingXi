@@ -53,6 +53,7 @@ const SECTION_ORDER: ContextSectionKind[] = [
   'PERMISSION',
   'ENVIRONMENT',
   'FORBIDDEN_TOOLS',
+  'DEFERRED_TOOLS',
   'TASK',
 ];
 

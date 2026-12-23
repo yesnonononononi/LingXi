@@ -109,19 +109,19 @@ public interface ToolCatalog {
                     UPDATE_SCHEDULED_TASK, DELETE_SCHEDULED_TASK);
 
     /**
-     * 按需披露的工具清单：授权仍然成立（Agent 勾选即可用），但运行时<b>不随请求下发声明</b> ——
+     * 按需披露的工具清单：授权仍然成立（Agent 勾选即可用），但仅对<b>内置默认智能体</b>
+     * （{@code deferRareTools = true}）在运行时<b>不随请求下发声明</b> ——
      * 名字与一行描述进每轮的 {@code <context>} 动态段，schema 由模型经 {@code search_tool} 取，
-     * 调用统一经 {@link #CALL_TOOL} 网关。
+     * 调用统一经 {@link #CALL_TOOL} 网关；自定义 Agent 与子代理按显式配置原样常驻声明。
      *
      * <p>入选依据是实测调用频次与声明体量：声明表是每轮都付的固定开销，低频工具挪出声明表既不
-     * 动提示词前缀缓存，也不丢能力。刻意不在列的两类：角色注入的协作工具（委派与邮件是团队主路径）
-     * 与本轮上下文注入的工具（{@code create_plan} 在 /plan 轮次、读图与生图按能力开关）——
-     * 它们该被声明，不该被藏。</p>
+     * 动提示词前缀缓存，也不丢能力。刻意不在列的三类：角色注入的协作工具（委派与邮件是团队主路径）、
+     * 本轮上下文注入的工具（读图与生图按能力开关），以及 {@link #CREATE_PLAN}（schema 极小、与
+     * {@link #REQUIRE_CHOICE} 同属无写副作用交互卡片，常驻可避免 {@code /plan} 边界打穿前缀缓存）。</p>
      */
-    List<String> DEFERRED_TOOLS = List.of(
+    Set<String> DEFERRED_TOOLS = Set.of(
             WRITE_WIKI, EDIT_WIKI, WRITE_USER_MEMORY, GET_CHECKLIST, MODIFY_CHECKLIST, DELETE_CHECKLIST,
-            CREATE_SCHEDULED_TASK, LIST_SCHEDULED_TASKS, UPDATE_SCHEDULED_TASK, DELETE_SCHEDULED_TASK,
-            CREATE_PLAN);
+            CREATE_SCHEDULED_TASK, LIST_SCHEDULED_TASKS, UPDATE_SCHEDULED_TASK, DELETE_SCHEDULED_TASK);
 
     /**
      * 工具检索工具名。实现归框架侧（{@code harness-kernel-tools} 的 {@link SearchToolExecutor}）。

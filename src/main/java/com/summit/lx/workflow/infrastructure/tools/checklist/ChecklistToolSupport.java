@@ -4,7 +4,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.Execution;
-import com.summit.core.agent.ToolSpec;
 import com.summit.core.tool.ToolExecution;
 import com.summit.lx.checklist.application.ChecklistVO;
 import com.summit.lx.execution.ExecutionAttributes;
@@ -54,11 +53,7 @@ final class ChecklistToolSupport {
         if (request == null) {
             return false;
         }
-        ToolSpec spec = request.toolSpecOrDefault();
-        List<String> tools = spec.getToolList();
-        List<String> forbidden = spec.getForbiddenTools();
-        return tools != null && tools.contains(ToolCatalog.UPDATE_CHECKLIST_STEP)
-                && (forbidden == null || !forbidden.contains(ToolCatalog.UPDATE_CHECKLIST_STEP));
+        return request.toolSpecOrDefault().grants(ToolCatalog.UPDATE_CHECKLIST_STEP);
     }
 
     /** 完整快照只在模型主动查询时返回，避免每次写入都复制全部步骤。 */

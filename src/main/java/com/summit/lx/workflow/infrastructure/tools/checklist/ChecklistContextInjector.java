@@ -33,7 +33,7 @@ public class ChecklistContextInjector {
     /** 记录同一份清单通知下连续未更新的累计模型轮次；通知变更、被压缩补回或清单结束时归零/清除。 */
     static final String IDLE_ROUNDS = "lingxi.checklist.context.idleRounds";
     /** 同一份清单通知下触发静默近因提醒的累计轮次（带退避与上限，避免长步骤无限刷屏）。 */
-    static final List<Integer> STALE_NUDGE_ROUNDS = List.of(4, 12, 24);
+    static final List<Integer> STALE_NUDGE_ROUNDS = List.of(10, 20, 36);
 
     private final ChecklistService checklistService;
 

@@ -93,19 +93,20 @@ public class ToolListProcessor {
     }
 
     /**
-     * 本轮按需披露的集合：Agent 自己配的、列在 {@link ToolCatalog#DEFERRED_TOOLS} 里的工具。
+     * 本轮按需披露的集合：仅当 {@link ToolProcessingContext#deferRareTools()} 为真时，
+     * 从 Agent 自己配的工具里挑出列在 {@link ToolCatalog#DEFERRED_TOOLS} 的条目。
      *
-     * <p>两条不入选的口径：不在 configured 里的（本轮上下文补齐的）一律常驻 —— 上下文临时放行的
-     * 工具藏起来，等于让模型先搜一轮才能用；{@code /plan} 轮次的 {@code create_plan} 同理，那一轮
-     * 就是为这张卡片来的，必须当场声明。</p>
+     * <p>两条不入选的口径：自定义 Agent 与子代理的工具均为显式勾选，一律常驻声明；
+     * 不在 configured 里的（本轮上下文补齐的）同样常驻 —— 上下文临时放行的工具藏起来，
+     * 等于让模型先搜一轮才能用。</p>
      */
     private static Set<String> deferredOf(Set<String> eligible, List<String> configured, ToolProcessingContext context) {
+        if (!context.deferRareTools()) {
+            return Set.of();
+        }
         Set<String> deferred = new LinkedHashSet<>();
         for (String name : eligible) {
             if (!ToolCatalog.DEFERRED_TOOLS.contains(name) || !ToolSpec.named(configured, name)) {
-                continue;
-            }
-            if (context.plan() && ToolCatalog.CREATE_PLAN.equals(name)) {
                 continue;
             }
             deferred.add(name);

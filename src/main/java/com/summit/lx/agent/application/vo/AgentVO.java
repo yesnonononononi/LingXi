@@ -1,5 +1,6 @@
 package com.summit.lx.agent.application.vo;
 
+import com.summit.lx.agent.domain.model.Agent;
 import lombok.Data;
 
 import java.util.List;
@@ -29,4 +30,9 @@ public class AgentVO {
     private String permissionMode;
     /** 内置 Agent 的稳定主键；用户自建的为空。前端据此展示内置徒标并隐藏删除 */
     private String builtinKey;
+
+    /** 是否为内置默认智能体：与领域模型 {@link Agent#isBuiltinDefault()} 同源。 */
+    public boolean isBuiltinDefault() {
+        return Agent.BUILTIN_KEY_DEFAULT.equals(builtinKey);
+    }
 }

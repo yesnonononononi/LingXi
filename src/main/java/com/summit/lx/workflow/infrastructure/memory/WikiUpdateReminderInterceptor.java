@@ -163,14 +163,7 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
     /** 具备任一 wiki 写入能力即可提醒：整篇用 {@code write_wiki}，局部用 {@code edit_wiki}。 */
     private boolean canWriteWiki(AgentRequest request) {
         var spec = request.toolSpecOrDefault();
-        List<String> tools = spec.getToolList();
-        List<String> forbidden = spec.getForbiddenTools();
-        for (String tool : List.of(ToolCatalog.WRITE_WIKI, ToolCatalog.EDIT_WIKI)) {
-            if (tools != null && tools.contains(tool) && (forbidden == null || !forbidden.contains(tool))) {
-                return true;
-            }
-        }
-        return false;
+        return spec.grants(ToolCatalog.WRITE_WIKI) || spec.grants(ToolCatalog.EDIT_WIKI);
     }
 
     /** 两个 wiki 写工具任一用过即算「本轮已写过」：改完一段还被劝一次，比不提醒更烦。 */

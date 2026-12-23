@@ -16,6 +16,7 @@ const SECTION_LABEL_KEYS: Record<ContextSectionKind, string> = {
   PERMISSION: 'chat.contextFact.sectionPermission',
   ENVIRONMENT: 'chat.contextFact.sectionEnvironment',
   FORBIDDEN_TOOLS: 'chat.contextFact.sectionForbiddenTools',
+  DEFERRED_TOOLS: 'chat.contextFact.sectionDeferredTools',
   TASK: 'chat.contextFact.sectionTask',
 };
 

@@ -56,7 +56,7 @@ test('抽样：编辑走 diff 形态，读文件与动态工具落文本兜底',
 
   // 读文件结果不进界面、MCP 远端形状不可枚举 —— 两者都必须落兜底。
   assert.equal(renderers.resolveToolResultKind(AgentToolName.ReadFile), 'text');
-  assert.equal(renderers.resolveToolResultKind(AgentToolName.CallMcpTool), 'text');
+  assert.equal(renderers.resolveToolResultKind(AgentToolName.CallTool), 'text');
   assert.equal(renderers.resolveToolResultKind('mcp_some_server_some_tool'), 'text');
   assert.equal(renderers.resolveToolResultKind(''), 'text');
   assert.equal(renderers.resolveToolResultKind(undefined), 'text');

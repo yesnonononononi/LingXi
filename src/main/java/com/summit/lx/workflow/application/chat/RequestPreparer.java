@@ -836,13 +836,14 @@ public class RequestPreparer {
      * <p>团队指挥者的人设是拼过团队话术的，不等于记录上的 {@code prompt}；三个字段来自同一份
      * 执行体解析结果，分三次传入就无法保证它们属于同一个智能体。</p>
      *
-     * @param agentName     展示名，报错文案里点名用
-     * @param prompt        本次生效的人设
-     * @param toolList      工具清单
-     * @param requireSkills 预喂给模型的技能名（最多 3 项）
+     * @param agentName      展示名，报错文案里点名用
+     * @param prompt         本次生效的人设
+     * @param toolList       工具清单
+     * @param requireSkills  预喂给模型的技能名（最多 3 项）
+     * @param deferRareTools 是否将低频工具下沉为按需披露（仅内置默认智能体为真）
      */
     public record ExecutorProfile(String agentName, String prompt, List<String> toolList,
-                                  List<String> requireSkills) {
+                                  List<String> requireSkills, boolean deferRareTools) {
 
         public ExecutorProfile {
             toolList = toolList == null ? List.of() : List.copyOf(toolList);
@@ -891,7 +892,8 @@ public class RequestPreparer {
                 .agentId(context.agentId()).teamId(context.teamId()).vision(context.vision())
                 .permissionMode(context.permissionMode()).plan(context.plan())
                 .mcpConfig(mcpConfig).projectMemory(context.workspace() != null)
-                .unattended(context.unattended()).build());
+                .unattended(context.unattended())
+                .deferRareTools(profile.deferRareTools()).build());
 
         // 重发：系统提示词与记忆段一律取目标轮次快照（见 prepareForResend），不再读现时偏好与记忆 ——
         // 这两段是前缀缓存的锚点，按「现在」重建会让旧历史里的动态上下文块判定为已改写。

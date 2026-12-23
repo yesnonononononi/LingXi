@@ -74,14 +74,16 @@ public class AgentWorkflowOrchestratorImpl implements AgentWorkflowOrchestrator 
                                     team.getAgents(), commanderAgentId, context.session().getId(), team.getDescription())
                     ),
                     commander.getToolList(),
-                    commander.getRequireSkills()
+                    commander.getRequireSkills(),
+                    commander.isBuiltinDefault()
             ), context);
         }
         // 未指定执行体在 RequestPreparer#resolveBinding 就落成了内置默认智能体，不会为空。
         AgentVO executor = agentService.findById(context.agentId()).getData();
         if (executor == null) throw new ClientException("未找到指定的 Agent: " + context.agentId());
         return requestPreparer.buildRequest(new RequestPreparer.ExecutorProfile(
-                executor.getName(), executorPrompt(executor), executor.getToolList(), executor.getRequireSkills()
+                executor.getName(), executorPrompt(executor), executor.getToolList(), executor.getRequireSkills(),
+                executor.isBuiltinDefault()
         ), context);
     }
 

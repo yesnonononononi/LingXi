@@ -140,7 +140,7 @@ class ChecklistContextInjectorTest {
                 expectedMessages++;
                 assertEquals(expectedMessages, execution.getMessages().size());
                 String nudge = execution.getMessages().getLast().text();
-                assertTrue(nudge.contains("已连续 " + round + " 轮未更新"));
+                assertTrue(nudge.contains("has not been updated for " + round + " consecutive turns"));
                 assertTrue(nudge.contains("stepId 2001"));
                 assertTrue(nudge.contains("stepId 2002"));
             } else {

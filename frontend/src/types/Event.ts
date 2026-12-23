@@ -320,6 +320,7 @@ export type ContextSectionKind =
   | 'PERMISSION'
   | 'ENVIRONMENT'
   | 'FORBIDDEN_TOOLS'
+  | 'DEFERRED_TOOLS'
   | 'TASK';
 
 /** 单个动态段被改写前后的全文（对应框架 {@code ChangedDiff}）；{@code oldContent} 为 null 表示该段此前不存在。 */

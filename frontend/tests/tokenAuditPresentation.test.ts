@@ -387,7 +387,9 @@ test('resolveDynamicContextAttributionRows：框架切段后逐段列出，MEMOR
       memoryTokens: 6400,
       sections: [
         {kind: 'TASK' as const, tokens: 300},
+        {kind: 'DEFERRED_TOOLS' as const, tokens: 450},
         {kind: 'MEMORY' as const, tokens: 6400},
+        {kind: 'SKILL_BODY' as const, tokens: 900},
         {kind: 'MCP' as const, tokens: 1200},
         {kind: 'SKILL' as const, tokens: 0},
       ],
@@ -396,14 +398,16 @@ test('resolveDynamicContextAttributionRows：框架切段后逐段列出，MEMOR
   };
   const rows = resolveDynamicContextAttributionRows(sliced);
   assert.deepEqual(rows.map(row => [row.key, row.tokens]), [
-    ['MCP', 1200], ['MEMORY', 6400], ['TASK', 300],
-  ], '按 MCP → 技能 → 记忆 → 任务定序，金额为 0 的段不占位');
+    ['MCP', 1200], ['SKILL_BODY', 900], ['MEMORY', 6400], ['DEFERRED_TOOLS', 450], ['TASK', 300],
+  ], '按 MCP → 技能 → 预置技能 → 记忆 → 按需工具 → 任务定序，金额为 0 的段不占位');
   assert.deepEqual(rows.map(row => row.hintKey), [
-    null, 'chat.tokenAudit.attribution.memoryHint', null,
+    null, null, 'chat.tokenAudit.attribution.memoryHint', null, null,
   ], '只有记忆行需要「已含在动态上下文内」的说明气泡');
   assert.deepEqual(rows.map(row => row.labelKey), [
     'chat.tokenAudit.attribution.section.mcp',
+    'chat.tokenAudit.attribution.section.skillBody',
     'chat.tokenAudit.attribution.section.memory',
+    'chat.tokenAudit.attribution.section.deferredTools',
     'chat.tokenAudit.attribution.section.task',
   ]);
   assert.equal(rows.every(row => row.ratio === null), true, '分段没有后端比例，前端不补算');

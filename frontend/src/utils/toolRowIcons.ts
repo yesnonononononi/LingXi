@@ -31,7 +31,7 @@ export const TOOL_ROW_ICON = {
   MAIL: 'MAIL',
   /** 清单：执行清单六件套 + MCP 工具清单 */
   CHECKLIST: 'CHECKLIST',
-  /** 插头：调用外部 MCP 工具（区别于「MCP 工具清单」的清单图标） */
+  /** 插头：按需调用工具网关（远端 MCP 与按需披露的本地工具，区别于「MCP 工具清单」的清单图标） */
   MCP_CALL: 'MCP_CALL',
   /** 计划书：日历 + 勾 */
   PLAN: 'PLAN',

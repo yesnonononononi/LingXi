@@ -731,6 +731,7 @@ export const messages: MessageSchema = {
         sectionPermission: '权限',
         sectionEnvironment: '环境',
         sectionForbiddenTools: '禁用工具',
+        sectionDeferredTools: '按需工具',
         sectionTask: '任务进度',
       },
       scheduledTasks: {
@@ -1441,7 +1442,9 @@ export const messages: MessageSchema = {
           section: {
             mcp: 'MCP 摘要',
             skill: '技能列表',
+            skillBody: '预置技能',
             memory: '记忆正文',
+            deferredTools: '按需工具',
             task: '任务清单',
           },
         },
@@ -3543,6 +3546,7 @@ export const messages: MessageSchema = {
         sectionPermission: 'Permissions',
         sectionEnvironment: 'Environment',
         sectionForbiddenTools: 'Forbidden tools',
+        sectionDeferredTools: 'Deferred tools',
         sectionTask: 'Task progress',
       },
       scheduledTasks: {
@@ -4254,7 +4258,9 @@ export const messages: MessageSchema = {
           section: {
             mcp: 'MCP summaries',
             skill: 'Skill list',
+            skillBody: 'Preloaded skills',
             memory: 'Memory text',
+            deferredTools: 'Deferred tools',
             task: 'Task manifest',
           },
         },

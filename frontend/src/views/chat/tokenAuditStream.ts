@@ -61,7 +61,7 @@ const KNOWN_CATEGORY_TYPES: readonly TokenAuditCategoryType[] = [
 const KNOWN_TOOL_GROUP_KINDS: readonly TokenAuditToolGroupKind[] = ['ORDINARY', 'MCP', 'SKILL'];
 
 /** 已知动态上下文段类（非法取值整段丢弃：面板没有它的文案）。 */
-const KNOWN_CONTEXT_SECTION_KINDS: readonly TokenAuditContextSectionKind[] = ['MCP', 'SKILL', 'MEMORY', 'TASK'];
+const KNOWN_CONTEXT_SECTION_KINDS: readonly TokenAuditContextSectionKind[] = ['MCP', 'SKILL', 'SKILL_BODY', 'MEMORY', 'DEFERRED_TOOLS', 'TASK'];
 
 /**
  * 纯数字字符串判定：只认十进制整数/小数，可带正负号，两侧允许空白。
