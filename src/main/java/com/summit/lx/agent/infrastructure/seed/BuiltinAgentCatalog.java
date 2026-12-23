@@ -32,6 +32,8 @@ public final class BuiltinAgentCatalog {
      * @param prompt           人设与交付格式；操控规范、技能细则不写在这里，交给随包的技能
      * @param toolList         本地工具清单；经 MCP 网关下发的工具不在此列
      * @param delegatable      是否进「通用子代理」可委派目录
+     * @param followDefaultModel 出厂即跟随默认模型（模型留空，运行期读设置里的默认模型）——
+     *                         出厂时不可能知道用户的模型预设
      * @param permissionMode   出厂权限档位；必为具体档位（内置默认智能体不支持跟随默认档位）
      * @param reasoningEffort  默认思考强度；{@code null} 表示沿用全局设置
      */
@@ -42,6 +44,7 @@ public final class BuiltinAgentCatalog {
                              String prompt,
                              List<String> toolList,
                              boolean delegatable,
+                             boolean followDefaultModel,
                              AgentPermissionMode permissionMode,
                              ReasoningEffort reasoningEffort) {
     }
@@ -70,6 +73,8 @@ public final class BuiltinAgentCatalog {
                 ToolCatalog.DEFAULT_AGENT_TOOLS,
                 // 它就是会话自己：列进可委派目录等于把「你自己」当成一个可以派活的目标。
                 false,
+                // 跟随设置里的默认模型：未指定智能体的会话用的就是它。
+                true,
                 // 它的档位就是全局权限，必须显式指定（内置默认智能体不支持跟随默认档位）。
                 AgentPermissionMode.DEFAULT,
                 // 沿用全局设置里的思考强度。
@@ -92,6 +97,8 @@ public final class BuiltinAgentCatalog {
                 // 只有读写文件与检索：操控全在 browser_* 上，终端命令不给，工具面越小越省 token 也越不跑偏。
                 List.of("read_file", "write_file", "search_files"),
                 // 通用子代理：进可委派目录，受全局「通用子代理委派模式」开关控制。
+                true,
+                // 跟随设置里的默认模型。
                 true,
                 // 只看工作区内的文件：出厂档位审批模式，不随主会话档位抬升。
                 AgentPermissionMode.DEFAULT,

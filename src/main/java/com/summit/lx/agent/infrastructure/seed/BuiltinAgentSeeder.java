@@ -49,9 +49,9 @@ public class BuiltinAgentSeeder implements ApplicationRunner {
                 .description(definition.description())
                 .prompt(definition.prompt())
                 .toolList(new ArrayList<>(definition.toolList()))
-                // 出厂即显式跟随默认模型：出厂时不可能知道用户的模型预设。
+                // 跟随默认模型时模型标识留空，运行期读设置里的默认模型。
                 .modelId(null)
-                .followDefaultModel(true)
+                .followDefaultModel(definition.followDefaultModel())
                 .reasoningEffort(definition.reasoningEffort())
                 // 出厂档位显式落值：不靠「空值即审批模式」的隐式缺省。
                 .permissionMode(definition.permissionMode())
