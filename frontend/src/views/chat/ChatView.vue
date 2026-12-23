@@ -298,6 +298,7 @@
             :isLoadingMore="isLoadingMoreHistory"
             :lastAssistantIndex="lastAssistantIndex"
             :dockPendingInteractionCards="true"
+            :followBottom="shouldAutoScroll"
             @load="handleLoadMoreHistory"
             @retryHistoryLoad="handleRetryLoadMoreHistory"
             @scroll="handleMessagesScroll"
@@ -1163,6 +1164,7 @@ const {
   streamHealthState,
   handleReconnectStream,
   lastAssistantIndex,
+  shouldAutoScroll,
   isNearBottom,
   isLoadingMoreHistory,
   historyLoadError,

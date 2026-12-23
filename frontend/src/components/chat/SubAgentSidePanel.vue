@@ -145,6 +145,7 @@ const subScrollLoaderRef = ref<InstanceType<typeof ChatMessageList> | null>(null
 
 
 const {
+  shouldAutoScroll,
   scrollToBottomForce: scrollToBottom,
   scrollToBottomIfAuto,
   handleMessagesScroll,
@@ -308,6 +309,7 @@ defineExpose({
           :hasMore="hasMoreSubMessages"
           :isLoadingMore="isLoadingMoreSubMessages"
           :compact="true"
+          :followBottom="shouldAutoScroll"
           @load="emit('loadMoreMessages')"
           @retryInitialLoad="emit('retryMessages')"
           @selectSubSession="(id) => emit('selectOption', id)"

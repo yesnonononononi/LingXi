@@ -163,6 +163,7 @@ export function useSideChat(options: SideChatOptions) {
 
   // ---------- 滚动 ----------
   const {
+    shouldAutoScroll,
     isNearBottom,
     handleMessagesScroll,
     handleMessagesWheel,
@@ -629,6 +630,7 @@ export function useSideChat(options: SideChatOptions) {
     historyLoadError,
     handleLoadMoreHistory,
     handleRetryLoadMoreHistory,
+    shouldAutoScroll,
     isNearBottom,
     handleMessagesScroll,
     handleMessagesWheel,

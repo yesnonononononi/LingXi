@@ -179,31 +179,36 @@ defineExpose({
     :style="nativeAnchor ? undefined : {overflowAnchor: 'none'}"
     @scroll="handleScroll"
   >
-    <!-- 顶部历史加载动画条：平滑过渡展开/收起，带微光圈与平滑指示动画 -->
-    <transition
-      enter-active-class="transition-all duration-300 ease-out"
-      enter-from-class="opacity-0 -translate-y-2 max-h-0"
-      enter-to-class="opacity-100 translate-y-0 max-h-28"
-      leave-active-class="transition-all duration-250 ease-in"
-      leave-from-class="opacity-100 translate-y-0 max-h-28"
-      leave-to-class="opacity-0 -translate-y-2 max-h-0"
+    <!-- 顶部历史加载动画条：使用不占文档流高度的粘性浮层，避免展开/收起时顶偏下方正文 -->
+    <div
+      v-if="direction === 'top'"
+      class="sticky top-0 z-10 h-0 w-full shrink-0 overflow-visible pointer-events-none select-none"
+      style="overflow-anchor: none;"
     >
-      <div
-        v-if="direction === 'top' && loading"
-        class="w-full flex items-center justify-center py-2.5 overflow-hidden shrink-0 select-none"
-        style="overflow-anchor: none;"
+      <transition
+        enter-active-class="transition-all duration-200 ease-out"
+        enter-from-class="opacity-0 -translate-y-2"
+        enter-to-class="opacity-100 translate-y-0"
+        leave-active-class="transition-all duration-150 ease-in"
+        leave-from-class="opacity-100 translate-y-0"
+        leave-to-class="opacity-0 -translate-y-2"
       >
-        <slot name="loading">
-          <LxSkeleton
-            variant="chat"
-            :rows="1"
-            compact
-            :label="loadingText || t('chat.message.loadingHistory')"
-            class="w-full max-w-lx-chat mx-auto px-4"
-          />
-        </slot>
-      </div>
-    </transition>
+        <div
+          v-if="loading"
+          class="w-full flex items-center justify-center pt-2"
+        >
+          <slot name="loading">
+            <LxSkeleton
+              variant="chat"
+              :rows="1"
+              compact
+              :label="loadingText || t('chat.message.loadingHistory')"
+              class="w-full max-w-lx-chat mx-auto px-4 py-1.5 rounded-xl bg-lx-surface/85 backdrop-blur-sm"
+            />
+          </slot>
+        </div>
+      </transition>
+    </div>
 
     <!-- 顶部加载完毕提示 -->
     <div

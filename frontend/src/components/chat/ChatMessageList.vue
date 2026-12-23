@@ -160,7 +160,7 @@ import ScrollCursorLoader from '../common/ScrollCursorLoader.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
 import ChatMessageItem from './ChatMessageItem.vue';
 import {useMessageVirtualScroll} from '../../views/chat/useMessageVirtualScroll';
-import {MESSAGE_ROW_GAP_PX, messageSlotKeys} from '../../views/chat/messageWindow';
+import {MESSAGE_ROW_GAP_PX} from '../../views/chat/messageWindow';
 
 const slotOverrides = inject(CHAT_MESSAGE_SLOTS_KEY, undefined);
 const injectedMessageItem = computed(() => slotOverrides?.messageItem);
@@ -183,6 +183,8 @@ const props = defineProps<{
   lastAssistantIndex?: number;
   compact?: boolean;
   dockPendingInteractionCards?: boolean;
+  /** 宿主自动吸底跟随意图（如 useChatScroll.shouldAutoScroll）；未传时由窗口状态机按距底阈值兜底。 */
+  followBottom?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -218,16 +220,16 @@ const rowGapPx = `${MESSAGE_ROW_GAP_PX}px`;
 const {
   ready: windowReady,
   plan: windowPlan,
+  slotKeys,
   handleScroll: handleWindowScroll
 } = useMessageVirtualScroll({
   messages: () => props.messages ?? [],
   sessionId: () => props.sessionId,
   container: () => scrollLoaderRef.value?.getContainer?.() ?? null,
-  list: () => listRef.value
+  list: () => listRef.value,
+  suspended: () => Boolean(props.isLoading || props.loadError),
+  followBottom: () => props.followBottom,
 });
-
-/** 槽键：同 id 不同对象的气泡靠它区分，模板 key 与行高表、锚点用的是同一套。 */
-const slotKeys = computed(() => messageSlotKeys(props.messages ?? []));
 
 const visibleMessages = computed(() => {
   const messages = props.messages ?? [];
@@ -248,8 +250,8 @@ const topSpacerHeight = computed(() => (windowReady.value ? windowPlan.value.top
 const bottomSpacerHeight = computed(() => (windowReady.value ? windowPlan.value.bottomSpacer : 0));
 
 const handleScroll = (e: Event) => {
+  if (handleWindowScroll()) return;
   emit('scroll', e);
-  handleWindowScroll();
 };
 
 /**

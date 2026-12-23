@@ -254,6 +254,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   };
 
   const {
+    shouldAutoScroll,
     isNearBottom,
     handleMessagesScroll,
     handleMessagesWheel,
@@ -1490,6 +1491,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     hasMessages,
     lastAssistantIndex,
     // 滚动与历史
+    shouldAutoScroll,
     isNearBottom,
     isLoadingMoreHistory,
     historyLoadError,

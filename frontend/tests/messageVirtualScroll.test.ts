@@ -1,0 +1,365 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRenderer, nextTick, ref, shallowRef} from 'vue';
+import type {ChatMessage} from '../src/types/chat';
+import {DEFAULT_ROW_HEIGHT_PX, MESSAGE_ROW_GAP_PX} from '../src/views/chat/messageWindow';
+import {useMessageVirtualScroll, type VirtualMessageScrollOptions} from '../src/views/chat/useMessageVirtualScroll';
+
+function makeMessage(id: string): ChatMessage {
+  return {
+    id,
+    role: 'assistant',
+    content: id,
+    timestamp: 1,
+  };
+}
+
+interface FakeSlotConfig {
+  key: string;
+  height: number;
+}
+
+/**
+ * 轻量假滚动容器：按当前 plan 的 topSpacer + 已渲染行槽 + bottomSpacer 实时推导
+ * getBoundingClientRect() 与 scrollHeight，用来验证真实的状态机补偿行为。
+ */
+function createFakeScrollWorld(initialHeight = 400) {
+  const rowHeights = new Map<string, number>();
+  let planRef: {value: {start: number; end: number; topSpacer: number; bottomSpacer: number}} | null = null;
+  let keysRef: {value: string[]} | null = null;
+  let scrollTopValue = 0;
+
+  const clientHeight = initialHeight;
+  const listWidth = 720;
+
+  const getSlotConfigs = (): FakeSlotConfig[] => {
+    if (!planRef || !keysRef) return [];
+    const keys = keysRef.value;
+    const {start, end} = planRef.value;
+    const out: FakeSlotConfig[] = [];
+    for (let i = start; i < end && i < keys.length; i++) {
+      const key = keys[i];
+      out.push({key, height: rowHeights.get(key) ?? DEFAULT_ROW_HEIGHT_PX});
+    }
+    return out;
+  };
+
+  const computeListHeight = (): number => {
+    if (!planRef) return 0;
+    let total = planRef.value.topSpacer + planRef.value.bottomSpacer;
+    for (const slot of getSlotConfigs()) {
+      total += slot.height + MESSAGE_ROW_GAP_PX;
+    }
+    return total;
+  };
+
+  const listEl = {
+    get clientWidth() {
+      return listWidth;
+    },
+    getBoundingClientRect() {
+      const top = -scrollTopValue;
+      const height = computeListHeight();
+      return {top, bottom: top + height, height, left: 0, right: listWidth, width: listWidth};
+    },
+    querySelectorAll() {
+      if (!planRef) return [];
+      let cursor = -scrollTopValue + planRef.value.topSpacer;
+      return getSlotConfigs().map(slot => {
+        const top = cursor;
+        const bottom = top + slot.height;
+        cursor += slot.height + MESSAGE_ROW_GAP_PX;
+        return {
+          dataset: {messageId: slot.key},
+          getBoundingClientRect() {
+            return {top, bottom, height: slot.height, left: 0, right: listWidth, width: listWidth};
+          },
+        };
+      });
+    },
+  };
+
+  const containerEl = {
+    clientHeight,
+    clientWidth: listWidth,
+    get scrollTop() {
+      return scrollTopValue;
+    },
+    set scrollTop(value: number) {
+      const maxScroll = Math.max(0, computeListHeight() - clientHeight);
+      scrollTopValue = Math.max(0, Math.min(maxScroll, value));
+    },
+    get scrollHeight() {
+      return computeListHeight();
+    },
+    getBoundingClientRect() {
+      return {top: 0, bottom: clientHeight, height: clientHeight, left: 0, right: listWidth, width: listWidth};
+    },
+  };
+
+  const getSlotRectTop = (key: string): number | null => {
+    const node = listEl.querySelectorAll().find(item => item.dataset.messageId === key);
+    return node ? node.getBoundingClientRect().top : null;
+  };
+
+  return {
+    rowHeights,
+    containerEl,
+    listEl,
+    bind(plan: {value: {start: number; end: number; topSpacer: number; bottomSpacer: number}}, keys: {value: string[]}) {
+      planRef = plan;
+      keysRef = keys;
+    },
+    setRawScrollTop(value: number) {
+      scrollTopValue = value;
+    },
+    getSlotRectTop,
+  };
+}
+
+function mountVirtualScroll(
+  t: test.TestContext,
+  initialMessages: ChatMessage[],
+  opts?: {
+    containerHeight?: number;
+    followBottom?: boolean | undefined;
+    suspended?: boolean;
+  },
+) {
+  const observers: Array<{callback: () => void; targets: Set<unknown>}> = [];
+  const frames = new Map<number, () => void>();
+  let frameId = 0;
+
+  const savedKeys = ['ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame'] as const;
+  const savedDescriptors = savedKeys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
+  (globalThis as Record<string, unknown>).requestAnimationFrame = (cb: () => void) => {
+    frames.set(++frameId, cb);
+    return frameId;
+  };
+  (globalThis as Record<string, unknown>).cancelAnimationFrame = (id: number) => {
+    frames.delete(id);
+  };
+  (globalThis as Record<string, unknown>).ResizeObserver = class {
+    targets = new Set<unknown>();
+    callback: () => void;
+    constructor(callback: () => void) {
+      this.callback = callback;
+      observers.push(this);
+    }
+    observe(target: unknown) {
+      this.targets.add(target);
+    }
+    disconnect() {
+      this.targets.clear();
+    }
+  };
+
+  const world = createFakeScrollWorld(opts?.containerHeight ?? 400);
+  const messages = ref<ChatMessage[]>(initialMessages);
+  const sessionId = ref<string>('s1');
+  const suspended = ref<boolean>(opts?.suspended ?? false);
+  const followBottom = ref<boolean | undefined>(opts?.followBottom);
+  const containerRef = shallowRef<HTMLElement | null>(world.containerEl as unknown as HTMLElement);
+  const listRef = shallowRef<HTMLElement | null>(world.listEl as unknown as HTMLElement);
+
+  let api!: ReturnType<typeof useMessageVirtualScroll>;
+  const renderer = createRenderer({
+    createComment: () => ({}),
+    insert() {},
+    remove() {},
+    parentNode: () => null,
+    nextSibling: () => null,
+    createElement: () => ({}),
+    createText: () => ({}),
+    setText() {},
+    setElementText() {},
+    patchProp() {},
+  });
+
+  const app = renderer.createApp({
+    setup() {
+      const options: VirtualMessageScrollOptions = {
+        messages: () => messages.value,
+        sessionId: () => sessionId.value,
+        container: () => containerRef.value,
+        list: () => listRef.value,
+        suspended: () => suspended.value,
+        followBottom: () => followBottom.value,
+      };
+      api = useMessageVirtualScroll(options);
+      world.bind(api.plan, api.slotKeys);
+      return () => null;
+    },
+  });
+  app.mount({});
+
+  t.after(() => {
+    app.unmount();
+    savedKeys.forEach((key, index) => {
+      const desc = savedDescriptors[index];
+      if (desc) Object.defineProperty(globalThis, key, desc);
+      else delete (globalThis as Record<string, unknown>)[key];
+    });
+  });
+
+  const flushFrames = async (rounds = 10) => {
+    for (let i = 0; i < rounds; i++) {
+      await nextTick();
+      if (frames.size === 0) break;
+      const pending = [...frames.values()];
+      frames.clear();
+      pending.forEach(cb => cb());
+    }
+    await nextTick();
+  };
+
+  const triggerResize = () => {
+    for (const observer of observers) {
+      observer.callback();
+    }
+  };
+
+  return {
+    api,
+    world,
+    messages,
+    sessionId,
+    suspended,
+    followBottom,
+    frames,
+    flushFrames,
+    triggerResize,
+  };
+}
+
+test('前置插入历史时即使前置行实测高度远大于估算值，锚点仍被精确钉回原视口坐标', async t => {
+  const initial = Array.from({length: 20}, (_, i) => makeMessage(`old-${i}`));
+  const ctx = mountVirtualScroll(t, initial, {followBottom: false});
+  await ctx.flushFrames();
+
+  // 将视口停在 old-2（距离视口顶约 24px）
+  const old2Offset = 2 * (DEFAULT_ROW_HEIGHT_PX + MESSAGE_ROW_GAP_PX);
+  ctx.world.containerEl.scrollTop = old2Offset - 24;
+  ctx.api.handleScroll();
+  await ctx.flushFrames();
+  const anchorTopBefore = ctx.world.getSlotRectTop('old-2');
+  assert.equal(anchorTopBefore, 24);
+
+  // 前置插入 5 条历史，且它们实际高度都是 300px（远高于兜底 120px）
+  const prepended = Array.from({length: 5}, (_, i) => makeMessage(`new-${i}`));
+  for (const msg of prepended) ctx.world.rowHeights.set(msg.id, 300);
+  ctx.messages.value = [...prepended, ...initial];
+  await ctx.flushFrames();
+
+  // 再经历一次真实对账（量到前置行真实高度后），old-2 必须仍停在视口顶 24px
+  ctx.api.sync();
+  await ctx.flushFrames();
+  assert.equal(ctx.world.getSlotRectTop('old-2'), anchorTopBefore, '前置行真实高度变化后原锚点不得漂移');
+});
+
+test('短页前置插入历史时不会被 sticky 误踢回底部', async t => {
+  // 2 条消息总高 264px，视口 200px：用户滚动到顶部 scrollTop=0 时距底 64px <= 96px
+  // （旧实现会命中 nearBottom 误判为 sticky 并踢到 maxScroll），但 m0 后仍有足够内容钉在 0px。
+  const initial = [makeMessage('m0'), makeMessage('m1')];
+  const ctx = mountVirtualScroll(t, initial, {containerHeight: 200});
+  await ctx.flushFrames();
+  ctx.world.containerEl.scrollTop = 0;
+  ctx.api.handleScroll();
+  await ctx.flushFrames();
+  assert.equal(ctx.world.containerEl.scrollTop, 0);
+
+  // 前置插入 10 条历史后用户仍在读 m0，绝不能被 sticky 踢到 maxScroll
+  const prepended = Array.from({length: 10}, (_, i) => makeMessage(`p-${i}`));
+  ctx.messages.value = [...prepended, ...initial];
+  await ctx.flushFrames();
+
+  const maxScroll = ctx.world.containerEl.scrollHeight - ctx.world.containerEl.clientHeight;
+  assert.ok(ctx.world.containerEl.scrollTop < maxScroll, '短页前置加载历史绝不能把用户踢到最底部');
+  assert.equal(ctx.world.getSlotRectTop('m0'), 0, '原首条消息 m0 应仍钉在视口顶部');
+});
+
+test('followBottom 为 false 时即使距底小于 96px，窗口变动也不把用户拽回底部', async t => {
+  const initial = Array.from({length: 20}, (_, i) => makeMessage(`m-${i}`));
+  const ctx = mountVirtualScroll(t, initial, {followBottom: false});
+  await ctx.flushFrames();
+
+  // 停在距底 40px（<= 96px 阈值），但宿主已关闭自动吸底
+  const maxScroll = ctx.world.containerEl.scrollHeight - ctx.world.containerEl.clientHeight;
+  ctx.world.containerEl.scrollTop = maxScroll - 40;
+  ctx.api.handleScroll();
+  await ctx.flushFrames();
+  const scrollTopBefore = ctx.world.containerEl.scrollTop;
+
+  // 追加一条新消息，不能被强制滚到底部
+  ctx.messages.value = [...initial, makeMessage('m-20')];
+  await ctx.flushFrames();
+  assert.equal(ctx.world.containerEl.scrollTop, scrollTopBefore, '宿主关闭跟随时不能擅自贴底');
+});
+
+test('captureAnchor 忽略视口下方空白占位外的远处消息', async t => {
+  const initial = Array.from({length: 40}, (_, i) => makeMessage(`m-${i}`));
+  const ctx = mountVirtualScroll(t, initial, {containerHeight: 400, followBottom: false});
+  await ctx.flushFrames();
+
+  // 先切到底部窗口（此时渲染的是末尾几条，m-0..m-20 不在 DOM 中）
+  ctx.world.containerEl.scrollTop = ctx.world.containerEl.scrollHeight - 400;
+  ctx.api.handleScroll();
+  await ctx.flushFrames();
+  assert.ok(ctx.api.plan.value.start > 10);
+
+  // 直接瞬移回 scrollTop = 0（此时旧 DOM 消息全部落在视口下方数千像素之外）
+  ctx.world.setRawScrollTop(0);
+  ctx.api.handleScroll();
+  await ctx.flushFrames();
+
+  assert.equal(ctx.api.plan.value.start, 0, '跳回顶部空白占位区后不得锚住下方远处节点，应切回顶部窗口');
+  assert.equal(ctx.world.containerEl.scrollTop, 0);
+});
+
+test('自身补偿写入 scrollTop 触发 handleScroll 返回 true，不冒泡宿主且不绕过补算上限', async t => {
+  const initial = Array.from({length: 20}, (_, i) => makeMessage(`m-${i}`));
+  const ctx = mountVirtualScroll(t, initial, {followBottom: true});
+  await ctx.flushFrames();
+
+  // 触发贴底补偿：构造底部估算偏差，让 writeScrollTop 写入新位置
+  ctx.world.containerEl.scrollTop = 0;
+  ctx.world.rowHeights.set('m-19', 400);
+  ctx.api.sync();
+  await nextTick();
+  assert.ok(ctx.world.containerEl.scrollTop > 0, '自身补偿应已更新 scrollTop');
+
+  // 模拟紧随其后的自身 scroll 事件：必须返回 true（拦截冒泡）
+  assert.equal(ctx.api.handleScroll(), true, '自身补偿触发的 scroll 事件必须被识别并拦截');
+
+  // 模拟用户真实滚回顶部：必须返回 false（正常冒泡）
+  ctx.world.containerEl.scrollTop = 0;
+  assert.equal(ctx.api.handleScroll(), false, '真实用户滚动必须返回 false 透传给宿主');
+
+  // 模拟 ResizeObserver 连续触发：不会无限重置 passes，最多调度一轮（帧队列有界）
+  for (let i = 0; i < 20; i++) {
+    ctx.world.rowHeights.set('m-19', 400 + (i % 2 === 0 ? 50 : 0));
+    ctx.triggerResize();
+    await ctx.flushFrames(1);
+  }
+  // 没有死循环挂死且队列为空说明收敛可控
+  assert.equal(ctx.frames.size, 0);
+});
+
+test('suspended 期间不算窗口，解除后若 followBottom 为 true 直接切出底部窗口不闪现顶部', async t => {
+  const initial = Array.from({length: 30}, (_, i) => makeMessage(`m-${i}`));
+  const ctx = mountVirtualScroll(t, initial, {
+    containerHeight: 400,
+    followBottom: true,
+    suspended: true,
+  });
+  await ctx.flushFrames();
+
+  // 加载遮蔽期间窗口保持零窗口，不会算出 [0..10]
+  assert.deepEqual(ctx.api.plan.value, {start: 0, end: 0, topSpacer: 0, bottomSpacer: 0});
+
+  // 解除遮蔽后直接切到底部窗口
+  ctx.suspended.value = false;
+  await ctx.flushFrames();
+  assert.equal(ctx.api.plan.value.end, 30, '解除加载后应直接切出包含末条消息的底部窗口');
+  assert.ok(ctx.api.plan.value.start > 0, '长会话贴底加载不应闪现顶部第 0 条');
+});

@@ -146,6 +146,7 @@ const {
   historyLoadError,
   handleLoadMoreHistory,
   handleRetryLoadMoreHistory,
+  shouldAutoScroll,
   isNearBottom,
   handleMessagesScroll,
   handleMessagesWheel,
@@ -388,6 +389,7 @@ const handleInputSend = (
           :hasMore="!loading && !!current?.hasMoreMessages"
           :isLoadingMore="isLoadingMoreHistory"
           :lastAssistantIndex="lastAssistantIndex"
+          :followBottom="shouldAutoScroll"
           @load="handleLoadMoreHistory"
           @retryHistoryLoad="handleRetryLoadMoreHistory"
           @scroll="handleMessagesScroll"
