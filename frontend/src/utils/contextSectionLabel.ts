@@ -10,6 +10,7 @@ import {t} from '../i18n';
 const SECTION_LABEL_KEYS: Record<ContextSectionKind, string> = {
   MCP: 'chat.contextFact.sectionMcp',
   SKILL: 'chat.contextFact.sectionSkill',
+  SKILL_BODY: 'chat.contextFact.sectionSkillBody',
   MEMORY: 'chat.contextFact.sectionMemory',
   WORK_DIR: 'chat.contextFact.sectionWorkDir',
   PERMISSION: 'chat.contextFact.sectionPermission',

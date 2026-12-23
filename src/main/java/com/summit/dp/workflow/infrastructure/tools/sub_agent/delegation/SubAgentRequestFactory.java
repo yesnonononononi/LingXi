@@ -28,6 +28,7 @@ import com.summit.dp.tools.application.service.OrchestrationRole;
 import com.summit.dp.tools.application.service.ToolListProcessor;
 import com.summit.dp.tools.application.service.ToolProcessingContext;
 import com.summit.dp.shared.model.AgentPermissionMode;
+import com.summit.dp.skill.application.service.RequiredSkillPreloader;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.workflow.application.chat.BusinessSystemPromptBuilder;
@@ -59,6 +60,8 @@ public class SubAgentRequestFactory {
     private final WorkspaceConverter workspaceConverter;
     /** Skill 根目录：子执行的 skillConfig 与 read_skill 都由它决定是否下发。 */
     private final SkillRootResolver skillRootResolver;
+    /** 子 Agent 自己的预置技能 → {@code SKILL_BODY} 动态段；与根执行同一份解析口径。 */
+    private final RequiredSkillPreloader requiredSkillPreloader;
     private final BusinessSystemPromptBuilder systemPromptBuilder;
     private final ToolListProcessor toolListProcessor;
     private final RuntimeConfigurationService runtimeConfigurations;
@@ -123,6 +126,11 @@ public class SubAgentRequestFactory {
         // Skill 能力随委派下行：框架按请求级 skillConfig 渲染 Skill 提示词，read_skill 也按它做
         List<Path> skillRoots = skillRootResolver.roots();
 
+        // 子 Agent 自己声明的预置技能照样预喂：委派不改变它是「哪个智能体在执行」。
+        // 这里没有用户本轮选定的技能——子会话不吃父会话的输入 Schema。
+        List<String> skillBodies = requiredSkillPreloader.preload(
+                subAgent.getName(), subAgent.getRequireSkills(), List.of());
+
         Objects.requireNonNull(toolExecution);
         ToolSpec toolSpec = toolListProcessor.processSpec(subAgent.getToolList(), ToolProcessingContext.builder()
                 // 有团队就是团队成员（可邮件协调），没有团队就是通用子代理（无队友、无邮件通道）。
@@ -144,6 +152,7 @@ public class SubAgentRequestFactory {
                         .systemPrompt(systemPromptBuilder.buildMemberPrompt(
                                 subAgent, team, rootSessionId, workspaceSpec, toolSpec))
                         .memory(MemoryLoader.resolve(memoryLoaders, workspaceSpec, priorMessages))
+                        .skillBodies(skillBodies)
                         .contextWindow(compactionProperties.contextWindow(settings))
                         .build())
                 .modelConfigSpec(runtimeConfigurations.freezeModel(child.modelId(), childModel.textConfig()))

@@ -18,6 +18,8 @@ public class AgentVO {
     /** 是否可作为子代理被委派；非团队会话的可委派目录只列它为真的 Agent */
     private Boolean delegatable;
     private List<String> toolList;
+    /** 每次执行预喂给模型的技能名（最多 3 项）；空列表表示不预喂 */
+    private List<String> requireSkills;
     private String prompt;
     /** 状态: 1正常 0禁用 */
     private Integer status;

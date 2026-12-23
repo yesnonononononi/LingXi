@@ -55,6 +55,11 @@ public class SkillQueryService {
                 .orElseThrow(() -> new ClientException("技能不存在或已被移除：" + name));
     }
 
+    /** 当前是否启用了 Skill 能力（根目录非空）。配置页与 Agent 预置技能校验都按这一个判据说话。 */
+    public boolean enabled() {
+        return !skillDirectoryProvider.roots().isEmpty();
+    }
+
     /** 当前生效的 Skill 解析结果；根目录为空即「本次运行不加载 Skill」。 */
     private List<SkillResume> resumes() {
         List<Path> roots = skillDirectoryProvider.roots();

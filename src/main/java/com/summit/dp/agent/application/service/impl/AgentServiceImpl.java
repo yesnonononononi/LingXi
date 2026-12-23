@@ -161,6 +161,7 @@ public class AgentServiceImpl implements AgentService {
         if (command.getName() != null) agent.changeName(command.getName());
         applyModelBinding(agent, command);
         if (command.getToolList() != null) agent.changeTools(command.getToolList());
+        if (command.getRequireSkills() != null) agent.changeRequireSkills(command.getRequireSkills());
         if (command.getPrompt() != null) agent.changePrompt(command.getPrompt());
         if (command.getAvatar() != null) agent.changeAvatar(command.getAvatar());
         if (command.getDelegatable() != null) agent.changeDelegatable(command.getDelegatable());
@@ -287,6 +288,7 @@ public class AgentServiceImpl implements AgentService {
                 .modelId(followDefaultModel ? null : command.getModelId())
                 .followDefaultModel(followDefaultModel)
                 .toolList(command.getToolList())
+                .requireSkills(command.getRequireSkills())
                 .prompt(command.getPrompt())
                 .description(command.getDescription())
                 .avatar(command.getAvatar())

@@ -30,6 +30,10 @@ const {
   availableTools,
   isToolsLoading,
   toolsErrorMsg,
+  availableSkills,
+  isSkillsLoading,
+  skillsErrorMsg,
+  requireSkillsMax,
   modelOptions,
   agentReasoningEffortOptions,
   agentPermissionModeOptions,
@@ -63,6 +67,8 @@ const {
   cancelAgentForm,
   selectAllAgentTools,
   clearAgentTools,
+  toggleRequireSkill,
+  isRequireSkillLocked,
   handleSaveAgent,
   handleDeleteAgent,
 } = useAgentsTab();
@@ -650,6 +656,69 @@ const avatarFallbackChar = computed(() => {
             :tools="availableTools"
             :is-dark="isDark"
           />
+        </section>
+
+        <!-- 预置技能：每次执行时预先喂给模型的技能正文 -->
+        <section class="rounded-xl border border-lx-border-subtle bg-lx-surface-card p-5 space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <label class="font-semibold text-lx-primary">
+              {{ t('settings.agents.requireSkillsLabel') }}
+              <span class="font-normal ml-1 tabular-nums text-lx-muted">
+                {{ t('settings.agents.requireSkillsCount', { selected: agentForm.requireSkills.length, max: requireSkillsMax }) }}
+              </span>
+            </label>
+          </div>
+          <p class="text-[11px] text-lx-muted">
+            {{ t('settings.agents.requireSkillsHint', { max: requireSkillsMax }) }}
+          </p>
+
+          <LxSkeleton
+            v-if="isSkillsLoading"
+            variant="grid"
+            :rows="2"
+            :label="t('settings.agents.requireSkillsLabel')"
+          />
+          <div
+            v-else-if="skillsErrorMsg"
+            class="p-3 text-center border border-dashed rounded-xl border-lx-danger-border text-lx-danger"
+          >
+            {{ skillsErrorMsg || t('settings.agents.errLoadSkills') }}
+          </div>
+          <div
+            v-else-if="availableSkills.length === 0"
+            class="p-3 text-center border border-dashed rounded-xl border-lx-border-subtle text-lx-faint"
+          >
+            {{ t('settings.agents.noSkillsAvailable') }}
+          </div>
+          <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              v-for="skill in availableSkills"
+              :key="skill.name"
+              type="button"
+              :data-testid="`agent-skill-${skill.name}`"
+              :disabled="isRequireSkillLocked(skill.name)"
+              class="rounded-xl border px-3 py-2 text-left transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+              :class="agentForm.requireSkills.includes(skill.name)
+                ? 'bg-lx-surface-selected border-lx-border text-lx-primary'
+                : 'bg-lx-surface border-lx-border-subtle text-lx-tertiary hover:bg-lx-surface-hover hover:border-lx-border hover:text-lx-secondary'"
+              @click="toggleRequireSkill(skill.name)"
+            >
+              <div class="flex items-center gap-2 min-w-0">
+                <LxCheckbox
+                  :model-value="agentForm.requireSkills.includes(skill.name)"
+                  class="pointer-events-none"
+                />
+                <span class="truncate font-medium">{{ skill.name }}</span>
+              </div>
+              <p
+                v-if="skill.description"
+                class="text-lx-fs-2xs mt-1 text-lx-muted truncate"
+                :title="skill.description"
+              >
+                {{ skill.description }}
+              </p>
+            </button>
+          </div>
         </section>
       </div>
     </div>

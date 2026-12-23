@@ -30,6 +30,8 @@ public class AgentPO {
     private Boolean followDefaultModel;
     /** 工具清单 JSON 字符串，如 ["read_file","write_file"] */
     private String toolList;
+    /** 预喂技能清单 JSON 字符串，如 ["browser-control"]；最多 3 项 */
+    private String requireSkills;
     /** 系统提示词全文 */
     private String prompt;
     private String description;

@@ -19,6 +19,8 @@ public class AgentCommand {
      */
     private Boolean followDefaultModel;
     private List<String> toolList;
+    /** 预喂技能名清单（最多 3 项）；null 表示不修改，空列表表示清空 */
+    private List<String> requireSkills;
     private String prompt;
     private String description;
     /** 头像（Emoji 或图片 URL），可空 */

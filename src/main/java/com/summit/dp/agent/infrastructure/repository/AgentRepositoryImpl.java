@@ -23,7 +23,8 @@ import java.util.Optional;
 /**
  * Agent 仓储：JSON 文件存储（{@code agents.json}），库内 {@code agent} 表已由 V45 退休。
  *
- * <p>{@code toolList} 在记录里存 JSON 数组字符串，兼容历史数据的逗号分隔写法。</p>
+ * <p>{@code toolList} 与 {@code requireSkills} 在记录里都存 JSON 数组字符串：
+ * {@code toolList} 额外兼容历史数据的逗号分隔写法。</p>
  */
 @Repository
 @Slf4j
@@ -108,7 +109,8 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                 .name(po.getName())
                 .modelId(po.getModelId())
                 .followDefaultModel(resolveFollowDefault(po))
-                .toolList(parseToolList(po.getToolList()))
+                .toolList(parseList(po.getToolList()))
+                .requireSkills(parseList(po.getRequireSkills()))
                 .prompt(po.getPrompt())
                 .description(po.getDescription())
                 .avatar(po.getAvatar())
@@ -129,7 +131,8 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                .name(model.getName())
                .modelId(model.getModelId())
                .followDefaultModel(model.isFollowDefaultModel())
-               .toolList(writeToolList(model.getToolList()))
+               .toolList(writeList(model.getToolList()))
+               .requireSkills(writeList(model.getRequireSkills()))
                .prompt(model.getPrompt())
                .description(model.getDescription())
                .avatar(model.getAvatar())
@@ -153,7 +156,7 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
         return po.getModelId() == null;
     }
 
-    private List<String> parseToolList(String raw) {
+    private List<String> parseList(String raw) {
         if (raw == null || raw.isBlank()) return List.of();
         String trimmed = raw.trim();
         if (trimmed.startsWith("[")) {
@@ -171,18 +174,18 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                 .toList();
     }
 
-    private String writeToolList(List<String> toolList) {
-        if (toolList == null || toolList.isEmpty()) return null;
-        List<String> tools = toolList.stream()
-                .filter(tool -> tool != null && !tool.isBlank())
+    private String writeList(List<String> values) {
+        if (values == null || values.isEmpty()) return null;
+        List<String> cleaned = values.stream()
+                .filter(value -> value != null && !value.isBlank())
                 .map(String::trim)
                 .toList();
-        if (tools.isEmpty()) return null;
+        if (cleaned.isEmpty()) return null;
         try {
-            return objectMapper.writeValueAsString(tools);
+            return objectMapper.writeValueAsString(cleaned);
         } catch (Exception e) {
-            log.warn("工具列表序列化失败，回退为逗号分隔: {}", tools);
-            return String.join(SEPARATOR, tools);
+            log.warn("名单序列化失败，回退为逗号分隔: {}", cleaned);
+            return String.join(SEPARATOR, cleaned);
         }
     }
 }

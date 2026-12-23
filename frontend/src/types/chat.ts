@@ -1100,6 +1100,8 @@ export interface AgentVO {
   /** 是否显式跟随默认模型；模型留空且这一位不为真 = 「未配置模型」故障态 */
   followDefaultModel?: boolean;
   toolList?: string[];
+  /** 每次执行时预喂给模型的技能名（最多 3 项）；空列表表示不预喂 */
+  requireSkills?: string[];
   prompt?: string;
   description?: string;
   /** 头像（Emoji 或图片 URL），可空 */
@@ -1169,6 +1171,8 @@ export interface CreateAgentRequest {
   /** 头像（Emoji 或图片 URL），可空 */
   avatar?: string;
   toolList?: string[];
+  /** 预喂给模型的技能名清单（最多 3 项）；不传 = 不修改，新建缺省为空 */
+  requireSkills?: string[];
   status?: number;
   /** 是否可作为通用子代理被委派；缺省 false，仅非团队会话的委派目录使用 */
   delegatable?: boolean;

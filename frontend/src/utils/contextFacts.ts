@@ -47,6 +47,7 @@ export const DEFAULT_CONTEXT_FACT_LIMIT = 3;
 const SECTION_ORDER: ContextSectionKind[] = [
   'MCP',
   'SKILL',
+  'SKILL_BODY',
   'MEMORY',
   'WORK_DIR',
   'PERMISSION',

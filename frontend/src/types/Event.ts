@@ -314,6 +314,7 @@ export type ContextChangeReason =
 export type ContextSectionKind =
   | 'MCP'
   | 'SKILL'
+  | 'SKILL_BODY'
   | 'MEMORY'
   | 'WORK_DIR'
   | 'PERMISSION'

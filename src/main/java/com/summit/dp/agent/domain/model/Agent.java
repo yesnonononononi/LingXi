@@ -9,7 +9,9 @@ import lombok.Getter;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Agent 领域模型 */
 @Builder
@@ -26,6 +28,8 @@ public class Agent {
     public static final int AVATAR_MAX_LENGTH = 255;
     /** 单个 Agent 允许配置的工具数量上限 */
     public static final int TOOL_MAX_SIZE = 30;
+    /** 单个 Agent 允许预置的技能数量上限：正文直接进上下文，多一篇就多一份预算 */
+    public static final int REQUIRED_SKILL_MAX_SIZE = 3;
     /** 状态：正常 */
     public static final int STATUS_ENABLED = 1;
     /** 基座模型来源未选定时的一口径拒绝文案：绑定具体模型与显式跟随默认模型二选一。 */
@@ -55,6 +59,13 @@ public class Agent {
      */
     private boolean followDefaultModel;
     private List<String> toolList;
+    /**
+     * 本 Agent 每次执行时预喂给模型的技能名（技能名即唯一键）。
+     *
+     * <p>它让模型不必先 {@code read_skill}：正文由 {@code SKILL_BODY} 动态段下发，
+     * 所以这里只存名字，正文每次按当前技能目录现读。</p>
+     */
+    private List<String> requireSkills;
     private String prompt;
     private String description;
     /** 头像（Emoji 或图片 URL），可空 */
@@ -181,6 +192,28 @@ public class Agent {
             if (tool == null || tool.isBlank()) throw new ClientException("工具名称不能为空");
         }
         this.toolList = new ArrayList<>(tools);
+        update();
+    }
+
+    /**
+     * 整体替换预置技能清单；null 视为非法调用，超量、空白项与重复项一律拒绝。
+     *
+     * <p>技能是否存在属入口校验（{@code AgentValidator}）的职责：技能能力可能没开、同名项可能被
+     * 别的技能根覆盖，那是目录状态，不是记录本身的结构不变量。</p>
+     */
+    public void changeRequireSkills(Collection<String> skills) {
+        if (skills == null) throw new ClientException("预置技能列表不能为空");
+        if (skills.size() > REQUIRED_SKILL_MAX_SIZE)
+            throw new ClientException("预置技能数量不能超过" + REQUIRED_SKILL_MAX_SIZE);
+        Set<String> seen = new HashSet<>();
+        List<String> names = new ArrayList<>(skills.size());
+        for (String skill : skills) {
+            if (skill == null || skill.isBlank()) throw new ClientException("技能名称不能为空");
+            String name = skill.trim();
+            if (!seen.add(name)) throw new ClientException("预置技能不允许重复: " + name);
+            names.add(name);
+        }
+        this.requireSkills = names;
         update();
     }
 

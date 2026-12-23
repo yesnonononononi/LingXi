@@ -9,6 +9,8 @@ import com.summit.dp.model.application.vo.ModelConfigVO;
 import com.summit.dp.model.domain.model.ModelCapability;
 import com.summit.dp.model.domain.ModelNoFoundException;
 import com.summit.dp.shared.model.AgentPermissionMode;
+import com.summit.dp.skill.application.service.SkillQueryService;
+import com.summit.dp.skill.application.vo.SkillVO;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +20,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Agent 新增/更新的业务校验。 */
 @Component
@@ -27,6 +30,7 @@ public class AgentValidator {
 
     private final ModelService modelService;
     private final ToolCatalog toolCatalog;
+    private final SkillQueryService skillQueryService;
 
     /** @return null 表示校验通过，否则为错误提示 */
     public String validateForCreate(AgentCommand command) {
@@ -50,7 +54,9 @@ public class AgentValidator {
         String permissionError = checkPermissionMode(command.getPermissionMode());
         if (permissionError != null) return permissionError;
 
-        return checkTools(command.getToolList());
+        String toolsError = checkTools(command.getToolList());
+        if (toolsError != null) return toolsError;
+        return checkRequireSkills(command.getRequireSkills());
     }
 
     /** 更新只校验本次传入的字段，未传入（null）的字段视为不修改。 */
@@ -89,6 +95,10 @@ public class AgentValidator {
         if (command.getToolList() != null) {
             String toolsError = checkTools(command.getToolList());
             if (toolsError != null) return toolsError;
+        }
+        if (command.getRequireSkills() != null) {
+            String skillsError = checkRequireSkills(command.getRequireSkills());
+            if (skillsError != null) return skillsError;
         }
         return null;
     }
@@ -171,6 +181,33 @@ public class AgentValidator {
             }
         } catch (ModelNoFoundException e) {
             return "指定的模型不存在: " + modelId;
+        }
+        return null;
+    }
+
+    /**
+     * 预置技能必须能在当前技能目录里点名到。
+     *
+     * <p>存在性属入口校验、结构不变量属领域方法，两边都要：技能缺失时这条记录一执行就短路报错，
+     * 在这里先挡住，用户当场就知道是哪一条配错了。「未启用技能目录」单独说 —— 它与「技能不存在」
+     * 是两件事，混成一句会让人去重装技能。</p>
+     */
+    private String checkRequireSkills(List<String> requireSkills) {
+        if (requireSkills == null || requireSkills.isEmpty()) return null;
+        if (requireSkills.size() > Agent.REQUIRED_SKILL_MAX_SIZE)
+            return "预置技能数量不能超过" + Agent.REQUIRED_SKILL_MAX_SIZE;
+        for (String skill : requireSkills) {
+            if (skill == null || skill.isBlank()) return "技能名称不能为空";
+        }
+        if (!skillQueryService.enabled())
+            return "当前未启用技能目录，无法配置预置技能：请先到 设置 → 智能体 → 技能 配置技能目录";
+        Set<String> available = skillQueryService.listSkills().stream()
+                .map(SkillVO::name).collect(Collectors.toSet());
+        Set<String> seen = new HashSet<>();
+        for (String skill : requireSkills) {
+            String name = skill.trim();
+            if (!seen.add(name)) return "预置技能不允许重复: " + name;
+            if (!available.contains(name)) return "预置技能不存在: " + name;
         }
         return null;
     }

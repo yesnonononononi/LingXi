@@ -6,12 +6,15 @@ import {isOk} from '../../../utils/api';
 import {isImageModel} from '../../../utils/modelCapabilities';
 import {reasoningEffortOptions} from '../../../composables/useReasoningEffort';
 import {useConfirm} from '../../../composables/useConfirm';
+import {useSkillList} from '../../../composables/useSkillList';
 import type {ActionMenuItem} from '../../../components/common/actionMenu';
 import {toast} from '../../../composables/useToast';
 import {useI18n} from '../../../i18n';
 
 /** 头像长度上限，与后端 `Agent.AVATAR_MAX_LENGTH` 一致 */
 const AGENT_AVATAR_MAX_LENGTH = 255;
+/** 预置技能数量上限，与后端 `Agent.REQUIRED_SKILL_MAX_SIZE` 一致 */
+const AGENT_REQUIRED_SKILL_MAX = 3;
 
 export function useAgentsTab() {
   const { t } = useI18n();
@@ -21,6 +24,8 @@ export function useAgentsTab() {
   const availableTools = ref<ToolVO[]>([]);
   const isToolsLoading = ref(false);
   const toolsErrorMsg = ref('');
+  /** 预置技能清单：与设置页「技能」页签、输入区「+」菜单共用同一个 `/skill/list` */
+  const {skills: availableSkills, isLoading: isSkillsLoading, loadError: skillsErrorMsg, load: loadSkills} = useSkillList();
   const modelsList = ref<ModelConfigVO[]>([]);
 
   const isEditingOrAddingAgent = ref(false);
@@ -34,6 +39,8 @@ export function useAgentsTab() {
     avatar: '',
     prompt: '',
     toolList: [] as string[],
+    /** 每次执行时预喂给模型的技能名（最多 3 项） */
+    requireSkills: [] as string[],
     /** 是否可作为通用子代理被委派；只在非团队会话的委派目录里生效 */
     delegatable: false,
     /** 权限档位：该智能体执行时的审批与文件边界；不可为空，缺省审批模式 */
@@ -231,6 +238,7 @@ export function useAgentsTab() {
       avatar: '',
       prompt: '',
       toolList: [],
+      requireSkills: [],
       delegatable: false,
       permissionMode: 'APPROVAL_REQUIRED',
       reasoningEffort: '',
@@ -251,6 +259,7 @@ export function useAgentsTab() {
       avatar: agent.avatar || '',
       prompt: agent.prompt || '',
       toolList: agent.toolList ? [...agent.toolList] : [],
+      requireSkills: agent.requireSkills ? [...agent.requireSkills] : [],
       delegatable: agent.delegatable === true,
       permissionMode: (agent.permissionMode as AgentPermissionMode) ?? 'APPROVAL_REQUIRED',
       reasoningEffort: agent.reasoningEffort ?? '',
@@ -271,6 +280,22 @@ export function useAgentsTab() {
 
   const clearAgentTools = () => {
     agentForm.value.toolList = [];
+  };
+
+  /** 预置技能勾选：达到上限后其余项置灰，不再可选。 */
+  const toggleRequireSkill = (name: string) => {
+    const selected = agentForm.value.requireSkills;
+    if (selected.includes(name)) {
+      agentForm.value.requireSkills = selected.filter(item => item !== name);
+      return;
+    }
+    if (selected.length >= AGENT_REQUIRED_SKILL_MAX) return;
+    agentForm.value.requireSkills = [...selected, name];
+  };
+
+  const isRequireSkillLocked = (name: string): boolean => {
+    const selected = agentForm.value.requireSkills;
+    return !selected.includes(name) && selected.length >= AGENT_REQUIRED_SKILL_MAX;
   };
 
   const handleSaveAgent = async () => {
@@ -310,6 +335,7 @@ export function useAgentsTab() {
           avatar: agentForm.value.avatar.trim(),
           prompt: agentForm.value.prompt.trim(),
           toolList: [...agentForm.value.toolList],
+          requireSkills: [...agentForm.value.requireSkills],
           delegatable: agentForm.value.delegatable,
           permissionMode: agentForm.value.permissionMode,
           reasoningEffort,
@@ -331,6 +357,7 @@ export function useAgentsTab() {
           avatar: agentForm.value.avatar.trim() || undefined,
           prompt: agentForm.value.prompt.trim(),
           toolList: agentForm.value.toolList.length > 0 ? [...agentForm.value.toolList] : undefined,
+          requireSkills: agentForm.value.requireSkills.length > 0 ? [...agentForm.value.requireSkills] : undefined,
           delegatable: agentForm.value.delegatable,
           permissionMode: agentForm.value.permissionMode,
           reasoningEffort,
@@ -468,7 +495,7 @@ export function useAgentsTab() {
   });
 
   onMounted(async () => {
-    await Promise.all([loadAgents(), loadTools(), loadModels()]);
+    await Promise.all([loadAgents(), loadTools(), loadModels(), loadSkills()]);
   });
 
   return {
@@ -478,6 +505,10 @@ export function useAgentsTab() {
     availableTools,
     isToolsLoading,
     toolsErrorMsg,
+    availableSkills,
+    isSkillsLoading,
+    skillsErrorMsg,
+    requireSkillsMax: AGENT_REQUIRED_SKILL_MAX,
     modelsList,
     modelOptions,
     agentReasoningEffortOptions,
@@ -516,6 +547,8 @@ export function useAgentsTab() {
     cancelAgentForm,
     selectAllAgentTools,
     clearAgentTools,
+    toggleRequireSkill,
+    isRequireSkillLocked,
     handleSaveAgent,
     handleDeleteAgent,
   };

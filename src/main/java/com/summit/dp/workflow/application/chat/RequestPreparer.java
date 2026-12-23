@@ -40,6 +40,8 @@ import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.model.SessionExecutionBinding;
 import com.summit.dp.session.domain.model.SessionNameRules;
+import com.summit.dp.session.domain.model.SkillSchema;
+import com.summit.dp.skill.application.service.RequiredSkillPreloader;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.AccessDeniedException;
 import com.summit.dp.shared.exception.ClientException;
@@ -118,6 +120,8 @@ public class RequestPreparer {
     private final McpService mcpService;
     /** Skill 根目录（框架按它渲染 Skill 提示词、read_skill 也按它做越界校验）。 */
     private final SkillRootResolver skillRootResolver;
+    /** 智能体预置技能 → 本轮 {@code SKILL_BODY} 动态段的正文块。 */
+    private final RequiredSkillPreloader requiredSkillPreloader;
     private final ChatImageResolver chatImageResolver;
     private final ChatDocumentResolver chatDocumentResolver;
     /** 输入长度上限的唯一来源（新消息与重发共用同一个拦截点）。 */
@@ -826,7 +830,29 @@ public class RequestPreparer {
         runtimeConfigurations.freezeMcp(mcpService.currentConfig());
     }
 
-    public AgentRequest buildRequest(String agentPrompt, RuntimeContext context, List<String> toolList) {
+    /**
+     * 本轮执行体的配置快照：人设、工具清单与预置技能。
+     *
+     * <p>团队指挥者的人设是拼过团队话术的，不等于记录上的 {@code prompt}；三个字段来自同一份
+     * 执行体解析结果，分三次传入就无法保证它们属于同一个智能体。</p>
+     *
+     * @param agentName     展示名，报错文案里点名用
+     * @param prompt        本次生效的人设
+     * @param toolList      工具清单
+     * @param requireSkills 预喂给模型的技能名（最多 3 项）
+     */
+    public record ExecutorProfile(String agentName, String prompt, List<String> toolList,
+                                  List<String> requireSkills) {
+
+        public ExecutorProfile {
+            toolList = toolList == null ? List.of() : List.copyOf(toolList);
+            requireSkills = requireSkills == null ? List.of() : List.copyOf(requireSkills);
+        }
+    }
+
+    public AgentRequest buildRequest(ExecutorProfile profile, RuntimeContext context) {
+        String agentPrompt = profile.prompt();
+        List<String> toolList = profile.toolList();
         // 执行身份在 prepare 阶段已生成（HC-2 执行链身份闭环）：用户消息、执行记录、
         // 框架执行实例共用同一个 executionId，不再在这里另生成一个。
         String executionId = context.executionContext().executionId();
@@ -841,6 +867,11 @@ public class RequestPreparer {
         // Skill 根目录清单在启动时就绪（见 SkillRootResolver）；清单为空表示能力关闭，
         // 框架据此跳过 Skill 提示词段，read_skill 也不再下发。
         List<Path> skillRoots = skillRootResolver.roots();
+
+        // 预置技能的名字当场按技能目录解析正文：技能是文件，不存快照。缺一篇就报错短路，
+        // 不静默跳过——用户配置的条件没满足，比少了流程说明更该被看见。
+        List<String> skillBodies = requiredSkillPreloader.preload(
+                profile.agentName(), profile.requireSkills(), selectedSkillNames(context));
 
         // 一次执行只读一次设置：图像判据与重试口径必须来自同一份快照，
         // 分两次读等于留一个「读之间被改」的窗口，两处口径就对不上了。
@@ -896,6 +927,8 @@ public class RequestPreparer {
                         // 记忆正文不进系统提示词：框架把记忆渲染成每轮的动态上下文（user 消息），
                         // 系统提示词必须逐字稳定，否则整段前缀缓存与 thinking 签名一起作废。
                         .memory(memory)
+                        // 预置技能正文同一个道理：放动态段，技能改了现行多一个新块，不打死缓存前缀。
+                        .skillBodies(skillBodies)
                         // 输入预算随设置行的上下文窗口档位下发；运行中改档位会经事件同步并在下个检查点生效。
                         .contextWindow(compactionProperties.contextWindow(settings))
                         .build())
@@ -925,6 +958,15 @@ public class RequestPreparer {
      * <p>{@code parentTurnId} 恒为 {@code null}：普通用户提问不是任何轮次的子委派；子执行的
      * 归属由 {@code DelegationRecorder} 单独构造。</p>
      */
+    /** 本轮用户已显式点名的技能：它们的正文已随用户消息进上下文，预置技能不再发第二遍。 */
+    private static List<String> selectedSkillNames(RuntimeContext context) {
+        return context.inputSchemas().stream()
+                .filter(SkillSchema.class::isInstance)
+                .map(SkillSchema.class::cast)
+                .map(SkillSchema::name)
+                .toList();
+    }
+
     private Map<String, Object> executionEventMetadata(RuntimeContext context) {
         ExecutionContext executionContext = context.executionContext();
         long sessionId = executionContext.sessionId();
