@@ -1,0 +1,72 @@
+package com.summit.lx.session;
+
+import com.summit.core.conversation.message.AiMessageEntity;
+import com.summit.lx.execution.application.service.ExecutionLocator;
+import com.summit.lx.session.application.service.ConversationTranscriptService;
+import com.summit.lx.workflow.infrastructure.harness.transcript.DatabaseConversationTranscriptSink;
+import com.summit.lx.workflow.infrastructure.harness.transcript.GeneratedImagePersistence;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.mockito.Mockito.*;
+
+/**
+ * 落库入口的归属与身份解析。
+ *
+ * <p><b>响应身份必须从框架参数进来、不从元数据里找</b>：sink 契约只保留携带 {@code responseId}
+ * 的入口，身份来自 {@code ChatResponseEntity.responseId}。这里守住的是「入口真的把身份传给了
+ * 下游」，而不是在元数据里再猜一次。</p>
+ */
+class DatabaseConversationTranscriptSinkMetadataTest {
+    private static final String RESPONSE_ID = "9007199254740993";
+
+    private final ConversationTranscriptService transcript = mock(ConversationTranscriptService.class);
+    private final ExecutionLocator identity = mock(ExecutionLocator.class);
+    private final DatabaseConversationTranscriptSink sink = new DatabaseConversationTranscriptSink(transcript, identity, mock(GeneratedImagePersistence.class));
+
+    /**
+     * 5 参入口（框架唯一实际调用点）把身份原样交给下游。
+     *
+     * <p>元数据里**没有**身份相关的键 —— 身份只可能来自本参数。</p>
+     */
+    @Test
+    void frameworkEntryPassesResponseIdDownstream() {
+        AiMessageEntity ai = AiMessageEntity.builder().text("answer").build();
+
+        sink.appendRound("execution", ai, List.of(), RESPONSE_ID,
+                Map.of("turnId", "9007199254740995", "sessionId", "777"));
+
+        verify(transcript).appendRound(777L, null, 9007199254740995L, ai, List.of(), RESPONSE_ID);
+        verifyNoInteractions(identity);
+    }
+
+    /**
+     * 元数据带 sessionId 时以它为准：正常路径不查执行表，故对 identity 不设 stub。
+     *
+     * <p>根身份**原样透传**：元数据没有 rootSessionId 就是 null，不在这里回落自身会话 ——
+     * 回落等于把「子会话提交投错桶」从观察者挪到上游，照样投错且更隐蔽。缺失由通知侧告警跳过。</p>
+     */
+    @Test
+    void outputUsesMetadataSessionIdentityWithoutLookup() {
+        AiMessageEntity ai = AiMessageEntity.builder().text("answer").build();
+
+        sink.appendRound("execution", ai, List.of(), RESPONSE_ID,
+                Map.of("turnId", "9007199254740995", "sessionId", "777"));
+
+        verify(transcript).appendRound(777L, null, 9007199254740995L, ai, List.of(), RESPONSE_ID);
+        verifyNoInteractions(identity);
+    }
+
+    /** 元数据缺 sessionId（异常构造的执行）才回退执行表，避免落错会话。 */
+    @Test
+    void fallsBackToExecutionLookupWhenMetadataLacksSessionId() {
+        when(identity.sessionId("execution")).thenReturn(500L);
+        AiMessageEntity ai = AiMessageEntity.builder().text("answer").build();
+
+        sink.appendRound("execution", ai, List.of(), RESPONSE_ID, Map.of());
+
+        verify(transcript).appendRound(500L, null, null, ai, List.of(), RESPONSE_ID);
+    }
+}

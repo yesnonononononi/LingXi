@@ -1,0 +1,101 @@
+package com.summit.lx.workflow.application.projection;
+
+import com.summit.core.agent.ContextSpec;
+import com.summit.core.agent.Execution;
+import com.summit.core.agent.ExecutionState;
+import com.summit.lx.execution.ExecutionRepositoryTestFactory;
+import com.summit.lx.shared.support.H2TestDatabase;
+import com.summit.lx.shared.utils.TestTimeouts;
+import com.summit.lx.turn.application.service.ChatTurnService;
+import com.summit.lx.turn.domain.model.ChatTurnStatus;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+/**
+ * 轮次投影的整笔重试：锁冲突换新事务重放，业务失败不重放。
+ *
+ * <p>被守的缺陷与 {@code ModelContextService.replace} 同一类：投影是「读轮次 → 改状态 → 写回」，
+ * 同一排空周期里多个执行并发投影时，后写的一方在 SQLite 上会撞 {@code SQLITE_BUSY_SNAPSHOT}。
+ * 只重试 UPDATE 无效，必须整笔换新事务。</p>
+ */
+class ChatTurnLifecycleProjectorRetryTest {
+
+    /** 锁冲突后重试：终态投影第二次成功，且重放用的不是同一次调用。 */
+    @Test
+    @Timeout(TestTimeouts.HANG_GUARD)
+    void terminalProjectionRetriesLockConflict() throws Exception {
+        H2TestDatabase database = H2TestDatabase.create("turn-projector-retry");
+        try {
+            ChatTurnService chatTurn = mock(ChatTurnService.class);
+            doThrow(new CannotAcquireLockException("模拟 SQLITE_BUSY_SNAPSHOT"))
+                    .doNothing()
+                    .when(chatTurn).markTerminal(any(), any(), any(), any(), any(), any(), any());
+
+            projector(chatTurn, database).finishExecution(execution(ExecutionState.COMPLETED));
+
+            verify(chatTurn, times(2)).markTerminal(eq("940001"), eq(ChatTurnStatus.COMPLETED),
+                    any(), any(), any(), any(), any());
+        } finally {
+            database.shutdown();
+        }
+    }
+
+    /** 业务失败不重试：状态机违约等真实错误必须原样抛出，不能被重放掩盖。 */
+    @Test
+    @Timeout(TestTimeouts.HANG_GUARD)
+    void businessFailureIsNotRetried() throws Exception {
+        H2TestDatabase database = H2TestDatabase.create("turn-projector-business");
+        try {
+            ChatTurnService chatTurn = mock(ChatTurnService.class);
+            doThrow(new IllegalStateException("状态机违约"))
+                    .when(chatTurn).markWaiting(any(), any());
+
+            ChatTurnLifecycleProjector projector = projector(chatTurn, database);
+            assertThrows(IllegalStateException.class, () -> projector.markExecutionWaiting(
+                    execution(ExecutionState.SUSPENDED)));
+
+            verify(chatTurn, times(1)).markWaiting(any(), any());
+        } finally {
+            database.shutdown();
+        }
+    }
+
+    /** 非终态（如 RUNNING）不投影终态：与改造前一致，不因重试包装而多发一次写入。 */
+    @Test
+    @Timeout(TestTimeouts.HANG_GUARD)
+    void nonTerminalStateIsNotProjected() throws Exception {
+        H2TestDatabase database = H2TestDatabase.create("turn-projector-non-terminal");
+        try {
+            ChatTurnService chatTurn = mock(ChatTurnService.class);
+            projector(chatTurn, database).finishExecution(execution(ExecutionState.RUNNING));
+
+            verify(chatTurn, times(0)).markTerminal(any(), any(), any(), any(), any(), any(), any());
+        } finally {
+            database.shutdown();
+        }
+    }
+
+    private static ChatTurnLifecycleProjector projector(ChatTurnService chatTurn, H2TestDatabase database) {
+        // 真实事务管理器：只有它能提供，重试才会逐次开新事务。
+        return new ChatTurnLifecycleProjector(chatTurn,
+                ExecutionRepositoryTestFactory.provider(new DataSourceTransactionManager(database)));
+    }
+
+    private static Execution execution(ExecutionState state) {
+        return Execution.builder()
+                .id("940001")
+                .executionState(state)
+                .agentRequest(com.summit.core.agent.AgentRequest.builder()
+                        .executionId("940001")
+                        .contextSpec(ContextSpec.builder().context(new java.util.ArrayList<>()).build())
+                        .build())
+                .build();
+    }
+}

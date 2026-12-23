@@ -1,0 +1,47 @@
+package com.summit.lx.agent.domain.repository;
+
+import com.summit.ddd.domain.repository.RepositoryTemplate;
+import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.shared.exception.ClientException;
+
+import java.util.Collection;
+import java.util.Optional;
+
+/** Agent 领域仓储（生成骨架） */
+public interface AgentRepository extends RepositoryTemplate<Agent, Long> {
+
+    /** 按标识集合批量查询（生成骨架，供应用层 queryIn 使用） */
+    Collection<Agent> findList(Collection<Long> ids);
+
+    /**
+     * 可被委派的通用子代理池：{@code delegatable = TRUE} 的全部 Agent。
+     *
+     * <p>它只服务「非团队会话的目标目录」与委派目标校验。团队会话的委派目标来自团队名单，
+     * 不经过这里 —— 两个来源不能混，否则团队里未标记通用的成员会凭空消失。</p>
+     */
+    Collection<Agent> findDelegatable();
+
+    /** 按内置主键查出厂自带的 Agent；启动期种子靠它判重。 */
+    Optional<Agent> findByBuiltinKey(String builtinKey);
+
+    /**
+     * 内置默认智能体：未指定执行体的会话由它执行。
+     *
+     * <p>它由启动期种子随包播种，是「未指定 Agent」唯一的落点；缺失只有播种失败一种可能，
+     * 因此直接报错，不回落任何虚构路径。读写两侧都经本方法取它，避免各写一份主键与错误文案。</p>
+     */
+    default Agent requireDefault() {
+        return findByBuiltinKey(Agent.BUILTIN_KEY_DEFAULT)
+                .orElseThrow(() -> new ClientException("未找到内置默认智能体：请重启应用以重新播种"));
+    }
+
+    /**
+     * 按标识集合一次删掉整批记录（单次文件访问）。
+     *
+     * <p>批量删除唯一入口：逐条 {@code delete} 会为每条重复扫一遍全量列表，
+     * 也拿不到「一次改动」的事务语义。</p>
+     *
+     * @param ids 待删除的标识；空集合直接返回
+     */
+    void deleteByIds(Collection<Long> ids);
+}

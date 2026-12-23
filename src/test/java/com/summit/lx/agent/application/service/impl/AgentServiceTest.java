@@ -1,0 +1,450 @@
+package com.summit.lx.agent.application.service.impl;
+
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.summit.ddd.application.vo.Result;
+import com.summit.lx.agent.application.command.AgentBatchDeleteCommand;
+import com.summit.lx.agent.application.command.AgentBatchModelCommand;
+import com.summit.lx.agent.application.command.AgentCommand;
+import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.agent.domain.repository.AgentRepository;
+import com.summit.lx.model.application.service.ModelService;
+import com.summit.lx.model.application.vo.ModelConfigVO;
+import com.summit.lx.model.domain.model.ModelCapability;
+import com.summit.lx.session.domain.repo.SessionRepository;
+import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.shared.model.AgentPermissionMode;
+import com.summit.lx.shared.model.ReasoningEffort;
+import com.summit.lx.tools.application.port.ToolCatalog;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+/**
+ * {@code AgentServiceImpl} 的入口校验与字段应用：校验不过一律回业务错误且不得落库，
+ * 通过后只应用本次传入（非 null）的字段。
+ */
+class AgentServiceTest {
+
+    private final AgentRepository repository = mock(AgentRepository.class);
+    private final ModelService modelService = mock(ModelService.class);
+    private final ToolCatalog toolCatalog = mock(ToolCatalog.class);
+    private final SessionRepository sessionRepository = mock(SessionRepository.class);
+    private final AgentServiceImpl service =
+            new AgentServiceImpl(repository, new AgentValidator(modelService, toolCatalog), sessionRepository);
+
+    private AgentCommand validCreate() {
+        AgentCommand command = new AgentCommand();
+        command.setName("客服助手");
+        command.setModelId(9L);
+        command.setPrompt("你是助手");
+        return command;
+    }
+
+    private void stubValidDependencies() {
+        when(modelService.findById(any())).thenReturn(Result.success(
+                ModelConfigVO.builder().capability(ModelCapability.CHAT).build()));
+        when(toolCatalog.names()).thenReturn(Set.of("read_file"));
+    }
+
+    @Test
+    @DisplayName("按 id 查询：id 为空拒成业务错误")
+    void findByIdRejectsNull() {
+        assertThrows(ClientException.class, () -> service.findById(null));
+    }
+
+    @Test
+    @DisplayName("按 id 查询：不存在拒成业务错误，不得漏成 500")
+    void findByIdRejectsMissing() {
+        when(repository.findById(7L)).thenReturn(Optional.empty());
+        assertThrows(ClientException.class, () -> service.findById(7L));
+    }
+
+    @Test
+    @DisplayName("新增：校验不过不落库")
+    void addRejectsInvalidWithoutSaving() {
+        AgentCommand command = validCreate();
+        command.setName("   ");
+        assertThrows(ClientException.class, () -> service.add(command));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("新增：校验通过则以「启用」态落库")
+    void addPersistsEnabledAgent() {
+        stubValidDependencies();
+        service.add(validCreate());
+
+        ArgumentCaptor<Agent> saved = ArgumentCaptor.forClass(Agent.class);
+        verify(repository).save(saved.capture());
+        assertEquals("客服助手", saved.getValue().getName());
+        assertEquals(Agent.STATUS_ENABLED, saved.getValue().getStatus());
+    }
+
+    @Test
+    @DisplayName("更新：校验不过不落库")
+    void updateRejectsInvalidWithoutSaving() {
+        AgentCommand command = new AgentCommand();
+        command.setId(1L);
+        command.setPrompt("   ");
+        assertThrows(ClientException.class, () -> service.update(command));
+        verify(repository, never()).updateById(any());
+    }
+
+    @Test
+    @DisplayName("更新：只改本次传入字段，未传入字段保持原值")
+    void updateAppliesOnlyProvidedFields() {
+        stubValidDependencies();
+        Agent existing = Agent.builder().id(1L).name("旧名").modelId(9L).prompt("旧词").build();
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        AgentCommand command = new AgentCommand();
+        command.setId(1L);
+        command.setName("新名");
+
+        service.update(command);
+
+        ArgumentCaptor<Agent> updated = ArgumentCaptor.forClass(Agent.class);
+        verify(repository).updateById(updated.capture());
+        assertEquals("新名", updated.getValue().getName());
+        assertEquals("旧词", updated.getValue().getPrompt(), "未传入的字段不能被清掉");
+    }
+
+    @Test
+    @DisplayName("删除：id 为空拒成业务错误")
+    void delByIdRejectsNull() {
+        assertThrows(ClientException.class, () -> service.delById(null));
+    }
+
+    @Test
+    @DisplayName("批量改模型：勾选的智能体全部改成同一个模型，返回更新条数")
+    void changeModelBatchAppliesSameModelToAll() {
+        stubValidDependencies();
+        Agent first = Agent.builder().id(1L).name("甲").modelId(9L).prompt("p").build();
+        Agent second = Agent.builder().id(2L).name("乙").modelId(9L).prompt("p").build();
+        when(repository.findList(any())).thenReturn(List.of(first, second));
+
+        Result<Integer> result = service.changeModelBatch(batchCommand(List.of(1L, 2L), 42L));
+
+        assertEquals(1, result.getCode(), "成功码必须是 1，否则前端 isOk 判失败");
+        assertEquals(2, result.getData(), "条数必须落在 data 上，不能被 success(Integer) 重载吞成业务码");
+        ArgumentCaptor<Collection<Agent>> updated = ArgumentCaptor.forClass(Collection.class);
+        verify(repository).update(updated.capture());
+        assertTrue(updated.getValue().stream().allMatch(agent -> Long.valueOf(42L).equals(agent.getModelId())),
+                "批量改模型必须把每个勾选项都换成目标模型");
+    }
+
+    @Test
+    @DisplayName("批量改模型：有一个标识查不到就整体失败，不得落库半个批次")
+    void changeModelBatchRejectsPartialMissing() {
+        stubValidDependencies();
+        Agent existing = Agent.builder().id(1L).name("甲").modelId(9L).prompt("p").build();
+        when(repository.findList(any())).thenReturn(List.of(existing));
+
+        assertThrows(ClientException.class, () -> service.changeModelBatch(batchCommand(List.of(1L, 2L), 42L)));
+        verify(repository, never()).update(anyCollection());
+    }
+
+    @Test
+    @DisplayName("批量改模型：未勾选任何智能体直接拒成业务错误")
+    void changeModelBatchRejectsEmptySelection() {
+        stubValidDependencies();
+
+        assertThrows(ClientException.class, () -> service.changeModelBatch(batchCommand(List.of(), 42L)));
+        verify(repository, never()).update(anyCollection());
+    }
+
+    @Test
+    @DisplayName("批量改模型：未指定模型直接拒成业务错误")
+    void changeModelBatchRejectsMissingModel() {
+        stubValidDependencies();
+
+        assertThrows(ClientException.class, () -> service.changeModelBatch(batchCommand(List.of(1L), null)));
+        verify(repository, never()).update(anyCollection());
+    }
+
+    @Test
+    @DisplayName("新增：权限档位未传落在审批模式，传了按可选档位落库")
+    void addCarriesPermissionMode() {
+        stubValidDependencies();
+        service.add(validCreate());
+        AgentCommand full = validCreate();
+        full.setPermissionMode("full_access");
+        service.add(full);
+
+        ArgumentCaptor<Agent> saved = ArgumentCaptor.forClass(Agent.class);
+        verify(repository, times(2)).save(saved.capture());
+        assertEquals(AgentPermissionMode.APPROVAL_REQUIRED, saved.getAllValues().get(0).getPermissionMode(),
+                "智能体权限档位不可为空，缺省审批模式");
+        assertEquals(AgentPermissionMode.FULL_ACCESS, saved.getAllValues().get(1).getPermissionMode());
+    }
+
+    @Test
+    @DisplayName("更新：只传权限档位也能落库；空串与只读审阅拒绍写入，已存值不变")
+    void updateAppliesPermissionModeOnly() {
+        stubValidDependencies();
+        Agent existing = Agent.builder().id(1L).name("旧名").modelId(9L).prompt("旧词").build();
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        AgentCommand command = new AgentCommand();
+        command.setId(1L);
+        command.setPermissionMode("delegated_approval");
+        service.update(command);
+        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, existing.getPermissionMode());
+
+        command.setPermissionMode("");
+        ClientException blank = assertThrows(ClientException.class, () -> service.update(command));
+        assertTrue(blank.getMessage().contains("不能为空"), blank.getMessage());
+        command.setPermissionMode("TURBO");
+        assertThrows(ClientException.class, () -> service.update(command));
+        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, existing.getPermissionMode(), "被拒的写入不得改动已存值");
+
+        command.setPermissionMode(AgentPermissionMode.READ_ONLY_REVIEW.name());
+        service.update(command);
+        assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, existing.getPermissionMode(), "只读访问也是可选档位");
+    }
+
+    @Test
+    @DisplayName("查询：权限档位随认可档位名下发，缺省回审批模式")
+    void findByIdExposesPermissionMode() {
+        when(repository.findById(5L)).thenReturn(Optional.of(Agent.builder().id(5L).name("甲").prompt("p").build()));
+
+        assertEquals(AgentPermissionMode.APPROVAL_REQUIRED.name(), service.findById(5L).getData().getPermissionMode());
+    }
+
+    @Test
+    @DisplayName("删除：内置智能体拒绍删除，只能禁用或改配")
+    void delByIdRejectsBuiltinAgent() {
+        when(repository.findById(1L)).thenReturn(Optional.of(Agent.builder().id(1L).name("浏览器操控")
+                .builtinKey("browser-control").prompt("p").build()));
+
+        assertThrows(ClientException.class, () -> service.delById(1L));
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("删除：默认智能体被点名拒绍，理由是它本身就是会话的执行体")
+    void delByIdRejectsDefaultAgent() {
+        when(repository.findById(1L)).thenReturn(Optional.of(Agent.builder().id(1L).name("默认智能体")
+                .builtinKey(Agent.BUILTIN_KEY_DEFAULT).prompt("p").build()));
+
+        ClientException error = assertThrows(ClientException.class, () -> service.delById(1L));
+        assertTrue(error.getMessage().contains("默认智能体"), error.getMessage());
+        assertTrue(error.getMessage().contains("不支持删除"), error.getMessage());
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("默认智能体：未指定执行体读的就是内置 default 记录；记录缺失直接报错，不回落")
+    void defaultAgentReadsTheBuiltinRecord() {
+        doCallRealMethod().when(repository).requireDefault();
+        when(repository.findByBuiltinKey(Agent.BUILTIN_KEY_DEFAULT)).thenReturn(Optional.of(
+                Agent.builder().id(31L).name("默认智能体").prompt("").build()));
+
+        assertEquals(31L, service.defaultAgent().getId(), "未指定执行体即默认智能体");
+
+        when(repository.findByBuiltinKey(Agent.BUILTIN_KEY_DEFAULT)).thenReturn(Optional.empty());
+        ClientException error = assertThrows(ClientException.class, () -> service.defaultAgent());
+        assertTrue(error.getMessage().contains("默认智能体"), error.getMessage());
+    }
+
+    @Test
+    @DisplayName("删除：通用子代理与单条删除同一判据，先取消标记再删")
+    void delByIdRejectsDelegatableAgent() {
+        when(repository.findById(1L)).thenReturn(Optional.of(Agent.builder().id(1L).name("架构师")
+                .delegatable(true).prompt("p").build()));
+
+        ClientException error = assertThrows(ClientException.class, () -> service.delById(1L));
+        assertTrue(error.getMessage().contains("通用子代理"), "拒绝理由要能让用户知道该先改哪一位：" + error.getMessage());
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("删除：仍被会话用作执行体的智能体不可删")
+    void delByIdRejectsSessionBoundAgent() {
+        when(repository.findById(1L)).thenReturn(Optional.of(plainAgent(1L, "客服")));
+        when(sessionRepository.countByExecutorAgents(anyCollection())).thenReturn(Map.of(1L, 3L));
+
+        ClientException error = assertThrows(ClientException.class, () -> service.delById(1L));
+        assertTrue(error.getMessage().contains("3 个会话"), "要求带上引用条数，否则用户不知道从哪查：" + error.getMessage());
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("删除：可删的智能体正常落删")
+    void delByIdDeletesPlainAgent() {
+        Agent agent = plainAgent(1L, "客服");
+        when(repository.findById(1L)).thenReturn(Optional.of(agent));
+
+        service.delById(1L);
+
+        verify(repository).delete(agent);
+    }
+
+    @Test
+    @DisplayName("批量删除：勾选项全部可删时一次删掉整批并返回条数")
+    void batchDelDeletesAllWhenDeletable() {
+        when(repository.findList(any())).thenReturn(List.of(plainAgent(1L, "甲"), plainAgent(2L, "乙")));
+
+        Result<Integer> result = service.batchDel(batchDelete(List.of(1L, 2L)));
+
+        assertEquals(1, result.getCode(), "成功码必须是 1，否则前端 isOk 判失败");
+        assertEquals(2, result.getData(), "条数必须落在 data 上，不能被 success(Integer) 重载吞成业务码");
+        verify(repository).deleteByIds(List.of(1L, 2L));
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("批量删除：勾选里混入内置或通用子代理就整批拒掉，一条都不删")
+    void batchDelRejectsWholeBatchOnUndeletableItem() {
+        Agent plain = plainAgent(1L, "甲");
+        Agent builtin = Agent.builder().id(2L).name("浏览器操控").builtinKey("browser-control").prompt("p").build();
+        Agent generic = Agent.builder().id(3L).name("架构师").delegatable(true).prompt("p").build();
+        when(repository.findList(any())).thenReturn(List.of(plain, builtin, generic));
+
+        ClientException error = assertThrows(ClientException.class,
+                () -> service.batchDel(batchDelete(List.of(1L, 2L, 3L))));
+
+        assertTrue(error.getMessage().contains("浏览器操控"), "拒绝文案要点名是哪一个被挡住了");
+        assertTrue(error.getMessage().contains("架构师"));
+        verify(repository, never()).deleteByIds(any());
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("批量删除：有一个勾选项仍被会话引用就整批拒掉，且引用计数只查一次")
+    void batchDelRejectsWhenAnyAgentIsSessionBound() {
+        when(repository.findList(any())).thenReturn(List.of(plainAgent(1L, "甲"), plainAgent(2L, "乙")));
+        when(sessionRepository.countByExecutorAgents(anyCollection())).thenReturn(Map.of(2L, 1L));
+
+        ClientException error = assertThrows(ClientException.class, () -> service.batchDel(batchDelete(List.of(1L, 2L))));
+        assertTrue(error.getMessage().contains("1 个会话"), "拒绝文案要点名被引用条数：" + error.getMessage());
+        verify(sessionRepository, times(1)).countByExecutorAgents(anyCollection());
+        verify(repository, never()).deleteByIds(any());
+    }
+
+    @Test
+    @DisplayName("批量删除：有标识查不到就整体失败，不得删掉半个批次")
+    void batchDelRejectsPartialMissing() {
+        when(repository.findList(any())).thenReturn(List.of(plainAgent(1L, "甲")));
+
+        assertThrows(ClientException.class, () -> service.batchDel(batchDelete(List.of(1L, 2L))));
+        verify(repository, never()).deleteByIds(any());
+    }
+
+    @Test
+    @DisplayName("批量删除：未勾选任何智能体直接拒成业务错误")
+    void batchDelRejectsEmptySelection() {
+        assertThrows(ClientException.class, () -> service.batchDel(batchDelete(List.of())));
+        verify(repository, never()).deleteByIds(any());
+    }
+
+    @Test
+    @DisplayName("更新：思考强度三态写入，非法档位拒绍落库")
+    void updateHandlesEffortThreeStates() {
+        stubValidDependencies();
+        Agent existing = Agent.builder().id(1L).name("旧名").modelId(9L).prompt("旧词").build();
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        service.update(effortCommand("low"));
+        assertEquals(ReasoningEffort.LOW, existing.getReasoningEffort());
+
+        // 不传即保持原值：别把「没提交这个字段」当成清除。
+        service.update(effortCommand(null));
+        assertEquals(ReasoningEffort.LOW, existing.getReasoningEffort());
+
+        service.update(effortCommand(""));
+        assertNull(existing.getReasoningEffort(), "空串表示回到沿用全局设置");
+
+        service.update(effortCommand("medium"));
+        ClientException invalid = assertThrows(ClientException.class, () -> service.update(effortCommand("turbo")));
+        assertTrue(invalid.getMessage().contains("turbo"));
+        assertEquals(ReasoningEffort.MEDIUM, existing.getReasoningEffort(), "非法档位不得改动已存值");
+    }
+
+    @Test
+    @DisplayName("更新：勾选跟随默认模型时清掉已绑定的模型，不把空模型当成跟随")
+    void updateFollowDefaultModelClearsBoundModel() {
+        stubValidDependencies();
+        Agent existing = Agent.builder().id(1L).name("旧名").modelId(9L).prompt("旧词").build();
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        AgentCommand command = new AgentCommand();
+        command.setId(1L);
+        command.setFollowDefaultModel(true);
+        service.update(command);
+
+        assertTrue(existing.isFollowDefaultModel(), "显式勾选跟随默认模型必须落位");
+        assertNull(existing.getModelId(), "跟随默认模型与绑定具体模型互斥");
+    }
+
+    @Test
+    @DisplayName("更新：取消跟随却不给模型拒成业务错误，不得写出未配置态")
+    void updateRejectsFollowFalseWithoutModel() {
+        stubValidDependencies();
+        AgentCommand command = new AgentCommand();
+        command.setId(1L);
+        command.setFollowDefaultModel(false);
+
+        ClientException error = assertThrows(ClientException.class, () -> service.update(command));
+        assertEquals(Agent.MODEL_REQUIRED_MESSAGE, error.getMessage());
+        verify(repository, never()).updateById(any());
+    }
+
+    @Test
+    @DisplayName("新增：既未绑定模型也没勾选跟随默认模型一律拒掉")
+    void addRejectsMissingModelBinding() {
+        stubValidDependencies();
+        AgentCommand command = validCreate();
+        command.setModelId(null);
+
+        ClientException error = assertThrows(ClientException.class, () -> service.add(command));
+        assertEquals(Agent.MODEL_REQUIRED_MESSAGE, error.getMessage());
+        verify(repository, never()).save(any());
+    }
+
+    private AgentCommand effortCommand(String effort) {
+        AgentCommand command = new AgentCommand();
+        command.setId(1L);
+        command.setReasoningEffort(effort);
+        return command;
+    }
+
+    private Agent plainAgent(Long id, String name) {
+        return Agent.builder().id(id).name(name).modelId(9L).prompt("p").build();
+    }
+
+    private AgentBatchDeleteCommand batchDelete(List<Long> ids) {
+        AgentBatchDeleteCommand command = new AgentBatchDeleteCommand();
+        command.setIds(ids);
+        return command;
+    }
+
+    private AgentBatchModelCommand batchCommand(List<Long> ids, Long modelId) {
+        AgentBatchModelCommand command = new AgentBatchModelCommand();
+        command.setIds(ids);
+        command.setModelId(modelId);
+        return command;
+    }
+
+    @Test
+    @DisplayName("分页：非法页码/页大小一律收敛为 1")
+    void findPageClampsPaging() {
+        IPage<Agent> page = mock(IPage.class);
+        when(page.getRecords()).thenReturn(List.of());
+        when(repository.queryByPage(anyInt(), anyInt())).thenReturn(page);
+
+        service.findPage(0, 0);
+
+        verify(repository).queryByPage(1, 1);
+    }
+}

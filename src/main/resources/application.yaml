@@ -47,7 +47,7 @@ spring:
 
 # 时间列统一按 UTC 读写，CLOB 由字段上的大文本处理器处理。
 mybatis-plus:
-  type-handlers-package: com.summit.dp.shared.persistence.handler
+  type-handlers-package: com.summit.lx.shared.persistence.handler
 
 lingxi:
   tools:

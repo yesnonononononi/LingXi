@@ -1,0 +1,34 @@
+package com.summit.lx.agent.application.command;
+
+import lombok.Data;
+
+import java.util.List;
+
+/** Agent 应用层命令 */
+@Data
+public class AgentCommand {
+    private Long id;
+    private String name;
+    /** 绑定的基座模型；与 {@code followDefaultModel} 互斥。更新时 {@code null} 表示不修改。 */
+    private Long modelId;
+    /**
+     * 显式跟随默认模型。
+     *
+     * <p>三态：{@code true} = 切到跟随（清掉已绑定模型）；{@code false} = 不跟随，必须同时给出 {@code modelId}；
+     * {@code null} = 不修改这一位（仅当同时给了 {@code modelId} 时当作绑定具体模型）。</p>
+     */
+    private Boolean followDefaultModel;
+    private List<String> toolList;
+    /** 预喂技能名清单（最多 3 项）；null 表示不修改，空列表表示清空 */
+    private List<String> requireSkills;
+    private String prompt;
+    private String description;
+    /** 头像（Emoji 或图片 URL），可空 */
+    private String avatar;
+    /** 是否可作为子代理被委派；null 表示不修改（更新时）或取默认 false（新建时） */
+    private Boolean delegatable;
+    /** 权限档位（审批模式 / 代我审批 / 完全访问）；null 表示不修改，新建时缺省为审批模式 */
+    private String permissionMode;
+    /** 思考强度（none/low/medium/high/xhigh/max）：null 不修改，空串=沿用全局设置 */
+    private String reasoningEffort;
+}

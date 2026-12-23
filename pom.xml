@@ -293,39 +293,39 @@
                 <configuration>
                     <!-- 默认目标=纯逻辑核心包；多 glob 必须写成多个 param，XML 里的逗号不会被拆分。 -->
                     <targetClasses>
-                        <param>com.summit.dp.shared.utils.*</param>
+                        <param>com.summit.lx.shared.utils.*</param>
                         <!-- 建库指纹/脚本切分：换行符口径事故的现场，必须留在变异射程内。 -->
-                        <param>com.summit.dp.shared.persistence.schema.*</param>
-                        <param>com.summit.dp.shared.vo.block.*</param>
-                        <param>com.summit.dp.toolcall.domain.model.*</param>
-                        <param>com.summit.dp.toolcall.application.convert.*</param>
-                        <param>com.summit.dp.checklist.domain.model.*</param>
-                        <param>com.summit.dp.turn.domain.model.*</param>
-                        <param>com.summit.dp.session.domain.model.*</param>
-                        <param>com.summit.dp.model.domain.model.*</param>
+                        <param>com.summit.lx.shared.persistence.schema.*</param>
+                        <param>com.summit.lx.shared.vo.block.*</param>
+                        <param>com.summit.lx.toolcall.domain.model.*</param>
+                        <param>com.summit.lx.toolcall.application.convert.*</param>
+                        <param>com.summit.lx.checklist.domain.model.*</param>
+                        <param>com.summit.lx.turn.domain.model.*</param>
+                        <param>com.summit.lx.session.domain.model.*</param>
+                        <param>com.summit.lx.model.domain.model.*</param>
                     </targetClasses>
                     <!-- 结构性代码没有可辨别的行为差异，喂进去只会稀释分数、拉长耗时。 -->
                     <excludedClasses>
-                        <param>com.summit.dp.*.api.*</param>
-                        <param>com.summit.dp.*.infrastructure.*</param>
+                        <param>com.summit.lx.*.api.*</param>
+                        <param>com.summit.lx.*.infrastructure.*</param>
                         <param>*VO</param>
                         <param>*PO</param>
                         <param>*DTO</param>
                         <param>*Mapper</param>
                         <param>*Config</param>
-                        <param>com.summit.dp.LingXiApplication</param>
+                        <param>com.summit.lx.LingXiApplication</param>
                     </excludedClasses>
                     <!-- 环境敏感测试（本地起端口/子进程/真实网络/长超时）在 minion 里不稳定，会让整轮因基线不绿直接失败。 -->
                     <excludedTestClasses>
-                        <param>com.summit.dp.agent.HttpClientNetworkComparisonTest</param>
-                        <param>com.summit.dp.agent.StreamingRetryContractTest</param>
-                        <param>com.summit.dp.agent.ChatControllerLifecycleTest</param>
-                        <param>com.summit.dp.agent.StartupFailureEndToEndTest</param>
-                        <param>com.summit.dp.model.PromptOptimizationTest</param>
-                        <param>com.summit.dp.provider.ProviderModelDiscoveryTest</param>
-                        <param>com.summit.dp.workspace.SandboxAmbientReadBoundaryTest</param>
-                        <param>com.summit.dp.workflow.infrastructure.tools.image.*</param>
-                        <param>com.summit.dp.mcp.*</param>
+                        <param>com.summit.lx.agent.HttpClientNetworkComparisonTest</param>
+                        <param>com.summit.lx.agent.StreamingRetryContractTest</param>
+                        <param>com.summit.lx.agent.ChatControllerLifecycleTest</param>
+                        <param>com.summit.lx.agent.StartupFailureEndToEndTest</param>
+                        <param>com.summit.lx.model.PromptOptimizationTest</param>
+                        <param>com.summit.lx.provider.ProviderModelDiscoveryTest</param>
+                        <param>com.summit.lx.workspace.SandboxAmbientReadBoundaryTest</param>
+                        <param>com.summit.lx.workflow.infrastructure.tools.image.*</param>
+                        <param>com.summit.lx.mcp.*</param>
                     </excludedTestClasses>
                     <!-- 单测里 Spring/DB 用例动辄数秒，默认 3 秒超时会把它们误判成 TIMED_OUT。 -->
                     <timeoutConstant>10000</timeoutConstant>
@@ -446,12 +446,12 @@
                         <artifactId>maven-surefire-plugin</artifactId>
                         <configuration>
                             <includes>
-                                <include>com/summit/dp/agent/**/*Test.java</include>
-                                <include>com/summit/dp/execution/**/*Test.java</include>
-                                <include>com/summit/dp/session/**/*Test.java</include>
-                                <include>com/summit/dp/shared/**/*Test.java</include>
-                                <!-- 默认包（com.summit.dp 顶层）的测试类归入本档，保证并集无遗漏 -->
-                                <include>com/summit/dp/*Test.java</include>
+                                <include>com/summit/lx/agent/**/*Test.java</include>
+                                <include>com/summit/lx/execution/**/*Test.java</include>
+                                <include>com/summit/lx/session/**/*Test.java</include>
+                                <include>com/summit/lx/shared/**/*Test.java</include>
+                                <!-- 默认包（com.summit.lx 顶层）的测试类归入本档，保证并集无遗漏 -->
+                                <include>com/summit/lx/*Test.java</include>
                             </includes>
                         </configuration>
                     </plugin>
@@ -467,21 +467,21 @@
                         <artifactId>maven-surefire-plugin</artifactId>
                         <configuration>
                             <includes>
-                                <include>com/summit/dp/model/**/*Test.java</include>
-                                <include>com/summit/dp/task/**/*Test.java</include>
-                                <include>com/summit/dp/email/**/*Test.java</include>
-                                <include>com/summit/dp/mcp/**/*Test.java</include>
-                                <include>com/summit/dp/provider/**/*Test.java</include>
-                                <include>com/summit/dp/checklist/**/*Test.java</include>
-                                <include>com/summit/dp/turn/**/*Test.java</include>
-                                <include>com/summit/dp/user_configs/**/*Test.java</include>
-                                <include>com/summit/dp/workspace/**/*Test.java</include>
-                                <include>com/summit/dp/sandbox_security/**/*Test.java</include>
-                                <include>com/summit/dp/personalization/**/*Test.java</include>
-                                <include>com/summit/dp/profile/**/*Test.java</include>
-                                <include>com/summit/dp/team/**/*Test.java</include>
-                                <include>com/summit/dp/context/**/*Test.java</include>
-                                <include>com/summit/dp/architecture/**/*Test.java</include>
+                                <include>com/summit/lx/model/**/*Test.java</include>
+                                <include>com/summit/lx/task/**/*Test.java</include>
+                                <include>com/summit/lx/email/**/*Test.java</include>
+                                <include>com/summit/lx/mcp/**/*Test.java</include>
+                                <include>com/summit/lx/provider/**/*Test.java</include>
+                                <include>com/summit/lx/checklist/**/*Test.java</include>
+                                <include>com/summit/lx/turn/**/*Test.java</include>
+                                <include>com/summit/lx/user_configs/**/*Test.java</include>
+                                <include>com/summit/lx/workspace/**/*Test.java</include>
+                                <include>com/summit/lx/sandbox_security/**/*Test.java</include>
+                                <include>com/summit/lx/personalization/**/*Test.java</include>
+                                <include>com/summit/lx/profile/**/*Test.java</include>
+                                <include>com/summit/lx/team/**/*Test.java</include>
+                                <include>com/summit/lx/context/**/*Test.java</include>
+                                <include>com/summit/lx/architecture/**/*Test.java</include>
                             </includes>
                         </configuration>
                     </plugin>
@@ -497,7 +497,7 @@
                         <artifactId>maven-surefire-plugin</artifactId>
                         <configuration>
                             <includes>
-                                <include>com/summit/dp/workflow/**/*Test.java</include>
+                                <include>com/summit/lx/workflow/**/*Test.java</include>
                             </includes>
                         </configuration>
                     </plugin>
@@ -513,8 +513,8 @@
                         <artifactId>maven-surefire-plugin</artifactId>
                         <configuration>
                             <includes>
-                                <include>com/summit/dp/toolcall/**/*Test.java</include>
-                                <include>com/summit/dp/tools/**/*Test.java</include>
+                                <include>com/summit/lx/toolcall/**/*Test.java</include>
+                                <include>com/summit/lx/tools/**/*Test.java</include>
                             </includes>
                         </configuration>
                     </plugin>

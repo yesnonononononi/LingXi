@@ -48,12 +48,12 @@
 
 ## 3. 后端 Schema 定义（Java）
 
-新建包：`com.summit.dp.workflow.application.chat.schema`
+新建包：`com.summit.lx.workflow.application.chat.schema`
 
 ### 3.1 `ChatInputSchema`（顶层封闭接口）
 
 ```java
-package com.summit.dp.workflow.application.chat.schema;
+package com.summit.lx.workflow.application.chat.schema;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
@@ -137,7 +137,7 @@ public record ImageReviewSchema(
 
 ### 4.1 `ChatCommand`
 
-文件：`src/main/java/com/summit/dp/workflow/application/chat/ChatCommand.java`
+文件：`src/main/java/com/summit/lx/workflow/application/chat/ChatCommand.java`
 
 在保持既有构造方法向后兼容的基础上，新增组件 `List<ChatInputSchema> inputSchemas`：
 
@@ -164,8 +164,8 @@ public record ChatCommand(
 ### 4.2 `ChatRequest` / `ChatController`
 
 文件：
-- `src/main/java/com/summit/dp/workflow/api/request/ChatRequest.java`
-- `src/main/java/com/summit/dp/workflow/api/controller/ChatController.java`
+- `src/main/java/com/summit/lx/workflow/api/request/ChatRequest.java`
+- `src/main/java/com/summit/lx/workflow/api/controller/ChatController.java`
 
 `POST /a/completion` 与 `POST /a/completion/commands` 当前均使用 `consumes = MediaType.MULTIPART_FORM_DATA_VALUE` + `@ModelAttribute ChatRequest`。Spring `@ModelAttribute` 无法直接反序列化多态 `List<ChatInputSchema>`，因此：
 - 在 `ChatRequest` 中新增可选字段 `String inputSchemas`（JSON 数组字符串）。
@@ -173,7 +173,7 @@ public record ChatCommand(
 
 ### 4.3 `LineReviewService` 改造
 
-文件：`src/main/java/com/summit/dp/workflow/application/linereview/LineReviewService.java`
+文件：`src/main/java/com/summit/lx/workflow/application/linereview/LineReviewService.java`
 
 不再预先调用 `LineReviewPrompt.render(review)` 拼成 `input`，改为：
 1. `ValidatedLineReview review = validator.validate(request);`
@@ -183,7 +183,7 @@ public record ChatCommand(
 
 ## 5. 输入 Schema 格式化器（策略模式）
 
-新建包：`com.summit.dp.workflow.application.chat.schema.formatter`
+新建包：`com.summit.lx.workflow.application.chat.schema.formatter`
 
 ### 5.1 策略接口
 
@@ -239,7 +239,7 @@ public interface InputSchemaFormatterStrategy<T extends ChatInputSchema> {
 
 ## 6. `RequestPreparer` 集成点
 
-文件：`src/main/java/com/summit/dp/workflow/application/chat/RequestPreparer.java`（`buildUserMessage`，约第 823–839 行）
+文件：`src/main/java/com/summit/lx/workflow/application/chat/RequestPreparer.java`（`buildUserMessage`，约第 823–839 行）
 
 1. 先解析普通附件图与普通文档，得到 `modelImages`、`docs.modelText()`、`docs.displayText()` 和 `allAttachments`。
 2. 调用 `chatInputSchemaFormatter.format(sessionId, docs.modelText(), modelImages.size(), chatCommand.inputSchemas())`。
@@ -334,7 +334,7 @@ GET /session/{sessionId}/attachments/{attachmentId}
 
 ### 8.4 消息列表返回契约（`SessionMessageVO`）
 
-在 `src/main/java/com/summit/dp/shared/vo/SessionMessageVO.java` 新增：
+在 `src/main/java/com/summit/lx/shared/vo/SessionMessageVO.java` 新增：
 
 ```java
 private List<ChatInputSchemaVO> inputSchemas;
