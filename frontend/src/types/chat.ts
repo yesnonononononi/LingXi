@@ -977,6 +977,8 @@ export interface UserConfigVO {
   browserSettings?: Partial<BrowserSettings> | null;
   /** 网址收藏列表（后端 settings.json 的 browser.collectUrls）；未设置时为空列表。 */
   collectUrls?: Partial<CollectUrl>[] | null;
+  /** 用量统计偏好（后端 settings.json 的 profileStats 节点）。 */
+  profileStats?: Partial<import('./tokenUsage').ProfileStatsConfig> | null;
   /** 执行收口后是否旁路自动沉淀记忆（默认 false）。 */
   autoMemoryDistill?: boolean;
   /**

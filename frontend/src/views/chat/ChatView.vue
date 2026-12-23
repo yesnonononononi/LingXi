@@ -711,6 +711,7 @@ import ContextEventCard from '../../components/chat/ContextEventCard.vue';
 import ScheduledTaskNoticeCard from '../../components/chat/ScheduledTaskNoticeCard.vue';
 import ScheduledTasksModal from '../../components/chat/ScheduledTasksModal.vue';
 import {useScheduledTaskNotifications} from '../../composables/useScheduledTaskNotifications';
+import {useTokenUsageAlertToast} from '../../composables/useTokenUsageAlertToast';
 import {useChatView} from './useChatView';
 import {useExecutionElapsedTimer} from './executionElapsedTimer';
 import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
@@ -984,6 +985,7 @@ const handleDismissContextFact = (id: string): void => {
 const isScheduledTasksModalOpen = ref(false);
 
 const scheduledNotifications = useScheduledTaskNotifications();
+useTokenUsageAlertToast();
 const handleOpenScheduledSession = (sessionId: string): void => {
   void handleSelectSidebarSession(sessionId);
 };

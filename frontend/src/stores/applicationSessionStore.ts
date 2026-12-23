@@ -4,6 +4,7 @@ import {ApplicationEventStream} from '../services/applicationEventStream';
 import {SessionAPI} from '../services/session';
 import type {SessionVO} from '../types/chat';
 import type {ScheduledTaskChangedEvent, ScheduledTaskNotificationEvent} from '../types/scheduledTask';
+import type {TokenUsageAlertEvent} from '../types/tokenUsage';
 import {isOk} from '../utils/api';
 
 export function mergeSessionState(states: Map<string, SessionVO>, session: SessionVO): void {
@@ -23,6 +24,7 @@ export const useApplicationSessionStore = defineStore('applicationSessions', () 
   const deleted = new Set<string>();
   const scheduledTaskListeners = new Set<(event: ScheduledTaskNotificationEvent) => void>();
   const scheduledTaskChangedListeners = new Set<(event: ScheduledTaskChangedEvent) => void>();
+  const tokenUsageAlertListeners = new Set<(event: TokenUsageAlertEvent) => void>();
   const stream = new ApplicationEventStream(event => {
     if (event.event === 'APPLICATION_READY') void synchronize();
     if (event.event === 'SESSION_STATE' && event.data) accept(event.data as SessionVO);
@@ -33,6 +35,10 @@ export const useApplicationSessionStore = defineStore('applicationSessions', () 
     if (event.event === 'SCHEDULED_TASK_CHANGED' && event.data) {
       const payload = event.data as ScheduledTaskChangedEvent;
       for (const listener of scheduledTaskChangedListeners) listener(payload);
+    }
+    if (event.event === 'TOKEN_USAGE_ALERT' && event.data) {
+      const payload = event.data as TokenUsageAlertEvent;
+      for (const listener of tokenUsageAlertListeners) listener(payload);
     }
   });
 
@@ -45,6 +51,12 @@ export const useApplicationSessionStore = defineStore('applicationSessions', () 
   function onScheduledTaskChanged(listener: (event: ScheduledTaskChangedEvent) => void): () => void {
     scheduledTaskChangedListeners.add(listener);
     return () => scheduledTaskChangedListeners.delete(listener);
+  }
+
+  /** 单日 Token 用量越线提醒订阅。 */
+  function onTokenUsageAlert(listener: (event: TokenUsageAlertEvent) => void): () => void {
+    tokenUsageAlertListeners.add(listener);
+    return () => tokenUsageAlertListeners.delete(listener);
   }
 
   function accept(session: SessionVO): void {
@@ -89,5 +101,5 @@ export const useApplicationSessionStore = defineStore('applicationSessions', () 
     stream.close();
   }
 
-  return { states, error, accept, forget, onScheduledTaskEvent, onScheduledTaskChanged, start, close };
+  return { states, error, accept, forget, onScheduledTaskEvent, onScheduledTaskChanged, onTokenUsageAlert, start, close };
 });

@@ -24,7 +24,7 @@
 import {computed, ref} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {t, useI18n} from '../../i18n';
-import type {HeatmapGranularity} from '../../utils/activityHeatmap';
+import type {HeatmapGranularity, HeatmapWeekStart} from '../../utils/activityHeatmap';
 import {
   buildDayUsageIndex,
   buildHeatmapLayout,
@@ -35,6 +35,7 @@ import {formatCompactCount} from '../../utils/tokenUsageFormat';
 import HeatmapGrid from './HeatmapGrid.vue';
 import HeatmapLegend from './HeatmapLegend.vue';
 import type {DailyTokenUsageVO} from '../../types/dailyTokenUsage';
+import type {HeatmapPalette} from '../../types/tokenUsage';
 
 const props = withDefaults(defineProps<{
   /** 数据；`null` 表示还没拿到（首次加载中或已失败）。 */
@@ -50,17 +51,23 @@ const props = withDefaults(defineProps<{
    * 所以那里传 false，只留卡片标题。独立页面没有别的总量，保持默认 true。</p>
    */
   showSummary?: boolean;
+  /** 热力图周起始日（默认周日以兼容独立页面，设置页按用户偏好传入）。 */
+  weekStartsOn?: HeatmapWeekStart;
+  /** 热力图色阶（BLUE 使用默认主题令牌，GREEN / GRAY 覆盖局部 CSS 变量）。 */
+  palette?: HeatmapPalette;
 }>(), {
   loading: false,
   errorMsg: '',
   compact: false,
   showSummary: true,
+  weekStartsOn: 'SUNDAY',
+  palette: 'BLUE',
 });
 
 const {locale} = useI18n();
 
 const year = computed(() => props.series?.year ?? new Date().getFullYear());
-const layout = computed(() => buildHeatmapLayout(year.value));
+const layout = computed(() => buildHeatmapLayout(year.value, props.weekStartsOn));
 const dayUsages = computed(() => buildDayUsageIndex(props.series?.days ?? []));
 
 /**
@@ -104,6 +111,7 @@ const summaryText = computed(() => {
   <SlotOutlet name="stats.activity.heatmap" kind="single" :owner="{ compact: !!compact, showSummary: !!showSummary }">
   <div
     :class="compact ? 'flex flex-col gap-2' : 'flex items-start gap-6'"
+    :data-palette="palette"
     data-role="activity-heatmap-panel"
   >
     <div :class="compact ? 'min-w-0' : 'min-w-0 flex-1'">
@@ -152,6 +160,7 @@ const summaryText = computed(() => {
           :values="values"
           :thresholds="thresholds"
           :granularity="granularity"
+          :week-starts-on="weekStartsOn"
         />
       </div>
 
@@ -162,3 +171,35 @@ const summaryText = computed(() => {
   </div>
   </SlotOutlet>
 </template>
+
+<style scoped>
+[data-palette="GREEN"] {
+  --lx-heat-low: #0e4429;
+  --lx-heat-mid: #006d32;
+  --lx-heat-high: #26a641;
+  --lx-heat-max: #39d353;
+}
+
+:global(html.light) [data-palette="GREEN"],
+:global(html[data-theme="light"]) [data-palette="GREEN"] {
+  --lx-heat-low: #bbf7d0;
+  --lx-heat-mid: #4ade80;
+  --lx-heat-high: #16a34a;
+  --lx-heat-max: #15803d;
+}
+
+[data-palette="GRAY"] {
+  --lx-heat-low: #27272a;
+  --lx-heat-mid: #52525b;
+  --lx-heat-high: #a1a1aa;
+  --lx-heat-max: #f4f4f5;
+}
+
+:global(html.light) [data-palette="GRAY"],
+:global(html[data-theme="light"]) [data-palette="GRAY"] {
+  --lx-heat-low: #d4d4d8;
+  --lx-heat-mid: #a1a1aa;
+  --lx-heat-high: #52525b;
+  --lx-heat-max: #18181b;
+}
+</style>

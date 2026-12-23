@@ -1,34 +1,83 @@
 import http from './interceptor';
 import type {Result} from './types';
 import type {DailyTokenUsageVO} from '../types/dailyTokenUsage';
-import type {TokenUsageSummaryVO} from '../types/tokenUsage';
+import type {
+  TokenUsageBreakdownParams,
+  TokenUsageBreakdownVO,
+  TokenUsageStatsQueryParams,
+  TokenUsageSummaryVO,
+} from '../types/tokenUsage';
+
+function buildStatsQuery(params?: TokenUsageStatsQueryParams): Record<string, string | number | boolean> {
+  const query: Record<string, string | number | boolean> = {};
+  if (params?.year !== undefined) {
+    query.year = params.year;
+  }
+  if (params?.includeAutomation !== undefined) {
+    query.includeAutomation = params.includeAutomation;
+  }
+  if (params?.timeZone) {
+    query.timeZone = params.timeZone;
+  }
+  return query;
+}
 
 /**
- * 今年每日 Token 用量。
+ * 每日 Token 用量（活动热力图数据源）。
  *
- * <p>一次请求拿整年数据（后端一条 `GROUP BY`），不走"拉会话列表再逐会话拉消息"的路子——
- * 那方案在会话数上是 O(n) 个 HTTP 请求，前端自己就把自己 DDoS 了。</p>
- *
- * <p><b>没有参数</b>：口径唯一、窗口唯一、切天已在结算时完成。这里曾经有
- * {@code year} / {@code metric} / {@code tzOffsetMinutes} 三个入参与配套的入参校验，
- * 它们现在都无处可传——留着只会让下一个调用方以为能查去年。</p>
+ * <p>支持按次传入 {@code year} / {@code includeAutomation} / {@code timeZone}；
+ * 省略时后端默认使用 settings.json 中生效的 profileStats 口径。</p>
  */
 export class DailyTokenUsageAPI {
-  static async dailyTokens(signal?: AbortSignal): Promise<Result<DailyTokenUsageVO>> {
-    return http.get<unknown, Result<DailyTokenUsageVO>>('/stats/daily-tokens', {signal});
+  static async dailyTokens(
+    paramsOrSignal?: TokenUsageStatsQueryParams | AbortSignal,
+    signal?: AbortSignal,
+  ): Promise<Result<DailyTokenUsageVO>> {
+    const isSignal = typeof AbortSignal !== 'undefined' && paramsOrSignal instanceof AbortSignal;
+    const params = isSignal ? undefined : (paramsOrSignal as TokenUsageStatsQueryParams | undefined);
+    const resolvedSignal = isSignal ? (paramsOrSignal as AbortSignal) : signal;
+    return http.get<unknown, Result<DailyTokenUsageVO>>('/stats/daily-tokens', {
+      params: buildStatsQuery(params),
+      signal: resolvedSignal,
+    });
   }
 }
 
 /**
- * Token 累计用量读数。
- *
- * <p>后端返回的是一份已经算好的单行快照（结算在终态事件之后异步进行），
- * 所以这里就是一次普通 GET：没有任何聚合参数，也没有「按会话/按模型」的维度可选 ——
- * 需要新维度时应当先在结算侧定义口径，而不是让前端在展示层再拼一遍。</p>
+ * Token 累计用量与分布读数。
  */
 export class TokenUsageStatsAPI {
-  static async summary(signal?: AbortSignal): Promise<Result<TokenUsageSummaryVO>> {
-    return http.get<unknown, Result<TokenUsageSummaryVO>>('/stats/token-usage', {signal});
+  static async summary(
+    paramsOrSignal?: TokenUsageStatsQueryParams | AbortSignal,
+    signal?: AbortSignal,
+  ): Promise<Result<TokenUsageSummaryVO>> {
+    const isSignal = typeof AbortSignal !== 'undefined' && paramsOrSignal instanceof AbortSignal;
+    const params = isSignal ? undefined : (paramsOrSignal as TokenUsageStatsQueryParams | undefined);
+    const resolvedSignal = isSignal ? (paramsOrSignal as AbortSignal) : signal;
+    return http.get<unknown, Result<TokenUsageSummaryVO>>('/stats/token-usage', {
+      params: buildStatsQuery(params),
+      signal: resolvedSignal,
+    });
+  }
+
+  static async breakdown(
+    params: TokenUsageBreakdownParams = {},
+    signal?: AbortSignal,
+  ): Promise<Result<TokenUsageBreakdownVO>> {
+    const query = buildStatsQuery(params);
+    if (params.groupBy) {
+      query.groupBy = params.groupBy;
+    }
+    if (params.range) {
+      query.range = params.range;
+    }
+    if (params.limit !== undefined) {
+      query.limit = params.limit;
+    }
+    return http.get<unknown, Result<TokenUsageBreakdownVO>>('/stats/token-breakdown', {
+      params: query,
+      signal,
+    });
   }
 
   /**

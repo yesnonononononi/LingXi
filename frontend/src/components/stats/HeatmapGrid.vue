@@ -12,11 +12,11 @@
 
 import {computed, ref} from 'vue';
 import {t, useI18n} from '../../i18n';
-import type {HeatmapCell, HeatmapGranularity, HeatmapLayout} from '../../utils/activityHeatmap';
+import type {HeatmapCell, HeatmapGranularity, HeatmapLayout, HeatmapWeekStart} from '../../utils/activityHeatmap';
 import {resolveHeatmapLevel, resolveWeekBounds} from '../../utils/activityHeatmap';
 import {formatCompactCount} from '../../utils/tokenUsageFormat';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   layout: HeatmapLayout;
   /**
    * 日期 → 当前档位下的取值（单日 / 整列合计 / 年初至今累计）。
@@ -29,7 +29,11 @@ const props = defineProps<{
   thresholds: readonly number[];
   /** 当前档位，只影响浮层措辞（单日 / 周区间 / 年初至今）。 */
   granularity: HeatmapGranularity;
-}>();
+  /** 周起始日：影响左侧周一/三/五行号对齐。 */
+  weekStartsOn?: HeatmapWeekStart;
+}>(), {
+  weekStartsOn: 'SUNDAY',
+});
 
 /** 单元格边长、间距与圆角（对齐 GitHub 的 10/2/2 视觉节奏）。 */
 const CELL = 10;
@@ -64,11 +68,14 @@ const cellX = (column: number): number => LABEL_WIDTH + column * PITCH;
 const cellY = (row: number): number => MONTH_ROW + row * PITCH;
 
 /** 星期标签只标周一/三/五：7 行全标会在 10px 的行距里挤成一团。 */
-const weekdayLabels = computed(() => [
-  {row: 1, text: t('activity.weekdayMon')},
-  {row: 3, text: t('activity.weekdayWed')},
-  {row: 5, text: t('activity.weekdayFri')},
-]);
+const weekdayLabels = computed(() => {
+  const offset = props.weekStartsOn === 'MONDAY' ? 0 : 1;
+  return [
+    {row: 0 + offset, text: t('activity.weekdayMon')},
+    {row: 2 + offset, text: t('activity.weekdayWed')},
+    {row: 4 + offset, text: t('activity.weekdayFri')},
+  ];
+});
 
 const monthFormatter = computed(() => new Intl.DateTimeFormat(locale.value, {month: 'short'}));
 

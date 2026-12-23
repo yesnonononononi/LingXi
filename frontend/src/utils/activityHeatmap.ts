@@ -54,18 +54,23 @@ const toIsoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
 
 const toUtcMs = (year: number, monthIndex: number, day: number): number => Date.UTC(year, monthIndex, day);
 
+export type HeatmapWeekStart = 'MONDAY' | 'SUNDAY';
+
 /**
  * 排出某一年的格子。
  *
- * <p>起点是 1 月 1 日所在周的周日，终点是 12 月 31 日所在周的周六。
+ * <p>默认按周日为行首（与历史用例兼容）；传入 {@code 'MONDAY'} 时按周一为行首（0=周一，6=周日）。
  * 年首之前与年尾之后的格子照样生成，但标记 {@code inYear: false}——渲染层必须把它们画成
- * 「没有数据」而不是「当天 0 用量」，否则用户会以为那些天自己什么都没干。</p>
+ * 「没有数据」而不是「当天 0 用量」。</p>
  */
-export function buildHeatmapLayout(year: number): HeatmapLayout {
+export function buildHeatmapLayout(year: number, weekStartsOn: HeatmapWeekStart = 'SUNDAY'): HeatmapLayout {
   const firstDayMs = toUtcMs(year, 0, 1);
   const lastDayMs = toUtcMs(year, 11, 31);
-  const leadingDays = new Date(firstDayMs).getUTCDay();
-  const trailingDays = 6 - new Date(lastDayMs).getUTCDay();
+  const firstDayOfWeek = new Date(firstDayMs).getUTCDay();
+  const lastDayOfWeek = new Date(lastDayMs).getUTCDay();
+  const leadingDays = weekStartsOn === 'MONDAY' ? (firstDayOfWeek + 6) % 7 : firstDayOfWeek;
+  const lastRow = weekStartsOn === 'MONDAY' ? (lastDayOfWeek + 6) % 7 : lastDayOfWeek;
+  const trailingDays = 6 - lastRow;
   const gridStartMs = firstDayMs - leadingDays * MS_PER_DAY;
 
   const totalCells = leadingDays + (lastDayMs - firstDayMs) / MS_PER_DAY + 1 + trailingDays;
