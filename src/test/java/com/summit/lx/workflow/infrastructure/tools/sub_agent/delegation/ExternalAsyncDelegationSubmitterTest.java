@@ -16,7 +16,7 @@ import com.summit.lx.execution.ExecutionStatusCodes;
 import com.summit.lx.execution.application.service.ExecutionCheckpointService;
 import com.summit.lx.session.application.service.ConversationTranscriptService;
 import com.summit.lx.turn.application.service.ChatTurnService;
-import com.summit.lx.workflow.application.acp.AcpClient;
+import com.summit.lx.acp.application.port.AcpClient;
 import com.summit.lx.workflow.application.chat.SubSessionTurnRecorder;
 import com.summit.lx.workflow.application.lifecycle.ExecutionLaunchGateway;
 import com.summit.lx.workflow.application.lifecycle.ExecutionLaunchSpec;

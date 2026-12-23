@@ -7,7 +7,7 @@ import com.agentclientprotocol.sdk.error.AcpTimeoutException;
 import com.agentclientprotocol.sdk.spec.AcpClientTransport;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 import com.summit.lx.acp.domain.AcpPeer;
-import com.summit.lx.workflow.application.acp.AcpClient;
+import com.summit.lx.acp.application.port.AcpClient;
 import com.summit.lx.workflow.application.acp.ExternalPermissionBroker;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;

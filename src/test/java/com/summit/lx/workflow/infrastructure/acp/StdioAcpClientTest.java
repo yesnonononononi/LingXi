@@ -11,7 +11,7 @@ import com.summit.lx.toolcall.application.convert.ToolCallConverter;
 import com.summit.lx.toolcall.domain.model.ToolCall;
 import com.summit.lx.toolcall.domain.model.ToolCallAction;
 import com.summit.lx.toolcall.domain.repo.ToolCallRepository;
-import com.summit.lx.workflow.application.acp.AcpClient;
+import com.summit.lx.acp.application.port.AcpClient;
 import com.summit.lx.workflow.application.acp.ExternalPermissionBroker;
 import com.summit.lx.workflow.application.projection.TurnViewBroadcaster;
 import com.summit.lx.workflow.infrastructure.stream.AgentEventPublisher;

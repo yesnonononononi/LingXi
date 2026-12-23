@@ -1,10 +1,9 @@
-package com.summit.lx.acp.infrastructure;
+package com.summit.lx.workflow.infrastructure.stream;
 
 import com.summit.core.conversation.event.Event;
 import com.summit.lx.acp.application.AcpEventMapper;
 import com.summit.lx.acp.contract.StreamEnvelope;
 import com.summit.lx.remote.application.RemoteCredentialResolver;
-import com.summit.lx.workflow.infrastructure.stream.AbstractEventTransport;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.ContextClosedEvent;

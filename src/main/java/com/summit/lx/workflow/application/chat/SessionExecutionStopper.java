@@ -5,7 +5,7 @@ import com.summit.lx.execution.domain.model.Execution;
 import com.summit.lx.execution.domain.repository.ExecutionRepository;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.repo.SessionRepository;
-import com.summit.lx.workflow.application.acp.AcpClient;
+import com.summit.lx.acp.application.port.AcpClient;
 import com.summit.lx.workflow.application.pending.PendingTaskService;
 import com.summit.lx.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.lx.workflow.infrastructure.lifecycle.SessionExecutionRegistry;

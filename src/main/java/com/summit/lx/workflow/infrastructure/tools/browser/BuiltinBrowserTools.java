@@ -1,6 +1,6 @@
 package com.summit.lx.workflow.infrastructure.tools.browser;
 
-import com.summit.lx.mcp.infrastructure.McpToolNaming;
+import com.summit.lx.mcp.domain.model.McpToolNaming;
 
 /**
  * 内置浏览器 MCP 工具名的单一口径。

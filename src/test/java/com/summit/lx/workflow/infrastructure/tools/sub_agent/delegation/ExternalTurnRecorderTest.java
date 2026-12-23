@@ -10,8 +10,8 @@ import com.summit.core.runtime.RuntimeListener;
 import com.summit.core.tool.ToolCallStatus;
 import com.summit.lx.execution.ExecutionEventMetadata;
 import com.summit.lx.session.application.service.ConversationTranscriptService;
-import com.summit.lx.workflow.application.acp.AcpClient.ToolCallPhase;
-import com.summit.lx.workflow.application.acp.AcpClient.ToolCallUpdate;
+import com.summit.lx.acp.application.port.AcpClient.ToolCallPhase;
+import com.summit.lx.acp.application.port.AcpClient.ToolCallUpdate;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 

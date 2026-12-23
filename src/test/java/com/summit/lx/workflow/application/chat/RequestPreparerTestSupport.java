@@ -8,7 +8,7 @@ import com.summit.lx.agent.domain.repository.AgentRepository;
 import com.summit.ddd.application.vo.Result;
 import com.summit.lx.execution.application.service.RuntimeConfigurationService;
 import com.summit.lx.mcp.application.service.McpService;
-import com.summit.lx.model.infrastructure.config.CompactionProperties;
+import com.summit.lx.model.application.config.CompactionProperties;
 import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.personalization.domain.repository.PersonalizationRepository;
 import com.summit.lx.session.InMemorySessionAttachmentStore;

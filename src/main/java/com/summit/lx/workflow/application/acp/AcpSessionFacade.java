@@ -1,11 +1,14 @@
-package com.summit.lx.acp.application;
+package com.summit.lx.workflow.application.acp;
 
 import com.summit.ddd.application.vo.PageResult;
+import com.summit.lx.acp.application.AcpConfigService;
+import com.summit.lx.acp.application.AcpEventMapper;
+import com.summit.lx.acp.application.AcpHistoryMapper;
 import com.summit.lx.acp.contract.AcpHistoryPage;
 import com.summit.lx.acp.contract.AcpRequests;
 import com.summit.lx.acp.contract.ContentBlock;
 import com.summit.lx.acp.contract.SessionSnapshot;
-import com.summit.lx.acp.infrastructure.AcpSseTransport;
+import com.summit.lx.workflow.infrastructure.stream.AcpSseTransport;
 import com.summit.lx.execution.application.service.ExecutionLocator;
 import com.summit.lx.session.application.command.SessionCommand;
 import com.summit.lx.session.application.service.SessionService;
@@ -17,7 +20,6 @@ import com.summit.lx.toolcall.api.dto.ToolCallDecisionCommand;
 import com.summit.lx.toolcall.api.dto.ToolCallDecisionReceipt;
 import com.summit.lx.toolcall.domain.model.ToolCallAction;
 import com.summit.lx.workflow.application.chat.ChatAcceptanceVO;
-import com.summit.lx.workflow.application.acp.ExternalPermissionBroker;
 import com.summit.lx.workflow.application.chat.ChatCommand;
 import com.summit.lx.workflow.application.chat.ChatService;
 import com.summit.lx.workflow.application.decision.VersionedToolCallDecisionService;

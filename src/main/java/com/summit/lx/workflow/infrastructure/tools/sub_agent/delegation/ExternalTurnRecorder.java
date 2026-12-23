@@ -9,7 +9,7 @@ import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.core.conversation.message.ToolMessageEntity;
 import com.summit.core.tool.ToolCallStatus;
 import com.summit.lx.session.application.service.ConversationTranscriptService;
-import com.summit.lx.workflow.application.acp.AcpClient;
+import com.summit.lx.acp.application.port.AcpClient;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.charset.StandardCharsets;

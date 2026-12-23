@@ -18,7 +18,7 @@ import com.summit.lx.session.application.service.ConversationTranscriptService;
 import com.summit.lx.shared.event.BlockEventType;
 import com.summit.lx.turn.application.service.ChatTurnService;
 import com.summit.lx.turn.domain.model.ChatTurnStatus;
-import com.summit.lx.workflow.application.acp.AcpClient;
+import com.summit.lx.acp.application.port.AcpClient;
 import com.summit.lx.workflow.application.chat.SubSessionTurnRecorder;
 import com.summit.lx.workflow.application.lifecycle.ExecutionLaunchGateway;
 import com.summit.lx.workflow.application.lifecycle.ExecutionLaunchSpec;

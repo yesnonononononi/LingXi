@@ -3,7 +3,7 @@ package com.summit.lx.acp.application;
 import com.summit.lx.acp.domain.AcpPeer;
 import com.summit.lx.acp.domain.AcpPeerRepository;
 import com.summit.lx.shared.exception.ClientException;
-import com.summit.lx.workflow.application.acp.AcpClient;
+import com.summit.lx.acp.application.port.AcpClient;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;

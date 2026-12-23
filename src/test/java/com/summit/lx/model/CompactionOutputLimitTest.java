@@ -24,7 +24,7 @@ import com.summit.core.model.chat.ChatModel;
 import com.summit.core.runtime.loop.ContextUsageReporter;
 import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.core.tool.ToolExecution;
-import com.summit.lx.model.infrastructure.config.CompactionProperties;
+import com.summit.lx.model.application.config.CompactionProperties;
 import com.summit.lx.model.api.controller.SettingsController;
 import com.summit.lx.model.application.service.ModelService;
 import com.summit.harness.springbootautoconfigure.config.ConversationConfig;

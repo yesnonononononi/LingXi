@@ -14,6 +14,7 @@ import com.summit.lx.mcp.application.service.McpSessionRegistry;
 import com.summit.lx.mcp.application.vo.McpConnectionStateVO;
 import com.summit.lx.mcp.application.vo.McpConnectionVO;
 import com.summit.lx.mcp.domain.model.Mcp;
+import com.summit.lx.mcp.domain.model.McpToolNaming;
 import com.summit.lx.mcp.domain.repository.McpRepository;
 import com.summit.lx.mcp.infrastructure.oauth.McpAuthorizationRequiredException;
 import com.summit.lx.shared.exception.ClientException;

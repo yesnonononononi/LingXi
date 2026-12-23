@@ -10,7 +10,7 @@ import com.summit.lx.acp.domain.AcpPeer;
 import com.summit.lx.acp.infrastructure.JsonAcpPeerRepository;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.shared.exception.ClientException;
-import com.summit.lx.workflow.application.acp.AcpClient;
+import com.summit.lx.acp.application.port.AcpClient;
 import com.summit.lx.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation.ExternalAsyncDelegationSubmitter;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.result.AsyncDelegationResultRenderer;

@@ -1,7 +1,7 @@
 package com.summit.lx.model.api.controller;
 
 import com.summit.ddd.application.vo.Result;
-import com.summit.lx.model.infrastructure.config.CompactionProperties;
+import com.summit.lx.model.application.config.CompactionProperties;
 import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.model.application.vo.CompactionParamsVO;
 import lombok.RequiredArgsConstructor;

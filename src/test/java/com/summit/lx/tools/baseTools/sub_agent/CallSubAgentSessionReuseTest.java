@@ -11,7 +11,7 @@ import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.execution.RuntimeConfigurationTestSupport;
 import com.summit.lx.mcp.application.service.McpService;
-import com.summit.lx.model.infrastructure.config.CompactionProperties;
+import com.summit.lx.model.application.config.CompactionProperties;
 import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.session.application.service.ConversationTranscriptService;

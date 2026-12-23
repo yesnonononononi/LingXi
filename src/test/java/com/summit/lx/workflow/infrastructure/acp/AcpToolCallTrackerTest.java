@@ -1,7 +1,7 @@
 package com.summit.lx.workflow.infrastructure.acp;
 
 import com.agentclientprotocol.sdk.spec.AcpSchema;
-import com.summit.lx.workflow.application.acp.AcpClient.ToolCallPhase;
+import com.summit.lx.acp.application.port.AcpClient.ToolCallPhase;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

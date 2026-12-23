@@ -1,4 +1,4 @@
-package com.summit.lx.mcp.infrastructure;
+package com.summit.lx.mcp.domain.model;
 
 /** 两种连接生命周期保持同一工具名，避免切换工作区后工具标识变化。 */
 public final class McpToolNaming {

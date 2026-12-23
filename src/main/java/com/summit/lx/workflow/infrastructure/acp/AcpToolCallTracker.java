@@ -3,7 +3,7 @@ package com.summit.lx.workflow.infrastructure.acp;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.summit.lx.workflow.application.acp.AcpClient;
+import com.summit.lx.acp.application.port.AcpClient;
 
 import java.util.ArrayList;
 import java.util.HashSet;

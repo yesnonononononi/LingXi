@@ -1,4 +1,4 @@
-package com.summit.lx.model.infrastructure.config;
+package com.summit.lx.model.application.config;
 
 import com.summit.core.agent.ContextWindow;
 import com.summit.core.conf.ModelBehavior;
