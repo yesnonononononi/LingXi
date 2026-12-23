@@ -3,6 +3,8 @@ import {computed, ref} from 'vue';
 import {syncBrowserSettings, syncBrowserUaSanitization} from '../utils/platform';
 import type {BrowserSettings, BrowserSettingsPatch} from '../types/browserSettings';
 import {DEFAULT_BROWSER_SETTINGS, normalizeBrowserSettings} from '../types/browserSettings';
+import type {CollectUrl} from '../types/collectUrl';
+import {clearLegacyCollectUrls, normalizeCollectUrls, readLegacyCollectUrls} from '../types/collectUrl';
 import {UserConfigAPI} from '../services/userConfig';
 import {notifySettingsChanged} from '../services/settingsBroadcast';
 import {isOk} from '../utils/api';
@@ -71,6 +73,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const subAgentMode = ref<boolean>(false);
   const browserUaSanitization = ref<boolean>(false);
   const browserSettings = ref<BrowserSettings>({...DEFAULT_BROWSER_SETTINGS});
+  /** 网址收藏列表（后端 settings.json 的 browser.collectUrls）；未收藏时为空数组。 */
+  const collectUrls = ref<CollectUrl[]>([]);
   /** 执行收口后是否旁路自动沉淀记忆（后端 user_configs.auto_memory_distill）。 */
   const autoMemoryDistill = ref<boolean>(false);
   /** 项目 wiki 目录最多展示的篇数（后端已归一，缺省 30）。 */
@@ -209,6 +213,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     syncBrowserUaSanitization(browserUaSanitization.value);
     browserSettings.value = normalizeBrowserSettings(config?.browserSettings);
     syncBrowserSettings(browserSettings.value);
+    collectUrls.value = normalizeCollectUrls(config?.collectUrls);
     autoMemoryDistill.value = config?.autoMemoryDistill === true;
     wikiMaxEntries.value = config?.wikiMaxEntries ?? null;
     wikiMaxTokens.value = config?.wikiMaxTokens ?? null;
@@ -271,6 +276,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
                 if (!isOk(result.code)) throw new Error(t('config.readFailed'));
         applyConfig(result.data);
         loaded.value = true;
+        await adoptLegacyCollectUrls();
         return true;
       } catch (error) {
         console.error('载入全局配置失败:', error);
@@ -302,6 +308,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'teamSize'
     | 'subAgentMode'
     | 'browserUaSanitization'
+    | 'collectUrls'
     | 'autoMemoryDistill'
     | 'wikiMaxEntries'
     | 'wikiMaxTokens'
@@ -340,6 +347,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'teamSize': return teamSize.value;
       case 'subAgentMode': return subAgentMode.value;
       case 'browserUaSanitization': return browserUaSanitization.value;
+      case 'collectUrls': return collectUrls.value;
       case 'autoMemoryDistill': return autoMemoryDistill.value;
       case 'wikiMaxEntries': return wikiMaxEntries.value;
       case 'wikiMaxTokens': return wikiMaxTokens.value;
@@ -383,6 +391,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
         browserUaSanitization.value = value as boolean;
         syncBrowserUaSanitization(browserUaSanitization.value);
         break;
+      case 'collectUrls': collectUrls.value = value as CollectUrl[]; break;
       case 'autoMemoryDistill': autoMemoryDistill.value = value as boolean; break;
       case 'wikiMaxEntries': wikiMaxEntries.value = value as number | null; break;
       case 'wikiMaxTokens': wikiMaxTokens.value = value as number | null; break;
@@ -459,6 +468,27 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     // 追平后通知其它窗口回读：它们的内存镜像此刻已经落后于后端真值。
     if (ok) notifySettingsChanged();
     return ok;
+  };
+
+  /**
+   * 整表保存网址收藏列表：后端做整表覆盖，收藏与取消收藏都提交完整列表。
+   *
+   * <p>乐观更新与失败回滚走 {@link patch} 同一条路径，调用方只看返回值。</p>
+   */
+  const saveCollectUrls = async (list: CollectUrl[]): Promise<boolean> => {
+    return patch('collectUrls', list, {collectUrls: list});
+  };
+
+  /**
+   * 旧版把书签存在 localStorage：设置行里没有收藏时整表搬一次并清掉旧键。
+   *
+   * <p>只在设置行为空时触发 —— 用户在新版里清空收藏后不会被旧键再灌回来。</p>
+   */
+  const adoptLegacyCollectUrls = async (): Promise<void> => {
+    if (collectUrls.value.length > 0) return;
+    const legacy = readLegacyCollectUrls();
+    if (legacy.length === 0) return;
+    if (await saveCollectUrls(legacy)) clearLegacyCollectUrls();
   };
 
   /**
@@ -587,6 +617,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     subAgentMode,
     browserUaSanitization,
     browserSettings,
+    collectUrls,
     autoMemoryDistill,
     wikiMaxEntries,
     wikiMaxTokens,
@@ -621,6 +652,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     reconcile,
     patch,
     patchBrowserSettings,
+    saveCollectUrls,
     saveModelRetry,
     setReasoningEffort,
   };

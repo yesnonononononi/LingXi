@@ -8,6 +8,7 @@ import com.summit.dp.shared.model.ContextWindowPreset;
 import com.summit.dp.shared.model.TranscriptionMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.user_configs.domain.model.BrowserSettings;
+import com.summit.dp.user_configs.domain.model.CollectUrl;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
 import com.summit.dp.user_configs.infrastructure.persistence.po.UserConfigPO;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Repository;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /** UserConfig 仓储实现 */
@@ -95,6 +97,7 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                 .subAgentMode(po.getTeam().getSubAgentMode())
                 .browserUaSanitization(po.getBrowser().getUaSanitization())
                 .browserSettings(toBrowserSettings(po.getBrowser()))
+                .collectUrls(toCollectUrls(po.getBrowser()))
                 .autoMemoryDistill(po.getBypass().getMemoryDistill())
                 .modelMaxRetries(model.getRetry().getMaxRetries())
                 .modelMaxRetryDelayMs(model.getRetry().getMaxDelayMs())
@@ -182,7 +185,8 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                 .plugin(UserConfigPO.Plugin.builder()
                         .prefsJson(model.getPluginPrefsJson())
                         .build())
-                .browser(toBrowserPO(model.getBrowserUaSanitization(), model.getBrowserSettings()))
+                .browser(toBrowserPO(model.getBrowserUaSanitization(), model.getBrowserSettings(),
+                        model.resolveCollectUrls()))
                 .createTime(model.getCreateAt())
                 .updateTime(model.getUpdateAt())
                 .build();
@@ -213,9 +217,11 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                 .build();
     }
 
-    private static UserConfigPO.Browser toBrowserPO(Boolean uaSanitization, BrowserSettings settings) {
+    private static UserConfigPO.Browser toBrowserPO(Boolean uaSanitization, BrowserSettings settings,
+                                                    List<CollectUrl> collectUrls) {
         UserConfigPO.Browser.BrowserBuilder builder = UserConfigPO.Browser.builder()
-                .uaSanitization(uaSanitization);
+                .uaSanitization(uaSanitization)
+                .collectUrls(toCollectUrlPOs(collectUrls));
         if (settings != null) {
             builder.autoOpenPanel(settings.getAutoOpenPanel())
                     .showAgentHud(settings.getShowAgentHud())
@@ -231,5 +237,34 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                     .proxyUrl(settings.getProxyUrl());
         }
         return builder.build();
+    }
+
+    /** 收藏列表为空时返回 null：未收藏过网址就不往 settings.json 里写一条空数组。 */
+    private static List<UserConfigPO.Browser.CollectUrl> toCollectUrlPOs(List<CollectUrl> collectUrls) {
+        if (collectUrls == null || collectUrls.isEmpty()) {
+            return null;
+        }
+        return collectUrls.stream()
+                .map(item -> UserConfigPO.Browser.CollectUrl.builder()
+                        .url(item.getUrl())
+                        .title(item.getTitle())
+                        .favicon(item.getFavicon())
+                        .createdAt(item.getCreatedAt())
+                        .build())
+                .toList();
+    }
+
+    private static List<CollectUrl> toCollectUrls(UserConfigPO.Browser browser) {
+        if (browser == null || browser.getCollectUrls() == null) {
+            return null;
+        }
+        return browser.getCollectUrls().stream()
+                .map(item -> CollectUrl.builder()
+                        .url(item.getUrl())
+                        .title(item.getTitle())
+                        .favicon(item.getFavicon())
+                        .createdAt(item.getCreatedAt())
+                        .build())
+                .toList();
     }
 }

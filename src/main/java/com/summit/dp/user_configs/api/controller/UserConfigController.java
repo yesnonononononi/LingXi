@@ -78,6 +78,7 @@ public class UserConfigController {
                 .subAgentMode(request.getSubAgentMode())
                 .browserUaSanitization(request.getBrowserUaSanitization())
                 .browserSettings(request.getBrowserSettings())
+                .collectUrls(request.getCollectUrls())
                 .autoMemoryDistill(request.getAutoMemoryDistill())
                 .wikiMaxEntries(request.getWikiMaxEntries())
                 .wikiMaxTokens(request.getWikiMaxTokens())

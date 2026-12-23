@@ -354,5 +354,25 @@ public class UserConfigPO {
         private Boolean allowDevtools;
         /** 独立代理地址（留空表示跟随系统代理）。 */
         private String proxyUrl;
+        /** 网址收藏列表（右侧栏网页面板的书签）；空表示未收藏任何网址。 */
+        private List<CollectUrl> collectUrls;
+
+        /** 网址收藏条目。 */
+        @Data
+        @Builder
+        @NoArgsConstructor
+        @AllArgsConstructor
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        public static class CollectUrl {
+            /** 收藏的网址（http/https 绝对地址）。 */
+            private String url;
+            /** 展示标题（空则由主机名回退）。 */
+            private String title;
+            /** 站点图标地址。 */
+            private String favicon;
+            /** 收藏时间（epoch 毫秒）。 */
+            private Long createdAt;
+        }
     }
 }

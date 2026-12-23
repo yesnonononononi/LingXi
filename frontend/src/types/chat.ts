@@ -4,6 +4,7 @@ import type {ResponsePosition} from '../utils/responseOrder';
 import type {TurnFileChangeVO, TurnViewVO} from './block';
 import type {ChatInputSchema} from './chatInputSchema';
 import type {BrowserSettings} from './browserSettings';
+import type {CollectUrl} from './collectUrl';
 import type {TranscriptionMode} from '../utils/enum';
 
 /** 消息角色定义 */
@@ -986,6 +987,8 @@ export interface UserConfigVO {
   browserUaSanitization?: boolean;
   /** 浏览器与自动化扩展设置（后端 settings.json 的 browser 节点）。 */
   browserSettings?: Partial<BrowserSettings> | null;
+  /** 网址收藏列表（后端 settings.json 的 browser.collectUrls）；未设置时为空列表。 */
+  collectUrls?: Partial<CollectUrl>[] | null;
   /** 执行收口后是否旁路自动沉淀记忆（默认 false）。 */
   autoMemoryDistill?: boolean;
   /**

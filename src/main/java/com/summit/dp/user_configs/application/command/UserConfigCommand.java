@@ -1,7 +1,10 @@
 package com.summit.dp.user_configs.application.command;
 
 import com.summit.dp.user_configs.domain.model.BrowserSettings;
+import com.summit.dp.user_configs.domain.model.CollectUrl;
 import lombok.Builder;
+
+import java.util.List;
 
 /**
  * UserConfig 应用层命令：全字段可选，{@code null} 或 present 标记为假一律表示「保持原值」。
@@ -64,6 +67,8 @@ public record UserConfigCommand(
         Boolean subAgentMode,
         Boolean browserUaSanitization,
         BrowserSettings browserSettings,
+        /** 网址收藏列表（整表替换）；null 表示保持原值。 */
+        List<CollectUrl> collectUrls,
         Boolean autoMemoryDistill,
         /** 项目 wiki 篇数上限；null 表示保持原值。 */
         Integer wikiMaxEntries,

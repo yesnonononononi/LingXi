@@ -13,6 +13,7 @@ import lombok.Getter;
 import lombok.NonNull;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -212,6 +213,13 @@ public class UserConfig {
 
     /** 内嵌浏览器与自动化完整偏好（对应 settings.json 的 browser 分组）。 */
     private BrowserSettings browserSettings;
+
+    /**
+     * 网址收藏列表（对应 settings.json 的 {@code browser.collectUrls}）：右侧栏网页面板的书签。
+     *
+     * <p>空值表示尚未收藏任何网址；读取时归一到空列表，写入时整表覆盖。</p>
+     */
+    private List<CollectUrl> collectUrls;
 
     /**
      * 执行收口后是否旁路自动沉淀记忆。
@@ -527,6 +535,34 @@ public class UserConfig {
     /** 读取侧归一：未设置字段按默认值补全。 */
     public BrowserSettings resolveBrowserSettings() {
         return BrowserSettings.resolved(this.browserSettings);
+    }
+
+    /**
+     * 覆盖式更新网址收藏列表：整表替换，非 http/https 地址直接拒绝并指出是哪一条。
+     *
+     * <p>收藏与取消收藏都由前端算出完整列表提交，这里不做增量合并；去重与标题回退落在
+     * {@link CollectUrl#sanitize(List)}。拒绝而不是静默丢弃，是为了让「传了却没收进去」这件事
+     * 当场暴露：收藏失败的按钮状态必须和落盘的列表一致。</p>
+     */
+    public void changeCollectUrls(List<CollectUrl> collectUrls) {
+        List<CollectUrl> items = collectUrls == null ? List.of() : collectUrls;
+        for (CollectUrl item : items) {
+            if (item == null) {
+                continue;
+            }
+            String url = item.getUrl() == null ? "" : item.getUrl().trim();
+            if (url.isEmpty()) {
+                continue;
+            }
+            throwIf(!CollectUrl.isSupportedUrl(url), "收藏网址必须是 http/https 地址: " + url);
+        }
+        this.collectUrls = CollectUrl.sanitize(items);
+        update();
+    }
+
+    /** 读取侧归一：设置行缺失或手改出的非法条目一律剔除，前端拿到的永远是可打开的干净列表。 */
+    public List<CollectUrl> resolveCollectUrls() {
+        return CollectUrl.sanitize(this.collectUrls);
     }
 
     /** 切换执行后自动沉淀记忆开关；{@code null} 表示回到默认（关闭），由读取侧归一。 */
