@@ -58,13 +58,15 @@ public class AgentServiceImpl implements AgentService {
     }
 
     @Override
-    public Result<Void> add(AgentCommand command) {
+    public Result<AgentVO> add(AgentCommand command) {
         String error = validator.validateForCreate(command);
         if (error != null) throw new ClientException(error);
         Agent model = toModel(command);
         model.changeStatus(Agent.STATUS_ENABLED);
-        repository.save(model);
-        return Result.success();
+        // 新建即回传记录本身：调用方要立刻定位刚建的那一条，按名字反查在重名时会选错人。
+        AgentVO vo = toVO(model);
+        vo.setId(repository.saveReturningId(model));
+        return Result.success(vo);
     }
 
         @Override

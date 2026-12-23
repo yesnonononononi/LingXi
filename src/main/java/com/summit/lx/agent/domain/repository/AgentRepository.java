@@ -44,4 +44,14 @@ public interface AgentRepository extends RepositoryTemplate<Agent, Long> {
      * @param ids 待删除的标识；空集合直接返回
      */
     void deleteByIds(Collection<Long> ids);
+
+    /**
+     * 新增记录并回传生成的标识：新建接口把标识交给调用方，免得调用方按名字去列表里反查（重名即选错人）。
+     *
+     * <p>标识仍由仓储生成，调用方不预先造 id —— 生成点只有一个。</p>
+     *
+     * @param agent 待新增的 Agent（{@code id} 为空）
+     * @return 落库后的标识
+     */
+    Long saveReturningId(Agent agent);
 }

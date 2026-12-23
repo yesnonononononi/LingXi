@@ -16,7 +16,8 @@ public interface AgentService {
 
     Result<PageResult<AgentVO>> findPage(Integer page, Integer pageSize);
 
-    Result<Void> add(AgentCommand command);
+    /** 新增智能体，回传新建记录：调用方靠它定位刚建的那一条，不按名字反查。 */
+    Result<AgentVO> add(AgentCommand command);
 
     Result<Void> update(AgentCommand command);
 

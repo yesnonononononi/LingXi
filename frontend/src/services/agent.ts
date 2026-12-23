@@ -280,9 +280,9 @@ export class AgentAPI {
     return http.get<any, Result<AgentVO>>('/agent/default');
   }
 
-  /** 创建 Agent (POST /agent/add) */
-  static async add(data: CreateAgentRequest): Promise<Result<void>> {
-    return http.post<any, Result<void>>('/agent/add', data);
+  /** 创建 Agent (POST /agent/add)，回传新建记录（含标识）：前端据此选中刚建的那一条 */
+  static async add(data: CreateAgentRequest): Promise<Result<AgentVO>> {
+    return http.post<any, Result<AgentVO>>('/agent/add', data);
   }
 
   /** 更新 Agent (POST /agent/update) */

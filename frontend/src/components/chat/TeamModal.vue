@@ -312,13 +312,12 @@ const handleSaveAgent = async () => {
 
       if (isOk(res.code)) {
         await loadAgents();
-        const created = availableAgents.value.find(a => a.name === agentFormName.value.trim());
-        if (created) {
-          if (!selectedAgentIds.value.includes(created.id)) {
-            selectedAgentIds.value.push(created.id);
-            if (!commanderAgentId.value) {
-              commanderAgentId.value = created.id;
-            }
+        // 新建接口回传记录本身：按名字去列表里反查，重名时会把别人的 id 勾进来。
+        const created = res.data;
+        if (created && !selectedAgentIds.value.includes(created.id)) {
+          selectedAgentIds.value.push(created.id);
+          if (!commanderAgentId.value) {
+            commanderAgentId.value = created.id;
           }
         }
         closeAgentForm();

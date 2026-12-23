@@ -45,8 +45,9 @@ public class AgentController {
         return Result.success(service.defaultAgent());
     }
 
+    /** 新增智能体：回传新建记录（含标识），前端据此选中刚建的那一条。 */
     @PostMapping("/add")
-    public Result<Void> add(@RequestBody AgentCommand command) {
+    public Result<AgentVO> add(@RequestBody AgentCommand command) {
         return service.add(command);
     }
 

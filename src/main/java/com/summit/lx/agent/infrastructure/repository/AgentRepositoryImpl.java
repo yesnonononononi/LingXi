@@ -102,6 +102,12 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
         store.access(true, records -> records.removeIf(po -> ids.contains(resolveId(po))));
     }
 
+    /** 新增并回传生成的标识：取号回调由框架 save 给出，仓储不另造一套 id 规则。 */
+    @Override
+    public Long saveReturningId(Agent agent) {
+        return save(agent, AgentPO::getId).longValue();
+    }
+
     @Override
     protected Agent toModel(AgentPO po) {
         return Agent.builder()

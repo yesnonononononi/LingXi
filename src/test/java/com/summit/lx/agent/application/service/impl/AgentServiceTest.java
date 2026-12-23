@@ -5,6 +5,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.lx.agent.application.command.AgentBatchDeleteCommand;
 import com.summit.lx.agent.application.command.AgentBatchModelCommand;
 import com.summit.lx.agent.application.command.AgentCommand;
+import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.agent.domain.model.Agent;
 import com.summit.lx.agent.domain.repository.AgentRepository;
 import com.summit.lx.model.application.service.ModelService;
@@ -79,19 +80,21 @@ class AgentServiceTest {
         AgentCommand command = validCreate();
         command.setName("   ");
         assertThrows(ClientException.class, () -> service.add(command));
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveReturningId(any());
     }
 
     @Test
-    @DisplayName("新增：校验通过则以「启用」态落库")
+    @DisplayName("新增：校验通过则以「启用」态落库，并回传新建记录的标识")
     void addPersistsEnabledAgent() {
         stubValidDependencies();
-        service.add(validCreate());
+        when(repository.saveReturningId(any())).thenReturn(99L);
+        Result<AgentVO> result = service.add(validCreate());
 
         ArgumentCaptor<Agent> saved = ArgumentCaptor.forClass(Agent.class);
-        verify(repository).save(saved.capture());
+        verify(repository).saveReturningId(saved.capture());
         assertEquals("客服助手", saved.getValue().getName());
         assertEquals(Agent.STATUS_ENABLED, saved.getValue().getStatus());
+        assertEquals(99L, result.getData().getId(), "新建接口回传标识，前端据此定位刚建的那一条");
     }
 
     @Test
@@ -190,7 +193,7 @@ class AgentServiceTest {
         assertThrows(ClientException.class, () -> service.add(missing), "既未跟随默认也不给档位：拒成业务错误");
 
         ArgumentCaptor<Agent> saved = ArgumentCaptor.forClass(Agent.class);
-        verify(repository, times(2)).save(saved.capture());
+        verify(repository, times(2)).saveReturningId(saved.capture());
         assertTrue(saved.getAllValues().get(0).isFollowDefaultPermission(), "跟随默认档位");
         assertNull(saved.getAllValues().get(0).getPermissionMode(), "跟随默认档位时不落具体档位");
         assertEquals(AgentPermissionMode.FULL_ACCESS, saved.getAllValues().get(1).getPermissionMode());
@@ -433,7 +436,7 @@ class AgentServiceTest {
 
         ClientException error = assertThrows(ClientException.class, () -> service.add(command));
         assertEquals(Agent.MODEL_REQUIRED_MESSAGE, error.getMessage());
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveReturningId(any());
     }
 
     private AgentCommand effortCommand(String effort) {
@@ -503,7 +506,7 @@ class AgentServiceTest {
         trimmed.setRequireSkills(List.of(" alpha ", "beta"));
         ArgumentCaptor<Agent> saved = ArgumentCaptor.forClass(Agent.class);
         service.add(trimmed);
-        verify(repository).save(saved.capture());
+        verify(repository).saveReturningId(saved.capture());
         assertEquals(List.of("alpha", "beta"), saved.getValue().getRequireSkills());
 
         Agent existing = plainAgent(7L, "助手");
