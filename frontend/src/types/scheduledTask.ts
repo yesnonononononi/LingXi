@@ -46,7 +46,7 @@ export interface ScheduledTaskVO {
   attachments?: ScheduledTaskAttachment[] | null;
   modelId?: string | null;
   agentId?: string | null;
-  workspaceId?: string | null;
+  /** 工作目录；null 表示未绑定（执行时工作区为 NONE）。 */
   cwd?: string | null;
   permissionMode: ScheduledTaskPermissionMode;
   scheduleType: ScheduledTaskScheduleType;
@@ -81,7 +81,7 @@ export interface ScheduledTaskCommand {
   inputText: string;
   modelId?: string | null;
   agentId?: string | null;
-  workspaceId?: string | null;
+  /** 任务的工作目录（空 = 未绑定）；后端只认该字段，不再有 workspaceId。 */
   cwd?: string | null;
   permissionMode: ScheduledTaskPermissionMode;
   scheduleType: ScheduledTaskScheduleType;

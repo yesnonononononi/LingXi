@@ -62,11 +62,18 @@ const MUTATIONS: MutationTable = {
     assert.match(source, anchor, '补丁锚点失效：找不到 modelId 回填');
     return source.replace(anchor, '');
   },
+  // 注回原缺陷：提交仍发旧字段 workspaceId，而服务端命令对象只认 cwd。
+  'panel-sends-legacy-workspace-id': source => {
+    const anchor = /[ \t]*cwd: form\.cwd \|\| null,/;
+    assert.match(source, anchor, '补丁锚点失效：找不到 cwd 提交行');
+    return source.replace(anchor, '\n    workspaceId: form.cwd || null,');
+  },
 };
 
 const PANEL_MUTATIONS: MutationTable = {
   'panel-ignores-initial-task': MUTATIONS['panel-ignores-initial-task']!,
   'panel-drops-model-backfill': MUTATIONS['panel-drops-model-backfill']!,
+  'panel-sends-legacy-workspace-id': MUTATIONS['panel-sends-legacy-workspace-id']!,
 };
 
 /** 宿主侧变异：编辑态点「新建」时面板不重挂载（回落到上一条任务的配置）。 */
@@ -94,7 +101,7 @@ const MODELS = [
   {id: '89', name: 'claude', modelName: 'claude', providerName: 'Anthropic'},
 ];
 const AGENTS = [{id: '99', name: '调研员'}];
-const WORKSPACES = [{id: '5', name: '夜间仓库'}];
+const WORKSPACES = [{id: '5', name: '夜间仓库', hostDir: '/repo/night'}];
 
 /** 一条「每个字段都和默认值不同」的任务快照：字段漏回填必然看得见。 */
 const TASK = {
@@ -112,7 +119,7 @@ const TASK = {
   permissionMode: 'FULL_ACCESS' as const,
   modelId: '88',
   agentId: '99',
-  workspaceId: '5',
+  cwd: '/repo/night',
   status: 'ACTIVE' as const,
   running: false,
   createdAt: '2026-01-01T00:00:00Z',
@@ -216,7 +223,8 @@ test('编辑任务：保存提交的是原任务配置 + 原任务 id（不是�
   // 三个「指定」下拉漏回填时这里会变成 null（界面表现为「使用默认配置」）。
   assert.equal(command.modelId, '88', '指定模型未回填');
   assert.equal(command.agentId, '99', '指定 Agent 未回填');
-  assert.equal(command.workspaceId, '5', '工作空间未回填');
+  assert.equal(command.workspaceId, undefined, '提交载荷不再带已下线的 workspaceId');
+  assert.equal(command.cwd, '/repo/night', '工作目录未回填');
 });
 
 test('cron 任务：调度方式与表达式回填，间隔输入让位且提交不带 intervalMs', async context => {

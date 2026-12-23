@@ -53,7 +53,8 @@ type FormState = {
   permission: ScheduledTaskPermissionMode;
   modelId: string;
   agentId: string;
-  workspaceId: string;
+  /** 工作目录路径：下拉选的是工作空间，值取它的目录；空串 = 未绑定。 */
+  cwd: string;
   runImmediately: boolean;
 };
 
@@ -76,7 +77,7 @@ function defaultForm(): FormState {
     permission: 'READ_ONLY_REVIEW',
     modelId: '',
     agentId: '',
-    workspaceId: '',
+    cwd: '',
     runImmediately: false,
   };
 }
@@ -101,7 +102,7 @@ function formFromTask(task: ScheduledTaskVO): FormState {
     permission: task.permissionMode,
     modelId: task.modelId ?? '',
     agentId: task.agentId ?? '',
-    workspaceId: task.workspaceId ?? '',
+    cwd: task.cwd ?? '',
     // 「保存后立即执行」是这次保存的动作开关，不是任务配置，编辑既有任务时永远从关闭开始。
     runImmediately: false,
   };
@@ -113,7 +114,7 @@ const pendingFiles = ref<File[]>([]);
 
 /*
  * 下拉选项全部用字符串值：LxSelect 的比较契约是按字符串，空串即「不绑定 / 用默认」，
- * 与表单里 modelId/agentId/workspaceId 的空串语义天然一致。
+ * 与表单里 modelId/agentId/cwd 的空串语义天然一致。
  */
 /** 调度方式：两选项互斥，选中哪一方就只提交哪一方的参数。 */
 const scheduleTypeOptions = computed<SelectOption<ScheduledTaskScheduleType>[]>(() => [
@@ -127,10 +128,24 @@ const permissionOptions = computed<SelectOption<ScheduledTaskPermissionMode>[]>(
   { value: 'FULL_ACCESS', label: t('chat.scheduledTasks.permissions.fullAccess') },
 ]);
 
-const workspaceOptions = computed<SelectOption<string>[]>(() => [
-  { value: '', label: t('chat.scheduledTasks.fields.noneOption') },
-  ...props.workspaces.map(ws => ({ value: String(ws.id), label: ws.name || ws.workDir || String(ws.id) })),
-]);
+/**
+ * 工作目录下拉：选项值直接就是目录路径 —— 后端只认 `cwd`，工作空间书签只是选目录的入口。
+ *
+ * <p>任务当前的目录不在书签里（书签已被删、或由 Agent 继承会话目录建出来）时要补一条当前值，
+ * 否则下拉回落到「不绑定」，一点保存就把任务原有的工作目录抹掉，而且用户看不出来。</p>
+ */
+const workspaceOptions = computed<SelectOption<string>[]>(() => {
+  const options: SelectOption<string>[] = [{ value: '', label: t('chat.scheduledTasks.fields.noneOption') }];
+  const push = (value: string, label: string): void => {
+    if (value && !options.some(option => option.value === value)) options.push({ value, label });
+  };
+  for (const ws of props.workspaces) {
+    const dir = (ws.hostDir || ws.workDir || '').trim();
+    push(dir, ws.name || dir);
+  }
+  push(form.cwd, form.cwd);
+  return options;
+});
 
 const modelOptions = computed<SelectOption<string>[]>(() => [
   { value: '', label: t('chat.scheduledTasks.fields.defaultOption') },
@@ -208,7 +223,7 @@ function submit(): void {
     inputText: form.inputText.trim(),
     modelId: form.modelId || null,
     agentId: form.agentId || null,
-    workspaceId: form.workspaceId || null,
+    cwd: form.cwd || null,
     permissionMode: form.permission,
     scheduleType: form.scheduleType,
     intervalMs: isCron ? null : Math.round(intervalSeconds * 1000),
@@ -306,7 +321,7 @@ defineExpose({ markUploadRetry });
           <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.workspace') }}</span>
           <LxSelect
             id="scheduled-task-workspace"
-            v-model="form.workspaceId"
+            v-model="form.cwd"
             data-testid="scheduled-workspace-select"
             :label="t('chat.scheduledTasks.fields.workspace')"
             :options="workspaceOptions"
