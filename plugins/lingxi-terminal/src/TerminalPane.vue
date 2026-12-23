@@ -597,13 +597,21 @@ void nextTick(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  padding: 6px 8px;
 }
 
+/* padding 必须落在外层 .stage，不能写在 hostEl (.viewport) 上：
+ * FitAddon 读 parentElement 的 border-box 宽高且只扣 .xterm 自身 padding，
+ * hostEl 带 padding 会让 .xterm-screen 宽出 16px、盖住 .xterm-viewport 右侧滚动条并裁切末行。 */
 .viewport {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 6px 8px;
+  min-width: 0;
   overflow: hidden;
+}
+
+.viewport > div {
+  height: 100%;
 }
 
 .searchBar {
