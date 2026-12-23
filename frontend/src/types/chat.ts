@@ -1097,6 +1097,8 @@ export interface AgentVO {
   id: number | string;
   name: string;
   modelId?: number | string;
+  /** 是否显式跟随默认模型；模型留空且这一位不为真 = 「未配置模型」故障态 */
+  followDefaultModel?: boolean;
   toolList?: string[];
   prompt?: string;
   description?: string;
@@ -1153,8 +1155,15 @@ export interface UpdateTeamRequest {
 /** Agent 创建请求 */
 export interface CreateAgentRequest {
   name: string;
-  /** 基座模型；{@code 0} 表示跟随当前默认模型 */
-  modelId: number | string;
+  /** 基座模型；与 {@code followDefaultModel} 互斥，跟随默认模型时不传，更新时不传 = 不修改 */
+  modelId?: number | string;
+  /**
+   * 显式跟随默认模型。
+   *
+   * <p>{@code true} = 切到跟随并清掉已绑定模型；{@code false} = 不跟随，必须同时给出 {@code modelId}；
+   * 不传 = 不修改这一位（更新时）。</p>
+   */
+  followDefaultModel?: boolean;
   prompt: string;
   description?: string;
   /** 头像（Emoji 或图片 URL），可空 */

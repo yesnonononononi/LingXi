@@ -28,7 +28,7 @@ export function useAgentsTab() {
   const agentForm = ref({
     name: '',
     modelId: '' as number | string,
-    /** 跟随当前默认模型：勾上时提交 modelId = 0，用户不必为它单独绑一个模型 */
+    /** 跟随当前默认模型：勾上时只传开关，不绑具体模型 */
     followDefaultModel: false,
     description: '',
     avatar: '',
@@ -245,8 +245,8 @@ export function useAgentsTab() {
     agentForm.value = {
       name: agent.name || '',
       modelId: agent.modelId ?? '',
-      // 没有绑定模型的记录就是「跟随默认模型」态，表单必须如实回填。
-      followDefaultModel: !agent.modelId,
+      // 跟随位以后端 AgentVO 为准：既然不跟随就没绑模型，那是待用户补的「未配置」态，不当跟随。
+      followDefaultModel: agent.followDefaultModel === true,
       description: agent.description || '',
       avatar: agent.avatar || '',
       prompt: agent.prompt || '',
@@ -295,14 +295,16 @@ export function useAgentsTab() {
 
     isSubmittingAgent.value = true;
     try {
-      // 跟随默认模型时传 0：后端把这个值归一为「未绑定」，有别于「不修改」。
-      const modelId = agentForm.value.followDefaultModel ? 0 : agentForm.value.modelId;
+      // 模型来源走显式开关：跟随默认模型时只传开关，不传 modelId（后端据此清掉已绑定模型）。
+      const followDefaultModel = agentForm.value.followDefaultModel;
+      const modelId = followDefaultModel ? undefined : agentForm.value.modelId;
       const reasoningEffort = agentForm.value.reasoningEffort;
       if (editingAgentId.value) {
         const res = await AgentAPI.update({
           id: editingAgentId.value,
           name: agentForm.value.name.trim(),
           modelId,
+          followDefaultModel,
           description: agentForm.value.description.trim() || undefined,
           // 更新时始终传字符串：空串 = 清除头像；不传 = 不修改
           avatar: agentForm.value.avatar.trim(),
@@ -324,6 +326,7 @@ export function useAgentsTab() {
         const res = await AgentAPI.add({
           name: agentForm.value.name.trim(),
           modelId,
+          followDefaultModel,
           description: agentForm.value.description.trim() || undefined,
           avatar: agentForm.value.avatar.trim() || undefined,
           prompt: agentForm.value.prompt.trim(),
