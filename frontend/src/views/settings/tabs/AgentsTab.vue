@@ -571,9 +571,20 @@ const avatarFallbackChar = computed(() => {
           </div>
 
           <div>
-            <label for="agent-permission-select" class="block font-medium mb-1.5 text-lx-secondary">
-              {{ t('settings.agents.permissionModeLabel') }}
-            </label>
+            <div class="flex items-center justify-between gap-3 mb-1.5">
+              <label for="agent-permission-select" class="font-medium text-lx-secondary">
+                {{ t('settings.agents.permissionModeLabel') }}
+                <span v-if="!agentForm.followDefaultPermission" class="text-lx-danger">*</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                <LxCheckbox
+                  v-model="agentForm.followDefaultPermission"
+                  :disabled="editingIsDefaultAgent"
+                  data-testid="agent-follow-default-permission"
+                />
+                <span class="text-lx-secondary">{{ t('settings.agents.followDefaultPermissionLabel') }}</span>
+              </label>
+            </div>
             <!-- 权限档位：该智能体执行时的审批与文件边界；默认智能体的这一档位就是全局权限 -->
             <SettingsSelect
               id="agent-permission-select"
@@ -581,10 +592,13 @@ const avatarFallbackChar = computed(() => {
               :model-value="agentForm.permissionMode"
               :options="agentPermissionModeOptions"
               :is-dark="isDark"
+              :disabled="agentForm.followDefaultPermission"
               data-testid="agent-permission-mode"
               @update:model-value="agentForm.permissionMode = $event as AgentPermissionMode"
             />
-            <p class="mt-1 text-[11px] text-lx-muted">{{ t('settings.agents.permissionModeDesc') }}</p>
+            <p class="mt-1 text-[11px] text-lx-muted">
+              {{ editingIsDefaultAgent ? t('settings.agents.defaultAgentPermissionHint') : t('settings.agents.permissionModeDesc') }}
+            </p>
           </div>
         </section>
 

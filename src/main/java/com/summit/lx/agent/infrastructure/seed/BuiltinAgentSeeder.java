@@ -53,6 +53,8 @@ public class BuiltinAgentSeeder implements ApplicationRunner {
                 .modelId(null)
                 .followDefaultModel(true)
                 .reasoningEffort(definition.reasoningEffort())
+                // 出厂档位显式落值：不靠「空值即审批模式」的隐式缺省。
+                .permissionMode(definition.permissionMode())
                 .delegatable(definition.delegatable())
                 .builtinKey(definition.builtinKey())
                 .status(Agent.STATUS_ENABLED)

@@ -50,6 +50,7 @@ class AgentServiceTest {
         command.setName("客服助手");
         command.setModelId(9L);
         command.setPrompt("你是助手");
+        command.setFollowDefaultPermission(true);
         return command;
     }
 
@@ -176,23 +177,28 @@ class AgentServiceTest {
     }
 
     @Test
-    @DisplayName("新增：权限档位未传落在审批模式，传了按可选档位落库")
+    @DisplayName("新增：跟随默认档位不落具体档位，显式档位按传入落库，两者都没给直接拒")
     void addCarriesPermissionMode() {
         stubValidDependencies();
         service.add(validCreate());
         AgentCommand full = validCreate();
+        full.setFollowDefaultPermission(false);
         full.setPermissionMode("full_access");
         service.add(full);
+        AgentCommand missing = validCreate();
+        missing.setFollowDefaultPermission(false);
+        assertThrows(ClientException.class, () -> service.add(missing), "既未跟随默认也不给档位：拒成业务错误");
 
         ArgumentCaptor<Agent> saved = ArgumentCaptor.forClass(Agent.class);
         verify(repository, times(2)).save(saved.capture());
-        assertEquals(AgentPermissionMode.APPROVAL_REQUIRED, saved.getAllValues().get(0).getPermissionMode(),
-                "智能体权限档位不可为空，缺省审批模式");
+        assertTrue(saved.getAllValues().get(0).isFollowDefaultPermission(), "跟随默认档位");
+        assertNull(saved.getAllValues().get(0).getPermissionMode(), "跟随默认档位时不落具体档位");
         assertEquals(AgentPermissionMode.FULL_ACCESS, saved.getAllValues().get(1).getPermissionMode());
+        assertFalse(saved.getAllValues().get(1).isFollowDefaultPermission());
     }
 
     @Test
-    @DisplayName("更新：只传权限档位也能落库；空串与只读审阅拒绍写入，已存值不变")
+    @DisplayName("更新：只传权限档位也能落库；空串与未知档位拒绍写入，已存值不变")
     void updateAppliesPermissionModeOnly() {
         stubValidDependencies();
         Agent existing = Agent.builder().id(1L).name("旧名").modelId(9L).prompt("旧词").build();
@@ -203,25 +209,40 @@ class AgentServiceTest {
         command.setPermissionMode("delegated_approval");
         service.update(command);
         assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, existing.getPermissionMode());
+        assertFalse(existing.isFollowDefaultPermission());
 
         command.setPermissionMode("");
         ClientException blank = assertThrows(ClientException.class, () -> service.update(command));
-        assertTrue(blank.getMessage().contains("不能为空"), blank.getMessage());
+        assertTrue(blank.getMessage().contains("权限档位"), blank.getMessage());
         command.setPermissionMode("TURBO");
         assertThrows(ClientException.class, () -> service.update(command));
         assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, existing.getPermissionMode(), "被拒的写入不得改动已存值");
 
+        command.setFollowDefaultPermission(true);
+        service.update(command);
+        assertTrue(existing.isFollowDefaultPermission(), "跟随默认档位");
+        assertNull(existing.getPermissionMode(), "跟随默认档位时清掉已绑定档位");
+
+        command.setFollowDefaultPermission(false);
         command.setPermissionMode(AgentPermissionMode.READ_ONLY_REVIEW.name());
         service.update(command);
         assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, existing.getPermissionMode(), "只读访问也是可选档位");
+        assertFalse(existing.isFollowDefaultPermission());
     }
 
     @Test
-    @DisplayName("查询：权限档位随认可档位名下发，缺省回审批模式")
+    @DisplayName("查询：下发自定义档位名；跟随默认档位的记录档位为空、跟随位为真")
     void findByIdExposesPermissionMode() {
-        when(repository.findById(5L)).thenReturn(Optional.of(Agent.builder().id(5L).name("甲").prompt("p").build()));
+        when(repository.findById(5L)).thenReturn(Optional.of(Agent.builder().id(5L).name("甲").prompt("p")
+                .permissionMode(AgentPermissionMode.DELEGATED_APPROVAL).build()));
 
-        assertEquals(AgentPermissionMode.APPROVAL_REQUIRED.name(), service.findById(5L).getData().getPermissionMode());
+        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL.name(), service.findById(5L).getData().getPermissionMode());
+        assertFalse(service.findById(5L).getData().getFollowDefaultPermission());
+
+        when(repository.findById(6L)).thenReturn(Optional.of(Agent.builder().id(6L).name("乙").prompt("p")
+                .followDefaultPermission(true).build()));
+        assertNull(service.findById(6L).getData().getPermissionMode(), "跟随默认档位时不下发具体档位");
+        assertTrue(service.findById(6L).getData().getFollowDefaultPermission());
     }
 
     @Test

@@ -1120,8 +1120,14 @@ export interface AgentVO {
   reasoningEffort?: ReasoningEffort | null;
   /** 本 Agent 单次执行的最大模型轮数；空表示未声明，沿用框架默认（500） */
   maxSteps?: number | null;
-  /** 执行时的权限档位；不可为空，缺省审批模式。未指定智能体时由它决定本轮边界 */
-  permissionMode?: AgentPermissionMode | string;
+  /** 是否显式跟随默认权限档位；为真时 permissionMode 为空 */
+  followDefaultPermission?: boolean;
+  /**
+   * 执行时的权限档位；跟随默认档位时为空。
+   *
+   * <p>继承口径：子执行继承主会话（父执行）的生效档位，主会话继承「默认智能体」的档位。</p>
+   */
+  permissionMode?: AgentPermissionMode | string | null;
   /** 内置智能体的稳定主键；用户自建的为空，前端据此展示徽标并隐藏删除 */
   builtinKey?: string | null;
 }
@@ -1180,7 +1186,14 @@ export interface CreateAgentRequest {
   status?: number;
   /** 是否可作为通用子代理被委派；缺省 false，仅非团队会话的委派目录使用 */
   delegatable?: boolean;
-  /** 权限档位；不传 = 不修改，新建缺省为审批模式 */
+  /**
+   * 显式跟随默认权限档位。
+   *
+   * <p>{@code true} = 切到跟随并清掉已绑定档位；{@code false} = 不跟随，必须同时给出 {@code permissionMode}；
+   * 不传 = 不修改这一位（更新时）。</p>
+   */
+  followDefaultPermission?: boolean;
+  /** 权限档位；不传 = 不修改，跟随默认档位时不传这一项 */
   permissionMode?: AgentPermissionMode | string;
   /** 思考强度；空串 = 沿用全局设置，不传 = 不修改 */
   reasoningEffort?: ReasoningEffort | '';

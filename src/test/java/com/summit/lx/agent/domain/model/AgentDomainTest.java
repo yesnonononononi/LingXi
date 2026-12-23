@@ -138,18 +138,28 @@ class AgentDomainTest {
     }
 
     @Test
-    @DisplayName("权限档位：四档全可选，未配置即审批模式，空值拒绍写入")
-    void changesPermissionMode() {
+    @DisplayName("权限来源：两个方向互斥，空档位拒绍写入，默认智能体不可跟随")
+    void changesPermissionBinding() {
         Agent agent = agent();
-        assertEquals(AgentPermissionMode.DEFAULT, agent.getPermissionMode(), "未配置即审批模式");
+        assertNull(agent.getPermissionMode(), "未配置即没有具体档位");
+        assertFalse(agent.isFollowDefaultPermission(), "未配置不自动等于跟随");
 
-        assertThrows(ClientException.class, () -> agent.changePermissionMode(null));
-        agent.changePermissionMode(AgentPermissionMode.READ_ONLY_REVIEW);
+        assertThrows(ClientException.class, () -> agent.changePermissionBinding(null, false));
+        agent.changePermissionBinding(AgentPermissionMode.READ_ONLY_REVIEW, false);
         assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, agent.getPermissionMode(), "只读访问也是可选档位");
 
-        agent.changePermissionMode(AgentPermissionMode.FULL_ACCESS);
+        agent.changePermissionBinding(null, true);
+        assertTrue(agent.isFollowDefaultPermission());
+        assertNull(agent.getPermissionMode(), "跟随默认档位时清掉已绑定档位");
+
+        agent.changePermissionBinding(AgentPermissionMode.FULL_ACCESS, false);
         assertEquals(AgentPermissionMode.FULL_ACCESS, agent.getPermissionMode());
+        assertFalse(agent.isFollowDefaultPermission());
         assertNotNull(agent.getUpdateAt());
+
+        Agent defaultAgent = Agent.builder().id(1L).builtinKey(Agent.BUILTIN_KEY_DEFAULT).build();
+        assertThrows(ClientException.class, () -> defaultAgent.changePermissionBinding(null, true),
+                "默认智能体的档位就是全局档位，跟随等于自指");
     }
 
     @Test

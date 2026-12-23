@@ -115,7 +115,8 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                 .description(po.getDescription())
                 .avatar(po.getAvatar())
                 .delegatable(Boolean.TRUE.equals(po.getDelegatable()))
-                .permissionMode(AgentPermissionMode.parse(po.getPermissionMode()))
+                .followDefaultPermission(resolveFollowDefaultPermission(po))
+                .permissionMode(AgentPermissionMode.fromRecord(po.getPermissionMode()))
                 .reasoningEffort(ReasoningEffort.fromValue(po.getReasoningEffort()))
                 .maxSteps(po.getMaxSteps())
                 .builtinKey(po.getBuiltinKey())
@@ -138,8 +139,8 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                .description(model.getDescription())
                .avatar(model.getAvatar())
                .delegatable(model.isDelegatable())
-               .permissionMode((model.getPermissionMode() == null
-                       ? AgentPermissionMode.DEFAULT : model.getPermissionMode()).name())
+               .followDefaultPermission(model.isFollowDefaultPermission())
+               .permissionMode(model.getPermissionMode() == null ? null : model.getPermissionMode().name())
                .reasoningEffort(model.getReasoningEffort() == null ? null : model.getReasoningEffort().getValue())
                .maxSteps(model.getMaxSteps())
                .builtinKey(model.getBuiltinKey())
@@ -156,6 +157,15 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
     private static boolean resolveFollowDefault(AgentPO po) {
         if (po.getFollowDefaultModel() != null) return po.getFollowDefaultModel();
         return po.getModelId() == null;
+    }
+
+    /**
+     * 跟随默认档位的历史归一：旧记录没有这一位（null），那时档位只写过具体档位或空值 ——
+     * 空值即从没自定义过，归一为跟随默认档位；新记录直接读存值。
+     */
+    private static boolean resolveFollowDefaultPermission(AgentPO po) {
+        if (po.getFollowDefaultPermission() != null) return po.getFollowDefaultPermission();
+        return po.getPermissionMode() == null || po.getPermissionMode().isBlank();
     }
 
     private List<String> parseList(String raw) {

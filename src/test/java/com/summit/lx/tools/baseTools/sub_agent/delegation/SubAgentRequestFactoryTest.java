@@ -172,12 +172,20 @@ class SubAgentRequestFactoryTest {
     }
 
     @Test
-    void childWithoutParentApprovalPolicyCarriesTheDefaultExplicitly() {
+    @DisplayName("子 Agent 未自定义档位：继承父执行的生效档位；父执行没写属性时落到默认档位")
+    void childWithoutOwnPermissionModeInheritsParentTier() {
         stubModel();
         AgentVO member = agent(6L, "工程师", "执行委派任务");
-        AgentRequest request = build(member, buildTeam(member), parentToolExecution());
-        assertEquals(AgentPermissionMode.DEFAULT.name(), request.runtimeParametersOrDefault().getAttributes()
-                .get(AgentPermissionMode.ATTRIBUTE_KEY));
+        member.setFollowDefaultPermission(true);
+
+        ToolExecution fullAccessParent = ToolExecution.builder().executionId("900")
+                .attributes(AgentPermissionMode.toAttributes(AgentPermissionMode.FULL_ACCESS)).build();
+        assertEquals(AgentPermissionMode.FULL_ACCESS, AgentPermissionMode.from(
+                build(member, buildTeam(member), fullAccessParent).runtimeParametersOrDefault().getAttributes()));
+
+        assertEquals(AgentPermissionMode.DEFAULT, AgentPermissionMode.from(
+                build(member, buildTeam(member), parentToolExecution()).runtimeParametersOrDefault().getAttributes()),
+                "父执行没有档位属性时按默认档位兑底");
     }
 
     @Test

@@ -51,7 +51,7 @@ public class AgentValidator {
         String modelError = checkModelBinding(command);
         if (modelError != null) return modelError;
 
-        String permissionError = checkPermissionMode(command.getPermissionMode());
+        String permissionError = checkPermissionBinding(command);
         if (permissionError != null) return permissionError;
 
         String toolsError = checkTools(command.getToolList());
@@ -88,7 +88,11 @@ public class AgentValidator {
             String modelError = checkModel(command.getModelId());
             if (modelError != null) return modelError;
         }
-        if (command.getPermissionMode() != null) {
+        if (Boolean.FALSE.equals(command.getFollowDefaultPermission()) && command.getPermissionMode() == null) {
+            // 取消跟随却不给档位：清掉跟随位会留下既无档位又不跟随的故障态。
+            return Agent.PERMISSION_MODE_REQUIRED_MESSAGE;
+        }
+        if (!Boolean.TRUE.equals(command.getFollowDefaultPermission()) && command.getPermissionMode() != null) {
             String permissionError = checkPermissionMode(command.getPermissionMode());
             if (permissionError != null) return permissionError;
         }
@@ -148,14 +152,15 @@ public class AgentValidator {
         return null;
     }
 
-    /**
-     * 权限档位：四档均合法。
-     *
-     * <p>{@code null} 表示没传这一项（新建时按审批模式，更新时不修改）；显式传空串是非法取值。</p>
-     */
+    /** 根据权限来源校验：跟随默认档位或绑定具体档位二选一。 */
+    private String checkPermissionBinding(AgentCommand command) {
+        if (Boolean.TRUE.equals(command.getFollowDefaultPermission())) return null;
+        return checkPermissionMode(command.getPermissionMode());
+    }
+
+    /** 绑定具体档位：必须给出且必须是四档之一；跟随默认档位只能靠显式开关，不靠留空。 */
     private String checkPermissionMode(String raw) {
-        if (raw == null) return null;
-        if (raw.isBlank()) return "智能体权限档位不能为空";
+        if (raw == null || raw.isBlank()) return Agent.PERMISSION_MODE_REQUIRED_MESSAGE;
         try {
             AgentPermissionMode.parseStrict(raw);
         } catch (IllegalArgumentException invalid) {

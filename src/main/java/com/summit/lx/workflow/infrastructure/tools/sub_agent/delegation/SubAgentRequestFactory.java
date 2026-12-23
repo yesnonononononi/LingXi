@@ -99,7 +99,7 @@ public class SubAgentRequestFactory {
 
         Workspace parentWorkspace = toolExecution == null ? null : toolExecution.getWorkspace();
 
-        AgentPermissionMode permissionMode = resolvePermissionMode(subAgent);
+        AgentPermissionMode permissionMode = resolvePermissionMode(subAgent, toolExecution);
 
         ResolvedWorkspace resolvedWorkspace = resolveWorkspace(workDir, parentWorkspace, parentCwd);
         WorkspaceSpec workspaceSpec = resolvedWorkspace.spec();
@@ -209,15 +209,18 @@ public class SubAgentRequestFactory {
     }
 
     /**
-     * 本次子执行的权限档位：<b>取被委派 Agent 自己记录上的档位</b>（出厂缺省审批模式），
-     * 不继承父执行的档位 —— 档位是 Agent 自己的属性。
+     * 本次子执行的权限档位：<b>取被委派 Agent 自己记录上的档位；未自定义（跟随默认档位）时
+     * 继承父执行的生效档位</b>。
      *
-     * <p>父执行的只读约束在委派入口就已校验（见 {@code SubAgentToolScope#validateDelegationTarget}）：
-     * 只读父级只能派给同为只读访问的本地 Agent，所以到这里「父只读 ⇒ 子也读」已经成立，
-     * 本类不再做运行时降级。
+     * <p>父执行的生效档位从本次工具执行的属性里读（{@code AgentPermissionMode.from(attributes)}）——
+     * 那是父执行在准备阶段固化的档位，随执行快照持久化，不查库，也不会被挂起恢复后改掉的配置污染。
+     * 父执行处于只读访问档位时，继承口径自然得到只读子执行，委派入口的只读门禁为此对「未自定义」
+     * 的目标放行（见 {@code SubAgentToolScope#validateReadOnlyDelegation}）。</p>
      */
-    private static AgentPermissionMode resolvePermissionMode(AgentVO subAgent) {
-        return AgentPermissionMode.parse(subAgent == null ? null : subAgent.getPermissionMode());
+    private static AgentPermissionMode resolvePermissionMode(AgentVO subAgent, ToolExecution toolExecution) {
+        AgentPermissionMode own = subAgent == null ? null
+                : AgentPermissionMode.ownMode(subAgent.getPermissionMode(), subAgent.getFollowDefaultPermission());
+        return own != null ? own : AgentPermissionMode.from(toolExecution.getAttributes());
     }
 
     /**
@@ -236,7 +239,7 @@ public class SubAgentRequestFactory {
     private Map<String, Object> childAttributes(AgentVO subAgent, ToolExecution toolExecution, String subSessionId,
                                                RuntimeModel childModel, String cwd) {
         Map<String, Object> attributes = new HashMap<>(AgentPermissionMode.toAttributes(
-                resolvePermissionMode(subAgent)));
+                resolvePermissionMode(subAgent, toolExecution)));
 
         attributes.put(ExecutionAttributes.SESSION_ID, subSessionId);
         attributes.put(ExecutionAttributes.MODEL_VISION, childModel.vision());

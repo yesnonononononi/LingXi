@@ -1,6 +1,7 @@
 package com.summit.lx.agent.infrastructure.seed;
 
 import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.shared.model.ReasoningEffort;
 import com.summit.lx.tools.application.port.ToolCatalog;
 
@@ -31,6 +32,7 @@ public final class BuiltinAgentCatalog {
      * @param prompt           人设与交付格式；操控规范、技能细则不写在这里，交给随包的技能
      * @param toolList         本地工具清单；经 MCP 网关下发的工具不在此列
      * @param delegatable      是否进「通用子代理」可委派目录
+     * @param permissionMode   出厂权限档位；必为具体档位（内置默认智能体不支持跟随默认档位）
      * @param reasoningEffort  默认思考强度；{@code null} 表示沿用全局设置
      */
     public record Definition(String builtinKey,
@@ -40,6 +42,7 @@ public final class BuiltinAgentCatalog {
                              String prompt,
                              List<String> toolList,
                              boolean delegatable,
+                             AgentPermissionMode permissionMode,
                              ReasoningEffort reasoningEffort) {
     }
 
@@ -67,6 +70,8 @@ public final class BuiltinAgentCatalog {
                 ToolCatalog.DEFAULT_AGENT_TOOLS,
                 // 它就是会话自己：列进可委派目录等于把「你自己」当成一个可以派活的目标。
                 false,
+                // 它的档位就是全局权限，必须显式指定（内置默认智能体不支持跟随默认档位）。
+                AgentPermissionMode.DEFAULT,
                 // 沿用全局设置里的思考强度。
                 null);
     }
@@ -88,6 +93,8 @@ public final class BuiltinAgentCatalog {
                 List.of("read_file", "write_file", "search_files"),
                 // 通用子代理：进可委派目录，受全局「通用子代理委派模式」开关控制。
                 true,
+                // 只看工作区内的文件：出厂档位审批模式，不随主会话档位抬升。
+                AgentPermissionMode.DEFAULT,
                 // 浏览器任务以动作序列为主，不需要深度思考；起点定低，按任务再调。
                 ReasoningEffort.LOW);
     }

@@ -209,6 +209,23 @@ class RequestPreparerExecutionBindingTest {
     }
 
     @Test
+    @DisplayName("执行体跟随默认档位：根执行继承默认智能体的档位")
+    void agentFollowingDefaultInheritsGlobalTier() {
+        stubSession(SessionVO.builder().id(SESSION_ID).executorAgentId(EXECUTOR_AGENT_ID).build());
+        AgentVO agent = new AgentVO();
+        agent.setId(EXECUTOR_AGENT_ID);
+        agent.setModelId(AGENT_MODEL_ID);
+        agent.setFollowDefaultPermission(true);
+        when(agentService.findById(EXECUTOR_AGENT_ID)).thenReturn(Result.success(agent));
+        stubDefaultAgentMode(AgentPermissionMode.DELEGATED_APPROVAL);
+
+        RuntimeContext context = preparer.prepare(command(false));
+
+        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, context.permissionMode());
+        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, context.executionContext().permissionMode());
+    }
+
+    @Test
     @DisplayName("团队会话：档位读指挥者自己的")
     void teamSessionUsesCommanderPermissionMode() {
         stubSession(SessionVO.builder().id(SESSION_ID).teamId(TEAM_ID).build());

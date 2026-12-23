@@ -78,16 +78,19 @@ public class SubAgentToolScope {
     }
 
     /**
-     * 只读父执行的委派门禁：只读档只能派给同为只读访问档位的本地 Agent。
+     * 只读父执行的委派门禁：只读档只能派给「会以只读档执行」的本地 Agent。
      *
-     * <p>子执行按自己的档位跑（不继承父级），所以不设这道门禁的话，只读档只要委派一个可写的子 Agent
-     * 就等于绕过了本轮只读 —— 沙箱与工具集都是子 Agent 自己的。
+     * <p>不设这道门禁的话，只读档只要委派一个可写的子 Agent 就等于绕过了本轮只读 ——
+     * 沙箱与工具集都是子 Agent 自己的。未自定义档位（跟随默认档位）的目标继承父执行的生效档位，
+     * 父级此刻是只读，因此它同样会以只读档执行，不算绕过。</p>
      */
     private ToolExecuteResult validateReadOnlyDelegation(AgentVO agent, ToolExecution toolExecution) {
         if (callerPermissionMode(toolExecution) != AgentPermissionMode.READ_ONLY_REVIEW) {
             return null;
         }
-        if (AgentPermissionMode.parse(agent.getPermissionMode()) == AgentPermissionMode.READ_ONLY_REVIEW) {
+        AgentPermissionMode targetMode = AgentPermissionMode.ownMode(agent.getPermissionMode(),
+                agent.getFollowDefaultPermission());
+        if (targetMode == null || targetMode == AgentPermissionMode.READ_ONLY_REVIEW) {
             return null;
         }
         return ToolExecuteResult.err("Current execution is in Read-Only mode and can only delegate to read-only agents; "

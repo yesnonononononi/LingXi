@@ -43,7 +43,9 @@ export function useAgentsTab() {
     requireSkills: [] as string[],
     /** 是否可作为通用子代理被委派；只在非团队会话的委派目录里生效 */
     delegatable: false,
-    /** 权限档位：该智能体执行时的审批与文件边界；不可为空，缺省审批模式 */
+    /** 是否跟随默认权限档位：未自定义时子代理继承主会话档位、主会话继承默认智能体档位 */
+    followDefaultPermission: true,
+    /** 权限档位：该智能体执行时的审批与文件边界；跟随默认档位时不下发 */
     permissionMode: 'APPROVAL_REQUIRED' as AgentPermissionMode,
     /** 思考强度；空串表示沿用全局设置 */
     reasoningEffort: '' as ReasoningEffort | '',
@@ -242,6 +244,7 @@ export function useAgentsTab() {
       toolList: [],
       requireSkills: [],
       delegatable: false,
+      followDefaultPermission: true,
       permissionMode: 'APPROVAL_REQUIRED',
       reasoningEffort: '',
       maxSteps: '',
@@ -263,6 +266,8 @@ export function useAgentsTab() {
       toolList: agent.toolList ? [...agent.toolList] : [],
       requireSkills: agent.requireSkills ? [...agent.requireSkills] : [],
       delegatable: agent.delegatable === true,
+      // 默认智能体的档位就是全局权限，不支持跟随默认档位：这一位对它恒为假。
+      followDefaultPermission: agent.followDefaultPermission === true && !isDefaultAgent(agent),
       permissionMode: (agent.permissionMode as AgentPermissionMode) ?? 'APPROVAL_REQUIRED',
       reasoningEffort: agent.reasoningEffort ?? '',
       maxSteps: agent.maxSteps ?? '',
@@ -344,6 +349,9 @@ export function useAgentsTab() {
       const followDefaultModel = agentForm.value.followDefaultModel;
       const modelId = followDefaultModel ? undefined : agentForm.value.modelId;
       const reasoningEffort = agentForm.value.reasoningEffort;
+      // 权限来源同样是显式开关：跟随默认档位时只传开关，不传 permissionMode。
+      const followDefaultPermission = agentForm.value.followDefaultPermission;
+      const permissionMode = followDefaultPermission ? undefined : agentForm.value.permissionMode;
       if (editingAgentId.value) {
         const res = await AgentAPI.update({
           id: editingAgentId.value,
@@ -357,7 +365,8 @@ export function useAgentsTab() {
           toolList: [...agentForm.value.toolList],
           requireSkills: [...agentForm.value.requireSkills],
           delegatable: agentForm.value.delegatable,
-          permissionMode: agentForm.value.permissionMode,
+          followDefaultPermission,
+          permissionMode,
           reasoningEffort,
           maxSteps,
         });
@@ -380,7 +389,8 @@ export function useAgentsTab() {
           toolList: agentForm.value.toolList.length > 0 ? [...agentForm.value.toolList] : undefined,
           requireSkills: agentForm.value.requireSkills.length > 0 ? [...agentForm.value.requireSkills] : undefined,
           delegatable: agentForm.value.delegatable,
-          permissionMode: agentForm.value.permissionMode,
+          followDefaultPermission,
+          permissionMode,
           reasoningEffort,
           maxSteps,
         });

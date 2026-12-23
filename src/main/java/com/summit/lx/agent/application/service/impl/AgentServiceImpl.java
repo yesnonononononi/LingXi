@@ -165,21 +165,33 @@ public class AgentServiceImpl implements AgentService {
         if (command.getPrompt() != null) agent.changePrompt(command.getPrompt());
         if (command.getAvatar() != null) agent.changeAvatar(command.getAvatar());
         if (command.getDelegatable() != null) agent.changeDelegatable(command.getDelegatable());
-        if (command.getPermissionMode() != null) agent.changePermissionMode(parsePermissionMode(command.getPermissionMode()));
+        applyPermissionBinding(agent, command);
         applyReasoningEffort(agent, command.getReasoningEffort());
         if (command.getMaxSteps() != null) agent.changeMaxSteps(command.getMaxSteps());
         return agent;
     }
 
     /**
-     * 权限档位的严格解析：非法取值与显式空串当场拒。
+     * 权限来源三态写入：显式跟随默认档位 / 绑定具体档位 / 不传（不修改）。
      *
-     * <p>「没传」已经在调用方用 {@code null} 区分，走到这里就必项是一个具体档位。</p>
+     * <p>「取消跟随但不给档位」已由 {@code AgentValidator} 挡在入口：跟随位一旦清掉，必须有具体
+     * 档位补位，否则会写出既无档位又不跟随的「未指定权限」故障态。</p>
      */
+    private void applyPermissionBinding(Agent agent, AgentCommand command) {
+        if (Boolean.TRUE.equals(command.getFollowDefaultPermission())) {
+            agent.changePermissionBinding(null, true);
+            return;
+        }
+        if (command.getPermissionMode() != null) {
+            agent.changePermissionBinding(parsePermissionMode(command.getPermissionMode()), false);
+        }
+    }
+
+    /** 权限档位的严格解析：非法取值与空串当场拒。 */
     private static AgentPermissionMode parsePermissionMode(String raw) {
         try {
             AgentPermissionMode parsed = AgentPermissionMode.parseStrict(raw);
-            if (parsed == null) throw new ClientException("智能体权限档位不能为空");
+            if (parsed == null) throw new ClientException(Agent.PERMISSION_MODE_REQUIRED_MESSAGE);
             return parsed;
         } catch (IllegalArgumentException invalid) {
             throw new ClientException(invalid.getMessage());
@@ -276,13 +288,13 @@ public class AgentServiceImpl implements AgentService {
         BeanUtils.copyProperties(model, vo);
         // 领域侧是枚举、前端只认线上小写字面量：类型不同，BeanUtils 拷不过来，这里显式落值。
         vo.setReasoningEffort(model.getReasoningEffort() == null ? null : model.getReasoningEffort().getValue());
-        vo.setPermissionMode((model.getPermissionMode() == null
-                ? AgentPermissionMode.DEFAULT : model.getPermissionMode()).name());
+        vo.setPermissionMode(model.getPermissionMode() == null ? null : model.getPermissionMode().name());
         return vo;
     }
 
     private Agent toModel(AgentCommand command) {
         boolean followDefaultModel = Boolean.TRUE.equals(command.getFollowDefaultModel());
+        boolean followDefaultPermission = Boolean.TRUE.equals(command.getFollowDefaultPermission());
         Agent model = Agent.builder()
                 .id(command.getId())
                 .name(command.getName())
@@ -294,8 +306,8 @@ public class AgentServiceImpl implements AgentService {
                 .description(command.getDescription())
                 .avatar(command.getAvatar())
                 .delegatable(Boolean.TRUE.equals(command.getDelegatable()))
-                .permissionMode(command.getPermissionMode() == null
-                        ? AgentPermissionMode.DEFAULT : parsePermissionMode(command.getPermissionMode()))
+                .followDefaultPermission(followDefaultPermission)
+                .permissionMode(followDefaultPermission ? null : parsePermissionMode(command.getPermissionMode()))
                 .maxSteps(command.getMaxSteps())
                 .build();
         applyReasoningEffort(model, command.getReasoningEffort());

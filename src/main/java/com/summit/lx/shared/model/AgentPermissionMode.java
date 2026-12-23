@@ -11,7 +11,11 @@ import java.util.Map;
  *
  * <p>档位是 <b>Agent 粒度</b>的属性，四档全部可选：每个 Agent 记录自己执行时的命令审批策略、
  * 工作区访问边界与工具集边界（终端 / 写文件 / 计划工具）。「全局权限」就是内置默认智能体
- * （会话未指定执行体时由它执行）的那一份，委派出去的子执行用被委派 Agent 自己的档位。</p>
+ * （会话未指定执行体时由它执行）的那一份。</p>
+ *
+ * <p><b>记录上的档位可以没自定义</b>（{@code followDefaultPermission} 为真）：此时根执行继承
+ * 内置默认智能体的档位（即全局权限），子执行继承父执行的生效档位。内置默认智能体不允许跟随 ——
+ * 它的档位就是全局档位，跟随等于自指。</p>
  *
  * <p>档位之外只有两条独立的一次性判定，都不改写 Agent 记录上的档位：定时任务的档位覆写
  * （无人值守一次一算）优先；单轮 {@code /plan} 快捷命令让本轮以只读访问档位执行并额外放行
@@ -154,19 +158,43 @@ public enum AgentPermissionMode {
         return raw != null ? parse(raw) : DEFAULT;
     }
 
+    /** 执行属性侧的宽松解析：空值与未知取值一律按默认档位兜底。 */
     public static AgentPermissionMode parse(Object raw) {
+        AgentPermissionMode mode = fromRecord(raw);
+        return mode == null ? DEFAULT : mode;
+    }
+
+    /**
+     * 读 Agent 记录上的档位：空白表示这条记录没有自定义档位（返回 {@code null}），
+     * 未知取值按默认档位兜底 —— 一条脏记录不该让整张智能体列表打不开。
+     */
+    public static AgentPermissionMode fromRecord(Object raw) {
         if (raw == null) {
-            return DEFAULT;
+            return null;
         }
         String text = String.valueOf(raw).trim().toUpperCase();
         if (text.isEmpty()) {
-            return DEFAULT;
+            return null;
         }
         try {
             return valueOf(text);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException invalid) {
             return DEFAULT;
         }
+    }
+
+    /**
+     * Agent 记录上的自定义档位：勾选「跟随默认档位」即视为未自定义（返回 {@code null}），
+     * 否则读记录上的档位名。
+     *
+     * <p>返回 {@code null} 时由调用方按继承口径解析：根执行继承内置默认智能体的档位（全局权限），
+     * 子执行继承父执行的生效档位。</p>
+     */
+    public static AgentPermissionMode ownMode(String permissionMode, Boolean followDefaultPermission) {
+        if (Boolean.TRUE.equals(followDefaultPermission)) {
+            return null;
+        }
+        return fromRecord(permissionMode);
     }
 
     /**

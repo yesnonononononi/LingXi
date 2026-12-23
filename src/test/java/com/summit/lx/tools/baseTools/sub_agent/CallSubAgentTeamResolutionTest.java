@@ -147,6 +147,21 @@ class CallSubAgentTeamResolutionTest {
     }
 
     @Test
+    void readOnlyCallerMayDelegateToAgentFollowingDefaultTier() {
+        AgentVO agent = new AgentVO();
+        agent.setId(7L);
+        agent.setModelId(3L);
+        agent.setDelegatable(true);
+        agent.setFollowDefaultPermission(true);
+        when(agents.findById(7L)).thenReturn(Result.success(agent));
+
+        ToolExecuteResult result = tool().execute(execution(Map.of(
+                AgentPermissionMode.ATTRIBUTE_KEY, AgentPermissionMode.READ_ONLY_REVIEW.name())));
+
+        assertFalse(result.getToolOutput().contains("can only delegate to read-only agents"), result.getToolOutput());
+    }
+
+    @Test
     void readOnlyCallerCannotDelegateToExternalAcpPeer() {
         ToolExecution execution = mock(ToolExecution.class);
         when(execution.getArgs()).thenReturn("{\"peerKey\":\"gemini\",\"task\":\"work\"}");

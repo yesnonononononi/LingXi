@@ -744,10 +744,10 @@ public class RequestPreparer {
      * 没有「无 Agent」的第二态。会话上的 {@code executor_agent_id} 一旦被团队接管即惰性 ——
      * 与「指挥者优先于单 Agent」一致。</p>
      *
-     * <p><b>档位（任务覆写 > 执行体的权限档位）</b>：定时任务的 {@code overrides.permissionMode()}
-     * 优先（无人值守一次一算），否则取本轮执行体（指挥者 / 会话绑定的 Agent / 默认智能体）
-     * 自己记录上的权限档位。档位是 Agent 粒度的属性，会话不再持有它；全局权限就是默认智能体
-     * 的这一档位。</p>
+     * <p><b>档位（任务覆写 > 执行体的自定义档位 > 默认智能体档位）</b>：定时任务的
+     * {@code overrides.permissionMode()} 优先（无人值守一次一算），否则取本轮执行体（指挥者 /
+     * 会话绑定的 Agent / 默认智能体）记录上的自定义档位；执行体选了「跟随默认档位」（未自定义）时，
+     * 根执行继承默认智能体的档位 —— 那一位就是全局权限。档位是 Agent 粒度的属性，会话不持有它。</p>
      *
      * <p><b>{@code /plan} 轮次</b>是本方法唯一的读写例外：它要的是「先出方案再动手」，因此本轮以
      * 只读访问档位执行（沙箱只读、无写工具与终端，委派目标也必须是只读的），另由工具加工层按
@@ -778,7 +778,11 @@ public class RequestPreparer {
         if (configured == null && agentId != null) {
             AgentVO agent = agentService.findById(agentId).getData();
             if (agent == null) throw new ClientException("未找到指定的 Agent: " + agentId);
-            configured = AgentPermissionMode.parse(agent.getPermissionMode());
+            configured = AgentPermissionMode.ownMode(agent.getPermissionMode(), agent.getFollowDefaultPermission());
+            if (configured == null) {
+                // 未自定义档位：根执行继承默认智能体的档位（那一位就是全局权限）。
+                configured = defaultAgentPermissionMode();
+            }
         }
         if (configured == null) {
             configured = AgentPermissionMode.DEFAULT;
@@ -796,6 +800,18 @@ public class RequestPreparer {
     /** 未指定执行体的落点：内置默认智能体（随包播种、不可删除）。 */
     private Long defaultAgentId() {
         return agentService.defaultAgent().getId();
+    }
+
+    /**
+     * 默认智能体的档位（全局权限）：根执行未自定义档位时继承它。
+     *
+     * <p>默认智能体不允许跟随默认档位（领域层拒绝），回落到 {@code DEFAULT} 只兜住被手改过的记录。</p>
+     */
+    private AgentPermissionMode defaultAgentPermissionMode() {
+        AgentVO defaultAgent = agentService.defaultAgent();
+        AgentPermissionMode own = AgentPermissionMode.ownMode(defaultAgent.getPermissionMode(),
+                defaultAgent.getFollowDefaultPermission());
+        return own == null ? AgentPermissionMode.DEFAULT : own;
     }
 
     /** 本轮的执行身份与生效权限档位（{@link #resolveBinding} 的产出）。 */

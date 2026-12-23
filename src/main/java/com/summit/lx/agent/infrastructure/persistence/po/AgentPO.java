@@ -38,7 +38,9 @@ public class AgentPO {
     private String avatar;
     /** 是否可作为子代理被委派（通用子代理池的准入标记） */
     private Boolean delegatable;
-    /** 执行时的权限档位（APPROVAL_REQUIRED / DELEGATED_APPROVAL / FULL_ACCESS）；空值按审批模式读 */
+    /** 是否显式跟随默认权限档位；历史记录没有这一位（null），读取时按「没有自定义档位」归一 */
+    private Boolean followDefaultPermission;
+    /** 执行时的权限档位；跟随默认档位（或历史空值）时为 null */
     private String permissionMode;
     /** 本 Agent 声明的思考强度（none/low/medium/high/xhigh/max）；空表示沿用全局设置 */
     private String reasoningEffort;

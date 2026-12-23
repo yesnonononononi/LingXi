@@ -33,6 +33,8 @@ public class Agent {
     /** 状态：正常 */
     public static final int STATUS_ENABLED = 1;    /** 基座模型来源未选定时的一口径拒绝文案：绑定具体模型与显式跟随默认模型二选一。 */
     public static final String MODEL_REQUIRED_MESSAGE = "请为智能体选择基座模型，或勾选「跟随默认模型」";
+    /** 权限档位未选定时的统一拒绝文案：绑定具体档位与显式跟随默认档位二选一。 */
+    public static final String PERMISSION_MODE_REQUIRED_MESSAGE = "请为智能体选择权限档位，或勾选「跟随默认档位」";
 
     /** 内置浏览器操控子智能体的主键。 */
     public static final String BUILTIN_KEY_BROWSER_CONTROL = "browser-control";
@@ -88,10 +90,17 @@ public class Agent {
     /**
      * 本 Agent 执行时的权限档位：命令审批与工作区访问边界都由它派生。
      *
-     * <p>它不带可空语义：未配置的记录一律落在 {@link AgentPermissionMode#DEFAULT}（审批模式）。</p>
+     * <p>与 {@link #followDefaultPermission} 互斥：跟随默认档位时这里是 {@code null}（未自定义），
+     * 两个方向由 {@link #changePermissionBinding} 一次写完。</p>
      */
-    @Builder.Default
-    private AgentPermissionMode permissionMode = AgentPermissionMode.DEFAULT;
+    private AgentPermissionMode permissionMode;
+    /**
+     * 是否显式跟随默认档位（未自定义权限）。
+     *
+     * <p>继承口径：根执行继承内置默认智能体的档位（全局权限），子执行继承父执行的生效档位。
+     * 内置默认智能体不允许跟随 —— 它的档位就是全局档位。</p>
+     */
+    private boolean followDefaultPermission;
     /** 状态: 1正常 0禁用 */
     private Integer status;
 
@@ -169,11 +178,25 @@ public class Agent {
         update();
     }
 
-    /** 写入权限档位：四档均可选，空值拒绝（档位不可为空，缺省为审批模式）。 */
-    public void changePermissionMode(AgentPermissionMode permissionMode) {
-        if (permissionMode == null)
-            throw new ClientException("智能体权限档位不能为空：可选 只读访问 / 审批模式 / 危险审批 / 完全访问");
+    /**
+     * 写入权限来源：两个方向互斥，写完不留「既跟随又带档位」的混合态。
+     *
+     * @param permissionMode          具体档位；{@code followDefaultPermission} 为真时忽略
+     * @param followDefaultPermission 为真则清掉已绑定档位，运行期按继承口径解析；
+     *                                为假则必须给出具体档位，否则拒成业务错误
+     */
+    public void changePermissionBinding(AgentPermissionMode permissionMode, boolean followDefaultPermission) {
+        if (followDefaultPermission) {
+            if (isBuiltinDefault())
+                throw new ClientException("默认智能体不支持跟随默认档位：它的权限档位就是全局档位，请直接选择档位");
+            this.permissionMode = null;
+            this.followDefaultPermission = true;
+            update();
+            return;
+        }
+        if (permissionMode == null) throw new ClientException(PERMISSION_MODE_REQUIRED_MESSAGE);
         this.permissionMode = permissionMode;
+        this.followDefaultPermission = false;
         update();
     }
 

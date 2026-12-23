@@ -45,7 +45,8 @@ class BuiltinAgentSeederTest {
         assertTrue(defaultAgent.isFollowDefaultModel(), "出厂即跟随默认模型");
         assertNull(defaultAgent.getReasoningEffort(), "思考强度沿用全局设置");
         assertEquals(AgentPermissionMode.APPROVAL_REQUIRED, defaultAgent.getPermissionMode(),
-                "出厂档位就是审批模式（不可为空）");
+                "出厂显式落档位：默认智能体的档位就是全局权限，不能靠空值缺省");
+        assertFalse(defaultAgent.isFollowDefaultPermission(), "默认智能体不允许跟随默认档位");
         assertTrue(defaultAgent.enabled());
     }
 

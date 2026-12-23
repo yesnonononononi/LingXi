@@ -27,7 +27,15 @@ public class AgentCommand {
     private String avatar;
     /** 是否可作为子代理被委派；null 表示不修改（更新时）或取默认 false（新建时） */
     private Boolean delegatable;
-    /** 权限档位（审批模式 / 代我审批 / 完全访问）；null 表示不修改，新建时缺省为审批模式 */
+    /**
+     * 显式跟随默认权限档位。
+     *
+     * <p>三态：{@code true} = 切到跟随（清掉已绑定档位）；{@code false} = 不跟随，必须同时给出
+     * {@code permissionMode}；{@code null} = 不修改这一位（仅当同时给了 {@code permissionMode}
+     * 时当作绑定具体档位）。</p>
+     */
+    private Boolean followDefaultPermission;
+    /** 权限档位（只读访问 / 审批模式 / 危险审批 / 完全访问）；null 表示不修改，新建时与跟随开关二选一 */
     private String permissionMode;
     /** 思考强度（none/low/medium/high/xhigh/max）：null 不修改，空串=沿用全局设置 */
     private String reasoningEffort;
