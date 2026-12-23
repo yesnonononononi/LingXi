@@ -802,6 +802,7 @@ interface AgentItem {
   name: string;
   description: string;
   modelId?: string | number;
+  followDefaultModel?: boolean;
   avatar?: string;
   builtinKey?: string | null;
 }
@@ -821,6 +822,7 @@ const allAgentsList = computed<AgentItem[]>(() => {
     name: a.name || `Agent #${a.id}`,
     description: a.description || (a.modelId ? t('session.modelFallback', { id: a.modelId }) : ''),
     modelId: a.modelId,
+    followDefaultModel: a.followDefaultModel,
     avatar: a.avatar,
     builtinKey: a.builtinKey
   }));
@@ -944,9 +946,9 @@ watch(
  *
  * <p>返回 null 表示没有 Agent/团队在驱动，此时选择器就是权威，照常显示下拉框。</p>
  *
- * <p>预设留空＝<b>跟随默认模型</b>（后端 {@code RequestPreparer#requireAgentPresetModel} 取
- * `user_configs.model_id`）：有默认模型就按常规态显示「跟随默认模型 · 模型名」，预设与默认模型
- * 都取不到才用警示态。</p>
+ * <p><b>跟随默认模型</b>由显式字段 {@code followDefaultModel === true} 决定（与后端
+ * {@code RequestPreparer#requireAgentPresetModel} 同口径）：勾选跟随且有默认模型时显示
+ * 「跟随默认模型 · 模型名」；未勾选且未绑模型则直接走警示态，避免发送后才报错。</p>
  */
 const drivenModel = computed<{ text: string; tip: string; missing: boolean } | null>(() => {
   const modelNameOf = (modelId: string | number | null | undefined): string => {
@@ -963,7 +965,27 @@ const drivenModel = computed<{ text: string; tip: string; missing: boolean } | n
     if (id == null || id === '') return '';
     return (props.models ?? []).some(m => String(m.id) === String(id)) ? modelNameOf(id) : '';
   };
-  const describe = (agentName: string, presetModelId: string | number | null | undefined, source: string) => {
+  const describe = (
+    agentName: string,
+    presetModelId: string | number | null | undefined,
+    followDefaultModel: boolean | undefined,
+    source: string,
+  ) => {
+    if (followDefaultModel === true) {
+      const defaultModel = defaultModelName();
+      if (defaultModel !== '') {
+        return {
+          text: `${t('chat.input.modelSourceDefault')} · ${defaultModel}`,
+          tip: t('chat.input.modelDrivenDefaultTip', { name: agentName, model: defaultModel }),
+          missing: false,
+        };
+      }
+      return {
+        text: t('chat.input.modelDrivenUnbound', { name: agentName }),
+        tip: t('chat.input.modelDrivenMissingTip', { name: agentName }),
+        missing: true,
+      };
+    }
     if (presetModelId != null && presetModelId !== '') {
       return {
         text: `${modelNameOf(presetModelId)} · ${source}`,
@@ -971,19 +993,9 @@ const drivenModel = computed<{ text: string; tip: string; missing: boolean } | n
         missing: false,
       };
     }
-    // 预设留空＝跟随默认模型（同 RequestPreparer#requireAgentPresetModel）：
-    // 有默认模型就是正常态，连默认模型都没有才是真跑不起来。
-    const defaultModel = defaultModelName();
-    if (defaultModel !== '') {
-      return {
-        text: `${t('chat.input.modelSourceDefault')} · ${defaultModel}`,
-        tip: t('chat.input.modelDrivenDefaultTip', { name: agentName, model: defaultModel }),
-        missing: false,
-      };
-    }
     return {
       text: t('chat.input.modelDrivenUnbound', { name: agentName }),
-      tip: t('chat.input.modelDrivenMissingTip', { name: agentName }),
+      tip: t('chat.input.modelDrivenUnboundTip', { name: agentName }),
       missing: true,
     };
   };
@@ -994,7 +1006,7 @@ const drivenModel = computed<{ text: string; tip: string; missing: boolean } | n
   if (team && String(props.selectedTeamId ?? '') !== '') {
     const commander = (team.agents ?? []).find(a => String(a.id) === String(team.commanderAgentId));
     const commanderName = commander?.name || t('chat.input.commanderFallback');
-    return describe(commanderName, commander?.modelId, t('chat.input.modelSourceCommander'));
+    return describe(commanderName, commander?.modelId, commander?.followDefaultModel, t('chat.input.modelSourceCommander'));
   }
 
   // 2) 显式选中的单 Agent：用它自己的预设。内置默认智能体例外 —— 它出厂即跟随默认模型，
@@ -1005,7 +1017,7 @@ const drivenModel = computed<{ text: string; tip: string; missing: boolean } | n
     const agent = agentList.find(a => String(a.id) === String(agentId));
     if (agent?.builtinKey === DEFAULT_AGENT_BUILTIN_KEY) return null;
     const agentName = agent?.name || t('chat.input.modelAgentFallback');
-    return describe(agentName, agent?.modelId, t('chat.input.modelSourceAgent'));
+    return describe(agentName, agent?.modelId, agent?.followDefaultModel, t('chat.input.modelSourceAgent'));
   }
   return null;
 });

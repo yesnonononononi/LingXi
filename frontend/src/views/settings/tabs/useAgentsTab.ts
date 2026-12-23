@@ -48,7 +48,6 @@ export function useAgentsTab() {
     /** 思考强度；空串表示沿用全局设置 */
     reasoningEffort: '' as ReasoningEffort | '',
   });
-  const agentFormError = ref('');
   const isSubmittingAgent = ref(false);
 
   /** 列表区搜索词：只过滤展示，不影响已勾选项。 */
@@ -201,8 +200,9 @@ export function useAgentsTab() {
     },
   });
 
-    const getModelName = (modelId?: number | string) => {
-    if (!modelId) return t('settings.agents.followDefaultModelTag');
+  const getModelName = (modelId?: number | string, followDefaultModel?: boolean) => {
+    if (followDefaultModel === true) return t('settings.agents.followDefaultModelTag');
+    if (!modelId) return t('settings.agents.modelUnboundTag');
     const found = modelsList.value.find(m => String(m.id) === String(modelId));
     return found?.modelName || t('settings.agents.modelFallback', { id: modelId });
   };
@@ -243,7 +243,6 @@ export function useAgentsTab() {
       permissionMode: 'APPROVAL_REQUIRED',
       reasoningEffort: '',
     };
-    agentFormError.value = '';
     isEditingOrAddingAgent.value = true;
   };
 
@@ -264,14 +263,12 @@ export function useAgentsTab() {
       permissionMode: (agent.permissionMode as AgentPermissionMode) ?? 'APPROVAL_REQUIRED',
       reasoningEffort: agent.reasoningEffort ?? '',
     };
-    agentFormError.value = '';
     isEditingOrAddingAgent.value = true;
   };
 
   const cancelAgentForm = () => {
     isEditingOrAddingAgent.value = false;
     editingAgentId.value = null;
-    agentFormError.value = '';
   };
 
   const selectAllAgentTools = () => {
@@ -281,6 +278,12 @@ export function useAgentsTab() {
   const clearAgentTools = () => {
     agentForm.value.toolList = [];
   };
+
+  /** 预置技能数量上限，与后端 `Agent.REQUIRED_SKILL_MAX_SIZE` 一致 */
+  const missingRequireSkills = computed(() => {
+    const available = new Set(availableSkills.value.map(skill => skill.name));
+    return agentForm.value.requireSkills.filter(name => !available.has(name));
+  });
 
   /** 预置技能勾选：达到上限后其余项置灰，不再可选。 */
   const toggleRequireSkill = (name: string) => {
@@ -293,28 +296,35 @@ export function useAgentsTab() {
     agentForm.value.requireSkills = [...selected, name];
   };
 
+  const removeRequireSkill = (name: string) => {
+    agentForm.value.requireSkills = agentForm.value.requireSkills.filter(item => item !== name);
+  };
+
+  const clearRequireSkills = () => {
+    agentForm.value.requireSkills = [];
+  };
+
   const isRequireSkillLocked = (name: string): boolean => {
     const selected = agentForm.value.requireSkills;
     return !selected.includes(name) && selected.length >= AGENT_REQUIRED_SKILL_MAX;
   };
 
   const handleSaveAgent = async () => {
-    agentFormError.value = '';
-        if (!agentForm.value.name.trim()) {
-      agentFormError.value = t('settings.agents.errNameRequired');
+    if (!agentForm.value.name.trim()) {
+      toast(t('settings.agents.errNameRequired'), 'danger');
       return;
     }
     if (!agentForm.value.followDefaultModel && !agentForm.value.modelId) {
-      agentFormError.value = t('settings.agents.errModelRequired');
+      toast(t('settings.agents.errModelRequired'), 'danger');
       return;
     }
     if (!agentForm.value.prompt.trim()) {
-      agentFormError.value = t('settings.agents.errPromptRequired');
+      toast(t('settings.agents.errPromptRequired'), 'danger');
       return;
     }
     // 与后端 Agent.AVATAR_MAX_LENGTH 一致（init.sql 列宽同为 255）
     if (agentForm.value.avatar.trim().length > AGENT_AVATAR_MAX_LENGTH) {
-      agentFormError.value = t('settings.agents.errAvatarTooLong', { max: AGENT_AVATAR_MAX_LENGTH });
+      toast(t('settings.agents.errAvatarTooLong', { max: AGENT_AVATAR_MAX_LENGTH }), 'danger');
       return;
     }
 
@@ -346,7 +356,7 @@ export function useAgentsTab() {
           await loadAgents();
         } else {
           // 业务失败是 HTTP 200 + code 非成功：后端 errMsg 是唯一线索，必须上屏
-          agentFormError.value = res.errMsg || t('settings.agents.errUpdate');
+          toast(res.errMsg || t('settings.agents.errUpdate'), 'danger');
         }
       } else {
         const res = await AgentAPI.add({
@@ -367,11 +377,11 @@ export function useAgentsTab() {
           isEditingOrAddingAgent.value = false;
           await loadAgents();
         } else {
-          agentFormError.value = res.errMsg || t('settings.agents.errCreate');
+          toast(res.errMsg || t('settings.agents.errCreate'), 'danger');
         }
       }
     } catch {
-      agentFormError.value = t('settings.agents.errSave');
+      toast(t('settings.agents.errSave'), 'danger');
     } finally {
       isSubmittingAgent.value = false;
     }
@@ -517,7 +527,6 @@ export function useAgentsTab() {
     isEditingOrAddingAgent,
     editingAgentId,
     agentForm,
-    agentFormError,
     isSubmittingAgent,
     agentSearchQuery,
     filteredAgents,
@@ -548,6 +557,9 @@ export function useAgentsTab() {
     selectAllAgentTools,
     clearAgentTools,
     toggleRequireSkill,
+    removeRequireSkill,
+    clearRequireSkills,
+    missingRequireSkills,
     isRequireSkillLocked,
     handleSaveAgent,
     handleDeleteAgent,

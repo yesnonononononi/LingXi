@@ -41,7 +41,6 @@ const {
   isEditingOrAddingAgent,
   editingAgentId,
   agentForm,
-  agentFormError,
   isSubmittingAgent,
   agentSearchQuery,
   filteredAgents,
@@ -68,6 +67,9 @@ const {
   selectAllAgentTools,
   clearAgentTools,
   toggleRequireSkill,
+  removeRequireSkill,
+  clearRequireSkills,
+  missingRequireSkills,
   isRequireSkillLocked,
   handleSaveAgent,
   handleDeleteAgent,
@@ -283,7 +285,7 @@ const avatarFallbackChar = computed(() => {
                         : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent'
                     ]"
                   >
-                    {{ getModelName(agent.modelId) }}
+                    {{ getModelName(agent.modelId, agent.followDefaultModel) }}
                   </span>
                   <!-- 通用标记：只有标记过的 Agent 才会进入非团队会话的委派目录 -->
                   <span
@@ -380,10 +382,6 @@ const avatarFallbackChar = computed(() => {
         </div>
       </div>
 
-      <!-- 表单校验/提交错误 -->
-      <div v-if="agentFormError" class="p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
-        {{ agentFormError }}
-      </div>
 
       <!-- 下划线二级 Tab：角色与提示词 / 模型与工具能力 -->
       <div role="tablist" class="flex items-center gap-5 border-b border-lx-border-faint">
@@ -667,10 +665,40 @@ const avatarFallbackChar = computed(() => {
                 {{ t('settings.agents.requireSkillsCount', { selected: agentForm.requireSkills.length, max: requireSkillsMax }) }}
               </span>
             </label>
+            <button
+              v-if="agentForm.requireSkills.length > 0"
+              type="button"
+              @click="clearRequireSkills"
+              class="cursor-pointer text-lx-muted hover:text-lx-primary transition"
+            >
+              {{ t('settings.agents.clear') }}
+            </button>
           </div>
           <p class="text-[11px] text-lx-muted">
             {{ t('settings.agents.requireSkillsHint', { max: requireSkillsMax }) }}
           </p>
+
+          <div
+            v-if="!isSkillsLoading && !skillsErrorMsg && missingRequireSkills.length > 0"
+            class="rounded-xl border border-lx-danger-border bg-lx-surface p-3 space-y-2"
+          >
+            <p class="text-xs text-lx-danger">
+              {{ t('settings.agents.missingRequireSkillsHint') }}
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <button
+                v-for="name in missingRequireSkills"
+                :key="name"
+                type="button"
+                :data-testid="`agent-missing-skill-${name}`"
+                class="inline-flex items-center gap-1.5 rounded-lg border border-lx-danger-border px-2.5 py-1 text-xs text-lx-danger hover:bg-lx-surface-hover transition cursor-pointer"
+                @click="removeRequireSkill(name)"
+              >
+                <span>{{ name }}</span>
+                <span class="opacity-80">{{ t('settings.agents.removeRequireSkill') }}</span>
+              </button>
+            </div>
+          </div>
 
           <LxSkeleton
             v-if="isSkillsLoading"

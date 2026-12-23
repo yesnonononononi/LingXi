@@ -12,8 +12,10 @@ import {ToolAPI} from '../../services/tool';
 import {resolveToolFullName} from '../../utils/toolDisplayNames';
 import {isOk} from '../../utils/api';
 import {useTheme} from '../../composables/useTheme';
+import {toast} from '../../composables/useToast';
 import {t} from '../../i18n';
 import LxInput from '../common/LxInput.vue';
+import LxCheckbox from '../common/LxCheckbox.vue';
 
 const props = withDefaults(defineProps<{
   isOpen: boolean;
@@ -59,7 +61,6 @@ const isLoadingTools = ref(false);
 /** 工具列表加载失败提示（区别于「确实没有工具」） */
 const toolsError = ref('');
 const isSubmitting = ref(false);
-const errorMsg = ref('');
 
 // 管理者自定义下拉面板状态（已收敛到 SettingsSelect/LxSelect，无需本地开合状态）
 
@@ -73,11 +74,11 @@ const agentFormName = ref('');
 const agentFormDesc = ref('');
 const agentFormPrompt = ref('');
 const agentFormModelId = ref<number | string>('');
+const agentFormFollowDefaultModel = ref(false);
 const agentFormToolList = ref<string[]>([]);
 
 const loadAgents = async () => {
   isLoadingAgents.value = true;
-  errorMsg.value = '';
   try {
     const res = await AgentAPI.list(1, 100);
     if (isOk(res.code) && res.data) {
@@ -85,7 +86,7 @@ const loadAgents = async () => {
     }
   } catch (err: any) {
     console.error('加载 Agent 列表失败:', err);
-    errorMsg.value = t('chat.team.errLoadAgents');
+    toast(t('chat.team.errLoadAgents'), 'danger');
   } finally {
     isLoadingAgents.value = false;
   }
@@ -157,6 +158,7 @@ const openCreateAgent = () => {
   agentFormDesc.value = '';
   agentFormPrompt.value = '';
   agentFormToolList.value = [];
+  agentFormFollowDefaultModel.value = false;
   agentFormModelId.value = props.models?.[0]?.id ?? '';
   showAgentForm.value = true;
 };
@@ -171,12 +173,13 @@ const openEditAgent = async (agent: AgentVO) => {
   agentFormName.value = agent.name || '';
   agentFormDesc.value = agent.description || '';
   agentFormPrompt.value = agent.prompt || '';
-  agentFormModelId.value = agent.modelId || props.models?.[0]?.id || '';
+  agentFormFollowDefaultModel.value = agent.followDefaultModel === true;
+  agentFormModelId.value = agentFormFollowDefaultModel.value ? '' : (agent.modelId ?? '');
   agentFormToolList.value = agent.toolList ? [...agent.toolList] : [];
   agentDetailError.value = '';
   showAgentForm.value = true;
 
-  // 若 prompt 尚未加载，则拉取详情获取完整 prompt 与 modelId
+  // 若 prompt 尚未加载，则拉取详情获取完整 prompt、modelId 与 followDefaultModel
   if (!agent.prompt) {
     try {
       const res = await AgentAPI.findById(agent.id);
@@ -185,7 +188,10 @@ const openEditAgent = async (agent: AgentVO) => {
           if (res.data.prompt && !agentFormPrompt.value) {
             agentFormPrompt.value = res.data.prompt;
           }
-          if (res.data.modelId && !agentFormModelId.value) {
+          if (res.data.followDefaultModel !== undefined) {
+            agentFormFollowDefaultModel.value = res.data.followDefaultModel === true;
+          }
+          if (!agentFormFollowDefaultModel.value && res.data.modelId && !agentFormModelId.value) {
             agentFormModelId.value = res.data.modelId;
           }
         }
@@ -209,6 +215,7 @@ const closeAgentForm = () => {
   agentFormDesc.value = '';
   agentFormPrompt.value = '';
   agentFormToolList.value = [];
+  agentFormFollowDefaultModel.value = false;
   agentFormModelId.value = props.models?.[0]?.id ?? '';
   agentDetailError.value = '';
 };
@@ -226,7 +233,6 @@ const resetForOpen = () => {
   teamDescription.value = '';
   selectedAgentIds.value = [];
   commanderAgentId.value = '';
-  errorMsg.value = '';
   closeAgentForm();
   loadAgents();
   loadTools();
@@ -252,26 +258,27 @@ const clearTools = () => {
 
 // 保存 Agent（新建或修改）
 const handleSaveAgent = async () => {
-  errorMsg.value = '';
   if (agentDetailError.value) {
-    errorMsg.value = agentDetailError.value;
+    toast(agentDetailError.value, 'danger');
     return;
   }
   if (!agentFormName.value.trim()) {
-    errorMsg.value = t('chat.team.errAgentName');
+    toast(t('chat.team.errAgentName'), 'danger');
     return;
   }
   if (!agentFormPrompt.value.trim()) {
-    errorMsg.value = t('chat.team.errAgentPrompt');
+    toast(t('chat.team.errAgentPrompt'), 'danger');
     return;
   }
-  if (!agentFormModelId.value) {
-    errorMsg.value = t('chat.team.errAgentModel');
+  if (!agentFormFollowDefaultModel.value && !agentFormModelId.value) {
+    toast(t('chat.team.errAgentModel'), 'danger');
     return;
   }
 
   isSavingAgent.value = true;
   try {
+    const followDefaultModel = agentFormFollowDefaultModel.value;
+    const modelId = followDefaultModel ? undefined : agentFormModelId.value;
     if (editingAgentId.value) {
       // 修改 Agent
       const res = await AgentAPI.update({
@@ -279,7 +286,8 @@ const handleSaveAgent = async () => {
         name: agentFormName.value.trim(),
         description: agentFormDesc.value.trim() || undefined,
         prompt: agentFormPrompt.value.trim(),
-        modelId: agentFormModelId.value,
+        followDefaultModel,
+        modelId,
         toolList: agentFormToolList.value.length > 0 ? [...agentFormToolList.value] : [],
       });
 
@@ -287,7 +295,7 @@ const handleSaveAgent = async () => {
         await loadAgents();
         closeAgentForm();
       } else {
-        errorMsg.value = res.errMsg || t('chat.team.errUpdateAgent');
+        toast(res.errMsg || t('chat.team.errUpdateAgent'), 'danger');
       }
     } else {
       // 新建 Agent
@@ -295,7 +303,8 @@ const handleSaveAgent = async () => {
         name: agentFormName.value.trim(),
         description: agentFormDesc.value.trim() || undefined,
         prompt: agentFormPrompt.value.trim(),
-        modelId: agentFormModelId.value,
+        followDefaultModel,
+        modelId,
         toolList: agentFormToolList.value.length > 0 ? [...agentFormToolList.value] : undefined,
       });
 
@@ -312,11 +321,11 @@ const handleSaveAgent = async () => {
         }
         closeAgentForm();
       } else {
-        errorMsg.value = res.errMsg || t('chat.team.errCreateAgent');
+        toast(res.errMsg || t('chat.team.errCreateAgent'), 'danger');
       }
     }
   } catch (err: any) {
-    errorMsg.value = err?.message || t('chat.team.errSaveAgentException');
+    toast(err?.message || t('chat.team.errSaveAgentException'), 'danger');
   } finally {
     isSavingAgent.value = false;
   }
@@ -352,18 +361,17 @@ const agentToolCount = (optionValue: string): number =>
 
 // 提交创建团队
 const handleSaveTeam = async () => {
-  errorMsg.value = '';
   const trimmedName = teamName.value.trim();
   if (!trimmedName) {
-    errorMsg.value = t('chat.team.errTeamName');
+    toast(t('chat.team.errTeamName'), 'danger');
     return;
   }
   if (selectedAgentIds.value.length === 0) {
-    errorMsg.value = t('chat.team.errTeamMembers');
+    toast(t('chat.team.errTeamMembers'), 'danger');
     return;
   }
   if (!commanderAgentId.value) {
-    errorMsg.value = t('chat.team.errTeamManager');
+    toast(t('chat.team.errTeamManager'), 'danger');
     return;
   }
 
@@ -380,10 +388,10 @@ const handleSaveTeam = async () => {
       emit('created');
       emit('close');
     } else {
-      errorMsg.value = res.errMsg || t('chat.team.errCreateTeam');
+      toast(res.errMsg || t('chat.team.errCreateTeam'), 'danger');
     }
   } catch (err: any) {
-    errorMsg.value = err?.message || t('chat.team.errCreateTeamException');
+    toast(err?.message || t('chat.team.errCreateTeamException'), 'danger');
   } finally {
     isSubmitting.value = false;
   }
@@ -420,10 +428,6 @@ const handleSaveTeam = async () => {
 
     <!-- Body Scrollable -->
     <div class="px-6 py-4 space-y-4 overflow-y-auto text-sm">
-      <div v-if="errorMsg" class="p-2.5 rounded-xl bg-lx-danger/10 border border-lx-danger/30 text-lx-danger text-xs">
-        {{ errorMsg }}
-      </div>
-
       <!-- 团队名称 -->
       <div>
         <label class="block text-xs font-medium text-lx-secondary dark:text-lx-tertiary mb-1">
@@ -517,13 +521,23 @@ const handleSaveTeam = async () => {
               />
             </div>
             <div>
-              <label class="block text-lx-tertiary dark:text-lx-muted mb-0.5">{{ t('chat.team.agentModelLabel') }}</label>
+              <div class="flex items-center justify-between gap-2 mb-0.5">
+                <label class="block text-lx-tertiary dark:text-lx-muted">{{ t('chat.team.agentModelLabel') }}</label>
+                <label class="flex items-center gap-1 cursor-pointer select-none text-[11px] text-lx-secondary">
+                  <LxCheckbox
+                    v-model="agentFormFollowDefaultModel"
+                    data-testid="team-agent-follow-default-model"
+                  />
+                  <span>{{ t('settings.agents.followDefaultModelLabel') }}</span>
+                </label>
+              </div>
               <SettingsSelect
                 id="team-agent-model"
                 data-testid="team-agent-model"
                 :label="t('chat.team.agentModelLabel')"
                 :model-value="String(agentFormModelId ?? '')"
                 :options="agentModelOptions"
+                :disabled="agentFormFollowDefaultModel"
                 @update:model-value="selectAgentModel"
               />
             </div>
