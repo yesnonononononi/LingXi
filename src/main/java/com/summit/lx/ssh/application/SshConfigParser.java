@@ -1,6 +1,7 @@
 package com.summit.lx.ssh.application;
 
 import com.summit.lx.ssh.domain.model.SshConfigHost;
+import com.summit.lx.ssh.domain.model.SshPort;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -20,31 +21,39 @@ import java.util.regex.Pattern;
  *
  * <p>覆盖的语义只有主机发现需要的那部分：{@code Host} 块、{@code Include} 展开、注释与引号，
  * 以及 OpenSSH「首个取到的值生效」的取值规则。{@code Match} 块的条件离线求不了值，整块忽略。</p>
+ *
+ * <p>与 OpenSSH 有两处已知差异：{@code Include} 的相对路径按被解析文件所在目录展开（对缺省的
+ * {@code ~/.ssh/config} 与 OpenSSH 等价，显式指定别的 config 路径时则不同）；Include 的通配符只支持
+ * 文件名部分，目录级通配会被跳过并记入告警。</p>
  */
 public final class SshConfigParser {
 
     private static final int MAX_INCLUDE_DEPTH = 4;
-    private static final int DEFAULT_PORT = 22;
     private static final List<String> GLOBAL_PATTERNS = List.of("*");
-    private static final int MAX_PORT = 65535;
 
     private SshConfigParser() {
     }
 
     /**
-     * 解析一个 config 文件，返回其中字面声明的 Host，顺序与文件一致。
+     * 解析结果：可选主机 + 被跳过项的告警。
      *
-     * <p>通配模式（{@code Host *}、{@code Host web-?}）只贡献默认值，不作为可选项列出。</p>
+     * <p>某台主机的写法自相矛盾（如 Port 不是数字）只跳过那一台，不能让整份清单失效 ——
+     * OpenSSH 里坏配置也只影响用到它的那次连接。</p>
      */
-    public static List<SshConfigHost> parse(Path configFile) throws IOException {
-        List<String> lines = expandIncludes(
-                Files.readAllLines(configFile, StandardCharsets.UTF_8), configFile.getParent(), 0);
-        return resolveHosts(lines);
+    public record Parsed(List<SshConfigHost> hosts, List<String> warnings) {
+    }
+
+    /** 解析一个 config 文件，返回其中字面声明的 Host，顺序与文件一致。 */
+    public static Parsed parse(Path configFile) throws IOException {
+        List<String> warnings = new ArrayList<>();
+        List<String> lines = expandIncludes(readLines(configFile), configFile.getParent(), 0, warnings);
+        return new Parsed(resolveHosts(lines, warnings), List.copyOf(warnings));
     }
 
     /** 纯文本入口：不展开 Include，供不依赖文件系统的测试使用。 */
-    static List<SshConfigHost> parseLines(List<String> lines) {
-        return resolveHosts(lines);
+    static Parsed parseLines(List<String> lines) {
+        List<String> warnings = new ArrayList<>();
+        return new Parsed(resolveHosts(lines, warnings), List.copyOf(warnings));
     }
 
     /** 一个 Host 块：patterns 是 Host 行上的模式表，options 是块内的原始键值。 */
@@ -69,6 +78,10 @@ public final class SshConfigParser {
         }
 
         private void option(String key, String value) {
+            if (value.isEmpty()) {
+                // 只有关键字没有值的行（如单独一行 User）不构成配置项，不能当成「值是空串」
+                return;
+            }
             options.computeIfAbsent(key, ignored -> new ArrayList<>()).add(value);
         }
 
@@ -77,7 +90,7 @@ public final class SshConfigParser {
         }
     }
 
-    private static List<SshConfigHost> resolveHosts(List<String> lines) {
+    private static List<SshConfigHost> resolveHosts(List<String> lines, List<String> warnings) {
         List<Block> blocks = parseBlocks(lines);
         LinkedHashSet<String> aliases = new LinkedHashSet<>();
         for (Block block : blocks) {
@@ -87,7 +100,14 @@ public final class SshConfigParser {
                 }
             }
         }
-        return aliases.stream().map(alias -> toHost(alias, blocks)).toList();
+        List<SshConfigHost> hosts = new ArrayList<>();
+        for (String alias : aliases) {
+            SshConfigHost host = toHost(alias, blocks, warnings);
+            if (host != null) {
+                hosts.add(host);
+            }
+        }
+        return hosts;
     }
 
     private static List<Block> parseBlocks(List<String> lines) {
@@ -116,7 +136,8 @@ public final class SshConfigParser {
         return blocks;
     }
 
-    private static SshConfigHost toHost(String alias, List<Block> blocks) {
+    /** 返回 {@code null} 表示这台主机因配置自相矛盾被跳过，原因已写进 {@code warnings}。 */
+    private static SshConfigHost toHost(String alias, List<Block> blocks, List<String> warnings) {
         String hostName = null;
         String user = null;
         String proxyJump = null;
@@ -135,8 +156,18 @@ public final class SshConfigParser {
             if (proxyJump == null) {
                 proxyJump = block.first("proxyjump");
             }
-            if (port == null) {
-                port = parsePort(alias, block.first("port"));
+            // 每个匹配块里的 Port 都要能解析：取值是首个生效，但写错的那行不能因为排在后面就被放过
+            for (String rawPort : block.all("port")) {
+                int parsed;
+                try {
+                    parsed = SshPort.parse(rawPort, "Host " + alias);
+                } catch (IllegalArgumentException e) {
+                    warnings.add(e.getMessage() + "，该主机已跳过");
+                    return null;
+                }
+                if (port == null) {
+                    port = parsed;
+                }
             }
             // 私钥是叠加的：OpenSSH 会按顺序尝试所有 IdentityFile
             for (String identityFile : block.all("identityfile")) {
@@ -149,25 +180,9 @@ public final class SshConfigParser {
                 alias,
                 hostName == null ? alias : hostName,
                 user,
-                port == null ? DEFAULT_PORT : port,
+                port == null ? SshPort.DEFAULT : port,
                 List.copyOf(identityFiles),
                 proxyJump);
-    }
-
-    private static Integer parsePort(String alias, String raw) {
-        if (raw == null || raw.isEmpty()) {
-            return null;
-        }
-        int port;
-        try {
-            port = Integer.parseInt(raw);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("SSH 配置 Host " + alias + " 的 Port 不是数字: " + raw, e);
-        }
-        if (port < 1 || port > MAX_PORT) {
-            throw new IllegalArgumentException("SSH 配置 Host " + alias + " 的 Port 超出范围: " + raw);
-        }
-        return port;
     }
 
     /** 字面模式：没有通配符、不是否定项，才能当可选的 Host 列出来。 */
@@ -263,8 +278,18 @@ public final class SshConfigParser {
         return value.isEmpty() ? List.of() : List.of(value.split("\\s+"));
     }
 
+    /** Windows 记事本会给首行带上 BOM；不剥掉的话首行的 Host / Include 会被当成别的东西。 */
+    private static List<String> readLines(Path file) throws IOException {
+        List<String> lines = new ArrayList<>(Files.readAllLines(file, StandardCharsets.UTF_8));
+        if (!lines.isEmpty() && lines.get(0).startsWith("\uFEFF")) {
+            lines.set(0, lines.get(0).substring(1));
+        }
+        return lines;
+    }
+
     /** 把 {@code Include} 指向的文件内容就地摊平到行序列里，可递归。 */
-    private static List<String> expandIncludes(List<String> lines, Path baseDir, int depth) throws IOException {
+    private static List<String> expandIncludes(List<String> lines, Path baseDir, int depth,
+                                               List<String> warnings) throws IOException {
         if (depth > MAX_INCLUDE_DEPTH) {
             return lines;
         }
@@ -276,22 +301,33 @@ public final class SshConfigParser {
                 continue;
             }
             for (String raw : splitTokens(value(stripped))) {
-                for (Path included : resolveInclude(baseDir, raw)) {
-                    expanded.addAll(expandIncludes(
-                            Files.readAllLines(included, StandardCharsets.UTF_8), included.getParent(), depth + 1));
+                List<Path> included;
+                try {
+                    included = resolveInclude(baseDir, raw);
+                } catch (IllegalArgumentException e) {
+                    warnings.add(e.getMessage());
+                    continue;
+                }
+                for (Path file : included) {
+                    expanded.addAll(expandIncludes(readLines(file), file.getParent(), depth + 1, warnings));
                 }
             }
         }
         return expanded;
     }
 
-    /** Include 目标按配置文件所在目录解析；带通配符时按文件名匹配并按字典序返回。 */
+    /**
+     * Include 目标的落点：相对路径按配置文件所在目录解析；带通配符时按文件名匹配、结果按字典序。
+     * 目录部分含通配符的情形超出本解析器范围，抛 {@link IllegalArgumentException} 由上层记告警。
+     */
     private static List<Path> resolveInclude(Path baseDir, String raw) throws IOException {
-        // 通配符只出现在文件名部分：先按路径分隔符手拆，拿含 * 的字符串直接 resolve 会被 JDK 拒绝
         String expanded = SshPaths.expandHome(raw);
         int slash = Math.max(expanded.lastIndexOf('/'), expanded.lastIndexOf('\\'));
         String dirPart = slash < 0 ? "" : expanded.substring(0, slash);
         String namePart = expanded.substring(slash + 1);
+        if (dirPart.indexOf('*') >= 0 || dirPart.indexOf('?') >= 0) {
+            throw new IllegalArgumentException("Include 暂不支持目录级通配，已跳过: " + raw);
+        }
         Path dir = (baseDir == null ? Path.of("") : baseDir).resolve(dirPart).normalize();
         if (namePart.indexOf('*') < 0 && namePart.indexOf('?') < 0) {
             Path file = dir.resolve(namePart);

@@ -490,6 +490,7 @@
                                 <include>com/summit/lx/team/**/*Test.java</include>
                                 <include>com/summit/lx/context/**/*Test.java</include>
                                 <include>com/summit/lx/architecture/**/*Test.java</include>
+                                <include>com/summit/lx/ssh/**/*Test.java</include>
                             </includes>
                         </configuration>
                     </plugin>

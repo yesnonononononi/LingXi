@@ -55,6 +55,7 @@ import java.util.concurrent.TimeoutException;
 public class SshdHostProber implements SshHostProber {
 
     private static final int CONNECT_TIMEOUT_MILLIS = 5_000;
+    private static final int HANDSHAKE_TIMEOUT_MILLIS = 10_000;
     private static final int AUTH_TIMEOUT_MILLIS = 10_000;
     private static final List<String> DEFAULT_IDENTITY_NAMES =
             List.of("id_ed25519", "id_ecdsa", "id_rsa", "id_dsa");
@@ -78,11 +79,13 @@ public class SshdHostProber implements SshHostProber {
         client.setServerKeyVerifier(verifier);
         // 目标已是解析后的生效值：不让 sshd 再读一遍 ~/.ssh/config，避免两套解析口径
         client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
-        client.start();
         try {
+            client.start();
             return connectAndAuthenticate(client, target, verifier, knownHostsFile, startedAt);
         } finally {
-            client.stop();
+            if (client.isStarted()) {
+                client.stop();
+            }
         }
     }
 
@@ -119,13 +122,14 @@ public class SshdHostProber implements SshHostProber {
                     .verify(CONNECT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
                     .getSession();
         } catch (IOException e) {
-            return new SshProbeResult(target, null, fingerprint(verifier.presentedKey()), HostKeyStatus.NOT_REACHED,
+            return new SshProbeResult(target, null, presentFingerprint(verifier), HostKeyStatus.NOT_REACHED,
                     new Failure(FailureCode.HANDSHAKE_FAILED, "无法建立 SSH 会话: " + messageOf(e)),
                     elapsedMillis(startedAt));
         }
         try {
+            // 握手与主机 key 校验的等待单独计时：远端、大 host key 或首读 known_hosts 都比 TCP 慢
             Set<ClientSessionEvent> state = session.waitFor(
-                    EnumSet.of(ClientSessionEvent.WAIT_AUTH, ClientSessionEvent.CLOSED), CONNECT_TIMEOUT_MILLIS);
+                    EnumSet.of(ClientSessionEvent.WAIT_AUTH, ClientSessionEvent.CLOSED), HANDSHAKE_TIMEOUT_MILLIS);
             if (!state.contains(ClientSessionEvent.WAIT_AUTH)) {
                 return handshakeFailure(target, verifier, knownHostsFile, state, startedAt);
             }
@@ -138,9 +142,9 @@ public class SshdHostProber implements SshHostProber {
     /** 握手阶段失败要分清三件事：主机 key 被拒、host key 未知或变了、协议本身不通。 */
     private SshProbeResult handshakeFailure(SshTarget target, KeyTrackingVerifier verifier,
                                             Path knownHostsFile, Set<ClientSessionEvent> state, long startedAt) {
-        PublicKey presented = verifier.presentedKey();
-        if (presented != null && !verifier.accepted()) {
-            String fingerprint = fingerprint(presented);
+        KeyTrackingVerifier.Verdict verdict = verifier.verdict();
+        String fingerprint = verdict == null ? null : fingerprint(verdict.key());
+        if (verdict != null && !verdict.accepted()) {
             HostKeyStatus status = classifyHostKey(target, knownHostsFile);
             boolean changed = status == HostKeyStatus.MISMATCH;
             String prefix = changed ? "主机指纹与 known_hosts 记录不一致: " : "主机指纹未记录在 known_hosts: ";
@@ -150,7 +154,7 @@ public class SshdHostProber implements SshHostProber {
                     elapsedMillis(startedAt));
         }
         boolean closed = state.contains(ClientSessionEvent.CLOSED);
-        return new SshProbeResult(target, null, fingerprint(presented), HostKeyStatus.NOT_REACHED,
+        return new SshProbeResult(target, null, fingerprint, HostKeyStatus.NOT_REACHED,
                 new Failure(closed ? FailureCode.HANDSHAKE_FAILED : FailureCode.HANDSHAKE_TIMEOUT,
                         closed ? "SSH 握手失败：对端在密钥交换阶段关闭了连接" : "SSH 握手超时"),
                 elapsedMillis(startedAt));
@@ -159,7 +163,8 @@ public class SshdHostProber implements SshHostProber {
     private SshProbeResult authenticate(ClientSession session, SshTarget target,
                                         KeyTrackingVerifier verifier, long startedAt) {
         String banner = session.getServerVersion();
-        PublicKey serverKey = verifier.presentedKey() != null ? verifier.presentedKey() : session.getServerKey();
+        KeyTrackingVerifier.Verdict verdict = verifier.verdict();
+        PublicKey serverKey = verdict != null ? verdict.key() : session.getServerKey();
         String fingerprint = fingerprint(serverKey);
         List<String> problems = new ArrayList<>();
         if (addIdentities(session, target, problems) == 0) {
@@ -231,12 +236,18 @@ public class SshdHostProber implements SshHostProber {
         }
     }
 
+    private static String presentFingerprint(KeyTrackingVerifier verifier) {
+        KeyTrackingVerifier.Verdict verdict = verifier.verdict();
+        return verdict == null ? null : fingerprint(verdict.key());
+    }
+
     private static String fingerprint(PublicKey key) {
         return key == null ? null : KeyUtils.getFingerPrint(BuiltinDigests.sha256, key);
     }
 
+    /** 从异常自身开始扫：{@code TimeoutException} 可能就是被抛出的那个类型，而不一定藏在 cause 里。 */
     private static boolean causedByTimeout(Throwable error) {
-        for (Throwable cause = error.getCause(); cause != null; cause = cause.getCause()) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof TimeoutException) {
                 return true;
             }
@@ -256,9 +267,15 @@ public class SshdHostProber implements SshHostProber {
     /** 记下对端递来的主机 key 以及 known_hosts 校验的结论，供握手失败时区分原因。 */
     private static final class KeyTrackingVerifier implements ServerKeyVerifier {
 
+        /**
+         * 一次密钥交换的校验结论：key 与是否接受在同一次写入里发布，读侧不会看见「有 key 但没结论」。
+         * 校验本身抛异常时结论保持为空，上层据此走「握手失败」而不是误判成未知主机。
+         */
+        private record Verdict(PublicKey key, boolean accepted) {
+        }
+
         private final ServerKeyVerifier delegate;
-        private volatile PublicKey presentedKey;
-        private volatile boolean accepted;
+        private volatile Verdict verdict;
 
         private KeyTrackingVerifier(ServerKeyVerifier delegate) {
             this.delegate = delegate;
@@ -266,17 +283,13 @@ public class SshdHostProber implements SshHostProber {
 
         @Override
         public boolean verifyServerKey(ClientSession session, SocketAddress remoteAddress, PublicKey serverKey) {
-            presentedKey = serverKey;
-            accepted = delegate.verifyServerKey(session, remoteAddress, serverKey);
+            boolean accepted = delegate.verifyServerKey(session, remoteAddress, serverKey);
+            verdict = new Verdict(serverKey, accepted);
             return accepted;
         }
 
-        private PublicKey presentedKey() {
-            return presentedKey;
-        }
-
-        private boolean accepted() {
-            return accepted;
+        private Verdict verdict() {
+            return verdict;
         }
     }
 }

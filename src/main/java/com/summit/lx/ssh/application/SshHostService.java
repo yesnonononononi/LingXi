@@ -1,6 +1,7 @@
 package com.summit.lx.ssh.application;
 
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.ssh.application.SshConfigParser.Parsed;
 import com.summit.lx.ssh.application.port.SshHostProber;
 import com.summit.lx.ssh.domain.model.SshConfigHost;
 import com.summit.lx.ssh.domain.model.SshProbeResult;
@@ -18,7 +19,8 @@ import java.util.Optional;
  * SSH 主机的两块能力：按 config 列出可选主机、对一台主机做一次探测。
  *
  * <p>「手输目标」与「config 别名」在同一个入口收敛：不含 {@code @} 与 {@code :} 的输入先按 config
- * 别名查，查不到再当裸主机名用。缺省 config 不存在只是「没有可选主机」，显式指定的路径不存在则报错。</p>
+ * 别名查，查不到再当裸主机名用。缺省 config 不存在只是「没有可选主机」，显式指定的路径不存在则报错 ——
+ * 列出与探测共用这一条判据。</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -26,7 +28,7 @@ public class SshHostService {
 
     private final SshHostProber prober;
 
-    public record ConfigView(String configPath, boolean exists, List<SshConfigHost> hosts) {
+    public record ConfigView(String configPath, boolean exists, List<SshConfigHost> hosts, List<String> warnings) {
     }
 
     public record ProbeRequest(String target, String configPath) {
@@ -40,9 +42,10 @@ public class SshHostService {
             if (explicit) {
                 throw new ClientException("SSH 配置文件不存在: " + file);
             }
-            return new ConfigView(file.toString(), false, List.of());
+            return new ConfigView(file.toString(), false, List.of(), List.of());
         }
-        return new ConfigView(file.toString(), true, readHosts(file));
+        Parsed parsed = readHosts(file);
+        return new ConfigView(file.toString(), true, parsed.hosts(), parsed.warnings());
     }
 
     /** 探测一台主机：{@code target} 可以是 config 别名，也可以是 {@code [user@]host[:port]}。 */
@@ -50,13 +53,14 @@ public class SshHostService {
         if (request == null || request.target() == null || request.target().isBlank()) {
             throw new ClientException("SSH 探测目标不能为空");
         }
-        SshTarget target = resolveTarget(request.target().trim(), request.configPath());
+        ConfigView view = listHosts(request.configPath());
+        SshTarget target = resolveTarget(request.target().trim(), view.hosts());
         return prober.probe(target, SshPaths.defaultKnownHostsFile());
     }
 
-    private SshTarget resolveTarget(String raw, String configPath) {
+    private SshTarget resolveTarget(String raw, List<SshConfigHost> hosts) {
         if (!raw.contains("@") && !raw.contains(":")) {
-            Optional<SshConfigHost> host = listHosts(configPath).hosts().stream()
+            Optional<SshConfigHost> host = hosts.stream()
                     .filter(item -> item.alias().equalsIgnoreCase(raw))
                     .findFirst();
             if (host.isPresent()) {
@@ -79,13 +83,11 @@ public class SshHostService {
                 target.identityFiles(), target.proxyJump());
     }
 
-    private static List<SshConfigHost> readHosts(Path file) {
+    private static Parsed readHosts(Path file) {
         try {
             return SshConfigParser.parse(file);
         } catch (IOException e) {
             throw new ClientException("读取 SSH 配置失败: " + file, e);
-        } catch (IllegalArgumentException e) {
-            throw new ClientException(e.getMessage(), e);
         }
     }
 }

@@ -10,13 +10,10 @@ import java.util.List;
  */
 public record SshTarget(String host, int port, String user, List<String> identityFiles, String proxyJump) {
 
-    private static final int DEFAULT_PORT = 22;
-    private static final int MAX_PORT = 65535;
-
     /**
      * 解析手输目标 {@code [user@]host[:port]}；IPv6 地址写在方括号里，如 {@code [::1]:2222}。
      *
-     * @throws IllegalArgumentException 目标为空、括号不匹配或端口非法
+     * @throws IllegalArgumentException 目标为空、括号不匹配、端口缺失或非法
      */
     public static SshTarget parse(String raw) {
         String text = raw == null ? "" : raw.trim();
@@ -49,10 +46,11 @@ public record SshTarget(String host, int port, String user, List<String> identit
             }
         } else {
             int colon = text.indexOf(':');
-            // 多个冒号说明是裸 IPv6（::1），按主机名处理，不拆端口
             if (colon >= 0 && text.indexOf(':', colon + 1) < 0) {
                 host = text.substring(0, colon);
                 portText = text.substring(colon + 1);
+            } else if (colon >= 0 && !looksLikeIpv6(text)) {
+                throw new IllegalArgumentException("SSH 目标出现多个冒号，IPv6 请写成 [地址]:端口: " + raw);
             } else {
                 host = text;
             }
@@ -60,22 +58,14 @@ public record SshTarget(String host, int port, String user, List<String> identit
         if (host.isEmpty()) {
             throw new IllegalArgumentException("SSH 目标缺少主机名: " + raw);
         }
-        return new SshTarget(host, parsePort(portText, raw), user, List.of(), null);
+        if (portText != null && portText.isEmpty()) {
+            throw new IllegalArgumentException("SSH 目标端口缺失: " + raw);
+        }
+        return new SshTarget(host, SshPort.parse(portText, "SSH 目标"), user, List.of(), null);
     }
 
-    private static int parsePort(String raw, String target) {
-        if (raw == null || raw.isEmpty()) {
-            return DEFAULT_PORT;
-        }
-        int port;
-        try {
-            port = Integer.parseInt(raw);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("SSH 目标端口不是数字: " + target, e);
-        }
-        if (port < 1 || port > MAX_PORT) {
-            throw new IllegalArgumentException("SSH 目标端口超出范围: " + target);
-        }
-        return port;
+    /** 裸 IPv6 的特征：含 {@code ::} 缩写，或是完整的八段（七个冒号）。 */
+    private static boolean looksLikeIpv6(String text) {
+        return text.contains("::") || text.chars().filter(c -> c == ':').count() == 7;
     }
 }

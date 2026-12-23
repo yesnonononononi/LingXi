@@ -43,6 +43,16 @@ class SshHostServiceTest {
     }
 
     @Test
+    void unknownAliasFallsBackToRawHost() throws Exception {
+        String configPath = writeConfig("Host alt\n    HostName us-dal02.altare.global\n");
+
+        service.probe(new ProbeRequest("unknown-alias", configPath));
+
+        assertEquals("unknown-alias", probed.get().host());
+        assertEquals(22, probed.get().port());
+    }
+
+    @Test
     void rawTargetIsParsedDirectlyAndUserFallsBackToLocalUser() throws Exception {
         String configPath = writeConfig("Host alt\n    HostName us-dal02.altare.global\n");
 
@@ -56,10 +66,13 @@ class SshHostServiceTest {
     }
 
     @Test
-    void explicitMissingConfigIsRejected() {
+    void explicitMissingConfigIsRejectedForBothListingAndProbing() {
         String missing = workDir.resolve("no-ssh-config").toString();
-        ClientException error = assertThrows(ClientException.class, () -> service.listHosts(missing));
-        assertTrue(error.getMessage().contains("不存在"));
+
+        ClientException listing = assertThrows(ClientException.class, () -> service.listHosts(missing));
+        assertTrue(listing.getMessage().contains("不存在"));
+
+        assertThrows(ClientException.class, () -> service.probe(new ProbeRequest("root@10.0.0.9", missing)));
     }
 
     private String writeConfig(String content) throws Exception {

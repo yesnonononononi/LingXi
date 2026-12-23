@@ -1,5 +1,6 @@
 package com.summit.lx.ssh.application;
 
+import com.summit.lx.ssh.application.SshConfigParser.Parsed;
 import com.summit.lx.ssh.domain.model.SshConfigHost;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -11,7 +12,6 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SshConfigParserTest {
@@ -26,7 +26,7 @@ class SshConfigParserTest {
                 "    IdentityFile ~/.ssh/id_ed25519",
                 "",
                 "Host db",
-                "    HostName 10.0.0.9"));
+                "    HostName 10.0.0.9")).hosts();
 
         assertEquals(List.of("alt", "db"), hosts.stream().map(SshConfigHost::alias).toList());
         SshConfigHost alt = hosts.get(0);
@@ -54,7 +54,7 @@ class SshConfigParserTest {
                 "Host *",
                 "    User fallback",
                 "    Port 2200",
-                "    HostName ignored.example.com"));
+                "    HostName ignored.example.com")).hosts();
 
         assertEquals(List.of("alt", "cp"), hosts.stream().map(SshConfigHost::alias).toList());
         SshConfigHost alt = hosts.get(0);
@@ -74,7 +74,7 @@ class SshConfigParserTest {
                 "Host !bastion",
                 "    User nobody",
                 "Host app-server",
-                "    User app"));
+                "    User app")).hosts();
 
         assertEquals(List.of("app-server"), hosts.stream().map(SshConfigHost::alias).toList());
         assertEquals("app", hosts.get(0).user(), "通配块与否定块都不该给字面主机定值");
@@ -82,7 +82,7 @@ class SshConfigParserTest {
 
     @Test
     void commentsQuotesAndEqualsSeparatorAreHandled() {
-        List<SshConfigHost> hosts = SshConfigParser.parseLines(List.of(
+        Parsed parsed = SshConfigParser.parseLines(List.of(
                 "# 注释行",
                 "Host=eq-host",
                 "  HostName=eq.example.com   # 行尾注释",
@@ -90,8 +90,8 @@ class SshConfigParserTest {
                 "  IdentityFile ~/.ssh/id_a",
                 "  IdentityFile ~/.ssh/id_b"));
 
-        assertEquals(1, hosts.size());
-        SshConfigHost host = hosts.get(0);
+        assertEquals(1, parsed.hosts().size());
+        SshConfigHost host = parsed.hosts().get(0);
         assertEquals("eq-host", host.alias());
         assertEquals("eq.example.com", host.hostName());
         assertEquals("quoted user", host.user());
@@ -107,7 +107,7 @@ class SshConfigParserTest {
                 "    User matched",
                 "    Port 9999",
                 "Host next",
-                "    User nextuser"));
+                "    User nextuser")).hosts();
 
         assertEquals(List.of("alt", "next"), hosts.stream().map(SshConfigHost::alias).toList());
         assertEquals("root", hosts.get(0).user());
@@ -116,10 +116,35 @@ class SshConfigParserTest {
     }
 
     @Test
-    void invalidPortIsRejected() {
-        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> SshConfigParser.parseLines(List.of("Host alt", "    Port not-a-number")));
-        assertTrue(error.getMessage().contains("alt"));
+    void emptyKeywordLinesAreNotTreatedAsEmptyValues() {
+        List<SshConfigHost> hosts = SshConfigParser.parseLines(List.of(
+                "Host alt",
+                "    User",
+                "    HostName",
+                "    Port")).hosts();
+
+        assertEquals(1, hosts.size());
+        SshConfigHost host = hosts.get(0);
+        assertNull(host.user(), "只有关键字没有值的行不能当成「用户名是空串」");
+        assertEquals("alt", host.hostName(), "HostName 没给值时回退别名");
+        assertEquals(22, host.port());
+    }
+
+    @Test
+    void invalidPortSkipsOnlyThatHostAndLeavesAWarning() {
+        Parsed parsed = SshConfigParser.parseLines(List.of(
+                "Host broken",
+                "    Port not-a-number",
+                "Host *",
+                "    Port 2200",
+                "Host ok",
+                "    HostName ok.example.com"));
+
+        assertEquals(List.of("ok"), parsed.hosts().stream().map(SshConfigHost::alias).toList());
+        assertEquals(1, parsed.warnings().size());
+        assertTrue(parsed.warnings().get(0).contains("broken"), parsed.warnings().get(0));
+        assertTrue(parsed.warnings().get(0).contains("not-a-number"), parsed.warnings().get(0));
+        assertEquals(2200, parsed.hosts().get(0).port());
     }
 
     @Test
@@ -131,10 +156,34 @@ class SshConfigParserTest {
         Files.writeString(configFile,
                 "Host alt\n    User root\nInclude config.d/*.conf\nHost tail\n", StandardCharsets.UTF_8);
 
-        List<SshConfigHost> hosts = SshConfigParser.parse(configFile);
+        List<SshConfigHost> hosts = SshConfigParser.parse(configFile).hosts();
 
         assertEquals(List.of("alt", "db", "tail"), hosts.stream().map(SshConfigHost::alias).toList());
         assertEquals("root", hosts.get(0).user());
         assertEquals("db.example.com", hosts.get(1).hostName());
+    }
+
+    @Test
+    void bomOnFirstLineDoesNotHideTheFirstHost(@TempDir Path dir) throws Exception {
+        Path configFile = dir.resolve("config");
+        Files.writeString(configFile, "\uFEFFHost alt\n    User root\n", StandardCharsets.UTF_8);
+
+        List<SshConfigHost> hosts = SshConfigParser.parse(configFile).hosts();
+
+        assertEquals(List.of("alt"), hosts.stream().map(SshConfigHost::alias).toList());
+    }
+
+    @Test
+    void directoryLevelIncludeGlobIsReportedAsWarning(@TempDir Path dir) throws Exception {
+        Files.createDirectories(dir.resolve("conf.d"));
+        Path configFile = dir.resolve("config");
+        Files.writeString(configFile,
+                "Host alt\nInclude conf.d/*/extra.conf\nHost tail\n", StandardCharsets.UTF_8);
+
+        Parsed parsed = SshConfigParser.parse(configFile);
+
+        assertEquals(List.of("alt", "tail"), parsed.hosts().stream().map(SshConfigHost::alias).toList());
+        assertEquals(1, parsed.warnings().size());
+        assertTrue(parsed.warnings().get(0).contains("conf.d/*"));
     }
 }

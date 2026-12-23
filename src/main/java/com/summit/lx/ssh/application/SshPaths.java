@@ -5,7 +5,9 @@ import java.nio.file.Path;
 /**
  * SSH 相关默认路径与 {@code ~} 展开。
  *
- * <p>默认 config 与 known_hosts 的落点只在这里定义一处，解析器与探测器共用同一份口径。</p>
+ * <p>默认 config 与 known_hosts 的落点只在这里定义一处，解析器与探测器共用同一份口径。
+ * 只认用户级 {@code ~/.ssh/known_hosts}：系统级 {@code /etc/ssh/ssh_known_hosts} 与
+ * {@code known_hosts2} 不在覆盖范围，那些主机会被判为指纹未知。</p>
  */
 public final class SshPaths {
 

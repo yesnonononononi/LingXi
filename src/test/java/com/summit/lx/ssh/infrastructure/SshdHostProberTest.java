@@ -22,7 +22,11 @@ import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PublicKey;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.List;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -113,6 +117,17 @@ class SshdHostProberTest {
     }
 
     @Test
+    void hashedKnownHostEntryStillMatches() throws Exception {
+        startServer((username, key, session) -> true);
+        writeHashedKnownHostEntry(hostKey());
+
+        SshProbeResult result = prober.probe(target, knownHostsFile);
+
+        assertTrue(result.ready(), () -> String.valueOf(result.failure()));
+        assertEquals(HostKeyStatus.MATCHED, result.hostKeyStatus());
+    }
+
+    @Test
     void proxyJumpIsRejectedExplicitly() {
         SshProbeResult result = prober.probe(
                 new SshTarget("127.0.0.1", 22, "probe", List.of(), "bastion"), knownHostsFile);
@@ -147,6 +162,20 @@ class SshdHostProberTest {
 
     private void writeKnownHostEntry(PublicKey key) throws Exception {
         String line = "[" + target.host() + "]:" + target.port() + " " + PublicKeyEntry.toString(key) + "\n";
+        Files.writeString(knownHostsFile, line, StandardCharsets.UTF_8);
+    }
+
+    /** OpenSSH 默认 HashKnownHosts yes 的写法：{@code |1|<salt>|<hmac-sha1>}，非 22 端口时哈希输入带方括号。 */
+    private void writeHashedKnownHostEntry(PublicKey key) throws Exception {
+        byte[] salt = new byte[20];
+        new SecureRandom().nextBytes(salt);
+        Mac mac = Mac.getInstance("HmacSHA1");
+        mac.init(new SecretKeySpec(salt, "HmacSHA1"));
+        byte[] digest = mac.doFinal(("[" + target.host() + "]:" + target.port())
+                .getBytes(StandardCharsets.US_ASCII));
+        Base64.Encoder encoder = Base64.getEncoder().withoutPadding();
+        String line = "|1|" + encoder.encodeToString(salt) + "|" + encoder.encodeToString(digest)
+                + " " + PublicKeyEntry.toString(key) + "\n";
         Files.writeString(knownHostsFile, line, StandardCharsets.UTF_8);
     }
 
