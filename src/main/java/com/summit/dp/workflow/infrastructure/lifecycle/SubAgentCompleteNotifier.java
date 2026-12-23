@@ -128,7 +128,7 @@ public class SubAgentCompleteNotifier {
             content += "\n异常信息：" + detail
                     + "\n请立即评估失败影响，检查现有产物，采取修复、补做或重新委派等措施；其他仍在执行的子任务无需重复委派。";
         }
-        if (notice.changeSection() != null && !notice.changeSection().isBlank()) {
+        if (!notice.changeSection().isBlank()) {
             content += "\n\n" + notice.changeSection();
         }
         content += notice.finalText() == null || notice.finalText().isBlank()

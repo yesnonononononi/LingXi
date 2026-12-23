@@ -81,7 +81,7 @@ public class TurnFileEditSummaryService implements TurnFileChangeQuery {
             return List.of();
         }
         List<FileRecord> executionRecords = records.listRecords(executionId);
-        if (executionRecords == null || executionRecords.isEmpty()) {
+        if (executionRecords.isEmpty()) {
             return List.of();
         }
         Map<String, List<FileRecord>> byFile = new LinkedHashMap<>();

@@ -3,7 +3,6 @@ package com.summit.dp.workflow.infrastructure.lifecycle;
 import com.summit.dp.workflow.application.filerecord.ExecutionFileChange;
 import com.summit.dp.workflow.application.filerecord.TurnFileEditSummaryService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -13,11 +12,10 @@ import java.util.Optional;
 /**
  * 将子代理本次委派登记到的文件改动格式化为通知正文中的摘要段。
  *
- * <p>读取或格式化失败时记录告警并返回空结果，绝不向调用方抛出异常：
- * 上游 {@code SubExecutionLifecycle#onFinished} 捕获异常后会提前返回，
- * 跳过子执行注销与根执行唤醒。</p>
+ * <p>本类只负责取值与格式化：读取或格式化失败如实抛出，异常边界由调用方
+ * {@code SubAgentCompleteNotifier} 兜住 —— 改动清单缺失不能拖累终结提醒本身，
+ * 上游 {@code SubExecutionLifecycle#onFinished} 一旦收到异常就会跳过子执行注销与根执行唤醒。</p>
  */
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class SubAgentChangeDigest {
@@ -35,22 +33,15 @@ public class SubAgentChangeDigest {
      * 生成指定子执行的文件改动清单文案。
      *
      * @param childExecutionId 子执行 ID
-     * @return 无记录、参数为空或查询失败时返回 {@link Optional#empty()}
+     * @return 标识为空或这次执行没有登记到改动时返回 {@link Optional#empty()}
+     * @throws RuntimeException 读取或格式化失败时如实抛出，由调用方的异常边界兜住
      */
     public Optional<String> digest(String childExecutionId) {
         if (childExecutionId == null || childExecutionId.isBlank()) {
             return Optional.empty();
         }
-        try {
-            List<ExecutionFileChange> changes = summaryService.summarizeExecution(childExecutionId);
-            if (changes == null || changes.isEmpty()) {
-                return Optional.empty();
-            }
-            return Optional.of(format(changes));
-        } catch (RuntimeException error) {
-            log.warn("读取子代理文件改动清单失败，忽略改动段继续发送终结提醒: childExecutionId={}", childExecutionId, error);
-            return Optional.empty();
-        }
+        List<ExecutionFileChange> changes = summaryService.summarizeExecution(childExecutionId);
+        return changes.isEmpty() ? Optional.empty() : Optional.of(format(changes));
     }
 
     private static String format(List<ExecutionFileChange> changes) {
