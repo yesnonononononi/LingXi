@@ -17,6 +17,7 @@
 
 import {spawnSync} from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {buildBackend} from './build-backend.mjs';
@@ -148,15 +149,24 @@ if (!jarPath || !fs.existsSync(jarPath)) {
 // 覆盖写会留下「上一个版本的完整内容」且毫无报错 —— 结果是一个装着旧后端的安装包。
 // 先删让这种失败变成「app.jar 不存在」的显性错误，而不是静默过期。
 const stagedJar = path.join(stageDir, 'app.jar');
+const explodedDir = path.join(stageDir, 'app');
+const explodedJar = path.join(explodedDir, 'app.jar');
+const appcdsPath = path.join(stageDir, 'app.jsa');
 if (fs.existsSync(stagedJar)) {
   fs.rmSync(stagedJar, { force: true });
+}
+if (fs.existsSync(explodedDir)) {
+  fs.rmSync(explodedDir, { recursive: true, force: true });
+}
+if (fs.existsSync(appcdsPath)) {
+  fs.rmSync(appcdsPath, { force: true });
 }
 fs.copyFileSync(jarPath, stagedJar);
 console.log(`[backend-runtime]      ${path.basename(jarPath)} → build/backend/app.jar`);
 
 // ---------------------------------------------------------------- 2. jlink 精简 JRE
 
-console.log('[backend-runtime] 2/3 生成精简 JRE (jlink)...');
+console.log('[backend-runtime] 2/4 生成精简 JRE (jlink)...');
 // jlink 要求输出目录不存在或为空，先清干净，避免上次残留的旧模块混进来
 if (fs.existsSync(runtimeDir)) {
   fs.rmSync(runtimeDir, { recursive: true, force: true });
@@ -182,16 +192,57 @@ console.log(`[backend-runtime]      JDK: ${jdk.home || '(PATH 上的 jlink)'}`);
 console.log(`[backend-runtime]      模块: ${allModules ? 'ALL-MODULE-PATH' : MODULES.join(', ')}`);
 run(jdk.jlink, jlinkArgs);
 
-// ---------------------------------------------------------------- 3. 自检
+// ---------------------------------------------------------------- 3. 自检并解包 Spring Boot jar
 
-console.log('[backend-runtime] 3/3 自检内置 JRE...');
+console.log('[backend-runtime] 3/4 自检内置 JRE 并解包后端...');
 const javawExe = path.join(runtimeDir, 'bin', isWin ? 'javaw.exe' : 'java');
 const javaExe = path.join(runtimeDir, 'bin', isWin ? 'java.exe' : 'java');
 if (!fs.existsSync(javawExe)) fail(`jlink 产物缺少 ${javawExe}`);
 run(javaExe, ['-version']);
 
+run(javaExe, ['-Djarmode=tools', '-jar', stagedJar, 'extract', '--destination', explodedDir, '--force']);
+if (!fs.existsSync(explodedJar)) fail(`解包产物缺少 ${explodedJar}`);
+fs.rmSync(stagedJar, { force: true });
+
+// ---------------------------------------------------------------- 4. 生成 AppCDS 归档
+
+console.log('[backend-runtime] 4/4 训练 AppCDS 类数据归档 (app.jsa)...');
+const cdsTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingxi-appcds-'));
+try {
+  const cdsArgs = [
+    '-Dfile.encoding=UTF-8',
+    `-Duser.home=${cdsTmpDir}`,
+    '-Dspring.context.exit=onRefresh',
+    `-XX:ArchiveClassesAtExit=${appcdsPath}`,
+    '-jar',
+    explodedJar,
+    '--server.port=0',
+    '--spring.profiles.active=prod',
+    '--lingxi.skill.dir=',
+    `--lingxi.data.dir=${path.join(cdsTmpDir, 'data')}`,
+    `--lingxi.sandbox.application-directory=${repoRoot}`,
+    `--lingxi.sandbox.state-directory=${path.join(cdsTmpDir, 'sandbox')}`,
+    `--lingxi.log.dir=${path.join(cdsTmpDir, 'logs')}`,
+  ];
+  for (const config of ['settings', 'mcp', 'model', 'provider', 'personalization', 'agent', 'workspace', 'team']) {
+    cdsArgs.push(`--lingxi.config.${config}.path=${path.join(cdsTmpDir, `${config}.json`)}`);
+  }
+  cdsArgs.push(`--lingxi.config.sandbox-security.directory=${path.join(cdsTmpDir, 'security')}`);
+  const cdsRes = spawnSync(javaExe, cdsArgs, { cwd: cdsTmpDir, stdio: 'inherit' });
+  if (cdsRes.status !== 0 || !fs.existsSync(appcdsPath)) {
+    console.warn(`[backend-runtime] 警告: AppCDS 训练未成功（exit=${cdsRes.status ?? cdsRes.error?.message}），将跳过 app.jsa 继续打包`);
+    if (fs.existsSync(appcdsPath)) fs.rmSync(appcdsPath, { force: true });
+  }
+} catch (error) {
+  console.warn(`[backend-runtime] 警告: AppCDS 训练异常（${error?.message || error}），将跳过 app.jsa 继续打包`);
+  if (fs.existsSync(appcdsPath)) fs.rmSync(appcdsPath, { force: true });
+} finally {
+  fs.rmSync(cdsTmpDir, { recursive: true, force: true });
+}
+
 console.log('\n[backend-runtime] 完成');
-console.log(`  app.jar    ${(fs.statSync(stagedJar).size / 1024 / 1024).toFixed(1)} MB`);
+console.log(`  app/       ${dirSizeMb(explodedDir)} MB`);
+console.log(`  app.jsa    ${fs.existsSync(appcdsPath) ? `${(fs.statSync(appcdsPath).size / 1024 / 1024).toFixed(1)} MB` : '已跳过'}`);
 console.log(`  runtime/   ${dirSizeMb(runtimeDir)} MB`);
 console.log(`  输出目录   ${stageDir}`);
 // 打印来源与时间戳：安装包里的后端到底是哪一版，只能靠这两行核对，别让「打了旧 jar」变成事后猜谜。

@@ -11,8 +11,9 @@ import com.summit.lx.shared.platform.PlatformId;
 import com.summit.lx.speech.infrastructure.catalog.ClasspathSpeechModelCatalog;
 import com.summit.lx.speech.infrastructure.download.LocalSpeechModelManager;
 import com.summit.lx.shared.artifact.ArtifactDownloader;
-import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -73,8 +74,13 @@ public class SherpaOnnxSpeechEngine implements LocalSpeechEngine {
         this.objectMapper = objectMapper;
     }
 
-    /** 应用启动时清理上次异常退出遗留的工作目录。 */
-    @PostConstruct
+    /** 应用启动就绪后异步清理上次异常退出遗留的工作目录。 */
+    @EventListener(ApplicationReadyEvent.class)
+    public void onApplicationReady() {
+        Thread.ofVirtual().name("speech-workspace-cleanup").start(this::cleanupOrphanWorkspaces);
+    }
+
+    /** 清理上次异常退出遗留的工作目录。 */
     void cleanupOrphanWorkspaces() {
         Path rootDir = modelManager.rootDir();
         if (!Files.isDirectory(rootDir)) {

@@ -10,7 +10,10 @@ import {setTimeout as delay} from 'node:timers/promises';
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argument = (name, fallback) => process.argv.find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const java = path.resolve(argument('java', path.join(frontend, 'build/backend/runtime/bin', process.platform === 'win32' ? 'javaw.exe' : 'java')));
-const jar = path.resolve(argument('jar', path.join(frontend, 'build/backend/app.jar')));
+const defaultExplodedJar = path.join(frontend, 'build/backend/app/app.jar');
+const defaultJar = fs.existsSync(defaultExplodedJar) ? defaultExplodedJar : path.join(frontend, 'build/backend/app.jar');
+const jar = path.resolve(argument('jar', defaultJar));
+const appcdsPath = path.join(frontend, 'build/backend/app.jsa');
 const state = path.resolve(argument('state', undefined) ?? fs.mkdtempSync(path.join(os.tmpdir(), 'lingxi-startup-')));
 const timeout = Number(argument('timeout-ms', '90000'));
 if (!Number.isFinite(timeout) || timeout <= 0) throw new Error('启动验证时限必须为正数');
@@ -30,12 +33,16 @@ const port = listener.address().port;
 await new Promise(resolve => listener.close(resolve));
 
 // 独立用户目录与配置，防止验证进程打开真实数据库或连接用户配置的 MCP。
-const args = ['-Dfile.encoding=UTF-8', `-Duser.home=${state}`, '-jar', jar, `--server.port=${port}`,
+const args = ['-Dfile.encoding=UTF-8', `-Duser.home=${state}`];
+if (fs.existsSync(appcdsPath)) {
+  args.push(`-XX:SharedArchiveFile=${appcdsPath}`);
+}
+args.push('-jar', jar, `--server.port=${port}`,
   '--logging.level.org.springframework.boot.availability.ApplicationAvailabilityBean=DEBUG',
   '--lingxi.skill.dir=', `--lingxi.data.dir=${path.join(state, 'data')}`,
   `--lingxi.sandbox.application-directory=${path.dirname(frontend)}`,
   `--lingxi.sandbox.state-directory=${path.join(state, 'sandbox')}`,
-  `--lingxi.log.dir=${path.join(state, 'logs')}`];
+  `--lingxi.log.dir=${path.join(state, 'logs')}`);
 for (const config of ['settings', 'mcp', 'model', 'provider', 'personalization', 'agent', 'workspace', 'team']) {
   args.push(`--lingxi.config.${config}.path=${path.join(state, `${config}.json`)}`);
 }

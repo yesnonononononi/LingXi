@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.tool.ToolDefinition;
 import com.summit.core.tool.ToolRegistry;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.ApplicationContext;
@@ -19,12 +18,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 注解工具稍晚于普通 Bean 入表，门禁必须在注册器之后再次核验完整注册表。
+ * 注解工具稍晚于普通 Bean 入表，门禁统一在注册器就绪后核验一次完整注册表。
  */
 @Slf4j
 @Component
 @Order(1000)
-public class ToolDefinitionSchemaGate implements SmartInitializingSingleton, ApplicationRunner {
+public class ToolDefinitionSchemaGate implements ApplicationRunner {
 
     private final ApplicationContext context;
     private final ObjectMapper objectMapper;
@@ -32,11 +31,6 @@ public class ToolDefinitionSchemaGate implements SmartInitializingSingleton, App
     public ToolDefinitionSchemaGate(ApplicationContext context, ObjectMapper objectMapper) {
         this.context = context;
         this.objectMapper = objectMapper;
-    }
-
-    @Override
-    public void afterSingletonsInstantiated() {
-        check(assembledDefinitions());
     }
 
     @Override
@@ -82,11 +76,5 @@ public class ToolDefinitionSchemaGate implements SmartInitializingSingleton, App
         }
         log.info("工具参数 Schema 门禁通过: count={}", definitions.size());
         return violations;
-    }
-
-    private Map<String, ToolDefinition<?>> assembledDefinitions() {
-        Map<String, ToolDefinition<?>> definitions = new LinkedHashMap<>();
-        context.getBeansOfType(ToolDefinition.class).forEach(definitions::put);
-        return definitions;
     }
 }

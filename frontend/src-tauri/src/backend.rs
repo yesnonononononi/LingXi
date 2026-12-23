@@ -216,7 +216,13 @@ impl BackendManager {
             }
         };
         let runtime_dir = backend_dir.join("runtime");
-        let jar_path = backend_dir.join("app.jar");
+        let exploded_jar_path = backend_dir.join("app").join("app.jar");
+        let jar_path = if exploded_jar_path.exists() {
+            exploded_jar_path
+        } else {
+            backend_dir.join("app.jar")
+        };
+        let appcds_path = backend_dir.join("app.jsa");
         let java_exe = runtime_dir
             .join("bin")
             .join(if cfg!(windows) { "javaw.exe" } else { "java" });
@@ -264,21 +270,23 @@ impl BackendManager {
             std::env::var("LX_SPRING_PROFILE").unwrap_or_else(|_| "prod".to_string());
 
         let mut cmd = Command::new(&java_exe);
-        cmd.current_dir(&user_data_dir)
-            .args([
-                "-Dfile.encoding=UTF-8",
-                "-Duser.language=zh",
-                "-Duser.country=CN",
-                "-Xms64m",
-                "-Xmx768m",
-                "-Xss512k",
-                "-XX:MaxMetaspaceSize=192m",
-                "-XX:ReservedCodeCacheSize=96m",
-                "-XX:G1PeriodicGCInterval=30000",
-                "-XX:MinHeapFreeRatio=10",
-                "-XX:MaxHeapFreeRatio=40",
-                "-jar",
-            ])
+        cmd.current_dir(&user_data_dir).args([
+            "-Dfile.encoding=UTF-8",
+            "-Duser.language=zh",
+            "-Duser.country=CN",
+            "-Xms192m",
+            "-Xmx768m",
+            "-Xss512k",
+            "-XX:MaxMetaspaceSize=192m",
+            "-XX:ReservedCodeCacheSize=96m",
+            "-XX:G1PeriodicGCInterval=30000",
+            "-XX:MinHeapFreeRatio=10",
+            "-XX:MaxHeapFreeRatio=40",
+        ]);
+        if appcds_path.exists() {
+            cmd.arg(format!("-XX:SharedArchiveFile={}", appcds_path.display()));
+        }
+        cmd.arg("-jar")
             .arg(&jar_path)
             .arg(format!("--server.port={port}"))
             .arg(format!(

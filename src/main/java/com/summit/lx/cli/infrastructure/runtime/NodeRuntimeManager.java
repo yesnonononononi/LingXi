@@ -8,10 +8,11 @@ import com.summit.lx.shared.artifact.ArtifactSpec;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.storage.DataDirectoryRoot;
 import com.summit.lx.shared.storage.StorageLayout;
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -83,8 +84,13 @@ public class NodeRuntimeManager {
         }
     }
 
-    /** 启动时清理无主 {@code .part} / {@code .tmp} 临时产物。 */
-    @PostConstruct
+    /** 启动就绪后异步清理无主 {@code .part} / {@code .tmp} 临时产物。 */
+    @EventListener(ApplicationReadyEvent.class)
+    public void onApplicationReady() {
+        Thread.ofVirtual().name("node-runtime-cleanup").start(this::cleanupOrphans);
+    }
+
+    /** 清理无主 {@code .part} / {@code .tmp} 临时产物。 */
     public void cleanupOrphans() {
         if (!Files.isDirectory(rootDir)) {
             return;
