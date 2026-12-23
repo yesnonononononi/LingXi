@@ -30,8 +30,9 @@ public record ChatRequest(
         Long sessionId,
         Long messageId,
         String cwd,
-        /* 本轮是否为 {@code /plan} 快捷命令：只影响本轮（只读 + 允许 create_plan），不落库。 */
-        boolean plan,
+        /* 本轮是否为 {@code /plan} 快捷命令：只影响本轮（只读 + 允许 create_plan），不落库。
+         * 必须是包装类型：表单里不带该字段时绑定结果为 null，原始类型会把「没传」判成转换失败。 */
+        Boolean plan,
         /* 本次消息引用的草稿图片标识（可重复的 draftImageIds 表单字段）。 */
         List<String> draftImageIds,
         /* 本次消息引用的会话文档/文本附件标识（可重复的 attachmentIds 表单字段）。 */

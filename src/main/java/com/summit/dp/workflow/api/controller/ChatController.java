@@ -239,7 +239,7 @@ public class ChatController {
                 // 执行身份也不由请求声明（同模型）：团队指挥者 / 会话 executor_agent_id / 默认智能体才是真源。
                 new ChatCommand.Target(request.sessionId(), null, request.cwd(),
                         request.messageId()),
-                request.plan(),
+                Boolean.TRUE.equals(request.plan()),
                 ChatCommand.Attachments.of(request.draftImageIds(), imageUrls, request.attachmentIds()),
                 inputSchemas(request.inputSchemas()),
                 request.commandId()
