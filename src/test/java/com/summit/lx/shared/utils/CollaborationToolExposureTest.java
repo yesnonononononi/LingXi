@@ -366,7 +366,7 @@ class CollaborationToolExposureTest {
                 TextModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName(modelName).build(),
                 mode, false, null, vision);
 
-        return preparer.buildRequest("prompt", context, configuredTools);
+        return preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", configuredTools, List.of(), false), context);
     }
 
     /** 设置投影：只关心委派开关，其余字段走缺省（null / 已归一的值）。 */

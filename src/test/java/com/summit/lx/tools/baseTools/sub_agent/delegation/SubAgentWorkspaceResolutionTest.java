@@ -18,6 +18,9 @@ import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.tools.ToolListProcessorTestSupport;
 import com.summit.lx.tools.application.port.ToolCatalog;
 import com.summit.lx.shared.model.AgentPermissionMode;
+import com.summit.lx.skill.application.service.RequiredSkillPreloader;
+import com.summit.lx.skill.application.service.SkillBlockRenderer;
+import com.summit.lx.skill.application.service.SkillQueryService;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.workflow.application.chat.BusinessSystemPromptBuilder;
 import com.summit.lx.workflow.infrastructure.policy.SkillRootResolver;
@@ -52,6 +55,7 @@ class SubAgentWorkspaceResolutionTest {
 
     private final SubAgentRequestFactory factory = new SubAgentRequestFactory(
             modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""),
+            new RequiredSkillPreloader(mock(SkillQueryService.class), new SkillBlockRenderer()),
             new BusinessSystemPromptBuilder("", (workspace, toolSpec) -> workspace == null ? "" : "wiki=" + workspace.workDir()),
             ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
             mock(McpService.class), new CompactionProperties(0.95, 9));
@@ -138,10 +142,12 @@ class SubAgentWorkspaceResolutionTest {
         assertTrue(withoutWriteWiki.contains(ToolCatalog.LOAD_MEMORY));
         assertTrue(withoutWriteWiki.contains(ToolCatalog.SEARCH_WIKI));
         assertFalse(withoutWriteWiki.contains(ToolCatalog.WRITE_WIKI));
+        assertFalse(lastRequest.getToolSpec().grants(ToolCatalog.WRITE_WIKI));
 
         build("/host/dir", mock(Workspace.class), "/host/dir", AgentPermissionMode.APPROVAL_REQUIRED,
                 List.of(ToolCatalog.READ_FILE, ToolCatalog.WRITE_WIKI));
         assertTrue(lastRequest.getToolSpec().getToolList().contains(ToolCatalog.WRITE_WIKI));
+        assertTrue(lastRequest.getToolSpec().getDeferredTools().isEmpty());
     }
 
     /** 落库/比较用的路径形态由工厂统一归一化，断言跟着它走，不写死平台分隔符。 */

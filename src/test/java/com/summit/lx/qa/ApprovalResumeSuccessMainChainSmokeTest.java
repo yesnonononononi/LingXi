@@ -45,7 +45,6 @@ import com.summit.lx.workflow.application.decision.*;
 import com.summit.lx.workflow.application.lifecycle.*;
 import com.summit.lx.workflow.infrastructure.harness.LocalExecutionRepository;
 import com.summit.lx.workflow.infrastructure.harness.SessionAttributeRestorer;
-import com.summit.runtime.agent.AgentConfig;
 import com.summit.runtime.context.RuntimeContext;
 import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
@@ -234,7 +233,7 @@ class ApprovalResumeSuccessMainChainSmokeTest {
                 .runtimeEventPublisher(events)
                 .toolExecutionManager(tools)
                 .loopInterceptorProcessor(new DefaultLoopInterceptorProcessor(List.of(new DefaultLoopInterceptor())))
-                .runtimeBoundaryChecker(new BoundaryChecker(AgentConfig.builder().maxIterations(6).build(), tokenizer,
+                .runtimeBoundaryChecker(new BoundaryChecker(tokenizer,
                         conversations, null, null, null, null))
                 .usage(new ContextUsageReporter(tokenizer, new ContextEventPublisher(List.of()), 1))
                 .invoker(new DefaultChatModelInvoker(command -> {

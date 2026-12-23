@@ -2,6 +2,7 @@ package com.summit.lx.workflow.application.chat.schema.formatter;
 
 import com.summit.lx.session.domain.model.SkillSchema;
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.skill.application.service.SkillBlockRenderer;
 import com.summit.lx.skill.application.service.SkillQueryService;
 import com.summit.runtime.skill.DefaultSkillResolver;
 import com.summit.runtime.skill.FileSystemSkillLoader;
@@ -65,7 +66,7 @@ class SkillFormatterStrategyTest {
     @DisplayName("技能不在清单里：明确失败并带名字，不静默产出一段空文本")
     void unknownSkillFailsWithName() throws Exception {
         writeSkill("demo", "示例技能", "正文");
-        SkillFormatterStrategy strategy = new SkillFormatterStrategy(skillQueryService());
+        SkillFormatterStrategy strategy = new SkillFormatterStrategy(skillQueryService(), new SkillBlockRenderer());
 
         ClientException failure = assertThrows(ClientException.class,
                 () -> strategy.format(new SkillSchema("ghost"),
@@ -85,7 +86,7 @@ class SkillFormatterStrategyTest {
     }
 
     private ChatInputSchemaFormatter formatter(int maxChars) {
-        return new ChatInputSchemaFormatter(List.of(new SkillFormatterStrategy(skillQueryService())),
+        return new ChatInputSchemaFormatter(List.of(new SkillFormatterStrategy(skillQueryService(), new SkillBlockRenderer())),
                 new ChatInputRules(maxChars));
     }
 }

@@ -26,7 +26,6 @@ import com.summit.lx.workflow.infrastructure.listener.agent.AgentEventListener;
 import com.summit.lx.workflow.infrastructure.stream.SseEventPublisher;
 import com.summit.harness.net.anthropic.AnthropicChatModel;
 import com.summit.harness.net.openai.*;
-import com.summit.runtime.agent.AgentConfig;
 import com.summit.runtime.context.RuntimeContext;
 import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
@@ -134,7 +133,7 @@ class StreamingRetryContractTest {
                     // 断言"终局 AI 消息只出现一次"就会得到 0。渲染用监听器必须同时被两条通道唤醒。
                     .agentEventPublisher(new AgentEventPublisher(List.of(bridge)))
                     .loopInterceptorProcessor(new DefaultLoopInterceptorProcessor(List.of(new DefaultLoopInterceptor())))
-                    .runtimeBoundaryChecker(new BoundaryChecker(AgentConfig.builder().maxIterations(5).build(), tokenizer,
+                    .runtimeBoundaryChecker(new BoundaryChecker(tokenizer,
                             conversations, null, null, usage, null)).usage(usage)
                     .invoker(new DefaultChatModelInvoker(model)).build());
             if (!completed) assertThrows(RuntimeException.class, () -> runtime.execute(execution));

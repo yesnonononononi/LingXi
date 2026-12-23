@@ -56,8 +56,9 @@ class RequestPreparerResendTest {
                 .build();
         ResendSnapshot snapshot = new ResendSnapshot("当时的系统提示词", List.of("当时的记忆段"));
 
-        AgentRequest request = preparer.buildRequest("当时的人设",
-                context(project).withResendSnapshot(snapshot), List.of());
+        AgentRequest request = preparer.buildRequest(
+                new RequestPreparer.ExecutorProfile("test", "当时的人设", List.of(), List.of(), false),
+                context(project).withResendSnapshot(snapshot));
 
         assertEquals("当时的系统提示词", request.getContextSpec().getSystemPrompt());
         assertEquals(List.of("当时的记忆段"), request.getContextSpec().getMemory());
@@ -75,7 +76,7 @@ class RequestPreparerResendTest {
                 .memoryLoaders(List.of(workspace -> List.of("现在才有的记忆段")))
                 .build();
 
-        AgentRequest request = preparer.buildRequest("prompt", context(project), List.of());
+        AgentRequest request = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context(project));
 
         assertEquals(List.of("现在才有的记忆段"), request.getContextSpec().getMemory());
     }

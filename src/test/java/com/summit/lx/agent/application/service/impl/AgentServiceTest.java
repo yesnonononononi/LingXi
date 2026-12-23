@@ -14,6 +14,8 @@ import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.shared.model.ReasoningEffort;
+import com.summit.lx.skill.application.service.SkillQueryService;
+import com.summit.lx.skill.application.vo.SkillVO;
 import com.summit.lx.tools.application.port.ToolCatalog;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,9 +40,10 @@ class AgentServiceTest {
     private final AgentRepository repository = mock(AgentRepository.class);
     private final ModelService modelService = mock(ModelService.class);
     private final ToolCatalog toolCatalog = mock(ToolCatalog.class);
+    private final SkillQueryService skillQueryService = mock(SkillQueryService.class);
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
     private final AgentServiceImpl service =
-            new AgentServiceImpl(repository, new AgentValidator(modelService, toolCatalog), sessionRepository);
+            new AgentServiceImpl(repository, new AgentValidator(modelService, toolCatalog, skillQueryService), sessionRepository);
 
     private AgentCommand validCreate() {
         AgentCommand command = new AgentCommand();
@@ -446,5 +449,49 @@ class AgentServiceTest {
         service.findPage(0, 0);
 
         verify(repository).queryByPage(1, 1);
+    }
+
+    @Test
+    @DisplayName("预置技能：超上限、重复、目录未启用、不存在一律拒绝；空列表清空且创建时 trim")
+    void requireSkillsValidationAndTrimOnCreate() {
+        stubValidDependencies();
+        when(skillQueryService.enabled()).thenReturn(true);
+        when(skillQueryService.listSkills()).thenReturn(List.of(
+                new SkillVO("alpha", "a"),
+                new SkillVO("beta", "b")));
+
+        AgentCommand tooMany = validCreate();
+        tooMany.setRequireSkills(List.of("a", "b", "c", "d"));
+        assertThrows(ClientException.class, () -> service.add(tooMany));
+
+        AgentCommand duplicate = validCreate();
+        duplicate.setRequireSkills(List.of("alpha", " alpha "));
+        assertThrows(ClientException.class, () -> service.add(duplicate));
+
+        AgentCommand missing = validCreate();
+        missing.setRequireSkills(List.of("ghost"));
+        assertTrue(assertThrows(ClientException.class, () -> service.add(missing)).getMessage().contains("ghost"));
+
+        when(skillQueryService.enabled()).thenReturn(false);
+        AgentCommand disabled = validCreate();
+        disabled.setRequireSkills(List.of("alpha"));
+        assertTrue(assertThrows(ClientException.class, () -> service.add(disabled)).getMessage().contains("未启用技能目录"));
+
+        when(skillQueryService.enabled()).thenReturn(true);
+        AgentCommand trimmed = validCreate();
+        trimmed.setRequireSkills(List.of(" alpha ", "beta"));
+        ArgumentCaptor<Agent> saved = ArgumentCaptor.forClass(Agent.class);
+        service.add(trimmed);
+        verify(repository).save(saved.capture());
+        assertEquals(List.of("alpha", "beta"), saved.getValue().getRequireSkills());
+
+        Agent existing = plainAgent(7L, "助手");
+        existing.changeRequireSkills(List.of("alpha"));
+        when(repository.findById(7L)).thenReturn(Optional.of(existing));
+        AgentCommand clear = new AgentCommand();
+        clear.setId(7L);
+        clear.setRequireSkills(List.of());
+        service.update(clear);
+        assertEquals(List.of(), existing.getRequireSkills());
     }
 }

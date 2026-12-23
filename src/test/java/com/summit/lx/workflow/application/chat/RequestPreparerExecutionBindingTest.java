@@ -151,7 +151,7 @@ class RequestPreparerExecutionBindingTest {
         assertNull(context.teamId());
         assertEquals(EXECUTOR_AGENT_ID, context.agentId());
         assertEquals(AGENT_MODEL_ID, context.executionContext().modelConfigId());
-        assertEquals(String.valueOf(EXECUTOR_AGENT_ID), preparer.buildRequest("prompt", context, List.of())
+        assertEquals(String.valueOf(EXECUTOR_AGENT_ID), preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context)
                 .runtimeParametersOrDefault().getAttributes().get(ExecutionAttributes.AGENT_ID));
     }
 
@@ -191,7 +191,7 @@ class RequestPreparerExecutionBindingTest {
         assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, context.permissionMode());
         assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, context.executionContext().permissionMode());
         assertEquals(AgentPermissionMode.DELEGATED_APPROVAL,
-                AgentPermissionMode.from(preparer.buildRequest("prompt", context, List.of())
+                AgentPermissionMode.from(preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context)
                         .runtimeParametersOrDefault().getAttributes()));
     }
 

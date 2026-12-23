@@ -5,10 +5,12 @@ import com.summit.core.agent.*;
 import com.summit.core.conf.McpConfig;
 import com.summit.core.conf.SkillConfig;
 import com.summit.core.conf.TextModelConfig;
+import com.summit.core.conversation.message.ContextSectionKind;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.conversation.message.content.ImageContent;
 import com.summit.core.workspace.WorkspaceSpec;
+import com.summit.runtime.conversation.ContextDynamicAssembler;
 import com.summit.ddd.application.vo.Result;
 import com.summit.lx.acp.application.AcpPeerRegistryService;
 import com.summit.lx.acp.domain.AcpPeer;
@@ -869,10 +871,14 @@ public class RequestPreparer {
         // 框架据此跳过 Skill 提示词段，read_skill 也不再下发。
         List<Path> skillRoots = skillRootResolver.roots();
 
-        // 预置技能的名字当场按技能目录解析正文：技能是文件，不存快照。缺一篇就报错短路，
-        // 不静默跳过——用户配置的条件没满足，比少了流程说明更该被看见。
+        // 预置技能的名字当场按技能目录解析正文：技能是文件，不存快照（重发同样现读，避免快照与磁盘脱节）。
+        // 缺一篇就报错短路，不静默跳过——用户配置的条件没满足，比少了流程说明更该被看见。
+        // 历史中已有有效 SKILL_BODY 段时不再因本轮手选同名技能而清空预置段，避免下轮被框架 diff 判定变更并重复追加。
+        List<String> alreadySelected = hasPreloadedSkillBodyInHistory(context.messageList())
+                ? List.of()
+                : selectedSkillNames(context);
         List<String> skillBodies = requiredSkillPreloader.preload(
-                profile.agentName(), profile.requireSkills(), selectedSkillNames(context));
+                profile.agentName(), profile.requireSkills(), alreadySelected);
 
         // 一次执行只读一次设置：图像判据与重试口径必须来自同一份快照，
         // 分两次读等于留一个「读之间被改」的窗口，两处口径就对不上了。
@@ -967,6 +973,16 @@ public class RequestPreparer {
                 .map(SkillSchema.class::cast)
                 .map(SkillSchema::name)
                 .toList();
+    }
+
+    /** 历史中是否已有有效（非空且未被清空）的 {@code SKILL_BODY} 动态段；口径与 {@link MemoryLoader#resolve} 一致。 */
+    private static boolean hasPreloadedSkillBodyInHistory(List<Message> history) {
+        if (history == null || history.isEmpty()) {
+            return false;
+        }
+        String existing = ContextDynamicAssembler.latestSections(history, history.size())
+                .get(ContextSectionKind.SKILL_BODY);
+        return existing != null && !existing.isBlank() && !ContextDynamicAssembler.CLEARED_BODY.equals(existing);
     }
 
     private Map<String, Object> executionEventMetadata(RuntimeContext context) {

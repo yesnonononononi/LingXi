@@ -34,7 +34,6 @@ import com.summit.harness.net.openai.MessageSerializer;
 import com.summit.harness.net.openai.OpenAiChatModelProvider;
 import com.summit.harness.net.openai.RequestBodyFactory;
 import com.summit.harness.net.openai.ResponseSerializer;
-import com.summit.runtime.agent.AgentConfig;
 import com.summit.runtime.context.RuntimeContext;
 import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
@@ -252,7 +251,7 @@ class HttpClientNetworkComparisonTest {
                     // 流式增量与终局 AI 消息走独立通道：只接 runtimeEventPublisher 时 AI_MESSAGE 一片不落地。
                     .agentEventPublisher(new AgentEventPublisher(List.of(bridge)))
                     .loopInterceptorProcessor(new DefaultLoopInterceptorProcessor(List.of(new DefaultLoopInterceptor())))
-                    .runtimeBoundaryChecker(new BoundaryChecker(AgentConfig.builder().maxIterations(5).build(), tokenizer,
+                    .runtimeBoundaryChecker(new BoundaryChecker(tokenizer,
                             conversations, null, null, usage, tools.toolRegistry())).usage(usage)
                     .invoker(gateway.invoker(config, ModelChatCommand.class)).build());
         }

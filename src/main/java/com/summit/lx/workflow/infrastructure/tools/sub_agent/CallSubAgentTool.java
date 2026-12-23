@@ -176,6 +176,8 @@ public class CallSubAgentTool implements ToolExecutor {
                 return delegateExternal(toolExecution, argument, workDir);
             }
             return delegateLocal(toolExecution, argument, workDir);
+        } catch (ClientException e) {
+            return ToolExecuteResult.err(e.getMessage());
         } catch (Exception e) {
             return ToolExecuteResult.err("Tool execution error: " + e);
         }

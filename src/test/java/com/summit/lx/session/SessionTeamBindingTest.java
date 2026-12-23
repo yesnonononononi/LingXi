@@ -28,6 +28,7 @@ import com.summit.lx.workspace.application.service.WorkspaceService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -181,7 +182,7 @@ class SessionTeamBindingTest {
 
         RuntimeContext context = preparer.prepare(
                 new ChatCommand("普通直聊", SESSION_ID, null, null, null, false, null, null));
-        AgentRequest request = preparer.buildRequest("Agent prompt", context, null);
+        AgentRequest request = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "Agent prompt", null, List.of(), false), context);
 
         assertEquals(EXECUTOR_AGENT_ID, context.agentId());
         assertEquals(String.valueOf(EXECUTOR_AGENT_ID),
@@ -213,7 +214,7 @@ class SessionTeamBindingTest {
 
         RuntimeContext context = preparer.prepare(
                 new ChatCommand("默认智能体", SESSION_ID, 99L, null, null, false, null, null));
-        AgentRequest request = preparer.buildRequest("", context, null);
+        AgentRequest request = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "", null, List.of(), false), context);
 
         assertEquals(RequestPreparerTestSupport.DEFAULT_AGENT_ID, context.agentId(),
                 "未指定执行体即内置默认智能体，对话只有 Agent 单一语义");

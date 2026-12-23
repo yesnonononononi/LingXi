@@ -20,6 +20,9 @@ import com.summit.lx.session.application.service.ModelContextService;
 import com.summit.lx.session.application.service.SessionService;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.model.AgentPermissionMode;
+import com.summit.lx.skill.application.service.RequiredSkillPreloader;
+import com.summit.lx.skill.application.service.SkillBlockRenderer;
+import com.summit.lx.skill.application.service.SkillQueryService;
 import com.summit.lx.team.application.service.TeamService;
 import com.summit.lx.tools.ToolListProcessorTestSupport;
 import com.summit.lx.tools.application.service.ToolListProcessor;
@@ -93,6 +96,7 @@ public final class RequestPreparerTestSupport {
     private TeamService teamService;
     private McpService mcpService;
     private SkillRootResolver skillRootResolver;
+    private RequiredSkillPreloader requiredSkillPreloader;
     private ChatImageResolver chatImageResolver;
     private ChatDocumentResolver chatDocumentResolver;
     private SessionAttachmentStore sessionAttachments;
@@ -131,6 +135,7 @@ public final class RequestPreparerTestSupport {
         this.teamService = mock(TeamService.class);
         this.mcpService = mock(McpService.class);
         this.skillRootResolver = new SkillRootResolver("");
+        this.requiredSkillPreloader = new RequiredSkillPreloader(mock(SkillQueryService.class), new SkillBlockRenderer());
         this.chatImageResolver = new ChatImageResolver(mock(SessionDraftImageStore.class));
         this.sessionDraftImageStore = mock(SessionDraftImageStore.class);
         this.sessionAutoNamer = mock(SessionAutoNamer.class);
@@ -264,6 +269,11 @@ public final class RequestPreparerTestSupport {
         return this;
     }
 
+    public RequestPreparerTestSupport requiredSkillPreloader(RequiredSkillPreloader value) {
+        this.requiredSkillPreloader = value;
+        return this;
+    }
+
     public RequestPreparerTestSupport chatImageResolver(ChatImageResolver value) {
         this.chatImageResolver = value;
         return this;
@@ -350,19 +360,20 @@ public final class RequestPreparerTestSupport {
                 teamService,                 // 14 teamService
                 mcpService,                  // 15 mcpService
                 skillRootResolver,           // 16 skillRootResolver
-                chatImageResolver,           // 17 chatImageResolver
-                resolvedDocResolver,         // 18 chatDocumentResolver
-                chatInputRules,              // 19 chatInputRules
-                systemPromptBuilder,         // 20 systemPromptBuilder
-                personalizationRepository,   // 21 personalizationRepository
-                runtimeConfigurations,       // 22 runtimeConfigurations
-                memoryLoaders,               // 23 memoryLoaders
-                sessionDraftStore,           // 24 sessionDraftStore
-                sessionDraftImageStore,      // 25 sessionDraftImageStore
-                sessionAttachments,          // 26 sessionAttachments
-                sessionAutoNamer,            // 27 sessionAutoNamer
-                formatter(),                 // 28 chatInputSchemaFormatter
-                acpPeerRegistryService);     // 29 acpPeerRegistryService
+                requiredSkillPreloader,      // 17 requiredSkillPreloader
+                chatImageResolver,           // 18 chatImageResolver
+                resolvedDocResolver,         // 19 chatDocumentResolver
+                chatInputRules,              // 20 chatInputRules
+                systemPromptBuilder,         // 21 systemPromptBuilder
+                personalizationRepository,   // 22 personalizationRepository
+                runtimeConfigurations,       // 23 runtimeConfigurations
+                memoryLoaders,               // 24 memoryLoaders
+                sessionDraftStore,           // 25 sessionDraftStore
+                sessionDraftImageStore,      // 26 sessionDraftImageStore
+                sessionAttachments,          // 27 sessionAttachments
+                sessionAutoNamer,            // 28 sessionAutoNamer
+                formatter(),                 // 29 chatInputSchemaFormatter
+                acpPeerRegistryService);     // 30 acpPeerRegistryService
     }
 
     /** 默认格式化器：与生产同构的策略集，归档器共用这一份附件/草稿图存储。 */

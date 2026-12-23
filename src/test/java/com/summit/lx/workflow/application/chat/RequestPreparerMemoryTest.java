@@ -8,13 +8,20 @@ import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.mcp.McpToolScope;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.lx.mcp.application.service.McpService;
+import com.summit.lx.session.domain.model.SkillSchema;
 import com.summit.lx.session.domain.repo.SessionRepository;
+import com.summit.lx.skill.application.service.RequiredSkillPreloader;
+import com.summit.lx.skill.application.service.SkillBlockRenderer;
+import com.summit.lx.skill.application.service.SkillQueryService;
+import com.summit.lx.skill.application.vo.SkillDetailVO;
 import com.summit.lx.shared.utils.TokenEstimatorTestSupport;
 import com.summit.lx.shared.vo.SessionVO;
 import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.workflow.infrastructure.memory.AgentsMdLoader;
 import com.summit.runtime.conversation.ContextChangeDiscover;
 import com.summit.runtime.conversation.ContextDynamicAssembler;
+import com.summit.runtime.conversation.section.ContextSectionRegistry;
+import com.summit.runtime.conversation.section.ContextSectionSources;
 import com.summit.sandbox.windows.WindowsWorkspaceSpec;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,7 +72,7 @@ class RequestPreparerMemoryTest {
                         spec -> List.of("第二段")))
                 .build();
 
-        AgentRequest request = preparer.buildRequest("prompt", context(workspace), List.of());
+        AgentRequest request = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context(workspace));
 
         assertEquals(List.of("第一段", "第二段"), request.getContextSpec().getMemory());
         assertEquals(workspace, seen.get(), "记忆来源必须拿到本轮工作区，否则读不到项目文件");
@@ -82,7 +89,7 @@ class RequestPreparerMemoryTest {
                 .memoryLoaders(List.of(new AgentsMdLoader(TokenEstimatorTestSupport.charCount(), 3000)))
                 .build();
 
-        AgentRequest request = preparer.buildRequest("prompt", context(new WindowsWorkspaceSpec(project.toString())), List.of());
+        AgentRequest request = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context(new WindowsWorkspaceSpec(project.toString())));
 
         List<String> memory = new ArrayList<>(request.getContextSpec().getMemory());
         assertEquals(1, memory.size());
@@ -99,7 +106,7 @@ class RequestPreparerMemoryTest {
                 .memoryLoaders(List.of(new AgentsMdLoader(TokenEstimatorTestSupport.charCount(), 3000)))
                 .build();
 
-        AgentRequest request = preparer.buildRequest("prompt", context(null), List.of());
+        AgentRequest request = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context(null));
 
         assertEquals(List.of(), request.getContextSpec().getMemory());
     }
@@ -121,7 +128,7 @@ class RequestPreparerMemoryTest {
         // 首轮：无历史，加载最新记忆并由框架渲染为动态块。
         List<Message> history = new ArrayList<>();
         history.add(UserMessageEntity.from("首轮问题"));
-        AgentRequest first = preparer.buildRequest("prompt", context(workspace, history), List.of());
+        AgentRequest first = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context(workspace, history));
         UserMessageEntity dynamicBlock = ContextDynamicAssembler.assemble(
                 first.getContextSpec(), McpToolScope.EMPTY, List.of(),
                 first.getWorkspaceOptions(), first.getToolSpec());
@@ -132,18 +139,65 @@ class RequestPreparerMemoryTest {
         turn2History.add(dynamicBlock);
         turn2History.add(UserMessageEntity.from("首轮问题"));
         turn2History.add(UserMessageEntity.from("第二轮问题"));
-        AgentRequest second = preparer.buildRequest("prompt", context(workspace, turn2History), List.of());
+        AgentRequest second = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context(workspace, turn2History));
         assertEquals(1, loads.get(), "会话内已有 MEMORY 块时不得再次触发 loader 读盘");
         ContextChangeDiscover.Layout layout = ContextChangeDiscover.layout(
-                turn2History, second, McpToolScope.EMPTY, List.of());
+                turn2History,
+                new ContextSectionSources(second.getContextSpec(), McpToolScope.EMPTY, List.of(),
+                        second.getWorkspaceOptions(), second.getToolSpec(), null),
+                ContextSectionRegistry.defaults());
         assertFalse(layout.insert(), "复用历史 MEMORY 后框架不得判定 MEMORY 变更并重插块: " + layout.changedKindByLocation());
         assertFalse(layout.changedKindByLocation().containsKey(ContextSectionKind.MEMORY));
 
         // 上下文压缩后（历史中已无动态 MEMORY 块）：下一轮重新加载最新记忆。
         List<Message> compactedHistory = List.of(UserMessageEntity.from("压缩摘要后的新问题"));
-        AgentRequest afterCompact = preparer.buildRequest("prompt", context(workspace, compactedHistory), List.of());
+        AgentRequest afterCompact = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context(workspace, compactedHistory));
         assertEquals(2, loads.get());
         assertEquals(List.of("第一段 v2", "第二段 wiki 列表"), afterCompact.getContextSpec().getMemory());
+    }
+
+    @Test
+    @DisplayName("历史已有 SKILL_BODY 时，后续轮次手选同名技能不清空预置段，避免框架判定变更并重插")
+    void keepsPreloadedSkillBodyStableWhenUserSelectsSameSkillLater() {
+        when(mcpService.currentConfig()).thenReturn(null);
+        SkillQueryService skillQueryService = mock(SkillQueryService.class);
+        when(skillQueryService.enabled()).thenReturn(true);
+        when(skillQueryService.skillDetail("alpha")).thenReturn(
+                new SkillDetailVO("alpha", "a", "/skills/alpha/SKILL.md", "alpha body"));
+        RequestPreparer preparer = RequestPreparerTestSupport.builder()
+                .mcpService(mcpService)
+                .sessionRepository(sessionRepository)
+                .requiredSkillPreloader(new RequiredSkillPreloader(skillQueryService, new SkillBlockRenderer()))
+                .build();
+        RequestPreparer.ExecutorProfile profile =
+                new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of("alpha"), false);
+
+        // 首轮手选了同名技能：去重不重复喂。
+        RuntimeContext firstSelected = RuntimeContextTestSupport.withCommitArtifacts(
+                context(null, List.of(UserMessageEntity.from("首轮"))),
+                List.of(), List.of(new SkillSchema("alpha")));
+        assertEquals(List.of(), preparer.buildRequest(profile, firstSelected).getContextSpec().getSkillBodies());
+
+        // 历史里已有 SKILL_BODY 段后，本轮再手选同名技能也保持 SKILL_BODY 稳定。
+        AgentRequest seeded = preparer.buildRequest(profile, context(null, List.of(UserMessageEntity.from("首轮"))));
+        assertEquals(1, seeded.getContextSpec().getSkillBodies().size());
+        UserMessageEntity dynamicBlock = ContextDynamicAssembler.assemble(
+                seeded.getContextSpec(), McpToolScope.EMPTY, List.of(),
+                seeded.getWorkspaceOptions(), seeded.getToolSpec());
+        List<Message> turn2History = List.of(dynamicBlock, UserMessageEntity.from("首轮"), UserMessageEntity.from("二轮"));
+        RuntimeContext turn2Selected = RuntimeContextTestSupport.withCommitArtifacts(
+                context(null, turn2History), List.of(), List.of(new SkillSchema("alpha")));
+
+        AgentRequest second = preparer.buildRequest(profile, turn2Selected);
+
+        assertEquals(seeded.getContextSpec().getSkillBodies(), second.getContextSpec().getSkillBodies());
+        ContextChangeDiscover.Layout layout = ContextChangeDiscover.layout(
+                turn2History,
+                new ContextSectionSources(second.getContextSpec(), McpToolScope.EMPTY, List.of(),
+                        second.getWorkspaceOptions(), second.getToolSpec(), null),
+                ContextSectionRegistry.defaults());
+        assertFalse(layout.changedKindByLocation().containsKey(ContextSectionKind.SKILL_BODY),
+                "历史已有 SKILL_BODY 时不得因手选同名技能而清空并触发 diff: " + layout.changedKindByLocation());
     }
 
     private RuntimeContext context(WorkspaceSpec workspace) {

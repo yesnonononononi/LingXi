@@ -288,7 +288,7 @@ public class AgentServiceImpl implements AgentService {
                 .modelId(followDefaultModel ? null : command.getModelId())
                 .followDefaultModel(followDefaultModel)
                 .toolList(command.getToolList())
-                .requireSkills(command.getRequireSkills())
+                .requireSkills(normalizeRequireSkills(command.getRequireSkills()))
                 .prompt(command.getPrompt())
                 .description(command.getDescription())
                 .avatar(command.getAvatar())
@@ -298,5 +298,13 @@ public class AgentServiceImpl implements AgentService {
                 .build();
         applyReasoningEffort(model, command.getReasoningEffort());
         return model;
+    }
+
+    /** 创建路径与更新路径 {@link Agent#changeRequireSkills} 同口径：逐项 {@code trim}。 */
+    private static List<String> normalizeRequireSkills(List<String> requireSkills) {
+        if (requireSkills == null || requireSkills.isEmpty()) {
+            return List.of();
+        }
+        return requireSkills.stream().map(String::trim).toList();
     }
 }

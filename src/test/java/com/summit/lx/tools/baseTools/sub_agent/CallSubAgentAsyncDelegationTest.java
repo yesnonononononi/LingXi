@@ -19,6 +19,9 @@ import com.summit.lx.session.application.service.ConversationTranscriptService;
 import com.summit.lx.session.application.service.ModelContextService;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.repo.SessionRepository;
+import com.summit.lx.skill.application.service.RequiredSkillPreloader;
+import com.summit.lx.skill.application.service.SkillBlockRenderer;
+import com.summit.lx.skill.application.service.SkillQueryService;
 import com.summit.lx.team.application.service.TeamService;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.tools.ToolListProcessorTestSupport;
@@ -98,7 +101,9 @@ class CallSubAgentAsyncDelegationTest {
 
         SubAgentRequestFactory requestFactory = new SubAgentRequestFactory(
                 modelService,
-                settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
+                settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""),
+                new RequiredSkillPreloader(mock(SkillQueryService.class), new SkillBlockRenderer()),
+                new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
                 mock(McpService.class), new CompactionProperties(0.95, 9));
         SubSessionResolver subSessionResolver = new SubSessionResolver(
                 sessionRepository, modelContextService, new ChildSessionCreator(sessionRepository));

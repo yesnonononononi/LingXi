@@ -41,6 +41,9 @@ import com.summit.lx.toolcall.application.convert.ToolCallConverter;
 import com.summit.lx.tools.ToolListProcessorTestSupport;
 import com.summit.lx.tools.application.port.ToolCatalog;
 import com.summit.lx.shared.model.AgentPermissionMode;
+import com.summit.lx.skill.application.service.RequiredSkillPreloader;
+import com.summit.lx.skill.application.service.SkillBlockRenderer;
+import com.summit.lx.skill.application.service.SkillQueryService;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
 import com.summit.lx.workflow.application.chat.BusinessSystemPromptBuilder;
@@ -53,7 +56,6 @@ import com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation.SubAgent
 import com.summit.lx.workflow.infrastructure.tools.terminal.CommandToolDefinitionExecutor;
 import com.summit.lx.workspace.application.convert.WorkspaceConverter;
 import com.summit.lx.workspace.application.service.WorkspaceService;
-import com.summit.runtime.agent.AgentConfig;
 import com.summit.runtime.compact.DefaultCompactSummaryApplier;
 import com.summit.runtime.compact.DefaultContextPruner;
 import com.summit.runtime.compact.DefaultModelCompacter;
@@ -109,9 +111,12 @@ class SubAgentRequestFactoryTest {
     /** 上下文窗口的压缩档位：与生产 yaml 默认同源的阈值与摘要尝试次数。 */
     private final CompactionProperties compactionProperties = new CompactionProperties(0.95, 9);
 
+    private final RequiredSkillPreloader requiredSkillPreloader =
+            new RequiredSkillPreloader(mock(SkillQueryService.class), new SkillBlockRenderer());
+
     /** Skill 关闭（空配置）时的组装器：本类多数用例的基线。 */
     private final SubAgentRequestFactory factory = new SubAgentRequestFactory(
-            modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
+            modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""), requiredSkillPreloader, new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
 
     @TempDir
     Path skillDir;
@@ -119,7 +124,7 @@ class SubAgentRequestFactoryTest {
     /** Skill 开启时的组装器：根目录指向一个真实存在的临时目录。 */
     private SubAgentRequestFactory factoryWithSkills() {
         return new SubAgentRequestFactory(modelService, settingsProvider,
-                workspaceConverter, new SkillRootResolver(skillDir.toString()), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
+                workspaceConverter, new SkillRootResolver(skillDir.toString()), requiredSkillPreloader, new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
     }
 
     @ParameterizedTest
@@ -254,7 +259,6 @@ class SubAgentRequestFactoryTest {
         DefaultTokenizer tokenizer = new DefaultTokenizer();
         RuntimeEventPublisher events = new RuntimeEventPublisher(List.of());
         ContextUsageReporter usage = new ContextUsageReporter(tokenizer, new ContextEventPublisher(List.of()), 1);
-        AgentConfig config = AgentConfig.builder().maxIterations(3).build();
         int before = tokenizer.count(execution.getMessages());
         assertTrue(new DefaultContextPruner(usage).compact(new ContextCompactRequest(execution)));
         int pruned = tokenizer.count(execution.getMessages());
@@ -305,7 +309,7 @@ class SubAgentRequestFactoryTest {
                 .executionControl(new DefaultExecutionController(() -> null, snapshots, events, lifecycle))
                 .runtimeLifecycleManager(lifecycle).runtimeEventPublisher(events).usage(usage)
                 // 框架升级：BoundaryChecker 需显式注入 ContextUsageReporter/ToolRegistry（null 会空指针）。
-                .runtimeBoundaryChecker(new BoundaryChecker(config, tokenizer, conversations, null, null,
+                .runtimeBoundaryChecker(new BoundaryChecker(tokenizer, conversations, null, null,
                         usage, tools.toolRegistry()))
                 .loopInterceptorProcessor(new DefaultLoopInterceptorProcessor(List.of(new DefaultLoopInterceptor())))
                 .invoker(new DefaultChatModelInvoker(command -> {
@@ -322,7 +326,7 @@ class SubAgentRequestFactoryTest {
     void imageCapabilityUsesTheChildModelRatherThanTheParentModel() {
         stubModel();
         SubAgentRequestFactory target = new SubAgentRequestFactory(modelService, settingsProvider,
-                workspaceConverter, new SkillRootResolver(""), new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
+                workspaceConverter, new SkillRootResolver(""), requiredSkillPreloader, new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
         AgentVO member = agent(6L, "图片评审员", "检查图片");
         member.setToolList(List.of(ToolCatalog.READ_FILE));
         ToolExecution parent = ToolExecution.builder().executionId("900")
@@ -651,7 +655,7 @@ class SubAgentRequestFactoryTest {
         stubModel();
         AgentVO member = agent(6L, "工程师", "执行委派任务");
         SubAgentRequestFactory withMemory = new SubAgentRequestFactory(modelService, settingsProvider,
-                workspaceConverter, new SkillRootResolver(""), new BusinessSystemPromptBuilder(""),
+                workspaceConverter, new SkillRootResolver(""), requiredSkillPreloader, new BusinessSystemPromptBuilder(""),
                 ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(),
                 List.of(workspace -> List.of("公约正文"), workspace -> List.of()), mcpService, compactionProperties);
 
@@ -708,7 +712,7 @@ class SubAgentRequestFactoryTest {
     /** 需要观察冻结调用的用例自建组装器：把运行配置服务握在手里才能验下发内容。 */
     private SubAgentRequestFactory childFactory(RuntimeConfigurationService runtime) {
         return new SubAgentRequestFactory(modelService, settingsProvider, workspaceConverter,
-                new SkillRootResolver(""), new BusinessSystemPromptBuilder(""),
+                new SkillRootResolver(""), requiredSkillPreloader, new BusinessSystemPromptBuilder(""),
                 ToolListProcessorTestSupport.create(), runtime, List.of(), mcpService, compactionProperties);
     }
 

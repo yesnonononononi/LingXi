@@ -113,14 +113,14 @@ class RequestPreparerExecutionIdentityTest {
                 Optional.of(Personalization.builder().id(LocalInstance.SETTINGS_ROW_ID).title("")
                         .commonAgentName("").replyStyle("").customInstruction("").build()));
         RuntimeContext context = preparer.prepare(command());
-        String first = preparer.buildRequest("团队模式", context, List.of()).getContextSpec().getSystemPrompt();
+        String first = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "团队模式", List.of(), List.of(), false), context).getContextSpec().getSystemPrompt();
         assertTrue(first.startsWith("全局规则\n\n" + PRODUCT_SECTIONS + "\n\n# 用户个性化偏好"));
         assertTrue(first.contains("\n灵犀\n"));
         assertTrue(first.contains("\n小林\n"));
         assertTrue(first.contains(ReplyStylePreset.DIRECT.getContent()));
         assertTrue(first.endsWith("先给结论\n\n团队模式"));
         assertEquals("全局规则\n\n" + PRODUCT_SECTIONS + "\n\n团队模式",
-                preparer.buildRequest("团队模式", context, List.of()).getContextSpec().getSystemPrompt());
+                preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "团队模式", List.of(), List.of(), false), context).getContextSpec().getSystemPrompt());
         verify(personalizationRepository, never()).save(any());
     }
 
@@ -156,7 +156,7 @@ class RequestPreparerExecutionIdentityTest {
                 .workspaceType(WorkspaceType.LOCAL).teamSize(10).build()));
         RuntimeContext context = preparer.prepare(new ChatCommand("你好", SESSION_ID, MODEL_ID, null, null, true, null, null));
         assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, context.permissionMode());
-        var spec = preparer.buildRequest("prompt", context, ToolCatalog.DEFAULT_AGENT_TOOLS).getToolSpec();
+        var spec = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", ToolCatalog.DEFAULT_AGENT_TOOLS, List.of(), false), context).getToolSpec();
         assertTrue(spec.getToolList().contains(ToolCatalog.EDIT_FILE));
         assertTrue(spec.getForbiddenTools().contains(ToolCatalog.EXECUTE_COMMAND));
         assertTrue(spec.getForbiddenTools().contains(ToolCatalog.MANAGE_COMMAND));
@@ -183,7 +183,7 @@ class RequestPreparerExecutionIdentityTest {
         assertEquals(AgentPermissionMode.FULL_ACCESS, context.executionContext().permissionMode());
         verify(workspaceConverter).toSpec("/project", WorkspaceType.SAND_BOX);
         assertEquals(AgentPermissionMode.FULL_ACCESS,
-                AgentPermissionMode.from(preparer.buildRequest("prompt", context, List.of()).runtimeParametersOrDefault().getAttributes()));
+                AgentPermissionMode.from(preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context).runtimeParametersOrDefault().getAttributes()));
     }
 
     @Test
@@ -214,7 +214,7 @@ class RequestPreparerExecutionIdentityTest {
 
         Long acceptedTurnId = preparer.commitUserMessage(context);
         assertEquals(turnId, acceptedTurnId);
-        AgentRequest request = preparer.buildRequest("prompt", context.withTurnId(acceptedTurnId), List.of());
+        AgentRequest request = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context.withTurnId(acceptedTurnId));
         assertEquals("全局规则\n\n" + PRODUCT_SECTIONS + "\n\nprompt", request.getContextSpec().getSystemPrompt());
         // 完整身份：根会话、会话、轮次与历史代际；来源是 prepare 阶段的一次冷路径读，不含 parentTurnId。
         assertEquals(Map.of(
@@ -242,7 +242,7 @@ class RequestPreparerExecutionIdentityTest {
     void buildRequestReusesPreparedExecutionId() {
         RuntimeContext context = preparer.prepare(command());
 
-        AgentRequest request = preparer.buildRequest("prompt", context, List.of());
+        AgentRequest request = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context);
 
         assertEquals(context.executionContext().executionId(), request.getExecutionId());
         assertTrue(request.getRetryConfig().isEnabled());
@@ -257,7 +257,7 @@ class RequestPreparerExecutionIdentityTest {
                 SessionVO.builder().id(SESSION_ID).build(), List.of(), null, null,
                 AgentPermissionMode.FULL_ACCESS, false, null);
 
-        assertThrows(IllegalStateException.class, () -> preparer.buildRequest("prompt", context, List.of()));
+        assertThrows(IllegalStateException.class, () -> preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context));
     }
 
     @Test

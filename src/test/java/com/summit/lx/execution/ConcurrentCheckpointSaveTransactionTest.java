@@ -33,7 +33,6 @@ import com.summit.lx.workflow.application.input.InputWakeupService;
 import com.summit.lx.workflow.infrastructure.config.JsonConfig;
 import com.summit.lx.workflow.infrastructure.harness.LocalExecutionRepository;
 import com.summit.lx.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
-import com.summit.runtime.agent.AgentConfig;
 import com.summit.runtime.context.RuntimeContext;
 import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
@@ -108,7 +107,7 @@ class ConcurrentCheckpointSaveTransactionTest {
                     .executionControl(new DefaultExecutionController(() -> null, runtime, events, lifecycle))
                     .runtimeLifecycleManager(lifecycle).runtimeEventPublisher(events)
                     .loopInterceptorProcessor(new DefaultLoopInterceptorProcessor(List.of(new DefaultLoopInterceptor())))
-                    .runtimeBoundaryChecker(new BoundaryChecker(AgentConfig.builder().maxIterations(5).build(),
+                    .runtimeBoundaryChecker(new BoundaryChecker(
                             tokenizer, conversations, null, null, usage, tools.toolRegistry()))
                     .toolExecutionManager(tools)
                     .invoker(new DefaultChatModelInvoker(request -> ChatResponseEntity.builder()

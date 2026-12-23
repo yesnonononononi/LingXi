@@ -45,6 +45,9 @@ import com.summit.lx.session.application.service.ModelContextService;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.support.H2TestDatabase;
+import com.summit.lx.skill.application.service.RequiredSkillPreloader;
+import com.summit.lx.skill.application.service.SkillBlockRenderer;
+import com.summit.lx.skill.application.service.SkillQueryService;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.tools.ToolListProcessorTestSupport;
 import com.summit.lx.tools.application.port.ToolCatalog;
@@ -67,7 +70,6 @@ import com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation.SubAgent
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.session.SubSessionResolver;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.session.SubSessionTarget;
 import com.summit.lx.workspace.application.convert.WorkspaceConverter;
-import com.summit.runtime.agent.AgentConfig;
 import com.summit.runtime.context.RuntimeContext;
 import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
@@ -310,7 +312,7 @@ class QaPendingMailRedelegationTest {
                     .runtimeLifecycleManager(lifecycle).runtimeEventPublisher(events).toolExecutionManager(tools())
                     .loopInterceptorProcessor(new DefaultLoopInterceptorProcessor(List.of(new DefaultLoopInterceptor(),
                             new EmailLoopInterceptor(mail), new SubAgentWaitInterceptor(inputs))))
-                    .runtimeBoundaryChecker(new BoundaryChecker(AgentConfig.builder().maxIterations(5).build(), tokenizer,
+                    .runtimeBoundaryChecker(new BoundaryChecker(tokenizer,
                             conversations, null, null, usage, tools().toolRegistry())).usage(usage)
                     .invoker(new DefaultChatModelInvoker(command -> {
                         requests.add(List.copyOf(command.getMessages()));
@@ -358,7 +360,9 @@ class QaPendingMailRedelegationTest {
             CallSubAgentToolArgument argument = new CallSubAgentToolArgument();
             argument.setAgentId(6L); argument.setTask(CURRENT_TASK);
             AgentRequest request = new SubAgentRequestFactory(models, settings,
-                    mock(WorkspaceConverter.class), new SkillRootResolver(""), new BusinessSystemPromptBuilder(""),
+                    mock(WorkspaceConverter.class), new SkillRootResolver(""),
+                    new RequiredSkillPreloader(mock(SkillQueryService.class), new SkillBlockRenderer()),
+                    new BusinessSystemPromptBuilder(""),
                     ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
                     mock(McpService.class), new CompactionProperties(0.95, 9))
                     .build(argument, member, TeamVO.builder().id(3L).commanderAgentId(7L).agents(List.of(member)).build(),

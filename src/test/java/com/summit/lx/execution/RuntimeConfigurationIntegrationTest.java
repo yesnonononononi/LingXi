@@ -41,6 +41,7 @@ import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.persistence.MyBatisTypeHandlers;
 import com.summit.lx.shared.support.H2TestDatabase;
 import com.summit.lx.shared.vo.SessionVO;
+import com.summit.lx.workflow.application.chat.RequestPreparer;
 import com.summit.lx.turn.application.service.ChatTurnService;
 import com.summit.lx.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.lx.turn.domain.model.TurnModelSnapshot;
@@ -253,7 +254,7 @@ class RuntimeConfigurationIntegrationTest {
                 AgentPermissionMode.APPROVAL_REQUIRED), null, null,
                 SessionVO.builder().id(201L).build(), List.of(), null, model, AgentPermissionMode.APPROVAL_REQUIRED,
                 false, null);
-        AgentRequest request = preparer.buildRequest("prompt", context, List.of());
+        AgentRequest request = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "prompt", List.of(), List.of(), false), context);
         assertNotNull(request.getModelConfigSpec());
         assertEquals(31L, request.getModelConfigSpec().getId().longValue());
         assertEquals(2, request.getModelConfigSpec().getVersion());

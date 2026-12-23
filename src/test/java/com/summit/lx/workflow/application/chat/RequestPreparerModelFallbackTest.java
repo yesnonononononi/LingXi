@@ -130,7 +130,7 @@ class RequestPreparerModelFallbackTest {
                 SessionVO.builder().id(SESSION_ID).build(), List.of(),
                 new LingXiWorkspaceSpec("local", System.getProperty("user.dir"), Map.of()), modelConfig(SETTINGS_MODEL_ID),
                 AgentPermissionMode.FULL_ACCESS, false, UserMessageEntity.from("任务"));
-        AgentRequest request = preparer.buildRequest("", context, List.of(ToolCatalog.READ_FILE));
+        AgentRequest request = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "", List.of(ToolCatalog.READ_FILE), List.of(), false), context);
         assertTrue(request.getToolSpec().getToolList().contains(ToolCatalog.LOAD_MEMORY));
         assertTrue(request.getToolSpec().getToolList().contains(ToolCatalog.SEARCH_WIKI));
         assertTrue(request.getContextSpec().getSystemPrompt().contains("wiki=" + context.workspace().workDir()));
@@ -155,7 +155,7 @@ class RequestPreparerModelFallbackTest {
         RuntimeContext admitted = prepared.withTurnId(77L).withExecution(Execution.builder().id("execution")
                 .agentId("test").agentRequest(AgentRequest.builder().build()).build());
         assertTrue(admitted.vision());
-        AgentRequest request = preparer.buildRequest("", admitted, List.of(ToolCatalog.READ_FILE));
+        AgentRequest request = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "", List.of(ToolCatalog.READ_FILE), List.of(), false), admitted);
         assertTrue(request.getToolSpec().getToolList().contains(ToolCatalog.READ_IMAGE));
         assertEquals(true, request.runtimeParametersOrDefault().getAttributes().get(ExecutionAttributes.MODEL_VISION));
     }

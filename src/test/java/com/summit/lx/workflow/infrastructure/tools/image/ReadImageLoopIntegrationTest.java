@@ -21,7 +21,6 @@ import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.tools.application.port.ToolCatalog;
 import com.summit.lx.workflow.infrastructure.tools.config.AnnotatedToolTestDefinitions;
 import com.summit.harness.net.openai.*;
-import com.summit.runtime.agent.AgentConfig;
 import com.summit.runtime.context.RuntimeContext;
 import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
@@ -117,7 +116,7 @@ class ReadImageLoopIntegrationTest {
             DefaultTokenizer tokenizer = new DefaultTokenizer();
             DefaultConversationManager conversations = DefaultConversationManager.builder().contextAttachmentProvider(ContextAttachmentProvider.NONE).build();
             ContextUsageReporter usage = new ContextUsageReporter(tokenizer, new ContextEventPublisher(List.of()), 1);
-            BoundaryChecker budget = new BoundaryChecker(AgentConfig.builder().maxIterations(3).build(),
+            BoundaryChecker budget = new BoundaryChecker(
                     tokenizer, conversations, null, null, usage,
                     new ToolRegistry(List.of(definition)));
             try (DefaultToolExecutionManager tools = new DefaultToolExecutionManager(
