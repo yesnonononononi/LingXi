@@ -54,6 +54,7 @@ import com.summit.dp.workflow.application.chat.ChildSessionCreator;
 import com.summit.dp.workflow.application.lifecycle.*;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
+import com.summit.dp.workflow.infrastructure.lifecycle.SubAgentChangeDigest;
 import com.summit.dp.workflow.infrastructure.lifecycle.SubAgentCompleteNotifier;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
 import com.summit.dp.workflow.infrastructure.tools.arguments.CallSubAgentToolArgument;
@@ -192,7 +193,7 @@ class QaPendingMailRedelegationTest {
         when(snapshots.findById("900")).thenReturn(Optional.of(Execution.builder().id("900")
                 .agentRequest(AgentRequest.builder().runtimeParameters(AgentRuntimeParameters.builder()
                         .attributes(Map.of(ExecutionAttributes.SESSION_ID, "10", ExecutionAttributes.AGENT_ID, "7")).build()).build()).build()));
-        new SubAgentCompleteNotifier(provider(ExecutionRepository.class, snapshots), fixture.emails).notifyCommander(completed);
+        new SubAgentCompleteNotifier(provider(ExecutionRepository.class, snapshots), fixture.emails, mock(SubAgentChangeDigest.class)).notifyCommander(completed);
         List<EmailMessageVO> commanderMail = fixture.emails.pendingItems(ROOT_SESSION_ID, ROOT_SESSION_ID);
         assertTrue(commanderMail.stream().anyMatch(mail -> mail.getContent().equals(RECEIPT)));
         assertTrue(commanderMail.stream().anyMatch(mail -> mail.getContent().contains("子任务已完成")));

@@ -70,6 +70,45 @@ public class TurnFileEditSummaryService implements TurnFileChangeQuery {
     }
 
     /**
+     * 汇总一次执行内登记到的文件改动（轻量视图）：不做基线重放、不重算增删行数，
+     * 避免在缺少连续重放链时编造行数；顺序按文件首次出现排列。
+     *
+     * @param executionId 执行 ID
+     * @return 按文件首次出现顺序排列的文件改动摘要；标识为空或无记录时返回空列表
+     */
+    public List<ExecutionFileChange> summarizeExecution(String executionId) {
+        if (executionId == null || executionId.isBlank()) {
+            return List.of();
+        }
+        List<FileRecord> executionRecords = records.listRecords(executionId);
+        if (executionRecords == null || executionRecords.isEmpty()) {
+            return List.of();
+        }
+        Map<String, List<FileRecord>> byFile = new LinkedHashMap<>();
+        for (FileRecord record : executionRecords) {
+            if (record.filePath() == null || record.filePath().isBlank()) {
+                continue;
+            }
+            byFile.computeIfAbsent(record.filePath(), path -> new ArrayList<>()).add(record);
+        }
+        if (byFile.isEmpty()) {
+            return List.of();
+        }
+        List<ExecutionFileChange> summary = new ArrayList<>(byFile.size());
+        byFile.forEach((path, fileRecords) -> {
+            FileRecord first = fileRecords.getFirst();
+            FileRecord last = fileRecords.getLast();
+            summary.add(new ExecutionFileChange(
+                    path,
+                    fileRecords.size(),
+                    this.createdInTurn(first),
+                    last.rolledBackAt() != null,
+                    !files.exists(path)));
+        });
+        return summary;
+    }
+
+    /**
      * 一条记录的差异视图：查记录、重建差异、按上限截断。
      *
      * <p>截断与「记录不存在」「基线过期」都是业务口径，属于应用层，不该散在接口层里 ——

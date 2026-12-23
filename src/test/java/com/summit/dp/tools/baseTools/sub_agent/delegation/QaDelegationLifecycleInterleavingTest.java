@@ -27,6 +27,7 @@ import com.summit.dp.workflow.application.lifecycle.*;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionStateCodec;
 import com.summit.dp.workflow.infrastructure.harness.SessionAttributeRestorer;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
+import com.summit.dp.workflow.infrastructure.lifecycle.SubAgentChangeDigest;
 import com.summit.dp.workflow.infrastructure.lifecycle.SubAgentCompleteNotifier;
 import com.summit.dp.workflow.infrastructure.lifecycle.SubExecutionLifecycle;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.communication.EmailLoopInterceptor;
@@ -214,7 +215,7 @@ class QaDelegationLifecycleInterleavingTest {
     void firstCompletedChildWakesRootAndDeliversNotice(boolean finishBeforeSuspend) {
         AtomicReference<EmailMessageVO> pendingMail = new AtomicReference<>();
         List<Message> appended = new ArrayList<>();
-        lifecycle = new SubExecutionLifecycle(registry, wakeups, executionIdentity, new SubAgentCompleteNotifier(provider(frameworkExecutions), emailService));
+        lifecycle = new SubExecutionLifecycle(registry, wakeups, executionIdentity, new SubAgentCompleteNotifier(provider(frameworkExecutions), emailService, mock(SubAgentChangeDigest.class)));
         when(emailService.sendMailOnce(eq(new MailRecipient(ROOT_SESSION_ID, ROOT_AGENT_ID)), any(), any(), any())).thenAnswer(invocation -> {
             EmailMessageVO mail = EmailMessageVO.builder().id(1L).emailId(9L).senderId(8L)
                     .content(invocation.getArgument(1)).build();

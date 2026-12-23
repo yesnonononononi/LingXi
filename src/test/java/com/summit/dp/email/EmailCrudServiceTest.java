@@ -39,6 +39,7 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.persistence.MyBatisTypeHandlers;
 import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.workflow.application.input.MailInputChannel;
+import com.summit.dp.workflow.infrastructure.lifecycle.SubAgentChangeDigest;
 import com.summit.dp.workflow.infrastructure.lifecycle.SubAgentCompleteNotifier;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.communication.EmailLoopInterceptor;
 import org.apache.ibatis.session.SqlSessionFactory;
@@ -139,7 +140,7 @@ class EmailCrudServiceTest {
         ObjectProvider<ExecutionRepository> provider = mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(executions);
         when(executions.findById("900")).thenReturn(Optional.of(root));
-        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, service);
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, service, mock(SubAgentChangeDigest.class));
         String finalText = "验收报告：.lingxi/qa-report.md\n" + "验收证据与结论。".repeat(600);
         child.setAiMessage(AiMessageEntity.builder().text(finalText).thinking("不转交的思考内容").build());
         notifier.notifyCommander(child);
@@ -176,7 +177,7 @@ class EmailCrudServiceTest {
         ObjectProvider<ExecutionRepository> provider = mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(executions);
         when(executions.findById("900")).thenReturn(Optional.of(root));
-        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, service);
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, service, mock(SubAgentChangeDigest.class));
         String finalText = "通用子代理交付完成。\n产物：.lingxi/solo-result.md";
         child.setAiMessage(AiMessageEntity.builder().text(finalText).build());
 

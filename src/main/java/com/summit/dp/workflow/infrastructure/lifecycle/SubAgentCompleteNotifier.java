@@ -13,18 +13,21 @@ import com.summit.dp.shared.vo.block.ToolRequests;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.dp.workflow.infrastructure.harness.ExecutionStateCodec;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
 
 /** 完成提醒归属原根执行，不能因团队配置变更而换收件人。 */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class SubAgentCompleteNotifier {
 
     private final ObjectProvider<ExecutionRepository> executionRepository;
     private final EmailService emailService;
+    private final SubAgentChangeDigest changeDigest;
 
     public void notifyCommander(Execution subExecution) {
         throwIf(subExecution == null || subExecution.getAgentRequest() == null, "子执行及其请求不能为空");
@@ -56,7 +59,8 @@ public class SubAgentCompleteNotifier {
         AiMessageEntity reply = subExecution.getAiMessage();
         String finalText = reply == null || !ToolRequests.of(reply).isEmpty()
                 ? null : reply.text();
-        sendCommanderNotification(
+        String changeSection = resolveChangeSection(String.valueOf(childExecutionId));
+        sendCommanderNotification(new CommanderNotice(
                 rootExecutionId,
                 rootSessionId,
                 senderAgentId,
@@ -66,7 +70,8 @@ public class SubAgentCompleteNotifier {
                 childExecutionId,
                 subExecution.getExecutionState(),
                 subExecution.getErrorMessage(),
-                finalText);
+                finalText,
+                changeSection));
     }
 
     /**
@@ -83,44 +88,73 @@ public class SubAgentCompleteNotifier {
         String label = (peerName == null || peerName.isBlank())
                 ? "外部代理 " + peerKey
                 : "外部代理 " + peerName + " (" + peerKey + ")";
-        sendCommanderNotification(rootExecutionId, rootSessionId, null, null, label,
-                childSessionId, childExecutionId, state, errorMessage, finalText);
+        // 外部代理在隔离工作目录运行，本地 file_record 查不到它的改动，硬附只会是空段或误导，因此改动段传空串。
+        sendCommanderNotification(new CommanderNotice(
+                rootExecutionId, rootSessionId, null, null, label,
+                childSessionId, childExecutionId, state, errorMessage, finalText, ""));
     }
 
-    private void sendCommanderNotification(Long rootExecutionId, Long rootSessionId,
-                                           Long explicitSenderAgentId, Long explicitTeamId,
-                                           String actorLabel, Long childSessionId, Long childExecutionId,
-                                           ExecutionState state, String errorMessage, String finalText) {
-        Execution root = executionRepository.getObject().findById(String.valueOf(rootExecutionId))
+    private String resolveChangeSection(String childExecutionId) {
+        try {
+            return changeDigest.digest(childExecutionId).orElse("");
+        } catch (RuntimeException error) {
+            log.warn("读取子代理改动清单异常，跳过改动段继续发送终结提醒: childExecutionId={}", childExecutionId, error);
+            return "";
+        }
+    }
+
+    private void sendCommanderNotification(CommanderNotice notice) {
+        Execution root = executionRepository.getObject().findById(String.valueOf(notice.rootExecutionId()))
                 .orElseThrow(ClientException::new);
         Map<String, Object> rootAttrs = root.getAgentRequest().runtimeParametersOrDefault().getAttributes();
         Long commanderRoleId = ExecutionAttributes.mailboxRoleId(rootAttrs);
         throwIf(commanderRoleId == null, "协作根执行未绑定主理人");
-        Long senderId = explicitSenderAgentId != null ? explicitSenderAgentId : commanderRoleId;
-        Long teamId = explicitTeamId != null
-                ? explicitTeamId
+        Long senderId = notice.explicitSenderAgentId() != null ? notice.explicitSenderAgentId() : commanderRoleId;
+        Long teamId = notice.explicitTeamId() != null
+                ? notice.explicitTeamId()
                 : ExecutionAttributes.readLong(rootAttrs, ExecutionAttributes.TEAM_ID);
 
-        String outcome = switch (state) {
+        String outcome = switch (notice.state()) {
             case COMPLETED -> "已完成";
             case FAILED -> "执行失败";
             case CANCELLED -> "已取消";
             default -> throw new ClientException("子执行尚未结束");
         };
         String content = String.format("【系统自动通知】%s 的子任务%s（子会话：%s，执行：%s）。请核验工作目录中的产物并继续后续安排。",
-                actorLabel, outcome, childSessionId, childExecutionId);
-        if (state == ExecutionState.FAILED) {
-            content += "\n异常信息：" + (errorMessage == null || errorMessage.isBlank() ? "异常未提供详细信息" : errorMessage)
+                notice.actorLabel(), outcome, notice.childSessionId(), notice.childExecutionId());
+        if (notice.state() == ExecutionState.FAILED) {
+            String detail = notice.errorMessage() == null || notice.errorMessage().isBlank()
+                    ? "异常未提供详细信息" : notice.errorMessage();
+            content += "\n异常信息：" + detail
                     + "\n请立即评估失败影响，检查现有产物，采取修复、补做或重新委派等措施；其他仍在执行的子任务无需重复委派。";
         }
-        content += finalText == null || finalText.isBlank()
+        if (notice.changeSection() != null && !notice.changeSection().isBlank()) {
+            content += "\n\n" + notice.changeSection();
+        }
+        content += notice.finalText() == null || notice.finalText().isBlank()
                 ? "\n\n本次执行未产生最终答复。"
-                : "\n\n子 Agent 最终答复（系统转交原文）：\n" + finalText;
+                : "\n\n子 Agent 最终答复（系统转交原文）：\n" + notice.finalText();
 
-        String dedupKey = "sub-agent-finished:" + childExecutionId + ":" + commanderRoleId;
+        String dedupKey = "sub-agent-finished:" + notice.childExecutionId() + ":" + commanderRoleId;
         // 收件人是主理人所在根会话（邮箱归属会话，角色列只做快照）；发信会话就是发通知的那一路子会话。
-        emailService.sendMailOnce(new MailRecipient(rootSessionId, commanderRoleId), content,
-                new MailSendContext(rootSessionId, senderId, childSessionId, teamId), dedupKey);
+        emailService.sendMailOnce(new MailRecipient(notice.rootSessionId(), commanderRoleId), content,
+                new MailSendContext(notice.rootSessionId(), senderId, notice.childSessionId(), teamId), dedupKey);
+    }
+
+    /** 终结提醒内部投递参数：收敛正文拼装入参，外部代理分支的 {@code changeSection} 固定传空串。 */
+    private record CommanderNotice(
+            Long rootExecutionId,
+            Long rootSessionId,
+            Long explicitSenderAgentId,
+            Long explicitTeamId,
+            String actorLabel,
+            Long childSessionId,
+            Long childExecutionId,
+            ExecutionState state,
+            String errorMessage,
+            String finalText,
+            String changeSection
+    ) {
     }
 
     /** 未建立执行时仍先投递失败事实，根才能安全解除等待。 */

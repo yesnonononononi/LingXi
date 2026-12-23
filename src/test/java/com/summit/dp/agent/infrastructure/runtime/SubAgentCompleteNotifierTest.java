@@ -12,6 +12,7 @@ import com.summit.dp.email.application.command.MailSendContext;
 import com.summit.dp.email.application.service.EmailService;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.workflow.infrastructure.lifecycle.SubAgentChangeDigest;
 import com.summit.dp.workflow.infrastructure.lifecycle.SubAgentCompleteNotifier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,12 +39,13 @@ class SubAgentCompleteNotifierTest {
     private final ExecutionRepository executions = mock(ExecutionRepository.class);
     private final EmailService emails = mock(EmailService.class);
     private final ObjectProvider<ExecutionRepository> provider = mock(ObjectProvider.class);
+    private final SubAgentChangeDigest changeDigest = mock(SubAgentChangeDigest.class);
 
     @Test
     void usesBusinessAgentAndRootSessionWithExecutionScopedKey() {
         when(provider.getObject()).thenReturn(executions);
         when(executions.findById("900")).thenReturn(Optional.of(root()));
-        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails);
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails, changeDigest);
         notifier.notifyCommander(child("1234", ExecutionState.COMPLETED));
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
         verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), eq(new MailSendContext(800L, 8L, 555L, 2L)),
@@ -60,7 +62,7 @@ class SubAgentCompleteNotifierTest {
     void reportsFailureAndCancellationWithoutClaimingSuccess() {
         when(provider.getObject()).thenReturn(executions);
         when(executions.findById("900")).thenReturn(Optional.of(root()));
-        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails);
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails, changeDigest);
         notifier.notifyCommander(child("1234", ExecutionState.FAILED));
         notifier.notifyCommander(child("1235", ExecutionState.CANCELLED));
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
@@ -74,7 +76,7 @@ class SubAgentCompleteNotifierTest {
     void failedNoticeContainsExceptionMessageAndAsksCommanderToAct() {
         when(provider.getObject()).thenReturn(executions);
         when(executions.findById("900")).thenReturn(Optional.of(root()));
-        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails);
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails, changeDigest);
         IllegalStateException failure = new IllegalStateException("HTTP 429: retry quota exhausted");
         Execution failed = child("1234", ExecutionState.RUNNING);
         failed.fail(failure.getMessage());
@@ -93,7 +95,7 @@ class SubAgentCompleteNotifierTest {
     void failedNoticeWithNoExceptionMessageExplainsMissingDetail() {
         when(provider.getObject()).thenReturn(executions);
         when(executions.findById("900")).thenReturn(Optional.of(root()));
-        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails);
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails, changeDigest);
         Execution failed = child("1234", ExecutionState.RUNNING);
         failed.fail(new IllegalStateException().getMessage());
 
@@ -106,7 +108,7 @@ class SubAgentCompleteNotifierTest {
 
     @Test
     void suspensionCannotSendTerminalNotice() {
-        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails);
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails, changeDigest);
         assertThrows(ClientException.class, () -> notifier.notifyCommander(child("1234", ExecutionState.SUSPENDED)));
         verify(emails, never()).sendMailOnce(any(), any(), any(), any());
         verify(provider, never()).getObject();
@@ -121,7 +123,7 @@ class SubAgentCompleteNotifierTest {
         String finalText = "验收通过。\n报告：.lingxi/qa-report.md\n" + "验证记录与产物路径。".repeat(600);
         finished.setAiMessage(AiMessageEntity.builder().text(finalText).thinking("内部思考内容").build());
 
-        new SubAgentCompleteNotifier(provider, emails).notifyCommander(finished);
+        new SubAgentCompleteNotifier(provider, emails, changeDigest).notifyCommander(finished);
 
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
         verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), eq(new MailSendContext(800L, 8L, 555L, 2L)),
@@ -140,7 +142,7 @@ class SubAgentCompleteNotifierTest {
         Execution finished = child("1234", ExecutionState.COMPLETED);
         finished.setAiMessage(AiMessageEntity.builder().text(text).thinking("只有思考").build());
 
-        new SubAgentCompleteNotifier(provider, emails).notifyCommander(finished);
+        new SubAgentCompleteNotifier(provider, emails, changeDigest).notifyCommander(finished);
 
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
         verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), any(), any());
@@ -153,7 +155,7 @@ class SubAgentCompleteNotifierTest {
         when(provider.getObject()).thenReturn(executions);
         when(executions.findById("900")).thenReturn(Optional.of(root()));
 
-        new SubAgentCompleteNotifier(provider, emails).notifyCommander(child("1234", ExecutionState.CANCELLED));
+        new SubAgentCompleteNotifier(provider, emails, changeDigest).notifyCommander(child("1234", ExecutionState.CANCELLED));
 
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
         verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), any(), any());
@@ -169,7 +171,7 @@ class SubAgentCompleteNotifierTest {
         finished.setAiMessage(AiMessageEntity.builder().text("我先运行验收")
                 .toolCalls(List.of(ToolCallRequest.builder().id("tool-1").name("验收工具").build())).build());
 
-        new SubAgentCompleteNotifier(provider, emails).notifyCommander(finished);
+        new SubAgentCompleteNotifier(provider, emails, changeDigest).notifyCommander(finished);
 
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
         verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), any(), any());
@@ -181,7 +183,7 @@ class SubAgentCompleteNotifierTest {
     void soloRootReceivesSoloChildTerminalNotice() {
         when(provider.getObject()).thenReturn(executions);
         when(executions.findById("900")).thenReturn(Optional.of(soloRoot()));
-        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails);
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails, changeDigest);
 
         notifier.notifyCommander(soloChild("1234", ExecutionState.COMPLETED));
 
@@ -204,12 +206,71 @@ class SubAgentCompleteNotifierTest {
                         .attributes(Map.of(ExecutionAttributes.SESSION_ID, "800", ExecutionAttributes.TEAM_ID, "2"))
                         .build()).build()).build();
         when(executions.findById("900")).thenReturn(Optional.of(brokenTeamRoot));
-        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails);
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails, changeDigest);
 
         ClientException error = assertThrows(ClientException.class,
                 () -> notifier.notifyCommander(child("1234", ExecutionState.COMPLETED)));
         assertTrue(error.getMessage().contains("协作根执行未绑定主理人"));
         verify(emails, never()).sendMailOnce(any(), any(), any(), any());
+    }
+
+    @Test
+    void omitsChangeSectionWhenDigestIsEmpty() {
+        when(provider.getObject()).thenReturn(executions);
+        when(executions.findById("900")).thenReturn(Optional.of(root()));
+        when(changeDigest.digest("1234")).thenReturn(Optional.empty());
+        Execution finished = child("1234", ExecutionState.COMPLETED);
+        String finalText = "交付完成";
+        finished.setAiMessage(AiMessageEntity.builder().text(finalText).build());
+
+        new SubAgentCompleteNotifier(provider, emails, changeDigest).notifyCommander(finished);
+
+        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), any(),
+                eq("sub-agent-finished:1234:7"));
+        assertFalse(content.getValue().contains("本次委派登记到以下文件改动"));
+        assertEquals("【系统自动通知】成员 @8 的子任务已完成（子会话：555，执行：1234）。请核验工作目录中的产物并继续后续安排。"
+                + "\n\n子 Agent 最终答复（系统转交原文）：\n" + finalText, content.getValue());
+    }
+
+    @Test
+    void attachesChangeSectionBeforeFinalAnswer() {
+        when(provider.getObject()).thenReturn(executions);
+        when(executions.findById("900")).thenReturn(Optional.of(root()));
+        String changeLine = "- D:\\Code\\LingXi\\src\\X.java（改 2 次，新建）";
+        String section = "本次委派登记到以下文件改动（来自文件工具记录，命令行写入不在其中）：\n" + changeLine;
+        when(changeDigest.digest("1234")).thenReturn(Optional.of(section));
+        Execution finished = child("1234", ExecutionState.COMPLETED);
+        String finalText = "交付完成";
+        finished.setAiMessage(AiMessageEntity.builder().text(finalText).build());
+
+        new SubAgentCompleteNotifier(provider, emails, changeDigest).notifyCommander(finished);
+
+        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), any(),
+                eq("sub-agent-finished:1234:7"));
+        String body = content.getValue();
+        assertTrue(body.contains("\n\n" + section + "\n\n子 Agent 最终答复（系统转交原文）：\n" + finalText));
+        assertTrue(body.indexOf(changeLine) < body.indexOf("子 Agent 最终答复"));
+    }
+
+    @Test
+    void stillSendsNoticeWhenDigestThrowsRuntimeException() {
+        when(provider.getObject()).thenReturn(executions);
+        when(executions.findById("900")).thenReturn(Optional.of(root()));
+        when(changeDigest.digest("1234")).thenThrow(new RuntimeException("模拟文件记录库异常"));
+        Execution finished = child("1234", ExecutionState.COMPLETED);
+        String finalText = "交付完成";
+        finished.setAiMessage(AiMessageEntity.builder().text(finalText).build());
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails, changeDigest);
+
+        assertDoesNotThrow(() -> notifier.notifyCommander(finished));
+
+        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, 7L)), content.capture(), any(),
+                eq("sub-agent-finished:1234:7"));
+        assertFalse(content.getValue().contains("本次委派登记到以下文件改动"));
+        assertTrue(content.getValue().endsWith("子 Agent 最终答复（系统转交原文）：\n" + finalText));
     }
 
     private static Execution root() {
