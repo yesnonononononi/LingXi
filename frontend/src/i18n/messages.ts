@@ -1074,7 +1074,7 @@ export const messages: MessageSchema = {
       },
       command: {
         optimizePrompt: '优化当前提示词，预览后选择是否替换',
-        plan: '进入计划模式 (生成分步执行规划)',
+        plan: '本轮以只读方式生成分步计划（单轮指令）',
         goal: '设定本次会话的目标，模型每轮都会看到它（/goal 目标正文；由只读审查判定是否达成）',
         goalNeedsBody: '请在 /goal 后补充目标正文，例如 /goal 补齐单元测试并全部通过',
         goalFailed: '设定目标失败',
@@ -3874,7 +3874,7 @@ export const messages: MessageSchema = {
       },
       command: {
         optimizePrompt: 'Optimize the current prompt and preview before replacing',
-        plan: 'Enter plan mode (generate a step-by-step plan)',
+        plan: 'Generate a step-by-step plan for this turn only (single-round command)',
         goal: 'Set a goal for this conversation, visible to the model every round (/goal your goal; a read-only reviewer decides when it is met)',
         goalNeedsBody: 'Write the goal after /goal, e.g. /goal make the test suite green',
         goalFailed: 'Could not set the goal',
