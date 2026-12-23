@@ -32,6 +32,9 @@ import static org.mockito.Mockito.*;
 
 class SubAgentCompleteNotifierTest {
 
+    /** 内置默认智能体：未指定执行体的会话由它承载。 */
+    private static final long DEFAULT_AGENT_ID = 1L;
+
     private final ExecutionRepository executions = mock(ExecutionRepository.class);
     private final EmailService emails = mock(EmailService.class);
     private final ObjectProvider<ExecutionRepository> provider = mock(ObjectProvider.class);
@@ -175,21 +178,21 @@ class SubAgentCompleteNotifierTest {
     }
 
     @Test
-    void bareModelRootReceivesSoloChildTerminalNotice() {
+    void soloRootReceivesSoloChildTerminalNotice() {
         when(provider.getObject()).thenReturn(executions);
-        when(executions.findById("900")).thenReturn(Optional.of(bareRoot()));
+        when(executions.findById("900")).thenReturn(Optional.of(soloRoot()));
         SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, emails);
 
         notifier.notifyCommander(soloChild("1234", ExecutionState.COMPLETED));
 
-        verify(emails).sendMailOnce(eq(new MailRecipient(800L, ExecutionAttributes.BARE_ROOT_MAILBOX_ROLE_ID)), any(),
-                eq(new MailSendContext(800L, 8L, 555L, null)), eq("sub-agent-finished:1234:0"));
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, DEFAULT_AGENT_ID)), any(),
+                eq(new MailSendContext(800L, 8L, 555L, null)), eq("sub-agent-finished:1234:" + DEFAULT_AGENT_ID));
 
         notifier.notifyAbandoned(900L, 555L);
 
-        verify(emails).sendMailOnce(eq(new MailRecipient(800L, ExecutionAttributes.BARE_ROOT_MAILBOX_ROLE_ID)),
+        verify(emails).sendMailOnce(eq(new MailRecipient(800L, DEFAULT_AGENT_ID)),
                 eq("子会话 555 未能建立执行，请检查受理失败原因。"),
-                eq(new MailSendContext(800L, ExecutionAttributes.BARE_ROOT_MAILBOX_ROLE_ID, 800L, null)),
+                eq(new MailSendContext(800L, DEFAULT_AGENT_ID, 800L, null)),
                 eq("sub-agent-abandoned:900:555"));
     }
 
@@ -216,10 +219,12 @@ class SubAgentCompleteNotifierTest {
                         .build()).build()).build();
     }
 
-    private static Execution bareRoot() {
+    private static Execution soloRoot() {
+        // 未指定执行体的根会话也带着身份：它由内置默认智能体承载，不再有「无 Agent」的搜索槽位。
         return Execution.builder().id("900").agentId("")
                 .agentRequest(AgentRequest.builder().runtimeParameters(AgentRuntimeParameters.builder()
-                        .attributes(Map.of(ExecutionAttributes.SESSION_ID, "800"))
+                        .attributes(Map.of(ExecutionAttributes.SESSION_ID, "800",
+                                ExecutionAttributes.AGENT_ID, String.valueOf(DEFAULT_AGENT_ID)))
                         .build()).build()).build();
     }
 

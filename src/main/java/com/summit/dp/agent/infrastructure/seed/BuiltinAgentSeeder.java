@@ -53,8 +53,7 @@ public class BuiltinAgentSeeder implements ApplicationRunner {
                 .modelId(null)
                 .followDefaultModel(true)
                 .reasoningEffort(definition.reasoningEffort())
-                // 通用子代理：进可委派目录，受全局「通用子代理委派模式」开关控制。
-                .delegatable(true)
+                .delegatable(definition.delegatable())
                 .builtinKey(definition.builtinKey())
                 .status(Agent.STATUS_ENABLED)
                 .build());

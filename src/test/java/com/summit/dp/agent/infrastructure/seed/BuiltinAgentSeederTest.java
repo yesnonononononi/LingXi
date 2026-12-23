@@ -3,6 +3,7 @@ package com.summit.dp.agent.infrastructure.seed;
 import com.summit.dp.agent.domain.model.Agent;
 import com.summit.dp.agent.domain.repository.AgentRepository;
 import com.summit.dp.shared.model.ReasoningEffort;
+import com.summit.dp.tools.application.port.ToolCatalog;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -10,6 +11,7 @@ import org.mockito.ArgumentCaptor;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 /**
@@ -20,28 +22,46 @@ class BuiltinAgentSeederTest {
     private final AgentRepository repository = mock(AgentRepository.class);
 
     @Test
-    @DisplayName("缺则种：出厂身份、档位 low、模型跟随默认、可委派")
-    void seedsMissingBuiltinAgent() {
-        when(repository.findByBuiltinKey(BuiltinAgentCatalog.BROWSER_CONTROL)).thenReturn(Optional.empty());
+    @DisplayName("缺则种：出厂定义各播一条，默认智能体带着基础工具集且不可委派")
+    void seedsMissingBuiltinAgents() {
+        when(repository.findByBuiltinKey(anyString())).thenReturn(Optional.empty());
 
         new BuiltinAgentSeeder(repository).run(null);
 
         ArgumentCaptor<Agent> saved = ArgumentCaptor.forClass(Agent.class);
-        verify(repository).save(saved.capture());
-        Agent seeded = saved.getValue();
-        assertEquals(BuiltinAgentCatalog.BROWSER_CONTROL, seeded.getBuiltinKey(), "内置主键是「不可删」与判重的唯一判据");
-        assertEquals(ReasoningEffort.LOW, seeded.getReasoningEffort(), "浏览器操控出厂档位就是 low");
-        assertNull(seeded.getModelId(), "出厂不绑定模型：跟随用户当前选中的默认模型");
-        assertTrue(seeded.isDelegatable(), "通用子代理必须进可委派目录");
-        assertTrue(seeded.enabled());
+        verify(repository, times(2)).save(saved.capture());
+
+        Agent browser = seeded(saved, Agent.BUILTIN_KEY_BROWSER_CONTROL);
+        assertEquals(ReasoningEffort.LOW, browser.getReasoningEffort(), "浏览器操控出厂档位就是 low");
+        assertNull(browser.getModelId(), "出厂不绑定模型：跟随用户当前选中的默认模型");
+        assertTrue(browser.isDelegatable(), "通用子代理必须进可委派目录");
+        assertTrue(browser.enabled());
+
+        Agent defaultAgent = seeded(saved, Agent.BUILTIN_KEY_DEFAULT);
+        assertEquals(ToolCatalog.DEFAULT_AGENT_TOOLS, defaultAgent.getToolList(),
+                "默认智能体的工具清单就是基础工具集，工具授权真源从此只有 Agent 记录");
+        assertFalse(defaultAgent.isDelegatable(), "默认智能体就是会话自己，不进可委派目录");
+        assertTrue(defaultAgent.isFollowDefaultModel(), "出厂即跟随默认模型");
+        assertNull(defaultAgent.getReasoningEffort(), "思考强度沿用全局设置");
+        assertTrue(defaultAgent.enabled());
+    }
+
+    private static Agent seeded(ArgumentCaptor<Agent> saved, String builtinKey) {
+        return saved.getAllValues().stream()
+                .filter(agent -> builtinKey.equals(agent.getBuiltinKey()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("缺少内置定义: " + builtinKey));
     }
 
     @Test
     @DisplayName("已有同键记录时原样保留：用户改过的档位与名字不被出厂值覆盖")
     void existingBuiltinAgentIsLeftUntouched() {
-        Agent existing = Agent.builder().id(1L).builtinKey(BuiltinAgentCatalog.BROWSER_CONTROL)
+        Agent existing = Agent.builder().id(1L).builtinKey(Agent.BUILTIN_KEY_BROWSER_CONTROL)
                 .name("我的浏览器助手").prompt("我改过的提示词").reasoningEffort(ReasoningEffort.HIGH).build();
-        when(repository.findByBuiltinKey(BuiltinAgentCatalog.BROWSER_CONTROL)).thenReturn(Optional.of(existing));
+        Agent existingDefault = Agent.builder().id(2L).builtinKey(Agent.BUILTIN_KEY_DEFAULT)
+                .name("我的默认智能体").prompt("我改过的提示词").build();
+        when(repository.findByBuiltinKey(Agent.BUILTIN_KEY_BROWSER_CONTROL)).thenReturn(Optional.of(existing));
+        when(repository.findByBuiltinKey(Agent.BUILTIN_KEY_DEFAULT)).thenReturn(Optional.of(existingDefault));
 
         new BuiltinAgentSeeder(repository).run(null);
 

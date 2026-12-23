@@ -158,15 +158,12 @@ public class MailInputChannel implements PendingInputChannel<EmailMessageVO> {
 
     /** 循环内话术：发信方带出它的 subSessionId（模型回信就填它），其余措辞与改造前逐字一致。 */
     private String loopText(EmailMessageVO item, Long recipientRoleId) {
-        String recipientLabel = recipientRoleId != null && recipientRoleId == ExecutionAttributes.BARE_ROOT_MAILBOX_ROLE_ID
-                ? "当前主对话"
-                : "@" + recipientRoleId;
         return String.format("""
                 @%s (subSessionId %s) 发来协作消息: \n
                 %s
-                收件对象: %s \n
+                收件对象: @%s \n
                 注意事项: 此邮件仅补充背景，不替代当前执行的委派任务。处理或回复邮件后，请继续完成当前委派；仅回复邮件不代表委派完成。
-                """, item.getSenderId(), item.getSenderSessionId(), item.getContent(), recipientLabel);
+                """, item.getSenderId(), item.getSenderSessionId(), item.getContent(), recipientRoleId);
     }
 
     /** 跨轮次续跑话术：发信方同样带出 subSessionId，其余换行与全角冒号不动。 */

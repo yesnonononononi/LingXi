@@ -37,19 +37,22 @@ public record ChatCommand(
 ) {
 
     /**
-     * 本次对话的定位与路由目标（会话、模型、工作区、重发消息、Agent）。
+     * 本次对话的定位与路由目标（会话、模型、工作区、重发消息）。
      *
      * <p>{@code modelId} 只由服务端记录声明（定时任务在任务配置里显式保存的模型）；
      * 聊天请求不携带它，{@code ChatController#command} 一律传 {@code null}。</p>
+     *
+     * <p><b>本轮由哪个 Agent 执行不由请求声明</b>：真源是会话的执行绑定
+     * （团队指挥者 / 会话执行体 / 未指定即内置默认智能体），见 {@code RequestPreparer#resolveBinding}。</p>
      */
-    public record Target(Long sessionId, Long modelId, String cwd, Long messageId, Long agentId) {
+    public record Target(Long sessionId, Long modelId, String cwd, Long messageId) {
 
         public static Target empty() {
-            return new Target(null, null, null, null, null);
+            return new Target(null, null, null, null);
         }
 
         public static Target ofSession(Long sessionId) {
-            return new Target(sessionId, null, null, null, null);
+            return new Target(sessionId, null, null, null);
         }
     }
 
@@ -94,9 +97,9 @@ public record ChatCommand(
 
     /** 兼容既有图片入参的构造：沿用调用方显式幂等键，文档附件置空。 */
     public ChatCommand(String input, Long sessionId, Long modelId, String cwd, Long messageId,
-                       Long agentId, SubmitMode mode, List<String> draftImageIds, List<String> imageUrl,
+                       SubmitMode mode, List<String> draftImageIds, List<String> imageUrl,
                        String commandId) {
-        this(input, new Target(sessionId, modelId, cwd, messageId, agentId), mode,
+        this(input, new Target(sessionId, modelId, cwd, messageId), mode,
                 Attachments.of(draftImageIds, imageUrl, List.of()), List.of(), commandId);
     }
 
@@ -104,8 +107,8 @@ public record ChatCommand(
      * 不带幂等键的构造：老调用点（测试、内部流程）沿用它，语义等价于「本次不参与判重」。
      */
     public ChatCommand(String input, Long sessionId, Long modelId, String cwd, Long messageId,
-                       Long agentId, SubmitMode mode, List<String> draftImageIds, List<String> imageUrl) {
-        this(input, new Target(sessionId, modelId, cwd, messageId, agentId), mode,
+                       SubmitMode mode, List<String> draftImageIds, List<String> imageUrl) {
+        this(input, new Target(sessionId, modelId, cwd, messageId), mode,
                 Attachments.of(draftImageIds, imageUrl, List.of()), List.of(), null);
     }
 
@@ -123,10 +126,6 @@ public record ChatCommand(
 
     public Long messageId() {
         return target.messageId();
-    }
-
-    public Long agentId() {
-        return target.agentId();
     }
 
     /** 本次发送意图，永不为 {@code null}。 */

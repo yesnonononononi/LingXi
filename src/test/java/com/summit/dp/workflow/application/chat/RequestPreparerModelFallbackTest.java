@@ -56,8 +56,8 @@ import static org.mockito.Mockito.*;
  *       agent.model_id 没有外键，删除模型不会级联清空引用，「预设指向已删除模型」必须显式拦截。
  *       只有显式勾选「跟随默认模型」的 Agent 才取 user_configs 绑定的默认模型，连它都没选才报错；
  *       既未绑定模型也没勾选的「未配置模型」故障态同样当场报错，不静默回落；</li>
- *   <li>没指定 Agent 的非协作会话：模型先看 {@code user_configs.agent_id} 记录的 Agent
- *       （输入栏选中后一直生效），连 Agent 都没有才用 user_configs 绑定值。</li>
+ *   <li>没指定 Agent 的非协作会话：一律由内置默认智能体承载（它出厂即跟随默认模型），
+ *       模型就是 {@code user_configs} 绑定的默认模型。</li>
  * </ul>
  *
  * <p><b>模型的真源是服务端记录</b>：{@code command.modelId()} 只可能来自定时任务那类服务端记录，
@@ -113,6 +113,8 @@ class RequestPreparerModelFallbackTest {
                         .id(SESSION_ID).rootSessionId(0L).historyRevision(1L).build()));
         when(modelContextService.find(SESSION_ID)).thenReturn(Optional.empty());
         when(mcpService.currentConfig()).thenReturn(null);
+        // 未指定执行体的会话落到内置默认智能体上（跟随默认模型）。
+        RequestPreparerTestSupport.stubDefaultAgent(agentService);
         // 每个模型 ID 一个可区分的实例，断言「实际用的是哪个模型」才不依赖桩的调用次数
         when(modelService.resolveRuntimeConfig(anyLong(), any()))
                 .thenAnswer(inv -> new RuntimeModel(modelConfig(inv.getArgument(0)), false));
@@ -135,8 +137,8 @@ class RequestPreparerModelFallbackTest {
         assertTrue(request.getContextSpec().getSystemPrompt().contains("wiki=" + context.workspace().workDir()));
     }
 
-    private static ChatCommand command(Long modelId, Long agentId) {
-        return new ChatCommand("你好", SESSION_ID, modelId, null, null, agentId, SubmitMode.AUTO, null, null);
+    private static ChatCommand command(Long modelId) {
+        return new ChatCommand("你好", SESSION_ID, modelId, null, null, SubmitMode.AUTO, null, null);
     }
 
     /** 会话行的执行体：执行身份的唯一来源（请求不再携带 agentId）。 */
@@ -149,7 +151,7 @@ class RequestPreparerModelFallbackTest {
     void rootVisionSurvivesAdmissionCopiesAndReachesTheToolGate() {
         TextModelConfig connection = TextModelConfig.builder().modelName("arbitrary-model").build();
         when(modelService.resolveRuntimeConfig(eq(SETTINGS_MODEL_ID), any())).thenReturn(new RuntimeModel(connection, true));
-        RuntimeContext prepared = preparer.prepare(command(null, null));
+        RuntimeContext prepared = preparer.prepare(command(null));
         assertTrue(prepared.vision());
         RuntimeContext admitted = prepared.withTurnId(77L).withExecution(Execution.builder().id("execution")
                 .agentId("test").agentRequest(AgentRequest.builder().build()).build());
@@ -164,7 +166,7 @@ class RequestPreparerModelFallbackTest {
             + "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
     private static ChatCommand commandWithImage() {
-        return new ChatCommand("这张图里是什么", SESSION_ID, null, null, null, null, SubmitMode.AUTO,
+        return new ChatCommand("这张图里是什么", SESSION_ID, null, null, null, SubmitMode.AUTO,
                 List.of(), List.of(PNG_DATA_URL));
     }
 
@@ -191,7 +193,7 @@ class RequestPreparerModelFallbackTest {
                     .thenReturn(new RuntimeModel(
                             TextModelConfig.builder().modelName("media").protocol(ModelProtocol.OPENAI).build(),
                             false, capability));
-            ClientException error = assertThrows(ClientException.class, () -> preparer.prepare(command(null, null)));
+            ClientException error = assertThrows(ClientException.class, () -> preparer.prepare(command(null)));
             assertEquals("此处只能使用文本模型；生图与语音模型请在其它模型配置中选择", error.getMessage());
         }
     }
@@ -239,10 +241,10 @@ class RequestPreparerModelFallbackTest {
         stubBoundAgent(AGENT_ID, AGENT_MODEL_ID);
 
         // 未带 modelId 与显式带 modelId 两种请求，根轮次都必须是指挥者预设
-        RuntimeContext withoutExplicit = preparer.prepare(command(null, null));
+        RuntimeContext withoutExplicit = preparer.prepare(command(null));
         assertEquals("model-" + AGENT_MODEL_ID, withoutExplicit.modelConfig().getModelName());
         assertEquals(AGENT_MODEL_ID, withoutExplicit.executionContext().modelConfigId());
-        RuntimeContext withExplicit = preparer.prepare(command(SETTINGS_MODEL_ID, null));
+        RuntimeContext withExplicit = preparer.prepare(command(SETTINGS_MODEL_ID));
         assertEquals("model-" + AGENT_MODEL_ID, withExplicit.modelConfig().getModelName());
         verify(modelService, never()).resolveRuntimeConfig(eq(SETTINGS_MODEL_ID), any());
     }
@@ -259,7 +261,7 @@ class RequestPreparerModelFallbackTest {
         when(modelService.findById(AGENT_MODEL_ID)).thenReturn(Result.success(null));
 
         ClientException error = assertThrows(ClientException.class,
-                () -> preparer.prepare(command(null, null)));
+                () -> preparer.prepare(command(null)));
         assertTrue(error.getMessage().contains("已被删除"));
     }
 
@@ -272,7 +274,7 @@ class RequestPreparerModelFallbackTest {
                 TeamVO.builder().id(TEAM_ID).commanderAgentId(AGENT_ID).build()));
         stubFollowingAgent(AGENT_ID);
 
-        RuntimeContext context = preparer.prepare(command(null, null));
+        RuntimeContext context = preparer.prepare(command(null));
 
         assertEquals("model-" + SETTINGS_MODEL_ID, context.modelConfig().getModelName());
     }
@@ -287,7 +289,7 @@ class RequestPreparerModelFallbackTest {
         stubUnconfiguredAgent(AGENT_ID);
 
         ClientException error = assertThrows(ClientException.class,
-                () -> preparer.prepare(command(null, null)));
+                () -> preparer.prepare(command(null)));
         assertTrue(error.getMessage().contains("未配置基座模型"), error.getMessage());
     }
 
@@ -302,7 +304,7 @@ class RequestPreparerModelFallbackTest {
         when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder().teamSize(10).build()));
 
         ClientException error = assertThrows(ClientException.class,
-                () -> preparer.prepare(command(null, null)));
+                () -> preparer.prepare(command(null)));
         assertTrue(error.getMessage().contains("默认模型"), error.getMessage());
     }
 
@@ -314,7 +316,7 @@ class RequestPreparerModelFallbackTest {
         stubSessionAgent(AGENT_ID);
         stubBoundAgent(AGENT_ID, AGENT_MODEL_ID);
 
-        RuntimeContext context = preparer.prepare(command(null, null));
+        RuntimeContext context = preparer.prepare(command(null));
 
         assertEquals("model-" + AGENT_MODEL_ID, context.modelConfig().getModelName());
         assertEquals(AGENT_MODEL_ID, context.executionContext().modelConfigId());
@@ -331,18 +333,18 @@ class RequestPreparerModelFallbackTest {
         stubUnconfiguredAgent(AGENT_ID);
 
         ClientException error = assertThrows(ClientException.class,
-                () -> preparer.prepare(command(null, null)));
+                () -> preparer.prepare(command(null)));
         assertTrue(error.getMessage().contains("未配置基座模型"), error.getMessage());
     }
 
     @Test
-    @DisplayName("user_configs 既无 Agent 也无模型：模型查询自行报错")
-    void neitherAgentNorModelFails() {
+    @DisplayName("默认智能体跟随默认模型但设置里没选默认模型：就地报出可执行的错误")
+    void defaultAgentFollowingDefaultModelWithoutDefaultFails() {
         when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder().teamSize(10).build()));
 
         ClientException error = assertThrows(ClientException.class,
-                () -> preparer.prepare(command(null, null)));
-        assertTrue(error.getMessage().contains("未配置可用的模型连接"), error.getMessage());
+                () -> preparer.prepare(command(null)));
+        assertTrue(error.getMessage().contains("默认模型"), error.getMessage());
     }
 
     @Test
@@ -351,7 +353,7 @@ class RequestPreparerModelFallbackTest {
         stubSessionAgent(AGENT_ID);
         stubBoundAgent(AGENT_ID, AGENT_MODEL_ID);
 
-        RuntimeContext context = preparer.prepare(command(null, null));
+        RuntimeContext context = preparer.prepare(command(null));
 
         assertEquals("model-" + AGENT_MODEL_ID, context.modelConfig().getModelName());
         assertEquals(AGENT_MODEL_ID, context.executionContext().modelConfigId());
@@ -364,7 +366,7 @@ class RequestPreparerModelFallbackTest {
         stubSessionAgent(AGENT_ID);
         stubFollowingAgent(AGENT_ID);
 
-        RuntimeContext context = preparer.prepare(command(null, null));
+        RuntimeContext context = preparer.prepare(command(null));
 
         assertEquals("model-" + SETTINGS_MODEL_ID, context.modelConfig().getModelName());
         assertEquals(SETTINGS_MODEL_ID, context.executionContext().modelConfigId());
@@ -377,7 +379,7 @@ class RequestPreparerModelFallbackTest {
         stubUnconfiguredAgent(AGENT_ID);
 
         ClientException error = assertThrows(ClientException.class,
-                () -> preparer.prepare(command(null, null)));
+                () -> preparer.prepare(command(null)));
         assertTrue(error.getMessage().contains("未配置基座模型"), error.getMessage());
     }
 
@@ -389,7 +391,7 @@ class RequestPreparerModelFallbackTest {
         when(modelService.findById(AGENT_MODEL_ID)).thenThrow(new ModelNoFoundException());
 
         ClientException error = assertThrows(ClientException.class,
-                () -> preparer.prepare(command(null, null)));
+                () -> preparer.prepare(command(null)));
         assertTrue(error.getMessage().contains("已被删除"));
     }
 
@@ -399,7 +401,7 @@ class RequestPreparerModelFallbackTest {
         stubSessionAgent(AGENT_ID);
         stubBoundAgent(AGENT_ID, AGENT_MODEL_ID);
 
-        RuntimeContext context = preparer.prepare(command(SETTINGS_MODEL_ID, null));
+        RuntimeContext context = preparer.prepare(command(SETTINGS_MODEL_ID));
 
         assertEquals("model-" + SETTINGS_MODEL_ID, context.modelConfig().getModelName());
         verify(modelService).resolveRuntimeConfig(eq(SETTINGS_MODEL_ID), any());

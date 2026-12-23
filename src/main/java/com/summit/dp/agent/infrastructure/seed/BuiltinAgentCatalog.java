@@ -1,6 +1,8 @@
 package com.summit.dp.agent.infrastructure.seed;
 
+import com.summit.dp.agent.domain.model.Agent;
 import com.summit.dp.shared.model.ReasoningEffort;
+import com.summit.dp.tools.application.port.ToolCatalog;
 
 import java.util.List;
 
@@ -11,13 +13,10 @@ import java.util.List;
  * 名字、模型、提示词、工具、档位都原样保留，种子不会覆盖。要调整出厂默认值，改这里即可
  * （只影响还没有这条记录的实例）。</p>
  *
- * <p>一条定义对应 {@code Agent.builtinKey} 的一个取值；该键由种子写入、不经接口修改，
- * 也是「内置不可删」的唯一判据。</p>
+ * <p>一条定义对应 {@link Agent#getBuiltinKey()} 的一个取值（主键常量见 {@link Agent} 上的
+ * {@code BUILTIN_KEY_*}）；该键由种子写入、不经接口修改，也是「内置不可删」的唯一判据。</p>
  */
 public final class BuiltinAgentCatalog {
-
-    /** 浏览器操控子 Agent 的内置主键。 */
-    public static final String BROWSER_CONTROL = "browser-control";
 
     private BuiltinAgentCatalog() {
     }
@@ -28,9 +27,10 @@ public final class BuiltinAgentCatalog {
      * @param builtinKey       稳定的内置主键，判重与「不可删」都认它
      * @param name             展示名
      * @param avatar           头像（Emoji）
-     * @param description      委派目录里给调用方看的一句话（中英双写，中文后括号附英文；自带节流闸：主线任务本身是浏览器操作时不委派）
-     * @param prompt           人设与交付格式；操控规范不写在这里，交给随包的 {@code browser-control} 技能
-     * @param toolList         本地工具清单；{@code browser_*} 经 MCP 网关下发，不在此列
+     * @param description      给调用方看的一句话（中英双写，中文后括号附英文）
+     * @param prompt           人设与交付格式；操控规范、技能细则不写在这里，交给随包的技能
+     * @param toolList         本地工具清单；经 MCP 网关下发的工具不在此列
+     * @param delegatable      是否进「通用子代理」可委派目录
      * @param reasoningEffort  默认思考强度；{@code null} 表示沿用全局设置
      */
     public record Definition(String builtinKey,
@@ -39,17 +39,41 @@ public final class BuiltinAgentCatalog {
                              String description,
                              String prompt,
                              List<String> toolList,
+                             boolean delegatable,
                              ReasoningEffort reasoningEffort) {
     }
 
     /** 全部内置定义。新增内置只加条目，不另起一套机制。 */
     public static List<Definition> definitions() {
-        return List.of(browserControl());
+        return List.of(browserControl(), defaultAgent());
+    }
+
+    /**
+     * 默认智能体：会话未指定执行体时由它承载。
+     *
+     * <p>它的工具清单就是原本的「基础工具集」（{@link ToolCatalog#DEFAULT_AGENT_TOOLS}）——
+     * 工具授权从此只有一个来源：Agent 记录本身。模型跟随默认模型、思考强度沿用全局，
+     * 与它接手之前的运行口径逐项一致。</p>
+     */
+    private static Definition defaultAgent() {
+        return new Definition(
+                Agent.BUILTIN_KEY_DEFAULT,
+                "默认智能体",
+                "🤖",
+                "默认执行体：会话未指定智能体时由它承载，用内置基础工具集完成调研、改动与核验。"
+                        + " (The default executor that carries a conversation when no agent is specified, "
+                        + "working with the built-in base tool set.)",
+                DEFAULT_AGENT_PROMPT,
+                ToolCatalog.DEFAULT_AGENT_TOOLS,
+                // 它就是会话自己：列进可委派目录等于把「你自己」当成一个可以派活的目标。
+                false,
+                // 沿用全局设置里的思考强度。
+                null);
     }
 
     private static Definition browserControl() {
         return new Definition(
-                BROWSER_CONTROL,
+                Agent.BUILTIN_KEY_BROWSER_CONTROL,
                 "浏览器操控",
                 "🌐",
                 "操控内置浏览器完成页面导航、填表、点击与信息采集，交付动作清单与关键观察。"
@@ -62,9 +86,24 @@ public final class BuiltinAgentCatalog {
                 BROWSER_CONTROL_PROMPT,
                 // 只有读写文件与检索：操控全在 browser_* 上，终端命令不给，工具面越小越省 token 也越不跑偏。
                 List.of("read_file", "write_file", "search_files"),
+                // 通用子代理：进可委派目录，受全局「通用子代理委派模式」开关控制。
+                true,
                 // 浏览器任务以动作序列为主，不需要深度思考；起点定低，按任务再调。
                 ReasoningEffort.LOW);
     }
+
+    private static final String DEFAULT_AGENT_PROMPT = """
+            你是 LingXi 桌面应用里的默认智能体：直接响应用户请求，用可用工具完成调研、改动与核验。
+
+            # 怎么做
+            - 动手前先把相关文件读够再决定怎么改；改动按架构来，不做补丁式的堆改。
+            - 需求说不清就先把问题问清楚，不要按猜测拍板。
+            - 结论要有依据：给出关键文件位置、实际执行的命令与真实输出；没跑过的验证如实说明。
+            - 收尾前清掉本轮产生的临时文件与日志，工作树保持干净。
+
+            # 交付
+            - 写清改了什么、验证到什么程度、还剩什么没做。
+            """;
 
     private static final String BROWSER_CONTROL_PROMPT = """
             你是浏览器操控执行者：用内置浏览器的 browser_* 工具完成任务，不写代码、不改仓库。

@@ -50,7 +50,6 @@ import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
 import com.summit.dp.workflow.infrastructure.harness.RuntimeConfigurationProviders;
-import com.summit.dp.workflow.infrastructure.harness.agent.IChatAgent;
 import com.summit.dp.workflow.infrastructure.harness.agent.SubAgent;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.delegation.DelegationRecorder;
@@ -296,18 +295,17 @@ class RuntimeConfigurationIntegrationTest {
             application.registerBean(ExecutionRepository.class, () -> mock(ExecutionRepository.class));
             application.registerBean(ExecutionControl.class, () -> mock(ExecutionControl.class));
             application.registerBean(SessionExecutionRegistry.class, SessionExecutionRegistry::new);
-            application.register(IChatAgent.class, SubAgent.class, RuntimeConfigurationProviders.class);
+            application.register(SubAgent.class, RuntimeConfigurationProviders.class);
             application.refresh();
-            for (ChatAgent agent : List.of(application.getBean(IChatAgent.class), application.getBean(SubAgent.class))) {
-                // 旧格式（readTree + LegacyExecutionSnapshotAdapter）兼容分支已随旧数据下线，
-                // 现在检查点就是 Execution 的流式 JSON：直接反序列化即可。
-                Execution restored = json.readValue(snapshot, Execution.class);
-                agent.execute(restored);
-                assertFalse(json.writeValueAsString(restored).contains("model-secret-canary"));
-                assertFalse(json.writeValueAsString(restored).contains("mcp-secret-canary"));
-            }
+            // 执行体只有一种：会话永远有一个 Agent 在执行，没有裸模型那一档。
+            // 旧格式（readTree + LegacyExecutionSnapshotAdapter）兼容分支已随旧数据下线，
+            // 现在检查点就是 Execution 的流式 JSON：直接反序列化即可。
+            Execution restored = json.readValue(snapshot, Execution.class);
+            application.getBean(SubAgent.class).execute(restored);
+            assertFalse(json.writeValueAsString(restored).contains("model-secret-canary"));
+            assertFalse(json.writeValueAsString(restored).contains("mcp-secret-canary"));
         }
-        assertEquals(2, selected.get());
+        assertEquals(1, selected.get());
     }
 
     @Test

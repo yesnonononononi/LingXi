@@ -14,7 +14,7 @@ import lombok.Builder;
  * @param mode              本次发送意图：只影响交互类工具的取舍（计划卡 / 选择卡 / 清单 / 协作）
  */
 @Builder
-public record ToolProcessingContext(Long agentId, Long teamId, boolean defaultAgent, OrchestrationRole role,
+public record ToolProcessingContext(Long agentId, Long teamId, OrchestrationRole role,
                                     boolean delegationEnabled, boolean vision,
                                     AgentPermissionMode permissionMode, SubmitMode mode,
                                     McpConfig mcpConfig, boolean projectMemory, boolean imageGeneration,

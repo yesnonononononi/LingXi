@@ -58,7 +58,7 @@ export function useChatCollaboration(options: ChatCollaborationOptions) {
   };
 
   /**
-   * 切换单 Agent（null 即清空执行体 → 该会话变成裸模型会话）。
+   * 切换单 Agent（null = 回到内置默认智能体）。
    *
    * <p>选单 Agent 即退出团队：同上，一笔整写。</p>
    */

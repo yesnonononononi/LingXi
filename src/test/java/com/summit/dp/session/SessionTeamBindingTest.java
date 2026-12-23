@@ -37,7 +37,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * 执行绑定的会话级回落回归：执行身份（团队指挥者 > 会话 {@code executor_agent_id} > 无 Agent）
+ * 执行绑定的会话级回落回归：执行身份（团队指挥者 > 会话 {@code executor_agent_id} > 内置默认智能体）
  * 一律以库中会话行为准，聊天请求既不带也不覆盖它，且指挥者 / 模型回落链路与首轮完全一致。
  */
 class SessionTeamBindingTest {
@@ -92,6 +92,8 @@ class SessionTeamBindingTest {
         when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(
                 TextModelConfig.builder().baseUrl("https://example.invalid").apiKey("test-key")
                         .modelName("test-model").build(), false));
+        // 未指定执行体的会话落到内置默认智能体上，模型仍取全局设置里的默认模型。
+        RequestPreparerTestSupport.stubDefaultAgent(agentService);
     }
 
     private void stubAgent(long agentId, long presetModelId) {
@@ -109,7 +111,7 @@ class SessionTeamBindingTest {
         stubAgent(COMMANDER_AGENT_ID, 99L);
 
         RuntimeContext context = preparer.prepare(
-                new ChatCommand("继续委派", SESSION_ID, null, null, null, null, SubmitMode.AUTO, null, null));
+                new ChatCommand("继续委派", SESSION_ID, null, null, null, SubmitMode.AUTO, null, null));
 
         assertEquals(TEAM_ID, context.teamId(), "团队绑定来自库中记录");
         assertEquals(COMMANDER_AGENT_ID, context.agentId(), "指挥者回落链路与首轮一致");
@@ -126,7 +128,7 @@ class SessionTeamBindingTest {
         stubAgent(COMMANDER_AGENT_ID, 99L);
 
         RuntimeContext context = preparer.prepare(
-                new ChatCommand("继续委派", SESSION_ID, null, null, null, null, SubmitMode.AUTO, null, null));
+                new ChatCommand("继续委派", SESSION_ID, null, null, null, SubmitMode.AUTO, null, null));
 
         assertEquals(reboundTeamId, context.teamId(),
                 "换绑经 /execution-binding 落库后，编排按新团队取值");
@@ -135,7 +137,7 @@ class SessionTeamBindingTest {
     }
 
     @Test
-    @DisplayName("新会话（无会话行）：绑定为空，本轮按无 Agent / 裸模型编排")
+    @DisplayName("新会话（无会话行）：未指定执行体，本轮由内置默认智能体承载")
     void newSessionHasNoTeamUntilCreated() {
         stubPrepareHappyPath();
         // sessionId 为空 ⇒ 走创建分支；预建会话不携带执行绑定（前端尚未选中时的情形）。
@@ -144,10 +146,11 @@ class SessionTeamBindingTest {
                 .thenReturn(Result.success(boundSession(null, null)));
 
         RuntimeContext context = preparer.prepare(
-                new ChatCommand("开始委派", null, 99L, null, null, null, SubmitMode.AUTO, null, null));
+                new ChatCommand("开始委派", null, 99L, null, null, SubmitMode.AUTO, null, null));
 
-        assertNull(context.teamId(), "新会话尚未绑定团队，本轮先按单 Agent / 裸模型编排");
-        assertNull(context.agentId(), "新会话尚未绑定执行体，本轮按无 Agent 编排");
+        assertNull(context.teamId(), "新会话尚未绑定团队，本轮不是团队会话");
+        assertEquals(RequestPreparerTestSupport.DEFAULT_AGENT_ID, context.agentId(),
+                "新会话尚未绑定执行体，本轮按内置默认智能体编排");
         verify(sessionService).ensureDraft(anyString(), isNull(), any());
     }
 
@@ -160,7 +163,7 @@ class SessionTeamBindingTest {
         stubAgent(EXECUTOR_AGENT_ID, 88L);
 
         RuntimeContext context = preparer.prepare(
-                new ChatCommand("普通直聊", SESSION_ID, null, null, null, null, SubmitMode.AUTO, null, null));
+                new ChatCommand("普通直聊", SESSION_ID, null, null, null, SubmitMode.AUTO, null, null));
 
         assertNull(context.teamId());
         assertEquals(EXECUTOR_AGENT_ID, context.agentId(), "执行身份来自会话行的 executor_agent_id");
@@ -178,7 +181,7 @@ class SessionTeamBindingTest {
         stubAgent(EXECUTOR_AGENT_ID, 88L);
 
         RuntimeContext context = preparer.prepare(
-                new ChatCommand("普通直聊", SESSION_ID, null, null, null, null, SubmitMode.AUTO, null, null));
+                new ChatCommand("普通直聊", SESSION_ID, null, null, null, SubmitMode.AUTO, null, null));
         AgentRequest request = preparer.buildRequest("Agent prompt", context, null);
 
         assertEquals(EXECUTOR_AGENT_ID, context.agentId());
@@ -195,26 +198,27 @@ class SessionTeamBindingTest {
         stubAgent(COMMANDER_AGENT_ID, 99L);
 
         RuntimeContext context = preparer.prepare(
-                new ChatCommand("指定角色", SESSION_ID, null, null, null, null, SubmitMode.AUTO, null, null));
+                new ChatCommand("指定角色", SESSION_ID, null, null, null, SubmitMode.AUTO, null, null));
 
         assertEquals(COMMANDER_AGENT_ID, context.agentId());
         verify(agentService, never()).findById(EXECUTOR_AGENT_ID);
     }
 
     @Test
-    @DisplayName("会话既无团队也无执行体时保留裸模型模式")
-    void noSelectedAgentKeepsDefaultMode() {
+    @DisplayName("会话既无团队也无执行体：本轮由内置默认智能体承载，身份随执行属性下发")
+    void noSelectedAgentFallsBackToDefaultAgent() {
         stubPrepareHappyPath();
         when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(boundSession(null, null)));
         when(settingsProvider.current()).thenReturn(Optional.of(
                 SettingsView.builder().modelId(99L).teamSize(10).build()));
 
         RuntimeContext context = preparer.prepare(
-                new ChatCommand("裸模型", SESSION_ID, 99L, null, null, null, SubmitMode.AUTO, null, null));
+                new ChatCommand("默认智能体", SESSION_ID, 99L, null, null, SubmitMode.AUTO, null, null));
         AgentRequest request = preparer.buildRequest("", context, null);
 
-        assertNull(context.agentId());
-        assertEquals(false, request.runtimeParametersOrDefault().getAttributes()
-                .containsKey(ExecutionAttributes.AGENT_ID));
+        assertEquals(RequestPreparerTestSupport.DEFAULT_AGENT_ID, context.agentId(),
+                "未指定执行体即内置默认智能体，对话只有 Agent 单一语义");
+        assertEquals(String.valueOf(RequestPreparerTestSupport.DEFAULT_AGENT_ID),
+                request.runtimeParametersOrDefault().getAttributes().get(ExecutionAttributes.AGENT_ID));
     }
 }

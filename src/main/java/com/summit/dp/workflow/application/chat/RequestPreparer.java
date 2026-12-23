@@ -92,8 +92,8 @@ import java.util.*;
  *
  * <p><b>档位与模型缺省</b>：本地单实例下统一取自 {@link SettingsProvider}（user_configs 单例行），
  * 不再有「当前用户的配置」这一维度。Agent 绑定与模型回落在本类内完成（team → 指挥者；
- * 单 Agent → 显式请求或单例设置；model：协作模式强制指挥者预设，单 Agent 直聊由其预设驱动
- * 且硬校验、显式请求可覆盖，未指定 Agent 的非协作会话走单例设置），编排器拿到的是已生效的上下文。</p>
+ * 单 Agent → 显式请求或会话覆写；未指定执行体即内置默认智能体；model：协作模式强制指挥者预设，
+ * 单 Agent 直聊由其预设驱动且硬校验），编排器拿到的是已生效的上下文。</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -254,7 +254,7 @@ public class RequestPreparer {
         attachmentIds.addAll(storedAttachmentIds);
 
         ChatCommand effective = new ChatCommand(command.input(),
-                new ChatCommand.Target(sessionId, null, null, command.messageId(), null), SubmitMode.AUTO,
+                new ChatCommand.Target(sessionId, null, null, command.messageId()), SubmitMode.AUTO,
                 ChatCommand.Attachments.of(List.of(), List.of(), attachmentIds), target.inputSchemas(), null);
         try {
             return new PreparedResend(resolve(effective, new ResolveSpec(target.baseline(), null,
@@ -413,7 +413,7 @@ public class RequestPreparer {
         BuiltUserMessage built = buildUserMessageWithAttachments(effective, images, preparedSessionId);
         UserMessageEntity modelUserMessage = built.modelEntity();
         // 模型连接与识图声明只解析一次：带图请求的准入判定与下面的 RunProfile 共用这一份快照。
-        RuntimeModel runtimeModel = rootModel(effective.modelId(), settings, effective.agentId());
+        RuntimeModel runtimeModel = rootModel(effective.modelId(), settings, binding.agentId());
         requireVisionForImages(runtimeModel.vision(), modelUserMessage);
         // 重发：基线来自目标轮次的历史快照；常规请求：基线来自当前模型上下文。
         List<Message> messageList = baseline != null
@@ -434,8 +434,8 @@ public class RequestPreparer {
         return new RuntimeContext(
                 executionContext,
                 // （子代理委派赖以解析的 lingxi.team_id 因此在新执行快照中不缺）；
-                // 新会话此刻尚未绑定，本轮先按单 Agent / 裸模型跑。
-                new RuntimeContext.AgentSelection(effective.agentId(), effectiveTeamId),
+                // 执行身份已在 resolveBinding 里定下：未指定执行体就是内置默认智能体。
+                new RuntimeContext.AgentSelection(binding.agentId(), effectiveTeamId),
                 RuntimeContext.SessionBinding.beforeAdmission(session, spec),
                 // 模型连接与识图声明来自同一份配置快照；意图与调度各自成组。
                 new RuntimeContext.RunProfile(
@@ -659,20 +659,19 @@ public class RequestPreparer {
     /**
      * 绑定有效 Agent 并回落模型：
      * <ul>
-     *   <li>协作模式（会话绑定了团队且未显式指定 agent）：会话与执行都挂在指挥者名下，与首轮行为一致。
+     *   <li>协作模式（会话绑定了团队）：会话与执行都挂在指挥者名下，与首轮行为一致。
      *       入参是会话的团队绑定——聊天请求已不携带 teamId，因此「二次进入团队会话」
      *       必然走同一条指挥者回落链路。<b>模型强制指挥者预设</b>（agent 驱动，显式 modelId
      *       不参与）：否则指挥者的预设模型在协作链路上没有任何消费点（成员子执行各用各的预设、
      *       指挥者不能委派给自己），字段悬空误导用户；成员子执行仍各用各的预设
      *       （{@code SubAgentRequestFactory#resolveChildModel}）；</li>
-     *   <li>Agent 驱动（协作模式的指挥者、显式选中的单 Agent）：没声明模型就按 Agent 记录解析。
+     *   <li>单 Agent（含未指定时的内置默认智能体）：会话级模型覆写优先，其次按 Agent 记录解析。
      *       Agent 驱动的预设是硬约束：Agent 不存在、绑定的模型已被删除、既未绑定模型也未显式
      *       跟随默认模型都直接报错，不回落单例设置 —— 静默回落只会掩盖已经跑不起来的 Agent
      *       配置；只有显式勾选了「跟随默认模型」的 Agent 才取单例设置里的默认模型（连它都没选
-     *       才报错）。「用哪个 Agent」的真源是服务端记录：会话绑了团队就是指挥者，否则取会话的
-     *       {@code executor_agent_id}（见 {@link #resolveBinding}）；</li>
-     *   <li>连 Agent 都没有的非协作会话：模型用单例设置（user_configs.model_id），
-     *       缺失由模型查询自行报错。</li>
+     *       才报错）。内置默认智能体出厂即跟随默认模型，所以没选过 Agent 的会话用的就是设置里的
+     *       默认模型。「用哪个 Agent」的真源是服务端记录：会话绑了团队就是指挥者，否则取会话的
+     *       {@code executor_agent_id}，为空即内置默认智能体（见 {@link #resolveBinding}）；</li>
      * </ul>
      *
      * <p><b>模型的真源是服务端记录，不是请求</b>：{@code command.modelId()} 现在只可能来自定时任务
@@ -683,24 +682,19 @@ public class RequestPreparer {
                                          ResolvedBinding binding, Long effectiveTeamId) {
         Long agentId = binding.agentId();
         boolean teamDriven = effectiveTeamId != null;
-        Long sessionModelId = session == null ? null : session.getModelId();
 
         Long modelId = command.modelId();
         if (teamDriven) {
             modelId = requireAgentPresetModel(agentId, settings);
-        } else if (modelId == null && sessionModelId != null) {
-            modelId = sessionModelId;
-        } else if (modelId == null && agentId != null) {
-            modelId = requireAgentPresetModel(agentId, settings);
-        } else if (modelId == null && settings != null) {
-            modelId = settings.modelId();
+        } else if (modelId == null) {
+            Long sessionModelId = session == null ? null : session.getModelId();
+            modelId = sessionModelId != null ? sessionModelId : requireAgentPresetModel(agentId, settings);
         }
-        if (Objects.equals(agentId, command.agentId()) && Objects.equals(modelId, command.modelId())) {
+        if (Objects.equals(modelId, command.modelId())) {
             return command;
         }
         return new ChatCommand(command.input(),
-                new ChatCommand.Target(command.sessionId(), modelId, command.cwd(),
-                        command.messageId(), agentId),
+                new ChatCommand.Target(command.sessionId(), modelId, command.cwd(), command.messageId()),
                 command.submitMode(), command.attachments(), command.inputSchemas(),
                 command.commandId());
     }
@@ -743,9 +737,10 @@ public class RequestPreparer {
     /**
      * 执行绑定的读侧单点：一次性解析本轮的执行身份与权限档位。
      *
-     * <p><b>身份三级（唯一判据）</b>：会话绑了团队就是团队指挥者；否则取会话的
-     * {@code executor_agent_id}；两列皆空即「无 Agent」（模型由全局设置给）。
-     * 会话上的 {@code executor_agent_id} 一旦被团队接管即惰性 —— 与「指挥者优先于单 Agent」一致。</p>
+     * <p><b>身份（唯一判据）</b>：会话绑了团队就是团队指挥者；否则取会话的
+     * {@code executor_agent_id}；未指定即内置默认智能体 —— 对话永远有一个 Agent 在执行，
+     * 没有「无 Agent」的第二态。会话上的 {@code executor_agent_id} 一旦被团队接管即惰性 ——
+     * 与「指挥者优先于单 Agent」一致。</p>
      *
      * <p><b>档位（任务覆写 > 会话覆写 > 全局设置）</b>：定时任务的 {@code overrides.permissionMode()}
      * 优先（无人值守一次一算），其次会话行的 {@code permission_mode} 覆写（{@code null} 表示继承）；
@@ -753,9 +748,9 @@ public class RequestPreparer {
      * 在最后一步做，不改全局配的档位。会话覆写列必须用可空解析，不能用把空值读成默认档的
      * {@code parse} —— 否则全局配置永远被它盖掉。</p>
      *
-     * <p>不碰模型与思考强度：它们仍由 {@link #rootModel} 与全局设置决定。</p>
+     * <p>不碰模型与思考强度：它们仍由 {@link #rootModel} 与 Agent 记录决定。</p>
      *
-     * @param session   会话视图；为空表示本轮还没有会话（按无 Agent）
+     * @param session   会话视图；为空表示本轮还没有会话（本轮同样按默认智能体跑）
      * @param settings  全局设置快照；{@code null} 表示无设置（档位走默认）
      * @param overrides 本轮执行覆写（定时任务）；空集合时仅取全局设置
      * @param readOnly  本轮是否只读意图（PLAN / ASK）
@@ -763,17 +758,17 @@ public class RequestPreparer {
      */
     private ResolvedBinding resolveBinding(SessionVO session, SettingsView settings,
                                            ExecutionOverrides overrides, boolean readOnly) {
-        Long agentId = null;
-        if (session != null) {
-            if (session.getTeamId() != null) {
-                TeamVO team = teamService.findById(session.getTeamId()).getData();
-                if (team == null) {
-                    throw new ClientException("未找到指定的团队: " + session.getTeamId());
-                }
-                agentId = team.getCommanderAgentId();
-            } else {
-                agentId = session.getExecutorAgentId();
+        Long agentId;
+        if (session != null && session.getTeamId() != null) {
+            TeamVO team = teamService.findById(session.getTeamId()).getData();
+            if (team == null) {
+                throw new ClientException("未找到指定的团队: " + session.getTeamId());
             }
+            // 团队没绑指挥者时留空，由编排器按「团队未指定指挥者」拒掉，不替它塞默认智能体。
+            agentId = team.getCommanderAgentId();
+        } else {
+            Long bound = session == null ? null : session.getExecutorAgentId();
+            agentId = bound != null ? bound : defaultAgentId();
         }
         AgentPermissionMode sessionPermission = session == null
                 ? null : AgentPermissionMode.parseOverride(session.getPermissionMode());
@@ -781,6 +776,11 @@ public class RequestPreparer {
                 ? overrides.permissionMode()
                 : (sessionPermission != null ? sessionPermission : (settings == null ? null : settings.permissionMode()));
         return new ResolvedBinding(agentId, AgentPermissionMode.resolveEffective(configured, readOnly));
+    }
+
+    /** 未指定执行体的落点：内置默认智能体（随包播种、不可删除）。 */
+    private Long defaultAgentId() {
+        return agentService.defaultAgent().getId();
     }
 
     /** 本轮的执行身份与生效权限档位（{@link #resolveBinding} 的产出）。 */
@@ -810,10 +810,6 @@ public class RequestPreparer {
         return workspace;
     }
 
-    public AgentRequest buildRequest(String agentPrompt, RuntimeContext context, List<String> toolList) {
-        return buildRequest(agentPrompt, context, toolList, false);
-    }
-
     /** 运行配置必须在受理前冻结并提交，恢复只能引用已提交的配置版本。 */
     public void freezeRuntimeConfigurations(RuntimeContext context) {
         throwIf(context == null || context.executionContext() == null, "运行上下文不能为空");
@@ -821,7 +817,7 @@ public class RequestPreparer {
         runtimeConfigurations.freezeMcp(mcpService.currentConfig());
     }
 
-    public AgentRequest buildRequest(String agentPrompt, RuntimeContext context, List<String> toolList, boolean defaultAgent) {
+    public AgentRequest buildRequest(String agentPrompt, RuntimeContext context, List<String> toolList) {
         // 执行身份在 prepare 阶段已生成（HC-2 执行链身份闭环）：用户消息、执行记录、
         // 框架执行实例共用同一个 executionId，不再在这里另生成一个。
         String executionId = context.executionContext().executionId();
@@ -847,7 +843,6 @@ public class RequestPreparer {
                 : List.of();
         boolean hasExternalPeers = !externalPeers.isEmpty();
         ToolSpec toolSpec = toolListProcessor.processSpec(toolList, ToolProcessingContext.builder()
-                .defaultAgent(defaultAgent)
                 .imageGeneration(imageGeneration)
                 // 根执行恒为 ROOT：子执行身份只能由委派方显式给出，根执行不会误判成子档。
                 .role(OrchestrationRole.ROOT)

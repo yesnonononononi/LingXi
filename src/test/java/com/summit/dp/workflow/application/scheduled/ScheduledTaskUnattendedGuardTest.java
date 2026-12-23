@@ -77,7 +77,6 @@ class ScheduledTaskUnattendedGuardTest {
     void unattendedModeForbidsPlanChoiceAndCollaborationTools() {
         ToolListProcessor processor = ToolListProcessorTestSupport.create();
         ToolProcessingContext context = ToolProcessingContext.builder()
-                .defaultAgent(true)
                 .role(OrchestrationRole.ROOT)
                 .delegationEnabled(true)
                 .teamId(99L)

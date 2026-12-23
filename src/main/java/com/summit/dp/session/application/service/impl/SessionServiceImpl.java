@@ -98,7 +98,7 @@ public class SessionServiceImpl implements SessionService {
         String resolvedCwd = WorkspaceDirResolver.resolveOptionalExisting(cwd);
         SessionExecutionBinding initial = binding == null ? SessionExecutionBinding.empty() : binding;
         if (initial.teamId() != null) requireTeam(initial.teamId());
-        if (initial.executorAgentId() != null) requireAgent(initial.executorAgentId());
+        Long executorAgentId = resolveExecutorAgentId(initial.executorAgentId());
 
         String draftKey = WorkspaceDirResolver.draftKeyForCwd(resolvedCwd);
         Optional<Long> existing = sessionRepository.findIdByDraftKey(draftKey);
@@ -112,7 +112,7 @@ public class SessionServiceImpl implements SessionService {
                 .draftKey(draftKey)
                 .cwd(resolvedCwd)
                 .teamId(initial.teamId())
-                .executorAgentId(initial.executorAgentId())
+                .executorAgentId(executorAgentId)
                 .build();
         Long sessionId;
         try {
@@ -139,8 +139,9 @@ public class SessionServiceImpl implements SessionService {
      * <p>接口层只负责存在性校验；「执行中拒绝更改」的闸门与落库都在
      * {@link SessionAggregateService#rebindExecutionBinding} —— 与删除会话同一层、同一份判据。</p>
      *
-     * <p>两个字段整笔覆盖：{@code null} 就是「清空该维」（例如把单 Agent 改回无 Agent），
-     * 不存在「没传就不改」的隐含语义 —— 那会让界面上看到的与库里存的不一致。</p>
+     * <p>整笔覆盖两个维度：执行体给空就是「回到内置默认智能体」—— 会话永远有一个 Agent 在
+     * 执行，不再写得出「没有执行体」这个状态。不存在「没传就不改」的隐含语义 —— 那会让界面上
+     * 看到的与库里存的不一致。</p>
      */
     @Override
     public Result<SessionVO> updateExecutionBinding(Long sessionId, SessionExecutionBinding binding) {
@@ -148,9 +149,24 @@ public class SessionServiceImpl implements SessionService {
         if (binding == null) throw new ClientException("执行绑定参数不能为空");
         Session session = sessionAggregateService.requireOwned(sessionId);
         if (binding.teamId() != null) requireTeam(binding.teamId());
-        if (binding.executorAgentId() != null) requireAgent(binding.executorAgentId());
-        sessionAggregateService.rebindExecutionBinding(session, binding);
+        SessionExecutionBinding normalized = new SessionExecutionBinding(binding.teamId(),
+                resolveExecutorAgentId(binding.executorAgentId()));
+        sessionAggregateService.rebindExecutionBinding(session, normalized);
         return findById(sessionId);
+    }
+
+    /**
+     * 会话写侧的执行体：未指定即内置默认智能体，显式指定的必须存在。
+     *
+     * <p>三个写入口（新建草稿 / 换绑 / 定时任务会话）共用这一份判据，与读侧的
+     * {@code RequestPreparer#resolveBinding} 同一个落点：未指定即默认智能体。</p>
+     */
+    private Long resolveExecutorAgentId(Long boundAgentId) {
+        if (boundAgentId == null) {
+            return agentRepository.requireDefault().getId();
+        }
+        requireAgent(boundAgentId);
+        return boundAgentId;
     }
 
     /**
@@ -228,6 +244,7 @@ public class SessionServiceImpl implements SessionService {
                                                     SessionExecutionBinding binding) {
         String resolvedCwd = WorkspaceDirResolver.resolveOptionalExisting(cwd);
         SessionExecutionBinding initial = binding == null ? SessionExecutionBinding.empty() : binding;
+        Long executorAgentId = resolveExecutorAgentId(initial.executorAgentId());
         String resolvedName = (name == null || name.isBlank()) ? "定时任务" : name.trim();
         if (resolvedName.length() > Session.MAX_SESSION_NAME_LENGTH) {
             resolvedName = resolvedName.substring(0, Session.MAX_SESSION_NAME_LENGTH);
@@ -239,7 +256,7 @@ public class SessionServiceImpl implements SessionService {
                 .draftKey(null)
                 .isRead(false)
                 .cwd(resolvedCwd)
-                .executorAgentId(initial.executorAgentId())
+                .executorAgentId(executorAgentId)
                 .source(SessionSource.SCHEDULED)
                 .scheduledTaskId(scheduledTaskId)
                 .build();

@@ -37,24 +37,24 @@ class ToolListProcessorTest {
     }
 
     @Test
-    void onlyTheDefaultAgentReceivesTheDefaultTools() {
-        ToolProcessingContext context = ToolProcessingContext.builder().defaultAgent(true).projectMemory(true)
+    void defaultAgentToolsComeFromTheAgentRecord() {
+        ToolProcessingContext context = ToolProcessingContext.builder().projectMemory(true)
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
-        List<String> tools = processor.process(null, context);
+        List<String> tools = processor.process(ToolCatalog.DEFAULT_AGENT_TOOLS, context);
         assertTrue(tools.contains(ToolCatalog.READ_FILE));
         assertTrue(tools.contains(ToolCatalog.LOAD_MEMORY));
         assertTrue(tools.contains(ToolCatalog.REQUIRE_CHOICE));
         assertTrue(tools.contains(ToolCatalog.MANAGE_COMMAND));
         assertFalse(tools.contains(ToolCatalog.READ_IMAGE));
         assertFalse(tools.contains(ToolCatalog.CALL_SUB_AGENT));
-        assertEquals(List.of(), processor.process(null, root()));
+        assertEquals(List.of(), processor.process(null, root()), "没配清单的 Agent 不会凭空拿到基础工具集");
     }
 
     @Test
     void unboundProjectLosesWikiToolsButKeepsUserLevelMemory() {
         // 静态基础集里带着四个项目 wiki 工具，没有工作区就必须剔除：否则模型会拿着必然被拒的
         // 入口去安排写 wiki。write_user_memory 写的是跨项目用户记忆，与是否绑定工作区无关。
-        List<String> tools = processor.process(null, ToolProcessingContext.builder().defaultAgent(true)
+        List<String> tools = processor.process(ToolCatalog.DEFAULT_AGENT_TOOLS, ToolProcessingContext.builder()
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build());
 
         for (String wikiTool : List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI,
@@ -70,9 +70,9 @@ class ToolListProcessorTest {
     @Test
     void readOnlyDefaultAgentsKeepTheMemoryReader() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.LOAD_MEMORY));
-        ToolProcessingContext context = ToolProcessingContext.builder().defaultAgent(true).projectMemory(true)
+        ToolProcessingContext context = ToolProcessingContext.builder().projectMemory(true)
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
-        assertTrue(processor.process(null, context).contains(ToolCatalog.LOAD_MEMORY));
+        assertTrue(processor.process(ToolCatalog.DEFAULT_AGENT_TOOLS, context).contains(ToolCatalog.LOAD_MEMORY));
     }
 
     @Test
@@ -94,14 +94,15 @@ class ToolListProcessorTest {
         assertEquals(List.of(ToolCatalog.WRITE_WIKI),
                 processor.processSpec(List.of(ToolCatalog.WRITE_WIKI), customReadOnly).getForbiddenTools());
 
-        ToolProcessingContext defaultWritable = ToolProcessingContext.builder().defaultAgent(true).projectMemory(true)
+        ToolProcessingContext defaultWritable = ToolProcessingContext.builder().projectMemory(true)
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
-        assertTrue(processor.process(null, defaultWritable).contains(ToolCatalog.WRITE_WIKI));
+        assertTrue(processor.process(ToolCatalog.DEFAULT_AGENT_TOOLS, defaultWritable).contains(ToolCatalog.WRITE_WIKI));
 
-        ToolProcessingContext defaultReadOnly = ToolProcessingContext.builder().defaultAgent(true).projectMemory(true)
+        ToolProcessingContext defaultReadOnly = ToolProcessingContext.builder().projectMemory(true)
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
-        assertFalse(processor.process(null, defaultReadOnly).contains(ToolCatalog.WRITE_WIKI));
-        assertTrue(processor.processSpec(null, defaultReadOnly).getForbiddenTools().contains(ToolCatalog.WRITE_WIKI));
+        assertFalse(processor.process(ToolCatalog.DEFAULT_AGENT_TOOLS, defaultReadOnly).contains(ToolCatalog.WRITE_WIKI));
+        assertTrue(processor.processSpec(ToolCatalog.DEFAULT_AGENT_TOOLS, defaultReadOnly)
+                .getForbiddenTools().contains(ToolCatalog.WRITE_WIKI));
     }
 
     @Test
@@ -146,20 +147,6 @@ class ToolListProcessorTest {
         ToolProcessingContext disabled = ToolProcessingContext.builder().agentId(7L)
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
         assertEquals(List.of(), processor.process(List.of(ToolCatalog.CALL_SUB_AGENT), disabled));
-    }
-
-    @Test
-    void bareModelRootGetsDelegationWithoutAnAgentIdentity() {
-        // 裸模型会话（未绑定 Agent）同样是「非团队会话」：开关打开就授予委派。
-        // 委派方没有 Agent 身份只意味着无从「委派给自己」，不等于没有委派权。
-        ToolProcessingContext enabled = ToolProcessingContext.builder().delegationEnabled(true)
-                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
-        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT), processor.process(
-                List.of(ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT), enabled));
-
-        ToolProcessingContext disabled = ToolProcessingContext.builder()
-                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
-        assertTrue(processor.process(List.of(ToolCatalog.CALL_SUB_AGENT), disabled).isEmpty());
     }
 
     @Test
@@ -235,21 +222,21 @@ class ToolListProcessorTest {
     @Test
     void unattendedRunsCannotTouchScheduledTasks() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_FILE, ToolCatalog.LIST_SCHEDULED_TASKS));
-        ToolProcessingContext attended = ToolProcessingContext.builder().defaultAgent(true)
+        ToolProcessingContext attended = ToolProcessingContext.builder()
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
-        List<String> attendedTools = processor.process(null, attended);
+        List<String> attendedTools = processor.process(ToolCatalog.DEFAULT_AGENT_TOOLS, attended);
         assertTrue(attendedTools.containsAll(SCHEDULED_TASK_TOOLS),
                 "有人值守的会话要能建、查、改、删定时任务");
 
         // 无人值守会话若能写定时任务，任务会自我繁殖（每轮再建一个）或被自己改写；查询同样剔除，
         // 避免模型在无人值守轮次里把任务清单当上下文翻。
-        ToolProcessingContext unattended = ToolProcessingContext.builder().defaultAgent(true).unattended(true)
+        ToolProcessingContext unattended = ToolProcessingContext.builder().unattended(true)
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
-        List<String> tools = processor.process(null, unattended);
+        List<String> tools = processor.process(ToolCatalog.DEFAULT_AGENT_TOOLS, unattended);
         for (String tool : SCHEDULED_TASK_TOOLS) {
             assertFalse(tools.contains(tool), tool);
         }
-        assertTrue(processor.processSpec(null, unattended).getForbiddenTools()
+        assertTrue(processor.processSpec(ToolCatalog.DEFAULT_AGENT_TOOLS, unattended).getForbiddenTools()
                 .containsAll(SCHEDULED_TASK_TOOLS));
     }
 

@@ -32,4 +32,12 @@ public interface AgentService {
 
     /** 可被委派的通用子代理池（{@code delegatable = true}）；非团队会话的目标目录只取它。 */
     Result<List<AgentVO>> listDelegatable();
+
+    /**
+     * 内置默认智能体：会话未指定执行体时由它执行。
+     *
+     * <p>它由启动期种子随包播种，是「未指定 Agent」唯一的落点；缺失只有播种失败一种可能，
+     * 因此直接报错，不回落任何虚构的路径。</p>
+     */
+    AgentVO defaultAgent();
 }

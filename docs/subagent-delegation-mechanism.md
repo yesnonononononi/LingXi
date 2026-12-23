@@ -83,6 +83,8 @@
 - **操控规范不在人设里**：`browser_*` 的硬约束与流程在随包技能 `skills/browser-control/SKILL.md`，人设只写职责与交付格式，避免同一段话在子执行里占两份前缀。
 - **子执行也拿得到 MCP 工具**：委派组装的请求与根链路同源地下发 MCP 配置快照（`mcpConfigSpec`）。不下发的话内置 Agent 一个 `browser_*` 都看不到，功能等于不可用。内核的 MCP 三级入口（`list_mcp_tools` / `search_tool` / `call_mcp_tool`）恒准入，不写进工具清单。
 
+- **另一条内置是默认智能体，不进委派目录**：`builtinKey = default`，未指定执行体的会话由它承载（出厂工具集 = 默认工具清单，出厂即跟随默认模型，`delegatable = false`）。它不参与委派 —— 它就是会话自己，列进可委派目录等于把「你自己」当成一个可派活的目标。机制见[会话执行主干](session-execution-mechanism.md)。
+
 ## 七、失败与降级
 
 | 情况 | 处理 |

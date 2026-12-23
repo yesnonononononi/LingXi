@@ -237,9 +237,9 @@ public class ChatController {
         return new ChatCommand(request.input(),
                 // 本轮模型不由请求声明：一律由服务端记录（Agent 绑定 / 显式跟随默认模型 / 单例默认模型）解析，
                 // 采信请求带来的 modelId 等于让输入栏的展示回落值变成真实选择。
-                // 执行身份不由请求声明（同模型）：团队指挥者 / 会话 executor_agent_id 才是真源。
+                // 执行身份也不由请求声明（同模型）：团队指挥者 / 会话 executor_agent_id / 默认智能体才是真源。
                 new ChatCommand.Target(request.sessionId(), null, request.cwd(),
-                        request.messageId(), null),
+                        request.messageId()),
                 SubmitMode.parseStrict(request.mode()),
                 ChatCommand.Attachments.of(request.draftImageIds(), imageUrls, request.attachmentIds()),
                 inputSchemas(request.inputSchemas()),

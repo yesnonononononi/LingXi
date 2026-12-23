@@ -86,7 +86,7 @@ class RequestPreparerGoalJudgeGateTest {
     }
 
     private static ChatCommand command() {
-        return new ChatCommand("你好", SESSION_ID, null, null, null, null, SubmitMode.AUTO, null, null);
+        return new ChatCommand("你好", SESSION_ID, null, null, null, SubmitMode.AUTO, null, null);
     }
 
     /** 未配旁路模型的设置：主对话模型有绑定，{@code bypass().modelId()} 为空。 */

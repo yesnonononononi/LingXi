@@ -91,7 +91,7 @@ class RequestPreparerSettingsPropagationTest {
                     settings, Duration.ofSeconds(60), null, null);
         });
 
-        RuntimeContext context = preparer.prepare(new ChatCommand("你好", SESSION_ID, null, null, null, null, SubmitMode.AUTO, null, null));
+        RuntimeContext context = preparer.prepare(new ChatCommand("你好", SESSION_ID, null, null, null, SubmitMode.AUTO, null, null));
 
         assertEquals("high", handed.get() == null ? null : handed.get().reasoningEffort());
         assertEquals("high", context.modelConfig().getReasoningEffort());

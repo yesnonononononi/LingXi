@@ -97,7 +97,7 @@ class ChatAdmissionOrderTest {
     }
 
     private static ChatCommand command() {
-        return new ChatCommand("你好", ROOT_SESSION_ID, 7L, null, null, null, SubmitMode.AUTO, null, null);
+        return new ChatCommand("你好", ROOT_SESSION_ID, 7L, null, null, SubmitMode.AUTO, null, null);
     }
 
     /** 受理前的上下文：用户消息已解析但未落库，执行对象还没有。 */

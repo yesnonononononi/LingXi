@@ -46,7 +46,7 @@ class EmailLoopInterceptorTest {
     private final EmailLoopInterceptor interceptor = new EmailLoopInterceptor(new MailInputChannel(emailService));
 
     @Test
-    @DisplayName("裸模型未绑定 Agent：不查邮箱、不追加消息")
+    @DisplayName("执行身份缺失（无 AGENT_ID）：不查邮箱、不追加消息")
     void skipsMailboxWhenNoAgentBound() {
         List<Message> appended = new ArrayList<>();
 

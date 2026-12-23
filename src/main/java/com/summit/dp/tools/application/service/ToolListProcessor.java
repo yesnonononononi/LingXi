@@ -82,7 +82,6 @@ public class ToolListProcessor {
 
     private Set<String> collectEligibleTools(List<String> configured, ToolProcessingContext context) {
         Set<String> tools = new LinkedHashSet<>();
-        if (context.defaultAgent()) tools.addAll(ToolCatalog.DEFAULT_AGENT_TOOLS);
         if (configured != null) {
             configured.stream().filter(name -> name != null && !name.isBlank()).map(String::trim).forEach(tools::add);
         }
@@ -97,8 +96,8 @@ public class ToolListProcessor {
         tools.removeIf(name -> COLLABORATION_TOOLS.contains(name) && !collaboration.contains(name));
         // 内核工具（MCP 三级入口、read_skill、compact_context）由框架默认注册并恒准入，
         // 不再由业务侧往名单里塞；这里只补充业务自己的工具。
-        // 工作区仅补齐项目记忆只读查阅工具；write_wiki / edit_wiki 属写权限，不再对自定义 Agent 自动补齐，
-        // 仅由默认 Agent 基础集或 Agent 显式工具清单授予。
+        // 工作区仅补齐项目记忆只读查阅工具；write_wiki / edit_wiki 属写权限，不对任何 Agent 自动补齐，
+        // 只能由 Agent 自己的工具清单授予（内置默认智能体的出厂清单已列它们）。
         if (context.projectMemory()) {
             tools.add(ToolCatalog.LOAD_MEMORY);
             tools.add(ToolCatalog.SEARCH_WIKI);
@@ -107,7 +106,7 @@ public class ToolListProcessor {
             // 去安排写 wiki 的步骤。剔除而不是塞进黑名单，与协作工具、read_image 的能力取舍同一处理。
             tools.removeIf(PROJECT_MEMORY_TOOLS::contains);
         }
-        // 默认 Agent 的基础集已含 create_plan，这一行只给自带清单的 Agent 补位。
+        // 默认 Agent 的工具清单已含 create_plan，这一行只给自带清单的 Agent 补位。
         // 不许改成恒加：toolList 即授权，没配这件工具的清单不该因为加工层而多出来。
         if (context.submitMode().isPlan()) tools.add(ToolCatalog.CREATE_PLAN);
         if (context.vision()) tools.add(ToolCatalog.READ_IMAGE);
@@ -128,9 +127,8 @@ public class ToolListProcessor {
      * <p>终止与委派同档授予：能派出去的才需要叫得回来。只给委派不给终止等于「发出去就等着」，
      * 模型只能靠邮件求子代理自己停，而失控的子代理恰恰读不到邮件。</p>
      *
-     * <p>非团队档<b>不要求会话绑定 Agent</b>：裸模型会话（{@code user_configs.agent_id} 为空）
-     * 同样是「非团队会话」，目标资格只由目标的 {@code delegatable} 决定，委派方是否有
-     * Agent 身份不参与判定 —— 委派方没有身份时只是无从「委派给自己」，不是没有委派权。</p>
+     * <p>非团队档不要求会话绑定团队：委派目标资格只由目标的 {@code delegatable} 决定，
+     * 委派方拿到的 {@code agentId} 只用于拦截「委派给自己」。</p>
      *
      * <p>返回 {@code List} 而不是 {@code Set}：授予顺序即工具清单顺序，工具清单是提示词
      * 稳定前缀的一部分，换成无序集合会让同一份配置在不同进程里排出不同顺序。</p>

@@ -67,7 +67,7 @@ class SessionExecutionStopperTest {
 
     @Test
     void oneBatchReadCompletesTheRegisteredTreeBeforeCancellingOutsideTheRootLock() {
-        String pendingId = pending.enqueue(800L, new ChatCommand("待发送", 800L, null, null, null, null, SubmitMode.AUTO, List.of(), List.of()));
+        String pendingId = pending.enqueue(800L, new ChatCommand("待发送", 800L, null, null, null, SubmitMode.AUTO, List.of(), List.of()));
         registry.beginRoot(800L, "100");
         registry.registerPendingChild(800L, 555L, "101", "100");
         when(sessions.findSessionTree(800L)).thenReturn(List.of(

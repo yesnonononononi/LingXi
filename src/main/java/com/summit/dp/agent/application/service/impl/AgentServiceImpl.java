@@ -149,6 +149,11 @@ public class AgentServiceImpl implements AgentService {
         return Result.success(repository.findDelegatable().stream().map(this::toVO).toList());
     }
 
+    @Override
+    public AgentVO defaultAgent() {
+        return toVO(repository.requireDefault());
+    }
+
     /** 只应用本次传入（非 null）的字段；未传入表示不修改。内置主键不经接口改写。 */
     private Agent applyChanges(AgentCommand command, Agent agent) {
         if (command.getDescription() != null) agent.changeDescription(command.getDescription());

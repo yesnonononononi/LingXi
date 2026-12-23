@@ -30,6 +30,17 @@ public class Agent {
     /** 基座模型来源未选定时的一口径拒绝文案：绑定具体模型与显式跟随默认模型二选一。 */
     public static final String MODEL_REQUIRED_MESSAGE = "请为智能体选择基座模型，或勾选「跟随默认模型」";
 
+    /** 内置浏览器操控子智能体的主键。 */
+    public static final String BUILTIN_KEY_BROWSER_CONTROL = "browser-control";
+
+    /**
+     * 内置默认智能体的主键：未指定执行体即由它执行。
+     *
+     * <p>它与浏览器操控同属随包播种的出厂 Agent。有了它，对话只有「某个 Agent 在执行」一种语义，
+     * 不再有「没有 Agent」的第二态。</p>
+     */
+    public static final String BUILTIN_KEY_DEFAULT = "default";
+
     private final Long id;
     private final Long uid;
     private String name;

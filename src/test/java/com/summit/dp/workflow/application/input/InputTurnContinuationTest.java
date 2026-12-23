@@ -98,14 +98,14 @@ class InputTurnContinuationTest {
         service.continueTurn(previous);
         verify(executor).submitAsync(context);
         verify(preparer).prepare(argThat(command -> command.sessionId().equals(10L)
-                && command.input().contains("迟到的真实输入") && command.agentId().equals(7L)));
+                && command.input().contains("迟到的真实输入")));
         assertEquals(Map.of(UserMessageEntity.COMPACT, false), context.pendingUserMessage().getAttrs());
         assertEquals(ExecutionState.COMPLETED, previous.getExecutionState());
     }
 
     @Test void automaticInputYieldsToQueuedUserInputAndCanBeRecheckedAfterCancellation() {
         String pendingId = pendingChats.enqueue(10L,
-                new ChatCommand("用户后续需求", 10L, null, null, null, null, SubmitMode.AUTO, List.of(), List.of()));
+                new ChatCommand("用户后续需求", 10L, null, null, null, SubmitMode.AUTO, List.of(), List.of()));
 
         service.continueTurn(previous());
 
@@ -203,7 +203,7 @@ class InputTurnContinuationTest {
         verifyNoInteractions(admission, executor);
     }
 
-    @Test void bareModelCompletionContinuesTurnWithNullAgentId() {
+    @Test void defaultAgentCompletionContinuesTurn() {
         Execution previous = Execution.builder().id("100").executionState(ExecutionState.COMPLETED)
                 .messages(new ArrayList<>()).agentRequest(AgentRequest.builder().runtimeParameters(
                         AgentRuntimeParameters.builder().attributes(Map.of(ExecutionAttributes.SESSION_ID, "10"))
@@ -219,7 +219,6 @@ class InputTurnContinuationTest {
         service.continueTurn(previous);
 
         verify(preparer).prepare(argThat(command -> command.sessionId().equals(10L)
-                && command.agentId() == null
                 && command.input().contains("子任务已完成")));
         verify(executor).submitAsync(context);
     }

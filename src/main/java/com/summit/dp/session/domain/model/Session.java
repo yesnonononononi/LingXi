@@ -163,10 +163,12 @@ public class Session {
     private Long teamId;
 
     /**
-     * 单 Agent 执行体；{@code null}=本会话不是单 Agent 会话（按「无 Agent」运行）。
+     * 单 Agent 执行体；只有本次改造之前落库的存量行会是 {@code null}，读侧按内置默认智能体解析。
      *
-     * <p>与 {@link #agentId} 是两列两义：那一列是「子会话属于谁」的反查键，本列是
-     * 「本会话用谁执行」。团队会话下本列惰性：指挥者优先（见 {@code RequestPreparer}）。</p>
+     * <p>写侧不再产生空值：新建、换绑与定时任务会话都由 {@code SessionServiceImpl} 归一成
+     * 具体的 Agent id（未指定即默认智能体）。与 {@link #agentId} 是两列两义：那一列是
+     * 「子会话属于谁」的反查键，本列是「本会话用谁执行」。团队会话下本列惰性：指挥者优先
+     * （见 {@code RequestPreparer}）。</p>
      */
     private Long executorAgentId;
 

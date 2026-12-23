@@ -161,10 +161,11 @@ class EmailCrudServiceTest {
     }
 
     @Test
-    void bareModelSoloChildCompletionReachesRootContextOnceWithoutLeakingSentinel() {
+    void defaultAgentSoloChildCompletionReachesRootContextOnce() {
         Execution root = Execution.builder().id("900").agentId("")
                 .agentRequest(AgentRequest.builder().runtimeParameters(AgentRuntimeParameters.builder()
-                        .attributes(Map.of(ExecutionAttributes.SESSION_ID, "800"))
+                        .attributes(Map.of(ExecutionAttributes.SESSION_ID, "800",
+                                ExecutionAttributes.AGENT_ID, "1"))
                         .build()).build()).build();
         Execution child = Execution.builder().id("1234").agentId("").executionState(ExecutionState.COMPLETED)
                 .agentRequest(AgentRequest.builder().runtimeParameters(AgentRuntimeParameters.builder()
@@ -195,9 +196,8 @@ class EmailCrudServiceTest {
         assertEquals(1, appended.size());
         String injected = appended.getFirst().text();
         assertTrue(injected.contains("成员 @8 的子任务已完成"));
-        assertTrue(injected.contains("收件对象: 当前主对话"));
+        assertTrue(injected.contains("收件对象: @1"), injected);
         assertTrue(injected.contains(finalText));
-        assertFalse(injected.contains("@0"));
 
         interceptor.onBeforeModelInvoke(context);
         assertEquals(1, appended.size());

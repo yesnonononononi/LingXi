@@ -39,7 +39,6 @@ public class ScheduledTaskRunPreparer {
                 task.getModelId(),
                 task.getCwd(),
                 null,
-                task.getAgentId(),
                 SubmitMode.AUTO,
                 List.of(),
                 List.of(),

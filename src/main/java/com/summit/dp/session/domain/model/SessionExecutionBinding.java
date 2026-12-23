@@ -12,11 +12,11 @@ package com.summit.dp.session.domain.model;
  * 不随会话保存，也就不接本记录；发送意图的锁定语义相反（不锁），走 {@link Session#changeSubmitMode}。</p>
  *
  * @param teamId          协作团队 id；null = 非团队会话（团队优先于单 Agent 身份）
- * @param executorAgentId 单 Agent 执行体 id；null = 本会话不是单 Agent 会话
+ * @param executorAgentId 单 Agent 执行体 id；本次改造前的存量行为 null，读写两侧都按内置默认智能体解析
  */
 public record SessionExecutionBinding(Long teamId, Long executorAgentId) {
 
-    /** 空绑定：非团队、无 Agent —— 新建会话的初始值。 */
+    /** 空绑定：非团队、未指定执行体 —— 新建会话的初始值，写侧归一成内置默认智能体 id。 */
     public static SessionExecutionBinding empty() {
         return new SessionExecutionBinding(null, null);
     }

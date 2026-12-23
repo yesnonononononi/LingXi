@@ -39,7 +39,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * 读侧单点 {@code RequestPreparer#resolveBinding}：身份三级（团队指挥者 > 会话执行体 > 无 Agent）
+/**
+ * 读侧单点 {@code RequestPreparer#resolveBinding}：身份（团队指挥者 > 会话执行体 > 内置默认智能体）
  * 与档位（任务覆写 > 全局设置 → 只读收口），以及受理时把发送意图写回会话行。
  *
  * <p>身份来自会话行、模型仍按全局设置 / Agent 预设解析、审批档位是全局设置：
@@ -97,6 +98,7 @@ class RequestPreparerExecutionBindingTest {
                 TeamVO.builder().id(TEAM_ID).name("主理人团队").commanderAgentId(COMMANDER_AGENT_ID).build()));
         stubAgent(COMMANDER_AGENT_ID);
         stubAgent(EXECUTOR_AGENT_ID);
+        RequestPreparerTestSupport.stubDefaultAgent(agentService);
     }
 
     private void stubAgent(long agentId) {
@@ -111,7 +113,7 @@ class RequestPreparerExecutionBindingTest {
     }
 
     private static ChatCommand command(SubmitMode mode) {
-        return new ChatCommand("你好", SESSION_ID, null, null, null, null, mode, null, null);
+        return new ChatCommand("你好", SESSION_ID, null, null, null, mode, null, null);
     }
 
     @Test
@@ -143,16 +145,16 @@ class RequestPreparerExecutionBindingTest {
     }
 
     @Test
-    @DisplayName("两列皆空：本轮无 Agent，模型仍取全局设置里的默认模型")
-    void bareSessionHasNoAgentAndUsesGlobalModel() {
+    @DisplayName("两列皆空：未指定执行体即内置默认智能体，模型仍取全局设置里的默认模型")
+    void bareSessionFallsBackToDefaultAgentAndUsesGlobalModel() {
         stubSession(SessionVO.builder().id(SESSION_ID).build());
 
         RuntimeContext context = preparer.prepare(command(SubmitMode.AUTO));
 
-        assertNull(context.agentId());
+        assertEquals(RequestPreparerTestSupport.DEFAULT_AGENT_ID, context.agentId(), "未指定执行体即默认智能体");
         assertEquals("model-" + SETTINGS_MODEL_ID, context.modelConfig().getModelName());
         assertEquals(SETTINGS_MODEL_ID, context.executionContext().modelConfigId());
-        verify(agentService, never()).findById(anyLong());
+        verify(agentService, never()).findById(EXECUTOR_AGENT_ID);
     }
 
     @Test

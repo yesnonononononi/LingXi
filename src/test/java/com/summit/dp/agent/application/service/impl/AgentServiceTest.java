@@ -182,6 +182,20 @@ class AgentServiceTest {
     }
 
     @Test
+    @DisplayName("默认智能体：未指定执行体读的就是内置 default 记录；记录缺失直接报错，不回落")
+    void defaultAgentReadsTheBuiltinRecord() {
+        doCallRealMethod().when(repository).requireDefault();
+        when(repository.findByBuiltinKey(Agent.BUILTIN_KEY_DEFAULT)).thenReturn(Optional.of(
+                Agent.builder().id(31L).name("默认智能体").prompt("").build()));
+
+        assertEquals(31L, service.defaultAgent().getId(), "未指定执行体即默认智能体");
+
+        when(repository.findByBuiltinKey(Agent.BUILTIN_KEY_DEFAULT)).thenReturn(Optional.empty());
+        ClientException error = assertThrows(ClientException.class, () -> service.defaultAgent());
+        assertTrue(error.getMessage().contains("默认智能体"), error.getMessage());
+    }
+
+    @Test
     @DisplayName("删除：通用子代理与单条删除同一判据，先取消标记再删")
     void delByIdRejectsDelegatableAgent() {
         when(repository.findById(1L)).thenReturn(Optional.of(Agent.builder().id(1L).name("架构师")

@@ -180,7 +180,7 @@ public class AcpSessionFacade {
 
         ChatCommand command = new ChatCommand(
                 text.toString(),
-                new ChatCommand.Target(sessionId, null, cwd, null, null),
+                new ChatCommand.Target(sessionId, null, cwd, null),
                 mode,
                 ChatCommand.Attachments.of(List.of(), imageUrls, List.of()),
                 List.of(),

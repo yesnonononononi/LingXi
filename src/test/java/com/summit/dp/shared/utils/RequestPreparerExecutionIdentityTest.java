@@ -141,10 +141,12 @@ class RequestPreparerExecutionIdentityTest {
                 any(com.summit.dp.shared.model.WorkspaceType.class))).thenReturn(null);
         when(toolCatalog.names()).thenReturn(java.util.Set.of());
         when(toolCatalog.readOnlyNames()).thenReturn(java.util.Set.of());
+        // 未指定执行体的会话落到内置默认智能体（它跟随默认模型，本轮显式带了 modelId 不参与此道）。
+        RequestPreparerTestSupport.stubDefaultAgent(agentService);
     }
 
     private static ChatCommand command() {
-        return new ChatCommand("你好", SESSION_ID, MODEL_ID, null, null, null, SubmitMode.AUTO, null, null);
+        return new ChatCommand("你好", SESSION_ID, MODEL_ID, null, null, SubmitMode.AUTO, null, null);
     }
 
     @Test
@@ -152,8 +154,7 @@ class RequestPreparerExecutionIdentityTest {
         // 只读意图（计划模式）才是 READ_ONLY_REVIEW 的来源：全局配的档位不会被它改写。
         when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
                 .workspaceType(WorkspaceType.LOCAL).teamSize(10).build()));
-        RuntimeContext context = preparer.prepare(new ChatCommand("你好", SESSION_ID, MODEL_ID, null, null,
-                null, SubmitMode.PLAN, null, null));
+        RuntimeContext context = preparer.prepare(new ChatCommand("你好", SESSION_ID, MODEL_ID, null, null, SubmitMode.PLAN, null, null));
         assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, context.permissionMode());
         var spec = preparer.buildRequest("prompt", context, ToolCatalog.DEFAULT_AGENT_TOOLS).getToolSpec();
         assertTrue(spec.getToolList().contains(ToolCatalog.EDIT_FILE));

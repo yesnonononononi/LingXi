@@ -783,6 +783,8 @@ const currentAgentName = computed(() => {
   if (!selectedAgent.value) return '';
   const list = props.agents && props.agents.length > 0 ? props.agents : localAgents.value;
   const found = list.find(a => String(a.id) === String(selectedAgent.value));
+  // 默认智能体是基线态：不占徒标，“没选 Agent”的界面就是它。
+  if (found?.builtinKey === DEFAULT_AGENT_BUILTIN_KEY) return '';
   return found?.name || `Agent #${selectedAgent.value}`;
 });
 
@@ -823,20 +825,27 @@ interface AgentItem {
   description: string;
   modelId?: string | number;
   avatar?: string;
+  builtinKey?: string | null;
 }
+
+/**
+ * 内置默认智能体的稳定主键，与后端 {@code Agent.BUILTIN_KEY_DEFAULT} 同值。
+ *
+ * <p>会话未指定执行体时后端落的就是这条记录，因此它不占输入区的「已选 Agent」位置：
+ * 徒标不显示、模型选择器仍由全局默认模型驱动，与改造前未选 Agent 时的界面一致。</p>
+ */
+const DEFAULT_AGENT_BUILTIN_KEY = 'default';
 
 const allAgentsList = computed<AgentItem[]>(() => {
   const list = props.agents && props.agents.length > 0 ? props.agents : localAgents.value;
-  return [
-        { id: '', name: t('chat.input.defaultAgentName'), description: t('chat.input.defaultAgentDesc') },
-    ...list.map(a => ({
-      id: a.id,
-      name: a.name || `Agent #${a.id}`,
-      description: a.description || (a.modelId ? t('session.modelFallback', { id: a.modelId }) : ''),
-      modelId: a.modelId,
-      avatar: a.avatar
-    }))
-  ];
+  return list.map(a => ({
+    id: a.id,
+    name: a.name || `Agent #${a.id}`,
+    description: a.description || (a.modelId ? t('session.modelFallback', { id: a.modelId }) : ''),
+    modelId: a.modelId,
+    avatar: a.avatar,
+    builtinKey: a.builtinKey
+  }));
 });
 
 const filteredAgentList = computed<AgentItem[]>(() => {
@@ -1010,11 +1019,13 @@ const drivenModel = computed<{ text: string; tip: string; missing: boolean } | n
     return describe(commanderName, commander?.modelId, t('chat.input.modelSourceCommander'));
   }
 
-  // 2) 显式选中的单 Agent：用它自己的预设
+  // 2) 显式选中的单 Agent：用它自己的预设。内置默认智能体例外 —— 它出厂即跟随默认模型，
+  //    而输入栏选择器改的正是这个默认模型，所以它不算预设驱动，选择器照常是权威。
   const agentId = props.selectedAgentId;
   if (agentId != null && agentId !== '') {
     const agentList = props.agents && props.agents.length > 0 ? props.agents : localAgents.value;
     const agent = agentList.find(a => String(a.id) === String(agentId));
+    if (agent?.builtinKey === DEFAULT_AGENT_BUILTIN_KEY) return null;
     const agentName = agent?.name || t('chat.input.modelAgentFallback');
     return describe(agentName, agent?.modelId, t('chat.input.modelSourceAgent'));
   }

@@ -2,6 +2,10 @@ package com.summit.dp.workflow.application.chat;
 
 import com.summit.dp.acp.application.AcpPeerRegistryService;
 import com.summit.dp.agent.application.service.AgentService;
+import com.summit.dp.agent.application.vo.AgentVO;
+import com.summit.dp.agent.domain.model.Agent;
+import com.summit.dp.agent.domain.repository.AgentRepository;
+import com.summit.ddd.application.vo.Result;
 import com.summit.dp.execution.application.service.RuntimeConfigurationService;
 import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.model.infrastructure.config.CompactionProperties;
@@ -68,6 +72,9 @@ public final class RequestPreparerTestSupport {
     /** 与 application.yaml 的 {@code lingxi.chat.input-max-chars} 默认值一致，避免用例里出现第二套口径。 */
     private static final int DEFAULT_INPUT_MAX_CHARS = 200_000;
 
+    /** 内置默认智能体的固定桩标识：未指定执行体的会话都由它承载。 */
+    public static final long DEFAULT_AGENT_ID = 1L;
+
     private SessionService sessionService;
     private SessionRepository sessionRepository;
     private WorkspaceService workspaceService;
@@ -119,6 +126,7 @@ public final class RequestPreparerTestSupport {
         // 端口契约：没有进行中的目标返回 null。mock 对 Long 返回 0，那会被受理当成「目标 ID = 0」。
         this.activeGoalQuery = sessionId -> null;
         this.agentService = mock(AgentService.class);
+        stubDefaultAgent(this.agentService);
         this.teamService = mock(TeamService.class);
         this.mcpService = mock(McpService.class);
         this.skillRootResolver = new SkillRootResolver("");
@@ -141,6 +149,37 @@ public final class RequestPreparerTestSupport {
      */
     public static RequestPreparerTestSupport builder() {
         return new RequestPreparerTestSupport();
+    }
+
+    /** 内置默认智能体的桩：跟随默认模型、出厂空人设，未指定执行体的会话落到它身上。 */
+    public static AgentVO defaultAgent() {
+        AgentVO agent = new AgentVO();
+        agent.setId(DEFAULT_AGENT_ID);
+        agent.setName("默认智能体");
+        agent.setPrompt("");
+        agent.setFollowDefaultModel(true);
+        agent.setBuiltinKey(Agent.BUILTIN_KEY_DEFAULT);
+        return agent;
+    }
+
+    /** 给任意 AgentService 桩装上默认智能体口径：自带 AgentService 桩的用例必须调它。 */
+    public static void stubDefaultAgent(AgentService agentService) {
+        AgentVO agent = defaultAgent();
+        when(agentService.defaultAgent()).thenReturn(agent);
+        when(agentService.findById(DEFAULT_AGENT_ID)).thenReturn(Result.success(agent));
+    }
+
+    /**
+     * 带内置默认智能体桩的 AgentRepository：会话写侧归一（未指定执行体即默认智能体）要用到它。
+     *
+     * @return 已经能直接交给 {@code SessionServiceImpl} 的仓储桩
+     */
+    public static AgentRepository defaultAgentRepository() {
+        AgentRepository repository = mock(AgentRepository.class);
+        Agent agent = Agent.builder().id(DEFAULT_AGENT_ID).name("默认智能体").prompt("").build();
+        when(repository.requireDefault()).thenReturn(agent);
+        when(repository.findById(DEFAULT_AGENT_ID)).thenReturn(Optional.of(agent));
+        return repository;
     }
 
     public RequestPreparerTestSupport sessionService(SessionService value) {

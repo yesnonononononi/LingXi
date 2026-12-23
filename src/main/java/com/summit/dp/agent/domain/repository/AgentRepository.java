@@ -2,6 +2,7 @@ package com.summit.dp.agent.domain.repository;
 
 import com.summit.ddd.domain.repository.RepositoryTemplate;
 import com.summit.dp.agent.domain.model.Agent;
+import com.summit.dp.shared.exception.ClientException;
 
 import java.util.Collection;
 import java.util.Optional;
@@ -22,6 +23,17 @@ public interface AgentRepository extends RepositoryTemplate<Agent, Long> {
 
     /** 按内置主键查出厂自带的 Agent；启动期种子靠它判重。 */
     Optional<Agent> findByBuiltinKey(String builtinKey);
+
+    /**
+     * 内置默认智能体：未指定执行体的会话由它执行。
+     *
+     * <p>它由启动期种子随包播种，是「未指定 Agent」唯一的落点；缺失只有播种失败一种可能，
+     * 因此直接报错，不回落任何虚构路径。读写两侧都经本方法取它，避免各写一份主键与错误文案。</p>
+     */
+    default Agent requireDefault() {
+        return findByBuiltinKey(Agent.BUILTIN_KEY_DEFAULT)
+                .orElseThrow(() -> new ClientException("未找到内置默认智能体：请重启应用以重新播种"));
+    }
 
     /**
      * 按标识集合一次删掉整批记录（单次文件访问）。

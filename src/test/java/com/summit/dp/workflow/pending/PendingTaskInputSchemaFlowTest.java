@@ -92,7 +92,7 @@ class PendingTaskInputSchemaFlowTest {
     private static ChatCommand command(String input, List<com.summit.dp.session.domain.model.ChatInputSchema> schemas) {
         return ChatCommand.builder()
                 .input(input)
-                .target(new ChatCommand.Target(SESSION, MODEL, WORKSPACE, null, AGENT))
+                .target(new ChatCommand.Target(SESSION, MODEL, WORKSPACE, null))
                 .mode(SubmitMode.AUTO)
                 .attachments(ChatCommand.Attachments.empty())
                 .inputSchemas(schemas)
@@ -181,7 +181,7 @@ class PendingTaskInputSchemaFlowTest {
         String cropDraft = drafts.put(SESSION, "crop.png", new byte[]{4, 5});
         ChatCommand command = ChatCommand.builder()
                 .input("这些图都看一下")
-                .target(new ChatCommand.Target(SESSION, MODEL, WORKSPACE, null, AGENT))
+                .target(new ChatCommand.Target(SESSION, MODEL, WORKSPACE, null))
                 .mode(SubmitMode.AUTO)
                 .attachments(ChatCommand.Attachments.of(draftIds, List.of(), List.of()))
                 .inputSchemas(List.of(draftBackedImageReview(primaryDraft, cropDraft)))

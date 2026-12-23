@@ -17,6 +17,7 @@ import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.turn.application.convert.ChatTurnConverter;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.workspace.application.service.WorkspaceService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -43,10 +44,18 @@ class SessionInitializeStatusTest {
     private static final long TEAM_ID = 3L;
     private static final long OTHER_TEAM_ID = 9L;
     private static final long AGENT_ID = 7L;
+    /** 内置默认智能体：未指定执行体时的落点。 */
+    private static final long DEFAULT_AGENT_ID = 1L;
 
     private final SessionAggregateService aggregate = mock(SessionAggregateService.class);
     private final TeamService teamService = mock(TeamService.class);
     private final AgentRepository agentRepository = mock(AgentRepository.class);
+
+    @BeforeEach
+    void stubDefaultAgent() {
+        when(agentRepository.requireDefault()).thenReturn(
+                Agent.builder().id(DEFAULT_AGENT_ID).name("默认智能体").prompt("").build());
+    }
 
     private SessionServiceImpl service() {
         return new SessionServiceImpl(aggregate,
@@ -70,6 +79,8 @@ class SessionInitializeStatusTest {
         ArgumentCaptor<Session> captured = ArgumentCaptor.forClass(Session.class);
         verify(aggregate).save(captured.capture());
         assertEquals(Long.valueOf(TEAM_ID), captured.getValue().getTeamId());
+        assertEquals(Long.valueOf(DEFAULT_AGENT_ID), captured.getValue().getExecutorAgentId(),
+                "未指定执行体就落内置默认智能体，会话行不再有空执行体");
     }
 
     @Test
@@ -84,11 +95,11 @@ class SessionInitializeStatusTest {
                 new SessionExecutionBinding(OTHER_TEAM_ID, null));
 
         verify(aggregate).rebindExecutionBinding(session,
-                new SessionExecutionBinding(OTHER_TEAM_ID, null));
+                new SessionExecutionBinding(OTHER_TEAM_ID, DEFAULT_AGENT_ID));
     }
 
     @Test
-    @DisplayName("updateExecutionBinding 传空团队：解绑回非团队会话（下拉框清空即解绑），不做团队校验")
+    @DisplayName("updateExecutionBinding 传空团队：解绑回非团队会话，执行体回到内置默认智能体")
     void updateExecutionBindingWithNullTeamUnbinds() {
         Session session = boundSession(TEAM_ID);
         when(aggregate.requireOwned(SESSION_ID)).thenReturn(session);
@@ -96,7 +107,8 @@ class SessionInitializeStatusTest {
         service().updateExecutionBinding(SESSION_ID, SessionExecutionBinding.empty());
 
         verify(teamService, never()).findById(anyLong());
-        verify(aggregate).rebindExecutionBinding(session, SessionExecutionBinding.empty());
+        verify(aggregate).rebindExecutionBinding(session,
+                new SessionExecutionBinding(null, DEFAULT_AGENT_ID));
     }
 
     @Test

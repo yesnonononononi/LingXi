@@ -140,7 +140,7 @@ class ChecklistToolSchemaTest {
     }
 
     @Test
-    @DisplayName("默认 Agent 工具集包含全部清单工具：否则裸默认 Agent 无法使用")
+    @DisplayName("默认智能体的出厂工具清单包含全部清单工具：否则它用不了清单")
     void defaultAgentToolsContainChecklistTools() {
         assertTrue(ToolCatalog.DEFAULT_AGENT_TOOLS.containsAll(List.of(
                 ToolCatalog.CREATE_CHECKLIST, ToolCatalog.GET_CURRENT_CHECKLIST, ToolCatalog.GET_CHECKLIST,

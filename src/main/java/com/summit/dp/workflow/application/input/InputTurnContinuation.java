@@ -68,7 +68,6 @@ public class InputTurnContinuation {
             mailChannel.formatForModelContext(previous, mail, InputInjectionStage.CONTINUATION)
                     .forEach(text::append);
             ChatCommand command = new ChatCommand(text.toString(), sessionId, null, null, null,
-                    ExecutionAttributes.readLong(InputAutomationPolicy.attributes(previous), ExecutionAttributes.AGENT_ID),
                     SubmitMode.AUTO, List.of(), List.of(), commandId);
             RuntimeContext context = preparer.prepare(command);
             context.pendingUserMessage().markPendingCompaction();

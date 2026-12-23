@@ -39,7 +39,7 @@ public class LineReviewService {
         CodeReviewSchema schema = new CodeReviewSchema(review.absolutePath(),
                 review.comments().stream().map(LineReviewService::toSchemaItem).toList());
         return chatService.acceptCommand(new ChatCommand("", new ChatCommand.Target(review.sessionId(),
-                null, null, null, null), SubmitMode.AUTO, ChatCommand.Attachments.empty(),
+                null, null, null), SubmitMode.AUTO, ChatCommand.Attachments.empty(),
                 List.of(schema), String.valueOf(IdUtil.getSnowflakeNextId())));
     }
 

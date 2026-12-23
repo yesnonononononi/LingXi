@@ -62,7 +62,7 @@ class PendingTaskDispatcherTest {
     }
 
     private static ChatCommand command(String input, String... draftImageIds) {
-        return new ChatCommand(input, SESSION, 7L, "/ws-3", null, 9L, SubmitMode.AUTO,
+        return new ChatCommand(input, SESSION, 7L, "/ws-3", null, SubmitMode.AUTO,
                 List.of(draftImageIds), List.of());
     }
 

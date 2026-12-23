@@ -24,7 +24,7 @@ public interface SessionService {
      * 首条消息受理时再按提问内容改名（用户手动改过名的不覆盖）。</p>
      *
      * <p>{@code binding} 是新建会话的初始执行绑定（团队 / 单 Agent）；不传即
-     * {@link SessionExecutionBinding#empty()}：非团队、无 Agent。</p>
+     * {@link SessionExecutionBinding#empty()}：非团队、未指定执行体，落库时归一成内置默认智能体。</p>
      *
      * @param input   提问内容，可为空（预建时没有提问）
      * @param cwd     绑定的宿主机工作目录绝对路径，null 表示未选
