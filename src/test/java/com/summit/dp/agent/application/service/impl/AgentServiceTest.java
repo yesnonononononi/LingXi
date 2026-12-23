@@ -204,9 +204,13 @@ class AgentServiceTest {
         command.setPermissionMode("");
         ClientException blank = assertThrows(ClientException.class, () -> service.update(command));
         assertTrue(blank.getMessage().contains("不能为空"), blank.getMessage());
-        command.setPermissionMode(AgentPermissionMode.READ_ONLY_REVIEW.name());
+        command.setPermissionMode("TURBO");
         assertThrows(ClientException.class, () -> service.update(command));
         assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, existing.getPermissionMode(), "被拒的写入不得改动已存值");
+
+        command.setPermissionMode(AgentPermissionMode.READ_ONLY_REVIEW.name());
+        service.update(command);
+        assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, existing.getPermissionMode(), "只读访问也是可选档位");
     }
 
     @Test

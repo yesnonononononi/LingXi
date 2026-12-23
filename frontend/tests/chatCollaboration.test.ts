@@ -33,7 +33,6 @@ interface SessionRow {
   id: string;
   teamId: string | null;
   executorAgentId: string | null;
-  submitMode: string;
 }
 
 interface CollaborationApi {
@@ -76,7 +75,6 @@ function fixture(config: FixtureConfig = {}): Fixture {
     id: '1001',
     teamId: '7',
     executorAgentId: null,
-    submitMode: 'AUTO',
   });
   const updateExecutionBinding = config.updateExecutionBinding ?? (async (sessionId, binding) => {
     writes.push({sessionId, binding});
@@ -123,7 +121,6 @@ function fixture(config: FixtureConfig = {}): Fixture {
         ...current,
         teamId: vo.teamId ?? null,
         executorAgentId: vo.executorAgentId ?? null,
-        submitMode: (vo as unknown as {submitMode?: string}).submitMode ?? current.submitMode,
       };
     },
   });

@@ -139,7 +139,7 @@ public class AgentValidator {
     }
 
     /**
-     * 权限档位：只接可选档位（只读审阅随只读意图派生，不落到记录上）。
+     * 权限档位：四档均合法。
      *
      * <p>{@code null} 表示没传这一项（新建时按审批模式，更新时不修改）；显式传空串是非法取值。</p>
      */
@@ -147,7 +147,7 @@ public class AgentValidator {
         if (raw == null) return null;
         if (raw.isBlank()) return "智能体权限档位不能为空";
         try {
-            AgentPermissionMode.parseSelectableStrict(raw);
+            AgentPermissionMode.parseStrict(raw);
         } catch (IllegalArgumentException invalid) {
             return invalid.getMessage();
         }

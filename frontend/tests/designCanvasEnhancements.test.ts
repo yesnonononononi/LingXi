@@ -171,8 +171,8 @@ test('画布 -> 常驻层 -> ChatView 对话桥接完整接线（画布不再由
   for (const call of sendCalls) {
     assert.match(call, /autoSend:\s*true/, `所有画布 sendToChat 必须自动发送: ${call}`);
   }
-  // 发送意图升级为 ChatMode 三态（ask/plan/...），不再传布尔 `chatMode.value === 'plan'`。
-  assert.match(chatCode, /if\s*\(payload\.autoSend\)\s*\{[\s\S]*?handleSendMessage\(prompt,\s*chatMode\.value,\s*null,\s*null,\s*images\)/);
+  // 发送标记只有单轮 `plan` 布尔：画布自动发送普通消息，不得把它当成 /plan 轮次。
+  assert.match(chatCode, /if\s*\(payload\.autoSend\)\s*\{[\s\S]*?handleSendMessage\(prompt,\s*false,\s*null,\s*null,\s*images\)/);
   assert.match(chatCode, /inputAreaRef\.value\?\.setInputText\(payload\.prompt\)/);
 });
 

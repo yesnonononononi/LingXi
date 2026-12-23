@@ -3,15 +3,16 @@ import type {AgentPermissionMode, WorkspaceEnvType} from '../types/chat';
 /**
  * 权限档位的展示真源：档位语义**依赖执行环境**，两处（安全中心、输入区徽标）必须读同一份判断。
  *
- * <p>关键事实：只读审阅（`READ_ONLY_REVIEW`）仅在 Plan 语义下由后端自动生效，不在会话菜单中展示；
- * 可选三档为 `APPROVAL_REQUIRED`（审批模式）、`DELEGATED_APPROVAL`（代我审批）、`FULL_ACCESS`（完全访问）。</p>
+ * <p>四档全可选：`READ_ONLY_REVIEW`（只读访问）、`APPROVAL_REQUIRED`（审批模式）、
+ * `DELEGATED_APPROVAL`（代我审批）、`FULL_ACCESS`（完全访问）。只读访问档位禁用终端工具、
+ * 文件写工具与计划工具（create_plan / require_choice）；`/plan` 只是单轮快捷指令，不是档位。</p>
  */
 
 /** 执行环境三态：后端 NONE 表示未设置，不能折叠成「已关闭」。 */
 export type SandboxState = 'ON' | 'OFF' | 'UNSET';
 
 /** 档位在文案键里的短名。 */
-export type AccessPreset = 'ApprovalRequired' | 'DelegatedApproval' | 'Full';
+export type AccessPreset = 'ReadOnlyReview' | 'ApprovalRequired' | 'DelegatedApproval' | 'Full';
 
 export function resolveSandboxState(envType?: WorkspaceEnvType | string | null): SandboxState {
   if (envType === 'SAND_BOX') return 'ON';
@@ -20,13 +21,14 @@ export function resolveSandboxState(envType?: WorkspaceEnvType | string | null):
 }
 
 export function resolveAccessPreset(mode?: AgentPermissionMode | string | null): AccessPreset {
+  if (mode === 'READ_ONLY_REVIEW') return 'ReadOnlyReview';
   if (mode === 'DELEGATED_APPROVAL') return 'DelegatedApproval';
   if (mode === 'FULL_ACCESS') return 'Full';
   return 'ApprovalRequired';
 }
 
 /**
- * 可选三档均允许在工作区内写入，不存在「以为只读其实可写」的误导组合。
+ * 四档均如实描述自己能写到哪儿，不存在「以为只读其实可写」的误导组合。
  */
 export function isAccessModeMismatch(
   _mode: AgentPermissionMode | string | null | undefined,

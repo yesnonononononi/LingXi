@@ -4,7 +4,6 @@ import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.session.application.command.SessionCommand;
 import com.summit.dp.session.domain.model.SessionExecutionBinding;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.vo.SessionBatchDeleteVO;
 import com.summit.dp.shared.vo.SessionMessagePageVO;
 import com.summit.dp.shared.vo.SessionTreeVO;
@@ -52,15 +51,6 @@ public interface SessionService {
      * @return 改写后的会话视图
      */
     Result<SessionVO> updateExecutionBinding(Long sessionId, SessionExecutionBinding binding);
-
-    /**
-     * 切换会话的发送意图（下一轮默认模式）；**不上锁**。
-     *
-     * @param sessionId  会话 id
-     * @param submitMode 目标意图；null 按 {@code AUTO}
-     * @return 改写后的会话视图
-     */
-    Result<SessionVO> updateSubmitMode(Long sessionId, SubmitMode submitMode);
 
     Result<Void> del(Long id);
 

@@ -7,7 +7,6 @@ import lombok.Getter;
 import lombok.NonNull;
 
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.turn.domain.model.SubmitMode;
 
 import java.time.Instant;
 import java.util.List;
@@ -168,15 +167,6 @@ public class Session {
      */
     private Long executorAgentId;
 
-    /**
-     * 会话当前发送意图（下一轮的默认模式）：{@code AUTO / PLAN / ASK}，默认 {@code AUTO}。
-     *
-     * <p>随每轮受理同步写入；已发出的一轮按轮次快照（{@code chat_turn.submit_mode}）固化，
-     * 所以它只决定「下一轮默认带什么意图」，**不参与执行锁**。</p>
-     */
-    @Builder.Default
-    private SubmitMode submitMode = SubmitMode.AUTO;
-
     /** 会话创建来源；默认 USER，定时任务每次触发新建为 SCHEDULED。 */
     @Builder.Default
     private final SessionSource source = SessionSource.USER;
@@ -283,18 +273,6 @@ public class Session {
         }
         this.teamId = binding.teamId();
         this.executorAgentId = binding.executorAgentId();
-        update();
-    }
-
-    /**
-     * 换发送意图（下一轮默认模式）：<b>不上锁</b>。
-     *
-     * <p>与 {@link #changeExecutionBinding} 的锁定语义相反：它只决定下一轮带什么意图，
-     * 本轮按轮次快照固化，所以运行中切换意图不会让「跑到一半的执行」变成另一套口径；
-     * 也因此它单独成方法，不塞进执行绑定里去开豁免分支。</p>
-     */
-    public void changeSubmitMode(SubmitMode submitMode) {
-        this.submitMode = submitMode == null ? SubmitMode.AUTO : submitMode;
         update();
     }
 

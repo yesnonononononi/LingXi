@@ -5,7 +5,6 @@ import com.summit.dp.session.domain.model.ImageReviewSchema;
 import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
-import com.summit.dp.turn.domain.model.SubmitMode;
 
 import java.time.Instant;
 import java.util.List;
@@ -33,7 +32,8 @@ public class PendingTask {
     private List<ChatInputSchema> inputSchemas;
     private Long agentId;
     private final String cwd;
-    private SubmitMode mode;
+    /** 本轮是否为 {@code /plan} 快捷命令：派发时原样下行。 */
+    private boolean plan;
     /**
      * 这次发送的幂等键：由入队请求带入，派发时原样用作轮次受理键。
      *
@@ -48,7 +48,7 @@ public class PendingTask {
 
     private PendingTask(Long id, long sessionId, String input, List<MessageAttachment> attachments,
                         List<ChatInputSchema> inputSchemas,
-                        Long agentId, String cwd, SubmitMode mode, String commandId,
+                        Long agentId, String cwd, boolean plan, String commandId,
                         PendingTaskStatus status, String failure, Instant createdAt, Instant updatedAt) {
         this.id = id;
         this.sessionId = sessionId;
@@ -57,7 +57,7 @@ public class PendingTask {
         this.inputSchemas = List.copyOf(inputSchemas == null ? List.of() : inputSchemas);
         this.agentId = agentId;
         this.cwd = cwd;
-        this.mode = mode == null ? SubmitMode.AUTO : mode;
+        this.plan = plan;
         this.commandId = commandId;
         this.status = status;
         this.failure = failure;
@@ -72,10 +72,10 @@ public class PendingTask {
      * 单例默认模型），排队期间的模型变更能直接生效。</p>
      */
     public static PendingTask enqueue(long id, long sessionId, String input, List<MessageAttachment> attachments,
-                                      Long agentId, String cwd, SubmitMode mode,
+                                      Long agentId, String cwd, boolean plan,
                                       String commandId, Instant now) {
         return enqueue(id, sessionId, input, attachments, List.of(),
-                agentId, cwd, mode, commandId, now);
+                agentId, cwd, plan, commandId, now);
     }
 
     /**
@@ -88,7 +88,7 @@ public class PendingTask {
      */
     public static PendingTask enqueue(long id, long sessionId, String input, List<MessageAttachment> attachments,
                                       List<ChatInputSchema> inputSchemas,
-                                      Long agentId, String cwd, SubmitMode mode,
+                                      Long agentId, String cwd, boolean plan,
                                       String commandId, Instant now) {
         List<MessageAttachment> safeAttachments = attachments == null ? List.of() : attachments;
         List<ChatInputSchema> safeSchemas = inputSchemas == null ? List.of() : inputSchemas;
@@ -97,26 +97,26 @@ public class PendingTask {
         UploadRules.ensureImageCount(attachmentImages + schemaImageCount(safeSchemas));
         UploadRules.ensureDocumentCount(safeAttachments.size() - attachmentImages);
         return new PendingTask(id, sessionId, input == null ? "" : input, safeAttachments, safeSchemas,
-                agentId, cwd, mode, commandId, PendingTaskStatus.PENDING, null, now, now);
+                agentId, cwd, plan, commandId, PendingTaskStatus.PENDING, null, now, now);
     }
 
     /** 仓储装配：库里的行原样还原，不做二次校验（历史行可能来自更早的规则）。 */
     public static PendingTask restore(Long id, long sessionId, String input, List<MessageAttachment> attachments,
-                                      Long agentId, String cwd, SubmitMode mode,
+                                      Long agentId, String cwd, boolean plan,
                                       String commandId, PendingTaskStatus status, String failure,
                                       Instant createdAt, Instant updatedAt) {
-        return restore(id, sessionId, input, attachments, List.of(), agentId, cwd, mode,
+        return restore(id, sessionId, input, attachments, List.of(), agentId, cwd, plan,
                 commandId, status, failure, createdAt, updatedAt);
     }
 
     /** 带结构化输入 Schema 的仓储装配（{@code NULL} 列降级为空列表，不做二次校验）。 */
     public static PendingTask restore(Long id, long sessionId, String input, List<MessageAttachment> attachments,
                                       List<ChatInputSchema> inputSchemas,
-                                      Long agentId, String cwd, SubmitMode mode,
+                                      Long agentId, String cwd, boolean plan,
                                       String commandId, PendingTaskStatus status, String failure,
                                       Instant createdAt, Instant updatedAt) {
         return new PendingTask(id, sessionId, input, attachments, inputSchemas,
-                agentId, cwd, mode, commandId, status, failure, createdAt, updatedAt);
+                agentId, cwd, plan, commandId, status, failure, createdAt, updatedAt);
     }
 
     /** 原地修改文本；附件集合由 {@link #changeAttachments} 更新。 */
@@ -132,9 +132,9 @@ public class PendingTask {
         this.updatedAt = now;
     }
 
-    /** 编辑时改发送意图：与文本、附件同一次提交，派发时照此构造命令。 */
-    public void changeMode(SubmitMode mode, Instant now) {
-        this.mode = mode == null ? SubmitMode.AUTO : mode;
+    /** 编辑时改 {@code /plan} 开关：与文本、附件同一次提交，派发时照此构造命令。 */
+    public void changePlan(boolean plan, Instant now) {
+        this.plan = plan;
         this.updatedAt = now;
     }
 
@@ -257,9 +257,9 @@ public class PendingTask {
         return cwd;
     }
 
-    /** 本次发送意图；历史行缺值时为普通提问。 */
-    public SubmitMode getMode() {
-        return mode;
+    /** 本轮是否为 {@code /plan} 快捷命令。 */
+    public boolean isPlan() {
+        return plan;
     }
 
     /** 这次发送的幂等键；历史行可能为空（早于本字段落库）。 */

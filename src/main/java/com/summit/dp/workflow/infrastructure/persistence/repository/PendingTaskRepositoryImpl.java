@@ -10,7 +10,6 @@ import com.summit.ddd.infrastructure.repository.AbstractRepository;
 import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.domain.pending.model.PendingTaskStatus;
 import com.summit.dp.workflow.domain.pending.repo.PendingTaskRepository;
@@ -59,7 +58,7 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
                 .inputSchemas(writeInputSchemas(entity.getInputSchemas()))
                 .agentId(entity.getAgentId())
                 .cwd(entity.getCwd())
-                .submitMode(entity.getMode().name())
+                .plan(entity.isPlan())
                 .commandId(entity.getCommandId())
                 .status(entity.getStatus().name())
                 .failure(entity.getFailure())
@@ -74,7 +73,7 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
                 readAttachments(po.getId(), po.getAttachments()),
                 readInputSchemas(po.getId(), po.getInputSchemas()),
                 po.getAgentId(), po.getCwd(),
-                SubmitMode.parse(po.getSubmitMode()), po.getCommandId(),
+                Boolean.TRUE.equals(po.getPlan()), po.getCommandId(),
                 PendingTaskStatus.fromName(po.getStatus()), po.getFailure(),
                 po.getCreatedAt(), po.getUpdatedAt());
     }
@@ -158,7 +157,7 @@ public class PendingTaskRepositoryImpl extends AbstractRepository<PendingTask, P
                 .set(PendingTaskPO::getAttachments, row.getAttachments())
                 .set(PendingTaskPO::getInputSchemas, row.getInputSchemas())
                 .set(PendingTaskPO::getAgentId, row.getAgentId())
-                .set(PendingTaskPO::getSubmitMode, row.getSubmitMode())
+                .set(PendingTaskPO::getPlan, row.getPlan())
                 .set(PendingTaskPO::getStatus, row.getStatus())
                 .set(PendingTaskPO::getFailure, row.getFailure())
                 .set(PendingTaskPO::getUpdatedAt, row.getUpdatedAt()));

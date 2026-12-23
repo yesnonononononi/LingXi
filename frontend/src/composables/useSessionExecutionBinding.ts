@@ -3,8 +3,7 @@ import {SessionAPI} from '../services/session';
 import {classifyResult, resolveUserFacingMessage} from '../services/interceptor';
 import {useConfirm} from './useConfirm';
 import {t} from '../i18n';
-import {toChatMode, toSubmitMode} from '../utils/chatCommand';
-import type {ChatMode, ChatSession, SessionVO, SubmitMode} from '../types/chat';
+import type {ChatSession, SessionVO} from '../types/chat';
 
 /**
  * 执行绑定的两个维度（同受后端执行锁约束）。
@@ -130,47 +129,10 @@ export function useSessionExecutionBinding(options: SessionExecutionBindingOptio
     }
   };
 
-  /**
-   * 改本会话的发送意图（AUTO / PLAN / ASK）。
-   *
-   * <p>与执行绑定相反，它<b>不上锁</b>：改的是下一轮的默认意图与当前徽标，正在跑的那一轮已固化。
-   * 共用同一个在途槽与同一套失败语义。</p>
-   */
-  const saveSubmitMode = async (mode: ChatMode): Promise<boolean> => {
-    const current = session.value;
-    if (!current || !current.id) return false;
-    const target: SubmitMode = toSubmitMode(mode);
-    if ((current.submitMode ?? 'AUTO') === target) return true;
-    const slot: PendingWrite = {sessionId: current.id, changes: {submitMode: target}};
-    pending.value = slot;
-    const mine = ++generation;
-    try {
-      const result = await SessionAPI.updateSubmitMode(current.id, target);
-      const refusal = classifyResult(result);
-      if (refusal) throw refusal;
-      if (pending.value === slot) pending.value = null;
-      if (mine === generation && result.data) options.apply(result.data);
-      return true;
-    } catch (error) {
-      if (pending.value === slot) pending.value = null;
-      void notice(resolveUserFacingMessage(error, t('chat.input.bindingSaveFailed')));
-      return false;
-    }
-  };
-
-  /** 本会话的发送意图（界面模式字面量）：在途写入优先，否则读会话 {@code submit_mode}。 */
-  const displayChatMode = computed<ChatMode>(() => {
-    const optimistic = pendingValueOf('submitMode');
-    if (optimistic !== undefined && optimistic !== null) return toChatMode(optimistic);
-    return toChatMode(session.value?.submitMode ?? 'AUTO');
-  });
-
   return {
     bindings,
     display,
-    displayChatMode,
     saveBinding,
-    saveSubmitMode,
     pending,
   };
 }

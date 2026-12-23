@@ -5,7 +5,6 @@ import com.summit.dp.session.application.port.SessionAttachmentStore;
 import com.summit.dp.session.application.port.SessionDraftImageStore;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.support.ObjectProviderStub;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ChatDocumentResolver;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
@@ -47,7 +46,7 @@ class PendingTurnPostEndListenerTest {
             new PendingTurnPostEndListener(ObjectProviderStub.<PendingTaskDispatcher>of(List.of(dispatcher)), pendingTasks);
 
     private void enqueue(String input) {
-        pendingTasks.enqueue(ROOT, new ChatCommand(input, ROOT, 7L, "/ws-3", null, SubmitMode.AUTO, List.of(), List.of()));
+        pendingTasks.enqueue(ROOT, new ChatCommand(input, ROOT, 7L, "/ws-3", null, false, List.of(), List.of()));
     }
 
     private static TurnPostEndContext context(long sessionId, ExecutionState state, String failure) {

@@ -19,7 +19,6 @@ import {t} from '../i18n';
 import type {ChatCommand} from './dto/chat_command';
 import type {ResendCommand} from './dto/resend_command';
 import {serializeInputSchemasForSubmit} from '../types/chatInputSchema';
-import {toSubmitMode} from '../utils/chatCommand';
 import type {ContextCompactionResult} from '../types/contextCompaction';
 
 const appendFormValue = (form: FormData, key: string, value: string | number | boolean | null | undefined) => {
@@ -53,7 +52,8 @@ const toChatForm = (command: ChatCommand): FormData => {
     appendFormValue(form, 'sessionId', serverSessionId);
   }
   appendFormValue(form, 'cwd', command.cwd ?? command.workDir);
-  appendFormValue(form, 'mode', command.mode);
+  // `plan` 只在本轮确实是 `/plan` 单轮指令时才是 true（服务端缺省 false）。
+  if (command.plan) appendFormValue(form, 'plan', 'true');
   appendFormValue(form, 'commandId', command.commandId);
   for (const imageId of command.draftImageIds ?? []) appendFormValue(form, 'draftImageIds', imageId);
   for (const url of command.imageUrl ?? []) appendFormValue(form, 'imageUrl', url);
@@ -213,8 +213,9 @@ export class AgentAPI {
    * <p>{@code attachmentIds} 是这次编辑新 @ 的会话文档附件，服务端提取正文后追加到正文末尾；
    * 与入队同一条路径，因此编辑态不会出现「文件传上去了、正文里没有」。</p>
    *
-   * <p>执行体 / 发送模式反过来是必填：空串表示「不指定」，缺字段会被服务端拒绝 ——
+   * <p>执行体反过来是必填：空串表示「不指定」，缺字段会被服务端拒绝 ——
    * 静默当成「不改」会让界面上显示的执行体与真正派发出去的执行体不一致。
+   * `plan` 是可选布尔，只在本次编辑为 `/plan` 单轮指令时下发 true（缺省 false）。
    * 模型不在此列：本轮用哪个模型由服务端记录解析（Agent 绑定或单例默认模型），
    * 排队期间换默认模型、编辑期间换执行体都不会留下旧快照。</p>
    */
@@ -232,7 +233,7 @@ export class AgentAPI {
     for (const id of change.attachmentIds ?? []) form.append('attachmentIds', id);
     for (const image of change.images) form.append('image', image, image.name);
     form.append('agentId', change.agentId === null ? '' : String(change.agentId));
-    form.append('mode', toSubmitMode(change.mode));
+    if (change.plan) form.append('plan', 'true');
     return http.put<unknown, Result<void>>(
       `/a/completion/${sessionId}/pending/${encodeURIComponent(pendingId)}`, form);
   }

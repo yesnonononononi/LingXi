@@ -146,7 +146,7 @@ public class PendingTaskService implements PendingInputProbe {
         try {
             task = PendingTask.enqueue(taskId, sessionId, displayInput, allAttachments,
                     archivedSchemas.schemas(),
-                    queuedAgentId, command.cwd(), command.submitMode(),
+                    queuedAgentId, command.cwd(), command.plan(),
                     command.commandId(), Instant.now());
             pendingTasks.save(task);
         } catch (RuntimeException failure) {
@@ -285,7 +285,7 @@ public class PendingTaskService implements PendingInputProbe {
             Instant now = Instant.now();
             task.changeAttachments(merged, now);
             task.changeInput(cleanInput, now);
-            task.changeMode(update.mode(), now);
+            task.changePlan(update.plan(), now);
             task.changeAgent(update.agentId(), now);
             pendingTasks.updateEditable(task);
         } catch (RuntimeException failure) {

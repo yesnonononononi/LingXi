@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.dp.shared.persistence.MyBatisTypeHandlers;
 import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.shared.vo.SessionVO;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.ExecutionContext;
 import com.summit.dp.workflow.application.chat.PreparedChatExecutor;
@@ -75,7 +74,7 @@ class PendingTaskRepositoryTest {
     private long saveTask(String input, List<MessageAttachment> attachments) {
         long taskId = nextTaskId++;
         repository.save(PendingTask.enqueue(taskId, SESSION, input, attachments,
-                9L, "/ws-3", SubmitMode.PLAN, null, Instant.now()));
+                9L, "/ws-3", true, null, Instant.now()));
         return taskId;
     }
 
@@ -88,7 +87,7 @@ class PendingTaskRepositoryTest {
                 null, 7L, AgentPermissionMode.FULL_ACCESS);
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(SESSION).build(), List.of(), null, null,
-                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null);
+                AgentPermissionMode.FULL_ACCESS, false, null);
     }
 
     @Test
@@ -107,7 +106,7 @@ class PendingTaskRepositoryTest {
         assertEquals("image/png", loaded.getAttachments().getFirst().mime());
         assertEquals(9L, loaded.getAgentId());
         assertEquals("/ws-3", loaded.getCwd());
-        assertEquals(SubmitMode.PLAN, loaded.getMode());
+        assertEquals(true, loaded.isPlan());
         assertEquals(PendingTaskStatus.PENDING, loaded.getStatus());
     }
 
@@ -123,12 +122,12 @@ class PendingTaskRepositoryTest {
         PendingTask task = repository.findById(taskId).orElseThrow();
 
         Instant now = Instant.now();
-        task.changeMode(SubmitMode.ASK, now);
+        task.changePlan(true, now);
         task.changeAgent(null, now);
         repository.updateEditable(task);
 
         PendingTask reloaded = repository.findById(taskId).orElseThrow();
-        assertEquals(SubmitMode.ASK, reloaded.getMode(), "发送意图必须真的被写回");
+        assertEquals(true, reloaded.isPlan(), "plan 开关必须真的被写回");
         assertNull(reloaded.getAgentId(), "清回「不指定」必须落成 NULL，不能被非 null 策略跳过");
         assertEquals("待编辑", reloaded.getInput(), "整笔覆盖不能把正文弄丢");
     }
@@ -136,7 +135,7 @@ class PendingTaskRepositoryTest {
     @Test
     void updateEditableRejectsMissingRow() {
         PendingTask ghost = PendingTask.enqueue(2107000000000000999L, SESSION, "不存在的行",
-                List.of(), 9L, "/ws-3", SubmitMode.AUTO, null, Instant.now());
+                List.of(), 9L, "/ws-3", false, null, Instant.now());
         assertThrows(RuntimeException.class, () -> repository.updateEditable(ghost));
     }
 

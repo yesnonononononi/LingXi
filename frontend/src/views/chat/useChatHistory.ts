@@ -105,7 +105,6 @@ export function useChatHistory(options: ChatHistoryOptions) {
             teamId: tree.root.teamId ?? null,
             executorAgentId: tree.root.executorAgentId ?? null,
             executorAgentName: tree.root.executorAgentName ?? null,
-            submitMode: tree.root.submitMode,
             isDraft: tree.root.isDraft === true,
             createdAt: tree.root.createTime ? new Date(tree.root.createTime).getTime() : Date.now(),
             lastActivityAt: tree.root.lastActivityTime ? new Date(tree.root.lastActivityTime).getTime() : Date.now(),
@@ -126,7 +125,6 @@ export function useChatHistory(options: ChatHistoryOptions) {
             cur.teamId = tree.root.teamId ?? null;
             cur.executorAgentId = tree.root.executorAgentId ?? null;
             cur.executorAgentName = tree.root.executorAgentName ?? null;
-            cur.submitMode = tree.root.submitMode;
           }
         }
         seedContextUsageFromTree(tree.rootSessionId ?? ownerSessionId, tree);

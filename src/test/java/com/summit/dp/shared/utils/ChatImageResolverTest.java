@@ -6,7 +6,6 @@ import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.session.InMemorySessionDraftImageStore;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.shared.exception.ClientException;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ChatImageResolver;
 import com.summit.dp.workflow.application.chat.RequestPreparer;
@@ -83,7 +82,7 @@ class ChatImageResolverTest {
                 .chatImageResolver(resolver)
                 .runtimeConfigurations(RuntimeConfigurationTestSupport.create())
                 .build();
-        ChatCommand command = new ChatCommand("比较两张图片", SESSION, null, null, null, SubmitMode.AUTO,
+        ChatCommand command = new ChatCommand("比较两张图片", SESSION, null, null, null, false,
                 List.of(first, second), null);
         UserMessageEntity message = preparer.buildUserMessage(command, SESSION);
         assertEquals(3, message.getContent().size());

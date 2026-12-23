@@ -16,7 +16,6 @@ import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.toolcall.api.dto.ToolCallDecisionCommand;
 import com.summit.dp.toolcall.api.dto.ToolCallDecisionReceipt;
 import com.summit.dp.toolcall.domain.model.ToolCallAction;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.ChatAcceptanceVO;
 import com.summit.dp.workflow.application.acp.ExternalPermissionBroker;
 import com.summit.dp.workflow.application.chat.ChatCommand;
@@ -55,7 +54,7 @@ public class AcpSessionFacade {
     /** 创建或幂等获取会话，并按需应用初始会话级配置。 */
     public SessionSnapshot create(AcpRequests.CreateSessionRequest request) {
         AcpRequests.CreateSessionRequest body = request == null
-                ? new AcpRequests.CreateSessionRequest(null, null, null, null, null, null, null)
+                ? new AcpRequests.CreateSessionRequest(null, null, null, null, null, null)
                 : request;
         SessionExecutionBinding binding = new SessionExecutionBinding(
                 parseNullableId(body.teamId(), "teamId"),
@@ -64,9 +63,9 @@ public class AcpSessionFacade {
         if (created == null || created.getId() == null) {
             throw new ClientException("创建会话失败");
         }
-        if (body.mode() != null || body.modelId() != null || body.permissionMode() != null) {
+        if (body.modelId() != null || body.permissionMode() != null) {
             return configService.applyPatch(created.getId(),
-                    new AcpRequests.ConfigPatchRequest(body.mode(), body.modelId(), body.permissionMode()));
+                    new AcpRequests.ConfigPatchRequest(body.modelId(), body.permissionMode()));
         }
         return configService.toSnapshot(created);
     }
@@ -142,7 +141,7 @@ public class AcpSessionFacade {
         eventMapper.clearSession(sessionId);
     }
 
-    /** 更新会话级配置（mode / modelId / permissionMode）。 */
+    /** 更新会话级配置（modelId / permissionMode）。 */
     public SessionSnapshot patchConfig(long sessionId, AcpRequests.ConfigPatchRequest request) {
         return configService.applyPatch(sessionId, request);
     }
@@ -173,7 +172,7 @@ public class AcpSessionFacade {
         }
         SessionVO session = sessionService.findById(sessionId).getData();
         String cwd = session == null ? null : session.getCwd();
-        SubmitMode mode = resolveSubmitMode(request.mode(), session);
+        boolean plan = Boolean.TRUE.equals(request.plan());
         String commandId = request.commandId() == null || request.commandId().isBlank()
                 ? UUID.randomUUID().toString()
                 : request.commandId().trim();
@@ -181,7 +180,7 @@ public class AcpSessionFacade {
         ChatCommand command = new ChatCommand(
                 text.toString(),
                 new ChatCommand.Target(sessionId, null, cwd, null),
-                mode,
+                plan,
                 ChatCommand.Attachments.of(List.of(), imageUrls, List.of()),
                 List.of(),
                 commandId);
@@ -231,16 +230,6 @@ public class AcpSessionFacade {
         }
         return decisionService.decide(new ToolCallDecisionCommand(
                 sessionId, interactionId, commandId, request.expectedVersion(), action, request.text()));
-    }
-
-    private static SubmitMode resolveSubmitMode(String requestedMode, SessionVO session) {
-        if (requestedMode != null && !requestedMode.isBlank()) {
-            return SubmitMode.parseStrict(requestedMode);
-        }
-        if (session != null && session.getSubmitMode() != null && !session.getSubmitMode().isBlank()) {
-            return SubmitMode.parseStrict(session.getSubmitMode());
-        }
-        return SubmitMode.AUTO;
     }
 
     private static ToolCallAction parseAction(String raw) {

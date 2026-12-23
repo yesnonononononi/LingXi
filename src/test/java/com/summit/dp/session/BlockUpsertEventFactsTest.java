@@ -235,7 +235,7 @@ class BlockUpsertEventFactsTest {
         assertTrue(!filtered.isEmpty(), "整轮装配里必须存在目标块 " + blockId);
         return new TurnViewVO(view.sessionId(), view.turnId(), view.status(), view.viewVersion(),
                 view.userMessage(), view.userImageUrls(), filtered, view.metric(), view.userMessageId(),
-                view.resumeSupplements(), view.parentTurnId(), view.fileChanges(), view.submitMode(), view.goalId());
+                view.resumeSupplements(), view.parentTurnId(), view.fileChanges(), view.goalId());
     }
 
     private static ToolBlockEventFacts facts(String toolCallId, String responseId, int requestIndex,

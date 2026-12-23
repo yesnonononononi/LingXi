@@ -24,7 +24,6 @@ import {composePageContextPrompt} from '../../utils/pageContextPrompt';
 import type {
   AgentPermissionMode,
   AgentVO,
-  ChatMode,
   McpConnectionStateVO,
   McpVO,
   ModelConfig,
@@ -134,14 +133,14 @@ const props = defineProps<{
   deleteDraftImage?: (imageId: string) => Promise<void>;
   /** 把文档或纯文本附件上传到当前会话并拿回权威标识；返回 null 表示失败。`sourcePath` 是工作区相对来源路径（可选）。 */
   uploadAttachment?: (file: File, sourcePath?: string) => Promise<SessionAttachmentRef | null>;
-  queueMessage?: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[], attachments?: SessionAttachmentRef[], inputSchemas?: ChatInputSchema[]) => Promise<boolean>;
+  queueMessage?: (text: string, plan: boolean, agentId: string | number | null | undefined, images: DraftImageRef[], attachments?: SessionAttachmentRef[], inputSchemas?: ChatInputSchema[]) => Promise<boolean>;
   /**
    * 编辑态下的提交：把输入框内容原位写回队列里的**那一条**（`PUT`），而不是发新消息。
    *
    * <p>和 `queueMessage` 分开是因为语义不同：入队是新增，这里是更新，混成一个回调
    * 只能靠调用方猜「当前是不是编辑态」，猜错就是两条消息。</p>
    */
-  updateQueuedMessage?: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[], attachments: SessionAttachmentRef[]) => Promise<boolean>;
+  updateQueuedMessage?: (text: string, plan: boolean, agentId: string | number | null | undefined, images: DraftImageRef[], attachments: SessionAttachmentRef[]) => Promise<boolean>;
   /** 当前输入框里回填的是队列中某一条待发送消息（提交即更新那一条）。 */
   editingQueued?: boolean;
   isDark?: boolean;
@@ -187,14 +186,6 @@ const props = defineProps<{
    */
   prediction?: string;
   /**
-   * 发送模式（受控）：宿主是唯一事实源，本组件只镜像并回传变更。
-   *
-   * <p>历史实现把它做成组件私有 ref，宿主既观察不到也控制不了，`updateMode` 事件发出去
-   * 没有任何监听者。现在由宿主持有状态、通过 props + `updateMode` 事件双向绑定；
-   * `mode` 缺省时才退回组件本地状态（无宿主直接挂载本组件的场景）。</p>
-   */
-  mode?: ChatMode;
-  /**
    * 上下文用量指示器数据（模型选择器左侧展示）：
    * usedTokens 来自运行时 CONTEXT_UPDATE 事件；分母是当前上下文窗口档位的输入预算，
    * 由宿主按档位重算后传入（见 `resolveContextUsageWindow`）。
@@ -219,9 +210,8 @@ let disposeCommandContext: (() => void) | null = null;
 const emit = defineEmits<{
   (e: 'openModelEditor'): void;
   (e: 'openTeamModal'): void;
-  (e: 'sendMessage', text: string, mode: ChatMode, teamId?: string | number | null, agentId?: string | number | null, images?: DraftImageRef[], attachments?: SessionAttachmentRef[], inputSchemas?: ChatInputSchema[]): void;
+  (e: 'sendMessage', text: string, plan: boolean, teamId?: string | number | null, agentId?: string | number | null, images?: DraftImageRef[], attachments?: SessionAttachmentRef[], inputSchemas?: ChatInputSchema[]): void;
   (e: 'stopGeneration'): void;
-  (e: 'updateMode', mode: ChatMode): void;
   (e: 'updateModel', modelId: string | number): void;
   (e: 'updateReasoningEffort', effort: ReasoningEffort): void;
   (e: 'updateContextWindow', preset: ContextWindowPreset): void;
@@ -276,7 +266,7 @@ const inputRef = ref<HTMLTextAreaElement | null>(null);
 const inlineTagsOverlay = ref(false);
 const inlineTagIndent = ref(0);
 const inputScrollTop = ref(0);
-/** 有预测且没在录音/plan 模式时，占位文本就是那条建议 + 补全提示。 */
+/** 有预测且没在录音 / 写目标时，占位文本就是那条建议 + 补全提示。 */
 const predictionHint = computed(() => {
   const text = (props.prediction ?? '').trim();
   return text ? `${text} ${t('chat.input.predictionHint')}` : '';
@@ -284,28 +274,8 @@ const predictionHint = computed(() => {
 const inputPlaceholder = computed(() => {
   if (voiceRecording.value) return t('chat.input.placeholderListening');
   if (goalDraftMode.value) return t('chat.input.placeholderGoal');
-  if (isPlanMode.value) return t('chat.input.placeholderPlan');
-  if (isAskMode.value) return t('chat.input.placeholderAsk');
   return predictionHint.value || t('chat.input.placeholderDefault');
 });
-/**
- * 发送模式的可写视图：读受控 prop，写回 `updateMode` 事件。
- *
- * <p>为什么用 getter/setter 而不是双向 watch 同步：watch 同步会在「宿主没监听事件」时
- * 把界面卡在旧状态；这里本地留一份镜像，宿主接了就完全由宿主决定，没接也能自己动。</p>
- */
-const localMode = ref<ChatMode>('auto');
-const chatMode = computed<ChatMode>({
-  get: () => props.mode ?? localMode.value,
-  set: (next: ChatMode) => {
-    localMode.value = next;
-    emit('updateMode', next);
-  }
-});
-/** `plan` 是模式的派生视图：读点集中在占位符、胶囊与 Backspace 退出，保留判据名以免各处重写比较。 */
-const isPlanMode = computed<boolean>(() => chatMode.value === 'plan');
-/** `ask`（只读问答）同样是派生视图：与 plan 共用只读链路，但互斥于同一条消息。 */
-const isAskMode = computed<boolean>(() => chatMode.value === 'ask');
 let inputDisposed = false;
 
 const focusInput = () => {
@@ -479,6 +449,17 @@ const processImageFiles = async (files: File[]): Promise<(DraftImageRef | null)[
  */
 const writeInputText = (text: string) => {
   inputText.value = text;
+};
+
+/**
+ * 把 `/plan ` 单轮指令前缀插到输入框（已有前缀时不重复加）。
+ *
+ * <p>`/plan` 只是本轮指令：解析发生在 submit 时，这里只做文本插入，
+ * 不写任何会话级 / 回合级的持久状态（不碰用户的正文以外的内容）。</p>
+ */
+const insertPlanPrefix = () => {
+  const trimmed = inputText.value.replace(/^\s+/, '');
+  writeInputText(/^\/plan(\s|$)/i.test(trimmed) ? trimmed : (trimmed ? `/plan ${trimmed}` : '/plan '));
 };
 
 // ====== 语音输入 (Mic)：录音走后端语音转文字，失败用 toast 明说，不静默复位 ======
@@ -689,9 +670,6 @@ const allowWorkspaceChange = computed(() => {
   return !props.hasActiveSession;
 });
 const isProjectDropdownOpen = ref(false);
-
-// plan 模式变更的对外通知已经收进 `isPlanMode` 的 setter：一处写入、一处派发，
-// 不再靠 watch 二次转发（watch 转发会在「宿主未监听」时与受控 props 打架）。
 
 const effortOpen = ref(false);
 /** 已拉到最强档：驱动输入舱微光粒子与 `data-max` 样式。 */
@@ -1108,10 +1086,9 @@ const allCommands = computed<CommandItem[]>(() => {
     desc: t('chat.command.plan'),
     icon: CHAT_COMMAND_ICONS.plan,
     action: () => {
-      // 只切模式：正文归文本状态所有，清空逻辑统一收敛在 selectCommand 的
-      // resolveTextAfterCommandSelect 判据里，菜单项不得各自清空用户已写内容。
-      chatMode.value = 'plan';
-      focusInput();
+      // `/plan` 是单轮指令：往输入框插入命令前缀，本轮发送时再解析成 plan=true；
+      // 不写任何会话级 / 回合级持久状态，也不碰用户已写的正文。
+      insertPlanPrefix();
     }
   },  {
     id: 'goal',
@@ -1436,12 +1413,6 @@ const handlePlusCreateTeam = () => {
   emit('openTeamModal');
 };
 
-const handlePlusUpdateMode = (mode: ChatMode) => {
-  chatMode.value = mode;
-  closePlusMenu();
-  focusInput();
-};
-
 const handlePlusSelectSkill = (skill: { name: string; description: string }) => {
   closePlusMenu();
   selectSkill(skill);
@@ -1717,8 +1688,7 @@ const INLINE_TAG_GAP_PX = 6;
 const MIN_INLINE_INPUT_WIDTH_PX = 140;
 
 const hasInlineTags = computed(() =>
-  chatMode.value !== 'auto'
-  || goalDraftMode.value
+  goalDraftMode.value
   || Boolean(goalBadgeText.value)
   || Boolean(currentTeamName.value)
   || Boolean(currentAgentName.value)
@@ -1728,7 +1698,6 @@ const hasInlineTags = computed(() =>
 );
 
 const inlineTagsSignature = computed(() => [
-  chatMode.value,
   goalDraftMode.value ? '1' : '0',
   goalBadgeText.value ?? '',
   currentTeamName.value ?? '',
@@ -1949,12 +1918,6 @@ const handleKeyDown = (e: KeyboardEvent) => {
     return;
   }
 
-  if (e.key === 'Backspace' && isPlanMode.value && isEmpty) {
-    e.preventDefault();
-    chatMode.value = 'auto';
-    return;
-  }
-
   if (e.key === 'Backspace' && fileMention.mentionedFiles.value.length > 0 && isEmpty) {
     e.preventDefault();
     fileMention.removeFile(fileMention.mentionedFiles.value.length - 1);
@@ -2023,16 +1986,16 @@ const runUiCommand = (commandId: string): boolean => {
  * 而这件事在类型层拦一次比运行时发现「文件传上去了、正文里没有」便宜得多。</p>
  */
 const submitQueued = (
-  submit: (text: string, mode: ChatMode, agentId: string | number | null | undefined, images: DraftImageRef[], attachments: SessionAttachmentRef[], inputSchemas?: ChatInputSchema[]) => Promise<boolean>,
+  submit: (text: string, plan: boolean, agentId: string | number | null | undefined, images: DraftImageRef[], attachments: SessionAttachmentRef[], inputSchemas?: ChatInputSchema[]) => Promise<boolean>,
   combinedText: string,
-  mode: ChatMode,
+  plan: boolean,
   images: DraftImageRef[],
   uploadedAttachments: SessionAttachmentRef[],
   inputSchemas: ChatInputSchema[] = []
 ): void => {
   const original = inputText.value;
   queueSubmitting.value = true;
-  void submit(combinedText, mode, selectedAgent.value, images, uploadedAttachments, inputSchemas).then(accepted => {
+  void submit(combinedText, plan, selectedAgent.value, images, uploadedAttachments, inputSchemas).then(accepted => {
     if (!accepted || inputText.value !== original) return;
     writeInputText('');
     selectedSkillName.value = null;
@@ -2109,7 +2072,7 @@ const prepareImageReviewPayload = async (
 const resolveAndSend = async (
   textWithContext: string,
   docs: PastedDocument[],
-  mode: ChatMode,
+  plan: boolean,
   images: DraftImageRef[]
 ): Promise<void> => {
   const resolved = await fileMention.resolveForSend(textWithContext, docs);
@@ -2125,12 +2088,12 @@ const resolveAndSend = async (
   const uploadedAttachments = resolved.uploadedAttachments;
   const combinedText = resolved.combinedText;
   if (props.editingQueued && props.updateQueuedMessage) {
-    submitQueued(props.updateQueuedMessage, combinedText, mode, plainImages, uploadedAttachments, inputSchemas);
+    submitQueued(props.updateQueuedMessage, combinedText, plan, plainImages, uploadedAttachments, inputSchemas);
     return;
   }
   if (props.isSending || props.queueMessage) {
     if (!canQueue.value || !props.queueMessage) return;
-    submitQueued(props.queueMessage, combinedText, mode, plainImages, uploadedAttachments, inputSchemas);
+    submitQueued(props.queueMessage, combinedText, plan, plainImages, uploadedAttachments, inputSchemas);
     return;
   }
   const effectiveText = combinedText
@@ -2138,7 +2101,7 @@ const resolveAndSend = async (
   emit(
     'sendMessage',
     effectiveText,
-    mode,
+    plan,
     props.selectedTeamId ?? null,
     props.selectedAgentId ?? null,
     plainImages,
@@ -2180,12 +2143,11 @@ const handleSend = () => {
 
   // submit 是除「显式选中菜单项」之外**唯一**允许执行命令的时机。
   // 解析放在这一层，输入过程中的任何文本写入都不会再产生副作用。
-  const draft = resolveChatSendDraft(inputText.value, chatMode.value);
+  const draft = resolveChatSendDraft(inputText.value);
 
-  // `/plan` 后面没有正文：只切模式并把纯命令 token 清掉（统一判据），不发空消息。
+  // `/plan` 后面没有正文：本轮没有可发送的内容，只把前缀规整成 `/plan ` 让用户补正文。
   if (draft.command === 'plan' && draft.text.trim() === '') {
-    chatMode.value = 'plan';
-    writeInputText(resolveTextAfterCommandSelect(inputText.value));
+    writeInputText('/plan ');
     focusInput();
     return;
   }
@@ -2227,10 +2189,7 @@ const handleSend = () => {
     return;
   }
 
-  // `/plan` 自身：模式切到 plan（受控 + 事件），正文照常作为本轮输入发出。
-  if (draft.command === 'plan') {
-    chatMode.value = 'plan';
-  }
+  // `/plan 正文`：只读 + 允许出计划的语义随本次发送的 plan=true 下发，不写任何持久状态。
 
   const beforeSend = runBeforeSendHooks(draft.text.trim());
   if (beforeSend.cancelled) return;
@@ -2244,7 +2203,7 @@ const handleSend = () => {
   if ((!textWithContext && images.length === 0 && docs.length === 0 && !hasMentions && !selectedSkillName.value) || props.reasoningEffortPending || queueSubmitting.value || uploadingImageReviews.value || props.isCompacting) return;
 
   if (hasMentions) {
-    void resolveAndSend(textWithContext, docs, draft.mode, images);
+    void resolveAndSend(textWithContext, docs, draft.plan, images);
     return;
   }
 
@@ -2254,13 +2213,13 @@ const handleSend = () => {
     const inputSchemas = withSkillSchema(imageSchemas);
     // 编辑态排在最前：这条本来就在队列里，提交只能是原位更新；走成「发一条新的」就是两条消息。
     if (props.editingQueued && props.updateQueuedMessage) {
-      submitQueued(props.updateQueuedMessage, combinedText, draft.mode, plainImages, [], inputSchemas);
+      submitQueued(props.updateQueuedMessage, combinedText, draft.plan, plainImages, [], inputSchemas);
       return;
     }
 
     if (props.isSending || props.queueMessage) {
       if (!canQueue.value || !props.queueMessage) return;
-      submitQueued(props.queueMessage, combinedText, draft.mode, plainImages, [], inputSchemas);
+      submitQueued(props.queueMessage, combinedText, draft.plan, plainImages, [], inputSchemas);
       return;
     }
 
@@ -2270,7 +2229,7 @@ const handleSend = () => {
     emit(
       'sendMessage',
       effectiveText,
-      draft.mode,
+      draft.plan,
       props.selectedTeamId ?? null,
       props.selectedAgentId ?? null,
       plainImages,
@@ -2689,17 +2648,7 @@ defineExpose({
           :class="inlineTagsOverlay ? 'chat-inline-tags-overlay absolute top-0 left-0 z-[1] max-w-full pointer-events-none' : 'mb-1'"
           :style="inlineTagsOverlay ? { transform: `translateY(-${inputScrollTop}px)` } : undefined"
         >
-          <!-- 模式徽标与协作徽标同一套蓝色底色：两者都是「这一轮带什么意图」的标记，
-               用两种颜色反而要用户去记哪块是模式、哪块是团队 -->
-          <ChatInputInlineTag
-            v-if="chatMode !== 'auto'"
-            :test-id="isPlanMode ? 'chat-input-plan-badge' : 'chat-input-ask-badge'"
-            :label="isPlanMode ? '/plan' : '/ask'"
-            :title="isPlanMode ? t('chat.input.exitPlanTip') : t('chat.input.exitAskTip')"
-            @click="chatMode = 'auto'"
-          />
-
-          <!-- 目标徽标与 /plan 同一个组件同一个位置：两者都是「这一轮/这一会话带什么意图」的标记 -->
+          <!-- 目标徽标：只投影会话目标这个权威事实，不投影任何回合级发送模式 -->
           <ChatInputInlineTag
             v-if="goalDraftMode"
             test-id="chat-input-goal-draft-badge"
@@ -2802,16 +2751,15 @@ defineExpose({
               <HugeiconsIcon :icon="PlusSignIcon as IconArray" :size="16" :stroke-width="2" />
             </button>
 
-            <!-- 「+」分组菜单：添加文件 / 模式 / 协作 / 技能 / MCP / 插件；二级浮层由子组件贴合各自分组行 -->
+            <!-- 「+」分组菜单：添加文件 / 协作 / 技能 / MCP / 插件 / 外部连接；二级浮层由子组件贴合各自分组行 -->
             <SlotOutlet
               v-if="isPlusMenuOpen"
               name="conversation.input.plusMenu"
               kind="single"
-              :owner="{ isDark, isPlanMode }"
+              :owner="{ isDark }"
             >
               <ChatInputPlusMenu
                 :is-dark="isDark"
-                :mode="chatMode"
                 :teams="plusMenuTeams"
                 :selected-team-id="selectedTeam"
                 :binding-locked="bindingLocked"
@@ -2831,7 +2779,6 @@ defineExpose({
                 :acp-peer-busy="acpPeerBusy"
                 :initial-group="plusMenuInitialGroup"
                 @upload-file="triggerUpload"
-                @update-mode="handlePlusUpdateMode"
                 @select-team="handlePlusSelectTeam"
                 @create-team="handlePlusCreateTeam"
                 @select-skill="handlePlusSelectSkill"

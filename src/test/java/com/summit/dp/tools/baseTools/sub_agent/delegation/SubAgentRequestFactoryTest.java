@@ -150,8 +150,8 @@ class SubAgentRequestFactoryTest {
     }
 
     @Test
-    @DisplayName("父执行是只读审阅：只读意图随委派下行，可写的子 Agent 也被收口为只读")
-    void readOnlyParentCapsWritableChildAgent() {
+    @DisplayName("父执行是只读访问：子执行仍按自己的档位，本类不做运行时降级（门禁在委派入口）")
+    void readOnlyCallerDoesNotDowngradeTheChildTier() {
         stubModel();
         AgentVO member = agent(6L, "工程师", "执行委派任务");
         member.setPermissionMode(AgentPermissionMode.FULL_ACCESS.name());
@@ -161,10 +161,9 @@ class SubAgentRequestFactoryTest {
 
         AgentRequest request = build(member, buildTeam(member), parent);
 
-        assertEquals(AgentPermissionMode.READ_ONLY_REVIEW,
+        assertEquals(AgentPermissionMode.FULL_ACCESS,
                 AgentPermissionMode.from(request.runtimeParametersOrDefault().getAttributes()));
-        assertTrue(request.getToolSpec().getForbiddenTools().contains(ToolCatalog.EDIT_FILE));
-        assertTrue(request.getToolSpec().getForbiddenTools().contains(ToolCatalog.EXECUTE_COMMAND));
+        assertFalse(request.getToolSpec().getForbiddenTools().contains(ToolCatalog.EDIT_FILE));
     }
 
     @Test
@@ -344,14 +343,15 @@ class SubAgentRequestFactoryTest {
     }
 
     @Test
-    @DisplayName("子执行继承只读审阅档：禁用编辑工具与终端工具")
-    void readOnlyChildCannotRegainEditingThroughItsOwnToolConfiguration() {
+    @DisplayName("子执行的工具边界只由自己的档位决定：可写档位拿到编辑与终端，只读档位一律拦掉")
+    void childToolBoundaryFollowsItsOwnTier() {
         stubModel();
         AgentVO member = agent(6L, "架构师", "你是架构师");
         member.setToolList(ToolCatalog.DEFAULT_AGENT_TOOLS);
         for (AgentPermissionMode mode : List.of(AgentPermissionMode.READ_ONLY_REVIEW, AgentPermissionMode.APPROVAL_REQUIRED)) {
+            member.setPermissionMode(mode.name());
             ToolExecution parent = ToolExecution.builder().executionId("900")
-                    .attributes(AgentPermissionMode.toAttributes(mode)).build();
+                    .attributes(AgentPermissionMode.toAttributes(AgentPermissionMode.FULL_ACCESS)).build();
             AgentRequest request = build(member, buildTeam(member), parent);
             assertEquals(mode, AgentPermissionMode.from(request.runtimeParametersOrDefault().getAttributes()));
             assertTrue(request.getToolSpec().getToolList().contains(ToolCatalog.EDIT_FILE));

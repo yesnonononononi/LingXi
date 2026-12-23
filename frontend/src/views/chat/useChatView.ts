@@ -3,11 +3,9 @@ import {useApplicationSessionState} from './useApplicationSessionState';
 import {chatApi} from '../../services/chat';
 import {AgentAPI} from '../../services/agent';
 import {GoalAPI, type SessionGoalVO} from '../../services/goal';
-import {toSubmitMode} from '../../utils/chatCommand';
 import type {
     AgentPermissionMode,
     ChatMessage,
-    ChatMode,
     ChatSession,
     ModelConfig,
     SessionVO,
@@ -153,7 +151,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   /**
    * 写接口返回的权威会话视图落回本地实体。
    *
-   * <p>执行绑定（团队 / 单 Agent）与发送意图就是会话行上的三个字段，写成功后以服务端
+   * <p>执行绑定（团队 / 单 Agent）就是会话行上的字段，写成功后以服务端
    * 回值落库为准 —— 不能只改本地，否则一旦服务端归一了取值，界面就与库里分岔。</p>
    */
   const applySessionExecutionBinding = (vo: SessionVO): void => {
@@ -163,7 +161,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     target.teamId = vo.teamId ?? null;
     target.executorAgentId = vo.executorAgentId ?? null;
     target.executorAgentName = vo.executorAgentName ?? null;
-    target.submitMode = vo.submitMode;
   };
 
   /** 当前会话：执行绑定的读派生与锁定判据都要在装配期就能取到它。 */
@@ -658,7 +655,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    */
   const buildCommand = (
     input: string,
-    mode: ChatMode,
+    plan: boolean,
     draftImageIds: string[],
     attachmentIds: string[] = [],
     inputSchemas: ChatInputSchema[] = [],
@@ -668,7 +665,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       sessionId: toServerSessionId(localActiveId.value),
       workDir: '',
       workspaceId: toServerId(localActiveWorkspaceId.value),
-      mode: toSubmitMode(mode),
+      plan,
       draftImageIds,
       attachmentIds,
       inputSchemas: inputSchemas.length ? inputSchemas : undefined,
@@ -680,7 +677,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     isSubmitting: computed(() => sending.isSubmitting.value),
     ensureSubscribed,
     reconcile: reconcileSessionAfterStream,
-    buildCommand: text => buildCommand(text, 'auto', []),
+    buildCommand: text => buildCommand(text, false, []),
     onResendAccepted: session => {
       if (currentActiveSession.value?.id !== session.id) return;
       invalidateReconcile();
@@ -821,7 +818,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
   const handleSendMessage = async (
     text: string,
-    mode: ChatMode,
+    plan: boolean,
     _teamId?: string | number | null,
     _agentId?: string | number | null,
     images: DraftImageRef[] | null = [],
@@ -878,7 +875,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       //    预期入队时这一步只做短等待（见 useChatSending.QUEUE_READY_TIMEOUT_MS）。
       const command = buildCommand(
         text,
-        mode,
+        plan,
         draftImages.map(image => image.id),
         uploadedAttachments.map(item => item.id),
         submittedSchemas,
@@ -945,24 +942,24 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * <p>图片只交草稿图片 id（{@code draftImageIds}）：字节已经落在会话草稿里，
    * 后端入队时按 id 取，前端不再重传一遍。</p>
    */
-  const handleQueueMessage = (text: string, mode: ChatMode,
+  const handleQueueMessage = (text: string, plan: boolean,
                               agentId: string | number | null | undefined,
                               images: DraftImageRef[],
                               attachments: SessionAttachmentRef[] = [],
                               inputSchemas: ChatInputSchema[] = []) =>
-    handleSendMessage(text, mode, null, agentId, images ?? [], attachments ?? [], inputSchemas ?? [], true);
+    handleSendMessage(text, plan, null, agentId, images ?? [], attachments ?? [], inputSchemas ?? [], true);
 
   /**
    * 编辑态提交：把输入框内容原位写回队列里的那一条（`PUT`）。
    *
    * <p>执行体与计划模式按「现在发一条新消息」的同一口径取当前会话的绑定（
-   * 会话 {@code executor_agent_id} 与本次 {@code mode}），否则编辑期间换了执行体，队列里那条仍按旧身份派发
+   * 会话 {@code executor_agent_id} 与本次 {@code plan}），否则编辑期间换了执行体，队列里那条仍按旧身份派发
    * —— 界面上写着 A，实际跑的是 B。模型不在请求里：本轮用哪个模型由服务端记录解析。</p>
    *
    * <p>新增图片仍要按文件下发（队列接口收 multipart 文件），所以这里把草稿图片的字节取回来
    * 再交出去：草稿是这批图的权威来源，不另存本地 File。</p>
    */
-  const submitPendingEdit = async (pendingId: string, text: string, mode: ChatMode,
+  const submitPendingEdit = async (pendingId: string, text: string, plan: boolean,
                                    keepAttachmentIds: string[] | undefined,
                                    images: DraftImageRef[],
                                    attachmentIds: string[] = []): Promise<boolean> => {
@@ -979,7 +976,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       keepAttachmentIds,
       images: addedFiles,
       attachmentIds,
-      mode,
+      plan,
       agentId: selectedAgentId.value ?? null,
     });
   };
@@ -997,7 +994,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     if (!target || target.unsent !== true) return;
     const text = target.content;
     streamRouter.removeUnsentUserMessage(messageId);
-    await handleSendMessage(text, 'auto');
+    await handleSendMessage(text, false);
   };
 
   /**
@@ -1190,13 +1187,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleUpdateTeam,
     bindingLocked,
   } = collaboration;
-
-  /** 发送意图（界面模式）由会话的 {@code submit_mode} 派生：切会话自然跟随，无需复位。 */
-  const chatMode = collaboration.binding.displayChatMode;
-  /** 切换发送意图：写会话列，不上锁（本轮已固化的意图不受影响）。 */
-  const handleUpdateMode = async (mode: ChatMode): Promise<void> => {
-    await collaboration.binding.saveSubmitMode(mode);
-  };
 
   const handleSelectPrompt = (promptText: string) => {
     inputAreaRef.value?.setInputText(promptText);
@@ -1489,8 +1479,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     envType,
     selectedAgentId,
     handleUpdateAccessMode,
-    chatMode,
-    handleUpdateMode,
     reasoningEffort,
     reasoningEffortPending,
     contextWindow,

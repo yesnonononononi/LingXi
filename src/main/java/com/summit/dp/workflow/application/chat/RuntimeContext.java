@@ -9,7 +9,6 @@ import com.summit.dp.model.application.vo.RuntimeModel;
 import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.shared.vo.SessionVO;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 
 import java.util.List;
@@ -67,7 +66,7 @@ public record RuntimeContext(
     }
 
     /**
-     * 运行档位：模型连接、发送意图与调度归属。
+     * 运行档位：模型连接、本轮指令与调度归属。
      *
      * <p><b>为什么这一层还要再分组</b>：{@code RuntimeContextShapeTest} 守着「每个语义组不超过
      * 四个组件」。定时任务把「无人值守」与「任务标识」加进来后，平铺的档位组变成六个组件，
@@ -90,12 +89,12 @@ public record RuntimeContext(
         }
 
         /**
-         * 发送意图与放行档位。
+         * 本轮指令与放行档位。
          *
-         * <p>{@code permissionMode} 此处已是**生效档位**（只读意图已在上游收口），
-         * 下游不再回看 {@code mode} 重算权限。</p>
+         * <p>{@code permissionMode} 此处已是**生效档位**（/plan 轮次在受理前已收口为只读访问），
+         * 下游不再回看 {@code plan} 重算权限；{@code plan} 只决定 {@code create_plan} 的取舍。</p>
          */
-        public record IntentProfile(AgentPermissionMode permissionMode, SubmitMode mode) {
+        public record IntentProfile(AgentPermissionMode permissionMode, boolean plan) {
         }
 
         /** 调度归属：交互入口提交时用 {@link #interactive()}，定时任务提交时带上任务标识。 */
@@ -109,8 +108,8 @@ public record RuntimeContext(
 
         /** 兼容交互入口与存量单测的四参构造：默认非无人值守。 */
         public RunProfile(TextModelConfig modelConfig, boolean vision,
-                          AgentPermissionMode permissionMode, SubmitMode mode) {
-            this(new ModelBinding(modelConfig, vision), new IntentProfile(permissionMode, mode),
+                          AgentPermissionMode permissionMode, boolean plan) {
+            this(new ModelBinding(modelConfig, vision), new IntentProfile(permissionMode, plan),
                     ScheduleBinding.interactive());
         }
 
@@ -132,8 +131,8 @@ public record RuntimeContext(
             return intent.permissionMode();
         }
 
-        public SubmitMode mode() {
-            return intent.mode();
+        public boolean plan() {
+            return intent.plan();
         }
 
         public boolean unattended() {
@@ -264,9 +263,9 @@ public record RuntimeContext(
         return profile.permissionMode();
     }
 
-    /** 本次发送意图：决定交互类工具的取舍，权限收口已在上游完成。 */
-    public SubmitMode mode() {
-        return profile.mode();
+    /** 本轮是否 {@code /plan} 快捷命令：决定 {@code create_plan} 的取舍，权限收口已在上游完成。 */
+    public boolean plan() {
+        return profile.plan();
     }
 
     public boolean unattended() {

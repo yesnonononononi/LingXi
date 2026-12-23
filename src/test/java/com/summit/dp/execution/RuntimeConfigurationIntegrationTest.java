@@ -42,7 +42,6 @@ import com.summit.dp.shared.persistence.MyBatisTypeHandlers;
 import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.turn.application.service.ChatTurnService;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.workflow.application.chat.SubSessionTurnRecorder;
@@ -254,7 +253,7 @@ class RuntimeConfigurationIntegrationTest {
         RuntimeContext context = RuntimeContextTestSupport.beforeAdmission(ExecutionContext.root(201L, "101", null, 31L,
                 AgentPermissionMode.APPROVAL_REQUIRED), null, null,
                 SessionVO.builder().id(201L).build(), List.of(), null, model, AgentPermissionMode.APPROVAL_REQUIRED,
-                SubmitMode.AUTO, null);
+                false, null);
         AgentRequest request = preparer.buildRequest("prompt", context, List.of());
         assertNotNull(request.getModelConfigSpec());
         assertEquals(31L, request.getModelConfigSpec().getId().longValue());

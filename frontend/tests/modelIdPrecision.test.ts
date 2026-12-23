@@ -6,7 +6,6 @@ import http from '../src/services/interceptor';
 import {useChatWorkspace} from '../src/views/chat/useChatWorkspace';
 import {useUserConfigStore} from '../src/stores/userConfigStore';
 import {toServerId} from '../src/utils/ids';
-import {toSubmitMode} from '../src/utils/chatCommand';
 import {readFileSync} from 'node:fs';
 import ts from 'typescript';
 import {AgentAPI} from '../src/services/agent';
@@ -64,12 +63,12 @@ test('真实视图命令与聊天表单都不携带模型：本轮选型只由�
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
     }).outputText;
   const id = '2109664456480034818';
-  // `mode` 已升级为 ChatMode 三态，buildCommand 依赖同模块导入的 toSubmitMode：抽取源码求值时
-  // 必须像 toServerId / toServerSessionId 一样把它显式注入，否则报 ReferenceError（那是在测抽取脚本，不是测实现）。
+  // buildCommand 依赖同模块导入的 toServerId / toServerSessionId：抽取源码求值时必须把它们显式注入，
+  // 否则报 ReferenceError（那是在测抽取脚本，不是测实现）。
   const makeBuild = (agentId: string | null) => new Function('localActiveId', 'localActiveWorkspaceId', 'userConfig', 'toServerSessionId', 'toServerId',
-    'toSubmitMode', `${compiled}\nreturn buildCommand;`)(ref('100'), ref(null), { agentId }, (value: string) => value, toServerId, toSubmitMode);
+    `${compiled}\nreturn buildCommand;`)(ref('100'), ref(null), { agentId }, (value: string) => value, toServerId);
   const build = makeBuild(null);
-  const command: ChatCommand = build('测试模型', 'auto', []);
+  const command: ChatCommand = build('测试模型', false, []);
   assert.equal('modelId' in command, false, '模型不由请求声明：输入栏选择器只负责展示与写配置');
   assert.equal('agentId' in command, false, '执行体由会话行承载：聊天请求既不带也不回写');
   let sent: FormData | undefined;

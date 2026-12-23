@@ -146,7 +146,7 @@ public record ImageReviewSchema(
 public record ChatCommand(
         String input,
         Target target,
-        SubmitMode mode,
+        boolean plan,
         Attachments attachments,
         List<ChatInputSchema> inputSchemas,
         String commandId

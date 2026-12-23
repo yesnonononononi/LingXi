@@ -60,7 +60,7 @@ const mkSession = (): Ref<ChatSession> => ref<ChatSession>({
 } as ChatSession);
 
 const command = (): ChatCommand => ({
-  input: '你好', sessionId: ROOT, workDir: '', workspaceId: 1, agentId: 1, mode: 'AUTO',
+  input: '你好', sessionId: ROOT, workDir: '', workspaceId: 1, agentId: 1, plan: false,
 } as unknown as ChatCommand);
 
 /** 受理回执（成功）与待发送回执的桩返回值。 */

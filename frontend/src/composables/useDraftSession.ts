@@ -51,7 +51,6 @@ export function useDraftSession(options: DraftSessionOptions) {
     teamId: vo.teamId ?? null,
     executorAgentId: vo.executorAgentId ?? null,
     executorAgentName: vo.executorAgentName ?? null,
-    submitMode: vo.submitMode,
     agentId: vo.agentId,
     rootSessionId: vo.rootSessionId,
     runStatus: vo.runStatus,

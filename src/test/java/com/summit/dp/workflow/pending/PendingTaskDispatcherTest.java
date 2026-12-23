@@ -7,7 +7,6 @@ import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.turn.application.service.ChatTurnService;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.application.lifecycle.RootAdmission;
@@ -62,7 +61,7 @@ class PendingTaskDispatcherTest {
     }
 
     private static ChatCommand command(String input, String... draftImageIds) {
-        return new ChatCommand(input, SESSION, 7L, "/ws-3", null, SubmitMode.AUTO,
+        return new ChatCommand(input, SESSION, 7L, "/ws-3", null, false,
                 List.of(draftImageIds), List.of());
     }
 
@@ -75,7 +74,7 @@ class PendingTaskDispatcherTest {
                 null, 7L, AgentPermissionMode.FULL_ACCESS);
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(SESSION).build(), List.of(), null, null,
-                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null);
+                AgentPermissionMode.FULL_ACCESS, false, null);
     }
 
     @Test

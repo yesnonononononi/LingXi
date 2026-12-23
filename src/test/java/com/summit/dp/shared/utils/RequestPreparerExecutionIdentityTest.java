@@ -20,7 +20,6 @@ import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.shared.vo.WorkspaceVO;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.tools.application.service.ToolListProcessor;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.shared.model.AgentPermissionMode;
@@ -147,15 +146,15 @@ class RequestPreparerExecutionIdentityTest {
     }
 
     private static ChatCommand command() {
-        return new ChatCommand("你好", SESSION_ID, MODEL_ID, null, null, SubmitMode.AUTO, null, null);
+        return new ChatCommand("你好", SESSION_ID, MODEL_ID, null, null, false, null, null);
     }
 
     @Test
     void readOnlyReviewModeStripsTerminalAndEditTools() {
-        // 只读意图（计划模式）才是 READ_ONLY_REVIEW 的来源：全局配的档位不会被它改写。
+        // 只读意图（/plan）才是 READ_ONLY_REVIEW 的来源：执行体自己配的档位不会被改写。
         when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
                 .workspaceType(WorkspaceType.LOCAL).teamSize(10).build()));
-        RuntimeContext context = preparer.prepare(new ChatCommand("你好", SESSION_ID, MODEL_ID, null, null, SubmitMode.PLAN, null, null));
+        RuntimeContext context = preparer.prepare(new ChatCommand("你好", SESSION_ID, MODEL_ID, null, null, true, null, null));
         assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, context.permissionMode());
         var spec = preparer.buildRequest("prompt", context, ToolCatalog.DEFAULT_AGENT_TOOLS).getToolSpec();
         assertTrue(spec.getToolList().contains(ToolCatalog.EDIT_FILE));
@@ -256,7 +255,7 @@ class RequestPreparerExecutionIdentityTest {
                 AgentPermissionMode.FULL_ACCESS);
         RuntimeContext context = RuntimeContextTestSupport.beforeAdmission(identity, null, null,
                 SessionVO.builder().id(SESSION_ID).build(), List.of(), null, null,
-                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null);
+                AgentPermissionMode.FULL_ACCESS, false, null);
 
         assertThrows(IllegalStateException.class, () -> preparer.buildRequest("prompt", context, List.of()));
     }
@@ -268,7 +267,7 @@ class RequestPreparerExecutionIdentityTest {
         RuntimeContext withoutPending = RuntimeContextTestSupport.beforeAdmission(context.executionContext(), context.agentId(),
                 context.teamId(), context.session(), context.messageList(), context.workspace(),
                 context.modelConfig(), context.permissionMode(),
-        context.mode(), null);
+                false, null);
 
         preparer.commitUserMessage(withoutPending);
 

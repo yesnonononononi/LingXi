@@ -6,7 +6,6 @@ import com.summit.dp.execution.RuntimeConfigurationTestSupport;
 import com.summit.dp.session.infrastructure.attachment.LocalSessionAttachmentStore;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.infrastructure.document.*;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -110,7 +109,7 @@ class ChatDocumentResolverTest {
         ChatCommand command = ChatCommand.builder()
                 .input("   ")
                 .target(ChatCommand.Target.ofSession(SESSION))
-                .mode(SubmitMode.AUTO)
+                .plan(false)
                 .attachments(ChatCommand.Attachments.of(List.of(), List.of(), List.of(docId)))
                 .build();
 

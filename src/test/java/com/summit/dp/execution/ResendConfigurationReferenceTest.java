@@ -16,7 +16,6 @@ import com.summit.dp.session.application.service.SessionMessageQueryService;
 import com.summit.dp.shared.vo.SessionMessageVO;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.ChatTurn;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.ResendCommand;
 import com.summit.dp.workflow.application.chat.ResendTargetResolver;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;

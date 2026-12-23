@@ -17,7 +17,6 @@ import {useExecutionBindingLock} from '../../composables/useExecutionBindingLock
 import {isPersistedSessionId} from '../../utils/ids';
 import {ANSWER_CHOICES_KEY, DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
 import type {ChatInputCommands} from '../../types/chatInputCommands';
-import type {ChatMode} from '../../types/chat';
 import type {SelectOption} from '../../types/ui';
 import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import {t} from '../../i18n';
@@ -243,13 +242,13 @@ const handleUpdateModel = (modelId: string | number) => {
 
 const handleInputSend = (
   text: string,
-  mode: ChatMode,
+  plan: boolean,
   _teamId?: string | number | null,
   _agentId?: string | number | null,
   images?: DraftImageRef[],
   attachments?: SessionAttachmentRef[],
 ) => {
-  void handleSendMessage(text, mode, images ?? [], attachments ?? []);
+  void handleSendMessage(text, plan, images ?? [], attachments ?? []);
 };
 </script>
 

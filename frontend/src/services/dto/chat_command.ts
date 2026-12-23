@@ -1,4 +1,3 @@
-import type {SubmitMode} from '../../types/chat';
 import type {ChatInputSchema} from '../../types/chatInputSchema';
 
 export interface ChatCommand {
@@ -12,8 +11,8 @@ export interface ChatCommand {
   workspaceId: string | number | null,
   /* 单 Agent 身份由会话行的 executor_agent_id 承载，请求不再下发；团队会话取指挥者。 */
   agentId?: string | number | null,
-  /* 本次发送意图：AUTO / PLAN / ASK，决定只读收口与工具裁剪。 */
-  mode: SubmitMode,
+  /* 本轮是否为 `/plan` 单轮指令：true = 本轮只读并允许出计划，缺省 false。 */
+  plan: boolean,
   /**
    * 会话草稿里已上传图片的 id。
    *

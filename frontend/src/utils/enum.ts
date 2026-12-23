@@ -20,8 +20,8 @@ export function normalizeEnum<T extends string>(
   return allowed.includes(normalized) ? normalized : fallback;
 }
 
-/** 会话权限档位（可配置选项；READ_ONLY_REVIEW 仅在 Plan 语义下由后端生效，不在菜单展示） */
-export const AGENT_PERMISSION_MODES = ['APPROVAL_REQUIRED', 'DELEGATED_APPROVAL', 'FULL_ACCESS'] as const;
+/** 会话权限档位（四档全可选；只读访问排第一，`/plan` 只是单轮快捷指令，不是档位） */
+export const AGENT_PERMISSION_MODES = ['READ_ONLY_REVIEW', 'APPROVAL_REQUIRED', 'DELEGATED_APPROVAL', 'FULL_ACCESS'] as const;
 export type AgentPermissionMode = (typeof AGENT_PERMISSION_MODES)[number];
 
 export function normalizePermissionMode(

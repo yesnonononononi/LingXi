@@ -33,9 +33,7 @@ interface BindingView {
 interface BindingApi {
   bindings: ComputedRef<BindingView>;
   display: (field: 'teamId' | 'executorAgentId') => string | null;
-  displayChatMode: ComputedRef<string>;
   saveBinding: (patch: Partial<BindingView>) => Promise<boolean>;
-  saveSubmitMode: (mode: string) => Promise<boolean>;
 }
 
 interface WriteResult {
@@ -45,7 +43,7 @@ interface WriteResult {
 }
 
 interface WriteRecord {
-  kind: 'binding' | 'submitMode';
+  kind: 'binding';
   sessionId: string | number;
   payload: unknown;
 }
@@ -59,7 +57,6 @@ function sessionRow(id: string, overrides: Partial<ChatSession> = {}): ChatSessi
     activeTools: [],
     teamId: '11',
     executorAgentId: '21',
-    submitMode: 'AUTO',
     runStatus: 'IDLE',
     ...overrides,
   } as ChatSession;
@@ -74,7 +71,6 @@ interface BindingFixture {
 interface BindingFixtureConfig {
   sessions?: ChatSession[];
   respondBinding?: (sessionId: string | number, binding: BindingView) => Promise<WriteResult>;
-  respondSubmitMode?: (sessionId: string | number, mode: string) => Promise<WriteResult>;
 }
 
 /** 装配被测组合式：服务层 / 提示 / i18n 走桩，会话实体给真实响应式数组（派生值靠它失效）。 */
@@ -87,15 +83,11 @@ function bindingFixture(config: BindingFixtureConfig = {}): BindingFixture & {wr
     writes.push({kind: 'binding', sessionId, payload: binding});
     return {code: 0, data: {id: sessionId, ...binding}};
   });
-  const respondSubmitMode = config.respondSubmitMode ?? (async (sessionId, mode) => {
-    writes.push({kind: 'submitMode', sessionId, payload: mode});
-    return {code: 0, data: {id: sessionId, submitMode: mode}};
-  });
   const module = harness.loadFromSrc('composables/useSessionExecutionBinding.ts', {
     moduleStubs: [
       {
         test: /services[\\/]session$/,
-        exports: {SessionAPI: {updateExecutionBinding: respondBinding, updateSubmitMode: respondSubmitMode}},
+        exports: {SessionAPI: {updateExecutionBinding: respondBinding}},
       },
       {
         test: /services[\\/]interceptor$/,
@@ -129,29 +121,26 @@ function bindingFixture(config: BindingFixtureConfig = {}): BindingFixture & {wr
       if (!target) return;
       target.teamId = vo.teamId ?? null;
       target.executorAgentId = vo.executorAgentId ?? null;
-      target.submitMode = vo.submitMode as ChatSession['submitMode'];
     },
   });
   return {api, activeId, sessions, writes, notices};
 }
 
-test('① 两个会话的绑定各自独立：切会话后展示值与模式徽标全跟随', () => {
+test('① 两个会话的绑定各自独立：切会话后展示值全跟随', () => {
   const {api, activeId} = bindingFixture({
     sessions: [
-      sessionRow('1001', {teamId: '11', executorAgentId: null, submitMode: 'AUTO'}),
-      sessionRow('1002', {teamId: null, executorAgentId: '22', submitMode: 'PLAN'}),
+      sessionRow('1001', {teamId: '11', executorAgentId: null}),
+      sessionRow('1002', {teamId: null, executorAgentId: '22'}),
     ],
   });
 
   assert.equal(api.display('teamId'), '11');
   assert.equal(api.display('executorAgentId'), null);
-  assert.equal(api.displayChatMode.value, 'auto');
 
   activeId.value = '1002';
 
   assert.equal(api.display('teamId'), null, '切会话后不得残留上一个会话的团队');
   assert.equal(api.display('executorAgentId'), '22');
-  assert.equal(api.displayChatMode.value, 'plan');
 });
 
 test('② 新建会话的请求体只带 name 与 workspaceId：团队不再随创建下发', async () => {

@@ -14,7 +14,6 @@ import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.BypassSettings;
 import com.summit.dp.user_configs.application.vo.SettingsView;
@@ -86,7 +85,7 @@ class RequestPreparerGoalJudgeGateTest {
     }
 
     private static ChatCommand command() {
-        return new ChatCommand("你好", SESSION_ID, null, null, null, SubmitMode.AUTO, null, null);
+        return new ChatCommand("你好", SESSION_ID, null, null, null, false, null, null);
     }
 
     /** 未配旁路模型的设置：主对话模型有绑定，{@code bypass().modelId()} 为空。 */

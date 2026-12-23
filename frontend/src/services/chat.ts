@@ -289,11 +289,10 @@ export const chatApi = {
               workspaceId: item.workspaceId ? String(item.workspaceId) : undefined,
               cwd: item.cwd ?? null,
               workDir: item.workDir || item.cwd || undefined,
-              // 执行绑定必须随会话下发：侧栏徽标与发送意图由会话行派生（权限档位是 Agent 记录上的属性，不在这里）
+              // 执行绑定必须随会话下发：侧栏徽标由会话行派生（权限档位是 Agent 记录上的属性，不在这里）
               teamId: item.teamId ?? null,
               executorAgentId: item.executorAgentId ?? null,
               executorAgentName: item.executorAgentName ?? null,
-              submitMode: item.submitMode,
               createdAt,
               lastActivityAt: parseTimestampOr(item.lastActivityTime ?? item.createTime, Date.now()),
               modelId: '',
@@ -553,7 +552,6 @@ export const chatApi = {
           teamId: meta?.teamId ?? null,
           executorAgentId: meta?.executorAgentId ?? null,
           executorAgentName: meta?.executorAgentName ?? null,
-          submitMode: meta?.submitMode,
           agentId: meta?.agentId,
           rootSessionId: meta?.rootSessionId,
           source: meta?.source,

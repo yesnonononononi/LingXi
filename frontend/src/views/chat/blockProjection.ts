@@ -148,8 +148,7 @@ export function buildUserMessageFromTurnView(
     inputSchemas: view.userInputSchemas ? cloneInputSchemas(view.userInputSchemas) : [],
     timestamp: fallbackTimestamp,
     turnId: view.turnId,
-    // 发送意图与目标随视图落到用户气泡上：气泡上的 /plan 标签只认这两格。
-    submitMode: view.submitMode ?? undefined,
+    // 目标随视图落到用户气泡上：气泡上的 🎯 标签只认这一格。
     goalId: view.goalId ?? undefined,
   };
 }
@@ -161,7 +160,7 @@ function copyAttachment(attachment: MessageAttachment): MessageAttachment {
 /**
  * 权威视图 → 已存在的用户气泡。
  *
- * <p>整组同步包括正文、图片、文件附件元信息及发送意图快照，避免本地乐观气泡与历史视图分叉。</p>
+ * <p>整组同步包括正文、图片、文件附件元信息及目标快照，避免本地乐观气泡与历史视图分叉。</p>
  */
 export function syncUserMessageFromView(userMessage: ChatMessage, view: TurnViewVO): void {
   if (view.userMessageId != null) userMessage.serverMessageId = view.userMessageId;
@@ -171,7 +170,6 @@ export function syncUserMessageFromView(userMessage: ChatMessage, view: TurnView
   if (view.userImageUrls !== undefined) userMessage.imageUrls = [...view.userImageUrls];
   if (view.userAttachments !== undefined) userMessage.attachments = view.userAttachments.map(copyAttachment);
   if (view.userInputSchemas !== undefined) userMessage.inputSchemas = cloneInputSchemas(view.userInputSchemas);
-  if (view.submitMode !== undefined) userMessage.submitMode = view.submitMode ?? undefined;
   if (view.goalId !== undefined) userMessage.goalId = view.goalId ?? undefined;
 }
 

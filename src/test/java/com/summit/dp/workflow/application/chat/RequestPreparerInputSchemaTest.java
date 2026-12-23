@@ -18,7 +18,6 @@ import com.summit.dp.session.domain.model.MessageAttachment;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.shared.vo.SessionVO;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
@@ -78,7 +77,7 @@ class RequestPreparerInputSchemaTest {
         return ChatCommand.builder()
                 .input(input)
                 .target(ChatCommand.Target.ofSession(SESSION_ID))
-                .mode(SubmitMode.AUTO)
+                .plan(false)
                 .attachments(ChatCommand.Attachments.of(List.of(draftImageIds), List.of(), List.of()))
                 .inputSchemas(schemas)
                 .build();

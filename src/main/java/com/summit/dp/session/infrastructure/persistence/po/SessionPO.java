@@ -102,14 +102,6 @@ public class SessionPO {
      */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long executorAgentId;
-    /**
-     * 会话当前发送意图（AUTO / PLAN / ASK，列 NOT NULL）；缺省 {@code AUTO}。
-     *
-     * <p><b>必须 ALWAYS</b>：意图要「整行回写也要算数」，不能只靠插入时的默认值。</p>
-     */
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
-    private String submitMode;
-
     /** 会话来源（USER / SCHEDULED）：创建时确定，不允许旁路 updateById 覆写。 */
     @TableField(value = "source", updateStrategy = FieldStrategy.NEVER)
     private String source;

@@ -3,7 +3,6 @@ package com.summit.dp.workflow.application.linereview;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.session.domain.model.CodeReviewSchema;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.api.request.LineReviewRequest;
 import com.summit.dp.workflow.application.chat.ChatAcceptanceVO;
 import com.summit.dp.workflow.application.chat.ChatCommand;
@@ -66,7 +65,7 @@ class LineReviewServiceTest {
         assertEquals("这里补上 inputSchemas", schema.items().getFirst().comment());
 
         assertEquals(SESSION_ID, command.sessionId());
-        assertEquals(SubmitMode.AUTO, command.submitMode());
+        assertEquals(false, command.plan());
         assertTrue(command.draftImageIds().isEmpty(), "行评论不带草稿图");
         assertTrue(command.attachmentIds().isEmpty(), "行评论不带附件");
         assertNotNull(command.commandId(), "幂等键必须自带");

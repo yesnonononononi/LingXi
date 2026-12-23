@@ -6,7 +6,6 @@ import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.vo.SessionVO;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.sandbox.windows.WindowsWorkspaceSpec;
 import org.junit.jupiter.api.DisplayName;
@@ -88,6 +87,6 @@ class RequestPreparerResendTest {
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null, SessionVO.builder().id(SESSION_ID).build(),
                 List.of(), workspace,
                 TextModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName("m").build(),
-                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null, false);
+                AgentPermissionMode.FULL_ACCESS, false, null, false);
     }
 }

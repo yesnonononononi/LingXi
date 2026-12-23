@@ -67,7 +67,7 @@ public class AcpSessionController {
         return Result.success(facade.rename(id, request == null ? null : request.title()));
     }
 
-    @Operation(summary = "更新会话级配置（mode / modelId / permissionMode）")
+    @Operation(summary = "更新会话级配置（modelId / permissionMode）")
     @PatchMapping("/{id}/config")
     public Result<SessionSnapshot> patchConfig(@PathVariable long id,
                                                @RequestBody(required = false) AcpRequests.ConfigPatchRequest request) {

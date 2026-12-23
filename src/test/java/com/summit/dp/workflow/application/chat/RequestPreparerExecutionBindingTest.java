@@ -14,6 +14,7 @@ import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
+import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.model.WorkspaceType;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.shared.vo.WorkspaceVO;
@@ -21,7 +22,6 @@ import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.turn.application.service.ChatTurnService;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
@@ -40,7 +40,7 @@ import static org.mockito.Mockito.*;
 
 /**
  * 读侧单点 {@code RequestPreparer#resolveBinding}：身份（团队指挥者 > 会话执行体 > 内置默认智能体）
- * 与档位（任务覆写 > 执行体的权限档位 → 只读收口），以及受理时把发送意图写回会话行。
+ * 与档位（任务覆写 > 执行体的权限档位，/plan 轮次以只读访问档位执行）。
  *
  * <p>身份来自会话行、模型仍按全局设置 / Agent 预设解析、权限档位是 Agent 粒度的属性（全局权限
  * 就是默认智能体的那一档）：这里同时钉住三者没有互相污染。</p>
@@ -125,8 +125,8 @@ class RequestPreparerExecutionBindingTest {
         when(sessionService.findById(SESSION_ID)).thenReturn(Result.success(session));
     }
 
-    private static ChatCommand command(SubmitMode mode) {
-        return new ChatCommand("你好", SESSION_ID, null, null, null, mode, null, null);
+    private static ChatCommand command(boolean plan) {
+        return new ChatCommand("你好", SESSION_ID, null, null, null, plan, null, null);
     }
 
     @Test
@@ -135,7 +135,7 @@ class RequestPreparerExecutionBindingTest {
         stubSession(SessionVO.builder().id(SESSION_ID).teamId(TEAM_ID)
                 .executorAgentId(EXECUTOR_AGENT_ID).build());
 
-        RuntimeContext context = preparer.prepare(command(SubmitMode.AUTO));
+        RuntimeContext context = preparer.prepare(command(false));
 
         assertEquals(TEAM_ID, context.teamId());
         assertEquals(COMMANDER_AGENT_ID, context.agentId());
@@ -148,7 +148,7 @@ class RequestPreparerExecutionBindingTest {
     void executorAgentSessionResolvesThatAgent() {
         stubSession(SessionVO.builder().id(SESSION_ID).executorAgentId(EXECUTOR_AGENT_ID).build());
 
-        RuntimeContext context = preparer.prepare(command(SubmitMode.AUTO));
+        RuntimeContext context = preparer.prepare(command(false));
 
         assertNull(context.teamId());
         assertEquals(EXECUTOR_AGENT_ID, context.agentId());
@@ -162,7 +162,7 @@ class RequestPreparerExecutionBindingTest {
     void bareSessionFallsBackToDefaultAgentAndUsesGlobalModel() {
         stubSession(SessionVO.builder().id(SESSION_ID).build());
 
-        RuntimeContext context = preparer.prepare(command(SubmitMode.AUTO));
+        RuntimeContext context = preparer.prepare(command(false));
 
         assertEquals(RequestPreparerTestSupport.DEFAULT_AGENT_ID, context.agentId(), "未指定执行体即默认智能体");
         assertEquals("model-" + SETTINGS_MODEL_ID, context.modelConfig().getModelName());
@@ -176,7 +176,7 @@ class RequestPreparerExecutionBindingTest {
         stubSession(SessionVO.builder().id(SESSION_ID).build());
         stubDefaultAgentMode(AgentPermissionMode.FULL_ACCESS);
 
-        RuntimeContext context = preparer.prepare(command(SubmitMode.PLAN));
+        RuntimeContext context = preparer.prepare(command(true));
 
         assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, context.permissionMode());
         assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, context.executionContext().permissionMode());
@@ -188,7 +188,7 @@ class RequestPreparerExecutionBindingTest {
         stubSession(SessionVO.builder().id(SESSION_ID).build());
         stubDefaultAgentMode(AgentPermissionMode.DELEGATED_APPROVAL);
 
-        RuntimeContext context = preparer.prepare(command(SubmitMode.AUTO));
+        RuntimeContext context = preparer.prepare(command(false));
 
         assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, context.permissionMode());
         assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, context.executionContext().permissionMode());
@@ -204,7 +204,7 @@ class RequestPreparerExecutionBindingTest {
         stubAgent(EXECUTOR_AGENT_ID, AgentPermissionMode.FULL_ACCESS);
         stubDefaultAgentMode(AgentPermissionMode.APPROVAL_REQUIRED);
 
-        RuntimeContext context = preparer.prepare(command(SubmitMode.AUTO));
+        RuntimeContext context = preparer.prepare(command(false));
 
         assertEquals(AgentPermissionMode.FULL_ACCESS, context.permissionMode());
         assertEquals(AgentPermissionMode.FULL_ACCESS, context.executionContext().permissionMode());
@@ -216,21 +216,32 @@ class RequestPreparerExecutionBindingTest {
         stubSession(SessionVO.builder().id(SESSION_ID).teamId(TEAM_ID).build());
         stubAgent(COMMANDER_AGENT_ID, AgentPermissionMode.DELEGATED_APPROVAL);
 
-        RuntimeContext context = preparer.prepare(command(SubmitMode.AUTO));
+        RuntimeContext context = preparer.prepare(command(false));
 
         assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, context.permissionMode());
     }
 
     @Test
-    @DisplayName("受理这一刻把本轮发送意图写回会话行（界面徽标与斜杠命令读的是这一列）")
-    void commitWritesSubmitModeToSessionRow() {
+    @DisplayName("/plan 落在只读访问档位上：受理前直接拒，不静默退化成普通只读轮")
+    void planCommandIsRejectedUnderReadOnlyAccessTier() {
         stubSession(SessionVO.builder().id(SESSION_ID).build());
-        when(chatTurnService.acceptTurn(anyLong(), any(), any(), any(), any(), any(), any())).thenReturn(9001L);
-        RuntimeContext context = preparer.prepare(command(SubmitMode.PLAN));
+        stubDefaultAgentMode(AgentPermissionMode.READ_ONLY_REVIEW);
 
-        Long turnId = preparer.commitUserMessage(context);
+        ClientException error = assertThrows(ClientException.class, () -> preparer.prepare(command(true)));
 
-        assertEquals(9001L, turnId);
-        verify(sessionRepository).changeSubmitMode(SESSION_ID, SubmitMode.PLAN);
+        assertTrue(error.getMessage().contains("只读访问"), error.getMessage());
+    }
+
+    @Test
+    @DisplayName("/plan 轮次把生效档位收口为只读访问，写工具与终端一并拦掉")
+    void planCommandForcesReadOnlyAccessForTheRound() {
+        stubSession(SessionVO.builder().id(SESSION_ID).build());
+        stubDefaultAgentMode(AgentPermissionMode.FULL_ACCESS);
+
+        RuntimeContext context = preparer.prepare(command(true));
+
+        assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, context.permissionMode(),
+                "/plan 是不落库的单轮开关，本轮以只读访问档位执行");
+        assertTrue(context.plan());
     }
 }

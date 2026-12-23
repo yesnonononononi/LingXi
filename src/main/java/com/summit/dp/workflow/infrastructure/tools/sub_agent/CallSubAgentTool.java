@@ -17,6 +17,7 @@ import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
 import com.summit.dp.execution.ExecutionEventMetadata;
 import com.summit.dp.shared.exception.ClientException;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.application.port.ToolCatalog;
@@ -183,6 +184,11 @@ public class CallSubAgentTool implements ToolExecutor {
     private ToolExecuteResult delegateExternal(ToolExecution toolExecution,
                                                CallSubAgentToolArgument argument,
                                                String workDir) {
+        // 只读父执行一律不得委派外部 ACP：远端 Agent 的档位不由本机约束，无法保证本轮只读。
+        if (toolScope.callerPermissionMode(toolExecution) == AgentPermissionMode.READ_ONLY_REVIEW) {
+            return ToolExecuteResult.err("当前执行处于只读访问档位，不能委派外部 ACP 代理："
+                    + "远端档位不受本机约束，无法保证本轮只读；请改用只读访问档位的本地智能体");
+        }
         if (acpPeerRegistryService == null || externalAsyncDelegationSubmitter == null) {
             return ToolExecuteResult.err("外部 ACP 委派能力未启用");
         }

@@ -4,6 +4,7 @@ import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.team.application.vo.TeamVO;
@@ -49,9 +50,10 @@ public class SubAgentToolScope {
     }
 
     /**
-     * 委派目标的资格判定：团队模式看名单，通用模式看「可委派」标记，两种模式都拒绝委派给自己。
+     * 委派目标的资格判定：团队模式看名单，通用模式看「可委派」标记，两种模式都拒绝委派给自己；
+     * 只读父执行还额外要求目标本身也是只读访问（见 {@link #validateReadOnlyDelegation}）。
      *
-     * <p>两条来源互斥且各有权威：团队会话以团队名单为准（成员不必标记通用），非团队会话以
+     * <p>三条来源各自有权威：团队会话以团队名单为准（成员不必标记通用），非团队会话以
      * {@code agent.delegatable} 为准。目录已经按标记过滤过，入口这一层再校验一次不是冗余 ——
      * 模型完全可以猜一个未标记的 id，只靠提示词约束等于没约束。</p>
      */
@@ -63,12 +65,41 @@ public class SubAgentToolScope {
         if (Objects.equals(agentId, resolveCallerAgentId(toolExecution))) {
             return ToolExecuteResult.err("不能委派任务给自己");
         }
+        ToolExecuteResult readOnlyGate = validateReadOnlyDelegation(agent, toolExecution);
+        if (readOnlyGate != null) {
+            return readOnlyGate;
+        }
         if (team != null) {
             return validateMembership(agentId, team);
         }
         return Boolean.TRUE.equals(agent.getDelegatable())
                 ? null
                 : ToolExecuteResult.err("指定的 Agent 未被标记为通用子代理，无法委派: " + agentId);
+    }
+
+    /**
+     * 只读父执行的委派门禁：只读档只能派给同为只读访问档位的本地 Agent。
+     *
+     * <p>子执行按自己的档位跑（不继承父级），所以不设这道门禁的话，只读档只要委派一个可写的子 Agent
+     * 就等于绕过了本轮只读 —— 沙箱与工具集都是子 Agent 自己的。
+     */
+    private ToolExecuteResult validateReadOnlyDelegation(AgentVO agent, ToolExecution toolExecution) {
+        if (callerPermissionMode(toolExecution) != AgentPermissionMode.READ_ONLY_REVIEW) {
+            return null;
+        }
+        if (AgentPermissionMode.parse(agent.getPermissionMode()) == AgentPermissionMode.READ_ONLY_REVIEW) {
+            return null;
+        }
+        return ToolExecuteResult.err("当前执行处于只读访问档位，只能委派同为只读访问的智能体；"
+                + "「" + agent.getName() + "」不是只读访问档位，请换用可写档位后再委派");
+    }
+
+    /**
+     * 调用方（父执行）的生效档位：随 AgentRequest attributes 流动，框架序列化进执行快照，
+     * 挂起恢复后原样回来，不重新查库。
+     */
+    public AgentPermissionMode callerPermissionMode(ToolExecution toolExecution) {
+        return AgentPermissionMode.from(toolExecution == null ? null : toolExecution.getAttributes());
     }
 
     /** 调用方 Agent 身份：根执行与子执行的 {@code AGENT_ID} 都由请求准备阶段写入。 */

@@ -37,8 +37,6 @@ public record TurnViewVO(
         @JsonProperty("parentTurnId") Long parentTurnId,
         // 「本轮改动」清单：随视图同帧下发，卡片不再自己请求汇总（详见 TurnFileChangeVO）。
         @JsonProperty("fileChanges") List<TurnFileChangeVO> fileChanges,
-        // 发送意图快照：历史与实时同源，前端据此在气泡上标出「这条是计划模式发出的」。
-        @JsonProperty("submitMode") String submitMode,
         // 本轮受理时生效的会话目标 ID；null = 本轮没有目标。
         @JsonProperty("goalId") Long goalId,
         // 用户提问附带的会话文件元数据；与 userImageUrls 对称，不把模型指令塞进 userMessage。
@@ -49,22 +47,22 @@ public record TurnViewVO(
     public TurnViewVO(Long sessionId, Long turnId, String status, long viewVersion, String userMessage,
                       List<String> userImageUrls, List<Block> blocks, ContextUsageMetric metric, Long userMessageId,
                       List<ResumeSupplementVO> resumeSupplements, Long parentTurnId,
-                      List<TurnFileChangeVO> fileChanges, String submitMode, Long goalId) {
+                      List<TurnFileChangeVO> fileChanges, Long goalId) {
         this(sessionId, turnId, status, viewVersion, userMessage, userImageUrls, blocks, metric, userMessageId,
-                resumeSupplements, parentTurnId, fileChanges, submitMode, goalId, List.of(), List.of());
+                resumeSupplements, parentTurnId, fileChanges, goalId, List.of(), List.of());
     }
 
     public TurnViewVO(Long sessionId, Long turnId, String status, long viewVersion, String userMessage,
                       List<String> userImageUrls, List<Block> blocks, ContextUsageMetric metric, Long userMessageId,
                       List<ResumeSupplementVO> resumeSupplements) {
         this(sessionId, turnId, status, viewVersion, userMessage, userImageUrls, blocks, metric, userMessageId,
-                resumeSupplements, null, List.of(), null, null, List.of(), List.of());
+                resumeSupplements, null, List.of(), null, List.of(), List.of());
     }
 
     public TurnViewVO(Long sessionId, Long turnId, String status, long viewVersion, String userMessage,
                       List<String> userImageUrls, List<Block> blocks, ContextUsageMetric metric, Long userMessageId) {
         this(sessionId, turnId, status, viewVersion, userMessage, userImageUrls, blocks, metric, userMessageId,
-                List.of(), null, List.of(), null, null, List.of(), List.of());
+                List.of(), null, List.of(), null, List.of(), List.of());
     }
 
     public TurnViewVO {
@@ -79,7 +77,7 @@ public record TurnViewVO(
     /** 保留整轮元数据、仅替换块列表（供块级增量推送复用）。 */
     public TurnViewVO withBlocks(List<Block> nextBlocks) {
         return new TurnViewVO(sessionId, turnId, status, viewVersion, userMessage, userImageUrls, nextBlocks,
-                metric, userMessageId, resumeSupplements, parentTurnId, fileChanges, submitMode, goalId,
+                metric, userMessageId, resumeSupplements, parentTurnId, fileChanges, goalId,
                 userAttachments, userInputSchemas);
     }
 }

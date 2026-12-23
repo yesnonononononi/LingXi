@@ -12,7 +12,6 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.ChatTurn;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.application.chat.impl.ChatServiceImpl;
@@ -104,7 +103,7 @@ class ChatAcceptanceEndpointTest {
     }
 
     private static ChatCommand command(String input) {
-        return new ChatCommand(input, ROOT_SESSION_ID, 7L, null, null, SubmitMode.AUTO, List.of(), List.of());
+        return new ChatCommand(input, ROOT_SESSION_ID, 7L, null, null, false, List.of(), List.of());
     }
 
     private static RuntimeContext context(String executionId) {
@@ -112,7 +111,7 @@ class ChatAcceptanceEndpointTest {
                 null, 7L, AgentPermissionMode.FULL_ACCESS);
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(ROOT_SESSION_ID).build(), List.of(), null, null,
-                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null);
+                AgentPermissionMode.FULL_ACCESS, false, null);
     }
 
     @Test
@@ -160,7 +159,7 @@ class ChatAcceptanceEndpointTest {
     @Test
     @DisplayName("幂等回放：同一命令重试直接返回原轮次，不再解析、不再受理")
     void repeatedCommandReplaysOriginalTurnWithoutAcceptingAgain() {
-        ChatCommand repeated = new ChatCommand("你好", ROOT_SESSION_ID, 7L, null, null, SubmitMode.AUTO,
+        ChatCommand repeated = new ChatCommand("你好", ROOT_SESSION_ID, 7L, null, null, false,
                 List.of(), List.of(), "cmd-replay-1");
         when(chatTurns.findByCommandId("cmd-replay-1"))
                 .thenReturn(Optional.of(ChatTurn.builder().id(9101L).sessionId(ROOT_SESSION_ID).build()));
@@ -240,7 +239,7 @@ class ChatAcceptanceEndpointTest {
 
     @Test
     void newSessionUsesThePreparedIdentityWhenTheRequestUsesTheZeroSentinel() {
-        ChatCommand command = new ChatCommand("新会话", 0L, 7L, null, null, SubmitMode.AUTO, List.of(), List.of());
+        ChatCommand command = new ChatCommand("新会话", 0L, 7L, null, null, false, List.of(), List.of());
         RuntimeContext context = context("101");
         when(requestPreparer.prepare(command)).thenReturn(context);
         when(chatExecutor.admit(any(RuntimeContext.class), any())).thenReturn(context.withTurnId(901L));

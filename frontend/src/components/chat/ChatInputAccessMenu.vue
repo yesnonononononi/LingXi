@@ -2,8 +2,8 @@
 /**
  * 输入区「工作区权限」上拉框。
  *
- * <p>档位名与警示判据全部读 `accessModePresentation`，与安全中心共用同一份真源：
- * 本地环境没有沙箱，只读档只剩「文件工具被禁用」，这里也必须照实说。</p>
+ * <p>四档全可选（只读访问排第一）：档位名与警示判据全部读 `accessModePresentation`，
+ * 与安全中心共用同一份真源；只读访问档位禁用终端与文件写工具，也照实说。</p>
  *
  * <p>「沙箱拦得住谁」这条约束不分档位、只分环境，所以不写在每一档下面，改成标题旁常驻的感叹号悬停说明：
  * 沙箱里它拦终端不拦文件，本地两个都不拦。非沙箱环境下图标转成警示色，提示这份权限清单本身就是漏的。</p>
@@ -39,7 +39,12 @@ const emit = defineEmits<{
   (e: 'openSecurity'): void;
 }>();
 
-const MODES: AgentPermissionMode[] = ['APPROVAL_REQUIRED', 'DELEGATED_APPROVAL', 'FULL_ACCESS'];
+const MODES: AgentPermissionMode[] = [
+  'READ_ONLY_REVIEW',
+  'APPROVAL_REQUIRED',
+  'DELEGATED_APPROVAL',
+  'FULL_ACCESS',
+];
 
 const sandboxState = computed(() => resolveSandboxState(props.envType));
 

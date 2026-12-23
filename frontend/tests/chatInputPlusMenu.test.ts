@@ -43,7 +43,6 @@ function mountMenu(t: unknown, overrides: Record<string, unknown> = {}) {
   });
   const root = harness.mountComponent(t, component, {
     isDark: false,
-    mode: 'auto',
     teams: [],
     skills: SKILLS,
     skillsLoading: false,
@@ -114,11 +113,11 @@ test('不画展开箭头的只有直动作条目：判定靠 run 标记，不写
   // 展开箭头 = 分组行末尾描边 2.2 的 chevron（行内图标都是 1.7），按描边区分不依赖具体路径
   const chevron = (node: MemoryNode): boolean => node.tag === 'svg' && String(node.props['stroke-width'] ?? '') === '2.2';
   const rows = harness.findAll(root, node => node.tag === 'button' && text(node).length > 0
-    && ['添加文件', '模式', '协作', '技能', 'MCP', '插件'].some(label => text(node).includes(label)));
+    && ['添加文件', '协作', '技能', 'MCP', '插件'].some(label => text(node).includes(label)));
 
   const withArrow = rows.filter(row => harness.find(row, chevron) != null).map(row => text(row).trim());
-  assert.deepEqual(withArrow, ['模式', '协作', '技能', 'MCP', '插件'],
-    `展开箭头只应出现在五个可展开分组上，实际 ${JSON.stringify(withArrow)}`);
+  assert.deepEqual(withArrow, ['协作', '技能', 'MCP', '插件'],
+    `展开箭头只应出现在四个可展开分组上，实际 ${JSON.stringify(withArrow)}`);
 
   const directRows = harness.findAll(root, node => node.tag === 'button' && node.props['data-group-action'] === '');
   assert.equal(directRows.length, 1, `直动作条目应恰好一个（添加文件），实际 ${directRows.length}`);

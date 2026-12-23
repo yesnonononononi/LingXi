@@ -5,7 +5,6 @@ import com.summit.core.agent.Execution;
 import com.summit.core.agent.ExecutionState;
 import com.summit.core.runtime.loop.ExecutionControl;
 import com.summit.dp.session.application.service.ModelContextService;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.infrastructure.harness.agent.SubAgent;
 import com.summit.dp.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
@@ -50,7 +49,7 @@ class ExecutionLaunchEntryTest {
                 new StartupFailureCloser(mock(ExecutionControl.class)), gateway);
 
         executor.submitAsync(RuntimeContextTestSupport.beforeAdmission(executionContext, null, null, null, null, null, null, null,
-                SubmitMode.AUTO, null).withExecution(Execution.builder().id(EXECUTION_ID_TEXT).agentId("chatAgent")
+                false, null).withExecution(Execution.builder().id(EXECUTION_ID_TEXT).agentId("chatAgent")
                 .executionState(ExecutionState.RUNNING)
                 .agentRequest(AgentRequest.builder().executionId(EXECUTION_ID_TEXT).build())
                 .build()));

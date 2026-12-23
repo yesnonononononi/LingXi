@@ -3,7 +3,6 @@ package com.summit.dp.workflow.pending;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.workflow.infrastructure.config.JsonConfig;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.domain.pending.model.PendingTask;
 import com.summit.dp.workflow.infrastructure.persistence.mapper.PendingTaskMapper;
 import com.summit.dp.workflow.infrastructure.persistence.repository.PendingTaskRepositoryImpl;
@@ -67,7 +66,7 @@ class PendingTaskInputSchemaPersistenceTest {
         long taskId = 2107000000000000501L;
         List<ChatInputSchema> schemas = List.of(codeReview(), imageReview());
         tasks.save(PendingTask.enqueue(taskId, SESSION, "排队里带评论",
-                List.of(), schemas, 9L, "/ws-3", SubmitMode.AUTO, null, Instant.now()));
+                List.of(), schemas, 9L, "/ws-3", false, null, Instant.now()));
 
         String json = rawColumn(taskId);
         assertNotNull(json, "有 Schema 的任务必须写出 CLOB");
@@ -86,7 +85,7 @@ class PendingTaskInputSchemaPersistenceTest {
     void legacyNullColumnReadsBackAsEmptySchemas() {
         long taskId = 2107000000000000502L;
         tasks.save(PendingTask.enqueue(taskId, SESSION, "早于本列的排队任务",
-                List.of(), 9L, "/ws-3", SubmitMode.AUTO, null, Instant.now()));
+                List.of(), 9L, "/ws-3", false, null, Instant.now()));
 
         assertNull(rawColumn(taskId));
         assertTrue(tasks.findById(taskId).orElseThrow().getInputSchemas().isEmpty());
@@ -97,7 +96,7 @@ class PendingTaskInputSchemaPersistenceTest {
     void corruptColumnFailsLoudlyInsteadOfDroppingTheComment() {
         long taskId = 2107000000000000503L;
         tasks.save(PendingTask.enqueue(taskId, SESSION, "排队里带评论",
-                List.of(), List.of(codeReview()), 9L, "/ws-3", SubmitMode.AUTO, null, Instant.now()));
+                List.of(), List.of(codeReview()), 9L, "/ws-3", false, null, Instant.now()));
         database.execute("update pending_task set input_schemas = 'not-json' where id = " + taskId);
 
         ClientException rejected = assertThrows(ClientException.class, () -> tasks.findById(taskId));

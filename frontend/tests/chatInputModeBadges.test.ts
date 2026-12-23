@@ -139,23 +139,20 @@ test('未选团队：不渲染协作徽标（不靠占位文案撑场面）', as
   assert.equal(byTestId(root, 'chat-input-team-badge'), undefined, '没选团队就不该有协作徽标');
 });
 
-test('协作徽标与 /plan、/agent 同一种纯文本形态：蓝字、无背景、无边框、无 × 按钮', async t => {
+test('协作徽标与 /agent、Skill 同一种纯文本形态：蓝字、无背景、无边框、无 × 按钮', async t => {
   const root = mountInputArea(t, {
     selectedTeamId: 7,
     selectedAgentId: 9,
     agents: [{id: 9, name: '架构师'}],
-    mode: 'plan',
   });
   await nextTick();
 
-  const planBadge = byTestId(root, 'chat-input-plan-badge');
-  assert.ok(planBadge, 'plan 模式必须有 /plan 徽标');
   const agentBadge = byTestId(root, 'chat-input-agent-badge');
   assert.ok(agentBadge, '选中 Agent 必须有 /agent 徽标');
   const teamBadge = byTestId(root, 'chat-input-team-badge');
   assert.ok(teamBadge, '协作模式必须有团队徽标');
 
-  for (const [name, node] of [['/plan', planBadge!], ['/agent', agentBadge!], ['团队', teamBadge!]] as const) {
+  for (const [name, node] of [['/agent', agentBadge!], ['团队', teamBadge!]] as const) {
     const cls = classOf(node);
     assert.ok(cls.includes('text-lx-accent'), `${name} 必须为蓝色字体，实际「${cls}」`);
     assert.ok(!cls.includes('bg-'), `${name} 不得有背景色，实际「${cls}」`);
@@ -183,10 +180,10 @@ async function pickSkillFromPlusMenu(root: MemoryNode, skillName: string): Promi
 }
 
 test('选中 Skill 后展示技能名称占位标签（蓝色字体、无背景和框），发送时以技能 Schema 携带并清空标签', async t => {
-  const sent: Array<{text: string; mode: string; schemas: Array<{type: string; name?: string}>}> = [];
+  const sent: Array<{text: string; plan: boolean; schemas: Array<{type: string; name?: string}>}> = [];
   const root = mountInputArea(t, {
-    onSendMessage: (msg: string, mode: string, _team: unknown, _agent: unknown, _images: unknown, _attachments: unknown, schemas: Array<{type: string; name?: string}>) => {
-      sent.push({text: msg, mode, schemas: schemas ?? []});
+    onSendMessage: (msg: string, plan: boolean, _team: unknown, _agent: unknown, _images: unknown, _attachments: unknown, schemas: Array<{type: string; name?: string}>) => {
+      sent.push({text: msg, plan, schemas: schemas ?? []});
     },
   });
   await nextTick();
@@ -230,7 +227,7 @@ test('选中 Skill 后展示技能名称占位标签（蓝色字体、无背景�
 test('只选 Skill 不写正文也可提交：正文为空，载荷带技能 Schema', async t => {
   const sent: Array<{text: string; schemas: Array<{type: string; name?: string}>}> = [];
   const root = mountInputArea(t, {
-    onSendMessage: (msg: string, _mode: string, _team: unknown, _agent: unknown, _images: unknown, _attachments: unknown, schemas: Array<{type: string; name?: string}>) => {
+    onSendMessage: (msg: string, _plan: boolean, _team: unknown, _agent: unknown, _images: unknown, _attachments: unknown, schemas: Array<{type: string; name?: string}>) => {
       sent.push({text: msg, schemas: schemas ?? []});
     },
   });
@@ -285,7 +282,7 @@ test('会话目标徽标：有 activeGoal 才出现，与 /plan 同款样式，�
   assert.ok(goalBadge, '有目标时必须出现目标徽标');
   assert.ok(text(goalBadge!).includes('把测试补到全绿'), `徽标必须显示目标正文，实际「${text(goalBadge!)}」`);
   const goalCls = classOf(goalBadge!);
-  assert.ok(goalCls.includes('text-lx-accent'), `目标徽标必须与 /plan 同为蓝色字体，实际「${goalCls}」`);
+  assert.ok(goalCls.includes('text-lx-accent'), `目标徽标必须为蓝色字体，实际「${goalCls}」`);
   assert.ok(!goalCls.includes('bg-'), `目标徽标不得有背景色，实际「${goalCls}」`);
 
   click(goalBadge!);
@@ -353,14 +350,11 @@ test('浏览器填入页面上下文后展示页面标题占位标签（蓝色�
   assert.equal(byTestId(root, 'chat-input-page-badge'), undefined, '发送后应清空页面标签');
 });
 
-test('点协作徽标只退协作：updateTeam(null)，模式不动；锁定态点击不派发', async t => {
+test('点协作徽标只退协作：updateTeam(null)，锁定态点击不派发', async t => {
   const updates: unknown[] = [];
-  const modeUpdates: unknown[] = [];
   const root = mountInputArea(t, {
     selectedTeamId: 7,
-    mode: 'plan',
     onUpdateTeam: (value: unknown) => { updates.push(value); },
-    onUpdateMode: (value: unknown) => { modeUpdates.push(value); },
   });
   await nextTick();
 
@@ -370,7 +364,6 @@ test('点协作徽标只退协作：updateTeam(null)，模式不动；锁定态�
   click(badge!);
   await nextTick();
   assert.deepEqual(updates, [null], `点徽标必须派发 updateTeam(null)，实际 ${JSON.stringify(updates)}`);
-  assert.deepEqual(modeUpdates, [], '退出协作不得顺手改模式');
 
   // 运行中锁定：徽标仍要显示（它是事实投影），但点击只是白跑一次必定被拒的往返。
   const locked = mountInputArea(t, {

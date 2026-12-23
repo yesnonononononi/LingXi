@@ -1,7 +1,6 @@
 package com.summit.dp.workflow.application.chat;
 
 import com.summit.dp.session.domain.model.ChatInputSchema;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import lombok.Builder;
 
 import java.util.List;
@@ -19,8 +18,11 @@ import java.util.List;
 public record ChatCommand(
         String input,
         Target target,
-        /* 本次发送意图；null 按普通提问处理。 */
-        SubmitMode mode,
+        /**
+         * 本轮是否为 {@code /plan} 快捷命令：只约束本轮（以只读访问档位执行并允许 {@code create_plan}），
+         * 既不落到会话行也不落到轮次行 —— 单轮指令开关，不是模式。
+         */
+        boolean plan,
         Attachments attachments,
         /**
          * 本轮的结构化输入 Schema（代码行评论 / 图片截取评论）：语义事实与图片引用，
@@ -97,9 +99,9 @@ public record ChatCommand(
 
     /** 兼容既有图片入参的构造：沿用调用方显式幂等键，文档附件置空。 */
     public ChatCommand(String input, Long sessionId, Long modelId, String cwd, Long messageId,
-                       SubmitMode mode, List<String> draftImageIds, List<String> imageUrl,
+                       boolean plan, List<String> draftImageIds, List<String> imageUrl,
                        String commandId) {
-        this(input, new Target(sessionId, modelId, cwd, messageId), mode,
+        this(input, new Target(sessionId, modelId, cwd, messageId), plan,
                 Attachments.of(draftImageIds, imageUrl, List.of()), List.of(), commandId);
     }
 
@@ -107,8 +109,8 @@ public record ChatCommand(
      * 不带幂等键的构造：老调用点（测试、内部流程）沿用它，语义等价于「本次不参与判重」。
      */
     public ChatCommand(String input, Long sessionId, Long modelId, String cwd, Long messageId,
-                       SubmitMode mode, List<String> draftImageIds, List<String> imageUrl) {
-        this(input, new Target(sessionId, modelId, cwd, messageId), mode,
+                       boolean plan, List<String> draftImageIds, List<String> imageUrl) {
+        this(input, new Target(sessionId, modelId, cwd, messageId), plan,
                 Attachments.of(draftImageIds, imageUrl, List.of()), List.of(), null);
     }
 
@@ -126,11 +128,6 @@ public record ChatCommand(
 
     public Long messageId() {
         return target.messageId();
-    }
-
-    /** 本次发送意图，永不为 {@code null}。 */
-    public SubmitMode submitMode() {
-        return mode == null ? SubmitMode.AUTO : mode;
     }
 
     /** 草稿图片标识列表（非 null）。 */

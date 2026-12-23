@@ -11,7 +11,6 @@ import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.utils.UploadRules;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.turn.application.service.ChatTurnService;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.ChatCommand;
 import com.summit.dp.workflow.application.chat.ChatDocumentResolverFixtures;
@@ -93,7 +92,7 @@ class PendingTaskInputSchemaFlowTest {
         return ChatCommand.builder()
                 .input(input)
                 .target(new ChatCommand.Target(SESSION, MODEL, WORKSPACE, null))
-                .mode(SubmitMode.AUTO)
+                .plan(false)
                 .attachments(ChatCommand.Attachments.empty())
                 .inputSchemas(schemas)
                 .build();
@@ -162,7 +161,7 @@ class PendingTaskInputSchemaFlowTest {
         String pendingId = service.enqueue(SESSION, command("先看看这两处",
                 List.of(draftBackedImageReview(primaryDraft, cropDraft))));
 
-        service.update(SESSION, pendingId, new PendingTaskUpdate("", null, List.of(), SubmitMode.AUTO, AGENT));
+        service.update(SESSION, pendingId, new PendingTaskUpdate("", null, List.of(), false, AGENT));
 
         PendingTask updated = rows.findBySession(SESSION).getFirst();
         assertEquals("", updated.getInput(), "正文清空必须真的落成空串");
@@ -182,7 +181,7 @@ class PendingTaskInputSchemaFlowTest {
         ChatCommand command = ChatCommand.builder()
                 .input("这些图都看一下")
                 .target(new ChatCommand.Target(SESSION, MODEL, WORKSPACE, null))
-                .mode(SubmitMode.AUTO)
+                .plan(false)
                 .attachments(ChatCommand.Attachments.of(draftIds, List.of(), List.of()))
                 .inputSchemas(List.of(draftBackedImageReview(primaryDraft, cropDraft)))
                 .build();
@@ -200,6 +199,6 @@ class PendingTaskInputSchemaFlowTest {
                 null, MODEL, AgentPermissionMode.FULL_ACCESS);
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(SESSION).build(), List.of(), null, null,
-                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null);
+                AgentPermissionMode.FULL_ACCESS, false, null);
     }
 }

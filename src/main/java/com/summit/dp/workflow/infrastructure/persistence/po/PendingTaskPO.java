@@ -59,9 +59,9 @@ public class PendingTaskPO {
     @TableField("cwd")
     private String cwd;
 
-    /** AUTO / PLAN / ASK：派发时原样作为本轮发送意图。 */
-    @TableField("submit_mode")
-    private String submitMode;
+    /** 本轮是否为 {@code /plan} 快捷命令：派发时原样下行。 */
+    @TableField("plan")
+    private Boolean plan;
 
     /** 这次发送的幂等键：派发时原样用作轮次受理键，历史行可能为空。 */
     @TableField("command_id")

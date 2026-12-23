@@ -176,7 +176,7 @@ public class AgentServiceImpl implements AgentService {
      */
     private static AgentPermissionMode parsePermissionMode(String raw) {
         try {
-            AgentPermissionMode parsed = AgentPermissionMode.parseSelectableStrict(raw);
+            AgentPermissionMode parsed = AgentPermissionMode.parseStrict(raw);
             if (parsed == null) throw new ClientException("智能体权限档位不能为空");
             return parsed;
         } catch (IllegalArgumentException invalid) {

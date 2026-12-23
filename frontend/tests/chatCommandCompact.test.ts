@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {ChatMode} from '../src/types/chat';
 import {
     cleanupMutantTemp,
     importMutantModule,
@@ -102,7 +101,7 @@ interface ChatCommandModule {
   isBodylessChatCommand: (name: string) => boolean;
   hasUnexpectedCommandBody: (draft: {name: string; body: string} | null) => boolean;
   isCommandTokenOnly: (text: string) => boolean;
-  resolveChatSendDraft: (text: string, mode: ChatMode) => {text: string; mode: ChatMode; command: string | null};
+  resolveChatSendDraft: (text: string) => {text: string; plan: boolean; command: string | null};
 }
 
 let cachedParser: ChatCommandModule | null = null;
@@ -129,10 +128,10 @@ test('/compact 是已知命令：不带正文的提交被识别为 compact', asy
   assert.equal(isChatCommandName('compact'), true, '/compact 必须是已知命令，否则会被当普通文本发给模型');
   assert.equal(isChatCommandName('Compact'), true, '命令名判定大小写不敏感');
 
-  const draft = resolveChatSendDraft('/compact', 'auto');
+  const draft = resolveChatSendDraft('/compact');
   assert.equal(draft.command, 'compact', '必须识别出 compact 命令');
   assert.equal(draft.text, '', '纯命令没有正文');
-  assert.equal(draft.mode, 'auto', '/compact 不得顺带切模式');
+  assert.equal(draft.plan, false, '/compact 不是 /plan 单轮指令');
 });
 
 test('/compact 带正文必须被拒绝（前端与后端各校验一次）', async () => {
@@ -150,7 +149,7 @@ test('/compact 带正文必须被拒绝（前端与后端各校验一次）', as
   assert.equal(hasUnexpectedCommandBody({name: 'agent', body: '用这个'}), false, '其它命令不受影响');
 
   // 提交层解析出的正文也要能被判定（真实调用路径：draft.text 就是命令之后的正文）
-  const withBody = resolveChatSendDraft('/compact 保留部署相关的部分', 'auto');
+  const withBody = resolveChatSendDraft('/compact 保留部署相关的部分');
   assert.equal(withBody.command, 'compact', '带正文时仍能识别出命令名，判定才可能生效');
   assert.equal(withBody.text, '保留部署相关的部分', '正文原样解析出来，交给校验层判定');
 });

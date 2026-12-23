@@ -7,7 +7,6 @@ import com.summit.dp.session.api.dto.SessionBatchDeleteRequest;
 import com.summit.dp.session.api.dto.SessionDraftRequest;
 import com.summit.dp.session.api.dto.SessionExecutionBindingSpec;
 import com.summit.dp.session.api.dto.SessionRequest;
-import com.summit.dp.session.api.dto.SubmitModeRequest;
 import com.summit.dp.session.application.command.SessionCommand;
 import com.summit.dp.session.application.service.SessionAttachmentService;
 import com.summit.dp.session.application.service.SessionBootstrapService;
@@ -17,7 +16,6 @@ import com.summit.dp.session.domain.model.SessionDraftImage;
 import com.summit.dp.session.domain.model.SessionExecutionBinding;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.*;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
@@ -256,19 +254,6 @@ public class SessionController {
         return sessionService.updateExecutionBinding(id, new SessionExecutionBinding(
                 parseNullableId(body.teamId(), "teamId"),
                 parseNullableId(body.executorAgentId(), "executorAgentId")));
-    }
-
-    /**
-     * 切换会话的发送意图（AUTO / PLAN / ASK）；<b>不上锁</b>。
-     *
-     * @param id      会话 id
-     * @param request 目标意图
-     * @return 改写后的会话视图
-     */
-    @PutMapping("/{id}/submit-mode")
-    public Result<SessionVO> updateSubmitMode(@PathVariable Long id,
-                                              @RequestBody SubmitModeRequest request) {
-        return sessionService.updateSubmitMode(id, SubmitMode.parseStrict(request == null ? null : request.submitMode()));
     }
 
     /**

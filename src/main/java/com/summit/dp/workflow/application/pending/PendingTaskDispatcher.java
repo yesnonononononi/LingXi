@@ -171,7 +171,7 @@ public class PendingTaskDispatcher {
         return new ChatCommand(task.getInput(),
                 // 队列不存模型快照：本轮模型一律由派发时的服务端记录解析（见 RequestPreparer#effectiveCommand）。
                 new ChatCommand.Target(task.getSessionId(), null, task.getCwd(), null),
-                task.getMode(),
+                task.isPlan(),
                 ChatCommand.Attachments.of(List.of(), List.of(), attachmentIds),
                 // 入队时已归档的 Schema 原样透传：图片引用带会话附件标识，派发直接复用。
                 task.getInputSchemas(),

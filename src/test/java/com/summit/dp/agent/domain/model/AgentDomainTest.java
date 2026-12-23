@@ -138,13 +138,14 @@ class AgentDomainTest {
     }
 
     @Test
-    @DisplayName("权限档位：未配置即审批模式；空值与只读审阅拒绍写入，可选档位正常落位")
+    @DisplayName("权限档位：四档全可选，未配置即审批模式，空值拒绍写入")
     void changesPermissionMode() {
         Agent agent = agent();
         assertEquals(AgentPermissionMode.DEFAULT, agent.getPermissionMode(), "未配置即审批模式");
 
         assertThrows(ClientException.class, () -> agent.changePermissionMode(null));
-        assertThrows(ClientException.class, () -> agent.changePermissionMode(AgentPermissionMode.READ_ONLY_REVIEW));
+        agent.changePermissionMode(AgentPermissionMode.READ_ONLY_REVIEW);
+        assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, agent.getPermissionMode(), "只读访问也是可选档位");
 
         agent.changePermissionMode(AgentPermissionMode.FULL_ACCESS);
         assertEquals(AgentPermissionMode.FULL_ACCESS, agent.getPermissionMode());

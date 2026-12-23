@@ -197,7 +197,7 @@ class BlockUpsertSingleBlockTest {
         List<Block> filtered = view.blocks().stream().filter(block -> blockId.equals(block.getBlockId())).toList();
         return new TurnViewVO(view.sessionId(), view.turnId(), view.status(), view.viewVersion(),
                 view.userMessage(), view.userImageUrls(), filtered, view.metric(), view.userMessageId(),
-                view.resumeSupplements(), view.parentTurnId(), view.fileChanges(), view.submitMode(), view.goalId());
+                view.resumeSupplements(), view.parentTurnId(), view.fileChanges(), view.goalId());
     }
 
     private List<SessionMessage> turnMessages() {

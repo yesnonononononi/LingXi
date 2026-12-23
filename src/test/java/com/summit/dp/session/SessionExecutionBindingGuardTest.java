@@ -13,7 +13,6 @@ import com.summit.dp.session.infrastructure.persistence.repository.SessionReposi
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.persistence.MyBatisTypeHandlers;
 import com.summit.dp.shared.support.H2TestDatabase;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -126,30 +125,16 @@ class SessionExecutionBindingGuardTest {
     }
 
     @Test
-    @DisplayName("切换发送意图：运行中照样放行（不与执行绑定共用闸门）")
-    void submitModeIsNotLocked() {
-        doThrow(new ClientException("本轮执行尚未结束"))
-                .when(guard).requireNoUnfinishedExecution(anyList(), anyString());
-        Session session = repository.findById(SESSION_ID).orElseThrow();
-
-        aggregate.changeSubmitMode(session, SubmitMode.PLAN);
-
-        verifyNoInteractions(guard);
-        assertEquals(SubmitMode.PLAN.name(), mapper.selectById(SESSION_ID).getSubmitMode());
-    }
-
-    @Test
-    @DisplayName("列默认值：新行不写绑定即落在默认发送意图，无 Agent 存 NULL")
+    @DisplayName("列默认值：新行不写绑定即落在默认行，无 Agent 存 NULL")
     void newRowFallsBackToColumnDefaults() {
         long freshId = 11L;
         insertBareSession(freshId);
 
         SessionPO stored = mapper.selectById(freshId);
         assertNull(stored.getExecutorAgentId(), "无 Agent 会话合法的存法是 NULL");
-        assertEquals(SubmitMode.AUTO.name(), stored.getSubmitMode());
     }
 
-    /** 只写必填列（发送意图留给列默认值）：模拟旧库补列后的存量行。 */
+    /** 只写必填列：模拟旧库补列后的存量行。 */
     private void insertBareSession(long id) {
         Instant createdAt = Instant.parse("2026-10-01T00:00:00Z");
         mapper.insert(SessionPO.builder().id(id).name("执行绑定测试").rootSessionId(0L)

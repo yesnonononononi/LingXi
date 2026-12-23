@@ -27,7 +27,6 @@ import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.toolcall.domain.repo.ToolCallRepository;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.turn.application.service.impl.ChatTurnServiceImpl;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.infrastructure.persistence.mapper.ChatTurnMapper;
 import com.summit.dp.turn.infrastructure.persistence.po.ChatTurnPO;
 import com.summit.dp.turn.infrastructure.persistence.repository.ChatTurnRepositoryImpl;
@@ -149,7 +148,7 @@ class ChatAdmissionTransactionTest {
                 null, MODEL_ID, AgentPermissionMode.FULL_ACCESS);
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(SESSION_ID).build(), List.of(UserMessageEntity.from("你好")),
-                null, null, AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO,
+                null, null, AgentPermissionMode.FULL_ACCESS, false,
                 UserMessageEntity.from("你好"));
     }
 

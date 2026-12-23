@@ -31,7 +31,6 @@ declare module '../slots/contract' {
       readonly kind: 'single';
       readonly owner: {
         readonly isDark: boolean;
-        readonly isPlanMode: boolean;
       };
     };
     /** 输入舱执行权限菜单。 */

@@ -49,9 +49,10 @@ export function useSandboxSettings(emitModelUpdated: () => void) {
     if (ok) emitModelUpdated();
   };
 
-  // 权限档位：统一控制命令审批与工作区访问边界（Plan 模式下由后端自动切入只读审阅）
+  // 权限档位：四档全可选，统一控制命令审批与工作区访问边界
   const permissionMode = computed<AgentPermissionMode>(() => userConfig.permissionMode);
   const permissionModeOptions = computed<{ label: string; value: AgentPermissionMode; desc: string }[]>(() => [
+    { label: t('settings.general.permissionReadOnlyReview'), value: 'READ_ONLY_REVIEW', desc: t('settings.general.permissionReadOnlyReviewDesc') },
     { label: t('settings.general.permissionApprovalRequired'), value: 'APPROVAL_REQUIRED', desc: t('settings.general.permissionApprovalRequiredDesc') },
     { label: t('settings.general.permissionDelegatedApproval'), value: 'DELEGATED_APPROVAL', desc: t('settings.general.permissionDelegatedApprovalDesc') },
     { label: t('settings.general.permissionFull'), value: 'FULL_ACCESS', desc: t('settings.general.permissionFullDesc') },

@@ -10,18 +10,6 @@ import type {TranscriptionMode} from '../utils/enum';
 /** 消息角色定义 */
 export type MessageRole = 'user' | 'assistant' | 'system';
 
-/** 对话执行模式 - plan: 先规划再执行 - auto: 自动选择最优策略 */
-/**
- * 输入区的发送模式：`auto` 直接动手，`plan` 先出方案等确认，`ask` 只读问答。
- *
- * <p>三态而不是布尔：只读收口只有「计划 / 问答」两种命中，但两者需要的工具集相反，
- * 用两个布尔会让「计划且问答」成为无法解释的状态。</p>
- */
-export type ChatMode = 'plan' | 'ask' | 'auto';
-
-/** 发送意图在后端契约里的取值（与 Java `SubmitMode` 同名，服务端按它做只读收口）。 */
-export type SubmitMode = 'AUTO' | 'PLAN' | 'ASK';
-
 /** 思维链步骤接口 */
 export interface ThoughtStep extends ResponsePosition {
   id: string;
@@ -277,13 +265,6 @@ export interface ChatMessage {
    * <p>卡片只读这一份数据，不再挂载后单独请求汇总 —— 那会让清单迟到、列表高度二次增长。</p>
    */
   turnFileChanges?: TurnFileChangeVO[];
-  /**
-   * 本轮的发送意图快照（{@code 'PLAN'} / {@code 'AUTO'}），由轮次视图投影。
-   *
-   * <p>只用于在用户气泡上标出「这条是计划模式发出的」。缺省按普通提问处理，
-   * 界面不得按当前模式反推历史。</p>
-   */
-  submitMode?: string;
   /** 本轮受理时生效的会话目标 ID；缺省 = 没有目标。 */
   goalId?: string;
   /** 用户消息的结构化输入 Schema（代码行评论、图片截取评论等）。 */
@@ -354,8 +335,6 @@ export interface ChatSession {
   teamId?: string | null;            // 绑定的协作团队 ID（未绑定为 null；后端 JSON 序列化为字符串）
   executorAgentId?: string | null;   // 本会话的单 Agent 执行体（未绑定为 null）
   executorAgentName?: string | null; // 执行体展示名（后端批量装配，缺失则界面自行回落）
-  /** 本会话的下一轮默认发送意图（AUTO / PLAN / ASK）。 */
-  submitMode?: SubmitMode;
   agentId?: number | string;         // 关联的 Agent ID
   rootSessionId?: number | string;   // 关联的根会话 ID
   /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）。 */
@@ -824,9 +803,9 @@ export interface SessionVO {
   executorAgentId?: string | null;
   /** 本会话单 Agent 执行体的展示名。 */
   executorAgentName?: string | null;
-  /** 本会话的下一轮默认发送意图（AUTO / PLAN / ASK）。 */
-  submitMode?: SubmitMode;
+  /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）。 */
   source?: 'USER' | 'SCHEDULED' | 'SIDE';
+  /** 所属定时任务 ID（仅 SCHEDULED 会话非空）。 */
   scheduledTaskId?: string | null;
   workspaceId?: number | string;
   cwd?: string | null;
@@ -894,8 +873,18 @@ export interface LogLocationVO {
 /** 内置默认智能体的主键，与后端 {@code Agent.BUILTIN_KEY_DEFAULT} 同值。 */
 export const DEFAULT_AGENT_BUILTIN_KEY = 'default';
 
-/** 会话权限档位：对应后端 AgentPermissionMode（APPROVAL_REQUIRED | DELEGATED_APPROVAL | FULL_ACCESS） */
-export type AgentPermissionMode = 'APPROVAL_REQUIRED' | 'DELEGATED_APPROVAL' | 'FULL_ACCESS';
+/**
+ * 会话权限档位：对应后端 AgentPermissionMode
+ * （READ_ONLY_REVIEW | APPROVAL_REQUIRED | DELEGATED_APPROVAL | FULL_ACCESS）。
+ *
+ * <p>四档全可选：只读访问档位禁用终端与文件写工具（计划工具保留），
+ * 其余三档按命令审批粒度区分。`/plan` 只是单轮快捷指令，不是档位。</p>
+ */
+export type AgentPermissionMode =
+  | 'READ_ONLY_REVIEW'
+  | 'APPROVAL_REQUIRED'
+  | 'DELEGATED_APPROVAL'
+  | 'FULL_ACCESS';
 
 export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
@@ -1266,7 +1255,7 @@ export interface PendingTaskSnapshot {
  *
  * <p>文本与附件是补丁：`input` 留空表示只改别的，`keepAttachmentIds` 缺省表示附件不动，
  * 传入数组表示只保留列出的那些（空数组表示全部移除）。
- * 而 `mode` / `agentId` 是**整笔覆盖**：编辑面板总能算出当前界面的选择，
+ * 而 `plan` / `agentId` 是**整笔覆盖**：编辑面板总能算出当前界面的选择，
  * 做成可选只会让「没传」与「清空」混为一谈。空串/null 表示不指定（用 Agent 预设或会话默认）。
  * 模型不在请求里：本轮用哪个模型由服务端记录解析，队列不存模型快照。</p>
  */
@@ -1276,7 +1265,8 @@ export interface PendingTaskUpdate {
   images: File[];
   /** 这次编辑新 @ 的会话附件 id（统一支持图片与文档）。 */
   attachmentIds?: string[];
-  mode: ChatMode;
+  /** 本轮是否为 `/plan` 单轮指令（缺省 false）。 */
+  plan: boolean;
   agentId: string | number | null;
 }
 

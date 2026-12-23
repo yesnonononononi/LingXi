@@ -15,7 +15,6 @@ import com.summit.dp.shared.vo.CodeReviewSchemaVO;
 import com.summit.dp.shared.vo.ImageReviewSchemaVO;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.turn.application.service.ChatTurnService;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.ChatAcceptanceScript;
 import com.summit.dp.workflow.application.chat.ChatAcceptanceVO;
@@ -119,7 +118,7 @@ class ChatAcceptanceInputSchemaTest {
     }
 
     private static ChatCommand command(String input) {
-        return new ChatCommand(input, ROOT_SESSION_ID, 7L, null, null, SubmitMode.AUTO, List.of(), List.of());
+        return new ChatCommand(input, ROOT_SESSION_ID, 7L, null, null, false, List.of(), List.of());
     }
 
     /** 重发请求：正文改写，附件一律不改动（{@code keepAttachmentIds} 缺省＝全保留）。 */
@@ -132,7 +131,7 @@ class ChatAcceptanceInputSchemaTest {
                 null, 7L, AgentPermissionMode.FULL_ACCESS);
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(ROOT_SESSION_ID).build(), List.of(), null, null,
-                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null);
+                AgentPermissionMode.FULL_ACCESS, false, null);
     }
 
     private static ImageReviewSchema archivedImageReview() {

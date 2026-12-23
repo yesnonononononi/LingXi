@@ -11,7 +11,6 @@ import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.model.CursorResult;
 import com.summit.dp.shared.model.PageSlice;
 import com.summit.dp.turn.domain.model.ChatTurn;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -100,9 +99,8 @@ public class SessionAggregateService {
      *
      * <p><b>同值直接返回</b>：前端下拉重复选中同一个值，不该因为会话正在跑而报错。</p>
      *
-     * <p>发送意图不走本方法：它不参与执行快照（本轮已按轮次固化），锁定语义与本方法相反，
-     * 见 {@link #changeSubmitMode(Session, SubmitMode)}。审批档位也不走它：那是全局设置，
-     * 不是会话绑定的一维。</p>
+     * <p><b>权限档位不走本方法</b>：它是 Agent 记录上的属性（含默认智能体的那份「全局权限」），
+     * 不是会话绑定的一维，也不参与执行快照。</p>
      */
     @Transactional
     public void rebindExecutionBinding(Session session, SessionExecutionBinding binding) {
@@ -115,22 +113,6 @@ public class SessionAggregateService {
         executionGuard.requireNoUnfinishedExecution(List.of(session.getId()),
                 "本轮执行尚未结束（挂起待审批也算），请先结束这一轮再更改执行设置");
         session.changeExecutionBinding(target);
-        sessionRepository.updateById(session);
-    }
-
-    /**
-     * 切换会话的发送意图（下一轮默认模式）：<b>不锁</b>。
-     *
-     * <p>它只决定下一轮带什么意图，已发出的一轮按轮次快照固化，所以运行中切换不会把
-     * 跑到一半的执行改成另一套口径；也因此它不跟执行绑定共用同一道闸门。</p>
-     */
-    @Transactional
-    public void changeSubmitMode(Session session, SubmitMode submitMode) {
-        SubmitMode target = submitMode == null ? SubmitMode.AUTO : submitMode;
-        if (session.getSubmitMode() == target) {
-            return;
-        }
-        session.changeSubmitMode(target);
         sessionRepository.updateById(session);
     }
 

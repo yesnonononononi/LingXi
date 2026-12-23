@@ -200,8 +200,9 @@ export function useAgentsTab() {
     return found?.modelName || t('settings.agents.modelFallback', { id: modelId });
   };
 
-  /** 权限档位下拉：三档与安全中心同源（同一套文案，不另写一份）。 */
+  /** 权限档位下拉：四档与安全中心同源（同一套文案，不另写一份）。 */
   const agentPermissionModeOptions = computed<SelectOption<string>[]>(() => [
+    {value: 'READ_ONLY_REVIEW', label: t('settings.general.permissionReadOnlyReview')},
     {value: 'APPROVAL_REQUIRED', label: t('settings.general.permissionApprovalRequired')},
     {value: 'DELEGATED_APPROVAL', label: t('settings.general.permissionDelegatedApproval')},
     {value: 'FULL_ACCESS', label: t('settings.general.permissionFull')},

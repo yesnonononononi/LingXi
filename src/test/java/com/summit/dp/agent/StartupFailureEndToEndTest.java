@@ -23,7 +23,6 @@ import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.application.service.impl.ChatTurnServiceImpl;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.infrastructure.persistence.mapper.ChatTurnMapper;
 import com.summit.dp.turn.infrastructure.persistence.po.ChatTurnPO;
 import com.summit.dp.turn.infrastructure.persistence.repository.ChatTurnRepositoryImpl;
@@ -199,7 +198,7 @@ class StartupFailureEndToEndTest {
         RuntimeContext context = RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(ROOT_SESSION_ID).historyRevision(3L).build(),
                 List.of(), null, null, AgentPermissionMode.FULL_ACCESS,
-                SubmitMode.AUTO, UserMessageEntity.from("你好")).withTurnId(TURN_ID);
+                false, UserMessageEntity.from("你好")).withTurnId(TURN_ID);
         return context.withExecution(execution);
     }
 

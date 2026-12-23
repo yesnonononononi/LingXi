@@ -31,7 +31,6 @@ import com.summit.dp.turn.application.convert.ChatTurnConverter;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.application.vo.ChatTurnVO;
 import com.summit.dp.turn.domain.model.ChatTurn;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workspace.application.policy.WorkspaceDirResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -167,20 +166,6 @@ public class SessionServiceImpl implements SessionService {
         }
         requireAgent(boundAgentId);
         return boundAgentId;
-    }
-
-    /**
-     * 切换会话的发送意图（AUTO / PLAN / ASK）；**不上锁**。
-     *
-     * <p>与执行绑定相反：它只决定下一轮的默认意图，已发出的一轮按轮次快照固化，
-     * 所以运行中也可以切。受理时后端也会把请求里的意图写进同一列。</p>
-     */
-    @Override
-    public Result<SessionVO> updateSubmitMode(Long sessionId, SubmitMode submitMode) {
-        if (sessionId == null) throw new ClientException("会话ID不能为空");
-        Session session = sessionAggregateService.requireOwned(sessionId);
-        sessionAggregateService.changeSubmitMode(session, submitMode);
-        return findById(sessionId);
     }
 
     /** 团队存在性校验：换绑到一个不存在的团队会让后续编排在指挥者回落处才报错，提前拦下更清晰。 */
@@ -511,7 +496,6 @@ public class SessionServiceImpl implements SessionService {
                 .externalPeerKey(session.getExternalPeerKey())
                 .executorAgentId(session.getExecutorAgentId())
                 .executorAgentName(ctx.executorAgentName())
-                .submitMode((session.getSubmitMode() == null ? SubmitMode.AUTO : session.getSubmitMode()).name())
                 .rootSessionId(session.getRootSessionId()).createTime(session.getCreateTime())
                 .branchSourceSessionId(session.getBranchSourceSessionId())
                 .sideSourceSessionId(session.getSideSourceSessionId())

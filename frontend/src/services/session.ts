@@ -1,6 +1,6 @@
 import http from './interceptor';
 import type {Result} from './types';
-import type {SessionBootstrapVO, SessionMessagePageVO, SessionTreeVO, SessionVO, SideChatVO, SubmitMode} from '../types/chat';
+import type {SessionBootstrapVO, SessionMessagePageVO, SessionTreeVO, SessionVO, SideChatVO} from '../types/chat';
 import {toServerId} from '../utils/ids';
 
 /** 执行绑定的整笔覆盖入参（两字段各一维，null = 清空该维）。 */
@@ -107,22 +107,6 @@ export class SessionAPI {
   }
 
   /**
-   * 切换会话的发送意图（AUTO / PLAN / ASK）；不受执行锁限制。
-   *
-   * <p>对应后端 {@code PUT /session/{id}/submit-mode}：改的是「下一轮的默认意图」与徽标展示，
-   * 不影响正在跑的那一轮（它在受理时已固化）。</p>
-   */
-  static async updateSubmitMode(
-    id: number | string,
-    submitMode: SubmitMode,
-  ): Promise<Result<SessionVO>> {
-    return http.put<any, Result<SessionVO>>(
-      `/session/${encodeURIComponent(String(id))}/submit-mode`,
-      {submitMode},
-    );
-  }
-
-  /**
    * 按雪花主键游标分页拉取会话消息；cursor 为空表示拉取最新的一页，
    * 传入游标则拉取比它更早的一页
    * 对应后端 @GetMapping("/{id}/messages")
@@ -164,7 +148,6 @@ export class SessionAPI {
       cwd?: string | null;
       title?: string | null;
       status?: string;
-      currentMode?: string;
       createdAt?: string;
     }>>(`/sessions/${encodeURIComponent(String(sessionId))}/fork`, {
       fromTurnId: String(turnId),
@@ -180,7 +163,6 @@ export class SessionAPI {
         name: snap.title ?? '',
         cwd: snap.cwd ?? null,
         workDir: snap.cwd ?? undefined,
-        submitMode: snap.currentMode as SessionVO['submitMode'],
         runStatus: snap.status as SessionVO['runStatus'],
         createTime: snap.createdAt,
         // 快照（SessionSnapshot）不回报版本号、已读、置顶与渲染态：分叉刚建出的会话尚无执行，

@@ -447,20 +447,14 @@ const messageTargetAttrs = computed(() => ({
 
 const { isDark: globalIsDark } = useTheme();
 /**
- * 气泡内要展示的发送意图标签。
+ * 气泡内要展示的轮次标记。
  *
- * <p>只认后端快照（{@code submitMode} / {@code goalId}）：绝不用输入区当前模式反推 ——
- * 那会把「现在开着 plan」印到三小时前的普通提问上。AUTO 不出标签，`/auto` 是噪音。</p>
+ * <p>只认后端快照（{@code goalId}）：绝不用输入区当前状态反推历史 ——
+ * 那会把「现在选了目标」印到三小时前的普通提问上。</p>
  */
 const originTagViews = computed(() => {
   if (props.message.role !== 'user') return [];
   const views: { testId: string; label: string; tip: string }[] = [];
-  if (props.message.submitMode === 'PLAN') {
-    views.push({ testId: 'user-message-plan-tag', label: '/plan', tip: t('chat.message.planSubmittedTip') });
-  }
-  if (props.message.submitMode === 'ASK') {
-    views.push({ testId: 'user-message-ask-tag', label: '/ask', tip: t('chat.message.askSubmittedTip') });
-  }
   if (props.message.goalId) {
     views.push({ testId: 'user-message-goal-tag', label: '🎯', tip: t('chat.message.goalSubmittedTip') });
   }

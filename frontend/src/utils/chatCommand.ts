@@ -1,5 +1,3 @@
-import type {ChatMode, SubmitMode} from '../types/chat';
-
 /**
  * 输入栏斜杠命令的**纯解析层**。
  *
@@ -234,57 +232,30 @@ export function hasUnexpectedCommandBody(draft: ChatCommandDraft | null): boolea
 export interface ChatSendDraft {
   /** 真正发给模型的正文（已剥离命令 token，正文一个字都不丢）。 */
   text: string;
-  /** 本轮的发送模式：`/plan` 前缀会把这一条切到 plan，其余沿用受控模式的当前值。 */
-  mode: ChatMode;
+  /** 本轮是否为 `/plan` 单轮指令：true = 本轮只读并允许出计划，其余为普通发送。 */
+  plan: boolean;
   /** 提交时识别出的命令名；null = 普通文本。 */
   command: string | null;
 }
 
 /**
- * 计算本次发送的正文与发送模式。
+ * 计算本次发送的正文与是否为 `/plan` 单轮指令。
  *
- * <p>`/plan 把这段重构成策略模式` 在第 0 帧之前就被解析：模式切到 plan，正文原样保留进消息；
- * 而没有命令前缀的普通文本一律原样发送，模式沿用受控模式当前值。</p>
+ * <p>`/plan 把这段重构成策略模式` 只影响本轮：本轮只读并允许 `create_plan`，
+ * 正文原样保留进消息；没有命令前缀的普通文本一律原样发送且 `plan` 为 false。
+ * 这里不存在任何会话级 / 回合级的持久模式。</p>
  *
  * @param text 输入框全文
- * @param mode 受控模式的当前值
  * @returns 发送草稿
  */
-export function resolveChatSendDraft(text: string, mode: ChatMode): ChatSendDraft {
+export function resolveChatSendDraft(text: string): ChatSendDraft {
   const invocation = resolveChatCommandInvocation(text);
   if (!invocation) {
-    return { text, mode, command: null };
+    return { text, plan: false, command: null };
   }
   return {
     text: invocation.body,
-    mode: invocation.name === 'plan' ? 'plan' : mode,
+    plan: invocation.name === 'plan',
     command: invocation.name,
   };
-}
-
-/**
- * 界面模式到后端发送意图的映射。
- *
- * <p>前端用小写字面量，后端 `SubmitMode` 是枚举名：转换只在这里发生，
- * 请求层不再各自 `toUpperCase()`。</p>
- *
- * @param mode 界面模式
- * @returns 后端契约值
- */
-export function toSubmitMode(mode: ChatMode): SubmitMode {
-  return mode === 'plan' ? 'PLAN' : mode === 'ask' ? 'ASK' : 'AUTO';
-}
-
-/**
- * 后端发送意图到界面模式的逆向映射（与 {@link toSubmitMode} 成对，同样只在这一处发生）。
- *
- * <p>会话行的 {@code submit_mode} 是下一轮默认意图的落库位置，界面模式由它派生；
- * 无法识别的取值一律当普通发送，不把脏数据当成计划模式。</p>
- *
- * @param submitMode 后端契约值（缺省为普通发送）
- * @returns 界面模式
- */
-export function toChatMode(submitMode: SubmitMode | string | null | undefined): ChatMode {
-  const normalized = String(submitMode ?? '').trim().toUpperCase();
-  return normalized === 'PLAN' ? 'plan' : normalized === 'ASK' ? 'ask' : 'auto';
 }

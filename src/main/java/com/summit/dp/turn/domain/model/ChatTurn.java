@@ -42,13 +42,6 @@ public class ChatTurn {
     private String modelProvider;
     /** 本轮思考强度档位快照；{@code null} = 该轮早于本字段落库。 */
     private String reasoningEffort;
-    /**
-     * 本轮的发送意图快照（普通提问 / 计划模式）。
-     *
-     * <p>落库值不是界面临时状态：刷新、换设备、翻历史都必须是同一个结论。
-     * 早于本字段的历史轮次解析为 {@link SubmitMode#AUTO}。</p>
-     */
-    private SubmitMode submitMode;
     /** 本轮受理时生效的会话目标 ID；{@code null} = 本轮没有目标（或早于本字段落库）。 */
     private Long goalId;
     /** 已采集输入 token；{@code null} = 未知，与 0（确实为 0）严格区分。 */
@@ -143,7 +136,7 @@ public class ChatTurn {
     /**
      * 受理一次请求：轮次在「接受请求」那一刻就以 ACCEPTED 落库，此时框架执行可能还不存在。
      *
-     * @param snapshot 受理时的完整快照（模型 / 发送意图 / 目标），全部随本轮落库
+     * @param snapshot 受理时的完整快照（模型 / 目标），全部随本轮落库
      */
     public static ChatTurn accept(long id, long sessionId, Long parentTurnId, TurnAcceptSnapshot snapshot) {
         TurnAcceptSnapshot accepted = snapshot == null ? TurnAcceptSnapshot.plain(null) : snapshot;
@@ -156,7 +149,6 @@ public class ChatTurn {
                 .modelName(model.modelName())
                 .modelProvider(model.modelProvider())
                 .reasoningEffort(model.reasoningEffort())
-                .submitMode(accepted.submitMode())
                 .goalId(accepted.goalId())
                 .createdAt(Instant.now())
                 .build();

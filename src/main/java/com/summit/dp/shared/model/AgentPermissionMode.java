@@ -4,40 +4,41 @@ import com.summit.core.workspace.WorkspaceAccessMode;
 import com.summit.core.workspace.WorkspaceOptions;
 
 import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 
 /**
  * 智能体权限档位（合并原工作区访问边界与命令审批策略为单一真源）。
  *
- * <p>档位是 <b>Agent 粒度</b>的属性：每个 Agent 记录自己执行时的命令审批策略与工作区访问边界，
- * 工具集裁剪、工作区读写/越界围栏、命令审批级别以及沙箱 {@code writable} 标志全部从本枚举派生。
- * 「全局权限」就是内置默认智能体（会话未指定执行体时由它执行）的那一份；委派出去的子执行用
- * 被委派 Agent 自己的档位。两个例外：定时任务的档位覆写（无人值守一次一算）优先；只读意图
- * （PLAN / ASK）一律收口为 {@link #READ_ONLY_REVIEW}，不落到任何 Agent 记录上。</p>
+ * <p>档位是 <b>Agent 粒度</b>的属性，四档全部可选：每个 Agent 记录自己执行时的命令审批策略、
+ * 工作区访问边界与工具集边界（终端 / 写文件 / 计划工具）。「全局权限」就是内置默认智能体
+ * （会话未指定执行体时由它执行）的那一份，委派出去的子执行用被委派 Agent 自己的档位。</p>
+ *
+ * <p>档位之外只有两条独立的一次性判定，都不改写 Agent 记录上的档位：定时任务的档位覆写
+ * （无人值守一次一算）优先；单轮 {@code /plan} 快捷命令让本轮以只读访问档位执行并额外放行
+ * {@code create_plan}（该命令在只读访问档位下被拒，见 {@code RequestPreparer}）。</p>
  */
 public enum AgentPermissionMode {
 
     /**
-     * 只读审阅：仅在业务 Plan / Ask 语义下生效，不可选为 Agent 的权限档位。
-     * 剔除写文件工具与终端工具，工作区沙箱也以只读模式运行。
+     * 只读访问：禁用终端工具、文件写/改/删工具与计划工具（{@code create_plan} / {@code require_choice}），
+     * 工作区沙箱也以只读模式挂载。
      */
-    READ_ONLY_REVIEW(false, false, false, false, false, CommandApprovalKind.NONE),
+    READ_ONLY_REVIEW(false, false, false, false, CommandApprovalKind.NONE),
 
     /**
      * 审批模式：每条命令均需用户审批，文件仅允许在工作区内读写。
      */
-    APPROVAL_REQUIRED(true, true, true, false, true, CommandApprovalKind.EVERY_COMMAND),
+    APPROVAL_REQUIRED(true, true, false, true, CommandApprovalKind.EVERY_COMMAND),
 
     /**
-     * 代我审批：仅危险命令需要用户审批，文件仅允许在工作区内读写。
+     * 危险审批：仅危险命令需要用户审批，文件仅允许在工作区内读写。
      */
-    DELEGATED_APPROVAL(true, true, true, false, true, CommandApprovalKind.DANGEROUS_ONLY),
+    DELEGATED_APPROVAL(true, true, false, true, CommandApprovalKind.DANGEROUS_ONLY),
 
     /**
      * 完全访问：命令完全不审批（用户自定义 DENY 规则除外），允许工作区外文件/命令访问。
      */
-    FULL_ACCESS(true, true, true, true, true, CommandApprovalKind.NONE);
+    FULL_ACCESS(true, true, true, true, CommandApprovalKind.NONE);
 
     public enum CommandApprovalKind {
         NONE,
@@ -52,30 +53,22 @@ public enum AgentPermissionMode {
     /** 未显式配置时的默认总权限档位。 */
     public static final AgentPermissionMode DEFAULT = APPROVAL_REQUIRED;
 
-    private final boolean selectable;
     private final boolean allowsWriteTools;
     private final boolean allowsTerminalTools;
     private final boolean allowsOutsideWorkspace;
     private final boolean workspaceWritable;
     private final CommandApprovalKind commandApprovalKind;
 
-    AgentPermissionMode(boolean selectable,
-                        boolean allowsWriteTools,
+    AgentPermissionMode(boolean allowsWriteTools,
                         boolean allowsTerminalTools,
                         boolean allowsOutsideWorkspace,
                         boolean workspaceWritable,
                         CommandApprovalKind commandApprovalKind) {
-        this.selectable = selectable;
         this.allowsWriteTools = allowsWriteTools;
         this.allowsTerminalTools = allowsTerminalTools;
         this.allowsOutsideWorkspace = allowsOutsideWorkspace;
         this.workspaceWritable = workspaceWritable;
         this.commandApprovalKind = commandApprovalKind;
-    }
-
-    /** 是否可选为 Agent 的权限档位（只读审阅仅随只读意图派生，不直接暴露给用户选择）。 */
-    public boolean isSelectable() {
-        return selectable;
     }
 
     /** 是否允许暴露文件写入/修改/删除工具。 */
@@ -91,6 +84,17 @@ public enum AgentPermissionMode {
     /** 是否允许文件工具改动工作区之外的路径（完全访问档免越界审批）。 */
     public boolean allowsOutsideWorkspace() {
         return allowsOutsideWorkspace;
+    }
+
+    /**
+     * 是否允许暴露计划与交互类工具（{@code create_plan} / {@code require_choice}）。
+     *
+     * <p>只有只读访问档位不放行：这一档的语义是「只读评审」，出方案卡与提问卡会让模型停下来
+     * 等人拍板，与「直接给结论」相悖。{@code /plan} 轮次虽然同样只读，但它正是为了那张方案卡，
+     * 由工具加工层按本轮命令单独例外放行。</p>
+     */
+    public boolean allowsPlanTools() {
+        return this != READ_ONLY_REVIEW;
     }
 
     /** 底层工作区沙箱是否以可写模式挂载。 */
@@ -137,30 +141,6 @@ public enum AgentPermissionMode {
         return this == FULL_ACCESS;
     }
 
-    /** 可选定为 Agent 权限档位的列表（不含随只读意图派生的 READ_ONLY_REVIEW）。 */
-    public static List<AgentPermissionMode> selectableModes() {
-        return Arrays.stream(values())
-                .filter(AgentPermissionMode::isSelectable)
-                .toList();
-    }
-
-    /**
-     * 根据只读意图解析本次执行真正生效的权限档位：只读意图一律收口为
-     * {@link #READ_ONLY_REVIEW}，否则沿用配置档位。
-     *
-     * <p>判据只有一个：{@code SubmitMode#isReadOnly()}（计划模式与问答模式共用）。本类不认识
-     * 「发送模式」这个概念，只认「这次是不是只读」—— 权限策略不该反过来依赖轮次域。</p>
-     *
-     * @param configured     配置的档位（执行体 Agent 自己的档位）；{@code null} 取默认档
-     * @param readOnlyIntent 本次是否只读（{@code PLAN} / {@code ASK}）
-     */
-    public static AgentPermissionMode resolveEffective(AgentPermissionMode configured, boolean readOnlyIntent) {
-        if (readOnlyIntent) {
-            return READ_ONLY_REVIEW;
-        }
-        return configured == null ? DEFAULT : configured;
-    }
-
     public static Map<String, Object> toAttributes(AgentPermissionMode mode) {
         AgentPermissionMode effective = mode == null ? DEFAULT : mode;
         return Map.of(ATTRIBUTE_KEY, effective.name());
@@ -189,24 +169,20 @@ public enum AgentPermissionMode {
         }
     }
 
-    /** 解析用户输入的可选权限档位（非法或不可选档位抛出 IllegalArgumentException）。 */
-    public static AgentPermissionMode parseSelectableStrict(String raw) {
+    /**
+     * 严格解析入参里的档位名：非法取值明确失败（抛出 {@code IllegalArgumentException}），
+     * 空白表示未指定（返回 {@code null}，由调用方按「不修改」或「按默认档」处理）。
+     */
+    public static AgentPermissionMode parseStrict(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
-        String normalized = raw.trim().toUpperCase();
-        AgentPermissionMode parsed;
         try {
-            parsed = valueOf(normalized);
-        } catch (IllegalArgumentException e) {
+            return valueOf(raw.trim().toUpperCase());
+        } catch (IllegalArgumentException invalid) {
             throw new IllegalArgumentException(
-                    "不支持的权限档位: " + raw + "，可选 " + selectableModes());
+                    "不支持的权限档位: " + raw + "，可选 " + Arrays.toString(values()));
         }
-        if (!parsed.isSelectable()) {
-            throw new IllegalArgumentException(
-                    "只读审阅仅在 Plan / 问答模式下生效，不可直接设置为权限档位");
-        }
-        return parsed;
     }
 
     /**

@@ -16,7 +16,6 @@ import com.summit.dp.session.application.service.ModelContextService;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.support.InputTestSupport;
 import com.summit.dp.turn.domain.model.ChatTurn;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.domain.repo.ChatTurnRepository;
 import com.summit.dp.workflow.application.chat.*;
 import com.summit.dp.workflow.infrastructure.document.DocumentExtractorRegistry;
@@ -105,7 +104,7 @@ class InputTurnContinuationTest {
 
     @Test void automaticInputYieldsToQueuedUserInputAndCanBeRecheckedAfterCancellation() {
         String pendingId = pendingChats.enqueue(10L,
-                new ChatCommand("用户后续需求", 10L, null, null, null, SubmitMode.AUTO, List.of(), List.of()));
+                new ChatCommand("用户后续需求", 10L, null, null, null, false, List.of(), List.of()));
 
         service.continueTurn(previous());
 

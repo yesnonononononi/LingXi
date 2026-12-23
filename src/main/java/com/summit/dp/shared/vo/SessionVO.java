@@ -114,8 +114,6 @@ public class SessionVO {
     private Long executorAgentId;
     /** 单 Agent 执行体的名称（冗余字段供视图展示）；无执行体时为空。 */
     private String executorAgentName;
-    /** 会话当前发送意图：{@code AUTO} / {@code PLAN} / {@code ASK}（前端模式徽标与斜杠命令读它）。 */
-    private String submitMode;
     /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）。 */
     private String source;
     /** 所属定时任务 id（仅 SCHEDULED 会话非空）。 */

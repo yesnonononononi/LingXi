@@ -8,7 +8,6 @@ import com.summit.dp.session.domain.model.ChatInputSchema;
 import com.summit.dp.session.domain.model.SessionMessage;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.vo.ContextCompactionVO;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.api.request.ChatRequest;
 import com.summit.dp.workflow.api.request.PendingOrderRequest;
 import com.summit.dp.workflow.application.chat.*;
@@ -114,7 +113,7 @@ public class ChatController {
     }
 
     /**
-     * 原地修改一条待发送消息：文本、保留哪些已上传图片、再补哪些新图，以及执行体 / 计划模式。
+     * 原地修改一条待发送消息：文本、保留哪些已上传图片、再补哪些新图，以及执行体 / {@code /plan} 开关。
      *
      * <p>{@code keepAttachmentIds} 缺省 = 附件不动；显式给出 = 只保留列出的那些（空表示全丢）。
      * 用「缺省」而不是「空列表」表达「不动」，是因为表单里漏传字段与传空值在
@@ -123,7 +122,7 @@ public class ChatController {
      * <p>{@code attachmentIds} 是这次编辑新 @ 的会话文档附件：服务端提取正文后追加到正文末尾，
      * 与入队同一条路径，编辑态不会出现「文件传上去了、正文里没有」的空转。</p>
      *
-     * <p>{@code agentId} / {@code mode} 反过来是**必填的整笔覆盖**：
+     * <p>{@code agentId} / {@code plan} 反过来是**必填的整笔覆盖**：
      * 编辑面板总能算出当前界面的选择，把它们做成可选只会让「没传」与「清空」混为一谈，
      * 于是界面上显示的配置与真正派发的配置悄悄不一致。空串表示不指定（用 Agent 预设或会话默认）。
      * 模型不在其中：本轮模型只由服务端记录解析，排队时不存模型快照。</p>
@@ -136,10 +135,10 @@ public class ChatController {
                                              @RequestParam(required = false) List<String> attachmentIds,
                                              @RequestParam(name = "image", required = false) List<MultipartFile> images,
                                              @RequestParam String agentId,
-                                             @RequestParam(defaultValue = "AUTO") String mode) {
+                                             @RequestParam(defaultValue = "false") boolean plan) {
         chatService.updatePendingCommand(sessionId, pendingId, new PendingTaskUpdate(
                 input, keepAttachmentIds, images, attachmentIds,
-                SubmitMode.parseStrict(mode), parseOptionalId(agentId, "执行体标识不合法")));
+                plan, parseOptionalId(agentId, "执行体标识不合法")));
         return Result.success();
     }
 
@@ -232,7 +231,7 @@ public class ChatController {
                 : Result.success(resumeSupplementService.accept(sessionId, supplement));
     }
 
-    /** 请求 → 命令：发送意图由请求显式声明，后端不再按会话状态推断。团队按会话绑定取值。 */
+    /** 请求 → 命令：{@code /plan} 开关由请求显式声明，后端不再按会话状态推断。团队按会话绑定取值。 */
     private ChatCommand command(ChatRequest request, List<String> imageUrls) {
         return new ChatCommand(request.input(),
                 // 本轮模型不由请求声明：一律由服务端记录（Agent 绑定 / 显式跟随默认模型 / 单例默认模型）解析，
@@ -240,7 +239,7 @@ public class ChatController {
                 // 执行身份也不由请求声明（同模型）：团队指挥者 / 会话 executor_agent_id / 默认智能体才是真源。
                 new ChatCommand.Target(request.sessionId(), null, request.cwd(),
                         request.messageId()),
-                SubmitMode.parseStrict(request.mode()),
+                request.plan(),
                 ChatCommand.Attachments.of(request.draftImageIds(), imageUrls, request.attachmentIds()),
                 inputSchemas(request.inputSchemas()),
                 request.commandId()

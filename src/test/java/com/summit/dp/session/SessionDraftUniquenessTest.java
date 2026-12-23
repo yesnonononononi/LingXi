@@ -15,7 +15,6 @@ import com.summit.dp.shared.support.H2TestDatabase;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.turn.application.convert.ChatTurnConverter;
 import com.summit.dp.turn.application.service.ChatTurnService;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.chat.ExecutionContext;
 import com.summit.dp.workflow.application.chat.RequestPreparer;
@@ -222,7 +221,7 @@ class SessionDraftUniquenessTest {
                 ExecutionContext.root(sessionId, EXECUTION_ID, WORKSPACE_A, null, AgentPermissionMode.DEFAULT),
                 new RuntimeContext.AgentSelection(null, null),
                 RuntimeContext.SessionBinding.beforeAdmission(sessions.findById(sessionId).getData(), null),
-                new RuntimeContext.RunProfile(null, false, AgentPermissionMode.DEFAULT, SubmitMode.AUTO),
+                new RuntimeContext.RunProfile(null, false, AgentPermissionMode.DEFAULT, false),
                 new RuntimeContext.ContextPayload(List.of(), UserMessageEntity.from(userText), null, List.of()));
     }
 }

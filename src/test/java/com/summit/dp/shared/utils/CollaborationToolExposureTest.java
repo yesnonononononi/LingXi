@@ -10,7 +10,6 @@ import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.tools.application.service.ToolListProcessor;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
@@ -362,7 +361,7 @@ class CollaborationToolExposureTest {
         RuntimeContext context = RuntimeContextTestSupport.beforeAdmission(executionContext, agentId, teamId,
                 SessionVO.builder().id(500L).build(), List.of(), null,
                 TextModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName(modelName).build(),
-                mode, SubmitMode.AUTO, null, vision);
+                mode, false, null, vision);
 
         return preparer.buildRequest("prompt", context, configuredTools);
     }

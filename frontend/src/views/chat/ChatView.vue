@@ -476,7 +476,6 @@
               :selectedTeamId="selectedTeamId"
               :bindingLocked="bindingLocked"
               :selectedAgentId="selectedAgentId"
-              :mode="chatMode"
               :prediction="instructionPrediction"
               :activeGoal="activeGoal"
               @sendMessage="handleSendMessage"
@@ -489,7 +488,6 @@
               @updateContextWindow="handleUpdateContextWindow"
               @updateTeam="handleUpdateTeam"
               @updateAgent="handleUpdateAgent"
-              @updateMode="handleUpdateMode"
               @applyPrediction="clearInstructionPrediction"
               @updateDraftEmpty="draftEmpty = $event"
               @inputBlur="saveDraftNow"
@@ -730,7 +728,7 @@ import ChatMessageList from '../../components/chat/ChatMessageList.vue';
 import ChatInputArea from '../../components/chat/ChatInputArea.vue';
 // 命令面契约：inputAreaRef 只按这 11 项命令使用，不再用 InstanceType 绑组件内部形状（B-5 阶段 1a）
 import type {ChatInputCommands} from '../../types/chatInputCommands';
-import type {ChatMode, MessageAttachment, PendingTaskEntry} from '../../types/chat';
+import type {MessageAttachment, PendingTaskEntry} from '../../types/chat';
 import {splitMessageAttachments, toSessionAttachmentRef} from '../../utils/messageAttachment';
 import type {BackgroundTask} from '../../types/backgroundTask';
 import {assertChatInputCommands} from '../../utils/assertChatInputCommands';
@@ -755,7 +753,7 @@ import LxMarqueeText from '../../components/common/LxMarqueeText.vue';
 const inputAreaRef = ref<ChatInputCommands | null>(null);
 /**
  * 会话级的执行绑定展示值与写入点均来自 {@code useChatView}：
- * 团队徽标、单 Agent、权限档位与发送意图都由当前会话行派生，视图层不持可写副本。
+ * 团队徽标与单 Agent 都由当前会话行派生，视图层不持可写副本。
  */
 
 /**
@@ -866,7 +864,7 @@ const handleShowWithAgentSend = async (data: ShowWithAgentSubmitData) => {
     const ref = await uploadDraftImage(file);
     if (ref) images.push(ref);
   }
-  void handleSendMessage(finalText, chatMode.value, null, null, images);
+  void handleSendMessage(finalText, false, null, null, images);
 };
 
 const handleShowWithAgentInsert = (data: ShowWithAgentSubmitData) => {
@@ -1015,7 +1013,7 @@ const handleDesignSendToChat = async (payload: { prompt: string; files?: File[];
       const ref = await uploadDraftImage(file);
       if (ref) images.push(ref);
     }
-    void handleSendMessage(prompt, chatMode.value, null, null, images);
+    void handleSendMessage(prompt, false, null, null, images);
     return;
   }
   if (files.length > 0) {
@@ -1087,7 +1085,7 @@ const cancelQueuedEdit = (): void => {
 };
 
 /**
- * 编辑态提交：只改正文、被保留的图片与文件附件、新增图片与新 @ 的会话附件，外加模型 / 执行体 / 发送模式。
+ * 编辑态提交：只改正文、被保留的图片与文件附件、新增图片与新 @ 的会话附件，外加执行体与 `plan` 单轮标记。
  *
  * <p>保留判定用**草稿图片 id**（`pairs` 里记下的那个）：回填进输入区的图一上传就换成了新的
  * 草稿 id，但对应表把「队列附件 id」和它绑在一起，用户删掉的那张就不在列表里。</p>
@@ -1095,7 +1093,7 @@ const cancelQueuedEdit = (): void => {
  * <p>被保留的图片与文件统一合并为 {@code keptAttachmentIds} 提交；新 @ 的会话附件通过
  * {@code attachments} 传入。</p>
  */
-const handleUpdateQueuedMessage = async (text: string, mode: ChatMode,
+const handleUpdateQueuedMessage = async (text: string, plan: boolean,
                                           _agentId: string | number | null | undefined,
                                           images: DraftImageRef[],
                                           attachments: SessionAttachmentRef[]): Promise<boolean> => {
@@ -1107,7 +1105,7 @@ const handleUpdateQueuedMessage = async (text: string, mode: ChatMode,
   const keptAttachmentIds = [...keptImageIds, ...editing.docs.map(doc => doc.id)];
   const known = new Set(editing.pairs.map(pair => pair.draftId));
   const added = images.filter(image => !known.has(image.id));
-  const updated = await submitPendingEdit(editing.id, text, mode, keptAttachmentIds, added,
+  const updated = await submitPendingEdit(editing.id, text, plan, keptAttachmentIds, added,
     attachments.map(item => item.id));
   if (updated) editingPending.value = null;
   return updated;
@@ -1143,8 +1141,6 @@ const {
   accessMode,
   envType,
   selectedAgentId,
-  chatMode,
-  handleUpdateMode,
   handleResendUnsent,
   handleBranchSession,
   executionControls,

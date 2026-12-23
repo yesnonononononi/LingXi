@@ -17,7 +17,6 @@ import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.workflow.application.chat.ChatCommand;
@@ -111,7 +110,7 @@ class SessionTeamBindingTest {
         stubAgent(COMMANDER_AGENT_ID, 99L);
 
         RuntimeContext context = preparer.prepare(
-                new ChatCommand("继续委派", SESSION_ID, null, null, null, SubmitMode.AUTO, null, null));
+                new ChatCommand("继续委派", SESSION_ID, null, null, null, false, null, null));
 
         assertEquals(TEAM_ID, context.teamId(), "团队绑定来自库中记录");
         assertEquals(COMMANDER_AGENT_ID, context.agentId(), "指挥者回落链路与首轮一致");
@@ -128,7 +127,7 @@ class SessionTeamBindingTest {
         stubAgent(COMMANDER_AGENT_ID, 99L);
 
         RuntimeContext context = preparer.prepare(
-                new ChatCommand("继续委派", SESSION_ID, null, null, null, SubmitMode.AUTO, null, null));
+                new ChatCommand("继续委派", SESSION_ID, null, null, null, false, null, null));
 
         assertEquals(reboundTeamId, context.teamId(),
                 "换绑经 /execution-binding 落库后，编排按新团队取值");
@@ -146,7 +145,7 @@ class SessionTeamBindingTest {
                 .thenReturn(Result.success(boundSession(null, null)));
 
         RuntimeContext context = preparer.prepare(
-                new ChatCommand("开始委派", null, 99L, null, null, SubmitMode.AUTO, null, null));
+                new ChatCommand("开始委派", null, 99L, null, null, false, null, null));
 
         assertNull(context.teamId(), "新会话尚未绑定团队，本轮不是团队会话");
         assertEquals(RequestPreparerTestSupport.DEFAULT_AGENT_ID, context.agentId(),
@@ -163,7 +162,7 @@ class SessionTeamBindingTest {
         stubAgent(EXECUTOR_AGENT_ID, 88L);
 
         RuntimeContext context = preparer.prepare(
-                new ChatCommand("普通直聊", SESSION_ID, null, null, null, SubmitMode.AUTO, null, null));
+                new ChatCommand("普通直聊", SESSION_ID, null, null, null, false, null, null));
 
         assertNull(context.teamId());
         assertEquals(EXECUTOR_AGENT_ID, context.agentId(), "执行身份来自会话行的 executor_agent_id");
@@ -181,7 +180,7 @@ class SessionTeamBindingTest {
         stubAgent(EXECUTOR_AGENT_ID, 88L);
 
         RuntimeContext context = preparer.prepare(
-                new ChatCommand("普通直聊", SESSION_ID, null, null, null, SubmitMode.AUTO, null, null));
+                new ChatCommand("普通直聊", SESSION_ID, null, null, null, false, null, null));
         AgentRequest request = preparer.buildRequest("Agent prompt", context, null);
 
         assertEquals(EXECUTOR_AGENT_ID, context.agentId());
@@ -198,7 +197,7 @@ class SessionTeamBindingTest {
         stubAgent(COMMANDER_AGENT_ID, 99L);
 
         RuntimeContext context = preparer.prepare(
-                new ChatCommand("指定角色", SESSION_ID, null, null, null, SubmitMode.AUTO, null, null));
+                new ChatCommand("指定角色", SESSION_ID, null, null, null, false, null, null));
 
         assertEquals(COMMANDER_AGENT_ID, context.agentId());
         verify(agentService, never()).findById(EXECUTOR_AGENT_ID);
@@ -213,7 +212,7 @@ class SessionTeamBindingTest {
                 SettingsView.builder().modelId(99L).teamSize(10).build()));
 
         RuntimeContext context = preparer.prepare(
-                new ChatCommand("默认智能体", SESSION_ID, 99L, null, null, SubmitMode.AUTO, null, null));
+                new ChatCommand("默认智能体", SESSION_ID, 99L, null, null, false, null, null));
         AgentRequest request = preparer.buildRequest("", context, null);
 
         assertEquals(RequestPreparerTestSupport.DEFAULT_AGENT_ID, context.agentId(),

@@ -7,6 +7,8 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.dp.agent.application.service.AgentService;
 import com.summit.dp.agent.application.vo.AgentVO;
 import com.summit.dp.execution.ExecutionAttributes;
+import com.summit.dp.session.domain.repo.SessionRepository;
+import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
 import com.summit.dp.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
@@ -32,7 +34,7 @@ class CallSubAgentTeamResolutionTest {
     /** 入口编排只依赖 agentService + teamService + 身份解析，其余构造参数可空。 */
     private CallSubAgentTool tool() {
         return new CallSubAgentTool(new ObjectMapper(), agents, teams, null,
-                null, null, new SubAgentToolScope(null), null, null);
+                null, null, new SubAgentToolScope(mock(SessionRepository.class)), null, null);
     }
 
     private ToolExecution execution(Map<String, Object> attributes) {
@@ -112,5 +114,48 @@ class CallSubAgentTeamResolutionTest {
         ToolExecuteResult result = tool().execute(execution(Map.of(ExecutionAttributes.AGENT_ID, "7")));
 
         assertTrue(result.getToolOutput().contains("不能委派任务给自己"));
+    }
+
+    @Test
+    void readOnlyCallerCannotDelegateToWritableAgent() {
+        AgentVO agent = new AgentVO();
+        agent.setId(7L);
+        agent.setModelId(3L);
+        agent.setDelegatable(true);
+        agent.setPermissionMode(AgentPermissionMode.FULL_ACCESS.name());
+        when(agents.findById(7L)).thenReturn(Result.success(agent));
+
+        ToolExecuteResult result = tool().execute(execution(Map.of(
+                AgentPermissionMode.ATTRIBUTE_KEY, AgentPermissionMode.READ_ONLY_REVIEW.name())));
+
+        assertTrue(result.getToolOutput().contains("只能委派同为只读访问的智能体"), result.getToolOutput());
+    }
+
+    @Test
+    void readOnlyCallerMayDelegateToAnotherReadOnlyAgent() {
+        AgentVO agent = new AgentVO();
+        agent.setId(7L);
+        agent.setModelId(3L);
+        agent.setDelegatable(true);
+        agent.setPermissionMode(AgentPermissionMode.READ_ONLY_REVIEW.name());
+        when(agents.findById(7L)).thenReturn(Result.success(agent));
+
+        ToolExecuteResult result = tool().execute(execution(Map.of(
+                AgentPermissionMode.ATTRIBUTE_KEY, AgentPermissionMode.READ_ONLY_REVIEW.name())));
+
+        assertFalse(result.getToolOutput().contains("只能委派同为只读访问的智能体"), result.getToolOutput());
+    }
+
+    @Test
+    void readOnlyCallerCannotDelegateToExternalAcpPeer() {
+        ToolExecution execution = mock(ToolExecution.class);
+        when(execution.getArgs()).thenReturn("{\"peerKey\":\"gemini\",\"task\":\"work\"}");
+        when(execution.getAttributes()).thenReturn(Map.of(
+                ExecutionAttributes.SESSION_ID, "42",
+                AgentPermissionMode.ATTRIBUTE_KEY, AgentPermissionMode.READ_ONLY_REVIEW.name()));
+
+        ToolExecuteResult result = tool().execute(execution);
+
+        assertTrue(result.getToolOutput().contains("不能委派外部 ACP 代理"), result.getToolOutput());
     }
 }

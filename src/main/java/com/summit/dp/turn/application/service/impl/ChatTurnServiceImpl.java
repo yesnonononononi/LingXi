@@ -49,10 +49,10 @@ public class ChatTurnServiceImpl implements ChatTurnService {
         turn.attachExecution(executionId);
         turn.attachCommand(commandId, commandDigest);
         chatTurnRepository.save(turn, rootSessionId);
-        // 档位与意图此前只存在运行配置里，事后审计要翻 payload；受理时打一行，日志里就能对上。
-        log.info(LOG_PREFIX + "受理轮次: turnId={}, sessionId={}, model={}, provider={}, effort={}, mode={}, goalId={}",
+        // 档位与目标此前只存在运行配置里，事后审计要翻 payload；受理时打一行，日志里就能对上。
+        log.info(LOG_PREFIX + "受理轮次: turnId={}, sessionId={}, model={}, provider={}, effort={}, goalId={}",
                 turnId, sessionId, turn.getModelName(), turn.getModelProvider(), turn.getReasoningEffort(),
-                turn.getSubmitMode(), turn.getGoalId());
+                turn.getGoalId());
         return turnId;
     }
 

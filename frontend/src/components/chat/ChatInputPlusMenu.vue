@@ -16,7 +16,7 @@ import {computed, ref, watch} from 'vue';
 import {Tick02Icon} from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
-import type {ChatMode, McpConnectionStateVO, McpVO, SkillVO, TeamVO} from '../../types/chat';
+import type {McpConnectionStateVO, McpVO, SkillVO, TeamVO} from '../../types/chat';
 import type {AcpPeerView} from '../../services/acpPeers';
 import type {RegisteredPluginInfo} from '../../plugins/types';
 import {isImageAvatar} from '../../utils/avatar';
@@ -26,7 +26,7 @@ import LxSkeleton from '../common/LxSkeleton.vue';
 import LxInput from '../common/LxInput.vue';
 
 /** 带二级浮层的分组：只有这些 key 会进入 `activeGroup`。 */
-type PlusPanelGroup = 'mode' | 'teams' | 'skills' | 'mcp' | 'plugins' | 'connections';
+type PlusPanelGroup = 'teams' | 'skills' | 'mcp' | 'plugins' | 'connections';
 
 /**
  * 一级条目。`run` 存在即直动作条目：点下立刻执行，不展开二级浮层、也不画展开箭头。
@@ -42,15 +42,13 @@ interface PlusGroupEntry {
   hintKey?: string;
 }
 
-const PANEL_GROUPS: readonly string[] = ['mode', 'teams', 'skills', 'mcp', 'plugins', 'connections'];
+const PANEL_GROUPS: readonly string[] = ['teams', 'skills', 'mcp', 'plugins', 'connections'];
 
 /** 单一判据：谁能展开二级浮层（也是 `activeGroup` 的类型守卫）。 */
 const isPanelGroup = (key: string): key is PlusPanelGroup => PANEL_GROUPS.includes(key);
 
 const props = defineProps<{
   isDark?: boolean;
-  /** 当前发送模式：三个选项共用一份受控值，勾选判据是「值相等」。 */
-  mode: ChatMode;
   teams: TeamVO[];
   selectedTeamId?: string | number | null;
   /**
@@ -84,7 +82,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'uploadFile'): void;
-  (e: 'updateMode', mode: ChatMode): void;
   (e: 'selectTeam', teamId: string | number | null): void;
   (e: 'createTeam'): void;
   (e: 'selectSkill', skill: SkillVO): void;
@@ -103,7 +100,6 @@ const emit = defineEmits<{
 
 const GROUPS: PlusGroupEntry[] = [
   {key: 'files', labelKey: 'chat.input.plusFiles', run: () => emit('uploadFile'), hintKey: 'chat.input.plusPasteHint'},
-  {key: 'mode', labelKey: 'chat.input.plusMode'},
   {key: 'teams', labelKey: 'chat.input.plusTeams'},
   {key: 'skills', labelKey: 'chat.input.plusSkills'},
   {key: 'mcp', labelKey: 'chat.input.plusMcp'},
@@ -264,10 +260,6 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h5l2 2h9v10H4z" />
               <path stroke-linecap="round" d="M12 12.5v4M10 14.5h4" />
             </svg>
-            <svg v-else-if="group.key === 'mode'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M5 19c2-7 6-10 14-12-2 8-6 12-11 12H5z" />
-              <path stroke-linecap="round" d="M8 16l4-4" />
-            </svg>
             <svg v-else-if="group.key === 'teams'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
               <circle cx="9" cy="9" r="3.2" />
               <path stroke-linecap="round" d="M3.5 20a5.5 5.5 0 0111 0M16 6.5a3.2 3.2 0 010 6M17 20a5.2 5.2 0 00-1.6-3.7" />
@@ -295,31 +287,9 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
           </svg>
         </button>
 
-        <!-- 模式 -->
-        <div
-          v-if="activeGroup === group.key && group.key === 'mode'"
-          :class="PANEL_SHELL"
-          data-slot="chat-input-plus-submenu"
-          role="menu"
-        >
-          <button type="button" :class="ROW" @click="emit('updateMode', 'plan')">
-            <span class="flex-1 min-w-0 truncate text-lx-primary">{{ t('chat.input.plusModePlan') }}</span>
-            <HugeiconsIcon v-if="mode === 'plan'" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
-          </button>
-          <button type="button" :class="ROW" @click="emit('updateMode', 'ask')">
-            <span class="flex-1 min-w-0 truncate text-lx-primary">{{ t('chat.input.plusModeAsk') }}</span>
-            <HugeiconsIcon v-if="mode === 'ask'" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
-          </button>
-          <button type="button" :class="ROW" @click="emit('updateMode', 'auto')">
-            <span class="flex-1 min-w-0 truncate text-lx-primary">{{ t('chat.input.plusModeAuto') }}</span>
-            <HugeiconsIcon v-if="mode === 'auto'" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
-          </button>
-          <p class="px-2 py-1 text-xs leading-relaxed" :class="MUTED">{{ t('chat.input.plusModeHint') }}</p>
-        </div>
-
         <!-- 协作（团队） -->
         <div
-          v-else-if="activeGroup === group.key && group.key === 'teams'"
+          v-if="activeGroup === group.key && group.key === 'teams'"
           :class="PANEL_SHELL"
           data-slot="chat-input-plus-submenu"
           role="menu"

@@ -70,9 +70,8 @@ public class SessionBranchAssembler {
                 .cwd(source.getCwd())
                 .modelId(source.getModelId())
                 .teamId(source.getTeamId())
-                // 分叉拿到的是源会话当时那一份执行绑定：身份与发送意图逐列复制。
+                // 分叉拿到的是源会话当时那一份执行绑定：身份逐列复制。
                 .executorAgentId(source.getExecutorAgentId())
-                .submitMode(source.getSubmitMode())
                 // 侧栏分叉标识只认这一位，不靠名字后缀（用户改名后后缀就没了）。
                 .branchSourceSessionId(source.getId())
                 .createTime(Instant.now())
@@ -131,7 +130,6 @@ public class SessionBranchAssembler {
                     .modelName(turn.getModelName())
                     .modelProvider(turn.getModelProvider())
                     .reasoningEffort(turn.getReasoningEffort())
-                    .submitMode(turn.getSubmitMode())
                     // 会话目标属于源会话，副本带着它会把别人的目标当成自己的。
                     .goalId(null)
                     .inputTokenCount(turn.getInputTokenCount())

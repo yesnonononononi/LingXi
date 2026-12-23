@@ -18,7 +18,6 @@ import com.summit.dp.session.application.service.SessionTokenAuditCollector;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.turn.application.service.ChatTurnService;
 import com.summit.dp.turn.domain.model.ChatTurnStatus;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.application.input.InputWakeupService;
 import com.summit.dp.workflow.application.lifecycle.StartupFailureCloser;
@@ -135,7 +134,7 @@ class PreparedChatExecutorTest {
         RuntimeContext context = RuntimeContextTestSupport.beforeAdmission(executionContext, null, null,
                 SessionVO.builder().id(ROOT_SESSION_ID).historyRevision(3L).build(),
                 List.of(), null, null, AgentPermissionMode.FULL_ACCESS,
-                SubmitMode.AUTO, UserMessageEntity.from("你好")).withTurnId(TURN_ID);
+                false, UserMessageEntity.from("你好")).withTurnId(TURN_ID);
         return execution == null ? context : context.withExecution(execution);
     }
 

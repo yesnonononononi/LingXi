@@ -14,7 +14,6 @@ public final class AcpRequests {
     public record CreateSessionRequest(
             String cwd,
             String name,
-            String mode,
             String modelId,
             String permissionMode,
             String teamId,
@@ -28,7 +27,6 @@ public final class AcpRequests {
 
     /** 会话配置补丁请求：null 表示保持不变，空串表示清空为继承全局默认。 */
     public record ConfigPatchRequest(
-            String mode,
             String modelId,
             String permissionMode
     ) {
@@ -38,11 +36,16 @@ public final class AcpRequests {
     public record SetTitleRequest(String title) {
     }
 
-    /** 发起对话轮次请求。 */
+    /**
+     * 发起对话轮次请求。
+     *
+     * <p>{@code plan} 是本轮 {@code /plan} 开关：本轮以只读访问档位执行并允许出方案卡，
+     * 不落库、不改会话状态。</p>
+     */
     public record PromptRequest(
             List<ContentBlock> prompt,
             String commandId,
-            String mode
+            Boolean plan
     ) {
     }
 

@@ -45,6 +45,7 @@ test('执行环境三态：NONE 不得被折叠成已关闭', () => {
 });
 
 test('档位短名：未知值不得被当成完全访问', () => {
+  assert.equal(resolveAccessPreset('READ_ONLY_REVIEW'), 'ReadOnlyReview');
   assert.equal(resolveAccessPreset('APPROVAL_REQUIRED'), 'ApprovalRequired');
   assert.equal(resolveAccessPreset('DELEGATED_APPROVAL'), 'DelegatedApproval');
   assert.equal(resolveAccessPreset('FULL_ACCESS'), 'Full');
@@ -52,7 +53,9 @@ test('档位短名：未知值不得被当成完全访问', () => {
   assert.equal(resolveAccessPreset('垃圾值'), 'ApprovalRequired');
 });
 
-test('可选三档均允许工作区内写入，不存在只读误导组合', () => {
+test('四档均允许工作区内写入，不存在只读误导组合', () => {
+  assert.equal(isAccessModeMismatch('READ_ONLY_REVIEW', 'OFF'), false);
+  assert.equal(isAccessModeMismatch('READ_ONLY_REVIEW', 'ON'), false);
   assert.equal(isAccessModeMismatch('APPROVAL_REQUIRED', 'OFF'), false);
   assert.equal(isAccessModeMismatch('APPROVAL_REQUIRED', 'UNSET'), false);
   assert.equal(isAccessModeMismatch('DELEGATED_APPROVAL', 'ON'), false);
@@ -63,6 +66,7 @@ test('输入区文案键按「档位 + 环境」组合，不得出现无环境�
   assert.equal(resolveAccessTipKey('APPROVAL_REQUIRED', 'ON'), 'chat.input.accessModeTipApprovalRequiredSandbox');
   assert.equal(resolveAccessTipKey('APPROVAL_REQUIRED', 'OFF'), 'chat.input.accessModeTipApprovalRequiredLocal');
   assert.equal(resolveAccessBadgeKey('FULL_ACCESS'), 'chat.input.accessModeBadgeFull');
+  assert.equal(resolveAccessMenuDescKey('READ_ONLY_REVIEW'), 'chat.input.accessMenuDescReadOnlyReview');
   assert.equal(resolveAccessMenuDescKey('APPROVAL_REQUIRED'), 'chat.input.accessMenuDescApprovalRequired');
   assert.equal(resolveAccessMenuDescKey('DELEGATED_APPROVAL'), 'chat.input.accessMenuDescDelegatedApproval');
   assert.equal(resolveAccessMenuDescKey('FULL_ACCESS'), 'chat.input.accessMenuDescFull');
@@ -71,7 +75,7 @@ test('输入区文案键按「档位 + 环境」组合，不得出现无环境�
 
 test('组合出来的键在两个语种里都必须真实存在', () => {
   const keys = new Set<string>();
-  for (const mode of ['APPROVAL_REQUIRED', 'DELEGATED_APPROVAL', 'FULL_ACCESS']) {
+  for (const mode of ['READ_ONLY_REVIEW', 'APPROVAL_REQUIRED', 'DELEGATED_APPROVAL', 'FULL_ACCESS']) {
     for (const state of ['ON', 'OFF', 'UNSET'] as const) {
       keys.add(resolveAccessTipKey(mode, state).split('.').pop() as string);
     }
@@ -88,7 +92,7 @@ test('组合出来的键在两个语种里都必须真实存在', () => {
 
 test('安全中心「实际效果」的文案键按「档位 + 环境」组合，两个语种里都必须真实存在', () => {
   const keys = new Set<string>();
-  for (const mode of ['APPROVAL_REQUIRED', 'DELEGATED_APPROVAL', 'FULL_ACCESS']) {
+  for (const mode of ['READ_ONLY_REVIEW', 'APPROVAL_REQUIRED', 'DELEGATED_APPROVAL', 'FULL_ACCESS']) {
     for (const state of ['ON', 'OFF'] as const) {
       keys.add(resolveAccessImpactKey(mode, state).split('.').pop() as string);
     }

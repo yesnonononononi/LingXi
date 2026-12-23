@@ -5,42 +5,31 @@ import com.summit.dp.user_configs.application.vo.SettingsView;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 权限档位的口径：可选档位集合与只读收口。
+ * 权限档位的口径：四档全可选，各自放行哪些能力。
  */
 class SandboxAccessModeTest {
 
     @Test
-    @DisplayName("可选档位与只读收口：只读审阅不可选为 Agent 档位，只由只读意图收口出来")
-    void selectableModesAndReadOnlyResolution() {
-        assertEquals(
-                List.of(AgentPermissionMode.APPROVAL_REQUIRED, AgentPermissionMode.DELEGATED_APPROVAL,
-                        AgentPermissionMode.FULL_ACCESS),
-                AgentPermissionMode.selectableModes()
-        );
-        assertFalse(AgentPermissionMode.READ_ONLY_REVIEW.isSelectable());
-        assertEquals(AgentPermissionMode.READ_ONLY_REVIEW,
-                AgentPermissionMode.resolveEffective(AgentPermissionMode.FULL_ACCESS, true));
-        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL,
-                AgentPermissionMode.resolveEffective(AgentPermissionMode.DELEGATED_APPROVAL, false));
-        assertEquals(AgentPermissionMode.DEFAULT,
-                AgentPermissionMode.resolveEffective(null, false), "未配置一律取默认档");
+    @DisplayName("四档全可选：只读访问也能配在 Agent 记录上，只是不放行终端、写与计划工具")
+    void readOnlyReviewIsASelectableTier() {
+        assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, AgentPermissionMode.parseStrict("read_only_review"));
+        assertFalse(AgentPermissionMode.READ_ONLY_REVIEW.allowsTerminalTools());
+        assertFalse(AgentPermissionMode.READ_ONLY_REVIEW.allowsWriteTools());
+        assertFalse(AgentPermissionMode.READ_ONLY_REVIEW.allowsPlanTools(), "只读访问不出方案卡与提问卡");
+        assertTrue(AgentPermissionMode.DEFAULT.allowsPlanTools(), "默认档（审批模式）的计划工具照旧可用");
     }
 
     @Test
-    @DisplayName("严格解析：只读审阅与未知档位都拒绝（Agent 权限档位入参用）")
-    void strictParseRejectsNonSelectableValues() {
-        assertNull(AgentPermissionMode.parseSelectableStrict(null), "空白表示不改该维");
-        assertNull(AgentPermissionMode.parseSelectableStrict("  "));
-        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, AgentPermissionMode.parseSelectableStrict("delegated_approval"));
+    @DisplayName("严格解析：空白表示未指定，未知档位当场拒（Agent 权限档位入参用）")
+    void strictParseRejectsUnknownValues() {
+        assertNull(AgentPermissionMode.parseStrict(null), "空白表示不改该维");
+        assertNull(AgentPermissionMode.parseStrict("  "));
+        assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, AgentPermissionMode.parseStrict("delegated_approval"));
         assertThrows(IllegalArgumentException.class,
-                () -> AgentPermissionMode.parseSelectableStrict(AgentPermissionMode.READ_ONLY_REVIEW.name()));
-        assertThrows(IllegalArgumentException.class,
-                () -> AgentPermissionMode.parseSelectableStrict("TURBO"));
+                () -> AgentPermissionMode.parseStrict("TURBO"));
     }
 
     @Test

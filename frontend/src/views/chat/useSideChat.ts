@@ -1,7 +1,7 @@
 import {computed, nextTick, onBeforeUnmount, ref, type Ref, watch} from 'vue';
 import {chatApi} from '../../services/chat';
 import {SessionAPI} from '../../services/session';
-import type {ChatMessage, ChatMode, ChatSession, ModelConfig, SessionVO, ToolCallDecisionReceipt} from '../../types/chat';
+import type {ChatMessage, ChatSession, ModelConfig, SessionVO, ToolCallDecisionReceipt} from '../../types/chat';
 import type {AgentEvent} from '../../types/Event';
 import type {ChoiceAnswersHandler, ToolDecisionHandler} from '../../types/toolDecision';
 import type {ChatCommand} from '../../services/dto/chat_command';
@@ -11,7 +11,6 @@ import type {ChatInputCommands} from '../../types/chatInputCommands';
 import {buildMessageTurnMap, isSessionRunning} from '../../utils/session';
 import {toSubSessionItems} from '../../utils/subSessionItems';
 import type {SubSessionItem} from '../../components/chat/SubAgentSidePanel.vue';
-import {toSubmitMode} from '../../utils/chatCommand';
 import {isPersistedSessionId, toServerId, toServerSessionId} from '../../utils/ids';
 import {adoptAcceptedAttachments, toOptimisticMessageAttachment} from '../../utils/messageAttachment';
 import {isOk} from '../../utils/api';
@@ -319,7 +318,7 @@ export function useSideChat(options: SideChatOptions) {
    */
   const handleSendMessage = async (
     text: string,
-    mode: ChatMode,
+    plan: boolean,
     images: DraftImageRef[] = [],
     attachments: SessionAttachmentRef[] = [],
   ): Promise<boolean> => {
@@ -338,7 +337,7 @@ export function useSideChat(options: SideChatOptions) {
         sessionId: toServerSessionId(session.id),
         workDir: '',
         workspaceId: toServerId(session.workspaceId),
-        mode: toSubmitMode(mode),
+        plan,
         draftImageIds: images.map(image => image.id),
         attachmentIds: attachments.map(item => item.id),
       };
@@ -579,7 +578,7 @@ export function useSideChat(options: SideChatOptions) {
   /**
    * 写接口返回的权威会话视图落回本面板持有的那一条会话。
    *
-   * <p>执行绑定（团队 / 单 Agent）与发送意图就是会话行上的三个字段，写成功后以服务端
+   * <p>执行绑定（团队 / 单 Agent）就是会话行上的字段，写成功后以服务端
    * 回值为准，否则界面就与库里分岔。</p>
    */
   const applyExecutionBinding = (vo: SessionVO): void => {
@@ -588,7 +587,6 @@ export function useSideChat(options: SideChatOptions) {
     target.teamId = vo.teamId ?? null;
     target.executorAgentId = vo.executorAgentId ?? null;
     target.executorAgentName = vo.executorAgentName ?? null;
-    target.submitMode = vo.submitMode;
   };
 
   return {

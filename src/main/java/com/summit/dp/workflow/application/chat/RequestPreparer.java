@@ -57,7 +57,6 @@ import com.summit.dp.tools.application.service.ToolListProcessor;
 import com.summit.dp.tools.application.service.ToolProcessingContext;
 import com.summit.dp.turn.application.port.ActiveGoalQuery;
 import com.summit.dp.turn.application.service.ChatTurnService;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.turn.domain.model.TurnAcceptSnapshot;
 import com.summit.dp.turn.domain.model.TurnModelSnapshot;
 import com.summit.dp.shared.model.AgentPermissionMode;
@@ -253,8 +252,9 @@ public class RequestPreparer {
         List<String> attachmentIds = new ArrayList<>(target.keptAttachmentIds());
         attachmentIds.addAll(storedAttachmentIds);
 
+        // 重发只复现那条提问本身：/plan 是不落库的单轮指令，重发按普通轮次走。
         ChatCommand effective = new ChatCommand(command.input(),
-                new ChatCommand.Target(sessionId, null, null, command.messageId()), SubmitMode.AUTO,
+                new ChatCommand.Target(sessionId, null, null, command.messageId()), false,
                 ChatCommand.Attachments.of(List.of(), List.of(), attachmentIds), target.inputSchemas(), null);
         try {
             return new PreparedResend(resolve(effective, new ResolveSpec(target.baseline(), null,
@@ -371,8 +371,8 @@ public class RequestPreparer {
         // teamId 可变但只经 PUT /session/{id}/execution-binding 变更 —— 两条路径都只读取，聊天请求不回写。
         SessionVO session = requireSession(command.sessionId());
 
-        // 执行绑定一次性解析：身份（团队指挥者 > 会话执行体 > 默认智能体）与档位（任务覆写 > 执行体的权限档位）。
-        ResolvedBinding binding = resolveBinding(session, overrides, command.submitMode().isReadOnly());
+        // 执行绑定一次性解析：身份（团队指挥者 > 会话执行体 > 默认智能体）与档位（任务覆写 > 执行体的权限档位；/plan 轮次收口为只读访问）。
+        ResolvedBinding binding = resolveBinding(session, overrides, command.plan());
         Long effectiveTeamId = session == null ? null : session.getTeamId();
 
         // 绑定执行身份并回落模型：team → 指挥者；model → 会话级覆写 → agent 配置 → 单例设置。
@@ -402,7 +402,7 @@ public class RequestPreparer {
         WorkspaceType workspaceType = !hasCwd
                 ? WorkspaceType.NONE
                 : (overrides.workspaceType() != null ? overrides.workspaceType() : workspaceConverter.resolveType());
-        // 档位已在 resolveBinding 里算完（任务覆写 > 执行体的权限档位 → 只读收口），这里只取结果。
+        // 档位已在 resolveBinding 里算完（任务覆写 > 执行体的权限档位，/plan 轮次收口为只读访问），这里只取结果。
         AgentPermissionMode permissionMode = binding.permissionMode();
         WorkspaceSpec spec = workspaceConverter.toSpec(cwd, workspaceType);
 
@@ -441,7 +441,7 @@ public class RequestPreparer {
                 new RuntimeContext.RunProfile(
                         new RuntimeContext.RunProfile.ModelBinding(
                                 runtimeModel.textConfig(), runtimeModel.vision(), runtimeModel.headerTemplates()),
-                        new RuntimeContext.RunProfile.IntentProfile(permissionMode, effective.submitMode()),
+                        new RuntimeContext.RunProfile.IntentProfile(permissionMode, effective.plan()),
                         new RuntimeContext.RunProfile.ScheduleBinding(overrides.unattended(), overrides.scheduledTaskId())),
                 // 用户消息此刻**还没有落库**：调用方先取运行资格，再调 commitUserMessage。
                 new RuntimeContext.ContextPayload(messageList, modelUserMessage, resendSnapshot,
@@ -526,15 +526,11 @@ public class RequestPreparer {
                 : TurnModelSnapshot.of(modelConfig.getModelName(), null, modelConfig.getReasoningEffort());
 
         long rootSessionId = executionContext.sessionId();
-        // 发送意图与目标在受理这一刻定死：之后界面切模式、目标被重设，都不影响这条消息的历史归属。
+        // 目标在受理这一刻定死：之后目标被重设，不影响这条消息的历史归属。
         TurnAcceptSnapshot snapshot = new TurnAcceptSnapshot(model,
-                context.mode(),
                 activeGoalQuery.findActiveGoalId(rootSessionId));
         long turnId = chatTurnService.acceptTurn(rootSessionId, rootSessionId, null, executionId,
                 snapshot, commandId, commandDigest);
-
-        // 受理这一刻把本轮意图落到会话行（与轮次同事务）：界面徽标与斜杠命令读的就是这一列。
-        sessionRepository.changeSubmitMode(rootSessionId, context.mode());
 
         transcriptService.appendUser(executionContext.sessionId(), rootSessionId, turnId,
                 context.displayUserMessage(),
@@ -695,7 +691,7 @@ public class RequestPreparer {
         }
         return new ChatCommand(command.input(),
                 new ChatCommand.Target(command.sessionId(), modelId, command.cwd(), command.messageId()),
-                command.submitMode(), command.attachments(), command.inputSchemas(),
+                command.plan(), command.attachments(), command.inputSchemas(),
                 command.commandId());
     }
 
@@ -745,16 +741,21 @@ public class RequestPreparer {
      * <p><b>档位（任务覆写 > 执行体的权限档位）</b>：定时任务的 {@code overrides.permissionMode()}
      * 优先（无人值守一次一算），否则取本轮执行体（指挥者 / 会话绑定的 Agent / 默认智能体）
      * 自己记录上的权限档位。档位是 Agent 粒度的属性，会话不再持有它；全局权限就是默认智能体
-     * 的这一档位。只读意图（PLAN / ASK）的收口在最后一步做，不改 Agent 配的档位。</p>
+     * 的这一档位。</p>
+     *
+     * <p><b>{@code /plan} 轮次</b>是本方法唯一的读写例外：它要的是「先出方案再动手」，因此本轮以
+     * 只读访问档位执行（沙箱只读、无写工具与终端，委派目标也必须是只读的），另由工具加工层按
+     * {@code plan} 放行 {@code create_plan}。档位配置本身就是只读访问时这条命令没有可加的东西，
+     * 当场拒绝而不静默退化成普通只读轮。</p>
      *
      * <p>不碰模型与思考强度：它们仍由 {@link #rootModel} 与 Agent 记录决定。</p>
      *
      * @param session   会话视图；为空表示本轮还没有会话（本轮同样按默认智能体跑）
      * @param overrides 本轮执行覆写（定时任务）；未覆写时取执行体自己的档位
-     * @param readOnly  本轮是否只读意图（PLAN / ASK）
+     * @param plan      本轮是否 {@code /plan} 快捷命令
      * @return 本轮的执行体与生效档位
      */
-    private ResolvedBinding resolveBinding(SessionVO session, ExecutionOverrides overrides, boolean readOnly) {
+    private ResolvedBinding resolveBinding(SessionVO session, ExecutionOverrides overrides, boolean plan) {
         Long agentId;
         if (session != null && session.getTeamId() != null) {
             TeamVO team = teamService.findById(session.getTeamId()).getData();
@@ -767,16 +768,23 @@ public class RequestPreparer {
             Long bound = session == null ? null : session.getExecutorAgentId();
             agentId = bound != null ? bound : defaultAgentId();
         }
-        AgentPermissionMode agentPermission = null;
-        if (agentId != null) {
+        AgentPermissionMode configured = overrides.permissionMode();
+        if (configured == null && agentId != null) {
             AgentVO agent = agentService.findById(agentId).getData();
             if (agent == null) throw new ClientException("未找到指定的 Agent: " + agentId);
-            agentPermission = AgentPermissionMode.parse(agent.getPermissionMode());
+            configured = AgentPermissionMode.parse(agent.getPermissionMode());
         }
-        AgentPermissionMode configured = overrides.permissionMode() != null
-                ? overrides.permissionMode()
-                : agentPermission;
-        return new ResolvedBinding(agentId, AgentPermissionMode.resolveEffective(configured, readOnly));
+        if (configured == null) {
+            configured = AgentPermissionMode.DEFAULT;
+        }
+        if (!plan) {
+            return new ResolvedBinding(agentId, configured);
+        }
+        if (configured == AgentPermissionMode.READ_ONLY_REVIEW) {
+            throw new ClientException("当前执行体的权限档位已是「只读访问」，不支持 /plan："
+                    + "该档位本身已禁用写工具与终端，无需再出方案等确认；请直接发送，或换用其他档位后再用");
+        }
+        return new ResolvedBinding(agentId, AgentPermissionMode.READ_ONLY_REVIEW);
     }
 
     /** 未指定执行体的落点：内置默认智能体（随包播种、不可删除）。 */
@@ -850,7 +858,7 @@ public class RequestPreparer {
                 .delegationEnabled(!context.unattended()
                         && ((settings != null && settings.subAgentMode()) || hasExternalPeers))
                 .agentId(context.agentId()).teamId(context.teamId()).vision(context.vision())
-                .permissionMode(context.permissionMode()).mode(context.mode())
+                .permissionMode(context.permissionMode()).plan(context.plan())
                 .mcpConfig(mcpConfig).projectMemory(context.workspace() != null)
                 .unattended(context.unattended()).build());
 

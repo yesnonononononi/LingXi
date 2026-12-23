@@ -17,7 +17,6 @@ import com.summit.dp.team.application.service.TeamService;
 import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.tools.application.port.ToolCatalog;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
@@ -239,6 +238,6 @@ class AgentWorkflowOrchestratorPromptTest {
         List<Message> messages = List.of(UserMessageEntity.from("上一轮提问"),
                 AiMessageEntity.builder().text("上一轮回复").build(), current);
         return RuntimeContextTestSupport.beforeAdmission(identity, agentId, teamId, SessionVO.builder().id(500L).build(),
-                messages, null, null, AgentPermissionMode.APPROVAL_REQUIRED, SubmitMode.AUTO, current);
+                messages, null, null, AgentPermissionMode.APPROVAL_REQUIRED, false, current);
     }
 }

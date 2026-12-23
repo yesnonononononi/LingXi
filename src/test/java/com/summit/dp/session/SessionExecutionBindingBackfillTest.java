@@ -12,7 +12,6 @@ import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
 import com.summit.dp.session.infrastructure.persistence.repository.SessionRepositoryImpl;
 import com.summit.dp.shared.persistence.MyBatisTypeHandlers;
 import com.summit.dp.shared.support.H2TestDatabase;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.domain.model.UserConfig;
 import com.summit.dp.user_configs.domain.repository.UserConfigRepository;
 import com.summit.dp.user_configs.infrastructure.fs.SettingsLegacyAgentDefault;
@@ -139,7 +138,6 @@ class SessionExecutionBindingBackfillTest {
         for (long id : new long[] {SESSION_ID, SESSION_ID + 1}) {
             SessionPO stored = mapper.selectById(id);
             assertEquals(Long.valueOf(LEGACY_AGENT_ID), stored.getExecutorAgentId(), "旧默认 Agent 必须进会话行");
-            assertEquals(SubmitMode.AUTO.name(), stored.getSubmitMode(), "发送意图不在迁移范围里");
         }
         String rewritten = Files.readString(settingsFile());
         assertFalse(rewritten.contains("agentId"), "旧 Agent 键必须被消费掉");

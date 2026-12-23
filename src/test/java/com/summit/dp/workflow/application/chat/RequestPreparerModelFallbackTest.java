@@ -27,7 +27,6 @@ import com.summit.dp.team.application.vo.TeamVO;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
 import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.turn.application.service.ChatTurnService;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
@@ -130,7 +129,7 @@ class RequestPreparerModelFallbackTest {
                 AgentPermissionMode.FULL_ACCESS), AGENT_ID, null,
                 SessionVO.builder().id(SESSION_ID).build(), List.of(),
                 new LingXiWorkspaceSpec("local", System.getProperty("user.dir"), Map.of()), modelConfig(SETTINGS_MODEL_ID),
-                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, UserMessageEntity.from("任务"));
+                AgentPermissionMode.FULL_ACCESS, false, UserMessageEntity.from("任务"));
         AgentRequest request = preparer.buildRequest("", context, List.of(ToolCatalog.READ_FILE));
         assertTrue(request.getToolSpec().getToolList().contains(ToolCatalog.LOAD_MEMORY));
         assertTrue(request.getToolSpec().getToolList().contains(ToolCatalog.SEARCH_WIKI));
@@ -138,7 +137,7 @@ class RequestPreparerModelFallbackTest {
     }
 
     private static ChatCommand command(Long modelId) {
-        return new ChatCommand("你好", SESSION_ID, modelId, null, null, SubmitMode.AUTO, null, null);
+        return new ChatCommand("你好", SESSION_ID, modelId, null, null, false, null, null);
     }
 
     /** 会话行的执行体：执行身份的唯一来源（请求不再携带 agentId）。 */
@@ -166,7 +165,7 @@ class RequestPreparerModelFallbackTest {
             + "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
     private static ChatCommand commandWithImage() {
-        return new ChatCommand("这张图里是什么", SESSION_ID, null, null, null, SubmitMode.AUTO,
+        return new ChatCommand("这张图里是什么", SESSION_ID, null, null, null, false,
                 List.of(), List.of(PNG_DATA_URL));
     }
 

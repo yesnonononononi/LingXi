@@ -1,7 +1,6 @@
 package com.summit.dp.workflow.pending;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.api.controller.ChatController;
 import com.summit.dp.workflow.application.chat.ChatInputRules;
 import com.summit.dp.workflow.application.chat.ChatService;
@@ -52,7 +51,7 @@ class ChatPendingEndpointTest {
                         .param("input", "改过的文本")
                         .param("keepAttachmentIds", "a1", "a2")
                         .param("agentId", "7")
-                        .param("mode", "PLAN"))
+                        .param("plan", "true"))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<PendingTaskUpdate> update = ArgumentCaptor.forClass(PendingTaskUpdate.class);
@@ -62,7 +61,7 @@ class ChatPendingEndpointTest {
         assertEquals(List.of("a1", "a2"), captured.keepAttachmentIds());
         assertEquals(1, captured.images().size());
         assertEquals("new.png", captured.images().getFirst().getOriginalFilename());
-        assertTrue(captured.mode().isPlan());
+        assertTrue(captured.plan());
         assertEquals(7L, captured.agentId());
     }
 
@@ -71,8 +70,7 @@ class ChatPendingEndpointTest {
     void omittingKeepIdsMeansKeepThemAll() throws Exception {
         mvc.perform(multipart(HttpMethod.PUT, "/a/completion/42/pending/777")
                         .param("input", "只改文字")
-                        .param("agentId", "")
-                        .param("mode", "AUTO"))
+                        .param("agentId", ""))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<PendingTaskUpdate> update = ArgumentCaptor.forClass(PendingTaskUpdate.class);
@@ -83,15 +81,14 @@ class ChatPendingEndpointTest {
         assertNull(captured.images());
         // 空串 = 「不指定」，与「没传」不是一回事：这个字段是整笔覆盖，必须能表达清空。
         assertNull(captured.agentId());
-        assertEquals(SubmitMode.AUTO, captured.mode());
+        assertEquals(false, captured.plan());
     }
 
     @Test
     void nonNumericAgentIdIsRejectedInsteadOfSilentlyDropped() throws Exception {
         assertThrows(ServletException.class, () -> mvc.perform(multipart(HttpMethod.PUT, "/a/completion/42/pending/777")
                 .param("input", "文本")
-                .param("agentId", "abc")
-                .param("mode", "AUTO")));
+                .param("agentId", "abc")));
     }
 
     /** 立即发送走 POST + 路径里的会话：路径写错前端只会看到 404，所以这里钉死。 */

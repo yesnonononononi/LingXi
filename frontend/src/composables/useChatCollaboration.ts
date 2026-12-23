@@ -34,14 +34,14 @@ export interface ChatCollaborationOptions {
  * <p>主会话与侧栏对话面板共用这一份（侧栏曾经整块缺失）。</p>
  */
 export function useChatCollaboration(options: ChatCollaborationOptions) {
-  /** 执行绑定的在途槽与写入口：发送意图（{@code submit_mode}）共用同一份，故一并暴露给宿主。 */
+  /** 执行绑定的在途槽与写入口：团队与单 Agent 共用同一份，故一并暴露给宿主。 */
   const binding = useSessionExecutionBinding({session: options.session, apply: options.apply});
 
   /** 会话绑定的团队：输入区徽标的读取源，唯一真源是库里的 {@code session.team_id}。 */
   const selectedTeamId = computed<string | number | null>(() => binding.display('teamId'));
   /** 本会话的单 Agent 执行体（同一个写接口的第二个维度）。 */
   const selectedAgentId = computed<string | number | null>(() => binding.display('executorAgentId'));
-  /** 单一锁定判据：团队、单 Agent 与三种模式的控件全部读它（审批档位是全局设置，不上锁）。 */
+  /** 单一锁定判据：团队与单 Agent 的控件全部读它（权限档位是全局设置，不上锁）。 */
   const bindingLocked = computed<boolean>(() => options.bindingLocked());
   const isTeamModalOpen = ref(false);
 

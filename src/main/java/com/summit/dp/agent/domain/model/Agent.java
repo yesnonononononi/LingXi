@@ -139,10 +139,10 @@ public class Agent {
         update();
     }
 
-    /** 写入权限档位：只接受可选档位，空值与随只读意图派生的只读审阅一律拒绝。 */
+    /** 写入权限档位：四档均可选，空值拒绝（档位不可为空，缺省为审批模式）。 */
     public void changePermissionMode(AgentPermissionMode permissionMode) {
-        if (permissionMode == null || !permissionMode.isSelectable())
-            throw new ClientException("智能体权限档位必须是可选档位：审批模式 / 代我审批 / 完全访问");
+        if (permissionMode == null)
+            throw new ClientException("智能体权限档位不能为空：可选 只读访问 / 审批模式 / 危险审批 / 完全访问");
         this.permissionMode = permissionMode;
         update();
     }

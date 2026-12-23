@@ -8,21 +8,20 @@ import {
     readMutationFlag,
     replaceExportedFunction,
 } from './support/mutantSource';
-import type {ChatMode} from '../src/types/chat';
 
 /**
- * 缺陷 2 回归用例：`/plan` 模式切换不得清空用户已输入内容。
+ * 缺陷 2 回归用例：`/plan` 单轮指令不得清空用户已输入内容。
  *
  * <p>三条清空路径逐条覆盖：</p>
  * <ol>
  *   <li>命令菜单选中 plan（`selectCommand`）—— 只有「整段输入就是一个命令 token」才允许清空；</li>
  *   <li>宿主 `setInputText` 回填（编辑重发 / 提示词回填）—— 文本写入不触发任何命令副作用；</li>
- *   <li>`/plan 带正文` 提交 —— 模式切到 plan，正文一个字都不许丢。</li>
+ *   <li>`/plan 带正文` 提交 —— 本轮标为 plan，正文一个字都不许丢。</li>
  * </ol>
  *
  * <p>变异自检：`--mutation=clear-all`（恢复「只要 / 开头就整段清空」）、
  * `--mutation=watch-rewrite`（恢复 watch 改写文本执行命令）、
- * `--mutation=send-ignore-plan`（提交时不解析命令、不切模式）。</p>
+ * `--mutation=send-ignore-plan`（提交时不解析命令、不标 plan 轮次）。</p>
  */
 
 const COMMAND_PARSER = 'src/utils/chatCommand.ts';
@@ -37,7 +36,7 @@ const MUTATIONS: MutationTable = {
     + '  return text.startsWith(\'/\') ? \'\' : text;\n'
     + '}\n'),  // 注回原始缺陷：watch(inputText) 看到 /plan 就切模式并改写文本
   'watch-rewrite': source => {
-    const anchor = '/** 收起斜杠指令 / Agent / Skill 三层浮层（只动浮层，绝不触碰输入文本）。 */';
+    const anchor = '/** 收起斜杠指令 / Agent / Skill / 文件引用四层浮层（只动浮层，绝不触碰输入文本）。 */';
     assert.ok(source.includes(anchor), '补丁锚点失效：找不到收浮层的锚点');
     const injected = 'watch(inputText, (raw: string) => {\n'
       + '  if (raw.startsWith(\'/plan \') || raw === \'/plan\') {\n'
@@ -51,10 +50,10 @@ const MUTATIONS: MutationTable = {
       + '});\n\n';
     return source.replace(anchor, `${injected}${anchor}`);
   },
-  // 注回原始缺陷：提交时不解析命令，正文丢失且不切模式
+  // 注回原始缺陷：提交时不解析命令，正文丢失且不标 /plan 轮次
   'send-ignore-plan': source => replaceExportedFunction(source, 'resolveChatSendDraft',
-    'export function resolveChatSendDraft(text: string, mode: ChatMode): ChatSendDraft {\n'
-    + '  return { text: \'\', mode, command: null };\n'
+    'export function resolveChatSendDraft(text: string): ChatSendDraft {\n'
+    + '  return { text: \'\', plan: false, command: null };\n'
     + '}\n'),
   // 注回「白名单与菜单漂移」：菜单项 id 改名而白名单没跟上
   'command-drift': source => {
@@ -80,11 +79,10 @@ const mutation = readMutationFlag();
 interface ChatCommandModule {
   resolveTextAfterCommandSelect: (text: string, anchor?: number) => string;
   resolveChatCommandInvocation: (text: string) => {name: string; body: string} | null;
-  resolveChatSendDraft: (text: string, mode: ChatMode) => {text: string; mode: ChatMode; command: string | null};
+  resolveChatSendDraft: (text: string) => {text: string; plan: boolean; command: string | null};
   isCommandTokenOnly: (text: string, anchor?: number) => boolean;
   resolveCommandQuery: (text: string, anchor: number) => string;
   isCommandMenuTrigger: (probe: {inputType?: string; data?: string | null; isComposing?: boolean}) => boolean;
-  toSubmitMode: (mode: ChatMode) => string;
 }
 
 let cachedParser: ChatCommandModule | null = null;
@@ -162,7 +160,7 @@ test('selectCommand 的清空逻辑收敛到单一判据，且 plan 菜单项不
 
   const planAction = extractBlock(source, 'id: \'plan\',');
   assert.ok(!/inputText\.value\s*=/.test(planAction), 'plan 菜单项不得清空用户已写正文');
-  assert.ok(planAction.includes("chatMode.value = 'plan'"), 'plan 菜单项必须切模式');
+  assert.ok(planAction.includes('insertPlanPrefix()'), 'plan 菜单项只往输入框插入命令前缀，不写持久状态');
 });
 
 // ---------- 路径 2：宿主 setInputText 回填 ----------
@@ -208,25 +206,23 @@ test('快捷指令菜单的唤起收敛在输入事件里，watch 只负责锚�
 
 // ---------- 路径 3：/plan 带正文提交 ----------
 
-test('/plan 带正文提交：模式切到 plan，正文原样保留', async () => {
+test('/plan 带正文提交：本轮标为 plan，正文原样保留', async () => {
   const {resolveChatSendDraft} = await loadParser();
-  const draft = resolveChatSendDraft('/plan 把这段重构成策略模式', 'auto');
+  const draft = resolveChatSendDraft('/plan 把这段重构成策略模式');
   assert.equal(draft.text, '把这段重构成策略模式', '命令之后的正文必须原样发送');
-  assert.equal(draft.mode, 'plan', '/plan 提交必须把模式切到 plan');
+  assert.equal(draft.plan, true, '/plan 提交必须把本轮标为只读计划轮次');
   assert.equal(draft.command, 'plan', '必须识别出 plan 命令');
 
-  // 当前已是 plan 模式时，普通文本沿用 plan 语义
-  assert.deepEqual(resolveChatSendDraft('把这段重构成策略模式', 'plan'),
-    {text: '把这段重构成策略模式', mode: 'plan', command: null}, 'plan 模式下发普通文本必须沿用 plan 语义');
-  assert.deepEqual(resolveChatSendDraft('普通提问', 'auto'),
-    {text: '普通提问', mode: 'auto', command: null}, 'auto 模式下发普通文本不得切成 plan');
-  // 问答模式是独立一态：普通文本必须原样保留 ask，不能被压回 auto
-  assert.deepEqual(resolveChatSendDraft('这段代码是干嘛的', 'ask'),
-    {text: '这段代码是干嘛的', mode: 'ask', command: null}, '问答模式必须原样沿用到本轮发送');
-  // 非 plan 命令不是消息：正文留给用户继续编辑
-  const agent = resolveChatSendDraft('/agent 用这个', 'auto');
+  // 没有命令前缀的文本一律不得被当成 /plan 轮次（单轮语义，没有任何持久模式）
+  assert.deepEqual(resolveChatSendDraft('把这段重构成策略模式'),
+    {text: '把这段重构成策略模式', plan: false, command: null}, '普通文本不得被标成 plan 轮次');
+  assert.deepEqual(resolveChatSendDraft('普通提问'),
+    {text: '普通提问', plan: false, command: null}, '普通提问不得被标成 plan 轮次');
+  // 非 plan 命令不是消息：正文留给用户继续编辑，也不得标成 plan 轮次
+  const agent = resolveChatSendDraft('/agent 用这个');
   assert.equal(agent.command, 'agent', '必须识别出 agent 命令');
   assert.equal(agent.text, '用这个', '非 plan 命令的正文必须保留给用户继续编辑');
+  assert.equal(agent.plan, false, '非 plan 命令不得标成 plan 轮次');
 });
 
 test('submit 解析只认已知命令名，其它以 / 开头的文本照常发送', async () => {
@@ -237,18 +233,19 @@ test('submit 解析只认已知命令名，其它以 / 开头的文本照常发�
   assert.deepEqual(resolveChatCommandInvocation('/plan  正文'), {name: 'plan', body: '正文'},
     '多个空白分隔也必须解析出正文');
   assert.deepEqual(resolveChatCommandInvocation('/PLAN 正文'), {name: 'plan', body: '正文'}, '命令名大小写不敏感');
-  const draft = resolveChatSendDraft('/帮我修这个bug', 'auto');
+  const draft = resolveChatSendDraft('/帮我修这个bug');
   assert.equal(draft.text, '/帮我修这个bug', '未知命令必须原样发送');
   assert.equal(draft.command, null, '未知命令不得被识别成命令');
+  assert.equal(draft.plan, false, '未知命令不得被标成 plan 轮次');
 });
 
-test('handleSend 用同一套解析结果，且 sendMessage 第 2 参来自 draft.mode', () => {
+test('handleSend 用同一套解析结果，且 sendMessage 第 2 参来自 draft.plan', () => {
   const source = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
   const handleSend = extractFunctionBody(source, 'const handleSend = ');
-  assert.ok(handleSend.includes('resolveChatSendDraft(inputText.value, chatMode.value)'),
+  assert.ok(handleSend.includes('resolveChatSendDraft(inputText.value)'),
     'submit 必须统一走 resolveChatSendDraft');
-  assert.ok(/\bdraft\.mode\b/.test(handleSend), '发送模式必须来自解析结果');
-  assert.ok(handleSend.includes("draft.command === 'plan'"), '/plan 提交必须切模式');
+  assert.ok(/\bdraft\.plan\b/.test(handleSend), '本轮 plan 标记必须来自解析结果');
+  assert.ok(handleSend.includes("draft.command === 'plan'"), '/plan 纯命令必须单独处理，不发空消息');
   assert.ok(handleSend.includes('resolveTextAfterCommandSelect'), '纯命令 token 的清空同样走统一判据');
 });
 
@@ -321,31 +318,28 @@ test('命令未命中菜单项时不得清空正文（白名单漂移的运行�
     'runUiCommand 返回 false（菜单里没有该命令）时必须提前返回，保留用户正文');
 });
 
-// ---------- plan 模式受控 ----------
+// ---------- /plan 只是单轮快捷指令 ----------
 
-test('plan 模式是受控状态：props 进来、updateMode 事件出去，宿主真正消费', () => {
+test('/plan 不再有会话级 / 回合级的受控发送模式：没有 mode prop、没有 updateMode、不写会话列', () => {
   const inputArea = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
-  assert.ok(/mode\?: ChatMode/.test(inputArea), '输入组件必须声明受控 mode prop');
-  const modeBlock = extractBlock(inputArea, 'const chatMode = computed<ChatMode>({');
-  assert.ok(modeBlock.includes('props.mode'), '模式读的必须是受控 prop');
-  assert.ok(modeBlock.includes("emit('updateMode', next)"), '模式写必须派发 updateMode');
+  assert.ok(!/mode\?: ChatMode/.test(inputArea), '输入组件不得再声明受控 mode prop');
+  assert.ok(!/emit\('updateMode'/.test(inputArea), '模式变更事件已删除：/plan 不再写持久状态');
+  assert.ok(inputArea.includes('const insertPlanPrefix = ()'), '/plan 菜单项只把命令前缀插进输入框');
 
   const chatView = readMutantSource(CHAT_VIEW, mutation, CHAT_VIEW_MUTATIONS);
-  assert.ok(/:mode="chatMode"/.test(chatView), 'ChatView 必须把受控模式传下去');
-  assert.ok(/@updateMode="handleUpdateMode"/.test(chatView), 'ChatView 必须真正消费 updateMode');
+  assert.ok(!/:mode="chatMode"/.test(chatView), 'ChatView 不得再下发受控模式');
+  assert.ok(!/@updateMode="handleUpdateMode"/.test(chatView), 'ChatView 不得再消费模式事件');
   const host = readMutantSource(USE_CHAT_VIEW, mutation, CHAT_VIEW_MUTATIONS);
-  assert.ok(host.includes('const chatMode = collaboration.binding.displayChatMode'),
-    'chatMode 必须由会话 submit_mode 派生，不得在宿主自持 ref');
-  assert.ok(host.includes('collaboration.binding.saveSubmitMode(mode)'),
-    '切换发送意图必须写会话列');
+  assert.ok(!host.includes('saveSubmitMode'), '宿主不得再写会话的发送意图列');
+  assert.ok(!host.includes('displayChatMode'), '宿主不得再由会话 submit_mode 派生模式');
 });
 
-test('既有交互不让步：Backspace 退出、badge 退出、placeholder、plan 语义', () => {
+test('既有交互不让步：/plan 前缀插入与解析、placeholder、sendMessage 第 2 参为 plan 布尔', () => {
   const source = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
-  assert.ok(source.includes("e.key === 'Backspace' && isPlanMode.value && isEmpty"), 'Backspace 空输入退出 plan 必须保留');
-  assert.ok(source.includes('@click="chatMode = \'auto\'"'), 'badge 点击退出当前模式必须保留');
-  assert.ok(source.includes("t('chat.input.placeholderPlan')"), 'plan 态的 placeholder 必须保留');
-  assert.ok(source.includes("(e: 'sendMessage', text: string, mode: ChatMode"), 'sendMessage 第 2 参为发送模式');
+  assert.ok(source.includes('const insertPlanPrefix = ()'), '必须有把 /plan 前缀写进输入框的唯一入口');
+  assert.ok(source.includes("t('chat.input.placeholderDefault')"), '普通文本的 placeholder 必须保留');
+  assert.ok(source.includes("t('chat.input.placeholderGoal')"), '目标填写态的 placeholder 必须保留');
+  assert.ok(source.includes("(e: 'sendMessage', text: string, plan: boolean"), 'sendMessage 第 2 参为 plan 布尔');
 });
 
 // ---------- 源码切片工具 ----------

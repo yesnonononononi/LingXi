@@ -11,7 +11,6 @@ import com.summit.dp.mcp.application.service.McpService;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.utils.TokenEstimatorTestSupport;
 import com.summit.dp.shared.vo.SessionVO;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import com.summit.dp.workflow.infrastructure.memory.AgentsMdLoader;
 import com.summit.runtime.conversation.ContextChangeDiscover;
@@ -157,6 +156,6 @@ class RequestPreparerMemoryTest {
         return RuntimeContextTestSupport.beforeAdmission(executionContext, null, null, SessionVO.builder().id(SESSION_ID).build(),
                 messages, workspace,
                 TextModelConfig.builder().baseUrl("https://example.invalid").apiKey("k").modelName("m").build(),
-                AgentPermissionMode.FULL_ACCESS, SubmitMode.AUTO, null, false);
+                AgentPermissionMode.FULL_ACCESS, false, null, false);
     }
 }

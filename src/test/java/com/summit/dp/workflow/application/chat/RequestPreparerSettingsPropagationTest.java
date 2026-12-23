@@ -13,7 +13,6 @@ import com.summit.dp.session.application.service.SessionService;
 import com.summit.dp.session.domain.repo.SessionRepository;
 import com.summit.dp.shared.vo.SessionVO;
 import com.summit.dp.tools.ToolListProcessorTestSupport;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.user_configs.application.service.SettingsProvider;
 import com.summit.dp.user_configs.application.vo.SettingsView;
 import com.summit.dp.workflow.infrastructure.policy.SkillRootResolver;
@@ -91,7 +90,7 @@ class RequestPreparerSettingsPropagationTest {
                     settings, Duration.ofSeconds(60), null, null);
         });
 
-        RuntimeContext context = preparer.prepare(new ChatCommand("你好", SESSION_ID, null, null, null, SubmitMode.AUTO, null, null));
+        RuntimeContext context = preparer.prepare(new ChatCommand("你好", SESSION_ID, null, null, null, false, null, null));
 
         assertEquals("high", handed.get() == null ? null : handed.get().reasoningEffort());
         assertEquals("high", context.modelConfig().getReasoningEffort());

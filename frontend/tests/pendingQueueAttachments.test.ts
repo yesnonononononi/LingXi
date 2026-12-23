@@ -209,13 +209,13 @@ test('update 走 PUT，带上保留的附件 id、新图与整笔覆盖的执行
     const added = new File([new Uint8Array([9])], 'new.png', {type: 'image/png'});
     assert.equal(await queue.update('p1', {
       input: '改过的文本', keepAttachmentIds: ['a1'], images: [added],
-      mode: 'plan', agentId: 7,
+      plan: true, agentId: 7,
     }), true);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].id, 'p1');
     assert.deepEqual(calls[0].change, {
       input: '改过的文本', keepAttachmentIds: ['a1'], images: [added],
-      mode: 'plan', agentId: 7,
+      plan: true, agentId: 7,
     });
     assert.equal(cancelled.mock.callCount(), 0, '原位修改不能退化成撤销');
   } finally {
@@ -235,7 +235,7 @@ test('update 失败时返回 false 并把后端文案暴露给面板', async t =
   try {
     await settle();
     assert.equal(await queue.update('p1', {
-      input: '文本', images: [], mode: 'auto', agentId: null,
+      input: '文本', images: [], plan: false, agentId: null,
     }), false);
     assert.equal(queue.error.value, '这条消息正在发送');
   } finally {
@@ -290,7 +290,7 @@ test('编辑提交：保留的图按草稿图片 id 翻成附件 id，新图才�
   assert.match(body, /\.map\(pair => pair\.queueId\)/);
   assert.match(body, /images\.filter\(image => !known\.has\(image\.id\)\)/,
     '回填进来的图不能再作为新图上传一次');
-  assert.match(body, /submitPendingEdit\(editing\.id, text, mode, keptAttachmentIds, added,\s*attachments\.map\(item => item\.id\)\)/);
+  assert.match(body, /submitPendingEdit\(editing\.id, text, plan, keptAttachmentIds, added,\s*attachments\.map\(item => item\.id\)\)/);
 
   // 回填时必须把「队列附件 id ↔ 上传后拿到的草稿图片 id」按位置配起来。
   const editStart = chatView.indexOf('const handlePendingEdit');
@@ -301,19 +301,19 @@ test('编辑提交：保留的图按草稿图片 id 翻成附件 id，新图才�
   assert.match(editBody, /queueId: item\.id, draftId: ref\.id/);
 });
 
-test('编辑提交带上执行体 / 计划模式，且模型一律不下发', () => {
+test('编辑提交带上执行体与 /plan 单轮标记，且模型一律不下发', () => {
   const chatViewPath = fileURLToPath(new URL('../src/views/chat/ChatView.vue', import.meta.url));
   const chatView = readFileSync(chatViewPath, 'utf8');
   const useChatViewPath = fileURLToPath(new URL('../src/views/chat/useChatView.ts', import.meta.url));
   const useChatView = readFileSync(useChatViewPath, 'utf8');
 
-  // 组件只负责算「保留哪些附件」，执行体/模式的取值交给 useChatView 的唯一口径。
-  assert.match(chatView, /submitPendingEdit\(editing\.id, text, mode, keptAttachmentIds, added,\s*attachments\.map\(item => item\.id\)\)/);
+  // 组件只负责算「保留哪些附件」，执行体与 plan 标记的取值交给 useChatView 的唯一口径。
+  assert.match(chatView, /submitPendingEdit\(editing\.id, text, plan, keptAttachmentIds, added,\s*attachments\.map\(item => item\.id\)\)/);
 
   const start = useChatView.indexOf('const submitPendingEdit');
   assert.ok(start > 0, '缺 submitPendingEdit');
   const body = useChatView.slice(start, useChatView.indexOf('\n  };', start));
-  assert.match(body, /mode,/);
+  assert.match(body, /plan,/);
   assert.match(body, /agentId: selectedAgentId\.value \?\? null/,
     '执行体取自会话派生值，不得再读全局设置');
   assert.doesNotMatch(body, /modelId/,
@@ -329,7 +329,7 @@ test('ChatInputArea：入队时把图片一起交出去，成功后清空已选�
   const source = readFileSync(inputAreaPath, 'utf8');
 
   assert.match(source,
-    /submitQueued\(props\.queueMessage, combinedText, draft\.mode, plainImages, \[\], inputSchemas\)/,
+    /submitQueued\(props\.queueMessage, combinedText, draft\.plan, plainImages, \[\], inputSchemas\)/,
     '入队必须带 images 与文档附件列表，否则排队的附件永远发不出去');
   assert.match(source,
     /const submitQueued = [\s\S]{0,900}?clearImageAttachments\(\);/,

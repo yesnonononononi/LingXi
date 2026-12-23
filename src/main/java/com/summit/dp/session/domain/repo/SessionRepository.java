@@ -3,7 +3,6 @@ package com.summit.dp.session.domain.repo;
 import com.summit.ddd.domain.repository.RepositoryTemplate;
 import com.summit.dp.session.domain.model.Session;
 import com.summit.dp.shared.model.PageSlice;
-import com.summit.dp.turn.domain.model.SubmitMode;
 
 import java.util.Collection;
 import java.util.List;
@@ -187,18 +186,6 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
      * @param legacyAgentId 迁移前落在全局设置里的默认 Agent；{@code null} 表示无旧值，直接返回
      */
     void backfillExecutorAgent(Long legacyAgentId);
-
-    /**
-     * 写入会话的发送意图（{@code submit_mode}）。
-     *
-     * <p><b>单语句而不是整行回写</b>：每轮受理都要写这一次，整行 {@code updateById} 要拿版本号作条件，
-     * 碰上同会话的旁路写（已读/置顶/改名/用量回写）就会把一次合法的提问受理打回
-     * 「会话状态已变化」—— 这里只碰 {@code submit_mode}，不抢那一行的版本条件。</p>
-     *
-     * @param sessionId 会话 id；{@code null} 直接返回
-     * @param submitMode 目标意图；{@code null} 按 {@code AUTO}
-     */
-    void changeSubmitMode(Long sessionId, SubmitMode submitMode);
 
     /**
      * 统计一批 Agent 各被多少个会话用作执行体（删除 Agent 前的引用校验）。

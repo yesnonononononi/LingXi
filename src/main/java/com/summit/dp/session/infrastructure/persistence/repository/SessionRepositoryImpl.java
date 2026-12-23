@@ -13,7 +13,6 @@ import com.summit.dp.session.infrastructure.persistence.po.ExecutorAgentRefCount
 import com.summit.dp.session.infrastructure.persistence.po.SessionPO;
 import com.summit.dp.shared.exception.ClientException;
 import com.summit.dp.shared.model.PageSlice;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workspace.application.policy.WorkspaceDirResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -369,19 +368,6 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .setSql("version = version + 1"));
     }
 
-    /** 只改 {@code submit_mode} 一列：条件只有主键，不拿版本号卡受理。 */
-    @Override
-    public void changeSubmitMode(Long sessionId, SubmitMode submitMode) {
-        if (sessionId == null) {
-            return;
-        }
-        SubmitMode mode = submitMode == null ? SubmitMode.AUTO : submitMode;
-        sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
-                .eq(SessionPO::getId, sessionId)
-                .set(SessionPO::getSubmitMode, mode.name())
-                .setSql("version = version + 1"));
-    }
-
     @Override
     public Map<Long, Long> countByExecutorAgents(Collection<Long> executorAgentIds) {
         // 空集合会拼出非法 IN ()，直接给空映射。
@@ -412,7 +398,6 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .seq(session.getSeq())
                 .teamId(session.getTeamId())
                 .executorAgentId(session.getExecutorAgentId())
-                .submitMode((session.getSubmitMode() == null ? SubmitMode.AUTO : session.getSubmitMode()).name())
                 .source((session.getSource() == null ? SessionSource.USER : session.getSource()).name())
                 .scheduledTaskId(session.getScheduledTaskId())
                 .branchSourceSessionId(session.getBranchSourceSessionId())
@@ -442,7 +427,6 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .seq(po.getSeq())
                 .teamId(po.getTeamId())
                 .executorAgentId(po.getExecutorAgentId())
-                .submitMode(SubmitMode.parse(po.getSubmitMode()))
                 .source(SessionSource.from(po.getSource()))
                 .scheduledTaskId(po.getScheduledTaskId())
                 .branchSourceSessionId(po.getBranchSourceSessionId())

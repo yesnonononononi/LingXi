@@ -3,7 +3,6 @@ package com.summit.dp.workflow.application.linereview;
 import cn.hutool.core.util.IdUtil;
 import com.summit.ddd.application.vo.Result;
 import com.summit.dp.session.domain.model.CodeReviewSchema;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.workflow.api.request.LineReviewRequest;
 import com.summit.dp.workflow.application.chat.ChatAcceptanceVO;
 import com.summit.dp.workflow.application.chat.ChatCommand;
@@ -39,7 +38,7 @@ public class LineReviewService {
         CodeReviewSchema schema = new CodeReviewSchema(review.absolutePath(),
                 review.comments().stream().map(LineReviewService::toSchemaItem).toList());
         return chatService.acceptCommand(new ChatCommand("", new ChatCommand.Target(review.sessionId(),
-                null, null, null), SubmitMode.AUTO, ChatCommand.Attachments.empty(),
+                null, null, null), false, ChatCommand.Attachments.empty(),
                 List.of(schema), String.valueOf(IdUtil.getSnowflakeNextId())));
     }
 

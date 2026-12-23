@@ -5,7 +5,6 @@ import com.summit.dp.tools.application.port.ToolCatalog;
 import com.summit.dp.tools.application.service.OrchestrationRole;
 import com.summit.dp.tools.application.service.ToolListProcessor;
 import com.summit.dp.tools.application.service.ToolProcessingContext;
-import com.summit.dp.turn.domain.model.SubmitMode;
 import com.summit.dp.shared.model.AgentPermissionMode;
 import org.junit.jupiter.api.Test;
 
@@ -164,13 +163,13 @@ class ToolListProcessorTest {
     }
 
     @Test
-    void readOnlyReviewAndPlanModeStripMutationAndTerminalTools() {
+    void readOnlyAccessStripsMutationAndTerminalTools() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_FILE));
-        ToolProcessingContext context = ToolProcessingContext.builder().agentId(7L).teamId(9L).vision(true).mode(SubmitMode.PLAN)
-                .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
+        ToolProcessingContext context = ToolProcessingContext.builder().agentId(7L).teamId(9L).vision(true)
+                .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
         List<String> tools = processor.process(List.of(ToolCatalog.READ_FILE, ToolCatalog.EDIT_FILE,
                 ToolCatalog.EXECUTE_COMMAND, ToolCatalog.MANAGE_COMMAND), context);
-        // 委派与终止自身没有写副作用（子执行继承档位），只读档下保留它们，其余写工具与终端工具一律拦掉
+        // 委派与终止自身没有写副作用，只读档下保留它们（目标资格另由委派入口校验），其余写工具与终端工具一律拦掉
         assertEquals(List.of(ToolCatalog.READ_FILE, ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT), tools);
         assertFalse(tools.contains(ToolCatalog.EXECUTE_COMMAND));
         assertFalse(tools.contains(ToolCatalog.MANAGE_COMMAND));
@@ -178,25 +177,33 @@ class ToolListProcessorTest {
     }
 
     @Test
-    void askModeStripsEveryInteractiveAndDelegationToolEvenUnderReadOnly() {
+    void readOnlyAccessForbidsPlanToolsExceptThePlanCommandRound() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_FILE, ToolCatalog.CREATE_PLAN,
                 ToolCatalog.REQUIRE_CHOICE, ToolCatalog.CREATE_CHECKLIST));
-        // teamId 会让协作工具进入候选名单，正好验证问答模式下它们被剔掉，而不是靠「没授予」蒙过去。
-        ToolProcessingContext context = ToolProcessingContext.builder().agentId(7L).teamId(9L)
-                .mode(SubmitMode.ASK).permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
-        List<String> tools = processor.process(List.of(ToolCatalog.READ_FILE), context);
-        assertEquals(List.of(ToolCatalog.READ_FILE), tools,
-                "问答模式只留只读查阅：计划卡、选择卡、执行清单与子代理协作都不得进入名单");
+        ToolProcessingContext readOnly = ToolProcessingContext.builder().agentId(7L)
+                .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
+        assertEquals(List.of(ToolCatalog.READ_FILE, ToolCatalog.CREATE_CHECKLIST), processor.process(
+                        List.of(ToolCatalog.READ_FILE, ToolCatalog.CREATE_PLAN, ToolCatalog.REQUIRE_CHOICE,
+                                ToolCatalog.CREATE_CHECKLIST), readOnly),
+                "只读访问档位不出方案卡与提问卡；执行清单是只读评审照旧可用的能力");
+
+        // /plan 轮次同样以只读访问档位执行，但它正是为了那张方案卡：放行计划工具，写工具与终端照旧拦掉
+        ToolProcessingContext planRound = ToolProcessingContext.builder().agentId(7L)
+                .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).plan(true).build();
+        List<String> tools = processor.process(
+                List.of(ToolCatalog.READ_FILE, ToolCatalog.CREATE_PLAN, ToolCatalog.WRITE_FILE), planRound);
+        assertTrue(tools.contains(ToolCatalog.CREATE_PLAN), "/plan 轮次必须拿得到 create_plan");
+        assertFalse(tools.contains(ToolCatalog.WRITE_FILE));
     }
 
     @Test
     void registeredReadOnlyAdditionsSurviveTheSameFilter() {
         when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_IMAGE, ToolCatalog.CREATE_PLAN));
-        ToolProcessingContext context = ToolProcessingContext.builder().vision(true).mode(SubmitMode.PLAN)
+        ToolProcessingContext context = ToolProcessingContext.builder().vision(true)
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
-        assertEquals(Set.of(ToolCatalog.READ_IMAGE, ToolCatalog.CREATE_PLAN),
+        assertEquals(Set.of(ToolCatalog.READ_IMAGE),
                 Set.copyOf(processor.process(List.of(ToolCatalog.EDIT_FILE), context)),
-                "补齐的只读工具要能过只读滤网；read_skill 属内核工具，不再由业务侧补");
+                "补齐的只读工具要能过只读滤网；计划工具在只读访问档位下另被禁掉");
     }
 
     @Test

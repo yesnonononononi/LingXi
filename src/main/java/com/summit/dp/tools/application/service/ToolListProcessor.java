@@ -29,14 +29,14 @@ public class ToolListProcessor {
             Set.of(ToolCatalog.EXECUTE_COMMAND, ToolCatalog.MANAGE_COMMAND);
 
     /**
-     * 只读问答（{@code ASK}）不需要的能力：出方案、弹交互卡、记执行清单、派人干活。
+     * 计划与交互类工具（出方案卡、弹提问卡）：名单按配置分组派生，新增同类工具自动随组取舍。
      *
-     * <p>这些工具本身<b>没有文件写副作用</b>，所以只读档的「剔写工具」规则会放过它们；
-     * 但问答的语义是「直接回答」，让模型在这里排计划、等确认或派子代理都是答非所问。
-     * 名单按配置分组派生，新增同类工具自动被排除。</p>
+     * <p>它们没有文件写副作用，所以「剔写工具」规则会放过它们；但只读访问档位的语义是
+     * 「只读评审」，让模型停下来等人拍板与「直接给结论」相悖，因此由档位逐个判定（见
+     * {@code AgentPermissionMode#allowsPlanTools()}）。{@code /plan} 轮次正是为了那张方案卡，
+     * 是本档位唯一例外。</p>
      */
-    private static final Set<String> ASK_EXCLUDED_TOOLS =
-            toolsIn(ToolCategory.PLAN, ToolCategory.CHECKLIST, ToolCategory.COLLABORATION);
+    private static final Set<String> PLAN_TOOLS = toolsIn(ToolCategory.PLAN);
 
     /** 无人值守执行严禁进入的能力：交互卡、子代理协作、定时任务自繁殖。 */
     private static final Set<String> UNATTENDED_EXCLUDED_TOOLS =
@@ -108,7 +108,7 @@ public class ToolListProcessor {
         }
         // 默认 Agent 的工具清单已含 create_plan，这一行只给自带清单的 Agent 补位。
         // 不许改成恒加：toolList 即授权，没配这件工具的清单不该因为加工层而多出来。
-        if (context.submitMode().isPlan()) tools.add(ToolCatalog.CREATE_PLAN);
+        if (context.plan()) tools.add(ToolCatalog.CREATE_PLAN);
         if (context.vision()) tools.add(ToolCatalog.READ_IMAGE);
         else tools.remove(ToolCatalog.READ_IMAGE);
         if (context.imageGeneration()) tools.add(ToolCatalog.GENERATE_IMAGE);
@@ -154,12 +154,9 @@ public class ToolListProcessor {
 
     private Set<String> collectForbiddenTools(Set<String> tools, ToolProcessingContext context) {
         Set<String> forbidden = new LinkedHashSet<>();
-        // 只读意图在这里再收口一次：上游通常已传入生效档位，但子执行等调用点传的是继承来的档位，
-        // 一旦哪条路径漏做收口，「沙箱只读、工具却放行」就是静默越权。判据仍只有
-        // {@code SubmitMode#isReadOnly()} 一处，重复调用是幂等的，不构成两套口径。
-        AgentPermissionMode effectiveMode = AgentPermissionMode.resolveEffective(
-                context.permissionMode(), context.submitMode().isReadOnly());
-        // 终端工具与写文件权限正交，两条各判一次；只读档同时不通过两者。
+        // 档位由上游解析完再传进来（含 /plan 轮次的只读收口），这里只按生效档位判定，不再重算。
+        AgentPermissionMode effectiveMode = context.permissionMode();
+        // 终端工具与写文件权限正交，两条各判一次；只读访问档位同时不通过两者。
         if (!effectiveMode.allowsTerminalTools()) {
             for (String name : tools) {
                 if (TERMINAL_TOOLS.contains(name)) {
@@ -179,10 +176,11 @@ public class ToolListProcessor {
                 forbidden.add(name);
             }
         }
-        // 只读问答只要「回答」：计划卡、选择卡、执行清单、子代理协作一律不进本次执行。
-        if (context.submitMode().isAsk()) {
+        // 只读访问档位不放行计划工具；/plan 轮次是本档位唯一例外 —— 它正是为了那张方案卡。
+        // 两者同时出现已在受理前被拒，此处判据仍写全，避免绕过入口的调用落进半开状态。
+        if (!effectiveMode.allowsPlanTools() && !context.plan()) {
             for (String name : tools) {
-                if (ASK_EXCLUDED_TOOLS.contains(name)) {
+                if (PLAN_TOOLS.contains(name)) {
                     forbidden.add(name);
                 }
             }
@@ -196,8 +194,8 @@ public class ToolListProcessor {
     }
 
     /**
-     * 只读档的豁免：指挥者专属协作工具（委派、终止）自身没有写副作用 —— 只读轮次委派出去的子执行
-     * 同样收口为只读（子代理用自己的权限档位，但父执行的只读意图随委派下行），
+     * 只读档的豁免：指挥者专属协作工具（委派、终止）自身没有写副作用 —— 只读档委派出去的子执行
+     * 同样必须是只读的（委派入口按父执行档位校验目标，非只读本地 Agent 与外部 ACP 一律拒），
      * 终止只是取消已有执行，更不改文件。但在无人值守模式下不得豁免。
      */
     private static boolean isCommanderExempt(String toolName, boolean unattended) {
