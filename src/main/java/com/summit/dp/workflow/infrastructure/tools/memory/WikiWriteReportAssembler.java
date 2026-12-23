@@ -67,17 +67,17 @@ public class WikiWriteReportAssembler {
         int maxEntries = manager.getMaxEntries();
         List<String> warnings = new ArrayList<>();
         if (maxTokens > 0 && estimatedTokens > maxTokens) {
-            warnings.add("【单篇 wiki 超限提醒】本次写入后估算 " + estimatedTokens + " token，已超过 " + maxTokens
-                    + " token 高水位上限；请一次精简至 " + manager.getCompactTargetTokens()
-                    + " token 以内（低水位目标）或按子域拆分成多篇 wiki，避免后续每次写入反复超限。");
+            warnings.add("[Wiki Token Limit Warning] Estimated " + estimatedTokens + " tokens after write, exceeding the " + maxTokens
+                    + " token high-watermark limit; compact in one pass to under " + manager.getCompactTargetTokens()
+                    + " tokens (low-watermark target) or split by subdomain into multiple wikis to avoid repeated threshold triggers.");
         }
         if (outcome.created() && outcome.totalWikis() > maxEntries) {
-            warnings.add("【wiki 目录超限提醒】当前项目共有 " + outcome.totalWikis() + " 篇 wiki，超过目录上限 "
-                    + maxEntries + " 篇；新增篇目不会出现在默认目录中，建议合并同域模块 wiki。");
+            warnings.add("[Wiki Catalog Limit Warning] The project now has " + outcome.totalWikis() + " wikis, exceeding the catalog limit of "
+                    + maxEntries + "; newly added entries will not appear in the default catalog—consider merging related module wikis.");
         }
         if (outcome.created() && !outcome.similarNames().isEmpty()) {
-            warnings.add("【疑似重名 wiki 提醒】目录中已存在相近篇目："
-                    + String.join("、", outcome.similarNames()) + "；若属同一模块请考虑合并，避免知识分裂。");
+            warnings.add("[Possible Duplicate Wiki Warning] Similar entries already exist in the catalog: "
+                    + String.join(", ", outcome.similarNames()) + "; consider merging if they cover the same module to avoid knowledge fragmentation.");
         }
         return List.copyOf(warnings);
     }

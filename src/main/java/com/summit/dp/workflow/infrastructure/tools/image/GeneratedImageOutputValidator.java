@@ -13,16 +13,16 @@ public class GeneratedImageOutputValidator {
         if (options == null) return;
         ImageToolChecks.rejectIf(options.outputFormat() != null
                         && !(format == ImageFormat.PNG ? "png" : "jpeg").equals(options.outputFormat()),
-                "生图服务未按要求返回 " + options.outputFormat() + " 格式，请检查模型和服务端是否支持");
+                "Image service did not return the requested " + options.outputFormat() + " format; check model and server support");
         boolean requiresTransparency = "transparent".equals(options.background());
         if (!requiresTransparency && !"opaque".equals(options.background())) return;
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
-        ImageToolChecks.rejectIf(image == null, "生图结果无法解码，请检查服务端返回的图片");
+        ImageToolChecks.rejectIf(image == null, "Generated image could not be decoded; check the image returned by the server");
         ImageToolChecks.rejectIf(requiresTransparency && !image.getColorModel().hasAlpha(),
-                "生图服务未返回带 alpha 通道的透明图片");
+                "Image service did not return a transparent image with an alpha channel");
         if (requiresTransparency) {
             ImageToolChecks.rejectIf(!ImagePixels.hasFullyTransparentPixel(image),
-                    "生图结果没有实际透明像素，服务端未满足透明背景要求");
+                    "Generated image has no transparent pixels; server did not satisfy the transparent background request");
             return;
         }
         requireNoTranslucentPixel(image);
@@ -32,6 +32,6 @@ public class GeneratedImageOutputValidator {
     private void requireNoTranslucentPixel(BufferedImage image) {
         if (!image.getColorModel().hasAlpha()) return;
         ImageToolChecks.rejectIf(!ImagePixels.isFullyOpaque(image),
-                "生图结果仍包含透明或半透明像素，服务端未满足不透明背景要求");
+                "Generated image still contains transparent or translucent pixels; server did not satisfy the opaque background request");
     }
 }

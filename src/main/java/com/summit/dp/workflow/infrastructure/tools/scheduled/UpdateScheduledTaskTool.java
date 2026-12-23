@@ -36,10 +36,10 @@ import org.springframework.stereotype.Component;
     name = ToolCatalog.UPDATE_SCHEDULED_TASK,
     executor = UpdateScheduledTaskTool.class,
     description = """
-        修改已有定时任务，只覆盖传入的字段，未传的保持原值。
-        修改调度要成套给参数：cron 给 cronExpression（可带 timezone），固定间隔给 interval。
-        身份、权限档位与模型不在可改范围；本轮正在执行的任务拒绝修改。
-        调用前先用 list_scheduled_tasks 拿到 taskId。
+        Update an existing scheduled task, overwriting only the provided fields and keeping omitted fields unchanged.
+        Provide complete schedule parameters when changing the schedule: cronExpression (optionally with timezone) for CRON, or interval for FIXED_INTERVAL.
+        Agent identity, permission mode, and model cannot be changed; tasks currently running a cycle cannot be updated.
+        Call list_scheduled_tasks first to obtain taskId.
         """,
     parametersJsonSchema = """
         {
@@ -47,34 +47,34 @@ import org.springframework.stereotype.Component;
           "properties": {
             "taskId": {
               "type": "integer",
-              "description": "要修改的任务 ID，取自 list_scheduled_tasks。"
+              "description": "ID of the task to update, obtained from list_scheduled_tasks."
             },
             "title": {
               "type": "string",
-              "description": "新名称；省略保持原值。"
+              "description": "New task name; omit to keep unchanged."
             },
             "inputText": {
               "type": "string",
-              "description": "新的完整指令；任务看不到本会话，必须自洽。省略保持原值。"
+              "description": "New full instruction; the task cannot see this conversation and must be self-contained. Omit to keep unchanged."
             },
             "scheduleType": {
               "type": "string",
               "enum": ["FIXED_INTERVAL", "CRON"],
-              "description": "新的调度类型；给了 cronExpression 即按 CRON 处理。省略保持原调度。"
+              "description": "New schedule type; defaults to CRON if cronExpression is provided. Omit to keep the current schedule."
             },
             "interval": {
               "type": "object",
-              "description": "固定间隔的时长，值与单位分开给。",
+              "description": "Fixed interval duration with separate value and unit.",
               "properties": {
                 "value": {
                   "type": "integer",
                   "minimum": 1,
-                  "description": "间隔数值，如每 30 分钟填 30。"
+                  "description": "Interval value, e.g. 30 for every 30 minutes."
                 },
                 "unit": {
                   "type": "string",
                   "enum": ["MINUTE", "HOUR", "DAY"],
-                  "description": "间隔单位，不支持秒级。"
+                  "description": "Interval unit; seconds are not supported."
                 }
               },
               "required": ["value", "unit"],
@@ -82,31 +82,31 @@ import org.springframework.stereotype.Component;
             },
             "cronExpression": {
               "type": "string",
-              "description": "5 段表达式（分 时 日 月 周），如 0 9 * * * 表示每天 09:00。"
+              "description": "5-field expression (minute hour day month weekday), e.g. 0 9 * * * for daily at 09:00."
             },
             "timezone": {
               "type": "string",
-              "description": "cron 的业务时区（IANA 名）；省略沿用任务原时区。"
+              "description": "IANA timezone for cron; omit to keep the task's current timezone."
             },
             "targetSuccessCount": {
               "type": "integer",
               "minimum": 0,
-              "description": "累计成功多少次后自动结束；0 表示改回不限次数。省略保持原值。"
+              "description": "Auto-complete after this many cumulative successful runs; 0 resets to unlimited. Omit to keep unchanged."
             },
             "maxConsecutiveRetries": {
               "type": "integer",
               "minimum": 0,
-              "description": "单轮失败后最多连续重试几次；省略保持原值。"
+              "description": "Maximum consecutive retries after a failed run; omit to keep unchanged."
             },
             "retryIntervalPercent": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
-              "description": "重试窗口百分比（1-100）；省略保持原值。"
+              "description": "Retry window percentage (1-100); omit to keep unchanged."
             },
             "runImmediately": {
               "type": "boolean",
-              "description": "改完立刻跑一次；仅用户明确要求时置 true。"
+              "description": "Run once immediately after updating; set to true only when the user explicitly requests it."
             }
           },
           "required": ["taskId"],
@@ -123,7 +123,7 @@ public class UpdateScheduledTaskTool implements ToolExecutor {
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
-        ToolExecuteResult unattended = UnattendedGuard.reject(toolExecution.getAttributes(), "修改定时任务");
+        ToolExecuteResult unattended = UnattendedGuard.reject(toolExecution.getAttributes(), "updating scheduled tasks");
         if (unattended != null) {
             return unattended;
         }
@@ -165,10 +165,10 @@ public class UpdateScheduledTaskTool implements ToolExecutor {
     }
 
     private static String renderReceipt(ScheduledTaskVO task) {
-        StringBuilder text = new StringBuilder("已修改定时任务 #").append(task.getId());
+        StringBuilder text = new StringBuilder("Updated scheduled task #").append(task.getId());
         if (ScheduledTaskToolSupport.hasText(task.getTitle())) {
-            text.append("「").append(task.getTitle()).append("」");
+            text.append(" \"").append(task.getTitle()).append("\"");
         }
-        return text.append("；").append(ScheduledTaskToolSupport.describePlan(task)).append("。").toString();
+        return text.append("; ").append(ScheduledTaskToolSupport.describePlan(task)).append(".").toString();
     }
 }

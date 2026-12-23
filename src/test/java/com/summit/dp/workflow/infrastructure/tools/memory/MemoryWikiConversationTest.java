@@ -84,8 +84,8 @@ class MemoryWikiConversationTest {
                         assertEquals("wiki-call", failure.getId());
                         assertEquals(ToolCatalog.LOAD_MEMORY, failure.getName());
                         assertTrue(failure.isError());
-                        assertTrue(failure.getToolOutput().contains("当前会话未指定项目"));
-                        assertTrue(failure.getToolOutput().contains("仍可继续交流"));
+                        assertTrue(failure.getToolOutput().contains("No project workspace is bound to this session"));
+                        assertTrue(failure.getToolOutput().contains("continue the conversation"));
                         if (round == 3) {
                             assertEquals("那我们继续讨论设计", command.getMessages().getLast().text());
                         }

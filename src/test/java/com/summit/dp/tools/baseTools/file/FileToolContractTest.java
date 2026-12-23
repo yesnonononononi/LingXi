@@ -52,7 +52,7 @@ class FileToolContractTest {
         ToolExecuteResult result = read(ReadFileRequest.builder().path("blob.bin").build());
 
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("二进制"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("binary"), result.getToolOutput());
     }
 
     @Test void readFileRejectsNonUtf8InsteadOfReplacingCharacters() throws Exception {
@@ -70,7 +70,7 @@ class FileToolContractTest {
         ToolExecuteResult result = read(ReadFileRequest.builder().path("short.txt").startLine(9).build());
 
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("共 1 行"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("file has 1 lines"), result.getToolOutput());
     }
 
     @Test void emptyFileReadsAsEmptyContent() throws Exception {
@@ -93,7 +93,7 @@ class FileToolContractTest {
         assertTrue(result.getToolOutput().contains("App.java:2: // helper"),
                 "依赖目录必须被剪掉，行号必须是 1 基");
         assertFalse(result.getToolOutput().contains("node_modules"));
-        assertTrue(result.getToolOutput().contains("未指定 path"), "未给范围时必须把检索口径说出来");
+        assertTrue(result.getToolOutput().contains("No path specified"), "未给范围时必须把检索口径说出来");
     }
 
     @Test void searchHonoursGlobAndSaysSoWhenTheLimitIsReached() throws Exception {
@@ -108,7 +108,7 @@ class FileToolContractTest {
         ToolExecuteResult limited = search(SearchFilesRequest.builder().pattern("helper").maxResults(1).build());
         assertTrue(limited.isSuccess(), limited.getToolOutput());
         assertTrue(limited.getToolOutput().contains("A.java:1: helper"), limited.getToolOutput());
-        assertTrue(limited.getToolOutput().contains("已达返回上限"), "截断必须显式说出来");
+        assertTrue(limited.getToolOutput().contains("Reached the limit of"), "截断必须显式说出来");
     }
 
     @Test void searchRejectsPathsOutsideTheWorkspace() throws Exception {
@@ -117,7 +117,7 @@ class FileToolContractTest {
         ToolExecuteResult result = search(SearchFilesRequest.builder().pattern("needle").path("..").build());
 
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("工作区内"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("restricted to the workspace"), result.getToolOutput());
     }
 
     @Test void deleteFileRemovesTheFileAndReportsIt() throws Exception {
@@ -136,11 +136,11 @@ class FileToolContractTest {
 
         ToolExecuteResult directory = delete(DeleteFileRequest.builder().path("folder").build());
         assertFalse(directory.isSuccess());
-        assertTrue(directory.getToolOutput().contains("不接受目录"), directory.getToolOutput());
+        assertTrue(directory.getToolOutput().contains("not directories"), directory.getToolOutput());
 
         ToolExecuteResult missing = delete(DeleteFileRequest.builder().path("absent.txt").build());
         assertFalse(missing.isSuccess());
-        assertTrue(missing.getToolOutput().contains("不存在"), missing.getToolOutput());
+        assertTrue(missing.getToolOutput().contains("does not exist"), missing.getToolOutput());
     }
 
     @Test void deleteFileRejectsPathsOutsideTheWorkspace() throws Exception {
@@ -151,7 +151,7 @@ class FileToolContractTest {
                     .path("../" + outside.getFileName()).build());
 
             assertFalse(result.isSuccess());
-            assertTrue(result.getToolOutput().contains("工作区内"), result.getToolOutput());
+            assertTrue(result.getToolOutput().contains("restricted to the workspace"), result.getToolOutput());
             assertTrue(Files.exists(outside), "越界删除必须在落盘前被拦住");
         } finally {
             Files.deleteIfExists(outside);

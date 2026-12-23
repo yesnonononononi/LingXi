@@ -39,15 +39,15 @@ class RenderSyntaxPromptTest {
     @Test
     void sectionTeachesEveryProductRenderSyntax() {
         String section = new RenderSyntaxPrompt().load();
-        assertTrue(section.startsWith("# 产品渲染语法"), "段落要有独立标题，便于在整段提示词里定位");
-        assertTrue(section.contains("## 本地文件链接"), "必须写明本地文件链接语法");
-        assertTrue(section.contains("## 本地图片"), "必须写明本地图片语法（渲染成可点击的图，点击打开预览面板）");
-        assertTrue(section.contains("## Mermaid 图表"), "必须写明 Mermaid 围栏");
-        assertTrue(section.contains("## HTML 页面预览"), "必须写明 HTML 页面预览语法");
-        assertTrue(section.contains("## 代码块"), "必须写明代码块围栏");
+        assertTrue(section.startsWith("# Product Rendering Syntax"), "段落要有独立标题，便于在整段提示词里定位");
+        assertTrue(section.contains("## Local File Links"), "必须写明本地文件链接语法");
+        assertTrue(section.contains("## Local Images"), "必须写明本地图片语法（渲染成可点击的图，点击打开预览面板）");
+        assertTrue(section.contains("## Mermaid Diagrams"), "必须写明 Mermaid 围栏");
+        assertTrue(section.contains("## HTML Page Preview"), "必须写明 HTML 页面预览语法");
+        assertTrue(section.contains("## Code Blocks"), "必须写明代码块围栏");
         assertTrue(section.contains("```mermaid"), "Mermaid 必须给出可直接抄的围栏写法");
         assertTrue(section.contains("```lx-preview"), "HTML 页面预览必须给出可直接抄的围栏写法");
-        assertTrue(section.contains("定位到该行"), "要说明点击后会发生什么，否则模型没动机去用");
+        assertTrue(section.contains("at that line"), "要说明点击后会发生什么，否则模型没动机去用");
     }
 
     /**
@@ -58,8 +58,8 @@ class RenderSyntaxPromptTest {
         String section = new RenderSyntaxPrompt().load();
         assertTrue(LOCAL_IMAGE_EXAMPLE.matcher(section).find(),
                 "示例必须是「![说明](/盘符/路径.png)」这种前端认得的绝对路径");
-        assertTrue(section.contains("打开该图"), "要说明点击后右侧预览面板会打开这张图");
-        assertTrue(section.contains("右键"), "要说明右键可复制/另存为/在文件管理器中打开");
+        assertTrue(section.contains("opens it in the right-side preview panel"), "要说明点击后右侧预览面板会打开这张图");
+        assertTrue(section.contains("right-clicking"), "要说明右键可复制/另存为/在文件管理器中打开");
         assertTrue(section.contains("16 MB"), "体积上限必须写成硬指标，别让模型输出注定打不开的图");
         assertTrue(section.contains("png"), "必须点名支持的扩展名");
     }
@@ -69,9 +69,9 @@ class RenderSyntaxPromptTest {
         String section = new RenderSyntaxPrompt().load();
         assertTrue(LOCAL_FILE_LINK_EXAMPLE.matcher(section).find(),
                 "示例链接必须是「/盘符/路径:行号」这种前端认得的绝对路径");
-        assertTrue(section.contains("绝对路径"), "必须强调只能是绝对路径");
+        assertTrue(section.contains("absolute paths"), "必须强调只能是绝对路径");
         assertTrue(section.contains("%20"), "路径含空格要用 %20，否则 Markdown 解析不出链接");
-        assertTrue(section.contains("不要凭印象编造"), "必须禁止编造路径与行号");
+        assertTrue(section.contains("do not fabricate them from memory"), "必须禁止编造路径与行号");
     }
 
     /**
@@ -81,19 +81,19 @@ class RenderSyntaxPromptTest {
     @Test
     void sectionNamesTheWaysAFileLinkSilentlyFails() {
         String section = new RenderSyntaxPrompt().load();
-        assertTrue(section.contains("失效情况"), "要有一段说明写清哪些写法不生效");
-        assertTrue(section.contains("反引号"), "包进反引号/代码块是最常见的失效原因");
-        assertTrue(section.contains("展示语法"), "要说清「展示语法」与「用语法」的区别，否则模型仍会顺手加反引号");
-        assertTrue(section.contains("相对路径"), "相对路径只会变成普通外链，必须点名");
+        assertTrue(section.contains("## Invalid Cases"), "要有一段说明写清哪些写法不生效");
+        assertTrue(section.contains("backticks"), "包进反引号/代码块是最常见的失效原因");
+        assertTrue(section.contains("demonstrates syntax"), "要说清「展示语法」与「用语法」的区别，否则模型仍会顺手加反引号");
+        assertTrue(section.contains("Relative paths"), "相对路径只会变成普通外链，必须点名");
     }
 
     @Test
     void htmlPreviewSectionTeachesSelfContainedSingleFileContract() {
         String section = new RenderSyntaxPrompt().load();
         assertTrue(section.contains("path: /D:/x/demo.html"), "示例必须给出前端可解析的绝对路径 .html 文件");
-        assertTrue(section.contains("单文件自包含"), "必须明确要求 HTML 文件单文件自包含");
+        assertTrue(section.contains("single-file self-contained"), "必须明确要求 HTML 文件单文件自包含");
         assertTrue(section.contains("<style>") && section.contains("<script>"), "必须说明 CSS/JS 需要内联");
-        assertTrue(section.contains("沙箱"), "必须说明正文预览运行在沙箱中");
+        assertTrue(section.contains("sandbox"), "必须说明正文预览运行在沙箱中");
     }
 
     @Test
@@ -140,7 +140,7 @@ class RenderSyntaxPromptTest {
     @Test
     void sampleIsNakedInsteadOfBacktickWrapped() {
         String section = new RenderSyntaxPrompt().load();
-        int failureSection = section.indexOf("## 失效情况");
+        int failureSection = section.indexOf("## Invalid Cases");
         assertTrue(failureSection > 0, "失效情况必须单独成节，且排在正确样例之后");
         String positive = section.substring(0, failureSection);
         assertFalse(positive.matches("(?s).*`!?\\[.*"), "正确样例里的链接/图片不得包进反引号：模型会照抄");

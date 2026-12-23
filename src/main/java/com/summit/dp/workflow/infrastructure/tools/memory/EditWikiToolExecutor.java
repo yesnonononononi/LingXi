@@ -30,11 +30,11 @@ import java.io.IOException;
 @Tool(
         id = ToolCatalog.EDIT_WIKI,
         name = ToolCatalog.EDIT_WIKI,
-        description = "局部修改当前项目已有的记忆 wiki，不必重吐全文（整篇新建或覆盖请用 write_wiki）。"
-                + "每处编辑的 op 可省略：给了 newText 即 REPLACE（用 newText 替换 oldText），只给 oldText 即 DELETE（删除 oldText）；插入必须写明 op 为 INSERT_BEFORE 或 INSERT_AFTER（在 anchor 前 / 后插入 newText），方向没有任何字段能表达。"
-                + "同一篇的多处改动放进 edits 一次完成：每处都在改前原文上定位，彼此不得重叠，片段必须全文唯一；"
-                + "任一处失败则整篇不写入，并一次性报告全部失败项。"
-                + "插入不自动补换行，需要独占一行时把换行写进 newText。返回写入摘要、增删行数与容量提醒。",
+        description = "Edit an existing project memory wiki in place without rewriting the full document (use write_wiki to create or overwrite a whole file). "
+                + "op is optional per edit: providing newText implies REPLACE (replace oldText with newText), providing only oldText implies DELETE (remove oldText); insertions must specify op as INSERT_BEFORE or INSERT_AFTER (insert newText before/after anchor) since direction cannot be inferred. "
+                + "Batch multiple edits to the same wiki in edits: each edit is located against the original content, must not overlap, and must match uniquely across the file; "
+                + "if any edit fails, nothing is written and all failures are reported together. "
+                + "Insertions do not add newlines automatically; include newlines in newText when needed. Returns a write summary, line diff counts, and capacity warnings.",
         executor = EditWikiToolExecutor.class,
         parametersJsonSchema = """
                 {
@@ -42,31 +42,31 @@ import java.io.IOException;
                   "properties": {
                     "wikiName": {
                       "type": "string",
-                      "description": "已存在的 wiki 名称，相对 wiki 根目录、含 .md 扩展名，如 记忆系统.md；不要带 .lingxi/memory/wiki 前缀。"
+                      "description": "Existing wiki name relative to the wiki root with .md extension, e.g. memory-system.md; do not include the .lingxi/memory/wiki prefix."
                     },
                     "edits": {
                       "type": "array",
                       "minItems": 1,
-                      "description": "本篇的局部改动，均基于改前原文定位；只改一处时传一项。",
+                      "description": "Targeted edits for this wiki, all located against the original content; pass a single item for one edit.",
                       "items": {
                         "type": "object",
                         "properties": {
                           "op": {
                             "type": "string",
                             "enum": ["REPLACE", "DELETE", "INSERT_BEFORE", "INSERT_AFTER"],
-                            "description": "可省略：给了 newText 即 REPLACE，只给 oldText 即 DELETE；插入必须写 INSERT_BEFORE / INSERT_AFTER，方向无法从字段推断。"
+                            "description": "Optional: providing newText implies REPLACE, providing only oldText implies DELETE; insertions must explicitly specify INSERT_BEFORE or INSERT_AFTER."
                           },
                           "oldText": {
                             "type": "string",
-                            "description": "仅 REPLACE / DELETE 使用：被替换或删除的原文片段，必须全文唯一。"
+                            "description": "For REPLACE / DELETE only: exact original text snippet to replace or delete; must match uniquely across the file."
                           },
                           "anchor": {
                             "type": "string",
-                            "description": "仅 INSERT_BEFORE / INSERT_AFTER 使用：插入位置的锚点片段，必须全文唯一；锚点是文本片段而非整行，需要独占一行时把换行写进 newText。"
+                            "description": "For INSERT_BEFORE / INSERT_AFTER only: unique anchor snippet; anchor is a text snippet rather than a full line—include newlines in newText if a separate line is needed."
                           },
                           "newText": {
                             "type": "string",
-                            "description": "仅 REPLACE / INSERT_* 使用：替换或插入的新文本；DELETE 忽略此字段。"
+                            "description": "For REPLACE / INSERT_* only: replacement or inserted text; ignored for DELETE."
                           }
                         }
                       }
@@ -89,17 +89,17 @@ public class EditWikiToolExecutor implements ToolExecutor {
         try {
             return edit(toolExecution);
         } catch (Exception error) {
-            return ToolExecuteResult.err("局部修改记忆 wiki 失败: " + error.getMessage());
+            return ToolExecuteResult.err("Failed to edit memory wiki: " + error.getMessage());
         }
     }
 
     private ToolExecuteResult edit(ToolExecution toolExecution) throws IOException {
         throwIf(ExecutionAttributes.readString(toolExecution.getAttributes(), ExecutionAttributes.CWD) == null,
-                "当前会话未指定项目，无法修改项目记忆 wiki；仍可继续交流，无需先选择工作空间");
+                "No project workspace is bound to this session, so project memory wiki cannot be edited; you can continue the conversation without selecting a workspace");
 
         EditWikiArgument argument = ToolArgumentReader.read(toolExecution.getArgs(), EditWikiArgument.class);
-        throwIf(argument.getWikiName() == null || argument.getWikiName().isBlank(), "记忆 wiki 名称不能为空");
-        throwIf(argument.getEdits() == null || argument.getEdits().isEmpty(), "edits 不能为空，至少提供一处改动");
+        throwIf(argument.getWikiName() == null || argument.getWikiName().isBlank(), "wikiName must not be blank");
+        throwIf(argument.getEdits() == null || argument.getEdits().isEmpty(), "edits must not be empty; provide at least one edit");
 
         MemoryWikiManager manager = managers.getObject();
         MemoryWikiManager.WriteOutcome outcome = manager.editWiki(toolExecution.getWorkspace(),

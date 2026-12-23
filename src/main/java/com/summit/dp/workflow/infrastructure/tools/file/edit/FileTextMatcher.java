@@ -59,7 +59,7 @@ final class FileTextMatcher {
      * <p>回显基于归一化内容，行号与原文一致 —— 归一化只删 {@code \r}，不增删行。</p>
      */
     String duplicateAreas() {
-        StringBuilder text = new StringBuilder("原文或锚点命中多处，请增加上下文以唯一定位\n");
+        StringBuilder text = new StringBuilder("oldText or anchor matched multiple locations; add more surrounding context to uniquely identify the target\n");
         duplicateAreaTexts().forEach((line, area) -> text.append(String.format("line %d : \n %s \n", line, area)));
         return text.toString();
     }

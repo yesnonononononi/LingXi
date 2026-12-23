@@ -44,33 +44,33 @@ import java.util.Map;
 @Component
 @RequiredArgsConstructor
 @Tool(id = ToolCatalog.GENERATE_IMAGE, name = ToolCatalog.GENERATE_IMAGE, executor = GenerateImageToolExecutor.class,
-        description = "使用已配置的生图模型生成一张图片，保存到工作区内的新文件，不覆盖已有文件。"
-                + "可用 reference_image_path 指定一张参考图，或用 reference_image_paths 按顺序指定多张参考图；都省略时按文字生成。参考图传文件路径，工作区外路径需要完全访问档。"
-                + "编辑需要模型和服务端支持图片编辑接口，不支持时直接返回错误。"
-                + "可传 mask_image_path 使用与首张参考图同尺寸的 PNG 蒙版，完全透明区域为待编辑位置。"
-                + "background 与 output_format 是向服务端显式请求，格式或透明度不符合要求会返回失败。"
-                + "prompt 必须完整自洽，path 使用相对路径。size、quality、count 均可不传：默认尺寸沿用模型配置，"
-                + "未配置尺寸时为 1024x1024；默认质量沿用模型配置，未配置则由服务端决定；每次固定一张。"
-                + "本地只校验参数格式，模型不支持的尺寸或质量由工具返回服务端错误信息。调用有次数上限，失败也占次数。"
-                + "生成的图片随本次工具结果一并送达模型，可直接描述画面；需要重新查看像素时使用 read_image。",
+        description = "Generate an image using the configured image generation model and save it to a new file inside the workspace without overwriting existing files. "
+                + "Use reference_image_path for a single reference image, or reference_image_paths for multiple ordered reference images; omit both for text-to-image generation. Pass file paths for reference images (paths outside the workspace require Full Access mode). "
+                + "Image editing requires model and server support for the image edit API; otherwise an error is returned. "
+                + "Optionally pass mask_image_path for a PNG mask matching the first reference image's dimensions, where fully transparent regions mark the areas to edit. "
+                + "background and output_format are explicit requests to the server; mismatches in format or transparency fail the call. "
+                + "prompt must be complete and self-contained, and path must be relative to the workspace. size, quality, and count are optional: size defaults to the model config (or 1024x1024 if unset), "
+                + "quality defaults to the model config (or server default if unset), and count is always 1. "
+                + "Only parameter format is validated locally; unsupported sizes or qualities return the server's error. Calls are subject to a per-run quota, and failed calls count toward it. "
+                + "The generated image travels with this tool result so you can describe it directly; use read_image if you need to inspect its pixels again later.",
         parameters = @ObjectValue(properties = {
-                @ToolProperty(key = "prompt", value = @Value(type = ValueType.STRING, description = "完整、自洽的生图提示词。")),
-                @ToolProperty(key = "path", value = @Value(type = ValueType.STRING, description = "相对于工作区的新图片路径，扩展名为 .png、.jpg 或 .jpeg，不覆盖已有文件。")),
+                @ToolProperty(key = "prompt", value = @Value(type = ValueType.STRING, description = "Complete, self-contained image generation prompt.")),
+                @ToolProperty(key = "path", value = @Value(type = ValueType.STRING, description = "New image path relative to the workspace with a .png, .jpg, or .jpeg extension; never overwrites an existing file.")),
                 @ToolProperty(key = "reference_image_path", value = @Value(type = ValueType.STRING,
-                        description = "可不传。用于润色的单张 PNG/JPEG 文件路径，支持工作区内的相对或绝对路径，工作区外路径需要完全访问档；不接受 URL 或 Base64。图片不超过 16MB、4000 万像素，保持原图字节。")),
+                        description = "Optional. Path to a single PNG/JPEG reference image for editing (relative or absolute within the workspace; paths outside the workspace require Full Access mode; URLs and Base64 are not accepted). Max 16MB and 40 megapixels; original bytes are preserved.")),
                 @ToolProperty(key = "reference_image_paths", value = @Value(type = ValueType.ARRAY,
                         arrayValue = @ArrayValue(itemType = ScalarType.STRING, minItems = 1, maxItems = ReferenceImageLoader.MAX_REFERENCES),
-                        description = "可不传。按顺序提供 PNG/JPEG 的相对或绝对路径，工作区外路径需要完全访问档；每张不超过 16MB、4000 万像素，合计不超过 64MB。与 reference_image_path 互斥。")),
+                        description = "Optional. Ordered list of PNG/JPEG file paths (paths outside the workspace require Full Access mode; each max 16MB and 40 megapixels, total max 64MB). Mutually exclusive with reference_image_path.")),
                 @ToolProperty(key = "mask_image_path", value = @Value(type = ValueType.STRING,
-                        description = "可不传。PNG 蒙版路径，工作区外路径需要完全访问档；必须同时传参考图，尺寸与首张参考图一致，包含 alpha 通道，完全透明区域为待编辑位置。")),
+                        description = "Optional. Path to a PNG mask (paths outside the workspace require Full Access mode); requires at least one reference image, must match the first reference image's dimensions, must include an alpha channel, and fully transparent pixels mark regions to edit.")),
                 @ToolProperty(key = "background", value = @Value(type = ValueType.STRING,
-                        description = "可不传。transparent 请求透明背景，opaque 请求不透明背景，auto 由服务端决定。transparent 必须保存为 PNG，省略 output_format 时自动请求 png。")),
+                        description = "Optional. transparent requests a transparent background, opaque requests an opaque background, auto lets the server decide. transparent must be saved as PNG and automatically requests png if output_format is omitted.")),
                 @ToolProperty(key = "output_format", value = @Value(type = ValueType.STRING,
-                        description = "可不传。显式请求 png 或 jpeg，必须与 path 扩展名一致。服务端返回的实际格式不符时失败，不通过转码伪装成功。")),
+                        description = "Optional. Explicitly request png or jpeg; must match the extension of path. Fails if the server returns a different format rather than silently transcoding.")),
                 @ToolProperty(key = "size", value = @Value(type = ValueType.STRING, description = ImageGenerationSpecValidator.SIZE_DESCRIPTION)),
                 @ToolProperty(key = "quality", value = @Value(type = ValueType.STRING, description = ImageGenerationSpecValidator.QUALITY_DESCRIPTION)),
                 @ToolProperty(key = "count", value = @Value(type = ValueType.INTEGER, integerValue = @IntegerValue(enums = 1),
-                        description = "可不传，默认 1。每次仅生成一张图片，保存到 path 指定的文件。"))
+                        description = "Optional, defaults to 1. Only one image is generated per call and saved to path."))
         }, required = {"prompt", "path"}, additionalProperties = OptionalBoolean.FALSE), concurrentPolicy = ConcurrentPolicy.SERIAL, hasSideEffects = true, timeout = 360_000L, maxOutput = 700)
 public class GenerateImageToolExecutor implements PathFileToolExecutor {
     private final ObjectMapper mapper;
@@ -109,7 +109,7 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
             // 用量先落进 metadata：后面任何一步失败，错误回执仍要带上已计费的 token。
             if (response.getTokenUsage() != null) metadata.put(GenerateImageInterceptor.USAGE, mapper.convertValue(response.getTokenUsage(), Map.class));
             ImageToolChecks.rejectIf(response.getAiMessageEntity() == null || response.getAiMessageEntity().getImages() == null
-                    || response.getAiMessageEntity().getImages().size() != 1, "生图模型未返回一张完整图片");
+                    || response.getAiMessageEntity().getImages().size() != 1, "Image model did not return a complete image");
             byte[] bytes = writer.load(response.getAiMessageEntity().getImages().getFirst(), target.extension(), options);
             writer.write(target.files(), target.path(), bytes);
             // 落盘即登记：本轮改动清单里要能看到这张新图。图片没有文本行可标，
@@ -123,12 +123,12 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
             metadata.putAll(report.metadata());
             return ToolExecuteResult.success(mapper.writeValueAsString(Map.of("ok", true, "path", target.relativePath(),
                     "previewUrl", url, "bytes", bytes.length, "modelName", quota.config().getModelName(), "size", options.size(),
-                    "note", "图片随本次结果一并送达模型，可直接描述画面；文件已保存到工作区。")), ToolResultType.NORMAL, Map.copyOf(metadata))
+                    "note", "The generated image is attached with this result so you can describe it directly; the file has been saved to the workspace.")), ToolResultType.NORMAL, Map.copyOf(metadata))
                     .withImages(List.of(ToolImage.of(ModelImageEncoder.encode(bytes, mimeTypeOf(bytes)),
-                            "生成的" + target.relativePath())));
+                            "Generated " + target.relativePath())));
         } catch (Exception error) {
             if (error instanceof InterruptedException) Thread.currentThread().interrupt();
-            return ToolExecuteResult.err("生图失败: " + error.getMessage(), ToolResultType.NORMAL, Map.copyOf(metadata));
+            return ToolExecuteResult.err("Image generation failed: " + error.getMessage(), ToolResultType.NORMAL, Map.copyOf(metadata));
         }
     }
 
@@ -141,31 +141,31 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
     private JsonNode arguments(ToolExecution execution) throws Exception {
         JsonNode args = mapper.readTree(execution.getArgs());
         ImageToolChecks.rejectIf(args == null || !args.path("prompt").isTextual() || args.path("prompt").asText().isBlank(),
-                "生图提示词 prompt 不能为空");
+                "Image generation prompt cannot be empty");
         ImageToolChecks.rejectIf(!args.path("path").isTextual() || args.path("path").asText().isBlank(),
-                "生图文件路径 path 不能为空");
+                "Image output path cannot be empty");
         return args;
     }
 
     /** 目标必须是工作区内的新文件：几何包含挡不住链接，真实目录还要再复核一次。 */
     private GeneratedImageTarget writableTarget(ToolExecution execution, JsonNode args) throws IOException {
         Workspace workspace = execution.getWorkspace();
-        ImageToolChecks.rejectIf(workspace == null, "生图需要先配置工作区");
+        ImageToolChecks.rejectIf(workspace == null, "A workspace is required for image generation");
         String relativePath = args.path("path").asText().trim();
-        ImageToolChecks.rejectIf(Path.of(relativePath).isAbsolute(), "生图文件路径必须相对于工作区");
+        ImageToolChecks.rejectIf(Path.of(relativePath).isAbsolute(), "Image output path must be relative to the workspace");
         Path target;
         try {
             // 目标还不存在，框架按几何判定；父目录链接由 writer 的真实目录复核兜住。
             target = workspace.resolveInside(relativePath);
         } catch (OutWorkSpaceException outside) {
-            throw new ClientException("生图文件只能保存在工作区内");
+            throw new ClientException("Generated images can only be saved inside the workspace");
         }
         String lower = relativePath.toLowerCase(Locale.ROOT);
         ImageToolChecks.rejectIf(!(lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")),
-                "生图文件扩展名必须是 png、jpg 或 jpeg");
+                "Generated image file extension must be png, jpg, or jpeg");
         String extension = lower.endsWith(".png") ? ImageFormat.PNG.storedExtension() : ImageFormat.JPEG.storedExtension();
         WorkspaceFiles files = workspace.bridge().files();
-        ImageToolChecks.rejectIf(files.exists(target), "生图目标文件已存在，请选择其它路径");
+        ImageToolChecks.rejectIf(files.exists(target), "Target image file already exists; choose a different path");
         writer.validateTarget(workspace, target);
         return new GeneratedImageTarget(workspace, target, files, extension, relativePath);
     }
@@ -174,15 +174,15 @@ public class GenerateImageToolExecutor implements PathFileToolExecutor {
     private GenerationQuota authorizedQuota(ToolExecution execution) {
         Map<String, Object> attributes = execution.getAttributes();
         Long modelId = ExecutionAttributes.readLong(attributes, GenerateImageInterceptor.MODEL);
-        ImageToolChecks.rejectIf(modelId == null, "请先在其它模型配置中选择生图模型");
+        ImageToolChecks.rejectIf(modelId == null, "No image generation model is configured; select one in model settings first");
         Object allowed = attributes.get(GenerateImageInterceptor.ALLOWED);
         ImageToolChecks.rejectIf(!(allowed instanceof List<?> ids) || !ids.contains(execution.getId()),
-                "本次执行已达到生图次数上限（" + GenerateImageInterceptor.number(attributes, GenerateImageInterceptor.LIMIT) + " 次）");
+                "Image generation limit reached for this run (" + GenerateImageInterceptor.number(attributes, GenerateImageInterceptor.LIMIT) + " call(s))");
         Long sessionId = ExecutionAttributes.readLong(attributes, ExecutionAttributes.SESSION_ID);
-        ImageToolChecks.rejectIf(sessionId == null, "生图执行缺少会话标识");
+        ImageToolChecks.rejectIf(sessionId == null, "Session ID is missing for image generation");
         RuntimeModel runtime = models.resolveRuntimeConfig(modelId, null);
         ImageToolChecks.rejectIf(runtime.capability() != ModelCapability.IMAGE,
-                "配置的生图模型不是图片模型，请重新选择");
+                "The configured image generation model is not an image model; select another model");
         Long rootSessionId = ExecutionAttributes.mailboxSessionId(attributes);
         ModelHeaderTemplates.HeaderContext headerContext = ModelHeaderTemplates.HeaderContext.of(
                 sessionId, rootSessionId == null ? sessionId : rootSessionId, execution.getExecutionId());

@@ -158,7 +158,7 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
             request = resolveArgs(toolExecution);
 
             if (request.getCommand() == null || request.getCommand().isBlank())
-                return ToolExecuteResult.err("command 不能为空", ToolResultType.NORMAL, buildMetadata(request));
+                return ToolExecuteResult.err("command cannot be empty", ToolResultType.NORMAL, buildMetadata(request));
 
             Workspace workspace = toolExecution.getWorkspace();
             ShellType shellType;
@@ -171,20 +171,20 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
             // 审批后再次执行也走这里，最新禁止规则不能被旧审批绕过。
             AgentPermissionMode permissionMode = AgentPermissionMode.from(toolExecution.getAttributes());
             if (!permissionMode.allowsTerminalTools()) {
-                return ToolExecuteResult.err("只读审阅模式下禁止执行终端命令");
+                return ToolExecuteResult.err("Terminal commands are prohibited in Read-Only Review mode");
             }
             SecurityDecision decision = security == null ? null : security.evaluate(request.getCommand(), permissionMode);
             if (decision != null && decision.action() == SecurityAction.DENY) {
                 return ToolExecuteResult.err(decision.describe());
             }
             if (request.isBackground()) {
-                throwIf(background == null, "后台命令服务尚未装配");
+                throwIf(background == null, "Background command service is not configured");
                 Long sessionId = ExecutionAttributes.readLong(toolExecution.getAttributes(), ExecutionAttributes.SESSION_ID);
                 Long turnId = ExecutionEventMetadata.turnId(toolExecution.getEventMetaData());
-                throwIf(turnId == null, "后台任务缺少所属轮次");
+                throwIf(turnId == null, "Background task is missing turn ID");
                 Long executionId = ExecutionIdentity.numericOrNull(toolExecution.getExecutionId());
-                throwIf(executionId == null || executionId <= 0, "后台任务缺少有效执行标识");
-                throwIf(sessionId == null, "后台任务缺少会话身份");
+                throwIf(executionId == null || executionId <= 0, "Background task is missing a valid execution ID");
+                throwIf(sessionId == null, "Background task is missing session ID");
                 CommandRequest command = commandRequest(request, shellType, workspace,
                         properties.getBackgroundTimeout(), OutputBudget.chars(Task.MAX_OUTPUT),
                         TerminalOutputFormatter.TERMINAL_RETENTION);
@@ -192,9 +192,9 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
                         request.getDescription(), workspace, command));
                 // 模型显式声明了 timeout 但走了后台：后台时限是进程寿命口径，与工具调用时限无关，
                 // 不能静默丢掉——否则模型会以为自己把默认值改成了 60 秒。
-                String message = "后台任务已登记；结果不会自动通知，需要时用 manage_command 查询结果或停止任务";
+                String message = "Background task registered; results are not pushed automatically—use manage_command to inspect, wait for, or stop it";
                 if (request.getTimeout() != null) {
-                    message += "；background=true 时 timeout 不生效，本次时限为后台配置的 "
+                    message += "; timeout does not apply when background=true—using configured background timeout of "
                             + properties.getBackgroundTimeout().toSeconds() + "s";
                 }
                 return ToolExecuteResult.success(objectMapper.writeValueAsString(Map.of("taskId", taskId.toString(),
@@ -273,7 +273,7 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
         Integer declared = request.getTimeout();
         if (declared == null) return Duration.ofSeconds(ceiling);
         if (declared < 1) {
-            throw new ToolArgumentException("timeout 必须是不小于 1 的整数秒；不传则沿用上限 " + ceiling + "s");
+            throw new ToolArgumentException("timeout must be an integer >= 1 second; omit to use the default cap of " + ceiling + "s");
         }
         return Duration.ofSeconds(Math.min(declared, ceiling));
     }
@@ -334,7 +334,7 @@ public class CommandToolDefinitionExecutor implements ToolExecutor {
             String header = "process timeout after "
                     + command.timeout().toSeconds() + 's'
                     + timeoutOrigin(request, command.timeout());
-            String footer = "\n未达上限可传更小的 timeout；超过上限请改用 background=true 并用 manage_command 取结果";
+            String footer = "\nPass a smaller timeout if below the cap; for longer commands, use background=true and read results with manage_command";
             StringBuilder receipt = new StringBuilder(header);
             if (result.output() != null && !result.output().isBlank()) {
                 int overheadTokens = tokenizer.countText(header + "\n" + footer) + 4;

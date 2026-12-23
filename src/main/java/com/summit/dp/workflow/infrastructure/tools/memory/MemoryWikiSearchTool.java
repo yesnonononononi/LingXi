@@ -38,10 +38,10 @@ import java.util.Locale;
 @RequiredArgsConstructor
 @Tool(id = ToolCatalog.SEARCH_WIKI, name = ToolCatalog.SEARCH_WIKI,
         executor = MemoryWikiSearchTool.class,
-        description = "按关键词检索当前项目全部 wiki 的名称和正文，不区分大小写。返回 total、returned 和最多 30 个文档名及片段，使用 load_memory 读取命中文档。空关键词、畸形参数或非文本关键词按空关键词处理，列出全部文档名。",
+        description = "Search names and bodies of all project wikis case-insensitively by keyword. Returns total, returned, and up to 30 document names with snippets; use load_memory to read matched docs. Empty keyword, malformed args, or non-string keyword lists all document names.",
         parameters = @ObjectValue(properties = {
                 @ToolProperty(key = "keyword", value = @Value(type = ValueType.STRING,
-                        description = "匹配模块名或正文的关键词，不区分大小写；可省略；超过 256 个字符时截断后检索。"))
+                        description = "Case-insensitive keyword matching module names or body text; optional; truncated to 256 characters if longer."))
         }), concurrentPolicy = ConcurrentPolicy.CONCURRENT,
         hasSideEffects = false,
         maxOutput = MemoryWikiLimits.MAX_SEARCH_CHARS, timeout = 30_000L)
@@ -54,7 +54,7 @@ public class MemoryWikiSearchTool implements ToolExecutor {
         try {
             return search(toolExecution);
         } catch (Exception error) {
-            return ToolExecuteResult.err("检索项目 wiki 失败: " + error.getMessage());
+            return ToolExecuteResult.err("Failed to search project wiki: " + error.getMessage());
         }
     }
 
@@ -69,7 +69,7 @@ public class MemoryWikiSearchTool implements ToolExecutor {
         String keyword = keywordOf(toolExecution.getArgs());
         String normalized = keyword.toLowerCase(Locale.ROOT);
         throwIf(ExecutionAttributes.readString(toolExecution.getAttributes(), ExecutionAttributes.CWD) == null,
-                "当前会话未指定项目，无法检索项目 wiki；仍可继续交流，无需先选择工作空间");
+                "No project workspace is bound to this session, so project wiki cannot be searched; you can continue the conversation without selecting a workspace");
 
         MemoryWikiManager manager = managers.getObject();
         manager.loadWikis(toolExecution.getWorkspace());

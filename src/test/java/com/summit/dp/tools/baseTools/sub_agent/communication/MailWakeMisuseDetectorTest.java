@@ -36,7 +36,7 @@ class MailWakeMisuseDetectorTest {
 
         String reminder = detector.detect(commanderAttributes(), SUB_SESSION_ID, ROOT_SESSION_ID).orElseThrow();
 
-        assertTrue(reminder.contains("你正在尝试以不正确的方式委派并唤醒成员"),
+        assertTrue(reminder.contains("attempting to delegate/wake a member incorrectly"),
                 "正文须与约定口径一致，否则模型不知道自己正在做错事");
         assertTrue(reminder.contains("call_sub_agent"), "必须给出可执行的替代动作，只指出错误不构成纠正");
         assertTrue(reminder.contains(String.valueOf(SUB_SESSION_ID)), "点明收件子会话，避免模型认错对象");

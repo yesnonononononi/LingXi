@@ -53,11 +53,11 @@ class ReviewEvidenceCollectorTest {
         ReviewEvidence result = collector.collect(execution);
 
         assertEquals("已完成修复并补充空值校验", result.actualOutput());
-        assertTrue(result.evidenceSummary().contains("[过程回放]\n1. 先检查实现类\n2. 改了空值校验"),
+        assertTrue(result.evidenceSummary().contains("[Process Replay]\n1. 先检查实现类\n2. 改了空值校验"),
                 result.evidenceSummary());
         assertFalse(result.evidenceSummary().contains("已完成修复并补充空值校验"),
                 "最终正文不应重复出现在过程回放里: " + result.evidenceSummary());
-        assertTrue(result.evidenceSummary().contains("[工作产物]\n- 无"), result.evidenceSummary());
+        assertTrue(result.evidenceSummary().contains("[Work Artifacts]\n- None"), result.evidenceSummary());
     }
 
     @Test
@@ -97,7 +97,7 @@ class ReviewEvidenceCollectorTest {
         ReviewEvidence result = new ReviewEvidenceCollector(records, differ).collect(execution);
 
         assertEquals("改动完成", result.actualOutput());
-        assertTrue(result.evidenceSummary().contains("[工作产物]\n- " + path + " +2 -0"),
+        assertTrue(result.evidenceSummary().contains("[Work Artifacts]\n- " + path + " +2 -0"),
                 "同一文件多次编辑应输出净增删行数而非累加值: " + result.evidenceSummary());
     }
 }

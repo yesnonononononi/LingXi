@@ -72,7 +72,7 @@ class DeleteScheduledTaskToolTest {
                 .attributes(Map.of(ExecutionAttributes.UNATTENDED, true)).build());
 
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("无人值守"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("Unattended execution"), result.getToolOutput());
         verifyNoInteractions(scheduledTaskService);
     }
 

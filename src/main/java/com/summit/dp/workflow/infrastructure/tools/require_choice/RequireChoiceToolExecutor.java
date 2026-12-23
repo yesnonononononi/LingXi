@@ -49,7 +49,7 @@ public class RequireChoiceToolExecutor implements ToolExecutor {
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution execution) {
-        ToolExecuteResult unattended = UnattendedGuard.reject(execution.getAttributes(), "向用户发起交互提问");
+        ToolExecuteResult unattended = UnattendedGuard.reject(execution.getAttributes(), "interactive user questioning");
         if (unattended != null) {
             return unattended;
         }

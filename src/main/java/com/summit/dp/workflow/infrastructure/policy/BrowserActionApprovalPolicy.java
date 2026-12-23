@@ -60,13 +60,13 @@ public class BrowserActionApprovalPolicy implements LoopInterceptor {
         if (action == null) {
             return null;
         }
-        ToolExecuteResult unattended = UnattendedGuard.reject(execution.getAttributes(), action.label());
+        ToolExecuteResult unattended = UnattendedGuard.reject(execution.getAttributes(), "browser action approval (" + action.label() + ")");
         if (unattended != null) {
             return unattended;
         }
         approvalCards.register(execution, ToolCallKind.BROWSER, "浏览器操作审批",
                 converter.browserContent(action.label(), action.target(), execution.getArgs()));
-        return ToolExecuteResult.promise("浏览器操作尚未执行，正在等待用户批准：" + action.label());
+        return ToolExecuteResult.promise("Browser action has not been executed yet; waiting for user approval: " + action.label());
     }
 
     private boolean confirmSensitiveActions() {

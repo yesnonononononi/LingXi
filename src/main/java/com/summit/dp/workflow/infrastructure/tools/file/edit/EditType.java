@@ -20,22 +20,22 @@ public enum EditType {
     public static EditType resolve(EditOperation edit) {
         if (edit.op() != null) {
             if (edit.op().isBlank()) {
-                throw new IllegalArgumentException("编辑类型 op 不能为空，可选：" + choices());
+                throw new IllegalArgumentException("Edit operation op cannot be empty; valid options: " + choices());
             }
             return fromString(edit.op());
         }
         boolean hasAnchor = hasText(edit.anchor());
         boolean hasOldText = hasText(edit.oldText());
         if (hasAnchor && hasOldText) {
-            throw new IllegalArgumentException("anchor 与 oldText 只能给一个：替换/删除用 oldText，插入用 anchor");
+            throw new IllegalArgumentException("Provide only one of anchor or oldText: use oldText for replace/delete, or anchor for insertion");
         }
         if (hasOldText) {
             return edit.newText() == null ? DELETE : REPLACE;
         }
         if (hasAnchor) {
-            throw new IllegalArgumentException("插入方向无法从字段推断，请写 op: INSERT_BEFORE 或 INSERT_AFTER");
+            throw new IllegalArgumentException("Insertion direction cannot be inferred from fields; specify op: INSERT_BEFORE or INSERT_AFTER");
         }
-        throw new IllegalArgumentException("每处编辑至少要给 oldText（替换/删除）或 anchor（插入），或直接写 op");
+        throw new IllegalArgumentException("Each edit must provide at least oldText (replace/delete) or anchor (insert), or specify op explicitly");
     }
 
     public static EditType fromString(String type) {
@@ -44,7 +44,7 @@ public enum EditType {
                 return value;
             }
         }
-        throw new IllegalArgumentException("不支持的编辑类型: " + type + "，可选：" + choices());
+        throw new IllegalArgumentException("Unsupported edit operation: " + type + "; valid options: " + choices());
     }
 
     /** 合法取值的可读清单：错误文案与 Schema 描述共用同一份来源，不另行硬编码。 */

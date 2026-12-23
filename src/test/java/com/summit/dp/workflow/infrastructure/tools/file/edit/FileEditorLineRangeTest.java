@@ -154,7 +154,7 @@ class FileEditorLineRangeTest {
         assertFalse(multiErrors.isSuccess());
         assertTrue(multiErrors.getErrMsg().contains("edits[0]"), multiErrors.getErrMsg());
         assertTrue(multiErrors.getErrMsg().contains("edits[1]"), multiErrors.getErrMsg());
-        assertTrue(multiErrors.getErrMsg().contains("命中多处"), multiErrors.getErrMsg());
+        assertTrue(multiErrors.getErrMsg().contains("matched multiple locations"), multiErrors.getErrMsg());
 
         // 区间重叠
         FileEditorResult overlap = FileEditor.edit(List.of(
@@ -162,7 +162,7 @@ class FileEditorLineRangeTest {
                 new EditOperation("DELETE", null, "beta\ngamma", null)
         ), content);
         assertFalse(overlap.isSuccess());
-        assertTrue(overlap.getErrMsg().contains("重叠"), overlap.getErrMsg());
+        assertTrue(overlap.getErrMsg().contains("overlapping"), overlap.getErrMsg());
 
         // 插入落在替换区间内部
         FileEditorResult insertInsideReplace = FileEditor.edit(List.of(
@@ -170,7 +170,7 @@ class FileEditorLineRangeTest {
                 new EditOperation("INSERT_BEFORE", "gamma", null, "Y")
         ), "alpha\ngamma\n");
         assertFalse(insertInsideReplace.isSuccess());
-        assertTrue(insertInsideReplace.getErrMsg().contains("重叠"), insertInsideReplace.getErrMsg());
+        assertTrue(insertInsideReplace.getErrMsg().contains("overlapping"), insertInsideReplace.getErrMsg());
 
         // 同一点两处插入
         FileEditorResult samePoint = FileEditor.edit(List.of(
@@ -178,7 +178,7 @@ class FileEditorLineRangeTest {
                 new EditOperation("INSERT_BEFORE", "\ngamma", null, "B")
         ), "alpha\ngamma\n");
         assertFalse(samePoint.isSuccess());
-        assertTrue(samePoint.getErrMsg().contains("插入位置相同"), samePoint.getErrMsg());
+        assertTrue(samePoint.getErrMsg().contains("insert at the same position"), samePoint.getErrMsg());
 
         // 相邻非重叠区允许
         FileEditorResult adjacent = FileEditor.edit(List.of(

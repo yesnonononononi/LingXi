@@ -44,22 +44,22 @@ public class SideChatScopeInterceptor implements LoopInterceptor {
      *
      * <p>用户给定、逐字不改；{@code SideChatCompactInputCustomizer} 拿它当锚点，所以两处必须一致。</p>
      */
-    static final String NOTE_OPENING = "当前是用户创建的侧栏对话";
+    static final String NOTE_OPENING = "This is a user-created side conversation";
 
     /**
      * 侧栏身份说明正文，注入与去重判定用同一份文本。
      *
-     * <p>第一行是用户给定的原话，逐字不改。后面三条是给它撑住的前提：
+     * <p>第一行保持与 {@link #NOTE_OPENING} 一致作为压缩分界锚点。后面三条是给它撑住的前提：
      * 下一行把「用户明确要求」说成可执行的豁免，不让模型拿「上下文属于主会话」推掉本会话的活；
      * 再一条点名继承上下文里的压缩摘要与待办（{@code pending task} / {@code Continue the work} 是
      * 主会话压缩器写在 system 消息里的原文）归主会话，否则模型会把步骤级待办当自己的任务；
      * 最后一条把自己被压缩的情况排除在外，否则侧栏自己压缩后也会被前一条锁死。</p>
      */
     static final String SCOPE_NOTE = """
-            当前是用户创建的侧栏对话, 上下文继承自主会话, 目的为在不打断主会话工作的情况下, 回答/解决用户的需求, 用户不明确要求下, 准确通过上下文识别当前主会话在做什么, 遵循不插手, 不接管的前提进行其它工作
-            - 用户在本会话里明确要求的事照做，不要以「上下文属于主会话」为由推掉。
-            - 继承上下文里的压缩摘要与待办（pending task、Continue the work 之类）属于主会话：用户没有明确要求时不要执行它，也不要替它更新清单与目标。
-            - 本会话自己被压缩后产生的摘要照常执行，不受上一条限制。""";
+            This is a user-created side conversation whose context is inherited from the main session. Its purpose is to answer or handle the user's request without interrupting the main session's work. Unless explicitly asked by the user, recognize from context what the main session is doing and work without interfering with or taking over the main session.
+            - Fulfill whatever the user explicitly asks for in this side conversation; do not refuse on the grounds that the context belongs to the main session.
+            - Compaction summaries and pending tasks (e.g., "pending task", "Continue the work") from the inherited context belong to the main session: do not execute them or update the main session's checklist or goal unless the user explicitly asks.
+            - Summaries produced by this side conversation's own compaction apply normally and are not restricted by the rule above.""";
 
     private final SessionRepository sessions;
 

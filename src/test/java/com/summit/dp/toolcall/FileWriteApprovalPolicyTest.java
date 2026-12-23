@@ -108,7 +108,7 @@ class FileWriteApprovalPolicyTest {
 
         ToolExecuteResult result = policy.onBeforeToolExecution(withoutWorkspace);
 
-        assertTrue(result.getToolOutput().contains("无法发起审批"));
+        assertTrue(result.getToolOutput().contains("cannot request approval"));
         verify(registrar, never()).register(any(), any(), any(), any());
     }
 

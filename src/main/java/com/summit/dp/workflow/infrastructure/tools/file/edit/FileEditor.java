@@ -68,7 +68,7 @@ public class FileEditor {
      */
     public static String validateArguments(List<EditOperation> edits) {
         if (edits == null || edits.isEmpty()) {
-            return "edits 不能为空，至少提供一处编辑";
+            return "edits cannot be empty; provide at least one edit";
         }
         for (int i = 0; i < edits.size(); i++) {
             try {
@@ -83,11 +83,11 @@ public class FileEditor {
     /** 结构判据：只看编辑项自身，不看原文；定位与参数闸门共用。 */
     private static EditType checkShape(EditOperation edit) {
         if (edit == null) {
-            throw new IllegalArgumentException("编辑项不能为空");
+            throw new IllegalArgumentException("Edit item cannot be null");
         }
         EditType type = EditType.resolve(edit);
         if (type != EditType.DELETE && edit.newText() == null) {
-            throw new IllegalArgumentException("必须提供 newText；只想删除这段原文时省略 op、只给 oldText 即可");
+            throw new IllegalArgumentException("newText is required; to delete the matched text only, omit op and provide only oldText");
         }
         return type;
     }
@@ -95,19 +95,19 @@ public class FileEditor {
     /** 已存在的空文件没有锚点可定位，只允许一处插入，写到开头。 */
     private static FileEditorResult editEmptyFile(List<EditOperation> edits) {
         if (edits.size() != 1) {
-            return FileEditorResult.err("空文件只能做一处插入，请合并为一处 INSERT_BEFORE / INSERT_AFTER");
+            return FileEditorResult.err("Only a single insertion is allowed on an empty file; merge into one INSERT_BEFORE / INSERT_AFTER");
         }
         EditOperation edit = edits.getFirst();
         if (edit == null) {
-            return FileEditorResult.err("编辑项不能为空");
+            return FileEditorResult.err("Edit item cannot be null");
         }
         try {
             EditType type = EditType.resolve(edit);
             if (type != EditType.INSERT_BEFORE && type != EditType.INSERT_AFTER) {
-                return FileEditorResult.err("文件内容为空，无法定位原文，请使用 INSERT_BEFORE / INSERT_AFTER");
+                return FileEditorResult.err("File is empty and cannot match original text; use INSERT_BEFORE / INSERT_AFTER");
             }
             if (edit.newText() == null || edit.newText().isEmpty()) {
-                return FileEditorResult.err("空文件里没有可插入的位置，newText 不能为空");
+                return FileEditorResult.err("Cannot insert empty content into an empty file; newText must be non-empty");
             }
             EditLineRange range = new EditLineRange(0, 0, 1, endLineOf(1, edit.newText()));
             return success("", edit.newText(), List.of(range));
@@ -121,10 +121,10 @@ public class FileEditor {
         boolean insertion = type == EditType.INSERT_BEFORE || type == EditType.INSERT_AFTER;
         String target = insertion ? edit.anchor() : edit.oldText();
         if (insertion && (target == null || target.isEmpty())) {
-            throw new IllegalArgumentException("插入位置的锚点 anchor 不能为空");
+            throw new IllegalArgumentException("anchor cannot be empty for insertion");
         }
         if (!insertion && (target == null || target.isBlank())) {
-            throw new IllegalArgumentException("被替换或删除的原文 oldText 不能为空");
+            throw new IllegalArgumentException("oldText cannot be empty for replace or delete");
         }
 
         // 只统一换行参与定位，空白、引号等其他字符仍须完全一致。
@@ -132,8 +132,8 @@ public class FileEditor {
         int found = matcher.find(0);
         if (found == -1) {
             throw new IllegalArgumentException(insertion
-                    ? "未找到完全一致的锚点，请重新读取文件后编辑"
-                    : "未找到完全一致的原文，请重新读取文件后编辑");
+                    ? "Exact anchor not found; re-read the file before editing"
+                    : "Exact oldText not found; re-read the file before editing");
         }
         // 从起点后一位检查，重叠的命中同样存在定位歧义，不能自动选取。
         if (matcher.find(found + 1) != -1) {
@@ -159,10 +159,10 @@ public class FileEditor {
         Patch previous = null;
         for (Patch patch : sorted) {
             if (owner != null && patch.start() < owner.end()) {
-                errors.add(conflictMessage(owner, patch, "编辑区域重叠，请合并为一处编辑"));
+                errors.add(conflictMessage(owner, patch, "have overlapping edit regions; merge them into a single edit"));
             } else if (previous != null && previous.insertion() && patch.insertion()
                     && previous.start() == patch.start()) {
-                errors.add(conflictMessage(previous, patch, "插入位置相同，请合并为一处插入"));
+                errors.add(conflictMessage(previous, patch, "insert at the same position; merge them into a single insertion"));
             }
             if (owner == null || patch.end() > owner.end()) {
                 owner = patch;
@@ -175,7 +175,7 @@ public class FileEditor {
     private static String conflictMessage(Patch first, Patch second, String reason) {
         int a = Math.min(first.index(), second.index());
         int b = Math.max(first.index(), second.index());
-        return "edits[" + a + "] 与 edits[" + b + "] " + reason;
+        return "edits[" + a + "] and edits[" + b + "] " + reason;
     }
 
     /** 单遍拼接：未改动片段原样保留，旧侧与新侧行号随拼接同步推进。 */

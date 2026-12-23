@@ -84,7 +84,7 @@ class FileToolContractRegressionTest {
         ToolExecuteResult result = new ReadFileToolExecutor(mapper).execute(execution(
                 Map.of("path", "demo.txt", "startLine", start, "endLine", end)));
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("行"), result.getToolOutput());
+        assertTrue(result.getToolOutput().toLowerCase().contains("line"), result.getToolOutput());
     }
 
     @Test

@@ -27,83 +27,81 @@ public class RenderSyntaxPrompt {
      * 模型会照抄那个形状，正文就变成死源码。要展示失效写法时只能放进围栏，围栏本来就是示语法位置。</p>
      */
     public static final String SECTION = """
-            # 产品渲染语法
+            # Product Rendering Syntax
 
-            聊天界面会把下列 Markdown 写法渲染成可交互组件：用户看到的是组件，不是原始文本。
-            需要让用户「打开某个文件」或展示结构图、代码时用这些写法，别让用户自己去找。
-            每类按「描述 + 示例」给出，照着示例写；示例里的链接与图片都是裸的，外面不加任何包裹。
+            The chat UI renders the Markdown patterns below into interactive components: the user sees components rather than raw text.
+            Use these patterns whenever you want the user to open a file or view a diagram or code instead of searching manually.
+            Each type is given as "Description + Example"—follow the examples. Links and images in the examples are bare, with no outer wrapper.
 
-            ## 本地文件链接
+            ## Local File Links
 
-            **描述**：方括号写显示文本、紧跟的圆括号写本机绝对路径与行号，点击后右侧预览面板打开该文件并定位到该行，
-            行号徽标由界面补，链接文本里不必再写行号。路径只认本机绝对路径：Windows 盘符
-            （`D:/x/a.ts`，反斜杠写法 `C:\\x\\a.ts` 同样支持）或 POSIX（`/home/x/a.py`）；含空格或括号
-            （如 `Program Files (x86)`）可直接写，也可把空格写成 `%20`。行号支持单行（`:34`、`#L34`）与区间
-            （`:34-40`、`#L34-L40`），区间链接自动补 `L起始–结束` 徽标、悬停显示完整区间；目录链接以 `/` 结尾
-            （如 `/D:/x/dir/`），显示文件夹图标，点击在系统文件管理器中定位该目录。只在你确认过路径与行号时使用，
-            不要凭印象编造，行号要与你引用的代码对得上。
+            **Description**: Put the display text in square brackets and the local absolute path with optional line numbers in the immediately following parentheses. Clicking opens the file in the right-side preview panel at that line.
+            The UI adds the line badge automatically, so do not repeat line numbers in the link text. Only local absolute paths are recognized: Windows drive paths
+            (`D:/x/a.ts`; backslashes such as `C:\\x\\a.ts` are also supported) or POSIX paths (`/home/x/a.py`). Paths containing spaces or parentheses
+            (such as `Program Files (x86)`) may be written directly or with `%20` for spaces. Line numbers support single lines (`:34`, `#L34`) and ranges
+            (`:34-40`, `#L34-L40`); range links automatically display an `Lstart–end` badge and show the full range on hover. Directory links end with `/`
+            (such as `/D:/x/dir/`), display a folder icon, and reveal the directory in the OS file manager when clicked. Use only paths and line numbers you have verified—
+            do not fabricate them from memory, and ensure line numbers match the code you reference.
 
-            **示例**：
+            **Example**:
 
-            区间定位见 [a.ts](/D:/x/a.ts:12-28) 或 [样式定义](/D:/x/style.css#L16-L38)。
-            目录入口见 [目标目录](/D:/x/dir/)。
+            See [a.ts](/D:/x/a.ts:12-28) or [style definitions](/D:/x/style.css#L16-L38) for range navigation.
+            See [target directory](/D:/x/dir/) for directory entry.
 
-            ## 本地图片
+            ## Local Images
 
-            **描述**：与本地文件链接同一套绝对路径规则，在链接前加 `!` 写进正文，不带行号。正文里显示这张图，
-            点击后右侧预览面板打开该图（可放大、可用系统看图工具打开）；右键可复制图片、另存为，或在文件管理器中
-            定位原文件。支持 png、jpg/jpeg、webp、gif、bmp、ico、svg、avif，单张不超过 16 MB；路径含空格同样写成
-            `%20`，反引号或代码块内不生效。只输出你确认存在、且确实要让用户看到的图片，不要编造路径，也不要
-            用图片代替文字说明。
+            **Description**: Uses the same absolute-path rules as local file links, prefixed with `!` and without line numbers. The image renders inline in the message;
+            clicking opens it in the right-side preview panel (zoomable and openable in the system image viewer); right-clicking allows copying, saving as, or revealing
+            the original file in the file manager. Supported formats: png, jpg/jpeg, webp, gif, bmp, ico, svg, avif, up to 16 MB each; encode spaces as `%20`.
+            Does not activate inside backticks or code blocks. Only output images you have verified exist and genuinely want the user to see; do not fabricate paths
+            or use images to replace text explanations.
 
-            **示例**：
+            **Example**:
 
-            ![界面预览](/D:/x/ui.png)
+            ![UI preview](/D:/x/ui.png)
 
-            ## Mermaid 图表
+            ## Mermaid Diagrams
 
-            **描述**：用 ```mermaid 围栏，正文按 Mermaid 语法（flowchart / sequenceDiagram / classDiagram /
-            stateDiagram / gantt / pie 等）。围栏必须闭合，未闭合会被当成还在流式输出的未完成图表。图用来表达
-            结构与流程，不要把大段正文塞进节点标签。
+            **Description**: Use a ```mermaid fenced block with standard Mermaid syntax (flowchart / sequenceDiagram / classDiagram /
+            stateDiagram / gantt / pie, etc.). The fence must be closed; an unclosed fence is treated as an incomplete diagram still streaming.
+            Use diagrams to express structure and flow rather than stuffing long paragraphs into node labels.
 
-            **示例**：
+            **Example**:
 
             ````markdown
             ```mermaid
             flowchart LR
-              A[提问] --> B[检索] --> C[回答]
+              A[Query] --> B[Retrieve] --> C[Answer]
             ```
             ````
 
-            ## HTML 页面预览
+            ## HTML Page Preview
 
-            **描述**：要把你生成的交互原型、可视化页面或独立 HTML 直接渲染在聊天正文里，先落盘为单文件自包含
-            HTML，再用 ```lx-preview 围栏引用。`path` 必填：已落盘的本机绝对路径（与本地文件链接同一套绝对路径
-            规则），扩展名为 `.html` 或 `.htm`，不要编造路径；`title`、`height` 可选，`title` 缺省显示文件名，
-            `height` 是预览区高度（单位 px，范围 180–960，默认 420）。必须单文件自包含：正文在沙箱中独立渲染，
-            无法加载同目录的相对路径 `.css`、`.js` 或本地图片，样式写在 `<style>` 内，脚本写在 `<script>` 内，
-            小图标用内联 SVG 或 data URI。围栏必须闭合：整段回复流式输出结束后界面才会自动加载并渲染页面，
-            用户可在预览卡片顶部刷新、放大或切到右侧面板查看源码。
+            **Description**: To render an interactive prototype, visualization page, or standalone HTML directly inside the chat message, first write a single-file self-contained
+            HTML to disk, then reference it with a ```lx-preview fence. `path` is required: an existing local absolute path on disk (same absolute-path rules as local file links)
+            with a `.html` or `.htm` extension—do not fabricate paths. `title` and `height` are optional (`title` defaults to the filename; `height` is the preview height in px,
+            range 180–960, default 420). The HTML must be single-file self-contained: it renders inside an isolated sandbox and cannot load relative `.css`, `.js`, or local images
+            from the same directory—put CSS in `<style>`, scripts in `<script>`, and small icons as inline SVG or data URIs. The fence must be closed: the UI loads and renders
+            the page automatically after the message finishes streaming, and the user can refresh, enlarge, or inspect the source in the right-side panel from the preview card header.
 
-            **示例**：
+            **Example**:
 
             ````markdown
             ```lx-preview
             path: /D:/x/demo.html
-            title: 交互原型
+            title: Interactive Prototype
             height: 420
             ```
             ````
 
-            ## 代码块
+            ## Code Blocks
 
-            **描述**：用带语言标识的围栏（如 `java`、`ts`、`vue`），界面会语法高亮并提供复制按钮；行内代码用
-            单反引号。围栏可携带标题栏与高亮行：`title="绝对路径"` 显示顶部标题栏（绝对路径标题可直接点击在
-            预览面板打开），`{3-5}` 高亮指定行，`diff` 语言按 `+`/`-` 行着色。语言为 `bash`、`sh`、`shell`、
-            `zsh`、`powershell`、`pwsh`、`ps1`、`cmd` 或 `bat` 时，工具栏会自动附加「填入终端」与「执行」入口：
-            点击「执行」会先在块内弹出确认条，确认后直接写入右侧本机终端执行。
+            **Description**: Use fenced code blocks with a language identifier (e.g., `java`, `ts`, `vue`) for syntax highlighting and a copy button; use single backticks for inline code.
+            Fences support title bars and highlighted lines: `title="absolute path"` displays a top title bar (an absolute-path title is clickable to open in the preview panel),
+            `{3-5}` highlights specified lines, and `diff` highlights `+`/`-` lines. When the language is `bash`, `sh`, `shell`, `zsh`, `powershell`, `pwsh`, `ps1`, `cmd`, or `bat`,
+            the toolbar automatically adds "Fill Terminal" and "Run" actions: clicking "Run" shows an inline confirmation bar before sending the command to the right-side local terminal.
 
-            **示例**：
+            **Example**:
 
             ````markdown
             ```ts title="/D:/x/a.ts" {3-5}
@@ -122,54 +120,53 @@ public class RenderSyntaxPrompt {
             ```
             ````
 
-            ## 告警块与任务列表
+            ## Alerts and Task Lists
 
-            **描述**：告警块用 `> [!NOTE]` 这类语义标题区分提示层级（支持 NOTE、TIP、IMPORTANT、WARNING、
-            CAUTION），以左侧细竖线呈现，不做整块色底；任务列表把行首 `- [ ]` / `- [x]` 渲染成只读复选框并
-            弱化已完成项。
+            **Description**: Alert blocks use semantic headers such as `> [!NOTE]` (supports NOTE, TIP, IMPORTANT, WARNING, CAUTION) rendered with a thin left accent bar
+            rather than a full colored background. Task lists render leading `- [ ]` / `- [x]` items as read-only checkboxes and dim completed items.
 
-            **示例**：
+            **Example**:
 
             ````markdown
             > [!NOTE]
-            > 说明补充信息或前提条件。
+            > Supplementary context or prerequisites.
 
             > [!WARNING]
-            > 提醒破坏性操作或边界风险。
+            > Destructive operations or boundary risks.
 
-            - [x] 已完成的步骤
-            - [ ] 待处理的步骤
+            - [x] Completed step
+            - [ ] Pending step
             ````
 
-            ## 数学公式
+            ## Math Formulas
 
-            **描述**：行内 `$...$` 与块级 `$$...$$` 会同步渲染为原生公式排版；常规金额区间（如 $10 至 $20）
-            会被跳过，不会被误判为公式。
+            **Description**: Inline `$...$` and block `$$...$$` formulas render natively; ordinary currency ranges (such as $10 to $20)
+            are skipped and not mistaken for formulas.
 
-            **示例**：
+            **Example**:
 
-            时间复杂度为 $O(n \\log n)$。
+            Time complexity is $O(n \\log n)$.
 
             $$
             \\mathrm{Softmax}(z_i) = \\frac{e^{z_i}}{\\sum_{j=1}^{K} e^{z_j}}
             $$
 
-            ## 正确样例
+            ## Valid Example
 
-            整体发出去的最终形态，正文里的链接与图片都是裸的，外面没有任何包裹。
+            In the final emitted message, links and images in prose are bare with no outer wrapper.
 
-            主流程在 [ScheduledTaskDispatcher](/D:/x/ScheduledTaskDispatcher.java:21) 里扫表；单轮工具循环在 [ToolListProcessor](/D:/x/ToolListProcessor.java:176) 里收口。
+            The main flow scans tables in [ScheduledTaskDispatcher](/D:/x/ScheduledTaskDispatcher.java:21); the single-turn tool loop finishes in [ToolListProcessor](/D:/x/ToolListProcessor.java:176).
 
-            ![应用图标](/D:/x/icon.png)
+            ![App icon](/D:/x/icon.png)
 
-            ## 失效情况
+            ## Invalid Cases
 
-            把链接包进反引号、或放进代码块，就是「展示语法」而不是「用语法」：那两处界面只会原样输出源码，用户既
-            看不到组件也点不开。下面这条在对话里只会显示成一串死文本，别照着它写；相对路径、`file://`、`http(s)://`
-            同理，只会变成跳到浏览器的外链，不会打开预览面板。
+            Wrapping a link in backticks or placing it inside a code block demonstrates syntax rather than using it: the UI outputs raw text and the user can neither see the component
+            nor click it. The line below renders only as dead text—do not write like this. Relative paths, `file://`, and `http(s)://` behave similarly as external browser links
+            and will not open the preview panel.
 
             ```text
-            主流程在 `[ScheduledTaskDispatcher](/D:/x/ScheduledTaskDispatcher.java:21)` 里扫表
+            The main flow scans tables in `[ScheduledTaskDispatcher](/D:/x/ScheduledTaskDispatcher.java:21)`
             ```
             """.strip();
 

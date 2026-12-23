@@ -133,9 +133,9 @@ class ChecklistToolSchemaTest {
         }
         String createDescription = CreateChecklistTool.class.getAnnotation(com.summit.core.anno.Tool.class)
                 .description();
-        assertTrue(createDescription.contains("多步任务"),
+        assertTrue(createDescription.contains("multi-step tasks"),
                 "必须说明只对多步任务建清单");
-        assertTrue(createDescription.contains("单步任务不需要清单"),
+        assertTrue(createDescription.contains("single-step tasks do not need a checklist"),
                 "必须说明单步任务不要建清单");
     }
 

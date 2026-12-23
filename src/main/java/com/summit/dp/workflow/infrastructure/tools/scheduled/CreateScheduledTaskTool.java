@@ -63,30 +63,30 @@ import java.util.Map;
           "properties": {
             "title": {
               "type": "string",
-              "description": "任务名称，可省略；省略时界面取指令前段。"
+              "description": "Task name, optional; if omitted, the UI uses the beginning of inputText."
             },
             "inputText": {
               "type": "string",
-              "description": "每次触发时交给 Agent 的完整指令。任务看不到本会话上下文，必须自洽。"
+              "description": "Full instruction sent to the Agent on each trigger. The task cannot see this conversation and must be self-contained."
             },
             "scheduleType": {
               "type": "string",
               "enum": ["FIXED_INTERVAL", "CRON"],
-              "description": "调度类型。固定间隔用 interval，cron 用 cronExpression。省略时给了 cronExpression 就按 CRON 处理。"
+              "description": "Schedule type. Use interval for FIXED_INTERVAL and cronExpression for CRON. If omitted and cronExpression is provided, defaults to CRON."
             },
             "interval": {
               "type": "object",
-              "description": "仅 FIXED_INTERVAL 使用：固定间隔时长，值与单位分开给。",
+              "description": "Used for FIXED_INTERVAL only: fixed interval duration with separate value and unit.",
               "properties": {
                 "value": {
                   "type": "integer",
                   "minimum": 1,
-                  "description": "间隔数值，如每 30 分钟就填 30。"
+                  "description": "Interval value, e.g. 30 for every 30 minutes."
                 },
                 "unit": {
                   "type": "string",
                   "enum": ["MINUTE", "HOUR", "DAY"],
-                  "description": "间隔单位。不支持秒级。"
+                  "description": "Interval unit. Seconds are not supported."
                 }
               },
               "required": ["value", "unit"],
@@ -94,31 +94,31 @@ import java.util.Map;
             },
             "cronExpression": {
               "type": "string",
-              "description": "仅 CRON 使用：5 段表达式（分 时 日 月 周），如 0 9 * * * 表示每天 09:00、30 * * * * 表示每小时第 30 分。不支持秒位。"
+              "description": "Used for CRON only: 5-field expression (minute hour day month weekday), e.g. 0 9 * * * for daily at 09:00 or 30 * * * * for minute 30 of every hour. Seconds are not supported."
             },
             "timezone": {
               "type": "string",
-              "description": "cron 的业务时区（IANA 名，如 Asia/Shanghai）。省略则取运行环境时区。"
+              "description": "IANA timezone for cron (e.g. Asia/Shanghai). Defaults to the runtime timezone if omitted."
             },
             "targetSuccessCount": {
               "type": "integer",
               "minimum": 0,
-              "description": "累计成功多少次后任务自动结束；0 或省略表示不限次数（一直跑）。"
+              "description": "Auto-complete the task after this many cumulative successful runs; 0 or omitted means unlimited."
             },
             "maxConsecutiveRetries": {
               "type": "integer",
               "minimum": 0,
-              "description": "单轮失败后最多连续重试几次；省略为 0（不重试，等下一个周期）。"
+              "description": "Maximum consecutive retries after a failed run; defaults to 0 (no retries, wait for next cycle)."
             },
             "retryIntervalPercent": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
-              "description": "固定间隔任务的重试窗口百分比（1-100），省略为 10。cron 任务的重试窗口固定 60 秒，此参数不生效。"
+              "description": "Retry window percentage (1-100) for FIXED_INTERVAL tasks, defaults to 10. Ignored for CRON tasks (fixed 60s window)."
             },
             "runImmediately": {
               "type": "boolean",
-              "description": "保存后立刻跑一次。仅在用户明确要求「马上先跑一遍」时置 true。"
+              "description": "Run once immediately after saving. Set to true only when the user explicitly asks to run it right away."
             }
           },
           "required": ["inputText", "scheduleType"],
@@ -136,7 +136,7 @@ public class CreateScheduledTaskTool implements ToolExecutor {
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
-        ToolExecuteResult unattended = UnattendedGuard.reject(toolExecution.getAttributes(), "创建定时任务");
+        ToolExecuteResult unattended = UnattendedGuard.reject(toolExecution.getAttributes(), "creating scheduled tasks");
         if (unattended != null) {
             return unattended;
         }
@@ -157,7 +157,7 @@ public class CreateScheduledTaskTool implements ToolExecutor {
         long sessionId = ExecutionIdentity.sessionId(toolExecution);
         SessionVO session = sessionService.findById(sessionId).getData();
         if (session == null) {
-            throw new ClientException("会话不存在: " + sessionId);
+            throw new ClientException("Session does not exist: " + sessionId);
         }
         return session;
     }
@@ -198,27 +198,27 @@ public class CreateScheduledTaskTool implements ToolExecutor {
     }
 
     private static String renderReceipt(ScheduledTaskVO task, PermissionChoice permission) {
-        StringBuilder text = new StringBuilder("已创建定时任务 #").append(task.getId());
+        StringBuilder text = new StringBuilder("Created scheduled task #").append(task.getId());
         if (ScheduledTaskToolSupport.hasText(task.getTitle())) {
-            text.append("「").append(task.getTitle()).append("」");
+            text.append(" \"").append(task.getTitle()).append("\"");
         }
-        text.append("；").append(ScheduledTaskToolSupport.describePlan(task));
-        text.append("；权限档位=").append(permissionLabel(task.getPermissionMode()));
+        text.append("; ").append(ScheduledTaskToolSupport.describePlan(task));
+        text.append("; permissionMode=").append(permissionLabel(task.getPermissionMode()));
         if (permission.downgraded()) {
-            text.append("（本会话的逐条命令审批在无人值守任务中无法执行，已降级为工作区读写免审批，请告知用户）");
+            text.append(" (per-command approval cannot run unattended and was downgraded to workspace read/write without approval; inform the user)");
         }
         if ("COMPLETED".equals(task.getStatus())) {
-            text.append("；该表达式已无后续触发点，任务创建即结束");
+            text.append("; this expression has no future trigger times, so the task completed immediately upon creation");
         }
-        text.append("。任务在顶栏「定时任务」面板可查看、暂停或修改。");
+        text.append(". The task can be viewed, paused, or edited in the top-bar Scheduled Tasks panel.");
         return text.toString();
     }
 
     private static String permissionLabel(String mode) {
         return switch (mode == null ? "" : mode) {
-            case "DELEGATED_APPROVAL" -> "工作区读写（免审批）";
-            case "FULL_ACCESS" -> "完全访问";
-            default -> "只读";
+            case "DELEGATED_APPROVAL" -> "Workspace Read/Write (no approval)";
+            case "FULL_ACCESS" -> "Full Access";
+            default -> "Read-Only";
         };
     }
 

@@ -144,15 +144,15 @@ public class ReadDocumentToolExecutor implements PathFileToolExecutor {
         try {
             ReadDocumentRequest request = ToolArgumentReader.read(toolExecution.getArgs(), ReadDocumentRequest.class);
             if (request == null) {
-                return ToolExecuteResult.err("读取文档失败: 请提供 path 或 attachmentId");
+                return ToolExecuteResult.err("Failed to read document: provide either path or attachmentId");
             }
             String pathArg = trimToNull(request.getPath());
             String attachmentId = trimToNull(request.getAttachmentId());
             if (pathArg == null && attachmentId == null) {
-                return ToolExecuteResult.err("读取文档失败: 请提供 path 或 attachmentId");
+                return ToolExecuteResult.err("Failed to read document: provide either path or attachmentId");
             }
             if (pathArg != null && attachmentId != null) {
-                return ToolExecuteResult.err("读取文档失败: path 与 attachmentId 不能同时指定，请二选一");
+                return ToolExecuteResult.err("Failed to read document: path and attachmentId cannot both be specified; provide only one");
             }
 
             Map<String, Object> attributes = toolExecution.getAttributes() == null
@@ -164,44 +164,44 @@ public class ReadDocumentToolExecutor implements PathFileToolExecutor {
             if (UploadRules.isPdfExtension(target.extension())) {
                 PdfReadMode mode = PdfReadMode.parse(request.getMode());
                 if (mode == null) {
-                    return ToolExecuteResult.err("读取 PDF 失败: 不支持的 mode \"" + trimToNull(request.getMode())
-                            + "\"，仅支持 text 或 images");
+                    return ToolExecuteResult.err("Failed to read PDF: unsupported mode \"" + trimToNull(request.getMode())
+                            + "\"; only text or images are supported");
                 }
                 return readPdf(target, mode, request, attributes);
             }
             if (PdfReadMode.parse(request.getMode()) == PdfReadMode.IMAGES) {
-                return ToolExecuteResult.err("读取文档失败: 只有 PDF 文档支持 mode=\"images\"");
+                return ToolExecuteResult.err("Failed to read document: mode=\"images\" is only supported for PDF documents");
             }
             if (!extractorRegistry.supports(target.extension())) {
-                return ToolExecuteResult.err("读取文档失败: 暂不支持的文档格式"
+                return ToolExecuteResult.err("Failed to read document: unsupported document format"
                         + (target.extension().isEmpty() ? "" : ": ." + target.extension()));
             }
             String extracted = extractorRegistry.extract(target.file(), target.extension(), MAX_EXTRACT_CHARS);
             if (extracted == null || extracted.isBlank()) {
-                return ToolExecuteResult.success("文档未包含可提取的文本内容");
+                return ToolExecuteResult.success("Document contains no extractable text content");
             }
             return ToolExecuteResult.success(extracted);
         } catch (RejectedRead rejected) {
             return ToolExecuteResult.err(rejected.getMessage());
         } catch (OutWorkSpaceException outsideWorkspace) {
-            return ToolExecuteResult.err("读取文档只能在工作区内进行，读取项目外文档请切换到完全访问档位");
+            return ToolExecuteResult.err("Document reading is restricted to the workspace; switch to Full Access mode to read documents outside the project");
         } catch (InvalidPathException invalidPath) {
-            return ToolExecuteResult.err("读取文档失败: 文档路径格式不正确");
+            return ToolExecuteResult.err("Failed to read document: invalid document path format");
         } catch (Exception failure) {
-            return ToolExecuteResult.err("读取文档失败: " + failure.getMessage());
+            return ToolExecuteResult.err("Failed to read document: " + failure.getMessage());
         }
     }
 
     private ResolvedTarget resolveAttachment(Map<String, Object> attributes, String attachmentId) throws Exception {
         Long sessionId = ExecutionAttributes.readLong(attributes, ExecutionAttributes.SESSION_ID);
         if (sessionId == null) {
-            throw new RejectedRead("读取文档失败: 会话标识缺失，无法定位会话附件");
+            throw new RejectedRead("Failed to read document: session ID is missing; cannot locate session attachment");
         }
         AttachmentFile located = sessionAttachments.locate(sessionId, attachmentId)
-                .orElseThrow(() -> new RejectedRead("读取文档失败: 会话附件不存在或已失效: " + attachmentId));
+                .orElseThrow(() -> new RejectedRead("Failed to read document: session attachment does not exist or has expired: " + attachmentId));
         Path file = located.path();
         if (!Files.isRegularFile(file)) {
-            throw new RejectedRead("读取文档失败: 会话附件不存在或不可读: " + located.meta().name());
+            throw new RejectedRead("Failed to read document: session attachment does not exist or is unreadable: " + located.meta().name());
         }
         UploadRules.ensureDocumentSize(Files.size(file));
         String ext = located.meta().extension();
@@ -213,14 +213,14 @@ public class ReadDocumentToolExecutor implements PathFileToolExecutor {
                                                 Map<String, Object> attributes,
                                                 String displayPath) throws Exception {
         if (workspace == null) {
-            throw new RejectedRead("读取文档失败: 当前执行没有可用的工作区");
+            throw new RejectedRead("Failed to read document: no workspace is available for this execution");
         }
         Path target = AgentPermissionMode.from(attributes).allowsOutsideWorkspace()
                 ? workspace.resolve(displayPath)
                 : workspace.resolveInside(displayPath);
         log.info("读取工作区文档: path={}", target);
         if (!Files.isRegularFile(target)) {
-            throw new RejectedRead("读取文档失败: 文档不存在或不是可读文件: " + displayPath);
+            throw new RejectedRead("Failed to read document: document does not exist or is not a readable file: " + displayPath);
         }
         UploadRules.ensureDocumentSize(Files.size(target));
         String ext = UploadRules.extractExtension(target.getFileName().toString());
@@ -242,20 +242,20 @@ public class ReadDocumentToolExecutor implements PathFileToolExecutor {
         PdfDocumentReader.PdfTextResult result = pdfReader.readText(
                 target.file(), startPage, endPage, MAX_EXTRACT_CHARS);
         StringBuilder sb = new StringBuilder();
-        sb.append("《").append(target.displayName()).append("》第 ")
+        sb.append("\"").append(target.displayName()).append("\" pages ")
                 .append(result.startPage()).append("-").append(result.endPage())
-                .append(" 页（共 ").append(result.totalPages()).append(" 页）");
+                .append(" (total ").append(result.totalPages()).append(" pages)");
         if (!result.text().isBlank()) {
             sb.append("\n\n").append(result.text());
         }
         if (result.sparse()) {
-            sb.append("\n\n[提示: 当前页提取到的有效文本极少，可能是扫描件或图表页；若模型支持视觉，可改用 mode=\"images\" 按页看图]");
+            sb.append("\n\n[Note: Very little usable text was extracted from these pages, which may be scanned or chart-heavy; if the model supports vision, use mode=\"images\" to inspect pages visually]");
         }
         if (result.truncated()) {
-            sb.append("\n\n[提示: 输出已达单次字符上限并截断，请缩小 startPage/endPage 页码范围后继续读取]");
+            sb.append("\n\n[Note: Output reached the single-call character limit and was truncated; narrow the startPage/endPage range to continue reading]");
         } else if (result.endPage() < result.totalPages()) {
-            sb.append("\n\n[提示: 后续还有第 ").append(result.endPage() + 1)
-                    .append("-").append(result.totalPages()).append(" 页，可继续分页读取]");
+            sb.append("\n\n[Note: Pages ").append(result.endPage() + 1)
+                    .append("-").append(result.totalPages()).append(" remain and can be read in subsequent calls]");
         }
         return ToolExecuteResult.success(sb.toString());
     }
@@ -265,11 +265,11 @@ public class ReadDocumentToolExecutor implements PathFileToolExecutor {
                                             @Nullable Integer endPage,
                                             Map<String, Object> attributes) {
         if (!Boolean.TRUE.equals(attributes.get(ExecutionAttributes.MODEL_VISION))) {
-            return ToolExecuteResult.err("读取 PDF 图片失败: 当前模型不支持图片输入，请改用 mode=\"text\" 提取文本或切换视觉模型");
+            return ToolExecuteResult.err("Failed to read PDF images: the current model does not support image input; use mode=\"text\" to extract text or switch to a vision-capable model");
         }
         Long sessionId = ExecutionAttributes.readLong(attributes, ExecutionAttributes.SESSION_ID);
         if (sessionId == null) {
-            return ToolExecuteResult.err("读取 PDF 图片失败: 会话标识缺失，无法缓存页面图片");
+            return ToolExecuteResult.err("Failed to read PDF images: session ID is missing; cannot cache page images");
         }
         PdfDocumentReader.PdfImageResult rendered = pdfReader.renderImages(
                 target.file(), sessionId, target.displayName(), startPage, endPage);
@@ -285,13 +285,13 @@ public class ReadDocumentToolExecutor implements PathFileToolExecutor {
             imageEntries.add(Map.copyOf(entry));
         }
         StringBuilder receipt = new StringBuilder();
-        receipt.append("已将《").append(target.displayName()).append("》第 ")
+        receipt.append("Rendered \"").append(target.displayName()).append("\" pages ")
                 .append(rendered.startPage()).append("-").append(rendered.endPage())
-                .append(" 页（共 ").append(rendered.totalPages())
-                .append(" 页）渲染为图片，随本次结果一并送达模型。");
+                .append(" (total ").append(rendered.totalPages())
+                .append(" pages) as images, attached with this result.");
         if (rendered.endPage() < rendered.totalPages()) {
-            receipt.append("\n[提示: 后续还有第 ").append(rendered.endPage() + 1)
-                    .append("-").append(rendered.totalPages()).append(" 页，可继续分页读取]");
+            receipt.append("\n[Note: Pages ").append(rendered.endPage() + 1)
+                    .append("-").append(rendered.totalPages()).append(" remain and can be read in subsequent calls]");
         }
         return ToolExecuteResult.success(receipt.toString(), ToolResultType.NORMAL,
                         Map.of("images", List.copyOf(imageEntries)))

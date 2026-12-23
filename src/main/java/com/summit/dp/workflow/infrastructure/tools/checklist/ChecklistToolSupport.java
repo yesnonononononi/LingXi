@@ -92,7 +92,7 @@ final class ChecklistToolSupport {
             }
         });
         payload.put("hint", "DELETED".equals(snapshot.getStatus()) ? hint(snapshot)
-                : "需要步骤标识或完整清单时调用 get_current_checklist。");
+                : "Call get_current_checklist when you need stepIds or the full checklist.");
         return serialize(objectMapper, payload);
     }
 
@@ -108,22 +108,22 @@ final class ChecklistToolSupport {
         try {
             return objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException e) {
-            throw new ClientException("清单工具回执序列化失败", e);
+            throw new ClientException("Failed to serialize checklist tool receipt", e);
         }
     }
 
     private static String hint(ChecklistVO snapshot) {
         if (snapshot == null) {
-            return "当前会话没有可查看的清单，需要记录任务时可用 create_checklist 创建。";
+            return "No checklist exists for the current session; use create_checklist to track a multi-step task.";
         }
         return switch (snapshot.getStatus()) {
-            case "ACTIVE" -> "开始处理步骤前用 update_checklist_step 标记 IN_PROGRESS，完成后立刻如实标记结果。";
-            case "COMPLETED" -> "清单全部成功完成；需要修正时可带 checklistId 更新步骤或修改结构。";
-            case "FAILED" -> "清单已结案但含失败步骤，不能当成成功；可带 checklistId 修正步骤或修改结构。";
-            case "CLOSED" -> "清单已结案但含跳过步骤，不能当成全部成功；可带 checklistId 修正步骤或修改结构。";
-            case "UNFINISHED" -> "清单因无实际推进被关闭：可带 checklistId 修正步骤；重新激活前会话内不能有其他活动清单。";
-            case "DELETED" -> "清单已删除：历史保留但不可再修改。";
-            default -> "未知清单状态。";
+            case "ACTIVE" -> "Mark a step IN_PROGRESS with update_checklist_step before starting it, and report its actual outcome immediately upon finishing.";
+            case "COMPLETED" -> "Checklist completed successfully; pass checklistId to update steps or modify structure if corrections are needed.";
+            case "FAILED" -> "Checklist closed with failed steps—do not treat as succeeded; pass checklistId to correct steps or modify structure.";
+            case "CLOSED" -> "Checklist closed with skipped steps—do not treat as fully succeeded; pass checklistId to correct steps or modify structure.";
+            case "UNFINISHED" -> "Checklist was closed due to lack of progress: pass checklistId to update steps; no other active checklist may exist in the session before re-activating.";
+            case "DELETED" -> "Checklist deleted: history is preserved and can no longer be modified.";
+            default -> "Unknown checklist status.";
         };
     }
 }

@@ -27,20 +27,20 @@ import org.springframework.stereotype.Component;
     name = ToolCatalog.UPDATE_CHECKLIST_STEP,
     executor = UpdateChecklistStepTool.class,
     description = """
-        处理步骤前标记 IN_PROGRESS，每完成一步立即在下一批业务工具调用的同一轮并行上报 COMPLETED、FAILED 或 SKIPPED，切勿攒到任务尾声集中结账；不能为清空清单虚报完成。
-        仅在同一轮确实同时确认多项结果时，才用 updates 批量上报，并可同时显式标记下一步为 IN_PROGRESS。
-        批量中的步骤必须属于同一清单且不能重复，任一项不合法则整批拒绝。批量回执只返回清单状态与统计。
-        可以退回 PENDING 或 IN_PROGRESS，也可以修正终态结果，原 stepId 保持不变。
-        已收口清单需显式传入 checklistId；状态变更后仍有未结束步骤时重新激活，会话内不能另有活动清单。
-        DELETED 清单不可修改；同状态重试只返回既有状态的回执，不刷新时间或提醒额度。
-        PENDING 和 IN_PROGRESS 不算实际完成进展，不刷新提醒额度。
-        有未结束步骤时汇总为 ACTIVE；全部成功才是 COMPLETED，结案后含失败为 FAILED，否则含跳过为 CLOSED。
-        上报终态结果时可传 continueNextStep=true，在同一事务中将当前顺序之后的第一个未结束步骤标为 IN_PROGRESS，
-        自动跳过终态步骤；没有后续步骤时只更新当前结果。默认 false；回退状态时不能启用。
-        同状态重试不会启动其他步骤；只返回状态统计、本步骤及后续步骤的标识与状态，不回传完整正文。
-        需要完整清单或步骤内容时调用 get_current_checklist。
-        stepId 是十九位标识，必须从权威快照原样复制，不要缩写成更短的数字。
-        本工具只维护执行清单；create_plan 才会创建审批卡片。
+        Mark a step IN_PROGRESS before starting it, and report COMPLETED, FAILED, or SKIPPED in parallel in the same turn as your next batch of tool calls as soon as each step finishes—do not batch up all updates at the very end, and never falsely mark work complete just to clear the checklist.
+        Use updates for batch reporting only when multiple outcomes are genuinely confirmed in the same turn (you may also explicitly mark the next step IN_PROGRESS).
+        All steps in a batch must belong to the same checklist with no duplicates; any invalid entry rejects the entire batch. Batch receipts return only checklist status and counts.
+        Steps can be reverted to PENDING or IN_PROGRESS or have terminal statuses corrected while preserving stepId.
+        Closed checklists require an explicit checklistId; re-activates if open steps remain after the change (requires no other active checklist in the session).
+        DELETED checklists cannot be modified; same-status retries return the existing receipt without refreshing timestamps or reminder allowance.
+        PENDING and IN_PROGRESS do not count as completion progress and do not refresh reminder allowance.
+        Aggregate status is ACTIVE while open steps remain, COMPLETED if all succeeded, FAILED if closed with failures, or CLOSED if closed with skipped steps.
+        When reporting a terminal status on a single step, you may pass continueNextStep=true to atomically mark the first open step after it as IN_PROGRESS,
+        skipping terminal steps automatically (no-op if none follow). Defaults to false; cannot be used when reverting to an open status.
+        Same-status retries do not start another step; returns only status counts and identifiers/statuses of the updated step and next step, not full text.
+        Call get_current_checklist when you need the full checklist or step contents.
+        stepId is a 19-digit ID—copy it verbatim from the authoritative snapshot without shortening.
+        This tool only maintains execution checklists; create_plan creates approval cards.
         """,
     parametersJsonSchema = """
         {
@@ -48,30 +48,30 @@ import org.springframework.stereotype.Component;
           "properties": {
             "checklistId": {
               "type": "integer",
-              "description": "权威清单标识；省略时定位本会话的活动清单，更新已收口清单时必须提供。"
+              "description": "Authoritative checklist ID; omit to target the session's active checklist, required when updating a closed checklist."
             },
             "stepId": {
               "type": "integer",
-              "description": "单步更新的稳定步骤标识，来自权威快照，不能用展示序号代替。"
+              "description": "Stable step ID from the authoritative snapshot for a single-step update; do not use display sequence numbers."
             },
             "status": {
               "type": "string",
               "enum": ["PENDING", "IN_PROGRESS", "COMPLETED", "FAILED", "SKIPPED"],
-              "description": "单步更新的真实步骤状态。"
+              "description": "Actual step status for a single-step update."
             },
             "continueNextStep": {
               "type": "boolean",
-              "description": "仅单步上报终态时可设为 true，启动之后的第一个未结束步骤。"
+              "description": "Set to true only when reporting a terminal status on a single step to start the first following open step."
             },
             "updates": {
               "type": "array",
-              "description": "批量更新时逐项给出步骤标识和目标状态，省略顶层 stepId、status 和 continueNextStep。",
+              "description": "Batch update entries with stepId and target status; omit top-level stepId, status, and continueNextStep when using updates.",
               "minItems": 1,
               "maxItems": """ + ChecklistRules.MAX_STEPS + ",\n" + """
               "items": {
                 "type": "object",
                 "properties": {
-                  "stepId": { "type": "integer", "description": "权威快照中的稳定步骤标识。" },
+                  "stepId": { "type": "integer", "description": "Stable step ID from the authoritative snapshot." },
                   "status": {
                     "type": "string",
                     "enum": ["PENDING", "IN_PROGRESS", "COMPLETED", "FAILED", "SKIPPED"]

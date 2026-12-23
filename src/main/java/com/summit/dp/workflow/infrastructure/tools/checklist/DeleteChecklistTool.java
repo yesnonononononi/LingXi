@@ -32,21 +32,21 @@ import org.springframework.stereotype.Component;
     name = ToolCatalog.DELETE_CHECKLIST,
     executor = DeleteChecklistTool.class,
     description = """
-        软删清单并释放本会话的活动清单名额，保留全部步骤历史。
-        仅在剩余工作确实全部完成时传 completeOpenSteps=true，将未结束步骤与删除操作在同一事务完成，
-        可用于完成“删除整个清单”这一步；已有 FAILED、SKIPPED 等终态结果保持不变。
-        放弃或替换任务时省略此参数或传 false，保留未完成事实，不能虚报完成。
-        重复删除返回既有删除状态的回执，不能补改历史步骤；本工具不创建或取消 create_plan 审批卡片。
-        只返回删除状态与统计，不回传完整步骤正文。
+        Soft-delete a checklist and free the session's active checklist slot while preserving full step history.
+        Pass completeOpenSteps=true ONLY when all remaining work is genuinely finished, completing open steps atomically with deletion
+        (for example, when finishing a "delete the whole checklist" step); existing terminal statuses such as FAILED or SKIPPED remain unchanged.
+        When abandoning or replacing a task, omit completeOpenSteps or pass false to preserve unfinished history—never falsely mark work complete.
+        Repeated deletion returns the existing deleted receipt without altering historical steps; this tool does not create or cancel create_plan approval cards.
+        Returns only deletion status and counts, not full step text.
         """,
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "checklistId", value = @Value(
                 type = ValueType.INTEGER,
-                description = "上次权威快照中的清单标识。")),
+                description = "Checklist ID from the latest authoritative snapshot.")),
             @ToolProperty(key = "completeOpenSteps", value = @Value(
                 type = ValueType.BOOLEAN,
-                description = "显式确认剩余工作全部完成，删除时一并完成未结束步骤；默认 false。"))
+                description = "Explicit confirmation that all remaining work is complete, completing open steps upon deletion; defaults to false."))
         },
         required = {"checklistId"},
         additionalProperties = OptionalBoolean.FALSE),

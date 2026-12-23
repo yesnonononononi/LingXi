@@ -25,9 +25,9 @@ class PredictionContextAssemblerTest {
         PredictionContext context = PredictionContextAssembler.assemble(new PredictionContextInput(
                 "把指令预测接上", "已经接好了，改动见 PredictionContextAssembler.java", List.of()));
 
-        assertTrue(context.content().startsWith("【本轮用户消息】"), "本轮提问必须排在第一段");
-        assertTrue(context.content().contains("【本轮 Agent 回复】"));
-        assertEquals(List.of("本轮用户消息", "本轮 Agent 回复", "本轮涉及的文件"), context.segments());
+        assertTrue(context.content().startsWith("[Current Turn User Message]"), "本轮提问必须排在第一段");
+        assertTrue(context.content().contains("[Current Turn Agent Reply]"));
+        assertEquals(List.of("Current Turn User Message", "Current Turn Agent Reply", "Files Mentioned This Turn"), context.segments());
     }
 
     @Test
@@ -40,7 +40,7 @@ class PredictionContextAssemblerTest {
 
         assertTrue(context.content().contains("开头结论"), "头部定调部分要留");
         assertTrue(context.content().contains("结尾待确认"), "结尾的结论与待确认项才是最强信号，绝不能截掉");
-        assertTrue(context.content().contains("中间省略"), "省略必须有显式标记，别让模型把半句话当结论");
+        assertTrue(context.content().contains("middle omitted"), "省略必须有显式标记，别让模型把半句话当结论");
         assertTrue(context.content().length() < agentText.length(), "确实做了截断，而不是原样塞进去");
     }
 
@@ -54,7 +54,7 @@ class PredictionContextAssemblerTest {
         String files = PredictionContextAssembler.fileList(
                 "改了 a/A.java 和 a/A.java，再看 b.ts c.ts d.ts e.ts f.ts g.ts h.ts i.ts");
 
-        assertEquals("a/A.java、b.ts、c.ts、d.ts、e.ts、f.ts、g.ts、h.ts", files,
+        assertEquals("a/A.java, b.ts, c.ts, d.ts, e.ts, f.ts, g.ts, h.ts", files,
                 "重复出现的同名文件只保留一次，且最多 8 个（i.ts 被上限挡掉）");
     }
 
@@ -95,7 +95,7 @@ class PredictionContextAssemblerTest {
                         new PriorTurn("中间问题乙" + "问".repeat(300), "答".repeat(300)),
                         new PriorTurn("最早问题甲" + "问".repeat(300), "答".repeat(300)))));
 
-        assertFalse(context.segments().contains("本轮涉及的文件"),
+        assertFalse(context.segments().contains("Files Mentioned This Turn"),
                 "文件清单是辅助线索，超预算时第一个让位");
         assertTrue(context.content().contains("结论结尾"), "本轮 Agent 正文的结尾绝不能被挤掉");
         assertTrue(context.content().contains("最新需求"), "本轮提问绝不能被挤掉");
@@ -114,7 +114,7 @@ class PredictionContextAssemblerTest {
                         new PriorTurn("中间问题乙" + "问".repeat(300), "答".repeat(300)),
                         new PriorTurn("最早问题甲" + "问".repeat(300), "答".repeat(300)))));
 
-        assertEquals(List.of("本轮用户消息", "本轮 Agent 回复", "历史对话"), context.segments(),
+        assertEquals(List.of("Current Turn User Message", "Current Turn Agent Reply", "Conversation History"), context.segments(),
                 "历史要按轮逐条丢，不能因为超长就整段砍掉");
         assertTrue(context.content().contains("最近问题丙"), "较新的历史要留着");
         assertFalse(context.content().contains("中间问题乙"), "先丢更老的那些");
@@ -129,8 +129,8 @@ class PredictionContextAssemblerTest {
 
         String prompt = context.systemPrompt();
         assertTrue(prompt.contains("40"), "必须给出硬性的长度上限，否则占位符里会被截断");
-        assertTrue(prompt.contains("要不要") && prompt.contains("是否需要"), "禁止征询句式的要求不能丢");
-        assertTrue(prompt.contains("直接下要求"), "必须仍要求写成用户直接下达的需求");
-        assertTrue(prompt.contains("继续"), "要说明 Agent 征询时用户大概率会回「继续/改吧」这类确认");
+        assertTrue(prompt.contains("Should we...") && prompt.contains("Do we need..."), "禁止征询句式的要求不能丢");
+        assertTrue(prompt.contains("imperative request"), "必须仍要求写成用户直接下达的需求");
+        assertTrue(prompt.contains("Continue"), "要说明 Agent 征询时用户大概率会回「继续/改吧」这类确认");
     }
 }

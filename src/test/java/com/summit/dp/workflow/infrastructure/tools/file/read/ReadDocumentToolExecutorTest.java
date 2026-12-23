@@ -124,7 +124,7 @@ class ReadDocumentToolExecutorTest {
                 .args(args)
                 .build());
         assertFalse(denied.isSuccess());
-        assertTrue(denied.getToolOutput().contains("工作区内"));
+        assertTrue(denied.getToolOutput().contains("restricted to the workspace"));
 
         ToolExecuteResult allowed = tool.execute(ToolExecution.builder()
                 .workspace(workspace)
@@ -166,7 +166,7 @@ class ReadDocumentToolExecutorTest {
                 .args("{\"path\":\"legacy.doc\",\"attachmentId\":\"0123456789abcdef0123456789abcdef\"}")
                 .build());
         assertFalse(bothRes.isSuccess());
-        assertTrue(bothRes.getToolOutput().contains("二选一"));
+        assertTrue(bothRes.getToolOutput().contains("provide only one"));
     }
 
     @Test
@@ -191,7 +191,7 @@ class ReadDocumentToolExecutorTest {
                 .args("{\"path\":\"guide.pdf\",\"startPage\":2,\"endPage\":3}")
                 .build());
         assertTrue(textRes.isSuccess());
-        assertTrue(textRes.getToolOutput().contains("第 2-3 页"));
+        assertTrue(textRes.getToolOutput().contains("pages 2-3"));
         assertTrue(textRes.getToolOutput().contains("PDF text page 2"));
         assertTrue(textRes.getToolOutput().contains("PDF text page 3"));
 
@@ -215,7 +215,7 @@ class ReadDocumentToolExecutorTest {
                 .args("{\"attachmentId\":\"" + attachmentId + "\",\"startPage\":1,\"endPage\":2,\"mode\":\"images\"}")
                 .build());
         assertTrue(imgRes.isSuccess());
-        assertTrue(imgRes.getToolOutput().contains("渲染为图片"));
+        assertTrue(imgRes.getToolOutput().contains("as images"));
         assertNotNull(imgRes.getToolMetaData());
         Object images = imgRes.getToolMetaData().get("images");
         assertInstanceOf(List.class, images);
@@ -233,7 +233,7 @@ class ReadDocumentToolExecutorTest {
                 .args("{\"attachmentId\":\"" + attachmentId + "\",\"startPage\":1,\"mode\":\"picture\"}")
                 .build());
         assertFalse(illegalMode.isSuccess());
-        assertTrue(illegalMode.getToolOutput().contains("仅支持 text 或 images"));
+        assertTrue(illegalMode.getToolOutput().contains("only text or images are supported"));
     }
 
     private static byte[] createPdfBytes(int pages) throws IOException {

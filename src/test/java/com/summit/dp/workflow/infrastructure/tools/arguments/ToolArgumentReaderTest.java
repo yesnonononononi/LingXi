@@ -33,17 +33,17 @@ class ToolArgumentReaderTest {
     void reportsDeclaredArgumentKeysWhenArgumentsCannotBeParsed() {
         ToolArgumentException wrongType = assertThrows(ToolArgumentException.class,
                 () -> ToolArgumentReader.read("{\"command\":{\"nested\":1}}", ExecuteCommandRequest.class));
-        assertTrue(wrongType.getMessage().startsWith("工具参数不符合 schema"), wrongType.getMessage());
+        assertTrue(wrongType.getMessage().startsWith("Tool arguments do not match the schema"), wrongType.getMessage());
         assertTrue(wrongType.getMessage().contains("description"), wrongType.getMessage());
         assertEquals(wrongType.getMessage(), wrongType.toString());
 
         ToolArgumentException brokenJson = assertThrows(ToolArgumentException.class,
                 () -> ToolArgumentReader.read("{\"command\":", ExecuteCommandRequest.class));
-        assertTrue(brokenJson.getMessage().startsWith("工具参数不是合法 JSON"), brokenJson.getMessage());
+        assertTrue(brokenJson.getMessage().startsWith("Tool arguments are not valid JSON"), brokenJson.getMessage());
 
         ToolArgumentException blank = assertThrows(ToolArgumentException.class,
                 () -> ToolArgumentReader.read("  ", ExecuteCommandRequest.class));
-        assertTrue(blank.getMessage().startsWith("工具参数不能为空"), blank.getMessage());
+        assertTrue(blank.getMessage().startsWith("Tool arguments cannot be empty"), blank.getMessage());
 
         ToolArgumentException editBlank = assertThrows(ToolArgumentException.class,
                 () -> ToolArgumentReader.read("  ", EditFileRequest.class));

@@ -55,8 +55,8 @@ class MemoryCompactionServiceTest {
         assertEquals("乙".repeat(35), Files.readString(file, StandardCharsets.UTF_8));
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
         verify(client, times(1)).chat(prompt.capture(), anyString());
-        assertTrue(prompt.getValue().contains("高水位上限 30 token"), prompt.getValue());
-        assertTrue(prompt.getValue().contains("22 token 以内（低水位目标）"), prompt.getValue());
+        assertTrue(prompt.getValue().contains("high-watermark limit of 30 tokens"), prompt.getValue());
+        assertTrue(prompt.getValue().contains("under 22 tokens (low-watermark target)"), prompt.getValue());
     }
 
     @Test

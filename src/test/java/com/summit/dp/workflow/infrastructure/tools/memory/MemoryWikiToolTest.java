@@ -236,7 +236,7 @@ class MemoryWikiToolTest {
         write(temporary, ".lingxi/wikis/alpha.md", "甲正文");
         ToolExecuteResult result = execute(loader(".lingxi/wikis"), workspace(temporary), arguments);
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("记忆 wiki 名称不能为空"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("wikiName must not be blank"), result.getToolOutput());
     }
 
     @Test
@@ -258,7 +258,7 @@ class MemoryWikiToolTest {
         for (String name : List.of("../secret.md", ".lingxi/wikis/inside.md", "inside.md/../../secret.md", "./inside.md")) {
             ToolExecuteResult result = read(loader, workspace, name);
             assertFalse(result.isSuccess(), name);
-            assertTrue(result.getToolOutput().contains("未找到记忆 wiki"), name + " -> " + result.getToolOutput());
+            assertTrue(result.getToolOutput().contains("Memory wiki not found"), name + " -> " + result.getToolOutput());
         }
         assertEquals("项目内正文", read(loader, workspace, "inside.md").getToolOutput());
     }
@@ -272,7 +272,7 @@ class MemoryWikiToolTest {
 
         ToolExecuteResult result = loader.execute(ToolExecution.builder().workspace(fallback).args("{}").build());
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("当前会话未指定项目"));
+        assertTrue(result.getToolOutput().contains("No project workspace is bound to this session"));
         verify(fallback, times(1)).resolve(anyString());
     }
 
@@ -305,10 +305,10 @@ class MemoryWikiToolTest {
         assertEquals("string", schema.path("properties").path("wikiName").path("type").asText());
         assertTrue(schema.path("required").isMissingNode() || schema.path("required").isEmpty());
         String wikiNameDescription = schema.path("properties").path("wikiName").path("description").asText();
-        assertTrue(wikiNameDescription.contains("相对 wiki 根目录"), wikiNameDescription);
-        assertTrue(wikiNameDescription.contains("记忆系统.md"), wikiNameDescription);
-        assertTrue(wikiNameDescription.contains("不要带 .lingxi/memory/wiki 前缀"), wikiNameDescription);
-        assertTrue(wikiNameDescription.contains("省略时列出目录"), wikiNameDescription);
+        assertTrue(wikiNameDescription.contains("relative to the wiki root"), wikiNameDescription);
+        assertTrue(wikiNameDescription.contains("memory-system.md"), wikiNameDescription);
+        assertTrue(wikiNameDescription.contains("do not include the .lingxi/memory/wiki prefix"), wikiNameDescription);
+        assertTrue(wikiNameDescription.contains("omit to list the catalog"), wikiNameDescription);
         assertTrue(definition.description().contains("total"), definition.description());
         assertTrue(definition.description().contains("returned"), definition.description());
         assertFalse(definition.description().contains("最多 30 条目录"), definition.description());
@@ -325,7 +325,7 @@ class MemoryWikiToolTest {
         ToolExecuteResult middle = execute(loader, workspace,
                 "{\"wikiName\":\"ranged.md\",\"startLine\":2,\"endLine\":4}");
         assertTrue(middle.isSuccess(), middle.getToolOutput());
-        assertEquals("2: 第二行\n3: 第三行\n4: 第四行\n\n[共 5 行，当前展示 L2-4；剩余内容可用 startLine=5 继续读取]",
+        assertEquals("2: 第二行\n3: 第三行\n4: 第四行\n\n[5 total lines, showing L2-4; pass startLine=5 to read remaining lines]",
                 middle.getToolOutput());
 
         ToolExecuteResult tail = execute(loader, workspace,
@@ -336,7 +336,7 @@ class MemoryWikiToolTest {
         ToolExecuteResult head = execute(loader, workspace,
                 "{\"wikiName\":\"ranged.md\",\"endLine\":2}");
         assertTrue(head.isSuccess(), head.getToolOutput());
-        assertEquals("1: 第一行\n2: 第二行\n\n[共 5 行，当前展示 L1-2；剩余内容可用 startLine=3 继续读取]",
+        assertEquals("1: 第一行\n2: 第二行\n\n[5 total lines, showing L1-2; pass startLine=3 to read remaining lines]",
                 head.getToolOutput());
 
         ToolExecuteResult clamped = execute(loader, workspace,
@@ -363,7 +363,7 @@ class MemoryWikiToolTest {
         ToolExecuteResult first = read(loader, workspace, "long.md");
         assertTrue(first.isSuccess(), first.getToolOutput());
         assertTrue(first.getToolOutput().startsWith("1: 第1行："));
-        assertTrue(first.getToolOutput().contains("请用 startLine="));
+        assertTrue(first.getToolOutput().contains("pass startLine="));
         assertFalse(first.getToolOutput().contains("第120行："));
 
         String hint = first.getToolOutput();

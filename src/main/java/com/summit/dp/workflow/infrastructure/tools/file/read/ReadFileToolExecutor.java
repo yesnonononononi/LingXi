@@ -75,12 +75,12 @@ public class ReadFileToolExecutor implements PathFileToolExecutor {
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         try {
             ReadFileRequest request = ToolArgumentReader.read(toolExecution.getArgs(), ReadFileRequest.class);
-            throwIf(request == null, "读取文件参数不能为空");
-            throwIf(request.getPath() == null || request.getPath().isBlank(), "读取文件路径不能为空");
+            throwIf(request == null, "Read file arguments cannot be empty");
+            throwIf(request.getPath() == null || request.getPath().isBlank(), "File path to read cannot be empty");
             int start = Objects.requireNonNullElse(request.getStartLine(), 1);
             int requestedEnd = Objects.requireNonNullElse(request.getEndLine(), Integer.MAX_VALUE);
-            throwIf(start < 1, "读取文件的行号从 1 开始");
-            throwIf(start > requestedEnd, "读取文件的起始行不能大于结束行");
+            throwIf(start < 1, "Line numbers for reading files start at 1");
+            throwIf(start > requestedEnd, "startLine cannot be greater than endLine");
 
             Workspace workspace = toolExecution.getWorkspace();
             // 越界读不需要任何能力，只有完全访问档例外；链接逃逸由框架 resolveInside 一并复核。
@@ -92,13 +92,13 @@ public class ReadFileToolExecutor implements PathFileToolExecutor {
             WorkspaceFiles files = workspace.bridge().files();
             // 有界读取先于一切解码：大文件在流阶段即被拦截，绝不整文件进堆。
             byte[] bytes = files.readBytes(path, MAX_BYTES).orElseThrow(() -> new ClientException(
-                    "文件过大，无法整体读取: path=" + request.getPath() + ", 超过上限 " + (MAX_BYTES / 1024 / 1024) + "MB"));
-            throwIf(Utf8Text.isBinary(bytes), "这是二进制文件，不能按文本读取: path=" + request.getPath());
+                    "File is too large to read in full: path=" + request.getPath() + ", exceeds limit of " + (MAX_BYTES / 1024 / 1024) + "MB"));
+            throwIf(Utf8Text.isBinary(bytes), "This is a binary file and cannot be read as text: path=" + request.getPath());
             List<String> lines = decodeUtf8(bytes, request.getPath()).lines().toList();
             if (lines.isEmpty()) {
                 return ToolExecuteResult.success("");
             }
-            throwIf(start > lines.size(), "读取文件的起始行超出文件范围: 文件共 " + lines.size() + " 行");
+            throwIf(start > lines.size(), "startLine exceeds file length: file has " + lines.size() + " lines");
 
             int end = Math.min(requestedEnd, lines.size());
             StringBuilder numbered = new StringBuilder();
@@ -111,9 +111,9 @@ public class ReadFileToolExecutor implements PathFileToolExecutor {
             }
             return ToolExecuteResult.success(numbered.toString());
         } catch (OutWorkSpaceException outsideWorkspace) {
-            return ToolExecuteResult.err("读取文件只能在工作区内进行，读取项目外文件请切换到完全访问档位");
+            return ToolExecuteResult.err("File reading is restricted to the workspace; switch to Full Access mode to read files outside the project");
         } catch (Exception e) {
-            return ToolExecuteResult.err("读取文件失败: " + e.getMessage());
+            return ToolExecuteResult.err("Failed to read file: " + e.getMessage());
         }
     }
 
@@ -128,7 +128,7 @@ public class ReadFileToolExecutor implements PathFileToolExecutor {
         try {
             return Utf8Text.decode(bytes);
         } catch (CharacterCodingException e) {
-            throw new ClientException("文件不是 UTF-8 文本，请确认编码: path=" + path);
+            throw new ClientException("File is not valid UTF-8 text; check its encoding: path=" + path);
         }
     }
 

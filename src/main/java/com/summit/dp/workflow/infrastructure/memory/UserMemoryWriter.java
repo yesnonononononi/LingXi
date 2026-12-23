@@ -39,15 +39,15 @@ import java.util.Locale;
 @Tool(
         id = ToolCatalog.WRITE_USER_MEMORY,
         name = ToolCatalog.WRITE_USER_MEMORY,
-        description = "写入或精简跨项目用户长期记忆（~/.lingxi/memory/user/memory.md），用于记录用户跨项目偏好、稳定约定或纠偏。"
-                + "不依赖当前是否绑定项目；超出 token 上限时会自动尝试单次压缩。",
+        description = "Write or compact cross-project user long-term memory (~/.lingxi/memory/user/memory.md) for recording cross-project user preferences, stable conventions, or corrections. "
+                + "Works regardless of whether a project is bound; automatically attempts a single compaction when exceeding the token limit.",
         executor = UserMemoryWriter.class,
         parameters = @ObjectValue(
                 properties = {
                         @ToolProperty(key = "content", value = @Value(type = ValueType.STRING,
-                                description = "写入的 Markdown 条目或正文；APPEND 模式（默认）追加新偏好，OVERRIDE 模式替换全文用于去重精简。")),
+                                description = "Markdown entry or body to write; APPEND mode (default) appends new preferences, OVERRIDE mode replaces the entire file for deduplication/compaction.")),
                         @ToolProperty(key = "mode", value = @Value(type = ValueType.STRING,
-                                description = "写入模式：APPEND 追加（默认），OVERRIDE 覆盖全文。",
+                                description = "Write mode: APPEND to append (default), OVERRIDE to overwrite the entire file.",
                                 stringValue = @StringValue(enums = {"APPEND", "OVERRIDE"})))
                 },
                 required = {"content"}),
@@ -68,14 +68,14 @@ public class UserMemoryWriter implements ToolExecutor {
         try {
             return write(toolExecution);
         } catch (Exception error) {
-            return ToolExecuteResult.err("写入用户长期记忆失败: " + error.getMessage());
+            return ToolExecuteResult.err("Failed to write user long-term memory: " + error.getMessage());
         }
     }
 
     private ToolExecuteResult write(ToolExecution toolExecution) throws IOException {
         WriteUserMemoryArgument argument =
                 ToolArgumentReader.read(toolExecution.getArgs(), WriteUserMemoryArgument.class);
-        throwIf(argument.getContent() == null, "写入用户长期记忆时必须提供 content");
+        throwIf(argument.getContent() == null, "content is required when writing user long-term memory");
         String mode = parseMode(argument.getMode());
         boolean append = "APPEND".equals(mode);
 
@@ -88,9 +88,9 @@ public class UserMemoryWriter implements ToolExecutor {
 
         List<String> warnings = new ArrayList<>();
         if (maxTokens > 0 && compaction.finalTokens() > maxTokens) {
-            warnings.add("【用户长期记忆超限提醒】当前估算 " + compaction.finalTokens() + " token，已超过 " + maxTokens
-                    + " token 高水位上限；请使用 OVERRIDE 一次合并精简至 " + store.compactTargetTokens()
-                    + " token 以内（低水位目标）。");
+            warnings.add("[User Long-Term Memory Limit Warning] Estimated " + compaction.finalTokens() + " tokens, exceeding the " + maxTokens
+                    + " token high-watermark limit; please merge and compact in one pass using OVERRIDE to under " + store.compactTargetTokens()
+                    + " tokens (low-watermark target).");
         }
         // 写入成功即说明路径有效；记录与前端定位都认绝对路径。
         String memoryPath = store.resolvePath().toString();
@@ -122,7 +122,7 @@ public class UserMemoryWriter implements ToolExecutor {
         }
         String normalized = raw.strip().toUpperCase(Locale.ROOT);
         if (!"APPEND".equals(normalized) && !"OVERRIDE".equals(normalized)) {
-            throw new ClientException("不支持的写入模式: " + raw + "，仅支持 APPEND / OVERRIDE");
+            throw new ClientException("Unsupported write mode: " + raw + "; only APPEND / OVERRIDE are supported");
         }
         return normalized;
     }

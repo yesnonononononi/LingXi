@@ -59,14 +59,14 @@ class ReadOnlyReviewJudgeTest {
 
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
         verify(withCriteria).call(any(), anyString(), content.capture());
-        assertTrue(content.getValue().contains("【节点验收标准】\n" + ACCEPTANCE_CRITERIA),
+        assertTrue(content.getValue().contains("[Node Acceptance Criteria]\n" + ACCEPTANCE_CRITERIA),
                 "验收标准必须作为独立段落出现在裁判正文里: " + content.getValue());
 
         SingleTurnChat without = chat("{\"passed\": true}");
         judge(bypass(), modelService(), without).judge(REQUEST);
         ArgumentCaptor<String> plain = ArgumentCaptor.forClass(String.class);
         verify(without).call(any(), anyString(), plain.capture());
-        assertFalse(plain.getValue().contains("【节点验收标准】"),
+        assertFalse(plain.getValue().contains("[Node Acceptance Criteria]"),
                 "没填验收标准时不该出现空段: " + plain.getValue());
     }
 
@@ -81,14 +81,14 @@ class ReadOnlyReviewJudgeTest {
 
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
         verify(withRetry).call(any(), anyString(), content.capture());
-        assertTrue(content.getValue().contains("【上次未通过原因】\n" + previousReason),
+        assertTrue(content.getValue().contains("[Previous Failure Reason]\n" + previousReason),
                 "回环重试时必须把上次未通过原因作为独立段落交给裁判: " + content.getValue());
 
         SingleTurnChat firstAttempt = chat("{\"passed\": true}");
         judge(bypass(), modelService(), firstAttempt).judge(REQUEST);
         ArgumentCaptor<String> plain = ArgumentCaptor.forClass(String.class);
         verify(firstAttempt).call(any(), anyString(), plain.capture());
-        assertFalse(plain.getValue().contains("【上次未通过原因】"),
+        assertFalse(plain.getValue().contains("[Previous Failure Reason]"),
                 "首轮没有上次失败原因时不该输出空段: " + plain.getValue());
     }
 

@@ -59,8 +59,8 @@ class CallSubAgentTeamResolutionTest {
         ToolExecuteResult result = tool().execute(execution(Map.of(ExecutionAttributes.TEAM_ID, "1")));
 
         // TEAM_ID 从 attributes 正确解析为 1 并用于团队查询（团队缺位，错误信息必须携带该 ID）
-        assertTrue(result.getToolOutput().contains("未找到指定的团队: 1"));
-        assertFalse(result.getToolOutput().contains("未确定当前协作团队"));
+        assertTrue(result.getToolOutput().contains("Specified team not found: 1"));
+        assertFalse(result.getToolOutput().contains("current collaboration team"));
     }
 
     @Test
@@ -71,8 +71,8 @@ class CallSubAgentTeamResolutionTest {
 
         ToolExecuteResult result = tool().execute(execution(Map.of(ExecutionAttributes.TEAM_ID, 1)));
 
-        assertTrue(result.getToolOutput().contains("未找到指定的团队: 1"));
-        assertFalse(result.getToolOutput().contains("未确定当前协作团队"));
+        assertTrue(result.getToolOutput().contains("Specified team not found: 1"));
+        assertFalse(result.getToolOutput().contains("current collaboration team"));
     }
 
     @Test
@@ -82,8 +82,8 @@ class CallSubAgentTeamResolutionTest {
         ToolExecuteResult result = tool().execute(execution(new HashMap<>()));
 
         // 没有团队不再是硬失败：目标资格改由「通用子代理标记」判定，团队服务根本不该被调用
-        assertTrue(result.getToolOutput().contains("未被标记为通用子代理"));
-        assertFalse(result.getToolOutput().contains("未确定当前协作团队"));
+        assertTrue(result.getToolOutput().contains("not marked as a general-purpose sub-agent"));
+        assertFalse(result.getToolOutput().contains("current collaboration team"));
         verifyNoInteractions(teams);
     }
 
@@ -98,8 +98,8 @@ class CallSubAgentTeamResolutionTest {
         ToolExecuteResult result = tool().execute(execution(new HashMap<>()));
 
         // 通用池资格已放行（后续编排缺少协作者，这里的断言只守住「不再被入口拒绝」）
-        assertFalse(result.getToolOutput().contains("未确定当前协作团队"));
-        assertFalse(result.getToolOutput().contains("未被标记为通用子代理"));
+        assertFalse(result.getToolOutput().contains("current collaboration team"));
+        assertFalse(result.getToolOutput().contains("not marked as a general-purpose sub-agent"));
         verifyNoInteractions(teams);
     }
 
@@ -113,7 +113,7 @@ class CallSubAgentTeamResolutionTest {
 
         ToolExecuteResult result = tool().execute(execution(Map.of(ExecutionAttributes.AGENT_ID, "7")));
 
-        assertTrue(result.getToolOutput().contains("不能委派任务给自己"));
+        assertTrue(result.getToolOutput().contains("Cannot delegate a task to yourself"));
     }
 
     @Test
@@ -128,7 +128,7 @@ class CallSubAgentTeamResolutionTest {
         ToolExecuteResult result = tool().execute(execution(Map.of(
                 AgentPermissionMode.ATTRIBUTE_KEY, AgentPermissionMode.READ_ONLY_REVIEW.name())));
 
-        assertTrue(result.getToolOutput().contains("只能委派同为只读访问的智能体"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("can only delegate to read-only agents"), result.getToolOutput());
     }
 
     @Test
@@ -143,7 +143,7 @@ class CallSubAgentTeamResolutionTest {
         ToolExecuteResult result = tool().execute(execution(Map.of(
                 AgentPermissionMode.ATTRIBUTE_KEY, AgentPermissionMode.READ_ONLY_REVIEW.name())));
 
-        assertFalse(result.getToolOutput().contains("只能委派同为只读访问的智能体"), result.getToolOutput());
+        assertFalse(result.getToolOutput().contains("can only delegate to read-only agents"), result.getToolOutput());
     }
 
     @Test
@@ -156,6 +156,6 @@ class CallSubAgentTeamResolutionTest {
 
         ToolExecuteResult result = tool().execute(execution);
 
-        assertTrue(result.getToolOutput().contains("不能委派外部 ACP 代理"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("Cannot delegate to an external ACP agent"), result.getToolOutput());
     }
 }

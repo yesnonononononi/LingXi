@@ -42,14 +42,14 @@ public class MemoryWikiPromptLoader implements ProjectMemoryPrompt {
             return "";
         }
         if (canWrite) {
-            return "## 三层记忆与项目 wiki\n" + instructions + "\n\n";
+            return "## Three-Tier Memory and Project Wiki\n" + instructions + "\n\n";
         }
         // 只读代理仅具备检索与查阅能力：禁止下发 write_wiki 写入规范，避免诱导其反复尝试写操作。
         String readOnlyHeader = """
-                ## 三层记忆与项目 wiki（只读）
-                1. 你当前仅具备项目 wiki 只读查阅权限（可使用 `search_wiki` 按关键词检索模块，`load_memory` 按 `wikiName` 及 `startLine`/`endLine` 分段读取正文）。
-                2. 你当前不具备 `write_wiki` / `edit_wiki` / `write_user_memory` 写入权限，禁止尝试写入、修改记忆或项目 wiki。
-                3. 若任务要求更新或合并 wiki，请在最终回复中整理结构化正文或合并稿，交由主理人写入。
+                ## Three-Tier Memory and Project Wiki (Read-Only)
+                1. You currently have read-only access to the project wiki (you may use `search_wiki` to search modules by keyword and `load_memory` with `wikiName` and `startLine`/`endLine` to read content in chunks).
+                2. You do not have `write_wiki` / `edit_wiki` / `write_user_memory` write permissions; do not attempt to write or modify memory or the project wiki.
+                3. If the task asks to update or merge wiki entries, return a structured draft or merged content in your final response for the commander to write.
 
                 """;
         return readOnlyHeader;

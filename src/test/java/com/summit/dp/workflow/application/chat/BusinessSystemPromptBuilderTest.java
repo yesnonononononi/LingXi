@@ -34,18 +34,18 @@ class BusinessSystemPromptBuilderTest {
         preferences.setReplyStyle(ReplyStylePreset.DIRECT.getContent());
         preferences.setCustomInstruction(" 先给结论\n再说明证据 ");
         String prompt = new BusinessSystemPromptBuilder("默认规则").buildRootPrompt("团队模式", preferences, null, WRITABLE_SPEC);
-        assertEquals("默认规则\n\n" + PRODUCT_SECTIONS + "\n\n# 用户个性化偏好\n\n"
-                + "## 助手名字\n与用户交流时，使用用户指定的助手名字：\n灵犀\n\n"
-                + "## 用户称呼\n称呼用户时，使用以下称呼：\n小林\n\n"
-                + "## 回复风格\n" + ReplyStylePreset.DIRECT.getContent() + "\n\n"
-                + "## 用户偏好与自定义指令\n先给结论\n再说明证据\n\n团队模式", prompt);
+        assertEquals("默认规则\n\n" + PRODUCT_SECTIONS + "\n\n# User Personalization Preferences\n\n"
+                + "## Assistant Name\nWhen communicating with the user, use the user-specified assistant name:\n灵犀\n\n"
+                + "## User Title\nWhen addressing the user, use the following form of address:\n小林\n\n"
+                + "## Reply Style\n" + ReplyStylePreset.DIRECT.getContent() + "\n\n"
+                + "## User Preferences and Custom Instructions\n先给结论\n再说明证据\n\n团队模式", prompt);
     }
 
     @Test
     void customStyleTextIsUsedVerbatimAndEmptyStyleAddsNoHeading() {
         PersonalizationVO preferences = new PersonalizationVO();
         preferences.setReplyStyle("  用东北话回答，先给结论  ");
-        assertEquals(PRODUCT_SECTIONS + "\n\n# 用户个性化偏好\n\n## 回复风格\n用东北话回答，先给结论",
+        assertEquals(PRODUCT_SECTIONS + "\n\n# User Personalization Preferences\n\n## Reply Style\n用东北话回答，先给结论",
                 new BusinessSystemPromptBuilder("").buildRootPrompt(null, preferences, null, WRITABLE_SPEC));
 
         preferences.setReplyStyle("");
@@ -63,7 +63,7 @@ class BusinessSystemPromptBuilderTest {
         // 渲染语法是产品能力说明，与「全局规则/角色」是否为空无关：没有别的内容时它就是全部内容。
         assertEquals(PRODUCT_SECTIONS, new BusinessSystemPromptBuilder("").buildRootPrompt(null, preferences, null, WRITABLE_SPEC));
         preferences.setCustomInstruction("只输出必要信息");
-        assertEquals(PRODUCT_SECTIONS + "\n\n# 用户个性化偏好\n\n## 用户偏好与自定义指令\n只输出必要信息",
+        assertEquals(PRODUCT_SECTIONS + "\n\n# User Personalization Preferences\n\n## User Preferences and Custom Instructions\n只输出必要信息",
                 new BusinessSystemPromptBuilder("").buildRootPrompt(null, preferences, null, WRITABLE_SPEC));
     }
 
@@ -115,9 +115,9 @@ class BusinessSystemPromptBuilderTest {
 
         String prompt = new BusinessSystemPromptBuilder("").buildMemberPrompt(member, null, 500L, null, WRITABLE_SPEC);
         // 没有团队就没有主理人与队友名单：走独任执行者话术，交付口径不变
-        assertFalse(prompt.contains("主理人的 subSessionId 是"), "无团队时不该出现主理人说法: " + prompt);
-        assertFalse(prompt.contains("暂无其他团队成员"));
-        assertTrue(prompt.contains("交付要求"));
+        assertFalse(prompt.contains("the commander's subSessionId is"), "无团队时不该出现主理人说法: " + prompt);
+        assertFalse(prompt.contains("No other team members"));
+        assertTrue(prompt.contains("Delivery Requirements"));
         assertFalse(prompt.contains("任务上下文"));
     }
 
@@ -141,15 +141,15 @@ class BusinessSystemPromptBuilderTest {
 
         BusinessSystemPromptBuilder builder = new BusinessSystemPromptBuilder("");
         String soloReadOnly = builder.buildMemberPrompt(member, null, 500L, null, readOnlySpec);
-        assertTrue(soloReadOnly.contains("只有只读权限"), soloReadOnly);
-        assertFalse(soloReadOnly.contains("产物与验证记录必须落在工作目录里"), soloReadOnly);
+        assertTrue(soloReadOnly.contains("read-only permissions"), soloReadOnly);
+        assertFalse(soloReadOnly.contains("Artifacts and verification records must be written to the workspace directory"), soloReadOnly);
 
         String teamReadOnly = builder.buildMemberPrompt(member, team, 500L, null, readOnlySpec);
-        assertTrue(teamReadOnly.contains("只有只读权限"), teamReadOnly);
-        assertFalse(teamReadOnly.contains("把产物和验证记录写入工作目录"), teamReadOnly);
+        assertTrue(teamReadOnly.contains("nor write permissions"), teamReadOnly);
+        assertFalse(teamReadOnly.contains("write artifacts and verification records to the workspace directory"), teamReadOnly);
 
         String writableSolo = builder.buildMemberPrompt(member, null, 500L, null, writableSpec);
-        assertTrue(writableSolo.contains("产物与验证记录必须落在工作目录里"), writableSolo);
+        assertTrue(writableSolo.contains("Artifacts and verification records must be written to the workspace directory"), writableSolo);
 
         // Plan 语义（READ_ONLY_REVIEW）只把写工具塞进黑名单，静态清单里仍然保留：
         // 判据必须看黑名单，否则只读会话会被误判成可写并继续被要求写盘。
@@ -158,10 +158,10 @@ class BusinessSystemPromptBuilderTest {
                 .forbiddenTools(List.of(ToolCatalog.WRITE_FILE))
                 .build();
         String planSolo = builder.buildMemberPrompt(member, null, 500L, null, planSpec);
-        assertTrue(planSolo.contains("只有只读权限"), planSolo);
-        assertFalse(planSolo.contains("产物与验证记录必须落在工作目录里"), planSolo);
+        assertTrue(planSolo.contains("read-only permissions"), planSolo);
+        assertFalse(planSolo.contains("Artifacts and verification records must be written to the workspace directory"), planSolo);
         String planTeam = builder.buildMemberPrompt(member, team, 500L, null, planSpec);
-        assertTrue(planTeam.contains("只有只读权限"), planTeam);
+        assertTrue(planTeam.contains("nor write permissions"), planTeam);
     }
 
     @Test

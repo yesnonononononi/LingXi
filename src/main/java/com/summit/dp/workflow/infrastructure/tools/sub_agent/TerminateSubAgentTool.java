@@ -66,38 +66,38 @@ public class TerminateSubAgentTool implements ToolExecutor {
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         // 固定给指挥者：子执行同样带 TEAM_ID，光靠工具名单拦截挡不住配置绕过，执行层再挡一次。
         if (toolScope.isSubExecution(toolExecution)) {
-            return ToolExecuteResult.err("只有指挥者可以终止子代理，子代理之间不能互相终止");
+            return ToolExecuteResult.err("Only the commander can terminate sub-agents; sub-agents cannot terminate each other");
         }
 
         TerminateSubAgentToolArgument arg = parseArgument(toolExecution.getArgs());
         Long subSessionId = arg == null ? null : arg.getSubSessionId();
         if (subSessionId == null) {
-            return ToolExecuteResult.err("终止子代理需要 subSessionId 参数（子会话 id）");
+            return ToolExecuteResult.err("subSessionId is required to terminate a sub-agent");
         }
         Long rootSessionId = toolScope.resolveRootSessionId(toolExecution);
         if (rootSessionId == null) {
-            return ToolExecuteResult.err("未确定当前会话，无法终止子代理");
+            return ToolExecuteResult.err("Cannot determine current session to terminate sub-agent");
         }
         if (rootSessionId.equals(subSessionId)) {
-            return ToolExecuteResult.err("不能终止主理人自身：请直接结束当前轮次");
+            return ToolExecuteResult.err("Cannot terminate the commander itself; end the current turn instead");
         }
 
         try {
             Session subSession = sessionRepository.findById(subSessionId).orElse(null);
             if (subSession == null) {
-                return ToolExecuteResult.err("子会话 " + subSessionId + " 不存在");
+                return ToolExecuteResult.err("Sub-session " + subSessionId + " does not exist");
             }
             if (!rootSessionId.equals(subSession.ownerRootSessionId())) {
-                return ToolExecuteResult.err("子会话 " + subSessionId + " 不属于当前协作会话，无法终止");
+                return ToolExecuteResult.err("Sub-session " + subSessionId + " does not belong to the current collaboration session and cannot be terminated");
             }
-            String targetLabel = "子会话 " + subSession.getName() + "（" + subSessionId + "）";
+            String targetLabel = "sub-session " + subSession.getName() + " (" + subSessionId + ")";
             int cancelled = executionStopper.stopChild(rootSessionId, subSessionId);
             if (cancelled == 0) {
-                return ToolExecuteResult.success(targetLabel + " 当前没有在执行的子执行（可能已结束或从未开跑），无需终止。");
+                return ToolExecuteResult.success(targetLabel + " has no currently running sub-execution (it may have already finished or never started); no termination needed.");
             }
             return ToolExecuteResult.success(String.format(
-                    "已向%s的子执行发出终止（%d 条执行）。它按用户「停止」同一条取消链路收尾，"
-                            + "终结后你会收到通知，请据此决定是否重新委派或自己补做。",
+                    "Sent termination signal to %s (%d execution(s)). It follows the same cancellation path as the user's Stop button; "
+                            + "you will be notified once it settles so you can decide whether to re-delegate or finish the work yourself.",
                     targetLabel, cancelled));
         } catch (ClientException e) {
             // 服务层查不到是抛 ClientException（不是返回 null），这里翻译成工具回执文案。

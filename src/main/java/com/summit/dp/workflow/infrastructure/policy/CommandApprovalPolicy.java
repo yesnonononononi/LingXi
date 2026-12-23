@@ -50,7 +50,7 @@ public class CommandApprovalPolicy implements LoopInterceptor {
             request = ToolArgumentReader.read(execution.getArgs(), ExecuteCommandRequest.class);
         } catch (ToolArgumentException e) {
             // 解析不出参数就判断不了风险，也就不能放行：拒绝并让模型按 schema 重新发起。
-            return ToolExecuteResult.err("命令参数无法解析，已拒绝执行：" + e.getMessage());
+            return ToolExecuteResult.err("Failed to parse command arguments; execution rejected: " + e.getMessage());
         }
         String command = request.getCommand();
         if (command == null || command.isBlank()) {
@@ -66,7 +66,7 @@ public class CommandApprovalPolicy implements LoopInterceptor {
         }
         AgentPermissionMode mode = AgentPermissionMode.from(execution.getAttributes());
         if (!mode.allowsTerminalTools()) {
-            return ToolExecuteResult.err("只读审阅模式下禁止执行终端命令");
+            return ToolExecuteResult.err("Terminal commands are prohibited in Read-Only Review mode");
         }
         // 非法 timeout 在审批前就必须拒：否则用户点完批准，执行侧才因同一参数失败。
         // 判据不在这里重写，直接复用执行侧的收口方法，两边不可能漂开。
@@ -90,18 +90,18 @@ public class CommandApprovalPolicy implements LoopInterceptor {
         if (!ask) {
             return null;
         }
-        ToolExecuteResult unattended = UnattendedGuard.reject(execution.getAttributes(), "命令人工审批：" + command);
+        ToolExecuteResult unattended = UnattendedGuard.reject(execution.getAttributes(), "manual command approval: " + command);
         if (unattended != null) {
             return unattended;
         }
 
         if (execution.getWorkspace() == null || shell == null) {
-            return ToolExecuteResult.err("命令执行环境不可用，无法发起审批");
+            return ToolExecuteResult.err("Command execution environment is unavailable; cannot request approval");
         }
         approvalCards.register(execution, ToolCallKind.COMMAND, "命令审批",
                 converter.commandContent(command, execution.getWorkspace().workDir(),
                         shell.id(), execution.getWorkspace().id(), execution.getArgs()));
-        return ToolExecuteResult.promise("命令尚未执行，正在等待用户批准：" + command);
+        return ToolExecuteResult.promise("Command has not been executed yet; waiting for user approval: " + command);
     }
 
     private static boolean requiresApproval(AgentPermissionMode mode, CommandRiskClassifier.Risk risk) {

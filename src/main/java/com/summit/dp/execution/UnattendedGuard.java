@@ -28,6 +28,6 @@ public final class UnattendedGuard {
         if (!ExecutionAttributes.isUnattended(attributes)) {
             return null;
         }
-        return ToolExecuteResult.err("无人值守执行不支持" + action + "，已拒绝");
+        return ToolExecuteResult.err("Unattended execution does not support " + action + "; rejected.");
     }
 }

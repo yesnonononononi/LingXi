@@ -39,16 +39,16 @@ public final class ToolArgumentReader {
      */
     public static <T> T read(String args, Class<T> type) {
         if (args == null || args.isBlank()) {
-            throw new ToolArgumentException("工具参数不能为空；可用参数为 " + String.join(" / ", declaredKeys(type)));
+            throw new ToolArgumentException("Tool arguments cannot be empty; available parameters: " + String.join(" / ", declaredKeys(type)));
         }
         try {
             return WIRE.readValue(args, type);
         } catch (JsonProcessingException e) {
             // 语法错与类型错分开说：模型看到「不是合法 JSON」会去修转义，看到「不符合 schema」会去改字段。
             String problem = e instanceof StreamReadException
-                    ? "不是合法 JSON：" + e.getOriginalMessage()
-                    : "不符合 schema：" + e.getOriginalMessage();
-            throw new ToolArgumentException("工具参数" + problem + "；可用参数为 " + String.join(" / ", declaredKeys(type)));
+                    ? "are not valid JSON: " + e.getOriginalMessage()
+                    : "do not match the schema: " + e.getOriginalMessage();
+            throw new ToolArgumentException("Tool arguments " + problem + "; available parameters: " + String.join(" / ", declaredKeys(type)));
         }
     }
 

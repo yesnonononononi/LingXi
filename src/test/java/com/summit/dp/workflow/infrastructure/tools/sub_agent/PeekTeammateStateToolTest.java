@@ -49,8 +49,8 @@ class PeekTeammateStateToolTest {
 
         assertTrue(result.isSuccess(), result.getToolOutput());
         List<String> fields = result.getToolOutput().lines().map(String::strip).filter(line -> !line.isEmpty()).toList();
-        assertEquals(List.of("子会话: 编码 (1) (555)", "当前状态: RUNNING", "最近状态: COMPLETED",
-                "会话创建时间: 2026-10-24T12:34:56Z"), fields);
+        assertEquals(List.of("Sub-session: 编码 (1) (555)", "Current status: RUNNING", "Last outcome: COMPLETED",
+                "Created at: 2026-10-24T12:34:56Z"), fields);
     }
 
     @Test
@@ -60,13 +60,13 @@ class PeekTeammateStateToolTest {
 
         ToolExecuteResult missing = tool.execute(toolExecution("{\"subSessionId\":555}", sessionAttributes()));
         assertTrue(missing.isSuccess(), missing.getToolOutput());
-        assertTrue(missing.getToolOutput().contains("本会话内没有子会话 555"), missing.getToolOutput());
+        assertTrue(missing.getToolOutput().contains("Sub-session 555 does not exist in this session"), missing.getToolOutput());
 
         when(sessionRepository.findById(SUB_SESSION_ID))
                 .thenReturn(Optional.of(subSession(SUB_SESSION_ID, 999L)));
         ToolExecuteResult foreign = tool.execute(toolExecution("{\"subSessionId\":555}", sessionAttributes()));
         assertTrue(foreign.isSuccess(), foreign.getToolOutput());
-        assertTrue(foreign.getToolOutput().contains("不属于当前协作会话"), foreign.getToolOutput());
+        assertTrue(foreign.getToolOutput().contains("does not belong to this collaboration session"), foreign.getToolOutput());
 
         verify(sessionService, never()).findById(anyLong());
         verify(sessionRepository, never()).saveAndReturnId(any());
@@ -79,7 +79,7 @@ class PeekTeammateStateToolTest {
                 "{\"subSessionId\":" + ROOT_SESSION_ID + "}", sessionAttributes()));
 
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("主理人自身"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("is the commander itself"), result.getToolOutput());
         verifyNoInteractions(sessionService);
     }
 
@@ -104,7 +104,7 @@ class PeekTeammateStateToolTest {
         ToolExecuteResult result = tool.execute(toolExecution("{\"subSessionId\":555}", memberAttributes));
 
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("指挥者"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("Only the commander can inspect teammate state"), result.getToolOutput());
         verifyNoInteractions(sessionRepository, sessionService);
     }
 

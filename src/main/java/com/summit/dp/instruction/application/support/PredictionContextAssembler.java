@@ -43,7 +43,7 @@ public final class PredictionContextAssembler {
     private static final Pattern FILE_REFERENCE = Pattern.compile(
             "[:A-Za-z0-9_\\-./\\\\]+\\.(?:java|kt|ts|tsx|vue|js|cjs|mjs|py|sql|md|json|ya?ml|xml|gradle|properties|html|css|scss)");
 
-    private static final String OMITTED_MARKER = "\n……（中间省略）……\n";
+    private static final String OMITTED_MARKER = "\n... (middle omitted) ...\n";
 
     private PredictionContextAssembler() {
     }
@@ -74,15 +74,15 @@ public final class PredictionContextAssembler {
      */
     public static PredictionContext assemble(PredictionContextInput input) {
         List<Segment> segments = new ArrayList<>();
-        segments.add(new Segment("本轮用户消息", clipHead(input.userText(), USER_MAX_CHARS)));
+        segments.add(new Segment("Current Turn User Message", clipHead(input.userText(), USER_MAX_CHARS)));
 
         String files = fileList(input.agentText());
         List<PriorTurn> history = usableHistory(input.priorTurns());
         int historyCount = Math.min(history.size(), HISTORY_TURNS);
 
         String agent = headTail(input.agentText(), AGENT_HEAD_CHARS, AGENT_TAIL_CHARS);
-        segments.add(new Segment("本轮 Agent 回复", agent));
-        Segment filesSegment = files.isEmpty() ? null : new Segment("本轮涉及的文件", files);
+        segments.add(new Segment("Current Turn Agent Reply", agent));
+        Segment filesSegment = files.isEmpty() ? null : new Segment("Files Mentioned This Turn", files);
         Segment historySegment = historyBlock(history, historyCount);
         if (filesSegment != null) {
             segments.add(filesSegment);
@@ -97,7 +97,7 @@ public final class PredictionContextAssembler {
         }
         while (historyCount > 0 && totalLength(segments) > MAX_CONTENT_CHARS) {
             historyCount--;
-            segments.removeIf(segment -> segment.title().equals("历史对话"));
+            segments.removeIf(segment -> segment.title().equals("Conversation History"));
             Segment rebuilt = historyBlock(history, historyCount);
             if (rebuilt != null) {
                 segments.add(rebuilt);
@@ -106,8 +106,8 @@ public final class PredictionContextAssembler {
         if (totalLength(segments) > MAX_CONTENT_CHARS) {
             // 到这一步只剩本轮正文可能超长：把头部收掉，保住结尾的结论与待确认项。
             for (int index = 0; index < segments.size(); index++) {
-                if (segments.get(index).title().equals("本轮 Agent 回复")) {
-                    segments.set(index, new Segment("本轮 Agent 回复", clipTail(agent, AGENT_TAIL_CHARS)));
+                if (segments.get(index).title().equals("Current Turn Agent Reply")) {
+                    segments.set(index, new Segment("Current Turn Agent Reply", clipTail(agent, AGENT_TAIL_CHARS)));
                 }
             }
         }
@@ -119,17 +119,17 @@ public final class PredictionContextAssembler {
     /** 提示词：写法要求沿用「祈使式需求」口径，另外补上长度与「Agent 在征询」的处置方式。 */
     private static String systemPrompt() {
         return """
-                你负责预测用户下一步会对 Agent 说什么。用户消息是上一轮的提问，Agent 回复是上一轮的回答；
-                若给了历史对话，那是同一会话里更早的几轮，用来看清这件事要往哪里走。
+                You predict what the user will say next to the Agent. The user message is the previous turn's request and the Agent reply is the previous turn's response;
+                if conversation history is provided, those are earlier turns in the same session to show where the thread is heading.
 
-                写法要求：
-                1. 用用户的口吻直接下要求，像提需求一样动宾开头，例如「给脚本加一个版本升级前先跑 compact 的提醒」。
-                2. 不要征询同意或征求意见：「要不要……」「是否需要……」「可不可以……」「你觉得……」「要不……」这类句式一律不要。
-                3. 不要替 Agent 表态，不要解释理由，不要编号、引号或代码围栏。
-                4. 保持用户原本的语言和称呼习惯，只输出这一句指令正文；无法判断时输出空字符串。
-                5. 长度不超过 %d 个字：这条建议会显示在输入框占位符里，再长就会被截断。
-                6. 如果 Agent 回复结尾在向用户征询「是否继续 / 是否照做」，用户大概率会回「要」「改吧」「继续」这类确认，优先预测这个方向。
-                7. 不要重复用户已经说过的话，也不要复述 Agent 的结论 —— 只写他接下来要做的那一件事。
+                Guidelines:
+                1. Write directly in the user's voice as an imperative request (verb-object style), e.g., "Add a reminder to run compact before version upgrades in the script".
+                2. Never ask for permission or opinion: avoid phrasing like "Should we...", "Do we need...", "Can we...", "What do you think...", or "How about...".
+                3. Do not speak on behalf of the Agent, explain reasoning, or add numbering, quotes, or code fences.
+                4. Match the user's original language and style, outputting only this single instruction; output an empty string if uncertain.
+                5. Keep length within %d characters: this suggestion is displayed in the input placeholder and longer text will be truncated.
+                6. If the Agent reply ends by asking whether to proceed or apply changes, the user will likely confirm (e.g., "Yes", "Go ahead", "Continue"); prioritize predicting that direction.
+                7. Do not repeat what the user already said or restate the Agent's conclusions—state only the single next action the user wants.
                 """.formatted(MAX_INSTRUCTION_CHARS);
     }
 
@@ -158,10 +158,10 @@ public final class PredictionContextAssembler {
         // history 是「新 → 旧」，从尾部往前取才是时间正序。
         for (int index = limit - 1; index >= 0; index--) {
             PriorTurn turn = history.get(index);
-            body.append("用户：").append(clipHead(turn.userText(), HISTORY_USER_MAX_CHARS)).append('\n')
-                    .append("Agent：").append(clipTail(turn.agentText(), HISTORY_AGENT_TAIL_CHARS)).append('\n');
+            body.append("User: ").append(clipHead(turn.userText(), HISTORY_USER_MAX_CHARS)).append('\n')
+                    .append("Agent: ").append(clipTail(turn.agentText(), HISTORY_AGENT_TAIL_CHARS)).append('\n');
         }
-        return new Segment("历史对话", body.toString().strip());
+        return new Segment("Conversation History", body.toString().strip());
     }
 
     /** Agent 正文里点到的文件名去重后按出现顺序排出；命中不到就返回空串（该段整段省略）。 */
@@ -174,7 +174,7 @@ public final class PredictionContextAssembler {
         while (matcher.find() && files.size() < MAX_FILES) {
             files.add(matcher.group().replace('\\', '/'));
         }
-        return String.join("、", files);
+        return String.join(", ", files);
     }
 
     /** 头部截断：超长只留开头并显式标注，避免模型把半句话当成完整结论。 */
@@ -183,7 +183,7 @@ public final class PredictionContextAssembler {
             return "";
         }
         String trimmed = text.strip();
-        return trimmed.length() <= maxChars ? trimmed : trimmed.substring(0, maxChars) + "……";
+        return trimmed.length() <= maxChars ? trimmed : trimmed.substring(0, maxChars) + "...";
     }
 
     /** 尾部截断：结论、待确认项、它自己提出的下一步都在结尾，这一段必须留尾不留头。 */
@@ -192,7 +192,7 @@ public final class PredictionContextAssembler {
             return "";
         }
         String trimmed = text.strip();
-        return trimmed.length() <= maxChars ? trimmed : "……" + trimmed.substring(trimmed.length() - maxChars);
+        return trimmed.length() <= maxChars ? trimmed : "..." + trimmed.substring(trimmed.length() - maxChars);
     }
 
     private static String headTail(String text, int headChars, int tailChars) {
@@ -217,7 +217,7 @@ public final class PredictionContextAssembler {
     private static String render(List<Segment> segments) {
         StringBuilder content = new StringBuilder();
         for (Segment segment : segments) {
-            content.append("【").append(segment.title()).append("】\n")
+            content.append("[").append(segment.title()).append("]\n")
                     .append(segment.body()).append("\n\n");
         }
         return content.toString().strip();

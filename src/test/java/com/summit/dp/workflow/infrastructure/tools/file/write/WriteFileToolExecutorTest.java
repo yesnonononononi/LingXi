@@ -193,7 +193,7 @@ class WriteFileToolExecutorTest {
                 Map.of("type", "CREATE", "path", outside.toString(), "content", "越界")));
 
         assertFalse(result.isSuccess(), result.getToolOutput());
-        assertTrue(result.getToolOutput().contains("工作区"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("workspace"), result.getToolOutput());
         assertFalse(Files.exists(outside));
         assertTrue(records.listRecords(EXECUTION_ID).isEmpty());
     }

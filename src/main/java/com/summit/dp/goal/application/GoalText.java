@@ -19,12 +19,12 @@ public final class GoalText {
             return "";
         }
         StringBuilder text = new StringBuilder();
-        text.append("【当前目标】本次任务必须推进到验收通过，不要自行宣布完成：\n")
+        text.append("[Current Goal] This task must be driven through to passing acceptance; do not declare completion prematurely:\n")
                 .append(goal.goalText()).append('\n')
-                .append("验收方式：由只读审查裁判依据本轮的真实工具事实判定是否达成，")
-                .append("自述不算证据。先让它真正做成，再谈收尾。\n");
+                .append("Verification method: a read-only review judge decides whether the goal is met based on actual tool evidence from this turn; ")
+                .append("self-reports are not evidence. Get it genuinely done before wrapping up.\n");
         if (goal.lastGap() != null && !goal.lastGap().isBlank()) {
-            text.append("上次判定未通过的原因（先解决它，不要重复上一轮的做法）：\n")
+            text.append("Reason the previous review did not pass (resolve this first; do not repeat the previous approach):\n")
                     .append(goal.lastGap()).append('\n');
         }
         return text.toString();
@@ -34,11 +34,11 @@ public final class GoalText {
     public static String renderGap(GoalVerdict verdict) {
         GoalVO goal = verdict.goal();
         String gap = verdict.gapText() == null || verdict.gapText().isBlank()
-                ? "上一轮判定未通过" : verdict.gapText();
-        return "目标尚未达成，本轮不能收尾。\n"
-                + "失败原因：" + GoalRules.cap(gap, GoalRules.MAX_GAP) + "\n"
-                + (goal == null ? "" : "已判定轮次：" + goal.goalRounds() + "/" + GoalRules.MAX_ROUNDS + "\n")
-                + "请针对这条原因动手修复；同一个原因连续出现会被判定为原地打转并挂起。\n"
-                + "不要重复已完成的步骤，也不要把没通过的工作说成已完成。";
+                ? "The previous round did not pass review" : verdict.gapText();
+        return "The goal is not yet met; do not wrap up this turn.\n"
+                + "Failure reason: " + GoalRules.cap(gap, GoalRules.MAX_GAP) + "\n"
+                + (goal == null ? "" : "Reviewed rounds: " + goal.goalRounds() + "/" + GoalRules.MAX_ROUNDS + "\n")
+                + "Fix this specific issue directly; repeating the same failure consecutively will be treated as spinning and suspended.\n"
+                + "Do not repeat completed steps, and do not report unverified work as completed.";
     }
 }

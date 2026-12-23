@@ -59,15 +59,15 @@ public class BundledPythonPrompt {
      */
     private static String render(String pythonPath) {
         return """
-                # 随包 Python
+                # Bundled Python
 
-                客户端随包分发一份 Python 3.13（官方 embeddable，只有标准库与 pip），宿主没有可用 Python 时也能跑脚本：
+                The client bundles a Python 3.13 distribution (official embeddable package, standard library and pip only) so scripts can still run when no host Python is available:
                 `%s`
 
-                - 宿主装了完整 Python 时优先用宿主那份（`python --version` 能跑就用它），随包解释器只作兜底
-                - 缺第三方库时 `%s -m pip install --user <包名>`：装到用户级 site-packages 要写用户目录，
-                  仅完全访问档位允许；它处于隔离模式，`PYTHONPATH` 不生效，加搜索路径写在脚本里的 `sys.path.insert`
-                - 它属于安装目录，不要在它下面装包或写文件
+                - Prefer the host's full Python installation when available (use it if `python --version` succeeds); treat the bundled interpreter as a fallback only.
+                - If third-party packages are missing, run `%s -m pip install --user <package>`: installing to user site-packages writes to the user directory
+                  and is allowed only under FULL_FILESYSTEM_ACCESS. It runs in isolated mode where `PYTHONPATH` has no effect; add search paths via `sys.path.insert` inside the script.
+                - It resides inside the installation directory; do not install packages or write files into that directory.
                 """.formatted(pythonPath, pythonPath).strip();
     }
 

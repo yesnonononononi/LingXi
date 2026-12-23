@@ -77,11 +77,11 @@ class ChecklistToolExecutorTest {
 
         ToolExecuteResult broken = tool.execute(rawExecution("{not json", SESSION_ID));
         assertFalse(broken.isSuccess());
-        assertTrue(broken.getToolOutput().contains("不是合法 JSON"), broken.getToolOutput());
+        assertTrue(broken.getToolOutput().contains("not valid JSON"), broken.getToolOutput());
 
         ToolExecuteResult empty = tool.execute(rawExecution("   ", SESSION_ID));
         assertFalse(empty.isSuccess());
-        assertTrue(empty.getToolOutput().contains("参数不能为空"), empty.getToolOutput());
+        assertTrue(empty.getToolOutput().contains("Tool arguments cannot be empty"), empty.getToolOutput());
     }
 
     @Test

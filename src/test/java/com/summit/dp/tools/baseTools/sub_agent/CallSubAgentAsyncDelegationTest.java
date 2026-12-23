@@ -191,8 +191,8 @@ class CallSubAgentAsyncDelegationTest {
         assertEquals(task.target().subSessionId(), json.get("subSessionId").asText());
         assertEquals(CHILD_AGENT_ID, json.get("agentId").asLong());
         assertEquals("架构师", json.get("agentName").asText());
-        assertTrue(json.get("note").asText().contains("核验工作目录中的产物和验证记录"), "受理回执须引导主理人验收产物");
-        assertTrue(json.get("note").asText().contains("没有邮件也应自行验收"), "缺邮件不能阻断收口");
+        assertTrue(json.get("note").asText().contains("verify actual artifacts and verification records in the workspace"), "受理回执须引导主理人验收产物");
+        assertTrue(json.get("note").asText().contains("verify even without email"), "缺邮件不能阻断收口");
 
         // 键集合固定：多一个键都可能把子代理正文漏给主理人。
         Set<String> keys = new java.util.TreeSet<>();
@@ -212,7 +212,7 @@ class CallSubAgentAsyncDelegationTest {
         ToolExecuteResult result = tool.execute(toolExecution(args()));
 
         assertFalse(result.isSuccess(), "主会话已停止时必须返回错误而不是静默成功");
-        assertTrue(result.getToolOutput().contains("主会话已停止"));
+        assertTrue(result.getToolOutput().contains("Main session has stopped"));
         verify(asyncSubmitter, never()).submit(any(AsyncDelegationTask.class));
         verify(subAgent, never()).execute(any(AgentRequest.class));
     }
@@ -233,7 +233,7 @@ class CallSubAgentAsyncDelegationTest {
         ToolExecuteResult result = tool.execute(toolExecution(args()));
 
         assertFalse(result.isSuccess(), "提交未成功时不得谎报成功（否则模型以为已委派）");
-        assertTrue(result.getToolOutput().contains("委派提交失败"));
+        assertTrue(result.getToolOutput().contains("Failed to submit delegation"));
         ArgumentCaptor<Long> childCaptor = ArgumentCaptor.forClass(Long.class);
         verify(registry, times(1)).revokeChild(eq(ROOT_SESSION_ID), childCaptor.capture(), any());
         assertNotNull(childCaptor.getValue(), "撤销的是本次登记的子会话");

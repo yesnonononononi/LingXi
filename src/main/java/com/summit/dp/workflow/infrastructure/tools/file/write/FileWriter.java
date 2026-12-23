@@ -63,7 +63,7 @@ public class FileWriter {
     }
 
     private static FileEditorResult emptyIncoming() {
-        return FileEditorResult.err("头插或追加的内容不能为空，清空整份文件请使用 OVERRIDE");
+        return FileEditorResult.err("Content for PREPEND or APPEND cannot be empty; use OVERRIDE to clear the entire file");
     }
 
     private static int contentStartLine(String content) {

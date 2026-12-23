@@ -153,8 +153,8 @@ class MemoryWikiSearchTest {
         ToolExecuteResult unselected = search.execute(ToolExecution.builder().args("broken").build());
         assertFalse(unselected.isSuccess());
         assertFalse(unselected.isPromise());
-        assertTrue(unselected.getToolOutput().contains("当前会话未指定项目"), unselected.getToolOutput());
-        assertTrue(unselected.getToolOutput().contains("仍可继续交流"), unselected.getToolOutput());
+        assertTrue(unselected.getToolOutput().contains("No project workspace is bound to this session"), unselected.getToolOutput());
+        assertTrue(unselected.getToolOutput().contains("continue the conversation"), unselected.getToolOutput());
         verify(managers, never()).getObject();
     }
 

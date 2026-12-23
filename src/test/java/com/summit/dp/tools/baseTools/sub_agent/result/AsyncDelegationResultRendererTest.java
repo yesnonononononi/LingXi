@@ -25,9 +25,9 @@ class AsyncDelegationResultRendererTest {
         assertEquals(7L, payload.get("agentId").asLong());
         assertEquals("工程师", payload.get("agentName").asText());
         String note = payload.get("note").asText();
-        assertTrue(note.contains("子任务尚未完成"));
-        assertTrue(note.contains("核验工作目录中的产物和验证记录"));
-        assertTrue(note.contains("没有邮件也应自行验收"));
+        assertTrue(note.contains("the sub-task is not yet finished"));
+        assertTrue(note.contains("verify actual artifacts and verification records in the workspace"));
+        assertTrue(note.contains("verify even without email"));
         assertFalse(note.contains("will deliver its result to you by email"));
     }
 }

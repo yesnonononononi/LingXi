@@ -96,10 +96,10 @@ class MemoryWikiWriterTest {
         assertEquals(32, json.path("totalWikis").asInt());
         List<String> warnings = new java.util.ArrayList<>();
         json.path("warnings").forEach(node -> warnings.add(node.asText()));
-        assertTrue(warnings.stream().anyMatch(w -> w.contains("单篇 wiki 超限提醒")
-                && w.contains("15 token") && w.contains("低水位目标")), warnings.toString());
-        assertTrue(warnings.stream().anyMatch(w -> w.contains("wiki 目录超限提醒")), warnings.toString());
-        assertTrue(warnings.stream().anyMatch(w -> w.contains("疑似重名 wiki 提醒") && w.contains("Token审计.md")),
+        assertTrue(warnings.stream().anyMatch(w -> w.contains("Wiki Token Limit Warning")
+                && w.contains("15 tokens") && w.contains("low-watermark target")), warnings.toString());
+        assertTrue(warnings.stream().anyMatch(w -> w.contains("Wiki Catalog Limit Warning")), warnings.toString());
+        assertTrue(warnings.stream().anyMatch(w -> w.contains("Possible Duplicate Wiki Warning") && w.contains("Token审计.md")),
                 warnings.toString());
         assertEquals(longBody, Files.readString(wikiDir.resolve("Token 审计面板.md"), StandardCharsets.UTF_8));
         // wiki 超限只返回 warnings 提醒主模型自行整理，不触发旁路改写或备份。
@@ -119,7 +119,7 @@ class MemoryWikiWriterTest {
         ToolExecuteResult unbound = writer.execute(ToolExecution.builder().workspace(workspace)
                 .args("{\"wikiName\":\"a.md\",\"content\":\"x\"}").build());
         assertFalse(unbound.isSuccess());
-        assertTrue(unbound.getToolOutput().contains("当前会话未指定项目"), unbound.getToolOutput());
+        assertTrue(unbound.getToolOutput().contains("No project workspace is bound to this session"), unbound.getToolOutput());
 
         for (String badArgs : List.of(
                 "{\"wikiName\":\"plain.txt\",\"content\":\"x\"}",

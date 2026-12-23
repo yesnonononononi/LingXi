@@ -77,8 +77,8 @@ public class DeleteFileToolExecutor implements PathFileToolExecutor {
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         try {
             DeleteFileRequest request = ToolArgumentReader.read(toolExecution.getArgs(), DeleteFileRequest.class);
-            throwIf(request == null, "删除文件参数不能为空");
-            throwIf(request.getPath() == null || request.getPath().isBlank(), "删除文件路径不能为空");
+            throwIf(request == null, "Delete file arguments cannot be empty");
+            throwIf(request.getPath() == null || request.getPath().isBlank(), "File path to delete cannot be empty");
 
             Workspace workspace = toolExecution.getWorkspace();
             // 边界与链接复核交给框架，与 edit/search 同一判据，不能各写一套。
@@ -86,9 +86,9 @@ public class DeleteFileToolExecutor implements PathFileToolExecutor {
                     ? workspace.resolve(request.getPath())
                     : workspace.resolveInside(request.getPath());
             WorkspaceFiles files = workspace.bridge().files();
-            throwIf(!files.exists(target), "要删除的文件不存在: " + request.getPath());
+            throwIf(!files.exists(target), "File to delete does not exist: " + request.getPath());
             
-            throwIf(isDirectory(files, target), "删除文件只接受文件，不接受目录: " + request.getPath());
+            throwIf(isDirectory(files, target), "delete_file only accepts files, not directories: " + request.getPath());
             log.info("删除文件: path={}", target);
 
             String absolutePath = target.toAbsolutePath().normalize().toString();
@@ -112,9 +112,9 @@ public class DeleteFileToolExecutor implements PathFileToolExecutor {
             return ToolExecuteResult.success(objectMapper.writeValueAsString(payload),
                     ToolResultType.NORMAL, report.metadata());
         } catch (OutWorkSpaceException outsideWorkspace) {
-            return ToolExecuteResult.err("删除文件只能在工作区内进行，删除项目外文件请切换到完全访问档位");
+            return ToolExecuteResult.err("File deletion is restricted to the workspace; switch to Full Access mode to delete files outside the project");
         } catch (Exception e) {
-            return ToolExecuteResult.err("删除文件失败: " + e.getMessage());
+            return ToolExecuteResult.err("Failed to delete file: " + e.getMessage());
         }
     }
 

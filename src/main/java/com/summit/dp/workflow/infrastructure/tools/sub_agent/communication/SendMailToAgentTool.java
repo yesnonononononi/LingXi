@@ -126,13 +126,13 @@ public class SendMailToAgentTool implements ToolExecutor {
             String mailContent = argument.getMailContent();
             Long subSessionId = argument.getSubSessionId();
             if (mailContent == null || mailContent.isBlank()) return ToolExecuteResult.err("Email content cannot be empty");
-            if (subSessionId == null) return ToolExecuteResult.err("发信需要 subSessionId：主理人用委派回执里的子会话 id，队员用主理人 subSessionId");
+            if (subSessionId == null) return ToolExecuteResult.err("subSessionId is required to send mail: commanders use the sub-session id from the delegation receipt, teammates use the commander's subSessionId");
 
             // 路由身份由受控执行属性确定。
             Map<String, Object> attributes = toolExecution.getAttributes();
             Long senderAgentId = requireSenderRoleId(toolExecution);
             Long senderSessionId = ExecutionAttributes.mailboxOwnerSessionId(attributes);
-            if (senderSessionId == null) return ToolExecuteResult.err("无法解析本执行所在会话，无法发信");
+            if (senderSessionId == null) return ToolExecuteResult.err("Cannot resolve the current execution's session; unable to send mail");
             // 邮箱业务键 = 协作根会话 id；唤醒目标是协作根执行 id —— 两者身份不同，不可混用。
             Long mailboxSessionId = requireMailboxSessionId(toolExecution);
             Long rootExecutionId = requireRootExecutionId(toolExecution);
@@ -184,16 +184,16 @@ public class SendMailToAgentTool implements ToolExecutor {
     /** 按 subSessionId 定位：必须是本次协作里的会话（根会话即主理人，其余为子会话）；外部 ACP 子会话没有本地邮箱。 */
     private MailRecipient recipientOfSubSession(Long subSessionId, Long rootSessionId, Long rootExecutionId) {
         Session session = sessionRepository.findById(subSessionId)
-                .orElseThrow(() -> new RuntimeException("subSessionId " + subSessionId + " 不存在"));
+                .orElseThrow(() -> new RuntimeException("subSessionId " + subSessionId + " does not exist"));
         boolean isRootSession = session.getId().equals(rootSessionId);
         if (!rootSessionId.equals(session.ownerRootSessionId())) {
-            throw new RuntimeException("subSessionId " + subSessionId + " 不属于当前协作会话，无法发信");
+            throw new RuntimeException("subSessionId " + subSessionId + " does not belong to the current collaboration session; unable to send mail");
         }
         if (isRootSession) {
             return new MailRecipient(rootSessionId, requireCommanderRoleId(rootExecutionId));
         }
         if (session.getAgentId() == null) {
-            throw new RuntimeException("子会话 " + subSessionId + " 是外部 ACP 代理，没有本地邮箱，无法发信");
+            throw new RuntimeException("Sub-session " + subSessionId + " is an external ACP agent without a local mailbox; unable to send mail");
         }
         return new MailRecipient(session.getId(), session.getAgentId());
     }
@@ -201,7 +201,7 @@ public class SendMailToAgentTool implements ToolExecutor {
     private @NonNull Long requireCommanderRoleId(@NonNull Long rootExecutionId) {
         Long commanderRoleId = commanderMailWakeService.commanderRoleId(rootExecutionId);
         if (commanderRoleId == null) {
-            throw new RuntimeException("协作根执行未绑定主理人，无法确认收件人");
+            throw new RuntimeException("Root collaboration execution is not bound to a commander; cannot determine recipient");
         }
         return commanderRoleId;
     }
@@ -268,7 +268,7 @@ public class SendMailToAgentTool implements ToolExecutor {
     private @NonNull Long requireSenderRoleId(@NonNull ToolExecution toolExecution) {
         Long senderRoleId = ExecutionAttributes.mailboxRoleId(toolExecution.getAttributes());
         if (senderRoleId == null) {
-            throw new RuntimeException("当前执行未绑定发件角色，无法发信");
+            throw new RuntimeException("Current execution has no sender role bound; unable to send mail");
         }
         return senderRoleId;
     }
@@ -277,7 +277,7 @@ public class SendMailToAgentTool implements ToolExecutor {
     private @NonNull Long requireMailboxSessionId(@NonNull ToolExecution toolExecution){
         Long mailboxSessionId = ExecutionAttributes.mailboxSessionId(toolExecution.getAttributes());
         if (mailboxSessionId == null) {
-            throw new RuntimeException("无法解析协作根会话 ID，无法发信");
+            throw new RuntimeException("Cannot resolve collaboration root session ID; unable to send mail");
         }
         return mailboxSessionId;
     }
@@ -286,7 +286,7 @@ public class SendMailToAgentTool implements ToolExecutor {
     private @NonNull Long requireRootExecutionId(@NonNull ToolExecution toolExecution){
         Long rootExecutionId = ExecutionAttributes.workflowExecutionId(toolExecution.getAttributes(), toolExecution.getExecutionId());
         if (rootExecutionId == null) {
-            throw new RuntimeException("无法解析协作根执行 ID，无法发信");
+            throw new RuntimeException("Cannot resolve collaboration root execution ID; unable to send mail");
         }
         return rootExecutionId;
     }

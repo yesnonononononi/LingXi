@@ -26,10 +26,10 @@ import org.springframework.stereotype.Component;
     name = ToolCatalog.GET_CURRENT_CHECKLIST,
     executor = GetCurrentChecklistTool.class,
     description = """
-        查看当前会话的完整执行清单，返回稳定 stepId、顺序、步骤正文与最新状态。
-        需要获取步骤标识、核对完整内容或恢复遗忘的清单时按需调用；写工具只返回精简回执。
-        优先返回活动清单，否则查看最近一份清单；最近一份已删除或没有清单时 checklist 为 null。
-        无需参数，会话归属取执行上下文；只读，不修改步骤，也不创建 create_plan 审批卡片。
+        View the full execution checklist for the current session, returning stable stepIds, order, step contents, and latest statuses.
+        Call on demand to obtain step IDs, verify full contents, or recover a forgotten checklist; write tools return compact receipts only.
+        Returns the active checklist first, or otherwise the most recent checklist; checklist is null if none exists or the latest was deleted.
+        Takes no parameters; session ownership comes from execution context. Read-only, does not modify steps, and does not create create_plan approval cards.
         """,
     parameters = @ObjectValue(additionalProperties = OptionalBoolean.FALSE),
     concurrentPolicy = ConcurrentPolicy.CONCURRENT,

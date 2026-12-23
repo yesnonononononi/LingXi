@@ -74,19 +74,20 @@ public class ProductDocsPrompt {
 
     private static String render(List<String> guidePaths) {
         String guides = Arrays.stream(Guide.values())
-                .map(guide -> "- " + guide.topic + "：" + locate(guide, guidePaths))
+                .map(guide -> "- " + guide.topic + ": " + locate(guide, guidePaths))
                 .collect(Collectors.joining("\n"));
         return """
-                # 产品文档
+                # Product Documentation
 
-                产品自身的文档随客户端一起分发，不在工作区里。回答「这个插件怎么写」「这个功能怎么用」
-                「某个入口在哪」这类产品问题时，先读下面这些文档，不要凭印象猜，也不要先在工作区或整个磁盘里搜。
+                Product documentation ships with the client and is not inside the workspace. When answering product questions such as
+                "how to write a plugin", "how to use this feature", or "where is this entry point", read the documents below first—do not guess from memory,
+                and do not scan the workspace or the whole disk first.
 
                 %s
 
-                - 按上面的路径直接读；读不到就说明当前是没有随包文档的裁剪版本，如实告诉用户，不要编造产品行为
-                - 读取被工作区权限拦下时，告诉用户换成完全访问档位再问，不要改去全盘搜索
-                - 文档与实现冲突时以实现为准，并把差异一并说明给用户
+                - Read directly from the paths above. If they cannot be read, this is a stripped build without bundled docs; tell the user honestly and do not fabricate product behavior.
+                - If reading is blocked by workspace permissions, ask the user to switch to FULL_FILESYSTEM_ACCESS and ask again instead of searching the whole disk.
+                - If documentation conflicts with the implementation, treat the implementation as authoritative and explain the discrepancy to the user.
                 """.formatted(guides).strip();
     }
 
@@ -98,7 +99,7 @@ public class ProductDocsPrompt {
     private static String locate(Guide guide, List<String> guidePaths) {
         String path = guidePaths == null ? null : guidePaths.get(guide.ordinal());
         return path == null
-                ? "客户端安装目录下的 `" + PACKAGED_DOCS_DIRECTORY + "/" + guide.packagedFile + "`"
+                ? "`" + PACKAGED_DOCS_DIRECTORY + "/" + guide.packagedFile + "` under the client installation directory"
                 : "`" + path + "`";
     }
 
@@ -132,9 +133,9 @@ public class ProductDocsPrompt {
     /** 随包产品指南清单：打包文件名、开发态真源、以及入提示词的那句主题。 */
     private enum Guide {
         PLUGINS(PLUGINS_GUIDE_FILE, SOURCE_GUIDE_PATH,
-                "插件编写指南（宿主契约、manifest 字段、槽位插槽与产物门禁）"),
+                "Plugin Authoring Guide (host contract, manifest fields, UI slots, and artifact gates)"),
         MCP(MCP_GUIDE_FILE, MCP_SOURCE_GUIDE_PATH,
-                "MCP 服务配置与使用（配置文件位置、记录字段、传输方式、界面入口、改完怎么生效）");
+                "MCP Server Configuration and Usage (config file path, record fields, transports, UI entry, and how changes take effect)");
 
         private final String packagedFile;
         private final String sourcePath;

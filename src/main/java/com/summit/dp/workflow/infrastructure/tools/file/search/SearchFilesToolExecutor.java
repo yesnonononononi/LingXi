@@ -127,11 +127,11 @@ public class SearchFilesToolExecutor implements PathFileToolExecutor {
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         try {
             SearchFilesRequest request = ToolArgumentReader.read(toolExecution.getArgs(), SearchFilesRequest.class);
-            throwIf(request == null, "检索文件参数不能为空");
-            throwIf(request.getPattern() == null || request.getPattern().isBlank(), "检索文件的关键字不能为空");
+            throwIf(request == null, "Search files arguments cannot be empty");
+            throwIf(request.getPattern() == null || request.getPattern().isBlank(), "Search pattern cannot be empty");
             int maxResults = request.getMaxResults() == null ? DEFAULT_MAX_RESULTS : request.getMaxResults();
             throwIf(maxResults < 1 || maxResults > MAX_RESULTS_LIMIT,
-                    "检索文件的返回条数必须在 1 到 " + MAX_RESULTS_LIMIT + " 之间");
+                    "maxResults must be between 1 and " + MAX_RESULTS_LIMIT);
 
             Pattern pattern = compile(request);
             Workspace workspace = toolExecution.getWorkspace();
@@ -164,11 +164,11 @@ public class SearchFilesToolExecutor implements PathFileToolExecutor {
             return ToolExecuteResult.success(render(root, request, maxResults,
                     new ScanSummary(hits, limitReached, candidates.size(), skipped)));
         } catch (PatternSyntaxException e) {
-            return ToolExecuteResult.err("检索文件的正则不合法: " + e.getMessage());
+            return ToolExecuteResult.err("Invalid search regex: " + e.getMessage());
         } catch (OutWorkSpaceException outsideWorkspace) {
-            return ToolExecuteResult.err("检索文件只能在工作区内进行，检索项目外目录请切换到完全访问档位");
+            return ToolExecuteResult.err("File search is restricted to the workspace; switch to Full Access mode to search directories outside the project");
         } catch (Exception e) {
-            return ToolExecuteResult.err("检索文件失败: " + e.getMessage());
+            return ToolExecuteResult.err("Failed to search files: " + e.getMessage());
         }
     }
 
@@ -220,12 +220,12 @@ public class SearchFilesToolExecutor implements PathFileToolExecutor {
         StringBuilder output = new StringBuilder();
         if (request.getPath() == null || request.getPath().isBlank()) {
             // 未给范围时必须自曝口径：否则模型会把「整仓扫出来的头部命中」当成目标目录的全部匹配。
-            output.append("未指定 path：本次按工作区根全量检索，候选 ")
+            output.append("No path specified: searching the entire workspace root (")
                     .append(summary.candidateFiles())
-                    .append(" 个文件，收窄 path 或 glob 才能压掉无关命中\n");
+                    .append(" candidate files); narrow path or glob to avoid unrelated hits\n");
         }
         if (summary.hits().isEmpty()) {
-            output.append("未找到匹配内容: pattern=").append(request.getPattern())
+            output.append("No matches found: pattern=").append(request.getPattern())
                     .append(", scope=").append(relativize(root, root)).append(".")
                     .append(skipped.isEmpty() ? "" : " " + skipped);
             return output.toString();
@@ -233,7 +233,7 @@ public class SearchFilesToolExecutor implements PathFileToolExecutor {
         output.append(String.join("\n", summary.hits()));
         if (summary.limitReached()) {
             // 明确说出截断：静默截断会被当成「就这么多」。
-            output.append("\n已达返回上限 ").append(maxResults).append(" 条，可能仍有匹配，请收窄 path 或 glob");
+            output.append("\nReached the limit of ").append(maxResults).append(" results; more matches may exist, narrow path or glob");
         }
         if (!skipped.isEmpty()) {
             // 有命中也要说：否则模型会以为范围内的文件全扫过了，据此下的「只有这些」结论是错的。
@@ -246,16 +246,16 @@ public class SearchFilesToolExecutor implements PathFileToolExecutor {
     private String describeSkipped(SkipCounters skipped) {
         List<String> reasons = new ArrayList<>();
         if (skipped.binary > 0) {
-            reasons.add(skipped.binary + " 个含 NUL 的文件");
+            reasons.add(skipped.binary + " binary (NUL-containing) file(s)");
         }
         if (skipped.oversize > 0) {
-            reasons.add(skipped.oversize + " 个超 " + MAX_FILE_BYTES / 1024 / 1024 + "MB 的文件");
+            reasons.add(skipped.oversize + " file(s) exceeding " + MAX_FILE_BYTES / 1024 / 1024 + "MB");
         }
         if (skipped.failed > 0) {
             // 异常跳过的文件最容易被忽略：模型必须知道「这里是盲区」，不能当成扫过没命中。
-            reasons.add(skipped.failed + " 个读取异常的文件");
+            reasons.add(skipped.failed + " unreadable file(s)");
         }
-        return reasons.isEmpty() ? "" : "另跳过 " + String.join("、", reasons);
+        return reasons.isEmpty() ? "" : "Also skipped: " + String.join(", ", reasons);
     }
 
     /** 空路径即工作区根；其余按访问档位解析，非完全访问档由框架拒绝越界。 */

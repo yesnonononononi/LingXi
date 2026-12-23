@@ -49,7 +49,7 @@ class ProductDocsPromptTest {
     @Test
     void sectionListsEveryShippedGuide() {
         String section = new ProductDocsPrompt().load();
-        assertTrue(section.startsWith("# 产品文档"), "段落要有独立标题，便于在整段提示词里定位");
+        assertTrue(section.startsWith("# Product Documentation"), "段落要有独立标题，便于在整段提示词里定位");
         assertTrue(section.contains(ProductDocsPrompt.PLUGINS_GUIDE_FILE), "必须点名插件指南文件名，模型才知道该读哪份");
         assertTrue(section.contains(ProductDocsPrompt.MCP_GUIDE_FILE), "MCP 指南同样要点名：问「怎么加个 MCP 服务」时模型得知道去读哪一份");
     }
@@ -94,7 +94,7 @@ class ProductDocsPromptTest {
     void sectionDoesNotInventAnAbsolutePathWhenNoGuideExists(@TempDir Path emptyDirectory) {
         String section = new ProductDocsPrompt(emptyDirectory.toString()).load();
 
-        assertTrue(section.contains("安装目录"), "找不到文档时退回「安装目录下」的相对说明：" + section);
+        assertTrue(section.contains("installation directory"), "找不到文档时退回「安装目录下」的相对说明：" + section);
         assertFalse(section.contains(emptyDirectory.toString()), "不许把不存在的路径写成事实：" + section);
     }
 
@@ -102,7 +102,7 @@ class ProductDocsPromptTest {
     @Test
     void sectionStaysUsableWithoutAnApplicationDirectory() {
         String section = new ProductDocsPrompt("  ").load();
-        assertTrue(section.startsWith("# 产品文档"), section);
+        assertTrue(section.startsWith("# Product Documentation"), section);
         assertTrue(section.contains(ProductDocsPrompt.PACKAGED_DOCS_DIRECTORY), "必须说明文档在安装目录的哪个子目录：" + section);
     }
 
@@ -122,13 +122,13 @@ class ProductDocsPromptTest {
     @Test
     void sectionStatesTheAnsweringRules() {
         String section = new ProductDocsPrompt().load();
-        assertTrue(section.contains("先读"), "必须要求先读文档再回答产品问题");
-        assertTrue(section.contains("不要凭印象猜"), "必须明确禁止凭印象编造产品行为");
-        assertTrue(section.contains("不要先在工作区或整个磁盘里搜"), "必须明确禁止全盘扫描：" + section);
-        assertTrue(section.contains("如实告诉用户"), "缺文档时必须如实说明，不许编");
-        assertTrue(section.contains("以实现为准"), "文档与实现冲突时要以实现为准，否则会照着过期文档误导用户");
-        assertTrue(section.contains("完全访问"), "被工作区权限拦住时，要告诉用户切到完全访问档位：" + section);
-        assertTrue(section.contains("不要改去全盘搜索"), "拦住之后不许退化成全盘搜索：" + section);
+        assertTrue(section.contains("read the documents below first"), "必须要求先读文档再回答产品问题");
+        assertTrue(section.contains("do not guess from memory"), "必须明确禁止凭印象编造产品行为");
+        assertTrue(section.contains("do not scan the workspace or the whole disk first"), "必须明确禁止全盘扫描：" + section);
+        assertTrue(section.contains("tell the user honestly"), "缺文档时必须如实说明，不许编");
+        assertTrue(section.contains("treat the implementation as authoritative"), "文档与实现冲突时要以实现为准，否则会照着过期文档误导用户");
+        assertTrue(section.contains("FULL_FILESYSTEM_ACCESS"), "被工作区权限拦住时，要告诉用户切到完全访问档位：" + section);
+        assertTrue(section.contains("instead of searching the whole disk"), "拦住之后不许退化成全盘搜索：" + section);
     }
 
     /**

@@ -154,7 +154,7 @@ class SendMailToAgentToolTest {
         ToolExecuteResult foreign = tool.execute(execution("900", attributes,
                 "{\"subSessionId\":999,\"mailContent\":\"x\"}"));
         assertFalse(foreign.isSuccess(), "别的协作会话的子会话不能被发信");
-        assertTrue(foreign.getToolOutput().contains("不属于当前协作会话"));
+        assertTrue(foreign.getToolOutput().contains("does not belong to the current collaboration session"));
 
         assertFalse(tool.execute(execution("900", attributes,
                 "{\"subSessionId\":7,\"mailContent\":\"   \"}")).isSuccess());

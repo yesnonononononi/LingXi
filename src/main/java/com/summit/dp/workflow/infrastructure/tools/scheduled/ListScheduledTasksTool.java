@@ -52,12 +52,12 @@ import java.util.Set;
             "status": {
               "type": "string",
               "enum": ["ACTIVE", "PAUSED", "COMPLETED"],
-              "description": "只看某一类任务；省略表示全部。ACTIVE=在跑，PAUSED=已暂停，COMPLETED=已结束。"
+              "description": "Filter by task status; omit for all. ACTIVE=running, PAUSED=paused, COMPLETED=finished."
             },
             "limit": {
               "type": "integer",
               "minimum": 1,
-              "description": "最多返回多少条；省略为 20。超出时回执提示总数。"
+              "description": "Maximum number of tasks to return; defaults to 20. If exceeded, the receipt notes the total count."
             }
           },
           "additionalProperties": false
@@ -76,7 +76,7 @@ public class ListScheduledTasksTool implements ToolExecutor {
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
-        ToolExecuteResult unattended = UnattendedGuard.reject(toolExecution.getAttributes(), "查询定时任务");
+        ToolExecuteResult unattended = UnattendedGuard.reject(toolExecution.getAttributes(), "listing scheduled tasks");
         if (unattended != null) {
             return unattended;
         }
@@ -101,20 +101,20 @@ public class ListScheduledTasksTool implements ToolExecutor {
         }
         String normalized = raw.trim().toUpperCase(Locale.ROOT);
         if (!STATUSES.contains(normalized)) {
-            throw new ToolArgumentException("不支持的状态: " + raw + "，可选 ACTIVE / PAUSED / COMPLETED");
+            throw new ToolArgumentException("Unsupported status: " + raw + "; valid options: ACTIVE / PAUSED / COMPLETED");
         }
         return normalized;
     }
 
     private static String render(List<ScheduledTaskVO> tasks, int limit) {
         if (tasks.isEmpty()) {
-            return "当前没有定时任务。";
+            return "No scheduled tasks found.";
         }
-        StringBuilder text = new StringBuilder("共 ").append(tasks.size()).append(" 个定时任务");
+        StringBuilder text = new StringBuilder("Total ").append(tasks.size()).append(" scheduled task(s)");
         if (tasks.size() > limit) {
-            text.append("，以下只列前 ").append(limit).append(" 个");
+            text.append(", showing the first ").append(limit);
         }
-        text.append("：");
+        text.append(":");
         tasks.stream().limit(limit).forEach(task -> text.append("\n- ").append(describe(task)));
         return text.toString();
     }
@@ -122,7 +122,7 @@ public class ListScheduledTasksTool implements ToolExecutor {
     private static String describe(ScheduledTaskVO task) {
         StringBuilder line = new StringBuilder("#").append(task.getId());
         if (ScheduledTaskToolSupport.hasText(task.getTitle())) {
-            line.append("「").append(task.getTitle()).append("」");
+            line.append(" \"").append(task.getTitle()).append("\"");
         }
         line.append(" ").append(ScheduledTaskToolSupport.describePlan(task));
         return line.toString();

@@ -44,9 +44,9 @@ public class WikiUpdateReminderInterceptor implements LoopInterceptor {
     static final String REMINDER_MARKER = "<!-- lingxi:wiki-update-reminder -->";
 
     private static final String REMINDER_TEMPLATE =
-            "本轮工具调用较多。如有值得跨会话保留的模块职责、架构约束、关键入口或踩坑结论，"
-                    + "请用 `write_wiki` 精炼补充或 `edit_wiki` 就地改一段（单篇超限时请一次精简至 %d token 以内（低水位目标）或按子域拆分）；"
-                    + "若仅为常规实现或局部调整、无新长期知识，直接结束回复即可，不要凑数。\n"
+            "This turn involved many tool calls. If you uncovered module responsibilities, architectural constraints, key entry points, or pitfalls worth keeping across sessions, "
+                    + "concisely update the module wiki with `write_wiki` or patch a section in place with `edit_wiki` (if a single wiki exceeds the limit, compact it in one pass under %d tokens (low-watermark target) or split by subdomain); "
+                    + "if this was routine implementation or local adjustment with no new long-term knowledge, simply wrap up without padding.\n"
                     + REMINDER_MARKER;
 
     private final CompactModelClient compactModelClient;

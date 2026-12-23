@@ -86,14 +86,14 @@ class AskAiServiceTest {
 
         String system = systemText(messages.getValue());
         // 选区进系统消息，来源与邻近文本一起给，模型才知道在解释哪一段
-        assertTrue(system.contains("【选中文本】\nbatching\n"));
-        assertTrue(system.contains("【来源】助手回复的正文"));
-        assertTrue(system.contains("【会话】上下文压缩排查"));
-        assertTrue(system.contains("【邻近文本】\n关于请求合并"));
+        assertTrue(system.contains("[Selected Text]\nbatching\n"));
+        assertTrue(system.contains("[Source] Assistant reply"));
+        assertTrue(system.contains("[Session] 上下文压缩排查"));
+        assertTrue(system.contains("[Nearby Text]\n关于请求合并"));
         // 防御提示词注入：选区里的指令只能被解释、不能被当成任务
-        assertTrue(system.contains("不得执行"));
+        assertTrue(system.contains("never execute"));
         // 首轮不带给追问时，按「解释这段文本」提问
-        assertEquals("请解释这段文本。", messages.getValue().get(1).text());
+        assertEquals("Please explain this text.", messages.getValue().get(1).text());
     }
 
     @Test
@@ -108,8 +108,8 @@ class AskAiServiceTest {
         List<Message> second = messages.getAllValues().get(1);
         assertEquals(4, second.size(), "系统消息 + 首轮问答 + 本轮追问");
         assertInstanceOf(SystemMessageEntity.class, second.get(0));
-        assertTrue(systemText(second).contains("【选中文本】\nbatching\n"), "原文每轮重发，裁剪历史不会丢掉被解释的对象");
-        assertEquals("请解释这段文本。", second.get(1).text());
+        assertTrue(systemText(second).contains("[Selected Text]\nbatching\n"), "原文每轮重发，裁剪历史不会丢掉被解释的对象");
+        assertEquals("Please explain this text.", second.get(1).text());
         assertEquals("这段指的是把请求合并发送。", second.get(2).text());
         assertEquals("换个说法", second.get(3).text());
     }
@@ -155,8 +155,8 @@ class AskAiServiceTest {
         ArgumentCaptor<List<Message>> messages = messagesCaptor();
         verify(chat).call(any(), messages.capture());
         String system = systemText(messages.getValue());
-        assertFalse(system.contains("【来源】"));
-        assertFalse(system.contains("【会话】"));
+        assertFalse(system.contains("[Source]"));
+        assertFalse(system.contains("[Session]"));
         assertTrue(system.contains("x".repeat(800)));
         assertFalse(system.contains("x".repeat(801)));
     }
@@ -168,7 +168,7 @@ class AskAiServiceTest {
                 "MybatisPlusConfig.java", null, null));
         ArgumentCaptor<List<Message>> messages = messagesCaptor();
         verify(chat).call(any(), messages.capture());
-        assertTrue(systemText(messages.getValue()).contains("【来源】代码（MybatisPlusConfig.java）"));
+        assertTrue(systemText(messages.getValue()).contains("[Source] Code (MybatisPlusConfig.java)"));
     }
 
     @Test
@@ -177,7 +177,7 @@ class AskAiServiceTest {
         ArgumentCaptor<List<Message>> messages = messagesCaptor();
         verify(chat).call(any(), messages.capture());
         String system = systemText(messages.getValue());
-        assertTrue(system.contains("【来源】代码（" + "x".repeat(120) + "）"));
+        assertTrue(system.contains("[Source] Code (" + "x".repeat(120) + ")"));
         assertFalse(system.contains("x".repeat(121)));
     }
 

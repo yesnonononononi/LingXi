@@ -34,7 +34,7 @@ final class ScheduledTaskToolSupport {
         if (rawType != null && !rawType.isBlank()) {
             String normalized = rawType.trim().toUpperCase();
             if (!FIXED_INTERVAL.equals(normalized) && !CRON.equals(normalized)) {
-                throw new ToolArgumentException("不支持的 scheduleType: " + rawType + "，可选 FIXED_INTERVAL / CRON");
+                throw new ToolArgumentException("Unsupported scheduleType: " + rawType + "; valid options: FIXED_INTERVAL / CRON");
             }
             return normalized;
         }
@@ -45,11 +45,11 @@ final class ScheduledTaskToolSupport {
     static long intervalMillis(IntervalArgument interval) {
         if (interval == null || interval.getValue() == null) {
             throw new ToolArgumentException(
-                    "固定间隔调度必须提供 interval（value + unit，单位可选 MINUTE / HOUR / DAY）");
+                    "FIXED_INTERVAL requires interval (value + unit; valid units: MINUTE / HOUR / DAY)");
         }
         int value = interval.getValue();
         if (value <= 0) {
-            throw new ToolArgumentException("interval.value 必须大于 0");
+            throw new ToolArgumentException("interval.value must be greater than 0");
         }
         TimeUnit unit = switch (IntervalArgument.Unit.parse(interval.getUnit())) {
             case MINUTE -> TimeUnit.MINUTES;
@@ -62,43 +62,43 @@ final class ScheduledTaskToolSupport {
     /** 调度短句：cron 给表达式与时区，固定间隔给「每 N 分钟」。 */
     static String describeSchedule(ScheduledTaskVO task) {
         if (CRON.equals(task.getScheduleType())) {
-            return "cron " + task.getCronExpression() + "（时区 " + task.getTimezone() + "）";
+            return "cron " + task.getCronExpression() + " (timezone " + task.getTimezone() + ")";
         }
-        return "每 " + describeInterval(task.getIntervalMs());
+        return "every " + describeInterval(task.getIntervalMs());
     }
 
     static String describeInterval(Long intervalMs) {
         if (intervalMs == null) {
-            return "未知间隔";
+            return "unknown interval";
         }
         long minutes = TimeUnit.MILLISECONDS.toMinutes(intervalMs);
         if (minutes % (24 * 60) == 0) {
-            return minutes / (24 * 60) + " 天";
+            return minutes / (24 * 60) + " day(s)";
         }
         if (minutes % 60 == 0) {
-            return minutes / 60 + " 小时";
+            return minutes / 60 + " hour(s)";
         }
-        return minutes + " 分钟";
+        return minutes + " minute(s)";
     }
 
     /** 「调度=…；状态=…；下次触发=…」：任务定义的当前形态，建/改回执共用。 */
     static String describePlan(ScheduledTaskVO task) {
-        StringBuilder text = new StringBuilder("调度=").append(describeSchedule(task));
-        text.append("；状态=").append(statusLabel(task.getStatus()));
+        StringBuilder text = new StringBuilder("schedule=").append(describeSchedule(task));
+        text.append("; status=").append(statusLabel(task.getStatus()));
         if ("ACTIVE".equals(task.getStatus())) {
-            text.append("；下次触发=").append(formatTime(task.getNextRunAt(), task.getTimezone()));
+            text.append("; nextRun=").append(formatTime(task.getNextRunAt(), task.getTimezone()));
         }
         if (task.getTargetSuccessCount() != null) {
-            text.append("；进度=").append(task.getSuccessCount()).append("/").append(task.getTargetSuccessCount());
+            text.append("; progress=").append(task.getSuccessCount()).append("/").append(task.getTargetSuccessCount());
         }
         return text.toString();
     }
 
     static String statusLabel(String status) {
         return switch (status == null ? "" : status) {
-            case "ACTIVE" -> "在跑";
-            case "PAUSED" -> "已暂停";
-            case "COMPLETED" -> "已结束";
+            case "ACTIVE" -> "ACTIVE";
+            case "PAUSED" -> "PAUSED";
+            case "COMPLETED" -> "COMPLETED";
             default -> status;
         };
     }
@@ -106,7 +106,7 @@ final class ScheduledTaskToolSupport {
     /** 时间按任务固化的业务时区显示：cron 的「每天 9 点」必须显示成用户所在的 9 点。 */
     static String formatTime(Instant instant, String timezone) {
         if (instant == null) {
-            return "无";
+            return "none";
         }
         ZoneId zone = timezone == null || timezone.isBlank() ? ZoneId.systemDefault() : ZoneId.of(timezone);
         return MINUTE_PRECISION.format(instant.atZone(zone));
@@ -125,7 +125,7 @@ final class ScheduledTaskToolSupport {
      */
     static long requireTaskId(Long taskId) {
         if (taskId == null) {
-            throw new ToolArgumentException("缺少 taskId，请先用 list_scheduled_tasks 查到真实任务 ID");
+            throw new ToolArgumentException("Missing taskId; call list_scheduled_tasks first to find the actual task ID");
         }
         return taskId;
     }

@@ -34,13 +34,13 @@ import java.util.List;
     name = ToolCatalog.MODIFY_CHECKLIST,
     executor = ModifyChecklistTool.class,
     description = """
-        修改任意未删除执行清单的标题、步骤文案、结构和顺序；已收口清单需显式传入 checklistId。
-        删除步骤必须显式提供 removeStepIds；未提供的步骤保留，已有 stepId 和状态不随改文案变化。
-        新增步骤从 PENDING 开始；不能删光步骤，orderedStepIds 必须恰好覆盖修改后的全部步骤。
-        实际变更后仍有未结束步骤时重新激活；会话内不能同时存在另一份活动清单，空补丁不会重新激活。
-        汇总状态按步骤派生：全部成功为 COMPLETED，含失败为 FAILED，无失败但有跳过为 CLOSED。
-        本工具不产生审批卡片；需要用户批准计划时使用 create_plan。
-        只返回清单标识与状态统计，需要修改后的步骤标识、顺序或完整内容时调用 get_current_checklist。
+        Modify the title, step contents, structure, or order of any non-deleted execution checklist; closed checklists require an explicit checklistId.
+        Removing steps requires explicit removeStepIds; omitted steps are preserved, and existing stepIds and statuses do not change when rewording.
+        Newly added steps start as PENDING; all steps cannot be removed, and orderedStepIds must cover the exact post-patch set of steps.
+        Re-activates if open steps remain after an actual change (requires no other active checklist in the session; an empty patch does not re-activate).
+        Aggregate status is derived from steps: COMPLETED if all succeeded, FAILED if any failed, CLOSED if no failures but any skipped.
+        This tool does not create approval cards; use create_plan when user approval is needed.
+        Returns only checklist ID and status counts; call get_current_checklist for updated stepIds, order, or full content.
         """,
     parametersJsonSchema = """
         {
@@ -48,7 +48,7 @@ import java.util.List;
           "properties": {
             "checklistId": {
               "type": "integer",
-              "description": "权威清单标识；已收口清单必须提供，省略时仅定位活动清单。"
+              "description": "Authoritative checklist ID; required for closed checklists, optional to target the active checklist."
             },
             "newTitle": {
               "type": "string",

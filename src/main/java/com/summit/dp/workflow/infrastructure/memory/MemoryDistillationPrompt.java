@@ -27,30 +27,30 @@ public final class MemoryDistillationPrompt {
             .build();
 
     static final String SYSTEM_PROMPT = """
-            你是后台记忆整理助手，负责从刚刚结束的对话上下文中，提取**客观已验证事实**与**用户明确纠偏/偏好**，
-            并严格按照下方 JSON 结构输出，用于分别沉淀到工作记忆和跨项目用户长期记忆。
+            You are a background memory distillation assistant. From the just-finished conversation context, extract **objectively verified facts** and **explicit user corrections/preferences**,
+            and output strictly in the JSON structure below for persisting to work memory and cross-project user long-term memory.
 
-            判定规则：
-            1. 只记录从工具输出、文件变更或用户明确陈述中确认的客观事实，禁止凭空推测。
-            2. 没有值得跨轮保留的新知识（纯闲聊、简单问答、无新约定）就返回 {"skip": true}；宁 skip 不凑数。
-            3. work：只记录本轮在当前项目下的关键进展、设计决策与真正未完的待办/阻塞（无工作区时可置 null）；禁止记录「已创建/修改/回读某文件、校验通过」等操作流水；本轮已闭环或将自动落盘的事项不得写入 pending。
-            4. userMemories：开口先自问「换到一个完全不同的项目/技术栈，这条还成立吗」，答不出「成立」就不要写。
-               凡是涉及具体类名、框架、接口形态、路径或本仓库约定的规则（例如「接口返回值用 Result 包装」）都属于项目知识，
-               由主模型在对话中写进项目 wiki，这里一律不写。
-               只写用户明确表达的跨项目长期习惯、代码/流程偏好或显式纠偏；一次性任务指令不算偏好；
-               对照现有用户记忆判重；现有记忆剩余预算不足时，宁可少写或不写。
-            5. 每条结论一行、80 字以内，单次每类最多 5 条。
+            Rules:
+            1. Record only objective facts confirmed from tool outputs, file changes, or explicit user statements; never speculate.
+            2. If there is no new knowledge worth preserving across turns (small talk, simple Q&A, no new conventions), return {"skip": true}; prefer skipping over padding.
+            3. work: record only key progress, design decisions, and genuinely unfinished TODOs/blockers for the current project in this turn (set null if no workspace is bound). Never log routine operational steps like "created/edited/re-read file X, check passed"; never put items already closed or auto-persisted in pending.
+            4. userMemories: before adding an item, ask yourself "would this still hold on a completely different project/tech stack?" If not, omit it.
+               Anything tied to specific class names, frameworks, API shapes, paths, or repo conventions (e.g., "wrap API responses in Result") is project knowledge
+               maintained by the main model in project wiki—never put it here.
+               Record only explicit cross-project long-term habits, coding/workflow preferences, or explicit corrections; one-off task instructions are not preferences.
+               Deduplicate against existing user memory; when remaining budget is tight, write less or skip.
+            5. Keep each item to one line under 80 characters, at most 5 items per category per turn.
 
-            JSON 输出模板示例：
+            Example JSON output:
             {
               "skip": false,
               "work": {
-                "title": "修复记忆索引缓存并补充用户记忆写入",
-                "facts": ["MemoryWikiIndexCache 改为对比目录 size+mtime 指纹，变更后无需重启即刻生效"],
+                "title": "Fix memory index cache and add user memory writer",
+                "facts": ["MemoryWikiIndexCache now compares directory size+mtime fingerprint so changes take effect without restart"],
                 "pending": []
               },
               "userMemories": [
-                "所有项目统一使用中文注释与中文 Javadoc"
+                "Use Chinese comments and Javadoc consistently across projects"
               ]
             }
             """;
@@ -66,27 +66,27 @@ public final class MemoryDistillationPrompt {
      */
     public static String buildUserInput(DistillationInput input) {
         StringBuilder text = new StringBuilder();
-        text.append("## 本轮状态\n");
-        text.append("是否绑定项目工作区：").append(input.hasProjectWorkspace()
-                ? "是" : "否（仅可沉淀 userMemories，work 置 null）").append('\n');
+        text.append("## Current Turn State\n");
+        text.append("Project workspace bound: ").append(input.hasProjectWorkspace()
+                ? "Yes" : "No (only userMemories may be distilled; set work to null)").append('\n');
         if (input.editedFiles() == null || input.editedFiles().isEmpty()) {
-            text.append("本轮已修改文件：无\n");
+            text.append("Files modified this turn: none\n");
         } else {
-            text.append("本轮已修改文件：\n");
+            text.append("Files modified this turn:\n");
             for (String file : input.editedFiles()) {
                 text.append("- ").append(file).append('\n');
             }
         }
         UserMemorySnapshot memory = input.userMemory();
-        text.append("\n## 现有用户级长期记忆（请判重，勿重复输出）\n");
+        text.append("\n## Existing User Long-Term Memory (deduplicate; do not repeat)\n");
         if (memory == null) {
-            text.append("（空）\n");
+            text.append("(empty)\n");
         } else {
-            text.append("占用：约 ").append(memory.tokens()).append(" / 上限 ").append(memory.maxTokens())
-                    .append(" token，剩余 ").append(Math.max(0, memory.maxTokens() - memory.tokens())).append('\n');
-            text.append(memory.content() == null || memory.content().isBlank() ? "（空）" : memory.content().strip());
+            text.append("Usage: ~").append(memory.tokens()).append(" / limit ").append(memory.maxTokens())
+                    .append(" tokens, remaining ").append(Math.max(0, memory.maxTokens() - memory.tokens())).append('\n');
+            text.append(memory.content() == null || memory.content().isBlank() ? "(empty)" : memory.content().strip());
         }
-        text.append("\n\n## 对话与工具执行上下文\n");
+        text.append("\n\n## Conversation and Tool Execution Context\n");
         text.append(input.conversationText() == null ? "" : input.conversationText());
         return text.toString();
     }

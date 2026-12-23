@@ -57,18 +57,18 @@ public class FileWriteApprovalPolicy implements LoopInterceptor {
         Workspace workspace = execution.getWorkspace();
         if (workspace == null) {
             // 没有工作区就谈不上「越界」，审批卡也无从带上工作目录：直接拒绝而不是放行。
-            return ToolExecuteResult.err("文件改动环境不可用，无法发起审批");
+            return ToolExecuteResult.err("File modification environment is unavailable; cannot request approval");
         }
         if (!isOutsideWorkspace(workspace, path)) {
             return null;
         }
-        ToolExecuteResult unattended = UnattendedGuard.reject(execution.getAttributes(), "越界写入审批：" + path);
+        ToolExecuteResult unattended = UnattendedGuard.reject(execution.getAttributes(), "out-of-workspace write approval: " + path);
         if (unattended != null) {
             return unattended;
         }
         approvalCards.register(execution, ToolCallKind.FILE_WRITE, "文件改动审批",
                 converter.fileWriteContent(path, workspace.workDir(), workspace.id(), execution.getArgs()));
-        return ToolExecuteResult.promise("文件改动尚未执行，正在等待用户批准：" + path);
+        return ToolExecuteResult.promise("File modification has not been executed yet; waiting for user approval: " + path);
     }
 
     /** 与执行器同一处边界判定：解析不出工作区内的路径即为越界。 */

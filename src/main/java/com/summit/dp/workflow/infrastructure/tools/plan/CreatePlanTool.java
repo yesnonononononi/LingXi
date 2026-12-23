@@ -58,7 +58,7 @@ public class CreatePlanTool implements ToolExecutor {
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
-        ToolExecuteResult unattended = UnattendedGuard.reject(toolExecution.getAttributes(), "创建人工审批计划");
+        ToolExecuteResult unattended = UnattendedGuard.reject(toolExecution.getAttributes(), "creating an approval plan");
         if (unattended != null) {
             return unattended;
         }

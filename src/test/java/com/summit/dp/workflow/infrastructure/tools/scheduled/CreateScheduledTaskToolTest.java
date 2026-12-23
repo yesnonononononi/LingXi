@@ -111,7 +111,7 @@ class CreateScheduledTaskToolTest {
         assertNotEquals(AgentPermissionMode.APPROVAL_REQUIRED.name(), command.getValue().permissionMode(),
                 "逐条命令审批不能落到无人值守任务上");
         assertEquals(AgentPermissionMode.DELEGATED_APPROVAL.name(), command.getValue().permissionMode());
-        assertTrue(result.getToolOutput().contains("降级"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("downgraded"), result.getToolOutput());
     }
 
     @Test
@@ -123,7 +123,7 @@ class CreateScheduledTaskToolTest {
                 Map.of(ExecutionAttributes.UNATTENDED, true)));
 
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("无人值守"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("Unattended execution"), result.getToolOutput());
         verify(scheduledTaskService, never()).create(any());
         verify(sessionService, never()).findById(anyLong());
     }

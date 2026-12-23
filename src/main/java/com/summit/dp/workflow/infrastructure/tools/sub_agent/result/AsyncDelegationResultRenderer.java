@@ -21,8 +21,8 @@ public class AsyncDelegationResultRenderer {
     /** 受理回执里的运行模式键值。前端 {@code frontend/src/utils/asyncDelegation.ts} 依赖该键识别委派，保留。 */
     private static final String RUNTIME_MODE_ASYNC = "ASYNC";
 
-    private static final String NOTE = "委派已受理，子任务尚未完成。请继续独立工作，并核验工作目录中的产物和验证记录；"
-            + "交付说明与邮件都不是验收依据，没有邮件也应自行验收，没有可用成果就重新委派。";
+    private static final String NOTE = "Delegation accepted; the sub-task is not yet finished. Continue independent work and verify actual artifacts and verification records in the workspace; "
+            + "delivery notes and emails are not acceptance proof—verify even without email, and re-delegate if usable deliverables are missing.";
 
     private final ObjectMapper objectMapper;
 
@@ -51,7 +51,7 @@ public class AsyncDelegationResultRenderer {
         try {
             return ToolExecuteResult.success(objectMapper.writeValueAsString(receipt));
         } catch (JsonProcessingException e) {
-            return ToolExecuteResult.err("协作式委派结果序列化失败: " + e.getMessage());
+            return ToolExecuteResult.err("Failed to serialize async delegation result: " + e.getMessage());
         }
     }
 

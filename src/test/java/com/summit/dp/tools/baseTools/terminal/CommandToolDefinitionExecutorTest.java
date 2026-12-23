@@ -234,7 +234,7 @@ class CommandToolDefinitionExecutorTest {
                 .build());
 
         assertTrue(result.isSuccess(), result.getToolOutput());
-        assertTrue(result.getToolOutput().contains("timeout 不生效"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("timeout does not apply"), result.getToolOutput());
         verifyNoInteractions(workspace.bridge().commands());
     }
 

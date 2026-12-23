@@ -157,19 +157,19 @@ public class CallSubAgentTool implements ToolExecutor {
         try {
             String args = toolExecution.getArgs();
             if (args == null || args.isBlank()) {
-                return ToolExecuteResult.err("工具参数需要非空");
+                return ToolExecuteResult.err("Tool arguments cannot be empty");
             }
             CallSubAgentToolArgument argument = ToolArgumentReader.read(args, CallSubAgentToolArgument.class);
             if (argument.getTask() == null || argument.getTask().isBlank()) {
-                return ToolExecuteResult.err("未说明需要委派的具体任务");
+                return ToolExecuteResult.err("Delegated task description is required");
             }
             boolean hasPeerKey = argument.getPeerKey() != null && !argument.getPeerKey().isBlank();
             boolean hasAgentId = argument.getAgentId() != null;
             if (hasPeerKey && hasAgentId) {
-                return ToolExecuteResult.err("agentId 与 peerKey 不能同时指定，请二选一");
+                return ToolExecuteResult.err("agentId and peerKey cannot both be specified; provide only one");
             }
             if (!hasPeerKey && !hasAgentId) {
-                return ToolExecuteResult.err("未说明唤醒的Agent角色信息");
+                return ToolExecuteResult.err("Target agent (agentId or peerKey) must be specified");
             }
             String workDir = resolveWorkDir(argument.getWorkDir(), toolExecution);
             if (hasPeerKey) {
@@ -177,7 +177,7 @@ public class CallSubAgentTool implements ToolExecutor {
             }
             return delegateLocal(toolExecution, argument, workDir);
         } catch (Exception e) {
-            return ToolExecuteResult.err("工具执行遇到错误:" + e);
+            return ToolExecuteResult.err("Tool execution error: " + e);
         }
     }
 
@@ -186,11 +186,11 @@ public class CallSubAgentTool implements ToolExecutor {
                                                String workDir) {
         // 只读父执行一律不得委派外部 ACP：远端 Agent 的档位不由本机约束，无法保证本轮只读。
         if (toolScope.callerPermissionMode(toolExecution) == AgentPermissionMode.READ_ONLY_REVIEW) {
-            return ToolExecuteResult.err("当前执行处于只读访问档位，不能委派外部 ACP 代理："
-                    + "远端档位不受本机约束，无法保证本轮只读；请改用只读访问档位的本地智能体");
+            return ToolExecuteResult.err("Cannot delegate to an external ACP agent while running in Read-Only mode: "
+                    + "remote permissions are not enforced locally and read-only safety cannot be guaranteed; use a read-only local agent instead");
         }
         if (acpPeerRegistryService == null || externalAsyncDelegationSubmitter == null) {
-            return ToolExecuteResult.err("外部 ACP 委派能力未启用");
+            return ToolExecuteResult.err("External ACP delegation is not enabled");
         }
         AcpPeer peer;
         try {
@@ -215,11 +215,11 @@ public class CallSubAgentTool implements ToolExecutor {
             try {
                 if (!sessionExecutionRegistry.registerPendingChild(rootSessionId, numericSubSessionId,
                         childExecutionIdStr, toolExecution.getExecutionId())) {
-                    return ToolExecuteResult.err("主会话已停止，取消启动外部代理");
+                    return ToolExecuteResult.err("Main session has stopped; cancelled starting external agent");
                 }
             } catch (ClientException e) {
                 return ToolExecuteResult.err(e.getMessage()
-                        + "；同一外部代理已有任务在跑，如需并行请传 newSession=true 派新会话");
+                        + "; this external agent already has a running task; pass newSession=true to start a parallel sub-session");
             }
             // 建行前移到工具内（持根控制锁）：序号分配、唯一索引与回执三者对齐，失败就地报回模型。
             if (!target.reused()) {
@@ -230,7 +230,7 @@ public class CallSubAgentTool implements ToolExecutor {
                     sessionExecutionRegistry.revokeChild(rootSessionId, numericSubSessionId, childExecutionIdStr);
                     log.warn("外部子会话建行失败: rootSessionId={}, subSessionId={}, peerKey={}",
                             rootSessionId, numericSubSessionId, peer.getPeerKey(), e);
-                    return ToolExecuteResult.err("外部委派子会话创建失败: " + e.getMessage());
+                    return ToolExecuteResult.err("Failed to create external sub-session: " + e.getMessage());
                 }
             }
 
@@ -247,7 +247,7 @@ public class CallSubAgentTool implements ToolExecutor {
             } catch (RuntimeException e) {
                 log.warn("外部 ACP 委派提交失败，登记撤销由提交方负责: rootSessionId={}, subSessionId={}, peerKey={}, executionId={}",
                         rootSessionId, numericSubSessionId, peer.getPeerKey(), childExecutionIdStr, e);
-                return ToolExecuteResult.err("外部委派提交失败: " + e.getMessage());
+                return ToolExecuteResult.err("Failed to submit external delegation: " + e.getMessage());
             }
             return asyncResultRenderer.renderExternal(target.subSessionId(), peer.getPeerKey(), peer.getName());
         }
@@ -259,7 +259,7 @@ public class CallSubAgentTool implements ToolExecutor {
         Long agentId = argument.getAgentId();
         AgentVO agent = agentService.findById(agentId).getData();
         if (agent == null) {
-            return ToolExecuteResult.err("未找到指定的Agent: " + agentId);
+            return ToolExecuteResult.err("Specified agent not found: " + agentId);
         }
 
         // 团队模式的目标来源是团队名单，非团队模式是「通用子代理池」：两条来源互斥，
@@ -269,7 +269,7 @@ public class CallSubAgentTool implements ToolExecutor {
         if (teamId != null) {
             team = teamService.findById(teamId).getData();
             if (team == null) {
-                return ToolExecuteResult.err("未找到指定的团队: " + teamId);
+                return ToolExecuteResult.err("Specified team not found: " + teamId);
             }
         }
         ToolExecuteResult targetError = toolScope.validateDelegationTarget(agent, team, toolExecution);
@@ -304,11 +304,11 @@ public class CallSubAgentTool implements ToolExecutor {
             try {
                 if (!sessionExecutionRegistry.registerPendingChild(rootSessionId, numericSubSessionId,
                         request.getExecutionId(), toolExecution.getExecutionId())) {
-                    return ToolExecuteResult.err("主会话已停止，取消启动子Agent");
+                    return ToolExecuteResult.err("Main session has stopped; cancelled starting sub-agent");
                 }
             } catch (ClientException e) {
                 return ToolExecuteResult.err(e.getMessage()
-                        + "；该 Agent 已有任务在跑，如需并行请传 newSession=true 派新会话");
+                        + "; this agent already has a running task; pass newSession=true to start a parallel sub-session");
             }
 
             // 建行前移到工具内：取消校验已通过、序号可锁内取，失败与撞键都能就地报回模型，
@@ -321,7 +321,7 @@ public class CallSubAgentTool implements ToolExecutor {
                     sessionExecutionRegistry.revokeChild(rootSessionId, numericSubSessionId, request.getExecutionId());
                     log.warn("子会话建行失败: rootSessionId={}, subSessionId={}, executionId={}",
                             rootSessionId, numericSubSessionId, request.getExecutionId(), e);
-                    return ToolExecuteResult.err("子会话创建失败: " + e.getMessage());
+                    return ToolExecuteResult.err("Failed to create sub-session: " + e.getMessage());
                 }
             }
 
@@ -335,7 +335,7 @@ public class CallSubAgentTool implements ToolExecutor {
                 // 这里只把失败报回给模型 —— 绝不谎报已委派（否则模型以为已委派而漏做），也不撤第二遍。
                 log.warn("委派提交失败，登记撤销由提交方负责: rootSessionId={}, subSessionId={}, executionId={}",
                         rootSessionId, numericSubSessionId, request.getExecutionId(), e);
-                return ToolExecuteResult.err("委派提交失败: " + e.getMessage());
+                return ToolExecuteResult.err("Failed to submit delegation: " + e.getMessage());
             }
             return asyncResultRenderer.render(target.subSessionId(), agent.getId(), agent.getName());
         }

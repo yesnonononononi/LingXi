@@ -170,15 +170,15 @@ public class ReviewEvidenceCollector {
 
     private static String formatEvidence(List<String> replayTexts, List<String> artifacts) {
         StringBuilder summary = new StringBuilder();
-        summary.append("[过程回放]\n");
+        summary.append("[Process Replay]\n");
         if (replayTexts.isEmpty()) {
-            summary.append("- 无\n");
+            summary.append("- None\n");
         } else {
             summary.append(capTail(joinNumbered(replayTexts), MAX_REPLAY_CHARS)).append('\n');
         }
-        summary.append("\n[工作产物]\n");
+        summary.append("\n[Work Artifacts]\n");
         if (artifacts.isEmpty()) {
-            summary.append("- 无\n");
+            summary.append("- None\n");
         } else {
             artifacts.forEach(item -> summary.append(item).append('\n'));
         }

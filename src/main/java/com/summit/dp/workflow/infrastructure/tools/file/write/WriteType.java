@@ -20,6 +20,6 @@ public enum WriteType {
                 return value;
             }
         }
-        throw new IllegalArgumentException("不支持的文件写入类型: " + type);
+        throw new IllegalArgumentException("Unsupported file write type: " + type);
     }
 }

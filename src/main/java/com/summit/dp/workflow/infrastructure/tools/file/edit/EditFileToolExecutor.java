@@ -102,8 +102,8 @@ public class EditFileToolExecutor implements PathFileToolExecutor {
         String args = toolExecution.getArgs();
         try {
             EditFileRequest request = ToolArgumentReader.read(args, EditFileRequest.class);
-            throwIf(request == null, "编辑文件参数不能为空");
-            throwIf(request.getPath() == null || request.getPath().isBlank(), "编辑文件路径不能为空");
+            throwIf(request == null, "Edit file arguments cannot be empty");
+            throwIf(request.getPath() == null || request.getPath().isBlank(), "File path to edit cannot be empty");
             // 参数闸门先于任何碰盘动作：参数写错时不该被一句「文件不存在」堵回去。
             String invalidArguments = FileEditor.validateArguments(request.getEdits());
             if (invalidArguments != null) {
@@ -120,9 +120,9 @@ public class EditFileToolExecutor implements PathFileToolExecutor {
             WorkspaceFiles files = workspace.bridge().files();
             Charset charset = StandardCharsets.UTF_8;
             // 不存在就明确指路：编造空内容会让「打错路径」变成「悄悄新建一个文件」。
-            throwIf(!files.exists(target), "文件不存在，新建文件请使用 write_file");
+            throwIf(!files.exists(target), "File does not exist; use write_file to create a new file");
             byte[] rawOld = files.readBytes(target, MAX_BYTES).orElseThrow(() -> new ClientException(
-                    "文件过大，无法在线编辑: path=" + request.getPath() + ", 超过上限 " + (MAX_BYTES / 1024 / 1024) + "MB"));
+                    "File is too large for inline editing: path=" + request.getPath() + ", exceeds limit of " + (MAX_BYTES / 1024 / 1024) + "MB"));
             String oldContent = new String(rawOld, charset);
 
             FileEditorResult editRes = FileEditor.edit(request.getEdits(), oldContent);
@@ -148,9 +148,9 @@ public class EditFileToolExecutor implements PathFileToolExecutor {
                     ToolResultType.NORMAL, report.metadata());
 
         } catch (OutWorkSpaceException outsideWorkspace) {
-            return ToolExecuteResult.err("编辑文件只能在工作区内进行，修改项目外文件请切换到完全访问档位");
+            return ToolExecuteResult.err("File editing is restricted to the workspace; switch to Full Access mode to modify files outside the project");
         } catch (Exception e) {
-            return ToolExecuteResult.err("编辑文件失败: " + e.getMessage());
+            return ToolExecuteResult.err("Failed to edit file: " + e.getMessage());
         }
     }
 

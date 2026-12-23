@@ -24,27 +24,27 @@ public final class ChecklistReminderText {
     public static String render(ReminderDecision decision) {
         ChecklistVO snapshot = decision.checklist();
         if (snapshot == null) {
-            return "执行清单仍有未处理的步骤，请先用 update_checklist_step 如实标记结果。";
+            return "The execution checklist still has unresolved steps; mark outcomes accurately with update_checklist_step first.";
         }
         StringBuilder text = new StringBuilder();
-        text.append("你在这一轮表示已完成，但本次任务的执行清单「").append(snapshot.getTitle())
-                .append("」仍有待处理步骤：\n");
+        text.append("You indicated completion this turn, but the execution checklist \"").append(snapshot.getTitle())
+                .append("\" still has pending steps:\n");
         int listed = 0;
         for (ChecklistVO.StepVO step : decision.pendingSteps()) {
             if (listed >= ChecklistRules.MAX_REMIND_STEPS) {
-                text.append("- 另有 ").append(decision.pendingSteps().size() - listed)
-                        .append(" 个步骤未逐条列出，请用清单快照核对\n");
+                text.append("- ").append(decision.pendingSteps().size() - listed)
+                        .append(" additional step(s) omitted; check the checklist snapshot\n");
                 break;
             }
-            text.append("- 序号 ").append(step.getSeq())
+            text.append("- #").append(step.getSeq())
                     .append(" | stepId ").append(step.getStepId())
                     .append(" | ").append(preview(step.getContent(), CONTENT_PREVIEW))
                     .append('\n');
             listed++;
         }
-        text.append("请逐项如实处理：真的做完用 update_checklist_step 标记 COMPLETED，失败标 FAILED，决定不做标 SKIPPED。\n")
-                .append("不要为了清空清单把没有完成的工作标成成功；需要改步骤内容或增删步骤请用 modify_checklist。\n")
-                .append("关联标识：checklistId=").append(snapshot.getChecklistId())
+        text.append("Handle each item honestly: mark COMPLETED with update_checklist_step if actually done, FAILED if it failed, or SKIPPED if intentionally skipped.\n")
+                .append("Do not mark unfinished work as COMPLETED just to clear the checklist; use modify_checklist to edit, add, or remove steps.\n")
+                .append("Reference: checklistId=").append(snapshot.getChecklistId())
                 .append(", progressVersion=").append(snapshot.getProgressVersion());
         return text.toString();
     }
@@ -59,17 +59,17 @@ public final class ChecklistReminderText {
         long unresolved = countUnresolved(snapshot);
         FocusSteps focus = resolveFocus(snapshot, unresolved);
         StringBuilder text = new StringBuilder();
-        text.append("执行清单已更新：「").append(snapshot.getTitle())
-                .append("」（checklistId=").append(snapshot.getChecklistId())
-                .append("，进度版本=").append(snapshot.getProgressVersion())
-                .append("），仍有 ").append(unresolved).append(" 个步骤未结束。");
+        text.append("Execution checklist updated: \"").append(snapshot.getTitle())
+                .append("\" (checklistId=").append(snapshot.getChecklistId())
+                .append(", progressVersion=").append(snapshot.getProgressVersion())
+                .append("), ").append(unresolved).append(" step(s) still unresolved.");
         appendFocus(text, focus);
-        text.append("\n推进时可在下一批业务工具调用的同一轮并行调用 update_checklist_step");
+        text.append("\nWhen progressing, you may call update_checklist_step in parallel in the same turn as your next batch of tool calls");
         if (focus.canContinueNextStep()) {
-            text.append("（完成当前步时可传 continueNextStep=true）");
+            text.append(" (pass continueNextStep=true when completing the current step)");
         }
-        text.append("；需要完整清单正文时再调用 get_current_checklist。\n")
-                .append("这份清单不是审批计划，不产生审批卡片。");
+        text.append("; call get_current_checklist only if you need the full checklist body.\n")
+                .append("This checklist is not an approval plan and does not create an approval card.");
         return text.toString();
     }
 
@@ -83,34 +83,34 @@ public final class ChecklistReminderText {
         long unresolved = countUnresolved(snapshot);
         FocusSteps focus = resolveFocus(snapshot, unresolved);
         StringBuilder text = new StringBuilder();
-        text.append("执行清单「").append(snapshot.getTitle())
-                .append("」（checklistId=").append(snapshot.getChecklistId())
-                .append("，进度版本=").append(snapshot.getProgressVersion())
-                .append("）已连续 ").append(idleRounds)
-                .append(" 轮未更新，仍有 ").append(unresolved).append(" 个步骤未结束。");
+        text.append("Execution checklist \"").append(snapshot.getTitle())
+                .append("\" (checklistId=").append(snapshot.getChecklistId())
+                .append(", progressVersion=").append(snapshot.getProgressVersion())
+                .append(") has not been updated for ").append(idleRounds)
+                .append(" consecutive turns, with ").append(unresolved).append(" step(s) still unresolved.");
         appendFocus(text, focus);
-        text.append("\n如已完成某步或切换了工作，请在发起下一批业务工具调用的同一轮并行调用 update_checklist_step");
+        text.append("\nIf you finished a step or switched work, call update_checklist_step in parallel in the same turn as your next batch of tool calls");
         if (focus.canContinueNextStep()) {
-            text.append("（结束当前步时可传 continueNextStep=true）");
+            text.append(" (pass continueNextStep=true when finishing the current step)");
         }
-        text.append("；若确实仍在当前步则继续执行，勿虚报完成。");
+        text.append("; if you are still on the current step, keep working without falsely reporting completion.");
         return text.toString();
     }
 
     /** 渲染清单上下文注入：让新执行与压缩后的模型拿到清单标识与稳定 stepId。 */
     public static String renderContext(ChecklistVO snapshot) {
         StringBuilder text = new StringBuilder();
-        text.append("本次会话已有执行清单「").append(snapshot.getTitle())
-                .append("」（checklistId=").append(snapshot.getChecklistId())
-                .append("，进度版本=").append(snapshot.getProgressVersion()).append("）：\n");
+        text.append("This session has an active execution checklist \"").append(snapshot.getTitle())
+                .append("\" (checklistId=").append(snapshot.getChecklistId())
+                .append(", progressVersion=").append(snapshot.getProgressVersion()).append("):\n");
         for (ChecklistVO.StepVO step : snapshot.sortedSteps()) {
-            text.append("- 序号 ").append(step.getSeq())
+            text.append("- #").append(step.getSeq())
                     .append(" | stepId ").append(step.getStepId())
                     .append(" | ").append(step.getStatus())
                     .append(" | ").append(step.getContent())
                     .append('\n');
         }
-        text.append("开始处理步骤前用 update_checklist_step 标记 IN_PROGRESS，完成后立刻如实标记结果；这份清单不是审批计划，不产生审批卡片。");
+        text.append("Mark a step IN_PROGRESS with update_checklist_step before starting it, and mark its actual outcome immediately upon finishing; this checklist is not an approval plan and does not create an approval card.");
         return text.toString();
     }
 
@@ -156,17 +156,17 @@ public final class ChecklistReminderText {
 
     private static void appendFocus(StringBuilder text, FocusSteps focus) {
         if (focus.primaryInProgress() != null) {
-            text.append("\n当前进行中：stepId ").append(focus.primaryInProgress().getStepId())
+            text.append("\nCurrently in progress: stepId ").append(focus.primaryInProgress().getStepId())
                     .append(" | ").append(preview(focus.primaryInProgress().getContent(), FOCUS_PREVIEW));
             if (focus.extraInProgress() > 0) {
-                text.append("（另有 ").append(focus.extraInProgress()).append(" 个进行中步骤）");
+                text.append(" (").append(focus.extraInProgress()).append(" more in-progress step(s))");
             }
         }
         if (focus.nextPending() != null) {
-            text.append("\n下一待处理：stepId ").append(focus.nextPending().getStepId())
+            text.append("\nNext pending: stepId ").append(focus.nextPending().getStepId())
                     .append(" | ").append(preview(focus.nextPending().getContent(), FOCUS_PREVIEW));
         } else if (focus.earlierPending() != null) {
-            text.append("\n其余待处理：stepId ").append(focus.earlierPending().getStepId())
+            text.append("\nRemaining pending: stepId ").append(focus.earlierPending().getStepId())
                     .append(" | ").append(preview(focus.earlierPending().getContent(), FOCUS_PREVIEW));
         }
     }

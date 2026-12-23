@@ -25,17 +25,17 @@ public class MemoryCompactionService {
     private static final double MIN_RETENTION_RATIO = 0.25d;
 
     private static final String USER_MEMORY_COMPACT_PROMPT = """
-            你负责把用户的跨项目长期记忆（Markdown）压进高低水位预算。
-            当前正文约 %d token（已超过高水位上限 %d token），请一次精简到 %d token 以内（低水位目标），为后续写入留出增长空间；只做这一次，超出的部分不会被再次压缩。
+            You are responsible for compacting the user's cross-project long-term memory (Markdown) within the high/low-watermark budget.
+            The current body is approximately %d tokens (exceeding the high-watermark limit of %d tokens). Compact it in one pass to under %d tokens (low-watermark target) to leave headroom for future additions; this runs only once and any excess will not be compacted again.
 
-            取舍顺序（从先砍到后砍）：
-            1. 请求复述、过程叙述、已被后续结论取代的旧条目、重复表述；
-            2. 可合并的同类条目（合并后保留最后生效的约定）；
-            3. 措辞冗余、举例与背景交代。
+            Pruning priority (cut in order):
+            1. Request restatements, process narratives, outdated entries superseded by later decisions, and duplicate phrasing;
+            2. Mergeable similar entries (preserve the latest effective convention);
+            3. Verbose phrasing, examples, and background filler.
 
-            必须保留：用户偏好、纠偏规则、稳定的工作约定、明确的环境与工具事实（路径、命令、版本）。
-            严禁虚构新事实，严禁把条目改写成空泛总结。
-            直接输出精简后的 Markdown 正文，不要任何开场白、解释或代码围栏。
+            Must preserve: user preferences, explicit correction rules, stable working conventions, and concrete environment/tool facts (paths, commands, versions).
+            Never fabricate new facts, and never collapse entries into vague summaries.
+            Output the compacted Markdown body directly with no preamble, explanation, or code fences.
             """;
 
     private final CompactModelClient compactModelClient;

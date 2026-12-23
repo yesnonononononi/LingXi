@@ -34,11 +34,11 @@ class BundledPythonPromptTest {
 
         String section = new BundledPythonPrompt(installRoot.toString()).load();
 
-        assertTrue(section.startsWith("# 随包 Python"), "段落要有独立标题，便于在整段提示词里定位：" + section);
+        assertTrue(section.startsWith("# Bundled Python"), "段落要有独立标题，便于在整段提示词里定位：" + section);
         assertTrue(section.contains(exe.toString()), "必须给出可执行的绝对路径：" + section);
         assertEquals(2, section.split(java.util.regex.Pattern.quote(exe.toString()), -1).length - 1,
                 "路径要在「在哪」与 pip 命令两处都落地，模型不必自己拼：" + section);
-        assertTrue(section.contains("优先用宿主"), "宿主有完整 Python 时不能用随包那份顶掉它：" + section);
+        assertTrue(section.contains("Prefer the host's full Python"), "宿主有完整 Python 时不能用随包那份顶掉它：" + section);
         assertTrue(section.contains("pip install --user"), "缺库时给可执行的装包命令：" + section);
         assertTrue(section.contains("PYTHONPATH"), "必须说清隔离模式下 PYTHONPATH 不生效，否则模型会绕在环境变量上：" + section);
         assertFalse(section.endsWith("\n"), "段落末尾不能带换行，否则分段拼接会多出空行");

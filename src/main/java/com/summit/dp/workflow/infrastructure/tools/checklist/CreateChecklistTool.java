@@ -33,10 +33,10 @@ import org.springframework.stereotype.Component;
     name = ToolCatalog.CREATE_CHECKLIST,
     executor = CreateChecklistTool.class,
     description = """
-        为多步任务创建执行清单，工作过程中持续更新；单步任务不需要清单。
-        本工具只记录执行步骤、不阻塞执行；需要用户批准计划时使用 create_plan 审批卡片。
-        创建后只返回清单标识与状态统计，需要稳定 stepId 和完整内容时调用 get_current_checklist。
-        同一会话最多持有一份 ACTIVE 清单。
+        Create an execution checklist for multi-step tasks and keep it updated while working; single-step tasks do not need a checklist.
+        This tool only tracks execution steps and does not block execution; use create_plan when user approval is required.
+        Creation returns only the checklist identifier and status counts; call get_current_checklist when you need stable stepIds and full contents.
+        At most one ACTIVE checklist is allowed per session.
         """,
     parameters = @ObjectValue(
         properties = {

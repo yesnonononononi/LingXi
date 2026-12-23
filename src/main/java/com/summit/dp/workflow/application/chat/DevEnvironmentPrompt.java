@@ -22,18 +22,18 @@ public class DevEnvironmentPrompt {
      * <p>去尾换行：本段要参与分段拼接，带着自己的尾换行会多出一个空行。</p>
      */
     public static final String SECTION = """
-            # 后端构建环境
+            # Backend Build Environment
 
-            客户端内置的 Java 运行时是 jlink 裁剪过的，只有 `java`，没有 `javac`，
-            也不能用来编译。构建后端前先确认 `JAVA_HOME` 指向本机完整 JDK。
+            The Java runtime bundled with the client is a jlink-trimmed image that contains only `java` and no `javac`,
+            so it cannot be used for compilation. Before building the backend, ensure `JAVA_HOME` points to a full local JDK.
 
-            - 症状：`JAVA_HOME` 指向安装目录下的运行时（形如 `resources/backend/runtime`）时，
-              Maven 报 `No such compiler 'javac'`，堆栈落在 plexus / guice 注入里，
-              看不出是 JDK 的问题
-            - 排查：先看 `%JAVA_HOME%\\bin\\javac.exe` 是否存在，不存在就说明指错了
-            - 做法：换成完整 JDK（本机装了哪个用哪个，可用 `where javac` 确认），
-              不要用 IDE 安装目录或客户端安装目录里的运行时
-            - 这属于环境问题而非代码问题：改代码不会让它通过，别顺着报错去改构建配置
+            - Symptom: When `JAVA_HOME` points to the bundled runtime under the installation directory (such as `resources/backend/runtime`),
+              Maven fails with `No such compiler 'javac'`, with a stack trace deep inside plexus / guice injection
+              that obscures the JDK issue.
+            - Diagnosis: Check whether `%JAVA_HOME%\\bin\\javac.exe` exists; if not, `JAVA_HOME` is pointing to the wrong runtime.
+            - Fix: Switch to a full local JDK (use whichever is installed locally; verify with `where javac`).
+              Do not use a runtime bundled inside an IDE or the client installation directory.
+            - This is an environment issue, not a code issue: editing code will not fix it; do not modify build configuration to chase this error.
             """.strip();
 
     /** 返回本段提示词正文；空串表示本次不注入。 */

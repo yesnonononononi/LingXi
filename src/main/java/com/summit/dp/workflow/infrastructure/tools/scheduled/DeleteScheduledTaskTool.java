@@ -34,9 +34,9 @@ import org.springframework.stereotype.Component;
     name = ToolCatalog.DELETE_SCHEDULED_TASK,
     executor = DeleteScheduledTaskTool.class,
     description = """
-        删除定时任务，同时清掉它派生的全部审计会话与图片附件，不可恢复。
-        本轮正在执行的任务拒绝删除，需先暂停或等本轮结束。
-        只在用户明确要求删除时调用；调用前先用 list_scheduled_tasks 确认真实 taskId。
+        Delete a scheduled task along with all of its derived audit sessions and image attachments (irreversible).
+        Tasks currently running a cycle cannot be deleted; pause them or wait for the current run to finish.
+        Call only when the user explicitly asks to delete a task; call list_scheduled_tasks first to confirm the actual taskId.
         """,
     parametersJsonSchema = """
         {
@@ -44,7 +44,7 @@ import org.springframework.stereotype.Component;
           "properties": {
             "taskId": {
               "type": "integer",
-              "description": "要删除的任务 ID，取自 list_scheduled_tasks。"
+              "description": "ID of the task to delete, obtained from list_scheduled_tasks."
             }
           },
           "required": ["taskId"],
@@ -61,7 +61,7 @@ public class DeleteScheduledTaskTool implements ToolExecutor {
 
     @Override
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
-        ToolExecuteResult unattended = UnattendedGuard.reject(toolExecution.getAttributes(), "删除定时任务");
+        ToolExecuteResult unattended = UnattendedGuard.reject(toolExecution.getAttributes(), "deleting scheduled tasks");
         if (unattended != null) {
             return unattended;
         }
@@ -80,10 +80,10 @@ public class DeleteScheduledTaskTool implements ToolExecutor {
     }
 
     private static String renderReceipt(ScheduledTaskVO task) {
-        StringBuilder text = new StringBuilder("已删除定时任务 #").append(task.getId());
+        StringBuilder text = new StringBuilder("Deleted scheduled task #").append(task.getId());
         if (ScheduledTaskToolSupport.hasText(task.getTitle())) {
-            text.append("「").append(task.getTitle()).append("」");
+            text.append(" \"").append(task.getTitle()).append("\"");
         }
-        return text.append("，其审计会话与图片附件一并清除。").toString();
+        return text.append(", along with its audit sessions and image attachments.").toString();
     }
 }

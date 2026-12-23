@@ -38,7 +38,7 @@ import java.util.Objects;
         Read one sub-session's current run state in this collaboration session. Commander only: members cannot see each other.
         Returns RUNNING / SUSPENDED / IDLE plus the last outcome, or reports that the sub-session does not exist.
         This is read-only observation: it never wakes, resumes or delegates. Use call_sub_agent to give a teammate work.
-        `最近状态`: the target state of the last turn, it cannot be considered unable to continue working now
+        `Last outcome`: the target state of the last turn, which does not mean it cannot continue working now
         """,
     parameters = @ObjectValue(
         properties = {
@@ -63,35 +63,35 @@ public class PeekTeammateStateTool implements ToolExecutor {
     public @NonNull ToolExecuteResult execute(ToolExecution toolExecution) {
         // 固定给指挥者：子执行同样带 TEAM_ID，光靠工具名单拦截挡不住配置绕过，执行层再挡一次。
         if (toolScope.isSubExecution(toolExecution)) {
-            return ToolExecuteResult.err("只有指挥者可以查看队员状态，队员之间互不可见");
+            return ToolExecuteResult.err("Only the commander can inspect teammate state; teammates cannot see each other");
         }
 
         Long subSessionId = parseSubSessionId(toolExecution.getArgs());
         if (subSessionId == null) {
-            return ToolExecuteResult.err("查看队员状态需要 subSessionId 参数（子会话 id）");
+            return ToolExecuteResult.err("subSessionId is required to inspect teammate state");
         }
         Long rootSessionId = toolScope.resolveRootSessionId(toolExecution);
         if (rootSessionId == null) {
-            return ToolExecuteResult.err("未确定当前会话，无法查看队员状态");
+            return ToolExecuteResult.err("Cannot determine current session to inspect teammate state");
         }
         if (rootSessionId.equals(subSessionId)) {
-            return ToolExecuteResult.err("subSessionId " + subSessionId + " 是主理人自身，窥探只用于队员子会话");
+            return ToolExecuteResult.err("subSessionId " + subSessionId + " is the commander itself; peek_teammate_state only inspects teammate sub-sessions");
         }
 
         try {
             Session subSession = sessionRepository.findById(subSessionId).orElse(null);
             if (subSession == null || !rootSessionId.equals(subSession.ownerRootSessionId())) {
-                return ToolExecuteResult.success("本会话内没有子会话 " + subSessionId + "：它可能尚未被委派，或不属于当前协作会话");
+                return ToolExecuteResult.success("Sub-session " + subSessionId + " does not exist in this session: it may not have been delegated yet or does not belong to this collaboration session");
             }
             SessionVO vo = sessionService.findById(subSessionId).getData();
 
             return ToolExecuteResult.success(String.format("""
-                    子会话: %s (%d) \n
-                    当前状态: %s \n
-                    最近状态: %s \n
-                    会话创建时间: %s
+                    Sub-session: %s (%d) \n
+                    Current status: %s \n
+                    Last outcome: %s \n
+                    Created at: %s
                     """, subSession.getName(), subSessionId, vo.getRunStatus(),
-                    Objects.requireNonNullElse(vo.getLastOutcome(), "未知"), vo.getCreateTime()));
+                    Objects.requireNonNullElse(vo.getLastOutcome(), "unknown"), vo.getCreateTime()));
 
         } catch (ClientException e) {
             // 服务层查不到是抛 ClientException（不是返回 null），这里翻译成工具回执文案。

@@ -163,7 +163,7 @@ class ReadImageToolExecutorTest {
         // 像素必须真的挂在回执的图片通道上：模型能否看图全压在这一条断言上。
         assertEquals(1, result.getImages().size());
         ToolImage sent = result.getImages().getFirst();
-        assertEquals("shot.png（64×48）", sent.caption());
+        assertEquals("shot.png (64x48)", sent.caption());
         assertEquals("image/png", sent.image().getMimeType());
         assertEquals(Base64.getEncoder().encodeToString(Files.readAllBytes(cached)),
                 sent.image().getBase64Data(), "回执里的像素必须与缓存同一份，否则模型看到的不是读到的");

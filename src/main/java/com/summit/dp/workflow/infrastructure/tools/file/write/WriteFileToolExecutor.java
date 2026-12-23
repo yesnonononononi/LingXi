@@ -77,10 +77,10 @@ public class WriteFileToolExecutor implements PathFileToolExecutor {
         String args = toolExecution.getArgs();
         try {
             WriteFileRequest request = ToolArgumentReader.read(args, WriteFileRequest.class);
-            throwIf(request == null, "写入文件参数不能为空");
-            throwIf(request.getPath() == null || request.getPath().isBlank(), "写入文件路径不能为空");
-            throwIf(request.getType() == null || request.getType().isBlank(), "文件写入类型不能为空");
-            throwIf(request.getContent() == null, "写入文件时必须提供 content，创建空文件请显式传空字符串");
+            throwIf(request == null, "Write file arguments cannot be empty");
+            throwIf(request.getPath() == null || request.getPath().isBlank(), "File path to write cannot be empty");
+            throwIf(request.getType() == null || request.getType().isBlank(), "File write type cannot be empty");
+            throwIf(request.getContent() == null, "content is required when writing a file; pass an explicit empty string to create an empty file");
             WriteType type = WriteType.fromString(request.getType());
             log.info("写入文件: path={}, type={}", request.getPath(), type);
 
@@ -94,14 +94,14 @@ public class WriteFileToolExecutor implements PathFileToolExecutor {
 
             // 存在性属于写入语义本身：CREATE 不许顶掉别人的文件，其余三种必须落在已有文件上。
             boolean existed = files.exists(target);
-            throwIf(type == WriteType.CREATE && existed, "文件已存在，覆盖全文请使用 OVERRIDE，局部修改请使用 edit_file");
-            throwIf(type != WriteType.CREATE && !existed, "文件不存在，新建文件请使用 CREATE");
+            throwIf(type == WriteType.CREATE && existed, "File already exists; use OVERRIDE to replace the full content or edit_file for partial edits");
+            throwIf(type != WriteType.CREATE && !existed, "File does not exist; use CREATE to create a new file");
             String oldContent = null;
             if (existed) {
                 Optional<byte[]> bounded = files.readBytes(target, MAX_OLD_BYTES);
                 if (bounded.isEmpty()) {
                     throwIf(type != WriteType.OVERRIDE,
-                            "文件过大，无法追加或前置写入: path=" + request.getPath() + ", 超过上限 " + (MAX_OLD_BYTES / 1024 / 1024) + "MB");
+                            "File is too large to prepend or append: path=" + request.getPath() + ", exceeds limit of " + (MAX_OLD_BYTES / 1024 / 1024) + "MB");
                 } else {
                     oldContent = new String(bounded.get(), charset);
                 }
@@ -131,9 +131,9 @@ public class WriteFileToolExecutor implements PathFileToolExecutor {
                     ToolResultType.NORMAL, report.metadata());
 
         } catch (OutWorkSpaceException outsideWorkspace) {
-            return ToolExecuteResult.err("写入文件只能在工作区内进行，修改项目外文件请切换到完全访问档位");
+            return ToolExecuteResult.err("File writing is restricted to the workspace; switch to Full Access mode to modify files outside the project");
         } catch (Exception e) {
-            return ToolExecuteResult.err("写入文件失败: " + e.getMessage());
+            return ToolExecuteResult.err("Failed to write file: " + e.getMessage());
         }
     }
 

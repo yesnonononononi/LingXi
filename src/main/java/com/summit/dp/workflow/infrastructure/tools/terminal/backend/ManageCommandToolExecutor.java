@@ -65,24 +65,24 @@ public class ManageCommandToolExecutor implements ToolExecutor {
         try {
             Request request = ToolArgumentReader.read(execution.getArgs(), Request.class);
             Long sessionId = ExecutionAttributes.readLong(execution.getAttributes(), ExecutionAttributes.SESSION_ID);
-            throwIf(sessionId == null, "后台任务操作缺少会话身份");
-            throwIf(request == null || request.action() == null, "请选择后台任务操作");
+            throwIf(sessionId == null, "Background task operation is missing session ID");
+            throwIf(request == null || request.action() == null, "Background task action is required");
             Object result;
             if ("list".equals(request.action())) result = manager.listTasks(sessionId);
             else {
-                throwIf(request.taskId() == null || request.taskId() <= 0, "任务标识不能为空且必须为正数");
+                throwIf(request.taskId() == null || request.taskId() <= 0, "taskId is required and must be a positive integer");
                 result = switch (request.action()) {
                     case "snapshot" -> manager.read(sessionId, request.taskId(), false);
                     case "stop" -> manager.stop(sessionId, request.taskId());
                     case "read" -> manager.read(sessionId, request.taskId(), true);
-                    default -> throw new ClientException("后台任务操作只支持 list、read、snapshot 或 stop");
+                    default -> throw new ClientException("Background task action only supports list, read, snapshot, or stop");
                 };
             }
             if (result instanceof TaskVO view) {
                 return serializeTaskView(view, execution);
             }
             return ToolExecuteResult.success(mapper.writeValueAsString(result));
-        } catch (Exception failure) { return ToolExecuteResult.err("后台任务操作失败：" + failure.getMessage()); }
+        } catch (Exception failure) { return ToolExecuteResult.err("Background task operation failed: " + failure.getMessage()); }
     }
 
     private ToolExecuteResult serializeTaskView(TaskVO view, ToolExecution execution) throws Exception {

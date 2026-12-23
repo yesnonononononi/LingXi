@@ -46,7 +46,7 @@ public class SubAgentToolScope {
     public ToolExecuteResult validateMembership(Long agentId, TeamVO team) {
         boolean memberExists = team.getAgents() != null && team.getAgents().stream()
                 .anyMatch(agent -> agent != null && Objects.equals(agent.getId(), agentId));
-        return memberExists ? null : ToolExecuteResult.err("指定的团队中不包含该Agent: " + agentId);
+        return memberExists ? null : ToolExecuteResult.err("Specified team does not contain agent: " + agentId);
     }
 
     /**
@@ -60,10 +60,10 @@ public class SubAgentToolScope {
     public ToolExecuteResult validateDelegationTarget(AgentVO agent, TeamVO team, ToolExecution toolExecution) {
         Long agentId = agent == null ? null : agent.getId();
         if (agentId == null) {
-            return ToolExecuteResult.err("未确定被委派的 Agent");
+            return ToolExecuteResult.err("Target agent for delegation is not specified");
         }
         if (Objects.equals(agentId, resolveCallerAgentId(toolExecution))) {
-            return ToolExecuteResult.err("不能委派任务给自己");
+            return ToolExecuteResult.err("Cannot delegate a task to yourself");
         }
         ToolExecuteResult readOnlyGate = validateReadOnlyDelegation(agent, toolExecution);
         if (readOnlyGate != null) {
@@ -74,7 +74,7 @@ public class SubAgentToolScope {
         }
         return Boolean.TRUE.equals(agent.getDelegatable())
                 ? null
-                : ToolExecuteResult.err("指定的 Agent 未被标记为通用子代理，无法委派: " + agentId);
+                : ToolExecuteResult.err("Specified agent is not marked as a general-purpose sub-agent and cannot be delegated to: " + agentId);
     }
 
     /**
@@ -90,8 +90,8 @@ public class SubAgentToolScope {
         if (AgentPermissionMode.parse(agent.getPermissionMode()) == AgentPermissionMode.READ_ONLY_REVIEW) {
             return null;
         }
-        return ToolExecuteResult.err("当前执行处于只读访问档位，只能委派同为只读访问的智能体；"
-                + "「" + agent.getName() + "」不是只读访问档位，请换用可写档位后再委派");
+        return ToolExecuteResult.err("Current execution is in Read-Only mode and can only delegate to read-only agents; "
+                + "\"" + agent.getName() + "\" is not read-only; switch to a writable permission mode before delegating");
     }
 
     /**

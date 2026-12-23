@@ -83,9 +83,9 @@ class UserMemoryWriterTest {
         JsonNode json = mapper.readTree(result.getToolOutput());
         assertTrue(json.path("autoCompacted").asBoolean());
         assertTrue(json.path("estimatedTokens").asInt() > 25);
-        assertTrue(json.path("warnings").toString().contains("用户长期记忆超限提醒"));
-        assertTrue(json.path("warnings").toString().contains("18 token"));
-        assertTrue(json.path("warnings").toString().contains("低水位目标"));
+        assertTrue(json.path("warnings").toString().contains("User Long-Term Memory Limit Warning"));
+        assertTrue(json.path("warnings").toString().contains("18 tokens"));
+        assertTrue(json.path("warnings").toString().contains("low-watermark target"));
         verify(compactClient, times(1)).chat(anyString(), anyString());
         String finalContent = Files.readString(memoryFile, StandardCharsets.UTF_8);
         assertEquals(ContentDigest.compute(finalContent), records.listRecords(EXECUTION).getLast().contentDigest(),

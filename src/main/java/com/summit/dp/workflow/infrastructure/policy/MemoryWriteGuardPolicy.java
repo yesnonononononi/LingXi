@@ -53,19 +53,19 @@ public class MemoryWriteGuardPolicy implements LoopInterceptor {
             return null;
         }
         if (isUserMemoryFile(target)) {
-            return ToolExecuteResult.err("用户级长期记忆文件（" + path + "）禁止使用 write_file/edit_file 直接修改，"
-                    + "请改用 write_user_memory 工具（支持 append=true 追加或 append=false 覆写），"
-                    + "以便自动执行容量检查与单次精简。");
+            return ToolExecuteResult.err("User-level long-term memory file (" + path + ") cannot be modified directly with write_file/edit_file; "
+                    + "use write_user_memory (append=true to append or append=false to overwrite) "
+                    + "so capacity checks and single-pass compaction run automatically.");
         }
         Path wikiRoot = resolveWikiRoot(execution);
         if (wikiRoot != null && target.startsWith(wikiRoot)) {
             String suggestedName = !target.equals(wikiRoot)
                     ? wikiRoot.relativize(target).toString().replace('\\', '/')
-                    : "模块名.md";
-            return ToolExecuteResult.err("项目记忆 wiki 目录（" + settings.getWiki().getRelativeLocation()
-                    + "）禁止使用 write_file/edit_file 直接修改，请改用 write_wiki（整篇 CREATE/OVERRIDE/APPEND）"
-                    + "或 edit_wiki（局部 REPLACE/INSERT/DELETE）工具（wikiName 传相对路径如 "
-                    + suggestedName + "），以便自动刷新索引并触发容量与重名检查。");
+                    : "module-name.md";
+            return ToolExecuteResult.err("Project memory wiki directory (" + settings.getWiki().getRelativeLocation()
+                    + ") cannot be modified directly with write_file/edit_file; use write_wiki (full-file CREATE/OVERRIDE/APPEND) "
+                    + "or edit_wiki (partial REPLACE/INSERT/DELETE) with a relative wikiName such as "
+                    + suggestedName + " so the index refreshes and capacity/duplicate checks run automatically.");
         }
         return null;
     }

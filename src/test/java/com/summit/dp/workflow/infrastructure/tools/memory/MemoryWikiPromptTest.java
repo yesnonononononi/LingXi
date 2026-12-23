@@ -45,7 +45,7 @@ class MemoryWikiPromptTest {
         String prompt = builder().buildRootPrompt("角色规则", null, spec(project), writableSpec());
 
         assertTrue(prompt.startsWith("固定全局规则\n\n" + PRODUCT_SECTIONS + "\n\n角色规则\n\n"), prompt);
-        assertTrue(prompt.contains("## 三层记忆与项目 wiki"), prompt);
+        assertTrue(prompt.contains("## Three-Tier Memory and Project Wiki"), prompt);
         assertTrue(prompt.contains("三层记忆规则"), prompt);
         assertFalse(prompt.contains("module.md"), "目录已搬到 memory，系统提示词里不能再出现: " + prompt);
         assertFalse(prompt.contains("模块正文"), prompt);
@@ -85,8 +85,8 @@ class MemoryWikiPromptTest {
         String readOnly = loader.load(workspace, ToolSpec.builder()
                 .toolList(List.of(ToolCatalog.READ_FILE, ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI))
                 .build());
-        assertTrue(readOnly.contains("只读"), readOnly);
-        assertTrue(readOnly.contains("禁止尝试写入"), readOnly);
+        assertTrue(readOnly.contains("Read-Only"), readOnly);
+        assertTrue(readOnly.contains("do not attempt to write"), readOnly);
         assertFalse(readOnly.contains("请优先使用 write_wiki 更新"), readOnly);
 
         String noMemory = loader.load(workspace, ToolSpec.builder()
@@ -104,7 +104,7 @@ class MemoryWikiPromptTest {
                 .toolList(List.of(ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI, ToolCatalog.WRITE_WIKI))
                 .forbiddenTools(List.of(ToolCatalog.WRITE_WIKI))
                 .build());
-        assertTrue(planGated.contains("只读"), planGated);
+        assertTrue(planGated.contains("Read-Only"), planGated);
         assertFalse(planGated.contains("请优先使用 write_wiki 更新"), planGated);
     }
 
@@ -123,7 +123,7 @@ class MemoryWikiPromptTest {
         // 前缀是前缀缓存的锚点：无论本轮能不能写，它都必须逐字相同，只允许尾部记忆段换内容。
         assertTrue(writable.startsWith(prefix), writable);
         assertTrue(readOnly.startsWith(prefix), readOnly);
-        assertTrue(readOnly.substring(prefix.length()).startsWith("## 三层记忆与项目 wiki（只读）"), readOnly);
+        assertTrue(readOnly.substring(prefix.length()).startsWith("## Three-Tier Memory and Project Wiki (Read-Only)"), readOnly);
 
         // 同一档位重复构建必须逐字相等：记忆段里放进任何「当时」的东西（时间戳、目录、文件列表），
         // 同一会话的下一轮就会整体换掉系统提示词，前缀缓存白建。

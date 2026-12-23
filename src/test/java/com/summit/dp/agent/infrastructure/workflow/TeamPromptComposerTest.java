@@ -39,7 +39,7 @@ class TeamPromptComposerTest {
         String commanderRoster = TeamPromptComposer.roster(TEAM, 5L, "（空）");
         String memberRoster = TeamPromptComposer.roster(TEAM, 6L, "（空）");
 
-        assertTrue(commanderRoster.contains("### 成员名单(TEAM ROSTER)"));
+        assertTrue(commanderRoster.contains("### TEAM ROSTER"));
         assertTrue(commanderRoster.contains("- id: 6") && commanderRoster.contains("- name: 架构师")
                         && commanderRoster.contains("- description: 负责系统设计"),
                 "指挥者名单：剔除自己，保留全部队友");
@@ -61,17 +61,17 @@ class TeamPromptComposerTest {
     @DisplayName("职责段按角色区分：指挥者可委派，成员明确没有委派能力")
     void roleSectionsDifferByResponsibility() {
         String commander = TeamPromptComposer.commanderPrompt("人设", COMMANDER);
-        assertTrue(commander.contains("### 主理人职责"), "指挥者职责段");
-        assertTrue(commander.contains("你是团队的主理人"));
+        assertTrue(commander.contains("### Commander Responsibilities"), "指挥者职责段");
+        assertTrue(commander.contains("You are the team commander"));
         assertTrue(commander.contains("call_sub_agent"), "指挥者有委派能力");
         assertTrue(commander.contains(TEAM_DESCRIPTION), "团队描述随提示词下发");
-        assertFalse(commander.contains("### 成员职责"), "指挥者不叫「团队成员」");
+        assertFalse(commander.contains("### Member Responsibilities"), "指挥者不叫「团队成员」");
 
         String member = TeamPromptComposer.memberPrompt("人设", MEMBER, true);
-        assertTrue(member.contains("### 成员职责"), "成员职责段");
-        assertTrue(member.contains("你没有委派能力"), "明确成员不能转派任务");
+        assertTrue(member.contains("### Member Responsibilities"), "成员职责段");
+        assertTrue(member.contains("You do not have delegation capability"), "明确成员不能转派任务");
         assertTrue(member.contains(TEAM_DESCRIPTION), "团队描述随提示词下发");
-        assertFalse(member.contains("### 主理人职责"), "成员没有主理人职责这一说");
+        assertFalse(member.contains("### Commander Responsibilities"), "成员没有主理人职责这一说");
     }
 
     @Test
@@ -79,12 +79,12 @@ class TeamPromptComposerTest {
     void memberPromptCarriesCommanderSessionId() {
         String member = TeamPromptComposer.memberPrompt("人设", MEMBER, true);
         assertTrue(member.contains("send_mail_to_agent"), "成员可通过邮件补充通知");
-        assertTrue(member.contains("主理人的 subSessionId 是 500"),
+        assertTrue(member.contains("the commander's subSessionId is 500"),
                 "必须显式写出主理人 subSessionId，否则成员只能猜（send_mail_to_agent 的 subSessionId 是必填入参）");
 
         String memberWithoutCommander = TeamPromptComposer.memberPrompt("人设",
                 new TeamContext(TEAM, 6L, null, TEAM_DESCRIPTION), true);
-        assertTrue(memberWithoutCommander.contains("主理人的 subSessionId 是 未提供"), "缺主理人会话 id 时用占位文案，不产生 null 字面量");
+        assertTrue(memberWithoutCommander.contains("the commander's subSessionId is not provided"), "缺主理人会话 id 时用占位文案，不产生 null 字面量");
     }
 
     @Test
@@ -92,16 +92,16 @@ class TeamPromptComposerTest {
     void commanderOwnsDeliveryWithoutMemberMail() {
         String prompt = TeamPromptComposer.commanderPrompt("人设", COMMANDER);
 
-        assertTrue(prompt.contains("委派为协作式") && prompt.contains("受理后你继续推进其它主线步骤"));
-        assertTrue(prompt.contains("交付说明与邮件都不是验收依据")
-                && prompt.contains("核验成员工作目录中的实际产物与验证记录"));
-        assertTrue(prompt.contains("改动文件清单、自检结论（实际执行的命令与结果）、未决项"));
-        assertTrue(prompt.contains("先自行读文件、跑验证"));
-        assertTrue(prompt.contains("由你补做或重新委派"));
-        assertTrue(prompt.contains("收到子任务失败通知时，立即结合异常信息和已有产物评估影响"));
-        assertTrue(prompt.contains("不必等其他队员结束"));
-        assertTrue(prompt.contains("回退能让回归用例变红"));
-        assertFalse(prompt.contains("等待用户决策是否重新委派"));
+        assertTrue(prompt.contains("Delegation is asynchronous and collaborative") && prompt.contains("continue other main-thread steps"));
+        assertTrue(prompt.contains("Delivery notes and emails are not acceptance proof")
+                && prompt.contains("verify actual artifacts and verification records in the workspace"));
+        assertTrue(prompt.contains("list of modified files, self-check results (exact commands run and outcomes), and open items"));
+        assertTrue(prompt.contains("inspect files and run checks yourself first"));
+        assertTrue(prompt.contains("fill the gap yourself or re-delegate"));
+        assertTrue(prompt.contains("When receiving a sub-task failure notice, immediately assess impact using the error details and existing artifacts"));
+        assertTrue(prompt.contains("do not wait for other teammates to finish"));
+        assertTrue(prompt.contains("confirm reverting breaks the regression test"));
+        assertFalse(prompt.contains("wait for user decision to re-delegate"));
     }
 
     @Test
@@ -109,14 +109,14 @@ class TeamPromptComposerTest {
     void commanderWakesTeammatesOnlyThroughDelegation() {
         String prompt = TeamPromptComposer.commanderPrompt("人设", COMMANDER);
 
-        assertTrue(prompt.contains("启动新任务或重新启动已结束的队员只用 `call_sub_agent`"),
+        assertTrue(prompt.contains("Use only `call_sub_agent` to start a new task or restart a finished teammate"),
                 "唤醒手段必须唯一锁定在 call_sub_agent");
-        assertTrue(prompt.contains("不要用 `send_mail_to_agent` 启动任务或反复催办"),
+        assertTrue(prompt.contains("Do not use `send_mail_to_agent` to start tasks or repeatedly nudge"),
                 "必须显式禁止把邮件当唤醒通道");
-        assertTrue(prompt.contains("直到它再次执行才可能读取"),
+        assertTrue(prompt.contains("emails remain queued until it runs again"),
                 "明确结束后的队员不会被邮件启动，再次运行才会读信");
         assertFalse(TeamPromptComposer.memberPrompt("人设", MEMBER, true)
-                        .contains("启动新任务或重新启动已结束的队员只用"),
+                        .contains("Use only `call_sub_agent` to start a new task or restart a finished teammate"),
                 "这条约束属于主理人职责，不得串到成员提示词里");
     }
 
@@ -125,30 +125,30 @@ class TeamPromptComposerTest {
     void memberDeliversArtifactsAndExplicitValidation() {
         String prompt = TeamPromptComposer.memberPrompt("人设", MEMBER, true);
 
-        assertTrue(prompt.contains("改动文件清单、自检结论（实际执行的命令与结果）、未决项"));
-        assertTrue(prompt.contains("主理人会核验产物"));
-        assertTrue(prompt.contains("把产物和验证记录写入工作目录"));
-        assertTrue(prompt.contains("交付通知只是补充"));
-        assertTrue(prompt.contains("未运行的检查必须如实说明"));
+        assertTrue(prompt.contains("list of modified files, self-check results (exact commands run and outcomes), and open items"));
+        assertTrue(prompt.contains("the commander verifies actual artifacts"));
+        assertTrue(prompt.contains("write artifacts and verification records to the workspace directory"));
+        assertTrue(prompt.contains("Delivery notices are supplemental"));
+        assertTrue(prompt.contains("explicitly report any checks not run"));
     }
 
     @Test
     @DisplayName("队员直接协调共享文件，无需通知主理人；主理人可向运行中的队员补充信息")
     void teamMailSupportsDirectCoordinationAndSupplementaryInformation() {
         String member = TeamPromptComposer.memberPrompt("人设", MEMBER, true);
-        assertTrue(member.contains("同一文件") && member.contains("同一工作区"));
-        assertTrue(member.contains("可回复你收到过的队友邮件"), "互发靠邮件注入文本里的 subSessionId 定位");
-        assertTrue(member.contains("无需通知主理人"));
-        assertTrue(member.contains("文件路径、准备修改的范围、执行顺序和交接条件"));
-        assertTrue(member.contains("队员互发邮件不会通知或唤醒主理人"));
-        assertTrue(member.contains("未收到回复不等于同意"));
-        assertTrue(member.contains("只有协商无法解决的冲突、任务范围变更或需要主理人决策的阻塞"));
-        assertTrue(member.contains("主理人也可以发邮件补充需求、约束或新发现"));
+        assertTrue(member.contains("same file") && member.contains("same workspace"));
+        assertTrue(member.contains("reply to an email you received from that teammate"), "互发靠邮件注入文本里的 subSessionId 定位");
+        assertTrue(member.contains("without notifying the commander"));
+        assertTrue(member.contains("file paths, planned edit range, execution order, and handoff conditions"));
+        assertTrue(member.contains("Emails between teammates do not notify or wake the commander"));
+        assertTrue(member.contains("silence does not equal agreement"));
+        assertTrue(member.contains("notify the commander only for unresolvable conflicts, scope changes, or blockers requiring commander decisions"));
+        assertTrue(member.contains("The commander may also email supplemental requirements, constraints, or new findings"));
 
         String commander = TeamPromptComposer.commanderPrompt("人设", COMMANDER);
-        assertTrue(commander.contains("向子会话补充需求、约束、接口约定或新发现"));
-        assertTrue(commander.contains("日常协调无需通知你"));
-        assertTrue(commander.contains("补充信息用 `send_mail_to_agent` 并指定那一路的 `subSessionId`"));
+        assertTrue(commander.contains("send supplemental requirements, constraints, interface agreements, or new findings to a sub-session"));
+        assertTrue(commander.contains("without notifying you"));
+        assertTrue(commander.contains("send supplemental info with `send_mail_to_agent` targeting that lane's `subSessionId`"));
     }
 
     @Test
@@ -157,20 +157,20 @@ class TeamPromptComposerTest {
         String writable = TeamPromptComposer.memberPrompt("人设", MEMBER, true);
         String readOnly = TeamPromptComposer.memberPrompt("人设", MEMBER, false);
 
-        String roster = TeamPromptComposer.roster(TEAM, 6L, "（暂无其他团队成员）");
+        String roster = TeamPromptComposer.roster(TEAM, 6L, "(No other team members)");
         assertTrue(readOnly.contains(roster), "名单渲染必须与可写成员逐字一致");
-        assertTrue(readOnly.contains("队员互发邮件不会通知或唤醒主理人"), "邮件协调规范不得因只读而缩水");
-        assertTrue(readOnly.contains("主理人也可以发邮件补充需求、约束或新发现"));
-        assertTrue(readOnly.contains("主理人的 subSessionId 是 500"), "只读成员同样要能写信给主理人");
+        assertTrue(readOnly.contains("Emails between teammates do not notify or wake the commander"), "邮件协调规范不得因只读而缩水");
+        assertTrue(readOnly.contains("The commander may also email supplemental requirements, constraints, or new findings"));
+        assertTrue(readOnly.contains("the commander's subSessionId is 500"), "只读成员同样要能写信给主理人");
 
-        assertTrue(readOnly.contains("只读团队成员"), "身份段声明只读");
-        assertTrue(readOnly.contains("只有只读权限"), "明确只读边界");
-        assertTrue(readOnly.contains("交由主理人处理"), "写不了的事说清楚交给谁");
-        assertFalse(readOnly.contains("把产物和验证记录写入工作目录"), "只读成员不得收到落盘要求");
-        assertFalse(readOnly.contains("未收到回复不等于同意"), "只读成员不存在抢写问题");
+        assertTrue(readOnly.contains("read-only collaborating team member"), "身份段声明只读");
+        assertTrue(readOnly.contains("nor write permissions"), "明确只读边界");
+        assertTrue(readOnly.contains("for the commander to handle"), "写不了的事说清楚交给谁");
+        assertFalse(readOnly.contains("write artifacts and verification records to the workspace directory"), "只读成员不得收到落盘要求");
+        assertFalse(readOnly.contains("silence does not equal agreement"), "只读成员不存在抢写问题");
 
-        assertTrue(writable.contains("把产物和验证记录写入工作目录"));
-        assertFalse(writable.contains("只有只读权限"));
+        assertTrue(writable.contains("write artifacts and verification records to the workspace directory"));
+        assertFalse(writable.contains("nor write permissions"));
     }
 
     @Test
@@ -179,14 +179,14 @@ class TeamPromptComposerTest {
         String writable = TeamPromptComposer.soloWorkerPrompt("人设", true);
         String readOnly = TeamPromptComposer.soloWorkerPrompt("人设", false);
 
-        assertTrue(writable.contains("# 交付要求"), "可写子代理按交付要求下发");
-        assertTrue(writable.contains("产物与验证记录必须落在工作目录里"));
-        assertFalse(writable.contains("只读权限"));
+        assertTrue(writable.contains("# Delivery Requirements"), "可写子代理按交付要求下发");
+        assertTrue(writable.contains("Artifacts and verification records must be written to the workspace directory"));
+        assertFalse(writable.contains("read-only permissions"));
 
-        assertTrue(readOnly.contains("# 权限边界与交付要求"), "只读子代理多一段权限边界");
-        assertTrue(readOnly.contains("被委派的只读子代理"));
-        assertTrue(readOnly.contains("交由委派方完成写入"));
-        assertFalse(readOnly.contains("产物与验证记录必须落在工作目录里"));
+        assertTrue(readOnly.contains("# Permission Boundaries and Delivery Requirements"), "只读子代理多一段权限边界");
+        assertTrue(readOnly.contains("delegated read-only sub-agent"));
+        assertTrue(readOnly.contains("for the delegator to persist"));
+        assertFalse(readOnly.contains("Artifacts and verification records must be written to the workspace directory"));
 
         assertTrue(writable.startsWith("人设") && readOnly.startsWith("人设"), "人设保留");
     }
@@ -201,9 +201,9 @@ class TeamPromptComposerTest {
 
         assertTrue(TeamPromptComposer.commanderPrompt(null,
                         TeamContext.commander(List.of(), 5L, COMMANDER_SESSION_ID, TEAM_DESCRIPTION))
-                .contains("（无可委派队友；请自行完成任务）"));
+                .contains("(No delegatable teammates available; complete the task yourself)"));
         assertTrue(TeamPromptComposer.memberPrompt(null, new TeamContext(null, 6L, COMMANDER_SESSION_ID, TEAM_DESCRIPTION), true)
-                .contains("（暂无其他团队成员）"));
+                .contains("(No other team members)"));
     }
 
     @Test
@@ -215,8 +215,8 @@ class TeamPromptComposerTest {
         String roster = TeamPromptComposer.roster(List.of(blank), 5L, "（空）");
 
         assertTrue(roster.contains("- id: 9"));
-        assertTrue(roster.contains("未知成员"), "缺名字用占位文案");
-        assertTrue(roster.contains("未提供能力描述"), "缺描述用占位文案");
+        assertTrue(roster.contains("Unknown member"), "缺名字用占位文案");
+        assertTrue(roster.contains("No capability description provided"), "缺描述用占位文案");
         assertFalse(roster.contains("null"), "不产生 null 字面量");
     }
 

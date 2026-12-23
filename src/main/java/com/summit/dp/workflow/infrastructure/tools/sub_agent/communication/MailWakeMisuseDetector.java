@@ -48,8 +48,8 @@ public class MailWakeMisuseDetector {
         }
 
         return Optional.of(String.format(
-                "注意：你正在尝试以不正确的方式委派并唤醒成员 —— 子会话 %d 当前没有在运行的执行，"
-                        + "这封邮件不会被读到。队员结束执行后即终态，不会再被任何消息唤醒；"
-                        + "要它做事请改用 call_sub_agent 委派。", recipientSessionId));
+                "Note: You are attempting to delegate/wake a member incorrectly — sub-session %d has no active running execution, "
+                        + "so this email will not be read. Once a teammate finishes execution it enters a terminal state and will not be woken by any message; "
+                        + "use call_sub_agent to assign new work instead.", recipientSessionId));
     }
 }

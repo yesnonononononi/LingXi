@@ -79,18 +79,18 @@ public class BusinessSystemPromptBuilder {
         List<String> sections = new ArrayList<>();
 
         String name = Objects.toString(personalization.getCommonAgentName(), "").trim();
-        if (!name.isEmpty()) sections.add("## 助手名字\n与用户交流时，使用用户指定的助手名字：\n" + name);
+        if (!name.isEmpty()) sections.add("## Assistant Name\nWhen communicating with the user, use the user-specified assistant name:\n" + name);
 
         String title = Objects.toString(personalization.getTitle(), "").trim();
-        if (!title.isEmpty()) sections.add("## 用户称呼\n称呼用户时，使用以下称呼：\n" + title);
+        if (!title.isEmpty()) sections.add("## User Title\nWhen addressing the user, use the following form of address:\n" + title);
 
         String style = Objects.toString(personalization.getReplyStyle(), "").trim();
-        if (!style.isEmpty()) sections.add("## 回复风格\n" + style);
+        if (!style.isEmpty()) sections.add("## Reply Style\n" + style);
 
         String instruction = Objects.toString(personalization.getCustomInstruction(), "").trim();
-        if (!instruction.isEmpty()) sections.add("## 用户偏好与自定义指令\n" + instruction);
+        if (!instruction.isEmpty()) sections.add("## User Preferences and Custom Instructions\n" + instruction);
 
-        return sections.isEmpty() ? "" : "# 用户个性化偏好\n\n" + String.join("\n\n", sections);
+        return sections.isEmpty() ? "" : "# User Personalization Preferences\n\n" + String.join("\n\n", sections);
     }
 
     /**

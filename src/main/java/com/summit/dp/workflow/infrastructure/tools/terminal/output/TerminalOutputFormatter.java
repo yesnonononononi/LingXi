@@ -19,7 +19,7 @@ public final class TerminalOutputFormatter {
             OutputRetention.headAndTail(OutputRetention.DEFAULT_HEAD_RATIO);
 
     private static final String FALLBACK_TRUNCATION_NOTE =
-            "[OUTPUT_TRUNCATED] 命令输出超过系统预算，已按首尾比例截断。";
+            "[OUTPUT_TRUNCATED] Command output exceeded the budget and was truncated (head/tail retained).";
     private static final String SHORT_TRUNCATION_NOTE = "[OUTPUT_TRUNCATED]";
 
     private TerminalOutputFormatter() {

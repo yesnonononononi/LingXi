@@ -31,17 +31,17 @@ import org.springframework.stereotype.Component;
     name = ToolCatalog.GET_CHECKLIST,
     executor = GetChecklistTool.class,
     description = """
-        按 checklistId 读取任意状态的清单快照（ACTIVE/COMPLETED/CLOSED/FAILED/UNFINISHED/DELETED 都可读），
-        用于复核已收口或已删除的历史；返回完整步骤正文、状态与进度版本。
-        只读，不改步骤、不推进版本、不产生 create_plan 审批卡片；需要继续干活时用 get_current_checklist。
-        归属取执行上下文，跨会话一律拒绝；清单不存在时 success 且 checklist 为 null。
-        本工具只读执行清单历史；create_plan 才会创建审批卡片。
+        Read a checklist snapshot by checklistId in any status (ACTIVE/COMPLETED/CLOSED/FAILED/UNFINISHED/DELETED)
+        to review closed or deleted history; returns full step text, statuses, and progressVersion.
+        Read-only: does not modify steps, advance versions, or create create_plan approval cards; use get_current_checklist to continue active work.
+        Session ownership is taken from execution context and cross-session access is rejected; returns success with checklist=null if not found.
+        This tool only reads execution checklist history; create_plan creates approval cards.
         """,
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "checklistId", value = @Value(
                 type = ValueType.INTEGER,
-                description = "权威快照中的清单标识；通常来自 get_current_checklist 或本地已有的回执。"))
+                description = "Checklist ID from an authoritative snapshot, typically from get_current_checklist or a prior receipt."))
         },
         required = {"checklistId"},
         additionalProperties = OptionalBoolean.FALSE),

@@ -38,19 +38,19 @@ import java.util.Objects;
 @Tool(
         id = ToolCatalog.LOAD_MEMORY,
         name = ToolCatalog.LOAD_MEMORY,
-        description = "读取当前项目的记忆 wiki 正文。省略 wikiName 时列出目录，返回 JSON 对象：total 为全部 wiki 数、"
-                + "returned 为本次返回数（受设置的篇数上限约束）、wikis 为 wiki 名称列表；total 大于 returned 说明目录被裁剪，"
-                + "请用 search_wiki 按关键词检索全部 wiki。大篇 wiki 可传入 1 基的 startLine / endLine 分段读取。",
+        description = "Read a project memory wiki body. Omit wikiName to list the catalog as JSON: total (all wiki count), "
+                + "returned (entries returned under the configured cap), and wikis (wiki names); if total > returned the catalog is truncated—"
+                + "use search_wiki to search all wikis by keyword. For large wikis, pass 1-based startLine / endLine to read in chunks.",
         executor = MemoryWikiLoader.class,
         parameters = @ObjectValue(properties = {
                 @ToolProperty(key = "wikiName", value = @Value(type = ValueType.STRING,
-                        description = "wiki 名称，相对 wiki 根目录、含 .md 扩展名，如 记忆系统.md 或 子目录/模块.md；"
-                                + "不要带 .lingxi/memory/wiki 前缀；省略时列出目录。")),
+                        description = "Wiki name relative to the wiki root with .md extension, e.g. memory-system.md or subdir/module.md; "
+                                + "do not include the .lingxi/memory/wiki prefix; omit to list the catalog.")),
                 @ToolProperty(key = "startLine", value = @Value(type = ValueType.INTEGER,
-                        description = "1 基起始行号（含），默认 1；仅在指定 wikiName 时生效。",
+                        description = "1-based inclusive start line (default 1); effective only when wikiName is specified.",
                         integerValue = @IntegerValue(minimum = 1))),
                 @ToolProperty(key = "endLine", value = @Value(type = ValueType.INTEGER,
-                        description = "1 基结束行号（含），默认到末行，不得小于 startLine；仅在指定 wikiName 时生效。",
+                        description = "1-based inclusive end line (defaults to last line, must be >= startLine); effective only when wikiName is specified.",
                         integerValue = @IntegerValue(minimum = 1)))
         }),
         concurrentPolicy = ConcurrentPolicy.CONCURRENT,
@@ -69,7 +69,7 @@ public class MemoryWikiLoader implements ToolExecutor {
         try {
             return load(toolExecution);
         } catch (Exception error) {
-            return ToolExecuteResult.err("读取记忆 wiki 失败: " + error.getMessage());
+            return ToolExecuteResult.err("Failed to load memory wiki: " + error.getMessage());
         }
     }
 
@@ -84,11 +84,11 @@ public class MemoryWikiLoader implements ToolExecutor {
         LoadMemoryArgument argument = parseArguments(toolExecution.getArgs());
         String wikiName = argument == null ? null : argument.getWikiName();
         // 显式传空串与「省略」语义不同，必须继续拒绝，不能一并降级成列目录。
-        throwIf(wikiName != null && wikiName.isBlank(), "记忆 wiki 名称不能为空，列目录请省略 wikiName");
+        throwIf(wikiName != null && wikiName.isBlank(), "wikiName must not be blank; omit wikiName to list the catalog");
 
         // 框架会给无工作空间的请求补进程目录，项目记忆必须先确认真实绑定。
         throwIf(ExecutionAttributes.readString(toolExecution.getAttributes(), ExecutionAttributes.CWD) == null,
-                "当前会话未指定项目，无法读取项目记忆 wiki；仍可继续交流，无需先选择工作空间");
+                "No project workspace is bound to this session, so project memory wiki cannot be read; you can continue the conversation without selecting a workspace");
 
         // 单例执行器必须按调用获取原型，构造器直接注入会把原型固定成共享实例。
         MemoryWikiManager manager = managers.getObject();
@@ -99,14 +99,14 @@ public class MemoryWikiLoader implements ToolExecutor {
         validateRange(argument.getStartLine(), argument.getEndLine());
 
         String detail = manager.findWikiDetail(wikiName.strip());
-        throwIf(detail == null, "未找到记忆 wiki，请省略 wikiName 查看当前项目目录");
+        throwIf(detail == null, "Memory wiki not found; omit wikiName to view the current project catalog");
         return ToolExecuteResult.success(formatDetail(detail, argument.getStartLine(), argument.getEndLine()));
     }
 
     private void validateRange(Integer startLine, Integer endLine) {
         throwIf((startLine != null && startLine < 1) || (endLine != null && endLine < 1),
-                "读取记忆 wiki 的行号从 1 开始");
-        throwIf(startLine != null && endLine != null && startLine > endLine, "读取记忆 wiki 的起始行不能大于结束行");
+                "Line numbers for reading a memory wiki start at 1");
+        throwIf(startLine != null && endLine != null && startLine > endLine, "startLine cannot be greater than endLine");
     }
 
     private String formatDetail(String detail, Integer startLine, Integer endLine) {
@@ -115,14 +115,14 @@ public class MemoryWikiLoader implements ToolExecutor {
             return detail;
         }
         if (detail.isEmpty()) {
-            throwIf(startLine != null && startLine > 1, "记忆 wiki 内容为空，起始行超出范围");
+            throwIf(startLine != null && startLine > 1, "Memory wiki is empty; startLine is out of range");
             return "";
         }
 
         List<String> lines = detail.lines().toList();
         int totalLines = lines.size();
         int start = Objects.requireNonNullElse(startLine, 1);
-        throwIf(start > totalLines, "读取记忆 wiki 的起始行超出范围: 共 " + totalLines + " 行");
+        throwIf(start > totalLines, "startLine is out of range: total " + totalLines + " lines");
         int requestedEnd = Objects.requireNonNullElse(endLine, totalLines);
         int targetEnd = Math.min(requestedEnd, totalLines);
 
@@ -143,11 +143,11 @@ public class MemoryWikiLoader implements ToolExecutor {
 
         if (shownEnd < targetEnd || shownEnd < totalLines) {
             if (!rangeRequested) {
-                numbered.append("\n\n[正文较长，共 ").append(totalLines).append(" 行，当前已展示 L1-")
-                        .append(shownEnd).append("；请用 startLine=").append(shownEnd + 1).append(" 继续分段读取]");
+                numbered.append("\n\n[Content is long: ").append(totalLines).append(" total lines, showing L1-")
+                        .append(shownEnd).append("; pass startLine=").append(shownEnd + 1).append(" to continue reading]");
             } else if (shownEnd < totalLines) {
-                numbered.append("\n\n[共 ").append(totalLines).append(" 行，当前展示 L").append(start).append('-')
-                        .append(shownEnd).append("；剩余内容可用 startLine=").append(shownEnd + 1).append(" 继续读取]");
+                numbered.append("\n\n[").append(totalLines).append(" total lines, showing L").append(start).append('-')
+                        .append(shownEnd).append("; pass startLine=").append(shownEnd + 1).append(" to read remaining lines]");
             }
         }
         return numbered.toString();

@@ -122,10 +122,10 @@ public class ReadImageToolExecutor implements PathFileToolExecutor {
         try {
             request = ToolArgumentReader.read(toolExecution.getArgs(), ReadImageRequest.class);
         } catch (Exception malformed) {
-            throw new ReadRejected("READ_FAILED", "参数无法解析，需要 {\"path\": \"...\"}");
+            throw new ReadRejected("READ_FAILED", "Failed to parse arguments; expected {\"path\": \"...\"}");
         }
         if (request == null || request.getPath() == null || request.getPath().isBlank()) {
-            throw new ReadRejected("READ_FAILED", "path 不能为空");
+            throw new ReadRejected("READ_FAILED", "path cannot be empty");
         }
         String displayPath = request.getPath().trim();
         log.info("读取工作区图片: path={}", displayPath);
@@ -134,7 +134,7 @@ public class ReadImageToolExecutor implements PathFileToolExecutor {
 
     private Workspace requireWorkspace(ToolExecution toolExecution) {
         Workspace workspace = toolExecution.getWorkspace();
-        if (workspace == null) throw new ReadRejected("READ_FAILED", "当前执行没有可用的工作区");
+        if (workspace == null) throw new ReadRejected("READ_FAILED", "No workspace is available for this execution");
         return workspace;
     }
 
@@ -145,21 +145,21 @@ public class ReadImageToolExecutor implements PathFileToolExecutor {
                     ? workspace.resolve(displayPath)
                     : workspace.resolveInside(displayPath);
         } catch (InvalidPathException invalid) {
-            throw new ReadRejected("READ_FAILED", "图片路径格式不正确");
+            throw new ReadRejected("READ_FAILED", "Invalid image path format");
         } catch (OutWorkSpaceException outside) {
             throw new ReadRejected("OUTSIDE_WORKSPACE",
-                    "只能读取工作区内的图片，读取工作区外图片请切换到完全访问档位: " + displayPath);
+                    "Image reading is restricted to the workspace; switch to Full Access mode to read images outside the workspace: " + displayPath);
         }
     }
 
     /** 缺少视觉能力或会话标识时无需读取文件。 */
     private long requireVisionSession(Map<String, Object> attributes) {
         if (!Boolean.TRUE.equals(attributes.get(ExecutionAttributes.MODEL_VISION))) {
-            throw new ReadRejected("VISION_UNAVAILABLE", "当前模型不支持直接读取图片，请改用文字描述或换用视觉模型");
+            throw new ReadRejected("VISION_UNAVAILABLE", "The current model does not support reading images directly; use text descriptions or switch to a vision-capable model");
         }
         Long sessionId = ExecutionAttributes.readLong(attributes, ExecutionAttributes.SESSION_ID);
         if (sessionId == null) {
-            throw new ReadRejected("READ_FAILED", "会话标识缺失，无法定位图片缓存");
+            throw new ReadRejected("READ_FAILED", "Session ID is missing; cannot locate image cache");
         }
         return sessionId;
     }
@@ -168,18 +168,18 @@ public class ReadImageToolExecutor implements PathFileToolExecutor {
         byte[] raw;
         try {
             if (!Files.isRegularFile(target)) {
-                throw new ReadRejected("READ_FAILED", "不是可读的图片文件: " + displayPath);
+                throw new ReadRejected("READ_FAILED", "Not a readable image file: " + displayPath);
             }
             if (Files.size(target) > MAX_BYTES) {
-                throw new ReadRejected("FILE_TOO_LARGE", "图片超过 " + (MAX_BYTES / 1024 / 1024) + "MB");
+                throw new ReadRejected("FILE_TOO_LARGE", "Image exceeds " + (MAX_BYTES / 1024 / 1024) + "MB");
             }
             WorkspaceFiles files = workspace.bridge().files();
             raw = files.readBytes(target, (int) MAX_BYTES).orElseThrow(() ->
-                    new ReadRejected("FILE_TOO_LARGE", "图片超过 " + (MAX_BYTES / 1024 / 1024) + "MB"));
+                    new ReadRejected("FILE_TOO_LARGE", "Image exceeds " + (MAX_BYTES / 1024 / 1024) + "MB"));
         } catch (IOException unreadable) {
             // 沙箱路径映射不等价时，宿主看不到这个文件；不要抛异常炸整轮。
             log.warn("读取图片失败: path={}", displayPath, unreadable);
-            throw new ReadRejected("SANDBOX_UNREADABLE", "该工作区无法按字节读取此文件: " + displayPath);
+            throw new ReadRejected("SANDBOX_UNREADABLE", "This workspace cannot read raw bytes from the file: " + displayPath);
         }
         return raw;
     }
@@ -188,8 +188,8 @@ public class ReadImageToolExecutor implements PathFileToolExecutor {
         ImageFormat format = ImageFormat.detect(raw);
         if (format != null) return format;
         String label = ImageFormat.unsupportedLabel(raw);
-        if (label != null) throw new ReadRejected("UNSUPPORTED_FORMAT", label + " 暂不支持，请先转换为 PNG/JPEG");
-        throw new ReadRejected("NOT_AN_IMAGE", "文件头不是 PNG/JPEG/GIF/BMP");
+        if (label != null) throw new ReadRejected("UNSUPPORTED_FORMAT", label + " is not supported yet; convert to PNG/JPEG first");
+        throw new ReadRejected("NOT_AN_IMAGE", "File header is not PNG/JPEG/GIF/BMP");
     }
 
     /** 尺寸闸门必须早于解码：一张解压炸弹不该被 {@code normalize} 先展开。 */
@@ -199,10 +199,10 @@ public class ReadImageToolExecutor implements PathFileToolExecutor {
             size = normalizer.probe(raw);
         } catch (IOException undecodable) {
             log.warn("图片尺寸探测失败: path={}", displayPath, undecodable);
-            throw new ReadRejected("NOT_AN_IMAGE", "图片解码失败，文件可能已损坏");
+            throw new ReadRejected("NOT_AN_IMAGE", "Failed to decode image; the file may be corrupted");
         }
         if ((long) size.width() * size.height() > ImageNormalizer.MAX_PIXELS) {
-            throw new ReadRejected("PIXEL_BOMB", "图片像素过大（" + size.width() + "×" + size.height() + "），请先压缩");
+            throw new ReadRejected("PIXEL_BOMB", "Image pixel count is too large (" + size.width() + "x" + size.height() + "); compress it first");
         }
     }
 
@@ -214,7 +214,7 @@ public class ReadImageToolExecutor implements PathFileToolExecutor {
             return new StoredImage(normalized, cached);
         } catch (IOException encodeFailed) {
             log.warn("图片规整失败: path={}", displayPath, encodeFailed);
-            throw new ReadRejected("READ_FAILED", "图片转换失败，请换一张图或先转为 PNG/JPEG");
+            throw new ReadRejected("READ_FAILED", "Image conversion failed; try another image or convert it to PNG/JPEG first");
         }
     }
 
@@ -231,13 +231,13 @@ public class ReadImageToolExecutor implements PathFileToolExecutor {
         image.put("width", normalized.width());
         image.put("height", normalized.height());
         image.put("bytes", normalized.data().length);
-        root.put("note", "图像随本次结果一并送达模型；移出图片窗口后可重新读取");
+        root.put("note", "The image is attached with this result; you can re-read it once it leaves the image window.");
         return root.toString();
     }
 
     /** 注入说明里唯一的文字依据：模型看不到图注，就看不出这张图对应哪个文件。 */
     private static String caption(String displayPath, ImageNormalizer.NormalizedImage normalized) {
-        return displayPath + "（" + normalized.width() + "×" + normalized.height() + "）";
+        return displayPath + " (" + normalized.width() + "x" + normalized.height() + ")";
     }
 
     private Map<String, Object> metadata(ImageCacheDirectory.CachedImage cached,

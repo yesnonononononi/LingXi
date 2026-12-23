@@ -43,10 +43,10 @@ class SearchFilesToolExecutorSkipCountTest {
         assertTrue(result.isSuccess(), result.getToolOutput());
         String output = result.getToolOutput();
         assertTrue(output.contains("a.txt:1: hello canary"), output);
-        assertTrue(output.contains("另跳过 1 个含 NUL 的文件"), output);
+        assertTrue(output.contains("Also skipped: 1 binary (NUL-containing) file(s)"), output);
         // 超限文件内容全是 0 字节，若判定顺序反了会被误报成含 NUL。
-        assertTrue(output.contains("1 个超 1MB 的文件"), output);
-        assertFalse(output.contains("2 个含 NUL 的文件"), output);
+        assertTrue(output.contains("1 file(s) exceeding 1MB"), output);
+        assertFalse(output.contains("2 binary (NUL-containing) file(s)"), output);
     }
 
     @Test
@@ -58,8 +58,8 @@ class SearchFilesToolExecutorSkipCountTest {
 
         assertTrue(result.isSuccess(), result.getToolOutput());
         String output = result.getToolOutput();
-        assertTrue(output.contains("未找到匹配内容"), output);
-        assertTrue(output.contains("另跳过 1 个含 NUL 的文件"), output);
+        assertTrue(output.contains("No matches found"), output);
+        assertTrue(output.contains("Also skipped: 1 binary (NUL-containing) file(s)"), output);
     }
 
     @Test
@@ -69,7 +69,7 @@ class SearchFilesToolExecutorSkipCountTest {
         ToolExecuteResult result = search("canary");
 
         assertTrue(result.isSuccess(), result.getToolOutput());
-        assertFalse(result.getToolOutput().contains("另跳过"), result.getToolOutput());
+        assertFalse(result.getToolOutput().contains("Also skipped"), result.getToolOutput());
     }
 
     @Test
@@ -85,7 +85,7 @@ class SearchFilesToolExecutorSkipCountTest {
         // 一个坏文件不该报销整次检索：其余文件照常出命中。
         assertTrue(output.contains("a.txt:1: hello canary"), output);
         assertTrue(output.contains("c.txt:1: canary once more"), output);
-        assertTrue(output.contains("另跳过 1 个读取异常的文件"), output);
+        assertTrue(output.contains("Also skipped: 1 unreadable file(s)"), output);
         // 坏文件确实没被读：它的内容一字也没进结果。
         assertFalse(output.contains(BOOM_FILE), output);
     }
@@ -100,8 +100,8 @@ class SearchFilesToolExecutorSkipCountTest {
         assertTrue(result.isSuccess(), result.getToolOutput());
         String output = result.getToolOutput();
         // 异常文件是盲区，没命中时更要说：否则「未找到」会被当成扫遍了全范围。
-        assertTrue(output.contains("未找到匹配内容"), output);
-        assertTrue(output.contains("另跳过 1 个读取异常的文件"), output);
+        assertTrue(output.contains("No matches found"), output);
+        assertTrue(output.contains("Also skipped: 1 unreadable file(s)"), output);
     }
 
     @Test

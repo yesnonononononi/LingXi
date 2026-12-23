@@ -31,19 +31,19 @@ import java.io.IOException;
 @Tool(
         id = ToolCatalog.WRITE_WIKI,
         name = ToolCatalog.WRITE_WIKI,
-        description = "创建、覆盖或追加当前项目的记忆 wiki（自动刷新项目 wiki 索引）。"
-                + "整篇重写用 OVERRIDE，增量用 APPEND，新建用 CREATE；只改既有正文的一小段请用 edit_wiki，不必重吐全文。"
-                + "返回写入摘要、增删行数与 warnings 提醒（单篇超限、目录超条数上限、疑似重名等）。",
+        description = "Create, overwrite, or append to a project memory wiki (automatically refreshes the project wiki index). "
+                + "Use OVERRIDE for full rewrite, APPEND for incremental addition, CREATE for new file only; for small targeted edits to existing content, use edit_wiki instead of rewriting the whole file. "
+                + "Returns a write summary, line diff counts, and warnings (per-file token limit, catalog entry limit, possible duplicate names, etc.).",
         executor = MemoryWikiWriter.class,
         parameters = @ObjectValue(
                 properties = {
                         @ToolProperty(key = "wikiName", value = @Value(type = ValueType.STRING,
-                                description = "wiki 名称，相对 wiki 根目录、含 .md 扩展名，如 记忆系统.md 或 子目录/模块.md；"
-                                        + "不要带 .lingxi/memory/wiki 前缀。")),
+                                description = "Wiki name relative to the wiki root with .md extension, e.g. memory-system.md or subdir/module.md; "
+                                        + "do not include the .lingxi/memory/wiki prefix.")),
                         @ToolProperty(key = "content", value = @Value(type = ValueType.STRING,
-                                description = "写入的 Markdown 正文或追加片段；APPEND 模式下不会自动补换行。")),
+                                description = "Markdown body or appended snippet to write; APPEND mode does not automatically prepend a newline.")),
                         @ToolProperty(key = "mode", value = @Value(type = ValueType.STRING,
-                                description = "写入模式：CREATE 仅新建（存在则报错），OVERRIDE 新建或覆盖全文（默认），APPEND 末尾追加。",
+                                description = "Write mode: CREATE (new file only, errors if exists), OVERRIDE (create or overwrite full file, default), APPEND (append to end).",
                                 stringValue = @StringValue(enums = {"CREATE", "OVERRIDE", "APPEND"})))
                 },
                 required = {"wikiName", "content"}),
@@ -61,17 +61,17 @@ public class MemoryWikiWriter implements ToolExecutor {
         try {
             return write(toolExecution);
         } catch (Exception error) {
-            return ToolExecuteResult.err("写入记忆 wiki 失败: " + error.getMessage());
+            return ToolExecuteResult.err("Failed to write memory wiki: " + error.getMessage());
         }
     }
 
     private ToolExecuteResult write(ToolExecution toolExecution) throws IOException {
         throwIf(ExecutionAttributes.readString(toolExecution.getAttributes(), ExecutionAttributes.CWD) == null,
-                "当前会话未指定项目，无法写入项目记忆 wiki；仍可继续交流，无需先选择工作空间");
+                "No project workspace is bound to this session, so project memory wiki cannot be written; you can continue the conversation without selecting a workspace");
 
         WriteWikiArgument argument = ToolArgumentReader.read(toolExecution.getArgs(), WriteWikiArgument.class);
-        throwIf(argument.getWikiName() == null || argument.getWikiName().isBlank(), "记忆 wiki 名称不能为空");
-        throwIf(argument.getContent() == null, "写入记忆 wiki 时必须提供 content；只想改一小段请使用 edit_wiki");
+        throwIf(argument.getWikiName() == null || argument.getWikiName().isBlank(), "wikiName must not be blank");
+        throwIf(argument.getContent() == null, "content is required when writing a memory wiki; use edit_wiki for a small targeted edit");
 
         MemoryWikiManager manager = managers.getObject();
         MemoryWikiManager.WriteOutcome outcome = manager.writeWiki(toolExecution.getWorkspace(),
