@@ -33,8 +33,8 @@ export function useAgentsTab() {
   const agentForm = ref({
     name: '',
     modelId: '' as number | string,
-    /** 跟随当前默认模型：勾上时只传开关，不绑具体模型 */
-    followDefaultModel: false,
+    /** 跟随当前默认模型：勾上时只传开关，不绑具体模型；新建默认跟随 */
+    followDefaultModel: true,
     description: '',
     avatar: '',
     prompt: '',
@@ -237,7 +237,7 @@ export function useAgentsTab() {
     agentForm.value = {
       name: '',
       modelId: modelsList.value[0]?.id ?? '',
-      followDefaultModel: false,
+      followDefaultModel: true,
       description: '',
       avatar: '',
       prompt: '',

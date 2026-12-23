@@ -74,7 +74,7 @@ const agentFormName = ref('');
 const agentFormDesc = ref('');
 const agentFormPrompt = ref('');
 const agentFormModelId = ref<number | string>('');
-const agentFormFollowDefaultModel = ref(false);
+const agentFormFollowDefaultModel = ref(true);
 const agentFormToolList = ref<string[]>([]);
 
 const loadAgents = async () => {
@@ -158,7 +158,7 @@ const openCreateAgent = () => {
   agentFormDesc.value = '';
   agentFormPrompt.value = '';
   agentFormToolList.value = [];
-  agentFormFollowDefaultModel.value = false;
+  agentFormFollowDefaultModel.value = true;
   agentFormModelId.value = props.models?.[0]?.id ?? '';
   showAgentForm.value = true;
 };
@@ -215,7 +215,7 @@ const closeAgentForm = () => {
   agentFormDesc.value = '';
   agentFormPrompt.value = '';
   agentFormToolList.value = [];
-  agentFormFollowDefaultModel.value = false;
+  agentFormFollowDefaultModel.value = true;
   agentFormModelId.value = props.models?.[0]?.id ?? '';
   agentDetailError.value = '';
 };
@@ -305,6 +305,8 @@ const handleSaveAgent = async () => {
         prompt: agentFormPrompt.value.trim(),
         followDefaultModel,
         modelId,
+        // 这里不提供档位选择：新建的成员智能体跟随默认档位（子执行继承主会话档位）。
+        followDefaultPermission: true,
         toolList: agentFormToolList.value.length > 0 ? [...agentFormToolList.value] : undefined,
       });
 
