@@ -10,7 +10,6 @@ import org.apache.sshd.common.util.net.SshdSocketAddress;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.net.ServerSocket;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -68,10 +67,10 @@ public class SshTunnelRegistry {
         ExplicitPortForwardingTracker tracker = null;
         try {
             session = SshClientSetup.connect(client, target, CONNECT_TIMEOUT_MILLIS);
-            int localPort = freeLocalPort();
             tracker = session.createLocalPortForwardingTracker(
-                    new SshdSocketAddress("127.0.0.1", localPort),
+                    new SshdSocketAddress("127.0.0.1", 0),
                     new SshdSocketAddress("127.0.0.1", remotePort));
+            int localPort = tracker.getBoundAddress().getPort();
             tunnels.put(key, new Tunnel(client, session, tracker, localPort));
             return localPort;
         } catch (IOException e) {
@@ -93,12 +92,6 @@ public class SshTunnelRegistry {
         Tunnel existing = tunnels.remove(key);
         if (existing != null) {
             existing.close();
-        }
-    }
-
-    private static int freeLocalPort() throws IOException {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
         }
     }
 

@@ -18,6 +18,7 @@ import java.util.List;
 public record LocalBackendBundle(Path stageDir, Manifest manifest) {
 
     public static final String MANIFEST_NAME = "manifest.json";
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final List<String> CANDIDATES =
             List.of("resources/backend", "backend", ".", "frontend/build/backend/" + PlatformId.currentId());
 
@@ -64,7 +65,6 @@ public record LocalBackendBundle(Path stageDir, Manifest manifest) {
         if (applicationDirectory == null) {
             return null;
         }
-        ObjectMapper json = new ObjectMapper();
         Path root = applicationDirectory.toAbsolutePath().normalize();
         for (String candidate : CANDIDATES) {
             Path stageDir = root.resolve(candidate).normalize();
@@ -73,7 +73,7 @@ public record LocalBackendBundle(Path stageDir, Manifest manifest) {
                 continue;
             }
             try {
-                Manifest manifest = json.readValue(Files.readAllBytes(manifestFile), Manifest.class);
+                Manifest manifest = JSON.readValue(Files.readAllBytes(manifestFile), Manifest.class);
                 if (manifest.platform() != null && manifest.appSha256() != null && manifest.jvmArgs() != null) {
                     return new LocalBackendBundle(stageDir, manifest);
                 }

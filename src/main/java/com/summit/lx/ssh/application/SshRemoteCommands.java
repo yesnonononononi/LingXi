@@ -59,11 +59,6 @@ public final class SshRemoteCommands {
         return "sh -c " + shellQuote(command);
     }
 
-    /** 把 stdin 送来的 tar.gz 就地解到安装根：{@code app/}、{@code runtime/} 都按归档内路径落位。 */
-    public static String unpackFromStdin(String profile) {
-        return "tar -xzf - -C " + rootExpression(profile);
-    }
-
     /**
      * 先解压到独立暂存目录，确认目标层目录完整后再替换旧目录并清理暂存目录，避免旧依赖 jar 残留。
      */
@@ -93,7 +88,7 @@ public final class SshRemoteCommands {
         return "cat > " + tmp + " && mv -f " + tmp + " " + target;
     }
 
-    /** 读远端 minifest；不存在时输出为空而不是报错。 */
+    /** 读远端 manifest.json；不存在时输出为空而不是报错。 */
     public static String readManifest(String profile) {
         return "cat " + rootExpression(profile) + "/manifest.json 2>/dev/null || true";
     }

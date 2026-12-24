@@ -20,6 +20,7 @@ const BACKENDS_FILE: &str = "backends.json";
 const TOKEN_DIR: &str = "tokens";
 const RENEW_MARGIN_SECS: i64 = 60;
 const BACKEND_HOST_ID_TTL: Duration = Duration::from_secs(30);
+const IDENTITY_CHANGED_MSG: &str = "后端身份已变化（实例标识或签署密钥指纹不符），可能是后端被重建，也可能是有人在冒充。确认无误后请删除该后端的记录并重新接入。";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -338,12 +339,7 @@ impl RemoteIdentity {
             .call_json(&format!("{base}/remote/identity"), None)
             .await?;
         if let Some(exp) = expected {
-            if remote.instance_id != exp.instance_id || remote.fingerprint != exp.fingerprint {
-                return Err(IdentityError::new(
-                    "IDENTITY_CHANGED",
-                    "后端身份已变化（实例标识或签署密钥指纹不符），可能是后端被重建，也可能是有人在冒充。确认无误后请删除该后端的记录并重新接入。",
-                ));
-            }
+            ensure_identity_matches(&remote, exp)?;
         }
         Ok(remote)
     }
@@ -434,12 +430,7 @@ impl RemoteIdentity {
         let Some(previous) = self.find_entry_by_instance(&remote.instance_id)? else {
             return Ok(None);
         };
-        if remote.fingerprint != previous.fingerprint {
-            return Err(IdentityError::new(
-                "IDENTITY_CHANGED",
-                "后端身份已变化（实例标识或签署密钥指纹不符），可能是后端被重建，也可能是有人在冒充。确认无误后请删除该后端的记录并重新接入。",
-            ));
-        }
+        ensure_identity_matches(&remote, &previous)?;
         self.refresh_base_url(&previous, base).map(Some)
     }
 
@@ -483,12 +474,15 @@ impl RemoteIdentity {
     /// 用一次性接入码接入后端。
     pub async fn bootstrap(&self, req: RemoteBootstrapRequest) -> Result<RemoteBackendEntry, IdentityError> {
         let base = normalize_base(&req.base_url)?;
-        // 地址变了但后端身份还是原来那台：按实例标识找回旧记录，不让用户重新接入
-        let existing = match self.find_entry(&base)? {
-            Some(entry) => Some(entry),
-            None => self.adopt_known_backend(&base).await?,
-        };
-        self.verify_backend(&base, existing.as_ref()).await?;
+        // 已有记录时按记录校验身份；地址变了时 adopt_known_backend 已拉过并核对 /remote/identity，避免重复请求
+        match self.find_entry(&base)? {
+            Some(entry) => {
+                self.verify_backend(&base, Some(&entry)).await?;
+            }
+            None => {
+                self.adopt_known_backend(&base).await?;
+            }
+        }
 
         let id = self.ensure_identity()?;
         let device_name = req.device_name.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| base.clone());
@@ -612,6 +606,13 @@ impl HostIdentity {
         }
         remote_host_id.as_deref() == Some(local.as_str())
     }
+}
+
+fn ensure_identity_matches(remote: &RemoteIdentityResp, expected: &RemoteBackendEntry) -> Result<(), IdentityError> {
+    if remote.instance_id != expected.instance_id || remote.fingerprint != expected.fingerprint {
+        return Err(IdentityError::new("IDENTITY_CHANGED", IDENTITY_CHANGED_MSG));
+    }
+    Ok(())
 }
 
 fn host_fingerprint(raw: &str) -> String {

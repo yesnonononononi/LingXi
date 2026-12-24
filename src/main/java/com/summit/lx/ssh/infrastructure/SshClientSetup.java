@@ -92,6 +92,12 @@ final class SshClientSetup {
         }
     }
 
+    /** 提取可读的异常信息；消息为空时退回异常类名。 */
+    static String messageOf(Throwable error) {
+        String message = error.getMessage();
+        return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
+    }
+
     /**
      * 只记结论的主机 key 校验器：部署路径不需要阶段归因，失败后据此分辨「主机 key 不对」与「认证失败」。
      */

@@ -279,7 +279,7 @@ const manifest = writeManifest(stageDir, {
   jvmArgs: DEFAULT_JVM_ARGS,
 });
 
-if (packTar) packBundles();
+if (packTar) packBundles(manifest);
 
 console.log('\n[backend-runtime] 完成');
 console.log(`  platform   ${platform}`);
@@ -320,7 +320,7 @@ function sha256Text(text) {
  *   backend-app-<version>.tar.gz                 仅 app/（平台无关）
  *   backend-runtime-<version>-<platform>.tar.gz   仅 runtime/ + manifest.json（平台相关，不含 app.jsa）
  */
-function packBundles() {
+function packBundles(manifest) {
   const releaseDir = path.join(frontendRoot, 'release', 'bundles');
   fs.mkdirSync(releaseDir, { recursive: true });
   const appTar = path.join(releaseDir, `backend-app-${productVersion}.tar.gz`);
@@ -329,7 +329,14 @@ function packBundles() {
     if (fs.existsSync(target)) fs.rmSync(target, { force: true });
   }
   run('tar', ['-czf', appTar, 'app'], { cwd: stageDir });
-  run('tar', ['-czf', runtimeTar, 'runtime', 'manifest.json'], { cwd: stageDir });
+  // 分发用 runtime 包不含 app.jsa，包内清单必须如实写成 hasAppcds: false，而不动桌面包的 stageDir/manifest.json
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingxi-runtime-manifest-'));
+  try {
+    writeManifest(tmpDir, { ...manifest, hasAppcds: false });
+    run('tar', ['-czf', runtimeTar, '-C', stageDir, 'runtime', '-C', tmpDir, 'manifest.json']);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
   console.log(`\n[backend-runtime] 分层 tar 已产出:`);
   console.log(`  ${path.relative(repoRoot, appTar)} (${(fs.statSync(appTar).size / 1024 / 1024).toFixed(1)} MB)`);
   console.log(`  ${path.relative(repoRoot, runtimeTar)} (${(fs.statSync(runtimeTar).size / 1024 / 1024).toFixed(1)} MB)`);

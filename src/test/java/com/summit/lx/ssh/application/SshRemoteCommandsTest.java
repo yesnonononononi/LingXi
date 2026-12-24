@@ -28,8 +28,6 @@ class SshRemoteCommandsTest {
         assertTrue(prepare.contains("chmod 700"));
         assertTrue(prepare.contains("\"$HOME/.lingxi-remote/ops\""));
         assertTrue(prepare.contains("/app") && prepare.contains("/logs"));
-
-        assertTrue(SshRemoteCommands.unpackFromStdin("ops").startsWith("tar -xzf - -C"));
     }
 
     @Test

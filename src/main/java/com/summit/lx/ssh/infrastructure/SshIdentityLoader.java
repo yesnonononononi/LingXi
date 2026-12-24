@@ -67,14 +67,9 @@ final class SshIdentityLoader {
                     loaded++;
                 }
             } catch (IOException | GeneralSecurityException e) {
-                problems.add("私钥加载失败(" + keyFile + "): " + messageOf(e));
+                problems.add("私钥加载失败(" + keyFile + "): " + SshClientSetup.messageOf(e));
             }
         }
         return loaded;
-    }
-
-    private static String messageOf(Throwable error) {
-        String message = error.getMessage();
-        return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
     }
 }

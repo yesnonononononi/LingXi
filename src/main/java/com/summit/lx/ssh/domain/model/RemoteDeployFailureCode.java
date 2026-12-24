@@ -10,8 +10,6 @@ public enum RemoteDeployFailureCode {
     HOST_KEY_MISMATCH,
     /** 私钥不可用或认证被拒。 */
     SSH_AUTH_FAILED,
-    /** SSH 通道本身不通，或远端命令非零退出。 */
-    SSH_EXEC_FAILED,
     /** 远端不是受支持的 Linux 平台。 */
     UNSUPPORTED_PLATFORM,
     /** 远端是 musl 且没有可用的系统 Java 21+，glibc 运行时镜像也上不去。 */

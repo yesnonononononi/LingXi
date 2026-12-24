@@ -45,3 +45,25 @@ test('启动参数以 bundle 清单为准，相对 jar 路径配工作目录，�
     '工作目录改成 bundle 根后，Java 侧读到的 user.dir 必须钉回用户数据目录'
   );
 });
+
+test('Rust 兜底 JVM 参数与构建脚本一致，JS 与 Java 接入协议版本一致', async () => {
+  const { pathToFileURL } = require('node:url');
+  const bundleModule = await import(pathToFileURL(path.join(__dirname, '../scripts/backend-bundle.mjs')).href);
+
+  const rustArgsBlock = /const DEFAULT_JVM_ARGS:\s*&\[&str\]\s*=\s*&\[([\s\S]*?)\];/.exec(backendRs);
+  assert.ok(rustArgsBlock, 'backend.rs 缺少 DEFAULT_JVM_ARGS');
+  const rustArgs = [...rustArgsBlock[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(rustArgs, bundleModule.DEFAULT_JVM_ARGS, 'backend.rs 兜底 JVM 参数必须与 backend-bundle.mjs 逐项一致');
+
+  const appBuildInfo = fs.readFileSync(
+    path.join(__dirname, '../../src/main/java/com/summit/lx/shared/build/AppBuildInfo.java'),
+    'utf8'
+  );
+  const javaProtocol = /public static final int PROTOCOL_VERSION\s*=\s*(\d+);/.exec(appBuildInfo);
+  assert.ok(javaProtocol, 'AppBuildInfo.java 缺少 PROTOCOL_VERSION');
+  assert.equal(
+    Number(javaProtocol[1]),
+    bundleModule.PROTOCOL_VERSION,
+    'backend-bundle.mjs 与 AppBuildInfo.java 的 PROTOCOL_VERSION 必须一致'
+  );
+});

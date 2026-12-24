@@ -102,7 +102,7 @@ public class SshdHostProber implements SshHostProber {
                     "TCP 连接被拒绝: " + target.host() + ":" + target.port(), startedAt);
         } catch (IOException e) {
             return tcpFailure(target, FailureCode.CONNECT_FAILED,
-                    "TCP 连接失败: " + messageOf(e), startedAt);
+                    "TCP 连接失败: " + SshClientSetup.messageOf(e), startedAt);
         }
     }
 
@@ -125,7 +125,7 @@ public class SshdHostProber implements SshHostProber {
         } catch (IOException e) {
             FailureCode code = causedByTimeout(e) ? FailureCode.HANDSHAKE_TIMEOUT : FailureCode.HANDSHAKE_FAILED;
             return new SshProbeResult(target, null, presentFingerprint(verifier), HostKeyStatus.NOT_REACHED,
-                    new Failure(code, "无法建立 SSH 会话: " + messageOf(e)),
+                    new Failure(code, "无法建立 SSH 会话: " + SshClientSetup.messageOf(e)),
                     elapsedMillis(startedAt));
         }
         try {
@@ -166,7 +166,7 @@ public class SshdHostProber implements SshHostProber {
                     ? FailureCode.HANDSHAKE_TIMEOUT
                     : FailureCode.HANDSHAKE_FAILED;
             return new SshProbeResult(target, null, fingerprint, status,
-                    new Failure(code, "SSH 握手失败: " + messageOf(sessionFailure)),
+                    new Failure(code, "SSH 握手失败: " + SshClientSetup.messageOf(sessionFailure)),
                     elapsedMillis(startedAt));
         }
         return new SshProbeResult(target, null, fingerprint, status,
@@ -192,7 +192,7 @@ public class SshdHostProber implements SshHostProber {
         } catch (IOException e) {
             FailureCode code = causedByTimeout(e) ? FailureCode.AUTH_TIMEOUT : FailureCode.AUTH_FAILED;
             return new SshProbeResult(target, banner, fingerprint, HostKeyStatus.MATCHED,
-                    new Failure(code, "公钥认证失败: " + messageOf(e)), elapsedMillis(startedAt));
+                    new Failure(code, "公钥认证失败: " + SshClientSetup.messageOf(e)), elapsedMillis(startedAt));
         }
         return new SshProbeResult(target, banner, fingerprint, HostKeyStatus.MATCHED, null, elapsedMillis(startedAt));
     }
@@ -216,11 +216,6 @@ public class SshdHostProber implements SshHostProber {
             }
         }
         return false;
-    }
-
-    private static String messageOf(Throwable error) {
-        String message = error.getMessage();
-        return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
     }
 
     private static long elapsedMillis(long startedAtNanos) {
