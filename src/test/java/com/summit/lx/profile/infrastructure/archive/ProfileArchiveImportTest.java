@@ -98,7 +98,7 @@ class ProfileArchiveImportTest {
         Map<String, String> files = new LinkedHashMap<>();
         files.put(ProfileArchive.MANIFEST_FILE, "{\"formatVersion\":1}");
         files.put("models.json", "{这不是数组}");
-        byte[] archive = new ProfileCipher().encrypt(new ProfileArchive(target).zip(files), PASSWORD);
+        byte[] archive = new ProfileCipher().encrypt(archiveFor(target).zip(files), PASSWORD);
 
         ClientException error = assertThrows(ClientException.class, () -> serviceFor(target).importArchive(
                 new MockMultipartFile("file", "corrupt.lxprofile", "application/octet-stream", archive), PASSWORD));
@@ -115,7 +115,7 @@ class ProfileArchiveImportTest {
         Map<String, String> files = new LinkedHashMap<>();
         files.put(ProfileArchive.MANIFEST_FILE, "{\"formatVersion\":2}");
         files.put("settings.json", "[]");
-        byte[] archive = new ProfileCipher().encrypt(new ProfileArchive(directory).zip(files), PASSWORD);
+        byte[] archive = new ProfileCipher().encrypt(archiveFor(directory).zip(files), PASSWORD);
 
         ClientException error = assertThrows(ClientException.class, () -> serviceFor(directory).importArchive(
                 new MockMultipartFile("file", "future.lxprofile", "application/octet-stream", archive), PASSWORD));
@@ -131,13 +131,108 @@ class ProfileArchiveImportTest {
         assertTrue(error.getMessage().contains("12"), "口令下限是安全边界，必须在服务层挡住");
     }
 
+    @Test
+    void blankPasswordIsRejected() {
+        ProfileArchiveService service = serviceFor(root);
+
+        ClientException error = assertThrows(ClientException.class, () -> service.export("            "));
+        assertTrue(error.getMessage().contains("12"), "纯空白口令必须被拒绝");
+    }
+
+    @Test
+    void emptyConfigDirExportIsRejected() throws IOException {
+        Path empty = prepare("empty-config");
+        ClientException error = assertThrows(ClientException.class, () -> serviceFor(empty).export(PASSWORD));
+        assertTrue(error.getMessage().contains("没有可导出的配置"), "零配置目录不应产出空包");
+    }
+
+    @Test
+    void hostMcpEntriesAreExcludedOnExportAndPreservedOnImportWithoutIdCollision() throws IOException {
+        Path source = prepare("mcp-source");
+        Files.writeString(source.resolve("mcp.json"), """
+                [
+                  {"id":1,"name":"source-browser","source":"HOST","url":"http://127.0.0.1:41001/mcp","headers":"{\\"Authorization\\":\\"Bearer src-token\\"}"},
+                  {"id":2,"name":"user-github","source":"USER","url":"https://example.com/mcp"}
+                ]
+                """);
+
+        Path target = prepare("mcp-target");
+        Files.writeString(target.resolve("mcp.json"), """
+                [
+                  {"id":2,"name":"target-browser","source":"HOST","url":"http://127.0.0.1:42002/mcp","headers":"{\\"Authorization\\":\\"Bearer dst-token\\"}"},
+                  {"id":9,"name":"old-user-mcp","source":"USER","url":"https://old.example.com/mcp"}
+                ]
+                """);
+
+        byte[] exported = serviceFor(source).export(PASSWORD);
+        Map<String, String> rawEntries = archiveFor(source).unzip(new ProfileCipher().decrypt(exported, PASSWORD));
+        assertFalse(rawEntries.get("mcp.json").contains("src-token"), "来源机宿主临时令牌不得进包");
+        assertFalse(rawEntries.get("mcp.json").contains("source-browser"), "来源机宿主 MCP 记录不得进包");
+        assertTrue(rawEntries.get("mcp.json").contains("user-github"), "用户自配 MCP 记录必须保留");
+
+        serviceFor(target).importArchive(
+                new MockMultipartFile("file", "mcp.lxprofile", "application/octet-stream", exported), PASSWORD);
+
+        JsonNode merged = mapper.readTree(Files.readString(target.resolve("mcp.json")));
+        assertEquals(2, merged.size(), "导入后应包含包内用户 MCP 与目标机原有 HOST MCP");
+        assertEquals("user-github", merged.get(0).path("name").asText());
+        assertEquals("target-browser", merged.get(1).path("name").asText());
+        assertTrue(merged.get(1).path("headers").asText().contains("dst-token"), "目标机宿主令牌必须保留");
+        assertFalse(merged.get(0).path("id").asLong() == merged.get(1).path("id").asLong(),
+                "目标机 HOST 记录 ID 与包内记录冲突时必须重新分配");
+    }
+
+    @Test
+    void acpSecurityRulesAndUserMemoryRoundTripWithBackup() throws IOException {
+        Path source = prepare("full-source");
+        Files.writeString(source.resolve("acp-peers.json"),
+                "[{\"id\":1,\"peerKey\":\"codex\",\"name\":\"Codex\",\"command\":\"codex-acp\"}]");
+        Files.writeString(source.resolve("sandbox-security-rule-files.json"),
+                "[{\"id\":1,\"revision\":2,\"rules\":[]}]");
+        Files.writeString(source.resolve("sandbox-security-rule-terminal.json"),
+                "[{\"id\":1,\"revision\":1,\"rules\":[]}]");
+        Files.writeString(source.resolve("sandbox-security-rule-net.json"),
+                "[{\"id\":1,\"revision\":3,\"rules\":[]}]");
+        Path sourceMemory = source.resolve("memory/user/memory.md");
+        Files.createDirectories(sourceMemory.getParent());
+        Files.writeString(sourceMemory, "# 用户偏好\n- 使用中文回复\n");
+
+        Path targetNew = prepare("full-target-new");
+        byte[] exported = serviceFor(source).export(PASSWORD);
+        ProfileImportReportVO reportNew = serviceFor(targetNew).importArchive(
+                new MockMultipartFile("file", "full.lxprofile", "application/octet-stream", exported), PASSWORD);
+
+        assertEquals(1, reportNew.applied().get("acp-peers.json"));
+        assertEquals(1, reportNew.applied().get("sandbox-security-rule-files.json"));
+        assertEquals(1, reportNew.applied().get("sandbox-security-rule-terminal.json"));
+        assertEquals(1, reportNew.applied().get("sandbox-security-rule-net.json"));
+        assertEquals(1, reportNew.applied().get(ProfileArchive.USER_MEMORY_FILE));
+        assertTrue(Files.readString(targetNew.resolve("acp-peers.json")).contains("codex-acp"));
+        assertEquals("# 用户偏好\n- 使用中文回复\n", Files.readString(targetNew.resolve("memory/user/memory.md")));
+
+        Path targetExisting = prepare("full-target-existing");
+        Path existingMemory = targetExisting.resolve("memory/user/memory.md");
+        Files.createDirectories(existingMemory.getParent());
+        Files.writeString(existingMemory, "# 旧记忆\n");
+        ProfileImportReportVO reportExisting = serviceFor(targetExisting).importArchive(
+                new MockMultipartFile("file", "full.lxprofile", "application/octet-stream", exported), PASSWORD);
+        assertEquals("# 旧记忆\n",
+                Files.readString(Path.of(reportExisting.backupDir()).resolve(ProfileArchive.USER_MEMORY_FILE)),
+                "覆盖用户长期记忆前必须先备份原文件");
+        assertEquals("# 用户偏好\n- 使用中文回复\n", Files.readString(existingMemory));
+    }
+
     private Path prepare(String name) throws IOException {
         Path directory = root.resolve(name);
         Files.createDirectories(directory);
         return directory;
     }
 
+    private ProfileArchive archiveFor(Path directory) {
+        return new ProfileArchive(directory, directory.resolve("memory/user/memory.md"));
+    }
+
     private ProfileArchiveService serviceFor(Path directory) {
-        return new ProfileArchiveService(new ProfileArchive(directory), new ProfileCipher(), new ObjectMapper());
+        return new ProfileArchiveService(archiveFor(directory), new ProfileCipher(), new ObjectMapper());
     }
 }

@@ -699,6 +699,113 @@ async fn image_save(
     Ok(media::save_image(app, bytes, suggested_name).await)
 }
 
+const PROFILE_MAGIC: &[u8] = b"LXPROFILE2";
+const PROFILE_HEADER_MIN_LEN: usize = 10 + 4 + 16 + 12;
+const PROFILE_MAX_BYTES: usize = 64 * 1024 * 1024;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProfileSaveResult {
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    canceled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+fn sanitize_profile_file_name(raw: Option<&str>) -> String {
+    let base = raw
+        .unwrap_or("")
+        .split(['/', '\\'])
+        .last()
+        .unwrap_or("")
+        .chars()
+        .map(|c| {
+            if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || (c as u32) < 32
+            {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect::<String>();
+    let cleaned = base.trim().to_string();
+    if cleaned.is_empty() {
+        return "lingxi-profile.lxprofile".to_string();
+    }
+    if cleaned.to_ascii_lowercase().ends_with(".lxprofile") {
+        cleaned
+    } else {
+        format!("{cleaned}.lxprofile")
+    }
+}
+
+#[tauri::command]
+async fn profile_save(
+    webview: Webview,
+    app: AppHandle,
+    bytes: Vec<u8>,
+    suggested_name: Option<String>,
+) -> Result<ProfileSaveResult, String> {
+    ensure_main(&webview)?;
+    if bytes.len() <= PROFILE_HEADER_MIN_LEN
+        || bytes.len() > PROFILE_MAX_BYTES
+        || !bytes.starts_with(PROFILE_MAGIC)
+    {
+        return Ok(ProfileSaveResult {
+            ok: false,
+            canceled: None,
+            path: None,
+            error: Some("配置包内容无效，无法保存".to_string()),
+        });
+    }
+    let safe_name = sanitize_profile_file_name(suggested_name.as_deref());
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_file_name(&safe_name)
+            .add_filter("LingXi 配置包", &["lxprofile"])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let Some(target) = picked else {
+        return Ok(ProfileSaveResult {
+            ok: false,
+            canceled: Some(true),
+            path: None,
+            error: None,
+        });
+    };
+
+    let Ok(path) = target.into_path() else {
+        return Ok(ProfileSaveResult {
+            ok: false,
+            canceled: None,
+            path: None,
+            error: Some("保存路径无效".to_string()),
+        });
+    };
+
+    Ok(match fs::write(&path, &bytes) {
+        Ok(()) => ProfileSaveResult {
+            ok: true,
+            canceled: None,
+            path: Some(path.to_string_lossy().to_string()),
+            error: None,
+        },
+        Err(e) => ProfileSaveResult {
+            ok: false,
+            canceled: None,
+            path: None,
+            error: Some(format!("保存配置包失败: {e}")),
+        },
+    })
+}
+
 #[tauri::command]
 fn edit_command(webview: Webview, command: String) -> Result<bool, String> {
     ensure_main(&webview)?;
@@ -1778,6 +1885,7 @@ pub fn run() {
             background_clear,
             image_copy,
             image_save,
+            profile_save,
             edit_command,
             notify_show,
             notification_set_hover,
@@ -1895,5 +2003,23 @@ mod tests {
         assert!(!is_allowed_main_external_url("javascript:alert(1)"));
         assert!(!is_allowed_main_external_url("file:///C:/Windows/win.ini"));
         assert!(!is_allowed_main_external_url("tauri://localhost"));
+    }
+
+    #[test]
+    fn sanitize_profile_file_name_guards_path_and_extension() {
+        assert_eq!(sanitize_profile_file_name(None), "lingxi-profile.lxprofile");
+        assert_eq!(sanitize_profile_file_name(Some("   ")), "lingxi-profile.lxprofile");
+        assert_eq!(
+            sanitize_profile_file_name(Some("dir/sub\\my:profile*.lxprofile")),
+            "my_profile_.lxprofile"
+        );
+        assert_eq!(
+            sanitize_profile_file_name(Some("backup-2026")),
+            "backup-2026.lxprofile"
+        );
+        assert_eq!(
+            sanitize_profile_file_name(Some("backup.LXPROFILE")),
+            "backup.LXPROFILE"
+        );
     }
 }

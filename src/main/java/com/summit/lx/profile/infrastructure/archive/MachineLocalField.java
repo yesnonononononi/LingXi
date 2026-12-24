@@ -10,7 +10,7 @@ import java.util.List;
  * 新增一处就漏一处。清单只有一个定义点，导出与导入两条路径共用，避免口径漂移。</p>
  *
  * <p><b>不带过去会怎样</b>：{@code storage.dataDir} 决定 H2 库位置，带过去会让新机器的库指向老机器
- * 的目录，表现为「数据全丢了」且不报错；{@code hostDir} 指向不存在的目录，工作区直接不可用。</p>
+ * 的目录，表现为「数据全丢了」且不报错；{@code storage.skillDir} 指向不存在的目录，技能静默不可用。</p>
  *
  * <p>字段用「记录内的嵌套路径」定位（如 {@code settings.json} 单例记录里的 {@code storage.dataDir}）：
  * 配置文件都是嵌套 JSON，用扁平键名定位不到嵌套字段。</p>
@@ -20,9 +20,7 @@ public enum MachineLocalField {
     /** 数据目录：决定 H2 库文件位置。 */
     DATA_DIR("settings.json", List.of("storage", "dataDir")),
     /** 技能目录：用户在设置页指定的本机路径。 */
-    SKILL_DIR("settings.json", List.of("storage", "skillDir")),
-    /** 工作区宿主目录：本机真实路径，换机器必须重新选择。 */
-    WORKSPACE_HOST_DIR("workspaces.json", List.of("hostDir"));
+    SKILL_DIR("settings.json", List.of("storage", "skillDir"));
 
     private final String file;
     private final List<String> path;

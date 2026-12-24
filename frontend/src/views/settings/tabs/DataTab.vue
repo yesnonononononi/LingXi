@@ -4,7 +4,7 @@ import {useConfirm} from '../../../composables/useConfirm';
 import LxInput from '../../../components/common/LxInput.vue';
 import {useI18n} from '../../../i18n';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
-import {openDirectoryPicker, relaunchApp, revealFileInFolder} from '../../../utils/platform';
+import {openDirectoryPicker, relaunchApp, revealFileInFolder, saveProfilePackageFile} from '../../../utils/platform';
 import {useExecutionCleanup} from './useExecutionCleanup';
 import {useStorageUsage} from './useStorageUsage';
 import {ProfileAPI, type ProfileImportReport} from '../../../services/profile';
@@ -38,8 +38,6 @@ const isDark = computed(() => props.isDark === true);
 /** 页内分栏：一屏只放一件事，标签本身就是这一块的标题。 */
 const activeSection = ref<DataSection>(props.section ?? 'storage');
 watch(() => props.section, (next) => {
-  if (next) activeSection.value = next;
-});watch(() => props.section, (next) => {
   if (next) activeSection.value = next;
 });
 // 打开「数据清理」分栏才扫盘：一次遍历几百毫秒，其他分栏的用户不该等它。
@@ -159,20 +157,25 @@ const generatePassword = async (): Promise<void> => {
 };
 
 const requirePassword = (): boolean => {
-  if (profilePassword.value.length >= 12) return true;
+  if (profilePassword.value.length >= 12 && profilePassword.value.trim().length > 0) return true;
   toast(t('settings.data.profilePasswordRequired'), 'danger');
   return false;
 };
 
-/** 浏览器与桌面端通用：用 a[download] 触发保存，不依赖额外桌面 IPC。 */
-const saveBlob = (blob: Blob, fileName: string): void => {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  // 立即释放会让部分 Chromium/WebView 版本读到空 URL，延后释放更稳
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+const PROFILE_MAGIC = 'LXPROFILE2';
+const PROFILE_HEADER_MIN_LEN = 42;
+
+/** 本地时间生成包文件名，避免东八区凌晨用 UTC 串少一天，并保留时分区分同日多次导出。 */
+const buildProfileFileName = (now = new Date()): string => {
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+  return `lingxi-profile-${stamp}.lxprofile`;
+};
+
+/** 正向校验密文包头，防止代理 HTML 或空响应被当成 .lxprofile 落盘。 */
+const isValidProfilePackage = async (blob: Blob): Promise<boolean> => {
+  if (blob.size <= PROFILE_HEADER_MIN_LEN) return false;
+  return (await blob.slice(0, PROFILE_MAGIC.length).text()) === PROFILE_MAGIC;
 };
 
 /**
@@ -211,8 +214,18 @@ const exportPackage = async (): Promise<void> => {
       toast(errorMessage, 'danger');
       return;
     }
-    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    saveBlob(blob, `lingxi-profile-${stamp}.lxprofile`);
+    if (!await isValidProfilePackage(blob)) {
+      toast(t('settings.data.profileInvalidPackage'), 'danger');
+      return;
+    }
+    const saved = await saveProfilePackageFile(blob, buildProfileFileName());
+    if (saved.outcome === 'canceled') {
+      return;
+    }
+    if (saved.outcome === 'failed') {
+      toast(saved.error || t('settings.data.profileExportErr'), 'danger');
+      return;
+    }
     toast(t('settings.data.profileExportDone'), 'success');
   } catch (error) {
     toast(resolveUserFacingMessage(error, t('settings.data.profileExportErr')), 'danger');

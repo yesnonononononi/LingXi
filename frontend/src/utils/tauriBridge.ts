@@ -29,6 +29,7 @@ import type {
   DesktopUpdaterAPI,
   NotifyActivation,
   NotifyRequest,
+  ProfileSaveResult,
   RemoteAuthRenewal,
   RemoteBackendEntry,
   RemoteBootstrapRequest,
@@ -94,6 +95,7 @@ export const SHELL_CMD = {
   backgroundClear: 'background_clear',
   imageCopy: 'image_copy',
   imageSave: 'image_save',
+  profileSave: 'profile_save',
   editCommand: 'edit_command',
   notifyShow: 'notify_show',
   notificationSetHover: 'notification_set_hover',
@@ -464,6 +466,8 @@ export function installTauriMainBridge(): void {
       save: (bytes: ArrayBuffer, suggestedName: string) =>
         invoke<ImageSaveResult>(SHELL_CMD.imageSave, {bytes: toByteArray(bytes), suggestedName}),
     },
+    saveProfilePackage: (bytes: ArrayBuffer, suggestedName: string) =>
+      invoke<ProfileSaveResult>(SHELL_CMD.profileSave, {bytes: toByteArray(bytes), suggestedName}),
     edit: (command: TextEditCommand) => invoke<boolean>(SHELL_CMD.editCommand, {command}),
 
     // 自绘通知窗口

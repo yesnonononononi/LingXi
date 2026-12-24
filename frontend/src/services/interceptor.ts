@@ -175,6 +175,31 @@ export function toApiError(error: unknown): ApiError {
 }
 
 /**
+ * 异步归一 axios 错误：`responseType: 'blob'` 端点返回非 2xx JSON 时，
+ * axios 也会把响应体包成 Blob，需要先读出其中的 `errMsg` 再交回统一分类。
+ */
+async function toApiErrorAsync(error: unknown): Promise<ApiError> {
+  const axiosError = error as AxiosError<unknown> | undefined;
+  const response = axiosError?.response;
+  if (response?.data instanceof Blob && response.data.type.includes('application/json')) {
+    try {
+      const parsed = JSON.parse(await response.data.text()) as { errMsg?: string };
+      const errMsg = parsed.errMsg?.trim();
+      if (errMsg) {
+        const kind = classifyHttpStatus(response.status);
+        return new ApiError(kind, describeKind(kind), {
+          status: response.status,
+          rawMessage: errMsg,
+        });
+      }
+    } catch {
+      // JSON 解不开则回退同步分类文案
+    }
+  }
+  return toApiError(error);
+}
+
+/**
  * 交互式请求的默认预算（毫秒）。
  *
  * <p><b>这不是「所有请求」的预算</b>，而是「点一下就该有反应」的请求的预算：列表、详情、
@@ -245,7 +270,7 @@ http.interceptors.response.use(
     if (config && (error as AxiosError).response?.status === 401) {
       return retryAfterTokenRefresh(config as InternalAxiosRequestConfig & Record<string, unknown>);
     }
-    return Promise.reject(toApiError(error));
+    return Promise.reject(await toApiErrorAsync(error));
   }
 );
 

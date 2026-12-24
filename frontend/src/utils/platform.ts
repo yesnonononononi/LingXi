@@ -354,6 +354,8 @@ export interface DesktopAPI {
    * 「写剪贴板」与「弹系统保存对话框」这两件渲染层做不到的事。</p>
    */
   image?: DesktopImageAPI;
+  /** 原生保存加密配置包（桌面端弹出保存对话框并校验 LXPROFILE2 包头）。Web 端为 undefined。 */
+  saveProfilePackage?: (bytes: ArrayBuffer, suggestedName: string) => Promise<ProfileSaveResult>;
 }
 
 /** 已安装插件的清单：只描述身份，插件改了哪些界面由插件自己决定。 */
@@ -819,6 +821,55 @@ export async function runTextEditCommand(command: TextEditCommand): Promise<bool
     console.error('执行文本命令失败:', err);
     return false;
   }
+}
+
+/** 配置包原生保存结果（桌面端 IPC 契约）。 */
+export interface ProfileSaveResult {
+  readonly ok: boolean;
+  readonly canceled?: boolean;
+  readonly path?: string;
+  readonly error?: string;
+}
+
+/** 配置包导出落盘结局：区分成功、用户取消与失败，避免假成功提示。 */
+export type ProfileSaveOutcome =
+  | { outcome: 'saved'; path?: string }
+  | { outcome: 'canceled' }
+  | { outcome: 'failed'; error?: string };
+
+/**
+ * 保存加密配置包：桌面端弹系统保存对话框，Web 端回退到浏览器下载。
+ */
+export async function saveProfilePackageFile(
+  blob: Blob,
+  suggestedName: string,
+): Promise<ProfileSaveOutcome> {
+  const bridge = isDesktop() ? window.desktopAPI?.saveProfilePackage : undefined;
+  if (bridge) {
+    try {
+      const result = await bridge(await blob.arrayBuffer(), suggestedName);
+      if (result.ok) {
+        return { outcome: 'saved', path: result.path };
+      }
+      if (result.canceled) {
+        return { outcome: 'canceled' };
+      }
+      return { outcome: 'failed', error: result.error };
+    } catch (err) {
+      console.error('保存配置包失败:', err);
+      return { outcome: 'failed', error: err instanceof Error ? err.message : undefined };
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = suggestedName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // 立即释放会让部分 Chromium/WebView 版本读到空 URL，延后释放更稳
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return { outcome: 'saved' };
 }
 
 /** 图片保存的结果。`saved` 与 `canceled` 都是正常结局，只有 `failed` 需要用户重试。 */

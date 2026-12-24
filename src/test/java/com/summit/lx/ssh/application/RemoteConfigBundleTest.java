@@ -39,15 +39,35 @@ class RemoteConfigBundleTest {
                 [{"id":"w1","hostDir":"D:\\\\code"}]
                 """, StandardCharsets.UTF_8);
         Files.writeString(configDir.resolve("mcp-auth.json"), "{\"oauth\":true}", StandardCharsets.UTF_8);
+        Files.writeString(configDir.resolve("mcp.json"),
+                """
+                [
+                  {"id":1,"name":"host-browser","source":"HOST","url":"http://127.0.0.1:41000/mcp"},
+                  {"id":2,"name":"user-mcp","source":"USER","url":"https://example.com/mcp"}
+                ]
+                """, StandardCharsets.UTF_8);
+        Files.writeString(configDir.resolve("acp-peers.json"),
+                "[{\"id\":1,\"peerKey\":\"codex\",\"command\":\"codex-acp\"}]", StandardCharsets.UTF_8);
+        Files.writeString(configDir.resolve("sandbox-security-rule-files.json"),
+                "[{\"id\":1,\"revision\":1,\"rules\":[]}]", StandardCharsets.UTF_8);
+        Path memoryFile = configDir.getParent().resolve("memory/user/memory.md");
+        Files.createDirectories(memoryFile.getParent());
+        Files.writeString(memoryFile, "# local memory\n", StandardCharsets.UTF_8);
 
         RemoteConfigBundle bundle = new RemoteConfigBundle(
-                new ProfileArchive(configDir.resolve("settings.json").toString()));
+                new ProfileArchive(configDir.resolve("settings.json").toString(), memoryFile.toString()));
 
         RemoteConfigBundle.Prepared seeded = bundle.prepare(Map.of());
         assertTrue(seeded.files().containsKey("settings.json"));
         assertTrue(seeded.files().containsKey("models.json"));
+        assertTrue(seeded.files().containsKey("acp-peers.json"));
+        assertTrue(seeded.files().containsKey("sandbox-security-rule-files.json"));
+        assertFalse(seeded.files().containsKey(ProfileArchive.USER_MEMORY_FILE), "用户记忆不属于远端 config/ 同步口径");
         assertFalse(seeded.files().containsKey("workspaces.json"));
         assertFalse(seeded.files().containsKey("mcp-auth.json"));
+        assertFalse(seeded.files().get("mcp.json").contains("host-browser"), "宿主瞬态 MCP 不得同步到远端");
+        assertTrue(seeded.files().get("mcp.json").contains("user-mcp"), "用户自配 MCP 应同步到远端");
+        assertEquals(1, seeded.counts().get("mcp.json"));
         assertFalse(seeded.files().get("settings.json").contains("win"), "本机路径不得带到远端");
         assertTrue(seeded.clearedFields().contains("settings.json:storage.dataDir"));
         assertTrue(seeded.clearedFields().contains("settings.json:storage.skillDir"));

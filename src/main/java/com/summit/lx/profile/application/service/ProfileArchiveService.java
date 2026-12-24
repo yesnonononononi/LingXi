@@ -34,7 +34,8 @@ import java.util.stream.Stream;
  * <p><b>导入是整包覆盖</b>：包里带的受管配置直接替换本机同名文件，不做逐条合并。因此
  * 「覆盖前备份」不是可选装饰 —— 没有它，一次点错就无法回到导入前，属于不可恢复的失败。</p>
  *
- * <p>导入后无需重启：配置仓储每次访问都重新读文件，覆盖写立刻对运行中的进程生效。</p>
+ * <p><b>写完不等于生效</b>：覆盖写盘后，模型运行时连接、MCP 连接以及前端已加载的设置仍持有内存态，
+ * 因此导入完成后需要提示用户重启应用以重新加载。</p>
  */
 @Slf4j
 @Service
@@ -68,9 +69,13 @@ public class ProfileArchiveService {
     /** 导出：读本机配置 → 剥离机器相关字段 → 打 zip → 口令加密。 */
     public byte[] export(String password) {
         requirePassword(password);
-        ProfileArchive.StrippedPayload stripped = archive.strip(archive.readManaged());
-        Map<String, String> files = stripped.files();
-        files.put(ProfileArchive.MANIFEST_FILE, manifest(files, stripped.clearedFields()));
+        Map<String, String> managed = archive.readProfileFiles();
+        if (managed.isEmpty()) {
+            throw new ClientException("当前没有可导出的配置");
+        }
+        ProfileArchive.StrippedPayload stripped = archive.strip(managed);
+        Map<String, String> files = new LinkedHashMap<>(stripped.files());
+        files.put(ProfileArchive.MANIFEST_FILE, manifest(stripped.files(), stripped.clearedFields()));
         return cipher.encrypt(archive.zip(files), password);
     }
 
@@ -86,7 +91,7 @@ public class ProfileArchiveService {
         // 写盘之前先校验并计数：任何一项内容是坏的，都不该让本机配置目录先被污染。
         Map<String, Integer> applied = archive.countsOf(stripped.files());
         // 剥离的是「来源机器的路径」，不是「目标机的路径」：目标机原有数据目录必须留住。
-        Map<String, String> merged = archive.retainMachineLocalFields(stripped.files(), archive.readManaged());
+        Map<String, String> merged = archive.retainMachineLocalFields(stripped.files(), archive.readProfileFiles());
         Path backup = backupExisting();
         archive.writeManaged(merged);
 
@@ -151,7 +156,7 @@ public class ProfileArchiveService {
         Path target = archive.backupRoot().resolve(BACKUP_PREFIX + LocalDateTime.now().format(BACKUP_STAMP));
         try {
             Files.createDirectories(target);
-            for (Map.Entry<String, String> entry : archive.readManaged().entrySet()) {
+            for (Map.Entry<String, String> entry : archive.readProfileFiles().entrySet()) {
                 Files.writeString(target.resolve(entry.getKey()), entry.getValue(), StandardCharsets.UTF_8);
             }
         } catch (IOException e) {
@@ -186,8 +191,8 @@ public class ProfileArchiveService {
     }
 
     private void requirePassword(String password) {
-        if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
-            throw new ClientException("口令至少 " + MIN_PASSWORD_LENGTH + " 位");
+        if (password == null || password.isBlank() || password.length() < MIN_PASSWORD_LENGTH) {
+            throw new ClientException("口令至少 " + MIN_PASSWORD_LENGTH + " 位，且不能全为空白");
         }
     }
 

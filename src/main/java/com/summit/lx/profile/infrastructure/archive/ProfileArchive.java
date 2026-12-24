@@ -32,13 +32,19 @@ import java.util.zip.ZipOutputStream;
  * {@code lingxi.config.*.path} 覆盖项，但只有测试会改写其中某一个；真实运行一律落在同一目录。
  * 若将来某个文件被单独指到别处，导出会漏掉它 —— 这是刻意选择的简单口径，改动覆盖项时需同步此处。</p>
  *
- * <p><b>包内一律是 JSON 数组</b>：受管配置都是同构的记录列表，数组才能谈「几条记录」。
- * 两类文件因此明确排除：</p>
+ * <p><b>受管配置文件与用户记忆</b>：受管 JSON 文件均为同构记录数组，覆盖偏好设置、模型、提供商、
+ * 智能体、团队、MCP、个性化、外部 ACP 智能体与三类沙箱安全规则。另有用户级跨项目长期记忆
+ * {@code user-memory.md}（对应 {@code lingxi.memory.user.location}），以 UTF-8 Markdown 原样纳入离线配置包
+ * （不进入 SSH {@code RemoteConfigBundle} 的 {@code readManaged()} 口径，避免写进远端 {@code config/}）。
+ * 以下记录或文件明确排除：</p>
  * <ul>
  *   <li>{@code mcp-auth.json} —— OAuth 运行期凭据，落盘形态是对象而非数组，且令牌会随刷新反复变化，
  *       它的持有方首次读盘后常驻内存、任何刷新都会把导入的内容回写覆盖，搬过去也只是个会被下一秒抹掉的假象；</li>
  *   <li>{@code workspaces.json} —— 记录的是本机目录映射，{@code hostDir} 换机器必然失效，而工作区
- *       既没有重绑路径的接口、缺目录又无法打开，导入只会得到一批不可用也改不了的僵尸记录。</li>
+ *       既没有重绑路径的接口、缺目录又无法打开，导入只会得到一批不可用也改不了的僵尸记录；</li>
+ *   <li>{@code mcp.json} 中 {@code source = "HOST"} 的记录 —— 内置浏览器与插件 MCP 网关登记的
+ *       本机临时回环端点与随机令牌，只对当前宿主机当前进程有效；导出与 SSH 同步时剔除，
+ *       导入时保留目标机原有的宿主记录（ID 冲突时重新分配），避免跨机出现死端口僵尸记录。</li>
  * </ul>
  *
  * <p><b>包内容只用 UTF-8 文本</b>：与 {@code JsonListCodec} 落盘格式一致，导入后可直接覆盖，
@@ -55,10 +61,20 @@ public class ProfileArchive {
             "agents.json",
             "teams.json",
             "mcp.json",
-            "personalization.json");
+            "personalization.json",
+            "acp-peers.json",
+            "sandbox-security-rule-files.json",
+            "sandbox-security-rule-terminal.json",
+            "sandbox-security-rule-net.json");
+
+    /** 包内用户级跨项目长期记忆条目名（对应 {@code lingxi.memory.user.location} 的 Markdown 文件）。 */
+    public static final String USER_MEMORY_FILE = "user-memory.md";
 
     /** 包内清单文件名；它不是受管配置，导入时不落盘。 */
     public static final String MANIFEST_FILE = "manifest.json";
+
+    private static final String MCP_FILE = "mcp.json";
+    private static final String MCP_HOST_SOURCE = "HOST";
 
     /** 导入前的备份目录（相对配置根目录）。 */
     private static final String BACKUP_DIR = ".backup";
@@ -70,16 +86,24 @@ public class ProfileArchive {
     private static final int MAX_TOTAL_BYTES = 64 * 1024 * 1024;
 
     private final Path configDir;
+    private final Path userMemoryFile;
     private final ObjectMapper mapper;
 
     @Autowired
     public ProfileArchive(
-            @Value("${lingxi.config.settings.path:${user.home}/.lingxi/config/settings.json}") String settingsPath) {
-        this(Path.of(settingsPath).toAbsolutePath().normalize().getParent());
+            @Value("${lingxi.config.settings.path:${user.home}/.lingxi/config/settings.json}") String settingsPath,
+            @Value("${lingxi.memory.user.location:${lingxi.home:${user.home}/.lingxi}/memory/user/memory.md}") String userMemoryPath) {
+        this(Path.of(settingsPath).toAbsolutePath().normalize().getParent(),
+                Path.of(userMemoryPath).toAbsolutePath().normalize());
     }
 
-    ProfileArchive(Path configDir) {
+    public ProfileArchive(String settingsPath) {
+        this(Path.of(settingsPath).toAbsolutePath().normalize().getParent(), null);
+    }
+
+    ProfileArchive(Path configDir, Path userMemoryFile) {
         this.configDir = configDir;
+        this.userMemoryFile = userMemoryFile;
         this.mapper = new ObjectMapper();
     }
 
@@ -109,7 +133,20 @@ public class ProfileArchive {
         return files;
     }
 
-    /** 只保留受管文件：包内可能夹带其它条目，不该让它们进入报告或落盘。清单文件保留，它不落盘。 */
+    /** 读取离线配置包全部内容：受管 JSON 配置与用户级长期记忆（若存在）。 */
+    public Map<String, String> readProfileFiles() {
+        Map<String, String> files = readManaged();
+        if (userMemoryFile != null && Files.isRegularFile(userMemoryFile)) {
+            try {
+                files.put(USER_MEMORY_FILE, Files.readString(userMemoryFile, StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                throw new ClientException("读取现有配置失败：" + USER_MEMORY_FILE, e);
+            }
+        }
+        return files;
+    }
+
+    /** 只保留受管文件与用户级长期记忆：包内可能夹带其它条目，不该让它们进入报告或落盘。清单文件保留，它不落盘。 */
     public Map<String, String> restrictToManaged(Map<String, String> files) {
         Map<String, String> managed = new LinkedHashMap<>();
         String manifest = files.get(MANIFEST_FILE);
@@ -122,10 +159,14 @@ public class ProfileArchive {
                 managed.put(name, content);
             }
         }
+        String memoryContent = files.get(USER_MEMORY_FILE);
+        if (memoryContent != null) {
+            managed.put(USER_MEMORY_FILE, memoryContent);
+        }
         return managed;
     }
 
-    /** 覆盖写入包里携带的受管配置；包里没有的文件保持本机原样。 */
+    /** 覆盖写入包里携带的受管配置与用户级长期记忆；包里没有的文件保持本机原样。 */
     public void writeManaged(Map<String, String> files) {
         for (String name : MANAGED_FILES) {
             String content = files.get(name);
@@ -137,6 +178,19 @@ public class ProfileArchive {
                         temporary -> Files.writeString(temporary, content, StandardCharsets.UTF_8));
             } catch (IOException e) {
                 throw new ClientException("写入配置失败：" + name, e);
+            }
+        }
+        String memoryContent = files.get(USER_MEMORY_FILE);
+        if (userMemoryFile != null && memoryContent != null) {
+            try {
+                Path parent = userMemoryFile.getParent();
+                if (parent != null) {
+                    Files.createDirectories(parent);
+                }
+                AtomicFileWriter.write(userMemoryFile,
+                        temporary -> Files.writeString(temporary, memoryContent, StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                throw new ClientException("写入配置失败：" + USER_MEMORY_FILE, e);
             }
         }
     }
@@ -183,7 +237,7 @@ public class ProfileArchive {
     }
 
     /**
-     * 剥离机器相关字段：导出与导入共用同一份判据。
+     * 剥离机器相关字段与宿主瞬态记录：导出与导入共用同一份判据。
      *
      * @return 剥离后的内容，以及实际被清掉的字段标识（供导入报告展示）
      */
@@ -193,11 +247,15 @@ public class ProfileArchive {
         for (Map.Entry<String, String> entry : files.entrySet()) {
             String name = entry.getKey();
             List<MachineLocalField> rules = MachineLocalField.ofFile(name);
-            if (rules.isEmpty()) {
+            boolean isMcp = MCP_FILE.equals(name);
+            if (rules.isEmpty() && !isMcp) {
                 stripped.put(name, entry.getValue());
                 continue;
             }
             List<Map<String, Object>> rows = readRows(name, entry.getValue());
+            if (isMcp) {
+                rows.removeIf(ProfileArchive::isHostMcp);
+            }
             for (Map<String, Object> row : rows) {
                 for (MachineLocalField rule : rules) {
                     if (removeField(row, rule.path())) {
@@ -234,6 +292,9 @@ public class ProfileArchive {
     }
 
     private String retainMachineLocalFields(String fileName, String imported, String existing) {
+        if (MCP_FILE.equals(fileName)) {
+            return retainHostMcpEntries(fileName, imported, existing);
+        }
         List<MachineLocalField> rules = MachineLocalField.ofFile(fileName);
         if (rules.isEmpty()) {
             return imported;
@@ -258,6 +319,58 @@ public class ProfileArchive {
             }
         }
         return writeRows(importedRows);
+    }
+
+    /** 保留目标机原有的宿主自建 MCP 记录；若 ID 与包内记录冲突则重新分配。 */
+    private String retainHostMcpEntries(String fileName, String imported, String existing) {
+        List<Map<String, Object>> existingRows = readRows(fileName, existing);
+        List<Map<String, Object>> hostRows = existingRows.stream()
+                .filter(ProfileArchive::isHostMcp)
+                .toList();
+        if (hostRows.isEmpty()) {
+            return imported;
+        }
+        List<Map<String, Object>> importedRows = readRows(fileName, imported);
+        Set<Long> usedIds = new LinkedHashSet<>();
+        long maxId = 0L;
+        for (Map<String, Object> row : importedRows) {
+            Long id = toLongId(row.get("id"));
+            if (id != null) {
+                usedIds.add(id);
+                if (id > maxId) {
+                    maxId = id;
+                }
+            }
+        }
+        for (Map<String, Object> hostRow : hostRows) {
+            Map<String, Object> copy = new LinkedHashMap<>(hostRow);
+            Long id = toLongId(copy.get("id"));
+            if (id == null || !usedIds.add(id)) {
+                long reassigned = ++maxId;
+                copy.put("id", reassigned);
+                usedIds.add(reassigned);
+            }
+            importedRows.add(copy);
+        }
+        return writeRows(importedRows);
+    }
+
+    private static boolean isHostMcp(Map<String, Object> row) {
+        return row.get("source") instanceof String s && MCP_HOST_SOURCE.equalsIgnoreCase(s.trim());
+    }
+
+    private static Long toLongId(Object value) {
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        if (value instanceof String s) {
+            try {
+                return Long.parseLong(s.trim());
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     /** 配置是嵌套 JSON：机器相关字段按记录内的路径定位，中间缺层即视为没有该字段。 */
@@ -312,6 +425,10 @@ public class ProfileArchive {
     public Map<String, Integer> countsOf(Map<String, String> files) {
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (Map.Entry<String, String> entry : files.entrySet()) {
+            if (USER_MEMORY_FILE.equals(entry.getKey())) {
+                counts.put(entry.getKey(), 1);
+                continue;
+            }
             counts.put(entry.getKey(), readRows(entry.getKey(), entry.getValue()).size());
         }
         return counts;
