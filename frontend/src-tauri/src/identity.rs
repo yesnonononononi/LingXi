@@ -52,8 +52,14 @@ pub struct RemoteBackendEntry {
     pub device_fingerprint: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub added_at: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub has_token: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_config_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_profile: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,6 +76,12 @@ pub struct RemoteBootstrapRequest {
     pub code: String,
     pub device_name: Option<String>,
     pub kind: Option<String>,
+    #[serde(default)]
+    pub ssh_target: Option<String>,
+    #[serde(default)]
+    pub ssh_config_path: Option<String>,
+    #[serde(default)]
+    pub ssh_profile: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -129,6 +141,7 @@ struct BootstrapResp {
     expires_in_seconds: Option<i64>,
 }
 
+#[derive(Debug)]
 pub struct IdentityError {
     pub code: &'static str,
     pub message: String,
@@ -410,6 +423,9 @@ impl RemoteIdentity {
                             code,
                             device_name: None,
                             kind: Some("DESKTOP".to_string()),
+                            ssh_target: None,
+                            ssh_config_path: None,
+                            ssh_profile: None,
                         })
                         .await?;
                     return self
@@ -507,6 +523,24 @@ impl RemoteIdentity {
             )
             .await?;
 
+        let req_ssh_target = clean_opt(req.ssh_target);
+        let req_ssh_config_path = clean_opt(req.ssh_config_path);
+        let req_ssh_profile = clean_opt(req.ssh_profile);
+        let existing_backends = self.read_backends();
+        let previous = existing_backends
+            .iter()
+            .find(|item| item.instance_id == res.instance_id);
+        // 重新配对时若未重新传入 SSH 来源，继承原记录的 SSH 绑定，避免覆盖成空
+        let (ssh_target, ssh_config_path, ssh_profile) = if req_ssh_target.is_some() {
+            (req_ssh_target, req_ssh_config_path, req_ssh_profile)
+        } else {
+            (
+                previous.and_then(|item| item.ssh_target.clone()),
+                previous.and_then(|item| item.ssh_config_path.clone()),
+                previous.and_then(|item| item.ssh_profile.clone()),
+            )
+        };
+
         let entry = RemoteBackendEntry {
             base_url: base.clone(),
             alias: custom_alias.unwrap_or_default(),
@@ -518,10 +552,12 @@ impl RemoteIdentity {
             device_fingerprint: res.device_fingerprint,
             added_at: Some(Utc::now().to_rfc3339()),
             has_token: Some(true),
+            ssh_target,
+            ssh_config_path,
+            ssh_profile,
         };
 
-        let mut others: Vec<RemoteBackendEntry> = self
-            .read_backends()
+        let mut others: Vec<RemoteBackendEntry> = existing_backends
             .into_iter()
             .filter(|item| item.base_url != base && item.instance_id != entry.instance_id)
             .collect();
@@ -707,6 +743,12 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_str(&raw).ok()
 }
 
+fn clean_opt(value: Option<String>) -> Option<String> {
+    value
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
 fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
@@ -716,4 +758,68 @@ fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()
     fs::write(&tmp, content)?;
     fs::rename(&tmp, path)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_backends_json_without_ssh_fields_deserializes() {
+        let raw = r#"{
+            "version": 1,
+            "entries": [{
+                "baseUrl": "http://127.0.0.1:50001",
+                "alias": "alt",
+                "instanceId": "inst-1",
+                "fingerprint": "SHA256:abc",
+                "deviceId": "dev-1",
+                "deviceName": "alt",
+                "kind": "DESKTOP"
+            }]
+        }"#;
+        let parsed: StoredBackends = serde_json::from_str(raw).expect("老格式必须可反序列化");
+        assert_eq!(parsed.entries.len(), 1);
+        assert_eq!(parsed.entries[0].ssh_target, None);
+        assert_eq!(parsed.entries[0].ssh_config_path, None);
+        assert_eq!(parsed.entries[0].ssh_profile, None);
+    }
+
+    #[test]
+    fn refresh_base_url_preserves_ssh_fields() {
+        let dir = std::env::temp_dir().join(format!(
+            "lingxi-identity-test-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        let identity = RemoteIdentity::new(dir.clone(), dir.join("bootstrap-code"));
+        let entry = RemoteBackendEntry {
+            base_url: "http://127.0.0.1:50001".to_string(),
+            alias: "alt".to_string(),
+            instance_id: "inst-ssh".to_string(),
+            fingerprint: "SHA256:xyz".to_string(),
+            device_id: "dev-ssh".to_string(),
+            device_name: "alt".to_string(),
+            kind: "DESKTOP".to_string(),
+            device_fingerprint: None,
+            added_at: None,
+            has_token: Some(true),
+            ssh_target: Some("alt".to_string()),
+            ssh_config_path: Some("C:/Users/me/.ssh/config".to_string()),
+            ssh_profile: Some("default".to_string()),
+        };
+        identity.write_backends(&[entry.clone()]).expect("写入初始后端清单");
+        let updated = identity
+            .refresh_base_url(&entry, "http://127.0.0.1:59999")
+            .expect("刷新 baseUrl 应成功");
+        let _ = fs::remove_dir_all(&dir);
+
+        assert_eq!(updated.base_url, "http://127.0.0.1:59999");
+        assert_eq!(updated.ssh_target.as_deref(), Some("alt"));
+        assert_eq!(
+            updated.ssh_config_path.as_deref(),
+            Some("C:/Users/me/.ssh/config")
+        );
+        assert_eq!(updated.ssh_profile.as_deref(), Some("default"));
+    }
 }

@@ -25,10 +25,10 @@ import {
   isCurrentBackend,
   listRemoteBackends,
   resolveBackendDisplayName,
-  switchToBackendEntry,
+  switchBackendWithFeedback,
 } from '../../../utils/remoteBackend';
 import type {Result} from '../../../services/types';
-import {dismiss, toast} from '../../../composables/useToast';
+import {toast} from '../../../composables/useToast';
 
 type RemoteSection = 'backends' | 'code' | 'devices';
 type BackendSubTab = 'list' | 'connect';
@@ -53,7 +53,7 @@ const backends = ref<RemoteBackendEntry[]>([]);
 const backendSubTab = ref<BackendSubTab>('list');
 const deviceFilter = ref<DeviceFilter>('ALL');
 const confirmingDeviceId = ref<string | null>(null);
-const form = ref({baseUrl: '', alias: '', code: ''});
+const form = ref({baseUrl: '', alias: '', code: '', sshTarget: ''});
 const desktop = isDesktopApp();
 const currentBaseUrl = computed(() => resolveBackendOrigin());
 
@@ -178,8 +178,9 @@ async function connectBackend(): Promise<void> {
       code: form.value.code.trim(),
       deviceName: form.value.alias.trim() || undefined,
       kind: 'DESKTOP',
+      sshTarget: form.value.sshTarget.trim() || undefined,
     });
-    form.value = { baseUrl: '', alias: '', code: '' };
+    form.value = { baseUrl: '', alias: '', code: '', sshTarget: '' };
     await refreshBackends();
     backendSubTab.value = 'list';
   } catch (e) {
@@ -210,19 +211,8 @@ async function removeBackend(entry: RemoteBackendEntry): Promise<void> {
  * 渲染层直接 {@code location.reload()} 会被主窗口的 {@code will-navigate} 防拖放门禁拦掉，
  * 页面不会真的重载，切了后端等于没切。注意 Ctrl+R 默认快捷键是禁用的，不靠它。</p>
  */
-async function switchBackend(entry: RemoteBackendEntry): Promise<void> {
-  let toastId: number | null = null;
-  const result = await switchToBackendEntry(entry, {
-    onOpeningTunnel: target => {
-      toastId = toast(t('settings.remote.openingTunnel', {target}), 'info', 30_000);
-    },
-  });
-  if (toastId !== null) {
-    dismiss(toastId);
-  }
-  if (!result.ok && result.error) {
-    toast(result.error || t('settings.remote.openTunnelFailed'), 'danger');
-  }
+function switchBackend(entry: RemoteBackendEntry): void {
+  void switchBackendWithFeedback(entry);
 }
 
 function isLocalOrigin(baseUrl: string): boolean {
@@ -348,6 +338,12 @@ onMounted(() => {
                       ? t('settings.remote.backendCurrent')
                       : (isLocalOrigin(entry.baseUrl) ? t('settings.remote.backendLocal') : t('settings.remote.backendRemote')) }}
                   </span>
+                  <span
+                    v-if="entry.sshTarget"
+                    class="shrink-0 rounded bg-lx-surface-hover px-1.5 py-0.5 font-mono text-[10.5px] text-lx-muted"
+                  >
+                    SSH · {{ entry.sshTarget }}
+                  </span>
                 </div>
                 <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-3.5 font-mono text-xs text-lx-muted">
                   <button
@@ -368,12 +364,14 @@ onMounted(() => {
               </div>
               <div class="flex shrink-0 items-center gap-1.5">
                 <button
-                  v-if="!isCurrentBackend(entry, currentBaseUrl)"
+                  v-if="!isCurrentBackend(entry, currentBaseUrl) || entry.sshTarget"
                   type="button"
                   :disabled="busy"
                   :class="secondaryBtn"
                   @click="switchBackend(entry)"
-                >{{ t('settings.remote.backendSwitchShort') }}</button>
+                >{{ isCurrentBackend(entry, currentBaseUrl)
+                  ? t('settings.remote.backendReconnectShort')
+                  : t('settings.remote.backendSwitchShort') }}</button>
                 <button
                   type="button"
                   :disabled="busy"
@@ -416,18 +414,31 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="space-y-1.5">
-            <label class="block text-xs font-medium text-lx-secondary">{{ t('settings.remote.connectCode') }}</label>
-            <LxInput
-              v-model="form.code"
-              required
-              inputmode="numeric"
-              size="sm"
-              class="w-full max-w-[240px] font-mono tracking-widest"
-              :label="t('settings.remote.connectCode')"
-              :placeholder="t('settings.remote.reconnectCodeAria')"
-            />
-            <p class="text-[11.5px] leading-relaxed text-lx-muted">{{ t('settings.remote.connectHint') }}</p>
+          <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div class="space-y-1.5">
+              <label class="block text-xs font-medium text-lx-secondary">{{ t('settings.remote.connectCode') }}</label>
+              <LxInput
+                v-model="form.code"
+                required
+                inputmode="numeric"
+                size="sm"
+                class="w-full font-mono tracking-widest"
+                :label="t('settings.remote.connectCode')"
+                :placeholder="t('settings.remote.reconnectCodeAria')"
+              />
+              <p class="text-[11.5px] leading-relaxed text-lx-muted">{{ t('settings.remote.connectHint') }}</p>
+            </div>
+            <div class="space-y-1.5">
+              <label class="block text-xs font-medium text-lx-secondary">{{ t('settings.remote.connectSshTarget') }}</label>
+              <LxInput
+                v-model="form.sshTarget"
+                size="sm"
+                class="w-full font-mono"
+                :label="t('settings.remote.connectSshTarget')"
+                :placeholder="t('settings.remote.connectSshTargetPlaceholder')"
+              />
+              <p class="text-[11.5px] leading-relaxed text-lx-muted">{{ t('settings.remote.connectSshTargetHint') }}</p>
+            </div>
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-3 border-t border-lx-border-faint pt-3.5">

@@ -20,8 +20,7 @@ import AppMenuBar from '../common/AppMenuBar.vue';
 import {buildMenuBarGroups} from '../common/appMenuBar';
 import {resolveBackendOrigin} from '../../utils/apiConfig';
 import {quitApp, relaunchApp, reloadPage, type RemoteBackendEntry} from '../../utils/platform';
-import {listRemoteBackends, switchToBackendEntry} from '../../utils/remoteBackend';
-import {dismiss, toast} from '../../composables/useToast';
+import {listRemoteBackends, switchBackendWithFeedback} from '../../utils/remoteBackend';
 import {useTheme} from '../../composables/useTheme';
 
 const props = defineProps<{ isCollapsed: boolean }>();
@@ -42,21 +41,6 @@ async function refreshBackends(): Promise<void> {
   backends.value = await listRemoteBackends();
 }
 
-async function handleSwitchBackend(entry: Pick<RemoteBackendEntry, 'instanceId' | 'alias' | 'baseUrl'>): Promise<void> {
-  let toastId: number | null = null;
-  const result = await switchToBackendEntry(entry, {
-    onOpeningTunnel: target => {
-      toastId = toast(t('settings.remote.openingTunnel', {target}), 'info', 30_000);
-    },
-  });
-  if (toastId !== null) {
-    dismiss(toastId);
-  }
-  if (!result.ok && result.error) {
-    toast(result.error || t('settings.remote.openTunnelFailed'), 'danger');
-  }
-}
-
 onMounted(() => {
   void refreshBackends();
 });
@@ -74,7 +58,7 @@ const menuBarGroups = computed(() => buildMenuBarGroups({
   currentBackendUrl: currentBackendUrl.value,
   openSettings: () => emit('openSettings'),
   openAbout: () => emit('openSettingsTab', 'about'),
-  switchBackend: entry => void handleSwitchBackend(entry),
+  switchBackend: entry => void switchBackendWithFeedback(entry),
   openRemoteAccess: () => emit('openSettingsTab', 'remote'),
   refreshBackends: () => void refreshBackends(),
   toggleSidebar: () => emit('toggleCollapse'),

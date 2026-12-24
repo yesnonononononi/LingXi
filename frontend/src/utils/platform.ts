@@ -196,6 +196,12 @@ export interface RemoteBackendEntry {
   addedAt?: string;
   /** 此刻手上是否有可用凭证。 */
   hasToken?: boolean;
+  /** 经 SSH 隧道接入时的主机目标（config 别名或 [user@]host[:port]），由主进程作为唯一真源保存。 */
+  sshTarget?: string;
+  /** 可选自定义 ssh config 路径。 */
+  sshConfigPath?: string;
+  /** 远端安装根下的实例名（默认 default）。 */
+  sshProfile?: string;
 }
 
 /** 用一次性接入码接入一台后端的请求。 */
@@ -205,6 +211,9 @@ export interface RemoteBootstrapRequest {
   deviceName?: string;
   /** DESKTOP / MOBILE，缺省 DESKTOP */
   kind?: string;
+  sshTarget?: string;
+  sshConfigPath?: string;
+  sshProfile?: string;
 }
 
 /**

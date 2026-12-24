@@ -4,6 +4,7 @@ import com.summit.lx.ssh.domain.model.SshTarget;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.sshd.client.SshClient;
+import org.apache.sshd.client.keyverifier.ServerKeyVerifier;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.client.session.forward.ExplicitPortForwardingTracker;
 import org.apache.sshd.common.util.net.SshdSocketAddress;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -60,8 +62,14 @@ public class SshTunnelRegistry {
      */
     public synchronized int open(String key, SshTarget target, Path knownHostsFile, int remotePort)
             throws IOException {
+        return open(key, target, knownHostsFile, remotePort, SshClientSetup.knownHostsVerifier(knownHostsFile));
+    }
+
+    /** 打开（或重建）本地转发并允许调用方传入自定义主机密钥校验器以保留拒绝归因。 */
+    synchronized int open(String key, SshTarget target, Path knownHostsFile, int remotePort,
+                          ServerKeyVerifier verifier) throws IOException {
         close(key);
-        SshClient client = SshClientSetup.newClient(SshClientSetup.knownHostsVerifier(knownHostsFile));
+        SshClient client = SshClientSetup.newClient(verifier);
         client.start();
         ClientSession session = null;
         ExplicitPortForwardingTracker tracker = null;
@@ -95,8 +103,19 @@ public class SshTunnelRegistry {
         }
     }
 
+    /** 关闭除 {@code keepKey} 外的所有隧道，确保新隧道验证成功前不误杀当前在用隧道。 */
+    public synchronized void closeExcept(String keepKey) {
+        for (String key : List.copyOf(tunnels.keySet())) {
+            if (!key.equals(keepKey)) {
+                close(key);
+            }
+        }
+    }
+
     @PreDestroy
     void closeAll() {
-        tunnels.keySet().forEach(this::close);
+        for (String key : List.copyOf(tunnels.keySet())) {
+            close(key);
+        }
     }
 }

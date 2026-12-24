@@ -4,18 +4,22 @@
  * <p>「设置 → 远程接入」与左上角「应用 → 切换后端」菜单走同一条切换链路：
  * 写目标地址、清掉内存里的旧凭证缓存、通过主进程重载主窗口，避免两处各写一套后漂移。</p>
  */
+import {dismiss, toast} from '../composables/useToast';
+import {t} from '../i18n';
 import {isDesktopApp, resolveBackendOrigin, setApiBaseUrl} from './apiConfig';
 import {resetApiToken} from './apiToken';
 import {reloadPage, type RemoteBackendEntry} from './platform';
-import {
-  closeRemoteTunnelsViaLocalBackend,
-  openRemoteTunnelViaLocalBackend,
-  recordRemoteSshBinding,
-  resolveSshBindingForEntry,
-} from './remoteTunnel';
+import {closeRemoteTunnelsViaLocalBackend, openRemoteTunnelViaLocalBackend} from './remoteTunnel';
 
 const TUNNEL_PROBE_TIMEOUT_MS = 1_200;
+const OPENING_TOAST_DURATION_MS = 30_000;
+/** 并发去重：一次切换进行中时忽略后续重复点击，避免同时打开多条 SSH 会话。 */
 let switchingBackend = false;
+
+export type SwitchableBackendEntry = Pick<
+  RemoteBackendEntry,
+  'instanceId' | 'alias' | 'baseUrl' | 'sshTarget' | 'sshConfigPath' | 'sshProfile'
+>;
 
 function normalizeBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
@@ -91,12 +95,12 @@ async function isBackendReady(baseUrl: string): Promise<boolean> {
 }
 
 /**
- * 统一的后端切换入口：
+ * 统一的后端切换入口（SSH 来源直接读取主进程真源字段）：
  * - 切回本机默认后端时 best-effort 关闭旧临时 SSH 隧道；
- * - 切换到 SSH 远端且旧隧道端口不可达时，经本机后端按需临时建立新隧道后再切换。
+ * - 切换到带 {@code sshTarget} 的远端且旧隧道端口不可达时，经本机后端按需临时建立新隧道后再切换。
  */
 export async function switchToBackendEntry(
-  entry: Pick<RemoteBackendEntry, 'instanceId' | 'alias' | 'baseUrl'>,
+  entry: SwitchableBackendEntry,
   options?: {onOpeningTunnel?: (target: string) => void},
 ): Promise<{ok: boolean; error?: string}> {
   if (switchingBackend) return {ok: false};
@@ -113,8 +117,8 @@ export async function switchToBackendEntry(
       return {ok: true};
     }
 
-    const binding = resolveSshBindingForEntry(entry);
-    if (binding) {
+    const sshTarget = entry.sshTarget?.trim();
+    if (sshTarget) {
       if (await isBackendReady(entry.baseUrl)) {
         if (isCurrentBackend(entry)) {
           return {ok: true};
@@ -122,11 +126,11 @@ export async function switchToBackendEntry(
         switchRemoteBackend(entry.baseUrl);
         return {ok: true};
       }
-      options?.onOpeningTunnel?.(binding.target);
+      options?.onOpeningTunnel?.(sshTarget);
       const result = await openRemoteTunnelViaLocalBackend({
-        target: binding.target,
-        configPath: binding.configPath,
-        profile: binding.profile,
+        target: sshTarget,
+        configPath: entry.sshConfigPath ?? null,
+        profile: entry.sshProfile ?? null,
       });
       if (result.failure !== null) {
         return {ok: false, error: result.failure.message || result.failure.code};
@@ -134,12 +138,6 @@ export async function switchToBackendEntry(
       if (!result.baseUrl) {
         return {ok: false, error: 'SSH 隧道已建立但未返回本地地址'};
       }
-      recordRemoteSshBinding({
-        instanceId: result.instanceId || entry.instanceId,
-        target: binding.target,
-        configPath: binding.configPath,
-        profile: binding.profile,
-      });
       switchRemoteBackend(result.baseUrl);
       return {ok: true};
     }
@@ -156,5 +154,21 @@ export async function switchToBackendEntry(
     };
   } finally {
     switchingBackend = false;
+  }
+}
+
+/** 带统一轻提示反馈的后端切换入口（菜单条与设置页共用）。 */
+export async function switchBackendWithFeedback(entry: SwitchableBackendEntry): Promise<void> {
+  let toastId: number | null = null;
+  const result = await switchToBackendEntry(entry, {
+    onOpeningTunnel: target => {
+      toastId = toast(t('settings.remote.openingTunnel', {target}), 'info', OPENING_TOAST_DURATION_MS);
+    },
+  });
+  if (toastId !== null) {
+    dismiss(toastId);
+  }
+  if (!result.ok && result.error) {
+    toast(result.error || t('settings.remote.openTunnelFailed'), 'danger');
   }
 }

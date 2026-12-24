@@ -45,8 +45,10 @@ public class SshRemoteDeployService {
     public RemoteDeployResult deploy(DeployRequest request) {
         SshTarget target = hostService.resolve(request == null ? null : request.target(),
                 request == null ? null : request.configPath());
-        String profile = normalizeProfile(request.profile());
-        ConfigSyncMode mode = request.configSyncMode() == null ? ConfigSyncMode.SEED_IF_EMPTY : request.configSyncMode();
+        String profile = normalizeProfile(request == null ? null : request.profile());
+        ConfigSyncMode mode = request == null || request.configSyncMode() == null
+                ? ConfigSyncMode.SEED_IF_EMPTY
+                : request.configSyncMode();
         return deployer.deploy(new SshRemoteDeployer.DeploySpec(
                 target, profile, SshPaths.defaultKnownHostsFile(), mode));
     }
@@ -54,7 +56,7 @@ public class SshRemoteDeployService {
     public SshRemoteDeployer.TunnelResult openTunnel(TunnelRequest request) {
         SshTarget target = hostService.resolve(request == null ? null : request.target(),
                 request == null ? null : request.configPath());
-        String profile = normalizeProfile(request.profile());
+        String profile = normalizeProfile(request == null ? null : request.profile());
         return deployer.openTunnel(new SshRemoteDeployer.TunnelSpec(
                 target, profile, SshPaths.defaultKnownHostsFile()));
     }

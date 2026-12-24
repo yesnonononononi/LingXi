@@ -130,6 +130,51 @@ export async function authFetch(input: string, init: Omit<RequestInit, 'headers'
   return fetch(input, {...init, headers: await withAuthHeaders(init.headers ?? {})});
 }
 
+/**
+ * 面向指定后端 origin 的原生 fetch 鉴权通道（与 {@link authFetch} 共享 401 刷新重放语义）。
+ *
+ * <p><b>刻意不读写模块级 {@code token} / {@code authFailure} 缓存，也不触发 {@code requestRemotePairing}</b>：
+ * 典型场景是当前会话连着远端隧道 A，却需要向本机后端发起控制请求（如按需开 SSH 隧道）。
+ * 把本机凭证写进全局槽位会把远端 A 的业务请求与媒体地址全部打成 401。</p>
+ */
+export async function authFetchFor(
+  origin: string,
+  input: string,
+  init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {},
+): Promise<Response> {
+  const api = typeof window === 'undefined' ? undefined : window.desktopAPI;
+  const resolveToken = async (forceRefresh: boolean): Promise<string | null> => {
+    if (!api) return null;
+    if (!forceRefresh && api.authToken) {
+      const cached = await api.authToken(origin).catch(() => null);
+      if (cached) return cached;
+    }
+    if (api.renewRemoteToken) {
+      const renewed = await api.renewRemoteToken(origin).catch(() => null);
+      return renewed?.token ?? null;
+    }
+    return null;
+  };
+
+  let bearer = await resolveToken(false);
+  const send = (value: string | null) => fetch(input, {
+    ...init,
+    headers: value ? {...(init.headers ?? {}), Authorization: `Bearer ${value}`} : (init.headers ?? {}),
+  });
+
+  const response = await send(bearer);
+  if (response.status !== 401) {
+    return response;
+  }
+  const previous = bearer;
+  bearer = await resolveToken(true);
+  if (!bearer || bearer === previous) {
+    return response;
+  }
+  void response.body?.cancel();
+  return send(bearer);
+}
+
 /** 丢弃缓存；仅在后端换了凭证（密钥被重建）后由调用方显式触发。 */
 export function resetApiToken(): void {
   token.value = null;

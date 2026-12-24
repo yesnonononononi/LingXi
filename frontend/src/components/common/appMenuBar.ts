@@ -18,6 +18,9 @@ export interface MenuBarBackendEntry {
   readonly instanceId: string;
   readonly alias: string;
   readonly baseUrl: string;
+  readonly sshTarget?: string;
+  readonly sshConfigPath?: string;
+  readonly sshProfile?: string;
 }
 
 /** 一组菜单：一个页签 + 它下拉出来的动作。 */
