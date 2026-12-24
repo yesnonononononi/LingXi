@@ -182,6 +182,7 @@ if (fs.existsSync(explodedDir)) {
   fs.rmSync(explodedDir, { recursive: true, force: true });
 }
 if (fs.existsSync(appcdsPath)) {
+  ensureWritable(appcdsPath);
   fs.rmSync(appcdsPath, { force: true });
 }
 fs.copyFileSync(jarPath, stagedJar);
@@ -194,6 +195,7 @@ console.log(`[backend-runtime]      版本 ${productVersion}, appSha256 ${appSha
 console.log('[backend-runtime] 2/5 生成精简 JRE (jlink)...');
 // jlink 要求输出目录不存在或为空，先清干净，避免上次残留的旧模块混进来
 if (fs.existsSync(runtimeDir)) {
+  ensureWritable(runtimeDir);
   fs.rmSync(runtimeDir, { recursive: true, force: true });
 }
 
@@ -219,6 +221,7 @@ if (jdk.modulePath) jlinkArgs.push('--module-path', jdk.modulePath);
 console.log(`[backend-runtime]      JDK: ${jdk.home || '(PATH 上的 jlink)'}`);
 console.log(`[backend-runtime]      模块: ${allModules ? 'ALL-MODULE-PATH' : MODULES.join(', ')}`);
 run(jdk.jlink, jlinkArgs);
+ensureWritable(runtimeDir);
 
 // ---------------------------------------------------------------- 3. 自检并解包 Spring Boot jar
 
@@ -260,6 +263,7 @@ try {
   console.warn(`[backend-runtime] 警告: AppCDS 训练异常（${error?.message || error}），将跳过 app.jsa 继续打包`);
   if (fs.existsSync(appcdsPath)) fs.rmSync(appcdsPath, { force: true });
 } finally {
+  ensureWritable(appcdsPath);
   fs.rmSync(cdsTmpDir, { recursive: true, force: true });
 }
 
@@ -313,6 +317,22 @@ function runtimeFingerprint(version, all) {
 
 function sha256Text(text) {
   return crypto.createHash('sha256').update(text).digest('hex');
+}
+
+/** JDK 生成的 .jsa 在 Windows 上带只读属性，会导致 tauri_build 二次拷贝覆盖目标时报错 os error 5。 */
+function ensureWritable(targetPath) {
+  if (!fs.existsSync(targetPath)) return;
+  const stat = fs.lstatSync(targetPath);
+  if (stat.isSymbolicLink()) return;
+  if (stat.isDirectory()) {
+    for (const entry of fs.readdirSync(targetPath)) {
+      ensureWritable(path.join(targetPath, entry));
+    }
+    return;
+  }
+  if ((stat.mode & 0o200) === 0) {
+    fs.chmodSync(targetPath, stat.mode | 0o200);
+  }
 }
 
 /**
