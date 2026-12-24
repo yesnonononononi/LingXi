@@ -64,7 +64,7 @@ function buildBackendSwitchItems(host: MenuBarHost): ActionMenuItem[] {
           label: resolveBackendDisplayName(entry, t('settings.remote.backendLocalName')),
           hint: entry.baseUrl,
           checked: current,
-          onSelect: current ? () => {} : () => host.switchBackend(entry),
+          onSelect: () => host.switchBackend(entry),
         };
       })
     : [{

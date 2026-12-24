@@ -7,6 +7,15 @@
 import {isDesktopApp, resolveBackendOrigin, setApiBaseUrl} from './apiConfig';
 import {resetApiToken} from './apiToken';
 import {reloadPage, type RemoteBackendEntry} from './platform';
+import {
+  closeRemoteTunnelsViaLocalBackend,
+  openRemoteTunnelViaLocalBackend,
+  recordRemoteSshBinding,
+  resolveSshBindingForEntry,
+} from './remoteTunnel';
+
+const TUNNEL_PROBE_TIMEOUT_MS = 1_200;
+let switchingBackend = false;
 
 function normalizeBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
@@ -67,4 +76,85 @@ export function switchRemoteBackend(baseUrl: string): void {
   setApiBaseUrl(baseUrl);
   resetApiToken();
   void reloadPage();
+}
+
+async function isBackendReady(baseUrl: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${normalizeBaseUrl(baseUrl)}/startup/ready`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(TUNNEL_PROBE_TIMEOUT_MS),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 统一的后端切换入口：
+ * - 切回本机默认后端时 best-effort 关闭旧临时 SSH 隧道；
+ * - 切换到 SSH 远端且旧隧道端口不可达时，经本机后端按需临时建立新隧道后再切换。
+ */
+export async function switchToBackendEntry(
+  entry: Pick<RemoteBackendEntry, 'instanceId' | 'alias' | 'baseUrl'>,
+  options?: {onOpeningTunnel?: (target: string) => void},
+): Promise<{ok: boolean; error?: string}> {
+  if (switchingBackend) return {ok: false};
+  switchingBackend = true;
+  try {
+    const localOrigin = isDesktopApp() ? (window.desktopAPI?.defaultBackendOrigin ?? '') : '';
+    const isLocalTarget = Boolean(localOrigin) && normalizeBaseUrl(entry.baseUrl) === normalizeBaseUrl(localOrigin);
+    if (isLocalTarget) {
+      if (isCurrentBackend(entry)) {
+        return {ok: true};
+      }
+      await closeRemoteTunnelsViaLocalBackend();
+      switchRemoteBackend(entry.baseUrl);
+      return {ok: true};
+    }
+
+    const binding = resolveSshBindingForEntry(entry);
+    if (binding) {
+      if (await isBackendReady(entry.baseUrl)) {
+        if (isCurrentBackend(entry)) {
+          return {ok: true};
+        }
+        switchRemoteBackend(entry.baseUrl);
+        return {ok: true};
+      }
+      options?.onOpeningTunnel?.(binding.target);
+      const result = await openRemoteTunnelViaLocalBackend({
+        target: binding.target,
+        configPath: binding.configPath,
+        profile: binding.profile,
+      });
+      if (result.failure !== null) {
+        return {ok: false, error: result.failure.message || result.failure.code};
+      }
+      if (!result.baseUrl) {
+        return {ok: false, error: 'SSH 隧道已建立但未返回本地地址'};
+      }
+      recordRemoteSshBinding({
+        instanceId: result.instanceId || entry.instanceId,
+        target: binding.target,
+        configPath: binding.configPath,
+        profile: binding.profile,
+      });
+      switchRemoteBackend(result.baseUrl);
+      return {ok: true};
+    }
+
+    if (isCurrentBackend(entry)) {
+      return {ok: true};
+    }
+    switchRemoteBackend(entry.baseUrl);
+    return {ok: true};
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : '建立 SSH 隧道失败',
+    };
+  } finally {
+    switchingBackend = false;
+  }
 }

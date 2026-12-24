@@ -25,10 +25,10 @@ import {
   isCurrentBackend,
   listRemoteBackends,
   resolveBackendDisplayName,
-  switchRemoteBackend,
+  switchToBackendEntry,
 } from '../../../utils/remoteBackend';
 import type {Result} from '../../../services/types';
-import {toast} from '../../../composables/useToast';
+import {dismiss, toast} from '../../../composables/useToast';
 
 type RemoteSection = 'backends' | 'code' | 'devices';
 type BackendSubTab = 'list' | 'connect';
@@ -210,8 +210,19 @@ async function removeBackend(entry: RemoteBackendEntry): Promise<void> {
  * 渲染层直接 {@code location.reload()} 会被主窗口的 {@code will-navigate} 防拖放门禁拦掉，
  * 页面不会真的重载，切了后端等于没切。注意 Ctrl+R 默认快捷键是禁用的，不靠它。</p>
  */
-function switchBackend(entry: RemoteBackendEntry): void {
-  switchRemoteBackend(entry.baseUrl);
+async function switchBackend(entry: RemoteBackendEntry): Promise<void> {
+  let toastId: number | null = null;
+  const result = await switchToBackendEntry(entry, {
+    onOpeningTunnel: target => {
+      toastId = toast(t('settings.remote.openingTunnel', {target}), 'info', 30_000);
+    },
+  });
+  if (toastId !== null) {
+    dismiss(toastId);
+  }
+  if (!result.ok && result.error) {
+    toast(result.error || t('settings.remote.openTunnelFailed'), 'danger');
+  }
 }
 
 function isLocalOrigin(baseUrl: string): boolean {

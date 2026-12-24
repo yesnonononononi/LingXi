@@ -139,6 +139,55 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
         }
     }
 
+    @Override
+    public TunnelResult openTunnel(TunnelSpec spec) {
+        SshTarget target = spec.target();
+        String profile = spec.profile();
+        String label = describe(target);
+        if (target.proxyJump() != null) {
+            return tunnelFailure(label, RemoteDeployStage.PROBE, RemoteDeployFailureCode.PROXY_JUMP_UNSUPPORTED,
+                    "暂不支持经跳板机建立隧道: ProxyJump=" + target.proxyJump());
+        }
+        int remotePort = remotePort(profile);
+        String key = tunnelKey(target, profile);
+        tunnels.closeAll();
+        int localPort;
+        try {
+            localPort = tunnels.open(key, target, spec.knownHostsFile(), remotePort);
+        } catch (IOException e) {
+            return tunnelFailure(label, RemoteDeployStage.TUNNEL, RemoteDeployFailureCode.TUNNEL_FAILED,
+                    "建立 SSH 本地转发失败: " + SshClientSetup.messageOf(e));
+        }
+        boolean succeeded = false;
+        try {
+            String baseUrl = "http://127.0.0.1:" + localPort;
+            probeTunnelReady(baseUrl);
+            JsonNode identity = fetchIdentity(baseUrl);
+            String instanceId = text(identity, "instanceId");
+            String fingerprint = text(identity, "fingerprint");
+            String appVersion = text(identity, "appVersion");
+            int protocolVersion = identity.path("protocolVersion").asInt(-1);
+            if (protocolVersion != AppBuildInfo.PROTOCOL_VERSION) {
+                throw new Aborted(RemoteDeployStage.BOOTSTRAP, RemoteDeployFailureCode.PROTOCOL_INCOMPATIBLE,
+                        "远端后端接入协议版本为 " + protocolVersion + "，本客户端支持 "
+                                + AppBuildInfo.PROTOCOL_VERSION + "，两边需一起升级");
+            }
+            succeeded = true;
+            return new TunnelResult(label, baseUrl, instanceId, fingerprint, appVersion, protocolVersion, null);
+        } catch (Aborted aborted) {
+            return tunnelFailure(label, aborted.stage, aborted.code, aborted.getMessage());
+        } finally {
+            if (!succeeded) {
+                tunnels.close(key);
+            }
+        }
+    }
+
+    @Override
+    public void closeAllTunnels() {
+        tunnels.closeAll();
+    }
+
     private RemoteDeployResult run(ClientSession session, DeployContext ctx) throws Aborted {
         RemotePlatformProbe.Platform platform =
                 RemotePlatformProbe.parse(execQuiet(session, SshRemoteCommands.probe()));
@@ -450,6 +499,36 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
                 "等待远端后端就绪超时（" + TimeUnit.MILLISECONDS.toSeconds(READY_TIMEOUT_MILLIS) + " 秒）");
     }
 
+    /** 临时隧道快速探活：远端没在跑时几秒内明确失败，避免等满部署超时。 */
+    private void probeTunnelReady(String baseUrl) throws Aborted {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                HttpResponse<Void> response = http.send(
+                        HttpRequest.newBuilder(URI.create(baseUrl + "/startup/ready"))
+                                .timeout(Duration.ofSeconds(3)).GET().build(),
+                        HttpResponse.BodyHandlers.discarding());
+                if (response.statusCode() == 200) {
+                    return;
+                }
+                if (response.statusCode() != 503) {
+                    throw new Aborted(RemoteDeployStage.WAIT_READY, RemoteDeployFailureCode.READY_TIMEOUT,
+                            "隧道后面不是 LingXi 后端: HTTP " + response.statusCode());
+                }
+            } catch (IOException ignored) {
+                // 转发刚建好可能尚未就绪，短暂重试
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new Aborted(RemoteDeployStage.WAIT_READY, RemoteDeployFailureCode.READY_TIMEOUT,
+                        "探测远端隧道被打断");
+            }
+            if (attempt < 2) {
+                sleepQuietly(300);
+            }
+        }
+        throw new Aborted(RemoteDeployStage.WAIT_READY, RemoteDeployFailureCode.READY_TIMEOUT,
+                "远端后端未在运行或不可达，请先通过 SSH 部署启动");
+    }
+
     private JsonNode fetchIdentity(String baseUrl) throws Aborted {
         try {
             HttpResponse<String> response = http.send(
@@ -631,6 +710,12 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    private static TunnelResult tunnelFailure(String label, RemoteDeployStage stage,
+                                              RemoteDeployFailureCode code, String message) {
+        return new TunnelResult(label, null, null, null, null, null,
+                new RemoteDeployResult.Failure(stage, code, message));
     }
 
     private static RemoteDeployResult failure(DeployContext ctx, RemoteDeployStage stage,

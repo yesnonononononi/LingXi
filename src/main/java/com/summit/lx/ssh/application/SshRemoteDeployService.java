@@ -32,17 +32,42 @@ public class SshRemoteDeployService {
     public record DeployRequest(String target, String configPath, String profile, ConfigSyncMode configSyncMode) {
     }
 
+    /**
+     * 按需隧道请求。
+     *
+     * @param target     config 别名或 {@code [user@]host[:port]}
+     * @param configPath 指定 ssh config 路径；为空读 {@code ~/.ssh/config}
+     * @param profile    远端安装根下的实例名；为空就是 {@code default}
+     */
+    public record TunnelRequest(String target, String configPath, String profile) {
+    }
+
     public RemoteDeployResult deploy(DeployRequest request) {
         SshTarget target = hostService.resolve(request == null ? null : request.target(),
                 request == null ? null : request.configPath());
-        String profile;
-        try {
-            profile = SshRemoteCommands.normalizeProfile(request.profile());
-        } catch (IllegalArgumentException e) {
-            throw new ClientException(e.getMessage(), e);
-        }
+        String profile = normalizeProfile(request.profile());
         ConfigSyncMode mode = request.configSyncMode() == null ? ConfigSyncMode.SEED_IF_EMPTY : request.configSyncMode();
         return deployer.deploy(new SshRemoteDeployer.DeploySpec(
                 target, profile, SshPaths.defaultKnownHostsFile(), mode));
+    }
+
+    public SshRemoteDeployer.TunnelResult openTunnel(TunnelRequest request) {
+        SshTarget target = hostService.resolve(request == null ? null : request.target(),
+                request == null ? null : request.configPath());
+        String profile = normalizeProfile(request.profile());
+        return deployer.openTunnel(new SshRemoteDeployer.TunnelSpec(
+                target, profile, SshPaths.defaultKnownHostsFile()));
+    }
+
+    public void closeAllTunnels() {
+        deployer.closeAllTunnels();
+    }
+
+    private static String normalizeProfile(String rawProfile) {
+        try {
+            return SshRemoteCommands.normalizeProfile(rawProfile);
+        } catch (IllegalArgumentException e) {
+            throw new ClientException(e.getMessage(), e);
+        }
     }
 }
