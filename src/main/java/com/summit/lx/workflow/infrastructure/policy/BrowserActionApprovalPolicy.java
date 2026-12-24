@@ -107,12 +107,14 @@ public class BrowserActionApprovalPolicy implements LoopInterceptor {
         if (submit == 0 && evaluate == 0) {
             return null;
         }
+        JsonNode items = args.path("items");
+        int repeat = items.isArray() && !items.isEmpty() ? items.size() : 1;
         List<String> parts = new ArrayList<>();
         if (submit > 0) {
-            parts.add("填写并提交表单 ×" + submit);
+            parts.add("填写并提交表单 ×" + (submit * repeat));
         }
         if (evaluate > 0) {
-            parts.add("执行页面脚本 ×" + evaluate);
+            parts.add("执行页面脚本 ×" + (evaluate * repeat));
         }
         return new SensitiveAction("批量操作页面", String.join("、", parts));
     }

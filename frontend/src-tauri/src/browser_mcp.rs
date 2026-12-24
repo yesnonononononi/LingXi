@@ -2125,6 +2125,12 @@ fn step_arg_str<'a>(step: &'a Value, key: &str) -> &'a str {
         .unwrap_or("")
 }
 
+const MAX_BATCH_PLAIN_STEPS: usize = 100;
+const MAX_BATCH_TEMPLATE_STEPS: usize = 30;
+const MAX_BATCH_ITEMS: usize = 100;
+const MAX_BATCH_EXPANDED_STEPS: usize = 300;
+const MAX_ITEM_RESULT_CHARS: usize = 400;
+
 /// 只要有一个子步骤没写 `tabId`，batch 开头就要解析一次默认标签页。
 fn batch_needs_default_tab(actions: &[Value]) -> bool {
     actions.iter().any(|step| step_arg_str(step, "tabId").is_empty())
@@ -2157,6 +2163,219 @@ fn bind_step_defaults(
     step_args
 }
 
+fn validate_batch_step_tool(idx: usize, step: &Value) -> Result<String, String> {
+    let tool_name = arg_str(step, "tool");
+    if tool_name.is_empty()
+        || tool_name == "browser_batch"
+        || tool_name == "browser_tabs"
+        || !tool_name.starts_with("browser_")
+    {
+        return Err(tool_err(
+            "INVALID_ARGUMENT",
+            format!("第 {} 步工具名无效或不允许在 batch 中调用：{tool_name}", idx + 1),
+        ));
+    }
+    Ok(tool_name)
+}
+
+/// 仅允许 `index`、`item`、`json:item`、`key`、`json:key` 及点分路径，避免误匹配 JS 代码中的花括号。
+fn is_valid_placeholder_key(raw: &str) -> bool {
+    let key = raw.strip_prefix("json:").unwrap_or(raw);
+    !key.is_empty()
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
+fn lookup_item_key<'a>(item: &'a Value, key: &str) -> Option<&'a Value> {
+    if let Some(direct) = item.as_object().and_then(|obj| obj.get(key)) {
+        return Some(direct);
+    }
+    if !key.contains('.') {
+        return None;
+    }
+    let mut cur = item;
+    for seg in key.split('.') {
+        cur = cur.as_object()?.get(seg)?;
+    }
+    Some(cur)
+}
+
+fn resolve_placeholder_value(
+    expr: &str,
+    item: &Value,
+    index: usize,
+) -> Result<(Value, bool), String> {
+    let (as_json, key) = match expr.strip_prefix("json:") {
+        Some(k) => (true, k),
+        None => (false, expr),
+    };
+    let resolved = match key {
+        "index" => json!(index),
+        "item" => item.clone(),
+        _ => lookup_item_key(item, key).cloned().ok_or_else(|| {
+            tool_err(
+                "INVALID_ARGUMENT",
+                format!("第 {} 项缺少模板变量：{key}", index + 1),
+            )
+        })?,
+    };
+    Ok((resolved, as_json))
+}
+
+fn format_embedded_placeholder(val: &Value, as_json: bool) -> String {
+    if as_json {
+        return serde_json::to_string(val).unwrap_or_else(|_| "null".to_string());
+    }
+    match val {
+        Value::String(s) => s.clone(),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
+}
+
+fn render_batch_template_str(s: &str, item: &Value, index: usize) -> Result<Value, String> {
+    if let Some(inner) = s.strip_prefix("{{").and_then(|rest| rest.strip_suffix("}}")) {
+        if !inner.contains("{{") && !inner.contains("}}") {
+            let trimmed = inner.trim();
+            if is_valid_placeholder_key(trimmed) {
+                let (val, as_json) = resolve_placeholder_value(trimmed, item, index)?;
+                return if as_json {
+                    Ok(Value::String(
+                        serde_json::to_string(&val).unwrap_or_else(|_| "null".to_string()),
+                    ))
+                } else {
+                    Ok(val)
+                };
+            }
+        }
+    }
+
+    let mut out = String::with_capacity(s.len());
+    let mut cursor = 0;
+    while let Some(rel_start) = s[cursor..].find("{{") {
+        let start = cursor + rel_start;
+        out.push_str(&s[cursor..start]);
+        let after_open = start + 2;
+        let Some(rel_end) = s[after_open..].find("}}") else {
+            out.push_str(&s[start..]);
+            cursor = s.len();
+            break;
+        };
+        let end = after_open + rel_end;
+        let inner = s[after_open..end].trim();
+        if is_valid_placeholder_key(inner) {
+            let (val, as_json) = resolve_placeholder_value(inner, item, index)?;
+            out.push_str(&format_embedded_placeholder(&val, as_json));
+            cursor = end + 2;
+        } else {
+            out.push_str("{{");
+            cursor = after_open;
+        }
+    }
+    if cursor < s.len() {
+        out.push_str(&s[cursor..]);
+    }
+    Ok(Value::String(out))
+}
+
+fn render_batch_template(val: &Value, item: &Value, index: usize) -> Result<Value, String> {
+    match val {
+        Value::String(s) => render_batch_template_str(s, item, index),
+        Value::Array(arr) => arr
+            .iter()
+            .map(|v| render_batch_template(v, item, index))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Value::Array),
+        Value::Object(map) => map
+            .iter()
+            .map(|(k, v)| Ok((k.clone(), render_batch_template(v, item, index)?)))
+            .collect::<Result<Map<String, Value>, String>>()
+            .map(Value::Object),
+        other => Ok(other.clone()),
+    }
+}
+
+fn expand_batch_items(
+    actions: &[Value],
+    items: &[Value],
+    default_tab_id: &str,
+    session_id: &str,
+    dialog_action: &str,
+) -> Result<Vec<Vec<(String, Value)>>, String> {
+    if items.is_empty() {
+        return Err(tool_err("INVALID_ARGUMENT", "items 不能为空"));
+    }
+    if items.len() > MAX_BATCH_ITEMS {
+        return Err(tool_err(
+            "INVALID_ARGUMENT",
+            format!("items 最多支持 {MAX_BATCH_ITEMS} 项"),
+        ));
+    }
+    if actions.len() > MAX_BATCH_TEMPLATE_STEPS {
+        return Err(tool_err(
+            "INVALID_ARGUMENT",
+            format!("使用 items 时 actions 模板最多支持 {MAX_BATCH_TEMPLATE_STEPS} 步"),
+        ));
+    }
+    let total_steps = items.len().saturating_mul(actions.len());
+    if total_steps > MAX_BATCH_EXPANDED_STEPS {
+        return Err(tool_err(
+            "INVALID_ARGUMENT",
+            format!("items × actions 展开后最多支持 {MAX_BATCH_EXPANDED_STEPS} 步，当前为 {total_steps} 步"),
+        ));
+    }
+
+    let mut template_tools = Vec::with_capacity(actions.len());
+    for (idx, step) in actions.iter().enumerate() {
+        template_tools.push(validate_batch_step_tool(idx, step)?);
+    }
+
+    let mut expanded = Vec::with_capacity(items.len());
+    for (item_idx, item) in items.iter().enumerate() {
+        let mut item_steps = Vec::with_capacity(actions.len());
+        for (step_idx, step) in actions.iter().enumerate() {
+            let rendered_step = render_batch_template(step, item, item_idx)?;
+            let step_args =
+                bind_step_defaults(&rendered_step, default_tab_id, session_id, dialog_action);
+            item_steps.push((template_tools[step_idx].clone(), Value::Object(step_args)));
+        }
+        expanded.push(item_steps);
+    }
+    Ok(expanded)
+}
+
+fn truncate_chars(s: &str, max_chars: usize) -> String {
+    if s.chars().count() <= max_chars {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(max_chars).collect();
+    out.push_str("...");
+    out
+}
+
+/// 数据驱动模式下只提取每项最有意义的结果摘要，避免 100 项重复回传 URL/title 撑爆上下文。
+fn summarize_item_step_value(res: &Value) -> Option<Value> {
+    let candidate = res
+        .get("value")
+        .or_else(|| res.get("textExcerpt"))
+        .or_else(|| res.get("valueLength"))?;
+    if candidate.is_null() {
+        return None;
+    }
+    match candidate {
+        Value::String(s) => Some(Value::String(truncate_chars(s, MAX_ITEM_RESULT_CHARS))),
+        other => {
+            let serialized = serde_json::to_string(other).unwrap_or_default();
+            if serialized.chars().count() > MAX_ITEM_RESULT_CHARS {
+                Some(Value::String(truncate_chars(&serialized, MAX_ITEM_RESULT_CHARS)))
+            } else {
+                Some(other.clone())
+            }
+        }
+    }
+}
+
 async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
     let Some(actions) = args.get("actions").and_then(Value::as_array) else {
         return Err(tool_err("INVALID_ARGUMENT", "actions 不能为空"));
@@ -2164,8 +2383,17 @@ async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
     if actions.is_empty() {
         return Err(tool_err("INVALID_ARGUMENT", "actions 不能为空"));
     }
-    if actions.len() > 30 {
-        return Err(tool_err("INVALID_ARGUMENT", "actions 最多支持 30 步"));
+
+    let items_opt = match args.get("items") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(arr)) => Some(arr.as_slice()),
+        Some(_) => return Err(tool_err("INVALID_ARGUMENT", "items 必须是数组")),
+    };
+    if items_opt.is_none() && actions.len() > MAX_BATCH_PLAIN_STEPS {
+        return Err(tool_err(
+            "INVALID_ARGUMENT",
+            format!("actions 最多支持 {MAX_BATCH_PLAIN_STEPS} 步"),
+        ));
     }
 
     let stop_on_error = arg_bool(args, "stopOnError", true);
@@ -2191,19 +2419,101 @@ async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
         explicit_tab_id
     };
 
+    if let Some(items) = items_opt {
+        let expanded = expand_batch_items(
+            actions,
+            items,
+            &default_tab_id,
+            &session_id,
+            &dialog_action,
+        )?;
+        let total_items = expanded.len();
+        let mut item_results = Vec::with_capacity(total_items);
+        let mut succeeded_items = 0usize;
+        let mut failed_items = 0usize;
+        let mut completed_steps = 0usize;
+        let mut latest_images: Option<Value> = None;
+        let mut last_tab_id = default_tab_id;
+
+        'outer: for (item_idx, steps) in expanded.into_iter().enumerate() {
+            let mut last_value: Option<Value> = None;
+            let mut item_failed: Option<(usize, String, String)> = None;
+            for (step_idx, (tool_name, step_args)) in steps.into_iter().enumerate() {
+                match dispatch_tool(ctx, &tool_name, step_args).await {
+                    Ok(mut res) => {
+                        completed_steps += 1;
+                        if let Some(tid) = res.get("tabId").and_then(Value::as_str) {
+                            last_tab_id = tid.to_string();
+                        }
+                        if let Some(imgs) = res.as_object_mut().and_then(|o| o.remove("images")) {
+                            latest_images = Some(imgs);
+                        }
+                        if let Some(val) = summarize_item_step_value(&res) {
+                            last_value = Some(val);
+                        }
+                    }
+                    Err(err) => {
+                        item_failed = Some((step_idx + 1, tool_name, err));
+                        break;
+                    }
+                }
+                if default_delay > 0 {
+                    tokio::time::sleep(Duration::from_millis(default_delay)).await;
+                }
+            }
+
+            if let Some((failed_step, failed_tool, err)) = item_failed {
+                failed_items += 1;
+                item_results.push(json!({
+                    "index": item_idx,
+                    "ok": false,
+                    "failedStep": failed_step,
+                    "tool": failed_tool,
+                    "error": err,
+                }));
+                if stop_on_error {
+                    break 'outer;
+                }
+            } else {
+                succeeded_items += 1;
+                let mut entry = json!({
+                    "index": item_idx,
+                    "ok": true,
+                });
+                if let Some(val) = last_value {
+                    entry["value"] = val;
+                }
+                item_results.push(entry);
+            }
+        }
+
+        let all_ok = failed_items == 0;
+        let mut out = json!({
+            "ok": all_ok,
+            "mode": "items",
+            "totalItems": total_items,
+            "succeededItems": succeeded_items,
+            "failedItems": failed_items,
+            "completedSteps": completed_steps,
+            "itemResults": item_results,
+            "tabId": last_tab_id,
+        });
+        if let Some(imgs) = latest_images {
+            out["images"] = imgs;
+        }
+        if snapshot_at_end && all_ok && !last_tab_id.is_empty() {
+            if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &last_tab_id) {
+                if let Some(snap) = capture_snapshot(&wv, 40, true).await {
+                    out["snapshot"] = snap;
+                }
+            }
+        }
+        return Ok(out);
+    }
+
     let mut validated = Vec::with_capacity(actions.len());
     for (idx, step) in actions.iter().enumerate() {
-        let tool_name = arg_str(step, "tool");
-        if tool_name.is_empty()
-            || tool_name == "browser_batch"
-            || tool_name == "browser_tabs"
-            || !tool_name.starts_with("browser_")
-        {
-            return Err(tool_err(
-                "INVALID_ARGUMENT",
-                format!("第 {} 步工具名无效或不允许在 batch 中调用：{tool_name}", idx + 1),
-            ));
-        }
+        let tool_name = validate_batch_step_tool(idx, step)?;
         let step_args = bind_step_defaults(step, &default_tab_id, &session_id, &dialog_action);
         validated.push((tool_name, Value::Object(step_args)));
     }
@@ -2550,14 +2860,20 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
         },
         McpToolDefinition {
             name: "browser_batch".to_string(),
-            description: "Execute a sequence of up to 30 browser actions in a single call with an optional delta tree snapshot at the end.".to_string(),
+            description: "Execute up to 100 sequential browser actions in a single call, or pass `items` (up to 100 rows, max 300 expanded steps) to run `actions` as a parameterized template with `{{key}}`, `{{json:key}}`, `{{index}}`, and `{{item}}` placeholders and compact per-item results.".to_string(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
+                    "items": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": MAX_BATCH_ITEMS,
+                        "description": "Optional data rows. When provided, `actions` runs once per item with `{{key}}` / `{{json:key}}` / `{{index}}` / `{{item}}` placeholder substitution (total expanded steps <= 300)."
+                    },
                     "actions": {
                         "type": "array",
                         "minItems": 1,
-                        "maxItems": 30,
+                        "maxItems": MAX_BATCH_PLAIN_STEPS,
                         "items": {
                             "type": "object",
                             "properties": {
@@ -2748,5 +3064,84 @@ mod tests {
             eval_def.input_schema.pointer("/properties/world/enum"),
             Some(&json!(["isolated", "main"]))
         );
+        let batch_def = defs
+            .iter()
+            .find(|d| d.name == "browser_batch")
+            .expect("缺少 browser_batch 定义");
+        assert_eq!(
+            batch_def.input_schema.pointer("/properties/actions/maxItems"),
+            Some(&json!(MAX_BATCH_PLAIN_STEPS))
+        );
+        assert_eq!(
+            batch_def.input_schema.pointer("/properties/items/maxItems"),
+            Some(&json!(MAX_BATCH_ITEMS))
+        );
+    }
+
+    #[test]
+    fn wait_observe_script_normalizes_whitespace_for_text_matching() {
+        assert!(SCRIPT_WAIT_OBSERVE.contains("function normalizeText"));
+        assert!(SCRIPT_WAIT_OBSERVE.contains("function compactText"));
+        assert!(SCRIPT_WAIT_OBSERVE.contains("replace(/\\s+/g, ' ')"));
+    }
+
+    #[test]
+    fn batch_template_renders_exact_embedded_and_json_placeholders() {
+        let item = json!({
+            "nav": 12,
+            "ans": "line1\n\"quoted\"",
+            "nested": {"flag": true}
+        });
+        let tpl = json!({
+            "tool": "browser_evaluate",
+            "args": {
+                "index": "{{index}}",
+                "nav": "{{nav}}",
+                "flag": "{{nested.flag}}",
+                "selector": "#nav-{{nav}}",
+                "expression": "if (ok) {{ fill({{nav}}, {{json:ans}}, {{index}}); }}"
+            }
+        });
+        let rendered = render_batch_template(&tpl, &item, 3).expect("模板渲染应成功");
+        assert_eq!(rendered.pointer("/args/index"), Some(&json!(3)));
+        assert_eq!(rendered.pointer("/args/nav"), Some(&json!(12)));
+        assert_eq!(rendered.pointer("/args/flag"), Some(&json!(true)));
+        assert_eq!(rendered.pointer("/args/selector"), Some(&json!("#nav-12")));
+        assert_eq!(
+            rendered.pointer("/args/expression"),
+            Some(&json!("if (ok) {{ fill(12, \"line1\\n\\\"quoted\\\"\", 3); }}"))
+        );
+
+        let missing = render_batch_template(&json!("{{missing}}"), &item, 0).unwrap_err();
+        assert!(missing.starts_with("[INVALID_ARGUMENT]"));
+    }
+
+    #[test]
+    fn expand_batch_items_validates_limits_and_binds_defaults() {
+        let actions = vec![
+            json!({"tool": "browser_click", "args": {"selector": "#q-{{id}}"}}),
+            json!({"tool": "browser_fill", "args": {"selector": "#a", "value": "{{ans}}"}}),
+        ];
+        let items = vec![
+            json!({"id": 1, "ans": "A"}),
+            json!({"id": 2, "ans": "B"}),
+        ];
+        let expanded = expand_batch_items(&actions, &items, "tab-1", "s-1", "dismiss")
+            .expect("展开应成功");
+        assert_eq!(expanded.len(), 2);
+        assert_eq!(expanded[1][0].0, "browser_click");
+        assert_eq!(expanded[1][0].1.get("selector"), Some(&json!("#q-2")));
+        assert_eq!(expanded[1][0].1.get("tabId"), Some(&json!("tab-1")));
+        assert_eq!(expanded[1][1].1.get("value"), Some(&json!("B")));
+        assert_eq!(expanded[1][1].1.get("returnSnapshot"), Some(&json!(false)));
+
+        let too_many_items = vec![json!({"id": 1, "ans": "A"}); MAX_BATCH_ITEMS + 1];
+        let err = expand_batch_items(&actions, &too_many_items, "tab-1", "", "").unwrap_err();
+        assert!(err.starts_with("[INVALID_ARGUMENT]"));
+
+        let four_steps = vec![json!({"tool": "browser_wait", "args": {"ms": 10}}); 4];
+        let eighty_items = vec![json!({}); 80];
+        let err = expand_batch_items(&four_steps, &eighty_items, "tab-1", "", "").unwrap_err();
+        assert!(err.contains("300"));
     }
 }

@@ -98,6 +98,19 @@ class BrowserActionApprovalPolicyTest {
     }
 
     @Test
+    void scalesBatchSensitiveCountByItemsLength() {
+        BrowserActionApprovalPolicy policy = policy(true);
+
+        assertNotNull(policy.onBeforeToolExecution(call(BATCH,
+                "{\"items\":[{\"q\":1},{\"q\":2},{\"q\":3}],"
+                        + "\"actions\":[{\"tool\":\"browser_evaluate\","
+                        + "\"args\":{\"expression\":\"fill({{json:q}})\"}}]}")));
+        verify(registrar).register(any(), eq(ToolCallKind.BROWSER), eq("浏览器操作审批"),
+                argThat(content -> content.contains("批量操作页面")
+                        && content.contains("执行页面脚本 ×3")));
+    }
+
+    @Test
     void doesNothingWhenConfirmationIsOff() {
         BrowserActionApprovalPolicy policy = policy(false);
 

@@ -73,6 +73,17 @@ function buildTextPayload() {
   };
 }
 
+function normalizeText(s) {
+  return String(s || '').replace(/\s+/g, ' ').trim();
+}
+
+function compactText(s) {
+  return String(s || '').replace(/\s+/g, '');
+}
+
+const normalizedTarget = normalizeText(rawText);
+const compactTarget = compactText(rawText);
+
 function isConditionMet() {
   let selectorOk = !rawSelector;
   if (rawSelector) {
@@ -81,12 +92,19 @@ function isConditionMet() {
   let textOk = !rawText;
   if (rawText) {
     const body = document.body;
-    const rawContent = (body && body.textContent) || '';
-    if (!rawContent.includes(rawText)) {
-      textOk = false;
+    if (normalizedTarget) {
+      // 先用去空白 textContent 快速过滤（避免每次 DOM 变更都触发 innerText 布局回流），
+      // 再用空白归一化后的 innerText 确认可见文本匹配，消除换行/多空格/NBSP 导致的假超时。
+      const rawCompact = compactText(body && body.textContent);
+      if (!rawCompact.includes(compactTarget)) {
+        textOk = false;
+      } else {
+        const visibleText = normalizeText(body && body.innerText);
+        textOk = visibleText.includes(normalizedTarget);
+      }
     } else {
-      const visibleText = (body && body.innerText) || '';
-      textOk = visibleText.includes(rawText);
+      const rawContent = (body && body.textContent) || '';
+      textOk = rawContent.includes(rawText) && ((body && body.innerText) || '').includes(rawText);
     }
   }
   return selectorOk && textOk;
