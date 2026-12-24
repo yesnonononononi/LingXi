@@ -14,6 +14,9 @@ import com.summit.lx.ssh.domain.model.SshProbeResult.HostKeyStatus;
 import com.summit.lx.ssh.domain.model.SshTarget;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
+import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.channel.ChannelExec;
 import org.apache.sshd.client.channel.ClientChannelEvent;
@@ -29,10 +32,16 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 /**
  * 用 SSH 把本机随包的后端产物装到远端并跑到就绪（远端部署执行器）。
@@ -65,6 +74,11 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
                                      LocalBackendBundle bundle) {
         String label = describe(target);
         String remoteRoot = SshRemoteCommands.remoteRoot(profile);
+        if (target.proxyJump() != null) {
+            return failure(label, remoteRoot, RemoteDeployStage.PROBE,
+                    RemoteDeployFailureCode.PROXY_JUMP_UNSUPPORTED,
+                    "暂不支持经跳板机部署: ProxyJump=" + target.proxyJump());
+        }
         SshClientSetup.RecordingVerifier verifier =
                 new SshClientSetup.RecordingVerifier(SshClientSetup.knownHostsVerifier(knownHostsFile));
         SshClient client = SshClientSetup.newClient(verifier);
@@ -116,7 +130,8 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
         execRequired(session, SshRemoteCommands.prepareRoot(profile), RemoteDeployStage.UPLOAD,
                 RemoteDeployFailureCode.UPLOAD_FAILED, "创建远端安装目录");
         if (restartNeeded) {
-            replacePayload(session, bundle, profile, localRuntimeUsable, running, appChanged, runtimeChanged);
+            replacePayload(session, bundle, profile, platform.platformKey(),
+                    localRuntimeUsable, running, appChanged, runtimeChanged);
         }
 
         int remotePort = remotePort(profile);
@@ -127,35 +142,44 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
                     "启动远端后端");
         }
 
+        String key = tunnelKey(target, profile);
         int localPort;
         try {
-            localPort = tunnels.open(tunnelKey(target, profile), target, knownHostsFile, remotePort);
+            localPort = tunnels.open(key, target, knownHostsFile, remotePort);
         } catch (IOException e) {
             throw new Aborted(RemoteDeployStage.TUNNEL, RemoteDeployFailureCode.TUNNEL_FAILED,
                     "建立 SSH 本地转发失败: " + messageOf(e));
         }
-        String baseUrl = "http://127.0.0.1:" + localPort;
-        waitReady(session, profile, baseUrl);
+        boolean succeeded = false;
+        try {
+            String baseUrl = "http://127.0.0.1:" + localPort;
+            waitReady(session, profile, baseUrl);
 
-        JsonNode identity = fetchIdentity(baseUrl);
-        String instanceId = text(identity, "instanceId");
-        String fingerprint = text(identity, "fingerprint");
-        String appVersion = text(identity, "appVersion");
-        int protocolVersion = identity.path("protocolVersion").asInt(-1);
-        if (protocolVersion != AppBuildInfo.PROTOCOL_VERSION) {
-            throw new Aborted(RemoteDeployStage.BOOTSTRAP, RemoteDeployFailureCode.PROTOCOL_INCOMPATIBLE,
-                    "远端后端接入协议版本为 " + protocolVersion + "，本客户端支持 "
-                            + AppBuildInfo.PROTOCOL_VERSION + "，两边需一起升级");
+            JsonNode identity = fetchIdentity(baseUrl);
+            String instanceId = text(identity, "instanceId");
+            String fingerprint = text(identity, "fingerprint");
+            String appVersion = text(identity, "appVersion");
+            int protocolVersion = identity.path("protocolVersion").asInt(-1);
+            if (protocolVersion != AppBuildInfo.PROTOCOL_VERSION) {
+                throw new Aborted(RemoteDeployStage.BOOTSTRAP, RemoteDeployFailureCode.PROTOCOL_INCOMPATIBLE,
+                        "远端后端接入协议版本为 " + protocolVersion + "，本客户端支持 "
+                                + AppBuildInfo.PROTOCOL_VERSION + "，两边需一起升级");
+            }
+            String code = execQuiet(session, SshRemoteCommands.readBootstrapCode(profile)).trim();
+            succeeded = true;
+            return new RemoteDeployResult(label, remoteRoot, baseUrl, instanceId, fingerprint, appVersion,
+                    protocolVersion, code.isEmpty() ? null : code, null);
+        } finally {
+            if (!succeeded) {
+                tunnels.close(key);
+            }
         }
-        String code = execQuiet(session, SshRemoteCommands.readBootstrapCode(profile)).trim();
-        return new RemoteDeployResult(label, remoteRoot, baseUrl, instanceId, fingerprint, appVersion,
-                protocolVersion, code.isEmpty() ? null : code, null);
     }
 
     /** 替换远端载荷：先停旧进程，再按层上传（app、runtime），最后写清单。 */
     private void replacePayload(ClientSession session, LocalBackendBundle bundle, String profile,
-                                boolean localRuntimeUsable, boolean running, boolean appChanged,
-                                boolean runtimeChanged) throws Aborted {
+                                String targetPlatform, boolean localRuntimeUsable, boolean running,
+                                boolean appChanged, boolean runtimeChanged) throws Aborted {
         if (running) {
             execRequired(session, SshRemoteCommands.stop(profile), RemoteDeployStage.UPLOAD,
                     RemoteDeployFailureCode.UPLOAD_FAILED, "停止远端后端");
@@ -168,49 +192,96 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
         }
         try {
             writeRemoteFile(session, profile, "manifest.json",
-                    json.writeValueAsString(bundle.installedManifest(localRuntimeUsable)));
+                    json.writeValueAsString(bundle.installedManifest(targetPlatform, localRuntimeUsable)));
         } catch (IOException e) {
             throw new Aborted(RemoteDeployStage.UPLOAD, RemoteDeployFailureCode.UPLOAD_FAILED,
                     "写入远端清单失败: " + messageOf(e));
         }
     }
 
-    /** 把安装目录里的某一层打成 tar.gz 经 SSH stdin 管道送过去，由远端就地解包。 */
+    /** 把安装目录里的某一层以纯 Java tar.gz 流经 SSH stdin 管道送过去，并发排空远端输出防止通道死锁。 */
     private void uploadDirectory(ClientSession session, Path stageDir, String entry, String profile)
             throws Aborted {
         ChannelExec channel = null;
-        Process tar = null;
         try {
-            channel = session.createExecChannel(SshRemoteCommands.unpackFromStdin(profile));
+            String command = SshRemoteCommands.wrapPosix(SshRemoteCommands.replaceLayerFromStdin(profile, entry));
+            channel = session.createExecChannel(command);
             channel.open().verify(UPLOAD_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
-            tar = new ProcessBuilder("tar", "-czf", "-", "-C", stageDir.toString(), entry)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .start();
-            try (InputStream packed = tar.getInputStream(); OutputStream remoteIn = channel.getInvertedIn()) {
-                packed.transferTo(remoteIn);
+            ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+            ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+            Thread outReader = startReader(channel.getInvertedOut(), stdout, "ssh-upload-out");
+            Thread errReader = startReader(channel.getInvertedErr(), stderr, "ssh-upload-err");
+            try (OutputStream remoteIn = channel.getInvertedIn()) {
+                writeTarGz(stageDir, entry, remoteIn);
             }
-            if (tar.waitFor() != 0) {
-                throw new IOException("本机打包失败（tar 非零退出）");
+            Set<ClientChannelEvent> events =
+                    channel.waitFor(EnumSet.of(ClientChannelEvent.CLOSED), UPLOAD_TIMEOUT_MILLIS);
+            if (!events.contains(ClientChannelEvent.CLOSED)) {
+                throw new IOException("远端解包超时");
             }
-            drain(channel.getInvertedOut());
-            channel.waitFor(EnumSet.of(ClientChannelEvent.CLOSED), UPLOAD_TIMEOUT_MILLIS);
+            joinQuietly(outReader);
+            joinQuietly(errReader);
             Integer exit = channel.getExitStatus();
             if (exit == null || exit != 0) {
-                throw new IOException("远端解包失败（exit=" + exit + "）: " + snippet(readAll(channel.getInvertedErr())));
+                String detail = stderr.toString(StandardCharsets.UTF_8);
+                if (detail.isBlank()) {
+                    detail = stdout.toString(StandardCharsets.UTF_8);
+                }
+                throw new IOException("远端解包失败（exit=" + exit + "）: " + snippet(detail));
             }
         } catch (IOException e) {
             throw new Aborted(RemoteDeployStage.UPLOAD, RemoteDeployFailureCode.UPLOAD_FAILED,
                     "上传 " + entry + " 失败: " + messageOf(e));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new Aborted(RemoteDeployStage.UPLOAD, RemoteDeployFailureCode.UPLOAD_FAILED, "上传被打断");
         } finally {
-            if (tar != null) {
-                tar.destroy();
-            }
             if (channel != null) {
                 channel.close(true);
             }
+        }
+    }
+
+    /**
+     * 把 {@code stageDir/entry} 按确定性顺序打成 POSIX tar.gz 流写入目标输出流。
+     *
+     * <p>避免调用宿主外部 tar（Windows bsdtar 默认写入 LIBARCHIVE.xattr 扩展头，会让 GNU tar 狂刷告警），
+     * 并显式保留可执行权限位。</p>
+     */
+    static void writeTarGz(Path stageDir, String entry, OutputStream out) throws IOException {
+        Path root = stageDir.resolve(entry);
+        if (!Files.isDirectory(root)) {
+            throw new IOException("待打包目录不存在: " + root);
+        }
+        List<Path> paths;
+        try (Stream<Path> walk = Files.walk(root)) {
+            paths = walk.sorted(Comparator.comparing(path -> stageDir.relativize(path).toString())).toList();
+        }
+        try (GzipCompressorOutputStream gzip = new GzipCompressorOutputStream(out);
+             TarArchiveOutputStream tar = new TarArchiveOutputStream(gzip)) {
+            tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX);
+            tar.setBigNumberMode(TarArchiveOutputStream.BIGNUMBER_POSIX);
+            for (Path path : paths) {
+                String relative = stageDir.relativize(path).toString().replace('\\', '/');
+                boolean dir = Files.isDirectory(path);
+                String entryName = dir && !relative.endsWith("/") ? relative + "/" : relative;
+                TarArchiveEntry archiveEntry = new TarArchiveEntry(path.toFile(), entryName);
+                archiveEntry.setMode(dir ? 0755 : isExecutable(path, relative) ? 0755 : 0644);
+                tar.putArchiveEntry(archiveEntry);
+                if (!dir) {
+                    Files.copy(path, tar);
+                }
+                tar.closeArchiveEntry();
+            }
+            tar.finish();
+        }
+    }
+
+    private static boolean isExecutable(Path file, String relative) {
+        if (relative.startsWith("runtime/bin/")) {
+            return true;
+        }
+        try {
+            return Files.getPosixFilePermissions(file).contains(PosixFilePermission.OWNER_EXECUTE);
+        } catch (UnsupportedOperationException | IOException ignored) {
+            return false;
         }
     }
 
@@ -278,7 +349,10 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
 
     // ------------------------------------------------------------------ 远端命令执行
 
-    private record ExecResult(int exitStatus, String stdout) {
+    private record ExecResult(int exitStatus, String stdout, String stderr) {
+        String errorText() {
+            return stderr != null && !stderr.isBlank() ? stderr : stdout;
+        }
     }
 
     /** 执行一条必须在成功的命令：非零退出或通道错误按给定阶段与失败码上报。 */
@@ -291,7 +365,7 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
             throw new Aborted(stage, code, action + "失败: " + messageOf(e));
         }
         if (result.exitStatus() != 0) {
-            throw new Aborted(stage, code, action + "失败: " + snippet(result.stdout()));
+            throw new Aborted(stage, code, action + "失败: " + snippet(result.errorText()));
         }
         return result.stdout();
     }
@@ -308,21 +382,29 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
 
     private ExecResult exec(ClientSession session, String command, long timeoutMillis, byte[] stdin)
             throws IOException {
-        ChannelExec channel = session.createExecChannel(command);
+        ChannelExec channel = session.createExecChannel(SshRemoteCommands.wrapPosix(command));
         ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+        ByteArrayOutputStream stderr = new ByteArrayOutputStream();
         try {
             channel.open().verify(timeoutMillis, TimeUnit.MILLISECONDS);
+            Thread outReader = startReader(channel.getInvertedOut(), stdout, "ssh-exec-out");
+            Thread errReader = startReader(channel.getInvertedErr(), stderr, "ssh-exec-err");
             if (stdin != null) {
                 try (OutputStream remoteIn = channel.getInvertedIn()) {
                     remoteIn.write(stdin);
                 }
             }
-            try (InputStream out = channel.getInvertedOut()) {
-                out.transferTo(stdout);
+            Set<ClientChannelEvent> events =
+                    channel.waitFor(EnumSet.of(ClientChannelEvent.CLOSED), timeoutMillis);
+            if (!events.contains(ClientChannelEvent.CLOSED)) {
+                throw new IOException("远端命令执行超时");
             }
-            channel.waitFor(EnumSet.of(ClientChannelEvent.CLOSED), timeoutMillis);
+            joinQuietly(outReader);
+            joinQuietly(errReader);
             Integer exit = channel.getExitStatus();
-            return new ExecResult(exit == null ? -1 : exit, stdout.toString(StandardCharsets.UTF_8));
+            return new ExecResult(exit == null ? -1 : exit,
+                    stdout.toString(StandardCharsets.UTF_8),
+                    stderr.toString(StandardCharsets.UTF_8));
         } finally {
             channel.close(true);
         }
@@ -334,21 +416,25 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
         ExecResult result = exec(session, SshRemoteCommands.writeFile(profile, relativePath),
                 EXEC_TIMEOUT_MILLIS, content.getBytes(StandardCharsets.UTF_8));
         if (result.exitStatus() != 0) {
-            throw new IOException("写远端文件失败: " + snippet(result.stdout()));
+            throw new IOException("写远端文件失败: " + snippet(result.errorText()));
         }
     }
 
-    private static void drain(InputStream stream) throws IOException {
-        try (stream) {
-            stream.transferTo(OutputStream.nullOutputStream());
-        }
+    private static Thread startReader(InputStream input, ByteArrayOutputStream target, String name) {
+        return Thread.ofVirtual().name(name).start(() -> {
+            try (input) {
+                input.transferTo(target);
+            } catch (IOException ignored) {
+                // 通道关闭或超时中断时读端结束即可
+            }
+        });
     }
 
-    private static String readAll(InputStream stream) {
-        try (stream) {
-            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            return "";
+    private static void joinQuietly(Thread thread) {
+        try {
+            thread.join(2_000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

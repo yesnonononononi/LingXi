@@ -15,6 +15,7 @@ public final class SshRemoteCommands {
     private static final String ROOT_PREFIX = "\"$HOME/.lingxi-remote/";
     private static final String ROOT_SUFFIX = "\"";
     private static final Pattern PROFILE = Pattern.compile("[a-zA-Z0-9._-]{1,32}");
+    private static final Pattern SAFE_FILE = Pattern.compile("[a-zA-Z0-9._-]+");
 
     private SshRemoteCommands() {
     }
@@ -53,14 +54,43 @@ public final class SshRemoteCommands {
                 + " && mkdir -p " + root + "/app " + root + "/logs";
     }
 
+    /** 把命令包进 POSIX {@code sh -c}，避免远端登录 shell 为 fish/csh 等时语法报错。 */
+    public static String wrapPosix(String command) {
+        return "sh -c " + shellQuote(command);
+    }
+
     /** 把 stdin 送来的 tar.gz 就地解到安装根：{@code app/}、{@code runtime/} 都按归档内路径落位。 */
     public static String unpackFromStdin(String profile) {
         return "tar -xzf - -C " + rootExpression(profile);
     }
 
-    /** 把 stdin 写进远端某个相对安装根的文件（清单、版本标记都用它）。 */
+    /**
+     * 先解压到独立暂存目录，确认目标层目录完整后再替换旧目录并清理暂存目录，避免旧依赖 jar 残留。
+     */
+    public static String replaceLayerFromStdin(String profile, String layer) {
+        if (!"app".equals(layer) && !"runtime".equals(layer)) {
+            throw new IllegalArgumentException("layer 只能是 app 或 runtime");
+        }
+        String root = rootExpression(profile);
+        String target = root + "/" + layer;
+        return "tmp=" + root + "/.incoming-" + layer
+                + " && rm -rf \"$tmp\" && mkdir -p \"$tmp\""
+                + " && tar -xzf - -C \"$tmp\""
+                + " && test -d \"$tmp/" + layer + "\""
+                + " && rm -rf " + target
+                + " && mv \"$tmp/" + layer + "\" " + target
+                + " && rm -rf \"$tmp\"";
+    }
+
+    /** 把 stdin 原子写进远端某个相对安装根的文件（清单、版本标记都用它）。 */
     public static String writeFile(String profile, String relativePath) {
-        return "cat > " + rootExpression(profile) + "/" + relativePath;
+        if (relativePath == null || !SAFE_FILE.matcher(relativePath).matches()
+                || relativePath.equals(".") || relativePath.equals("..")) {
+            throw new IllegalArgumentException("非法远端文件名: " + relativePath);
+        }
+        String target = rootExpression(profile) + "/" + relativePath;
+        String tmp = target + ".tmp";
+        return "cat > " + tmp + " && mv -f " + tmp + " " + target;
     }
 
     /** 读远端 minifest；不存在时输出为空而不是报错。 */

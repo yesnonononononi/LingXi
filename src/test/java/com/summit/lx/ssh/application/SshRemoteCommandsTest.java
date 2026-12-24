@@ -33,6 +33,31 @@ class SshRemoteCommandsTest {
     }
 
     @Test
+    void replaceLayerStagesAndSwapsAtomicallyAndRejectsUnknownLayers() {
+        String cmd = SshRemoteCommands.replaceLayerFromStdin("ops", "app");
+        assertTrue(cmd.contains(".incoming-app"));
+        assertTrue(cmd.contains("tar -xzf - -C \"$tmp\""));
+        assertTrue(cmd.contains("test -d \"$tmp/app\""));
+        assertTrue(cmd.contains("rm -rf \"$HOME/.lingxi-remote/ops\"/app"));
+        assertTrue(cmd.contains("mv \"$tmp/app\" \"$HOME/.lingxi-remote/ops\"/app"));
+        assertThrows(IllegalArgumentException.class, () -> SshRemoteCommands.replaceLayerFromStdin("ops", "../x"));
+    }
+
+    @Test
+    void writeFileUsesAtomicTempMoveAndValidatesName() {
+        String cmd = SshRemoteCommands.writeFile("ops", "manifest.json");
+        assertTrue(cmd.contains("cat > \"$HOME/.lingxi-remote/ops\"/manifest.json.tmp"));
+        assertTrue(cmd.contains("mv -f \"$HOME/.lingxi-remote/ops\"/manifest.json.tmp \"$HOME/.lingxi-remote/ops\"/manifest.json"));
+        assertThrows(IllegalArgumentException.class, () -> SshRemoteCommands.writeFile("ops", "../escape"));
+        assertThrows(IllegalArgumentException.class, () -> SshRemoteCommands.writeFile("ops", "a/b"));
+    }
+
+    @Test
+    void wrapPosixQuotesCommandForSh() {
+        assertEquals("sh -c 'echo '\\''hi'\\'''", SshRemoteCommands.wrapPosix("echo 'hi'"));
+    }
+
+    @Test
     void startDetachesFromTheExecChannelAndBindsLoopbackOnly() {
         String start = SshRemoteCommands.start("default", "./runtime/bin/java",
                 List.of("-Xmx768m", "-Duser.language=zh"), 18088);

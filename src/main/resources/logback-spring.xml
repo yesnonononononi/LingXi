@@ -14,7 +14,7 @@
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
 
     <springProperty scope="context" name="LOG_DIR" source="lingxi.log.dir"
-                    defaultValue="${lingxi.home}/logs"/>
+                    defaultValue="${user.home}/.lingxi/logs"/>
 
     <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
 

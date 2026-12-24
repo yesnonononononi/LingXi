@@ -428,12 +428,18 @@ impl RemoteIdentity {
         self.handshake(&base, &entry).await
     }
 
-    /// 地址没记录时先问后端身份：同一 instanceId 已经有记录就把它的 baseUrl 刷成新地址，否则返回空。
+    /// 地址没记录时先问后端身份：同一 instanceId 已经有记录就先核对指纹，一致才把它的 baseUrl 刷成新地址，否则返回空。
     async fn adopt_known_backend(&self, base: &str) -> Result<Option<RemoteBackendEntry>, IdentityError> {
         let remote = self.verify_backend(base, None).await?;
         let Some(previous) = self.find_entry_by_instance(&remote.instance_id)? else {
             return Ok(None);
         };
+        if remote.fingerprint != previous.fingerprint {
+            return Err(IdentityError::new(
+                "IDENTITY_CHANGED",
+                "后端身份已变化（实例标识或签署密钥指纹不符），可能是后端被重建，也可能是有人在冒充。确认无误后请删除该后端的记录并重新接入。",
+            ));
+        }
         self.refresh_base_url(&previous, base).map(Some)
     }
 
@@ -516,7 +522,7 @@ impl RemoteIdentity {
         let mut others: Vec<RemoteBackendEntry> = self
             .read_backends()
             .into_iter()
-            .filter(|item| item.base_url != base && item.instance_id != res.instance_id)
+            .filter(|item| item.base_url != base && item.instance_id != entry.instance_id)
             .collect();
         others.push(entry.clone());
         self.write_backends(&others)?;

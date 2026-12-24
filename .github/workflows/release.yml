@@ -308,7 +308,7 @@ jobs:
           set -e
           mkdir -p frontend/release/bundles
           cp bundles-incoming/linux/*.tar.gz frontend/release/bundles/
-          cp bundles-incoming/windows/backend-runtime-*.tar.gz frontend/release/bundles/
+          cp bundles-incoming/windows/bundles/backend-runtime-*.tar.gz frontend/release/bundles/
           cp bundles-incoming/windows/LX.Setup.*.exe frontend/release/
           cp bundles-incoming/windows/latest.yml frontend/release/
           ls -l frontend/release/bundles/

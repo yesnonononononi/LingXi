@@ -20,6 +20,7 @@ import java.security.PublicKey;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -58,7 +59,13 @@ final class SshClientSetup {
                 .verify(timeoutMillis, TimeUnit.MILLISECONDS)
                 .getSession();
         try {
-            session.waitFor(EnumSet.of(ClientSessionEvent.WAIT_AUTH, ClientSessionEvent.CLOSED), timeoutMillis);
+            Set<ClientSessionEvent> state = session.waitFor(
+                    EnumSet.of(ClientSessionEvent.WAIT_AUTH, ClientSessionEvent.CLOSED), timeoutMillis);
+            if (!state.contains(ClientSessionEvent.WAIT_AUTH)) {
+                throw new IOException(state.contains(ClientSessionEvent.CLOSED)
+                        ? "SSH 握手失败：对端关闭连接或主机指纹被拒"
+                        : "SSH 握手超时");
+            }
             List<String> problems = new ArrayList<>();
             if (SshIdentityLoader.addIdentities(session, target, problems) == 0) {
                 throw new IOException("没有可用私钥: " + String.join("; ", problems));

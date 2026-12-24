@@ -2,6 +2,7 @@ package com.summit.lx.ssh.application;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.lx.shared.platform.PlatformId;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -18,7 +19,7 @@ public record LocalBackendBundle(Path stageDir, Manifest manifest) {
 
     public static final String MANIFEST_NAME = "manifest.json";
     private static final List<String> CANDIDATES =
-            List.of("resources/backend", "backend", ".");
+            List.of("resources/backend", "backend", ".", "frontend/build/backend/" + PlatformId.currentId());
 
     /**
      * bundle 清单。
@@ -47,11 +48,11 @@ public record LocalBackendBundle(Path stageDir, Manifest manifest) {
         return stageDir.resolve("runtime");
     }
 
-    /** 远端要写的清单：把「实际装了什么运行时」记清楚，下次比对才不会误判已对齐。 */
-    public Manifest installedManifest(boolean runtimeInstalled) {
+    /** 远端要写的清单：把「目标平台与实际装了什么运行时」记清楚，下次比对才不会误判已对齐。 */
+    public Manifest installedManifest(String targetPlatform, boolean runtimeInstalled) {
         return new Manifest(manifest.schemaVersion(), manifest.version(), manifest.protocolVersion(),
-                manifest.platform(), manifest.appSha256(), runtimeInstalled ? manifest.runtimeSha256() : null,
-                runtimeInstalled, runtimeInstalled && manifest.hasAppcds(), manifest.jvmArgs());
+                targetPlatform, manifest.appSha256(), runtimeInstalled ? manifest.runtimeSha256() : null,
+                runtimeInstalled, false, manifest.jvmArgs());
     }
 
     /**

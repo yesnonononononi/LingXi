@@ -33,5 +33,7 @@ public enum RemoteDeployFailureCode {
     /** 远端后端身份读不到。 */
     IDENTITY_UNAVAILABLE,
     /** 远端后端的接入协议版本与客户端不兼容。 */
-    PROTOCOL_INCOMPATIBLE
+    PROTOCOL_INCOMPATIBLE,
+    /** 目标配置了跳板机（ProxyJump），当前暂不支持经跳板机部署。 */
+    PROXY_JUMP_UNSUPPORTED
 }

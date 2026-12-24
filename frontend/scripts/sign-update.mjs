@@ -236,19 +236,20 @@ function writeBundlesManifest() {
   const dir = path.isAbsolute(bundlesDir) ? bundlesDir : path.join(frontendRoot, bundlesDir);
   if (!fs.existsSync(dir)) fail(`找不到 bundle 目录: ${dir}`);
   const files = fs.readdirSync(dir);
-  const appPattern = /^backend-app-([0-9.]+)\.tar\.gz$/;
-  const runtimePattern = /^backend-runtime-([0-9.]+)-([a-z0-9-]+)\.tar\.gz$/;
-  const appFile = files.find((name) => appPattern.exec(name)?.[1] === version);
-  if (!appFile) fail(`${dir} 里没有 backend-app-${version}.tar.gz：先跑 build-backend-runtime.mjs --pack-tar`);
+  const expectedAppFile = `backend-app-${version}.tar.gz`;
+  const appFile = files.find((name) => name === expectedAppFile);
+  if (!appFile) fail(`${dir} 里没有 ${expectedAppFile}：先跑 build-backend-runtime.mjs --pack-tar`);
 
+  const runtimePrefix = `backend-runtime-${version}-`;
+  const runtimeSuffix = '.tar.gz';
   const appPath = path.join(dir, appFile);
   const appBytes = fs.readFileSync(appPath);
   const runtimes = [];
   let appSha256 = null;
   for (const name of files) {
-    const match = runtimePattern.exec(name);
-    if (!match || match[1] !== version) continue;
-    const platform = match[2];
+    if (!name.startsWith(runtimePrefix) || !name.endsWith(runtimeSuffix)) continue;
+    const platform = name.slice(runtimePrefix.length, -runtimeSuffix.length);
+    if (!/^[a-z0-9-]+$/.test(platform)) continue;
     const manifest = readManifestFromTar(path.join(dir, name));
     if (manifest.version !== version) {
       fail(`${name} 内的清单版本为 ${manifest.version}，与 --version=${version} 不一致`);
