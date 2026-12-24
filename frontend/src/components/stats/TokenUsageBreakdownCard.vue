@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed} from 'vue';
 import {t, useI18n} from '../../i18n';
-import {formatCompactCount} from '../../utils/tokenUsageFormat';
+import {formatCompactCount, resolveBreakdownItemLabel} from '../../utils/tokenUsageFormat';
 import type {
   HeatmapPalette,
   TokenUsageBreakdownItemVO,
@@ -42,7 +42,6 @@ const rangeOptions = computed(() => [
 ]);
 
 const items = computed(() => props.breakdown?.items ?? []);
-
 const maxItemTokens = computed(() => {
   let max = 0;
   for (const item of items.value) {
@@ -50,20 +49,6 @@ const maxItemTokens = computed(() => {
   }
   return max;
 });
-
-const barColorClass = computed(() => {
-  if (props.palette === 'GREEN') return 'bg-emerald-500';
-  if (props.palette === 'GRAY') return 'bg-lx-primary';
-  return 'bg-blue-500';
-});
-
-function resolveLabel(item: TokenUsageBreakdownItemVO): string {
-  if (item.label && item.label.trim()) return item.label;
-  if (item.key === 'UNKNOWN') return t('settings.profile.breakdownUnknownModel');
-  if (item.key === 'UNBOUND') return t('settings.profile.breakdownUnboundWorkspace');
-  if (item.key === 'OTHER') return t('settings.profile.breakdownOther');
-  return item.key;
-}
 
 function resolveBarPercent(item: TokenUsageBreakdownItemVO): string {
   const max = maxItemTokens.value;
@@ -87,6 +72,7 @@ function formatShareRatio(ratio: number): string {
 <template>
   <section
     class="rounded-xl border border-lx-border-subtle bg-lx-surface p-4"
+    :data-palette="palette"
     data-role="token-usage-breakdown"
   >
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -153,8 +139,8 @@ function formatShareRatio(ratio: number): string {
         data-role="breakdown-row"
       >
         <div class="min-w-0">
-          <div class="truncate text-xs font-medium text-lx-primary" :title="resolveLabel(item)">
-            {{ resolveLabel(item) }}
+          <div class="truncate text-xs font-medium text-lx-primary" :title="resolveBreakdownItemLabel(item)">
+            {{ resolveBreakdownItemLabel(item) }}
           </div>
           <div
             v-if="item.secondaryLabel"
@@ -166,9 +152,9 @@ function formatShareRatio(ratio: number): string {
         </div>
 
         <div class="h-1.5 w-full overflow-hidden rounded-full bg-lx-surface-sunken">
+          <!-- 条形取热力图的色阶令牌（data-palette 同时作用在本卡片上）：配色与主题重着色两边一致 -->
           <div
-            class="h-full rounded-full transition-all duration-300"
-            :class="barColorClass"
+            class="h-full rounded-full bg-lx-heat-high transition-all duration-300"
             :style="{ width: resolveBarPercent(item) }"
           />
         </div>

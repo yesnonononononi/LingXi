@@ -5,6 +5,7 @@
 @import "./styles/loading-sweep.css";
 @import "./styles/process-headline.css";
 @import "./styles/skeleton.css";
+@import "./styles/heatmap-palette.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

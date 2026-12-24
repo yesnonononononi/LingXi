@@ -9,7 +9,13 @@ import {
   resolveHeatmapThresholds,
   type HeatmapWeekStart,
 } from '../../utils/activityHeatmap';
-import {formatCompactCount, formatDays, formatDuration} from '../../utils/tokenUsageFormat';
+import {
+  formatCompactCount,
+  formatDays,
+  formatDuration,
+  localIsoDay,
+  resolveBreakdownItemLabel,
+} from '../../utils/tokenUsageFormat';
 import type {DailyTokenUsageVO} from '../../types/dailyTokenUsage';
 import type {HeatmapPalette, TokenUsageBreakdownVO, TokenUsageSummaryVO} from '../../types/tokenUsage';
 
@@ -175,21 +181,34 @@ function renderCard(): void {
   ctx.fillStyle = '#71717a';
   ctx.font = '500 14px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif';
   if (topItems.length > 0) {
+    // 标出口径：这份 Top 3 是按模型还是按工作区、近 7 天还是全部，不写出来就只是一排名字。
+    const breakdown = props.breakdown;
+    if (breakdown) {
+      const groupLabel = t(breakdown.groupBy === 'WORKSPACE'
+          ? 'settings.profile.breakdownByWorkspace'
+          : 'settings.profile.breakdownByModel');
+      const rangeLabel = t(breakdown.range === '7D'
+          ? 'settings.profile.range7D'
+          : breakdown.range === 'ALL'
+            ? 'settings.profile.rangeAll'
+            : 'settings.profile.range30D');
+      ctx.fillStyle = '#a1a1aa';
+      ctx.font = '400 13px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif';
+      ctx.fillText(`${groupLabel} · ${rangeLabel}`, 64, 504);
+      ctx.fillStyle = '#71717a';
+      ctx.font = '500 14px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif';
+    }
     const summaryLine = topItems
-      .map((item) => {
-        const name = item.label || item.key;
-        return `${name} (${formatCompactCount(item.totalTokens, activeLocale)})`;
-      })
+      .map((item) => `${resolveBreakdownItemLabel(item)} (${formatCompactCount(item.totalTokens, activeLocale)})`)
       .join('   ·   ');
     ctx.fillText(summaryLine, 64, 526);
   }
 
-  // 右下角生成日期
+  // 右下角生成日期：用本机日期，不能用 UTC 串（东八区 0~8 点会少一天）
   ctx.textAlign = 'right';
   ctx.fillStyle = '#a1a1aa';
   ctx.font = '400 13px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif';
-  const today = new Date().toISOString().slice(0, 10);
-  ctx.fillText(`Generated ${today}`, width - 64, 566);
+  ctx.fillText(`Generated ${localIsoDay()}`, width - 64, 566);
   ctx.textAlign = 'left';
 }
 
@@ -207,7 +226,7 @@ function downloadPng(): void {
   const canvas = canvasRef.value;
   if (!canvas) return;
   const link = document.createElement('a');
-  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const stamp = localIsoDay().replace(/-/g, '');
   link.download = `lingxi-activity-card-${stamp}.png`;
   link.href = canvas.toDataURL('image/png');
   link.click();

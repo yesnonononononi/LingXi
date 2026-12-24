@@ -1,9 +1,12 @@
 <script setup lang="ts">
 /**
  * 用户资料 tab：累计用量 + Token 活动热力图 + 用量分布 + 统计与提醒偏好 + 档案与导出。
+ *
+ * <p><b>统计偏好的真源是 userConfigStore</b>：本页只读 store 里的那份、写也只调 store ——
+ * 直接调 {@code UserConfigAPI} 会绕过多窗口广播与统一回滚，界面上「改了但别处不知道」。</p>
  */
 
-import {computed, onMounted, ref} from 'vue';
+import {computed, onMounted, onUnmounted, ref, watch} from 'vue';
 import {t, useI18n} from '../../../i18n';
 import LxInput from '../../../components/common/LxInput.vue';
 import LxSwitch from '../../../components/common/LxSwitch.vue';
@@ -17,30 +20,36 @@ import {useDailyTokenUsage} from '../../../composables/useDailyTokenUsage';
 import {useTokenUsageSummary} from '../../../composables/useTokenUsageSummary';
 import {toast} from '../../../composables/useToast';
 import {useConfirm} from '../../../composables/useConfirm';
+import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {TokenUsageStatsAPI} from '../../../services/stats';
-import {UserConfigAPI} from '../../../services/userConfig';
 import {isOk} from '../../../utils/api';
 import {formatCompactCount} from '../../../utils/tokenUsageFormat';
-import {
-  DEFAULT_PROFILE_STATS,
-  resolveProfileStats,
-  type HeatmapPalette,
-  type HeatmapWeekStart,
-  type ProfileStatsConfig,
-  type TokenUsageBreakdownVO,
-  type TokenUsageGroupBy,
-  type TokenUsageRange,
-  type TokenUsageStatsQueryParams,
+import type {
+  HeatmapPalette,
+  HeatmapWeekStart,
+  ProfileStatsConfig,
+  TokenUsageBreakdownVO,
+  TokenUsageGroupBy,
+  TokenUsageRange,
+  TokenUsageStatsQueryParams,
 } from '../../../types/tokenUsage';
 
 const {locale} = useI18n();
 const {confirm} = useConfirm();
+const userConfig = useUserConfigStore();
 
-const prefs = ref<ProfileStatsConfig>({...DEFAULT_PROFILE_STATS});
+const prefs = computed<ProfileStatsConfig>(() => userConfig.profileStats);
 const prefsLoaded = ref(false);
-const prefsSaving = ref(false);
 
-const thresholdWan = ref<number>(Math.round(DEFAULT_PROFILE_STATS.dailyAlertThresholdTokens / 10_000));
+const thresholdWan = ref<number>(Math.round(userConfig.profileStats.dailyAlertThresholdTokens / 10_000));
+
+/** 阈值以 store 为准：保存失败回滚或别的窗口改了它，输入框都要回到真值。 */
+watch(
+  () => prefs.value.dailyAlertThresholdTokens,
+  (tokens) => {
+    thresholdWan.value = Math.round(tokens / 10_000);
+  },
+);
 
 const currentQueryParams = (): TokenUsageStatsQueryParams => ({
   includeAutomation: prefs.value.includeAutomation,
@@ -112,6 +121,12 @@ async function reloadBreakdown(): Promise<void> {
   }
 }
 
+/**
+ * 三张卡片一起重取。
+ *
+ * <p>{@code forceHeatmap} 决定热力图是否跳过 store 缓存：进页、点刷新、重置后都必须强制 —
+ * 否则「累计用量已是最新、热力图还停在上一轮」会在同一屏上并存。</p>
+ */
 function reloadAllStats(forceHeatmap = true): void {
   const params = currentQueryParams();
   void reloadSummary(params);
@@ -120,63 +135,49 @@ function reloadAllStats(forceHeatmap = true): void {
 }
 
 async function loadInitial(): Promise<void> {
-  try {
-    const res = await UserConfigAPI.current();
-    if (isOk(res.code) && res.data?.profileStats) {
-      prefs.value = resolveProfileStats(res.data.profileStats);
-      thresholdWan.value = Math.round(prefs.value.dailyAlertThresholdTokens / 10_000);
-    }
-  } catch (error) {
-    console.warn('[ProfileTab] 读取统计偏好失败，使用默认值:', error);
-  } finally {
-    prefsLoaded.value = true;
-    reloadAllStats(false);
-  }
+  await userConfig.load();
+  prefsLoaded.value = true;
+  reloadAllStats(true);
 }
 
-async function updatePrefs(patch: Partial<ProfileStatsConfig>, affectsBackendStats: boolean): Promise<void> {
-  const previous = {...prefs.value};
-  prefs.value = resolveProfileStats({...prefs.value, ...patch});
-  prefsSaving.value = true;
-  try {
-    const res = await UserConfigAPI.updateCurrent({profileStats: patch});
-    if (!isOk(res.code)) {
-      prefs.value = previous;
-      thresholdWan.value = Math.round(previous.dailyAlertThresholdTokens / 10_000);
-      toast(res.errMsg || t('settings.profile.prefsSaveFailed'), 'danger');
-      return;
-    }
-    if (affectsBackendStats) {
-      reloadAllStats(true);
-    }
-  } catch (error) {
-    prefs.value = previous;
-    thresholdWan.value = Math.round(previous.dailyAlertThresholdTokens / 10_000);
-    console.error('[ProfileTab] 保存统计偏好失败:', error);
+/**
+ * 保存一条统计偏好：走 store 的串行队列，失败只回滚本次改动的字段。
+ *
+ * <p>不在这里禁用控件：禁用了会把「改完阈值直接点开关」那次点击吞掉（blur 先触发提交，
+ * 控件瞬间进入禁用态）。多次改动由 store 排队执行，不需要靠禁用互斥。</p>
+ */
+async function savePrefs(
+  patch: Partial<ProfileStatsConfig>,
+  affectsBackendStats: boolean,
+): Promise<void> {
+  const saved = await userConfig.patchProfileStats(patch);
+  if (!saved) {
     toast(t('settings.profile.prefsSaveFailed'), 'danger');
-  } finally {
-    prefsSaving.value = false;
+    return;
+  }
+  if (affectsBackendStats) {
+    reloadAllStats(true);
   }
 }
 
 function handleToggleIncludeAutomation(): void {
-  void updatePrefs({includeAutomation: !prefs.value.includeAutomation}, true);
+  void savePrefs({includeAutomation: !prefs.value.includeAutomation}, true);
 }
 
 function handleChangeWeekStart(value: HeatmapWeekStart): void {
   if (prefs.value.weekStartsOn === value) return;
-  void updatePrefs({weekStartsOn: value}, false);
+  void savePrefs({weekStartsOn: value}, false);
 }
 
 function handleChangePalette(value: HeatmapPalette): void {
   if (prefs.value.heatmapPalette === value) return;
-  void updatePrefs({heatmapPalette: value}, false);
+  void savePrefs({heatmapPalette: value}, false);
 }
 
 function handleToggleDailyAlert(): void {
   const nextEnabled = !prefs.value.dailyAlertEnabled;
   const nextTokens = Math.max(0, Math.round((Number(thresholdWan.value) || 0) * 10_000));
-  void updatePrefs(
+  void savePrefs(
     {dailyAlertEnabled: nextEnabled, dailyAlertThresholdTokens: nextTokens},
     true,
   );
@@ -187,12 +188,12 @@ function handleCommitThreshold(): void {
   thresholdWan.value = sanitizedWan;
   const nextTokens = sanitizedWan * 10_000;
   if (nextTokens === prefs.value.dailyAlertThresholdTokens) return;
-  void updatePrefs({dailyAlertThresholdTokens: nextTokens}, true);
+  void savePrefs({dailyAlertThresholdTokens: nextTokens}, true);
 }
 
 function handleChangeTimeZone(value: string): void {
   if (!value || value === prefs.value.businessTimeZone) return;
-  void updatePrefs({businessTimeZone: value}, true);
+  void savePrefs({businessTimeZone: value}, true);
 }
 
 function handleBreakdownGroupBy(value: TokenUsageGroupBy): void {
@@ -276,8 +277,21 @@ async function handleResetUsage(): Promise<void> {
   }
 }
 
+/** 导入配置包会改写 settings.json 与工作区登记：强制回读全局配置，再重取统计。 */
+async function handleArchiveImported(): Promise<void> {
+  await userConfig.load(true);
+  reloadAllStats(true);
+}
+
 onMounted(() => {
   void loadInitial();
+});
+
+onUnmounted(() => {
+  // 卸载后到达的响应不再有意义：先让序号失效，再中断请求，避免把错误文案写进已销毁的视图。
+  breakdownSeq += 1;
+  breakdownAbort?.abort();
+  breakdownAbort = null;
 });
 </script>
 
@@ -308,14 +322,14 @@ onMounted(() => {
           <button
             type="button"
             class="cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium text-lx-danger transition-colors hover:bg-lx-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
-            :disabled="resetting || heatmapLoading"
+            :disabled="resetting || heatmapLoading || usageLoading || breakdownLoading"
             data-role="reset-token-usage"
             @click="handleResetUsage"
           >{{ t('settings.profile.resetUsageAction') }}</button>
           <button
             type="button"
             class="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-lx-tertiary transition-colors hover:bg-lx-surface-hover hover:text-lx-primary disabled:cursor-not-allowed disabled:opacity-40"
-            :disabled="heatmapLoading"
+            :disabled="heatmapLoading || resetting"
             :title="t('activity.refresh')"
             :aria-label="t('activity.refresh')"
             data-role="activity-refresh"
@@ -374,7 +388,7 @@ onMounted(() => {
           <LxSwitch
             :model-value="prefs.includeAutomation"
             :label="t('settings.profile.includeAutomationTitle')"
-            :disabled="!prefsLoaded || prefsSaving"
+            :disabled="!prefsLoaded"
             data-role="pref-include-automation"
             @update:model-value="handleToggleIncludeAutomation"
           />
@@ -397,7 +411,7 @@ onMounted(() => {
               :class="prefs.weekStartsOn === 'MONDAY'
                 ? 'bg-lx-surface-hover font-medium text-lx-primary'
                 : 'text-lx-faint hover:text-lx-primary'"
-              :disabled="!prefsLoaded || prefsSaving"
+              :disabled="!prefsLoaded"
               @click="handleChangeWeekStart('MONDAY')"
             >{{ t('settings.profile.weekStartMon') }}</button>
             <button
@@ -406,7 +420,7 @@ onMounted(() => {
               :class="prefs.weekStartsOn === 'SUNDAY'
                 ? 'bg-lx-surface-hover font-medium text-lx-primary'
                 : 'text-lx-faint hover:text-lx-primary'"
-              :disabled="!prefsLoaded || prefsSaving"
+              :disabled="!prefsLoaded"
               @click="handleChangeWeekStart('SUNDAY')"
             >{{ t('settings.profile.weekStartSun') }}</button>
           </div>
@@ -429,7 +443,7 @@ onMounted(() => {
               :class="prefs.heatmapPalette === 'BLUE'
                 ? 'bg-lx-surface-hover font-medium text-lx-primary'
                 : 'text-lx-faint hover:text-lx-primary'"
-              :disabled="!prefsLoaded || prefsSaving"
+              :disabled="!prefsLoaded"
               @click="handleChangePalette('BLUE')"
             >{{ t('settings.profile.paletteBlue') }}</button>
             <button
@@ -438,7 +452,7 @@ onMounted(() => {
               :class="prefs.heatmapPalette === 'GREEN'
                 ? 'bg-lx-surface-hover font-medium text-lx-primary'
                 : 'text-lx-faint hover:text-lx-primary'"
-              :disabled="!prefsLoaded || prefsSaving"
+              :disabled="!prefsLoaded"
               @click="handleChangePalette('GREEN')"
             >{{ t('settings.profile.paletteGreen') }}</button>
             <button
@@ -447,7 +461,7 @@ onMounted(() => {
               :class="prefs.heatmapPalette === 'GRAY'
                 ? 'bg-lx-surface-hover font-medium text-lx-primary'
                 : 'text-lx-faint hover:text-lx-primary'"
-              :disabled="!prefsLoaded || prefsSaving"
+              :disabled="!prefsLoaded"
               @click="handleChangePalette('GRAY')"
             >{{ t('settings.profile.paletteGray') }}</button>
           </div>
@@ -471,7 +485,7 @@ onMounted(() => {
                 step="100"
                 :label="t('settings.profile.dailyAlertTitle')"
                 class="w-16 tabular-nums"
-                :disabled="!prefsLoaded || prefsSaving"
+                :disabled="!prefsLoaded"
                 data-role="pref-alert-threshold"
                 @blur="handleCommitThreshold"
                 @keydown.enter.prevent="handleCommitThreshold"
@@ -481,7 +495,7 @@ onMounted(() => {
             <LxSwitch
               :model-value="prefs.dailyAlertEnabled"
               :label="t('settings.profile.dailyAlertTitle')"
-              :disabled="!prefsLoaded || prefsSaving"
+              :disabled="!prefsLoaded"
               data-role="pref-daily-alert"
               @update:model-value="handleToggleDailyAlert"
             />
@@ -500,7 +514,7 @@ onMounted(() => {
             :label="t('settings.profile.timeZoneTitle')"
             :model-value="prefs.businessTimeZone"
             :options="timeZoneOptions"
-            :disabled="!prefsLoaded || prefsSaving"
+            :disabled="!prefsLoaded"
             class="max-w-[210px] shrink-0"
             @update:model-value="handleChangeTimeZone"
           />
@@ -563,7 +577,7 @@ onMounted(() => {
       :open="archiveModalOpen"
       :mode="archiveModalMode"
       @close="archiveModalOpen = false"
-      @imported="loadInitial()"
+      @imported="handleArchiveImported"
     />
   </div>
 </template>

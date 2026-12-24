@@ -1,4 +1,4 @@
-import {onMounted, ref, type Ref} from 'vue';
+import {onMounted, onUnmounted, ref, type Ref} from 'vue';
 import {TokenUsageStatsAPI} from '../services/stats';
 import {isOk} from '../utils/api';
 import {t} from '../i18n';
@@ -63,6 +63,13 @@ export function useTokenUsageSummary(options: TokenUsageSummaryOptions = {}): To
       void reload();
     });
   }
+
+  // 卸载后到达的响应不再有意义：先让序号失效，再中断请求，避免把错误文案写进已销毁的视图。
+  onUnmounted(() => {
+    sequence += 1;
+    inFlight?.abort();
+    inFlight = null;
+  });
 
   return {summary, loading, errorMsg, reload};
 }

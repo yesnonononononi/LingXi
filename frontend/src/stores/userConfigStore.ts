@@ -28,6 +28,7 @@ import type {
     WorkspaceEnvType,
 } from '../types/chat';
 import {useFontScale} from '../composables/useFontScale';
+import {DEFAULT_PROFILE_STATS, resolveProfileStats, type ProfileStatsConfig} from '../types/tokenUsage';
 
 /**
  * UserConfigStore：全局配置的唯一真源。
@@ -120,6 +121,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const modelMaxRetryDelayMs = ref<number>(10000);
   /** 插件启停与 single 槽位仲裁偏好 JSON。 */
   const pluginPrefsJson = ref<string | null>(null);
+  /** 用量统计偏好（settings.json 的 profileStats 分组）：统计口径、热力图展示与单日提醒阈值。 */
+  const profileStats = ref<ProfileStatsConfig>({...DEFAULT_PROFILE_STATS});
   /** 数据目录已改但本进程还没重启：为 true 时界面必须提示重启并拦住继续对话。 */
   const dataDirRestartRequired = ref(false);
   /**
@@ -232,6 +235,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     modelMaxRetries.value = config?.modelMaxRetries ?? 3;
     modelMaxRetryDelayMs.value = config?.modelMaxRetryDelayMs ?? 10000;
     pluginPrefsJson.value = config?.pluginPrefsJson ?? null;
+    profileStats.value = resolveProfileStats(config?.profileStats);
     dataDirRestartRequired.value = config?.dataDirRestartRequired === true;
     // 非法/缺省一律回落 MEDIUM（后端虽已归一，前端仍要能吃住脏数据而不把界面撑坏）
     fontScale.value = normalizeFontScale(config?.fontScale, 'MEDIUM') ?? 'MEDIUM';
@@ -356,6 +360,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'modelMaxRetries'
     | 'modelMaxRetryDelayMs'
     | 'pluginPrefsJson'
+    | 'profileStats'
     | 'fontScale'
     | 'contextWindow';
 
@@ -396,6 +401,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'modelMaxRetries': return modelMaxRetries.value;
       case 'modelMaxRetryDelayMs': return modelMaxRetryDelayMs.value;
       case 'pluginPrefsJson': return pluginPrefsJson.value;
+      case 'profileStats': return profileStats.value;
       case 'fontScale': return fontScale.value;
       case 'contextWindow': return contextWindow.value;
     }
@@ -441,6 +447,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'modelMaxRetries': modelMaxRetries.value = value as number; break;
       case 'modelMaxRetryDelayMs': modelMaxRetryDelayMs.value = value as number; break;
       case 'pluginPrefsJson': pluginPrefsJson.value = value as string | null; break;
+      case 'profileStats': profileStats.value = value as ProfileStatsConfig; break;
       case 'fontScale': fontScale.value = value as FontScalePreset; break;
       case 'contextWindow': contextWindow.value = value as ContextWindowPreset; break;
     }
@@ -665,6 +672,49 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     }
   };
 
+  /**
+   * 用量统计偏好的串行队列。
+   *
+   * <p>「改完阈值直接点开关」会连发两次写入：并发提交谁先到后端不定，失败回滚也会互相覆盖。
+   * 排队后每一次写入都是「应用到当前值 → 提交 → 失败只回滚本次字段」的完整单元。</p>
+   */
+  let profileStatsChain: Promise<boolean> = Promise.resolve(true);
+
+  /**
+   * 局部更新用量统计偏好：乐观更新本地并落库，失败只回滚本次改动的字段。
+   *
+   * @param patch 本次改动的字段（后端按非空字段合并，未传字段保持原值）
+   * @returns 是否保存成功
+   */
+  const patchProfileStats = (patch: Partial<ProfileStatsConfig>): Promise<boolean> => {
+    const run = async (): Promise<boolean> => {
+      const previous = {...profileStats.value};
+      profileStats.value = resolveProfileStats({...profileStats.value, ...patch});
+      savingKeys.value = new Set(savingKeys.value).add('profileStats');
+      try {
+        const result = await UserConfigAPI.updateCurrent({profileStats: patch});
+        if (!isOk(result.code)) throw new Error(t('config.saveFailed'));
+        notifySettingsChanged();
+        return true;
+      } catch (error) {
+        console.error('保存用量统计偏好失败:', error);
+        const rolledBack = {...profileStats.value} as Record<string, unknown>;
+        for (const key of Object.keys(patch)) {
+          rolledBack[key] = (previous as Record<string, unknown>)[key];
+        }
+        profileStats.value = resolveProfileStats(rolledBack as Partial<ProfileStatsConfig>);
+        return false;
+      } finally {
+        const next = new Set(savingKeys.value);
+        next.delete('profileStats');
+        savingKeys.value = next;
+      }
+    };
+    const chained = profileStatsChain.then(run, run);
+    profileStatsChain = chained.then(() => true, () => true);
+    return chained;
+  };
+
   return {
     // 状态
     loaded,
@@ -705,6 +755,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     modelMaxRetries,
     modelMaxRetryDelayMs,
     pluginPrefsJson,
+    profileStats,
     dataDirRestartRequired,
     fontScale,
     contextWindow,
@@ -719,6 +770,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     reconcile,
     patch,
     patchBrowserSettings,
+    patchProfileStats,
     saveCollectUrls,
     saveModelRetry,
     setReasoningEffort,

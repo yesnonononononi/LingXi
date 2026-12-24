@@ -57,7 +57,7 @@ test('PT-3 ProfileTab 经 useDailyTokenUsage 取数（ActivityView 已移除）�
   assert.doesNotMatch(profile, /buildHeatmapLayout|buildDayUsageIndex|resolveHeatmapThresholds/,
     'ProfileTab 不得自己算日期排布/分档——那是纯函数层与 composable 的职责');
   assert.match(profile, /data-role="activity-refresh"/, 'Token 活动卡片右上角必须提供刷新按钮');
-  assert.match(profile, /@click="reload\(true\)"/, '刷新按钮必须调用 reload(true) 强制跳过缓存');
+  assert.match(profile, /@click="reload(AllStats)?\(true\)"/, '刷新按钮必须强制跳过缓存（reload / reloadAllStats 的 force 位）');
   assert.match(profile, /data-role="activity-refresh"[\s\S]*?<svg\b/, '刷新按钮必须使用 SVG 图标');
 });
 
@@ -84,10 +84,12 @@ test('PT-6 聚合档位：阈值必须跟着当前档位取值走，切换档位
 
   // 分档依据必须是 values（当前档位的取值），不能是 series.days 的原始单日用量：
   // 每周/累计的量级比单日大一个数量级，沿用单日阈值会把整张图涂成清一色最深档。
-  assert.match(panel, /resolveHeatmapThresholds\(\[\.\.\.values\.value\.values\(\)\]\)/,
-    '阈值必须由当前档位取值重算，否则每周/累计档的分档失效');
+  assert.match(panel, /resolveHeatmapThresholds\(\s*resolveThresholdSamples\(granularity\.value, layout\.value, values\.value\)/,
+    '阈值必须由当前档位取值重算（并按列取样），否则每周/累计档的分档失效');
   assert.doesNotMatch(panel, /resolveHeatmapThresholds\(\s*\(props\.series\?\.days/,
     '阈值不得直接取单日用量：那会让高档位失去深浅层次');
+  assert.doesNotMatch(panel, /resolveHeatmapThresholds\(\[\.\.\.values\.value\.values\(\)\]\)/,
+    '每周/累计档直接敏整张图的值会把同一列的 7 格算成 7 个样本，提前触发分位数');
 
   // 三档读同一份每日数据：切换是纯前端重算，不许把档位塞进请求参数。
   assert.doesNotMatch(panel, /fetchSeries\(|granularity[^\n]*reload\(/,

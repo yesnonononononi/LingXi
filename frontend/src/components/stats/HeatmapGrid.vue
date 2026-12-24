@@ -10,7 +10,7 @@
  * 不属于查询范围。这里直接<b>不渲染</b>——不是给 level 0。给 0 会让用户以为自己那几天零活动。</p>
  */
 
-import {computed, ref} from 'vue';
+import {computed, nextTick, ref} from 'vue';
 import {t, useI18n} from '../../i18n';
 import type {HeatmapCell, HeatmapGranularity, HeatmapLayout, HeatmapWeekStart} from '../../utils/activityHeatmap';
 import {resolveHeatmapLevel, resolveWeekBounds} from '../../utils/activityHeatmap';
@@ -111,6 +111,20 @@ interface TooltipState {
 }
 
 const tooltip = ref<TooltipState>({visible: false, left: 0, top: 0, text: ''});
+/** 浮层节点：贴到视口右/下边界时要按它的实际宽度夹住，否则会被裁掉。 */
+const tooltipEl = ref<HTMLElement | null>(null);
+
+/** 把浮层夹回视口内（调用前浮层已渲染，offsetWidth 有效）。 */
+const clampTooltipIntoViewport = (left: number, top: number): void => {
+  const el = tooltipEl.value;
+  if (!el) return;
+  const maxLeft = Math.max(8, window.innerWidth - el.offsetWidth - 8);
+  const maxTop = Math.max(8, window.innerHeight - el.offsetHeight - 8);
+  tooltip.value = {...tooltip.value,
+    left: Math.min(Math.max(8, left), maxLeft),
+    top: Math.min(Math.max(8, top), maxTop),
+  };
+};
 
 /** 年初那天：累计档的区间起点。用排布结果取，避免拿前端时钟拼一个年份。 */
 const yearStartDay = computed(() => resolveWeekBounds(props.layout, 0)?.first ?? '');
@@ -149,13 +163,17 @@ const handleMouseOver = (event: MouseEvent): void => {
   }
   // 索引里没有 → 这天确实 0 用量；tooltip 仍要显示原始数值，不能只显示档位。
   const tokens = props.values.get(day) ?? 0;
+  const left = event.clientX + 12;
+  const top = event.clientY - 30;
   tooltip.value = {
     visible: true,
-    left: event.clientX + 12,
-    top: event.clientY - 30,
+    left,
+    top,
     // 数值走紧凑记法：一天的用量动辄七位数，原始数字会把浮层撑成一条横幅。
     text: buildTooltipText(day, target?.dataset?.column, tokens),
   };
+  // 浮层尺寸只有渲染后才知道，下一拍再夹一次：11月12月的格子贴着右边界。
+  void nextTick(() => clampTooltipIntoViewport(left, top));
 };
 
 const hideTooltip = (): void => {
@@ -213,6 +231,7 @@ const hideTooltip = (): void => {
     <Teleport to="body">
       <div
         v-if="tooltip.visible"
+        ref="tooltipEl"
         class="pointer-events-none fixed z-50 rounded-md border border-lx-border bg-lx-surface-elevated px-2 py-1 text-lx-fs-sm text-lx-primary shadow-lg"
         :style="{left: `${tooltip.left}px`, top: `${tooltip.top}px`}"
         data-role="activity-tooltip"

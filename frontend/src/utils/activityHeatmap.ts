@@ -298,4 +298,33 @@ export function resolveHeatmapValues(granularity: HeatmapGranularity,
   }
 }
 
+/**
+ * 分档的统计样本：按「独立的格子单位」取，不直接喂整张图的所有取值。
+ *
+ * <p>「每周」「累计总量」两档下同列的 7 格共享一个值，直接喂整张图会让「活跃 5 周」凑出
+ * 35 个样本、提前触发分位数 —— 分档阈值就变成由列数而不是分布决定。每天档本来就一天一个值，
+ * 原样透传。</p>
+ *
+ * @param granularity 聚合粒度
+ * @param layout      周历
+ * @param values      当前档位下 日期 → 取值
+ * @returns 用于分档的样本；每周/累计档每列一条
+ */
+export function resolveThresholdSamples(granularity: HeatmapGranularity,
+                                       layout: HeatmapLayout,
+                                       values: ReadonlyMap<string, number>): number[] {
+  if (granularity === 'day') {
+    return [...values.values()];
+  }
+  const samples: number[] = [];
+  for (let column = 0; column < layout.columnCount; column += 1) {
+    const cell = (layout.weeks[column] ?? []).find((item) => item.inYear);
+    if (!cell) {
+      continue;
+    }
+    samples.push(values.get(cell.day) ?? 0);
+  }
+  return samples;
+}
+
 

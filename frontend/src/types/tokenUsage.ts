@@ -1,6 +1,6 @@
 /**
  * Token 累计用量、分布、统计偏好与超限提醒的接口契约
- * （对应后端 `com.summit.dp.stats.application.vo` / `ProfileStats` / `TokenUsageAlertEvent`）。
+ * （对应后端 `com.summit.lx.stats.application.vo` / `ProfileStats` / `TokenUsageAlertEvent`）。
  */
 
 export type HeatmapWeekStart = 'MONDAY' | 'SUNDAY';

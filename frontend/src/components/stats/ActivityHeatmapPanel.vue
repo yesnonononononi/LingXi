@@ -30,6 +30,7 @@ import {
   buildHeatmapLayout,
   resolveHeatmapThresholds,
   resolveHeatmapValues,
+  resolveThresholdSamples,
 } from '../../utils/activityHeatmap';
 import {formatCompactCount} from '../../utils/tokenUsageFormat';
 import HeatmapGrid from './HeatmapGrid.vue';
@@ -53,7 +54,10 @@ const props = withDefaults(defineProps<{
   showSummary?: boolean;
   /** 热力图周起始日（默认周日以兼容独立页面，设置页按用户偏好传入）。 */
   weekStartsOn?: HeatmapWeekStart;
-  /** 热力图色阶（BLUE 使用默认主题令牌，GREEN / GRAY 覆盖局部 CSS 变量）。 */
+  /**
+   * 热力图色阶：BLUE 沿用主题令牌（主题包可重造），GREEN / GRAY 的覆盖写在
+   * {@code styles/heatmap-palette.css}，靠 {@code data-palette} 属性生效。
+   */
   palette?: HeatmapPalette;
 }>(), {
   loading: false,
@@ -91,8 +95,13 @@ const values = computed(() => resolveHeatmapValues(granularity.value, layout.val
  * <p>每周/累计的量级比单日大一个数量级，沿用单日的阈值会让整张图清一色最深档。
  * 累计值是单调递增曲线，分位数落在曲线上会把全年摊成四段深浅——正是它想表达的
  * 「总量在第几周开始陡起来」。</p>
+ *
+ * <p>样本按「独立的格子单位」取：每周/累计两档整列同值，只能每列算一个样本，否则
+ * 「活跃 5 周」会凑出 35 个样本，提早用上分位数。</p>
  */
-const thresholds = computed(() => resolveHeatmapThresholds([...values.value.values()]));
+const thresholds = computed(() => resolveHeatmapThresholds(
+  resolveThresholdSamples(granularity.value, layout.value, values.value),
+));
 
 const totalTokens = computed(() => formatCompactCount(props.series?.totalTokens ?? 0, locale.value));
 
@@ -171,35 +180,3 @@ const summaryText = computed(() => {
   </div>
   </SlotOutlet>
 </template>
-
-<style scoped>
-[data-palette="GREEN"] {
-  --lx-heat-low: #0e4429;
-  --lx-heat-mid: #006d32;
-  --lx-heat-high: #26a641;
-  --lx-heat-max: #39d353;
-}
-
-:global(html.light) [data-palette="GREEN"],
-:global(html[data-theme="light"]) [data-palette="GREEN"] {
-  --lx-heat-low: #bbf7d0;
-  --lx-heat-mid: #4ade80;
-  --lx-heat-high: #16a34a;
-  --lx-heat-max: #15803d;
-}
-
-[data-palette="GRAY"] {
-  --lx-heat-low: #27272a;
-  --lx-heat-mid: #52525b;
-  --lx-heat-high: #a1a1aa;
-  --lx-heat-max: #f4f4f5;
-}
-
-:global(html.light) [data-palette="GRAY"],
-:global(html[data-theme="light"]) [data-palette="GRAY"] {
-  --lx-heat-low: #d4d4d8;
-  --lx-heat-mid: #a1a1aa;
-  --lx-heat-high: #52525b;
-  --lx-heat-max: #18181b;
-}
-</style>

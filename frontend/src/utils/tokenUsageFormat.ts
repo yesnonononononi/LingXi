@@ -7,6 +7,8 @@
  * 由语言数据决定单位，切换语言即自动正确。</p>
  */
 
+import {t} from '../i18n';
+
 /** 中文环境用「天/小时」，其余用 d/h —— 与 compact 一样的取舍：单位属于语言。 */
 const isChinese = (locale: string): boolean => locale.toLowerCase().startsWith('zh');
 
@@ -65,4 +67,44 @@ export const formatDuration = (millis: number, locale: string): string => {
 export const formatDays = (days: number, locale: string): string => {
   const safe = Number.isFinite(days) && days > 0 ? Math.floor(days) : 0;
   return isChinese(locale) ? `${safe} 天` : `${safe} d`;
+};
+
+/**
+ * 本机时区的 `yyyy-MM-dd`。
+ *
+ * <p>不能用 `toISOString().slice(0, 10)`：那是 UTC 日期，东八区 0:00–8:00 会少一天 ——
+ * 卡片上的「生成日期」与下载文件名会比用户的今天早一天。</p>
+ *
+ * @param date 时间点；默认此刻
+ * @returns 本地日串
+ */
+export const localIsoDay = (date: Date = new Date()): string => {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
+/**
+ * 用量分布项的展示名：合成键（UNKNOWN / UNBOUND / OTHER）走 i18n，其余用后端给的 label。
+ *
+ * <p>分布卡与分享卡片共用这一份映射：两边各写一遍，就会有一边把 `OTHER` 这样的英文裸键
+ * 直接展示给用户。</p>
+ *
+ * @param item 分布项（key + 可选 label）
+ * @returns 展示名
+ */
+export const resolveBreakdownItemLabel = (item: {key: string; label: string | null}): string => {
+  if (item.label && item.label.trim()) {
+    return item.label;
+  }
+  if (item.key === 'UNKNOWN') {
+    return t('settings.profile.breakdownUnknownModel');
+  }
+  if (item.key === 'UNBOUND') {
+    return t('settings.profile.breakdownUnboundWorkspace');
+  }
+  if (item.key === 'OTHER') {
+    return t('settings.profile.breakdownOther');
+  }
+  return item.key;
 };

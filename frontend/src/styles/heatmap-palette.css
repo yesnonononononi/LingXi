@@ -1,0 +1,40 @@
+/**
+ * 热力图配色（BLUE / GREEN / GRAY）的色阶令牌覆盖。
+ *
+ * <p><b>为什么单独一个文件</b>：色阶同时被热力图网格、图例与用量分布条消费，
+ * 写进任何一个组件的 scoped style 都只有那个组件自己能看到 —— 于是分布条只能硬编码 Tailwind 色，
+ * 换配色时热力图与分布条各说各话。这里定义一次，两个组件靠 `data-palette` 属性取值。</p>
+ *
+ * <p><b>BLUE 不在这里声明</b>：它等于主题令牌（`theme/tokens.css` 的 `--lx-heat-*`），
+ * 主题包可以按自己的强调色重造色阶；只有 GREEN / GRAY 是用户显式指定的固定色阶，
+ * 必须钉住具体色值，不受主题包影响。</p>
+ */
+[data-palette="GREEN"] {
+  --lx-heat-low: #0e4429;
+  --lx-heat-mid: #006d32;
+  --lx-heat-high: #26a641;
+  --lx-heat-max: #39d353;
+}
+
+html.light [data-palette="GREEN"],
+html[data-theme="light"] [data-palette="GREEN"] {
+  --lx-heat-low: #bbf7d0;
+  --lx-heat-mid: #4ade80;
+  --lx-heat-high: #16a34a;
+  --lx-heat-max: #15803d;
+}
+
+[data-palette="GRAY"] {
+  --lx-heat-low: #27272a;
+  --lx-heat-mid: #52525b;
+  --lx-heat-high: #a1a1aa;
+  --lx-heat-max: #f4f4f5;
+}
+
+html.light [data-palette="GRAY"],
+html[data-theme="light"] [data-palette="GRAY"] {
+  --lx-heat-low: #d4d4d8;
+  --lx-heat-mid: #a1a1aa;
+  --lx-heat-high: #52525b;
+  --lx-heat-max: #18181b;
+}

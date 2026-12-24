@@ -8,6 +8,7 @@ import {
     resolveHeatmapLevel,
     resolveHeatmapThresholds,
     resolveHeatmapValues,
+    resolveThresholdSamples,
     resolveWeekBounds,
 } from '../src/utils/activityHeatmap';
 
@@ -194,6 +195,27 @@ test('HM-11 档位取值：每天原样透传，每周/累计各自重组', () =
   assert.equal(cumulative.get('2026-02-28'), 0, '累计档之前的周是 0，不是缺值');
   assert.equal(cumulative.get('2026-03-07'), 7, '累计档在当周就带上这笔用量');
   assert.equal(cumulative.get('2026-12-31'), 7, '之后的周累计值保持不变');
+});
+
+test('HM-12 分档样本按列取：每周档不会把一列 7 格算成 7 个样本', () => {
+  const layout = buildHeatmapLayout(2026);
+  // 只有 5 周（周一各一天）有用量：直接拿整张图的值会有 35 个正样本，提前触发分位数。
+  const usages = buildDayUsageIndex(
+    ['2026-01-05', '2026-01-12', '2026-01-19', '2026-01-26', '2026-02-02']
+      .map(day => ({day, tokens: 1_000_000})),
+  );
+  const weeklySamples = resolveThresholdSamples('week', layout, buildWeekTotals(layout, usages));
+
+  assert.equal(weeklySamples.length, layout.columnCount, '每周档一列一个样本');
+  assert.equal(weeklySamples.filter(value => value > 0).length, 5, '5 周有用量只算 5 个正样本');
+  assert.deepEqual(resolveHeatmapThresholds(weeklySamples),
+    [5_000_000, 10_000_000, 50_000_000, 100_000_000], '样本不足 30 时退回兜底阈值');
+
+  const daySamples = resolveThresholdSamples('day', layout, buildDayUsageIndex([
+    {day: '2026-01-05', tokens: 1_000_000},
+    {day: '2026-01-06', tokens: 2_000_000},
+  ]));
+  assert.deepEqual(daySamples.sort((a, b) => a - b), [1_000_000, 2_000_000], '每天档原样透传每日用量');
 });
 
 function labelToColumn(layout: ReturnType<typeof buildHeatmapLayout>, month: number): number {
