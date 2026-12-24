@@ -4,10 +4,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.lx.profile.infrastructure.archive.ProfileArchive;
 import com.summit.lx.shared.build.AppBuildInfo;
+import com.summit.lx.ssh.application.BundleLayerSource;
 import com.summit.lx.ssh.application.LocalBackendBundle;
 import com.summit.lx.ssh.application.RemoteConfigBundle;
 import com.summit.lx.ssh.application.RemotePlatformProbe;
+import com.summit.lx.ssh.application.ResolvedBundle;
 import com.summit.lx.ssh.application.SshRemoteCommands;
+import com.summit.lx.ssh.application.port.BackendBundleResolver;
+import com.summit.lx.ssh.application.port.BackendBundleResolver.BundleResolveException;
 import com.summit.lx.ssh.application.port.SshRemoteDeployer;
 import com.summit.lx.ssh.domain.model.ConfigSyncMode;
 import com.summit.lx.ssh.domain.model.ConfigSyncReport;
@@ -75,17 +79,18 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
     private static final String DEFAULT_JAVA = "java";
     private static final String BUNDLED_JAVA = "./runtime/bin/java";
     private static final DateTimeFormatter BACKUP_STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
+    private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final ObjectMapper json;
     private final SshTunnelRegistry tunnels;
+    private final BackendBundleResolver bundleResolver;
     private final RemoteConfigBundle configBundle;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
     private record DeployContext(SshTarget target, String profile, String label, String remoteRoot,
-                                 Path knownHostsFile, LocalBackendBundle bundle, ConfigSyncMode configSyncMode) {
+                                 Path knownHostsFile, ConfigSyncMode configSyncMode) {
     }
 
-    private record PayloadPlan(String targetPlatform, boolean localRuntimeUsable, boolean running,
+    private record PayloadPlan(ResolvedBundle bundle, String targetPlatform, boolean running,
                                boolean appChanged, boolean runtimeChanged) {
     }
 
@@ -94,11 +99,6 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
 
     private record StreamTarget(String command, RemoteDeployStage stage, RemoteDeployFailureCode code,
                                 String action) {
-    }
-
-    @FunctionalInterface
-    private interface TarWriter {
-        void writeTo(OutputStream out) throws IOException;
     }
 
     @PreDestroy
@@ -113,7 +113,7 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
         Path knownHostsFile = spec.knownHostsFile();
         ConfigSyncMode mode = spec.configSyncMode() == null ? ConfigSyncMode.SEED_IF_EMPTY : spec.configSyncMode();
         DeployContext ctx = new DeployContext(target, profile, describe(target),
-                SshRemoteCommands.remoteRoot(profile), knownHostsFile, spec.localBundle(), mode);
+                SshRemoteCommands.remoteRoot(profile), knownHostsFile, mode);
         if (target.proxyJump() != null) {
             return failure(ctx, RemoteDeployStage.PROBE, RemoteDeployFailureCode.PROXY_JUMP_UNSUPPORTED,
                     "暂不支持经跳板机部署: ProxyJump=" + target.proxyJump());
@@ -148,28 +148,27 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
                     platformProblem(platformFailure, platform));
         }
 
-        LocalBackendBundle bundle = ctx.bundle();
-        boolean localRuntimeUsable = isLocalRuntimeUsable(bundle, platform);
-        if (!localRuntimeUsable && !platform.hasUsableJava()) {
-            throw new Aborted(RemoteDeployStage.BUNDLE_RESOLVE, RemoteDeployFailureCode.RUNTIME_UNAVAILABLE,
-                    "本机后端运行时平台为 " + bundle.manifest().platform() + "，与远端 " + platform.platformKey()
-                            + " 不同（或 libc/运行时不兼容），且远端没有 Java 21+；请先在远端装好 Java 21 再用系统 Java 运行");
+        ResolvedBundle bundle;
+        try {
+            bundle = bundleResolver.resolve(platform);
+        } catch (BundleResolveException e) {
+            throw new Aborted(RemoteDeployStage.BUNDLE_RESOLVE, e.code(), e.getMessage());
         }
+        boolean useBundledRuntime = bundle.runtimeLayer() != null;
         String profile = ctx.profile();
         LocalBackendBundle.Manifest remoteManifest =
                 parseManifest(execQuiet(session, SshRemoteCommands.readManifest(profile)));
         boolean appChanged = remoteManifest == null
-                || !Objects.equals(bundle.manifest().appSha256(), remoteManifest.appSha256());
-        boolean runtimeChanged = localRuntimeUsable
+                || !Objects.equals(bundle.appLayer().sha256(), remoteManifest.appSha256());
+        boolean runtimeChanged = useBundledRuntime
                 && (remoteManifest == null
-                || !Objects.equals(bundle.manifest().runtimeSha256(), remoteManifest.runtimeSha256()));
+                || !Objects.equals(bundle.runtimeLayer().sha256(), remoteManifest.runtimeSha256()));
         boolean restartNeeded = appChanged || runtimeChanged;
         boolean running = "running".equals(execQuiet(session, SshRemoteCommands.processState(profile)).trim());
 
         execRequired(session, SshRemoteCommands.prepareRoot(profile), RemoteDeployStage.UPLOAD,
                 RemoteDeployFailureCode.UPLOAD_FAILED, "创建远端安装目录");
-        PayloadPlan plan = new PayloadPlan(platform.platformKey(), localRuntimeUsable, running,
-                appChanged, runtimeChanged);
+        PayloadPlan plan = new PayloadPlan(bundle, platform.platformKey(), running, appChanged, runtimeChanged);
         if (restartNeeded) {
             replacePayload(session, ctx, plan);
         }
@@ -179,8 +178,8 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
 
         int remotePort = remotePort(profile);
         if (restartNeeded || !running || sync.wroteConfig() || stoppedRunning) {
-            String javaCommand = localRuntimeUsable ? BUNDLED_JAVA : DEFAULT_JAVA;
-            execRequired(session, SshRemoteCommands.start(profile, javaCommand, bundle.manifest().jvmArgs(),
+            String javaCommand = useBundledRuntime ? BUNDLED_JAVA : DEFAULT_JAVA;
+            execRequired(session, SshRemoteCommands.start(profile, javaCommand, bundle.jvmArgs(),
                             remotePort), RemoteDeployStage.START, RemoteDeployFailureCode.START_FAILED,
                     "启动远端后端");
         }
@@ -294,38 +293,39 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
     /** 替换远端载荷：先停旧进程，再按层上传（app、runtime），最后写清单。 */
     private void replacePayload(ClientSession session, DeployContext ctx, PayloadPlan plan) throws Aborted {
         String profile = ctx.profile();
-        LocalBackendBundle bundle = ctx.bundle();
+        ResolvedBundle bundle = plan.bundle();
         if (plan.running()) {
             execRequired(session, SshRemoteCommands.stop(profile), RemoteDeployStage.UPLOAD,
                     RemoteDeployFailureCode.UPLOAD_FAILED, "停止远端后端");
         }
         if (plan.appChanged()) {
-            uploadDirectory(session, bundle.stageDir(), "app", profile);
+            uploadLayer(session, "app", bundle.appLayer(), profile);
         }
         if (plan.runtimeChanged()) {
-            uploadDirectory(session, bundle.stageDir(), "runtime", profile);
+            uploadLayer(session, "runtime", bundle.runtimeLayer(), profile);
         }
         try {
             writeRemoteFile(session, profile, "manifest.json",
-                    json.writeValueAsString(bundle.installedManifest(plan.targetPlatform(), plan.localRuntimeUsable())));
+                    JSON.writeValueAsString(bundle.installedManifest(plan.targetPlatform())));
         } catch (IOException e) {
             throw new Aborted(RemoteDeployStage.UPLOAD, RemoteDeployFailureCode.UPLOAD_FAILED,
                     "写入远端清单失败: " + SshClientSetup.messageOf(e));
         }
     }
 
-    /** 把安装目录里的某一层以纯 Java tar.gz 流经 SSH stdin 管道送过去，并发排空远端输出防止通道死锁。 */
-    private void uploadDirectory(ClientSession session, Path stageDir, String entry, String profile)
+    /** 把某一层后端产物以 tar.gz 流经 SSH stdin 管道送过去，并发排空远端输出防止通道死锁。 */
+    private void uploadLayer(ClientSession session, String entry, BundleLayerSource layer, String profile)
             throws Aborted {
         streamToRemote(session,
                 new StreamTarget(SshRemoteCommands.replaceLayerFromStdin(profile, entry),
                         RemoteDeployStage.UPLOAD, RemoteDeployFailureCode.UPLOAD_FAILED,
-                        "上传 " + entry),
-                remoteIn -> writeTarGz(stageDir, entry, remoteIn));
+                        "上传 " + entry + "（" + layer.description() + "）"),
+                layer.writer());
     }
 
     /** 通用的 stdin tar.gz 流式传输入口：并发排空远端 stdout/stderr 防止 SSH channel 窗口死锁。 */
-    private void streamToRemote(ClientSession session, StreamTarget target, TarWriter writer) throws Aborted {
+    private void streamToRemote(ClientSession session, StreamTarget target, BundleLayerSource.TarWriter writer)
+            throws Aborted {
         ChannelExec channel = null;
         try {
             channel = session.createExecChannel(SshRemoteCommands.wrapPosix(target.command()));
@@ -452,7 +452,7 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
                 throw new Aborted(RemoteDeployStage.BOOTSTRAP, RemoteDeployFailureCode.IDENTITY_UNAVAILABLE,
                         "读取远端后端身份失败: HTTP " + response.statusCode());
             }
-            JsonNode data = json.readTree(response.body()).path("data");
+            JsonNode data = JSON.readTree(response.body()).path("data");
             if (data.isMissingNode() || !data.hasNonNull("instanceId")) {
                 throw new Aborted(RemoteDeployStage.BOOTSTRAP, RemoteDeployFailureCode.IDENTITY_UNAVAILABLE,
                         "远端后端身份响应缺少 instanceId");
@@ -587,7 +587,7 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
             return null;
         }
         try {
-            return json.readValue(trimmed, LocalBackendBundle.Manifest.class);
+            return JSON.readValue(trimmed, LocalBackendBundle.Manifest.class);
         } catch (IOException e) {
             log.debug("远端 manifest 无法解析，按未安装处理: {}", SshClientSetup.messageOf(e));
             return null;

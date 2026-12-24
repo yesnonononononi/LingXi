@@ -71,4 +71,16 @@ describe('更新签名双端契约（sign-update.mjs ↔ updater.rs）', () => {
     const key = crypto.createPublicKey(pem);
     assert.equal(key.asymmetricKeyType, 'ed25519', '内置更新公钥必须是 Ed25519');
   });
+
+  test('Java 侧 BundleSignatureVerifier 内置公钥与 updater.rs 逐字一致', () => {
+    const rustPem = /const UPDATE_PUBLIC_KEY_PEM:\s*&str\s*=\s*"([^"]+)";/.exec(updaterSource)?.[1];
+    assert.ok(rustPem, 'updater.rs 缺少 UPDATE_PUBLIC_KEY_PEM');
+    const verifierSource = fs.readFileSync(
+      path.join(FRONTEND_ROOT, '..', 'src', 'main', 'java', 'com', 'summit', 'lx', 'ssh', 'infrastructure', 'BundleSignatureVerifier.java'),
+      'utf8',
+    );
+    const javaPem = /static final String BUNDLE_PUBLIC_KEY_PEM\s*=\s*"([^"]+)";/.exec(verifierSource)?.[1];
+    assert.ok(javaPem, 'BundleSignatureVerifier.java 缺少 BUNDLE_PUBLIC_KEY_PEM');
+    assert.equal(javaPem, rustPem, 'Rust 与 Java 的 Ed25519 发布公钥必须逐字一致');
+  });
 });

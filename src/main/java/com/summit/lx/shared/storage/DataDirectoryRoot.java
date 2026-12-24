@@ -32,7 +32,9 @@ public enum DataDirectoryRoot {
     /** 本地语音识别模型与运行时 {@code speech-models/}：全局资产，清空对话不碰它。 */
     SPEECH_MODELS("speech-models", false),
     /** lx CLI 前置 Node 运行时 {@code node-runtime/}：全局资产，清空对话不碰它。 */
-    NODE_RUNTIME("node-runtime", false);
+    NODE_RUNTIME("node-runtime", false),
+    /** 远端部署用、已验签的后端分发包缓存 {@code backend-bundles/}：全局资产，清空对话不碰它。 */
+    BACKEND_BUNDLES("backend-bundles", false);
 
     private final String directoryName;
     private final boolean clearedWithSessions;

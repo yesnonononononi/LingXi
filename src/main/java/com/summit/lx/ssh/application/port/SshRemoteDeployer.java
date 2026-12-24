@@ -1,6 +1,5 @@
 package com.summit.lx.ssh.application.port;
 
-import com.summit.lx.ssh.application.LocalBackendBundle;
 import com.summit.lx.ssh.domain.model.ConfigSyncMode;
 import com.summit.lx.ssh.domain.model.RemoteDeployResult;
 import com.summit.lx.ssh.domain.model.SshTarget;
@@ -8,7 +7,7 @@ import com.summit.lx.ssh.domain.model.SshTarget;
 import java.nio.file.Path;
 
 /**
- * 远端后端部署的出口：把本机随包的后端产物装到一台已认证的 SSH 主机上并跑到就绪。
+ * 远端后端部署的出口：按平台解析可部署后端产物，装到一台已认证的 SSH 主机上并跑到就绪。
  */
 public interface SshRemoteDeployer {
 
@@ -18,11 +17,9 @@ public interface SshRemoteDeployer {
      * @param target         已解析的 SSH 目标（用户必须可登录且是安装目录的所有者）
      * @param profile        远端安装根下的实例名（已归一化）
      * @param knownHostsFile known_hosts；主机 key 未知或不一致时直接拒绝，不回写
-     * @param localBundle    本机随包的后端产物
      * @param configSyncMode 本机受管配置的同步模式
      */
-    record DeploySpec(SshTarget target, String profile, Path knownHostsFile,
-                      LocalBackendBundle localBundle, ConfigSyncMode configSyncMode) {
+    record DeploySpec(SshTarget target, String profile, Path knownHostsFile, ConfigSyncMode configSyncMode) {
     }
 
     /**

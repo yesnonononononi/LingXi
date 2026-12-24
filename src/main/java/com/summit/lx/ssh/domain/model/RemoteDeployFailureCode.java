@@ -20,6 +20,10 @@ public enum RemoteDeployFailureCode {
     BUNDLE_UNAVAILABLE,
     /** 远端平台拿不到可用运行时：跨平台且远端没有 Java 21+。 */
     RUNTIME_UNAVAILABLE,
+    /** Release 后端产物清单签名或包摘要校验失败（fail-closed，拒绝降级）。 */
+    BUNDLE_VERIFY_FAILED,
+    /** 从 Release 下载跨平台后端产物失败（网络错误或目标版本尚未发布）。 */
+    BUNDLE_DOWNLOAD_FAILED,
     /** 上传或解包失败。 */
     UPLOAD_FAILED,
     /** 本机配置同步、备份或写入远端 config 目录失败。 */
