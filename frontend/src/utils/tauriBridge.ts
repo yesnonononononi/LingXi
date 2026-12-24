@@ -78,6 +78,7 @@ export const SHELL_CMD = {
   remoteBackendsRemove: 'remote_backends_remove',
   hostIdentityIsLocalBackend: 'host_identity_is_local_backend',
   dialogSelectDirectory: 'dialog_select_directory',
+  dialogSelectFile: 'dialog_select_file',
   memoryOpenDir: 'memory_open_dir',
   filePreviewRead: 'file_preview_read',
   filePreviewUnwatch: 'file_preview_unwatch',
@@ -406,6 +407,7 @@ export function installTauriMainBridge(): void {
       openLogDir: () => invoke<{ok: boolean; error?: string}>(SHELL_CMD.backendOpenLogDir),
     },
     selectDirectory: () => invoke<string | null>(SHELL_CMD.dialogSelectDirectory),
+    selectFile: () => invoke<string | null>(SHELL_CMD.dialogSelectFile),
     openMemoryDir: () => invoke<{ok: boolean; error?: string}>(SHELL_CMD.memoryOpenDir),
 
     // 文件预览、目录树、@ 搜索与附件

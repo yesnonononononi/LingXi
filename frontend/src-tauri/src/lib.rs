@@ -498,6 +498,16 @@ async fn dialog_select_directory(webview: Webview, app: AppHandle) -> Result<Opt
 }
 
 #[tauri::command]
+async fn dialog_select_file(webview: Webview, app: AppHandle) -> Result<Option<String>, String> {
+    ensure_main(&webview)?;
+    let picked =
+        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_file())
+            .await
+            .map_err(|e| e.to_string())?;
+    Ok(picked.map(|p| p.to_string()))
+}
+
+#[tauri::command]
 fn memory_open_dir(webview: Webview, app: AppHandle) -> Result<OpenDirResult, String> {
     ensure_main(&webview)?;
     let memory_dir = user_data::home_dir().join(".lingxi").join("memory");
@@ -1868,6 +1878,7 @@ pub fn run() {
             remote_backends_remove,
             host_identity_is_local_backend,
             dialog_select_directory,
+            dialog_select_file,
             memory_open_dir,
             file_preview_read,
             file_preview_unwatch,

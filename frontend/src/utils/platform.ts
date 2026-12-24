@@ -295,6 +295,7 @@ export interface DesktopAPI {
   writeDesignDocument?: (request: DesignDocumentWriteRequest) => Promise<NativeFileResult<{ path: string; size: number }>>;
   onFileChanged?: (callback: (change: { watchId: string }) => void) => () => void;
   selectDirectory: () => Promise<string | null>;
+  selectFile?: () => Promise<string | null>;
   /** 在文件管理器中打开用户级记忆目录（`~/.lingxi/memory`）；路径由主进程自己拼。Web 端为 undefined。 */
   openMemoryDir?: () => Promise<{ ok: boolean; error?: string }>;
   /** 重启应用（仅桌面端；主进程会先停后端再重启）。Web 端为 undefined。 */
@@ -645,6 +646,25 @@ export async function openDirectoryPicker(): Promise<string | null> {
       return selected || null;
     } catch (err) {
       console.error('[openDirectoryPicker] 原生目录选择失败:', err);
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * 调起本地文件选择器。
+ *
+ * - 在桌面端环境下：调用原生系统的选择文件对话框，返回选中的真实物理绝对路径。
+ * - 在 Web 浏览器环境下：返回 null。
+ */
+export async function openFilePicker(): Promise<string | null> {
+  if (isDesktop() && window.desktopAPI?.selectFile) {
+    try {
+      const selected = await window.desktopAPI.selectFile();
+      return selected || null;
+    } catch (err) {
+      console.error('[openFilePicker] 原生文件选择失败:', err);
       return null;
     }
   }
