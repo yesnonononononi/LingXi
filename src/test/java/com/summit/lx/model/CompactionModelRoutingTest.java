@@ -52,7 +52,7 @@ class CompactionModelRoutingTest {
                 "https://compact.invalid/v1", "compact-key", "compact-model", null, false)));
         contextRunner.run(context -> {
             RuntimeModel runtime = context.getBean(ModelServiceImpl.class)
-                    .resolveRuntimeConfig(CHAT_MODEL_ID, settings(COMPACT_MODEL_ID, "minimal"));
+                    .resolveRuntimeConfig(CHAT_MODEL_ID, settings(COMPACT_MODEL_ID, "minimal", "high"));
             assertEquals("https://chat.invalid/v1", runtime.textConfig().getBaseUrl());
             assertFalse(runtime.textConfig().isReuseModelForCompaction());
             CompactModelConfig compact = runtime.textConfig().getCompactModel();
@@ -60,20 +60,28 @@ class CompactionModelRoutingTest {
             assertEquals("https://compact.invalid/v1", compact.baseUrl());
             assertEquals("compact-key", compact.apiKey());
             assertEquals("compact-model", compact.modelName());
-            assertEquals("minimal", compact.reasoningEffort(), "摘要带上旁路设置里的思考强度");
+            assertEquals("minimal", compact.reasoningEffort(), "旁路档位优先于全局档位");
         });
     }
 
     @Test
-    @DisplayName("旁路思考强度未设置：摘要不指定强度，保持框架缺省")
-    void absentBypassEffortLeavesTheSummaryStrengthUnstated() {
+    @DisplayName("旁路思考强度未设置：摘要沿用全局档位，两者都空就不指定")
+    void unsetBypassEffortFallsBackToTheGlobalStrengthAndThenToNothing() {
         when(repository.findById(COMPACT_MODEL_ID)).thenReturn(Optional.of(new ModelConfig(COMPACT_MODEL_ID,
                 "https://compact.invalid/v1", "compact-key", "compact-model", null, false)));
         contextRunner.run(context -> {
-            CompactModelConfig compact = context.getBean(ModelServiceImpl.class)
-                    .resolveRuntimeConfig(CHAT_MODEL_ID, settings(COMPACT_MODEL_ID)).textConfig().getCompactModel();
-            assertNotNull(compact);
-            assertNull(compact.reasoningEffort());
+            ModelServiceImpl service = context.getBean(ModelServiceImpl.class);
+            CompactModelConfig inherited = service
+                    .resolveRuntimeConfig(CHAT_MODEL_ID, settings(COMPACT_MODEL_ID, null, "high"))
+                    .textConfig().getCompactModel();
+            assertNotNull(inherited);
+            assertEquals("high", inherited.reasoningEffort(), "沿用全局就是把对话链路的档位带进摘要");
+
+            CompactModelConfig unstated = service
+                    .resolveRuntimeConfig(CHAT_MODEL_ID, settings(COMPACT_MODEL_ID, null, null))
+                    .textConfig().getCompactModel();
+            assertNotNull(unstated);
+            assertNull(unstated.reasoningEffort(), "两边都没设时交回框架缺省（不指定、不思考）");
         });
     }
 
@@ -113,13 +121,15 @@ class CompactionModelRoutingTest {
     }
 
     private static SettingsView settings(Long bypassModelId) {
-        return settings(bypassModelId, null);
+        return settings(bypassModelId, null, null);
     }
 
-    private static SettingsView settings(Long bypassModelId, String bypassEffort) {
+    /** 旁路档位与全局档位都是思考强度的输入：旁路优先，没配沿用全局。 */
+    private static SettingsView settings(Long bypassModelId, String bypassEffort, String globalEffort) {
         return SettingsView.builder()
                 .modelId(CHAT_MODEL_ID)
                 .maxTokens(1234)
+                .reasoningEffort(globalEffort)
                 .teamSize(10)
                 .bypass(new BypassSettings(bypassModelId, bypassEffort, true, false, false, false))
                 .build();

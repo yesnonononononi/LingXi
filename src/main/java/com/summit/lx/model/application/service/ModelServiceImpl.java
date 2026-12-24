@@ -183,8 +183,8 @@ public class ModelServiceImpl implements ModelService {
     @Override
     public TextModelConfig bypassRuntimeConfig(Long bypassModelId, SettingsView settings) {
         TextModelConfig config = runtimeConfig(bypassModelId, settings);
-        String effort = settings == null ? null : settings.bypass().reasoningEffort();
-        // 旁路设置没写思考强度就沿用 runtimeConfig 落下的全局值（null 则交框架缺省）。
+        // 旁路档位配了才压过 runtimeConfig 落下的全局档位，没配继续沿用全局；两处都空就不指定。
+        String effort = settings == null ? null : settings.bypass().resolveReasoningEffort(settings.reasoningEffort());
         return effort == null ? config : config.toBuilder().reasoningEffort(effort).build();
     }
 
@@ -240,7 +240,8 @@ public class ModelServiceImpl implements ModelService {
         return new RuntimeModel.CompactModel(baseUrl, apiKey, compact.getModelName(),
                 compact.isFollowingProviderEndpoint(),
                 compactHeaders.staticHeaders(), compactHeaders.dynamicTemplates(),
-                settings.bypass().reasoningEffort());
+                // 摘要与其它旁路调用同一口径：旁路档位优先，没配沿用全局（两者都空则不指定）。
+                settings.bypass().resolveReasoningEffort(settings.reasoningEffort()));
     }
 
     /**

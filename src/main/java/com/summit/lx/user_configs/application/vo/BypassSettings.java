@@ -47,4 +47,17 @@ public record BypassSettings(
     public boolean active(BypassFeature feature) {
         return modelId != null && enabled(feature);
     }
+
+    /**
+     * 旁路调用生效的思考强度：旁路档位配了就用自己的，没配就沿用全局档位（两者都未设置则不指定）。
+     *
+     * <p>业务侧旁路调用与摘要模型共用这一条判据：两处各拼一次「旁路档位非空 ? 旁路 : 全局」
+     * 迟早会漂。
+     *
+     * @param globalReasoningEffort 全局思考强度；可为空
+     * @return 生效的档位；{@code null} 表示不指定，交框架缺省
+     */
+    public String resolveReasoningEffort(String globalReasoningEffort) {
+        return reasoningEffort != null ? reasoningEffort : globalReasoningEffort;
+    }
 }

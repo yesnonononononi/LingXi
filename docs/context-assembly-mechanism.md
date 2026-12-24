@@ -80,5 +80,5 @@
 
 - **冻结记忆换缓存命中**：代价是中途写入的知识不会自动进当前会话，需要主动检索。
 - **外置正文换存储稳定**：代价是多了一套「引用与文件一致性」的规则，任何直接改上下文正文的路径都必须遵守它。
-- **摘要质量决定压缩后的体验**：摘要走**旁路模型**（设置 → 其它模型配置里的唯一一个旁路模型），且必须同时满足「上下文压缩开关打开」与「旁路模型已配置」两件事，判据在后端 `BypassSettings#active` 一处。开关开着但模型没配时压缩直接不发起，界面只给警告不拦截保存。摘要那一次调用的思考强度就取旁路设置里的档位（业务侧落进 `CompactModelConfig.reasoningEffort`，框架 `RequestCompactModelResolver` 经 `ModelBehavior#compact` 透传）；**没配仍按框架缺省不思考**（`ModelBehavior.COMPACT`：不指定思考强度、不回传也不重放思考、Anthropic 思考关闭）。摘要不继承对话链路的思考强度。
+- **摘要质量决定压缩后的体验**：摘要走**旁路模型**（设置 → 其它模型配置里的唯一一个旁路模型），且必须同时满足「上下文压缩开关打开」与「旁路模型已配置」两件事，判据在后端 `BypassSettings#active` 一处。开关开着但模型没配时压缩直接不发起，界面只给警告不拦截保存。摘要那一次调用的思考强度与其它旁路调用同一口径：旁路档位配了用旁路档位，**没配就沿用全局思考强度**（判据在 `BypassSettings#resolveReasoningEffort`；业务侧落进 `CompactModelConfig.reasoningEffort`，框架 `RequestCompactModelResolver` 经 `ModelBehavior#compact` 透传）；两边都没指定才回到框架缺省不思考（`ModelBehavior.COMPACT`）。沿用全局时摘要与对话同强度，思考会从摘要的 32768 输出预算里扣。
 - **压缩阈值与剪枝比例是经验值**，不同模型窗口差异很大，真实长会话下的校准仍是开放项。
