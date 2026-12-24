@@ -1,0 +1,132 @@
+package com.summit.lx.ssh.application;
+
+import java.util.List;
+import java.util.regex.Pattern;
+
+/**
+ * 远端命令原语：部署所需的每一条 shell 都从这里取，拼装口径只此一处。
+ *
+ * <p>安装根固定在 {@code $HOME/.lingxi-remote/<profile>}，同机多实例互不干扰。
+ * 进程用 {@code nohup ... </dev/null >> log 2>&1 &} 拉起：SSH exec 通道关闭时
+ * 不关 stdin 的进程会挂住，忽略 HUP 才能活过这次连接。</p>
+ */
+public final class SshRemoteCommands {
+
+    private static final String ROOT_PREFIX = "\"$HOME/.lingxi-remote/";
+    private static final String ROOT_SUFFIX = "\"";
+    private static final Pattern PROFILE = Pattern.compile("[a-zA-Z0-9._-]{1,32}");
+
+    private SshRemoteCommands() {
+    }
+
+    /** 校验 profile 只含安全字符；它直接进远端路径，不能带分隔符或引号。 */
+    public static String normalizeProfile(String profile) {
+        if (profile == null || profile.isBlank()) {
+            return "default";
+        }
+        String trimmed = profile.trim();
+        if (!PROFILE.matcher(trimmed).matches() || trimmed.equals(".") || trimmed.equals("..")) {
+            throw new IllegalArgumentException("profile 只能由字母、数字、点、下划线与连字符组成，且不超过 32 个字符");
+        }
+        return trimmed;
+    }
+
+    /** 给人看的安装根路径（如 {@code $HOME/.lingxi-remote/default}）。 */
+    public static String remoteRoot(String profile) {
+        return "$HOME/.lingxi-remote/" + profile;
+    }
+
+    /** 远端 shell 里引用安装根的表达式（带引号，兼容 HOME 含空格）。 */
+    static String rootExpression(String profile) {
+        return ROOT_PREFIX + profile + ROOT_SUFFIX;
+    }
+
+    /** 平台探测：只读，不改远端任何东西。 */
+    public static String probe() {
+        return RemotePlatformProbe.COMMAND;
+    }
+
+    /** 建安装根并把权限收紧到 0700，再建 app / logs 子目录。 */
+    public static String prepareRoot(String profile) {
+        String root = rootExpression(profile);
+        return "umask 077 && mkdir -p " + root + " && chmod 700 " + root
+                + " && mkdir -p " + root + "/app " + root + "/logs";
+    }
+
+    /** 把 stdin 送来的 tar.gz 就地解到安装根：{@code app/}、{@code runtime/} 都按归档内路径落位。 */
+    public static String unpackFromStdin(String profile) {
+        return "tar -xzf - -C " + rootExpression(profile);
+    }
+
+    /** 把 stdin 写进远端某个相对安装根的文件（清单、版本标记都用它）。 */
+    public static String writeFile(String profile, String relativePath) {
+        return "cat > " + rootExpression(profile) + "/" + relativePath;
+    }
+
+    /** 读远端 minifest；不存在时输出为空而不是报错。 */
+    public static String readManifest(String profile) {
+        return "cat " + rootExpression(profile) + "/manifest.json 2>/dev/null || true";
+    }
+
+    /**
+     * 后端是否在跑。
+     *
+     * <p>判据是 pid 文件里的进程还活着（{@code kill -0}）。会输出一行 {@code running} 或 {@code stopped}。</p>
+     */
+    public static String processState(String profile) {
+        String base = rootExpression(profile);
+        return "pidfile=" + base + "/backend.pid; pid=$(cat \"$pidfile\" 2>/dev/null || true);"
+                + " if [ -n \"$pid\" ] && kill -0 \"$pid\" 2>/dev/null; then echo running; else echo stopped; fi";
+    }
+
+    /** 优雅停机：SIGTERM 等最多 10 秒，仍在就 SIGKILL，最后清掉 pid 文件。 */
+    public static String stop(String profile) {
+        String base = rootExpression(profile);
+        return "pidfile=" + base + "/backend.pid; pid=$(cat \"$pidfile\" 2>/dev/null || true);"
+                + " if [ -n \"$pid\" ] && kill -0 \"$pid\" 2>/dev/null; then kill -TERM \"$pid\" 2>/dev/null || true;"
+                + " i=0; while kill -0 \"$pid\" 2>/dev/null && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done;"
+                + " kill -KILL \"$pid\" 2>/dev/null || true; fi; rm -f \"$pidfile\"; echo stopped";
+    }
+
+    /**
+     * 在远端后台拉起后端。
+     *
+     * @param profile    安装根下的实例名
+     * @param javaCommand {@code java} 或安装根里的运行时（相对安装根执行）
+     * @param jvmArgs    清单里的 JVM 参数
+     * @param port       后端在该机回环上的监听端口
+     */
+    public static String start(String profile, String javaCommand, List<String> jvmArgs, int port) {
+        String root = rootExpression(profile);
+        StringBuilder command = new StringBuilder("cd ").append(root)
+                .append(" && nohup ").append(javaCommand);
+        for (String arg : jvmArgs) {
+            command.append(' ').append(shellQuote(arg));
+        }
+        command.append(" -Duser.dir=").append(root)
+                .append(" -jar app/app.jar")
+                // 只绑回环：远端后端不经 SSH 隧道不对外开放
+                .append(" --server.address=127.0.0.1")
+                .append(" --server.port=").append(port)
+                .append(" --lingxi.home=").append(root)
+                .append(" --spring.profiles.active=prod")
+                .append(" </dev/null >> ").append(root).append("/logs/backend-stdout.log 2>&1 &")
+                .append(" echo $! > ").append(root).append("/backend.pid");
+        return command.toString();
+    }
+
+    /** 远端启动期一次性接入码；文件不存在时输出为空。 */
+    public static String readBootstrapCode(String profile) {
+        return "cat " + rootExpression(profile) + "/remote/bootstrap-code 2>/dev/null || true";
+    }
+
+    /** 后端日志尾巴，用于启动失败时给出真实原因。 */
+    public static String tailLog(String profile) {
+        return "tail -n 40 " + rootExpression(profile) + "/logs/backend-stdout.log 2>/dev/null || true";
+    }
+
+    /** 单引号包裹一段文本，避免路径里的空格与元字符被 shell 解释。 */
+    static String shellQuote(String raw) {
+        return "'" + raw.replace("'", "'\\''") + "'";
+    }
+}

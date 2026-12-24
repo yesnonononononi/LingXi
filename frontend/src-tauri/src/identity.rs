@@ -244,6 +244,28 @@ impl RemoteIdentity {
         Ok(self.read_backends().into_iter().find(|e| e.base_url == base))
     }
 
+    /// 按后端实例标识找记录：本地转发端口重开后地址变了，身份却是同一个。
+    fn find_entry_by_instance(&self, instance_id: &str) -> Result<Option<RemoteBackendEntry>, IdentityError> {
+        Ok(self
+            .read_backends()
+            .into_iter()
+            .find(|e| e.instance_id == instance_id))
+    }
+
+    /// 把一条记录的 baseUrl 刷成新地址（身份不变，只换入口）。
+    fn refresh_base_url(&self, entry: &RemoteBackendEntry, new_base: &str) -> Result<RemoteBackendEntry, IdentityError> {
+        let mut all = self.read_backends();
+        for item in all.iter_mut() {
+            if item.instance_id == entry.instance_id {
+                item.base_url = new_base.to_string();
+            }
+        }
+        self.write_backends(&all)?;
+        let mut updated = entry.clone();
+        updated.base_url = new_base.to_string();
+        Ok(updated)
+    }
+
     fn read_valid_token(&self, instance_id: &str) -> Option<String> {
         let path = self.token_path_checked(instance_id).ok()?;
         let stored = read_json::<StoredToken>(&path)?;
@@ -370,37 +392,54 @@ impl RemoteIdentity {
         let base = normalize_base(base_url)?;
         let entry = match self.find_entry(&base)? {
             Some(e) => e,
-            None => {
-                let local_code = if is_loopback(&base) {
-                    self.read_local_bootstrap_code()
-                } else {
-                    None
-                };
-                let Some(code) = local_code else {
-                    return Err(IdentityError::new(
-                        "NOT_PAIRED",
-                        "当前后端尚未接入，请先用接入码完成接入",
-                    ));
-                };
-                let paired = self
-                    .bootstrap(RemoteBootstrapRequest {
-                        base_url: base.clone(),
-                        code,
-                        device_name: Some("本机桌面端".to_string()),
-                        kind: Some("DESKTOP".to_string()),
-                    })
-                    .await?;
-                return self
-                    .read_valid_token(&paired.instance_id)
-                    .ok_or_else(|| IdentityError::new("INTERNAL", "配对后未读到有效凭证"));
-            }
+            None => match self.adopt_known_backend(&base).await? {
+                // 已经接入过这台后端，只是它换了个本地隧道地址
+                Some(adopted) => adopted,
+                None => {
+                    let local_code = if is_loopback(&base) {
+                        self.read_local_bootstrap_code()
+                    } else {
+                        None
+                    };
+                    let Some(code) = local_code else {
+                        return Err(IdentityError::new(
+                            "NOT_PAIRED",
+                            "当前后端尚未接入，请先用接入码完成接入",
+                        ));
+                    };
+                    let paired = self
+                        .bootstrap(RemoteBootstrapRequest {
+                            base_url: base.clone(),
+                            code,
+                            device_name: Some("本机桌面端".to_string()),
+                            kind: Some("DESKTOP".to_string()),
+                        })
+                        .await?;
+                    return self
+                        .read_valid_token(&paired.instance_id)
+                        .ok_or_else(|| IdentityError::new("INTERNAL", "配对后未读到有效凭证"));
+                }
+            },
         };
 
         if let Some(tok) = self.read_valid_token(&entry.instance_id) {
             return Ok(tok);
         }
+        self.handshake(&base, &entry).await
+    }
 
-        self.verify_backend(&base, Some(&entry)).await?;
+    /// 地址没记录时先问后端身份：同一 instanceId 已经有记录就把它的 baseUrl 刷成新地址，否则返回空。
+    async fn adopt_known_backend(&self, base: &str) -> Result<Option<RemoteBackendEntry>, IdentityError> {
+        let remote = self.verify_backend(base, None).await?;
+        let Some(previous) = self.find_entry_by_instance(&remote.instance_id)? else {
+            return Ok(None);
+        };
+        self.refresh_base_url(&previous, base).map(Some)
+    }
+
+    /// 用设备私钥对挑战串签名换一张令牌（设备必须已登记）。
+    async fn handshake(&self, base: &str, entry: &RemoteBackendEntry) -> Result<String, IdentityError> {
+        self.verify_backend(base, Some(entry)).await?;
         let challenge: ChallengeResp = self
             .call_json(
                 &format!("{base}/remote/auth/challenge"),
@@ -438,7 +477,11 @@ impl RemoteIdentity {
     /// 用一次性接入码接入后端。
     pub async fn bootstrap(&self, req: RemoteBootstrapRequest) -> Result<RemoteBackendEntry, IdentityError> {
         let base = normalize_base(&req.base_url)?;
-        let existing = self.find_entry(&base)?;
+        // 地址变了但后端身份还是原来那台：按实例标识找回旧记录，不让用户重新接入
+        let existing = match self.find_entry(&base)? {
+            Some(entry) => Some(entry),
+            None => self.adopt_known_backend(&base).await?,
+        };
         self.verify_backend(&base, existing.as_ref()).await?;
 
         let id = self.ensure_identity()?;
@@ -473,7 +516,7 @@ impl RemoteIdentity {
         let mut others: Vec<RemoteBackendEntry> = self
             .read_backends()
             .into_iter()
-            .filter(|item| item.base_url != base)
+            .filter(|item| item.base_url != base && item.instance_id != res.instance_id)
             .collect();
         others.push(entry.clone());
         self.write_backends(&others)?;

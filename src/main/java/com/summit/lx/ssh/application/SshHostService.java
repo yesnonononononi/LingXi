@@ -46,12 +46,17 @@ public class SshHostService {
 
     /** 探测一台主机：{@code target} 可以是 config 别名，也可以是 {@code [user@]host[:port]}。 */
     public SshProbeResult probe(ProbeRequest request) {
-        if (request == null || request.target() == null || request.target().isBlank()) {
-            throw new ClientException("SSH 探测目标不能为空");
-        }
-        Path file = resolveConfigFile(request.configPath());
-        SshTarget target = resolveTarget(request.target().trim(), file);
+        SshTarget target = resolve(request == null ? null : request.target(),
+                request == null ? null : request.configPath());
         return prober.probe(target, SshPaths.defaultKnownHostsFile());
+    }
+
+    /** 把输入收敛成一个可连接目标；探测与远端部署共用这一条判据。 */
+    public SshTarget resolve(String target, String configPath) {
+        if (target == null || target.isBlank()) {
+            throw new ClientException("SSH 目标不能为空");
+        }
+        return resolveTarget(target.trim(), resolveConfigFile(configPath));
     }
 
     /** 解析 config 路径并校验显式指定的路径是否存在。 */

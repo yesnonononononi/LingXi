@@ -1,0 +1,109 @@
+package com.summit.lx.ssh.infrastructure;
+
+import com.summit.lx.ssh.domain.model.SshTarget;
+import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.sshd.client.SshClient;
+import org.apache.sshd.client.session.ClientSession;
+import org.apache.sshd.client.session.forward.ExplicitPortForwardingTracker;
+import org.apache.sshd.common.util.net.SshdSocketAddress;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * SSH 本地端口转发的持有者：把远端回环端口映射到本机，供前端把远端后端当成普通后端来用。
+ *
+ * <p>隧道必须活得比一次部署调用久，所以它的会话单独开、由这里持有；同一台主机同一 profile
+ * 重连时先关旧的再开新的，进程退出时统一关闭。远端后端只绑 {@code 127.0.0.1}，不经隧道不对外开放。</p>
+ */
+@Slf4j
+@Component
+public class SshTunnelRegistry {
+
+    private static final long CONNECT_TIMEOUT_MILLIS = TimeUnit.SECONDS.toMillis(10);
+
+    private final Map<String, Tunnel> tunnels = new ConcurrentHashMap<>();
+
+    /**
+     * 一个本地转发的全部句柄。
+     *
+     * @param client    持有会话的客户端
+     * @param session   已认证会话
+     * @param tracker   转发句柄，close 即撤掉本地监听
+     * @param localPort 本机监听端口
+     */
+    private record Tunnel(SshClient client, ClientSession session, ExplicitPortForwardingTracker tracker,
+                          int localPort) {
+
+        void close() {
+            try {
+                tracker.close();
+            } catch (IOException e) {
+                log.debug("关闭 SSH 端口转发失败: {}", e.getMessage());
+            }
+            session.close(true);
+            if (client.isStarted()) {
+                client.stop();
+            }
+        }
+    }
+
+    /**
+     * 打开（或重建）通往 {@code 127.0.0.1:<remotePort>} 的本地转发。
+     *
+     * @return 本机监听端口；调用方据此拼 {@code http://127.0.0.1:<port>} 作为后端地址
+     */
+    public synchronized int open(String key, SshTarget target, Path knownHostsFile, int remotePort)
+            throws IOException {
+        close(key);
+        SshClient client = SshClientSetup.newClient(SshClientSetup.knownHostsVerifier(knownHostsFile));
+        client.start();
+        ClientSession session = null;
+        ExplicitPortForwardingTracker tracker = null;
+        try {
+            session = SshClientSetup.connect(client, target, CONNECT_TIMEOUT_MILLIS);
+            int localPort = freeLocalPort();
+            tracker = session.createLocalPortForwardingTracker(
+                    new SshdSocketAddress("127.0.0.1", localPort),
+                    new SshdSocketAddress("127.0.0.1", remotePort));
+            tunnels.put(key, new Tunnel(client, session, tracker, localPort));
+            return localPort;
+        } catch (IOException e) {
+            if (tracker != null) {
+                tracker.close();
+            }
+            if (session != null) {
+                session.close(true);
+            }
+            if (client.isStarted()) {
+                client.stop();
+            }
+            throw e;
+        }
+    }
+
+    /** 关掉某台主机的隧道；没有就什么都不做。 */
+    public synchronized void close(String key) {
+        Tunnel existing = tunnels.remove(key);
+        if (existing != null) {
+            existing.close();
+        }
+    }
+
+    private static int freeLocalPort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        }
+    }
+
+    @PreDestroy
+    void closeAll() {
+        tunnels.keySet().forEach(this::close);
+    }
+}

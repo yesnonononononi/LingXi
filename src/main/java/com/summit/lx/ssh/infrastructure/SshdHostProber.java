@@ -1,6 +1,5 @@
 package com.summit.lx.ssh.infrastructure;
 
-import com.summit.lx.ssh.application.SshPaths;
 import com.summit.lx.ssh.application.port.SshHostProber;
 import com.summit.lx.ssh.domain.model.SshProbeResult;
 import com.summit.lx.ssh.domain.model.SshProbeResult.Failure;
@@ -8,25 +7,16 @@ import com.summit.lx.ssh.domain.model.SshProbeResult.FailureCode;
 import com.summit.lx.ssh.domain.model.SshProbeResult.HostKeyStatus;
 import com.summit.lx.ssh.domain.model.SshTarget;
 import org.apache.sshd.client.SshClient;
-import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
-import org.apache.sshd.client.config.hosts.KnownHostEntry;
-import org.apache.sshd.client.keyverifier.KnownHostsServerKeyVerifier;
-import org.apache.sshd.client.keyverifier.RejectAllServerKeyVerifier;
 import org.apache.sshd.client.keyverifier.ServerKeyVerifier;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.client.session.ClientSession.ClientSessionEvent;
-import org.apache.sshd.common.config.keys.FilePasswordProvider;
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.digest.BuiltinDigests;
-import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
 import org.apache.sshd.common.session.Session;
 import org.apache.sshd.common.session.SessionListener;
-import org.apache.sshd.common.util.io.resource.PathResource;
-import org.apache.sshd.common.util.security.SecurityUtils;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.ConnectException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -34,10 +24,7 @@ import java.net.SocketAddress;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.nio.channels.InterruptedByTimeoutException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.GeneralSecurityException;
-import java.security.KeyPair;
 import java.security.PublicKey;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -62,8 +49,6 @@ public class SshdHostProber implements SshHostProber {
     private static final int CONNECT_TIMEOUT_MILLIS = 5_000;
     private static final int HANDSHAKE_TIMEOUT_MILLIS = 10_000;
     private static final int AUTH_TIMEOUT_MILLIS = 10_000;
-    private static final List<String> DEFAULT_IDENTITY_NAMES =
-            List.of("id_ed25519", "id_ecdsa", "id_rsa", "id_dsa");
 
     private record ProbeContext(SshTarget target, Path knownHostsFile, long startedAt) {
     }
@@ -82,14 +67,9 @@ public class SshdHostProber implements SshHostProber {
             return unreachable;
         }
         KeyTrackingVerifier verifier = new KeyTrackingVerifier(
-                new KnownHostsServerKeyVerifier(RejectAllServerKeyVerifier.INSTANCE, knownHostsFile));
+                SshClientSetup.knownHostsVerifier(knownHostsFile));
         AtomicReference<Throwable> sessionFailure = new AtomicReference<>();
-        SshClient client = SshClient.setUpDefaultClient();
-        client.setServerKeyVerifier(verifier);
-        // 目标已是解析后的生效值：不让 sshd 再读一遍 ~/.ssh/config，避免两套解析口径
-        client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
-        // 探测只使用显式加载到 session 的私钥，不让 sshd 后台扫描本机 ~/.ssh 默认私钥
-        client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
+        SshClient client = SshClientSetup.newClient(verifier);
         client.addSessionListener(new SessionListener() {
             @Override
             public void sessionException(Session session, Throwable t) {
@@ -169,7 +149,7 @@ public class SshdHostProber implements SshHostProber {
         KeyTrackingVerifier.Verdict verdict = verifier.verdict();
         String fingerprint = verdict == null ? null : fingerprint(verdict.key());
         if (verdict != null && !verdict.accepted()) {
-            HostKeyStatus status = classifyHostKey(target, context.knownHostsFile());
+            HostKeyStatus status = SshClientSetup.classifyHostKey(target, context.knownHostsFile());
             boolean changed = status == HostKeyStatus.MISMATCH;
             String prefix = changed ? "主机指纹与 known_hosts 记录不一致: " : "主机指纹未记录在 known_hosts: ";
             return new SshProbeResult(target, null, fingerprint, status,
@@ -202,7 +182,7 @@ public class SshdHostProber implements SshHostProber {
         PublicKey serverKey = verdict != null ? verdict.key() : session.getServerKey();
         String fingerprint = fingerprint(serverKey);
         List<String> problems = new ArrayList<>();
-        if (addIdentities(session, target, problems) == 0) {
+        if (SshIdentityLoader.addIdentities(session, target, problems) == 0) {
             String message = problems.isEmpty() ? "找不到可用私钥" : "没有可用私钥: " + String.join("; ", problems);
             return new SshProbeResult(target, banner, fingerprint, HostKeyStatus.MATCHED,
                     new Failure(FailureCode.NO_IDENTITY, message), elapsedMillis(startedAt));
@@ -215,60 +195,6 @@ public class SshdHostProber implements SshHostProber {
                     new Failure(code, "公钥认证失败: " + messageOf(e)), elapsedMillis(startedAt));
         }
         return new SshProbeResult(target, banner, fingerprint, HostKeyStatus.MATCHED, null, elapsedMillis(startedAt));
-    }
-
-    private int addIdentities(ClientSession session, SshTarget target, List<String> problems) {
-        int loaded = 0;
-        for (Path keyFile : identityFiles(target)) {
-            if (!Files.isRegularFile(keyFile)) {
-                problems.add("私钥文件不存在: " + keyFile);
-                continue;
-            }
-            try (InputStream input = Files.newInputStream(keyFile)) {
-                Iterable<KeyPair> pairs = SecurityUtils.loadKeyPairIdentities(
-                        session, new PathResource(keyFile), input, FilePasswordProvider.EMPTY);
-                if (pairs == null) {
-                    problems.add("私钥格式无法解析: " + keyFile);
-                    continue;
-                }
-                for (KeyPair pair : pairs) {
-                    session.addPublicKeyIdentity(pair);
-                    loaded++;
-                }
-            } catch (IOException | GeneralSecurityException e) {
-                problems.add("私钥加载失败(" + keyFile + "): " + messageOf(e));
-            }
-        }
-        return loaded;
-    }
-
-    /**
-     * 配置指定了私钥就只试它（带口令的私钥在探测阶段无法解锁，如实报错）；
-     * 没指定才回退到 {@code ~/.ssh} 下的常规私钥名。
-     */
-    private static List<Path> identityFiles(SshTarget target) {
-        if (!target.identityFiles().isEmpty()) {
-            return target.identityFiles().stream().map(SshPaths::expandHome).map(Path::of).toList();
-        }
-        Path sshDir = SshPaths.sshDirectory();
-        return DEFAULT_IDENTITY_NAMES.stream()
-                .map(sshDir::resolve)
-                .filter(Files::isRegularFile)
-                .toList();
-    }
-
-    /** 被拒的 host key 是「known_hosts 里没有这台主机」还是「有记录但对不上」：两句话对应两种处置。 */
-    private static HostKeyStatus classifyHostKey(SshTarget target, Path knownHostsFile) {
-        if (!Files.isRegularFile(knownHostsFile)) {
-            return HostKeyStatus.UNKNOWN;
-        }
-        try {
-            boolean recorded = KnownHostEntry.readKnownHostEntries(knownHostsFile).stream()
-                    .anyMatch(entry -> entry.isHostMatch(target.host(), target.port()));
-            return recorded ? HostKeyStatus.MISMATCH : HostKeyStatus.UNKNOWN;
-        } catch (IOException e) {
-            return HostKeyStatus.UNKNOWN;
-        }
     }
 
     private static String presentFingerprint(KeyTrackingVerifier verifier) {
