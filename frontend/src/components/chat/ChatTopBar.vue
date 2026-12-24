@@ -18,9 +18,12 @@ import {computed, onMounted, ref} from 'vue';
 import {t} from '../../i18n';
 import AppMenuBar from '../common/AppMenuBar.vue';
 import {buildMenuBarGroups} from '../common/appMenuBar';
-import {resolveBackendOrigin} from '../../utils/apiConfig';
+import HostSwitcher from './HostSwitcher.vue';
+import SshHostModal from './SshHostModal.vue';
+import {isLocalBackend, resolveBackendOrigin} from '../../utils/apiConfig';
 import {quitApp, relaunchApp, reloadPage, type RemoteBackendEntry} from '../../utils/platform';
 import {listRemoteBackends, switchBackendWithFeedback} from '../../utils/remoteBackend';
+import {consumePendingSshUpgradeTarget} from '../../utils/remoteBackendUpdate';
 import {useTheme} from '../../composables/useTheme';
 
 const props = defineProps<{ isCollapsed: boolean }>();
@@ -36,13 +39,31 @@ const emit = defineEmits<{
 const {isDark} = useTheme();
 const backends = ref<RemoteBackendEntry[]>([]);
 const currentBackendUrl = computed(() => resolveBackendOrigin());
+const hostSwitcherRef = ref<{refreshRecent: () => void} | null>(null);
+const sshModalOpen = ref(false);
+const sshModalTarget = ref('');
+const sshModalAutoProbe = ref(false);
 
 async function refreshBackends(): Promise<void> {
   backends.value = await listRemoteBackends();
 }
 
+function handleOpenSshModal(payload: {target?: string; autoProbe?: boolean}): void {
+  sshModalTarget.value = payload.target ?? '';
+  sshModalAutoProbe.value = Boolean(payload.autoProbe);
+  sshModalOpen.value = true;
+}
+
 onMounted(() => {
   void refreshBackends();
+  const pendingTarget = consumePendingSshUpgradeTarget();
+  if (pendingTarget) {
+    void isLocalBackend().then(local => {
+      if (local) {
+        handleOpenSshModal({target: pendingTarget, autoProbe: true});
+      }
+    });
+  }
 });
 
 /**
@@ -108,6 +129,28 @@ const menuBarGroups = computed(() => buildMenuBarGroups({
 
     <!-- 应用菜单条：紧跟折叠按钮右侧，与参考资料同样的「左上角菜单」位置 -->
     <AppMenuBar :groups="menuBarGroups" />
+
+    <span class="h-3.5 w-px mx-0.5 bg-lx-border-subtle shrink-0" aria-hidden="true" />
+
+    <!-- 环境 / 远程主机切换入口：已知后端 + SSH 主机二级子菜单 -->
+    <HostSwitcher
+      ref="hostSwitcherRef"
+      :backends="backends"
+      :current-backend-url="currentBackendUrl"
+      @open="refreshBackends"
+      @switch-backend="entry => void switchBackendWithFeedback(entry)"
+      @manage-backends="emit('openSettingsTab', 'remote')"
+      @open-ssh-modal="handleOpenSshModal"
+    />
+
+    <SshHostModal
+      :open="sshModalOpen"
+      :initial-target="sshModalTarget"
+      :auto-probe="sshModalAutoProbe"
+      @close="sshModalOpen = false"
+      @open-remote-access="emit('openSettingsTab', 'remote')"
+      @recent-updated="hostSwitcherRef?.refreshRecent()"
+    />
   </div>
 </template>
 

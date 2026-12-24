@@ -92,6 +92,8 @@ test('浮层材质单一入口：已知浮层出口全部挂上 utility', () => 
     'components/chat/ChatInputPlusMenu.vue': 2,
     'components/chat/ChatPausedActions.vue': 1,
     'components/chat/CodeLineMenu.vue': 1,
+    // 一级主机切换面板 + 二级 SSH 主机搜索子菜单各自挂一次浮层材质
+    'components/chat/HostSwitcher.vue': 2,
     'components/chat/PreviewTabContextMenu.vue': 1,
     'components/chat/ProjectDropdown.vue': 1,
     // 侧梁工作区树只留行内菜单一个出口，计数随之从 2 降到 1

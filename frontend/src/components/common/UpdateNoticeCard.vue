@@ -10,18 +10,30 @@
  * 这里只照着渲染，不在渲染层重新判定。</p>
  *
  * <p>⚠️ 与 AboutTab 同一口径：本组件不解析版本声明、不构造 URL，只发下载/安装两种意图。</p>
+ *
+ * <p>远端后端版本落后时复用同一张卡片提示并支持升级；桌面应用本身有可安装更新时优先展示应用更新。</p>
  */
-import {computed, ref} from 'vue';
+import {computed, ref, toRef} from 'vue';
 import {useAppUpdater} from '../../composables/useAppUpdater';
+import {useRemoteBackendUpdater} from '../../composables/useRemoteBackendUpdater';
 import {useI18n} from '../../i18n';
 import {formatBytes} from '../../types/update';
 
-type NoticeStage = 'available' | 'downloading' | 'downloaded' | 'error';
+type AppNoticeStage = 'available' | 'downloading' | 'downloaded' | 'error';
+type NoticeKind = 'app' | 'remote';
+type NoticeStage = AppNoticeStage | 'upgrading';
+
+const props = withDefaults(defineProps<{
+  readonly backendReady?: boolean;
+}>(), {
+  backendReady: true,
+});
 
 const {t} = useI18n();
 const {
   supported,
   state,
+  currentVersion,
   availableVersion,
   mandatory,
   installable,
@@ -32,6 +44,11 @@ const {
   install,
 } = useAppUpdater();
 
+const remote = useRemoteBackendUpdater({
+  localVersion: currentVersion,
+  backendReady: toRef(props, 'backendReady'),
+});
+
 /** 已收起的通知标识：阶段推进（available → downloaded）或换版本后要重新弹出。 */
 const dismissedKey = ref('');
 
@@ -39,7 +56,7 @@ const dismissedKey = ref('');
  * 只在「有可安装更新」的四档出现：检查中 / 已是最新 / 被拒（installable=false）都不打扰用户 ——
  * 拒绝原因在设置页「更新」里看。
  */
-const stage = computed<NoticeStage | null>(() => {
+const appStage = computed<AppNoticeStage | null>(() => {
   if (!supported || !availableVersion.value || !installable.value) return null;
   switch (state.value) {
     case 'available':
@@ -52,14 +69,52 @@ const stage = computed<NoticeStage | null>(() => {
   }
 });
 
-const noticeKey = computed(() => (stage.value ? `${stage.value}:${availableVersion.value}` : ''));
+const remoteStage = computed<Exclude<NoticeStage, 'downloading' | 'downloaded'> | null>(() =>
+  remote.stage.value === 'idle' ? null : remote.stage.value,
+);
+
+const activeKind = computed<NoticeKind | null>(() => {
+  if (appStage.value) return 'app';
+  if (remoteStage.value) return 'remote';
+  return null;
+});
+
+const stage = computed<NoticeStage | null>(() =>
+  activeKind.value === 'app' ? appStage.value : remoteStage.value,
+);
+
+const noticeKey = computed(() => {
+  if (activeKind.value === 'app' && appStage.value) {
+    return `${appStage.value}:${availableVersion.value}`;
+  }
+  if (activeKind.value === 'remote' && remoteStage.value) {
+    return `remote:${remoteStage.value}:${remote.instanceId.value}:${remote.remoteVersion.value}->${currentVersion.value}`;
+  }
+  return '';
+});
+
 const visible = computed(() => !!noticeKey.value && dismissedKey.value !== noticeKey.value);
-const canDismiss = computed(() => !mandatory.value);
+const showMandatoryBadge = computed(() => activeKind.value === 'app' && mandatory.value);
+const canDismiss = computed(() =>
+  activeKind.value === 'app' ? !mandatory.value : remoteStage.value !== 'upgrading',
+);
 
 const clampedPercent = computed(() => Math.max(0, Math.min(100, percent.value || 0)));
 
 const title = computed(() => {
-  switch (stage.value) {
+  if (activeKind.value === 'remote') {
+    switch (remoteStage.value) {
+      case 'available':
+        return t('updateNotice.remoteAvailableTitle', {version: currentVersion.value});
+      case 'upgrading':
+        return t('updateNotice.remoteUpgradingTitle', {version: currentVersion.value});
+      case 'error':
+        return t('updateNotice.remoteErrorTitle');
+      default:
+        return '';
+    }
+  }
+  switch (appStage.value) {
     case 'available':
       return t('updateNotice.availableTitle', {version: availableVersion.value});
     case 'downloading':
@@ -74,7 +129,27 @@ const title = computed(() => {
 });
 
 const description = computed(() => {
-  switch (stage.value) {
+  if (activeKind.value === 'remote') {
+    switch (remoteStage.value) {
+      case 'available':
+        return remote.canDirectUpgrade.value
+          ? t('updateNotice.remoteAvailableBody', {
+              host: remote.hostLabel.value,
+              remoteVersion: remote.remoteVersion.value,
+            })
+          : t('updateNotice.remoteAvailableManualBody', {
+              host: remote.hostLabel.value,
+              remoteVersion: remote.remoteVersion.value,
+            });
+      case 'upgrading':
+        return t('updateNotice.remoteUpgradingBody', {host: remote.hostLabel.value});
+      case 'error':
+        return remote.errorMessage.value || t('updateNotice.errorBody');
+      default:
+        return '';
+    }
+  }
+  switch (appStage.value) {
     case 'available':
       return t('updateNotice.availableBody');
     case 'downloading':
@@ -93,8 +168,22 @@ const description = computed(() => {
  *
  * ⚠️ 安装入口有「下载完成」前置：待下载档只能下载，指到安装会点了没反应。
  */
-const primary = computed<{label: string; action: 'download' | 'install'} | null>(() => {
-  switch (stage.value) {
+const primary = computed<{label: string; action: 'download' | 'install' | 'remote-upgrade'} | null>(() => {
+  if (activeKind.value === 'remote') {
+    if (remoteStage.value === 'available') {
+      return {
+        label: remote.canDirectUpgrade.value
+          ? t('updateNotice.remoteUpgrade')
+          : t('updateNotice.remoteSwitchLocal'),
+        action: 'remote-upgrade',
+      };
+    }
+    if (remoteStage.value === 'error') {
+      return {label: t('updateNotice.retry'), action: 'remote-upgrade'};
+    }
+    return null;
+  }
+  switch (appStage.value) {
     case 'available':
       return {
         label: mandatory.value ? t('updateNotice.updateMandatory') : t('updateNotice.update'),
@@ -109,11 +198,11 @@ const primary = computed<{label: string; action: 'download' | 'install'} | null>
   }
 });
 
-/** 只有「待下载 / 待安装」两档才给「稍后」：下载中的进度本身就是反馈。 */
+/** 只有「待下载 / 待安装 / 待升级 / 出错」给「稍后」：进行中的进度本身就是反馈。 */
 const canDefer = computed(() => canDismiss.value && !!primary.value);
 
 const primaryTone = computed(() => {
-  if (mandatory.value) return 'bg-lx-danger text-lx-on-accent hover:bg-lx-danger-hover';
+  if (showMandatoryBadge.value) return 'bg-lx-danger text-lx-on-accent hover:bg-lx-danger-hover';
   if (stage.value === 'error') {
     return 'border border-lx-border bg-lx-canvas text-lx-primary hover:bg-lx-surface-hover';
   }
@@ -122,6 +211,10 @@ const primaryTone = computed(() => {
 
 async function onPrimary() {
   if (!primary.value) return;
+  if (primary.value.action === 'remote-upgrade') {
+    await remote.upgrade();
+    return;
+  }
   // 后台执行：进度与结果由主进程经 updater:state 推送，失败会落到 error 档再提示。
   if (primary.value.action === 'install') {
     await install();
@@ -143,6 +236,7 @@ function dismiss() {
       role="status"
       aria-live="polite"
       data-testid="update-notice"
+      :data-kind="activeKind"
       :data-stage="stage"
     >
       <div class="flex items-start gap-2.5">
@@ -195,7 +289,7 @@ function dismiss() {
           <div class="flex items-center gap-1.5">
             <h3 class="truncate text-sm font-semibold text-lx-primary">{{ title }}</h3>
             <span
-              v-if="mandatory"
+              v-if="showMandatoryBadge"
               class="shrink-0 rounded px-1.5 py-0.5 text-lx-fs-xs font-semibold bg-lx-danger/15 text-lx-danger"
             >
               {{ t('updateNotice.mandatoryBadge') }}
@@ -250,6 +344,17 @@ function dismiss() {
         </div>
       </div>
 
+      <!-- 远端升级进度：阶段时长取决于远端拉包与启动，复用同一进度槽位展示不定进度条 -->
+      <div v-else-if="stage === 'upgrading'" class="mt-3">
+        <div
+          class="relative h-1.5 overflow-hidden rounded-full bg-lx-surface-hover"
+          role="progressbar"
+          :aria-label="title"
+        >
+          <div class="update-notice-indeterminate h-full w-1/3 rounded-full bg-lx-accent" />
+        </div>
+      </div>
+
       <!-- 操作 -->
       <div v-if="primary" class="mt-3 flex items-center justify-end gap-2">
         <button
@@ -288,10 +393,29 @@ function dismiss() {
   transform: translateY(8px);
 }
 
+.update-notice-indeterminate {
+  animation: update-notice-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes update-notice-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .update-notice-enter-active,
   .update-notice-leave-active {
     transition: none;
+  }
+
+  .update-notice-indeterminate {
+    animation: none;
+    width: 100%;
+    opacity: 0.65;
   }
 }
 </style>

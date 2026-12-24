@@ -35,6 +35,7 @@ export const API_PREFIXES = [
   '/settings',
   '/skill',
   '/speech',
+  '/ssh',
   '/startup',
   '/stats',
   '/storage',
