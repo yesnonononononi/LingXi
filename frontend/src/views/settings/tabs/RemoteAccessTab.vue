@@ -21,7 +21,12 @@ import {isDesktopApp, resolveBackendOrigin} from '../../../utils/apiConfig';
 import {isOk} from '../../../utils/api';
 import {type RemoteBackendEntry} from '../../../utils/platform';
 import {describeBackendIpcError} from '../../../composables/useRemotePairing';
-import {isCurrentBackend, listRemoteBackends, switchRemoteBackend} from '../../../utils/remoteBackend';
+import {
+  isCurrentBackend,
+  listRemoteBackends,
+  resolveBackendDisplayName,
+  switchRemoteBackend,
+} from '../../../utils/remoteBackend';
 import type {Result} from '../../../services/types';
 import {toast} from '../../../composables/useToast';
 
@@ -323,7 +328,7 @@ onMounted(() => {
                     :class="isCurrentBackend(entry, currentBaseUrl) ? 'bg-emerald-500' : 'bg-lx-border-strong'"
                     aria-hidden="true"
                   />
-                  <span class="truncate text-[13.5px] font-medium text-lx-primary">{{ entry.alias }}</span>
+                  <span class="truncate text-[13.5px] font-medium text-lx-primary">{{ resolveBackendDisplayName(entry, t('settings.remote.backendLocalName')) }}</span>
                   <span
                     class="shrink-0 text-xs"
                     :class="isCurrentBackend(entry, currentBaseUrl) ? 'font-medium text-lx-secondary' : 'text-lx-muted'"

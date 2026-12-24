@@ -11,7 +11,7 @@
  */
 import type {ActionMenuItem} from './actionMenu';
 import {t} from '../../i18n';
-import {isCurrentBackend} from '../../utils/remoteBackend';
+import {isCurrentBackend, resolveBackendDisplayName} from '../../utils/remoteBackend';
 
 /** 菜单条展示的一条已知后端记录（只取展示与切换所需字段）。 */
 export interface MenuBarBackendEntry {
@@ -61,7 +61,7 @@ function buildBackendSwitchItems(host: MenuBarHost): ActionMenuItem[] {
         const current = isCurrentBackend(entry, host.currentBackendUrl);
         return {
           key: `backend-${entry.instanceId}`,
-          label: entry.alias || entry.baseUrl,
+          label: resolveBackendDisplayName(entry, t('settings.remote.backendLocalName')),
           hint: entry.baseUrl,
           checked: current,
           onSelect: current ? () => {} : () => host.switchBackend(entry),

@@ -38,6 +38,25 @@ export function isCurrentBackend(
 }
 
 /**
+ * 解析后端展示名：有自定义别名优先展示别名；本机默认后端留空时走 i18n 文案，其余回落地址。
+ */
+export function resolveBackendDisplayName(
+  entry: Pick<RemoteBackendEntry, 'alias' | 'baseUrl'>,
+  localLabel: string,
+): string {
+  const alias = entry.alias.trim();
+  if (alias) {
+    return alias;
+  }
+  // 本机后端没有自定义别名：文案不写死在主进程，由调用方按当前语言给出
+  const localOrigin = isDesktopApp() ? (window.desktopAPI?.defaultBackendOrigin ?? '') : '';
+  if (localOrigin && normalizeBaseUrl(entry.baseUrl) === normalizeBaseUrl(localOrigin)) {
+    return localLabel;
+  }
+  return entry.baseUrl;
+}
+
+/**
  * 切换当前连接的后端地址并重载页面。
  *
  * <p>重载必须走 {@code platform.reloadPage()}，与「视图 → 重载页面」同一条链路：

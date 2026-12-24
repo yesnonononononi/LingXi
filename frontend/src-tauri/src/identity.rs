@@ -408,7 +408,7 @@ impl RemoteIdentity {
                         .bootstrap(RemoteBootstrapRequest {
                             base_url: base.clone(),
                             code,
-                            device_name: Some("本机桌面端".to_string()),
+                            device_name: None,
                             kind: Some("DESKTOP".to_string()),
                         })
                         .await?;
@@ -488,7 +488,11 @@ impl RemoteIdentity {
         }
 
         let id = self.ensure_identity()?;
-        let device_name = req.device_name.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| base.clone());
+        let custom_alias = req
+            .device_name
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let device_name = custom_alias.clone().unwrap_or_else(|| base.clone());
         let kind = req.kind.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "DESKTOP".to_string());
 
         let res: BootstrapResp = self
@@ -505,7 +509,7 @@ impl RemoteIdentity {
 
         let entry = RemoteBackendEntry {
             base_url: base.clone(),
-            alias: device_name,
+            alias: custom_alias.unwrap_or_default(),
             instance_id: res.instance_id,
             fingerprint: res.fingerprint,
             device_id: res.device_id,
