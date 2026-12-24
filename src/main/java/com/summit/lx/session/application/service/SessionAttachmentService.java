@@ -65,7 +65,7 @@ public class SessionAttachmentService {
      *
      * @param sessionId    会话 id
      * @param attachmentId 附件标识
-     * @return 附件内容；已发送清理或不存在时返回空（控制器回 404）
+     * @return 附件内容；不存在或已随会话/回滚清理时返回空（控制器回 404）
      */
     public Optional<AttachmentDownload> read(Long sessionId, String attachmentId) {
         throwIf(sessionId == null, "会话ID不能为空");
