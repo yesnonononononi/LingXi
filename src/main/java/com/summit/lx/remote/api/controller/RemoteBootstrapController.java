@@ -49,7 +49,8 @@ public class RemoteBootstrapController {
     @GetMapping("/identity")
     public Result<IdentityVO> identity() {
         RemoteIdentity current = identityService.current();
-        return Result.success(new IdentityVO(current.instanceId(), current.fingerprint(), current.hostId()));
+        return Result.success(new IdentityVO(current.instanceId(), current.fingerprint(), current.hostId(),
+                current.appVersion(), current.protocolVersion()));
     }
 
     /** 用一次性接入码登记本设备，并直接拿到第一张令牌。 */
@@ -82,11 +83,14 @@ public class RemoteBootstrapController {
     /**
      * 后端身份。
      *
-     * @param instanceId  实例标识；客户端按它归档凭证
-     * @param fingerprint 签署密钥指纹；客户端记入类似 known_hosts 的记录
-     * @param hostId      后端所在机器的标识（{@code null} 表示取不到）；与客户端自己的机器标识相等即同机
+     * @param instanceId      实例标识；客户端按它归档凭证
+     * @param fingerprint     签署密钥指纹；客户端记入类似 known_hosts 的记录
+     * @param hostId          后端所在机器的标识（{@code null} 表示取不到）；与客户端自己的机器标识相等即同机
+     * @param appVersion      后端应用版本号；界面据此提示「远端可升级」，不用于兼容性判定
+     * @param protocolVersion 接入协议版本号；客户端只按它判断能不能连这台后端
      */
-    public record IdentityVO(String instanceId, String fingerprint, String hostId) {
+    public record IdentityVO(String instanceId, String fingerprint, String hostId,
+                             String appVersion, int protocolVersion) {
     }
 
     /**

@@ -14,6 +14,10 @@
  *     --min-supported=0.0.1                     # 输出到 stdout
  *
  *   node scripts/sign-update.mjs ... --out=release/RELEASE_BODY.md
+ *   node scripts/sign-update.mjs ... --out=release/RELEASE_BODY.md --bundles=release/bundles
+ *
+ * 传 `--bundles` 时额外产出 `bundles-manifest.json` 与 `bundles-manifest.sig`：
+ * 后端运行产物的分层清单，同样用更新私钥签发（客户端用内置公钥验签）。
  *
  * 私钥来源（按优先级）：
  *   1. --key=<path>
@@ -32,7 +36,9 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import crypto from 'crypto';
+import {spawnSync} from 'child_process';
 import {fileURLToPath} from 'url';
+import {PROTOCOL_VERSION} from './backend-bundle.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendRoot = path.resolve(__dirname, '..');
@@ -50,6 +56,7 @@ const forceRaw = (arg('force') || 'false').toLowerCase();
 const minSupported = arg('min-supported');
 const outPath = arg('out');
 const keyPath = arg('key');
+const bundlesDir = arg('bundles');
 
 function fail(msg) {
   console.error(`\n❌ ${msg}\n`);
@@ -214,6 +221,93 @@ console.log(`   sha512      ${sha.sha512.slice(0, 24)}…`);
 console.log(`   签名        ${signature.slice(0, 24)}…`);
 console.log(`   自检        通过（已用对应公钥验证）`);
 if (target) console.log(`   输出        ${target}`);
+
+// ---------------------------------------------------------------- 5. 后端运行产物分层清单（可选）
+
+if (bundlesDir) writeBundlesManifest();
+
+/**
+ * 汇总后端运行产物并签发 `bundles-manifest.json`。
+ *
+ * <p>app 层跨平台共享一份，runtime 层按平台分家；两层各自的指纹从 runtime 包内的 manifest.json 里读，
+ * 不在这里重算一套口径。签名载荷就是清单文件的原字节，客户端验签后再拿它校验每个包的摘要。</p>
+ */
+function writeBundlesManifest() {
+  const dir = path.isAbsolute(bundlesDir) ? bundlesDir : path.join(frontendRoot, bundlesDir);
+  if (!fs.existsSync(dir)) fail(`找不到 bundle 目录: ${dir}`);
+  const files = fs.readdirSync(dir);
+  const appPattern = /^backend-app-([0-9.]+)\.tar\.gz$/;
+  const runtimePattern = /^backend-runtime-([0-9.]+)-([a-z0-9-]+)\.tar\.gz$/;
+  const appFile = files.find((name) => appPattern.exec(name)?.[1] === version);
+  if (!appFile) fail(`${dir} 里没有 backend-app-${version}.tar.gz：先跑 build-backend-runtime.mjs --pack-tar`);
+
+  const appPath = path.join(dir, appFile);
+  const appBytes = fs.readFileSync(appPath);
+  const runtimes = [];
+  let appSha256 = null;
+  for (const name of files) {
+    const match = runtimePattern.exec(name);
+    if (!match || match[1] !== version) continue;
+    const platform = match[2];
+    const manifest = readManifestFromTar(path.join(dir, name));
+    if (manifest.version !== version) {
+      fail(`${name} 内的清单版本为 ${manifest.version}，与 --version=${version} 不一致`);
+    }
+    if (manifest.platform !== platform) {
+      fail(`${name} 内的清单平台为 ${manifest.platform}，与文件名 ${platform} 不一致`);
+    }
+    if (appSha256 && manifest.appSha256 !== appSha256) {
+      fail(`${name} 的 appSha256 与其它平台不一致：同一版本必须由同一个 fat jar 构建`);
+    }
+    appSha256 = manifest.appSha256;
+    const bytes = fs.readFileSync(path.join(dir, name));
+    runtimes.push({
+      platform,
+      file: name,
+      sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+      size: bytes.length,
+      runtimeSha256: manifest.runtimeSha256,
+      jdkVersion: manifest.jdkVersion,
+      hasAppcds: Boolean(manifest.hasAppcds),
+    });
+  }
+  if (runtimes.length === 0) fail(`${dir} 里没有 backend-runtime-${version}-<platform>.tar.gz`);
+  runtimes.sort((a, b) => a.platform.localeCompare(b.platform));
+
+  const manifest = {
+    schemaVersion: 1,
+    version,
+    protocolVersion: PROTOCOL_VERSION,
+    app: {
+      file: appFile,
+      sha256: crypto.createHash('sha256').update(appBytes).digest('hex'),
+      size: appBytes.length,
+      appSha256,
+    },
+    runtimes,
+    generatedAt: new Date().toISOString(),
+  };
+  const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
+  const manifestPath = path.join(dir, 'bundles-manifest.json');
+  fs.writeFileSync(manifestPath, manifestText, 'utf8');
+  // 签名载荷就是清单原字节：客户端先验签，再按清单里的 sha256 校验下载到的包
+  const bundleSignature = crypto.sign(null, Buffer.from(manifestText, 'utf8'), privateKey).toString('base64');
+  const verify = crypto.verify(null, Buffer.from(manifestText, 'utf8'), publicKey, Buffer.from(bundleSignature, 'base64'));
+  if (!verify) fail('自检失败：bundles-manifest.json 签名无法被对应公钥验证');
+  const sigPath = path.join(dir, 'bundles-manifest.sig');
+  fs.writeFileSync(sigPath, `${bundleSignature}\n`, 'utf8');
+  console.log(`   bundles     ${manifestPath}（${runtimes.length} 个平台）`);
+  console.log(`   bundles.sig ${sigPath}`);
+}
+
+/** 从 runtime tar 里读 manifest.json（bsdtar/GNU tar 都支持 -O 写到 stdout）。 */
+function readManifestFromTar(file) {
+  const res = spawnSync('tar', ['-xzOf', file, 'manifest.json'], {encoding: 'utf8'});
+  if (res.status !== 0 || !res.stdout) {
+    fail(`无法从 ${path.basename(file)} 里读出 manifest.json: ${res.error?.message ?? res.stderr}`);
+  }
+  return JSON.parse(res.stdout);
+}
 
 if (forceupdate) {
   console.log('\n   ⚠️ 本次为强制更新：客户端下载完成后会立即安装并重启应用。');

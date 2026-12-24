@@ -22,7 +22,7 @@ public class JsonAcpPeerRepository extends AbstractJsonRepository<AcpPeer, AcpPe
         implements AcpPeerRepository {
 
     public JsonAcpPeerRepository(
-            @Value("${lingxi.config.acp-peers.path:${user.home}/.lingxi/config/acp-peers.json}") String path) {
+            @Value("${lingxi.config.acp-peers.path:${lingxi.home}/config/acp-peers.json}") String path) {
         super(Path.of(path), AcpPeerPO.class);
     }
 

@@ -35,7 +35,6 @@
       "icons/icon.png"
     ],
     "resources": {
-      "../build/backend": "resources/backend",
       "../build/python": "resources/python",
       "scripts/lx.cmd": "resources/scripts/lx.cmd",
       "scripts/lx-path.ps1": "resources/scripts/lx-path.ps1",

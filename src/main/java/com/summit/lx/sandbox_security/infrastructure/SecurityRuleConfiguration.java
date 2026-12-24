@@ -12,15 +12,15 @@ import java.nio.file.Path;
 @Configuration(proxyBeanMethods = false)
 public class SecurityRuleConfiguration {
     @Bean("securityFilesRepository") public SecurityRuleRepository files(
-            @Value("${lingxi.config.sandbox-security.directory:${user.home}/.lingxi/config}") String directory) {
+            @Value("${lingxi.config.sandbox-security.directory:${lingxi.home}/config}") String directory) {
         return repository(directory, "files", SecurityCategory.FILES);
     }
     @Bean("securityTerminalRepository") public SecurityRuleRepository terminal(
-            @Value("${lingxi.config.sandbox-security.directory:${user.home}/.lingxi/config}") String directory) {
+            @Value("${lingxi.config.sandbox-security.directory:${lingxi.home}/config}") String directory) {
         return repository(directory, "terminal", SecurityCategory.TERMINAL);
     }
     @Bean("securityNetRepository") public SecurityRuleRepository net(
-            @Value("${lingxi.config.sandbox-security.directory:${user.home}/.lingxi/config}") String directory) {
+            @Value("${lingxi.config.sandbox-security.directory:${lingxi.home}/config}") String directory) {
         return repository(directory, "net", SecurityCategory.NET);
     }
     private SecurityRuleRepository repository(String directory, String suffix, SecurityCategory category) {

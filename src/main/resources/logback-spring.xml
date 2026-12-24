@@ -5,7 +5,7 @@
   为什么单独成文件、而不是复用控制台那份：
   - 桌面端已经把子进程 stdout/stderr 收进 <userData>/logs/backend.log，但那是全量流（INFO 占绝大多数），
     预览面板里翻到真正出错的那几行很费劲；这里用 ThresholdFilter 只留 WARN 及以上。
-  - 目录由 `lingxi.log.dir` 决定：桌面端会传「应用安装目录/logs」，独立起进程时回落到 ~/.lingxi/logs。
+  - 目录由 `lingxi.log.dir` 决定：桌面端会传「应用安装目录/logs」，独立起进程时回落到 <lingxi.home>/logs。
 
   未配 logback-spring.xml 之前走的是 Spring Boot 默认配置，这里显式 include 它的 defaults 与
   console-appender，保持控制台输出格式不变。
@@ -14,7 +14,7 @@
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
 
     <springProperty scope="context" name="LOG_DIR" source="lingxi.log.dir"
-                    defaultValue="${user.home}/.lingxi/logs"/>
+                    defaultValue="${lingxi.home}/logs"/>
 
     <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
 

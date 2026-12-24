@@ -28,6 +28,10 @@
     </scm>
     <properties>
         <java.version>21</java.version>
+        <!-- 产品版本号：与 frontend/package.json 同值，由构建脚本以 -Dlingxi.app.version 传入，
+             默认回落 Maven 工程版本（仅开发态可见，不对外）。它会被写进 jar 清单的
+             Implementation-Version，后端据此在 /remote/identity 里报 appVersion。 -->
+        <lingxi.app.version>${project.version}</lingxi.app.version>
         <lingxi.build.directory>${project.basedir}/target</lingxi.build.directory>
         <mybatis-plus>3.5.9</mybatis-plus>
         <!-- SQLite 只用于旧数据迁移验证，不进入运行包。 -->
@@ -248,6 +252,19 @@
             </resource>
         </resources>
         <plugins>
+            <!-- jar 清单带上 Implementation-Version：后端从 jar 里直接读到自己的版本，
+                 无论是桌面端随包启动还是被上传到远端主机，都不需要启动器再告诉它。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifestEntries>
+                            <Implementation-Version>${lingxi.app.version}</Implementation-Version>
+                        </manifestEntries>
+                    </archive>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

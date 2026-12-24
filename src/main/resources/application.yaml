@@ -50,6 +50,12 @@ mybatis-plus:
   type-handlers-package: com.summit.lx.shared.persistence.handler
 
 lingxi:
+  # 运行期状态根的单一真源：日志、数据、Skill、接入层密钥、用户配置与记忆全部由它派生。
+  # 改这一处（或用环境变量 LINGXI_HOME / 启动参数 --lingxi.home=... 覆盖）即把整个后端的落盘位置换根，
+  # 远端部署与 CDS 训练因此只需要传这一个参数，不会再漏掉任何新目录。
+  home: ${LINGXI_HOME:${user.home}/.lingxi}
+  log:
+    dir: ${lingxi.home}/logs
   tools:
     command:
       # 后台进程独立计时，避免长任务继承前台命令的短时限。
@@ -84,7 +90,7 @@ lingxi:
   # 项目文件权限随请求档位生成；缺资源时仅沙箱请求失败，不影响本地模式启动。
   sandbox:
     application-directory: ${LINGXI_SANDBOX_APPLICATION_DIRECTORY:${user.dir}}
-    state-directory: ${LINGXI_SANDBOX_STATE_DIRECTORY:${user.home}/.lingxi/sandbox}
+    state-directory: ${LINGXI_SANDBOX_STATE_DIRECTORY:${lingxi.home}/sandbox}
     startup-timeout: 30s
     file-timeout: 30s
     environment: {}
@@ -94,7 +100,7 @@ lingxi:
   remote:
     enabled: ${LINGXI_REMOTE_ENABLED:true}
     # 签名密钥文件所在目录；首次使用自动生成，删掉它即让全部已签发 token 失效。
-    state-directory: ${user.home}/.lingxi/remote
+    state-directory: ${lingxi.home}/remote
     # token 有效期缺省 1d（客户端自持私钥可随时重新握手，长有效期只增大泄露窗口）；
     # 需要覆盖时用 token-ttl，例如 12h。
     pairing-code-ttl-seconds: 300
@@ -105,7 +111,7 @@ lingxi:
   # H2 库文件与检查点只能停库后整体搬迁，随后离线修改设置行。
   # 也可用 -Dlingxi.data.dir=... 或环境变量 LINGXI_DATA_DIR 覆盖，但设置页一旦写了值就以它为准。
   data:
-    dir: ${user.home}/.lingxi/data
+    dir: ${lingxi.home}/data
   storage:
     h2-compact-on-startup:
       enabled: true
@@ -121,31 +127,38 @@ lingxi:
   # 随包内置技能目录（安装目录 resources/skills，开发态仓库 skills/）自动排在它后面，
   # 同名技能由靠前的用户目录胜出；置空（skill.dir: ""）即关闭 Skill 能力，随包那棵也一并不生效。
   skill:
-    dir: ${user.home}/.lingxi/skill
+    dir: ${lingxi.home}/skill
   # 运行期用户配置真源：五个 JSON 由设置页读写，一律落在安装目录之外，故更新（NSIS 会 RMDir /r $INSTDIR）不会覆盖。
   # 改路径用 -Dlingxi.config.<key>.path=... 或环境变量 LINGXI_CONFIG_<KEY>_PATH 覆盖。
   config:
     settings:
-      path: ${user.home}/.lingxi/config/settings.json
+      path: ${lingxi.home}/config/settings.json
     mcp:
-      path: ${user.home}/.lingxi/config/mcp.json
+      path: ${lingxi.home}/config/mcp.json
+      # OAuth 运行期凭据单独一个文件：令牌会随刷新反复变化，不能混进会被整文件覆盖的 mcp.json。
+      auth-path: ${lingxi.home}/config/mcp-auth.json
     model:
-      path: ${user.home}/.lingxi/config/models.json
+      path: ${lingxi.home}/config/models.json
     provider:
-      path: ${user.home}/.lingxi/config/providers.json
+      path: ${lingxi.home}/config/providers.json
     personalization:
-      path: ${user.home}/.lingxi/config/personalization.json
+      path: ${lingxi.home}/config/personalization.json
     agent:
-      path: ${user.home}/.lingxi/config/agents.json
+      path: ${lingxi.home}/config/agents.json
     workspace:
-      path: ${user.home}/.lingxi/config/workspaces.json
+      path: ${lingxi.home}/config/workspaces.json
     team:
-      path: ${user.home}/.lingxi/config/teams.json
+      path: ${lingxi.home}/config/teams.json
+    acp-peers:
+      path: ${lingxi.home}/config/acp-peers.json
+    # 沙箱安全规则与配置文件同目录（sandbox-security-rule-*.json）。
+    sandbox-security:
+      directory: ${lingxi.home}/config
   memory:
     # 高低水位：超过各层 max-tokens 高水位后，一次压缩/精简回上限的该比例（%）；instructions 用同一配置插值，别写死数字。
     compact-target-percent: 75
     user:
-      location: ${user.home}/.lingxi/memory/user/memory.md
+      location: ${lingxi.home}/memory/user/memory.md
       max-tokens: 3000
     wiki:
       relative-location: .lingxi/memory/wiki

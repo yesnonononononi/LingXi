@@ -136,8 +136,9 @@ test('锁定更新失败时不改写原文件', async t => {
 test('Release 与 Backend CI 使用统一源码构建入口', () => {
   const releaseText = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/release.yml'), 'utf8');
   const ciText = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/backend-ci.yml'), 'utf8');
+  // 允许入口后面跟 `-- <参数>`（例如按平台裁 bundle），入口本身必须仍是统一的 npm 脚本
   const extractBackendRuns = (text) =>
-    [...text.matchAll(/^\s*run:\s*(npm run backend:\S+)\s*$/gm)].map((m) => m[1]);
+    [...text.matchAll(/^\s*run:\s*(npm run backend:\S+)(?:\s+--.*)?\s*$/gm)].map((m) => m[1]);
   assert.deepEqual(extractBackendRuns('      run: npm run backend:verify\n'), ['npm run backend:verify'], '入口扫描正对照');
   assert.equal(extractBackendRuns(releaseText)[0], 'npm run backend:runtime');
   assert.equal(extractBackendRuns(ciText)[0], 'npm run backend:verify');

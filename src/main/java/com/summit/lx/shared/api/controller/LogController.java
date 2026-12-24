@@ -24,7 +24,7 @@ public class LogController {
      * 与 {@code logback-spring.xml} 的 {@code springProperty} 同名同缺省值，两处必须一起改。
      * 文件名同理：{@code WARN_ERROR_FILE_NAME} 对应那里的 {@code <file>}。
      */
-    private static final String DEFAULT_DIR = "${user.home}/.lingxi/logs";
+    private static final String DEFAULT_DIR = "${lingxi.home}/logs";
     private static final String WARN_ERROR_FILE_NAME = "warn-error.log";
 
     private final Path logDir;

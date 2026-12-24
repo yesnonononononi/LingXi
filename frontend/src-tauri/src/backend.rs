@@ -19,6 +19,22 @@ const READY_TIMEOUT: Duration = Duration::from_secs(90);
 const READY_POLL_INTERVAL: Duration = Duration::from_millis(300);
 /// 单次就绪探针的请求上限：探针只在本机回环上打，等不到响应就该轮到下一轮判定。
 const PROBE_TIMEOUT: Duration = Duration::from_millis(1500);
+/// 清单缺失时的启动参数兜底：与 frontend/scripts/backend-bundle.mjs 的 DEFAULT_JVM_ARGS 同值。
+const DEFAULT_JVM_ARGS: &[&str] = &[
+    "-Dfile.encoding=UTF-8",
+    "-Duser.language=zh",
+    "-Duser.country=CN",
+    "-Xms192m",
+    "-Xmx768m",
+    "-Xss512k",
+    "-XX:MaxMetaspaceSize=192m",
+    "-XX:ReservedCodeCacheSize=96m",
+    "-XX:G1PeriodicGCInterval=30000",
+    "-XX:MinHeapFreeRatio=10",
+    "-XX:MaxHeapFreeRatio=40",
+];
+/// 相对启动目录的 jar 路径：清单、启动自检与 AppCDS 训练三处必须一致，否则归档记录的 classpath 对不上。
+const BUNDLE_JAR_RELATIVE: &str = "app/app.jar";
 
 /// 返回当前构建档位的默认后端端口。
 pub fn default_backend_port() -> u16 {
@@ -216,12 +232,7 @@ impl BackendManager {
             }
         };
         let runtime_dir = backend_dir.join("runtime");
-        let exploded_jar_path = backend_dir.join("app").join("app.jar");
-        let jar_path = if exploded_jar_path.exists() {
-            exploded_jar_path
-        } else {
-            backend_dir.join("app.jar")
-        };
+        let jar_path = backend_dir.join(BUNDLE_JAR_RELATIVE);
         let appcds_path = backend_dir.join("app.jsa");
         let java_exe = runtime_dir
             .join("bin")
@@ -270,24 +281,17 @@ impl BackendManager {
             std::env::var("LX_SPRING_PROFILE").unwrap_or_else(|_| "prod".to_string());
 
         let mut cmd = Command::new(&java_exe);
-        cmd.current_dir(&user_data_dir).args([
-            "-Dfile.encoding=UTF-8",
-            "-Duser.language=zh",
-            "-Duser.country=CN",
-            "-Xms192m",
-            "-Xmx768m",
-            "-Xss512k",
-            "-XX:MaxMetaspaceSize=192m",
-            "-XX:ReservedCodeCacheSize=96m",
-            "-XX:G1PeriodicGCInterval=30000",
-            "-XX:MinHeapFreeRatio=10",
-            "-XX:MaxHeapFreeRatio=40",
-        ]);
+        // 工作目录落在 bundle 根：-jar 用相对路径才能让 AppCDS 归档跟着安装目录搬家；
+        // Java 侧读到的 user.dir 仍旧钉回用户数据目录，不改变审批工作区与 ACP 默认 cwd 的语义。
+        cmd.current_dir(&backend_dir);
+        let jvm_args = read_jvm_args(&backend_dir);
+        cmd.args(jvm_args);
+        cmd.arg(format!("-Duser.dir={}", user_data_dir.display()));
         if appcds_path.exists() {
             cmd.arg(format!("-XX:SharedArchiveFile={}", appcds_path.display()));
         }
         cmd.arg("-jar")
-            .arg(&jar_path)
+            .arg(BUNDLE_JAR_RELATIVE)
             .arg(format!("--server.port={port}"))
             .arg(format!(
                 "--lingxi.sandbox.application-directory={}",
@@ -503,6 +507,26 @@ async fn probe_ready(client: &reqwest::Client, url: &str) -> ProbeOutcome {
         },
         Err(_) => ProbeOutcome::Pending,
     }
+}
+
+/// 读 bundle 的 manifest.json 里的 jvmArgs；清单缺失或字段不可用时回退内置常量。
+fn read_jvm_args(backend_dir: &Path) -> Vec<String> {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct BundleManifest {
+        jvm_args: Option<Vec<String>>,
+    }
+    let raw = fs::read_to_string(backend_dir.join("manifest.json"));
+    if let Ok(text) = raw {
+        if let Ok(manifest) = serde_json::from_str::<BundleManifest>(&text) {
+            if let Some(args) = manifest.jvm_args {
+                if !args.is_empty() {
+                    return args;
+                }
+            }
+        }
+    }
+    DEFAULT_JVM_ARGS.iter().map(|arg| (*arg).to_string()).collect()
 }
 
 /// 去掉 Windows 扩展路径前缀 `\\?\`，避免 `javaw.exe -jar` 无法识别 verbatim 路径。

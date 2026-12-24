@@ -7,6 +7,15 @@ name: Release
 # 的情况 —— 这正是历史上已经发生过的事故（tag=0.0.1 / 资产名=LX.Setup.0.0.0.exe）。
 # 改为手工触发 + 工作流内部校验一致性 + 由工作流自己打 tag，可以让 tag 永远由
 # 校验通过的事实推导出来，而不是反过来。
+#
+# 流水线分四段：
+#   prepare        版本闸门 + 只编一次后端 jar（产出唯一 app.jar 供两个平台共用）
+#   linux-bundle   在 ubuntu 上裁 linux-x64 精简 JRE + AppCDS，打分层 tar，跑启动自检
+#   windows-desktop 在 windows 上用同一份 app.jar 裁 win-x64 JRE，跑启动自检，打 NSIS 安装包
+#   publish        汇总产物 → 签 RELEASE_BODY 与 bundles-manifest → 建 draft → 上传 → 校验 → 公开
+#
+# ⚠️ jlink 镜像与 app.jsa 都是原生绑定产物：linux-x64 只能在 Linux runner 上裁，win-x64 只能在
+#    Windows runner 上裁，严禁跨平台搬运。
 on:
   workflow_dispatch:
     inputs:
@@ -39,12 +48,10 @@ permissions:
   contents: write # 需要创建 Release 并上传资产
 
 jobs:
-  release:
-    name: Build & Publish
-    # ⚠️ 必须是 Windows：本项目产出 win NSIS 安装包，
-    #    且 backend:runtime 要跑 jlink 生成 Windows 版 JRE。
-    runs-on: windows-latest
-
+  # ------------------------------------------------------------------ 1. 闸门 + 唯一 app.jar
+  prepare:
+    name: Prepare & build app.jar
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -59,14 +66,6 @@ jobs:
           cache-dependency-path: |
             frontend/package-lock.json
             packages/lx-cli/package-lock.json
-
-      - name: 设置 Rust 工具链与缓存
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: 缓存 Cargo 构建产物
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: frontend/src-tauri
 
       - name: 设置 JDK 21（jlink 需要真 JDK，JRE 没有 jmods）
         uses: actions/setup-java@v4
@@ -105,6 +104,99 @@ jobs:
           fi
           echo "版本 v${{ github.event.inputs.version }} 尚未发布，继续。"
 
+      # ⚠️ 只编这一次：两个平台的 bundle 与桌面包全部用同一份 fat jar，
+      #    版本号（Implementation-Version）也由同一次构建写进去。
+      - name: 构建后端 fat jar（唯一一次 Maven 打包）
+        working-directory: frontend
+        run: node scripts/build-backend.mjs package
+
+      - name: 上传 app.jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-jar
+          path: target/*.jar
+          retention-days: 1
+
+  # ------------------------------------------------------------------ 2. linux-x64 后端 bundle
+  linux-bundle:
+    name: Build linux-x64 backend bundle
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 设置 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 设置 JDK 21（jlink 需要真 JDK，JRE 没有 jmods）
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 下载 app.jar
+        uses: actions/download-artifact@v4
+        with:
+          name: app-jar
+          path: target
+
+      - name: 构建 linux-x64 后端运行产物（jlink + AppCDS + manifest + 分层 tar）
+        working-directory: frontend
+        shell: bash
+        run: npm run backend:runtime -- --jar="$(ls ../target/*.jar | grep -v '\.original$' | head -n 1)" --pack-tar --platform=linux-x64
+
+      - name: 验证随包 JRE 与后端实际启动（linux-x64）
+        working-directory: frontend
+        run: node scripts/check-backend-startup.mjs --platform=linux-x64
+
+      - name: 上传 linux-x64 分层 bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundles-linux
+          path: |
+            frontend/release/bundles/backend-app-*.tar.gz
+            frontend/release/bundles/backend-runtime-*-linux-x64.tar.gz
+          retention-days: 1
+
+  # ------------------------------------------------------------------ 3. Windows 桌面安装包 + win-x64 bundle
+  windows-desktop:
+    name: Build Windows desktop package
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 设置 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            packages/lx-cli/package-lock.json
+
+      - name: 设置 Rust 工具链与缓存
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: 缓存 Cargo 构建产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/src-tauri
+
+      - name: 设置 JDK 21（jlink 需要真 JDK，JRE 没有 jmods）
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 安装前端依赖
+        working-directory: frontend
+        run: npm ci
+
       # ---------------------------------------------------------------- 构建
       # ⚠️ 必须先构建前端产物：dist 是 .gitignore 目录，干净 runner 上不存在。
       - name: 构建前端产物（vue-tsc + vite build）
@@ -115,17 +207,24 @@ jobs:
         working-directory: frontend
         run: node scripts/check-host-residue.mjs
 
+      - name: 下载 app.jar
+        uses: actions/download-artifact@v4
+        with:
+          name: app-jar
+          path: target
+
       # ⚠️ 资源构建必须排在 Rust 单测之前：tauri_build 在构建脚本阶段就校验
-      #    tauri.conf.json 的 resources（../plugins-dist/builtin/*.zip、../build/backend、../build/python），
+      #    tauri.conf.json 的 resources（../plugins-dist/builtin/*.zip、../build/backend/win-x64、../build/python），
       #    通配未命中就会让 cargo test 直接红（实测：glob pattern ../../plugins-dist/builtin/*.zip
       #    path not found or didn't match any files）。这些目录都是 .gitignore 产物，干净 runner 上不存在。
-      - name: 构建锁定框架与后端运行产物（fat jar + jlink 精简 JRE）
+      - name: 构建 win-x64 后端运行产物（jlink + AppCDS + manifest + 分层 tar）
         working-directory: frontend
-        run: npm run backend:runtime
+        shell: bash
+        run: npm run backend:runtime -- --jar="$(ls ../target/*.jar | grep -v '\.original$' | head -n 1)" --pack-tar --platform=win-x64
 
-      - name: 验证随包 JRE 与后端实际启动
+      - name: 验证随包 JRE 与后端实际启动（win-x64）
         working-directory: frontend
-        run: node scripts/check-backend-startup.mjs
+        run: node scripts/check-backend-startup.mjs --platform=win-x64
 
       # 随包 Python 与 JRE 同理：构建产物落在 build/python，缺了它 beforePack 的打包闸门会直接拦下。
       - name: 构建随包 Python（embeddable + pip）
@@ -166,13 +265,62 @@ jobs:
           npm run tauri:build
           node scripts/gen-latest-yml.mjs --version="${{ github.event.inputs.version }}"
 
+      - name: 上传桌面安装包与 win-x64 bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            frontend/release/LX.Setup.*.exe
+            frontend/release/latest.yml
+            frontend/release/bundles/backend-runtime-*-win-x64.tar.gz
+          retention-days: 1
+
+  # ------------------------------------------------------------------ 4. 汇总、签名并原子公开
+  publish:
+    name: Sign & Publish
+    needs: [linux-bundle, windows-desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 设置 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 下载 linux bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: bundles-linux
+          path: bundles-incoming/linux
+
+      - name: 下载 Windows 发布产物
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: bundles-incoming/windows
+
+      # 两个平台各带了同一份 app 层 tar（平台无关）：只取 linux 那份，避免同名两份内容不同
+      - name: 汇总产物
+        shell: bash
+        run: |
+          set -e
+          mkdir -p frontend/release/bundles
+          cp bundles-incoming/linux/*.tar.gz frontend/release/bundles/
+          cp bundles-incoming/windows/backend-runtime-*.tar.gz frontend/release/bundles/
+          cp bundles-incoming/windows/LX.Setup.*.exe frontend/release/
+          cp bundles-incoming/windows/latest.yml frontend/release/
+          ls -l frontend/release/bundles/
+
       # ---------------------------------------------------------------- 生成签名声明
-      - name: 生成 lx-update 签名声明块
+      - name: 生成 lx-update 声明块与后端 bundle 清单签名
         working-directory: frontend
         shell: bash
         env:
           LX_UPDATE_PRIVATE_KEY: ${{ secrets.LX_UPDATE_PRIVATE_KEY }}
         run: |
+          set -e
           if [ -z "$LX_UPDATE_PRIVATE_KEY" ]; then
             echo "::error::未配置 LX_UPDATE_PRIVATE_KEY secret。"
             echo "客户端内置了公钥并要求验签，没有签名私钥产出的 Release 会让所有客户端拒绝更新。"
@@ -193,6 +341,7 @@ jobs:
             --notes="release-notes/${{ github.event.inputs.version }}.md" \
             --force="${{ github.event.inputs.force }}" \
             --min-supported="${{ github.event.inputs.min_supported }}" \
+            --bundles=release/bundles \
             --out=release/RELEASE_BODY.md
 
       # ---------------------------------------------------------------- 发布
@@ -221,11 +370,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -e
+          TAG="v${{ github.event.inputs.version }}"
           cd frontend/release
-          gh release upload "v${{ github.event.inputs.version }}" --clobber \
-            LX.Setup.*.exe latest.yml
+          gh release upload "$TAG" --clobber LX.Setup.*.exe latest.yml
+          gh release upload "$TAG" --clobber bundles/*.tar.gz
+          gh release upload "$TAG" --clobber bundles/bundles-manifest.json bundles/bundles-manifest.sig
 
-      - name: 校验 draft 资产完整（安装包与 latest.yml 齐备且摘要一致）
+      - name: 校验 draft 资产完整（安装包、latest.yml 与分层 bundle 齐备且摘要一致）
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -235,7 +387,7 @@ jobs:
           echo "--- draft 资产清单 ---"
           gh release view "$TAG" --json assets --jq '.assets[].name'
 
-          for NAME in "LX.Setup.${{ github.event.inputs.version }}.exe" "latest.yml"; do
+          for NAME in "LX.Setup.${{ github.event.inputs.version }}.exe" "latest.yml" "bundles-manifest.json" "bundles-manifest.sig"; do
             if ! gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx "$NAME"; then
               echo "::error::draft 缺少必需资产: $NAME"
               exit 1
@@ -250,6 +402,23 @@ jobs:
             echo "::error::latest.yml 的 sha512 与安装包实际摘要不一致，拒绝公开 Release。"
             exit 1
           fi
+
+          # 分层 bundle：bundles-manifest.json 里每个包的 sha256 都要与目录里的文件对得上
+          node - <<'NODE'
+          const crypto = require('crypto');
+          const fs = require('fs');
+          const path = require('path');
+          const dir = path.join(process.cwd(), 'bundles');
+          const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'bundles-manifest.json'), 'utf8'));
+          const entries = [manifest.app, ...manifest.runtimes];
+          for (const entry of entries) {
+            const file = path.join(dir, entry.file);
+            if (!fs.existsSync(file)) { console.error(`::error::bundles-manifest 引用了不存在的包: ${entry.file}`); process.exit(1); }
+            const sha = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+            if (sha !== entry.sha256) { console.error(`::error::${entry.file} 的 sha256 与 bundles-manifest 不一致`); process.exit(1); }
+          }
+          console.log('bundles-manifest 摘要与分层包一致:', entries.map(e => e.file).join(', '));
+          NODE
           echo "latest.yml 摘要与安装包一致，资产完整。"
 
       - name: 公开 Release（draft → published，资产已齐备的原子时刻）
@@ -276,5 +445,5 @@ jobs:
             echo "| 绑定 commit | ${{ github.sha }} |"
             echo
             echo "流程：先建 draft → 上传全部资产 → 校验摘要 → 再公开。"
-            echo "latest.yml 与安装包在同一时刻可见，不存在空窗。"
+            echo "latest.yml、bundles-manifest 与全部资产在同一时刻可见，不存在空窗。"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -41,7 +41,7 @@ public class McpTokenStore {
     private volatile boolean loaded;
 
     public McpTokenStore(ObjectMapper json,
-                         @Value("${lingxi.config.mcp.auth-path:${user.home}/.lingxi/config/mcp-auth.json}") String path) {
+                         @Value("${lingxi.config.mcp.auth-path:${lingxi.home}/config/mcp-auth.json}") String path) {
         this.json = json;
         this.file = Path.of(path);
     }

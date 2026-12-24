@@ -34,3 +34,14 @@ test('安装版 JVM 堆上限固定为 768MiB，并剥离 Windows verbatim 路�
   assert.equal(heapBytes, 768 * 1024 ** 2);
   assert.match(backendRs, /fn strip_verbatim_prefix\(/);
 });
+
+test('启动参数以 bundle 清单为准，相对 jar 路径配工作目录，且 user.dir 仍钉回数据目录', () => {
+  assert.match(backendRs, /fn read_jvm_args\(backend_dir: &Path\)/);
+  assert.match(backendRs, /const BUNDLE_JAR_RELATIVE: &str = "app\/app\.jar";/);
+  assert.match(backendRs, /cmd\.current_dir\(&backend_dir\)/);
+  assert.match(
+    backendRs,
+    /-Duser\.dir=\{\}/,
+    '工作目录改成 bundle 根后，Java 侧读到的 user.dir 必须钉回用户数据目录'
+  );
+});

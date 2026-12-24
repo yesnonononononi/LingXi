@@ -65,6 +65,20 @@ test('Tauri 打包配置（tauri.conf.json / Cargo.toml / NSIS hooks）与版本
     undefined,
     'Node 运行时改为按需下载，安装包不得再随包分发'
   );
+  // 后端产物按平台分家（build/backend/<platform>），只有 Windows 打包配置知道自己要哪一份
+  assert.equal(
+    tauriConf.bundle.resources['../build/backend'],
+    undefined,
+    '基础配置不得直接拷整个 build/backend：那里按平台分目录'
+  );
+  const windowsConf = JSON.parse(
+    fs.readFileSync(path.join(frontendRoot, 'src-tauri/tauri.windows.conf.json'), 'utf8')
+  );
+  assert.equal(
+    windowsConf.bundle.resources['../build/backend/win-x64'],
+    'resources/backend',
+    'Windows 打包必须携带 win-x64 后端产物，且落到宿主要找的 resources/backend'
+  );
   assert.equal(
     tauriConf.bundle.resources['scripts/lx-path.ps1'],
     'resources/scripts/lx-path.ps1',
