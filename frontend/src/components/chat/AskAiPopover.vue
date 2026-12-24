@@ -29,6 +29,10 @@ const question = ref('');
 const panelRef = ref<HTMLElement | null>(null);
 /** 实测尺寸后夹取到的落点；未测量前先用右键坐标顶上，避免闪一帧。 */
 const position = ref({x: 0, y: 0});
+/** 用户是否手动拖过浮层：拖过后内容撑高或窗口缩放只在当前落点附近夹取，不再弹回右键原位。 */
+const hasDragged = ref(false);
+const isDragging = ref(false);
+let dragOrigin: {pointerX: number; pointerY: number; startX: number; startY: number} | null = null;
 
 /** 标题只展示一小段选区：完整原文已在请求体里，浮层不需要再铺一遍。 */
 const headline = computed(() => {
@@ -42,15 +46,64 @@ const lastAnswer = computed(() => state.turns[state.turns.length - 1]?.answer ??
 /** 按实测尺寸把浮层夹进视口（贴右/下边缘时往回收，绝不露到视口外）。 */
 const syncPosition = (): void => {
   const element = panelRef.value;
-  if (!element) {
+  if (!element || isDragging.value) {
     return;
   }
   const rect = element.getBoundingClientRect();
+  const anchor = hasDragged.value ? position.value : {x: state.x, y: state.y};
   position.value = clampMenuPosition(
-    {x: state.x, y: state.y},
+    anchor,
     {width: rect.width, height: rect.height},
     resolveViewportSize()
   );
+};
+
+const handleDragMove = (event: PointerEvent): void => {
+  const element = panelRef.value;
+  if (!dragOrigin || !element) {
+    return;
+  }
+  const rect = element.getBoundingClientRect();
+  hasDragged.value = true;
+  position.value = clampMenuPosition(
+    {
+      x: dragOrigin.startX + (event.clientX - dragOrigin.pointerX),
+      y: dragOrigin.startY + (event.clientY - dragOrigin.pointerY),
+    },
+    {width: rect.width, height: rect.height},
+    resolveViewportSize()
+  );
+};
+
+const stopDragging = (): void => {
+  if (!isDragging.value && !dragOrigin) {
+    return;
+  }
+  isDragging.value = false;
+  dragOrigin = null;
+  window.removeEventListener('pointermove', handleDragMove);
+  window.removeEventListener('pointerup', stopDragging);
+  window.removeEventListener('pointercancel', stopDragging);
+};
+
+const startDragging = (event: PointerEvent): void => {
+  if (event.button !== 0) {
+    return;
+  }
+  if ((event.target as HTMLElement | null)?.closest('button')) {
+    return;
+  }
+  event.preventDefault();
+  dragOrigin = {
+    pointerX: event.clientX,
+    pointerY: event.clientY,
+    startX: position.value.x,
+    startY: position.value.y,
+  };
+  isDragging.value = true;
+  window.addEventListener('pointermove', handleDragMove);
+  window.addEventListener('pointerup', stopDragging);
+  window.addEventListener('pointercancel', stopDragging);
 };
 
 /** 进 top layer：必须早于测量，否则量到的是隐藏状态下的 0 尺寸。 */
@@ -104,6 +157,8 @@ const observePanelSize = (): void => {
 watch(
   () => [state.open, state.x, state.y] as const,
   async ([open]) => {
+    stopDragging();
+    hasDragged.value = false;
     if (!open) {
       resizeObserver?.disconnect();
       resizeObserver = null;
@@ -166,6 +221,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  stopDragging();
   document.removeEventListener('keydown', handleKeydown, true);
   window.removeEventListener('resize', handleViewportResize);
   resizeObserver?.disconnect();
@@ -187,7 +243,12 @@ onBeforeUnmount(() => {
       class="lx-ask-ai fixed z-[1000] flex w-[22rem] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-lx-md border lx-material-popover border-lx-border-strong"
       :style="{left: position.x + 'px', top: position.y + 'px'}"
     >
-      <div class="flex items-start gap-2 border-b border-lx-border-subtle px-3 py-2">
+      <div
+        class="flex items-start gap-2 border-b border-lx-border-subtle px-3 py-2 select-none"
+        :class="isDragging ? 'cursor-grabbing' : 'cursor-grab'"
+        data-testid="ask-ai-drag-handle"
+        @pointerdown="startDragging"
+      >
         <div class="min-w-0 flex-1">
           <div class="text-lx-fs-sm text-lx-faint">{{ t('chat.askAi.title') }}</div>
           <div class="truncate text-lx-fs-md text-lx-primary" data-testid="ask-ai-selection" :title="state.selection">{{ headline }}</div>
@@ -195,8 +256,9 @@ onBeforeUnmount(() => {
         <button
           type="button"
           data-testid="ask-ai-close"
-          class="shrink-0 rounded-lx-sm p-1 text-lx-muted transition-colors hover:bg-lx-surface-selected hover:text-lx-primary"
+          class="shrink-0 cursor-pointer rounded-lx-sm p-1 text-lx-muted transition-colors hover:bg-lx-surface-selected hover:text-lx-primary"
           :aria-label="t('chat.askAi.close')"
+          @pointerdown.stop
           @click="closeAskAi"
         >
           <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
