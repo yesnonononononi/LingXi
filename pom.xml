@@ -45,6 +45,10 @@
         <acp-sdk.version>0.84.0</acp-sdk.version>
         <!-- SSH 客户端与服务端同一套实现：SSH 主机探测用它完成密钥交换、公钥认证与 known_hosts 校验。 -->
         <sshd.version>2.21.0</sshd.version>
+        <!-- 交互式终端伪终端（PTY）引擎版本：提供跨平台 ConPTY / POSIX PTY 支撑。 -->
+        <pty4j.version>0.13.13</pty4j.version>
+        <!-- 对齐 pty4j 0.13.13 编译期依赖的 kotlin-stdlib，避免 Spring Boot BOM 降级到 1.9.x。 -->
+        <kotlin.version>2.1.21</kotlin.version>
         <!-- 与 Apache MINA SSHD 2.21.0 对齐，用于开启 ssh-ed25519 主机密钥协商与现代私钥解析。 -->
         <bouncycastle.version>1.87</bouncycastle.version>
         <lingxi-starter>1.1.9</lingxi-starter>
@@ -241,6 +245,12 @@
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcpkix-jdk18on</artifactId>
             <version>${bouncycastle.version}</version>
+        </dependency>
+        <!-- 交互式终端伪终端（PTY）引擎：为前端终端插件提供跨平台 ConPTY / POSIX PTY 支撑。 -->
+        <dependency>
+            <groupId>org.jetbrains.pty4j</groupId>
+            <artifactId>pty4j</artifactId>
+            <version>${pty4j.version}</version>
         </dependency>
     </dependencies>
 

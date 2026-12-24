@@ -39,6 +39,7 @@ const { confirm } = useConfirm();
  */
 const PERMISSION_KEYS: Readonly<Record<string, string>> = {
   native: 'settings.plugins.permissionNative',
+  terminal: 'settings.plugins.permissionTerminal',
   window: 'settings.plugins.permissionWindow',
   storage: 'settings.plugins.permissionStorage',
   slots: 'settings.plugins.permissionSlots',

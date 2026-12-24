@@ -40,9 +40,11 @@ export const API_PREFIXES = [
   '/storage',
   '/task',
   '/team',
+  '/terminal',
   '/tool-call',
   '/tools',
   '/workspace',
+  '/ws',
 ] as const;
 
 /** 正则元字符转义：前缀都是字面量路径，不能让 `-` `.` 之类漏成通配。 */
@@ -63,10 +65,10 @@ export function toProxyPattern(prefix: string): string {
   return `^${escapeRegExp(prefix)}(/|\\?|$)`;
 }
 
-/** 编译后的代理表：键是锚定正则串，值是同一份转发配置。 */
-export function buildProxyMap(target: string): Record<string, {target: string; changeOrigin: boolean}> {
+/** 编译后的代理表：键是锚定正则串，值是同一份转发配置（开启 ws 支持 WebSocket 升级）。 */
+export function buildProxyMap(target: string): Record<string, {target: string; changeOrigin: boolean; ws: boolean}> {
   return Object.fromEntries(
-    API_PREFIXES.map((prefix) => [toProxyPattern(prefix), {target, changeOrigin: true}]),
+    API_PREFIXES.map((prefix) => [toProxyPattern(prefix), {target, changeOrigin: true, ws: true}]),
   );
 }
 

@@ -106,7 +106,8 @@ plugins/<id>/
 
 | 值 | 实际效果 |
 | --- | --- |
-| `native` | **硬门槛**：含原生模块或 node 运行时的插件必须声明，否则 `ctx.runtime.*` 全报错。安装时强确认 |
+| `native` | **硬门槛**：含原生模块的插件必须声明。安装时强确认 |
+| `terminal` | 装配 `ctx.terminal`（经统一 WebSocket 鉴权链路访问后端 `pty4j` 终端）。仅受信插件可用，安装时强确认 |
 | `window` | 装配 `ctx.windows`（主窗口侧访问自己的悬浮窗口池）。未声明时该字段为 `undefined` |
 | `mcp` | 装配 `ctx.mcp`（向 Agent 注册工具，模型会真的调用它）。未声明时该字段为 `undefined`。安装时强确认 |
 | `storage` / `slots` / `settings` | 纯声明，不产生任何放行或拦截 |
@@ -237,7 +238,7 @@ export function apply(ctx) {
 | `globalThis.LingXi.hostFs` | 受控本地文件能力（需目录授权 grant） | |
 | `globalThis.LingXi.hostApiVersion` | 宿主兼容版本号，当前 `'3'`。**目前只是暴露，没有任何校验消费**：别指望它帮你挡不兼容 | |
 | `ctx.resolveAsset(rel)` | 取包内资源 data URL（内置插件没有目录，调用即报错） | |
-| `ctx.runtime.start/stop/request/on/onExit/status` | 宿主受控原生运行时（Tauri v2 当前仅内置终端 `lingxi-terminal` 可用，**本机用户权限，不是沙箱**），见 §12 | 权限 `native` |
+| `ctx.terminal.listShells/connect` | 经统一 WebSocket 鉴权链路访问后端 `pty4j` 交互式终端，见 §12 | 受信 + 权限 `terminal` |
 | `ctx.workspace.writeDesignDocument` / `watchFile` | 工作区落盘（白名单：仅 `.lingxi/design/*.html`）与文件监听（停用自动退订） | 受信 |
 | `ctx.designCanvas.onRequest` / `respond` | 应答主进程 `design_get_state` / `design_resolve_comment` | 受信 |
 | `ctx.mcp.publish(tool)` | 向 Agent 发布工具（见 §5.4），宿主负责起服务、写后端记录、停用清理 | 权限 `mcp` |
@@ -673,39 +674,35 @@ ctx.slots.contribute('preview.panel.overlay', {
 
 ---
 
-## 12. 受控运行时（`runtime.node` + `ctx.runtime`）
+## 12. 后端交互式终端通道（`ctx.terminal`）
 
-> **Tauri v2 壳边界说明**：当前桌面壳（`frontend/src-tauri/src/plugin_runtime.rs`）**不提供通用第三方 node 子进程运行时**。
-> 仅内置终端插件（`lingxi-terminal`）由宿主内置的 Rust 原生 PTY 运行时承载；第三方插件若在 `manifest.json` 声明 `runtime.node`，
-> 会在 `plugins_manager.rs` 体检阶段直接返回错误码 `RUNTIME_UNSUPPORTED` 并拒绝启动。
+交互式终端不再由客户端 `node-pty` 或 Tauri `plugin_runtime.rs` 承载，统一由后端 `pty4j` 驱动，
+前后端通过 `POST /remote/ws-ticket` + `GET /ws/terminal?ws_ticket=...` 建立双工 WebSocket 通道。
 
-内置终端插件 `lingxi-terminal` 仍通过统一的 `ctx.runtime` 接口与宿主通信（真源 `src-tauri/src/plugin_runtime.rs`）：
+仅受信且在 `manifest.json` 中声明 `terminal` 权限的插件能拿到 `ctx.terminal`：
 
 ```ts
-await ctx.runtime.start();                        // 幂等；仅内置 lingxi-terminal 可启动
-const shells = await ctx.runtime.request('shells.list');
-ctx.runtime.on('pty.data', payload => {});        // PTY 输出事件，返回退订函数
-ctx.runtime.onExit(info => { /* info.code / info.reason */ });
+const shells = await ctx.terminal.listShells();
+const conn = await ctx.terminal.connect({ shell: 'pwsh', cols: 120, rows: 32, cwd });
+conn.onData(chunk => term.write(chunk, () => conn.ack(chunk.byteLength)));
+conn.write('echo hello\r');
+conn.resize(140, 40);
+conn.close();
 ```
-
-支持的方法面为 `shells.list` / `pty.spawn` / `pty.write` / `pty.resize` / `pty.kill`。
 
 约束与回收：
 
-- **它不是沙箱**：终端会话跑在本机用户权限下，能读写用户文件，需在 manifest `description` 中向用户写清。
-- 单实例并发 PTY 会话上限为 8 个；插件停用、卸载、窗口销毁或应用退出时，宿主统一回收全部会话与子进程。
-- 会话退出时宿主同时推送 `pty.exit` 事件与 `kind: "exit"` 退出通知，触发 `ctx.runtime.onExit`（不自动重启）。
+- **它不是沙箱**：命令以后端运行用户权限执行，需在 manifest `description` 中向用户写清。
+- 插件停用、页面卸载、设备撤销或后端停机时，宿主/后端统一关闭 WebSocket 并强杀对应 PTY 进程树。
 
-## 13. 参考实现：`lingxi-terminal`（自带原生依赖 + 面板常驻层）
+## 13. 参考实现：`lingxi-terminal`（纯前端终端插件 + 面板常驻层）
 
-`plugins/lingxi-terminal` 是「插件自己带原生模块」的完整样板，抄它比读规范快：
+`plugins/lingxi-terminal` 是通过 `ctx.terminal` 接入后端 `pty4j` 的样板：
 
 ```json
 {
   "frontend": { "main": "dist/index.js", "styles": "dist/index.css", "module": "package" },
-  "runtime": { "node": "runtime/terminal.cjs" },
-  "dependencies": { "node-pty": "1.1.0" },
-  "permissions": ["native", "storage", "slots", "settings"]
+  "permissions": ["terminal", "storage", "slots", "settings"]
 }
 ```
 

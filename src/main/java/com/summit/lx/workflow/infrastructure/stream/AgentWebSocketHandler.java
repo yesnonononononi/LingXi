@@ -1,5 +1,6 @@
 package com.summit.lx.workflow.infrastructure.stream;
 
+import com.summit.lx.remote.application.RemoteCredentialResolver;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.stereotype.Component;
@@ -12,7 +13,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
  * WS 连接生命周期处理器：登记 / 摘流 / 客户端帧处理。
  *
  * <p>只做三件事，不含任何事件语义 —— 推送内容是 {@link WebSocketEventTransport} 的职责，
- * 鉴权在 {@link WebSocketHandshakeAuthInterceptor} 完成。</p>
+ * 鉴权由统一的 {@code RemoteWebSocketAuthInterceptor} 完成。</p>
  *
  * <p><b>客户端上行目前只有心跳回执</b>：手机端收到 {@code HEARTBEAT} 后回一帧，
  * 用于服务端确认「这条连接真的活着」而非仅「写得出去」。不做业务上行：
@@ -21,6 +22,8 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 @Slf4j
 @Component
 public class AgentWebSocketHandler extends TextWebSocketHandler {
+
+    private static final String ROOT_SESSION_PARAM = "rootSessionId";
 
     private final WebSocketEventTransport transport;
 
@@ -63,10 +66,20 @@ public class AgentWebSocketHandler extends TextWebSocketHandler {
         closeQuietly(session);
     }
 
-    /** 握手期写入的路由键；缺失或非正数返回 0。 */
+    /** 从查询串解析根会话路由键；缺失或非正数返回 0。 */
     private long rootSessionIdOf(WebSocketSession session) {
-        Object raw = session.getAttributes().get(WebSocketHandshakeAuthInterceptor.ROOT_SESSION_ATTRIBUTE);
-        return raw instanceof Long value ? value : 0L;
+        if (session.getUri() == null) {
+            return 0L;
+        }
+        String raw = RemoteCredentialResolver.queryParam(session.getUri().getQuery(), ROOT_SESSION_PARAM);
+        if (raw == null) {
+            return 0L;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException e) {
+            return 0L;
+        }
     }
 
     private void closeQuietly(WebSocketSession session) {

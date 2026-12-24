@@ -284,45 +284,51 @@ export interface ScopedStylesApi {
   add: (css: string, options?: PluginStyleOptions) => Disposable;
 }
 
-/**
- * 插件 node 运行时（`utilityProcess`）。
- *
- * <p>声明 `runtime.node` 且有 `native` 权限的插件可以在自己的目录里起一个 node 进程：
- * 带原生依赖的能力（终端要 node-pty）在渲染进程里根本没有入口。**它不是沙箱** ——
- * 进程跑在本机用户权限下，能读写用户的文件；能拦的只有安装时的能力确认。</p>
- */
-export interface PluginRuntimeStartResult {
-  readonly status: string;
-  readonly pid: number | null;
+/** 后端宿主机可用的 Shell 描述。 */
+export interface TerminalShellInfo {
+  readonly kind: string;
+  readonly label: string;
+  readonly path: string;
+  readonly available: boolean;
 }
 
-/** 子进程退出（含崩溃）：插件要据此把界面切成「已退出，可重启」，而不是继续假装在跑。 */
-export interface PluginRuntimeExitInfo {
-  readonly code: number;
-  /** 还没起来就退了（入口缺失、原生依赖加载失败）。 */
-  readonly starting: boolean;
-  /** 退出前的 stderr 尾部，直接给用户看。 */
-  readonly stderrTail: readonly string[];
+export interface TerminalConnectOptions {
+  readonly shell?: string;
+  readonly cols: number;
+  readonly rows: number;
+  readonly cwd?: string;
 }
 
-export interface PluginRuntimeSnapshot {
-  readonly status: 'running' | 'starting' | 'stopped' | 'crashed';
-  readonly pid: number | null;
+export interface TerminalExitInfo {
   readonly exitCode: number | null;
-  readonly diagnostics: readonly string[];
+  readonly signal: string | null;
 }
 
-export interface PluginRuntimeApi {
-  /** 起进程（幂等）。未声明 `runtime.node`、缺 `native` 权限、已达进程数上限都会抛错。 */
-  readonly start: () => Promise<PluginRuntimeStartResult>;
-  /** 停进程；插件停用时宿主会自动调，插件自己不必再管。 */
-  readonly stop: () => Promise<void>;
-  /** 调子进程方法：`{t:'req', method, params}` → 等 `{t:'res'}`，默认 30 秒超时。 */
-  readonly request: <T = unknown>(method: string, params?: unknown) => Promise<T>;
-  /** 订阅插件自己推的事件（`postMessage({t:'evt', event, payload})`）；返回退订函数。 */
-  readonly on: (event: string, listener: (payload: unknown) => void) => Disposable;
-  readonly onExit: (listener: (info: PluginRuntimeExitInfo) => void) => Disposable;
-  readonly status: () => Promise<PluginRuntimeSnapshot>;
+export interface TerminalErrorInfo {
+  readonly code: string;
+  readonly message: string;
+}
+
+/** 单条交互式终端 WebSocket 连接句柄。 */
+export interface TerminalConnection {
+  readonly sessionId: string;
+  readonly shell: string;
+  readonly shellLabel: string;
+  readonly shellPath: string;
+  readonly pid: number;
+  write(data: string | Uint8Array): void;
+  resize(cols: number, rows: number): void;
+  ack(bytes: number): void;
+  close(): void;
+  onData(listener: (chunk: Uint8Array) => void): Disposable;
+  onExit(listener: (info: TerminalExitInfo) => void): Disposable;
+  onError(listener: (error: TerminalErrorInfo) => void): Disposable;
+}
+
+/** 受信终端插件能力：经宿主统一 WS 鉴权链路访问后端 pty4j 会话。 */
+export interface PluginTerminalApi {
+  listShells(): Promise<readonly TerminalShellInfo[]>;
+  connect(options: TerminalConnectOptions): Promise<TerminalConnection>;
 }
 
 export interface PluginWindowHandle {
@@ -411,8 +417,8 @@ export interface PluginContextMenuApi {
 export interface PluginContext {
   readonly pluginId: string;
   readonly storage: PluginStorage;
-  /** 插件自己的 node 运行时；插件没声明 `runtime.node` 时调用即报错（不静默降级）。 */
-  readonly runtime: PluginRuntimeApi;
+  /** 后端交互式终端通道；仅受信且声明 `terminal` 权限的插件拿得到。 */
+  readonly terminal?: PluginTerminalApi;
   readonly slots: ScopedSlotsApi;
   readonly styles: ScopedStylesApi;
   readonly events: ScopedEventsApi;

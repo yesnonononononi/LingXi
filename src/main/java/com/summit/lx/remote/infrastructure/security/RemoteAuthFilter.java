@@ -2,6 +2,7 @@ package com.summit.lx.remote.infrastructure.security;
 
 import com.summit.lx.remote.application.RemoteCredentialResolver;
 import com.summit.lx.remote.application.RemoteToken;
+import com.summit.lx.remote.application.WsTicketService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -73,7 +74,7 @@ public class RemoteAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        RemoteToken token = credentials.resolve(request.getHeader(AUTHORIZATION), queryToken(request));
+        RemoteToken token = resolveRequestToken(request);
         if (token == null) {
             reject(response);
             return;
@@ -83,11 +84,37 @@ public class RemoteAuthFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    private boolean isAnonymous(HttpServletRequest request) {
+    /**
+     * 按请求类型选择凭证解析路径：WebSocket 升级请求允许一次性 {@code ws_ticket}，
+     * 校验成功后通过请求属性传递给握手拦截器，避免同一票据被二次消费。
+     */
+    private RemoteToken resolveRequestToken(HttpServletRequest request) {
+        String authHeader = request.getHeader(AUTHORIZATION);
+        String queryToken = queryToken(request);
+        if (isWebSocketUpgrade(request)) {
+            String wsTicket = RemoteCredentialResolver.queryParam(request.getQueryString(),
+                    RemoteCredentialResolver.WS_TICKET_PARAM);
+            if (wsTicket != null) {
+                String scope = WsTicketService.scopeForPath(requestPath(request));
+                return credentials.resolveWsUpgrade(authHeader, queryToken, wsTicket, scope);
+            }
+        }
+        return credentials.resolve(authHeader, queryToken);
+    }
+
+    private boolean isWebSocketUpgrade(HttpServletRequest request) {
+        return "GET".equalsIgnoreCase(request.getMethod())
+                && "websocket".equalsIgnoreCase(request.getHeader("Upgrade"));
+    }
+
+    private String requestPath(HttpServletRequest request) {
         String uri = request.getRequestURI();
         String contextPath = request.getContextPath();
-        String path = contextPath.isEmpty() ? uri : uri.substring(contextPath.length());
-        return ANONYMOUS_PATHS.contains(path);
+        return contextPath.isEmpty() ? uri : uri.substring(contextPath.length());
+    }
+
+    private boolean isAnonymous(HttpServletRequest request) {
+        return ANONYMOUS_PATHS.contains(requestPath(request));
     }
 
     /**

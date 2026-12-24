@@ -6,19 +6,45 @@
  */
 export type Disposable = () => void;
 
-/** 宿主推来的运行时事件（与 `PluginRuntimeExitInfo` 一致）。 */
-export interface RuntimeExitInfo {
-  readonly code: number;
-  readonly starting: boolean;
-  readonly stderrTail: readonly string[];
+/** 终端退出信息。 */
+export interface TerminalExitInfo {
+  readonly exitCode: number | null;
+  readonly signal: string | null;
 }
 
-export interface PluginRuntimeApi {
-  readonly start: () => Promise<{readonly status: string; readonly pid: number | null}>;
-  readonly stop: () => Promise<void>;
-  readonly request: <T = unknown>(method: string, params?: unknown) => Promise<T>;
-  readonly on: (event: string, listener: (payload: unknown) => void) => Disposable;
-  readonly onExit: (listener: (info: RuntimeExitInfo) => void) => Disposable;
+/** 终端错误帧信息。 */
+export interface TerminalErrorInfo {
+  readonly code: string;
+  readonly message: string;
+}
+
+export interface TerminalConnectOptions {
+  readonly shell?: string;
+  readonly cols: number;
+  readonly rows: number;
+  readonly cwd?: string;
+}
+
+/** 单条后端交互式终端连接句柄。 */
+export interface TerminalConnection {
+  readonly sessionId: string;
+  readonly shell: string;
+  readonly shellLabel: string;
+  readonly shellPath: string;
+  readonly pid: number;
+  write(data: string | Uint8Array): void;
+  resize(cols: number, rows: number): void;
+  ack(bytes: number): void;
+  close(): void;
+  onData(listener: (chunk: Uint8Array) => void): Disposable;
+  onExit(listener: (info: TerminalExitInfo) => void): Disposable;
+  onError(listener: (error: TerminalErrorInfo) => void): Disposable;
+}
+
+/** 宿主提供的受控终端通道。 */
+export interface PluginTerminalApi {
+  listShells(): Promise<readonly TerminalShellInfo[]>;
+  connect(options: TerminalConnectOptions): Promise<TerminalConnection>;
 }
 
 export interface PluginStorage {
@@ -100,21 +126,13 @@ export interface SettingsTabContribution {
   readonly order?: number;
 }
 
-export interface SpawnResult {
-  readonly sessionId: string;
-  readonly shell: string;
-  readonly shellLabel: string;
-  readonly shellPath: string;
-  readonly pid: number;
-}
-
 /** 宿主右键菜单文本编辑与终端扩展命令（与 `frontend/src/utils/contextMenu.ts` 对齐）。 */
 export type TerminalEditCommand = 'cut' | 'copy' | 'paste' | 'selectAll' | 'analyzeOutput';
 
 export interface PluginCtx {
   readonly pluginId: string;
   readonly storage: PluginStorage;
-  readonly runtime: PluginRuntimeApi;
+  readonly terminal?: PluginTerminalApi;
   readonly styles: {
     readonly add: (css: string, options?: {readonly key?: string}) => Disposable;
   };

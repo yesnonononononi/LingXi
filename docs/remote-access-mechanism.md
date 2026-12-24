@@ -49,6 +49,7 @@
 | `POST /remote/pairing/code` | 生成 6 位接入码（默认 5 分钟），同时返回可达地址与端口 |
 | `GET /remote/pairing/devices` | 设备台账，桌面端排第一 |
 | `DELETE /remote/pairing/devices/{id}` | 撤销；**撤销当前设备被拒绝**（否则本客户端立刻失去资格且无处自救） |
+| `POST /remote/ws-ticket` | `{scope}`（`terminal` / `agent`）→ 一次性短命票据（默认 30 秒），供浏览器 WebSocket 升级握手（`?ws_ticket=...`）原子消费，避免长命 Bearer 令牌进入 URL 查询串 |
 
 **握手只做一次，不做每请求签名**：令牌默认 24 小时有效，到期由客户端用私钥重新换一张。
 私钥在手，续期零成本，所以长有效期没有收益，只有泄露窗口。
@@ -162,8 +163,8 @@ lingxi-auth-v1\n{instanceId}\n{后端签署密钥指纹}\n{deviceId}\n{challenge
 ## 8. 插拔
 
 `lingxi.remote.enabled=false` 时，`RemoteAuthFilter` 与 `RemoteBootstrapPublisher`
-**整个不装配**（`@ConditionalOnProperty`），`WebSocketHandshakeAuthInterceptor` 保持装配但直接放行
-（握手拦截器不能条件装配：`AgentWebSocketConfig` 依赖它），两者合计等价于移除接入层，
+**整个不装配**（`@ConditionalOnProperty`），`RemoteWebSocketAuthInterceptor` 保持装配但直接放行
+（握手拦截器不能条件装配：`WebSocketInfrastructureConfig` 依赖它），两者合计等价于移除接入层，
 而不是"装了但放行"。该开关只用于隔离排查：关掉即回到 §1 描述的裸奔状态，不是可长期使用的运行档位。
 
 WS 握手被拒时返回 **401**：绕过过滤器或关闭接入层时，浏览器只会看响应行，

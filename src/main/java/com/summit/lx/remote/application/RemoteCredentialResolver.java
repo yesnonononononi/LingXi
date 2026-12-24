@@ -1,7 +1,9 @@
 package com.summit.lx.remote.application;
 
+import com.summit.lx.remote.domain.model.RemoteDevice;
 import com.summit.lx.remote.domain.repo.RemoteDeviceRepository;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -32,15 +34,28 @@ public class RemoteCredentialResolver {
     /** 媒体地址无法带请求头，查询参数是浏览器语义下唯一的传递方式。 */
     public static final String ACCESS_TOKEN_PARAM = "access_token";
 
+    /** WebSocket 升级握手的一次性短命票据查询参数。 */
+    public static final String WS_TICKET_PARAM = "ws_ticket";
+
     /** 鉴权通过后写入请求属性的设备标识；供控制器判断「这次请求是谁发的」。 */
     public static final String DEVICE_ID_ATTRIBUTE = "lingxi.remote.deviceId";
 
     private final RemoteTokenService tokenService;
     private final RemoteDeviceRepository deviceRepository;
+    private final WsTicketService wsTicketService;
 
-    public RemoteCredentialResolver(RemoteTokenService tokenService, RemoteDeviceRepository deviceRepository) {
+    @Autowired
+    public RemoteCredentialResolver(RemoteTokenService tokenService,
+                                    RemoteDeviceRepository deviceRepository,
+                                    WsTicketService wsTicketService) {
         this.tokenService = tokenService;
         this.deviceRepository = deviceRepository;
+        this.wsTicketService = wsTicketService;
+    }
+
+    /** 供不需要票据能力的历史单测构造使用。 */
+    public RemoteCredentialResolver(RemoteTokenService tokenService, RemoteDeviceRepository deviceRepository) {
+        this(tokenService, deviceRepository, null);
     }
 
     /**
@@ -67,6 +82,37 @@ public class RemoteCredentialResolver {
             return null;
         }
         return token == null || deviceRepository.findById(token.deviceId()).isEmpty() ? null : token;
+    }
+
+    /**
+     * 解析并校验 WebSocket 升级握手凭证。
+     *
+     * <p>若携带 {@code ws_ticket}，则优先原子消费一次性票据并回查设备台账确认未被撤销；
+     * 否则回退到 {@link #resolve(String, String)} 以兼容现有 {@code Authorization} 与 {@code access_token} 通道。</p>
+     *
+     * @param authorizationHeader {@code Authorization} 请求头
+     * @param queryToken          {@code access_token} 查询参数
+     * @param wsTicket            {@code ws_ticket} 查询参数
+     * @param expectedScope       当前升级路径对应的作用域
+     * @return 通过鉴权时返回设备身份；否则返回 {@code null}
+     */
+    public RemoteToken resolveWsUpgrade(String authorizationHeader, String queryToken,
+                                        String wsTicket, String expectedScope) {
+        if (wsTicket != null && !wsTicket.isBlank()) {
+            if (wsTicketService == null) {
+                return null;
+            }
+            String deviceId = wsTicketService.consume(wsTicket.trim(), expectedScope);
+            if (deviceId == null || deviceId.isBlank()) {
+                return null;
+            }
+            RemoteDevice device = deviceRepository.findById(deviceId).orElse(null);
+            if (device == null) {
+                return null;
+            }
+            return new RemoteToken(device.deviceId(), device.name(), device.kind());
+        }
+        return resolve(authorizationHeader, queryToken);
     }
 
     /**

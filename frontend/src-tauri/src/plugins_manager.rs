@@ -21,7 +21,6 @@ use zip::ZipArchive;
 use crate::path_safety::{
     host_log, is_valid_plugin_id, is_valid_window_id, normalize_lexical, sanitize_relative_path,
 };
-use crate::plugin_runtime::TERMINAL_RUNTIME_PLUGIN_ID;
 
 const SUPPORTED_SCHEMA_VERSION: u64 = 3;
 const MAX_ENTRY_BYTES: u64 = 5 * 1024 * 1024;
@@ -44,15 +43,8 @@ const MAX_ZIP_ENTRIES: usize = 20_000;
 const MAX_ZIP_FILE_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_ZIP_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
 
-const KNOWN_PERMISSIONS: &[&str] = &["native", "window", "storage", "slots", "settings", "mcp"];
-const CONFIRMABLE_PERMISSIONS: &[&str] = &["native", "window", "mcp"];
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PluginRuntimeDecl {
-    pub node: String,
-}
-
+const KNOWN_PERMISSIONS: &[&str] = &["native", "terminal", "window", "storage", "slots", "settings", "mcp"];
+const CONFIRMABLE_PERMISSIONS: &[&str] = &["native", "terminal", "window", "mcp"];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -71,7 +63,6 @@ pub struct InstalledPluginManifest {
     pub contributes: Option<Value>,
     pub module: String,
     pub dependencies: HashMap<String, String>,
-    pub runtime: Option<PluginRuntimeDecl>,
     pub permissions: Vec<String>,
     pub builtin: bool,
     pub legacy_v2: bool,
@@ -93,12 +84,6 @@ pub struct PluginDepInspect {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PluginRuntimeInspect {
-    pub entry: String,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct PluginInspectError {
     pub code: String,
     pub message: String,
@@ -110,7 +95,6 @@ pub struct PluginInspectResult {
     pub ok: bool,
     pub manifest: Option<InstalledPluginManifest>,
     pub deps: HashMap<String, PluginDepInspect>,
-    pub runtime: Option<PluginRuntimeInspect>,
     pub native_binary: bool,
     pub warnings: Vec<String>,
     pub errors: Vec<PluginInspectError>,
@@ -1213,7 +1197,6 @@ fn inspect_plugin_at(dir: &Path) -> PluginInspectResult {
                 ok: false,
                 manifest: None,
                 deps: HashMap::new(),
-                runtime: None,
                 native_binary: false,
                 warnings,
                 errors: vec![PluginInspectError {
@@ -1251,7 +1234,6 @@ fn inspect_plugin_at(dir: &Path) -> PluginInspectResult {
             ok: false,
             manifest: Some(manifest),
             deps,
-            runtime: None,
             native_binary: false,
             warnings,
             errors,
@@ -1296,31 +1278,6 @@ fn inspect_plugin_at(dir: &Path) -> PluginInspectResult {
         );
     }
 
-    let mut runtime = None;
-    if let Some(rt) = &manifest.runtime {
-        if manifest.id != TERMINAL_RUNTIME_PLUGIN_ID {
-            errors.push(PluginInspectError {
-                code: "RUNTIME_UNSUPPORTED".to_string(),
-                message: format!(
-                    "当前桌面宿主仅支持内置终端原生运行时（{TERMINAL_RUNTIME_PLUGIN_ID}），不支持第三方插件的 runtime.node（{}）",
-                    rt.node
-                ),
-            });
-        } else {
-            let rt_path = dir.join(&rt.node);
-            if !rt_path.is_file() {
-                errors.push(PluginInspectError {
-                    code: "RUNTIME_MISSING".to_string(),
-                    message: format!("runtime.node 指向的文件不存在：{}", rt.node),
-                });
-            } else {
-                runtime = Some(PluginRuntimeInspect {
-                    entry: rt.node.clone(),
-                });
-            }
-        }
-    }
-
     let (native_binary, truncated) = scan_native_binary(dir);
     if truncated {
         errors.push(PluginInspectError {
@@ -1331,11 +1288,11 @@ fn inspect_plugin_at(dir: &Path) -> PluginInspectResult {
             ),
         });
     }
-    if (native_binary || runtime.is_some()) && !manifest.permissions.iter().any(|p| p == "native") {
+    if native_binary && !manifest.permissions.iter().any(|p| p == "native") {
         errors.push(PluginInspectError {
             code: "PERMISSION_REQUIRED".to_string(),
             message: format!(
-                "插件 {} 包含原生模块或 node 运行时，必须在 manifest.permissions 声明 native，并重新安装确认",
+                "插件 {} 包含原生模块，必须在 manifest.permissions 声明 native，并重新安装确认",
                 manifest.id
             ),
         });
@@ -1351,7 +1308,6 @@ fn inspect_plugin_at(dir: &Path) -> PluginInspectResult {
         ok: errors.is_empty(),
         manifest: Some(manifest),
         deps,
-        runtime,
         native_binary,
         warnings,
         errors,
@@ -1468,7 +1424,6 @@ fn normalize_manifest(raw: &Value) -> Result<InstalledPluginManifest, String> {
 
     let permissions = normalize_permissions(obj.get("permissions"))?;
     let dependencies = normalize_dependencies(obj.get("dependencies"))?;
-    let runtime = normalize_runtime(obj.get("runtime"))?;
 
     let is_builtin = obj.get("builtin").and_then(Value::as_bool).unwrap_or(false);
     let contributes = normalize_contributes(obj.get("contributes"), is_builtin)?;
@@ -1487,7 +1442,6 @@ fn normalize_manifest(raw: &Value) -> Result<InstalledPluginManifest, String> {
         contributes,
         module,
         dependencies,
-        runtime,
         permissions,
         builtin: is_builtin,
         legacy_v2: false,
@@ -1616,24 +1570,6 @@ fn normalize_dependencies(raw: Option<&Value>) -> Result<HashMap<String, String>
         out.insert(k.clone(), ver.to_string());
     }
     Ok(out)
-}
-
-fn normalize_runtime(raw: Option<&Value>) -> Result<Option<PluginRuntimeDecl>, String> {
-    let Some(val) = raw else {
-        return Ok(None);
-    };
-    if val.is_null() {
-        return Ok(None);
-    }
-    let obj = val
-        .as_object()
-        .ok_or_else(|| "manifest.json 的 runtime 必须是对象".to_string())?;
-    let Some(node_raw) = obj.get("node").and_then(Value::as_str) else {
-        return Ok(None);
-    };
-    let node = sanitize_relative_path(node_raw)
-        .ok_or_else(|| format!("runtime.node 路径非法：{node_raw}"))?;
-    Ok(Some(PluginRuntimeDecl { node }))
 }
 
 fn read_source_meta_in(dir: &Path) -> Option<SourceMeta> {

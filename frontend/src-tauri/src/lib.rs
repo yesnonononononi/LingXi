@@ -15,7 +15,6 @@ mod notification;
 mod path_safety;
 mod plugin_host_fs;
 mod plugin_mcp;
-mod plugin_runtime;
 mod plugin_shortcuts;
 mod plugin_windows;
 mod plugins_manager;
@@ -61,10 +60,6 @@ use crate::plugin_host_fs::{
     ReadSubdirTextBatchResult, ReadTextRequest, ReadTextResult,
 };
 use crate::plugin_mcp::{PluginMcpGateway, PluginMcpRespondPayload, PluginMcpSyncResult};
-use crate::plugin_runtime::{
-    PluginRuntimeManager, RuntimeCallRequest, RuntimeEnvelope, RuntimeStartResult,
-    RuntimeStatusInfo, RuntimeStopAllResult, RuntimeStopResult,
-};
 use crate::plugin_shortcuts::{PluginShortcutsManager, SyncShortcutsResult, SystemShortcutEntry};
 use crate::plugin_windows::{
     AnimateToOptions, AnimateToTarget, ContextMenuItemInput, PluginWindowSimpleResult,
@@ -93,7 +88,6 @@ struct AppState {
     host_fs: Arc<PluginHostFs>,
     plugins: Arc<PluginsManager>,
     shortcuts: Arc<PluginShortcutsManager>,
-    runtime: Arc<PluginRuntimeManager>,
     plugin_windows: Arc<PluginWindowsManager>,
     tray: Arc<TrayManager>,
     plugin_mcp: Arc<PluginMcpGateway>,
@@ -115,7 +109,6 @@ impl AppState {
         self.plugin_mcp.stop_all();
         self.design_mcp.close();
         self.plugin_windows.close_everything(app);
-        self.runtime.stop_all();
         self.shortcuts.unregister_all(app);
         self.backend.stop();
     }
@@ -968,62 +961,6 @@ fn plugin_shortcuts_sync(
     Ok(state.shortcuts.sync_system(&app, entries))
 }
 
-// ── 插件运行时（原生 ConPTY 终端） ──
-
-#[tauri::command]
-fn plugins_runtime_start(
-    webview: Webview,
-    app: AppHandle,
-    state: State<'_, AppState>,
-    plugin_id: String,
-) -> Result<RuntimeEnvelope<RuntimeStartResult>, String> {
-    ensure_main(&webview)?;
-    Ok(state.runtime.start(&app, &plugin_id))
-}
-
-#[tauri::command]
-fn plugins_runtime_stop(
-    webview: Webview,
-    state: State<'_, AppState>,
-    plugin_id: String,
-) -> Result<RuntimeEnvelope<RuntimeStopResult>, String> {
-    ensure_main(&webview)?;
-    Ok(state.runtime.stop(&plugin_id))
-}
-
-#[tauri::command]
-async fn plugins_runtime_call(
-    webview: Webview,
-    app: AppHandle,
-    state: State<'_, AppState>,
-    request: RuntimeCallRequest,
-) -> Result<RuntimeEnvelope<serde_json::Value>, String> {
-    ensure_main(&webview)?;
-    let runtime = Arc::clone(&state.runtime);
-    tauri::async_runtime::spawn_blocking(move || runtime.call(&app, request))
-        .await
-        .map_err(|e| format!("运行时调用任务异常：{e}"))
-}
-
-#[tauri::command]
-fn plugins_runtime_status(
-    webview: Webview,
-    state: State<'_, AppState>,
-    plugin_id: String,
-) -> Result<RuntimeEnvelope<RuntimeStatusInfo>, String> {
-    ensure_main(&webview)?;
-    Ok(state.runtime.status(&plugin_id))
-}
-
-#[tauri::command]
-fn plugins_runtime_stop_all(
-    webview: Webview,
-    state: State<'_, AppState>,
-) -> Result<RuntimeEnvelope<RuntimeStopAllResult>, String> {
-    ensure_main(&webview)?;
-    Ok(state.runtime.stop_all())
-}
-
 // ── 插件悬浮窗口（主窗口管理命令） ──
 
 #[tauri::command]
@@ -1662,7 +1599,6 @@ pub fn run() {
         builtin_plugins_root.clone(),
     ));
     let shortcuts = Arc::new(PluginShortcutsManager::new());
-    let runtime = Arc::new(PluginRuntimeManager::new());
     let plugin_windows = Arc::new(PluginWindowsManager::new(user_data_dir.clone()));
     let tray = Arc::new(TrayManager::new(Arc::clone(&plugin_windows)));
     let plugin_mcp = Arc::new(PluginMcpGateway::new());
@@ -1691,7 +1627,6 @@ pub fn run() {
         host_fs,
         plugins,
         shortcuts,
-        runtime,
         plugin_windows,
         tray,
         plugin_mcp,
@@ -1867,11 +1802,6 @@ pub fn run() {
             plugins_uninstall,
             plugins_open_dir,
             plugin_shortcuts_sync,
-            plugins_runtime_start,
-            plugins_runtime_stop,
-            plugins_runtime_call,
-            plugins_runtime_status,
-            plugins_runtime_stop_all,
             plugin_windows_register_plugin,
             plugin_windows_unregister_plugin,
             plugin_windows_open,
