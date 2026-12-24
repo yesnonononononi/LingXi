@@ -37,7 +37,8 @@ public interface TurnUsageReconcileMapper {
      *       Token 一列没变但 {@code completed_at} 变了 —— 不计入差集的话，账本里的归属日与
      *       {@code task_millis} 会永远停在上一次收口的值，最长任务用时被低估。</li>
      *   <li><b>不要把账本列改回 {@code NULL}</b>：{@code updateById} 只写非空字段，
-     *       把 {@code NULL} 也算作差异会让这些行永远处于待结算状态。</li>
+     *       把 {@code NULL} 也算作差异会让这些行永远处于待结算状态；负耗时（时钟回拨）在领域侧
+     *       会归空，同样不得触发差异，否则该行每次对账都会被反复重结。</li>
      * </ul>
      *
      * @param tzOffsetMinutes UTC 换算到结算本地日要加的分钟数（东八区 = 480）
@@ -87,7 +88,7 @@ public interface TurnUsageReconcileMapper {
             + " OR l.reasoning_tokens <> COALESCE(c.reasoning_tokens, 0)"
             + " OR l.completed_at IS NULL"
             + " OR l.completed_at <> c.completed_at"
-            + " OR (DATEDIFF('MILLISECOND', c.started_at, c.completed_at) IS NOT NULL"
+            + " OR (DATEDIFF('MILLISECOND', c.started_at, c.completed_at) >= 0"
             + " AND (l.task_millis IS NULL"
             + " OR l.task_millis <> DATEDIFF('MILLISECOND', c.started_at, c.completed_at))))"
             + " ) t"

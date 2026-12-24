@@ -267,6 +267,24 @@ class TokenUsageSettlementTest {
         assertEquals(2L, settled.longestStreakDays(), "去年 12-31 与今年 01-01 是连着的两天");
     }
 
+    @Test
+    @DisplayName("负耗时（时钟回拨）不反复触发重结")
+    void negativeTaskDurationDoesNotLoopReconcile() {
+        insertTurn(5001L, 100L, "2026-03-01T02:05:00Z", "2026-03-01T02:01:00Z");
+
+        service.settleOnce();
+        TokenUsageSummaryVO settled = service.currentSummary(QUERY).getData();
+        assertEquals(100L, settled.totalTokens());
+        assertEquals(0L, settled.longestTaskMillis());
+
+        String versionSql = "SELECT CAST(version AS VARCHAR) FROM token_usage_summary WHERE id = 1";
+        String versionAfterFirst = databases.get(0).queryString(versionSql);
+
+        service.settleOnce();
+        assertEquals(versionAfterFirst, databases.get(0).queryString(versionSql),
+                "负耗时在领域侧归为 null，再次对账不得把它判成待结算");
+    }
+
     // ------------------------------------------------------------------
     // 夹具
     // ------------------------------------------------------------------

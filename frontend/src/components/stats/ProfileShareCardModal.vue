@@ -213,7 +213,7 @@ function renderCard(): void {
 }
 
 watch(
-  () => [props.open, props.summary, props.series, props.breakdown, props.weekStartsOn, props.palette, props.includeAutomation],
+  () => [props.open, props.summary, props.series, props.breakdown, props.weekStartsOn, props.palette, props.includeAutomation, locale.value],
   async () => {
     if (!props.open) return;
     await nextTick();
