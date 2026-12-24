@@ -70,6 +70,15 @@ function safeParseControl(raw: string): ControlFrame | null {
   }
 }
 
+/** 心跳回执：服务端仅用它判链路可达，发送失败不改变会话状态。 */
+function answerPing(socket: WebSocket, frame: ControlFrame): void {
+  try {
+    socket.send(JSON.stringify({type: 'pong', ts: frame.ts ?? Date.now()}));
+  } catch {
+    // 忽略心跳发送失败
+  }
+}
+
 /**
  * 构建插件侧受控的后端终端桥。
  *
@@ -95,6 +104,7 @@ export function buildPluginTerminalApi(
   const onPageHide = (): void => {
     closeAll();
   };
+  // Node 测试或非 DOM 宿主的 window 可能没有事件接口，两头都要挡住。
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('pagehide', onPageHide);
   }
@@ -153,11 +163,7 @@ export function buildPluginTerminalApi(
             const frame = safeParseControl(event.data);
             if (!frame) return;
             if (frame.type === 'ping') {
-              try {
-                ws.send(JSON.stringify({type: 'pong', ts: frame.ts ?? Date.now()}));
-              } catch {
-                // 忽略心跳发送失败
-              }
+              answerPing(ws, frame);
               return;
             }
             if (frame.type === 'opened') {
@@ -266,7 +272,7 @@ export function buildPluginTerminalApi(
         if (!frame) return;
         switch (frame.type) {
           case 'ping':
-            sendJson({type: 'pong', ts: frame.ts ?? Date.now()});
+            answerPing(ws, frame);
             break;
           case 'exit':
             emitExit({exitCode: frame.exitCode ?? null, signal: frame.signal ?? null});

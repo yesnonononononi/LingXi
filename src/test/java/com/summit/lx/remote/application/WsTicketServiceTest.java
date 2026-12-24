@@ -1,6 +1,8 @@
 package com.summit.lx.remote.application;
 
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.terminal.api.TerminalWebSocketRegistrar;
+import com.summit.lx.workflow.infrastructure.stream.AgentWebSocketConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -74,10 +76,11 @@ class WsTicketServiceTest {
     }
 
     @Test
-    @DisplayName("路径到作用域映射只放行登记端点")
+    @DisplayName("路径到作用域映射与各端点注册器声明的路径逐一对齐")
     void scopeForPathMatchesWhitelist() {
-        assertEquals(WsTicketService.SCOPE_TERMINAL, WsTicketService.scopeForPath("/ws/terminal"));
-        assertEquals(WsTicketService.SCOPE_AGENT, WsTicketService.scopeForPath("/a/ws/agent"));
+        // 端点路径只有注册器那一份真源：路径被改时这里一并变红，避免票据作用域静默失配。
+        assertEquals(WsTicketService.SCOPE_TERMINAL, WsTicketService.scopeForPath(TerminalWebSocketRegistrar.ENDPOINT));
+        assertEquals(WsTicketService.SCOPE_AGENT, WsTicketService.scopeForPath(AgentWebSocketConfig.ENDPOINT));
         assertNull(WsTicketService.scopeForPath("/ws/other"));
         assertNull(WsTicketService.scopeForPath(null));
     }

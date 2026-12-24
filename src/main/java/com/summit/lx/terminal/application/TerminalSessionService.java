@@ -69,7 +69,7 @@ public class TerminalSessionService {
      */
     public TerminalSessionHandle open(String deviceId, TerminalSessionSpec spec, TerminalSessionListener listener) {
         if (shuttingDown.get()) {
-            throw new TerminalOperationException(TerminalErrorCode.SESSION_LIMIT_EXCEEDED, "服务正在停机，暂不接受新终端会话");
+            throw new TerminalOperationException(TerminalErrorCode.SERVICE_UNAVAILABLE, "服务正在停机，暂不接受新终端会话");
         }
         ShellDescriptor shell = shellCatalog.resolveShell(spec.shell());
         String deviceBucket = normalizeDeviceBucket(deviceId);
@@ -91,12 +91,6 @@ public class TerminalSessionService {
             log.info("启动终端会话: sessionId={}, device={}, shell={}, pid={}, total={}",
                     sessionId, deviceBucket, shell.kind(), handle.pid(), totalCount.get());
             return session;
-        } catch (TerminalOperationException e) {
-            releaseQuota(deviceBucket);
-            if (handle != null) {
-                handle.terminateTree();
-            }
-            throw e;
         } catch (IOException | RuntimeException e) {
             releaseQuota(deviceBucket);
             if (handle != null) {

@@ -3,11 +3,13 @@ package com.summit.lx.remote.application;
 import com.summit.lx.remote.domain.model.RemoteDevice;
 import com.summit.lx.remote.domain.repo.RemoteDeviceRepository;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+
+import java.util.Map;
 
 /**
  * 远程接入凭证的唯一提取与判定入口。
@@ -28,7 +30,8 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 @Component
 public class RemoteCredentialResolver {
 
-    private static final String AUTHORIZATION = "Authorization";
+    /** 鉴权请求头名：REST 过滤器与 WS 握手拦截器共用同一常量。 */
+    public static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String BEARER_PREFIX = "Bearer ";
 
     /** 媒体地址无法带请求头，查询参数是浏览器语义下唯一的传递方式。 */
@@ -44,18 +47,12 @@ public class RemoteCredentialResolver {
     private final RemoteDeviceRepository deviceRepository;
     private final WsTicketService wsTicketService;
 
-    @Autowired
     public RemoteCredentialResolver(RemoteTokenService tokenService,
                                     RemoteDeviceRepository deviceRepository,
                                     WsTicketService wsTicketService) {
         this.tokenService = tokenService;
         this.deviceRepository = deviceRepository;
         this.wsTicketService = wsTicketService;
-    }
-
-    /** 供不需要票据能力的历史单测构造使用。 */
-    public RemoteCredentialResolver(RemoteTokenService tokenService, RemoteDeviceRepository deviceRepository) {
-        this(tokenService, deviceRepository, null);
     }
 
     /**
@@ -99,9 +96,6 @@ public class RemoteCredentialResolver {
     public RemoteToken resolveWsUpgrade(String authorizationHeader, String queryToken,
                                         String wsTicket, String expectedScope) {
         if (wsTicket != null && !wsTicket.isBlank()) {
-            if (wsTicketService == null) {
-                return null;
-            }
             String deviceId = wsTicketService.consume(wsTicket.trim(), expectedScope);
             if (deviceId == null || deviceId.isBlank()) {
                 return null;
@@ -126,14 +120,37 @@ public class RemoteCredentialResolver {
      */
     public static String currentDeviceId() {
         RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
-        if (!(attributes instanceof ServletRequestAttributes servlet)) {
-            return null;
-        }
-        Object value = servlet.getRequest().getAttribute(DEVICE_ID_ATTRIBUTE);
+        return attributes instanceof ServletRequestAttributes servlet
+                ? deviceIdOf(servlet.getRequest())
+                : null;
+    }
+
+    /**
+     * 从请求属性读取鉴权阶段写入的设备标识。
+     *
+     * @param request Servlet 请求
+     * @return 设备标识；未注入或空白时为 {@code null}
+     */
+    public static String deviceIdOf(HttpServletRequest request) {
+        return request == null ? null : nonBlankDevice(request.getAttribute(DEVICE_ID_ATTRIBUTE));
+    }
+
+    /**
+     * 从 WebSocket 会话属性读取设备标识。
+     *
+     * @param attributes 握手阶段写入的会话属性
+     * @return 设备标识；未注入或空白时为 {@code null}
+     */
+    public static String deviceIdOf(Map<String, Object> attributes) {
+        return attributes == null ? null : nonBlankDevice(attributes.get(DEVICE_ID_ATTRIBUTE));
+    }
+
+    private static String nonBlankDevice(Object value) {
         return value instanceof String deviceId && !deviceId.isBlank() ? deviceId : null;
     }
 
-    /** 从 {@code key=value&...} 形式的查询串里取指定参数；取不到或值为空返回 null。 */    public static String queryParam(String query, String name) {
+    /** 从 {@code key=value&...} 形式的查询串里取指定参数；取不到或值为空返回 null。 */
+    public static String queryParam(String query, String name) {
         if (query == null || query.isBlank()) {
             return null;
         }

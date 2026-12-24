@@ -8,5 +8,7 @@ public enum TerminalErrorCode {
     SESSION_LIMIT_EXCEEDED,
     SPAWN_FAILED,
     SESSION_NOT_OPEN,
+    /** 后端正在停机，暂不接受新会话。 */
+    SERVICE_UNAVAILABLE,
     INTERNAL_ERROR
 }

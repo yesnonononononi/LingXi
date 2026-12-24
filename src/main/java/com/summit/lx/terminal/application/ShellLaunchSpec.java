@@ -82,11 +82,7 @@ public final class ShellLaunchSpec {
                 // 目录无效或不可访问时回落默认目录，不阻断终端开启。
             }
         }
-        String userHome = System.getProperty("user.home");
-        if (isNonBlank(userHome)) {
-            return userHome;
-        }
-        return System.getProperty("user.dir", ".");
+        return System.getProperty("user.home");
     }
 
     private static boolean isNonBlank(String value) {

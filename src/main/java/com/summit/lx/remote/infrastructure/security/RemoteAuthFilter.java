@@ -47,8 +47,6 @@ public class RemoteAuthFilter extends OncePerRequestFilter {
      */
     public static final int FILTER_ORDER = Ordered.HIGHEST_PRECEDENCE + 10;
 
-    private static final String AUTHORIZATION = "Authorization";
-
     /** 全链路唯一的匿名路径集合：建立凭证的入口，加上一个不返回任何数据的就绪探针。 */
     private static final Set<String> ANONYMOUS_PATHS = Set.of(
             "/startup/ready",
@@ -89,7 +87,7 @@ public class RemoteAuthFilter extends OncePerRequestFilter {
      * 校验成功后通过请求属性传递给握手拦截器，避免同一票据被二次消费。
      */
     private RemoteToken resolveRequestToken(HttpServletRequest request) {
-        String authHeader = request.getHeader(AUTHORIZATION);
+        String authHeader = request.getHeader(RemoteCredentialResolver.AUTHORIZATION_HEADER);
         String queryToken = queryToken(request);
         if (isWebSocketUpgrade(request)) {
             String wsTicket = RemoteCredentialResolver.queryParam(request.getQueryString(),

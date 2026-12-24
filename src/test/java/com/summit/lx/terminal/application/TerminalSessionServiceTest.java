@@ -209,7 +209,6 @@ class TerminalSessionServiceTest {
         private final PipedInputStream consumer;
         private final ByteArrayOutputStream stdin = new ByteArrayOutputStream();
         private final CountDownLatch exitLatch = new CountDownLatch(1);
-        private final AtomicBoolean alive = new AtomicBoolean(true);
 
         private FakePtyHandle() throws IOException {
             this.consumer = new PipedInputStream(producer, 4096);
@@ -246,13 +245,7 @@ class TerminalSessionServiceTest {
         }
 
         @Override
-        public boolean isAlive() {
-            return alive.get();
-        }
-
-        @Override
         public void terminateTree() {
-            alive.set(false);
             exitLatch.countDown();
             try {
                 producer.close();

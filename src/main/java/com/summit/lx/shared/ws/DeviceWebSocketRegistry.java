@@ -18,9 +18,10 @@ import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 全站 WebSocket 设备连接注册表。
+ * 按 {@code deviceId} 追踪活跃 WebSocket 连接及其资源收尾回调的注册表。
  *
- * <p>集中按 {@code deviceId} 追踪活跃连接及其资源收尾回调，统一处理设备撤销与容器停机断连。</p>
+ * <p>集中处理设备撤销与容器停机断连；当前由交互式终端 WS 端点使用（Agent 事件流另有
+ * 它自己的连接台账）。</p>
  */
 @Slf4j
 @Component
@@ -38,10 +39,10 @@ public class DeviceWebSocketRegistry {
      * @return {@code true} 表示登记成功；容器停机中返回 {@code false}
      */
     public boolean register(WebSocketSession session, Runnable onEvict) {
-        if (session == null || shuttingDown.get()) {
+        if (shuttingDown.get()) {
             return false;
         }
-        String deviceId = deviceIdOf(session);
+        String deviceId = RemoteCredentialResolver.deviceIdOf(session.getAttributes());
         Entry entry = new Entry(session, deviceId, onEvict);
         entriesBySession.put(session, entry);
         if (deviceId != null) {
@@ -60,9 +61,6 @@ public class DeviceWebSocketRegistry {
 
     /** 注销一条已关闭的连接（幂等）。 */
     public void unregister(WebSocketSession session) {
-        if (session == null) {
-            return;
-        }
         Entry removed = entriesBySession.remove(session);
         if (removed == null || removed.deviceId() == null) {
             return;
@@ -71,11 +69,6 @@ public class DeviceWebSocketRegistry {
             existing.remove(session);
             return existing.isEmpty() ? null : existing;
         });
-    }
-
-    /** 是否已进入停机收尾阶段。 */
-    public boolean isShuttingDown() {
-        return shuttingDown.get();
     }
 
     /** 当前已登记的连接总数。 */
@@ -136,11 +129,6 @@ public class DeviceWebSocketRegistry {
             log.debug("关闭 WebSocket 会话失败: session={}, error={}",
                     entry.session().getId(), e.getMessage());
         }
-    }
-
-    private static String deviceIdOf(WebSocketSession session) {
-        Object value = session.getAttributes().get(RemoteCredentialResolver.DEVICE_ID_ATTRIBUTE);
-        return value instanceof String deviceId && !deviceId.isBlank() ? deviceId : null;
     }
 
     private record Entry(WebSocketSession session, String deviceId, Runnable onEvict) {

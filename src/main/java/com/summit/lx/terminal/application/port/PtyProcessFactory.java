@@ -49,8 +49,6 @@ public interface PtyProcessFactory {
 
         int waitFor() throws InterruptedException;
 
-        boolean isAlive();
-
         /** 强制清理整个子进程树并关闭底层流（幂等）。 */
         void terminateTree();
     }

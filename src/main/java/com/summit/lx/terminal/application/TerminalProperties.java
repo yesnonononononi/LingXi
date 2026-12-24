@@ -25,16 +25,21 @@ public record TerminalProperties(
         Path nativeDirectory
 ) {
     public TerminalProperties {
-        maxSessions = maxSessions == null || maxSessions <= 0 ? 16 : maxSessions;
-        maxSessionsPerDevice = maxSessionsPerDevice == null || maxSessionsPerDevice <= 0 ? 8 : maxSessionsPerDevice;
-        openHandshakeTimeout = openHandshakeTimeout == null || openHandshakeTimeout.isNegative()
-                || openHandshakeTimeout.isZero() ? Duration.ofSeconds(10) : openHandshakeTimeout;
-        flowControlWindowBytes = flowControlWindowBytes == null || flowControlWindowBytes <= 0
-                ? 131_072 : flowControlWindowBytes;
-        heartbeatInterval = heartbeatInterval == null || heartbeatInterval.isNegative()
-                || heartbeatInterval.isZero() ? Duration.ofSeconds(20) : heartbeatInterval;
+        maxSessions = positiveOr(maxSessions, 16);
+        maxSessionsPerDevice = positiveOr(maxSessionsPerDevice, 8);
+        openHandshakeTimeout = positiveOr(openHandshakeTimeout, Duration.ofSeconds(10));
+        flowControlWindowBytes = positiveOr(flowControlWindowBytes, 131_072);
+        heartbeatInterval = positiveOr(heartbeatInterval, Duration.ofSeconds(20));
         nativeDirectory = (nativeDirectory == null
                 ? Path.of(System.getProperty("user.home"), ".lingxi", "native", "pty4j")
                 : nativeDirectory).toAbsolutePath().normalize();
+    }
+
+    private static int positiveOr(Integer value, int fallback) {
+        return value == null || value <= 0 ? fallback : value;
+    }
+
+    private static Duration positiveOr(Duration value, Duration fallback) {
+        return value == null || !value.isPositive() ? fallback : value;
     }
 }

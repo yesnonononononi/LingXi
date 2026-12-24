@@ -28,8 +28,6 @@ import java.util.Map;
 @Component
 public class RemoteWebSocketAuthInterceptor implements HandshakeInterceptor {
 
-    private static final String AUTHORIZATION = "Authorization";
-
     private final RemoteCredentialResolver credentials;
     private final RemoteAccessProperties properties;
 
@@ -55,7 +53,7 @@ public class RemoteWebSocketAuthInterceptor implements HandshakeInterceptor {
         String query = request.getURI().getQuery();
         String scope = WsTicketService.scopeForPath(requestPath(request));
         RemoteToken token = credentials.resolveWsUpgrade(
-                request.getHeaders().getFirst(AUTHORIZATION),
+                request.getHeaders().getFirst(RemoteCredentialResolver.AUTHORIZATION_HEADER),
                 RemoteCredentialResolver.queryParam(query, RemoteCredentialResolver.ACCESS_TOKEN_PARAM),
                 RemoteCredentialResolver.queryParam(query, RemoteCredentialResolver.WS_TICKET_PARAM),
                 scope);
@@ -77,11 +75,9 @@ public class RemoteWebSocketAuthInterceptor implements HandshakeInterceptor {
 
     /** 若 Servlet 过滤器已完成鉴权，直接读取请求属性以避免一次性票据被二次消费。 */
     private String authenticatedDeviceFromServlet(ServerHttpRequest request) {
-        if (!(request instanceof ServletServerHttpRequest servlet)) {
-            return null;
-        }
-        Object raw = servlet.getServletRequest().getAttribute(RemoteCredentialResolver.DEVICE_ID_ATTRIBUTE);
-        return raw instanceof String deviceId && !deviceId.isBlank() ? deviceId : null;
+        return request instanceof ServletServerHttpRequest servlet
+                ? RemoteCredentialResolver.deviceIdOf(servlet.getServletRequest())
+                : null;
     }
 
     private String requestPath(ServerHttpRequest request) {

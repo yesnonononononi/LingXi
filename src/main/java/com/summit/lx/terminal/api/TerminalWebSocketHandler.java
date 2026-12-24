@@ -74,7 +74,7 @@ public class TerminalWebSocketHandler extends AbstractWebSocketHandler {
         WebSocketSession buffered = new ConcurrentWebSocketSessionDecorator(
                 session, SEND_TIME_LIMIT_MILLIS, SEND_BUFFER_SIZE_LIMIT);
         ConnectionState state = new ConnectionState(session, buffered);
-        if (!deviceRegistry.register(session, () -> cleanup(session.getId(), false))) {
+        if (!deviceRegistry.register(session, () -> cleanup(session.getId()))) {
             closeSessionQuietly(session, CloseStatus.SERVICE_RESTARTED);
             return;
         }
@@ -106,7 +106,9 @@ public class TerminalWebSocketHandler extends AbstractWebSocketHandler {
             case "open" -> handleOpen(state, root);
             case "resize" -> handleResize(state, root);
             case "ack" -> handleAck(state, root);
-            case "pong" -> state.lastPongAt = System.currentTimeMillis();
+            case "pong" -> {
+                // 客户端心跳回执：只作链路保活，不参与超时判定（链路真的断了时发送会失败）。
+            }
             case "close" -> cleanupAndClose(state, CloseStatus.NORMAL);
             default -> sendError(state, TerminalErrorCode.INVALID_FRAME, "未知控制帧类型：" + type);
         }
@@ -126,7 +128,8 @@ public class TerminalWebSocketHandler extends AbstractWebSocketHandler {
         ByteBuffer payload = message.getPayload();
         int length = payload.remaining();
         if (length > MAX_STDIN_FRAME_BYTES) {
-            sendError(state, TerminalErrorCode.INVALID_FRAME, "输入帧超过 64KB 上限");
+            sendError(state, TerminalErrorCode.INVALID_FRAME,
+                    "输入帧超过 " + MAX_STDIN_FRAME_BYTES / 1024 + "KB 上限");
             return;
         }
         if (length == 0) {
@@ -144,7 +147,7 @@ public class TerminalWebSocketHandler extends AbstractWebSocketHandler {
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
-        cleanup(session.getId(), true);
+        cleanup(session.getId());
     }
 
     @Override
@@ -154,7 +157,7 @@ public class TerminalWebSocketHandler extends AbstractWebSocketHandler {
         if (state != null) {
             cleanupAndClose(state, CloseStatus.SERVER_ERROR);
         } else {
-            cleanup(session.getId(), true);
+            cleanup(session.getId());
             closeSessionQuietly(session, CloseStatus.SERVER_ERROR);
         }
     }
@@ -177,7 +180,7 @@ public class TerminalWebSocketHandler extends AbstractWebSocketHandler {
                 root.path("rows").asInt(TerminalSessionSpec.DEFAULT_ROWS),
                 root.path("cwd").asText("")
         );
-        String deviceId = deviceIdOf(state.rawSession);
+        String deviceId = RemoteCredentialResolver.deviceIdOf(state.rawSession.getAttributes());
         try {
             TerminalSessionService.TerminalSessionHandle handle = sessionService.open(
                     deviceId, spec, new SessionOutputBridge(state));
@@ -264,29 +267,22 @@ public class TerminalWebSocketHandler extends AbstractWebSocketHandler {
     }
 
     private void cleanupAndClose(ConnectionState state, CloseStatus status) {
-        cleanup(state.rawSession.getId(), true);
+        cleanup(state.rawSession.getId());
         closeSessionQuietly(state.rawSession, status);
     }
 
-    private void cleanup(String wsSessionId, boolean unregisterDevice) {
+    private void cleanup(String wsSessionId) {
         ConnectionState state = connections.remove(wsSessionId);
         if (state == null || !state.cleaned.compareAndSet(false, true)) {
             return;
         }
         state.cancelOpenTimeout();
-        if (unregisterDevice) {
-            deviceRegistry.unregister(state.rawSession);
-        }
+        deviceRegistry.unregister(state.rawSession);
         TerminalSessionService.TerminalSessionHandle handle = state.handle;
         state.handle = null;
         if (handle != null) {
             handle.close();
         }
-    }
-
-    private static String deviceIdOf(WebSocketSession session) {
-        Object value = session.getAttributes().get(RemoteCredentialResolver.DEVICE_ID_ATTRIBUTE);
-        return value instanceof String deviceId && !deviceId.isBlank() ? deviceId : null;
     }
 
     private static void closeSessionQuietly(WebSocketSession session, CloseStatus status) {
@@ -317,7 +313,7 @@ public class TerminalWebSocketHandler extends AbstractWebSocketHandler {
         @Override
         public void onOutput(byte[] chunk) {
             if (state.cleaned.get() || !state.bufferedSession.isOpen()) {
-                cleanup(state.rawSession.getId(), true);
+                cleanup(state.rawSession.getId());
                 return;
             }
             try {
@@ -345,7 +341,6 @@ public class TerminalWebSocketHandler extends AbstractWebSocketHandler {
         private final AtomicBoolean cleaned = new AtomicBoolean(false);
         private volatile TerminalSessionService.TerminalSessionHandle handle;
         private volatile ScheduledFuture<?> openTimeout;
-        private volatile long lastPongAt = System.currentTimeMillis();
 
         private ConnectionState(WebSocketSession rawSession, WebSocketSession bufferedSession) {
             this.rawSession = rawSession;

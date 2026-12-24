@@ -17,7 +17,6 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * {@code pty4j} 原生库幂等解包与路径绑定。
@@ -62,7 +61,7 @@ public class Pty4jNativeBootstrap {
             "pty4j-unix-spawn-helper", "libpty.so", "libpty.dylib");
 
     private final TerminalProperties properties;
-    private final AtomicBoolean initialized = new AtomicBoolean(false);
+    private boolean initialized;
 
     public Pty4jNativeBootstrap(TerminalProperties properties) {
         this.properties = properties;
@@ -74,12 +73,12 @@ public class Pty4jNativeBootstrap {
      * @throws IOException 解包写入失败
      */
     public synchronized void ensureReady() throws IOException {
-        if (initialized.get()) {
+        if (initialized) {
             return;
         }
         String externalPreferred = System.getProperty(PtyUtil.PREFERRED_NATIVE_FOLDER_KEY);
         if (externalPreferred != null && !externalPreferred.isBlank()) {
-            initialized.set(true);
+            initialized = true;
             return;
         }
 
@@ -94,7 +93,7 @@ public class Pty4jNativeBootstrap {
         List<String> files = NATIVE_FILES.get(subPath);
         if (files == null || files.isEmpty()) {
             // 未收录的冷门平台交回 pty4j 自身的 ExtractedNative 处理。
-            initialized.set(true);
+            initialized = true;
             return;
         }
 
@@ -121,7 +120,7 @@ public class Pty4jNativeBootstrap {
         }
 
         System.setProperty(PtyUtil.PREFERRED_NATIVE_FOLDER_KEY, versionRoot.toString());
-        initialized.set(true);
+        initialized = true;
         log.info("已就绪 pty4j 原生库目录: {}", targetDir);
     }
 

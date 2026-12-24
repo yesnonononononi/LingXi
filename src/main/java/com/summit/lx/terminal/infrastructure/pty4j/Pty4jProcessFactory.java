@@ -78,11 +78,6 @@ public class Pty4jProcessFactory implements PtyProcessFactory {
         }
 
         @Override
-        public boolean isAlive() {
-            return !terminated.get() && process.isAlive();
-        }
-
-        @Override
         public void terminateTree() {
             if (!terminated.compareAndSet(false, true)) {
                 return;

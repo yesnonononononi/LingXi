@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -75,15 +74,14 @@ public class ShellCatalog {
             selected = candidates.stream()
                     .filter(ShellDescriptor::available)
                     .findFirst()
-                    .orElse(candidates.isEmpty() ? null : candidates.getFirst());
+                    .orElseThrow(() -> new TerminalOperationException(
+                            TerminalErrorCode.SHELL_NOT_FOUND, "本机没有可用的 Shell"));
         } else {
             selected = candidates.stream()
                     .filter(item -> item.kind().equals(kind))
                     .findFirst()
-                    .orElse(null);
-        }
-        if (selected == null) {
-            throw new TerminalOperationException(TerminalErrorCode.SHELL_NOT_FOUND, "不支持的 Shell 类型：" + kind);
+                    .orElseThrow(() -> new TerminalOperationException(
+                            TerminalErrorCode.SHELL_NOT_FOUND, "不支持的 Shell 类型：" + kind));
         }
         if (!selected.available()) {
             throw new TerminalOperationException(TerminalErrorCode.SHELL_NOT_FOUND,
@@ -106,15 +104,13 @@ public class ShellCatalog {
     }
 
     private List<ShellDescriptor> posixCandidates() {
-        Map<String, ShellDescriptor> byKind = new LinkedHashMap<>();
-        registerPosixCandidate(byKind, "zsh", "Zsh", List.of("/bin/zsh", "/usr/bin/zsh"));
-        registerPosixCandidate(byKind, "bash", "Bash", List.of("/bin/bash", "/usr/bin/bash"));
-        registerPosixCandidate(byKind, "sh", "Shell", List.of("/bin/sh"));
-        return List.copyOf(byKind.values());
+        return List.of(
+                posixCandidate("zsh", "Zsh", List.of("/bin/zsh", "/usr/bin/zsh")),
+                posixCandidate("bash", "Bash", List.of("/bin/bash", "/usr/bin/bash")),
+                posixCandidate("sh", "Shell", List.of("/bin/sh")));
     }
 
-    private void registerPosixCandidate(Map<String, ShellDescriptor> target,
-                                        String kind, String label, List<String> paths) {
+    private ShellDescriptor posixCandidate(String kind, String label, List<String> paths) {
         String chosen = paths.getFirst();
         boolean available = false;
         for (String candidate : paths) {
@@ -124,7 +120,7 @@ public class ShellCatalog {
                 break;
             }
         }
-        target.put(kind, new ShellDescriptor(kind, label, chosen, available));
+        return new ShellDescriptor(kind, label, chosen, available);
     }
 
     private ShellDescriptor candidate(String kind, String label, String absolutePath) {
