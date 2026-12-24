@@ -188,7 +188,6 @@ const maxTokensFill = computed(() => {
                 <label :for="`${id}-bypass-effort`" class="block text-xs font-medium text-lx-secondary">
                   {{ t('settings.compaction.bypassEffort') }}
                 </label>
-                <p :class="[hintClass, 'mt-0.5']">{{ t('settings.compaction.bypassEffortHelp') }}</p>
               </div>
               <div class="w-full sm:w-52 shrink-0">
                 <SettingsSelect
@@ -213,7 +212,6 @@ const maxTokensFill = computed(() => {
                     @change="confirmBypassEffortCustom"
                   />
                   <p v-if="bypassEffortError" class="text-[11px] text-lx-danger">{{ bypassEffortError }}</p>
-                  <p v-else class="text-[11px] text-lx-muted">{{ t('reasoning.customHint') }}</p>
                 </div>
               </div>
             </div>

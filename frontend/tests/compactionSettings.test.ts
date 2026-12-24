@@ -280,7 +280,7 @@ test('旁路配置的文案在中英两套里都有真值，没有漏键', () =>
     'title', 'subtitle', 'back',
     'bypassTitle', 'bypassHelp', 'bypassChoose', 'bypassNone',
     'bypassNotConfigured', 'bypassUnavailable', 'bypassMissingKey',
-    'bypassEffort', 'bypassEffortHelp', 'bypassEffortFollowGlobal',
+    'bypassEffort', 'bypassEffortFollowGlobal',
     'switchCompaction', 'switchCompactionHelp',
     'switchPrediction', 'switchPredictionHelp',
     'switchSessionNaming', 'switchSessionNamingHelp',
