@@ -18,7 +18,7 @@ let switchingBackend = false;
 
 export type SwitchableBackendEntry = Pick<
   RemoteBackendEntry,
-  'instanceId' | 'alias' | 'baseUrl' | 'sshTarget' | 'sshConfigPath' | 'sshProfile'
+  'instanceId' | 'baseUrl' | 'sshTarget' | 'sshConfigPath' | 'sshProfile'
 >;
 
 function normalizeBaseUrl(url: string): string {
@@ -137,6 +137,10 @@ export async function switchToBackendEntry(
       }
       if (!result.baseUrl) {
         return {ok: false, error: 'SSH 隧道已建立但未返回本地地址'};
+      }
+      if (result.instanceId && entry.instanceId && result.instanceId !== entry.instanceId) {
+        await closeRemoteTunnelsViaLocalBackend();
+        return {ok: false, error: t('settings.remote.tunnelIdentityMismatch', {target: sshTarget})};
       }
       switchRemoteBackend(result.baseUrl);
       return {ok: true};

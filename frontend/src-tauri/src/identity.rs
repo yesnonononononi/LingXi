@@ -530,16 +530,12 @@ impl RemoteIdentity {
         let previous = existing_backends
             .iter()
             .find(|item| item.instance_id == res.instance_id);
-        // 重新配对时若未重新传入 SSH 来源，继承原记录的 SSH 绑定，避免覆盖成空
-        let (ssh_target, ssh_config_path, ssh_profile) = if req_ssh_target.is_some() {
-            (req_ssh_target, req_ssh_config_path, req_ssh_profile)
-        } else {
-            (
-                previous.and_then(|item| item.ssh_target.clone()),
-                previous.and_then(|item| item.ssh_config_path.clone()),
-                previous.and_then(|item| item.ssh_profile.clone()),
-            )
-        };
+        // 重新配对时按字段各自继承：只传 ssh_target 不会抹掉既有的 ssh_config_path / ssh_profile
+        let ssh_target = req_ssh_target.or_else(|| previous.and_then(|item| item.ssh_target.clone()));
+        let ssh_config_path =
+            req_ssh_config_path.or_else(|| previous.and_then(|item| item.ssh_config_path.clone()));
+        let ssh_profile =
+            req_ssh_profile.or_else(|| previous.and_then(|item| item.ssh_profile.clone()));
 
         let entry = RemoteBackendEntry {
             base_url: base.clone(),

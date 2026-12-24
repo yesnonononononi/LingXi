@@ -166,10 +166,8 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
         try {
             localPort = tunnels.open(key, target, spec.knownHostsFile(), remotePort, verifier);
         } catch (IOException e) {
-            RemoteDeployFailureCode code = verifier.rejectedKey()
-                    ? classifyOpenFailure(target, spec.knownHostsFile(), verifier)
-                    : RemoteDeployFailureCode.TUNNEL_FAILED;
-            return tunnelFailure(label, RemoteDeployStage.TUNNEL, code,
+            return tunnelFailure(label, RemoteDeployStage.TUNNEL,
+                    classifyOpenFailure(target, spec.knownHostsFile(), verifier),
                     "建立 SSH 本地转发失败: " + SshClientSetup.messageOf(e));
         }
         boolean succeeded = false;
