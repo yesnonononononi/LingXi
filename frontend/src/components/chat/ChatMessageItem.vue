@@ -231,7 +231,8 @@
           <span v-if="!wholeProcessExpanded && wholeProcessStatus" class="min-w-0 truncate text-lx-fs-sm text-lx-warning dark:text-lx-warning"
             data-testid="whole-process-status">{{ wholeProcessStatus }}</span>
         </button>
-        <CollapseTransition>
+        <!-- 执行结束自动收束（processExpansion === null）直接切到收起态，避免上方过程区缩高带动刚升格的正文从下方冲入；用户手动点击仍保留平滑动画 -->
+        <CollapseTransition :disabled="processExpansion === null">
           <div v-show="wholeProcessExpanded" class="mt-1 space-y-2.5" data-testid="whole-process-content">
             <template v-for="(part, partIndex) in processViews.parts"
               :key="part.kind === 'text' ? part.part.id : part.segment.id">

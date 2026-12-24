@@ -65,3 +65,20 @@ test('leave-active 必须 overflow: clip 兜住子树溢出', () => {
     '.collapse-transition-leave-active 只能用 overflow: clip；hidden/scroll/auto 会建立 BFC'
   );
 });
+
+test('CollapseTransition 支持 disabled 同步收起，且整轮自动收束禁用过渡动画', () => {
+  assert.match(source, /disabled\?:\s*boolean/, 'CollapseTransition 应暴露 disabled prop');
+  assert.match(source, /:css="!props\.disabled"/, 'disabled 时必须关闭 CSS 过渡');
+  assert.match(source, /v-bind="transitionHooks"/, 'disabled 时必须省略 JS 钩子，避免 BaseTransition 等待 done');
+  assert.match(source, /props\.disabled\s*\?\s*\{\}/, 'disabled 时 transitionHooks 必须返回空对象');
+
+  const messageItemSource = fs.readFileSync(
+    path.resolve(__dirname, '../src/components/chat/ChatMessageItem.vue'),
+    'utf8'
+  );
+  assert.match(
+    messageItemSource,
+    /<CollapseTransition\s+:disabled="processExpansion === null">\s*<div[^>]*data-testid="whole-process-content"/,
+    '整轮过程自动收束（processExpansion === null）必须禁用过渡动画，避免上方缩高带动正文从下方冲入'
+  );
+});

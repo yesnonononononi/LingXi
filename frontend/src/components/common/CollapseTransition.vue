@@ -4,13 +4,16 @@
  * 基于 Vue 原生 Transition 系统与 CSS transition 监听，
  * 动态测量 scrollHeight，实现平滑的高度与透明度渐变。
  */
+import {computed} from 'vue';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     duration?: number;
+    disabled?: boolean;
   }>(),
   {
-    duration: 250
+    duration: 250,
+    disabled: false
   }
 );
 
@@ -70,17 +73,23 @@ const onAfterLeave = (el: Element) => {
   elem.style.paddingTop = elem.dataset.oldPaddingTop || '';
   elem.style.paddingBottom = elem.dataset.oldPaddingBottom || '';
 };
+const transitionHooks = computed(() => (props.disabled
+  ? {}
+  : {
+      onBeforeEnter,
+      onEnter,
+      onAfterEnter,
+      onBeforeLeave,
+      onLeave,
+      onAfterLeave,
+    }));
 </script>
 
 <template>
   <Transition
-    name="collapse-transition"
-    @before-enter="onBeforeEnter"
-    @enter="onEnter"
-    @after-enter="onAfterEnter"
-    @before-leave="onBeforeLeave"
-    @leave="onLeave"
-    @after-leave="onAfterLeave"
+    :name="props.disabled ? undefined : 'collapse-transition'"
+    :css="!props.disabled"
+    v-bind="transitionHooks"
   >
     <slot />
   </Transition>
