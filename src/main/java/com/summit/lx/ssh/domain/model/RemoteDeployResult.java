@@ -15,11 +15,12 @@ package com.summit.lx.ssh.domain.model;
  * @param appVersion      远端后端自报的应用版本
  * @param protocolVersion 远端后端的接入协议版本
  * @param bootstrapCode   启动期一次性接入码；远端已经接入过时为空
+ * @param configSync      本机配置同步结果；提前失败时为 {@code null}
  * @param failure         失败归因；成功时为 {@code null}
  */
 public record RemoteDeployResult(String target, String remoteRoot, String baseUrl, String instanceId,
                                  String fingerprint, String appVersion, Integer protocolVersion,
-                                 String bootstrapCode, Failure failure) {
+                                 String bootstrapCode, ConfigSyncReport configSync, Failure failure) {
 
     /** 是否已把远端后端跑到就绪并拿到身份。 */
     public boolean succeeded() {

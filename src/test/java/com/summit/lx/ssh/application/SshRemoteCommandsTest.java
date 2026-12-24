@@ -89,4 +89,29 @@ class SshRemoteCommandsTest {
         assertEquals("'a b'", SshRemoteCommands.shellQuote("a b"));
         assertEquals("'it'\\''s'", SshRemoteCommands.shellQuote("it's"));
     }
+
+    @Test
+    void configSyncCommandsArePrivateAndValidateNamesAndStamps() {
+        String check = SshRemoteCommands.hasRemoteConfig("ops", List.of("settings.json", "models.json"));
+        assertTrue(check.contains("/config/settings.json") && check.contains("/config/models.json"));
+        assertTrue(check.contains("found=present"));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SshRemoteCommands.hasRemoteConfig("ops", List.of("../secret")));
+        assertThrows(IllegalArgumentException.class,
+                () -> SshRemoteCommands.readRemoteConfigFile("ops", "a/b.json"));
+
+        String backup = SshRemoteCommands.backupRemoteConfig("ops", "20261224-130000-001", List.of("models.json"));
+        assertTrue(backup.contains("umask 077"));
+        assertTrue(backup.contains("chmod 700"));
+        assertTrue(backup.contains("/config/.backup/sync-20261224-130000-001"));
+        assertTrue(backup.contains("tail -n +4"));
+        assertThrows(IllegalArgumentException.class,
+                () -> SshRemoteCommands.backupRemoteConfig("ops", "../bad", List.of("models.json")));
+
+        String unpack = SshRemoteCommands.unpackConfigFromStdin("ops");
+        assertTrue(unpack.contains("umask 077"));
+        assertTrue(unpack.contains("chmod 700"));
+        assertTrue(unpack.contains("tar -xzf - -C \"$HOME/.lingxi-remote/ops\"/config"));
+    }
 }

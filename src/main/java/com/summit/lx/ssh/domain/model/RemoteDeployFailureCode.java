@@ -22,6 +22,8 @@ public enum RemoteDeployFailureCode {
     RUNTIME_UNAVAILABLE,
     /** 上传或解包失败。 */
     UPLOAD_FAILED,
+    /** 本机配置同步、备份或写入远端 config 目录失败。 */
+    CONFIG_SYNC_FAILED,
     /** 后端进程起不来或立即退出。 */
     START_FAILED,
     /** 等了足够久仍未就绪。 */

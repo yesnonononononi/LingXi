@@ -12,6 +12,8 @@ public enum RemoteDeployStage {
     BUNDLE_RESOLVE,
     /** 把 app / runtime / 清单经 stdin 管道送到远端并解包。 */
     UPLOAD,
+    /** 按配置同步模式把本机受管配置写入远端 config 目录。 */
+    SYNC_CONFIG,
     /** 在远端引导后端进程。 */
     START,
     /** 建立到远端回环端口的 SSH 本地转发。 */

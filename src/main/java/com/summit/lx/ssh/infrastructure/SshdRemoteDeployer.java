@@ -2,11 +2,15 @@ package com.summit.lx.ssh.infrastructure;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.lx.profile.infrastructure.archive.ProfileArchive;
 import com.summit.lx.shared.build.AppBuildInfo;
 import com.summit.lx.ssh.application.LocalBackendBundle;
+import com.summit.lx.ssh.application.RemoteConfigBundle;
 import com.summit.lx.ssh.application.RemotePlatformProbe;
 import com.summit.lx.ssh.application.SshRemoteCommands;
 import com.summit.lx.ssh.application.port.SshRemoteDeployer;
+import com.summit.lx.ssh.domain.model.ConfigSyncMode;
+import com.summit.lx.ssh.domain.model.ConfigSyncReport;
 import com.summit.lx.ssh.domain.model.RemoteDeployFailureCode;
 import com.summit.lx.ssh.domain.model.RemoteDeployResult;
 import com.summit.lx.ssh.domain.model.RemoteDeployStage;
@@ -37,9 +41,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -67,17 +74,31 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
     private static final int REMOTE_PORT_BASE = 18088;
     private static final String DEFAULT_JAVA = "java";
     private static final String BUNDLED_JAVA = "./runtime/bin/java";
+    private static final DateTimeFormatter BACKUP_STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
 
     private final ObjectMapper json;
     private final SshTunnelRegistry tunnels;
+    private final RemoteConfigBundle configBundle;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
     private record DeployContext(SshTarget target, String profile, String label, String remoteRoot,
-                                 Path knownHostsFile, LocalBackendBundle bundle) {
+                                 Path knownHostsFile, LocalBackendBundle bundle, ConfigSyncMode configSyncMode) {
     }
 
     private record PayloadPlan(String targetPlatform, boolean localRuntimeUsable, boolean running,
                                boolean appChanged, boolean runtimeChanged) {
+    }
+
+    private record SyncOutcome(ConfigSyncReport report, boolean wroteConfig, boolean stoppedRunning) {
+    }
+
+    private record StreamTarget(String command, RemoteDeployStage stage, RemoteDeployFailureCode code,
+                                String action) {
+    }
+
+    @FunctionalInterface
+    private interface TarWriter {
+        void writeTo(OutputStream out) throws IOException;
     }
 
     @PreDestroy
@@ -86,10 +107,13 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
     }
 
     @Override
-    public RemoteDeployResult deploy(SshTarget target, String profile, Path knownHostsFile,
-                                     LocalBackendBundle bundle) {
+    public RemoteDeployResult deploy(DeploySpec spec) {
+        SshTarget target = spec.target();
+        String profile = spec.profile();
+        Path knownHostsFile = spec.knownHostsFile();
+        ConfigSyncMode mode = spec.configSyncMode() == null ? ConfigSyncMode.SEED_IF_EMPTY : spec.configSyncMode();
         DeployContext ctx = new DeployContext(target, profile, describe(target),
-                SshRemoteCommands.remoteRoot(profile), knownHostsFile, bundle);
+                SshRemoteCommands.remoteRoot(profile), knownHostsFile, spec.localBundle(), mode);
         if (target.proxyJump() != null) {
             return failure(ctx, RemoteDeployStage.PROBE, RemoteDeployFailureCode.PROXY_JUMP_UNSUPPORTED,
                     "暂不支持经跳板机部署: ProxyJump=" + target.proxyJump());
@@ -149,9 +173,12 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
         if (restartNeeded) {
             replacePayload(session, ctx, plan);
         }
+        boolean stoppedRunning = restartNeeded && running;
+        SyncOutcome sync = syncConfig(session, ctx, running && !stoppedRunning);
+        stoppedRunning = stoppedRunning || sync.stoppedRunning();
 
         int remotePort = remotePort(profile);
-        if (restartNeeded || !running) {
+        if (restartNeeded || !running || sync.wroteConfig() || stoppedRunning) {
             String javaCommand = localRuntimeUsable ? BUNDLED_JAVA : DEFAULT_JAVA;
             execRequired(session, SshRemoteCommands.start(profile, javaCommand, bundle.manifest().jvmArgs(),
                             remotePort), RemoteDeployStage.START, RemoteDeployFailureCode.START_FAILED,
@@ -184,12 +211,76 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
             String code = execQuiet(session, SshRemoteCommands.readBootstrapCode(profile)).trim();
             succeeded = true;
             return new RemoteDeployResult(ctx.label(), ctx.remoteRoot(), baseUrl, instanceId, fingerprint,
-                    appVersion, protocolVersion, code.isEmpty() ? null : code, null);
+                    appVersion, protocolVersion, code.isEmpty() ? null : code, sync.report(), null);
         } finally {
             if (!succeeded) {
                 tunnels.close(key);
             }
         }
+    }
+
+    /** 按同步模式把本机受管配置写入远端 config 目录：覆盖前强制备份并保留远端本机路径字段。 */
+    private SyncOutcome syncConfig(ClientSession session, DeployContext ctx, boolean stillRunning) throws Aborted {
+        ConfigSyncMode mode = ctx.configSyncMode();
+        if (mode == ConfigSyncMode.NONE) {
+            return new SyncOutcome(new ConfigSyncReport(ConfigSyncReport.Status.SKIPPED_DISABLED,
+                    Map.of(), List.of(), null), false, false);
+        }
+        RemoteConfigBundle.Prepared initial;
+        try {
+            initial = configBundle.prepare(Map.of());
+        } catch (RuntimeException e) {
+            throw new Aborted(RemoteDeployStage.SYNC_CONFIG, RemoteDeployFailureCode.CONFIG_SYNC_FAILED,
+                    "读取或校验本机配置失败: " + SshClientSetup.messageOf(e));
+        }
+        if (initial.files().isEmpty()) {
+            return new SyncOutcome(new ConfigSyncReport(ConfigSyncReport.Status.SKIPPED_EMPTY_LOCAL,
+                    Map.of(), List.of(), null), false, false);
+        }
+        String profile = ctx.profile();
+        List<String> managedFiles = ProfileArchive.managedFiles();
+        boolean remotePresent = "present".equals(
+                execQuiet(session, SshRemoteCommands.hasRemoteConfig(profile, managedFiles)).trim());
+        if (remotePresent && mode == ConfigSyncMode.SEED_IF_EMPTY) {
+            return new SyncOutcome(new ConfigSyncReport(ConfigSyncReport.Status.SKIPPED_EXISTING,
+                    Map.of(), List.of(), null), false, false);
+        }
+
+        boolean stopped = false;
+        if (stillRunning) {
+            execRequired(session, SshRemoteCommands.stop(profile), RemoteDeployStage.SYNC_CONFIG,
+                    RemoteDeployFailureCode.CONFIG_SYNC_FAILED, "同步配置前停止远端后端");
+            stopped = true;
+        }
+        RemoteConfigBundle.Prepared prepared = initial;
+        String backupPath = null;
+        if (remotePresent) {
+            String remoteSettings = execQuiet(session,
+                    SshRemoteCommands.readRemoteConfigFile(profile, "settings.json"));
+            if (!remoteSettings.isBlank()) {
+                try {
+                    prepared = configBundle.prepare(Map.of("settings.json", remoteSettings));
+                } catch (RuntimeException e) {
+                    throw new Aborted(RemoteDeployStage.SYNC_CONFIG, RemoteDeployFailureCode.CONFIG_SYNC_FAILED,
+                            "保留远端本机路径字段失败: " + SshClientSetup.messageOf(e));
+                }
+            }
+            String stamp = LocalDateTime.now().format(BACKUP_STAMP);
+            backupPath = execRequired(session, SshRemoteCommands.backupRemoteConfig(profile, stamp, managedFiles),
+                    RemoteDeployStage.SYNC_CONFIG, RemoteDeployFailureCode.CONFIG_SYNC_FAILED,
+                    "备份远端配置").trim();
+        }
+        Map<String, String> filesToWrite = prepared.files();
+        streamToRemote(session,
+                new StreamTarget(SshRemoteCommands.unpackConfigFromStdin(profile),
+                        RemoteDeployStage.SYNC_CONFIG, RemoteDeployFailureCode.CONFIG_SYNC_FAILED,
+                        "同步本机配置"),
+                remoteIn -> RemoteConfigBundle.writeConfigTarGz(filesToWrite, remoteIn));
+        ConfigSyncReport.Status status = remotePresent
+                ? ConfigSyncReport.Status.OVERWRITTEN
+                : ConfigSyncReport.Status.SYNCED;
+        return new SyncOutcome(new ConfigSyncReport(status, prepared.counts(), prepared.clearedFields(), backupPath),
+                true, stopped);
     }
 
     /** 只有非 musl、平台键一致且本机带完整 runtime 目录时，才能复用随包运行时镜像。 */
@@ -226,17 +317,25 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
     /** 把安装目录里的某一层以纯 Java tar.gz 流经 SSH stdin 管道送过去，并发排空远端输出防止通道死锁。 */
     private void uploadDirectory(ClientSession session, Path stageDir, String entry, String profile)
             throws Aborted {
+        streamToRemote(session,
+                new StreamTarget(SshRemoteCommands.replaceLayerFromStdin(profile, entry),
+                        RemoteDeployStage.UPLOAD, RemoteDeployFailureCode.UPLOAD_FAILED,
+                        "上传 " + entry),
+                remoteIn -> writeTarGz(stageDir, entry, remoteIn));
+    }
+
+    /** 通用的 stdin tar.gz 流式传输入口：并发排空远端 stdout/stderr 防止 SSH channel 窗口死锁。 */
+    private void streamToRemote(ClientSession session, StreamTarget target, TarWriter writer) throws Aborted {
         ChannelExec channel = null;
         try {
-            String command = SshRemoteCommands.wrapPosix(SshRemoteCommands.replaceLayerFromStdin(profile, entry));
-            channel = session.createExecChannel(command);
+            channel = session.createExecChannel(SshRemoteCommands.wrapPosix(target.command()));
             channel.open().verify(UPLOAD_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
             ByteArrayOutputStream stdout = new ByteArrayOutputStream();
             ByteArrayOutputStream stderr = new ByteArrayOutputStream();
-            Thread outReader = startReader(channel.getInvertedOut(), stdout, "ssh-upload-out");
-            Thread errReader = startReader(channel.getInvertedErr(), stderr, "ssh-upload-err");
+            Thread outReader = startReader(channel.getInvertedOut(), stdout, "ssh-stream-out");
+            Thread errReader = startReader(channel.getInvertedErr(), stderr, "ssh-stream-err");
             try (OutputStream remoteIn = channel.getInvertedIn()) {
-                writeTarGz(stageDir, entry, remoteIn);
+                writer.writeTo(remoteIn);
             }
             Set<ClientChannelEvent> events =
                     channel.waitFor(EnumSet.of(ClientChannelEvent.CLOSED), UPLOAD_TIMEOUT_MILLIS);
@@ -254,8 +353,7 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
                 throw new IOException("远端解包失败（exit=" + exit + "）: " + snippet(detail));
             }
         } catch (IOException e) {
-            throw new Aborted(RemoteDeployStage.UPLOAD, RemoteDeployFailureCode.UPLOAD_FAILED,
-                    "上传 " + entry + " 失败: " + SshClientSetup.messageOf(e));
+            throw new Aborted(target.stage(), target.code(), target.action() + "失败: " + SshClientSetup.messageOf(e));
         } finally {
             if (channel != null) {
                 channel.close(true);
@@ -529,7 +627,7 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
 
     private static RemoteDeployResult failure(DeployContext ctx, RemoteDeployStage stage,
                                               RemoteDeployFailureCode code, String message) {
-        return new RemoteDeployResult(ctx.label(), ctx.remoteRoot(), null, null, null, null, null, null,
+        return new RemoteDeployResult(ctx.label(), ctx.remoteRoot(), null, null, null, null, null, null, null,
                 new RemoteDeployResult.Failure(stage, code, message));
     }
 

@@ -2,6 +2,7 @@ package com.summit.lx.ssh.application;
 
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.ssh.application.port.SshRemoteDeployer;
+import com.summit.lx.ssh.domain.model.ConfigSyncMode;
 import com.summit.lx.ssh.domain.model.RemoteDeployFailureCode;
 import com.summit.lx.ssh.domain.model.RemoteDeployResult;
 import com.summit.lx.ssh.domain.model.RemoteDeployStage;
@@ -34,11 +35,12 @@ public class SshRemoteDeployService {
     /**
      * 部署请求。
      *
-     * @param target     已解析或待解析的目标：config 别名或 {@code [user@]host[:port]}
-     * @param configPath 指定 ssh config 路径；为空读 {@code ~/.ssh/config}
-     * @param profile    远端安装根下的实例名；为空就是 {@code default}
+     * @param target         已解析或待解析的目标：config 别名或 {@code [user@]host[:port]}
+     * @param configPath     指定 ssh config 路径；为空读 {@code ~/.ssh/config}
+     * @param profile        远端安装根下的实例名；为空就是 {@code default}
+     * @param configSyncMode 本机受管配置同步模式；为空默认 {@link ConfigSyncMode#SEED_IF_EMPTY}
      */
-    public record DeployRequest(String target, String configPath, String profile) {
+    public record DeployRequest(String target, String configPath, String profile, ConfigSyncMode configSyncMode) {
     }
 
     public RemoteDeployResult deploy(DeployRequest request) {
@@ -55,11 +57,13 @@ public class SshRemoteDeployService {
                         ? null : Path.of(applicationDirectory));
         if (bundle == null) {
             return new RemoteDeployResult(target.user() + "@" + target.host() + ":" + target.port(),
-                    SshRemoteCommands.remoteRoot(profile), null, null, null, null, null, null,
+                    SshRemoteCommands.remoteRoot(profile), null, null, null, null, null, null, null,
                     new RemoteDeployResult.Failure(RemoteDeployStage.BUNDLE_RESOLVE,
                             RemoteDeployFailureCode.BUNDLE_UNAVAILABLE,
                             "本机安装目录缺少后端运行产物（resources/backend/manifest.json）；请在打包后的桌面端里使用"));
         }
-        return deployer.deploy(target, profile, SshPaths.defaultKnownHostsFile(), bundle);
+        ConfigSyncMode mode = request.configSyncMode() == null ? ConfigSyncMode.SEED_IF_EMPTY : request.configSyncMode();
+        return deployer.deploy(new SshRemoteDeployer.DeploySpec(
+                target, profile, SshPaths.defaultKnownHostsFile(), bundle, mode));
     }
 }

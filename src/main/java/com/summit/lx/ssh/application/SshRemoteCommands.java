@@ -16,6 +16,7 @@ public final class SshRemoteCommands {
     private static final String ROOT_SUFFIX = "\"";
     private static final Pattern PROFILE = Pattern.compile("[a-zA-Z0-9._-]{1,32}");
     private static final Pattern SAFE_FILE = Pattern.compile("[a-zA-Z0-9._-]+");
+    private static final Pattern BACKUP_STAMP = Pattern.compile("[0-9-]{8,32}");
 
     private SshRemoteCommands() {
     }
@@ -79,13 +80,70 @@ public final class SshRemoteCommands {
 
     /** 把 stdin 原子写进远端某个相对安装根的文件（清单、版本标记都用它）。 */
     public static String writeFile(String profile, String relativePath) {
+        requireSafeFile(relativePath);
+        String target = rootExpression(profile) + "/" + relativePath;
+        String tmp = target + ".tmp";
+        return "cat > " + tmp + " && mv -f " + tmp + " " + target;
+    }
+
+    /** 检查远端 {@code config/} 下是否已存在任一受管配置文件，输出 {@code present} 或 {@code empty}。 */
+    public static String hasRemoteConfig(String profile, List<String> managedFiles) {
+        String configDir = rootExpression(profile) + "/config";
+        StringBuilder command = new StringBuilder("found=empty");
+        for (String file : managedFiles) {
+            requireSafeFile(file);
+            command.append("; if [ -f ").append(configDir).append('/').append(file).append(" ]; then found=present; fi");
+        }
+        return command.append("; echo \"$found\"").toString();
+    }
+
+    /** 读取远端 {@code config/} 下的单个受管配置文件；不存在时输出为空。 */
+    public static String readRemoteConfigFile(String profile, String fileName) {
+        requireSafeFile(fileName);
+        return "cat " + rootExpression(profile) + "/config/" + fileName + " 2>/dev/null || true";
+    }
+
+    /**
+     * 备份远端现有受管配置至 {@code config/.backup/sync-<stamp>}（仅属主可访问），
+     * 并只保留最近 3 份 {@code sync-*} 备份，最后输出备份目录路径。
+     */
+    public static String backupRemoteConfig(String profile, String stamp, List<String> managedFiles) {
+        if (stamp == null || !BACKUP_STAMP.matcher(stamp).matches()) {
+            throw new IllegalArgumentException("非法备份时间戳: " + stamp);
+        }
+        String configDir = rootExpression(profile) + "/config";
+        String backupRoot = configDir + "/.backup";
+        String target = backupRoot + "/sync-" + stamp;
+        StringBuilder command = new StringBuilder("umask 077 && mkdir -p ")
+                .append(target)
+                .append(" && chmod 700 ")
+                .append(backupRoot)
+                .append(' ')
+                .append(target);
+        for (String file : managedFiles) {
+            requireSafeFile(file);
+            command.append(" && (if [ -f ").append(configDir).append('/').append(file)
+                    .append(" ]; then cp ").append(configDir).append('/').append(file)
+                    .append(' ').append(target).append('/').append(file).append("; fi)");
+        }
+        command.append(" && (cd ").append(backupRoot)
+                .append(" && ls -1dt sync-* 2>/dev/null | tail -n +4 | xargs -r rm -rf)")
+                .append(" && echo ").append(target);
+        return command.toString();
+    }
+
+    /** 把 stdin 送来的受管配置 {@code tar.gz} 解压到远端 {@code config/}（目录强制 0700）。 */
+    public static String unpackConfigFromStdin(String profile) {
+        String configDir = rootExpression(profile) + "/config";
+        return "umask 077 && mkdir -p " + configDir + " && chmod 700 " + configDir
+                + " && tar -xzf - -C " + configDir;
+    }
+
+    private static void requireSafeFile(String relativePath) {
         if (relativePath == null || !SAFE_FILE.matcher(relativePath).matches()
                 || relativePath.equals(".") || relativePath.equals("..")) {
             throw new IllegalArgumentException("非法远端文件名: " + relativePath);
         }
-        String target = rootExpression(profile) + "/" + relativePath;
-        String tmp = target + ".tmp";
-        return "cat > " + tmp + " && mv -f " + tmp + " " + target;
     }
 
     /** 读远端 manifest.json；不存在时输出为空而不是报错。 */
