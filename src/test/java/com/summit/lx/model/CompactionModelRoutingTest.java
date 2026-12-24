@@ -52,7 +52,7 @@ class CompactionModelRoutingTest {
                 "https://compact.invalid/v1", "compact-key", "compact-model", null, false)));
         contextRunner.run(context -> {
             RuntimeModel runtime = context.getBean(ModelServiceImpl.class)
-                    .resolveRuntimeConfig(CHAT_MODEL_ID, settings(COMPACT_MODEL_ID));
+                    .resolveRuntimeConfig(CHAT_MODEL_ID, settings(COMPACT_MODEL_ID, "minimal"));
             assertEquals("https://chat.invalid/v1", runtime.textConfig().getBaseUrl());
             assertFalse(runtime.textConfig().isReuseModelForCompaction());
             CompactModelConfig compact = runtime.textConfig().getCompactModel();
@@ -60,6 +60,20 @@ class CompactionModelRoutingTest {
             assertEquals("https://compact.invalid/v1", compact.baseUrl());
             assertEquals("compact-key", compact.apiKey());
             assertEquals("compact-model", compact.modelName());
+            assertEquals("minimal", compact.reasoningEffort(), "摘要带上旁路设置里的思考强度");
+        });
+    }
+
+    @Test
+    @DisplayName("旁路思考强度未设置：摘要不指定强度，保持框架缺省")
+    void absentBypassEffortLeavesTheSummaryStrengthUnstated() {
+        when(repository.findById(COMPACT_MODEL_ID)).thenReturn(Optional.of(new ModelConfig(COMPACT_MODEL_ID,
+                "https://compact.invalid/v1", "compact-key", "compact-model", null, false)));
+        contextRunner.run(context -> {
+            CompactModelConfig compact = context.getBean(ModelServiceImpl.class)
+                    .resolveRuntimeConfig(CHAT_MODEL_ID, settings(COMPACT_MODEL_ID)).textConfig().getCompactModel();
+            assertNotNull(compact);
+            assertNull(compact.reasoningEffort());
         });
     }
 
@@ -99,11 +113,15 @@ class CompactionModelRoutingTest {
     }
 
     private static SettingsView settings(Long bypassModelId) {
+        return settings(bypassModelId, null);
+    }
+
+    private static SettingsView settings(Long bypassModelId, String bypassEffort) {
         return SettingsView.builder()
                 .modelId(CHAT_MODEL_ID)
                 .maxTokens(1234)
                 .teamSize(10)
-                .bypass(new BypassSettings(bypassModelId, null, true, false, false, false))
+                .bypass(new BypassSettings(bypassModelId, bypassEffort, true, false, false, false))
                 .build();
     }
 }

@@ -102,17 +102,19 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
      * 专用压缩模型的连接参数快照；{@code null} 表示沿用对话模型做摘要。
      *
      * <p>与 {@link CompactModelConfig} 同形，但只在应用层内部流转，不把框架类型泄漏给调用方。
-     * 端点形态与请求头均跟着这条旁路模型自己的声明走。</p>
+     * 端点形态与请求头均跟着这条旁路模型自己的声明走；{@code reasoningEffort} 是旁路设置里的思考强度
+     * （{@code null} 表示不指定，摘要按框架缺省不思考）。</p>
      */
     public record CompactModel(String baseUrl, String apiKey, String modelName, boolean appendEndpoint,
-                               Map<String, String> staticHeaders, Map<String, String> dynamicHeaderTemplates) {
+                              Map<String, String> staticHeaders, Map<String, String> dynamicHeaderTemplates,
+                              String reasoningEffort) {
         public CompactModel {
             staticHeaders = staticHeaders == null ? Map.of() : Map.copyOf(staticHeaders);
             dynamicHeaderTemplates = dynamicHeaderTemplates == null ? Map.of() : Map.copyOf(dynamicHeaderTemplates);
         }
 
         public CompactModel(String baseUrl, String apiKey, String modelName, boolean appendEndpoint) {
-            this(baseUrl, apiKey, modelName, appendEndpoint, Map.of(), Map.of());
+            this(baseUrl, apiKey, modelName, appendEndpoint, Map.of(), Map.of(), null);
         }
     }
 
@@ -183,7 +185,8 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
             // 框架会报「压缩没有任何可用连接」，而不是悄悄换回对话模型。
             config.setReuseModelForCompaction(false);
             config.setCompactModel(new CompactModelConfig(compactModel.baseUrl(), compactModel.apiKey(),
-                    compactModel.modelName(), compactModel.appendEndpoint(), compactModel.staticHeaders()));
+                    compactModel.modelName(), compactModel.appendEndpoint(), compactModel.staticHeaders(),
+                    compactModel.reasoningEffort()));
         }
         if (promptCache != null) {
             // 思考模式仍交给框架按 reasoningEffort 推断，这里只带缓存三项。

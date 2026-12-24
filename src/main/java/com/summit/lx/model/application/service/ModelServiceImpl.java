@@ -239,7 +239,8 @@ public class ModelServiceImpl implements ModelService {
         com.summit.lx.shared.model.ModelHeaderTemplates.Split compactHeaders = resolveHeaders(compact);
         return new RuntimeModel.CompactModel(baseUrl, apiKey, compact.getModelName(),
                 compact.isFollowingProviderEndpoint(),
-                compactHeaders.staticHeaders(), compactHeaders.dynamicTemplates());
+                compactHeaders.staticHeaders(), compactHeaders.dynamicTemplates(),
+                settings.bypass().reasoningEffort());
     }
 
     /**
