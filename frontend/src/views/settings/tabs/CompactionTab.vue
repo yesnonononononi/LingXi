@@ -35,7 +35,7 @@ const {
   bypassEffortMode,
   bypassEffortOptions,
   bypassEffortDisabled,
-  bypassEffortCustomOpen,
+  bypassEffortCustomVisible,
   bypassEffortDraft,
   bypassEffortError,
   chooseBypassEffort,
@@ -200,7 +200,7 @@ const maxTokensFill = computed(() => {
                   data-testid="bypass-effort-select"
                   @update:model-value="chooseBypassEffort"
                 />
-                <div v-if="bypassEffortCustomOpen" class="mt-2 space-y-1">
+                <div v-if="bypassEffortCustomVisible" class="mt-2 space-y-1">
                   <LxInput
                     :id="`${id}-bypass-effort-custom`"
                     v-model="bypassEffortDraft"

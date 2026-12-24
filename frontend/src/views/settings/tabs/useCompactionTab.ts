@@ -130,7 +130,20 @@ export function useCompactionTab() {
   const bypassEffortCustomOpen = ref(false);
   const bypassEffortDraft = ref('');
   const bypassEffortError = ref('');
-  const bypassEffortMode = computed(() => (bypassEffortCustomOpen.value ? CUSTOM_REASONING_EFFORT : bypassEffort.value));
+  /**
+   * 下拉回显的档位：已落库的是自定义强度时钉在「自定义…」上，否则按存入值回显。
+   *
+   * <p>自定义强度不在选项表里，直接拿字面量当 modelValue 会让下拉找不到选中项而显示空白。</p>
+   */
+  const bypassEffortMode = computed(() => (
+    bypassEffortCustomOpen.value || isCustomReasoningEffort(bypassEffort.value)
+      ? CUSTOM_REASONING_EFFORT : bypassEffort.value));
+  /** 自定义输入框是否可见：下拉选在「自定义…」或落库值本身就是自定义强度。 */
+  const bypassEffortCustomVisible = computed(() => bypassEffortMode.value === CUSTOM_REASONING_EFFORT);
+
+  watch(bypassEffort, value => {
+    if (isCustomReasoningEffort(value)) bypassEffortDraft.value = value;
+  }, {immediate: true});
 
   async function saveBypassEffort(value: string): Promise<boolean> {
     const ok = await store.patch('bypassReasoningEffort', value, {bypassReasoningEffort: value || null});
@@ -152,7 +165,7 @@ export function useCompactionTab() {
   }
 
   async function confirmBypassEffortCustom() {
-    if (bypassEffortDisabled.value || !bypassEffortCustomOpen.value) return;
+    if (bypassEffortDisabled.value || !bypassEffortCustomVisible.value) return;
     const reason = validateReasoningEffort(bypassEffortDraft.value);
     if (reason !== null) {
       bypassEffortError.value = reason === 'tooLong'
@@ -163,8 +176,10 @@ export function useCompactionTab() {
       return;
     }
     bypassEffortError.value = '';
-    if (await saveBypassEffort(normalizeReasoningEffort(bypassEffortDraft.value) ?? '')) {
-      bypassEffortCustomOpen.value = false;
+    const effort = normalizeReasoningEffort(bypassEffortDraft.value) ?? '';
+    if (await saveBypassEffort(effort)) {
+      // 输入恰好命中预设时回到普通档位（自定义强度则继续留在自定义态，输入框仍展示它）。
+      bypassEffortCustomOpen.value = isCustomReasoningEffort(effort);
     }
   }
 
@@ -646,7 +661,7 @@ export function useCompactionTab() {
     bypassSelectedId, bypassOptions, bypassDisabled, bypassUnavailable, bypassMissingKey,
     chooseBypass,
     bypassEffortMode, bypassEffortOptions, bypassEffortDisabled,
-    bypassEffortCustomOpen, bypassEffortDraft, bypassEffortError,
+    bypassEffortCustomVisible, bypassEffortDraft, bypassEffortError,
     chooseBypassEffort, confirmBypassEffortCustom,
     bypassSwitches, bypassNotConfigured, readyModelsEmpty,
     imageSelectedId, imageOptions, imageUnavailable, imageDisabled,

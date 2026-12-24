@@ -129,7 +129,7 @@ test('旁路思考强度：自定义强度按形态校验，合法才落库', as
   await state.load();
 
   await state.chooseBypassEffort(CUSTOM_REASONING_EFFORT);
-  assert.equal(state.bypassEffortCustomOpen.value, true);
+  assert.equal(state.bypassEffortCustomVisible.value, true);
 
   state.bypassEffortDraft.value = 'two words';
   await state.confirmBypassEffortCustom();
@@ -139,8 +139,32 @@ test('旁路思考强度：自定义强度按形态校验，合法才落库', as
   state.bypassEffortDraft.value = 'ultra';
   await state.confirmBypassEffortCustom();
   assert.deepEqual(writes, [{bypassReasoningEffort: 'ultra'}]);
-  assert.equal(state.bypassEffortCustomOpen.value, false);
-  assert.equal(state.bypassEffortMode.value, 'ultra');
+  // 自定义强度不在选项表里：回显必须钉在「自定义…」，输入框继续展示存进去的值
+  assert.equal(state.bypassEffortMode.value, CUSTOM_REASONING_EFFORT);
+  assert.equal(state.bypassEffortCustomVisible.value, true);
+  assert.equal(state.bypassEffortDraft.value, 'ultra');
+});
+
+test('旁路思考强度：已落库的自定义强度要能回显，切回预设后收起输入框', async (t) => {
+  const writes: unknown[] = [];
+  mockReads(t, {bypassModelId: '11', bypassReasoningEffort: 'ultra'});
+  t.mock.method(UserConfigAPI, 'updateCurrent', async (payload: unknown) => {
+    writes.push(payload);
+    return {code: 1};
+  });
+  const state = useCompactionTab();
+  await state.load();
+
+  assert.equal(state.bypassEffortMode.value, CUSTOM_REASONING_EFFORT, '自定义强度必须选中「自定义…」，否则下拉空白');
+  assert.equal(state.bypassEffortCustomVisible.value, true);
+  assert.equal(state.bypassEffortDraft.value, 'ultra');
+
+  // 改输入框重新确认：覆盖旧的自定义强度
+  state.bypassEffortDraft.value = 'high';
+  await state.confirmBypassEffortCustom();
+  assert.deepEqual(writes, [{bypassReasoningEffort: 'high'}]);
+  assert.equal(state.bypassEffortMode.value, 'high', '输入命中预设后回到普通档位');
+  assert.equal(state.bypassEffortCustomVisible.value, false);
 });
 
 test('开关开着但旁路模型没配：给出警告而不是拦截保存', async (t) => {
