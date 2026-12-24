@@ -5,12 +5,14 @@ import com.summit.core.conversation.event.ContextUpdateEvent;
 import com.summit.core.conversation.event.ExecutionStartEvent;
 import com.summit.core.conversation.event.ExecutionSuspendedEvent;
 import com.summit.lx.workflow.application.projection.TurnViewBroadcaster;
+import com.summit.lx.workflow.infrastructure.listener.agent.AgentEventListener;
 import com.summit.lx.workflow.infrastructure.listener.session.TurnViewRuntimeListener;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -74,6 +76,15 @@ class TurnViewRuntimeListenerTest {
                 ContextUpdateEvent.Band.SUMMARY, new ContextUsageMetric(100, 8000, 0.0125), "压缩完成", Map.of()));
 
         verify(broadcaster, never()).broadcastSnapshotForExecution(anyString());
+    }
+
+    @Test
+    @DisplayName("order 排在落库监听器之后且早于 AgentEventListener，保证终态快照先于 EXECUTION_COMPLETED")
+    void snapshotRunsAfterPersistenceAndBeforeAgentEventBroadcast() {
+        AgentEventListener agentEventListener = new AgentEventListener(null, null, null, null);
+        assertTrue(listener.order() > 0, "必须排在默认 order=0 的落库监听器之后");
+        assertTrue(listener.order() < agentEventListener.order(),
+                "终态 TURN_SNAPSHOT 必须先于 AgentEventListener 的 EXECUTION_COMPLETED 推送");
     }
 
     private static ContextUpdateEvent update(ContextUpdateEvent.Phase phase, ContextUpdateEvent.Band band, int tokens) {

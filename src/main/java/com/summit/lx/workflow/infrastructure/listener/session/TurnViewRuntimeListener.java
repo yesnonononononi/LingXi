@@ -4,7 +4,6 @@ import com.summit.core.conversation.event.*;
 import com.summit.core.runtime.RuntimeListener;
 import com.summit.lx.workflow.application.projection.TurnViewBroadcaster;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,10 +15,12 @@ import org.springframework.stereotype.Component;
  *
  * <p><b>为什么不是每个用量事件都推</b>：见 {@link #onContextUpdated}。</p>
  *
- * <p><b>为什么 order 低于 {@code ChatTurnRuntimeListener}</b>：快照读的是
- * {@code chat_turn} 的<b>已落库状态</b>。轮次监听器负责把状态先写进去（它取
- * {@code HIGHEST_PRECEDENCE}），本类必须在它之后跑 —— 否则快照读到的是变更前的状态，
- * 前端会看到「终态事件带的是 RUNNING」。{@link Ordered#LOWEST_PRECEDENCE} 保证本类最后执行。</p>
+ * <p><b>为什么 order 设在 100</b>：快照读的是 {@code chat_turn} 的<b>已落库状态</b>，因此必须排在
+ * 所有落库监听器（{@code ChatTurnRuntimeListener} = {@code HIGHEST_PRECEDENCE}、
+ * {@code TokenUsageRuntimeListener} = {@code HIGHEST_PRECEDENCE + 100}、
+ * {@code ScheduledTaskSuspensionGuardListener} = {@code -500}、{@code ToolCallExecutionListener} = {@code 0}）之后；
+ * 同时必须早于 {@code AgentEventListener}（{@code 200}），保证终态 {@code TURN_SNAPSHOT}（含 {@code isBody=true}）
+ * 先于 {@code EXECUTION_COMPLETED} 到达前端，消除正文短暂空窗。</p>
  *
  * <p><b>异常隔离由框架负责</b>：{@code ContextEventPublisher} / {@code RuntimeEventPublisher} 按默认 {@code Behavior.CONTAIN}
  * 逐监听器隔离异常，旁路推送失败不会中断其他监听器或主执行流。</p>
@@ -28,11 +29,12 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TurnViewRuntimeListener implements RuntimeListener, ContextListener {
 
+    private static final int ORDER = 100;
     private final TurnViewBroadcaster turnViewBroadcaster;
 
     @Override
     public int order() {
-        return Ordered.LOWEST_PRECEDENCE;
+        return ORDER;
     }
 
     @Override

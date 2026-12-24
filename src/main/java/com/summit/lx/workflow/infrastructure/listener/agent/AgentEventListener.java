@@ -44,9 +44,13 @@ public class AgentEventListener implements RuntimeListener, AgentStreamListener,
      */
     private final SessionTokenAuditCollector sessionTokenAuditCollector;
 
+    /**
+     * 排在落库监听器与 {@code TurnViewRuntimeListener}（100）之后、{@code BlockUpsertRuntimeListener} 之前，
+     * 确保终态快照（含 {@code isBody=true}）先于 {@code EXECUTION_COMPLETED} 到达前端。
+     */
     @Override
     public int order() {
-        return 0;
+        return 200;
     }
 
     @Override
