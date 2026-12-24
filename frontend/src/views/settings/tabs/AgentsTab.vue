@@ -4,7 +4,7 @@ import LxListCard from '../../../components/common/LxListCard.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import ToolAssignGrid from '../../../components/common/ToolAssignGrid.vue';
 import { useAgentsTab } from './useAgentsTab';
-import DropUpSelect from '../../../components/common/DropUpSelect.vue';
+import ModelSelectTrigger from '../../../components/model/ModelSelectTrigger.vue';
 import ActionMenu from '../../../components/common/ActionMenu.vue';
 import { useTheme } from '../../../composables/useTheme';
 import { useI18n } from '../../../i18n';
@@ -13,7 +13,7 @@ import LxInput from '../../../components/common/LxInput.vue';
 import LxSwitch from '../../../components/common/LxSwitch.vue';
 import LxCheckbox from '../../../components/common/LxCheckbox.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
-import type { AgentPermissionMode, ReasoningEffort } from '../../../types/chat';
+import type { AgentPermissionMode } from '../../../types/chat';
 
 const props = defineProps<{
   isDark?: boolean;
@@ -36,6 +36,12 @@ const {
   requireSkillsMax,
   modelOptions,
   agentReasoningEffortOptions,
+  effortMode,
+  customEffortInput,
+  customEffortError,
+  setEffortMode,
+  reasoningEffortMaxLength,
+  customReasoningEffortSentinel,
   agentPermissionModeOptions,
   selectedModelValue,
   isEditingOrAddingAgent,
@@ -75,8 +81,9 @@ const {
   handleDeleteAgent,
 } = useAgentsTab();
 
-const editSubTab = ref<'identity' | 'capabilities'>('identity');
+const editSubTab = ref<'identity' | 'capabilities' | 'tools' | 'skills'>('identity');
 const promptExpanded = ref(false);
+const skillSearchQuery = ref('');
 
 const underlineTabBase = 'relative inline-flex items-center gap-1.5 pb-2.5 text-xs transition cursor-pointer';
 
@@ -84,13 +91,32 @@ watch(isEditingOrAddingAgent, (editing) => {
   if (editing) {
     editSubTab.value = 'identity';
     promptExpanded.value = false;
+    skillSearchQuery.value = '';
   }
+});
+
+const filteredAvailableSkills = computed(() => {
+  const keyword = skillSearchQuery.value.trim().toLowerCase();
+  if (!keyword) return availableSkills.value;
+  return availableSkills.value.filter(skill =>
+    skill.name.toLowerCase().includes(keyword)
+    || (skill.description ?? '').toLowerCase().includes(keyword)
+  );
 });
 
 const promptLineCount = computed(() => {
   const val = agentForm.value.prompt || '';
   return val ? val.split('\n').length : 0;
 });
+
+const agentModelSelectOptions = computed(() =>
+  modelOptions.value.map(option => ({
+    label: option.label,
+    value: String(option.value),
+    group: option.group,
+    groupIcon: option.groupIcon,
+  })),
+);
 
 const promptCharCount = computed(() => (agentForm.value.prompt || '').length);
 
@@ -383,7 +409,7 @@ const avatarFallbackChar = computed(() => {
       </div>
 
 
-      <!-- 下划线二级 Tab：角色与提示词 / 模型与工具能力 -->
+      <!-- 下划线二级 Tab：角色与提示词 / 模型与推理 / 工具设置 / 技能设置 -->
       <div role="tablist" class="flex items-center gap-5 border-b border-lx-border-faint">
         <button
           type="button"
@@ -405,10 +431,35 @@ const avatarFallbackChar = computed(() => {
           @click="editSubTab = 'capabilities'"
         >
           <span>{{ t('settings.agents.formTabCapabilities') }}</span>
+          <span v-if="editSubTab === 'capabilities'" class="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-lx-primary" />
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="editSubTab === 'tools'"
+          data-testid="agent-form-tab-tools"
+          :class="[underlineTabBase, editSubTab === 'tools' ? 'font-medium text-lx-primary' : 'text-lx-muted hover:text-lx-primary']"
+          @click="editSubTab = 'tools'"
+        >
+          <span>{{ t('settings.agents.formTabTools') }}</span>
           <span class="text-[11px] font-normal tabular-nums text-lx-faint">
             {{ agentForm.toolList.length }}/{{ availableTools.length }}
           </span>
-          <span v-if="editSubTab === 'capabilities'" class="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-lx-primary" />
+          <span v-if="editSubTab === 'tools'" class="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-lx-primary" />
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="editSubTab === 'skills'"
+          data-testid="agent-form-tab-skills"
+          :class="[underlineTabBase, editSubTab === 'skills' ? 'font-medium text-lx-primary' : 'text-lx-muted hover:text-lx-primary']"
+          @click="editSubTab = 'skills'"
+        >
+          <span>{{ t('settings.agents.formTabSkills') }}</span>
+          <span class="text-[11px] font-normal tabular-nums text-lx-faint">
+            {{ agentForm.requireSkills.length }}/{{ requireSkillsMax }}
+          </span>
+          <span v-if="editSubTab === 'skills'" class="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-lx-primary" />
         </button>
       </div>
 
@@ -523,33 +574,51 @@ const avatarFallbackChar = computed(() => {
                 <span class="text-lx-secondary">{{ t('settings.agents.followDefaultModelLabel') }}</span>
               </label>
             </div>
-            <!-- 基座模型：复用全局 DropUpSelect -->
-            <DropUpSelect
-              v-model="selectedModelValue"
-              :options="modelOptions"
-              :isDark="isDark"
+            <!-- 基座模型：统一复用 SettingsSelect + ModelSelectTrigger -->
+            <SettingsSelect
+              id="agent-model-select"
+              :label="t('settings.agents.modelLabel')"
+              :model-value="String(selectedModelValue ?? '')"
+              :options="agentModelSelectOptions"
               :searchable="true"
               :disabled="agentForm.followDefaultModel"
               :placeholder="t('settings.agents.modelPlaceholder')"
-              class="w-full"
-              trigger-class="w-full h-[34px] px-3 rounded-xl text-xs bg-lx-field-bg flex items-center justify-between gap-2 cursor-pointer"
-            />
+              data-testid="agent-model-select"
+              @update:model-value="selectedModelValue = $event"
+            >
+              <template #trigger="{ selected, isOpen: menuOpen }">
+                <ModelSelectTrigger :selected="selected" :is-open="menuOpen" :placeholder="t('settings.agents.modelPlaceholder')" />
+              </template>
+            </SettingsSelect>
           </div>
 
           <div>
             <label for="agent-effort-select" class="block font-medium mb-1.5 text-lx-secondary">
               {{ t('settings.agents.reasoningEffortLabel') }}
             </label>
-            <!-- 思考强度：复用全局 SettingsSelect -->
+            <!-- 思考强度：复用全局 SettingsSelect，选「自定义…」时展开 LxInput -->
             <SettingsSelect
               id="agent-effort-select"
               :label="t('settings.agents.reasoningEffortLabel')"
-              :model-value="agentForm.reasoningEffort"
+              :model-value="effortMode"
               :options="agentReasoningEffortOptions"
               :is-dark="isDark"
               data-testid="agent-reasoning-effort"
-              @update:model-value="agentForm.reasoningEffort = $event as ReasoningEffort | ''"
+              @update:model-value="setEffortMode(String($event))"
             />
+            <div v-if="effortMode === customReasoningEffortSentinel" class="mt-2 space-y-1">
+              <LxInput
+                id="agent-effort-custom-input"
+                v-model="customEffortInput"
+                :maxlength="reasoningEffortMaxLength"
+                :placeholder="t('reasoning.customPlaceholder')"
+                data-testid="agent-reasoning-effort-custom"
+                class="w-full"
+                @update:model-value="customEffortError = ''"
+              />
+              <p v-if="customEffortError" class="text-[11px] text-lx-danger">{{ customEffortError }}</p>
+              <p v-else class="text-[11px] text-lx-muted">{{ t('reasoning.customHint') }}</p>
+            </div>
           </div>
 
           <div>
@@ -626,7 +695,10 @@ const avatarFallbackChar = computed(() => {
             @update:model-value="toggleDelegatable"
           />
         </section>
+      </div>
 
+      <!-- Tab 3：工具设置 -->
+      <div v-show="editSubTab === 'tools'" role="tabpanel" class="space-y-4 text-xs">
         <!-- 分配工具：自然延展，不再锁定内层滚动 -->
         <section class="rounded-xl border border-lx-border-subtle bg-lx-surface-card p-5 space-y-3">
           <div class="flex items-center justify-between gap-3">
@@ -687,7 +759,10 @@ const avatarFallbackChar = computed(() => {
             :is-dark="isDark"
           />
         </section>
+      </div>
 
+      <!-- Tab 4：技能设置 -->
+      <div v-show="editSubTab === 'skills'" role="tabpanel" class="space-y-4 text-xs">
         <!-- 预置技能：每次执行时预先喂给模型的技能正文 -->
         <section class="rounded-xl border border-lx-border-subtle bg-lx-surface-card p-5 space-y-3">
           <div class="flex items-center justify-between gap-3">
@@ -750,35 +825,75 @@ const avatarFallbackChar = computed(() => {
           >
             {{ t('settings.agents.noSkillsAvailable') }}
           </div>
-          <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button
-              v-for="skill in availableSkills"
-              :key="skill.name"
-              type="button"
-              :data-testid="`agent-skill-${skill.name}`"
-              :disabled="isRequireSkillLocked(skill.name)"
-              class="rounded-xl border px-3 py-2 text-left transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-              :class="agentForm.requireSkills.includes(skill.name)
-                ? 'bg-lx-surface-selected border-lx-border text-lx-primary'
-                : 'bg-lx-surface border-lx-border-subtle text-lx-tertiary hover:bg-lx-surface-hover hover:border-lx-border hover:text-lx-secondary'"
-              @click="toggleRequireSkill(skill.name)"
-            >
-              <div class="flex items-center gap-2 min-w-0">
-                <LxCheckbox
-                  :model-value="agentForm.requireSkills.includes(skill.name)"
-                  class="pointer-events-none"
-                />
-                <span class="truncate font-medium">{{ skill.name }}</span>
-              </div>
-              <p
-                v-if="skill.description"
-                class="text-lx-fs-2xs mt-1 text-lx-muted truncate"
-                :title="skill.description"
+          <template v-else>
+            <div class="relative">
+              <svg
+                class="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 pointer-events-none text-lx-faint"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
               >
-                {{ skill.description }}
-              </p>
-            </button>
-          </div>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+              </svg>
+              <LxInput
+                v-model="skillSearchQuery"
+                type="text"
+                data-testid="agent-skills-search"
+                :placeholder="t('settings.agents.searchSkillsPlaceholder')"
+                size="sm"
+                class="w-full h-[30px] pl-8 pr-7"
+              />
+              <button
+                v-if="skillSearchQuery"
+                type="button"
+                :title="t('settings.agents.clearSearch')"
+                class="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded cursor-pointer text-lx-faint hover:text-lx-tertiary"
+                @click="skillSearchQuery = ''"
+              >
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
+
+            <div
+              v-if="filteredAvailableSkills.length === 0"
+              class="p-3 text-center border border-dashed rounded-xl border-lx-border-subtle text-lx-faint"
+            >
+              {{ t('settings.agents.noMatchingSkills') }}
+            </div>
+            <div v-else class="max-h-80 overflow-y-auto pr-1 scrollbar-thin">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  v-for="skill in filteredAvailableSkills"
+                  :key="skill.name"
+                  type="button"
+                  :data-testid="`agent-skill-${skill.name}`"
+                  :disabled="isRequireSkillLocked(skill.name)"
+                  class="rounded-xl border px-3 py-2 text-left transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                  :class="agentForm.requireSkills.includes(skill.name)
+                    ? 'bg-lx-surface-selected border-lx-border text-lx-primary'
+                    : 'bg-lx-surface border-lx-border-subtle text-lx-tertiary hover:bg-lx-surface-hover hover:border-lx-border hover:text-lx-secondary'"
+                  @click="toggleRequireSkill(skill.name)"
+                >
+                  <div class="flex items-center gap-2 min-w-0">
+                    <LxCheckbox
+                      :model-value="agentForm.requireSkills.includes(skill.name)"
+                      class="pointer-events-none"
+                    />
+                    <span class="truncate font-medium">{{ skill.name }}</span>
+                  </div>
+                  <p
+                    v-if="skill.description"
+                    class="text-lx-fs-2xs mt-1 text-lx-muted truncate"
+                    :title="skill.description"
+                  >
+                    {{ skill.description }}
+                  </p>
+                </button>
+              </div>
+            </div>
+          </template>
         </section>
       </div>
     </div>

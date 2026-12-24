@@ -5,6 +5,7 @@ import type {SelectOption} from '../../../types/ui';
 import {isOk} from '../../../utils/api';
 import {isImageModel} from '../../../utils/modelCapabilities';
 import {reasoningEffortOptions} from '../../../composables/useReasoningEffort';
+import {CUSTOM_REASONING_EFFORT, isCustomReasoningEffort, normalizeReasoningEffort, REASONING_EFFORT_MAX_LENGTH, validateReasoningEffort} from '../../../utils/enum';
 import {useConfirm} from '../../../composables/useConfirm';
 import {useSkillList} from '../../../composables/useSkillList';
 import type {ActionMenuItem} from '../../../components/common/actionMenu';
@@ -52,6 +53,10 @@ export function useAgentsTab() {
     /** 单次执行的最大模型轮数；空串表示未声明，沿用框架默认 */
     maxSteps: '' as number | '',
   });
+  /** 智能体表单的思考强度下拉模式：''（沿用全局）/ 预设值 / CUSTOM_REASONING_EFFORT。 */
+  const effortMode = ref<string>('');
+  const customEffortInput = ref('');
+  const customEffortError = ref('');
   const isSubmittingAgent = ref(false);
 
   /** 列表区搜索词：只过滤展示，不影响已勾选项。 */
@@ -225,11 +230,36 @@ export function useAgentsTab() {
     agentForm.value.delegatable = !agentForm.value.delegatable;
   };
 
-  /** 思考强度下拉：首项「沿用全局」，其后是白名单档位；空串交给后端清掉本 Agent 的声明。 */
+  /** 思考强度下拉：首项「沿用全局」，其后是预设档位，末尾为「自定义…」。 */
   const agentReasoningEffortOptions = computed<SelectOption<string>[]>(() => [
     {value: '', label: t('settings.agents.reasoningEffortFollowGlobal')},
     ...reasoningEffortOptions.map(option => ({value: option.value as string, label: option.label})),
+    {value: CUSTOM_REASONING_EFFORT, label: t('reasoning.customOption')},
   ]);
+
+  const setEffortMode = (value: string) => {
+    effortMode.value = value;
+    customEffortError.value = '';
+    if (value !== CUSTOM_REASONING_EFFORT) {
+      agentForm.value.reasoningEffort = value as ReasoningEffort | '';
+      customEffortInput.value = '';
+    }
+  };
+
+  const syncEffortFields = (raw: string | null | undefined) => {
+    const value = raw ?? '';
+    customEffortError.value = '';
+    if (isCustomReasoningEffort(value)) {
+      effortMode.value = CUSTOM_REASONING_EFFORT;
+      customEffortInput.value = value.trim();
+      agentForm.value.reasoningEffort = value.trim();
+    } else {
+      const normalized = value ? (normalizeReasoningEffort(value) ?? '') : '';
+      effortMode.value = normalized;
+      customEffortInput.value = '';
+      agentForm.value.reasoningEffort = normalized;
+    }
+  };
 
   const startAddAgent = () => {
     exitBatchMode();
@@ -249,6 +279,7 @@ export function useAgentsTab() {
       reasoningEffort: '',
       maxSteps: '',
     };
+    syncEffortFields('');
     isEditingOrAddingAgent.value = true;
   };
 
@@ -272,6 +303,7 @@ export function useAgentsTab() {
       reasoningEffort: agent.reasoningEffort ?? '',
       maxSteps: agent.maxSteps ?? '',
     };
+    syncEffortFields(agent.reasoningEffort);
     isEditingOrAddingAgent.value = true;
   };
 
@@ -343,12 +375,28 @@ export function useAgentsTab() {
       return;
     }
 
+    let resolvedEffort = agentForm.value.reasoningEffort;
+    if (effortMode.value === CUSTOM_REASONING_EFFORT) {
+      const reason = validateReasoningEffort(customEffortInput.value);
+      if (reason !== null) {
+        customEffortError.value = reason === 'tooLong'
+          ? t('reasoning.invalidTooLong')
+          : reason === 'whitespace'
+            ? t('reasoning.invalidWhitespace')
+            : t('reasoning.invalidEmpty');
+        return;
+      }
+      customEffortError.value = '';
+      resolvedEffort = normalizeReasoningEffort(customEffortInput.value) ?? '';
+      agentForm.value.reasoningEffort = resolvedEffort;
+    }
+
     isSubmittingAgent.value = true;
     try {
       // 模型来源走显式开关：跟随默认模型时只传开关，不传 modelId（后端据此清掉已绑定模型）。
       const followDefaultModel = agentForm.value.followDefaultModel;
       const modelId = followDefaultModel ? undefined : agentForm.value.modelId;
-      const reasoningEffort = agentForm.value.reasoningEffort;
+      const reasoningEffort = resolvedEffort;
       // 权限来源同样是显式开关：跟随默认档位时只传开关，不传 permissionMode。
       const followDefaultPermission = agentForm.value.followDefaultPermission;
       const permissionMode = followDefaultPermission ? undefined : agentForm.value.permissionMode;
@@ -544,6 +592,12 @@ export function useAgentsTab() {
     modelsList,
     modelOptions,
     agentReasoningEffortOptions,
+    effortMode,
+    customEffortInput,
+    customEffortError,
+    setEffortMode,
+    reasoningEffortMaxLength: REASONING_EFFORT_MAX_LENGTH,
+    customReasoningEffortSentinel: CUSTOM_REASONING_EFFORT,
     agentPermissionModeOptions,
     selectedModelValue,
     isEditingOrAddingAgent,
