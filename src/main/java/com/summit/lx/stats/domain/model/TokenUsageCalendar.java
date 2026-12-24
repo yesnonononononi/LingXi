@@ -18,15 +18,15 @@ import java.util.*;
  * 「这是哪一天」由查询时选定的时区决定 —— 用户切换业务时区，整张热力图重新切天而不是只影响新数据。
  * 回填不到终态时刻的历史行退回结算时写死的 {@code stat_day}（那时按本机时区切）。</p>
  *
- * <p><b>被窗口截断的已知边界</b>：连续天数只在窗口内连号。1 月 1 日的前一天不在窗口里，
- * 因此跨年的连续会被截断；这是「只保留一年」这个口径的直接推论，不是计算遗漏。</p>
+ * <p><b>被窗口截断的已知边界</b>：自然年窗口里的连续天数只在本年内连号（1 月 1 日的前一天不在窗口里）。
+ * 因此「累计用量条」的峰值与连续天数走 {@link #allHistory}，跨年不会被截断；
+ * 只有热力图按自然年切（它的横轴就是日历月）。</p>
  *
  * <p>所有计数都是 {@code long}：{@code int} 的上限 21 亿会被重度使用的真实用量击穿。</p>
  *
- * @param year 窗口所属年份（用于回传与排周历）
  * @param days 有实际用量的天，按日期升序
  */
-public record TokenUsageCalendar(int year, List<DailyTokenUsage> days) {
+public record TokenUsageCalendar(List<DailyTokenUsage> days) {
 
     public TokenUsageCalendar {
         List<DailyTokenUsage> sorted = new ArrayList<>(days == null ? List.of() : days);
@@ -49,25 +49,37 @@ public record TokenUsageCalendar(int year, List<DailyTokenUsage> days) {
         return LocalDate.now(zone);
     }
 
+    public static TokenUsageCalendar of(int year, List<TokenUsageLedger> rows, ZoneId zone) {
+        return collect(yearStart(year), yearEndExclusive(year), rows, zone);
+    }
+
     /**
-     * 从账本行按目标时区分桶，得到某年的每日序列。
+     * 全历史窗口：不设年份边界，账本里的每一行都归入它命中的本地日。
+     *
+     * <p><b>为什么累计用量条不能只算当年</b>：同一张卡片上，累计 Token 是历史全量，
+     * 而峰值与连续天数若只取当年窗口，1 月 1 日零点一过，昨天还连着的上百天就变成 0/1 天。</p>
+     *
+     * @param rows 账本行（已按自动化口径过滤）
+     * @param zone 生效业务时区
+     * @return 全部有用量的每日序列，按日期升序
+     */
+    public static TokenUsageCalendar allHistory(List<TokenUsageLedger> rows, ZoneId zone) {
+        return collect(null, null, rows, zone);
+    }
+
+    /**
+     * 按半开区间 {@code [from, to)} 分桶；两端为 {@code null} 表示该侧不限。
      *
      * <p>零用量的天不点亮格子（{@code HAVING SUM > 0} 的等价规则）：账本里存在「这一轮发生过
      * 但没采集到用量」的行，把它们算成活跃日会让连续天数与热力图都撒谎。</p>
-     *
-     * @param year 窗口年份（{@code [YYYY-01-01, YYYY+1-01-01)}）
-     * @param rows 账本行（已按自动化口径过滤）
-     * @param zone 生效业务时区
-     * @return 该年的每日用量序列
      */
-    public static TokenUsageCalendar of(int year, List<TokenUsageLedger> rows, ZoneId zone) {
-        LocalDate from = yearStart(year);
-        LocalDate to = yearEndExclusive(year);
+    private static TokenUsageCalendar collect(LocalDate from, LocalDate to,
+                                             List<TokenUsageLedger> rows, ZoneId zone) {
         Map<String, Long> totalsByDay = new TreeMap<>();
         if (rows != null) {
             for (TokenUsageLedger row : rows) {
                 LocalDate day = localDay(row, zone);
-                if (day == null || day.isBefore(from) || !day.isBefore(to)) {
+                if (day == null || (from != null && day.isBefore(from)) || (to != null && !day.isBefore(to))) {
                     continue;
                 }
                 totalsByDay.merge(day.toString(), row.totals().totalTokens(), Long::sum);
@@ -79,7 +91,7 @@ public record TokenUsageCalendar(int year, List<DailyTokenUsage> days) {
                 active.add(new DailyTokenUsage(entry.getKey(), entry.getValue()));
             }
         }
-        return new TokenUsageCalendar(year, active);
+        return new TokenUsageCalendar(active);
     }
 
     /**

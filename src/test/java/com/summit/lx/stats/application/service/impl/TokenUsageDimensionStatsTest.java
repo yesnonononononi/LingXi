@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -107,7 +108,9 @@ class TokenUsageDimensionStatsTest {
         insertLedger(2L, "2026-03-01", 30L, null, "USER", false, "gpt-5", 30L, 0L);
         insertLedger(3L, "2026-03-01", 10L, null, "USER", false, null, 10L, 0L);
 
-        List<Workspace> workspaces = List.of(new Workspace(1L, "Alpha", "/work/alpha"));
+        // 目录一律走 Path 归一（Windows 上是 \，Linux 上是 /）：夹具与断言取同一个形态。
+        String alphaCwd = Path.of("/work", "alpha").toString();
+        List<Workspace> workspaces = List.of(new Workspace(1L, "Alpha", alphaCwd));
         TokenUsageStatsServiceImpl service =
                 StatsServiceFixture.service(database, null, workspaces, new ArrayList<>());
 
@@ -133,17 +136,17 @@ class TokenUsageDimensionStatsTest {
         assertEquals(1.0d, shareSum, 1e-6, "各项占比之和必须为 1，分母是窗口内总量");
 
         // 工作区维度：命中 workspaces.json 反查名字，未绑定归 UNBOUND。
-        insertLedger(4L, "2026-03-01", 70L, null, "USER", false, "gpt-5", 70L, 0L, "/work/alpha");
+        insertLedger(4L, "2026-03-01", 70L, null, "USER", false, "gpt-5", 70L, 0L, alphaCwd);
         TokenUsageBreakdownVO byWorkspace = service.breakdown(new TokenUsageBreakdownQuery(
                 TokenUsageGroupBy.WORKSPACE, TokenUsageRange.ALL,
                 new TokenUsageStatsQuery(true, null), null)).getData();
 
         TokenUsageBreakdownItemVO named = byWorkspace.items().stream()
-                .filter(item -> "/work/alpha".equals(item.key()))
+                .filter(item -> alphaCwd.equals(item.key()))
                 .findFirst().orElseThrow();
-        assertEquals("/work/alpha", named.key());
+        assertEquals(alphaCwd, named.key());
         assertEquals("Alpha", named.label(), "展示名优先取工作区名");
-        assertEquals("/work/alpha", named.secondaryLabel(), "次要说明保留规范化目录");
+        assertEquals(alphaCwd, named.secondaryLabel(), "次要说明保留规范化目录");
         assertTrue(byWorkspace.items().stream().anyMatch(item -> "UNBOUND".equals(item.key())),
                 "未绑定工作区的轮次归到 UNBOUND，不能凭空造一个目录名");
     }

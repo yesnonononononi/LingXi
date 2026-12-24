@@ -232,6 +232,41 @@ class TokenUsageSettlementTest {
         assertEquals(1L, settled.turnCount());
     }
 
+    @Test
+    @DisplayName("终态时刻与用时变了（Token 没变）也要重新入账")
+    void completedAtAndTaskMillisChangeIsResettled() {
+        insertTurn(1001L, 100L, "2026-03-01T02:00:00Z", "2026-03-01T02:01:00Z");
+        service.settleOnce();
+        assertEquals(60_000L, service.currentSummary(QUERY).getData().longestTaskMillis());
+
+        // resume 之后再收口：没再调模型（Token 没变），但这一轮拖到一个小时后才结束。
+        databases.get(0).execute("UPDATE chat_turn SET completed_at = TIMESTAMP '"
+                + utcWallClock(Instant.parse("2026-03-01T03:00:00Z")) + "' WHERE id = 1001");
+        service.settleOnce();
+
+        TokenUsageSummaryVO settled = service.currentSummary(QUERY).getData();
+        assertEquals(100L, settled.totalTokens(), "Token 没变，总量不得变化");
+        assertEquals(1L, settled.turnCount());
+        assertEquals(60L * 60L * 1000L, settled.longestTaskMillis(),
+                "completed_at 变了必须重新入账，否则账本里的用时永远停在上一次的 1 分钟");
+    }
+
+    @Test
+    @DisplayName("累计用量条的峰值与连续天数走全历史：跨年那段连续不被截断")
+    void peakAndStreakSpanYearBoundary() {
+        LocalDate today = LocalDate.now(ZONE);
+        // 去年最后一天用量更高 + 今年第一天连上：当年窗口会把峰值算成 900、连续算成 1 天。
+        insertTurnOnLocalDay(4001L, 1200L, LocalDate.of(today.getYear() - 1, 12, 31).toString());
+        insertTurnOnLocalDay(4002L, 900L, LocalDate.of(today.getYear(), 1, 1).toString());
+
+        service.settleOnce();
+        TokenUsageSummaryVO settled = service.currentSummary(QUERY).getData();
+
+        assertEquals(2100L, settled.totalTokens());
+        assertEquals(1200L, settled.peakDailyTokens(), "峰值是全历史单日最高，不能只看当年");
+        assertEquals(2L, settled.longestStreakDays(), "去年 12-31 与今年 01-01 是连着的两天");
+    }
+
     // ------------------------------------------------------------------
     // 夹具
     // ------------------------------------------------------------------

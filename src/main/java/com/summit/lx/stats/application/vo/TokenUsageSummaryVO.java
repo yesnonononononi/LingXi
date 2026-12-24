@@ -24,7 +24,7 @@ import com.summit.lx.shared.config.PlainLongSerializer;
  * @param cacheTokens                历史累计缓存命中 token
  * @param reasoningTokens            历史累计推理 token
  * @param turnCount                  累计计入的轮次数
- * @param peakDailyTokens            单日最高 token 用量（当年窗口内）
+ * @param peakDailyTokens            单日最高 token 用量（全历史，不限当年）
  * @param todayTokens                今天已用 token（生效时区的本地日）
  * @param longestTaskMillis          最长任务用时（毫秒）
  * @param longestStreakDays          最长连续使用天数

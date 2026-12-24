@@ -35,8 +35,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Token 用量统计的结算与读取。
@@ -85,6 +85,18 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
     private final AtomicBoolean running = new AtomicBoolean(false);
     /** 跑的过程中是否又来了请求：结束后再对一次账。 */
     private final AtomicBoolean dirty = new AtomicBoolean(false);
+    /**
+     * 结算与重置共用的互斥闸门。
+     *
+     * <p>两者都写账本与单行结算状态：结算在后台虚拟线程跑，重置在 HTTP 线程跑。
+     * 没有共享闸门时「结算读到旧水位 → 重置清空并置水位 → 结算落盘」会把刚清掉的轮次
+     * 写回账本，并把 cleared_at 倒退成更早的水位。写前重读一次水位挡不住
+     * 「重读之后才提交的重置」，所以闸门盖住整个写入过程。</p>
+     *
+     * <p>由 {@link #settleOnce} 与 {@link #resetUsage} 各自加解，不另设状态位；
+     * 结算内部调提醒判定时同线程重入，安全。</p>
+     */
+    private final ReentrantLock usageWriteLock = new ReentrantLock();
 
     public TokenUsageStatsServiceImpl(TokenUsageReconcileRepository reconcileRepository,
                                       TokenUsageLedgerRepository ledgerRepository,
@@ -151,46 +163,46 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
      * 断言只能靠轮询，而「重复对账结果不变」这件事必须被确定性地验证到。</p>
      */
     void settleOnce() {
-        Boolean settled = transactionRetry.execute(() -> {
-            int tzOffsetMinutes = currentSystemOffsetMinutes();
-            TokenUsageSummary summary = summaryRepository.findSingleton();
-            List<TokenUsageLedger> pending =
-                    reconcileRepository.findPending(tzOffsetMinutes, summary.getClearedAt());
-            if (pending.isEmpty()) {
-                return Boolean.FALSE;
-            }
-            // 清空与结算会交错：写账本前重读一次水位，否则「清空后正处于路上的那次结算」
-            // 会把刚被清掉的旧轮次原样写回来。
-            TokenUsageSummary latest = summaryRepository.findSingleton();
-            if (!Objects.equals(latest.getClearedAt(), summary.getClearedAt())) {
-                pending = settledAfter(latest.getClearedAt(), pending);
+        usageWriteLock.lock();
+        try {
+            Boolean settled = transactionRetry.execute(() -> {
+                int tzOffsetMinutes = currentSystemOffsetMinutes();
+                TokenUsageSummary summary = summaryRepository.findSingleton();
+                List<TokenUsageLedger> pending =
+                        reconcileRepository.findPending(tzOffsetMinutes, summary.getClearedAt());
                 if (pending.isEmpty()) {
                     return Boolean.FALSE;
                 }
-                summary = latest;
+                // 账本先落库：即便后面推进结算时刻失败回滚，事务会把账本一起回滚，不会出现「账本前进而状态没写」。
+                for (TokenUsageLedger row : pending) {
+                    ledgerRepository.upsert(row);
+                }
+                summary.markRefreshed(Instant.now());
+                summaryRepository.saveSingleton(summary);
+                return Boolean.TRUE;
+            });
+            if (Boolean.TRUE.equals(settled)) {
+                // 提醒判定放在事务之后：账本已经提交，读到的今日用量才代表落库的事实。
+                evaluateDailyAlert();
             }
-            // 账本先落库：即便后面推进结算时刻失败回滚，事务会把账本一起回滚，不会出现「账本前进而状态没写」。
-            for (TokenUsageLedger row : pending) {
-                ledgerRepository.upsert(row);
-            }
-            summary.markRefreshed(Instant.now());
-            summaryRepository.saveSingleton(summary);
-            return Boolean.TRUE;
-        });
-        if (Boolean.TRUE.equals(settled)) {
-            // 提醒判定放在事务之后：账本已经提交，读到的今日用量才代表落库的事实。
-            evaluateDailyAlert();
+        } finally {
+            usageWriteLock.unlock();
         }
     }
 
     @Override
     public Result<Void> resetUsage() {
-        transactionRetry.execute(() -> {
-            ledgerRepository.clearAll();
-            // 删账本与置水位必须同事务：只删不置水位，下一次对账就把清空前的轮次全写回去。
-            summaryRepository.recordCleared(Instant.now());
-            return Boolean.TRUE;
-        });
+        usageWriteLock.lock();
+        try {
+            transactionRetry.execute(() -> {
+                ledgerRepository.clearAll();
+                // 删账本与置水位必须同事务：只删不置水位，下一次对账就把清空前的轮次全写回去。
+                summaryRepository.recordCleared(Instant.now());
+                return Boolean.TRUE;
+            });
+        } finally {
+            usageWriteLock.unlock();
+        }
         return Result.success();
     }
 
@@ -201,7 +213,9 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
         List<TokenUsageLedger> rows = ledgerRepository.findRows(scope.includeAutomation());
         TokenUsageAggregate aggregate = TokenUsageAggregate.of(rows);
         LocalDate today = TokenUsageCalendar.today(scope.zone());
-        TokenUsageCalendar calendar = TokenUsageCalendar.of(today.getYear(), rows, scope.zone());
+        // 峰值与连续天数走全历史：同一张卡片的累计 Token 是历史全量，日粒度读数只取当年
+        // 会在跨年后瞬间归零，用户看到的是「一共 30 亿、连续 1 天」。
+        TokenUsageCalendar calendar = TokenUsageCalendar.allHistory(rows, scope.zone());
         long todayTokens = calendar.tokensOn(today);
         long threshold = alertThreshold(preferences);
         boolean alertTriggered = Boolean.TRUE.equals(preferences.getDailyAlertEnabled())
@@ -315,17 +329,6 @@ public class TokenUsageStatsServiceImpl implements TokenUsageStatsService {
     private static long alertThreshold(ProfileStats preferences) {
         Long configured = preferences.getDailyAlertThresholdTokens();
         return configured == null ? 0L : configured;
-    }
-
-    /** 只留下终态时刻晚于清空水位的轮次；水位为空表示从未清空过（不过滤）。 */
-    private static List<TokenUsageLedger> settledAfter(Instant clearedAt, List<TokenUsageLedger> rows) {
-        if (clearedAt == null) {
-            return rows;
-        }
-        return rows.stream()
-                .filter(row -> row.dimensions().completedAt() != null
-                        && row.dimensions().completedAt().isAfter(clearedAt))
-                .toList();
     }
 
     /** 工作区目录 → 工作区名；只在按工作区分组时读一次设置文件（按模型分组不需要它）。 */

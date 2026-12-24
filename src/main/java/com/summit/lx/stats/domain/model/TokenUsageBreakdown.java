@@ -61,7 +61,8 @@ public record TokenUsageBreakdown(TokenUsageGroupBy groupBy,
 
         Map<String, Bucket> buckets = new LinkedHashMap<>();
         for (TokenUsageLedger row : inWindow) {
-            buckets.computeIfAbsent(keyOf(row, spec.groupBy()), key -> new Bucket()).add(row);
+            buckets.computeIfAbsent(bucketKeyOf(row, spec),
+                    key -> new Bucket(displayKeyOf(row, spec))).add(row);
         }
 
         List<Map.Entry<String, Bucket>> ordered = new ArrayList<>(buckets.entrySet());
@@ -76,7 +77,7 @@ public record TokenUsageBreakdown(TokenUsageGroupBy groupBy,
             items.add(toItem(entry.getKey(), entry.getValue(), grandTotal, spec));
         }
         if (ordered.size() > limit) {
-            Bucket tail = new Bucket();
+            Bucket tail = new Bucket(KEY_OTHER);
             for (int index = limit; index < ordered.size(); index++) {
                 tail.merge(ordered.get(index).getValue());
             }
@@ -87,31 +88,48 @@ public record TokenUsageBreakdown(TokenUsageGroupBy groupBy,
         return new TokenUsageBreakdown(spec.groupBy(), spec.range(), grandTotal, items);
     }
 
-    private static TokenUsageBreakdownItem toItem(String key, Bucket bucket, long grandTotal,
+    private static TokenUsageBreakdownItem toItem(String bucketKey, Bucket bucket, long grandTotal,
                                                   TokenUsageBreakdownSpec spec) {
-        return new TokenUsageBreakdownItem(key, labelOf(key, spec), secondaryLabelOf(key, spec),
-                bucket.totalTokens, bucket.inputTokens, bucket.outputTokens, bucket.cacheTokens,
-                bucket.turnCount, shareRatio(bucket.totalTokens, grandTotal), cacheHitRate(bucket));
+        return new TokenUsageBreakdownItem(bucket.key, labelOf(bucketKey, bucket, spec),
+                secondaryLabelOf(bucket.key, spec), bucket.totalTokens, bucket.inputTokens,
+                bucket.outputTokens, bucket.cacheTokens, bucket.turnCount,
+                shareRatio(bucket.totalTokens, grandTotal), cacheHitRate(bucket));
     }
 
-    private static String keyOf(TokenUsageLedger row, TokenUsageGroupBy groupBy) {
-        if (groupBy == TokenUsageGroupBy.MODEL) {
+    /**
+     * 分桶键：模型名或归一键后的工作区目录。
+     *
+     * <p>工作区要归一后再分桶：同一个目录的尾斜杠、{@code ..}、Windows 盘符大小写差异
+     * 会被原串比较拆成多条，占比也就被拆碎了。</p>
+     */
+    private static String bucketKeyOf(TokenUsageLedger row, TokenUsageBreakdownSpec spec) {
+        if (spec.groupBy() == TokenUsageGroupBy.MODEL) {
             String modelName = row.dimensions().modelName();
             return modelName == null ? KEY_UNKNOWN_MODEL : modelName;
         }
         String cwd = row.dimensions().workspaceCwd();
-        return cwd == null ? KEY_UNBOUND_WORKSPACE : cwd;
+        return cwd == null ? KEY_UNBOUND_WORKSPACE : WorkspaceDirKey.bucketKey(cwd);
     }
 
-    private static String labelOf(String key, TokenUsageBreakdownSpec spec) {
-        if (KEY_OTHER.equals(key) || KEY_UNKNOWN_MODEL.equals(key) || KEY_UNBOUND_WORKSPACE.equals(key)) {
+    /** 展示键：工作区路径只做归一、不改大小写，否则界面上会看到一条被改成小写的路径。 */
+    private static String displayKeyOf(TokenUsageLedger row, TokenUsageBreakdownSpec spec) {
+        if (spec.groupBy() == TokenUsageGroupBy.MODEL) {
+            return bucketKeyOf(row, spec);
+        }
+        String cwd = row.dimensions().workspaceCwd();
+        return cwd == null ? KEY_UNBOUND_WORKSPACE : WorkspaceDirKey.display(cwd);
+    }
+
+    private static String labelOf(String bucketKey, Bucket bucket, TokenUsageBreakdownSpec spec) {
+        if (KEY_OTHER.equals(bucketKey) || KEY_UNKNOWN_MODEL.equals(bucketKey)
+                || KEY_UNBOUND_WORKSPACE.equals(bucketKey)) {
             return null;
         }
         if (spec.groupBy() == TokenUsageGroupBy.MODEL) {
-            return key;
+            return bucket.key;
         }
-        String workspaceName = spec.workspaceNames().get(key);
-        return workspaceName != null ? workspaceName : lastPathSegment(key);
+        String workspaceName = spec.workspaceNames().get(bucketKey);
+        return workspaceName != null ? workspaceName : lastPathSegment(bucket.key);
     }
 
     private static String secondaryLabelOf(String key, TokenUsageBreakdownSpec spec) {
@@ -137,11 +155,17 @@ public record TokenUsageBreakdown(TokenUsageGroupBy groupBy,
     /** 单个分组的累加桶；只在 {@link #of} 里活着，不对外暴露。 */
     private static final class Bucket {
 
+        /** 对外的展示键（首行命中时的形态），与分桶键可能只是大小写之差。 */
+        private final String key;
         private long totalTokens;
         private long inputTokens;
         private long outputTokens;
         private long cacheTokens;
         private long turnCount;
+
+        private Bucket(String key) {
+            this.key = key;
+        }
 
         private void add(TokenUsageLedger row) {
             TokenUsageTotals totals = row.totals();

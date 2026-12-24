@@ -2,6 +2,8 @@ package com.summit.lx.user_configs.domain.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.summit.lx.shared.config.PlainLongSerializer;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.model.BusinessTimeZone;
 import lombok.AllArgsConstructor;
@@ -43,7 +45,14 @@ public class ProfileStats {
     private Boolean includeAutomation;
     /** 单日用量超限提醒开关。 */
     private Boolean dailyAlertEnabled;
-    /** 单日用量阈值（token）；0 表示不设阈值。 */
+    /**
+     * 单日用量阈值（token）；0 表示不设阈值。
+     *
+     * <p>{@link JsonSerialize} 不能省：全局把 {@code Long} 序列化成字符串（防雪花 ID 丢精度），
+     * 而统计量前端要拿去做比较 —— 收到 {@code "50000000"} 会静默回落成默认阈值，
+     * 保存开关时再把默认值写回去，等于把用户设的阈值覆盖掉。</p>
+     */
+    @JsonSerialize(using = PlainLongSerializer.class)
     private Long dailyAlertThresholdTokens;
     /** 热力图周首日：MONDAY / SUNDAY（纯前端展示）。 */
     private String weekStartsOn;

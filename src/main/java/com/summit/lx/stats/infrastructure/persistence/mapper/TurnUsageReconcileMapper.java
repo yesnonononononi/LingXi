@@ -33,6 +33,11 @@ public interface TurnUsageReconcileMapper {
      *       绝不能因为维度读不到就把这一轮的用量丢掉。</li>
      *   <li><b>清空水位之前的轮次不再结算</b>：用户重置过统计后，这些轮次已经不该回到账本 ——
      *       删账本容易，难的是删完不被下一次对账原样写回来。</li>
+     *   <li><b>终态时刻与用时也算差异</b>：resume 后未再调模型就收口（审批失败、取消）的轮次，
+     *       Token 一列没变但 {@code completed_at} 变了 —— 不计入差集的话，账本里的归属日与
+     *       {@code task_millis} 会永远停在上一次收口的值，最长任务用时被低估。</li>
+     *   <li><b>不要把账本列改回 {@code NULL}</b>：{@code updateById} 只写非空字段，
+     *       把 {@code NULL} 也算作差异会让这些行永远处于待结算状态。</li>
      * </ul>
      *
      * @param tzOffsetMinutes UTC 换算到结算本地日要加的分钟数（东八区 = 480）
@@ -79,7 +84,12 @@ public interface TurnUsageReconcileMapper {
             + " OR l.input_tokens <> COALESCE(c.input_token_count, 0)"
             + " OR l.output_tokens <> COALESCE(c.output_token_count, 0)"
             + " OR l.cache_tokens <> COALESCE(c.cache_tokens, 0)"
-            + " OR l.reasoning_tokens <> COALESCE(c.reasoning_tokens, 0))"
+            + " OR l.reasoning_tokens <> COALESCE(c.reasoning_tokens, 0)"
+            + " OR l.completed_at IS NULL"
+            + " OR l.completed_at <> c.completed_at"
+            + " OR (DATEDIFF('MILLISECOND', c.started_at, c.completed_at) IS NOT NULL"
+            + " AND (l.task_millis IS NULL"
+            + " OR l.task_millis <> DATEDIFF('MILLISECOND', c.started_at, c.completed_at))))"
             + " ) t"
             + " ORDER BY t.turn_id")
     List<TokenUsageLedgerPO> findPending(@Param("tzOffsetMinutes") int tzOffsetMinutes,
