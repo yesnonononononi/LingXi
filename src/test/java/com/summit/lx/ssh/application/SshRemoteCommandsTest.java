@@ -77,6 +77,12 @@ class SshRemoteCommandsTest {
         assertTrue(stop.contains("kill -TERM"));
         assertTrue(stop.contains("kill -KILL"));
         assertTrue(stop.contains("rm -f \"$pidfile\""));
+        assertTrue(stop.contains("$( (ps -eo pid,args"), "子 shell 命令替换必须与左括号留空，避免被解析为算术展开");
+        assertTrue(!stop.replace("i=$((i+1))", "").contains("$(("),
+                "除循环自增外不应出现 $((");
+        assertTrue(stop.contains("LX_ROOT=\"$HOME/.lingxi-remote/default\""));
+        assertTrue(stop.contains("--lingxi.home="));
+        assertTrue(stop.contains("!seen[$0]++"));
     }
 
     @Test

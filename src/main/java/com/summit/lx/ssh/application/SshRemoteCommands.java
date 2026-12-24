@@ -162,13 +162,19 @@ public final class SshRemoteCommands {
                 + " if [ -n \"$pid\" ] && kill -0 \"$pid\" 2>/dev/null; then echo running; else echo stopped; fi";
     }
 
-    /** 优雅停机：SIGTERM 等最多 10 秒，仍在就 SIGKILL，最后清掉 pid 文件。 */
+    /** 优雅停机：同时清理 pid 文件与同 profile 无 pid 文件的残留 Java 进程，SIGTERM 等最多 10 秒，仍在就 SIGKILL，最后清掉 pid 文件。 */
     public static String stop(String profile) {
         String base = rootExpression(profile);
         return "pidfile=" + base + "/backend.pid; pid=$(cat \"$pidfile\" 2>/dev/null || true);"
-                + " if [ -n \"$pid\" ] && kill -0 \"$pid\" 2>/dev/null; then kill -TERM \"$pid\" 2>/dev/null || true;"
-                + " i=0; while kill -0 \"$pid\" 2>/dev/null && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done;"
-                + " kill -KILL \"$pid\" 2>/dev/null || true; fi; rm -f \"$pidfile\"; echo stopped";
+                + " orphans=$( (ps -eo pid,args 2>/dev/null || ps -o pid,args 2>/dev/null)"
+                + " | LX_ROOT=" + base
+                + " awk '($2 ~ /(^|\\/)java$/) && index(\" \" $0 \" \", \" --lingxi.home=\" ENVIRON[\"LX_ROOT\"] \" \") > 0 { print $1 }' 2>/dev/null || true);"
+                + " pids=$(printf '%s\\n%s\\n' \"$pid\" \"$orphans\" | awk '/^[0-9]+$/ && !seen[$0]++' 2>/dev/null || printf '%s' \"$pid\");"
+                + " for p in $pids; do"
+                + " if kill -0 \"$p\" 2>/dev/null; then kill -TERM \"$p\" 2>/dev/null || true;"
+                + " i=0; while kill -0 \"$p\" 2>/dev/null && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done;"
+                + " kill -KILL \"$p\" 2>/dev/null || true; fi; done;"
+                + " rm -f \"$pidfile\"; echo stopped";
     }
 
     /**

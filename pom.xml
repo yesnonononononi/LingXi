@@ -258,6 +258,8 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
                 <configuration>
+                    <!-- 强制重写 jar 清单：防止仅 -Dlingxi.app.version 变化或此前无参打包后增量构建跳过，导致 Implementation-Version 滞留旧值。 -->
+                    <forceCreation>true</forceCreation>
                     <archive>
                         <manifestEntries>
                             <Implementation-Version>${lingxi.app.version}</Implementation-Version>

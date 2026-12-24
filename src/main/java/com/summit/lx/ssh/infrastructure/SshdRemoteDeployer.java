@@ -90,11 +90,11 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
                                  Path knownHostsFile, ConfigSyncMode configSyncMode) {
     }
 
-    private record PayloadPlan(ResolvedBundle bundle, String targetPlatform, boolean running,
+    private record PayloadPlan(ResolvedBundle bundle, String targetPlatform,
                                boolean appChanged, boolean runtimeChanged) {
     }
 
-    private record SyncOutcome(ConfigSyncReport report, boolean wroteConfig, boolean stoppedRunning) {
+    private record SyncOutcome(ConfigSyncReport report, boolean wroteConfig, boolean stoppedProcess) {
     }
 
     private record StreamTarget(String command, RemoteDeployStage stage, RemoteDeployFailureCode code,
@@ -168,16 +168,21 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
 
         execRequired(session, SshRemoteCommands.prepareRoot(profile), RemoteDeployStage.UPLOAD,
                 RemoteDeployFailureCode.UPLOAD_FAILED, "创建远端安装目录");
-        PayloadPlan plan = new PayloadPlan(bundle, platform.platformKey(), running, appChanged, runtimeChanged);
+        PayloadPlan plan = new PayloadPlan(bundle, platform.platformKey(), appChanged, runtimeChanged);
+        boolean stoppedProcess = false;
         if (restartNeeded) {
             replacePayload(session, ctx, plan);
+            stoppedProcess = true;
         }
-        boolean stoppedRunning = restartNeeded && running;
-        SyncOutcome sync = syncConfig(session, ctx, running && !stoppedRunning);
-        stoppedRunning = stoppedRunning || sync.stoppedRunning();
+        SyncOutcome sync = syncConfig(session, ctx, !stoppedProcess);
+        stoppedProcess = stoppedProcess || sync.stoppedProcess();
 
         int remotePort = remotePort(profile);
-        if (restartNeeded || !running || sync.wroteConfig() || stoppedRunning) {
+        if (restartNeeded || !running || sync.wroteConfig() || stoppedProcess) {
+            if (!stoppedProcess) {
+                execRequired(session, SshRemoteCommands.stop(profile), RemoteDeployStage.START,
+                        RemoteDeployFailureCode.START_FAILED, "清理远端残留进程");
+            }
             String javaCommand = useBundledRuntime ? BUNDLED_JAVA : DEFAULT_JAVA;
             execRequired(session, SshRemoteCommands.start(profile, javaCommand, bundle.jvmArgs(),
                             remotePort), RemoteDeployStage.START, RemoteDeployFailureCode.START_FAILED,
@@ -219,7 +224,7 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
     }
 
     /** 按同步模式把本机受管配置写入远端 config 目录：覆盖前强制备份并保留远端本机路径字段。 */
-    private SyncOutcome syncConfig(ClientSession session, DeployContext ctx, boolean stillRunning) throws Aborted {
+    private SyncOutcome syncConfig(ClientSession session, DeployContext ctx, boolean stopBeforeWrite) throws Aborted {
         ConfigSyncMode mode = ctx.configSyncMode();
         if (mode == ConfigSyncMode.NONE) {
             return new SyncOutcome(new ConfigSyncReport(ConfigSyncReport.Status.SKIPPED_DISABLED,
@@ -246,7 +251,7 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
         }
 
         boolean stopped = false;
-        if (stillRunning) {
+        if (stopBeforeWrite) {
             execRequired(session, SshRemoteCommands.stop(profile), RemoteDeployStage.SYNC_CONFIG,
                     RemoteDeployFailureCode.CONFIG_SYNC_FAILED, "同步配置前停止远端后端");
             stopped = true;
@@ -294,10 +299,8 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
     private void replacePayload(ClientSession session, DeployContext ctx, PayloadPlan plan) throws Aborted {
         String profile = ctx.profile();
         ResolvedBundle bundle = plan.bundle();
-        if (plan.running()) {
-            execRequired(session, SshRemoteCommands.stop(profile), RemoteDeployStage.UPLOAD,
-                    RemoteDeployFailureCode.UPLOAD_FAILED, "停止远端后端");
-        }
+        execRequired(session, SshRemoteCommands.stop(profile), RemoteDeployStage.UPLOAD,
+                RemoteDeployFailureCode.UPLOAD_FAILED, "停止远端后端");
         if (plan.appChanged()) {
             uploadLayer(session, "app", bundle.appLayer(), profile);
         }
@@ -418,6 +421,11 @@ public class SshdRemoteDeployer implements SshRemoteDeployer {
                                 .timeout(Duration.ofSeconds(2)).GET().build(),
                         HttpResponse.BodyHandlers.discarding());
                 if (response.statusCode() == 200) {
+                    if ("stopped".equals(execQuiet(session, SshRemoteCommands.processState(profile)).trim())) {
+                        throw new Aborted(RemoteDeployStage.WAIT_READY, RemoteDeployFailureCode.START_FAILED,
+                                "远端后端已退出，但目标端口仍有响应（可能被其他进程占用）: "
+                                        + snippet(execQuiet(session, SshRemoteCommands.tailLog(profile))));
+                    }
                     return;
                 }
                 if (response.statusCode() != 503) {
