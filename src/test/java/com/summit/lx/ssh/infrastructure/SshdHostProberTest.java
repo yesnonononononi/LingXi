@@ -6,6 +6,11 @@ import com.summit.lx.ssh.domain.model.SshProbeResult.HostKeyStatus;
 import com.summit.lx.ssh.domain.model.SshTarget;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter;
+import org.apache.sshd.common.kex.KeyExchange;
+import org.apache.sshd.common.kex.KeyExchangeFactory;
+import org.apache.sshd.common.keyprovider.KeyPairProvider;
+import org.apache.sshd.common.session.Session;
+import org.apache.sshd.common.util.security.SecurityUtils;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.auth.pubkey.AcceptAllPublickeyAuthenticator;
 import org.apache.sshd.server.auth.pubkey.PublickeyAuthenticator;
@@ -146,6 +151,65 @@ class SshdHostProberTest {
 
         assertEquals(FailureCode.PROXY_JUMP_UNSUPPORTED, result.failure().code());
         assertEquals(HostKeyStatus.NOT_REACHED, result.hostKeyStatus());
+    }
+
+    @Test
+    void ed25519HostKeyAndIdentityKeyIsReady() throws Exception {
+        assertTrue(SecurityUtils.isEDDSACurveSupported(), "运行环境应支持 Ed25519");
+        KeyPairGenerator edGenerator = SecurityUtils.getKeyPairGenerator("Ed25519");
+        KeyPair serverHostKey = edGenerator.generateKeyPair();
+        KeyPair clientKey = edGenerator.generateKeyPair();
+        Path clientKeyFile = workDir.resolve("id_ed25519_probe");
+        try (OutputStream out = Files.newOutputStream(clientKeyFile)) {
+            OpenSSHKeyPairResourceWriter.INSTANCE.writePrivateKey(clientKey, "probe", null, out);
+        }
+        server = SshServer.setUpDefaultServer();
+        server.setHost("127.0.0.1");
+        server.setPort(0);
+        server.setKeyPairProvider(KeyPairProvider.wrap(serverHostKey));
+        server.setPublickeyAuthenticator((username, key, session) -> true);
+        server.start();
+        knownHostsFile = workDir.resolve("known_hosts");
+        target = new SshTarget("127.0.0.1", server.getPort(), "probe",
+                List.of(clientKeyFile.toString()), null);
+        writeKnownHostEntry(serverHostKey.getPublic());
+
+        SshProbeResult result = prober.probe(target, knownHostsFile);
+
+        assertTrue(result.ready(), () -> String.valueOf(result.failure()));
+        assertEquals(HostKeyStatus.MATCHED, result.hostKeyStatus());
+        assertTrue(result.hostKeyFingerprint().startsWith("SHA256:"));
+    }
+
+    @Test
+    void keyExchangeFailureReportsActualCause() throws Exception {
+        server = SshServer.setUpDefaultServer();
+        server.setHost("127.0.0.1");
+        server.setPort(0);
+        server.setKeyPairProvider(KeyPairProvider.wrap(generateKeyPair()));
+        // 仅通告客户端不支持的 KEX 算法，复现客户端协商失败抛 SshException 的路径
+        server.setKeyExchangeFactories(List.of(new KeyExchangeFactory() {
+            @Override
+            public String getName() {
+                return "unsupported-kex@test";
+            }
+
+            @Override
+            public KeyExchange createKeyExchange(Session session) {
+                throw new UnsupportedOperationException("unsupported-kex@test");
+            }
+        }));
+        server.setPublickeyAuthenticator((username, key, session) -> true);
+        server.start();
+        knownHostsFile = workDir.resolve("known_hosts");
+        target = new SshTarget("127.0.0.1", server.getPort(), "probe", List.of(), null);
+
+        SshProbeResult result = prober.probe(target, knownHostsFile);
+
+        assertFalse(result.ready());
+        assertEquals(FailureCode.HANDSHAKE_FAILED, result.failure().code());
+        assertTrue(result.failure().message().contains("Unable to negotiate"),
+                () -> "应透出真实握手异常而非泛化文案: " + result.failure().message());
     }
 
     private void startServer(PublickeyAuthenticator authenticator) throws Exception {

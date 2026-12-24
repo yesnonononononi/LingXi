@@ -41,6 +41,8 @@
         <acp-sdk.version>0.84.0</acp-sdk.version>
         <!-- SSH 客户端与服务端同一套实现：SSH 主机探测用它完成密钥交换、公钥认证与 known_hosts 校验。 -->
         <sshd.version>2.21.0</sshd.version>
+        <!-- 与 Apache MINA SSHD 2.21.0 对齐，用于开启 ssh-ed25519 主机密钥协商与现代私钥解析。 -->
+        <bouncycastle.version>1.87</bouncycastle.version>
         <lingxi-starter>1.1.9</lingxi-starter>
         <ddd-starter>1.1.0</ddd-starter>
         <!-- 变异测试（Pitest）：用法与结果解读见 docs/mutation-testing.md -->
@@ -224,6 +226,17 @@
             <groupId>org.apache.sshd</groupId>
             <artifactId>sshd-core</artifactId>
             <version>${sshd.version}</version>
+        </dependency>
+        <!-- MINA SSHD 的 Ed25519 / 现代加密算法提供者；bcpkix 配套支持 BouncyCastleKeyPairResourceParser。 -->
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcpkix-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
         </dependency>
     </dependencies>
 

@@ -19,6 +19,8 @@ import org.apache.sshd.common.config.keys.FilePasswordProvider;
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.digest.BuiltinDigests;
 import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
+import org.apache.sshd.common.session.Session;
+import org.apache.sshd.common.session.SessionListener;
 import org.apache.sshd.common.util.io.resource.PathResource;
 import org.apache.sshd.common.util.security.SecurityUtils;
 import org.springframework.stereotype.Component;
@@ -43,6 +45,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 用 Apache MINA SSHD 做的探测实现：TCP 连通 → SSH 握手（校验 host key）→ 公钥认证。
@@ -62,6 +65,9 @@ public class SshdHostProber implements SshHostProber {
     private static final List<String> DEFAULT_IDENTITY_NAMES =
             List.of("id_ed25519", "id_ecdsa", "id_rsa", "id_dsa");
 
+    private record ProbeContext(SshTarget target, Path knownHostsFile, long startedAt) {
+    }
+
     @Override
     public SshProbeResult probe(SshTarget target, Path knownHostsFile) {
         long startedAt = System.nanoTime();
@@ -77,15 +83,23 @@ public class SshdHostProber implements SshHostProber {
         }
         KeyTrackingVerifier verifier = new KeyTrackingVerifier(
                 new KnownHostsServerKeyVerifier(RejectAllServerKeyVerifier.INSTANCE, knownHostsFile));
+        AtomicReference<Throwable> sessionFailure = new AtomicReference<>();
         SshClient client = SshClient.setUpDefaultClient();
         client.setServerKeyVerifier(verifier);
         // 目标已是解析后的生效值：不让 sshd 再读一遍 ~/.ssh/config，避免两套解析口径
         client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
         // 探测只使用显式加载到 session 的私钥，不让 sshd 后台扫描本机 ~/.ssh 默认私钥
         client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
+        client.addSessionListener(new SessionListener() {
+            @Override
+            public void sessionException(Session session, Throwable t) {
+                sessionFailure.compareAndSet(null, t);
+            }
+        });
+        ProbeContext context = new ProbeContext(target, knownHostsFile, startedAt);
         try {
             client.start();
-            return connectAndAuthenticate(client, target, verifier, knownHostsFile, startedAt);
+            return connectAndAuthenticate(client, context, verifier, sessionFailure);
         } finally {
             if (client.isStarted()) {
                 client.stop();
@@ -117,8 +131,11 @@ public class SshdHostProber implements SshHostProber {
                 new Failure(code, message), elapsedMillis(startedAt));
     }
 
-    private SshProbeResult connectAndAuthenticate(SshClient client, SshTarget target,
-                                                  KeyTrackingVerifier verifier, Path knownHostsFile, long startedAt) {
+    private SshProbeResult connectAndAuthenticate(SshClient client, ProbeContext context,
+                                                  KeyTrackingVerifier verifier,
+                                                  AtomicReference<Throwable> sessionFailure) {
+        SshTarget target = context.target();
+        long startedAt = context.startedAt();
         ClientSession session;
         try {
             // 这里的 verify 只等到 TCP 连上：握手与主机 key 校验在密钥交换阶段完成
@@ -136,7 +153,7 @@ public class SshdHostProber implements SshHostProber {
             Set<ClientSessionEvent> state = session.waitFor(
                     EnumSet.of(ClientSessionEvent.WAIT_AUTH, ClientSessionEvent.CLOSED), HANDSHAKE_TIMEOUT_MILLIS);
             if (!state.contains(ClientSessionEvent.WAIT_AUTH)) {
-                return handshakeFailure(target, verifier, knownHostsFile, state, startedAt);
+                return handshakeFailure(context, verifier, state, sessionFailure.get());
             }
             return authenticate(session, target, verifier, startedAt);
         } finally {
@@ -145,12 +162,14 @@ public class SshdHostProber implements SshHostProber {
     }
 
     /** 握手阶段失败要分清三件事：主机 key 被拒、host key 未知或变了、协议本身不通。 */
-    private SshProbeResult handshakeFailure(SshTarget target, KeyTrackingVerifier verifier,
-                                            Path knownHostsFile, Set<ClientSessionEvent> state, long startedAt) {
+    private SshProbeResult handshakeFailure(ProbeContext context, KeyTrackingVerifier verifier,
+                                            Set<ClientSessionEvent> state, Throwable sessionFailure) {
+        SshTarget target = context.target();
+        long startedAt = context.startedAt();
         KeyTrackingVerifier.Verdict verdict = verifier.verdict();
         String fingerprint = verdict == null ? null : fingerprint(verdict.key());
         if (verdict != null && !verdict.accepted()) {
-            HostKeyStatus status = classifyHostKey(target, knownHostsFile);
+            HostKeyStatus status = classifyHostKey(target, context.knownHostsFile());
             boolean changed = status == HostKeyStatus.MISMATCH;
             String prefix = changed ? "主机指纹与 known_hosts 记录不一致: " : "主机指纹未记录在 known_hosts: ";
             return new SshProbeResult(target, null, fingerprint, status,
@@ -162,6 +181,14 @@ public class SshdHostProber implements SshHostProber {
         HostKeyStatus status = verdict != null && verdict.accepted()
                 ? HostKeyStatus.MATCHED
                 : HostKeyStatus.NOT_REACHED;
+        if (closed && sessionFailure != null) {
+            FailureCode code = causedByTimeout(sessionFailure)
+                    ? FailureCode.HANDSHAKE_TIMEOUT
+                    : FailureCode.HANDSHAKE_FAILED;
+            return new SshProbeResult(target, null, fingerprint, status,
+                    new Failure(code, "SSH 握手失败: " + messageOf(sessionFailure)),
+                    elapsedMillis(startedAt));
+        }
         return new SshProbeResult(target, null, fingerprint, status,
                 new Failure(closed ? FailureCode.HANDSHAKE_FAILED : FailureCode.HANDSHAKE_TIMEOUT,
                         closed ? "SSH 握手失败：对端在密钥交换阶段关闭了连接" : "SSH 握手超时"),
