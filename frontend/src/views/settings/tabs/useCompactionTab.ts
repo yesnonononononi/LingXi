@@ -8,6 +8,12 @@ import {t} from '../../../i18n';
 import type {CompactionParamsVO, ModelConfigVO, ProviderModelGroupVO, ReasoningEffort} from '../../../types/chat';
 import type {SelectOption} from '../../../types/ui';
 import type {TranscriptionMode} from '../../../utils/enum';
+import {
+  CUSTOM_REASONING_EFFORT,
+  isCustomReasoningEffort,
+  normalizeReasoningEffort,
+  validateReasoningEffort,
+} from '../../../utils/enum';
 import {reasoningEffortOptions} from '../../../composables/useReasoningEffort';
 import {formatBytes} from '../../../types/update';
 import {isChatModel, isImageModel, isSpeechModel, isTranscriptionModel} from '../../../utils/modelCapabilities';
@@ -111,19 +117,54 @@ export function useCompactionTab() {
   }
 
   // ---- 旁路思考强度 ----
-  /** 当前档位：'' = 沿用全局，其余是预设档位字面量。 */
+  /** 当前档位：'' = 沿用全局；命中预设以外即自定义强度。 */
   const bypassEffort = computed<ReasoningEffort | ''>(() => store.bypassReasoningEffort);
   const bypassEffortOptions = computed<SelectOption<string>[]>(() => [
     {value: '', label: t('settings.compaction.bypassEffortFollowGlobal')},
     ...reasoningEffortOptions.map(option => ({value: option.value as string, label: option.label})),
+    {value: CUSTOM_REASONING_EFFORT, label: t('reasoning.customOption')},
   ]);
   const bypassEffortDisabled = computed(() => !store.loaded || loading.value
     || store.savingKeys.has('bypassReasoningEffort'));
+  /** 自定义输入态：选「自定义…」展开输入框，合法才落库，失败保留现场供重试。 */
+  const bypassEffortCustomOpen = ref(false);
+  const bypassEffortDraft = ref('');
+  const bypassEffortError = ref('');
+  const bypassEffortMode = computed(() => (bypassEffortCustomOpen.value ? CUSTOM_REASONING_EFFORT : bypassEffort.value));
+
+  async function saveBypassEffort(value: string): Promise<boolean> {
+    const ok = await store.patch('bypassReasoningEffort', value, {bypassReasoningEffort: value || null});
+    if (!ok) toast(t('settings.compaction.saveFailed'), 'danger');
+    return ok;
+  }
 
   async function chooseBypassEffort(value: string) {
-    if (bypassEffortDisabled.value || value === bypassEffort.value) return;
-    if (!await store.patch('bypassReasoningEffort', value, {bypassReasoningEffort: value || null})) {
-      toast(t('settings.compaction.saveFailed'), 'danger');
+    if (bypassEffortDisabled.value) return;
+    bypassEffortError.value = '';
+    if (value === CUSTOM_REASONING_EFFORT) {
+      bypassEffortDraft.value = isCustomReasoningEffort(bypassEffort.value) ? bypassEffort.value : '';
+      bypassEffortCustomOpen.value = true;
+      return;
+    }
+    bypassEffortCustomOpen.value = false;
+    if (value === bypassEffort.value) return;
+    await saveBypassEffort(value);
+  }
+
+  async function confirmBypassEffortCustom() {
+    if (bypassEffortDisabled.value || !bypassEffortCustomOpen.value) return;
+    const reason = validateReasoningEffort(bypassEffortDraft.value);
+    if (reason !== null) {
+      bypassEffortError.value = reason === 'tooLong'
+        ? t('reasoning.invalidTooLong')
+        : reason === 'whitespace'
+          ? t('reasoning.invalidWhitespace')
+          : t('reasoning.invalidEmpty');
+      return;
+    }
+    bypassEffortError.value = '';
+    if (await saveBypassEffort(normalizeReasoningEffort(bypassEffortDraft.value) ?? '')) {
+      bypassEffortCustomOpen.value = false;
     }
   }
 
@@ -604,7 +645,9 @@ export function useCompactionTab() {
     store,
     bypassSelectedId, bypassOptions, bypassDisabled, bypassUnavailable, bypassMissingKey,
     chooseBypass,
-    bypassEffort, bypassEffortOptions, bypassEffortDisabled, chooseBypassEffort,
+    bypassEffortMode, bypassEffortOptions, bypassEffortDisabled,
+    bypassEffortCustomOpen, bypassEffortDraft, bypassEffortError,
+    chooseBypassEffort, confirmBypassEffortCustom,
     bypassSwitches, bypassNotConfigured, readyModelsEmpty,
     imageSelectedId, imageOptions, imageUnavailable, imageDisabled,
     imageLimitDraft, chooseImage, saveImageLimit,

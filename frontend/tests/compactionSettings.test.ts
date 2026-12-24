@@ -6,6 +6,7 @@ import {ModelAPI} from '../src/services/model';
 import {AgentAPI} from '../src/services/agent';
 import {CompactionSettingsAPI} from '../src/services/compaction';
 import {useCompactionTab} from '../src/views/settings/tabs/useCompactionTab';
+import {CUSTOM_REASONING_EFFORT} from '../src/utils/enum';
 import {t as translate} from '../src/i18n';
 import {messages} from '../src/i18n/messages';
 import {useToast} from '../src/composables/useToast';
@@ -107,14 +108,39 @@ test('旁路思考强度：预设档位落值，「沿用全局」写回 null', 
   const state = useCompactionTab();
   await state.load();
 
-  // 首项是「沿用全局」（空值），其余是预设档位
+  // 首项是「沿用全局」（空值），预设档位与自定义入口都在同一张表里
   assert.equal(state.bypassEffortOptions.value[0].value, '');
-  assert.ok(state.bypassEffortOptions.value.some(option => option.value === 'xhigh'));
-  assert.equal(state.bypassEffort.value, '', '未配旁路档位时回显沿用全局');
+  assert.equal(state.bypassEffortOptions.value.at(-1)?.value, CUSTOM_REASONING_EFFORT);
+  assert.equal(state.bypassEffortMode.value, '', '未配旁路档位时回显沿用全局');
 
   await state.chooseBypassEffort('xhigh');
   await state.chooseBypassEffort('');
   assert.deepEqual(writes, [{bypassReasoningEffort: 'xhigh'}, {bypassReasoningEffort: null}]);
+});
+
+test('旁路思考强度：自定义强度按形态校验，合法才落库', async (t) => {
+  const writes: unknown[] = [];
+  mockReads(t, {bypassModelId: '11'});
+  t.mock.method(UserConfigAPI, 'updateCurrent', async (payload: unknown) => {
+    writes.push(payload);
+    return {code: 1};
+  });
+  const state = useCompactionTab();
+  await state.load();
+
+  await state.chooseBypassEffort(CUSTOM_REASONING_EFFORT);
+  assert.equal(state.bypassEffortCustomOpen.value, true);
+
+  state.bypassEffortDraft.value = 'two words';
+  await state.confirmBypassEffortCustom();
+  assert.equal(state.bypassEffortError.value, translate('reasoning.invalidWhitespace'));
+  assert.deepEqual(writes, []);
+
+  state.bypassEffortDraft.value = 'ultra';
+  await state.confirmBypassEffortCustom();
+  assert.deepEqual(writes, [{bypassReasoningEffort: 'ultra'}]);
+  assert.equal(state.bypassEffortCustomOpen.value, false);
+  assert.equal(state.bypassEffortMode.value, 'ultra');
 });
 
 test('开关开着但旁路模型没配：给出警告而不是拦截保存', async (t) => {

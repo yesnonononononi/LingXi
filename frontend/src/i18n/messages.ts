@@ -693,6 +693,13 @@ export const messages: MessageSchema = {
     },
     reasoning: {
       saveFailed: '思考强度保存失败，已恢复原值，请重新选择',
+      customOption: '自定义…',
+      customPlaceholder: '如 minimal / ultra',
+      customHint: '1–32 个字符，不含空白或控制字符，将原样透传给模型接口。',
+      customConfirm: '确定',
+      invalidEmpty: '请输入自定义思考强度',
+      invalidTooLong: '思考强度不能超过 32 个字符',
+      invalidWhitespace: '思考强度不能包含空白或控制字符',
     },
     contextWindow: {
       saveFailed: '上下文窗口档位保存失败，已恢复原值，请重新选择',
@@ -3585,6 +3592,13 @@ export const messages: MessageSchema = {
     },
     reasoning: {
       saveFailed: 'Failed to save the reasoning effort. It has been reverted; please choose again.',
+      customOption: 'Custom…',
+      customPlaceholder: 'e.g. minimal / ultra',
+      customHint: '1–32 characters without spaces or control characters; sent verbatim to the model endpoint.',
+      customConfirm: 'Apply',
+      invalidEmpty: 'Enter a custom reasoning effort',
+      invalidTooLong: 'Reasoning effort must be at most 32 characters',
+      invalidWhitespace: 'Reasoning effort cannot contain spaces or control characters',
     },
     contextWindow: {
       saveFailed: 'Failed to save the context window preset. It has been reverted; please choose again.',

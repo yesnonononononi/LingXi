@@ -35,15 +35,54 @@ export function normalizePermissionMode(
 export const WORKSPACE_ENV_TYPES = ['SAND_BOX', 'LOCAL', 'NONE'] as const;
 export type WorkspaceEnvType = (typeof WORKSPACE_ENV_TYPES)[number];
 
-/** 思考深度档位：对应后端 UserConfig.reasoning_effort（小写字面量） */
+/** 思考深度预设档位：对应后端 ReasoningEffortPreset（小写字面量） */
 export const REASONING_EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
-export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+export type ReasoningEffortPreset = (typeof REASONING_EFFORTS)[number];
+/** 思考深度值：预设档位或透传给模型端点的自定义强度字符串。 */
+export type ReasoningEffort = ReasoningEffortPreset | (string & {});
+/** 自定义思考强度的长度上限，与后端 `ReasoningEffortPlan.MAX_STRENGTH_LENGTH` 一致。 */
+export const REASONING_EFFORT_MAX_LENGTH = 32;
+/** UI 下拉/菜单里的「自定义…」哨兵值，仅用于切换输入态，绝不落库。 */
+export const CUSTOM_REASONING_EFFORT = '__custom__';
 
-/** 归一化思考深度：后端可能下发大写或带空格，识别不了回落缺省 low */
+export type ReasoningEffortInvalidReason = 'empty' | 'tooLong' | 'whitespace';
+
+/** 是否命中预设思考强度档位（忽略大小写）。 */
+export function isPresetReasoningEffort(raw: unknown): raw is ReasoningEffortPreset {
+  if (typeof raw !== 'string') return false;
+  const normalized = raw.trim().toLowerCase();
+  return (REASONING_EFFORTS as readonly string[]).includes(normalized);
+}
+
+/** 是否为非空且不在预设列表里的自定义思考强度值。 */
+export function isCustomReasoningEffort(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 && !isPresetReasoningEffort(trimmed);
+}
+
+/** 校验思考强度值是否合法（与后端 `ReasoningEffortPlan.invalidValueReason` 对齐）。 */
+export function validateReasoningEffort(raw: unknown): ReasoningEffortInvalidReason | null {
+  if (typeof raw !== 'string') return 'empty';
+  const trimmed = raw.trim();
+  if (!trimmed) return 'empty';
+  if (trimmed.length > REASONING_EFFORT_MAX_LENGTH) return 'tooLong';
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (/\s/.test(trimmed[i]) || code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      return 'whitespace';
+    }
+  }
+  return null;
+}
+
+/** 归一化思考深度：预设档位统一转小写；合法自定义强度原样保留；非法值回落 fallback。 */
 export function normalizeReasoningEffort(raw: unknown, fallback?: ReasoningEffort): ReasoningEffort | undefined {
   if (typeof raw !== 'string') return fallback;
-  const normalized = raw.trim().toLowerCase() as ReasoningEffort;
-  return REASONING_EFFORTS.includes(normalized) ? normalized : fallback;
+  const trimmed = raw.trim();
+  if (!trimmed || validateReasoningEffort(trimmed) !== null) return fallback;
+  const lower = trimmed.toLowerCase();
+  return (REASONING_EFFORTS as readonly string[]).includes(lower) ? lower : trimmed;
 }
 
 /**

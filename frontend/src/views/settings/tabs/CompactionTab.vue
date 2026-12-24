@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, useId} from 'vue';
 import {useI18n} from '../../../i18n';
+import {REASONING_EFFORT_MAX_LENGTH} from '../../../utils/enum';
 import {useCompactionTab} from './useCompactionTab';
 import LocalSpeechModelTable from './LocalSpeechModelTable.vue';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
@@ -31,10 +32,14 @@ const {
   bypassUnavailable,
   bypassMissingKey,
   chooseBypass,
-  bypassEffort,
+  bypassEffortMode,
   bypassEffortOptions,
   bypassEffortDisabled,
+  bypassEffortCustomOpen,
+  bypassEffortDraft,
+  bypassEffortError,
   chooseBypassEffort,
+  confirmBypassEffortCustom,
   bypassSwitches,
   bypassNotConfigured,
   readyModelsEmpty,
@@ -189,12 +194,27 @@ const maxTokensFill = computed(() => {
                 <SettingsSelect
                   :id="`${id}-bypass-effort`"
                   :label="t('settings.compaction.bypassEffort')"
-                  :model-value="bypassEffort"
+                  :model-value="bypassEffortMode"
                   :options="bypassEffortOptions"
                   :disabled="bypassEffortDisabled"
                   data-testid="bypass-effort-select"
                   @update:model-value="chooseBypassEffort"
                 />
+                <div v-if="bypassEffortCustomOpen" class="mt-2 space-y-1">
+                  <LxInput
+                    :id="`${id}-bypass-effort-custom`"
+                    v-model="bypassEffortDraft"
+                    :maxlength="REASONING_EFFORT_MAX_LENGTH"
+                    :placeholder="t('reasoning.customPlaceholder')"
+                    :disabled="bypassEffortDisabled"
+                    data-testid="bypass-effort-custom"
+                    class="h-9 w-full"
+                    @update:model-value="bypassEffortError = ''"
+                    @change="confirmBypassEffortCustom"
+                  />
+                  <p v-if="bypassEffortError" class="text-[11px] text-lx-danger">{{ bypassEffortError }}</p>
+                  <p v-else class="text-[11px] text-lx-muted">{{ t('reasoning.customHint') }}</p>
+                </div>
               </div>
             </div>
           </div>

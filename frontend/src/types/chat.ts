@@ -899,7 +899,7 @@ export type AgentPermissionMode =
   | 'DELEGATED_APPROVAL'
   | 'FULL_ACCESS';
 
-export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | (string & {});
 
 /** 通用配置视图对象 (对应后端 UserConfigVO) */
 export interface UserConfigVO {
