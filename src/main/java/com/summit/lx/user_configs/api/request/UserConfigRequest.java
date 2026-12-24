@@ -68,6 +68,21 @@ public class UserConfigRequest {
     /** 旁路开关：会话命名（空表示保持原值；显式布尔才是设置项） */
     private Boolean bypassSessionNaming;
 
+    /**
+     * 旁路调用的思考强度（预设档位或自定义强度）。
+     *
+     * <p>与 {@code bypassModelId} 同理：显式传 {@code null} 表示「沿用全局思考强度」，
+     * 不传表示「保持原值」。两者反序列化后都是 null，只能靠 setter 有没有被调用区分。</p>
+     */
+    @JsonSetter("bypassReasoningEffort")
+    public void markBypassReasoningEffortPresent(String bypassReasoningEffort) {
+        this.bypassReasoningEffort = bypassReasoningEffort;
+        this.bypassReasoningEffortPresent = true;
+    }
+
+    private String bypassReasoningEffort;
+    private boolean bypassReasoningEffortPresent;
+
     private Long imageModelId;
     private boolean imageModelIdPresent;
     private Integer imageGenerationMaxCalls;

@@ -127,7 +127,7 @@ class InstructionPredictPersistenceTest {
         SettingsProvider settings = mock(SettingsProvider.class);
         when(settings.current()).thenReturn(Optional.empty());
         ModelService models = mock(ModelService.class);
-        when(models.runtimeConfig(any(), any())).thenReturn(TextModelConfig.builder()
+        when(models.bypassRuntimeConfig(any(), any())).thenReturn(TextModelConfig.builder()
                 .baseUrl("https://example.invalid/v1").apiKey("key").modelName("predict-model").build());
         return new InstructionServiceImpl(repository, sessions, messages, turns, pendingChats, userConfigs, models,
                 settings, gateway, new InstructionTextReader(JSON));

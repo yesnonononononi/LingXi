@@ -221,7 +221,7 @@ public class InstructionServiceImpl implements InstructionService {
     private String predict(Long modelId, PredictionContextAssembler.PredictionContext context) {
         SettingsView settings = settingsProvider.current().orElse(null);
         // 预测不是对话：不回传思考、只给一句话的预算，超时也按短请求收敛。
-        TextModelConfig config = modelService.runtimeConfig(modelId, settings).toBuilder()
+        TextModelConfig config = modelService.bypassRuntimeConfig(modelId, settings).toBuilder()
                 .returnThinking(false)
                 .sendThinking(false)
                 .maxTokens(PREDICT_MAX_TOKENS)

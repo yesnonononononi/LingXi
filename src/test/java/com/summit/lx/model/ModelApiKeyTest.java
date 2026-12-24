@@ -11,6 +11,8 @@ import com.summit.lx.model.domain.repo.ModelConfigRepository;
 import com.summit.lx.provider.application.service.ProviderConfigService;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.model.PageSlice;
+import com.summit.lx.user_configs.application.vo.BypassSettings;
+import com.summit.lx.user_configs.application.vo.SettingsView;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -125,6 +127,22 @@ class ModelApiKeyTest {
     @Test void runtimeConfigUsesOriginalDatabaseKey() {
         when(repository.findById(1L)).thenReturn(Optional.of(model("0123456789")));
         assertEquals("0123456789", service.runtimeConfig(1L, null).getApiKey());
+    }
+
+    @Test void bypassConfigTakesItsOwnEffortAndFallsBackToTheGlobalOne() {
+        when(repository.findById(1L)).thenReturn(Optional.of(model("key")));
+        SettingsView ownEffort = SettingsView.builder()
+                .reasoningEffort("high")
+                .bypass(new BypassSettings(1L, "minimal", false, false, false, false))
+                .build();
+        assertEquals("minimal", service.bypassRuntimeConfig(1L, ownEffort).getReasoningEffort());
+
+        SettingsView followGlobal = SettingsView.builder()
+                .reasoningEffort("high")
+                .bypass(new BypassSettings(1L, null, false, false, false, false))
+                .build();
+        assertEquals("high", service.bypassRuntimeConfig(1L, followGlobal).getReasoningEffort(),
+                "没配旁路思考强度时沿用全局档位");
     }
 
     @Test void runtimeConfigRejectsMissingAndIncompleteModels() {

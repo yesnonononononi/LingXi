@@ -3,6 +3,7 @@ import test from 'node:test';
 import {createPinia, setActivePinia} from 'pinia';
 import {UserConfigAPI} from '../src/services/userConfig';
 import {ModelAPI} from '../src/services/model';
+import {AgentAPI} from '../src/services/agent';
 import {CompactionSettingsAPI} from '../src/services/compaction';
 import {useCompactionTab} from '../src/views/settings/tabs/useCompactionTab';
 import {t as translate} from '../src/i18n';
@@ -39,6 +40,8 @@ const catalog = {
 
 function mockReads(t: any, config: Record<string, unknown>) {
   t.mock.method(UserConfigAPI, 'current', async () => ({code: 1, data: config}));
+  // 全局配置载入要顺带对齐默认智能体的权限档位，这里给一份最小可用记录。
+  t.mock.method(AgentAPI, 'defaultAgent', async () => ({code: 1, data: {id: 1, permissionMode: 'APPROVAL_REQUIRED'}}));
   t.mock.method(ModelAPI, 'catalog', async () => catalog);
   t.mock.method(CompactionSettingsAPI, 'params', async () => ({code: 1, data: {modelThreshold: 0.85}}));
 }
@@ -92,6 +95,26 @@ test('四个旁路开关各自独立落库，不与模型字段互相牵连', as
     {bypassSessionNaming: true},
     {autoMemoryDistill: true},
   ]);
+});
+
+test('旁路思考强度：预设档位落值，「沿用全局」写回 null', async (t) => {
+  const writes: unknown[] = [];
+  mockReads(t, {bypassModelId: '11'});
+  t.mock.method(UserConfigAPI, 'updateCurrent', async (payload: unknown) => {
+    writes.push(payload);
+    return {code: 1};
+  });
+  const state = useCompactionTab();
+  await state.load();
+
+  // 首项是「沿用全局」（空值），其余是预设档位
+  assert.equal(state.bypassEffortOptions.value[0].value, '');
+  assert.ok(state.bypassEffortOptions.value.some(option => option.value === 'xhigh'));
+  assert.equal(state.bypassEffort.value, '', '未配旁路档位时回显沿用全局');
+
+  await state.chooseBypassEffort('xhigh');
+  await state.chooseBypassEffort('');
+  assert.deepEqual(writes, [{bypassReasoningEffort: 'xhigh'}, {bypassReasoningEffort: null}]);
 });
 
 test('开关开着但旁路模型没配：给出警告而不是拦截保存', async (t) => {
@@ -207,6 +230,7 @@ test('旁路配置的文案在中英两套里都有真值，没有漏键', () =>
     'title', 'subtitle', 'back',
     'bypassTitle', 'bypassHelp', 'bypassChoose', 'bypassNone',
     'bypassNotConfigured', 'bypassUnavailable', 'bypassMissingKey',
+    'bypassEffort', 'bypassEffortHelp', 'bypassEffortFollowGlobal',
     'switchCompaction', 'switchCompactionHelp',
     'switchPrediction', 'switchPredictionHelp',
     'switchSessionNaming', 'switchSessionNamingHelp',

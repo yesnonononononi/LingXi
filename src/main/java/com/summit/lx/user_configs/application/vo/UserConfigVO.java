@@ -44,6 +44,8 @@ public class UserConfigVO {
     /** 文本旁路模型（关联 model_config.id）；空表示未配置，所有旁路功能跳过。 */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long bypassModelId;
+    /** 旁路调用的思考强度（预设或自定义强度）；空表示沿用全局思考强度。 */
+    private String bypassReasoningEffort;
     /** 旁路开关：上下文压缩；未设置已归一为 false（关闭）。 */
     private Boolean bypassCompaction;
     /** 旁路开关：指令预测；未设置已归一为 false（关闭）。 */

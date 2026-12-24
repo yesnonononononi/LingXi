@@ -56,13 +56,13 @@ class AskAiServiceTest {
             .maxTokens(258000)
             .reasoningEffort("medium")
             .teamSize(10)
-            .bypass(new BypassSettings(BYPASS_MODEL_ID, false, false, false, false))
+            .bypass(new BypassSettings(BYPASS_MODEL_ID, null, false, false, false, false))
             .build();
 
     @BeforeEach
     void configureModel() {
         when(settings.current()).thenReturn(Optional.of(current));
-        when(models.runtimeConfig(any(), eq(current))).thenReturn(TextModelConfig.builder()
+        when(models.bypassRuntimeConfig(any(), eq(current))).thenReturn(TextModelConfig.builder()
                 .baseUrl("https://example.invalid/v1").apiKey("test-key").modelName("text-model").build());
         when(chat.call(any(), anyList())).thenReturn(response("这段指的是把请求合并发送。"));
     }
@@ -74,7 +74,7 @@ class AskAiServiceTest {
         AskAiResult result = service.ask(query);
         assertEquals("这段指的是把请求合并发送。", result.answer());
         assertFalse(result.conversationId().isBlank(), "首轮必须发放对话标识，续聊要靠它");
-        verify(models).runtimeConfig(BYPASS_MODEL_ID, current);
+        verify(models).bypassRuntimeConfig(BYPASS_MODEL_ID, current);
 
         ArgumentCaptor<TextModelConfig> config = ArgumentCaptor.forClass(TextModelConfig.class);
         ArgumentCaptor<List<Message>> messages = messagesCaptor();
@@ -231,7 +231,7 @@ class AskAiServiceTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(1))
                 .andExpect(jsonPath("$.data.answer").value("这段指的是把请求合并发送。"))
                 .andExpect(jsonPath("$.data.conversationId").isNotEmpty());
-        verify(models, atLeastOnce()).runtimeConfig(BYPASS_MODEL_ID, current);
+        verify(models, atLeastOnce()).bypassRuntimeConfig(BYPASS_MODEL_ID, current);
         verify(models, never()).runtimeConfig(eq(9007199254740993L), any());
 
         when(chat.call(any(), anyList())).thenThrow(new IllegalStateException("provider-secret"));

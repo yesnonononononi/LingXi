@@ -5,9 +5,10 @@ import {CompactionSettingsAPI} from '../../../services/compaction';
 import {SpeechAPI, type LocalSpeechModelVO, type LocalSpeechOverviewVO, type SpeechCapability} from '../../../services/speech';
 import {isOk} from '../../../utils/api';
 import {t} from '../../../i18n';
-import type {CompactionParamsVO, ModelConfigVO, ProviderModelGroupVO} from '../../../types/chat';
+import type {CompactionParamsVO, ModelConfigVO, ProviderModelGroupVO, ReasoningEffort} from '../../../types/chat';
 import type {SelectOption} from '../../../types/ui';
 import type {TranscriptionMode} from '../../../utils/enum';
+import {reasoningEffortOptions} from '../../../composables/useReasoningEffort';
 import {formatBytes} from '../../../types/update';
 import {isChatModel, isImageModel, isSpeechModel, isTranscriptionModel} from '../../../utils/modelCapabilities';
 import {providerGroupedOptions} from '../../../utils/modelOptions';
@@ -105,6 +106,23 @@ export function useCompactionTab() {
     if (bypassDisabled.value) return;
     const id = value || null;
     if (!await store.patch('bypassModelId', id, {bypassModelId: id})) {
+      toast(t('settings.compaction.saveFailed'), 'danger');
+    }
+  }
+
+  // ---- 旁路思考强度 ----
+  /** 当前档位：'' = 沿用全局，其余是预设档位字面量。 */
+  const bypassEffort = computed<ReasoningEffort | ''>(() => store.bypassReasoningEffort);
+  const bypassEffortOptions = computed<SelectOption<string>[]>(() => [
+    {value: '', label: t('settings.compaction.bypassEffortFollowGlobal')},
+    ...reasoningEffortOptions.map(option => ({value: option.value as string, label: option.label})),
+  ]);
+  const bypassEffortDisabled = computed(() => !store.loaded || loading.value
+    || store.savingKeys.has('bypassReasoningEffort'));
+
+  async function chooseBypassEffort(value: string) {
+    if (bypassEffortDisabled.value || value === bypassEffort.value) return;
+    if (!await store.patch('bypassReasoningEffort', value, {bypassReasoningEffort: value || null})) {
       toast(t('settings.compaction.saveFailed'), 'danger');
     }
   }
@@ -586,6 +604,7 @@ export function useCompactionTab() {
     store,
     bypassSelectedId, bypassOptions, bypassDisabled, bypassUnavailable, bypassMissingKey,
     chooseBypass,
+    bypassEffort, bypassEffortOptions, bypassEffortDisabled, chooseBypassEffort,
     bypassSwitches, bypassNotConfigured, readyModelsEmpty,
     imageSelectedId, imageOptions, imageUnavailable, imageDisabled,
     imageLimitDraft, chooseImage, saveImageLimit,

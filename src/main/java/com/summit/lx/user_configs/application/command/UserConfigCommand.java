@@ -28,6 +28,9 @@ public record UserConfigCommand(
         /** 文本旁路模型；显式传 null 才清除，靠 {@link #bypassModelIdPresent} 区分「没传」。 */
         Long bypassModelId,
         boolean bypassModelIdPresent,
+        /** 旁路调用的思考强度；显式传 null 才回到「沿用全局」，靠 {@link #bypassReasoningEffortPresent} 区分「没传」。 */
+        String bypassReasoningEffort,
+        boolean bypassReasoningEffortPresent,
         /** 旁路开关：上下文压缩 / 指令预测 / 会话命名；null 表示保持原值。 */
         Boolean bypassCompaction,
         Boolean bypassPrediction,

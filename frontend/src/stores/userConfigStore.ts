@@ -88,6 +88,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const wikiMaxTokens = ref<number | null>(null);
   /** 文本旁路模型（关联 model_config.id）；null 表示未配置，所有旁路功能一律跳过。 */
   const bypassModelId = ref<string | number | null>(null);
+  /** 旁路调用的思考强度；'' 表示沿用全局思考强度（后端 bypassReasoningEffort 为 null）。 */
+  const bypassReasoningEffort = ref<ReasoningEffort | ''>('');
   /** 旁路开关：上下文压缩。 */
   const bypassCompaction = ref<boolean>(false);
   /** 旁路开关：指令预测。 */
@@ -213,6 +215,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     wikiMaxEntries.value = config?.wikiMaxEntries ?? null;
     wikiMaxTokens.value = config?.wikiMaxTokens ?? null;
     bypassModelId.value = config?.bypassModelId ?? null;
+    bypassReasoningEffort.value = normalizeReasoningEffort(config?.bypassReasoningEffort) ?? '';
     bypassCompaction.value = config?.bypassCompaction === true;
     bypassPrediction.value = config?.bypassPrediction === true;
     bypassSessionNaming.value = config?.bypassSessionNaming === true;
@@ -336,6 +339,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'wikiMaxEntries'
     | 'wikiMaxTokens'
     | 'bypassModelId'
+    | 'bypassReasoningEffort'
     | 'bypassCompaction'
     | 'bypassPrediction'
     | 'bypassSessionNaming'
@@ -375,6 +379,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'wikiMaxEntries': return wikiMaxEntries.value;
       case 'wikiMaxTokens': return wikiMaxTokens.value;
       case 'bypassModelId': return bypassModelId.value;
+      case 'bypassReasoningEffort': return bypassReasoningEffort.value;
       case 'bypassCompaction': return bypassCompaction.value;
       case 'bypassPrediction': return bypassPrediction.value;
       case 'bypassSessionNaming': return bypassSessionNaming.value;
@@ -419,6 +424,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'wikiMaxEntries': wikiMaxEntries.value = value as number | null; break;
       case 'wikiMaxTokens': wikiMaxTokens.value = value as number | null; break;
       case 'bypassModelId': bypassModelId.value = value as string | number | null; break;
+      case 'bypassReasoningEffort': bypassReasoningEffort.value = value as ReasoningEffort | ''; break;
       case 'bypassCompaction': bypassCompaction.value = value as boolean; break;
       case 'bypassPrediction': bypassPrediction.value = value as boolean; break;
       case 'bypassSessionNaming': bypassSessionNaming.value = value as boolean; break;
@@ -682,6 +688,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     wikiMaxEntries,
     wikiMaxTokens,
     bypassModelId,
+    bypassReasoningEffort,
     bypassCompaction,
     bypassPrediction,
     bypassSessionNaming,

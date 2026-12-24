@@ -41,7 +41,7 @@ public class PromptOptimizationService {
         Long selectedModelId = bypass.modelId();
         throwIf(selectedModelId == null, "请先在「其它模型配置」中指定旁路模型，再使用提示词优化");
 
-        TextModelConfig config = modelService.runtimeConfig(selectedModelId, settings).toBuilder()
+        TextModelConfig config = modelService.bypassRuntimeConfig(selectedModelId, settings).toBuilder()
                 .returnThinking(false).sendThinking(false).maxTokens(8192).timeout(Duration.ofSeconds(60)).build();
         ChatResponseEntity response;
         try {

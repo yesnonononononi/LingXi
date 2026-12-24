@@ -59,13 +59,13 @@ class PromptOptimizationTest {
             .maxTokens(258000)
             .reasoningEffort("medium")
             .teamSize(10)
-            .bypass(new BypassSettings(7L, false, false, false, false))
+            .bypass(new BypassSettings(7L, null, false, false, false, false))
             .build();
 
     @BeforeEach
     void configureModel() throws Exception {
         when(settings.current()).thenReturn(Optional.of(current));
-        when(models.runtimeConfig(any(), eq(current))).thenReturn(TextModelConfig.builder()
+        when(models.bypassRuntimeConfig(any(), eq(current))).thenReturn(TextModelConfig.builder()
                 .baseUrl("https://example.invalid/v1").apiKey("test-key").modelName("text-model").build());
         when(chat.call(any(), any(), any())).thenReturn(response("优化后的提示词"));
     }
@@ -74,7 +74,7 @@ class PromptOptimizationTest {
     void usesBypassModelAndPassesOriginalPromptWithNoThinkingBudget() throws Exception {
         String original = "  先修复问题，再设计方案；Agent=123，team=456，禁止修改 D:/private。\n保留这些约束  ";
         assertEquals("优化后的提示词", service.optimize(original));
-        verify(models).runtimeConfig(7L, current);
+        verify(models).bypassRuntimeConfig(7L, current);
         ArgumentCaptor<TextModelConfig> config = ArgumentCaptor.forClass(TextModelConfig.class);
         ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
@@ -136,7 +136,7 @@ class PromptOptimizationTest {
                         .content("{\"prompt\":\"优化原文\",\"modelId\":\"9007199254740993\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(1))
                 .andExpect(jsonPath("$.data").value("优化后的提示词"));
-        verify(models).runtimeConfig(7L, current);
+        verify(models).bypassRuntimeConfig(7L, current);
         verify(models, never()).runtimeConfig(eq(9007199254740993L), any());
         when(chat.call(any(), any(), any())).thenThrow(new IllegalStateException("provider-secret"));
         mvc.perform(post("/model/optimize-prompt").contentType(APPLICATION_JSON).content("{\"prompt\":\"原文\"}"))
@@ -162,7 +162,7 @@ class PromptOptimizationTest {
         try {
             TextModelConfig config = TextModelConfig.builder().baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/chat/completions")
                     .apiKey("test-key").modelName("text-model").protocol(ModelProtocol.OPENAI).build();
-            when(models.runtimeConfig(7L, current)).thenReturn(config);
+            when(models.bypassRuntimeConfig(7L, current)).thenReturn(config);
             ModelGateway gateway = DefaultModelGateway.withBuiltInBindings(List.of(openAiChatProvider()));
             PromptOptimizationService wired = new PromptOptimizationService(models, settings, new SingleTurnChat(gateway));
             assertEquals("优化后的提示词", wired.optimize("原始输入"));

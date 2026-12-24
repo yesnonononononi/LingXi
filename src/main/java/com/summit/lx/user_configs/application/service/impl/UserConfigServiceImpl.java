@@ -211,6 +211,10 @@ public class UserConfigServiceImpl implements UserConfigService {
 
         // 旁路模型：显式 null = 取消旁路模型（全部旁路功能停用），不传 = 保持原值。
         if (command.bypassModelIdPresent()) model.changeBypassModel(command.bypassModelId());
+        // 旁路思考强度与旁路模型同构：显式 null = 沿用全局，不传 = 保持原值；形态校验在领域侧。
+        if (command.bypassReasoningEffortPresent()) {
+            model.changeBypassReasoningEffort(command.bypassReasoningEffort());
+        }
         // 旁路开关：显式布尔才改，不传保持原值。
         if (command.bypassCompaction() != null) model.changeBypassFeature(BypassFeature.COMPACTION, command.bypassCompaction());
         if (command.bypassPrediction() != null) model.changeBypassFeature(BypassFeature.PREDICTION, command.bypassPrediction());
@@ -355,6 +359,7 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .wikiMaxEntries(settings == null ? null : settings.wikiMaxEntries())
                 .wikiMaxTokens(settings == null ? null : settings.wikiMaxTokens())
                 .bypassModelId(model.getBypassModelId())
+                .bypassReasoningEffort(model.getBypassReasoningEffort())
                 .bypassCompaction(model.resolveBypassEnabled(BypassFeature.COMPACTION))
                 .bypassPrediction(model.resolveBypassEnabled(BypassFeature.PREDICTION))
                 .bypassSessionNaming(model.resolveBypassEnabled(BypassFeature.SESSION_NAMING))

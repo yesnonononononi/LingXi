@@ -52,7 +52,7 @@ public class CompactModelClient {
         }
         Long bypassModelId = bypass.modelId();
         try {
-            TextModelConfig config = modelService.runtimeConfig(bypassModelId, settings).toBuilder()
+            TextModelConfig config = modelService.bypassRuntimeConfig(bypassModelId, settings).toBuilder()
                     .returnThinking(false)
                     .sendThinking(false)
                     .maxTokens(COMPACT_MAX_TOKENS)

@@ -82,7 +82,7 @@ class InstructionPredictTest {
         when(pendingChats.hasPending(SESSION_ID)).thenReturn(false);
         when(chatTurnRepository.findById(TURN_ID)).thenReturn(Optional.of(turn(ChatTurnStatus.COMPLETED)));
         when(settingsProvider.current()).thenReturn(Optional.empty());
-        when(modelService.runtimeConfig(eq(PREDICATE_MODEL_ID), any())).thenReturn(TextModelConfig.builder()
+        when(modelService.bypassRuntimeConfig(eq(PREDICATE_MODEL_ID), any())).thenReturn(TextModelConfig.builder()
                 .baseUrl("https://example.invalid/v1").apiKey("key").modelName("predict-model")
                 .maxTokens(32768).returnThinking(true).sendThinking(true).build());
         when(chat.call(any(), any(), any())).thenReturn(response("帮我补一个单元测试"));

@@ -82,7 +82,7 @@ public class AskAiService {
         Long modelId = bypass.modelId();
         throwIf(modelId == null, "请先在「其它模型配置」中指定旁路模型，再使用问 AI");
 
-        TextModelConfig config = modelService.runtimeConfig(modelId, settings).toBuilder()
+        TextModelConfig config = modelService.bypassRuntimeConfig(modelId, settings).toBuilder()
                 .returnThinking(false).sendThinking(false)
                 .maxTokens(MAX_ANSWER_TOKENS).timeout(Duration.ofSeconds(60)).build();
 

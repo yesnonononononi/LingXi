@@ -151,6 +151,13 @@ public class UserConfig {
      * 图片能力与文本模型互斥，它仍是独立的能力选择（{@link #imageModelId}）。</p>
      */
     private Long bypassModelId;
+    /**
+     * 旁路调用的思考强度：空值表示沿用全局 {@link #reasoningEffort}。
+     *
+     * <p>旁路是用户另配的一条独立模型，档位不该被对话链路绑死：拿对话的「最高思考」去跑
+     * 几十 token 的旁路请求，预算会整段耗在思考上。</p>
+     */
+    private String bypassReasoningEffort;
     /** 旁路开关：上下文压缩；空值表示未设置，读取时归一到 {@link #DEFAULT_BYPASS_SWITCH}。 */
     private Boolean bypassCompaction;
     /** 旁路开关：指令预测；空值表示未设置，读取时归一到 {@link #DEFAULT_BYPASS_SWITCH}。 */
@@ -620,11 +627,23 @@ public class UserConfig {
 
     /** 思考强度：命中框架预设即预设强度，其余是自定义强度；形态不合法当场拒。 */
     public void changeReasoningEffort(String reasoningEffort) {
+        requireValidReasoningEffort(reasoningEffort);
+        this.reasoningEffort = reasoningEffort;
+        update();
+    }
+
+    /** 切换旁路调用的思考强度；{@code null} 表示回到「沿用全局思考强度」。 */
+    public void changeBypassReasoningEffort(String bypassReasoningEffort) {
+        requireValidReasoningEffort(bypassReasoningEffort);
+        this.bypassReasoningEffort = bypassReasoningEffort;
+        update();
+    }
+
+    /** 思考强度形态的唯一校验点：全局档位与旁路档位共用同一判据，不各写一份白名单。 */
+    private void requireValidReasoningEffort(String reasoningEffort) {
         throwIf(reasoningEffort != null && ReasoningEffortPlan.invalidValueReason(reasoningEffort) != null,
                 "思考强度取值不合法：须为不含空白与控制字符的单个词，长度不超过 "
                         + ReasoningEffortPlan.MAX_STRENGTH_LENGTH + "，收到 " + reasoningEffort);
-        this.reasoningEffort = reasoningEffort;
-        update();
     }
 
     /** 数据存储目录；落库前必须先把库文件搬到该目录，这里只负责「记住新位置」。 */

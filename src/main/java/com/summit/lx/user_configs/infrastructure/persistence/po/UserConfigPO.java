@@ -151,6 +151,8 @@ public class UserConfigPO {
     public static class Bypass {
         /** 文本旁路模型（关联 model_config.id；空表示未配置，所有旁路功能静默跳过）。 */
         private Long modelId;
+        /** 旁路调用的思考强度（空表示沿用全局思考强度）。 */
+        private String reasoningEffort;
         /** 旁路开关：上下文压缩。 */
         private Boolean compaction;
         /** 旁路开关：指令预测。 */

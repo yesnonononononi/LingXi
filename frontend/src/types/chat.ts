@@ -927,6 +927,8 @@ export interface UserConfigVO {
    * 不带这个键表示保持原值 —— 因此类型必须允许 null。</p>
    */
   bypassModelId?: number | string | null;
+  /** 旁路调用的思考强度（预设档位或自定义强度）；空表示沿用全局思考强度。 */
+  bypassReasoningEffort?: ReasoningEffort | null;
   /** 旁路开关：上下文压缩；未设置时后端已归一为 false（关闭）。 */
   bypassCompaction?: boolean;
   /** 旁路开关：指令预测；未设置时后端已归一为 false（关闭）。 */

@@ -15,6 +15,17 @@ import java.util.List;
 public interface ModelService {
     /** 运行期保留原始凭据，不得从接口返回。仅文本模型可走这里，其余能力用自己的配置族。 */
     TextModelConfig runtimeConfig(Long id, SettingsView settings);
+
+    /**
+     * 旁路调用的文本连接：模型取旁路模型，思考强度按旁路设置的档位覆盖。
+     *
+     * <p>旁路设置没写思考强度时就是 {@link #runtimeConfig} 的结果（沿用全局思考强度）；
+     * 兜底只留在 {@code RuntimeModel.text()} 一处，调用方不另算一份。</p>
+     *
+     * @param bypassModelId 旁路模型标识（关联 model_config.id）
+     * @param settings      当前设置；{@code null} 则没有任何旁路覆盖
+     */
+    TextModelConfig bypassRuntimeConfig(Long bypassModelId, SettingsView settings);
     /** 这一行的连接事实与能力声明，由调用方按自己的族取值。 */
     RuntimeModel resolveRuntimeConfig(Long id, SettingsView settings);
     Result<Void> add(ModelConfigCommand command);

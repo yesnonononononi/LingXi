@@ -31,6 +31,10 @@ const {
   bypassUnavailable,
   bypassMissingKey,
   chooseBypass,
+  bypassEffort,
+  bypassEffortOptions,
+  bypassEffortDisabled,
+  chooseBypassEffort,
   bypassSwitches,
   bypassNotConfigured,
   readyModelsEmpty,
@@ -170,6 +174,29 @@ const maxTokensFill = computed(() => {
             <button type="button" :class="[ghostBtnClass, 'mt-2']" @click="emit('openModels')">
               {{ t('settings.compaction.addModel') }}
             </button>
+          </div>
+
+          <!-- 思考强度：旁路模型自己的档位，选「沿用全局」时跟对话模型的全局档位 -->
+          <div class="pt-2 border-t border-lx-border-faint">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <label :for="`${id}-bypass-effort`" class="block text-xs font-medium text-lx-secondary">
+                  {{ t('settings.compaction.bypassEffort') }}
+                </label>
+                <p :class="[hintClass, 'mt-0.5']">{{ t('settings.compaction.bypassEffortHelp') }}</p>
+              </div>
+              <div class="w-full sm:w-52 shrink-0">
+                <SettingsSelect
+                  :id="`${id}-bypass-effort`"
+                  :label="t('settings.compaction.bypassEffort')"
+                  :model-value="bypassEffort"
+                  :options="bypassEffortOptions"
+                  :disabled="bypassEffortDisabled"
+                  data-testid="bypass-effort-select"
+                  @update:model-value="chooseBypassEffort"
+                />
+              </div>
+            </div>
           </div>
 
           <!-- 功能开关：开关只表示「要不要跑」，模型配置另算，未配好时上方的警告说明后果 -->

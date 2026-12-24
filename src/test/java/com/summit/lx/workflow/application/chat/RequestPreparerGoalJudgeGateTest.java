@@ -110,7 +110,7 @@ class RequestPreparerGoalJudgeGateTest {
     void goalWithBypassModelPasses() {
         when(settingsProvider.current()).thenReturn(Optional.of(SettingsView.builder()
                 .modelId(MODEL_ID)
-                .bypass(new BypassSettings(BYPASS_MODEL_ID, false, false, false, false))
+                .bypass(new BypassSettings(BYPASS_MODEL_ID, null, false, false, false, false))
                 .teamSize(10).build()));
 
         assertNotNull(preparerWithGoal(GOAL_ID).prepare(command()));

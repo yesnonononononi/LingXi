@@ -103,10 +103,11 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .build();
     }
 
-    /** 旁路配置投影：模型原样透出，开关一律走读取侧归一，缺省即关闭。 */
+    /** 旁路配置投影：模型与思考强度原样透出，开关一律走读取侧归一，缺省即关闭。 */
     private static BypassSettings toBypass(UserConfig config) {
         return new BypassSettings(
                 config.getBypassModelId(),
+                config.getBypassReasoningEffort(),
                 config.resolveBypassEnabled(BypassFeature.COMPACTION),
                 config.resolveBypassEnabled(BypassFeature.PREDICTION),
                 config.resolveBypassEnabled(BypassFeature.SESSION_NAMING),

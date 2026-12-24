@@ -46,6 +46,8 @@ public class UserConfigController {
                 .teamSize(request.getTeamSize())
                 .bypassModelId(request.getBypassModelId())
                 .bypassModelIdPresent(request.isBypassModelIdPresent())
+                .bypassReasoningEffort(request.getBypassReasoningEffort())
+                .bypassReasoningEffortPresent(request.isBypassReasoningEffortPresent())
                 .bypassCompaction(request.getBypassCompaction())
                 .bypassPrediction(request.getBypassPrediction())
                 .bypassSessionNaming(request.getBypassSessionNaming())

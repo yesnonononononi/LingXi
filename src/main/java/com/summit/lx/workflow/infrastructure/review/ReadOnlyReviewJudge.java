@@ -67,12 +67,17 @@ public class ReadOnlyReviewJudge {
             return ReviewVerdict.fault("只读审查缺少输入");
         }
         SettingsView settings = settingsProvider.current().orElse(null);
-        Long modelId = resolveModelId(settings, request);
+        Long bypassModelId = settings == null ? null : settings.bypass().modelId();
+        Long modelId = resolveModelId(bypassModelId, request);
         if (modelId == null) {
             return ReviewVerdict.fault("没有可用于只读审查的模型：既未配置旁路模型，节点也未绑定模型");
         }
         try {
-            TextModelConfig config = modelService.runtimeConfig(modelId, settings).toBuilder()
+            // 走旁路模型时带它自己的思考强度；回落节点模型时用全局档位。
+            TextModelConfig base = bypassModelId == null
+                    ? modelService.runtimeConfig(modelId, settings)
+                    : modelService.bypassRuntimeConfig(bypassModelId, settings);
+            TextModelConfig config = base.toBuilder()
                     .returnThinking(false)
                     .sendThinking(false)
                     .maxTokens(MAX_TOKENS)
@@ -93,8 +98,7 @@ public class ReadOnlyReviewJudge {
     }
 
     /** 旁路模型优先；没配旁路就回落到节点自身模型，分流不能静默跳过。 */
-    private Long resolveModelId(SettingsView settings, ReviewRequest request) {
-        Long bypassModelId = settings == null ? null : settings.bypass().modelId();
+    private static Long resolveModelId(Long bypassModelId, ReviewRequest request) {
         return bypassModelId != null ? bypassModelId : request.fallbackModelId();
     }
 

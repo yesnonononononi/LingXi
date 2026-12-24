@@ -97,7 +97,8 @@ public class SessionAutoNamer {
             // 命名只输出一句短语：必须彻底关掉思考，否则思考会把这几十个 token 吃光、
             // 正文留空（实测 finishReason=LENGTH、text=null，名字永远是截断兜底名）。
             // returnThinking/sendThinking 只管「思考内容传不传」，管不了「模型思不思考」。
-            TextModelConfig request = modelService.runtimeConfig(bypass.modelId(), settings).toBuilder()
+            // 因此这里钉死 NONE，不随设置里的旁路思考强度变：命名是一次固定语义的调用。
+            TextModelConfig request = modelService.bypassRuntimeConfig(bypass.modelId(), settings).toBuilder()
                     .reasoningEffort(ReasoningEffortPreset.NONE.value())
                     .returnThinking(false)
                     .sendThinking(false)

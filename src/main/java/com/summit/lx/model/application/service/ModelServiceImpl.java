@@ -181,6 +181,14 @@ public class ModelServiceImpl implements ModelService {
     }
 
     @Override
+    public TextModelConfig bypassRuntimeConfig(Long bypassModelId, SettingsView settings) {
+        TextModelConfig config = runtimeConfig(bypassModelId, settings);
+        String effort = settings == null ? null : settings.bypass().reasoningEffort();
+        // 旁路设置没写思考强度就沿用 runtimeConfig 落下的全局值（null 则交框架缺省）。
+        return effort == null ? config : config.toBuilder().reasoningEffort(effort).build();
+    }
+
+    @Override
     public RuntimeModel resolveRuntimeConfig(Long id, SettingsView settings) {
         throwIf(id == null, "未配置可用的模型连接");
 

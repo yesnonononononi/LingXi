@@ -103,7 +103,7 @@ class CompactionModelRoutingTest {
                 .modelId(CHAT_MODEL_ID)
                 .maxTokens(1234)
                 .teamSize(10)
-                .bypass(new BypassSettings(bypassModelId, true, false, false, false))
+                .bypass(new BypassSettings(bypassModelId, null, true, false, false, false))
                 .build();
     }
 }

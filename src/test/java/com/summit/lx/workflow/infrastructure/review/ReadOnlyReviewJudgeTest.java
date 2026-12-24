@@ -160,19 +160,21 @@ class ReadOnlyReviewJudgeTest {
     /** 配了旁路模型（id=5）的设置：裁判优先用它。 */
     private static Optional<SettingsView> bypass() {
         return Optional.of(SettingsView.builder()
-                .bypass(new BypassSettings(5L, false, false, false, false))
+                .bypass(new BypassSettings(5L, null, false, false, false, false))
                 .build());
     }
 
     private static ModelService modelService() {
         ModelService modelService = mock(ModelService.class);
-        when(modelService.runtimeConfig(any(), any())).thenReturn(TextModelConfig.builder().build());
+        TextModelConfig config = TextModelConfig.builder().build();
+        when(modelService.runtimeConfig(any(), any())).thenReturn(config);
+        when(modelService.bypassRuntimeConfig(any(), any())).thenReturn(config);
         return modelService;
     }
 
     private static ModelService throwingModelService() {
         ModelService modelService = mock(ModelService.class);
-        when(modelService.runtimeConfig(any(), any())).thenThrow(new IllegalStateException("模型网关不可用"));
+        when(modelService.bypassRuntimeConfig(any(), any())).thenThrow(new IllegalStateException("模型网关不可用"));
         return modelService;
     }
 

@@ -125,7 +125,7 @@ class ModelProviderCredentialTest {
         when(providers.findApiKey(20L)).thenReturn(Optional.of("compact-provider-key"));
         SettingsView settings = SettingsView.builder()
                 .modelId(1L)
-                .bypass(new BypassSettings(2L, true, false, false, false))
+                .bypass(new BypassSettings(2L, null, true, false, false, false))
                 .build();
         assertEquals("compact-provider-key", service.runtimeConfig(1L, settings).getCompactModel().apiKey());
         when(providers.findApiKey(20L)).thenReturn(Optional.empty());
