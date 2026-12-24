@@ -44,7 +44,7 @@
   backdrop-filter: var(--task-backdrop, none);
 }
 .task-progress-surface button:focus-visible { outline: 2px solid var(--task-muted); outline-offset: 3px; }
-.task-progress-dock { margin-top: 12px; margin-bottom: 8px; }
+.task-progress-dock { margin-top: 4px; margin-bottom: 8px; }
 .task-progress-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .task-progress-row .task-panel {
   position: absolute; z-index: 40; bottom: calc(100% + 10px); left: 0; right: 0;

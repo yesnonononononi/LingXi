@@ -460,3 +460,13 @@ test('ChatInputArea 把 writeInputText 作为 replaceInput 传给 usePromptOptim
   assert.match(call[0], /writeInputText\(text\)/,
     'replaceInput 必须是程序写入通道 writeInputText（否则剥前缀会被当成用户打字而弹菜单）');
 });
+
+test('ChatInputArea 使用 CSS field-sizing 自适应高度，不再重置 style.height 引发消息区抖动', () => {
+  const source = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
+  assert.doesNotMatch(source, /input\.style\.height\s*=/, '禁止在输入回调里重置 textarea style.height 触发同步回流');
+  assert.doesNotMatch(source, /input\.scrollHeight/, '自适应高度不得读取 textarea scrollHeight');
+  assert.match(source, /field-sizing:\s*content;/, '输入框应启用 field-sizing: content');
+  assert.match(source, /@supports not \(field-sizing:\s*content\)/, '应提供不支持 field-sizing 时的 CSS Grid 镜像回退');
+  assert.match(source, /grid-template-columns:\s*minmax\(0,\s*1fr\);/, 'Grid 回退必须约束列宽防止长串撑宽');
+  assert.match(source, /overflow-wrap:\s*anywhere;/, 'Grid 回退必须允许无空格长串换行');
+});

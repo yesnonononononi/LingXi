@@ -540,13 +540,9 @@ watch(inputText, () => {
   }
 });
 
-const syncTextareaHeight = (): void => {
+const syncInputScrollTop = (): void => {
   const input = inputRef.value;
-  if (!input) return;
-  // 清空、回填和首行缩进变化都要重算高度，避免沿用旧尺寸或滚动位置。
-  input.style.height = '22px';
-  input.style.height = `${Math.min(120, Math.max(22, input.scrollHeight))}px`;
-  inputScrollTop.value = input.scrollTop;
+  inputScrollTop.value = input ? input.scrollTop : 0;
 };
 
 const handleInputScroll = (event: Event): void => {
@@ -554,7 +550,7 @@ const handleInputScroll = (event: Event): void => {
   inputScrollTop.value = target ? target.scrollTop : 0;
 };
 
-watch(inputText, syncTextareaHeight, { flush: 'post' });
+watch(inputText, syncInputScrollTop, { flush: 'post' });
 
 // ====== 粘贴大文本转文档小卡片管理 ======
 const pastedDocuments = ref<PastedDocument[]>([]);
@@ -1751,7 +1747,7 @@ const syncInlineTagLayout = (): void => {
 };
 
 watch(inlineTagsSignature, syncInlineTagLayout, { flush: 'post' });
-watch([inlineTagIndent, inlineTagsOverlay], syncTextareaHeight, { flush: 'post' });
+watch([inlineTagIndent, inlineTagsOverlay], syncInputScrollTop, { flush: 'post' });
 
 let disposeFileDrop: (() => void) | null = null;
 let inputRowResizeObserver: ResizeObserver | null = null;
@@ -1773,7 +1769,7 @@ onMounted(() => {
   if (typeof ResizeObserver !== 'undefined' && inputRowRef.value) {
     inputRowResizeObserver = new ResizeObserver(() => {
       syncInlineTagLayout();
-      syncTextareaHeight();
+      syncInputScrollTop();
     });
     inputRowResizeObserver.observe(inputRowRef.value);
   }
@@ -2721,7 +2717,12 @@ defineExpose({
           />
         </div>
 
-        <div ref="inputContainerRef" class="relative w-full min-w-0">
+        <div
+          ref="inputContainerRef"
+          class="chat-text-input-wrap relative w-full min-w-0"
+          :data-replicated-value="inputText"
+          :style="inlineTagIndent > 0 ? { '--chat-input-indent': `${inlineTagIndent}px` } : undefined"
+        >
           <textarea
             ref="inputRef"
             v-model="inputText"
@@ -2995,6 +2996,8 @@ defineExpose({
 
 .chat-text-input {
   display: block;
+  field-sizing: content;
+  height: auto;
   padding: 0;
   border: 0;
   background: transparent;
@@ -3008,6 +3011,38 @@ defineExpose({
   font-family: inherit;
   font-size: var(--lx-font-size-xl);
   line-height: 22px;
+}
+
+@supports not (field-sizing: content) {
+  .chat-text-input-wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chat-text-input-wrap::after,
+  .chat-text-input-wrap > .chat-text-input {
+    grid-area: 1 / 1 / 2 / 2;
+    min-width: 0;
+    font-family: inherit;
+    font-size: var(--lx-font-size-xl);
+    line-height: 22px;
+    min-height: 22px;
+    max-height: 120px;
+    padding: 0;
+    border: 0;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    text-indent: var(--chat-input-indent, 0px);
+  }
+  .chat-text-input-wrap::after {
+    content: attr(data-replicated-value) " ";
+    visibility: hidden;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .chat-text-input-wrap > .chat-text-input {
+    height: 100%;
+  }
 }
 .chat-text-input::placeholder {
   color: color-mix(in srgb, var(--lx-text-primary) 45%, transparent);
