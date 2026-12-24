@@ -53,6 +53,8 @@ const props = withDefaults(defineProps<{
   emptyText?: string;
   /** 面板底色作用域：`field` = 跟随输入控件底（输入区浮层族，见 style.css）；省略 = 全局浮层底 */
   panelScope?: 'field';
+  /** 内容自适应模式下覆盖面板最小宽度（px），防止内容较长的菜单过窄拥挤 */
+  panelMinWidth?: number;
 }>(), {
   isDark: undefined,
   disabled: false,
@@ -216,10 +218,12 @@ function updatePosition(): void {
     style.width = `${width}px`;
     style.left = `${Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin))}px`;
   } else {
-    const minWidth = Math.min(Math.max(PANEL_MIN_WIDTH, rect.width), available);
+    const baseMinWidth = props.panelMinWidth ?? PANEL_MIN_WIDTH;
+    const baseMaxWidth = Math.max(PANEL_MAX_WIDTH, baseMinWidth);
+    const minWidth = Math.min(Math.max(baseMinWidth, rect.width), available);
     const width = Math.min(Math.max(panelRef.value?.offsetWidth ?? minWidth, minWidth), available);
     style.minWidth = `${minWidth}px`;
-    style.maxWidth = `${Math.min(PANEL_MAX_WIDTH, available)}px`;
+    style.maxWidth = `${Math.min(baseMaxWidth, available)}px`;
     style.left = `${Math.max(
       margin,
       Math.min(props.align === 'right' ? rect.right - width : rect.left, window.innerWidth - width - margin),

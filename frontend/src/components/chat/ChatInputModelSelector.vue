@@ -15,10 +15,17 @@ import {computed, nextTick, ref, type CSSProperties} from 'vue';
 import {ArrowDown01Icon, SparklesIcon, Tick02Icon} from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import DropUpSelect from '../common/DropUpSelect.vue';
+import LxInput from '../common/LxInput.vue';
 import ProviderIcon from '../model/ProviderIcon.vue';
 import type {SelectOption} from '../../types/ui';
 import type {ReasoningEffort} from '../../types/chat';
-import type {ContextWindowPreset} from '../../utils/enum';
+import {
+  isCustomReasoningEffort,
+  normalizeReasoningEffort,
+  REASONING_EFFORT_MAX_LENGTH,
+  validateReasoningEffort,
+  type ContextWindowPreset,
+} from '../../utils/enum';
 import {providerGroupedOptions} from '../../utils/modelOptions';
 import {t} from '../../i18n';
 import type {ChatInputModelSelectorSlotProps} from '../../types/chatInputSlots';
@@ -47,11 +54,18 @@ type FooterSubmenu = 'effort' | 'context';
 const CONTEXT_TRIGGER_TITLE = computed(() => t('chat.input.contextWindowTip'));
 
 const hasEffortMenu = computed(() => (props.effortOptions?.length ?? 0) > 0 && typeof props.onUpdateEffort === 'function');
+const isCurrentEffortCustom = computed(() => isCustomReasoningEffort(props.effort));
 const currentEffortLabel = computed(() => {
   const options = props.effortOptions ?? [];
   const matched = options.find(opt => opt.value === props.effort);
-  return matched?.label ?? options[1]?.label ?? '';
+  if (matched) return matched.label;
+  if (isCurrentEffortCustom.value && props.effort) return props.effort;
+  return options[1]?.label ?? '';
 });
+const customEffortOpen = ref(false);
+const customEffortDraft = ref('');
+const customEffortError = ref('');
+const customEffortInputRef = ref<{ focus?: () => void } | null>(null);
 
 /** 上下文窗口档位：真值在 props（userConfig store），回调后由宿主落库。 */
 const hasContextWindowMenu = computed(
@@ -78,7 +92,7 @@ const updateSubmenuPosition = (kind: FooterSubmenu): void => {
   const trigger = triggerFor(kind);
   if (!trigger) return;
   const rect = trigger.getBoundingClientRect();
-  const submenuWidth = 156;
+  const submenuWidth = 176;
   const gap = 6;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -107,6 +121,8 @@ const openSubmenu = (kind: FooterSubmenu): void => {
 const closeSubmenuNow = (): void => {
   activeSubmenu.value = null;
   openBeforePointer = null;
+  customEffortOpen.value = false;
+  customEffortError.value = '';
 };
 
 const onSubmenuPointerDown = (kind: FooterSubmenu): void => {
@@ -139,6 +155,43 @@ const selectEffort = (value: ReasoningEffort, closeParent: () => void): void => 
   props.onUpdateEffort?.(value);
   closeSubmenuNow();
   closeParent();
+};
+
+const openCustomEffortEditor = (): void => {
+  customEffortDraft.value = isCurrentEffortCustom.value && props.effort ? props.effort : '';
+  customEffortError.value = '';
+  customEffortOpen.value = true;
+  void nextTick(() => {
+    updateSubmenuPosition('effort');
+    customEffortInputRef.value?.focus?.();
+  });
+};
+
+const submitCustomEffort = (closeParent: () => void): void => {
+  const reason = validateReasoningEffort(customEffortDraft.value);
+  if (reason !== null) {
+    customEffortError.value = reason === 'tooLong'
+      ? t('reasoning.invalidTooLong')
+      : reason === 'whitespace'
+        ? t('reasoning.invalidWhitespace')
+        : t('reasoning.invalidEmpty');
+    return;
+  }
+  const normalized = normalizeReasoningEffort(customEffortDraft.value);
+  if (!normalized) return;
+  props.onUpdateEffort?.(normalized);
+  closeSubmenuNow();
+  closeParent();
+};
+
+const onSubmenuEscape = (): void => {
+  if (activeSubmenu.value === 'effort' && customEffortOpen.value) {
+    customEffortOpen.value = false;
+    customEffortError.value = '';
+    void nextTick(() => updateSubmenuPosition('effort'));
+    return;
+  }
+  closeSubmenuNow();
 };
 
 const selectContextWindow = (value: ContextWindowPreset, closeParent: () => void): void => {
@@ -185,6 +238,7 @@ const selectContextWindow = (value: ContextWindowPreset, closeParent: () => void
     :isDark="props.isDark"
     size="sm"
     :searchable="true"
+    :panel-min-width="240"
     :placeholder="t('chat.input.selectModel')"
     trigger-class="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-lx-fs-md font-medium outline-none select-none text-lx-primary/70 [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease] hover:bg-lx-primary/8 hover:text-lx-primary whitespace-nowrap"
     @close="closeSubmenuNow"
@@ -197,7 +251,7 @@ const selectContextWindow = (value: ContextWindowPreset, closeParent: () => void
         :size="14"
       />
       <span class="truncate max-w-[220px] text-lx-fs-md leading-[18px]">
-        <template v-if="selected?.group">{{ selected.group }} / </template>{{ selected?.label ?? t('chat.input.selectModel') }}
+        {{ selected?.label ?? t('chat.input.selectModel') }}
       </span>
       <HugeiconsIcon
         :icon="(ArrowDown01Icon as IconArray)"
@@ -289,7 +343,7 @@ const selectContextWindow = (value: ContextWindowPreset, closeParent: () => void
           :class="props.isDark ? 'dark border-lx-border-subtle text-lx-secondary' : 'light border-lx-border text-lx-primary-soft'"
           @pointerdown.stop
           @focusout="onSubmenuFocusOut"
-          @keydown.esc.stop="closeSubmenuNow"
+          @keydown.esc.stop="onSubmenuEscape"
         >
           <template v-if="activeSubmenu === 'effort'">
             <div class="px-2.5 py-1 flex items-center justify-between text-[11px] text-lx-faint">
@@ -317,6 +371,56 @@ const selectContextWindow = (value: ContextWindowPreset, closeParent: () => void
                 aria-hidden="true"
               />
             </button>
+            <div class="my-1 border-t border-lx-border-faint" role="separator" />
+            <button
+              type="button"
+              role="menuitemradio"
+              data-testid="effort-custom-option"
+              :aria-checked="isCurrentEffortCustom"
+              class="w-full px-2.5 py-1.5 rounded-[8px] border-0 bg-transparent text-xs flex items-center gap-2 text-left cursor-pointer outline-none transition-colors"
+              :class="isCurrentEffortCustom || customEffortOpen
+                ? 'bg-lx-primary/8 text-lx-primary font-medium'
+                : 'text-lx-secondary hover:bg-lx-primary/6 hover:text-lx-primary focus-visible:bg-lx-primary/8 focus-visible:text-lx-primary'"
+              @click.stop="openCustomEffortEditor"
+            >
+              <span class="flex-1 min-w-0 truncate">
+                {{ t('reasoning.customOption') }}
+                <span v-if="isCurrentEffortCustom && props.effort" class="ml-1 text-[11px] font-normal text-lx-muted">
+                  {{ props.effort }}
+                </span>
+              </span>
+              <HugeiconsIcon
+                v-if="isCurrentEffortCustom"
+                :icon="(Tick02Icon as IconArray)"
+                :size="13"
+                :stroke-width="2.5"
+                class="shrink-0 text-lx-accent"
+                aria-hidden="true"
+              />
+            </button>
+            <div v-if="customEffortOpen" class="px-1.5 pt-1 pb-1 space-y-1">
+              <div class="flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-lx-field-bg">
+                <LxInput
+                  ref="customEffortInputRef"
+                  v-model="customEffortDraft"
+                  variant="plain"
+                  size="sm"
+                  :maxlength="REASONING_EFFORT_MAX_LENGTH"
+                  :placeholder="t('reasoning.customPlaceholder')"
+                  data-testid="effort-custom-input"
+                  class="flex-1 min-w-0 py-0 text-lx-primary placeholder:text-lx-field-placeholder"
+                  @update:model-value="customEffortError = ''"
+                  @keydown.enter.prevent="submitCustomEffort(close)"
+                />
+                <button
+                  type="button"
+                  data-testid="effort-custom-submit"
+                  class="shrink-0 p-0 border-0 bg-transparent text-[11px] font-medium text-lx-muted hover:text-lx-primary cursor-pointer transition-colors"
+                  @click.stop="submitCustomEffort(close)"
+                >{{ t('reasoning.customConfirm') }}</button>
+              </div>
+              <p v-if="customEffortError" class="text-[11px] leading-snug text-lx-danger">{{ customEffortError }}</p>
+            </div>
           </template>
 
           <template v-else-if="activeSubmenu === 'context'">
