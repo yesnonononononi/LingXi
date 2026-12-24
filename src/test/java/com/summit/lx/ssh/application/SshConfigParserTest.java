@@ -144,7 +144,28 @@ class SshConfigParserTest {
         assertEquals(1, parsed.warnings().size());
         assertTrue(parsed.warnings().get(0).contains("broken"), parsed.warnings().get(0));
         assertTrue(parsed.warnings().get(0).contains("not-a-number"), parsed.warnings().get(0));
+        assertTrue(parsed.skippedReason("broken").isPresent());
         assertEquals(2200, parsed.hosts().get(0).port());
+    }
+
+    @Test
+    void invalidPortInTrailingWildcardSkipsOnlyHostsWithoutExplicitPortAndDeduplicatesWarning() {
+        Parsed parsed = SshConfigParser.parseLines(List.of(
+                "Host explicit",
+                "    Port 2222",
+                "Host fallback-a",
+                "    HostName a.example.com",
+                "Host fallback-b",
+                "    HostName b.example.com",
+                "Host *",
+                "    Port bad-port"));
+
+        assertEquals(List.of("explicit"), parsed.hosts().stream().map(SshConfigHost::alias).toList());
+        assertEquals(2222, parsed.hosts().get(0).port());
+        assertTrue(parsed.skippedReason("fallback-a").isPresent());
+        assertTrue(parsed.skippedReason("fallback-b").isPresent());
+        assertEquals(1, parsed.warnings().size(), () -> "通配块坏配置只应告警一次: " + parsed.warnings());
+        assertTrue(parsed.warnings().get(0).contains("Host *"), parsed.warnings().get(0));
     }
 
     @Test
@@ -185,5 +206,34 @@ class SshConfigParserTest {
         assertEquals(List.of("alt", "tail"), parsed.hosts().stream().map(SshConfigHost::alias).toList());
         assertEquals(1, parsed.warnings().size());
         assertTrue(parsed.warnings().get(0).contains("conf.d/*"));
+    }
+
+    @Test
+    void includeGlobSkipsSubdirectories(@TempDir Path dir) throws Exception {
+        Path configDir = Files.createDirectories(dir.resolve("config.d"));
+        Files.createDirectories(configDir.resolve("nested"));
+        Files.writeString(configDir.resolve("01-db.conf"),
+                "Host db\n    HostName db.example.com\n", StandardCharsets.UTF_8);
+        Path configFile = dir.resolve("config");
+        Files.writeString(configFile, "Include config.d/*\n", StandardCharsets.UTF_8);
+
+        Parsed parsed = SshConfigParser.parse(configFile);
+
+        assertEquals(List.of("db"), parsed.hosts().stream().map(SshConfigHost::alias).toList());
+        assertTrue(parsed.warnings().isEmpty());
+    }
+
+    @Test
+    void absoluteIncludePathIsExpanded(@TempDir Path dir) throws Exception {
+        Path extra = dir.resolve("extra.conf");
+        Files.writeString(extra, "Host abs\n    HostName abs.example.com\n", StandardCharsets.UTF_8);
+        Path otherDir = Files.createDirectories(dir.resolve("sub"));
+        Path configFile = otherDir.resolve("config");
+        Files.writeString(configFile, "Include " + extra.toAbsolutePath() + "\n", StandardCharsets.UTF_8);
+
+        List<SshConfigHost> hosts = SshConfigParser.parse(configFile).hosts();
+
+        assertEquals(List.of("abs"), hosts.stream().map(SshConfigHost::alias).toList());
+        assertEquals("abs.example.com", hosts.get(0).hostName());
     }
 }

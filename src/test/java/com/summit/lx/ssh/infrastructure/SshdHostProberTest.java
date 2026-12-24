@@ -128,6 +128,18 @@ class SshdHostProberTest {
     }
 
     @Test
+    void hashedKnownHostEntryMismatchIsReported() throws Exception {
+        startServer((username, key, session) -> true);
+        writeHashedKnownHostEntry(generateKeyPair().getPublic());
+
+        SshProbeResult result = prober.probe(target, knownHostsFile);
+
+        assertFalse(result.ready());
+        assertEquals(FailureCode.HOST_KEY_MISMATCH, result.failure().code());
+        assertEquals(HostKeyStatus.MISMATCH, result.hostKeyStatus());
+    }
+
+    @Test
     void proxyJumpIsRejectedExplicitly() {
         SshProbeResult result = prober.probe(
                 new SshTarget("127.0.0.1", 22, "probe", List.of(), "bastion"), knownHostsFile);
@@ -173,7 +185,7 @@ class SshdHostProberTest {
         mac.init(new SecretKeySpec(salt, "HmacSHA1"));
         byte[] digest = mac.doFinal(("[" + target.host() + "]:" + target.port())
                 .getBytes(StandardCharsets.US_ASCII));
-        Base64.Encoder encoder = Base64.getEncoder().withoutPadding();
+        Base64.Encoder encoder = Base64.getEncoder();
         String line = "|1|" + encoder.encodeToString(salt) + "|" + encoder.encodeToString(digest)
                 + " " + PublicKeyEntry.toString(key) + "\n";
         Files.writeString(knownHostsFile, line, StandardCharsets.UTF_8);

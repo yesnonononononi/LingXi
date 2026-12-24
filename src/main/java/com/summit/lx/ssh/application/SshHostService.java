@@ -36,12 +36,8 @@ public class SshHostService {
 
     /** 列出 config 中声明的字面 Host；{@code configPath} 为空时读 {@code ~/.ssh/config}。 */
     public ConfigView listHosts(String configPath) {
-        boolean explicit = configPath != null && !configPath.isBlank();
-        Path file = explicit ? Path.of(SshPaths.expandHome(configPath)) : SshPaths.defaultConfigFile();
+        Path file = resolveConfigFile(configPath);
         if (!Files.isRegularFile(file)) {
-            if (explicit) {
-                throw new ClientException("SSH 配置文件不存在: " + file);
-            }
             return new ConfigView(file.toString(), false, List.of(), List.of());
         }
         Parsed parsed = readHosts(file);
@@ -53,18 +49,33 @@ public class SshHostService {
         if (request == null || request.target() == null || request.target().isBlank()) {
             throw new ClientException("SSH 探测目标不能为空");
         }
-        ConfigView view = listHosts(request.configPath());
-        SshTarget target = resolveTarget(request.target().trim(), view.hosts());
+        Path file = resolveConfigFile(request.configPath());
+        SshTarget target = resolveTarget(request.target().trim(), file);
         return prober.probe(target, SshPaths.defaultKnownHostsFile());
     }
 
-    private SshTarget resolveTarget(String raw, List<SshConfigHost> hosts) {
-        if (!raw.contains("@") && !raw.contains(":")) {
-            Optional<SshConfigHost> host = hosts.stream()
+    /** 解析 config 路径并校验显式指定的路径是否存在。 */
+    private static Path resolveConfigFile(String configPath) {
+        boolean explicit = configPath != null && !configPath.isBlank();
+        Path file = explicit ? Path.of(SshPaths.expandHome(configPath)) : SshPaths.defaultConfigFile();
+        if (explicit && !Files.isRegularFile(file)) {
+            throw new ClientException("SSH 配置文件不存在: " + file);
+        }
+        return file;
+    }
+
+    private SshTarget resolveTarget(String raw, Path configFile) {
+        if (!raw.contains("@") && !raw.contains(":") && Files.isRegularFile(configFile)) {
+            Parsed parsed = readHosts(configFile);
+            Optional<SshConfigHost> host = parsed.hosts().stream()
                     .filter(item -> item.alias().equalsIgnoreCase(raw))
                     .findFirst();
             if (host.isPresent()) {
                 return withLocalUser(host.get().toTarget());
+            }
+            Optional<String> skipped = parsed.skippedReason(raw);
+            if (skipped.isPresent()) {
+                throw new ClientException(skipped.get());
             }
         }
         try {

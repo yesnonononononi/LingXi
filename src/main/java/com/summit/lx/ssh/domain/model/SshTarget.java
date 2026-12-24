@@ -58,14 +58,40 @@ public record SshTarget(String host, int port, String user, List<String> identit
         if (host.isEmpty()) {
             throw new IllegalArgumentException("SSH 目标缺少主机名: " + raw);
         }
+        if (host.chars().anyMatch(Character::isWhitespace)) {
+            throw new IllegalArgumentException("SSH 目标主机名不能包含空白: " + raw);
+        }
         if (portText != null && portText.isEmpty()) {
             throw new IllegalArgumentException("SSH 目标端口缺失: " + raw);
         }
         return new SshTarget(host, SshPort.parse(portText, "SSH 目标"), user, List.of(), null);
     }
 
-    /** 裸 IPv6 的特征：含 {@code ::} 缩写，或是完整的八段（七个冒号）。 */
+    /** 裸 IPv6 的特征：仅含十六进制、冒号、点号及可选非空 {@code %zone}，且满足缩写、八段或 IPv4 映射格式。 */
     private static boolean looksLikeIpv6(String text) {
-        return text.contains("::") || text.chars().filter(c -> c == ':').count() == 7;
+        int zone = text.indexOf('%');
+        String addr = zone >= 0 ? text.substring(0, zone) : text;
+        if (zone >= 0 && zone == text.length() - 1) {
+            return false;
+        }
+        int colons = 0;
+        boolean hasDot = false;
+        for (int i = 0; i < addr.length(); i++) {
+            char c = addr.charAt(i);
+            if (c == ':') {
+                colons++;
+            } else if (c == '.') {
+                hasDot = true;
+            } else if (!isHexDigit(c)) {
+                return false;
+            }
+        }
+        return addr.contains("::") || colons == 7 || (hasDot && colons == 6);
+    }
+
+    private static boolean isHexDigit(char c) {
+        return (c >= '0' && c <= '9')
+                || (c >= 'a' && c <= 'f')
+                || (c >= 'A' && c <= 'F');
     }
 }

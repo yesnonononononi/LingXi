@@ -26,10 +26,10 @@ public final class SshPort {
         try {
             port = Integer.parseInt(raw);
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException(subject + ": Port 不是数字 " + raw, e);
+            throw new IllegalArgumentException(subject + " 端口不是数字: " + raw, e);
         }
         if (port < 1 || port > MAX) {
-            throw new IllegalArgumentException(subject + ": Port 超出范围 " + raw);
+            throw new IllegalArgumentException(subject + " 端口超出范围: " + raw);
         }
         return port;
     }

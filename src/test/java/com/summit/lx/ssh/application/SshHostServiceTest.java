@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -73,6 +74,31 @@ class SshHostServiceTest {
         assertTrue(listing.getMessage().contains("不存在"));
 
         assertThrows(ClientException.class, () -> service.probe(new ProbeRequest("root@10.0.0.9", missing)));
+    }
+
+    @Test
+    void skippedAliasIsRejectedInsteadOfFallingBackToRawHost() throws Exception {
+        String configPath = writeConfig("Host broken\n    Port not-a-number\n");
+
+        ClientException error = assertThrows(ClientException.class,
+                () -> service.probe(new ProbeRequest("broken", configPath)));
+
+        assertTrue(error.getMessage().contains("broken"), error.getMessage());
+        assertTrue(error.getMessage().contains("端口"), error.getMessage());
+        assertNull(probed.get(), "坏配置别名不能降级成裸主机名发起探测");
+    }
+
+    @Test
+    void rawTargetIsNotBlockedByCorruptConfigEncoding() throws Exception {
+        Path badConfig = workDir.resolve("bad-utf8-config");
+        Files.write(badConfig, new byte[]{(byte) 0xFF, (byte) 0xFE, (byte) 0xC3});
+
+        service.probe(new ProbeRequest("root@10.0.0.9:2222", badConfig.toString()));
+        assertEquals("10.0.0.9", probed.get().host());
+        assertEquals(2222, probed.get().port());
+
+        assertThrows(ClientException.class,
+                () -> service.probe(new ProbeRequest("some-alias", badConfig.toString())));
     }
 
     private String writeConfig(String content) throws Exception {

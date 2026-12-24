@@ -14,6 +14,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -35,25 +37,37 @@ public final class SshConfigParser {
     }
 
     /**
-     * 解析结果：可选主机 + 被跳过项的告警。
+     * 解析结果：可选主机 + 被跳过项的告警 + 被跳过别名及原因。
      *
      * <p>某台主机的写法自相矛盾（如 Port 不是数字）只跳过那一台，不能让整份清单失效 ——
-     * OpenSSH 里坏配置也只影响用到它的那次连接。</p>
+     * OpenSSH 里坏配置也只影响用到它的那次连接；同时保留别名原因供探测时报错，避免降级成裸主机名。</p>
      */
-    public record Parsed(List<SshConfigHost> hosts, List<String> warnings) {
+    public record Parsed(List<SshConfigHost> hosts, List<String> warnings, Map<String, String> skippedHosts) {
+
+        /** 按别名（忽略大小写）查找被跳过原因。 */
+        public Optional<String> skippedReason(String alias) {
+            for (Map.Entry<String, String> entry : skippedHosts.entrySet()) {
+                if (entry.getKey().equalsIgnoreCase(alias)) {
+                    return Optional.of(entry.getValue());
+                }
+            }
+            return Optional.empty();
+        }
     }
 
     /** 解析一个 config 文件，返回其中字面声明的 Host，顺序与文件一致。 */
     public static Parsed parse(Path configFile) throws IOException {
-        List<String> warnings = new ArrayList<>();
+        Set<String> warnings = new LinkedHashSet<>();
+        Map<String, String> skippedHosts = new LinkedHashMap<>();
         List<String> lines = expandIncludes(readLines(configFile), configFile.getParent(), 0, warnings);
-        return new Parsed(resolveHosts(lines, warnings), List.copyOf(warnings));
+        return new Parsed(resolveHosts(lines, warnings, skippedHosts), List.copyOf(warnings), Map.copyOf(skippedHosts));
     }
 
     /** 纯文本入口：不展开 Include，供不依赖文件系统的测试使用。 */
     static Parsed parseLines(List<String> lines) {
-        List<String> warnings = new ArrayList<>();
-        return new Parsed(resolveHosts(lines, warnings), List.copyOf(warnings));
+        Set<String> warnings = new LinkedHashSet<>();
+        Map<String, String> skippedHosts = new LinkedHashMap<>();
+        return new Parsed(resolveHosts(lines, warnings, skippedHosts), List.copyOf(warnings), Map.copyOf(skippedHosts));
     }
 
     /** 一个 Host 块：patterns 是 Host 行上的模式表，options 是块内的原始键值。 */
@@ -66,6 +80,19 @@ public final class SshConfigParser {
 
         List<String> all(String key) {
             return options.getOrDefault(key, List.of());
+        }
+
+        boolean hasLiteral(String alias) {
+            for (String pattern : patterns) {
+                if (isLiteral(pattern) && pattern.equalsIgnoreCase(alias)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        String label() {
+            return "Host " + String.join(" ", patterns);
         }
     }
 
@@ -90,7 +117,8 @@ public final class SshConfigParser {
         }
     }
 
-    private static List<SshConfigHost> resolveHosts(List<String> lines, List<String> warnings) {
+    private static List<SshConfigHost> resolveHosts(List<String> lines, Set<String> warnings,
+                                                    Map<String, String> skippedHosts) {
         List<Block> blocks = parseBlocks(lines);
         LinkedHashSet<String> aliases = new LinkedHashSet<>();
         for (Block block : blocks) {
@@ -102,7 +130,7 @@ public final class SshConfigParser {
         }
         List<SshConfigHost> hosts = new ArrayList<>();
         for (String alias : aliases) {
-            SshConfigHost host = toHost(alias, blocks, warnings);
+            SshConfigHost host = toHost(alias, blocks, warnings, skippedHosts);
             if (host != null) {
                 hosts.add(host);
             }
@@ -136,8 +164,9 @@ public final class SshConfigParser {
         return blocks;
     }
 
-    /** 返回 {@code null} 表示这台主机因配置自相矛盾被跳过，原因已写进 {@code warnings}。 */
-    private static SshConfigHost toHost(String alias, List<Block> blocks, List<String> warnings) {
+    /** 返回 {@code null} 表示这台主机因配置自相矛盾被跳过，原因已写进 {@code warnings} 与 {@code skippedHosts}。 */
+    private static SshConfigHost toHost(String alias, List<Block> blocks, Set<String> warnings,
+                                        Map<String, String> skippedHosts) {
         String hostName = null;
         String user = null;
         String proxyJump = null;
@@ -156,17 +185,23 @@ public final class SshConfigParser {
             if (proxyJump == null) {
                 proxyJump = block.first("proxyjump");
             }
-            // 每个匹配块里的 Port 都要能解析：取值是首个生效，但写错的那行不能因为排在后面就被放过
-            for (String rawPort : block.all("port")) {
-                int parsed;
-                try {
-                    parsed = SshPort.parse(rawPort, "Host " + alias);
-                } catch (IllegalArgumentException e) {
-                    warnings.add(e.getMessage() + "，该主机已跳过");
-                    return null;
-                }
-                if (port == null) {
-                    port = parsed;
+            // 字面块内的 Port 全部校验；通配块仅在尚未确定生效 Port 时校验，避免末尾 Host * 坏配置牵连已显式配端口的主机
+            boolean literalBlock = block.hasLiteral(alias);
+            if (port == null || literalBlock) {
+                for (String rawPort : block.all("port")) {
+                    int parsed;
+                    try {
+                        String subject = literalBlock ? "Host " + alias : block.label();
+                        parsed = SshPort.parse(rawPort, subject);
+                    } catch (IllegalArgumentException e) {
+                        String suffix = literalBlock ? "，该主机已跳过" : "，相关主机已跳过";
+                        warnings.add(e.getMessage() + suffix);
+                        skippedHosts.put(alias, e.getMessage());
+                        return null;
+                    }
+                    if (port == null) {
+                        port = parsed;
+                    }
                 }
             }
             // 私钥是叠加的：OpenSSH 会按顺序尝试所有 IdentityFile
@@ -289,7 +324,7 @@ public final class SshConfigParser {
 
     /** 把 {@code Include} 指向的文件内容就地摊平到行序列里，可递归。 */
     private static List<String> expandIncludes(List<String> lines, Path baseDir, int depth,
-                                               List<String> warnings) throws IOException {
+                                               Set<String> warnings) throws IOException {
         if (depth > MAX_INCLUDE_DEPTH) {
             return lines;
         }
@@ -323,7 +358,8 @@ public final class SshConfigParser {
     private static List<Path> resolveInclude(Path baseDir, String raw) throws IOException {
         String expanded = SshPaths.expandHome(raw);
         int slash = Math.max(expanded.lastIndexOf('/'), expanded.lastIndexOf('\\'));
-        String dirPart = slash < 0 ? "" : expanded.substring(0, slash);
+        // 保留末尾分隔符，避免 /foo.conf 或 C:\foo.conf 丢失根路径
+        String dirPart = slash < 0 ? "" : expanded.substring(0, slash + 1);
         String namePart = expanded.substring(slash + 1);
         if (dirPart.indexOf('*') >= 0 || dirPart.indexOf('?') >= 0) {
             throw new IllegalArgumentException("Include 暂不支持目录级通配，已跳过: " + raw);
@@ -338,7 +374,11 @@ public final class SshConfigParser {
         }
         List<Path> matched = new ArrayList<>();
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, namePart)) {
-            stream.forEach(matched::add);
+            for (Path entry : stream) {
+                if (Files.isRegularFile(entry)) {
+                    matched.add(entry);
+                }
+            }
         }
         matched.sort(null);
         return matched;

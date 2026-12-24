@@ -40,6 +40,14 @@ class SshTargetTest {
         SshTarget full = SshTarget.parse("2001:db8:0:0:0:0:0:1");
         assertEquals("2001:db8:0:0:0:0:0:1", full.host());
         assertEquals(22, full.port());
+
+        SshTarget mapped = SshTarget.parse("0:0:0:0:0:ffff:192.0.2.128");
+        assertEquals("0:0:0:0:0:ffff:192.0.2.128", mapped.host());
+        assertEquals(22, mapped.port());
+
+        SshTarget zoned = SshTarget.parse("fe80::1%eth0");
+        assertEquals("fe80::1%eth0", zoned.host());
+        assertEquals(22, zoned.port());
     }
 
     @Test
@@ -51,6 +59,10 @@ class SshTargetTest {
         assertThrows(IllegalArgumentException.class, () -> SshTarget.parse("example.com:abc"));
         assertThrows(IllegalArgumentException.class, () -> SshTarget.parse("example.com:"));
         assertThrows(IllegalArgumentException.class, () -> SshTarget.parse("example.com:22:33"));
+        assertThrows(IllegalArgumentException.class, () -> SshTarget.parse("example.com::22"));
+        assertThrows(IllegalArgumentException.class, () -> SshTarget.parse("foo::bar"));
+        assertThrows(IllegalArgumentException.class, () -> SshTarget.parse("example.com :22"));
+        assertThrows(IllegalArgumentException.class, () -> SshTarget.parse("fe80::1%"));
         assertThrows(IllegalArgumentException.class, () -> SshTarget.parse("[::1:22"));
     }
 }

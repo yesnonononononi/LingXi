@@ -18,6 +18,7 @@ import org.apache.sshd.client.session.ClientSession.ClientSessionEvent;
 import org.apache.sshd.common.config.keys.FilePasswordProvider;
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.digest.BuiltinDigests;
+import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
 import org.apache.sshd.common.util.io.resource.PathResource;
 import org.apache.sshd.common.util.security.SecurityUtils;
 import org.springframework.stereotype.Component;
@@ -30,6 +31,7 @@ import java.net.Socket;
 import java.net.SocketAddress;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
+import java.nio.channels.InterruptedByTimeoutException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -79,6 +81,8 @@ public class SshdHostProber implements SshHostProber {
         client.setServerKeyVerifier(verifier);
         // 目标已是解析后的生效值：不让 sshd 再读一遍 ~/.ssh/config，避免两套解析口径
         client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
+        // 探测只使用显式加载到 session 的私钥，不让 sshd 后台扫描本机 ~/.ssh 默认私钥
+        client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
         try {
             client.start();
             return connectAndAuthenticate(client, target, verifier, knownHostsFile, startedAt);
@@ -122,8 +126,9 @@ public class SshdHostProber implements SshHostProber {
                     .verify(CONNECT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
                     .getSession();
         } catch (IOException e) {
+            FailureCode code = causedByTimeout(e) ? FailureCode.HANDSHAKE_TIMEOUT : FailureCode.HANDSHAKE_FAILED;
             return new SshProbeResult(target, null, presentFingerprint(verifier), HostKeyStatus.NOT_REACHED,
-                    new Failure(FailureCode.HANDSHAKE_FAILED, "无法建立 SSH 会话: " + messageOf(e)),
+                    new Failure(code, "无法建立 SSH 会话: " + messageOf(e)),
                     elapsedMillis(startedAt));
         }
         try {
@@ -154,7 +159,10 @@ public class SshdHostProber implements SshHostProber {
                     elapsedMillis(startedAt));
         }
         boolean closed = state.contains(ClientSessionEvent.CLOSED);
-        return new SshProbeResult(target, null, fingerprint, HostKeyStatus.NOT_REACHED,
+        HostKeyStatus status = verdict != null && verdict.accepted()
+                ? HostKeyStatus.MATCHED
+                : HostKeyStatus.NOT_REACHED;
+        return new SshProbeResult(target, null, fingerprint, status,
                 new Failure(closed ? FailureCode.HANDSHAKE_FAILED : FailureCode.HANDSHAKE_TIMEOUT,
                         closed ? "SSH 握手失败：对端在密钥交换阶段关闭了连接" : "SSH 握手超时"),
                 elapsedMillis(startedAt));
@@ -245,10 +253,12 @@ public class SshdHostProber implements SshHostProber {
         return key == null ? null : KeyUtils.getFingerPrint(BuiltinDigests.sha256, key);
     }
 
-    /** 从异常自身开始扫：{@code TimeoutException} 可能就是被抛出的那个类型，而不一定藏在 cause 里。 */
+    /** 沿异常链识别超时类型：涵盖 MINA SSHD 包装的 {@code TimeoutException} 及常见 {@code IOException} 超时子类。 */
     private static boolean causedByTimeout(Throwable error) {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-            if (cause instanceof TimeoutException) {
+            if (cause instanceof TimeoutException
+                    || cause instanceof SocketTimeoutException
+                    || cause instanceof InterruptedByTimeoutException) {
                 return true;
             }
         }
