@@ -48,7 +48,7 @@ const activeKey = computed(() => props.activeTabKey);
       v-show="pane.key === activeKey"
       :key="pane.key"
       :tab-id="pane.tabId"
-      :runtime="ctx.runtime"
+      :terminal="ctx.terminal"
       :shell="pane.shell"
       :workspace-dir="props.workspaceDir ?? ''"
       :session-id="props.sessionId ?? null"

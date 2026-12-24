@@ -1,14 +1,14 @@
 package com.summit.lx.workflow.infrastructure.stream;
 
+import com.summit.lx.shared.ws.WebSocketEndpointRegistrar;
 import lombok.extern.slf4j.Slf4j;
 
-import org.springframework.context.annotation.Configuration;
-import org.springframework.web.socket.config.annotation.EnableWebSocket;
-import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
+import org.springframework.stereotype.Component;
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
+import org.springframework.web.socket.server.HandshakeInterceptor;
 
 /**
- * WS 端点注册：与 REST 同主机同端口，路径挂在聊天接口前缀下。
+ * Agent 事件流 WS 端点注册：挂入全站统一的 WebSocket 基础设施。
  *
  * <p><b>为什么不再开端口</b>：手机端已经配对并持有 {@code baseUrl}，多一个端口就多一套
  * 防火墙与地址发现逻辑；同端口复用现有连通的链路。</p>
@@ -21,9 +21,8 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
  * 不引入一个在目标端必然不可用的兼容层。</p>
  */
 @Slf4j
-@Configuration
-@EnableWebSocket
-public class AgentWebSocketConfig implements WebSocketConfigurer {
+@Component
+public class AgentWebSocketConfig implements WebSocketEndpointRegistrar {
 
     /** WS 端点路径，手机端按 {@code ws(s)://host:port/a/ws/agent} 连接。 */
     public static final String ENDPOINT = "/a/ws/agent";
@@ -32,16 +31,13 @@ public class AgentWebSocketConfig implements WebSocketConfigurer {
     private static final String[] ALLOWED_ORIGINS = {"*"};
 
     private final AgentWebSocketHandler handler;
-    private final WebSocketHandshakeAuthInterceptor authInterceptor;
 
-    public AgentWebSocketConfig(AgentWebSocketHandler handler,
-                                WebSocketHandshakeAuthInterceptor authInterceptor) {
+    public AgentWebSocketConfig(AgentWebSocketHandler handler) {
         this.handler = handler;
-        this.authInterceptor = authInterceptor;
     }
 
     @Override
-    public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
+    public void register(WebSocketHandlerRegistry registry, HandshakeInterceptor authInterceptor) {
         registry.addHandler(handler, ENDPOINT)
                 .addInterceptors(authInterceptor)
                 .setAllowedOriginPatterns(ALLOWED_ORIGINS);

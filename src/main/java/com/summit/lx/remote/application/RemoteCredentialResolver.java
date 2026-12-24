@@ -1,11 +1,15 @@
 package com.summit.lx.remote.application;
 
+import com.summit.lx.remote.domain.model.RemoteDevice;
 import com.summit.lx.remote.domain.repo.RemoteDeviceRepository;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+
+import java.util.Map;
 
 /**
  * 远程接入凭证的唯一提取与判定入口。
@@ -26,21 +30,29 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 @Component
 public class RemoteCredentialResolver {
 
-    private static final String AUTHORIZATION = "Authorization";
+    /** 鉴权请求头名：REST 过滤器与 WS 握手拦截器共用同一常量。 */
+    public static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String BEARER_PREFIX = "Bearer ";
 
     /** 媒体地址无法带请求头，查询参数是浏览器语义下唯一的传递方式。 */
     public static final String ACCESS_TOKEN_PARAM = "access_token";
+
+    /** WebSocket 升级握手的一次性短命票据查询参数。 */
+    public static final String WS_TICKET_PARAM = "ws_ticket";
 
     /** 鉴权通过后写入请求属性的设备标识；供控制器判断「这次请求是谁发的」。 */
     public static final String DEVICE_ID_ATTRIBUTE = "lingxi.remote.deviceId";
 
     private final RemoteTokenService tokenService;
     private final RemoteDeviceRepository deviceRepository;
+    private final WsTicketService wsTicketService;
 
-    public RemoteCredentialResolver(RemoteTokenService tokenService, RemoteDeviceRepository deviceRepository) {
+    public RemoteCredentialResolver(RemoteTokenService tokenService,
+                                    RemoteDeviceRepository deviceRepository,
+                                    WsTicketService wsTicketService) {
         this.tokenService = tokenService;
         this.deviceRepository = deviceRepository;
+        this.wsTicketService = wsTicketService;
     }
 
     /**
@@ -70,6 +82,34 @@ public class RemoteCredentialResolver {
     }
 
     /**
+     * 解析并校验 WebSocket 升级握手凭证。
+     *
+     * <p>若携带 {@code ws_ticket}，则优先原子消费一次性票据并回查设备台账确认未被撤销；
+     * 否则回退到 {@link #resolve(String, String)} 以兼容现有 {@code Authorization} 与 {@code access_token} 通道。</p>
+     *
+     * @param authorizationHeader {@code Authorization} 请求头
+     * @param queryToken          {@code access_token} 查询参数
+     * @param wsTicket            {@code ws_ticket} 查询参数
+     * @param expectedScope       当前升级路径对应的作用域
+     * @return 通过鉴权时返回设备身份；否则返回 {@code null}
+     */
+    public RemoteToken resolveWsUpgrade(String authorizationHeader, String queryToken,
+                                        String wsTicket, String expectedScope) {
+        if (wsTicket != null && !wsTicket.isBlank()) {
+            String deviceId = wsTicketService.consume(wsTicket.trim(), expectedScope);
+            if (deviceId == null || deviceId.isBlank()) {
+                return null;
+            }
+            RemoteDevice device = deviceRepository.findById(deviceId).orElse(null);
+            if (device == null) {
+                return null;
+            }
+            return new RemoteToken(device.deviceId(), device.name(), device.kind());
+        }
+        return resolve(authorizationHeader, queryToken);
+    }
+
+    /**
      * 当前请求所属设备标识。
      *
      * <p>SSE 连接在请求线程里创建，而它之后只存在于此连接自己的回调中 —— 推送通道要在这种
@@ -80,14 +120,37 @@ public class RemoteCredentialResolver {
      */
     public static String currentDeviceId() {
         RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
-        if (!(attributes instanceof ServletRequestAttributes servlet)) {
-            return null;
-        }
-        Object value = servlet.getRequest().getAttribute(DEVICE_ID_ATTRIBUTE);
+        return attributes instanceof ServletRequestAttributes servlet
+                ? deviceIdOf(servlet.getRequest())
+                : null;
+    }
+
+    /**
+     * 从请求属性读取鉴权阶段写入的设备标识。
+     *
+     * @param request Servlet 请求
+     * @return 设备标识；未注入或空白时为 {@code null}
+     */
+    public static String deviceIdOf(HttpServletRequest request) {
+        return request == null ? null : nonBlankDevice(request.getAttribute(DEVICE_ID_ATTRIBUTE));
+    }
+
+    /**
+     * 从 WebSocket 会话属性读取设备标识。
+     *
+     * @param attributes 握手阶段写入的会话属性
+     * @return 设备标识；未注入或空白时为 {@code null}
+     */
+    public static String deviceIdOf(Map<String, Object> attributes) {
+        return attributes == null ? null : nonBlankDevice(attributes.get(DEVICE_ID_ATTRIBUTE));
+    }
+
+    private static String nonBlankDevice(Object value) {
         return value instanceof String deviceId && !deviceId.isBlank() ? deviceId : null;
     }
 
-    /** 从 {@code key=value&...} 形式的查询串里取指定参数；取不到或值为空返回 null。 */    public static String queryParam(String query, String name) {
+    /** 从 {@code key=value&...} 形式的查询串里取指定参数；取不到或值为空返回 null。 */
+    public static String queryParam(String query, String name) {
         if (query == null || query.isBlank()) {
             return null;
         }

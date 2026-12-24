@@ -73,7 +73,10 @@ beforeEach(() => {
   installDesktopStub();
 });
 
-async function activateCapturingPlugin(id: string, options: {trusted?: boolean} = {}): Promise<PluginContext> {
+async function activateCapturingPlugin(
+  id: string,
+  options: {trusted?: boolean; permissions?: readonly string[]} = {},
+): Promise<PluginContext> {
   let captured: PluginContext | undefined;
   await registerPlugin(
     {
@@ -84,20 +87,25 @@ async function activateCapturingPlugin(id: string, options: {trusted?: boolean} 
         captured = ctx;
       },
     },
-    {autoActivate: true, trusted: options.trusted === true},
+    {autoActivate: true, trusted: options.trusted === true, permissions: options.permissions ?? []},
   );
   assert.ok(captured, '插件必须被激活');
   return captured;
 }
 
-test('受信插件才拿得到工作区与设计画布通道，第三方插件两者都没有', async () => {
+test('受信插件才拿得到工作区与设计画布通道，terminal 需同时受信且声明权限', async () => {
   const trusted = await activateCapturingPlugin('builtin.demo', {trusted: true});
   assert.ok(trusted.workspace, '内置插件必须能拿到工作区能力');
   assert.ok(trusted.designCanvas, '内置插件必须能拿到设计画布 MCP 通道');
+  assert.equal(trusted.terminal, undefined, '未声明 terminal 权限不应装配终端通道');
 
-  const thirdParty = await activateCapturingPlugin('user.demo');
+  const terminalPlugin = await activateCapturingPlugin('builtin.terminal', {trusted: true, permissions: ['terminal']});
+  assert.ok(terminalPlugin.terminal, '受信且声明 terminal 权限的插件必须能拿到终端通道');
+
+  const thirdParty = await activateCapturingPlugin('user.demo', {permissions: ['terminal']});
   assert.equal(thirdParty.workspace, undefined, '第三方插件不许拿到写盘与监听');
   assert.equal(thirdParty.designCanvas, undefined, '第三方插件不许接到 Agent 的 MCP 请求');
+  assert.equal(thirdParty.terminal, undefined, '非受信插件不许拿到终端通道');
 });
 
 test('写盘透传：路径与内容原样交给主进程，失败时把主进程文案抛给插件', async () => {

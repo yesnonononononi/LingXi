@@ -46,8 +46,7 @@ plugins/<id>/
     css-modules.d.ts     *.module.css / *?inline 的类型声明
   dist/                  index.js + index.css（不要手改，会被下次构建覆盖）
   assets/                需要运行时按需加载的资源（走 ctx.resolveAsset）
-  runtime/               可选：插件自己的 node 入口（见 §12 / §13）
-  deps/                  可选：插件自带的 node 依赖（见 §13，随 zip 分发）
+  deps/                  可选：插件自带的 node 依赖（见 §13.1，随 zip 分发）
 ```
 
 `manifest.json` 关键字段：
@@ -67,14 +66,13 @@ plugins/<id>/
 - `frontend.styles` 可以省略（没有样式时）。声明了就必须是 `dist/index.css`。
 - `contributes` 里的声明式贡献（`themes` / `canvasImage` / `commands` / `keybindings`）与运行时 `ctx.*` 二选一，别两边重复注册。
   设置页 Tab **不在** `contributes` 里，只能走运行时的 `ctx.registerSettingsTab`。
-- `runtime.node`（可选）：Tauri v2 宿主当前**仅对内置终端插件（`lingxi-terminal`）提供原生 PTY 运行时**（见 §12），不提供通用第三方 node 子进程；第三方插件声明 `runtime.node` 会在宿主体检阶段直接报 `RUNTIME_UNSUPPORTED` 并拒绝启动。
 - `dependencies`（可选）：插件自带的运行时依赖，实际文件要装在 `deps/node_modules/` 下，宿主只校验声明与版本，
-  不替你装；配合 `frontend.module = "package"` 使用（单文件形态声明依赖会被判非法）。**原生模块（node-pty 这类）只能走这条路**。
+  不替你装；配合 `frontend.module = "package"` 使用（单文件形态声明依赖会被判非法）。**原生模块只能走这条路**。
 - **纯 JS 依赖反过来别塞进宿主 `dependencies`**：插件在源码里 `import 'moveable'` 时，构建期从宿主 `node_modules`
   取源码并内联进单文件产物，所以这类依赖写进插件自己的 `package.json` 的 `devDependencies`，宿主只需在
   `devDependencies` 里装一份供构建解析 —— 写进宿主 `dependencies` 会污染宿主运行时依赖清单，
   等于把已经内联过的包重复塞进宿主依赖。
-- `permissions`：`native` 是**硬门槛**（含原生模块或受控运行时的插件必须声明，安装时要用户确认）；
+- `permissions`：`native`（含原生模块）与 `terminal`（后端交互式终端通道）是**硬门槛**，安装时要用户确认；
   `storage` / `slots` / `settings` 只是给安装对话框看的声明，不产生额外放行。表外的名字直接判非法。
 - `builtin`（可选，默认 `false`）：声明为随应用分发的内置插件。只有它决定设置页是否把插件放进
   「内置插件」Tab，也决定 `plugins:pack` 是否把它打进 `plugins-dist/`。**仓库里 `plugins/` 下的目录
@@ -88,12 +86,11 @@ plugins/<id>/
 | `id` | ✅ | 见上方正则；**必须等于安装目录名** |
 | `name` | ✅ | 设置页显示名 |
 | `version` | ✅ | 语义化版本字符串，参与覆盖安装判定 |
-| `description` | — | 设置页插件列表直接显示。**含原生运行时或本地进程能力的插件应在这里写清「以你的用户权限执行」**（见 §12） |
+| `description` | — | 设置页插件列表直接显示。**声明 `terminal` 这类可执行命令的插件应在这里写清执行身份**（见 §12） |
 | `author` / `publisher` | — | 列表里的归属信息，也参与搜索命中 |
 | `frontend.main` | — | 入口，相对插件目录；省略等于纯声明式插件（只有主题/命令也能用） |
 | `frontend.styles` | — | 只能是 `dist/index.css`；省略时不注入样式表 |
 | `frontend.module` | — | 设 `"package"` 才能保留相对 `import` 与 `deps`（见 §11） |
-| `runtime.node` | — | 运行时入口声明；Tauri v2 壳仅支持内置 `lingxi-terminal`（需同时声明 `permissions: ["native"]`），第三方声明直接报 `RUNTIME_UNSUPPORTED` |
 | `dependencies` | — | 运行时依赖声明，文件必须真实存在 `deps/node_modules/`，宿主只校验不安装 |
 | `permissions` | — | 见下 |
 | `contributes` | — | 七个合法键：`themes` / `settings.section` / `commands` / `canvasImage` / `keybindings` / `windows` / `tray`，表外键在 `plugins_manager.rs` 校验阶段直接判非法（注：`settings.section` 当前仅保留声明，宿主不消费） |
@@ -106,7 +103,8 @@ plugins/<id>/
 
 | 值 | 实际效果 |
 | --- | --- |
-| `native` | **硬门槛**：含原生模块或 node 运行时的插件必须声明，否则 `ctx.runtime.*` 全报错。安装时强确认 |
+| `native` | **硬门槛**：含原生模块的插件必须声明。安装时强确认 |
+| `terminal` | 装配 `ctx.terminal`（经统一 WebSocket 鉴权链路访问后端 `pty4j` 终端）。仅受信插件可用，安装时强确认 |
 | `window` | 装配 `ctx.windows`（主窗口侧访问自己的悬浮窗口池）。未声明时该字段为 `undefined` |
 | `mcp` | 装配 `ctx.mcp`（向 Agent 注册工具，模型会真的调用它）。未声明时该字段为 `undefined`。安装时强确认 |
 | `storage` / `slots` / `settings` | 纯声明，不产生任何放行或拦截 |
@@ -237,7 +235,7 @@ export function apply(ctx) {
 | `globalThis.LingXi.hostFs` | 受控本地文件能力（需目录授权 grant） | |
 | `globalThis.LingXi.hostApiVersion` | 宿主兼容版本号，当前 `'3'`。**目前只是暴露，没有任何校验消费**：别指望它帮你挡不兼容 | |
 | `ctx.resolveAsset(rel)` | 取包内资源 data URL（内置插件没有目录，调用即报错） | |
-| `ctx.runtime.start/stop/request/on/onExit/status` | 宿主受控原生运行时（Tauri v2 当前仅内置终端 `lingxi-terminal` 可用，**本机用户权限，不是沙箱**），见 §12 | 权限 `native` |
+| `ctx.terminal.listShells/connect` | 经统一 WebSocket 鉴权链路访问后端 `pty4j` 交互式终端，见 §12 | 受信 + 权限 `terminal` |
 | `ctx.workspace.writeDesignDocument` / `watchFile` | 工作区落盘（白名单：仅 `.lingxi/design/*.html`）与文件监听（停用自动退订） | 受信 |
 | `ctx.designCanvas.onRequest` / `respond` | 应答主进程 `design_get_state` / `design_resolve_comment` | 受信 |
 | `ctx.mcp.publish(tool)` | 向 Agent 发布工具（见 §5.4），宿主负责起服务、写后端记录、停用清理 | 权限 `mcp` |
@@ -567,7 +565,7 @@ const dispose = ctx.mcp.publish({
 - 源码可写 `.vue`：构建链内置 `@vitejs/plugin-vue`，`import ... from 'vue'` 映射到宿主运行时替身
   （不打包 Vue，导出名按宿主实际导出生成）。SFC 样式用 `<style module>`，
   `<style scoped>` 的类名不带哈希，会被 C-3 拦下。
-- 随仓入库的内置插件：`design-prototype`、`lingxi-terminal`（自带 node-pty，带 `runtime/` 与 `deps/`，看 §13）。
+- 随仓入库的内置插件：`design-prototype`、`lingxi-terminal`（纯前端，经 `ctx.terminal` 接后端 `pty4j`，看 §13）。
   主题/壁纸这类可外部迭代的插件（`claude-code-theme`、`liquid-glass-theme`、`wallpaper-engine`）**不入库**，
   在 `.gitignore` 里逐目录排除，按 §11 的 zip 机制单独分发与安装；本地若留了目录，开发态照旧能看到。
 
@@ -673,67 +671,61 @@ ctx.slots.contribute('preview.panel.overlay', {
 
 ---
 
-## 12. 受控运行时（`runtime.node` + `ctx.runtime`）
+## 12. 后端交互式终端通道（`ctx.terminal`）
 
-> **Tauri v2 壳边界说明**：当前桌面壳（`frontend/src-tauri/src/plugin_runtime.rs`）**不提供通用第三方 node 子进程运行时**。
-> 仅内置终端插件（`lingxi-terminal`）由宿主内置的 Rust 原生 PTY 运行时承载；第三方插件若在 `manifest.json` 声明 `runtime.node`，
-> 会在 `plugins_manager.rs` 体检阶段直接返回错误码 `RUNTIME_UNSUPPORTED` 并拒绝启动。
+交互式终端不再由客户端 `node-pty` 或 Tauri `plugin_runtime.rs` 承载，统一由后端 `pty4j` 驱动，
+前后端通过 `POST /remote/ws-ticket` + `GET /ws/terminal?ws_ticket=...` 建立双工 WebSocket 通道。
 
-内置终端插件 `lingxi-terminal` 仍通过统一的 `ctx.runtime` 接口与宿主通信（真源 `src-tauri/src/plugin_runtime.rs`）：
+仅受信且在 `manifest.json` 中声明 `terminal` 权限的插件能拿到 `ctx.terminal`：
 
 ```ts
-await ctx.runtime.start();                        // 幂等；仅内置 lingxi-terminal 可启动
-const shells = await ctx.runtime.request('shells.list');
-ctx.runtime.on('pty.data', payload => {});        // PTY 输出事件，返回退订函数
-ctx.runtime.onExit(info => { /* info.code / info.reason */ });
+const shells = await ctx.terminal.listShells();
+const conn = await ctx.terminal.connect({ shell: 'pwsh', cols: 120, rows: 32, cwd });
+conn.onData(chunk => term.write(chunk, () => conn.ack(chunk.byteLength)));
+conn.write('echo hello\r');
+conn.resize(140, 40);
+conn.close();
 ```
-
-支持的方法面为 `shells.list` / `pty.spawn` / `pty.write` / `pty.resize` / `pty.kill`。
 
 约束与回收：
 
-- **它不是沙箱**：终端会话跑在本机用户权限下，能读写用户文件，需在 manifest `description` 中向用户写清。
-- 单实例并发 PTY 会话上限为 8 个；插件停用、卸载、窗口销毁或应用退出时，宿主统一回收全部会话与子进程。
-- 会话退出时宿主同时推送 `pty.exit` 事件与 `kind: "exit"` 退出通知，触发 `ctx.runtime.onExit`（不自动重启）。
+- **它不是沙箱**：命令以后端运行用户权限执行，需在 manifest `description` 中向用户写清。
+- 插件停用、页面卸载、设备撤销或后端停机时，宿主/后端统一关闭 WebSocket 并强杀对应 PTY 进程树。
 
-## 13. 参考实现：`lingxi-terminal`（自带原生依赖 + 面板常驻层）
+## 13. 参考实现：`lingxi-terminal`（纯前端终端插件 + 面板常驻层）
 
-`plugins/lingxi-terminal` 是「插件自己带原生模块」的完整样板，抄它比读规范快：
+`plugins/lingxi-terminal` 是通过 `ctx.terminal` 接入后端 `pty4j` 的样板：
 
 ```json
 {
   "frontend": { "main": "dist/index.js", "styles": "dist/index.css", "module": "package" },
-  "runtime": { "node": "runtime/terminal.cjs" },
-  "dependencies": { "node-pty": "1.1.0" },
-  "permissions": ["native", "storage", "slots", "settings"]
+  "permissions": ["terminal", "storage", "slots", "settings"]
 }
 ```
 
-自带依赖的放法（**唯一的正确位置**）：
+### 13.1 插件自带依赖（`deps/`）的放法
+
+`lingxi-terminal` 已不再带任何 node 依赖；仍需要随包分发 `node_modules` 的插件（含原生模块的只能走这条路）
+按下面这套放，**这是唯一正确位置**：
 
 ```text
 deps/
   package.json          # 只放运行期依赖，版本与 manifest 的 dependencies 对齐
   package-lock.json     # 锁死，宿主体检按它比对 installed 版本
-  node_modules/node-pty # npm install 后跑 node prune.cjs 裁掉源码/pdb/其它平台
-  prune.cjs
+  node_modules/<pkg>    # 建议裁掉源码、调试符号与其它平台的预编译产物
 ```
 
 - 运行时用 `createRequire(path.join(process.env.LX_PLUGIN_DEPS, 'noop.js'))` 解析依赖；
-  插件根**没有**顶层 `node_modules`，直接 `require('node-pty')` 会一路向上找到宿主的包，等于偷偷换了版本。
+  插件根**没有**顶层 `node_modules`，直接 `require('<pkg>')` 会一路向上找到宿主的包，等于偷偷换了版本。
 - `deps/node_modules` 随 zip 分发，`pack-plugins.mjs` 只排除**插件根**的 `src` / `node_modules` / `.git`。
-- 依赖是 vendored（已入库、已裁剪）：干净 checkout 也能直接 `plugins:pack`，不需要网络与 node-gyp。
-  升级 node-pty 的流程是 `cd deps && npm install node-pty@x.y.z && node prune.cjs`，
-  同时改 `manifest.dependencies` 与 `deps/package.json`，再跑 `plugins:build:check`。
+- 依赖是 vendored（已入库）：干净 checkout 也能直接 `plugins:pack`，不需要网络与编译工具链。
+  升级依赖要同时改 `manifest.dependencies` 与 `deps/package.json`，再跑 `plugins:build:check`。
 
-三个会咬人的点：
+两个会咬人的点：
 
 1. **vendored CSS 不能进制物样式表**（C-3 判裸类名红），xterm 的主题样式要 `import css from '@xterm/xterm/css/xterm.css?inline'`
    再用 `ctx.styles.add(css)` 运行时注入。
-2. **node-pty 自然退出不释放 conpty 句柄**：`onExit` 里补一次 `child.kill()`，否则长命的插件进程每次
-   「用户敲 exit」都漏一对 socket。kill 会 fork `conpty_console_list_agent`，pid 已消失时上游会在 stderr
-   打 `AttachConsole failed` 的栈，无害。
-3. **shell 只用绝对路径**（`ProgramFiles\PowerShell\7\pwsh.exe` 等），不做 PATH 查找 —— PATH 里同名程序
+2. **shell 只用绝对路径**（`ProgramFiles\PowerShell\7\pwsh.exe` 等），不做 PATH 查找 —— PATH 里同名程序
    等于给终端换了个假入口。找不到就报「未安装」，由用户在终端面板头部的下拉里选别的。
 
 ---
@@ -759,7 +751,8 @@ npm run plugins:docs:check        :: 校验槽位表是否落后于 `SlotMap` / 
 npx tsx --test tests/lingxiTerminalPlugin.test.ts tests/designPrototypePlugin.test.ts
 ```
 
-`lingxiTerminalPlugin.test.ts` 除了校验清单、主题对比度与快捷键，还会在**普通 Node** 里加载 `runtime/terminal.cjs` 验证终端协议与 UTF-8 编码行为。
+`lingxiTerminalPlugin.test.ts` 除了校验清单、主题对比度与快捷键，还会在**普通 Node** 里用假 WebSocket 驱动
+`buildPluginTerminalApi`，验证 open 握手、Binary 透传、合批 ack 与 ping/pong 保活。
 
 新增插件记得把测试文件手动加进 `frontend/package.json` 的 `test:unit` 枚举 —— 那是显式清单，漏了等于没写。
 

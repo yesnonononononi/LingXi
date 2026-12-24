@@ -1,5 +1,5 @@
-/* #bundle-source-hash: 834155668ffc164c8d5d26e5920a6ab171a4ffa1 */
-const tt = ".xterm{cursor:text;position:relative;user-select:none;-ms-user-select:none;-webkit-user-select:none}.xterm.focus,.xterm:focus{outline:none}.xterm .xterm-helpers{position:absolute;top:0;z-index:5}.xterm .xterm-helper-textarea{padding:0;border:0;margin:0;position:absolute;opacity:0;left:-9999em;top:0;width:0;height:0;z-index:-5;white-space:nowrap;overflow:hidden;resize:none}.xterm .composition-view{background:#000;color:#fff;display:none;position:absolute;white-space:nowrap;z-index:1}.xterm .composition-view.active{display:block}.xterm .xterm-viewport{background-color:#000;overflow-y:scroll;cursor:default;position:absolute;inset:0}.xterm .xterm-screen{position:relative}.xterm .xterm-screen canvas{position:absolute;left:0;top:0}.xterm .xterm-scroll-area{visibility:hidden}.xterm-char-measure-element{display:inline-block;visibility:hidden;position:absolute;top:0;left:-9999em;line-height:normal}.xterm.enable-mouse-events{cursor:default}.xterm.xterm-cursor-pointer,.xterm .xterm-cursor-pointer{cursor:pointer}.xterm.column-select.focus{cursor:crosshair}.xterm .xterm-accessibility:not(.debug),.xterm .xterm-message{position:absolute;inset:0;z-index:10;color:transparent;pointer-events:none}.xterm .xterm-accessibility-tree:not(.debug) *::selection{color:transparent}.xterm .xterm-accessibility-tree{user-select:text;white-space:pre}.xterm .live-region{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.xterm-dim{opacity:1!important}.xterm-underline-1{text-decoration:underline}.xterm-underline-2{text-decoration:double underline}.xterm-underline-3{text-decoration:wavy underline}.xterm-underline-4{text-decoration:dotted underline}.xterm-underline-5{text-decoration:dashed underline}.xterm-overline{text-decoration:overline}.xterm-overline.xterm-underline-1{text-decoration:overline underline}.xterm-overline.xterm-underline-2{text-decoration:overline double underline}.xterm-overline.xterm-underline-3{text-decoration:overline wavy underline}.xterm-overline.xterm-underline-4{text-decoration:overline dotted underline}.xterm-overline.xterm-underline-5{text-decoration:overline dashed underline}.xterm-strikethrough{text-decoration:line-through}.xterm-screen .xterm-decoration-container .xterm-decoration{z-index:6;position:absolute}.xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer{z-index:7}.xterm-decoration-overview-ruler{z-index:8;position:absolute;top:0;right:0;pointer-events:none}.xterm-decoration-top{z-index:2;position:relative}", L = globalThis.LingXi && globalThis.LingXi.vue;
+/* #bundle-source-hash: 95e507edf81a51c95106f0c3fa5b589f4c1a30ec */
+const it = ".xterm{cursor:text;position:relative;user-select:none;-ms-user-select:none;-webkit-user-select:none}.xterm.focus,.xterm:focus{outline:none}.xterm .xterm-helpers{position:absolute;top:0;z-index:5}.xterm .xterm-helper-textarea{padding:0;border:0;margin:0;position:absolute;opacity:0;left:-9999em;top:0;width:0;height:0;z-index:-5;white-space:nowrap;overflow:hidden;resize:none}.xterm .composition-view{background:#000;color:#fff;display:none;position:absolute;white-space:nowrap;z-index:1}.xterm .composition-view.active{display:block}.xterm .xterm-viewport{background-color:#000;overflow-y:scroll;cursor:default;position:absolute;inset:0}.xterm .xterm-screen{position:relative}.xterm .xterm-screen canvas{position:absolute;left:0;top:0}.xterm .xterm-scroll-area{visibility:hidden}.xterm-char-measure-element{display:inline-block;visibility:hidden;position:absolute;top:0;left:-9999em;line-height:normal}.xterm.enable-mouse-events{cursor:default}.xterm.xterm-cursor-pointer,.xterm .xterm-cursor-pointer{cursor:pointer}.xterm.column-select.focus{cursor:crosshair}.xterm .xterm-accessibility:not(.debug),.xterm .xterm-message{position:absolute;inset:0;z-index:10;color:transparent;pointer-events:none}.xterm .xterm-accessibility-tree:not(.debug) *::selection{color:transparent}.xterm .xterm-accessibility-tree{user-select:text;white-space:pre}.xterm .live-region{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.xterm-dim{opacity:1!important}.xterm-underline-1{text-decoration:underline}.xterm-underline-2{text-decoration:double underline}.xterm-underline-3{text-decoration:wavy underline}.xterm-underline-4{text-decoration:dotted underline}.xterm-underline-5{text-decoration:dashed underline}.xterm-overline{text-decoration:overline}.xterm-overline.xterm-underline-1{text-decoration:overline underline}.xterm-overline.xterm-underline-2{text-decoration:overline double underline}.xterm-overline.xterm-underline-3{text-decoration:overline wavy underline}.xterm-overline.xterm-underline-4{text-decoration:overline dotted underline}.xterm-overline.xterm-underline-5{text-decoration:overline dashed underline}.xterm-strikethrough{text-decoration:line-through}.xterm-screen .xterm-decoration-container .xterm-decoration{z-index:6;position:absolute}.xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer{z-index:7}.xterm-decoration-overview-ruler{z-index:8;position:absolute;top:0;right:0;pointer-events:none}.xterm-decoration-top{z-index:2;position:relative}", L = globalThis.LingXi && globalThis.LingXi.vue;
 if (!L) throw new Error("插件需要宿主 Vue 运行时：globalThis.LingXi.vue 不可用");
 L.BaseTransition;
 L.BaseTransitionPropsValidators;
@@ -8,7 +8,7 @@ L.DeprecationTypes;
 L.EffectScope;
 L.ErrorCodes;
 L.ErrorTypeStrings;
-const it = L.Fragment;
+const st = L.Fragment;
 L.KeepAlive;
 L.ReactiveEffect;
 L.Static;
@@ -31,7 +31,7 @@ L.compatUtils;
 L.compile;
 const xe = L.computed;
 L.createApp;
-const qe = L.createBlock, ye = L.createCommentVNode, le = L.createElementBlock, te = L.createElementVNode;
+const Ve = L.createBlock, ye = L.createCommentVNode, le = L.createElementBlock, te = L.createElementVNode;
 L.createHydrationRenderer;
 L.createPropsRestProxy;
 L.createRenderer;
@@ -84,12 +84,12 @@ L.mergeModels;
 L.mergeProps;
 const we = L.nextTick;
 L.nodeOps;
-const Z = L.normalizeClass;
+const ee = L.normalizeClass;
 L.normalizeProps;
 L.normalizeStyle;
 L.onActivated;
 L.onBeforeMount;
-const st = L.onBeforeUnmount;
+const rt = L.onBeforeUnmount;
 L.onBeforeUpdate;
 L.onDeactivated;
 L.onErrorCaptured;
@@ -113,7 +113,7 @@ L.readonly;
 const he = L.ref;
 L.registerRuntimeCompiler;
 L.render;
-const rt = L.renderList;
+const nt = L.renderList;
 L.renderSlot;
 L.resolveComponent;
 L.resolveDirective;
@@ -138,9 +138,9 @@ L.toRefs;
 L.toValue;
 L.transformVNodeArgs;
 L.triggerRef;
-const ne = L.unref;
+const re = L.unref;
 L.useAttrs;
-const nt = L.useCssModule;
+const ot = L.useCssModule;
 L.useCssVars;
 L.useHost;
 L.useId;
@@ -154,7 +154,7 @@ L.vModelCheckbox;
 L.vModelDynamic;
 L.vModelRadio;
 L.vModelSelect;
-const ot = L.vModelText, at = L.vShow;
+const at = L.vModelText, ht = L.vShow;
 L.version;
 L.warn;
 const Ee = L.watch;
@@ -164,81 +164,81 @@ L.watchSyncEffect;
 L.withAsyncContext;
 L.withCtx;
 L.withDefaults;
-const Ve = L.withDirectives;
+const Ge = L.withDirectives;
 L.withKeys;
 L.withMemo;
 L.withModifiers;
 L.withScopeId;
-const ht = "lingxi-terminal", ze = "M4 17l6-5-6-5M12 19h8", Ne = "terminal.shell";
+const lt = "lingxi-terminal", ze = "M4 17l6-5-6-5M12 19h8", Ne = "terminal.shell";
 let De = null;
-function lt(P) {
+function ct(P) {
   De = P;
 }
-function ct() {
+function dt() {
   De = null;
 }
 function Re() {
   if (!De) throw new Error("终端插件尚未激活，宿主上下文不可用");
   return De;
 }
-function dt(P, B) {
-  return B ? P.replace(
+function ut(P, M) {
+  return M ? P.replace(
     /\{(\w+)\}/g,
-    (N, j) => Object.prototype.hasOwnProperty.call(B, j) ? String(B[j]) : `{${j}}`
+    (N, j) => Object.prototype.hasOwnProperty.call(M, j) ? String(M[j]) : `{${j}}`
   ) : P;
 }
-function ie(P, B, N) {
+function ie(P, M, N) {
   const j = globalThis.LingXi;
-  return j?.i18n?.t ? j.i18n.t(P, B) : N !== void 0 ? dt(N, B) : P;
+  return j?.i18n?.t ? j.i18n.t(P, M) : N !== void 0 ? ut(N, M) : P;
 }
-let ut = 0;
-const fe = [], Te = /* @__PURE__ */ new Map(), Se = /* @__PURE__ */ new Map();
-function Ge(P, B, N) {
+let _t = 0;
+const ve = [], Te = /* @__PURE__ */ new Map(), Se = /* @__PURE__ */ new Map();
+function Xe(P, M, N) {
   return P.previewTabs.open({
-    id: B,
+    id: M,
     title: ie("terminalPlugin.tabTitle", void 0, "终端"),
     iconPath: ze,
     data: { shell: P.storage.get(Ne, "") },
     replaceKey: N
   });
 }
-function Xe(P, B = {}) {
-  const N = `t${++ut}`;
-  return fe.push(N), Ge(P, N, B.replaceKey);
+function Je(P, M = {}) {
+  const N = `t${++_t}`;
+  return ve.push(N), Xe(P, N, M.replaceKey);
 }
 function Ue(P) {
-  const B = fe[fe.length - 1];
-  return B ? Ge(P, B) : Xe(P);
+  const M = ve[ve.length - 1];
+  return M ? Xe(P, M) : Je(P);
 }
-function _t(P, B) {
-  Te.set(P, B);
+function ft(P, M) {
+  Te.set(P, M);
 }
-function ft(P) {
+function je(P) {
   Te.delete(P);
 }
 function vt(P) {
-  const B = Se.get(P);
-  return B ? (Se.delete(P), B) : [];
+  const M = Se.get(P);
+  return M ? (Se.delete(P), M) : [];
 }
-function pt(P, B) {
-  if (!B.command) return;
+function pt(P, M) {
+  if (!M.command) return;
   Ue(P);
-  const N = fe[fe.length - 1];
+  const N = ve[ve.length - 1];
   if (!N) return;
-  const j = B.command.replace(/[\r\n]+$/, "").replace(/\r?\n/g, "\r");
+  const j = M.command.replace(/[\r\n]+$/, "").replace(/\r?\n/g, "\r");
   if (!j) return;
-  const I = B.action === "run" ? `${j}\r` : j, Y = Te.get(N);
+  const H = M.action === "run" ? `${j}\r` : j, Y = Te.get(N);
   if (Y) {
-    Y(I);
+    Y(H);
     return;
   }
-  const O = Se.get(N);
-  O ? O.push(I) : Se.set(N, [I]);
+  const A = Se.get(N);
+  A ? A.push(H) : Se.set(N, [H]);
 }
 function gt(P) {
   Te.delete(P), Se.delete(P);
-  const B = fe.indexOf(P);
-  B >= 0 && fe.splice(B, 1);
+  const M = ve.indexOf(P);
+  M >= 0 && ve.splice(M, 1);
 }
 const mt = ["title"], St = {
   viewBox: "0 0 24 24",
@@ -253,28 +253,28 @@ const mt = ["title"], St = {
     tabId: {}
   },
   setup(P) {
-    const B = P, N = Re();
+    const M = P, N = Re();
     function j() {
-      Xe(N, { replaceKey: B.tabId ? `new:${B.tabId}` : void 0 });
+      Je(N, { replaceKey: M.tabId ? `new:${M.tabId}` : void 0 });
     }
-    return (I, Y) => (oe(), le("button", {
+    return (H, Y) => (oe(), le("button", {
       type: "button",
-      class: Z(I.$style.card),
+      class: ee(H.$style.card),
       "data-testid": "new-tab-open-terminal",
-      title: ne(ie)("terminalPlugin.newTabCardTooltip", void 0, "终端：在右侧预览面板打开本机 shell"),
+      title: re(ie)("terminalPlugin.newTabCardTooltip", void 0, "终端：在右侧预览面板打开本机 shell"),
       onClick: j
     }, [
       te(
         "span",
         {
-          class: Z(I.$style.icon)
+          class: ee(H.$style.icon)
         },
         [
           (oe(), le("svg", St, [
             te("path", {
               "stroke-linecap": "round",
               "stroke-linejoin": "round",
-              d: ne(ze)
+              d: re(ze)
             }, null, 8, Ct)
           ]))
         ],
@@ -284,24 +284,24 @@ const mt = ["title"], St = {
       te(
         "span",
         {
-          class: Z(I.$style.meta)
+          class: ee(H.$style.meta)
         },
         [
           te(
             "span",
             {
-              class: Z(I.$style.title)
+              class: ee(H.$style.title)
             },
-            ce(ne(ie)("terminalPlugin.newTabCardTitle", void 0, "终端")),
+            ce(re(ie)("terminalPlugin.newTabCardTitle", void 0, "终端")),
             3
             /* TEXT, CLASS */
           ),
           te(
             "span",
             {
-              class: Z(I.$style.desc)
+              class: ee(H.$style.desc)
             },
-            ce(ne(ie)("terminalPlugin.newTabCardDesc", void 0, "打开本机 PowerShell 或命令提示符，以你的用户权限执行")),
+            ce(re(ie)("terminalPlugin.newTabCardDesc", void 0, "打开本机 PowerShell 或命令提示符，以你的用户权限执行")),
             3
             /* TEXT, CLASS */
           )
@@ -317,17 +317,17 @@ const mt = ["title"], St = {
   meta: Et,
   title: kt,
   desc: xt
-}, Ae = (P, B) => {
+}, Ae = (P, M) => {
   const N = P.__vccOpts || P;
-  for (const [j, I] of B)
-    N[j] = I;
+  for (const [j, H] of M)
+    N[j] = H;
   return N;
 }, Lt = {
   $style: Dt
 }, Rt = /* @__PURE__ */ Ae(bt, [["__cssModules", Lt]]);
-var He = { exports: {} }, je;
+var He = { exports: {} }, Ke;
 function Tt() {
-  return je || (je = 1, (function(P, B) {
+  return Ke || (Ke = 1, (function(P, M) {
     (function(N, j) {
       P.exports = j();
     })(self, (() => (() => {
@@ -335,22 +335,22 @@ function Tt() {
       return (() => {
         var j = N;
         Object.defineProperty(j, "__esModule", { value: !0 }), j.FitAddon = void 0, j.FitAddon = class {
-          activate(I) {
-            this._terminal = I;
+          activate(H) {
+            this._terminal = H;
           }
           dispose() {
           }
           fit() {
-            const I = this.proposeDimensions();
-            if (!I || !this._terminal || isNaN(I.cols) || isNaN(I.rows)) return;
+            const H = this.proposeDimensions();
+            if (!H || !this._terminal || isNaN(H.cols) || isNaN(H.rows)) return;
             const Y = this._terminal._core;
-            this._terminal.rows === I.rows && this._terminal.cols === I.cols || (Y._renderService.clear(), this._terminal.resize(I.cols, I.rows));
+            this._terminal.rows === H.rows && this._terminal.cols === H.cols || (Y._renderService.clear(), this._terminal.resize(H.cols, H.rows));
           }
           proposeDimensions() {
             if (!this._terminal || !this._terminal.element || !this._terminal.element.parentElement) return;
-            const I = this._terminal._core, Y = I._renderService.dimensions;
+            const H = this._terminal._core, Y = H._renderService.dimensions;
             if (Y.css.cell.width === 0 || Y.css.cell.height === 0) return;
-            const O = this._terminal.options.scrollback === 0 ? 0 : I.viewport.scrollBarWidth, r = window.getComputedStyle(this._terminal.element.parentElement), o = parseInt(r.getPropertyValue("height")), c = Math.max(0, parseInt(r.getPropertyValue("width"))), u = window.getComputedStyle(this._terminal.element), n = o - (parseInt(u.getPropertyValue("padding-top")) + parseInt(u.getPropertyValue("padding-bottom"))), d = c - (parseInt(u.getPropertyValue("padding-right")) + parseInt(u.getPropertyValue("padding-left"))) - O;
+            const A = this._terminal.options.scrollback === 0 ? 0 : H.viewport.scrollBarWidth, r = window.getComputedStyle(this._terminal.element.parentElement), o = parseInt(r.getPropertyValue("height")), c = Math.max(0, parseInt(r.getPropertyValue("width"))), u = window.getComputedStyle(this._terminal.element), n = o - (parseInt(u.getPropertyValue("padding-top")) + parseInt(u.getPropertyValue("padding-bottom"))), d = c - (parseInt(u.getPropertyValue("padding-right")) + parseInt(u.getPropertyValue("padding-left"))) - A;
             return { cols: Math.max(2, Math.floor(d / Y.css.cell.width)), rows: Math.max(1, Math.floor(n / Y.css.cell.height)) };
           }
         };
@@ -358,17 +358,17 @@ function Tt() {
     })()));
   })(He)), He.exports;
 }
-var At = Tt(), Fe = { exports: {} }, Ke;
+var At = Tt(), Fe = { exports: {} }, qe;
 function Bt() {
-  return Ke || (Ke = 1, (function(P, B) {
+  return qe || (qe = 1, (function(P, M) {
     (function(N, j) {
       P.exports = j();
     })(globalThis, (() => (() => {
-      var N = { 4567: function(O, r, o) {
+      var N = { 4567: function(A, r, o) {
         var c = this && this.__decorate || function(e, i, a, v) {
-          var f, g = arguments.length, l = g < 3 ? i : v === null ? v = Object.getOwnPropertyDescriptor(i, a) : v;
+          var _, g = arguments.length, l = g < 3 ? i : v === null ? v = Object.getOwnPropertyDescriptor(i, a) : v;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") l = Reflect.decorate(e, i, a, v);
-          else for (var m = e.length - 1; m >= 0; m--) (f = e[m]) && (l = (g < 3 ? f(l) : g > 3 ? f(i, a, l) : f(i, a)) || l);
+          else for (var m = e.length - 1; m >= 0; m--) (_ = e[m]) && (l = (g < 3 ? _(l) : g > 3 ? _(i, a, l) : _(i, a)) || l);
           return g > 3 && l && Object.defineProperty(i, a, l), l;
         }, u = this && this.__param || function(e, i) {
           return function(a, v) {
@@ -376,14 +376,14 @@ function Bt() {
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.AccessibilityManager = void 0;
-        const n = o(9042), d = o(9924), _ = o(844), p = o(4725), h = o(2585), s = o(3656);
-        let t = r.AccessibilityManager = class extends _.Disposable {
+        const n = o(9042), d = o(9924), f = o(844), p = o(4725), h = o(2585), s = o(3656);
+        let t = r.AccessibilityManager = class extends f.Disposable {
           constructor(e, i, a, v) {
             super(), this._terminal = e, this._coreBrowserService = a, this._renderService = v, this._rowColumns = /* @__PURE__ */ new WeakMap(), this._liveRegionLineCount = 0, this._charsToConsume = [], this._charsToAnnounce = "", this._accessibilityContainer = this._coreBrowserService.mainDocument.createElement("div"), this._accessibilityContainer.classList.add("xterm-accessibility"), this._rowContainer = this._coreBrowserService.mainDocument.createElement("div"), this._rowContainer.setAttribute("role", "list"), this._rowContainer.classList.add("xterm-accessibility-tree"), this._rowElements = [];
-            for (let f = 0; f < this._terminal.rows; f++) this._rowElements[f] = this._createAccessibilityTreeNode(), this._rowContainer.appendChild(this._rowElements[f]);
-            if (this._topBoundaryFocusListener = (f) => this._handleBoundaryFocus(f, 0), this._bottomBoundaryFocusListener = (f) => this._handleBoundaryFocus(f, 1), this._rowElements[0].addEventListener("focus", this._topBoundaryFocusListener), this._rowElements[this._rowElements.length - 1].addEventListener("focus", this._bottomBoundaryFocusListener), this._refreshRowsDimensions(), this._accessibilityContainer.appendChild(this._rowContainer), this._liveRegion = this._coreBrowserService.mainDocument.createElement("div"), this._liveRegion.classList.add("live-region"), this._liveRegion.setAttribute("aria-live", "assertive"), this._accessibilityContainer.appendChild(this._liveRegion), this._liveRegionDebouncer = this.register(new d.TimeBasedDebouncer(this._renderRows.bind(this))), !this._terminal.element) throw new Error("Cannot enable accessibility before Terminal.open");
-            this._terminal.element.insertAdjacentElement("afterbegin", this._accessibilityContainer), this.register(this._terminal.onResize(((f) => this._handleResize(f.rows)))), this.register(this._terminal.onRender(((f) => this._refreshRows(f.start, f.end)))), this.register(this._terminal.onScroll((() => this._refreshRows()))), this.register(this._terminal.onA11yChar(((f) => this._handleChar(f)))), this.register(this._terminal.onLineFeed((() => this._handleChar(`
-`)))), this.register(this._terminal.onA11yTab(((f) => this._handleTab(f)))), this.register(this._terminal.onKey(((f) => this._handleKey(f.key)))), this.register(this._terminal.onBlur((() => this._clearLiveRegion()))), this.register(this._renderService.onDimensionsChange((() => this._refreshRowsDimensions()))), this.register((0, s.addDisposableDomListener)(document, "selectionchange", (() => this._handleSelectionChange()))), this.register(this._coreBrowserService.onDprChange((() => this._refreshRowsDimensions()))), this._refreshRows(), this.register((0, _.toDisposable)((() => {
+            for (let _ = 0; _ < this._terminal.rows; _++) this._rowElements[_] = this._createAccessibilityTreeNode(), this._rowContainer.appendChild(this._rowElements[_]);
+            if (this._topBoundaryFocusListener = (_) => this._handleBoundaryFocus(_, 0), this._bottomBoundaryFocusListener = (_) => this._handleBoundaryFocus(_, 1), this._rowElements[0].addEventListener("focus", this._topBoundaryFocusListener), this._rowElements[this._rowElements.length - 1].addEventListener("focus", this._bottomBoundaryFocusListener), this._refreshRowsDimensions(), this._accessibilityContainer.appendChild(this._rowContainer), this._liveRegion = this._coreBrowserService.mainDocument.createElement("div"), this._liveRegion.classList.add("live-region"), this._liveRegion.setAttribute("aria-live", "assertive"), this._accessibilityContainer.appendChild(this._liveRegion), this._liveRegionDebouncer = this.register(new d.TimeBasedDebouncer(this._renderRows.bind(this))), !this._terminal.element) throw new Error("Cannot enable accessibility before Terminal.open");
+            this._terminal.element.insertAdjacentElement("afterbegin", this._accessibilityContainer), this.register(this._terminal.onResize(((_) => this._handleResize(_.rows)))), this.register(this._terminal.onRender(((_) => this._refreshRows(_.start, _.end)))), this.register(this._terminal.onScroll((() => this._refreshRows()))), this.register(this._terminal.onA11yChar(((_) => this._handleChar(_)))), this.register(this._terminal.onLineFeed((() => this._handleChar(`
+`)))), this.register(this._terminal.onA11yTab(((_) => this._handleTab(_)))), this.register(this._terminal.onKey(((_) => this._handleKey(_.key)))), this.register(this._terminal.onBlur((() => this._clearLiveRegion()))), this.register(this._renderService.onDimensionsChange((() => this._refreshRowsDimensions()))), this.register((0, s.addDisposableDomListener)(document, "selectionchange", (() => this._handleSelectionChange()))), this.register(this._coreBrowserService.onDprChange((() => this._refreshRowsDimensions()))), this._refreshRows(), this.register((0, f.toDisposable)((() => {
               this._accessibilityContainer.remove(), this._rowElements.length = 0;
             })));
           }
@@ -405,9 +405,9 @@ function Bt() {
           }
           _renderRows(e, i) {
             const a = this._terminal.buffer, v = a.lines.length.toString();
-            for (let f = e; f <= i; f++) {
-              const g = a.lines.get(a.ydisp + f), l = [], m = g?.translateToString(!0, void 0, void 0, l) || "", E = (a.ydisp + f + 1).toString(), x = this._rowElements[f];
-              x && (m.length === 0 ? (x.innerText = " ", this._rowColumns.set(x, [0, 1])) : (x.textContent = m, this._rowColumns.set(x, l)), x.setAttribute("aria-posinset", E), x.setAttribute("aria-setsize", v));
+            for (let _ = e; _ <= i; _++) {
+              const g = a.lines.get(a.ydisp + _), l = [], m = g?.translateToString(!0, void 0, void 0, l) || "", E = (a.ydisp + _ + 1).toString(), k = this._rowElements[_];
+              k && (m.length === 0 ? (k.innerText = " ", this._rowColumns.set(k, [0, 1])) : (k.textContent = m, this._rowColumns.set(k, l)), k.setAttribute("aria-posinset", E), k.setAttribute("aria-setsize", v));
             }
             this._announceCharacters();
           }
@@ -417,8 +417,8 @@ function Bt() {
           _handleBoundaryFocus(e, i) {
             const a = e.target, v = this._rowElements[i === 0 ? 1 : this._rowElements.length - 2];
             if (a.getAttribute("aria-posinset") === (i === 0 ? "1" : `${this._terminal.buffer.lines.length}`) || e.relatedTarget !== v) return;
-            let f, g;
-            if (i === 0 ? (f = a, g = this._rowElements.pop(), this._rowContainer.removeChild(g)) : (f = this._rowElements.shift(), g = a, this._rowContainer.removeChild(f)), f.removeEventListener("focus", this._topBoundaryFocusListener), g.removeEventListener("focus", this._bottomBoundaryFocusListener), i === 0) {
+            let _, g;
+            if (i === 0 ? (_ = a, g = this._rowElements.pop(), this._rowContainer.removeChild(g)) : (_ = this._rowElements.shift(), g = a, this._rowContainer.removeChild(_)), _.removeEventListener("focus", this._topBoundaryFocusListener), g.removeEventListener("focus", this._bottomBoundaryFocusListener), i === 0) {
               const l = this._createAccessibilityTreeNode();
               this._rowElements.unshift(l), this._rowContainer.insertAdjacentElement("afterbegin", l);
             } else {
@@ -437,15 +437,15 @@ function Bt() {
             if ((i.node.compareDocumentPosition(a.node) & Node.DOCUMENT_POSITION_PRECEDING || i.node === a.node && i.offset > a.offset) && ([i, a] = [a, i]), i.node.compareDocumentPosition(this._rowElements[0]) & (Node.DOCUMENT_POSITION_CONTAINED_BY | Node.DOCUMENT_POSITION_FOLLOWING) && (i = { node: this._rowElements[0].childNodes[0], offset: 0 }), !this._rowContainer.contains(i.node)) return;
             const v = this._rowElements.slice(-1)[0];
             if (a.node.compareDocumentPosition(v) & (Node.DOCUMENT_POSITION_CONTAINED_BY | Node.DOCUMENT_POSITION_PRECEDING) && (a = { node: v, offset: v.textContent?.length ?? 0 }), !this._rowContainer.contains(a.node)) return;
-            const f = ({ node: m, offset: E }) => {
-              const x = m instanceof Text ? m.parentNode : m;
-              let R = parseInt(x?.getAttribute("aria-posinset"), 10) - 1;
+            const _ = ({ node: m, offset: E }) => {
+              const k = m instanceof Text ? m.parentNode : m;
+              let R = parseInt(k?.getAttribute("aria-posinset"), 10) - 1;
               if (isNaN(R)) return console.warn("row is invalid. Race condition?"), null;
-              const b = this._rowColumns.get(x);
+              const b = this._rowColumns.get(k);
               if (!b) return console.warn("columns is null. Race condition?"), null;
-              let M = E < b.length ? b[E] : b.slice(-1)[0] + 1;
-              return M >= this._terminal.cols && (++R, M = 0), { row: R, column: M };
-            }, g = f(i), l = f(a);
+              let B = E < b.length ? b[E] : b.slice(-1)[0] + 1;
+              return B >= this._terminal.cols && (++R, B = 0), { row: R, column: B };
+            }, g = _(i), l = _(a);
             if (g && l) {
               if (g.row > l.row || g.row === l.row && g.column >= l.column) throw new Error("invalid range");
               this._terminal.select(g.column, g.row, (l.row - g.row) * this._terminal.cols - g.column + l.column);
@@ -472,28 +472,28 @@ function Bt() {
           }
         };
         r.AccessibilityManager = t = c([u(1, h.IInstantiationService), u(2, p.ICoreBrowserService), u(3, p.IRenderService)], t);
-      }, 3614: (O, r) => {
+      }, 3614: (A, r) => {
         function o(d) {
           return d.replace(/\r?\n/g, "\r");
         }
-        function c(d, _) {
-          return _ ? "\x1B[200~" + d + "\x1B[201~" : d;
+        function c(d, f) {
+          return f ? "\x1B[200~" + d + "\x1B[201~" : d;
         }
-        function u(d, _, p, h) {
-          d = c(d = o(d), p.decPrivateModes.bracketedPasteMode && h.rawOptions.ignoreBracketedPasteMode !== !0), p.triggerDataEvent(d, !0), _.value = "";
+        function u(d, f, p, h) {
+          d = c(d = o(d), p.decPrivateModes.bracketedPasteMode && h.rawOptions.ignoreBracketedPasteMode !== !0), p.triggerDataEvent(d, !0), f.value = "";
         }
-        function n(d, _, p) {
+        function n(d, f, p) {
           const h = p.getBoundingClientRect(), s = d.clientX - h.left - 10, t = d.clientY - h.top - 10;
-          _.style.width = "20px", _.style.height = "20px", _.style.left = `${s}px`, _.style.top = `${t}px`, _.style.zIndex = "1000", _.focus();
+          f.style.width = "20px", f.style.height = "20px", f.style.left = `${s}px`, f.style.top = `${t}px`, f.style.zIndex = "1000", f.focus();
         }
-        Object.defineProperty(r, "__esModule", { value: !0 }), r.rightClickHandler = r.moveTextAreaUnderMouseCursor = r.paste = r.handlePasteEvent = r.copyHandler = r.bracketTextForPaste = r.prepareTextForTerminal = void 0, r.prepareTextForTerminal = o, r.bracketTextForPaste = c, r.copyHandler = function(d, _) {
-          d.clipboardData && d.clipboardData.setData("text/plain", _.selectionText), d.preventDefault();
-        }, r.handlePasteEvent = function(d, _, p, h) {
-          d.stopPropagation(), d.clipboardData && u(d.clipboardData.getData("text/plain"), _, p, h);
-        }, r.paste = u, r.moveTextAreaUnderMouseCursor = n, r.rightClickHandler = function(d, _, p, h, s) {
-          n(d, _, p), s && h.rightClickSelect(d), _.value = h.selectionText, _.select();
+        Object.defineProperty(r, "__esModule", { value: !0 }), r.rightClickHandler = r.moveTextAreaUnderMouseCursor = r.paste = r.handlePasteEvent = r.copyHandler = r.bracketTextForPaste = r.prepareTextForTerminal = void 0, r.prepareTextForTerminal = o, r.bracketTextForPaste = c, r.copyHandler = function(d, f) {
+          d.clipboardData && d.clipboardData.setData("text/plain", f.selectionText), d.preventDefault();
+        }, r.handlePasteEvent = function(d, f, p, h) {
+          d.stopPropagation(), d.clipboardData && u(d.clipboardData.getData("text/plain"), f, p, h);
+        }, r.paste = u, r.moveTextAreaUnderMouseCursor = n, r.rightClickHandler = function(d, f, p, h, s) {
+          n(d, f, p), s && h.rightClickSelect(d), f.value = h.selectionText, f.select();
         };
-      }, 7239: (O, r, o) => {
+      }, 7239: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.ColorContrastCache = void 0;
         const c = o(1505);
         r.ColorContrastCache = class {
@@ -516,7 +516,7 @@ function Bt() {
             this._color.clear(), this._css.clear();
           }
         };
-      }, 3656: (O, r) => {
+      }, 3656: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.addDisposableDomListener = void 0, r.addDisposableDomListener = function(o, c, u, n) {
           o.addEventListener(c, u, n);
           let d = !1;
@@ -524,25 +524,25 @@ function Bt() {
             d || (d = !0, o.removeEventListener(c, u, n));
           } };
         };
-      }, 3551: function(O, r, o) {
+      }, 3551: function(A, r, o) {
         var c = this && this.__decorate || function(t, e, i, a) {
-          var v, f = arguments.length, g = f < 3 ? e : a === null ? a = Object.getOwnPropertyDescriptor(e, i) : a;
+          var v, _ = arguments.length, g = _ < 3 ? e : a === null ? a = Object.getOwnPropertyDescriptor(e, i) : a;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") g = Reflect.decorate(t, e, i, a);
-          else for (var l = t.length - 1; l >= 0; l--) (v = t[l]) && (g = (f < 3 ? v(g) : f > 3 ? v(e, i, g) : v(e, i)) || g);
-          return f > 3 && g && Object.defineProperty(e, i, g), g;
+          else for (var l = t.length - 1; l >= 0; l--) (v = t[l]) && (g = (_ < 3 ? v(g) : _ > 3 ? v(e, i, g) : v(e, i)) || g);
+          return _ > 3 && g && Object.defineProperty(e, i, g), g;
         }, u = this && this.__param || function(t, e) {
           return function(i, a) {
             e(i, a, t);
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.Linkifier = void 0;
-        const n = o(3656), d = o(8460), _ = o(844), p = o(2585), h = o(4725);
-        let s = r.Linkifier = class extends _.Disposable {
+        const n = o(3656), d = o(8460), f = o(844), p = o(2585), h = o(4725);
+        let s = r.Linkifier = class extends f.Disposable {
           get currentLink() {
             return this._currentLink;
           }
           constructor(t, e, i, a, v) {
-            super(), this._element = t, this._mouseService = e, this._renderService = i, this._bufferService = a, this._linkProviderService = v, this._linkCacheDisposables = [], this._isMouseOut = !0, this._wasResized = !1, this._activeLine = -1, this._onShowLinkUnderline = this.register(new d.EventEmitter()), this.onShowLinkUnderline = this._onShowLinkUnderline.event, this._onHideLinkUnderline = this.register(new d.EventEmitter()), this.onHideLinkUnderline = this._onHideLinkUnderline.event, this.register((0, _.getDisposeArrayDisposable)(this._linkCacheDisposables)), this.register((0, _.toDisposable)((() => {
+            super(), this._element = t, this._mouseService = e, this._renderService = i, this._bufferService = a, this._linkProviderService = v, this._linkCacheDisposables = [], this._isMouseOut = !0, this._wasResized = !1, this._activeLine = -1, this._onShowLinkUnderline = this.register(new d.EventEmitter()), this.onShowLinkUnderline = this._onShowLinkUnderline.event, this._onHideLinkUnderline = this.register(new d.EventEmitter()), this.onHideLinkUnderline = this._onHideLinkUnderline.event, this.register((0, f.getDisposeArrayDisposable)(this._linkCacheDisposables)), this.register((0, f.toDisposable)((() => {
               this._lastMouseEvent = void 0, this._activeProviderReplies?.clear();
             }))), this.register(this._bufferService.onResize((() => {
               this._clearCurrentLink(), this._wasResized = !0;
@@ -574,9 +574,9 @@ function Bt() {
               }));
             })), this._activeProviderReplies = /* @__PURE__ */ new Map(), this._activeLine = t.y);
             let i = !1;
-            for (const [a, v] of this._linkProviderService.linkProviders.entries()) e ? this._activeProviderReplies?.get(a) && (i = this._checkLinkProviderResult(a, t, i)) : v.provideLinks(t.y, ((f) => {
+            for (const [a, v] of this._linkProviderService.linkProviders.entries()) e ? this._activeProviderReplies?.get(a) && (i = this._checkLinkProviderResult(a, t, i)) : v.provideLinks(t.y, ((_) => {
               if (this._isMouseOut) return;
-              const g = f?.map(((l) => ({ link: l })));
+              const g = _?.map(((l) => ({ link: l })));
               this._activeProviderReplies?.set(a, g), i = this._checkLinkProviderResult(a, t, i), this._activeProviderReplies?.size === this._linkProviderService.linkProviders.length && this._removeIntersectingLinks(t.y, this._activeProviderReplies);
             }));
           }
@@ -584,11 +584,11 @@ function Bt() {
             const i = /* @__PURE__ */ new Set();
             for (let a = 0; a < e.size; a++) {
               const v = e.get(a);
-              if (v) for (let f = 0; f < v.length; f++) {
-                const g = v[f], l = g.link.range.start.y < t ? 0 : g.link.range.start.x, m = g.link.range.end.y > t ? this._bufferService.cols : g.link.range.end.x;
+              if (v) for (let _ = 0; _ < v.length; _++) {
+                const g = v[_], l = g.link.range.start.y < t ? 0 : g.link.range.start.x, m = g.link.range.end.y > t ? this._bufferService.cols : g.link.range.end.x;
                 for (let E = l; E <= m; E++) {
                   if (i.has(E)) {
-                    v.splice(f--, 1);
+                    v.splice(_--, 1);
                     break;
                   }
                   i.add(E);
@@ -600,13 +600,13 @@ function Bt() {
             if (!this._activeProviderReplies) return i;
             const a = this._activeProviderReplies.get(t);
             let v = !1;
-            for (let f = 0; f < t; f++) this._activeProviderReplies.has(f) && !this._activeProviderReplies.get(f) || (v = !0);
+            for (let _ = 0; _ < t; _++) this._activeProviderReplies.has(_) && !this._activeProviderReplies.get(_) || (v = !0);
             if (!v && a) {
-              const f = a.find(((g) => this._linkAtPosition(g.link, e)));
-              f && (i = !0, this._handleNewLink(f));
+              const _ = a.find(((g) => this._linkAtPosition(g.link, e)));
+              _ && (i = !0, this._handleNewLink(_));
             }
-            if (this._activeProviderReplies.size === this._linkProviderService.linkProviders.length && !i) for (let f = 0; f < this._activeProviderReplies.size; f++) {
-              const g = this._activeProviderReplies.get(f)?.find(((l) => this._linkAtPosition(l.link, e)));
+            if (this._activeProviderReplies.size === this._linkProviderService.linkProviders.length && !i) for (let _ = 0; _ < this._activeProviderReplies.size; _++) {
+              const g = this._activeProviderReplies.get(_)?.find(((l) => this._linkAtPosition(l.link, e)));
               if (g) {
                 i = !0, this._handleNewLink(g);
                 break;
@@ -623,7 +623,7 @@ function Bt() {
             e && this._mouseDownLink === this._currentLink && this._linkAtPosition(this._currentLink.link, e) && this._currentLink.link.activate(t, this._currentLink.link.text);
           }
           _clearCurrentLink(t, e) {
-            this._currentLink && this._lastMouseEvent && (!t || !e || this._currentLink.link.range.start.y >= t && this._currentLink.link.range.end.y <= e) && (this._linkLeave(this._element, this._currentLink.link, this._lastMouseEvent), this._currentLink = void 0, (0, _.disposeArray)(this._linkCacheDisposables));
+            this._currentLink && this._lastMouseEvent && (!t || !e || this._currentLink.link.range.start.y >= t && this._currentLink.link.range.end.y <= e) && (this._linkLeave(this._element, this._currentLink.link, this._lastMouseEvent), this._currentLink = void 0, (0, f.disposeArray)(this._linkCacheDisposables));
           }
           _handleNewLink(t) {
             if (!this._lastMouseEvent) return;
@@ -636,8 +636,8 @@ function Bt() {
               if (!this._currentLink) return;
               const a = i.start === 0 ? 0 : i.start + 1 + this._bufferService.buffer.ydisp, v = this._bufferService.buffer.ydisp + 1 + i.end;
               if (this._currentLink.link.range.start.y >= a && this._currentLink.link.range.end.y <= v && (this._clearCurrentLink(a, v), this._lastMouseEvent)) {
-                const f = this._positionFromMouseEvent(this._lastMouseEvent, this._element, this._mouseService);
-                f && this._askForLink(f, !1);
+                const _ = this._positionFromMouseEvent(this._lastMouseEvent, this._element, this._mouseService);
+                _ && this._askForLink(_, !1);
               }
             }))));
           }
@@ -664,13 +664,13 @@ function Bt() {
           }
         };
         r.Linkifier = s = c([u(1, h.IMouseService), u(2, h.IRenderService), u(3, p.IBufferService), u(4, h.ILinkProviderService)], s);
-      }, 9042: (O, r) => {
+      }, 9042: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.tooMuchOutput = r.promptLabel = void 0, r.promptLabel = "Terminal input", r.tooMuchOutput = "Too much output to announce, navigate to rows manually to read";
-      }, 3730: function(O, r, o) {
+      }, 3730: function(A, r, o) {
         var c = this && this.__decorate || function(h, s, t, e) {
           var i, a = arguments.length, v = a < 3 ? s : e === null ? e = Object.getOwnPropertyDescriptor(s, t) : e;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") v = Reflect.decorate(h, s, t, e);
-          else for (var f = h.length - 1; f >= 0; f--) (i = h[f]) && (v = (a < 3 ? i(v) : a > 3 ? i(s, t, v) : i(s, t)) || v);
+          else for (var _ = h.length - 1; _ >= 0; _--) (i = h[_]) && (v = (a < 3 ? i(v) : a > 3 ? i(s, t, v) : i(s, t)) || v);
           return a > 3 && v && Object.defineProperty(s, t, v), v;
         }, u = this && this.__param || function(h, s) {
           return function(t, e) {
@@ -679,7 +679,7 @@ function Bt() {
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.OscLinkProvider = void 0;
         const n = o(511), d = o(2585);
-        let _ = r.OscLinkProvider = class {
+        let f = r.OscLinkProvider = class {
           constructor(h, s, t) {
             this._bufferService = h, this._optionsService = s, this._oscLinkService = t;
           }
@@ -687,19 +687,19 @@ function Bt() {
             const t = this._bufferService.buffer.lines.get(h - 1);
             if (!t) return void s(void 0);
             const e = [], i = this._optionsService.rawOptions.linkHandler, a = new n.CellData(), v = t.getTrimmedLength();
-            let f = -1, g = -1, l = !1;
+            let _ = -1, g = -1, l = !1;
             for (let m = 0; m < v; m++) if (g !== -1 || t.hasContent(m)) {
               if (t.loadCell(m, a), a.hasExtendedAttrs() && a.extended.urlId) {
                 if (g === -1) {
-                  g = m, f = a.extended.urlId;
+                  g = m, _ = a.extended.urlId;
                   continue;
                 }
-                l = a.extended.urlId !== f;
+                l = a.extended.urlId !== _;
               } else g !== -1 && (l = !0);
               if (l || g !== -1 && m === v - 1) {
-                const E = this._oscLinkService.getLinkData(f)?.uri;
+                const E = this._oscLinkService.getLinkData(_)?.uri;
                 if (E) {
-                  const x = { start: { x: g + 1, y: h }, end: { x: m + (l || m !== v - 1 ? 0 : 1), y: h } };
+                  const k = { start: { x: g + 1, y: h }, end: { x: m + (l || m !== v - 1 ? 0 : 1), y: h } };
                   let R = !1;
                   if (!i?.allowNonHttpProtocols) try {
                     const b = new URL(E);
@@ -707,9 +707,9 @@ function Bt() {
                   } catch {
                     R = !0;
                   }
-                  R || e.push({ text: E, range: x, activate: (b, M) => i ? i.activate(b, M, x) : p(0, M), hover: (b, M) => i?.hover?.(b, M, x), leave: (b, M) => i?.leave?.(b, M, x) });
+                  R || e.push({ text: E, range: k, activate: (b, B) => i ? i.activate(b, B, k) : p(0, B), hover: (b, B) => i?.hover?.(b, B, k), leave: (b, B) => i?.leave?.(b, B, k) });
                 }
-                l = !1, a.hasExtendedAttrs() && a.extended.urlId ? (g = m, f = a.extended.urlId) : (g = -1, f = -1);
+                l = !1, a.hasExtendedAttrs() && a.extended.urlId ? (g = m, _ = a.extended.urlId) : (g = -1, _ = -1);
               }
             }
             s(e);
@@ -729,8 +729,8 @@ WARNING: This link could potentially be dangerous`)) {
             } else console.warn("Opening link blocked as opener could not be cleared");
           }
         }
-        r.OscLinkProvider = _ = c([u(0, d.IBufferService), u(1, d.IOptionsService), u(2, d.IOscLinkService)], _);
-      }, 6193: (O, r) => {
+        r.OscLinkProvider = f = c([u(0, d.IBufferService), u(1, d.IOptionsService), u(2, d.IOscLinkService)], f);
+      }, 6193: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.RenderDebouncer = void 0, r.RenderDebouncer = class {
           constructor(o, c) {
             this._renderCallback = o, this._coreBrowserService = c, this._refreshCallbacks = [];
@@ -754,9 +754,9 @@ WARNING: This link could potentially be dangerous`)) {
             this._refreshCallbacks = [];
           }
         };
-      }, 3236: (O, r, o) => {
+      }, 3236: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.Terminal = void 0;
-        const c = o(3614), u = o(3656), n = o(3551), d = o(9042), _ = o(3730), p = o(1680), h = o(3107), s = o(5744), t = o(2950), e = o(1296), i = o(428), a = o(4269), v = o(5114), f = o(8934), g = o(3230), l = o(9312), m = o(4725), E = o(6731), x = o(8055), R = o(8969), b = o(8460), M = o(844), F = o(6114), z = o(8437), q = o(2584), U = o(7399), S = o(5941), y = o(9074), w = o(2585), D = o(5435), H = o(4567), K = o(779);
+        const c = o(3614), u = o(3656), n = o(3551), d = o(9042), f = o(3730), p = o(1680), h = o(3107), s = o(5744), t = o(2950), e = o(1296), i = o(428), a = o(4269), v = o(5114), _ = o(8934), g = o(3230), l = o(9312), m = o(4725), E = o(6731), k = o(8055), R = o(8969), b = o(8460), B = o(844), F = o(6114), z = o(8437), q = o(2584), U = o(7399), S = o(5941), y = o(9074), w = o(2585), D = o(5435), W = o(4567), K = o(779);
         class V extends R.CoreTerminal {
           get onFocus() {
             return this._onFocus.event;
@@ -774,36 +774,36 @@ WARNING: This link could potentially be dangerous`)) {
             return this._onWillOpen.event;
           }
           constructor(T = {}) {
-            super(T), this.browser = F, this._keyDownHandled = !1, this._keyDownSeen = !1, this._keyPressHandled = !1, this._unprocessedDeadKey = !1, this._accessibilityManager = this.register(new M.MutableDisposable()), this._onCursorMove = this.register(new b.EventEmitter()), this.onCursorMove = this._onCursorMove.event, this._onKey = this.register(new b.EventEmitter()), this.onKey = this._onKey.event, this._onRender = this.register(new b.EventEmitter()), this.onRender = this._onRender.event, this._onSelectionChange = this.register(new b.EventEmitter()), this.onSelectionChange = this._onSelectionChange.event, this._onTitleChange = this.register(new b.EventEmitter()), this.onTitleChange = this._onTitleChange.event, this._onBell = this.register(new b.EventEmitter()), this.onBell = this._onBell.event, this._onFocus = this.register(new b.EventEmitter()), this._onBlur = this.register(new b.EventEmitter()), this._onA11yCharEmitter = this.register(new b.EventEmitter()), this._onA11yTabEmitter = this.register(new b.EventEmitter()), this._onWillOpen = this.register(new b.EventEmitter()), this._setup(), this._decorationService = this._instantiationService.createInstance(y.DecorationService), this._instantiationService.setService(w.IDecorationService, this._decorationService), this._linkProviderService = this._instantiationService.createInstance(K.LinkProviderService), this._instantiationService.setService(m.ILinkProviderService, this._linkProviderService), this._linkProviderService.registerLinkProvider(this._instantiationService.createInstance(_.OscLinkProvider)), this.register(this._inputHandler.onRequestBell((() => this._onBell.fire()))), this.register(this._inputHandler.onRequestRefreshRows(((C, k) => this.refresh(C, k)))), this.register(this._inputHandler.onRequestSendFocus((() => this._reportFocus()))), this.register(this._inputHandler.onRequestReset((() => this.reset()))), this.register(this._inputHandler.onRequestWindowsOptionsReport(((C) => this._reportWindowsOptions(C)))), this.register(this._inputHandler.onColor(((C) => this._handleColorEvent(C)))), this.register((0, b.forwardEvent)(this._inputHandler.onCursorMove, this._onCursorMove)), this.register((0, b.forwardEvent)(this._inputHandler.onTitleChange, this._onTitleChange)), this.register((0, b.forwardEvent)(this._inputHandler.onA11yChar, this._onA11yCharEmitter)), this.register((0, b.forwardEvent)(this._inputHandler.onA11yTab, this._onA11yTabEmitter)), this.register(this._bufferService.onResize(((C) => this._afterResize(C.cols, C.rows)))), this.register((0, M.toDisposable)((() => {
+            super(T), this.browser = F, this._keyDownHandled = !1, this._keyDownSeen = !1, this._keyPressHandled = !1, this._unprocessedDeadKey = !1, this._accessibilityManager = this.register(new B.MutableDisposable()), this._onCursorMove = this.register(new b.EventEmitter()), this.onCursorMove = this._onCursorMove.event, this._onKey = this.register(new b.EventEmitter()), this.onKey = this._onKey.event, this._onRender = this.register(new b.EventEmitter()), this.onRender = this._onRender.event, this._onSelectionChange = this.register(new b.EventEmitter()), this.onSelectionChange = this._onSelectionChange.event, this._onTitleChange = this.register(new b.EventEmitter()), this.onTitleChange = this._onTitleChange.event, this._onBell = this.register(new b.EventEmitter()), this.onBell = this._onBell.event, this._onFocus = this.register(new b.EventEmitter()), this._onBlur = this.register(new b.EventEmitter()), this._onA11yCharEmitter = this.register(new b.EventEmitter()), this._onA11yTabEmitter = this.register(new b.EventEmitter()), this._onWillOpen = this.register(new b.EventEmitter()), this._setup(), this._decorationService = this._instantiationService.createInstance(y.DecorationService), this._instantiationService.setService(w.IDecorationService, this._decorationService), this._linkProviderService = this._instantiationService.createInstance(K.LinkProviderService), this._instantiationService.setService(m.ILinkProviderService, this._linkProviderService), this._linkProviderService.registerLinkProvider(this._instantiationService.createInstance(f.OscLinkProvider)), this.register(this._inputHandler.onRequestBell((() => this._onBell.fire()))), this.register(this._inputHandler.onRequestRefreshRows(((C, I) => this.refresh(C, I)))), this.register(this._inputHandler.onRequestSendFocus((() => this._reportFocus()))), this.register(this._inputHandler.onRequestReset((() => this.reset()))), this.register(this._inputHandler.onRequestWindowsOptionsReport(((C) => this._reportWindowsOptions(C)))), this.register(this._inputHandler.onColor(((C) => this._handleColorEvent(C)))), this.register((0, b.forwardEvent)(this._inputHandler.onCursorMove, this._onCursorMove)), this.register((0, b.forwardEvent)(this._inputHandler.onTitleChange, this._onTitleChange)), this.register((0, b.forwardEvent)(this._inputHandler.onA11yChar, this._onA11yCharEmitter)), this.register((0, b.forwardEvent)(this._inputHandler.onA11yTab, this._onA11yTabEmitter)), this.register(this._bufferService.onResize(((C) => this._afterResize(C.cols, C.rows)))), this.register((0, B.toDisposable)((() => {
               this._customKeyEventHandler = void 0, this.element?.parentNode?.removeChild(this.element);
             })));
           }
           _handleColorEvent(T) {
             if (this._themeService) for (const C of T) {
-              let k, A = "";
+              let I, x = "";
               switch (C.index) {
                 case 256:
-                  k = "foreground", A = "10";
+                  I = "foreground", x = "10";
                   break;
                 case 257:
-                  k = "background", A = "11";
+                  I = "background", x = "11";
                   break;
                 case 258:
-                  k = "cursor", A = "12";
+                  I = "cursor", x = "12";
                   break;
                 default:
-                  k = "ansi", A = "4;" + C.index;
+                  I = "ansi", x = "4;" + C.index;
               }
               switch (C.type) {
                 case 0:
-                  const W = x.color.toColorRGB(k === "ansi" ? this._themeService.colors.ansi[C.index] : this._themeService.colors[k]);
-                  this.coreService.triggerDataEvent(`${q.C0.ESC}]${A};${(0, S.toRgbString)(W)}${q.C1_ESCAPED.ST}`);
+                  const O = k.color.toColorRGB(I === "ansi" ? this._themeService.colors.ansi[C.index] : this._themeService.colors[I]);
+                  this.coreService.triggerDataEvent(`${q.C0.ESC}]${x};${(0, S.toRgbString)(O)}${q.C1_ESCAPED.ST}`);
                   break;
                 case 1:
-                  if (k === "ansi") this._themeService.modifyColors((($) => $.ansi[C.index] = x.channels.toColor(...C.color)));
+                  if (I === "ansi") this._themeService.modifyColors((($) => $.ansi[C.index] = k.channels.toColor(...C.color)));
                   else {
-                    const $ = k;
-                    this._themeService.modifyColors(((G) => G[$] = x.channels.toColor(...C.color)));
+                    const $ = I;
+                    this._themeService.modifyColors(((J) => J[$] = k.channels.toColor(...C.color)));
                   }
                   break;
                 case 2:
@@ -821,7 +821,7 @@ WARNING: This link could potentially be dangerous`)) {
             this.textarea && this.textarea.focus({ preventScroll: !0 });
           }
           _handleScreenReaderModeOptionChange(T) {
-            T ? !this._accessibilityManager.value && this._renderService && (this._accessibilityManager.value = this._instantiationService.createInstance(H.AccessibilityManager, this)) : this._accessibilityManager.clear();
+            T ? !this._accessibilityManager.value && this._renderService && (this._accessibilityManager.value = this._instantiationService.createInstance(W.AccessibilityManager, this)) : this._accessibilityManager.clear();
           }
           _handleTextAreaFocus(T) {
             this.coreService.decPrivateModes.sendFocus && this.coreService.triggerDataEvent(q.C0.ESC + "[I"), this.element.classList.add("focus"), this._showCursor(), this._onFocus.fire();
@@ -836,8 +836,8 @@ WARNING: This link could potentially be dangerous`)) {
             if (!this.textarea || !this.buffer.isCursorInViewport || this._compositionHelper.isComposing || !this._renderService) return;
             const T = this.buffer.ybase + this.buffer.y, C = this.buffer.lines.get(T);
             if (!C) return;
-            const k = Math.min(this.buffer.x, this.cols - 1), A = this._renderService.dimensions.css.cell.height, W = C.getWidth(k), $ = this._renderService.dimensions.css.cell.width * W, G = this.buffer.y * this._renderService.dimensions.css.cell.height, Q = k * this._renderService.dimensions.css.cell.width;
-            this.textarea.style.left = Q + "px", this.textarea.style.top = G + "px", this.textarea.style.width = $ + "px", this.textarea.style.height = A + "px", this.textarea.style.lineHeight = A + "px", this.textarea.style.zIndex = "-5";
+            const I = Math.min(this.buffer.x, this.cols - 1), x = this._renderService.dimensions.css.cell.height, O = C.getWidth(I), $ = this._renderService.dimensions.css.cell.width * O, J = this.buffer.y * this._renderService.dimensions.css.cell.height, Q = I * this._renderService.dimensions.css.cell.width;
+            this.textarea.style.left = Q + "px", this.textarea.style.top = J + "px", this.textarea.style.width = $ + "px", this.textarea.style.height = x + "px", this.textarea.style.lineHeight = x + "px", this.textarea.style.zIndex = "-5";
           }
           _initGlobal() {
             this._bindKeys(), this.register((0, u.addDisposableDomListener)(this.element, "copy", ((C) => {
@@ -860,19 +860,19 @@ WARNING: This link could potentially be dangerous`)) {
             if (T.isConnected || this._logService.debug("Terminal.open was called on an element that was not attached to the DOM"), this.element?.ownerDocument.defaultView && this._coreBrowserService) return void (this.element.ownerDocument.defaultView !== this._coreBrowserService.window && (this._coreBrowserService.window = this.element.ownerDocument.defaultView));
             this._document = T.ownerDocument, this.options.documentOverride && this.options.documentOverride instanceof Document && (this._document = this.optionsService.rawOptions.documentOverride), this.element = this._document.createElement("div"), this.element.dir = "ltr", this.element.classList.add("terminal"), this.element.classList.add("xterm"), T.appendChild(this.element);
             const C = this._document.createDocumentFragment();
-            this._viewportElement = this._document.createElement("div"), this._viewportElement.classList.add("xterm-viewport"), C.appendChild(this._viewportElement), this._viewportScrollArea = this._document.createElement("div"), this._viewportScrollArea.classList.add("xterm-scroll-area"), this._viewportElement.appendChild(this._viewportScrollArea), this.screenElement = this._document.createElement("div"), this.screenElement.classList.add("xterm-screen"), this.register((0, u.addDisposableDomListener)(this.screenElement, "mousemove", ((k) => this.updateCursorStyle(k)))), this._helperContainer = this._document.createElement("div"), this._helperContainer.classList.add("xterm-helpers"), this.screenElement.appendChild(this._helperContainer), C.appendChild(this.screenElement), this.textarea = this._document.createElement("textarea"), this.textarea.classList.add("xterm-helper-textarea"), this.textarea.setAttribute("aria-label", d.promptLabel), F.isChromeOS || this.textarea.setAttribute("aria-multiline", "false"), this.textarea.setAttribute("autocorrect", "off"), this.textarea.setAttribute("autocapitalize", "off"), this.textarea.setAttribute("spellcheck", "false"), this.textarea.tabIndex = 0, this._coreBrowserService = this.register(this._instantiationService.createInstance(v.CoreBrowserService, this.textarea, T.ownerDocument.defaultView ?? window, this._document ?? typeof window < "u" ? window.document : null)), this._instantiationService.setService(m.ICoreBrowserService, this._coreBrowserService), this.register((0, u.addDisposableDomListener)(this.textarea, "focus", ((k) => this._handleTextAreaFocus(k)))), this.register((0, u.addDisposableDomListener)(this.textarea, "blur", (() => this._handleTextAreaBlur()))), this._helperContainer.appendChild(this.textarea), this._charSizeService = this._instantiationService.createInstance(i.CharSizeService, this._document, this._helperContainer), this._instantiationService.setService(m.ICharSizeService, this._charSizeService), this._themeService = this._instantiationService.createInstance(E.ThemeService), this._instantiationService.setService(m.IThemeService, this._themeService), this._characterJoinerService = this._instantiationService.createInstance(a.CharacterJoinerService), this._instantiationService.setService(m.ICharacterJoinerService, this._characterJoinerService), this._renderService = this.register(this._instantiationService.createInstance(g.RenderService, this.rows, this.screenElement)), this._instantiationService.setService(m.IRenderService, this._renderService), this.register(this._renderService.onRenderedViewportChange(((k) => this._onRender.fire(k)))), this.onResize(((k) => this._renderService.resize(k.cols, k.rows))), this._compositionView = this._document.createElement("div"), this._compositionView.classList.add("composition-view"), this._compositionHelper = this._instantiationService.createInstance(t.CompositionHelper, this.textarea, this._compositionView), this._helperContainer.appendChild(this._compositionView), this._mouseService = this._instantiationService.createInstance(f.MouseService), this._instantiationService.setService(m.IMouseService, this._mouseService), this.linkifier = this.register(this._instantiationService.createInstance(n.Linkifier, this.screenElement)), this.element.appendChild(C);
+            this._viewportElement = this._document.createElement("div"), this._viewportElement.classList.add("xterm-viewport"), C.appendChild(this._viewportElement), this._viewportScrollArea = this._document.createElement("div"), this._viewportScrollArea.classList.add("xterm-scroll-area"), this._viewportElement.appendChild(this._viewportScrollArea), this.screenElement = this._document.createElement("div"), this.screenElement.classList.add("xterm-screen"), this.register((0, u.addDisposableDomListener)(this.screenElement, "mousemove", ((I) => this.updateCursorStyle(I)))), this._helperContainer = this._document.createElement("div"), this._helperContainer.classList.add("xterm-helpers"), this.screenElement.appendChild(this._helperContainer), C.appendChild(this.screenElement), this.textarea = this._document.createElement("textarea"), this.textarea.classList.add("xterm-helper-textarea"), this.textarea.setAttribute("aria-label", d.promptLabel), F.isChromeOS || this.textarea.setAttribute("aria-multiline", "false"), this.textarea.setAttribute("autocorrect", "off"), this.textarea.setAttribute("autocapitalize", "off"), this.textarea.setAttribute("spellcheck", "false"), this.textarea.tabIndex = 0, this._coreBrowserService = this.register(this._instantiationService.createInstance(v.CoreBrowserService, this.textarea, T.ownerDocument.defaultView ?? window, this._document ?? typeof window < "u" ? window.document : null)), this._instantiationService.setService(m.ICoreBrowserService, this._coreBrowserService), this.register((0, u.addDisposableDomListener)(this.textarea, "focus", ((I) => this._handleTextAreaFocus(I)))), this.register((0, u.addDisposableDomListener)(this.textarea, "blur", (() => this._handleTextAreaBlur()))), this._helperContainer.appendChild(this.textarea), this._charSizeService = this._instantiationService.createInstance(i.CharSizeService, this._document, this._helperContainer), this._instantiationService.setService(m.ICharSizeService, this._charSizeService), this._themeService = this._instantiationService.createInstance(E.ThemeService), this._instantiationService.setService(m.IThemeService, this._themeService), this._characterJoinerService = this._instantiationService.createInstance(a.CharacterJoinerService), this._instantiationService.setService(m.ICharacterJoinerService, this._characterJoinerService), this._renderService = this.register(this._instantiationService.createInstance(g.RenderService, this.rows, this.screenElement)), this._instantiationService.setService(m.IRenderService, this._renderService), this.register(this._renderService.onRenderedViewportChange(((I) => this._onRender.fire(I)))), this.onResize(((I) => this._renderService.resize(I.cols, I.rows))), this._compositionView = this._document.createElement("div"), this._compositionView.classList.add("composition-view"), this._compositionHelper = this._instantiationService.createInstance(t.CompositionHelper, this.textarea, this._compositionView), this._helperContainer.appendChild(this._compositionView), this._mouseService = this._instantiationService.createInstance(_.MouseService), this._instantiationService.setService(m.IMouseService, this._mouseService), this.linkifier = this.register(this._instantiationService.createInstance(n.Linkifier, this.screenElement)), this.element.appendChild(C);
             try {
               this._onWillOpen.fire(this.element);
             } catch {
             }
-            this._renderService.hasRenderer() || this._renderService.setRenderer(this._createRenderer()), this.viewport = this._instantiationService.createInstance(p.Viewport, this._viewportElement, this._viewportScrollArea), this.viewport.onRequestScrollLines(((k) => this.scrollLines(k.amount, k.suppressScrollEvent, 1))), this.register(this._inputHandler.onRequestSyncScrollBar((() => this.viewport.syncScrollArea()))), this.register(this.viewport), this.register(this.onCursorMove((() => {
+            this._renderService.hasRenderer() || this._renderService.setRenderer(this._createRenderer()), this.viewport = this._instantiationService.createInstance(p.Viewport, this._viewportElement, this._viewportScrollArea), this.viewport.onRequestScrollLines(((I) => this.scrollLines(I.amount, I.suppressScrollEvent, 1))), this.register(this._inputHandler.onRequestSyncScrollBar((() => this.viewport.syncScrollArea()))), this.register(this.viewport), this.register(this.onCursorMove((() => {
               this._renderService.handleCursorMove(), this._syncTextArea();
-            }))), this.register(this.onResize((() => this._renderService.handleResize(this.cols, this.rows)))), this.register(this.onBlur((() => this._renderService.handleBlur()))), this.register(this.onFocus((() => this._renderService.handleFocus()))), this.register(this._renderService.onDimensionsChange((() => this.viewport.syncScrollArea()))), this._selectionService = this.register(this._instantiationService.createInstance(l.SelectionService, this.element, this.screenElement, this.linkifier)), this._instantiationService.setService(m.ISelectionService, this._selectionService), this.register(this._selectionService.onRequestScrollLines(((k) => this.scrollLines(k.amount, k.suppressScrollEvent)))), this.register(this._selectionService.onSelectionChange((() => this._onSelectionChange.fire()))), this.register(this._selectionService.onRequestRedraw(((k) => this._renderService.handleSelectionChanged(k.start, k.end, k.columnSelectMode)))), this.register(this._selectionService.onLinuxMouseSelection(((k) => {
-              this.textarea.value = k, this.textarea.focus(), this.textarea.select();
-            }))), this.register(this._onScroll.event(((k) => {
+            }))), this.register(this.onResize((() => this._renderService.handleResize(this.cols, this.rows)))), this.register(this.onBlur((() => this._renderService.handleBlur()))), this.register(this.onFocus((() => this._renderService.handleFocus()))), this.register(this._renderService.onDimensionsChange((() => this.viewport.syncScrollArea()))), this._selectionService = this.register(this._instantiationService.createInstance(l.SelectionService, this.element, this.screenElement, this.linkifier)), this._instantiationService.setService(m.ISelectionService, this._selectionService), this.register(this._selectionService.onRequestScrollLines(((I) => this.scrollLines(I.amount, I.suppressScrollEvent)))), this.register(this._selectionService.onSelectionChange((() => this._onSelectionChange.fire()))), this.register(this._selectionService.onRequestRedraw(((I) => this._renderService.handleSelectionChanged(I.start, I.end, I.columnSelectMode)))), this.register(this._selectionService.onLinuxMouseSelection(((I) => {
+              this.textarea.value = I, this.textarea.focus(), this.textarea.select();
+            }))), this.register(this._onScroll.event(((I) => {
               this.viewport.syncScrollArea(), this._selectionService.refresh();
-            }))), this.register((0, u.addDisposableDomListener)(this._viewportElement, "scroll", (() => this._selectionService.refresh()))), this.register(this._instantiationService.createInstance(h.BufferDecorationRenderer, this.screenElement)), this.register((0, u.addDisposableDomListener)(this.element, "mousedown", ((k) => this._selectionService.handleMouseDown(k)))), this.coreMouseService.areMouseEventsActive ? (this._selectionService.disable(), this.element.classList.add("enable-mouse-events")) : this._selectionService.enable(), this.options.screenReaderMode && (this._accessibilityManager.value = this._instantiationService.createInstance(H.AccessibilityManager, this)), this.register(this.optionsService.onSpecificOptionChange("screenReaderMode", ((k) => this._handleScreenReaderModeOptionChange(k)))), this.options.overviewRulerWidth && (this._overviewRulerRenderer = this.register(this._instantiationService.createInstance(s.OverviewRulerRenderer, this._viewportElement, this.screenElement))), this.optionsService.onSpecificOptionChange("overviewRulerWidth", ((k) => {
-              !this._overviewRulerRenderer && k && this._viewportElement && this.screenElement && (this._overviewRulerRenderer = this.register(this._instantiationService.createInstance(s.OverviewRulerRenderer, this._viewportElement, this.screenElement)));
+            }))), this.register((0, u.addDisposableDomListener)(this._viewportElement, "scroll", (() => this._selectionService.refresh()))), this.register(this._instantiationService.createInstance(h.BufferDecorationRenderer, this.screenElement)), this.register((0, u.addDisposableDomListener)(this.element, "mousedown", ((I) => this._selectionService.handleMouseDown(I)))), this.coreMouseService.areMouseEventsActive ? (this._selectionService.disable(), this.element.classList.add("enable-mouse-events")) : this._selectionService.enable(), this.options.screenReaderMode && (this._accessibilityManager.value = this._instantiationService.createInstance(W.AccessibilityManager, this)), this.register(this.optionsService.onSpecificOptionChange("screenReaderMode", ((I) => this._handleScreenReaderModeOptionChange(I)))), this.options.overviewRulerWidth && (this._overviewRulerRenderer = this.register(this._instantiationService.createInstance(s.OverviewRulerRenderer, this._viewportElement, this.screenElement))), this.optionsService.onSpecificOptionChange("overviewRulerWidth", ((I) => {
+              !this._overviewRulerRenderer && I && this._viewportElement && this.screenElement && (this._overviewRulerRenderer = this.register(this._instantiationService.createInstance(s.OverviewRulerRenderer, this._viewportElement, this.screenElement)));
             })), this._charSizeService.measure(), this.refresh(0, this.rows - 1), this._initGlobal(), this.bindMouse();
           }
           _createRenderer() {
@@ -880,48 +880,48 @@ WARNING: This link could potentially be dangerous`)) {
           }
           bindMouse() {
             const T = this, C = this.element;
-            function k($) {
-              const G = T._mouseService.getMouseReportCoords($, T.screenElement);
-              if (!G) return !1;
-              let Q, ee;
+            function I($) {
+              const J = T._mouseService.getMouseReportCoords($, T.screenElement);
+              if (!J) return !1;
+              let Q, Z;
               switch ($.overrideType || $.type) {
                 case "mousemove":
-                  ee = 32, $.buttons === void 0 ? (Q = 3, $.button !== void 0 && (Q = $.button < 3 ? $.button : 3)) : Q = 1 & $.buttons ? 0 : 4 & $.buttons ? 1 : 2 & $.buttons ? 2 : 3;
+                  Z = 32, $.buttons === void 0 ? (Q = 3, $.button !== void 0 && (Q = $.button < 3 ? $.button : 3)) : Q = 1 & $.buttons ? 0 : 4 & $.buttons ? 1 : 2 & $.buttons ? 2 : 3;
                   break;
                 case "mouseup":
-                  ee = 0, Q = $.button < 3 ? $.button : 3;
+                  Z = 0, Q = $.button < 3 ? $.button : 3;
                   break;
                 case "mousedown":
-                  ee = 1, Q = $.button < 3 ? $.button : 3;
+                  Z = 1, Q = $.button < 3 ? $.button : 3;
                   break;
                 case "wheel":
                   if (T._customWheelEventHandler && T._customWheelEventHandler($) === !1 || T.viewport.getLinesScrolled($) === 0) return !1;
-                  ee = $.deltaY < 0 ? 0 : 1, Q = 4;
+                  Z = $.deltaY < 0 ? 0 : 1, Q = 4;
                   break;
                 default:
                   return !1;
               }
-              return !(ee === void 0 || Q === void 0 || Q > 4) && T.coreMouseService.triggerMouseEvent({ col: G.col, row: G.row, x: G.x, y: G.y, button: Q, action: ee, ctrl: $.ctrlKey, alt: $.altKey, shift: $.shiftKey });
+              return !(Z === void 0 || Q === void 0 || Q > 4) && T.coreMouseService.triggerMouseEvent({ col: J.col, row: J.row, x: J.x, y: J.y, button: Q, action: Z, ctrl: $.ctrlKey, alt: $.altKey, shift: $.shiftKey });
             }
-            const A = { mouseup: null, wheel: null, mousedrag: null, mousemove: null }, W = { mouseup: ($) => (k($), $.buttons || (this._document.removeEventListener("mouseup", A.mouseup), A.mousedrag && this._document.removeEventListener("mousemove", A.mousedrag)), this.cancel($)), wheel: ($) => (k($), this.cancel($, !0)), mousedrag: ($) => {
-              $.buttons && k($);
+            const x = { mouseup: null, wheel: null, mousedrag: null, mousemove: null }, O = { mouseup: ($) => (I($), $.buttons || (this._document.removeEventListener("mouseup", x.mouseup), x.mousedrag && this._document.removeEventListener("mousemove", x.mousedrag)), this.cancel($)), wheel: ($) => (I($), this.cancel($, !0)), mousedrag: ($) => {
+              $.buttons && I($);
             }, mousemove: ($) => {
-              $.buttons || k($);
+              $.buttons || I($);
             } };
             this.register(this.coreMouseService.onProtocolChange((($) => {
-              $ ? (this.optionsService.rawOptions.logLevel === "debug" && this._logService.debug("Binding to mouse events:", this.coreMouseService.explainEvents($)), this.element.classList.add("enable-mouse-events"), this._selectionService.disable()) : (this._logService.debug("Unbinding from mouse events."), this.element.classList.remove("enable-mouse-events"), this._selectionService.enable()), 8 & $ ? A.mousemove || (C.addEventListener("mousemove", W.mousemove), A.mousemove = W.mousemove) : (C.removeEventListener("mousemove", A.mousemove), A.mousemove = null), 16 & $ ? A.wheel || (C.addEventListener("wheel", W.wheel, { passive: !1 }), A.wheel = W.wheel) : (C.removeEventListener("wheel", A.wheel), A.wheel = null), 2 & $ ? A.mouseup || (A.mouseup = W.mouseup) : (this._document.removeEventListener("mouseup", A.mouseup), A.mouseup = null), 4 & $ ? A.mousedrag || (A.mousedrag = W.mousedrag) : (this._document.removeEventListener("mousemove", A.mousedrag), A.mousedrag = null);
+              $ ? (this.optionsService.rawOptions.logLevel === "debug" && this._logService.debug("Binding to mouse events:", this.coreMouseService.explainEvents($)), this.element.classList.add("enable-mouse-events"), this._selectionService.disable()) : (this._logService.debug("Unbinding from mouse events."), this.element.classList.remove("enable-mouse-events"), this._selectionService.enable()), 8 & $ ? x.mousemove || (C.addEventListener("mousemove", O.mousemove), x.mousemove = O.mousemove) : (C.removeEventListener("mousemove", x.mousemove), x.mousemove = null), 16 & $ ? x.wheel || (C.addEventListener("wheel", O.wheel, { passive: !1 }), x.wheel = O.wheel) : (C.removeEventListener("wheel", x.wheel), x.wheel = null), 2 & $ ? x.mouseup || (x.mouseup = O.mouseup) : (this._document.removeEventListener("mouseup", x.mouseup), x.mouseup = null), 4 & $ ? x.mousedrag || (x.mousedrag = O.mousedrag) : (this._document.removeEventListener("mousemove", x.mousedrag), x.mousedrag = null);
             }))), this.coreMouseService.activeProtocol = this.coreMouseService.activeProtocol, this.register((0, u.addDisposableDomListener)(C, "mousedown", (($) => {
-              if ($.preventDefault(), this.focus(), this.coreMouseService.areMouseEventsActive && !this._selectionService.shouldForceSelection($)) return k($), A.mouseup && this._document.addEventListener("mouseup", A.mouseup), A.mousedrag && this._document.addEventListener("mousemove", A.mousedrag), this.cancel($);
+              if ($.preventDefault(), this.focus(), this.coreMouseService.areMouseEventsActive && !this._selectionService.shouldForceSelection($)) return I($), x.mouseup && this._document.addEventListener("mouseup", x.mouseup), x.mousedrag && this._document.addEventListener("mousemove", x.mousedrag), this.cancel($);
             }))), this.register((0, u.addDisposableDomListener)(C, "wheel", (($) => {
-              if (!A.wheel) {
+              if (!x.wheel) {
                 if (this._customWheelEventHandler && this._customWheelEventHandler($) === !1) return !1;
                 if (!this.buffer.hasScrollback) {
-                  const G = this.viewport.getLinesScrolled($);
-                  if (G === 0) return;
+                  const J = this.viewport.getLinesScrolled($);
+                  if (J === 0) return;
                   const Q = q.C0.ESC + (this.coreService.decPrivateModes.applicationCursorKeys ? "O" : "[") + ($.deltaY < 0 ? "A" : "B");
-                  let ee = "";
-                  for (let se = 0; se < Math.abs(G); se++) ee += Q;
-                  return this.coreService.triggerDataEvent(ee, !0), this.cancel($, !0);
+                  let Z = "";
+                  for (let ne = 0; ne < Math.abs(J); ne++) Z += Q;
+                  return this.coreService.triggerDataEvent(Z, !0), this.cancel($, !0);
                 }
                 return this.viewport.handleWheel($) ? this.cancel($) : void 0;
               }
@@ -940,8 +940,8 @@ WARNING: This link could potentially be dangerous`)) {
           _showCursor() {
             this.coreService.isCursorInitialized || (this.coreService.isCursorInitialized = !0, this.refresh(this.buffer.y, this.buffer.y));
           }
-          scrollLines(T, C, k = 0) {
-            k === 1 ? (super.scrollLines(T, C, k), this.refresh(0, this.rows - 1)) : this.viewport?.scrollLines(T);
+          scrollLines(T, C, I = 0) {
+            I === 1 ? (super.scrollLines(T, C, I), this.refresh(0, this.rows - 1)) : this.viewport?.scrollLines(T);
           }
           paste(T) {
             (0, c.paste)(T, this.textarea, this.coreService, this.optionsService);
@@ -976,8 +976,8 @@ WARNING: This link could potentially be dangerous`)) {
           hasSelection() {
             return !!this._selectionService && this._selectionService.hasSelection;
           }
-          select(T, C, k) {
-            this._selectionService.setSelection(T, C, k);
+          select(T, C, I) {
+            this._selectionService.setSelection(T, C, I);
           }
           getSelection() {
             return this._selectionService ? this._selectionService.selectionText : "";
@@ -999,16 +999,16 @@ WARNING: This link could potentially be dangerous`)) {
             const C = this.browser.isMac && this.options.macOptionIsMeta && T.altKey;
             if (!C && !this._compositionHelper.keydown(T)) return this.options.scrollOnUserInput && this.buffer.ybase !== this.buffer.ydisp && this.scrollToBottom(), !1;
             C || T.key !== "Dead" && T.key !== "AltGraph" || (this._unprocessedDeadKey = !0);
-            const k = (0, U.evaluateKeyboardEvent)(T, this.coreService.decPrivateModes.applicationCursorKeys, this.browser.isMac, this.options.macOptionIsMeta);
-            if (this.updateCursorStyle(T), k.type === 3 || k.type === 2) {
-              const A = this.rows - 1;
-              return this.scrollLines(k.type === 2 ? -A : A), this.cancel(T, !0);
+            const I = (0, U.evaluateKeyboardEvent)(T, this.coreService.decPrivateModes.applicationCursorKeys, this.browser.isMac, this.options.macOptionIsMeta);
+            if (this.updateCursorStyle(T), I.type === 3 || I.type === 2) {
+              const x = this.rows - 1;
+              return this.scrollLines(I.type === 2 ? -x : x), this.cancel(T, !0);
             }
-            return k.type === 1 && this.selectAll(), !!this._isThirdLevelShift(this.browser, T) || (k.cancel && this.cancel(T, !0), !k.key || !!(T.key && !T.ctrlKey && !T.altKey && !T.metaKey && T.key.length === 1 && T.key.charCodeAt(0) >= 65 && T.key.charCodeAt(0) <= 90) || (this._unprocessedDeadKey ? (this._unprocessedDeadKey = !1, !0) : (k.key !== q.C0.ETX && k.key !== q.C0.CR || (this.textarea.value = ""), this._onKey.fire({ key: k.key, domEvent: T }), this._showCursor(), this.coreService.triggerDataEvent(k.key, !0), !this.optionsService.rawOptions.screenReaderMode || T.altKey || T.ctrlKey ? this.cancel(T, !0) : void (this._keyDownHandled = !0))));
+            return I.type === 1 && this.selectAll(), !!this._isThirdLevelShift(this.browser, T) || (I.cancel && this.cancel(T, !0), !I.key || !!(T.key && !T.ctrlKey && !T.altKey && !T.metaKey && T.key.length === 1 && T.key.charCodeAt(0) >= 65 && T.key.charCodeAt(0) <= 90) || (this._unprocessedDeadKey ? (this._unprocessedDeadKey = !1, !0) : (I.key !== q.C0.ETX && I.key !== q.C0.CR || (this.textarea.value = ""), this._onKey.fire({ key: I.key, domEvent: T }), this._showCursor(), this.coreService.triggerDataEvent(I.key, !0), !this.optionsService.rawOptions.screenReaderMode || T.altKey || T.ctrlKey ? this.cancel(T, !0) : void (this._keyDownHandled = !0))));
           }
           _isThirdLevelShift(T, C) {
-            const k = T.isMac && !this.options.macOptionIsMeta && C.altKey && !C.ctrlKey && !C.metaKey || T.isWindows && C.altKey && C.ctrlKey && !C.metaKey || T.isWindows && C.getModifierState("AltGraph");
-            return C.type === "keypress" ? k : k && (!C.keyCode || C.keyCode > 47);
+            const I = T.isMac && !this.options.macOptionIsMeta && C.altKey && !C.ctrlKey && !C.metaKey || T.isWindows && C.altKey && C.ctrlKey && !C.metaKey || T.isWindows && C.getModifierState("AltGraph");
+            return C.type === "keypress" ? I : I && (!C.keyCode || C.keyCode > 47);
           }
           _keyUp(T) {
             this._keyDownSeen = !1, this._customKeyEventHandler && this._customKeyEventHandler(T) === !1 || ((function(C) {
@@ -1062,12 +1062,12 @@ WARNING: This link could potentially be dangerous`)) {
           _reportWindowsOptions(T) {
             if (this._renderService) switch (T) {
               case D.WindowsOptionsReportType.GET_WIN_SIZE_PIXELS:
-                const C = this._renderService.dimensions.css.canvas.width.toFixed(0), k = this._renderService.dimensions.css.canvas.height.toFixed(0);
-                this.coreService.triggerDataEvent(`${q.C0.ESC}[4;${k};${C}t`);
+                const C = this._renderService.dimensions.css.canvas.width.toFixed(0), I = this._renderService.dimensions.css.canvas.height.toFixed(0);
+                this.coreService.triggerDataEvent(`${q.C0.ESC}[4;${I};${C}t`);
                 break;
               case D.WindowsOptionsReportType.GET_CELL_SIZE_PIXELS:
-                const A = this._renderService.dimensions.css.cell.width.toFixed(0), W = this._renderService.dimensions.css.cell.height.toFixed(0);
-                this.coreService.triggerDataEvent(`${q.C0.ESC}[6;${W};${A}t`);
+                const x = this._renderService.dimensions.css.cell.width.toFixed(0), O = this._renderService.dimensions.css.cell.height.toFixed(0);
+                this.coreService.triggerDataEvent(`${q.C0.ESC}[6;${O};${x}t`);
             }
           }
           cancel(T, C) {
@@ -1075,7 +1075,7 @@ WARNING: This link could potentially be dangerous`)) {
           }
         }
         r.Terminal = V;
-      }, 9924: (O, r) => {
+      }, 9924: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.TimeBasedDebouncer = void 0, r.TimeBasedDebouncer = class {
           constructor(o, c = 1e3) {
             this._renderCallback = o, this._debounceThresholdMS = c, this._lastRefreshMs = 0, this._additionalRefreshRequested = !1;
@@ -1088,10 +1088,10 @@ WARNING: This link could potentially be dangerous`)) {
             const n = Date.now();
             if (n - this._lastRefreshMs >= this._debounceThresholdMS) this._lastRefreshMs = n, this._innerRefresh();
             else if (!this._additionalRefreshRequested) {
-              const d = n - this._lastRefreshMs, _ = this._debounceThresholdMS - d;
+              const d = n - this._lastRefreshMs, f = this._debounceThresholdMS - d;
               this._additionalRefreshRequested = !0, this._refreshTimeoutID = window.setTimeout((() => {
                 this._lastRefreshMs = Date.now(), this._innerRefresh(), this._additionalRefreshRequested = !1, this._refreshTimeoutID = void 0;
-              }), _);
+              }), f);
             }
           }
           _innerRefresh() {
@@ -1100,22 +1100,22 @@ WARNING: This link could potentially be dangerous`)) {
             this._rowStart = void 0, this._rowEnd = void 0, this._renderCallback(o, c);
           }
         };
-      }, 1680: function(O, r, o) {
+      }, 1680: function(A, r, o) {
         var c = this && this.__decorate || function(t, e, i, a) {
-          var v, f = arguments.length, g = f < 3 ? e : a === null ? a = Object.getOwnPropertyDescriptor(e, i) : a;
+          var v, _ = arguments.length, g = _ < 3 ? e : a === null ? a = Object.getOwnPropertyDescriptor(e, i) : a;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") g = Reflect.decorate(t, e, i, a);
-          else for (var l = t.length - 1; l >= 0; l--) (v = t[l]) && (g = (f < 3 ? v(g) : f > 3 ? v(e, i, g) : v(e, i)) || g);
-          return f > 3 && g && Object.defineProperty(e, i, g), g;
+          else for (var l = t.length - 1; l >= 0; l--) (v = t[l]) && (g = (_ < 3 ? v(g) : _ > 3 ? v(e, i, g) : v(e, i)) || g);
+          return _ > 3 && g && Object.defineProperty(e, i, g), g;
         }, u = this && this.__param || function(t, e) {
           return function(i, a) {
             e(i, a, t);
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.Viewport = void 0;
-        const n = o(3656), d = o(4725), _ = o(8460), p = o(844), h = o(2585);
+        const n = o(3656), d = o(4725), f = o(8460), p = o(844), h = o(2585);
         let s = r.Viewport = class extends p.Disposable {
-          constructor(t, e, i, a, v, f, g, l) {
-            super(), this._viewportElement = t, this._scrollArea = e, this._bufferService = i, this._optionsService = a, this._charSizeService = v, this._renderService = f, this._coreBrowserService = g, this.scrollBarWidth = 0, this._currentRowHeight = 0, this._currentDeviceCellHeight = 0, this._lastRecordedBufferLength = 0, this._lastRecordedViewportHeight = 0, this._lastRecordedBufferHeight = 0, this._lastTouchY = 0, this._lastScrollTop = 0, this._wheelPartialScroll = 0, this._refreshAnimationFrame = null, this._ignoreNextScrollEvent = !1, this._smoothScrollState = { startTime: 0, origin: -1, target: -1 }, this._onRequestScrollLines = this.register(new _.EventEmitter()), this.onRequestScrollLines = this._onRequestScrollLines.event, this.scrollBarWidth = this._viewportElement.offsetWidth - this._scrollArea.offsetWidth || 15, this.register((0, n.addDisposableDomListener)(this._viewportElement, "scroll", this._handleScroll.bind(this))), this._activeBuffer = this._bufferService.buffer, this.register(this._bufferService.buffers.onBufferActivate(((m) => this._activeBuffer = m.activeBuffer))), this._renderDimensions = this._renderService.dimensions, this.register(this._renderService.onDimensionsChange(((m) => this._renderDimensions = m))), this._handleThemeChange(l.colors), this.register(l.onChangeColors(((m) => this._handleThemeChange(m)))), this.register(this._optionsService.onSpecificOptionChange("scrollback", (() => this.syncScrollArea()))), setTimeout((() => this.syncScrollArea()));
+          constructor(t, e, i, a, v, _, g, l) {
+            super(), this._viewportElement = t, this._scrollArea = e, this._bufferService = i, this._optionsService = a, this._charSizeService = v, this._renderService = _, this._coreBrowserService = g, this.scrollBarWidth = 0, this._currentRowHeight = 0, this._currentDeviceCellHeight = 0, this._lastRecordedBufferLength = 0, this._lastRecordedViewportHeight = 0, this._lastRecordedBufferHeight = 0, this._lastTouchY = 0, this._lastScrollTop = 0, this._wheelPartialScroll = 0, this._refreshAnimationFrame = null, this._ignoreNextScrollEvent = !1, this._smoothScrollState = { startTime: 0, origin: -1, target: -1 }, this._onRequestScrollLines = this.register(new f.EventEmitter()), this.onRequestScrollLines = this._onRequestScrollLines.event, this.scrollBarWidth = this._viewportElement.offsetWidth - this._scrollArea.offsetWidth || 15, this.register((0, n.addDisposableDomListener)(this._viewportElement, "scroll", this._handleScroll.bind(this))), this._activeBuffer = this._bufferService.buffer, this.register(this._bufferService.buffers.onBufferActivate(((m) => this._activeBuffer = m.activeBuffer))), this._renderDimensions = this._renderService.dimensions, this.register(this._renderService.onDimensionsChange(((m) => this._renderDimensions = m))), this._handleThemeChange(l.colors), this.register(l.onChangeColors(((m) => this._handleThemeChange(m)))), this.register(this._optionsService.onSpecificOptionChange("scrollback", (() => this.syncScrollArea()))), setTimeout((() => this.syncScrollArea()));
           }
           _handleThemeChange(t) {
             this._viewportElement.style.backgroundColor = t.background.css;
@@ -1178,14 +1178,14 @@ WARNING: This link could potentially be dangerous`)) {
           }
           getBufferElements(t, e) {
             let i, a = "";
-            const v = [], f = e ?? this._bufferService.buffer.lines.length, g = this._bufferService.buffer.lines;
-            for (let l = t; l < f; l++) {
+            const v = [], _ = e ?? this._bufferService.buffer.lines.length, g = this._bufferService.buffer.lines;
+            for (let l = t; l < _; l++) {
               const m = g.get(l);
               if (!m) continue;
               const E = g.get(l + 1)?.isWrapped;
               if (a += m.translateToString(!E), !E || l === g.length - 1) {
-                const x = document.createElement("div");
-                x.textContent = a, v.push(x), a.length > 0 && (i = x), a = "";
+                const k = document.createElement("div");
+                k.textContent = a, v.push(k), a.length > 0 && (i = k), a = "";
               }
             }
             return { bufferElements: v, cursorElement: i };
@@ -1208,11 +1208,11 @@ WARNING: This link could potentially be dangerous`)) {
           }
         };
         r.Viewport = s = c([u(2, h.IBufferService), u(3, h.IOptionsService), u(4, d.ICharSizeService), u(5, d.IRenderService), u(6, d.ICoreBrowserService), u(7, d.IThemeService)], s);
-      }, 3107: function(O, r, o) {
+      }, 3107: function(A, r, o) {
         var c = this && this.__decorate || function(h, s, t, e) {
           var i, a = arguments.length, v = a < 3 ? s : e === null ? e = Object.getOwnPropertyDescriptor(s, t) : e;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") v = Reflect.decorate(h, s, t, e);
-          else for (var f = h.length - 1; f >= 0; f--) (i = h[f]) && (v = (a < 3 ? i(v) : a > 3 ? i(s, t, v) : i(s, t)) || v);
+          else for (var _ = h.length - 1; _ >= 0; _--) (i = h[_]) && (v = (a < 3 ? i(v) : a > 3 ? i(s, t, v) : i(s, t)) || v);
           return a > 3 && v && Object.defineProperty(s, t, v), v;
         }, u = this && this.__param || function(h, s) {
           return function(t, e) {
@@ -1220,7 +1220,7 @@ WARNING: This link could potentially be dangerous`)) {
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.BufferDecorationRenderer = void 0;
-        const n = o(4725), d = o(844), _ = o(2585);
+        const n = o(4725), d = o(844), f = o(2585);
         let p = r.BufferDecorationRenderer = class extends d.Disposable {
           constructor(h, s, t, e, i) {
             super(), this._screenElement = h, this._bufferService = s, this._coreBrowserService = t, this._decorationService = e, this._renderService = i, this._decorationElements = /* @__PURE__ */ new Map(), this._altBufferIsActive = !1, this._dimensionsChanged = !1, this._container = document.createElement("div"), this._container.classList.add("xterm-decoration-container"), this._screenElement.appendChild(this._container), this.register(this._renderService.onRenderedViewportChange((() => this._doRefreshDecorations()))), this.register(this._renderService.onDimensionsChange((() => {
@@ -1268,8 +1268,8 @@ WARNING: This link could potentially be dangerous`)) {
             this._decorationElements.get(h)?.remove(), this._decorationElements.delete(h), h.dispose();
           }
         };
-        r.BufferDecorationRenderer = p = c([u(1, _.IBufferService), u(2, n.ICoreBrowserService), u(3, _.IDecorationService), u(4, n.IRenderService)], p);
-      }, 5871: (O, r) => {
+        r.BufferDecorationRenderer = p = c([u(1, f.IBufferService), u(2, n.ICoreBrowserService), u(3, f.IDecorationService), u(4, n.IRenderService)], p);
+      }, 5871: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.ColorZoneStore = void 0, r.ColorZoneStore = class {
           constructor() {
             this._zones = [], this._zonePool = [], this._zonePoolIndex = 0, this._linePadding = { full: 0, left: 0, center: 0, right: 0 };
@@ -1303,28 +1303,28 @@ WARNING: This link could potentially be dangerous`)) {
             o.startBufferLine = Math.min(o.startBufferLine, c), o.endBufferLine = Math.max(o.endBufferLine, c);
           }
         };
-      }, 5744: function(O, r, o) {
-        var c = this && this.__decorate || function(i, a, v, f) {
-          var g, l = arguments.length, m = l < 3 ? a : f === null ? f = Object.getOwnPropertyDescriptor(a, v) : f;
-          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") m = Reflect.decorate(i, a, v, f);
+      }, 5744: function(A, r, o) {
+        var c = this && this.__decorate || function(i, a, v, _) {
+          var g, l = arguments.length, m = l < 3 ? a : _ === null ? _ = Object.getOwnPropertyDescriptor(a, v) : _;
+          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") m = Reflect.decorate(i, a, v, _);
           else for (var E = i.length - 1; E >= 0; E--) (g = i[E]) && (m = (l < 3 ? g(m) : l > 3 ? g(a, v, m) : g(a, v)) || m);
           return l > 3 && m && Object.defineProperty(a, v, m), m;
         }, u = this && this.__param || function(i, a) {
-          return function(v, f) {
-            a(v, f, i);
+          return function(v, _) {
+            a(v, _, i);
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.OverviewRulerRenderer = void 0;
-        const n = o(5871), d = o(4725), _ = o(844), p = o(2585), h = { full: 0, left: 0, center: 0, right: 0 }, s = { full: 0, left: 0, center: 0, right: 0 }, t = { full: 0, left: 0, center: 0, right: 0 };
-        let e = r.OverviewRulerRenderer = class extends _.Disposable {
+        const n = o(5871), d = o(4725), f = o(844), p = o(2585), h = { full: 0, left: 0, center: 0, right: 0 }, s = { full: 0, left: 0, center: 0, right: 0 }, t = { full: 0, left: 0, center: 0, right: 0 };
+        let e = r.OverviewRulerRenderer = class extends f.Disposable {
           get _width() {
             return this._optionsService.options.overviewRulerWidth || 0;
           }
-          constructor(i, a, v, f, g, l, m) {
-            super(), this._viewportElement = i, this._screenElement = a, this._bufferService = v, this._decorationService = f, this._renderService = g, this._optionsService = l, this._coreBrowserService = m, this._colorZoneStore = new n.ColorZoneStore(), this._shouldUpdateDimensions = !0, this._shouldUpdateAnchor = !0, this._lastKnownBufferLength = 0, this._canvas = this._coreBrowserService.mainDocument.createElement("canvas"), this._canvas.classList.add("xterm-decoration-overview-ruler"), this._refreshCanvasDimensions(), this._viewportElement.parentElement?.insertBefore(this._canvas, this._viewportElement);
+          constructor(i, a, v, _, g, l, m) {
+            super(), this._viewportElement = i, this._screenElement = a, this._bufferService = v, this._decorationService = _, this._renderService = g, this._optionsService = l, this._coreBrowserService = m, this._colorZoneStore = new n.ColorZoneStore(), this._shouldUpdateDimensions = !0, this._shouldUpdateAnchor = !0, this._lastKnownBufferLength = 0, this._canvas = this._coreBrowserService.mainDocument.createElement("canvas"), this._canvas.classList.add("xterm-decoration-overview-ruler"), this._refreshCanvasDimensions(), this._viewportElement.parentElement?.insertBefore(this._canvas, this._viewportElement);
             const E = this._canvas.getContext("2d");
             if (!E) throw new Error("Ctx cannot be null");
-            this._ctx = E, this._registerDecorationListeners(), this._registerBufferChangeListeners(), this._registerDimensionChangeListeners(), this.register((0, _.toDisposable)((() => {
+            this._ctx = E, this._registerDecorationListeners(), this._registerBufferChangeListeners(), this._registerDimensionChangeListeners(), this.register((0, f.toDisposable)((() => {
               this._canvas?.remove();
             })));
           }
@@ -1377,11 +1377,11 @@ WARNING: This link could potentially be dangerous`)) {
           }
         };
         r.OverviewRulerRenderer = e = c([u(2, p.IBufferService), u(3, p.IDecorationService), u(4, d.IRenderService), u(5, p.IOptionsService), u(6, d.ICoreBrowserService)], e);
-      }, 2950: function(O, r, o) {
+      }, 2950: function(A, r, o) {
         var c = this && this.__decorate || function(h, s, t, e) {
           var i, a = arguments.length, v = a < 3 ? s : e === null ? e = Object.getOwnPropertyDescriptor(s, t) : e;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") v = Reflect.decorate(h, s, t, e);
-          else for (var f = h.length - 1; f >= 0; f--) (i = h[f]) && (v = (a < 3 ? i(v) : a > 3 ? i(s, t, v) : i(s, t)) || v);
+          else for (var _ = h.length - 1; _ >= 0; _--) (i = h[_]) && (v = (a < 3 ? i(v) : a > 3 ? i(s, t, v) : i(s, t)) || v);
           return a > 3 && v && Object.defineProperty(s, t, v), v;
         }, u = this && this.__param || function(h, s) {
           return function(t, e) {
@@ -1389,7 +1389,7 @@ WARNING: This link could potentially be dangerous`)) {
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.CompositionHelper = void 0;
-        const n = o(4725), d = o(2585), _ = o(2584);
+        const n = o(4725), d = o(2585), f = o(2584);
         let p = r.CompositionHelper = class {
           get isComposing() {
             return this._isComposing;
@@ -1435,7 +1435,7 @@ WARNING: This link could potentially be dangerous`)) {
             setTimeout((() => {
               if (!this._isComposing) {
                 const s = this._textarea.value, t = s.replace(h, "");
-                this._dataAlreadySent = t, s.length > h.length ? this._coreService.triggerDataEvent(t, !0) : s.length < h.length ? this._coreService.triggerDataEvent(`${_.C0.DEL}`, !0) : s.length === h.length && s !== h && this._coreService.triggerDataEvent(s, !0);
+                this._dataAlreadySent = t, s.length > h.length ? this._coreService.triggerDataEvent(t, !0) : s.length < h.length ? this._coreService.triggerDataEvent(`${f.C0.DEL}`, !0) : s.length === h.length && s !== h && this._coreService.triggerDataEvent(s, !0);
               }
             }), 0);
           }
@@ -1452,30 +1452,30 @@ WARNING: This link could potentially be dangerous`)) {
           }
         };
         r.CompositionHelper = p = c([u(2, d.IBufferService), u(3, d.IOptionsService), u(4, d.ICoreService), u(5, n.IRenderService)], p);
-      }, 9806: (O, r) => {
+      }, 9806: (A, r) => {
         function o(c, u, n) {
-          const d = n.getBoundingClientRect(), _ = c.getComputedStyle(n), p = parseInt(_.getPropertyValue("padding-left")), h = parseInt(_.getPropertyValue("padding-top"));
+          const d = n.getBoundingClientRect(), f = c.getComputedStyle(n), p = parseInt(f.getPropertyValue("padding-left")), h = parseInt(f.getPropertyValue("padding-top"));
           return [u.clientX - d.left - p, u.clientY - d.top - h];
         }
-        Object.defineProperty(r, "__esModule", { value: !0 }), r.getCoords = r.getCoordsRelativeToElement = void 0, r.getCoordsRelativeToElement = o, r.getCoords = function(c, u, n, d, _, p, h, s, t) {
+        Object.defineProperty(r, "__esModule", { value: !0 }), r.getCoords = r.getCoordsRelativeToElement = void 0, r.getCoordsRelativeToElement = o, r.getCoords = function(c, u, n, d, f, p, h, s, t) {
           if (!p) return;
           const e = o(c, u, n);
-          return e ? (e[0] = Math.ceil((e[0] + (t ? h / 2 : 0)) / h), e[1] = Math.ceil(e[1] / s), e[0] = Math.min(Math.max(e[0], 1), d + (t ? 1 : 0)), e[1] = Math.min(Math.max(e[1], 1), _), e) : void 0;
+          return e ? (e[0] = Math.ceil((e[0] + (t ? h / 2 : 0)) / h), e[1] = Math.ceil(e[1] / s), e[0] = Math.min(Math.max(e[0], 1), d + (t ? 1 : 0)), e[1] = Math.min(Math.max(e[1], 1), f), e) : void 0;
         };
-      }, 9504: (O, r, o) => {
+      }, 9504: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.moveToCellSequence = void 0;
         const c = o(2584);
         function u(s, t, e, i) {
-          const a = s - n(s, e), v = t - n(t, e), f = Math.abs(a - v) - (function(g, l, m) {
+          const a = s - n(s, e), v = t - n(t, e), _ = Math.abs(a - v) - (function(g, l, m) {
             let E = 0;
-            const x = g - n(g, m), R = l - n(l, m);
-            for (let b = 0; b < Math.abs(x - R); b++) {
-              const M = d(g, l) === "A" ? -1 : 1;
-              m.buffer.lines.get(x + M * b)?.isWrapped && E++;
+            const k = g - n(g, m), R = l - n(l, m);
+            for (let b = 0; b < Math.abs(k - R); b++) {
+              const B = d(g, l) === "A" ? -1 : 1;
+              m.buffer.lines.get(k + B * b)?.isWrapped && E++;
             }
             return E;
           })(s, t, e);
-          return h(f, p(d(s, t), i));
+          return h(_, p(d(s, t), i));
         }
         function n(s, t) {
           let e = 0, i = t.buffer.lines.get(s), a = i?.isWrapped;
@@ -1485,10 +1485,10 @@ WARNING: This link could potentially be dangerous`)) {
         function d(s, t) {
           return s > t ? "A" : "B";
         }
-        function _(s, t, e, i, a, v) {
-          let f = s, g = t, l = "";
-          for (; f !== e || g !== i; ) f += a ? 1 : -1, a && f > v.cols - 1 ? (l += v.buffer.translateBufferLineToString(g, !1, s, f), f = 0, s = 0, g++) : !a && f < 0 && (l += v.buffer.translateBufferLineToString(g, !1, 0, s + 1), f = v.cols - 1, s = f, g--);
-          return l + v.buffer.translateBufferLineToString(g, !1, s, f);
+        function f(s, t, e, i, a, v) {
+          let _ = s, g = t, l = "";
+          for (; _ !== e || g !== i; ) _ += a ? 1 : -1, a && _ > v.cols - 1 ? (l += v.buffer.translateBufferLineToString(g, !1, s, _), _ = 0, s = 0, g++) : !a && _ < 0 && (l += v.buffer.translateBufferLineToString(g, !1, 0, s + 1), _ = v.cols - 1, s = _, g--);
+          return l + v.buffer.translateBufferLineToString(g, !1, s, _);
         }
         function p(s, t) {
           const e = t ? "O" : "[";
@@ -1502,41 +1502,41 @@ WARNING: This link could potentially be dangerous`)) {
         }
         r.moveToCellSequence = function(s, t, e, i) {
           const a = e.buffer.x, v = e.buffer.y;
-          if (!e.buffer.hasScrollback) return (function(l, m, E, x, R, b) {
-            return u(m, x, R, b).length === 0 ? "" : h(_(l, m, l, m - n(m, R), !1, R).length, p("D", b));
-          })(a, v, 0, t, e, i) + u(v, t, e, i) + (function(l, m, E, x, R, b) {
-            let M;
-            M = u(m, x, R, b).length > 0 ? x - n(x, R) : m;
-            const F = x, z = (function(q, U, S, y, w, D) {
-              let H;
-              return H = u(S, y, w, D).length > 0 ? y - n(y, w) : U, q < S && H <= y || q >= S && H < y ? "C" : "D";
-            })(l, m, E, x, R, b);
-            return h(_(l, M, E, F, z === "C", R).length, p(z, b));
+          if (!e.buffer.hasScrollback) return (function(l, m, E, k, R, b) {
+            return u(m, k, R, b).length === 0 ? "" : h(f(l, m, l, m - n(m, R), !1, R).length, p("D", b));
+          })(a, v, 0, t, e, i) + u(v, t, e, i) + (function(l, m, E, k, R, b) {
+            let B;
+            B = u(m, k, R, b).length > 0 ? k - n(k, R) : m;
+            const F = k, z = (function(q, U, S, y, w, D) {
+              let W;
+              return W = u(S, y, w, D).length > 0 ? y - n(y, w) : U, q < S && W <= y || q >= S && W < y ? "C" : "D";
+            })(l, m, E, k, R, b);
+            return h(f(l, B, E, F, z === "C", R).length, p(z, b));
           })(a, v, s, t, e, i);
-          let f;
-          if (v === t) return f = a > s ? "D" : "C", h(Math.abs(a - s), p(f, i));
-          f = v > t ? "D" : "C";
+          let _;
+          if (v === t) return _ = a > s ? "D" : "C", h(Math.abs(a - s), p(_, i));
+          _ = v > t ? "D" : "C";
           const g = Math.abs(v - t);
           return h((function(l, m) {
             return m.cols - l;
-          })(v > t ? s : a, e) + (g - 1) * e.cols + 1 + ((v > t ? a : s) - 1), p(f, i));
+          })(v > t ? s : a, e) + (g - 1) * e.cols + 1 + ((v > t ? a : s) - 1), p(_, i));
         };
-      }, 1296: function(O, r, o) {
-        var c = this && this.__decorate || function(b, M, F, z) {
-          var q, U = arguments.length, S = U < 3 ? M : z === null ? z = Object.getOwnPropertyDescriptor(M, F) : z;
-          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") S = Reflect.decorate(b, M, F, z);
-          else for (var y = b.length - 1; y >= 0; y--) (q = b[y]) && (S = (U < 3 ? q(S) : U > 3 ? q(M, F, S) : q(M, F)) || S);
-          return U > 3 && S && Object.defineProperty(M, F, S), S;
-        }, u = this && this.__param || function(b, M) {
+      }, 1296: function(A, r, o) {
+        var c = this && this.__decorate || function(b, B, F, z) {
+          var q, U = arguments.length, S = U < 3 ? B : z === null ? z = Object.getOwnPropertyDescriptor(B, F) : z;
+          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") S = Reflect.decorate(b, B, F, z);
+          else for (var y = b.length - 1; y >= 0; y--) (q = b[y]) && (S = (U < 3 ? q(S) : U > 3 ? q(B, F, S) : q(B, F)) || S);
+          return U > 3 && S && Object.defineProperty(B, F, S), S;
+        }, u = this && this.__param || function(b, B) {
           return function(F, z) {
-            M(F, z, b);
+            B(F, z, b);
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.DomRenderer = void 0;
-        const n = o(3787), d = o(2550), _ = o(2223), p = o(6171), h = o(6052), s = o(4725), t = o(8055), e = o(8460), i = o(844), a = o(2585), v = "xterm-dom-renderer-owner-", f = "xterm-rows", g = "xterm-fg-", l = "xterm-bg-", m = "xterm-focus", E = "xterm-selection";
-        let x = 1, R = r.DomRenderer = class extends i.Disposable {
-          constructor(b, M, F, z, q, U, S, y, w, D, H, K, V) {
-            super(), this._terminal = b, this._document = M, this._element = F, this._screenElement = z, this._viewportElement = q, this._helperContainer = U, this._linkifier2 = S, this._charSizeService = w, this._optionsService = D, this._bufferService = H, this._coreBrowserService = K, this._themeService = V, this._terminalClass = x++, this._rowElements = [], this._selectionRenderModel = (0, h.createSelectionRenderModel)(), this.onRequestRedraw = this.register(new e.EventEmitter()).event, this._rowContainer = this._document.createElement("div"), this._rowContainer.classList.add(f), this._rowContainer.style.lineHeight = "normal", this._rowContainer.setAttribute("aria-hidden", "true"), this._refreshRowElements(this._bufferService.cols, this._bufferService.rows), this._selectionContainer = this._document.createElement("div"), this._selectionContainer.classList.add(E), this._selectionContainer.setAttribute("aria-hidden", "true"), this.dimensions = (0, p.createRenderDimensions)(), this._updateDimensions(), this.register(this._optionsService.onOptionChange((() => this._handleOptionsChanged()))), this.register(this._themeService.onChangeColors(((X) => this._injectCss(X)))), this._injectCss(this._themeService.colors), this._rowFactory = y.createInstance(n.DomRendererRowFactory, document), this._element.classList.add(v + this._terminalClass), this._screenElement.appendChild(this._rowContainer), this._screenElement.appendChild(this._selectionContainer), this.register(this._linkifier2.onShowLinkUnderline(((X) => this._handleLinkHover(X)))), this.register(this._linkifier2.onHideLinkUnderline(((X) => this._handleLinkLeave(X)))), this.register((0, i.toDisposable)((() => {
+        const n = o(3787), d = o(2550), f = o(2223), p = o(6171), h = o(6052), s = o(4725), t = o(8055), e = o(8460), i = o(844), a = o(2585), v = "xterm-dom-renderer-owner-", _ = "xterm-rows", g = "xterm-fg-", l = "xterm-bg-", m = "xterm-focus", E = "xterm-selection";
+        let k = 1, R = r.DomRenderer = class extends i.Disposable {
+          constructor(b, B, F, z, q, U, S, y, w, D, W, K, V) {
+            super(), this._terminal = b, this._document = B, this._element = F, this._screenElement = z, this._viewportElement = q, this._helperContainer = U, this._linkifier2 = S, this._charSizeService = w, this._optionsService = D, this._bufferService = W, this._coreBrowserService = K, this._themeService = V, this._terminalClass = k++, this._rowElements = [], this._selectionRenderModel = (0, h.createSelectionRenderModel)(), this.onRequestRedraw = this.register(new e.EventEmitter()).event, this._rowContainer = this._document.createElement("div"), this._rowContainer.classList.add(_), this._rowContainer.style.lineHeight = "normal", this._rowContainer.setAttribute("aria-hidden", "true"), this._refreshRowElements(this._bufferService.cols, this._bufferService.rows), this._selectionContainer = this._document.createElement("div"), this._selectionContainer.classList.add(E), this._selectionContainer.setAttribute("aria-hidden", "true"), this.dimensions = (0, p.createRenderDimensions)(), this._updateDimensions(), this.register(this._optionsService.onOptionChange((() => this._handleOptionsChanged()))), this.register(this._themeService.onChangeColors(((X) => this._injectCss(X)))), this._injectCss(this._themeService.colors), this._rowFactory = y.createInstance(n.DomRendererRowFactory, document), this._element.classList.add(v + this._terminalClass), this._screenElement.appendChild(this._rowContainer), this._screenElement.appendChild(this._selectionContainer), this.register(this._linkifier2.onShowLinkUnderline(((X) => this._handleLinkHover(X)))), this.register(this._linkifier2.onHideLinkUnderline(((X) => this._handleLinkLeave(X)))), this.register((0, i.toDisposable)((() => {
               this._element.classList.remove(v + this._terminalClass), this._rowContainer.remove(), this._selectionContainer.remove(), this._widthCache.dispose(), this._themeStyleElement.remove(), this._dimensionsStyleElement.remove();
             }))), this._widthCache = new d.WidthCache(this._document, this._helperContainer), this._widthCache.setFont(this._optionsService.rawOptions.fontFamily, this._optionsService.rawOptions.fontSize, this._optionsService.rawOptions.fontWeight, this._optionsService.rawOptions.fontWeightBold), this._setDefaultSpacing();
           }
@@ -1545,17 +1545,17 @@ WARNING: This link could potentially be dangerous`)) {
             this.dimensions.device.char.width = this._charSizeService.width * b, this.dimensions.device.char.height = Math.ceil(this._charSizeService.height * b), this.dimensions.device.cell.width = this.dimensions.device.char.width + Math.round(this._optionsService.rawOptions.letterSpacing), this.dimensions.device.cell.height = Math.floor(this.dimensions.device.char.height * this._optionsService.rawOptions.lineHeight), this.dimensions.device.char.left = 0, this.dimensions.device.char.top = 0, this.dimensions.device.canvas.width = this.dimensions.device.cell.width * this._bufferService.cols, this.dimensions.device.canvas.height = this.dimensions.device.cell.height * this._bufferService.rows, this.dimensions.css.canvas.width = Math.round(this.dimensions.device.canvas.width / b), this.dimensions.css.canvas.height = Math.round(this.dimensions.device.canvas.height / b), this.dimensions.css.cell.width = this.dimensions.css.canvas.width / this._bufferService.cols, this.dimensions.css.cell.height = this.dimensions.css.canvas.height / this._bufferService.rows;
             for (const F of this._rowElements) F.style.width = `${this.dimensions.css.canvas.width}px`, F.style.height = `${this.dimensions.css.cell.height}px`, F.style.lineHeight = `${this.dimensions.css.cell.height}px`, F.style.overflow = "hidden";
             this._dimensionsStyleElement || (this._dimensionsStyleElement = this._document.createElement("style"), this._screenElement.appendChild(this._dimensionsStyleElement));
-            const M = `${this._terminalSelector} .${f} span { display: inline-block; height: 100%; vertical-align: top;}`;
-            this._dimensionsStyleElement.textContent = M, this._selectionContainer.style.height = this._viewportElement.style.height, this._screenElement.style.width = `${this.dimensions.css.canvas.width}px`, this._screenElement.style.height = `${this.dimensions.css.canvas.height}px`;
+            const B = `${this._terminalSelector} .${_} span { display: inline-block; height: 100%; vertical-align: top;}`;
+            this._dimensionsStyleElement.textContent = B, this._selectionContainer.style.height = this._viewportElement.style.height, this._screenElement.style.width = `${this.dimensions.css.canvas.width}px`, this._screenElement.style.height = `${this.dimensions.css.canvas.height}px`;
           }
           _injectCss(b) {
             this._themeStyleElement || (this._themeStyleElement = this._document.createElement("style"), this._screenElement.appendChild(this._themeStyleElement));
-            let M = `${this._terminalSelector} .${f} { color: ${b.foreground.css}; font-family: ${this._optionsService.rawOptions.fontFamily}; font-size: ${this._optionsService.rawOptions.fontSize}px; font-kerning: none; white-space: pre}`;
-            M += `${this._terminalSelector} .${f} .xterm-dim { color: ${t.color.multiplyOpacity(b.foreground, 0.5).css};}`, M += `${this._terminalSelector} span:not(.xterm-bold) { font-weight: ${this._optionsService.rawOptions.fontWeight};}${this._terminalSelector} span.xterm-bold { font-weight: ${this._optionsService.rawOptions.fontWeightBold};}${this._terminalSelector} span.xterm-italic { font-style: italic;}`;
+            let B = `${this._terminalSelector} .${_} { color: ${b.foreground.css}; font-family: ${this._optionsService.rawOptions.fontFamily}; font-size: ${this._optionsService.rawOptions.fontSize}px; font-kerning: none; white-space: pre}`;
+            B += `${this._terminalSelector} .${_} .xterm-dim { color: ${t.color.multiplyOpacity(b.foreground, 0.5).css};}`, B += `${this._terminalSelector} span:not(.xterm-bold) { font-weight: ${this._optionsService.rawOptions.fontWeight};}${this._terminalSelector} span.xterm-bold { font-weight: ${this._optionsService.rawOptions.fontWeightBold};}${this._terminalSelector} span.xterm-italic { font-style: italic;}`;
             const F = `blink_underline_${this._terminalClass}`, z = `blink_bar_${this._terminalClass}`, q = `blink_block_${this._terminalClass}`;
-            M += `@keyframes ${F} { 50% {  border-bottom-style: hidden; }}`, M += `@keyframes ${z} { 50% {  box-shadow: none; }}`, M += `@keyframes ${q} { 0% {  background-color: ${b.cursor.css};  color: ${b.cursorAccent.css}; } 50% {  background-color: inherit;  color: ${b.cursor.css}; }}`, M += `${this._terminalSelector} .${f}.${m} .xterm-cursor.xterm-cursor-blink.xterm-cursor-underline { animation: ${F} 1s step-end infinite;}${this._terminalSelector} .${f}.${m} .xterm-cursor.xterm-cursor-blink.xterm-cursor-bar { animation: ${z} 1s step-end infinite;}${this._terminalSelector} .${f}.${m} .xterm-cursor.xterm-cursor-blink.xterm-cursor-block { animation: ${q} 1s step-end infinite;}${this._terminalSelector} .${f} .xterm-cursor.xterm-cursor-block { background-color: ${b.cursor.css}; color: ${b.cursorAccent.css};}${this._terminalSelector} .${f} .xterm-cursor.xterm-cursor-block:not(.xterm-cursor-blink) { background-color: ${b.cursor.css} !important; color: ${b.cursorAccent.css} !important;}${this._terminalSelector} .${f} .xterm-cursor.xterm-cursor-outline { outline: 1px solid ${b.cursor.css}; outline-offset: -1px;}${this._terminalSelector} .${f} .xterm-cursor.xterm-cursor-bar { box-shadow: ${this._optionsService.rawOptions.cursorWidth}px 0 0 ${b.cursor.css} inset;}${this._terminalSelector} .${f} .xterm-cursor.xterm-cursor-underline { border-bottom: 1px ${b.cursor.css}; border-bottom-style: solid; height: calc(100% - 1px);}`, M += `${this._terminalSelector} .${E} { position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none;}${this._terminalSelector}.focus .${E} div { position: absolute; background-color: ${b.selectionBackgroundOpaque.css};}${this._terminalSelector} .${E} div { position: absolute; background-color: ${b.selectionInactiveBackgroundOpaque.css};}`;
-            for (const [U, S] of b.ansi.entries()) M += `${this._terminalSelector} .${g}${U} { color: ${S.css}; }${this._terminalSelector} .${g}${U}.xterm-dim { color: ${t.color.multiplyOpacity(S, 0.5).css}; }${this._terminalSelector} .${l}${U} { background-color: ${S.css}; }`;
-            M += `${this._terminalSelector} .${g}${_.INVERTED_DEFAULT_COLOR} { color: ${t.color.opaque(b.background).css}; }${this._terminalSelector} .${g}${_.INVERTED_DEFAULT_COLOR}.xterm-dim { color: ${t.color.multiplyOpacity(t.color.opaque(b.background), 0.5).css}; }${this._terminalSelector} .${l}${_.INVERTED_DEFAULT_COLOR} { background-color: ${b.foreground.css}; }`, this._themeStyleElement.textContent = M;
+            B += `@keyframes ${F} { 50% {  border-bottom-style: hidden; }}`, B += `@keyframes ${z} { 50% {  box-shadow: none; }}`, B += `@keyframes ${q} { 0% {  background-color: ${b.cursor.css};  color: ${b.cursorAccent.css}; } 50% {  background-color: inherit;  color: ${b.cursor.css}; }}`, B += `${this._terminalSelector} .${_}.${m} .xterm-cursor.xterm-cursor-blink.xterm-cursor-underline { animation: ${F} 1s step-end infinite;}${this._terminalSelector} .${_}.${m} .xterm-cursor.xterm-cursor-blink.xterm-cursor-bar { animation: ${z} 1s step-end infinite;}${this._terminalSelector} .${_}.${m} .xterm-cursor.xterm-cursor-blink.xterm-cursor-block { animation: ${q} 1s step-end infinite;}${this._terminalSelector} .${_} .xterm-cursor.xterm-cursor-block { background-color: ${b.cursor.css}; color: ${b.cursorAccent.css};}${this._terminalSelector} .${_} .xterm-cursor.xterm-cursor-block:not(.xterm-cursor-blink) { background-color: ${b.cursor.css} !important; color: ${b.cursorAccent.css} !important;}${this._terminalSelector} .${_} .xterm-cursor.xterm-cursor-outline { outline: 1px solid ${b.cursor.css}; outline-offset: -1px;}${this._terminalSelector} .${_} .xterm-cursor.xterm-cursor-bar { box-shadow: ${this._optionsService.rawOptions.cursorWidth}px 0 0 ${b.cursor.css} inset;}${this._terminalSelector} .${_} .xterm-cursor.xterm-cursor-underline { border-bottom: 1px ${b.cursor.css}; border-bottom-style: solid; height: calc(100% - 1px);}`, B += `${this._terminalSelector} .${E} { position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none;}${this._terminalSelector}.focus .${E} div { position: absolute; background-color: ${b.selectionBackgroundOpaque.css};}${this._terminalSelector} .${E} div { position: absolute; background-color: ${b.selectionInactiveBackgroundOpaque.css};}`;
+            for (const [U, S] of b.ansi.entries()) B += `${this._terminalSelector} .${g}${U} { color: ${S.css}; }${this._terminalSelector} .${g}${U}.xterm-dim { color: ${t.color.multiplyOpacity(S, 0.5).css}; }${this._terminalSelector} .${l}${U} { background-color: ${S.css}; }`;
+            B += `${this._terminalSelector} .${g}${f.INVERTED_DEFAULT_COLOR} { color: ${t.color.opaque(b.background).css}; }${this._terminalSelector} .${g}${f.INVERTED_DEFAULT_COLOR}.xterm-dim { color: ${t.color.multiplyOpacity(t.color.opaque(b.background), 0.5).css}; }${this._terminalSelector} .${l}${f.INVERTED_DEFAULT_COLOR} { background-color: ${b.foreground.css}; }`, this._themeStyleElement.textContent = B;
           }
           _setDefaultSpacing() {
             const b = this.dimensions.css.cell.width - this._widthCache.get("W", !1, !1);
@@ -1564,15 +1564,15 @@ WARNING: This link could potentially be dangerous`)) {
           handleDevicePixelRatioChange() {
             this._updateDimensions(), this._widthCache.clear(), this._setDefaultSpacing();
           }
-          _refreshRowElements(b, M) {
-            for (let F = this._rowElements.length; F <= M; F++) {
+          _refreshRowElements(b, B) {
+            for (let F = this._rowElements.length; F <= B; F++) {
               const z = this._document.createElement("div");
               this._rowContainer.appendChild(z), this._rowElements.push(z);
             }
-            for (; this._rowElements.length > M; ) this._rowContainer.removeChild(this._rowElements.pop());
+            for (; this._rowElements.length > B; ) this._rowContainer.removeChild(this._rowElements.pop());
           }
-          handleResize(b, M) {
-            this._refreshRowElements(b, M), this._updateDimensions(), this.handleSelectionChanged(this._selectionRenderModel.selectionStart, this._selectionRenderModel.selectionEnd, this._selectionRenderModel.columnSelectMode);
+          handleResize(b, B) {
+            this._refreshRowElements(b, B), this._updateDimensions(), this.handleSelectionChanged(this._selectionRenderModel.selectionStart, this._selectionRenderModel.selectionEnd, this._selectionRenderModel.columnSelectMode);
           }
           handleCharSizeChanged() {
             this._updateDimensions(), this._widthCache.clear(), this._setDefaultSpacing();
@@ -1583,29 +1583,29 @@ WARNING: This link could potentially be dangerous`)) {
           handleFocus() {
             this._rowContainer.classList.add(m), this.renderRows(this._bufferService.buffer.y, this._bufferService.buffer.y);
           }
-          handleSelectionChanged(b, M, F) {
-            if (this._selectionContainer.replaceChildren(), this._rowFactory.handleSelectionChanged(b, M, F), this.renderRows(0, this._bufferService.rows - 1), !b || !M) return;
-            this._selectionRenderModel.update(this._terminal, b, M, F);
+          handleSelectionChanged(b, B, F) {
+            if (this._selectionContainer.replaceChildren(), this._rowFactory.handleSelectionChanged(b, B, F), this.renderRows(0, this._bufferService.rows - 1), !b || !B) return;
+            this._selectionRenderModel.update(this._terminal, b, B, F);
             const z = this._selectionRenderModel.viewportStartRow, q = this._selectionRenderModel.viewportEndRow, U = this._selectionRenderModel.viewportCappedStartRow, S = this._selectionRenderModel.viewportCappedEndRow;
             if (U >= this._bufferService.rows || S < 0) return;
             const y = this._document.createDocumentFragment();
             if (F) {
-              const w = b[0] > M[0];
-              y.appendChild(this._createSelectionElement(U, w ? M[0] : b[0], w ? b[0] : M[0], S - U + 1));
+              const w = b[0] > B[0];
+              y.appendChild(this._createSelectionElement(U, w ? B[0] : b[0], w ? b[0] : B[0], S - U + 1));
             } else {
-              const w = z === U ? b[0] : 0, D = U === q ? M[0] : this._bufferService.cols;
+              const w = z === U ? b[0] : 0, D = U === q ? B[0] : this._bufferService.cols;
               y.appendChild(this._createSelectionElement(U, w, D));
-              const H = S - U - 1;
-              if (y.appendChild(this._createSelectionElement(U + 1, 0, this._bufferService.cols, H)), U !== S) {
-                const K = q === S ? M[0] : this._bufferService.cols;
+              const W = S - U - 1;
+              if (y.appendChild(this._createSelectionElement(U + 1, 0, this._bufferService.cols, W)), U !== S) {
+                const K = q === S ? B[0] : this._bufferService.cols;
                 y.appendChild(this._createSelectionElement(S, 0, K));
               }
             }
             this._selectionContainer.appendChild(y);
           }
-          _createSelectionElement(b, M, F, z = 1) {
-            const q = this._document.createElement("div"), U = M * this.dimensions.css.cell.width;
-            let S = this.dimensions.css.cell.width * (F - M);
+          _createSelectionElement(b, B, F, z = 1) {
+            const q = this._document.createElement("div"), U = B * this.dimensions.css.cell.width;
+            let S = this.dimensions.css.cell.width * (F - B);
             return U + S > this.dimensions.css.canvas.width && (S = this.dimensions.css.canvas.width - U), q.style.height = z * this.dimensions.css.cell.height + "px", q.style.top = b * this.dimensions.css.cell.height + "px", q.style.left = `${U}px`, q.style.width = `${S}px`, q;
           }
           handleCursorMove() {
@@ -1616,12 +1616,12 @@ WARNING: This link could potentially be dangerous`)) {
           clear() {
             for (const b of this._rowElements) b.replaceChildren();
           }
-          renderRows(b, M) {
+          renderRows(b, B) {
             const F = this._bufferService.buffer, z = F.ybase + F.y, q = Math.min(F.x, this._bufferService.cols - 1), U = this._optionsService.rawOptions.cursorBlink, S = this._optionsService.rawOptions.cursorStyle, y = this._optionsService.rawOptions.cursorInactiveStyle;
-            for (let w = b; w <= M; w++) {
-              const D = w + F.ydisp, H = this._rowElements[w], K = F.lines.get(D);
-              if (!H || !K) break;
-              H.replaceChildren(...this._rowFactory.createRow(K, D, D === z, S, y, q, U, this.dimensions.css.cell.width, this._widthCache, -1, -1));
+            for (let w = b; w <= B; w++) {
+              const D = w + F.ydisp, W = this._rowElements[w], K = F.lines.get(D);
+              if (!W || !K) break;
+              W.replaceChildren(...this._rowFactory.createRow(K, D, D === z, S, y, q, U, this.dimensions.css.cell.width, this._widthCache, -1, -1));
             }
           }
           get _terminalSelector() {
@@ -1633,155 +1633,155 @@ WARNING: This link could potentially be dangerous`)) {
           _handleLinkLeave(b) {
             this._setCellUnderline(b.x1, b.x2, b.y1, b.y2, b.cols, !1);
           }
-          _setCellUnderline(b, M, F, z, q, U) {
-            F < 0 && (b = 0), z < 0 && (M = 0);
+          _setCellUnderline(b, B, F, z, q, U) {
+            F < 0 && (b = 0), z < 0 && (B = 0);
             const S = this._bufferService.rows - 1;
             F = Math.max(Math.min(F, S), 0), z = Math.max(Math.min(z, S), 0), q = Math.min(q, this._bufferService.cols);
-            const y = this._bufferService.buffer, w = y.ybase + y.y, D = Math.min(y.x, q - 1), H = this._optionsService.rawOptions.cursorBlink, K = this._optionsService.rawOptions.cursorStyle, V = this._optionsService.rawOptions.cursorInactiveStyle;
+            const y = this._bufferService.buffer, w = y.ybase + y.y, D = Math.min(y.x, q - 1), W = this._optionsService.rawOptions.cursorBlink, K = this._optionsService.rawOptions.cursorStyle, V = this._optionsService.rawOptions.cursorInactiveStyle;
             for (let X = F; X <= z; ++X) {
-              const T = X + y.ydisp, C = this._rowElements[X], k = y.lines.get(T);
-              if (!C || !k) break;
-              C.replaceChildren(...this._rowFactory.createRow(k, T, T === w, K, V, D, H, this.dimensions.css.cell.width, this._widthCache, U ? X === F ? b : 0 : -1, U ? (X === z ? M : q) - 1 : -1));
+              const T = X + y.ydisp, C = this._rowElements[X], I = y.lines.get(T);
+              if (!C || !I) break;
+              C.replaceChildren(...this._rowFactory.createRow(I, T, T === w, K, V, D, W, this.dimensions.css.cell.width, this._widthCache, U ? X === F ? b : 0 : -1, U ? (X === z ? B : q) - 1 : -1));
             }
           }
         };
         r.DomRenderer = R = c([u(7, a.IInstantiationService), u(8, s.ICharSizeService), u(9, a.IOptionsService), u(10, a.IBufferService), u(11, s.ICoreBrowserService), u(12, s.IThemeService)], R);
-      }, 3787: function(O, r, o) {
-        var c = this && this.__decorate || function(f, g, l, m) {
-          var E, x = arguments.length, R = x < 3 ? g : m === null ? m = Object.getOwnPropertyDescriptor(g, l) : m;
-          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") R = Reflect.decorate(f, g, l, m);
-          else for (var b = f.length - 1; b >= 0; b--) (E = f[b]) && (R = (x < 3 ? E(R) : x > 3 ? E(g, l, R) : E(g, l)) || R);
-          return x > 3 && R && Object.defineProperty(g, l, R), R;
-        }, u = this && this.__param || function(f, g) {
+      }, 3787: function(A, r, o) {
+        var c = this && this.__decorate || function(_, g, l, m) {
+          var E, k = arguments.length, R = k < 3 ? g : m === null ? m = Object.getOwnPropertyDescriptor(g, l) : m;
+          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") R = Reflect.decorate(_, g, l, m);
+          else for (var b = _.length - 1; b >= 0; b--) (E = _[b]) && (R = (k < 3 ? E(R) : k > 3 ? E(g, l, R) : E(g, l)) || R);
+          return k > 3 && R && Object.defineProperty(g, l, R), R;
+        }, u = this && this.__param || function(_, g) {
           return function(l, m) {
-            g(l, m, f);
+            g(l, m, _);
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.DomRendererRowFactory = void 0;
-        const n = o(2223), d = o(643), _ = o(511), p = o(2585), h = o(8055), s = o(4725), t = o(4269), e = o(6171), i = o(3734);
+        const n = o(2223), d = o(643), f = o(511), p = o(2585), h = o(8055), s = o(4725), t = o(4269), e = o(6171), i = o(3734);
         let a = r.DomRendererRowFactory = class {
-          constructor(f, g, l, m, E, x, R) {
-            this._document = f, this._characterJoinerService = g, this._optionsService = l, this._coreBrowserService = m, this._coreService = E, this._decorationService = x, this._themeService = R, this._workCell = new _.CellData(), this._columnSelectMode = !1, this.defaultSpacing = 0;
+          constructor(_, g, l, m, E, k, R) {
+            this._document = _, this._characterJoinerService = g, this._optionsService = l, this._coreBrowserService = m, this._coreService = E, this._decorationService = k, this._themeService = R, this._workCell = new f.CellData(), this._columnSelectMode = !1, this.defaultSpacing = 0;
           }
-          handleSelectionChanged(f, g, l) {
-            this._selectionStart = f, this._selectionEnd = g, this._columnSelectMode = l;
+          handleSelectionChanged(_, g, l) {
+            this._selectionStart = _, this._selectionEnd = g, this._columnSelectMode = l;
           }
-          createRow(f, g, l, m, E, x, R, b, M, F, z) {
+          createRow(_, g, l, m, E, k, R, b, B, F, z) {
             const q = [], U = this._characterJoinerService.getJoinedCharacters(g), S = this._themeService.colors;
-            let y, w = f.getNoBgTrimmedLength();
-            l && w < x + 1 && (w = x + 1);
-            let D = 0, H = "", K = 0, V = 0, X = 0, T = !1, C = 0, k = !1, A = 0;
-            const W = [], $ = F !== -1 && z !== -1;
-            for (let G = 0; G < w; G++) {
-              f.loadCell(G, this._workCell);
+            let y, w = _.getNoBgTrimmedLength();
+            l && w < k + 1 && (w = k + 1);
+            let D = 0, W = "", K = 0, V = 0, X = 0, T = !1, C = 0, I = !1, x = 0;
+            const O = [], $ = F !== -1 && z !== -1;
+            for (let J = 0; J < w; J++) {
+              _.loadCell(J, this._workCell);
               let Q = this._workCell.getWidth();
               if (Q === 0) continue;
-              let ee = !1, se = G, J = this._workCell;
-              if (U.length > 0 && G === U[0][0]) {
-                ee = !0;
-                const re = U.shift();
-                J = new t.JoinedCellData(this._workCell, f.translateToString(!0, re[0], re[1]), re[1] - re[0]), se = re[1] - 1, Q = J.getWidth();
+              let Z = !1, ne = J, G = this._workCell;
+              if (U.length > 0 && J === U[0][0]) {
+                Z = !0;
+                const se = U.shift();
+                G = new t.JoinedCellData(this._workCell, _.translateToString(!0, se[0], se[1]), se[1] - se[0]), ne = se[1] - 1, Q = G.getWidth();
               }
-              const ve = this._isCellInSelection(G, g), Be = l && G === x, Me = $ && G >= F && G <= z;
+              const ue = this._isCellInSelection(J, g), Be = l && J === k, Me = $ && J >= F && J <= z;
               let Oe = !1;
-              this._decorationService.forEachDecorationAtCell(G, g, void 0, ((re) => {
+              this._decorationService.forEachDecorationAtCell(J, g, void 0, ((se) => {
                 Oe = !0;
               }));
-              let Ce = J.getChars() || d.WHITESPACE_CELL_CHAR;
-              if (Ce === " " && (J.isUnderline() || J.isOverline()) && (Ce = " "), A = Q * b - M.get(Ce, J.isBold(), J.isItalic()), y) {
-                if (D && (ve && k || !ve && !k && J.bg === K) && (ve && k && S.selectionForeground || J.fg === V) && J.extended.ext === X && Me === T && A === C && !Be && !ee && !Oe) {
-                  J.isInvisible() ? H += d.WHITESPACE_CELL_CHAR : H += Ce, D++;
+              let Ce = G.getChars() || d.WHITESPACE_CELL_CHAR;
+              if (Ce === " " && (G.isUnderline() || G.isOverline()) && (Ce = " "), x = Q * b - B.get(Ce, G.isBold(), G.isItalic()), y) {
+                if (D && (ue && I || !ue && !I && G.bg === K) && (ue && I && S.selectionForeground || G.fg === V) && G.extended.ext === X && Me === T && x === C && !Be && !Z && !Oe) {
+                  G.isInvisible() ? W += d.WHITESPACE_CELL_CHAR : W += Ce, D++;
                   continue;
                 }
-                D && (y.textContent = H), y = this._document.createElement("span"), D = 0, H = "";
+                D && (y.textContent = W), y = this._document.createElement("span"), D = 0, W = "";
               } else y = this._document.createElement("span");
-              if (K = J.bg, V = J.fg, X = J.extended.ext, T = Me, C = A, k = ve, ee && x >= G && x <= se && (x = G), !this._coreService.isCursorHidden && Be && this._coreService.isCursorInitialized) {
-                if (W.push("xterm-cursor"), this._coreBrowserService.isFocused) R && W.push("xterm-cursor-blink"), W.push(m === "bar" ? "xterm-cursor-bar" : m === "underline" ? "xterm-cursor-underline" : "xterm-cursor-block");
+              if (K = G.bg, V = G.fg, X = G.extended.ext, T = Me, C = x, I = ue, Z && k >= J && k <= ne && (k = J), !this._coreService.isCursorHidden && Be && this._coreService.isCursorInitialized) {
+                if (O.push("xterm-cursor"), this._coreBrowserService.isFocused) R && O.push("xterm-cursor-blink"), O.push(m === "bar" ? "xterm-cursor-bar" : m === "underline" ? "xterm-cursor-underline" : "xterm-cursor-block");
                 else if (E) switch (E) {
                   case "outline":
-                    W.push("xterm-cursor-outline");
+                    O.push("xterm-cursor-outline");
                     break;
                   case "block":
-                    W.push("xterm-cursor-block");
+                    O.push("xterm-cursor-block");
                     break;
                   case "bar":
-                    W.push("xterm-cursor-bar");
+                    O.push("xterm-cursor-bar");
                     break;
                   case "underline":
-                    W.push("xterm-cursor-underline");
+                    O.push("xterm-cursor-underline");
                 }
               }
-              if (J.isBold() && W.push("xterm-bold"), J.isItalic() && W.push("xterm-italic"), J.isDim() && W.push("xterm-dim"), H = J.isInvisible() ? d.WHITESPACE_CELL_CHAR : J.getChars() || d.WHITESPACE_CELL_CHAR, J.isUnderline() && (W.push(`xterm-underline-${J.extended.underlineStyle}`), H === " " && (H = " "), !J.isUnderlineColorDefault())) if (J.isUnderlineColorRGB()) y.style.textDecorationColor = `rgb(${i.AttributeData.toColorRGB(J.getUnderlineColor()).join(",")})`;
+              if (G.isBold() && O.push("xterm-bold"), G.isItalic() && O.push("xterm-italic"), G.isDim() && O.push("xterm-dim"), W = G.isInvisible() ? d.WHITESPACE_CELL_CHAR : G.getChars() || d.WHITESPACE_CELL_CHAR, G.isUnderline() && (O.push(`xterm-underline-${G.extended.underlineStyle}`), W === " " && (W = " "), !G.isUnderlineColorDefault())) if (G.isUnderlineColorRGB()) y.style.textDecorationColor = `rgb(${i.AttributeData.toColorRGB(G.getUnderlineColor()).join(",")})`;
               else {
-                let re = J.getUnderlineColor();
-                this._optionsService.rawOptions.drawBoldTextInBrightColors && J.isBold() && re < 8 && (re += 8), y.style.textDecorationColor = S.ansi[re].css;
+                let se = G.getUnderlineColor();
+                this._optionsService.rawOptions.drawBoldTextInBrightColors && G.isBold() && se < 8 && (se += 8), y.style.textDecorationColor = S.ansi[se].css;
               }
-              J.isOverline() && (W.push("xterm-overline"), H === " " && (H = " ")), J.isStrikethrough() && W.push("xterm-strikethrough"), Me && (y.style.textDecoration = "underline");
-              let ae = J.getFgColor(), pe = J.getFgColorMode(), de = J.getBgColor(), ge = J.getBgColorMode();
-              const Pe = !!J.isInverse();
+              G.isOverline() && (O.push("xterm-overline"), W === " " && (W = " ")), G.isStrikethrough() && O.push("xterm-strikethrough"), Me && (y.style.textDecoration = "underline");
+              let ae = G.getFgColor(), pe = G.getFgColorMode(), de = G.getBgColor(), ge = G.getBgColorMode();
+              const Pe = !!G.isInverse();
               if (Pe) {
-                const re = ae;
-                ae = de, de = re;
-                const et = pe;
-                pe = ge, ge = et;
+                const se = ae;
+                ae = de, de = se;
+                const tt = pe;
+                pe = ge, ge = tt;
               }
-              let ue, be, _e, me = !1;
-              switch (this._decorationService.forEachDecorationAtCell(G, g, void 0, ((re) => {
-                re.options.layer !== "top" && me || (re.backgroundColorRGB && (ge = 50331648, de = re.backgroundColorRGB.rgba >> 8 & 16777215, ue = re.backgroundColorRGB), re.foregroundColorRGB && (pe = 50331648, ae = re.foregroundColorRGB.rgba >> 8 & 16777215, be = re.foregroundColorRGB), me = re.options.layer === "top");
-              })), !me && ve && (ue = this._coreBrowserService.isFocused ? S.selectionBackgroundOpaque : S.selectionInactiveBackgroundOpaque, de = ue.rgba >> 8 & 16777215, ge = 50331648, me = !0, S.selectionForeground && (pe = 50331648, ae = S.selectionForeground.rgba >> 8 & 16777215, be = S.selectionForeground)), me && W.push("xterm-decoration-top"), ge) {
+              let _e, be, fe, me = !1;
+              switch (this._decorationService.forEachDecorationAtCell(J, g, void 0, ((se) => {
+                se.options.layer !== "top" && me || (se.backgroundColorRGB && (ge = 50331648, de = se.backgroundColorRGB.rgba >> 8 & 16777215, _e = se.backgroundColorRGB), se.foregroundColorRGB && (pe = 50331648, ae = se.foregroundColorRGB.rgba >> 8 & 16777215, be = se.foregroundColorRGB), me = se.options.layer === "top");
+              })), !me && ue && (_e = this._coreBrowserService.isFocused ? S.selectionBackgroundOpaque : S.selectionInactiveBackgroundOpaque, de = _e.rgba >> 8 & 16777215, ge = 50331648, me = !0, S.selectionForeground && (pe = 50331648, ae = S.selectionForeground.rgba >> 8 & 16777215, be = S.selectionForeground)), me && O.push("xterm-decoration-top"), ge) {
                 case 16777216:
                 case 33554432:
-                  _e = S.ansi[de], W.push(`xterm-bg-${de}`);
+                  fe = S.ansi[de], O.push(`xterm-bg-${de}`);
                   break;
                 case 50331648:
-                  _e = h.channels.toColor(de >> 16, de >> 8 & 255, 255 & de), this._addStyle(y, `background-color:#${v((de >>> 0).toString(16), "0", 6)}`);
+                  fe = h.channels.toColor(de >> 16, de >> 8 & 255, 255 & de), this._addStyle(y, `background-color:#${v((de >>> 0).toString(16), "0", 6)}`);
                   break;
                 default:
-                  Pe ? (_e = S.foreground, W.push(`xterm-bg-${n.INVERTED_DEFAULT_COLOR}`)) : _e = S.background;
+                  Pe ? (fe = S.foreground, O.push(`xterm-bg-${n.INVERTED_DEFAULT_COLOR}`)) : fe = S.background;
               }
-              switch (ue || J.isDim() && (ue = h.color.multiplyOpacity(_e, 0.5)), pe) {
+              switch (_e || G.isDim() && (_e = h.color.multiplyOpacity(fe, 0.5)), pe) {
                 case 16777216:
                 case 33554432:
-                  J.isBold() && ae < 8 && this._optionsService.rawOptions.drawBoldTextInBrightColors && (ae += 8), this._applyMinimumContrast(y, _e, S.ansi[ae], J, ue, void 0) || W.push(`xterm-fg-${ae}`);
+                  G.isBold() && ae < 8 && this._optionsService.rawOptions.drawBoldTextInBrightColors && (ae += 8), this._applyMinimumContrast(y, fe, S.ansi[ae], G, _e, void 0) || O.push(`xterm-fg-${ae}`);
                   break;
                 case 50331648:
-                  const re = h.channels.toColor(ae >> 16 & 255, ae >> 8 & 255, 255 & ae);
-                  this._applyMinimumContrast(y, _e, re, J, ue, be) || this._addStyle(y, `color:#${v(ae.toString(16), "0", 6)}`);
+                  const se = h.channels.toColor(ae >> 16 & 255, ae >> 8 & 255, 255 & ae);
+                  this._applyMinimumContrast(y, fe, se, G, _e, be) || this._addStyle(y, `color:#${v(ae.toString(16), "0", 6)}`);
                   break;
                 default:
-                  this._applyMinimumContrast(y, _e, S.foreground, J, ue, be) || Pe && W.push(`xterm-fg-${n.INVERTED_DEFAULT_COLOR}`);
+                  this._applyMinimumContrast(y, fe, S.foreground, G, _e, be) || Pe && O.push(`xterm-fg-${n.INVERTED_DEFAULT_COLOR}`);
               }
-              W.length && (y.className = W.join(" "), W.length = 0), Be || ee || Oe ? y.textContent = H : D++, A !== this.defaultSpacing && (y.style.letterSpacing = `${A}px`), q.push(y), G = se;
+              O.length && (y.className = O.join(" "), O.length = 0), Be || Z || Oe ? y.textContent = W : D++, x !== this.defaultSpacing && (y.style.letterSpacing = `${x}px`), q.push(y), J = ne;
             }
-            return y && D && (y.textContent = H), q;
+            return y && D && (y.textContent = W), q;
           }
-          _applyMinimumContrast(f, g, l, m, E, x) {
+          _applyMinimumContrast(_, g, l, m, E, k) {
             if (this._optionsService.rawOptions.minimumContrastRatio === 1 || (0, e.treatGlyphAsBackgroundColor)(m.getCode())) return !1;
             const R = this._getContrastCache(m);
             let b;
-            if (E || x || (b = R.getColor(g.rgba, l.rgba)), b === void 0) {
-              const M = this._optionsService.rawOptions.minimumContrastRatio / (m.isDim() ? 2 : 1);
-              b = h.color.ensureContrastRatio(E || g, x || l, M), R.setColor((E || g).rgba, (x || l).rgba, b ?? null);
+            if (E || k || (b = R.getColor(g.rgba, l.rgba)), b === void 0) {
+              const B = this._optionsService.rawOptions.minimumContrastRatio / (m.isDim() ? 2 : 1);
+              b = h.color.ensureContrastRatio(E || g, k || l, B), R.setColor((E || g).rgba, (k || l).rgba, b ?? null);
             }
-            return !!b && (this._addStyle(f, `color:${b.css}`), !0);
+            return !!b && (this._addStyle(_, `color:${b.css}`), !0);
           }
-          _getContrastCache(f) {
-            return f.isDim() ? this._themeService.colors.halfContrastCache : this._themeService.colors.contrastCache;
+          _getContrastCache(_) {
+            return _.isDim() ? this._themeService.colors.halfContrastCache : this._themeService.colors.contrastCache;
           }
-          _addStyle(f, g) {
-            f.setAttribute("style", `${f.getAttribute("style") || ""}${g};`);
+          _addStyle(_, g) {
+            _.setAttribute("style", `${_.getAttribute("style") || ""}${g};`);
           }
-          _isCellInSelection(f, g) {
+          _isCellInSelection(_, g) {
             const l = this._selectionStart, m = this._selectionEnd;
-            return !(!l || !m) && (this._columnSelectMode ? l[0] <= m[0] ? f >= l[0] && g >= l[1] && f < m[0] && g <= m[1] : f < l[0] && g >= l[1] && f >= m[0] && g <= m[1] : g > l[1] && g < m[1] || l[1] === m[1] && g === l[1] && f >= l[0] && f < m[0] || l[1] < m[1] && g === m[1] && f < m[0] || l[1] < m[1] && g === l[1] && f >= l[0]);
+            return !(!l || !m) && (this._columnSelectMode ? l[0] <= m[0] ? _ >= l[0] && g >= l[1] && _ < m[0] && g <= m[1] : _ < l[0] && g >= l[1] && _ >= m[0] && g <= m[1] : g > l[1] && g < m[1] || l[1] === m[1] && g === l[1] && _ >= l[0] && _ < m[0] || l[1] < m[1] && g === m[1] && _ < m[0] || l[1] < m[1] && g === l[1] && _ >= l[0]);
           }
         };
-        function v(f, g, l) {
-          for (; f.length < l; ) f = g + f;
-          return f;
+        function v(_, g, l) {
+          for (; _.length < l; ) _ = g + _;
+          return _;
         }
         r.DomRendererRowFactory = a = c([u(1, s.ICharacterJoinerService), u(2, p.IOptionsService), u(3, s.ICoreBrowserService), u(4, p.ICoreService), u(5, p.IDecorationService), u(6, s.IThemeService)], a);
-      }, 2550: (O, r) => {
+      }, 2550: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.WidthCache = void 0, r.WidthCache = class {
           constructor(o, c) {
             this._flat = new Float32Array(256), this._font = "", this._fontSize = 0, this._weight = "normal", this._weightBold = "bold", this._measureElements = [], this._container = o.createElement("div"), this._container.classList.add("xterm-width-cache-measure-container"), this._container.setAttribute("aria-hidden", "true"), this._container.style.whiteSpace = "pre", this._container.style.fontKerning = "none";
@@ -1791,8 +1791,8 @@ WARNING: This link could potentially be dangerous`)) {
             n.classList.add("xterm-char-measure-element"), n.style.fontWeight = "bold";
             const d = o.createElement("span");
             d.classList.add("xterm-char-measure-element"), d.style.fontStyle = "italic";
-            const _ = o.createElement("span");
-            _.classList.add("xterm-char-measure-element"), _.style.fontWeight = "bold", _.style.fontStyle = "italic", this._measureElements = [u, n, d, _], this._container.appendChild(u), this._container.appendChild(n), this._container.appendChild(d), this._container.appendChild(_), c.appendChild(this._container), this.clear();
+            const f = o.createElement("span");
+            f.classList.add("xterm-char-measure-element"), f.style.fontWeight = "bold", f.style.fontStyle = "italic", this._measureElements = [u, n, d, f], this._container.appendChild(u), this._container.appendChild(n), this._container.appendChild(d), this._container.appendChild(f), c.appendChild(this._container), this.clear();
           }
           dispose() {
             this._container.remove(), this._measureElements.length = 0, this._holey = void 0;
@@ -1812,23 +1812,23 @@ WARNING: This link could potentially be dangerous`)) {
             }
             let d = o;
             c && (d += "B"), u && (d += "I");
-            let _ = this._holey.get(d);
-            if (_ === void 0) {
+            let f = this._holey.get(d);
+            if (f === void 0) {
               let p = 0;
-              c && (p |= 1), u && (p |= 2), _ = this._measure(o, p), _ > 0 && this._holey.set(d, _);
+              c && (p |= 1), u && (p |= 2), f = this._measure(o, p), f > 0 && this._holey.set(d, f);
             }
-            return _;
+            return f;
           }
           _measure(o, c) {
             const u = this._measureElements[c];
             return u.textContent = o.repeat(32), u.offsetWidth / 32;
           }
         };
-      }, 2223: (O, r, o) => {
+      }, 2223: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.TEXT_BASELINE = r.DIM_OPACITY = r.INVERTED_DEFAULT_COLOR = void 0;
         const c = o(6114);
         r.INVERTED_DEFAULT_COLOR = 257, r.DIM_OPACITY = 0.5, r.TEXT_BASELINE = c.isFirefox || c.isLegacyEdge ? "bottom" : "ideographic";
-      }, 6171: (O, r) => {
+      }, 6171: (A, r) => {
         function o(u) {
           return 57508 <= u && u <= 57558;
         }
@@ -1840,8 +1840,8 @@ WARNING: This link could potentially be dangerous`)) {
           return u;
         }, r.isPowerlineGlyph = o, r.isRestrictedPowerlineGlyph = function(u) {
           return 57520 <= u && u <= 57527;
-        }, r.isEmoji = c, r.allowRescaling = function(u, n, d, _) {
-          return n === 1 && d > Math.ceil(1.5 * _) && u !== void 0 && u > 255 && !c(u) && !o(u) && !(function(p) {
+        }, r.isEmoji = c, r.allowRescaling = function(u, n, d, f) {
+          return n === 1 && d > Math.ceil(1.5 * f) && u !== void 0 && u > 255 && !c(u) && !o(u) && !(function(p) {
             return 57344 <= p && p <= 63743;
           })(u);
         }, r.treatGlyphAsBackgroundColor = function(u) {
@@ -1853,7 +1853,7 @@ WARNING: This link could potentially be dangerous`)) {
         }, r.computeNextVariantOffset = function(u, n, d = 0) {
           return (u - (2 * Math.round(n) - d)) % (2 * Math.round(n));
         };
-      }, 6052: (O, r) => {
+      }, 6052: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.createSelectionRenderModel = void 0;
         class o {
           constructor() {
@@ -1862,10 +1862,10 @@ WARNING: This link could potentially be dangerous`)) {
           clear() {
             this.hasSelection = !1, this.columnSelectMode = !1, this.viewportStartRow = 0, this.viewportEndRow = 0, this.viewportCappedStartRow = 0, this.viewportCappedEndRow = 0, this.startCol = 0, this.endCol = 0, this.selectionStart = void 0, this.selectionEnd = void 0;
           }
-          update(u, n, d, _ = !1) {
+          update(u, n, d, f = !1) {
             if (this.selectionStart = n, this.selectionEnd = d, !n || !d || n[0] === d[0] && n[1] === d[1]) return void this.clear();
             const p = u.buffers.active.ydisp, h = n[1] - p, s = d[1] - p, t = Math.max(h, 0), e = Math.min(s, u.rows - 1);
-            t >= u.rows || e < 0 ? this.clear() : (this.hasSelection = !0, this.columnSelectMode = _, this.viewportStartRow = h, this.viewportEndRow = s, this.viewportCappedStartRow = t, this.viewportCappedEndRow = e, this.startCol = n[0], this.endCol = d[0]);
+            t >= u.rows || e < 0 ? this.clear() : (this.hasSelection = !0, this.columnSelectMode = f, this.viewportStartRow = h, this.viewportEndRow = s, this.viewportCappedStartRow = t, this.viewportCappedEndRow = e, this.startCol = n[0], this.endCol = d[0]);
           }
           isCellSelected(u, n, d) {
             return !!this.hasSelection && (d -= u.buffer.active.viewportY, this.columnSelectMode ? this.startCol <= this.endCol ? n >= this.startCol && d >= this.viewportCappedStartRow && n < this.endCol && d <= this.viewportCappedEndRow : n < this.startCol && d >= this.viewportCappedStartRow && n >= this.endCol && d <= this.viewportCappedEndRow : d > this.viewportStartRow && d < this.viewportEndRow || this.viewportStartRow === this.viewportEndRow && d === this.viewportStartRow && n >= this.startCol && n < this.endCol || this.viewportStartRow < this.viewportEndRow && d === this.viewportEndRow && n < this.endCol || this.viewportStartRow < this.viewportEndRow && d === this.viewportStartRow && n >= this.startCol);
@@ -1874,7 +1874,7 @@ WARNING: This link could potentially be dangerous`)) {
         r.createSelectionRenderModel = function() {
           return new o();
         };
-      }, 456: (O, r) => {
+      }, 456: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.SelectionModel = void 0, r.SelectionModel = class {
           constructor(o) {
             this._bufferService = o, this.isSelectAllActive = !1, this.selectionStartLength = 0;
@@ -1907,11 +1907,11 @@ WARNING: This link could potentially be dangerous`)) {
             return this.selectionStart && (this.selectionStart[1] -= o), this.selectionEnd && (this.selectionEnd[1] -= o), this.selectionEnd && this.selectionEnd[1] < 0 ? (this.clearSelection(), !0) : (this.selectionStart && this.selectionStart[1] < 0 && (this.selectionStart[1] = 0), !1);
           }
         };
-      }, 428: function(O, r, o) {
+      }, 428: function(A, r, o) {
         var c = this && this.__decorate || function(e, i, a, v) {
-          var f, g = arguments.length, l = g < 3 ? i : v === null ? v = Object.getOwnPropertyDescriptor(i, a) : v;
+          var _, g = arguments.length, l = g < 3 ? i : v === null ? v = Object.getOwnPropertyDescriptor(i, a) : v;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") l = Reflect.decorate(e, i, a, v);
-          else for (var m = e.length - 1; m >= 0; m--) (f = e[m]) && (l = (g < 3 ? f(l) : g > 3 ? f(i, a, l) : f(i, a)) || l);
+          else for (var m = e.length - 1; m >= 0; m--) (_ = e[m]) && (l = (g < 3 ? _(l) : g > 3 ? _(i, a, l) : _(i, a)) || l);
           return g > 3 && l && Object.defineProperty(i, a, l), l;
         }, u = this && this.__param || function(e, i) {
           return function(a, v) {
@@ -1919,8 +1919,8 @@ WARNING: This link could potentially be dangerous`)) {
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.CharSizeService = void 0;
-        const n = o(2585), d = o(8460), _ = o(844);
-        let p = r.CharSizeService = class extends _.Disposable {
+        const n = o(2585), d = o(8460), f = o(844);
+        let p = r.CharSizeService = class extends f.Disposable {
           get hasValidSize() {
             return this.width > 0 && this.height > 0;
           }
@@ -1939,7 +1939,7 @@ WARNING: This link could potentially be dangerous`)) {
           }
         };
         r.CharSizeService = p = c([u(2, n.IOptionsService)], p);
-        class h extends _.Disposable {
+        class h extends f.Disposable {
           constructor() {
             super(...arguments), this._result = { width: 0, height: 0 };
           }
@@ -1967,19 +1967,19 @@ WARNING: This link could potentially be dangerous`)) {
             return this._validateAndSet(i.width, i.fontBoundingBoxAscent + i.fontBoundingBoxDescent), this._result;
           }
         }
-      }, 4269: function(O, r, o) {
+      }, 4269: function(A, r, o) {
         var c = this && this.__decorate || function(t, e, i, a) {
-          var v, f = arguments.length, g = f < 3 ? e : a === null ? a = Object.getOwnPropertyDescriptor(e, i) : a;
+          var v, _ = arguments.length, g = _ < 3 ? e : a === null ? a = Object.getOwnPropertyDescriptor(e, i) : a;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") g = Reflect.decorate(t, e, i, a);
-          else for (var l = t.length - 1; l >= 0; l--) (v = t[l]) && (g = (f < 3 ? v(g) : f > 3 ? v(e, i, g) : v(e, i)) || g);
-          return f > 3 && g && Object.defineProperty(e, i, g), g;
+          else for (var l = t.length - 1; l >= 0; l--) (v = t[l]) && (g = (_ < 3 ? v(g) : _ > 3 ? v(e, i, g) : v(e, i)) || g);
+          return _ > 3 && g && Object.defineProperty(e, i, g), g;
         }, u = this && this.__param || function(t, e) {
           return function(i, a) {
             e(i, a, t);
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.CharacterJoinerService = r.JoinedCellData = void 0;
-        const n = o(3734), d = o(643), _ = o(511), p = o(2585);
+        const n = o(3734), d = o(643), f = o(511), p = o(2585);
         class h extends n.AttributeData {
           constructor(e, i, a) {
             super(), this.content = 0, this.combinedData = "", this.fg = e.fg, this.bg = e.bg, this.combinedData = i, this._width = a;
@@ -2004,9 +2004,9 @@ WARNING: This link could potentially be dangerous`)) {
           }
         }
         r.JoinedCellData = h;
-        let s = r.CharacterJoinerService = class Je {
+        let s = r.CharacterJoinerService = class Ye {
           constructor(e) {
-            this._bufferService = e, this._characterJoiners = [], this._nextCharacterJoinerId = 0, this._workCell = new _.CellData();
+            this._bufferService = e, this._characterJoiners = [], this._nextCharacterJoinerId = 0, this._workCell = new f.CellData();
           }
           register(e) {
             const i = { id: this._nextCharacterJoinerId++, handler: e };
@@ -2021,24 +2021,24 @@ WARNING: This link could potentially be dangerous`)) {
             const i = this._bufferService.buffer.lines.get(e);
             if (!i || i.length === 0) return [];
             const a = [], v = i.translateToString(!0);
-            let f = 0, g = 0, l = 0, m = i.getFg(0), E = i.getBg(0);
-            for (let x = 0; x < i.getTrimmedLength(); x++) if (i.loadCell(x, this._workCell), this._workCell.getWidth() !== 0) {
+            let _ = 0, g = 0, l = 0, m = i.getFg(0), E = i.getBg(0);
+            for (let k = 0; k < i.getTrimmedLength(); k++) if (i.loadCell(k, this._workCell), this._workCell.getWidth() !== 0) {
               if (this._workCell.fg !== m || this._workCell.bg !== E) {
-                if (x - f > 1) {
-                  const R = this._getJoinedRanges(v, l, g, i, f);
+                if (k - _ > 1) {
+                  const R = this._getJoinedRanges(v, l, g, i, _);
                   for (let b = 0; b < R.length; b++) a.push(R[b]);
                 }
-                f = x, l = g, m = this._workCell.fg, E = this._workCell.bg;
+                _ = k, l = g, m = this._workCell.fg, E = this._workCell.bg;
               }
               g += this._workCell.getChars().length || d.WHITESPACE_CELL_CHAR.length;
             }
-            if (this._bufferService.cols - f > 1) {
-              const x = this._getJoinedRanges(v, l, g, i, f);
-              for (let R = 0; R < x.length; R++) a.push(x[R]);
+            if (this._bufferService.cols - _ > 1) {
+              const k = this._getJoinedRanges(v, l, g, i, _);
+              for (let R = 0; R < k.length; R++) a.push(k[R]);
             }
             return a;
           }
-          _getJoinedRanges(e, i, a, v, f) {
+          _getJoinedRanges(e, i, a, v, _) {
             const g = e.substring(i, a);
             let l = [];
             try {
@@ -2048,23 +2048,23 @@ WARNING: This link could potentially be dangerous`)) {
             }
             for (let m = 1; m < this._characterJoiners.length; m++) try {
               const E = this._characterJoiners[m].handler(g);
-              for (let x = 0; x < E.length; x++) Je._mergeRanges(l, E[x]);
+              for (let k = 0; k < E.length; k++) Ye._mergeRanges(l, E[k]);
             } catch (E) {
               console.error(E);
             }
-            return this._stringRangesToCellRanges(l, v, f), l;
+            return this._stringRangesToCellRanges(l, v, _), l;
           }
           _stringRangesToCellRanges(e, i, a) {
-            let v = 0, f = !1, g = 0, l = e[v];
+            let v = 0, _ = !1, g = 0, l = e[v];
             if (l) {
               for (let m = a; m < this._bufferService.cols; m++) {
-                const E = i.getWidth(m), x = i.getString(m).length || d.WHITESPACE_CELL_CHAR.length;
+                const E = i.getWidth(m), k = i.getString(m).length || d.WHITESPACE_CELL_CHAR.length;
                 if (E !== 0) {
-                  if (!f && l[0] <= g && (l[0] = m, f = !0), l[1] <= g) {
+                  if (!_ && l[0] <= g && (l[0] = m, _ = !0), l[1] <= g) {
                     if (l[1] = m, l = e[++v], !l) break;
-                    l[0] <= g ? (l[0] = m, f = !0) : f = !1;
+                    l[0] <= g ? (l[0] = m, _ = !0) : _ = !1;
                   }
-                  g += x;
+                  g += k;
                 }
               }
               l && (l[1] = this._bufferService.cols);
@@ -2073,27 +2073,27 @@ WARNING: This link could potentially be dangerous`)) {
           static _mergeRanges(e, i) {
             let a = !1;
             for (let v = 0; v < e.length; v++) {
-              const f = e[v];
+              const _ = e[v];
               if (a) {
-                if (i[1] <= f[0]) return e[v - 1][1] = i[1], e;
-                if (i[1] <= f[1]) return e[v - 1][1] = Math.max(i[1], f[1]), e.splice(v, 1), e;
+                if (i[1] <= _[0]) return e[v - 1][1] = i[1], e;
+                if (i[1] <= _[1]) return e[v - 1][1] = Math.max(i[1], _[1]), e.splice(v, 1), e;
                 e.splice(v, 1), v--;
               } else {
-                if (i[1] <= f[0]) return e.splice(v, 0, i), e;
-                if (i[1] <= f[1]) return f[0] = Math.min(i[0], f[0]), e;
-                i[0] < f[1] && (f[0] = Math.min(i[0], f[0]), a = !0);
+                if (i[1] <= _[0]) return e.splice(v, 0, i), e;
+                if (i[1] <= _[1]) return _[0] = Math.min(i[0], _[0]), e;
+                i[0] < _[1] && (_[0] = Math.min(i[0], _[0]), a = !0);
               }
             }
             return a ? e[e.length - 1][1] = i[1] : e.push(i), e;
           }
         };
         r.CharacterJoinerService = s = c([u(0, p.IBufferService)], s);
-      }, 5114: (O, r, o) => {
+      }, 5114: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.CoreBrowserService = void 0;
         const c = o(844), u = o(8460), n = o(3656);
         class d extends c.Disposable {
           constructor(h, s, t) {
-            super(), this._textarea = h, this._window = s, this.mainDocument = t, this._isFocused = !1, this._cachedIsFocused = void 0, this._screenDprMonitor = new _(this._window), this._onDprChange = this.register(new u.EventEmitter()), this.onDprChange = this._onDprChange.event, this._onWindowChange = this.register(new u.EventEmitter()), this.onWindowChange = this._onWindowChange.event, this.register(this.onWindowChange(((e) => this._screenDprMonitor.setWindow(e)))), this.register((0, u.forwardEvent)(this._screenDprMonitor.onDprChange, this._onDprChange)), this._textarea.addEventListener("focus", (() => this._isFocused = !0)), this._textarea.addEventListener("blur", (() => this._isFocused = !1));
+            super(), this._textarea = h, this._window = s, this.mainDocument = t, this._isFocused = !1, this._cachedIsFocused = void 0, this._screenDprMonitor = new f(this._window), this._onDprChange = this.register(new u.EventEmitter()), this.onDprChange = this._onDprChange.event, this._onWindowChange = this.register(new u.EventEmitter()), this.onWindowChange = this._onWindowChange.event, this.register(this.onWindowChange(((e) => this._screenDprMonitor.setWindow(e)))), this.register((0, u.forwardEvent)(this._screenDprMonitor.onDprChange, this._onDprChange)), this._textarea.addEventListener("focus", (() => this._isFocused = !0)), this._textarea.addEventListener("blur", (() => this._isFocused = !1));
           }
           get window() {
             return this._window;
@@ -2109,7 +2109,7 @@ WARNING: This link could potentially be dangerous`)) {
           }
         }
         r.CoreBrowserService = d;
-        class _ extends c.Disposable {
+        class f extends c.Disposable {
           constructor(h) {
             super(), this._parentWindow = h, this._windowResizeListener = this.register(new c.MutableDisposable()), this._onDprChange = this.register(new u.EventEmitter()), this.onDprChange = this._onDprChange.event, this._outerListener = () => this._setDprAndFireIfDiffers(), this._currentDevicePixelRatio = this._parentWindow.devicePixelRatio, this._updateDpr(), this._setWindowResizeListener(), this.register((0, c.toDisposable)((() => this.clearListener())));
           }
@@ -2129,7 +2129,7 @@ WARNING: This link could potentially be dangerous`)) {
             this._resolutionMediaMatchList && this._outerListener && (this._resolutionMediaMatchList.removeListener(this._outerListener), this._resolutionMediaMatchList = void 0, this._outerListener = void 0);
           }
         }
-      }, 779: (O, r, o) => {
+      }, 779: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.LinkProviderService = void 0;
         const c = o(844);
         class u extends c.Disposable {
@@ -2138,13 +2138,13 @@ WARNING: This link could potentially be dangerous`)) {
           }
           registerLinkProvider(d) {
             return this.linkProviders.push(d), { dispose: () => {
-              const _ = this.linkProviders.indexOf(d);
-              _ !== -1 && this.linkProviders.splice(_, 1);
+              const f = this.linkProviders.indexOf(d);
+              f !== -1 && this.linkProviders.splice(f, 1);
             } };
           }
         }
         r.LinkProviderService = u;
-      }, 8934: function(O, r, o) {
+      }, 8934: function(A, r, o) {
         var c = this && this.__decorate || function(p, h, s, t) {
           var e, i = arguments.length, a = i < 3 ? h : t === null ? t = Object.getOwnPropertyDescriptor(h, s) : t;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") a = Reflect.decorate(p, h, s, t);
@@ -2157,7 +2157,7 @@ WARNING: This link could potentially be dangerous`)) {
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.MouseService = void 0;
         const n = o(4725), d = o(9806);
-        let _ = r.MouseService = class {
+        let f = r.MouseService = class {
           constructor(p, h) {
             this._renderService = p, this._charSizeService = h;
           }
@@ -2169,12 +2169,12 @@ WARNING: This link could potentially be dangerous`)) {
             if (this._charSizeService.hasValidSize) return s[0] = Math.min(Math.max(s[0], 0), this._renderService.dimensions.css.canvas.width - 1), s[1] = Math.min(Math.max(s[1], 0), this._renderService.dimensions.css.canvas.height - 1), { col: Math.floor(s[0] / this._renderService.dimensions.css.cell.width), row: Math.floor(s[1] / this._renderService.dimensions.css.cell.height), x: Math.floor(s[0]), y: Math.floor(s[1]) };
           }
         };
-        r.MouseService = _ = c([u(0, n.IRenderService), u(1, n.ICharSizeService)], _);
-      }, 3230: function(O, r, o) {
+        r.MouseService = f = c([u(0, n.IRenderService), u(1, n.ICharSizeService)], f);
+      }, 3230: function(A, r, o) {
         var c = this && this.__decorate || function(e, i, a, v) {
-          var f, g = arguments.length, l = g < 3 ? i : v === null ? v = Object.getOwnPropertyDescriptor(i, a) : v;
+          var _, g = arguments.length, l = g < 3 ? i : v === null ? v = Object.getOwnPropertyDescriptor(i, a) : v;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") l = Reflect.decorate(e, i, a, v);
-          else for (var m = e.length - 1; m >= 0; m--) (f = e[m]) && (l = (g < 3 ? f(l) : g > 3 ? f(i, a, l) : f(i, a)) || l);
+          else for (var m = e.length - 1; m >= 0; m--) (_ = e[m]) && (l = (g < 3 ? _(l) : g > 3 ? _(i, a, l) : _(i, a)) || l);
           return g > 3 && l && Object.defineProperty(i, a, l), l;
         }, u = this && this.__param || function(e, i) {
           return function(a, v) {
@@ -2182,13 +2182,13 @@ WARNING: This link could potentially be dangerous`)) {
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.RenderService = void 0;
-        const n = o(6193), d = o(4725), _ = o(8460), p = o(844), h = o(7226), s = o(2585);
+        const n = o(6193), d = o(4725), f = o(8460), p = o(844), h = o(7226), s = o(2585);
         let t = r.RenderService = class extends p.Disposable {
           get dimensions() {
             return this._renderer.value.dimensions;
           }
-          constructor(e, i, a, v, f, g, l, m) {
-            super(), this._rowCount = e, this._charSizeService = v, this._renderer = this.register(new p.MutableDisposable()), this._pausedResizeTask = new h.DebouncedIdleTask(), this._observerDisposable = this.register(new p.MutableDisposable()), this._isPaused = !1, this._needsFullRefresh = !1, this._isNextRenderRedrawOnly = !0, this._needsSelectionRefresh = !1, this._canvasWidth = 0, this._canvasHeight = 0, this._selectionState = { start: void 0, end: void 0, columnSelectMode: !1 }, this._onDimensionsChange = this.register(new _.EventEmitter()), this.onDimensionsChange = this._onDimensionsChange.event, this._onRenderedViewportChange = this.register(new _.EventEmitter()), this.onRenderedViewportChange = this._onRenderedViewportChange.event, this._onRender = this.register(new _.EventEmitter()), this.onRender = this._onRender.event, this._onRefreshRequest = this.register(new _.EventEmitter()), this.onRefreshRequest = this._onRefreshRequest.event, this._renderDebouncer = new n.RenderDebouncer(((E, x) => this._renderRows(E, x)), l), this.register(this._renderDebouncer), this.register(l.onDprChange((() => this.handleDevicePixelRatioChange()))), this.register(g.onResize((() => this._fullRefresh()))), this.register(g.buffers.onBufferActivate((() => this._renderer.value?.clear()))), this.register(a.onOptionChange((() => this._handleOptionsChanged()))), this.register(this._charSizeService.onCharSizeChange((() => this.handleCharSizeChanged()))), this.register(f.onDecorationRegistered((() => this._fullRefresh()))), this.register(f.onDecorationRemoved((() => this._fullRefresh()))), this.register(a.onMultipleOptionChange(["customGlyphs", "drawBoldTextInBrightColors", "letterSpacing", "lineHeight", "fontFamily", "fontSize", "fontWeight", "fontWeightBold", "minimumContrastRatio", "rescaleOverlappingGlyphs"], (() => {
+          constructor(e, i, a, v, _, g, l, m) {
+            super(), this._rowCount = e, this._charSizeService = v, this._renderer = this.register(new p.MutableDisposable()), this._pausedResizeTask = new h.DebouncedIdleTask(), this._observerDisposable = this.register(new p.MutableDisposable()), this._isPaused = !1, this._needsFullRefresh = !1, this._isNextRenderRedrawOnly = !0, this._needsSelectionRefresh = !1, this._canvasWidth = 0, this._canvasHeight = 0, this._selectionState = { start: void 0, end: void 0, columnSelectMode: !1 }, this._onDimensionsChange = this.register(new f.EventEmitter()), this.onDimensionsChange = this._onDimensionsChange.event, this._onRenderedViewportChange = this.register(new f.EventEmitter()), this.onRenderedViewportChange = this._onRenderedViewportChange.event, this._onRender = this.register(new f.EventEmitter()), this.onRender = this._onRender.event, this._onRefreshRequest = this.register(new f.EventEmitter()), this.onRefreshRequest = this._onRefreshRequest.event, this._renderDebouncer = new n.RenderDebouncer(((E, k) => this._renderRows(E, k)), l), this.register(this._renderDebouncer), this.register(l.onDprChange((() => this.handleDevicePixelRatioChange()))), this.register(g.onResize((() => this._fullRefresh()))), this.register(g.buffers.onBufferActivate((() => this._renderer.value?.clear()))), this.register(a.onOptionChange((() => this._handleOptionsChanged()))), this.register(this._charSizeService.onCharSizeChange((() => this.handleCharSizeChanged()))), this.register(_.onDecorationRegistered((() => this._fullRefresh()))), this.register(_.onDecorationRemoved((() => this._fullRefresh()))), this.register(a.onMultipleOptionChange(["customGlyphs", "drawBoldTextInBrightColors", "letterSpacing", "lineHeight", "fontFamily", "fontSize", "fontWeight", "fontWeightBold", "minimumContrastRatio", "rescaleOverlappingGlyphs"], (() => {
               this.clear(), this.handleResize(g.cols, g.rows), this._fullRefresh();
             }))), this.register(a.onMultipleOptionChange(["cursorBlink", "cursorStyle"], (() => this.refreshRows(g.buffer.y, g.buffer.y, !0)))), this.register(m.onChangeColors((() => this._fullRefresh()))), this._registerIntersectionObserver(l.window, i), this.register(l.onWindowChange(((E) => this._registerIntersectionObserver(E, i))));
           }
@@ -2257,24 +2257,24 @@ WARNING: This link could potentially be dangerous`)) {
           }
         };
         r.RenderService = t = c([u(2, s.IOptionsService), u(3, d.ICharSizeService), u(4, s.IDecorationService), u(5, s.IBufferService), u(6, d.ICoreBrowserService), u(7, d.IThemeService)], t);
-      }, 9312: function(O, r, o) {
-        var c = this && this.__decorate || function(l, m, E, x) {
-          var R, b = arguments.length, M = b < 3 ? m : x === null ? x = Object.getOwnPropertyDescriptor(m, E) : x;
-          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") M = Reflect.decorate(l, m, E, x);
-          else for (var F = l.length - 1; F >= 0; F--) (R = l[F]) && (M = (b < 3 ? R(M) : b > 3 ? R(m, E, M) : R(m, E)) || M);
-          return b > 3 && M && Object.defineProperty(m, E, M), M;
+      }, 9312: function(A, r, o) {
+        var c = this && this.__decorate || function(l, m, E, k) {
+          var R, b = arguments.length, B = b < 3 ? m : k === null ? k = Object.getOwnPropertyDescriptor(m, E) : k;
+          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") B = Reflect.decorate(l, m, E, k);
+          else for (var F = l.length - 1; F >= 0; F--) (R = l[F]) && (B = (b < 3 ? R(B) : b > 3 ? R(m, E, B) : R(m, E)) || B);
+          return b > 3 && B && Object.defineProperty(m, E, B), B;
         }, u = this && this.__param || function(l, m) {
-          return function(E, x) {
-            m(E, x, l);
+          return function(E, k) {
+            m(E, k, l);
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.SelectionService = void 0;
-        const n = o(9806), d = o(9504), _ = o(456), p = o(4725), h = o(8460), s = o(844), t = o(6114), e = o(4841), i = o(511), a = o(2585), v = " ", f = new RegExp(v, "g");
+        const n = o(9806), d = o(9504), f = o(456), p = o(4725), h = o(8460), s = o(844), t = o(6114), e = o(4841), i = o(511), a = o(2585), v = " ", _ = new RegExp(v, "g");
         let g = r.SelectionService = class extends s.Disposable {
-          constructor(l, m, E, x, R, b, M, F, z) {
-            super(), this._element = l, this._screenElement = m, this._linkifier = E, this._bufferService = x, this._coreService = R, this._mouseService = b, this._optionsService = M, this._renderService = F, this._coreBrowserService = z, this._dragScrollAmount = 0, this._enabled = !0, this._workCell = new i.CellData(), this._mouseDownTimeStamp = 0, this._oldHasSelection = !1, this._oldSelectionStart = void 0, this._oldSelectionEnd = void 0, this._onLinuxMouseSelection = this.register(new h.EventEmitter()), this.onLinuxMouseSelection = this._onLinuxMouseSelection.event, this._onRedrawRequest = this.register(new h.EventEmitter()), this.onRequestRedraw = this._onRedrawRequest.event, this._onSelectionChange = this.register(new h.EventEmitter()), this.onSelectionChange = this._onSelectionChange.event, this._onRequestScrollLines = this.register(new h.EventEmitter()), this.onRequestScrollLines = this._onRequestScrollLines.event, this._mouseMoveListener = (q) => this._handleMouseMove(q), this._mouseUpListener = (q) => this._handleMouseUp(q), this._coreService.onUserInput((() => {
+          constructor(l, m, E, k, R, b, B, F, z) {
+            super(), this._element = l, this._screenElement = m, this._linkifier = E, this._bufferService = k, this._coreService = R, this._mouseService = b, this._optionsService = B, this._renderService = F, this._coreBrowserService = z, this._dragScrollAmount = 0, this._enabled = !0, this._workCell = new i.CellData(), this._mouseDownTimeStamp = 0, this._oldHasSelection = !1, this._oldSelectionStart = void 0, this._oldSelectionEnd = void 0, this._onLinuxMouseSelection = this.register(new h.EventEmitter()), this.onLinuxMouseSelection = this._onLinuxMouseSelection.event, this._onRedrawRequest = this.register(new h.EventEmitter()), this.onRequestRedraw = this._onRedrawRequest.event, this._onSelectionChange = this.register(new h.EventEmitter()), this.onSelectionChange = this._onSelectionChange.event, this._onRequestScrollLines = this.register(new h.EventEmitter()), this.onRequestScrollLines = this._onRequestScrollLines.event, this._mouseMoveListener = (q) => this._handleMouseMove(q), this._mouseUpListener = (q) => this._handleMouseUp(q), this._coreService.onUserInput((() => {
               this.hasSelection && this.clearSelection();
-            })), this._trimListener = this._bufferService.buffer.lines.onTrim(((q) => this._handleTrim(q))), this.register(this._bufferService.buffers.onBufferActivate(((q) => this._handleBufferActivate(q)))), this.enable(), this._model = new _.SelectionModel(this._bufferService), this._activeSelectionMode = 0, this.register((0, s.toDisposable)((() => {
+            })), this._trimListener = this._bufferService.buffer.lines.onTrim(((q) => this._handleTrim(q))), this.register(this._bufferService.buffers.onBufferActivate(((q) => this._handleBufferActivate(q)))), this.enable(), this._model = new f.SelectionModel(this._bufferService), this._activeSelectionMode = 0, this.register((0, s.toDisposable)((() => {
               this._removeMouseDownListeners();
             })));
           }
@@ -2300,27 +2300,27 @@ WARNING: This link could potentially be dangerous`)) {
           get selectionText() {
             const l = this._model.finalSelectionStart, m = this._model.finalSelectionEnd;
             if (!l || !m) return "";
-            const E = this._bufferService.buffer, x = [];
+            const E = this._bufferService.buffer, k = [];
             if (this._activeSelectionMode === 3) {
               if (l[0] === m[0]) return "";
               const R = l[0] < m[0] ? l[0] : m[0], b = l[0] < m[0] ? m[0] : l[0];
-              for (let M = l[1]; M <= m[1]; M++) {
-                const F = E.translateBufferLineToString(M, !0, R, b);
-                x.push(F);
+              for (let B = l[1]; B <= m[1]; B++) {
+                const F = E.translateBufferLineToString(B, !0, R, b);
+                k.push(F);
               }
             } else {
               const R = l[1] === m[1] ? m[0] : void 0;
-              x.push(E.translateBufferLineToString(l[1], !0, l[0], R));
+              k.push(E.translateBufferLineToString(l[1], !0, l[0], R));
               for (let b = l[1] + 1; b <= m[1] - 1; b++) {
-                const M = E.lines.get(b), F = E.translateBufferLineToString(b, !0);
-                M?.isWrapped ? x[x.length - 1] += F : x.push(F);
+                const B = E.lines.get(b), F = E.translateBufferLineToString(b, !0);
+                B?.isWrapped ? k[k.length - 1] += F : k.push(F);
               }
               if (l[1] !== m[1]) {
-                const b = E.lines.get(m[1]), M = E.translateBufferLineToString(m[1], !0, 0, m[0]);
-                b && b.isWrapped ? x[x.length - 1] += M : x.push(M);
+                const b = E.lines.get(m[1]), B = E.translateBufferLineToString(m[1], !0, 0, m[0]);
+                b && b.isWrapped ? k[k.length - 1] += B : k.push(B);
               }
             }
-            return x.map(((R) => R.replace(f, " "))).join(t.isWindows ? `\r
+            return k.map(((R) => R.replace(_, " "))).join(t.isWindows ? `\r
 ` : `
 `);
           }
@@ -2334,12 +2334,12 @@ WARNING: This link could potentially be dangerous`)) {
             this._refreshAnimationFrame = void 0, this._onRedrawRequest.fire({ start: this._model.finalSelectionStart, end: this._model.finalSelectionEnd, columnSelectMode: this._activeSelectionMode === 3 });
           }
           _isClickInSelection(l) {
-            const m = this._getMouseBufferCoords(l), E = this._model.finalSelectionStart, x = this._model.finalSelectionEnd;
-            return !!(E && x && m) && this._areCoordsInSelection(m, E, x);
+            const m = this._getMouseBufferCoords(l), E = this._model.finalSelectionStart, k = this._model.finalSelectionEnd;
+            return !!(E && k && m) && this._areCoordsInSelection(m, E, k);
           }
           isCellInSelection(l, m) {
-            const E = this._model.finalSelectionStart, x = this._model.finalSelectionEnd;
-            return !(!E || !x) && this._areCoordsInSelection([l, m], E, x);
+            const E = this._model.finalSelectionStart, k = this._model.finalSelectionEnd;
+            return !(!E || !k) && this._areCoordsInSelection([l, m], E, k);
           }
           _areCoordsInSelection(l, m, E) {
             return l[1] > m[1] && l[1] < E[1] || m[1] === E[1] && l[1] === m[1] && l[0] >= m[0] && l[0] < E[0] || m[1] < E[1] && l[1] === E[1] && l[0] < E[0] || m[1] < E[1] && l[1] === m[1] && l[0] >= m[0];
@@ -2347,8 +2347,8 @@ WARNING: This link could potentially be dangerous`)) {
           _selectWordAtCursor(l, m) {
             const E = this._linkifier.currentLink?.link?.range;
             if (E) return this._model.selectionStart = [E.start.x - 1, E.start.y - 1], this._model.selectionStartLength = (0, e.getRangeLength)(E, this._bufferService.cols), this._model.selectionEnd = void 0, !0;
-            const x = this._getMouseBufferCoords(l);
-            return !!x && (this._selectWordAt(x, m), this._model.selectionEnd = void 0, !0);
+            const k = this._getMouseBufferCoords(l);
+            return !!k && (this._selectWordAt(k, m), this._model.selectionEnd = void 0, !0);
           }
           selectAll() {
             this._model.isSelectAllActive = !0, this.refresh(), this._onSelectionChange.fire();
@@ -2412,8 +2412,8 @@ WARNING: This link could potentially be dangerous`)) {
             this._activeSelectionMode === 2 ? this._model.selectionEnd[1] < this._model.selectionStart[1] ? this._model.selectionEnd[0] = 0 : this._model.selectionEnd[0] = this._bufferService.cols : this._activeSelectionMode === 1 && this._selectToWordAt(this._model.selectionEnd), this._dragScrollAmount = this._getMouseEventScrollAmount(l), this._activeSelectionMode !== 3 && (this._dragScrollAmount > 0 ? this._model.selectionEnd[0] = this._bufferService.cols : this._dragScrollAmount < 0 && (this._model.selectionEnd[0] = 0));
             const E = this._bufferService.buffer;
             if (this._model.selectionEnd[1] < E.lines.length) {
-              const x = E.lines.get(this._model.selectionEnd[1]);
-              x && x.hasWidth(this._model.selectionEnd[0]) === 0 && this._model.selectionEnd[0] < this._bufferService.cols && this._model.selectionEnd[0]++;
+              const k = E.lines.get(this._model.selectionEnd[1]);
+              k && k.hasWidth(this._model.selectionEnd[0]) === 0 && this._model.selectionEnd[0] < this._bufferService.cols && this._model.selectionEnd[0]++;
             }
             m && m[0] === this._model.selectionEnd[0] && m[1] === this._model.selectionEnd[1] || this.refresh(!0);
           }
@@ -2430,8 +2430,8 @@ WARNING: This link could potentially be dangerous`)) {
               if (this._bufferService.buffer.ybase === this._bufferService.buffer.ydisp) {
                 const E = this._mouseService.getCoords(l, this._element, this._bufferService.cols, this._bufferService.rows, !1);
                 if (E && E[0] !== void 0 && E[1] !== void 0) {
-                  const x = (0, d.moveToCellSequence)(E[0] - 1, E[1] - 1, this._bufferService, this._coreService.decPrivateModes.applicationCursorKeys);
-                  this._coreService.triggerDataEvent(x, !0);
+                  const k = (0, d.moveToCellSequence)(E[0] - 1, E[1] - 1, this._bufferService, this._coreService.decPrivateModes.applicationCursorKeys);
+                  this._coreService.triggerDataEvent(k, !0);
                 }
               }
             } else this._fireEventIfSelectionChanged();
@@ -2448,9 +2448,9 @@ WARNING: This link could potentially be dangerous`)) {
           }
           _convertViewportColToCharacterIndex(l, m) {
             let E = m;
-            for (let x = 0; m >= x; x++) {
-              const R = l.loadCell(x, this._workCell).getChars().length;
-              this._workCell.getWidth() === 0 ? E-- : R > 1 && m !== x && (E += R - 1);
+            for (let k = 0; m >= k; k++) {
+              const R = l.loadCell(k, this._workCell).getChars().length;
+              this._workCell.getWidth() === 0 ? E-- : R > 1 && m !== k && (E += R - 1);
             }
             return E;
           }
@@ -2460,17 +2460,17 @@ WARNING: This link could potentially be dangerous`)) {
           rightClickSelect(l) {
             this._isClickInSelection(l) || (this._selectWordAtCursor(l, !1) && this.refresh(!0), this._fireEventIfSelectionChanged());
           }
-          _getWordAt(l, m, E = !0, x = !0) {
+          _getWordAt(l, m, E = !0, k = !0) {
             if (l[0] >= this._bufferService.cols) return;
             const R = this._bufferService.buffer, b = R.lines.get(l[1]);
             if (!b) return;
-            const M = R.translateBufferLineToString(l[1], !1);
+            const B = R.translateBufferLineToString(l[1], !1);
             let F = this._convertViewportColToCharacterIndex(b, l[0]), z = F;
             const q = l[0] - F;
             let U = 0, S = 0, y = 0, w = 0;
-            if (M.charAt(F) === " ") {
-              for (; F > 0 && M.charAt(F - 1) === " "; ) F--;
-              for (; z < M.length && M.charAt(z + 1) === " "; ) z++;
+            if (B.charAt(F) === " ") {
+              for (; F > 0 && B.charAt(F - 1) === " "; ) F--;
+              for (; z < B.length && B.charAt(z + 1) === " "; ) z++;
             } else {
               let K = l[0], V = l[0];
               b.getWidth(K) === 0 && (U++, K--), b.getWidth(V) === 2 && (S++, V++);
@@ -2480,33 +2480,33 @@ WARNING: This link could potentially be dangerous`)) {
                 const T = this._workCell.getChars().length;
                 this._workCell.getWidth() === 0 ? (U++, K--) : T > 1 && (y += T - 1, F -= T - 1), F--, K--;
               }
-              for (; V < b.length && z + 1 < M.length && !this._isCharWordSeparator(b.loadCell(V + 1, this._workCell)); ) {
+              for (; V < b.length && z + 1 < B.length && !this._isCharWordSeparator(b.loadCell(V + 1, this._workCell)); ) {
                 b.loadCell(V + 1, this._workCell);
                 const T = this._workCell.getChars().length;
                 this._workCell.getWidth() === 2 ? (S++, V++) : T > 1 && (w += T - 1, z += T - 1), z++, V++;
               }
             }
             z++;
-            let D = F + q - U + y, H = Math.min(this._bufferService.cols, z - F + U + S - y - w);
-            if (m || M.slice(F, z).trim() !== "") {
+            let D = F + q - U + y, W = Math.min(this._bufferService.cols, z - F + U + S - y - w);
+            if (m || B.slice(F, z).trim() !== "") {
               if (E && D === 0 && b.getCodePoint(0) !== 32) {
                 const K = R.lines.get(l[1] - 1);
                 if (K && b.isWrapped && K.getCodePoint(this._bufferService.cols - 1) !== 32) {
                   const V = this._getWordAt([this._bufferService.cols - 1, l[1] - 1], !1, !0, !1);
                   if (V) {
                     const X = this._bufferService.cols - V.start;
-                    D -= X, H += X;
+                    D -= X, W += X;
                   }
                 }
               }
-              if (x && D + H === this._bufferService.cols && b.getCodePoint(this._bufferService.cols - 1) !== 32) {
+              if (k && D + W === this._bufferService.cols && b.getCodePoint(this._bufferService.cols - 1) !== 32) {
                 const K = R.lines.get(l[1] + 1);
                 if (K?.isWrapped && K.getCodePoint(0) !== 32) {
                   const V = this._getWordAt([0, l[1] + 1], !1, !1, !0);
-                  V && (H += V.length);
+                  V && (W += V.length);
                 }
               }
-              return { start: D, length: H };
+              return { start: D, length: W };
             }
           }
           _selectWordAt(l, m) {
@@ -2534,15 +2534,15 @@ WARNING: This link could potentially be dangerous`)) {
           }
         };
         r.SelectionService = g = c([u(3, a.IBufferService), u(4, a.ICoreService), u(5, p.IMouseService), u(6, a.IOptionsService), u(7, p.IRenderService), u(8, p.ICoreBrowserService)], g);
-      }, 4725: (O, r, o) => {
+      }, 4725: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.ILinkProviderService = r.IThemeService = r.ICharacterJoinerService = r.ISelectionService = r.IRenderService = r.IMouseService = r.ICoreBrowserService = r.ICharSizeService = void 0;
         const c = o(8343);
         r.ICharSizeService = (0, c.createDecorator)("CharSizeService"), r.ICoreBrowserService = (0, c.createDecorator)("CoreBrowserService"), r.IMouseService = (0, c.createDecorator)("MouseService"), r.IRenderService = (0, c.createDecorator)("RenderService"), r.ISelectionService = (0, c.createDecorator)("SelectionService"), r.ICharacterJoinerService = (0, c.createDecorator)("CharacterJoinerService"), r.IThemeService = (0, c.createDecorator)("ThemeService"), r.ILinkProviderService = (0, c.createDecorator)("LinkProviderService");
-      }, 6731: function(O, r, o) {
+      }, 6731: function(A, r, o) {
         var c = this && this.__decorate || function(g, l, m, E) {
-          var x, R = arguments.length, b = R < 3 ? l : E === null ? E = Object.getOwnPropertyDescriptor(l, m) : E;
+          var k, R = arguments.length, b = R < 3 ? l : E === null ? E = Object.getOwnPropertyDescriptor(l, m) : E;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") b = Reflect.decorate(g, l, m, E);
-          else for (var M = g.length - 1; M >= 0; M--) (x = g[M]) && (b = (R < 3 ? x(b) : R > 3 ? x(l, m, b) : x(l, m)) || b);
+          else for (var B = g.length - 1; B >= 0; B--) (k = g[B]) && (b = (R < 3 ? k(b) : R > 3 ? k(l, m, b) : k(l, m)) || b);
           return R > 3 && b && Object.defineProperty(l, m, b), b;
         }, u = this && this.__param || function(g, l) {
           return function(m, E) {
@@ -2550,12 +2550,12 @@ WARNING: This link could potentially be dangerous`)) {
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.ThemeService = r.DEFAULT_ANSI_COLORS = void 0;
-        const n = o(7239), d = o(8055), _ = o(8460), p = o(844), h = o(2585), s = d.css.toColor("#ffffff"), t = d.css.toColor("#000000"), e = d.css.toColor("#ffffff"), i = d.css.toColor("#000000"), a = { css: "rgba(255, 255, 255, 0.3)", rgba: 4294967117 };
+        const n = o(7239), d = o(8055), f = o(8460), p = o(844), h = o(2585), s = d.css.toColor("#ffffff"), t = d.css.toColor("#000000"), e = d.css.toColor("#ffffff"), i = d.css.toColor("#000000"), a = { css: "rgba(255, 255, 255, 0.3)", rgba: 4294967117 };
         r.DEFAULT_ANSI_COLORS = Object.freeze((() => {
           const g = [d.css.toColor("#2e3436"), d.css.toColor("#cc0000"), d.css.toColor("#4e9a06"), d.css.toColor("#c4a000"), d.css.toColor("#3465a4"), d.css.toColor("#75507b"), d.css.toColor("#06989a"), d.css.toColor("#d3d7cf"), d.css.toColor("#555753"), d.css.toColor("#ef2929"), d.css.toColor("#8ae234"), d.css.toColor("#fce94f"), d.css.toColor("#729fcf"), d.css.toColor("#ad7fa8"), d.css.toColor("#34e2e2"), d.css.toColor("#eeeeec")], l = [0, 95, 135, 175, 215, 255];
           for (let m = 0; m < 216; m++) {
-            const E = l[m / 36 % 6 | 0], x = l[m / 6 % 6 | 0], R = l[m % 6];
-            g.push({ css: d.channels.toCss(E, x, R), rgba: d.channels.toRgba(E, x, R) });
+            const E = l[m / 36 % 6 | 0], k = l[m / 6 % 6 | 0], R = l[m % 6];
+            g.push({ css: d.channels.toCss(E, k, R), rgba: d.channels.toRgba(E, k, R) });
           }
           for (let m = 0; m < 24; m++) {
             const E = 8 + 10 * m;
@@ -2568,13 +2568,13 @@ WARNING: This link could potentially be dangerous`)) {
             return this._colors;
           }
           constructor(g) {
-            super(), this._optionsService = g, this._contrastCache = new n.ColorContrastCache(), this._halfContrastCache = new n.ColorContrastCache(), this._onChangeColors = this.register(new _.EventEmitter()), this.onChangeColors = this._onChangeColors.event, this._colors = { foreground: s, background: t, cursor: e, cursorAccent: i, selectionForeground: void 0, selectionBackgroundTransparent: a, selectionBackgroundOpaque: d.color.blend(t, a), selectionInactiveBackgroundTransparent: a, selectionInactiveBackgroundOpaque: d.color.blend(t, a), ansi: r.DEFAULT_ANSI_COLORS.slice(), contrastCache: this._contrastCache, halfContrastCache: this._halfContrastCache }, this._updateRestoreColors(), this._setTheme(this._optionsService.rawOptions.theme), this.register(this._optionsService.onSpecificOptionChange("minimumContrastRatio", (() => this._contrastCache.clear()))), this.register(this._optionsService.onSpecificOptionChange("theme", (() => this._setTheme(this._optionsService.rawOptions.theme))));
+            super(), this._optionsService = g, this._contrastCache = new n.ColorContrastCache(), this._halfContrastCache = new n.ColorContrastCache(), this._onChangeColors = this.register(new f.EventEmitter()), this.onChangeColors = this._onChangeColors.event, this._colors = { foreground: s, background: t, cursor: e, cursorAccent: i, selectionForeground: void 0, selectionBackgroundTransparent: a, selectionBackgroundOpaque: d.color.blend(t, a), selectionInactiveBackgroundTransparent: a, selectionInactiveBackgroundOpaque: d.color.blend(t, a), ansi: r.DEFAULT_ANSI_COLORS.slice(), contrastCache: this._contrastCache, halfContrastCache: this._halfContrastCache }, this._updateRestoreColors(), this._setTheme(this._optionsService.rawOptions.theme), this.register(this._optionsService.onSpecificOptionChange("minimumContrastRatio", (() => this._contrastCache.clear()))), this.register(this._optionsService.onSpecificOptionChange("theme", (() => this._setTheme(this._optionsService.rawOptions.theme))));
           }
           _setTheme(g = {}) {
             const l = this._colors;
-            if (l.foreground = f(g.foreground, s), l.background = f(g.background, t), l.cursor = f(g.cursor, e), l.cursorAccent = f(g.cursorAccent, i), l.selectionBackgroundTransparent = f(g.selectionBackground, a), l.selectionBackgroundOpaque = d.color.blend(l.background, l.selectionBackgroundTransparent), l.selectionInactiveBackgroundTransparent = f(g.selectionInactiveBackground, l.selectionBackgroundTransparent), l.selectionInactiveBackgroundOpaque = d.color.blend(l.background, l.selectionInactiveBackgroundTransparent), l.selectionForeground = g.selectionForeground ? f(g.selectionForeground, d.NULL_COLOR) : void 0, l.selectionForeground === d.NULL_COLOR && (l.selectionForeground = void 0), d.color.isOpaque(l.selectionBackgroundTransparent) && (l.selectionBackgroundTransparent = d.color.opacity(l.selectionBackgroundTransparent, 0.3)), d.color.isOpaque(l.selectionInactiveBackgroundTransparent) && (l.selectionInactiveBackgroundTransparent = d.color.opacity(l.selectionInactiveBackgroundTransparent, 0.3)), l.ansi = r.DEFAULT_ANSI_COLORS.slice(), l.ansi[0] = f(g.black, r.DEFAULT_ANSI_COLORS[0]), l.ansi[1] = f(g.red, r.DEFAULT_ANSI_COLORS[1]), l.ansi[2] = f(g.green, r.DEFAULT_ANSI_COLORS[2]), l.ansi[3] = f(g.yellow, r.DEFAULT_ANSI_COLORS[3]), l.ansi[4] = f(g.blue, r.DEFAULT_ANSI_COLORS[4]), l.ansi[5] = f(g.magenta, r.DEFAULT_ANSI_COLORS[5]), l.ansi[6] = f(g.cyan, r.DEFAULT_ANSI_COLORS[6]), l.ansi[7] = f(g.white, r.DEFAULT_ANSI_COLORS[7]), l.ansi[8] = f(g.brightBlack, r.DEFAULT_ANSI_COLORS[8]), l.ansi[9] = f(g.brightRed, r.DEFAULT_ANSI_COLORS[9]), l.ansi[10] = f(g.brightGreen, r.DEFAULT_ANSI_COLORS[10]), l.ansi[11] = f(g.brightYellow, r.DEFAULT_ANSI_COLORS[11]), l.ansi[12] = f(g.brightBlue, r.DEFAULT_ANSI_COLORS[12]), l.ansi[13] = f(g.brightMagenta, r.DEFAULT_ANSI_COLORS[13]), l.ansi[14] = f(g.brightCyan, r.DEFAULT_ANSI_COLORS[14]), l.ansi[15] = f(g.brightWhite, r.DEFAULT_ANSI_COLORS[15]), g.extendedAnsi) {
+            if (l.foreground = _(g.foreground, s), l.background = _(g.background, t), l.cursor = _(g.cursor, e), l.cursorAccent = _(g.cursorAccent, i), l.selectionBackgroundTransparent = _(g.selectionBackground, a), l.selectionBackgroundOpaque = d.color.blend(l.background, l.selectionBackgroundTransparent), l.selectionInactiveBackgroundTransparent = _(g.selectionInactiveBackground, l.selectionBackgroundTransparent), l.selectionInactiveBackgroundOpaque = d.color.blend(l.background, l.selectionInactiveBackgroundTransparent), l.selectionForeground = g.selectionForeground ? _(g.selectionForeground, d.NULL_COLOR) : void 0, l.selectionForeground === d.NULL_COLOR && (l.selectionForeground = void 0), d.color.isOpaque(l.selectionBackgroundTransparent) && (l.selectionBackgroundTransparent = d.color.opacity(l.selectionBackgroundTransparent, 0.3)), d.color.isOpaque(l.selectionInactiveBackgroundTransparent) && (l.selectionInactiveBackgroundTransparent = d.color.opacity(l.selectionInactiveBackgroundTransparent, 0.3)), l.ansi = r.DEFAULT_ANSI_COLORS.slice(), l.ansi[0] = _(g.black, r.DEFAULT_ANSI_COLORS[0]), l.ansi[1] = _(g.red, r.DEFAULT_ANSI_COLORS[1]), l.ansi[2] = _(g.green, r.DEFAULT_ANSI_COLORS[2]), l.ansi[3] = _(g.yellow, r.DEFAULT_ANSI_COLORS[3]), l.ansi[4] = _(g.blue, r.DEFAULT_ANSI_COLORS[4]), l.ansi[5] = _(g.magenta, r.DEFAULT_ANSI_COLORS[5]), l.ansi[6] = _(g.cyan, r.DEFAULT_ANSI_COLORS[6]), l.ansi[7] = _(g.white, r.DEFAULT_ANSI_COLORS[7]), l.ansi[8] = _(g.brightBlack, r.DEFAULT_ANSI_COLORS[8]), l.ansi[9] = _(g.brightRed, r.DEFAULT_ANSI_COLORS[9]), l.ansi[10] = _(g.brightGreen, r.DEFAULT_ANSI_COLORS[10]), l.ansi[11] = _(g.brightYellow, r.DEFAULT_ANSI_COLORS[11]), l.ansi[12] = _(g.brightBlue, r.DEFAULT_ANSI_COLORS[12]), l.ansi[13] = _(g.brightMagenta, r.DEFAULT_ANSI_COLORS[13]), l.ansi[14] = _(g.brightCyan, r.DEFAULT_ANSI_COLORS[14]), l.ansi[15] = _(g.brightWhite, r.DEFAULT_ANSI_COLORS[15]), g.extendedAnsi) {
               const m = Math.min(l.ansi.length - 16, g.extendedAnsi.length);
-              for (let E = 0; E < m; E++) l.ansi[E + 16] = f(g.extendedAnsi[E], r.DEFAULT_ANSI_COLORS[E + 16]);
+              for (let E = 0; E < m; E++) l.ansi[E + 16] = _(g.extendedAnsi[E], r.DEFAULT_ANSI_COLORS[E + 16]);
             }
             this._contrastCache.clear(), this._halfContrastCache.clear(), this._updateRestoreColors(), this._onChangeColors.fire(this.colors);
           }
@@ -2604,7 +2604,7 @@ WARNING: This link could potentially be dangerous`)) {
             this._restoreColors = { foreground: this._colors.foreground, background: this._colors.background, cursor: this._colors.cursor, ansi: this._colors.ansi.slice() };
           }
         };
-        function f(g, l) {
+        function _(g, l) {
           if (g !== void 0) try {
             return d.css.toColor(g);
           } catch {
@@ -2612,37 +2612,37 @@ WARNING: This link could potentially be dangerous`)) {
           return l;
         }
         r.ThemeService = v = c([u(0, h.IOptionsService)], v);
-      }, 6349: (O, r, o) => {
+      }, 6349: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.CircularList = void 0;
         const c = o(8460), u = o(844);
         class n extends u.Disposable {
-          constructor(_) {
-            super(), this._maxLength = _, this.onDeleteEmitter = this.register(new c.EventEmitter()), this.onDelete = this.onDeleteEmitter.event, this.onInsertEmitter = this.register(new c.EventEmitter()), this.onInsert = this.onInsertEmitter.event, this.onTrimEmitter = this.register(new c.EventEmitter()), this.onTrim = this.onTrimEmitter.event, this._array = new Array(this._maxLength), this._startIndex = 0, this._length = 0;
+          constructor(f) {
+            super(), this._maxLength = f, this.onDeleteEmitter = this.register(new c.EventEmitter()), this.onDelete = this.onDeleteEmitter.event, this.onInsertEmitter = this.register(new c.EventEmitter()), this.onInsert = this.onInsertEmitter.event, this.onTrimEmitter = this.register(new c.EventEmitter()), this.onTrim = this.onTrimEmitter.event, this._array = new Array(this._maxLength), this._startIndex = 0, this._length = 0;
           }
           get maxLength() {
             return this._maxLength;
           }
-          set maxLength(_) {
-            if (this._maxLength === _) return;
-            const p = new Array(_);
-            for (let h = 0; h < Math.min(_, this.length); h++) p[h] = this._array[this._getCyclicIndex(h)];
-            this._array = p, this._maxLength = _, this._startIndex = 0;
+          set maxLength(f) {
+            if (this._maxLength === f) return;
+            const p = new Array(f);
+            for (let h = 0; h < Math.min(f, this.length); h++) p[h] = this._array[this._getCyclicIndex(h)];
+            this._array = p, this._maxLength = f, this._startIndex = 0;
           }
           get length() {
             return this._length;
           }
-          set length(_) {
-            if (_ > this._length) for (let p = this._length; p < _; p++) this._array[p] = void 0;
-            this._length = _;
+          set length(f) {
+            if (f > this._length) for (let p = this._length; p < f; p++) this._array[p] = void 0;
+            this._length = f;
           }
-          get(_) {
-            return this._array[this._getCyclicIndex(_)];
+          get(f) {
+            return this._array[this._getCyclicIndex(f)];
           }
-          set(_, p) {
-            this._array[this._getCyclicIndex(_)] = p;
+          set(f, p) {
+            this._array[this._getCyclicIndex(f)] = p;
           }
-          push(_) {
-            this._array[this._getCyclicIndex(this._length)] = _, this._length === this._maxLength ? (this._startIndex = ++this._startIndex % this._maxLength, this.onTrimEmitter.fire(1)) : this._length++;
+          push(f) {
+            this._array[this._getCyclicIndex(this._length)] = f, this._length === this._maxLength ? (this._startIndex = ++this._startIndex % this._maxLength, this.onTrimEmitter.fire(1)) : this._length++;
           }
           recycle() {
             if (this._length !== this._maxLength) throw new Error("Can only recycle when the buffer is full");
@@ -2654,48 +2654,48 @@ WARNING: This link could potentially be dangerous`)) {
           pop() {
             return this._array[this._getCyclicIndex(this._length-- - 1)];
           }
-          splice(_, p, ...h) {
+          splice(f, p, ...h) {
             if (p) {
-              for (let s = _; s < this._length - p; s++) this._array[this._getCyclicIndex(s)] = this._array[this._getCyclicIndex(s + p)];
-              this._length -= p, this.onDeleteEmitter.fire({ index: _, amount: p });
+              for (let s = f; s < this._length - p; s++) this._array[this._getCyclicIndex(s)] = this._array[this._getCyclicIndex(s + p)];
+              this._length -= p, this.onDeleteEmitter.fire({ index: f, amount: p });
             }
-            for (let s = this._length - 1; s >= _; s--) this._array[this._getCyclicIndex(s + h.length)] = this._array[this._getCyclicIndex(s)];
-            for (let s = 0; s < h.length; s++) this._array[this._getCyclicIndex(_ + s)] = h[s];
-            if (h.length && this.onInsertEmitter.fire({ index: _, amount: h.length }), this._length + h.length > this._maxLength) {
+            for (let s = this._length - 1; s >= f; s--) this._array[this._getCyclicIndex(s + h.length)] = this._array[this._getCyclicIndex(s)];
+            for (let s = 0; s < h.length; s++) this._array[this._getCyclicIndex(f + s)] = h[s];
+            if (h.length && this.onInsertEmitter.fire({ index: f, amount: h.length }), this._length + h.length > this._maxLength) {
               const s = this._length + h.length - this._maxLength;
               this._startIndex += s, this._length = this._maxLength, this.onTrimEmitter.fire(s);
             } else this._length += h.length;
           }
-          trimStart(_) {
-            _ > this._length && (_ = this._length), this._startIndex += _, this._length -= _, this.onTrimEmitter.fire(_);
+          trimStart(f) {
+            f > this._length && (f = this._length), this._startIndex += f, this._length -= f, this.onTrimEmitter.fire(f);
           }
-          shiftElements(_, p, h) {
+          shiftElements(f, p, h) {
             if (!(p <= 0)) {
-              if (_ < 0 || _ >= this._length) throw new Error("start argument out of range");
-              if (_ + h < 0) throw new Error("Cannot shift elements in list beyond index 0");
+              if (f < 0 || f >= this._length) throw new Error("start argument out of range");
+              if (f + h < 0) throw new Error("Cannot shift elements in list beyond index 0");
               if (h > 0) {
-                for (let t = p - 1; t >= 0; t--) this.set(_ + t + h, this.get(_ + t));
-                const s = _ + p + h - this._length;
+                for (let t = p - 1; t >= 0; t--) this.set(f + t + h, this.get(f + t));
+                const s = f + p + h - this._length;
                 if (s > 0) for (this._length += s; this._length > this._maxLength; ) this._length--, this._startIndex++, this.onTrimEmitter.fire(1);
-              } else for (let s = 0; s < p; s++) this.set(_ + s + h, this.get(_ + s));
+              } else for (let s = 0; s < p; s++) this.set(f + s + h, this.get(f + s));
             }
           }
-          _getCyclicIndex(_) {
-            return (this._startIndex + _) % this._maxLength;
+          _getCyclicIndex(f) {
+            return (this._startIndex + f) % this._maxLength;
           }
         }
         r.CircularList = n;
-      }, 1439: (O, r) => {
+      }, 1439: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.clone = void 0, r.clone = function o(c, u = 5) {
           if (typeof c != "object") return c;
           const n = Array.isArray(c) ? [] : {};
           for (const d in c) n[d] = u <= 1 ? c[d] : c[d] && o(c[d], u - 1);
           return n;
         };
-      }, 8055: (O, r) => {
+      }, 8055: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.contrastRatio = r.toPaddedHex = r.rgba = r.rgb = r.css = r.color = r.channels = r.NULL_COLOR = void 0;
         let o = 0, c = 0, u = 0, n = 0;
-        var d, _, p, h, s;
+        var d, f, p, h, s;
         function t(i) {
           const a = i.toString(16);
           return a.length < 2 ? "0" + a : a;
@@ -2704,116 +2704,116 @@ WARNING: This link could potentially be dangerous`)) {
           return i < a ? (a + 0.05) / (i + 0.05) : (i + 0.05) / (a + 0.05);
         }
         r.NULL_COLOR = { css: "#00000000", rgba: 0 }, (function(i) {
-          i.toCss = function(a, v, f, g) {
-            return g !== void 0 ? `#${t(a)}${t(v)}${t(f)}${t(g)}` : `#${t(a)}${t(v)}${t(f)}`;
-          }, i.toRgba = function(a, v, f, g = 255) {
-            return (a << 24 | v << 16 | f << 8 | g) >>> 0;
-          }, i.toColor = function(a, v, f, g) {
-            return { css: i.toCss(a, v, f, g), rgba: i.toRgba(a, v, f, g) };
+          i.toCss = function(a, v, _, g) {
+            return g !== void 0 ? `#${t(a)}${t(v)}${t(_)}${t(g)}` : `#${t(a)}${t(v)}${t(_)}`;
+          }, i.toRgba = function(a, v, _, g = 255) {
+            return (a << 24 | v << 16 | _ << 8 | g) >>> 0;
+          }, i.toColor = function(a, v, _, g) {
+            return { css: i.toCss(a, v, _, g), rgba: i.toRgba(a, v, _, g) };
           };
         })(d || (r.channels = d = {})), (function(i) {
-          function a(v, f) {
-            return n = Math.round(255 * f), [o, c, u] = s.toChannels(v.rgba), { css: d.toCss(o, c, u, n), rgba: d.toRgba(o, c, u, n) };
+          function a(v, _) {
+            return n = Math.round(255 * _), [o, c, u] = s.toChannels(v.rgba), { css: d.toCss(o, c, u, n), rgba: d.toRgba(o, c, u, n) };
           }
-          i.blend = function(v, f) {
-            if (n = (255 & f.rgba) / 255, n === 1) return { css: f.css, rgba: f.rgba };
-            const g = f.rgba >> 24 & 255, l = f.rgba >> 16 & 255, m = f.rgba >> 8 & 255, E = v.rgba >> 24 & 255, x = v.rgba >> 16 & 255, R = v.rgba >> 8 & 255;
-            return o = E + Math.round((g - E) * n), c = x + Math.round((l - x) * n), u = R + Math.round((m - R) * n), { css: d.toCss(o, c, u), rgba: d.toRgba(o, c, u) };
+          i.blend = function(v, _) {
+            if (n = (255 & _.rgba) / 255, n === 1) return { css: _.css, rgba: _.rgba };
+            const g = _.rgba >> 24 & 255, l = _.rgba >> 16 & 255, m = _.rgba >> 8 & 255, E = v.rgba >> 24 & 255, k = v.rgba >> 16 & 255, R = v.rgba >> 8 & 255;
+            return o = E + Math.round((g - E) * n), c = k + Math.round((l - k) * n), u = R + Math.round((m - R) * n), { css: d.toCss(o, c, u), rgba: d.toRgba(o, c, u) };
           }, i.isOpaque = function(v) {
             return (255 & v.rgba) == 255;
-          }, i.ensureContrastRatio = function(v, f, g) {
-            const l = s.ensureContrastRatio(v.rgba, f.rgba, g);
+          }, i.ensureContrastRatio = function(v, _, g) {
+            const l = s.ensureContrastRatio(v.rgba, _.rgba, g);
             if (l) return d.toColor(l >> 24 & 255, l >> 16 & 255, l >> 8 & 255);
           }, i.opaque = function(v) {
-            const f = (255 | v.rgba) >>> 0;
-            return [o, c, u] = s.toChannels(f), { css: d.toCss(o, c, u), rgba: f };
-          }, i.opacity = a, i.multiplyOpacity = function(v, f) {
-            return n = 255 & v.rgba, a(v, n * f / 255);
+            const _ = (255 | v.rgba) >>> 0;
+            return [o, c, u] = s.toChannels(_), { css: d.toCss(o, c, u), rgba: _ };
+          }, i.opacity = a, i.multiplyOpacity = function(v, _) {
+            return n = 255 & v.rgba, a(v, n * _ / 255);
           }, i.toColorRGB = function(v) {
             return [v.rgba >> 24 & 255, v.rgba >> 16 & 255, v.rgba >> 8 & 255];
           };
-        })(_ || (r.color = _ = {})), (function(i) {
+        })(f || (r.color = f = {})), (function(i) {
           let a, v;
           try {
-            const f = document.createElement("canvas");
-            f.width = 1, f.height = 1;
-            const g = f.getContext("2d", { willReadFrequently: !0 });
+            const _ = document.createElement("canvas");
+            _.width = 1, _.height = 1;
+            const g = _.getContext("2d", { willReadFrequently: !0 });
             g && (a = g, a.globalCompositeOperation = "copy", v = a.createLinearGradient(0, 0, 1, 1));
           } catch {
           }
-          i.toColor = function(f) {
-            if (f.match(/#[\da-f]{3,8}/i)) switch (f.length) {
+          i.toColor = function(_) {
+            if (_.match(/#[\da-f]{3,8}/i)) switch (_.length) {
               case 4:
-                return o = parseInt(f.slice(1, 2).repeat(2), 16), c = parseInt(f.slice(2, 3).repeat(2), 16), u = parseInt(f.slice(3, 4).repeat(2), 16), d.toColor(o, c, u);
+                return o = parseInt(_.slice(1, 2).repeat(2), 16), c = parseInt(_.slice(2, 3).repeat(2), 16), u = parseInt(_.slice(3, 4).repeat(2), 16), d.toColor(o, c, u);
               case 5:
-                return o = parseInt(f.slice(1, 2).repeat(2), 16), c = parseInt(f.slice(2, 3).repeat(2), 16), u = parseInt(f.slice(3, 4).repeat(2), 16), n = parseInt(f.slice(4, 5).repeat(2), 16), d.toColor(o, c, u, n);
+                return o = parseInt(_.slice(1, 2).repeat(2), 16), c = parseInt(_.slice(2, 3).repeat(2), 16), u = parseInt(_.slice(3, 4).repeat(2), 16), n = parseInt(_.slice(4, 5).repeat(2), 16), d.toColor(o, c, u, n);
               case 7:
-                return { css: f, rgba: (parseInt(f.slice(1), 16) << 8 | 255) >>> 0 };
+                return { css: _, rgba: (parseInt(_.slice(1), 16) << 8 | 255) >>> 0 };
               case 9:
-                return { css: f, rgba: parseInt(f.slice(1), 16) >>> 0 };
+                return { css: _, rgba: parseInt(_.slice(1), 16) >>> 0 };
             }
-            const g = f.match(/rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(,\s*(0|1|\d?\.(\d+))\s*)?\)/);
+            const g = _.match(/rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(,\s*(0|1|\d?\.(\d+))\s*)?\)/);
             if (g) return o = parseInt(g[1]), c = parseInt(g[2]), u = parseInt(g[3]), n = Math.round(255 * (g[5] === void 0 ? 1 : parseFloat(g[5]))), d.toColor(o, c, u, n);
             if (!a || !v) throw new Error("css.toColor: Unsupported css format");
-            if (a.fillStyle = v, a.fillStyle = f, typeof a.fillStyle != "string") throw new Error("css.toColor: Unsupported css format");
+            if (a.fillStyle = v, a.fillStyle = _, typeof a.fillStyle != "string") throw new Error("css.toColor: Unsupported css format");
             if (a.fillRect(0, 0, 1, 1), [o, c, u, n] = a.getImageData(0, 0, 1, 1).data, n !== 255) throw new Error("css.toColor: Unsupported css format");
-            return { rgba: d.toRgba(o, c, u, n), css: f };
+            return { rgba: d.toRgba(o, c, u, n), css: _ };
           };
         })(p || (r.css = p = {})), (function(i) {
-          function a(v, f, g) {
-            const l = v / 255, m = f / 255, E = g / 255;
+          function a(v, _, g) {
+            const l = v / 255, m = _ / 255, E = g / 255;
             return 0.2126 * (l <= 0.03928 ? l / 12.92 : Math.pow((l + 0.055) / 1.055, 2.4)) + 0.7152 * (m <= 0.03928 ? m / 12.92 : Math.pow((m + 0.055) / 1.055, 2.4)) + 0.0722 * (E <= 0.03928 ? E / 12.92 : Math.pow((E + 0.055) / 1.055, 2.4));
           }
           i.relativeLuminance = function(v) {
             return a(v >> 16 & 255, v >> 8 & 255, 255 & v);
           }, i.relativeLuminance2 = a;
         })(h || (r.rgb = h = {})), (function(i) {
-          function a(f, g, l) {
-            const m = f >> 24 & 255, E = f >> 16 & 255, x = f >> 8 & 255;
-            let R = g >> 24 & 255, b = g >> 16 & 255, M = g >> 8 & 255, F = e(h.relativeLuminance2(R, b, M), h.relativeLuminance2(m, E, x));
-            for (; F < l && (R > 0 || b > 0 || M > 0); ) R -= Math.max(0, Math.ceil(0.1 * R)), b -= Math.max(0, Math.ceil(0.1 * b)), M -= Math.max(0, Math.ceil(0.1 * M)), F = e(h.relativeLuminance2(R, b, M), h.relativeLuminance2(m, E, x));
-            return (R << 24 | b << 16 | M << 8 | 255) >>> 0;
+          function a(_, g, l) {
+            const m = _ >> 24 & 255, E = _ >> 16 & 255, k = _ >> 8 & 255;
+            let R = g >> 24 & 255, b = g >> 16 & 255, B = g >> 8 & 255, F = e(h.relativeLuminance2(R, b, B), h.relativeLuminance2(m, E, k));
+            for (; F < l && (R > 0 || b > 0 || B > 0); ) R -= Math.max(0, Math.ceil(0.1 * R)), b -= Math.max(0, Math.ceil(0.1 * b)), B -= Math.max(0, Math.ceil(0.1 * B)), F = e(h.relativeLuminance2(R, b, B), h.relativeLuminance2(m, E, k));
+            return (R << 24 | b << 16 | B << 8 | 255) >>> 0;
           }
-          function v(f, g, l) {
-            const m = f >> 24 & 255, E = f >> 16 & 255, x = f >> 8 & 255;
-            let R = g >> 24 & 255, b = g >> 16 & 255, M = g >> 8 & 255, F = e(h.relativeLuminance2(R, b, M), h.relativeLuminance2(m, E, x));
-            for (; F < l && (R < 255 || b < 255 || M < 255); ) R = Math.min(255, R + Math.ceil(0.1 * (255 - R))), b = Math.min(255, b + Math.ceil(0.1 * (255 - b))), M = Math.min(255, M + Math.ceil(0.1 * (255 - M))), F = e(h.relativeLuminance2(R, b, M), h.relativeLuminance2(m, E, x));
-            return (R << 24 | b << 16 | M << 8 | 255) >>> 0;
+          function v(_, g, l) {
+            const m = _ >> 24 & 255, E = _ >> 16 & 255, k = _ >> 8 & 255;
+            let R = g >> 24 & 255, b = g >> 16 & 255, B = g >> 8 & 255, F = e(h.relativeLuminance2(R, b, B), h.relativeLuminance2(m, E, k));
+            for (; F < l && (R < 255 || b < 255 || B < 255); ) R = Math.min(255, R + Math.ceil(0.1 * (255 - R))), b = Math.min(255, b + Math.ceil(0.1 * (255 - b))), B = Math.min(255, B + Math.ceil(0.1 * (255 - B))), F = e(h.relativeLuminance2(R, b, B), h.relativeLuminance2(m, E, k));
+            return (R << 24 | b << 16 | B << 8 | 255) >>> 0;
           }
-          i.blend = function(f, g) {
+          i.blend = function(_, g) {
             if (n = (255 & g) / 255, n === 1) return g;
-            const l = g >> 24 & 255, m = g >> 16 & 255, E = g >> 8 & 255, x = f >> 24 & 255, R = f >> 16 & 255, b = f >> 8 & 255;
-            return o = x + Math.round((l - x) * n), c = R + Math.round((m - R) * n), u = b + Math.round((E - b) * n), d.toRgba(o, c, u);
-          }, i.ensureContrastRatio = function(f, g, l) {
-            const m = h.relativeLuminance(f >> 8), E = h.relativeLuminance(g >> 8);
+            const l = g >> 24 & 255, m = g >> 16 & 255, E = g >> 8 & 255, k = _ >> 24 & 255, R = _ >> 16 & 255, b = _ >> 8 & 255;
+            return o = k + Math.round((l - k) * n), c = R + Math.round((m - R) * n), u = b + Math.round((E - b) * n), d.toRgba(o, c, u);
+          }, i.ensureContrastRatio = function(_, g, l) {
+            const m = h.relativeLuminance(_ >> 8), E = h.relativeLuminance(g >> 8);
             if (e(m, E) < l) {
               if (E < m) {
-                const b = a(f, g, l), M = e(m, h.relativeLuminance(b >> 8));
-                if (M < l) {
-                  const F = v(f, g, l);
-                  return M > e(m, h.relativeLuminance(F >> 8)) ? b : F;
+                const b = a(_, g, l), B = e(m, h.relativeLuminance(b >> 8));
+                if (B < l) {
+                  const F = v(_, g, l);
+                  return B > e(m, h.relativeLuminance(F >> 8)) ? b : F;
                 }
                 return b;
               }
-              const x = v(f, g, l), R = e(m, h.relativeLuminance(x >> 8));
+              const k = v(_, g, l), R = e(m, h.relativeLuminance(k >> 8));
               if (R < l) {
-                const b = a(f, g, l);
-                return R > e(m, h.relativeLuminance(b >> 8)) ? x : b;
+                const b = a(_, g, l);
+                return R > e(m, h.relativeLuminance(b >> 8)) ? k : b;
               }
-              return x;
+              return k;
             }
-          }, i.reduceLuminance = a, i.increaseLuminance = v, i.toChannels = function(f) {
-            return [f >> 24 & 255, f >> 16 & 255, f >> 8 & 255, 255 & f];
+          }, i.reduceLuminance = a, i.increaseLuminance = v, i.toChannels = function(_) {
+            return [_ >> 24 & 255, _ >> 16 & 255, _ >> 8 & 255, 255 & _];
           };
         })(s || (r.rgba = s = {})), r.toPaddedHex = t, r.contrastRatio = e;
-      }, 8969: (O, r, o) => {
+      }, 8969: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.CoreTerminal = void 0;
-        const c = o(844), u = o(2585), n = o(4348), d = o(7866), _ = o(744), p = o(7302), h = o(6975), s = o(8460), t = o(1753), e = o(1480), i = o(7994), a = o(9282), v = o(5435), f = o(5981), g = o(2660);
+        const c = o(844), u = o(2585), n = o(4348), d = o(7866), f = o(744), p = o(7302), h = o(6975), s = o(8460), t = o(1753), e = o(1480), i = o(7994), a = o(9282), v = o(5435), _ = o(5981), g = o(2660);
         let l = !1;
         class m extends c.Disposable {
           get onScroll() {
-            return this._onScrollApi || (this._onScrollApi = this.register(new s.EventEmitter()), this._onScroll.event(((x) => {
-              this._onScrollApi?.fire(x.position);
+            return this._onScrollApi || (this._onScrollApi = this.register(new s.EventEmitter()), this._onScroll.event(((k) => {
+              this._onScrollApi?.fire(k.position);
             }))), this._onScrollApi.event;
           }
           get cols() {
@@ -2828,36 +2828,36 @@ WARNING: This link could potentially be dangerous`)) {
           get options() {
             return this.optionsService.options;
           }
-          set options(x) {
-            for (const R in x) this.optionsService.options[R] = x[R];
+          set options(k) {
+            for (const R in k) this.optionsService.options[R] = k[R];
           }
-          constructor(x) {
-            super(), this._windowsWrappingHeuristics = this.register(new c.MutableDisposable()), this._onBinary = this.register(new s.EventEmitter()), this.onBinary = this._onBinary.event, this._onData = this.register(new s.EventEmitter()), this.onData = this._onData.event, this._onLineFeed = this.register(new s.EventEmitter()), this.onLineFeed = this._onLineFeed.event, this._onResize = this.register(new s.EventEmitter()), this.onResize = this._onResize.event, this._onWriteParsed = this.register(new s.EventEmitter()), this.onWriteParsed = this._onWriteParsed.event, this._onScroll = this.register(new s.EventEmitter()), this._instantiationService = new n.InstantiationService(), this.optionsService = this.register(new p.OptionsService(x)), this._instantiationService.setService(u.IOptionsService, this.optionsService), this._bufferService = this.register(this._instantiationService.createInstance(_.BufferService)), this._instantiationService.setService(u.IBufferService, this._bufferService), this._logService = this.register(this._instantiationService.createInstance(d.LogService)), this._instantiationService.setService(u.ILogService, this._logService), this.coreService = this.register(this._instantiationService.createInstance(h.CoreService)), this._instantiationService.setService(u.ICoreService, this.coreService), this.coreMouseService = this.register(this._instantiationService.createInstance(t.CoreMouseService)), this._instantiationService.setService(u.ICoreMouseService, this.coreMouseService), this.unicodeService = this.register(this._instantiationService.createInstance(e.UnicodeService)), this._instantiationService.setService(u.IUnicodeService, this.unicodeService), this._charsetService = this._instantiationService.createInstance(i.CharsetService), this._instantiationService.setService(u.ICharsetService, this._charsetService), this._oscLinkService = this._instantiationService.createInstance(g.OscLinkService), this._instantiationService.setService(u.IOscLinkService, this._oscLinkService), this._inputHandler = this.register(new v.InputHandler(this._bufferService, this._charsetService, this.coreService, this._logService, this.optionsService, this._oscLinkService, this.coreMouseService, this.unicodeService)), this.register((0, s.forwardEvent)(this._inputHandler.onLineFeed, this._onLineFeed)), this.register(this._inputHandler), this.register((0, s.forwardEvent)(this._bufferService.onResize, this._onResize)), this.register((0, s.forwardEvent)(this.coreService.onData, this._onData)), this.register((0, s.forwardEvent)(this.coreService.onBinary, this._onBinary)), this.register(this.coreService.onRequestScrollToBottom((() => this.scrollToBottom()))), this.register(this.coreService.onUserInput((() => this._writeBuffer.handleUserInput()))), this.register(this.optionsService.onMultipleOptionChange(["windowsMode", "windowsPty"], (() => this._handleWindowsPtyOptionChange()))), this.register(this._bufferService.onScroll(((R) => {
+          constructor(k) {
+            super(), this._windowsWrappingHeuristics = this.register(new c.MutableDisposable()), this._onBinary = this.register(new s.EventEmitter()), this.onBinary = this._onBinary.event, this._onData = this.register(new s.EventEmitter()), this.onData = this._onData.event, this._onLineFeed = this.register(new s.EventEmitter()), this.onLineFeed = this._onLineFeed.event, this._onResize = this.register(new s.EventEmitter()), this.onResize = this._onResize.event, this._onWriteParsed = this.register(new s.EventEmitter()), this.onWriteParsed = this._onWriteParsed.event, this._onScroll = this.register(new s.EventEmitter()), this._instantiationService = new n.InstantiationService(), this.optionsService = this.register(new p.OptionsService(k)), this._instantiationService.setService(u.IOptionsService, this.optionsService), this._bufferService = this.register(this._instantiationService.createInstance(f.BufferService)), this._instantiationService.setService(u.IBufferService, this._bufferService), this._logService = this.register(this._instantiationService.createInstance(d.LogService)), this._instantiationService.setService(u.ILogService, this._logService), this.coreService = this.register(this._instantiationService.createInstance(h.CoreService)), this._instantiationService.setService(u.ICoreService, this.coreService), this.coreMouseService = this.register(this._instantiationService.createInstance(t.CoreMouseService)), this._instantiationService.setService(u.ICoreMouseService, this.coreMouseService), this.unicodeService = this.register(this._instantiationService.createInstance(e.UnicodeService)), this._instantiationService.setService(u.IUnicodeService, this.unicodeService), this._charsetService = this._instantiationService.createInstance(i.CharsetService), this._instantiationService.setService(u.ICharsetService, this._charsetService), this._oscLinkService = this._instantiationService.createInstance(g.OscLinkService), this._instantiationService.setService(u.IOscLinkService, this._oscLinkService), this._inputHandler = this.register(new v.InputHandler(this._bufferService, this._charsetService, this.coreService, this._logService, this.optionsService, this._oscLinkService, this.coreMouseService, this.unicodeService)), this.register((0, s.forwardEvent)(this._inputHandler.onLineFeed, this._onLineFeed)), this.register(this._inputHandler), this.register((0, s.forwardEvent)(this._bufferService.onResize, this._onResize)), this.register((0, s.forwardEvent)(this.coreService.onData, this._onData)), this.register((0, s.forwardEvent)(this.coreService.onBinary, this._onBinary)), this.register(this.coreService.onRequestScrollToBottom((() => this.scrollToBottom()))), this.register(this.coreService.onUserInput((() => this._writeBuffer.handleUserInput()))), this.register(this.optionsService.onMultipleOptionChange(["windowsMode", "windowsPty"], (() => this._handleWindowsPtyOptionChange()))), this.register(this._bufferService.onScroll(((R) => {
               this._onScroll.fire({ position: this._bufferService.buffer.ydisp, source: 0 }), this._inputHandler.markRangeDirty(this._bufferService.buffer.scrollTop, this._bufferService.buffer.scrollBottom);
             }))), this.register(this._inputHandler.onScroll(((R) => {
               this._onScroll.fire({ position: this._bufferService.buffer.ydisp, source: 0 }), this._inputHandler.markRangeDirty(this._bufferService.buffer.scrollTop, this._bufferService.buffer.scrollBottom);
-            }))), this._writeBuffer = this.register(new f.WriteBuffer(((R, b) => this._inputHandler.parse(R, b)))), this.register((0, s.forwardEvent)(this._writeBuffer.onWriteParsed, this._onWriteParsed));
+            }))), this._writeBuffer = this.register(new _.WriteBuffer(((R, b) => this._inputHandler.parse(R, b)))), this.register((0, s.forwardEvent)(this._writeBuffer.onWriteParsed, this._onWriteParsed));
           }
-          write(x, R) {
-            this._writeBuffer.write(x, R);
+          write(k, R) {
+            this._writeBuffer.write(k, R);
           }
-          writeSync(x, R) {
-            this._logService.logLevel <= u.LogLevelEnum.WARN && !l && (this._logService.warn("writeSync is unreliable and will be removed soon."), l = !0), this._writeBuffer.writeSync(x, R);
+          writeSync(k, R) {
+            this._logService.logLevel <= u.LogLevelEnum.WARN && !l && (this._logService.warn("writeSync is unreliable and will be removed soon."), l = !0), this._writeBuffer.writeSync(k, R);
           }
-          input(x, R = !0) {
-            this.coreService.triggerDataEvent(x, R);
+          input(k, R = !0) {
+            this.coreService.triggerDataEvent(k, R);
           }
-          resize(x, R) {
-            isNaN(x) || isNaN(R) || (x = Math.max(x, _.MINIMUM_COLS), R = Math.max(R, _.MINIMUM_ROWS), this._bufferService.resize(x, R));
+          resize(k, R) {
+            isNaN(k) || isNaN(R) || (k = Math.max(k, f.MINIMUM_COLS), R = Math.max(R, f.MINIMUM_ROWS), this._bufferService.resize(k, R));
           }
-          scroll(x, R = !1) {
-            this._bufferService.scroll(x, R);
+          scroll(k, R = !1) {
+            this._bufferService.scroll(k, R);
           }
-          scrollLines(x, R, b) {
-            this._bufferService.scrollLines(x, R, b);
+          scrollLines(k, R, b) {
+            this._bufferService.scrollLines(k, R, b);
           }
-          scrollPages(x) {
-            this.scrollLines(x * (this.rows - 1));
+          scrollPages(k) {
+            this.scrollLines(k * (this.rows - 1));
           }
           scrollToTop() {
             this.scrollLines(-this._bufferService.buffer.ydisp);
@@ -2865,21 +2865,21 @@ WARNING: This link could potentially be dangerous`)) {
           scrollToBottom() {
             this.scrollLines(this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp);
           }
-          scrollToLine(x) {
-            const R = x - this._bufferService.buffer.ydisp;
+          scrollToLine(k) {
+            const R = k - this._bufferService.buffer.ydisp;
             R !== 0 && this.scrollLines(R);
           }
-          registerEscHandler(x, R) {
-            return this._inputHandler.registerEscHandler(x, R);
+          registerEscHandler(k, R) {
+            return this._inputHandler.registerEscHandler(k, R);
           }
-          registerDcsHandler(x, R) {
-            return this._inputHandler.registerDcsHandler(x, R);
+          registerDcsHandler(k, R) {
+            return this._inputHandler.registerDcsHandler(k, R);
           }
-          registerCsiHandler(x, R) {
-            return this._inputHandler.registerCsiHandler(x, R);
+          registerCsiHandler(k, R) {
+            return this._inputHandler.registerCsiHandler(k, R);
           }
-          registerOscHandler(x, R) {
-            return this._inputHandler.registerOscHandler(x, R);
+          registerOscHandler(k, R) {
+            return this._inputHandler.registerOscHandler(k, R);
           }
           _setup() {
             this._handleWindowsPtyOptionChange();
@@ -2888,21 +2888,21 @@ WARNING: This link could potentially be dangerous`)) {
             this._inputHandler.reset(), this._bufferService.reset(), this._charsetService.reset(), this.coreService.reset(), this.coreMouseService.reset();
           }
           _handleWindowsPtyOptionChange() {
-            let x = !1;
+            let k = !1;
             const R = this.optionsService.rawOptions.windowsPty;
-            R && R.buildNumber !== void 0 && R.buildNumber !== void 0 ? x = R.backend === "conpty" && R.buildNumber < 21376 : this.optionsService.rawOptions.windowsMode && (x = !0), x ? this._enableWindowsWrappingHeuristics() : this._windowsWrappingHeuristics.clear();
+            R && R.buildNumber !== void 0 && R.buildNumber !== void 0 ? k = R.backend === "conpty" && R.buildNumber < 21376 : this.optionsService.rawOptions.windowsMode && (k = !0), k ? this._enableWindowsWrappingHeuristics() : this._windowsWrappingHeuristics.clear();
           }
           _enableWindowsWrappingHeuristics() {
             if (!this._windowsWrappingHeuristics.value) {
-              const x = [];
-              x.push(this.onLineFeed(a.updateWindowsModeWrappedState.bind(null, this._bufferService))), x.push(this.registerCsiHandler({ final: "H" }, (() => ((0, a.updateWindowsModeWrappedState)(this._bufferService), !1)))), this._windowsWrappingHeuristics.value = (0, c.toDisposable)((() => {
-                for (const R of x) R.dispose();
+              const k = [];
+              k.push(this.onLineFeed(a.updateWindowsModeWrappedState.bind(null, this._bufferService))), k.push(this.registerCsiHandler({ final: "H" }, (() => ((0, a.updateWindowsModeWrappedState)(this._bufferService), !1)))), this._windowsWrappingHeuristics.value = (0, c.toDisposable)((() => {
+                for (const R of k) R.dispose();
               }));
             }
           }
         }
         r.CoreTerminal = m;
-      }, 8460: (O, r) => {
+      }, 8460: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.runAndSubscribe = r.forwardEvent = r.EventEmitter = void 0, r.EventEmitter = class {
           constructor() {
             this._listeners = [], this._disposed = !1;
@@ -2930,19 +2930,19 @@ WARNING: This link could potentially be dangerous`)) {
         }, r.runAndSubscribe = function(o, c) {
           return c(void 0), o(((u) => c(u)));
         };
-      }, 5435: function(O, r, o) {
+      }, 5435: function(A, r, o) {
         var c = this && this.__decorate || function(U, S, y, w) {
-          var D, H = arguments.length, K = H < 3 ? S : w === null ? w = Object.getOwnPropertyDescriptor(S, y) : w;
+          var D, W = arguments.length, K = W < 3 ? S : w === null ? w = Object.getOwnPropertyDescriptor(S, y) : w;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") K = Reflect.decorate(U, S, y, w);
-          else for (var V = U.length - 1; V >= 0; V--) (D = U[V]) && (K = (H < 3 ? D(K) : H > 3 ? D(S, y, K) : D(S, y)) || K);
-          return H > 3 && K && Object.defineProperty(S, y, K), K;
+          else for (var V = U.length - 1; V >= 0; V--) (D = U[V]) && (K = (W < 3 ? D(K) : W > 3 ? D(S, y, K) : D(S, y)) || K);
+          return W > 3 && K && Object.defineProperty(S, y, K), K;
         }, u = this && this.__param || function(U, S) {
           return function(y, w) {
             S(y, w, U);
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.InputHandler = r.WindowsOptionsReportType = void 0;
-        const n = o(2584), d = o(7116), _ = o(2015), p = o(844), h = o(482), s = o(8437), t = o(8460), e = o(643), i = o(511), a = o(3734), v = o(2585), f = o(1480), g = o(6242), l = o(6351), m = o(5941), E = { "(": 0, ")": 1, "*": 2, "+": 3, "-": 1, ".": 2 }, x = 131072;
+        const n = o(2584), d = o(7116), f = o(2015), p = o(844), h = o(482), s = o(8437), t = o(8460), e = o(643), i = o(511), a = o(3734), v = o(2585), _ = o(1480), g = o(6242), l = o(6351), m = o(5941), E = { "(": 0, ")": 1, "*": 2, "+": 3, "-": 1, ".": 2 }, k = 131072;
         function R(U, S) {
           if (U > 24) return S.setWinLines || !1;
           switch (U) {
@@ -2997,25 +2997,25 @@ WARNING: This link could potentially be dangerous`)) {
         (function(U) {
           U[U.GET_WIN_SIZE_PIXELS = 0] = "GET_WIN_SIZE_PIXELS", U[U.GET_CELL_SIZE_PIXELS = 1] = "GET_CELL_SIZE_PIXELS";
         })(b || (r.WindowsOptionsReportType = b = {}));
-        let M = 0;
+        let B = 0;
         class F extends p.Disposable {
           getAttrData() {
             return this._curAttrData;
           }
-          constructor(S, y, w, D, H, K, V, X, T = new _.EscapeSequenceParser()) {
-            super(), this._bufferService = S, this._charsetService = y, this._coreService = w, this._logService = D, this._optionsService = H, this._oscLinkService = K, this._coreMouseService = V, this._unicodeService = X, this._parser = T, this._parseBuffer = new Uint32Array(4096), this._stringDecoder = new h.StringToUtf32(), this._utf8Decoder = new h.Utf8ToUtf32(), this._workCell = new i.CellData(), this._windowTitle = "", this._iconName = "", this._windowTitleStack = [], this._iconNameStack = [], this._curAttrData = s.DEFAULT_ATTR_DATA.clone(), this._eraseAttrDataInternal = s.DEFAULT_ATTR_DATA.clone(), this._onRequestBell = this.register(new t.EventEmitter()), this.onRequestBell = this._onRequestBell.event, this._onRequestRefreshRows = this.register(new t.EventEmitter()), this.onRequestRefreshRows = this._onRequestRefreshRows.event, this._onRequestReset = this.register(new t.EventEmitter()), this.onRequestReset = this._onRequestReset.event, this._onRequestSendFocus = this.register(new t.EventEmitter()), this.onRequestSendFocus = this._onRequestSendFocus.event, this._onRequestSyncScrollBar = this.register(new t.EventEmitter()), this.onRequestSyncScrollBar = this._onRequestSyncScrollBar.event, this._onRequestWindowsOptionsReport = this.register(new t.EventEmitter()), this.onRequestWindowsOptionsReport = this._onRequestWindowsOptionsReport.event, this._onA11yChar = this.register(new t.EventEmitter()), this.onA11yChar = this._onA11yChar.event, this._onA11yTab = this.register(new t.EventEmitter()), this.onA11yTab = this._onA11yTab.event, this._onCursorMove = this.register(new t.EventEmitter()), this.onCursorMove = this._onCursorMove.event, this._onLineFeed = this.register(new t.EventEmitter()), this.onLineFeed = this._onLineFeed.event, this._onScroll = this.register(new t.EventEmitter()), this.onScroll = this._onScroll.event, this._onTitleChange = this.register(new t.EventEmitter()), this.onTitleChange = this._onTitleChange.event, this._onColor = this.register(new t.EventEmitter()), this.onColor = this._onColor.event, this._parseStack = { paused: !1, cursorStartX: 0, cursorStartY: 0, decodedLength: 0, position: 0 }, this._specialColors = [256, 257, 258], this.register(this._parser), this._dirtyRowTracker = new z(this._bufferService), this._activeBuffer = this._bufferService.buffer, this.register(this._bufferService.buffers.onBufferActivate(((C) => this._activeBuffer = C.activeBuffer))), this._parser.setCsiHandlerFallback(((C, k) => {
-              this._logService.debug("Unknown CSI code: ", { identifier: this._parser.identToString(C), params: k.toArray() });
+          constructor(S, y, w, D, W, K, V, X, T = new f.EscapeSequenceParser()) {
+            super(), this._bufferService = S, this._charsetService = y, this._coreService = w, this._logService = D, this._optionsService = W, this._oscLinkService = K, this._coreMouseService = V, this._unicodeService = X, this._parser = T, this._parseBuffer = new Uint32Array(4096), this._stringDecoder = new h.StringToUtf32(), this._utf8Decoder = new h.Utf8ToUtf32(), this._workCell = new i.CellData(), this._windowTitle = "", this._iconName = "", this._windowTitleStack = [], this._iconNameStack = [], this._curAttrData = s.DEFAULT_ATTR_DATA.clone(), this._eraseAttrDataInternal = s.DEFAULT_ATTR_DATA.clone(), this._onRequestBell = this.register(new t.EventEmitter()), this.onRequestBell = this._onRequestBell.event, this._onRequestRefreshRows = this.register(new t.EventEmitter()), this.onRequestRefreshRows = this._onRequestRefreshRows.event, this._onRequestReset = this.register(new t.EventEmitter()), this.onRequestReset = this._onRequestReset.event, this._onRequestSendFocus = this.register(new t.EventEmitter()), this.onRequestSendFocus = this._onRequestSendFocus.event, this._onRequestSyncScrollBar = this.register(new t.EventEmitter()), this.onRequestSyncScrollBar = this._onRequestSyncScrollBar.event, this._onRequestWindowsOptionsReport = this.register(new t.EventEmitter()), this.onRequestWindowsOptionsReport = this._onRequestWindowsOptionsReport.event, this._onA11yChar = this.register(new t.EventEmitter()), this.onA11yChar = this._onA11yChar.event, this._onA11yTab = this.register(new t.EventEmitter()), this.onA11yTab = this._onA11yTab.event, this._onCursorMove = this.register(new t.EventEmitter()), this.onCursorMove = this._onCursorMove.event, this._onLineFeed = this.register(new t.EventEmitter()), this.onLineFeed = this._onLineFeed.event, this._onScroll = this.register(new t.EventEmitter()), this.onScroll = this._onScroll.event, this._onTitleChange = this.register(new t.EventEmitter()), this.onTitleChange = this._onTitleChange.event, this._onColor = this.register(new t.EventEmitter()), this.onColor = this._onColor.event, this._parseStack = { paused: !1, cursorStartX: 0, cursorStartY: 0, decodedLength: 0, position: 0 }, this._specialColors = [256, 257, 258], this.register(this._parser), this._dirtyRowTracker = new z(this._bufferService), this._activeBuffer = this._bufferService.buffer, this.register(this._bufferService.buffers.onBufferActivate(((C) => this._activeBuffer = C.activeBuffer))), this._parser.setCsiHandlerFallback(((C, I) => {
+              this._logService.debug("Unknown CSI code: ", { identifier: this._parser.identToString(C), params: I.toArray() });
             })), this._parser.setEscHandlerFallback(((C) => {
               this._logService.debug("Unknown ESC code: ", { identifier: this._parser.identToString(C) });
             })), this._parser.setExecuteHandlerFallback(((C) => {
               this._logService.debug("Unknown EXECUTE code: ", { code: C });
-            })), this._parser.setOscHandlerFallback(((C, k, A) => {
-              this._logService.debug("Unknown OSC code: ", { identifier: C, action: k, data: A });
-            })), this._parser.setDcsHandlerFallback(((C, k, A) => {
-              k === "HOOK" && (A = A.toArray()), this._logService.debug("Unknown DCS code: ", { identifier: this._parser.identToString(C), action: k, payload: A });
-            })), this._parser.setPrintHandler(((C, k, A) => this.print(C, k, A))), this._parser.registerCsiHandler({ final: "@" }, ((C) => this.insertChars(C))), this._parser.registerCsiHandler({ intermediates: " ", final: "@" }, ((C) => this.scrollLeft(C))), this._parser.registerCsiHandler({ final: "A" }, ((C) => this.cursorUp(C))), this._parser.registerCsiHandler({ intermediates: " ", final: "A" }, ((C) => this.scrollRight(C))), this._parser.registerCsiHandler({ final: "B" }, ((C) => this.cursorDown(C))), this._parser.registerCsiHandler({ final: "C" }, ((C) => this.cursorForward(C))), this._parser.registerCsiHandler({ final: "D" }, ((C) => this.cursorBackward(C))), this._parser.registerCsiHandler({ final: "E" }, ((C) => this.cursorNextLine(C))), this._parser.registerCsiHandler({ final: "F" }, ((C) => this.cursorPrecedingLine(C))), this._parser.registerCsiHandler({ final: "G" }, ((C) => this.cursorCharAbsolute(C))), this._parser.registerCsiHandler({ final: "H" }, ((C) => this.cursorPosition(C))), this._parser.registerCsiHandler({ final: "I" }, ((C) => this.cursorForwardTab(C))), this._parser.registerCsiHandler({ final: "J" }, ((C) => this.eraseInDisplay(C, !1))), this._parser.registerCsiHandler({ prefix: "?", final: "J" }, ((C) => this.eraseInDisplay(C, !0))), this._parser.registerCsiHandler({ final: "K" }, ((C) => this.eraseInLine(C, !1))), this._parser.registerCsiHandler({ prefix: "?", final: "K" }, ((C) => this.eraseInLine(C, !0))), this._parser.registerCsiHandler({ final: "L" }, ((C) => this.insertLines(C))), this._parser.registerCsiHandler({ final: "M" }, ((C) => this.deleteLines(C))), this._parser.registerCsiHandler({ final: "P" }, ((C) => this.deleteChars(C))), this._parser.registerCsiHandler({ final: "S" }, ((C) => this.scrollUp(C))), this._parser.registerCsiHandler({ final: "T" }, ((C) => this.scrollDown(C))), this._parser.registerCsiHandler({ final: "X" }, ((C) => this.eraseChars(C))), this._parser.registerCsiHandler({ final: "Z" }, ((C) => this.cursorBackwardTab(C))), this._parser.registerCsiHandler({ final: "`" }, ((C) => this.charPosAbsolute(C))), this._parser.registerCsiHandler({ final: "a" }, ((C) => this.hPositionRelative(C))), this._parser.registerCsiHandler({ final: "b" }, ((C) => this.repeatPrecedingCharacter(C))), this._parser.registerCsiHandler({ final: "c" }, ((C) => this.sendDeviceAttributesPrimary(C))), this._parser.registerCsiHandler({ prefix: ">", final: "c" }, ((C) => this.sendDeviceAttributesSecondary(C))), this._parser.registerCsiHandler({ final: "d" }, ((C) => this.linePosAbsolute(C))), this._parser.registerCsiHandler({ final: "e" }, ((C) => this.vPositionRelative(C))), this._parser.registerCsiHandler({ final: "f" }, ((C) => this.hVPosition(C))), this._parser.registerCsiHandler({ final: "g" }, ((C) => this.tabClear(C))), this._parser.registerCsiHandler({ final: "h" }, ((C) => this.setMode(C))), this._parser.registerCsiHandler({ prefix: "?", final: "h" }, ((C) => this.setModePrivate(C))), this._parser.registerCsiHandler({ final: "l" }, ((C) => this.resetMode(C))), this._parser.registerCsiHandler({ prefix: "?", final: "l" }, ((C) => this.resetModePrivate(C))), this._parser.registerCsiHandler({ final: "m" }, ((C) => this.charAttributes(C))), this._parser.registerCsiHandler({ final: "n" }, ((C) => this.deviceStatus(C))), this._parser.registerCsiHandler({ prefix: "?", final: "n" }, ((C) => this.deviceStatusPrivate(C))), this._parser.registerCsiHandler({ intermediates: "!", final: "p" }, ((C) => this.softReset(C))), this._parser.registerCsiHandler({ intermediates: " ", final: "q" }, ((C) => this.setCursorStyle(C))), this._parser.registerCsiHandler({ final: "r" }, ((C) => this.setScrollRegion(C))), this._parser.registerCsiHandler({ final: "s" }, ((C) => this.saveCursor(C))), this._parser.registerCsiHandler({ final: "t" }, ((C) => this.windowOptions(C))), this._parser.registerCsiHandler({ final: "u" }, ((C) => this.restoreCursor(C))), this._parser.registerCsiHandler({ intermediates: "'", final: "}" }, ((C) => this.insertColumns(C))), this._parser.registerCsiHandler({ intermediates: "'", final: "~" }, ((C) => this.deleteColumns(C))), this._parser.registerCsiHandler({ intermediates: '"', final: "q" }, ((C) => this.selectProtected(C))), this._parser.registerCsiHandler({ intermediates: "$", final: "p" }, ((C) => this.requestMode(C, !0))), this._parser.registerCsiHandler({ prefix: "?", intermediates: "$", final: "p" }, ((C) => this.requestMode(C, !1))), this._parser.setExecuteHandler(n.C0.BEL, (() => this.bell())), this._parser.setExecuteHandler(n.C0.LF, (() => this.lineFeed())), this._parser.setExecuteHandler(n.C0.VT, (() => this.lineFeed())), this._parser.setExecuteHandler(n.C0.FF, (() => this.lineFeed())), this._parser.setExecuteHandler(n.C0.CR, (() => this.carriageReturn())), this._parser.setExecuteHandler(n.C0.BS, (() => this.backspace())), this._parser.setExecuteHandler(n.C0.HT, (() => this.tab())), this._parser.setExecuteHandler(n.C0.SO, (() => this.shiftOut())), this._parser.setExecuteHandler(n.C0.SI, (() => this.shiftIn())), this._parser.setExecuteHandler(n.C1.IND, (() => this.index())), this._parser.setExecuteHandler(n.C1.NEL, (() => this.nextLine())), this._parser.setExecuteHandler(n.C1.HTS, (() => this.tabSet())), this._parser.registerOscHandler(0, new g.OscHandler(((C) => (this.setTitle(C), this.setIconName(C), !0)))), this._parser.registerOscHandler(1, new g.OscHandler(((C) => this.setIconName(C)))), this._parser.registerOscHandler(2, new g.OscHandler(((C) => this.setTitle(C)))), this._parser.registerOscHandler(4, new g.OscHandler(((C) => this.setOrReportIndexedColor(C)))), this._parser.registerOscHandler(8, new g.OscHandler(((C) => this.setHyperlink(C)))), this._parser.registerOscHandler(10, new g.OscHandler(((C) => this.setOrReportFgColor(C)))), this._parser.registerOscHandler(11, new g.OscHandler(((C) => this.setOrReportBgColor(C)))), this._parser.registerOscHandler(12, new g.OscHandler(((C) => this.setOrReportCursorColor(C)))), this._parser.registerOscHandler(104, new g.OscHandler(((C) => this.restoreIndexedColor(C)))), this._parser.registerOscHandler(110, new g.OscHandler(((C) => this.restoreFgColor(C)))), this._parser.registerOscHandler(111, new g.OscHandler(((C) => this.restoreBgColor(C)))), this._parser.registerOscHandler(112, new g.OscHandler(((C) => this.restoreCursorColor(C)))), this._parser.registerEscHandler({ final: "7" }, (() => this.saveCursor())), this._parser.registerEscHandler({ final: "8" }, (() => this.restoreCursor())), this._parser.registerEscHandler({ final: "D" }, (() => this.index())), this._parser.registerEscHandler({ final: "E" }, (() => this.nextLine())), this._parser.registerEscHandler({ final: "H" }, (() => this.tabSet())), this._parser.registerEscHandler({ final: "M" }, (() => this.reverseIndex())), this._parser.registerEscHandler({ final: "=" }, (() => this.keypadApplicationMode())), this._parser.registerEscHandler({ final: ">" }, (() => this.keypadNumericMode())), this._parser.registerEscHandler({ final: "c" }, (() => this.fullReset())), this._parser.registerEscHandler({ final: "n" }, (() => this.setgLevel(2))), this._parser.registerEscHandler({ final: "o" }, (() => this.setgLevel(3))), this._parser.registerEscHandler({ final: "|" }, (() => this.setgLevel(3))), this._parser.registerEscHandler({ final: "}" }, (() => this.setgLevel(2))), this._parser.registerEscHandler({ final: "~" }, (() => this.setgLevel(1))), this._parser.registerEscHandler({ intermediates: "%", final: "@" }, (() => this.selectDefaultCharset())), this._parser.registerEscHandler({ intermediates: "%", final: "G" }, (() => this.selectDefaultCharset()));
+            })), this._parser.setOscHandlerFallback(((C, I, x) => {
+              this._logService.debug("Unknown OSC code: ", { identifier: C, action: I, data: x });
+            })), this._parser.setDcsHandlerFallback(((C, I, x) => {
+              I === "HOOK" && (x = x.toArray()), this._logService.debug("Unknown DCS code: ", { identifier: this._parser.identToString(C), action: I, payload: x });
+            })), this._parser.setPrintHandler(((C, I, x) => this.print(C, I, x))), this._parser.registerCsiHandler({ final: "@" }, ((C) => this.insertChars(C))), this._parser.registerCsiHandler({ intermediates: " ", final: "@" }, ((C) => this.scrollLeft(C))), this._parser.registerCsiHandler({ final: "A" }, ((C) => this.cursorUp(C))), this._parser.registerCsiHandler({ intermediates: " ", final: "A" }, ((C) => this.scrollRight(C))), this._parser.registerCsiHandler({ final: "B" }, ((C) => this.cursorDown(C))), this._parser.registerCsiHandler({ final: "C" }, ((C) => this.cursorForward(C))), this._parser.registerCsiHandler({ final: "D" }, ((C) => this.cursorBackward(C))), this._parser.registerCsiHandler({ final: "E" }, ((C) => this.cursorNextLine(C))), this._parser.registerCsiHandler({ final: "F" }, ((C) => this.cursorPrecedingLine(C))), this._parser.registerCsiHandler({ final: "G" }, ((C) => this.cursorCharAbsolute(C))), this._parser.registerCsiHandler({ final: "H" }, ((C) => this.cursorPosition(C))), this._parser.registerCsiHandler({ final: "I" }, ((C) => this.cursorForwardTab(C))), this._parser.registerCsiHandler({ final: "J" }, ((C) => this.eraseInDisplay(C, !1))), this._parser.registerCsiHandler({ prefix: "?", final: "J" }, ((C) => this.eraseInDisplay(C, !0))), this._parser.registerCsiHandler({ final: "K" }, ((C) => this.eraseInLine(C, !1))), this._parser.registerCsiHandler({ prefix: "?", final: "K" }, ((C) => this.eraseInLine(C, !0))), this._parser.registerCsiHandler({ final: "L" }, ((C) => this.insertLines(C))), this._parser.registerCsiHandler({ final: "M" }, ((C) => this.deleteLines(C))), this._parser.registerCsiHandler({ final: "P" }, ((C) => this.deleteChars(C))), this._parser.registerCsiHandler({ final: "S" }, ((C) => this.scrollUp(C))), this._parser.registerCsiHandler({ final: "T" }, ((C) => this.scrollDown(C))), this._parser.registerCsiHandler({ final: "X" }, ((C) => this.eraseChars(C))), this._parser.registerCsiHandler({ final: "Z" }, ((C) => this.cursorBackwardTab(C))), this._parser.registerCsiHandler({ final: "`" }, ((C) => this.charPosAbsolute(C))), this._parser.registerCsiHandler({ final: "a" }, ((C) => this.hPositionRelative(C))), this._parser.registerCsiHandler({ final: "b" }, ((C) => this.repeatPrecedingCharacter(C))), this._parser.registerCsiHandler({ final: "c" }, ((C) => this.sendDeviceAttributesPrimary(C))), this._parser.registerCsiHandler({ prefix: ">", final: "c" }, ((C) => this.sendDeviceAttributesSecondary(C))), this._parser.registerCsiHandler({ final: "d" }, ((C) => this.linePosAbsolute(C))), this._parser.registerCsiHandler({ final: "e" }, ((C) => this.vPositionRelative(C))), this._parser.registerCsiHandler({ final: "f" }, ((C) => this.hVPosition(C))), this._parser.registerCsiHandler({ final: "g" }, ((C) => this.tabClear(C))), this._parser.registerCsiHandler({ final: "h" }, ((C) => this.setMode(C))), this._parser.registerCsiHandler({ prefix: "?", final: "h" }, ((C) => this.setModePrivate(C))), this._parser.registerCsiHandler({ final: "l" }, ((C) => this.resetMode(C))), this._parser.registerCsiHandler({ prefix: "?", final: "l" }, ((C) => this.resetModePrivate(C))), this._parser.registerCsiHandler({ final: "m" }, ((C) => this.charAttributes(C))), this._parser.registerCsiHandler({ final: "n" }, ((C) => this.deviceStatus(C))), this._parser.registerCsiHandler({ prefix: "?", final: "n" }, ((C) => this.deviceStatusPrivate(C))), this._parser.registerCsiHandler({ intermediates: "!", final: "p" }, ((C) => this.softReset(C))), this._parser.registerCsiHandler({ intermediates: " ", final: "q" }, ((C) => this.setCursorStyle(C))), this._parser.registerCsiHandler({ final: "r" }, ((C) => this.setScrollRegion(C))), this._parser.registerCsiHandler({ final: "s" }, ((C) => this.saveCursor(C))), this._parser.registerCsiHandler({ final: "t" }, ((C) => this.windowOptions(C))), this._parser.registerCsiHandler({ final: "u" }, ((C) => this.restoreCursor(C))), this._parser.registerCsiHandler({ intermediates: "'", final: "}" }, ((C) => this.insertColumns(C))), this._parser.registerCsiHandler({ intermediates: "'", final: "~" }, ((C) => this.deleteColumns(C))), this._parser.registerCsiHandler({ intermediates: '"', final: "q" }, ((C) => this.selectProtected(C))), this._parser.registerCsiHandler({ intermediates: "$", final: "p" }, ((C) => this.requestMode(C, !0))), this._parser.registerCsiHandler({ prefix: "?", intermediates: "$", final: "p" }, ((C) => this.requestMode(C, !1))), this._parser.setExecuteHandler(n.C0.BEL, (() => this.bell())), this._parser.setExecuteHandler(n.C0.LF, (() => this.lineFeed())), this._parser.setExecuteHandler(n.C0.VT, (() => this.lineFeed())), this._parser.setExecuteHandler(n.C0.FF, (() => this.lineFeed())), this._parser.setExecuteHandler(n.C0.CR, (() => this.carriageReturn())), this._parser.setExecuteHandler(n.C0.BS, (() => this.backspace())), this._parser.setExecuteHandler(n.C0.HT, (() => this.tab())), this._parser.setExecuteHandler(n.C0.SO, (() => this.shiftOut())), this._parser.setExecuteHandler(n.C0.SI, (() => this.shiftIn())), this._parser.setExecuteHandler(n.C1.IND, (() => this.index())), this._parser.setExecuteHandler(n.C1.NEL, (() => this.nextLine())), this._parser.setExecuteHandler(n.C1.HTS, (() => this.tabSet())), this._parser.registerOscHandler(0, new g.OscHandler(((C) => (this.setTitle(C), this.setIconName(C), !0)))), this._parser.registerOscHandler(1, new g.OscHandler(((C) => this.setIconName(C)))), this._parser.registerOscHandler(2, new g.OscHandler(((C) => this.setTitle(C)))), this._parser.registerOscHandler(4, new g.OscHandler(((C) => this.setOrReportIndexedColor(C)))), this._parser.registerOscHandler(8, new g.OscHandler(((C) => this.setHyperlink(C)))), this._parser.registerOscHandler(10, new g.OscHandler(((C) => this.setOrReportFgColor(C)))), this._parser.registerOscHandler(11, new g.OscHandler(((C) => this.setOrReportBgColor(C)))), this._parser.registerOscHandler(12, new g.OscHandler(((C) => this.setOrReportCursorColor(C)))), this._parser.registerOscHandler(104, new g.OscHandler(((C) => this.restoreIndexedColor(C)))), this._parser.registerOscHandler(110, new g.OscHandler(((C) => this.restoreFgColor(C)))), this._parser.registerOscHandler(111, new g.OscHandler(((C) => this.restoreBgColor(C)))), this._parser.registerOscHandler(112, new g.OscHandler(((C) => this.restoreCursorColor(C)))), this._parser.registerEscHandler({ final: "7" }, (() => this.saveCursor())), this._parser.registerEscHandler({ final: "8" }, (() => this.restoreCursor())), this._parser.registerEscHandler({ final: "D" }, (() => this.index())), this._parser.registerEscHandler({ final: "E" }, (() => this.nextLine())), this._parser.registerEscHandler({ final: "H" }, (() => this.tabSet())), this._parser.registerEscHandler({ final: "M" }, (() => this.reverseIndex())), this._parser.registerEscHandler({ final: "=" }, (() => this.keypadApplicationMode())), this._parser.registerEscHandler({ final: ">" }, (() => this.keypadNumericMode())), this._parser.registerEscHandler({ final: "c" }, (() => this.fullReset())), this._parser.registerEscHandler({ final: "n" }, (() => this.setgLevel(2))), this._parser.registerEscHandler({ final: "o" }, (() => this.setgLevel(3))), this._parser.registerEscHandler({ final: "|" }, (() => this.setgLevel(3))), this._parser.registerEscHandler({ final: "}" }, (() => this.setgLevel(2))), this._parser.registerEscHandler({ final: "~" }, (() => this.setgLevel(1))), this._parser.registerEscHandler({ intermediates: "%", final: "@" }, (() => this.selectDefaultCharset())), this._parser.registerEscHandler({ intermediates: "%", final: "G" }, (() => this.selectDefaultCharset()));
             for (const C in d.CHARSETS) this._parser.registerEscHandler({ intermediates: "(", final: C }, (() => this.selectCharset("(" + C))), this._parser.registerEscHandler({ intermediates: ")", final: C }, (() => this.selectCharset(")" + C))), this._parser.registerEscHandler({ intermediates: "*", final: C }, (() => this.selectCharset("*" + C))), this._parser.registerEscHandler({ intermediates: "+", final: C }, (() => this.selectCharset("+" + C))), this._parser.registerEscHandler({ intermediates: "-", final: C }, (() => this.selectCharset("-" + C))), this._parser.registerEscHandler({ intermediates: ".", final: C }, (() => this.selectCharset("." + C))), this._parser.registerEscHandler({ intermediates: "/", final: C }, (() => this.selectCharset("/" + C)));
-            this._parser.registerEscHandler({ intermediates: "#", final: "8" }, (() => this.screenAlignmentPattern())), this._parser.setErrorHandler(((C) => (this._logService.error("Parsing error: ", C), C))), this._parser.registerDcsHandler({ intermediates: "$", final: "q" }, new l.DcsHandler(((C, k) => this.requestStatusString(C, k))));
+            this._parser.registerEscHandler({ intermediates: "#", final: "8" }, (() => this.screenAlignmentPattern())), this._parser.setErrorHandler(((C) => (this._logService.error("Parsing error: ", C), C))), this._parser.registerDcsHandler({ intermediates: "$", final: "q" }, new l.DcsHandler(((C, I) => this.requestStatusString(C, I))));
           }
           _preserveStack(S, y, w, D) {
             this._parseStack.paused = !0, this._parseStack.cursorStartX = S, this._parseStack.cursorStartY = y, this._parseStack.decodedLength = w, this._parseStack.position = D;
@@ -3030,52 +3030,52 @@ WARNING: This link could potentially be dangerous`)) {
             return this._curAttrData.extended.urlId;
           }
           parse(S, y) {
-            let w, D = this._activeBuffer.x, H = this._activeBuffer.y, K = 0;
+            let w, D = this._activeBuffer.x, W = this._activeBuffer.y, K = 0;
             const V = this._parseStack.paused;
             if (V) {
               if (w = this._parser.parse(this._parseBuffer, this._parseStack.decodedLength, y)) return this._logSlowResolvingAsync(w), w;
-              D = this._parseStack.cursorStartX, H = this._parseStack.cursorStartY, this._parseStack.paused = !1, S.length > x && (K = this._parseStack.position + x);
+              D = this._parseStack.cursorStartX, W = this._parseStack.cursorStartY, this._parseStack.paused = !1, S.length > k && (K = this._parseStack.position + k);
             }
-            if (this._logService.logLevel <= v.LogLevelEnum.DEBUG && this._logService.debug("parsing data" + (typeof S == "string" ? ` "${S}"` : ` "${Array.prototype.map.call(S, ((C) => String.fromCharCode(C))).join("")}"`), typeof S == "string" ? S.split("").map(((C) => C.charCodeAt(0))) : S), this._parseBuffer.length < S.length && this._parseBuffer.length < x && (this._parseBuffer = new Uint32Array(Math.min(S.length, x))), V || this._dirtyRowTracker.clearRange(), S.length > x) for (let C = K; C < S.length; C += x) {
-              const k = C + x < S.length ? C + x : S.length, A = typeof S == "string" ? this._stringDecoder.decode(S.substring(C, k), this._parseBuffer) : this._utf8Decoder.decode(S.subarray(C, k), this._parseBuffer);
-              if (w = this._parser.parse(this._parseBuffer, A)) return this._preserveStack(D, H, A, C), this._logSlowResolvingAsync(w), w;
+            if (this._logService.logLevel <= v.LogLevelEnum.DEBUG && this._logService.debug("parsing data" + (typeof S == "string" ? ` "${S}"` : ` "${Array.prototype.map.call(S, ((C) => String.fromCharCode(C))).join("")}"`), typeof S == "string" ? S.split("").map(((C) => C.charCodeAt(0))) : S), this._parseBuffer.length < S.length && this._parseBuffer.length < k && (this._parseBuffer = new Uint32Array(Math.min(S.length, k))), V || this._dirtyRowTracker.clearRange(), S.length > k) for (let C = K; C < S.length; C += k) {
+              const I = C + k < S.length ? C + k : S.length, x = typeof S == "string" ? this._stringDecoder.decode(S.substring(C, I), this._parseBuffer) : this._utf8Decoder.decode(S.subarray(C, I), this._parseBuffer);
+              if (w = this._parser.parse(this._parseBuffer, x)) return this._preserveStack(D, W, x, C), this._logSlowResolvingAsync(w), w;
             }
             else if (!V) {
               const C = typeof S == "string" ? this._stringDecoder.decode(S, this._parseBuffer) : this._utf8Decoder.decode(S, this._parseBuffer);
-              if (w = this._parser.parse(this._parseBuffer, C)) return this._preserveStack(D, H, C, 0), this._logSlowResolvingAsync(w), w;
+              if (w = this._parser.parse(this._parseBuffer, C)) return this._preserveStack(D, W, C, 0), this._logSlowResolvingAsync(w), w;
             }
-            this._activeBuffer.x === D && this._activeBuffer.y === H || this._onCursorMove.fire();
+            this._activeBuffer.x === D && this._activeBuffer.y === W || this._onCursorMove.fire();
             const X = this._dirtyRowTracker.end + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp), T = this._dirtyRowTracker.start + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp);
             T < this._bufferService.rows && this._onRequestRefreshRows.fire(Math.min(T, this._bufferService.rows - 1), Math.min(X, this._bufferService.rows - 1));
           }
           print(S, y, w) {
-            let D, H;
-            const K = this._charsetService.charset, V = this._optionsService.rawOptions.screenReaderMode, X = this._bufferService.cols, T = this._coreService.decPrivateModes.wraparound, C = this._coreService.modes.insertMode, k = this._curAttrData;
-            let A = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
-            this._dirtyRowTracker.markDirty(this._activeBuffer.y), this._activeBuffer.x && w - y > 0 && A.getWidth(this._activeBuffer.x - 1) === 2 && A.setCellFromCodepoint(this._activeBuffer.x - 1, 0, 1, k);
-            let W = this._parser.precedingJoinState;
+            let D, W;
+            const K = this._charsetService.charset, V = this._optionsService.rawOptions.screenReaderMode, X = this._bufferService.cols, T = this._coreService.decPrivateModes.wraparound, C = this._coreService.modes.insertMode, I = this._curAttrData;
+            let x = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
+            this._dirtyRowTracker.markDirty(this._activeBuffer.y), this._activeBuffer.x && w - y > 0 && x.getWidth(this._activeBuffer.x - 1) === 2 && x.setCellFromCodepoint(this._activeBuffer.x - 1, 0, 1, I);
+            let O = this._parser.precedingJoinState;
             for (let $ = y; $ < w; ++$) {
               if (D = S[$], D < 127 && K) {
-                const se = K[String.fromCharCode(D)];
-                se && (D = se.charCodeAt(0));
+                const ne = K[String.fromCharCode(D)];
+                ne && (D = ne.charCodeAt(0));
               }
-              const G = this._unicodeService.charProperties(D, W);
-              H = f.UnicodeService.extractWidth(G);
-              const Q = f.UnicodeService.extractShouldJoin(G), ee = Q ? f.UnicodeService.extractWidth(W) : 0;
-              if (W = G, V && this._onA11yChar.fire((0, h.stringFromCodePoint)(D)), this._getCurrentLinkId() && this._oscLinkService.addLineToLink(this._getCurrentLinkId(), this._activeBuffer.ybase + this._activeBuffer.y), this._activeBuffer.x + H - ee > X) {
+              const J = this._unicodeService.charProperties(D, O);
+              W = _.UnicodeService.extractWidth(J);
+              const Q = _.UnicodeService.extractShouldJoin(J), Z = Q ? _.UnicodeService.extractWidth(O) : 0;
+              if (O = J, V && this._onA11yChar.fire((0, h.stringFromCodePoint)(D)), this._getCurrentLinkId() && this._oscLinkService.addLineToLink(this._getCurrentLinkId(), this._activeBuffer.ybase + this._activeBuffer.y), this._activeBuffer.x + W - Z > X) {
                 if (T) {
-                  const se = A;
-                  let J = this._activeBuffer.x - ee;
-                  for (this._activeBuffer.x = ee, this._activeBuffer.y++, this._activeBuffer.y === this._activeBuffer.scrollBottom + 1 ? (this._activeBuffer.y--, this._bufferService.scroll(this._eraseAttrData(), !0)) : (this._activeBuffer.y >= this._bufferService.rows && (this._activeBuffer.y = this._bufferService.rows - 1), this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).isWrapped = !0), A = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y), ee > 0 && A instanceof s.BufferLine && A.copyCellsFrom(se, J, 0, ee, !1); J < X; ) se.setCellFromCodepoint(J++, 0, 1, k);
-                } else if (this._activeBuffer.x = X - 1, H === 2) continue;
+                  const ne = x;
+                  let G = this._activeBuffer.x - Z;
+                  for (this._activeBuffer.x = Z, this._activeBuffer.y++, this._activeBuffer.y === this._activeBuffer.scrollBottom + 1 ? (this._activeBuffer.y--, this._bufferService.scroll(this._eraseAttrData(), !0)) : (this._activeBuffer.y >= this._bufferService.rows && (this._activeBuffer.y = this._bufferService.rows - 1), this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).isWrapped = !0), x = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y), Z > 0 && x instanceof s.BufferLine && x.copyCellsFrom(ne, G, 0, Z, !1); G < X; ) ne.setCellFromCodepoint(G++, 0, 1, I);
+                } else if (this._activeBuffer.x = X - 1, W === 2) continue;
               }
               if (Q && this._activeBuffer.x) {
-                const se = A.getWidth(this._activeBuffer.x - 1) ? 1 : 2;
-                A.addCodepointToCell(this._activeBuffer.x - se, D, H);
-                for (let J = H - ee; --J >= 0; ) A.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, k);
-              } else if (C && (A.insertCells(this._activeBuffer.x, H - ee, this._activeBuffer.getNullCell(k)), A.getWidth(X - 1) === 2 && A.setCellFromCodepoint(X - 1, e.NULL_CELL_CODE, e.NULL_CELL_WIDTH, k)), A.setCellFromCodepoint(this._activeBuffer.x++, D, H, k), H > 0) for (; --H; ) A.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, k);
+                const ne = x.getWidth(this._activeBuffer.x - 1) ? 1 : 2;
+                x.addCodepointToCell(this._activeBuffer.x - ne, D, W);
+                for (let G = W - Z; --G >= 0; ) x.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, I);
+              } else if (C && (x.insertCells(this._activeBuffer.x, W - Z, this._activeBuffer.getNullCell(I)), x.getWidth(X - 1) === 2 && x.setCellFromCodepoint(X - 1, e.NULL_CELL_CODE, e.NULL_CELL_WIDTH, I)), x.setCellFromCodepoint(this._activeBuffer.x++, D, W, I), W > 0) for (; --W; ) x.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, I);
             }
-            this._parser.precedingJoinState = W, this._activeBuffer.x < X && w - y > 0 && A.getWidth(this._activeBuffer.x) === 0 && !A.hasContent(this._activeBuffer.x) && A.setCellFromCodepoint(this._activeBuffer.x, 0, 1, k), this._dirtyRowTracker.markDirty(this._activeBuffer.y);
+            this._parser.precedingJoinState = O, this._activeBuffer.x < X && w - y > 0 && x.getWidth(this._activeBuffer.x) === 0 && !x.hasContent(this._activeBuffer.x) && x.setCellFromCodepoint(this._activeBuffer.x, 0, 1, I), this._dirtyRowTracker.markDirty(this._activeBuffer.y);
           }
           registerCsiHandler(S, y) {
             return S.final !== "t" || S.prefix || S.intermediates ? this._parser.registerCsiHandler(S, y) : this._parser.registerCsiHandler(S, ((w) => !R(w.params[0], this._optionsService.rawOptions.windowOptions) || y(w)));
@@ -3189,9 +3189,9 @@ WARNING: This link could potentially be dangerous`)) {
             const y = S.params[0];
             return y === 1 && (this._curAttrData.bg |= 536870912), y !== 2 && y !== 0 || (this._curAttrData.bg &= -536870913), !0;
           }
-          _eraseInBufferLine(S, y, w, D = !1, H = !1) {
+          _eraseInBufferLine(S, y, w, D = !1, W = !1) {
             const K = this._activeBuffer.lines.get(this._activeBuffer.ybase + S);
-            K.replaceCells(y, w, this._activeBuffer.getNullCell(this._eraseAttrData()), H), D && (K.isWrapped = !1);
+            K.replaceCells(y, w, this._activeBuffer.getNullCell(this._eraseAttrData()), W), D && (K.isWrapped = !1);
           }
           _resetBufferLine(S, y = !1) {
             const w = this._activeBuffer.lines.get(this._activeBuffer.ybase + S);
@@ -3235,8 +3235,8 @@ WARNING: This link could potentially be dangerous`)) {
             this._restrictCursor();
             let y = S.params[0] || 1;
             if (this._activeBuffer.y > this._activeBuffer.scrollBottom || this._activeBuffer.y < this._activeBuffer.scrollTop) return !0;
-            const w = this._activeBuffer.ybase + this._activeBuffer.y, D = this._bufferService.rows - 1 - this._activeBuffer.scrollBottom, H = this._bufferService.rows - 1 + this._activeBuffer.ybase - D + 1;
-            for (; y--; ) this._activeBuffer.lines.splice(H - 1, 1), this._activeBuffer.lines.splice(w, 0, this._activeBuffer.getBlankLine(this._eraseAttrData()));
+            const w = this._activeBuffer.ybase + this._activeBuffer.y, D = this._bufferService.rows - 1 - this._activeBuffer.scrollBottom, W = this._bufferService.rows - 1 + this._activeBuffer.ybase - D + 1;
+            for (; y--; ) this._activeBuffer.lines.splice(W - 1, 1), this._activeBuffer.lines.splice(w, 0, this._activeBuffer.getBlankLine(this._eraseAttrData()));
             return this._dirtyRowTracker.markRangeDirty(this._activeBuffer.y, this._activeBuffer.scrollBottom), this._activeBuffer.x = 0, !0;
           }
           deleteLines(S) {
@@ -3312,11 +3312,11 @@ WARNING: This link could potentially be dangerous`)) {
           repeatPrecedingCharacter(S) {
             const y = this._parser.precedingJoinState;
             if (!y) return !0;
-            const w = S.params[0] || 1, D = f.UnicodeService.extractWidth(y), H = this._activeBuffer.x - D, K = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).getString(H), V = new Uint32Array(K.length * w);
+            const w = S.params[0] || 1, D = _.UnicodeService.extractWidth(y), W = this._activeBuffer.x - D, K = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).getString(W), V = new Uint32Array(K.length * w);
             let X = 0;
             for (let C = 0; C < K.length; ) {
-              const k = K.codePointAt(C) || 0;
-              V[X++] = k, C += k > 65535 ? 2 : 1;
+              const I = K.codePointAt(C) || 0;
+              V[X++] = I, C += I > 65535 ? 2 : 1;
             }
             let T = X;
             for (let C = 1; C < w; ++C) V.copyWithin(T, 0, X), T += X;
@@ -3480,28 +3480,28 @@ WARNING: This link could potentially be dangerous`)) {
             return !0;
           }
           requestMode(S, y) {
-            const w = this._coreService.decPrivateModes, { activeProtocol: D, activeEncoding: H } = this._coreMouseService, K = this._coreService, { buffers: V, cols: X } = this._bufferService, { active: T, alt: C } = V, k = this._optionsService.rawOptions, A = (Q) => Q ? 1 : 2, W = S.params[0];
-            return $ = W, G = y ? W === 2 ? 4 : W === 4 ? A(K.modes.insertMode) : W === 12 ? 3 : W === 20 ? A(k.convertEol) : 0 : W === 1 ? A(w.applicationCursorKeys) : W === 3 ? k.windowOptions.setWinLines ? X === 80 ? 2 : X === 132 ? 1 : 0 : 0 : W === 6 ? A(w.origin) : W === 7 ? A(w.wraparound) : W === 8 ? 3 : W === 9 ? A(D === "X10") : W === 12 ? A(k.cursorBlink) : W === 25 ? A(!K.isCursorHidden) : W === 45 ? A(w.reverseWraparound) : W === 66 ? A(w.applicationKeypad) : W === 67 ? 4 : W === 1e3 ? A(D === "VT200") : W === 1002 ? A(D === "DRAG") : W === 1003 ? A(D === "ANY") : W === 1004 ? A(w.sendFocus) : W === 1005 ? 4 : W === 1006 ? A(H === "SGR") : W === 1015 ? 4 : W === 1016 ? A(H === "SGR_PIXELS") : W === 1048 ? 1 : W === 47 || W === 1047 || W === 1049 ? A(T === C) : W === 2004 ? A(w.bracketedPasteMode) : 0, K.triggerDataEvent(`${n.C0.ESC}[${y ? "" : "?"}${$};${G}$y`), !0;
-            var $, G;
+            const w = this._coreService.decPrivateModes, { activeProtocol: D, activeEncoding: W } = this._coreMouseService, K = this._coreService, { buffers: V, cols: X } = this._bufferService, { active: T, alt: C } = V, I = this._optionsService.rawOptions, x = (Q) => Q ? 1 : 2, O = S.params[0];
+            return $ = O, J = y ? O === 2 ? 4 : O === 4 ? x(K.modes.insertMode) : O === 12 ? 3 : O === 20 ? x(I.convertEol) : 0 : O === 1 ? x(w.applicationCursorKeys) : O === 3 ? I.windowOptions.setWinLines ? X === 80 ? 2 : X === 132 ? 1 : 0 : 0 : O === 6 ? x(w.origin) : O === 7 ? x(w.wraparound) : O === 8 ? 3 : O === 9 ? x(D === "X10") : O === 12 ? x(I.cursorBlink) : O === 25 ? x(!K.isCursorHidden) : O === 45 ? x(w.reverseWraparound) : O === 66 ? x(w.applicationKeypad) : O === 67 ? 4 : O === 1e3 ? x(D === "VT200") : O === 1002 ? x(D === "DRAG") : O === 1003 ? x(D === "ANY") : O === 1004 ? x(w.sendFocus) : O === 1005 ? 4 : O === 1006 ? x(W === "SGR") : O === 1015 ? 4 : O === 1016 ? x(W === "SGR_PIXELS") : O === 1048 ? 1 : O === 47 || O === 1047 || O === 1049 ? x(T === C) : O === 2004 ? x(w.bracketedPasteMode) : 0, K.triggerDataEvent(`${n.C0.ESC}[${y ? "" : "?"}${$};${J}$y`), !0;
+            var $, J;
           }
-          _updateAttrColor(S, y, w, D, H) {
-            return y === 2 ? (S |= 50331648, S &= -16777216, S |= a.AttributeData.fromColorRGB([w, D, H])) : y === 5 && (S &= -50331904, S |= 33554432 | 255 & w), S;
+          _updateAttrColor(S, y, w, D, W) {
+            return y === 2 ? (S |= 50331648, S &= -16777216, S |= a.AttributeData.fromColorRGB([w, D, W])) : y === 5 && (S &= -50331904, S |= 33554432 | 255 & w), S;
           }
           _extractColor(S, y, w) {
             const D = [0, 0, -1, 0, 0, 0];
-            let H = 0, K = 0;
+            let W = 0, K = 0;
             do {
-              if (D[K + H] = S.params[y + K], S.hasSubParams(y + K)) {
+              if (D[K + W] = S.params[y + K], S.hasSubParams(y + K)) {
                 const V = S.getSubParams(y + K);
                 let X = 0;
                 do
-                  D[1] === 5 && (H = 1), D[K + X + 1 + H] = V[X];
-                while (++X < V.length && X + K + 1 + H < D.length);
+                  D[1] === 5 && (W = 1), D[K + X + 1 + W] = V[X];
+                while (++X < V.length && X + K + 1 + W < D.length);
                 break;
               }
-              if (D[1] === 5 && K + H >= 2 || D[1] === 2 && K + H >= 5) break;
-              D[1] && (H = 1);
-            } while (++K + y < S.length && K + H < D.length);
+              if (D[1] === 5 && K + W >= 2 || D[1] === 2 && K + W >= 5) break;
+              D[1] && (W = 1);
+            } while (++K + y < S.length && K + W < D.length);
             for (let V = 2; V < D.length; ++V) D[V] === -1 && (D[V] = 0);
             switch (D[0]) {
               case 38:
@@ -3526,7 +3526,7 @@ WARNING: This link could potentially be dangerous`)) {
             const y = S.length;
             let w;
             const D = this._curAttrData;
-            for (let H = 0; H < y; H++) w = S.params[H], w >= 30 && w <= 37 ? (D.fg &= -50331904, D.fg |= 16777216 | w - 30) : w >= 40 && w <= 47 ? (D.bg &= -50331904, D.bg |= 16777216 | w - 40) : w >= 90 && w <= 97 ? (D.fg &= -50331904, D.fg |= 16777224 | w - 90) : w >= 100 && w <= 107 ? (D.bg &= -50331904, D.bg |= 16777224 | w - 100) : w === 0 ? this._processSGR0(D) : w === 1 ? D.fg |= 134217728 : w === 3 ? D.bg |= 67108864 : w === 4 ? (D.fg |= 268435456, this._processUnderline(S.hasSubParams(H) ? S.getSubParams(H)[0] : 1, D)) : w === 5 ? D.fg |= 536870912 : w === 7 ? D.fg |= 67108864 : w === 8 ? D.fg |= 1073741824 : w === 9 ? D.fg |= 2147483648 : w === 2 ? D.bg |= 134217728 : w === 21 ? this._processUnderline(2, D) : w === 22 ? (D.fg &= -134217729, D.bg &= -134217729) : w === 23 ? D.bg &= -67108865 : w === 24 ? (D.fg &= -268435457, this._processUnderline(0, D)) : w === 25 ? D.fg &= -536870913 : w === 27 ? D.fg &= -67108865 : w === 28 ? D.fg &= -1073741825 : w === 29 ? D.fg &= 2147483647 : w === 39 ? (D.fg &= -67108864, D.fg |= 16777215 & s.DEFAULT_ATTR_DATA.fg) : w === 49 ? (D.bg &= -67108864, D.bg |= 16777215 & s.DEFAULT_ATTR_DATA.bg) : w === 38 || w === 48 || w === 58 ? H += this._extractColor(S, H, D) : w === 53 ? D.bg |= 1073741824 : w === 55 ? D.bg &= -1073741825 : w === 59 ? (D.extended = D.extended.clone(), D.extended.underlineColor = -1, D.updateExtended()) : w === 100 ? (D.fg &= -67108864, D.fg |= 16777215 & s.DEFAULT_ATTR_DATA.fg, D.bg &= -67108864, D.bg |= 16777215 & s.DEFAULT_ATTR_DATA.bg) : this._logService.debug("Unknown SGR attribute: %d.", w);
+            for (let W = 0; W < y; W++) w = S.params[W], w >= 30 && w <= 37 ? (D.fg &= -50331904, D.fg |= 16777216 | w - 30) : w >= 40 && w <= 47 ? (D.bg &= -50331904, D.bg |= 16777216 | w - 40) : w >= 90 && w <= 97 ? (D.fg &= -50331904, D.fg |= 16777224 | w - 90) : w >= 100 && w <= 107 ? (D.bg &= -50331904, D.bg |= 16777224 | w - 100) : w === 0 ? this._processSGR0(D) : w === 1 ? D.fg |= 134217728 : w === 3 ? D.bg |= 67108864 : w === 4 ? (D.fg |= 268435456, this._processUnderline(S.hasSubParams(W) ? S.getSubParams(W)[0] : 1, D)) : w === 5 ? D.fg |= 536870912 : w === 7 ? D.fg |= 67108864 : w === 8 ? D.fg |= 1073741824 : w === 9 ? D.fg |= 2147483648 : w === 2 ? D.bg |= 134217728 : w === 21 ? this._processUnderline(2, D) : w === 22 ? (D.fg &= -134217729, D.bg &= -134217729) : w === 23 ? D.bg &= -67108865 : w === 24 ? (D.fg &= -268435457, this._processUnderline(0, D)) : w === 25 ? D.fg &= -536870913 : w === 27 ? D.fg &= -67108865 : w === 28 ? D.fg &= -1073741825 : w === 29 ? D.fg &= 2147483647 : w === 39 ? (D.fg &= -67108864, D.fg |= 16777215 & s.DEFAULT_ATTR_DATA.fg) : w === 49 ? (D.bg &= -67108864, D.bg |= 16777215 & s.DEFAULT_ATTR_DATA.bg) : w === 38 || w === 48 || w === 58 ? W += this._extractColor(S, W, D) : w === 53 ? D.bg |= 1073741824 : w === 55 ? D.bg &= -1073741825 : w === 59 ? (D.extended = D.extended.clone(), D.extended.underlineColor = -1, D.updateExtended()) : w === 100 ? (D.fg &= -67108864, D.fg |= 16777215 & s.DEFAULT_ATTR_DATA.fg, D.bg &= -67108864, D.bg |= 16777215 & s.DEFAULT_ATTR_DATA.bg) : this._logService.debug("Unknown SGR attribute: %d.", w);
             return !0;
           }
           deviceStatus(S) {
@@ -3609,12 +3609,12 @@ WARNING: This link could potentially be dangerous`)) {
           setOrReportIndexedColor(S) {
             const y = [], w = S.split(";");
             for (; w.length > 1; ) {
-              const D = w.shift(), H = w.shift();
+              const D = w.shift(), W = w.shift();
               if (/^\d+$/.exec(D)) {
                 const K = parseInt(D);
-                if (q(K)) if (H === "?") y.push({ type: 0, index: K });
+                if (q(K)) if (W === "?") y.push({ type: 0, index: K });
                 else {
-                  const V = (0, m.parseColor)(H);
+                  const V = (0, m.parseColor)(W);
                   V && y.push({ type: 1, index: K, color: V });
                 }
               }
@@ -3629,8 +3629,8 @@ WARNING: This link could potentially be dangerous`)) {
             this._getCurrentLinkId() && this._finishHyperlink();
             const w = S.split(":");
             let D;
-            const H = w.findIndex(((K) => K.startsWith("id=")));
-            return H !== -1 && (D = w[H].slice(3) || void 0), this._curAttrData.extended = this._curAttrData.extended.clone(), this._curAttrData.extended.urlId = this._oscLinkService.registerLink({ id: D, uri: y }), this._curAttrData.updateExtended(), !0;
+            const W = w.findIndex(((K) => K.startsWith("id=")));
+            return W !== -1 && (D = w[W].slice(3) || void 0), this._curAttrData.extended = this._curAttrData.extended.clone(), this._curAttrData.extended.urlId = this._oscLinkService.registerLink({ id: D, uri: y }), this._curAttrData.updateExtended(), !0;
           }
           _finishHyperlink() {
             return this._curAttrData.extended = this._curAttrData.extended.clone(), this._curAttrData.extended.urlId = 0, this._curAttrData.updateExtended(), !0;
@@ -3639,8 +3639,8 @@ WARNING: This link could potentially be dangerous`)) {
             const w = S.split(";");
             for (let D = 0; D < w.length && !(y >= this._specialColors.length); ++D, ++y) if (w[D] === "?") this._onColor.fire([{ type: 0, index: this._specialColors[y] }]);
             else {
-              const H = (0, m.parseColor)(w[D]);
-              H && this._onColor.fire([{ type: 1, index: this._specialColors[y], color: H }]);
+              const W = (0, m.parseColor)(w[D]);
+              W && this._onColor.fire([{ type: 1, index: this._specialColors[y], color: W }]);
             }
             return !0;
           }
@@ -3657,8 +3657,8 @@ WARNING: This link could potentially be dangerous`)) {
             if (!S) return this._onColor.fire([{ type: 2 }]), !0;
             const y = [], w = S.split(";");
             for (let D = 0; D < w.length; ++D) if (/^\d+$/.exec(w[D])) {
-              const H = parseInt(w[D]);
-              q(H) && y.push({ type: 2, index: H });
+              const W = parseInt(w[D]);
+              q(W) && y.push({ type: 2, index: W });
             }
             return y.length && this._onColor.fire(y), !0;
           }
@@ -3722,7 +3722,7 @@ WARNING: This link could potentially be dangerous`)) {
           }
           requestStatusString(S, y) {
             const w = this._bufferService.buffer, D = this._optionsService.rawOptions;
-            return ((H) => (this._coreService.triggerDataEvent(`${n.C0.ESC}${H}${n.C0.ESC}\\`), !0))(S === '"q' ? `P1$r${this._curAttrData.isProtected() ? 1 : 0}"q` : S === '"p' ? 'P1$r61;1"p' : S === "r" ? `P1$r${w.scrollTop + 1};${w.scrollBottom + 1}r` : S === "m" ? "P1$r0m" : S === " q" ? `P1$r${{ block: 2, underline: 4, bar: 6 }[D.cursorStyle] - (D.cursorBlink ? 1 : 0)} q` : "P0$r");
+            return ((W) => (this._coreService.triggerDataEvent(`${n.C0.ESC}${W}${n.C0.ESC}\\`), !0))(S === '"q' ? `P1$r${this._curAttrData.isProtected() ? 1 : 0}"q` : S === '"p' ? 'P1$r61;1"p' : S === "r" ? `P1$r${w.scrollTop + 1};${w.scrollBottom + 1}r` : S === "m" ? "P1$r0m" : S === " q" ? `P1$r${{ block: 2, underline: 4, bar: 6 }[D.cursorStyle] - (D.cursorBlink ? 1 : 0)} q` : "P0$r");
           }
           markRangeDirty(S, y) {
             this._dirtyRowTracker.markRangeDirty(S, y);
@@ -3740,7 +3740,7 @@ WARNING: This link could potentially be dangerous`)) {
             U < this.start ? this.start = U : U > this.end && (this.end = U);
           }
           markRangeDirty(U, S) {
-            U > S && (M = U, U = S, S = M), U < this.start && (this.start = U), S > this.end && (this.end = S);
+            U > S && (B = U, U = S, S = B), U < this.start && (this.start = U), S > this.end && (this.end = S);
           }
           markAllDirty() {
             this.markRangeDirty(0, this._bufferService.rows - 1);
@@ -3750,7 +3750,7 @@ WARNING: This link could potentially be dangerous`)) {
           return 0 <= U && U < 256;
         }
         z = c([u(0, v.IBufferService)], z);
-      }, 844: (O, r) => {
+      }, 844: (A, r) => {
         function o(c) {
           for (const u of c) u.dispose();
           c.length = 0;
@@ -3792,7 +3792,7 @@ WARNING: This link could potentially be dangerous`)) {
         }, r.disposeArray = o, r.getDisposeArrayDisposable = function(c) {
           return { dispose: () => o(c) };
         };
-      }, 1505: (O, r) => {
+      }, 1505: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.FourKeyMap = r.TwoKeyMap = void 0;
         class o {
           constructor() {
@@ -3812,8 +3812,8 @@ WARNING: This link could potentially be dangerous`)) {
           constructor() {
             this._data = new o();
           }
-          set(c, u, n, d, _) {
-            this._data.get(c, u) || this._data.set(c, u, new o()), this._data.get(c, u).set(n, d, _);
+          set(c, u, n, d, f) {
+            this._data.get(c, u) || this._data.set(c, u, new o()), this._data.get(c, u).set(n, d, f);
           }
           get(c, u, n, d) {
             return this._data.get(c, u)?.get(n, d);
@@ -3822,7 +3822,7 @@ WARNING: This link could potentially be dangerous`)) {
             this._data.clear();
           }
         };
-      }, 6114: (O, r) => {
+      }, 6114: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.isChromeOS = r.isLinux = r.isWindows = r.isIphone = r.isIpad = r.isMac = r.getSafariVersion = r.isSafari = r.isLegacyEdge = r.isFirefox = r.isNode = void 0, r.isNode = typeof process < "u" && "title" in process;
         const o = r.isNode ? "node" : navigator.userAgent, c = r.isNode ? "node" : navigator.platform;
         r.isFirefox = o.includes("Firefox"), r.isLegacyEdge = o.includes("Edge"), r.isSafari = /^((?!chrome|android).)*safari/i.test(o), r.getSafariVersion = function() {
@@ -3830,7 +3830,7 @@ WARNING: This link could potentially be dangerous`)) {
           const u = o.match(/Version\/(\d+)/);
           return u === null || u.length < 2 ? 0 : parseInt(u[1]);
         }, r.isMac = ["Macintosh", "MacIntel", "MacPPC", "Mac68K"].includes(c), r.isIpad = c === "iPad", r.isIphone = c === "iPhone", r.isWindows = ["Windows", "Win16", "Win32", "WinCE"].includes(c), r.isLinux = c.indexOf("Linux") >= 0, r.isChromeOS = /\bCrOS\b/.test(o);
-      }, 6106: (O, r) => {
+      }, 6106: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.SortedList = void 0;
         let o = 0;
         r.SortedList = class {
@@ -3869,10 +3869,10 @@ WARNING: This link could potentially be dangerous`)) {
             let u = 0, n = this._array.length - 1;
             for (; n >= u; ) {
               let d = u + n >> 1;
-              const _ = this._getKey(this._array[d]);
-              if (_ > c) n = d - 1;
+              const f = this._getKey(this._array[d]);
+              if (f > c) n = d - 1;
               else {
-                if (!(_ < c)) {
+                if (!(f < c)) {
                   for (; d > 0 && this._getKey(this._array[d - 1]) === c; ) d--;
                   return d;
                 }
@@ -3882,15 +3882,15 @@ WARNING: This link could potentially be dangerous`)) {
             return u;
           }
         };
-      }, 7226: (O, r, o) => {
+      }, 7226: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.DebouncedIdleTask = r.IdleTaskQueue = r.PriorityTaskQueue = void 0;
         const c = o(6114);
         class u {
           constructor() {
             this._tasks = [], this._i = 0;
           }
-          enqueue(_) {
-            this._tasks.push(_), this._start();
+          enqueue(f) {
+            this._tasks.push(f), this._start();
           }
           flush() {
             for (; this._i < this._tasks.length; ) this._tasks[this._i]() || this._i++;
@@ -3902,25 +3902,25 @@ WARNING: This link could potentially be dangerous`)) {
           _start() {
             this._idleCallback || (this._idleCallback = this._requestCallback(this._process.bind(this)));
           }
-          _process(_) {
+          _process(f) {
             this._idleCallback = void 0;
-            let p = 0, h = 0, s = _.timeRemaining(), t = 0;
+            let p = 0, h = 0, s = f.timeRemaining(), t = 0;
             for (; this._i < this._tasks.length; ) {
-              if (p = Date.now(), this._tasks[this._i]() || this._i++, p = Math.max(1, Date.now() - p), h = Math.max(p, h), t = _.timeRemaining(), 1.5 * h > t) return s - p < -20 && console.warn(`task queue exceeded allotted deadline by ${Math.abs(Math.round(s - p))}ms`), void this._start();
+              if (p = Date.now(), this._tasks[this._i]() || this._i++, p = Math.max(1, Date.now() - p), h = Math.max(p, h), t = f.timeRemaining(), 1.5 * h > t) return s - p < -20 && console.warn(`task queue exceeded allotted deadline by ${Math.abs(Math.round(s - p))}ms`), void this._start();
               s = t;
             }
             this.clear();
           }
         }
         class n extends u {
-          _requestCallback(_) {
-            return setTimeout((() => _(this._createDeadline(16))));
+          _requestCallback(f) {
+            return setTimeout((() => f(this._createDeadline(16))));
           }
-          _cancelCallback(_) {
-            clearTimeout(_);
+          _cancelCallback(f) {
+            clearTimeout(f);
           }
-          _createDeadline(_) {
-            const p = Date.now() + _;
+          _createDeadline(f) {
+            const p = Date.now() + f;
             return { timeRemaining: () => Math.max(0, p - Date.now()) };
           }
         }
@@ -3942,14 +3942,14 @@ WARNING: This link could potentially be dangerous`)) {
             this._queue.flush();
           }
         };
-      }, 9282: (O, r, o) => {
+      }, 9282: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.updateWindowsModeWrappedState = void 0;
         const c = o(643);
         r.updateWindowsModeWrappedState = function(u) {
-          const n = u.buffer.lines.get(u.buffer.ybase + u.buffer.y - 1), d = n?.get(u.cols - 1), _ = u.buffer.lines.get(u.buffer.ybase + u.buffer.y);
-          _ && d && (_.isWrapped = d[c.CHAR_DATA_CODE_INDEX] !== c.NULL_CELL_CODE && d[c.CHAR_DATA_CODE_INDEX] !== c.WHITESPACE_CELL_CODE);
+          const n = u.buffer.lines.get(u.buffer.ybase + u.buffer.y - 1), d = n?.get(u.cols - 1), f = u.buffer.lines.get(u.buffer.ybase + u.buffer.y);
+          f && d && (f.isWrapped = d[c.CHAR_DATA_CODE_INDEX] !== c.NULL_CELL_CODE && d[c.CHAR_DATA_CODE_INDEX] !== c.WHITESPACE_CELL_CODE);
         };
-      }, 3734: (O, r) => {
+      }, 3734: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.ExtendedAttrs = r.AttributeData = void 0;
         class o {
           constructor() {
@@ -4125,9 +4125,9 @@ WARNING: This link could potentially be dangerous`)) {
           }
         }
         r.ExtendedAttrs = c;
-      }, 9092: (O, r, o) => {
+      }, 9092: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.Buffer = r.MAX_BUFFER_SIZE = void 0;
-        const c = o(6349), u = o(7226), n = o(3734), d = o(8437), _ = o(4634), p = o(511), h = o(643), s = o(4863), t = o(7116);
+        const c = o(6349), u = o(7226), n = o(3734), d = o(8437), f = o(4634), p = o(511), h = o(643), s = o(4863), t = o(7116);
         r.MAX_BUFFER_SIZE = 4294967295, r.Buffer = class {
           constructor(e, i, a) {
             this._hasScrollback = e, this._optionsService = i, this._bufferService = a, this.ydisp = 0, this.ybase = 0, this.y = 0, this.x = 0, this.tabs = {}, this.savedY = 0, this.savedX = 0, this.savedCurAttrData = d.DEFAULT_ATTR_DATA.clone(), this.savedCharset = t.DEFAULT_CHARSET, this.markers = [], this._nullCell = p.CellData.fromCharData([0, h.NULL_CELL_CHAR, h.NULL_CELL_WIDTH, h.NULL_CELL_CODE]), this._whitespaceCell = p.CellData.fromCharData([0, h.WHITESPACE_CELL_CHAR, h.WHITESPACE_CELL_WIDTH, h.WHITESPACE_CELL_CODE]), this._isClearing = !1, this._memoryCleanupQueue = new u.IdleTaskQueue(), this._memoryCleanupPosition = 0, this._cols = this._bufferService.cols, this._rows = this._bufferService.rows, this.lines = new c.CircularList(this._getCorrectBufferLength(this._rows)), this.scrollTop = 0, this.scrollBottom = this._rows - 1, this.setupTabStops();
@@ -4166,15 +4166,15 @@ WARNING: This link could potentially be dangerous`)) {
           resize(e, i) {
             const a = this.getNullCell(d.DEFAULT_ATTR_DATA);
             let v = 0;
-            const f = this._getCorrectBufferLength(i);
-            if (f > this.lines.maxLength && (this.lines.maxLength = f), this.lines.length > 0) {
+            const _ = this._getCorrectBufferLength(i);
+            if (_ > this.lines.maxLength && (this.lines.maxLength = _), this.lines.length > 0) {
               if (this._cols < e) for (let l = 0; l < this.lines.length; l++) v += +this.lines.get(l).resize(e, a);
               let g = 0;
               if (this._rows < i) for (let l = this._rows; l < i; l++) this.lines.length < i + this.ybase && (this._optionsService.rawOptions.windowsMode || this._optionsService.rawOptions.windowsPty.backend !== void 0 || this._optionsService.rawOptions.windowsPty.buildNumber !== void 0 ? this.lines.push(new d.BufferLine(e, a)) : this.ybase > 0 && this.lines.length <= this.ybase + this.y + g + 1 ? (this.ybase--, g++, this.ydisp > 0 && this.ydisp--) : this.lines.push(new d.BufferLine(e, a)));
               else for (let l = this._rows; l > i; l--) this.lines.length > i + this.ybase && (this.lines.length > this.ybase + this.y + 1 ? this.lines.pop() : (this.ybase++, this.ydisp++));
-              if (f < this.lines.maxLength) {
-                const l = this.lines.length - f;
-                l > 0 && (this.lines.trimStart(l), this.ybase = Math.max(this.ybase - l, 0), this.ydisp = Math.max(this.ydisp - l, 0), this.savedY = Math.max(this.savedY - l, 0)), this.lines.maxLength = f;
+              if (_ < this.lines.maxLength) {
+                const l = this.lines.length - _;
+                l > 0 && (this.lines.trimStart(l), this.ybase = Math.max(this.ybase - l, 0), this.ydisp = Math.max(this.ydisp - l, 0), this.savedY = Math.max(this.savedY - l, 0)), this.lines.maxLength = _;
               }
               this.x = Math.min(this.x, e - 1), this.y = Math.min(this.y, i - 1), g && (this.y += g), this.savedX = Math.min(this.savedX, e - 1), this.scrollTop = 0;
             }
@@ -4196,21 +4196,21 @@ WARNING: This link could potentially be dangerous`)) {
             this._cols !== e && (e > this._cols ? this._reflowLarger(e, i) : this._reflowSmaller(e, i));
           }
           _reflowLarger(e, i) {
-            const a = (0, _.reflowLargerGetLinesToRemove)(this.lines, this._cols, e, this.ybase + this.y, this.getNullCell(d.DEFAULT_ATTR_DATA));
+            const a = (0, f.reflowLargerGetLinesToRemove)(this.lines, this._cols, e, this.ybase + this.y, this.getNullCell(d.DEFAULT_ATTR_DATA));
             if (a.length > 0) {
-              const v = (0, _.reflowLargerCreateNewLayout)(this.lines, a);
-              (0, _.reflowLargerApplyNewLayout)(this.lines, v.layout), this._reflowLargerAdjustViewport(e, i, v.countRemoved);
+              const v = (0, f.reflowLargerCreateNewLayout)(this.lines, a);
+              (0, f.reflowLargerApplyNewLayout)(this.lines, v.layout), this._reflowLargerAdjustViewport(e, i, v.countRemoved);
             }
           }
           _reflowLargerAdjustViewport(e, i, a) {
             const v = this.getNullCell(d.DEFAULT_ATTR_DATA);
-            let f = a;
-            for (; f-- > 0; ) this.ybase === 0 ? (this.y > 0 && this.y--, this.lines.length < i && this.lines.push(new d.BufferLine(e, v))) : (this.ydisp === this.ybase && this.ydisp--, this.ybase--);
+            let _ = a;
+            for (; _-- > 0; ) this.ybase === 0 ? (this.y > 0 && this.y--, this.lines.length < i && this.lines.push(new d.BufferLine(e, v))) : (this.ydisp === this.ybase && this.ydisp--, this.ybase--);
             this.savedY = Math.max(this.savedY - a, 0);
           }
           _reflowSmaller(e, i) {
             const a = this.getNullCell(d.DEFAULT_ATTR_DATA), v = [];
-            let f = 0;
+            let _ = 0;
             for (let g = this.lines.length - 1; g >= 0; g--) {
               let l = this.lines.get(g);
               if (!l || !l.isWrapped && l.getTrimmedLength() <= e) continue;
@@ -4218,52 +4218,52 @@ WARNING: This link could potentially be dangerous`)) {
               for (; l.isWrapped && g > 0; ) l = this.lines.get(--g), m.unshift(l);
               const E = this.ybase + this.y;
               if (E >= g && E < g + m.length) continue;
-              const x = m[m.length - 1].getTrimmedLength(), R = (0, _.reflowSmallerGetNewLineLengths)(m, this._cols, e), b = R.length - m.length;
-              let M;
-              M = this.ybase === 0 && this.y !== this.lines.length - 1 ? Math.max(0, this.y - this.lines.maxLength + b) : Math.max(0, this.lines.length - this.lines.maxLength + b);
+              const k = m[m.length - 1].getTrimmedLength(), R = (0, f.reflowSmallerGetNewLineLengths)(m, this._cols, e), b = R.length - m.length;
+              let B;
+              B = this.ybase === 0 && this.y !== this.lines.length - 1 ? Math.max(0, this.y - this.lines.maxLength + b) : Math.max(0, this.lines.length - this.lines.maxLength + b);
               const F = [];
               for (let w = 0; w < b; w++) {
                 const D = this.getBlankLine(d.DEFAULT_ATTR_DATA, !0);
                 F.push(D);
               }
-              F.length > 0 && (v.push({ start: g + m.length + f, newLines: F }), f += F.length), m.push(...F);
+              F.length > 0 && (v.push({ start: g + m.length + _, newLines: F }), _ += F.length), m.push(...F);
               let z = R.length - 1, q = R[z];
               q === 0 && (z--, q = R[z]);
-              let U = m.length - b - 1, S = x;
+              let U = m.length - b - 1, S = k;
               for (; U >= 0; ) {
                 const w = Math.min(S, q);
                 if (m[z] === void 0) break;
                 if (m[z].copyCellsFrom(m[U], S - w, q - w, w, !0), q -= w, q === 0 && (z--, q = R[z]), S -= w, S === 0) {
                   U--;
                   const D = Math.max(U, 0);
-                  S = (0, _.getWrappedLineTrimmedLength)(m, D, this._cols);
+                  S = (0, f.getWrappedLineTrimmedLength)(m, D, this._cols);
                 }
               }
               for (let w = 0; w < m.length; w++) R[w] < e && m[w].setCell(R[w], a);
-              let y = b - M;
-              for (; y-- > 0; ) this.ybase === 0 ? this.y < i - 1 ? (this.y++, this.lines.pop()) : (this.ybase++, this.ydisp++) : this.ybase < Math.min(this.lines.maxLength, this.lines.length + f) - i && (this.ybase === this.ydisp && this.ydisp++, this.ybase++);
+              let y = b - B;
+              for (; y-- > 0; ) this.ybase === 0 ? this.y < i - 1 ? (this.y++, this.lines.pop()) : (this.ybase++, this.ydisp++) : this.ybase < Math.min(this.lines.maxLength, this.lines.length + _) - i && (this.ybase === this.ydisp && this.ydisp++, this.ybase++);
               this.savedY = Math.min(this.savedY + b, this.ybase + i - 1);
             }
             if (v.length > 0) {
               const g = [], l = [];
               for (let z = 0; z < this.lines.length; z++) l.push(this.lines.get(z));
               const m = this.lines.length;
-              let E = m - 1, x = 0, R = v[x];
-              this.lines.length = Math.min(this.lines.maxLength, this.lines.length + f);
+              let E = m - 1, k = 0, R = v[k];
+              this.lines.length = Math.min(this.lines.maxLength, this.lines.length + _);
               let b = 0;
-              for (let z = Math.min(this.lines.maxLength - 1, m + f - 1); z >= 0; z--) if (R && R.start > E + b) {
+              for (let z = Math.min(this.lines.maxLength - 1, m + _ - 1); z >= 0; z--) if (R && R.start > E + b) {
                 for (let q = R.newLines.length - 1; q >= 0; q--) this.lines.set(z--, R.newLines[q]);
-                z++, g.push({ index: E + 1, amount: R.newLines.length }), b += R.newLines.length, R = v[++x];
+                z++, g.push({ index: E + 1, amount: R.newLines.length }), b += R.newLines.length, R = v[++k];
               } else this.lines.set(z, l[E--]);
-              let M = 0;
-              for (let z = g.length - 1; z >= 0; z--) g[z].index += M, this.lines.onInsertEmitter.fire(g[z]), M += g[z].amount;
-              const F = Math.max(0, m + f - this.lines.maxLength);
+              let B = 0;
+              for (let z = g.length - 1; z >= 0; z--) g[z].index += B, this.lines.onInsertEmitter.fire(g[z]), B += g[z].amount;
+              const F = Math.max(0, m + _ - this.lines.maxLength);
               F > 0 && this.lines.onTrimEmitter.fire(F);
             }
           }
           translateBufferLineToString(e, i, a = 0, v) {
-            const f = this.lines.get(e);
-            return f ? f.translateToString(i, a, v) : "";
+            const _ = this.lines.get(e);
+            return _ ? _.translateToString(i, a, v) : "";
           }
           getWrappedRangeForLine(e) {
             let i = e, a = e;
@@ -4306,11 +4306,11 @@ WARNING: This link could potentially be dangerous`)) {
             this._isClearing || this.markers.splice(this.markers.indexOf(e), 1);
           }
         };
-      }, 8437: (O, r, o) => {
+      }, 8437: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.BufferLine = r.DEFAULT_ATTR_DATA = void 0;
         const c = o(3734), u = o(511), n = o(643), d = o(482);
         r.DEFAULT_ATTR_DATA = Object.freeze(new c.AttributeData());
-        let _ = 0;
+        let f = 0;
         class p {
           constructor(s, t, e = !1) {
             this.isWrapped = e, this._combined = {}, this._extendedAttrs = {}, this._data = new Uint32Array(3 * s);
@@ -4355,7 +4355,7 @@ WARNING: This link could potentially be dangerous`)) {
             return 536870912 & this._data[3 * s + 2];
           }
           loadCell(s, t) {
-            return _ = 3 * s, t.content = this._data[_ + 0], t.fg = this._data[_ + 1], t.bg = this._data[_ + 2], 2097152 & t.content && (t.combinedData = this._combined[s]), 268435456 & t.bg && (t.extended = this._extendedAttrs[s]), t;
+            return f = 3 * s, t.content = this._data[f + 0], t.fg = this._data[f + 1], t.bg = this._data[f + 2], 2097152 & t.content && (t.combinedData = this._combined[s]), 268435456 & t.bg && (t.extended = this._extendedAttrs[s]), t;
           }
           setCell(s, t) {
             2097152 & t.content && (this._combined[s] = t.combinedData), 268435456 & t.bg && (this._extendedAttrs[s] = t.extended), this._data[3 * s + 0] = t.content, this._data[3 * s + 1] = t.fg, this._data[3 * s + 2] = t.bg;
@@ -4401,13 +4401,13 @@ WARNING: This link could potentially be dangerous`)) {
               this._data = this._data.subarray(0, e);
               const i = Object.keys(this._combined);
               for (let v = 0; v < i.length; v++) {
-                const f = parseInt(i[v], 10);
-                f >= s && delete this._combined[f];
+                const _ = parseInt(i[v], 10);
+                _ >= s && delete this._combined[_];
               }
               const a = Object.keys(this._extendedAttrs);
               for (let v = 0; v < a.length; v++) {
-                const f = parseInt(a[v], 10);
-                f >= s && delete this._extendedAttrs[f];
+                const _ = parseInt(a[v], 10);
+                _ >= s && delete this._extendedAttrs[_];
               }
             }
             return this.length = s, 4 * e * 2 < this._data.buffer.byteLength;
@@ -4458,9 +4458,9 @@ WARNING: This link could potentially be dangerous`)) {
               for (let l = 0; l < 3; l++) this._data[3 * (e + g) + l] = v[3 * (t + g) + l];
               268435456 & v[3 * (t + g) + 2] && (this._extendedAttrs[e + g] = s._extendedAttrs[t + g]);
             }
-            const f = Object.keys(s._combined);
-            for (let g = 0; g < f.length; g++) {
-              const l = parseInt(f[g], 10);
+            const _ = Object.keys(s._combined);
+            for (let g = 0; g < _.length; g++) {
+              const l = parseInt(_[g], 10);
               l >= t && (this._combined[l - t + e] = s._combined[l]);
             }
           }
@@ -4468,7 +4468,7 @@ WARNING: This link could potentially be dangerous`)) {
             t = t ?? 0, e = e ?? this.length, s && (e = Math.min(e, this.getTrimmedLength())), i && (i.length = 0);
             let a = "";
             for (; t < e; ) {
-              const v = this._data[3 * t + 0], f = 2097151 & v, g = 2097152 & v ? this._combined[t] : f ? (0, d.stringFromCodePoint)(f) : n.WHITESPACE_CELL_CHAR;
+              const v = this._data[3 * t + 0], _ = 2097151 & v, g = 2097152 & v ? this._combined[t] : _ ? (0, d.stringFromCodePoint)(_) : n.WHITESPACE_CELL_CHAR;
               if (a += g, i) for (let l = 0; l < g.length; ++l) i.push(t);
               t += v >> 22 || 1;
             }
@@ -4476,18 +4476,18 @@ WARNING: This link could potentially be dangerous`)) {
           }
         }
         r.BufferLine = p;
-      }, 4841: (O, r) => {
+      }, 4841: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.getRangeLength = void 0, r.getRangeLength = function(o, c) {
           if (o.start.y > o.end.y) throw new Error(`Buffer range end (${o.end.x}, ${o.end.y}) cannot be before start (${o.start.x}, ${o.start.y})`);
           return c * (o.end.y - o.start.y) + (o.end.x - o.start.x + 1);
         };
-      }, 4634: (O, r) => {
+      }, 4634: (A, r) => {
         function o(c, u, n) {
           if (u === c.length - 1) return c[u].getTrimmedLength();
-          const d = !c[u].hasContent(n - 1) && c[u].getWidth(n - 1) === 1, _ = c[u + 1].getWidth(0) === 2;
-          return d && _ ? n - 1 : n;
+          const d = !c[u].hasContent(n - 1) && c[u].getWidth(n - 1) === 1, f = c[u + 1].getWidth(0) === 2;
+          return d && f ? n - 1 : n;
         }
-        Object.defineProperty(r, "__esModule", { value: !0 }), r.getWrappedLineTrimmedLength = r.reflowSmallerGetNewLineLengths = r.reflowLargerApplyNewLayout = r.reflowLargerCreateNewLayout = r.reflowLargerGetLinesToRemove = void 0, r.reflowLargerGetLinesToRemove = function(c, u, n, d, _) {
+        Object.defineProperty(r, "__esModule", { value: !0 }), r.getWrappedLineTrimmedLength = r.reflowSmallerGetNewLineLengths = r.reflowLargerApplyNewLayout = r.reflowLargerCreateNewLayout = r.reflowLargerGetLinesToRemove = void 0, r.reflowLargerGetLinesToRemove = function(c, u, n, d, f) {
           const p = [];
           for (let h = 0; h < c.length - 1; h++) {
             let s = h, t = c.get(++s);
@@ -4498,12 +4498,12 @@ WARNING: This link could potentially be dangerous`)) {
               h += e.length - 1;
               continue;
             }
-            let i = 0, a = o(e, i, u), v = 1, f = 0;
+            let i = 0, a = o(e, i, u), v = 1, _ = 0;
             for (; v < e.length; ) {
-              const l = o(e, v, u), m = l - f, E = n - a, x = Math.min(m, E);
-              e[i].copyCellsFrom(e[v], f, a, x, !1), a += x, a === n && (i++, a = 0), f += x, f === l && (v++, f = 0), a === 0 && i !== 0 && e[i - 1].getWidth(n - 1) === 2 && (e[i].copyCellsFrom(e[i - 1], n - 1, a++, 1, !1), e[i - 1].setCell(n - 1, _));
+              const l = o(e, v, u), m = l - _, E = n - a, k = Math.min(m, E);
+              e[i].copyCellsFrom(e[v], _, a, k, !1), a += k, a === n && (i++, a = 0), _ += k, _ === l && (v++, _ = 0), a === 0 && i !== 0 && e[i - 1].getWidth(n - 1) === 2 && (e[i].copyCellsFrom(e[i - 1], n - 1, a++, 1, !1), e[i - 1].setCell(n - 1, f));
             }
-            e[i].replaceCells(a, n, _);
+            e[i].replaceCells(a, n, f);
             let g = 0;
             for (let l = e.length - 1; l > 0 && (l > i || e[l].getTrimmedLength() === 0); l--) g++;
             g > 0 && (p.push(h + e.length - g), p.push(g)), h += e.length - 1;
@@ -4511,10 +4511,10 @@ WARNING: This link could potentially be dangerous`)) {
           return p;
         }, r.reflowLargerCreateNewLayout = function(c, u) {
           const n = [];
-          let d = 0, _ = u[d], p = 0;
-          for (let h = 0; h < c.length; h++) if (_ === h) {
+          let d = 0, f = u[d], p = 0;
+          for (let h = 0; h < c.length; h++) if (f === h) {
             const s = u[++d];
-            c.onDeleteEmitter.fire({ index: h - p, amount: s }), h += s - 1, p += s, _ = u[++d];
+            c.onDeleteEmitter.fire({ index: h - p, amount: s }), h += s - 1, p += s, f = u[++d];
           } else n.push(h);
           return { layout: n, countRemoved: p };
         }, r.reflowLargerApplyNewLayout = function(c, u) {
@@ -4523,11 +4523,11 @@ WARNING: This link could potentially be dangerous`)) {
           for (let d = 0; d < n.length; d++) c.set(d, n[d]);
           c.length = u.length;
         }, r.reflowSmallerGetNewLineLengths = function(c, u, n) {
-          const d = [], _ = c.map(((t, e) => o(c, e, u))).reduce(((t, e) => t + e));
+          const d = [], f = c.map(((t, e) => o(c, e, u))).reduce(((t, e) => t + e));
           let p = 0, h = 0, s = 0;
-          for (; s < _; ) {
-            if (_ - s < n) {
-              d.push(_ - s);
+          for (; s < f; ) {
+            if (f - s < n) {
+              d.push(f - s);
               break;
             }
             p += n;
@@ -4540,7 +4540,7 @@ WARNING: This link could potentially be dangerous`)) {
           }
           return d;
         }, r.getWrappedLineTrimmedLength = o;
-      }, 5295: (O, r, o) => {
+      }, 5295: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.BufferSet = void 0;
         const c = o(8460), u = o(844), n = o(9092);
         class d extends u.Disposable {
@@ -4573,7 +4573,7 @@ WARNING: This link could potentially be dangerous`)) {
           }
         }
         r.BufferSet = d;
-      }, 511: (O, r, o) => {
+      }, 511: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.CellData = void 0;
         const c = o(482), u = o(643), n = o(3734);
         class d extends n.AttributeData {
@@ -4614,29 +4614,29 @@ WARNING: This link could potentially be dangerous`)) {
           }
         }
         r.CellData = d;
-      }, 643: (O, r) => {
+      }, 643: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.WHITESPACE_CELL_CODE = r.WHITESPACE_CELL_WIDTH = r.WHITESPACE_CELL_CHAR = r.NULL_CELL_CODE = r.NULL_CELL_WIDTH = r.NULL_CELL_CHAR = r.CHAR_DATA_CODE_INDEX = r.CHAR_DATA_WIDTH_INDEX = r.CHAR_DATA_CHAR_INDEX = r.CHAR_DATA_ATTR_INDEX = r.DEFAULT_EXT = r.DEFAULT_ATTR = r.DEFAULT_COLOR = void 0, r.DEFAULT_COLOR = 0, r.DEFAULT_ATTR = 256 | r.DEFAULT_COLOR << 9, r.DEFAULT_EXT = 0, r.CHAR_DATA_ATTR_INDEX = 0, r.CHAR_DATA_CHAR_INDEX = 1, r.CHAR_DATA_WIDTH_INDEX = 2, r.CHAR_DATA_CODE_INDEX = 3, r.NULL_CELL_CHAR = "", r.NULL_CELL_WIDTH = 1, r.NULL_CELL_CODE = 0, r.WHITESPACE_CELL_CHAR = " ", r.WHITESPACE_CELL_WIDTH = 1, r.WHITESPACE_CELL_CODE = 32;
-      }, 4863: (O, r, o) => {
+      }, 4863: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.Marker = void 0;
         const c = o(8460), u = o(844);
         class n {
           get id() {
             return this._id;
           }
-          constructor(_) {
-            this.line = _, this.isDisposed = !1, this._disposables = [], this._id = n._nextId++, this._onDispose = this.register(new c.EventEmitter()), this.onDispose = this._onDispose.event;
+          constructor(f) {
+            this.line = f, this.isDisposed = !1, this._disposables = [], this._id = n._nextId++, this._onDispose = this.register(new c.EventEmitter()), this.onDispose = this._onDispose.event;
           }
           dispose() {
             this.isDisposed || (this.isDisposed = !0, this.line = -1, this._onDispose.fire(), (0, u.disposeArray)(this._disposables), this._disposables.length = 0);
           }
-          register(_) {
-            return this._disposables.push(_), _;
+          register(f) {
+            return this._disposables.push(f), f;
           }
         }
         r.Marker = n, n._nextId = 1;
-      }, 7116: (O, r) => {
+      }, 7116: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.DEFAULT_CHARSET = r.CHARSETS = void 0, r.CHARSETS = {}, r.DEFAULT_CHARSET = r.CHARSETS.B, r.CHARSETS[0] = { "`": "◆", a: "▒", b: "␉", c: "␌", d: "␍", e: "␊", f: "°", g: "±", h: "␤", i: "␋", j: "┘", k: "┐", l: "┌", m: "└", n: "┼", o: "⎺", p: "⎻", q: "─", r: "⎼", s: "⎽", t: "├", u: "┤", v: "┴", w: "┬", x: "│", y: "≤", z: "≥", "{": "π", "|": "≠", "}": "£", "~": "·" }, r.CHARSETS.A = { "#": "£" }, r.CHARSETS.B = void 0, r.CHARSETS[4] = { "#": "£", "@": "¾", "[": "ij", "\\": "½", "]": "|", "{": "¨", "|": "f", "}": "¼", "~": "´" }, r.CHARSETS.C = r.CHARSETS[5] = { "[": "Ä", "\\": "Ö", "]": "Å", "^": "Ü", "`": "é", "{": "ä", "|": "ö", "}": "å", "~": "ü" }, r.CHARSETS.R = { "#": "£", "@": "à", "[": "°", "\\": "ç", "]": "§", "{": "é", "|": "ù", "}": "è", "~": "¨" }, r.CHARSETS.Q = { "@": "à", "[": "â", "\\": "ç", "]": "ê", "^": "î", "`": "ô", "{": "é", "|": "ù", "}": "è", "~": "û" }, r.CHARSETS.K = { "@": "§", "[": "Ä", "\\": "Ö", "]": "Ü", "{": "ä", "|": "ö", "}": "ü", "~": "ß" }, r.CHARSETS.Y = { "#": "£", "@": "§", "[": "°", "\\": "ç", "]": "é", "`": "ù", "{": "à", "|": "ò", "}": "è", "~": "ì" }, r.CHARSETS.E = r.CHARSETS[6] = { "@": "Ä", "[": "Æ", "\\": "Ø", "]": "Å", "^": "Ü", "`": "ä", "{": "æ", "|": "ø", "}": "å", "~": "ü" }, r.CHARSETS.Z = { "#": "£", "@": "§", "[": "¡", "\\": "Ñ", "]": "¿", "{": "°", "|": "ñ", "}": "ç" }, r.CHARSETS.H = r.CHARSETS[7] = { "@": "É", "[": "Ä", "\\": "Ö", "]": "Å", "^": "Ü", "`": "é", "{": "ä", "|": "ö", "}": "å", "~": "ü" }, r.CHARSETS["="] = { "#": "ù", "@": "à", "[": "é", "\\": "ç", "]": "ê", "^": "î", _: "è", "`": "ô", "{": "ä", "|": "ö", "}": "ü", "~": "û" };
-      }, 2584: (O, r) => {
+      }, 2584: (A, r) => {
         var o, c, u;
         Object.defineProperty(r, "__esModule", { value: !0 }), r.C1_ESCAPED = r.C1 = r.C0 = void 0, (function(n) {
           n.NUL = "\0", n.SOH = "", n.STX = "", n.ETX = "", n.EOT = "", n.ENQ = "", n.ACK = "", n.BEL = "\x07", n.BS = "\b", n.HT = "	", n.LF = `
@@ -4646,10 +4646,10 @@ WARNING: This link could potentially be dangerous`)) {
         })(c || (r.C1 = c = {})), (function(n) {
           n.ST = `${o.ESC}\\`;
         })(u || (r.C1_ESCAPED = u = {}));
-      }, 7399: (O, r, o) => {
+      }, 7399: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.evaluateKeyboardEvent = void 0;
         const c = o(2584), u = { 48: ["0", ")"], 49: ["1", "!"], 50: ["2", "@"], 51: ["3", "#"], 52: ["4", "$"], 53: ["5", "%"], 54: ["6", "^"], 55: ["7", "&"], 56: ["8", "*"], 57: ["9", "("], 186: [";", ":"], 187: ["=", "+"], 188: [",", "<"], 189: ["-", "_"], 190: [".", ">"], 191: ["/", "?"], 192: ["`", "~"], 219: ["[", "{"], 220: ["\\", "|"], 221: ["]", "}"], 222: ["'", '"'] };
-        r.evaluateKeyboardEvent = function(n, d, _, p) {
+        r.evaluateKeyboardEvent = function(n, d, f, p) {
           const h = { type: 0, cancel: !1, key: void 0 }, s = (n.shiftKey ? 1 : 0) | (n.altKey ? 2 : 0) | (n.ctrlKey ? 4 : 0) | (n.metaKey ? 8 : 0);
           switch (n.keyCode) {
             case 0:
@@ -4673,19 +4673,19 @@ WARNING: This link could potentially be dangerous`)) {
               break;
             case 37:
               if (n.metaKey) break;
-              s ? (h.key = c.C0.ESC + "[1;" + (s + 1) + "D", h.key === c.C0.ESC + "[1;3D" && (h.key = c.C0.ESC + (_ ? "b" : "[1;5D"))) : h.key = d ? c.C0.ESC + "OD" : c.C0.ESC + "[D";
+              s ? (h.key = c.C0.ESC + "[1;" + (s + 1) + "D", h.key === c.C0.ESC + "[1;3D" && (h.key = c.C0.ESC + (f ? "b" : "[1;5D"))) : h.key = d ? c.C0.ESC + "OD" : c.C0.ESC + "[D";
               break;
             case 39:
               if (n.metaKey) break;
-              s ? (h.key = c.C0.ESC + "[1;" + (s + 1) + "C", h.key === c.C0.ESC + "[1;3C" && (h.key = c.C0.ESC + (_ ? "f" : "[1;5C"))) : h.key = d ? c.C0.ESC + "OC" : c.C0.ESC + "[C";
+              s ? (h.key = c.C0.ESC + "[1;" + (s + 1) + "C", h.key === c.C0.ESC + "[1;3C" && (h.key = c.C0.ESC + (f ? "f" : "[1;5C"))) : h.key = d ? c.C0.ESC + "OC" : c.C0.ESC + "[C";
               break;
             case 38:
               if (n.metaKey) break;
-              s ? (h.key = c.C0.ESC + "[1;" + (s + 1) + "A", _ || h.key !== c.C0.ESC + "[1;3A" || (h.key = c.C0.ESC + "[1;5A")) : h.key = d ? c.C0.ESC + "OA" : c.C0.ESC + "[A";
+              s ? (h.key = c.C0.ESC + "[1;" + (s + 1) + "A", f || h.key !== c.C0.ESC + "[1;3A" || (h.key = c.C0.ESC + "[1;5A")) : h.key = d ? c.C0.ESC + "OA" : c.C0.ESC + "[A";
               break;
             case 40:
               if (n.metaKey) break;
-              s ? (h.key = c.C0.ESC + "[1;" + (s + 1) + "B", _ || h.key !== c.C0.ESC + "[1;3B" || (h.key = c.C0.ESC + "[1;5B")) : h.key = d ? c.C0.ESC + "OB" : c.C0.ESC + "[B";
+              s ? (h.key = c.C0.ESC + "[1;" + (s + 1) + "B", f || h.key !== c.C0.ESC + "[1;3B" || (h.key = c.C0.ESC + "[1;5B")) : h.key = d ? c.C0.ESC + "OB" : c.C0.ESC + "[B";
               break;
             case 45:
               n.shiftKey || n.ctrlKey || (h.key = c.C0.ESC + "[2~");
@@ -4742,7 +4742,7 @@ WARNING: This link could potentially be dangerous`)) {
               h.key = s ? c.C0.ESC + "[24;" + (s + 1) + "~" : c.C0.ESC + "[24~";
               break;
             default:
-              if (!n.ctrlKey || n.shiftKey || n.altKey || n.metaKey) if (_ && !p || !n.altKey || n.metaKey) !_ || n.altKey || n.ctrlKey || n.shiftKey || !n.metaKey ? n.key && !n.ctrlKey && !n.altKey && !n.metaKey && n.keyCode >= 48 && n.key.length === 1 ? h.key = n.key : n.key && n.ctrlKey && (n.key === "_" && (h.key = c.C0.US), n.key === "@" && (h.key = c.C0.NUL)) : n.keyCode === 65 && (h.type = 1);
+              if (!n.ctrlKey || n.shiftKey || n.altKey || n.metaKey) if (f && !p || !n.altKey || n.metaKey) !f || n.altKey || n.ctrlKey || n.shiftKey || !n.metaKey ? n.key && !n.ctrlKey && !n.altKey && !n.metaKey && n.keyCode >= 48 && n.key.length === 1 ? h.key = n.key : n.key && n.ctrlKey && (n.key === "_" && (h.key = c.C0.US), n.key === "@" && (h.key = c.C0.NUL)) : n.keyCode === 65 && (h.type = 1);
               else {
                 const t = u[n.keyCode], e = t?.[n.shiftKey ? 1 : 0];
                 if (e) h.key = c.C0.ESC + e;
@@ -4760,14 +4760,14 @@ WARNING: This link could potentially be dangerous`)) {
           }
           return h;
         };
-      }, 482: (O, r) => {
+      }, 482: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.Utf8ToUtf32 = r.StringToUtf32 = r.utf32ToString = r.stringFromCodePoint = void 0, r.stringFromCodePoint = function(o) {
           return o > 65535 ? (o -= 65536, String.fromCharCode(55296 + (o >> 10)) + String.fromCharCode(o % 1024 + 56320)) : String.fromCharCode(o);
         }, r.utf32ToString = function(o, c = 0, u = o.length) {
           let n = "";
           for (let d = c; d < u; ++d) {
-            let _ = o[d];
-            _ > 65535 ? (_ -= 65536, n += String.fromCharCode(55296 + (_ >> 10)) + String.fromCharCode(_ % 1024 + 56320)) : n += String.fromCharCode(_);
+            let f = o[d];
+            f > 65535 ? (f -= 65536, n += String.fromCharCode(55296 + (f >> 10)) + String.fromCharCode(f % 1024 + 56320)) : n += String.fromCharCode(f);
           }
           return n;
         }, r.StringToUtf32 = class {
@@ -4782,14 +4782,14 @@ WARNING: This link could potentially be dangerous`)) {
             if (!u) return 0;
             let n = 0, d = 0;
             if (this._interim) {
-              const _ = o.charCodeAt(d++);
-              56320 <= _ && _ <= 57343 ? c[n++] = 1024 * (this._interim - 55296) + _ - 56320 + 65536 : (c[n++] = this._interim, c[n++] = _), this._interim = 0;
+              const f = o.charCodeAt(d++);
+              56320 <= f && f <= 57343 ? c[n++] = 1024 * (this._interim - 55296) + f - 56320 + 65536 : (c[n++] = this._interim, c[n++] = f), this._interim = 0;
             }
-            for (let _ = d; _ < u; ++_) {
-              const p = o.charCodeAt(_);
+            for (let f = d; f < u; ++f) {
+              const p = o.charCodeAt(f);
               if (55296 <= p && p <= 56319) {
-                if (++_ >= u) return this._interim = p, n;
-                const h = o.charCodeAt(_);
+                if (++f >= u) return this._interim = p, n;
+                const h = o.charCodeAt(f);
                 56320 <= h && h <= 57343 ? c[n++] = 1024 * (p - 55296) + h - 56320 + 65536 : (c[n++] = p, c[n++] = h);
               } else p !== 65279 && (c[n++] = p);
             }
@@ -4805,27 +4805,27 @@ WARNING: This link could potentially be dangerous`)) {
           decode(o, c) {
             const u = o.length;
             if (!u) return 0;
-            let n, d, _, p, h = 0, s = 0, t = 0;
+            let n, d, f, p, h = 0, s = 0, t = 0;
             if (this.interim[0]) {
               let a = !1, v = this.interim[0];
               v &= (224 & v) == 192 ? 31 : (240 & v) == 224 ? 15 : 7;
-              let f, g = 0;
-              for (; (f = 63 & this.interim[++g]) && g < 4; ) v <<= 6, v |= f;
+              let _, g = 0;
+              for (; (_ = 63 & this.interim[++g]) && g < 4; ) v <<= 6, v |= _;
               const l = (224 & this.interim[0]) == 192 ? 2 : (240 & this.interim[0]) == 224 ? 3 : 4, m = l - g;
               for (; t < m; ) {
                 if (t >= u) return 0;
-                if (f = o[t++], (192 & f) != 128) {
+                if (_ = o[t++], (192 & _) != 128) {
                   t--, a = !0;
                   break;
                 }
-                this.interim[g++] = f, v <<= 6, v |= 63 & f;
+                this.interim[g++] = _, v <<= 6, v |= 63 & _;
               }
               a || (l === 2 ? v < 128 ? t-- : c[h++] = v : l === 3 ? v < 2048 || v >= 55296 && v <= 57343 || v === 65279 || (c[h++] = v) : v < 65536 || v > 1114111 || (c[h++] = v)), this.interim.fill(0);
             }
             const e = u - 4;
             let i = t;
             for (; i < u; ) {
-              for (; !(!(i < e) || 128 & (n = o[i]) || 128 & (d = o[i + 1]) || 128 & (_ = o[i + 2]) || 128 & (p = o[i + 3])); ) c[h++] = n, c[h++] = d, c[h++] = _, c[h++] = p, i += 4;
+              for (; !(!(i < e) || 128 & (n = o[i]) || 128 & (d = o[i + 1]) || 128 & (f = o[i + 2]) || 128 & (p = o[i + 3])); ) c[h++] = n, c[h++] = d, c[h++] = f, c[h++] = p, i += 4;
               if (n = o[i++], n < 128) c[h++] = n;
               else if ((224 & n) == 192) {
                 if (i >= u) return this.interim[0] = n, h;
@@ -4845,11 +4845,11 @@ WARNING: This link could potentially be dangerous`)) {
                   continue;
                 }
                 if (i >= u) return this.interim[0] = n, this.interim[1] = d, h;
-                if (_ = o[i++], (192 & _) != 128) {
+                if (f = o[i++], (192 & f) != 128) {
                   i--;
                   continue;
                 }
-                if (s = (15 & n) << 12 | (63 & d) << 6 | 63 & _, s < 2048 || s >= 55296 && s <= 57343 || s === 65279) continue;
+                if (s = (15 & n) << 12 | (63 & d) << 6 | 63 & f, s < 2048 || s >= 55296 && s <= 57343 || s === 65279) continue;
                 c[h++] = s;
               } else if ((248 & n) == 240) {
                 if (i >= u) return this.interim[0] = n, h;
@@ -4858,23 +4858,23 @@ WARNING: This link could potentially be dangerous`)) {
                   continue;
                 }
                 if (i >= u) return this.interim[0] = n, this.interim[1] = d, h;
-                if (_ = o[i++], (192 & _) != 128) {
+                if (f = o[i++], (192 & f) != 128) {
                   i--;
                   continue;
                 }
-                if (i >= u) return this.interim[0] = n, this.interim[1] = d, this.interim[2] = _, h;
+                if (i >= u) return this.interim[0] = n, this.interim[1] = d, this.interim[2] = f, h;
                 if (p = o[i++], (192 & p) != 128) {
                   i--;
                   continue;
                 }
-                if (s = (7 & n) << 18 | (63 & d) << 12 | (63 & _) << 6 | 63 & p, s < 65536 || s > 1114111) continue;
+                if (s = (7 & n) << 18 | (63 & d) << 12 | (63 & f) << 6 | 63 & p, s < 65536 || s > 1114111) continue;
                 c[h++] = s;
               }
             }
             return h;
           }
         };
-      }, 225: (O, r, o) => {
+      }, 225: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.UnicodeV6 = void 0;
         const c = o(1480), u = [[768, 879], [1155, 1158], [1160, 1161], [1425, 1469], [1471, 1471], [1473, 1474], [1476, 1477], [1479, 1479], [1536, 1539], [1552, 1557], [1611, 1630], [1648, 1648], [1750, 1764], [1767, 1768], [1770, 1773], [1807, 1807], [1809, 1809], [1840, 1866], [1958, 1968], [2027, 2035], [2305, 2306], [2364, 2364], [2369, 2376], [2381, 2381], [2385, 2388], [2402, 2403], [2433, 2433], [2492, 2492], [2497, 2500], [2509, 2509], [2530, 2531], [2561, 2562], [2620, 2620], [2625, 2626], [2631, 2632], [2635, 2637], [2672, 2673], [2689, 2690], [2748, 2748], [2753, 2757], [2759, 2760], [2765, 2765], [2786, 2787], [2817, 2817], [2876, 2876], [2879, 2879], [2881, 2883], [2893, 2893], [2902, 2902], [2946, 2946], [3008, 3008], [3021, 3021], [3134, 3136], [3142, 3144], [3146, 3149], [3157, 3158], [3260, 3260], [3263, 3263], [3270, 3270], [3276, 3277], [3298, 3299], [3393, 3395], [3405, 3405], [3530, 3530], [3538, 3540], [3542, 3542], [3633, 3633], [3636, 3642], [3655, 3662], [3761, 3761], [3764, 3769], [3771, 3772], [3784, 3789], [3864, 3865], [3893, 3893], [3895, 3895], [3897, 3897], [3953, 3966], [3968, 3972], [3974, 3975], [3984, 3991], [3993, 4028], [4038, 4038], [4141, 4144], [4146, 4146], [4150, 4151], [4153, 4153], [4184, 4185], [4448, 4607], [4959, 4959], [5906, 5908], [5938, 5940], [5970, 5971], [6002, 6003], [6068, 6069], [6071, 6077], [6086, 6086], [6089, 6099], [6109, 6109], [6155, 6157], [6313, 6313], [6432, 6434], [6439, 6440], [6450, 6450], [6457, 6459], [6679, 6680], [6912, 6915], [6964, 6964], [6966, 6970], [6972, 6972], [6978, 6978], [7019, 7027], [7616, 7626], [7678, 7679], [8203, 8207], [8234, 8238], [8288, 8291], [8298, 8303], [8400, 8431], [12330, 12335], [12441, 12442], [43014, 43014], [43019, 43019], [43045, 43046], [64286, 64286], [65024, 65039], [65056, 65059], [65279, 65279], [65529, 65531]], n = [[68097, 68099], [68101, 68102], [68108, 68111], [68152, 68154], [68159, 68159], [119143, 119145], [119155, 119170], [119173, 119179], [119210, 119213], [119362, 119364], [917505, 917505], [917536, 917631], [917760, 917999]];
         let d;
@@ -4882,11 +4882,11 @@ WARNING: This link could potentially be dangerous`)) {
           constructor() {
             if (this.version = "6", !d) {
               d = new Uint8Array(65536), d.fill(1), d[0] = 0, d.fill(0, 1, 32), d.fill(0, 127, 160), d.fill(2, 4352, 4448), d[9001] = 2, d[9002] = 2, d.fill(2, 11904, 42192), d[12351] = 1, d.fill(2, 44032, 55204), d.fill(2, 63744, 64256), d.fill(2, 65040, 65050), d.fill(2, 65072, 65136), d.fill(2, 65280, 65377), d.fill(2, 65504, 65511);
-              for (let _ = 0; _ < u.length; ++_) d.fill(0, u[_][0], u[_][1] + 1);
+              for (let f = 0; f < u.length; ++f) d.fill(0, u[f][0], u[f][1] + 1);
             }
           }
-          wcwidth(_) {
-            return _ < 32 ? 0 : _ < 127 ? 1 : _ < 65536 ? d[_] : (function(p, h) {
+          wcwidth(f) {
+            return f < 32 ? 0 : f < 127 ? 1 : f < 65536 ? d[f] : (function(p, h) {
               let s, t = 0, e = h.length - 1;
               if (p < h[0][0] || p > h[e][1]) return !1;
               for (; e >= t; ) if (s = t + e >> 1, p > h[s][1]) t = s + 1;
@@ -4895,10 +4895,10 @@ WARNING: This link could potentially be dangerous`)) {
                 e = s - 1;
               }
               return !1;
-            })(_, n) ? 0 : _ >= 131072 && _ <= 196605 || _ >= 196608 && _ <= 262141 ? 2 : 1;
+            })(f, n) ? 0 : f >= 131072 && f <= 196605 || f >= 196608 && f <= 262141 ? 2 : 1;
           }
-          charProperties(_, p) {
-            let h = this.wcwidth(_), s = h === 0 && p !== 0;
+          charProperties(f, p) {
+            let h = this.wcwidth(f), s = h === 0 && p !== 0;
             if (s) {
               const t = c.UnicodeService.extractWidth(p);
               t === 0 ? s = !1 : t > h && (h = t);
@@ -4906,19 +4906,19 @@ WARNING: This link could potentially be dangerous`)) {
             return c.UnicodeService.createPropertyValue(0, h, s);
           }
         };
-      }, 5981: (O, r, o) => {
+      }, 5981: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.WriteBuffer = void 0;
         const c = o(8460), u = o(844);
         class n extends u.Disposable {
-          constructor(_) {
-            super(), this._action = _, this._writeBuffer = [], this._callbacks = [], this._pendingData = 0, this._bufferOffset = 0, this._isSyncWriting = !1, this._syncCalls = 0, this._didUserInput = !1, this._onWriteParsed = this.register(new c.EventEmitter()), this.onWriteParsed = this._onWriteParsed.event;
+          constructor(f) {
+            super(), this._action = f, this._writeBuffer = [], this._callbacks = [], this._pendingData = 0, this._bufferOffset = 0, this._isSyncWriting = !1, this._syncCalls = 0, this._didUserInput = !1, this._onWriteParsed = this.register(new c.EventEmitter()), this.onWriteParsed = this._onWriteParsed.event;
           }
           handleUserInput() {
             this._didUserInput = !0;
           }
-          writeSync(_, p) {
+          writeSync(f, p) {
             if (p !== void 0 && this._syncCalls > p) return void (this._syncCalls = 0);
-            if (this._pendingData += _.length, this._writeBuffer.push(_), this._callbacks.push(void 0), this._syncCalls++, this._isSyncWriting) return;
+            if (this._pendingData += f.length, this._writeBuffer.push(f), this._callbacks.push(void 0), this._syncCalls++, this._isSyncWriting) return;
             let h;
             for (this._isSyncWriting = !0; h = this._writeBuffer.shift(); ) {
               this._action(h);
@@ -4927,16 +4927,16 @@ WARNING: This link could potentially be dangerous`)) {
             }
             this._pendingData = 0, this._bufferOffset = 2147483647, this._isSyncWriting = !1, this._syncCalls = 0;
           }
-          write(_, p) {
+          write(f, p) {
             if (this._pendingData > 5e7) throw new Error("write data discarded, use flow control to avoid losing data");
             if (!this._writeBuffer.length) {
-              if (this._bufferOffset = 0, this._didUserInput) return this._didUserInput = !1, this._pendingData += _.length, this._writeBuffer.push(_), this._callbacks.push(p), void this._innerWrite();
+              if (this._bufferOffset = 0, this._didUserInput) return this._didUserInput = !1, this._pendingData += f.length, this._writeBuffer.push(f), this._callbacks.push(p), void this._innerWrite();
               setTimeout((() => this._innerWrite()));
             }
-            this._pendingData += _.length, this._writeBuffer.push(_), this._callbacks.push(p);
+            this._pendingData += f.length, this._writeBuffer.push(f), this._callbacks.push(p);
           }
-          _innerWrite(_ = 0, p = !0) {
-            const h = _ || Date.now();
+          _innerWrite(f = 0, p = !0) {
+            const h = f || Date.now();
             for (; this._writeBuffer.length > this._bufferOffset; ) {
               const s = this._writeBuffer[this._bufferOffset], t = this._action(s, p);
               if (t) {
@@ -4952,14 +4952,14 @@ WARNING: This link could potentially be dangerous`)) {
           }
         }
         r.WriteBuffer = n;
-      }, 5941: (O, r) => {
+      }, 5941: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.toRgbString = r.parseColor = void 0;
         const o = /^([\da-f])\/([\da-f])\/([\da-f])$|^([\da-f]{2})\/([\da-f]{2})\/([\da-f]{2})$|^([\da-f]{3})\/([\da-f]{3})\/([\da-f]{3})$|^([\da-f]{4})\/([\da-f]{4})\/([\da-f]{4})$/, c = /^[\da-f]+$/;
         function u(n, d) {
-          const _ = n.toString(16), p = _.length < 2 ? "0" + _ : _;
+          const f = n.toString(16), p = f.length < 2 ? "0" + f : f;
           switch (d) {
             case 4:
-              return _[0];
+              return f[0];
             case 8:
               return p;
             case 12:
@@ -4973,26 +4973,26 @@ WARNING: This link could potentially be dangerous`)) {
           let d = n.toLowerCase();
           if (d.indexOf("rgb:") === 0) {
             d = d.slice(4);
-            const _ = o.exec(d);
-            if (_) {
-              const p = _[1] ? 15 : _[4] ? 255 : _[7] ? 4095 : 65535;
-              return [Math.round(parseInt(_[1] || _[4] || _[7] || _[10], 16) / p * 255), Math.round(parseInt(_[2] || _[5] || _[8] || _[11], 16) / p * 255), Math.round(parseInt(_[3] || _[6] || _[9] || _[12], 16) / p * 255)];
+            const f = o.exec(d);
+            if (f) {
+              const p = f[1] ? 15 : f[4] ? 255 : f[7] ? 4095 : 65535;
+              return [Math.round(parseInt(f[1] || f[4] || f[7] || f[10], 16) / p * 255), Math.round(parseInt(f[2] || f[5] || f[8] || f[11], 16) / p * 255), Math.round(parseInt(f[3] || f[6] || f[9] || f[12], 16) / p * 255)];
             }
           } else if (d.indexOf("#") === 0 && (d = d.slice(1), c.exec(d) && [3, 6, 9, 12].includes(d.length))) {
-            const _ = d.length / 3, p = [0, 0, 0];
+            const f = d.length / 3, p = [0, 0, 0];
             for (let h = 0; h < 3; ++h) {
-              const s = parseInt(d.slice(_ * h, _ * h + _), 16);
-              p[h] = _ === 1 ? s << 4 : _ === 2 ? s : _ === 3 ? s >> 4 : s >> 8;
+              const s = parseInt(d.slice(f * h, f * h + f), 16);
+              p[h] = f === 1 ? s << 4 : f === 2 ? s : f === 3 ? s >> 4 : s >> 8;
             }
             return p;
           }
         }, r.toRgbString = function(n, d = 16) {
-          const [_, p, h] = n;
-          return `rgb:${u(_, d)}/${u(p, d)}/${u(h, d)}`;
+          const [f, p, h] = n;
+          return `rgb:${u(f, d)}/${u(p, d)}/${u(h, d)}`;
         };
-      }, 5770: (O, r) => {
+      }, 5770: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.PAYLOAD_LIMIT = void 0, r.PAYLOAD_LIMIT = 1e7;
-      }, 6351: (O, r, o) => {
+      }, 6351: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.DcsHandler = r.DcsParser = void 0;
         const c = o(482), u = o(8742), n = o(5770), d = [];
         r.DcsParser = class {
@@ -5042,13 +5042,13 @@ WARNING: This link could potentially be dangerous`)) {
             this._active = d, this._ident = 0;
           }
         };
-        const _ = new u.Params();
-        _.addParam(0), r.DcsHandler = class {
+        const f = new u.Params();
+        f.addParam(0), r.DcsHandler = class {
           constructor(p) {
-            this._handler = p, this._data = "", this._params = _, this._hitLimit = !1;
+            this._handler = p, this._data = "", this._params = f, this._hitLimit = !1;
           }
           hook(p) {
-            this._params = p.length > 1 || p.params[0] ? p.clone() : _, this._data = "", this._hitLimit = !1;
+            this._params = p.length > 1 || p.params[0] ? p.clone() : f, this._data = "", this._hitLimit = !1;
           }
           put(p, h, s) {
             this._hitLimit || (this._data += (0, c.utf32ToString)(p, h, s), this._data.length > n.PAYLOAD_LIMIT && (this._data = "", this._hitLimit = !0));
@@ -5056,14 +5056,14 @@ WARNING: This link could potentially be dangerous`)) {
           unhook(p) {
             let h = !1;
             if (this._hitLimit) h = !1;
-            else if (p && (h = this._handler(this._data, this._params), h instanceof Promise)) return h.then(((s) => (this._params = _, this._data = "", this._hitLimit = !1, s)));
-            return this._params = _, this._data = "", this._hitLimit = !1, h;
+            else if (p && (h = this._handler(this._data, this._params), h instanceof Promise)) return h.then(((s) => (this._params = f, this._data = "", this._hitLimit = !1, s)));
+            return this._params = f, this._data = "", this._hitLimit = !1, h;
           }
         };
-      }, 2015: (O, r, o) => {
+      }, 2015: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.EscapeSequenceParser = r.VT500_TRANSITION_TABLE = r.TransitionTable = void 0;
         const c = o(844), u = o(8742), n = o(6242), d = o(6351);
-        class _ {
+        class f {
           constructor(t) {
             this.table = new Uint8Array(t);
           }
@@ -5077,14 +5077,14 @@ WARNING: This link could potentially be dangerous`)) {
             for (let v = 0; v < t.length; v++) this.table[e << 8 | t[v]] = i << 4 | a;
           }
         }
-        r.TransitionTable = _;
+        r.TransitionTable = f;
         const p = 160;
         r.VT500_TRANSITION_TABLE = (function() {
-          const s = new _(4095), t = Array.apply(null, Array(256)).map(((g, l) => l)), e = (g, l) => t.slice(g, l), i = e(32, 127), a = e(0, 24);
+          const s = new f(4095), t = Array.apply(null, Array(256)).map(((g, l) => l)), e = (g, l) => t.slice(g, l), i = e(32, 127), a = e(0, 24);
           a.push(25), a.push.apply(a, e(28, 32));
           const v = e(0, 14);
-          let f;
-          for (f in s.setDefault(1, 0), s.addMany(i, 0, 2, 0), v) s.addMany([24, 26, 153, 154], f, 3, 0), s.addMany(e(128, 144), f, 3, 0), s.addMany(e(144, 152), f, 3, 0), s.add(156, f, 0, 0), s.add(27, f, 11, 1), s.add(157, f, 4, 8), s.addMany([152, 158, 159], f, 0, 7), s.add(155, f, 11, 3), s.add(144, f, 11, 9);
+          let _;
+          for (_ in s.setDefault(1, 0), s.addMany(i, 0, 2, 0), v) s.addMany([24, 26, 153, 154], _, 3, 0), s.addMany(e(128, 144), _, 3, 0), s.addMany(e(144, 152), _, 3, 0), s.add(156, _, 0, 0), s.add(27, _, 11, 1), s.add(157, _, 4, 8), s.addMany([152, 158, 159], _, 0, 7), s.add(155, _, 11, 3), s.add(144, _, 11, 9);
           return s.addMany(a, 0, 3, 0), s.addMany(a, 1, 3, 1), s.add(127, 1, 0, 1), s.addMany(a, 8, 0, 8), s.addMany(a, 3, 3, 3), s.add(127, 3, 0, 3), s.addMany(a, 4, 3, 4), s.add(127, 4, 0, 4), s.addMany(a, 6, 3, 6), s.addMany(a, 5, 3, 5), s.add(127, 5, 0, 5), s.addMany(a, 2, 3, 2), s.add(127, 2, 0, 2), s.add(93, 1, 4, 8), s.addMany(i, 8, 5, 8), s.add(127, 8, 5, 8), s.addMany([156, 27, 24, 26, 7], 8, 6, 0), s.addMany(e(28, 32), 8, 0, 8), s.addMany([88, 94, 95], 1, 0, 7), s.addMany(i, 7, 0, 7), s.addMany(a, 7, 0, 7), s.add(156, 7, 0, 0), s.add(127, 7, 0, 7), s.add(91, 1, 11, 3), s.addMany(e(64, 127), 3, 7, 0), s.addMany(e(48, 60), 3, 8, 4), s.addMany([60, 61, 62, 63], 3, 9, 4), s.addMany(e(48, 60), 4, 8, 4), s.addMany(e(64, 127), 4, 7, 0), s.addMany([60, 61, 62, 63], 4, 0, 6), s.addMany(e(32, 64), 6, 0, 6), s.add(127, 6, 0, 6), s.addMany(e(64, 127), 6, 0, 0), s.addMany(e(32, 48), 3, 9, 5), s.addMany(e(32, 48), 5, 9, 5), s.addMany(e(48, 64), 5, 0, 6), s.addMany(e(64, 127), 5, 7, 0), s.addMany(e(32, 48), 4, 9, 5), s.addMany(e(32, 48), 1, 9, 2), s.addMany(e(32, 48), 2, 9, 2), s.addMany(e(48, 127), 2, 10, 0), s.addMany(e(48, 80), 1, 10, 0), s.addMany(e(81, 88), 1, 10, 0), s.addMany([89, 90, 92], 1, 10, 0), s.addMany(e(96, 127), 1, 10, 0), s.add(80, 1, 11, 9), s.addMany(a, 9, 0, 9), s.add(127, 9, 0, 9), s.addMany(e(28, 32), 9, 0, 9), s.addMany(e(32, 48), 9, 9, 12), s.addMany(e(48, 60), 9, 8, 10), s.addMany([60, 61, 62, 63], 9, 9, 10), s.addMany(a, 11, 0, 11), s.addMany(e(32, 128), 11, 0, 11), s.addMany(e(28, 32), 11, 0, 11), s.addMany(a, 10, 0, 10), s.add(127, 10, 0, 10), s.addMany(e(28, 32), 10, 0, 10), s.addMany(e(48, 60), 10, 8, 10), s.addMany([60, 61, 62, 63], 10, 0, 11), s.addMany(e(32, 48), 10, 9, 12), s.addMany(a, 12, 0, 12), s.add(127, 12, 0, 12), s.addMany(e(28, 32), 12, 0, 12), s.addMany(e(32, 48), 12, 9, 12), s.addMany(e(48, 64), 12, 0, 11), s.addMany(e(64, 127), 12, 12, 13), s.addMany(e(64, 127), 10, 12, 13), s.addMany(e(64, 127), 9, 12, 13), s.addMany(a, 13, 13, 13), s.addMany(i, 13, 13, 13), s.add(127, 13, 0, 13), s.addMany([27, 156, 24, 26], 13, 14, 0), s.add(p, 0, 2, 0), s.add(p, 8, 5, 8), s.add(p, 6, 0, 6), s.add(p, 11, 0, 11), s.add(p, 13, 13, 13), s;
         })();
         class h extends c.Disposable {
@@ -5106,9 +5106,9 @@ WARNING: This link could potentially be dangerous`)) {
             if (t.intermediates) {
               if (t.intermediates.length > 2) throw new Error("only two bytes as intermediates are supported");
               for (let v = 0; v < t.intermediates.length; ++v) {
-                const f = t.intermediates.charCodeAt(v);
-                if (32 > f || f > 47) throw new Error("intermediate must be in range 0x20 .. 0x2f");
-                i <<= 8, i |= f;
+                const _ = t.intermediates.charCodeAt(v);
+                if (32 > _ || _ > 47) throw new Error("intermediate must be in range 0x20 .. 0x2f");
+                i <<= 8, i |= _;
               }
             }
             if (t.final.length !== 1) throw new Error("final must be a single byte");
@@ -5197,7 +5197,7 @@ WARNING: This link could potentially be dangerous`)) {
             this._parseStack.state = t, this._parseStack.handlers = e, this._parseStack.handlerPos = i, this._parseStack.transition = a, this._parseStack.chunkPos = v;
           }
           parse(t, e, i) {
-            let a, v = 0, f = 0, g = 0;
+            let a, v = 0, _ = 0, g = 0;
             if (this._parseStack.state) if (this._parseStack.state === 2) this._parseStack.state = 0, g = this._parseStack.chunkPos + 1;
             else {
               if (i === void 0 || this._parseStack.state === 1) throw this._parseStack.state = 1, new Error("improper continuation due to previous async handler, giving up parsing");
@@ -5227,7 +5227,7 @@ WARNING: This link could potentially be dangerous`)) {
               this._parseStack.state = 0, g = this._parseStack.chunkPos + 1, this.precedingJoinState = 0, this.currentState = 15 & this._parseStack.transition;
             }
             for (let l = g; l < e; ++l) {
-              switch (v = t[l], f = this._transitions.table[this.currentState << 8 | (v < 160 ? v : p)], f >> 4) {
+              switch (v = t[l], _ = this._transitions.table[this.currentState << 8 | (v < 160 ? v : p)], _ >> 4) {
                 case 2:
                   for (let b = l + 1; ; ++b) {
                     if (b >= e || (v = t[b]) < 32 || v > 126 && v < p) {
@@ -5259,7 +5259,7 @@ WARNING: This link could potentially be dangerous`)) {
                 case 7:
                   const m = this._csiHandlers[this._collect << 8 | v];
                   let E = m ? m.length - 1 : -1;
-                  for (; E >= 0 && (a = m[E](this._params), a !== !0); E--) if (a instanceof Promise) return this._preserveStack(3, m, E, f, l), a;
+                  for (; E >= 0 && (a = m[E](this._params), a !== !0); E--) if (a instanceof Promise) return this._preserveStack(3, m, E, _, l), a;
                   E < 0 && this._csiHandlerFb(this._collect << 8 | v, this._params), this.precedingJoinState = 0;
                   break;
                 case 8:
@@ -5281,9 +5281,9 @@ WARNING: This link could potentially be dangerous`)) {
                   this._collect <<= 8, this._collect |= v;
                   break;
                 case 10:
-                  const x = this._escHandlers[this._collect << 8 | v];
-                  let R = x ? x.length - 1 : -1;
-                  for (; R >= 0 && (a = x[R](), a !== !0); R--) if (a instanceof Promise) return this._preserveStack(4, x, R, f, l), a;
+                  const k = this._escHandlers[this._collect << 8 | v];
+                  let R = k ? k.length - 1 : -1;
+                  for (; R >= 0 && (a = k[R](), a !== !0); R--) if (a instanceof Promise) return this._preserveStack(4, k, R, _, l), a;
                   R < 0 && this._escHandlerFb(this._collect << 8 | v), this.precedingJoinState = 0;
                   break;
                 case 11:
@@ -5299,8 +5299,8 @@ WARNING: This link could potentially be dangerous`)) {
                   }
                   break;
                 case 14:
-                  if (a = this._dcsParser.unhook(v !== 24 && v !== 26), a) return this._preserveStack(6, [], 0, f, l), a;
-                  v === 27 && (f |= 1), this._params.reset(), this._params.addParam(0), this._collect = 0, this.precedingJoinState = 0;
+                  if (a = this._dcsParser.unhook(v !== 24 && v !== 26), a) return this._preserveStack(6, [], 0, _, l), a;
+                  v === 27 && (_ |= 1), this._params.reset(), this._params.addParam(0), this._collect = 0, this.precedingJoinState = 0;
                   break;
                 case 4:
                   this._oscParser.start();
@@ -5312,15 +5312,15 @@ WARNING: This link could potentially be dangerous`)) {
                   }
                   break;
                 case 6:
-                  if (a = this._oscParser.end(v !== 24 && v !== 26), a) return this._preserveStack(5, [], 0, f, l), a;
-                  v === 27 && (f |= 1), this._params.reset(), this._params.addParam(0), this._collect = 0, this.precedingJoinState = 0;
+                  if (a = this._oscParser.end(v !== 24 && v !== 26), a) return this._preserveStack(5, [], 0, _, l), a;
+                  v === 27 && (_ |= 1), this._params.reset(), this._params.addParam(0), this._collect = 0, this.precedingJoinState = 0;
               }
-              this.currentState = 15 & f;
+              this.currentState = 15 & _;
             }
           }
         }
         r.EscapeSequenceParser = h;
-      }, 6242: (O, r, o) => {
+      }, 6242: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.OscHandler = r.OscParser = void 0;
         const c = o(5770), u = o(482), n = [];
         r.OscParser = class {
@@ -5328,11 +5328,11 @@ WARNING: This link could potentially be dangerous`)) {
             this._state = 0, this._active = n, this._id = -1, this._handlers = /* @__PURE__ */ Object.create(null), this._handlerFb = () => {
             }, this._stack = { paused: !1, loopPosition: 0, fallThrough: !1 };
           }
-          registerHandler(d, _) {
+          registerHandler(d, f) {
             this._handlers[d] === void 0 && (this._handlers[d] = []);
             const p = this._handlers[d];
-            return p.push(_), { dispose: () => {
-              const h = p.indexOf(_);
+            return p.push(f), { dispose: () => {
+              const h = p.indexOf(f);
               h !== -1 && p.splice(h, 1);
             } };
           }
@@ -5354,17 +5354,17 @@ WARNING: This link could potentially be dangerous`)) {
             if (this._active = this._handlers[this._id] || n, this._active.length) for (let d = this._active.length - 1; d >= 0; d--) this._active[d].start();
             else this._handlerFb(this._id, "START");
           }
-          _put(d, _, p) {
-            if (this._active.length) for (let h = this._active.length - 1; h >= 0; h--) this._active[h].put(d, _, p);
-            else this._handlerFb(this._id, "PUT", (0, u.utf32ToString)(d, _, p));
+          _put(d, f, p) {
+            if (this._active.length) for (let h = this._active.length - 1; h >= 0; h--) this._active[h].put(d, f, p);
+            else this._handlerFb(this._id, "PUT", (0, u.utf32ToString)(d, f, p));
           }
           start() {
             this.reset(), this._state = 1;
           }
-          put(d, _, p) {
+          put(d, f, p) {
             if (this._state !== 3) {
-              if (this._state === 1) for (; _ < p; ) {
-                const h = d[_++];
+              if (this._state === 1) for (; f < p; ) {
+                const h = d[f++];
                 if (h === 59) {
                   this._state = 2, this._start();
                   break;
@@ -5372,14 +5372,14 @@ WARNING: This link could potentially be dangerous`)) {
                 if (h < 48 || 57 < h) return void (this._state = 3);
                 this._id === -1 && (this._id = 0), this._id = 10 * this._id + h - 48;
               }
-              this._state === 2 && p - _ > 0 && this._put(d, _, p);
+              this._state === 2 && p - f > 0 && this._put(d, f, p);
             }
           }
-          end(d, _ = !0) {
+          end(d, f = !0) {
             if (this._state !== 0) {
               if (this._state !== 3) if (this._state === 1 && this._start(), this._active.length) {
                 let p = !1, h = this._active.length - 1, s = !1;
-                if (this._stack.paused && (h = this._stack.loopPosition - 1, p = _, s = this._stack.fallThrough, this._stack.paused = !1), !s && p === !1) {
+                if (this._stack.paused && (h = this._stack.loopPosition - 1, p = f, s = this._stack.fallThrough, this._stack.paused = !1), !s && p === !1) {
                   for (; h >= 0 && (p = this._active[h].end(d), p !== !0); h--) if (p instanceof Promise) return this._stack.paused = !0, this._stack.loopPosition = h, this._stack.fallThrough = !1, p;
                   h--;
                 }
@@ -5395,25 +5395,25 @@ WARNING: This link could potentially be dangerous`)) {
           start() {
             this._data = "", this._hitLimit = !1;
           }
-          put(d, _, p) {
-            this._hitLimit || (this._data += (0, u.utf32ToString)(d, _, p), this._data.length > c.PAYLOAD_LIMIT && (this._data = "", this._hitLimit = !0));
+          put(d, f, p) {
+            this._hitLimit || (this._data += (0, u.utf32ToString)(d, f, p), this._data.length > c.PAYLOAD_LIMIT && (this._data = "", this._hitLimit = !0));
           }
           end(d) {
-            let _ = !1;
-            if (this._hitLimit) _ = !1;
-            else if (d && (_ = this._handler(this._data), _ instanceof Promise)) return _.then(((p) => (this._data = "", this._hitLimit = !1, p)));
-            return this._data = "", this._hitLimit = !1, _;
+            let f = !1;
+            if (this._hitLimit) f = !1;
+            else if (d && (f = this._handler(this._data), f instanceof Promise)) return f.then(((p) => (this._data = "", this._hitLimit = !1, p)));
+            return this._data = "", this._hitLimit = !1, f;
           }
         };
-      }, 8742: (O, r) => {
+      }, 8742: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.Params = void 0;
         const o = 2147483647;
         class c {
           static fromArray(n) {
             const d = new c();
             if (!n.length) return d;
-            for (let _ = Array.isArray(n[0]) ? 1 : 0; _ < n.length; ++_) {
-              const p = n[_];
+            for (let f = Array.isArray(n[0]) ? 1 : 0; f < n.length; ++f) {
+              const p = n[f];
               if (Array.isArray(p)) for (let h = 0; h < p.length; ++h) d.addSubParam(p[h]);
               else d.addParam(p);
             }
@@ -5431,8 +5431,8 @@ WARNING: This link could potentially be dangerous`)) {
             const n = [];
             for (let d = 0; d < this.length; ++d) {
               n.push(this.params[d]);
-              const _ = this._subParamsIdx[d] >> 8, p = 255 & this._subParamsIdx[d];
-              p - _ > 0 && n.push(Array.prototype.slice.call(this._subParams, _, p));
+              const f = this._subParamsIdx[d] >> 8, p = 255 & this._subParamsIdx[d];
+              p - f > 0 && n.push(Array.prototype.slice.call(this._subParams, f, p));
             }
             return n;
           }
@@ -5457,26 +5457,26 @@ WARNING: This link could potentially be dangerous`)) {
             return (255 & this._subParamsIdx[n]) - (this._subParamsIdx[n] >> 8) > 0;
           }
           getSubParams(n) {
-            const d = this._subParamsIdx[n] >> 8, _ = 255 & this._subParamsIdx[n];
-            return _ - d > 0 ? this._subParams.subarray(d, _) : null;
+            const d = this._subParamsIdx[n] >> 8, f = 255 & this._subParamsIdx[n];
+            return f - d > 0 ? this._subParams.subarray(d, f) : null;
           }
           getSubParamsAll() {
             const n = {};
             for (let d = 0; d < this.length; ++d) {
-              const _ = this._subParamsIdx[d] >> 8, p = 255 & this._subParamsIdx[d];
-              p - _ > 0 && (n[d] = this._subParams.slice(_, p));
+              const f = this._subParamsIdx[d] >> 8, p = 255 & this._subParamsIdx[d];
+              p - f > 0 && (n[d] = this._subParams.slice(f, p));
             }
             return n;
           }
           addDigit(n) {
             let d;
             if (this._rejectDigits || !(d = this._digitIsSub ? this._subParamsLength : this.length) || this._digitIsSub && this._rejectSubDigits) return;
-            const _ = this._digitIsSub ? this._subParams : this.params, p = _[d - 1];
-            _[d - 1] = ~p ? Math.min(10 * p + n, o) : n;
+            const f = this._digitIsSub ? this._subParams : this.params, p = f[d - 1];
+            f[d - 1] = ~p ? Math.min(10 * p + n, o) : n;
           }
         }
         r.Params = c;
-      }, 5741: (O, r) => {
+      }, 5741: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.AddonManager = void 0, r.AddonManager = class {
           constructor() {
             this._addons = [];
@@ -5499,7 +5499,7 @@ WARNING: This link could potentially be dangerous`)) {
             o.isDisposed = !0, o.dispose.apply(o.instance), this._addons.splice(c, 1);
           }
         };
-      }, 8771: (O, r, o) => {
+      }, 8771: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.BufferApiView = void 0;
         const c = o(3785), u = o(511);
         r.BufferApiView = class {
@@ -5532,7 +5532,7 @@ WARNING: This link could potentially be dangerous`)) {
             return new u.CellData();
           }
         };
-      }, 3785: (O, r, o) => {
+      }, 3785: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.BufferLineApiView = void 0;
         const c = o(511);
         r.BufferLineApiView = class {
@@ -5552,7 +5552,7 @@ WARNING: This link could potentially be dangerous`)) {
             return this._line.translateToString(u, n, d);
           }
         };
-      }, 8285: (O, r, o) => {
+      }, 8285: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.BufferNamespaceApi = void 0;
         const c = o(8771), u = o(8460), n = o(844);
         class d extends n.Disposable {
@@ -5572,7 +5572,7 @@ WARNING: This link could potentially be dangerous`)) {
           }
         }
         r.BufferNamespaceApi = d;
-      }, 7975: (O, r) => {
+      }, 7975: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.ParserApi = void 0, r.ParserApi = class {
           constructor(o) {
             this._core = o;
@@ -5602,7 +5602,7 @@ WARNING: This link could potentially be dangerous`)) {
             return this.registerOscHandler(o, c);
           }
         };
-      }, 7090: (O, r) => {
+      }, 7090: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.UnicodeApi = void 0, r.UnicodeApi = class {
           constructor(o) {
             this._core = o;
@@ -5620,26 +5620,26 @@ WARNING: This link could potentially be dangerous`)) {
             this._core.unicodeService.activeVersion = o;
           }
         };
-      }, 744: function(O, r, o) {
+      }, 744: function(A, r, o) {
         var c = this && this.__decorate || function(s, t, e, i) {
-          var a, v = arguments.length, f = v < 3 ? t : i === null ? i = Object.getOwnPropertyDescriptor(t, e) : i;
-          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") f = Reflect.decorate(s, t, e, i);
-          else for (var g = s.length - 1; g >= 0; g--) (a = s[g]) && (f = (v < 3 ? a(f) : v > 3 ? a(t, e, f) : a(t, e)) || f);
-          return v > 3 && f && Object.defineProperty(t, e, f), f;
+          var a, v = arguments.length, _ = v < 3 ? t : i === null ? i = Object.getOwnPropertyDescriptor(t, e) : i;
+          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") _ = Reflect.decorate(s, t, e, i);
+          else for (var g = s.length - 1; g >= 0; g--) (a = s[g]) && (_ = (v < 3 ? a(_) : v > 3 ? a(t, e, _) : a(t, e)) || _);
+          return v > 3 && _ && Object.defineProperty(t, e, _), _;
         }, u = this && this.__param || function(s, t) {
           return function(e, i) {
             t(e, i, s);
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.BufferService = r.MINIMUM_ROWS = r.MINIMUM_COLS = void 0;
-        const n = o(8460), d = o(844), _ = o(5295), p = o(2585);
+        const n = o(8460), d = o(844), f = o(5295), p = o(2585);
         r.MINIMUM_COLS = 2, r.MINIMUM_ROWS = 1;
         let h = r.BufferService = class extends d.Disposable {
           get buffer() {
             return this.buffers.active;
           }
           constructor(s) {
-            super(), this.isUserScrolling = !1, this._onResize = this.register(new n.EventEmitter()), this.onResize = this._onResize.event, this._onScroll = this.register(new n.EventEmitter()), this.onScroll = this._onScroll.event, this.cols = Math.max(s.rawOptions.cols || 0, r.MINIMUM_COLS), this.rows = Math.max(s.rawOptions.rows || 0, r.MINIMUM_ROWS), this.buffers = this.register(new _.BufferSet(s, this));
+            super(), this.isUserScrolling = !1, this._onResize = this.register(new n.EventEmitter()), this.onResize = this._onResize.event, this._onScroll = this.register(new n.EventEmitter()), this.onScroll = this._onScroll.event, this.cols = Math.max(s.rawOptions.cols || 0, r.MINIMUM_COLS), this.rows = Math.max(s.rawOptions.rows || 0, r.MINIMUM_ROWS), this.buffers = this.register(new f.BufferSet(s, this));
           }
           resize(s, t) {
             this.cols = s, this.rows = t, this.buffers.resize(s, t), this._onResize.fire({ cols: s, rows: t });
@@ -5653,11 +5653,11 @@ WARNING: This link could potentially be dangerous`)) {
             i = this._cachedBlankLine, i && i.length === this.cols && i.getFg(0) === s.fg && i.getBg(0) === s.bg || (i = e.getBlankLine(s, t), this._cachedBlankLine = i), i.isWrapped = t;
             const a = e.ybase + e.scrollTop, v = e.ybase + e.scrollBottom;
             if (e.scrollTop === 0) {
-              const f = e.lines.isFull;
-              v === e.lines.length - 1 ? f ? e.lines.recycle().copyFrom(i) : e.lines.push(i.clone()) : e.lines.splice(v + 1, 0, i.clone()), f ? this.isUserScrolling && (e.ydisp = Math.max(e.ydisp - 1, 0)) : (e.ybase++, this.isUserScrolling || e.ydisp++);
+              const _ = e.lines.isFull;
+              v === e.lines.length - 1 ? _ ? e.lines.recycle().copyFrom(i) : e.lines.push(i.clone()) : e.lines.splice(v + 1, 0, i.clone()), _ ? this.isUserScrolling && (e.ydisp = Math.max(e.ydisp - 1, 0)) : (e.ybase++, this.isUserScrolling || e.ydisp++);
             } else {
-              const f = v - a + 1;
-              e.lines.shiftElements(a + 1, f - 1, -1), e.lines.set(v, i.clone());
+              const _ = v - a + 1;
+              e.lines.shiftElements(a + 1, _ - 1, -1), e.lines.set(v, i.clone());
             }
             this.isUserScrolling || (e.ydisp = e.ybase), this._onScroll.fire(e.ydisp);
           }
@@ -5672,7 +5672,7 @@ WARNING: This link could potentially be dangerous`)) {
           }
         };
         r.BufferService = h = c([u(0, p.IOptionsService)], h);
-      }, 7994: (O, r) => {
+      }, 7994: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.CharsetService = void 0, r.CharsetService = class {
           constructor() {
             this.glevel = 0, this._charsets = [];
@@ -5687,19 +5687,19 @@ WARNING: This link could potentially be dangerous`)) {
             this._charsets[o] = c, this.glevel === o && (this.charset = c);
           }
         };
-      }, 1753: function(O, r, o) {
-        var c = this && this.__decorate || function(i, a, v, f) {
-          var g, l = arguments.length, m = l < 3 ? a : f === null ? f = Object.getOwnPropertyDescriptor(a, v) : f;
-          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") m = Reflect.decorate(i, a, v, f);
+      }, 1753: function(A, r, o) {
+        var c = this && this.__decorate || function(i, a, v, _) {
+          var g, l = arguments.length, m = l < 3 ? a : _ === null ? _ = Object.getOwnPropertyDescriptor(a, v) : _;
+          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") m = Reflect.decorate(i, a, v, _);
           else for (var E = i.length - 1; E >= 0; E--) (g = i[E]) && (m = (l < 3 ? g(m) : l > 3 ? g(a, v, m) : g(a, v)) || m);
           return l > 3 && m && Object.defineProperty(a, v, m), m;
         }, u = this && this.__param || function(i, a) {
-          return function(v, f) {
-            a(v, f, i);
+          return function(v, _) {
+            a(v, _, i);
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.CoreMouseService = void 0;
-        const n = o(2585), d = o(8460), _ = o(844), p = { NONE: { events: 0, restrict: () => !1 }, X10: { events: 1, restrict: (i) => i.button !== 4 && i.action === 1 && (i.ctrl = !1, i.alt = !1, i.shift = !1, !0) }, VT200: { events: 19, restrict: (i) => i.action !== 32 }, DRAG: { events: 23, restrict: (i) => i.action !== 32 || i.button !== 3 }, ANY: { events: 31, restrict: (i) => !0 } };
+        const n = o(2585), d = o(8460), f = o(844), p = { NONE: { events: 0, restrict: () => !1 }, X10: { events: 1, restrict: (i) => i.button !== 4 && i.action === 1 && (i.ctrl = !1, i.alt = !1, i.shift = !1, !0) }, VT200: { events: 19, restrict: (i) => i.action !== 32 }, DRAG: { events: 23, restrict: (i) => i.action !== 32 || i.button !== 3 }, ANY: { events: 31, restrict: (i) => !0 } };
         function h(i, a) {
           let v = (i.ctrl ? 16 : 0) | (i.shift ? 4 : 0) | (i.alt ? 8 : 0);
           return i.button === 4 ? (v |= 64, v |= i.action) : (v |= 3 & i.button, 4 & i.button && (v |= 64), 8 & i.button && (v |= 128), i.action === 32 ? v |= 32 : i.action !== 0 || a || (v |= 3)), v;
@@ -5714,7 +5714,7 @@ WARNING: This link could potentially be dangerous`)) {
           const a = i.action === 0 && i.button !== 4 ? "m" : "M";
           return `\x1B[<${h(i, !0)};${i.x};${i.y}${a}`;
         } };
-        let e = r.CoreMouseService = class extends _.Disposable {
+        let e = r.CoreMouseService = class extends f.Disposable {
           constructor(i, a) {
             super(), this._bufferService = i, this._coreService = a, this._protocols = {}, this._encodings = {}, this._activeProtocol = "", this._activeEncoding = "", this._lastEvent = null, this._onProtocolChange = this.register(new d.EventEmitter()), this.onProtocolChange = this._onProtocolChange.event;
             for (const v of Object.keys(p)) this.addProtocol(v, p[v]);
@@ -5763,11 +5763,11 @@ WARNING: This link could potentially be dangerous`)) {
           }
         };
         r.CoreMouseService = e = c([u(0, n.IBufferService), u(1, n.ICoreService)], e);
-      }, 6975: function(O, r, o) {
+      }, 6975: function(A, r, o) {
         var c = this && this.__decorate || function(e, i, a, v) {
-          var f, g = arguments.length, l = g < 3 ? i : v === null ? v = Object.getOwnPropertyDescriptor(i, a) : v;
+          var _, g = arguments.length, l = g < 3 ? i : v === null ? v = Object.getOwnPropertyDescriptor(i, a) : v;
           if (typeof Reflect == "object" && typeof Reflect.decorate == "function") l = Reflect.decorate(e, i, a, v);
-          else for (var m = e.length - 1; m >= 0; m--) (f = e[m]) && (l = (g < 3 ? f(l) : g > 3 ? f(i, a, l) : f(i, a)) || l);
+          else for (var m = e.length - 1; m >= 0; m--) (_ = e[m]) && (l = (g < 3 ? _(l) : g > 3 ? _(i, a, l) : _(i, a)) || l);
           return g > 3 && l && Object.defineProperty(i, a, l), l;
         }, u = this && this.__param || function(e, i) {
           return function(a, v) {
@@ -5775,8 +5775,8 @@ WARNING: This link could potentially be dangerous`)) {
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.CoreService = void 0;
-        const n = o(1439), d = o(8460), _ = o(844), p = o(2585), h = Object.freeze({ insertMode: !1 }), s = Object.freeze({ applicationCursorKeys: !1, applicationKeypad: !1, bracketedPasteMode: !1, origin: !1, reverseWraparound: !1, sendFocus: !1, wraparound: !0 });
-        let t = r.CoreService = class extends _.Disposable {
+        const n = o(1439), d = o(8460), f = o(844), p = o(2585), h = Object.freeze({ insertMode: !1 }), s = Object.freeze({ applicationCursorKeys: !1, applicationKeypad: !1, bracketedPasteMode: !1, origin: !1, reverseWraparound: !1, sendFocus: !1, wraparound: !0 });
+        let t = r.CoreService = class extends f.Disposable {
           constructor(e, i, a) {
             super(), this._bufferService = e, this._logService = i, this._optionsService = a, this.isCursorInitialized = !1, this.isCursorHidden = !1, this._onData = this.register(new d.EventEmitter()), this.onData = this._onData.event, this._onUserInput = this.register(new d.EventEmitter()), this.onUserInput = this._onUserInput.event, this._onBinary = this.register(new d.EventEmitter()), this.onBinary = this._onBinary.event, this._onRequestScrollToBottom = this.register(new d.EventEmitter()), this.onRequestScrollToBottom = this._onRequestScrollToBottom.event, this.modes = (0, n.clone)(h), this.decPrivateModes = (0, n.clone)(s);
           }
@@ -5793,10 +5793,10 @@ WARNING: This link could potentially be dangerous`)) {
           }
         };
         r.CoreService = t = c([u(0, p.IBufferService), u(1, p.ILogService), u(2, p.IOptionsService)], t);
-      }, 9074: (O, r, o) => {
+      }, 9074: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.DecorationService = void 0;
         const c = o(8055), u = o(8460), n = o(844), d = o(6106);
-        let _ = 0, p = 0;
+        let f = 0, p = 0;
         class h extends n.Disposable {
           get decorations() {
             return this._decorations.values();
@@ -5820,12 +5820,12 @@ WARNING: This link could potentially be dangerous`)) {
             this._decorations.clear();
           }
           *getDecorationsAtCell(e, i, a) {
-            let v = 0, f = 0;
-            for (const g of this._decorations.getKeyIterator(i)) v = g.options.x ?? 0, f = v + (g.options.width ?? 1), e >= v && e < f && (!a || (g.options.layer ?? "bottom") === a) && (yield g);
+            let v = 0, _ = 0;
+            for (const g of this._decorations.getKeyIterator(i)) v = g.options.x ?? 0, _ = v + (g.options.width ?? 1), e >= v && e < _ && (!a || (g.options.layer ?? "bottom") === a) && (yield g);
           }
           forEachDecorationAtCell(e, i, a, v) {
-            this._decorations.forEachByKey(i, ((f) => {
-              _ = f.options.x ?? 0, p = _ + (f.options.width ?? 1), e >= _ && e < p && (!a || (f.options.layer ?? "bottom") === a) && v(f);
+            this._decorations.forEachByKey(i, ((_) => {
+              f = _.options.x ?? 0, p = f + (_.options.width ?? 1), e >= f && e < p && (!a || (_.options.layer ?? "bottom") === a) && v(_);
             }));
           }
         }
@@ -5847,63 +5847,63 @@ WARNING: This link could potentially be dangerous`)) {
             this._onDispose.fire(), super.dispose();
           }
         }
-      }, 4348: (O, r, o) => {
+      }, 4348: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.InstantiationService = r.ServiceCollection = void 0;
         const c = o(2585), u = o(8343);
         class n {
-          constructor(..._) {
+          constructor(...f) {
             this._entries = /* @__PURE__ */ new Map();
-            for (const [p, h] of _) this.set(p, h);
+            for (const [p, h] of f) this.set(p, h);
           }
-          set(_, p) {
-            const h = this._entries.get(_);
-            return this._entries.set(_, p), h;
+          set(f, p) {
+            const h = this._entries.get(f);
+            return this._entries.set(f, p), h;
           }
-          forEach(_) {
-            for (const [p, h] of this._entries.entries()) _(p, h);
+          forEach(f) {
+            for (const [p, h] of this._entries.entries()) f(p, h);
           }
-          has(_) {
-            return this._entries.has(_);
+          has(f) {
+            return this._entries.has(f);
           }
-          get(_) {
-            return this._entries.get(_);
+          get(f) {
+            return this._entries.get(f);
           }
         }
         r.ServiceCollection = n, r.InstantiationService = class {
           constructor() {
             this._services = new n(), this._services.set(c.IInstantiationService, this);
           }
-          setService(d, _) {
-            this._services.set(d, _);
+          setService(d, f) {
+            this._services.set(d, f);
           }
           getService(d) {
             return this._services.get(d);
           }
-          createInstance(d, ..._) {
+          createInstance(d, ...f) {
             const p = (0, u.getServiceDependencies)(d).sort(((t, e) => t.index - e.index)), h = [];
             for (const t of p) {
               const e = this._services.get(t.id);
               if (!e) throw new Error(`[createInstance] ${d.name} depends on UNKNOWN service ${t.id}.`);
               h.push(e);
             }
-            const s = p.length > 0 ? p[0].index : _.length;
-            if (_.length !== s) throw new Error(`[createInstance] First service dependency of ${d.name} at position ${s + 1} conflicts with ${_.length} static arguments`);
-            return new d(..._, ...h);
+            const s = p.length > 0 ? p[0].index : f.length;
+            if (f.length !== s) throw new Error(`[createInstance] First service dependency of ${d.name} at position ${s + 1} conflicts with ${f.length} static arguments`);
+            return new d(...f, ...h);
           }
         };
-      }, 7866: function(O, r, o) {
+      }, 7866: function(A, r, o) {
         var c = this && this.__decorate || function(s, t, e, i) {
-          var a, v = arguments.length, f = v < 3 ? t : i === null ? i = Object.getOwnPropertyDescriptor(t, e) : i;
-          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") f = Reflect.decorate(s, t, e, i);
-          else for (var g = s.length - 1; g >= 0; g--) (a = s[g]) && (f = (v < 3 ? a(f) : v > 3 ? a(t, e, f) : a(t, e)) || f);
-          return v > 3 && f && Object.defineProperty(t, e, f), f;
+          var a, v = arguments.length, _ = v < 3 ? t : i === null ? i = Object.getOwnPropertyDescriptor(t, e) : i;
+          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") _ = Reflect.decorate(s, t, e, i);
+          else for (var g = s.length - 1; g >= 0; g--) (a = s[g]) && (_ = (v < 3 ? a(_) : v > 3 ? a(t, e, _) : a(t, e)) || _);
+          return v > 3 && _ && Object.defineProperty(t, e, _), _;
         }, u = this && this.__param || function(s, t) {
           return function(e, i) {
             t(e, i, s);
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.traceCall = r.setTraceLogger = r.LogService = void 0;
-        const n = o(844), d = o(2585), _ = { trace: d.LogLevelEnum.TRACE, debug: d.LogLevelEnum.DEBUG, info: d.LogLevelEnum.INFO, warn: d.LogLevelEnum.WARN, error: d.LogLevelEnum.ERROR, off: d.LogLevelEnum.OFF };
+        const n = o(844), d = o(2585), f = { trace: d.LogLevelEnum.TRACE, debug: d.LogLevelEnum.DEBUG, info: d.LogLevelEnum.INFO, warn: d.LogLevelEnum.WARN, error: d.LogLevelEnum.ERROR, off: d.LogLevelEnum.OFF };
         let p, h = r.LogService = class extends n.Disposable {
           get logLevel() {
             return this._logLevel;
@@ -5912,7 +5912,7 @@ WARNING: This link could potentially be dangerous`)) {
             super(), this._optionsService = s, this._logLevel = d.LogLevelEnum.OFF, this._updateLogLevel(), this.register(this._optionsService.onSpecificOptionChange("logLevel", (() => this._updateLogLevel()))), p = this;
           }
           _updateLogLevel() {
-            this._logLevel = _[this._optionsService.rawOptions.logLevel];
+            this._logLevel = f[this._optionsService.rawOptions.logLevel];
           }
           _evalLazyOptionalParams(s) {
             for (let t = 0; t < s.length; t++) typeof s[t] == "function" && (s[t] = s[t]());
@@ -5943,17 +5943,17 @@ WARNING: This link could potentially be dangerous`)) {
           const i = e.value;
           e.value = function(...a) {
             if (p.logLevel !== d.LogLevelEnum.TRACE) return i.apply(this, a);
-            p.trace(`GlyphRenderer#${i.name}(${a.map(((f) => JSON.stringify(f))).join(", ")})`);
+            p.trace(`GlyphRenderer#${i.name}(${a.map(((_) => JSON.stringify(_))).join(", ")})`);
             const v = i.apply(this, a);
             return p.trace(`GlyphRenderer#${i.name} return`, v), v;
           };
         };
-      }, 7302: (O, r, o) => {
+      }, 7302: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.OptionsService = r.DEFAULT_OPTIONS = void 0;
         const c = o(8460), u = o(844), n = o(6114);
         r.DEFAULT_OPTIONS = { cols: 80, rows: 24, cursorBlink: !1, cursorStyle: "block", cursorWidth: 1, cursorInactiveStyle: "outline", customGlyphs: !0, drawBoldTextInBrightColors: !0, documentOverride: null, fastScrollModifier: "alt", fastScrollSensitivity: 5, fontFamily: "courier-new, courier, monospace", fontSize: 15, fontWeight: "normal", fontWeightBold: "bold", ignoreBracketedPasteMode: !1, lineHeight: 1, letterSpacing: 0, linkHandler: null, logLevel: "info", logger: null, scrollback: 1e3, scrollOnUserInput: !0, scrollSensitivity: 1, screenReaderMode: !1, smoothScrollDuration: 0, macOptionIsMeta: !1, macOptionClickForcesSelection: !1, minimumContrastRatio: 1, disableStdin: !1, allowProposedApi: !1, allowTransparency: !1, tabStopWidth: 8, theme: {}, rescaleOverlappingGlyphs: !1, rightClickSelectsWord: n.isMac, windowOptions: {}, windowsMode: !1, windowsPty: {}, wordSeparator: " ()[]{}',\"`", altClickMovesCursor: !0, convertEol: !1, termName: "xterm", cancelEvents: !1, overviewRulerWidth: 0 };
         const d = ["normal", "bold", "100", "200", "300", "400", "500", "600", "700", "800", "900"];
-        class _ extends u.Disposable {
+        class f extends u.Disposable {
           constructor(h) {
             super(), this._onOptionChange = this.register(new c.EventEmitter()), this.onOptionChange = this._onOptionChange.event;
             const s = { ...r.DEFAULT_OPTIONS };
@@ -6031,62 +6031,62 @@ WARNING: This link could potentially be dangerous`)) {
             return s;
           }
         }
-        r.OptionsService = _;
-      }, 2660: function(O, r, o) {
-        var c = this && this.__decorate || function(_, p, h, s) {
+        r.OptionsService = f;
+      }, 2660: function(A, r, o) {
+        var c = this && this.__decorate || function(f, p, h, s) {
           var t, e = arguments.length, i = e < 3 ? p : s === null ? s = Object.getOwnPropertyDescriptor(p, h) : s;
-          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") i = Reflect.decorate(_, p, h, s);
-          else for (var a = _.length - 1; a >= 0; a--) (t = _[a]) && (i = (e < 3 ? t(i) : e > 3 ? t(p, h, i) : t(p, h)) || i);
+          if (typeof Reflect == "object" && typeof Reflect.decorate == "function") i = Reflect.decorate(f, p, h, s);
+          else for (var a = f.length - 1; a >= 0; a--) (t = f[a]) && (i = (e < 3 ? t(i) : e > 3 ? t(p, h, i) : t(p, h)) || i);
           return e > 3 && i && Object.defineProperty(p, h, i), i;
-        }, u = this && this.__param || function(_, p) {
+        }, u = this && this.__param || function(f, p) {
           return function(h, s) {
-            p(h, s, _);
+            p(h, s, f);
           };
         };
         Object.defineProperty(r, "__esModule", { value: !0 }), r.OscLinkService = void 0;
         const n = o(2585);
         let d = r.OscLinkService = class {
-          constructor(_) {
-            this._bufferService = _, this._nextId = 1, this._entriesWithId = /* @__PURE__ */ new Map(), this._dataByLinkId = /* @__PURE__ */ new Map();
+          constructor(f) {
+            this._bufferService = f, this._nextId = 1, this._entriesWithId = /* @__PURE__ */ new Map(), this._dataByLinkId = /* @__PURE__ */ new Map();
           }
-          registerLink(_) {
+          registerLink(f) {
             const p = this._bufferService.buffer;
-            if (_.id === void 0) {
-              const a = p.addMarker(p.ybase + p.y), v = { data: _, id: this._nextId++, lines: [a] };
+            if (f.id === void 0) {
+              const a = p.addMarker(p.ybase + p.y), v = { data: f, id: this._nextId++, lines: [a] };
               return a.onDispose((() => this._removeMarkerFromLink(v, a))), this._dataByLinkId.set(v.id, v), v.id;
             }
-            const h = _, s = this._getEntryIdKey(h), t = this._entriesWithId.get(s);
+            const h = f, s = this._getEntryIdKey(h), t = this._entriesWithId.get(s);
             if (t) return this.addLineToLink(t.id, p.ybase + p.y), t.id;
             const e = p.addMarker(p.ybase + p.y), i = { id: this._nextId++, key: this._getEntryIdKey(h), data: h, lines: [e] };
             return e.onDispose((() => this._removeMarkerFromLink(i, e))), this._entriesWithId.set(i.key, i), this._dataByLinkId.set(i.id, i), i.id;
           }
-          addLineToLink(_, p) {
-            const h = this._dataByLinkId.get(_);
+          addLineToLink(f, p) {
+            const h = this._dataByLinkId.get(f);
             if (h && h.lines.every(((s) => s.line !== p))) {
               const s = this._bufferService.buffer.addMarker(p);
               h.lines.push(s), s.onDispose((() => this._removeMarkerFromLink(h, s)));
             }
           }
-          getLinkData(_) {
-            return this._dataByLinkId.get(_)?.data;
+          getLinkData(f) {
+            return this._dataByLinkId.get(f)?.data;
           }
-          _getEntryIdKey(_) {
-            return `${_.id};;${_.uri}`;
+          _getEntryIdKey(f) {
+            return `${f.id};;${f.uri}`;
           }
-          _removeMarkerFromLink(_, p) {
-            const h = _.lines.indexOf(p);
-            h !== -1 && (_.lines.splice(h, 1), _.lines.length === 0 && (_.data.id !== void 0 && this._entriesWithId.delete(_.key), this._dataByLinkId.delete(_.id)));
+          _removeMarkerFromLink(f, p) {
+            const h = f.lines.indexOf(p);
+            h !== -1 && (f.lines.splice(h, 1), f.lines.length === 0 && (f.data.id !== void 0 && this._entriesWithId.delete(f.key), this._dataByLinkId.delete(f.id)));
           }
         };
         r.OscLinkService = d = c([u(0, n.IBufferService)], d);
-      }, 8343: (O, r) => {
+      }, 8343: (A, r) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.createDecorator = r.getServiceDependencies = r.serviceRegistry = void 0;
         const o = "di$target", c = "di$dependencies";
         r.serviceRegistry = /* @__PURE__ */ new Map(), r.getServiceDependencies = function(u) {
           return u[c] || [];
         }, r.createDecorator = function(u) {
           if (r.serviceRegistry.has(u)) return r.serviceRegistry.get(u);
-          const n = function(d, _, p) {
+          const n = function(d, f, p) {
             if (arguments.length !== 3) throw new Error("@IServiceName-decorator can only be used to decorate a parameter");
             (function(h, s, t) {
               s[o] === s ? s[c].push({ id: h, index: t }) : (s[c] = [{ id: h, index: t }], s[o] = s);
@@ -6094,33 +6094,33 @@ WARNING: This link could potentially be dangerous`)) {
           };
           return n.toString = () => u, r.serviceRegistry.set(u, n), n;
         };
-      }, 2585: (O, r, o) => {
+      }, 2585: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.IDecorationService = r.IUnicodeService = r.IOscLinkService = r.IOptionsService = r.ILogService = r.LogLevelEnum = r.IInstantiationService = r.ICharsetService = r.ICoreService = r.ICoreMouseService = r.IBufferService = void 0;
         const c = o(8343);
         var u;
         r.IBufferService = (0, c.createDecorator)("BufferService"), r.ICoreMouseService = (0, c.createDecorator)("CoreMouseService"), r.ICoreService = (0, c.createDecorator)("CoreService"), r.ICharsetService = (0, c.createDecorator)("CharsetService"), r.IInstantiationService = (0, c.createDecorator)("InstantiationService"), (function(n) {
           n[n.TRACE = 0] = "TRACE", n[n.DEBUG = 1] = "DEBUG", n[n.INFO = 2] = "INFO", n[n.WARN = 3] = "WARN", n[n.ERROR = 4] = "ERROR", n[n.OFF = 5] = "OFF";
         })(u || (r.LogLevelEnum = u = {})), r.ILogService = (0, c.createDecorator)("LogService"), r.IOptionsService = (0, c.createDecorator)("OptionsService"), r.IOscLinkService = (0, c.createDecorator)("OscLinkService"), r.IUnicodeService = (0, c.createDecorator)("UnicodeService"), r.IDecorationService = (0, c.createDecorator)("DecorationService");
-      }, 1480: (O, r, o) => {
+      }, 1480: (A, r, o) => {
         Object.defineProperty(r, "__esModule", { value: !0 }), r.UnicodeService = void 0;
         const c = o(8460), u = o(225);
         class n {
-          static extractShouldJoin(_) {
-            return (1 & _) != 0;
+          static extractShouldJoin(f) {
+            return (1 & f) != 0;
           }
-          static extractWidth(_) {
-            return _ >> 1 & 3;
+          static extractWidth(f) {
+            return f >> 1 & 3;
           }
-          static extractCharKind(_) {
-            return _ >> 3;
+          static extractCharKind(f) {
+            return f >> 3;
           }
-          static createPropertyValue(_, p, h = !1) {
-            return (16777215 & _) << 3 | (3 & p) << 1 | (h ? 1 : 0);
+          static createPropertyValue(f, p, h = !1) {
+            return (16777215 & f) << 3 | (3 & p) << 1 | (h ? 1 : 0);
           }
           constructor() {
             this._providers = /* @__PURE__ */ Object.create(null), this._active = "", this._onChange = new c.EventEmitter(), this.onChange = this._onChange.event;
-            const _ = new u.UnicodeV6();
-            this.register(_), this._active = _.version, this._activeProvider = _;
+            const f = new u.UnicodeV6();
+            this.register(f), this._active = f.version, this._activeProvider = f;
           }
           dispose() {
             this._onChange.dispose();
@@ -6131,24 +6131,24 @@ WARNING: This link could potentially be dangerous`)) {
           get activeVersion() {
             return this._active;
           }
-          set activeVersion(_) {
-            if (!this._providers[_]) throw new Error(`unknown Unicode version "${_}"`);
-            this._active = _, this._activeProvider = this._providers[_], this._onChange.fire(_);
+          set activeVersion(f) {
+            if (!this._providers[f]) throw new Error(`unknown Unicode version "${f}"`);
+            this._active = f, this._activeProvider = this._providers[f], this._onChange.fire(f);
           }
-          register(_) {
-            this._providers[_.version] = _;
+          register(f) {
+            this._providers[f.version] = f;
           }
-          wcwidth(_) {
-            return this._activeProvider.wcwidth(_);
+          wcwidth(f) {
+            return this._activeProvider.wcwidth(f);
           }
-          getStringCellWidth(_) {
+          getStringCellWidth(f) {
             let p = 0, h = 0;
-            const s = _.length;
+            const s = f.length;
             for (let t = 0; t < s; ++t) {
-              let e = _.charCodeAt(t);
+              let e = f.charCodeAt(t);
               if (55296 <= e && e <= 56319) {
                 if (++t >= s) return p + this.wcwidth(e);
-                const v = _.charCodeAt(t);
+                const v = f.charCodeAt(t);
                 56320 <= v && v <= 57343 ? e = 1024 * (e - 55296) + v - 56320 + 65536 : p += this.wcwidth(v);
               }
               const i = this.charProperties(e, h);
@@ -6157,23 +6157,23 @@ WARNING: This link could potentially be dangerous`)) {
             }
             return p;
           }
-          charProperties(_, p) {
-            return this._activeProvider.charProperties(_, p);
+          charProperties(f, p) {
+            return this._activeProvider.charProperties(f, p);
           }
         }
         r.UnicodeService = n;
       } }, j = {};
-      function I(O) {
-        var r = j[O];
+      function H(A) {
+        var r = j[A];
         if (r !== void 0) return r.exports;
-        var o = j[O] = { exports: {} };
-        return N[O].call(o.exports, o, o.exports, I), o.exports;
+        var o = j[A] = { exports: {} };
+        return N[A].call(o.exports, o, o.exports, H), o.exports;
       }
       var Y = {};
       return (() => {
-        var O = Y;
-        Object.defineProperty(O, "__esModule", { value: !0 }), O.Terminal = void 0;
-        const r = I(9042), o = I(3236), c = I(844), u = I(5741), n = I(8285), d = I(7975), _ = I(7090), p = ["cols", "rows"];
+        var A = Y;
+        Object.defineProperty(A, "__esModule", { value: !0 }), A.Terminal = void 0;
+        const r = H(9042), o = H(3236), c = H(844), u = H(5741), n = H(8285), d = H(7975), f = H(7090), p = ["cols", "rows"];
         class h extends c.Disposable {
           constructor(t) {
             super(), this._core = this.register(new o.Terminal(t)), this._addonManager = this.register(new u.AddonManager()), this._publicOptions = { ...this._core.options };
@@ -6234,7 +6234,7 @@ WARNING: This link could potentially be dangerous`)) {
             return this._parser || (this._parser = new d.ParserApi(this._core)), this._parser;
           }
           get unicode() {
-            return this._checkProposedApi(), new _.UnicodeApi(this._core);
+            return this._checkProposedApi(), new f.UnicodeApi(this._core);
           }
           get textarea() {
             return this._core.textarea;
@@ -6385,43 +6385,43 @@ WARNING: This link could potentially be dangerous`)) {
             for (const e of t) if (e && (e === 1 / 0 || isNaN(e) || e % 1 != 0 || e < 0)) throw new Error("This API only accepts positive integers");
           }
         }
-        O.Terminal = h;
+        A.Terminal = h;
       })(), Y;
     })()));
   })(Fe)), Fe.exports;
 }
 var Mt = Bt();
 function Ot() {
-  const B = globalThis.LingXi?.components?.LxSelect;
-  if (!B) throw new Error("终端插件需要宿主 LxSelect：globalThis.LingXi.components 里没有");
-  return B;
+  const M = globalThis.LingXi?.components?.LxSelect;
+  if (!M) throw new Error("终端插件需要宿主 LxSelect：globalThis.LingXi.components 里没有");
+  return M;
 }
-const Pt = Ot(), Ye = "terminal.autoCdWorkspace", It = !0;
-function Ze(P) {
-  return P.get(Ye, It) !== !1;
+const Pt = Ot(), Ze = "terminal.autoCdWorkspace", It = !0;
+function Qe(P) {
+  return P.get(Ze, It) !== !1;
 }
-function Ht(P, B) {
-  P.set(Ye, !!B);
+function Ht(P, M) {
+  P.set(Ze, !!M);
 }
-function Ft(P, B) {
-  return B && (typeof P == "string" ? P.trim() : "") || void 0;
+function Ft(P, M) {
+  return M && (typeof P == "string" ? P.trim() : "") || void 0;
 }
 async function Wt(P) {
   if (!P || typeof navigator > "u" || !navigator.clipboard?.writeText)
     return !1;
   try {
     return await navigator.clipboard.writeText(P), !0;
-  } catch (B) {
-    return console.error("终端写入剪贴板失败:", B), !1;
+  } catch (M) {
+    return console.error("终端写入剪贴板失败:", M), !1;
   }
 }
 function $t(P) {
-  const B = [];
-  return P.hasSelection && P.canWrite && B.push("cut"), P.hasSelection && B.push("copy"), P.canWrite && B.push("paste"), B.push("selectAll"), P.canAnalyze && B.push("analyzeOutput"), B;
+  const M = [];
+  return P.hasSelection && P.canWrite && M.push("cut"), P.hasSelection && M.push("copy"), P.canWrite && M.push("paste"), M.push("selectAll"), P.canAnalyze && M.push("analyzeOutput"), M;
 }
 function Nt(P) {
-  const B = P.writeClipboard ?? Wt, N = async (j) => {
-    await B(P.selectedText) && j && P.term.clearSelection(), P.term.focus();
+  const M = P.writeClipboard ?? Wt, N = async (j) => {
+    await M(P.selectedText) && j && P.term.clearSelection(), P.term.focus();
   };
   return {
     copy: () => N(!1),
@@ -6436,121 +6436,121 @@ const Ut = /https?:\/\/[^\s<>"'`)\]]+/g, zt = /[A-Za-z]:[\\/][^\s<>"'|?*:]+(?::(
 function ke(P) {
   return P.replace(qt, "");
 }
-function We(P, B, N) {
-  return P.some((j) => B < j.endCol && N > j.startCol);
+function We(P, M, N) {
+  return P.some((j) => M < j.endCol && N > j.startCol);
 }
 function $e(P) {
-  const B = /^(.*?):(\d+)(?::(\d+))?$/.exec(P);
-  if (!B) return { path: P };
-  const N = Number(B[2]), j = B[3] ? Number(B[3]) : void 0;
+  const M = /^(.*?):(\d+)(?::(\d+))?$/.exec(P);
+  if (!M) return { path: P };
+  const N = Number(M[2]), j = M[3] ? Number(M[3]) : void 0;
   return !Number.isFinite(N) || N <= 0 ? { path: P } : {
-    path: B[1],
+    path: M[1],
     line: N,
     ...j != null && Number.isFinite(j) && j > 0 ? { col: j } : {}
   };
 }
 function Gt(P) {
   if (!P) return [];
-  const B = [];
+  const M = [];
   for (const N of P.matchAll(Ut)) {
     const j = N.index ?? -1;
     if (j < 0) continue;
-    const I = ke(N[0]);
-    I && B.push({
+    const H = ke(N[0]);
+    H && M.push({
       kind: "url",
       startCol: j,
-      endCol: j + I.length,
-      text: I,
-      url: I
+      endCol: j + H.length,
+      text: H,
+      url: H
     });
   }
   for (const N of P.matchAll(zt)) {
     const j = N.index ?? -1;
     if (j < 0) continue;
-    const I = ke(N[0]), Y = j + I.length;
-    if (!I || We(B, j, Y)) continue;
-    const O = $e(I);
-    !O.path || O.path.length <= 3 || B.push({
+    const H = ke(N[0]), Y = j + H.length;
+    if (!H || We(M, j, Y)) continue;
+    const A = $e(H);
+    !A.path || A.path.length <= 3 || M.push({
       kind: "file",
       startCol: j,
       endCol: Y,
-      text: I,
-      ...O
+      text: H,
+      ...A
     });
   }
   for (const N of P.matchAll(jt)) {
     const j = N.index ?? -1;
     if (j < 0) continue;
-    const I = ke(N[0]), Y = j + I.length;
-    if (!I || We(B, j, Y)) continue;
-    const O = $e(I);
-    !O.line && !Vt.test(O.path) || /^\d+\/\d+$/.test(O.path) || B.push({
+    const H = ke(N[0]), Y = j + H.length;
+    if (!H || We(M, j, Y)) continue;
+    const A = $e(H);
+    !A.line && !Vt.test(A.path) || /^\d+\/\d+$/.test(A.path) || M.push({
       kind: "file",
       startCol: j,
       endCol: Y,
-      text: I,
-      ...O
+      text: H,
+      ...A
     });
   }
   for (const N of P.matchAll(Kt)) {
     const j = N.index ?? -1;
     if (j < 0) continue;
-    const I = ke(N[0]), Y = j + I.length;
-    if (!I || We(B, j, Y)) continue;
-    const O = $e(I);
-    O.line && B.push({
+    const H = ke(N[0]), Y = j + H.length;
+    if (!H || We(M, j, Y)) continue;
+    const A = $e(H);
+    A.line && M.push({
       kind: "file",
       startCol: j,
       endCol: Y,
-      text: I,
-      ...O
+      text: H,
+      ...A
     });
   }
-  return B.sort((N, j) => N.startCol - j.startCol), B;
+  return M.sort((N, j) => N.startCol - j.startCol), M;
 }
-function Xt(P, B) {
+function Xt(P, M) {
   const N = P.trim();
   if (!N) return "";
   if (/^[A-Za-z]:[\\/]/.test(N) || N.startsWith("/"))
     return N;
-  const j = (B ?? "").trim().replace(/[\\/]+$/, "");
+  const j = (M ?? "").trim().replace(/[\\/]+$/, "");
   if (!j) return N;
-  const I = N.replace(/^\.[\\/]+/, ""), Y = j.includes("\\") ? "\\" : "/";
-  return `${j}${Y}${I.replace(/[\\/]/g, Y)}`;
+  const H = N.replace(/^\.[\\/]+/, ""), Y = j.includes("\\") ? "\\" : "/";
+  return `${j}${Y}${H.replace(/[\\/]/g, Y)}`;
 }
 function Jt(P) {
-  const B = P.replace(/\r\n/g, `
+  const M = P.replace(/\r\n/g, `
 `).replace(/\s+$/, "");
-  return B.trim() ? `终端输出：
+  return M.trim() ? `终端输出：
 \`\`\`text
-${B.trimEnd()}
+${M.trimEnd()}
 \`\`\`` : "";
 }
-function Yt(P, B, N = {}) {
-  const j = B;
+function Yt(P, M, N = {}) {
+  const j = M;
   if (!j) return [];
-  const I = !!N.caseSensitive, Y = N.maxMatches ?? 500, O = I ? j : j.toLowerCase(), r = [];
+  const H = !!N.caseSensitive, Y = N.maxMatches ?? 500, A = H ? j : j.toLowerCase(), r = [];
   for (let o = 0; o < P.length; o += 1) {
     const c = P.getLine(o);
     if (!c) continue;
     const u = c.translateToString(!0);
     if (!u) continue;
-    const n = I ? u : u.toLowerCase();
+    const n = H ? u : u.toLowerCase();
     let d = 0;
-    for (; d <= n.length - O.length; ) {
-      const _ = n.indexOf(O, d);
-      if (_ < 0) break;
-      if (r.push({ row: o, startCol: _, length: j.length }), r.length >= Y) return r;
-      d = _ + Math.max(1, O.length);
+    for (; d <= n.length - A.length; ) {
+      const f = n.indexOf(A, d);
+      if (f < 0) break;
+      if (r.push({ row: o, startCol: f, length: j.length }), r.length >= Y) return r;
+      d = f + Math.max(1, A.length);
     }
   }
   return r;
 }
-function Zt(P, B, N) {
-  return B <= 0 ? -1 : P < 0 || P >= B ? N > 0 ? 0 : B - 1 : (P + N + B) % B;
+function Zt(P, M, N) {
+  return M <= 0 ? -1 : P < 0 || P >= M ? N > 0 ? 0 : M - 1 : (P + N + M) % M;
 }
-function Qt(P, B, N) {
-  return P.getPropertyValue(`--lx-${B}`).trim() || N;
+function Qt(P, M, N) {
+  return P.getPropertyValue(`--lx-${M}`).trim() || N;
 }
 const ei = [
   ["black", "text-muted", "#71717a"],
@@ -6570,16 +6570,16 @@ const ei = [
   ["brightCyan", "info", "#525252"],
   ["brightWhite", "text-primary", "#0a0a0a"]
 ];
-function Qe(P = getComputedStyle(document.documentElement)) {
-  const B = (j, I) => Qt(P, j, I), N = {};
-  for (const [j, I, Y] of ei)
-    N[j] = B(I, Y);
+function et(P = getComputedStyle(document.documentElement)) {
+  const M = (j, H) => Qt(P, j, H), N = {};
+  for (const [j, H, Y] of ei)
+    N[j] = M(H, Y);
   return {
-    background: B("preview-surface", "#0b0b0f"),
-    foreground: B("text-primary", "#e4e4e7"),
-    cursor: B("accent", "#60a5fa"),
-    cursorAccent: B("canvas", "#000000"),
-    selectionBackground: B("accent-soft", "rgba(96, 165, 250, 0.3)"),
+    background: M("preview-surface", "#0b0b0f"),
+    foreground: M("text-primary", "#e4e4e7"),
+    cursor: M("accent", "#60a5fa"),
+    cursorAccent: M("canvas", "#000000"),
+    selectionBackground: M("accent-soft", "rgba(96, 165, 250, 0.3)"),
     ...N
   };
 }
@@ -6591,7 +6591,7 @@ function ii(P) {
     lineHeight: 1.2,
     cursorBlink: !0,
     scrollback: 5e3,
-    theme: Qe(P),
+    theme: et(P),
     // 调色板只管 16 色，程序自己挑的 256 色/真彩色仍可能撞背景，这层兜住可读性
     minimumContrastRatio: ti
   };
@@ -6600,7 +6600,7 @@ const si = ["data-state"], ri = ["title"], ni = ["placeholder"], oi = ["title"],
   __name: "TerminalPane",
   props: {
     tabId: {},
-    runtime: {},
+    terminal: {},
     shell: {},
     workspaceDir: {},
     sessionId: {},
@@ -6609,300 +6609,298 @@ const si = ["data-state"], ri = ["title"], ni = ["placeholder"], oi = ["title"],
     isDark: { type: Boolean }
   },
   setup(P) {
-    const B = P, N = Re(), j = nt(), I = he(null), Y = he(null), O = he("idle"), r = he(""), o = he(""), c = he([]), u = he(B.shell || N.storage.get(Ne, "")), n = he(!1), d = he(""), _ = he([]), p = he(-1), h = xe(() => {
-      const k = _.value.length;
-      return d.value ? k === 0 ? "0/0" : `${p.value + 1}/${k}` : "";
+    const M = P, N = Re(), j = ot(), H = he(null), Y = he(null), A = he("idle"), r = he(""), o = he(""), c = he([]), u = he(M.shell || N.storage.get(Ne, "")), n = he(!1), d = he(""), f = he([]), p = he(-1), h = xe(() => {
+      const x = f.value.length;
+      return d.value ? x === 0 ? "0/0" : `${p.value + 1}/${x}` : "";
     }), s = xe(
-      () => c.value.map((k) => ({
-        value: k.kind,
-        label: k.available ? k.label : ie("terminalPlugin.pane.notInstalled", { label: k.label }, `${k.label}（未安装）`),
-        disabled: !k.available
+      () => c.value.map((x) => ({
+        value: x.kind,
+        label: x.available ? x.label : ie("terminalPlugin.pane.notInstalled", { label: x.label }, `${x.label}（未安装）`),
+        disabled: !x.available
       }))
     );
-    let t = null, e = null, i = "", a, v, f, g, l = null, m = 0;
-    function E(k) {
-      return k instanceof Error ? k.message : String(k);
+    let t = null, e = null, i = null, a, v, _, g, l, m = null, E = 0;
+    function k(x) {
+      return x instanceof Error ? x.message : String(x);
     }
-    function x() {
-      if (!(!t || !e || !B.active || !I.value)) {
+    function R() {
+      if (!(!t || !e || !M.active || !H.value)) {
         try {
           e.fit();
         } catch {
           return;
         }
-        i && B.runtime.request("pty.resize", { sessionId: i, cols: t.cols, rows: t.rows }).catch(() => {
-        });
+        i && i.resize(t.cols, t.rows);
       }
     }
-    function R() {
-      m && cancelAnimationFrame(m), m = requestAnimationFrame(() => {
-        m = 0, x();
+    function b() {
+      E && cancelAnimationFrame(E), E = requestAnimationFrame(() => {
+        E = 0, R();
       });
     }
-    function b(k) {
+    function B(x) {
       if (!t) return;
-      const A = _.value[k];
-      if (!A) {
+      const O = f.value[x];
+      if (!O) {
         t.clearSelection();
         return;
       }
-      t.select(A.startCol, A.row, A.length), t.scrollToLine(Math.max(0, A.row - Math.floor(t.rows / 3)));
+      t.select(O.startCol, O.row, O.length), t.scrollToLine(Math.max(0, O.row - Math.floor(t.rows / 3)));
     }
-    function M(k = 1, A = !1) {
+    function F(x = 1, O = !1) {
       if (!t) return;
-      const W = d.value;
-      if (!W) {
-        _.value = [], p.value = -1, t.clearSelection();
+      const $ = d.value;
+      if (!$) {
+        f.value = [], p.value = -1, t.clearSelection();
         return;
       }
-      const $ = Yt(t.buffer.active, W);
-      if (_.value = $, $.length === 0) {
+      const J = Yt(t.buffer.active, $);
+      if (f.value = J, J.length === 0) {
         p.value = -1, t.clearSelection();
         return;
       }
-      const G = A ? $.length - 1 : Zt(p.value, $.length, k);
-      p.value = G, b(G);
-    }
-    function F() {
-      if (n.value = !0, t) {
-        const k = t.getSelection().trim();
-        k && !k.includes(`
-`) && k.length <= 80 && (d.value = k);
-      }
-      we(() => {
-        Y.value?.focus(), Y.value?.select(), d.value && M(1, !0);
-      });
+      const Q = O ? J.length - 1 : Zt(p.value, J.length, x);
+      p.value = Q, B(Q);
     }
     function z() {
-      n.value = !1, _.value = [], p.value = -1, t?.focus();
+      if (n.value = !0, t) {
+        const x = t.getSelection().trim();
+        x && !x.includes(`
+`) && x.length <= 80 && (d.value = x);
+      }
+      we(() => {
+        Y.value?.focus(), Y.value?.select(), d.value && F(1, !0);
+      });
     }
-    function q(k) {
-      if (k.key === "Escape") {
-        k.preventDefault(), z();
+    function q() {
+      n.value = !1, f.value = [], p.value = -1, t?.focus();
+    }
+    function U(x) {
+      if (x.key === "Escape") {
+        x.preventDefault(), q();
         return;
       }
-      k.key === "Enter" && (k.preventDefault(), M(k.shiftKey ? -1 : 1, !1));
+      x.key === "Enter" && (x.preventDefault(), F(x.shiftKey ? -1 : 1, !1));
     }
-    function U(k) {
-      (k.ctrlKey || k.metaKey) && !k.shiftKey && !k.altKey && k.key.toLowerCase() === "f" && (k.preventDefault(), F());
+    function S(x) {
+      (x.ctrlKey || x.metaKey) && !x.shiftKey && !x.altKey && x.key.toLowerCase() === "f" && (x.preventDefault(), z());
     }
-    function S() {
+    function y() {
       if (!t) return "";
-      const k = t.getSelection();
-      if (k.trim()) return k;
-      const A = t.buffer.active, W = [], $ = A.viewportY, G = Math.min(A.length, $ + t.rows);
-      for (let Q = $; Q < G; Q += 1) {
-        const ee = A.getLine(Q)?.translateToString(!0) ?? "";
-        W.push(ee);
+      const x = t.getSelection();
+      if (x.trim()) return x;
+      const O = t.buffer.active, $ = [], J = O.viewportY, Q = Math.min(O.length, J + t.rows);
+      for (let Z = J; Z < Q; Z += 1) {
+        const ne = O.getLine(Z)?.translateToString(!0) ?? "";
+        $.push(ne);
       }
-      return W.join(`
+      return $.join(`
 `).trim();
     }
-    function y(k) {
-      if (!B.actions?.sendToChat) return;
-      const A = Jt(k);
-      A && B.actions.sendToChat({ prompt: A, autoSend: !1 });
+    function w(x) {
+      if (!M.actions?.sendToChat) return;
+      const O = Jt(x);
+      O && M.actions.sendToChat({ prompt: O, autoSend: !1 });
     }
-    function w(k) {
-      g?.dispose(), g = k.registerLinkProvider({
-        provideLinks(A, W) {
-          const G = k.buffer.active.getLine(A - 1)?.translateToString(!0) ?? "", Q = Gt(G);
-          if (Q.length === 0) {
-            W(void 0);
+    function D(x) {
+      l?.dispose(), l = x.registerLinkProvider({
+        provideLinks(O, $) {
+          const Q = x.buffer.active.getLine(O - 1)?.translateToString(!0) ?? "", Z = Gt(Q);
+          if (Z.length === 0) {
+            $(void 0);
             return;
           }
-          const ee = Q.map((se) => ({
+          const ne = Z.map((G) => ({
             range: {
-              start: { x: se.startCol + 1, y: A },
-              end: { x: se.endCol, y: A }
+              start: { x: G.startCol + 1, y: O },
+              end: { x: G.endCol, y: O }
             },
-            text: se.text,
+            text: G.text,
             decorations: { pointerCursor: !0, underline: !0 },
             activate() {
-              if (se.kind === "url") {
-                B.actions?.openTab({ type: "url", tabId: "", url: se.url });
+              if (G.kind === "url") {
+                M.actions?.openTab({ type: "url", tabId: "", url: G.url });
                 return;
               }
-              const J = Xt(se.path, B.workspaceDir);
-              J && B.actions?.openFile?.({
-                path: J,
-                ...se.line != null ? { line: se.line } : {},
-                sessionId: B.sessionId ?? null
+              const ue = Xt(G.path, M.workspaceDir);
+              ue && M.actions?.openFile?.({
+                path: ue,
+                ...G.line != null ? { line: G.line } : {},
+                sessionId: M.sessionId ?? null
               });
             }
           }));
-          W(ee);
+          $(ne);
         }
       });
     }
-    function D() {
-      const k = new Mt.Terminal(ii());
-      return e = new At.FitAddon(), k.loadAddon(e), k.open(I.value), k.attachCustomKeyEventHandler((A) => A.type === "keydown" && (A.ctrlKey || A.metaKey) && !A.shiftKey && !A.altKey && A.key.toLowerCase() === "f" ? (A.preventDefault(), F(), !1) : !0), w(k), f = k.onData((A) => {
-        i && B.runtime.request("pty.write", { sessionId: i, data: A }).catch((W) => {
-          r.value = E(W);
-        });
-      }), k;
+    function W() {
+      const x = new Mt.Terminal(ii());
+      return e = new At.FitAddon(), x.loadAddon(e), x.open(H.value), x.attachCustomKeyEventHandler((O) => O.type === "keydown" && (O.ctrlKey || O.metaKey) && !O.shiftKey && !O.altKey && O.key.toLowerCase() === "f" ? (O.preventDefault(), z(), !1) : !0), D(x), g = x.onData((O) => {
+        i?.write(O);
+      }), x;
     }
-    function H() {
-      a?.(), v?.(), a = B.runtime.on("pty.data", (k) => {
-        const A = k;
-        !A || A.sessionId !== i || t?.write(String(A.data ?? ""));
-      }), v = B.runtime.onExit((k) => {
-        O.value = "exited", r.value = k.stderrTail.length > 0 ? ie("terminalPlugin.pane.processExitedWithDetail", { code: k.code, detail: k.stderrTail[k.stderrTail.length - 1] }, `终端进程退出（code=${k.code}）：${k.stderrTail[k.stderrTail.length - 1]}`) : ie("terminalPlugin.pane.processExited", { code: k.code }, `终端进程退出（code=${k.code}）`);
+    function K(x) {
+      a?.(), v?.(), _?.(), a = x.onData((O) => {
+        t?.write(O, () => x.ack(O.byteLength));
+      }), v = x.onExit((O) => {
+        if (i !== x) return;
+        i = null, je(M.tabId), A.value = "exited";
+        const $ = O.exitCode ?? -1;
+        r.value = O.signal ? ie("terminalPlugin.pane.processExitedWithDetail", { code: $, detail: O.signal }, `终端进程退出（code=${$}）：${O.signal}`) : ie("terminalPlugin.pane.processExited", { code: $ }, `终端进程退出（code=${$}）`);
+      }), _ = x.onError((O) => {
+        r.value = O.message || O.code;
       });
     }
-    async function K() {
-      if (!(O.value === "starting" || O.value === "running")) {
-        O.value = "starting", r.value = "";
+    async function V() {
+      if (!(A.value === "starting" || A.value === "running")) {
+        A.value = "starting", r.value = "";
         try {
-          await B.runtime.start(), c.value = await B.runtime.request("shells.list");
-          const k = c.value.filter((G) => G.available);
-          k.some((G) => G.kind === u.value) || (u.value = k.length > 0 ? k[0].kind : "");
-          const A = t === null;
-          t ??= D(), H(), x(), A || t.reset();
-          const W = Ft(B.workspaceDir, Ze(N.storage)), $ = await B.runtime.request("pty.spawn", {
+          const x = M.terminal ?? N.terminal;
+          if (!x)
+            throw new Error("当前环境不支持后端交互式终端（缺少 terminal 权限或非受信插件）");
+          c.value = [...await x.listShells()];
+          const O = c.value.filter((Z) => Z.available);
+          O.some((Z) => Z.kind === u.value) || (u.value = O.length > 0 ? O[0].kind : "");
+          const $ = t === null;
+          t ??= W(), R(), $ || t.reset();
+          const J = Ft(M.workspaceDir, Qe(N.storage)), Q = await x.connect({
             shell: u.value,
             cols: t.cols,
             rows: t.rows,
-            ...W ? { cwd: W } : {}
+            ...J ? { cwd: J } : {}
           });
-          i = $.sessionId, o.value = $.shellLabel, u.value = $.shell, O.value = "running", _t(B.tabId, (G) => {
-            i && (B.runtime.request("pty.write", { sessionId: i, data: G }).catch((Q) => {
-              r.value = E(Q);
-            }), t?.focus());
+          i = Q, K(Q), o.value = Q.shellLabel, u.value = Q.shell, A.value = "running", ft(M.tabId, (Z) => {
+            i?.write(Z), t?.focus();
           });
-          for (const G of vt(B.tabId))
-            B.runtime.request("pty.write", { sessionId: i, data: G }).catch((Q) => {
-              r.value = E(Q);
-            });
-          x(), B.active && t.focus();
-        } catch (k) {
-          O.value = "failed", r.value = E(k);
+          for (const Z of vt(M.tabId))
+            Q.write(Z);
+          R(), M.active && t.focus();
+        } catch (x) {
+          A.value = "failed", r.value = k(x);
         }
       }
     }
-    async function V(k) {
-      u.value = k, N.storage.set(Ne, k), await T();
-    }
-    async function X() {
-      ft(B.tabId);
-      const k = i;
-      i = "", O.value = "idle", k && await B.runtime.request("pty.kill", { sessionId: k }).catch(() => {
-      });
+    async function X(x) {
+      u.value = x, N.storage.set(Ne, x), await C();
     }
     async function T() {
-      await X(), await K();
+      je(M.tabId), a?.(), v?.(), _?.(), a = void 0, v = void 0, _ = void 0;
+      const x = i;
+      i = null, A.value = "idle", x?.close();
     }
-    function C(k) {
+    async function C() {
+      await T(), await V();
+    }
+    function I(x) {
       if (!t) return;
-      const A = t.getSelection(), W = B.actions?.sendToChat ? S() : "", $ = $t({
-        hasSelection: A.length > 0,
-        canWrite: O.value === "running" && i !== "",
-        canAnalyze: !!(B.actions?.sendToChat && W)
+      const O = t.getSelection(), $ = M.actions?.sendToChat ? y() : "", J = $t({
+        hasSelection: O.length > 0,
+        canWrite: A.value === "running" && i !== null,
+        canAnalyze: !!(M.actions?.sendToChat && $)
       });
-      if ($.length === 0) return;
+      if (J.length === 0) return;
       t.focus(), N.contextMenu.openTextCommands(
-        k,
-        $,
+        x,
+        J,
         Nt({
-          selectedText: A,
+          selectedText: O,
           term: t,
-          onAnalyze: W ? () => y(W) : void 0
+          onAnalyze: $ ? () => w($) : void 0
         })
-      ) && k.preventDefault();
+      ) && x.preventDefault();
     }
     return Ee(
-      () => B.active,
-      (k) => {
-        k && we(() => {
-          x(), n.value ? Y.value?.focus() : t?.focus();
+      () => M.active,
+      (x) => {
+        x && we(() => {
+          R(), n.value ? Y.value?.focus() : t?.focus();
         });
       }
     ), Ee(
-      () => B.isDark,
+      () => M.isDark,
       () => {
         we(() => {
-          t && (t.options.theme = Qe());
+          t && (t.options.theme = et());
         });
       }
     ), Ee(d, () => {
-      n.value && M(1, !0);
+      n.value && F(1, !0);
     }), Ee(
-      () => B.shell,
+      () => M.shell,
       () => {
-        T();
+        C();
       }
-    ), st(() => {
-      a?.(), v?.(), f?.dispose(), g?.dispose(), l?.disconnect(), m && cancelAnimationFrame(m);
-      const k = i;
-      i = "", k && B.runtime.request("pty.kill", { sessionId: k }).catch(() => {
-      }), t?.dispose(), t = null, e = null, gt(B.tabId);
+    ), rt(() => {
+      a?.(), v?.(), _?.(), g?.dispose(), l?.dispose(), m?.disconnect(), E && cancelAnimationFrame(E);
+      const x = i;
+      i = null, x?.close(), t?.dispose(), t = null, e = null, gt(M.tabId);
     }), we(() => {
-      I.value && (l = new ResizeObserver(() => R()), l.observe(I.value), K());
-    }), (k, A) => (oe(), le(
+      H.value && (m = new ResizeObserver(() => b()), m.observe(H.value), V());
+    }), (x, O) => (oe(), le(
       "section",
       {
-        class: Z(k.$style.pane),
-        onKeydown: U
+        class: ee(x.$style.pane),
+        onKeydown: S
       },
       [
         te(
           "header",
           {
-            class: Z(k.$style.bar)
+            class: ee(x.$style.bar)
           },
           [
             te("span", {
-              class: Z(k.$style.dot),
-              "data-state": O.value
+              class: ee(x.$style.dot),
+              "data-state": A.value
             }, null, 10, si),
-            s.value.length > 0 ? (oe(), qe(ne(Pt), {
+            s.value.length > 0 ? (oe(), Ve(re(Pt), {
               key: 0,
               "model-value": u.value,
               options: s.value,
               variant: "popup",
               size: "sm",
               "panel-width": "content",
-              "trigger-class": ne(j).shellTrigger,
-              label: ne(ie)("terminalPlugin.pane.selectShell", void 0, "选择 shell"),
-              disabled: O.value === "starting",
+              "trigger-class": re(j).shellTrigger,
+              label: re(ie)("terminalPlugin.pane.selectShell", void 0, "选择 shell"),
+              disabled: A.value === "starting",
               "data-testid": "terminal-shell-select",
-              "onUpdate:modelValue": V
+              "onUpdate:modelValue": X
             }, null, 8, ["model-value", "options", "trigger-class", "label", "disabled"])) : (oe(), le(
               "span",
               {
                 key: 1,
-                class: Z(k.$style.title)
+                class: ee(x.$style.title)
               },
-              ce(o.value || ne(ie)("terminalPlugin.tabTitle", void 0, "终端")),
+              ce(o.value || re(ie)("terminalPlugin.tabTitle", void 0, "终端")),
               3
               /* TEXT, CLASS */
             )),
             te(
               "span",
               {
-                class: Z(k.$style.spacer)
+                class: ee(x.$style.spacer)
               },
               null,
               2
               /* CLASS */
             ),
             te("button", {
-              class: Z([k.$style.action, n.value ? k.$style.actionActive : ""]),
+              class: ee([x.$style.action, n.value ? x.$style.actionActive : ""]),
               type: "button",
-              title: ne(ie)("terminalPlugin.pane.searchToggleTitle", void 0, "搜索终端输出 (Ctrl+F)"),
+              title: re(ie)("terminalPlugin.pane.searchToggleTitle", void 0, "搜索终端输出 (Ctrl+F)"),
               "data-testid": "terminal-search-toggle",
-              onClick: A[0] || (A[0] = (W) => n.value ? z() : F())
-            }, ce(ne(ie)("terminalPlugin.pane.search", void 0, "搜索")), 11, ri),
-            O.value === "exited" || O.value === "failed" ? (oe(), le(
+              onClick: O[0] || (O[0] = ($) => n.value ? q() : z())
+            }, ce(re(ie)("terminalPlugin.pane.search", void 0, "搜索")), 11, ri),
+            A.value === "exited" || A.value === "failed" ? (oe(), le(
               "button",
               {
                 key: 2,
-                class: Z(k.$style.action),
+                class: ee(x.$style.action),
                 type: "button",
-                onClick: T
+                onClick: C
               },
-              ce(ne(ie)("terminalPlugin.pane.reconnect", void 0, "重新连接")),
+              ce(re(ie)("terminalPlugin.pane.reconnect", void 0, "重新连接")),
               3
               /* TEXT, CLASS */
             )) : ye("v-if", !0)
@@ -6913,16 +6911,16 @@ const si = ["data-state"], ri = ["title"], ni = ["placeholder"], oi = ["title"],
         te(
           "div",
           {
-            class: Z(k.$style.stage)
+            class: ee(x.$style.stage)
           },
           [
             te(
               "div",
               {
                 ref_key: "hostEl",
-                ref: I,
-                class: Z(k.$style.viewport),
-                onContextmenu: C
+                ref: H,
+                class: ee(x.$style.viewport),
+                onContextmenu: I
               },
               null,
               34
@@ -6932,26 +6930,26 @@ const si = ["data-state"], ri = ["title"], ni = ["placeholder"], oi = ["title"],
               "div",
               {
                 key: 0,
-                class: Z(k.$style.searchBar),
+                class: ee(x.$style.searchBar),
                 "data-testid": "terminal-search-bar"
               },
               [
-                Ve(te("input", {
+                Ge(te("input", {
                   ref_key: "searchInputEl",
                   ref: Y,
-                  "onUpdate:modelValue": A[1] || (A[1] = (W) => d.value = W),
+                  "onUpdate:modelValue": O[1] || (O[1] = ($) => d.value = $),
                   type: "text",
-                  class: Z(k.$style.searchInput),
-                  placeholder: ne(ie)("terminalPlugin.pane.searchPlaceholder", void 0, "搜索输出..."),
-                  onKeydown: q
+                  class: ee(x.$style.searchInput),
+                  placeholder: re(ie)("terminalPlugin.pane.searchPlaceholder", void 0, "搜索输出..."),
+                  onKeydown: U
                 }, null, 42, ni), [
-                  [ot, d.value]
+                  [at, d.value]
                 ]),
                 h.value ? (oe(), le(
                   "span",
                   {
                     key: 0,
-                    class: Z(k.$style.searchCount)
+                    class: ee(x.$style.searchCount)
                   },
                   ce(h.value),
                   3
@@ -6959,21 +6957,21 @@ const si = ["data-state"], ri = ["title"], ni = ["placeholder"], oi = ["title"],
                 )) : ye("v-if", !0),
                 te("button", {
                   type: "button",
-                  class: Z(k.$style.searchBtn),
-                  title: ne(ie)("terminalPlugin.pane.searchPrevTitle", void 0, "上一处 (Shift+Enter)"),
-                  onClick: A[2] || (A[2] = (W) => M(-1, !1))
+                  class: ee(x.$style.searchBtn),
+                  title: re(ie)("terminalPlugin.pane.searchPrevTitle", void 0, "上一处 (Shift+Enter)"),
+                  onClick: O[2] || (O[2] = ($) => F(-1, !1))
                 }, "↑", 10, oi),
                 te("button", {
                   type: "button",
-                  class: Z(k.$style.searchBtn),
-                  title: ne(ie)("terminalPlugin.pane.searchNextTitle", void 0, "下一处 (Enter)"),
-                  onClick: A[3] || (A[3] = (W) => M(1, !1))
+                  class: ee(x.$style.searchBtn),
+                  title: re(ie)("terminalPlugin.pane.searchNextTitle", void 0, "下一处 (Enter)"),
+                  onClick: O[3] || (O[3] = ($) => F(1, !1))
                 }, "↓", 10, ai),
                 te("button", {
                   type: "button",
-                  class: Z(k.$style.searchBtn),
-                  title: ne(ie)("terminalPlugin.pane.searchCloseTitle", void 0, "关闭 (Esc)"),
-                  onClick: z
+                  class: ee(x.$style.searchBtn),
+                  title: re(ie)("terminalPlugin.pane.searchCloseTitle", void 0, "关闭 (Esc)"),
+                  onClick: q
                 }, "×", 10, hi)
               ],
               2
@@ -6987,7 +6985,7 @@ const si = ["data-state"], ri = ["title"], ni = ["placeholder"], oi = ["title"],
           "p",
           {
             key: 0,
-            class: Z(k.$style.notice)
+            class: ee(x.$style.notice)
           },
           ce(r.value),
           3
@@ -7027,37 +7025,37 @@ const si = ["data-state"], ri = ["title"], ni = ["placeholder"], oi = ["title"],
     actions: {}
   },
   setup(P) {
-    const B = P, N = Re(), j = xe(
-      () => B.tabs.filter((Y) => Y.pluginId === ht && Y.kind === "plugin").map((Y) => {
-        const O = Y.data;
+    const M = P, N = Re(), j = xe(
+      () => M.tabs.filter((Y) => Y.pluginId === lt && Y.kind === "plugin").map((Y) => {
+        const A = Y.data;
         return {
           key: Y.key,
           tabId: Y.targetId,
-          shell: typeof O?.shell == "string" ? O.shell : ""
+          shell: typeof A?.shell == "string" ? A.shell : ""
         };
       })
-    ), I = xe(() => B.activeTabKey);
-    return (Y, O) => (oe(), le(
+    ), H = xe(() => M.activeTabKey);
+    return (Y, A) => (oe(), le(
       "div",
       {
-        class: Z(Y.$style.layer)
+        class: ee(Y.$style.layer)
       },
       [
         (oe(!0), le(
-          it,
+          st,
           null,
-          rt(j.value, (r) => Ve((oe(), qe(Di, {
+          nt(j.value, (r) => Ge((oe(), Ve(Di, {
             key: r.key,
             "tab-id": r.tabId,
-            runtime: ne(N).runtime,
+            terminal: re(N).terminal,
             shell: r.shell,
-            "workspace-dir": B.workspaceDir ?? "",
-            "session-id": B.sessionId ?? null,
-            actions: B.actions,
-            active: r.key === I.value,
-            "is-dark": B.isDark
-          }, null, 8, ["tab-id", "runtime", "shell", "workspace-dir", "session-id", "actions", "active", "is-dark"])), [
-            [at, r.key === I.value]
+            "workspace-dir": M.workspaceDir ?? "",
+            "session-id": M.sessionId ?? null,
+            actions: M.actions,
+            active: r.key === H.value,
+            "is-dark": M.isDark
+          }, null, 8, ["tab-id", "terminal", "shell", "workspace-dir", "session-id", "actions", "active", "is-dark"])), [
+            [ht, r.key === H.value]
           ])),
           128
           /* KEYED_FRAGMENT */
@@ -7078,45 +7076,45 @@ const si = ["data-state"], ri = ["title"], ni = ["placeholder"], oi = ["title"],
     pluginId: {}
   },
   setup(P) {
-    const B = Re(), N = he(Ze(B.storage));
+    const M = Re(), N = he(Qe(M.storage));
     function j() {
-      const I = !N.value;
-      N.value = I, Ht(B.storage, I);
+      const H = !N.value;
+      N.value = H, Ht(M.storage, H);
     }
-    return (I, Y) => (oe(), le(
+    return (H, Y) => (oe(), le(
       "div",
       {
-        class: Z(I.$style.root),
+        class: ee(H.$style.root),
         "data-testid": "terminal-settings-tab"
       },
       [
         te(
           "section",
           {
-            class: Z(I.$style.section)
+            class: ee(H.$style.section)
           },
           [
             te(
               "div",
               {
-                class: Z(I.$style.sectionHead)
+                class: ee(H.$style.sectionHead)
               },
               [
                 te(
                   "h3",
                   {
-                    class: Z(I.$style.sectionTitle)
+                    class: ee(H.$style.sectionTitle)
                   },
-                  ce(ne(ie)("terminalPlugin.settings.startupDirTitle", void 0, "启动目录")),
+                  ce(re(ie)("terminalPlugin.settings.startupDirTitle", void 0, "启动目录")),
                   3
                   /* TEXT, CLASS */
                 ),
                 te(
                   "p",
                   {
-                    class: Z(I.$style.sectionDesc)
+                    class: ee(H.$style.sectionDesc)
                   },
-                  ce(ne(ie)("terminalPlugin.settings.startupDirDesc", void 0, "控制新建或重连终端时的初始工作目录。")),
+                  ce(re(ie)("terminalPlugin.settings.startupDirDesc", void 0, "控制新建或重连终端时的初始工作目录。")),
                   3
                   /* TEXT, CLASS */
                 )
@@ -7127,36 +7125,36 @@ const si = ["data-state"], ri = ["title"], ni = ["placeholder"], oi = ["title"],
             te(
               "div",
               {
-                class: Z(I.$style.card)
+                class: ee(H.$style.card)
               },
               [
                 te(
                   "div",
                   {
-                    class: Z(I.$style.row)
+                    class: ee(H.$style.row)
                   },
                   [
                     te(
                       "div",
                       {
-                        class: Z(I.$style.meta)
+                        class: ee(H.$style.meta)
                       },
                       [
                         te(
                           "h4",
                           {
-                            class: Z(I.$style.itemTitle)
+                            class: ee(H.$style.itemTitle)
                           },
-                          ce(ne(ie)("terminalPlugin.settings.autoCdTitle", void 0, "自动导航到工作区")),
+                          ce(re(ie)("terminalPlugin.settings.autoCdTitle", void 0, "自动导航到工作区")),
                           3
                           /* TEXT, CLASS */
                         ),
                         te(
                           "p",
                           {
-                            class: Z(I.$style.itemDesc)
+                            class: ee(H.$style.itemDesc)
                           },
-                          ce(ne(ie)("terminalPlugin.settings.autoCdDesc", void 0, "打开新终端、重新连接或切换 shell 时，自动在当前工作区目录启动；已打开的终端不会随工作区切换自动跳转。")),
+                          ce(re(ie)("terminalPlugin.settings.autoCdDesc", void 0, "打开新终端、重新连接或切换 shell 时，自动在当前工作区目录启动；已打开的终端不会随工作区切换自动跳转。")),
                           3
                           /* TEXT, CLASS */
                         )
@@ -7169,14 +7167,14 @@ const si = ["data-state"], ri = ["title"], ni = ["placeholder"], oi = ["title"],
                       role: "switch",
                       "data-testid": "terminal-auto-cd-workspace-switch",
                       "aria-checked": N.value,
-                      "aria-label": ne(ie)("terminalPlugin.settings.autoCdTitle", void 0, "自动导航到工作区"),
-                      class: Z([I.$style.toggle, N.value ? I.$style.toggleOn : I.$style.toggleOff]),
+                      "aria-label": re(ie)("terminalPlugin.settings.autoCdTitle", void 0, "自动导航到工作区"),
+                      class: ee([H.$style.toggle, N.value ? H.$style.toggleOn : H.$style.toggleOff]),
                       onClick: j
                     }, [
                       te(
                         "span",
                         {
-                          class: Z([I.$style.thumb, N.value ? I.$style.thumbOn : I.$style.thumbOff])
+                          class: ee([H.$style.thumb, N.value ? H.$style.thumbOn : H.$style.thumbOff])
                         },
                         null,
                         2
@@ -7221,17 +7219,17 @@ const si = ["data-state"], ri = ["title"], ni = ["placeholder"], oi = ["title"],
   $style: Yi
 }, Qi = /* @__PURE__ */ Ae(Oi, [["__cssModules", Zi]]);
 function es(P) {
-  lt(P);
-  const B = (j) => {
-    const I = j.detail;
-    !I || typeof I.command != "string" || I.action !== "insert" && I.action !== "run" || pt(P, { action: I.action, command: I.command });
+  ct(P);
+  const M = (j) => {
+    const H = j.detail;
+    !H || typeof H.command != "string" || H.action !== "insert" && H.action !== "run" || pt(P, { action: H.action, command: H.command });
   };
-  window.addEventListener("lx:terminal-command", B);
+  window.addEventListener("lx:terminal-command", M);
   const N = [
-    () => window.removeEventListener("lx:terminal-command", B),
+    () => window.removeEventListener("lx:terminal-command", M),
     // xterm 的样式表走运行时注入，不进产物样式表：vendored CSS 全是 `.xterm` 这类裸类名，
     // 放进 dist/index.css 会被产物门禁 C-3 判成「CSS Modules 没生效」
-    P.styles.add(tt, { key: "xterm" }),
+    P.styles.add(it, { key: "xterm" }),
     // 常驻层而非内容区：内容区切走即卸载，终端会跟着丢屏幕内容（pty 却还在跑）
     P.slots.contribute("preview.panel.overlay", {
       key: "terminal-layer",
@@ -7274,12 +7272,12 @@ function es(P) {
   ];
   return () => {
     for (; N.length > 0; ) N.pop()?.();
-    P.previewTabs.closeAll(), ct();
+    P.previewTabs.closeAll(), dt();
   };
 }
 export {
   es as activate,
-  Xe as createTerminal,
+  Je as createTerminal,
   es as default,
   Ue as openTerminal
 };

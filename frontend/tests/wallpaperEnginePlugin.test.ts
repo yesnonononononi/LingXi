@@ -194,7 +194,7 @@ runWithPlugin('Steam 壁纸工坊插件仅挂载 app.background.media、支持�
     async inspect() {
       return {
         ok: true,
-        inspect: { ok: true, manifest: pkg.manifest, deps: {}, runtime: null, nativeBinary: false, warnings: [] },
+        inspect: { ok: true, manifest: pkg.manifest, deps: {}, nativeBinary: false, warnings: [] },
       };
     },
     async readEntry() {

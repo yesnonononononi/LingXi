@@ -23,7 +23,7 @@ import {useContextMenu} from '../composables/useContextMenu';
 import {registerShortcutHandler} from '../composables/useShortcuts';
 import {buildPluginPreviewTabsApi, closePluginTabs, resetPluginTabs} from './pluginPreviewTabs';
 import {buildPluginWorkspaceApi} from './pluginWorkspace';
-import {buildPluginRuntimeApi} from './pluginRuntime';
+import {buildPluginTerminalApi} from './pluginTerminal';
 import {buildPluginDesignCanvasContext} from './pluginDesignCanvas';
 import {buildPluginMcpApi} from './pluginMcp';
 import type {
@@ -421,14 +421,10 @@ function buildContext(entry: PluginEntry): PluginContext {
     return dispose;
   };
 
-  const runtimeApi = buildPluginRuntimeApi(entry.plugin.id);
-  track(() => runtimeApi.dispose());
-
   return {
     pluginId: entry.plugin.id,
     storage: buildPluginStorage(entry.plugin.id),
-    // 停用即停进程：插件漏了 dispose 也不能把用户级子进程留在后台（进程数还有上限）
-    runtime: runtimeApi,
+    terminal: entry.trusted && entry.permissions.includes('terminal') ? buildPluginTerminalApi(track) : undefined,
     previewTabs: buildPluginPreviewTabsApi(entry.plugin.id),
     contextMenu: {
       openTextCommands(event, commands, actions) {

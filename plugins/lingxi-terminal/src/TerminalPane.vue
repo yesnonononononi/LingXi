@@ -3,10 +3,9 @@ import {FitAddon} from '@xterm/addon-fit';
 import {Terminal, type IDisposable, type ILink} from '@xterm/xterm';
 import {computed, nextTick, onBeforeUnmount, ref, useCssModule, watch} from 'vue';
 import type {
-  PluginRuntimeApi,
+  PluginTerminalApi,
   PreviewPanelActions,
-  RuntimeExitInfo,
-  SpawnResult,
+  TerminalConnection,
   TerminalShellInfo,
 } from './contract';
 import {SHELL_PREF_KEY, useHostContext} from './host';
@@ -26,18 +25,18 @@ import {resolveTerminalTheme} from './xtermTheme';
 import {resolveTerminalOptions} from './xtermOptions';
 
 /**
- * 一个终端面板：xterm 负责渲染与键盘，pty 在插件的 node 运行时里。
+ * 一个终端面板：xterm 负责渲染与键盘，pty 在后端 pty4j 中运行，经统一 WebSocket 链路通信。
  *
  * <p>为什么 xterm 实例故意不进响应式：它内部维护 DOM、渲染上下文与滚动缓冲，
  * 交给 Vue 代理会让每次输入都过一遍 Proxy，长输出时卡到不能用。</p>
  *
- * <p>生命周期跟着面板走：挂载即连接，卸载即 `pty.kill` 并注销台账里的标签 id ——
+ * <p>生命周期跟着面板走：挂载即连接，卸载即关闭 WebSocket（后端随之销毁 PTY 进程树）并注销台账里的标签 id ——
  * 宿主的标签条允许多开，一页一个实例，谁被关掉谁自己收尾。</p>
  */
 const props = defineProps<{
   /** 插件内标签 id：卸载时用它把「还开着的终端」从台账摘掉。 */
   readonly tabId: string;
-  readonly runtime: PluginRuntimeApi;
+  readonly terminal?: PluginTerminalApi;
   /** 打开标签时带的 shell（空串 = 跟着设置里存的那份走）。只在连接时读。 */
   readonly shell: string;
   /** 当前激活工作区的本机目录；只在新建、重连或切换 shell 时读取，不驱动已打开终端跳转。 */
@@ -87,9 +86,10 @@ const shellOptions = computed(() =>
 
 let term: Terminal | null = null;
 let fit: FitAddon | null = null;
-let sessionId = '';
+let connection: TerminalConnection | null = null;
 let offData: (() => void) | undefined;
 let offExit: (() => void) | undefined;
+let offError: (() => void) | undefined;
 let dataDisposable: IDisposable | undefined;
 let linkDisposable: IDisposable | undefined;
 let observer: ResizeObserver | null = null;
@@ -107,8 +107,8 @@ function syncSize(): void {
   } catch {
     return;
   }
-  if (sessionId) {
-    void props.runtime.request('pty.resize', {sessionId, cols: term.cols, rows: term.rows}).catch(() => {});
+  if (connection) {
+    connection.resize(term.cols, term.rows);
   }
 }
 
@@ -273,30 +273,32 @@ function createTerminal(): Terminal {
     return true;
   });
   registerLinks(instance);
-  // 键盘字节原样交给 pty：换行与补全都由 shell 决定，前端不许替用户改
+  // 键盘字节原样交给后端 pty：换行与补全都由 shell 决定，前端不许替用户改
   dataDisposable = instance.onData(data => {
-    if (!sessionId) return;
-    void props.runtime.request('pty.write', {sessionId, data}).catch(err => {
-      message.value = toMessage(err);
-    });
+    connection?.write(data);
   });
   return instance;
 }
 
-function bindRuntimeEvents(): void {
+function bindConnectionEvents(conn: TerminalConnection): void {
   offData?.();
   offExit?.();
-  offData = props.runtime.on('pty.data', payload => {
-    const data = payload as {sessionId?: string; data?: string} | undefined;
-    if (!data || data.sessionId !== sessionId) return;
-    term?.write(String(data.data ?? ''));
+  offError?.();
+  offData = conn.onData(chunk => {
+    term?.write(chunk, () => conn.ack(chunk.byteLength));
   });
-  offExit = props.runtime.onExit((info: RuntimeExitInfo) => {
+  offExit = conn.onExit(info => {
+    if (connection !== conn) return;
+    connection = null;
+    unregisterTerminalWriter(props.tabId);
     state.value = 'exited';
-    message.value =
-      info.stderrTail.length > 0
-        ? t('terminalPlugin.pane.processExitedWithDetail', {code: info.code, detail: info.stderrTail[info.stderrTail.length - 1]}, `终端进程退出（code=${info.code}）：${info.stderrTail[info.stderrTail.length - 1]}`)
-        : t('terminalPlugin.pane.processExited', {code: info.code}, `终端进程退出（code=${info.code}）`);
+    const code = info.exitCode ?? -1;
+    message.value = info.signal
+      ? t('terminalPlugin.pane.processExitedWithDetail', {code, detail: info.signal}, `终端进程退出（code=${code}）：${info.signal}`)
+      : t('terminalPlugin.pane.processExited', {code}, `终端进程退出（code=${code}）`);
+  });
+  offError = conn.onError(err => {
+    message.value = err.message || err.code;
   });
 }
 
@@ -305,42 +307,39 @@ async function connect(): Promise<void> {
   state.value = 'starting';
   message.value = '';
   try {
-    await props.runtime.start();
-    // shell 列表跟着运行时一起拿：进程没起来时这一个调用就会抛，正好当启动失败上报
-    shells.value = await props.runtime.request<TerminalShellInfo[]>('shells.list');
-    // 存下来的偏好可能是已经卸掉的 shell（比如删了 PowerShell 7），不要拿着死偏好去 spawn
+    const terminalApi = props.terminal ?? ctx.terminal;
+    if (!terminalApi) {
+      throw new Error('当前环境不支持后端交互式终端（缺少 terminal 权限或非受信插件）');
+    }
+    shells.value = [...(await terminalApi.listShells())];
+    // 存下来的偏好可能是已经卸掉的 shell（比如删了 PowerShell 7），不要拿着死偏好去启动
     const usable = shells.value.filter(item => item.available);
     if (!usable.some(item => item.kind === selectedShell.value)) {
       selectedShell.value = usable.length > 0 ? usable[0].kind : '';
     }
     const created = term === null;
     term ??= createTerminal();
-    bindRuntimeEvents();
     syncSize();
     // 重连要先把上一台 shell 的屏幕清掉：旧提示符留着，用户会以为新 shell 没起来
     if (!created) term.reset();
     const cwd = resolveSpawnCwd(props.workspaceDir, readAutoCdWorkspace(ctx.storage));
-    const result = await props.runtime.request<SpawnResult>('pty.spawn', {
+    const conn = await terminalApi.connect({
       shell: selectedShell.value,
       cols: term.cols,
       rows: term.rows,
       ...(cwd ? {cwd} : {}),
     });
-    sessionId = result.sessionId;
-    shellLabel.value = result.shellLabel;
-    selectedShell.value = result.shell;
+    connection = conn;
+    bindConnectionEvents(conn);
+    shellLabel.value = conn.shellLabel;
+    selectedShell.value = conn.shell;
     state.value = 'running';
     registerTerminalWriter(props.tabId, data => {
-      if (!sessionId) return;
-      void props.runtime.request('pty.write', {sessionId, data}).catch(err => {
-        message.value = toMessage(err);
-      });
+      connection?.write(data);
       term?.focus();
     });
     for (const queued of drainTerminalCommands(props.tabId)) {
-      void props.runtime.request('pty.write', {sessionId, data: queued}).catch(err => {
-        message.value = toMessage(err);
-      });
+      conn.write(queued);
     }
     syncSize();
     if (props.active) term.focus();
@@ -360,12 +359,18 @@ async function onShellChange(value: string): Promise<void> {
 
 async function disconnect(): Promise<void> {
   unregisterTerminalWriter(props.tabId);
-  const id = sessionId;
-  sessionId = '';
+  offData?.();
+  offExit?.();
+  offError?.();
+  offData = undefined;
+  offExit = undefined;
+  offError = undefined;
+  const current = connection;
+  connection = null;
   // 状态必须落回 idle：connect() 见到 running/starting 会直接早退，
   // 于是「断开后重连」变成什么也没发生、输入全丢（换 shell 后没反应就是这个坑）
   state.value = 'idle';
-  if (id) await props.runtime.request('pty.kill', {sessionId: id}).catch(() => {});
+  current?.close();
 }
 
 async function reconnect(): Promise<void> {
@@ -380,7 +385,7 @@ function onContextMenu(event: MouseEvent): void {
   const analyzeSnapshot = props.actions?.sendToChat ? captureTextForChat() : '';
   const commands = resolveTerminalMenuCommands({
     hasSelection: selectedText.length > 0,
-    canWrite: state.value === 'running' && sessionId !== '',
+    canWrite: state.value === 'running' && connection !== null,
     canAnalyze: Boolean(props.actions?.sendToChat && analyzeSnapshot),
   });
   if (commands.length === 0) return;
@@ -435,13 +440,14 @@ watch(
 onBeforeUnmount(() => {
   offData?.();
   offExit?.();
+  offError?.();
   dataDisposable?.dispose();
   linkDisposable?.dispose();
   observer?.disconnect();
   if (resizeFrame) cancelAnimationFrame(resizeFrame);
-  const id = sessionId;
-  sessionId = '';
-  if (id) void props.runtime.request('pty.kill', {sessionId: id}).catch(() => {});
+  const current = connection;
+  connection = null;
+  current?.close();
   term?.dispose();
   term = null;
   fit = null;

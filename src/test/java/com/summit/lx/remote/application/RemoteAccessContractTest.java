@@ -79,7 +79,7 @@ class RemoteAccessContractTest {
         clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
         bootstrap = new RemoteBootstrapService(deviceService, codes, new RemoteChallengeService(properties, clock),
                 tokenService, instance, signingKeys, new RemoteAttemptLimiter(properties, clock));
-        credentials = new RemoteCredentialResolver(tokenService, repository);
+        credentials = new RemoteCredentialResolver(tokenService, repository, new WsTicketService());
     }
 
     @Test
@@ -226,7 +226,7 @@ class RemoteAccessContractTest {
         RemoteSigningKeyStore rebuilt = new RemoteSigningKeyStore(properties, new ObjectMapper());
         RemoteTokenService rebuiltTokens = new RemoteTokenService(rebuilt,
                 new RemoteInstance(properties, new ObjectMapper()), properties);
-        RemoteCredentialResolver afterRebuild = new RemoteCredentialResolver(rebuiltTokens, repository);
+        RemoteCredentialResolver afterRebuild = new RemoteCredentialResolver(rebuiltTokens, repository, new WsTicketService());
 
         assertNull(afterRebuild.resolve("Bearer " + result.token(), null), "换了签署密钥后，旧 token 不再可信");
         assertNotEquals(before, rebuilt.fingerprint(), "指纹必须变化，客户端据此拒绝连接");
@@ -275,7 +275,7 @@ class RemoteAccessContractTest {
         RemoteTokenService otherTokens = new RemoteTokenService(
                 new RemoteSigningKeyStore(otherProperties, new ObjectMapper()),
                 new RemoteInstance(otherProperties, new ObjectMapper()), otherProperties);
-        RemoteCredentialResolver other = new RemoteCredentialResolver(otherTokens, repository);
+        RemoteCredentialResolver other = new RemoteCredentialResolver(otherTokens, repository, new WsTicketService());
 
         assertNull(other.resolve("Bearer " + result.token(), null),
                 "另一台后端没有这把签署密钥，令牌必须验不过");
