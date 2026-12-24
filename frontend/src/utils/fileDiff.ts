@@ -168,3 +168,117 @@ function splitPreviewLines(text: string): string[] {
   if (lines.length && lines[lines.length - 1] === '') lines.pop();
   return lines;
 }
+
+/** 未改动上下文超过该行数时，自动折叠（首部、相邻改动块之间、尾部均适用）。 */
+export const DEFAULT_DIFF_FOLD_THRESHOLD = 35;
+
+/** 折叠区间靠近改动块一侧保留的上下文行数（与 unified diff 默认 3 行一致）。 */
+export const DEFAULT_DIFF_FOLD_CONTEXT = 3;
+
+/** 折叠区间单次增量披露的默认行数。 */
+export const DEFAULT_DIFF_FOLD_STEP = 10;
+
+/** 单个折叠区间在上下边缘已增量披露的行数（top 向下披露，bottom 向上披露）。 */
+export interface DiffFoldReveal {
+  top?: number;
+  bottom?: number;
+}
+
+export type DiffFoldZone = 'head' | 'mid' | 'tail';
+
+export type DiffDisplayItem =
+  | { kind: 'line'; index: number; line: MergedDiffLine }
+  | {
+    kind: 'fold';
+    id: string;
+    zone: DiffFoldZone;
+    startIndex: number;
+    endIndex: number;
+    lineCount: number;
+    startLineNumber: number | null;
+    endLineNumber: number | null;
+  };
+
+export interface BuildDiffDisplayOptions {
+  /** 触发折叠的间隔阈值（严格大于该值才折叠，默认 35）。 */
+  threshold?: number;
+  /** 靠近改动块一侧保留的上下文行数（默认 3）。 */
+  context?: number;
+  /** 各折叠区间已增量披露的行数（按稳定折叠 ID 索引）。 */
+  partialReveals?: ReadonlyMap<string, DiffFoldReveal>;
+}
+
+/**
+ * 将合并后的差异行转为可渲染序列：首部（首个改动块前）、相邻两个改动块之间、
+ * 尾部（末个改动块后）的未改动上下文严格超过阈值时，保留靠近改动块的若干上下文行，
+ * 其余部分收起为可展开占位条目。
+ *
+ * <p>整份文件没有任何改动行时不折叠；每条普通行保留原始下标 {@code index}，
+ * 直接对齐整份高亮后的 {@code diffLineHtml}。折叠 ID 仅由初始折叠边界决定，
+ * 增量向上/向下披露后仍保持稳定。</p>
+ */
+export function buildDiffDisplayItems(
+  lines: readonly MergedDiffLine[],
+  expandedFoldIds?: ReadonlySet<string>,
+  options?: BuildDiffDisplayOptions,
+): DiffDisplayItem[] {
+  const threshold = options?.threshold ?? DEFAULT_DIFF_FOLD_THRESHOLD;
+  const context = Math.max(0, options?.context ?? DEFAULT_DIFF_FOLD_CONTEXT);
+  const partialReveals = options?.partialReveals;
+  const items: DiffDisplayItem[] = [];
+
+  let i = 0;
+  while (i < lines.length) {
+    const current = lines[i]!;
+    if (current.kind !== 'context') {
+      items.push({ kind: 'line', index: i, line: current });
+      i++;
+      continue;
+    }
+
+    const runStart = i;
+    while (i < lines.length && lines[i]!.kind === 'context') i++;
+    const runEnd = i;
+    const isAllContext = runStart === 0 && runEnd === lines.length;
+    const gapLength = runEnd - runStart;
+
+    if (!isAllContext && gapLength > threshold) {
+      const zone: DiffFoldZone = runStart === 0 ? 'head' : runEnd === lines.length ? 'tail' : 'mid';
+      const baseFoldStart = zone === 'head' ? runStart : runStart + context;
+      const baseFoldEnd = zone === 'tail' ? runEnd : runEnd - context;
+      const id = `${zone}-${baseFoldStart}-${baseFoldEnd}`;
+      if (baseFoldEnd > baseFoldStart && !expandedFoldIds?.has(id)) {
+        const reveal = partialReveals?.get(id);
+        const topReveal = Math.max(0, reveal?.top ?? 0);
+        const bottomReveal = Math.max(0, reveal?.bottom ?? 0);
+        const foldStart = Math.min(baseFoldEnd, baseFoldStart + topReveal);
+        const foldEnd = Math.max(foldStart, baseFoldEnd - bottomReveal);
+        if (foldEnd > foldStart) {
+          for (let k = runStart; k < foldStart; k++) {
+            items.push({ kind: 'line', index: k, line: lines[k]! });
+          }
+          items.push({
+            kind: 'fold',
+            id,
+            zone,
+            startIndex: foldStart,
+            endIndex: foldEnd,
+            lineCount: foldEnd - foldStart,
+            startLineNumber: lines[foldStart]!.lineNumber,
+            endLineNumber: lines[foldEnd - 1]!.lineNumber,
+          });
+          for (let k = foldEnd; k < runEnd; k++) {
+            items.push({ kind: 'line', index: k, line: lines[k]! });
+          }
+          continue;
+        }
+      }
+    }
+
+    for (let k = runStart; k < runEnd; k++) {
+      items.push({ kind: 'line', index: k, line: lines[k]! });
+    }
+  }
+
+  return items;
+}

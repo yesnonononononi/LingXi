@@ -23,7 +23,15 @@ import {useSidePanelWidthGuard} from '../../composables/useSidePanelWidthGuard';
 import {resolveBackendOrigin} from '../../utils/apiConfig';
 import {isViewportVisible} from '../../utils/viewport';
 import {authFetch} from '../../utils/apiToken';
-import {mergeDiffOnly, mergeFullFileDiff, type MergedDiffLine} from '../../utils/fileDiff';
+import {
+  buildDiffDisplayItems,
+  DEFAULT_DIFF_FOLD_STEP,
+  mergeDiffOnly,
+  mergeFullFileDiff,
+  type DiffDisplayItem,
+  type DiffFoldReveal,
+  type MergedDiffLine,
+} from '../../utils/fileDiff';
 import {buildNearbyContext} from '../../utils/codeContext';
 import type {FileDiffContext, FileDiffView} from '../../utils/filePreviewDiffView';
 import {
@@ -50,6 +58,8 @@ import CodeLineMenu from './CodeLineMenu.vue';
 import type {LineCommentDraft, LineCommentRange} from '../../types/lineReview';
 import {submitLineReview} from '../../services/lineReview';
 import {toast} from '../../composables/useToast';
+import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
+import {ArrowDown01Icon, ArrowUp01Icon, ChevronsUpDown, FoldVerticalIcon} from '@hugeicons/core-free-icons';
 
 /**
  * 预览面板外壳：统一胶囊 Tab 栏（文件 / 页面 / 设计原型 / 实现计划 / 新标签页）、拖拽调宽、最大化。
@@ -606,6 +616,79 @@ const mergedLines = computed<MergedDiffLine[]>(() => {
   const text = activeText.value;
   return text ? mergeFullFileDiff(text.content, currentDiff.value.text) : mergeDiffOnly(currentDiff.value.text);
 });
+
+/** 差异视图中已被用户手动展开的折叠块 ID 集合；换文件或切档时重置。 */
+const expandedDiffFolds = ref<Set<string>>(new Set());
+/** 差异视图中各折叠块已按步长向上/向下披露的行数。 */
+const partialDiffReveals = ref<Map<string, DiffFoldReveal>>(new Map());
+
+watch(mergedLines, () => {
+  if (expandedDiffFolds.value.size > 0) {
+    expandedDiffFolds.value = new Set();
+  }
+  if (partialDiffReveals.value.size > 0) {
+    partialDiffReveals.value = new Map();
+  }
+});
+
+const allDiffFoldIds = computed<string[]>(() =>
+  buildDiffDisplayItems(mergedLines.value)
+    .filter((item): item is Extract<DiffDisplayItem, { kind: 'fold' }> => item.kind === 'fold')
+    .map(item => item.id),
+);
+
+const hasAnyDiffFold = computed<boolean>(() => allDiffFoldIds.value.length > 0);
+
+const diffDisplayItems = computed<DiffDisplayItem[]>(() =>
+  buildDiffDisplayItems(mergedLines.value, expandedDiffFolds.value, {
+    partialReveals: partialDiffReveals.value,
+  }),
+);
+
+const allDiffFoldsExpanded = computed<boolean>(() =>
+  hasAnyDiffFold.value && diffDisplayItems.value.every(item => item.kind !== 'fold'),
+);
+
+const expandDiffFold = (foldId: string): void => {
+  const next = new Set(expandedDiffFolds.value);
+  next.add(foldId);
+  expandedDiffFolds.value = next;
+};
+
+const revealDiffFoldStep = (foldId: string, direction: 'up' | 'down'): void => {
+  const next = new Map(partialDiffReveals.value);
+  const current = next.get(foldId) ?? {};
+  next.set(foldId, {
+    top: (current.top ?? 0) + (direction === 'down' ? DEFAULT_DIFF_FOLD_STEP : 0),
+    bottom: (current.bottom ?? 0) + (direction === 'up' ? DEFAULT_DIFF_FOLD_STEP : 0),
+  });
+  partialDiffReveals.value = next;
+};
+
+const toggleAllDiffFolds = (): void => {
+  if (allDiffFoldsExpanded.value) {
+    expandedDiffFolds.value = new Set();
+    partialDiffReveals.value = new Map();
+    return;
+  }
+  expandedDiffFolds.value = new Set(allDiffFoldIds.value);
+  partialDiffReveals.value = new Map();
+};
+
+const diffFoldLabel = (item: Extract<DiffDisplayItem, { kind: 'fold' }>): string => {
+  const count = String(item.lineCount);
+  if (item.zone === 'head') return t('filePreview.diffFoldExpandHead', {count});
+  if (item.zone === 'tail') return t('filePreview.diffFoldExpandTail', {count});
+  return t('filePreview.diffFoldExpand', {count});
+};
+
+const diffFoldRange = (item: Extract<DiffDisplayItem, { kind: 'fold' }>): string => {
+  if (item.startLineNumber === null || item.endLineNumber === null) return '';
+  return t('filePreview.diffFoldRange', {
+    start: String(item.startLineNumber),
+    end: String(item.endLineNumber),
+  });
+};
 
 const codeLanguage = computed<string>(() => resolveCodeLang(active.value?.name ?? ''));
 
@@ -1236,6 +1319,22 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
               @click="hasEdit ? setDiffView('source') : selectMarkdownView('source')"
             >{{ t('filePreview.viewSource') }}</button>
           </div>
+          <button
+            v-if="hasEdit && isDiffMode && hasAnyDiffFold"
+            type="button"
+            class="topbar-icon-btn diff-fold-all-btn"
+            data-testid="diff-fold-toggle-all"
+            :aria-pressed="allDiffFoldsExpanded"
+            :aria-label="allDiffFoldsExpanded ? t('filePreview.diffFoldCollapseAll') : t('filePreview.diffFoldExpandAll')"
+            :title="allDiffFoldsExpanded ? t('filePreview.diffFoldCollapseAll') : t('filePreview.diffFoldExpandAll')"
+            @click="toggleAllDiffFolds"
+          >
+            <HugeiconsIcon
+              :icon="(allDiffFoldsExpanded ? FoldVerticalIcon : ChevronsUpDown) as IconArray"
+              :size="15"
+              :stroke-width="1.8"
+            />
+          </button>
           <div v-if="activeImage" class="image-zoom" role="group" :aria-label="t('filePreview.imageZoom')">
             <button type="button" data-testid="file-preview-zoom-out" :title="t('filePreview.zoomOut')" @click="zoomImageBy(1 / 1.25)">−</button>
             <button type="button" data-testid="file-preview-zoom-label" :title="t('filePreview.zoomFitHint')" @click="resetImageZoom">{{ imageZoomLabel }}</button>
@@ -1270,11 +1369,65 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
                 <div v-else-if="currentDiff.error" class="preview-placeholder">{{ currentDiff.error }}</div>
                 <div v-else-if="!mergedLines.length" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
                 <div v-else class="diff-lines">
-                  <div v-for="(line, index) in mergedLines" :key="index" class="diff-line" :class="`is-${line.kind}`">
-                    <span class="diff-no">{{ line.lineNumber ?? '' }}</span>
-                    <span class="diff-sigil">{{ line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : '' }}</span>
-                    <span class="diff-text" v-html="diffLineHtml[index]"></span>
-                  </div>
+                  <template
+                    v-for="item in diffDisplayItems"
+                    :key="item.kind === 'fold' ? `fold-${item.id}` : `line-${item.index}`"
+                  >
+                    <div
+                      v-if="item.kind === 'fold'"
+                      class="diff-fold"
+                      data-testid="diff-fold-row"
+                    >
+                      <span class="diff-no diff-fold-gutter" aria-hidden="true">⋮</span>
+                      <span class="diff-fold-track">
+                        <span class="diff-fold-rule" aria-hidden="true"></span>
+                        <span class="diff-fold-center">
+                          <button
+                            type="button"
+                            class="diff-fold-content"
+                            data-testid="diff-fold-toggle"
+                            @click="expandDiffFold(item.id)"
+                          >
+                            <HugeiconsIcon :icon="ChevronsUpDown as IconArray" :size="13" :stroke-width="1.9" />
+                            <span>{{ diffFoldLabel(item) }}</span>
+                            <span v-if="diffFoldRange(item)" class="diff-fold-range">{{ diffFoldRange(item) }}</span>
+                          </button>
+                          <template v-if="item.lineCount > DEFAULT_DIFF_FOLD_STEP">
+                            <button
+                              v-if="item.zone === 'head' || item.zone === 'mid'"
+                              type="button"
+                              class="diff-fold-step"
+                              data-testid="diff-fold-reveal-up"
+                              :title="t('filePreview.diffFoldRevealUp', {count: String(DEFAULT_DIFF_FOLD_STEP)})"
+                              :aria-label="t('filePreview.diffFoldRevealUp', {count: String(DEFAULT_DIFF_FOLD_STEP)})"
+                              @click="revealDiffFoldStep(item.id, 'up')"
+                            >
+                              <HugeiconsIcon :icon="ArrowUp01Icon as IconArray" :size="12" :stroke-width="2" />
+                              <span>+{{ DEFAULT_DIFF_FOLD_STEP }}</span>
+                            </button>
+                            <button
+                              v-if="item.zone === 'tail' || item.zone === 'mid'"
+                              type="button"
+                              class="diff-fold-step"
+                              data-testid="diff-fold-reveal-down"
+                              :title="t('filePreview.diffFoldRevealDown', {count: String(DEFAULT_DIFF_FOLD_STEP)})"
+                              :aria-label="t('filePreview.diffFoldRevealDown', {count: String(DEFAULT_DIFF_FOLD_STEP)})"
+                              @click="revealDiffFoldStep(item.id, 'down')"
+                            >
+                              <HugeiconsIcon :icon="ArrowDown01Icon as IconArray" :size="12" :stroke-width="2" />
+                              <span>+{{ DEFAULT_DIFF_FOLD_STEP }}</span>
+                            </button>
+                          </template>
+                        </span>
+                        <span class="diff-fold-rule" aria-hidden="true"></span>
+                      </span>
+                    </div>
+                    <div v-else class="diff-line" :class="`is-${item.line.kind}`">
+                      <span class="diff-no">{{ item.line.lineNumber ?? '' }}</span>
+                      <span class="diff-sigil">{{ item.line.kind === 'add' ? '+' : item.line.kind === 'del' ? '-' : '' }}</span>
+                      <span class="diff-text" v-html="diffLineHtml[item.index]"></span>
+                    </div>
+                  </template>
                 </div>
               </div>
             </div>
@@ -1702,6 +1855,103 @@ button:disabled { opacity: .4; cursor: default; }
   color: var(--file-muted);
 }
 .diff-text { flex: 1 1 auto; padding-right: 16px; min-width: 0; }
+.diff-fold-all-btn {
+  border: 0;
+  outline: none;
+}
+.diff-fold-all-btn:focus,
+.diff-fold-all-btn:focus-visible { outline: none; box-shadow: none; }
+.diff-fold {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  color: var(--file-muted);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: var(--lx-font-size-sm, 12px);
+  text-align: left;
+  user-select: none;
+}
+.diff-fold-gutter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  padding-right: 11px;
+  opacity: .55;
+  font-size: 12px;
+  transition: opacity 0.15s ease;
+}
+.diff-fold:hover .diff-fold-gutter { opacity: .9; }
+.diff-fold-track {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 20px;
+}
+.diff-fold-rule {
+  flex: 1 1 auto;
+  height: 0;
+  border-top: 1px dashed var(--file-line);
+  transition: border-color 0.15s ease;
+}
+.diff-fold:hover .diff-fold-rule {
+  border-top-color: color-mix(in srgb, var(--file-muted) 45%, transparent);
+}
+.diff-fold-center {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.diff-fold-content {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border: 0;
+  outline: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--file-muted);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.diff-fold-content:hover { background: var(--file-tab); color: var(--file-ink-hover); }
+.diff-fold-content:focus,
+.diff-fold-content:focus-visible { outline: none; box-shadow: none; }
+.diff-fold-range {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: .85;
+}
+.diff-fold-step {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 5px;
+  border: 0;
+  outline: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--file-muted);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.diff-fold-step:hover { background: var(--file-tab); color: var(--file-ink-hover); }
+.diff-fold-step:focus,
+.diff-fold-step:focus-visible { outline: none; box-shadow: none; }
 
 /*
  * 语法高亮配色不在这里：差异视图的每一行由 `utils/codeHighlight.ts` 整份切片后内联下发颜色，

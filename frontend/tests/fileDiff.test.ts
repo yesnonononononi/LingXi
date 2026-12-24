@@ -7,7 +7,13 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mergeDiffOnly, mergeFullFileDiff, parseUnifiedDiff} from '../src/utils/fileDiff';
+import {
+  buildDiffDisplayItems,
+  mergeDiffOnly,
+  mergeFullFileDiff,
+  parseUnifiedDiff,
+  type MergedDiffLine,
+} from '../src/utils/fileDiff';
 
 test('parseUnifiedDiff：只认 @@ 头之后的 +-空格 行，忽略 No newline 标记', () => {
   const hunks = parseUnifiedDiff([
@@ -230,4 +236,126 @@ test('mergeFullFileDiff：前 hunk 越过下一 hunk 起点时，后者不再按
     ['add', null, 'Y'],
     ['context', null, 'Z'],
   ]);
+});
+
+function makeContextLines(count: number, startLine = 1): MergedDiffLine[] {
+  return Array.from({ length: count }, (_, idx) => ({
+    kind: 'context' as const,
+    lineNumber: startLine + idx,
+    text: `ctx-${startLine + idx}`,
+  }));
+}
+
+test('buildDiffDisplayItems：相邻两个改动块间隔恰好 35 行时不折叠', () => {
+  const lines: MergedDiffLine[] = [
+    { kind: 'add', lineNumber: 1, text: 'a' },
+    ...makeContextLines(35, 2),
+    { kind: 'del', lineNumber: 37, text: 'b' },
+  ];
+  const items = buildDiffDisplayItems(lines);
+  assert.equal(items.length, lines.length);
+  assert.ok(items.every(item => item.kind === 'line'));
+});
+
+test('buildDiffDisplayItems：相邻两个改动块间隔大于 35 行时折叠中间段并保留两端各 3 行上下文', () => {
+  const lines: MergedDiffLine[] = [
+    { kind: 'add', lineNumber: 1, text: 'a' },
+    ...makeContextLines(36, 2),
+    { kind: 'add', lineNumber: 38, text: 'b' },
+  ];
+  const items = buildDiffDisplayItems(lines);
+  const foldItems = items.filter(item => item.kind === 'fold');
+  assert.equal(foldItems.length, 1);
+  assert.deepEqual(foldItems[0], {
+    kind: 'fold',
+    id: 'mid-4-34',
+    zone: 'mid',
+    startIndex: 4,
+    endIndex: 34,
+    lineCount: 30,
+    startLineNumber: 5,
+    endLineNumber: 34,
+  });
+  // 1 改动 + 3 上下文 + 1 折叠条 + 3 上下文 + 1 改动 = 9
+  assert.equal(items.length, 9);
+  assert.equal(items[8]!.kind, 'line');
+  if (items[8]!.kind === 'line') {
+    assert.equal(items[8]!.index, 37);
+  }
+
+  // 展开该折叠块后恢复全部原始行与下标
+  const expanded = buildDiffDisplayItems(lines, new Set(['mid-4-34']));
+  assert.equal(expanded.length, lines.length);
+  assert.ok(expanded.every((item, idx) => item.kind === 'line' && item.index === idx));
+});
+
+test('buildDiffDisplayItems：首部与尾部超过 35 行时分别折叠并保留靠近改动块的 3 行上下文', () => {
+  const lines: MergedDiffLine[] = [
+    ...makeContextLines(36, 1),
+    { kind: 'add', lineNumber: 37, text: 'only-change' },
+    ...makeContextLines(36, 38),
+  ];
+  const items = buildDiffDisplayItems(lines);
+  const folds = items.filter(item => item.kind === 'fold');
+  assert.equal(folds.length, 2);
+  assert.deepEqual(folds[0], {
+    kind: 'fold',
+    id: 'head-0-33',
+    zone: 'head',
+    startIndex: 0,
+    endIndex: 33,
+    lineCount: 33,
+    startLineNumber: 1,
+    endLineNumber: 33,
+  });
+  assert.deepEqual(folds[1], {
+    kind: 'fold',
+    id: 'tail-40-73',
+    zone: 'tail',
+    startIndex: 40,
+    endIndex: 73,
+    lineCount: 33,
+    startLineNumber: 41,
+    endLineNumber: 73,
+  });
+  // 1 head fold + 3 ctx + 1 add + 3 ctx + 1 tail fold = 9
+  assert.equal(items.length, 9);
+});
+
+test('buildDiffDisplayItems：全文没有任何改动行时不折叠', () => {
+  const lines = makeContextLines(60, 1);
+  const items = buildDiffDisplayItems(lines);
+  assert.equal(items.length, lines.length);
+  assert.ok(items.every(item => item.kind === 'line'));
+});
+
+test('buildDiffDisplayItems：支持向上与向下增量披露且折叠 ID 保持稳定', () => {
+  const lines: MergedDiffLine[] = [
+    { kind: 'add', lineNumber: 1, text: 'a' },
+    ...makeContextLines(36, 2),
+    { kind: 'add', lineNumber: 38, text: 'b' },
+  ];
+  const reveals = new Map([['mid-4-34', { top: 10, bottom: 10 }]]);
+  const items = buildDiffDisplayItems(lines, undefined, { partialReveals: reveals });
+  const folds = items.filter(item => item.kind === 'fold');
+  assert.equal(folds.length, 1);
+  assert.deepEqual(folds[0], {
+    kind: 'fold',
+    id: 'mid-4-34',
+    zone: 'mid',
+    startIndex: 14,
+    endIndex: 24,
+    lineCount: 10,
+    startLineNumber: 15,
+    endLineNumber: 24,
+  });
+
+  // 披露总数覆盖全部折叠行时，折叠条自动消失
+  const fullyRevealed = buildDiffDisplayItems(
+    lines,
+    undefined,
+    { partialReveals: new Map([['mid-4-34', { top: 20, bottom: 20 }]]) },
+  );
+  assert.equal(fullyRevealed.length, lines.length);
+  assert.ok(fullyRevealed.every(item => item.kind === 'line'));
 });
