@@ -15,7 +15,6 @@ import ActivityHeatmapPanel from '../../../components/stats/ActivityHeatmapPanel
 import TokenUsageBar from '../../../components/stats/TokenUsageBar.vue';
 import TokenUsageBreakdownCard from '../../../components/stats/TokenUsageBreakdownCard.vue';
 import ProfileShareCardModal from '../../../components/stats/ProfileShareCardModal.vue';
-import ProfileArchiveModal, {type ProfileArchiveMode} from '../../../components/stats/ProfileArchiveModal.vue';
 import {useDailyTokenUsage} from '../../../composables/useDailyTokenUsage';
 import {useTokenUsageSummary} from '../../../composables/useTokenUsageSummary';
 import {toast} from '../../../composables/useToast';
@@ -37,6 +36,11 @@ import type {
 const {locale} = useI18n();
 const {confirm} = useConfirm();
 const userConfig = useUserConfigStore();
+
+const emit = defineEmits<{
+  /** 加密配置包迁移只在「数据管理 → 资料迁移」维护一份，本页只做入口跳转。 */
+  (e: 'openTransfer'): void;
+}>();
 
 const prefs = computed<ProfileStatsConfig>(() => userConfig.profileStats);
 const prefsLoaded = ref(false);
@@ -236,14 +240,7 @@ const alertBannerText = computed(() => {
 });
 
 const shareCardOpen = ref(false);
-const archiveModalOpen = ref(false);
 const resetting = ref(false);
-const archiveModalMode = ref<ProfileArchiveMode>('export');
-
-function openArchiveModal(mode: ProfileArchiveMode): void {
-  archiveModalMode.value = mode;
-  archiveModalOpen.value = true;
-}
 
 /**
  * 重置 Token 用量统计：清空后端账本（累计用量 / 热力图 / 用量分布同源），随后重新拉取。
@@ -275,12 +272,6 @@ async function handleResetUsage(): Promise<void> {
   } finally {
     resetting.value = false;
   }
-}
-
-/** 导入配置包会改写 settings.json 与工作区登记：强制回读全局配置，再重取统计。 */
-async function handleArchiveImported(): Promise<void> {
-  await userConfig.load(true);
-  reloadAllStats(true);
 }
 
 onMounted(() => {
@@ -544,20 +535,12 @@ onUnmounted(() => {
             <div class="text-xs font-medium text-lx-primary">{{ t('settings.profile.packageRowTitle') }}</div>
             <p class="mt-0.5 text-lx-fs-sm text-lx-muted">{{ t('settings.profile.packageRowDesc') }}</p>
           </div>
-          <div class="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              class="cursor-pointer rounded-lg border border-lx-border-subtle bg-lx-surface px-3 py-1.5 text-xs font-medium text-lx-primary transition-colors hover:bg-lx-surface-hover"
-              data-role="open-archive-import"
-              @click="openArchiveModal('import')"
-            >{{ t('settings.profile.importPackage') }}</button>
-            <button
-              type="button"
-              class="cursor-pointer rounded-lg border border-lx-border-subtle bg-lx-surface px-3 py-1.5 text-xs font-medium text-lx-primary transition-colors hover:bg-lx-surface-hover"
-              data-role="open-archive-export"
-              @click="openArchiveModal('export')"
-            >{{ t('settings.profile.exportPackage') }}</button>
-          </div>
+          <button
+            type="button"
+            class="shrink-0 cursor-pointer rounded-lg border border-lx-border-subtle bg-lx-surface px-3 py-1.5 text-xs font-medium text-lx-primary transition-colors hover:bg-lx-surface-hover"
+            data-role="open-profile-transfer"
+            @click="emit('openTransfer')"
+          >{{ t('settings.profile.packageRowAction') }}</button>
         </div>
       </div>
     </section>
@@ -571,13 +554,6 @@ onUnmounted(() => {
       :palette="prefs.heatmapPalette"
       :include-automation="prefs.includeAutomation"
       @close="shareCardOpen = false"
-    />
-
-    <ProfileArchiveModal
-      :open="archiveModalOpen"
-      :mode="archiveModalMode"
-      @close="archiveModalOpen = false"
-      @imported="handleArchiveImported"
     />
   </div>
 </template>

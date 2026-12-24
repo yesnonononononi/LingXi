@@ -261,6 +261,9 @@ const importPackage = async (): Promise<void> => {
     profileReport.value = res.data;
     profileFile.value = null;
     profilePassword.value = '';
+    // 导入会改写 settings.json（模型、个性化、工作目录归属性字段等）：
+    // 全局配置的内存镜像必须立刻回读，否则设置页其它分栏仍然是导入前的旧值。
+    await userConfig.load(true);
   } catch (error) {
     toast(resolveUserFacingMessage(error, t('settings.data.profileImportErr')), 'danger');
   } finally {

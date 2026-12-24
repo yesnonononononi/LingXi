@@ -46,6 +46,11 @@ const props = withDefaults(defineProps<{
 }>(), {
   hideSectionTabs: false,
 });
+
+const emit = defineEmits<{
+  /** 用户资料页的「资料迁移」只做入口：跳转由设置页完成。 */
+  (e: 'openTransfer'): void;
+}>();
 const activeSection = ref<PersonalizationSection>(props.section ?? 'identity');
 watch(() => props.section, (next) => {
   if (next) activeSection.value = next;
@@ -443,7 +448,7 @@ async function submit() {
       role="tabpanel"
       data-testid="personalization-panel-profile"
     >
-      <ProfileTab />
+      <ProfileTab @open-transfer="emit('openTransfer')" />
     </section>
   </div>
 </template>

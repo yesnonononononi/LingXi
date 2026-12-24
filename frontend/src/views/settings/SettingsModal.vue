@@ -118,9 +118,19 @@ function selectNavItem(item: SettingsNavItem): void {
 }
 
 function openTab(tabKey: string): void {
+  openSection(tabKey);
+}
+
+/**
+ * 跳到某个页签的指定二级分栏（省略分栏则落该页签的默认分栏）。
+ *
+ * <p>左侧导航高亮与右侧内容都只认 {@code activeTab}/{@code activeSection} 两个值，
+ * 所以跨页跳转就是同时改这两个 —— 不另开路由或事件总线。</p>
+ */
+function openSection(tabKey: string, section?: string): void {
   const resolved = resolveSettingsTab(tabKey);
   activeTab.value = resolved;
-  activeSection.value = DEFAULT_SECTION_BY_TAB[resolved] ?? '';
+  activeSection.value = section || DEFAULT_SECTION_BY_TAB[resolved] || '';
 }
 
 watch([activeTab, activeSection, () => props.open], async () => {
@@ -338,7 +348,7 @@ const panelClass = computed(() =>
                       <GeneralTab :is-dark="isDark" />
                     </SlotOutlet>
                     <SlotOutlet v-else-if="activeTab === 'personalization'" name="settings.tab.personalization" kind="single" :owner="{ isDark }">
-                      <PersonalizationTab :section="(activeSection as any) || undefined" :hide-section-tabs="true" />
+                      <PersonalizationTab :section="(activeSection as any) || undefined" :hide-section-tabs="true" @open-transfer="openSection('data', 'transfer')" />
                     </SlotOutlet>
                     <SlotOutlet v-else-if="activeTab === 'plugins'" name="settings.tab.plugins" kind="single" :owner="{ isDark }">
                       <PluginsTab @open-tab="openTab" />

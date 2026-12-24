@@ -97,6 +97,26 @@ test('PT-6 聚合档位：阈值必须跟着当前档位取值走，切换档位
   assert.match(panel, /data-role="activity-granularity"/, '分段控件必须带稳定的 data-role，视觉基线与测试都要用它定位');
 });
 
+test('PT-8 资料迁移只保留一处实现：用户资料页只跳转，不再自带配置包导入/导出', () => {
+  assert.throws(() => read('src/components/stats/ProfileArchiveModal.vue'),
+    '配置包迁移弹窗已删：唯一实现在「数据管理 → 资料迁移」');
+
+  const profile = stripComments(read('src/views/settings/tabs/ProfileTab.vue'));
+  assert.doesNotMatch(profile, /ProfileArchiveModal|ProfileAPI/, 'ProfileTab 不得再自带导入/导出实现');
+  assert.match(profile, /data-role="open-profile-transfer"[\s\S]*?emit\('openTransfer'\)/,
+    '配置包那一行只能有一个跳转入口');
+
+  const personalization = stripComments(read('src/views/settings/tabs/PersonalizationTab.vue'));
+  assert.match(personalization, /<ProfileTab @open-transfer="emit\('openTransfer'\)"/,
+    '个性设置必须把 openTransfer 向上转交');
+
+  const modal = stripComments(read('src/views/settings/SettingsModal.vue'));
+  assert.match(modal, /@open-transfer="openSection\('data', 'transfer'\)"/,
+    '设置页必须把跳转落到 数据管理 → 资料迁移');
+  assert.match(modal, /function openSection\(tabKey: string, section\?: string\)/,
+    '跳转要同时改页签与分栏，否则落不到二级分栏');
+});
+
 test('PT-7 设置卡片的标题改叫「Token 活动」，且不重复报总数', () => {
   // 卡片标题：用户的原话是「这两行字改成 token活动」——标题留着，下面那行总数删掉。
   assert.equal(messages['zh-CN'].settings.profile.activityTitle, 'Token 活动');
