@@ -13,6 +13,20 @@ import {t} from '../i18n';
 /** 接入码长度：后端启动期接入码是 6 位数字。 */
 export const PAIRING_CODE_LENGTH = 6;
 
+/** 这些失败源于后端故障或本地参数问题，填接入码无法恢复，不应误弹配对弹窗。 */
+const NON_PAIRING_REASONS = new Set([
+  'BACKEND_UNREACHABLE',
+  'BACKEND_ERROR',
+  'INVALID_URL',
+  'INVALID_ARGUMENT',
+  'INTERNAL',
+]);
+
+/** 判断某次握手失败原因是否值得弹出「重新接入后端」弹窗。 */
+export function shouldPromptRemotePairing(reason: string | null): boolean {
+  return !reason || !NON_PAIRING_REASONS.has(reason);
+}
+
 interface RemotePairingState {
   open: boolean;
   baseUrl: string;
@@ -45,11 +59,12 @@ function normalizeBase(url: string): string {
 }
 
 /**
- * 收到 401（且自愈失败）时打开弹窗；非桌面端或已经开着时什么都不做。
+ * 收到 401（且自愈失败）时打开弹窗；非桌面端、非配对类故障或已经开着时什么都不做。
  *
  * @param reason 主进程握手失败的机器可读 code（IDENTITY_CHANGED / NOT_PAIRED 等）
  */
 export function requestRemotePairing(reason: string | null = null): void {
+  if (!shouldPromptRemotePairing(reason)) return;
   if (state.open || state.submitting || dismissed) return;
   const api = desktopApi();
   if (!isDesktopApp() || !api?.bootstrapRemote) return;

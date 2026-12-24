@@ -107,7 +107,7 @@ export function describeKind(kind: ApiErrorKind): string {
  * <p>主进程给出机器可读的 code，「后端身份已变化」与「尚未接入」的处置完全不同，
  * 不能糊成一句「设备未授权」：前者要先去删后端记录，后者要去填接入码。</p>
  */
-export function describeAuthFailure(failure: {code: string} | null): string | null {
+export function describeAuthFailure(failure: {code: string; message?: string} | null): string | null {
   switch (failure?.code) {
     case 'IDENTITY_CHANGED':
       return t('error.backendIdentityChanged');
@@ -115,6 +115,8 @@ export function describeAuthFailure(failure: {code: string} | null): string | nu
       return t('error.backendNotPaired');
     case 'BACKEND_UNREACHABLE':
       return t('error.backendUnreachable');
+    case 'BACKEND_ERROR':
+      return failure.message?.trim() || t('error.serverBusy');
     default:
       return null;
   }

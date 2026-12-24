@@ -310,6 +310,12 @@ impl RemoteIdentity {
         let status = resp.status();
         let payload = resp.json::<ApiEnvelope<T>>().await.ok();
 
+        if status.is_server_error() {
+            let msg = payload
+                .and_then(|p| p.err_msg)
+                .unwrap_or_else(|| format!("后端服务异常（HTTP {}）", status.as_u16()));
+            return Err(IdentityError::new("BACKEND_ERROR", msg));
+        }
         if !status.is_success() {
             let msg = payload
                 .and_then(|p| p.err_msg)
@@ -358,18 +364,13 @@ impl RemoteIdentity {
                 return Some(tok);
             }
         }
-        self.ensure_token(base_url).await.ok()
+        self.ensure_token(base_url, false).await.ok()
     }
 
     /// 强制续期并返回 `{token, failure}`（跨 IPC 保留机器可读错误码）。
     pub async fn renew_token(&self, base_url: &str) -> RemoteAuthRenewal {
-        // 先删掉本地缓存的旧 token，确保真正走一次挑战签名
-        if let Ok(Some(entry)) = self.find_entry(base_url) {
-            if let Ok(path) = self.token_path_checked(&entry.instance_id) {
-                let _ = fs::remove_file(path);
-            }
-        }
-        match self.ensure_token(base_url).await {
+        // 握手成功后再覆盖本地缓存，避免后端短暂 5xx 或断网时误删仍有效的 token
+        match self.ensure_token(base_url, true).await {
             Ok(token) => RemoteAuthRenewal {
                 token: Some(token),
                 failure: None,
@@ -384,7 +385,7 @@ impl RemoteIdentity {
         }
     }
 
-    async fn ensure_token(&self, base_url: &str) -> Result<String, IdentityError> {
+    async fn ensure_token(&self, base_url: &str, force_refresh: bool) -> Result<String, IdentityError> {
         let base = normalize_base(base_url)?;
         let entry = match self.find_entry(&base)? {
             Some(e) => e,
@@ -418,8 +419,10 @@ impl RemoteIdentity {
             },
         };
 
-        if let Some(tok) = self.read_valid_token(&entry.instance_id) {
-            return Ok(tok);
+        if !force_refresh {
+            if let Some(tok) = self.read_valid_token(&entry.instance_id) {
+                return Ok(tok);
+            }
         }
         self.handshake(&base, &entry).await
     }
