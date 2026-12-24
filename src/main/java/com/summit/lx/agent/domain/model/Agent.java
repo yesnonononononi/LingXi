@@ -27,7 +27,7 @@ public class Agent {
     /** 头像最大长度（Emoji 或图片 URL） */
     public static final int AVATAR_MAX_LENGTH = 255;
     /** 单个 Agent 允许配置的工具数量上限 */
-    public static final int TOOL_MAX_SIZE = 30;
+    public static final int TOOL_MAX_SIZE = 40;
     /** 单个 Agent 允许预置的技能数量上限：正文直接进上下文，多一篇就多一份预算 */
     public static final int REQUIRED_SKILL_MAX_SIZE = 3;
     /** 状态：正常 */
