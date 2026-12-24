@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import {computed, onMounted} from 'vue';
+import {computed, onMounted, ref, watch} from 'vue';
 import {useModelsTab} from './useModelsTab';
 import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
-import ModelAdvancedOptions from '../../../components/model/ModelAdvancedOptions.vue';
+import ModelInvocationField from '../../../components/model/ModelInvocationField.vue';
+import ModelProtocolField from '../../../components/model/ModelProtocolField.vue';
+import ModelVisionField from '../../../components/model/ModelVisionField.vue';
 import ModelHeaderEditor from '../../../components/model/ModelHeaderEditor.vue';
 import ModelsAdvancedSettings from './ModelsAdvancedSettings.vue';
-import ProviderIcon from '../../../components/model/ProviderIcon.vue';
-import DropUpSelect from '../../../components/common/DropUpSelect.vue';
+import ModelSelectTrigger from '../../../components/model/ModelSelectTrigger.vue';
+import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import LxListCard from '../../../components/common/LxListCard.vue';
 import LxCheckbox from '../../../components/common/LxCheckbox.vue';
-import type {SelectOption} from '../../../types/ui';
 import BatchModelsForm from './BatchModelsForm.vue';
 import {useModelImportCopy} from './useModelImportCopy';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
@@ -79,18 +80,18 @@ const {
 const ungroupedLabel = computed(() => t('settings.models.ungrouped'));
 
 /** 模型表单的提供方下拉：空归属显示为「未分组」(0)，后端据此解除归属。 */
-const providerOptions = computed<SelectOption<string | number>[]>(() => [
+const providerOptions = computed(() => [
   ...providers.value.map(provider => ({
     label: provider.name,
-    value: provider.id,
+    value: String(provider.id),
     avatar: provider.icon ?? undefined,
   })),
-  { label: ungroupedLabel.value, value: 0 },
+  { label: ungroupedLabel.value, value: '0' },
 ]);
 
-const selectedProviderValue = computed<string | number>({
-  get: () => modelForm.value.providerConfigId ?? 0,
-  set: (value) => handleProviderChange(value),
+const selectedProviderValue = computed<string>({
+  get: () => String(modelForm.value.providerConfigId ?? 0),
+  set: (value) => handleProviderChange(value === '0' ? 0 : value),
 });
 
 const groupTitle = (name?: string | null) => name?.trim() || ungroupedLabel.value;
@@ -104,6 +105,12 @@ const editProviderOfGroup = (providerConfigId?: string | number | null) => {
   const provider = providers.value.find(item => String(item.id) === String(providerConfigId));
   if (provider) startEditProvider(provider);
 };
+
+const modelFormSubTab = ref<'basic' | 'other'>('basic');
+watch(mode, (next) => {
+  if (next === 'model-form') modelFormSubTab.value = 'basic';
+});
+const underlineTabBase = 'relative inline-flex items-center gap-1.5 pb-2.5 text-xs transition cursor-pointer';
 
 const labelClass = 'block text-xs font-medium text-lx-primary-soft mb-1.5';
 const ghostBtnClass =
@@ -377,25 +384,47 @@ const capabilityBadgeClass =
         <span class="text-lx-fs-sm text-lx-muted">{{ t('settings.models.modelFormSubtitle') }}</span>
       </div>
 
-      <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3.5 pr-1 pb-2 [scrollbar-gutter:stable]">
+      <div role="tablist" class="shrink-0 flex items-center gap-5 border-b border-lx-border-faint">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="modelFormSubTab === 'basic'"
+          data-testid="model-form-tab-basic"
+          :class="[underlineTabBase, modelFormSubTab === 'basic' ? 'font-medium text-lx-primary' : 'text-lx-muted hover:text-lx-primary']"
+          @click="modelFormSubTab = 'basic'"
+        >
+          <span>{{ t('settings.models.formTabBasic') }}</span>
+          <span v-if="modelFormSubTab === 'basic'" class="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-lx-primary" />
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="modelFormSubTab === 'other'"
+          data-testid="model-form-tab-other"
+          :class="[underlineTabBase, modelFormSubTab === 'other' ? 'font-medium text-lx-primary' : 'text-lx-muted hover:text-lx-primary']"
+          @click="modelFormSubTab = 'other'"
+        >
+          <span>{{ t('settings.models.formTabOther') }}</span>
+          <span v-if="modelFormSubTab === 'other'" class="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-lx-primary" />
+        </button>
+      </div>
+
+      <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 pb-2 [scrollbar-gutter:stable]">
+        <div v-show="modelFormSubTab === 'basic'" role="tabpanel" class="space-y-4">
         <div>
           <label :class="labelClass">{{ t('settings.models.providerSelectLabel') }}</label>
-          <DropUpSelect
-            v-model="selectedProviderValue"
+          <SettingsSelect
+            id="model-provider-select"
+            :label="t('settings.models.providerSelectLabel')"
+            :model-value="selectedProviderValue"
             :options="providerOptions"
-            :isDark="isDark"
-            :searchable="false"
-            align="left"
-            trigger-class="w-full h-9 px-3 rounded-xl text-xs bg-lx-field-bg flex items-center justify-between gap-2 cursor-pointer"
+            :placeholder="ungroupedLabel"
+            @update:model-value="selectedProviderValue = $event"
           >
-            <template #trigger="{ selected }">
-              <ProviderIcon v-if="selected?.avatar" :icon="selected.avatar" :name="selected.label" :size="14" />
-              <span class="truncate">{{ selected?.label ?? ungroupedLabel }}</span>
-              <svg class="w-3 h-3 shrink-0 text-lx-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-              </svg>
+            <template #trigger="{ selected, isOpen: menuOpen }">
+              <ModelSelectTrigger :selected="selected" :is-open="menuOpen" :placeholder="ungroupedLabel" />
             </template>
-          </DropUpSelect>
+          </SettingsSelect>
           <p class="mt-1 text-lx-fs-sm text-lx-faint">
             {{ t('settings.models.providerSelectHelp') }}
           </p>
@@ -469,21 +498,23 @@ const capabilityBadgeClass =
         </div>
 
         <div>
-          <label :class="labelClass">{{ t('settings.models.endpointLabel') }} <span v-if="!modelForm.followProviderEndpoint" class="text-lx-danger">*</span></label>
-
-          <label
-            class="mb-2 flex items-start gap-2 rounded-xl border border-lx-border hover:border-lx-border-strong px-3 py-2.5 cursor-pointer select-none transition"
-          >
-            <LxCheckbox v-model="modelForm.followProviderEndpoint" :disabled="!modelForm.providerConfigId" data-testid="model-follow-endpoint" class="mt-0.5" />
-            <span class="min-w-0">
-              <span class="block text-xs font-medium text-lx-secondary">
-                {{ t('settings.models.useProviderEndpointLabel') }}
-              </span>
-              <span class="block text-lx-fs-sm mt-0.5 text-lx-faint">
-                {{ t('settings.models.useProviderEndpointHelp') }}
-              </span>
-            </span>
-          </label>
+          <div class="flex items-center justify-between gap-3 mb-1.5">
+            <label class="text-xs font-medium text-lx-primary-soft">
+              {{ t('settings.models.endpointLabel') }}
+              <span v-if="!modelForm.followProviderEndpoint" class="text-lx-danger">*</span>
+            </label>
+            <label
+              class="flex items-center gap-1.5 text-xs select-none"
+              :class="modelForm.providerConfigId ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'"
+            >
+              <LxCheckbox
+                v-model="modelForm.followProviderEndpoint"
+                :disabled="!modelForm.providerConfigId"
+                data-testid="model-follow-endpoint"
+              />
+              <span class="text-lx-secondary">{{ t('settings.models.useProviderEndpointLabel') }}</span>
+            </label>
+          </div>
 
           <LxInput
             v-model="modelForm.baseUrl"
@@ -493,24 +524,23 @@ const capabilityBadgeClass =
               : t('settings.models.endpointPlaceholder')"
             class="w-full h-9"
           />
+          <p class="mt-1 text-[11px] text-lx-muted">{{ t('settings.models.useProviderEndpointHelp') }}</p>
         </div>
 
         <div>
-          <label :class="labelClass">{{ t('settings.models.apiKeyLabel') }} <span v-if="modelForm.id === null && !modelForm.useProvider" class="text-lx-danger">*</span></label>
-
-          <label
-            class="mb-2 flex items-start gap-2 rounded-xl border border-lx-border hover:border-lx-border-strong px-3 py-2.5 cursor-pointer select-none transition"
-          >
-            <LxCheckbox v-model="modelForm.useProvider" data-testid="model-use-provider" class="mt-0.5" />
-            <span class="min-w-0">
-              <span class="block text-xs font-medium text-lx-secondary">
-                {{ t('settings.models.useProviderApiKeyLabel') }}
-              </span>
-              <span class="block text-lx-fs-sm mt-0.5 text-lx-faint">
-                {{ t('settings.models.useProviderApiKeyHelp') }}
-              </span>
-            </span>
-          </label>
+          <div class="flex items-center justify-between gap-3 mb-1.5">
+            <label class="text-xs font-medium text-lx-primary-soft">
+              {{ t('settings.models.apiKeyLabel') }}
+              <span v-if="modelForm.id === null && !modelForm.useProvider" class="text-lx-danger">*</span>
+            </label>
+            <label class="flex items-center gap-1.5 text-xs cursor-pointer select-none">
+              <LxCheckbox
+                v-model="modelForm.useProvider"
+                data-testid="model-use-provider"
+              />
+              <span class="text-lx-secondary">{{ t('settings.models.useProviderApiKeyLabel') }}</span>
+            </label>
+          </div>
 
           <div class="relative">
             <LxInput
@@ -534,15 +564,23 @@ const capabilityBadgeClass =
               </svg>
             </button>
           </div>
+          <p class="mt-1 text-[11px] text-lx-muted">{{ t('settings.models.useProviderApiKeyHelp') }}</p>
         </div>
 
-        <ModelHeaderEditor v-model="modelForm.headers" allow-suppress />
+        </div>
 
-        <ModelAdvancedOptions v-model:vision="modelForm.vision" v-model:capability="modelForm.capability"
-          v-model:protocol="modelForm.protocol" :is-dark="isDark" />
+        <div v-show="modelFormSubTab === 'other'" role="tabpanel" class="space-y-4">
+          <ModelHeaderEditor v-model="modelForm.headers" allow-suppress />
 
-        <div v-if="modelFormError" class="text-xs text-lx-danger font-medium">{{ modelFormError }}</div>
+          <ModelInvocationField v-model="modelForm.capability" :is-dark="isDark" />
+
+          <ModelProtocolField v-if="modelForm.capability === 'CHAT'" v-model="modelForm.protocol" :is-dark="isDark" />
+
+          <ModelVisionField v-model="modelForm.vision" :is-dark="isDark" />
+        </div>
       </div>
+
+      <div v-if="modelFormError" class="shrink-0 text-xs text-lx-danger font-medium">{{ modelFormError }}</div>
 
       <div class="shrink-0 flex items-center justify-end gap-2.5 border-t border-lx-border-faint pt-3">
         <button type="button" @click="cancelForm" :class="[ghostBtnClass, 'h-9 px-4']">{{ t('common.cancel') }}</button>

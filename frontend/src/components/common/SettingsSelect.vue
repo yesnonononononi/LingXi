@@ -28,6 +28,8 @@ const props = defineProps<{
   disabled?: boolean;
   /** 无匹配选项（如必填项尚未选择）时的占位文案，缺省为空 = 保持旧行为。 */
   placeholder?: string;
+  /** 是否显示菜单内搜索框。 */
+  searchable?: boolean;
 }>();
 const emit = defineEmits<{ (event: 'update:modelValue', value: string): void }>();
 
@@ -37,6 +39,7 @@ const lxOptions = computed<SelectOption<string>[]>(() => props.options.map(optio
   description: option.desc,
   group: option.group,
   groupIcon: option.groupIcon,
+  avatar: option.avatar,
 })));
 </script>
 
@@ -50,6 +53,7 @@ const lxOptions = computed<SelectOption<string>[]>(() => props.options.map(optio
     :options="lxOptions"
     :disabled="disabled"
     :placeholder="placeholder"
+    :searchable="searchable"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <!-- 触发器内容可被调用方接管（外观由 LxSelect 的 settings 预设保证一致，这里只管内容） -->

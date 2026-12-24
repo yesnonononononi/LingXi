@@ -14,6 +14,7 @@ import LxSkeleton from '../../components/common/LxSkeleton.vue';
 import {isOk} from '../../utils/api';
 import {t} from '../../i18n';
 import LxInput from '../../components/common/LxInput.vue';
+import LxCheckbox from '../../components/common/LxCheckbox.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -410,14 +411,21 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </div>
-          <div class='space-y-1.5'>
-            <label :class='labelClass'>{{ t("settings.models.endpointLabel") }} <span v-if='!form.followProviderEndpoint' class='text-lx-danger'>*</span></label>
-            <label class='flex items-start gap-2 text-xs'>
-              <input v-model='form.followProviderEndpoint' :disabled='!form.providerConfigId' data-testid='model-follow-endpoint' type='checkbox' />
-              <span>{{ t('settings.models.useProviderEndpointLabel') }}
-                <span class='block mt-1 opacity-60'>{{ t('settings.models.useProviderEndpointHelp') }}</span>
-              </span>
-            </label>
+          <div>
+            <div class='flex items-center justify-between gap-3 mb-1.5'>
+              <label :class='labelClass'>{{ t("settings.models.endpointLabel") }} <span v-if='!form.followProviderEndpoint' class='text-lx-danger'>*</span></label>
+              <label
+                class='flex items-center gap-1.5 text-xs select-none'
+                :class="form.providerConfigId ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'"
+              >
+                <LxCheckbox
+                  v-model='form.followProviderEndpoint'
+                  :disabled='!form.providerConfigId'
+                  data-testid='model-follow-endpoint'
+                />
+                <span class='text-lx-secondary'>{{ t('settings.models.useProviderEndpointLabel') }}</span>
+              </label>
+            </div>
             <LxInput
               v-model='form.baseUrl'
               :disabled='form.followProviderEndpoint'
@@ -426,25 +434,29 @@ onBeforeUnmount(() => {
                 ? (followedEndpoint || t("settings.models.useProviderEndpointPlaceholder"))
                 : t("model.baseUrlPlaceholder")'
             />
+            <p class='mt-1 text-[11px] text-lx-muted'>{{ t('settings.models.useProviderEndpointHelp') }}</p>
           </div>
-          <div class='space-y-1.5'>
-            <div class='flex items-center justify-between gap-2'>
-              <label :class='labelClass'>API Key <span v-if='!isEdit && !form.useProvider' class='text-lx-danger'>*</span></label>
-              <span
-                v-if='isEdit && credentialConfigured'
-                                class='inline-flex items-center px-2 py-0.5 rounded-full bg-lx-success/10 text-lx-success text-lx-fs-sm font-medium'
-              >{{ t('model.keyConfigured') }}</span>
-              <span
-                v-else-if='isEdit'
-                class='inline-flex items-center px-2 py-0.5 rounded-full bg-lx-surface-active/10 text-lx-muted text-lx-fs-sm'
-              >{{ t('model.notConfigured') }}</span>
+          <div>
+            <div class='flex items-center justify-between gap-3 mb-1.5'>
+              <div class='flex items-center gap-2'>
+                <label :class='labelClass'>API Key <span v-if='!isEdit && !form.useProvider' class='text-lx-danger'>*</span></label>
+                <span
+                  v-if='isEdit && credentialConfigured'
+                  class='inline-flex items-center px-2 py-0.5 rounded-full bg-lx-success/10 text-lx-success text-lx-fs-sm font-medium'
+                >{{ t('model.keyConfigured') }}</span>
+                <span
+                  v-else-if='isEdit'
+                  class='inline-flex items-center px-2 py-0.5 rounded-full bg-lx-surface-active/10 text-lx-muted text-lx-fs-sm'
+                >{{ t('model.notConfigured') }}</span>
+              </div>
+              <label class='flex items-center gap-1.5 text-xs cursor-pointer select-none'>
+                <LxCheckbox
+                  v-model='form.useProvider'
+                  data-testid='model-use-provider'
+                />
+                <span class='text-lx-secondary'>{{ t('settings.models.useProviderApiKeyLabel') }}</span>
+              </label>
             </div>
-            <label class='flex items-start gap-2 text-xs'>
-              <input v-model='form.useProvider' data-testid='model-use-provider' type='checkbox' />
-              <span>{{ t('settings.models.useProviderApiKeyLabel') }}
-                <span class='block mt-1 opacity-60'>{{ t('settings.models.useProviderApiKeyHelp') }}</span>
-              </span>
-            </label>
             <LxInput
               v-model='form.apiKey'
               :disabled='form.useProvider'
@@ -454,12 +466,13 @@ onBeforeUnmount(() => {
                 : "API Key"'
               autocomplete='off'
             />
+            <p class='mt-1 text-[11px] text-lx-muted'>{{ t('settings.models.useProviderApiKeyHelp') }}</p>
             <button
               v-if='isEdit && credentialConfigured && !form.useProvider'
               type='button'
               :disabled='clearing'
               @click='clearKey'
-              class='text-lx-fs-sm text-lx-danger hover:text-lx-danger-hover transition cursor-pointer disabled:opacity-50'
+              class='mt-1 text-lx-fs-sm text-lx-danger hover:text-lx-danger-hover transition cursor-pointer disabled:opacity-50'
             >{{ clearing ? t('model.clearing') : t('model.clearKey') }}</button>
           </div>
 
