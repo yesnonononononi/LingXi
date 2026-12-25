@@ -151,7 +151,8 @@ function findExistingJar() {
   return jars.length > 0 ? path.join(targetDir, jars[0].name) : null;
 }
 
-let jarPath = explicitJar ? path.resolve(repoRoot, explicitJar) : null;
+// 显式 --jar 的相对路径按调用方工作目录解析（发布工作流在 frontend 下跑，传的是 ../target/xxx.jar）
+let jarPath = explicitJar ? path.resolve(explicitJar) : null;
 
 if (!jarPath && !skipJar) {
   console.log('[backend-runtime] 1/5 构建锁定框架与后端 jar...');
@@ -167,7 +168,8 @@ if (!jarPath && !skipJar) {
 
 if (!jarPath) jarPath = findExistingJar();
 if (!jarPath || !fs.existsSync(jarPath)) {
-  fail(`未找到可用 jar（${path.join(repoRoot, 'target')} 下没有非 .original 的 .jar）。`);
+  const where = explicitJar ?? `${path.join(repoRoot, 'target')} 下没有非 .original 的 .jar`;
+  fail(`未找到可用 jar（${where}）。`);
 }
 
 // 先删旧产物再复制：copyFileSync 本身能覆盖，但复制中途失败会留下「上一个版本的完整内容」且毫无报错，
@@ -308,8 +310,10 @@ function packBundles() {
   for (const target of [appTar, runtimeTar]) {
     if (fs.existsSync(target)) fs.rmSync(target, { force: true });
   }
-  run('tar', ['-czf', appTar, 'app'], { cwd: stageDir });
-  run('tar', ['-czf', runtimeTar, 'runtime', 'manifest.json'], { cwd: stageDir });
+  // 归档路径只给相对名（cwd=releaseDir）：Windows 上 GNU tar 会把带盘符冒号的绝对路径
+  // 当成远端主机（tar (child): Cannot connect to D: resolve failed）。
+  run('tar', ['-czf', path.basename(appTar), '-C', stageDir, 'app'], { cwd: releaseDir });
+  run('tar', ['-czf', path.basename(runtimeTar), '-C', stageDir, 'runtime', 'manifest.json'], { cwd: releaseDir });
   console.log(`\n[backend-runtime] 分层 tar 已产出:`);
   console.log(`  ${path.relative(repoRoot, appTar)} (${(fs.statSync(appTar).size / 1024 / 1024).toFixed(1)} MB)`);
   console.log(`  ${path.relative(repoRoot, runtimeTar)} (${(fs.statSync(runtimeTar).size / 1024 / 1024).toFixed(1)} MB)`);

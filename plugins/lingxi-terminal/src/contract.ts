@@ -32,7 +32,7 @@ export interface TerminalConnection {
   readonly shellLabel: string;
   readonly shellPath: string;
   readonly pid: number;
-  write(data: string | Uint8Array): void;
+  write(data: string | Uint8Array<ArrayBuffer>): void;
   resize(cols: number, rows: number): void;
   ack(bytes: number): void;
   close(): void;
