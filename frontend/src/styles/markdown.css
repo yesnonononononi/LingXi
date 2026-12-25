@@ -49,6 +49,9 @@
   font-weight: 600;
   line-height: 1.35;
 }
+.markdown-body > :first-child {
+  margin-top: 0;
+}
 .markdown-body h1 {
   font-size: calc(var(--lx-font-size-xl) * 12 / 7); /* 24px */
 }

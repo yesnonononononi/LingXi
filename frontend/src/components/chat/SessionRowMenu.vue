@@ -54,17 +54,13 @@ const deleteBlocked = computed(() =>
 /**
  * 拆分的拦截判据：菜单挂在这一行上，而拆分二项是「把该会话放进新分屏」——
  * 它已经在主视图里、或已经在某条分屏里时，再拆就是同一条会话的第二个面板（两边各持一份草稿，
- * 失焦 / 卸载时会互相覆写），故整项置灰并说清是哪种情况。
+ * 失焦 / 卸载时会互相覆写），故整项置灰。
  */
-const splitBlockedInMain = computed(() =>
-  props.activeSessionId != null && String(props.session.id) === String(props.activeSessionId)
-);
-const splitBlocked = computed(() =>
-  splitBlockedInMain.value || (props.splitPaneSessionIds ?? []).includes(String(props.session.id))
-);
-const splitBlockedHint = computed(() =>
-  splitBlockedInMain.value ? t('chat.sidebar.splitActiveBlocked') : t('chat.sidebar.splitAlreadyOpen')
-);
+const splitBlocked = computed(() => {
+  const id = String(props.session.id);
+  return (props.activeSessionId != null && id === String(props.activeSessionId))
+    || (props.splitPaneSessionIds ?? []).includes(id);
+});
 
 const items = computed<ActionMenuItem[]>(() => [
   {
@@ -85,7 +81,6 @@ const items = computed<ActionMenuItem[]>(() => [
   {
     key: 'split',
     label: t('chat.sidebar.split'),
-    hint: splitBlocked.value ? splitBlockedHint.value : undefined,
     disabled: splitBlocked.value,
     children: [
       {
