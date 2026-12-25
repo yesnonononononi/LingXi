@@ -159,6 +159,22 @@ export function useSessionCore(options: SessionCoreOptions) {
     }
     return -1;
   });
+  /** 末轮 id（最后一条带 turnId 的消息）：改动清单面板据此查询本轮净改动。 */
+  const lastTurnId = computed<string | null>(() => {
+    const list = displayedMessages.value;
+    for (let index = list.length - 1; index >= 0; index--) {
+      const turnId = list[index]?.turnId;
+      if (turnId) return String(turnId);
+    }
+    return null;
+  });
+  /** 末轮已落盘的文件编辑次数：改动清单面板把它当回查信号，避免流式正文帧放大请求。 */
+  const lastTurnFileEditCount = computed<number>(() => {
+    const turnId = lastTurnId.value;
+    if (!turnId) return 0;
+    const bubble = displayedMessages.value.find(message => message.role === 'assistant' && message.turnId === turnId);
+    return (bubble?.toolCalls ?? []).filter(trace => !!trace.recordId).length;
+  });
   /** 上下文用量指示器：存储层优先、回落会话快照，分母按当前档位的窗口算。 */
   const contextUsage = computed(() => {
     const session = current.value;
@@ -329,7 +345,15 @@ export function useSessionCore(options: SessionCoreOptions) {
       if (session) session.title = event.name;
     },
     onEvent: (event) => {
-      // 不属于聊天状态机的事件最早分流（用量审计快照 / 上下文事实）。
+      // 用量审计快照不属于聊天状态机（无 turnId、无正文），内核统一收下喂给审计存储，
+      // 主视图与分屏的用量审计面板都能实时刷新。
+      if (event.type === 'token_audit_snapshot') {
+        const session = current.value;
+        const fallbackRootId = session ? streamSessionId(session) ?? String(session.id) : null;
+        recordTokenAuditSnapshot(event, fallbackRootId);
+        return;
+      }
+      // 其余不属于聊天状态机的事件最早分流（上下文事实）。
       if (ext.consumeEventBeforeDispatch?.(event)) return;
       if (!acceptsChatEvent(current.value, event)) return;
       checklist.onEvent(event);
@@ -636,6 +660,8 @@ export function useSessionCore(options: SessionCoreOptions) {
     displayedMessages,
     messageTurnMap,
     lastAssistantIndex,
+    lastTurnId,
+    lastTurnFileEditCount,
     contextUsage,
     // 任务进度
     backgroundTasks,

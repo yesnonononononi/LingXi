@@ -15,6 +15,9 @@ import ChatResendDialog from './ChatResendDialog.vue';
 import SessionConnectionNotice from './SessionConnectionNotice.vue';
 import TaskProgressDock from './TaskProgressDock.vue';
 import TeamModal from './TeamModal.vue';
+import TokenAuditPanel from './TokenAuditPanel.vue';
+import TurnFileChangePanel from './TurnFileChangePanel.vue';
+import LxMarqueeText from '../common/LxMarqueeText.vue';
 import {useSessionPaneChat} from '../../views/chat/useSessionPaneChat';
 import {registerSplitPaneDraft} from '../../views/chat/splitPaneDraftHandover';
 import {useReasoningEffort} from '../../composables/useReasoningEffort';
@@ -40,6 +43,8 @@ const props = withDefaults(defineProps<{
    * <p>分屏自己那份会话实体只在打开那一刻拉一次，不接这个口的话标题会停在旧名字上。</p>
    */
   sessionTitle?: string;
+  /** 所属工作区的展示项目名：按「项目名 / 会话名」与主视图顶栏对齐，未绑定工作区时为空。 */
+  projectName?: string;
   isDark?: boolean;
   /** 模型清单由宿主下发，避免每个分屏各拉一次同一份全局配置。 */
   models?: ModelConfig[];
@@ -82,6 +87,8 @@ const {
   displayedMessages,
   messageTurnMap,
   lastAssistantIndex,
+  lastTurnId,
+  lastTurnFileEditCount,
   loading,
   loadError,
   contextUsage,
@@ -125,9 +132,25 @@ const {
   inputCommands: () => inputAreaRef.value,
 });
 
+const isTokenAuditOpen = ref(false);
+const isChangeListOpen = ref(false);
+
+/** 改动清单与用量审计共用右上角浮层锚点，打开其中一个时收起另一个（与主视图同口径）。 */
+const toggleTokenAudit = (): void => {
+  isTokenAuditOpen.value = !isTokenAuditOpen.value;
+  if (isTokenAuditOpen.value) isChangeListOpen.value = false;
+};
+
+const toggleChangeList = (): void => {
+  isChangeListOpen.value = !isChangeListOpen.value;
+  if (isChangeListOpen.value) isTokenAuditOpen.value = false;
+};
+
 /** 会话与分屏绑定：宿主换会话时重载，卸载前把订阅与本地实体一并收掉。 */
 let disposeDraftHandover: (() => void) | null = null;
 watch(() => props.sessionId, (id) => {
+  isTokenAuditOpen.value = false;
+  isChangeListOpen.value = false;
   // 主视图切到本分屏的会话前，先让这里把草稿落盘（否则主视图读到的是旧草稿）。
   disposeDraftHandover?.();
   disposeDraftHandover = null;
@@ -232,29 +255,95 @@ const handleInputSend = (
       data-testid="chat-split-pane-header"
       class="flex h-11 shrink-0 items-center justify-between gap-3 px-4"
     >
-      <div class="flex min-w-0 flex-1 items-center gap-2">
-        <svg class="h-3.5 w-3.5 shrink-0 text-lx-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M4 5h16v14H4zM12 5v14" />
-        </svg>
-        <h2
-          data-testid="chat-split-pane-title"
-          class="min-w-0 truncate text-sm font-medium"
-          :title="title"
-        >{{ title }}</h2>
+      <div class="flex min-w-0 flex-1 items-center gap-2.5">
+        <div class="flex min-w-0 items-center gap-2">
+          <template v-if="projectName">
+            <span
+              data-testid="chat-split-pane-project-name"
+              class="max-w-[180px] shrink-0 truncate text-sm font-medium text-lx-primary select-none"
+              :title="projectName"
+            >{{ projectName }}</span>
+            <span
+              class="shrink-0 text-sm text-lx-muted/70 select-none"
+              aria-hidden="true"
+            >/</span>
+          </template>
+          <h2
+            data-testid="chat-split-pane-title"
+            class="min-w-0 text-sm font-medium"
+            :title="title"
+          >
+            <LxMarqueeText :text="title" class="w-fit max-w-full" />
+          </h2>
+        </div>
       </div>
-      <button
-        type="button"
-        data-testid="chat-split-pane-close"
-        :aria-label="t('chat.splitPane.close')"
-        :title="t('chat.splitPane.close')"
-        class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-lx-tertiary transition-colors hover:bg-lx-surface-sunken/90 hover:text-lx-primary dark:hover:bg-lx-surface-elevated/90"
-        @click="emit('close')"
-      >
-        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </button>
+      <div class="flex shrink-0 items-center gap-0.5">
+        <button
+          v-if="current?.id != null"
+          type="button"
+          data-testid="split-pane-file-change-entry"
+          :aria-label="t('chat.changeList.open')"
+          :title="t('chat.changeList.open')"
+          :aria-expanded="isChangeListOpen"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors"
+          :class="isChangeListOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary' : 'text-lx-tertiary hover:bg-lx-surface-sunken/90 hover:text-lx-primary dark:hover:bg-lx-surface-elevated/90 dark:hover:text-lx-primary-soft'"
+          @click="toggleChangeList"
+        >
+          <svg class="h-3.5 w-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 3h8l4 4v14H6z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M14 3v4h4M9.5 12h5M9.5 16h3" />
+          </svg>
+          <span>{{ t('chat.changeList.title') }}</span>
+        </button>
+        <button
+          v-if="current?.id != null"
+          type="button"
+          data-testid="split-pane-token-audit-entry"
+          :aria-label="t('chat.tokenAudit.open')"
+          :title="t('chat.tokenAudit.open')"
+          :aria-expanded="isTokenAuditOpen"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors"
+          :class="isTokenAuditOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary' : 'text-lx-tertiary hover:bg-lx-surface-sunken/90 hover:text-lx-primary dark:hover:bg-lx-surface-elevated/90 dark:hover:text-lx-primary-soft'"
+          @click="toggleTokenAudit"
+        >
+          <svg class="h-3.5 w-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.5 6a7.5 7.5 0 1 0 7.5 7.5h-7.5V6Z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13.5 10.5H21A7.5 7.5 0 0 0 13.5 3v7.5Z" />
+          </svg>
+          <span>{{ t('chat.tokenAudit.title') }}</span>
+        </button>
+        <button
+          type="button"
+          data-testid="chat-split-pane-close"
+          :aria-label="t('chat.splitPane.close')"
+          :title="t('chat.splitPane.close')"
+          class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-lx-tertiary transition-colors hover:bg-lx-surface-sunken/90 hover:text-lx-primary dark:hover:bg-lx-surface-elevated/90"
+          @click="emit('close')"
+        >
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
     </header>
+
+    <TokenAuditPanel
+      v-if="current?.id != null"
+      v-model:open="isTokenAuditOpen"
+      :sessionId="current.id"
+      :executing="executing"
+      :titlebarInset="titlebarInset"
+    />
+
+    <TurnFileChangePanel
+      v-if="current?.id != null"
+      v-model:open="isChangeListOpen"
+      :turnId="lastTurnId"
+      :sessionId="current.id"
+      :editRevision="lastTurnFileEditCount"
+      :executing="executing"
+      :titlebarInset="titlebarInset"
+    />
 
     <SessionConnectionNotice :state="streamHealthState" @reconnect="reconnectStream" />
 

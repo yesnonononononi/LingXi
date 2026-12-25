@@ -9,14 +9,12 @@ import type {
     WorkspaceVO
 } from '../../types/chat';
 import {cloneInputSchemas, type ChatInputSchema} from '../../types/chatInputSchema';
-import type {AgentEvent} from '../../types/Event';
 import {isSessionRunning, resolveRootSessionId} from '../../utils/session';
 import {usePendingChatQueue} from './usePendingChatQueue';
 import {useChatOutcomeNotifications} from './useChatOutcomeNotifications';
 import {createBrowserAgentHudBridge} from './browserAgentHud';
 import {useSubSessionTaskProgress} from './useSubSessionTaskProgress';
 import {useContextFacts} from '../../composables/useContextFacts';
-import {recordTokenAuditSnapshot} from './tokenAuditStream';
 import {useChatSessionList} from './useChatSessionList';
 import {useChatWorkspace} from './useChatWorkspace';
 import {useChatSubSession} from './useChatSubSession';
@@ -31,7 +29,6 @@ import {useChatCollaboration} from '../../composables/useChatCollaboration';
 import {useExecutionBindingLock} from '../../composables/useExecutionBindingLock';
 import {useWorkspaceSwitch} from '../../composables/useWorkspaceSwitch';
 
-import {useChatSessionStore} from '../../stores/chatSessionStore';
 import {useUserConfigStore} from '../../stores/userConfigStore';
 import {useTheme} from '../../composables/useTheme';
 import {t} from '../../i18n';
@@ -92,7 +89,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     contextWindowPending,
     handleUpdateContextWindow,
   } = useContextWindow();
-  const chatSessionStore = useChatSessionStore();
   const userConfig = useUserConfigStore();
   const { notice } = useConfirm();
 
@@ -162,8 +158,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     // 看子会话时也订阅同一个根：同一事件被两条连接双投会双写正文。
     streamSessionId: session => resolveRootSessionId(session),
     extensions: {
-      // 用量审计快照与上下文事实不属于聊天状态机：命中即结束本帧。
-      consumeEventBeforeDispatch: event => takeTokenAuditSnapshot(event) || contextFacts.accept(event),
+      // 上下文事实不属于聊天状态机：命中即结束本帧（用量审计快照已由内核统一消费）。
+      consumeEventBeforeDispatch: event => contextFacts.accept(event),
       onEventAfterDispatch: (event) => {
         subTaskProgress.onEvent(event);
         outcomeNotifications.onEvent(event);
@@ -306,30 +302,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     onInitialized: () => { localActiveId.value = null; },
   });
 
-  // ---------- 用量审计快照（事件流上的旁路消费） ----------
-  /**
-   * 收下会话级流上的用量审计快照（`token_audit_snapshot`）。
-   *
-   * <p><b>为什么要在状态机之前分流</b>：本事件不属于聊天渲染状态机（无 turnId、无正文、不进
-   * streamRouter），只喂给面板的响应式存储。它放在 {@code acceptsChatEvent} 之前是刻意的 ——
-   * 那个过滤器按 invalidatedTurnIds 判轮次归属，本事件根本没有轮次；将来过滤器若收紧成
-   * 「无 turnId 即丢弃」，面板会静默失去实时性，而这里不会。</p>
-   *
-   * <p><b>会话归属</b>：以事件体自带的 `sessionId` 为准（后端按根会话路由，看子会话时该帧也落根流）。
-   * <b>假设</b>：若后端某天不再下发 `sessionId`，则回退到「当前根会话」—— 那是此刻唯一可用的归属线索；
-   * 两者都解析不出来时 {@link recordTokenAuditSnapshot} 会丢弃该帧，绝不挂到别的会话上。</p>
-   *
-   * @param event 会话级流上的业务事件
-   * @returns 是否已消费该事件（true 表示调用方应立刻 return，不再进入聊天状态机）
-   */
-  const takeTokenAuditSnapshot = (event: AgentEvent): boolean => {
-    if (event.type !== 'token_audit_snapshot') return false;
-    const session = currentActiveSession.value;
-    const fallbackRootId = session ? resolveRootSessionId(session) ?? String(session.id) : null;
-    recordTokenAuditSnapshot(event, fallbackRootId);
-    return true;
-  };
-
+  // ---------- 通知跳转与上下文事实 ----------
   /**
    * 通知点击后的会话跳转入口。
    *

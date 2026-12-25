@@ -27,7 +27,7 @@ import {
   type TurnFileChangeRow,
 } from '../../utils/turnFileChanges';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   /** 是否展开（`v-model:open`）。 */
   open: boolean;
   /** 要看的轮次（末轮）；缺失时面板只给一行提示，不发请求。 */
@@ -38,7 +38,11 @@ const props = defineProps<{
   editRevision?: number;
   /** 该轮是否仍在执行：只作回查信号（收尾时再查一次），不渲染。 */
   executing?: boolean;
-}>();
+  /** 宿主列是否留出了顶部标题栏条带高度（下方分屏行没有顶栏，置 false 避免浮层多下移 36px）。 */
+  titlebarInset?: boolean;
+}>(), {
+  titlebarInset: true,
+});
 
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void;
@@ -148,7 +152,12 @@ watch(
       data-slot="file-change-panel"
       role="region"
       :aria-label="t('chat.changeList.title')"
-      class="absolute right-4 top-[calc(var(--lx-titlebar-height,0px)+3rem)] z-30 flex max-h-[min(25vh,calc(100%-4rem-var(--lx-titlebar-height,0px)))] w-[320px] flex-col overflow-hidden rounded-lx-lg border border-lx-border bg-lx-surface-elevated shadow-lx-3 backdrop-blur-lx-panel"
+      :class="[
+        'absolute right-4 z-30 flex w-[320px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-lx-lg border border-lx-border bg-lx-surface-elevated shadow-lx-3 backdrop-blur-lx-panel',
+        titlebarInset
+          ? 'top-[calc(var(--lx-titlebar-height,0px)+3rem)] max-h-[min(25vh,calc(100%-4rem-var(--lx-titlebar-height,0px)))]'
+          : 'top-12 max-h-[min(25vh,calc(100%-4rem))]',
+      ]"
     >
       <!-- 头部：标题 + 总量 + 收起。与用量审计面板同一个锚点，两者互斥（由顶栏入口统一控制）。 -->
       <header class="flex shrink-0 items-center justify-between gap-2 border-b border-lx-border-subtle px-3 py-2">

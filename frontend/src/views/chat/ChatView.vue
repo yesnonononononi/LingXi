@@ -781,7 +781,8 @@ import ChatMessageList from '../../components/chat/ChatMessageList.vue';
 import ChatInputArea from '../../components/chat/ChatInputArea.vue';
 // 命令面契约：inputAreaRef 只按这 11 项命令使用，不再用 InstanceType 绑组件内部形状（B-5 阶段 1a）
 import type {ChatInputCommands} from '../../types/chatInputCommands';
-import type {MessageAttachment, PendingTaskEntry} from '../../types/chat';
+import type {ChatSession, MessageAttachment, PendingTaskEntry, WorkspaceVO} from '../../types/chat';
+import {sessionBelongsToWorkspace} from '../../composables/sidebar/useSessionGrouping';
 import type {SplitDirection} from '../../types/splitView';
 import {splitMessageAttachments, toSessionAttachmentRef} from '../../utils/messageAttachment';
 import type {BackgroundTask} from '../../types/backgroundTask';
@@ -1070,6 +1071,29 @@ const closeSplitPane = (paneId: number): void => {
 const sessionTitleOf = (sessionId: string): string =>
   localSessions.value.find(session => String(session.id) === sessionId)?.title?.trim() ?? '';
 
+/** 工作区的展示项目名（优先自定义名，回落目录末段）：主视图与分屏共用同一口径。 */
+const resolveWorkspaceDisplayName = (workspace?: {name?: string | null; hostDir?: string | null; workDir?: string | null} | null): string => {
+  const name = workspace?.name?.trim();
+  if (name) return name;
+  const rawDir = (workspace?.hostDir || workspace?.workDir || '').trim().replace(/[\\/]+$/, '');
+  if (!rawDir) return '';
+  const sepIdx = Math.max(rawDir.lastIndexOf('/'), rawDir.lastIndexOf('\\'));
+  return sepIdx >= 0 ? rawDir.slice(sepIdx + 1) : rawDir;
+};
+
+/** 解析会话所属工作区：与侧栏分组共用同一归属谓词（workspaceId 优先，回落唯一 workDir）。 */
+const workspaceOfSession = (session: ChatSession | null | undefined): WorkspaceVO | null => {
+  if (!session) return null;
+  const list = localWorkspaces.value;
+  return list.find(ws => sessionBelongsToWorkspace(session, ws, list)) ?? null;
+};
+
+/** 某条会话所属工作区的项目名（供分屏头按「项目名 / 会话名」与主视图对齐）。 */
+const projectNameOfSession = (sessionId: string): string => {
+  const session = localSessions.value.find(item => String(item.id) === sessionId) ?? null;
+  return resolveWorkspaceDisplayName(workspaceOfSession(session));
+};
+
 /**
  * 分屏里的「分叉会话」：新会话归主视图（侧栏与主视图会话列表都在那里）。
  *
@@ -1087,6 +1111,7 @@ const handleSplitPaneBranch = async (sessionId: string, turnId: string): Promise
 const splitPaneBindings = (pane: SplitPaneState) => ({
   sessionId: pane.sessionId,
   sessionTitle: sessionTitleOf(pane.sessionId),
+  projectName: projectNameOfSession(pane.sessionId),
   isDark: displayIsDark.value,
   models: localModels.value,
   onClose: () => closeSplitPane(pane.id),
@@ -1107,22 +1132,24 @@ const togglePreviewPanelTitle = computed<string>(() => {
 /** 顶部横条左侧展示的会话名：空态（未建会话 / 待首次发送）给占位文案，不留一段空白。 */
 const headerSessionName = computed<string>(() => currentActiveSession.value?.title?.trim() || t('chat.sidebar.newSession'));
 
-/** 当前会话关联的工作区（优先读会话自身的 workspaceId，无会话时回落当前选中工作区）。 */
+/**
+ * 当前会话关联的工作区。
+ *
+ * <p>有当前会话时严格按该会话自身的归属（{@link workspaceOfSession}）解析，不再因会话缺
+ * {@code workspaceId} 而回落 {@code localActiveWorkspaceId}（那会把上一个工作区名串到当前会话头上）；
+ * 仅在尚无当前会话时回落当前选中的工作区。</p>
+ */
 const activeWorkspace = computed(() => {
-  const targetId = currentActiveSession.value?.workspaceId ?? localActiveWorkspaceId.value;
+  if (currentActiveSession.value) {
+    return workspaceOfSession(currentActiveSession.value);
+  }
+  const targetId = localActiveWorkspaceId.value;
   if (targetId == null || String(targetId) === '') return null;
   return localWorkspaces.value.find(item => String(item.id) === String(targetId)) ?? null;
 });
 
 /** 顶部横条左侧展示的项目名：按「项目名 / 会话名」前置；未绑定工作区时为空，不渲染多余斜杠。 */
-const headerProjectName = computed<string>(() => {
-  const name = activeWorkspace.value?.name?.trim();
-  if (name) return name;
-  const rawDir = (activeWorkspace.value?.hostDir || activeWorkspace.value?.workDir || '').trim().replace(/[\\/]+$/, '');
-  if (!rawDir) return '';
-  const sepIdx = Math.max(rawDir.lastIndexOf('/'), rawDir.lastIndexOf('\\'));
-  return sepIdx >= 0 ? rawDir.slice(sepIdx + 1) : rawDir;
-});
+const headerProjectName = computed<string>(() => resolveWorkspaceDisplayName(activeWorkspace.value));
 
 /** 当前激活工作区的本机目录（供终端等常驻插件定位默认 cwd）。 */
 const activeWorkspaceDir = computed<string | null>(() => {
