@@ -78,6 +78,10 @@ public class PdfDocumentReader {
         }
     }
 
+    /** 单页文本触及字符预算时的页内行切片信息（1 基行号）。 */
+    public record PageLineSlice(int startLine, int endLine, boolean singleLineTruncated) {
+    }
+
     /** PDF 文本分页提取结果。 */
     public record PdfTextResult(
             int totalPages,
@@ -85,7 +89,18 @@ public class PdfDocumentReader {
             int endPage,
             String text,
             boolean truncated,
-            boolean sparse) {
+            boolean sparse,
+            @Nullable PageLineSlice truncatedPageSlice) {
+
+        public PdfTextResult(int totalPages, int startPage, int endPage, String text,
+                             boolean truncated, boolean sparse) {
+            this(totalPages, startPage, endPage, text, truncated, sparse, null);
+        }
+
+        /** 是否为单页内截断（而非干净的页间早停）。 */
+        public boolean pageTruncated() {
+            return truncatedPageSlice != null;
+        }
     }
 
     /** 单页渲染并写入缓存后的图片元数据；{@code data} 是同一份字节，供工具直接随回执带出去。 */
@@ -138,9 +153,29 @@ public class PdfDocumentReader {
      * @return 提取结果（含实际覆盖页码、截断与稀疏提示）
      */
     public PdfTextResult readText(Path file, int startPage, @Nullable Integer endPage, int maxChars) {
+        return readText(file, startPage, endPage, 1, maxChars);
+    }
+
+    /**
+     * 按页码范围与起始页的页内行号提取纯文本。
+     *
+     * <p>跨页触顶时优先在完整页边界早停；首目标页本身超出预算时按行切片并填写
+     * {@link PdfTextResult#truncatedPageSlice()}，支持后续带 {@code startLine} 续读同一页。</p>
+     *
+     * @param file      PDF 文件路径
+     * @param startPage 起始页（1 基）
+     * @param endPage   结束页（闭区间，为空时按 {@code maxTextPages} 自动推导）
+     * @param startLine 起始页内的 1 基起始行号
+     * @param maxChars  最大输出码点数
+     * @return 提取结果
+     */
+    public PdfTextResult readText(Path file, int startPage, @Nullable Integer endPage, int startLine, int maxChars) {
         int budget = Math.max(1, maxChars);
         if (startPage < 1) {
             throw new ClientException("PDF 起始页码必须从 1 开始");
+        }
+        if (startLine < 1) {
+            throw new ClientException("PDF 起始行号必须从 1 开始");
         }
         return runWithTimeout(file, () -> {
             try (PDDocument document = Loader.loadPDF(file.toFile())) {
@@ -153,18 +188,37 @@ public class PdfDocumentReader {
                 int usedCodePoints = 0;
                 int actualEnd = window.start();
                 boolean truncated = false;
+                PageLineSlice truncatedPageSlice = null;
                 int nonWhitespaceCount = 0;
 
                 for (int page = window.start(); page <= window.end(); page++) {
                     checkInterrupted();
                     stripper.setStartPage(page);
                     stripper.setEndPage(page);
-                    String rawPageText = stripper.getText(document);
-                    String normalized = normalizePageText(rawPageText);
-                    nonWhitespaceCount += countNonWhitespace(normalized);
+                    List<String> pageLines = normalizePageLines(stripper.getText(document));
+                    int pageStartLine = (page == window.start()) ? startLine : 1;
+                    if (pageStartLine > 1) {
+                        if (pageLines.isEmpty()) {
+                            throw new ClientException("PDF 第 " + page + " 页未包含可提取文本，起始行 "
+                                    + pageStartLine + " 超出范围");
+                        }
+                        if (pageStartLine > pageLines.size()) {
+                            throw new ClientException("PDF 第 " + page + " 页共 " + pageLines.size()
+                                    + " 行，起始行 " + pageStartLine + " 超出范围");
+                        }
+                    } else {
+                        for (String line : pageLines) {
+                            nonWhitespaceCount += countNonWhitespace(line);
+                        }
+                    }
 
-                    String header = "--- Page " + page + " / " + totalPages + " ---\n";
-                    String section = (buffer.isEmpty() ? "" : "\n\n") + header + normalized;
+                    String header = pageStartLine > 1
+                            ? "--- Page " + page + " / " + totalPages + " (from line " + pageStartLine + ") ---\n"
+                            : "--- Page " + page + " / " + totalPages + " ---\n";
+                    String pageBody = pageStartLine <= pageLines.size()
+                            ? String.join("\n", pageLines.subList(pageStartLine - 1, pageLines.size()))
+                            : "";
+                    String section = (buffer.isEmpty() ? "" : "\n\n") + header + pageBody;
                     int sectionCodePoints = section.codePointCount(0, section.length());
 
                     if (usedCodePoints + sectionCodePoints <= budget) {
@@ -174,19 +228,65 @@ public class PdfDocumentReader {
                         continue;
                     }
 
-                    int remaining = budget - usedCodePoints;
-                    if (buffer.isEmpty() && remaining > 0) {
-                        buffer.append(truncateByCodePoints(section, remaining));
-                        actualEnd = page;
+                    if (!buffer.isEmpty()) {
+                        actualEnd = page - 1;
+                        truncated = true;
+                        break;
                     }
+
+                    truncatedPageSlice = appendTruncatedSinglePage(buffer, header, pageLines, pageStartLine, budget);
+                    actualEnd = page;
                     truncated = true;
                     break;
                 }
 
-                boolean sparse = nonWhitespaceCount < SPARSE_TEXT_THRESHOLD;
-                return new PdfTextResult(totalPages, window.start(), actualEnd, buffer.toString(), truncated, sparse);
+                boolean sparse = (startLine == 1) && (nonWhitespaceCount < SPARSE_TEXT_THRESHOLD);
+                return new PdfTextResult(
+                        totalPages, window.start(), actualEnd, buffer.toString(), truncated, sparse, truncatedPageSlice);
             }
         });
+    }
+
+    private static PageLineSlice appendTruncatedSinglePage(StringBuilder buffer,
+                                                           String header,
+                                                           List<String> pageLines,
+                                                           int pageStartLine,
+                                                           int budget) {
+        int headerCodePoints = header.codePointCount(0, header.length());
+        if (budget <= headerCodePoints) {
+            String firstLine = pageLines.isEmpty() ? "" : pageLines.get(pageStartLine - 1);
+            buffer.append(truncateByCodePoints(header + firstLine, budget));
+            return new PageLineSlice(pageStartLine, pageStartLine, true);
+        }
+
+        buffer.append(header);
+        int remaining = budget - headerCodePoints;
+        int endLine = pageStartLine;
+        boolean appendedAnyLine = false;
+        boolean singleLineTruncated = false;
+
+        for (int line = pageStartLine; line <= pageLines.size(); line++) {
+            String content = pageLines.get(line - 1);
+            int prefixCodePoints = appendedAnyLine ? 1 : 0;
+            int lineCodePoints = content.codePointCount(0, content.length());
+            if (prefixCodePoints + lineCodePoints <= remaining) {
+                if (appendedAnyLine) {
+                    buffer.append('\n');
+                }
+                buffer.append(content);
+                remaining -= prefixCodePoints + lineCodePoints;
+                endLine = line;
+                appendedAnyLine = true;
+                continue;
+            }
+            if (!appendedAnyLine) {
+                buffer.append(truncateByCodePoints(content, remaining));
+                endLine = line;
+                singleLineTruncated = true;
+            }
+            break;
+        }
+        return new PageLineSlice(pageStartLine, endLine, singleLineTruncated);
     }
 
     /**
@@ -354,9 +454,9 @@ public class PdfDocumentReader {
         }
     }
 
-    private static String normalizePageText(String raw) {
+    private static List<String> normalizePageLines(String raw) {
         if (raw == null || raw.isBlank()) {
-            return "";
+            return List.of();
         }
         String[] lines = raw.split("\\R");
         List<String> cleaned = new ArrayList<>(lines.length);
@@ -365,7 +465,7 @@ public class PdfDocumentReader {
                 cleaned.add(line.stripTrailing());
             }
         }
-        return String.join("\n", cleaned);
+        return cleaned;
     }
 
     private static int countNonWhitespace(String text) {

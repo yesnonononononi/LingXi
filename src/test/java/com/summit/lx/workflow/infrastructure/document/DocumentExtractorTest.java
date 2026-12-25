@@ -140,4 +140,157 @@ class DocumentExtractorTest {
         ClientException err = assertThrows(ClientException.class, () -> registry.extract(legacy, "doc", 10_000));
         assertTrue(err.getMessage().contains(".docx"));
     }
+
+    @Test
+    void shouldPaginateDocxWindowHandleSingleLineTruncationAndRejectOutOfRange() throws IOException {
+        Path file = tempDir.resolve("long.docx");
+        try (XWPFDocument doc = new XWPFDocument();
+             OutputStream out = Files.newOutputStream(file)) {
+            for (int i = 1; i <= 10; i++) {
+                doc.createParagraph().createRun().setText("段落内容-" + i + "-ABCDEF");
+            }
+            doc.write(out);
+        }
+
+        String full = registry.extract(file, "docx", 10_000);
+        StringBuilder reassembled = new StringBuilder();
+        int nextLine = 1;
+        while (true) {
+            DocumentExtractResult chunk = registry.extractWindow(file, "docx",
+                    DocumentWindowRequest.builder().startLine(nextLine).maxChars(35).build());
+            if (!reassembled.isEmpty()) {
+                reassembled.append('\n');
+            }
+            reassembled.append(chunk.getText());
+            assertFalse(chunk.isSingleLineTruncated());
+            if (!chunk.isTruncated()) {
+                break;
+            }
+            nextLine = chunk.getEndLine() + 1;
+        }
+        assertEquals(full, reassembled.toString());
+
+        DocumentExtractResult clipped = registry.extractWindow(file, "docx",
+                DocumentWindowRequest.builder().startLine(1).maxChars(4).build());
+        assertTrue(clipped.isTruncated());
+        assertTrue(clipped.isSingleLineTruncated());
+        assertEquals(1, clipped.getStartLine());
+        assertEquals(1, clipped.getEndLine());
+        assertEquals(4, clipped.getText().codePointCount(0, clipped.getText().length()));
+
+        assertThrows(ClientException.class, () -> registry.extractWindow(file, "docx",
+                DocumentWindowRequest.builder().startLine(99).maxChars(100).build()));
+    }
+
+    @Test
+    void shouldSupportPptxSlideRangeCrossSlideAndSingleSlideContinuation() throws IOException {
+        Path file = tempDir.resolve("multi.pptx");
+        try (XMLSlideShow ppt = new XMLSlideShow();
+             OutputStream out = Files.newOutputStream(file)) {
+            for (int s = 1; s <= 4; s++) {
+                XSLFSlide slide = ppt.createSlide();
+                XSLFTextBox box = slide.createTextBox();
+                box.setAnchor(new Rectangle2D.Double(20, 20, 300, 120));
+                box.setText("幻灯片" + s + "标题\n幻灯片" + s + "要点第一行\n幻灯片" + s + "要点第二行");
+            }
+            ppt.write(out);
+        }
+
+        DocumentExtractResult slice = registry.extractWindow(file, "pptx",
+                DocumentWindowRequest.builder().startPage(2).endPage(3).maxChars(10_000).build());
+        assertFalse(slice.isTruncated());
+        assertNotNull(slice.getSlideRange());
+        assertEquals(2, slice.getSlideRange().startSlide());
+        assertEquals(3, slice.getSlideRange().endSlide());
+        assertEquals(4, slice.getSlideRange().totalSlides());
+        assertFalse(slice.getSlideRange().lastSlideIncomplete());
+        assertFalse(slice.getText().contains("--- Slide 1 ---"));
+        assertTrue(slice.getText().contains("--- Slide 2 ---"));
+        assertTrue(slice.getText().contains("--- Slide 3 ---"));
+        assertFalse(slice.getText().contains("--- Slide 4 ---"));
+
+        DocumentExtractResult part = registry.extractWindow(file, "pptx",
+                DocumentWindowRequest.builder().startPage(2).endPage(2).maxChars(24).build());
+        assertTrue(part.isTruncated());
+        assertNotNull(part.getSlideRange());
+        assertEquals(2, part.getSlideRange().startSlide());
+        assertEquals(2, part.getSlideRange().endSlide());
+        assertTrue(part.getSlideRange().lastSlideIncomplete());
+
+        DocumentExtractResult rest = registry.extractWindow(file, "pptx",
+                DocumentWindowRequest.builder().startPage(2).endPage(2).startLine(part.getEndLine() + 1).maxChars(10_000).build());
+        assertFalse(rest.isTruncated());
+        assertTrue(rest.getText().contains("幻灯片2要点第二行"));
+
+        assertThrows(ClientException.class, () -> registry.extractWindow(file, "pptx",
+                DocumentWindowRequest.builder().startPage(9).maxChars(100).build()));
+        assertThrows(ClientException.class, () -> registry.extractWindow(file, "pptx",
+                DocumentWindowRequest.builder().startPage(3).endPage(1).maxChars(100).build()));
+    }
+
+    @Test
+    void shouldCollectAllXlsxSheetNamesOnTruncationAndReadTargetSheet() throws IOException {
+        Path file = tempDir.resolve("sheets.xlsx");
+        try (XSSFWorkbook workbook = new XSSFWorkbook();
+             OutputStream out = Files.newOutputStream(file)) {
+            XSSFSheet s1 = workbook.createSheet("明细表");
+            for (int r = 0; r < 30; r++) {
+                XSSFRow row = s1.createRow(r);
+                row.createCell(0).setCellValue("记录-" + r);
+                row.createCell(1).setCellValue("值-" + r);
+            }
+            XSSFSheet s2 = workbook.createSheet("汇总");
+            s2.createRow(0).createCell(0).setCellValue("最终总额");
+            XSSFSheet s3 = workbook.createSheet("说明");
+            s3.createRow(0).createCell(0).setCellValue("备注说明");
+            workbook.write(out);
+        }
+
+        DocumentExtractResult truncated = registry.extractWindow(file, "xlsx",
+                DocumentWindowRequest.builder().maxChars(40).build());
+        assertTrue(truncated.isTruncated());
+        assertNotNull(truncated.getSheetSummary());
+        assertEquals(List.of("明细表", "汇总", "说明"), truncated.getSheetSummary().sheetNames());
+        assertEquals(3, truncated.getSheetSummary().totalSheetCount());
+        assertNull(truncated.getSheetSummary().activeSheet());
+
+        DocumentExtractResult target = registry.extractWindow(file, "xlsx",
+                DocumentWindowRequest.builder().sheet("汇总").maxChars(10_000).build());
+        assertFalse(target.isTruncated());
+        assertTrue(target.getText().contains("最终总额"));
+        assertFalse(target.getText().contains("记录-0"));
+        assertNotNull(target.getSheetSummary());
+        assertEquals("汇总", target.getSheetSummary().activeSheet());
+
+        ClientException missing = assertThrows(ClientException.class, () -> registry.extractWindow(file, "xlsx",
+                DocumentWindowRequest.builder().sheet("不存在的表").maxChars(10_000).build()));
+        assertTrue(missing.getMessage().contains("明细表"));
+        assertTrue(missing.getMessage().contains("汇总"));
+    }
+
+    @Test
+    void shouldPaginatePlainTextWindowAndClipOversizedSingleLine() throws IOException {
+        Path file = tempDir.resolve("long.txt");
+        Files.writeString(file, "line-1\nline-2\nline-3\nline-4", StandardCharsets.UTF_8);
+
+        DocumentExtractResult p1 = registry.extractWindow(file, "txt",
+                DocumentWindowRequest.builder().startLine(1).maxChars(13).build());
+        assertTrue(p1.isTruncated());
+        assertEquals("line-1\nline-2", p1.getText());
+        assertEquals(1, p1.getStartLine());
+        assertEquals(2, p1.getEndLine());
+
+        DocumentExtractResult p2 = registry.extractWindow(file, "txt",
+                DocumentWindowRequest.builder().startLine(p1.getEndLine() + 1).maxChars(13).build());
+        assertFalse(p2.isTruncated());
+        assertEquals("line-3\nline-4", p2.getText());
+        assertEquals(3, p2.getStartLine());
+        assertEquals(4, p2.getEndLine());
+
+        DocumentExtractResult singleClip = registry.extractWindow(file, "txt",
+                DocumentWindowRequest.builder().startLine(1).maxChars(3).build());
+        assertTrue(singleClip.isTruncated());
+        assertTrue(singleClip.isSingleLineTruncated());
+        assertEquals("lin", singleClip.getText());
+    }
 }

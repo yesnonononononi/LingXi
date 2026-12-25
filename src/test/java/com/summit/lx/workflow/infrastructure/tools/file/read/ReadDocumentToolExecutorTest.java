@@ -236,6 +236,196 @@ class ReadDocumentToolExecutorTest {
         assertTrue(illegalMode.getToolOutput().contains("only text or images are supported"));
     }
 
+    @Test
+    void degradesGracefullyForOversizedDocxXlsxPptxAndTextAttachment() throws IOException {
+        Path wsRoot = Files.createDirectory(tempDir.resolve("ws-large"));
+        String payload = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+        // 1) 超长 DOCX：不再报错，而是返回部分内容 + startLine 续读提示，并可读完尾段。
+        try (XWPFDocument doc = new XWPFDocument();
+             OutputStream out = Files.newOutputStream(wsRoot.resolve("big.docx"))) {
+            for (int i = 1; i <= 320; i++) {
+                doc.createParagraph().createRun().setText("DOCX-" + i + "-" + payload);
+            }
+            doc.write(out);
+        }
+
+        // 2) 超长多 Sheet XLSX：截断提示附带工作表列表，支持 sheet 直达。
+        try (XSSFWorkbook wb = new XSSFWorkbook();
+             OutputStream out = Files.newOutputStream(wsRoot.resolve("big.xlsx"))) {
+            var sheet1 = wb.createSheet("明细");
+            for (int r = 0; r < 320; r++) {
+                sheet1.createRow(r).createCell(0).setCellValue("ROW-" + r + "-" + payload);
+            }
+            wb.createSheet("结论").createRow(0).createCell(0).setCellValue("FINAL_SUMMARY_VALUE");
+            wb.write(out);
+        }
+
+        // 3) 多页 PPTX：支持 startPage/endPage 范围读取与超限翻页提示。
+        try (XMLSlideShow ppt = new XMLSlideShow();
+             OutputStream out = Files.newOutputStream(wsRoot.resolve("deck.pptx"))) {
+            for (int s = 1; s <= 3; s++) {
+                XSLFTextBox box = ppt.createSlide().createTextBox();
+                box.setAnchor(new Rectangle2D.Double(10, 10, 300, 100));
+                box.setText("SLIDE_MARKER_" + s);
+            }
+            ppt.write(out);
+        }
+
+        // 4) 超长会话纯文本附件：返回 startLine 续读提示并可通过 attachmentId 续读完。
+        StringBuilder largeTxt = new StringBuilder();
+        for (int i = 1; i <= 320; i++) {
+            largeTxt.append("TXT-").append(i).append("-").append(payload).append('\n');
+        }
+        LocalSessionAttachmentStore attachments = new LocalSessionAttachmentStore(tempDir.toString(), new ObjectMapper());
+        String txtAttId = attachments.store(99L,
+                UploadRules.requireSupportedDocument("notes.txt", "text/plain"),
+                "notes.txt",
+                largeTxt.toString().getBytes(StandardCharsets.UTF_8)).id();
+
+        ReadDocumentToolExecutor tool = new ReadDocumentToolExecutor(
+                registry,
+                new PdfDocumentReader(new PdfDocumentProperties(), new ImageNormalizer(),
+                        new ImageCacheDirectory(tempDir.toString())),
+                attachments);
+        Workspace workspace = new LocalWorkspace("ws-large", wsRoot.toString());
+
+        ToolExecuteResult docxFirst = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .args("{\"path\":\"big.docx\"}")
+                .build());
+        assertTrue(docxFirst.isSuccess());
+        assertTrue(docxFirst.getToolOutput().contains("startLine="));
+        int docxNext = extractInt(docxFirst.getToolOutput(), "startLine=");
+        ToolExecuteResult docxRest = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .args("{\"path\":\"big.docx\",\"startLine\":" + docxNext + "}")
+                .build());
+        assertTrue(docxRest.isSuccess());
+        assertTrue(docxRest.getToolOutput().contains("DOCX-320-"));
+
+        ToolExecuteResult xlsxFirst = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .args("{\"path\":\"big.xlsx\"}")
+                .build());
+        assertTrue(xlsxFirst.isSuccess());
+        assertTrue(xlsxFirst.getToolOutput().contains("Available sheets: 明细, 结论"));
+        ToolExecuteResult xlsxSheet = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .args("{\"path\":\"big.xlsx\",\"sheet\":\"结论\"}")
+                .build());
+        assertTrue(xlsxSheet.isSuccess());
+        assertTrue(xlsxSheet.getToolOutput().contains("FINAL_SUMMARY_VALUE"));
+
+        ToolExecuteResult pptxSlice = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .args("{\"path\":\"deck.pptx\",\"startPage\":2,\"endPage\":2}")
+                .build());
+        assertTrue(pptxSlice.isSuccess());
+        assertTrue(pptxSlice.getToolOutput().contains("SLIDE_MARKER_2"));
+        assertFalse(pptxSlice.getToolOutput().contains("SLIDE_MARKER_1"));
+        assertTrue(pptxSlice.getToolOutput().contains("startPage=3"));
+
+        ToolExecuteResult txtFirst = tool.execute(ToolExecution.builder()
+                .attributes(Map.of(ExecutionAttributes.SESSION_ID, "99"))
+                .args("{\"attachmentId\":\"" + txtAttId + "\"}")
+                .build());
+        assertTrue(txtFirst.isSuccess());
+        assertTrue(txtFirst.getToolOutput().contains("attachmentId=\"" + txtAttId + "\""));
+        int txtNext = extractInt(txtFirst.getToolOutput(), "startLine=");
+        ToolExecuteResult txtRest = tool.execute(ToolExecution.builder()
+                .attributes(Map.of(ExecutionAttributes.SESSION_ID, "99"))
+                .args("{\"attachmentId\":\"" + txtAttId + "\",\"startLine\":" + txtNext + "}")
+                .build());
+        assertTrue(txtRest.isSuccess());
+        assertTrue(txtRest.getToolOutput().contains("TXT-320-"));
+    }
+
+    @Test
+    void reportsExactContinuationHintsForPdfAndRejectsInvalidParameterCombinations() throws IOException {
+        Path wsRoot = Files.createDirectory(tempDir.resolve("ws-hints"));
+        // 构造单页超长 PDF（超过 8000 字符）验证页内 startLine 与 vision mode="images" 提示。
+        Path densePdf = wsRoot.resolve("dense.pdf");
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage(PDRectangle.A4);
+            doc.addPage(page);
+            PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            try (PDPageContentStream stream = new PDPageContentStream(doc, page)) {
+                stream.beginText();
+                stream.setFont(font, 4);
+                stream.setLeading(3f);
+                stream.newLineAtOffset(10, 820);
+                for (int i = 1; i <= 220; i++) {
+                    stream.showText("PDF_LINE_" + i + " " + "X".repeat(40));
+                    stream.newLine();
+                }
+                stream.endText();
+            }
+            doc.save(densePdf.toFile());
+        }
+        Files.writeString(wsRoot.resolve("note.docx"), "placeholder", StandardCharsets.UTF_8);
+
+        Workspace workspace = new LocalWorkspace("ws-hints", wsRoot.toString());
+        ReadDocumentToolExecutor tool = executor();
+
+        ToolExecuteResult first = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .attributes(Map.of(ExecutionAttributes.MODEL_VISION, true))
+                .args("{\"path\":\"dense.pdf\",\"startPage\":1,\"endPage\":1}")
+                .build());
+        assertTrue(first.isSuccess());
+        assertTrue(first.getToolOutput().contains("startLine="));
+        assertTrue(first.getToolOutput().contains("mode=\"images\""));
+
+        int nextLine = extractInt(first.getToolOutput(), "startLine=");
+        ToolExecuteResult rest = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .args("{\"path\":\"dense.pdf\",\"startPage\":1,\"endPage\":1,\"startLine\":" + nextLine + "}")
+                .build());
+        assertTrue(rest.isSuccess());
+        assertTrue(rest.getToolOutput().contains("PDF_LINE_220"));
+
+        ToolExecuteResult badSheet = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .args("{\"path\":\"dense.pdf\",\"sheet\":\"S1\"}")
+                .build());
+        assertFalse(badSheet.isSuccess());
+        assertTrue(badSheet.getToolOutput().contains(".xlsx"));
+
+        ToolExecuteResult badPageOnDocx = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .args("{\"path\":\"note.docx\",\"startPage\":2}")
+                .build());
+        assertFalse(badPageOnDocx.isSuccess());
+        assertTrue(badPageOnDocx.getToolOutput().contains("PDF and PPTX"));
+
+        ToolExecuteResult badLineOnImages = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .attributes(Map.of(ExecutionAttributes.MODEL_VISION, true))
+                .args("{\"path\":\"dense.pdf\",\"mode\":\"images\",\"startLine\":2}")
+                .build());
+        assertFalse(badLineOnImages.isSuccess());
+        assertTrue(badLineOnImages.getToolOutput().contains("mode=\"text\""));
+
+        ToolExecuteResult badStartLine = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .args("{\"path\":\"dense.pdf\",\"startLine\":0}")
+                .build());
+        assertFalse(badStartLine.isSuccess());
+        assertTrue(badStartLine.getToolOutput().contains("at least 1"));
+    }
+
+    private static int extractInt(String text, String marker) {
+        int start = text.indexOf(marker);
+        assertTrue(start >= 0, "未找到标记 " + marker + " in:\n" + text);
+        int idx = start + marker.length();
+        int end = idx;
+        while (end < text.length() && Character.isDigit(text.charAt(end))) {
+            end++;
+        }
+        return Integer.parseInt(text.substring(idx, end));
+    }
+
     private static byte[] createPdfBytes(int pages) throws IOException {
         try (PDDocument doc = new PDDocument();
              java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {

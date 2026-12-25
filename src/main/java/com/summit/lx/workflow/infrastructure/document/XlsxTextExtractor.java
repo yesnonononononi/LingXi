@@ -23,6 +23,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -39,6 +41,8 @@ public class XlsxTextExtractor implements DocumentTextExtractor {
     private static final Set<String> EXTENSIONS = Set.of("xlsx");
     /** 单行内跳跃列的最大制表符填充数，避免「只给 XFD 列设了格式」的空跨度刷满输出。 */
     private static final int MAX_COLUMN_GAP_TABS = 16;
+    /** 摘要收集的工作表名称上限，避免极端多表工作簿撑大回执。 */
+    private static final int MAX_COLLECTED_SHEET_NAMES = 100;
 
     @Override
     public Set<String> supportedExtensions() {
@@ -66,6 +70,77 @@ public class XlsxTextExtractor implements DocumentTextExtractor {
         } catch (OpenXML4JException | SAXException | ParserConfigurationException failure) {
             throw new ClientException("Excel 文档损坏或不受支持，无法解析");
         }
+    }
+
+    @Override
+    public DocumentExtractResult extractWindow(Path file, DocumentWindowRequest request) {
+        int startLine = request.getStartLine();
+        String requestedSheet = normalizeSheetName(request.getSheet());
+        DocumentTextBuffer buffer = DocumentTextBuffer.window(startLine, request.getMaxChars());
+        List<String> sheetNames = new ArrayList<>();
+        int totalSheetCount = 0;
+        boolean matchedSheet = false;
+        boolean budgetReached = false;
+
+        try (OPCPackage pkg = OPCPackage.open(file.toFile(), PackageAccess.READ)) {
+            ReadOnlySharedStringsTable strings = new ReadOnlySharedStringsTable(pkg);
+            XSSFReader reader = new XSSFReader(pkg);
+            StylesTable styles = reader.getStylesTable();
+            DataFormatter formatter = new DataFormatter(Locale.ROOT);
+            XSSFReader.SheetIterator sheets = (XSSFReader.SheetIterator) reader.getSheetsData();
+            while (sheets.hasNext()) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new ClientException("文档解析超时，请检查文件是否过大或已损坏");
+                }
+                try (InputStream sheetStream = sheets.next()) {
+                    String sheetName = sheets.getSheetName();
+                    totalSheetCount++;
+                    if (sheetNames.size() < MAX_COLLECTED_SHEET_NAMES) {
+                        sheetNames.add(sheetName);
+                    }
+                    if (budgetReached) {
+                        continue;
+                    }
+                    if (requestedSheet != null && !sheetName.equals(requestedSheet)) {
+                        continue;
+                    }
+                    matchedSheet = true;
+                    try {
+                        buffer.appendSectionHeader("--- Sheet: " + sheetName + " ---");
+                        parseSheet(styles, strings, formatter, sheetStream, buffer);
+                    } catch (DocumentTextBuffer.BudgetReachedException ignored) {
+                        budgetReached = true;
+                    }
+                }
+            }
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        } catch (OpenXML4JException | SAXException | ParserConfigurationException failure) {
+            throw new ClientException("Excel 文档损坏或不受支持，无法解析");
+        }
+
+        if (requestedSheet != null && !matchedSheet) {
+            throw new ClientException("Excel 中不存在名为 \"" + requestedSheet
+                    + "\" 的工作表，可用工作表: " + String.join(", ", sheetNames));
+        }
+
+        DocumentExtractResult base = buffer.toWindowResult(startLine);
+        return DocumentExtractResult.builder()
+                .text(base.getText())
+                .startLine(base.getStartLine())
+                .endLine(base.getEndLine())
+                .truncated(base.isTruncated())
+                .singleLineTruncated(base.isSingleLineTruncated())
+                .sheetSummary(new DocumentExtractResult.SheetSummary(sheetNames, totalSheetCount, requestedSheet))
+                .build();
+    }
+
+    private static String normalizeSheetName(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static void parseSheet(StylesTable styles,

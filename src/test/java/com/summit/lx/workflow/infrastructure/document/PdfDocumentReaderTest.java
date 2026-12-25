@@ -79,6 +79,48 @@ class PdfDocumentReaderTest {
     }
 
     @Test
+    void stopsCleanlyAtPageBoundaryAndContinuesOversizedSinglePageByLine() throws IOException {
+        Path multiPagePdf = createTextPdf("multi-boundary.pdf", 3, false);
+        PdfDocumentProperties props = new PdfDocumentProperties();
+        props.setMaxTextPages(3);
+        PdfDocumentReader pdfReader = reader(props);
+
+        // 单页约 70 字符，预算 100 应只返回完整的第 1 页并干净在页间早停。
+        PdfDocumentReader.PdfTextResult pageStop = pdfReader.readText(multiPagePdf, 1, 3, 100);
+        assertTrue(pageStop.truncated());
+        assertFalse(pageStop.pageTruncated());
+        assertEquals(1, pageStop.startPage());
+        assertEquals(1, pageStop.endPage());
+        assertTrue(pageStop.text().contains("Alpha content on page 1"));
+        assertFalse(pageStop.text().contains("Page 2 / 3"));
+
+        Path densePdf = createDenseMultiLinePdf("dense-page.pdf", 12);
+        PdfDocumentReader.PdfTextResult firstChunk = pdfReader.readText(densePdf, 1, 1, 1, 140);
+        assertTrue(firstChunk.truncated());
+        assertTrue(firstChunk.pageTruncated());
+        assertNotNull(firstChunk.truncatedPageSlice());
+        assertEquals(1, firstChunk.truncatedPageSlice().startLine());
+        assertTrue(firstChunk.truncatedPageSlice().endLine() < 12);
+
+        StringBuilder reassembled = new StringBuilder(firstChunk.text());
+        int nextLine = firstChunk.truncatedPageSlice().endLine() + 1;
+        while (true) {
+            PdfDocumentReader.PdfTextResult cont = pdfReader.readText(densePdf, 1, 1, nextLine, 140);
+            assertFalse(cont.sparse(), "续读页内后半段时不应误报扫描件");
+            reassembled.append('\n').append(cont.text());
+            if (!cont.pageTruncated()) {
+                break;
+            }
+            nextLine = cont.truncatedPageSlice().endLine() + 1;
+        }
+        String joined = reassembled.toString();
+        assertTrue(joined.contains("Dense line 1 "));
+        assertTrue(joined.contains("Dense line 12 "));
+
+        assertThrows(ClientException.class, () -> pdfReader.readText(densePdf, 1, 1, 99, 1_000));
+    }
+
+    @Test
     void rendersPagesToImageCacheWithinConfiguredPageAndDpiBounds() throws IOException {
         Path pdf = createTextPdf("charts.pdf", 4, false);
         PdfDocumentProperties props = new PdfDocumentProperties();
@@ -166,6 +208,28 @@ class PdfDocumentReaderTest {
                 stream.setNonStrokingColor(Color.BLUE);
                 stream.addRect(50, 50, 200, 100);
                 stream.fill();
+            }
+            doc.save(path.toFile());
+        }
+        return path;
+    }
+
+    private Path createDenseMultiLinePdf(String filename, int lineCount) throws IOException {
+        Path path = tempDir.resolve(filename);
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage(PDRectangle.A4);
+            doc.addPage(page);
+            PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            try (PDPageContentStream stream = new PDPageContentStream(doc, page)) {
+                stream.beginText();
+                stream.setFont(font, 11);
+                stream.setLeading(16f);
+                stream.newLineAtOffset(50, 760);
+                for (int i = 1; i <= lineCount; i++) {
+                    stream.showText("Dense line " + i + " with payload characters.");
+                    stream.newLine();
+                }
+                stream.endText();
             }
             doc.save(path.toFile());
         }

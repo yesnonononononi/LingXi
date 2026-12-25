@@ -1,5 +1,6 @@
 package com.summit.lx.workflow.infrastructure.document;
 
+import com.summit.lx.shared.exception.ClientException;
 import org.apache.poi.xslf.usermodel.XMLSlideShow;
 import org.apache.poi.xslf.usermodel.XSLFGroupShape;
 import org.apache.poi.xslf.usermodel.XSLFNotes;
@@ -40,15 +41,95 @@ public class PptxTextExtractor implements DocumentTextExtractor {
              XMLSlideShow slideShow = new XMLSlideShow(in)) {
             List<XSLFSlide> slides = slideShow.getSlides();
             for (int i = 0; i < slides.size(); i++) {
-                XSLFSlide slide = slides.get(i);
-                buffer.appendSectionHeader("--- Slide " + (i + 1) + " ---");
-                extractShapes(slide.getShapes(), buffer);
-                appendNotes(slide.getNotes(), buffer);
+                extractSlide(slides.get(i), i + 1, buffer);
             }
             return buffer.build();
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
+    }
+
+    @Override
+    public DocumentExtractResult extractWindow(Path file, DocumentWindowRequest request) {
+        int startLine = request.getStartLine();
+        DocumentTextBuffer buffer = DocumentTextBuffer.window(startLine, request.getMaxChars());
+        try (InputStream in = Files.newInputStream(file);
+             XMLSlideShow slideShow = new XMLSlideShow(in)) {
+            List<XSLFSlide> slides = slideShow.getSlides();
+            int totalSlides = slides.size();
+            if (totalSlides == 0) {
+                if ((request.getStartPage() != null && request.getStartPage() > 1) || startLine > 1) {
+                    throw new ClientException("PPTX 未包含任何幻灯片");
+                }
+                return DocumentExtractResult.builder().build();
+            }
+
+            int startSlide = request.getStartPage() == null ? 1 : request.getStartPage();
+            if (startSlide < 1) {
+                throw new ClientException("PPTX 起始幻灯片页码必须从 1 开始");
+            }
+            if (startSlide > totalSlides) {
+                throw new ClientException("PPTX 共 " + totalSlides + " 页，起始页 " + startSlide + " 超出范围");
+            }
+            int requestedEnd = request.getEndPage() == null ? totalSlides : request.getEndPage();
+            if (requestedEnd < startSlide) {
+                throw new ClientException("PPTX 结束页（" + requestedEnd + "）不能小于起始页（" + startSlide + "）");
+            }
+            int actualEnd = Math.min(requestedEnd, totalSlides);
+
+            int firstEmittedSlide = 0;
+            int lastCompletedSlide = startSlide - 1;
+            int coveredEnd = startSlide - 1;
+            boolean lastSlideIncomplete = false;
+
+            for (int slideNum = startSlide; slideNum <= actualEnd; slideNum++) {
+                int includedBefore = buffer.includedLineCount();
+                try {
+                    extractSlide(slides.get(slideNum - 1), slideNum, buffer);
+                    if (buffer.includedLineCount() > includedBefore && firstEmittedSlide == 0) {
+                        firstEmittedSlide = slideNum;
+                    }
+                    lastCompletedSlide = slideNum;
+                    coveredEnd = slideNum;
+                } catch (DocumentTextBuffer.BudgetReachedException ignored) {
+                    if (buffer.includedLineCount() > includedBefore) {
+                        if (firstEmittedSlide == 0) {
+                            firstEmittedSlide = slideNum;
+                        }
+                        coveredEnd = slideNum;
+                        lastSlideIncomplete = true;
+                    } else {
+                        coveredEnd = lastCompletedSlide;
+                        lastSlideIncomplete = false;
+                    }
+                    break;
+                }
+            }
+
+            DocumentExtractResult base = buffer.toWindowResult(startLine);
+            DocumentExtractResult.SlideRange slideRange = DocumentExtractResult.SlideRange.builder()
+                    .startSlide(firstEmittedSlide > 0 ? firstEmittedSlide : startSlide)
+                    .endSlide(coveredEnd)
+                    .totalSlides(totalSlides)
+                    .lastSlideIncomplete(lastSlideIncomplete)
+                    .build();
+            return DocumentExtractResult.builder()
+                    .text(base.getText())
+                    .startLine(base.getStartLine())
+                    .endLine(base.getEndLine())
+                    .truncated(base.isTruncated())
+                    .singleLineTruncated(base.isSingleLineTruncated())
+                    .slideRange(slideRange)
+                    .build();
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    private static void extractSlide(XSLFSlide slide, int slideNumber, DocumentTextBuffer buffer) {
+        buffer.appendSectionHeader("--- Slide " + slideNumber + " ---");
+        extractShapes(slide.getShapes(), buffer);
+        appendNotes(slide.getNotes(), buffer);
     }
 
     private static void extractShapes(List<XSLFShape> shapes, DocumentTextBuffer buffer) {

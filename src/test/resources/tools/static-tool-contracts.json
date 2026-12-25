@@ -201,7 +201,7 @@
   {
     "id": "read_document",
     "name": "read_document",
-    "description": "Read a document (.docx, .pptx, .xlsx, .pdf) or UTF-8 text file. Provide either `path` (a workspace file; paths outside the workspace require full access permission) or `attachmentId` (an uploaded session attachment ID from the user message). For PDF files, read by page range using `startPage` (1-based, default 1) and optional `endPage`: `mode=\"text\"` (default) extracts paginated plain text, while `mode=\"images\"` renders pages as images that travel with this tool round (requires a vision-capable model; use for scanned pages, figures, or complex layouts). Legacy OLE2 formats (.doc, .ppt, .xls) are not supported (ask the user to re-save as .docx/.pptx/.xlsx). For line-numbered reading of plain text files, prefer read_file.",
+    "description": "Read a document (.docx, .pptx, .xlsx, .pdf) or UTF-8 text file. Provide either `path` (a workspace file; paths outside the workspace require full access permission) or `attachmentId` (an uploaded session attachment ID from the user message). For PDF and PPTX files, read by page or slide range using `startPage` (1-based, default 1) and optional `endPage`. For PDF files, `mode=\"text\"` (default) extracts paginated plain text, while `mode=\"images\"` renders pages as images that travel with this tool round (requires a vision-capable model; use for scanned pages, figures, or complex layouts). When output is truncated, continue with `startLine` (1-based) for text/Office/single oversized PDF pages, or advance `startPage` for multi-page PDF/PPTX. For .xlsx files, pass optional `sheet` to read one worksheet directly. Legacy OLE2 formats (.doc, .ppt, .xls) are not supported (ask the user to re-save as .docx/.pptx/.xlsx). For line-numbered reading of plain text files, prefer read_file.",
     "schema": {
       "type": "object",
       "properties": {
@@ -215,13 +215,22 @@
         },
         "startPage": {
           "type": "integer",
-          "description": "PDF only: 1-based inclusive start page, defaults to 1",
+          "description": "PDF and PPTX only: 1-based inclusive start page/slide, defaults to 1",
           "minimum": 1
         },
         "endPage": {
           "type": "integer",
-          "description": "PDF only: 1-based inclusive end page. Defaults to startPage plus the per-call page limit",
+          "description": "PDF and PPTX only: 1-based inclusive end page/slide. For PDF, defaults to startPage plus the per-call page limit",
           "minimum": 1
+        },
+        "startLine": {
+          "type": "integer",
+          "description": "1-based start line for continuing truncated reads of .docx/.pptx/.xlsx/text documents or a single oversized PDF page in text mode",
+          "minimum": 1
+        },
+        "sheet": {
+          "type": "string",
+          "description": "XLSX only: exact worksheet name to read directly"
         },
         "mode": {
           "type": "string",
@@ -234,7 +243,7 @@
       }
     },
     "timeout": 30000,
-    "maxOutput": 3000,
+    "maxOutput": 8000,
     "concurrentPolicy": "CONCURRENT",
     "hasSideEffects": false
   },

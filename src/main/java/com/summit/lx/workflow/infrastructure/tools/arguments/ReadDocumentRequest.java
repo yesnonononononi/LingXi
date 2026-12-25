@@ -19,5 +19,8 @@ public class ReadDocumentRequest {
     private Integer startPage;
     @JsonAlias("end_page")
     private Integer endPage;
+    @JsonAlias("start_line")
+    private Integer startLine;
+    private String sheet;
     private String mode;
 }

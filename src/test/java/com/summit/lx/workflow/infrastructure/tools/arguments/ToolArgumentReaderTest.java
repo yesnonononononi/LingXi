@@ -74,11 +74,13 @@ class ToolArgumentReaderTest {
         assertEquals(20, readFile.getEndLine());
 
         ReadDocumentRequest readDoc = ToolArgumentReader.read(
-                "{\"attachment_id\":\"att-1\",\"start_page\":2,\"end_page\":5,\"mode\":\"text\"}",
+                "{\"attachment_id\":\"att-1\",\"start_page\":2,\"end_page\":5,\"start_line\":12,\"sheet\":\"汇总\",\"mode\":\"text\"}",
                 ReadDocumentRequest.class);
         assertEquals("att-1", readDoc.getAttachmentId());
         assertEquals(2, readDoc.getStartPage());
         assertEquals(5, readDoc.getEndPage());
+        assertEquals(12, readDoc.getStartLine());
+        assertEquals("汇总", readDoc.getSheet());
 
         SearchFilesRequest search = ToolArgumentReader.read(
                 "{\"pattern\":\"foo\",\"ignore_case\":true,\"max_results\":50}",

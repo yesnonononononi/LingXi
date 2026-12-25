@@ -77,14 +77,41 @@ public class DocumentExtractorRegistry {
      */
     public String extract(Path file, String extension, int maxChars) {
         String normalized = normalizeExtension(extension);
+        DocumentTextExtractor extractor = requireExtractor(normalized);
+        return runWithTimeout(file, normalized, () -> extractor.extract(file, maxChars));
+    }
+
+    /**
+     * 按扩展名执行窗口提取：触及字符预算时干净早停并返回续读坐标，不抛出超限错误。
+     *
+     * @param file      磁盘文件路径
+     * @param extension 扩展名（不含点号）
+     * @param request   窗口提取参数
+     * @return 窗口提取结果
+     */
+    public DocumentExtractResult extractWindow(Path file, String extension, DocumentWindowRequest request) {
+        String normalized = normalizeExtension(extension);
+        DocumentTextExtractor extractor = requireExtractor(normalized);
+        return runWithTimeout(file, normalized, () -> extractor.extractWindow(file, request));
+    }
+
+    /** 当前注册表是否支持该扩展名。 */
+    public boolean supports(String extension) {
+        return extractorsByExtension.containsKey(normalizeExtension(extension));
+    }
+
+    private DocumentTextExtractor requireExtractor(String normalized) {
         UploadRules.rejectIfLegacyOffice(normalized);
         DocumentTextExtractor extractor = extractorsByExtension.get(normalized);
         if (extractor == null) {
             throw new ClientException("暂不支持解析该文档格式" + (normalized.isEmpty() ? "" : ": ." + normalized));
         }
+        return extractor;
+    }
 
+    private <T> T runWithTimeout(Path file, String normalized, Callable<T> task) {
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            Future<String> future = executor.submit(() -> extractor.extract(file, maxChars));
+            Future<T> future = executor.submit(task);
             try {
                 return future.get(EXTRACTION_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             } catch (TimeoutException timeout) {
@@ -98,11 +125,6 @@ public class DocumentExtractorRegistry {
                 throw translateFailure(file, normalized, execution.getCause());
             }
         }
-    }
-
-    /** 当前注册表是否支持该扩展名。 */
-    public boolean supports(String extension) {
-        return extractorsByExtension.containsKey(normalizeExtension(extension));
     }
 
     private ClientException translateFailure(Path file, String extension, Throwable cause) {

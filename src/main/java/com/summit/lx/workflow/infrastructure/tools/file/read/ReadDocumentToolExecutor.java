@@ -22,7 +22,9 @@ import com.summit.lx.session.application.port.SessionAttachmentStore.AttachmentF
 import com.summit.lx.shared.utils.UploadRules;
 import com.summit.lx.tools.application.port.ToolCatalog;
 import com.summit.lx.shared.model.AgentPermissionMode;
+import com.summit.lx.workflow.infrastructure.document.DocumentExtractResult;
 import com.summit.lx.workflow.infrastructure.document.DocumentExtractorRegistry;
+import com.summit.lx.workflow.infrastructure.document.DocumentWindowRequest;
 import com.summit.lx.workflow.infrastructure.document.PdfDocumentReader;
 import com.summit.lx.workflow.infrastructure.tools.arguments.ReadDocumentRequest;
 import com.summit.lx.workflow.infrastructure.tools.arguments.ToolArgumentReader;
@@ -58,9 +60,11 @@ import java.util.Map;
     description = "Read a document (.docx, .pptx, .xlsx, .pdf) or UTF-8 text file. "
             + "Provide either `path` (a workspace file; paths outside the workspace require full access permission) "
             + "or `attachmentId` (an uploaded session attachment ID from the user message). "
-            + "For PDF files, read by page range using `startPage` (1-based, default 1) and optional `endPage`: "
-            + "`mode=\"text\"` (default) extracts paginated plain text, while `mode=\"images\"` renders pages as images "
+            + "For PDF and PPTX files, read by page or slide range using `startPage` (1-based, default 1) and optional `endPage`. "
+            + "For PDF files, `mode=\"text\"` (default) extracts paginated plain text, while `mode=\"images\"` renders pages as images "
             + "that travel with this tool round (requires a vision-capable model; use for scanned pages, figures, or complex layouts). "
+            + "When output is truncated, continue with `startLine` (1-based) for text/Office/single oversized PDF pages, "
+            + "or advance `startPage` for multi-page PDF/PPTX. For .xlsx files, pass optional `sheet` to read one worksheet directly. "
             + "Legacy OLE2 formats (.doc, .ppt, .xls) are not supported (ask the user to re-save as .docx/.pptx/.xlsx). "
             + "For line-numbered reading of plain text files, prefer read_file.",
     parameters = @ObjectValue(
@@ -73,12 +77,19 @@ import java.util.Map;
                 description = "Session attachment ID referenced in the user message (used for uploaded PDFs outside the workspace). Mutually exclusive with path")),
             @ToolProperty(key = "startPage", value = @Value(
                 type = ValueType.INTEGER,
-                description = "PDF only: 1-based inclusive start page, defaults to 1",
+                description = "PDF and PPTX only: 1-based inclusive start page/slide, defaults to 1",
                 integerValue = @IntegerValue(minimum = 1))),
             @ToolProperty(key = "endPage", value = @Value(
                 type = ValueType.INTEGER,
-                description = "PDF only: 1-based inclusive end page. Defaults to startPage plus the per-call page limit",
+                description = "PDF and PPTX only: 1-based inclusive end page/slide. For PDF, defaults to startPage plus the per-call page limit",
                 integerValue = @IntegerValue(minimum = 1))),
+            @ToolProperty(key = "startLine", value = @Value(
+                type = ValueType.INTEGER,
+                description = "1-based start line for continuing truncated reads of .docx/.pptx/.xlsx/text documents or a single oversized PDF page in text mode",
+                integerValue = @IntegerValue(minimum = 1))),
+            @ToolProperty(key = "sheet", value = @Value(
+                type = ValueType.STRING,
+                description = "XLSX only: exact worksheet name to read directly")),
             @ToolProperty(key = "mode", value = @Value(
                 type = ValueType.STRING,
                 description = "PDF only: `text` (default) extracts paginated plain text; `images` renders pages as images that travel with this tool round (requires vision model)",
@@ -86,17 +97,19 @@ import java.util.Map;
         }),
     concurrentPolicy = ConcurrentPolicy.CONCURRENT,
     hasSideEffects = false,
-    maxOutput = 3_000,
+    maxOutput = 8_000,
     timeout = 30_000L)
 public class ReadDocumentToolExecutor implements PathFileToolExecutor {
 
     /**
-     * 提取字符预算，与注解上的 {@code maxOutput = 3_000}（token）同源。
+     * 单次提取字符预算，配合注解上的 {@code maxOutput = 8_000}（token）。
      *
-     * <p>框架会按 token 估算把工具输出截到 {@code maxOutput}，中英混排大致 3 字符/token，
-     * 因此 9000 字符正好是「截断点附近」。</p>
+     * <p>纯中文或密集表格约 1.2~2 字符/token，因此正文控制在 8000 码点以内，
+     * 为框架按 token 截断及末尾 {@code [Note: ...]} 续读指令预留充足安全余量。</p>
      */
-    private static final int MAX_EXTRACT_CHARS = 9_000;
+    private static final int MAX_EXTRACT_CHARS = 8_000;
+    /** Excel 截断提示中最多列出的工作表名称数。 */
+    private static final int MAX_LISTED_SHEETS = 20;
 
     /** PDF 页面读取方式：注解 schema 的 {@code enums} 与执行分支共用这一个真源。 */
     private enum PdfReadMode {
@@ -161,26 +174,42 @@ public class ReadDocumentToolExecutor implements PathFileToolExecutor {
                     ? resolveAttachment(attributes, attachmentId)
                     : resolveWorkspacePath(toolExecution.getWorkspace(), attributes, pathArg);
 
-            if (UploadRules.isPdfExtension(target.extension())) {
+            Integer requestedStartLine = request.getStartLine();
+            if (requestedStartLine != null && requestedStartLine < 1) {
+                return ToolExecuteResult.err("Failed to read document: startLine must be at least 1");
+            }
+            String requestedSheet = trimToNull(request.getSheet());
+            String lowerExt = target.extension().toLowerCase(Locale.ROOT);
+            boolean isPdf = UploadRules.isPdfExtension(lowerExt);
+            boolean isPptx = "pptx".equals(lowerExt);
+            boolean isXlsx = "xlsx".equals(lowerExt);
+
+            if (requestedSheet != null && !isXlsx) {
+                return ToolExecuteResult.err("Failed to read document: sheet is only supported for .xlsx documents");
+            }
+            if ((request.getStartPage() != null || request.getEndPage() != null) && !isPdf && !isPptx) {
+                return ToolExecuteResult.err("Failed to read document: startPage/endPage are only supported for PDF and PPTX documents; use startLine for other formats");
+            }
+
+            if (isPdf) {
                 PdfReadMode mode = PdfReadMode.parse(request.getMode());
                 if (mode == null) {
                     return ToolExecuteResult.err("Failed to read PDF: unsupported mode \"" + trimToNull(request.getMode())
                             + "\"; only text or images are supported");
+                }
+                if (mode == PdfReadMode.IMAGES && requestedStartLine != null) {
+                    return ToolExecuteResult.err("Failed to read PDF images: startLine is only supported with mode=\"text\"");
                 }
                 return readPdf(target, mode, request, attributes);
             }
             if (PdfReadMode.parse(request.getMode()) == PdfReadMode.IMAGES) {
                 return ToolExecuteResult.err("Failed to read document: mode=\"images\" is only supported for PDF documents");
             }
-            if (!extractorRegistry.supports(target.extension())) {
+            if (!extractorRegistry.supports(lowerExt)) {
                 return ToolExecuteResult.err("Failed to read document: unsupported document format"
                         + (target.extension().isEmpty() ? "" : ": ." + target.extension()));
             }
-            String extracted = extractorRegistry.extract(target.file(), target.extension(), MAX_EXTRACT_CHARS);
-            if (extracted == null || extracted.isBlank()) {
-                return ToolExecuteResult.success("Document contains no extractable text content");
-            }
-            return ToolExecuteResult.success(extracted);
+            return readStructuredOrTextDocument(target, request, requestedSheet, isPptx, isXlsx);
         } catch (RejectedRead rejected) {
             return ToolExecuteResult.err(rejected.getMessage());
         } catch (OutWorkSpaceException outsideWorkspace) {
@@ -206,7 +235,7 @@ public class ReadDocumentToolExecutor implements PathFileToolExecutor {
         UploadRules.ensureDocumentSize(Files.size(file));
         String ext = located.meta().extension();
         log.info("读取会话附件文档: sessionId={}, attachmentId={}, name={}", sessionId, attachmentId, located.meta().name());
-        return new ResolvedTarget(file, ext, located.meta().name());
+        return new ResolvedTarget(file, ext, located.meta().name(), attachmentId);
     }
 
     private ResolvedTarget resolveWorkspacePath(@Nullable Workspace workspace,
@@ -225,7 +254,149 @@ public class ReadDocumentToolExecutor implements PathFileToolExecutor {
         UploadRules.ensureDocumentSize(Files.size(target));
         String ext = UploadRules.extractExtension(target.getFileName().toString());
         UploadRules.rejectIfLegacyOffice(ext);
-        return new ResolvedTarget(target, ext, displayPath);
+        return new ResolvedTarget(target, ext, displayPath, null);
+    }
+
+    private ToolExecuteResult readStructuredOrTextDocument(ResolvedTarget target,
+                                                           ReadDocumentRequest request,
+                                                           @Nullable String requestedSheet,
+                                                           boolean isPptx,
+                                                           boolean isXlsx) {
+        int startLine = request.getStartLine() == null ? 1 : request.getStartLine();
+        DocumentWindowRequest window = DocumentWindowRequest.builder()
+                .maxChars(MAX_EXTRACT_CHARS)
+                .startLine(startLine)
+                .startPage(isPptx ? request.getStartPage() : null)
+                .endPage(isPptx ? request.getEndPage() : null)
+                .sheet(isXlsx ? requestedSheet : null)
+                .build();
+        DocumentExtractResult result = extractorRegistry.extractWindow(target.file(), target.extension(), window);
+        if (result.getText().isBlank() && !result.isTruncated()) {
+            return ToolExecuteResult.success("Document contains no extractable text content");
+        }
+
+        DocumentExtractResult.SlideRange slideRange = result.getSlideRange();
+        boolean pptPartialRange = isPptx && slideRange != null
+                && (request.getStartPage() != null
+                    || request.getEndPage() != null
+                    || slideRange.endSlide() < slideRange.totalSlides());
+        if (!result.isTruncated() && startLine == 1 && !pptPartialRange && requestedSheet == null) {
+            return ToolExecuteResult.success(result.getText());
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append(formatStructuredHeader(target, result, requestedSheet, isPptx));
+        if (!result.getText().isBlank()) {
+            sb.append("\n\n").append(result.getText());
+        }
+        appendStructuredNotes(sb, target, result, startLine, requestedSheet, isPptx, isXlsx);
+        return ToolExecuteResult.success(sb.toString());
+    }
+
+    private static String formatStructuredHeader(ResolvedTarget target,
+                                                 DocumentExtractResult result,
+                                                 @Nullable String requestedSheet,
+                                                 boolean isPptx) {
+        StringBuilder header = new StringBuilder();
+        header.append("\"").append(target.displayName()).append("\"");
+        DocumentExtractResult.SlideRange slideRange = result.getSlideRange();
+        if (isPptx && slideRange != null && slideRange.endSlide() >= slideRange.startSlide()) {
+            header.append(" slides ").append(slideRange.startSlide()).append("-").append(slideRange.endSlide())
+                    .append(" (total ").append(slideRange.totalSlides()).append(" slides),");
+        } else if (requestedSheet != null) {
+            header.append(" (sheet \"").append(requestedSheet).append("\")");
+        }
+        header.append(" lines ").append(result.getStartLine()).append("-").append(result.getEndLine());
+        return header.toString();
+    }
+
+    private static void appendStructuredNotes(StringBuilder sb,
+                                              ResolvedTarget target,
+                                              DocumentExtractResult result,
+                                              int requestedStartLine,
+                                              @Nullable String requestedSheet,
+                                              boolean isPptx,
+                                              boolean isXlsx) {
+        String sourceArg = target.sourceArg();
+        if (isPptx && result.getSlideRange() != null) {
+            DocumentExtractResult.SlideRange slideRange = result.getSlideRange();
+            if (result.isTruncated() && slideRange.lastSlideIncomplete()) {
+                sb.append("\n\n[Note: Output reached the single-call character limit inside slide ")
+                        .append(slideRange.endSlide()).append(".");
+                if (result.isSingleLineTruncated()) {
+                    sb.append(" Line ").append(result.getEndLine())
+                            .append(" itself exceeded the budget and was truncated.");
+                }
+                if (requestedStartLine == 1 && slideRange.endSlide() > slideRange.startSlide()) {
+                    sb.append(" Call read_document with ").append(sourceArg)
+                            .append(", startPage=").append(slideRange.endSlide())
+                            .append(" to re-read slide ").append(slideRange.endSlide())
+                            .append(" cleanly, or pass startLine=").append(result.getEndLine() + 1)
+                            .append(" to continue from the next line]");
+                } else {
+                    sb.append(" Call read_document with ").append(sourceArg)
+                            .append(", startPage=").append(slideRange.endSlide())
+                            .append(", endPage=").append(slideRange.endSlide())
+                            .append(", startLine=").append(result.getEndLine() + 1)
+                            .append(" to continue reading this slide]");
+                }
+                if (slideRange.endSlide() < slideRange.totalSlides()) {
+                    sb.append("\n[Note: Slides ").append(slideRange.endSlide() + 1)
+                            .append("-").append(slideRange.totalSlides())
+                            .append(" remain and can be read in subsequent calls]");
+                }
+                return;
+            }
+            if (result.isTruncated()) {
+                sb.append("\n\n[Note: Slides ").append(slideRange.startSlide()).append("-")
+                        .append(slideRange.endSlide())
+                        .append(" are complete; output reached the single-call character limit. Call read_document with ")
+                        .append(sourceArg).append(", startPage=").append(slideRange.endSlide() + 1)
+                        .append(" to continue reading remaining slides ").append(slideRange.endSlide() + 1)
+                        .append("-").append(slideRange.totalSlides()).append("]");
+                return;
+            }
+            if (slideRange.endSlide() < slideRange.totalSlides()) {
+                sb.append("\n\n[Note: Slides ").append(slideRange.endSlide() + 1)
+                        .append("-").append(slideRange.totalSlides())
+                        .append(" remain; call read_document with ").append(sourceArg)
+                        .append(", startPage=").append(slideRange.endSlide() + 1).append(" to continue]");
+            }
+            return;
+        }
+
+        if (!result.isTruncated()) {
+            return;
+        }
+
+        sb.append("\n\n[Note: Output reached the single-call character limit at line ")
+                .append(result.getEndLine()).append(".");
+        if (result.isSingleLineTruncated()) {
+            sb.append(" Line ").append(result.getEndLine())
+                    .append(" itself exceeded the budget and was truncated.");
+        }
+        sb.append(" Call read_document with ").append(sourceArg);
+        if (isXlsx && requestedSheet != null) {
+            sb.append(", sheet=\"").append(requestedSheet).append("\"");
+        }
+        sb.append(", startLine=").append(result.getEndLine() + 1).append(" to continue");
+        if (!isXlsx && target.attachmentId() == null && UploadRules.textExtensions().contains(target.extension().toLowerCase(Locale.ROOT))) {
+            sb.append(" (for workspace text files, read_file supports a larger per-call budget)");
+        }
+        sb.append("]");
+
+        if (isXlsx && result.getSheetSummary() != null && result.getSheetSummary().totalSheetCount() > 1) {
+            sb.append("\n[Note: Available sheets: ").append(formatSheetList(result.getSheetSummary()))
+                    .append(". Pass sheet=\"<name>\" to read a specific worksheet directly]");
+        }
+    }
+
+    private static String formatSheetList(DocumentExtractResult.SheetSummary summary) {
+        List<String> names = summary.sheetNames();
+        int showCount = Math.min(names.size(), MAX_LISTED_SHEETS);
+        String joined = String.join(", ", names.subList(0, showCount));
+        int hidden = summary.totalSheetCount() - showCount;
+        return hidden > 0 ? joined + " (+" + hidden + " more)" : joined;
     }
 
     private ToolExecuteResult readPdf(ResolvedTarget target,
@@ -233,14 +404,20 @@ public class ReadDocumentToolExecutor implements PathFileToolExecutor {
                                       ReadDocumentRequest request,
                                       Map<String, Object> attributes) {
         int startPage = request.getStartPage() == null ? 1 : request.getStartPage();
+        int startLine = request.getStartLine() == null ? 1 : request.getStartLine();
+        boolean supportsVision = Boolean.TRUE.equals(attributes.get(ExecutionAttributes.MODEL_VISION));
         return mode == PdfReadMode.IMAGES
                 ? readPdfImages(target, startPage, request.getEndPage(), attributes)
-                : readPdfText(target, startPage, request.getEndPage());
+                : readPdfText(target, startPage, request.getEndPage(), startLine, supportsVision);
     }
 
-    private ToolExecuteResult readPdfText(ResolvedTarget target, int startPage, @Nullable Integer endPage) {
+    private ToolExecuteResult readPdfText(ResolvedTarget target,
+                                          int startPage,
+                                          @Nullable Integer endPage,
+                                          int startLine,
+                                          boolean supportsVision) {
         PdfDocumentReader.PdfTextResult result = pdfReader.readText(
-                target.file(), startPage, endPage, MAX_EXTRACT_CHARS);
+                target.file(), startPage, endPage, startLine, MAX_EXTRACT_CHARS);
         StringBuilder sb = new StringBuilder();
         sb.append("\"").append(target.displayName()).append("\" pages ")
                 .append(result.startPage()).append("-").append(result.endPage())
@@ -251,8 +428,35 @@ public class ReadDocumentToolExecutor implements PathFileToolExecutor {
         if (result.sparse()) {
             sb.append("\n\n[Note: Very little usable text was extracted from these pages, which may be scanned or chart-heavy; if the model supports vision, use mode=\"images\" to inspect pages visually]");
         }
-        if (result.truncated()) {
-            sb.append("\n\n[Note: Output reached the single-call character limit and was truncated; narrow the startPage/endPage range to continue reading]");
+        if (result.pageTruncated()) {
+            PdfDocumentReader.PageLineSlice slice = result.truncatedPageSlice();
+            sb.append("\n\n[Note: Output reached the single-call character limit inside page ")
+                    .append(result.endPage()).append(" (showing lines ")
+                    .append(slice.startLine()).append("-").append(slice.endLine()).append(").");
+            if (slice.singleLineTruncated()) {
+                sb.append(" Line ").append(slice.endLine())
+                        .append(" itself exceeded the budget and was truncated.");
+            }
+            sb.append(" Call read_document with ").append(target.sourceArg())
+                    .append(", startPage=").append(result.endPage())
+                    .append(", endPage=").append(result.endPage())
+                    .append(", startLine=").append(slice.endLine() + 1)
+                    .append(" to continue reading this page");
+            if (supportsVision) {
+                sb.append(", or use mode=\"images\" to inspect this page visually");
+            }
+            sb.append("]");
+            if (result.endPage() < result.totalPages()) {
+                sb.append("\n[Note: Pages ").append(result.endPage() + 1)
+                        .append("-").append(result.totalPages()).append(" also remain]");
+            }
+        } else if (result.truncated()) {
+            sb.append("\n\n[Note: Pages ").append(result.startPage()).append("-")
+                    .append(result.endPage())
+                    .append(" are complete; output reached the single-call character limit. Call read_document with ")
+                    .append(target.sourceArg()).append(", startPage=").append(result.endPage() + 1)
+                    .append(" to continue reading remaining pages ").append(result.endPage() + 1)
+                    .append("-").append(result.totalPages()).append("]");
         } else if (result.endPage() < result.totalPages()) {
             sb.append("\n\n[Note: Pages ").append(result.endPage() + 1)
                     .append("-").append(result.totalPages()).append(" remain and can be read in subsequent calls]");
@@ -310,7 +514,12 @@ public class ReadDocumentToolExecutor implements PathFileToolExecutor {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    private record ResolvedTarget(Path file, String extension, String displayName) {
+    private record ResolvedTarget(Path file, String extension, String displayName, @Nullable String attachmentId) {
+        private String sourceArg() {
+            return attachmentId != null
+                    ? "attachmentId=\"" + attachmentId + "\""
+                    : "path=\"" + displayName + "\"";
+        }
     }
 
     private static final class RejectedRead extends RuntimeException {

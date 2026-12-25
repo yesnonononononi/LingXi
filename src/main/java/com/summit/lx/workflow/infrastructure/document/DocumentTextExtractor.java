@@ -22,4 +22,13 @@ public interface DocumentTextExtractor {
      * @return 提取后的纯文本（非 null）
      */
     String extract(Path file, int maxChars);
+
+    /**
+     * 按窗口参数提取文档文本；触及字符预算时早停并返回部分内容与续读坐标。
+     *
+     * @param file    磁盘上的原始文件
+     * @param request 窗口提取参数（字符上限、起始行及可选页码/工作表）
+     * @return 窗口提取结果（非 null）
+     */
+    DocumentExtractResult extractWindow(Path file, DocumentWindowRequest request);
 }

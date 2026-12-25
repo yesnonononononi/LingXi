@@ -32,6 +32,23 @@ public class DocxTextExtractor implements DocumentTextExtractor {
     @Override
     public String extract(Path file, int maxChars) {
         DocumentTextBuffer buffer = new DocumentTextBuffer(maxChars);
+        extractInto(file, buffer);
+        return buffer.build();
+    }
+
+    @Override
+    public DocumentExtractResult extractWindow(Path file, DocumentWindowRequest request) {
+        int startLine = request.getStartLine();
+        DocumentTextBuffer buffer = DocumentTextBuffer.window(startLine, request.getMaxChars());
+        try {
+            extractInto(file, buffer);
+        } catch (DocumentTextBuffer.BudgetReachedException ignored) {
+            // 窗口模式达到字符预算时干净早停。
+        }
+        return buffer.toWindowResult(startLine);
+    }
+
+    private static void extractInto(Path file, DocumentTextBuffer buffer) {
         try (InputStream in = Files.newInputStream(file);
              XWPFDocument document = new XWPFDocument(in)) {
             for (IBodyElement element : document.getBodyElements()) {
@@ -41,7 +58,6 @@ public class DocxTextExtractor implements DocumentTextExtractor {
                     appendTable(table, buffer);
                 }
             }
-            return buffer.build();
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }

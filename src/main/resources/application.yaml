@@ -62,7 +62,7 @@ lingxi:
       background-timeout: 30m
     document:
       pdf:
-        # 文本模式单次最多读取页数，配合 read_document 的 maxOutput（3000 token）避免整本读取撑爆预算。
+        # 文本模式单次最多读取页数，配合 read_document 的 maxOutput（8000 token）避免整本读取撑爆预算。
         max-text-pages: 10
         # 图片模式单次最多渲染页数，受 ImageWindowTrimmer 窗口共同约束。
         max-image-pages: 3

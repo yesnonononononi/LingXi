@@ -13,6 +13,7 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -31,6 +32,79 @@ public class PlainTextExtractor implements DocumentTextExtractor {
 
     @Override
     public String extract(Path file, int maxChars) {
+        String text = readUtf8Text(file);
+        int codePoints = text.codePointCount(0, text.length());
+        if (codePoints > maxChars) {
+            throw new ClientException("文档解析后的内容超过 " + maxChars + " 个字符上限，请精简或拆分后再发送");
+        }
+        return text;
+    }
+
+    @Override
+    public DocumentExtractResult extractWindow(Path file, DocumentWindowRequest request) {
+        int startLine = request.getStartLine();
+        if (startLine < 1) {
+            throw new ClientException("起始行号必须从 1 开始");
+        }
+        int maxChars = Math.max(1, request.getMaxChars());
+        String text = readUtf8Text(file);
+        List<String> lines = text.lines().toList();
+        if (lines.isEmpty()) {
+            if (startLine > 1) {
+                throw new ClientException("文档未包含可提取的文本内容，起始行 " + startLine + " 超出范围");
+            }
+            return DocumentExtractResult.builder().build();
+        }
+        if (startLine > lines.size()) {
+            throw new ClientException("文档共 " + lines.size() + " 行，起始行 " + startLine + " 超出范围");
+        }
+        if (startLine == 1 && text.codePointCount(0, text.length()) <= maxChars) {
+            return DocumentExtractResult.builder()
+                    .text(text)
+                    .startLine(1)
+                    .endLine(lines.size())
+                    .build();
+        }
+
+        StringBuilder builder = new StringBuilder();
+        int usedCodePoints = 0;
+        int endLine = startLine - 1;
+        boolean truncated = false;
+        boolean singleLineTruncated = false;
+
+        for (int line = startLine; line <= lines.size(); line++) {
+            String content = lines.get(line - 1);
+            int prefixCodePoints = builder.isEmpty() ? 0 : 1;
+            int lineCodePoints = content.codePointCount(0, content.length());
+            if (usedCodePoints + prefixCodePoints + lineCodePoints <= maxChars) {
+                if (!builder.isEmpty()) {
+                    builder.append('\n');
+                }
+                builder.append(content);
+                usedCodePoints += prefixCodePoints + lineCodePoints;
+                endLine = line;
+                continue;
+            }
+            truncated = true;
+            if (builder.isEmpty()) {
+                String clipped = DocumentTextBuffer.truncateByCodePoints(content, maxChars);
+                builder.append(clipped);
+                endLine = line;
+                singleLineTruncated = true;
+            }
+            break;
+        }
+
+        return DocumentExtractResult.builder()
+                .text(builder.toString())
+                .startLine(startLine)
+                .endLine(endLine)
+                .truncated(truncated)
+                .singleLineTruncated(singleLineTruncated)
+                .build();
+    }
+
+    private static String readUtf8Text(Path file) {
         byte[] bytes;
         try {
             bytes = Files.readAllBytes(file);
@@ -43,10 +117,6 @@ public class PlainTextExtractor implements DocumentTextExtractor {
         String text = decodeUtf8(bytes);
         if (!text.isEmpty() && text.charAt(0) == '\uFEFF') {
             text = text.substring(1);
-        }
-        int codePoints = text.codePointCount(0, text.length());
-        if (codePoints > maxChars) {
-            throw new ClientException("文档解析后的内容超过 " + maxChars + " 个字符上限，请精简或拆分后再发送");
         }
         return text;
     }
