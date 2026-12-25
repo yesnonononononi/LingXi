@@ -31,7 +31,7 @@ import type {AgentPermissionMode, ModelConfig} from '../../types/chat';
 import type {ChatInputSchema} from '../../types/chatInputSchema';
 import {t} from '../../i18n';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   /** 本条分屏渲染的会话 id（宿主决定，切换由宿主换 key 或改此值）。 */
   sessionId: string;
   /**
@@ -50,7 +50,9 @@ const props = defineProps<{
    * 再留就是白白多一跳空白。</p>
    */
   titlebarInset?: boolean;
-}>();
+}>(), {
+  titlebarInset: true,
+});
 
 const emit = defineEmits<{
   (e: 'close'): void;
@@ -221,7 +223,7 @@ const handleInputSend = (
     data-testid="chat-split-pane"
     :class="[
       'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
-      titlebarInset === false ? '' : 'lx-titlebar-inset',
+      titlebarInset ? 'lx-titlebar-inset' : '',
       isDark ? 'text-lx-primary-soft' : 'text-lx-primary'
     ]"
   >

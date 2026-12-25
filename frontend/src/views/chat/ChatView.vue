@@ -541,6 +541,7 @@
             v-for="pane in mainRowPanes"
             :key="pane.id"
             v-bind="splitPaneBindings(pane)"
+            :titlebarInset="true"
             class="border-l border-lx-border-subtle"
           />
         </div>
