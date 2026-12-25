@@ -599,6 +599,8 @@ export class TurnStreamReducer {
     // 恢复后这一轮不再是「被取消 / 已失败」，否则空内容气泡会一直顶着终态提示行。
     bubble.cancelled = false;
     bubble.failed = false;
+    // 旧失败原因一并抹掉：下一次失败没带原因时不能回落到上一轮的串。
+    bubble.sendError = undefined;
 
     this.onScrollFollow?.();
   }
@@ -643,10 +645,9 @@ export class TurnStreamReducer {
     this.liveOutputEndOffsets.clear();
     // 执行终结：卡片不会再有就绪机会，取消全部待重试定时器
     this.clearAllCardRetries();
-    // 有原因就照旧写进正文（该轮不会再有正文块）；为空时由渲染层用 failed 标记兜底。
+    // 失败原因走 sendError / turn.errorReason 由终态说明行统一呈现，不再拼进正文，避免与状态提示重复。
     if (errMsg) {
       bubble.sendError = errMsg;
-      bubble.content = bubble.content ? `${bubble.content}\n\n${errMsg}` : errMsg;
     }
 
     this.activeBubbleId = null;

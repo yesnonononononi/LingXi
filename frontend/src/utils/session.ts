@@ -279,8 +279,9 @@ export function aggregateRecordsByIdentity(
  *
  * <p>失败轮次（如模型接口 400，一轮输出都没有）在 session_message 里常常只有 USER 行，
  * 而回答组的 FAILED 徽标只挂在 assistant 气泡（组尾）上 —— 缺行即徽标无处渲染，
- * 用户刷新后彻底看不见失败。此函数按 turns 权威数据合成错误气泡，与实时路径
- * （EXECUTION_FAILED 把原因写进气泡）同形；幂等：该轮次已有 assistant 行则不合成。</p>
+ * 用户刷新后彻底看不见失败。此函数按 turns 权威数据合成错误气泡：{@code content} 只是失败原因的载体
+ * （会话导出要用），渲染层据 {@code failureNoticeBody} 不把它当正文再画一遍。
+ * 幂等：该轮次已有 assistant 行则不合成。</p>
  */
 export function synthesizeFailedTurnBubbles(
   messages: ChatMessage[],
@@ -297,6 +298,7 @@ export function synthesizeFailedTurnBubbles(
       turnId,
       timestamp: Date.now(),
       isComplete: true,
+      failureNoticeBody: true,
       thoughtSteps: [],
       toolCalls: [],
       aiMessages: []

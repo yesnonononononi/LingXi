@@ -231,10 +231,6 @@
           <span v-if="!wholeProcessExpanded && wholeProcessStatus" class="min-w-0 truncate text-lx-fs-sm text-lx-warning dark:text-lx-warning"
             data-testid="whole-process-status">{{ wholeProcessStatus }}</span>
         </button>
-        <!-- 终态说明行：挂在「工作了 …」正下方。底栏的状态要等轮次摘要，这里只认气泡上的终态标记与失败原因。 -->
-        <div v-if="executionNotice" data-testid="whole-process-notice"
-          class="mt-1 w-full whitespace-pre-wrap break-words text-lx-fs-md"
-          :class="executionNotice.failed ? 'text-lx-danger' : 'text-lx-muted'">{{ executionNotice.text }}</div>
         <!-- 执行结束自动收束（processExpansion === null）直接切到收起态，避免上方过程区缩高带动刚升格的正文从下方冲入；用户手动点击仍保留平滑动画 -->
         <CollapseTransition :disabled="processExpansion === null">
           <div v-show="wholeProcessExpanded" class="mt-1 space-y-2.5" data-testid="whole-process-content">
@@ -268,6 +264,11 @@
         </CollapseTransition>
       </div>
       </SlotOutlet>
+
+      <!-- 终态说明行：整条回答唯一展示失败原因/取消说明的位置（无过程区时同样展示，只在组尾出一次）。 -->
+      <div v-if="executionNotice && isGroupTail !== false" data-testid="whole-process-notice"
+        class="w-full whitespace-pre-wrap break-words text-lx-fs-md"
+        :class="executionNotice.failed ? 'text-lx-danger' : 'text-lx-muted'">{{ executionNotice.text }}</div>
 
       <InteractionCards :entries="cardItems" :tool-calls="props.message.toolCalls"
         :session-id="props.sessionId" :is-dark="isDark" />
@@ -886,17 +887,21 @@ const execStatusMeta = computed(() => {
 });
 
 /**
- * 「工作了 …」正下方那一行终态说明：已取消 / 失败原因。
+ * 整条回答唯一的终态说明行：已取消 / 失败原因。
  *
- * <p>失败原因直接复用 {@link execStatusMeta}（同一份剥离「待处理输入已保留：」尾巴的口径），
+ * <p>优先读权威轮次摘要的 {@code errorReason}，摘要未到前回退到实时流的 {@code sendError}，
  * 判定本身在 {@link resolveExecutionNotice}，模板只负责渲染。</p>
  */
-const executionNotice = computed(() => resolveExecutionNotice({
-  status: turnStatus.value,
-  cancelled: props.message.cancelled === true,
-  failed: props.message.failed === true,
-  errorReason: execStatusMeta.value?.errorReason ?? ''
-}));
+const executionNotice = computed(() => {
+  const reason = execStatusMeta.value?.errorReason
+    || (props.message.sendError || '').split('待处理输入已保留：')[0].trim();
+  return resolveExecutionNotice({
+    status: turnStatus.value,
+    cancelled: props.message.cancelled === true,
+    failed: props.message.failed === true,
+    errorReason: reason
+  });
+});
 
 const displayTime = computed(() => {
   // 「开始时间」取轮次摘要的 startedAt：历史投影给气泡的 timestamp 是 Date.now() 兜底，
@@ -919,8 +924,9 @@ const copyContent = () => {
  */
 const bodyIsThinking = computed(() => !!props.message.isThinking && !props.message.isExploring);
 
-/** 正文是否出现：把原 v-if 的行内条件收敛成单一事实来源（语义等价，纯搬家）。 */
-const bodyVisible = computed(() => !!props.message.content || !!props.message.responseImageUrls?.length
+/** 正文是否出现：把原 v-if 的行内条件收敛成单一事实来源；旧数据合成气泡的报错副本不画进正文区。 */
+const bodyVisible = computed(() => (!props.message.failureNoticeBody && !!props.message.content)
+  || !!props.message.responseImageUrls?.length
   || (bodyIsThinking.value && processParts.value.length === 0));
 
 /**

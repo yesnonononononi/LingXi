@@ -232,7 +232,4 @@ export function renderTurnState(bubble: ChatMessage): void {
   } else if (!bubble.responseImageUrls || bubble.responseImageUrls.length > 0) {
     bubble.responseImageUrls = [];
   }
-  if (bubble.sendError && !bubble.content.endsWith(bubble.sendError)) {
-    bubble.content = bubble.content ? `${bubble.content}\n\n${bubble.sendError}` : bubble.sendError;
-  }
 }

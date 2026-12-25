@@ -293,8 +293,20 @@ export interface ChatMessage {
    */
   failed?: boolean;
   durationMs?: number;               // 轮次总耗时毫秒
-  /** 失败标记：传输层/建流前失败或 EXECUTION_FAILED 已把原因写进 content 时置位。 */
+  /**
+   * 实时流送来的失败原因（EXECUTION_FAILED 的 {@code errMsg}）。
+   *
+   * <p>只在权威轮次摘要还没到时兜底：展示位置是终态说明行，**不写进 content**；
+   * 摘要一到即以 {@code turn.errorReason} 为准。
+   */
   sendError?: string;
+  /**
+   * 旧数据合成的失败气泡：{@code content} 装的只是失败原因副本，不是模型输出。
+   *
+   * <p>由 {@code synthesizeFailedTurnBubbles} 置位（会话导出仍需要这段文字）。渲染层据此跳过正文区，
+   * 让失败原因只由终态说明行呈现 —— 不拿 content 与说明行比字符串，避免两份归一化口径不等时重影。</p>
+   */
+  failureNoticeBody?: boolean;
   tokens?: number;                   // 消耗 token 数
   tokenInfo?: TokenInfo;             // 真实 token 计数明细
   /**

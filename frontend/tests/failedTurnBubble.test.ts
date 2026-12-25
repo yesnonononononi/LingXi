@@ -80,6 +80,7 @@ test('合成：FAILED 轮且缺 assistant 行时补一个错误气泡', () => {
   assert.ok(synth, '必须存在合成气泡');
   assert.equal(synth!.role, 'assistant', '合成气泡必须是 assistant（FAILED 徽标挂在组尾 assistant 上）');
   assert.equal(synth!.content, '模型接口返回 400', '应带上轮次的失败原因');
+  assert.equal(synth!.failureNoticeBody, true, '内容只是原因副本，渲染层据此不把它当正文再画一遍');
   assert.equal(synth!.turnId, 'T-FAILED');
   assert.equal(synth!.isComplete, true, '合成气泡必须已终结，否则会一直转圈');
 });

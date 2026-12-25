@@ -86,19 +86,12 @@ const speakTitle = computed(() => (speakState.value === 'idle' ? t('chat.message
   </button>
 
 
-  <!-- 执行状态（仅回答组有摘要时展示；进行中/失败/终态不同配色，失败附带原因全文 title） -->
-  <!-- min-w-0 + 原因单独限宽：whitespace-nowrap 的 flex 子项默认按内容撑开，
-       长异常串会把用量/耗时挤到下一行。压不下来就永远「底部状态栏被吃掉」。 -->
-  <div v-if="props.execStatusMeta" data-slot="message-action-status" class="flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap" :title="props.execStatusMeta.errorReason">
+  <!-- 执行状态（仅回答组有摘要时展示；失败原因已在上方终态说明行全文展示，底栏只保留简洁状态词与悬停 title） -->
+  <div v-if="props.execStatusMeta" data-slot="message-action-status" class="flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap" :title="props.execStatusMeta.errorReason || undefined">
     <span
       class="shrink-0"
       :class="props.execStatusMeta.failed ? 'text-lx-danger' : ''"
     >{{ props.execStatusMeta.text }}</span>
-    <span
-      v-if="props.execStatusMeta.errorReason"
-      class="min-w-0 max-w-[16rem] truncate cursor-help text-lx-danger/90"
-      :title="props.execStatusMeta.errorReason"
-    >{{ t('common.colon') }}{{ props.execStatusMeta.errorReason }}</span>
   </div>
 
   <!--

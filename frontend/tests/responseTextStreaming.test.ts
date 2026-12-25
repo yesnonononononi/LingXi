@@ -342,13 +342,14 @@ test('未提供增量的下一响应也能通过全文显示', () => {
   }
 });
 
-test('失败提示在后续快照和块更新后仍然只显示一次', () => {
+test('失败提示只记入 sendError，不污染正文 content（避免与终态说明行重复）', () => {
   const { reducer, bubble } = setup();
   reducer.consume(partial('已打印', 0));
   reducer.consume({ type: 'EXECUTION_FAILED', errMsg: '模型请求失败', executionId: 'e', timestamp: '', metaData: metadata });
   snapshot(reducer, { ...view(), status: 'FAILED' });
   upsertBlockIntoBubble(bubble, view('已打印'));
-  assert.equal(bubble.content, '已打印\n\n模型请求失败');
+  assert.equal(bubble.sendError, '模型请求失败');
+  assert.equal(bubble.content, '已打印');
 });
 
 test('慢快照缺少实时工具或仅有较早运行态时，不清空工具也不回退结论', () => {
