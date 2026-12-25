@@ -27,7 +27,8 @@ const {
   isDesktop,
   keepAwake,
   hideOnClose,
-  desktopBehaviorPending,
+  keepAwakePending,
+  hideOnClosePending,
   handleToggleKeepAwake,
   handleToggleHideOnClose,
   apiBaseUrl,
@@ -295,7 +296,7 @@ const {
           id="general-keep-awake"
           data-testid="general-keep-awake"
           :model-value="keepAwake"
-          :disabled="desktopBehaviorPending"
+          :disabled="keepAwakePending"
           :label="t('settings.general.keepAwake')"
           @update:model-value="handleToggleKeepAwake"
         />
@@ -311,7 +312,7 @@ const {
           id="general-hide-on-close"
           data-testid="general-hide-on-close"
           :model-value="hideOnClose"
-          :disabled="desktopBehaviorPending"
+          :disabled="hideOnClosePending"
           :label="t('settings.general.hideOnClose')"
           @update:model-value="handleToggleHideOnClose"
         />

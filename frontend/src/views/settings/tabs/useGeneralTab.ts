@@ -160,7 +160,8 @@ export function useGeneralTab() {
   const isDesktop = isDesktopApp();
   const keepAwake = computed<boolean>(() => userConfig.keepAwake);
   const hideOnClose = computed<boolean>(() => userConfig.hideOnClose);
-  const desktopBehaviorPending = computed<boolean>(() => userConfig.desktopBehaviorPending);
+  const keepAwakePending = computed<boolean>(() => userConfig.keepAwakePending);
+  const hideOnClosePending = computed<boolean>(() => userConfig.hideOnClosePending);
 
   const handleToggleKeepAwake = async (value: boolean): Promise<void> => {
     const ok = await userConfig.patch('keepAwake', value, {keepAwake: value});
@@ -312,7 +313,8 @@ export function useGeneralTab() {
     isDesktop,
     keepAwake,
     hideOnClose,
-    desktopBehaviorPending,
+    keepAwakePending,
+    hideOnClosePending,
     handleToggleKeepAwake,
     handleToggleHideOnClose,
     apiBaseUrl,

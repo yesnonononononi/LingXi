@@ -173,11 +173,13 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     () => !loaded.value || savingKeys.value.has('fontScale'),
   );
 
-  /** 桌面宿主行为开关是否可交互：与 {@link fontScalePending} 同构。 */
-  const desktopBehaviorPending = computed(
-    () => !loaded.value
-      || savingKeys.value.has('keepAwake')
-      || savingKeys.value.has('hideOnClose'),
+  /** 防止计算机休眠开关是否不可交互：按字段隔离，避免切换其中一个开关时另一个跟着置灰闪烁。 */
+  const keepAwakePending = computed(
+    () => !loaded.value || savingKeys.value.has('keepAwake'),
+  );
+  /** 关闭时隐藏到托盘开关是否不可交互。 */
+  const hideOnClosePending = computed(
+    () => !loaded.value || savingKeys.value.has('hideOnClose'),
   );
 
   /**
@@ -790,7 +792,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     // 派生
     reasoningEffortPending,
     fontScalePending,
-    desktopBehaviorPending,
+    keepAwakePending,
+    hideOnClosePending,
     contextWindowPending,
     // 行为
     load,
