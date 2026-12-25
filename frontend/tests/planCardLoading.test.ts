@@ -88,7 +88,7 @@ test('进入已有根会话：详情重新投影后仍保留加载到的计划�
     displayedMessages: computed(() => currentActiveSession.value.messages),
     localActiveWorkspaceId: ref(null), localSelectedTeamId: ref(null),
     beforeSwitchSession() {}, isGenerating: () => false, scrollToBottomForce() {},
-    seedContextUsageFromTree() {}, resetScrollAnchors() {}, onNewSession() {},
+    scrollToInitialAnchor() {}, seedContextUsageFromTree() {}, resetScrollAnchors() {}, onNewSession() {},
     ...draftSessionStubs(),
   });
   await list.handleSelectSession(SESSION_ID);

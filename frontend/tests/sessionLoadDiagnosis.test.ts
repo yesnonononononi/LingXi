@@ -180,9 +180,12 @@ test('诊断：选中会话的详情响应迟到时，期间到达的实时轮�
   const sessions = ref([createSession()]);
   const activeId = ref<string | null>(null);
   const current = computed(() => sessions.value.find(session => session.id === activeId.value));
-  const list = useChatSessionList({ localSessions: sessions, localActiveId: activeId, currentActiveSession: current, displayedMessages: computed(() => current.value?.messages ?? []), localActiveWorkspaceId: ref(null), localSelectedTeamId: ref(null), beforeSwitchSession: () => {}, isGenerating: () => false, scrollToBottomForce: () => {}, seedContextUsageFromTree: () => {}, resetScrollAnchors: () => {}, onNewSession: () => {}, ...draftSessionStubs() });
+  const list = useChatSessionList({ localSessions: sessions, localActiveId: activeId, currentActiveSession: current, displayedMessages: computed(() => current.value?.messages ?? []), localActiveWorkspaceId: ref(null), localSelectedTeamId: ref(null), beforeSwitchSession: () => {}, isGenerating: () => false, scrollToBottomForce: () => {}, scrollToInitialAnchor: () => {}, seedContextUsageFromTree: () => {}, resetScrollAnchors: () => {}, onNewSession: () => {}, ...draftSessionStubs() });
   try {
     const loading = list.handleSelectSession(SESSION_ID);
+    // 切会话前会先等 beforeSwitchSession（分屏草稿落盘），选中态在一个微任务之后才落定；
+    // 不等它，下面拿到的 current.value 还是 undefined。
+    await Promise.resolve();
     const reducer = new TurnStreamReducer(() => current.value!.messages, { sessionId: SESSION_ID });
     // 在途期间实时轮次视图到达（版本 4）
     reducer.consume(snapshotEvent(createTurnView(TURN_ID, 4)));

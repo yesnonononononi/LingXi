@@ -231,7 +231,7 @@ function createHarness() {
   const list = useChatSessionList({ localSessions: sessions, localActiveId: activeId, currentActiveSession: current,
     displayedMessages: computed(() => current.value?.messages ?? []), localActiveWorkspaceId: ref(null),
     localSelectedTeamId: ref(null), beforeSwitchSession: sub.resetSubSessionView, isGenerating: () => false,
-    scrollToBottomForce: () => {}, seedContextUsageFromTree: () => {}, resetScrollAnchors: () => {},
+    scrollToBottomForce: () => {}, scrollToInitialAnchor: () => {}, seedContextUsageFromTree: () => {}, resetScrollAnchors: () => {},
     onNewSession: sub.resetSubSessionView, ...draftSessionStubs() });
   const history = useChatHistory({ currentActiveSession: current, localSessions: sessions, messagesContainerRef: ref(null),
     scheduleTimeout: () => 0, reconcileSubSessions: sub.refreshViewedSubSessionHistory });
