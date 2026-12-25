@@ -187,10 +187,13 @@ test('子会话详情抽屉读实时数组并渲染重试提示', () => {
 });
 
 test('子会话历史吸入逻辑只有一处实现，面板与抽屉都走它', () => {
-  const hook = read('../src/views/chat/useChatSubSession.ts');
+  // 吸入实现只有 subSessionHistory 一份；首屏与翻页两个调用点在公共轨迹引擎里，
+  // 面板则必须委托给引擎（自己拉历史就会绕开吸入，失败轮与实时状态在那个入口消失）。
+  const engine = read('../src/views/chat/useChildSessionTranscript.ts');
+  const panel = read('../src/views/chat/useChatSubSession.ts');
   const drawer = read('../src/components/chat/SubSessionDetailDrawer.vue');
-  assert.equal((hook.match(/absorbSubSessionHistory\(/g) ?? []).length, 2, '选中加载与翻页都应复用同一实现');
-  assert.ok(hook.includes('absorbSubSessionHistory'), '面板未复用吸入逻辑');
+  assert.equal((engine.match(/absorbSubSessionHistory\(/g) ?? []).length, 2, '首屏加载与翻页都应复用同一实现');
+  assert.ok(panel.includes('useChildSessionTranscript('), '面板必须委托给公共轨迹引擎');
   assert.ok(drawer.includes('absorbSubSessionHistory('), '抽屉未复用吸入逻辑');
-  assert.ok(!hook.includes('selectedSubSessionForDetail.value ='), '详情目标必须按 id 解析，不能缓存 VO 对象');
+  assert.ok(!panel.includes('selectedSubSessionForDetail.value ='), '详情目标必须按 id 解析，不能缓存 VO 对象');
 });

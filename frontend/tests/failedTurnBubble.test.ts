@@ -283,10 +283,11 @@ test('★ 生产接线：历史管线的每个 messages 落点都必须经过 sy
     }
   }
 
-  // 子会话落点收敛到 subSessionHistory 之后，还要守住「两个调用方都走它」：
-  // 任一调用方回退成自己投影，失败轮提示与实时状态就会在那个入口重新消失。
+  // 子会话落点收敛到 subSessionHistory 之后，还要守住「每个拉子会话历史的入口都走它」：
+  // 任一入口回退成自己投影，失败轮提示与实时状态就会在那个入口重新消失。
+  // 两个调用方：公共轨迹引擎（首屏 + 翻页）、子代理详情抽屉。
   const subSessionSinks: Array<{ file: string; min: number; why: string }> = [
-    { file: 'src/views/chat/useChatSubSession.ts', min: 2, why: '子会话首屏 + 子会话翻页' },
+    { file: 'src/views/chat/useChildSessionTranscript.ts', min: 2, why: '子会话首屏 + 子会话翻页' },
     { file: 'src/components/chat/SubSessionDetailDrawer.vue', min: 1, why: '子代理详情抽屉' },
   ];
   for (const t of subSessionSinks) {
@@ -300,6 +301,30 @@ test('★ 生产接线：历史管线的每个 messages 落点都必须经过 sy
       failures.push(
         `${t.file} 只走了 absorbSubSessionHistory ${count} 次（应 ≥ ${t.min}）。` +
         `缺口：${t.why} —— 自己投影会绕开失败轮合成，也会丢掉实时状态。`
+      );
+    }
+  }
+
+  // 子会话面板本身不再直接调吸入函数（它委托给公共引擎），所以还得单独守住委托关系：
+  // 引擎里那两个调用点存不存在它管不着 —— 面板若自己投影，历史入口就又分叉了。
+  const subSessionDelegates: Array<{ file: string; marker: string; why: string }> = [
+    {
+      file: 'src/views/chat/useChatSubSession.ts',
+      marker: 'useChildSessionTranscript(',
+      why: '团队委派子会话面板',
+    },
+  ];
+  for (const t of subSessionDelegates) {
+    const full = path.join(root, t.file);
+    if (!fs.existsSync(full)) {
+      failures.push(`${t.file} 不存在（被移动/删除了？）`);
+      continue;
+    }
+    const src = fs.readFileSync(full, 'utf8');
+    if (!src.includes(t.marker)) {
+      failures.push(
+        `${t.file} 不再委托给公共轨迹引擎（找不到 ${t.marker}）。` +
+          `缺口：${t.why} —— 自己拉历史会绕开失败轮合成，也会丢掉实时状态。`
       );
     }
   }
