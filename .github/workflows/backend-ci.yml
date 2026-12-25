@@ -86,6 +86,9 @@ jobs:
       - name: 构建锁定框架并验证业务
         working-directory: frontend
         run: npm run backend:verify
+      - name: 校验精简 JRE 模块覆盖（jdeps 门禁）
+        working-directory: frontend
+        run: node scripts/check-backend-modules.mjs
       # 这两条守护要 PowerShell + 带 javac 的 JDK（迁移/初始化脚本是 .ps1，探针用 JDK 21 的单文件源码模式），
       # 所以放在 windows-latest 且已 setup-java 21 的这条流水线，而不是 ubuntu-latest 的 frontend-ci。
       # 位置上必须在 backend:verify 之后：它把项目依赖（h2 / sqlite-jdbc）装进隔离仓库 .run/maven/<hash>，

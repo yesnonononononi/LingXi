@@ -25,6 +25,7 @@ import path from 'path';
 import {fileURLToPath} from 'url';
 import {buildBackend} from './build-backend.mjs';
 import {
+  BACKEND_RUNTIME_MODULES,
   DEFAULT_JVM_ARGS,
   MANIFEST_SCHEMA_VERSION,
   PROTOCOL_VERSION,
@@ -34,6 +35,7 @@ import {
   sha256File,
   writeManifest,
 } from './backend-bundle.mjs';
+import {checkBackendModules} from './check-backend-modules.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendRoot = path.resolve(__dirname, '..');
@@ -47,37 +49,7 @@ const offline = argv.includes('--offline');
 const packTar = argv.includes('--pack-tar');
 const explicitJar = argv.find((a) => a.startsWith('--jar='))?.slice('--jar='.length);
 
-/**
- * jlink 模块清单：按 Spring Boot 3 + Tomcat + MyBatis-Plus + Druid + MySQL 连接器 + Jackson 的实际依赖裁剪。
- * 每一条都别随手删：
- *   java.desktop    → Spring 的 BeanWrapper 用 java.beans.Introspector，缺了直接起不来
- *   java.instrument → Spring 的 Instrumentation 支持
- *   jdk.unsupported → sun.misc.Unsafe，Netty / Jackson / Druid 都靠它
- *   jdk.crypto.ec   → TLS ECDHE 套件，调 DeepSeek / OpenAI 这类 HTTPS 接口必需
- *   jdk.charsets    → GBK 等非 UTF-8 字符集
- *   jdk.localedata  → 中文 locale 的日期 / 数字格式
- * 真缺模块时的症状是运行期 NoClassDefFoundError，届时用 --all-modules 兜底。
- */
-const MODULES = [
-  'java.base',
-  'java.logging',
-  'java.naming',
-  'java.management',
-  'java.instrument',
-  'java.sql',
-  'java.desktop',
-  'java.xml',
-  'java.net.http',
-  'java.security.jgss',
-  'java.security.sasl',
-  'jdk.unsupported',
-  'jdk.crypto.ec',
-  'jdk.zipfs',
-  'jdk.charsets',
-  'jdk.localedata',
-  'jdk.management',
-  'jdk.naming.dns',
-];
+const MODULES = BACKEND_RUNTIME_MODULES;
 const INCLUDE_LOCALES = 'zh,en';
 
 function fail(message) {
@@ -230,6 +202,11 @@ const jdkVersion = readJdkVersion(runtimeDir);
 run(javaExe, ['-Djarmode=tools', '-jar', stagedJar, 'extract', '--destination', explodedDir, '--force']);
 if (!fs.existsSync(explodedJar)) fail(`解包产物缺少 ${explodedJar}`);
 fs.rmSync(stagedJar, { force: true });
+
+if (!allModules) {
+  console.log('[backend-runtime]      校验精简 JRE 模块覆盖（jdeps 门禁）...');
+  checkBackendModules({ bundleDir: stageDir, jdkHome: jdk.home });
+}
 
 // ---------------------------------------------------------------- 4. 清单与分层 tar
 

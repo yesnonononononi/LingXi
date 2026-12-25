@@ -285,6 +285,9 @@ jobs:
 
           $expectedFiles = @(
             (Join-Path $installDir "lingxi-desktop.exe"),
+            (Join-Path $installDir "lx.cmd"),
+            (Join-Path $installDir "resources\lx-cli\index.js"),
+            (Join-Path $installDir "resources\python\python.exe"),
             (Join-Path $installDir "resources\backend\app\app.jar"),
             (Join-Path $installDir "resources\backend\runtime\bin\javaw.exe"),
             (Join-Path $installDir "resources\backend\manifest.json")
@@ -295,8 +298,24 @@ jobs:
             }
           }
 
+          $installedPluginsDir = Join-Path $installDir "resources\plugins"
+          $installedPlugins = if (Test-Path $installedPluginsDir) { Get-ChildItem -Path $installedPluginsDir -Filter "*.zip" } else { @() }
+          if ($installedPlugins.Count -eq 0) {
+            throw "安装目录缺少内置插件 zip: $installedPluginsDir"
+          }
+
+          $installedPython = Join-Path $installDir "resources\python\python.exe"
+          & $installedPython --version
+          if ($LASTEXITCODE -ne 0) {
+            throw "安装后的随包 Python 无法执行，exitCode=$LASTEXITCODE"
+          }
+
           $installedBackend = Join-Path $installDir "resources\backend"
           try {
+            node scripts/check-backend-modules.mjs --platform=win-x64 --bundle="$installedBackend"
+            if ($LASTEXITCODE -ne 0) {
+              throw "安装后精简 JRE 模块覆盖门禁失败，exitCode=$LASTEXITCODE"
+            }
             node scripts/check-backend-startup.mjs --platform=win-x64 --bundle="$installedBackend"
             if ($LASTEXITCODE -ne 0) {
               throw "安装后后端启动自检失败，exitCode=$LASTEXITCODE"

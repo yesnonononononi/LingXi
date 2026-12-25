@@ -835,10 +835,12 @@ impl UpdaterManager {
                 self.clear_pending_state();
                 if let Some(handle) = app_handle {
                     std::thread::spawn(move || {
-                        std::thread::sleep(Duration::from_millis(250));
+                        // 立即回收后端 JVM 释放 resources/backend 文件锁，避免 NSIS 覆盖安装冲突；
+                        // 留短暂窗口让 IPC 返回后再退出主进程。
                         if let Some(hook) = before_hook {
                             hook(&handle);
                         }
+                        std::thread::sleep(Duration::from_millis(150));
                         handle.exit(0);
                     });
                 }

@@ -24,6 +24,7 @@ const DEFAULT_JVM_ARGS: &[&str] = &[
     "-Dfile.encoding=UTF-8",
     "-Duser.language=zh",
     "-Duser.country=CN",
+    "-Djava.awt.headless=true",
     "-Xms192m",
     "-Xmx768m",
     "-Xss512k",

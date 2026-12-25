@@ -23,6 +23,7 @@ export const DEFAULT_JVM_ARGS = [
   '-Dfile.encoding=UTF-8',
   '-Duser.language=zh',
   '-Duser.country=CN',
+  '-Djava.awt.headless=true',
   '-Xms192m',
   '-Xmx768m',
   '-Xss512k',
@@ -32,6 +33,59 @@ export const DEFAULT_JVM_ARGS = [
   '-XX:MinHeapFreeRatio=10',
   '-XX:MaxHeapFreeRatio=40',
 ];
+
+/**
+ * jlink 精简 JRE 模块清单（唯一真源，供 build-backend-runtime.mjs 与 check-backend-modules.mjs 共用）。
+ *
+ * 每一条都有真实运行时依赖，不得随手删：
+ *   java.desktop    → Spring BeanWrapper 依赖 java.beans.Introspector
+ *   java.instrument → Spring Instrumentation 支持
+ *   java.rmi        → Apache MINA SSHD（sshd-core）连接与异常链路依赖 java.rmi.ServerException
+ *   jdk.httpserver  → 业务代码 MCP OAuth 回环回调（LoopbackCallbackServer）直接依赖 com.sun.net.httpserver
+ *   jdk.net         → H2 数据库扩展 socket 选项（ExtendedSocketOptions）
+ *   jdk.unsupported → sun.misc.Unsafe（Netty / Jackson / Druid）
+ *   jdk.crypto.ec   → TLS ECDHE 套件（调用大模型 HTTPS 接口必需）
+ *   jdk.charsets    → GBK 等非 UTF-8 字符集
+ *   jdk.localedata  → 中文 locale 的日期 / 数字格式
+ */
+export const BACKEND_RUNTIME_MODULES = [
+  'java.base',
+  'java.logging',
+  'java.naming',
+  'java.management',
+  'java.instrument',
+  'java.sql',
+  'java.desktop',
+  'java.xml',
+  'java.net.http',
+  'java.rmi',
+  'java.security.jgss',
+  'java.security.sasl',
+  'jdk.unsupported',
+  'jdk.crypto.ec',
+  'jdk.zipfs',
+  'jdk.charsets',
+  'jdk.localedata',
+  'jdk.management',
+  'jdk.naming.dns',
+  'jdk.httpserver',
+  'jdk.net',
+];
+
+/**
+ * 三方传递依赖中仅用于可选/调试/编译期路径、运行期不会触发的 JDK 模块豁免表。
+ *
+ * <p>⚠️ 仅对三方库传递依赖生效；业务代码（app.jar）直接依赖的任何 JDK 模块一律不允许豁免。</p>
+ */
+export const IGNORED_OPTIONAL_RUNTIME_MODULES = {
+  'java.compiler': 'Spring Core/Context 编译期 AOT 工具类，运行时不调用',
+  'java.scripting': 'Spring/H2/Hutool 可选脚本引擎支持，本项目未使用',
+  'java.sql.rowset': 'Spring JDBC 可选 CachedRowSet 支持，本项目未使用',
+  'java.xml.crypto': 'Apache POI 可选 OOXML XML 数字签名校验，本项目仅读取文档内容',
+  'jdk.attach': 'MyBatis/Javassist 可选热附加调试工具，运行期不使用',
+  'jdk.jdi': 'MyBatis/Javassist 可选 JDI 调试接口，运行期不使用',
+  'jdk.jfr': 'Spring Core 可选 Flight Recorder 启动探针，默认未启用',
+};
 
 /** 当前机器的平台键；不在词表内直接报错，而不是猜一个近似值。 */
 export function hostPlatform() {
