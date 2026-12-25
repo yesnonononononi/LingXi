@@ -154,7 +154,8 @@ function findExistingJar() {
   return jars.length > 0 ? path.join(targetDir, jars[0].name) : null;
 }
 
-let jarPath = explicitJar ? path.resolve(repoRoot, explicitJar) : null;
+// 显式 --jar 的相对路径按调用方工作目录解析（发布工作流在 frontend 下跑，传的是 ../target/xxx.jar）
+let jarPath = explicitJar ? path.resolve(explicitJar) : null;
 
 if (!jarPath && !skipJar) {
   console.log('[backend-runtime] 1/5 构建锁定框架与后端 jar...');
@@ -170,7 +171,8 @@ if (!jarPath && !skipJar) {
 
 if (!jarPath) jarPath = findExistingJar();
 if (!jarPath || !fs.existsSync(jarPath)) {
-  fail(`未找到可用 jar（${path.join(repoRoot, 'target')} 下没有非 .original 的 .jar）。`);
+  const where = explicitJar ?? `${path.join(repoRoot, 'target')} 下没有非 .original 的 .jar`;
+  fail(`未找到可用 jar（${where}）。`);
 }
 
 // 先删旧产物再复制：copyFileSync 本身能覆盖，但复制中途失败会留下「上一个版本的完整内容」且毫无报错，
