@@ -19,6 +19,7 @@ import type {
   BackgroundPickResult,
   BackendBootReport,
   DesktopAPI,
+  DesktopBehaviorAPI,
   DesktopBrowserMcpAPI,
   DesktopBrowserSettingsAPI,
   DesktopHostFsAPI,
@@ -166,6 +167,7 @@ export const SHELL_CMD = {
   updaterDownload: 'updater_download',
   updaterInstall: 'updater_install',
   updaterOpenLog: 'updater_open_log',
+  desktopBehaviorSync: 'desktop_behavior_sync',
 } as const;
 
 /** 当前是否运行在 Tauri 桌面壳内。 */
@@ -567,6 +569,9 @@ export function installTauriMainBridge(): void {
       clearData: () => invoke(SHELL_CMD.browserDataClear),
       openDataDir: () => invoke(SHELL_CMD.browserDataOpenDir),
     } satisfies DesktopBrowserSettingsAPI,
+    desktopBehavior: {
+      sync: (behavior) => invoke(SHELL_CMD.desktopBehaviorSync, {behavior}),
+    } satisfies DesktopBehaviorAPI,
     updater: {
       getState: () => invoke(SHELL_CMD.updaterGetState),
       check: () => invoke(SHELL_CMD.updaterCheck),

@@ -1,6 +1,6 @@
 import {defineStore} from 'pinia';
 import {computed, ref} from 'vue';
-import {syncBrowserSettings, syncBrowserUaSanitization} from '../utils/platform';
+import {syncBrowserSettings, syncBrowserUaSanitization, syncDesktopBehavior} from '../utils/platform';
 import type {BrowserSettings, BrowserSettingsPatch} from '../types/browserSettings';
 import {DEFAULT_BROWSER_SETTINGS, normalizeBrowserSettings} from '../types/browserSettings';
 import type {CollectUrl} from '../types/collectUrl';
@@ -78,6 +78,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
    */
   const subAgentMode = ref<boolean>(false);
   const browserUaSanitization = ref<boolean>(false);
+  /** 应用运行期间是否阻止系统休眠（后端 settings.json 的 desktop.keepAwake）。 */
+  const keepAwake = ref<boolean>(false);
+  /** 关闭主窗口时是否隐藏到托盘（后端 settings.json 的 desktop.hideOnClose）；关闭则点关闭按钮直接退出。 */
+  const hideOnClose = ref<boolean>(true);
   const browserSettings = ref<BrowserSettings>({...DEFAULT_BROWSER_SETTINGS});
   /** 网址收藏列表（后端 settings.json 的 browser.collectUrls）；未收藏时为空数组。 */
   const collectUrls = ref<CollectUrl[]>([]);
@@ -169,6 +173,13 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     () => !loaded.value || savingKeys.value.has('fontScale'),
   );
 
+  /** 桌面宿主行为开关是否可交互：与 {@link fontScalePending} 同构。 */
+  const desktopBehaviorPending = computed(
+    () => !loaded.value
+      || savingKeys.value.has('keepAwake')
+      || savingKeys.value.has('hideOnClose'),
+  );
+
   /**
    * 上下文窗口档位是否可交互。
    *
@@ -241,6 +252,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     fontScale.value = normalizeFontScale(config?.fontScale, 'MEDIUM') ?? 'MEDIUM';
     applyFontScaleToDocument();
     contextWindow.value = normalizeContextWindow(config?.contextWindow);
+    // 桌面宿主行为：默认值与后端归一保持一致（防休眠关、关闭隐藏到托盘开）。
+    keepAwake.value = config?.keepAwake === true;
+    hideOnClose.value = config?.hideOnClose !== false;
+    syncDesktopBehavior({keepAwake: keepAwake.value, hideOnClose: hideOnClose.value});
   };
 
   /**
@@ -338,6 +353,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'teamSize'
     | 'subAgentMode'
     | 'browserUaSanitization'
+    | 'keepAwake'
+    | 'hideOnClose'
     | 'collectUrls'
     | 'autoMemoryDistill'
     | 'wikiMaxEntries'
@@ -379,6 +396,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'teamSize': return teamSize.value;
       case 'subAgentMode': return subAgentMode.value;
       case 'browserUaSanitization': return browserUaSanitization.value;
+      case 'keepAwake': return keepAwake.value;
+      case 'hideOnClose': return hideOnClose.value;
       case 'collectUrls': return collectUrls.value;
       case 'autoMemoryDistill': return autoMemoryDistill.value;
       case 'wikiMaxEntries': return wikiMaxEntries.value;
@@ -425,6 +444,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
         browserUaSanitization.value = value as boolean;
         syncBrowserUaSanitization(browserUaSanitization.value);
         break;
+      case 'keepAwake': keepAwake.value = value as boolean; break;
+      case 'hideOnClose': hideOnClose.value = value as boolean; break;
       case 'collectUrls': collectUrls.value = value as CollectUrl[]; break;
       case 'autoMemoryDistill': autoMemoryDistill.value = value as boolean; break;
       case 'wikiMaxEntries': wikiMaxEntries.value = value as number | null; break;
@@ -454,6 +475,10 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     // 字号是唯一「写状态即改渲染」的字段：乐观更新与失败回滚都必须立刻反映到 --lx-font-scale，
     // 否则回滚后界面会停留在失败的那一档（store 值与画面不一致）。
     if (field === 'fontScale') applyFontScaleToDocument();
+    // 桌面宿主行为同理：乐观更新与失败回滚都要立即推到宿主，否则界面值 ≠ 实际生效值。
+    if (field === 'keepAwake' || field === 'hideOnClose') {
+      syncDesktopBehavior({keepAwake: keepAwake.value, hideOnClose: hideOnClose.value});
+    }
   };
 
   /**
@@ -732,6 +757,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     teamSize,
     subAgentMode,
     browserUaSanitization,
+    keepAwake,
+    hideOnClose,
     browserSettings,
     collectUrls,
     autoMemoryDistill,
@@ -763,6 +790,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     // 派生
     reasoningEffortPending,
     fontScalePending,
+    desktopBehaviorPending,
     contextWindowPending,
     // 行为
     load,

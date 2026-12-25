@@ -990,6 +990,10 @@ export interface UserConfigVO {
   subAgentMode?: boolean;
   /** 内嵌浏览器是否开启 UA 清洗（默认 false：保留原生默认 UA）。 */
   browserUaSanitization?: boolean;
+  /** 应用运行期间是否阻止系统休眠（默认 false）；未设置已归一为 false。 */
+  keepAwake?: boolean;
+  /** 关闭主窗口时是否隐藏到托盘（默认 true）；未设置已归一为 true。 */
+  hideOnClose?: boolean;
   /** 浏览器与自动化扩展设置（后端 settings.json 的 browser 节点）。 */
   browserSettings?: Partial<BrowserSettings> | null;
   /** 网址收藏列表（后端 settings.json 的 browser.collectUrls）；未设置时为空列表。 */

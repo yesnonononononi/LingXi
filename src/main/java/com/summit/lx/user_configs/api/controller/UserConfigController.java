@@ -78,6 +78,8 @@ public class UserConfigController {
                 .modelMaxRetryDelayMs(request.getModelMaxRetryDelayMs())
                 .subAgentMode(request.getSubAgentMode())
                 .browserUaSanitization(request.getBrowserUaSanitization())
+                .keepAwake(request.getKeepAwake())
+                .hideOnClose(request.getHideOnClose())
                 .browserSettings(request.getBrowserSettings())
                 .collectUrls(request.getCollectUrls())
                 .autoMemoryDistill(request.getAutoMemoryDistill())

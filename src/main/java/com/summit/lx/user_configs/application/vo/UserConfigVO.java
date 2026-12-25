@@ -78,6 +78,10 @@ public class UserConfigVO {
     private Boolean subAgentMode;
     /** 内嵌浏览器是否开启 UA 清洗；未设置已归一为 false（关闭）。 */
     private Boolean browserUaSanitization;
+    /** 应用运行期间是否阻止系统休眠；未设置已归一为 false（关闭）。 */
+    private Boolean keepAwake;
+    /** 关闭主窗口时是否隐藏到托盘；未设置已归一为 true（隐藏，与原有关闭行为一致）。 */
+    private Boolean hideOnClose;
     /** 内嵌浏览器与自动化完整配置（已按默认值归一）。 */
     private BrowserSettings browserSettings;
     /** 网址收藏列表（右侧栏网页面板的书签）；未设置时已归一为空列表。 */

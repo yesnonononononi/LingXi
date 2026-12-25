@@ -20,7 +20,9 @@ public enum MachineLocalField {
     /** 数据目录：决定 H2 库文件位置。 */
     DATA_DIR("settings.json", List.of("storage", "dataDir")),
     /** 技能目录：用户在设置页指定的本机路径。 */
-    SKILL_DIR("settings.json", List.of("storage", "skillDir"));
+    SKILL_DIR("settings.json", List.of("storage", "skillDir")),
+    /** 桌面宿主行为（防休眠、关闭时隐藏到系统托盘）：只描述本机 Tauri 宿主，不跨设备携带。 */
+    DESKTOP("settings.json", List.of("desktop"));
 
     private final String file;
     private final List<String> path;

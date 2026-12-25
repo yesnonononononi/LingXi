@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {onBeforeUnmount, onMounted, provide, watch} from 'vue'
 import {useApplicationSessionStore} from './stores/applicationSessionStore'
+import {useUserConfigStore} from './stores/userConfigStore'
 import ConfirmModal from './components/common/ConfirmModal.vue'
 import RemotePairingModal from './components/common/RemotePairingModal.vue'
 import ContextMenu from './components/common/ContextMenu.vue'
@@ -39,6 +40,7 @@ function startBackendConsumers(): void {
   if (backendConsumersStarted) return
   backendConsumersStarted = true
   applicationSessions.start()
+  void useUserConfigStore().load()
   void syncBrowserMcpOnStartup()
 }
 

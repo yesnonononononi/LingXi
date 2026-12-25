@@ -69,6 +69,9 @@ public record UserConfigCommand(
         Integer modelMaxRetryDelayMs,
         Boolean subAgentMode,
         Boolean browserUaSanitization,
+        /** 桌面宿主行为：防止休眠 / 关闭窗口时隐藏到托盘；null 表示保持原值。 */
+        Boolean keepAwake,
+        Boolean hideOnClose,
         BrowserSettings browserSettings,
         /** 网址收藏列表（整表替换）；null 表示保持原值。 */
         List<CollectUrl> collectUrls,

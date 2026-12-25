@@ -90,6 +90,10 @@ public class UserConfigPO {
     @JsonSetter(nulls = Nulls.SKIP)
     @Builder.Default
     private ProfileStats profileStats = new ProfileStats();
+    /** 桌面宿主行为（防止休眠、关闭窗口时隐藏到托盘）。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private Desktop desktop = new Desktop();
 
     /** 工作空间运行类型等环境设置。 */
     @Data
@@ -386,5 +390,19 @@ public class UserConfigPO {
             /** 收藏时间（epoch 毫秒）。 */
             private Long createdAt;
         }
+    }
+
+    /** 桌面宿主行为：本机 Tauri 宿主消费的开关。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Desktop {
+        /** 应用运行期间是否阻止系统进入睡眠与息屏（空则由缺省兜底）。 */
+        private Boolean keepAwake;
+        /** 关闭主窗口时是否隐藏到托盘而不是退出应用（空则由缺省兜底）。 */
+        private Boolean hideOnClose;
     }
 }

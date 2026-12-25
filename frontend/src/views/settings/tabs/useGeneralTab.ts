@@ -2,7 +2,7 @@ import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
 import {THEME_STORAGE_KEY, type ThemeMode, type ThemePreference, useTheme} from '../../../composables/useTheme';
 import {toRenderTheme} from '../../../composables/themePreference';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
-import {resetApiBaseUrl, resolveBackendOrigin, setApiBaseUrl} from '../../../utils/apiConfig';
+import {isDesktopApp, resetApiBaseUrl, resolveBackendOrigin, setApiBaseUrl} from '../../../utils/apiConfig';
 import type {FontScalePreset} from '../../../utils/enum';
 import {FONT_SCALE_PRESETS, normalizeFontScale} from '../../../utils/enum';
 import type {LocalePreference} from '../../../i18n';
@@ -156,6 +156,22 @@ export function useGeneralTab() {
     await userConfig.patch('fontScale', normalized, { fontScale: normalized });
   };
 
+  // 桌面宿主行为：设置页只负责把用户选的值交给 store，宿主同步在 store 内单向驱动。
+  const isDesktop = isDesktopApp();
+  const keepAwake = computed<boolean>(() => userConfig.keepAwake);
+  const hideOnClose = computed<boolean>(() => userConfig.hideOnClose);
+  const desktopBehaviorPending = computed<boolean>(() => userConfig.desktopBehaviorPending);
+
+  const handleToggleKeepAwake = async (value: boolean): Promise<void> => {
+    const ok = await userConfig.patch('keepAwake', value, {keepAwake: value});
+    if (!ok) toast(t('config.saveFailed'), 'danger');
+  };
+
+  const handleToggleHideOnClose = async (value: boolean): Promise<void> => {
+    const ok = await userConfig.patch('hideOnClose', value, {hideOnClose: value});
+    if (!ok) toast(t('config.saveFailed'), 'danger');
+  };
+
   onMounted(async () => {
     // 配置真值统一由 store 载入；本机没表过态才采纳服务端偏好（首屏已经按本地偏好渲染过了）。
     // 存了 'system' 也算表过态：跟随系统是件持续生效的事，不能被服务端的固定明暗覆盖。
@@ -293,6 +309,12 @@ export function useGeneralTab() {
     fontScaleDisabled,
     toggleFontScaleDropdown,
     handleSelectFontScale,
+    isDesktop,
+    keepAwake,
+    hideOnClose,
+    desktopBehaviorPending,
+    handleToggleKeepAwake,
+    handleToggleHideOnClose,
     apiBaseUrl,
     handleSaveApiUrl,
     handleResetApiUrl,

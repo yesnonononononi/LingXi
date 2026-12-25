@@ -7,6 +7,7 @@ mod backend;
 mod browser_mcp;
 mod browser_settings;
 mod design_mcp;
+mod desktop_behavior;
 mod file_preview;
 mod identity;
 mod mcp_server;
@@ -38,6 +39,7 @@ use crate::backend::{BackendManager, BootReport};
 use crate::browser_mcp::BrowserMcpManager;
 use crate::browser_settings::{BrowserDataInfo, BrowserSettings, BrowserSettingsStore};
 use crate::design_mcp::{DesignMcpBridge, DesignMcpRespondPayload};
+use crate::desktop_behavior::{DesktopBehavior, DesktopBehaviorStore};
 use crate::file_preview::{
     DesignDocumentWriteRequest, DesignWriteResult, FilePreviewIpcRequest, FilePreviewManager,
     FilePreviewPayload, MaterializedAttachment, MentionFileReadRequest, NativeFileResult,
@@ -93,6 +95,7 @@ struct AppState {
     plugin_mcp: Arc<PluginMcpGateway>,
     design_mcp: Arc<DesignMcpBridge>,
     browser_settings: Arc<BrowserSettingsStore>,
+    desktop_behavior: Arc<DesktopBehaviorStore>,
     project_page: Arc<ProjectPageManager>,
     browser_mcp: Arc<OnceLock<Arc<BrowserMcpManager>>>,
     updater: Arc<UpdaterManager>,
@@ -110,6 +113,7 @@ impl AppState {
         self.design_mcp.close();
         self.plugin_windows.close_everything(app);
         self.shortcuts.unregister_all(app);
+        self.desktop_behavior.stop();
         self.backend.stop();
     }
 }
@@ -1528,6 +1532,16 @@ fn browser_settings_sync(
 }
 
 #[tauri::command]
+fn desktop_behavior_sync(
+    webview: Webview,
+    state: State<'_, AppState>,
+    behavior: DesktopBehavior,
+) -> Result<DesktopBehavior, String> {
+    ensure_main(&webview)?;
+    Ok(state.desktop_behavior.replace(behavior))
+}
+
+#[tauri::command]
 async fn browser_data_get_info(
     webview: Webview,
     app: AppHandle,
@@ -1721,6 +1735,7 @@ pub fn run() {
     let plugin_mcp = Arc::new(PluginMcpGateway::new());
     let design_mcp = Arc::new(DesignMcpBridge::new());
     let browser_settings = Arc::new(BrowserSettingsStore::new());
+    let desktop_behavior = Arc::new(DesktopBehaviorStore::new());
     let project_page = Arc::new(ProjectPageManager::new(Arc::clone(&browser_settings)));
     let browser_mcp: Arc<OnceLock<Arc<BrowserMcpManager>>> = Arc::new(OnceLock::new());
     let updater = Arc::new(UpdaterManager::new(user_data_dir.clone()));
@@ -1749,6 +1764,7 @@ pub fn run() {
         plugin_mcp,
         design_mcp,
         browser_settings,
+        desktop_behavior,
         project_page,
         browser_mcp,
         updater,
@@ -1798,8 +1814,15 @@ pub fn run() {
             if window.label() == "main" {
                 match event {
                     tauri::WindowEvent::CloseRequested { api, .. } => {
-                        api.prevent_close();
-                        let _ = window.hide();
+                        let app_state = window.app_handle().state::<AppState>();
+                        if app_state.desktop_behavior.hide_on_close() {
+                            api.prevent_close();
+                            let _ = window.hide();
+                        } else {
+                            // 关闭即退出：与托盘「彻底退出」同一条收尾路径，后端进程一并回收。
+                            app_state.shutdown(window.app_handle());
+                            window.app_handle().exit(0);
+                        }
                     }
                     tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, position }) => {
                         let str_paths: Vec<String> = paths
@@ -1955,6 +1978,7 @@ pub fn run() {
             project_page_update_agent_hud,
             project_page_set_ua_sanitization,
             browser_settings_sync,
+            desktop_behavior_sync,
             browser_data_get_info,
             browser_data_clear,
             browser_data_open_dir,

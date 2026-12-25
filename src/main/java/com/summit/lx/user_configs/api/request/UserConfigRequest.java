@@ -116,6 +116,10 @@ public class UserConfigRequest {
     private Boolean subAgentMode;
     /** 内嵌浏览器是否开启 UA 清洗（空表示保持原值；显式布尔才是设置项） */
     private Boolean browserUaSanitization;
+    /** 应用运行期间是否阻止系统休眠（空表示保持原值；显式布尔才是设置项） */
+    private Boolean keepAwake;
+    /** 关闭主窗口时是否隐藏到托盘（空表示保持原值；显式布尔才是设置项） */
+    private Boolean hideOnClose;
     /** 内嵌浏览器与自动化偏好局部补丁（仅非 null 字段生效，空表示保持原值） */
     private BrowserSettings browserSettings;
     /** 网址收藏列表（整表替换；不传保持原值，空数组清空收藏） */

@@ -135,6 +135,24 @@ export interface DesktopBrowserSettingsAPI {
   openDataDir: () => Promise<ProjectPageIpcResult<boolean>>;
 }
 
+/**
+ * 桌面宿主行为偏好（对应后端 settings.json 的 desktop 节点）。
+ *
+ * <p>它只描述本机宿主的行为，没有跨设备语义：默认值与后端归一保持一致
+ * （防休眠关、关闭时隐藏到托盘开）。</p>
+ */
+export interface DesktopBehavior {
+  /** 应用运行期间是否阻止系统进入睡眠与息屏。 */
+  keepAwake: boolean;
+  /** 关闭主窗口时是否隐藏到托盘；关闭则点关闭按钮直接退出应用。 */
+  hideOnClose: boolean;
+}
+
+/** 桌面宿主行为同步通道（Web 端为 undefined）。 */
+export interface DesktopBehaviorAPI {
+  sync: (behavior: DesktopBehavior) => Promise<DesktopBehavior>;
+}
+
 /** 插件工具的线上形态：只有描述信息，处理函数留在渲染层。 */
 export interface DesktopPluginMcpToolDefinition {
   name: string;
@@ -332,6 +350,8 @@ export interface DesktopAPI {
   browserMcp?: DesktopBrowserMcpAPI;
   /** 内置浏览器运行时配置同步与本地缓存管理通道。Web 端为 undefined，调用方需判空。 */
   browserSettings?: DesktopBrowserSettingsAPI;
+  /** 桌面宿主行为（防休眠 / 关闭窗口时隐藏到托盘）同步通道。Web 端为 undefined，调用方需判空。 */
+  desktopBehavior?: DesktopBehaviorAPI;
   /** 插件 MCP 网关通道。Web 端为 undefined，调用方需判空。 */
   pluginMcp?: DesktopPluginMcpAPI;
   /** Design 画布本地 MCP 桥接通道（响应主进程状态读取与批注解决指令）。Web 端为 undefined。 */
@@ -759,6 +779,14 @@ export function syncBrowserSettings(settings: BrowserSettings): void {
   if (!isDesktop() || !window.desktopAPI?.browserSettings?.sync) return;
   void window.desktopAPI.browserSettings.sync(settings).catch((err) => {
     console.error('[syncBrowserSettings] 同步浏览器设置失败:', err);
+  });
+}
+
+/** 将后端真源的桌面宿主行为同步到宿主内存态（Web 端静默跳过）。 */
+export function syncDesktopBehavior(behavior: DesktopBehavior): void {
+  if (!isDesktop() || !window.desktopAPI?.desktopBehavior?.sync) return;
+  void window.desktopAPI.desktopBehavior.sync(behavior).catch((err) => {
+    console.error('[syncDesktopBehavior] 同步桌面行为设置失败:', err);
   });
 }
 

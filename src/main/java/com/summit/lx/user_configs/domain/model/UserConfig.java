@@ -71,6 +71,10 @@ public class UserConfig {
     public static final boolean DEFAULT_SUB_AGENT_MODE = false;
     /** 未设置时的内嵌浏览器 UA 清洗开关：默认关闭（保留原生默认 UA）。 */
     public static final boolean DEFAULT_BROWSER_UA_SANITIZATION = false;
+    /** 未设置时的「防止计算机休眠」开关：默认关闭，不改变既有电源行为。 */
+    public static final boolean DEFAULT_KEEP_AWAKE = false;
+    /** 未设置时的「关闭窗口时隐藏到托盘」开关：默认开启，与历史关闭行为一致。 */
+    public static final boolean DEFAULT_HIDE_ON_CLOSE = true;
     /** 未设置时的执行后自动沉淀记忆开关：默认关闭，避免未配专用压缩模型时静默发起旁路请求。 */
     public static final boolean DEFAULT_AUTO_MEMORY_DISTILL = false;
     /** 未设置时的旁路功能开关：默认关闭，与「配好了才生效」的既有观感一致。 */
@@ -126,6 +130,22 @@ public class UserConfig {
      * 界面全局字号档位；空值表示未设置，读取时归一到 {@link #DEFAULT_FONT_SCALE}。
      */
     private FontScale fontScale;
+
+    /**
+     * 应用运行期间是否阻止系统休眠（对应 settings.json 的 {@code desktop.keepAwake}）。
+     *
+     * <p>空值表示未设置，读取时归一到 {@link #DEFAULT_KEEP_AWAKE}（关闭）。
+     * 本机 Tauri 宿主据此决定是否持续声明「系统与屏幕需要保持可用」。</p>
+     */
+    private Boolean keepAwake;
+
+    /**
+     * 关闭主窗口时是否隐藏到托盘（对应 settings.json 的 {@code desktop.hideOnClose}）。
+     *
+     * <p>空值表示未设置，读取时归一到 {@link #DEFAULT_HIDE_ON_CLOSE}（隐藏到托盘，与原行为一致）。
+     * 关闭后点击关闭按钮直接退出应用。</p>
+     */
+    private Boolean hideOnClose;
 
     /**
      * 单次模型请求的上下文窗口档位；空值表示未设置，读取时归一到 {@link #DEFAULT_CONTEXT_WINDOW}。
@@ -524,6 +544,28 @@ public class UserConfig {
     /** 读取侧归一：未设置按 {@link #DEFAULT_BROWSER_UA_SANITIZATION} 输出。 */
     public boolean resolveBrowserUaSanitization() {
         return this.browserUaSanitization == null ? DEFAULT_BROWSER_UA_SANITIZATION : this.browserUaSanitization;
+    }
+
+    /** 切换「防止计算机休眠」开关；{@code null} 表示回到默认（关闭），由读取侧归一。 */
+    public void changeKeepAwake(Boolean keepAwake) {
+        this.keepAwake = keepAwake;
+        update();
+    }
+
+    /** 读取侧归一：未设置按 {@link #DEFAULT_KEEP_AWAKE} 输出。 */
+    public boolean resolveKeepAwake() {
+        return this.keepAwake == null ? DEFAULT_KEEP_AWAKE : this.keepAwake;
+    }
+
+    /** 切换「关闭窗口时隐藏到托盘」开关；{@code null} 表示回到默认（开启），由读取侧归一。 */
+    public void changeHideOnClose(Boolean hideOnClose) {
+        this.hideOnClose = hideOnClose;
+        update();
+    }
+
+    /** 读取侧归一：未设置按 {@link #DEFAULT_HIDE_ON_CLOSE} 输出。 */
+    public boolean resolveHideOnClose() {
+        return this.hideOnClose == null ? DEFAULT_HIDE_ON_CLOSE : this.hideOnClose;
     }
 
     /** 合并更新浏览器与自动化设置（仅非 null 字段生效）；非法代理地址直接拒绝，不静默回落。 */
