@@ -128,30 +128,43 @@
           class="shrink-0 flex h-11 items-center justify-between gap-3 px-4"
         >
           <div class="flex min-w-0 flex-1 items-center gap-2.5">
-            <!-- 会话标题：双击就地重命名（Enter / 失焦提交，Esc 取消），只有已入库会话可改 -->
-            <LxInput
-              v-if="isHeaderTitleEditing"
-              ref="headerTitleInputRef"
-              v-model="headerTitleDraft"
-              data-testid="chat-title-input"
-              variant="plain"
-              size="lg"
-              class="min-w-0 flex-1 px-0.5 font-medium"
-              @blur="commitHeaderTitleRename"
-              @keydown="handleHeaderTitleKeydown"
-            />
-            <!-- 会话标题：双击就地重命名（Enter / 失焦提交，Esc 取消），只有已入库会话可改。
-                 超长时不直接截断：跑马灯跟侧栏会话行同一套（静止态仍是省略号），
-                 名字后端允许到 50 code point，单行省略看不全就只能靠 hover 气泡读了。 -->
-            <h1
-              v-else
-              data-testid="chat-title"
-              :class="['min-w-0 text-sm font-medium', canRenameHeaderTitle ? 'cursor-text' : '']"
-              :title="headerTitleTooltip"
-              @dblclick="startHeaderTitleRename"
-            >
-              <LxMarqueeText :text="headerSessionName" class="w-fit max-w-full" />
-            </h1>
+            <div class="flex min-w-0 items-center gap-2" :class="isHeaderTitleEditing ? 'flex-1' : ''">
+              <template v-if="headerProjectName">
+                <span
+                  data-testid="chat-project-name"
+                  class="max-w-[180px] shrink-0 truncate text-sm font-medium text-lx-primary select-none"
+                  :title="headerProjectName"
+                >{{ headerProjectName }}</span>
+                <span
+                  class="shrink-0 text-sm text-lx-muted/70 select-none"
+                  aria-hidden="true"
+                >/</span>
+              </template>
+              <!-- 会话标题：双击就地重命名（Enter / 失焦提交，Esc 取消），只有已入库会话可改 -->
+              <LxInput
+                v-if="isHeaderTitleEditing"
+                ref="headerTitleInputRef"
+                v-model="headerTitleDraft"
+                data-testid="chat-title-input"
+                variant="plain"
+                size="lg"
+                class="min-w-0 flex-1 px-0.5 font-medium"
+                @blur="commitHeaderTitleRename"
+                @keydown="handleHeaderTitleKeydown"
+              />
+              <!-- 会话标题：双击就地重命名（Enter / 失焦提交，Esc 取消），只有已入库会话可改。
+                   超长时不直接截断：跑马灯跟侧栏会话行同一套（静止态仍是省略号），
+                   名字后端允许到 50 code point，单行省略看不全就只能靠 hover 气泡读了。 -->
+              <h1
+                v-else
+                data-testid="chat-title"
+                :class="['min-w-0 text-sm font-medium', canRenameHeaderTitle ? 'cursor-text' : '']"
+                :title="headerTitleTooltip"
+                @dblclick="startHeaderTitleRename"
+              >
+                <LxMarqueeText :text="headerSessionName" class="w-fit max-w-full" />
+              </h1>
+            </div>
             <!-- 当前执行累计计时器：仅在执行中展示，结束后隐藏；无呼吸点，等宽数字防抖动 -->
             <span
               v-if="!isHeaderTitleEditing && executionElapsedText"
@@ -962,12 +975,26 @@ const togglePreviewPanelTitle = computed<string>(() => {
 /** 顶部横条左侧展示的会话名：空态（未建会话 / 待首次发送）给占位文案，不留一段空白。 */
 const headerSessionName = computed<string>(() => currentActiveSession.value?.title?.trim() || t('chat.sidebar.newSession'));
 
+/** 当前会话关联的工作区（优先读会话自身的 workspaceId，无会话时回落当前选中工作区）。 */
+const activeWorkspace = computed(() => {
+  const targetId = currentActiveSession.value?.workspaceId ?? localActiveWorkspaceId.value;
+  if (targetId == null || String(targetId) === '') return null;
+  return localWorkspaces.value.find(item => String(item.id) === String(targetId)) ?? null;
+});
+
+/** 顶部横条左侧展示的项目名：按「项目名 / 会话名」前置；未绑定工作区时为空，不渲染多余斜杠。 */
+const headerProjectName = computed<string>(() => {
+  const name = activeWorkspace.value?.name?.trim();
+  if (name) return name;
+  const rawDir = (activeWorkspace.value?.hostDir || activeWorkspace.value?.workDir || '').trim().replace(/[\\/]+$/, '');
+  if (!rawDir) return '';
+  const sepIdx = Math.max(rawDir.lastIndexOf('/'), rawDir.lastIndexOf('\\'));
+  return sepIdx >= 0 ? rawDir.slice(sepIdx + 1) : rawDir;
+});
+
 /** 当前激活工作区的本机目录（供终端等常驻插件定位默认 cwd）。 */
 const activeWorkspaceDir = computed<string | null>(() => {
-  const workspace = localWorkspaces.value.find(
-    item => String(item.id) === String(localActiveWorkspaceId.value ?? ''),
-  );
-  const dir = (workspace?.hostDir || workspace?.workDir || '').trim();
+  const dir = (activeWorkspace.value?.hostDir || activeWorkspace.value?.workDir || '').trim();
   return dir || null;
 });
 
