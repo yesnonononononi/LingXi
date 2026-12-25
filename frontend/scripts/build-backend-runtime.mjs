@@ -350,12 +350,14 @@ function packBundles(manifest) {
   for (const target of [appTar, runtimeTar]) {
     if (fs.existsSync(target)) fs.rmSync(target, { force: true });
   }
-  run('tar', ['-czf', appTar, 'app'], { cwd: stageDir });
+  // 归档路径只给相对名（cwd=releaseDir）：Windows 上 GNU tar 会把带盘符冒号的绝对路径
+  // 当成远端主机（tar (child): Cannot connect to D: resolve failed）。
+  run('tar', ['-czf', path.basename(appTar), '-C', stageDir, 'app'], { cwd: releaseDir });
   // 分发用 runtime 包不含 app.jsa，包内清单必须如实写成 hasAppcds: false，而不动桌面包的 stageDir/manifest.json
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingxi-runtime-manifest-'));
   try {
     writeManifest(tmpDir, { ...manifest, hasAppcds: false });
-    run('tar', ['-czf', runtimeTar, '-C', stageDir, 'runtime', '-C', tmpDir, 'manifest.json']);
+    run('tar', ['-czf', path.basename(runtimeTar), '-C', stageDir, 'runtime', '-C', tmpDir, 'manifest.json'], { cwd: releaseDir });
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
