@@ -177,7 +177,7 @@
               v-if="!isHeaderTitleEditing && executionElapsedText"
               data-testid="chat-execution-timer"
               data-slot="chat-execution-timer"
-              class="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-md bg-lx-surface-sunken px-[7px] text-xs leading-none text-lx-secondary tabular-nums select-none dark:bg-lx-surface-elevated"
+              class="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-md bg-lx-surface px-[7px] text-xs leading-none text-lx-secondary tabular-nums select-none dark:bg-lx-surface-elevated"
               :aria-label="executionElapsedText"
             >
               <svg class="h-3 w-3 shrink-0 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
