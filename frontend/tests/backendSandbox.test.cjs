@@ -27,7 +27,8 @@ test('安装版启动器只传安装根目录与独立状态目录，并轮询 /
 });
 
 test('安装版 JVM 堆上限固定为 768MiB，并剥离 Windows verbatim 路径前缀', () => {
-  const xmxMatches = [...backendRs.matchAll(/"-Xmx(\d+)([kmg])"/gi)];
+  const productionRs = backendRs.split('#[cfg(test)]')[0];
+  const xmxMatches = [...productionRs.matchAll(/"-Xmx(\d+)([kmg])"/gi)];
   assert.equal(xmxMatches.length, 1, '应仅配置一条 -Xmx 堆上限参数');
   const unitBytes = { k: 1024, m: 1024 ** 2, g: 1024 ** 3 };
   const heapBytes = Number(xmxMatches[0][1]) * unitBytes[xmxMatches[0][2].toLowerCase()];
@@ -35,15 +36,16 @@ test('安装版 JVM 堆上限固定为 768MiB，并剥离 Windows verbatim 路�
   assert.match(backendRs, /fn strip_verbatim_prefix\(/);
 });
 
-test('启动参数以 bundle 清单为准，相对 jar 路径配工作目录，且 user.dir 仍钉回数据目录', () => {
-  assert.match(backendRs, /fn read_jvm_args\(backend_dir: &Path\)/);
-  assert.match(backendRs, /const BUNDLE_JAR_RELATIVE: &str = "app\/app\.jar";/);
-  assert.match(backendRs, /cmd\.current_dir\(&backend_dir\)/);
-  assert.match(
-    backendRs,
-    /-Duser\.dir=\{\}/,
-    '工作目录改成 bundle 根后，Java 侧读到的 user.dir 必须钉回用户数据目录'
-  );
+test('启动参数以 bundle 清单为准，安装目录绝对 jar 配用户数据目录工作目录', () => {
+  const productionRs = backendRs.split('#[cfg(test)]')[0];
+  assert.match(productionRs, /fn read_jvm_args\(backend_dir: &Path\)/);
+  assert.match(productionRs, /const BUNDLE_JAR_RELATIVE: &str = "app\/app\.jar";/);
+  assert.match(productionRs, /let jar_path = backend_dir\.join\(BUNDLE_JAR_RELATIVE\);/);
+  assert.match(productionRs, /fn build_backend_command\(spec: &BackendLaunchSpec<'_>\)/);
+  assert.match(productionRs, /cmd\.current_dir\(spec\.user_data_dir\)/);
+  assert.match(productionRs, /\.arg\(spec\.jar_path\)/, '-jar 必须传安装目录解析出的绝对路径，不受工作目录影响');
+  assert.doesNotMatch(productionRs, /-Duser\.dir=/, '工作目录已是用户数据目录，不再用 -Duser.dir 另钉一份');
+  assert.doesNotMatch(productionRs, /SharedArchiveFile/, '动态 AppCDS 归档已下线');
 });
 
 test('Rust 兜底 JVM 参数与构建脚本一致，JS 与 Java 接入协议版本一致', async () => {
