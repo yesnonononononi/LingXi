@@ -1,41 +1,28 @@
-import {computed, nextTick, onBeforeUnmount, ref, type Ref, watch} from 'vue';
+import {computed, onBeforeUnmount, ref, type Ref, watch} from 'vue';
 import {useApplicationSessionState} from './useApplicationSessionState';
-import {chatApi} from '../../services/chat';
-import {AgentAPI} from '../../services/agent';
 import {GoalAPI, type SessionGoalVO} from '../../services/goal';
 import type {
     AgentPermissionMode,
-    ChatMessage,
     ChatSession,
     ModelConfig,
     SessionVO,
-    ToolCallDecisionReceipt,
     WorkspaceVO
 } from '../../types/chat';
 import {cloneInputSchemas, type ChatInputSchema} from '../../types/chatInputSchema';
 import type {AgentEvent} from '../../types/Event';
-import type {ChoiceAnswersHandler, ToolDecisionHandler} from '../../types/toolDecision';
-import {buildMessageTurnMap, isSessionRunning, resolveRootSessionId} from '../../utils/session';
-import {useChatScroll} from './useChatScroll';
-import {useChatHistory} from './useChatHistory';
-import {useChatSending} from './useChatSending';
+import {isSessionRunning, resolveRootSessionId} from '../../utils/session';
 import {usePendingChatQueue} from './usePendingChatQueue';
-import {useChatExecutionControls} from './useChatExecutionControls';
 import {useChatOutcomeNotifications} from './useChatOutcomeNotifications';
 import {createBrowserAgentHudBridge} from './browserAgentHud';
-import {useBackgroundTasks} from './useBackgroundTasks';
 import {useSubSessionTaskProgress} from './useSubSessionTaskProgress';
-import {useChecklist} from './useChecklist';
 import {useContextFacts} from '../../composables/useContextFacts';
-import {acceptsChatEvent} from './chatExecutionState';
-import {recordTokenAuditSnapshot, toTokenAuditNumber} from './tokenAuditStream';
+import {recordTokenAuditSnapshot} from './tokenAuditStream';
 import {useChatSessionList} from './useChatSessionList';
 import {useChatWorkspace} from './useChatWorkspace';
 import {useChatSubSession} from './useChatSubSession';
 import {useSidebarSessionSelection} from './useSidebarSessionSelection';
 import {flushSplitPaneDraft} from './splitPaneDraftHandover';
-import {StreamSessionRouter} from './streamSessionRouter';
-import {SessionEventStream, type StreamHealthState} from './sessionEventStream';
+import {useSessionCore} from './useSessionCore';
 import type {ChatCommand} from '../../services/dto/chat_command';
 import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import {draftImageUrl, fetchDraftImageFile} from '../../services/draft';
@@ -43,7 +30,6 @@ import {useDraftSession} from '../../composables/useDraftSession';
 import {useChatCollaboration} from '../../composables/useChatCollaboration';
 import {useExecutionBindingLock} from '../../composables/useExecutionBindingLock';
 import {useWorkspaceSwitch} from '../../composables/useWorkspaceSwitch';
-import {useChatDraft} from '../../composables/useChatDraft';
 
 import {useChatSessionStore} from '../../stores/chatSessionStore';
 import {useUserConfigStore} from '../../stores/userConfigStore';
@@ -51,7 +37,6 @@ import {useTheme} from '../../composables/useTheme';
 import {t} from '../../i18n';
 import {useReasoningEffort} from '../../composables/useReasoningEffort';
 import {useContextWindow} from '../../composables/useContextWindow';
-import {resolveContextUsageWindow} from './contextUsagePresentation';
 import {useDesktopNotification} from '../../composables/useDesktopNotification';
 import {useConfirm} from '../../composables/useConfirm';
 import {classifyResult, resolveUserFacingMessage} from '../../services/interceptor';
@@ -64,9 +49,6 @@ import type {ChatInputCommands} from '../../types/chatInputCommands';
 import type {ProjectPagePreviewApi} from '../../types/projectPagePreview';
 import type ScrollCursorLoader from '../../components/common/ScrollCursorLoader.vue';
 import type ChatMessageList from '../../components/chat/ChatMessageList.vue';
-
-/** 发送前等待 READY 的上限（毫秒）：超时就重挂一次，仍不就绪则显式报失败。 */
-const SUBSCRIBE_READY_TIMEOUT_MS = 5000;
 
 export interface ChatViewTemplateRefs {
   subSessionPanelVisible?: Readonly<Ref<boolean>>;
@@ -98,7 +80,6 @@ export interface ChatViewTemplateRefs {
  * <p>本组件是路由首页（{@code '/'}），没有父层消费方，因此不再有 props 与 emits。</p>
  */
 export function useChatView(templateRefs?: ChatViewTemplateRefs) {
-  let disposed = false;
   // ---------- 主题与思考强度（真值在 userConfigStore） ----------
   const { isDark: sharedIsDark, transitionTheme: transitionSharedTheme } = useTheme();
   const {
@@ -114,26 +95,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   const chatSessionStore = useChatSessionStore();
   const userConfig = useUserConfigStore();
   const { notice } = useConfirm();
-
-  /**
-   * 统一登记组件内所有 `setTimeout`，卸载时一并清理：
-   * 避免路由切走后回调仍触发（改动已销毁组件的状态）。
-   * 新增定时器请一律通过 scheduleTimeout 登记，不要再直接调用裸 setTimeout。
-   */
-  const pendingTimers = new Set<number>();
-  const scheduleTimeout = (handler: () => void, delayMs: number): number => {
-    const id = window.setTimeout(() => {
-      pendingTimers.delete(id);
-      handler();
-    }, delayMs);
-    pendingTimers.add(id);
-    return id;
-  };
-  /** 取消 {@link scheduleTimeout} 登记的定时器（避免其回调在卸载后触发）。 */
-  const cancelScheduledTimeout = (timerId: number): void => {
-    window.clearTimeout(timerId);
-    pendingTimers.delete(timerId);
-  };
 
   // ---------- 本地响应式状态（视图自有，不来自全局配置） ----------
   const localSessions = ref<ChatSession[]>([]);
@@ -164,10 +125,120 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     target.executorAgentName = vo.executorAgentName ?? null;
   };
 
-  /** 当前会话：执行绑定的读派生与锁定判据都要在装配期就能取到它。 */
-  const currentActiveSession = computed(
-    () => localSessions.value.find(s => s.id === localActiveId.value) || null,
-  );
+  const displayIsDark = computed(() => sharedIsDark.value);
+
+  // ---------- 草稿会话与工作空间切换（唯一入口，见两个 composable 的注释） ----------
+  const draftSession = useDraftSession({
+    localSessions,
+    localActiveId,
+    localActiveWorkspaceId,
+    localWorkspaces,
+  });
+  const ensureDraftSession = draftSession.ensureDraftSession;
+  const {switchingWorkspace, switchWorkspaceTo, syncWorkspaceId} = useWorkspaceSwitch({
+    localActiveWorkspaceId,
+    ensureDraftSession: workspaceId => ensureDraftSession(workspaceId),
+  });
+  const creatingSession = draftSession.creating;
+
+  /** 消息容器：滚动跟随与分页补偿都由内核驱动（模板未挂载时给空 ref）。 */
+  const messagesContainerRef = templateRefs?.messagesContainerRef ?? ref<any>(null);
+  /** 输入区命令面（未挂载时为 null）：草稿的正文与附件都只经它读写，不另存第二份。 */
+  const inputCommands = (): ChatInputCommands | null => templateRefs?.inputAreaRef?.value ?? null;
+
+  // ---------- 单会话内核（与侧栏对话 / 分屏同一份实现，见 useSessionCore） ----------
+  /**
+   * 内核读的就是主视图自己的会话列表：当前会话与侧栏那一行是同一个响应式对象，没有第二份正文。
+   *
+   * <p>主视图独有的能力（子会话抽屉、待发送队列、任务结果通知、浏览器 HUD、用量审计快照、
+   * 上下文事实、草稿会话）全部走 {@link SessionCoreExtensions} 挂进去。钩子都是**闭包延迟读取**：
+   * 它们引用的那些模块在本函数更靠下的位置才创建，装配期不会被同步解引用（不会撞上 TDZ）。</p>
+   */
+  const core = useSessionCore({
+    sessions: localSessions,
+    activeId: localActiveId,
+    messagesContainerRef,
+    inputCommands,
+    // 看子会话时也订阅同一个根：同一事件被两条连接双投会双写正文。
+    streamSessionId: session => resolveRootSessionId(session),
+    extensions: {
+      // 用量审计快照与上下文事实不属于聊天状态机：命中即结束本帧。
+      consumeEventBeforeDispatch: event => takeTokenAuditSnapshot(event) || contextFacts.accept(event),
+      onEventAfterDispatch: (event) => {
+        subTaskProgress.onEvent(event);
+        outcomeNotifications.onEvent(event);
+        browserAgentHud.onEvent(event);
+      },
+      onBackgroundTaskEvent: (event) => { subTaskProgress.onTaskChanged(event); },
+      onPendingQueueChanged: (event) => { pendingQueue.onQueueChanged(event); },
+      onStreamSettled: (_sessionId, kind) => {
+        subTaskProgress.refresh();
+        // 断线期间后端不补发：队列必须在这里补一次，否则被消费掉的排队消息会一直挂在面板上。
+        if (kind === 'resubscribed') void pendingQueue.refresh();
+      },
+      onSubSessionDiscovered: (subVO) => {
+        console.info('动态发现并挂载子代理会话:', subVO.id, subVO.name);
+      },
+      // 子会话终态后立刻把它的轮次摘要拉回权威状态：组尾工具条读的是轮次状态，
+      // 不刷新就会出现「外层已完成、里面还执行中」。
+      onSubSessionTerminated: (subId) => { void subSession.handleSubSessionTerminated(subId); },
+      reconcileSubSessions: ownerSessionId => subSession.refreshViewedSubSessionHistory(ownerSessionId),
+      // 还没会话时上传附件/图片：取（幂等建）一条草稿会话。
+      resolveDraftSessionId: async () => {
+        const result = await ensureDraftSession();
+        return result.ok ? result.sessionId : null;
+      },
+      draftSessionId: () => localActiveId.value,
+      // 执行落回非运行态时把浏览器 HUD 的目标释放掉（否则思考增量会继续往一个已结束的轮次上推）。
+      onLeaveRunning: () => { browserAgentHud.release(); },
+    },
+  });
+
+  const {
+    // 会话与展示
+    current: currentActiveSession,
+    displayedMessages,
+    messageTurnMap,
+    lastAssistantIndex,
+    // 任务进度
+    backgroundTasks,
+    checklist,
+    // 草稿
+    draft,
+    // 滚动与历史
+    shouldAutoScroll,
+    isNearBottom,
+    isLoadingMoreHistory,
+    historyLoadError,
+    handleLoadMoreHistory,
+    handleRetryLoadMoreHistory,
+    reconcileSessionAfterStream,
+    invalidateReconcile,
+    seedContextUsageFromTree,
+    handleMessagesScroll,
+    handleMessagesWheel,
+    handleTouchStart,
+    handleTouchMove,
+    scrollToBottomForce,
+    scrollToInitialAnchor,
+    handleScrollToBottomClick,
+    resetScrollAnchors,
+    // 事件流与发送
+    streamHealthState,
+    streamRouter,
+    ensureSubscribed,
+    reconnectStream: handleReconnectStream,
+    sending,
+    setOptimisticSend,
+    dropOptimisticMessage,
+    executionControls,
+    pausedActions,
+    isCompacting,
+    handleCompactContext,
+    handleExportSession,
+    decideToolCall,
+    answerChoices,
+  } = core;
 
   /**
    * 执行绑定的唯一锁定判据：会话运行中（含挂起）或提交在途。
@@ -196,76 +267,12 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   /** 当前会话绑定的团队：从会话行派生（唯一真源 {@code session.team_id}），不存在本地镜像。 */
   const selectedTeamId = collaboration.selectedTeamId;
 
-  // ---------- 草稿会话与工作空间切换（唯一入口，见两个 composable 的注释） ----------
-  const draftSession = useDraftSession({
-    localSessions,
-    localActiveId,
-    localActiveWorkspaceId,
-    localWorkspaces,
-  });
-  const ensureDraftSession = draftSession.ensureDraftSession;
-  const {switchingWorkspace, switchWorkspaceTo, syncWorkspaceId} = useWorkspaceSwitch({
-    localActiveWorkspaceId,
-    ensureDraftSession: workspaceId => ensureDraftSession(workspaceId),
-  });
-  const creatingSession = draftSession.creating;
-
-  /** 输入区命令面（未挂载时为 null）：草稿的正文与附件都只经它读写，不另存第二份。 */
-  const inputCommands = (): ChatInputCommands | null => templateRefs?.inputAreaRef?.value ?? null;
-
-  /**
-   * 草稿正文与图片：切会话时载入，失焦/切走/关闭前写回，发送受理后清空。
-   *
-   * <p>没有会话时上传图片会先取一条草稿会话（{@link ensureDraftSession} 幂等）——
-   * 否则「先贴图再写第一句」这条最常见路径会直接失败。</p>
-   */
-  const draft = useChatDraft({
-    sessionId: () => localActiveId.value,
-    readText: () => inputCommands()?.getInputText() ?? '',
-    writeText: text => inputCommands()?.setInputText(text),
-    readImages: () => inputCommands()?.getDraftImageRefs() ?? [],
-    applyImages: (sessionId, images) => inputCommands()?.applyDraftImages(sessionId, images),
-    resolveSessionId: async () => {
-      const result = await ensureDraftSession();
-      return result.ok ? result.sessionId : null;
-    },
-  });
-
-  const displayIsDark = computed(() => sharedIsDark.value);
-
-  const backgroundTasks = useBackgroundTasks(computed(() => {
-    const id = currentActiveSession.value?.id;
-    return id && isPersistedSessionId(id) ? String(id) : null;
-  }));
-  const checklist = useChecklist(backgroundTasks.sessionId);
   const pendingQueueSessionId = computed(() => {
     const session = currentActiveSession.value;
     if (!session || !isPersistedSessionId(session.id) || resolveRootSessionId(session) !== String(session.id)) return null;
     return String(session.id);
   });
   const pendingQueue = usePendingChatQueue(pendingQueueSessionId);
-
-  // ---------- 滚动 ----------
-  const messagesContainerRef = templateRefs?.messagesContainerRef ?? ref<any>(null);
-  const lastKnownFirstMsgId = ref<string | null>(null);
-  const lastKnownLastMsgId = ref<string | null>(null);
-  const resetScrollAnchors = () => {
-    lastKnownFirstMsgId.value = null;
-    lastKnownLastMsgId.value = null;
-  };
-
-  const {
-    shouldAutoScroll,
-    isNearBottom,
-    handleMessagesScroll,
-    handleMessagesWheel,
-    handleTouchStart,
-    handleTouchMove,
-    scrollToBottomForce,
-    scrollToInitialAnchor,
-    scrollToBottomIfAuto,
-    handleScrollToBottomClick,
-  } = useChatScroll({ messagesContainerRef });
 
   const subSession = useChatSubSession({ currentActiveSession });
   useApplicationSessionState(localSessions, localActiveId, computed(() => {
@@ -286,51 +293,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     computed(() => subSession.isSubPanelOpen.value || subSession.isSubSessionDetailOpen.value),
   );
 
-  // ---------- 历史分页 ----------
-  const {
-    isLoadingMoreHistory,
-    historyLoadError,
-    handleLoadMoreHistory,
-    handleRetryLoadMoreHistory,
-    reconcileSessionAfterStream,
-    invalidateReconcile,
-    seedContextUsageFromTree,
-  } = useChatHistory({
-    currentActiveSession,
-    localSessions,
-    messagesContainerRef,
-    scheduleTimeout,
-    reconcileSubSessions: subSession.refreshViewedSubSessionHistory,
-  });
-
-  // ---------- 消息展示派生（供发送/会话模块引用，故先于它们定义） ----------
-  /**
-   * 左侧当前展示的消息列表（恒定锁定根会话展示，不被子会话替换）。
-   *
-   * <p>正文唯一来源是会话实体的 {@code messages}（由历史接口写入）。RUNNING 且最后一条不是 user 时
-   * 补一个进行中骨架，避免「已发送但首个响应未到」时的空窗。</p>
-   */
-  const displayedMessages = computed<ChatMessage[]>(() => {
-    const session = currentActiveSession.value;
-    const derived = session?.messages ?? [];
-    if (session?.runStatus === 'RUNNING' && derived.length > 0) {
-      const last = derived[derived.length - 1];
-      if (last.role === 'user') {
-        return [...derived, {
-          id: `running-${session.id}-${last.id ?? 'pending'}`,
-          role: 'assistant',
-          content: '',
-          timestamp: last.timestamp ?? Date.now(),
-          turnId: last.turnId,
-          isThinking: true,
-          isExploring: true,
-          isComplete: false,
-        }];
-      }
-    }
-    return derived;
-  });
-
   // ---------- 工作空间 / 模型 / 权限 / 设置 ----------
   const workspace = useChatWorkspace({
     localSessions,
@@ -344,79 +306,12 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     onInitialized: () => { localActiveId.value = null; },
   });
 
-  // ---------- 流式事件路由与渲染总线 ----------
-  const streamRouter = new StreamSessionRouter({
-    onScrollFollow: () => {
-      scrollToBottomIfAuto();
-    },
-    onContextUsageUpdate: (sid, usage) => {
-      chatSessionStore.setContextUsage(sid, usage);
-    },
-    onSubSessionDiscovered: (subVO) => {
-      console.info('动态发现并挂载子代理会话:', subVO.id, subVO.name);
-    },
-    // 子会话终态后立刻把它的轮次摘要拉回权威状态：事件只带会话级状态，
-    // 组尾工具条读的是轮次状态，不刷新就会出现「外层已完成、里面还执行中」。
-    onSubSessionTerminated: (subId) => {
-      void subSession.handleSubSessionTerminated(subId);
-    },
-    // 实时卡片建卡：收到 PROMISE 类工具调用 / 挂起事件时按 toolCallId 拉权威 ToolCallVO
-    onResolveCard: (toolCallId) => chatApi.fetchToolCall(toolCallId),
-    // 卡片就绪前的有界重试（安全网）：框架已保证 PREPARING→PENDING 先于挂起事件，
-    // 重试只兜「事件与落库之间偶发的可见性延迟 / 乱序」
-    scheduleCardRetry: (handler, delayMs) => scheduleTimeout(handler, delayMs),
-    cancelCardRetry: (timerId) => cancelScheduledTimeout(timerId),
-  });
-
-  watch(currentActiveSession, (session) => {
-    streamRouter.bindRootSession(session ?? null);
-  }, { immediate: true });
-
-  // ---------- 会话级实时事件流（唯一的实时通道） ----------
-  /** 会话级流健康状态（供界面呈现「连接失败」并提供重挂入口）。 */
-  const streamHealthState = ref<StreamHealthState>('IDLE');
-
-  /** 终态事件：执行结束，此后该轮不再有增量。 */
-  const isTerminalEvent = (type: string): boolean =>
-    type === 'EXECUTION_COMPLETED' || type === 'EXECUTION_FAILED' || type === 'EXECUTION_CANCELLED';
-
-  /** 只改执行状态、不改正文的生命周期事件（含挂起）。 */
-  const isRunStatusEvent = (type: string): boolean =>
-    type === 'EXECUTION_STARTED' || type === 'EXECUTION_RESUME' || type === 'EXECUTION_SUSPENDED';
-
-  /**
-   * 把执行生命周期事件写回会话的 runStatus。
-   *
-   * <p>「生成中」由 runStatus 驱动（受理 POST 立刻返回，等 POST 会让界面闪回可发送态）。
-   * 事件按 metaData 归属根 / 子会话：只有根会话的事件改根会话状态。</p>
-   */
-  const applyRunStatusFromEvent = (event: AgentEvent): void => {
-    const session = currentActiveSession.value;
-    if (!session) return;
-    const eventSessionId = event.metaData?.sessionId ? String(event.metaData.sessionId) : null;
-    if (eventSessionId && eventSessionId !== String(session.id)) return;
-    if (event.type === 'EXECUTION_STARTED' || event.type === 'EXECUTION_RESUME') {
-      session.runStatus = 'RUNNING';
-      const startedTurnId = event.metaData?.turnId ? String(event.metaData.turnId) : null;
-      if (startedTurnId && session.turns?.[startedTurnId]) session.turns[startedTurnId].status = 'RUNNING';
-      return;
-    }
-    if (event.type === 'EXECUTION_SUSPENDED') {
-      session.runStatus = 'SUSPENDED';
-      const suspendedTurnId = event.metaData?.turnId ? String(event.metaData.turnId) : null;
-      if (suspendedTurnId && session.turns?.[suspendedTurnId]) session.turns[suspendedTurnId].status = 'WAITING';
-      return;
-    }
-    if (isTerminalEvent(event.type)) {
-      session.runStatus = 'IDLE';
-    }
-  };
-
+  // ---------- 用量审计快照（事件流上的旁路消费） ----------
   /**
    * 收下会话级流上的用量审计快照（`token_audit_snapshot`）。
    *
-   * <p><b>为什么在 `onEvent` 里最早分流</b>：本事件不属于聊天渲染状态机（无 turnId、无正文、不进
-   * streamRouter），只喂给面板的响应式存储。它放在 `acceptsChatEvent` 之前是刻意的 ——
+   * <p><b>为什么要在状态机之前分流</b>：本事件不属于聊天渲染状态机（无 turnId、无正文、不进
+   * streamRouter），只喂给面板的响应式存储。它放在 {@code acceptsChatEvent} 之前是刻意的 ——
    * 那个过滤器按 invalidatedTurnIds 判轮次归属，本事件根本没有轮次；将来过滤器若收紧成
    * 「无 turnId 即丢弃」，面板会静默失去实时性，而这里不会。</p>
    *
@@ -442,12 +337,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    * 等它建好再回填 —— 用闭包引用会撞上 TDZ。</p>
    */
   let navigateToSession: ((sessionId: string) => void) | null = null;
-
-  /**
-   * 系统自动改名的落地委托：同样是「{@link useChatSessionList} 建好才回填」的时序，
-   * 命名事件可能在列表创建之前到达（首条消息受理与回填几乎是同时发生的）。
-   */
-  let applyAutoSessionName: ((id: string, name: string) => void) | null = null;
 
   /** 任务结果通知（只在窗口不在前台时真正弹出，闸门由 composable 内部管）。 */
   const desktopNotify = useDesktopNotification({
@@ -488,166 +377,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     );
   }
 
-  /**
-   * 会话级流：发送只做同步受理、不带流，正文与工具轨迹全部由这条流下发。
-   *
-   * <p>连接按<b>根会话</b>共享并计数：主视图与子会话抽屉可能同时看同一会话，
-   * 对同一根开两条连接会让同一事件双投、正文增量双写。</p>
-
-   */
-  const sessionEventStream = new SessionEventStream({
-    onBackgroundTaskChanged: (event) => {
-      backgroundTasks.onTaskChanged(event);
-      subTaskProgress.onTaskChanged(event);
-    },
-    onBackgroundTaskOutput: (event) => { backgroundTasks.onOutput(event); },
-    onTerminalOutput: (event) => { streamRouter.consumeTerminalOutput(event); },
-    onPendingQueueChanged: (event) => { pendingQueue.onQueueChanged(event); },
-    onSessionRenamed: (event) => { applyAutoSessionName?.(event.sessionId, event.name); },
-    onEvent: (event) => {
-      // 用量审计快照只喂面板存储，不参与聊天状态机：命中即 return，见 takeTokenAuditSnapshot 的说明。
-      if (takeTokenAuditSnapshot(event)) return;
-      // 上下文事实同理：它不是本轮对话的正文，进 streamRouter 只会被当成未知事件丢掉。
-      if (contextFacts.accept(event)) return;
-      if (!acceptsChatEvent(currentActiveSession.value, event)) return;
-      checklist.onEvent(event);
-      subTaskProgress.onEvent(event);
-      streamRouter.dispatch(event);
-      if (isRunStatusEvent(event.type)) {
-        applyRunStatusFromEvent(event);
-      }
-      // 终态 / 挂起是本轮不再追加的权威信号：立刻回查一次。
-      // 新口径下回查把所有轮次视图逐轮 upsert（版本拦截旧帧），无需「终结才替换」的开关，
-      // 因此挂起与终态走同一条路径。
-      if (isTerminalEvent(event.type) || event.type === 'EXECUTION_SUSPENDED') {
-        const owner = currentActiveSession.value?.id ?? null;
-        if (owner) {
-          // 状态监听会作废旧查询，等本轮状态变更处理完再回查，避免把自己的请求一并作废。
-          void nextTick(() => {
-            if (!disposed && currentActiveSession.value?.id === owner) void reconcileSessionAfterStream(String(owner));
-          });
-        }
-      }
-      outcomeNotifications.onEvent(event);
-      browserAgentHud.onEvent(event);
-    },
-
-    onConnectionClosed: (sessionId) => {
-      void checklist.refresh();
-      subTaskProgress.refresh();
-      // 掉线也可能意味着「终态事件没收到」：回读权威状态并对齐历史。
-      void reconcileSessionAfterStream(sessionId);
-    },
-    onResubscribed: (rootSessionId) => {
-      void backgroundTasks.refresh();
-      void checklist.refresh();
-      subTaskProgress.refresh();
-      // 断线期间后端发过的事件不会补发：队列必须在这里补一次，否则被消费掉的排队消息
-      // 会一直挂在面板上，直到下一次兜底轮询。
-      void pendingQueue.refresh();
-      // 断线期间服务端不补发：重连成功是唯一能对齐缺口的时机。
-      console.info('[chat] 会话级流重连成功，回查历史对齐:', rootSessionId);
-      void reconcileSessionAfterStream(rootSessionId);
-    },
-    onHealthChange: (_rootSessionId, state) => { streamHealthState.value = state; },
-    scheduleRetry: (handler, delayMs) => scheduleTimeout(handler, delayMs),
-    cancelRetry: (timerId) => cancelScheduledTimeout(timerId),
-  });
-
-  /** 确保该根会话已订阅且就绪（收到 READY）：发送前的硬前置。 */
-  const ensureSubscribed = async (
-    sessionId: string,
-    timeoutMs = SUBSCRIBE_READY_TIMEOUT_MS,
-  ): Promise<boolean> => {
-    if (!isPersistedSessionId(sessionId)) return false;
-    // 连接键必须是根会话 id：看子会话时若按子会话 id 另开一条，同一事件会被双投。
-    // rootSessionId 为 0/null 表示自身即根（后端契约），必须解析成会话自身 id，不能把 '0' 当连接键。
-    const session = currentActiveSession.value;
-    const rootId = session && String(session.id) === String(sessionId)
-      ? resolveRootSessionId(session) ?? String(sessionId)
-      : String(sessionId);
-    // 「发送前确保连接在」是使用前提、不是新增使用者：走 ensure（不计数）。
-    // 这里若用 acquire，引用计数会随发送次数单调增长，切走会话时归不了零 → 连接永远释放不掉。
-    sessionEventStream.ensure(rootId);
-    // 就绪等待必须带上根会话 id：多会话并存时没有「当前连接」，按最近插入的那条解析会等错连接。
-    return sessionEventStream.waitUntilReady(rootId, timeoutMs);
-  };
-
-  /** 连接失败时的重挂入口（界面显式按钮）。 */
-  const handleReconnectStream = (): void => {
-    sessionEventStream.reconnect();
-  };
-
-  // ---------- 发送（同步受理，不读 SSE） ----------
-  let hasOptimisticSend = false;
-  const preparingSend = ref(false);
-  const sending = useChatSending({
-    currentActiveSession,
-    ensureSubscribed,
-    reconnectStream: handleReconnectStream,
-    reconcileSessionAfterStream: (sessionId) =>
-      reconcileSessionAfterStream(sessionId),
-    // 发送链路只接强制贴底：条件吸底留给流式增量的 onScrollFollow。
-    scrollToBottomForce,
-    // 受理被拒时必须回读权威 runStatus：受理失败后本地无从得知真实状态，
-    // 不回读就会让界面停留在错误的执行态（卡在「生成中」或误显示空闲）。
-    onSendFailure: (sessionId) => {
-      // 受理被拒 ⇒ 本地那条乐观气泡后端并不存在（没进 transcript、也没进模型上下文），
-      // 必须打上「未发送」，否则界面会把一条幽灵呈现成已发送。
-      if (hasOptimisticSend && String(currentActiveSession.value?.id) === sessionId) {
-        streamRouter.markUserMessageUnsent();
-      }
-      if (isPersistedSessionId(sessionId)) {
-        void reconcileSessionAfterStream(sessionId);
-      }
-    },
-  });
-
-  /**
-   * 订阅生命周期：进入会话就挂上流。
-   *
-   * <p>新模型下流跟页面走，完成 / 失败 / 停止都<b>不</b>关流（只改执行状态），
-   * 所以这里不再有「挂起才订阅」的条件。切走时释放引用，计数归零才 abort。</p>
-   */
-  watch(
-    () => {
-      const session = currentActiveSession.value;
-      if (!session || !isPersistedSessionId(session.id)) return null;
-      // 根会话 id：看子会话抽屉时也订阅到同一个根，避免同一事件双投。
-      // rootSessionId 为 0/null 表示自身即根，解析结果即会话自身 id。
-      return resolveRootSessionId(session);
-    },
-    (rootId, previousRootId) => {
-      if (previousRootId && previousRootId !== rootId) {
-        sessionEventStream.release(previousRootId);
-      }
-      if (!rootId) return;
-      sessionEventStream.acquire(rootId);
-      // 「进入会话」回查：无条件执行。用户切走时执行仍在跑、跑完时没人收终态事件，
-      // 这里是对齐这类场景的唯一入口，不能只在「检测到掉线」时才做。
-      invalidateReconcile();
-      void reconcileSessionAfterStream(rootId);
-    },
-    { immediate: true },
-  );
-
-  /**
-   * 执行状态变化：作废在途回查响应（它们属于旧状态的世界），并在转终态时对齐一次。
-   */
-  watch(
-    () => currentActiveSession.value?.runStatus,
-    (status, previous) => {
-      if (status === previous) return;
-      invalidateReconcile();
-      if (!isSessionRunning(String(status))) {
-        browserAgentHud.release();
-        const owner = currentActiveSession.value?.id ?? null;
-        if (owner) {
-          void reconcileSessionAfterStream(String(owner));
-        }
-      }
-    },
-  );
 
   /**
    * 把输入区的界面事件翻译成请求命令。
@@ -673,29 +402,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       inputSchemas: inputSchemas.length ? inputSchemas : undefined,
     };
   };
-
-  const executionControls = useChatExecutionControls({
-    session: currentActiveSession,
-    isSubmitting: computed(() => sending.isSubmitting.value),
-    ensureSubscribed,
-    reconcile: reconcileSessionAfterStream,
-    buildCommand: text => buildCommand(text, false, []),
-    onResendAccepted: session => {
-      if (currentActiveSession.value?.id !== session.id) return;
-      invalidateReconcile();
-      streamRouter.bindRootSession(null);
-      streamRouter.bindRootSession(session);
-    },
-  });
-
-  /**
-   * 暂停态输入区的恢复动作条：会话挂起且无待审批卡片时注入输入区。
-   *
-   * <p>展示判据与「恢复执行」共用 executionControls 的同一份判定，不在这里另写一遍。</p>
-   */
-  const pausedActions = computed(() => executionControls.paused.value
-    ? { resuming: executionControls.isResuming.value, resume: executionControls.resume }
-    : null);
 
   const handleUpdateAgent = collaboration.handleUpdateAgent;
 
@@ -769,17 +475,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   };
 
   /**
-   * 撤掉一条本地乐观提问。
-   *
-   * <p>两个入口都需要它：受理回执是「待发送」（正文由队列接口呈现），
-   * 以及用户取消后命令根本没发出去（正文在服务端不存在）。</p>
-   */
-  const dropOptimisticMessage = (session: ChatSession, message: ChatMessage): void => {
-    const index = session.messages.findIndex(item => item.id === message.id);
-    if (index >= 0) session.messages.splice(index, 1);
-  };
-
-  /**
    * 一条消息被服务端受理后，会话自身的对齐：摘掉草稿标识 + 列表以库为准。
    *
    * <p>两条受理路径共用这一份 —— 输入区发送，以及本端没有参与发送的旁路投递（行评论送审）。
@@ -817,6 +512,9 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       void reconcileSessionAfterStream(target);
     }
   };
+
+  /** 发送编排在途：POST 展开前擋住连点（与内核的 isSubmitting 不同，它含草稿会话建立等本地等待）。 */
+  const preparingSend = ref(false);
 
   const handleSendMessage = async (
     text: string,
@@ -866,7 +564,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       const optimistic = showOptimistic
         ? streamRouter.pushUserMessage(text, imageUrls, optimisticAttachments, submittedSchemas)
         : undefined;
-      hasOptimisticSend = !!optimistic;
+      setOptimisticSend(!!optimistic);
       // 「用户刚发了消息」是明确意图，必须在这里贴底：乐观气泡是原地 push，messages 数组引用不变，
       // 下面那段 watch(displayedMessages) 收不到这次变化（它连「最后一条是 user」都判断不到）。
       // 在发送动作上强制贴底，顺带把 shouldAutoScroll 打开，后续运行骨架与流式增量才会继续跟随。
@@ -933,7 +631,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     } finally {
       // 占位只在「没交接出去」的出口撤（失败 / 取消 / 停止）；已交接的由快照撤。
       pendingQueue.endLocalEnqueue();
-      hasOptimisticSend = false;
+      setOptimisticSend(false);
       preparingSend.value = false;
     }
   };
@@ -999,47 +697,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     await handleSendMessage(text, false);
   };
 
-  /**
-   * 用决策回执携带的权威 VO 就地更新卡片（根会话 + 子会话）。
-   *
-   * <p>请求失败时**不得**走到这里：卡片状态一律以回执与后续 v3 事件为准，绝不擅自改写业务状态。</p>
-   */
-  const applyCardReceipt = (receipt: ToolCallDecisionReceipt): void => {
-    const updated = receipt?.toolCall;
-    if (!updated || updated.id == null) return;
-    const updatedId = String(updated.id);
-    for (const session of localSessions.value) {
-      for (const target of [session, ...(session.subSessions || [])]) {
-        for (const message of target.messages || []) {
-          if (!message.promptCards?.length) continue;
-          const idx = message.promptCards.findIndex(card => String(card.id) === updatedId);
-          if (idx >= 0) message.promptCards[idx] = updated;
-        }
-      }
-    }
-  };
-
-  /**
-   * 卡片决策提交（人工在环唯一入口）。
-   *
-   * <p>统一走 {@link chatApi.decideToolCall} → {@code ToolCallAPI.decide}（幂等 commandId +
-   * expectedVersion 冲突判定）；成功后用回执携带的权威 VO 更新卡片，失败则把异常抛回卡片组件
-   * 展示错误（不在此吞掉，也不改卡片业务状态）。由 ChatView 通过 {@link DECIDE_TOOL_CALL_KEY} 注入。</p>
-   */
-  const decideToolCall: ToolDecisionHandler = async (payload) => {
-    const receipt = await chatApi.decideToolCall(payload);
-    applyCardReceipt(receipt);
-    return receipt;
-  };
-
-  const answerChoices: ChoiceAnswersHandler = async (payload) => {
-    const receipt = await chatApi.answerChoices(payload);
-    for (const toolCall of receipt.toolCalls) {
-      applyCardReceipt({ ...receipt, decision: 'ANSWERED', toolCall });
-    }
-    return receipt;
-  };
-
   // ---------- 会话列表 ----------
   const sessionList = useChatSessionList({
     localSessions,
@@ -1070,8 +727,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
   // 会话列表就绪后回填通知跳转入口：用户点通知 → 切到产生该通知的会话
   navigateToSession = (sessionId: string) => { void sessionList.handleSelectSession(sessionId); };
-  // 自动改名同理：事件流先于列表创建，回填后即可把模型起好的名字落到本地那一条。
-  applyAutoSessionName = (id: string, name: string) => { sessionList.applySessionRenamed(id, name); };
 
   const handleSelectSidebarSession = useSidebarSessionSelection({
     sessions: localSessions,
@@ -1083,46 +738,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
 
   // ---------- 展示层派生（续） ----------
-  /** 上下文用量指示器数据（输入框模型选择器左侧展示）。phase/band 供「压缩中」标签按档位消费。 */
-  const contextUsageIndicator = computed<{
-    usedTokens: number;
-    maxTokens: number | null;
-    ratio: number | null;
-    phase?: string;
-    band?: string;
-  }>(() => {
-    const session = currentActiveSession.value;
-    const usage = session ? chatSessionStore.getContextUsage(session.id) : null;
-    // 缺一律走「暂无统计」而非 0：存储层刻意保留 null 表示未采集，视图层抹平会让「未采集」显示成「0」。
-    const usedTokens = usage?.tokenCount ?? session?.contextTokenCount ?? 0;
-    // 分母只认上下文窗口，第三级 userConfig.maxTokens 是「输出上限」，语义不同（详见报告 BE-7）。
-    const maxTokens = usage?.maxTokens ?? session?.contextMaxTokens ?? null;
-    const ratio = usage?.ratio ?? (maxTokens && maxTokens > 0 ? usedTokens / maxTokens : (session?.contextRatio ?? null));
-    return resolveContextUsageWindow(
-      { usedTokens, maxTokens, ratio, phase: usage?.phase, band: usage?.band },
-      // 吃当前档位的输入预算：换档位后框架下一次用量上报前，环的分母与占比已经按新窗口算。
-      userConfig.contextWindowTokens,
-    );
-  });
-
-  const lastAssistantIndex = computed(() => {
-    const msgs = displayedMessages.value;
-    if (!msgs || msgs.length === 0) return -1;
-    for (let i = msgs.length - 1; i >= 0; i--) {
-      if (msgs[i].role === 'assistant') return i;
-    }
-    return -1;
-  });
-
-  /**
-   * 消息 → 所属回答组的映射（主会话渲染用）。
-   *
-   * <p>每条消息按 turnId 从会话轮次表（{@link ChatSession.turns}）解析权威摘要，供气泡工具条
-   * 展示 token / 模型 / 耗时 / 状态；同时标出「这条消息是不是它所在组的最后一条」。</p>
-   */
-  const messageTurnMap = computed(() =>
-    buildMessageTurnMap(displayedMessages.value, currentActiveSession.value?.turns),
-  );
+  /** 上下文用量指示器数据（输入框模型选择器左侧展示）：内核同一份派生，此处只换个对外名字。 */
+  const contextUsageIndicator = core.contextUsage;
 
   /** 对外透传团队委派子会话面板。 */
   const activeSubSessionTurnMap = subSession.activeSubSessionTurnMap;
@@ -1143,37 +760,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     const active = currentActiveSession.value;
     if (!active) return true;
     return active.isDraft === true;
-  });
-
-  // 消息数组变化时的滚动跟随（触顶前置插入不滚到底）。
-  //
-  // 注意这条 watch 只能覆盖「数组被整体替换」的情形：displayedMessages 在无运行骨架时直接返回
-  // session.messages 本体，乐观提问用 push 原地追加，引用不变 ⇒ 这里一次都不会触发。
-  // 所以「用户发消息后必须贴底」由发送链路自己调 scrollToBottomForce() 负责，
-  // 下面 role === 'user' 那一支只兜历史/对账这类整体替换进来的提问。
-  watch(displayedMessages, (newMsgs) => {
-    if (isLoadingMoreHistory.value) return;
-    if (!newMsgs || newMsgs.length === 0) return;
-
-    const firstId = newMsgs[0]?.id;
-    const lastId = newMsgs[newMsgs.length - 1]?.id;
-
-    // 如果最后一条消息没有改变，但第一条消息改变了，说明是触顶拉取历史消息前置插入，绝对不滚到底部
-    if (lastKnownLastMsgId.value && lastId === lastKnownLastMsgId.value && firstId !== lastKnownFirstMsgId.value) {
-      lastKnownFirstMsgId.value = firstId;
-      return;
-    }
-
-    const isNewMessageAdded = lastKnownLastMsgId.value !== lastId;
-    lastKnownFirstMsgId.value = firstId;
-    lastKnownLastMsgId.value = lastId;
-
-    // 新增了一条消息（如用户刚发出的新消息），强制滚动
-    if (isNewMessageAdded && newMsgs[newMsgs.length - 1]?.role === 'user') {
-      scrollToBottomForce();
-    } else {
-      scrollToBottomIfAuto();
-    }
   });
 
   // ---------- 输入区与团队 ----------
@@ -1202,18 +788,9 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     void userConfig.patch('renderTheme', next, { renderTheme: next });
   };
 
-  // ---------- 组件销毁清理 ----------
+  // ---------- 组件销毁清理（内核自己那一份流与定时器由 useSessionCore 收） ----------
   onBeforeUnmount(() => {
-    disposed = true;
-    // 先作废在途回查，再断流：否则卸载后到达的响应仍会写回已销毁的状态。
-    invalidateReconcile();
-    sessionEventStream.close();
-    streamRouter.flushAll();
-    streamRouter.dispose();
     browserAgentHud.dispose();
-    sending.abortInFlight();
-    pendingTimers.forEach(id => window.clearTimeout(id));
-    pendingTimers.clear();
   });
 
   /**
@@ -1237,90 +814,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    */
   const handleUpdateAccessMode = async (mode: AgentPermissionMode): Promise<void> => {
     await userConfig.patch('permissionMode', mode, {});
-  };
-
-  /**
-   * 手工压缩在途的会话 id（null = 没有压缩在跑）。
-   *
-   * <p>按会话记录而不是布尔值：压缩是几十秒级的模型调用，期间用户完全可能切到别的会话，
-   * 布尔值会把「别的会话在压」显示成「当前会话在压」，还会让当前会话的输入被莫名禁用。</p>
-   */
-  const compactingSessionId = ref<string | number | null>(null);
-  const isCompacting = computed(() => compactingSessionId.value != null
-    && String(compactingSessionId.value) === String(currentActiveSession.value?.id ?? ''));
-
-  /**
-   * 手工压缩当前会话上下文（输入栏 `/compact`）。
-   *
-   * <p><b>为什么把回执直接写进响应式存储</b>：后端返回的就是「最新用量 + 重算后的审计」。
-   * 等 SSE 推送会有一段空窗（面板看着还是压缩前那份），而压缩是用户显式动作，
-   * 没有即时反馈等于让他怀疑按钮没生效。</p>
-   *
-   * <p><b>为什么要占住一个在途标记</b>：压缩不是瞬时的，没有 loading 的话用户只会反复点，
-   * 而后端第二次必然以「会话在执行中」或「用量不足 20%」拒绝 —— 看着像功能坏了。
-   * 同一时刻只放一次压缩过去，重入直接忽略。</p>
-   *
-   * <p>失败一律以异常/错误文案返回给用户：不静默、不乐观改写本地状态 ——
-   * 后端拒绝的理由（用量不足 20%、会话在执行中、没有可压缩的执行）只有它知道。</p>
-   */
-  const handleCompactContext = async (): Promise<void> => {
-    const session = currentActiveSession.value;
-    if (!session?.id) {
-      void notice(t('chat.compact.noSession'));
-      return;
-    }
-    if (isSessionRunning(session.runStatus)) {
-      void notice(t('chat.compact.busy'));
-      return;
-    }
-    if (compactingSessionId.value != null) return;
-    const sessionId = session.id;
-    compactingSessionId.value = sessionId;
-    try {
-      const result = await AgentAPI.compactContext(sessionId);
-      // 拒绝理由只有后端知道（用量不足 20%、会话在执行中、快照已回收）。
-      // 必须转成带 rawMessage 的 ApiError：包装成普通 Error 会让 resolveUserFacingMessage
-      // 把它当成未知异常，退回「压缩失败」，用户永远看不到真实原因。
-      if (!result) throw new Error(t('chat.compact.failed'));
-      const refusal = classifyResult(result);
-      if (refusal) throw refusal;
-      const data = result.data;
-      if (data?.audit) recordTokenAuditSnapshot(data.audit, session.id);
-      const tokenCount = toTokenAuditNumber(data?.tokensAfter);
-      const maxTokens = toTokenAuditNumber(data?.audit?.liveMaxTokens) ?? session.contextMaxTokens ?? null;
-      if (typeof tokenCount === 'number') {
-        chatSessionStore.setContextUsage(session.id, {
-          phase: 'SQUEEZE_COMPLETED',
-          band: 'SUMMARY',
-          tokenCount,
-          maxTokens: maxTokens ?? undefined,
-          ratio: maxTokens && maxTokens > 0 ? tokenCount / maxTokens : undefined,
-        });
-      }
-      if (data?.compacted === false) {
-        // 拒绝也可能带着后端刚量到的真实用量：界面环若停在旧数字，用户会反复点同一个按钮、
-        // 每次都得到同一句拒绝。只纠正用量，绝不标成「已压缩」（phase=UPDATE 是纯遥测）。
-        const measuredTokens = toTokenAuditNumber(data.tokensBefore);
-        const measuredMax = toTokenAuditNumber(data.maxTokens) ?? session.contextMaxTokens ?? null;
-        const measuredRatio = typeof data.ratio === 'number'
-          ? data.ratio
-          : measuredTokens !== null && measuredMax ? measuredTokens / measuredMax : undefined;
-        if (measuredTokens !== null) {
-          chatSessionStore.setContextUsage(session.id, {
-            phase: 'UPDATE',
-            tokenCount: measuredTokens,
-            maxTokens: measuredMax ?? undefined,
-            ratio: measuredRatio,
-          });
-        }
-        void notice(data.message || t('chat.compact.skipped'));
-      }
-    } catch (err) {
-      void notice(resolveUserFacingMessage(err, t('chat.compact.failed')));
-    } finally {
-      // 只清自己那一份：期间用户切会话并压了另一个，不能把对方的标记抹掉。
-      if (String(compactingSessionId.value) === String(sessionId)) compactingSessionId.value = null;
-    }
   };
 
   /**
@@ -1521,7 +1014,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleSessionsRemoved: sessionList.handleSessionsRemoved,
     handleRenameSession: sessionList.handleRenameSession,
     handleTogglePin: sessionList.handleTogglePin,
-    handleExportSession: sessionList.handleExportSession,
+    handleExportSession,
     handleClearCurrentSession: sessionList.handleClearCurrentSession,
     handleClearSessions: sessionList.handleClearSessions,
     // 工作空间操作

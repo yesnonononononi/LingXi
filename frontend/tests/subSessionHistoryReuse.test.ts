@@ -436,8 +436,9 @@ test('主会话回查作废后，不能继续发起子会话回查', async t => 
 });
 
 test('ChatView 将子会话回查接入统一历史回查入口', () => {
+  // 历史回查已收进单会话内核，主视图经扩展钩子把子会话刷新接进去。
   const source = readFileSync(new URL('../src/views/chat/useChatView.ts', import.meta.url), 'utf8');
-  assert.match(source, /reconcileSubSessions:\s*subSession\.refreshViewedSubSessionHistory/);
+  assert.match(source, /reconcileSubSessions:\s*ownerSessionId\s*=>\s*subSession\.refreshViewedSubSessionHistory\(ownerSessionId\)/);
 });
 
 test('后台补齐不隐藏已有轨迹，刷新后的游标仍可加载断线期间遗漏的更早轮次', async t => {

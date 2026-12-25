@@ -222,7 +222,9 @@ test('5. 补偿 stop 失败：必须可见，且不得把异常抛给调用链',
 
 test('6. 视图层：取消导致命令未发出时必须回滚乐观气泡', () => {
   const source = readFileSync(new URL('../src/views/chat/useChatView.ts', import.meta.url), 'utf8');
-  assert.match(source, /const dropOptimisticMessage = /, '缺少乐观气泡回滚helper');
+  // 回滚 helper 已收进单会话内核（主视图、侧栏对话、分屏同一份实现），调用仍在发送编排里。
+  const core = readFileSync(new URL('../src/views/chat/useSessionCore.ts', import.meta.url), 'utf8');
+  assert.match(core, /const dropOptimisticMessage = /, '缺少乐观气泡回滚helper');
   assert.match(
     source,
     /if \(sending\.cancelRequested\.value && optimistic\) dropOptimisticMessage\(/,

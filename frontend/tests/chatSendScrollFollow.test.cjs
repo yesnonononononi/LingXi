@@ -129,9 +129,10 @@ test('发送链路不得接条件吸底：只在乐观气泡插入处强制贴�
     '乐观气泡插入后必须显式 scrollToBottomForce()',
   );
 
-  const sendingIndex = source.indexOf('useChatSending({');
-  assert.ok(sendingIndex >= 0, '发送链路必须仍通过 useChatSending 提交');
-  const sendingBlock = source.slice(sendingIndex, source.indexOf('\n  });', sendingIndex));
+  const sendingIndex = readSource('views/chat/useSessionCore.ts').indexOf('useChatSending({');
+  assert.ok(sendingIndex >= 0, '发送链路必须仍通过 useChatSending 提交（内核里的唯一一份实现）');
+  const coreSource = readSource('views/chat/useSessionCore.ts');
+  const sendingBlock = coreSource.slice(sendingIndex, coreSource.indexOf('\n  });', sendingIndex));
   assert.match(sendingBlock, /\n\s+scrollToBottomForce,/, 'useChatSending 必须接强制贴底');
   assert.doesNotMatch(sendingBlock, /\n\s+scrollToBottom[,:]/, '不许把条件吸底接进发送链路');
 });
@@ -196,8 +197,8 @@ test('主会话与侧栏的会话载入都接统一的初始落点', () => {
     '主会话详情载入完成后必须调用初始落点',
   );
 
-  // 侧栏：loadSession 的 finally 里同样接上了 —— 这正是缺陷所在的那一处。
-  const sideSource = readSource('views/chat/useSideChat.ts');
+  // 侧栏 / 分屏：loadSession 的 finally 里同样接上了 —— 面板的载入实现现在与分屏同一份。
+  const sideSource = readSource('views/chat/useSessionPaneChat.ts');
   const loadSessionBlock = sideSource.slice(sideSource.indexOf('const loadSession = async'));
   const finallyIndex = loadSessionBlock.indexOf('} finally {');
   assert.ok(finallyIndex > 0, 'loadSession 必须仍有 finally 块');

@@ -84,16 +84,18 @@ test('接线守卫：拒稿路径打标、气泡渲染未发送态、重发贯�
     return source;
   };
   const useChatView = read('../src/views/chat/useChatView.ts');
+  // 发送与拒稿打标已收进单会话内核（主视图、侧栏对话、分屏同一份实现）。
+  const core = read('../src/views/chat/useSessionCore.ts');
   const item = read('../src/components/chat/ChatMessageItem.vue');
   const list = read('../src/components/chat/ChatMessageList.vue');
   const view = read('../src/views/chat/ChatView.vue');
   const router = read('../src/views/chat/streamSessionRouter.ts');
 
   // 金丝雀：先证明关键锚点确实存在，否则下面的「包含」断言可能因为改名而假绿
-  assert.match(useChatView, /onSendFailure:/, '未找到 onSendFailure 处理器');
+  assert.match(core, /onSendFailure:/, '未找到 onSendFailure 处理器');
   assert.match(router, /markUserMessageUnsent/, '路由器未暴露标记能力');
 
-  assert.match(useChatView, /streamRouter\.markUserMessageUnsent\(\)/,
+  assert.match(core, /streamRouter\.markUserMessageUnsent\(\)/,
     '受理被拒时必须把本地气泡标成未发送（否则幽灵会被当成已发送）');
   assert.match(item, /data-testid="unsent-badge"/, '用户气泡缺少「未发送」标识');
   assert.match(item, /emit\('resendUnsent', props\.message\.id\)/, '缺少重发入口');

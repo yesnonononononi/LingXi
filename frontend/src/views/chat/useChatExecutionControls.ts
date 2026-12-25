@@ -1,7 +1,6 @@
 import {computed, type ComputedRef, onScopeDispose, reactive, ref, watch} from 'vue';
 import {AgentAPI} from '../../services/agent';
 import type {ChatAcceptance, ChatMessage, ChatSession} from '../../types/chat';
-import type {ChatCommand} from '../../services/dto/chat_command';
 import type {ResendAttachmentEdit} from '../../services/dto/resend_command';
 import {isOk} from '../../utils/api';
 import {t} from '../../i18n';
@@ -20,7 +19,6 @@ interface Options {
   isSubmitting: ComputedRef<boolean>;
   ensureSubscribed: (sessionId: string) => Promise<boolean>;
   reconcile: (sessionId: string) => Promise<void>;
-  buildCommand: (text: string) => ChatCommand;
   onResendAccepted: (session: ChatSession, receipt: ChatAcceptance) => void;
 }
 

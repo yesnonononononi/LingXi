@@ -28,6 +28,7 @@ const COMMAND_PARSER = 'src/utils/chatCommand.ts';
 const INPUT_AREA = 'src/components/chat/ChatInputArea.vue';
 const AGENT_API = 'src/services/agent.ts';
 const CHAT_VIEW = 'src/views/chat/useChatView.ts';
+const SESSION_CORE = 'src/views/chat/useSessionCore.ts';
 
 /** 发送闸门的唯一形态：压缩在途与文件提及解析中都会改写正文，两者共用一个判定。 */
 const SEND_GATE = 'if (props.isCompacting || fileMention.resolving.value) return false;';
@@ -234,13 +235,14 @@ function extractIfBlock(source: string, anchor: string): string {
  * 只有转成带 `rawMessage` 的 `ApiError`，中文业务文案才会原样透出。</p>
  */
 test('压缩被拒不吞后端文案：业务拒绝转 ApiError，而不是普通 Error', () => {
-  const source = readMutantSource(CHAT_VIEW, mutation, CHAT_VIEW_MUTATIONS);
-  const body = extractFunctionBody(source, 'const handleCompactContext = async (): Promise<void> => {');
+  const coreSource = readMutantSource(SESSION_CORE, mutation, CHAT_VIEW_MUTATIONS);
+  const body = extractFunctionBody(coreSource, 'const handleCompactContext = async (): Promise<void> => {');
   assert.ok(body.includes('classifyResult(result)'), '业务拒绝必须转成带 rawMessage 的 ApiError');
   assert.ok(body.includes('if (refusal) throw refusal;'), '拒绝必须原样抛出，不能吞掉');
   assert.ok(!body.includes('new Error(result?.errMsg'), '把 errMsg 包成普通 Error 会被兜底文案吃掉');
   // 同一缺陷模式在「设置目标」上也要钉住：只修一处等于漏修。
-  const goal = extractFunctionBody(source, 'const handleSetGoal = async (goalText: string): Promise<void> => {');
+  const viewSource = readMutantSource(CHAT_VIEW, mutation, CHAT_VIEW_MUTATIONS);
+  const goal = extractFunctionBody(viewSource, 'const handleSetGoal = async (goalText: string): Promise<void> => {');
   assert.ok(goal.includes('classifyResult(result)'), '设置目标的拒绝同样要透出后端文案');
   assert.ok(!goal.includes('new Error(result?.errMsg'), '设置目标不得把 errMsg 包成普通 Error');
 });
@@ -279,7 +281,7 @@ function extractFunctionBody(source: string, anchor: string): string {
  * maxTokens / ratio}，界面据此纠正读数 —— 但绝不能标成「已压缩」，那是在撒谎。</p>
  */
 test('压缩被拒时把后端量到的真实用量刷回环上：只纠正用量，不冒充已压缩', () => {
-  const source = readMutantSource(CHAT_VIEW, mutation, CHAT_VIEW_MUTATIONS);
+  const source = readMutantSource(SESSION_CORE, mutation, CHAT_VIEW_MUTATIONS);
   const body = extractFunctionBody(source, 'const handleCompactContext = async (): Promise<void> => {');
   const refusalStart = body.indexOf('data?.compacted === false');
   assert.ok(refusalStart > 0, '找不到「本次没压缩」分支');

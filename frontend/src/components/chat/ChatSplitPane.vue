@@ -89,9 +89,12 @@ const {
   executing,
   streamHealthState,
   isSending,
+  isCompacting,
   handleSendMessage,
   handleResendUnsent,
   handleStopGeneration,
+  handleCompactContext,
+  handleExportSession,
   executionControls,
   pausedActions,
   uploadImage,
@@ -184,10 +187,10 @@ const handleUpdateAccessMode = (mode: AgentPermissionMode): void => {
 };
 
 /**
- * 分屏不提供的斜杠命令：目标 / 压缩 / 导出都挂在主视图的会话上（草稿会话幂等建、用量与审计回写、
- * 导出走后端下载），分屏自己发不出来。菜单里不列，避免「点了没反应」。
+ * 分屏不提供的斜杠命令：`/goal` 依赖草稿会话与主视图目标态，分屏不展示目标徽标。
+ * 菜单里不列，手打回车也拦下，避免「点了没反应」。
  */
-const UNAVAILABLE_COMMANDS = ['goal', 'compact', 'export'] as const;
+const UNAVAILABLE_COMMANDS = ['goal'] as const;
 
 const handleUpdateModel = (modelId: string | number) => {
   // 与主视图同一口径：模型是全局配置（user_configs），这里改它等于改「本实例选中的模型」。
@@ -336,6 +339,7 @@ const handleInputSend = (
       <ChatInputArea
         ref="inputAreaRef"
         :isSending="isSending"
+        :isCompacting="isCompacting"
         :pausedActions="pausedActions"
         :uploadDraftImage="uploadImage"
         :deleteDraftImage="deleteImage"
@@ -359,6 +363,8 @@ const handleInputSend = (
         :bindingLocked="bindingLocked"
         :selectedAgentId="selectedAgentId"
         @sendMessage="handleInputSend"
+        @compactContext="handleCompactContext"
+        @exportSession="handleExportSession"
         @stopGeneration="handleStopGeneration"
         @updateModel="handleUpdateModel"
         @updateReasoningEffort="handleUpdateReasoningEffort"

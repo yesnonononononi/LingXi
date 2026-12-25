@@ -148,8 +148,11 @@ const {
   models,
   streamHealthState,
   isSending,
+  isCompacting,
   handleSendMessage,
   handleStopGeneration,
+  handleCompactContext,
+  handleExportSession,
   uploadImage,
   deleteImage,
   uploadAttachment,
@@ -226,10 +229,9 @@ const handleUpdateAccessMode = (mode: AgentPermissionMode): void => {
 };
 
 /**
- * 侧栏不提供的斜杠命令：目标 / 压缩 / 导出挂在主视图的会话上（草稿会话幂等建、用量与审计回写、
- * 导出走后端下载），侧栏自己发不出来；侧栏对话也不再套一层侧栏对话。
+ * 侧栏不提供的斜杠命令：`/goal` 挂在主视图目标态，侧栏不展示目标徽标；侧栏对话也不再套一层侧栏对话。
  */
-const UNAVAILABLE_COMMANDS = ['goal', 'compact', 'export', 'side-chat'] as const;
+const UNAVAILABLE_COMMANDS = ['goal', 'side-chat'] as const;
 
 const sourceLabel = computed(() => props.sourceIsSubSession
   ? t('chat.sideChat.subSessionSource', {name: props.sourceTitle || props.sourceSessionId})
@@ -481,6 +483,7 @@ const handleInputSend = (
         <ChatInputArea
           ref="inputAreaRef"
           :isSending="isSending"
+          :isCompacting="isCompacting"
           :uploadDraftImage="uploadImage"
           :deleteDraftImage="deleteImage"
           :uploadAttachment="uploadAttachment"
@@ -503,6 +506,8 @@ const handleInputSend = (
           :bindingLocked="bindingLocked"
           :selectedAgentId="selectedAgentId"
           @sendMessage="handleInputSend"
+          @compactContext="handleCompactContext"
+          @exportSession="handleExportSession"
           @stopGeneration="handleStopGeneration"
           @updateModel="handleUpdateModel"
           @updateReasoningEffort="handleUpdateReasoningEffort"

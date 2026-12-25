@@ -51,7 +51,6 @@ function fixture() {
   const controls = scope.run(() => useChatExecutionControls({
     session: computed(() => current.value), isSubmitting: computed(() => false),
     ensureSubscribed: id => ready(id), reconcile: async id => { reconciled.push(id); },
-    buildCommand: input => ({ input, sessionId: current.value.id, workspaceId: 0, agentId: 0, workDir: '', plan: false }),
     onResendAccepted: () => {},
   }))!;
   return { current, scope, controls, reconciled, setReady: (fn: typeof ready) => { ready = fn; } };

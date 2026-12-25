@@ -96,12 +96,11 @@ test('切换成员作废迟到的任务与清单，旧输出也必须清除', as
 
 test('主视图转交事件与重连回查，并把子会话数据源交给底部胶囊', () => {
   const read = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
+  // 事件流与重连已收进单会话内核，主视图通过扩展钩子把两口交给子会话任务进度。
   const view = read('../src/views/chat/useChatView.ts');
-  assert.match(view, /onBackgroundTaskChanged:\s*\(event\)\s*=>\s*\{[^}]*subTaskProgress\.onTaskChanged\(event\)/);
-  assert.match(view, /onEvent:\s*\(event\)\s*=>\s*\{[^}]*subTaskProgress\.onEvent\(event\)/);
-  for (const callback of ['onConnectionClosed', 'onResubscribed']) {
-    assert.match(view, new RegExp(`${callback}:\\s*\\([^)]*\\)\\s*=>\\s*\\{[^}]*subTaskProgress\\.refresh\\(\\)`));
-  }
+  assert.match(view, /onBackgroundTaskEvent:\s*\(event\)\s*=>\s*\{?\s*subTaskProgress\.onTaskChanged\(event\)/);
+  assert.match(view, /onEventAfterDispatch:\s*\(event\)\s*=>\s*\{[^}]*subTaskProgress\.onEvent\(event\)/);
+  assert.match(view, /onStreamSettled:\s*\([^)]*\){0,2}\s*=>\s*\{[^}]*subTaskProgress\.refresh\(\)/);
   assert.match(read('../src/views/chat/ChatView.vue'), /:taskProgress="subTaskProgress"/);
   const side = read('../src/components/chat/SubAgentSidePanel.vue');
   assert.match(side, /<TaskProgressDock[^>]*:background="taskProgress\.background"[^>]*:checklist="taskProgress\.checklist"[^>]*:executing="activeItem\.status === 'running'"/);
