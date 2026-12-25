@@ -4,7 +4,7 @@ import type {BlockStatus, ToolBlock, TurnViewVO} from '../../types/block';
 import {parseVersion} from '../../types/block';
 import type {ChatMessage, MessageAttachment, ToolCallTrace} from '../../types/chat';
 import {cloneInputSchemas} from '../../types/chatInputSchema';
-import {resolveToolCategory} from '../../utils/toolMeta';
+import {resolveToolCategory, TOOL_CATEGORY} from '../../utils/toolMeta';
 import {toObject} from '../../utils/json';
 import {parseToolDiff} from '../../utils/toolDiff';
 import {
@@ -45,8 +45,9 @@ function toolStatus(status: BlockStatus): ToolCallTrace['status'] {
 
 /** 工具块 → 工具调用轨迹。 */
 function toToolTrace(block: ToolBlock): ToolCallTrace {
+  const isExternal = block.isExternal === true;
   const argsObj = toObject(block.arguments ?? '{}', {});
-  const diff = parseToolDiff({ toolName: block.toolName, result: block.output ?? undefined });
+  const diff = isExternal ? null : parseToolDiff({ toolName: block.toolName, result: block.output ?? undefined });
   return {
     id: block.toolCallId,
     version: block.version == null ? undefined : parseVersion(block.version),
@@ -55,9 +56,9 @@ function toToolTrace(block: ToolBlock): ToolCallTrace {
     query: block.arguments ?? undefined,
     result: block.output ?? undefined,
     status: toolStatus(block.status),
-    category: resolveToolCategory(block.toolName),
-    plusLines: block.plusLines ?? diff?.plusLines ?? undefined,
-    minusLines: block.minusLines ?? diff?.minusLines ?? undefined,
+    category: isExternal ? TOOL_CATEGORY.DEFAULT : resolveToolCategory(block.toolName),
+    plusLines: isExternal ? undefined : (block.plusLines ?? diff?.plusLines ?? undefined),
+    minusLines: isExternal ? undefined : (block.minusLines ?? diff?.minusLines ?? undefined),
     // 行号只在后端持久化的 fileEdit 里有：缺了就让行号列留空，不拿别的数字凑。
     oldStartLine: block.oldStartLine ?? undefined,
     oldEndLine: block.oldEndLine ?? undefined,
@@ -70,7 +71,7 @@ function toToolTrace(block: ToolBlock): ToolCallTrace {
     outputTruncated: block.truncated ?? undefined,
     // 执行标识是取差异的路径段：缺了它历史里的编辑行点不出差异。
     executionId: block.executionId ?? undefined,
-    shouldShowArgv: block.shouldShowArgv ?? undefined,
+    isExternal: block.isExternal ?? undefined,
     order: block.order,
     responseId: block.responseId,
   };

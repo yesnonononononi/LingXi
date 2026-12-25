@@ -13,7 +13,8 @@ import {TOOL_CATEGORY, hasFilePathTarget} from '../src/utils/toolMeta';
 import {
     canExpandToolRow,
     cleanDisplayPath,
-    formatThoughtTitle,
+    formatExternalToolPayload,
+  formatThoughtTitle,
     isMutationApplied,
     isToolInProgress,
     resolveToolRowDiff,
@@ -205,4 +206,16 @@ test('visibleDiffSides：0 侧不单独出现，两侧都为 0 整块不显示',
   assert.deepEqual(visibleDiffSides({plusLines: 4, minusLines: 0}), {plusLines: 4, minusLines: undefined});
   assert.equal(visibleDiffSides({plusLines: 0, minusLines: 0}), null, '没有改动就不显示 +0 −0');
   assert.equal(visibleDiffSides(null), null);
+});
+
+test('外部 ACP 工具隔离：同名工具不套内置元信息/diff/折叠限制，且格式化原始 JSON', () => {
+  const externalRead = {
+    ...tool(AgentToolName.ReadFile, { args: { path: 'D:\\repo\\a.ts' }, status: 'calling' }),
+    isExternal: true,
+  };
+  assert.equal(canExpandToolRow(externalRead.toolName, externalRead.status, externalRead.isExternal), true);
+  assert.equal(resolveToolRowMeta(externalRead).targetText, '');
+  assert.equal(resolveToolRowDiff(externalRead), null);
+  assert.equal(formatExternalToolPayload('{"a":1}'), '{\n  "a": 1\n}');
+  assert.equal(formatExternalToolPayload('plain text'), 'plain text');
 });

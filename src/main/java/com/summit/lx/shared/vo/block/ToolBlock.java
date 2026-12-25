@@ -55,8 +55,8 @@ public record ToolBlock(
          * 此时以上面四个行号为准。
          */
         @JsonProperty("editRanges") List<EditRange> editRanges,
-        /** 是否允许前端直接展示该工具的原始入参（由后端统一判定，覆盖特定内置工具与外部 ACP 工具）。 */
-        @JsonProperty("shouldShowArgv") boolean shouldShowArgv
+        /** 是否来自外部 ACP 代理的工具调用（避免同名外部工具被前端误当成内置工具渲染）。 */
+        @JsonProperty("isExternal") boolean isExternal
 ) implements Block {
 
     /** 一处编辑的行号区间，{@code 0} 表示该侧不存在。 */
@@ -131,7 +131,7 @@ public record ToolBlock(
         private Integer exitCode;
         private Boolean truncated;
         private List<EditRange> editRanges;
-        private boolean shouldShowArgv;
+        private boolean isExternal;
 
         private Builder() {
         }
@@ -236,15 +236,15 @@ public record ToolBlock(
             return this;
         }
 
-        public Builder shouldShowArgv(boolean shouldShowArgv) {
-            this.shouldShowArgv = shouldShowArgv;
+        public Builder isExternal(boolean isExternal) {
+            this.isExternal = isExternal;
             return this;
         }
 
         public ToolBlock build() {
             return new ToolBlock(blockId, responseId, order, status, toolCallId, toolName, arguments,
                     output, plusLines, minusLines, version, oldStartLine, oldEndLine, newStartLine,
-                    newEndLine, fileRecordId, executionId, exitCode, truncated, editRanges, shouldShowArgv);
+                    newEndLine, fileRecordId, executionId, exitCode, truncated, editRanges, isExternal);
         }
     }
 }

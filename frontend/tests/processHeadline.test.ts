@@ -155,3 +155,15 @@ test('与 summarizeProcess 串联：标题、目标与最新活动均来自同�
   assert.equal(live.preview, '');
   assert.equal(live.previewKind, 'none');
 });
+
+test('外部 ACP 工具在过程顶栏原样展示工具名，不按内置名翻译或提取内置目标', async () => {
+  await useLocale('zh-CN');
+  const items = [
+    toolItem('e1', AgentToolName.ReadFile, 0, { isExternal: true, args: { path: 'D:\\repo\\a.ts' } }),
+    toolItem('e2', 'update_steps', 1, { isExternal: true, args: { steps: [] } }),
+  ];
+  const facts = summarizeProcess(items);
+  assert.deepEqual(facts.targets, []);
+  assert.equal(formatProcessHeadline(facts).title, 'read_file、update_steps');
+  assert.equal(formatProcessHeadline(facts, { active: true }).title, 'update_steps');
+});

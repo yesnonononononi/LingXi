@@ -49,9 +49,13 @@ export interface ProcessHeadline {
 function formatTitle(summary: ProcessSummary, active: boolean, maxNames: number): string {
   if (active) {
     const tool = summary.latest?.tool;
-    return tool ? resolveToolRenderName(tool.toolName) : t('tool.category.think');
+    if (!tool) return t('tool.category.think');
+    return tool.isExternal ? tool.toolName : resolveToolRenderName(tool.toolName);
   }
-  const names = [...new Set(summary.toolNames.map(resolveToolRenderName))];
+  const externalSet = summary.externalToolNames?.length ? new Set(summary.externalToolNames) : null;
+  const names = [...new Set(summary.toolNames.map(name => (
+    externalSet?.has(name) ? name : resolveToolRenderName(name)
+  )))];
   if (!names.length) return t('tool.category.think');
   const listed = names.slice(0, maxNames).join(t('chat.process.separator'));
   return names.length > maxNames ? t('chat.process.moreOperations', { names: listed, count: names.length }) : listed;
@@ -65,6 +69,7 @@ function livePreview(summary: ProcessSummary, maxChars: number): Pick<ProcessHea
     return text ? { preview: text, previewKind: 'text' } : { preview: '', previewKind: 'none' };
   }
   if (latest?.tool) {
+    if (latest.tool.isExternal) return { preview: '', previewKind: 'none' };
     const meta = resolveToolMeta({ toolName: latest.tool.toolName, args: latest.tool.args ?? latest.tool.query });
     const value = extractLastSegment(meta.target) || meta.description || meta.command;
     return value ? { preview: value, previewKind: 'value' } : { preview: '', previewKind: 'none' };

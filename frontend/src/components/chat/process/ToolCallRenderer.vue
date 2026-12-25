@@ -22,6 +22,8 @@ import {resolveToolRenderName} from '../../../utils/toolDisplayNames';
 import {
   canExpandToolRow,
   cleanDisplayPath,
+  formatExternalToolPayload,
+  isToolInProgress,
   resolveToolRowDiff,
   resolveToolRowMeta,
   toolRowHeaderClass,
@@ -52,9 +54,17 @@ const props = defineProps<{
 }>();
 
 const tool = computed(() => props.item.tool);
+const isExternal = computed(() => tool.value?.isExternal === true);
+const displayToolName = computed(() => (
+  !tool.value ? '' : (isExternal.value ? tool.value.toolName : resolveToolRenderName(tool.value.toolName))
+));
 const meta = computed(() => (tool.value ? resolveToolRowMeta(tool.value) : null));
 const diff = computed(() => (tool.value ? resolveToolRowDiff(tool.value, props.fileEdits) : null));
-const expandable = computed(() => !!tool.value && canExpandToolRow(tool.value.toolName, tool.value.status));
+const expandable = computed(() => !!tool.value && canExpandToolRow(tool.value.toolName, tool.value.status, tool.value.isExternal));
+const externalQuery = computed(() => (isExternal.value ? formatExternalToolPayload(tool.value?.query) : ''));
+const externalResult = computed(() => (
+  isExternal.value && tool.value ? formatExternalToolPayload(resolveDisplayTool(tool.value).result) : ''
+));
 
 /** 工具行的折叠状态（`:key="item.id"` 保证同 id 实例不被销毁，语义与原来的 Record 等价）。 */
 const expanded = ref(false);
@@ -68,7 +78,7 @@ const toggle = (): void => {
 };
 
 const openFilePreview = inject(FILE_PREVIEW_KEY);
-const canPreviewFile = computed(() => !!openFilePreview && !!tool.value
+const canPreviewFile = computed(() => !!openFilePreview && !!tool.value && !isExternal.value
   && (isReadFileTool(tool.value.toolName) || isFileMutationTool(tool.value.toolName)));
 
 const previewTarget = (): void => {
@@ -129,10 +139,10 @@ const menuItems = computed<ActionMenuItem[]>(() => {
         @click="toggle"
         class="flex items-center gap-1.5 text-lx-fs-lg py-0.5 transition group select-none w-full max-w-full min-w-0 text-left"
         :class="toolRowHeaderClass(tool, isDark)"
-        :title="cleanDisplayPath(meta?.description) || resolveToolRenderName(tool.toolName)"
+        :title="cleanDisplayPath(meta?.description) || displayToolName"
       >
         <!-- 箭头列恒定占位：读文件没有详情不渲染箭头，缺了这格图标会左移一格，与可展开行的图标列对不齐 -->
-        <button v-if="expandable" type="button" class="shrink-0 cursor-pointer" :aria-expanded="expanded" :aria-label="t('chat.message.viewToolDetail', { category: resolveToolRenderName(tool.toolName) })" @click.stop="toggle">
+        <button v-if="expandable" type="button" class="shrink-0 cursor-pointer" :aria-expanded="expanded" :aria-label="t('chat.message.viewToolDetail', { category: displayToolName })" @click.stop="toggle">
         <svg
           :class="['w-3.5 h-3.5 transition-transform duration-200 shrink-0', expanded ? 'rotate-90' : '', isDark ? 'text-lx-primary' : 'text-lx-muted']"
           fill="none"
@@ -143,10 +153,10 @@ const menuItems = computed<ActionMenuItem[]>(() => {
         </svg>
         </button>
         <span v-else class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></span>
-        <ToolRowIcon :tool-name="tool.toolName" :category="meta?.category" :loading="tool.status === 'calling'" :is-dark="isDark" />
+        <ToolRowIcon :tool-name="isExternal ? undefined : tool.toolName" :category="isExternal ? undefined : meta?.category" :loading="tool.status === 'calling'" :is-dark="isDark" />
         <!-- 有目标路径/对象时（如读取/写入）：分类名 + 目标（文件类只显文件名，全路径进 tooltip） -->
         <template v-if="meta?.targetText">
-          <span class="font-normal shrink-0" :class="isDark ? 'text-lx-primary font-medium' : 'text-lx-secondary'">{{ resolveToolRenderName(tool.toolName) }}</span>
+          <span class="font-normal shrink-0" :class="isDark ? 'text-lx-primary font-medium' : 'text-lx-secondary'">{{ displayToolName }}</span>
           <button
             type="button"
             :disabled="!canPreviewFile"
@@ -166,7 +176,7 @@ const menuItems = computed<ActionMenuItem[]>(() => {
           </span>
         </template>
 
-        <!-- 无目标路径时（如执行命令）：描述文本与分类名称二选一（优先描述文本；缺省回退分类名） -->
+        <!-- 无目标路径时（如执行命令 / 外部 ACP 工具）：描述文本与工具名二选一 -->
         <template v-else>
           <button
             type="button"
@@ -176,9 +186,10 @@ const menuItems = computed<ActionMenuItem[]>(() => {
             class="transition-colors truncate min-w-0 font-medium"
             :class="isDark ? 'text-lx-fs-lg text-lx-primary-soft' : 'text-lx-fs-lg text-lx-secondary'"
           >
-            {{ cleanDisplayPath(meta?.description) || resolveToolRenderName(tool.toolName) }}
+            {{ cleanDisplayPath(meta?.description) || displayToolName }}
           </button>
           <McpServerHint
+            v-if="!isExternal"
             :tool-name="tool.toolName"
             class="text-lx-muted hover:text-lx-tertiary dark:text-lx-faint dark:hover:text-lx-tertiary transition-colors"
           />
@@ -188,10 +199,36 @@ const menuItems = computed<ActionMenuItem[]>(() => {
         <ToolDiffLabel :stat="diff" />
       </div>
 
-      <!-- 展开的工具详情卡片 (带平滑折叠动画)；读文件没有详情，见 canExpandToolRow -->
+      <!-- 展开的工具详情：外部 ACP 工具去卡片壳轻量展示原始入参/结果，内置工具保留完整卡片 -->
       <CollapseTransition>
         <div v-if="expandable && expanded">
           <div
+            v-if="isExternal"
+            data-slot="process-external-tool-detail"
+            class="ml-5 mt-1 pl-3 border-l border-lx-border-subtle space-y-2 py-0.5"
+          >
+            <pre
+              v-if="externalQuery"
+              data-testid="external-tool-arguments"
+              :class="['font-mono text-lx-fs-sm leading-relaxed whitespace-pre-wrap break-all overflow-y-auto max-h-48 px-2.5 py-2 rounded-lg bg-lx-surface-hover/70 scrollbar-thin select-text', isDark ? 'text-lx-tertiary' : 'text-lx-secondary']"
+            >{{ externalQuery }}</pre>
+            <pre
+              v-if="externalResult"
+              data-testid="external-tool-result"
+              :class="['font-mono text-lx-fs-sm leading-relaxed whitespace-pre-wrap break-all overflow-y-auto max-h-64 px-2.5 py-2 rounded-lg bg-lx-surface-hover/40 scrollbar-thin select-text', isDark ? 'text-lx-primary-soft' : 'text-lx-primary']"
+            >{{ externalResult }}</pre>
+            <div v-else-if="tool.status === 'pending'" class="font-mono text-lx-fs-sm text-lx-warning/90">
+              {{ t('chat.message.awaitingDecision') }}
+            </div>
+            <div v-else-if="isToolInProgress(tool.status)" class="font-mono text-lx-fs-sm text-lx-muted">
+              {{ t('chat.message.toolInProgress') }}
+            </div>
+            <div v-else-if="!externalQuery" class="font-mono text-xs text-lx-muted">
+              {{ t('chat.message.noOutput') }}
+            </div>
+          </div>
+          <div
+            v-else
             data-slot="process-tool-detail"
             class="w-full rounded-2xl border overflow-hidden mt-1.5 border-lx-border-subtle bg-lx-surface shadow-xs transition-colors"
           >

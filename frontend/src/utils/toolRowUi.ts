@@ -13,7 +13,7 @@ import {t} from '../i18n';
 import {extractLastSegment} from './path';
 import {AgentToolName} from './toolNames';
 import type {ToolMeta} from './toolMeta';
-import {hasFilePathTarget, isFileMutationTool, isReadFileTool, resolveToolMeta} from './toolMeta';
+import {hasFilePathTarget, isFileMutationTool, isReadFileTool, resolveToolMeta, TOOL_CATEGORY} from './toolMeta';
 import {parseToolDiff} from './toolDiff';
 
 /** 工具行的头部元信息（分类 / 目标 / 行范围 / 描述 / 命令 / 详情）。 */
@@ -62,6 +62,18 @@ export function visibleDiffSides(stat: ToolRowDiffStat | null): ToolRowDiffStat 
  * @param tool 工具调用轨迹
  */
 export function resolveToolRowMeta(tool: ToolCallTrace): ToolRowMeta {
+  if (tool.isExternal) {
+    return {
+      category: TOOL_CATEGORY.DEFAULT,
+      target: '',
+      description: '',
+      command: '',
+      lineRange: '',
+      targetText: '',
+      targetTitle: '',
+      detail: '',
+    };
+  }
   const meta = resolveToolMeta({ toolName: tool.toolName, args: tool.args ?? tool.query });
   const detail = tool.toolName === AgentToolName.ExecuteCommand ? meta.command : meta.description;
   const target = cleanDisplayPath(meta.target);
@@ -88,6 +100,7 @@ export function resolveToolRowDiff(
   tool: ToolCallTrace,
   fileEdits?: ChatMessage['fileEdits']
 ): ToolRowDiffStat | null {
+  if (tool.isExternal) return null;
   const target = resolveToolMeta({ toolName: tool.toolName, args: tool.args ?? tool.query }).target;
   const stat = parseToolDiff({
     toolName: tool.toolName,
@@ -168,8 +181,9 @@ export function isMutationApplied(status?: string): boolean {
  * <p>编辑类工具在**未终结**时也不给展开：它的详情是「按参数渲染出来的 diff」，参数还在流式
  * 生成时展开看到的是半截内容 —— 那份改动还没发生，展示出来就是假信息。</p>
  */
-export function canExpandToolRow(toolName?: string, status?: string): boolean {
+export function canExpandToolRow(toolName?: string, status?: string, isExternal?: boolean): boolean {
   if (!toolName) return false;
+  if (isExternal) return true;
   if (isFileMutationTool(toolName) && isToolInProgress(status)) return false;
   return !isReadFileTool(toolName);
 }
@@ -181,8 +195,26 @@ export function canExpandToolRow(toolName?: string, status?: string): boolean {
  */
 export function toolRowHeaderClass(tool: ToolCallTrace, dark: boolean): string[] {
   const base = dark ? 'text-lx-secondary' : 'text-lx-tertiary';
-  if (!canExpandToolRow(tool.toolName, tool.status)) return [base, 'cursor-default'];
+  if (!canExpandToolRow(tool.toolName, tool.status, tool.isExternal)) return [base, 'cursor-default'];
   return [base, 'cursor-pointer hover:text-lx-primary'];
+}
+
+/**
+ * 外部 ACP 工具的原始入参/结果文本格式化：合法 JSON 对象或数组做缩进排版，
+ * 避免单行压缩 JSON 拉出横向滚动条；非 JSON 文本保持原样。
+ */
+export function formatExternalToolPayload(raw?: string | null): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if ((trimmed.startsWith('{') && trimmed.endsWith('}'))
+    || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+    try {
+      return JSON.stringify(JSON.parse(trimmed), null, 2);
+    } catch {
+      return raw;
+    }
+  }
+  return raw;
 }
 
 /** 去掉路径尾部的 `(+N -M)` 统计后缀（diff 统计另有独立展示位）。 */

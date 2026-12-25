@@ -92,8 +92,8 @@ export interface ToolCallTrace extends ResponsePosition, EditLineRange {
   exitCode?: number;
   /** 命令输出是否被预算截断（权威下发）；文本标记只作历史数据的兜底。 */
   outputTruncated?: boolean;
-  /** 是否允许展示原始入参（由后端统一判定，前端不再按工具名猜测）。 */
-  shouldShowArgv?: boolean;
+  /** 是否来自外部 ACP 代理的工具调用（避免同名外部工具被前端误当成内置工具渲染）。 */
+  isExternal?: boolean;
   displayIndex?: number;         // 团队协同成员显示序号 (1-indexed)
   order?: number;                // 执行时间线顺序
   timestamp?: number;

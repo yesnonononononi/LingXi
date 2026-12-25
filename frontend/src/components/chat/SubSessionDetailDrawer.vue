@@ -7,8 +7,9 @@ import {chatApi} from '../../services/chat';
 import {formatClockTime} from '../../utils/format';
 import {absorbSubSessionHistory} from '../../views/chat/subSessionHistory';
 import {parseToolDiff} from '../../utils/toolDiff';
+import {AgentToolName} from '../../utils/toolNames';
 import {unwrapToolResultEnvelope} from '../../utils/toolMeta';
-import {isToolInProgress} from '../../utils/toolRowUi';
+import {formatExternalToolPayload, isToolInProgress} from '../../utils/toolRowUi';
 import {resolveToolRenderName} from '../../utils/toolDisplayNames';
 import McpServerHint from './process/McpServerHint.vue';
 import ToolDiffLabel from './process/ToolDiffLabel.vue';
@@ -78,14 +79,22 @@ const toggleToolCall = (tcId: string) => {
   expandedToolCallIds.value[tcId] = !expandedToolCallIds.value[tcId];
 };
 
+const shouldShowToolQuery = (tc: ToolCallTrace): boolean => {
+  if (!tc.query) return false;
+  if (tc.isExternal) return true;
+  return tc.toolName === AgentToolName.ExecuteCommand
+    || tc.toolName === AgentToolName.EditFile
+    || tc.toolName === AgentToolName.WriteFile;
+};
+
 /**
  * 该工具是否有可展开的内容。
  *
- * <p>详情里只有「原始参数（仅命令/编辑工具）」与「执行结果」两块，都没有就不该给一个
+ * <p>详情里只有「原始参数（外部 ACP 工具或内置命令/编辑工具）」与「执行结果」两块，都没有就不该给一个
  * 展开后空白的箭头。读文件是典型：它的结果是文件正文，后端已不下发，展开只会是空的。</p>
  */
 const hasToolDetail = (tc: ToolCallTrace): boolean => {
-  return (tc.shouldShowArgv === true && !!tc.query) || !!tc.result || !!tc.liveOutput;
+  return shouldShowToolQuery(tc) || !!tc.result || !!tc.liveOutput;
 };
 
 /** 正在流式输出的子会话命令工具列表，用于实时终端输出框贴底跟随。 */
@@ -402,21 +411,22 @@ const getToolDiffStat = (tc: ToolCallTrace): { plusLines?: number; minusLines?: 
                       </svg>
                       <span v-else class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></span>
                       <ToolStatusTag :status="tc.status" class="text-xs" />
-                      <span class="font-semibold text-lx-tertiary dark:text-lx-primary-soft truncate">{{ resolveToolRenderName(tc.toolName) }}</span>
+                      <span class="font-semibold text-lx-tertiary dark:text-lx-primary-soft truncate">{{ tc.isExternal ? tc.toolName : resolveToolRenderName(tc.toolName) }}</span>
                       <McpServerHint
+                        v-if="!tc.isExternal"
                         :tool-name="tc.toolName"
                         class="text-lx-muted hover:text-lx-secondary transition-colors"
                       />
                       <!-- diff 口径与主过程行同源，见 ToolDiffLabel -->
-                      <ToolDiffLabel :stat="getToolDiffStat(tc)" size="sm" />
+                      <ToolDiffLabel v-if="!tc.isExternal" :stat="getToolDiffStat(tc)" size="sm" />
                     </div>
                     <span class="text-lx-fs-sm shrink-0">{{ tc.status || 'done' }}</span>
                   </button>
 
                   <div v-if="hasToolDetail(tc) && expandedToolCallIds[tc.id]" class="px-3 pb-3 pt-0 space-y-2 border-t border-lx-border-strong/30">
-                    <pre v-if="tc.shouldShowArgv === true && tc.query" class="text-lx-fs-sm text-lx-tertiary overflow-x-auto whitespace-pre scrollbar-thin max-h-32 mt-2 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ tc.query }}</pre>
+                    <pre v-if="shouldShowToolQuery(tc)" :class="['text-lx-fs-sm text-lx-tertiary overflow-auto scrollbar-thin max-h-32 mt-2 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle', tc.isExternal ? 'whitespace-pre-wrap break-all' : 'whitespace-pre']">{{ tc.isExternal ? formatExternalToolPayload(tc.query) : tc.query }}</pre>
                     <pre v-if="tc.liveOutput && (isToolInProgress(tc.status) || !tc.result)" :ref="(el) => liveOutputScroll.setBoxRef(tc.id, el)" class="text-lx-fs-sm text-lx-secondary overflow-auto whitespace-pre scrollbar-thin max-h-48 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle" @scroll="liveOutputScroll.handleScroll(tc.id, $event)">{{ tc.liveOutput }}</pre>
-                    <pre v-else-if="tc.result" class="text-lx-fs-sm text-lx-secondary overflow-x-auto whitespace-pre scrollbar-thin max-h-48 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle">{{ unwrapToolResultEnvelope(tc.result) }}</pre>
+                    <pre v-else-if="tc.result" :class="['text-lx-fs-sm text-lx-secondary overflow-auto scrollbar-thin max-h-48 p-2 rounded-lg bg-lx-surface-hover border border-lx-border-subtle', tc.isExternal ? 'whitespace-pre-wrap break-all' : 'whitespace-pre']">{{ tc.isExternal ? formatExternalToolPayload(tc.result) : unwrapToolResultEnvelope(tc.result) }}</pre>
                   </div>
                 </div>
               </div>

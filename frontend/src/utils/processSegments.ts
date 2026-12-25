@@ -97,6 +97,8 @@ export function resolveProcessSegmentMode(facts: ProcessSegmentModeFacts): Proce
 
 export interface ProcessSummary {
   toolNames: string[];
+  /** 来自外部 ACP 代理的工具名集合：顶栏摘要中原样展示，不走内置中文翻译。 */
+  externalToolNames?: string[];
   targets: string[];
   pendingCount: number;
   runningCount: number;
@@ -106,7 +108,7 @@ export interface ProcessSummary {
 
 /** 子代理是否完成以子会话为准，不能把委派工具返回当成任务完成。 */
 function resolveProcessToolStatus(tool: ToolCallTrace, subSessions: SubSessionVO[]): ToolCallTrace['status'] {
-  if (!isSubAgentTool(tool.toolName, tool.category)) return tool.status;
+  if (tool.isExternal || !isSubAgentTool(tool.toolName, tool.category)) return tool.status;
   const params = extractSubAgentParams(tool);
   const sessionId = tool.subSessionId ?? params.subSessionId;
   const agentId = params.agentId ?? tool.subAgentId;
@@ -127,6 +129,7 @@ function resolveProcessToolStatus(tool: ToolCallTrace, subSessions: SubSessionVO
 /** 摘要只派生事实，不保存文案；最新活动沿用时间线位置，不按事件到达时间跳动。 */
 export function summarizeProcess(items: ProcessTimelineItem[], subSessions: SubSessionVO[] = []): ProcessSummary {
   const names = new Set<string>();
+  const externalNames = new Set<string>();
   const targets = new Set<string>();
   const summary: ProcessSummary = { toolNames: [], targets: [],
     pendingCount: 0, runningCount: 0, unknownCount: 0, latest: items.at(-1) };
@@ -137,11 +140,18 @@ export function summarizeProcess(items: ProcessTimelineItem[], subSessions: SubS
     else if (status === 'unknown') summary.unknownCount++;
     if (!item.tool) continue;
     names.add(item.tool.toolName);
+    if (item.tool.isExternal) {
+      externalNames.add(item.tool.toolName);
+      continue;
+    }
     const target = resolveToolMeta({ toolName: item.tool.toolName, args: item.tool.args ?? item.tool.query }).target;
     const basename = extractLastSegment(target);
     if (basename) targets.add(basename);
   }
   summary.toolNames = [...names];
+  if (externalNames.size > 0) {
+    summary.externalToolNames = [...externalNames];
+  }
   summary.targets = [...targets];
   return summary;
 }

@@ -13,7 +13,7 @@ import com.summit.lx.execution.ExecutionEventMetadata;
 import com.summit.lx.execution.application.service.ExecutionLocator;
 import com.summit.lx.session.application.service.SessionTokenAuditCollector;
 import com.summit.lx.shared.vo.block.BlockOrder;
-import com.summit.lx.toolcall.application.convert.ToolArgumentVisibility;
+import com.summit.lx.toolcall.application.convert.ExternalToolSource;
 import com.summit.lx.workflow.application.chat.ExecutionErrorText;
 import com.summit.lx.workflow.infrastructure.stream.AgentEventPublisher;
 import lombok.RequiredArgsConstructor;
@@ -179,16 +179,13 @@ public class AgentEventListener implements RuntimeListener, AgentStreamListener,
                 payload.put("order", BlockOrder.tool(tool.getRequestIndex()));
             }
         }
-        // 工具入参展示策略统一由后端判定并随工具事件下发，不依赖 responseId 是否存在。
+        // 外部 ACP 工具来源标识统一由后端判定并随工具事件下发，不依赖 responseId 是否存在。
         if (event instanceof ToolCallPrepareEvent tool) {
-            payload.put("shouldShowArgv", ToolArgumentVisibility.shouldShowFromEventMeta(
-                    tool.getToolName(), tool.eventMetaData()));
+            payload.put("isExternal", ExternalToolSource.isExternalAcpEventMeta(tool.eventMetaData()));
         } else if (event instanceof ToolCallStartEvent tool) {
-            payload.put("shouldShowArgv", ToolArgumentVisibility.shouldShowFromEventMeta(
-                    tool.getToolName(), tool.getMetaData()));
+            payload.put("isExternal", ExternalToolSource.isExternalAcpEventMeta(tool.getMetaData()));
         } else if (event instanceof ToolCallEndEvent tool) {
-            payload.put("shouldShowArgv", ToolArgumentVisibility.shouldShowFromEventMeta(
-                    tool.getToolName(), tool.getMetaData()));
+            payload.put("isExternal", ExternalToolSource.isExternalAcpEventMeta(tool.getMetaData()));
         }
         sseEventPublisher.publishBusiness(target.rootSessionId(), event.type(), payload);
     }

@@ -132,8 +132,8 @@ export interface ToolBlock extends BlockBase {
   exitCode?: number | null;
   /** 命令输出是否因预算被截断；非命令工具为空。 */
   truncated?: boolean | null;
-  /** 是否允许展示原始入参（由后端统一判定，覆盖特定内置工具与外部 ACP 工具）。 */
-  shouldShowArgv?: boolean;
+  /** 是否来自外部 ACP 代理的工具调用（避免同名外部工具被前端误当成内置工具渲染）。 */
+  isExternal?: boolean;
 }
 
 /** 判别联合：拿到 {@code type} 即可安全收窄。 */

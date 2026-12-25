@@ -1,7 +1,7 @@
 import type {ToolCallEndEvent, ToolCallPrepareEvent, ToolCallStartEvent} from '../../types/Event';
 import type {ChatMessage, ToolCallTrace} from '../../types/chat';
 import {toObject} from '../../utils/json';
-import {hasStreamingLineStat, resolveToolCategory, resolveToolExecutionStatus} from '../../utils/toolMeta';
+import {hasStreamingLineStat, resolveToolCategory, resolveToolExecutionStatus, TOOL_CATEGORY} from '../../utils/toolMeta';
 import {applyArgChunk, editsDiffStat, scanEditArgs, streamEditLineStat} from '../../utils/partialToolArgs';
 import {parseToolDiff} from '../../utils/toolDiff';
 import {applyTextPlacement, getTurnState, renderTurnState, writeResponseText, writeToolTrace} from './turnRenderState';
@@ -19,17 +19,18 @@ export function consumeToolEvent(
   const status = event.type === 'TOOL_CALL_PREPARE' || event.type === 'TOOL_CALL'
     ? 'calling'
     : resolveToolExecutionStatus(event.resultStatus);
+  const isExternal = event.isExternal ?? previous?.isExternal;
   const trace: ToolCallTrace = { id: requestId, toolName,
-    category: resolveToolCategory(toolName), status,
+    category: isExternal ? TOOL_CATEGORY.DEFAULT : resolveToolCategory(toolName), status,
     order: event.order, responseId: event.responseId,
-    shouldShowArgv: event.shouldShowArgv,
+    isExternal: event.isExternal,
     ...(event.type === 'TOOL_CALL_PREPARE' ? { preparing: true as const } : {}) };
   if (event.type !== 'TOOL_CALL_PREPARE' && event.args !== undefined) {
     trace.query = event.args;
     trace.args = toObject(event.args, {});
   }
   // 参数流式生成期间的实时增删行数：此刻后端还没有文件差异可给，只有前端能算。
-  if (event.type === 'TOOL_CALL_PREPARE' && hasStreamingLineStat(toolName)) {
+  if (!isExternal && event.type === 'TOOL_CALL_PREPARE' && hasStreamingLineStat(toolName)) {
     const streamArgs = applyArgChunk(previous?.streamArgs ?? '', event.partialArgsOffset, event.partialArguments);
     if (streamArgs) {
       trace.streamArgs = streamArgs;
@@ -38,27 +39,29 @@ export function consumeToolEvent(
     }
   }
   // 完整入参到达后重算一次：分片丢了任何一帧，这里都会把数字收敛到真实值。
-  if (event.type === 'TOOL_CALL' && hasStreamingLineStat(toolName) && event.args) {
+  if (!isExternal && event.type === 'TOOL_CALL' && hasStreamingLineStat(toolName) && event.args) {
     writeExactLineStat(trace, event.args);
   }
   if (event.type === 'TOOL_COMPLETED') {
     trace.result = event.output;
     // 终态全文是权威来源，运行中的增量必须让位，否则刷新前会一直显示半截输出。
     trace.liveOutput = undefined;
-    const fileEdit = event.metaData?.fileEdit;
-    const diff = parseToolDiff({ toolName, result: event.output,
-      plusLines: fileEdit?.plusLines, minusLines: fileEdit?.minusLines });
-    trace.plusLines = diff?.plusLines ?? undefined;
-    trace.minusLines = diff?.minusLines ?? undefined;
-    // 行号区间与记录标识只用于按行渲染 diff 和事后撤销，缺失时保持 undefined，不编造 0 之外的值。
-    if (fileEdit) {
-      trace.oldStartLine = fileEdit.oldStartLine;
-      trace.oldEndLine = fileEdit.oldEndLine;
-      trace.newStartLine = fileEdit.newStartLine;
-      trace.newEndLine = fileEdit.newEndLine;
-      trace.editRanges = fileEdit.ranges;
-      trace.recordId = fileEdit.recordId;
-      trace.executionId = event.executionId ?? trace.executionId;
+    if (!isExternal) {
+      const fileEdit = event.metaData?.fileEdit;
+      const diff = parseToolDiff({ toolName, result: event.output,
+        plusLines: fileEdit?.plusLines, minusLines: fileEdit?.minusLines });
+      trace.plusLines = diff?.plusLines ?? undefined;
+      trace.minusLines = diff?.minusLines ?? undefined;
+      // 行号区间与记录标识只用于按行渲染 diff 和事后撤销，缺失时保持 undefined，不编造 0 之外的值。
+      if (fileEdit) {
+        trace.oldStartLine = fileEdit.oldStartLine;
+        trace.oldEndLine = fileEdit.oldEndLine;
+        trace.newStartLine = fileEdit.newStartLine;
+        trace.newEndLine = fileEdit.newEndLine;
+        trace.editRanges = fileEdit.ranges;
+        trace.recordId = fileEdit.recordId;
+        trace.executionId = event.executionId ?? trace.executionId;
+      }
     }
   }
   writeToolTrace(bubble, trace);

@@ -663,14 +663,14 @@ class AgentEventListenerTest {
         assertEquals(RESPONSE_ID, body.get("responseId").asText());
         assertEquals("call-prepare-1", body.get("toolCallId").asText());
         assertEquals("edit_file", body.get("toolName").asText());
-        assertTrue(body.get("shouldShowArgv").asBoolean());
+        assertFalse(body.get("isExternal").asBoolean());
         assertEquals(Long.toString(TURN_ID), body.path("metaData").path("turnId").asText());
         verifySingleIdentityResolution();
     }
 
     @Test
-    @DisplayName("工具事件：shouldShowArgv 仅对白名单内置工具与显式外部 ACP 工具为 true")
-    void toolEventsExposeShouldShowArgvByBackendPolicy() {
+    @DisplayName("工具事件：isExternal 仅对显式外部 ACP 工具为 true")
+    void toolEventsExposeIsExternalBySourceMeta() {
         resolveSession();
         Map<String, Object> baseMeta = Map.of("turnId", Long.toString(TURN_ID));
         Map<String, Object> acpMeta = Map.of(
@@ -685,10 +685,10 @@ class AgentEventListenerTest {
                 RESPONSE_ID, baseMeta, 2));
         listener.onToolCall(new ToolCallStartEvent("c-read", EXECUTION_ID, "read_file", "{}",
                 RESPONSE_ID, baseMeta, 3));
-        listener.onToolCall(new ToolCallStartEvent("c-acp", EXECUTION_ID, "Bash", "{\"cmd\":\"ls\"}",
+        listener.onToolCall(new ToolCallStartEvent("c-acp", EXECUTION_ID, "read_file", "{\"path\":\"a.txt\"}",
                 RESPONSE_ID, acpMeta, 4));
-        listener.onToolCallOutput(new ToolCallEndEvent("c-acp", EXECUTION_ID, RESPONSE_ID, "Bash",
-                "{\"cmd\":\"ls\"}", "ok", acpMeta, ToolCallStatus.COMPLETED, 4));
+        listener.onToolCallOutput(new ToolCallEndEvent("c-acp", EXECUTION_ID, RESPONSE_ID, "read_file",
+                "{\"path\":\"a.txt\"}", "ok", acpMeta, ToolCallStatus.COMPLETED, 4));
         listener.onToolCallPrepare(ToolCallPrepareEvent.builder()
                 .executionId(EXECUTION_ID)
                 .responseId(RESPONSE_ID)
@@ -702,16 +702,16 @@ class AgentEventListenerTest {
 
         ArgumentCaptor<ObjectNode> starts = ArgumentCaptor.forClass(ObjectNode.class);
         verify(publisher, times(5)).publishBusiness(eq(ROOT_SESSION_ID), eq("TOOL_CALL"), starts.capture());
-        assertEquals(List.of(true, true, true, false, true),
-                starts.getAllValues().stream().map(node -> node.get("shouldShowArgv").asBoolean()).toList());
+        assertEquals(List.of(false, false, false, false, true),
+                starts.getAllValues().stream().map(node -> node.get("isExternal").asBoolean()).toList());
 
         ArgumentCaptor<ObjectNode> ends = ArgumentCaptor.forClass(ObjectNode.class);
         verify(publisher).publishBusiness(eq(ROOT_SESSION_ID), eq("TOOL_COMPLETED"), ends.capture());
-        assertTrue(ends.getValue().get("shouldShowArgv").asBoolean());
+        assertTrue(ends.getValue().get("isExternal").asBoolean());
 
         ArgumentCaptor<ObjectNode> prepares = ArgumentCaptor.forClass(ObjectNode.class);
         verify(publisher).publishBusiness(eq(ROOT_SESSION_ID), eq("TOOL_CALL_PREPARE"), prepares.capture());
-        assertFalse(prepares.getValue().get("shouldShowArgv").asBoolean());
+        assertFalse(prepares.getValue().get("isExternal").asBoolean());
     }
 
     private void resolveSession() {

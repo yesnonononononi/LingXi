@@ -14,7 +14,7 @@ export type ImageProcessItem = ProcessTimelineItem & { images?: ReadToolImage[] 
 
 /** 只有成功回执中的缓存标识可以取图，不能把参数路径当成预览地址。 */
 export function resolveReadToolImages(tool: ToolCallTrace): ReadToolImage[] {
-  if (tool.toolName !== AgentToolName.ReadImage || tool.status !== 'success') return [];
+  if (tool.isExternal || tool.toolName !== AgentToolName.ReadImage || tool.status !== 'success') return [];
   const receipt = toObject(unwrapToolResultEnvelope(tool.result));
   if (receipt.ok !== true || !Array.isArray(receipt.images)) return [];
   const images: ReadToolImage[] = [];
