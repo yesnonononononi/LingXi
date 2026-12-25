@@ -112,27 +112,40 @@ export function usePersonalizationTab() {
     }
   }
 
-  async function save(): Promise<boolean> {
+  async function save(options?: { silent?: boolean }): Promise<boolean> {
     if (!config.value || !dirty.value || saving.value || loading.value) return false;
     if (shortcutsBlocked.value) {
       toast(`${copy.value.shortcutConflict}：${shortcutConflicts.value.map(item => item.text).join(' / ')}`, 'danger');
       return false;
     }
     const request = generation;
+    const snapshot: PersonalizationDraft = {
+      title: draft.title,
+      commonAgentName: draft.commonAgentName,
+      replyStyle: draft.replyStyle,
+      customInstruction: draft.customInstruction,
+      shortcuts: { ...draft.shortcuts },
+    };
     saving.value = true;
     try {
-      const result = await PersonalizationAPI.update({ id: config.value.id, ...draft });
+      const result = await PersonalizationAPI.update({ id: config.value.id, ...snapshot });
       if (request !== generation) return false;
       if (result.code !== 1) throw new Error(result.errMsg || copy.value.loadError);
       // 称呼与快捷键都即时生效：模块级缓存的欢迎语、窗口级监听的绑定都不等下一次刷新。
-      setGreetingUserName(draft.title);
-      applyShortcutBindings(draft.shortcuts);
-      await load();
-      if (!error.value && request + 1 === generation) {
+      setGreetingUserName(snapshot.title);
+      applyShortcutBindings(snapshot.shortcuts);
+      config.value = {
+        ...config.value,
+        title: snapshot.title,
+        commonAgentName: snapshot.commonAgentName,
+        replyStyle: snapshot.replyStyle,
+        customInstruction: snapshot.customInstruction,
+        shortcuts: { ...snapshot.shortcuts },
+      };
+      if (!options?.silent) {
         toast(copy.value.saved, 'success');
-        return true;
       }
-      return false;
+      return true;
     } catch (cause) {
       if (request === generation) toast(extractErrorMessage(cause), 'danger');
       return false;

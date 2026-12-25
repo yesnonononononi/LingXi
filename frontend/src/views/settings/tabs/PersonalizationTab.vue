@@ -73,11 +73,12 @@ const openMemoryDir = async (): Promise<void> => {
 
 const CUSTOM_STYLE = '';
 const customStyle = ref(false);
+const stylePromptExpanded = ref(false);
 const styleOptions = computed(() => [
   ...styles.value.map(style => ({ value: style.value, label: copy.value.styles[style.value] || style.label })),
   { value: CUSTOM_STYLE, label: copy.value.styleCustom },
 ]);
-/** 预设下拉只是「套用模板」：选中即把模板正文填进输入框，之后可随意改写。 */
+/** 预设下拉只是「套用模板」：选中即把模板正文填进输入框并立即保存；选自定义时自动展开输入框。 */
 const presetValue = computed<string>({
   get() {
     if (customStyle.value) return CUSTOM_STYLE;
@@ -87,7 +88,12 @@ const presetValue = computed<string>({
   set(value) {
     const preset = styles.value.find(style => style.value === value);
     customStyle.value = !preset;
-    if (preset) draft.replyStyle = preset.content ?? '';
+    if (preset) {
+      draft.replyStyle = preset.content ?? '';
+      void save({ silent: true });
+    } else {
+      stylePromptExpanded.value = true;
+    }
   },
 });
 watch(() => draft.replyStyle, () => {
@@ -136,6 +142,12 @@ async function editIdentity(field: 'title' | 'commonAgentName') {
   identityInput.value?.focus();
 }
 
+function commitIdentity() {
+  if (!editing.value) return;
+  editing.value = null;
+  void save({ silent: true });
+}
+
 async function editInstruction() {
   instructionBeforeEdit = draft.customInstruction ?? '';
   editingInstruction.value = true;
@@ -147,6 +159,18 @@ function cancelInstruction() {
   draft.customInstruction = instructionBeforeEdit;
   editingInstruction.value = false;
   nextTick(syncInstructionHeight);
+}
+
+async function saveInstruction() {
+  if (!dirty.value) {
+    editingInstruction.value = false;
+    nextTick(syncInstructionHeight);
+    return;
+  }
+  if (await save()) {
+    editingInstruction.value = false;
+    nextTick(syncInstructionHeight);
+  }
 }
 
 function displayShortcut(action: string): string {
@@ -192,11 +216,13 @@ function onRecorderKeydown(action: string, event: KeyboardEvent) {
   }
   draft.shortcuts[action] = text;
   cancelRecording();
+  if (!shortcutsBlocked.value) void save({ silent: true });
 }
 
 function resetShortcut(action: string) {
   draft.shortcuts[action] = shortcutDefaultKeys(action);
   cancelRecording();
+  if (!shortcutsBlocked.value) void save({ silent: true });
 }
 
 function resetAllShortcuts() {
@@ -204,14 +230,7 @@ function resetAllShortcuts() {
     draft.shortcuts[descriptor.id] = descriptor.defaultKeys;
   }
   cancelRecording();
-}
-
-async function submit() {
-  if (await save()) {
-    editing.value = null;
-    editingInstruction.value = false;
-    nextTick(syncInstructionHeight);
-  }
+  if (!shortcutsBlocked.value) void save({ silent: true });
 }
 </script>
 
@@ -223,61 +242,60 @@ async function submit() {
     </div>
     <LxSkeleton v-if="loading && !config && activeSection !== 'profile'" variant="settings" :label="copy.loading" />
 
-    <!-- 分栏：标签即标题，一屏只承载一类设置（全屏设置页已将子分栏平铺在左侧导航，仅保留操作条） -->
+    <!-- 分栏：标签即标题，一屏只承载一类设置（全屏设置页已将子分栏平铺在左侧导航，此处不再渲染） -->
     <div
-      v-if="config && (!hideSectionTabs || activeSection === 'identity' || activeSection === 'shortcuts')"
-      :role="hideSectionTabs ? undefined : 'tablist'"
-      :class="[
-        'flex items-center gap-3',
-        hideSectionTabs ? 'justify-end' : 'justify-between border-b border-lx-border-faint pb-2',
-      ]"
+      v-if="config && !hideSectionTabs"
+      role="tablist"
+      class="flex items-center gap-1 border-b border-lx-border-faint pb-2"
     >
-      <div v-if="!hideSectionTabs" class="flex items-center gap-1">
-        <button
-          v-for="tab in tabs"
-          :key="tab.key"
-          type="button"
-          role="tab"
-          :aria-selected="activeSection === tab.key"
-          :data-testid="`personalization-section-${tab.key}`"
-          :class="[tabBtn, activeSection === tab.key
-            ? 'bg-lx-surface-selected font-medium text-lx-primary'
-            : 'text-lx-muted hover:bg-lx-surface-hover hover:text-lx-secondary']"
-          @click="activeSection = tab.key"
-        >{{ tab.label }}</button>
-      </div>
-      <!-- 保存只服务身份、风格、指令与快捷键；记忆容量与用户资料不走本表单提交 -->
-      <div v-if="activeSection === 'identity' || activeSection === 'shortcuts'" class="flex shrink-0 items-center gap-3">
-        <button
-          type="submit"
-          form="personalization-form"
-          :disabled="!dirty || saving || loading || shortcutsBlocked"
-          class="rounded-lg bg-lx-surface px-3 py-1 text-xs font-medium text-lx-primary transition hover:bg-lx-surface-active disabled:opacity-40 disabled:cursor-not-allowed dark:bg-lx-surface-sunken dark:hover:bg-lx-surface"
-        >{{ saving ? copy.saving : copy.save }}</button>
-      </div>
+      <button
+        v-for="tab in tabs"
+        :key="tab.key"
+        type="button"
+        role="tab"
+        :aria-selected="activeSection === tab.key"
+        :data-testid="`personalization-section-${tab.key}`"
+        :class="[tabBtn, activeSection === tab.key
+          ? 'bg-lx-surface-selected font-medium text-lx-primary'
+          : 'text-lx-muted hover:bg-lx-surface-hover hover:text-lx-secondary']"
+        @click="activeSection = tab.key"
+      >{{ tab.label }}</button>
     </div>
 
-    <form v-if="config" id="personalization-form" @submit.prevent="submit">
-      <fieldset :disabled="saving || loading" class="min-w-0">
+    <form v-if="config" id="personalization-form" @submit.prevent>
+      <fieldset :disabled="loading" class="min-w-0">
         <section v-show="activeSection === 'identity'" role="tabpanel" class="space-y-6">
           <div v-for="field in (['title', 'commonAgentName'] as const)" :key="field" class="identity-row">
             <label :for="`personalization-${field}`" class="text-xs font-semibold text-lx-primary-soft">{{ field === 'title' ? copy.title : copy.name }}</label>
-            <LxInput v-if="editing === field" :id="`personalization-${field}`" :ref="inst => { identityInput = (inst as { inputEl?: HTMLInputElement | null } | null)?.inputEl ?? null; }" v-model="draft[field]" class="identity-control" :label="field === 'title' ? copy.title : copy.name" @blur="editing = null" @keydown.enter.prevent="editing = null" />
+            <LxInput v-if="editing === field" :id="`personalization-${field}`" :ref="inst => { identityInput = (inst as { inputEl?: HTMLInputElement | null } | null)?.inputEl ?? null; }" v-model="draft[field]" class="identity-control" :label="field === 'title' ? copy.title : copy.name" @blur="commitIdentity" @keydown.enter.prevent="commitIdentity" />
             <button v-else :id="`personalization-${field}`" type="button" class="identity-control personalization-input text-right cursor-pointer" @click="editIdentity(field)">
               <span :class="draft[field] ? 'text-lx-primary-soft' : 'text-lx-faint'">{{ draft[field] || copy.empty }}</span>
             </button>
           </div>
 
           <div class="personalization-block space-y-3">
-            <div>
-              <label for="personalization-style" class="text-xs font-semibold text-lx-primary-soft">{{ copy.style }}</label>
-              <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.styleHint }}</p>
+            <div class="flex flex-wrap items-start justify-between gap-4">
+              <div class="min-w-0">
+                <label for="personalization-style" class="text-xs font-semibold text-lx-primary-soft">{{ copy.style }}</label>
+                <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.styleHint }}</p>
+              </div>
+              <div class="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  :aria-expanded="stylePromptExpanded"
+                  class="personalization-input shrink-0 px-3 cursor-pointer"
+                  @click="stylePromptExpanded = !stylePromptExpanded"
+                >{{ stylePromptExpanded ? copy.stylePromptCollapse : copy.stylePromptExpand }}</button>
+                <div class="w-36 shrink-0">
+                  <SettingsSelect id="personalization-style" v-model="presetValue" :label="copy.stylePreset"
+                    :options="styleOptions" :disabled="loading" />
+                </div>
+              </div>
             </div>
-            <SettingsSelect id="personalization-style" v-model="presetValue" :label="copy.stylePreset"
-              :options="styleOptions" :disabled="saving || loading" class="w-full" />
-            <LxInput id="personalization-style-text" v-model="draft.replyStyle" multiline :disabled="saving || loading"
+            <LxInput v-if="stylePromptExpanded" id="personalization-style-text" v-model="draft.replyStyle" multiline :disabled="loading"
               :label="copy.style" :placeholder="copy.stylePlaceholder"
-              class="w-full min-h-32 max-h-80 leading-relaxed overflow-y-auto resize-y"></LxInput>
+              class="w-full min-h-32 max-h-80 leading-relaxed overflow-y-auto resize-y"
+              @blur="save({ silent: true })" />
           </div>
 
           <div class="personalization-block">
@@ -286,7 +304,17 @@ async function submit() {
                 <label for="personalization-instruction" class="text-xs font-semibold text-lx-primary-soft">{{ copy.instruction }}</label>
                 <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.instructionHint }}</p>
               </div>
-              <button type="button" class="personalization-input shrink-0 px-3 cursor-pointer" @click="editingInstruction ? cancelInstruction() : editInstruction()">{{ editingInstruction ? copy.cancel : copy.edit }}</button>
+              <div class="flex shrink-0 items-center gap-2">
+                <button v-if="editingInstruction" type="button" class="personalization-input px-3 cursor-pointer" @click="cancelInstruction">{{ copy.cancel }}</button>
+                <button
+                  v-if="editingInstruction"
+                  type="button"
+                  :disabled="saving || loading"
+                  class="rounded-xl bg-lx-surface px-3 py-2 text-xs font-medium text-lx-primary transition hover:bg-lx-surface-active disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer dark:bg-lx-surface-sunken dark:hover:bg-lx-surface"
+                  @click="saveInstruction"
+                >{{ saving ? copy.saving : copy.save }}</button>
+                <button v-else type="button" class="personalization-input px-3 cursor-pointer" @click="editInstruction">{{ copy.edit }}</button>
+              </div>
             </div>
             <LxInput
               id="personalization-instruction"
