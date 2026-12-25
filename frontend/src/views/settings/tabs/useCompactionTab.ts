@@ -255,19 +255,21 @@ export function useCompactionTab() {
   ]);
   const imageUnavailable = computed(() => imageSelectedId.value !== ''
     && !imageOptions.value.some(option => option.value === imageSelectedId.value));
-  const imageDisabled = computed(() => !store.loaded || loading.value
-    || store.savingKeys.has('imageModelId') || store.savingKeys.has('imageGenerationMaxCalls'));
+  const imageModelDisabled = computed(() => !store.loaded || loading.value
+    || store.savingKeys.has('imageModelId'));
+  const imageLimitDisabled = computed(() => !store.loaded || loading.value
+    || store.savingKeys.has('imageGenerationMaxCalls'));
   const imageLimitDraft = ref('');
   watch(() => store.imageGenerationMaxCalls, value => { imageLimitDraft.value = value == null ? '' : String(value); }, {immediate: true});
 
   async function chooseImage(value: string) {
-    if (imageDisabled.value) return;
+    if (imageModelDisabled.value) return;
     const id = value || null;
     if (!await store.patch('imageModelId', id, {imageModelId: id})) toast(t('settings.compaction.saveFailed'), 'danger');
   }
 
   async function saveImageLimit() {
-    if (imageDisabled.value) return;
+    if (imageLimitDisabled.value) return;
     const raw = String(imageLimitDraft.value ?? '');
     const value = Number(raw);
     if (raw.trim() === '' || !Number.isInteger(value) || value < 0 || value > 20) {
@@ -664,7 +666,7 @@ export function useCompactionTab() {
     bypassEffortCustomVisible, bypassEffortDraft, bypassEffortError,
     chooseBypassEffort, confirmBypassEffortCustom,
     bypassSwitches, bypassNotConfigured, readyModelsEmpty,
-    imageSelectedId, imageOptions, imageUnavailable, imageDisabled,
+    imageSelectedId, imageOptions, imageUnavailable, imageModelDisabled, imageLimitDisabled,
     imageLimitDraft, chooseImage, saveImageLimit,
     speechSelectedId, speechOptions, speechDisabled, speechUnavailable, chooseSpeech,
     transcriptionSelectedId, transcriptionOptions, transcriptionDisabled, transcriptionUnavailable,

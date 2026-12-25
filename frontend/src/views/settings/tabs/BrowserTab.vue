@@ -25,9 +25,9 @@ const store = useUserConfigStore();
 const {toast} = useToast();
 
 const settings = computed(() => store.browserSettings);
-const settingsDisabled = computed(
-  () => !store.loaded || store.savingKeys.has('browserSettings'),
-);
+// 仅在首次加载前禁用；保存期间由 store.patchBrowserSettings 串行队列保证顺序，
+// 不再因单一字段保存把整页其他开关/分段按钮置灰造成闪烁。
+const settingsDisabled = computed(() => !store.loaded);
 const uaSanitizationDisabled = computed(
   () => !store.loaded || store.savingKeys.has('browserUaSanitization'),
 );
@@ -54,6 +54,12 @@ watch(
 );
 
 const savePatch = async (patch: BrowserSettingsPatch): Promise<boolean> => {
+  const current = settings.value as Record<string, unknown>;
+  const hasChange = Object.entries(patch).some(([key, value]) => {
+    if (Array.isArray(value)) return true;
+    return current[key] !== value;
+  });
+  if (!hasChange) return true;
   const ok = await store.patchBrowserSettings(patch);
   if (!ok) {
     toast(t('settings.browser.errSettingsSave'), 'danger');

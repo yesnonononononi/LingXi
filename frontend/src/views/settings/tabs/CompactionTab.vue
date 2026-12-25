@@ -46,7 +46,8 @@ const {
   imageSelectedId,
   imageOptions,
   imageUnavailable,
-  imageDisabled,
+  imageModelDisabled,
+  imageLimitDisabled,
   imageLimitDraft,
   chooseImage,
   saveImageLimit,
@@ -255,7 +256,7 @@ const maxTokensFill = computed(() => {
                 :label="t('settings.compaction.imageChoose')"
                 :model-value="imageSelectedId"
                 :options="imageOptions"
-                :disabled="imageDisabled"
+                :disabled="imageModelDisabled"
                 data-testid="image-model-select"
                 @update:model-value="chooseImage"
               >
@@ -278,7 +279,7 @@ const maxTokensFill = computed(() => {
               min="0"
               max="20"
               step="1"
-              :disabled="imageDisabled"
+              :disabled="imageLimitDisabled"
               data-testid="image-generation-limit"
               align="right"
               class="h-9 w-24 shrink-0 tabular-nums"

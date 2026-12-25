@@ -671,32 +671,53 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   };
 
   /**
-   * 局部更新浏览器与自动化设置：乐观更新本地并同步到桌面宿主内存态，落库后端 settings.json，失败则整体回滚。
+   * 浏览器与自动化设置的串行队列。
+   *
+   * <p>该页所有开关与分段按钮不再共用整体 disabled（避免点一项时把同页其它开关一起置灰闪烁），
+   * 改为排队串行提交，每次失败只回滚本次 patch 涉及的字段。</p>
    */
-  const patchBrowserSettings = async (patchPayload: BrowserSettingsPatch): Promise<boolean> => {
-    const previous: BrowserSettings = {
-      ...browserSettings.value,
-      blockedDomains: [...browserSettings.value.blockedDomains],
+  let browserSettingsChain: Promise<boolean> = Promise.resolve(true);
+
+  /**
+   * 局部更新浏览器与自动化设置：乐观更新本地并同步到桌面宿主内存态，落库后端 settings.json，失败仅回滚本次改动的字段。
+   */
+  const patchBrowserSettings = (patchPayload: BrowserSettingsPatch): Promise<boolean> => {
+    const run = async (): Promise<boolean> => {
+      const previous: BrowserSettings = {
+        ...browserSettings.value,
+        blockedDomains: [...browserSettings.value.blockedDomains],
+      };
+      const optimistic = normalizeBrowserSettings({...previous, ...patchPayload});
+      browserSettings.value = optimistic;
+      syncBrowserSettings(optimistic);
+      savingKeys.value = new Set(savingKeys.value).add('browserSettings');
+      try {
+        const result = await UserConfigAPI.updateCurrent({browserSettings: patchPayload});
+        if (!isOk(result.code)) throw new Error(t('config.saveFailed'));
+        notifySettingsChanged();
+        return true;
+      } catch (error) {
+        console.error('保存浏览器设置失败:', error);
+        const rolledBack = {
+          ...browserSettings.value,
+          blockedDomains: [...browserSettings.value.blockedDomains],
+        } as Record<string, unknown>;
+        for (const key of Object.keys(patchPayload)) {
+          rolledBack[key] = (previous as Record<string, unknown>)[key];
+        }
+        const restored = normalizeBrowserSettings(rolledBack as Partial<BrowserSettings>);
+        browserSettings.value = restored;
+        syncBrowserSettings(restored);
+        return false;
+      } finally {
+        const next = new Set(savingKeys.value);
+        next.delete('browserSettings');
+        savingKeys.value = next;
+      }
     };
-    const optimistic = normalizeBrowserSettings({...previous, ...patchPayload});
-    browserSettings.value = optimistic;
-    syncBrowserSettings(optimistic);
-    savingKeys.value = new Set(savingKeys.value).add('browserSettings');
-    try {
-      const result = await UserConfigAPI.updateCurrent({browserSettings: patchPayload});
-      if (!isOk(result.code)) throw new Error(t('config.saveFailed'));
-      notifySettingsChanged();
-      return true;
-    } catch (error) {
-      console.error('保存浏览器设置失败:', error);
-      browserSettings.value = previous;
-      syncBrowserSettings(previous);
-      return false;
-    } finally {
-      const next = new Set(savingKeys.value);
-      next.delete('browserSettings');
-      savingKeys.value = next;
-    }
+    const chained = browserSettingsChain.then(run, run);
+    browserSettingsChain = chained.then(() => true, () => true);
+    return chained;
   };
 
   /**
