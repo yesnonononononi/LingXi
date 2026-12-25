@@ -1,6 +1,6 @@
 {
   "$comment": "视觉基线完整性 oracle（G-4 根治用）：记录本机视觉基线的 MD5 指纹，用来在 compare 之前证明「基线是完整的」。基线 PNG 本体不入仓（像素结果与机器/DPI/字体/浏览器版本绑定，见 scripts/visual/README.md 第 4 条），入仓会让换环境 clone 就一片红，团队最终会无视门禁 —— 那比假绿更糟。所以本文件只是「基线应该长什么样」的凭据，不是像素基线本体。path 一律相对该 suite 的 baselineDir；三个脚本在 --mode baseline（全量、无过滤参数）时自动重写自己那一节并重算 counts/generatedAt；--mode check 时先按本文件校验完整性，不通过即 exit 2（基础设施故障，不是视觉回归）。",
-  "generatedAt": "2026-12-19T15:43:19.348Z",
+  "generatedAt": "2026-12-25T06:23:55.038Z",
   "forms": {
     "components": "per-scene-v1",
     "hover": "per-scene-v1"
@@ -43,7 +43,7 @@
     "components": [
       {
         "path": "dark/atDesc-roi.png",
-        "md5": "b28ae9c4486b75552825fac97e0fe002"
+        "md5": "f0e6383b904e40e1623eaeed739f6c75"
       },
       {
         "path": "dark/atName-roi.png",
@@ -51,7 +51,7 @@
       },
       {
         "path": "dark/atRow-roi.png",
-        "md5": "100d9f7fbcfd17767dcb6bf26583e262"
+        "md5": "ea97454e746a17c29628469a1f97554f"
       },
       {
         "path": "dark/cardHeaderTitle-roi.png",
@@ -75,15 +75,15 @@
       },
       {
         "path": "dark/cmiMeta-roi.png",
-        "md5": "78ad377883babe1c39253ff8ecbcc4d3"
+        "md5": "04269e61bba5274293cc574e4be1b722"
       },
       {
         "path": "dark/dropdownMenuTitle-roi.png",
-        "md5": "371f685b463198d41be9df136ee6f50f"
+        "md5": "cdf78610a47d2d3fffa72c4af7d47b40"
       },
       {
         "path": "dark/sapShell-roi.png",
-        "md5": "9f8c35ddaebda4fca747519d1ad15801"
+        "md5": "e185456c9e4efd71bc976a6238fb7217"
       },
       {
         "path": "dark/sapTitle-roi.png",
@@ -91,7 +91,7 @@
       },
       {
         "path": "dark/scene-agents-tab-row.png",
-        "md5": "9566396fdbd5e4e5be919f8ef5167ca4"
+        "md5": "4f55f85be0cec6ae015346710099854d"
       },
       {
         "path": "dark/scene-card-header.png",
@@ -99,15 +99,15 @@
       },
       {
         "path": "dark/scene-chat-input-driven.png",
-        "md5": "aa9067f787c17b93a93b1c108790f956"
+        "md5": "b0d5b87651d1b5ce46a64ab9ae9882ab"
       },
       {
         "path": "dark/scene-chat-input.png",
-        "md5": "873ec177b4d681e090a3dee0d4d542de"
+        "md5": "acf7a24aab8bcae9fa3a93ed469a60ab"
       },
       {
         "path": "dark/scene-chat-message-item.png",
-        "md5": "1d12bd51c30caff5051a7121ad2e2b1b"
+        "md5": "a6e286e1d99cd858ee87b55e9e77fb9f"
       },
       {
         "path": "dark/scene-choice.png",
@@ -115,7 +115,7 @@
       },
       {
         "path": "dark/scene-dropdown.png",
-        "md5": "131a07be0a9c4f3fbb8694b8962f8286"
+        "md5": "4a0ffe0b6ec89377ca1af70780b82474"
       },
       {
         "path": "dark/scene-heatmap-panel.png",
@@ -127,7 +127,7 @@
       },
       {
         "path": "dark/scene-settings-modal-card.png",
-        "md5": "8cd99a130ae2f52b7034034e3cbc788f"
+        "md5": "786da7ce815ffe79db35c4ad8a0702c0"
       },
       {
         "path": "dark/scene-sidebar-collapsed.png",
@@ -143,11 +143,11 @@
       },
       {
         "path": "dark/scene-sidebar-open.png",
-        "md5": "1c0f70bc31fc4aec36ff209d300e756d"
+        "md5": "81f5ef81c2a3c99885bd1b76814878a2"
       },
       {
         "path": "dark/scene-subagent-panel.png",
-        "md5": "8f394287d31246d8d9b8a9ae66afc016"
+        "md5": "613540b7db62e1d3b5cd2fdbf7f0aeb2"
       },
       {
         "path": "dark/scene-team-modal-row.png",
@@ -179,11 +179,11 @@
       },
       {
         "path": "dark/smCard-roi.png",
-        "md5": "cc518228da4f6ee09a5686ea66a3000b"
+        "md5": "8d5634d9bbd030121b31981046c79efe"
       },
       {
         "path": "dark/smTitle-roi.png",
-        "md5": "2ebe79b7c6878ab7694c9850a8512fd1"
+        "md5": "3a4c2f0ed12436fe81bc81fcc7285d3f"
       },
       {
         "path": "dark/tmName-roi.png",
@@ -195,7 +195,7 @@
       },
       {
         "path": "light/atDesc-roi.png",
-        "md5": "3c8964c33aeccb472b7edee106be1bcb"
+        "md5": "e7c065c6e1d366303fd120a923af1762"
       },
       {
         "path": "light/atName-roi.png",
@@ -203,7 +203,7 @@
       },
       {
         "path": "light/atRow-roi.png",
-        "md5": "eb5833b6c4d701124e5d4194e41138fb"
+        "md5": "7622887bfff7e703c5b3b5c7c2735308"
       },
       {
         "path": "light/cardHeaderTitle-roi.png",
@@ -227,15 +227,15 @@
       },
       {
         "path": "light/cmiMeta-roi.png",
-        "md5": "8f6a5b2570d91b291209b90bffbefc9c"
+        "md5": "43a460cdf234627745ccb90a709e6242"
       },
       {
         "path": "light/dropdownMenuTitle-roi.png",
-        "md5": "d75ceafa63b357ce87477a563145a8b6"
+        "md5": "6932d33d484f536532b74ee1898b8fe4"
       },
       {
         "path": "light/sapShell-roi.png",
-        "md5": "467d0df3d459157b55de50992f2ddf40"
+        "md5": "71ee9eadc6519e88c0bd207dc68ed477"
       },
       {
         "path": "light/sapTitle-roi.png",
@@ -243,7 +243,7 @@
       },
       {
         "path": "light/scene-agents-tab-row.png",
-        "md5": "3165b7b7902c3599b7d5e02d35b44b6a"
+        "md5": "7a3433631d314375ed5e7202b245632b"
       },
       {
         "path": "light/scene-card-header.png",
@@ -251,15 +251,15 @@
       },
       {
         "path": "light/scene-chat-input-driven.png",
-        "md5": "20988229495673f68e50264d35963d67"
+        "md5": "707ee9524060f4032d5603db8385d679"
       },
       {
         "path": "light/scene-chat-input.png",
-        "md5": "945e6012d43f679265224cb3149821da"
+        "md5": "212d142f76ddda3e410eb9d7aedbcc31"
       },
       {
         "path": "light/scene-chat-message-item.png",
-        "md5": "36d7b51c317d97a487612d872135b20f"
+        "md5": "d2874417602db01da6c0bc27d758049b"
       },
       {
         "path": "light/scene-choice.png",
@@ -267,7 +267,7 @@
       },
       {
         "path": "light/scene-dropdown.png",
-        "md5": "e899ad694ba57e52ab94c1e3ee2ae121"
+        "md5": "a90e65fb9058aeb6d73816be8cda1982"
       },
       {
         "path": "light/scene-heatmap-panel.png",
@@ -279,7 +279,7 @@
       },
       {
         "path": "light/scene-settings-modal-card.png",
-        "md5": "e337e13b12cabf71f270992c578ef7dd"
+        "md5": "bd310a858f7e58f0404a69a023f17909"
       },
       {
         "path": "light/scene-sidebar-collapsed.png",
@@ -291,15 +291,15 @@
       },
       {
         "path": "light/scene-sidebar-history.png",
-        "md5": "f21ccac194d872c65378bf7a967c1f6f"
+        "md5": "a0b5edae6341040143abbb828ee40fd6"
       },
       {
         "path": "light/scene-sidebar-open.png",
-        "md5": "38ff3b4e24372f6ef310debabbbca221"
+        "md5": "fdfb92e42a9b52c4e261a98f567b2004"
       },
       {
         "path": "light/scene-subagent-panel.png",
-        "md5": "76fd444adc7145da6b685716a1d5e7c3"
+        "md5": "6ad668103a3bc5b239e2fb924336b357"
       },
       {
         "path": "light/scene-team-modal-row.png",
@@ -319,7 +319,7 @@
       },
       {
         "path": "light/sidebarHistoryTitle-roi.png",
-        "md5": "e26ea7b99910ecfcbb70edf10fbaec70"
+        "md5": "4c536e02c1593acb0c068c182d9f5267"
       },
       {
         "path": "light/sidebarSessionTitle-roi.png",
@@ -331,11 +331,11 @@
       },
       {
         "path": "light/smCard-roi.png",
-        "md5": "d8372c325e492e2cbfed7a94bbff8cdd"
+        "md5": "5308a24dcef0f60433bddc364eeca584"
       },
       {
         "path": "light/smTitle-roi.png",
-        "md5": "d783b9774d409f5e781d7f5f0d903f44"
+        "md5": "74b1c85b82ec1adc64256e49c399c911"
       },
       {
         "path": "light/tmName-roi.png",

@@ -49,6 +49,9 @@ async function buildMiniApp({ id, appVue, entryJs }) {
   const { default: vue } = await import('@vitejs/plugin-vue');
   await build({
     configFile: false, root: workDir, base: './', plugins: [vue()], logLevel: 'error',
+    // 与 vite.config.ts 对齐：源码高亮 Worker 懒加载 shiki 语言分包，必须输出 ES module；
+    // 缺这一条时迷你 App 打包在 worker 阶段直接失败（iife 不支持 code-splitting）。
+    worker: { format: 'es' },
     build: { target: 'esnext', outDir: path.join(workDir, 'dist'), emptyOutDir: true },
   });
   return workDir;

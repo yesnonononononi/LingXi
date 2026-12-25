@@ -38,6 +38,11 @@
   animation: lx-sweep-text-shift 1.8s linear infinite;
 }
 
+/* 慢档：常驻可见的徽标（如思考强度拉满）一轮 3.6s，扫过速度减半、两轮之间的静默期翻倍，避免一直刷存在感。 */
+.lx-sweep-text--slow {
+  animation: lx-sweep-text-shift 3.6s linear infinite;
+}
+
 /* 减弱动态效果：不做动画，也不留一帧静止的半灰半亮渐变，直接退回普通文字色。 */
 @media (prefers-reduced-motion: reduce) {
   .lx-sweep-text {

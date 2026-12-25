@@ -62,6 +62,11 @@ const currentEffortLabel = computed(() => {
   if (isCurrentEffortCustom.value && props.effort) return props.effort;
   return options[1]?.label ?? '';
 });
+
+/** 触发区常驻徽标的文案：与二级菜单同一口径（落库中显示同步中，自定义档位透原值）。 */
+const effortBadgeLabel = computed(() =>
+  props.effortPending ? t('chat.input.syncing') : currentEffortLabel.value,
+);
 const customEffortOpen = ref(false);
 const customEffortDraft = ref('');
 const customEffortError = ref('');
@@ -253,6 +258,15 @@ const selectContextWindow = (value: ContextWindowPreset, closeParent: () => void
       <span class="truncate max-w-[220px] text-lx-fs-md leading-[18px]">
         {{ selected?.label ?? t('chat.input.selectModel') }}
       </span>
+      <!-- 思考强度常驻徽标：淡灰小字挂在模型名右侧，纯展示（写入口仍在下方二级菜单）；
+           最强档复用共享扫光 `.lx-sweep-text` 表示「已拉满」，其余档位保持静态。 -->
+      <span
+        v-if="hasEffortMenu"
+        data-slot="model-effort-badge"
+        class="max-w-[72px] shrink-0 truncate text-lx-fs-sm leading-4 tabular-nums"
+        :class="props.effortMaxed ? 'lx-sweep-text lx-sweep-text--slow' : 'text-lx-muted'"
+        :title="`${t('chat.input.reasoningEffort')} · ${effortBadgeLabel}`"
+      >{{ effortBadgeLabel }}</span>
       <HugeiconsIcon
         :icon="(ArrowUp01Icon as IconArray)"
         :size="12"
