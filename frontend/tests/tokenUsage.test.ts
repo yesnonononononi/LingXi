@@ -35,6 +35,13 @@ test('用量入口默认透明，只有 hover 和键盘聚焦才高亮', () => {
   const hoverSelector = '.usage-trigger:hover, .usage-trigger:focus-visible';
   assert.ok(backgrounds.has(hoverSelector));
   assert.notEqual(backgrounds.get(hoverSelector), 'transparent');
+  const template = descriptor.template?.content ?? '';
+  assert.ok(template.includes(':popovertarget="cardId"'));
+  assert.ok(template.includes('popovertargetaction="toggle"'));
+  assert.ok(!template.includes('@mouseenter'));
+  assert.ok(!template.includes('@mouseleave'));
+  assert.ok(!template.includes('@focus'));
+  assert.ok(!template.includes('@blur'));
 });
 
 test('历史与实时用量保持同一明细，缓存和推理不重复计入总量', () => {

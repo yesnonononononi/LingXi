@@ -1,15 +1,15 @@
 <template>
-  <div class="inline-flex" @mouseenter="showDetails" @mouseleave="hideDetails">
+  <div class="inline-flex">
     <button ref="trigger" type="button" class="usage-trigger" :class="{ dark: isDark }"
-      :aria-label="t('chat.message.roundUsage')" :aria-controls="cardId" :aria-expanded="expanded"
-      @focus="showDetails" @blur="hideDetails" @click="showDetails" @keydown.esc="hideDetails">
+      :popovertarget="cardId" popovertargetaction="toggle"
+      :aria-label="t('chat.message.roundUsage')" :aria-controls="cardId" :aria-expanded="expanded">
       <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
         <ellipse cx="12" cy="5" rx="8" ry="3" />
         <path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7" />
       </svg>
       <span>{{ t('chat.message.usageTokens', { tokens: compactTotal }) }}</span>
     </button>
-    <div :id="cardId" ref="card" popover="auto" role="tooltip" class="usage-card lx-material-popover"
+    <div :id="cardId" ref="card" popover="auto" role="dialog" class="usage-card lx-material-popover"
       :class="{ dark: isDark }" :style="position" @toggle="onToggle">
       <div class="usage-heading">
         <span class="usage-title">
@@ -75,7 +75,7 @@ const compactTotal = computed(() => total.value == null ? t('format.noStats')
  * 捕获阶段监听滚动，仅在滚动源包含当前触发元素（或整页滚动）时收起浮层。
  *
  * <p>下方会话存在独立滚动区（如流式思考框、过程详情、后台任务输出）时，
- * 不核对 `event.target` 会导致旁路滚动把上文正在 hover 的用量悬浮框关掉。</p>
+ * 不核对 `event.target` 会导致旁路滚动把上文已打开的用量浮层关掉。</p>
  */
 function handleViewportScroll(event: Event) {
   const target = event.target;
@@ -96,15 +96,13 @@ function detachViewportListeners() {
   window.removeEventListener('resize', hideDetails);
 }
 /** 顶层弹层不受聊天滚动容器裁切，位置限制在可视区内。 */
-function showDetails() {
+function updatePosition() {
   if (!trigger.value || !card.value) return;
-  card.value.showPopover();
   const anchor = trigger.value.getBoundingClientRect();
   const bounds = card.value.getBoundingClientRect();
   const left = Math.max(12, Math.min(anchor.left, window.innerWidth - bounds.width - 12));
   const top = anchor.top >= bounds.height + 20 ? anchor.top - bounds.height - 8 : anchor.bottom + 8;
   position.value = { left: `${left}px`, top: `${Math.max(12, Math.min(top, window.innerHeight - bounds.height - 12))}px` };
-  attachViewportListeners();
 }
 function hideDetails() {
   detachViewportListeners();
@@ -112,7 +110,12 @@ function hideDetails() {
 }
 function onToggle(event: ToggleEvent) {
   expanded.value = event.newState === 'open';
-  if (!expanded.value) detachViewportListeners();
+  if (expanded.value) {
+    updatePosition();
+    attachViewportListeners();
+  } else {
+    detachViewportListeners();
+  }
 }
 onUnmounted(() => {
   detachViewportListeners();
