@@ -231,6 +231,10 @@
           <span v-if="!wholeProcessExpanded && wholeProcessStatus" class="min-w-0 truncate text-lx-fs-sm text-lx-warning dark:text-lx-warning"
             data-testid="whole-process-status">{{ wholeProcessStatus }}</span>
         </button>
+        <!-- 终态说明行：挂在「工作了 …」正下方。底栏的状态要等轮次摘要，这里只认气泡上的终态标记与失败原因。 -->
+        <div v-if="executionNotice" data-testid="whole-process-notice"
+          class="mt-1 w-full whitespace-pre-wrap break-words text-lx-fs-md"
+          :class="executionNotice.failed ? 'text-lx-danger' : 'text-lx-muted'">{{ executionNotice.text }}</div>
         <!-- 执行结束自动收束（processExpansion === null）直接切到收起态，避免上方过程区缩高带动刚升格的正文从下方冲入；用户手动点击仍保留平滑动画 -->
         <CollapseTransition :disabled="processExpansion === null">
           <div v-show="wholeProcessExpanded" class="mt-1 space-y-2.5" data-testid="whole-process-content">
@@ -373,6 +377,7 @@ import {
 import {formatCompactDuration, formatDurationOrPlaceholder} from '../../utils/format';
 import {resolveTokenUsage} from '../../utils/tokenUsage';
 import {resolveAwaitModelResponse} from '../../utils/awaitModelResponse';
+import {resolveExecutionNotice} from '../../utils/executionNotice';
 import {hasPendingTool, hasTerminalEvidence, resolveTurnRunning} from '../../utils/turnRunning';
 import MessageActionsBar from './MessageActionsBar.vue';
 import MessageOriginTag from './MessageOriginTag.vue';
@@ -879,6 +884,19 @@ const execStatusMeta = computed(() => {
     errorReason: failed ? (e.errorReason || '').split('待处理输入已保留：')[0].trim() : ''
   };
 });
+
+/**
+ * 「工作了 …」正下方那一行终态说明：已取消 / 失败原因。
+ *
+ * <p>失败原因直接复用 {@link execStatusMeta}（同一份剥离「待处理输入已保留：」尾巴的口径），
+ * 判定本身在 {@link resolveExecutionNotice}，模板只负责渲染。</p>
+ */
+const executionNotice = computed(() => resolveExecutionNotice({
+  status: turnStatus.value,
+  cancelled: props.message.cancelled === true,
+  failed: props.message.failed === true,
+  errorReason: execStatusMeta.value?.errorReason ?? ''
+}));
 
 const displayTime = computed(() => {
   // 「开始时间」取轮次摘要的 startedAt：历史投影给气泡的 timestamp 是 Date.now() 兜底，
