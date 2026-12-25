@@ -1,0 +1,323 @@
+<script setup lang="ts">
+/**
+ * 会话拆分分屏：把一条**已存在的会话**渲染成一个独立面板，与主视图并排（向右）或上下（向下）。
+ *
+ * <p>面板是完整会话视图（消息列表 + 输入区 + 停止生成），不是只读快照：事件流、发送、卡片决策都走
+ * {@link useSessionPaneChat} 这一份与侧栏对话共用的内核，所以两个分屏可以各跑各的会话、互不打断。</p>
+ *
+ * <p>分屏数量、宽度与分屏会话都由宿主（{@code ChatView}）决定，本组件只管「一条会话 + 一个关闭出口」，
+ * 不持有任何跨分屏的状态。</p>
+ */
+import {computed, provide, ref, watch} from 'vue';
+import ChatMessageList from './ChatMessageList.vue';
+import ChatInputArea from './ChatInputArea.vue';
+import ChatResendDialog from './ChatResendDialog.vue';
+import SessionConnectionNotice from './SessionConnectionNotice.vue';
+import TeamModal from './TeamModal.vue';
+import {useSessionPaneChat} from '../../views/chat/useSessionPaneChat';
+import {useReasoningEffort} from '../../composables/useReasoningEffort';
+import {useUserConfigStore} from '../../stores/userConfigStore';
+import {useChatCollaboration} from '../../composables/useChatCollaboration';
+import {useExecutionBindingLock} from '../../composables/useExecutionBindingLock';
+import {isPersistedSessionId} from '../../utils/ids';
+import {ANSWER_CHOICES_KEY, DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
+import type {ChatInputCommands} from '../../types/chatInputCommands';
+import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
+import type {ModelConfig} from '../../types/chat';
+import {t} from '../../i18n';
+
+const props = defineProps<{
+  /** 本条分屏渲染的会话 id（宿主决定，切换由宿主换 key 或改此值）。 */
+  sessionId: string;
+  isDark?: boolean;
+  /** 模型清单由宿主下发，避免每个分屏各拉一次同一份全局配置。 */
+  models?: ModelConfig[];
+}>();
+
+const emit = defineEmits<{
+  (e: 'close'): void;
+  /** 分叉会话：新会话归主视图（侧栏与主视图会话列表都在那里），本面板只上报。 */
+  (e: 'branch', turnId: string): void;
+}>();
+
+/** 消息容器：滚动跟随与分页补偿都由它驱动（与主视图同一个组合式）。 */
+const messagesContainerRef = ref<InstanceType<typeof ChatMessageList> | null>(null);
+/** 输入区命令面：草稿的正文与附件只经它读写（面板不另存第二份）。 */
+const inputAreaRef = ref<ChatInputCommands | null>(null);
+
+const userConfig = useUserConfigStore();
+const {reasoningEffort, reasoningEffortPending, handleUpdateReasoningEffort} = useReasoningEffort();
+
+const {
+  current,
+  messages,
+  messageTurnMap,
+  lastAssistantIndex,
+  loading,
+  loadError,
+  contextUsage,
+  streamHealthState,
+  isSending,
+  handleSendMessage,
+  handleResendUnsent,
+  handleStopGeneration,
+  executionControls,
+  pausedActions,
+  uploadImage,
+  deleteImage,
+  uploadAttachment,
+  decideToolCall,
+  answerChoices,
+  isLoadingMoreHistory,
+  historyLoadError,
+  handleLoadMoreHistory,
+  handleRetryLoadMoreHistory,
+  shouldAutoScroll,
+  isNearBottom,
+  handleMessagesScroll,
+  handleMessagesWheel,
+  handleTouchStart,
+  handleTouchMove,
+  handleScrollToBottomClick,
+  reconnectStream,
+  saveDraftNow,
+  applyExecutionBinding,
+  loadSession,
+  clearSession,
+} = useSessionPaneChat({
+  messagesContainerRef,
+  inputCommands: () => inputAreaRef.value,
+});
+
+/** 会话与分屏绑定：宿主换会话时重载，卸载前把订阅与本地实体一并收掉。 */
+watch(() => props.sessionId, (id) => {
+  if (!id) {
+    clearSession();
+    return;
+  }
+  void loadSession(id);
+}, {immediate: true});
+
+// 卡片决策能力注入给深层卡片组件（与主视图同一套 key，卡片不必知道自己在哪个面板）。
+provide(DECIDE_TOOL_CALL_KEY, decideToolCall);
+provide(ANSWER_CHOICES_KEY, answerChoices);
+
+/** 执行绑定的锁定判据：会话运行中（含挂起）或提交在途，与主视图共用同一份。 */
+const bindingLock = useExecutionBindingLock({
+  session: () => current.value ?? undefined,
+  isSubmitting: () => isSending.value,
+});
+
+/**
+ * 输入区的协作身份：展示值均从会话行派生（不存本地副本），改值走会话写接口。
+ *
+ * <p>不接这一块的话输入区既没徽标、也换不了执行体 —— 界面说的身份与实际执行的对不上。</p>
+ */
+const {
+  selectedTeamId,
+  selectedAgentId,
+  bindingLocked,
+  handleUpdateTeam,
+  handleUpdateAgent,
+  isTeamModalOpen,
+  openTeamModal,
+  closeTeamModal,
+  handleTeamCreated,
+} = useChatCollaboration({
+  sessionId: () => {
+    const session = current.value;
+    return session && isPersistedSessionId(session.id) ? session.id : null;
+  },
+  session: () => current.value ?? undefined,
+  bindingLocked: () => bindingLock.bindingLocked.value,
+  apply: applyExecutionBinding,
+});
+
+const accessMode = computed(() => userConfig.permissionMode);
+const title = computed<string>(() => current.value?.title?.trim() || t('chat.sidebar.newSession'));
+
+const handleUpdateModel = (modelId: string | number) => {
+  // 与主视图同一口径：模型是全局配置（user_configs），这里改它等于改「本实例选中的模型」。
+  if (modelId === null || modelId === undefined || modelId === '') return;
+  const id = String(modelId);
+  void userConfig.patch('modelId', id, {modelId: id});
+};
+
+const handleRetryLoad = (): void => {
+  if (props.sessionId) void loadSession(props.sessionId);
+};
+
+const handleInputSend = (
+  text: string,
+  plan: boolean,
+  _teamId?: string | number | null,
+  _agentId?: string | number | null,
+  images?: DraftImageRef[],
+  attachments?: SessionAttachmentRef[],
+) => {
+  void handleSendMessage(text, plan, images ?? [], attachments ?? []);
+};
+</script>
+
+<template>
+  <section
+    data-testid="chat-split-pane"
+    :class="[
+      'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lx-titlebar-inset',
+      isDark ? 'text-lx-primary-soft' : 'text-lx-primary'
+    ]"
+  >
+    <!-- 横条与主视图同高（44px）：并排时分屏的头不会比主随手矮一截 -->
+    <header
+      data-testid="chat-split-pane-header"
+      class="flex h-11 shrink-0 items-center justify-between gap-3 px-4"
+    >
+      <div class="flex min-w-0 flex-1 items-center gap-2">
+        <svg class="h-3.5 w-3.5 shrink-0 text-lx-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M4 5h16v14H4zM12 5v14" />
+        </svg>
+        <h2
+          data-testid="chat-split-pane-title"
+          class="min-w-0 truncate text-sm font-medium"
+          :title="title"
+        >{{ title }}</h2>
+      </div>
+      <button
+        type="button"
+        data-testid="chat-split-pane-close"
+        :aria-label="t('chat.splitPane.close')"
+        :title="t('chat.splitPane.close')"
+        class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-lx-tertiary transition-colors hover:bg-lx-surface-sunken/90 hover:text-lx-primary dark:hover:bg-lx-surface-elevated/90"
+        @click="emit('close')"
+      >
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </button>
+    </header>
+
+    <SessionConnectionNotice :state="streamHealthState" @reconnect="reconnectStream" />
+
+    <!-- 失败态：可见失败 + 重试（区别于「确实为空」） -->
+    <div
+      v-if="loadError"
+      data-testid="chat-split-pane-error"
+      :class="['flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2 text-xs', isDark ? 'border-lx-danger/60 bg-lx-danger/40 text-lx-danger' : 'border-lx-danger-soft bg-lx-danger-soft text-lx-danger']"
+      role="alert"
+    >
+      <span class="min-w-0 truncate">{{ loadError }}</span>
+      <button
+        type="button"
+        :class="['shrink-0 cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium transition', isDark ? 'border-lx-danger text-lx-danger hover:bg-lx-danger/30' : 'border-lx-danger-soft text-lx-danger hover:bg-lx-danger-soft']"
+        @click="handleRetryLoad"
+      >{{ t('common.retry') }}</button>
+    </div>
+
+    <!-- 正文：与主会话共用同一个消息渲染组件 -->
+    <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <ChatMessageList
+        ref="messagesContainerRef"
+        :messages="messages"
+        :turnMap="messageTurnMap"
+        :sessionId="current?.id"
+        :isDark="isDark"
+        :isSending="isSending"
+        :isLoading="loading && !messages.length"
+        :loadingText="t('chat.splitPane.loading')"
+        :historyLoadError="historyLoadError"
+        :hasMore="!loading && !!current?.hasMoreMessages"
+        :isLoadingMore="isLoadingMoreHistory"
+        :lastAssistantIndex="lastAssistantIndex"
+        :allowResend="executionControls.canResend.value"
+        :followBottom="shouldAutoScroll"
+        @load="handleLoadMoreHistory"
+        @retryHistoryLoad="handleRetryLoadMoreHistory"
+        @scroll="handleMessagesScroll"
+        @wheel.passive="handleMessagesWheel"
+        @touchstart.passive="handleTouchStart"
+        @touchmove.passive="handleTouchMove"
+        @editResend="executionControls.edit"
+        @resendUnsent="handleResendUnsent"
+        @branch="emit('branch', $event)"
+      />
+
+      <transition
+        enter-active-class="transition-all duration-200 ease-out"
+        enter-from-class="opacity-0 translate-y-3"
+        enter-to-class="opacity-100 translate-y-0"
+        leave-active-class="transition-all duration-150 ease-in"
+        leave-from-class="opacity-100 translate-y-0"
+        leave-to-class="opacity-0 translate-y-3"
+      >
+        <div v-if="!isNearBottom && messages.length" class="absolute bottom-4 right-6 z-20">
+          <button
+            type="button"
+            :class="[
+              'flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium shadow-lg backdrop-blur-md transition-all hover:scale-105 active:scale-95 select-none',
+              isDark
+                ? 'border-lx-border-subtle bg-lx-surface/90 text-lx-secondary hover:bg-lx-surface-elevated shadow-lx-2 hover:text-lx-primary'
+                : 'border-lx-accent-soft/80 bg-lx-surface-hover text-lx-accent hover:bg-lx-accent-soft/80 shadow-lx-1'
+            ]"
+            :title="t('chat.message.backToBottom')"
+            @click="handleScrollToBottomClick"
+          >{{ t('chat.message.backToBottom') }}</button>
+        </div>
+      </transition>
+    </div>
+
+    <!-- 输入区：独立实例（草稿与附件绑本分屏的会话 id，不与主输入区共用） -->
+    <div class="w-full shrink-0 px-4 pb-4">
+      <ChatInputArea
+        ref="inputAreaRef"
+        :isSending="isSending"
+        :pausedActions="pausedActions"
+        :uploadDraftImage="uploadImage"
+        :deleteDraftImage="deleteImage"
+        :uploadAttachment="uploadAttachment"
+        :isDark="isDark"
+        :contextUsage="contextUsage"
+        :models="models"
+        :selectedModelId="userConfig.modelId ?? undefined"
+        :defaultModelId="userConfig.modelId ?? null"
+        :accessMode="accessMode"
+        :envType="userConfig.envType"
+        :reasoningEffort="reasoningEffort"
+        :reasoningEffortPending="reasoningEffortPending"
+        :hasActiveSession="!!current?.id"
+        :sessionId="current?.id"
+        :canChangeWorkspace="false"
+        :selectedTeamId="selectedTeamId"
+        :bindingLocked="bindingLocked"
+        :selectedAgentId="selectedAgentId"
+        @sendMessage="handleInputSend"
+        @stopGeneration="handleStopGeneration"
+        @updateModel="handleUpdateModel"
+        @updateReasoningEffort="handleUpdateReasoningEffort"
+        @updateTeam="handleUpdateTeam"
+        @updateAgent="handleUpdateAgent"
+        @openTeamModal="openTeamModal"
+        @inputBlur="saveDraftNow"
+      />
+    </div>
+
+    <!-- 编辑并重发弹窗：与主视图同一个组件、同一条重发链路（Teleport 到 body，放在面板内即可） -->
+    <ChatResendDialog
+      :open="!!executionControls.editTarget.value"
+      v-model="executionControls.draft.value"
+      :busy="executionControls.resending.value"
+      :sessionId="executionControls.editSessionId.value ?? ''"
+      :attachments="executionControls.editTarget.value?.attachments ?? []"
+      @cancel="executionControls.cancelEdit"
+      @submit="executionControls.resend"
+    />
+
+    <!-- 新建团队弹窗：与主视图共用同一个弹窗与同一条绑定落库路径 -->
+    <TeamModal
+      :isOpen="isTeamModalOpen"
+      :isDark="isDark"
+      :models="models"
+      @close="closeTeamModal"
+      @created="handleTeamCreated"
+    />
+  </section>
+</template>

@@ -6,6 +6,8 @@
   <p>置顶也在这份菜单里（首项，文案随 isPinned 切成「置顶会话 / 取消置顶」）：
   行尾只留一枚 ⋯ 按钮，静止态的置顶由行上的橙色标识表达。</p>
 
+  <p>「拆分」带两个二级子项（向右 / 向下）：把该会话放进新分屏，作用于当前会话消息区。</p>
+
   <p>菜单里**没有归档**：后端没有归档语义，摆一个按不动的菜单项等于骗用户。
   点击事件不会冒泡到行上（整行点击是「切换到该会话」），见根节点的 `@click.stop`；
   浮层本身被 Teleport 到 body，不受影响。</p>
@@ -18,6 +20,7 @@ import type {ChatSession} from '../../types/chat';
 import {t} from '../../i18n';
 import {isSessionActive} from '../../utils/session';
 import {toast} from '../../composables/useToast';
+import type {SplitDirection} from '../../types/splitView';
 
 const props = defineProps<{
   session: ChatSession;
@@ -28,6 +31,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'togglePin'): void;
   (e: 'rename'): void;
+  (e: 'split', direction: SplitDirection): void;
   (e: 'remove'): void;
 }>();
 
@@ -45,6 +49,14 @@ const deleteBlocked = computed(() =>
   isSessionActive(props.session, {activeSessionId: props.activeSessionId})
 );
 
+/**
+ * 拆分的拦截判据：菜单挂在这一行上，而拆分二项是「把该会话放进新分屏」——
+ * 它已经在主视图里时，拆出来只会得到两个同一条会话的面板，故整项置灰并说明原因。
+ */
+const splitBlocked = computed(() =>
+  props.activeSessionId != null && String(props.session.id) === String(props.activeSessionId)
+);
+
 const items = computed<ActionMenuItem[]>(() => [
   {
     key: 'pin',
@@ -60,6 +72,24 @@ const items = computed<ActionMenuItem[]>(() => [
     key: 'copyId',
     label: t('chat.sidebar.copySessionId'),
     onSelect: copySessionId
+  },
+  {
+    key: 'split',
+    label: t('chat.sidebar.split'),
+    hint: splitBlocked.value ? t('chat.sidebar.splitActiveBlocked') : undefined,
+    disabled: splitBlocked.value,
+    children: [
+      {
+        key: 'splitRight',
+        label: t('chat.sidebar.splitRight'),
+        onSelect: () => emit('split', 'right')
+      },
+      {
+        key: 'splitDown',
+        label: t('chat.sidebar.splitDown'),
+        onSelect: () => emit('split', 'down')
+      }
+    ]
   },
   {
     key: 'remove',

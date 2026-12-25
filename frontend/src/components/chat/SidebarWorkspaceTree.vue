@@ -43,6 +43,7 @@ import {useSessionBranchExpansion} from '../../composables/sidebar/useSessionBra
 import type {ProjectGroup} from '../../composables/sidebar/useSessionGrouping';
 import type {ChatSession, WorkspaceVO} from '../../types/chat';
 import type {SidebarTreeActions} from '../../types/sidebarSlots';
+import type {SplitDirection} from '../../types/splitView';
 import LxInput from '../common/LxInput.vue';
 import LxMarqueeText from '../common/LxMarqueeText.vue';
 import LxTooltip from '../common/LxTooltip.vue';
@@ -344,7 +345,8 @@ const rowHandlers = {
   onStartEdit: startEdit,
   onSaveEdit: saveEdit,
   onDelete: (id: string) => props.actions.onDeleteSession(id),
-  onTogglePin: (id: string) => props.actions.onTogglePin(id)
+  onTogglePin: (id: string) => props.actions.onTogglePin(id),
+  onSplitSession: (id: string, direction: SplitDirection) => props.actions.onSplitSession(id, direction)
 };
 
 /** 原模板里出现过的 emit 事件（只有这两个，多的名字属于迁移错误）。 */
@@ -564,6 +566,7 @@ const emit = emitShim as TreeEmitShim;
                   :activeSessionId="activeSessionId"
                   @togglePin="actions.onTogglePin(String(item.raw.id))"
                   @rename="startEdit(item.raw)"
+                  @split="actions.onSplitSession(String(item.raw.id), $event)"
                   @remove="emit('deleteSession', item.value)"
                 />
               </div>

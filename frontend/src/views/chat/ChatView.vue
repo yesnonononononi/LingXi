@@ -50,6 +50,7 @@
       @deleteSessions="handleDeleteSessions"
       @renameSession="handleRenameSession"
       @togglePin="handleTogglePin"
+      @splitSession="handleSplitSession"
       @selectWorkspace="handleSelectWorkspace"
       @newWorkspace="handleOpenNewWorkspace"
       @deleteWorkspace="handleDeleteWorkspace"
@@ -83,9 +84,13 @@
         }"
         aria-hidden="true"
       />
+      <!-- 分屏容器：按行叠放。向右 = 并进当前最后一行，向下 = 另起一行；分屏数量不设上限。 -->
+      <div class="flex h-full w-full flex-col overflow-hidden">
+      <!-- 首行：主分屏 + 「向右」拆出来的分屏 -->
+      <div class="flex min-h-0 min-w-0 flex-1">
       <div
         class="relative h-full flex flex-col overflow-hidden lx-titlebar-inset"
-        :class="lockedChatWidth > 0 ? 'shrink-0' : 'w-full'"
+        :class="lockedChatWidth > 0 ? 'shrink-0' : 'min-w-0 flex-1'"
         :style="lockedChatWidth > 0 ? { width: `${lockedChatWidth}px` } : undefined"
       >
         <!-- 左上角系统通知卡片栈（绝对定位，不占流内高度，横条与消息区不会因它跳动）。
@@ -528,6 +533,37 @@
           }"
         ></div>
 
+          </div>
+
+          <ChatSplitPane
+            v-for="pane in splitLayout.besideMain"
+            :key="pane.id"
+            :sessionId="pane.sessionId"
+            :isDark="displayIsDark"
+            :models="localModels"
+            class="border-l border-lx-border-subtle"
+            @close="closeSplitPane(pane.id)"
+            @branch="handleSplitPaneBranch(pane.sessionId, $event)"
+          />
+        </div>
+
+        <!-- 下方各行：每行由一条「向下」分屏起头，行内后续「向右」分屏并排 -->
+        <div
+          v-for="(row, rowIndex) in splitLayout.lowerRows"
+          :key="`split-row-${rowIndex}`"
+          class="flex min-h-0 min-w-0 flex-1 border-t border-lx-border-subtle"
+        >
+          <ChatSplitPane
+            v-for="(pane, paneIndex) in row"
+            :key="pane.id"
+            :sessionId="pane.sessionId"
+            :isDark="displayIsDark"
+            :models="localModels"
+            :class="paneIndex > 0 ? 'border-l border-lx-border-subtle' : ''"
+            @close="closeSplitPane(pane.id)"
+            @branch="handleSplitPaneBranch(pane.sessionId, $event)"
+          />
+        </div>
       </div>
       </div>
 
@@ -744,6 +780,7 @@ import ChatInputArea from '../../components/chat/ChatInputArea.vue';
 // 命令面契约：inputAreaRef 只按这 11 项命令使用，不再用 InstanceType 绑组件内部形状（B-5 阶段 1a）
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import type {MessageAttachment, PendingTaskEntry} from '../../types/chat';
+import type {SplitDirection} from '../../types/splitView';
 import {splitMessageAttachments, toSessionAttachmentRef} from '../../utils/messageAttachment';
 import type {BackgroundTask} from '../../types/backgroundTask';
 import {assertChatInputCommands} from '../../utils/assertChatInputCommands';
@@ -760,6 +797,7 @@ import SubSessionDetailDrawer from '../../components/chat/SubSessionDetailDrawer
 import SessionConnectionNotice from '../../components/chat/SessionConnectionNotice.vue';
 import SubAgentSidePanel from '../../components/chat/SubAgentSidePanel.vue';
 import SideChatPanel from '../../components/chat/SideChatPanel.vue';
+import ChatSplitPane from '../../components/chat/ChatSplitPane.vue';
 import TokenAuditPanel from '../../components/chat/TokenAuditPanel.vue';
 import TurnFileChangePanel from '../../components/chat/TurnFileChangePanel.vue';
 import LxInput from '../../components/common/LxInput.vue';
@@ -966,6 +1004,61 @@ const handlePreviewCoverChange = (covering: boolean): void => {
   const width = Math.round(chatColumnRef.value?.getBoundingClientRect().width ?? 0);
   if (width > 0) lockedChatWidth.value = width;
 };
+
+/** 分屏面板：一条会话 + 一个落位方向（向右 / 向下）。 */
+interface SplitPaneState {
+  id: number;
+  sessionId: string;
+  direction: SplitDirection;
+}
+
+/**
+ * 会话拆分分屏的状态（纯视图态，不落库、不跨重启）。
+ *
+ * <p>不设数量上限：拥挤与否由用户自己判断，不在这里加隐式契约。
+ * 方向只决定新分屏落在哪一行，见 {@link splitLayout}。</p>
+ */
+const splitPanes = ref<SplitPaneState[]>([]);
+let splitPaneSeq = 0;
+
+/** 会话行菜单的「拆分 → 向右 / 向下」：把被点击的那条会话放进一条新分屏。 */
+const handleSplitSession = (sessionId: string, direction: SplitDirection): void => {
+  splitPanes.value.push({id: ++splitPaneSeq, sessionId, direction});
+};
+
+const closeSplitPane = (paneId: number): void => {
+  splitPanes.value = splitPanes.value.filter(pane => pane.id !== paneId);
+};
+
+/**
+ * 分屏里的「分叉会话」：新会话归主视图（侧栏与主视图会话列表都在那里）。
+ *
+ * <p>分叉是后端建实体，成功后主视图会直接切到新会话，分屏本身不变。</p>
+ */
+const handleSplitPaneBranch = async (sessionId: string, turnId: string): Promise<void> => {
+  await handleBranchSession(turnId, sessionId);
+};
+
+/**
+ * 分屏布局投影：首行（主分屏那一行）右侧的分屏，与下方逐行分组的批次。
+ *
+ * <p>遍历顺序就是落位顺序：{@code right} 并进「当前最后一行」——还没起过新行时就是主分屏那一行；
+ * {@code down} 另起一行，并成为之后 {@code right} 的归属行。</p>
+ */
+const splitLayout = computed<{besideMain: SplitPaneState[]; lowerRows: SplitPaneState[][]}>(() => {
+  const besideMain: SplitPaneState[] = [];
+  const lowerRows: SplitPaneState[][] = [];
+  let lastRow: SplitPaneState[] | null = null;
+  for (const pane of splitPanes.value) {
+    if (pane.direction === 'right') {
+      (lastRow ?? besideMain).push(pane);
+      continue;
+    }
+    lastRow = [pane];
+    lowerRows.push(lastRow);
+  }
+  return {besideMain, lowerRows};
+});
 /** 快捷键绑定的只读视图：设置页保存后即时生效，标题提示跟着一起变。 */
 const shortcuts = useShortcuts();
 const togglePreviewPanelTitle = computed<string>(() => {

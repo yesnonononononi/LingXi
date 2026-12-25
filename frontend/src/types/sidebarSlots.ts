@@ -1,5 +1,6 @@
 import type {Component, InjectionKey} from 'vue';
 import type {ChatSession, WorkspaceVO} from './chat';
+import type {SplitDirection} from './splitView';
 
 /**
  * 语义层分组节点。
@@ -54,6 +55,8 @@ export interface SidebarTreeActions {
   readonly onDeleteSession: (id: string) => void;
   /** 置顶 / 取消置顶（子会话没有入口：它跟随所属根会话）。 */
   readonly onTogglePin: (id: string) => void;
+  /** 把该会话拆进新的分屏（向右并排 / 向下叠放）：分屏不设数量上限。 */
+  readonly onSplitSession: (id: string, direction: SplitDirection) => void;
   readonly onNewSession: (workspaceId?: string | number | null) => void;
   readonly onNewWorkspace: () => void;
   readonly onDeleteWorkspace: (id: string | number) => void;

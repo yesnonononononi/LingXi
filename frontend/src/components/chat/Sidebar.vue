@@ -9,6 +9,7 @@ import type {
   SidebarTreeActions,
   SidebarTreeSlotProps
 } from '../../types/sidebarSlots';
+import type {SplitDirection} from '../../types/splitView';
 import {SIDEBAR_SLOTS_KEY} from '../../types/sidebarSlots';
 import type {SidebarWorkspaceTreeInternalProps} from './SidebarWorkspaceTree.vue';
 import SidebarWorkspaceTree from './SidebarWorkspaceTree.vue';
@@ -48,6 +49,8 @@ const emit = defineEmits<{
   (e: 'deleteSessions', ids: string[]): void;
   (e: 'renameSession', id: string, name: string): void;
   (e: 'togglePin', id: string): void;
+  /** 把该会话拆进新分屏（向右 / 向下）：分屏落在当前会话消息区，不设数量上限。 */
+  (e: 'splitSession', id: string, direction: SplitDirection): void;
   (e: 'selectWorkspace', workspace: WorkspaceVO | null): void;
   (e: 'newWorkspace'): void;
   (e: 'deleteWorkspace', id: string | number): void;
@@ -218,6 +221,7 @@ const treeActions: SidebarTreeActions = {
   },
   onRenameSession: (id: string, name: string) => emit('renameSession', id, name),
   onTogglePin: (id: string) => emit('togglePin', id),
+  onSplitSession: (id: string, direction: SplitDirection) => emit('splitSession', id, direction),
   onDeleteSession: (id: string) => emit('deleteSession', id),
   onNewSession: (workspaceId?: string | number | null) => emit('newSession', workspaceId),
   onNewWorkspace: () => emit('newWorkspace'),

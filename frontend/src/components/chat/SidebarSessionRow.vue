@@ -16,6 +16,7 @@ import {isSessionActive} from '../../utils/session';
 import {sessionTooltipMeta} from '../../utils/sessionTooltip';
 import {PIN_PATH} from '../../utils/sessionPinIcons';
 import {BRANCH_PATH} from '../../utils/branchIcon';
+import type {SplitDirection} from '../../types/splitView';
 import SessionStateIndicator from './SessionStateIndicator.vue';
 import SessionAgeBadge from './SessionAgeBadge.vue';
 import SessionRowMenu from './SessionRowMenu.vue';
@@ -38,6 +39,8 @@ const props = defineProps<{
   onSaveEdit: (session: ChatSession, event: Event) => void;
   onDelete: (id: string) => void;
   onTogglePin: (id: string) => void;
+  /** 把该会话拆进新分屏（向右 / 向下）；与 `SidebarTreeActions.onSplitSession` 同一条链路。 */
+  onSplitSession: (id: string, direction: SplitDirection) => void;
   /**
    * 批量操作：该行是否参与勾选，缺省 `undefined` = 不参与（不渲染 checkbox）。
    *
@@ -226,6 +229,7 @@ const onRowClick = (): void => {
         :activeSessionId="activeId"
         @togglePin="onTogglePin(session.id)"
         @rename="onStartEdit(session)"
+        @split="onSplitSession(session.id, $event)"
         @remove="onDelete(session.id)"
       />
     </div>

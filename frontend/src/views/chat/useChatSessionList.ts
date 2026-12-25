@@ -215,9 +215,12 @@ export function useChatSessionList(options: ChatSessionListOptions) {
    * 列表也必须重拉 —— 名字、分组位置、分叉标识全在库里。</p>
    *
    * <p>整段写入是后端的事务脚本（几百行插入），必须给进行中提示。</p>
+   *
+   * @param turnId 以哪一轮为界分叉
+   * @param fromSessionId 从哪条会话分叉；缺省＝主视图当前会话（分屏面板会显式传自己那条）
    */
-  const handleBranchSession = async (turnId: string): Promise<void> => {
-    const sessionId = localActiveId.value;
+  const handleBranchSession = async (turnId: string, fromSessionId?: string): Promise<void> => {
+    const sessionId = fromSessionId ?? localActiveId.value;
     if (!sessionId) return;
     const closeBusy = busy({content: t('chat.branch.running')});
     let result: Awaited<ReturnType<typeof chatApi.branchSession>>;

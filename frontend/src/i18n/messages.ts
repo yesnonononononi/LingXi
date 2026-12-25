@@ -1330,6 +1330,10 @@ export const messages: MessageSchema = {
         sessionActions: '会话操作',
         copySessionId: '复制 Session ID',
         sessionIdCopied: '已复制会话 ID',
+        split: '拆分',
+        splitRight: '向右',
+        splitDown: '向下',
+        splitActiveBlocked: '该会话已在主视图',
         pin: '置顶会话',
         unpin: '取消置顶',
         pinnedBadge: '已置顶',
@@ -1358,6 +1362,10 @@ export const messages: MessageSchema = {
         batchDeleteConfirm: '确定要删除选中的 {count} 个会话吗？此操作无法撤销。',
         batchDeletePartial: '有 {count} 个会话未能删除（可能仍在执行中）',
         batchExit: '退出批量操作',
+      },
+      splitPane: {
+        close: '关闭该分屏',
+        loading: '正在加载会话…',
       },
       menuBar: {
         app: '应用',
@@ -4357,6 +4365,10 @@ export const messages: MessageSchema = {
         sessionActions: 'Chat actions',
         copySessionId: 'Copy Session ID',
         sessionIdCopied: 'Session ID copied',
+        split: 'Split',
+        splitRight: 'To the right',
+        splitDown: 'Below',
+        splitActiveBlocked: 'This chat is already in the main view',
         pin: 'Pin conversation',
         unpin: 'Unpin conversation',
         pinnedBadge: 'Pinned to top',
@@ -4385,6 +4397,10 @@ export const messages: MessageSchema = {
         batchDeleteConfirm: 'Delete the {count} selected chats? This cannot be undone.',
         batchDeletePartial: '{count} chat(s) could not be deleted (still running)',
         batchExit: 'Exit bulk action',
+      },
+      splitPane: {
+        close: 'Close this pane',
+        loading: 'Loading conversation…',
       },
       menuBar: {
         app: 'Application',
