@@ -1158,6 +1158,10 @@ export const messages: MessageSchema = {
           send: '发送', sendTip: '附带输入框内容恢复执行',
           enqueue: '入队', enqueueTip: '作为待发送消息加入队列',
         },
+        runningActions: {
+          label: '执行中的操作',
+          pause: '暂停', pauseTip: '暂停当前执行，之后可从暂停态继续',
+        },
         supplementLabel: '补充要求',
         supplementStale: '主会话已恢复或轮次已变化，补充要求尚未提交，输入内容已保留。',
         supplementTooLong: '补充要求不能超过 20000 字',
@@ -4198,6 +4202,10 @@ export const messages: MessageSchema = {
           resume: 'Continue', resumeTip: 'Resume execution',
           send: 'Send', sendTip: 'Resume execution with the text in the input box',
           enqueue: 'Enqueue', enqueueTip: 'Add to the pending message queue',
+        },
+        runningActions: {
+          label: 'Actions while running',
+          pause: 'Pause', pauseTip: 'Pause the current execution; you can continue from the paused state',
         },
         supplementLabel: 'Additional requirements',
         supplementStale: 'The main session has resumed or the turn has changed. Your additional requirements have not been submitted; your draft is preserved.',

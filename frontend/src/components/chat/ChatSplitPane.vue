@@ -106,6 +106,7 @@ const {
   handleExportSession,
   executionControls,
   pausedActions,
+  pauseControl,
   uploadImage,
   deleteImage,
   uploadAttachment,
@@ -432,6 +433,7 @@ const handleInputSend = (
         :isSending="isSending"
         :isCompacting="isCompacting"
         :pausedActions="pausedActions"
+        :pauseControl="pauseControl"
         :uploadDraftImage="uploadImage"
         :deleteDraftImage="deleteImage"
         :uploadAttachment="uploadAttachment"

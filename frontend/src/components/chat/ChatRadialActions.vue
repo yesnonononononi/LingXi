@@ -1,30 +1,33 @@
 <script setup lang="ts">
 /**
- * 暂停态发送按钮 hover 时向外展开的圆形辐射动作组：继续 / 发送 / 入队。
+ * 输入区主按钮 hover 时向外展开的圆形辐射动作组：挂起态给恢复动作（继续 / 发送 / 入队），执行中给暂停。
  *
- * <p>以发送按钮圆心为原点，向左上方弧线展开圆形节点（无连线），避免在右侧面板展开或窄列下被主对话列裁切：
+ * <p>以发送按钮圆心为原点，向左上方弧线展开圆形节点（无连线），避免在右侧面板展开或窄列下被主对话列裁切。
+ * 两种状态互斥，节点策略随 {@code phase} 切换：
  * <ul>
- *   <li>继续：无论输入框是否有文字都显示；</li>
- *   <li>发送：仅在输入框有文字时显示，按当前正文调用 resume + supplement；</li>
- *   <li>入队：仅在输入框有文字且可入队时显示，进入待发送队列。</li>
+ *   <li>{@code paused}：继续无论如何都显示；发送仅输入框有正文时显示，按当前正文调用 resume + supplement；
+ *       入队还要在可入队时显示，进入待发送队列；</li>
+ *   <li>{@code running}：只给一个「暂停」，与挂起态同一圆心。</li>
  * </ul>
- * 动作本体留在输入区（正文、附件与待发送队列都在那里），这里只做呈现与意图上报。</p>
+ * 动作本体留在调用方（正文、附件、待发送队列都在输入区），这里只做呈现与意图上报。</p>
  */
 import {computed} from 'vue';
 import {t} from '../../i18n';
 
 const props = defineProps<{
-  /** 恢复或入队在途：动作都等受理回执，期间整体禁用，避免连点两次。 */
+  /** 动作组所属状态：{@code paused} 挂起后的恢复动作，{@code running} 执行中的暂停动作。 */
+  phase: 'paused' | 'running';
+  /** 动作在途：等受理回执，期间整体禁用，避免连点两次。 */
   busy: boolean;
-  /** 输入框有正文：无正文时「发送」与「入队」均不出现。 */
-  hasText: boolean;
-  /** 有可入队的能力与内容：与输入区的入队判据同源。 */
-  canEnqueue: boolean;
+  /** 输入框有正文：无正文时「发送」与「入队」均不出现（仅挂起态使用）。 */
+  hasText?: boolean;
+  /** 有可入队的能力与内容：与输入区的入队判据同源（仅挂起态使用）。 */
+  canEnqueue?: boolean;
 }>();
 
-const emit = defineEmits<{(e: 'resume'): void; (e: 'send'): void; (e: 'enqueue'): void}>();
+const emit = defineEmits<{(e: 'resume'): void; (e: 'send'): void; (e: 'enqueue'): void; (e: 'pause'): void}>();
 
-type ActionKey = 'resume' | 'send' | 'enqueue';
+type ActionKey = 'resume' | 'send' | 'enqueue' | 'pause';
 
 interface RadialNode {
   key: ActionKey;
@@ -43,9 +46,10 @@ const CANVAS_H = 128;
 
 /** 圆形节点通用样式：统一走浮层材质类，hover 时反色高亮，不留刺眼白块。 */
 const NODE_BTN =
-  'paused-radial-node pointer-events-none group-hover/paused-send:pointer-events-auto group-focus-within/paused-send:pointer-events-auto absolute left-[112px] top-[112px] inline-flex h-9 w-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full border p-0 text-lx-fs-sm font-medium leading-none outline-none select-none cursor-pointer lx-material-popover hover:bg-lx-accent hover:text-lx-on-accent hover:border-lx-accent focus-visible:ring-2 focus-visible:ring-lx-border-focus disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-current disabled:hover:border-lx-border';
+  'radial-action-node pointer-events-none group-hover/radial-send:pointer-events-auto group-focus-within/radial-send:pointer-events-auto absolute left-[112px] top-[112px] inline-flex h-9 w-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full border p-0 text-lx-fs-sm font-medium leading-none outline-none select-none cursor-pointer lx-material-popover hover:bg-lx-accent hover:text-lx-on-accent hover:border-lx-accent focus-visible:ring-2 focus-visible:ring-lx-border-focus disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-current disabled:hover:border-lx-border';
 
 const visibleActions = computed<ActionKey[]>(() => {
+  if (props.phase === 'running') return ['pause'];
   const list: ActionKey[] = ['resume'];
   if (props.hasText) {
     list.push('send');
@@ -73,10 +77,16 @@ const nodes = computed<RadialNode[]>(() => {
       label: t('chat.controls.pausedActions.enqueue'),
       tip: t('chat.controls.pausedActions.enqueueTip'),
     },
+    pause: {
+      testId: 'running-action-pause',
+      label: t('chat.controls.runningActions.pause'),
+      tip: t('chat.controls.runningActions.pauseTip'),
+      primary: true,
+    },
   };
 
   if (keys.length === 1) {
-    return [{ key: 'resume', ...meta.resume, dx: -14, dy: -56 }];
+    return [{ key: keys[0]!, ...meta[keys[0]!], dx: -14, dy: -56 }];
   }
 
   if (keys.length === 2) {
@@ -109,21 +119,25 @@ const hoverBridgePath = computed(() => {
   return 'M 96 128 L 28 128 L 28 92 L 47 47 L 92 28 L 128 28 L 128 96 L 96 96 Z';
 });
 
+const groupLabel = computed(() =>
+  props.phase === 'paused' ? t('chat.controls.pausedActions.label') : t('chat.controls.runningActions.label'));
+
 const trigger = (key: ActionKey): void => {
   if (key === 'resume') emit('resume');
   else if (key === 'send') emit('send');
-  else emit('enqueue');
+  else if (key === 'enqueue') emit('enqueue');
+  else emit('pause');
 };
 </script>
 
 <template>
-  <!-- 显隐交给命名 group：仅鼠标悬停或键盘聚焦发送按钮（group/paused-send）时向外展开。 -->
+  <!-- 显隐交给命名 group：仅鼠标悬停或键盘聚焦发送按钮（group/radial-send）时向外展开。 -->
   <div
-    data-testid="paused-actions"
-    data-slot="chat-input-paused-actions"
+    :data-testid="`${phase}-actions`"
+    :data-slot="`chat-input-${phase}-actions`"
     role="group"
-    :aria-label="t('chat.controls.pausedActions.label')"
-    class="paused-actions-root pointer-events-none absolute left-[-96px] top-[-96px] z-50 h-[128px] w-[128px]"
+    :aria-label="groupLabel"
+    class="radial-actions-root pointer-events-none absolute left-[-96px] top-[-96px] z-50 h-[128px] w-[128px]"
   >
     <svg
       :viewBox="`0 0 ${CANVAS_W} ${CANVAS_H}`"
@@ -133,7 +147,7 @@ const trigger = (key: ActionKey): void => {
       <path
         :d="hoverBridgePath"
         fill="transparent"
-        class="pointer-events-none group-hover/paused-send:pointer-events-auto group-focus-within/paused-send:pointer-events-auto"
+        class="pointer-events-none group-hover/radial-send:pointer-events-auto group-focus-within/radial-send:pointer-events-auto"
       />
     </svg>
 
@@ -159,7 +173,7 @@ const trigger = (key: ActionKey): void => {
 </template>
 
 <style>
-.paused-radial-node {
+.radial-action-node {
   opacity: 0;
   transform: translate(-50%, -50%) translate(0px, 0px) scale(0.5);
   transition:
@@ -170,19 +184,19 @@ const trigger = (key: ActionKey): void => {
     color 150ms ease-out;
 }
 
-.group\/paused-send:hover .paused-radial-node,
-.group\/paused-send:focus-within .paused-radial-node {
+.group\/radial-send:hover .radial-action-node,
+.group\/radial-send:focus-within .radial-action-node {
   opacity: 1;
   transform: translate(-50%, -50%) translate(var(--tx), var(--ty)) scale(1);
 }
 
-.group\/paused-send:hover .paused-radial-node:active:not(:disabled),
-.group\/paused-send:focus-within .paused-radial-node:active:not(:disabled) {
+.group\/radial-send:hover .radial-action-node:active:not(:disabled),
+.group\/radial-send:focus-within .radial-action-node:active:not(:disabled) {
   transform: translate(-50%, -50%) translate(var(--tx), var(--ty)) scale(0.94);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .paused-radial-node {
+  .radial-action-node {
     transition: none;
   }
 }

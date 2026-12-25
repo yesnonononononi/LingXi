@@ -504,6 +504,11 @@ export function useSessionCore(options: SessionCoreOptions) {
     ? {resuming: executionControls.isResuming.value, resume: executionControls.resume}
     : null);
 
+  /** 执行中输入区的暂停动作：只有可交互暂停的运行中执行才给（定时任务会话不给，后端会拒）。 */
+  const pauseControl = computed(() => executionControls.canPause.value
+    ? {pausing: executionControls.isPausing.value, pause: executionControls.pause}
+    : null);
+
   /** 上传草稿图片：字节落在本会话的草稿里。 */
   const uploadImage = (file: File) => draft.uploadImage(file);
   /** 删本会话的草稿图片（只改引用不删字节，额度会被孤儿文件占着）。 */
@@ -710,6 +715,7 @@ export function useSessionCore(options: SessionCoreOptions) {
     // 消息动作与卡片决策
     executionControls,
     pausedActions,
+    pauseControl,
     isCompacting,
     handleCompactContext,
     handleExportSession,

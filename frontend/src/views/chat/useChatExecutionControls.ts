@@ -24,6 +24,8 @@ interface Options {
 
 export function useChatExecutionControls(options: Options) {
   const resumingSessions = reactive(new Set<string>());
+  /** 暂停在途的会话：动作组整体禁用，避免连点两次。 */
+  const pausingSessions = reactive(new Set<string>());
   const resending = ref(false);
   const editTarget = ref<ChatMessage | null>(null);
   const editSessionId = ref<string | null>(null);
@@ -45,6 +47,15 @@ export function useChatExecutionControls(options: Options) {
   /** 挂起且没有未决卡片：输入区恢复动作条（继续 / 发送 / 入队）的展示判据。 */
   const paused = computed(() => options.session.value?.runStatus === 'SUSPENDED' && !hasUnresolved.value);
   const canResume = computed(() => paused.value && !isResuming.value);
+  const isPausing = computed(() => pausingSessions.has(options.session.value?.id ?? ''));
+  /**
+   * 执行中可暂停：只有 RUNNING 才有可挂起的执行；定时任务会话的执行由调度器独占推进、
+   * 后端直接拒绝交互式暂停，前端同口径地不显示入口。
+   */
+  const canPause = computed(() => {
+    const session = options.session.value;
+    return session?.runStatus === 'RUNNING' && session.source !== 'SCHEDULED';
+  });
   const canResend = computed(() => options.session.value?.runStatus === 'IDLE'
     && !options.isSubmitting.value && !resending.value);
 
@@ -98,6 +109,26 @@ export function useChatExecutionControls(options: Options) {
     }
   };
 
+  /**
+   * 暂停执行（唯一入口）：让运行中的执行协作式挂起，之后由挂起态的恢复动作接手。
+   *
+   * <p>不自己把 runStatus 改写成 SUSPENDED：暂停是异步生效的（框架到下一个检查点才停），
+   * 权威状态由事件流与回查给出，乐观改写会让未真正挂起的执行凭空变成可恢复态。</p>
+   */
+  const pause = async (): Promise<boolean> => {
+    const session = options.session.value;
+    if (!session || !canPause.value || isPausing.value) return false;
+    pausingSessions.add(session.id);
+    try {
+      await AgentAPI.suspend(session.id);
+      return true;
+    } catch (problem) { report(session.id, problem); return false; }
+    finally {
+      pausingSessions.delete(session.id);
+      if (!disposed) await options.reconcile(session.id);
+    }
+  };
+
   const edit = (message: ChatMessage) => {
     if (!canResend.value || message.role !== 'user' || message.unsent || message.isResumeSupplement || !message.serverMessageId || !message.turnId) return;
     // 旧格式提问的图片内嵌在正文里、没有附件标识：编辑无从下手，服务端会拒，入口先说清楚。
@@ -144,6 +175,6 @@ export function useChatExecutionControls(options: Options) {
   };
 
   onScopeDispose(() => { disposed = true; controller?.abort(); });
-  return { isResuming, resending, canResume, canResend, paused, hasUnresolved,
-    editTarget, editSessionId, draft, resume, edit, cancelEdit, resend };
+  return { isResuming, isPausing, resending, canResume, canPause, canResend, paused, hasUnresolved,
+    editTarget, editSessionId, draft, resume, pause, edit, cancelEdit, resend };
 }

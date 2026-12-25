@@ -87,7 +87,7 @@ import {
 } from '../../views/chat/contextUsagePresentation';
 import ChatInputModelSelector from './ChatInputModelSelector.vue';
 import ChatInputSendButton from './ChatInputSendButton.vue';
-import ChatPausedActions from './ChatPausedActions.vue';
+import ChatRadialActions from './ChatRadialActions.vue';
 import {ICON_BTN, MUTED} from '../../utils/promptBarStyles';
 import {
   hasUnexpectedCommandBody,
@@ -115,6 +115,13 @@ const props = defineProps<{
    * 图片与附件没随补充提交，仍留在输入框里。</p>
    */
   pausedActions?: { resuming: boolean; resume: (input?: string) => Promise<boolean> } | null;
+  /**
+   * 执行中的暂停动作：会话运行中且可交互暂停时由宿主注入，缺省不展示。
+   *
+   * <p>与 {@link pausedActions} 互斥（一个 RUNNING、一个 SUSPENDED），挂在同一个悬浮辐射位，
+   * 只有主按钮 hover/聚焦时才淡入 —— 执行中不占消息区版面。</p>
+   */
+  pauseControl?: { pausing: boolean; pause: () => Promise<boolean> } | null;
   /**
    * 手工压缩（`/compact`）在途。
    *
@@ -1700,6 +1707,22 @@ const resumeFromActions = (withText: boolean): void => {
   });
 };
 
+/** 辐射组在途判据：挂起态看恢复与入队，执行中态只看暂停。 */
+const radialBusy = computed(() => props.pausedActions
+  ? props.pausedActions.resuming || queueSubmitting.value
+  : !!props.pauseControl?.pausing);
+
+/**
+ * 执行中的「暂停」：唯一入口，在途二次点击直接吞掉。
+ *
+ * <p>失败提示由宿主统一 toast，这里不再报一次 —— 两处各报一次就是两次弹窗。</p>
+ */
+const pauseFromActions = (): void => {
+  const control = props.pauseControl;
+  if (!control || control.pausing) return;
+  void control.pause();
+};
+
 const INLINE_TAG_GAP_PX = 6;
 const MIN_INLINE_INPUT_WIDTH_PX = 140;
 
@@ -2965,10 +2988,10 @@ defineExpose({
             <HugeiconsIcon v-else :icon="Mic01Icon as IconArray" :size="15" :stroke-width="2" />
           </button>
 
-          <!-- 发送 / 停止按钮：暂停态外面套一层命名 group/paused-send，仅主按钮 hover/聚焦时淡入辐射恢复动作（继续 / 发送 / 入队） -->
+          <!-- 发送 / 停止按钮：外面套一层命名 group/radial-send，仅主按钮 hover/聚焦时淡入辐射动作 —— 挂起态是恢复（继续 / 发送 / 入队），执行中是暂停 -->
           <div
             class="relative flex shrink-0 items-center"
-            :class="pausedActions ? 'group/paused-send' : ''"
+            :class="pausedActions || pauseControl ? 'group/radial-send' : ''"
             data-testid="send-button-wrap"
           >
             <slot name="sendButton" v-bind="sendButtonSlotProps">
@@ -2977,14 +3000,16 @@ defineExpose({
                 <ChatInputSendButton v-else v-bind="sendButtonSlotProps" />
               </SlotOutlet>
             </slot>
-            <ChatPausedActions
-              v-if="pausedActions"
-              :busy="pausedActions.resuming || queueSubmitting"
+            <ChatRadialActions
+              v-if="pausedActions || pauseControl"
+              :phase="pausedActions ? 'paused' : 'running'"
+              :busy="radialBusy"
               :hasText="hasDraftText"
               :canEnqueue="canQueue"
               @resume="resumeFromActions(false)"
               @send="resumeFromActions(true)"
               @enqueue="handleSend()"
+              @pause="pauseFromActions()"
             />
           </div>
         </div>

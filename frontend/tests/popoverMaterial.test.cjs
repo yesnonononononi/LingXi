@@ -90,7 +90,7 @@ test('浮层材质单一入口：已知浮层出口全部挂上 utility', () => 
     'components/chat/ChatInputFileMentionMenu.vue': 1,
     'components/chat/ChatInputModelSelector.vue': 1,
     'components/chat/ChatInputPlusMenu.vue': 2,
-    'components/chat/ChatPausedActions.vue': 1,
+    'components/chat/ChatRadialActions.vue': 1,
     'components/chat/CodeLineMenu.vue': 1,
     // 一级主机切换面板 + 二级 SSH 主机搜索子菜单各自挂一次浮层材质
     'components/chat/HostSwitcher.vue': 2,

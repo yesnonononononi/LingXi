@@ -472,6 +472,7 @@
               :isSending="isSending"
               :isCompacting="isCompacting"
               :pausedActions="pausedActions"
+              :pauseControl="pauseControl"
               :uploadDraftImage="uploadDraftImage"
               :deleteDraftImage="deleteDraftImage"
               :uploadAttachment="uploadDraftAttachment"
@@ -1334,6 +1335,7 @@ const {
   handleBranchSession,
   executionControls,
   pausedActions,
+  pauseControl,
   backgroundTasks,
   checklist,
   subTaskProgress,
