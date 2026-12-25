@@ -12,7 +12,7 @@
  * <p>思考档位与上下文窗口档位收在模型菜单底部的二级菜单里：聚焦或点击触发项展开档位列表。</p>
  */
 import {computed, nextTick, ref, type CSSProperties} from 'vue';
-import {ArrowDown01Icon, SparklesIcon, Tick02Icon} from '@hugeicons/core-free-icons';
+import {ArrowUp01Icon, SparklesIcon, Tick02Icon} from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import DropUpSelect from '../common/DropUpSelect.vue';
 import LxInput from '../common/LxInput.vue';
@@ -254,7 +254,7 @@ const selectContextWindow = (value: ContextWindowPreset, closeParent: () => void
         {{ selected?.label ?? t('chat.input.selectModel') }}
       </span>
       <HugeiconsIcon
-        :icon="(ArrowDown01Icon as IconArray)"
+        :icon="(ArrowUp01Icon as IconArray)"
         :size="12"
         :stroke-width="2.5"
         class="shrink-0 origin-center transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]"

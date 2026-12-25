@@ -7,7 +7,7 @@
  * `trigger` 插槽（props 名保持 `isOpen` / `selected` / `label`，存量调用方零改动）。</p>
  */
 import {computed, ref} from 'vue';
-import {ArrowDown01Icon, Tick02Icon} from '@hugeicons/core-free-icons';
+import {ArrowUp01Icon, Tick02Icon} from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import LxSelect from './LxSelect.vue';
 import ProviderIcon from '../model/ProviderIcon.vue';
@@ -71,6 +71,7 @@ defineExpose({
     ref="selectRef"
     v-bind="$attrs"
     variant="popup"
+    placement="top"
     :model-value="modelValue"
     :options="options"
     :is-dark="isDark"
@@ -95,7 +96,7 @@ defineExpose({
         >{{ label }}</span>
         <!-- chevron：展开时旋转 180° -->
         <HugeiconsIcon
-          :icon="(ArrowDown01Icon as IconArray)"
+          :icon="(ArrowUp01Icon as IconArray)"
           :size="isSmall ? 11 : 12"
           :stroke-width="2.5"
           class="shrink-0 origin-center transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]"

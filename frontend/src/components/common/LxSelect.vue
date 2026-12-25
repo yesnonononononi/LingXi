@@ -41,6 +41,8 @@ const props = withDefaults(defineProps<{
   size?: 'md' | 'sm';
   /** popup 预设的面板水平对齐 */
   align?: 'left' | 'right';
+  /** 面板弹出方向：auto = 优先向下、空间不足再翻上；top = 优先向上（上拉框）；bottom = 始终向下 */
+  placement?: 'auto' | 'top' | 'bottom';
   /** 面板宽度策略：trigger = 与触发器同宽（settings 默认）；content = 内容自适应（popup 默认） */
   panelWidth?: 'trigger' | 'content';
   searchable?: boolean;
@@ -208,7 +210,13 @@ function updatePosition(): void {
     visibleOptions.value.length * rowHeight + 12 + (isSearchable.value ? 36 : 0),
     panelMaxHeight.value,
   );
-  opensUp.value = below < estimate && above > below;
+  const placement = props.placement ?? 'auto';
+  opensUp.value =
+    placement === 'top'
+      ? (above >= estimate || above >= below)
+      : placement === 'bottom'
+        ? false
+        : (below < estimate && above > below);
   const style: Record<string, string> = {
     maxHeight: `${Math.min(panelMaxHeight.value, opensUp.value ? above : below)}px`,
     '--gs-origin': `${opensUp.value ? 'bottom' : 'top'} ${props.align ?? 'left'}`,
