@@ -23,7 +23,7 @@ public enum ResumeSource {
     /** 外部输入（邮件 / 子代理结果）到位的自动唤醒。 */
     AUTO_INPUT_WAKEUP("AUTO_INPUT_WAKEUP", false),
 
-    /** 用户补充要求后的继续：人发起，但不等于撤销暂停。 */
+    /** 用户补充要求后的继续：人发起，且当作人来撤销暂停（界面上「发送」就是人点的继续）。 */
     USER_SUPPLEMENT("USER_SUPPLEMENT", true),
 
     /** 进程启动时对遗留请求的收口。 */

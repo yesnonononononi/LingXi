@@ -28,6 +28,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
@@ -158,6 +159,9 @@ class ExecutionResumeGateRecheckTest {
         ArgumentCaptor<Execution> captor = ArgumentCaptor.forClass(Execution.class);
         verify(executionControl).resume(captor.capture());
         assertEquals(String.valueOf(EXECUTION_ID), captor.getValue().getId());
+        verify(frameworkExecutions, never()).save(any(Execution.class));
+        // 自动唤醒不清标记，也就不该顺手回写检查点。
+
     }
 
     @Test
@@ -207,6 +211,26 @@ class ExecutionResumeGateRecheckTest {
         verify(executionControl, never()).resume(any());
         assertTrue(InputAutomationPolicy.attributes(execution).containsKey(InputAutomationPolicy.USER_PAUSED),
                 "暂停标记必须原样保留，否则下一次自动唤醒就会在用户不知情时把执行拉起来");
+        verify(frameworkExecutions, never()).save(any(Execution.class));
+    }
+
+    @Test
+    @DisplayName("用户暂停中 + 用户补充（界面「发送」）：先清标记并落库，再真恢复")
+    void userSupplementClearsPauseMarkerAndResumes() {
+        stubImmediateDispatch();
+        Execution execution = stubSuspendedExecution(
+                new HashMap<>(Map.of(InputAutomationPolicy.USER_PAUSED, true)));
+        when(executionControl.resume(any(Execution.class))).thenReturn(execution);
+
+        coordinator.accept(EXECUTION_ID, ResumeTriggerType.USER_SUPPLEMENT);
+
+        assertEquals(ResumeTaskState.SUCCEEDED, awaitStateWritten(),
+                "人当场点下的继续必须真跑起来：补充落了库却纹丝不动，界面上就是「点了没反应」");
+        assertFalse(InputAutomationPolicy.attributes(execution).containsKey(InputAutomationPolicy.USER_PAUSED),
+                "暂停标记必须清掉：留着它框架登记控制槽位会直接拒绝起步");
+        InOrder order = inOrder(frameworkExecutions, executionControl);
+        order.verify(frameworkExecutions).save(execution);
+        order.verify(executionControl).resume(execution);
     }
 
     private Execution stubSuspendedExecution(Map<String, Object> attributes) {

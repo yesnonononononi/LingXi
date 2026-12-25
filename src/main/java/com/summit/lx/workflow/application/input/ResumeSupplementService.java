@@ -88,7 +88,8 @@ public class ResumeSupplementService {
                 // 绝不会少查，所以这里放在提交前也安全；但按纪律仍在提交后记。
                 noteAppendedAfterCommit(turn.getExecutionId(), message.getId());
                 // 补充要求是「人要求继续」，按人工来源唤醒：自动轮次上限不得吞掉人的补充；
-                // 但它不清 USER_PAUSED —— 人暂停了就保持挂起（内容已落库，可手动恢复）。
+                // 它同时就是人来撤销暂停 —— 界面上「发送」这个动作的语义就是「附带内容接着跑」，
+                // 补了内容却让执行纹丝不动，用户只会看到输入被清空而不知道为什么。
                 resumeAcceptance.accept(turn.getExecutionId(), ResumeTriggerType.USER_SUPPLEMENT);
                 return String.valueOf(message.getId());
             });

@@ -5,8 +5,9 @@ import com.summit.lx.execution.domain.model.ResumeSource;
 /**
  * 恢复触发来源：决定门禁怎么判、以及能否清理人的暂停意图。
  *
- * <p><b>为什么只有手动触发能清标记</b>：{@code USER_PAUSED} 是人的意图，机器唤醒
- * （外部输入、审批回执、崩溃恢复）不能替人取消它，否则「我按了暂停，它自己又跑起来」。</p>
+ * <p><b>为什么只有人自己点的「继续」能清标记</b>：{@code USER_PAUSED} 是人的意图，机器唤醒
+ * （外部输入、审批回执、崩溃恢复）不能替人取消它，否则「我按了暂停，它自己又跑起来」。
+ * 审批/多选/命令决议虽然也是人做出的，但它是那件挂起事项的落定，不是撤销暂停。</p>
  */
 public enum ResumeTriggerType {
 
@@ -20,15 +21,16 @@ public enum ResumeTriggerType {
     AUTO_INPUT_WAKEUP(false, false),
 
     /**
-     * 用户在主会话补充要求并请求继续：走队列。
+     * 用户补充要求并请求继续：走队列。
      *
-     * <p><b>为什么它算人工发起</b>：补充是人在推进这件事，不是机器自转 —— 自动轮次上限约束的是
+     * <p><b>它算人工发起</b>：补充是人在推进这件事，不是机器自转 —— 自动轮次上限约束的是
      * 「机器自己接续」，拿它拦住人的补充，会让用户明明补充了要求却看不到任何反应。</p>
      *
-     * <p><b>但它不清暂停标记</b>：{@code USER_PAUSED} 是「先别跑」的明确意图，补充内容已经落库，
-     * 人随后手动恢复即可；替人解暂停就是「按了暂停它自己又跑起来」。</p>
+     * <p><b>它也解暂停</b>：界面上「发送」这个动作的语义就是「附带输入框内容继续跑」，
+     * 是用户当场下的指令 —— 补充内容落库却不起跑，用户只会看到输入被清空、执行纹丝不动。
+     * 不清只适用于机器唤醒。</p>
      */
-    USER_SUPPLEMENT(false, true),
+    USER_SUPPLEMENT(true, true),
 
     /** 进程启动时对遗留请求的收口：只失败收口，不重投。 */
     STARTUP_RECOVERY(false, false);
@@ -42,7 +44,7 @@ public enum ResumeTriggerType {
         this.humanInitiated = humanInitiated;
     }
 
-    /** 是否允许清理 {@code USER_PAUSED} / {@code AUTO_ROUNDS}：只有手动恢复为真。 */
+    /** 是否允许清理 {@code USER_PAUSED} / {@code AUTO_ROUNDS}：只有人自己点的继续（手动恢复、用户补充）为真。 */
     public boolean clearsPauseMarkers() {
         return clearsPauseMarkers;
     }

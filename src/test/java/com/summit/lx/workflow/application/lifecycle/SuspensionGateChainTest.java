@@ -17,7 +17,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * 门禁链与用户暂停门禁的语义回归。
  *
  * <p>守的是两条不变量：<b>顺序</b>（谁先拦住决定给用户看哪句原因）与
- * <b>「只有手动恢复能清暂停标记」</b>（自动唤醒替人解暂停，就是「按了暂停它自己又跑起来」）。</p>
+ * <b>「只有人自己点的继续能清暂停标记」</b>（自动唤醒替人解暂停，就是「按了暂停它自己又跑起来」；
+ * 审批落定是挂起事项的了结，也不等于撤销暂停）。</p>
  */
 class SuspensionGateChainTest {
 
@@ -36,6 +37,8 @@ class SuspensionGateChainTest {
 
         assertTrue(pauseGate.checkResumeReadiness(paused, ResumeTriggerType.MANUAL_USER_RESUME).allowed(),
                 "手动恢复本来就是来解暂停的，不能被自己拦");
+        assertEquals(100, pauseGate.order(),
+                "人暂停的意图必须先于未决栗位判定（200）给出原因，不能让它被别的门禁先说成「请先处理待审批」");
     }
 
     @Test
@@ -48,6 +51,8 @@ class SuspensionGateChainTest {
         assertEquals("连续自动接续已达到 " + InputAutomationPolicy.MAX_AUTO_ROUNDS + " 轮上限", automatic.reason());
 
         assertTrue(pauseGate.checkResumeReadiness(rounds, ResumeTriggerType.MANUAL_USER_RESUME).allowed());
+        assertTrue(pauseGate.checkResumeReadiness(rounds, ResumeTriggerType.APPROVAL_DECISION).allowed(),
+                "审批决议也是人在推进，自动轮次上限只该约束机器自转");
     }
 
     @Test
@@ -60,7 +65,7 @@ class SuspensionGateChainTest {
     }
 
     @Test
-    @DisplayName("清标记：只有手动触发才清 USER_PAUSED 与 AUTO_ROUNDS")
+    @DisplayName("清标记：只有人点的继续（手动恢复 / 用户补充）才清 USER_PAUSED 与 AUTO_ROUNDS")
     void onlyManualTriggerClearsPauseMarkers() {
         Execution automatic = execution(Map.of(
                 InputAutomationPolicy.USER_PAUSED, true,
@@ -71,12 +76,22 @@ class SuspensionGateChainTest {
         assertTrue(InputAutomationPolicy.attributes(automatic).containsKey(InputAutomationPolicy.AUTO_ROUNDS),
                 "自动唤醒不得重置自动轮次计数");
 
+        Execution approval = execution(Map.of(InputAutomationPolicy.USER_PAUSED, true));
+        pauseGate.clearSuspensionState(approval, ResumeTriggerType.APPROVAL_DECISION);
+        assertTrue(InputAutomationPolicy.attributes(approval).containsKey(InputAutomationPolicy.USER_PAUSED),
+                "审批落定是那件挂起事项的了结，不等于人撤销自己的暂停");
+
         Execution manual = execution(Map.of(
                 InputAutomationPolicy.USER_PAUSED, true,
                 InputAutomationPolicy.AUTO_ROUNDS, 2));
         pauseGate.clearSuspensionState(manual, ResumeTriggerType.MANUAL_USER_RESUME);
         assertFalse(InputAutomationPolicy.attributes(manual).containsKey(InputAutomationPolicy.USER_PAUSED));
         assertFalse(InputAutomationPolicy.attributes(manual).containsKey(InputAutomationPolicy.AUTO_ROUNDS));
+
+        Execution supplement = execution(Map.of(InputAutomationPolicy.USER_PAUSED, true));
+        pauseGate.clearSuspensionState(supplement, ResumeTriggerType.USER_SUPPLEMENT);
+        assertFalse(InputAutomationPolicy.attributes(supplement).containsKey(InputAutomationPolicy.USER_PAUSED),
+                "界面「发送」就是人点的继续，得把暂停标记一起拆掉");
     }
 
     @Test

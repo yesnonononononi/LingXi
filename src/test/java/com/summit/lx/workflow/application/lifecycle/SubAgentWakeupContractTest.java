@@ -26,8 +26,8 @@ import static org.mockito.Mockito.*;
  * 主会话唤醒契约：<b>任一子会话进入终态即唤醒</b>，不需要等其余子会话交付。
  *
  * <p>守的是两条容易回退的判据：①恢复准入不再问「还有没有兄弟子执行在跑」——问它就等于把已到位
- * 的交付压到最后一个子会话结束；②用户补充要求属于人工发起，自动轮次上限不得吞掉它，
- * 但也不得替用户解暂停。</p>
+ * 的交付压到最后一个子会话结束；②用户补充要求属于人工发起：自动轮次上限不得吞掉它，
+ * 它同时也等于人来撤销暂停（机器唤醒仍然被拦）。</p>
  */
 class SubAgentWakeupContractTest {
 
@@ -60,13 +60,17 @@ class SubAgentWakeupContractTest {
     }
 
     @Test
-    @DisplayName("边界：用户补充不替用户撤销暂停")
-    void userSupplementNeverClearsUserPause() {
+    @DisplayName("边界：用户补充就是人点的继续，撤销暂停；机器唤醒仍然不得替人解暂停")
+    void userSupplementRevokesUserPause() {
         Execution paused = rootExecution(Map.of(InputAutomationPolicy.USER_PAUSED, true));
 
-        GateCheckResult result = gates.checkReadiness(paused, ResumeTriggerType.USER_SUPPLEMENT);
-        assertFalse(result.allowed(), "人暂停了就保持挂起，补充内容已落库，由人自己决定何时继续");
-        assertEquals("执行已由用户暂停", result.reason());
+        assertTrue(gates.checkReadiness(paused, ResumeTriggerType.USER_SUPPLEMENT).allowed(),
+                "界面上「发送」就是人当场下的继续指令，不能让它落了补充却起不来");
+        GateCheckResult automatic = gates.checkReadiness(paused, ResumeTriggerType.AUTO_INPUT_WAKEUP);
+        assertFalse(automatic.allowed(), "人暂停了就保持挂起，自动唤醒不能替人取消");
+        assertEquals("执行已由用户暂停", automatic.reason());
+        assertFalse(gates.checkReadiness(paused, ResumeTriggerType.APPROVAL_DECISION).allowed(),
+                "审批落定是那件挂起事项的了结，不等于用户撤销自己的暂停");
     }
 
     @Test

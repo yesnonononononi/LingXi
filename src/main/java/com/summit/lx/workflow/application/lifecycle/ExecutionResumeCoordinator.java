@@ -330,6 +330,13 @@ public class ExecutionResumeCoordinator {
                 markDeferred(task, "挂起门禁未放行: " + readiness.reason());
                 return;
             }
+            // 放行后先清挂起痕迹并提交，顺序与手动恢复的同步路径逐字相同：库里的 USER_PAUSED
+            // 不先落库清掉，框架登记控制槽位时会直接拒绝，紧接着 handleStartupFailure 见到它
+            // 还会把这次恢复静默作废 —— 门禁放了行，执行却起不来。
+            if (trigger.clearsPauseMarkers()) {
+                gates.clearSuspensionState(execution, trigger);
+                frameworkExecutions.getObject().save(execution);
+            }
         }
         if (isActive(executionId)) {
             // 已有 loop 持有控制槽位：让位。竞争失败不是执行失败，绝不改判。
