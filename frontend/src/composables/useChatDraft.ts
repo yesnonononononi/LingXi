@@ -49,6 +49,11 @@ export function useChatDraft(bridge: ChatDraftBridge) {
   /** 当前输入区内容属于哪个会话：切走时只写回它，避免把 A 的字存进 B。 */
   let loadedFor: string | null = null;
   let lastSaved: SessionDraftPayload = EMPTY;
+  /** 当前会话最近一次已落盘或已入队写回的目标快照：避免前一次写未返回时，后续清空被误判为无变化。 */
+  let lastSubmitted: SessionDraftPayload | null = EMPTY;
+  /** 同会话串行写链与写序号：防止失焦保存与发送清空并发乱序，旧快照反向覆盖新状态。 */
+  const writeChains = new Map<string, Promise<void>>();
+  const writeSeqs = new Map<string, number>();
   /** 载入竞态令牌：连续切换时只让最后一次载入落地。 */
   let loadToken = 0;
   /** 输入区当前内容所属的会话：切过去时**不要**用服务端草稿覆盖它。 */
@@ -75,21 +80,42 @@ export function useChatDraft(bridge: ChatDraftBridge) {
     && left.images.every((image, index) => image.id === right.images[index].id);
 
   /** 静默写回：草稿不是关键路径，失败只留日志（弹窗会打断用户正在打的字）。 */
-  const saveFor = async (sessionId: string, snapshot: SessionDraftPayload): Promise<void> => {
-    if (isSame(snapshot, lastSaved)) return;
-    saving.value = true;
-    try {
-      const result = await saveDraft(sessionId, snapshot);
-      if (!isOk(result.code)) {
-        console.warn('保存会话草稿失败（忽略）:', result.errMsg);
-        return;
-      }
-      if (loadedFor === sessionId) lastSaved = snapshot;
-    } catch (error) {
-      console.warn('保存会话草稿失败（忽略）:', error);
-    } finally {
-      saving.value = false;
+  const saveFor = (sessionId: string, snapshot: SessionDraftPayload, force = false): Promise<void> => {
+    if (!force && loadedFor === sessionId && lastSubmitted && isSame(snapshot, lastSubmitted)) {
+      return writeChains.get(sessionId) ?? Promise.resolve();
     }
+    const seq = (writeSeqs.get(sessionId) ?? 0) + 1;
+    writeSeqs.set(sessionId, seq);
+    if (loadedFor === sessionId) lastSubmitted = snapshot;
+
+    const prev = writeChains.get(sessionId) ?? Promise.resolve();
+    const task = prev.then(async () => {
+      // 后面已有更新的写入意图时跳过过期的中间写，减少无效 PUT 且避免覆盖新状态。
+      if (writeSeqs.get(sessionId) !== seq) return;
+      saving.value = true;
+      try {
+        const result = await saveDraft(sessionId, snapshot);
+        if (!isOk(result.code)) {
+          console.warn('保存会话草稿失败（忽略）:', result.errMsg);
+          if (loadedFor === sessionId && writeSeqs.get(sessionId) === seq) {
+            lastSubmitted = null;
+          }
+          return;
+        }
+        if (loadedFor === sessionId && writeSeqs.get(sessionId) === seq) {
+          lastSaved = snapshot;
+        }
+      } catch (error) {
+        console.warn('保存会话草稿失败（忽略）:', error);
+        if (loadedFor === sessionId && writeSeqs.get(sessionId) === seq) {
+          lastSubmitted = null;
+        }
+      } finally {
+        if (writeSeqs.get(sessionId) === seq) saving.value = false;
+      }
+    });
+    writeChains.set(sessionId, task);
+    return task;
   };
 
   /** 失焦 / 卸载 / 发送前调用：把当前内容写回它所属的会话。 */
@@ -107,6 +133,7 @@ export function useChatDraft(bridge: ChatDraftBridge) {
       const draft = isOk(result.code) && result.data ? result.data : EMPTY;
       loadedFor = sessionId;
       lastSaved = {text: draft.text ?? '', images: draft.images ?? []};
+      lastSubmitted = lastSaved;
       bridge.writeText(lastSaved.text);
       bridge.applyImages(sessionId, lastSaved.images);
     } catch (error) {
@@ -114,6 +141,7 @@ export function useChatDraft(bridge: ChatDraftBridge) {
       console.warn('读取会话草稿失败（按空草稿处理）:', error);
       loadedFor = sessionId;
       lastSaved = EMPTY;
+      lastSubmitted = EMPTY;
       bridge.writeText('');
       bridge.applyImages(sessionId, []);
     }
@@ -192,9 +220,7 @@ export function useChatDraft(bridge: ChatDraftBridge) {
     const sessionId = loadedFor ?? bridge.sessionId();
     if (!sessionId) return;
     lastSaved = EMPTY;
-    void saveDraft(sessionId, EMPTY).catch(error => {
-      console.warn('清空会话草稿失败（忽略）:', error);
-    });
+    void saveFor(sessionId, EMPTY, true);
   };
 
   /** 草稿图片的浏览地址（乐观气泡用，稳定且跨对账有效）。 */
@@ -210,6 +236,7 @@ export function useChatDraft(bridge: ChatDraftBridge) {
         // 这个会话是为当前输入刚建的：把输入区现有内容记成它的草稿基线，不作覆盖。
         loadedFor = next;
         lastSaved = readSnapshot();
+        lastSubmitted = lastSaved;
         loadToken += 1;
         return;
       }
@@ -219,6 +246,7 @@ export function useChatDraft(bridge: ChatDraftBridge) {
     // 回到「没有会话」：输入区内容不再属于任何会话，不清空也不写库（新建会话时会重新载入）。
     loadedFor = null;
     lastSaved = EMPTY;
+    lastSubmitted = EMPTY;
     loadToken += 1;
   }, {immediate: true});
 

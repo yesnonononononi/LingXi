@@ -1703,7 +1703,11 @@ const resumeFromActions = (withText: boolean): void => {
   const text = withText ? original.trim() : '';
   if (withText && !text) return;
   void actions.resume(text).then(accepted => {
-    if (accepted && inputText.value === original) writeInputText('');
+    if (accepted && inputText.value === original) {
+      writeInputText('');
+      // 补充正文已提交：同步把清空后的快照（保留未提交图片）写回服务端草稿，避免旧补充残留。
+      if (withText) emit('inputBlur');
+    }
   });
 };
 

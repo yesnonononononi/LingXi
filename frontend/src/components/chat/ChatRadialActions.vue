@@ -177,6 +177,7 @@ const trigger = (key: ActionKey): void => {
       }"
       :disabled="busy"
       :title="node.tip"
+      @mousedown.prevent
       @click="trigger(node.key)"
     >{{ node.label }}</button>
   </div>

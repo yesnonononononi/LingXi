@@ -226,3 +226,81 @@ test('useChatDraft：切会话时写回的是旧会话，新会话内容随后�
   assert.deepEqual(fetched, ['A', 'B'], '两个会话各读一次草稿');
   void draft;
 });
+
+test('useChatDraft：失焦保存在途时立即发送清空，串行写链保证服务端最终为清空态且保留图片', async t => {
+  installWindow();
+  const serverDrafts = new Map<string, DraftPayload>([
+    ['A', {text: '', images: [{id: 'img-1', name: 'keep.png'}]}],
+  ]);
+  const saved: SavedCall[] = [];
+  let releaseFirstSave: (() => void) | null = null;
+  let saveCalls = 0;
+
+  const drafts = {
+    fetchDraft: async (sessionId: string) => ({
+      code: 1,
+      data: serverDrafts.get(sessionId) ?? {text: '', images: []},
+    }),
+    saveDraft: async (sessionId: string, payload: DraftPayload) => {
+      saveCalls += 1;
+      if (saveCalls === 1) {
+        await new Promise<void>(resolve => {
+          releaseFirstSave = resolve;
+        });
+      }
+      saved.push({sessionId, payload});
+      serverDrafts.set(sessionId, payload);
+      return {code: 1};
+    },
+    flushDraft: () => {},
+    uploadDraftImage: async () => ({code: 1, data: {id: 'up-1', name: 'photo.png'}}),
+    draftImageUrl: (sessionId: string, imageId: string) => `/session/${sessionId}/draft/images/${imageId}`,
+  };
+  const module = harness.loadFromSrc('composables/useChatDraft.ts', {
+    moduleStubs: [{test: /services[\\/]draft$/, exports: drafts}],
+  });
+  const useChatDraft = module.useChatDraft as (bridge: unknown) => ChatDraftApi;
+
+  const state: DraftBridgeState = {
+    sessionId: vue.ref<string | null>('A'),
+    text: vue.ref(''),
+    images: vue.ref([]),
+  };
+  const {bridge} = createBridge(state);
+  let api: ChatDraftApi | undefined;
+  harness.mountComponent(t, {
+    setup() {
+      ensureWindowApi();
+      api = useChatDraft(bridge);
+      return () => null;
+    },
+  }, {});
+  const draft = api as ChatDraftApi;
+  await settle();
+
+  // 1. 用户输入补充正文并触发失焦保存（请求 1 卡在途）
+  state.text.value = '补充要求';
+  const blurSave = draft.saveNow();
+  await settle();
+  assert.equal(saveCalls, 1, '失焦保存应已发出请求 1');
+
+  // 2. 补充发送受理成功：仅清空正文、保留图片，再同步草稿（请求 2 必须排队在请求 1 之后，不得被误判无变化）
+  state.text.value = '';
+  const clearSave = draft.saveNow();
+  await settle();
+  assert.equal(saveCalls, 1, '请求 1 未完成前，请求 2 必须串行等待而不是并发发出');
+
+  // 3. 放行请求 1，串行链随后执行请求 2，服务端最终状态必须为空正文 + 保留图片
+  releaseFirstSave!();
+  await Promise.all([blurSave, clearSave]);
+  assert.equal(saveCalls, 2);
+  assert.deepEqual(
+    saved.map(item => item.payload.text),
+    ['补充要求', ''],
+    '写回顺序必须严格先旧后新，旧的失焦保存不得覆盖清空结果',
+  );
+  assert.deepEqual(serverDrafts.get('A'), {
+    text: '',
+    images: [{id: 'img-1', name: 'keep.png'}],
+  });
+});
