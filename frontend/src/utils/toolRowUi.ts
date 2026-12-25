@@ -232,7 +232,7 @@ export function formatThoughtTitle(title?: string): string {
   if (!title) return t('chat.message.deepThought');
   const trimmed = title.trim();
   if (trimmed === 'Thought for' || trimmed === 'Thought' || trimmed === '思考过程' || trimmed === '思考'
-    || trimmed.toLowerCase() === 'thought for') {
+    || trimmed.toLowerCase() === 'thought for' || trimmed.toLowerCase() === 'thinking') {
     return t('chat.message.deepThought');
   }
   return trimmed;

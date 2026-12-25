@@ -133,6 +133,8 @@ test('英文语言下阈值文案与分隔符同步切换', async () => {
   assert.equal(formatProcessHeadline(full).title, 'Command, Edit file, Read file (4 operation types)');
   assert.equal(formatProcessHeadline(full).preview, 'a.ts, b.ts, c.ts (4 targets)');
   assert.equal(formatProcessStatus(summary({ pendingCount: 2 })), '2 awaiting input');
+  assert.equal(formatProcessHeadline(summary()).title, 'Thought');
+  assert.equal(formatProcessHeadline(summary(), { active: true }).title, 'Thinking');
   await useLocale('zh-CN');
 });
 

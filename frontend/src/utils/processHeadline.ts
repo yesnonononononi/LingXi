@@ -56,7 +56,7 @@ function formatTitle(summary: ProcessSummary, active: boolean, maxNames: number)
   const names = [...new Set(summary.toolNames.map(name => (
     externalSet?.has(name) ? name : resolveToolRenderName(name)
   )))];
-  if (!names.length) return t('tool.category.think');
+  if (!names.length) return t('chat.process.thought');
   const listed = names.slice(0, maxNames).join(t('chat.process.separator'));
   return names.length > maxNames ? t('chat.process.moreOperations', { names: listed, count: names.length }) : listed;
 }

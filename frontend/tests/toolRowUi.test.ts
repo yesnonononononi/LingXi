@@ -169,6 +169,7 @@ test('formatThoughtTitle：后端各种「思考」标题统一成深度思考�
   const { nextTick } = await import('vue');
   await nextTick();
   assert.equal(formatThoughtTitle('思考'), 'Deep thinking', '英文环境取英文文案');
+  assert.equal(formatThoughtTitle('Thinking'), 'Deep thinking', '英文环境 Thinking 同样归一到 Deep thinking');
   setPreference('zh-CN');
   await nextTick();
 });

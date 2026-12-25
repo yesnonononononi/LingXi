@@ -908,6 +908,7 @@ export const messages: MessageSchema = {
       process: {
         separator: '、', moreOperations: '{names}等 {count} 类操作', moreTargets: '{targets}等 {count} 个目标',
         pending: '{count} 项待确认', unknown: '{count} 项状态未知', running: '{count} 项进行中',
+        thought: '思考',
       },
       checklist: {
         title: '任务清单', loadFailed: '任务清单加载失败，请重试', invalidData: '任务清单数据不完整，请刷新重试',
@@ -3951,6 +3952,7 @@ export const messages: MessageSchema = {
       process: {
         separator: ', ', moreOperations: '{names} ({count} operation types)', moreTargets: '{targets} ({count} targets)',
         pending: '{count} awaiting input', unknown: '{count} unknown', running: '{count} running',
+        thought: 'Thought',
       },
       checklist: {
         title: 'Checklist', loadFailed: 'Could not load the checklist. Please retry.', invalidData: 'Checklist data is incomplete. Please refresh.',
