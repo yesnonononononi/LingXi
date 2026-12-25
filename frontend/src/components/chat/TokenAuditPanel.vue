@@ -570,7 +570,7 @@ watch(
                       <div class="h-1.5" aria-hidden="true"></div>
                       <div
                         data-testid="token-audit-dynamic-context-attribution"
-                        class="rounded-lx-md border border-lx-border-subtle bg-lx-surface-sunken p-2"
+                        class="py-1 pl-2.5"
                       >
                         <div class="flex items-center justify-between border-b border-lx-border-subtle pb-1 text-lx-fs-2xs text-lx-faint">
                           <span>{{ t('chat.tokenAudit.attribution.dynamicContextComposition') }}</span>
@@ -615,7 +615,7 @@ watch(
                       <div class="h-1.5" aria-hidden="true"></div>
                       <div
                         data-testid="token-audit-tool-sources"
-                        class="rounded-lx-md border border-lx-border-subtle bg-lx-surface-sunken p-2"
+                        class="py-1 pl-2.5"
                       >
                         <div class="flex items-center justify-between border-b border-lx-border-subtle pb-1 text-lx-fs-2xs text-lx-faint">
                           <span>{{ t('chat.tokenAudit.byToolSource') }}</span>
@@ -661,7 +661,10 @@ watch(
                         <div
                           v-if="toolGroupRows.length"
                           data-testid="token-audit-tool-groups"
-                          class="mt-2 space-y-1 border-t border-lx-border-subtle pt-2"
+                          :class="[
+                            'space-y-1',
+                            ordinaryToolRows.length ? 'mt-2 border-t border-lx-border-subtle pt-2' : 'mt-1.5',
+                          ]"
                         >
                           <div v-for="group in toolGroupRows" :key="group.kind" class="flex items-center justify-between gap-2">
                             <span class="text-lx-fs-sm font-medium text-lx-primary">{{ t(group.labelKey) }}</span>
@@ -727,7 +730,7 @@ watch(
                   <div class="h-1.5" aria-hidden="true"></div>
                   <div
                     data-testid="token-audit-definitions"
-                    class="space-y-1 rounded-lx-md border border-lx-border-subtle bg-lx-surface-sunken p-2"
+                    class="space-y-1 py-1 pl-2.5"
                   >
                     <div class="flex items-center justify-between border-b border-lx-border-subtle pb-1 text-lx-fs-2xs text-lx-faint">
                       <span>{{ t('chat.tokenAudit.toolDefinitionComposition') }}</span>
