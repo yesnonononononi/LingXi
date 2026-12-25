@@ -213,11 +213,6 @@ export function hasStreamingLineStat(toolName?: string | null): boolean {
   return normalizeToolName(toolName) === AgentToolName.EditFile;
 }
 
-/** 仅命令和文件写入工具展示原始参数，其他工具保留摘要与执行结果。 */
-export function shouldShowToolArguments(toolName?: string | null): boolean {
-  return normalizeToolName(toolName) === AgentToolName.ExecuteCommand || isFileMutationTool(toolName);
-}
-
 /**
  * 通用工具结果信封解包。
  *

@@ -13,6 +13,7 @@ import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.vo.ChatInputSchemaVO;
 import com.summit.lx.shared.vo.MessageAttachmentVO;
 import com.summit.lx.shared.vo.block.*;
+import com.summit.lx.toolcall.application.convert.ToolArgumentVisibility;
 import com.summit.lx.toolcall.domain.model.ToolCall;
 import com.summit.lx.toolcall.domain.model.ToolCallBlockView;
 import com.summit.lx.toolcall.domain.model.ToolCallKeys;
@@ -169,8 +170,9 @@ public class TurnViewAssembler {
                 continue;
             }
             ToolCall toolCall = toolCalls == null ? null : toolCalls.get(request.id());
+            ToolFacts facts = ToolFacts.toFacts(toolCall, objectMapper);
             blocks.add(buildToolBlock(responseId, BlockOrder.tool(request.requestIndex()), request,
-                    ToolFacts.toFacts(toolCall, objectMapper)));
+                    facts, facts != null && facts.externalAcp()));
         }
     }
 
@@ -195,10 +197,13 @@ public class TurnViewAssembler {
         String responseId = requireResponseId(facts.responseId());
         ToolCallRequest request = new ToolCallRequest(facts.toolCallId(), facts.toolName(),
                 facts.requestIndex(), facts.args());
-        // 行号与退出码取自事件元数据（不是回查 meta_data CLOB）：这一帧若不带，前端会把已拿到的值覆盖成空。
+        // 行号、退出码与外部 ACP 来源标识取自事件元数据（不是回查 meta_data CLOB）：
+        // 这一帧若不带，前端会把已拿到的值覆盖成空或丢失参数展示策略。
+        boolean externalAcp = ToolArgumentVisibility.isExternalAcpEventMeta(facts.metaData());
         return Optional.of(buildToolBlock(responseId, BlockOrder.tool(facts.requestIndex()), request,
                 ToolFacts.toFacts(toolCall, FileEditRange.fromEventMetaData(facts.metaData()),
-                        CommandOutput.fromEventMetaData(facts.metaData()))));
+                        CommandOutput.fromEventMetaData(facts.metaData()), externalAcp),
+                externalAcp));
     }
 
     /**
@@ -221,8 +226,11 @@ public class TurnViewAssembler {
      * 状态来自权威工具视图；工具调用行缺失（尚未落库的实时窗口）时按「已开始」展示，
      * 因为此刻它确实已被模型请求、只是还没有结论。</p>
      */
-    private ToolBlock buildToolBlock(String responseId, int order, ToolCallRequest request, ToolFacts facts) {
+    private ToolBlock buildToolBlock(String responseId, int order, ToolCallRequest request, ToolFacts facts,
+                                     boolean externalAcp) {
         String toolCallId = request.id();
+        String effectiveToolName = (facts == null || facts.toolName() == null) ? request.name() : facts.toolName();
+        boolean shouldShowArgv = ToolArgumentVisibility.isAllowedBuiltin(effectiveToolName) || externalAcp;
         if (facts == null) {
             return ToolBlock.builder()
                     .blockId(ToolBlock.identity(toolCallId))
@@ -232,6 +240,7 @@ public class TurnViewAssembler {
                     .toolCallId(toolCallId)
                     .toolName(request.name())
                     .arguments(request.arguments())
+                    .shouldShowArgv(shouldShowArgv)
                     .build();
         }
         FileEditRange fileEdit = facts.fileEdit();
@@ -242,7 +251,7 @@ public class TurnViewAssembler {
                 .order(order)
                 .status(toolBlockStatusResolver.resolve(facts.status(), facts.rawOutput()))
                 .toolCallId(toolCallId)
-                .toolName(facts.toolName() == null ? request.name() : facts.toolName())
+                .toolName(effectiveToolName)
                 .arguments(request.arguments())
                 .output(facts.rawOutput())
                 .version(facts.version())
@@ -255,6 +264,7 @@ public class TurnViewAssembler {
                 .exitCode(commandOutput == null ? null : commandOutput.exitCode())
                 .truncated(commandOutput == null ? null : commandOutput.truncated())
                 .editRanges(fileEdit == null ? null : fileEdit.ranges())
+                .shouldShowArgv(shouldShowArgv)
                 .build();
     }
 
@@ -446,7 +456,8 @@ public class TurnViewAssembler {
      * <p>两条路径共用 {@link #buildToolBlock} 的同一份字段映射，避免「历史一套、增量一套」。</p>
      */
     private record ToolFacts(String toolName, ToolCallStatus status, String rawOutput, Long version,
-                             FileEditRange fileEdit, CommandOutput commandOutput, String executionId) {
+                             FileEditRange fileEdit, CommandOutput commandOutput, String executionId,
+                             boolean externalAcp) {
 
         /** 领域实体 → 事实；{@code null} 表示行尚未落库。 */
         static ToolFacts toFacts(ToolCall toolCall, ObjectMapper objectMapper) {
@@ -458,23 +469,27 @@ public class TurnViewAssembler {
                     FileEditRange.parse(toolCall.getMetaData(), objectMapper),
                     CommandOutput.parse(toolCall.getMetaData(), objectMapper),
                     // 执行标识按字符串下发：前端要拿它拼 URL 的路径段。
-                    toolCall.getExecutionId() == null ? null : String.valueOf(toolCall.getExecutionId()));
+                    toolCall.getExecutionId() == null ? null : String.valueOf(toolCall.getExecutionId()),
+                    ToolArgumentVisibility.isExternalAcpStoredMeta(toolCall.getMetaData(), objectMapper));
         }
 
         /**
          * 只读投影 → 事实；{@code null} 表示行尚未落库。
          *
-         * <p>这条路径刻意不读 {@code meta_data}（CLOB，单块推送读它是纯写放大），编辑区间与命令摘要
-         * 改由调用方从<b>事件元数据</b>传入（见 {@code FileEditRange.fromEventMetaData} /
-         * {@code CommandOutput.fromEventMetaData}）—— 实时帧必须自带，不能指望前端缓存。</p>
+         * <p>这条路径刻意不读 {@code meta_data}（CLOB，单块推送读它是纯写放大），编辑区间、命令摘要与
+         * 外部 ACP 来源标识改由调用方从<b>事件元数据</b>传入（见 {@code FileEditRange.fromEventMetaData} /
+         * {@code CommandOutput.fromEventMetaData} / {@code ToolArgumentVisibility.isExternalAcpEventMeta}）
+         * —— 实时帧必须自带，不能指望前端缓存。</p>
          */
-        static ToolFacts toFacts(ToolCallBlockView toolCall, FileEditRange fileEdit, CommandOutput commandOutput) {
+        static ToolFacts toFacts(ToolCallBlockView toolCall, FileEditRange fileEdit, CommandOutput commandOutput,
+                                 boolean externalAcp) {
             if (toolCall == null) {
                 return null;
             }
             return new ToolFacts(toolCall.toolName(), toolCall.status(),
                     toolCall.rawOutput(), toolCall.version(), fileEdit, commandOutput,
-                    toolCall.executionId() == null ? null : String.valueOf(toolCall.executionId()));
+                    toolCall.executionId() == null ? null : String.valueOf(toolCall.executionId()),
+                    externalAcp);
         }
     }
 

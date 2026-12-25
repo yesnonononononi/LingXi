@@ -54,7 +54,9 @@ public record ToolBlock(
          * 多处编辑时每处的行号区间，与入参 {@code edits} 按下标对应；单处编辑或非编辑工具为空，
          * 此时以上面四个行号为准。
          */
-        @JsonProperty("editRanges") List<EditRange> editRanges
+        @JsonProperty("editRanges") List<EditRange> editRanges,
+        /** 是否允许前端直接展示该工具的原始入参（由后端统一判定，覆盖特定内置工具与外部 ACP 工具）。 */
+        @JsonProperty("shouldShowArgv") boolean shouldShowArgv
 ) implements Block {
 
     /** 一处编辑的行号区间，{@code 0} 表示该侧不存在。 */
@@ -129,6 +131,7 @@ public record ToolBlock(
         private Integer exitCode;
         private Boolean truncated;
         private List<EditRange> editRanges;
+        private boolean shouldShowArgv;
 
         private Builder() {
         }
@@ -233,10 +236,15 @@ public record ToolBlock(
             return this;
         }
 
+        public Builder shouldShowArgv(boolean shouldShowArgv) {
+            this.shouldShowArgv = shouldShowArgv;
+            return this;
+        }
+
         public ToolBlock build() {
             return new ToolBlock(blockId, responseId, order, status, toolCallId, toolName, arguments,
                     output, plusLines, minusLines, version, oldStartLine, oldEndLine, newStartLine,
-                    newEndLine, fileRecordId, executionId, exitCode, truncated, editRanges);
+                    newEndLine, fileRecordId, executionId, exitCode, truncated, editRanges, shouldShowArgv);
         }
     }
 }

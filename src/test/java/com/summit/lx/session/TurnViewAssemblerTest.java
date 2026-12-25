@@ -243,6 +243,53 @@ class TurnViewAssemblerTest {
         assertNull(tool.truncated());
     }
 
+    @Test
+    void toolBlockShouldShowArgvMatchesPolicyAcrossLiveAndStoredPaths() {
+        Map<String, Object> acpMeta = Map.of("externalSource", Map.of("source", "ACP"));
+        ToolBlockEventFacts acpFacts = new ToolBlockEventFacts("call_acp", RESPONSE_ID, 0, "Bash",
+                "{\"cmd\":\"ls\"}", acpMeta);
+        ToolBlockEventFacts readFacts = new ToolBlockEventFacts("call_read", RESPONSE_ID, 1, "read_file", "{}");
+
+        // 单块实时路径：toolCall 尚未落库（null）也保留 ACP 来源与内置白名单判定。
+        ToolBlock acpPending = (ToolBlock) assembler.buildSingleToolBlock(acpFacts, null).orElseThrow();
+        ToolBlock readPending = (ToolBlock) assembler.buildSingleToolBlock(readFacts, null).orElseThrow();
+        assertTrue(acpPending.shouldShowArgv());
+        assertFalse(readPending.shouldShowArgv());
+
+        // 单块实时路径：toolCall 非空时同样保留外部 ACP 判定与普通内置工具拒绝判定。
+        ToolCallBlockView readView = new ToolCallBlockView("call_read", SESSION_ID, "read_file",
+                ToolCallType.EXECUTE, ToolCallStatus.COMPLETED, "{\"outcome\":\"SUCCEEDED\"}", 1L, 900L);
+        ToolCallBlockView acpView = new ToolCallBlockView("call_acp", SESSION_ID, "Bash",
+                ToolCallType.EXECUTE, ToolCallStatus.COMPLETED, "{\"outcome\":\"SUCCEEDED\"}", 2L, 900L);
+        assertFalse(((ToolBlock) assembler.buildSingleToolBlock(readFacts, readView).orElseThrow()).shouldShowArgv());
+        assertTrue(((ToolBlock) assembler.buildSingleToolBlock(acpFacts, acpView).orElseThrow()).shouldShowArgv());
+
+        // 整轮历史路径：读取 _meta.externalSource.source 与内置白名单。
+        SessionMessage ai = aiRow(0, null, null,
+                new ToolCallRequest("call_acp", "Bash", 0, "{\"cmd\":\"ls\"}"),
+                new ToolCallRequest("call_cmd", "execute_command", 1, "{\"command\":\"pwd\"}"),
+                new ToolCallRequest("call_read", "read_file", 2, "{\"path\":\"a.txt\"}"));
+        ToolCall acpStored = ToolCall.builder()
+                .id("call_acp").conversationId(SESSION_ID).executionId(900L)
+                .toolName("Bash").type(ToolCallType.EXECUTE).status(ToolCallStatus.COMPLETED)
+                .metaData("{\"_meta\":{\"externalSource\":{\"source\":\"ACP\"}}}")
+                .createdAt(Instant.now()).updatedAt(Instant.now()).build();
+        ToolCall readStored = ToolCall.builder()
+                .id("call_read").conversationId(SESSION_ID).executionId(900L)
+                .toolName("read_file").type(ToolCallType.EXECUTE).status(ToolCallStatus.COMPLETED)
+                .createdAt(Instant.now()).updatedAt(Instant.now()).build();
+
+        List<ToolBlock> tools = assembler.assembleBlocks(TURN_ID, List.of(ai),
+                        Map.of("call_acp", acpStored, "call_read", readStored), ChatTurnStatus.COMPLETED).stream()
+                .filter(ToolBlock.class::isInstance)
+                .map(ToolBlock.class::cast)
+                .toList();
+        assertEquals(3, tools.size());
+        assertTrue(tools.get(0).shouldShowArgv(), "ACP 工具历史回放必须放行参数展示");
+        assertTrue(tools.get(1).shouldShowArgv(), "execute_command 即使未落库也应按白名单放行");
+        assertFalse(tools.get(2).shouldShowArgv(), "read_file 不放行参数展示");
+    }
+
     /**
      * 区间降级规则要逐个分支验证：四个行号与记录标识「全空」才算没有区间，
      * 只带其中任何一个就必须保留（行号 0 也是有效值）。

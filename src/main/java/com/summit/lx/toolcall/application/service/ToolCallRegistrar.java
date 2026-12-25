@@ -30,6 +30,16 @@ public interface ToolCallRegistrar {
     void markExecuteStarted(String toolCallId, long executionId, String toolName, String argsJson);
 
     /**
+     * EXECUTE 开始（携带可落库的白名单元数据）：默认委托给 4 参方法，保持现有调用与测试实现兼容。
+     *
+     * @param toolMetaData 白名单元数据（键集合见 {@code ToolCallKeys#TOOL_META_KEYS}），可为 {@code null}
+     */
+    default void markExecuteStarted(String toolCallId, long executionId, String toolName, String argsJson,
+                                    Map<String, Object> toolMetaData) {
+        markExecuteStarted(toolCallId, executionId, toolName, argsJson);
+    }
+
+    /**
      * EXECUTE 结束：命中且为 EXECUTE 则 complete + 写 {@code raw_output}；
      * 命中 PROMISE 则 no-op（交给 {@link ToolCallService#decide} 收尾）；缺失则兜底插入 completed。
      *

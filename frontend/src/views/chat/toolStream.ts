@@ -21,7 +21,8 @@ export function consumeToolEvent(
     : resolveToolExecutionStatus(event.resultStatus);
   const trace: ToolCallTrace = { id: requestId, toolName,
     category: resolveToolCategory(toolName), status,
-    order: event.order, responseId: event.responseId };
+    order: event.order, responseId: event.responseId,
+    shouldShowArgv: event.shouldShowArgv };
   if (event.type !== 'TOOL_CALL_PREPARE' && event.args !== undefined) {
     trace.query = event.args;
     trace.args = toObject(event.args, {});

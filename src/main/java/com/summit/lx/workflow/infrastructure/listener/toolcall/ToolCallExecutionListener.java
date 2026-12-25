@@ -41,7 +41,7 @@ public class ToolCallExecutionListener implements RuntimeListener {
     @Override
     public void onToolCall(ToolCallStartEvent event) {
         registrar.markExecuteStarted(event.getRequestId(), numericId(event.getExecutionId()),
-                event.getToolName(), event.getArgs());
+                event.getToolName(), event.getArgs(), resolveToolMeta(event.getMetaData()));
     }
 
     @Override

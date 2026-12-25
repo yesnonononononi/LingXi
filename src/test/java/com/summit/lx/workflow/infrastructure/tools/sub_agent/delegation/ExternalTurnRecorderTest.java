@@ -336,6 +336,10 @@ class ExternalTurnRecorderTest {
         assertTrue(spy.starts.get(1).getRequestId().length() <= ExternalTurnRecorder.MAX_TOOL_CALL_ID_LENGTH);
         assertNotEquals(spy.starts.get(1).getRequestId(), spy.starts.get(2).getRequestId());
 
+        Map<String, Object> expectedToolMeta = new java.util.LinkedHashMap<>(meta);
+        expectedToolMeta.put(com.summit.lx.toolcall.domain.model.ToolCallKeys.EXTERNAL_SOURCE,
+                Map.of(com.summit.lx.toolcall.domain.model.ToolCallKeys.SOURCE,
+                        com.summit.lx.toolcall.domain.model.ToolCallKeys.SOURCE_ACP));
         String responseId = spy.starts.getFirst().getResponseId();
         for (int i = 0; i < 3; i++) {
             assertEquals(i, spy.starts.get(i).getRequestIndex());
@@ -345,8 +349,8 @@ class ExternalTurnRecorderTest {
             assertEquals(responseId, spy.ends.get(i).getResponseId());
             assertEquals("2007", spy.starts.get(i).getExecutionId());
             assertEquals("2007", spy.ends.get(i).getExecutionId());
-            assertEquals(meta, spy.starts.get(i).getMetaData());
-            assertEquals(meta, spy.ends.get(i).getMetaData());
+            assertEquals(expectedToolMeta, spy.starts.get(i).getMetaData());
+            assertEquals(expectedToolMeta, spy.ends.get(i).getMetaData());
         }
 
         assertEquals("read_file", spy.starts.get(0).getToolName());

@@ -14,6 +14,7 @@ import com.summit.core.conversation.message.ToolMessageEntity;
 import com.summit.core.runtime.AgentStreamListener;
 import com.summit.core.tool.ToolCallStatus;
 import com.summit.lx.session.application.service.ConversationTranscriptService;
+import com.summit.lx.toolcall.domain.model.ToolCallKeys;
 import com.summit.lx.acp.application.port.AcpClient;
 import lombok.extern.slf4j.Slf4j;
 
@@ -24,6 +25,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -161,6 +163,8 @@ final class ExternalTurnRecorder {
     private final AgentStreamListener streamListener;
     private final ConversationTranscriptService transcriptService;
     private final TurnScope scope;
+    /** 外部工具事件专用元数据：在轮次元数据基础上显式附带 ACP 来源标识。 */
+    private final Map<String, Object> toolEventMeta;
     private final Map<String, ToolIdentity> identities = new HashMap<>();
     /** 当前未收口的活动响应段；仅在首个内容或工具到达时惰性创建，在切段或轮次收口时清空。 */
     private Segment activeSegment;
@@ -172,6 +176,13 @@ final class ExternalTurnRecorder {
         this.streamListener = Objects.requireNonNull(builder.streamListener, "streamListener");
         this.transcriptService = Objects.requireNonNull(builder.transcriptService, "transcriptService");
         this.scope = Objects.requireNonNull(builder.scope, "scope");
+        this.toolEventMeta = buildToolEventMeta(this.scope.eventMeta());
+    }
+
+    private static Map<String, Object> buildToolEventMeta(Map<String, Object> baseMeta) {
+        Map<String, Object> enriched = new LinkedHashMap<>(baseMeta);
+        enriched.put(ToolCallKeys.EXTERNAL_SOURCE, Map.of(ToolCallKeys.SOURCE, ToolCallKeys.SOURCE_ACP));
+        return Map.copyOf(enriched);
     }
 
     /** 记录一段正文分片，若当前段已发起过工具则先收口旧段并切到新段；首段正文前收口未完思考。返回本分片所属段 responseId。 */
@@ -241,7 +252,7 @@ final class ExternalTurnRecorder {
                 displayName,
                 update.rawInputJson(),
                 segment.responseId,
-                scope.eventMeta(),
+                toolEventMeta,
                 requestIndex));
     }
 
@@ -286,7 +297,7 @@ final class ExternalTurnRecorder {
                 identity.displayName,
                 args,
                 update.rawOutputText(),
-                scope.eventMeta(),
+                toolEventMeta,
                 frameworkStatus(update.phase()),
                 identity.requestIndex));
 

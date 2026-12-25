@@ -113,6 +113,7 @@ export function writeToolTrace(bubble: ChatMessage, incoming: ToolCallTrace): vo
     responseId: incoming.responseId ?? previous.responseId,
     query: incoming.query ?? previous.query,
     args: incoming.query === undefined ? previous.args : incoming.args,
+    shouldShowArgv: incoming.shouldShowArgv ?? previous.shouldShowArgv,
     result: retainResult ? previous.result : incoming.result ?? previous.result,
     status: retainResult ? previous.status : incoming.status,
     plusLines: noNumberConclusion ? incoming.plusLines : incoming.plusLines ?? previous.plusLines,

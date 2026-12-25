@@ -127,6 +127,15 @@ public final class ToolCallKeys {
     /** {@link #COMMAND_OUTPUT} 允许的字段，写读两侧共用。 */
     public static final java.util.List<String> COMMAND_OUTPUT_KEYS = java.util.List.of("exitCode", "truncated");
 
+    /** 外部工具来源摘要：{@code {source: "ACP"}}，用于显式标识外部 ACP 工具调用，供展示策略判定。 */
+    public static final String EXTERNAL_SOURCE = "externalSource";
+    /** {@link #EXTERNAL_SOURCE} 的来源键名。 */
+    public static final String SOURCE = "source";
+    /** 外部 ACP 协议来源标识值。 */
+    public static final String SOURCE_ACP = "ACP";
+    /** {@link #EXTERNAL_SOURCE} 允许写入的字段。 */
+    public static final java.util.List<String> EXTERNAL_SOURCE_KEYS = java.util.List.of(SOURCE);
+
     /**
      * 工具自报结构化摘要的落库白名单：{@code _meta} 下允许出现的工具键。
      *
@@ -136,9 +145,13 @@ public final class ToolCallKeys {
      * <p><b>加第三个键的成本：</b>本常量加一项 + {@link #TOOL_META_FIELDS} 加一项 + 工具侧往
      * {@code toolMetaData} 里塞一个 Map，读写两侧都不必再改。</p>
      */
-    public static final java.util.List<String> TOOL_META_KEYS = java.util.List.of(FILE_EDIT, COMMAND_OUTPUT);
+    public static final java.util.List<String> TOOL_META_KEYS =
+            java.util.List.of(FILE_EDIT, COMMAND_OUTPUT, EXTERNAL_SOURCE);
 
     /** 每个工具自报键允许写入的字段；白名单外的字段不落库（正文类字段一律挡住）。 */
     public static final java.util.Map<String, java.util.List<String>> TOOL_META_FIELDS =
-            java.util.Map.of(FILE_EDIT, FILE_EDIT_KEYS, COMMAND_OUTPUT, COMMAND_OUTPUT_KEYS);
+            java.util.Map.of(
+                    FILE_EDIT, FILE_EDIT_KEYS,
+                    COMMAND_OUTPUT, COMMAND_OUTPUT_KEYS,
+                    EXTERNAL_SOURCE, EXTERNAL_SOURCE_KEYS);
 }

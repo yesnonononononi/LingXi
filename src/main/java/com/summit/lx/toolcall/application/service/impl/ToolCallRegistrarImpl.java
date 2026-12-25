@@ -81,6 +81,13 @@ public class ToolCallRegistrarImpl implements ToolCallRegistrar {
     @Override
     @Transactional
     public void markExecuteStarted(String toolCallId, long executionId, String toolName, String argsJson) {
+        markExecuteStarted(toolCallId, executionId, toolName, argsJson, null);
+    }
+
+    @Override
+    @Transactional
+    public void markExecuteStarted(String toolCallId, long executionId, String toolName, String argsJson,
+                                   Map<String, Object> toolMetaData) {
         if (toolCallId == null || toolCallId.isBlank()) {
             return;
         }
@@ -104,7 +111,7 @@ public class ToolCallRegistrarImpl implements ToolCallRegistrar {
                 .type(ToolCallType.EXECUTE)
                 .status(ToolCallStatus.IN_PROGRESS)
                 .rawInput(converter.rawInput(argsJson))
-                .metaData(converter.executionMeta(executionId, toolName))
+                .metaData(converter.executionMeta(executionId, toolName, toolMetaData))
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
                 .build();

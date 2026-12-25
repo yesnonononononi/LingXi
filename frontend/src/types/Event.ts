@@ -252,6 +252,8 @@ export interface ToolCallPrepareEvent extends EventInterface {
   partialArguments?: string;
   /** 本帧分片在整体参数中的起始偏移（UTF-16），从 0 起连续；缺省 = 生产者未跟踪 */
   partialArgsOffset?: number;
+  /** 是否允许展示原始入参（由后端统一判定，覆盖特定内置工具与外部 ACP 工具）。 */
+  shouldShowArgv?: boolean;
 }
 
 /** TOOL_CALL —— 工具即将被调用（对应 {@code ToolCallStartEvent}）。 */
@@ -268,6 +270,8 @@ export interface ToolCallStartEvent extends EventInterface {
   args?: string;
   /** 恒为 STARTED */
   resultStatus?: 'STARTED';
+  /** 是否允许展示原始入参（由后端统一判定，覆盖特定内置工具与外部 ACP 工具）。 */
+  shouldShowArgv?: boolean;
 }
 
 /** TOOL_COMPLETED —— 工具执行结束（对应 {@code ToolCallEndEvent}）。 */
@@ -282,6 +286,8 @@ export interface ToolCallEndEvent extends EventInterface {
   /** 工具输出（JSON 字符串，非对象） */
   output?: string;
   resultStatus?: ToolCallStatus;
+  /** 是否允许展示原始入参（由后端统一判定，覆盖特定内置工具与外部 ACP 工具）。 */
+  shouldShowArgv?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
