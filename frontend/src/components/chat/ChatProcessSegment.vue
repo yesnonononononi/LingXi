@@ -34,6 +34,8 @@ const detailsBox = ref<HTMLElement | null>(null);
 const streamScroll = useStreamStickyScroll({
   streamSignature: () => String(segment.value.detailItems.length),
   boxIds: () => ['details'],
+  // 只有正在运行的过程段才默认贴底；已结束的历史段展开后应从头读，不被 ResizeObserver 拽回最底。
+  shouldStickOnMount: () => mode.value === 'live',
 });
 let contentObserver: ResizeObserver | null = null;
 // 外框限高后尺寸不再增长，必须同时观察内部内容才能跟随流式排版。

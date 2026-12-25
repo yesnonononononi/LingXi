@@ -69,6 +69,8 @@ export function useStreamStickyScroll(options: StreamStickyScrollOptions): Strea
   const initializedBoxes = new WeakSet<HTMLElement>();
   // 上一次由程序贴底写入的位置，用来把「程序滚动」与「用户上滑」区分开。
   const stickTargets = new WeakMap<HTMLElement, number>();
+  // 上一次观测到的最大可滚高度，用来区分「内容收缩被浏览器钳制」与「用户主动上滑」。
+  const lastMaxScrollTops = new WeakMap<HTMLElement, number>();
   // 流式单调高度底线状态（谁置位：lockMinHeight(id) 为真且内部自然高度刷新高点时由 syncHeightFloor 置位；
   // 谁清除：① lockMinHeight(id) 翻为 false 时由 syncHeightFloor 清空 minHeight 并删除状态；
   // ② box.clientWidth 发生变化时重置；③ setBoxRef(id, null) 与 onBeforeUnmount 时清理）。
@@ -225,6 +227,7 @@ export function useStreamStickyScroll(options: StreamStickyScrollOptions): Strea
     box.scrollTop = maxScrollTop;
     // 记录浏览器实际钳制落定后的 scrollTop，防止 HiDPI 缩放下浮点偏差误判为用户上滑。
     stickTargets.set(box, Number.isFinite(box.scrollTop) ? box.scrollTop : maxScrollTop);
+    lastMaxScrollTops.set(box, maxScrollTop);
   };
 
   const stickFollowingBoxes = () => {
@@ -274,19 +277,26 @@ export function useStreamStickyScroll(options: StreamStickyScrollOptions): Strea
   const handleScroll = (id: string, event: Event) => {
     const box = event.target as HTMLElement | null;
     if (!box) return;
-    // 回到最底部（滚轮、拖滚动条、触屏、键盘都算）即恢复跟随。
+    const maxScrollTop = resolveMaxScrollTop(box);
+    const prevMax = lastMaxScrollTops.get(box);
+    const layoutShrank = maxScrollTop !== null && prevMax !== undefined && maxScrollTop < prevMax - 0.5;
+    if (maxScrollTop !== null) lastMaxScrollTops.set(box, maxScrollTop);
+
+    // 先判用户主动上滑（非内容收缩钳制）：即便仍在 24px 底部区内轻滑，也立刻退出跟随，
+    // 避免后续 ResizeObserver 或增量把它强行拉回最底。
+    const target = stickTargets.get(box);
+    if (!layoutShrank && target !== undefined && Number.isFinite(box.scrollTop) && box.scrollTop < target - 1) {
+      followState.value[id] = false;
+      stickTargets.set(box, box.scrollTop);
+      syncOverflowAnchor(id, box);
+      return;
+    }
+
+    // 回到最底部（滚轮、拖滚动条、触屏、键盘或内容回缩钳制在底）即保持/恢复跟随。
     if (isNearBottom(box)) {
       followState.value[id] = true;
       // 同步当前实际 scrollTop 为高水位，避免前期高度轻微回缩残留旧值误伤后续增量。
       if (Number.isFinite(box.scrollTop)) stickTargets.set(box, box.scrollTop);
-      syncOverflowAnchor(id, box);
-      return;
-    }
-    // 只有当前位置低于「上一次程序贴底」的位置，才是用户自己往上滚的；
-    // 程序贴底本身触发的 scroll 事件会让两者相等，不能拿它截断跟随。
-    const target = stickTargets.get(box);
-    if (target !== undefined && box.scrollTop < target - 1) {
-      followState.value[id] = false;
       syncOverflowAnchor(id, box);
     }
   };

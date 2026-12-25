@@ -228,3 +228,28 @@ test('lockMinHeight 在流式期间保持内容最小高度底线并屏蔽锚定
   assert.equal(content.style.minHeight, '', '流式结束后必须清空 minHeight');
   assert.equal(box.style!.overflowAnchor, '', '流式结束后必须清空 overflowAnchor');
 });
+
+test('贴底后在 24px 阈值内轻微上滑立即退出跟随，不再被后续更新拉回最底，滑回底后恢复', async t => {
+  const host = mountHost(t);
+  const box: FakeBox = {scrollTop: 0, scrollHeight: 900, clientHeight: 300};
+  host.api().setBoxRef('details', box);
+  await host.flush();
+  assert.equal(box.scrollTop, 600);
+  assert.equal(host.api().isFollowing('details'), true);
+
+  // 轻微上滑 10px（距底 10px <= 24px 阈值）也必须立刻退出跟随
+  box.scrollTop = 590;
+  host.api().handleScroll('details', {target: box} as unknown as Event);
+  assert.equal(host.api().isFollowing('details'), false, '24px 阈值内轻微上滑必须退出跟随');
+
+  // 后续内容变化不得把它拉回最底
+  box.scrollHeight = 1100;
+  host.signature.value = '1';
+  await host.flush();
+  assert.equal(box.scrollTop, 590, '退出跟随后新增量不得强行贴底回正');
+
+  // 用户手动滚回底部后再恢复跟随
+  box.scrollTop = 800;
+  host.api().handleScroll('details', {target: box} as unknown as Event);
+  assert.equal(host.api().isFollowing('details'), true, '滑回底部后应恢复跟随');
+});
