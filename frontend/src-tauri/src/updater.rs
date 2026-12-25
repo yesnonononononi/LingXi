@@ -40,6 +40,12 @@ const ALLOWED_DOWNLOAD_HOSTS: &[&str] = &[
     "release-assets.githubusercontent.com",
 ];
 
+/// Tauri NSIS 被动更新参数：
+/// - `/P`：被动模式，跳过向导交互仅显示进度条，自动沿用原安装目录覆盖安装；
+/// - `/R`：安装完成后自动重启应用；
+/// - `/UPDATE`：标记为应用内更新。
+const NSIS_PASSIVE_UPDATE_ARGS: &[&str] = &["/P", "/R", "/UPDATE"];
+
 /// 进入应用即检查：启动后很快发起首轮检查，发现新版本时通知才来得及出现在用户眼前。
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(3);
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
@@ -747,9 +753,19 @@ impl UpdaterManager {
         let app_handle = self.app.lock().ok().and_then(|g| g.clone());
         let before_hook = self.on_before_install.lock().ok().and_then(|g| g.clone());
 
-        match std::process::Command::new(&installer_path).spawn() {
+        match std::process::Command::new(&installer_path)
+            .args(NSIS_PASSIVE_UPDATE_ARGS)
+            .spawn()
+        {
             Ok(_) => {
-                self.log_line("INFO", &format!("已启动安装程序: {}", installer_path.display()));
+                self.log_line(
+                    "INFO",
+                    &format!(
+                        "已启动安装程序: {} {}",
+                        installer_path.display(),
+                        NSIS_PASSIVE_UPDATE_ARGS.join(" ")
+                    ),
+                );
                 self.clear_pending_state();
                 if let Some(handle) = app_handle {
                     std::thread::spawn(move || {
