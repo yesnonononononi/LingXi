@@ -84,7 +84,7 @@ export function projectTurnView(bubble: ChatMessage, view: TurnViewVO): boolean 
   state.viewVersion = incoming;
   upsertBlockIntoBubble(bubble, view);
   applyTurnStatus(bubble, view.status);
-  if (view.status === 'WAITING') {
+  if (view.status === 'WAITING' && bubble.isSuspended) {
     discardUncommittedStreamingDrafts(bubble);
   }
   // 终态标记由快照（唯一权威源）直接给出：空组的提示由渲染层按 `turn.errorReason` / 状态生成，

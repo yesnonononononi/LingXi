@@ -356,6 +356,26 @@ test('挂起时撤下未提交的流式思考、正文和工具准备草稿，�
   ]);
 });
 
+test('WAITING 快照撤下未提交草稿，但已终结气泡不被滞后 WAITING 快照误清', () => {
+  const { reducer: liveReducer, bubble: liveBubble } = setup();
+  liveReducer.consume({ ...partial('草稿正文', 0, '102'), order: 1 });
+  liveReducer.consume({ type: 'TOOL_CALL_PREPARE', responseId: '102', toolCallId: 'c-prep', toolName: AgentToolName.EditFile,
+    order: 2, executionId: 'e', timestamp: '', metaData: metadata });
+  snapshot(liveReducer, { ...view(), status: 'WAITING' });
+  assert.equal(liveBubble.isSuspended, true);
+  assert.equal(liveBubble.content, '');
+  assert.equal(liveBubble.aiMessages?.length, 0);
+  assert.equal(liveBubble.toolCalls?.length, 0);
+
+  const { reducer: doneReducer, bubble: doneBubble } = setup();
+  doneReducer.consume({ ...partial('取消前已打印', 0, '101'), order: 1 });
+  doneReducer.consume({ type: 'EXECUTION_CANCELLED', executionId: 'e', timestamp: '', metaData: metadata });
+  snapshot(doneReducer, { ...view(), status: 'WAITING' });
+  assert.equal(doneBubble.isComplete, true);
+  assert.equal(doneBubble.isSuspended, false);
+  assertPendingText(doneBubble, '取消前已打印');
+});
+
 test('纯工具响应允许空正文，下一响应仍能流式打印', () => {
   const { reducer, bubble } = setup();
   reducer.consume({ type: 'COMPLETE_TEXT', responseId: '101', content: null,
