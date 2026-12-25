@@ -165,10 +165,16 @@ test('参数优先：宿主 env 有脏值也以 -Dmaven.repo.local 为准', (t) 
   assert.notEqual(path.resolve(invocation.mavenRepoLocal), path.resolve(dirty));
 });
 
-test('发布先启动随包 JRE 与后端，再生成安装包', () => {
+test('发布先启动随包 JRE 与后端，再生成安装包，最后静默安装验证后端启动', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '../../.github/workflows/release.yml'), 'utf8');
   const build = workflow.indexOf('run: npm run backend:runtime');
   const startup = workflow.indexOf('run: node scripts/check-backend-startup.mjs');
   const installer = workflow.indexOf('npm run tauri:build');
+  const postInstallGate = workflow.indexOf('门禁：静默安装 NSIS 安装包并验证安装后后端可正常启动');
+  const upload = workflow.indexOf('name: windows-release');
   assert.ok(build >= 0 && startup > build && installer > startup, '实际启动闸门必须在运行产物就绪后、生成安装包前执行');
+  assert.ok(postInstallGate > installer && upload > postInstallGate, '生成安装包后、上传产物前必须静默安装并验证安装后后端可启动');
+  const gateStep = workflow.slice(postInstallGate, upload);
+  assert.ok(gateStep.includes('check-backend-startup.mjs') && gateStep.includes('installedBackend'),
+    '安装后门禁必须真实拉起安装落盘后的后端');
 });

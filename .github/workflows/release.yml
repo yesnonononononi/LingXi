@@ -10,11 +10,11 @@ name: Release
 #
 # 流水线分四段：
 #   prepare        版本闸门 + 只编一次后端 jar（产出唯一 app.jar 供两个平台共用）
-#   linux-bundle   在 ubuntu 上裁 linux-x64 精简 JRE + AppCDS，打分层 tar，跑启动自检
-#   windows-desktop 在 windows 上用同一份 app.jar 裁 win-x64 JRE，跑启动自检，打 NSIS 安装包
+#   linux-bundle   在 ubuntu 上裁 linux-x64 精简 JRE，打分层 tar，跑启动自检
+#   windows-desktop 在 windows 上用同一份 app.jar 裁 win-x64 JRE，跑启动自检，打 NSIS 安装包，再静默安装验证后端启动
 #   publish        汇总产物 → 签 RELEASE_BODY 与 bundles-manifest → 建 draft → 上传 → 校验 → 公开
 #
-# ⚠️ jlink 镜像与 app.jsa 都是原生绑定产物：linux-x64 只能在 Linux runner 上裁，win-x64 只能在
+# ⚠️ jlink 镜像是原生绑定产物：linux-x64 只能在 Linux runner 上裁，win-x64 只能在
 #    Windows runner 上裁，严禁跨平台搬运。
 on:
   workflow_dispatch:
@@ -143,7 +143,7 @@ jobs:
           name: app-jar
           path: target
 
-      - name: 构建 linux-x64 后端运行产物（jlink + AppCDS + manifest + 分层 tar）
+      - name: 构建 linux-x64 后端运行产物（jlink + manifest + 分层 tar）
         working-directory: frontend
         shell: bash
         run: npm run backend:runtime -- --jar="$(ls ../target/*.jar | grep -v '\.original$' | head -n 1)" --pack-tar --platform=linux-x64
@@ -217,7 +217,7 @@ jobs:
       #    tauri.conf.json 的 resources（../plugins-dist/builtin/*.zip、../build/backend/win-x64、../build/python），
       #    通配未命中就会让 cargo test 直接红（实测：glob pattern ../../plugins-dist/builtin/*.zip
       #    path not found or didn't match any files）。这些目录都是 .gitignore 产物，干净 runner 上不存在。
-      - name: 构建 win-x64 后端运行产物（jlink + AppCDS + manifest + 分层 tar）
+      - name: 构建 win-x64 后端运行产物（jlink + manifest + 分层 tar）
         working-directory: frontend
         shell: bash
         run: npm run backend:runtime -- --jar="$(ls ../target/*.jar | grep -v '\.original$' | head -n 1)" --pack-tar --platform=win-x64
@@ -264,6 +264,52 @@ jobs:
         run: |
           npm run tauri:build
           node scripts/gen-latest-yml.mjs --version="${{ github.event.inputs.version }}"
+
+      # ---------------------------------------------------------------- 安装包落地后门禁
+      # 打包前自检只验证 build/backend，拦不住「NSIS 漏打资源 / 安装目录布局偏移 /
+      # 安装后后端无法从安装目录拉起」这类事故。这里真正静默安装到独立目录并探活后端，
+      # 失败直接阻断发布，绝不发出启动即崩的 Release。
+      - name: 门禁：静默安装 NSIS 安装包并验证安装后后端可正常启动
+        working-directory: frontend
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = (Resolve-Path "release/LX.Setup.${{ github.event.inputs.version }}.exe").Path
+          $installDir = Join-Path $env:RUNNER_TEMP "lx-smoke-install"
+          if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
+
+          $proc = Start-Process -FilePath $installer -ArgumentList "/S", "/D=$installDir" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            throw "NSIS 静默安装失败，exitCode=$($proc.ExitCode)"
+          }
+
+          $expectedFiles = @(
+            (Join-Path $installDir "LX.exe"),
+            (Join-Path $installDir "resources\backend\app\app.jar"),
+            (Join-Path $installDir "resources\backend\runtime\bin\javaw.exe"),
+            (Join-Path $installDir "resources\backend\manifest.json")
+          )
+          foreach ($f in $expectedFiles) {
+            if (-not (Test-Path $f)) {
+              throw "安装目录缺少关键运行产物: $f"
+            }
+          }
+
+          $installedBackend = Join-Path $installDir "resources\backend"
+          try {
+            node scripts/check-backend-startup.mjs --platform=win-x64 --bundle="$installedBackend"
+            if ($LASTEXITCODE -ne 0) {
+              throw "安装后后端启动自检失败，exitCode=$LASTEXITCODE"
+            }
+          } finally {
+            $uninstaller = Join-Path $installDir "uninstall.exe"
+            if (Test-Path $uninstaller) {
+              Start-Process -FilePath $uninstaller -ArgumentList "/S", "_?=$installDir" -Wait -ErrorAction SilentlyContinue | Out-Null
+            }
+            if (Test-Path $installDir) {
+              Remove-Item -Recurse -Force $installDir -ErrorAction SilentlyContinue
+            }
+          }
 
       - name: 上传桌面安装包与 win-x64 bundle
         uses: actions/upload-artifact@v4

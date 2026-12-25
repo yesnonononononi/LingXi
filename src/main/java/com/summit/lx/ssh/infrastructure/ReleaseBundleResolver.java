@@ -68,7 +68,7 @@ public class ReleaseBundleResolver implements BackendBundleResolver {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record RuntimeAsset(String platform, String file, String sha256, long size,
-                        String runtimeSha256, String jdkVersion, boolean hasAppcds) {
+                        String runtimeSha256, String jdkVersion) {
     }
 
     @Override

@@ -269,7 +269,6 @@ function writeBundlesManifest() {
       size: bytes.length,
       runtimeSha256: manifest.runtimeSha256,
       jdkVersion: manifest.jdkVersion,
-      hasAppcds: Boolean(manifest.hasAppcds),
     });
   }
   if (runtimes.length === 0) fail(`${dir} 里没有 backend-runtime-${version}-<platform>.tar.gz`);

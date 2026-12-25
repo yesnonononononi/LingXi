@@ -56,7 +56,7 @@ class SshdRemoteDeployerTarTest {
     @Test
     void localRuntimeIsRejectedOnMuslOrWhenRuntimeDirIsMissing() throws Exception {
         LocalBackendBundle.Manifest manifest = new LocalBackendBundle.Manifest(
-                1, "0.0.35", 1, "linux-x64", "app-sha", "rt-sha", true, false, List.of("-Xmx768m"));
+                1, "0.0.35", 1, "linux-x64", "app-sha", "rt-sha", true, List.of("-Xmx768m"));
         LocalBackendBundle withoutRuntime = new LocalBackendBundle(stageDir, manifest);
         RemotePlatformProbe.Platform glibc =
                 new RemotePlatformProbe.Platform("Linux", "x86_64", "linux-x64", "glibc", true, null);

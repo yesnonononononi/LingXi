@@ -19,6 +19,6 @@ public record ResolvedBundle(String version, int protocolVersion, List<String> j
         boolean hasRuntime = runtimeLayer != null;
         return new LocalBackendBundle.Manifest(1, version, protocolVersion, targetPlatform,
                 appLayer.sha256(), hasRuntime ? runtimeLayer.sha256() : null,
-                hasRuntime, false, jvmArgs);
+                hasRuntime, jvmArgs);
     }
 }

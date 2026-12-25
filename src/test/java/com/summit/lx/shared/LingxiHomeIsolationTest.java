@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * {@code lingxi.home} 单根隔离的守卫。
  *
- * <p>远端部署与 AppCDS 训练都只传 {@code --lingxi.home=<根>} 来换掉整个后端的落盘位置，
+ * <p>远端部署与打包启动自检都只传 {@code --lingxi.home=<根>} 来换掉整个后端的落盘位置，
  * 所以基础档里每一个路径属性都必须由这个根派生。新加一个写死 {@code ${user.home}} 或绝对路径的
  * 属性，在这里就会红 —— 否则那样的目录会悄悄留在真实用户目录里。</p>
  */

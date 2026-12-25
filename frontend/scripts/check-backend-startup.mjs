@@ -22,10 +22,9 @@ const bundle = path.resolve(argument('bundle', bundleDir(frontend, platform)));
 const manifest = readManifest(bundle);
 const jvmArgs = manifest?.jvmArgs ?? DEFAULT_JVM_ARGS;
 const java = path.resolve(argument('java', path.join(bundle, 'runtime/bin', process.platform === 'win32' ? 'javaw.exe' : 'java')));
-// 相对路径 + cwd=bundle：AppCDS 归档里记录的 classpath 才是跟着目录搬家的那一份
+// 按安装目录（bundle）定位 app/app.jar 绝对路径，进程工作目录落在独立 state 目录，与桌面端启动一致
 const jarArgument = argument('jar', 'app/app.jar');
 const jar = path.resolve(bundle, jarArgument);
-const appcdsPath = path.join(bundle, 'app.jsa');
 const state = path.resolve(argument('state', undefined) ?? fs.mkdtempSync(path.join(os.tmpdir(), 'lingxi-startup-')));
 const timeout = Number(argument('timeout-ms', '90000'));
 if (!Number.isFinite(timeout) || timeout <= 0) throw new Error('启动验证时限必须为正数');
@@ -50,16 +49,13 @@ await new Promise(resolve => listener.close(resolve));
 
 // 独立 lingxi.home：数据、配置、接入层密钥与日志全部落到临时目录，绝不碰真实数据库或用户配置。
 const args = [...jvmArgs, `-Duser.home=${state}`];
-if (fs.existsSync(appcdsPath)) {
-  args.push(`-XX:SharedArchiveFile=${appcdsPath}`);
-}
-args.push('-jar', jarArgument, `--server.port=${port}`,
+args.push('-jar', jar, `--server.port=${port}`,
   '--logging.level.org.springframework.boot.availability.ApplicationAvailabilityBean=DEBUG',
   `--lingxi.home=${state}`,
   `--lingxi.sandbox.application-directory=${path.dirname(frontend)}`);
 const logFile = path.join(state, 'startup.log');
 const log = fs.createWriteStream(logFile);
-const child = spawn(java, args, { cwd: bundle, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+const child = spawn(java, args, { cwd: state, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
 let tail = '';
 let exited = false;
 let failure;
@@ -118,14 +114,6 @@ try {
     await delay(200);
   }
   if (!ready) throw new Error(`后端启动验证超时: timeout=${timeout}ms`);
-  // 归档带着另一个目录训出来的 classpath 时 JVM 只会打一行提示然后静默弃用；
-  // 这里把它当失败，否则「CDS 其实没生效」会被当成一切正常。
-  if (fs.existsSync(appcdsPath)) {
-    const cdsFailure = fs.readFileSync(logFile, 'utf8').split(/\r?\n/)
-      .find(line => /(CDS|shared archive|SharedArchiveFile)/i.test(line)
-        && /(warning|error|unable|cannot|mismatch|incompatible|different)/i.test(line));
-    if (cdsFailure) throw new Error(`AppCDS 归档与运行环境不匹配: ${cdsFailure.trim()}`);
-  }
   console.log(`打包后端启动通过: platform=${platform}, port=${port}, log=${logFile}`);
 } catch (error) {
   console.error(tail);

@@ -33,7 +33,7 @@ const DEFAULT_JVM_ARGS: &[&str] = &[
     "-XX:MinHeapFreeRatio=10",
     "-XX:MaxHeapFreeRatio=40",
 ];
-/// 相对启动目录的 jar 路径：清单、启动自检与 AppCDS 训练三处必须一致，否则归档记录的 classpath 对不上。
+/// 相对安装后端目录的 jar 路径：清单与启动自检共用同一份相对路径约定。
 const BUNDLE_JAR_RELATIVE: &str = "app/app.jar";
 
 /// 返回当前构建档位的默认后端端口。
@@ -233,7 +233,6 @@ impl BackendManager {
         };
         let runtime_dir = backend_dir.join("runtime");
         let jar_path = backend_dir.join(BUNDLE_JAR_RELATIVE);
-        let appcds_path = backend_dir.join("app.jsa");
         let java_exe = runtime_dir
             .join("bin")
             .join(if cfg!(windows) { "javaw.exe" } else { "java" });
@@ -260,6 +259,19 @@ impl BackendManager {
                 .unwrap_or_else(|| user_data_dir.clone()),
         );
 
+        // 后端进程的工作目录直接落在用户数据目录：先显式落盘，
+        // 否则目录不可写时 spawn 只会报「目录名无效」，与真实原因错位。
+        if let Err(err) = fs::create_dir_all(&user_data_dir) {
+            crate::path_safety::host_log(
+                &user_data_dir,
+                "ERROR",
+                "Backend",
+                &format!("创建用户数据目录失败: {err}"),
+            );
+            self.set_state(BootState::Failed(BootFailure::SpawnFailed));
+            return;
+        }
+
         let log_dir = resolve_writable_dir(&app_dir.join("logs"), &user_data_dir.join("logs"));
         let log_file_path = user_data_dir.join("logs").join("backend-stdout.log");
         if let Some(parent) = log_file_path.parent() {
@@ -280,27 +292,19 @@ impl BackendManager {
         let active_profile =
             std::env::var("LX_SPRING_PROFILE").unwrap_or_else(|_| "prod".to_string());
 
-        let mut cmd = Command::new(&java_exe);
-        // 工作目录落在 bundle 根：-jar 用相对路径才能让 AppCDS 归档跟着安装目录搬家；
-        // Java 侧读到的 user.dir 仍旧钉回用户数据目录，不改变审批工作区与 ACP 默认 cwd 的语义。
-        cmd.current_dir(&backend_dir);
         let jvm_args = read_jvm_args(&backend_dir);
-        cmd.args(jvm_args);
-        cmd.arg(format!("-Duser.dir={}", user_data_dir.display()));
-        if appcds_path.exists() {
-            cmd.arg(format!("-XX:SharedArchiveFile={}", appcds_path.display()));
-        }
-        cmd.arg("-jar")
-            .arg(BUNDLE_JAR_RELATIVE)
-            .arg(format!("--server.port={port}"))
-            .arg(format!(
-                "--lingxi.sandbox.application-directory={}",
-                app_dir.display()
-            ))
-            .arg(format!("--lingxi.sandbox.state-directory={sandbox_state}"))
-            .arg(format!("--lingxi.log.dir={effective_log_dir}"))
-            .arg(format!("--spring.profiles.active={active_profile}"))
-            .stdin(Stdio::null());
+        let launch = BackendLaunchSpec {
+            java_exe: &java_exe,
+            jar_path: &jar_path,
+            user_data_dir: &user_data_dir,
+            jvm_args: &jvm_args,
+            port,
+            app_dir: &app_dir,
+            sandbox_state: &sandbox_state,
+            log_dir: &effective_log_dir,
+            active_profile: &active_profile,
+        };
+        let mut cmd = build_backend_command(&launch);
 
         if let Some(out) = stdout_file {
             cmd.stdout(Stdio::from(out));
@@ -544,6 +548,42 @@ fn strip_verbatim_prefix(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
+struct BackendLaunchSpec<'a> {
+    java_exe: &'a Path,
+    jar_path: &'a Path,
+    user_data_dir: &'a Path,
+    jvm_args: &'a [String],
+    port: u16,
+    app_dir: &'a Path,
+    sandbox_state: &'a str,
+    log_dir: &'a str,
+    active_profile: &'a str,
+}
+
+/// 组装桌面端启动随包后端的命令：
+/// - 进程工作目录直接落在用户数据目录（与 Java `user.dir` 天然一致，不再传 `-Duser.dir`）；
+/// - `-jar` 传安装目录下解析出的 `resources/backend/app/app.jar` 绝对路径，避免相对路径受 `user.dir` 影响。
+fn build_backend_command(spec: &BackendLaunchSpec<'_>) -> Command {
+    let mut cmd = Command::new(spec.java_exe);
+    cmd.current_dir(spec.user_data_dir);
+    cmd.args(spec.jvm_args);
+    cmd.arg("-jar")
+        .arg(spec.jar_path)
+        .arg(format!("--server.port={}", spec.port))
+        .arg(format!(
+            "--lingxi.sandbox.application-directory={}",
+            spec.app_dir.display()
+        ))
+        .arg(format!(
+            "--lingxi.sandbox.state-directory={}",
+            spec.sandbox_state
+        ))
+        .arg(format!("--lingxi.log.dir={}", spec.log_dir))
+        .arg(format!("--spring.profiles.active={}", spec.active_profile))
+        .stdin(Stdio::null());
+    cmd
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -619,6 +659,53 @@ mod tests {
     fn strip_verbatim_prefix_preserves_normal_paths() {
         let normal = PathBuf::from("D:/Code/LingXi/app.jar");
         assert_eq!(strip_verbatim_prefix(&normal), normal);
+    }
+
+    #[test]
+    fn backend_command_uses_absolute_jar_path_without_appcds_or_user_dir_override() {
+        let install_dir = PathBuf::from(if cfg!(windows) {
+            r"D:\ide\LX"
+        } else {
+            "/opt/LX"
+        });
+        let backend_dir = install_dir.join("resources").join("backend");
+        let java_exe = backend_dir.join("runtime").join("bin").join("javaw.exe");
+        let jar_path = backend_dir.join(BUNDLE_JAR_RELATIVE);
+        let user_data_dir = PathBuf::from(if cfg!(windows) {
+            r"C:\Users\demo\AppData\Roaming\LingXi"
+        } else {
+            "/home/demo/.lingxi"
+        });
+        let jvm_args = vec!["-Xmx768m".to_string()];
+        let cmd = build_backend_command(&BackendLaunchSpec {
+            java_exe: &java_exe,
+            jar_path: &jar_path,
+            user_data_dir: &user_data_dir,
+            jvm_args: &jvm_args,
+            port: BACKEND_PORT,
+            app_dir: &install_dir,
+            sandbox_state: "sandbox",
+            log_dir: "logs",
+            active_profile: "prod",
+        });
+
+        assert_eq!(cmd.get_current_dir(), Some(user_data_dir.as_path()));
+        let args: Vec<String> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let jar_pos = args.iter().position(|a| a == "-jar").expect("缺少 -jar 参数");
+        let jar_arg = Path::new(&args[jar_pos + 1]);
+        assert!(jar_arg.is_absolute(), "-jar 必须传绝对路径，避免受 user.dir 影响");
+        assert_eq!(jar_arg, jar_path.as_path());
+        assert!(
+            !args.iter().any(|a| a.starts_with("-Duser.dir=")),
+            "不应再传 -Duser.dir 覆盖进程工作目录"
+        );
+        assert!(
+            !args.iter().any(|a| a.starts_with("-XX:SharedArchiveFile=")),
+            "不应再挂载已清理的 AppCDS 归档"
+        );
     }
 
     #[cfg(windows)]

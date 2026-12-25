@@ -32,12 +32,11 @@ public record LocalBackendBundle(Path stageDir, Manifest manifest) {
      * @param appSha256       平台无关 app 层的指纹（fat jar 的摘要）
      * @param runtimeSha256   平台相关 runtime 层的指纹
      * @param hasRuntime      是否带 jlink 精简 JRE
-     * @param hasAppcds       是否带 AppCDS 归档
      * @param jvmArgs         启动参数
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Manifest(int schemaVersion, String version, int protocolVersion, String platform,
-                           String appSha256, String runtimeSha256, boolean hasRuntime, boolean hasAppcds,
+                           String appSha256, String runtimeSha256, boolean hasRuntime,
                            List<String> jvmArgs) {
     }
 
@@ -53,7 +52,7 @@ public record LocalBackendBundle(Path stageDir, Manifest manifest) {
     public Manifest installedManifest(String targetPlatform, boolean runtimeInstalled) {
         return new Manifest(manifest.schemaVersion(), manifest.version(), manifest.protocolVersion(),
                 targetPlatform, manifest.appSha256(), runtimeInstalled ? manifest.runtimeSha256() : null,
-                runtimeInstalled, false, manifest.jvmArgs());
+                runtimeInstalled, manifest.jvmArgs());
     }
 
     /**

@@ -5,7 +5,6 @@
  * 产物落到按平台分家的 stage 目录 frontend/build/backend/<platform>/：
  *   manifest.json    ← 启动契约（jvmArgs）与分层指纹（appSha256 / runtimeSha256）
  *   app/             ← 平台无关：Spring Boot fat jar 解包后的 app.jar + lib/
- *   app.jsa          ← 平台 + JDK 强绑定的 AppCDS 归档，桌面包携带；远端不传
  *   runtime/         ← jlink 产出的精简 JRE（win 含 javaw.exe，unix 含 java）
  * Tauri 打包时通过 resources 把整个 stage 目录拷进安装包的 resources/backend。
  *
@@ -22,7 +21,6 @@
 import {spawnSync} from 'child_process';
 import crypto from 'node:crypto';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {buildBackend} from './build-backend.mjs';
@@ -113,9 +111,9 @@ function dirSizeMb(dir) {
 // ---------------------------------------------------------------- 0. 平台与 JDK
 
 const platform = resolvePlatformArg(argv);
-// jlink 镜像与 AppCDS 归档都原生绑定：在错平台的机器上裁出来的 runtime 一上目标机就起不来
+// jlink 镜像原生绑定：在错平台的机器上裁出来的 runtime 一上目标机就起不来
 if (platform !== hostPlatform()) {
-  fail(`平台 ${platform} 与宿主 ${hostPlatform()} 不一致：jlink 镜像与 app.jsa 都是原生绑定产物，`
+  fail(`平台 ${platform} 与宿主 ${hostPlatform()} 不一致：jlink 镜像是原生绑定产物，`
       + '只能在目标平台的机器（或对应 CI runner）上生成。');
 }
 
@@ -124,7 +122,6 @@ const stageDir = bundleDir(frontendRoot, platform);
 const runtimeDir = path.join(stageDir, 'runtime');
 const explodedDir = path.join(stageDir, 'app');
 const explodedJar = path.join(explodedDir, 'app.jar');
-const appcdsPath = path.join(stageDir, 'app.jsa');
 const stagedJar = path.join(stageDir, 'app.jar');
 
 /** jlink 只存在于 JDK（JRE 没有 jmods），所以必须先拿到一个真 JDK：只认 JAVA_HOME 与 PATH */
@@ -181,10 +178,6 @@ if (fs.existsSync(stagedJar)) {
 if (fs.existsSync(explodedDir)) {
   fs.rmSync(explodedDir, { recursive: true, force: true });
 }
-if (fs.existsSync(appcdsPath)) {
-  ensureWritable(appcdsPath);
-  fs.rmSync(appcdsPath, { force: true });
-}
 fs.copyFileSync(jarPath, stagedJar);
 const appSha256 = sha256File(stagedJar);
 console.log(`[backend-runtime]      ${path.basename(jarPath)} → build/backend/${platform}/app.jar`);
@@ -192,7 +185,7 @@ console.log(`[backend-runtime]      版本 ${productVersion}, appSha256 ${appSha
 
 // ---------------------------------------------------------------- 2. jlink 精简 JRE
 
-console.log('[backend-runtime] 2/5 生成精简 JRE (jlink)...');
+console.log('[backend-runtime] 2/4 生成精简 JRE (jlink)...');
 // jlink 要求输出目录不存在或为空，先清干净，避免上次残留的旧模块混进来
 if (fs.existsSync(runtimeDir)) {
   ensureWritable(runtimeDir);
@@ -210,8 +203,8 @@ const jlinkArgs = [
   '--no-header-files',
   '--no-man-pages',
   '--compress=zip-6',
-  // 预生成基础 CDS 归档（lib/server/classes.jsa）：没有它，动态 AppCDS
-  // （-XX:ArchiveClassesAtExit）会直接报 unsupported，训练永远不会出 app.jsa。
+  // 只预生成本地基础 CDS 归档（runtime/bin/server/classes.jsa），它只含 JDK 自身类、
+  // 与安装目录无关；动态 AppCDS（app.jsa，记录 app.jar classpath）已下线。
   '--generate-cds-archive',
   '--output',
   runtimeDir,
@@ -225,7 +218,7 @@ ensureWritable(runtimeDir);
 
 // ---------------------------------------------------------------- 3. 自检并解包 Spring Boot jar
 
-console.log('[backend-runtime] 3/5 自检内置 JRE 并解包后端...');
+console.log('[backend-runtime] 3/4 自检内置 JRE 并解包后端...');
 const javawExe = path.join(runtimeDir, 'bin', isWin ? 'javaw.exe' : 'java');
 const javaExe = path.join(runtimeDir, 'bin', isWin ? 'java.exe' : 'java');
 if (!fs.existsSync(javawExe)) fail(`jlink 产物缺少 ${javawExe}`);
@@ -236,40 +229,9 @@ run(javaExe, ['-Djarmode=tools', '-jar', stagedJar, 'extract', '--destination', 
 if (!fs.existsSync(explodedJar)) fail(`解包产物缺少 ${explodedJar}`);
 fs.rmSync(stagedJar, { force: true });
 
-// ---------------------------------------------------------------- 4. 生成 AppCDS 归档
+// ---------------------------------------------------------------- 4. 清单与分层 tar
 
-console.log('[backend-runtime] 4/5 训练 AppCDS 类数据归档 (app.jsa)...');
-const cdsTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingxi-appcds-'));
-try {
-  const cdsArgs = [
-    ...DEFAULT_JVM_ARGS,
-    `-Duser.home=${cdsTmpDir}`,
-    '-Dspring.context.exit=onRefresh',
-    '-XX:ArchiveClassesAtExit=app.jsa',
-    // 相对路径 + cwd=stageDir：归档里记录的 classpath 才能跟着目录整体搬家（安装目录 / 远端 <root>）
-    '-jar', 'app/app.jar',
-    '--server.port=0',
-    '--spring.profiles.active=prod',
-    '--lingxi.skill.dir=',
-    `--lingxi.home=${cdsTmpDir}`,
-    `--lingxi.sandbox.application-directory=${repoRoot}`,
-  ];
-  const cdsRes = spawnSync(javaExe, cdsArgs, { cwd: stageDir, stdio: 'inherit' });
-  if (cdsRes.status !== 0 || !fs.existsSync(appcdsPath)) {
-    console.warn(`[backend-runtime] 警告: AppCDS 训练未成功（exit=${cdsRes.status ?? cdsRes.error?.message}），将跳过 app.jsa 继续打包`);
-    if (fs.existsSync(appcdsPath)) fs.rmSync(appcdsPath, { force: true });
-  }
-} catch (error) {
-  console.warn(`[backend-runtime] 警告: AppCDS 训练异常（${error?.message || error}），将跳过 app.jsa 继续打包`);
-  if (fs.existsSync(appcdsPath)) fs.rmSync(appcdsPath, { force: true });
-} finally {
-  ensureWritable(appcdsPath);
-  fs.rmSync(cdsTmpDir, { recursive: true, force: true });
-}
-
-// ---------------------------------------------------------------- 5. 清单与分层 tar
-
-console.log('[backend-runtime] 5/5 写出 manifest.json...');
+console.log('[backend-runtime] 4/4 写出 manifest.json...');
 const manifest = writeManifest(stageDir, {
   schemaVersion: MANIFEST_SCHEMA_VERSION,
   version: productVersion,
@@ -279,16 +241,14 @@ const manifest = writeManifest(stageDir, {
   appSha256,
   runtimeSha256: runtimeFingerprint(jdkVersion, allModules),
   hasRuntime: true,
-  hasAppcds: fs.existsSync(appcdsPath),
   jvmArgs: DEFAULT_JVM_ARGS,
 });
 
-if (packTar) packBundles(manifest);
+if (packTar) packBundles();
 
 console.log('\n[backend-runtime] 完成');
 console.log(`  platform   ${platform}`);
 console.log(`  app/       ${dirSizeMb(explodedDir)} MB`);
-console.log(`  app.jsa    ${fs.existsSync(appcdsPath) ? `${(fs.statSync(appcdsPath).size / 1024 / 1024).toFixed(1)} MB` : '已跳过'}`);
 console.log(`  runtime/   ${dirSizeMb(runtimeDir)} MB`);
 console.log(`  输出目录   ${stageDir}`);
 console.log(`  manifest   runtimeSha256 ${manifest.runtimeSha256.slice(0, 16)}…`);
@@ -319,7 +279,7 @@ function sha256Text(text) {
   return crypto.createHash('sha256').update(text).digest('hex');
 }
 
-/** JDK 生成的 .jsa 在 Windows 上带只读属性，会导致 tauri_build 二次拷贝覆盖目标时报错 os error 5。 */
+/** Windows 下 jlink 输出文件可能带只读属性，清掉以免后续覆盖构建报权限错。 */
 function ensureWritable(targetPath) {
   if (!fs.existsSync(targetPath)) return;
   const stat = fs.lstatSync(targetPath);
@@ -338,9 +298,9 @@ function ensureWritable(targetPath) {
 /**
  * 分层 tar：远端按层拉，升级时只传 app。
  *   backend-app-<version>.tar.gz                 仅 app/（平台无关）
- *   backend-runtime-<version>-<platform>.tar.gz   仅 runtime/ + manifest.json（平台相关，不含 app.jsa）
+ *   backend-runtime-<version>-<platform>.tar.gz   仅 runtime/ + manifest.json（平台相关）
  */
-function packBundles(manifest) {
+function packBundles() {
   const releaseDir = path.join(frontendRoot, 'release', 'bundles');
   fs.mkdirSync(releaseDir, { recursive: true });
   const appTar = path.join(releaseDir, `backend-app-${productVersion}.tar.gz`);
@@ -349,14 +309,7 @@ function packBundles(manifest) {
     if (fs.existsSync(target)) fs.rmSync(target, { force: true });
   }
   run('tar', ['-czf', appTar, 'app'], { cwd: stageDir });
-  // 分发用 runtime 包不含 app.jsa，包内清单必须如实写成 hasAppcds: false，而不动桌面包的 stageDir/manifest.json
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingxi-runtime-manifest-'));
-  try {
-    writeManifest(tmpDir, { ...manifest, hasAppcds: false });
-    run('tar', ['-czf', runtimeTar, '-C', stageDir, 'runtime', '-C', tmpDir, 'manifest.json']);
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
+  run('tar', ['-czf', runtimeTar, 'runtime', 'manifest.json'], { cwd: stageDir });
   console.log(`\n[backend-runtime] 分层 tar 已产出:`);
   console.log(`  ${path.relative(repoRoot, appTar)} (${(fs.statSync(appTar).size / 1024 / 1024).toFixed(1)} MB)`);
   console.log(`  ${path.relative(repoRoot, runtimeTar)} (${(fs.statSync(runtimeTar).size / 1024 / 1024).toFixed(1)} MB)`);

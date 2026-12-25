@@ -4,7 +4,7 @@
  * <p>平台键与后端 {@code com.summit.lx.shared.platform.PlatformId} 是同一套词表：
  * {@code win-x64} / {@code linux-x64} / {@code linux-aarch64} / {@code osx-arm64}。</p>
  *
- * <p>硬约束：jlink 镜像与 {@code app.jsa} 都是原生绑定的产物，严禁跨平台裁剪 ——
+ * <p>硬约束：jlink 镜像是原生绑定的产物，严禁跨平台裁剪 ——
  * 只能在目标 OS/Arch 的机器（或 CI runner）上跑同一套参数生成。</p>
  */
 
@@ -104,7 +104,6 @@ export function writeManifest(dir, manifest) {
     appSha256: manifest.appSha256 ?? null,
     runtimeSha256: manifest.runtimeSha256 ?? null,
     hasRuntime: Boolean(manifest.hasRuntime),
-    hasAppcds: Boolean(manifest.hasAppcds),
     jvmArgs: manifest.jvmArgs,
     builtAt: manifest.builtAt ?? new Date().toISOString(),
   };

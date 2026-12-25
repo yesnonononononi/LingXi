@@ -4,7 +4,6 @@ import com.summit.lx.shared.artifact.ArtifactDownloader;
 import com.summit.lx.shared.storage.DataDirectoryRoot;
 import com.summit.lx.shared.storage.StorageLayout;
 import com.summit.lx.ssh.application.LocalBackendBundle;
-import com.summit.lx.workflow.infrastructure.config.SandboxProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,10 +32,10 @@ public class BundleCacheStore {
 
     @Autowired
     public BundleCacheStore(@Value("${lingxi.data.dir}") String dataDir,
-                            SandboxProperties sandboxProperties,
+                            @Value("${lingxi.sandbox.application-directory:#{null}}") String applicationDirectory,
                             BundleReleaseProperties properties) {
         this(StorageLayout.of(dataDir).root(DataDirectoryRoot.BACKEND_BUNDLES),
-                sandboxProperties.applicationDirectory(),
+                applicationDirectory == null ? null : Path.of(applicationDirectory).toAbsolutePath().normalize(),
                 properties);
     }
 

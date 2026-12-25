@@ -212,7 +212,7 @@ class ReleaseBundleResolverTest {
         Files.writeString(stage.resolve("manifest.json"), """
                 {"schemaVersion":1,"version":"0.0.35","protocolVersion":1,"platform":"win-x64",
                  "appSha256":"local-app-sha","runtimeSha256":"local-rt-sha",
-                 "hasRuntime":true,"hasAppcds":true,"jvmArgs":["-Xmx768m"]}
+                 "hasRuntime":true,"jvmArgs":["-Xmx768m"]}
                 """, StandardCharsets.UTF_8);
     }
 
@@ -235,8 +235,7 @@ class ReleaseBundleResolverTest {
                       "sha256": "%s",
                       "size": 22,
                       "runtimeSha256": "rt-sha-linux",
-                      "jdkVersion": "21.0.5",
-                      "hasAppcds": false
+                      "jdkVersion": "21.0.5"
                     }
                   ]
                 }
