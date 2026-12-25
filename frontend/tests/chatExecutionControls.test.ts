@@ -67,6 +67,62 @@ test('暂停识别业务失败，恢复长请求显式关闭默认超时', async
   assert.deepEqual(post.mock.calls.at(-1)!.arguments[2], { timeout: 0 });
 });
 
+test('执行中才可暂停：定时任务会话与挂起态都不给入口', () => {
+  const f = fixture();
+  try {
+    assert.equal(f.controls.canPause.value, false, 'IDLE 没有可暂停的执行');
+    f.current.value.runStatus = 'RUNNING';
+    assert.equal(f.controls.canPause.value, true);
+    f.current.value.source = 'SCHEDULED';
+    assert.equal(f.controls.canPause.value, false,
+      '定时任务会话由调度器独占推进、后端直接拒绝交互式暂停，前端同口径不给入口');
+    f.current.value.source = 'USER';
+    f.current.value.runStatus = 'SUSPENDED';
+    assert.equal(f.controls.canPause.value, false, '已挂起就没有可暂停的执行');
+  } finally {
+    f.scope.stop();
+  }
+});
+
+test('暂停不改写运行态：等待窗口内禁用，权威状态离开 RUNNING 才放行，失败仍可重试', async t => {
+  const suspend = t.mock.method(AgentAPI, 'suspend', async () => undefined);
+  const f = fixture();
+  t.after(() => f.scope.stop());
+  f.current.value.runStatus = 'RUNNING';
+
+  assert.equal(await f.controls.pause(), true);
+  assert.equal(suspend.mock.callCount(), 1);
+  assert.equal(f.current.value.runStatus, 'RUNNING',
+    '不得乐观改写成 SUSPENDED：框架要到下一个检查点才真的停');
+  assert.equal(f.controls.isPausing.value, true,
+    '等待窗口内保持禁用，才能避免同一圆心变成「继续」时被连点误触');
+  assert.equal(await f.controls.pause(), false);
+  assert.equal(suspend.mock.callCount(), 1, '等待窗口内不重复发暂停请求');
+  assert.ok(f.reconciled.includes('500'), '受理后回读权威状态');
+
+  f.current.value.runStatus = 'SUSPENDED';
+  await nextTick();
+  assert.equal(f.controls.isPausing.value, false, '权威状态离开 RUNNING 后才解除等待标记');
+
+  f.current.value.runStatus = 'RUNNING';
+  assert.equal(await f.controls.pause(), true);
+  // 切到同为 IDLE 的其他会话，期间原会话后台结束变 IDLE；切回原会话时 runStatus 未变（IDLE→IDLE），也必须清掉旧等待标记。
+  const originalSession = f.current.value;
+  f.current.value = { ...session(), id: '600', runStatus: 'IDLE' };
+  await nextTick();
+  originalSession.runStatus = 'IDLE';
+  f.current.value = originalSession;
+  await nextTick();
+  originalSession.runStatus = 'RUNNING';
+  await nextTick();
+  assert.equal(f.controls.isPausing.value, false, '切会话期间后台已结束，切回后新一轮不能残留上次的暂停等待标记');
+
+  suspend.mock.mockImplementation(async () => { throw new Error('不能暂停'); });
+  assert.equal(await f.controls.pause(), false);
+  assert.equal(f.controls.isPausing.value, false, '失败必须放行，否则用户没有重试入口');
+  assert.equal(takeToast(), '不能暂停');
+});
+
 test('历史重发表单带服务端消息 ID 与附件编辑结果，不回传图片字节', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ code: 1, data: receipt() }));
   const file = new File([new Uint8Array([1, 2])], 'spec.md', { type: 'text/markdown' });

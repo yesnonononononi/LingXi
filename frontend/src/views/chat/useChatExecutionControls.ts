@@ -24,8 +24,14 @@ interface Options {
 
 export function useChatExecutionControls(options: Options) {
   const resumingSessions = reactive(new Set<string>());
-  /** 暂停在途的会话：动作组整体禁用，避免连点两次。 */
-  const pausingSessions = reactive(new Set<string>());
+  /**
+   * 已请求暂停、但执行还没停到检查点的会话。
+   *
+   * <p>暂停是协作式的：接口毫秒级返回，执行要跑到下一个检查点才停。标记必须留到权威状态
+   * 真正离开 RUNNING —— 中途清掉的话按钮立刻恢复可点，用户以为没点上会连点，而挂起一到
+   * 同一圆心就变成「继续」，那一击直接把刚停下的执行又拉起来。</p>
+   */
+  const pauseRequests = reactive(new Set<string>());
   const resending = ref(false);
   const editTarget = ref<ChatMessage | null>(null);
   const editSessionId = ref<string | null>(null);
@@ -47,7 +53,7 @@ export function useChatExecutionControls(options: Options) {
   /** 挂起且没有未决卡片：输入区恢复动作条（继续 / 发送 / 入队）的展示判据。 */
   const paused = computed(() => options.session.value?.runStatus === 'SUSPENDED' && !hasUnresolved.value);
   const canResume = computed(() => paused.value && !isResuming.value);
-  const isPausing = computed(() => pausingSessions.has(options.session.value?.id ?? ''));
+  const isPausing = computed(() => pauseRequests.has(options.session.value?.id ?? ''));
   /**
    * 执行中可暂停：只有 RUNNING 才有可挂起的执行；定时任务会话的执行由调度器独占推进、
    * 后端直接拒绝交互式暂停，前端同口径地不显示入口。
@@ -58,6 +64,13 @@ export function useChatExecutionControls(options: Options) {
   });
   const canResend = computed(() => options.session.value?.runStatus === 'IDLE'
     && !options.isSubmitting.value && !resending.value);
+
+  watch(
+    () => [options.session.value?.id, options.session.value?.runStatus] as const,
+    ([id, runStatus]) => {
+      if (id && runStatus !== 'RUNNING') pauseRequests.delete(id);
+    },
+  );
 
   watch(() => options.session.value?.id, () => {
     editTarget.value = null;
@@ -118,13 +131,16 @@ export function useChatExecutionControls(options: Options) {
   const pause = async (): Promise<boolean> => {
     const session = options.session.value;
     if (!session || !canPause.value || isPausing.value) return false;
-    pausingSessions.add(session.id);
+    pauseRequests.add(session.id);
     try {
       await AgentAPI.suspend(session.id);
       return true;
-    } catch (problem) { report(session.id, problem); return false; }
-    finally {
-      pausingSessions.delete(session.id);
+    } catch (problem) {
+      // 失败就得放行重试：把标记留着，用户会因为按钮一直不可点而失去重试入口。
+      pauseRequests.delete(session.id);
+      report(session.id, problem);
+      return false;
+    } finally {
       if (!disposed) await options.reconcile(session.id);
     }
   };

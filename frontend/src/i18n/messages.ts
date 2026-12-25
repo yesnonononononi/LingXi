@@ -1161,6 +1161,7 @@ export const messages: MessageSchema = {
         runningActions: {
           label: '执行中的操作',
           pause: '暂停', pauseTip: '暂停当前执行，之后可从暂停态继续',
+          pausingTip: '已请求暂停，等待当前步骤结束',
         },
         supplementLabel: '补充要求',
         supplementStale: '主会话已恢复或轮次已变化，补充要求尚未提交，输入内容已保留。',
@@ -4206,6 +4207,7 @@ export const messages: MessageSchema = {
         runningActions: {
           label: 'Actions while running',
           pause: 'Pause', pauseTip: 'Pause the current execution; you can continue from the paused state',
+          pausingTip: 'Pause requested — waiting for the current step to finish',
         },
         supplementLabel: 'Additional requirements',
         supplementStale: 'The main session has resumed or the turn has changed. Your additional requirements have not been submitted; your draft is preserved.',

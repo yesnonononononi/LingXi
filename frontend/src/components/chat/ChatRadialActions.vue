@@ -17,7 +17,12 @@ import {t} from '../../i18n';
 const props = defineProps<{
   /** 动作组所属状态：{@code paused} 挂起后的恢复动作，{@code running} 执行中的暂停动作。 */
   phase: 'paused' | 'running';
-  /** 动作在途：等受理回执，期间整体禁用，避免连点两次。 */
+  /**
+   * 动作在途：等受理回执（执行中态是整个等待窗口），期间整体禁用。
+   *
+   * <p>不能只禁用「请求发送中」那一瞬：挂起是协作式的，等待期间同一圆心会从「暂停」变成「继续」，
+   * 不禁用的话连点就会把刚停下的执行又拉起来。</p>
+   */
   busy: boolean;
   /** 输入框有正文：无正文时「发送」与「入队」均不出现（仅挂起态使用）。 */
   hasText?: boolean;
@@ -80,7 +85,10 @@ const nodes = computed<RadialNode[]>(() => {
     pause: {
       testId: 'running-action-pause',
       label: t('chat.controls.runningActions.pause'),
-      tip: t('chat.controls.runningActions.pauseTip'),
+      // 等待窗口里换提示语：禁用只说明「点不了」，得让人知道是在等执行停到检查点。
+      tip: props.busy
+        ? t('chat.controls.runningActions.pausingTip')
+        : t('chat.controls.runningActions.pauseTip'),
       primary: true,
     },
   };
