@@ -284,7 +284,7 @@ jobs:
           }
 
           $expectedFiles = @(
-            (Join-Path $installDir "LX.exe"),
+            (Join-Path $installDir "lingxi-desktop.exe"),
             (Join-Path $installDir "resources\backend\app\app.jar"),
             (Join-Path $installDir "resources\backend\runtime\bin\javaw.exe"),
             (Join-Path $installDir "resources\backend\manifest.json")
