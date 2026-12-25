@@ -1090,6 +1090,7 @@ export const messages: MessageSchema = {
         awaitingConfirm: '待确认',
         editing: '正在编辑待发送消息：提交后仅更新当前条目，不会新增',
         cancelEdit: '取消编辑',
+        queued: '该会话正在执行，消息已加入待发送队列',
         edit: '回写到输入框重新编辑', editNamed: '重新编辑待发送消息：{input}',
         dragHandle: '拖动调整发送顺序', dragHandleNamed: '拖动调整待发送消息的顺序：{input}',
         cancel: '撤销', cancelNamed: '撤销待发送消息：{input}',
@@ -1336,6 +1337,7 @@ export const messages: MessageSchema = {
         splitRight: '向右',
         splitDown: '向下',
         splitActiveBlocked: '该会话已在主视图',
+        splitAlreadyOpen: '该会话已在分屏中',
         pin: '置顶会话',
         unpin: '取消置顶',
         pinnedBadge: '已置顶',
@@ -1368,6 +1370,7 @@ export const messages: MessageSchema = {
       splitPane: {
         close: '关闭该分屏',
         loading: '正在加载会话…',
+        autoClosed: '该会话已在主视图打开，对应分屏已收起',
       },
       menuBar: {
         app: '应用',
@@ -4127,6 +4130,7 @@ export const messages: MessageSchema = {
         dragHandle: 'Drag to reorder', dragHandleNamed: 'Drag to reorder queued message: {input}',
         editing: 'Editing a queued message: sending updates it in place',
         cancelEdit: 'Cancel edit',
+        queued: 'This chat is running; your message was queued',
         edit: 'Edit in input box', editNamed: 'Edit queued message: {input}',
         cancel: 'Remove', cancelNamed: 'Remove queued message: {input}',
         sendNow: 'Send now (cancels the running turn, then sends this one)',
@@ -4373,6 +4377,7 @@ export const messages: MessageSchema = {
         splitRight: 'To the right',
         splitDown: 'Below',
         splitActiveBlocked: 'This chat is already in the main view',
+        splitAlreadyOpen: 'This chat is already open in a split pane',
         pin: 'Pin conversation',
         unpin: 'Unpin conversation',
         pinnedBadge: 'Pinned to top',
@@ -4405,6 +4410,7 @@ export const messages: MessageSchema = {
       splitPane: {
         close: 'Close this pane',
         loading: 'Loading conversation…',
+        autoClosed: 'That chat is now open in the main view, so its split pane was closed',
       },
       menuBar: {
         app: 'Application',

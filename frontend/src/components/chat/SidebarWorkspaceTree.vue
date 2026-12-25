@@ -76,6 +76,8 @@ export interface SidebarWorkspaceTreeInternalProps {
   readonly activeMenuWorkspaceId: string | null;
   readonly activeSessionId: string | null;
   readonly activeSubSessionId?: string | null;
+  /** 已在分屏里渲染的会话 id（侧栏会话菜单据此禁掉重复拆分）。 */
+  readonly splitPaneSessionIds?: readonly string[];
   readonly isDark: boolean;
   /** 工作区列表是否仍在加载：为真时渲染骨架屏，不渲染分区与空态。 */
   readonly workspacesLoading: boolean;
@@ -340,14 +342,15 @@ const toggleGroupExpand = (group: ProjectGroup): void => {
  * 会话行动作集合：全部转调 `actions`（侧栏唯一的 emit 出口）与父组件的重命名处理器。
  * 行组件只拿到这些回调，拿不到 `emit` —— 与树内容区的「唯一行为入口」约束一致。
  */
-const rowHandlers = {
+const rowHandlers = computed(() => ({
   onSelect: (id: string) => props.actions.onSelectSession(id),
   onStartEdit: startEdit,
   onSaveEdit: saveEdit,
   onDelete: (id: string) => props.actions.onDeleteSession(id),
   onTogglePin: (id: string) => props.actions.onTogglePin(id),
-  onSplitSession: (id: string, direction: SplitDirection) => props.actions.onSplitSession(id, direction)
-};
+  onSplitSession: (id: string, direction: SplitDirection) => props.actions.onSplitSession(id, direction),
+  splitPaneSessionIds: props.splitPaneSessionIds,
+}));
 
 /** 原模板里出现过的 emit 事件（只有这两个，多的名字属于迁移错误）。 */
 interface TreeEmitShim {
@@ -564,6 +567,7 @@ const emit = emitShim as TreeEmitShim;
                 <SessionRowMenu
                   :session="item.raw"
                   :activeSessionId="activeSessionId"
+                  :splitPaneSessionIds="splitPaneSessionIds"
                   @togglePin="actions.onTogglePin(String(item.raw.id))"
                   @rename="startEdit(item.raw)"
                   @split="actions.onSplitSession(String(item.raw.id), $event)"

@@ -43,7 +43,15 @@ export function useSideChat(options: SideChatOptions) {
   const {sourceSessionId, messagesContainerRef, inputCommands} = options;
   const {confirm, notice, busy} = useConfirm();
   const core = useSessionPaneChat({messagesContainerRef, inputCommands});
-  const {current, activeId, loading, loadError, loadSession, clearSession} = core;
+  const {current, activeId, loadError, loadSession, clearSession} = core;
+  /**
+   * 侧栏面板的载入态（「正在找回/新建旁路会话」或「正在拉会话详情」任一都算）。
+   *
+   * <p>不直接写内核那个 loading：两边各自 finally 清它会让先结束的一方把另一方的转圈关掉，
+   * 这里只叠加自己那一份，内核的仍归内核。</p>
+   */
+  const opening = ref(false);
+  const loading = computed(() => opening.value || core.loading.value);
 
   const summaries = ref<SideChatSummary[]>([]);
   const creating = ref(false);
@@ -110,14 +118,14 @@ export function useSideChat(options: SideChatOptions) {
   const open = async (): Promise<void> => {
     const source = sourceSessionId.value;
     if (!source) return;
-    loading.value = true;
+    opening.value = true;
     loadError.value = '';
     try {
       const existing = await refreshSummaries(source);
       const target = existing[0]?.id ?? await createSession(source);
       if (target) await loadSession(target);
     } finally {
-      loading.value = false;
+      opening.value = false;
     }
   };
 
@@ -194,6 +202,7 @@ export function useSideChat(options: SideChatOptions) {
   return {
     // 内核：会话 / 事件流 / 发送 / 卡片决策 / 历史 / 滚动 / 草稿
     ...core,
+    loading,
     // 侧栏独有：切换器条目与旁路会话的建 / 查 / 删 / 切换
     summaries,
     creating,

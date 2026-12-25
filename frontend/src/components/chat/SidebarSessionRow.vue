@@ -41,6 +41,8 @@ const props = defineProps<{
   onTogglePin: (id: string) => void;
   /** 把该会话拆进新分屏（向右 / 向下）；与 `SidebarTreeActions.onSplitSession` 同一条链路。 */
   onSplitSession: (id: string, direction: SplitDirection) => void;
+  /** 已在分屏里渲染的会话 id：会话菜单据此禁掉重复拆分。 */
+  splitPaneSessionIds?: readonly string[];
   /**
    * 批量操作：该行是否参与勾选，缺省 `undefined` = 不参与（不渲染 checkbox）。
    *
@@ -227,6 +229,7 @@ const onRowClick = (): void => {
       <SessionRowMenu
         :session="session"
         :activeSessionId="activeId"
+        :splitPaneSessionIds="splitPaneSessionIds"
         @togglePin="onTogglePin(session.id)"
         @rename="onStartEdit(session)"
         @split="onSplitSession(session.id, $event)"

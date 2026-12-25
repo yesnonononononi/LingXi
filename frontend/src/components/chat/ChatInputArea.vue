@@ -77,6 +77,7 @@ import {
   resolveSandboxState,
 } from '../../utils/accessModePresentation';
 import ChatInputContextUsage from './ChatInputContextUsage.vue';
+import {registerWindowFileDropTarget, type WindowFileDropHandle} from './windowFileDrop';
 import {
   resolveContextRingDash,
   resolveContextUsageRatio,
@@ -145,6 +146,12 @@ const props = defineProps<{
   editingQueued?: boolean;
   isDark?: boolean;
   models?: ModelConfig[];
+  /**
+   * 不提供的斜杠命令 id（如分屏不支持的 `/compact` `/export` `/goal`）。
+   *
+   * <p>宿主做不到的命令不进菜单：留在菜单里点了没反应，等于告诉用户可以而其实不行。</p>
+   */
+  hiddenCommands?: readonly string[];
   selectedModelId?: string | number;
   /**
    * 单例默认模型（`user_configs.model_id` 的真源，不做「列表第一项」兜底）。
@@ -1207,7 +1214,7 @@ const allCommands = computed<CommandItem[]>(() => {
       },
     });
   }
-  return [...builtinCommands, ...mappedPluginCommands];
+  return [...builtinCommands.filter(command => !props.hiddenCommands?.includes(command.id)), ...mappedPluginCommands];
 });
 
 /** 目标徽标最长显示多少个字符：徽标是提示不是正文，长了会把输入行挤成两截。 */
@@ -1749,8 +1756,14 @@ const syncInlineTagLayout = (): void => {
 watch(inlineTagsSignature, syncInlineTagLayout, { flush: 'post' });
 watch([inlineTagIndent, inlineTagsOverlay], syncInputScrollTop, { flush: 'post' });
 
-let disposeFileDrop: (() => void) | null = null;
+let windowFileDrop: WindowFileDropHandle | null = null;
 let inputRowResizeObserver: ResizeObserver | null = null;
+
+/** 输入框聚焦：标记本输入区为窗口拖放的优先落点（同一窗口下可能有主视图与多个分屏）。 */
+const handleInputFocus = (): void => {
+  effortOpen.value = false;
+  windowFileDrop?.markFocused();
+};
 
 onMounted(() => {
   void loadLimits();
@@ -1759,13 +1772,12 @@ onMounted(() => {
   fetchAgents(1);
   // 声明式快捷键触发的命令要读当前输入框，上下文由这里提供
   disposeCommandContext = provideInputCommandContext(buildInputActionContext);
-  disposeFileDrop = window.desktopAPI?.onFileDrop?.((event) => {
+  // 窗口拖放只交给一个输入区（焦点所在，否则主视图）：多实例各自监听会把同一批文件塞进每个输入框。
+  windowFileDrop = registerWindowFileDropTarget((paths) => {
     isFileDragOver.value = false;
-    if (event.paths.length > 0) {
-      fileMention.addDroppedPaths(event.paths);
-      focusInput();
-    }
-  }) ?? null;
+    fileMention.addDroppedPaths([...paths]);
+    focusInput();
+  });
   if (typeof ResizeObserver !== 'undefined' && inputRowRef.value) {
     inputRowResizeObserver = new ResizeObserver(() => {
       syncInlineTagLayout();
@@ -1786,8 +1798,8 @@ onBeforeUnmount(() => {
   fileMention.clearFiles();
   fileMention.close();
   disposeCommandContext?.();
-  disposeFileDrop?.();
-  disposeFileDrop = null;
+  windowFileDrop?.dispose();
+  windowFileDrop = null;
 });
 
 /**
@@ -2732,7 +2744,7 @@ defineExpose({
             rows="1"
             class="chat-text-input w-full text-lx-fs-xl leading-[22px] text-lx-primary caret-lx-primary cursor-text select-text"
             :style="inlineTagIndent > 0 ? { textIndent: `${inlineTagIndent}px` } : undefined"
-            @focus="effortOpen = false"
+            @focus="handleInputFocus"
             @blur="emit('inputBlur')"
             @input="handleInput"
             @scroll="handleInputScroll"

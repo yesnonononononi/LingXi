@@ -4,6 +4,7 @@ import type {ChatMessage, ChatSession, SessionVO, ToolCallDecisionReceipt} from 
 import type {AgentEvent} from '../../types/Event';
 import type {ChoiceAnswersHandler, ToolDecisionHandler} from '../../types/toolDecision';
 import type {ChatCommand} from '../../services/dto/chat_command';
+import {cloneInputSchemas, type ChatInputSchema} from '../../types/chatInputSchema';
 import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import {draftImageUrl} from '../../services/draft';
 import type {ChatInputCommands} from '../../types/chatInputCommands';
@@ -13,6 +14,7 @@ import type {SubSessionItem} from '../../components/chat/SubAgentSidePanel.vue';
 import {isPersistedSessionId, toServerId, toServerSessionId} from '../../utils/ids';
 import {adoptAcceptedAttachments, toOptimisticMessageAttachment} from '../../utils/messageAttachment';
 import {useChatDraft} from '../../composables/useChatDraft';
+import {toast} from '../../composables/useToast';
 import {useChatHistory} from './useChatHistory';
 import {useChatScroll} from './useChatScroll';
 import {useChatSending} from './useChatSending';
@@ -80,9 +82,35 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
     () => localSessions.value.find(session => session.id === activeId.value) ?? null,
   );
   const messages = computed<ChatMessage[]>(() => current.value?.messages ?? []);
-  const messageTurnMap = computed(() => buildMessageTurnMap(messages.value, current.value?.turns));
+  /**
+   * 面板展示的消息列表。
+   *
+   * <p>正文唯一来源仍是会话实体的 `messages`；RUNNING 且最后一条是 user 时补一个进行中骨架，
+   * 避免「已发送但首个响应未到」的空窗（与主视图同一口径）。</p>
+   */
+  const displayedMessages = computed<ChatMessage[]>(() => {
+    const session = current.value;
+    const derived = session?.messages ?? [];
+    if (session?.runStatus === 'RUNNING' && derived.length > 0) {
+      const last = derived[derived.length - 1];
+      if (last.role === 'user') {
+        return [...derived, {
+          id: `running-${session.id}-${last.id ?? 'pending'}`,
+          role: 'assistant',
+          content: '',
+          timestamp: last.timestamp ?? Date.now(),
+          turnId: last.turnId,
+          isThinking: true,
+          isExploring: true,
+          isComplete: false,
+        }];
+      }
+    }
+    return derived;
+  });
+  const messageTurnMap = computed(() => buildMessageTurnMap(displayedMessages.value, current.value?.turns));
   const lastAssistantIndex = computed(() => {
-    const list = messages.value;
+    const list = displayedMessages.value;
     for (let index = list.length - 1; index >= 0; index--) {
       if (list[index].role === 'assistant') return index;
     }
@@ -196,10 +224,14 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
     if (eventSessionId && eventSessionId !== String(session.id)) return;
     if (event.type === 'EXECUTION_STARTED' || event.type === 'EXECUTION_RESUME') {
       session.runStatus = 'RUNNING';
+      const startedTurnId = event.metaData?.turnId ? String(event.metaData.turnId) : null;
+      if (startedTurnId && session.turns?.[startedTurnId]) session.turns[startedTurnId].status = 'RUNNING';
       return;
     }
     if (event.type === 'EXECUTION_SUSPENDED') {
       session.runStatus = 'SUSPENDED';
+      const suspendedTurnId = event.metaData?.turnId ? String(event.metaData.turnId) : null;
+      if (suspendedTurnId && session.turns?.[suspendedTurnId]) session.turns[suspendedTurnId].status = 'WAITING';
       return;
     }
     if (isTerminalEvent(event.type)) {
@@ -211,11 +243,18 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
     onBackgroundTaskChanged: (event) => { backgroundTasks.onTaskChanged(event); },
     onBackgroundTaskOutput: (event) => { backgroundTasks.onOutput(event); },
     onTerminalOutput: (event) => { streamRouter.consumeTerminalOutput(event); },
+    onSessionRenamed: (event) => {
+      // 侧栏改名 / 模型回填命名：标题只认库里的事实，本面板自己那份会话实体跟着改。
+      const session = current.value;
+      if (session && String(session.id) === String(event.sessionId)) session.title = event.name;
+    },
     onEvent: (event) => {
       if (!acceptsChatEvent(current.value, event)) return;
       checklist.onEvent(event);
       streamRouter.dispatch(event);
-      if (isRunStatusEvent(event.type)) applyRunStatusFromEvent(event);
+      // 终态也要落回 runStatus：只等回查的 HTTP 会让「停止生成」多挂一拍，
+      // 回查失败时更是永远挂着（主视图同一口径）。
+      if (isRunStatusEvent(event.type) || isTerminalEvent(event.type)) applyRunStatusFromEvent(event);
       // 终态 / 挂起是本轮不再追加的权威信号：回查一次把落库结果对齐回来。
       if (isTerminalEvent(event.type) || event.type === 'EXECUTION_SUSPENDED') {
         const owner = current.value?.id ?? null;
@@ -263,6 +302,20 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
       void reconcileSessionAfterStream(id);
     },
     {immediate: true},
+  );
+
+  /**
+   * 执行状态变化：作废在途回查响应（它们属于旧状态的世界），并在落回非运行态时对齐一次。
+   */
+  watch(
+    () => current.value?.runStatus,
+    (status, previous) => {
+      if (status === previous) return;
+      invalidateReconcile();
+      if (isSessionRunning(String(status))) return;
+      const owner = current.value?.id ?? null;
+      if (owner) void reconcileSessionAfterStream(String(owner));
+    },
   );
 
   // ---------- 发送 ----------
@@ -331,15 +384,17 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
     plan: boolean,
     images: DraftImageRef[] = [],
     attachments: SessionAttachmentRef[] = [],
+    inputSchemas: ChatInputSchema[] = [],
   ): Promise<boolean> => {
     const session = current.value;
     if (!session || sending.isSubmitting.value
       || executionControls.resending.value || executionControls.editTarget.value) return false;
     const imageUrls = images.map(image => draftImageUrl(session.id, image.id));
     const optimisticAttachments = attachments.map(toOptimisticMessageAttachment);
+    const submittedSchemas = cloneInputSchemas(inputSchemas);
     const optimistic = isSessionRunning(session.runStatus)
       ? undefined
-      : streamRouter.pushUserMessage(text, imageUrls, optimisticAttachments);
+      : streamRouter.pushUserMessage(text, imageUrls, optimisticAttachments, submittedSchemas);
     hasOptimisticSend = !!optimistic;
     if (optimistic) scrollToBottomForce();
     try {
@@ -351,6 +406,7 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
         plan,
         draftImageIds: images.map(image => image.id),
         attachmentIds: attachments.map(item => item.id),
+        inputSchemas: submittedSchemas.length ? submittedSchemas : undefined,
       };
       const acceptance = await sending.handleSendMessage(command);
       if (!acceptance || 'stopped' in acceptance) {
@@ -359,6 +415,10 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
       }
       if ('pendingId' in acceptance) {
         if (optimistic) dropOptimisticMessage(session, optimistic);
+        // 面板不渲染待发送队列：这一条进了队列，界面上什么都不会出现，
+        // 必须给一句提示；草稿同样要清（否则下次进这会话又被灌回输入框）。
+        draft.clearAfterSend();
+        toast(t('chat.pending.queued'));
         void reconcileSessionAfterStream(String(session.id));
         return false;
       }
@@ -367,6 +427,9 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
         const displayed = session.messages.find(message => message.id === optimistic.id) ?? optimistic;
         displayed.turnId = acceptance.turnId;
         adoptAcceptedAttachments(displayed, acceptance.userAttachments);
+        if (acceptance.userInputSchemas?.length) {
+          displayed.inputSchemas = cloneInputSchemas(acceptance.userInputSchemas);
+        }
       }
       // 受理成功＝这条草稿已经交出去：清空服务端草稿的正文与图片引用，
       // 否则下次进这个会话会把刚发出去的内容又灌回输入框。
@@ -423,14 +486,18 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
     return receipt;
   };
 
+  /** 载入请求序号：切换面板会话时，迟到的响应不得覆写新会话。 */
+  let loadVersion = 0;
+
   // ---------- 装载 / 卸下 ----------
   /** 载入一条会话（详情含消息首屏、轮次摘要与块视图，全部来自既有会话接口）。 */
   const loadSession = async (id: string): Promise<void> => {
+    const version = ++loadVersion;
     loading.value = true;
     loadError.value = '';
     try {
       const result = await chatApi.fetchSessionDetail(id);
-      if (disposed) return;
+      if (disposed || version !== loadVersion) return;
       if (!result.ok) {
         loadError.value = result.error;
         return;
@@ -440,16 +507,22 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
       else localSessions.value = [result.data];
       activeId.value = result.data.id;
     } catch (error) {
+      if (disposed || version !== loadVersion) return;
       loadError.value = error instanceof Error ? error.message : t('chat.view.sessionLoadFailed');
     } finally {
-      loading.value = false;
-      // 载入完成即确立初始落点：与主会话同一个入口，从底部开始看最新一轮。
-      scrollToInitialAnchor();
+      if (version === loadVersion) {
+        loading.value = false;
+        // 载入完成即确立初始落点：与主会话同一个入口，从底部开始看最新一轮。
+        scrollToInitialAnchor();
+      }
     }
   };
 
   /** 卸下当前会话（面板清空 / 被删后由宿主调用）：本地实体与订阅一并收掉。 */
   const clearSession = (): void => {
+    // 在途的载入回执作废：否则清空后迟到的那份会把会话又装回来。
+    loadVersion += 1;
+    loading.value = false;
     localSessions.value = [];
     activeId.value = null;
   };
@@ -484,6 +557,7 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
     sessions: localSessions,
     activeId,
     messages,
+    displayedMessages,
     messageTurnMap,
     lastAssistantIndex,
     loading,

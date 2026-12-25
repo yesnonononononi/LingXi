@@ -26,6 +26,8 @@ const props = defineProps<{
   session: ChatSession;
   /** 当前打开的会话 id：它的删除入口要挡住，判据与行内 checkbox、批量删除同源。 */
   activeSessionId: string | null;
+  /** 已在分屏里渲染的会话 id：同一条会话不再拆一次（两个面板同看一条会话会互踩草稿）。 */
+  splitPaneSessionIds?: readonly string[];
 }>();
 
 const emit = defineEmits<{
@@ -51,10 +53,17 @@ const deleteBlocked = computed(() =>
 
 /**
  * 拆分的拦截判据：菜单挂在这一行上，而拆分二项是「把该会话放进新分屏」——
- * 它已经在主视图里时，拆出来只会得到两个同一条会话的面板，故整项置灰并说明原因。
+ * 它已经在主视图里、或已经在某条分屏里时，再拆就是同一条会话的第二个面板（两边各持一份草稿，
+ * 失焦 / 卸载时会互相覆写），故整项置灰并说清是哪种情况。
  */
-const splitBlocked = computed(() =>
+const splitBlockedInMain = computed(() =>
   props.activeSessionId != null && String(props.session.id) === String(props.activeSessionId)
+);
+const splitBlocked = computed(() =>
+  splitBlockedInMain.value || (props.splitPaneSessionIds ?? []).includes(String(props.session.id))
+);
+const splitBlockedHint = computed(() =>
+  splitBlockedInMain.value ? t('chat.sidebar.splitActiveBlocked') : t('chat.sidebar.splitAlreadyOpen')
 );
 
 const items = computed<ActionMenuItem[]>(() => [
@@ -76,7 +85,7 @@ const items = computed<ActionMenuItem[]>(() => [
   {
     key: 'split',
     label: t('chat.sidebar.split'),
-    hint: splitBlocked.value ? t('chat.sidebar.splitActiveBlocked') : undefined,
+    hint: splitBlocked.value ? splitBlockedHint.value : undefined,
     disabled: splitBlocked.value,
     children: [
       {

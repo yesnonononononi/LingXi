@@ -51,6 +51,7 @@
       @renameSession="handleRenameSession"
       @togglePin="handleTogglePin"
       @splitSession="handleSplitSession"
+      :splitSessionIds="splitPaneSessionIds"
       @selectWorkspace="handleSelectWorkspace"
       @newWorkspace="handleOpenNewWorkspace"
       @deleteWorkspace="handleDeleteWorkspace"
@@ -67,7 +68,7 @@
       <!-- 左侧：根会话工作区 (包含消息列表与底部输入框，被右侧子代理面板向左挤压)
            本列没有表面，条带里露出的是聊天页那层全宽条带表面；内容退到条带下方（lx-titlebar-inset）。
            外层负责弹性占位与溢出裁切，内层画布在预览最大化遮盖期间锁定当前宽度，避免列宽缩向 0px 时文本重排弄丢滚动高度。 -->
-      <div ref="chatColumnRef" class="relative flex-1 min-w-0 h-full overflow-hidden">
+      <div class="relative flex-1 min-w-0 h-full overflow-hidden">
       <!-- 内凹圆角：条带与侧栏同色后，两者在聊天列左上角拼成硬直角。这里补一块同色小方块，
            用径向遮罩只留贴角那道月牙，侧栏色的边界就从直角变成圆弧，也就是内容区的圆角。
            方向不能反：给四分之一圆色块（rounded-br）是把侧栏色凸进内容区，看着就是个尖角。
@@ -89,6 +90,7 @@
       <!-- 首行：主分屏 + 「向右」拆出来的分屏 -->
       <div class="flex min-h-0 min-w-0 flex-1">
       <div
+        ref="mainPaneRef"
         class="relative h-full flex flex-col overflow-hidden lx-titlebar-inset"
         :class="lockedChatWidth > 0 ? 'shrink-0' : 'min-w-0 flex-1'"
         :style="lockedChatWidth > 0 ? { width: `${lockedChatWidth}px` } : undefined"
@@ -536,32 +538,26 @@
           </div>
 
           <ChatSplitPane
-            v-for="pane in splitLayout.besideMain"
+            v-for="pane in mainRowPanes"
             :key="pane.id"
-            :sessionId="pane.sessionId"
-            :isDark="displayIsDark"
-            :models="localModels"
+            v-bind="splitPaneBindings(pane)"
             class="border-l border-lx-border-subtle"
-            @close="closeSplitPane(pane.id)"
-            @branch="handleSplitPaneBranch(pane.sessionId, $event)"
           />
         </div>
 
-        <!-- 下方各行：每行由一条「向下」分屏起头，行内后续「向右」分屏并排 -->
+        <!-- 下方各行：每行由一条「向下」分屏起头，行内后续「向右」分屏并排。
+             行用稳定 id 作用 key：关掉其中一行时其它行不换父节点，分屏不会被卸载重建。 -->
         <div
-          v-for="(row, rowIndex) in splitLayout.lowerRows"
-          :key="`split-row-${rowIndex}`"
+          v-for="row in splitRows"
+          :key="row.id"
           class="flex min-h-0 min-w-0 flex-1 border-t border-lx-border-subtle"
         >
           <ChatSplitPane
-            v-for="(pane, paneIndex) in row"
+            v-for="(pane, paneIndex) in row.panes"
             :key="pane.id"
-            :sessionId="pane.sessionId"
-            :isDark="displayIsDark"
-            :models="localModels"
+            v-bind="splitPaneBindings(pane)"
+            :titlebarInset="false"
             :class="paneIndex > 0 ? 'border-l border-lx-border-subtle' : ''"
-            @close="closeSplitPane(pane.id)"
-            @branch="handleSplitPaneBranch(pane.sessionId, $event)"
           />
         </div>
       </div>
@@ -722,6 +718,7 @@ import {computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowReact
 import {t} from '../../i18n';
 import {useFilePreview} from '../../composables/useFilePreview';
 import {registerPageMenu} from '../../composables/useContextMenu';
+import {toast} from '../../composables/useToast';
 import type {PageMenuCommand} from '../../utils/contextMenu';
 import {reloadPage} from '../../utils/platform';
 import {configureAskAiContext} from '../../composables/useAskAi';
@@ -989,7 +986,8 @@ const {
 const previewPanelVisible = computed<boolean>(() => previewPanelOpen.value);
 /** 侧栏宽度过渡信号：Sidebar 的 slideChange 上报，供右侧面板的原生网页视图停更。 */
 const sidebarSliding = ref(false);
-const chatColumnRef = ref<HTMLElement | null>(null);
+/** 主分屏画布：预览面板最大化期间要锁的是「它的」宽度，不是整列（列里可能还并排着分屏）。 */
+const mainPaneRef = ref<HTMLElement | null>(null);
 /**
  * 预览面板最大化遮盖（含进出过渡）期间锁定的对话画布宽度（px，0 表示随列自适应）。
  * 仅由 FilePreviewPanel 的 coverChange 单点置位与清除，面板卸载时也会补发 false。
@@ -1001,34 +999,68 @@ const handlePreviewCoverChange = (covering: boolean): void => {
     return;
   }
   if (lockedChatWidth.value > 0) return;
-  const width = Math.round(chatColumnRef.value?.getBoundingClientRect().width ?? 0);
+  const width = Math.round(mainPaneRef.value?.getBoundingClientRect().width ?? 0);
   if (width > 0) lockedChatWidth.value = width;
 };
 
-/** 分屏面板：一条会话 + 一个落位方向（向右 / 向下）。 */
+/** 一条分屏：渲染哪条会话。 */
 interface SplitPaneState {
   id: number;
   sessionId: string;
-  direction: SplitDirection;
+}
+
+/** 一行分屏：行内多个分屏并排；行有稳定 id，删行不会让其它行换父节点。 */
+interface SplitRowState {
+  id: number;
+  panes: SplitPaneState[];
 }
 
 /**
  * 会话拆分分屏的状态（纯视图态，不落库、不跨重启）。
  *
  * <p>不设数量上限：拥挤与否由用户自己判断，不在这里加隐式契约。
- * 方向只决定新分屏落在哪一行，见 {@link splitLayout}。</p>
+ * 结构是**二维**的：首行（主分屏那一行）右侧的追加位 {@code mainRowPanes}，
+ * 加上下方逐行的 {@code splitRows}。「向右」并进当前最后一行，「向下」另起一行。</p>
+ *
+ * <p><b>为何不把方向当字段、每次现算行</b>：那样关掉一行里最后一个分屏，它后面那些「向右」的分屏
+ * 会被重算进首行 —— 跨了 v-for 列表， Vue 会把它们卸载重建，事件流断开重连、输入与滚动全丢。</p>
  */
-const splitPanes = ref<SplitPaneState[]>([]);
-let splitPaneSeq = 0;
+const mainRowPanes = ref<SplitPaneState[]>([]);
+const splitRows = ref<SplitRowState[]>([]);
+let splitSeq = 0;
+
+/** 当前已拆出的会话 id（侧栏菜单据此把已经在分屏中的会话置灰）。 */
+const splitPaneSessionIds = computed<string[]>(() => [
+  ...mainRowPanes.value.map(pane => pane.sessionId),
+  ...splitRows.value.flatMap(row => row.panes.map(pane => pane.sessionId)),
+]);
 
 /** 会话行菜单的「拆分 → 向右 / 向下」：把被点击的那条会话放进一条新分屏。 */
 const handleSplitSession = (sessionId: string, direction: SplitDirection): void => {
-  splitPanes.value.push({id: ++splitPaneSeq, sessionId, direction});
+  const pane: SplitPaneState = {id: ++splitSeq, sessionId};
+  if (direction === 'down') {
+    splitRows.value.push({id: ++splitSeq, panes: [pane]});
+    return;
+  }
+  const lastRow = splitRows.value[splitRows.value.length - 1];
+  (lastRow ? lastRow.panes : mainRowPanes.value).push(pane);
 };
 
+/** 关掉一条分屏：它所在的行空了就连行一起收。 */
 const closeSplitPane = (paneId: number): void => {
-  splitPanes.value = splitPanes.value.filter(pane => pane.id !== paneId);
+  if (mainRowPanes.value.some(pane => pane.id === paneId)) {
+    mainRowPanes.value = mainRowPanes.value.filter(pane => pane.id !== paneId);
+    return;
+  }
+  if (!splitRows.value.some(row => row.panes.some(pane => pane.id === paneId))) return;
+  splitRows.value = splitRows.value
+    .map(row => ({...row, panes: row.panes.filter(pane => pane.id !== paneId)}))
+    .filter(row => row.panes.length > 0);
 };
+
+/** 宿主会话列表里的标题：分屏自己那份实体只在打开时拉一次，改名靠这里跟上。 */
+const sessionTitleOf = (sessionId: string): string =>
+  localSessions.value.find(session => String(session.id) === sessionId)?.title?.trim() ?? '';
 
 /**
  * 分屏里的「分叉会话」：新会话归主视图（侧栏与主视图会话列表都在那里）。
@@ -1040,25 +1072,24 @@ const handleSplitPaneBranch = async (sessionId: string, turnId: string): Promise
 };
 
 /**
- * 分屏布局投影：首行（主分屏那一行）右侧的分屏，与下方逐行分组的批次。
+ * 分屏面板的一整套绑定：两条渲染路径（首行 / 下方行）共用一份，避免两处各写一遍绑定。
  *
- * <p>遍历顺序就是落位顺序：{@code right} 并进「当前最后一行」——还没起过新行时就是主分屏那一行；
- * {@code down} 另起一行，并成为之后 {@code right} 的归属行。</p>
+ * <p>弹窗类入口（设置 / 模型编辑 / 定时任务）是整页的，直接转给宿主；侧栏对话以本分屏的会话为来源。</p>
  */
-const splitLayout = computed<{besideMain: SplitPaneState[]; lowerRows: SplitPaneState[][]}>(() => {
-  const besideMain: SplitPaneState[] = [];
-  const lowerRows: SplitPaneState[][] = [];
-  let lastRow: SplitPaneState[] | null = null;
-  for (const pane of splitPanes.value) {
-    if (pane.direction === 'right') {
-      (lastRow ?? besideMain).push(pane);
-      continue;
-    }
-    lastRow = [pane];
-    lowerRows.push(lastRow);
-  }
-  return {besideMain, lowerRows};
+const splitPaneBindings = (pane: SplitPaneState) => ({
+  sessionId: pane.sessionId,
+  sessionTitle: sessionTitleOf(pane.sessionId),
+  isDark: displayIsDark.value,
+  models: localModels.value,
+  onClose: () => closeSplitPane(pane.id),
+  onBranch: (turnId: string) => { void handleSplitPaneBranch(pane.sessionId, turnId); },
+  onOpenSettings: handleOpenSettings,
+  onOpenSettingsTab: handleOpenSettingsTab,
+  onOpenModelEditor: handleOpenModelEditor,
+  onOpenScheduledTasks: () => { isScheduledTasksModalOpen.value = true; },
+  onOpenSideChat: () => { openSideChat(pane.sessionId, sessionTitleOf(pane.sessionId), false); },
 });
+
 /** 快捷键绑定的只读视图：设置页保存后即时生效，标题提示跟着一起变。 */
 const shortcuts = useShortcuts();
 const togglePreviewPanelTitle = computed<string>(() => {
@@ -1416,6 +1447,43 @@ watch(localActiveId, (next, prev) => {
   if (next !== prev) {
     runSessionChangeHooks({ sessionId: next, previousSessionId: prev });
   }
+});
+
+/**
+ * 会话被删掉（单删 / 批量删 / 清空）后，对应分屏跟着收掉。
+ *
+ * <p>判据就是「宿主会话列表里还有没有这条会话」：删除成功与否由列表说话——被后端拒绝时
+ * （会话在执行中）列表不变，分屏也就不会莫名其妙消失；否则分屏会挂在一个已不存在的会话上
+ * 继续报错重连，卸载时还要向它写草稿。</p>
+ */
+watch(localSessions, (sessions) => {
+  if (!initialListsSettled.value) return;
+  const alive = new Set(sessions.map(session => String(session.id)));
+  const keep = (pane: SplitPaneState): boolean => alive.has(pane.sessionId);
+  if (mainRowPanes.value.some(pane => !keep(pane))) {
+    mainRowPanes.value = mainRowPanes.value.filter(keep);
+  }
+  if (splitRows.value.some(row => row.panes.some(pane => !keep(pane)))) {
+    splitRows.value = splitRows.value
+      .map(row => ({...row, panes: row.panes.filter(keep)}))
+      .filter(row => row.panes.length > 0);
+  }
+});
+
+/**
+ * 主视图切到已在分屏里的会话：对应分屏收掉。
+ *
+ * <p>同一条会话同时出现在两个面板会各持一份草稿与一条事件流：失焦/卸载时两边互相覆写草稿。
+ * 因此坚持「一条会话只在一个面板里」；内容已经进了主视图，收起分屏不会丢东西，给一句提示免得像凭空消失。</p>
+ */
+watch(localActiveId, (next) => {
+  if (next == null) return;
+  const target = String(next);
+  const owner = [...mainRowPanes.value, ...splitRows.value.flatMap(row => row.panes)]
+    .find(pane => pane.sessionId === target);
+  if (!owner) return;
+  closeSplitPane(owner.id);
+  toast(t('chat.splitPane.autoClosed'));
 });
 
 // 必须在 useChatView 初始化 currentActiveSession 之后再 immediate watch，否则会触发 TDZ 白屏。

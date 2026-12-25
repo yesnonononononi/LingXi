@@ -13,9 +13,12 @@ import ChatMessageList from './ChatMessageList.vue';
 import ChatInputArea from './ChatInputArea.vue';
 import ChatResendDialog from './ChatResendDialog.vue';
 import SessionConnectionNotice from './SessionConnectionNotice.vue';
+import TaskProgressDock from './TaskProgressDock.vue';
 import TeamModal from './TeamModal.vue';
 import {useSessionPaneChat} from '../../views/chat/useSessionPaneChat';
 import {useReasoningEffort} from '../../composables/useReasoningEffort';
+import {useContextWindow} from '../../composables/useContextWindow';
+import {provideChatInputFocus} from '../../composables/useChatInputFocus';
 import {useUserConfigStore} from '../../stores/userConfigStore';
 import {useChatCollaboration} from '../../composables/useChatCollaboration';
 import {useExecutionBindingLock} from '../../composables/useExecutionBindingLock';
@@ -23,21 +26,42 @@ import {isPersistedSessionId} from '../../utils/ids';
 import {ANSWER_CHOICES_KEY, DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
-import type {ModelConfig} from '../../types/chat';
+import type {AgentPermissionMode, ModelConfig} from '../../types/chat';
+import type {ChatInputSchema} from '../../types/chatInputSchema';
 import {t} from '../../i18n';
 
 const props = defineProps<{
   /** 本条分屏渲染的会话 id（宿主决定，切换由宿主换 key 或改此值）。 */
   sessionId: string;
+  /**
+   * 宿主会话列表里的标题（侧栏改名 / 模型回填命名会即时更新它）。
+   *
+   * <p>分屏自己那份会话实体只在打开那一刻拉一次，不接这个口的话标题会停在旧名字上。</p>
+   */
+  sessionTitle?: string;
   isDark?: boolean;
   /** 模型清单由宿主下发，避免每个分屏各拉一次同一份全局配置。 */
   models?: ModelConfig[];
+  /**
+   * 是否留出顶栏条带的高度。
+   *
+   * <p>只有与主分屏同一行的分屏上方才有那条 36px 的窗口条带；下方各行本就排在第一行之下，
+   * 再留就是白白多一跳空白。</p>
+   */
+  titlebarInset?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'close'): void;
   /** 分叉会话：新会话归主视图（侧栏与主视图会话列表都在那里），本面板只上报。 */
   (e: 'branch', turnId: string): void;
+  /** 宿主级入口：这些弹窗/面板属于整页（不属任何会话），分屏只转发，不自己造一份。 */
+  (e: 'openSettings'): void;
+  (e: 'openSettingsTab', tab: string): void;
+  (e: 'openModelEditor'): void;
+  (e: 'openScheduledTasks'): void;
+  /** 侧栏对话以本分屏的会话为来源打开（来源随面板，不跟主视图）。 */
+  (e: 'openSideChat'): void;
 }>();
 
 /** 消息容器：滚动跟随与分页补偿都由它驱动（与主视图同一个组合式）。 */
@@ -47,15 +71,21 @@ const inputAreaRef = ref<ChatInputCommands | null>(null);
 
 const userConfig = useUserConfigStore();
 const {reasoningEffort, reasoningEffortPending, handleUpdateReasoningEffort} = useReasoningEffort();
+const {contextWindow, contextWindowPending, handleUpdateContextWindow} = useContextWindow();
 
 const {
   current,
   messages,
+  displayedMessages,
   messageTurnMap,
   lastAssistantIndex,
   loading,
   loadError,
   contextUsage,
+  backgroundTasks,
+  checklist,
+  subAgents,
+  executing,
   streamHealthState,
   isSending,
   handleSendMessage,
@@ -101,6 +131,8 @@ watch(() => props.sessionId, (id) => {
 // 卡片决策能力注入给深层卡片组件（与主视图同一套 key，卡片不必知道自己在哪个面板）。
 provide(DECIDE_TOOL_CALL_KEY, decideToolCall);
 provide(ANSWER_CHOICES_KEY, answerChoices);
+// 「去聊天里说」落点在本分屏的输入区：不覆盖的话卡片会拿着主视图的聚焦回调去抢主输入框。
+provideChatInputFocus(() => inputAreaRef.value?.focusInput?.());
 
 /** 执行绑定的锁定判据：会话运行中（含挂起）或提交在途，与主视图共用同一份。 */
 const bindingLock = useExecutionBindingLock({
@@ -134,7 +166,20 @@ const {
 });
 
 const accessMode = computed(() => userConfig.permissionMode);
-const title = computed<string>(() => current.value?.title?.trim() || t('chat.sidebar.newSession'));
+const title = computed<string>(() =>
+  props.sessionTitle?.trim() || current.value?.title?.trim() || t('chat.sidebar.newSession')
+);
+
+/** 权限档位是内置默认智能体的全局设置（与安全中心同一处真源），不按会话分开。 */
+const handleUpdateAccessMode = (mode: AgentPermissionMode): void => {
+  void userConfig.patch('permissionMode', mode, {});
+};
+
+/**
+ * 分屏不提供的斜杠命令：目标 / 压缩 / 导出都挂在主视图的会话上（草稿会话幂等建、用量与审计回写、
+ * 导出走后端下载），分屏自己发不出来。菜单里不列，避免「点了没反应」。
+ */
+const UNAVAILABLE_COMMANDS = ['goal', 'compact', 'export'] as const;
 
 const handleUpdateModel = (modelId: string | number) => {
   // 与主视图同一口径：模型是全局配置（user_configs），这里改它等于改「本实例选中的模型」。
@@ -154,8 +199,9 @@ const handleInputSend = (
   _agentId?: string | number | null,
   images?: DraftImageRef[],
   attachments?: SessionAttachmentRef[],
+  inputSchemas?: ChatInputSchema[],
 ) => {
-  void handleSendMessage(text, plan, images ?? [], attachments ?? []);
+  void handleSendMessage(text, plan, images ?? [], attachments ?? [], inputSchemas ?? []);
 };
 </script>
 
@@ -163,7 +209,8 @@ const handleInputSend = (
   <section
     data-testid="chat-split-pane"
     :class="[
-      'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lx-titlebar-inset',
+      'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
+      titlebarInset === false ? '' : 'lx-titlebar-inset',
       isDark ? 'text-lx-primary-soft' : 'text-lx-primary'
     ]"
   >
@@ -217,7 +264,7 @@ const handleInputSend = (
     <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <ChatMessageList
         ref="messagesContainerRef"
-        :messages="messages"
+        :messages="displayedMessages"
         :turnMap="messageTurnMap"
         :sessionId="current?.id"
         :isDark="isDark"
@@ -265,6 +312,17 @@ const handleInputSend = (
       </transition>
     </div>
 
+    <!-- 任务进度胶囊：与主视图同一组（后台任务 / 清单 / 团队协作）。分屏没有右侧轨迹面板，
+         任务输出就地展开（inline），成员点击也不跳转 —— 胶囊只呈现成员与状态。 -->
+    <TaskProgressDock
+      :background="backgroundTasks"
+      :checklist="checklist"
+      :subAgents="subAgents"
+      :executing="executing"
+      :isDark="isDark"
+      background-output="inline"
+    />
+
     <!-- 输入区：独立实例（草稿与附件绑本分屏的会话 id，不与主输入区共用） -->
     <div class="w-full shrink-0 px-4 pb-4">
       <ChatInputArea
@@ -283,6 +341,9 @@ const handleInputSend = (
         :envType="userConfig.envType"
         :reasoningEffort="reasoningEffort"
         :reasoningEffortPending="reasoningEffortPending"
+        :contextWindow="contextWindow"
+        :contextWindowPending="contextWindowPending"
+        :hiddenCommands="UNAVAILABLE_COMMANDS"
         :hasActiveSession="!!current?.id"
         :sessionId="current?.id"
         :canChangeWorkspace="false"
@@ -293,9 +354,16 @@ const handleInputSend = (
         @stopGeneration="handleStopGeneration"
         @updateModel="handleUpdateModel"
         @updateReasoningEffort="handleUpdateReasoningEffort"
+        @updateContextWindow="handleUpdateContextWindow"
+        @updateAccessMode="handleUpdateAccessMode"
         @updateTeam="handleUpdateTeam"
         @updateAgent="handleUpdateAgent"
         @openTeamModal="openTeamModal"
+        @openModelEditor="emit('openModelEditor')"
+        @openSettings="emit('openSettings')"
+        @openSettingsTab="emit('openSettingsTab', $event)"
+        @openScheduledTasks="emit('openScheduledTasks')"
+        @openSideChat="emit('openSideChat')"
         @inputBlur="saveDraftNow"
       />
     </div>

@@ -841,23 +841,33 @@ export function runGlobalShortcutHooks(event: KeyboardEvent): boolean {
  *
  * <p>声明式快捷键（`contributes.keybindings`）触发的是命令，而命令要读当前输入框文本 ——
  * 这个上下文只有输入区组件知道。由 ChatInputArea 挂载时提供，卸载即摘。</p>
+ *
+ * <p><b>为什么是栈而不是单个变量</b>：输入区可以同时有好几个（主视图 + 各分屏）。
+ * 单个变量被后挂载的分屏抢走后，分屏卸载又把它抖成 null，主视图的快捷键就永久失效了；
+ * 栈顶即当前活跃输入区，分屏摘掉后主视图自然回到栈顶。</p>
  */
-let inputCommandContextProvider: (() => SlashCommandContext) | null = null;
+const inputCommandContextProviders: Array<() => SlashCommandContext> = [];
+
+/** 当前活跃输入区的上下文（最近挂载且未卸载的那一个）。 */
+const activeInputCommandContext = (): (() => SlashCommandContext) | null =>
+  inputCommandContextProviders[inputCommandContextProviders.length - 1] ?? null;
 
 export function provideInputCommandContext(provider: (() => SlashCommandContext) | null): Disposable {
-  inputCommandContextProvider = provider;
+  if (!provider) return () => {};
+  inputCommandContextProviders.push(provider);
   let disposed = false;
   return () => {
     if (disposed) return;
     disposed = true;
-    if (inputCommandContextProvider === provider) inputCommandContextProvider = null;
+    const index = inputCommandContextProviders.lastIndexOf(provider);
+    if (index >= 0) inputCommandContextProviders.splice(index, 1);
   };
 }
 
 /** 执行一条已注册命令（key 为注册表里的归一 key）；没有活动输入区或命令不存在时返回 false。 */
 export function runRegisteredCommand(commandKey: string): boolean {
   const command = globalCommandRegistry.list().find(item => item.key === commandKey);
-  const context = inputCommandContextProvider?.();
+  const context = activeInputCommandContext()?.();
   if (!command || !context) return false;
   try {
     Promise.resolve(command.run(context)).catch(err => {

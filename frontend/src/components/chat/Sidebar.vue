@@ -37,6 +37,8 @@ const props = defineProps<{
   /** 工作区列表是否仍在加载：为真时工作区区域渲染骨架屏（区分「还没到」与「确实没有」）。 */
   workspacesLoading?: boolean;
   activeWorkspaceId?: string | number | null;
+  /** 当前已在分屏里渲染的会话 id：侧栏会话菜单据此把拆分二项置灰（一条会话只在一个面板里）。 */
+  splitSessionIds?: readonly string[];
   isCollapsed: boolean;
   isDark?: boolean;
 }>();
@@ -340,6 +342,7 @@ const treeDefaultProps = computed<SidebarWorkspaceTreeInternalProps>(() => ({
   activeMenuWorkspaceId: activeMenuWorkspaceId.value,
   activeSessionId: props.activeSessionId,
   activeSubSessionId: props.activeSubSessionId == null ? null : String(props.activeSubSessionId),
+  splitPaneSessionIds: props.splitSessionIds ?? [],
   isDark: isDark.value,
   workspacesLoading: props.workspacesLoading === true,
   limitSessions,
