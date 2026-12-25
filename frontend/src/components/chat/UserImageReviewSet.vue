@@ -16,6 +16,10 @@ const emit = defineEmits<{
 
 const showOverlay = ref(true);
 const hoveredIndex = ref<number | null>(null);
+/** 评论列表默认收起：多评论时只留底栏一个胶囊，条数再多也不占高度。 */
+const listOpen = ref(false);
+/** 单行截断后点击某条才铺开全文，一次只铺一条。 */
+const expandedIndex = ref<number | null>(null);
 
 const primaryUrl = computed(() => resolveSchemaImageUrl(props.schema.primaryImage, props.sessionId));
 const primaryName = computed(() => props.schema.primaryImage?.name || '主图片');
@@ -38,6 +42,15 @@ const openPrimaryPreview = () => {
 const openCropPreview = (url: string, idx: number) => {
   if (!url) return;
   emit('preview', url, `${primaryName.value} · ${pad2(idx)}`);
+};
+
+const toggleList = () => {
+  listOpen.value = !listOpen.value;
+  if (!listOpen.value) expandedIndex.value = null;
+};
+
+const toggleExpand = (index: number) => {
+  expandedIndex.value = expandedIndex.value === index ? null : index;
 };
 </script>
 
@@ -88,11 +101,10 @@ const openCropPreview = (url: string, idx: number) => {
         </div>
       </div>
 
-      <!-- 主图底栏：文件名 + 评论数 + 显隐标记 -->
+      <!-- 主图底栏：文件名 + 显隐标记 + 评论折叠胶囊 -->
       <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 border-t border-lx-border-subtle text-xs text-lx-secondary">
         <span class="truncate font-medium text-lx-primary">{{ primaryName }}</span>
         <div class="flex items-center gap-2.5 flex-none">
-          <span class="tabular-nums text-lx-muted">{{ itemsWithUrl.length }} 条评论</span>
           <button
             v-if="itemsWithUrl.length"
             type="button"
@@ -101,46 +113,74 @@ const openCropPreview = (url: string, idx: number) => {
           >
             {{ showOverlay ? '隐藏标记' : '显示标记' }}
           </button>
+          <button
+            v-if="itemsWithUrl.length"
+            type="button"
+            class="inline-flex items-center gap-1 h-[22px] px-2 rounded-full border border-lx-border-subtle bg-transparent text-[11.5px] tabular-nums text-lx-secondary hover:bg-lx-surface-hover hover:border-lx-border-strong transition cursor-pointer"
+            :aria-expanded="listOpen"
+            :title="listOpen ? '收起评论列表' : '展开评论列表'"
+            data-testid="user-image-review-toggle"
+            @click.stop="toggleList"
+          >
+            <span>{{ itemsWithUrl.length }} 条评论</span>
+            <svg
+              class="h-3 w-3 transition-transform"
+              :class="listOpen ? 'rotate-180' : ''"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 6l4 4 4-4" />
+            </svg>
+          </button>
         </div>
       </div>
     </div>
 
-    <!-- 有序评论列表：01 评论内容 + 裁剪缩略图 -->
+    <!-- 紧凑评论列表：单行「序号 + 正文 + 裁剪图」，hover 联动主图选区，点行铺开全文 -->
     <div
-      v-if="itemsWithUrl.length"
+      v-if="listOpen && itemsWithUrl.length"
       class="flex flex-col rounded-xl border border-lx-border-subtle bg-lx-surface overflow-hidden divide-y divide-lx-border-subtle"
       data-testid="user-image-review-items"
     >
       <div
         v-for="item in itemsWithUrl"
         :key="item.displayIndex"
-        class="flex items-start justify-between gap-2.5 px-2.5 py-2 transition-colors"
-        :class="hoveredIndex === item.displayIndex ? 'bg-lx-primary/6' : ''"
+        class="flex gap-2 px-2.5 py-1.5 transition-colors cursor-pointer"
+        :class="[
+          expandedIndex === item.displayIndex ? 'items-start' : 'items-center',
+          hoveredIndex === item.displayIndex || expandedIndex === item.displayIndex ? 'bg-lx-primary/6' : '',
+        ]"
         @mouseenter="hoveredIndex = item.displayIndex"
         @mouseleave="hoveredIndex = null"
+        @click="toggleExpand(item.displayIndex)"
       >
-        <div class="flex flex-col gap-1 min-w-0 flex-1">
-          <div class="flex items-center gap-1.5">
-            <span
-              class="inline-flex items-center justify-center h-[17px] min-w-[22px] px-1 rounded text-[10.5px] font-semibold tabular-nums"
-              :class="
-                hoveredIndex === item.displayIndex
-                  ? 'bg-lx-accent text-lx-on-accent'
-                  : 'bg-lx-primary/10 text-lx-primary'
-              "
-            >
-              {{ pad2(item.displayIndex) }}
-            </span>
-          </div>
-          <p class="m-0 text-xs leading-relaxed text-lx-primary whitespace-pre-wrap break-words">
-            {{ item.comment }}
-          </p>
-        </div>
+        <span
+          class="inline-flex items-center justify-center h-[17px] min-w-[22px] px-1 rounded text-[10.5px] font-semibold tabular-nums flex-none"
+          :class="
+            hoveredIndex === item.displayIndex || expandedIndex === item.displayIndex
+              ? 'bg-lx-accent text-lx-on-accent'
+              : 'bg-lx-primary/10 text-lx-primary'
+          "
+        >
+          {{ pad2(item.displayIndex) }}
+        </span>
+        <p
+          class="m-0 min-w-0 flex-1 text-xs leading-snug text-lx-primary"
+          :class="expandedIndex === item.displayIndex ? 'whitespace-pre-wrap break-words' : 'truncate'"
+        >
+          {{ item.comment }}
+        </p>
 
         <button
           v-if="item.cropUrl"
           type="button"
-          class="w-16 h-11 rounded-md overflow-hidden border border-lx-border-subtle bg-lx-surface-sunken flex-none p-0 cursor-zoom-in hover:opacity-90 transition"
+          class="rounded-md overflow-hidden border border-lx-border-subtle bg-lx-surface-sunken flex-none p-0 cursor-zoom-in hover:opacity-90 transition"
+          :class="expandedIndex === item.displayIndex ? 'w-14 h-[38px]' : 'w-7 h-5'"
           :title="`查看 ${pad2(item.displayIndex)} 局部裁剪图`"
           @click.stop="openCropPreview(item.cropUrl, item.displayIndex)"
         >
