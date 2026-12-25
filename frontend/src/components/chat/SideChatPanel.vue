@@ -149,6 +149,8 @@ const {
   streamHealthState,
   isSending,
   isCompacting,
+  pausedActions,
+  pauseControl,
   handleSendMessage,
   handleStopGeneration,
   handleCompactContext,
@@ -484,6 +486,8 @@ const handleInputSend = (
           ref="inputAreaRef"
           :isSending="isSending"
           :isCompacting="isCompacting"
+          :pausedActions="pausedActions"
+          :pauseControl="pauseControl"
           :uploadDraftImage="uploadImage"
           :deleteDraftImage="deleteImage"
           :uploadAttachment="uploadAttachment"
