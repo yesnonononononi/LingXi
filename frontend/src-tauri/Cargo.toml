@@ -1,6 +1,6 @@
 [package]
 name = "lingxi-desktop"
-version = "0.0.36"
+version = "0.0.37"
 description = "LingXi Desktop Agent Console (Tauri v2)"
 authors = ["Summit"]
 edition = "2021"
