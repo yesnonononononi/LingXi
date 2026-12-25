@@ -10,7 +10,7 @@ import java.util.List;
  * 文档窗口提取结果：包含提取出的文本、1 基行范围、截断标志以及格式专属的结构元数据。
  */
 @Value
-@Builder
+@Builder(toBuilder = true)
 public class DocumentExtractResult {
 
     /** 提取出的正文文本（非 null，空文档为空串）。 */

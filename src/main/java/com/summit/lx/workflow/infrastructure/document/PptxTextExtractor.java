@@ -58,8 +58,11 @@ public class PptxTextExtractor implements DocumentTextExtractor {
             List<XSLFSlide> slides = slideShow.getSlides();
             int totalSlides = slides.size();
             if (totalSlides == 0) {
-                if ((request.getStartPage() != null && request.getStartPage() > 1) || startLine > 1) {
+                if (request.getStartPage() != null && request.getStartPage() > 1) {
                     throw new ClientException("PPTX 未包含任何幻灯片");
+                }
+                if (startLine > 1) {
+                    throw new ClientException("文档未包含可提取的文本内容，起始行 " + startLine + " 超出范围");
                 }
                 return DocumentExtractResult.builder().build();
             }
@@ -113,12 +116,7 @@ public class PptxTextExtractor implements DocumentTextExtractor {
                     .totalSlides(totalSlides)
                     .lastSlideIncomplete(lastSlideIncomplete)
                     .build();
-            return DocumentExtractResult.builder()
-                    .text(base.getText())
-                    .startLine(base.getStartLine())
-                    .endLine(base.getEndLine())
-                    .truncated(base.isTruncated())
-                    .singleLineTruncated(base.isSingleLineTruncated())
+            return base.toBuilder()
                     .slideRange(slideRange)
                     .build();
         } catch (IOException failure) {

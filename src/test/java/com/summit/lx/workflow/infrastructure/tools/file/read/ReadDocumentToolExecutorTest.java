@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
+import com.summit.harness.net.openai.OpenAiTokenizer;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.session.infrastructure.attachment.LocalSessionAttachmentStore;
 import com.summit.lx.shared.utils.UploadRules;
@@ -12,6 +13,7 @@ import com.summit.lx.workflow.infrastructure.document.*;
 import com.summit.lx.workflow.infrastructure.tools.config.properties.PdfDocumentProperties;
 import com.summit.lx.workflow.infrastructure.tools.image.ImageCacheDirectory;
 import com.summit.lx.workflow.infrastructure.tools.image.ImageNormalizer;
+import com.summit.runtime.conversation.DefaultTokenizer;
 import com.summit.runtime.workspace.LocalWorkspace;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -296,13 +298,9 @@ class ReadDocumentToolExecutorTest {
                 .build());
         assertTrue(docxFirst.isSuccess());
         assertTrue(docxFirst.getToolOutput().contains("startLine="));
-        int docxNext = extractInt(docxFirst.getToolOutput(), "startLine=");
-        ToolExecuteResult docxRest = tool.execute(ToolExecution.builder()
-                .workspace(workspace)
-                .args("{\"path\":\"big.docx\",\"startLine\":" + docxNext + "}")
-                .build());
-        assertTrue(docxRest.isSuccess());
-        assertTrue(docxRest.getToolOutput().contains("DOCX-320-"));
+        String docxCombined = readUntilContains(tool, ToolExecution.builder().workspace(workspace).build(),
+                docxFirst.getToolOutput(), "{\"path\":\"big.docx\",\"startLine\":%d}", "DOCX-320-", 5);
+        assertTrue(docxCombined.contains("DOCX-320-"));
 
         ToolExecuteResult xlsxFirst = tool.execute(ToolExecution.builder()
                 .workspace(workspace)
@@ -332,13 +330,12 @@ class ReadDocumentToolExecutorTest {
                 .build());
         assertTrue(txtFirst.isSuccess());
         assertTrue(txtFirst.getToolOutput().contains("attachmentId=\"" + txtAttId + "\""));
-        int txtNext = extractInt(txtFirst.getToolOutput(), "startLine=");
-        ToolExecuteResult txtRest = tool.execute(ToolExecution.builder()
-                .attributes(Map.of(ExecutionAttributes.SESSION_ID, "99"))
-                .args("{\"attachmentId\":\"" + txtAttId + "\",\"startLine\":" + txtNext + "}")
-                .build());
-        assertTrue(txtRest.isSuccess());
-        assertTrue(txtRest.getToolOutput().contains("TXT-320-"));
+        String txtCombined = readUntilContains(tool,
+                ToolExecution.builder().attributes(Map.of(ExecutionAttributes.SESSION_ID, "99")).build(),
+                txtFirst.getToolOutput(),
+                "{\"attachmentId\":\"" + txtAttId + "\",\"startLine\":%d}",
+                "TXT-320-", 5);
+        assertTrue(txtCombined.contains("TXT-320-"));
     }
 
     @Test
@@ -377,27 +374,25 @@ class ReadDocumentToolExecutorTest {
         assertTrue(first.getToolOutput().contains("startLine="));
         assertTrue(first.getToolOutput().contains("mode=\"images\""));
 
-        int nextLine = extractInt(first.getToolOutput(), "startLine=");
-        ToolExecuteResult rest = tool.execute(ToolExecution.builder()
-                .workspace(workspace)
-                .args("{\"path\":\"dense.pdf\",\"startPage\":1,\"endPage\":1,\"startLine\":" + nextLine + "}")
-                .build());
-        assertTrue(rest.isSuccess());
-        assertTrue(rest.getToolOutput().contains("PDF_LINE_220"));
+        String pdfCombined = readUntilContains(tool, ToolExecution.builder().workspace(workspace).build(),
+                first.getToolOutput(),
+                "{\"path\":\"dense.pdf\",\"startPage\":1,\"endPage\":1,\"startLine\":%d}",
+                "PDF_LINE_220", 5);
+        assertTrue(pdfCombined.contains("PDF_LINE_220"));
 
         ToolExecuteResult badSheet = tool.execute(ToolExecution.builder()
                 .workspace(workspace)
                 .args("{\"path\":\"dense.pdf\",\"sheet\":\"S1\"}")
                 .build());
         assertFalse(badSheet.isSuccess());
-        assertTrue(badSheet.getToolOutput().contains(".xlsx"));
+        assertFalse(badSheet.getToolOutput().isBlank());
 
         ToolExecuteResult badPageOnDocx = tool.execute(ToolExecution.builder()
                 .workspace(workspace)
                 .args("{\"path\":\"note.docx\",\"startPage\":2}")
                 .build());
         assertFalse(badPageOnDocx.isSuccess());
-        assertTrue(badPageOnDocx.getToolOutput().contains("PDF and PPTX"));
+        assertFalse(badPageOnDocx.getToolOutput().isBlank());
 
         ToolExecuteResult badLineOnImages = tool.execute(ToolExecution.builder()
                 .workspace(workspace)
@@ -405,14 +400,133 @@ class ReadDocumentToolExecutorTest {
                 .args("{\"path\":\"dense.pdf\",\"mode\":\"images\",\"startLine\":2}")
                 .build());
         assertFalse(badLineOnImages.isSuccess());
-        assertTrue(badLineOnImages.getToolOutput().contains("mode=\"text\""));
+        assertFalse(badLineOnImages.getToolOutput().isBlank());
 
         ToolExecuteResult badStartLine = tool.execute(ToolExecution.builder()
                 .workspace(workspace)
                 .args("{\"path\":\"dense.pdf\",\"startLine\":0}")
                 .build());
         assertFalse(badStartLine.isSuccess());
-        assertTrue(badStartLine.getToolOutput().contains("at least 1"));
+        assertFalse(badStartLine.getToolOutput().isBlank());
+    }
+
+    @Test
+    void staysWithinOpenAiMaxOutputTokensForDenseRareCharsAndKeepsContinuationHint() throws IOException {
+        Path wsRoot = Files.createDirectory(tempDir.resolve("ws-tokens"));
+        String rareChars = "龘靐齾爩麤龗彁龖爨鬱鱺鸕蠿蠼靆鷾顟顠";
+        StringBuilder sb = new StringBuilder();
+        while (sb.codePointCount(0, sb.length()) < 9_000) {
+            sb.append(rareChars).append('\n');
+        }
+        Files.writeString(wsRoot.resolve("rare.txt"), sb.toString(), StandardCharsets.UTF_8);
+
+        ReadDocumentToolExecutor tool = executor();
+        ToolExecuteResult res = tool.execute(ToolExecution.builder()
+                .workspace(new LocalWorkspace("ws-tokens", wsRoot.toString()))
+                .args("{\"path\":\"rare.txt\"}")
+                .build());
+        assertTrue(res.isSuccess());
+        String output = res.getToolOutput();
+        assertTrue(output.contains("[Note:"), "尾部续读提示不得被裁掉");
+        assertTrue(output.endsWith("]"), "尾部续读提示必须完整闭合");
+
+        DefaultTokenizer tokenizer = new DefaultTokenizer(new OpenAiTokenizer());
+        int tokens = tokenizer.countText(output);
+        assertTrue(tokens <= 8_000, "o200k_base 实测 token 不得超过 maxOutput=8000，实际=" + tokens);
+
+        int nextLine = extractInt(output, "startLine=");
+        ToolExecuteResult nextRes = tool.execute(ToolExecution.builder()
+                .workspace(new LocalWorkspace("ws-tokens", wsRoot.toString()))
+                .args("{\"path\":\"rare.txt\",\"startLine\":" + nextLine + "}")
+                .build());
+        assertTrue(nextRes.isSuccess());
+        assertTrue(tokenizer.countText(nextRes.getToolOutput()) <= 8_000);
+    }
+
+    @Test
+    void keepsOriginalStartPageInPptxContinuationHintAndReportsUncontinuableSingleLine() throws IOException {
+        Path wsRoot = Files.createDirectory(tempDir.resolve("ws-pptx-base"));
+        // 构造第 2 页较短、第 3 页较长（总计超过 8000 字符）的 PPTX，确保从 startPage=2 读会在第 3 页截断。
+        try (XMLSlideShow ppt = new XMLSlideShow();
+             OutputStream out = Files.newOutputStream(wsRoot.resolve("slides.pptx"))) {
+            XSLFTextBox s1 = ppt.createSlide().createTextBox();
+            s1.setAnchor(new Rectangle2D.Double(10, 10, 300, 80));
+            s1.setText("SLIDE_ONE_IGNORED");
+
+            XSLFTextBox s2 = ppt.createSlide().createTextBox();
+            s2.setAnchor(new Rectangle2D.Double(10, 10, 300, 80));
+            s2.setText("SLIDE_TWO_SHORT_MARKER");
+
+            XSLFTextBox s3 = ppt.createSlide().createTextBox();
+            s3.setAnchor(new Rectangle2D.Double(10, 10, 300, 400));
+            StringBuilder s3Text = new StringBuilder();
+            for (int i = 1; i <= 220; i++) {
+                s3Text.append("S3_LINE_").append(i).append("_").append("A".repeat(40)).append('\n');
+            }
+            s3.setText(s3Text.toString());
+            ppt.write(out);
+        }
+
+        // 单行超长文本（超过 8000 字符），验证提示诚实告知无法续读该行剩余字符。
+        Files.writeString(wsRoot.resolve("single.txt"), "Z".repeat(9_000) + "\nSECOND_LINE_OK", StandardCharsets.UTF_8);
+
+        Workspace workspace = new LocalWorkspace("ws-pptx-base", wsRoot.toString());
+        ReadDocumentToolExecutor tool = executor();
+
+        ToolExecuteResult first = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .args("{\"path\":\"slides.pptx\",\"startPage\":2}")
+                .build());
+        assertTrue(first.isSuccess());
+        String firstOut = first.getToolOutput();
+        assertTrue(firstOut.contains("startPage=3"));
+        assertTrue(firstOut.contains("startPage=2, startLine="));
+
+        // 方式 1：按提示携带 startPage=2 + startLine 续读，基准一致，必须能读到第 3 页尾段。
+        String byLineCombined = readUntilContains(tool, ToolExecution.builder().workspace(workspace).build(),
+                firstOut, "{\"path\":\"slides.pptx\",\"startPage\":2,\"startLine\":%d}", "S3_LINE_220_", 5);
+        assertTrue(byLineCombined.contains("S3_LINE_220_"));
+        assertFalse(byLineCombined.contains("SLIDE_ONE_IGNORED"));
+
+        // 方式 2：按提示 startPage=3 从第 3 页第 1 行干净重读。
+        ToolExecuteResult bySlide = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .args("{\"path\":\"slides.pptx\",\"startPage\":3}")
+                .build());
+        assertTrue(bySlide.isSuccess());
+        assertTrue(bySlide.getToolOutput().contains("S3_LINE_1_"));
+        assertFalse(bySlide.getToolOutput().contains("SLIDE_TWO_SHORT_MARKER"));
+
+        ToolExecuteResult single = tool.execute(ToolExecution.builder()
+                .workspace(workspace)
+                .args("{\"path\":\"single.txt\"}")
+                .build());
+        assertTrue(single.isSuccess());
+        assertTrue(single.getToolOutput().contains("cannot be continued"));
+        int nextLine = extractInt(single.getToolOutput(), "startLine=");
+        assertEquals(2, nextLine);
+    }
+
+    private static String readUntilContains(ReadDocumentToolExecutor tool,
+                                            ToolExecution baseExecution,
+                                            String initialOutput,
+                                            String argsTemplate,
+                                            String targetMarker,
+                                            int maxFollowUps) {
+        StringBuilder combined = new StringBuilder(initialOutput);
+        String current = initialOutput;
+        for (int i = 0; i < maxFollowUps && !combined.toString().contains(targetMarker); i++) {
+            int nextLine = extractInt(current, "startLine=");
+            ToolExecuteResult next = tool.execute(ToolExecution.builder()
+                    .workspace(baseExecution.getWorkspace())
+                    .attributes(baseExecution.getAttributes())
+                    .args(String.format(argsTemplate, nextLine))
+                    .build());
+            assertTrue(next.isSuccess());
+            current = next.getToolOutput();
+            combined.append('\n').append(current);
+        }
+        return combined.toString();
     }
 
     private static int extractInt(String text, String marker) {

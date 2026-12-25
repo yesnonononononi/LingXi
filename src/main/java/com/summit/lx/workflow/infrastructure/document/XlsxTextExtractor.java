@@ -99,6 +99,8 @@ public class XlsxTextExtractor implements DocumentTextExtractor {
                         sheetNames.add(sheetName);
                     }
                     if (budgetReached) {
+                        // 触顶后不解析 XML，仅继续打开剩余表流以收集工作表名摘要；
+                        // 极端多表工作簿仍受外层 10 秒超时与 MAX_COLLECTED_SHEET_NAMES 约束。
                         continue;
                     }
                     if (requestedSheet != null && !sheetName.equals(requestedSheet)) {
@@ -109,6 +111,7 @@ public class XlsxTextExtractor implements DocumentTextExtractor {
                         buffer.appendSectionHeader("--- Sheet: " + sheetName + " ---");
                         parseSheet(styles, strings, formatter, sheetStream, buffer);
                     } catch (DocumentTextBuffer.BudgetReachedException ignored) {
+                        // 窗口早停依赖当前 POI/Xerces SAX 回调原样透传 RuntimeException 而不包装为 SAXException。
                         budgetReached = true;
                     }
                 }
@@ -125,12 +128,7 @@ public class XlsxTextExtractor implements DocumentTextExtractor {
         }
 
         DocumentExtractResult base = buffer.toWindowResult(startLine);
-        return DocumentExtractResult.builder()
-                .text(base.getText())
-                .startLine(base.getStartLine())
-                .endLine(base.getEndLine())
-                .truncated(base.isTruncated())
-                .singleLineTruncated(base.isSingleLineTruncated())
+        return base.toBuilder()
                 .sheetSummary(new DocumentExtractResult.SheetSummary(sheetNames, totalSheetCount, requestedSheet))
                 .build();
     }

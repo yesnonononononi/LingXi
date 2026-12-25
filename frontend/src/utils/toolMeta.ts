@@ -250,13 +250,23 @@ const readLineRange = (args: Record<string, unknown>): string => {
   return `L${start ?? 1}-${end ?? t('tool.lineRange.end')}`;
 };
 
-/** PDF 分页范围（仅传 startPage/endPage 时显示，避免无页码参数时出噪音）。 */
-const readPageRange = (args: Record<string, unknown>): string => {
-  const start = intArg(args.startPage);
-  const end = intArg(args.endPage);
-  if (start === null && end === null) return '';
-  if (start !== null && (end === null || start === end)) return `P${start}`;
-  return `P${start ?? 1}-${end}`;
+/** 文档读取范围摘要（组合可选的 sheet、页/幻灯片范围与起始行，无定位参数时留空）。 */
+const readDocumentRange = (args: Record<string, unknown>): string => {
+  const parts: string[] = [];
+  const sheet = typeof args.sheet === 'string' ? args.sheet.trim() : '';
+  if (sheet) parts.push(sheet);
+  const startPage = intArg(args.startPage);
+  const endPage = intArg(args.endPage);
+  if (startPage !== null || endPage !== null) {
+    if (startPage !== null && (endPage === null || startPage === endPage)) {
+      parts.push(`P${startPage}`);
+    } else {
+      parts.push(`P${startPage ?? 1}-${endPage}`);
+    }
+  }
+  const startLine = intArg(args.startLine);
+  if (startLine !== null) parts.push(`L${startLine}+`);
+  return parts.join(' ');
 };
 
 /** 解析工具展示所需的全部元数据 */
@@ -312,7 +322,7 @@ export function resolveToolMeta(input: ToolMetaInput): ToolMeta {
     case AgentToolName.ReadDocument:
       target = field('path');
       description = target;
-      lineRange = readPageRange(args);
+      lineRange = readDocumentRange(args);
       break;
 
     case AgentToolName.ReadImage:

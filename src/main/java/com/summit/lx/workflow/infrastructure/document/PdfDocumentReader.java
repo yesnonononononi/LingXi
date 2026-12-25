@@ -92,11 +92,6 @@ public class PdfDocumentReader {
             boolean sparse,
             @Nullable PageLineSlice truncatedPageSlice) {
 
-        public PdfTextResult(int totalPages, int startPage, int endPage, String text,
-                             boolean truncated, boolean sparse) {
-            this(totalPages, startPage, endPage, text, truncated, sparse, null);
-        }
-
         /** 是否为单页内截断（而非干净的页间早停）。 */
         public boolean pageTruncated() {
             return truncatedPageSlice != null;

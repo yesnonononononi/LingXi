@@ -43,3 +43,66 @@ test('parseDocumentToolResult 解析 PDF 图片模式与普通文档正文', () 
   assert.equal(docxParsed.mode, 'text');
   assert.equal(docxParsed.body, '需求正文内容');
 });
+
+test('parseDocumentToolResult 解析英文 PDF/PPTX/行区间头并剥离 [Note: ...]', () => {
+  const pdfRaw = [
+    '"report.pdf" pages 1-1 (total 5 pages)',
+    '',
+    'Page body text',
+    '',
+    '[Note: Very little usable text was extracted from these pages, which may be scanned or chart-heavy; if the model supports vision, use mode="images" to inspect pages visually]',
+    '[Note: Output reached the single-call character limit inside page 1 (showing lines 1-20). Call read_document with path="report.pdf", startPage=1, endPage=1, startLine=21 to continue reading this page]',
+    '[Note: Pages 2-5 also remain]',
+  ].join('\n');
+  const pdfParsed = parseDocumentToolResult(pdfRaw);
+  assert.equal(pdfParsed.title, 'report.pdf');
+  assert.equal(pdfParsed.mode, 'text');
+  assert.equal(pdfParsed.startPage, 1);
+  assert.equal(pdfParsed.endPage, 1);
+  assert.equal(pdfParsed.totalPages, 5);
+  assert.equal(pdfParsed.body, 'Page body text');
+  assert.equal(pdfParsed.truncated, true);
+  assert.equal(pdfParsed.sparse, true);
+  assert.equal(pdfParsed.nextStartPage, 2);
+
+  const imgRaw = 'Rendered "scan.pdf" pages 2-3 (total 6 pages) as images, attached with this result.\n[Note: Pages 4-6 remain and can be read in subsequent calls]';
+  const imgParsed = parseDocumentToolResult(imgRaw);
+  assert.equal(imgParsed.mode, 'images');
+  assert.equal(imgParsed.title, 'scan.pdf');
+  assert.equal(imgParsed.startPage, 2);
+  assert.equal(imgParsed.endPage, 3);
+  assert.equal(imgParsed.totalPages, 6);
+  assert.equal(imgParsed.nextStartPage, 4);
+
+  const pptxRaw = [
+    '"deck.pptx" slides 2-3 (total 8 slides), lines 1-20',
+    '',
+    '--- Slide 2 ---',
+    'Slide content',
+    '',
+    '[Note: Slides 2-3 are complete; output reached the single-call character limit. Call read_document with path="deck.pptx", startPage=4 to continue reading remaining slides 4-8]',
+  ].join('\n');
+  const pptxParsed = parseDocumentToolResult(pptxRaw);
+  assert.equal(pptxParsed.title, 'deck.pptx');
+  assert.equal(pptxParsed.startPage, 2);
+  assert.equal(pptxParsed.endPage, 3);
+  assert.equal(pptxParsed.totalPages, 8);
+  assert.equal(pptxParsed.truncated, true);
+  assert.equal(pptxParsed.nextStartPage, 4);
+  assert.equal(pptxParsed.body, '--- Slide 2 ---\nSlide content');
+
+  const xlsxRaw = [
+    '"data.xlsx" (sheet "明细") lines 1-50',
+    '',
+    'colA\tcolB',
+    '',
+    '[Note: Output reached the single-call character limit at line 50. Call read_document with path="data.xlsx", sheet="明细", startLine=51 to continue]',
+    '[Note: Available sheets: 明细, 汇总. Pass sheet="<name>" to read a specific worksheet directly]',
+  ].join('\n');
+  const xlsxParsed = parseDocumentToolResult(xlsxRaw);
+  assert.equal(xlsxParsed.title, 'data.xlsx');
+  assert.equal(xlsxParsed.startPage, null);
+  assert.equal(xlsxParsed.truncated, true);
+  assert.equal(xlsxParsed.body, 'colA\tcolB');
+  assert.ok(!xlsxParsed.body.includes('[Note:'));
+});
