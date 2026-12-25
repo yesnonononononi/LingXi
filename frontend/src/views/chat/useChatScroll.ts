@@ -87,20 +87,23 @@ export function useChatScroll(options: ChatScrollOptions) {
     isNearBottom.value = distanceToBottom <= AUTO_SCROLL_THRESHOLD;
     snapshotMetrics(el);
 
-    // 用户主动向上滑动，超过阈值则暂停自动吸底
-    if (distanceToBottom > AUTO_SCROLL_THRESHOLD) {
+    const widthChanged =
+      hadSnapshot &&
+      typeof el.clientWidth === 'number' &&
+      prevClientWidth !== undefined &&
+      el.clientWidth !== prevClientWidth;
+    const layoutShrank =
+      hadSnapshot &&
+      (widthChanged || el.clientHeight > prevClientHeight || el.scrollHeight < prevScrollHeight);
+    const userScrolledUp = hadSnapshot && !layoutShrank && el.scrollTop < prevScrollTop - 1;
+
+    // 用户主动向上滑动（即使只上滑几像素、尚未离开 96px 底部区）立刻退出自动吸底，
+    // 防止后续 ResizeObserver 或窗口重算把视口强行拉回最底。
+    if (distanceToBottom > AUTO_SCROLL_THRESHOLD || userScrolledUp) {
       shouldAutoScroll.value = false;
     } else if (distanceToBottom <= 48) {
       // 布局缩放/折叠引起内容高度或视口尺寸变化时，浏览器会钳制 scrollTop 并派发 scroll 事件；
       // 只有非布局变化导致且 scrollTop 确实向下增长时，才视为用户手动滑回底部恢复自动吸底。
-      const widthChanged =
-        hadSnapshot &&
-        typeof el.clientWidth === 'number' &&
-        prevClientWidth !== undefined &&
-        el.clientWidth !== prevClientWidth;
-      const layoutShrank =
-        hadSnapshot &&
-        (widthChanged || el.clientHeight > prevClientHeight || el.scrollHeight < prevScrollHeight);
       const userScrolledDown = !hadSnapshot || el.scrollTop > prevScrollTop;
       if (!layoutShrank && userScrolledDown) {
         shouldAutoScroll.value = true;

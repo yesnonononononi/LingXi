@@ -234,7 +234,7 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
   };
 
   /** 一次完整对账：量高 → 按新坐标系锚定或贴底算窗口 → 补渲染 → 还原位置。 */
-  const sync = (): void => {
+  const sync = (fromUserScroll = false): void => {
     if (disposed || options.suspended?.()) return;
     const el = options.container();
     const listEl = options.list();
@@ -269,7 +269,8 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
 
     const slots = renderSlots();
     const viewTop = el.getBoundingClientRect().top - listEl.getBoundingClientRect().top;
-    const sticky = shouldStickToBottom(el, prepended);
+    // 用户主动滚动只用来更新可见窗口，绝不触发贴底回拉（否则已结束正文区贴底轻滑会被强行回正）。
+    const sticky = !fromUserScroll && shouldStickToBottom(el, prepended);
     // 前置插入那一拍，旧可见行可能不在当前 DOM 中，优先沿用上一拍采到的锚点。
     let anchor: WindowAnchor | null;
     if (sticky) {
@@ -334,7 +335,7 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
 
     userScrollSeq++;
     passes = 0;
-    sync();
+    sync(true);
     return false;
   };
 

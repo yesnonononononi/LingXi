@@ -363,3 +363,20 @@ test('suspended 期间不算窗口，解除后若 followBottom 为 true 直接�
   assert.equal(ctx.api.plan.value.end, 30, '解除加载后应直接切出包含末条消息的底部窗口');
   assert.ok(ctx.api.plan.value.start > 0, '长会话贴底加载不应闪现顶部第 0 条');
 });
+
+test('followBottom 为 true 时，用户贴底轻微上滑触发 handleScroll 不得被拉回最底', async t => {
+  const initial = Array.from({length: 20}, (_, i) => makeMessage(`m-${i}`));
+  const ctx = mountVirtualScroll(t, initial, {containerHeight: 400, followBottom: true});
+  await ctx.flushFrames();
+
+  const maxScroll = ctx.world.containerEl.scrollHeight - ctx.world.containerEl.clientHeight;
+  assert.equal(ctx.world.containerEl.scrollTop, maxScroll);
+
+  // 模拟正文已结束但 followBottom 仍为 true 时，用户贴底轻微向上滚 24px（未越过 96px 阈值）
+  const targetTop = maxScroll - 24;
+  ctx.world.containerEl.scrollTop = targetTop;
+  assert.equal(ctx.api.handleScroll(), false);
+  await ctx.flushFrames();
+
+  assert.equal(ctx.world.containerEl.scrollTop, targetTop, '用户轻微上滑不得被虚拟滚动的贴底逻辑弹回最底');
+});

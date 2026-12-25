@@ -227,3 +227,21 @@ test('布局尺寸未变时用户手动向下滚到底部附近，正常恢复�
   fixture.scroll.handleMessagesScroll({ target: fixture.container });
   assert.equal(fixture.scroll.shouldAutoScroll.value, true);
 });
+
+test('贴底轻微向上滑动（仍在 96px 阈值内）立即退出自动吸底，后续尺寸变化不再回正到底部', t => {
+  const fixture = mountScroll(t);
+  fixture.container.clientWidth = 600;
+  fixture.scroll.handleMessagesScroll({ target: fixture.container });
+  assert.equal(fixture.scroll.shouldAutoScroll.value, true);
+
+  // 未经 wheel（如拖动滚动条/方向键/触摸板轻推），仅上滑 20px（distanceToBottom = 20 <= 96）
+  fixture.container.scrollTop = 780;
+  fixture.scroll.handleMessagesScroll({ target: fixture.container });
+  assert.equal(fixture.scroll.shouldAutoScroll.value, false);
+
+  const callsBefore = fixture.container.calls.length;
+  fixture.container.scrollHeight = 1240;
+  fixture.resize();
+  assert.equal(fixture.container.calls.length, callsBefore, '轻微上滑退出跟随后不得被 ResizeObserver 拉回最底');
+  assert.equal(fixture.container.scrollTop, 780);
+});
