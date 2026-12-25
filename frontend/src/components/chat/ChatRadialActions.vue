@@ -49,9 +49,9 @@ interface RadialNode {
 const CANVAS_W = 128;
 const CANVAS_H = 128;
 
-/** 圆形节点通用样式：统一走浮层材质类，hover 时反色高亮，不留刺眼白块。 */
+/** 节点通用样式：短文案保持 36px 圆形，英文等较长文案自动撑开为胶囊，避免文字溢出圆框。 */
 const NODE_BTN =
-  'radial-action-node pointer-events-none group-hover/radial-send:pointer-events-auto group-focus-within/radial-send:pointer-events-auto absolute left-[112px] top-[112px] inline-flex h-9 w-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full border p-0 text-lx-fs-sm font-medium leading-none outline-none select-none cursor-pointer lx-material-popover hover:bg-lx-accent hover:text-lx-on-accent hover:border-lx-accent focus-visible:ring-2 focus-visible:ring-lx-border-focus disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-current disabled:hover:border-lx-border';
+  'radial-action-node pointer-events-none group-hover/radial-send:pointer-events-auto group-focus-within/radial-send:pointer-events-auto absolute left-[112px] top-[112px] inline-flex h-9 min-w-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-2 text-lx-fs-sm font-medium leading-none outline-none select-none cursor-pointer lx-material-popover hover:bg-lx-accent hover:text-lx-on-accent hover:border-lx-accent focus-visible:ring-2 focus-visible:ring-lx-border-focus disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-current disabled:hover:border-lx-border';
 
 const visibleActions = computed<ActionKey[]>(() => {
   if (props.phase === 'running') return ['pause'];
@@ -99,32 +99,32 @@ const nodes = computed<RadialNode[]>(() => {
 
   if (keys.length === 2) {
     return [
-      { key: keys[0]!, ...meta[keys[0]!], dx: -6, dy: -62 },
-      { key: keys[1]!, ...meta[keys[1]!], dx: -50, dy: -38 },
+      { key: keys[0]!, ...meta[keys[0]!], dx: -14, dy: -72 },
+      { key: keys[1]!, ...meta[keys[1]!], dx: -62, dy: -34 },
     ];
   }
 
-  // 三分支沿左上方 90° 弧线等角展开（半径 66px），右缘与底缘严格对齐发送按钮，避免被聊天列 overflow-hidden 裁切
+  // 三分支沿左上方 90° 弧线展开，兼顾英文胶囊宽度与右侧防裁切，节点间留出间距不重叠
   return [
-    { key: 'resume', ...meta.resume, dx: -2, dy: -66 },
-    { key: 'send', ...meta.send, dx: -47, dy: -47 },
-    { key: 'enqueue', ...meta.enqueue, dx: -66, dy: -2 },
+    { key: 'resume', ...meta.resume, dx: -14, dy: -82 },
+    { key: 'send', ...meta.send, dx: -62, dy: -44 },
+    { key: 'enqueue', ...meta.enqueue, dx: -74, dy: -2 },
   ];
 });
 
 /**
- * 扇形透明鼠标桥：紧贴发送按钮上缘（y=96）与左缘（x=96）覆盖左上方各圆形节点扇区，
- * 指针从发送按钮移向任意圆形按钮时不会跨空隙收起，同时完全不遮挡发送按钮本体。
+ * 扇形透明鼠标桥：紧贴发送按钮上缘（y=96）与左缘（x=96）覆盖左上方各节点扇区，
+ * 指针从发送按钮移向任意按钮时不会跨空隙收起，同时完全不遮挡发送按钮本体。
  */
 const hoverBridgePath = computed(() => {
   const count = nodes.value.length;
   if (count === 1) {
-    return 'M 96 96 L 80 74 L 80 38 L 116 38 L 128 96 Z';
+    return 'M 96 96 L 64 74 L 64 36 L 132 36 L 128 96 Z';
   }
   if (count === 2) {
-    return 'M 96 112 L 44 92 L 44 56 L 88 32 L 124 32 L 128 96 L 96 96 Z';
+    return 'M 96 112 L 24 96 L 24 58 L 64 20 L 132 20 L 128 96 L 96 96 Z';
   }
-  return 'M 96 128 L 28 128 L 28 92 L 47 47 L 92 28 L 128 28 L 128 96 L 96 96 Z';
+  return 'M 96 128 L 4 128 L 4 86 L 26 44 L 64 12 L 132 12 L 128 96 L 96 96 Z';
 });
 
 const groupLabel = computed(() =>
