@@ -3,6 +3,7 @@ import {beforeEach, test} from 'node:test';
 import {type Component, createRenderer, defineComponent, h, nextTick, reactive, ref} from 'vue';
 import {loadComponent} from './helpers/sfcModule';
 import {
+    activateInputCommandContext,
     bindPluginPrefsStore,
     flushPluginPrefsNow,
     forgetPluginActivation,
@@ -838,3 +839,47 @@ test('PluginErrorBoundary 捕获崩溃插件组件并在 resetKey 变更后重�
   }
 });
 
+
+test('输入区命令上下文按栈登记：后挂载的分屏先接管，卸载回退，聚焦可提升栈顶', async () => {
+  const seen: string[] = [];
+  await registerPlugin({
+    id: 'test.input-context-stack',
+    name: 'InputContextStack',
+    version: '1.0.0',
+    activate(ctx) {
+      ctx.commands.register({
+        key: 'probe',
+        name: 'probe',
+        desc: '探测当前活跃输入区',
+        run(context) {
+          seen.push(context.getText());
+        },
+      });
+    },
+  }, { autoActivate: true });
+
+  const contextOf = (label: string) => () => ({
+    getText: () => label,
+    setText: () => {},
+    appendText: () => {},
+    focusInput: () => {},
+  });
+  const main = contextOf('main');
+  const pane = contextOf('pane');
+  const disposeMain = provideInputCommandContext(main);
+  const disposePane = provideInputCommandContext(pane);
+
+  assert.equal(runRegisteredCommand('test.input-context-stack/probe'), true);
+  assert.deepEqual(seen, ['pane'], '后挂载的分屏输入区先接管');
+
+  activateInputCommandContext(main);
+  runRegisteredCommand('test.input-context-stack/probe');
+  assert.deepEqual(seen, ['pane', 'main'], '主视图输入区获得焦点后接管');
+
+  disposePane();
+  runRegisteredCommand('test.input-context-stack/probe');
+  assert.deepEqual(seen, ['pane', 'main', 'main'], '分屏卸载不会把主视图的上下文一起清掉');
+
+  disposeMain();
+  assert.equal(runRegisteredCommand('test.input-context-stack/probe'), false, '全部卸载后没有上下文，命令不执行');
+});

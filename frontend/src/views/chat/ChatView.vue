@@ -606,6 +606,10 @@
         :sourceIsSubSession="sideChatSourceIsSubSession"
         :isDark="displayIsDark"
         @close="sideChatSourceId = null"
+        @openSettings="handleOpenSettings"
+        @openSettingsTab="handleOpenSettingsTab"
+        @openModelEditor="handleOpenModelEditor"
+        @openScheduledTasks="() => { isScheduledTasksModalOpen = true; }"
       />
 
       <!-- 右侧：子 Agent 会话轨迹和标签面板 -->
@@ -1037,6 +1041,9 @@ const splitPaneSessionIds = computed<string[]>(() => [
 
 /** 会话行菜单的「拆分 → 向右 / 向下」：把被点击的那条会话放进一条新分屏。 */
 const handleSplitSession = (sessionId: string, direction: SplitDirection): void => {
+  // 一条会话只在一个面板里：菜单已经把这两类置灰，这里守住单点入口，
+  // 不让任何其它调用路径（快捷键、未改的菜单）造出第二条同会话面板。
+  if (String(localActiveId.value ?? '') === sessionId || splitPaneSessionIds.value.includes(sessionId)) return;
   const pane: SplitPaneState = {id: ++splitSeq, sessionId};
   if (direction === 'down') {
     splitRows.value.push({id: ++splitSeq, panes: [pane]});

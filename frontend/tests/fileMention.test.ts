@@ -11,6 +11,7 @@ import {
 } from '../src/utils/fileMention';
 import {useChatFileMentions} from '../src/composables/useChatFileMentions';
 import {useToast} from '../src/composables/useToast';
+import {registerWindowFileDropTarget} from '../src/components/chat/windowFileDrop';
 
 function takeToast(): string | undefined {
   const {toasts, dismiss} = useToast();
@@ -225,4 +226,49 @@ test('useChatFileMentions：工作区 @ 引用非图片统一经 readWorkspaceAt
   sessionId.value = '102';
   await nextTick();
   assert.equal(mention.mentionedFiles.value.length, 0);
+});
+
+test('窗口文件拖放仲裁：一次拖入只交给一个输入区，最近聚焦者优先，否则最早挂载的那个', t => {
+  const prevWindow = (globalThis as {window?: unknown}).window;
+  const listeners: Array<(event: {paths: string[]}) => void> = [];
+  let disposed = 0;
+  (globalThis as {window: unknown}).window = {
+    desktopAPI: {
+      onFileDrop: (handler: (event: {paths: string[]}) => void) => {
+        listeners.push(handler);
+        return () => { disposed += 1; };
+      },
+    },
+  };
+  t.after(() => {
+    if (prevWindow === undefined) delete (globalThis as {window?: unknown}).window;
+    else (globalThis as {window?: unknown}).window = prevWindow;
+  });
+
+  const drops: string[] = [];
+  const main = registerWindowFileDropTarget(paths => drops.push(`main:${paths.join(',')}`));
+  const pane = registerWindowFileDropTarget(paths => drops.push(`pane:${paths.join(',')}`));
+  t.after(() => {
+    main.dispose();
+    pane.dispose();
+  });
+
+  assert.equal(listeners.length, 1, '整个窗口只挂一个监听：多挂一个就会把同一批文件塞进多个输入框');
+  listeners[0]({paths: ['a.txt']});
+  assert.deepEqual(drops, ['main:a.txt'], '没有任何输入区获得过焦点时落到最早挂载的主视图');
+
+  pane.markFocused();
+  listeners[0]({paths: ['b.txt']});
+  assert.deepEqual(drops.at(-1), 'pane:b.txt');
+
+  main.markFocused();
+  listeners[0]({paths: ['c.txt']});
+  assert.deepEqual(drops.at(-1), 'main:c.txt');
+
+  pane.dispose();
+  listeners[0]({paths: ['d.txt']});
+  assert.deepEqual(drops.at(-1), 'main:d.txt', '分屏关掉后仍落到主视图');
+
+  main.dispose();
+  assert.equal(disposed, 1, '没有接收者后窗口监听一并撤掉，不再往外漏回调');
 });

@@ -10,6 +10,8 @@ import LxTooltip from '../common/LxTooltip.vue';
 import {useSideChat} from '../../views/chat/useSideChat';
 import {useSidePanelWidthGuard} from '../../composables/useSidePanelWidthGuard';
 import {useReasoningEffort} from '../../composables/useReasoningEffort';
+import {useContextWindow} from '../../composables/useContextWindow';
+import {provideChatInputFocus} from '../../composables/useChatInputFocus';
 import {useUserConfigStore} from '../../stores/userConfigStore';
 import TeamModal from './TeamModal.vue';
 import {useChatCollaboration} from '../../composables/useChatCollaboration';
@@ -20,6 +22,7 @@ import type {ChatInputCommands} from '../../types/chatInputCommands';
 import type {ChatInputSchema} from '../../types/chatInputSchema';
 import type {SelectOption} from '../../types/ui';
 import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
+import type {AgentPermissionMode} from '../../types/chat';
 import {t} from '../../i18n';
 
 /** 默认及最小宽度：侧栏是旁路对话，宽到能读正文即可，别把主会话挤成一条缝。 */
@@ -37,7 +40,14 @@ const props = defineProps<{
   isDark?: boolean;
 }>();
 
-const emit = defineEmits<{(e: 'close'): void}>();
+const emit = defineEmits<{
+  (e: 'close'): void;
+  /** 整页弹窗入口（不属于任何会话）：侧栏只转发，不自己造一份。 */
+  (e: 'openSettings'): void;
+  (e: 'openSettingsTab', tab: string): void;
+  (e: 'openModelEditor'): void;
+  (e: 'openScheduledTasks'): void;
+}>();
 
 const resolveStoredWidth = (): number => {
   try {
@@ -115,11 +125,13 @@ const {
   reasoningEffortPending,
   handleUpdateReasoningEffort,
 } = useReasoningEffort();
+const {contextWindow, contextWindowPending, handleUpdateContextWindow} = useContextWindow();
 
 const {
   current,
   summaries,
   messages,
+  displayedMessages,
   messageTurnMap,
   lastAssistantIndex,
   loading,
@@ -170,6 +182,8 @@ const {
 // 卡片决策能力注入给深层卡片组件（与主视图同一套 key，卡片不必知道自己在哪个面板）。
 provide(DECIDE_TOOL_CALL_KEY, decideToolCall);
 provide(ANSWER_CHOICES_KEY, answerChoices);
+// 「去聊天里说」落点在本侧栏的输入区：不覆盖的话卡片会拿着主视图的聚焦回调去抢主输入框。
+provideChatInputFocus(() => inputAreaRef.value?.focusInput?.());
 
 /** 执行绑定的锁定判据：会话运行中（含挂起）或提交在途，与主视图共用同一份。 */
 const bindingLock = useExecutionBindingLock({
@@ -205,6 +219,17 @@ const {
 
 /** 审批档位是全局设置：读 userConfigStore（与主视图、安全中心同一处真源）。 */
 const accessMode = computed(() => userConfig.permissionMode);
+
+/** 权限档位写回内置默认智能体的全局配置（与安全中心同一处真源，不按会话分开）。 */
+const handleUpdateAccessMode = (mode: AgentPermissionMode): void => {
+  void userConfig.patch('permissionMode', mode, {});
+};
+
+/**
+ * 侧栏不提供的斜杠命令：目标 / 压缩 / 导出挂在主视图的会话上（草稿会话幂等建、用量与审计回写、
+ * 导出走后端下载），侧栏自己发不出来；侧栏对话也不再套一层侧栏对话。
+ */
+const UNAVAILABLE_COMMANDS = ['goal', 'compact', 'export', 'side-chat'] as const;
 
 const sourceLabel = computed(() => props.sourceIsSubSession
   ? t('chat.sideChat.subSessionSource', {name: props.sourceTitle || props.sourceSessionId})
@@ -380,12 +405,12 @@ const handleInputSend = (
         <ChatMessageList
           ref="messagesContainerRef"
           data-testid="side-chat-messages"
-          :messages="messages"
+          :messages="displayedMessages"
           :turnMap="messageTurnMap"
           :sessionId="current?.id"
           :isDark="isDark"
           :isSending="isSending"
-          :isLoading="loading && !messages.length"
+          :isLoading="loading && !displayedMessages.length"
           :loadingText="t('chat.sideChat.loading')"
           :historyLoadError="historyLoadError"
           :hasMore="!loading && !!current?.hasMoreMessages"
@@ -468,6 +493,9 @@ const handleInputSend = (
           :envType="userConfig.envType"
           :reasoningEffort="reasoningEffort"
           :reasoningEffortPending="reasoningEffortPending"
+          :contextWindow="contextWindow"
+          :contextWindowPending="contextWindowPending"
+          :hiddenCommands="UNAVAILABLE_COMMANDS"
           :hasActiveSession="!!current?.id"
           :sessionId="current?.id"
           :canChangeWorkspace="false"
@@ -478,9 +506,15 @@ const handleInputSend = (
           @stopGeneration="handleStopGeneration"
           @updateModel="handleUpdateModel"
           @updateReasoningEffort="handleUpdateReasoningEffort"
+          @updateContextWindow="handleUpdateContextWindow"
+          @updateAccessMode="handleUpdateAccessMode"
           @updateTeam="handleUpdateTeam"
           @updateAgent="handleUpdateAgent"
           @openTeamModal="openTeamModal"
+          @openModelEditor="emit('openModelEditor')"
+          @openSettings="emit('openSettings')"
+          @openSettingsTab="emit('openSettingsTab', $event)"
+          @openScheduledTasks="emit('openScheduledTasks')"
           @inputBlur="saveDraftNow"
         />
       </div>

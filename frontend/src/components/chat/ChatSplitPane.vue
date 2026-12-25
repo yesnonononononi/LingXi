@@ -8,7 +8,7 @@
  * <p>分屏数量、宽度与分屏会话都由宿主（{@code ChatView}）决定，本组件只管「一条会话 + 一个关闭出口」，
  * 不持有任何跨分屏的状态。</p>
  */
-import {computed, provide, ref, watch} from 'vue';
+import {computed, onBeforeUnmount, provide, ref, watch} from 'vue';
 import ChatMessageList from './ChatMessageList.vue';
 import ChatInputArea from './ChatInputArea.vue';
 import ChatResendDialog from './ChatResendDialog.vue';
@@ -16,6 +16,7 @@ import SessionConnectionNotice from './SessionConnectionNotice.vue';
 import TaskProgressDock from './TaskProgressDock.vue';
 import TeamModal from './TeamModal.vue';
 import {useSessionPaneChat} from '../../views/chat/useSessionPaneChat';
+import {registerSplitPaneDraft} from '../../views/chat/splitPaneDraftHandover';
 import {useReasoningEffort} from '../../composables/useReasoningEffort';
 import {useContextWindow} from '../../composables/useContextWindow';
 import {provideChatInputFocus} from '../../composables/useChatInputFocus';
@@ -120,13 +121,20 @@ const {
 });
 
 /** 会话与分屏绑定：宿主换会话时重载，卸载前把订阅与本地实体一并收掉。 */
+let disposeDraftHandover: (() => void) | null = null;
 watch(() => props.sessionId, (id) => {
+  // 主视图切到本分屏的会话前，先让这里把草稿落盘（否则主视图读到的是旧草稿）。
+  disposeDraftHandover?.();
+  disposeDraftHandover = null;
   if (!id) {
     clearSession();
     return;
   }
+  disposeDraftHandover = registerSplitPaneDraft(id, () => saveDraftNow());
   void loadSession(id);
 }, {immediate: true});
+
+onBeforeUnmount(() => { disposeDraftHandover?.(); });
 
 // 卡片决策能力注入给深层卡片组件（与主视图同一套 key，卡片不必知道自己在哪个面板）。
 provide(DECIDE_TOOL_CALL_KEY, decideToolCall);

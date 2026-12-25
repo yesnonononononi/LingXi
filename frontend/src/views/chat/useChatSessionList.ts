@@ -23,8 +23,8 @@ export interface ChatSessionListOptions {
   currentActiveSession: ComputedRef<ChatSession | null | undefined>;
   displayedMessages: ComputedRef<ChatMessage[]>;
   localActiveWorkspaceId: Ref<string | number | null>;
-  /** 切走会话前的清理钩子（断开在途请求等）。 */
-  beforeSwitchSession: () => void;
+  /** 切走会话前的清理钩子（断开在途请求等）；可返回 Promise —— 切进某条会话前要先等它（分屏草稿落盘）。 */
+  beforeSwitchSession: (nextId: string) => void | Promise<void>;
   /** 「当前会话是否正在生成」判据：命中相同的会话时只滚到底，不重拉历史冲掉流。 */
   isGenerating: () => boolean;
   /** 强制滚到底：只在「已经在看这个会话、又要它落底」的场景用。 */
@@ -86,7 +86,7 @@ export function useChatSessionList(options: ChatSessionListOptions) {
 
     // 切走旧会话：断开它的在途请求（新会话的在途轮次另有自己的 controller）。
     if (localActiveId.value !== id) {
-      beforeSwitchSession();
+      await beforeSwitchSession(id);
     }
 
     resetScrollAnchors();

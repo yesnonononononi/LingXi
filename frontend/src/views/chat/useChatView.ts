@@ -33,6 +33,7 @@ import {useChatSessionList} from './useChatSessionList';
 import {useChatWorkspace} from './useChatWorkspace';
 import {useChatSubSession} from './useChatSubSession';
 import {useSidebarSessionSelection} from './useSidebarSessionSelection';
+import {flushSplitPaneDraft} from './splitPaneDraftHandover';
 import {StreamSessionRouter} from './streamSessionRouter';
 import {SessionEventStream, type StreamHealthState} from './sessionEventStream';
 import type {ChatCommand} from '../../services/dto/chat_command';
@@ -1046,11 +1047,13 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     currentActiveSession,
     displayedMessages,
     localActiveWorkspaceId,
-    beforeSwitchSession: () => {
+    beforeSwitchSession: async (nextId) => {
       sending.abortInFlight();
       subSession.resetSubSessionView();
       // 切走即作废在途回查响应：它们属于上一个会话的世界，写回来就是串会话。
       invalidateReconcile();
+      // 目标会话正开在分屏里：先让分屏把草稿落盘，下面的切会话（读库）才读到刚打的内容。
+      await flushSplitPaneDraft(nextId);
     },
     // 「当前会话是否正在生成」用 isSending（受理在途 或 会话运行中）。
     isGenerating: () => sending.isSending.value,

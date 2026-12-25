@@ -848,7 +848,7 @@ export function runGlobalShortcutHooks(event: KeyboardEvent): boolean {
  */
 const inputCommandContextProviders: Array<() => SlashCommandContext> = [];
 
-/** 当前活跃输入区的上下文（最近挂载且未卸载的那一个）。 */
+/** 当前活跃输入区的上下文（栈顶）：最后聚焦过的那个输入区优先，其次才是最后挂载的。 */
 const activeInputCommandContext = (): (() => SlashCommandContext) | null =>
   inputCommandContextProviders[inputCommandContextProviders.length - 1] ?? null;
 
@@ -862,6 +862,20 @@ export function provideInputCommandContext(provider: (() => SlashCommandContext)
     const index = inputCommandContextProviders.lastIndexOf(provider);
     if (index >= 0) inputCommandContextProviders.splice(index, 1);
   };
+}
+
+/**
+ * 把某个已登记的输入区提到栈顶。
+ *
+ * <p>由输入区获得焦点时调用：命令读的是「用户正在打字的那个输入框」，
+ * 不能因為分屏后挂载就一直把上下文送给它。</p>
+ */
+export function activateInputCommandContext(provider: (() => SlashCommandContext) | null): void {
+  if (!provider) return;
+  const index = inputCommandContextProviders.lastIndexOf(provider);
+  if (index < 0 || index === inputCommandContextProviders.length - 1) return;
+  inputCommandContextProviders.splice(index, 1);
+  inputCommandContextProviders.push(provider);
 }
 
 /** 执行一条已注册命令（key 为注册表里的归一 key）；没有活动输入区或命令不存在时返回 false。 */

@@ -1,4 +1,4 @@
-import {computed, nextTick, onBeforeUnmount, ref, watch, type Ref} from 'vue';
+import {computed, onBeforeUnmount, ref, watch, type Ref} from 'vue';
 import {chatApi} from '../../services/chat';
 import type {ChatMessage, ChatSession, SessionVO, ToolCallDecisionReceipt} from '../../types/chat';
 import type {AgentEvent} from '../../types/Event';
@@ -255,15 +255,6 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
       // 终态也要落回 runStatus：只等回查的 HTTP 会让「停止生成」多挂一拍，
       // 回查失败时更是永远挂着（主视图同一口径）。
       if (isRunStatusEvent(event.type) || isTerminalEvent(event.type)) applyRunStatusFromEvent(event);
-      // 终态 / 挂起是本轮不再追加的权威信号：回查一次把落库结果对齐回来。
-      if (isTerminalEvent(event.type) || event.type === 'EXECUTION_SUSPENDED') {
-        const owner = current.value?.id ?? null;
-        if (owner) {
-          void nextTick(() => {
-            if (!disposed && current.value?.id === owner) void reconcileSessionAfterStream(String(owner));
-          });
-        }
-      }
     },
     onConnectionClosed: (sessionId) => {
       void backgroundTasks.refresh();
@@ -306,6 +297,9 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
 
   /**
    * 执行状态变化：作废在途回查响应（它们属于旧状态的世界），并在落回非运行态时对齐一次。
+   *
+   * <p><b>回查只由这里发起</b>：终态 / 挂起事件把 runStatus 推到非运行态，本监听就是那一次对齐；
+   * 事件层再补一次同样的回查只会多发一趟 tree + messages（后一个请求又会把前一个作废）。</p>
    */
   watch(
     () => current.value?.runStatus,

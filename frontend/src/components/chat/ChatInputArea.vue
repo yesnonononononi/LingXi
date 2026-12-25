@@ -64,6 +64,7 @@ import {
 import {t} from '../../i18n';
 import {runInputShortcut, useShortcuts} from '../../composables/useShortcuts';
 import {
+  activateInputCommandContext,
   provideInputCommandContext,
   runBeforeSendHooks,
   runInputKeydownHooks,
@@ -1763,6 +1764,8 @@ let inputRowResizeObserver: ResizeObserver | null = null;
 const handleInputFocus = (): void => {
   effortOpen.value = false;
   windowFileDrop?.markFocused();
+  // 声明式快捷键命令读的上下文跟着焦点的输入区走：后挂载的分屏不能一直占着它。
+  activateInputCommandContext(buildInputActionContext);
 };
 
 onMounted(() => {
@@ -2164,6 +2167,14 @@ const handleSend = () => {
   // submit 是除「显式选中菜单项」之外**唯一**允许执行命令的时机。
   // 解析放在这一层，输入过程中的任何文本写入都不会再产生副作用。
   const draft = resolveChatSendDraft(inputText.value);
+
+  // 宿主不支持的命令不进菜单，手打回车也不行：不能当作特殊命令吞掉用户正文，
+  // 也不能默默无事后把正文留在框里让人以为已经执行了。
+  if (draft.command !== null && props.hiddenCommands?.includes(draft.command)) {
+    void notice(t('chat.command.unavailableHere', {name: draft.command}));
+    focusInput();
+    return;
+  }
 
   // `/plan` 后面没有正文：本轮没有可发送的内容，只把前缀规整成 `/plan ` 让用户补正文。
   if (draft.command === 'plan' && draft.text.trim() === '') {
