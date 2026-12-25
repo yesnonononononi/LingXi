@@ -11,7 +11,6 @@ import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.BypassSettings;
 import com.summit.lx.user_configs.application.vo.SettingsView;
 import com.summit.lx.user_configs.domain.model.BypassFeature;
-import com.summit.core.conf.ReasoningEffortPreset;
 import com.summit.lx.workflow.infrastructure.stream.AgentEventPublisher;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
@@ -43,8 +42,8 @@ public class SessionAutoNamer {
     /** 业务事件名：侧栏据此局部更新标题，不重拉整份列表。 */
     public static final String EVENT_NAME = "SESSION_RENAMED";
 
-    /** 名字只是一个短语：关掉思考后 256 足够，再多就是模型没照做。 */
-    private static final int MAX_TOKENS = 256;
+    /** 标题本身只需短语；沿用旁路思考强度时若未关闭思考，预留思考 token 空间避免正文被截断为空。 */
+    private static final int MAX_TOKENS = 1024;
 
     /** 旁路请求不拖住任何东西，超时就当没命名。 */
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
@@ -86,7 +85,7 @@ public class SessionAutoNamer {
     }
 
     /** 后台单次命名：拿不到结果就什么都不做，兜底名留在库里继续用。 */
-    private void run(long sessionId, String input) {
+    void run(long sessionId, String input) {
         String name;
         try {
             SettingsView settings = settingsProvider.current().orElse(null);
@@ -94,12 +93,9 @@ public class SessionAutoNamer {
             if (!bypass.active(BypassFeature.SESSION_NAMING)) {
                 return;
             }
-            // 命名只输出一句短语：必须彻底关掉思考，否则思考会把这几十个 token 吃光、
-            // 正文留空（实测 finishReason=LENGTH、text=null，名字永远是截断兜底名）。
-            // returnThinking/sendThinking 只管「思考内容传不传」，管不了「模型思不思考」。
-            // 因此这里钉死 NONE，不随设置里的旁路思考强度变：命名是一次固定语义的调用。
+            // 沿用 bypassRuntimeConfig 解析出的旁路思考强度，不再硬编码 "none"：
+            // 不同提供商关闭思考的字面量并不一致（例如 none 与 off），硬编码会导致不兼容端点返回 HTTP 400。
             TextModelConfig request = modelService.bypassRuntimeConfig(bypass.modelId(), settings).toBuilder()
-                    .reasoningEffort(ReasoningEffortPreset.NONE.value())
                     .returnThinking(false)
                     .sendThinking(false)
                     .maxTokens(MAX_TOKENS)

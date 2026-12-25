@@ -1,0 +1,82 @@
+package com.summit.lx.workflow.application.chat;
+
+import com.summit.core.conf.TextModelConfig;
+import com.summit.core.conversation.api.ChatResponseEntity;
+import com.summit.core.conversation.message.AiMessageEntity;
+import com.summit.lx.model.application.service.ModelService;
+import com.summit.lx.model.application.service.SingleTurnChat;
+import com.summit.lx.session.domain.repo.SessionRepository;
+import com.summit.lx.user_configs.application.service.SettingsProvider;
+import com.summit.lx.user_configs.application.vo.BypassSettings;
+import com.summit.lx.user_configs.application.vo.SettingsView;
+import com.summit.lx.workflow.infrastructure.stream.AgentEventPublisher;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.time.Duration;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * {@link SessionAutoNamer} 旁路思考强度透传验证：避免硬编码预设档位覆盖自定义设置。
+ */
+class SessionAutoNamerTest {
+
+    private final SingleTurnChat singleTurnChat = mock(SingleTurnChat.class);
+    private final ModelService modelService = mock(ModelService.class);
+    private final SettingsProvider settingsProvider = mock(SettingsProvider.class);
+    private final SessionRepository sessionRepository = mock(SessionRepository.class);
+    private final AgentEventPublisher sseEventPublisher = mock(AgentEventPublisher.class);
+
+    private final SessionAutoNamer namer = new SessionAutoNamer(
+            singleTurnChat, modelService, settingsProvider, sessionRepository, sseEventPublisher);
+
+    @Test
+    void preservesBypassReasoningEffortInsteadOfOverridingWithNone() {
+        long sessionId = 100L;
+        long bypassModelId = 7L;
+        SettingsView settings = SettingsView.builder()
+                .modelId(bypassModelId)
+                .maxTokens(258000)
+                .reasoningEffort("low")
+                .teamSize(10)
+                .bypass(new BypassSettings(bypassModelId, "off", false, false, true, false))
+                .build();
+        when(settingsProvider.current()).thenReturn(Optional.of(settings));
+        when(modelService.bypassRuntimeConfig(bypassModelId, settings)).thenReturn(TextModelConfig.builder()
+                .baseUrl("https://example.invalid/v1")
+                .apiKey("test-key")
+                .modelName("deepseek/deepseek-v4.1-flash")
+                .reasoningEffort("off")
+                .build());
+        ChatResponseEntity response = ChatResponseEntity.builder()
+                .aiMessageEntity(AiMessageEntity.builder().text("自动命名报错排查").build())
+                .build();
+        when(singleTurnChat.call(any(), any(), eq("定位自动命名报错"))).thenReturn(response);
+        when(sessionRepository.renameAuto(sessionId, "自动命名报错排查")).thenReturn(true);
+
+        namer.run(sessionId, "定位自动命名报错");
+
+        ArgumentCaptor<TextModelConfig> configCaptor = ArgumentCaptor.forClass(TextModelConfig.class);
+        verify(singleTurnChat).call(configCaptor.capture(), any(), eq("定位自动命名报错"));
+        TextModelConfig sent = configCaptor.getValue();
+        assertEquals("off", sent.getReasoningEffort());
+        assertFalse(sent.isReturnThinking());
+        assertFalse(sent.isSendThinking());
+        assertEquals(1024, sent.getMaxTokens());
+        assertEquals(Duration.ofSeconds(15), sent.getTimeout());
+
+        verify(sessionRepository).renameAuto(sessionId, "自动命名报错排查");
+        verify(sseEventPublisher).publishBusiness(
+                sessionId,
+                SessionAutoNamer.EVENT_NAME,
+                new SessionAutoNamer.SessionRenamed(Long.toString(sessionId), "自动命名报错排查"));
+    }
+}
