@@ -93,22 +93,24 @@ const nodes = computed<RadialNode[]>(() => {
     },
   };
 
+  // 单分支正上方居中对齐主按钮；双/三分支以主按钮圆心为原点沿等半径四分之一圆弧均匀排布，
+  // 保证「继续」与主按钮垂直对齐、「入队」与主按钮水平对齐，且相邻节点间距完全一致。
   if (keys.length === 1) {
-    return [{ key: keys[0]!, ...meta[keys[0]!], dx: -14, dy: -56 }];
+    return [{ key: keys[0]!, ...meta[keys[0]!], dx: 0, dy: -54 }];
   }
 
   if (keys.length === 2) {
     return [
-      { key: keys[0]!, ...meta[keys[0]!], dx: -14, dy: -72 },
-      { key: keys[1]!, ...meta[keys[1]!], dx: -62, dy: -34 },
+      { key: keys[0]!, ...meta[keys[0]!], dx: 0, dy: -64 },
+      { key: keys[1]!, ...meta[keys[1]!], dx: -52, dy: -37 },
     ];
   }
 
-  // 三分支沿左上方 90° 弧线展开，兼顾英文胶囊宽度与右侧防裁切，节点间留出间距不重叠
+  // R = 72px，角度 90° / 45° / 0°：相邻圆心距同为 55.2px（边缘净距 19.2px）
   return [
-    { key: 'resume', ...meta.resume, dx: -14, dy: -82 },
-    { key: 'send', ...meta.send, dx: -62, dy: -44 },
-    { key: 'enqueue', ...meta.enqueue, dx: -74, dy: -2 },
+    { key: 'resume', ...meta.resume, dx: 0, dy: -72 },
+    { key: 'send', ...meta.send, dx: -51, dy: -51 },
+    { key: 'enqueue', ...meta.enqueue, dx: -72, dy: 0 },
   ];
 });
 
@@ -119,12 +121,12 @@ const nodes = computed<RadialNode[]>(() => {
 const hoverBridgePath = computed(() => {
   const count = nodes.value.length;
   if (count === 1) {
-    return 'M 96 96 L 64 74 L 64 36 L 132 36 L 128 96 Z';
+    return 'M 94 96 L 94 40 L 130 40 L 130 96 Z';
   }
   if (count === 2) {
-    return 'M 96 112 L 24 96 L 24 58 L 64 20 L 132 20 L 128 96 L 96 96 Z';
+    return 'M 96 96 L 42 96 L 42 57 L 94 30 L 130 30 L 130 96 Z';
   }
-  return 'M 96 128 L 4 128 L 4 86 L 26 44 L 64 12 L 132 12 L 128 96 L 96 96 Z';
+  return 'M 96 128 L 22 128 L 22 94 L 43 43 L 94 22 L 130 22 L 130 96 L 96 96 Z';
 });
 
 const groupLabel = computed(() =>
