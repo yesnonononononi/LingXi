@@ -72,6 +72,13 @@ export interface ToolCallTrace extends ResponsePosition, EditLineRange {
    */
   streamArgs?: string;
   /**
+   * 仅收到 TOOL_CALL_PREPARE（参数流式生成中、尚未真正进入 TOOL_CALL / 落盘）的草稿标记。
+   *
+   * <p>一旦收到 TOOL_CALL、TOOL_COMPLETED 或持久化工具块，会通过 {@code delete} 清除此键
+   * （不留 {@code undefined}，保持实时与历史对象形状一致）。挂起时仍带此标记的条目会被撤下。</p>
+   */
+  preparing?: true;
+  /**
    * 运行中命令输出的累积文本（仅前台终端命令流式期间存在）。
    *
    * <p>与 `result` 分开：`result` 只在 TOOL_COMPLETED 时一次性写入权威全文，

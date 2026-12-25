@@ -107,6 +107,7 @@ export function writeToolTrace(bubble: ChatMessage, incoming: ToolCallTrace): vo
   // 编辑定位（行号区间 / 记录标识 / 执行标识）一旦获得就不会再「没有」：来源只有更晚的那条链，
   // 而任何一帧缺字段都不代表信息失效。`{...incoming}` 里这些键的值是 undefined 也照样存在，
   // Object.assign 会把它赋进去 —— 少写一条回退就等于允许后到的帧把行号抹成空（踩过）。
+  const wasPreparing = previous.preparing === true;
   Object.assign(previous, { ...incoming,
     version: incoming.version ?? previous.version,
     order: incoming.order ?? previous.order,
@@ -130,6 +131,11 @@ export function writeToolTrace(bubble: ChatMessage, incoming: ToolCallTrace): vo
     editRanges: incoming.editRanges ?? previous.editRanges,
     recordId: incoming.recordId ?? previous.recordId,
     executionId: incoming.executionId ?? previous.executionId });
+  // 一旦收到非 PREPARE 帧（TOOL_CALL / TOOL_COMPLETED / 持久化块），或此前已脱离 PREPARE 态，
+  // 立即用 delete 清除草稿标记，既防止迟到的 PREPARE 帧回退状态，也保持对象形状与历史一致。
+  if (incoming.preparing !== true || !wasPreparing) {
+    delete previous.preparing;
+  }
   // 终态落定后清除运行期增量，保证审批命令经 BLOCK_UPSERT / TURN_SNAPSHOT 收尾时不残留半截输出；
   // 使用 delete 而不赋值 undefined，避免给从未流式过的轨迹凭空多出一个键。
   if (!retainResult && (incoming.status === 'success' || incoming.status === 'failed' || incoming.status === 'unknown')) {
@@ -193,6 +199,29 @@ export function settleTurnLiveItems(bubble: ChatMessage): void {
     trace.plusLines = undefined;
     trace.minusLines = undefined;
     delete trace.liveOutput;
+  }
+  renderTurnState(bubble);
+}
+
+/**
+ * 挂起收口：撤下尚未提交（未落盘）的流式草稿，使实时视图与刷新后的持久化视图一致。
+ *
+ * <p>框架在模型流式生成中途响应挂起（{@code ExecutionInterruptedException(SUSPEND)}）时会直接中止本次
+ * 模型调用，跳过 {@code COMPLETE_TEXT} / {@code AI_MESSAGE} 与持久化落盘；已进入工具执行阶段的调用则会
+ * 跑完并提交后再挂起。因此挂起时刻：</p>
+ * <ul>
+ *   <li>未收到完整提交的文本 / 思考缓冲（{@code complete !== true}）属于未落盘草稿，一律撤下；</li>
+ *   <li>仅停留在 {@code TOOL_CALL_PREPARE} 阶段的工具轨迹（{@code preparing === true}）属于未落盘草稿，撤下；</li>
+ *   <li>已提交的文本 / 思考以及已开始 / 待审批 / 已收尾的工具调用全部保留。</li>
+ * </ul>
+ */
+export function discardUncommittedStreamingDrafts(bubble: ChatMessage): void {
+  const state = getTurnState(bubble);
+  for (const [id, buffer] of Object.entries(state.texts)) {
+    if (!buffer.complete) delete state.texts[id];
+  }
+  for (const [id, trace] of Object.entries(state.tools)) {
+    if (trace.preparing === true) delete state.tools[id];
   }
   renderTurnState(bubble);
 }

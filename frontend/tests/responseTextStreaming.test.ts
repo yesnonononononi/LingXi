@@ -178,14 +178,18 @@ test('第二版：旧运行快照不能重开终态或解除挂起，恢复事�
     reducer.consume({ type, executionId: 'e', timestamp: '', metaData: metadata });
     snapshot(reducer, view());
     reducer.consume({ ...partial('迟到', 3), order: 1 });
-    assertPendingText(bubble, '已打印');
     assert.equal(bubble.isThinking, false);
     if (type === 'EXECUTION_SUSPENDED') {
       assert.equal(bubble.isSuspended, true);
+      assert.equal(bubble.content, '');
+      assert.equal(bubble.aiMessages?.length, 0, '挂起时未提交的流式草稿应撤下，且迟到片段不得恢复');
       reducer.consume({ type: 'EXECUTION_RESUME', executionId: 'e', timestamp: '', metaData: metadata });
       reducer.consume({ ...partial('恢复正文', 0, '102'), order: 1001 });
       assertPendingText(bubble, '恢复正文', '102');
-    } else assert.equal(bubble.isComplete, true);
+    } else {
+      assertPendingText(bubble, '已打印');
+      assert.equal(bubble.isComplete, true);
+    }
   }
 });
 
@@ -291,7 +295,12 @@ test('挂起和终态之后的迟到片段不能恢复运行或创建第二个�
     reducer.consume(partial('已打印', 0));
     reducer.consume({ type, executionId: 'e', timestamp: '', metaData: metadata });
     reducer.consume(partial('迟到', 3));
-    assertPendingText(bubble, '已打印');
+    if (type === 'EXECUTION_SUSPENDED') {
+      assert.equal(bubble.content, '');
+      assert.equal(bubble.aiMessages?.length, 0);
+    } else {
+      assertPendingText(bubble, '已打印');
+    }
     assert.equal(messages.length, 1);
     assert.equal(bubble.isThinking, false);
   }
@@ -304,9 +313,47 @@ test('挂起恢复后的新响应继续打印，已完成响应拒绝迟到片�
   reducer.consume(partial('迟到', 3));
   assertPendingText(bubble, '第一段');
   reducer.consume({ type: 'EXECUTION_SUSPENDED', executionId: 'e', timestamp: '', metaData: metadata });
+  assertPendingText(bubble, '第一段');
   reducer.consume({ type: 'EXECUTION_RESUME', executionId: 'e', timestamp: '', metaData: metadata });
   reducer.consume(partial('恢复后的正文', 0, '102'));
   assertPendingText(bubble, '恢复后的正文', '102');
+});
+
+test('挂起时撤下未提交的流式思考、正文和工具准备草稿，保留已提交内容与已进入执行的工具', () => {
+  const { reducer, bubble } = setup();
+  // 第一轮响应已完整提交，并产生了已完成工具 + 待审批 PROMISE 工具
+  reducer.consume({ type: 'AI_MESSAGE', responseId: '101', thinking: '已提交思考', text: '已提交过程文案', isBody: false,
+    thinkingOrder: 0, order: 1, executionId: 'e', timestamp: '', metaData: metadata });
+  reducer.consume({ type: 'TOOL_CALL_PREPARE', responseId: '101', toolCallId: 'c-done', toolName: AgentToolName.ReadFile,
+    order: 2, executionId: 'e', timestamp: '', metaData: metadata });
+  reducer.consume({ type: 'TOOL_CALL', responseId: '101', requestId: 'c-done', toolName: AgentToolName.ReadFile,
+    order: 2, args: '{"path":"a.md"}', executionId: 'e', timestamp: '', metaData: metadata });
+  assert.equal('preparing' in (bubble.turnState?.tools['c-done'] ?? {}), false, '进入 TOOL_CALL 后不得残留 preparing 键');
+  reducer.consume({ type: 'TOOL_COMPLETED', responseId: '101', requestId: 'c-done', toolName: AgentToolName.ReadFile,
+    order: 2, resultStatus: 'COMPLETED', output: 'ok', executionId: 'e', timestamp: '', metaData: metadata });
+  reducer.consume({ type: 'TOOL_COMPLETED', responseId: '101', requestId: 'c-promise', toolName: AgentToolName.ExecuteCommand,
+    order: 3, resultStatus: 'PROMISED', output: '', executionId: 'e', timestamp: '', metaData: metadata });
+
+  // 第二轮响应正在流式生成（尚未收到 COMPLETE_TEXT / AI_MESSAGE / TOOL_CALL）
+  reducer.consume({ ...partial('未提交思考', 0, '102', true), order: 1000 });
+  reducer.consume({ ...partial('未提交正文片段', 0, '102'), order: 1001 });
+  reducer.consume({ type: 'TOOL_CALL_PREPARE', responseId: '102', toolCallId: 'c-prep', toolName: AgentToolName.EditFile,
+    order: 1002, partialArguments: '{"path":"b.ts"', partialArgsOffset: 0, executionId: 'e', timestamp: '', metaData: metadata });
+
+  assert.equal(bubble.thoughtSteps?.length, 2);
+  assert.equal(bubble.aiMessages?.length, 2);
+  assert.equal(bubble.toolCalls?.length, 3);
+
+  // 挂起：仅撤下未提交草稿，已提交内容与已执行/待审批工具全部保留
+  reducer.consume({ type: 'EXECUTION_SUSPENDED', executionId: 'e', timestamp: '', metaData: metadata });
+
+  assert.deepEqual(bubble.thoughtSteps?.map(step => step.content), ['已提交思考']);
+  assert.deepEqual(bubble.aiMessages?.map(item => item.text), ['已提交过程文案']);
+  assert.equal(bubble.content, '');
+  assert.deepEqual(bubble.toolCalls?.map(tc => ({ id: tc.id, status: tc.status })), [
+    { id: 'c-done', status: 'success' },
+    { id: 'c-promise', status: 'pending' },
+  ]);
 });
 
 test('纯工具响应允许空正文，下一响应仍能流式打印', () => {

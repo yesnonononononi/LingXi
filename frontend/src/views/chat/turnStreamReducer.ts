@@ -5,7 +5,7 @@ import {isCardToolName, isIntrinsicCardToolName, upsertPromptCard} from '../../u
 import {upsertBlockIntoBubble, upsertTurnViewIntoMessages} from './blockProjection';
 import {consumeResponseText} from './responseText';
 import {consumeToolEvent} from './toolStream';
-import {getTurnState, renderTurnState, settleTurnLiveItems} from './turnRenderState';
+import {discardUncommittedStreamingDrafts, getTurnState, renderTurnState, settleTurnLiveItems} from './turnRenderState';
 
 /** 卡片就绪重试上限（次）。 */
 const CARD_RETRY_MAX = 5;
@@ -576,6 +576,7 @@ export class TurnStreamReducer {
     bubble.isThinking = false;
     bubble.isExploring = false;
     bubble.isSuspended = true;
+    discardUncommittedStreamingDrafts(bubble);
 
     // 挂起时进行中的工具由后端块视图给出 pending 语义；这里只对 PROMISE 类再拉一次权威卡片兜底。
     if (bubble.toolCalls) {

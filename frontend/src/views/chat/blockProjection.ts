@@ -10,6 +10,7 @@ import {parseToolDiff} from '../../utils/toolDiff';
 import {
     applyTextPlacement,
     applyTurnStatus,
+    discardUncommittedStreamingDrafts,
     getTurnState,
     renderTurnState,
     writeResponseText,
@@ -83,6 +84,9 @@ export function projectTurnView(bubble: ChatMessage, view: TurnViewVO): boolean 
   state.viewVersion = incoming;
   upsertBlockIntoBubble(bubble, view);
   applyTurnStatus(bubble, view.status);
+  if (view.status === 'WAITING') {
+    discardUncommittedStreamingDrafts(bubble);
+  }
   // 终态标记由快照（唯一权威源）直接给出：空组的提示由渲染层按 `turn.errorReason` / 状态生成，
   // 不往 content 里拼字 —— 正文每次投影都会重算，拼进去的文字会被下一次投影抹掉。
   bubble.cancelled = view.status === 'CANCELLED';

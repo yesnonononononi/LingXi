@@ -22,7 +22,8 @@ export function consumeToolEvent(
   const trace: ToolCallTrace = { id: requestId, toolName,
     category: resolveToolCategory(toolName), status,
     order: event.order, responseId: event.responseId,
-    shouldShowArgv: event.shouldShowArgv };
+    shouldShowArgv: event.shouldShowArgv,
+    ...(event.type === 'TOOL_CALL_PREPARE' ? { preparing: true as const } : {}) };
   if (event.type !== 'TOOL_CALL_PREPARE' && event.args !== undefined) {
     trace.query = event.args;
     trace.args = toObject(event.args, {});
