@@ -212,6 +212,18 @@ struct UpdaterInner {
     pending: Option<PendingUpdate>,
 }
 
+impl UpdaterInner {
+    /// 是否已有「下载完成、待安装」的更新；这种状态不能被新一轮检查抹掉。
+    fn has_downloaded_pending(&self) -> bool {
+        self.phase == "downloaded"
+            && self
+                .pending
+                .as_ref()
+                .and_then(|p| p.downloaded_file.as_ref())
+                .is_some()
+    }
+}
+
 pub struct UpdaterManager {
     current_version: String,
     user_data_dir: PathBuf,
@@ -391,17 +403,11 @@ impl UpdaterManager {
     }
 
     /// 是否已有「下载完成、待安装」的更新；这种状态不能被新一轮检查抹掉。
+    #[cfg(test)]
     fn has_downloaded_pending(&self) -> bool {
         self.inner
             .lock()
-            .map(|inner| {
-                inner.phase == "downloaded"
-                    && inner
-                        .pending
-                        .as_ref()
-                        .map(|p| p.downloaded_file.is_some())
-                        .unwrap_or(false)
-            })
+            .map(|inner| inner.has_downloaded_pending())
             .unwrap_or(false)
     }
 
@@ -427,22 +433,39 @@ impl UpdaterManager {
     }
 
     pub async fn check(self: &Arc<Self>, manual: bool) -> UpdateActionResult {
-        let enabled = self.inner.lock().map(|g| g.enabled).unwrap_or(false);
-        if !enabled {
-            if manual {
-                self.set_error("当前环境不支持自动更新");
+        let has_downloaded = {
+            let mut inner = self.inner.lock().unwrap();
+            if !inner.enabled {
+                drop(inner);
+                if manual {
+                    self.set_error("当前环境不支持自动更新");
+                }
+                return UpdateActionResult {
+                    ok: false,
+                    error: Some("当前环境不支持自动更新".to_string()),
+                };
             }
-            return UpdateActionResult {
-                ok: false,
-                error: Some("当前环境不支持自动更新".to_string()),
-            };
-        }
-
-        // 已下载完成的更新保持「待安装」：检查只在后台看有没有更新的版本，
-        // 不该把已就绪的安装包显示成「检查中 / 待下载」。
-        let has_downloaded = self.has_downloaded_pending();
+            // 正在检查、下载或安装时不再发起新一轮检查，避免把下载中的阶段打回 checking/available
+            if matches!(
+                inner.phase.as_str(),
+                "checking" | "downloading" | "installing"
+            ) {
+                return UpdateActionResult {
+                    ok: true,
+                    error: None,
+                };
+            }
+            // 已下载完成的更新保持「待安装」：检查只在后台看有没有更新的版本，
+            // 不该把已就绪的安装包显示成「检查中 / 待下载」。
+            let downloaded = inner.has_downloaded_pending();
+            if !downloaded {
+                inner.phase = "checking".to_string();
+                inner.last_error = None;
+            }
+            downloaded
+        };
         if !has_downloaded {
-            self.set_phase("checking", None);
+            self.emit_state(None, None);
         }
 
         match self.fetch_latest_release().await {
@@ -454,13 +477,19 @@ impl UpdaterManager {
                 }
             }
             Ok(None) => {
-                if has_downloaded {
+                if has_downloaded || self.is_busy_download_or_install() {
                     return UpdateActionResult {
                         ok: true,
                         error: None,
                     };
                 }
                 if let Ok(mut inner) = self.inner.lock() {
+                    if matches!(inner.phase.as_str(), "downloading" | "installing") {
+                        return UpdateActionResult {
+                            ok: true,
+                            error: None,
+                        };
+                    }
                     inner.pending = None;
                     inner.phase = "not-available".to_string();
                     inner.last_error = None;
@@ -474,6 +503,12 @@ impl UpdaterManager {
             }
             Err(err) => {
                 self.log_line("WARN", &format!("检查更新失败: {err}"));
+                if self.is_busy_download_or_install() {
+                    return UpdateActionResult {
+                        ok: false,
+                        error: Some(err),
+                    };
+                }
                 if manual {
                     self.set_error(&err);
                 } else if !has_downloaded {
@@ -487,9 +522,29 @@ impl UpdaterManager {
         }
     }
 
+    fn is_busy_download_or_install(&self) -> bool {
+        self.inner
+            .lock()
+            .map(|inner| matches!(inner.phase.as_str(), "downloading" | "installing"))
+            .unwrap_or(false)
+    }
+
     pub async fn download(self: &Arc<Self>) -> UpdateActionResult {
         let (download_url, expected_sha512, file_name) = {
             let mut inner = self.inner.lock().unwrap();
+            // 单飞守卫：正在下载时直接复用当前任务，避免并发下载互相覆写进度与 .part 文件
+            if inner.phase == "downloading" {
+                return UpdateActionResult {
+                    ok: true,
+                    error: None,
+                };
+            }
+            if inner.phase == "installing" {
+                return UpdateActionResult {
+                    ok: false,
+                    error: Some("正在安装更新".to_string()),
+                };
+            }
             let Some(pending) = inner.pending.as_ref() else {
                 return UpdateActionResult {
                     ok: false,
@@ -505,6 +560,17 @@ impl UpdaterManager {
                             .clone()
                             .unwrap_or_else(|| "当前更新不可安装".to_string()),
                     ),
+                };
+            }
+            if inner.phase == "downloaded"
+                && pending
+                    .downloaded_file
+                    .as_ref()
+                    .is_some_and(|p| p.is_file())
+            {
+                return UpdateActionResult {
+                    ok: true,
+                    error: None,
                 };
             }
             let tuple = (
@@ -900,6 +966,9 @@ impl UpdaterManager {
     }
 
     async fn handle_candidate(self: &Arc<Self>, candidate: ReleaseCandidate) {
+        if self.is_busy_download_or_install() {
+            return;
+        }
         self.log_line(
             "INFO",
             &format!(
@@ -913,6 +982,9 @@ impl UpdaterManager {
             Ok(v) => v,
             Err(reason) => {
                 if let Ok(mut inner) = self.inner.lock() {
+                    if matches!(inner.phase.as_str(), "downloading" | "installing") {
+                        return;
+                    }
                     inner.pending = Some(PendingUpdate {
                         version: candidate.version,
                         release_notes: candidate.release_notes,
@@ -941,6 +1013,9 @@ impl UpdaterManager {
         ) {
             VersionGate::Rejected { reason, is_same } => {
                 if let Ok(mut inner) = self.inner.lock() {
+                    if matches!(inner.phase.as_str(), "downloading" | "installing") {
+                        return;
+                    }
                     inner.pending = Some(PendingUpdate {
                         version: candidate.version,
                         release_notes: candidate.release_notes,
@@ -965,6 +1040,9 @@ impl UpdaterManager {
                 let reused = self.reusable_downloaded_file(&candidate.version, &candidate.sha512);
                 let downloaded = reused.is_some();
                 if let Ok(mut inner) = self.inner.lock() {
+                    if matches!(inner.phase.as_str(), "downloading" | "installing") {
+                        return;
+                    }
                     inner.pending = Some(PendingUpdate {
                         version: candidate.version,
                         release_notes: candidate.release_notes,
@@ -1652,6 +1730,79 @@ releaseDate: '2026-12-19T00:00:00.000Z'
         stale.restore_pending();
         assert_eq!(stale.get_state().phase, "idle");
         assert!(!stale.pending_state_path().is_file());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn downloading_phase_rejects_reentrant_download_and_check_overwrite() {
+        let target = next_patch_release();
+        let file_name = format!("LX.Setup.{target}.exe");
+        let sha512 = format!("sha512-of-{target}");
+        let dir = temp_updates_dir("singleflight");
+        let manager = Arc::new(UpdaterManager::new(dir.clone()));
+
+        {
+            let mut inner = manager.inner.lock().unwrap();
+            inner.enabled = true;
+            inner.phase = "downloading".to_string();
+            inner.progress = UpdateProgress {
+                percent: 42,
+                bytes_per_second: 3_600_000,
+                transferred: 42_000_000,
+                total: 100_000_000,
+            };
+            inner.pending = Some(PendingUpdate {
+                version: target.clone(),
+                release_notes: "说明".to_string(),
+                forceupdate: false,
+                mandatory: false,
+                installable: true,
+                reject_reason: None,
+                download_url: make_url("https", "github.com", &format!("/{file_name}")),
+                expected_sha512: sha512.clone(),
+                file_name: file_name.clone(),
+                downloaded_file: None,
+            });
+        }
+
+        // 下载中再次调用 download() 必须幂等复用，不重置进度、不起并发下载
+        let dl_res = manager.download().await;
+        assert!(dl_res.ok);
+        let state = manager.get_state();
+        assert_eq!(state.phase, "downloading");
+        assert_eq!(state.progress.percent, 42);
+        assert_eq!(state.progress.transferred, 42_000_000);
+
+        // 下载中触发 check() 与 handle_candidate() 不得覆盖阶段与进度
+        let check_res = manager.check(true).await;
+        assert!(check_res.ok);
+        manager
+            .handle_candidate(ReleaseCandidate {
+                version: target.clone(),
+                release_notes: "说明".to_string(),
+                sha512: sha512.clone(),
+                file_name: file_name.clone(),
+                download_url: make_url("https", "github.com", &format!("/{file_name}")),
+            })
+            .await;
+        let state_after = manager.get_state();
+        assert_eq!(state_after.phase, "downloading");
+        assert_eq!(state_after.progress.percent, 42);
+
+        // 已下载完成且安装包仍在时，重复调用 download() 不得退回 downloading
+        let installer = dir.join("updates").join(&file_name);
+        fs::write(&installer, b"installer").unwrap();
+        {
+            let mut inner = manager.inner.lock().unwrap();
+            inner.phase = "downloaded".to_string();
+            inner.progress.percent = 100;
+            inner.pending.as_mut().unwrap().downloaded_file = Some(installer);
+        }
+        let dl_done = manager.download().await;
+        assert!(dl_done.ok);
+        assert_eq!(manager.get_state().phase, "downloaded");
+        assert_eq!(manager.get_state().progress.percent, 100);
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

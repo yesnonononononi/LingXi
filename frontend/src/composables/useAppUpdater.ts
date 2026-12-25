@@ -35,8 +35,11 @@ export function useAppUpdater() {
     typeof window !== 'undefined' && typeof window.desktopAPI?.updater?.getState === 'function';
 
   let unsubscribe: (() => void) | null = null;
+  /** 实时事件序号：防止刷新挂载时旧的 getState() 快照覆盖先到达的 updater:state 进度 */
+  let liveEventSeq = 0;
 
   function apply(payload: UpdateStatePayload) {
+    liveEventSeq += 1;
     state.value = payload.state;
     if (payload.currentVersion) currentVersion.value = payload.currentVersion;
     // 只有当前阶段确实带 pending 信息时才覆盖版本号，避免「not-available」把上一条清掉后又被冲回
@@ -60,8 +63,9 @@ export function useAppUpdater() {
    */
   async function refresh() {
     if (!supported) return;
+    const seqBefore = liveEventSeq;
     const initial = await window.desktopAPI!.updater!.getState();
-    if (!initial) return;
+    if (!initial || liveEventSeq !== seqBefore) return;
     currentVersion.value = initial.currentVersion;
     if (!initial.enabled) {
       state.value = 'disabled';
@@ -91,7 +95,7 @@ export function useAppUpdater() {
 
   /** 手动检查更新。返回是否成功发起（不代表「有更新」） */
   async function check(): Promise<boolean> {
-    if (!supported) return false;
+    if (!supported || busy.value) return false;
     const r = await window.desktopAPI!.updater!.check();
     if (!r.ok && r.error) {
       errorMessage.value = r.error;
@@ -101,7 +105,7 @@ export function useAppUpdater() {
   }
 
   async function download(): Promise<boolean> {
-    if (!supported) return false;
+    if (!supported || busy.value) return false;
     const r = await window.desktopAPI!.updater!.download();
     if (!r.ok && r.error) {
       errorMessage.value = r.error;
