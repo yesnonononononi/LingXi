@@ -1,5 +1,8 @@
 import {computed, ref} from 'vue';
 import {useSessionExecutionBinding} from './useSessionExecutionBinding';
+import {useConfirm} from './useConfirm';
+import {resolveUserFacingMessage} from '../services/interceptor';
+import {t} from '../i18n';
 import {toServerId} from '../utils/ids';
 import type {ChatSession, SessionVO} from '../types/chat';
 
@@ -20,6 +23,13 @@ export interface ChatCollaborationOptions {
   bindingLocked: () => boolean;
   /** 写接口返回的权威会话视图落回本地实体。 */
   apply: (vo: SessionVO) => void;
+  /**
+   * 尚无持久化会话时按需取/建草稿会话并激活（仅主会话视图提供；侧栏/分屏始终已有会话）。
+   *
+   * <p>与设定目标、上传附件同一口径：空白会话选团队或单 Agent 时先落草稿行，再写执行绑定，
+   * 不在前端另造本地镜像。</p>
+   */
+  ensureSession?: () => Promise<ChatSession | null>;
 }
 
 /**
@@ -36,6 +46,7 @@ export interface ChatCollaborationOptions {
 export function useChatCollaboration(options: ChatCollaborationOptions) {
   /** 执行绑定的在途槽与写入口：团队与单 Agent 共用同一份，故一并暴露给宿主。 */
   const binding = useSessionExecutionBinding({session: options.session, apply: options.apply});
+  const {notice} = useConfirm();
 
   /** 会话绑定的团队：输入区徽标的读取源，唯一真源是库里的 {@code session.team_id}。 */
   const selectedTeamId = computed<string | number | null>(() => binding.display('teamId'));
@@ -45,15 +56,32 @@ export function useChatCollaboration(options: ChatCollaborationOptions) {
   const bindingLocked = computed<boolean>(() => options.bindingLocked());
   const isTeamModalOpen = ref(false);
 
+  /** 尚无落库会话时按需拉起草稿会话；失败直接提示，不静默吞掉。 */
+  const ensureSessionReady = async (): Promise<boolean> => {
+    if (options.sessionId() !== null) return true;
+    if (!options.ensureSession) return false;
+    try {
+      const created = await options.ensureSession();
+      return created !== null && options.sessionId() !== null;
+    } catch (error) {
+      void notice(resolveUserFacingMessage(error, t('chat.input.bindingSaveFailed')));
+      return false;
+    }
+  };
+
   /**
    * 切换协作团队（null 即退出团队）。
    *
    * <p>选团队即退出单 Agent：两者互斥，落在同一笔整写里，不会出现「团队 + 单 Agent 并存」的中间态。</p>
    */
   const handleUpdateTeam = async (teamId: string | number | null): Promise<boolean> => {
-    if (options.sessionId() === null) return false;
     const id = toServerId(teamId);
-    if (!id) return binding.saveBinding({teamId: null});
+    if (!id) {
+      // 尚未落库的空白会话本来就没有绑定团队：清空操作直接视为成功，不无端建空草稿。
+      if (options.sessionId() === null) return true;
+      return binding.saveBinding({teamId: null});
+    }
+    if (!(await ensureSessionReady())) return false;
     return binding.saveBinding({teamId: id, executorAgentId: null});
   };
 
@@ -63,9 +91,12 @@ export function useChatCollaboration(options: ChatCollaborationOptions) {
    * <p>选单 Agent 即退出团队：同上，一笔整写。</p>
    */
   const handleUpdateAgent = async (agentId: string | number | null): Promise<boolean> => {
-    if (options.sessionId() === null) return false;
     const id = toServerId(agentId);
-    if (!id) return binding.saveBinding({executorAgentId: null});
+    if (!id) {
+      if (options.sessionId() === null) return true;
+      return binding.saveBinding({executorAgentId: null});
+    }
+    if (!(await ensureSessionReady())) return false;
     return binding.saveBinding({executorAgentId: id, teamId: null});
   };
 

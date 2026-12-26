@@ -322,7 +322,7 @@ const promptOptimization = usePromptOptimization(inputText, focusInput, (text: s
   // 草稿回填只是文本替换：不解析命令、不切模式、不改写内容，只收起可能挡视线的浮层。
   closeCommandLayer();
   writeInputText(text);
-});
+}, () => props.sessionId);
 const { state: confirmationState, notice } = useConfirm();
 
 // 附件管理：列表里只有草稿图片引用，上传由宿主（草稿 composable）完成
@@ -728,16 +728,12 @@ const fetchTeams = async (page = 1) => {
  * 协作团队与单 Agent 的选中态都是**纯派生**（读宿主注入的 props）＋ 只 emit。
  *
  * <p>不得再在这里存一份可写副本：副本会在切换会话 / 写接口失败时与库里分岔，
- * 界面就会说 A 队、实际按 B 队跑。互斥语义（选团队即清 Agent、反之亦然）留在 setter 里，
- * 只是改成两次 emit。</p>
+ * 界面就会说 A 队、实际按 B 队跑。互斥语义（选团队即清 Agent、反之亦然）由宿主
+ * {@code useChatCollaboration} 的单笔整写保证，这里只 emit 对应维度，避免单次点击发两次写请求。</p>
  */
 const selectedTeam = computed<string | number>({
   get: () => props.selectedTeamId ?? '',
   set: (val) => {
-    // 团队与单 Agent 互斥：选了团队就退回“未指定 Agent”
-    if (val) {
-      emit('updateAgent', null);
-    }
     emit('updateTeam', val ? val : null);
   }
 });
@@ -768,10 +764,6 @@ const fetchAgents = async (page = 1) => {
 const selectedAgent = computed<string | number>({
   get: () => props.selectedAgentId ?? '',
   set: (val) => {
-    // 单 Agent 与团队互斥：选了具体 Agent 就退出团队模式
-    if (val) {
-      emit('updateTeam', null);
-    }
     emit('updateAgent', val ? val : null);
   }
 });

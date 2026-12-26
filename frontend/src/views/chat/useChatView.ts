@@ -263,6 +263,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     session: () => currentActiveSession.value ?? undefined,
     bindingLocked: () => bindingLock.bindingLocked.value,
     apply: applySessionExecutionBinding,
+    ensureSession: () => ensureBoundSession(),
   });
   /** 当前会话绑定的团队：从会话行派生（唯一真源 {@code session.team_id}），不存在本地镜像。 */
   const selectedTeamId = collaboration.selectedTeamId;
