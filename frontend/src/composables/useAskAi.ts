@@ -18,7 +18,7 @@ import type {AskAiAnswer} from '../services/askAi';
 import {AskAiAPI} from '../services/askAi';
 import {isOk} from '../utils/api';
 import type {ContextMenuTarget} from '../utils/contextMenu';
-import {t} from '../i18n';
+import {t, useI18n} from '../i18n';
 
 /** 一轮对话：首轮没有追问文本，是右键直接问「解释这段文本」。 */
 export interface AskAiTurn {
@@ -47,7 +47,12 @@ export interface AskAiState {
 export interface AskAiContext {
   /** 来源场景标题（会话名），仅用于让解释贴合语境 */
   readonly sessionTitle: string;
+  /** 来源会话标识（可选）；供后端渲染旁路模型动态请求头 */
+  readonly sessionId?: string | null;
 }
+
+/** 界面语言：释义输出语言由它决定，不跟原文走。 */
+const {locale: uiLocale} = useI18n();
 
 /** 单例状态：整屏共用一份。 */
 const state = reactive<AskAiState>({
@@ -103,6 +108,7 @@ const resolveContext = (): AskAiContext => {
   const provided = contextProvider?.() ?? {};
   return {
     sessionTitle: overrideContext?.sessionTitle ?? provided.sessionTitle ?? '',
+    sessionId: overrideContext?.sessionId ?? provided.sessionId ?? null,
   };
 };
 
@@ -191,6 +197,8 @@ const send = async (
       fileName: target.fileName ?? null,
       conversationId: turn.conversationId ?? null,
       question: turn.question || null,
+      sessionId: context.sessionId ?? null,
+      locale: uiLocale.value,
     }, signal);
     if (current !== generation) {
       return;

@@ -19,6 +19,6 @@ public class PromptOptimizationController {
 
     @PostMapping("/optimize-prompt")
     public Result<String> optimize(@RequestBody PromptOptimizationRequest request) {
-        return Result.success(service.optimize(request.prompt()));
+        return Result.success(service.optimize(request.prompt(), request.sessionId()));
     }
 }

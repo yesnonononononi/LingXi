@@ -14,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.UUID;
 
 /** 优化只生成待确认的草稿，不进入聊天执行和工具循环。 */
 @Service
@@ -36,6 +37,17 @@ public class PromptOptimizationService {
     private final SingleTurnChat singleTurnChat;
 
     public String optimize(String prompt) {
+        return optimize(prompt, null);
+    }
+
+    /**
+     * 优化提示词草稿。
+     *
+     * @param prompt    待优化的提示词原文
+     * @param sessionId 当前会话标识（可选）；用于渲染旁路模型的动态请求头，空时回落本次请求临时标识
+     * @return 优化后的提示词正文
+     */
+    public String optimize(String prompt, String sessionId) {
         throwIf(prompt == null || prompt.isBlank(), "请输入需要优化的提示词");
         throwIf(prompt.length() > MAX_PROMPT_LENGTH, "提示词不能超过 20000 个字符，请缩短后重试");
         SettingsView settings = settingsProvider.current().orElse(null);
@@ -48,9 +60,14 @@ public class PromptOptimizationService {
                 .returnThinking(false).sendThinking(false).maxTokens(8192).timeout(Duration.ofSeconds(60)).build();
         ChatResponseEntity response;
         try {
-            // 优化入口的请求体不带会话标识，动态头（如 {{sessionId}}）无上下文可渲染，按缺值省略。
+            // 动态头（如 {{sessionId}}）优先用当前会话标识；未建会话的草稿页回落临时标识，避免依赖会话头路由的网关拒单。
+            String headerSessionId = sessionId != null && !sessionId.isBlank()
+                    ? sessionId.strip()
+                    : UUID.randomUUID().toString();
+            ModelHeaderTemplates.HeaderContext headerContext =
+                    ModelHeaderTemplates.HeaderContext.of(headerSessionId, headerSessionId, null);
             response = singleTurnChat.call(config,
-                    bypassModel.renderRequestHeaders(ModelHeaderTemplates.HeaderContext.EMPTY), SYSTEM_PROMPT, prompt);
+                    bypassModel.renderRequestHeaders(headerContext), SYSTEM_PROMPT, prompt);
         } catch (Exception error) {
             log.warn("优化提示词失败: modelId={}", selectedModelId, error);
             throw new ClientException("提示词优化失败，请检查模型连接后重试");

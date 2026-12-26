@@ -14,6 +14,8 @@ package com.summit.lx.model.application.vo;
  * @param fileName     来源文件名（带扩展名，不含目录）；仅代码来源有意义
  * @param conversationId 续聊的对话标识；空表示这是新对话
  * @param question     本轮追问；首轮可空（按「解释这段文本」处理）
+ * @param sessionId    来源会话标识（可选）；仅用于渲染旁路模型的动态请求头，缺省时回落到 {@code conversationId}
+ * @param locale       用户界面语言代码（{@code zh-CN} / {@code en-US}）；空表示未知，按原文语言解释
  */
 public record AskAiQuery(
         String selection,
@@ -23,6 +25,21 @@ public record AskAiQuery(
         String nearbyText,
         String fileName,
         String conversationId,
-        String question
+        String question,
+        String sessionId,
+        String locale
 ) {
+    /** 兼容不带来源会话标识与界面语言的调用（动态请求头回落到 {@code conversationId}，语言回落到原文语言）。 */
+    public AskAiQuery(
+            String selection,
+            String sourceKind,
+            String sourceRole,
+            String sessionTitle,
+            String nearbyText,
+            String fileName,
+            String conversationId,
+            String question
+    ) {
+        this(selection, sourceKind, sourceRole, sessionTitle, nearbyText, fileName, conversationId, question, null, null);
+    }
 }

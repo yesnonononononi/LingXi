@@ -13,6 +13,8 @@ import com.summit.lx.model.application.vo.AskAiQuery;
  * @param fileName       来源文件名（带扩展名，不含目录）
  * @param conversationId 续聊的对话标识；空表示新开一段对话
  * @param question       本轮追问；首轮可空
+ * @param sessionId      来源会话标识（可选）；用于渲染旁路模型的动态请求头
+ * @param locale         用户界面语言代码（zh-CN / en-US）；空表示按原文语言解释
  */
 public record AskAiRequest(
         String selection,
@@ -22,7 +24,9 @@ public record AskAiRequest(
         String nearbyText,
         String fileName,
         String conversationId,
-        String question
+        String question,
+        String sessionId,
+        String locale
 ) {
     /**
      * 转成应用层入参。
@@ -31,6 +35,6 @@ public record AskAiRequest(
      */
     public AskAiQuery toQuery() {
         return new AskAiQuery(selection, sourceKind, sourceRole, sessionTitle, nearbyText, fileName,
-                conversationId, question);
+                conversationId, question, sessionId, locale);
     }
 }

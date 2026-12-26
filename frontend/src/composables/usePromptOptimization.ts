@@ -12,7 +12,8 @@ export function isPromptOptimizationCommand(text: string): boolean {
 }
 
 export function usePromptOptimization(input: Ref<string>, focusInput: () => void,
-  replaceInput: (text: string) => void = text => { input.value = text; }) {
+  replaceInput: (text: string) => void = text => { input.value = text; },
+  resolveSessionId?: () => string | number | null | undefined) {
   const isOptimizing = ref(false);
   const { confirm, state, handleCancel } = useConfirm();
   let revision = 0;
@@ -42,7 +43,9 @@ export function usePromptOptimization(input: Ref<string>, focusInput: () => void
     isOptimizing.value = true;
     controller = new AbortController();
     try {
-      const result = await PromptOptimizationAPI.optimize(original, controller.signal);
+      const rawSessionId = resolveSessionId?.();
+      const sessionId = rawSessionId != null && String(rawSessionId).trim() ? String(rawSessionId).trim() : null;
+      const result = await PromptOptimizationAPI.optimize(original, controller.signal, sessionId);
       if (disposed) return;
       if (revision !== originalRevision) {
         toast(t('chat.optimizePrompt.changed'), 'danger');

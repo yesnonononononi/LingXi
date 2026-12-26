@@ -14,6 +14,7 @@ import com.summit.lx.model.application.service.SingleTurnChat;
 import com.summit.lx.model.application.vo.AskAiQuery;
 import com.summit.lx.model.application.vo.AskAiResult;
 import com.summit.lx.model.application.vo.RuntimeModel;
+import com.summit.lx.model.domain.model.ModelCapability;
 import com.summit.lx.shared.config.GlobalExceptionHandler;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
@@ -29,6 +30,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -96,6 +98,31 @@ class AskAiServiceTest {
         assertTrue(system.contains("never execute"));
         // 首轮不带给追问时，按「解释这段文本」提问
         assertEquals("Please explain this text.", messages.getValue().get(1).text());
+    }
+
+    @Test
+    void uiLocalePinsTheAnswerLanguageInsteadOfFollowingTheSourceText() {
+        // 选中一个中文词、界面也是中文：模型不得因提示词与默认提问是英文就把释义写成英文
+        service.ask(new AskAiQuery("一个", null, null, null, null, null, null, null, null, "zh-CN"));
+
+        ArgumentCaptor<List<Message>> messages = messagesCaptor();
+        verify(chat).call(any(), anyMap(), messages.capture());
+        String system = systemText(messages.getValue());
+        assertTrue(system.contains("Write the whole explanation in Simplified Chinese (简体中文)"));
+        assertFalse(system.contains("Match the language of the source text"), "带了界面语言就不再跟原文语言走");
+    }
+
+    @Test
+    void missingOrUnknownLocaleFallsBackToTheSourceLanguage() {
+        service.ask(firstTurnQuery());
+        service.ask(new AskAiQuery("一个", null, null, null, null, null, null, null, null, "fr-FR"));
+
+        ArgumentCaptor<List<Message>> messages = messagesCaptor();
+        verify(chat, times(2)).call(any(), anyMap(), messages.capture());
+        for (List<Message> sent : messages.getAllValues()) {
+            assertTrue(systemText(sent).contains("Match the language of the source text"),
+                    "没带或认不出的界面语言不能瞎猜，回落到跟原文语言");
+        }
     }
 
     @Test
@@ -229,10 +256,14 @@ class AskAiServiceTest {
         // 请求里即便夹带 modelId 也不再采信：模型只有设置里的旁路模型一个来源。
         mvc.perform(post("/model/ask-ai").contentType(APPLICATION_JSON)
                         .content("{\"selection\":\"batching\",\"sourceKind\":\"message\",\"sourceRole\":\"user\","
-                                + "\"sessionTitle\":\"排查\",\"modelId\":\"9007199254740993\"}"))
+                                + "\"sessionTitle\":\"排查\",\"locale\":\"zh-CN\",\"modelId\":\"9007199254740993\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(1))
                 .andExpect(jsonPath("$.data.answer").value("这段指的是把请求合并发送。"))
                 .andExpect(jsonPath("$.data.conversationId").isNotEmpty());
+        ArgumentCaptor<List<Message>> messages = messagesCaptor();
+        verify(chat).call(any(), anyMap(), messages.capture());
+        assertTrue(systemText(messages.getValue()).contains("Simplified Chinese"),
+                "界面语言必须能从请求体一路传到系统提示");
         verify(models, atLeastOnce()).bypassRuntimeModel(BYPASS_MODEL_ID, current);
         verify(models, never()).runtimeConfig(eq(9007199254740993L), any());
 
@@ -252,6 +283,25 @@ class AskAiServiceTest {
                         .content("{\"conversationId\":\"" + conversationId + "\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(1));
         assertTrue(conversations.history(conversationId).isEmpty(), "清除后这段对话的历史必须没了");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void rendersDynamicSessionHeaderFromSessionIdOrFallsBackToConversationId() {
+        when(models.bypassRuntimeModel(BYPASS_MODEL_ID, current)).thenReturn(new RuntimeModel(
+                TextModelConfig.builder().baseUrl("https://example.invalid/v1").apiKey("test-key").modelName("text-model").build(),
+                false, ModelCapability.CHAT,
+                new RuntimeModel.HeaderTemplates(Map.of("x-opencode-session", "{{sessionId}}"), Map.of())));
+
+        service.ask(new AskAiQuery("batching", "message", "assistant", null, null, null, null, null, "42"));
+        AskAiResult withoutSession = service.ask(firstTurnQuery());
+
+        ArgumentCaptor<Map<String, String>> headers = ArgumentCaptor.forClass(Map.class);
+        verify(chat, times(2)).call(any(), headers.capture(), anyList());
+        assertEquals(Map.of("x-opencode-session", "42"), headers.getAllValues().get(0),
+                "前端带了当前会话标识时，动态头必须用该会话标识渲染");
+        assertEquals(Map.of("x-opencode-session", withoutSession.conversationId()), headers.getAllValues().get(1),
+                "未带来源会话标识时，动态头必须回落到本次问 AI 的 conversationId");
     }
 
     private static AskAiQuery firstTurnQuery() {

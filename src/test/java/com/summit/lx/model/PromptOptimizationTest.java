@@ -15,6 +15,7 @@ import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.model.application.service.PromptOptimizationService;
 import com.summit.lx.model.application.service.SingleTurnChat;
 import com.summit.lx.model.application.vo.RuntimeModel;
+import com.summit.lx.model.domain.model.ModelCapability;
 import com.summit.lx.shared.config.GlobalExceptionHandler;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
@@ -36,6 +37,7 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
@@ -144,6 +146,26 @@ class PromptOptimizationTest {
         mvc.perform(post("/model/optimize-prompt").contentType(APPLICATION_JSON).content("{\"prompt\":\"原文\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.errMsg").value("提示词优化失败，请检查模型连接后重试"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void rendersDynamicSessionHeaderFromSessionIdOrFallsBackToGeneratedId() {
+        when(models.bypassRuntimeModel(7L, current)).thenReturn(new RuntimeModel(
+                TextModelConfig.builder().baseUrl("https://example.invalid/v1").apiKey("test-key").modelName("text-model").build(),
+                false, ModelCapability.CHAT,
+                new RuntimeModel.HeaderTemplates(Map.of("x-opencode-session", "{{sessionId}}"), Map.of())));
+
+        service.optimize("优化这段草稿", "88");
+        service.optimize("新草稿页无会话标识");
+
+        ArgumentCaptor<Map<String, String>> headers = ArgumentCaptor.forClass(Map.class);
+        verify(chat, times(2)).call(any(), headers.capture(), any(), any());
+        assertEquals(Map.of("x-opencode-session", "88"), headers.getAllValues().get(0),
+                "带了当前会话标识时，动态头必须使用该会话标识");
+        String fallback = headers.getAllValues().get(1).get("x-opencode-session");
+        assertNotNull(fallback, "未带会话标识时必须回落临时标识，不得省略会话头");
+        assertFalse(fallback.isBlank());
     }
 
     @Test

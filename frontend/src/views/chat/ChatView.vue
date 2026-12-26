@@ -871,6 +871,7 @@ const handleToggleSideChatFromSubSession = (): void => {
  */
 const releaseAskAiContext = configureAskAiContext(() => ({
   sessionTitle: currentActiveSession.value?.title ?? '',
+  sessionId: currentActiveSession.value?.id != null ? String(currentActiveSession.value.id) : null,
 }));
 
 /** 右键那一刻算页内命令：有当前会话时含侧栏对话，常驻重载页面与设置，菜单里不留灰项。 */

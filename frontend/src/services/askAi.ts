@@ -17,6 +17,10 @@ export interface AskAiQuery {
   readonly conversationId?: string | null;
   /** 本轮追问；首轮可空（后端按「解释这段文本」处理） */
   readonly question?: string | null;
+  /** 当前所在会话标识（可选）；供后端渲染旁路模型动态请求头 */
+  readonly sessionId?: string | null;
+  /** 界面语言代码（zh-CN / en-US）：模型按它输出释义，不受原文语言影响 */
+  readonly locale?: string | null;
 }
 
 /** 一次问询的结果：对话标识与本轮回答。 */
