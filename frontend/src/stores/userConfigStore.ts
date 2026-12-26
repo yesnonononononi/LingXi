@@ -31,6 +31,21 @@ import {useFontScale} from '../composables/useFontScale';
 import {DEFAULT_PROFILE_STATS, resolveProfileStats, type ProfileStatsConfig} from '../types/tokenUsage';
 
 /**
+ * 局部更新失败时的字段级回滚：只把本次 patch 涉及的键写回改动前的值，其余键保留乐观结果。
+ *
+ * @param current 乐观写入后的当前值
+ * @param previous 改动前的快照
+ * @param patch 本次提交的字段集合，决定哪些键需要回滚
+ */
+function rollbackPatchedFields<T extends object>(current: T, previous: T, patch: Partial<T>): T {
+  const next: T = {...current};
+  for (const key of Object.keys(patch) as Array<keyof T>) {
+    Object.assign(next, {[key]: previous[key]});
+  }
+  return next;
+}
+
+/**
  * UserConfigStore：全局配置的唯一真源。
  *
  * <p>对应后端单例表 {@code user_configs}（固定 {@code id=1}）。此前同一份配置散落在
@@ -698,14 +713,9 @@ export const useUserConfigStore = defineStore('userConfig', () => {
         return true;
       } catch (error) {
         console.error('保存浏览器设置失败:', error);
-        const rolledBack = {
-          ...browserSettings.value,
-          blockedDomains: [...browserSettings.value.blockedDomains],
-        } as Record<string, unknown>;
-        for (const key of Object.keys(patchPayload)) {
-          rolledBack[key] = (previous as Record<string, unknown>)[key];
-        }
-        const restored = normalizeBrowserSettings(rolledBack as Partial<BrowserSettings>);
+        const restored = normalizeBrowserSettings(
+          rollbackPatchedFields(browserSettings.value, previous, patchPayload),
+        );
         browserSettings.value = restored;
         syncBrowserSettings(restored);
         return false;
@@ -746,11 +756,9 @@ export const useUserConfigStore = defineStore('userConfig', () => {
         return true;
       } catch (error) {
         console.error('保存用量统计偏好失败:', error);
-        const rolledBack = {...profileStats.value} as Record<string, unknown>;
-        for (const key of Object.keys(patch)) {
-          rolledBack[key] = (previous as Record<string, unknown>)[key];
-        }
-        profileStats.value = resolveProfileStats(rolledBack as Partial<ProfileStatsConfig>);
+        profileStats.value = resolveProfileStats(
+          rollbackPatchedFields(profileStats.value, previous, patch),
+        );
         return false;
       } finally {
         const next = new Set(savingKeys.value);
