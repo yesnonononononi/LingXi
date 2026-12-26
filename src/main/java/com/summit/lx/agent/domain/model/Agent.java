@@ -73,13 +73,17 @@ public class Agent {
     private String avatar;
     /** 本 Agent 声明的思考强度（框架预设或自定义强度）；{@code null} 表示沿用全局设置。 */
     private String reasoningEffort;
+    /** 智能体来源分类（SYSTEM / EXTERNAL / CUSTOM）；历史缺省按结构字段归一。 */
+    private AgentKind kind;
     /**
-     * 出厂自带的 Agent 的稳定主键；用户自建的 Agent 为 {@code null}。
+     * 出厂自带的 Agent 的稳定主键（仅 {@link AgentKind#SYSTEM} 使用）；其余为 {@code null}。
      *
-     * <p>它由启动期种子写入、不可经接口修改，也是「内置禁止删除」的唯一判据：
-     * 只认身份标记，不认名字（名字允许用户改）。</p>
+     * <p>它由启动期种子写入、不可经接口修改，用于稳定定位默认智能体等系统角色
+     * （名字允许用户改，不能按名字查找）。</p>
      */
     private String builtinKey;
+    /** 外部标准 ACP 节点标识（仅 {@link AgentKind#EXTERNAL} 使用）；指向 {@code AcpPeer.peerKey}。 */
+    private String externalPeerKey;
     /**
      * 是否可作为子代理被委派。
      *
@@ -114,9 +118,36 @@ public class Agent {
     private Instant updateAt;
         private Instant createAt;
 
+    /** 返回归一后的智能体来源分类。 */
+    public AgentKind effectiveKind() {
+        return kind != null ? kind : AgentKind.fromRecord(null, builtinKey, externalPeerKey);
+    }
+
+    /** 是否为外部智能体：执行路由层的唯一分流判据。 */
+    public boolean isExternal() {
+        return effectiveKind() == AgentKind.EXTERNAL;
+    }
+
+    /** 是否为系统内置智能体。 */
+    public boolean isSystem() {
+        return effectiveKind() == AgentKind.SYSTEM;
+    }
+
     /** 是否为内置默认智能体：会话未指定执行体时唯一的执行体。 */
     public boolean isBuiltinDefault() {
-        return BUILTIN_KEY_DEFAULT.equals(builtinKey);
+        return isSystem() && BUILTIN_KEY_DEFAULT.equals(builtinKey);
+    }
+
+    /** 同步外部 ACP 节点的元数据镜像（仅外部智能体使用）。 */
+    public void syncExternalProfile(String peerKey, String name, String description, boolean enabled) {
+        if (!isExternal()) {
+            throw new ClientException("仅外部智能体支持同步外部连接配置");
+        }
+        this.externalPeerKey = peerKey;
+        this.name = (name == null || name.isBlank()) ? peerKey : name.trim();
+        this.description = description == null ? "" : description.trim();
+        this.status = enabled ? STATUS_ENABLED : 0;
+        update();
     }
 
     /** 名称必填；空白或超长一律拒绝，不静默丢弃（静默丢弃会让调用方误判为已生效）。 */

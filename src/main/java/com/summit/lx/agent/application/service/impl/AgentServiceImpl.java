@@ -9,6 +9,7 @@ import com.summit.lx.agent.application.command.AgentCommand;
 import com.summit.lx.agent.application.service.AgentService;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.agent.domain.repository.AgentRepository;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.exception.ClientException;
@@ -74,6 +75,7 @@ public class AgentServiceImpl implements AgentService {
         if (error != null) throw new ClientException(error);
         Agent agent = repository.findById(command.getId())
                 .orElseThrow(() -> new ClientException("Agent不存在: " + command.getId()));
+        throwIf(agent.isExternal(), "外部智能体请在「外部连接」设置中修改");
         repository.updateById(applyChanges(command, agent));
         return Result.success();
     }
@@ -93,6 +95,9 @@ public class AgentServiceImpl implements AgentService {
         List<Long> ids = command.getIds().stream().distinct().toList();
         List<Agent> agents = new ArrayList<>(repository.findList(ids));
         throwIf(agents.size() != ids.size(), "部分智能体不存在，请刷新列表后重试");
+        for (Agent agent : agents) {
+            throwIf(agent.isExternal(), "外部智能体「" + agent.getName() + "」不由本地基座模型驱动，请取消勾选后重试");
+        }
 
         for (Agent agent : agents) {
             agent.changeModelBinding(command.getModelId(), false);
@@ -250,9 +255,14 @@ public class AgentServiceImpl implements AgentService {
             }
             // 内置 Agent 只允许禁用与改配：删了下次启动还会被种回来，
             // 用户以为删了却看到它又出现，比直接拒掉更让人困惑。
-            if (agent.getBuiltinKey() != null) {
+            if (agent.isSystem()) {
                 blockers.add("「" + agent.getName()
                         + "」是内置智能体，不支持删除，可在「智能体」设置里禁用它或修改它的模型、提示词与工具");
+                continue;
+            }
+            if (agent.isExternal()) {
+                blockers.add("「" + agent.getName()
+                        + "」是外部智能体，请在「外部连接」设置中管理或删除");
                 continue;
             }
             if (agent.isDelegatable()) {
@@ -285,7 +295,8 @@ public class AgentServiceImpl implements AgentService {
     private AgentVO toVO(Agent model) {
         AgentVO vo = new AgentVO();
         BeanUtils.copyProperties(model, vo);
-        // 权限档位领域侧是枚举，前端只认名：类型不同，BeanUtils 拷不过来，这里显式落值。
+        // 枚举字段前端只认字符串名：类型不同，BeanUtils 拷不过来，这里显式落值。
+        vo.setKind(model.effectiveKind().name());
         vo.setPermissionMode(model.getPermissionMode() == null ? null : model.getPermissionMode().name());
         return vo;
     }
@@ -295,6 +306,7 @@ public class AgentServiceImpl implements AgentService {
         boolean followDefaultPermission = Boolean.TRUE.equals(command.getFollowDefaultPermission());
         Agent model = Agent.builder()
                 .id(command.getId())
+                .kind(AgentKind.CUSTOM)
                 .name(command.getName())
                 .modelId(followDefaultModel ? null : command.getModelId())
                 .followDefaultModel(followDefaultModel)

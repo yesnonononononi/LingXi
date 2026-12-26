@@ -57,6 +57,7 @@ const {
   isAgentSelected,
   isAgentDeletable,
   isDefaultAgent,
+  isExternalAgent,
   editingIsDefaultAgent,
   toggleDelegatable,
   toggleAgentSelection,
@@ -303,7 +304,22 @@ const avatarFallbackChar = computed(() => {
                   >
                     {{ t('settings.agents.builtinBadge') }}
                   </span>
+                  <!-- 外部智能体标记：由「外部连接」设置管理 -->
                   <span
+                    v-if="isExternalAgent(agent)"
+                    data-testid="agent-external-badge"
+                    class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
+                    :class="[
+                      isDark
+                        ? 'bg-lx-accent/15 border-lx-accent/30 text-lx-accent'
+                        : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent'
+                    ]"
+                    title="由「外部连接」设置中的 ACP 节点同步生成"
+                  >
+                    外部 ACP
+                  </span>
+                  <span
+                    v-if="!isExternalAgent(agent)"
                     class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
                     :class="[
                       isDark
@@ -336,6 +352,7 @@ const avatarFallbackChar = computed(() => {
               <!-- 操作按键 -->
               <div class="flex items-center gap-1 shrink-0">
                 <button
+                  v-if="!isExternalAgent(agent)"
                   type="button"
                   @click="startEditAgent(agent)"
                   class="p-1.5 rounded-lg text-lx-muted hover:text-lx-accent-hover transition cursor-pointer"

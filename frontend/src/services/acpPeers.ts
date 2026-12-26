@@ -28,6 +28,7 @@ export interface AcpPeerView {
   agentVersion: string | null;
   currentModel: string | null;
   availableModels: AcpModelOption[];
+  supportsImage?: boolean | null;
   lastError: string | null;
 }
 

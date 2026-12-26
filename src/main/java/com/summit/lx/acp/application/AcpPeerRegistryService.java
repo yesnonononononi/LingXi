@@ -38,22 +38,30 @@ public class AcpPeerRegistryService {
             String agentVersion,
             String currentModel,
             List<AcpClient.ModelOption> availableModels,
+            Boolean supportsImage,
             String lastError
     ) {
         static ProbeSnapshot unknown() {
-            return new ProbeSnapshot(ProbeStatus.UNKNOWN, null, null, null, null, null, List.of(), null);
+            return new ProbeSnapshot(ProbeStatus.UNKNOWN, null, null, null, null, null, List.of(), null, null);
         }
     }
 
     private final AcpPeerRepository repository;
     private final AcpClient acpClient;
+    private final ExternalAgentSyncService externalAgentSyncService;
     private final Map<String, ProbeSnapshot> lastProbeByKey = new ConcurrentHashMap<>();
 
     @Autowired
     public AcpPeerRegistryService(AcpPeerRepository repository,
-                                  @Autowired(required = false) AcpClient acpClient) {
+                                  @Autowired(required = false) AcpClient acpClient,
+                                  @Autowired(required = false) ExternalAgentSyncService externalAgentSyncService) {
         this.repository = repository;
         this.acpClient = acpClient;
+        this.externalAgentSyncService = externalAgentSyncService;
+    }
+
+    public AcpPeerRegistryService(AcpPeerRepository repository, AcpClient acpClient) {
+        this(repository, acpClient, null);
     }
 
     public record PeerView(
@@ -74,6 +82,7 @@ public class AcpPeerRegistryService {
             String agentVersion,
             String currentModel,
             List<AcpClient.ModelOption> availableModels,
+            Boolean supportsImage,
             String lastError
     ) {
     }
@@ -141,6 +150,7 @@ public class AcpPeerRegistryService {
                 .permissionPolicy(AcpPeer.PermissionPolicy.fromString(cmd.permissionPolicy()))
                 .enabled(cmd.enabled() == null || cmd.enabled())
                 .build());
+        syncExternalAgentQuietly(null, saved);
         return toView(saved);
     }
 
@@ -182,6 +192,7 @@ public class AcpPeerRegistryService {
         }
         closeSessionsQuietly(oldKey);
         closeSessionsQuietly(updated.getPeerKey());
+        syncExternalAgentQuietly(oldKey, updated);
         return toView(updated);
     }
 
@@ -192,6 +203,7 @@ public class AcpPeerRegistryService {
         if (!enabled) {
             closeSessionsQuietly(updated.getPeerKey());
         }
+        syncExternalAgentQuietly(updated.getPeerKey(), updated);
         return toView(updated);
     }
 
@@ -200,6 +212,7 @@ public class AcpPeerRegistryService {
             lastProbeByKey.remove(peer.getPeerKey());
             closeSessionsQuietly(peer.getPeerKey());
             repository.delete(peer);
+            removeExternalAgentQuietly(peer.getPeerKey());
         });
     }
 
@@ -209,18 +222,30 @@ public class AcpPeerRegistryService {
                 .orElseThrow(() -> new ClientException("未找到外部 ACP Agent: " + id));
         if (acpClient == null) {
             lastProbeByKey.put(peer.getPeerKey(), new ProbeSnapshot(
-                    ProbeStatus.ERROR, Instant.now(), null, null, null, null, List.of(), "ACP 出站客户端未就绪"));
+                    ProbeStatus.ERROR, Instant.now(), null, null, null, null, List.of(), null, "ACP 出站客户端未就绪"));
             return toView(peer);
         }
         AcpClient.ProbeResult result = acpClient.probe(peer);
         ProbeSnapshot snapshot = result.ok()
                 ? new ProbeSnapshot(ProbeStatus.READY, Instant.now(),
                         result.protocolVersion(), result.agentName(), result.agentVersion(),
-                        result.currentModel(), result.availableModels(), null)
+                        result.currentModel(), result.availableModels(), result.supportsImage(), null)
                 : new ProbeSnapshot(ProbeStatus.ERROR, Instant.now(),
-                        null, null, null, null, List.of(), result.errorMessage());
+                        null, null, null, null, List.of(), null, result.errorMessage());
         lastProbeByKey.put(peer.getPeerKey(), snapshot);
         return toView(peer);
+    }
+
+    private void syncExternalAgentQuietly(String previousPeerKey, AcpPeer peer) {
+        if (externalAgentSyncService != null) {
+            externalAgentSyncService.syncPeer(previousPeerKey, peer);
+        }
+    }
+
+    private void removeExternalAgentQuietly(String peerKey) {
+        if (externalAgentSyncService != null) {
+            externalAgentSyncService.removePeer(peerKey);
+        }
     }
 
     private void closeSessionsQuietly(String peerKey) {
@@ -259,6 +284,7 @@ public class AcpPeerRegistryService {
                 probe.agentVersion(),
                 probe.currentModel(),
                 probe.availableModels(),
+                probe.supportsImage(),
                 probe.lastError());
     }
 

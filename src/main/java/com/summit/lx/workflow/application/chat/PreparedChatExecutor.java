@@ -1,6 +1,7 @@
 package com.summit.lx.workflow.application.chat;
 
 import com.summit.core.agent.Execution;
+import com.summit.core.agent.ExecutionState;
 import com.summit.core.runtime.loop.ExecutionControl;
 import com.summit.lx.session.application.service.ModelContextService;
 import com.summit.lx.workflow.application.input.InputWakeupService;
@@ -51,6 +52,9 @@ public class PreparedChatExecutor {
     /** 轮次结束事件的发布器：用 ObjectProvider 断开「执行器 ↔ 待发送派发器」的启动期循环依赖。 */
     @Autowired
     private ObjectProvider<TurnPostEndProcessor> turnPostEnds;
+    /** 外部智能体根执行器：按 context.isExternal() 路由，缺省为空以兼容不装配 ACP 的轻量单测。 */
+    @Autowired(required = false)
+    private ExternalRootExecutor externalRootExecutor;
     private final ExecutorService executorService = Executors.newVirtualThreadPerTaskExecutor();
 
     /**
@@ -113,6 +117,10 @@ public class PreparedChatExecutor {
         }
         Long turnId = requestPreparer.commitUserMessage(context);
         RuntimeContext committed = context.withTurnId(turnId);
+        if (committed.isExternal()) {
+            requireExternalRootExecutor().admitExecution(committed);
+            return committed;
+        }
         return committed.withExecution(agentWorkflowOrchestrator.createExecution(committed));
     }
 
@@ -121,7 +129,18 @@ public class PreparedChatExecutor {
     public RuntimeContext admit(RuntimeContext context, String commandId) {
         Long turnId = requestPreparer.commitUserMessage(context, commandId, commandId);
         RuntimeContext committed = context.withTurnId(turnId);
+        if (committed.isExternal()) {
+            requireExternalRootExecutor().admitExecution(committed);
+            return committed;
+        }
         return committed.withExecution(agentWorkflowOrchestrator.createExecution(committed));
+    }
+
+    private ExternalRootExecutor requireExternalRootExecutor() {
+        if (externalRootExecutor == null) {
+            throw new IllegalStateException("外部智能体根执行器未就绪");
+        }
+        return externalRootExecutor;
     }
 
     /**
@@ -182,15 +201,37 @@ public class PreparedChatExecutor {
      * @return 本次执行的框架对象（同步入口要拿它的消息集合作返回值）
      */
     public Execution run(RuntimeContext context) {
+        if (context != null && context.isExternal()) {
+            runExternal(context);
+            return null;
+        }
         Execution result;
         try {
             result = runLocked(context);
         } catch (RuntimeException | LinkageError failure) {
-            publishTurnPostEnd(context, failure);
+            publishTurnPostEnd(context, null, failure);
             throw failure;
         }
-        publishTurnPostEnd(context, null);
+        publishTurnPostEnd(context, null, null);
         return result;
+    }
+
+    private void runExternal(RuntimeContext context) {
+        long rootSessionId = context.executionContext().rootSessionId();
+        String executionId = context.executionContext().executionId();
+        ExecutionState terminalState = null;
+        Throwable failure = null;
+        try {
+            terminalState = requireExternalRootExecutor().run(context);
+        } catch (RuntimeException | Error e) {
+            failure = e;
+            terminalState = ExecutionState.FAILED;
+            throw e;
+        } finally {
+            sessionExecutionRegistry.forceRelease(executionId);
+            sessionExecutionRegistry.finishRoot(rootSessionId, executionId);
+        }
+        publishTurnPostEnd(context, terminalState, failure);
     }
 
     /**
@@ -202,7 +243,7 @@ public class PreparedChatExecutor {
      *
      * <p>本方法绝不让异常改变 {@link #run} 的返回/抛出语义：轮次已经跑完了。</p>
      */
-    private void publishTurnPostEnd(RuntimeContext context, Throwable failure) {
+    private void publishTurnPostEnd(RuntimeContext context, ExecutionState overrideState, Throwable failure) {
         if (turnPostEnds == null) {
             return;
         }
@@ -212,9 +253,12 @@ public class PreparedChatExecutor {
                 return;
             }
             Execution execution = context.execution();
+            ExecutionState state = overrideState != null
+                    ? overrideState
+                    : (execution == null ? null : execution.getExecutionState());
             processor.publish(new TurnPostEndContext(context.executionContext().sessionId(),
                     context.executionContext().rootSessionId(), context.executionContext().executionId(),
-                    execution == null ? null : execution.getExecutionState(),
+                    state,
                     failure == null ? null : failure.getMessage()));
         } catch (RuntimeException | LinkageError publishFailure) {
             log.error("发布轮次结束事件失败: executionId={}",

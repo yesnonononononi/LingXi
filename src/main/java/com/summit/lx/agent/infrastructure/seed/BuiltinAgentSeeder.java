@@ -1,6 +1,7 @@
 package com.summit.lx.agent.infrastructure.seed;
 
 import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.agent.domain.repository.AgentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,6 +57,7 @@ public class BuiltinAgentSeeder implements ApplicationRunner {
                 // 出厂档位显式落值：不靠「空值即审批模式」的隐式缺省。
                 .permissionMode(definition.permissionMode())
                 .delegatable(definition.delegatable())
+                .kind(AgentKind.SYSTEM)
                 .builtinKey(definition.builtinKey())
                 .status(Agent.STATUS_ENABLED)
                 .build());

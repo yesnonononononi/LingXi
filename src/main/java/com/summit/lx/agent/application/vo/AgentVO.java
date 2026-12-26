@@ -1,6 +1,7 @@
 package com.summit.lx.agent.application.vo;
 
 import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.agent.domain.model.AgentKind;
 import lombok.Data;
 
 import java.util.List;
@@ -32,11 +33,25 @@ public class AgentVO {
     private Boolean followDefaultPermission;
     /** 执行时的权限档位（只读访问 / 审批模式 / 危险审批 / 完全访问）；跟随默认档位时为空 */
     private String permissionMode;
-    /** 内置 Agent 的稳定主键；用户自建的为空。前端据此展示内置徒标并隐藏删除 */
+    /** 智能体来源分类（SYSTEM / EXTERNAL / CUSTOM） */
+    private String kind;
+    /** 内置 Agent 的稳定主键（仅 SYSTEM 使用）；用户自建与外部智能体为空 */
     private String builtinKey;
+    /** 外部 ACP 节点标识（仅 EXTERNAL 使用） */
+    private String externalPeerKey;
+
+    /** 是否为外部智能体：应用路由层统一判据。 */
+    public boolean isExternal() {
+        return AgentKind.EXTERNAL.name().equals(kind);
+    }
+
+    /** 是否为系统内置智能体。 */
+    public boolean isSystem() {
+        return AgentKind.SYSTEM.name().equals(kind) || (kind == null && builtinKey != null);
+    }
 
     /** 是否为内置默认智能体：与领域模型 {@link Agent#isBuiltinDefault()} 同源。 */
     public boolean isBuiltinDefault() {
-        return Agent.BUILTIN_KEY_DEFAULT.equals(builtinKey);
+        return isSystem() && Agent.BUILTIN_KEY_DEFAULT.equals(builtinKey);
     }
 }

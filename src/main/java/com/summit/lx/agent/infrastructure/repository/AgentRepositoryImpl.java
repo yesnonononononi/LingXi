@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.ddd.infrastructure.repository.json.AbstractJsonRepository;
 import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.agent.domain.repository.AgentRepository;
 import com.summit.lx.agent.infrastructure.persistence.po.AgentPO;
 import com.summit.lx.shared.model.AgentPermissionMode;
@@ -89,6 +90,15 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                 .map(this::toModel));
     }
 
+    @Override
+    public Optional<Agent> findByExternalPeerKey(String peerKey) {
+        if (peerKey == null || peerKey.isBlank()) return Optional.empty();
+        return store.access(false, records -> records.stream()
+                .filter(po -> peerKey.equals(po.getExternalPeerKey()))
+                .findFirst()
+                .map(this::toModel));
+    }
+
     /**
      * 按标识一次删掉整批记录。
      *
@@ -124,7 +134,9 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                 .permissionMode(AgentPermissionMode.fromRecord(po.getPermissionMode()))
                 .reasoningEffort(po.getReasoningEffort())
                 .maxSteps(po.getMaxSteps())
+                .kind(AgentKind.fromRecord(po.getKind(), po.getBuiltinKey(), po.getExternalPeerKey()))
                 .builtinKey(po.getBuiltinKey())
+                .externalPeerKey(po.getExternalPeerKey())
                 .status(po.getStatus())
                 .createAt(po.getCreateTime())
                 .updateAt(po.getUpdateTime())
@@ -148,7 +160,9 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                .permissionMode(model.getPermissionMode() == null ? null : model.getPermissionMode().name())
                .reasoningEffort(model.getReasoningEffort())
                .maxSteps(model.getMaxSteps())
+               .kind(model.effectiveKind().name())
                .builtinKey(model.getBuiltinKey())
+               .externalPeerKey(model.getExternalPeerKey())
                .status(model.getStatus())
                .createTime(model.getCreateAt())
                .updateTime(model.getUpdateAt())

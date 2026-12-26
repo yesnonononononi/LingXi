@@ -8,6 +8,7 @@ import com.agentclientprotocol.sdk.spec.AcpClientTransport;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 import com.summit.lx.acp.domain.AcpPeer;
 import com.summit.lx.acp.application.port.AcpClient;
+import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.workflow.application.acp.ExternalPermissionBroker;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -76,7 +77,8 @@ public class StdioAcpClient implements AcpClient {
         AcpClientTransport create(AcpPeer peer);
     }
 
-    private record SessionKey(long rootSessionId, String peerKey) {
+    /** 远端会话复用键：按归属会话（根会话直连或独立子会话）与 peerKey 隔离上下文。 */
+    private record SessionKey(long sessionId, String peerKey) {
     }
 
     private static final class TurnContext {
@@ -103,21 +105,25 @@ public class StdioAcpClient implements AcpClient {
 
     private static final class ManagedSession {
         final SessionKey key;
+        final long rootSessionId;
         final AcpPeer peer;
         final AcpSyncClient client;
         final String remoteSessionId;
+        final boolean imageSupported;
         final AtomicReference<TurnContext> activeTurn;
         final ReentrantLock turnLock = new ReentrantLock();
         /** 单向关闭门禁：由首个关闭入口置位且不再清除；重复进入直接跳过，避免重复触发优雅关闭与重复告警。 */
         final AtomicBoolean closed = new AtomicBoolean(false);
         volatile Instant lastUsedAt = Instant.now();
 
-        ManagedSession(SessionKey key, AcpPeer peer, AcpSyncClient client,
-                       String remoteSessionId, AtomicReference<TurnContext> activeTurn) {
+        ManagedSession(SessionKey key, long rootSessionId, AcpPeer peer, AcpSyncClient client,
+                       String remoteSessionId, boolean imageSupported, AtomicReference<TurnContext> activeTurn) {
             this.key = key;
+            this.rootSessionId = rootSessionId;
             this.peer = peer;
             this.client = client;
             this.remoteSessionId = remoteSessionId;
+            this.imageSupported = imageSupported;
             this.activeTurn = activeTurn;
         }
 
@@ -168,12 +174,13 @@ public class StdioAcpClient implements AcpClient {
         Objects.requireNonNull(command, "command");
         AcpPeer peer = Objects.requireNonNull(command.peer(), "peer");
         long rootSessionId = command.rootSessionId() != null ? command.rootSessionId() : 0L;
-        SessionKey key = new SessionKey(rootSessionId, AcpPeer.normalizePeerKey(peer.getPeerKey()));
+        long effectiveSessionId = command.effectiveSessionId() != null ? command.effectiveSessionId() : rootSessionId;
+        SessionKey key = new SessionKey(effectiveSessionId, AcpPeer.normalizePeerKey(peer.getPeerKey()));
 
         ManagedSession session = sessions.get(key);
         boolean reused = session != null;
         if (session == null) {
-            session = openSession(key, peer, command.cwd());
+            session = openSession(key, rootSessionId, peer, command.cwd());
             ManagedSession previous = sessions.put(key, session);
             if (previous != null) {
                 previous.closeQuietly();
@@ -190,7 +197,7 @@ public class StdioAcpClient implements AcpClient {
             // 复用的子进程可能已意外退出或远端会话失效：清理后重建一次并重试。
             log.warn("复用的外部 ACP 子进程执行失败，重建子进程重试一次: key={}, error={}", key, firstError.toString());
             evictAndClose(key, session);
-            ManagedSession reopened = openSession(key, peer, command.cwd());
+            ManagedSession reopened = openSession(key, rootSessionId, peer, command.cwd());
             sessions.put(key, reopened);
             try {
                 return executePrompt(reopened, command);
@@ -217,6 +224,7 @@ public class StdioAcpClient implements AcpClient {
             AcpSchema.InitializeResponse init = client.initialize();
             String agentName = init.agentInfo() != null ? init.agentInfo().name() : null;
             String agentVersion = init.agentInfo() != null ? init.agentInfo().version() : null;
+            Boolean supportsImage = resolveImageSupport(init);
             String currentModel = null;
             List<ModelOption> availableModels = List.of();
             try {
@@ -234,7 +242,8 @@ public class StdioAcpClient implements AcpClient {
                 log.debug("外部 ACP Agent 握手成功但探测模型列表跳过: peerKey={}, reason={}",
                         peer.getPeerKey(), rootMessage(e));
             }
-            return ProbeResult.success(init.protocolVersion(), agentName, agentVersion, currentModel, availableModels);
+            return ProbeResult.success(init.protocolVersion(), agentName, agentVersion,
+                    currentModel, availableModels, supportsImage);
         } catch (Exception e) {
             String msg = rootMessage(e);
             log.info("外部 ACP Agent 握手测试失败: peerKey={}, command={}, error={}",
@@ -251,7 +260,7 @@ public class StdioAcpClient implements AcpClient {
             permissionBroker.cancelSession(rootSessionId);
         }
         sessions.values().stream()
-                .filter(s -> s.key.rootSessionId() == rootSessionId && s.activeTurn.get() != null)
+                .filter(s -> s.rootSessionId == rootSessionId && s.activeTurn.get() != null)
                 .forEach(this::sendCancelQuietly);
     }
 
@@ -264,10 +273,11 @@ public class StdioAcpClient implements AcpClient {
         if (permissionBroker != null) {
             permissionBroker.cancelPeerInSession(rootSessionId, normalized);
         }
-        ManagedSession target = sessions.get(new SessionKey(rootSessionId, normalized));
-        if (target != null && target.activeTurn.get() != null) {
-            sendCancelQuietly(target);
-        }
+        sessions.values().stream()
+                .filter(s -> s.rootSessionId == rootSessionId
+                        && normalized.equals(s.key.peerKey())
+                        && s.activeTurn.get() != null)
+                .forEach(this::sendCancelQuietly);
     }
 
     private void sendCancelQuietly(ManagedSession session) {
@@ -296,7 +306,7 @@ public class StdioAcpClient implements AcpClient {
         });
     }
 
-    private ManagedSession openSession(SessionKey key, AcpPeer peer, String cwd) {
+    private ManagedSession openSession(SessionKey key, long rootSessionId, AcpPeer peer, String cwd) {
         AtomicReference<TurnContext> turnRef = new AtomicReference<>();
         AcpClientTransport transport = transportFactory.create(peer);
         AcpSyncClient client = com.agentclientprotocol.sdk.client.AcpClient.sync(transport)
@@ -308,19 +318,27 @@ public class StdioAcpClient implements AcpClient {
                 .requestPermissionHandler(req -> handlePermissionRequest(peer, turnRef.get(), req))
                 .build();
         try {
-            client.initialize();
+            AcpSchema.InitializeResponse init = client.initialize();
+            boolean imageSupported = Boolean.TRUE.equals(resolveImageSupport(init));
             String effectiveCwd = (cwd == null || cwd.isBlank()) ? System.getProperty("user.dir") : cwd;
             AcpSchema.NewSessionResponse created = client.newSession(new AcpSchema.NewSessionRequest(effectiveCwd));
             if (created.sessionId().isBlank()) {
                 throw new IllegalStateException("外部 ACP Agent 未返回有效的 sessionId");
             }
             applyDefaultModelIfConfigured(client, peer, created);
-            return new ManagedSession(key, peer, client, created.sessionId(), turnRef);
+            return new ManagedSession(key, rootSessionId, peer, client, created.sessionId(), imageSupported, turnRef);
         } catch (RuntimeException e) {
             closeClientQuietly(client, key);
             throw new IllegalStateException("启动或初始化外部 ACP Agent 失败(" + peer.getPeerKey() + "): "
                     + rootMessage(e), e);
         }
+    }
+
+    private static Boolean resolveImageSupport(AcpSchema.InitializeResponse init) {
+        if (init == null || init.agentCapabilities() == null || init.agentCapabilities().promptCapabilities() == null) {
+            return null;
+        }
+        return init.agentCapabilities().promptCapabilities().image();
     }
 
     private PromptOutcome executePrompt(ManagedSession session, PromptCommand command) {
@@ -340,8 +358,7 @@ public class StdioAcpClient implements AcpClient {
             try {
                 AcpSchema.PromptResponse response;
                 try {
-                    response = session.client.prompt(
-                            AcpSchema.PromptRequest.text(session.remoteSessionId, command.promptText()));
+                    response = session.client.prompt(buildPromptRequest(session, command));
                 } catch (RuntimeException e) {
                     if (!session.activeTurn.compareAndSet(turn, null)) {
                         throw idleTimeoutException(e);
@@ -481,8 +498,36 @@ public class StdioAcpClient implements AcpClient {
         return new AcpSchema.RequestPermissionResponse(new AcpSchema.PermissionCancelled());
     }
 
+    private static AcpSchema.PromptRequest buildPromptRequest(ManagedSession session, PromptCommand command) {
+        List<PromptImage> images = command.images();
+        if (images == null || images.isEmpty()) {
+            return AcpSchema.PromptRequest.text(session.remoteSessionId, command.promptText());
+        }
+        if (!session.imageSupported) {
+            String peerName = session.peer.getName() != null && !session.peer.getName().isBlank()
+                    ? session.peer.getName() : session.peer.getPeerKey();
+            throw new ClientException("外部 ACP Agent「" + peerName + "」未声明支持图片输入");
+        }
+        List<AcpSchema.ContentBlock> blocks = new ArrayList<>(images.size() + 1);
+        if (command.promptText() != null && !command.promptText().isEmpty()) {
+            blocks.add(new AcpSchema.TextContent(command.promptText()));
+        }
+        for (PromptImage image : images) {
+            if (image == null || image.data() == null || image.data().isBlank()
+                    || image.mimeType() == null || image.mimeType().isBlank()) {
+                continue;
+            }
+            blocks.add(new AcpSchema.ImageContent("image", image.data(), image.mimeType(), image.uri(), null, null));
+        }
+        if (blocks.isEmpty()) {
+            blocks.add(new AcpSchema.TextContent(""));
+        }
+        return new AcpSchema.PromptRequest(session.remoteSessionId, blocks);
+    }
+
     private static boolean isNonRetryablePromptFailure(RuntimeException error) {
-        return error instanceof IdleTimeoutException
+        return error instanceof ClientException
+                || error instanceof IdleTimeoutException
                 || error instanceof AcpTimeoutException
                 || error instanceof CancellationException;
     }

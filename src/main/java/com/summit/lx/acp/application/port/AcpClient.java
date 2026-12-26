@@ -72,7 +72,18 @@ public interface AcpClient {
         }
     }
 
-    /** 一次出站标准 ACP 委派命令。 */
+    /** 随提示发送给外部 ACP Agent 的图片负载（标准 ACP ImageContent）。 */
+    record PromptImage(
+            String data,
+            String mimeType,
+            String uri
+    ) {
+        public PromptImage(String data, String mimeType) {
+            this(data, mimeType, null);
+        }
+    }
+
+    /** 一次出站标准 ACP 委派或直连命令。 */
     record PromptCommand(
             Long rootSessionId,
             Long sessionId,
@@ -81,24 +92,26 @@ public interface AcpClient {
             AcpPeer peer,
             String cwd,
             String promptText,
+            List<PromptImage> images,
             SessionUpdateListener listener
     ) {
         public PromptCommand {
+            images = images == null ? List.of() : List.copyOf(images);
             listener = listener == null ? SessionUpdateListener.NOOP : listener;
+        }
+
+        public PromptCommand(Long rootSessionId, Long sessionId, Long executionId, Long turnId,
+                             AcpPeer peer, String cwd, String promptText,
+                             SessionUpdateListener listener) {
+            this(rootSessionId, sessionId, executionId, turnId, peer, cwd, promptText, List.of(), listener);
         }
 
         public PromptCommand(Long rootSessionId, Long executionId, Long turnId,
                              AcpPeer peer, String cwd, String promptText) {
-            this(rootSessionId, rootSessionId, executionId, turnId, peer, cwd, promptText, SessionUpdateListener.NOOP);
+            this(rootSessionId, rootSessionId, executionId, turnId, peer, cwd, promptText, List.of(), SessionUpdateListener.NOOP);
         }
 
-        public PromptCommand(Long rootSessionId, Long executionId, Long turnId,
-                             AcpPeer peer, String cwd, String promptText,
-                             SessionUpdateListener listener) {
-            this(rootSessionId, rootSessionId, executionId, turnId, peer, cwd, promptText, listener);
-        }
-
-        /** 返回审批卡片与执行归属会话（异步子代理为子会话，同步调用退回根会话）。 */
+        /** 返回审批卡片与执行归属会话（异步子代理为子会话，根会话直连与同步调用归属根会话）。 */
         public Long effectiveSessionId() {
             return sessionId != null ? sessionId : rootSessionId;
         }
@@ -143,6 +156,7 @@ public interface AcpClient {
             String agentVersion,
             String currentModel,
             List<ModelOption> availableModels,
+            Boolean supportsImage,
             String errorMessage
     ) {
         public ProbeResult {
@@ -150,16 +164,18 @@ public interface AcpClient {
         }
 
         public static ProbeResult success(Integer protocolVersion, String agentName, String agentVersion) {
-            return new ProbeResult(true, protocolVersion, agentName, agentVersion, null, List.of(), null);
+            return new ProbeResult(true, protocolVersion, agentName, agentVersion, null, List.of(), null, null);
         }
 
         public static ProbeResult success(Integer protocolVersion, String agentName, String agentVersion,
-                                          String currentModel, List<ModelOption> availableModels) {
-            return new ProbeResult(true, protocolVersion, agentName, agentVersion, currentModel, availableModels, null);
+                                          String currentModel, List<ModelOption> availableModels,
+                                          Boolean supportsImage) {
+            return new ProbeResult(true, protocolVersion, agentName, agentVersion,
+                    currentModel, availableModels, supportsImage, null);
         }
 
         public static ProbeResult failure(String errorMessage) {
-            return new ProbeResult(false, null, null, null, null, List.of(), errorMessage);
+            return new ProbeResult(false, null, null, null, null, List.of(), null, errorMessage);
         }
     }
 

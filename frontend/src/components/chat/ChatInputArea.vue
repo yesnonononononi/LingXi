@@ -815,6 +815,7 @@ interface AgentItem {
   modelId?: string | number;
   followDefaultModel?: boolean;
   avatar?: string;
+  kind?: string | null;
   builtinKey?: string | null;
 }
 
@@ -828,15 +829,27 @@ const DEFAULT_AGENT_BUILTIN_KEY = 'default';
 
 const allAgentsList = computed<AgentItem[]>(() => {
   const list = props.agents && props.agents.length > 0 ? props.agents : localAgents.value;
-  return list.map(a => ({
-    id: a.id,
-    name: a.name || `Agent #${a.id}`,
-    description: a.description || (a.modelId ? t('session.modelFallback', { id: a.modelId }) : ''),
-    modelId: a.modelId,
-    followDefaultModel: a.followDefaultModel,
-    avatar: a.avatar,
-    builtinKey: a.builtinKey
-  }));
+  return list
+    .filter(a => !(a.kind === 'EXTERNAL' && a.status === 0))
+    .map(a => ({
+      id: a.id,
+      name: a.name || `Agent #${a.id}`,
+      description: a.description || (a.kind === 'EXTERNAL' ? '外部 ACP 智能体' : (a.modelId ? t('session.modelFallback', { id: a.modelId }) : '')),
+      modelId: a.modelId,
+      followDefaultModel: a.followDefaultModel,
+      avatar: a.avatar,
+      kind: a.kind,
+      builtinKey: a.builtinKey
+    }));
+});
+
+/** 当前会话是否选中了外部 ACP 智能体。 */
+const isExternalAgentSelected = computed<boolean>(() => {
+  const agentId = props.selectedAgentId;
+  if (agentId == null || agentId === '') return false;
+  const list = props.agents && props.agents.length > 0 ? props.agents : localAgents.value;
+  const found = list.find(a => String(a.id) === String(agentId));
+  return found?.kind === 'EXTERNAL';
 });
 
 const filteredAgentList = computed<AgentItem[]>(() => {
@@ -1027,6 +1040,13 @@ const drivenModel = computed<{ text: string; tip: string; missing: boolean } | n
     const agentList = props.agents && props.agents.length > 0 ? props.agents : localAgents.value;
     const agent = agentList.find(a => String(a.id) === String(agentId));
     if (agent?.builtinKey === DEFAULT_AGENT_BUILTIN_KEY) return null;
+    if (agent?.kind === 'EXTERNAL') {
+      return {
+        text: `${agent.name} · ACP`,
+        tip: '由外部 ACP 智能体驱动，模型与执行参数在「外部连接」设置中管理',
+        missing: false,
+      };
+    }
     const agentName = agent?.name || t('chat.input.modelAgentFallback');
     return describe(agentName, agent?.modelId, agent?.followDefaultModel, t('chat.input.modelSourceAgent'));
   }
@@ -1103,7 +1123,7 @@ const buildInputActionContext = (): CommandActionContext => ({
 
 const allCommands = computed<CommandItem[]>(() => {
   const builtinCommands: CommandItem[] = [
-  {
+  ...(!isExternalAgentSelected.value ? [{
     id: 'plan',
     name: 'plan',
     desc: t('chat.command.plan'),
@@ -1113,7 +1133,7 @@ const allCommands = computed<CommandItem[]>(() => {
       // 不写任何会话级 / 回合级持久状态，也不碰用户已写的正文。
       insertPlanPrefix();
     }
-  },  {
+  }] : []),  {
     id: 'goal',
     name: 'goal',
     desc: t('chat.command.goal'),
@@ -2547,6 +2567,12 @@ defineExpose({
               >{{ agent.avatar }}</span>
               <span class="font-medium truncate text-lx-primary">
                 {{ agent.name }}
+              </span>
+              <span
+                v-if="agent.kind === 'EXTERNAL'"
+                class="px-1.5 py-0.5 rounded text-[10px] leading-none font-medium shrink-0 bg-lx-accent/15 text-lx-accent"
+              >
+                外部
               </span>
             </span>
             <div class="flex items-center gap-2 overflow-hidden justify-end flex-1 min-w-0">

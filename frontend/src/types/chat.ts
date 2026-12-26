@@ -1168,8 +1168,12 @@ export interface AgentVO {
    * <p>继承口径：子执行继承主会话（父执行）的生效档位，主会话继承「默认智能体」的档位。</p>
    */
   permissionMode?: AgentPermissionMode | string | null;
-  /** 内置智能体的稳定主键；用户自建的为空，前端据此展示徽标并隐藏删除 */
+  /** 智能体来源分类（SYSTEM / EXTERNAL / CUSTOM） */
+  kind?: 'SYSTEM' | 'EXTERNAL' | 'CUSTOM' | string | null;
+  /** 内置智能体的稳定主键（仅 SYSTEM 使用）；用户自建与外部智能体为空 */
   builtinKey?: string | null;
+  /** 外部 ACP 节点标识（仅 EXTERNAL 使用） */
+  externalPeerKey?: string | null;
 }
 
 /** Team 视图对象 (对应后端 TeamVO) */

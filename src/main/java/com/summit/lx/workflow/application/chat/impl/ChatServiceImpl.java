@@ -72,7 +72,8 @@ public class ChatServiceImpl implements ChatService {
         // 单飞校验前置到请求线程，且**先于用户消息落库**：冲突时执行尚未开始，
         // 用户消息也还没写进历史，不会留下「有提问、无执行、无错误」的孤行。
         beginRoot(context.executionContext().rootSessionId(), context.executionContext().executionId());
-        return Result.success(executePrepared(context, command.commandId()).getMessages().toString());
+        Execution execution = executePrepared(context, command.commandId());
+        return Result.success(execution == null ? "" : execution.getMessages().toString());
     }
 
     /**

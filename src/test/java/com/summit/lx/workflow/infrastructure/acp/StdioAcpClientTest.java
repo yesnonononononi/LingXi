@@ -210,7 +210,7 @@ class StdioAcpClientTest {
             List<String> textChunks = new CopyOnWriteArrayList<>();
             List<String> thoughtChunks = new CopyOnWriteArrayList<>();
             AcpClient.PromptOutcome outcome = client.prompt(new AcpClient.PromptCommand(
-                    7001L, 8001L, 9001L, peer, "/repo", "ping",
+                    7001L, 7001L, 8001L, 9001L, peer, "/repo", "ping",
                     new AcpClient.SessionUpdateListener() {
                         @Override
                         public void onTextChunk(String text) {
@@ -460,7 +460,7 @@ class StdioAcpClientTest {
             List<AcpClient.ToolCallUpdate> started = new CopyOnWriteArrayList<>();
             List<AcpClient.ToolCallUpdate> completed = new CopyOnWriteArrayList<>();
             AcpClient.PromptOutcome outcome = client.prompt(new AcpClient.PromptCommand(
-                    7101L, 8101L, 9101L, peer, "/repo", "read readme",
+                    7101L, 7101L, 8101L, 9101L, peer, "/repo", "read readme",
                     new AcpClient.SessionUpdateListener() {
                         @Override
                         public void onToolCall(AcpClient.ToolCallUpdate update) {
@@ -524,7 +524,7 @@ class StdioAcpClientTest {
             List<AcpClient.ToolCallUpdate> started = new CopyOnWriteArrayList<>();
             List<AcpClient.ToolCallUpdate> completed = new CopyOnWriteArrayList<>();
             AcpClient.PromptOutcome outcome = client.prompt(new AcpClient.PromptCommand(
-                    7201L, 8201L, 9201L, peer, "/repo", "run",
+                    7201L, 7201L, 8201L, 9201L, peer, "/repo", "run",
                     new AcpClient.SessionUpdateListener() {
                         @Override
                         public void onToolCall(AcpClient.ToolCallUpdate update) {
@@ -577,7 +577,7 @@ class StdioAcpClientTest {
                     .build();
             List<AcpClient.ToolCallUpdate> completed = new CopyOnWriteArrayList<>();
             AcpClient.PromptOutcome outcome = client.prompt(new AcpClient.PromptCommand(
-                    7301L, 8301L, 9301L, peer, "/repo", "run",
+                    7301L, 7301L, 8301L, 9301L, peer, "/repo", "run",
                     new AcpClient.SessionUpdateListener() {
                         @Override
                         public void onToolCallCompleted(AcpClient.ToolCallUpdate update) {

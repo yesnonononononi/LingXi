@@ -24,6 +24,9 @@ public interface AgentRepository extends RepositoryTemplate<Agent, Long> {
     /** 按内置主键查出厂自带的 Agent；启动期种子靠它判重。 */
     Optional<Agent> findByBuiltinKey(String builtinKey);
 
+    /** 按外部 ACP 节点标识查外部智能体镜像；同步与启动期对齐靠它判重。 */
+    Optional<Agent> findByExternalPeerKey(String peerKey);
+
     /**
      * 内置默认智能体：未指定执行体的会话由它执行。
      *

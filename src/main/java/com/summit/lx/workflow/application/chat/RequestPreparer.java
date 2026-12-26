@@ -390,9 +390,22 @@ public class RequestPreparer {
         // 执行绑定一次性解析：身份（团队指挥者 > 会话执行体 > 默认智能体）与档位（任务覆写 > 执行体的权限档位；/plan 轮次收口为只读访问）。
         ResolvedBinding binding = resolveBinding(session, overrides, command.plan());
         Long effectiveTeamId = session == null ? null : session.getTeamId();
+        AgentVO executor = binding.agentId() == null ? null : agentService.findById(binding.agentId()).getData();
+        boolean externalRoot = executor != null && executor.isExternal();
+        AcpPeer externalPeer = null;
+        if (externalRoot) {
+            throwIf(effectiveTeamId != null, "外部智能体暂不支持作为团队指挥者执行");
+            throwIf(command.plan(), "外部智能体暂不支持 /plan 规划模式");
+            throwIf(resendSnapshot != null, "外部智能体会话暂不支持编辑重发");
+            throwIf(overrides.unattended(), "外部智能体暂不支持无人值守任务");
+            throwIf(acpPeerRegistryService == null, "外部 ACP 服务未就绪");
+            externalPeer = acpPeerRegistryService.requireDelegatable(executor.getExternalPeerKey());
+        }
 
-        // 绑定执行身份并回落模型：team → 指挥者；model → 会话级覆写 → agent 配置 → 单例设置。
-        ChatCommand effective = effectiveCommand(command, session, settings, binding, effectiveTeamId);
+        // 绑定执行身份并回落模型：外部智能体不由本地基座模型驱动，跳过本地模型解析。
+        ChatCommand effective = externalRoot
+                ? command
+                : effectiveCommand(command, session, settings, binding, effectiveTeamId);
 
         String cwd;
         if (session == null) {
@@ -428,11 +441,18 @@ public class RequestPreparer {
         // 用户消息在会话确定之后才构造：草稿图片按 sessionId 组织，会话还不存在时无从解析。
         BuiltUserMessage built = buildUserMessageWithAttachments(effective, images, preparedSessionId);
         UserMessageEntity modelUserMessage = built.modelEntity();
-        // 模型连接与识图声明只解析一次：带图请求的准入判定与下面的 RunProfile 共用这一份快照。
-        RuntimeModel runtimeModel = rootModel(effective.modelId(), settings);
-        // Agent 声明的思考强度随请求透传（请求值压过模型配置里的全局设置），不进冻结的模型配置修订。
-        String reasoningEffort = agentReasoningEffort(binding.agentId());
-        requireVisionForImages(runtimeModel.vision(), modelUserMessage);
+        // 模型连接与识图声明只解析一次：外部智能体跳过本地模型与本地识图校验（图片能力由 ACP 握手协商校验）。
+        RuntimeContext.RunProfile.ModelBinding modelBinding;
+        if (externalRoot) {
+            modelBinding = new RuntimeContext.RunProfile.ModelBinding(null, true);
+        } else {
+            RuntimeModel runtimeModel = rootModel(effective.modelId(), settings);
+            // Agent 声明的思考强度随请求透传（请求值压过模型配置里的全局设置），不进冻结的模型配置修订。
+            String reasoningEffort = agentReasoningEffort(binding.agentId());
+            requireVisionForImages(runtimeModel.vision(), modelUserMessage);
+            modelBinding = new RuntimeContext.RunProfile.ModelBinding(runtimeModel.textConfig(), runtimeModel.vision(),
+                    runtimeModel.headerTemplates(), reasoningEffort);
+        }
         // 重发：基线来自目标轮次的历史快照；常规请求：基线来自当前模型上下文。
         List<Message> messageList = baseline != null
                 ? new ArrayList<>(baseline)
@@ -453,12 +473,11 @@ public class RequestPreparer {
                 executionContext,
                 // （子代理委派赖以解析的 lingxi.team_id 因此在新执行快照中不缺）；
                 // 执行身份已在 resolveBinding 里定下：未指定执行体就是内置默认智能体。
-                new RuntimeContext.AgentSelection(binding.agentId(), effectiveTeamId),
+                new RuntimeContext.AgentSelection(binding.agentId(), effectiveTeamId, externalPeer),
                 RuntimeContext.SessionBinding.beforeAdmission(session, spec),
                 // 模型连接与识图声明来自同一份配置快照；意图与调度各自成组。
                 new RuntimeContext.RunProfile(
-                        new RuntimeContext.RunProfile.ModelBinding(runtimeModel.textConfig(), runtimeModel.vision(),
-                                runtimeModel.headerTemplates(), reasoningEffort),
+                        modelBinding,
                         new RuntimeContext.RunProfile.IntentProfile(permissionMode, effective.plan()),
                         new RuntimeContext.RunProfile.ScheduleBinding(overrides.unattended(), overrides.scheduledTaskId())),
                 // 用户消息此刻**还没有落库**：调用方先取运行资格，再调 commitUserMessage。
@@ -542,10 +561,12 @@ public class RequestPreparer {
         String declaredEffort = context.profile().model().reasoningEffort();
         String reasoningEffort = declaredEffort != null ? declaredEffort
                 : modelConfig == null ? null : modelConfig.getReasoningEffort();
-        // 框架配置不再带 provider 名，提供方一列只对历史轮次有意义；新轮次如实留空。
-        TurnModelSnapshot model = modelConfig == null
-                ? TurnModelSnapshot.of(null, null, null)
-                : TurnModelSnapshot.of(modelConfig.getModelName(), null, reasoningEffort);
+        // 外部智能体按远端默认模型留痕；本地执行保持原有模型名口径。
+        TurnModelSnapshot model = context.isExternal()
+                ? TurnModelSnapshot.of(context.externalPeer().effectiveDefaultModel(), null, null)
+                : (modelConfig == null
+                        ? TurnModelSnapshot.of(null, null, null)
+                        : TurnModelSnapshot.of(modelConfig.getModelName(), null, reasoningEffort));
 
         long rootSessionId = executionContext.sessionId();
         // 目标在受理这一刻定死：之后目标被重设，不影响这条消息的历史归属。
@@ -804,9 +825,12 @@ public class RequestPreparer {
         return workspace;
     }
 
-    /** 运行配置必须在受理前冻结并提交，恢复只能引用已提交的配置版本。 */
+    /** 运行配置必须在受理前冻结并提交，恢复只能引用已提交的配置版本；外部智能体跳过本地模型与 MCP 冻结。 */
     public void freezeRuntimeConfigurations(RuntimeContext context) {
         throwIf(context == null || context.executionContext() == null, "运行上下文不能为空");
+        if (context.isExternal()) {
+            return;
+        }
         runtimeConfigurations.freezeModel(context.executionContext().modelConfigId(), context.modelConfig());
         runtimeConfigurations.freezeMcp(mcpService.currentConfig());
     }

@@ -79,8 +79,11 @@ export function useAgentsTab() {
   const isApplyingBatchModel = ref(false);
   const isBatchDeleting = ref(false);
 
-  /** 可删判据与后端同源：内置与通用子代理都不可删，单条删除入口对它们不出现。 */
-  const isAgentDeletable = (agent: AgentVO): boolean => !agent.builtinKey && !agent.delegatable;
+  /** 是否为外部 ACP 智能体：由「外部连接」设置统一管理，不在 Agent 页编辑或删除。 */
+  const isExternalAgent = (agent: AgentVO): boolean => agent.kind === 'EXTERNAL';
+
+  /** 可删判据与后端同源：内置、外部智能体与通用子代理都不可删，单条删除入口对它们不出现。 */
+  const isAgentDeletable = (agent: AgentVO): boolean => !agent.builtinKey && !isExternalAgent(agent) && !agent.delegatable;
 
   /** 是否为内置默认智能体：它就是会话自己，不可禁用、删除或设为通用子代理。 */
   const isDefaultAgent = (agent: AgentVO): boolean => agent.builtinKey === DEFAULT_AGENT_BUILTIN_KEY;
@@ -614,6 +617,7 @@ export function useAgentsTab() {
     isAgentSelected,
     isAgentDeletable,
     isDefaultAgent,
+    isExternalAgent,
     editingIsDefaultAgent,
     toggleDelegatable,
     toggleAgentSelection,

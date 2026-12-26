@@ -5,6 +5,7 @@ import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.workspace.WorkspaceSpec;
+import com.summit.lx.acp.domain.AcpPeer;
 import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.session.domain.model.ChatInputSchema;
 import com.summit.lx.session.domain.model.MessageAttachment;
@@ -34,12 +35,22 @@ public record RuntimeContext(
         ContextPayload payload
 ) {
 
-    /** 谁在跑：团队优先于单 Agent，两者都为空表示裸模型。 */
-    public record AgentSelection(Long agentId, Long teamId) {
+    /** 谁在跑：团队优先于单 Agent；外部智能体携带对应的 {@link AcpPeer} 供路由层直接分发。 */
+    public record AgentSelection(Long agentId, Long teamId, AcpPeer externalPeer) {
+
+        /** 本地 Agent 或协作团队（非外部智能体）。 */
+        public AgentSelection(Long agentId, Long teamId) {
+            this(agentId, teamId, null);
+        }
 
         /** 裸模型：没有绑定的 Agent，也没有协作团队。 */
         public static AgentSelection none() {
-            return new AgentSelection(null, null);
+            return new AgentSelection(null, null, null);
+        }
+
+        /** 是否由外部 ACP 智能体执行。 */
+        public boolean isExternal() {
+            return externalPeer != null;
         }
     }
 
@@ -239,6 +250,16 @@ public record RuntimeContext(
 
     public Long teamId() {
         return agent.teamId();
+    }
+
+    /** 是否由外部智能体执行（应用路由层统一分流判据）。 */
+    public boolean isExternal() {
+        return agent != null && agent.isExternal();
+    }
+
+    /** 外部智能体对应的 ACP 节点；本地执行为 {@code null}。 */
+    public AcpPeer externalPeer() {
+        return agent == null ? null : agent.externalPeer();
     }
 
     public SessionVO session() {

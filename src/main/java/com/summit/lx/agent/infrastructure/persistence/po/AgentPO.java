@@ -44,8 +44,12 @@ public class AgentPO {
     private String permissionMode;
     /** 本 Agent 声明的思考强度（none/low/medium/high/xhigh/max）；空表示沿用全局设置 */
     private String reasoningEffort;
-    /** 内置 Agent 的稳定主键；用户自建的为空。只由启动期种子写入，不经接口修改 */
+    /** 智能体分类（SYSTEM / EXTERNAL / CUSTOM）；历史记录为空时读取按 builtinKey 归一 */
+    private String kind;
+    /** 内置 Agent 的稳定主键（仅 SYSTEM 使用）；只由启动期种子写入，不经接口修改 */
     private String builtinKey;
+    /** 外部 ACP 节点稳定标识（仅 EXTERNAL 使用）；指向 AcpPeer.peerKey */
+    private String externalPeerKey;
     /** 本 Agent 单次执行的最大模型轮数；空表示未声明，沿用框架默认（500） */
     private Integer maxSteps;
     private Integer status;

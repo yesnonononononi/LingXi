@@ -36,7 +36,7 @@ import java.util.Objects;
  * 经 {@link RuntimeEventPublisher} 分发工具开始/结束事件，并在段收口或轮次结束时写入会话转录。
  */
 @Slf4j
-final class ExternalTurnRecorder {
+public final class ExternalTurnRecorder {
 
     static final int MAX_TOOL_CALL_ID_LENGTH = 128;
     static final int MAX_TOOL_NAME_LENGTH = 255;
@@ -61,7 +61,7 @@ final class ExternalTurnRecorder {
      * @param agentId             外部代理标识（写入流式分片事件）
      * @param eventMeta           事件归属元数据快照（含 rootSessionId / sessionId / turnId）
      */
-    record TurnScope(
+    public record TurnScope(
             Long rootSessionId,
             Long childSessionId,
             long childExecutionId,
@@ -70,13 +70,13 @@ final class ExternalTurnRecorder {
             String agentId,
             Map<String, Object> eventMeta
     ) {
-        TurnScope {
+        public TurnScope {
             eventMeta = eventMeta == null ? Map.of() : Map.copyOf(eventMeta);
         }
     }
 
     /** 构建 {@link ExternalTurnRecorder} 的构建器。 */
-    static final class Builder {
+    public static final class Builder {
         private RuntimeEventPublisher runtimeEvents;
         private AgentStreamListener streamListener = NOOP_STREAM_LISTENER;
         private ConversationTranscriptService transcriptService;
@@ -85,32 +85,32 @@ final class ExternalTurnRecorder {
         private Builder() {
         }
 
-        Builder runtimeEvents(RuntimeEventPublisher runtimeEvents) {
+        public Builder runtimeEvents(RuntimeEventPublisher runtimeEvents) {
             this.runtimeEvents = runtimeEvents;
             return this;
         }
 
-        Builder streamListener(AgentStreamListener streamListener) {
+        public Builder streamListener(AgentStreamListener streamListener) {
             this.streamListener = streamListener == null ? NOOP_STREAM_LISTENER : streamListener;
             return this;
         }
 
-        Builder transcriptService(ConversationTranscriptService transcriptService) {
+        public Builder transcriptService(ConversationTranscriptService transcriptService) {
             this.transcriptService = transcriptService;
             return this;
         }
 
-        Builder scope(TurnScope scope) {
+        public Builder scope(TurnScope scope) {
             this.scope = scope;
             return this;
         }
 
-        ExternalTurnRecorder build() {
+        public ExternalTurnRecorder build() {
             return new ExternalTurnRecorder(this);
         }
     }
 
-    static Builder builder() {
+    public static Builder builder() {
         return new Builder();
     }
 
@@ -186,7 +186,7 @@ final class ExternalTurnRecorder {
     }
 
     /** 记录一段正文分片，若当前段已发起过工具则先收口旧段并切到新段；首段正文前收口未完思考。返回本分片所属段 responseId。 */
-    synchronized String recordText(String chunk) {
+    public synchronized String recordText(String chunk) {
         if (finished || chunk == null || chunk.isEmpty()) {
             return null;
         }
@@ -206,7 +206,7 @@ final class ExternalTurnRecorder {
     }
 
     /** 记录一段思考分片，若当前段已发起过工具或已输出过正文则先收口旧段并切到新段；返回本分片所属段 responseId。 */
-    synchronized String recordThought(String chunk) {
+    public synchronized String recordThought(String chunk) {
         if (finished || chunk == null || chunk.isEmpty()) {
             return null;
         }
@@ -225,7 +225,7 @@ final class ExternalTurnRecorder {
     }
 
     /** 记录一次工具调用开始并绑定到当前段；首条工具前收口当前段尚未结束的思考与正文，随后发布开始事件。 */
-    synchronized void start(AcpClient.ToolCallUpdate update) {
+    public synchronized void start(AcpClient.ToolCallUpdate update) {
         if (finished || update == null || update.toolCallId() == null || update.toolCallId().isBlank()) {
             return;
         }
@@ -257,7 +257,7 @@ final class ExternalTurnRecorder {
     }
 
     /** 记录一次工具调用结束；仍使用开始所属段的 responseId 与 requestIndex，并在段已收口时补写工具结果行。 */
-    synchronized void complete(AcpClient.ToolCallUpdate update) {
+    public synchronized void complete(AcpClient.ToolCallUpdate update) {
         if (update == null || update.toolCallId() == null || update.toolCallId().isBlank()) {
             return;
         }
@@ -311,7 +311,7 @@ final class ExternalTurnRecorder {
     }
 
     /** 收口当前在飞段并结束本轮记录；异常/取消路径传入 {@code true} 以丢弃在飞正文与思考但保留工具请求与已完成工具行。 */
-    synchronized void finish(boolean dropInFlightText) {
+    public synchronized void finish(boolean dropInFlightText) {
         if (finished) {
             return;
         }
