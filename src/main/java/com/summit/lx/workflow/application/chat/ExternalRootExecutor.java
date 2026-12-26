@@ -14,6 +14,7 @@ import com.summit.lx.session.application.convert.UserImageViewAssembler;
 import com.summit.lx.session.application.service.ConversationTranscriptService;
 import com.summit.lx.turn.application.service.ChatTurnService;
 import com.summit.lx.workflow.application.acp.ExternalCollaborationBootstrapFactory;
+import com.summit.lx.workflow.application.acp.ExternalCollaborationPolicy;
 import com.summit.lx.workflow.application.acp.ExternalTurnLifecycle;
 import com.summit.lx.workflow.application.input.ExternalAutoRoundPolicy;
 import com.summit.lx.workflow.application.input.PendingInputTexts;
@@ -56,8 +57,10 @@ public class ExternalRootExecutor implements RootAgentExecutionStrategy {
     private final AgentEventListener agentEventListener;
     private final RuntimeEventPublisher runtimeEventPublisher;
     private final ExternalTurnLifecycle turnLifecycle;
-    @Autowired(required = false)
+    @Autowired
     private ExternalCollaborationBootstrapFactory collaborationBootstrap;
+    @Autowired
+    private ExternalCollaborationPolicy collaborationPolicy;
     @Autowired
     private ExternalAutoRoundPolicy externalAutoRounds;
     @Autowired(required = false)
@@ -106,10 +109,7 @@ public class ExternalRootExecutor implements RootAgentExecutionStrategy {
 
     @Override
     public boolean shouldWakeupPendingInput(RuntimeContext context) {
-        if (collaborationBootstrap != null) {
-            return collaborationBootstrap.allowsExternalAutoWakeup(context);
-        }
-        return context != null && context.isExternalTeamCommander();
+        return collaborationPolicy.allowsExternalAutoWakeup(context);
     }
 
     @Override
@@ -180,9 +180,8 @@ public class ExternalRootExecutor implements RootAgentExecutionStrategy {
             AcpClient.PromptCommand promptCommand = new AcpClient.PromptCommand(
                     rootSessionId, sessionId, executionId, turnId,
                     peer, ec.cwd(), promptText, extractPromptImages(context), streamListener);
-            AcpClient.SessionBootstrap bootstrap = collaborationBootstrap == null
-                    ? AcpClient.SessionBootstrap.NONE
-                    : collaborationBootstrap.buildBootstrap(context, historyRevision, resolveServerPort());
+            AcpClient.SessionBootstrap bootstrap = collaborationBootstrap.buildBootstrap(
+                    context, historyRevision, resolveServerPort());
             AcpClient.PromptOutcome outcome = bootstrap == AcpClient.SessionBootstrap.NONE
                     ? acpClient.prompt(promptCommand)
                     : acpClient.prompt(promptCommand, bootstrap);

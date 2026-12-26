@@ -21,6 +21,7 @@ import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
 import com.summit.lx.user_configs.domain.model.UserConfig;
+import com.summit.lx.workflow.application.acp.ExternalCollaborationPolicy;
 import com.summit.lx.workflow.infrastructure.harness.agent.SubAgent;
 import com.summit.lx.workflow.infrastructure.policy.SkillRootResolver;
 import org.junit.jupiter.api.Test;
@@ -70,7 +71,8 @@ class AgentWorkflowOrchestratorPromptTest {
                 .runtimeConfigurations(RuntimeConfigurationTestSupport.create())
                 .settingsProvider(settings)
                 .build();
-        return new AgentWorkflowOrchestratorImpl(subAgent, teamService, withSwitch, agentService, settings);
+        return new AgentWorkflowOrchestratorImpl(subAgent, teamService, withSwitch, agentService,
+                new ExternalCollaborationPolicy(settings));
     }
 
     /** 内置默认智能体：出厂空人设（个性化由全局偏好承载）+ 基础工具集。 */

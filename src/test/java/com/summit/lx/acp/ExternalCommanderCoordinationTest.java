@@ -21,7 +21,7 @@ import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.turn.domain.repo.ChatTurnRepository;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
-import com.summit.lx.workflow.application.acp.ExternalCollaborationBootstrapFactory;
+import com.summit.lx.workflow.application.acp.ExternalCollaborationPolicy;
 import com.summit.lx.workflow.application.chat.ExecutionContext;
 import com.summit.lx.workflow.application.chat.PreparedChatExecutor;
 import com.summit.lx.workflow.application.chat.RequestPreparer;
@@ -203,13 +203,10 @@ class ExternalCommanderCoordinationTest {
         ExternalAutoRoundPolicy autoRounds = new ExternalAutoRoundPolicy();
         SettingsProvider settingsProvider = mock(SettingsProvider.class);
         when(settingsProvider.current()).thenReturn(Optional.empty());
-        ExternalCollaborationBootstrapFactory bootstrapFactory = ExternalCollaborationBootstrapFactory.builder()
-                .settingsProvider(settingsProvider)
-                .build();
         InputTurnContinuation continuation = new InputTurnContinuation(
                 executions, turns, registry, mailChannel, admission,
                 preparer, executor, providerOf(mock(InputWakeupService.class)), pendingChats,
-                sessions, autoRounds, bootstrapFactory);
+                sessions, autoRounds, new ExternalCollaborationPolicy(settingsProvider));
 
         // 连续 4 次外部唤醒：只允许前 MAX_AUTO_ROUNDS (3) 次真正受理，且每封邮件的回执都必须因执行 ID 一致而真正落库。
         for (int i = 0; i < InputAutomationPolicy.MAX_AUTO_ROUNDS + 1; i++) {
@@ -287,14 +284,11 @@ class ExternalCommanderCoordinationTest {
         SettingsView disabledView = mock(SettingsView.class);
         when(disabledView.subAgentMode()).thenReturn(false);
         when(settingsProvider.current()).thenReturn(Optional.of(disabledView));
-        ExternalCollaborationBootstrapFactory bootstrapFactory = ExternalCollaborationBootstrapFactory.builder()
-                .settingsProvider(settingsProvider)
-                .build();
 
         InputTurnContinuation continuation = new InputTurnContinuation(
                 executions, turns, registry, mailChannel, admission,
                 preparer, executor, providerOf(mock(InputWakeupService.class)), pendingChats,
-                sessions, autoRounds, bootstrapFactory);
+                sessions, autoRounds, new ExternalCollaborationPolicy(settingsProvider));
 
         // 1) subAgentMode 关闭时，非团队外部根会话不得自动续跑
         continuation.continueExternalTurn(7001L);

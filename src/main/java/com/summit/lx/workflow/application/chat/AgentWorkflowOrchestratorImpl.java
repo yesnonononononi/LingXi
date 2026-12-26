@@ -7,9 +7,7 @@ import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.team.application.service.TeamService;
 import com.summit.lx.team.application.vo.TeamVO;
-import com.summit.lx.user_configs.application.service.SettingsProvider;
-import com.summit.lx.user_configs.application.vo.SettingsView;
-import com.summit.lx.workflow.application.acp.ExternalCollaborationBootstrapFactory;
+import com.summit.lx.workflow.application.acp.ExternalCollaborationPolicy;
 import com.summit.lx.workflow.infrastructure.harness.agent.SubAgent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -32,8 +30,8 @@ public class AgentWorkflowOrchestratorImpl implements AgentWorkflowOrchestrator 
     private final TeamService teamService;
     private final RequestPreparer requestPreparer;
     private final AgentService agentService;
-    /** 全局委派开关的唯一读取点：与团队绑定正交，只影响非团队会话。 */
-    private final SettingsProvider settingsProvider;
+    /** 全局委派开关与可委派目录判据：与团队绑定正交，只影响非团队会话。 */
+    private final ExternalCollaborationPolicy collaborationPolicy;
 
     /** 受理阶段：只登记不运行。 */
     @Override
@@ -96,19 +94,14 @@ public class AgentWorkflowOrchestratorImpl implements AgentWorkflowOrchestrator 
      * 照搬会让模型去发信给不存在的队友、或者自称主理人。</p>
      */
     private String executorPrompt(AgentVO executor) {
-        return subAgentModeEnabled()
+        return collaborationPolicy.subAgentModeEnabled()
                 ? TeamPromptComposer.soloPrompt(executor.getPrompt(), delegatableTargets(executor.getId()))
                 : executor.getPrompt();
     }
 
-    /** 全局委派开关：设置行未配置时按关闭处理，与 {@code UserConfig#DEFAULT_SUB_AGENT_MODE} 同源。 */
-    private boolean subAgentModeEnabled() {
-        return settingsProvider.current().map(SettingsView::subAgentMode).orElse(false);
-    }
-
     /** 可委派目录：只列被标记为通用的 Agent 且排除自身，与外部单聊委派共用同一过滤口径。 */
     private List<AgentVO> delegatableTargets(Long selfAgentId) {
-        return ExternalCollaborationBootstrapFactory.filterDelegatableTargets(
+        return ExternalCollaborationPolicy.filterDelegatableTargets(
                 agentService.listDelegatable().getData(), selfAgentId);
     }
 

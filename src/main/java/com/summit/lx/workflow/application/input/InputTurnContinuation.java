@@ -9,7 +9,7 @@ import com.summit.lx.execution.domain.repository.ExecutionRepository;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.turn.domain.repo.ChatTurnRepository;
-import com.summit.lx.workflow.application.acp.ExternalCollaborationBootstrapFactory;
+import com.summit.lx.workflow.application.acp.ExternalCollaborationPolicy;
 import com.summit.lx.workflow.application.chat.ChatCommand;
 import com.summit.lx.workflow.application.chat.PreparedChatExecutor;
 import com.summit.lx.workflow.application.chat.RequestPreparer;
@@ -50,7 +50,7 @@ public class InputTurnContinuation {
     private final PendingTaskService pendingChats;
     private final SessionRepository sessions;
     private final ExternalAutoRoundPolicy externalAutoRounds;
-    private final ExternalCollaborationBootstrapFactory collaborationBootstrap;
+    private final ExternalCollaborationPolicy collaborationPolicy;
 
     /** 本地续跑没有额外前置判据：阻断检查已覆盖全部本地门禁。 */
     private static final BooleanSupplier ALWAYS_ALLOWED = () -> true;
@@ -94,7 +94,7 @@ public class InputTurnContinuation {
             return;
         }
         boolean isTeamSession = session.getTeamId() != null;
-        if (!isTeamSession && (collaborationBootstrap == null || !collaborationBootstrap.subAgentModeEnabled())) {
+        if (!isTeamSession && !collaborationPolicy.subAgentModeEnabled()) {
             return;
         }
         String claimExecutionId = String.valueOf(rootExecutionId);

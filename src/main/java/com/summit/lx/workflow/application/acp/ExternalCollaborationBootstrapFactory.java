@@ -8,13 +8,10 @@ import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.team.application.service.TeamService;
 import com.summit.lx.team.application.vo.TeamVO;
-import com.summit.lx.user_configs.application.service.SettingsProvider;
-import com.summit.lx.user_configs.application.vo.SettingsView;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.TeamMcpBinding;
 import com.summit.lx.workflow.application.chat.ExecutionContext;
 import com.summit.lx.workflow.application.chat.RuntimeContext;
 import com.summit.lx.workflow.application.chat.TeamPromptComposer;
-import lombok.Builder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -23,77 +20,41 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 外部 ACP 协作根会话的回调 MCP 引导装配与统一判据工厂。
+ * 外部 ACP 协作根会话的回调 MCP 引导装配：团队指挥者（4 工具）与单聊通用委派（2 工具）的
+ * {@link AcpClient.SessionBootstrap}。
  *
- * <p>收口三项协作职责，消除多处各自查设置与重复拼装端点 URL：</p>
- * <ul>
- *   <li>团队指挥者（4 工具）与单聊通用委派（2 工具）的 {@link AcpClient.SessionBootstrap} 装配；</li>
- *   <li>外部协作根会话自动唤醒/续跑资格的单一判据（{@link #allowsExternalAutoWakeup}、{@link #subAgentModeEnabled}）；</li>
- *   <li>通用可委派目录排除自身（{@link #filterDelegatableTargets}），与本地单聊委派保持同口径。</li>
- * </ul>
+ * <p>本类只回答「按当前上下文能装配出什么」。判据（委派开关、自动唤醒资格、可委派目录过滤）
+ * 统一在 {@link ExternalCollaborationPolicy}，避免装配与授权判断各写一份。</p>
  */
 @Slf4j
 @Component
-@Builder
 public class ExternalCollaborationBootstrapFactory {
 
     private final TeamService teamService;
     private final AgentService agentService;
-    private final SettingsProvider settingsProvider;
     private final AcpPeerRegistryService acpPeerRegistryService;
     private final ExternalTeamMcpRegistry teamMcpRegistry;
+    private final ExternalCollaborationPolicy policy;
 
     @Autowired
     public ExternalCollaborationBootstrapFactory(TeamService teamService,
                                                  AgentService agentService,
-                                                 SettingsProvider settingsProvider,
                                                  AcpPeerRegistryService acpPeerRegistryService,
-                                                 ExternalTeamMcpRegistry teamMcpRegistry) {
+                                                 ExternalTeamMcpRegistry teamMcpRegistry,
+                                                 ExternalCollaborationPolicy policy) {
         this.teamService = teamService;
         this.agentService = agentService;
-        this.settingsProvider = settingsProvider;
         this.acpPeerRegistryService = acpPeerRegistryService;
         this.teamMcpRegistry = teamMcpRegistry;
-    }
-
-    /** 全局通用子代理委派开关：单一读取入口，未配置时默认关闭。 */
-    public boolean subAgentModeEnabled() {
-        return settingsProvider != null && settingsProvider.current()
-                .map(SettingsView::subAgentMode)
-                .orElse(false);
-    }
-
-    /**
-     * 外部根会话是否允许在子代理完工后自动唤醒/续跑：
-     * 团队指挥者恒允许，单聊外部根会话仅在开启 {@code subAgentMode} 时允许。
-     */
-    public boolean allowsExternalAutoWakeup(RuntimeContext context) {
-        if (context == null) {
-            return false;
-        }
-        return context.isExternalTeamCommander()
-                || (context.isExternalGeneralDelegation() && subAgentModeEnabled());
+        this.policy = policy;
     }
 
     /** 为外部 ACP 根会话构造首轮 MCP 回调与协作名册引导；不满足条件时撤销旧令牌并返回 {@code NONE}。 */
     public AcpClient.SessionBootstrap buildBootstrap(RuntimeContext context, long historyRevision, int serverPort) {
-        if (context == null || teamMcpRegistry == null) {
-            return AcpClient.SessionBootstrap.NONE;
-        }
         if (context.teamId() != null) {
             return buildTeamCommanderBootstrap(context, historyRevision, serverPort);
         }
         return buildGeneralDelegationBootstrap(context, historyRevision, serverPort);
-    }
-
-    /** 从通用可委派目录中排除调用者自身，本地与外部单聊共用同一过滤规则。 */
-    public static List<AgentVO> filterDelegatableTargets(List<AgentVO> allTargets, Long selfAgentId) {
-        if (allTargets == null || allTargets.isEmpty()) {
-            return List.of();
-        }
-        return allTargets.stream()
-                .filter(agent -> agent != null && (selfAgentId == null || !selfAgentId.equals(agent.getId())))
-                .toList();
     }
 
     private AcpClient.SessionBootstrap buildTeamCommanderBootstrap(RuntimeContext context,
@@ -103,7 +64,8 @@ public class ExternalCollaborationBootstrapFactory {
         long rootSessionId = ec.rootSessionId();
         Long teamId = context.teamId();
         Long commanderAgentId = context.agentId();
-        if (teamId == null || commanderAgentId == null || teamService == null) {
+        // 团队档位由调用方按 teamId != null 分流，这里只剩「指挥者身份是否落到本次上下文」。
+        if (commanderAgentId == null) {
             return AcpClient.SessionBootstrap.NONE;
         }
         TeamVO team = teamService.findById(teamId).getData();
@@ -130,26 +92,23 @@ public class ExternalCollaborationBootstrapFactory {
         long rootSessionId = ec.rootSessionId();
         Long executorAgentId = context.agentId();
         AcpPeer peer = context.externalPeer();
-        if (!subAgentModeEnabled()) {
-            teamMcpRegistry.revokeSession(rootSessionId);
-            return AcpClient.SessionBootstrap.NONE;
+        if (!policy.subAgentModeEnabled()) {
+            return revokeAndNone(rootSessionId);
         }
-        if (executorAgentId == null || agentService == null || peer == null) {
-            teamMcpRegistry.revokeSession(rootSessionId);
-            return AcpClient.SessionBootstrap.NONE;
+        if (executorAgentId == null || peer == null) {
+            return revokeAndNone(rootSessionId);
         }
-        if (!supportsMcpHttp(peer.getPeerKey())) {
+        if (!acpPeerRegistryService.supportsMcpHttp(peer.getPeerKey())) {
             log.warn("外部 ACP 单聊已开启通用委派但节点不支持 MCP HTTP，已降级为普通外部单聊: peerKey={}, rootSessionId={}",
                     peer.getPeerKey(), rootSessionId);
-            teamMcpRegistry.revokeSession(rootSessionId);
-            return AcpClient.SessionBootstrap.NONE;
+            return revokeAndNone(rootSessionId);
         }
-        List<AgentVO> targets = filterDelegatableTargets(agentService.listDelegatable().getData(), executorAgentId);
+        List<AgentVO> targets = ExternalCollaborationPolicy.filterDelegatableTargets(
+                agentService.listDelegatable().getData(), executorAgentId);
         if (targets.isEmpty()) {
             log.debug("外部 ACP 单聊已开启通用委派但无可用可委派目标（已排除自身），跳过注入 MCP: agentId={}, rootSessionId={}",
                     executorAgentId, rootSessionId);
-            teamMcpRegistry.revokeSession(rootSessionId);
-            return AcpClient.SessionBootstrap.NONE;
+            return revokeAndNone(rootSessionId);
         }
         String token = teamMcpRegistry.registerOrUpdate(new TeamMcpBinding(
                 rootSessionId, null, executorAgentId, ec.executionId(), context.turnId(), ec.cwd(),
@@ -162,8 +121,10 @@ public class ExternalCollaborationBootstrapFactory {
         return new AcpClient.SessionBootstrap(List.of(server), rosterPrefix);
     }
 
-    private boolean supportsMcpHttp(String peerKey) {
-        return acpPeerRegistryService != null && acpPeerRegistryService.supportsMcpHttp(peerKey);
+    /** 准入门禁未过：撤销上一轮签发的回调令牌，回落到不注入 MCP 的普通会话。 */
+    private AcpClient.SessionBootstrap revokeAndNone(long rootSessionId) {
+        teamMcpRegistry.revokeSession(rootSessionId);
+        return AcpClient.SessionBootstrap.NONE;
     }
 
     private static AgentPermissionMode effectivePermissionMode(ExecutionContext ec) {
