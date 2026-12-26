@@ -39,10 +39,11 @@ public class AcpPeerRegistryService {
             String currentModel,
             List<AcpClient.ModelOption> availableModels,
             Boolean supportsImage,
+            Boolean supportsMcpHttp,
             String lastError
     ) {
         static ProbeSnapshot unknown() {
-            return new ProbeSnapshot(ProbeStatus.UNKNOWN, null, null, null, null, null, List.of(), null, null);
+            return new ProbeSnapshot(ProbeStatus.UNKNOWN, null, null, null, null, null, List.of(), null, null, null);
         }
     }
 
@@ -83,6 +84,7 @@ public class AcpPeerRegistryService {
             String currentModel,
             List<AcpClient.ModelOption> availableModels,
             Boolean supportsImage,
+            Boolean supportsMcpHttp,
             String lastError
     ) {
     }
@@ -216,22 +218,33 @@ public class AcpPeerRegistryService {
         });
     }
 
+    /** 查询外部节点最近一次探测是否声明支持 HTTP MCP 注入（未探测或不支持均为 false）。 */
+    public boolean supportsMcpHttp(String rawPeerKey) {
+        String key = AcpPeer.normalizePeerKey(rawPeerKey);
+        if (key.isEmpty()) {
+            return false;
+        }
+        ProbeSnapshot snapshot = lastProbeByKey.get(key);
+        return snapshot != null && snapshot.status() == ProbeStatus.READY && Boolean.TRUE.equals(snapshot.supportsMcpHttp());
+    }
+
     /** 手动触发一次标准 ACP stdio 握手测试（拉起 → initialize → 探测模型配置 → 立即关闭）。 */
     public PeerView probeNow(Long id) {
         AcpPeer peer = repository.findById(id)
                 .orElseThrow(() -> new ClientException("未找到外部 ACP Agent: " + id));
         if (acpClient == null) {
             lastProbeByKey.put(peer.getPeerKey(), new ProbeSnapshot(
-                    ProbeStatus.ERROR, Instant.now(), null, null, null, null, List.of(), null, "ACP 出站客户端未就绪"));
+                    ProbeStatus.ERROR, Instant.now(), null, null, null, null, List.of(), null, null, "ACP 出站客户端未就绪"));
             return toView(peer);
         }
         AcpClient.ProbeResult result = acpClient.probe(peer);
         ProbeSnapshot snapshot = result.ok()
                 ? new ProbeSnapshot(ProbeStatus.READY, Instant.now(),
                         result.protocolVersion(), result.agentName(), result.agentVersion(),
-                        result.currentModel(), result.availableModels(), result.supportsImage(), null)
+                        result.currentModel(), result.availableModels(), result.supportsImage(),
+                        result.supportsMcpHttp(), null)
                 : new ProbeSnapshot(ProbeStatus.ERROR, Instant.now(),
-                        null, null, null, null, List.of(), null, result.errorMessage());
+                        null, null, null, null, List.of(), null, null, result.errorMessage());
         lastProbeByKey.put(peer.getPeerKey(), snapshot);
         return toView(peer);
     }
@@ -285,6 +298,7 @@ public class AcpPeerRegistryService {
                 probe.currentModel(),
                 probe.availableModels(),
                 probe.supportsImage(),
+                probe.supportsMcpHttp(),
                 probe.lastError());
     }
 

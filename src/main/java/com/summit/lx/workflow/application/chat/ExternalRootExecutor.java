@@ -11,7 +11,12 @@ import com.summit.lx.execution.ExecutionStatusCodes;
 import com.summit.lx.execution.application.service.ExecutionCheckpointService;
 import com.summit.lx.session.application.convert.UserImageViewAssembler;
 import com.summit.lx.session.application.service.ConversationTranscriptService;
+import com.summit.lx.shared.model.AgentPermissionMode;
+import com.summit.lx.team.application.service.TeamService;
+import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.turn.application.service.ChatTurnService;
+import com.summit.lx.workflow.api.controller.ExternalTeamMcpController;
+import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry;
 import com.summit.lx.workflow.application.acp.ExternalTurnLifecycle;
 import com.summit.lx.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.lx.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
@@ -19,6 +24,7 @@ import com.summit.lx.workflow.infrastructure.listener.agent.AgentEventListener;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation.ExternalTurnRecorder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -44,6 +50,12 @@ public class ExternalRootExecutor {
     private final AgentEventListener agentEventListener;
     private final RuntimeEventPublisher runtimeEventPublisher;
     private final ExternalTurnLifecycle turnLifecycle;
+    @Autowired(required = false)
+    private TeamService teamService;
+    @Autowired(required = false)
+    private ExternalTeamMcpRegistry teamMcpRegistry;
+    @Autowired(required = false)
+    private Environment environment;
 
     @Autowired
     public ExternalRootExecutor(@Autowired(required = false) AcpClient acpClient,
@@ -120,9 +132,13 @@ public class ExternalRootExecutor {
                     handle, turnRecorder,
                     () -> !sessionExecutionRegistry.isAdmissionStopped(rootSessionId, executionIdStr));
 
-            AcpClient.PromptOutcome outcome = acpClient.prompt(new AcpClient.PromptCommand(
+            AcpClient.PromptCommand promptCommand = new AcpClient.PromptCommand(
                     rootSessionId, sessionId, executionId, turnId,
-                    peer, ec.cwd(), extractPromptText(context), extractPromptImages(context), streamListener));
+                    peer, ec.cwd(), extractPromptText(context), extractPromptImages(context), streamListener);
+            AcpClient.SessionBootstrap bootstrap = buildTeamBootstrap(context, rootSessionId, executionIdStr, turnId, ec);
+            AcpClient.PromptOutcome outcome = bootstrap == AcpClient.SessionBootstrap.NONE
+                    ? acpClient.prompt(promptCommand)
+                    : acpClient.prompt(promptCommand, bootstrap);
 
             ExecutionState terminalState;
             String errorMessage = null;
@@ -200,6 +216,36 @@ public class ExternalRootExecutor {
             result.add(new AcpClient.PromptImage(image.getBase64Data(), image.mimeType(), uri));
         }
         return result;
+    }
+
+    private AcpClient.SessionBootstrap buildTeamBootstrap(RuntimeContext context, long rootSessionId,
+                                                          String executionIdStr, Long turnId, ExecutionContext ec) {
+        Long teamId = context.teamId();
+        Long commanderAgentId = context.agentId();
+        if (teamId == null || commanderAgentId == null || teamMcpRegistry == null || teamService == null) {
+            return AcpClient.SessionBootstrap.NONE;
+        }
+        TeamVO team = teamService.findById(teamId).getData();
+        if (team == null) {
+            return AcpClient.SessionBootstrap.NONE;
+        }
+        AgentPermissionMode mode = ec.permissionMode() != null
+                ? ec.permissionMode()
+                : AgentPermissionMode.DELEGATED_APPROVAL;
+        String token = teamMcpRegistry.registerOrUpdate(new ExternalTeamMcpRegistry.TeamMcpBinding(
+                rootSessionId, teamId, commanderAgentId, executionIdStr, turnId, ec.cwd(), mode));
+        String port = environment == null
+                ? "8088"
+                : environment.getProperty("local.server.port", environment.getProperty("server.port", "8088"));
+        String mcpUrl = "http://127.0.0.1:" + port + ExternalTeamMcpController.ENDPOINT_PATH;
+        AcpClient.McpServerSpec server = new AcpClient.McpServerSpec(
+                "lingxi-team", mcpUrl, Map.of("Authorization", "Bearer " + token));
+        String teamDesc = team.getDescription() != null && !team.getDescription().isBlank()
+                ? team.getDescription() : team.getName();
+        String rosterPrefix = TeamPromptComposer.commanderPrompt(
+                "You are operating as a LingXi team commander with MCP tools (`call_sub_agent`, `send_mail_to_agent`, `peek_teammate_state`, `terminate_sub_agent`) exposed by the `lingxi-team` MCP server.",
+                TeamPromptComposer.TeamContext.commander(team.getAgents(), commanderAgentId, rootSessionId, teamDesc));
+        return new AcpClient.SessionBootstrap(List.of(server), rosterPrefix);
     }
 
     private static String blankToNull(String value) {

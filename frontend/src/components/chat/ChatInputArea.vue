@@ -855,8 +855,15 @@ const allAgentsList = computed<AgentItem[]>(() => {
     }));
 });
 
-/** 当前会话选中的外部 ACP 智能体（非外部时为 null）。 */
+/** 当前会话选中的外部 ACP 智能体（支持直连单外部 Agent，以及由外部 Agent 担任指挥者的协作团队）。 */
 const selectedExternalAgent = computed<AgentVO | null>(() => {
+  const teamId = props.selectedTeamId;
+  if (teamId != null && teamId !== '') {
+    const teamList = props.teams && props.teams.length > 0 ? props.teams : localTeams.value;
+    const team = teamList.find(item => String(item.id) === String(teamId));
+    const commander = (team?.agents ?? []).find(a => String(a.id) === String(team?.commanderAgentId));
+    return commander?.kind === 'EXTERNAL' ? commander : null;
+  }
   const agentId = props.selectedAgentId;
   if (agentId == null || agentId === '') return null;
   const list = props.agents && props.agents.length > 0 ? props.agents : localAgents.value;
@@ -1098,6 +1105,14 @@ const drivenModel = computed<{ text: string; tip: string; missing: boolean; sett
   if (team && String(props.selectedTeamId ?? '') !== '') {
     const commander = (team.agents ?? []).find(a => String(a.id) === String(team.commanderAgentId));
     const commanderName = commander?.name || t('chat.input.commanderFallback');
+    if (commander?.kind === 'EXTERNAL') {
+      return {
+        text: `${commanderName} · ACP`,
+        tip: '由外部 ACP 指挥者驱动，模型与执行参数在「外部连接」设置中管理',
+        missing: false,
+        settingsTab: 'connections',
+      };
+    }
     return describe(commanderName, commander?.modelId, commander?.followDefaultModel, t('chat.input.modelSourceCommander'));
   }
 

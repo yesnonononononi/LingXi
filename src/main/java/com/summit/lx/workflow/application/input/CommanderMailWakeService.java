@@ -41,11 +41,15 @@ public class CommanderMailWakeService {
      */
     public Long rootSessionId(Long rootExecutionId) {
         var root = executionRepository.getObject().findById(String.valueOf(rootExecutionId));
-        if (root.isEmpty()) {
-            return null;
+        if (root.isPresent()) {
+            return ExecutionAttributes.mailboxOwnerSessionId(
+                    root.get().getAgentRequest().runtimeParametersOrDefault().getAttributes());
         }
-        return ExecutionAttributes.mailboxOwnerSessionId(
-                root.get().getAgentRequest().runtimeParametersOrDefault().getAttributes());
+        // 外部 ACP 指挥者不落框架检查点文件，回查业务 execution 表的 sessionId。
+        return rootExecutionId == null ? null
+                : unfinishedExecutions.findById(rootExecutionId)
+                        .map(com.summit.lx.execution.domain.model.Execution::getSessionId)
+                        .orElse(null);
     }
 
     /**

@@ -394,7 +394,10 @@ public class RequestPreparer {
         boolean externalRoot = executor != null && executor.isExternal();
         AcpPeer externalPeer = null;
         if (externalRoot) {
-            throwIf(effectiveTeamId != null, "外部智能体暂不支持作为团队指挥者执行");
+            if (effectiveTeamId != null) {
+                throwIf(acpPeerRegistryService == null || !acpPeerRegistryService.supportsMcpHttp(executor.getExternalPeerKey()),
+                        "外部智能体「" + executor.getName() + "」尚未通过 HTTP MCP 能力探测，暂不支持担任团队指挥者；请先在「外部连接」中测试连接");
+            }
             throwIf(command.plan(), "外部智能体暂不支持 /plan 规划模式");
             throwIf(resendSnapshot != null, "外部智能体会话暂不支持编辑重发");
             throwIf(overrides.unattended(), "外部智能体暂不支持无人值守任务");

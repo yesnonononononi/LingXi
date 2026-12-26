@@ -29,6 +29,7 @@ export interface AcpPeerView {
   currentModel: string | null;
   availableModels: AcpModelOption[];
   supportsImage?: boolean | null;
+  supportsMcpHttp?: boolean | null;
   lastError: string | null;
 }
 

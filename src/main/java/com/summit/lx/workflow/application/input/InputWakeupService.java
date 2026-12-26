@@ -13,6 +13,7 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.concurrent.CompletableFuture;
@@ -33,6 +34,9 @@ public class InputWakeupService {
     private final ObjectProvider<InputTurnContinuation> continuations;
     /** 自动唤醒必须过同一套挂起门禁：用户暂停与自动轮次上限都在那里拦。 */
     private final SuspensionGateChain gates;
+    /** 外部 ACP 团队指挥者的独立唤醒入口（可选注入，兼容轻量单测直接构造 InputWakeupService）。 */
+    @Autowired(required = false)
+    private ObjectProvider<ExternalCommanderWakeupService> externalWakeups;
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
 
     public CompletableFuture<Void> resumeIfInputPending(long executionId) {
@@ -45,7 +49,14 @@ public class InputWakeupService {
                 for (int attempt = 0; attempt < 2; attempt++) {
                     try {
                         execution = executions.getObject().findById(String.valueOf(executionId)).orElse(null);
-                        if (execution == null) return;
+                        if (execution == null) {
+                            ExternalCommanderWakeupService external = externalWakeups == null
+                                    ? null : externalWakeups.getIfAvailable();
+                            if (external != null) {
+                                external.wakeupByExecutionId(executionId);
+                            }
+                            return;
+                        }
                         if (activity.getObject().isActive(String.valueOf(executionId))) return;
                         batchKey = inputs.pendingBatchKey(execution);
                         queryFailure = null;

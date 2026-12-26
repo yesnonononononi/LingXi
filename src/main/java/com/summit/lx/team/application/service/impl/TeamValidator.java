@@ -1,5 +1,6 @@
 package com.summit.lx.team.application.service.impl;
 
+import com.summit.lx.acp.application.AcpPeerRegistryService;
 import com.summit.lx.agent.application.service.AgentService;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.agent.domain.model.Agent;
@@ -10,6 +11,7 @@ import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -28,6 +30,10 @@ public class TeamValidator {
 
     /** 团队规模上限的来源：设置页的 teamSize（已含 yaml 缺省），这里不再自己读配置项。 */
     private final SettingsProvider settingsProvider;
+
+    /** 外部 ACP 节点探测能力查询（可选注入，兼容轻量单测直接 new TeamValidator）。 */
+    @Autowired(required = false)
+    private AcpPeerRegistryService acpPeerRegistryService;
 
 
     /** 当前生效的团队规模上限：设置页的 teamSize（含 yaml 缺省）；域模型与校验器共用同一口径。 */
@@ -125,7 +131,13 @@ public class TeamValidator {
             String nameError = checkAgentEnabled(agent);
             if (nameError != null) return nameError;
             if (id.equals(commanderAgentId)) {
-                if (agent.isExternal()) return "外部智能体暂不支持作为团队指挥者";
+                if (agent.isExternal()) {
+                    if (acpPeerRegistryService == null
+                            || !acpPeerRegistryService.supportsMcpHttp(agent.getExternalPeerKey())) {
+                        return "外部智能体「" + agent.getName()
+                                + "」尚未通过 HTTP MCP 能力探测，暂不支持作为团队指挥者；请先在「外部连接」中测试连接";
+                    }
+                }
                 continue;
             }
             String delegationError = checkNoDelegationTool(agent);

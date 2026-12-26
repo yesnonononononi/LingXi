@@ -110,6 +110,8 @@ public class StdioAcpClient implements AcpClient {
         final AcpSyncClient client;
         final String remoteSessionId;
         final boolean imageSupported;
+        final boolean mcpHttpSupported;
+        final String mcpSignature;
         final AtomicReference<TurnContext> activeTurn;
         final ReentrantLock turnLock = new ReentrantLock();
         /** 单向关闭门禁：由首个关闭入口置位且不再清除；重复进入直接跳过，避免重复触发优雅关闭与重复告警。 */
@@ -117,13 +119,16 @@ public class StdioAcpClient implements AcpClient {
         volatile Instant lastUsedAt = Instant.now();
 
         ManagedSession(SessionKey key, long rootSessionId, AcpPeer peer, AcpSyncClient client,
-                       String remoteSessionId, boolean imageSupported, AtomicReference<TurnContext> activeTurn) {
+                       String remoteSessionId, boolean imageSupported, boolean mcpHttpSupported,
+                       String mcpSignature, AtomicReference<TurnContext> activeTurn) {
             this.key = key;
             this.rootSessionId = rootSessionId;
             this.peer = peer;
             this.client = client;
             this.remoteSessionId = remoteSessionId;
             this.imageSupported = imageSupported;
+            this.mcpHttpSupported = mcpHttpSupported;
+            this.mcpSignature = mcpSignature == null ? "" : mcpSignature;
             this.activeTurn = activeTurn;
         }
 
@@ -171,41 +176,73 @@ public class StdioAcpClient implements AcpClient {
 
     @Override
     public PromptOutcome prompt(PromptCommand command) {
+        return prompt(command, SessionBootstrap.NONE);
+    }
+
+    @Override
+    public PromptOutcome prompt(PromptCommand command, SessionBootstrap bootstrap) {
         Objects.requireNonNull(command, "command");
         AcpPeer peer = Objects.requireNonNull(command.peer(), "peer");
+        SessionBootstrap effectiveBootstrap = bootstrap == null ? SessionBootstrap.NONE : bootstrap;
         long rootSessionId = command.rootSessionId() != null ? command.rootSessionId() : 0L;
         long effectiveSessionId = command.effectiveSessionId() != null ? command.effectiveSessionId() : rootSessionId;
         SessionKey key = new SessionKey(effectiveSessionId, AcpPeer.normalizePeerKey(peer.getPeerKey()));
 
+        String desiredMcpSig = effectiveBootstrap.mcpSignature();
         ManagedSession session = sessions.get(key);
+        if (session != null && !Objects.equals(session.mcpSignature, desiredMcpSig)) {
+            evictAndClose(key, session);
+            session = null;
+        }
         boolean reused = session != null;
         if (session == null) {
-            session = openSession(key, rootSessionId, peer, command.cwd());
+            session = openSession(key, rootSessionId, peer, command.cwd(), effectiveBootstrap);
             ManagedSession previous = sessions.put(key, session);
             if (previous != null) {
                 previous.closeQuietly();
             }
         }
 
+        PromptCommand effectiveCommand = (!reused && hasInitialPrefix(effectiveBootstrap))
+                ? prependPrefix(command, effectiveBootstrap.initialSystemPrefix())
+                : command;
+
         try {
-            return executePrompt(session, command);
+            return executePrompt(session, effectiveCommand);
         } catch (RuntimeException firstError) {
             if (!reused || isNonRetryablePromptFailure(firstError)) {
                 evictAndClose(key, session);
                 throw firstError;
             }
-            // 复用的子进程可能已意外退出或远端会话失效：清理后重建一次并重试。
+            // 复用的子进程可能已意外退出或远端会话失效：清理后重建一次并重试（重建的新会话需补注首轮前缀）。
             log.warn("复用的外部 ACP 子进程执行失败，重建子进程重试一次: key={}, error={}", key, firstError.toString());
             evictAndClose(key, session);
-            ManagedSession reopened = openSession(key, rootSessionId, peer, command.cwd());
+            ManagedSession reopened = openSession(key, rootSessionId, peer, command.cwd(), effectiveBootstrap);
             sessions.put(key, reopened);
+            PromptCommand retryCommand = hasInitialPrefix(effectiveBootstrap)
+                    ? prependPrefix(command, effectiveBootstrap.initialSystemPrefix())
+                    : command;
             try {
-                return executePrompt(reopened, command);
+                return executePrompt(reopened, retryCommand);
             } catch (RuntimeException secondError) {
                 evictAndClose(key, reopened);
                 throw secondError;
             }
         }
+    }
+
+    private static boolean hasInitialPrefix(SessionBootstrap bootstrap) {
+        return bootstrap != null
+                && bootstrap.initialSystemPrefix() != null
+                && !bootstrap.initialSystemPrefix().isBlank();
+    }
+
+    private static PromptCommand prependPrefix(PromptCommand command, String prefix) {
+        String body = command.promptText() == null ? "" : command.promptText();
+        String combined = body.isBlank() ? prefix : (prefix + "\n\n" + body);
+        return new PromptCommand(
+                command.rootSessionId(), command.sessionId(), command.executionId(), command.turnId(),
+                command.peer(), command.cwd(), combined, command.images(), command.listener());
     }
 
     @Override
@@ -225,6 +262,7 @@ public class StdioAcpClient implements AcpClient {
             String agentName = init.agentInfo() != null ? init.agentInfo().name() : null;
             String agentVersion = init.agentInfo() != null ? init.agentInfo().version() : null;
             Boolean supportsImage = resolveImageSupport(init);
+            Boolean supportsMcpHttp = resolveMcpHttpSupport(init);
             String currentModel = null;
             List<ModelOption> availableModels = List.of();
             try {
@@ -243,7 +281,7 @@ public class StdioAcpClient implements AcpClient {
                         peer.getPeerKey(), rootMessage(e));
             }
             return ProbeResult.success(init.protocolVersion(), agentName, agentVersion,
-                    currentModel, availableModels, supportsImage);
+                    currentModel, availableModels, supportsImage, supportsMcpHttp);
         } catch (Exception e) {
             String msg = rootMessage(e);
             log.info("外部 ACP Agent 握手测试失败: peerKey={}, command={}, error={}",
@@ -306,7 +344,8 @@ public class StdioAcpClient implements AcpClient {
         });
     }
 
-    private ManagedSession openSession(SessionKey key, long rootSessionId, AcpPeer peer, String cwd) {
+    private ManagedSession openSession(SessionKey key, long rootSessionId, AcpPeer peer, String cwd,
+                                       SessionBootstrap bootstrap) {
         AtomicReference<TurnContext> turnRef = new AtomicReference<>();
         AcpClientTransport transport = transportFactory.create(peer);
         AcpSyncClient client = com.agentclientprotocol.sdk.client.AcpClient.sync(transport)
@@ -320,13 +359,26 @@ public class StdioAcpClient implements AcpClient {
         try {
             AcpSchema.InitializeResponse init = client.initialize();
             boolean imageSupported = Boolean.TRUE.equals(resolveImageSupport(init));
+            boolean mcpHttpSupported = Boolean.TRUE.equals(resolveMcpHttpSupport(init));
             String effectiveCwd = (cwd == null || cwd.isBlank()) ? System.getProperty("user.dir") : cwd;
-            AcpSchema.NewSessionResponse created = client.newSession(new AcpSchema.NewSessionRequest(effectiveCwd));
+            List<AcpSchema.McpServer> mcpServers = toSchemaMcpServers(bootstrap);
+            if (!mcpServers.isEmpty() && !mcpHttpSupported) {
+                String peerName = peer.getName() != null && !peer.getName().isBlank() ? peer.getName() : peer.getPeerKey();
+                throw new ClientException("外部 ACP Agent「" + peerName + "」未声明支持 HTTP MCP 注入，无法担任团队指挥者");
+            }
+            AcpSchema.NewSessionRequest newSessionReq = mcpServers.isEmpty()
+                    ? new AcpSchema.NewSessionRequest(effectiveCwd)
+                    : new AcpSchema.NewSessionRequest(effectiveCwd, mcpServers);
+            AcpSchema.NewSessionResponse created = client.newSession(newSessionReq);
             if (created.sessionId().isBlank()) {
                 throw new IllegalStateException("外部 ACP Agent 未返回有效的 sessionId");
             }
             applyDefaultModelIfConfigured(client, peer, created);
-            return new ManagedSession(key, rootSessionId, peer, client, created.sessionId(), imageSupported, turnRef);
+            return new ManagedSession(key, rootSessionId, peer, client, created.sessionId(),
+                    imageSupported, mcpHttpSupported, bootstrap.mcpSignature(), turnRef);
+        } catch (ClientException e) {
+            closeClientQuietly(client, key);
+            throw e;
         } catch (RuntimeException e) {
             closeClientQuietly(client, key);
             throw new IllegalStateException("启动或初始化外部 ACP Agent 失败(" + peer.getPeerKey() + "): "
@@ -334,11 +386,35 @@ public class StdioAcpClient implements AcpClient {
         }
     }
 
+    private static List<AcpSchema.McpServer> toSchemaMcpServers(SessionBootstrap bootstrap) {
+        if (bootstrap == null || bootstrap.mcpServers().isEmpty()) {
+            return List.of();
+        }
+        List<AcpSchema.McpServer> result = new ArrayList<>(bootstrap.mcpServers().size());
+        for (McpServerSpec spec : bootstrap.mcpServers()) {
+            if (spec == null || spec.url() == null || spec.url().isBlank()) {
+                continue;
+            }
+            List<AcpSchema.HttpHeader> headers = spec.headers().entrySet().stream()
+                    .map(entry -> new AcpSchema.HttpHeader(entry.getKey(), entry.getValue()))
+                    .toList();
+            result.add(new AcpSchema.McpServerHttp(spec.name(), spec.url(), headers));
+        }
+        return result;
+    }
+
     private static Boolean resolveImageSupport(AcpSchema.InitializeResponse init) {
         if (init == null || init.agentCapabilities() == null || init.agentCapabilities().promptCapabilities() == null) {
             return null;
         }
         return init.agentCapabilities().promptCapabilities().image();
+    }
+
+    private static Boolean resolveMcpHttpSupport(AcpSchema.InitializeResponse init) {
+        if (init == null || init.agentCapabilities() == null || init.agentCapabilities().mcpCapabilities() == null) {
+            return null;
+        }
+        return init.agentCapabilities().mcpCapabilities().http();
     }
 
     private PromptOutcome executePrompt(ManagedSession session, PromptCommand command) {

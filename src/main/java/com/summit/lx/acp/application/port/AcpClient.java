@@ -3,6 +3,7 @@ package com.summit.lx.acp.application.port;
 import com.summit.lx.acp.domain.AcpPeer;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 标准 ACP（JSON-RPC over stdio）出站客户端端口：
@@ -69,6 +70,44 @@ public interface AcpClient {
 
         /** 外部代理权限审批结束（批准/拒绝/取消/超时）退出等待态时回调。 */
         default void onApprovalResumed() {
+        }
+    }
+
+    /** 随 {@code session/new} 注入外部 ACP 代理的 HTTP MCP Server 声明。 */
+    record McpServerSpec(
+            String name,
+            String url,
+            Map<String, String> headers
+    ) {
+        public McpServerSpec {
+            headers = headers == null ? Map.of() : Map.copyOf(headers);
+        }
+    }
+
+    /**
+     * 新建远端 ACP 会话时的引导配置：回调 MCP 列表与仅在新建远端会话首轮注入的系统前缀。
+     *
+     * <p>复用既有远端会话时不重复注入前缀；若复用的子进程意外退出并重建，会随新建会话重新注入。</p>
+     */
+    record SessionBootstrap(
+            List<McpServerSpec> mcpServers,
+            String initialSystemPrefix
+    ) {
+        public static final SessionBootstrap NONE = new SessionBootstrap(List.of(), null);
+
+        public SessionBootstrap {
+            mcpServers = mcpServers == null ? List.of() : List.copyOf(mcpServers);
+        }
+
+        public String mcpSignature() {
+            if (mcpServers.isEmpty()) {
+                return "";
+            }
+            StringBuilder sb = new StringBuilder();
+            for (McpServerSpec server : mcpServers) {
+                sb.append(server.name()).append('=').append(server.url()).append(';');
+            }
+            return sb.toString();
         }
     }
 
@@ -157,6 +196,7 @@ public interface AcpClient {
             String currentModel,
             List<ModelOption> availableModels,
             Boolean supportsImage,
+            Boolean supportsMcpHttp,
             String errorMessage
     ) {
         public ProbeResult {
@@ -164,18 +204,25 @@ public interface AcpClient {
         }
 
         public static ProbeResult success(Integer protocolVersion, String agentName, String agentVersion) {
-            return new ProbeResult(true, protocolVersion, agentName, agentVersion, null, List.of(), null, null);
+            return new ProbeResult(true, protocolVersion, agentName, agentVersion, null, List.of(), null, null, null);
         }
 
         public static ProbeResult success(Integer protocolVersion, String agentName, String agentVersion,
                                           String currentModel, List<ModelOption> availableModels,
                                           Boolean supportsImage) {
             return new ProbeResult(true, protocolVersion, agentName, agentVersion,
-                    currentModel, availableModels, supportsImage, null);
+                    currentModel, availableModels, supportsImage, null, null);
+        }
+
+        public static ProbeResult success(Integer protocolVersion, String agentName, String agentVersion,
+                                          String currentModel, List<ModelOption> availableModels,
+                                          Boolean supportsImage, Boolean supportsMcpHttp) {
+            return new ProbeResult(true, protocolVersion, agentName, agentVersion,
+                    currentModel, availableModels, supportsImage, supportsMcpHttp, null);
         }
 
         public static ProbeResult failure(String errorMessage) {
-            return new ProbeResult(false, null, null, null, null, List.of(), null, errorMessage);
+            return new ProbeResult(false, null, null, null, null, List.of(), null, null, errorMessage);
         }
     }
 
@@ -184,6 +231,11 @@ public interface AcpClient {
      * 同一 {@code (rootSessionId, peerKey)} 自动复用常驻子进程与远端 {@code sessionId}。
      */
     PromptOutcome prompt(PromptCommand command);
+
+    /** 带会话级 MCP 注入与首轮引导前缀的出站提示（供外部团队指挥者使用）。 */
+    default PromptOutcome prompt(PromptCommand command, SessionBootstrap bootstrap) {
+        return prompt(command);
+    }
 
     /** 一次性探活：拉起子进程完成标准 ACP {@code initialize} 握手后立即优雅关闭。 */
     ProbeResult probe(AcpPeer peer);

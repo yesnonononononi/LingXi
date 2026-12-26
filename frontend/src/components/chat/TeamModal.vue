@@ -8,6 +8,7 @@ import {isImageAvatar} from '../../utils/avatar';
 import type {AgentVO, ModelConfig, ToolVO} from '../../types/chat';
 import {TeamAPI} from '../../services/team';
 import {AgentAPI} from '../../services/agent';
+import {AcpPeerAPI, type AcpPeerView} from '../../services/acpPeers';
 import {ToolAPI} from '../../services/tool';
 import {resolveToolFullName} from '../../utils/toolDisplayNames';
 import {isOk} from '../../utils/api';
@@ -55,6 +56,7 @@ const commanderAgentId = ref<number | string>('');
 
 // 数据加载与状态
 const availableAgents = ref<AgentVO[]>([]);
+const acpPeers = ref<AcpPeerView[]>([]);
 const isLoadingAgents = ref(false);
 const availableTools = ref<ToolVO[]>([]);
 const isLoadingTools = ref(false);
@@ -80,9 +82,15 @@ const agentFormToolList = ref<string[]>([]);
 const loadAgents = async () => {
   isLoadingAgents.value = true;
   try {
-    const res = await AgentAPI.list(1, 100);
-    if (isOk(res.code) && res.data) {
-      availableAgents.value = res.data.records || [];
+    const [agentRes, peerRes] = await Promise.all([
+      AgentAPI.list(1, 100),
+      AcpPeerAPI.list().catch(() => null),
+    ]);
+    if (isOk(agentRes.code) && agentRes.data) {
+      availableAgents.value = agentRes.data.records || [];
+    }
+    if (peerRes && isOk(peerRes.code) && Array.isArray(peerRes.data)) {
+      acpPeers.value = peerRes.data;
     }
   } catch (err: any) {
     console.error('加载 Agent 列表失败:', err);
@@ -113,8 +121,17 @@ const loadTools = async () => {
 // 点击外部关闭面板由 LxSelect 自己处理，这里不再监听 document。
 
 const isExternalAgent = (agent: AgentVO | undefined): boolean => agent?.kind === 'EXTERNAL';
+/** 外部智能体仅在已探测且声明支持 HTTP MCP 时允许担任团队指挥者。 */
+const canBeCommander = (agent: AgentVO | undefined): boolean => {
+  if (!agent) return false;
+  if (!isExternalAgent(agent)) return true;
+  const peerKey = agent.externalPeerKey;
+  if (!peerKey) return false;
+  const peer = acpPeers.value.find(p => p.peerKey === peerKey);
+  return peer?.probeStatus === 'READY' && peer.supportsMcpHttp === true;
+};
 const firstEligibleCommanderId = (ids: (number | string)[]): number | string =>
-  ids.find(id => !isExternalAgent(availableAgents.value.find(a => a.id === id))) ?? '';
+  ids.find(id => canBeCommander(availableAgents.value.find(a => a.id === id))) ?? '';
 
 // 切换选择成员
 const toggleAgentSelection = (agentId: number | string) => {
@@ -127,7 +144,7 @@ const toggleAgentSelection = (agentId: number | string) => {
   } else {
     selectedAgentIds.value.push(agentId);
     const picked = availableAgents.value.find(a => a.id === agentId);
-    if (!commanderAgentId.value && !isExternalAgent(picked)) {
+    if (!commanderAgentId.value && canBeCommander(picked)) {
       commanderAgentId.value = agentId;
     }
   }
@@ -143,12 +160,12 @@ const currentCommander = computed(() => {
   return availableAgents.value.find(a => a.id === commanderAgentId.value) || null;
 });
 
-// 监听选中成员变化，确保管理者合法（外部智能体不可作为指挥者）
+// 监听选中成员变化，确保管理者合法（未通过 HTTP MCP 探测的外部智能体不可作为指挥者）
 watch(selectedAgentIds, (newIds) => {
   if (newIds.length === 0) {
     commanderAgentId.value = '';
   } else if (!newIds.includes(commanderAgentId.value)
-    || isExternalAgent(availableAgents.value.find(a => a.id === commanderAgentId.value))) {
+    || !canBeCommander(availableAgents.value.find(a => a.id === commanderAgentId.value))) {
     commanderAgentId.value = firstEligibleCommanderId(newIds);
   }
 }, { deep: true });
@@ -341,20 +358,20 @@ const handleSaveAgent = async () => {
 // 选择管理者：value 来自下拉的字符串投影，回写时映射回 Agent 的原始 id（可能是 number）
 const selectCommander = (value: string) => {
   const agent = selectedAgents.value.find(item => String(item.id) === value);
-  if (isExternalAgent(agent)) return;
+  if (!canBeCommander(agent)) return;
   commanderAgentId.value = agent ? agent.id : '';
 };
 
-/** 管理者下拉的选项（value 走字符串，展示用头像前缀 + 名称 + 描述；外部智能体置灰禁用）。 */
+/** 管理者下拉的选项（value 走字符串，展示用头像前缀 + 名称 + 描述；不支持 HTTP MCP 的外部智能体置灰禁用）。 */
 const commanderOptions = computed(() => selectedAgents.value.map(agent => {
-  const external = isExternalAgent(agent);
+  const blocked = !canBeCommander(agent);
   return {
     value: String(agent.id),
     label: `${agent.avatar && !isImageAvatar(agent.avatar) ? `${agent.avatar} ` : ''}${agent.name}`,
-    desc: external
+    desc: blocked
       ? t('chat.input.externalUnsupportedCommander')
       : (agent.description || t('chat.team.managerDefaultDesc')),
-    disabled: external,
+    disabled: blocked,
   };
 }));
 
@@ -745,11 +762,11 @@ const handleSaveTeam = async () => {
               <button
                 v-else-if="selectedAgentIds.includes(agent.id)"
                 type="button"
-                :disabled="isExternalAgent(agent)"
-                :aria-disabled="isExternalAgent(agent) ? 'true' : undefined"
-                @click.stop="!isExternalAgent(agent) && (commanderAgentId = agent.id)"
+                :disabled="!canBeCommander(agent)"
+                :aria-disabled="!canBeCommander(agent) ? 'true' : undefined"
+                @click.stop="canBeCommander(agent) && (commanderAgentId = agent.id)"
                 class="opacity-0 group-hover:opacity-100 px-1.5 py-0.5 text-lx-fs-xs rounded text-lx-muted hover:text-lx-accent-hover hover:bg-lx-accent-hover/10 transition-all cursor-pointer disabled:opacity-40 disabled:group-hover:opacity-45 disabled:cursor-not-allowed disabled:hover:text-lx-muted disabled:hover:bg-transparent"
-                :title="isExternalAgent(agent) ? t('chat.input.externalUnsupportedCommander') : t('chat.team.setManagerTip')"
+                :title="!canBeCommander(agent) ? t('chat.input.externalUnsupportedCommander') : t('chat.team.setManagerTip')"
               >
                 {{ t('chat.team.setManager') }}
               </button>

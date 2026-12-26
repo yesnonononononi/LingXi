@@ -47,13 +47,14 @@ public class RemoteAuthFilter extends OncePerRequestFilter {
      */
     public static final int FILTER_ORDER = Ordered.HIGHEST_PRECEDENCE + 10;
 
-    /** 全链路唯一的匿名路径集合：建立凭证的入口，加上一个不返回任何数据的就绪探针。 */
+    /** 全链路唯一的匿名路径集合：建立凭证的入口、就绪探针，以及由本机回环 + 会话级随机令牌独立鉴权的外部指挥者回调 MCP 端点。 */
     private static final Set<String> ANONYMOUS_PATHS = Set.of(
             "/startup/ready",
             "/remote/identity",
             "/remote/bootstrap",
             "/remote/auth/challenge",
-            "/remote/auth/token");
+            "/remote/auth/token",
+            "/internal/acp-team-mcp");
 
     private static final String UNAUTHORIZED_BODY = "{\"code\":401,\"errMsg\":\"设备未授权，请重新接入\"}";
 
