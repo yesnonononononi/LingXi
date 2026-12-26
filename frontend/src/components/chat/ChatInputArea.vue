@@ -4,6 +4,7 @@ import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {globalCommandRegistry} from '../../extensions';
 import {Cancel01Icon, Mic01Icon, PlusSignIcon, Tick02Icon} from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
+import AgentAvatar from '../common/AgentAvatar.vue';
 import ImageLightbox from '../common/ImageLightbox.vue';
 import SparkTrail from '../common/SparkTrail.vue';
 import ProjectDropdown from './ProjectDropdown.vue';
@@ -827,6 +828,10 @@ interface AgentItem {
  */
 const DEFAULT_AGENT_BUILTIN_KEY = 'default';
 
+/** 二级 Tab：本地 Agent（内置 + 自定义）与外部 ACP Agent 分列，外部身份不再靠行内徽标识别。 */
+type AgentTab = 'local' | 'external';
+const activeAgentTab = ref<AgentTab>('local');
+
 const allAgentsList = computed<AgentItem[]>(() => {
   const list = props.agents && props.agents.length > 0 ? props.agents : localAgents.value;
   return list
@@ -852,14 +857,37 @@ const isExternalAgentSelected = computed<boolean>(() => {
   return found?.kind === 'EXTERNAL';
 });
 
+const localAgentItems = computed<AgentItem[]>(() => allAgentsList.value.filter(a => a.kind !== 'EXTERNAL'));
+const externalAgentItems = computed<AgentItem[]>(() => allAgentsList.value.filter(a => a.kind === 'EXTERNAL'));
+
+/** 外部 Agent 一个都没有时整条 Tab 不渲染：只列本地，不摆空页签。 */
+const hasExternalAgents = computed<boolean>(() => externalAgentItems.value.length > 0);
+
+const agentTabs = computed<{ id: AgentTab; label: string }[]>(() => [
+  {id: 'local', label: t('chat.input.agentTabLocal')},
+  {id: 'external', label: t('chat.input.agentTabExternal')},
+]);
+
+/** 当前 Tab 的候选全集（搜索前的口径）。 */
+const tabAgentItems = computed<AgentItem[]>(() =>
+  activeAgentTab.value === 'external' ? externalAgentItems.value : localAgentItems.value
+);
+
 const filteredAgentList = computed<AgentItem[]>(() => {
   const q = agentSearchQuery.value.trim().toLowerCase();
-  if (!q) return allAgentsList.value;
-  return allAgentsList.value.filter(a =>
+  if (!q) return tabAgentItems.value;
+  return tabAgentItems.value.filter(a =>
     a.name.toLowerCase().includes(q) ||
     a.description.toLowerCase().includes(q)
   );
 });
+
+/** 切 Tab 即换候选清单，键盘高亮回到首行。 */
+const selectAgentTab = (tab: AgentTab) => {
+  if (activeAgentTab.value === tab) return;
+  activeAgentTab.value = tab;
+  activeAgentIndex.value = 0;
+};
 
 watch(agentSearchQuery, () => {
   activeAgentIndex.value = 0;
@@ -870,6 +898,8 @@ const openAgentMenu = () => {
   closeCommandMenu();
   effortOpen.value = false;
   agentSearchQuery.value = '';
+  const selected = allAgentsList.value.find(a => String(a.id) === String(selectedAgent.value));
+  activeAgentTab.value = selected?.kind === 'EXTERNAL' && hasExternalAgents.value ? 'external' : 'local';
   const currentIdx = filteredAgentList.value.findIndex(a => String(a.id) === String(selectedAgent.value));
   activeAgentIndex.value = currentIdx >= 0 ? currentIdx : 0;
   nextTick(() => {
@@ -2507,7 +2537,10 @@ defineExpose({
         class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 lx-material-popover p-1.5 rounded-lg border [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
         :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
       >
-        <div class="px-2.5 pt-1.5 pb-1.5 shrink-0 border-b border-lx-border-subtle">
+        <div
+          class="px-2.5 pt-1.5 shrink-0"
+          :class="hasExternalAgents ? '' : 'pb-1.5 border-b border-lx-border-subtle'"
+        >
           <LxInput
             ref="agentSearchInputRef"
             v-model="agentSearchQuery"
@@ -2521,6 +2554,32 @@ defineExpose({
             @keydown.enter.prevent="handleAgentEnter"
             @keydown.esc.prevent="closeAgentMenu"
           />
+        </div>
+
+        <!-- 二级 Tab：本地 Agent / 外部 Agent（无外部 Agent 时整条不渲染） -->
+        <div
+          v-if="hasExternalAgents"
+          role="tablist"
+          :aria-label="t('chat.input.agentTabLabel')"
+          class="flex items-center gap-4 px-2.5 shrink-0 border-b border-lx-border-subtle"
+        >
+          <button
+            v-for="tab in agentTabs"
+            :key="tab.id"
+            type="button"
+            role="tab"
+            :aria-selected="activeAgentTab === tab.id"
+            :data-testid="`agent-menu-tab-${tab.id}`"
+            class="relative inline-flex items-center gap-1.5 pt-1.5 pb-1.5 text-xs transition cursor-pointer bg-transparent border-0"
+            :class="activeAgentTab === tab.id ? 'font-medium text-lx-primary' : 'text-lx-muted hover:text-lx-primary'"
+            @click="selectAgentTab(tab.id)"
+          >
+            <span>{{ tab.label }}</span>
+            <span
+              v-if="activeAgentTab === tab.id"
+              class="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-lx-primary"
+            />
+          </button>
         </div>
 
         <div v-if="bindingLocked" class="px-2.5 pt-1.5 pb-0.5 shrink-0 text-xs leading-snug" :class="MUTED">
@@ -2554,7 +2613,7 @@ defineExpose({
             @click="selectAgentItem(agent)"
           >
             <span class="flex items-center gap-2 min-w-0 shrink-0 max-w-[45%]">
-              <!-- 头像：URL 走 <img>，其余按 Emoji 文本渲染 -->
+              <!-- 头像：URL 走 <img>，Emoji 按文本，未配置时复用首字符 + 稳定底色头像 -->
               <img
                 v-if="agent.avatar && isImageAvatar(agent.avatar)"
                 :src="agent.avatar"
@@ -2565,14 +2624,9 @@ defineExpose({
                 v-else-if="agent.avatar"
                 class="w-4 h-4 rounded-full flex items-center justify-center text-lx-fs-xs leading-none shrink-0 select-none bg-lx-primary/10"
               >{{ agent.avatar }}</span>
+              <AgentAvatar v-else :name="agent.name" :size="16" />
               <span class="font-medium truncate text-lx-primary">
                 {{ agent.name }}
-              </span>
-              <span
-                v-if="agent.kind === 'EXTERNAL'"
-                class="px-1.5 py-0.5 rounded text-[10px] leading-none font-medium shrink-0 bg-lx-accent/15 text-lx-accent"
-              >
-                外部
               </span>
             </span>
             <div class="flex items-center gap-2 overflow-hidden justify-end flex-1 min-w-0">
