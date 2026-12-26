@@ -114,7 +114,7 @@ public class BusinessSystemPromptBuilder {
         boolean writable = isWritable(toolSpec);
         String rolePrompt;
         if (team == null) {
-            rolePrompt = TeamPromptComposer.soloWorkerPrompt(agent.getPrompt(), writable);
+            rolePrompt = TeamPromptComposer.soloWorkerPrompt(agent.getPrompt(), rootSessionId, writable);
         } else {
             rolePrompt = TeamPromptComposer.memberPrompt(agent.getPrompt(),
                     new TeamPromptComposer.TeamContext(team.getAgents(), agent.getId(),

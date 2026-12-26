@@ -97,6 +97,16 @@ class ExternalTeamMcpControllerTest {
             List<String> actualRequired = new java.util.ArrayList<>();
             descriptor.path("inputSchema").path("required").forEach(n -> actualRequired.add(n.asText()));
             assertEquals(expectedRequired, actualRequired, "工具 " + name + " 的必填项必须与 @ObjectValue.required 一致");
+
+            // 19 位雪花 ID 超过 JS 安全整数上限，必须声明为 string 以避免外部 MCP 客户端精度丢失。
+            if (propsNode.has("subSessionId")) {
+                assertEquals("string", propsNode.path("subSessionId").path("type").asText(),
+                        "工具 " + name + " 的 subSessionId 必须声明为 string");
+            }
+            if (propsNode.has("agentId")) {
+                assertEquals("string", propsNode.path("agentId").path("type").asText(),
+                        "工具 " + name + " 的 agentId 必须声明为 string");
+            }
         }
     }
 
@@ -117,10 +127,10 @@ class ExternalTeamMcpControllerTest {
 
         SubAgentToolScope realScope = new SubAgentToolScope(mock(SessionRepository.class));
 
-        // 1) peek_teammate_state
+        // 1) peek_teammate_state（使用 19 位雪花 ID 字符串，验证无损透传且不被 schema 拦截）
         controller.handleJsonRpc(loopbackRequest(token), MAPPER.readTree("""
                 {"jsonrpc":"2.0","id":2,"method":"tools/call",
-                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":901}}}
+                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":"2136860204636303360"}}}
                 """));
         ArgumentCaptor<ToolExecution> peekCaptor = ArgumentCaptor.forClass(ToolExecution.class);
         verify(peekTool).execute(peekCaptor.capture());
@@ -131,20 +141,23 @@ class ExternalTeamMcpControllerTest {
         assertEquals("200", peekExec.getAttributes().get(ExecutionAttributes.TEAM_ID));
         assertEquals("300", peekExec.getAttributes().get(ExecutionAttributes.AGENT_ID));
         assertNull(peekExec.getAttributes().get("workDir"), "不应写入无消费方的 workDir 属性");
+        assertTrue(peekExec.getArgs().contains("\"subSessionId\":\"2136860204636303360\""),
+                "19 位雪花 ID 必须无损透传到工具执行器");
 
         // 2) terminate_sub_agent
         controller.handleJsonRpc(loopbackRequest(token), MAPPER.readTree("""
                 {"jsonrpc":"2.0","id":3,"method":"tools/call",
-                 "params":{"name":"terminate_sub_agent","arguments":{"subSessionId":901}}}
+                 "params":{"name":"terminate_sub_agent","arguments":{"subSessionId":"2136860204636303360"}}}
                 """));
         ArgumentCaptor<ToolExecution> termCaptor = ArgumentCaptor.forClass(ToolExecution.class);
         verify(termTool).execute(termCaptor.capture());
         assertFalse(realScope.isSubExecution(termCaptor.getValue()));
+        assertTrue(termCaptor.getValue().getArgs().contains("\"subSessionId\":\"2136860204636303360\""));
 
         // 3) send_mail_to_agent 使用真实参数名 mailContent
         ResponseEntity<String> mailResp = controller.handleJsonRpc(loopbackRequest(token), MAPPER.readTree("""
                 {"jsonrpc":"2.0","id":4,"method":"tools/call",
-                 "params":{"name":"send_mail_to_agent","arguments":{"subSessionId":901,"mailContent":"请补充单测"}}}
+                 "params":{"name":"send_mail_to_agent","arguments":{"subSessionId":"2136860204636303360","mailContent":"请补充单测"}}}
                 """));
         JsonNode mailBody = MAPPER.readTree(mailResp.getBody());
         assertFalse(mailBody.path("result").path("isError").asBoolean());
@@ -234,7 +247,7 @@ class ExternalTeamMcpControllerTest {
         callReq.addHeader("MCP-Protocol-Version", "2026-07-28");
         ResponseEntity<String> callResp = controller.handleJsonRpc(callReq, MAPPER.readTree("""
                 {"jsonrpc":"2.0","id":3,"method":"tools/call",
-                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":901}}}
+                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":"901"}}}
                 """));
         JsonNode callResult = MAPPER.readTree(callResp.getBody()).path("result");
         assertEquals("complete", callResult.path("resultType").asText());
@@ -245,7 +258,7 @@ class ExternalTeamMcpControllerTest {
         invalidReq.addHeader("MCP-Protocol-Version", "2026-07-28");
         ResponseEntity<String> invalidResp = controller.handleJsonRpc(invalidReq, MAPPER.readTree("""
                 {"jsonrpc":"2.0","id":4,"method":"tools/call",
-                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":901,"undeclared":1}}}
+                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":"901","undeclared":1}}}
                 """));
         JsonNode invalidBody = MAPPER.readTree(invalidResp.getBody());
         assertEquals(-32602, invalidBody.path("error").path("code").asInt());
@@ -298,38 +311,56 @@ class ExternalTeamMcpControllerTest {
     }
 
     @Test
-    void generalDelegationScopeExposesTwoToolsRejectsTeamOnlyToolsAndOmitsTeamId() throws Exception {
+    void generalDelegationScopeExposesAllFourCollaborationToolsAndOmitsTeamId() throws Exception {
         ExternalTeamMcpRegistry registry = new ExternalTeamMcpRegistry();
         CallSubAgentTool callTool = mock(CallSubAgentTool.class);
+        SendMailToAgentTool mailTool = mock(SendMailToAgentTool.class);
+        PeekTeammateStateTool peekTool = mock(PeekTeammateStateTool.class);
         TerminateSubAgentTool termTool = mock(TerminateSubAgentTool.class);
+        when(peekTool.execute(any())).thenReturn(ToolExecuteResult.success("{\"status\":\"RUNNING\"}"));
+        when(mailTool.execute(any())).thenReturn(ToolExecuteResult.success("sent"));
         when(termTool.execute(any())).thenReturn(ToolExecuteResult.success("terminated"));
 
-        ExternalTeamMcpController controller = createController(
-                registry, callTool, mock(SendMailToAgentTool.class), mock(PeekTeammateStateTool.class), termTool);
+        ExternalTeamMcpController controller = createController(registry, callTool, mailTool, peekTool, termTool);
         String soloToken = registry.registerOrUpdate(new TeamMcpBinding(
                 100L, null, 300L, "400", 500L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 1L));
 
-        // 1) 通用委派档位仅暴露 call_sub_agent 与 terminate_sub_agent
+        // 1) 通用委派档位暴露全部 4 个协作工具（委派、邮件、窥探、终止）
         ResponseEntity<String> listResp = controller.handleJsonRpc(
                 loopbackRequest(soloToken),
                 MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"));
         JsonNode toolsNode = MAPPER.readTree(listResp.getBody()).path("result").path("tools");
-        assertEquals(2, toolsNode.size());
+        assertEquals(4, toolsNode.size());
         Set<String> toolNames = new java.util.HashSet<>();
         toolsNode.forEach(n -> toolNames.add(n.path("name").asText()));
-        assertEquals(Set.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT), toolNames);
+        assertEquals(Set.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.SEND_MAIL_TO_AGENT,
+                ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.TERMINATE_SUB_AGENT), toolNames);
 
-        // 2) 调用仅团队可用的 peek_teammate_state 必须被 -32602 拒绝
-        ResponseEntity<String> deniedPeek = controller.handleJsonRpc(loopbackRequest(soloToken), MAPPER.readTree("""
+        // 2) 通用委派档位可正常调用 peek_teammate_state 与 send_mail_to_agent，且不写入 TEAM_ID / ROOT_SESSION_ID
+        ResponseEntity<String> peekResp = controller.handleJsonRpc(loopbackRequest(soloToken), MAPPER.readTree("""
                 {"jsonrpc":"2.0","id":2,"method":"tools/call",
-                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":901}}}
+                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":"901"}}}
                 """));
-        assertEquals(-32602, MAPPER.readTree(deniedPeek.getBody()).path("error").path("code").asInt());
+        assertFalse(MAPPER.readTree(peekResp.getBody()).path("result").path("isError").asBoolean());
+        ArgumentCaptor<ToolExecution> peekCaptor = ArgumentCaptor.forClass(ToolExecution.class);
+        verify(peekTool).execute(peekCaptor.capture());
+        assertNull(peekCaptor.getValue().getAttributes().get(ExecutionAttributes.TEAM_ID));
+        assertNull(peekCaptor.getValue().getAttributes().get(ExecutionAttributes.ROOT_SESSION_ID));
+
+        ResponseEntity<String> mailResp = controller.handleJsonRpc(loopbackRequest(soloToken), MAPPER.readTree("""
+                {"jsonrpc":"2.0","id":22,"method":"tools/call",
+                 "params":{"name":"send_mail_to_agent","arguments":{"subSessionId":"901","mailContent":"补充说明"}}}
+                """));
+        assertFalse(MAPPER.readTree(mailResp.getBody()).path("result").path("isError").asBoolean());
+        ArgumentCaptor<ToolExecution> mailCaptor = ArgumentCaptor.forClass(ToolExecution.class);
+        verify(mailTool).execute(mailCaptor.capture());
+        assertNull(mailCaptor.getValue().getAttributes().get(ExecutionAttributes.TEAM_ID));
+        assertNull(mailCaptor.getValue().getAttributes().get(ExecutionAttributes.ROOT_SESSION_ID));
 
         // 3) 调用 terminate_sub_agent 时不能写入 TEAM_ID 或 ROOT_SESSION_ID
         controller.handleJsonRpc(loopbackRequest(soloToken), MAPPER.readTree("""
                 {"jsonrpc":"2.0","id":3,"method":"tools/call",
-                 "params":{"name":"terminate_sub_agent","arguments":{"subSessionId":901}}}
+                 "params":{"name":"terminate_sub_agent","arguments":{"subSessionId":"901"}}}
                 """));
         ArgumentCaptor<ToolExecution> captor = ArgumentCaptor.forClass(ToolExecution.class);
         verify(termTool).execute(captor.capture());

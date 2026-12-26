@@ -166,6 +166,8 @@ public final class TeamPromptComposer {
                  - Delivery notes and sub-agent self-reports are not acceptance proof: verify actual artifacts and verification records in the workspace, and fill gaps yourself or re-delegate if usable deliverables are missing.
                 # Notes:
                  - Only delegate to agents listed below; never fabricate an id or call yourself.
+                 - `send_mail_to_agent`, `terminate_sub_agent`, and `peek_teammate_state` all target a sub-session by `subSessionId` (returned in the delegation receipt); parallel sub-sessions of the same agent are managed independently.
+                 - Use `send_mail_to_agent` only for local sub-agents that are currently running (to send supplemental requirements or reply to a waiting sub-agent); external ACP sub-agents have no local mailbox, and mail never starts or resumes a finished sub-agent.
                  - Specify the required delivery format when delegating: list of modified files, self-check results (exact commands run and outcomes), and open items (explicitly state none if there are none).
                  - You will receive a system notification in your context once a sub-task finishes; do not poll, and do not re-delegate a task that is still running.
                 %s
@@ -173,27 +175,43 @@ public final class TeamPromptComposer {
     }
 
     /**
-     * 通用子代理话术：被非团队会话委派出来的执行者。
-     *
-     * <p>刻意不提团队、成员名单、主理人 id 与邮件通道 —— 它没有队友也没有团队，那些话术
-     * 只会让模型去找一个不存在的收件人。交付口径仍与团队成员一致，那是验收的唯一依据。</p>
-     *
-     * <p>只读与可写共用一份模板，差别只在身份、段标题与交付要求：
-     * 只读子代理不该收到「产物必须写入工作目录」的要求，那是一条它做不到的指令。</p>
+     * 通用子代理话术（兼容无主理人会话 id 的旧调用）。
      *
      * @param defaultPrompt Agent 自身人设
      * @param writable      本轮是否具备写能力
      */
     public static String soloWorkerPrompt(String defaultPrompt, boolean writable) {
+        return soloWorkerPrompt(defaultPrompt, null, writable);
+    }
+
+    /**
+     * 通用子代理话术：被非团队会话委派出来的执行者。
+     *
+     * <p>没有团队与队友名单，不提队员互发；但具备 {@code send_mail_to_agent} 与主理人双向通信能力，
+     * 明确给出主理人 {@code subSessionId}，便于子代理汇报阻塞或 {@code wait=true} 等待主理人决策。</p>
+     *
+     * <p>只读与可写共用一份模板，差别只在身份、段标题与交付要求：
+     * 只读子代理不该收到「产物必须写入工作目录」的要求，那是一条它做不到的指令。</p>
+     *
+     * @param defaultPrompt      Agent 自身人设
+     * @param commanderSessionId 主理人所在根会话 id；用于 {@code send_mail_to_agent} 定位收件人
+     * @param writable           本轮是否具备写能力
+     */
+    public static String soloWorkerPrompt(String defaultPrompt, Long commanderSessionId, boolean writable) {
+        String commander = commanderSessionId != null ? String.valueOf(commanderSessionId) : "not provided";
         return String.format("""
                 %s
                 #### **SUB-AGENT TASK**
                 # Identity:
                  - You are a delegated%s sub-agent responsible solely for the task assigned to you.
+                # Communication with Delegator:
+                 - The delegator may email supplemental requirements, constraints, or findings via `send_mail_to_agent`; process received emails against your current task.
+                 - If you hit a blocker or need a mid-task decision from the delegator, email the delegator via `send_mail_to_agent` (the delegator's subSessionId is %s); pass `wait=true` if you must suspend this turn until the delegator replies.
+                 - Mail is asynchronous (read before the recipient's next model call) and returns no synchronous reply; never resend the same content while waiting.
                 # %s:
                 %s
                  - %s
-                """, defaultPrompt, writable ? "" : " read-only",
+                """, defaultPrompt, writable ? "" : " read-only", commander,
                 writable ? "Delivery Requirements" : "Permission Boundaries and Delivery Requirements",
                 writable ? WRITABLE_DELIVERY : READ_ONLY_DELIVERY,
                 executionRhythmNote(writable));

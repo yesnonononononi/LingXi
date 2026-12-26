@@ -174,17 +174,20 @@ class TeamPromptComposerTest {
     }
 
     @Test
-    @DisplayName("通用子代理话术：只读版不要求落盘，可写版要求产物进工作目录")
+    @DisplayName("通用子代理话术：只读版不要求落盘，可写版要求产物进工作目录，均带主理人通信指引")
     void soloWorkerKeepsOneTemplate() {
-        String writable = TeamPromptComposer.soloWorkerPrompt("人设", true);
-        String readOnly = TeamPromptComposer.soloWorkerPrompt("人设", false);
+        String writable = TeamPromptComposer.soloWorkerPrompt("人设", COMMANDER_SESSION_ID, true);
+        String readOnly = TeamPromptComposer.soloWorkerPrompt("人设", COMMANDER_SESSION_ID, false);
 
         assertTrue(writable.contains("# Delivery Requirements"), "可写子代理按交付要求下发");
         assertTrue(writable.contains("Artifacts and verification records must be written to the workspace directory"));
+        assertTrue(writable.contains("the delegator's subSessionId is 500"), "通用子代理必须拿到主理人 subSessionId");
+        assertTrue(writable.contains("send_mail_to_agent"));
         assertFalse(writable.contains("read-only permissions"));
 
         assertTrue(readOnly.contains("# Permission Boundaries and Delivery Requirements"), "只读子代理多一段权限边界");
         assertTrue(readOnly.contains("delegated read-only sub-agent"));
+        assertTrue(readOnly.contains("the delegator's subSessionId is 500"));
         assertTrue(readOnly.contains("for the delegator to persist"));
         assertFalse(readOnly.contains("Artifacts and verification records must be written to the workspace directory"));
 

@@ -44,9 +44,11 @@ public class ExternalTeamMcpRegistry {
                 ToolCatalog.SEND_MAIL_TO_AGENT,
                 ToolCatalog.PEEK_TEAMMATE_STATE,
                 ToolCatalog.TERMINATE_SUB_AGENT)),
-        /** 单 Agent 通用委派：仅暴露委派与终止 2 个工具。 */
+        /** 单 Agent 通用委派：暴露委派、邮件、窥探、终止 4 个协作工具（与本地单聊通用委派对齐）。 */
         GENERAL_DELEGATION(List.of(
                 ToolCatalog.CALL_SUB_AGENT,
+                ToolCatalog.SEND_MAIL_TO_AGENT,
+                ToolCatalog.PEEK_TEAMMATE_STATE,
                 ToolCatalog.TERMINATE_SUB_AGENT));
 
         private final List<String> allowedTools;

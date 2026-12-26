@@ -116,7 +116,7 @@ public class ExternalCollaborationBootstrapFactory {
         AcpClient.McpServerSpec server = new AcpClient.McpServerSpec(
                 "lingxi-collab", collabEndpoint(serverPort), Map.of("Authorization", "Bearer " + token));
         String rosterPrefix = TeamPromptComposer.soloPrompt(
-                "You are operating as a LingXi agent with delegation MCP tools (`call_sub_agent`, `terminate_sub_agent`) exposed by the `lingxi-collab` MCP server.",
+                "You are operating as a LingXi agent with delegation MCP tools (`call_sub_agent`, `send_mail_to_agent`, `peek_teammate_state`, `terminate_sub_agent`) exposed by the `lingxi-collab` MCP server.",
                 targets);
         return new AcpClient.SessionBootstrap(List.of(server), rosterPrefix);
     }

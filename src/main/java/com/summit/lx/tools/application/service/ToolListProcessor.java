@@ -178,10 +178,11 @@ public class ToolListProcessor {
     /**
      * 协作工具的授权集合：授予与剔除共用这一个判据，两处各写一份必然漂移。
      *
-     * <p>三档语义各有边界：<b>团队成员</b>只有邮件（协调靠邮件，没有委派权，也没有终止权）；
+     * <p>三档语义各有边界：<b>团队成员 / 通用子代理</b>只有邮件（无委派权，也没有终止权与窥探权；
+     * 团队成员可与队友及主理人通信，通用子代理仅与主理人双向通信）；
      * <b>根执行 + 团队</b>拿到委派、终止、窥探与邮件（目标来源是团队名单）；
-     * <b>根执行 + 非团队</b>只拿委派与终止 —— 没有团队就没有队友名单，窥探没有观察对象，
-     * 邮件也没有收件人语义。子代理的档位全空：委派权不下放，邮件通道也不给。</p>
+     * <b>根执行 + 非团队（开启通用委派）</b>同样拿到委派、终止、窥探与邮件 —— 目标来源是
+     * {@code delegatable} 目录，窥探、终止与邮件均按委派回执里的 {@code subSessionId} 定位。</p>
      *
      * <p>终止与委派同档授予：能派出去的才需要叫得回来。只给委派不给终止等于「发出去就等着」，
      * 模型只能靠邮件求子代理自己停，而失控的子代理恰恰读不到邮件。</p>
@@ -196,19 +197,17 @@ public class ToolListProcessor {
         if (context.unattended()) {
             return List.of();
         }
-        if (context.role() == OrchestrationRole.MEMBER) {
+        if (context.role() == OrchestrationRole.MEMBER || context.role() == OrchestrationRole.SOLO) {
             return List.of(ToolCatalog.SEND_MAIL_TO_AGENT);
         }
         if (!OrchestrationRole.isRoot(context.role())) {
             return List.of();
         }
-        if (context.teamId() != null) {
+        if (context.teamId() != null || context.delegationEnabled()) {
             return List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
                     ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT);
         }
-        return context.delegationEnabled()
-                ? List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT)
-                : List.of();
+        return List.of();
     }
 
     private Set<String> collectForbiddenTools(Set<String> tools, ToolProcessingContext context) {
