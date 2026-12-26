@@ -551,14 +551,15 @@ class MailReceiptDeliveryGuardTest {
                 new MailRecipient(SESSION_ID, AGENT_ID),
                 "外部指挥者队员交付",
                 new MailSendContext(SESSION_ID, 8L, SESSION_ID, null)).getData();
-        List<EmailMessageVO> claimed = mail.pollPendingItems(SESSION_ID, PREVIOUS_EXECUTION_ID);
-        assertEquals(List.of(sent.getId()), claimed.stream().map(EmailMessageVO::getId).toList());
+        MailInputChannel.ClaimedMail claimed = mail.pollPendingMail(SESSION_ID, PREVIOUS_EXECUTION_ID);
+        assertEquals(List.of(sent.getId()), claimed.items().stream().map(EmailMessageVO::getId).toList());
+        assertEquals(PREVIOUS_EXECUTION_ID, claimed.claimExecutionId(), "认领回执行 ID 必须随批次回流");
 
         RuntimeContext nextContext = mock(RuntimeContext.class);
         when(nextContext.executionContext()).thenReturn(
                 ExecutionContext.root(SESSION_ID, NEXT_EXECUTION_ID, null, null, null));
         RuntimeContext admitted = admission.admitExternal(
-                nextContext, PREVIOUS_EXECUTION_ID, "auto-input:external-h2", claimed, SESSION_ID);
+                nextContext, claimed, "auto-input:external-h2", SESSION_ID);
         assertNotNull(admitted);
 
         EmailMessageReceipt row = receiptOf(sent.getId());

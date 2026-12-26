@@ -13,6 +13,7 @@ import com.summit.lx.workflow.application.chat.ChatCommand;
 import com.summit.lx.workflow.application.chat.PreparedChatExecutor;
 import com.summit.lx.workflow.application.chat.RequestPreparer;
 import com.summit.lx.workflow.application.chat.RuntimeContext;
+import com.summit.lx.workflow.application.input.MailInputChannel.ClaimedMail;
 import com.summit.lx.workflow.application.pending.PendingTaskService;
 import com.summit.lx.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.lx.workflow.infrastructure.lifecycle.ExecutionCoordination;
@@ -49,21 +50,23 @@ public class InputTurnContinuation {
     private final SessionRepository sessions;
     private final ExternalAutoRoundPolicy externalAutoRounds;
 
+    /** 本地续跑没有额外前置判据：阻断检查已覆盖全部本地门禁。 */
+    private static final BooleanSupplier ALWAYS_ALLOWED = () -> true;
+    /** 本地续跑不做上下文形态校验：框架执行天然带模型身份。 */
+    private static final Predicate<RuntimeContext> ANY_CONTEXT = context -> true;
+    /** 本地续跑没有受理成功后的附带动作。 */
+    private static final Runnable NO_FOLLOW_UP = () -> {};
+
     public void continueTurn(Execution previous) {
         if (ExecutionAttributes.readLong(InputAutomationPolicy.attributes(previous), ExecutionAttributes.ROOT_EXECUTION_ID) != null) return;
         long sessionId = ExecutionIdentity.sessionId(previous);
         long previousExecutionId = Long.parseLong(previous.getId());
-        runContinuation(
-                sessionId,
-                previousExecutionId,
-                () -> true,
-                () -> mailChannel.pollPendingItems(previous),
-                context -> true,
-                (context, commandId, mail) -> {
-                    preparer.freezeRuntimeConfigurations(context);
-                    return admission.admit(context, previous, commandId, mail);
-                },
-                () -> {});
+        TurnAdmitter admitter = (context, commandId, mail) -> {
+            preparer.freezeRuntimeConfigurations(context);
+            return admission.admit(context, previous, commandId, mail.items());
+        };
+        runContinuation(new ContinuationSpec(sessionId, previousExecutionId, ALWAYS_ALLOWED,
+                () -> mailChannel.pollPendingMail(previous), ANY_CONTEXT, admitter, NO_FOLLOW_UP));
     }
 
     /**
@@ -90,58 +93,69 @@ public class InputTurnContinuation {
             return;
         }
         String claimExecutionId = String.valueOf(rootExecutionId);
-        RuntimeContext admitted = runContinuation(
-                sessionId,
-                rootExecutionId,
-                () -> {
-                    if (externalAutoRounds.isLimitReached(sessionId)) {
-                        log.info("外部 ACP 指挥者已达连续自动续跑上限（{} 轮），暂停自动唤醒: sessionId={}",
-                                InputAutomationPolicy.MAX_AUTO_ROUNDS, sessionId);
-                        return false;
-                    }
-                    return true;
-                },
-                () -> mailChannel.pollPendingItems(sessionId, claimExecutionId),
+        TurnAdmitter admitter = (context, commandId, mail) ->
+                admission.admitExternal(context, mail, commandId, sessionId);
+        BooleanSupplier roundsAvailable = () -> {
+            if (!externalAutoRounds.isLimitReached(sessionId)) {
+                return true;
+            }
+            log.info("外部 ACP 指挥者已达连续自动续跑上限（{} 轮），暂停自动唤醒: sessionId={}",
+                    InputAutomationPolicy.MAX_AUTO_ROUNDS, sessionId);
+            return false;
+        };
+        RuntimeContext admitted = runContinuation(new ContinuationSpec(sessionId, rootExecutionId, roundsAvailable,
+                () -> mailChannel.pollPendingMail(sessionId, claimExecutionId),
                 context -> context.isExternal() && context.teamId() != null,
-                (context, commandId, mail) -> admission.admitExternal(context, claimExecutionId, commandId, mail, sessionId),
-                () -> externalAutoRounds.recordAutoRound(sessionId));
+                admitter,
+                () -> externalAutoRounds.recordAutoRound(sessionId)));
         if (admitted != null) {
             log.info("外部 ACP 指挥者收到队员邮件并自动续跑: sessionId={}, executionId={}",
                     sessionId, admitted.executionContext().executionId());
         }
     }
 
+    /** 受理动作：本地走检查点属性、外部走同事务回执，骨架其余步骤完全一致。 */
     @FunctionalInterface
     private interface TurnAdmitter {
-        RuntimeContext admit(RuntimeContext context, String commandId, List<EmailMessageVO> mail);
+        RuntimeContext admit(RuntimeContext context, String commandId, ClaimedMail mail);
     }
 
-    private RuntimeContext runContinuation(long sessionId,
-                                           long previousExecutionId,
-                                           BooleanSupplier preCheck,
-                                           Supplier<List<EmailMessageVO>> mailPoller,
-                                           Predicate<RuntimeContext> contextGuard,
-                                           TurnAdmitter admitter,
-                                           Runnable onAdmitted) {
+    /**
+     * 一次自动续跑受理的入参：阻断前判据、认领、上下文校验与受理动作各自具名，
+     * 调用点不再靠位置猜回调含义。
+     */
+    private record ContinuationSpec(
+            long sessionId,
+            long previousExecutionId,
+            BooleanSupplier preCheck,
+            Supplier<ClaimedMail> mailPoller,
+            Predicate<RuntimeContext> contextGuard,
+            TurnAdmitter admitter,
+            Runnable onAdmitted
+    ) {
+    }
+
+    private RuntimeContext runContinuation(ContinuationSpec spec) {
+        long sessionId = spec.sessionId();
         RuntimeContext admitted;
         synchronized (ExecutionCoordination.monitor("session:" + sessionId)) {
-            if (isSessionBlocked(sessionId, previousExecutionId)) return null;
-            if (forwardToNewerExecution(sessionId, previousExecutionId)) return null;
-            if (!preCheck.getAsBoolean()) return null;
-            List<EmailMessageVO> mail = mailPoller.get();
+            if (isSessionBlocked(sessionId, spec.previousExecutionId())) return null;
+            if (forwardToNewerExecution(sessionId, spec.previousExecutionId())) return null;
+            if (!spec.preCheck().getAsBoolean()) return null;
+            ClaimedMail mail = spec.mailPoller().get();
             if (mail == null || mail.isEmpty()) return null;
-            String commandId = buildMailCommandId(sessionId, mail);
+            String commandId = buildMailCommandId(sessionId, mail.items());
             if (turns.findByCommandId(commandId).isPresent()) return null;
-            String text = formatMailContinuation(mail);
+            String text = formatMailContinuation(mail.items());
             ChatCommand command = new ChatCommand(text, sessionId, null, null, null,
                     false, List.of(), List.of(), commandId);
             RuntimeContext context = preparer.prepare(command);
-            if (!contextGuard.test(context)) return null;
+            if (!spec.contextGuard().test(context)) return null;
             context.pendingUserMessage().markPendingCompaction();
-            admitted = admitAutomaticTurn(sessionId, previousExecutionId, context,
-                    () -> admitter.admit(context, commandId, mail));
+            admitted = admitAutomaticTurn(sessionId, spec.previousExecutionId(), context,
+                    () -> spec.admitter().admit(context, commandId, mail));
             if (admitted == null) return null;
-            onAdmitted.run();
+            spec.onAdmitted().run();
         }
         executor.submitAsync(admitted);
         return admitted;

@@ -57,7 +57,7 @@ public class ExternalRootExecutor {
     private TeamService teamService;
     @Autowired(required = false)
     private ExternalTeamMcpRegistry teamMcpRegistry;
-    @Autowired(required = false)
+    @Autowired
     private ExternalAutoRoundPolicy externalAutoRounds;
     @Autowired(required = false)
     private WebServerApplicationContext webServerContext;
@@ -141,7 +141,7 @@ public class ExternalRootExecutor {
 
             String promptText = extractPromptText(context);
             // 人工发起的新轮对话清零外部自动续跑计数，让用户始终能走回正常交互。
-            if (externalAutoRounds != null && !promptText.startsWith(PendingInputTexts.CONTINUATION_HEADER)) {
+            if (!promptText.startsWith(PendingInputTexts.CONTINUATION_HEADER)) {
                 externalAutoRounds.reset(rootSessionId);
             }
             AcpClient.PromptCommand promptCommand = new AcpClient.PromptCommand(

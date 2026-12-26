@@ -54,9 +54,30 @@ public class MailInputChannel implements PendingInputChannel<EmailMessageVO> {
 
     @Override
     public List<EmailMessageVO> pollPendingItems(Execution execution) {
+        return pollPendingMail(execution).items();
+    }
+
+    /**
+     * 本轮认领到的邮件批次与其投递归属执行 ID。
+     *
+     * <p>认领与回执落库必须用同一个归属（{@code markDelivered} 只在 {@code claim_execution_id = ?} 命中时落库），
+     * 归属随批次一起回流，落库方因此拿不到第二个可传错的 ID。</p>
+     */
+    public record ClaimedMail(String claimExecutionId, List<EmailMessageVO> items) {
+        public ClaimedMail {
+            items = items == null ? List.of() : List.copyOf(items);
+        }
+
+        public boolean isEmpty() {
+            return items.isEmpty();
+        }
+    }
+
+    /** 本地执行认领：归属执行 ID 即当前执行，回执由检查点保存路径以同一 ID 落库。 */
+    public ClaimedMail pollPendingMail(Execution execution) {
         List<EmailMessageVO> items = undelivered(execution);
         if (items.isEmpty()) {
-            return List.of();
+            return new ClaimedMail(execution.getId(), List.of());
         }
         Long mailbox = ExecutionAttributes.mailboxSessionId(InputAutomationPolicy.attributes(execution));
         Long ownerSessionId = ExecutionAttributes.mailboxOwnerSessionId(InputAutomationPolicy.attributes(execution));
@@ -67,16 +88,16 @@ public class MailInputChannel implements PendingInputChannel<EmailMessageVO> {
      * 外部 ACP 指挥者根会话的邮件认领入口：不依赖框架 {@link Execution} 检查点，
      * 按根会话邮箱拉取未交付邮件，并以 {@code claimExecutionId} 逐条认领投递权。
      */
-    public List<EmailMessageVO> pollPendingItems(long rootSessionId, String claimExecutionId) {
+    public ClaimedMail pollPendingMail(long rootSessionId, String claimExecutionId) {
         List<EmailMessageVO> items = emails.pendingItemsUndelivered(rootSessionId, rootSessionId);
         if (items == null || items.isEmpty()) {
-            return List.of();
+            return new ClaimedMail(claimExecutionId, List.of());
         }
         return claimItems(rootSessionId, rootSessionId, items, claimExecutionId);
     }
 
-    private List<EmailMessageVO> claimItems(Long mailbox, Long ownerSessionId,
-                                            List<EmailMessageVO> items, String claimExecutionId) {
+    private ClaimedMail claimItems(Long mailbox, Long ownerSessionId,
+                                  List<EmailMessageVO> items, String claimExecutionId) {
         List<EmailMessageVO> claimed = new ArrayList<>();
         for (EmailMessageVO item : items) {
             if (item == null || item.getId() == null) {
@@ -89,7 +110,7 @@ public class MailInputChannel implements PendingInputChannel<EmailMessageVO> {
         }
         log.debug("邮件认领结果: mailbox={}, ownerSession={}, 候选={}, 取得={}",
                 mailbox, ownerSessionId, items.size(), claimed.size());
-        return claimed;
+        return new ClaimedMail(claimExecutionId, claimed);
     }
 
     /** 只读探测：给出本邮箱里还没有交付回执的邮件，不认领。 */

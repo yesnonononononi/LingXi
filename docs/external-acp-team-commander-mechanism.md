@@ -77,10 +77,10 @@ sequenceDiagram
    - `CommanderMailWakeService#rootSessionId`、`CommanderMailWakeService#commanderRoleId`（供 `SendMailToAgentTool` 使用）以及 `SubAgentCompleteNotifier#sendCommanderNotification`（供本地/外部子成员完工通知使用）三处共用同一入口。
 2. **统一续跑、同事务回执与门禁**（`InputWakeupService` → `InputTurnContinuation#continueExternalTurn` → `InputTurnAdmission#admitExternal`）：
    - `InputWakeupService` 在退出 `execution:<id>` 锁**之后**再调用 `continueExternalTurn`，与本地分支保持相同的锁获取顺序（先退出旧执行锁，再取 `session:` → `control:` 锁）；
-   - `InputTurnContinuation#continueExternalTurn` 先以只读投影 `findCheckpointSummary` 校验上一轮终态为 `COMPLETED`、且目标会话确为团队根会话，随后与本地 `continueTurn` 走**同一套参数化续跑骨架**（共享阻断检查、幂等 `commandId` 摘要、`MailInputChannel.continuationText`、`tryBeginAutomaticRoot` 与失败回滚）；
-   - **同事务回执一致性**：`MailInputChannel#pollPendingItems(rootSessionId, claimExecutionId)` 与 `InputTurnAdmission#admitExternal(..., claimExecutionId, ...)` 严格使用**同一个 `claimExecutionId`（上一轮根执行 ID）**，在同一事务内创建新轮、确认 `email_message_receipt.delivered_at` 并尽力将邮件展示态置为 `CONSUMED`；
+   - `InputTurnContinuation#continueExternalTurn` 先以只读投影 `findCheckpointSummary` 校验上一轮终态为 `COMPLETED`、且目标会话确为团队根会话，随后与本地 `continueTurn` 走**同一套参数化续跑骨架**（`ContinuationSpec` 记录类入参，共享阻断检查、幂等 `commandId` 摘要、`MailInputChannel.continuationText`、`tryBeginAutomaticRoot` 与失败回滚）；
+   - **同事务回执一致性**：认领返回 `MailInputChannel.ClaimedMail`（批次 + 归属执行 ID），`InputTurnAdmission#admitExternal` 直接从批次上取归属（上一轮根执行 ID）写回执，不再接受第二个可传错的 ID，在同一事务内创建新轮、确认 `email_message_receipt.delivered_at` 并尽力将邮件展示态置为 `CONSUMED`；
    - **自动续跑上限（`ExternalAutoRoundPolicy`，`MAX_AUTO_ROUNDS = 3`）**：每次自动续跑受理成功递增 `autoRoundsBySession[sessionId]`，达到上限即停止自动唤醒；用户发起新一轮人工对话时由 `ExternalRootExecutor` 清零，会话清理时随 `SessionsPurgedEvent` 清除；**计数仅驻留内存，进程重启后自动归零**；
-   - **暂停交互边界**：外部 ACP 协议不支持运行中挂起（`SUSPENDED` / `USER_PAUSED`），前端输入区已通过 `canPause = !isExternalAgent` 对外部指挥者隐藏暂停按钮，仅保留停止/取消（`session/cancel`）；被取消的外部执行终态为 `CANCELLED`，不会触发自动续跑。
+   - **暂停交互边界**：外部 ACP 协议不支持运行中挂起（`SUSPENDED` / `USER_PAUSED`），前端输入区靠 `useChatExecutionControls#canPause` 对外部指挥者隐藏暂停按钮（该判据含 `!isExternalAgent`，另需 `runStatus === 'RUNNING'` 且 `source !== 'SCHEDULED'`），仅保留停止/取消（`session/cancel`）；被取消的外部执行终态为 `CANCELLED`，不会触发自动续跑。
 
 ---
 

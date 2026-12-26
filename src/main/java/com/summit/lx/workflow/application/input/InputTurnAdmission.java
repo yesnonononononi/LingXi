@@ -27,8 +27,8 @@ import java.util.Set;
  * 分开提交会出现「轮次建好了但回执没写」—— 下一轮把同一批邮件再注入一次。</p>
  *
  * <p>本地执行由 {@code LocalExecutionRepository#save} 的 flush 在本次事务内补写回执；
- * 外部 ACP 指挥者不落框架检查点，由 {@link #admitExternal} 在同一事务里以与认领相同的
- * {@code claimExecutionId} 直接确认交付回执并清理展示态。</p>
+ * 外部 ACP 指挥者不落框架检查点，由 {@link #admitExternal} 在同一事务里以随批次回流的认领归属
+ * 直接确认交付回执并清理展示态。</p>
  *
  * <h2>顺序不可调换</h2>
  *
@@ -73,18 +73,19 @@ public class InputTurnAdmission {
     /**
      * 外部 ACP 指挥者自动续跑受理：在同一事务内创建新轮与确认邮件交付回执。
      *
-     * <p>{@code claimExecutionId} 必须与认领阶段传给 {@code claimDelivery} 的执行 ID 严格一致，
-     * 否则 {@code markDelivered} 的归属条件（{@code claim_execution_id = ?}）不会命中任何行。</p>
+     * <p>回执归属直接取 {@link MailInputChannel.ClaimedMail#claimExecutionId()}（认领阶段写进回执行的那个执行 ID），
+     * 不接受第二个入参：归属条件（{@code claim_execution_id = ?}）与认领天然同源。</p>
      */
     @Transactional
-    public RuntimeContext admitExternal(RuntimeContext context, String claimExecutionId, String commandId,
-                                        List<EmailMessageVO> mail, long sessionId) {
+    public RuntimeContext admitExternal(RuntimeContext context, MailInputChannel.ClaimedMail mail,
+                                        String commandId, long sessionId) {
         if (turns.findByCommandId(commandId).isPresent()) {
             return null;
         }
         RuntimeContext admitted = executor.admit(context, commandId);
         if (!mail.isEmpty()) {
-            List<Long> mailIds = mail.stream().map(EmailMessageVO::getId).toList();
+            String claimExecutionId = mail.claimExecutionId();
+            List<Long> mailIds = mail.items().stream().map(EmailMessageVO::getId).toList();
             Set<Long> confirmed = receipts.markDelivered(mailIds, claimExecutionId, sessionId, Instant.now());
             if (confirmed.size() < mailIds.size()) {
                 log.error("外部指挥者邮件回执归属冲突，部分邮件未确认交付: claimExecutionId={}, expected={}, confirmed={}",
