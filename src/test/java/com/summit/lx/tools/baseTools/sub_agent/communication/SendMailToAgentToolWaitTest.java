@@ -52,7 +52,7 @@ class SendMailToAgentToolWaitTest {
     private final CommanderMailWakeService commanderMailWakeService = mock(CommanderMailWakeService.class);
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
     private final MailWakeMisuseDetector wakeMisuseDetector = mock(MailWakeMisuseDetector.class);
-    private final SendMailToAgentTool tool = new SendMailToAgentTool(objectMapper, emailService,
+    private final SendMailToAgentTool tool = new SendMailToAgentTool(emailService,
             commanderMailWakeService, sessionRepository, wakeMisuseDetector);
 
     @BeforeEach

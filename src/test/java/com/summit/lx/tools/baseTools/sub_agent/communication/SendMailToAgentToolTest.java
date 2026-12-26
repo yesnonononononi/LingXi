@@ -49,7 +49,7 @@ class SendMailToAgentToolTest {
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
     /** 唤醒误用判定默认不触发（Mockito 对 Optional 返回值给空）：本类只验投递侧解析与回执口径。 */
     private final MailWakeMisuseDetector wakeMisuseDetector = mock(MailWakeMisuseDetector.class);
-    private final SendMailToAgentTool tool = new SendMailToAgentTool(objectMapper, emailService,
+    private final SendMailToAgentTool tool = new SendMailToAgentTool(emailService,
             commanderMailWakeService, sessionRepository, wakeMisuseDetector);
 
     @BeforeEach
@@ -63,7 +63,7 @@ class SendMailToAgentToolTest {
     @DisplayName("注册的 JSON Schema 与 SendMailArgument 字段名严格一致，必填是 subSessionId 与 mailContent（wait 可选）")
     void registeredSchemaMatchesArgumentFields() throws Exception {
         ToolDefinition<SendMailToAgentTool> definition =
-                AnnotatedToolTestDefinitions.create(SendMailToAgentTool.class, new SendMailToAgentTool(objectMapper, emailService,
+                AnnotatedToolTestDefinitions.create(SendMailToAgentTool.class, new SendMailToAgentTool(emailService,
                         mock(CommanderMailWakeService.class), mock(SessionRepository.class), mock(MailWakeMisuseDetector.class)));
 
         assertEquals(ToolCatalog.SEND_MAIL_TO_AGENT, definition.name());
@@ -166,7 +166,7 @@ class SendMailToAgentToolTest {
     @DisplayName("注册的工具描述必须讲清投递是异步的、且无回复通道")
     void registeredDescriptionExplainsAsynchronousDelivery() throws Exception {
         ToolDefinition<SendMailToAgentTool> definition =
-                AnnotatedToolTestDefinitions.create(SendMailToAgentTool.class, new SendMailToAgentTool(objectMapper, emailService,
+                AnnotatedToolTestDefinitions.create(SendMailToAgentTool.class, new SendMailToAgentTool(emailService,
                         mock(CommanderMailWakeService.class), mock(SessionRepository.class), mock(MailWakeMisuseDetector.class)));
 
         String description = definition.description();

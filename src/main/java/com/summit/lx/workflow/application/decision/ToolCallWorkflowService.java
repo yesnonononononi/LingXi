@@ -11,6 +11,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.Map;
+
 /**
  * v1 决策入口：只做输入/输出转换与流管理，业务一律交给统一引擎。
  *
@@ -58,7 +60,7 @@ public class ToolCallWorkflowService {
         return streamTemplate.submit(conversationId, settled -> engine.decide(
                 commands.assemble(new DecisionSubmission(conversationId, located, null, null,
                         located.getVersion(), approved ? ToolCallAction.APPROVE : ToolCallAction.REJECT,
-                        null, java.util.Map.of(), settled)),
+                        null, Map.of(), settled)),
                 contract));
     }
 

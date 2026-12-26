@@ -3,6 +3,9 @@ package com.summit.lx.workflow.infrastructure.tools.file.edit;
 import com.summit.lx.workflow.infrastructure.tools.arguments.EditOperation;
 import lombok.Getter;
 
+import java.util.Arrays;
+import java.util.stream.Collectors;
+
 /** 局部编辑类型；声明顺序即错误文案与 Schema 枚举的顺序，两处不能各排一套。 */
 @Getter
 public enum EditType {
@@ -49,7 +52,7 @@ public enum EditType {
 
     /** 合法取值的可读清单：错误文案与 Schema 描述共用同一份来源，不另行硬编码。 */
     public static String choices() {
-        return java.util.Arrays.stream(values()).map(Enum::name).collect(java.util.stream.Collectors.joining(" / "));
+        return Arrays.stream(values()).map(Enum::name).collect(Collectors.joining(" / "));
     }
 
     private static boolean hasText(String value) {

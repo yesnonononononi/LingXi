@@ -140,7 +140,7 @@ class QaMailboxSessionKeyEndToEndTest {
     @Test
     @DisplayName("投递侧按收件会话落箱：根发给队员子会话 7 → (根会话,7)；子发回主理人 → (根会话,根会话)")
     void rootAndChildProducersShareRootSessionMailboxKey() {
-        SendMailToAgentTool tool = new SendMailToAgentTool(objectMapper, service, commanderMailWakeService,
+        SendMailToAgentTool tool = new SendMailToAgentTool(service, commanderMailWakeService,
                 sessionRepository, mock(MailWakeMisuseDetector.class));
 
         // 根执行发信：只有 SESSION_ID（= 根会话），没有 ROOT_SESSION_ID。
@@ -175,7 +175,7 @@ class QaMailboxSessionKeyEndToEndTest {
     @Test
     @DisplayName("【核心风险】停止后迟到邮件：主理人会话邮箱落箱，下一轮全新根执行（新执行 id）仍被消费；三处同键")
     void lateMailAfterRootStopIsConsumedByNextRoundUnderRootSessionKey() {
-        SendMailToAgentTool tool = new SendMailToAgentTool(objectMapper, service, commanderMailWakeService,
+        SendMailToAgentTool tool = new SendMailToAgentTool(service, commanderMailWakeService,
                 sessionRepository, mock(MailWakeMisuseDetector.class));
 
         // 1) 根执行 E1 已停止（不再消费）。子执行此刻发来迟到邮件 —— 收件是主理人会话；唤醒目标 = 根执行 E1。
@@ -226,7 +226,7 @@ class QaMailboxSessionKeyEndToEndTest {
     @Test
     @DisplayName("消费侧真正取回正文：下一轮模型上下文被追加该邮件的用户消息")
     void nextRoundActuallyReceivesTheMailContent() {
-        SendMailToAgentTool tool = new SendMailToAgentTool(objectMapper, service, commanderMailWakeService,
+        SendMailToAgentTool tool = new SendMailToAgentTool(service, commanderMailWakeService,
                 sessionRepository, mock(MailWakeMisuseDetector.class));
         assertTrue(tool.execute(execution("1234", Map.of(
                 ExecutionAttributes.AGENT_ID, String.valueOf(CHILD_AGENT_ID),

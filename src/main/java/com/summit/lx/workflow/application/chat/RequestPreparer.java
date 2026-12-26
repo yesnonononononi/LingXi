@@ -4,7 +4,6 @@ import cn.hutool.core.util.IdUtil;
 import com.summit.core.agent.*;
 import com.summit.core.conf.McpConfig;
 import com.summit.core.conf.SkillConfig;
-import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.ContextSectionKind;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
@@ -51,9 +50,6 @@ import com.summit.lx.shared.model.WorkspaceType;
 import com.summit.lx.shared.utils.UploadRules;
 import com.summit.lx.shared.vo.SessionVO;
 import com.summit.lx.shared.vo.WorkspaceVO;
-import com.summit.lx.team.application.service.TeamService;
-import com.summit.lx.team.application.vo.TeamVO;
-import com.summit.lx.tools.application.port.ToolCatalog;
 import com.summit.lx.tools.application.service.OrchestrationRole;
 import com.summit.lx.tools.application.service.ToolListProcessor;
 import com.summit.lx.tools.application.service.ToolProcessingContext;
@@ -118,7 +114,6 @@ public class RequestPreparer {
     /** 受理轮次时读会话当前目标（只取 ID，不把目标服务拖进本类）。 */
     private final ActiveGoalQuery activeGoalQuery;
     private final AgentService agentService;
-    private final TeamService teamService;
     private final McpService mcpService;
     /** Skill 根目录（框架按它渲染 Skill 提示词、read_skill 也按它做越界校验）。 */
     private final SkillRootResolver skillRootResolver;

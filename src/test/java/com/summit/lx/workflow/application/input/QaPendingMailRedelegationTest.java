@@ -397,7 +397,7 @@ class QaPendingMailRedelegationTest {
                     .concurrentPolicy(ConcurrentPolicy.SERIAL).build();
             CommanderMailWakeService wake = mock(CommanderMailWakeService.class);
             when(wake.commanderRoleId(ROOT_EXECUTION_ID)).thenReturn(COMMANDER_AGENT_ID);
-            SendMailToAgentTool sender = new SendMailToAgentTool(json, emails, wake, sessions,
+            SendMailToAgentTool sender = new SendMailToAgentTool(emails, wake, sessions,
                     mock(MailWakeMisuseDetector.class));
             ToolDefinition<SendMailToAgentTool> mailDefinition = AnnotatedToolTestDefinitions.create(SendMailToAgentTool.class, sender);
             ToolRegistry registry = new ToolRegistry(List.of(artifactDefinition, mailDefinition));

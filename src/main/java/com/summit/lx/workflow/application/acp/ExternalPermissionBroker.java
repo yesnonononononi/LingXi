@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -260,7 +261,7 @@ public class ExternalPermissionBroker {
         cancelMatching(p -> p.rootSessionId() == rootSessionId && normalized.equals(p.peerKey()), "外部子代理已终止");
     }
 
-    private void cancelMatching(java.util.function.Predicate<PendingApproval> predicate, String reason) {
+    private void cancelMatching(Predicate<PendingApproval> predicate, String reason) {
         pendingById.values().stream()
                 .filter(predicate)
                 .toList()

@@ -50,7 +50,7 @@ class SendMailToAgentToolWakeTest {
             mock(com.summit.lx.execution.domain.repository.ExecutionRepository.class);
     /** 收件人定位靠子会话行（根会话 = 主理人所在会话）。 */
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
-    private final SendMailToAgentTool tool = new SendMailToAgentTool(new ObjectMapper(), emailService,
+    private final SendMailToAgentTool tool = new SendMailToAgentTool(emailService,
             new CommanderMailWakeService(executionProvider, resumeCoordinator, executionRows,
                     sessionRepository, mock(TeamService.class)),
             sessionRepository, mock(MailWakeMisuseDetector.class));

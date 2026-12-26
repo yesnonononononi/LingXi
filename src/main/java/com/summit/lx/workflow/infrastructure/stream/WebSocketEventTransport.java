@@ -1,6 +1,7 @@
 package com.summit.lx.workflow.infrastructure.stream;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.conversation.event.Event;
 import com.summit.lx.remote.application.RemoteCredentialResolver;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -128,7 +129,7 @@ public class WebSocketEventTransport extends AbstractEventTransport<WebSocketSes
     }
 
     @Override
-    public void publish(long rootSessionId, com.summit.core.conversation.event.Event event) {
+    public void publish(long rootSessionId, Event event) {
         dispatch(rootSessionId, event.type(), event);
     }
 

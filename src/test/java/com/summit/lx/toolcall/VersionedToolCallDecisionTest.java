@@ -131,7 +131,7 @@ class VersionedToolCallDecisionTest {
                 new ApprovedCommandRestorer(mapper, new ApprovalWorkspaceResolver(workspaces), provider(toolRegistry)),
                 converter));
         TwoPhaseApprovalExecutor commandApprovalExecutor = new TwoPhaseApprovalExecutor(toolCallRepository,
-                converter, transactions,
+                converter,
                 provider(executionControl), provider(executionRepository),
                 new ApprovedCallResolver(runtimeEvents),
                 new ApprovalFinalizer(toolCallRepository, converter, modelContextService,

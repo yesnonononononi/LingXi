@@ -22,7 +22,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.concurrent.RejectedExecutionException;
 
@@ -46,7 +45,6 @@ public class TwoPhaseApprovalExecutor {
 
     private final ToolCallRepository toolCallRepository;
     private final ToolCallConverter converter;
-    private final TransactionTemplate transactions;
     private final ObjectProvider<ExecutionControl> executionControl;
     private final ObjectProvider<ExecutionRepository> executionRepository;
     private final ApprovedCallResolver outcomeResolver;

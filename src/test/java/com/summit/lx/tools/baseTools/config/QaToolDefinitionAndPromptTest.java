@@ -108,7 +108,7 @@ class QaToolDefinitionAndPromptTest {
     @DisplayName("T02 send_mail_to_agent：description 与 subSessionId 描述均为双向措辞")
     void sendMailDefinitionIsBidirectional() throws Exception {
         ToolDefinition<SendMailToAgentTool> definition =
-                AnnotatedToolTestDefinitions.create(SendMailToAgentTool.class, new SendMailToAgentTool(objectMapper, emailService,
+                AnnotatedToolTestDefinitions.create(SendMailToAgentTool.class, new SendMailToAgentTool(emailService,
                         mock(CommanderMailWakeService.class), mock(SessionRepository.class), mock(MailWakeMisuseDetector.class)));
 
         String description = definition.description();

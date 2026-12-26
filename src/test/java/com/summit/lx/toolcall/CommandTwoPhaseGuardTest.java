@@ -208,7 +208,7 @@ class CommandTwoPhaseGuardTest {
                 new UnresolvedToolSuspensionGate(tools), provider(executions), provider(activity),
                 new StartupFailureCloser(executionControl));
         coordinators.add(coordinator);
-        executor = new TwoPhaseApprovalExecutor(tools, converter, transactions, provider(executionControl),
+        executor = new TwoPhaseApprovalExecutor(tools, converter, provider(executionControl),
                 provider(executions),
                 new ApprovedCallResolver(mock(RuntimeEventPublisher.class)),
                 new ApprovalFinalizer(tools, converter, contexts, mock(RuntimeEventPublisher.class),
@@ -324,7 +324,7 @@ class CommandTwoPhaseGuardTest {
     @Test
     @DisplayName("4) 派发被拒：执行收为 FAILED、控制槽位释放、v1 流关闭、不重跑命令")
     void dispatchRejectedSettlesExecutionAndClosesStream() {
-        TwoPhaseApprovalExecutor rejecting = new TwoPhaseApprovalExecutor(tools, converter, transactions,
+        TwoPhaseApprovalExecutor rejecting = new TwoPhaseApprovalExecutor(tools, converter,
                 provider(executionControl), provider(executions),
                 new ApprovedCallResolver(mock(RuntimeEventPublisher.class)),
                 new ApprovalFinalizer(tools, converter, contexts, mock(RuntimeEventPublisher.class),
@@ -406,7 +406,7 @@ class CommandTwoPhaseGuardTest {
     @DisplayName("7) 冷重建（T1 已落库、进程崩溃）：不重跑命令，执行按不确定失败收口")
     void coldRebuildDoesNotReplayCommand() {
         // 崩溃模拟：T1 提交成功，但收尾任务永远没跑起来（dispatch 不派发）。
-        TwoPhaseApprovalExecutor crashing = new TwoPhaseApprovalExecutor(tools, converter, transactions,
+        TwoPhaseApprovalExecutor crashing = new TwoPhaseApprovalExecutor(tools, converter,
                 provider(executionControl), provider(executions),
                 new ApprovedCallResolver(mock(RuntimeEventPublisher.class)),
                 new ApprovalFinalizer(tools, converter, contexts, mock(RuntimeEventPublisher.class),

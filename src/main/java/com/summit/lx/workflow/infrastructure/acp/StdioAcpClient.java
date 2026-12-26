@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -862,7 +863,7 @@ public class StdioAcpClient implements AcpClient {
                 Path base;
                 try {
                     base = Path.of(dir);
-                } catch (java.nio.file.InvalidPathException ignored) {
+                } catch (InvalidPathException ignored) {
                     continue;
                 }
                 if (Files.isRegularFile(base.resolve(command + ".exe"))) {

@@ -40,12 +40,6 @@ public record ExecutionContext(
                 cwd, modelConfigId, permissionMode);
     }
 
-    /** 派生：补齐执行 ID（{@code buildRequest} 生成雪花 ID 后的不可变更新）。 */
-    public ExecutionContext withExecutionId(String executionId) {
-        return new ExecutionContext(sessionId, rootSessionId, executionId, rootExecutionId,
-                cwd, modelConfigId, permissionMode);
-    }
-
     /** 子任务上下文：回指父任务的根会话与根执行。 */
     public ExecutionContext child(long childSessionId, String childExecutionId, String childCwd,
                                   Long childModelConfigId, AgentPermissionMode permissionMode) {

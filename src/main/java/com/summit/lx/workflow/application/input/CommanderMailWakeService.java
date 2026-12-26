@@ -3,6 +3,7 @@ package com.summit.lx.workflow.application.input;
 import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.execution.ExecutionStatusCodes;
+import com.summit.lx.execution.domain.model.Execution;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.exception.ClientException;
@@ -114,7 +115,7 @@ public class CommanderMailWakeService {
             if (waiterSessionId == null) {
                 return;
             }
-            for (com.summit.lx.execution.domain.model.Execution execution
+            for (Execution execution
                     : unfinishedExecutions.findUnfinishedBySessions(List.of(waiterSessionId))) {
                 if (!ExecutionStatusCodes.isSuspended(execution.getStatus())) {
                     continue;

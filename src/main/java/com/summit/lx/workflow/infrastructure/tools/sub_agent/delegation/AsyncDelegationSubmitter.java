@@ -3,7 +3,6 @@ package com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation;
 import com.summit.core.agent.Execution;
 import com.summit.core.runtime.loop.ExecutionControl;
 import com.summit.lx.session.application.service.ModelContextService;
-import com.summit.lx.workflow.application.chat.SessionContextEntity;
 import com.summit.lx.workflow.application.lifecycle.ExecutionLaunchGateway;
 import com.summit.lx.workflow.application.lifecycle.ExecutionLaunchRole;
 import com.summit.lx.workflow.application.lifecycle.ExecutionLaunchSpec;
@@ -151,8 +150,7 @@ public class AsyncDelegationSubmitter {
             delegationRecorder.record(rootSessionId, task.toolExecution(), task.request(),
                     childSessionId, task.target().subSessionId(), task.agent(), task.argument().getTask());
 
-            Execution execution = SessionContextEntity.runWithSubSession(rootSessionId, task.agent().getId(),
-                    () -> createAndRun(task));
+            Execution execution = createAndRun(task);
 
             modelContextService.replace(childSessionId, execution.getMessages());
         } catch (RuntimeException e) {

@@ -366,8 +366,7 @@ public final class RequestPreparerTestSupport {
                 chatTurnService,             // 11 chatTurnService
                 activeGoalQuery,             // 12 activeGoalQuery
                 agentService,                // 13 agentService
-                teamService,                 // 14 teamService
-                mcpService,                  // 15 mcpService
+                mcpService,                  // 14 mcpService
                 skillRootResolver,           // 16 skillRootResolver
                 requiredSkillPreloader,      // 17 requiredSkillPreloader
                 chatImageResolver,           // 18 chatImageResolver

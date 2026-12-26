@@ -1,6 +1,5 @@
 package com.summit.lx.workflow.infrastructure.tools.sub_agent.communication;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.anno.Tool;
 import com.summit.core.anno.type.*;
 import com.summit.core.tool.ConcurrentPolicy;
@@ -84,7 +83,6 @@ import java.util.Map;
     timeout = 60_000L)
 public class SendMailToAgentTool implements ToolExecutor {
 
-    private final ObjectMapper objectMapper;
     private final EmailService emailService;
     /** 只唤醒邮件的实际收件主理人，队员互发与主理人补充信息不触发根执行。 */
     private final CommanderMailWakeService commanderMailWakeService;

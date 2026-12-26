@@ -7,6 +7,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.Map;
+
 /**
  * v1 互动决策的<b>流式适配器</b>（立即形态）：判定与落库全在 {@link InteractionDecisionEngine}，
  * 请求级流的时序在 {@link DecisionStreamTemplate}，决议命令的成型在
@@ -35,7 +37,7 @@ public class ToolCallDecisionService {
         return streamTemplate.submit(conversationId, settled -> engine.decide(
                 commands.assemble(new DecisionSubmission(conversationId, toolCall, null, null,
                         toolCall.getVersion(), approved ? ToolCallAction.APPROVE : ToolCallAction.REJECT,
-                        text, java.util.Map.of(), settled)),
+                        text, Map.of(), settled)),
                 contract));
     }
 }

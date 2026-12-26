@@ -1,9 +1,10 @@
 package com.summit.lx.workflow.infrastructure.tools.terminal.backend;
 
 import com.summit.core.runtime.ProcessOutputListener;
+import com.summit.lx.workflow.infrastructure.tools.terminal.output.MergedOutputSink;
 
 /**
- * 后台任务的输出增量入口：合并与推送规则全在 {@link com.summit.lx.workflow.infrastructure.tools.terminal.output.MergedOutputSink}，
+ * 后台任务的输出增量入口：合并与推送规则全在 {@link MergedOutputSink}，
  * 本类只固定后台任务的预算与窗口，保持既有类名与调用点不变。
  */
 final class BackgroundTaskOutputSink implements ProcessOutputListener, AutoCloseable {
@@ -16,7 +17,7 @@ final class BackgroundTaskOutputSink implements ProcessOutputListener, AutoClose
         void accept(long offset, String chunk);
     }
 
-    private final com.summit.lx.workflow.infrastructure.tools.terminal.output.MergedOutputSink delegate;
+    private final MergedOutputSink delegate;
 
     /**
      * @param target      接收合并后增量的下游（生产环境是 SSE 推送）
@@ -24,7 +25,7 @@ final class BackgroundTaskOutputSink implements ProcessOutputListener, AutoClose
      * @param flushMillis 合并窗口
      */
     BackgroundTaskOutputSink(DeltaConsumer target, long budgetChars, long flushMillis) {
-        this.delegate = new com.summit.lx.workflow.infrastructure.tools.terminal.output.MergedOutputSink(
+        this.delegate = new MergedOutputSink(
                 target::accept, budgetChars, flushMillis);
     }
 

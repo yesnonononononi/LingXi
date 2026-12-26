@@ -146,7 +146,7 @@ public class ExecutionContextExtractor {
             kept.add(segment);
             used += cost;
         }
-        java.util.Collections.reverse(kept);
+        Collections.reverse(kept);
         return String.join("\n\n", kept);
     }
 

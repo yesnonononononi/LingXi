@@ -146,7 +146,7 @@ class TwoPhaseApprovalExecutorTest {
 
     private TwoPhaseApprovalExecutor buildExecutor(WorkspaceResolver resolver) {
         return new TwoPhaseApprovalExecutor(toolCallRepository,
-                new ToolCallConverter(mapper), transactions,
+                new ToolCallConverter(mapper),
                 provider(executionControl), provider(executionRepository),
                 new ApprovedCallResolver(runtimeEvents),
                 new ApprovalFinalizer(toolCallRepository, new ToolCallConverter(mapper), modelContextService,
@@ -306,7 +306,7 @@ class TwoPhaseApprovalExecutorTest {
 
         // 派发线程池不可用：T1 已提交，收尾永远起不来。
         TwoPhaseApprovalExecutor failing = new TwoPhaseApprovalExecutor(toolCallRepository,
-                new ToolCallConverter(mapper), transactions,
+                new ToolCallConverter(mapper),
                 provider(executionControl), provider(executionRepository),
                 new ApprovedCallResolver(runtimeEvents),
                 new ApprovalFinalizer(toolCallRepository, new ToolCallConverter(mapper), modelContextService,
