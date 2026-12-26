@@ -24,14 +24,19 @@ export const DEFAULT_JVM_ARGS = [
   '-Duser.language=zh',
   '-Duser.country=CN',
   '-Djava.awt.headless=true',
-  '-Xms192m',
+  '-Xms32m',
   '-Xmx768m',
   '-Xss512k',
   '-XX:MaxMetaspaceSize=192m',
-  '-XX:ReservedCodeCacheSize=96m',
+  '-XX:ReservedCodeCacheSize=48m',
+  '-XX:+UseG1GC',
+  '-XX:ParallelGCThreads=2',
+  '-XX:ConcGCThreads=1',
   '-XX:G1PeriodicGCInterval=30000',
   '-XX:MinHeapFreeRatio=10',
   '-XX:MaxHeapFreeRatio=40',
+  '-XX:TieredStopAtLevel=1',
+  '-Dreactor.schedulers.defaultPoolSize=2',
 ];
 
 /**

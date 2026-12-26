@@ -43,14 +43,19 @@ public class ReleaseBundleResolver implements BackendBundleResolver {
             "-Dfile.encoding=UTF-8",
             "-Duser.language=zh",
             "-Duser.country=CN",
-            "-Xms192m",
+            "-Xms32m",
             "-Xmx768m",
             "-Xss512k",
             "-XX:MaxMetaspaceSize=192m",
-            "-XX:ReservedCodeCacheSize=96m",
+            "-XX:ReservedCodeCacheSize=48m",
+            "-XX:+UseG1GC",
+            "-XX:ParallelGCThreads=2",
+            "-XX:ConcGCThreads=1",
             "-XX:G1PeriodicGCInterval=30000",
             "-XX:MinHeapFreeRatio=10",
-            "-XX:MaxHeapFreeRatio=40"
+            "-XX:MaxHeapFreeRatio=40",
+            "-XX:TieredStopAtLevel=1",
+            "-Dreactor.schedulers.defaultPoolSize=2"
     );
 
     private final BundleSignatureVerifier verifier;

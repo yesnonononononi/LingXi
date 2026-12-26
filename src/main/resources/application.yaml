@@ -1,5 +1,10 @@
 server:
   port: 8088
+  tomcat:
+    threads:
+      # 收缩空闲常驻线程与栈开销，同时保留多客户端并发余量。
+      min-spare: 2
+      max: 32
 spring:
   application:
     name: LingXi

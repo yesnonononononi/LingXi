@@ -37,14 +37,19 @@ const DEFAULT_JVM_ARGS: &[&str] = &[
     "-Duser.language=zh",
     "-Duser.country=CN",
     "-Djava.awt.headless=true",
-    "-Xms192m",
+    "-Xms32m",
     "-Xmx768m",
     "-Xss512k",
     "-XX:MaxMetaspaceSize=192m",
-    "-XX:ReservedCodeCacheSize=96m",
+    "-XX:ReservedCodeCacheSize=48m",
+    "-XX:+UseG1GC",
+    "-XX:ParallelGCThreads=2",
+    "-XX:ConcGCThreads=1",
     "-XX:G1PeriodicGCInterval=30000",
     "-XX:MinHeapFreeRatio=10",
     "-XX:MaxHeapFreeRatio=40",
+    "-XX:TieredStopAtLevel=1",
+    "-Dreactor.schedulers.defaultPoolSize=2",
 ];
 /// 相对安装后端目录的 jar 路径：清单与启动自检共用同一份相对路径约定。
 const BUNDLE_JAR_RELATIVE: &str = "app/app.jar";
