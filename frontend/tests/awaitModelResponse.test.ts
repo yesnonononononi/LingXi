@@ -622,11 +622,12 @@ test('重试提示在场时正文占位让位，不与重试提示并列', () =>
   const source = readMutantSource(MESSAGE_BODY, mutation, MESSAGE_BODY_MUTATIONS);
   assert.ok(source.includes('const statusPlaceholder = computed(() => !props.message.modelRetry)'),
     '正文占位必须由 message.modelRetry 否决：重试期间唯一的状态提示是 ModelRetryNotice');
-  const renderers = (parse(source, {filename: MESSAGE_BODY}).descriptor.template!.ast as unknown as {
+  const ast = parse(source, {filename: MESSAGE_BODY}).descriptor.template!.ast as unknown as {
     children: TemplateNode[];
-  }).children.filter(child => child.tag === 'MarkdownRenderer');
+  };
+  const renderers = locate(ast.children, node => node.tag === 'MarkdownRenderer');
   assert.equal(renderers.length, 1, 'MessageBodyDefault 必须渲染且只渲染一处 MarkdownRenderer');
-  const bound = (renderers[0]!.props ?? [])
+  const bound = (renderers[0]!.node.props ?? [])
     .find(prop => prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'status-placeholder');
   assert.equal(bound?.exp?.content, 'statusPlaceholder', '让位判据必须真的传给渲染器，否则是个死变量');
 });

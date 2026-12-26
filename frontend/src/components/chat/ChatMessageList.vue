@@ -226,7 +226,8 @@ const {
   ready: windowReady,
   plan: windowPlan,
   slotKeys,
-  handleScroll: handleWindowScroll
+  handleScroll: handleWindowScroll,
+  scrollToBottom: scrollWindowToBottom,
 } = useMessageVirtualScroll({
   messages: () => props.messages ?? [],
   sessionId: () => props.sessionId,
@@ -280,7 +281,13 @@ const afterPrepend = () => {
 };
 
 defineExpose({
-  scrollToBottom: (behavior?: ScrollBehavior) => scrollLoaderRef.value?.scrollToBottom(behavior),
+  scrollToBottom: (behavior?: ScrollBehavior) => {
+    if (windowReady.value && (!behavior || behavior === 'auto')) {
+      scrollWindowToBottom();
+      return;
+    }
+    scrollLoaderRef.value?.scrollToBottom(behavior);
+  },
   scrollToTop: (behavior?: ScrollBehavior) => scrollLoaderRef.value?.scrollToTop(behavior),
   beforePrepend,
   afterPrepend,

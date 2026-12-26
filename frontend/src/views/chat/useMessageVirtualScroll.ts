@@ -403,5 +403,21 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
     heights.clear();
   });
 
-  return {ready, plan, slotKeys, sync, handleScroll};
+  /**
+   * 程序吸底入口：经 {@link writeScrollTop} 写入并记录 {@code lastWrittenScrollTop}，
+   * 避免紧随其后的原生 {@code scroll} 事件被 {@link handleScroll} 误判为用户滚动、
+   * 走入 {@code sync(true)} + {@code restoreAnchor} 把视口往回拽导致流式下沉抖动。
+   */
+  const scrollToBottom = (): void => {
+    const el = options.container();
+    if (!el) return;
+    const before = el.scrollTop;
+    writeScrollTop(el, el.scrollHeight);
+    if (Math.abs(el.scrollTop - before) > 0.5) {
+      passes = 0;
+      scheduleFrame();
+    }
+  };
+
+  return {ready, plan, slotKeys, sync, handleScroll, scrollToBottom};
 }

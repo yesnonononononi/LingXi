@@ -380,3 +380,24 @@ test('followBottom 为 true 时，用户贴底轻微上滑触发 handleScroll �
 
   assert.equal(ctx.world.containerEl.scrollTop, targetTop, '用户轻微上滑不得被虚拟滚动的贴底逻辑弹回最底');
 });
+
+test('流式增长期间经 scrollToBottom 程序吸底后，handleScroll 识别为自身滚动且不得反向拉低 scrollTop', async t => {
+  const initial = Array.from({length: 25}, (_, i) => makeMessage(`m-${i}`));
+  const ctx = mountVirtualScroll(t, initial, {containerHeight: 400, followBottom: true});
+  await ctx.flushFrames();
+
+  let prevScrollTop = ctx.world.containerEl.scrollTop;
+  // 模拟流式正文连续多拍增高（跨越窗口边界推进 start / topSpacer）
+  for (let step = 1; step <= 8; step++) {
+    ctx.world.rowHeights.set('m-24', 120 + step * 36);
+    ctx.api.scrollToBottom();
+    // 紧随其后的原生 scroll 事件必须被识别为程序自身写入，不走 sync(true) + restoreAnchor
+    assert.equal(ctx.api.handleScroll(), true, 'scrollToBottom 触发的 scroll 事件必须识别为程序滚动');
+    await ctx.flushFrames();
+    assert.ok(
+      ctx.world.containerEl.scrollTop >= prevScrollTop,
+      `流式持续增高期间 scrollTop 不得反向回落（step=${step}, prev=${prevScrollTop}, curr=${ctx.world.containerEl.scrollTop}）`,
+    );
+    prevScrollTop = ctx.world.containerEl.scrollTop;
+  }
+});
