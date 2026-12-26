@@ -27,6 +27,10 @@ import java.util.UUID;
  *
  * <p>基于 {@link McpServerProvider} 接入后端通用 MCP 服务基座，按需从框架 {@link ToolRegistry}
  * 读取 4 个白名单团队协调工具的定义与执行器，保证对外 Schema 与模型请求及参数契约严格同源。</p>
+ *
+ * <p>工具定义由框架 {@code ToolRegister}（{@code ApplicationRunner}、{@code @Order(-1000)}）在启动阶段入表，
+ * 本服务在请求期才读取注册表，因此“团队工具是否已注册”的缺失检查落在首个 {@code tools/list} 或
+ * {@code tools/call} 请求，而不是阻塞应用启动；白名单外的工具名一律按 JSON-RPC {@code -32602} 拒绝。</p>
  */
 @Slf4j
 @Service
@@ -90,6 +94,11 @@ public class ExternalTeamMcpService implements McpServerProvider<TeamMcpBinding>
         } catch (Exception e) {
             return ToolCallOutcome.invalidParams("Invalid tool arguments: " + e.getMessage());
         }
+        // 与模型链路同一判据：声明给外部指挥者的 Schema 必须和服务端对参数的裁定一致。
+        List<String> violations = definition.argumentViolations(argsJson);
+        if (!violations.isEmpty()) {
+            return ToolCallOutcome.invalidParams(String.join("; ", violations));
+        }
 
         // 根执行契约：只写 SESSION_ID，严禁写 ROOT_SESSION_ID（SubAgentToolScope#isSubExecution 按该键判队员）。
         Map<String, Object> attributes = new LinkedHashMap<>();
@@ -124,6 +133,7 @@ public class ExternalTeamMcpService implements McpServerProvider<TeamMcpBinding>
         }
     }
 
+    /** 请求期从注册表取定义；缺失将直接失败（首个请求可见），不在启动期额外造门禁。 */
     private ToolDefinition<?> requireRegisteredTool(String toolName) {
         ToolDefinition<?> definition = toolRegistry.getTool(toolName);
         if (definition == null) {

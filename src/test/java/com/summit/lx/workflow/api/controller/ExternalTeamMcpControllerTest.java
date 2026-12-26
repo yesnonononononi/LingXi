@@ -1,4 +1,4 @@
-package com.summit.lx.acp;
+package com.summit.lx.workflow.api.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -16,7 +16,6 @@ import com.summit.lx.session.application.event.SessionsPurgedEvent;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.tools.application.port.ToolCatalog;
-import com.summit.lx.workflow.api.controller.ExternalTeamMcpController;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.TeamMcpBinding;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpService;
@@ -45,7 +44,7 @@ import static org.mockito.Mockito.*;
 /**
  * 外部 ACP 团队回调 MCP 控制器与通用协议基座契约测试：
  * 锁死 ToolRegistry 单一真源 Schema、根执行属性不带 ROOT_SESSION_ID、回环与令牌撤销边界、
- * 2026-07-28 无状态协议、initialize 版本协商及 GET/DELETE 显式 405。
+ * 2026-07-28 无状态协议、initialize 版本协商、参数契约拒绝越限入参及 GET/DELETE 显式 405。
  */
 class ExternalTeamMcpControllerTest {
 
@@ -121,7 +120,7 @@ class ExternalTeamMcpControllerTest {
         // 1) peek_teammate_state
         controller.handleJsonRpc(loopbackRequest(token), MAPPER.readTree("""
                 {"jsonrpc":"2.0","id":2,"method":"tools/call",
-                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":"901"}}}
+                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":901}}}
                 """));
         ArgumentCaptor<ToolExecution> peekCaptor = ArgumentCaptor.forClass(ToolExecution.class);
         verify(peekTool).execute(peekCaptor.capture());
@@ -136,7 +135,7 @@ class ExternalTeamMcpControllerTest {
         // 2) terminate_sub_agent
         controller.handleJsonRpc(loopbackRequest(token), MAPPER.readTree("""
                 {"jsonrpc":"2.0","id":3,"method":"tools/call",
-                 "params":{"name":"terminate_sub_agent","arguments":{"subSessionId":"901"}}}
+                 "params":{"name":"terminate_sub_agent","arguments":{"subSessionId":901}}}
                 """));
         ArgumentCaptor<ToolExecution> termCaptor = ArgumentCaptor.forClass(ToolExecution.class);
         verify(termTool).execute(termCaptor.capture());
@@ -235,11 +234,22 @@ class ExternalTeamMcpControllerTest {
         callReq.addHeader("MCP-Protocol-Version", "2026-07-28");
         ResponseEntity<String> callResp = controller.handleJsonRpc(callReq, MAPPER.readTree("""
                 {"jsonrpc":"2.0","id":3,"method":"tools/call",
-                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":"901"}}}
+                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":901}}}
                 """));
         JsonNode callResult = MAPPER.readTree(callResp.getBody()).path("result");
         assertEquals("complete", callResult.path("resultType").asText());
         assertFalse(callResult.path("isError").asBoolean());
+
+        // 参数契约与模型链路同口径：未声明字段按 -32602 拒绝，不委托执行
+        MockHttpServletRequest invalidReq = loopbackRequest(token);
+        invalidReq.addHeader("MCP-Protocol-Version", "2026-07-28");
+        ResponseEntity<String> invalidResp = controller.handleJsonRpc(invalidReq, MAPPER.readTree("""
+                {"jsonrpc":"2.0","id":4,"method":"tools/call",
+                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":901,"undeclared":1}}}
+                """));
+        JsonNode invalidBody = MAPPER.readTree(invalidResp.getBody());
+        assertEquals(-32602, invalidBody.path("error").path("code").asInt());
+        verify(peekTool, times(1)).execute(any());
     }
 
     @Test
@@ -263,6 +273,15 @@ class ExternalTeamMcpControllerTest {
                 MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2099-01-01\"}}"));
         assertEquals("2025-03-26",
                 MAPPER.readTree(unsupportedResp.getBody()).path("result").path("protocolVersion").asText());
+
+        // 声明 2026-07-28 的无状态请求误调 initialize：按有状态协商，响应不得回写无状态协议头
+        MockHttpServletRequest statelessInitReq = loopbackRequest(token);
+        statelessInitReq.addHeader("MCP-Protocol-Version", "2026-07-28");
+        ResponseEntity<String> statelessInitResp = controller.handleJsonRpc(statelessInitReq,
+                MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2026-07-28\"}}"));
+        assertEquals("2025-03-26",
+                MAPPER.readTree(statelessInitResp.getBody()).path("result").path("protocolVersion").asText());
+        assertNull(statelessInitResp.getHeaders().getFirst("MCP-Protocol-Version"), "initialize 响应不得携带无状态协议头");
 
         // 2) GET / DELETE 返回 405 且带 Allow: POST
         MockHttpServletRequest getReq = loopbackRequest(token);

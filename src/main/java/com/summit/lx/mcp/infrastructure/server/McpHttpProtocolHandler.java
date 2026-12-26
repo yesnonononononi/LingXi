@@ -17,6 +17,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * 后端内置 HTTP MCP 服务的通用协议基座。
@@ -34,10 +37,13 @@ public class McpHttpProtocolHandler {
 
     private static final String STATELESS_PROTOCOL_VERSION = "2026-07-28";
     private static final String DEFAULT_STATEFUL_VERSION = "2025-03-26";
-    private static final List<String> SUPPORTED_PROTOCOL_VERSIONS = List.of(
-            STATELESS_PROTOCOL_VERSION, "2025-11-25", "2025-06-18", DEFAULT_STATEFUL_VERSION);
-    private static final Set<String> SUPPORTED_STATEFUL_VERSIONS = Set.of(
+    /** 旧版有状态握手版本：{@code initialize} 只在这些版本里协商。 */
+    private static final List<String> STATEFUL_PROTOCOL_VERSIONS = List.of(
             "2025-11-25", "2025-06-18", DEFAULT_STATEFUL_VERSION);
+    private static final Set<String> SUPPORTED_STATEFUL_VERSIONS = Set.copyOf(STATEFUL_PROTOCOL_VERSIONS);
+    /** 对外声明的受支持版本清单，由无状态版本与有状态版本拼接派生，避免两份清单各自漂移。 */
+    private static final List<String> SUPPORTED_PROTOCOL_VERSIONS = Stream.concat(
+            Stream.of(STATELESS_PROTOCOL_VERSION), STATEFUL_PROTOCOL_VERSIONS.stream()).toList();
     private static final Set<String> KNOWN_NOTIFICATIONS = Set.of(
             "notifications/initialized", "notifications/cancelled");
     private static final int DISCOVERY_TTL_MS = 60_000;
@@ -90,7 +96,9 @@ public class McpHttpProtocolHandler {
             logResponse(serverName, method, idText, HttpStatus.ACCEPTED, startNanos, "<empty>");
             return ResponseEntity.accepted().build();
         }
-        boolean stateless2026 = isStateless2026(request, body, method);
+        // initialize 属旧版有状态握手：即使请求头声明了 2026-07-28，响应也不回写无状态协议头，
+        // 否则响应头（2026-07-28）会与协商出的有状态版本自相矛盾。
+        boolean stateless2026 = isStateless2026(request, body, method) && !"initialize".equals(method);
 
         Map<String, Object> responseBody = switch (method) {
             case "server/discover" -> jsonRpcResult(idNode, buildDiscoverResult(provider.serverInfo()));

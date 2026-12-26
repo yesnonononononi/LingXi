@@ -71,6 +71,8 @@ public interface McpServerProvider<C> {
         JsonNode inputSchema;
         try {
             String rawSchema = definition.parametersJsonSchema();
+            // 空 Schema 兜底只对显式注册的 ToolDefinition 有意义：它们不经注解工厂与启动期
+            // ToolDefinitionSchemaGate，注解工具始终携带框架生成的完整 Schema。
             inputSchema = rawSchema == null || rawSchema.isBlank()
                     ? mapper.createObjectNode().put("type", "object")
                     : mapper.readTree(rawSchema);

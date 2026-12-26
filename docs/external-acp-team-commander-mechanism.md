@@ -47,7 +47,7 @@ sequenceDiagram
 
 ### 2.1 协议与安全边界
 - **通用内置 MCP 服务基座**：后端内置 HTTP MCP 协议层沉淀在 `com.summit.lx.mcp.infrastructure.server`（`McpServerProvider` 业务契约、`McpHttpProtocolHandler` 通用协议处理、`AbstractMcpHttpController` 抽象路由基座）；`ExternalTeamMcpController` 仅继承抽象控制器声明路径，团队业务下沉到 `ExternalTeamMcpService`。
-- **支持边界**：`McpHttpProtocolHandler` 同时兼容 **MCP `2026-07-28` 无状态协议**（`server/discover`、`resultType: "complete"`、`MCP-Protocol-Version: 2026-07-28`）与 **旧版 JSON-RPC 2.0 握手**（`initialize` 仅协商服务端受支持版本、`notifications/initialized` 与 `notifications/cancelled` 返回 `202`、未支持无 `id` 通知告警忽略、`ping`、`tools/list`、`tools/call`）；`GET` / `DELETE` 显式返回 `405` 并携带 `Allow: POST`，不包含 `Mcp-Session-Id` 状态表或 SSE 长连接。协议响应使用独立 `ObjectMapper` 直接输出 JSON 字符串，隔离宿主全局 `Long -> String` 序列化配置，保证数值型 JSON-RPC `id` 与 `ttlMs` 原样以数字返回。
+- **支持边界**：`McpHttpProtocolHandler` 同时兼容 **MCP `2026-07-28` 无状态协议**（`server/discover`、`resultType: "complete"`、`MCP-Protocol-Version: 2026-07-28`）与 **旧版 JSON-RPC 2.0 握手**（`initialize` 仅协商服务端受支持版本、`notifications/initialized` 与 `notifications/cancelled` 返回 `202`、未支持无 `id` 通知告警忽略、`ping`、`tools/list`、`tools/call`）；受支持版本由单一清单派生（无状态版本 + 旧版有状态版本），`initialize` 只在旧版有状态版本里协商，即使请求头声明 `2026-07-28`，响应也不回写无状态协议头；`GET` / `DELETE` 显式返回 `405` 并携带 `Allow: POST`，不包含 `Mcp-Session-Id` 状态表或 SSE 长连接。协议响应使用独立 `ObjectMapper` 直接输出 JSON 字符串，隔离宿主全局 `Long -> String` 序列化配置，保证数值型 JSON-RPC `id` 与 `ttlMs` 原样以数字返回。
 - **独立鉴权**：`RemoteAuthFilter` 放行 `/internal/acp-team-mcp`，由该控制器独占校验：
   - 仅接受本机回环地址（`127.0.0.1` / `::1`），非回环返回 `403`；
   - 校验 `Authorization: Bearer <token>`，无效或已撤销返回 `401`。
@@ -59,6 +59,8 @@ sequenceDiagram
 ### 2.2 单一真源 Schema 与根执行属性契约
 - `tools/list` 的描述符由 `ExternalTeamMcpService` 按需从框架 `ToolRegistry` 读取 4 个白名单团队工具（`call_sub_agent`、`send_mail_to_agent`、`peek_teammate_state`、`terminate_sub_agent`）的 `ToolDefinition.parametersJsonSchema()`，通过 `McpServerProvider.toToolDescriptor` 直接透传，与模型请求及 `ToolArgumentsContract` 严格同源。
 - `tools/call` 构造的 `ToolExecution` 严格遵循根执行契约：**只写 `SESSION_ID`、`TEAM_ID`、`AGENT_ID`、`PERMISSION_MODE`，不写 `ROOT_SESSION_ID`**（避免被 `SubAgentToolScope#isSubExecution` 误判为子成员）。
+- `tools/call` 在委托执行前按 `ToolDefinition.argumentViolations(argsJson)` 做与模型链路同口径的参数契约校验（`required`、`type`、`enum`、`const`、长度与数值边界、数组项类型、`additionalProperties: false` 下的未声明字段），违约项直接以 JSON-RPC `-32602` 返回且不触达执行器。
+- 工具注册时序取舍：注解工具由框架 `ToolRegister`（`ApplicationRunner`、`@Order(-1000)`）在启动阶段入表，`ExternalTeamMcpService` 在请求期才从 `ToolRegistry` 读取，因此“团队工具是否已注册”的缺失检查发生在首个 `tools/list` 或 `tools/call` 请求，而不是阻塞应用启动，也不另造启动期门禁；白名单外的工具名同样以 `-32602` 拒绝。
 
 ---
 
