@@ -6,6 +6,7 @@ import com.summit.core.conversation.event.ExecutionStartEvent;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
 import com.summit.lx.acp.application.port.AcpClient;
 import com.summit.lx.acp.domain.AcpPeer;
+import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.execution.ExecutionEventMetadata;
 import com.summit.lx.execution.ExecutionStatusCodes;
 import com.summit.lx.execution.application.service.ExecutionCheckpointService;
@@ -19,6 +20,7 @@ import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry;
 import com.summit.lx.workflow.application.acp.ExternalTurnLifecycle;
 import com.summit.lx.workflow.application.input.InputTurnContinuation;
 import com.summit.lx.workflow.application.input.PendingInputTexts;
+import com.summit.lx.workflow.application.runtime.RootAgentExecutionStrategy;
 import com.summit.lx.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.lx.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.lx.workflow.infrastructure.listener.agent.AgentEventListener;
@@ -33,18 +35,22 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * 外部智能体（{@code AgentKind.EXTERNAL}）根会话执行器。
+ * 外部智能体（{@link AgentKind#EXTERNAL}）根会话执行策略。
  *
- * <p>由 {@link PreparedChatExecutor} 在应用路由层按 {@code context.isExternal()} 分发调用，
+ * <p>实现 {@link RootAgentExecutionStrategy} 并由路由器按分类分发，
  * 审批挂起/恢复与终态落账统一委托给 {@link ExternalTurnLifecycle}。</p>
  */
 @Slf4j
 @Component
-public class ExternalRootExecutor {
+public class ExternalRootExecutor implements RootAgentExecutionStrategy {
+
+    private static final Set<AgentKind> SUPPORTED = EnumSet.of(AgentKind.EXTERNAL);
 
     private final AcpClient acpClient;
     private final SessionExecutionRegistry sessionExecutionRegistry;
@@ -84,12 +90,41 @@ public class ExternalRootExecutor {
         this.turnLifecycle = turnLifecycle;
     }
 
+    @Override
+    public Set<AgentKind> supportedKinds() {
+        return SUPPORTED;
+    }
+
     /** 受理事务内登记外部根执行行（CREATED），确保轮次、用户消息与执行行同事务提交。 */
-    public void admitExecution(RuntimeContext context) {
+    @Override
+    public RuntimeContext admitExecution(RuntimeContext context) {
         ExecutionContext ec = context.executionContext();
         long executionId = requireNumericExecutionId(ec.executionId());
         executionCheckpointService.save(executionId, ec.sessionId(),
                 ExecutionStatusCodes.CREATED, null, Instant.now(), null, null);
+        return context;
+    }
+
+    @Override
+    public RootExecutionOutcome execute(RuntimeContext context) {
+        return RootExecutionOutcome.ofTerminalState(run(context));
+    }
+
+    @Override
+    public boolean shouldWakeupPendingInput(RuntimeContext context) {
+        return context != null && context.teamId() != null;
+    }
+
+    @Override
+    public void cancelRoot(long rootSessionId) {
+        if (acpClient == null) {
+            return;
+        }
+        try {
+            acpClient.cancelSession(rootSessionId);
+        } catch (RuntimeException e) {
+            log.debug("取消外部 ACP 会话失败: rootSessionId={}, error={}", rootSessionId, e.toString());
+        }
     }
 
     /** 执行一轮外部 ACP 根会话对话并返回终态。 */

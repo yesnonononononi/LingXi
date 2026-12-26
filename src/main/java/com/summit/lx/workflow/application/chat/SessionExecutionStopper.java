@@ -7,8 +7,10 @@ import com.summit.lx.execution.domain.model.Execution;
 import com.summit.lx.execution.domain.repository.ExecutionRepository;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.repo.SessionRepository;
-import com.summit.lx.acp.application.port.AcpClient;
 import com.summit.lx.workflow.application.pending.PendingTaskService;
+import com.summit.lx.workflow.application.runtime.RootAgentExecutionRouter;
+import com.summit.lx.workflow.application.runtime.RootAgentExecutionStrategy;
+import com.summit.lx.workflow.application.runtime.SubAgentDelegationRouter;
 import com.summit.lx.workflow.infrastructure.lifecycle.ExecutionCoordination;
 import com.summit.lx.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +35,9 @@ public class SessionExecutionStopper {
     private final PendingTaskService pendingTasks;
 
     @Autowired(required = false)
-    private AcpClient externalAcpClient;
+    private RootAgentExecutionRouter rootExecutionRouter;
+    @Autowired(required = false)
+    private SubAgentDelegationRouter subAgentDelegationRouter;
     @Autowired(required = false)
     private AgentRepository agentRepository;
 
@@ -43,7 +47,7 @@ public class SessionExecutionStopper {
             pendingTasks.pauseForStop(rootSessionId);
             executionIds = collectRunning(rootSessionId);
         }
-        cancelExternalAcpQuietly(rootSessionId);
+        cancelStrategyRootsQuietly(rootSessionId);
         cancelAll(rootSessionId, executionIds);
     }
 
@@ -62,18 +66,21 @@ public class SessionExecutionStopper {
         synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
             executionIds = collectRunning(rootSessionId);
         }
-        cancelExternalAcpQuietly(rootSessionId);
+        cancelStrategyRootsQuietly(rootSessionId);
         cancelAll(rootSessionId, executionIds);
     }
 
-    private void cancelExternalAcpQuietly(long rootSessionId) {
-        if (externalAcpClient == null) {
+    private void cancelStrategyRootsQuietly(long rootSessionId) {
+        if (rootExecutionRouter == null) {
             return;
         }
-        try {
-            externalAcpClient.cancelSession(rootSessionId);
-        } catch (RuntimeException e) {
-            log.debug("取消外部 ACP 会话失败: rootSessionId={}, error={}", rootSessionId, e.toString());
+        for (RootAgentExecutionStrategy strategy : rootExecutionRouter.allStrategies()) {
+            try {
+                strategy.cancelRoot(rootSessionId);
+            } catch (RuntimeException e) {
+                log.debug("取消策略根会话失败: rootSessionId={}, strategy={}, error={}",
+                        rootSessionId, strategy.getClass().getSimpleName(), e.toString());
+            }
         }
     }
 
@@ -112,38 +119,34 @@ public class SessionExecutionStopper {
                 executionIds.add(executionId);
             }
         }
-        boolean externalCancelled = cancelExternalChildQuietly(rootSessionId, childSessionId);
+        boolean strategyCancelled = cancelStrategyChildQuietly(rootSessionId, childSessionId);
         int cancelled = cancelAll(rootSessionId, executionIds);
-        return (cancelled == 0 && externalCancelled && !executionIds.isEmpty()) ? executionIds.size() : cancelled;
+        return (cancelled == 0 && strategyCancelled && !executionIds.isEmpty()) ? executionIds.size() : cancelled;
     }
 
-    private boolean cancelExternalChildQuietly(long rootSessionId, long childSessionId) {
-        if (externalAcpClient == null) {
+    private boolean cancelStrategyChildQuietly(long rootSessionId, long childSessionId) {
+        if (subAgentDelegationRouter == null || agentRepository == null) {
             return false;
         }
         Session child = sessions.findById(childSessionId).orElse(null);
-        if (child == null) {
+        if (child == null || child.getAgentId() == null) {
             return false;
         }
-        String peerKey = null;
-        if (child.getAgentId() != null && agentRepository != null) {
-            peerKey = agentRepository.findById(child.getAgentId())
-                    .filter(Agent::isExternal)
-                    .map(Agent::getExternalPeerKey)
-                    .filter(k -> k != null && !k.isBlank())
-                    .orElse(null);
-        }
-        if (peerKey == null) {
+        Agent agent = agentRepository.findById(child.getAgentId()).orElse(null);
+        if (agent == null) {
             return false;
         }
-        try {
-            externalAcpClient.cancelPeerSession(rootSessionId, peerKey);
-            return true;
-        } catch (RuntimeException e) {
-            log.debug("取消外部 ACP 子会话失败: rootSessionId={}, childSessionId={}, peerKey={}, error={}",
-                    rootSessionId, childSessionId, peerKey, e.toString());
-            return false;
-        }
+        return subAgentDelegationRouter.find(agent.effectiveKind())
+                .map(strategy -> {
+                    try {
+                        return strategy.cancelChild(rootSessionId, childSessionId, agent);
+                    } catch (RuntimeException e) {
+                        log.debug("取消策略子会话失败: rootSessionId={}, childSessionId={}, kind={}, error={}",
+                                rootSessionId, childSessionId, agent.effectiveKind(), e.toString());
+                        return false;
+                    }
+                })
+                .orElse(false);
     }
 
     /** 锁外逐个取消：批量读取之后可能已终结，跳过是正常情况，但落库失败不能吞掉。 */

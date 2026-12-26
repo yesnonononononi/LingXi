@@ -110,7 +110,7 @@ lx run "<任务>" --session <id>（不给会话就按 --cwd 建或复用草稿�
   → 同步镜像为统一 Agent（kind = EXTERNAL，启用时自动进入可委派目录与 /agent 列表）
   → 启用并（可选）握手探测：读出协议版本、Agent 名称与版本、可选模型清单与图片能力声明
 用户通过 /agent 直连外部智能体，或主代理调用 call_sub_agent(agentId=...) 委派
-  → 应用路由层按 agent.isExternal() 分别路由到 ExternalRootExecutor / ExternalAsyncDelegationSubmitter
+  → 应用层按 AgentKind 经运行时策略路由器（RootAgentPreparationRouter / RootAgentExecutionRouter / SubAgentDelegationRouter）分发到 ExternalRootExecutor / ExternalSubAgentDelegationStrategy
   → 按 (sessionId, peerKey) 复用一条 stdio 子进程：initialize → session/new → session/prompt（支持按握手能力透传图片块）
   → 上游的文本、思考与工具调用投影回会话事件；外部工具调用以独立前缀记进审批台账
   → 审批策略三档：每次由我审批 / 自动批准 / 一律拒绝

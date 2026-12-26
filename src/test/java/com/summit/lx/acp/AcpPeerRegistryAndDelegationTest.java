@@ -108,7 +108,8 @@ class AcpPeerRegistryAndDelegationTest {
         when(agentService.findById(88L)).thenReturn(Result.success(externalAgent));
 
         SubSessionResolver subSessionResolver = mock(SubSessionResolver.class);
-        when(subSessionResolver.resolve(eq(42L), eq(externalAgent), anyBoolean())).thenReturn(SubSessionTarget.fresh("90001"));
+        when(subSessionResolver.resolve(eq(42L), eq(externalAgent), anyBoolean(), eq(false)))
+                .thenReturn(SubSessionTarget.fresh("90001"));
         SessionExecutionRegistry executionRegistry = mock(SessionExecutionRegistry.class);
         when(executionRegistry.registerPendingChild(eq(42L), eq(90001L), any(), eq("1001"))).thenReturn(true);
         ExternalAsyncDelegationSubmitter externalSubmitter = mock(ExternalAsyncDelegationSubmitter.class);

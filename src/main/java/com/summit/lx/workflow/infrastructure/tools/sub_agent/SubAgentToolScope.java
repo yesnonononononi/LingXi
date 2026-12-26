@@ -50,12 +50,8 @@ public class SubAgentToolScope {
     }
 
     /**
-     * 委派目标的资格判定：团队模式看名单，通用模式看「可委派」标记，两种模式都拒绝委派给自己；
-     * 只读父执行还额外要求目标本身也是只读访问（见 {@link #validateReadOnlyDelegation}）。
-     *
-     * <p>三条来源各自有权威：团队会话以团队名单为准（成员不必标记通用），非团队会话以
-     * {@code agent.delegatable} 为准。目录已经按标记过滤过，入口这一层再校验一次不是冗余 ——
-     * 模型完全可以猜一个未标记的 id，只靠提示词约束等于没约束。</p>
+     * 委派目标的通用资格判定：团队模式看名单，通用模式看「可委派」标记，两种模式都拒绝委派给自己。
+     * 类别专属的只读档委派门禁交由对应 {@code SubAgentDelegationStrategy} 执行。
      */
     public ToolExecuteResult validateDelegationTarget(AgentVO agent, TeamVO team, ToolExecution toolExecution) {
         Long agentId = agent == null ? null : agent.getId();
@@ -65,40 +61,12 @@ public class SubAgentToolScope {
         if (Objects.equals(agentId, resolveCallerAgentId(toolExecution))) {
             return ToolExecuteResult.err("Cannot delegate a task to yourself");
         }
-        ToolExecuteResult readOnlyGate = validateReadOnlyDelegation(agent, toolExecution);
-        if (readOnlyGate != null) {
-            return readOnlyGate;
-        }
         if (team != null) {
             return validateMembership(agentId, team);
         }
         return Boolean.TRUE.equals(agent.getDelegatable())
                 ? null
                 : ToolExecuteResult.err("Specified agent is not marked as a general-purpose sub-agent and cannot be delegated to: " + agentId);
-    }
-
-    /**
-     * 只读父执行的委派门禁：只读档只能派给「会以只读档执行」的本地 Agent。
-     *
-     * <p>不设这道门禁的话，只读档只要委派一个可写的子 Agent 就等于绕过了本轮只读 ——
-     * 沙箱与工具集都是子 Agent 自己的。未自定义档位（跟随默认档位）的目标继承父执行的生效档位，
-     * 父级此刻是只读，因此它同样会以只读档执行，不算绕过。</p>
-     */
-    private ToolExecuteResult validateReadOnlyDelegation(AgentVO agent, ToolExecution toolExecution) {
-        if (callerPermissionMode(toolExecution) != AgentPermissionMode.READ_ONLY_REVIEW) {
-            return null;
-        }
-        if (agent.isExternal()) {
-            return ToolExecuteResult.err("Cannot delegate to an external ACP agent while running in Read-Only mode: "
-                    + "remote permissions are not enforced locally and read-only safety cannot be guaranteed; use a read-only local agent instead");
-        }
-        AgentPermissionMode targetMode = AgentPermissionMode.ownMode(agent.getPermissionMode(),
-                agent.getFollowDefaultPermission());
-        if (targetMode == null || targetMode == AgentPermissionMode.READ_ONLY_REVIEW) {
-            return null;
-        }
-        return ToolExecuteResult.err("Current execution is in Read-Only mode and can only delegate to read-only agents; "
-                + "\"" + agent.getName() + "\" is not read-only; switch to a writable permission mode before delegating");
     }
 
     /**

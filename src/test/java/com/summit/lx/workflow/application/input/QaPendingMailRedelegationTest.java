@@ -349,7 +349,7 @@ class QaPendingMailRedelegationTest {
                     .id(ROOT_SESSION_ID).rootSessionId(Session.ROOT_SESSION_ID).name("主理人会话").build()));
             when(contexts.find(MEMBER_SESSION_ID)).thenReturn(Optional.of(history));
             SubSessionTarget target = new SubSessionResolver(
-                    sessions, contexts, new ChildSessionCreator(sessions)).resolve(ROOT_SESSION_ID, member);
+                    sessions, contexts, new ChildSessionCreator(sessions)).resolve(ROOT_SESSION_ID, member, false, true);
             assertTrue(target.reused());
             assertEquals(String.valueOf(MEMBER_SESSION_ID), target.subSessionId());
             ModelService models = mock(ModelService.class);

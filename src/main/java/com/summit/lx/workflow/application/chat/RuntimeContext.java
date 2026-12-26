@@ -6,7 +6,10 @@ import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.lx.acp.domain.AcpPeer;
+import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.model.application.vo.RuntimeModel;
+import com.summit.lx.workflow.application.runtime.AgentRuntimeAttachment;
+import com.summit.lx.workflow.application.runtime.ExternalAcpAttachment;
 import com.summit.lx.session.domain.model.ChatInputSchema;
 import com.summit.lx.session.domain.model.MessageAttachment;
 import com.summit.lx.shared.vo.SessionVO;
@@ -35,22 +38,59 @@ public record RuntimeContext(
         ContextPayload payload
 ) {
 
-    /** 谁在跑：团队优先于单 Agent；外部智能体携带对应的 {@link AcpPeer} 供路由层直接分发。 */
-    public record AgentSelection(Long agentId, Long teamId, AcpPeer externalPeer) {
+    /**
+     * 谁在跑：团队优先于单 Agent；同时携带智能体分类与策略专属的运行期附件，
+     * 编排层按 {@link #effectiveKind()} 路由到对应策略，不再硬编码分支判定。
+     */
+    public record AgentSelection(Long agentId, Long teamId, AgentKind kind, AgentRuntimeAttachment runtimeAttachment) {
 
-        /** 本地 Agent 或协作团队（非外部智能体）。 */
+        public AgentSelection {
+            kind = kind == null ? AgentKind.CUSTOM : kind;
+        }
+
+        /** 本地 Agent 或协作团队（默认归类为 {@link AgentKind#CUSTOM}）。 */
         public AgentSelection(Long agentId, Long teamId) {
-            this(agentId, teamId, null);
+            this(agentId, teamId, AgentKind.CUSTOM, null);
+        }
+
+        /** 兼容存量调用点的外部 ACP 构造：携带 peer 时自动标记为 {@link AgentKind#EXTERNAL}。 */
+        public AgentSelection(Long agentId, Long teamId, AcpPeer externalPeer) {
+            this(agentId, teamId,
+                    externalPeer != null ? AgentKind.EXTERNAL : AgentKind.CUSTOM,
+                    externalPeer != null ? new ExternalAcpAttachment(externalPeer) : null);
         }
 
         /** 裸模型：没有绑定的 Agent，也没有协作团队。 */
         public static AgentSelection none() {
-            return new AgentSelection(null, null, null);
+            return new AgentSelection(null, null, AgentKind.CUSTOM, null);
+        }
+
+        /** 返回生效的智能体来源分类（紧凑构造器已保证非空）。 */
+        public AgentKind effectiveKind() {
+            return kind;
+        }
+
+        /** 按具体类型获取策略专属的运行期附件；缺失或类型不匹配时明确失败，不静默返回空。 */
+        public <T extends AgentRuntimeAttachment> T requireAttachment(Class<T> type) {
+            if (runtimeAttachment == null) {
+                throw new IllegalStateException("缺少运行期附件: kind=" + kind + ", expected=" + type.getSimpleName());
+            }
+            if (!type.isInstance(runtimeAttachment)) {
+                throw new IllegalStateException("运行期附件类型不匹配: kind=" + kind
+                        + ", expected=" + type.getSimpleName()
+                        + ", actual=" + runtimeAttachment.getClass().getSimpleName());
+            }
+            return type.cast(runtimeAttachment);
+        }
+
+        /** 外部智能体对应的 ACP 节点；非外部执行为 {@code null}。 */
+        public AcpPeer externalPeer() {
+            return runtimeAttachment instanceof ExternalAcpAttachment(AcpPeer peer) ? peer : null;
         }
 
         /** 是否由外部 ACP 智能体执行。 */
         public boolean isExternal() {
-            return externalPeer != null;
+            return kind == AgentKind.EXTERNAL;
         }
     }
 
@@ -252,7 +292,20 @@ public record RuntimeContext(
         return agent.teamId();
     }
 
-    /** 是否由外部智能体执行（应用路由层统一分流判据）。 */
+    /** 当前运行体所属的智能体分类（供策略路由按类分发，缺省为 {@link AgentKind#CUSTOM}）。 */
+    public AgentKind agentKind() {
+        return agent == null ? AgentKind.CUSTOM : agent.effectiveKind();
+    }
+
+    /** 按具体类型获取策略专属的运行期附件；缺失或类型不匹配时明确失败。 */
+    public <T extends AgentRuntimeAttachment> T requireAttachment(Class<T> type) {
+        if (agent == null) {
+            throw new IllegalStateException("缺少 AgentSelection，无法读取运行期附件: " + type.getSimpleName());
+        }
+        return agent.requireAttachment(type);
+    }
+
+    /** 是否由外部智能体执行。 */
     public boolean isExternal() {
         return agent != null && agent.isExternal();
     }

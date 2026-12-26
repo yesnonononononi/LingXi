@@ -39,37 +39,26 @@ public class SubSessionResolver {
     private final ModelContextService modelContextService;
     private final ChildSessionCreator childSessionCreator;
 
-    /** 缺省复用：{@link #resolve(Long, AgentVO, boolean)} 的 {@code newSession=false} 形态。 */
-    public SubSessionTarget resolve(Long rootSessionId, AgentVO agent) {
-        return resolve(rootSessionId, agent, false);
-    }
-
     /**
-     * 解析本次委派应落到哪个子会话。
+     * 解析本次委派应落到哪个子会话；是否加载本地历史上下文由调用方策略显式声明。
      *
-     * <p><b>复用判据</b>：{@code root_session_id + agent_id} 同时相等，命中时把该会话的
-     * {@code session_context} 作为本次执行的既有上下文一并返回 —— 框架约定
-     * {@code AgentRequest.messages} 是执行期对话历史的唯一来源（运行时不按 id 回读），
-     * 不在把历史交出去，子 Agent 就会「接着聊」却看不到之前聊过什么。</p>
+     * <p><b>复用判据</b>：{@code root_session_id + agent_id} 同时相等。上下文缺失只降级为空历史，
+     * 绝不回退成派生。本方法<b>只读</b>：建行时机交给 {@link #createSubSession}。</p>
      *
-     * <p><b>上下文缺失只降级、不回退</b>：{@code session_context} 可能因压缩失败或历史数据
-     * 未迁移而不存在，此时返回空历史，绝不让复用失败而退化成派生 —— 那会凭空产生第二个子会话。</p>
-     *
-     * <p>本方法<b>只读</b>：不写任何会话行。建行时机交给 {@link #createSubSession}。</p>
-     *
-     * @param rootSessionId 根会话 id，可为 null
-     * @param agent         本次被委派的 Agent
-     * @param newSession    {@code true}=不复用、直接派下一路；{@code false}=命中既有则复用
+     * @param rootSessionId          根会话 id，可为 null
+     * @param agent                  本次被委派的 Agent
+     * @param newSession             {@code true}=不复用、直接派下一路；{@code false}=命中既有则复用
+     * @param loadLocalPriorMessages 命中复用时是否加载本地 {@code session_context} 历史
      */
-    public SubSessionTarget resolve(Long rootSessionId, AgentVO agent, boolean newSession) {
+    public SubSessionTarget resolve(Long rootSessionId, AgentVO agent, boolean newSession,
+                                    boolean loadLocalPriorMessages) {
         if (!newSession && rootSessionId != null && agent != null) {
             Optional<Session> existing = sessionRepository.findByRootAndAgent(rootSessionId, agent.getId());
             if (existing.isPresent()) {
                 Long subSessionId = existing.get().getId();
-                // 外部 ACP 智能体的远端上下文由外部子进程维护，不读本地 session_context。
-                List<Message> priorMessages = agent.isExternal()
-                        ? List.of()
-                        : modelContextService.find(subSessionId).orElse(List.of());
+                List<Message> priorMessages = loadLocalPriorMessages
+                        ? modelContextService.find(subSessionId).orElse(List.of())
+                        : List.of();
                 return SubSessionTarget.reused(String.valueOf(subSessionId), priorMessages);
             }
         }
@@ -77,21 +66,14 @@ public class SubSessionResolver {
     }
 
     /**
-     * 为这一路新建子会话行（复用路径<b>不得</b>调用），写入复用键、序号与带序号后缀的名字。
-     *
-     * <p>本地与外部 ACP 智能体共用同一条 {@code agent_id} 建行链路。</p>
-     *
-     * @param subSessionId  预分配的子会话 id（雪花）
-     * @param rootSessionId 所属根会话 id；{@code null} 时按 {@code 0}（自身即根）落库
-     * @param cwd           关联工作目录
-     * @param agent         被委派的 Agent（本地或外部 ACP）
-     * @param task          本轮任务正文（命名兜底）
+     * 为这一路新建子会话行（复用路径<b>不得</b>调用），兜底名称标签由调用方策略提供。
      */
-    public void createSubSession(Long subSessionId, Long rootSessionId, String cwd, AgentVO agent, String task) {
+    public void createSubSession(Long subSessionId, Long rootSessionId, String cwd, AgentVO agent,
+                                 String task, String fallbackLabel) {
         int seq = sessionRepository.nextSeqByRootAndAgent(rootSessionId, agent == null ? null : agent.getId());
-        String fallbackLabel = (agent != null && agent.isExternal()) ? "外部代理会话" : "子代理会话";
+        String resolvedFallback = (fallbackLabel == null || fallbackLabel.isBlank()) ? "子代理会话" : fallbackLabel;
         String name = SessionNameRules.toSubSessionName(
-                SessionNameRules.firstNonBlankName(fallbackLabel, agent == null ? null : agent.getName(), task), seq);
+                SessionNameRules.firstNonBlankName(resolvedFallback, agent == null ? null : agent.getName(), task), seq);
         childSessionCreator.create(new ChildSessionSpec(
                 subSessionId,
                 rootSessionId,

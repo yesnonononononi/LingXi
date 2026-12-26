@@ -138,7 +138,7 @@ class AsyncDelegationSubmitterTest {
 
         submitter.submit(task);
 
-        verify(subSessionResolver, never()).createSubSession(any(), any(), any(), any(), any());
+        verify(subSessionResolver, never()).createSubSession(any(), any(), any(), any(), any(), any());
         verify(subSessionResolver, never()).discardSubSession(any());
         verify(delegationRecorder).record(eq(ROOT_SESSION_ID), any(ToolExecution.class), eq(task.request()),
                 eq(CHILD_SESSION_ID), any(), any(AgentVO.class), any());
