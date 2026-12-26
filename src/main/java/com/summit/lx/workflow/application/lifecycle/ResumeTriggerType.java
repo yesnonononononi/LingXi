@@ -11,7 +11,7 @@ import com.summit.lx.execution.domain.model.ResumeSource;
  */
 public enum ResumeTriggerType {
 
-    /** 用户手动 {@code /resume}：同步预检 + 同步恢复，允许覆盖暂停。 */
+    /** 用户手动 {@code /resume}：同步预检 + 异步入队派发，允许覆盖暂停。 */
     MANUAL_USER_RESUME(true, true),
 
     /** 审批 / 多选 / 命令决议落定后的恢复：走队列。 */

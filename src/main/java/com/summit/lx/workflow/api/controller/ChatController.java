@@ -55,12 +55,6 @@ public class ChatController {
         return Result.success(new ChatLimitsVO(SessionMessage.MAX_IMAGE_COUNT, chatInputRules.maxChars()));
     }
 
-    @Operation(summary = "文本交流")
-    @PostMapping(value = "/completion", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Result<String> chat(@ModelAttribute ChatRequest chatRequest, HttpServletRequest request) {
-        return chatService.chat(command(chatRequest, imageAddresses(request)));
-    }
-
     @Operation(summary = "受理聊天请求或加入待发送队列")
     @PostMapping(value = "/completion/commands", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Result<ChatAcceptanceVO> acceptCommand(@ModelAttribute ChatRequest chatRequest,

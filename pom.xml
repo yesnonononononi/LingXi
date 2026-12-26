@@ -353,6 +353,8 @@
                         <param>com.summit.lx.turn.domain.model.*</param>
                         <param>com.summit.lx.session.domain.model.*</param>
                         <param>com.summit.lx.model.domain.model.*</param>
+                        <param>com.summit.lx.workflow.application.lifecycle.*</param>
+                        <param>com.summit.lx.workflow.application.lifecycle.impl.*</param>
                     </targetClasses>
                     <!-- 结构性代码没有可辨别的行为差异，喂进去只会稀释分数、拉长耗时。 -->
                     <excludedClasses>

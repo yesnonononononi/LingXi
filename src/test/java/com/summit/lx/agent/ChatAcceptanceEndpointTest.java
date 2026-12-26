@@ -17,7 +17,6 @@ import com.summit.lx.workflow.application.chat.*;
 import com.summit.lx.workflow.application.chat.impl.ChatServiceImpl;
 import com.summit.lx.workflow.infrastructure.document.DocumentExtractorRegistry;
 import com.summit.lx.workflow.application.input.InputWakeupService;
-import com.summit.lx.workflow.application.lifecycle.AdmissionBlocker;
 import com.summit.lx.workflow.application.lifecycle.ExecutionLifecycleOrchestrator;
 import com.summit.lx.workflow.application.lifecycle.RootAdmission;
 import com.summit.lx.workflow.application.pending.*;
@@ -201,28 +200,6 @@ class ChatAcceptanceEndpointTest {
 
         assertFalse(registry.isRootRunning(ROOT_SESSION_ID), "解析失败后会话必须还能再发下一条");
         verify(chatExecutor, never()).admit(any(RuntimeContext.class), any());
-    }
-
-    @Test
-    @DisplayName("立即执行入口忙时直接报错（与受理入口共用判据，但这里不排队）")
-    void chatRejectsWhenSessionIsRunning() {
-        when(requestPreparer.prepare(any(ChatCommand.class))).thenReturn(context("101"));
-        registry.beginRoot(ROOT_SESSION_ID, "old");
-
-        ClientException failure = assertThrows(ClientException.class, () -> chatService.chat(command()));
-        assertEquals(AdmissionBlocker.RUNNING.reason(), failure.getMessage());
-    }
-
-    @Test
-    @DisplayName("立即执行入口在队列未清空时拒绝：新消息只能排队，不能插队")
-    void chatRejectsWhenQueueStillHasPendingCommands() {
-        when(requestPreparer.prepare(any(ChatCommand.class))).thenReturn(context("101"));
-        registry.beginRoot(ROOT_SESSION_ID, "old");
-        assertNotNull(chatService.acceptCommand(command()).getData().getPendingId(), "忙时应入队");
-        registry.finishRoot(ROOT_SESSION_ID, "old");
-
-        ClientException failure = assertThrows(ClientException.class, () -> chatService.chat(command()));
-        assertEquals(AdmissionBlocker.QUEUED.reason(), failure.getMessage());
     }
 
     @Test

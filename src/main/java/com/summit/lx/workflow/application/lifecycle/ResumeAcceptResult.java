@@ -1,7 +1,5 @@
 package com.summit.lx.workflow.application.lifecycle;
 
-import com.summit.core.agent.Execution;
-
 /**
  * 一次恢复请求的处置结论。
  *
@@ -12,8 +10,6 @@ public final class ResumeAcceptResult {
 
     /** 本次请求的走向。 */
     public enum ResumeOutcome {
-        /** 手动恢复：已经交给 loop，{@link #resumed()} 非空。 */
-        RESUMED,
         /** 已入队，等 worker 领取。 */
         QUEUED,
         /** 还有未决槽位：本次不恢复，等最后一个槽位落定时再触发。 */
@@ -26,23 +22,16 @@ public final class ResumeAcceptResult {
         BLOCKED
     }
 
-    private static final ResumeAcceptResult QUEUED = new ResumeAcceptResult(ResumeOutcome.QUEUED, null, null);
-    private static final ResumeAcceptResult RUNNING = new ResumeAcceptResult(ResumeOutcome.RUNNING, null, null);
-    private static final ResumeAcceptResult ENDED = new ResumeAcceptResult(ResumeOutcome.ENDED, null, null);
+    private static final ResumeAcceptResult QUEUED = new ResumeAcceptResult(ResumeOutcome.QUEUED, null);
+    private static final ResumeAcceptResult RUNNING = new ResumeAcceptResult(ResumeOutcome.RUNNING, null);
+    private static final ResumeAcceptResult ENDED = new ResumeAcceptResult(ResumeOutcome.ENDED, null);
 
     private final ResumeOutcome outcome;
     private final String reason;
-    private final Execution resumed;
 
-    private ResumeAcceptResult(ResumeOutcome outcome, String reason, Execution resumed) {
+    private ResumeAcceptResult(ResumeOutcome outcome, String reason) {
         this.outcome = outcome;
         this.reason = reason;
-        this.resumed = resumed;
-    }
-
-    /** 手动恢复已完成。 */
-    public static ResumeAcceptResult resumed(Execution execution) {
-        return new ResumeAcceptResult(ResumeOutcome.RESUMED, null, execution);
     }
 
     /** 已入队，等 worker。 */
@@ -52,7 +41,7 @@ public final class ResumeAcceptResult {
 
     /** 还有未决槽位（审批 / 问答 / 委派等待）。 */
     public static ResumeAcceptResult waitingUnresolved() {
-        return new ResumeAcceptResult(ResumeOutcome.WAITING_UNRESOLVED, null, null);
+        return new ResumeAcceptResult(ResumeOutcome.WAITING_UNRESOLVED, null);
     }
 
     /** 执行已在运行。 */
@@ -70,7 +59,7 @@ public final class ResumeAcceptResult {
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("恢复被拒绝必须给出原因");
         }
-        return new ResumeAcceptResult(ResumeOutcome.BLOCKED, reason, null);
+        return new ResumeAcceptResult(ResumeOutcome.BLOCKED, reason);
     }
 
     public ResumeOutcome outcome() {
@@ -84,10 +73,5 @@ public final class ResumeAcceptResult {
     /** 阻断原因；未阻断时为 {@code null}。 */
     public String reason() {
         return reason;
-    }
-
-    /** 已交回 loop 的执行；仅 {@link ResumeOutcome#RESUMED} 时非空。 */
-    public Execution resumed() {
-        return resumed;
     }
 }

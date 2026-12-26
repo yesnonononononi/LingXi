@@ -128,8 +128,7 @@ export class AgentAPI {
    * 于是用户看到「失败」、用量却已经变了，再点一次又因为「不足 20%」被拒，
    * 两条现象互相矛盾，还会被当成压缩坏了。</p>
    *
-   * <p>也不取 `timeout: 0`：{@code /resume} 用 0 是因为它跑到终态并且有停止入口；
-   * 压缩没有中途取消的手段，无限期挂着只会让界面永远停在「压缩中」。
+   * <p>也不取 `timeout: 0`：压缩没有中途取消的手段，无限期挂着只会让界面永远停在「压缩中」。
    * 这里给一个比任何一档压缩模型调用都长的上限，把「等不到」收敛成可重试的失败。</p>
    */
   static async compactContext(sessionId: string | number): Promise<Result<ContextCompactionResult>> {
@@ -141,8 +140,8 @@ export class AgentAPI {
   }
 
   static async resume(sessionId: string | number, supplement?: { turnId: string; requestId: string; input: string }): Promise<Result<string>> {
-    // 普通恢复同步跑到挂起或终态；带补充时只等受理，两者仍共用接口。
-    return http.post<any, Result<string>>(`/a/completion/${sessionId}/resume`, supplement, { timeout: 0 });
+    // 无论是否带补充，后端均只做同步预检并入队异步派发，请求立即返回受理结果。
+    return http.post<any, Result<string>>(`/a/completion/${sessionId}/resume`, supplement);
   }
 
   static async resendCommand(command: ResendCommand, signal?: AbortSignal): Promise<Result<ChatAcceptance>> {

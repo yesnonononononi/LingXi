@@ -1,7 +1,6 @@
 package com.summit.lx.workflow.application.chat.impl;
 
 import cn.hutool.core.util.IdUtil;
-import com.summit.core.agent.Execution;
 import com.summit.ddd.application.vo.Result;
 import com.summit.lx.execution.application.service.ExecutionLocator;
 import com.summit.lx.session.domain.model.Session;
@@ -65,16 +64,6 @@ public class ChatServiceImpl implements ChatService {
     private final PendingTaskService pendingTasks;
     /** 用户点「继续」之后要立刻试着发出去，不能等下一轮兜底扫描。 */
     private final PendingTaskDispatcher pendingDispatcher;
-
-    @Override
-    public Result<String> chat(ChatCommand command) {
-        RuntimeContext context = requestPreparer.prepare(command);
-        // 单飞校验前置到请求线程，且**先于用户消息落库**：冲突时执行尚未开始，
-        // 用户消息也还没写进历史，不会留下「有提问、无执行、无错误」的孤行。
-        beginRoot(context.executionContext().rootSessionId(), context.executionContext().executionId());
-        Execution execution = executePrepared(context, command.commandId());
-        return Result.success(execution == null ? "" : execution.getMessages().toString());
-    }
 
     /**
      * 挂载 / 重挂会话事件流。
@@ -293,25 +282,6 @@ public class ChatServiceImpl implements ChatService {
                 .build();
     }
 
-    /**
-     * 执行档位：团队 > 单 Agent > 裸模型。
-     *
-     * <p><b>为什么还留着这一层</b>：同步 {@code chat()} 要把执行结果交回给请求线程
-     * （返回消息内容），而受理必须在请求线程同步提交。真正的模型调用与收尾已经搬进
-     * {@link PreparedChatExecutor}，这里只保留「提交 → 委托 → 返回」三步。</p>
-     */
-    private Execution executePrepared(RuntimeContext context, String commandId) {
-        // 同步入口拿不到「已停止」这种半成品结果：停止就是业务错误，说清哪里不对。
-        if (acceptance.stopRequestedByUser(context)) {
-            log.info("同步受理已被停止意图覆盖: sessionId={}, executionId={}",
-                    context.executionContext().sessionId(), context.executionContext().executionId());
-            throw new ClientException("本轮已被停止，未写入历史");
-        }
-        // 同步入口不吞启动异常：它要把执行结果交回请求线程，拿不到结果就是真失败。
-        return chatExecutor.run(acceptance.admit(context,
-                ctx -> chatExecutor.admit(ctx, resolveCommandId(commandId))));
-    }
-
     @Override
     public Result<Void> stop(Long sessionId) {
         Session selected = sessionRepository.findById(sessionId).orElse(null);
@@ -333,23 +303,23 @@ public class ChatServiceImpl implements ChatService {
     }
 
     /**
-     * 手动恢复：同步预检 → 清挂起痕迹提交 → 交回 loop → 回写上下文。
+     * 手动恢复：同步预检 → 入队异步派发。
      *
-     * <p>编排、门禁与顺序都在 {@code ExecutionLifecycleOrchestrator} 里，入口只做两件事：
-     * 取「被挂起的那个执行」，把门禁给的原因翻成业务错误。这样手动与自动两条恢复路径
-     * 不会各养一份门禁判断。</p>
+     * <p>编排、门禁与派发都在 {@code ExecutionLifecycleOrchestrator} 里，入口只做两件事：
+     * 取「被挂起的那个执行」，把门禁或派发给的拒因翻成业务错误。这样手动与自动两条恢复路径
+     * 不会各养一份门禁判断，也不会在请求线程里阻塞整轮模型调用。</p>
      */
     @Override
-    public synchronized Result<String> resume(Long sessionId) {
+    public Result<String> resume(Long sessionId) {
         String executionId = executionLocator.latestSuspendedExecutionId(sessionId);
         throwIf(executionId == null, "该会话没有可恢复的执行");
 
         ResumeAcceptResult result = lifecycle.requestResume(
                 ResumeRequest.create(executionId, sessionId, ResumeTriggerType.MANUAL_USER_RESUME));
-        // 未决工具、用户暂停等原因必须原样回给用户：静默失败会让「点了恢复没反应」无从排查。
+        // 未决工具、已结束等原因必须原样回给用户：静默失败会让「点了恢复没反应」无从排查。
         throwIf(result.blocked(), result.reason());
 
-        return Result.success(result.resumed().getMessages().toString());
+        return Result.success("已受理，正在恢复");
     }
 
     /**

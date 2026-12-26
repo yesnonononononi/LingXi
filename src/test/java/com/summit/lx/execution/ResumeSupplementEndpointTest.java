@@ -22,7 +22,7 @@ class ResumeSupplementEndpointTest {
         ResumeSupplementService supplements = mock(ResumeSupplementService.class);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatController(chat, supplements, null,
                 new ChatInputRules(200_000), new ObjectMapper())).build();
-        when(chat.resume(500L)).thenReturn(Result.success("完成"));
+        when(chat.resume(500L)).thenReturn(Result.success("已受理，正在恢复"));
         mvc.perform(post("/a/completion/500/resume")).andExpect(status().isOk());
         verify(chat).resume(500L);
         ResumeSupplementCommand command = new ResumeSupplementCommand(9007199254740993L,

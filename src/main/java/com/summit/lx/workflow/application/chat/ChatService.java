@@ -9,8 +9,6 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.util.List;
 
 public interface ChatService {
-    Result<String> chat(ChatCommand command);
-
     /** 空闲时同步受理并返回轮次 ID，繁忙时返回待发送 ID。 */
     Result<ChatAcceptanceVO> acceptCommand(ChatCommand command);
 
@@ -77,7 +75,7 @@ public interface ChatService {
     /** 协作式暂停当前正在运行的 loop；已结束的执行不接受暂停。 */
     Result<Void> suspend(Long sessionId);
 
-    /** 恢复必须读取已提交的挂起检查点，不能重建执行身份。 */
+    /** 同步预检后异步派发恢复：读取已提交的挂起检查点，返回受理提示文案，不重建执行身份。 */
     Result<String> resume(Long sessionId);
 
 }

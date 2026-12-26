@@ -95,8 +95,8 @@ class ChatAdmissionOrderTest {
                 .thenAnswer(invocation -> (Runnable) publishedFailures::incrementAndGet);
     }
 
-    private static ChatCommand command() {
-        return new ChatCommand("你好", ROOT_SESSION_ID, 7L, null, null, false, null, null);
+    private static ChatCommand newSessionCommand() {
+        return new ChatCommand("你好", null, 7L, null, null, false, null, null);
     }
 
     /** 受理前的上下文：用户消息已解析但未落库，执行对象还没有。 */
@@ -130,7 +130,7 @@ class ChatAdmissionOrderTest {
         when(requestPreparer.prepare(any(ChatCommand.class))).thenReturn(context);
         doThrow(new ClientException("会话正在执行中")).when(registry).beginRoot(anyLong(), anyString());
 
-        assertThrows(ClientException.class, () -> chatService.chat(command()));
+        assertThrows(ClientException.class, () -> chatService.acceptCommand(newSessionCommand()));
 
         // 关键：拒绝发生在受理**之前**，历史里不会多出一条没有回复的提问，也不会留下创建中的执行行。
         verify(requestPreparer, never()).commitUserMessage(any(), any(), any());
@@ -139,19 +139,20 @@ class ChatAdmissionOrderTest {
     }
 
     @Test
-    @DisplayName("受理顺序固定：取资格 → 轮次与消息落库 → 创建执行 → 运行 → 释放资格")
+    @DisplayName("受理顺序固定：取资格 → 轮次与消息落库 → 创建执行 → 异步运行 → 释放资格")
     void acceptedRequestCommitsThenCreatesExecutionBeforeRunning() {
         RuntimeContext context = context();
         when(requestPreparer.prepare(any(ChatCommand.class))).thenReturn(context);
 
-        chatService.chat(command());
+        chatService.acceptCommand(newSessionCommand());
 
+        verify(orchestrator, timeout(5_000)).execute(any(RuntimeContext.class), any(Execution.class));
+        verify(registry, timeout(5_000)).finishRoot(ROOT_SESSION_ID, EXECUTION_ID);
         InOrder order = inOrder(registry, requestPreparer, orchestrator);
         order.verify(registry).beginRoot(ROOT_SESSION_ID, EXECUTION_ID);
         order.verify(requestPreparer).commitUserMessage(eq(context), any(), any());
         order.verify(orchestrator).createExecution(any(RuntimeContext.class));
         order.verify(orchestrator).execute(any(RuntimeContext.class), any(Execution.class));
-        verify(registry).finishRoot(ROOT_SESSION_ID, EXECUTION_ID);
     }
 
     @Test
@@ -162,7 +163,7 @@ class ChatAdmissionOrderTest {
         Execution created = execution(ExecutionState.CREATED);
         when(orchestrator.createExecution(any(RuntimeContext.class))).thenReturn(created);
 
-        chatService.chat(command());
+        chatService.acceptCommand(newSessionCommand());
 
         ArgumentCaptor<RuntimeContext> toCreate = ArgumentCaptor.forClass(RuntimeContext.class);
         verify(orchestrator).createExecution(toCreate.capture());
@@ -172,7 +173,7 @@ class ChatAdmissionOrderTest {
         assertNull(toCreate.getValue().execution(), "创建之前还没有执行对象");
 
         ArgumentCaptor<RuntimeContext> toExecute = ArgumentCaptor.forClass(RuntimeContext.class);
-        verify(orchestrator).execute(toExecute.capture(), any(Execution.class));
+        verify(orchestrator, timeout(5_000)).execute(toExecute.capture(), any(Execution.class));
         assertEquals(TURN_ID, toExecute.getValue().turnId());
         assertEquals(created, toExecute.getValue().execution(), "运行时必须拿到受理登记的那个执行对象");
     }
@@ -184,7 +185,7 @@ class ChatAdmissionOrderTest {
         when(requestPreparer.prepare(any(ChatCommand.class))).thenReturn(context);
         doThrow(new IllegalStateException("db down")).when(requestPreparer).commitUserMessage(any(), any(), any());
 
-        assertThrows(IllegalStateException.class, () -> chatService.chat(command()));
+        assertThrows(IllegalStateException.class, () -> chatService.acceptCommand(newSessionCommand()));
 
         verify(registry).finishRoot(ROOT_SESSION_ID, EXECUTION_ID);
         verify(orchestrator, never()).execute(any(), any());
@@ -193,28 +194,26 @@ class ChatAdmissionOrderTest {
     @Test
     @DisplayName("执行启动失败也释放运行资格（finally 收尾，不依赖成功路径）")
     void failureWhileRunningReleasesRunToken() {
-        RuntimeContext context = context();
-        when(requestPreparer.prepare(any(ChatCommand.class))).thenReturn(context);
+        RuntimeContext admitted = chatExecutor.admit(context(), "cmd-run-fail");
         when(orchestrator.execute(any(RuntimeContext.class), any(Execution.class)))
                 .thenThrow(new IllegalStateException("model missing"));
 
-        assertThrows(IllegalStateException.class, () -> chatService.chat(command()));
+        assertThrows(IllegalStateException.class, () -> chatExecutor.run(admitted));
 
-        verify(requestPreparer).commitUserMessage(eq(context), any(), any());
+        verify(requestPreparer).commitUserMessage(any(), eq("cmd-run-fail"), eq("cmd-run-fail"));
         verify(registry).finishRoot(ROOT_SESSION_ID, EXECUTION_ID);
     }
 
     @Test
     @DisplayName("启动失败交框架收口：调 ExecutionControl.fail 并真的发布终态事件")
     void startupFailureIsClosedThroughFrameworkFail() {
-        RuntimeContext context = context();
-        when(requestPreparer.prepare(any(ChatCommand.class))).thenReturn(context);
         Execution created = execution(ExecutionState.CREATED);
         when(orchestrator.createExecution(any(RuntimeContext.class))).thenReturn(created);
+        RuntimeContext admitted = chatExecutor.admit(context(), "cmd-startup-fail");
         when(orchestrator.execute(any(RuntimeContext.class), any(Execution.class)))
                 .thenThrow(new IllegalStateException("model missing"));
 
-        assertThrows(IllegalStateException.class, () -> chatService.chat(command()));
+        assertThrows(IllegalStateException.class, () -> chatExecutor.run(admitted));
 
         // 归属用上下文里那个执行对象（显式传递），不从「会话最新执行」反查。
         ArgumentCaptor<RuntimeException> cause = ArgumentCaptor.forClass(RuntimeException.class);
@@ -227,15 +226,14 @@ class ChatAdmissionOrderTest {
     @Test
     @DisplayName("收口本身失败只告警，绝不掩盖原始异常")
     void failFailureDoesNotMaskOriginalError() {
-        RuntimeContext context = context();
-        when(requestPreparer.prepare(any(ChatCommand.class))).thenReturn(context);
+        RuntimeContext admitted = chatExecutor.admit(context(), "cmd-fail-mask");
         when(orchestrator.execute(any(RuntimeContext.class), any(Execution.class)))
                 .thenThrow(new IllegalStateException("model missing"));
         when(executionControl.fail(any(Execution.class), any()))
                 .thenThrow(new IllegalStateException("db down"));
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> chatService.chat(command()));
+                () -> chatExecutor.run(admitted));
 
         assertEquals("model missing", thrown.getMessage(), "对外抛出的必须仍是原始失败原因");
         verify(registry).finishRoot(ROOT_SESSION_ID, EXECUTION_ID);
@@ -244,14 +242,13 @@ class ChatAdmissionOrderTest {
     @Test
     @DisplayName("已终态的执行不重复收口：框架已自行 fail 过，再 fail 会抛非法状态转换")
     void terminalExecutionIsNotFailedAgain() {
-        RuntimeContext context = context();
-        when(requestPreparer.prepare(any(ChatCommand.class))).thenReturn(context);
         Execution failed = execution(ExecutionState.FAILED);
         when(orchestrator.createExecution(any(RuntimeContext.class))).thenReturn(failed);
+        RuntimeContext admitted = chatExecutor.admit(context(), "cmd-terminal");
         when(orchestrator.execute(any(RuntimeContext.class), any(Execution.class)))
                 .thenThrow(new IllegalStateException("loop 已自行收口"));
 
-        assertThrows(IllegalStateException.class, () -> chatService.chat(command()));
+        assertThrows(IllegalStateException.class, () -> chatExecutor.run(admitted));
 
         verify(executionControl, never()).fail(any(Execution.class), any());
         verify(registry).finishRoot(ROOT_SESSION_ID, EXECUTION_ID);
@@ -260,14 +257,13 @@ class ChatAdmissionOrderTest {
     @Test
     @DisplayName("挂起中的执行绝不被标失败：挂起可恢复，误标会让「待恢复」入口消失")
     void suspendedExecutionIsNotFailed() {
-        RuntimeContext context = context();
-        when(requestPreparer.prepare(any(ChatCommand.class))).thenReturn(context);
         Execution suspended = execution(ExecutionState.SUSPENDED);
         when(orchestrator.createExecution(any(RuntimeContext.class))).thenReturn(suspended);
+        RuntimeContext admitted = chatExecutor.admit(context(), "cmd-suspended");
         when(orchestrator.execute(any(RuntimeContext.class), any(Execution.class)))
                 .thenThrow(new IllegalStateException("不该走到这里"));
 
-        assertThrows(IllegalStateException.class, () -> chatService.chat(command()));
+        assertThrows(IllegalStateException.class, () -> chatExecutor.run(admitted));
 
         verify(executionControl, never()).fail(any(Execution.class), any());
     }

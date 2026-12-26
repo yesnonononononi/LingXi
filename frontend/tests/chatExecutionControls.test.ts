@@ -56,15 +56,16 @@ function fixture() {
   return { current, scope, controls, reconciled, setReady: (fn: typeof ready) => { ready = fn; } };
 }
 
-test('暂停识别业务失败，恢复长请求显式关闭默认超时', async t => {
+test('暂停识别业务失败，恢复走默认超时异步受理', async t => {
   const post = t.mock.method(http, 'post', async () => ({ code: 0, errMsg: '不能暂停' }));
   await assert.rejects(AgentAPI.suspend('500'), /不能暂停/);
   post.mock.mockImplementation(async () => '');
   await AgentAPI.suspend('500');
-  post.mock.mockImplementation(async () => ({ code: 1, data: '完成' }));
+  post.mock.mockImplementation(async () => ({ code: 1, data: '已受理，正在恢复' }));
   await AgentAPI.resume('500');
   assert.equal(post.mock.calls.at(-1)!.arguments[0], '/a/completion/500/resume');
-  assert.deepEqual(post.mock.calls.at(-1)!.arguments[2], { timeout: 0 });
+  assert.equal(post.mock.calls.at(-1)!.arguments[2], undefined,
+    '手动恢复已统一为同步预检 + 异步派发，不再使用 timeout: 0 的无限长连接');
 });
 
 test('执行中才可暂停：定时任务会话与挂起态都不给入口', () => {

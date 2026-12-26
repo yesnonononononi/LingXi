@@ -20,11 +20,10 @@ import org.springframework.stereotype.Service;
  *
  * <p><b>启动失败收口不在这里</b>：那由 {@code StartupFailureCloser} 按角色提供，各启动点直接用。
  *
- * <p><b>手动恢复保持同步</b>：入口要在同一个请求线程里拿到「被拒的原因」或「恢复后的消息」。
- * 其余触发入队后置派发，为的是「决策事务已提交、派发还没发生就崩了」这段窗口不丢恢复。</p>
- *
- * <p><b>锁纪律</b>：状态读写在执行门闩内，模型调用一律在锁外；会话门闩只圈住
- * 「恢复 + 上下文回写」这一整段，因为上下文回写属于旧轮收尾，迟到输入必须等它提交。</p>
+ * <p><b>手动恢复走「同步预检 + 异步派发」</b>：入口在请求线程里同步校验门禁并立即给出明确拒因，
+ * 通过后交由 {@link ExecutionResumeCoordinator} 落库请求并由后台虚拟线程派发执行，不再占用
+ * 请求线程跑整轮模型调用。清暂停标记（{@code USER_PAUSED} / {@code AUTO_ROUNDS}）与落库由
+ * worker 在真正启动前完成，避免预检清完标记但入队失败时状态漂移。</p>
  */
 @Slf4j
 @Service
@@ -35,7 +34,6 @@ public class ExecutionLifecycleOrchestratorImpl implements ExecutionLifecycleOrc
     private final ExecutionControl executionControl;
     private final ExecutionLocator executionLocator;
     private final SuspensionGateChain gates;
-    private final SuspendedExecutionResumer resumer;
     private final ExecutionResumeCoordinator resumeCoordinator;
     private final SessionRepository sessionRepository;
 
@@ -66,40 +64,43 @@ public class ExecutionLifecycleOrchestratorImpl implements ExecutionLifecycleOrc
     @Override
     public ResumeAcceptResult requestResume(ResumeRequest request) {
         if (request.triggerType() == ResumeTriggerType.MANUAL_USER_RESUME) {
-            return resumeSynchronously(request);
+            return acceptManualResume(request);
         }
         return queueResume(request);
     }
 
     /**
-     * 手动恢复：同步预检 → 清挂起痕迹并提交 → 交回 loop → 回写上下文。
+     * 手动恢复：锁内同步预检 → 入队异步派发。
      *
-     * <p><b>顺序不可交换</b>：清标记后的 {@code save} 必须早于 {@code resume} ——
-     * 框架的控制槽位登记见到 {@code USER_PAUSED} 会直接拒绝，标记不先提交，登记就不放行。</p>
+     * <p><b>预检只读不改</b>：不在这里清理 {@code USER_PAUSED}，清标记与写库由
+     * {@link ExecutionResumeCoordinator} 的 worker 在复检通过后统一执行，保证单点落库。</p>
+     *
+     * <p><b>不能直接复用 {@link #queueResume}</b>：自动路径把 {@code ENDED} / {@code WAITING_OTHER_TOOLS}
+     * 视作静默让位，而手动入口必须把它们翻译成明确的业务拒绝原因回给用户。</p>
      */
-    private ResumeAcceptResult resumeSynchronously(ResumeRequest request) {
+    private ResumeAcceptResult acceptManualResume(ResumeRequest request) {
         long executionId = numericId(request.executionId());
-        Execution execution;
-        synchronized (ExecutionCoordination.monitor("session:" + request.sessionId())) {
-            synchronized (ExecutionCoordination.monitor(String.valueOf(executionId))) {
-                execution = executionRepository.findById(request.executionId()).orElse(null);
-                if (execution == null) {
-                    return ResumeAcceptResult.blocked("该会话没有可恢复的执行");
-                }
-                GateCheckResult readiness = gates.checkReadiness(execution, request.triggerType());
-                if (!readiness.allowed()) {
-                    return ResumeAcceptResult.blocked(readiness.reason());
-                }
-                if (execution.getExecutionState() != ExecutionState.SUSPENDED) {
-                    return ResumeAcceptResult.blocked("执行不可以恢复");
-                }
-                gates.clearSuspensionState(execution, request.triggerType());
-                executionRepository.save(execution);
+        synchronized (ExecutionCoordination.monitor(String.valueOf(executionId))) {
+            Execution execution = executionRepository.findById(request.executionId()).orElse(null);
+            if (execution == null) {
+                return ResumeAcceptResult.blocked("该会话没有可恢复的执行");
+            }
+            GateCheckResult readiness = gates.checkReadiness(execution, request.triggerType());
+            if (!readiness.allowed()) {
+                return ResumeAcceptResult.blocked(readiness.reason());
+            }
+            if (execution.getExecutionState() != ExecutionState.SUSPENDED) {
+                return ResumeAcceptResult.blocked("执行不可以恢复");
             }
         }
-        // 补会话属性 → resume → 回写模型上下文都在 resumer 内，模型调用不在门闩里。
-        resumer.resume(execution, request.sessionId());
-        return ResumeAcceptResult.resumed(execution);
+        ResumeDisposition disposition = resumeCoordinator.accept(executionId, request.triggerType());
+        return switch (disposition) {
+            case QUEUED -> ResumeAcceptResult.queued();
+            case RUNNING -> ResumeAcceptResult.running();
+            case WAITING_OTHER_TOOLS -> ResumeAcceptResult.blocked("请先处理待审批事项");
+            case ENDED -> ResumeAcceptResult.blocked("执行已结束，无法恢复");
+            case FAILED -> ResumeAcceptResult.blocked("恢复派发失败");
+        };
     }
 
     /**

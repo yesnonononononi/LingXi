@@ -11,7 +11,6 @@ import com.summit.lx.workflow.application.input.InputAutomationPolicy;
 import com.summit.lx.workflow.application.lifecycle.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.InOrder;
 
 import java.util.HashMap;
 import java.util.List;
@@ -25,8 +24,8 @@ import static org.mockito.Mockito.*;
 /**
  * 生命周期编排的动作语义回归。
  *
- * <p>守两件事：<b>手动恢复的顺序</b>（清标记的 save 必须先于 resume，否则控制槽位登记会拒绝）、
- * <b>暂停的竞争容忍</b>（执行刚好结束不算故障）。</p>
+ * <p>守两件事：<b>手动恢复的同步预检与派发映射</b>（预检只读不改状态，通过后交由协调器异步派发，
+ * 并在手动路径上将终结/未决/失败映射为明确拒因）、<b>暂停的竞争容忍</b>（执行刚好结束不算故障）。</p>
  *
  * <p>「启动失败按角色收口」的语义在 {@code StartupFailureCloserTest} 里守 —— 它才是那份口径的实现。</p>
  */
@@ -39,13 +38,12 @@ class ExecutionLifecycleOrchestratorImplTest {
     private final ExecutionRepository executionRepository = mock(ExecutionRepository.class);
     private final ExecutionControl executionControl = mock(ExecutionControl.class);
     private final ExecutionLocator executionLocator = mock(ExecutionLocator.class);
-    private final SuspendedExecutionResumer resumer = mock(SuspendedExecutionResumer.class);
     private final ExecutionResumeCoordinator resumeCoordinator = mock(ExecutionResumeCoordinator.class);
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
 
     private ExecutionLifecycleOrchestratorImpl orchestrator(List<SuspensionGate> gates) {
         return new ExecutionLifecycleOrchestratorImpl(executionRepository, executionControl, executionLocator,
-                new SuspensionGateChain(gates), resumer, resumeCoordinator, sessionRepository);
+                new SuspensionGateChain(gates), resumeCoordinator, sessionRepository);
     }
 
     private ExecutionLifecycleOrchestratorImpl orchestrator() {
@@ -68,7 +66,7 @@ class ExecutionLifecycleOrchestratorImplTest {
     // ---------------- 手动恢复 ----------------
 
     @Test
-    @DisplayName("手动恢复：门禁阻断时既不 save 也不 resume，原因原样回给调用方")
+    @DisplayName("手动恢复：门禁阻断时既不 save 也不入队，原因原样回给调用方")
     void manualResumeStopsAtTheGate() {
         Execution execution = execution(ExecutionState.SUSPENDED,
                 new HashMap<>(Map.of(InputAutomationPolicy.USER_PAUSED, true)));
@@ -82,28 +80,63 @@ class ExecutionLifecycleOrchestratorImplTest {
         assertTrue(result.blocked());
         assertEquals("请先处理待审批事项", result.reason());
         verify(executionRepository, never()).save(any());
-        verify(resumer, never()).resume(any(), anyLong());
+        verify(resumeCoordinator, never()).accept(anyLong(), any());
     }
 
     @Test
-    @DisplayName("手动恢复：清挂起痕迹的 save 必须先于 resume，且顺带清掉暂停标记")
-    void manualResumePersistsClearedMarkersBeforeResume() {
+    @DisplayName("手动恢复：预检只读不改标记，通过后按人工来源交协调器入队")
+    void manualResumeEnqueuesAfterPrecheckWithoutClearingMarkers() {
         Execution execution = execution(ExecutionState.SUSPENDED, new HashMap<>(Map.of(
                 InputAutomationPolicy.USER_PAUSED, true,
                 InputAutomationPolicy.AUTO_ROUNDS, InputAutomationPolicy.MAX_AUTO_ROUNDS)));
         when(executionRepository.findById(EXECUTION_ID)).thenReturn(Optional.of(execution));
+        when(resumeCoordinator.accept(EXECUTION_ID_NUMERIC, ResumeTriggerType.MANUAL_USER_RESUME))
+                .thenReturn(ResumeDisposition.QUEUED);
 
         ResumeAcceptResult result = orchestrator().requestResume(
                 ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
 
         assertFalse(result.blocked());
-        assertEquals(ResumeAcceptResult.ResumeOutcome.RESUMED, result.outcome());
-        InOrder order = inOrder(executionRepository, resumer);
-        order.verify(executionRepository).save(execution);
-        order.verify(resumer).resume(execution, SESSION_ID);
-        assertFalse(InputAutomationPolicy.attributes(execution).containsKey(InputAutomationPolicy.USER_PAUSED),
-                "手动恢复必须清掉暂停标记，否则控制槽位登记会拒绝");
-        assertFalse(InputAutomationPolicy.attributes(execution).containsKey(InputAutomationPolicy.AUTO_ROUNDS));
+        assertEquals(ResumeAcceptResult.ResumeOutcome.QUEUED, result.outcome());
+        verify(resumeCoordinator).accept(EXECUTION_ID_NUMERIC, ResumeTriggerType.MANUAL_USER_RESUME);
+        verify(executionRepository, never()).save(any());
+        assertEquals(Boolean.TRUE, InputAutomationPolicy.attributes(execution).get(InputAutomationPolicy.USER_PAUSED),
+                "清暂停标记与落库由 worker 在复检后统一执行，预检不得提前修改状态");
+    }
+
+    @Test
+    @DisplayName("手动恢复：协调器返回已终结、未决或失败时必须映射为 blocked，运行中幂等放行")
+    void manualResumeMapsCoordinatorDispositions() {
+        Execution execution = execution(ExecutionState.SUSPENDED, new HashMap<>());
+        when(executionRepository.findById(EXECUTION_ID)).thenReturn(Optional.of(execution));
+
+        when(resumeCoordinator.accept(EXECUTION_ID_NUMERIC, ResumeTriggerType.MANUAL_USER_RESUME))
+                .thenReturn(ResumeDisposition.RUNNING);
+        ResumeAcceptResult running = orchestrator().requestResume(
+                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
+        assertFalse(running.blocked());
+        assertEquals(ResumeAcceptResult.ResumeOutcome.RUNNING, running.outcome());
+
+        when(resumeCoordinator.accept(EXECUTION_ID_NUMERIC, ResumeTriggerType.MANUAL_USER_RESUME))
+                .thenReturn(ResumeDisposition.ENDED);
+        ResumeAcceptResult ended = orchestrator().requestResume(
+                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
+        assertTrue(ended.blocked());
+        assertEquals("执行已结束，无法恢复", ended.reason());
+
+        when(resumeCoordinator.accept(EXECUTION_ID_NUMERIC, ResumeTriggerType.MANUAL_USER_RESUME))
+                .thenReturn(ResumeDisposition.WAITING_OTHER_TOOLS);
+        ResumeAcceptResult waiting = orchestrator().requestResume(
+                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
+        assertTrue(waiting.blocked());
+        assertEquals("请先处理待审批事项", waiting.reason());
+
+        when(resumeCoordinator.accept(EXECUTION_ID_NUMERIC, ResumeTriggerType.MANUAL_USER_RESUME))
+                .thenReturn(ResumeDisposition.FAILED);
+        ResumeAcceptResult failed = orchestrator().requestResume(
+                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
+        assertTrue(failed.blocked());
+        assertEquals("恢复派发失败", failed.reason());
     }
 
     @Test
@@ -156,8 +189,6 @@ class ExecutionLifecycleOrchestratorImplTest {
                 .thenReturn(ResumeDisposition.ENDED);
         assertEquals(ResumeAcceptResult.ResumeOutcome.ENDED, orchestrator().requestResume(
                 ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.AUTO_INPUT_WAKEUP)).outcome());
-
-        verify(resumer, never()).resume(any(), anyLong());
     }
 
     @Test
