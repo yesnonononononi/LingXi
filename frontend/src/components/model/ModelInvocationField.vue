@@ -19,7 +19,7 @@ const options = computed(() => [
 
 <template>
   <div class="space-y-2">
-    <label :for="id" class="block text-xs font-medium text-lx-primary-soft">{{ t('settings.models.invocationLabel') }}</label>
+    <span class="block text-xs font-medium text-lx-primary-soft">{{ t('settings.models.invocationLabel') }}</span>
     <SettingsSelect :id="id" :label="t('settings.models.invocationLabel')" :model-value="modelValue"
       :options="options" :disabled="disabled" data-testid="model-invocation"
       @update:model-value="emit('update:modelValue', $event as ModelCapability)" />

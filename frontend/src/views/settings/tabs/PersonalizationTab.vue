@@ -266,7 +266,7 @@ function resetAllShortcuts() {
       <fieldset :disabled="loading" class="min-w-0">
         <section v-show="activeSection === 'identity'" role="tabpanel" class="space-y-6">
           <div v-for="field in (['title', 'commonAgentName'] as const)" :key="field" class="identity-row">
-            <label :for="`personalization-${field}`" class="text-xs font-semibold text-lx-primary-soft">{{ field === 'title' ? copy.title : copy.name }}</label>
+            <label :for="editing === field ? `personalization-${field}` : undefined" class="text-xs font-semibold text-lx-primary-soft">{{ field === 'title' ? copy.title : copy.name }}</label>
             <LxInput v-if="editing === field" :id="`personalization-${field}`" :ref="inst => { identityInput = (inst as { inputEl?: HTMLInputElement | null } | null)?.inputEl ?? null; }" v-model="draft[field]" class="identity-control" :label="field === 'title' ? copy.title : copy.name" @blur="commitIdentity" @keydown.enter.prevent="commitIdentity" />
             <button v-else :id="`personalization-${field}`" type="button" class="identity-control personalization-input text-right cursor-pointer" @click="editIdentity(field)">
               <span :class="draft[field] ? 'text-lx-primary-soft' : 'text-lx-faint'">{{ draft[field] || copy.empty }}</span>
@@ -276,7 +276,7 @@ function resetAllShortcuts() {
           <div class="personalization-block space-y-3">
             <div class="flex flex-wrap items-start justify-between gap-4">
               <div class="min-w-0">
-                <label for="personalization-style" class="text-xs font-semibold text-lx-primary-soft">{{ copy.style }}</label>
+                <span class="text-xs font-semibold text-lx-primary-soft">{{ copy.style }}</span>
                 <p class="mt-1.5 text-xs leading-relaxed text-lx-muted">{{ copy.styleHint }}</p>
               </div>
               <div class="flex shrink-0 items-center gap-2">

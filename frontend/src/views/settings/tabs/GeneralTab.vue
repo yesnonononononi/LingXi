@@ -211,7 +211,7 @@ const {
       <!-- 第二行：填充方式 + 遮罩强度（无背景时两者禁用但保留原位，避免布局跳动） -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
         <div class="min-w-0 space-y-1.5">
-          <label for="background-fit" class="block text-lx-fs-sm text-lx-muted">{{ t('settings.general.backgroundFit') }}</label>
+          <span class="block text-lx-fs-sm text-lx-muted">{{ t('settings.general.backgroundFit') }}</span>
           <SettingsSelect
             id="background-fit"
             :label="t('settings.general.backgroundFit')"
@@ -240,7 +240,7 @@ const {
       <!-- 字体大小 -->
       <div class="flex items-center justify-between gap-4 px-4 py-3.5">
         <div class="flex flex-col min-w-0">
-          <label for="general-font-scale" class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.fontScale') }}</label>
+          <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.fontScale') }}</span>
           <span class="text-lx-fs-sm text-lx-muted mt-0.5">{{ t('settings.general.fontScaleDesc') }}</span>
         </div>
         <div class="w-36 shrink-0">
@@ -257,7 +257,7 @@ const {
 
       <!-- 语言 -->
       <div class="flex items-center justify-between gap-4 px-4 py-3.5 border-t border-lx-border-faint">
-        <label for="general-language" class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.language') }}</label>
+        <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.language') }}</span>
         <div class="w-36 shrink-0">
           <SettingsSelect
             id="general-language"
@@ -272,7 +272,7 @@ const {
       <!-- 通知提示音：只影响自绘通知卡片，Web 端没有桌面通知所以选了也不会响 -->
       <div class="flex items-center justify-between gap-4 px-4 py-3.5 border-t border-lx-border-faint">
         <div class="flex flex-col min-w-0">
-          <label for="general-notify-sound" class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.notifySound') }}</label>
+          <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.notifySound') }}</span>
           <span class="text-lx-fs-sm text-lx-muted mt-0.5">{{ t('settings.general.notifySoundDesc') }}</span>
         </div>
         <div class="w-36 shrink-0">
@@ -289,7 +289,7 @@ const {
       <!-- 防止计算机休眠：宿主持续向系统声明「系统与屏幕需要保持可用」 -->
       <div v-if="isDesktop" class="flex items-center justify-between gap-4 px-4 py-3.5 border-t border-lx-border-faint">
         <div class="flex flex-col min-w-0">
-          <label for="general-keep-awake" class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.keepAwake') }}</label>
+          <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.keepAwake') }}</span>
           <span class="text-lx-fs-sm text-lx-muted mt-0.5">{{ t('settings.general.keepAwakeDesc') }}</span>
         </div>
         <LxSwitch
@@ -305,7 +305,7 @@ const {
       <!-- 关闭时隐藏到系统托盘：关闭则点关闭按钮直接退出应用 -->
       <div v-if="isDesktop" class="flex items-center justify-between gap-4 px-4 py-3.5 border-t border-lx-border-faint">
         <div class="flex flex-col min-w-0">
-          <label for="general-hide-on-close" class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.hideOnClose') }}</label>
+          <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.hideOnClose') }}</span>
           <span class="text-lx-fs-sm text-lx-muted mt-0.5">{{ t('settings.general.hideOnCloseDesc') }}</span>
         </div>
         <LxSwitch

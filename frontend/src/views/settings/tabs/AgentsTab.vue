@@ -639,9 +639,9 @@ const avatarFallbackChar = computed(() => {
           </div>
 
           <div>
-            <label for="agent-effort-select" class="block font-medium mb-1.5 text-lx-secondary">
+            <span class="block font-medium mb-1.5 text-lx-secondary">
               {{ t('settings.agents.reasoningEffortLabel') }}
-            </label>
+            </span>
             <!-- 思考强度：复用全局 SettingsSelect，选「自定义…」时展开 LxInput -->
             <SettingsSelect
               id="agent-effort-select"
@@ -687,10 +687,10 @@ const avatarFallbackChar = computed(() => {
 
           <div>
             <div class="flex items-center justify-between gap-3 mb-1.5">
-              <label for="agent-permission-select" class="font-medium text-lx-secondary">
+              <span class="font-medium text-lx-secondary">
                 {{ t('settings.agents.permissionModeLabel') }}
                 <span v-if="!agentForm.followDefaultPermission" class="text-lx-danger">*</span>
-              </label>
+              </span>
               <label class="flex items-center gap-1.5 cursor-pointer select-none">
                 <LxCheckbox
                   v-model="agentForm.followDefaultPermission"

@@ -17,7 +17,7 @@ const options = computed(() => [
 
 <template>
   <div class="space-y-2">
-    <label :for="id" class="block text-xs font-medium text-lx-primary-soft">{{ t('settings.models.protocolLabel') }}</label>
+    <span class="block text-xs font-medium text-lx-primary-soft">{{ t('settings.models.protocolLabel') }}</span>
     <SettingsSelect :id="id" :label="t('settings.models.protocolLabel')" :model-value="modelValue"
       :options="options" :disabled="disabled" data-testid="model-protocol"
       @update:model-value="emit('update:modelValue', $event as ModelProtocol)" />

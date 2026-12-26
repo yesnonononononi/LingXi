@@ -302,7 +302,7 @@ defineExpose({ markUploadRetry });
 
       <!-- 右栏：配置面板 -->
       <aside class="min-w-0 min-h-0 overflow-y-auto border-t lg:border-t-0 lg:border-l border-lx-border-subtle px-5 py-4 space-y-4">
-        <label class="flex flex-col gap-1.5">
+        <div class="flex flex-col gap-1.5">
           <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.agent') }}</span>
           <LxSelect
             id="scheduled-task-agent"
@@ -311,9 +311,9 @@ defineExpose({ markUploadRetry });
             :label="t('chat.scheduledTasks.fields.agent')"
             :options="agentOptions"
           />
-        </label>
+        </div>
 
-        <label class="flex flex-col gap-1.5">
+        <div class="flex flex-col gap-1.5">
           <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.model') }}</span>
           <LxSelect
             id="scheduled-task-model"
@@ -323,9 +323,9 @@ defineExpose({ markUploadRetry });
             :label="t('chat.scheduledTasks.fields.model')"
             :options="modelOptions"
           />
-        </label>
+        </div>
 
-        <label class="flex flex-col gap-1.5">
+        <div class="flex flex-col gap-1.5">
           <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.workspace') }}</span>
           <LxSelect
             id="scheduled-task-workspace"
@@ -334,9 +334,9 @@ defineExpose({ markUploadRetry });
             :label="t('chat.scheduledTasks.fields.workspace')"
             :options="workspaceOptions"
           />
-        </label>
+        </div>
 
-        <label class="flex flex-col gap-1.5">
+        <div class="flex flex-col gap-1.5">
           <span class="text-lx-secondary">{{ t('chat.scheduledTasks.fields.permission') }}</span>
           <LxSelect
             id="scheduled-task-permission"
@@ -345,7 +345,7 @@ defineExpose({ markUploadRetry });
             :label="t('chat.scheduledTasks.fields.permission')"
             :options="permissionOptions"
           />
-        </label>
+        </div>
 
         <!-- 调度方式：分段切换 -->
         <div class="flex flex-col gap-1.5">
