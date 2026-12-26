@@ -193,6 +193,7 @@ const handleSave = () => {
     overlay-class="z-50 bg-lx-surface-hover backdrop-blur-md animate-in fade-in duration-150"
     :panel-class="panelClass"
     :aria-label="t('chat.workspace.title')"
+    :close-on-backdrop="false"
     :close-on-esc="false"
     @close="emit('close')"
   >

@@ -168,8 +168,8 @@ const handleKeydown = (event: KeyboardEvent) => {
 <template>
   <LxModal
     :open="open"
-    :closeOnBackdrop="true"
-    :closeOnEsc="true"
+    :close-on-backdrop="false"
+    :close-on-esc="true"
     overlayClass="bg-lx-surface-hover backdrop-blur-xs z-50 transition-opacity duration-200"
     panelClass="w-full max-w-lg bg-lx-surface dark:bg-lx-panel-surface border border-lx-border rounded-2xl shadow-2xl p-5 text-lx-primary flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
     :ariaLabel="t('projectPagePreview.showWithAgentModalTitle')"

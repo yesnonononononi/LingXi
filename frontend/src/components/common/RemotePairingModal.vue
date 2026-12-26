@@ -46,7 +46,7 @@ const secondaryBtn = 'rounded-full border border-lx-border-strong px-3 py-1 text
 <template>
   <LxModal
     :open="state.open"
-    :close-on-backdrop="!state.submitting"
+    :close-on-backdrop="false"
     :close-on-esc="state.submitting ? false : true"
     overlay-class="z-[99999] bg-lx-surface-hover backdrop-blur-sm transition-all duration-200 select-none"
     :panel-class="panelClass"

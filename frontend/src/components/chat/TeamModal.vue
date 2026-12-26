@@ -406,6 +406,7 @@ const handleSaveTeam = async () => {
     overlay-class="z-50 bg-lx-surface-hover backdrop-blur-sm animate-in fade-in duration-150"
     :panel-class="panelClass"
     :aria-label="t('chat.team.title')"
+    :close-on-backdrop="false"
     :close-on-esc="false"
     @close="emit('close')"
   >

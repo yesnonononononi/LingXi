@@ -23,8 +23,13 @@ const confirm = stripComments(read('src/components/common/ConfirmModal.vue'));
 const chatView = stripComments(read('src/views/chat/ChatView.vue'));
 const host = stripComments(read('src/views/chat/useChatWorkspace.ts'));
 const scheduledTasks = stripComments(read('src/components/chat/ScheduledTasksModal.vue'));
+const chatResend = stripComments(read('src/components/chat/ChatResendDialog.vue'));
+const showWithAgent = stripComments(read('src/components/chat/ShowWithAgentModal.vue'));
+const remotePairing = stripComments(read('src/components/common/RemotePairingModal.vue'));
+const sshHost = stripComments(read('src/components/chat/SshHostModal.vue'));
+const imageReviewWorkbench = stripComments(read('src/components/chat/ImageReviewWorkbenchModal.vue'));
 
-const modals = { settings, workspace, team, confirm, scheduledTasks };
+const modals = { settings, workspace, team, confirm, scheduledTasks, chatResend, showWithAgent, remotePairing, sshHost };
 
 test('LxModal 是遮罩与关闭策略的唯一实现点', () => {
   assert.match(lxModal, /@click\.self="close\('backdrop'\)"/, '遮罩点击关闭必须由 LxModal 统一实现（且只能是 .self）');
@@ -54,10 +59,17 @@ test('设置面板：关闭按钮是唯一入口（两条策略都必须显式�
   assert.doesNotMatch(settings, /Escape/, '设置面板不该再出现 Esc 逻辑');
 });
 
-test('工作台 / 团队弹窗保持既有行为：点遮罩可关，Esc 不关', () => {
+test('含输入表单的弹窗：不得因点击空白遮罩而自动关闭', () => {
+  for (const [name, source] of Object.entries({ chatResend, workspace, team, showWithAgent, remotePairing, sshHost })) {
+    assert.match(source, /:close-on-backdrop="false"/, `${name} 含用户输入表单，必须禁用点击遮罩关闭`);
+  }
+  assert.match(scheduledTasks, /:close-on-backdrop="!formOpen"/, '定时任务弹窗在表单打开时必须禁用点击遮罩关闭');
+  assert.doesNotMatch(imageReviewWorkbench, /@click\.self/, '图片批注工作台含未保存批注，不得点击遮罩自动关闭');
+});
+
+test('工作台 / 团队弹窗不启用 Esc 关闭', () => {
   for (const [name, source] of Object.entries({ workspace, team })) {
-    assert.match(source, /:close-on-esc="false"/, `${name} 不应新增 Esc 关闭（此前就没有，属行为变更）`);
-    assert.doesNotMatch(source, /:close-on-backdrop="false"/, `${name} 的遮罩点击关闭不应被关掉`);
+    assert.match(source, /:close-on-esc="false"/, `${name} 不应新增 Esc 关闭`);
   }
 });
 

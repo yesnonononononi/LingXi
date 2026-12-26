@@ -491,7 +491,6 @@ onBeforeUnmount(() => {
       aria-modal="true"
       aria-label="图片截取评论工作台"
       data-testid="image-review-workbench-modal"
-      @click.self="emit('close')"
     >
       <div class="flex flex-col w-full max-w-[1200px] h-[min(86vh,780px)] rounded-xl border border-lx-border bg-lx-surface text-lx-primary shadow-2xl overflow-hidden">
         <!-- 56px 工作台顶栏：左文件名 | 右清空、完成 -->
