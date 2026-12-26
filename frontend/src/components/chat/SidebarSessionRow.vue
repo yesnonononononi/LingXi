@@ -69,6 +69,13 @@ const batchDisabled = computed(() =>
 /** 侧栏二级分支展示团队委派子代理。 */
 const visibleSubSessions = computed(() => props.session.subSessions ?? []);
 
+/** 当前是否选中了该根会话下的某个子会话：仅高亮子会话胶囊，根会话退为父级文字强调，避免上下两块圆角底色紧贴撞边。 */
+const isSubSessionActive = computed(() =>
+  props.activeSubSessionId != null
+  && visibleSubSessions.value.some(sub => String(sub.id) === String(props.activeSubSessionId))
+);
+const isRowActive = computed(() => props.activeId === props.session.id && !isSubSessionActive.value);
+
 /**
  * 行点击语义分流：批量模式下点整行 = 勾选，不再切会话。
  *
@@ -91,12 +98,14 @@ const onRowClick = (): void => {
   <div
     @click="onRowClick"
     data-slot="session-row"
-    :data-active="activeId === session.id ? 'true' : undefined"
+    :data-active="isRowActive ? 'true' : undefined"
     :class="[
       'group/session relative flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer text-xs transition-colors',
-      activeId === session.id
+      isRowActive
         ? 'bg-lx-accent-soft text-lx-accent font-medium'
-        : 'hover:bg-lx-surface-hover text-lx-tertiary hover:text-lx-primary'
+        : isSubSessionActive
+          ? 'hover:bg-lx-surface-hover text-lx-primary font-medium'
+          : 'hover:bg-lx-surface-hover text-lx-tertiary hover:text-lx-primary'
     ]"
   >
     <!--
@@ -205,9 +214,9 @@ const onRowClick = (): void => {
       行尾「多久没动过」：与状态点互斥（有状态时本标签不渲染，见 SessionAgeBadge），
       排在状态点之前；hover 时与状态点一起取消占位，把宽度让给标题与操作条。
     -->
-    <SessionAgeBadge :session="session" :active="activeId === session.id" data-slot="session-row-trailing" class="group-hover/session:hidden" />
+    <SessionAgeBadge :session="session" :active="isRowActive" data-slot="session-row-trailing" class="group-hover/session:hidden" />
 
-    <SessionStateIndicator :session="session" :active="String(session.id) === activeId"
+    <SessionStateIndicator :session="session" :active="isRowActive"
       data-slot="session-row-trailing" class="group-hover/session:hidden" />
 
     <!--
