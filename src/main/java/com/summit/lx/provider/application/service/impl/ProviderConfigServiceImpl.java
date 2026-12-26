@@ -7,10 +7,12 @@ import com.summit.lx.provider.application.vo.ProviderConfigVO;
 import com.summit.lx.provider.domain.model.ProviderConfig;
 import com.summit.lx.provider.domain.repo.ProviderConfigRepository;
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.shared.model.ModelHeaderTemplates;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -52,7 +54,7 @@ public class ProviderConfigServiceImpl implements ProviderConfigService {
         }
         if (command.sortOrder() != null) config.changeSortOrder(command.sortOrder());
         if (command.headers() != null) {
-            config.changeHeaders(com.summit.lx.shared.model.ModelHeaderTemplates.resolveUpdate(
+            config.changeHeaders(ModelHeaderTemplates.resolveUpdate(
                     config.getHeaders(), command.headers(), false));
         }
         repository.updateById(config);
@@ -96,9 +98,9 @@ public class ProviderConfigServiceImpl implements ProviderConfigService {
     }
 
     @Override
-    public java.util.Map<String, String> findHeaders(Long id) {
-        if (id == null) return java.util.Map.of();
-        return repository.findById(id).map(ProviderConfig::getHeaders).orElse(java.util.Map.of());
+    public Map<String, String> findHeaders(Long id) {
+        if (id == null) return Map.of();
+        return repository.findById(id).map(ProviderConfig::getHeaders).orElse(Map.of());
     }
 
     private ProviderConfigVO toVo(ProviderConfig config) {
@@ -110,7 +112,7 @@ public class ProviderConfigServiceImpl implements ProviderConfigService {
                 .apiKey(config.getMaskedApiKey())
                 .sortOrder(config.getSortOrder())
                 .credentialConfigured(config.getApiKey() != null && !config.getApiKey().isBlank())
-                .headers(com.summit.lx.shared.model.ModelHeaderTemplates.maskForView(config.getHeaders()))
+                .headers(ModelHeaderTemplates.maskForView(config.getHeaders()))
                 .build();
     }
 

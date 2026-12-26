@@ -10,6 +10,7 @@ import com.summit.core.tool.ToolExecutor;
 import com.summit.core.tool.ToolResultType;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.tools.application.port.ToolCatalog;
+import com.summit.lx.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.lx.workflow.infrastructure.tools.arguments.ToolArgumentReader;
 import com.summit.lx.workflow.infrastructure.tools.arguments.WriteUserMemoryArgument;
 import com.summit.lx.workflow.infrastructure.tools.file.FileEditRecorder;
@@ -80,7 +81,9 @@ public class UserMemoryWriter implements ToolExecutor {
         boolean append = "APPEND".equals(mode);
 
         FileEditorResult.ContentInfo written = store.write(argument.getContent(), append);
-        MemoryCompactionService.CompactionOutcome compaction = compactionService.compactUserMemoryIfOverLimit(store);
+        // 超限自动精简走旁路模型：把本次工具执行的会话上下文一并给它，动态请求头才渲染得出来。
+        MemoryCompactionService.CompactionOutcome compaction =
+                compactionService.compactUserMemoryIfOverLimit(store, ExecutionIdentity.headerContext(toolExecution));
         // 自动精简会把文件整份改写：落盘后的最终全文以它为准，登记的是这次调用真正改出来的内容。
         String latest = compaction.compacted() ? store.read() : written.newContent();
         int maxTokens = store.maxTokens();

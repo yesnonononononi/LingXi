@@ -3,6 +3,7 @@ package com.summit.lx.workflow.infrastructure.memory;
 import com.summit.core.runtime.workspace.Workspace;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.repo.SessionRepository;
+import com.summit.lx.shared.model.ModelHeaderTemplates;
 import com.summit.runtime.workspace.LocalWorkspace;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,5 +55,15 @@ public class MemoryDistillationContextLoader {
             Long sessionId,
             Workspace workspace,
             ExecutionContextExtractor.ExtractedExecution extracted) {
+
+        /**
+         * 本次沉淀的请求头上下文。
+         *
+         * <p>装载器已拒给子会话与定时任务会话，所以这里的会话就是根会话；执行标识一并带上，
+         * 让 {@code {{executionId}}} 也能渲染。</p>
+         */
+        public ModelHeaderTemplates.HeaderContext headerContext() {
+            return ModelHeaderTemplates.HeaderContext.of(sessionId, sessionId, executionId);
+        }
     }
 }

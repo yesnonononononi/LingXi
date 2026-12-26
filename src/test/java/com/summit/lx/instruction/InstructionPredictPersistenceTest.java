@@ -15,6 +15,7 @@ import com.summit.lx.instruction.infrastructure.persistence.mapper.InstructionMa
 import com.summit.lx.instruction.infrastructure.repository.InstructionRepositoryImpl;
 import com.summit.lx.model.application.service.SingleTurnChat;
 import com.summit.lx.model.application.service.ModelService;
+import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.model.SessionMessage;
 import com.summit.lx.session.domain.model.SessionMessageType;
@@ -89,7 +90,7 @@ class InstructionPredictPersistenceTest {
     void restartReusesStoredPrediction() {
         database = H2TestDatabase.create("instruction-predict-restart");
         SingleTurnChat gateway = mock(SingleTurnChat.class);
-        when(gateway.call(any(), any(), any())).thenReturn(
+        when(gateway.call(any(), any(), any(), any())).thenReturn(
                 ChatResponseEntity.builder().aiMessageEntity(AiMessageEntity.builder().text("重启前生成的指令").build())
                         .build());
 
@@ -101,7 +102,7 @@ class InstructionPredictPersistenceTest {
         InstructionServiceImpl afterRestart = service(repository(database), gateway);
         assertEquals("重启前生成的指令", afterRestart.next(SESSION_ID, TURN_ID).getData().getNextInstruction());
 
-        verify(gateway, times(1)).call(any(), any(), any());
+        verify(gateway, times(1)).call(any(), any(), any(), any());
         assertEquals(1, rowCount(), "重启后不得再写一行");
     }
 
@@ -127,8 +128,8 @@ class InstructionPredictPersistenceTest {
         SettingsProvider settings = mock(SettingsProvider.class);
         when(settings.current()).thenReturn(Optional.empty());
         ModelService models = mock(ModelService.class);
-        when(models.bypassRuntimeConfig(any(), any())).thenReturn(TextModelConfig.builder()
-                .baseUrl("https://example.invalid/v1").apiKey("key").modelName("predict-model").build());
+        when(models.bypassRuntimeModel(any(), any())).thenReturn(new RuntimeModel(TextModelConfig.builder()
+                .baseUrl("https://example.invalid/v1").apiKey("key").modelName("predict-model").build(), false));
         return new InstructionServiceImpl(repository, sessions, messages, turns, pendingChats, userConfigs, models,
                 settings, gateway, new InstructionTextReader(JSON));
     }

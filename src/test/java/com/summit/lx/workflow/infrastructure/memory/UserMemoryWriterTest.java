@@ -74,7 +74,7 @@ class UserMemoryWriterTest {
     void overLimitTriggersCompactionAtMostOnceAndStopsEvenIfStillOverLimit() throws Exception {
         Path memoryFile = tempDir.resolve("user/memory.md");
         CompactModelClient compactClient = mock(CompactModelClient.class);
-        when(compactClient.chat(anyString(), anyString()))
+        when(compactClient.chat(anyString(), anyString(), any()))
                 .thenReturn(Optional.of("- 合并后依然略超三十字符但已经精简过的长期规则条目"));
         UserMemoryWriter writer = writer(memoryFile, 25, compactClient);
 
@@ -86,7 +86,7 @@ class UserMemoryWriterTest {
         assertTrue(json.path("warnings").toString().contains("User Long-Term Memory Limit Warning"));
         assertTrue(json.path("warnings").toString().contains("18 tokens"));
         assertTrue(json.path("warnings").toString().contains("low-watermark target"));
-        verify(compactClient, times(1)).chat(anyString(), anyString());
+        verify(compactClient, times(1)).chat(anyString(), anyString(), any());
         String finalContent = Files.readString(memoryFile, StandardCharsets.UTF_8);
         assertEquals(ContentDigest.compute(finalContent), records.listRecords(EXECUTION).getLast().contentDigest(),
                 "自动精简的改写也是这次调用造成的，登记的摘要取精简后的全文");

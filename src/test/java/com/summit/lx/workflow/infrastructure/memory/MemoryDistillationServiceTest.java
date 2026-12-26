@@ -78,7 +78,7 @@ class MemoryDistillationServiceTest {
         when(fileRecordManager.listRecords("100")).thenReturn(List.of());
 
         service.distill("100", 1L);
-        verify(compactClient, never()).chat(anyString(), anyString());
+        verify(compactClient, never()).chat(anyString(), anyString(), any());
     }
 
     @Test
@@ -94,7 +94,7 @@ class MemoryDistillationServiceTest {
         when(fileRecordManager.listRecords("200")).thenReturn(List.of(
                 FileRecord.builder().filePath("src/MemoryDistillationService.java").build()));
 
-        when(compactClient.chat(anyString(), anyString())).thenReturn(Optional.of("""
+        when(compactClient.chat(anyString(), anyString(), any())).thenReturn(Optional.of("""
                 ```json
                 {
                   "skip": false,
@@ -114,7 +114,7 @@ class MemoryDistillationServiceTest {
 
         ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> userInput = ArgumentCaptor.forClass(String.class);
-        verify(compactClient).chat(systemPrompt.capture(), userInput.capture());
+        verify(compactClient).chat(systemPrompt.capture(), userInput.capture(), any());
         assertTrue(systemPrompt.getValue().contains("JSON 输出模板示例"));
         assertFalse(systemPrompt.getValue().contains("projectWikis"));
         assertTrue(userInput.getValue().contains("src/MemoryDistillationService.java"));
@@ -144,7 +144,7 @@ class MemoryDistillationServiceTest {
         when(executionRepository.findById("300")).thenReturn(Optional.of(executionWithCalls(3)));
         when(fileRecordManager.listRecords("300")).thenReturn(List.of());
 
-        when(compactClient.chat(anyString(), anyString()))
+        when(compactClient.chat(anyString(), anyString(), any()))
                 .thenReturn(Optional.of("""
                         {"skip":false,"work":null,"projectWikis":[],"userMemories":["%s"]}
                         """.formatted("跨项目用户规范一条超长的新增约束内容".repeat(2))))
@@ -153,7 +153,7 @@ class MemoryDistillationServiceTest {
         service().distill("300", 1L);
 
         // 1 次沉淀抽取 + 最多 1 次精简（即使仍超 30 token 也不二次精简）。
-        verify(compactClient, times(2)).chat(anyString(), anyString());
+        verify(compactClient, times(2)).chat(anyString(), anyString(), any());
         assertEquals("精简后仍超三十字符但是确实比原文短得多的规则",
                 Files.readString(userMemoryFile, StandardCharsets.UTF_8));
     }
@@ -168,12 +168,12 @@ class MemoryDistillationServiceTest {
         when(sessionRepository.findById(1L)).thenReturn(Optional.of(Session.builder().id(1L).cwd(null).build()));
         when(executionRepository.findById("500")).thenReturn(Optional.of(executionWithCalls(3)));
         when(fileRecordManager.listRecords("500")).thenReturn(List.of());
-        when(compactClient.chat(anyString(), anyString())).thenReturn(Optional.of("{\"skip\":true}"));
+        when(compactClient.chat(anyString(), anyString(), any())).thenReturn(Optional.of("{\"skip\":true}"));
 
         service().distill("500", 1L);
 
         ArgumentCaptor<String> userInput = ArgumentCaptor.forClass(String.class);
-        verify(compactClient).chat(anyString(), userInput.capture());
+        verify(compactClient).chat(anyString(), userInput.capture(), any());
         String input = userInput.getValue();
         assertTrue(input.contains("- 规则一：回复中文"), input);
         assertFalse(input.contains("规则四"), input);
@@ -212,16 +212,16 @@ class MemoryDistillationServiceTest {
 
         // 前一轮有 5 次工具调用，但本轮仅 1 次，未达到阈值 3 时应跳过。
         service().distill("600", 1L);
-        verify(compactClient, never()).chat(anyString(), anyString());
+        verify(compactClient, never()).chat(anyString(), anyString(), any());
 
         // 有文件编辑放行后，送入模型的对话切片仅包含本轮消息，不含前一轮旧文本。
         when(fileRecordManager.listRecords("600")).thenReturn(List.of(
                 FileRecord.builder().filePath("src/NewFile.java").build()));
-        when(compactClient.chat(anyString(), anyString())).thenReturn(Optional.of("{\"skip\":true}"));
+        when(compactClient.chat(anyString(), anyString(), any())).thenReturn(Optional.of("{\"skip\":true}"));
         service().distill("600", 1L);
 
         ArgumentCaptor<String> userInput = ArgumentCaptor.forClass(String.class);
-        verify(compactClient).chat(anyString(), userInput.capture());
+        verify(compactClient).chat(anyString(), userInput.capture(), any());
         assertTrue(userInput.getValue().contains("本轮新问题：只看这一轮"), userInput.getValue());
         assertFalse(userInput.getValue().contains("前一轮旧问题"), userInput.getValue());
     }
@@ -244,7 +244,7 @@ class MemoryDistillationServiceTest {
         when(executionRepository.findById("700")).thenReturn(Optional.of(executionWithCalls(3)));
         when(fileRecordManager.listRecords("700")).thenReturn(List.of());
         // 旧版模型（或缓存里的老提示词）仍可能吐 projectWikis：必须被宽容绑定忽略，绝不落盘。
-        when(compactClient.chat(anyString(), anyString())).thenReturn(Optional.of("""
+        when(compactClient.chat(anyString(), anyString(), any())).thenReturn(Optional.of("""
                 {
                   "skip": false,
                   "work": null,
@@ -260,7 +260,7 @@ class MemoryDistillationServiceTest {
         service().distill("700", 1L);
 
         ArgumentCaptor<String> userInput = ArgumentCaptor.forClass(String.class);
-        verify(compactClient).chat(anyString(), userInput.capture());
+        verify(compactClient).chat(anyString(), userInput.capture(), any());
         assertFalse(userInput.getValue().contains("wiki 大纲"), userInput.getValue());
 
         assertEquals(initialWiki, Files.readString(specWiki, StandardCharsets.UTF_8));

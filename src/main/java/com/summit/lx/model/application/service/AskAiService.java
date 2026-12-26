@@ -8,7 +8,9 @@ import com.summit.core.conversation.message.SystemMessageEntity;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.lx.model.application.vo.AskAiQuery;
 import com.summit.lx.model.application.vo.AskAiResult;
+import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.shared.model.ModelHeaderTemplates;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.BypassSettings;
 import com.summit.lx.user_configs.application.vo.SettingsView;
@@ -82,7 +84,8 @@ public class AskAiService {
         Long modelId = bypass.modelId();
         throwIf(modelId == null, "请先在「其它模型配置」中指定旁路模型，再使用问 AI");
 
-        TextModelConfig config = modelService.bypassRuntimeConfig(modelId, settings).toBuilder()
+        RuntimeModel bypassModel = modelService.bypassRuntimeModel(modelId, settings);
+        TextModelConfig config = bypassModel.textConfig().toBuilder()
                 .returnThinking(false).sendThinking(false)
                 .maxTokens(MAX_ANSWER_TOKENS).timeout(Duration.ofSeconds(60)).build();
 
@@ -97,7 +100,10 @@ public class AskAiService {
 
         ChatResponseEntity response;
         try {
-            response = singleTurnChat.call(config, messages);
+            // 问 AI 的请求体不带会话标识，动态头（如 {{sessionId}}）在这里无上下文可渲染，按缺值省略；
+            // 静态头已经随连接冻结，不受影响。
+            response = singleTurnChat.call(config,
+                    bypassModel.renderRequestHeaders(ModelHeaderTemplates.HeaderContext.EMPTY), messages);
         } catch (Exception error) {
             // 只记模型标识与异常：选区可能包含用户隐私内容，不进日志。
             log.warn("问 AI 调用失败: modelId={}", modelId, error);

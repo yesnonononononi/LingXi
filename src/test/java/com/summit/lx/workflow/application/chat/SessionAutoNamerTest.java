@@ -5,6 +5,8 @@ import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.model.application.service.SingleTurnChat;
+import com.summit.lx.model.application.vo.RuntimeModel;
+import com.summit.lx.model.domain.model.ModelCapability;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.BypassSettings;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -39,6 +42,7 @@ class SessionAutoNamerTest {
             singleTurnChat, modelService, settingsProvider, sessionRepository, sseEventPublisher);
 
     @Test
+    @SuppressWarnings("unchecked")
     void preservesBypassReasoningEffortInsteadOfOverridingWithNone() {
         long sessionId = 100L;
         long bypassModelId = 7L;
@@ -50,28 +54,32 @@ class SessionAutoNamerTest {
                 .bypass(new BypassSettings(bypassModelId, "off", false, false, true, false))
                 .build();
         when(settingsProvider.current()).thenReturn(Optional.of(settings));
-        when(modelService.bypassRuntimeConfig(bypassModelId, settings)).thenReturn(TextModelConfig.builder()
+        when(modelService.bypassRuntimeModel(bypassModelId, settings)).thenReturn(new RuntimeModel(TextModelConfig.builder()
                 .baseUrl("https://example.invalid/v1")
                 .apiKey("test-key")
                 .modelName("deepseek/deepseek-v4.1-flash")
                 .reasoningEffort("off")
-                .build());
+                .build(), false, ModelCapability.CHAT,
+                new RuntimeModel.HeaderTemplates(Map.of("X-Session", "{{sessionId}}"), Map.of())));
         ChatResponseEntity response = ChatResponseEntity.builder()
                 .aiMessageEntity(AiMessageEntity.builder().text("自动命名报错排查").build())
                 .build();
-        when(singleTurnChat.call(any(), any(), eq("定位自动命名报错"))).thenReturn(response);
+        when(singleTurnChat.call(any(), any(), any(), eq("定位自动命名报错"))).thenReturn(response);
         when(sessionRepository.renameAuto(sessionId, "自动命名报错排查")).thenReturn(true);
 
         namer.run(sessionId, "定位自动命名报错");
 
         ArgumentCaptor<TextModelConfig> configCaptor = ArgumentCaptor.forClass(TextModelConfig.class);
-        verify(singleTurnChat).call(configCaptor.capture(), any(), eq("定位自动命名报错"));
+        ArgumentCaptor<Map<String, String>> headersCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(singleTurnChat).call(configCaptor.capture(), headersCaptor.capture(), any(), eq("定位自动命名报错"));
         TextModelConfig sent = configCaptor.getValue();
         assertEquals("off", sent.getReasoningEffort());
         assertFalse(sent.isReturnThinking());
         assertFalse(sent.isSendThinking());
         assertEquals(1024, sent.getMaxTokens());
         assertEquals(Duration.ofSeconds(15), sent.getTimeout());
+        assertEquals(Map.of("X-Session", "100"), headersCaptor.getValue(),
+                "旁路模型的动态请求头必须按本次会话标识渲染后随请求下发");
 
         verify(sessionRepository).renameAuto(sessionId, "自动命名报错排查");
         verify(sseEventPublisher).publishBusiness(

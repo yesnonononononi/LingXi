@@ -14,6 +14,7 @@ import com.summit.lx.model.api.controller.PromptOptimizationController;
 import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.model.application.service.PromptOptimizationService;
 import com.summit.lx.model.application.service.SingleTurnChat;
+import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.shared.config.GlobalExceptionHandler;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
@@ -41,6 +42,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -65,20 +67,20 @@ class PromptOptimizationTest {
     @BeforeEach
     void configureModel() throws Exception {
         when(settings.current()).thenReturn(Optional.of(current));
-        when(models.bypassRuntimeConfig(any(), eq(current))).thenReturn(TextModelConfig.builder()
-                .baseUrl("https://example.invalid/v1").apiKey("test-key").modelName("text-model").build());
-        when(chat.call(any(), any(), any())).thenReturn(response("优化后的提示词"));
+        when(models.bypassRuntimeModel(any(), eq(current))).thenReturn(new RuntimeModel(TextModelConfig.builder()
+                .baseUrl("https://example.invalid/v1").apiKey("test-key").modelName("text-model").build(), false));
+        when(chat.call(any(), anyMap(), any(), any())).thenReturn(response("优化后的提示词"));
     }
 
     @Test
     void usesBypassModelAndPassesOriginalPromptWithNoThinkingBudget() throws Exception {
         String original = "  先修复问题，再设计方案；Agent=123，team=456，禁止修改 D:/private。\n保留这些约束  ";
         assertEquals("优化后的提示词", service.optimize(original));
-        verify(models).bypassRuntimeConfig(7L, current);
+        verify(models).bypassRuntimeModel(7L, current);
         ArgumentCaptor<TextModelConfig> config = ArgumentCaptor.forClass(TextModelConfig.class);
         ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(chat).call(config.capture(), systemPrompt.capture(), content.capture());
+        verify(chat).call(config.capture(), anyMap(), systemPrompt.capture(), content.capture());
         assertEquals(Duration.ofSeconds(60), config.getValue().getTimeout());
         assertEquals(8192, config.getValue().getMaxTokens());
         assertFalse(config.getValue().isReturnThinking());
@@ -114,9 +116,9 @@ class PromptOptimizationTest {
     @ParameterizedTest
     @MethodSource("unusableResponses")
     void emptyToolCallingAndTruncatedResponsesAreRejected(ChatResponseEntity result) throws Exception {
-        when(chat.call(any(), any(), any())).thenReturn(result);
+        when(chat.call(any(), anyMap(), any(), any())).thenReturn(result);
         assertThrows(ClientException.class, () -> service.optimize("原文"));
-        verify(chat, times(1)).call(any(), any(), any());
+        verify(chat, times(1)).call(any(), anyMap(), any(), any());
     }
 
     static Stream<ChatResponseEntity> unusableResponses() {
@@ -136,9 +138,9 @@ class PromptOptimizationTest {
                         .content("{\"prompt\":\"优化原文\",\"modelId\":\"9007199254740993\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(1))
                 .andExpect(jsonPath("$.data").value("优化后的提示词"));
-        verify(models).bypassRuntimeConfig(7L, current);
+        verify(models).bypassRuntimeModel(7L, current);
         verify(models, never()).runtimeConfig(eq(9007199254740993L), any());
-        when(chat.call(any(), any(), any())).thenThrow(new IllegalStateException("provider-secret"));
+        when(chat.call(any(), anyMap(), any(), any())).thenThrow(new IllegalStateException("provider-secret"));
         mvc.perform(post("/model/optimize-prompt").contentType(APPLICATION_JSON).content("{\"prompt\":\"原文\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.errMsg").value("提示词优化失败，请检查模型连接后重试"));
@@ -162,7 +164,7 @@ class PromptOptimizationTest {
         try {
             TextModelConfig config = TextModelConfig.builder().baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/chat/completions")
                     .apiKey("test-key").modelName("text-model").protocol(ModelProtocol.OPENAI).build();
-            when(models.bypassRuntimeConfig(7L, current)).thenReturn(config);
+            when(models.bypassRuntimeModel(7L, current)).thenReturn(new RuntimeModel(config, false));
             ModelGateway gateway = DefaultModelGateway.withBuiltInBindings(List.of(openAiChatProvider()));
             PromptOptimizationService wired = new PromptOptimizationService(models, settings, new SingleTurnChat(gateway));
             assertEquals("优化后的提示词", wired.optimize("原始输入"));

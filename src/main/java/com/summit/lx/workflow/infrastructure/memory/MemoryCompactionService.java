@@ -1,6 +1,7 @@
 package com.summit.lx.workflow.infrastructure.memory;
 
 import com.summit.core.compact.TokenEstimator;
+import com.summit.lx.shared.model.ModelHeaderTemplates;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -49,8 +50,12 @@ public class MemoryCompactionService {
 
     /**
      * 若用户级记忆超过上限，发起最多 1 次旁路精简；精简后仍超限或失败仅记告警日志。
+     *
+     * @param store         用户长期记忆存储
+     * @param headerContext 本次调用的会话上下文；动态头靠它渲染，无上下文传 {@code HeaderContext.EMPTY}
      */
-    public CompactionOutcome compactUserMemoryIfOverLimit(UserMemoryStore store) {
+    public CompactionOutcome compactUserMemoryIfOverLimit(UserMemoryStore store,
+                                                          ModelHeaderTemplates.HeaderContext headerContext) {
         String current = store.read();
         int maxTokens = settings.getUser().getMaxTokens();
         int beforeTokens = estimateTokens(current);
@@ -59,7 +64,7 @@ public class MemoryCompactionService {
         }
         int targetTokens = settings.compactTargetTokens(maxTokens);
         String prompt = USER_MEMORY_COMPACT_PROMPT.formatted(beforeTokens, maxTokens, targetTokens);
-        String compacted = compactModelClient.chat(prompt, current).orElse(null);
+        String compacted = compactModelClient.chat(prompt, current, headerContext).orElse(null);
         if (!isAcceptableCompaction(current, compacted)) {
             log.warn("用户长期记忆超限但未能产出合格精简结果，保留原文: tokens={}, maxTokens={}, targetTokens={}",
                     beforeTokens, maxTokens, targetTokens);

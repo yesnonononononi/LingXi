@@ -6,6 +6,7 @@ import com.summit.lx.provider.application.vo.RemoteModelVO;
 import com.summit.lx.provider.domain.model.ProviderConfig;
 import com.summit.lx.provider.domain.repo.ProviderConfigRepository;
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.shared.model.ModelHeaderTemplates;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -50,7 +51,7 @@ public class ProviderModelDiscoveryService {
         if (key != null && !key.isBlank()) request.header("Authorization", "Bearer " + key.trim());
         if (provider != null && !provider.getHeaders().isEmpty()) {
             // 模型发现无会话上下文：仅附带静态头，含占位符的动态头自动省略。
-            com.summit.lx.shared.model.ModelHeaderTemplates.split(provider.getHeaders())
+            ModelHeaderTemplates.split(provider.getHeaders())
                     .staticHeaders().forEach(request::setHeader);
         }
         try {

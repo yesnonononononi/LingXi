@@ -5,8 +5,10 @@ import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.model.application.service.SingleTurnChat;
+import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.session.domain.model.SessionNameRules;
 import com.summit.lx.session.domain.repo.SessionRepository;
+import com.summit.lx.shared.model.ModelHeaderTemplates;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.BypassSettings;
 import com.summit.lx.user_configs.application.vo.SettingsView;
@@ -93,15 +95,19 @@ public class SessionAutoNamer {
             if (!bypass.active(BypassFeature.SESSION_NAMING)) {
                 return;
             }
-            // 沿用 bypassRuntimeConfig 解析出的旁路思考强度，不再硬编码 "none"：
+            // 沿用 bypassRuntimeModel 解析出的旁路思考强度，不再硬编码 "none"：
             // 不同提供商关闭思考的字面量并不一致（例如 none 与 off），硬编码会导致不兼容端点返回 HTTP 400。
-            TextModelConfig request = modelService.bypassRuntimeConfig(bypass.modelId(), settings).toBuilder()
+            RuntimeModel bypassModel = modelService.bypassRuntimeModel(bypass.modelId(), settings);
+            TextModelConfig request = bypassModel.textConfig().toBuilder()
                     .returnThinking(false)
                     .sendThinking(false)
                     .maxTokens(MAX_TOKENS)
                     .timeout(TIMEOUT)
                     .build();
-            ChatResponseEntity response = singleTurnChat.call(request, SYSTEM_PROMPT, input);
+            // 命名只在根会话草稿转正时发起：这里的 sessionId 就是根会话标识，且没有执行标识可给。
+            ChatResponseEntity response = singleTurnChat.call(request,
+                    bypassModel.renderRequestHeaders(ModelHeaderTemplates.HeaderContext.of(sessionId, sessionId, null)),
+                    SYSTEM_PROMPT, input);
             AiMessageEntity message = response == null ? null : response.getAiMessageEntity();
             name = message == null ? null : SessionNameRules.fromModelOutput(message.text());
             if (name == null) {

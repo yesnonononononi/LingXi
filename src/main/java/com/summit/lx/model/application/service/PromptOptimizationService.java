@@ -3,7 +3,9 @@ package com.summit.lx.model.application.service;
 import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
+import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.shared.model.ModelHeaderTemplates;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.BypassSettings;
 import com.summit.lx.user_configs.application.vo.SettingsView;
@@ -41,11 +43,14 @@ public class PromptOptimizationService {
         Long selectedModelId = bypass.modelId();
         throwIf(selectedModelId == null, "请先在「其它模型配置」中指定旁路模型，再使用提示词优化");
 
-        TextModelConfig config = modelService.bypassRuntimeConfig(selectedModelId, settings).toBuilder()
+        RuntimeModel bypassModel = modelService.bypassRuntimeModel(selectedModelId, settings);
+        TextModelConfig config = bypassModel.textConfig().toBuilder()
                 .returnThinking(false).sendThinking(false).maxTokens(8192).timeout(Duration.ofSeconds(60)).build();
         ChatResponseEntity response;
         try {
-            response = singleTurnChat.call(config, SYSTEM_PROMPT, prompt);
+            // 优化入口的请求体不带会话标识，动态头（如 {{sessionId}}）无上下文可渲染，按缺值省略。
+            response = singleTurnChat.call(config,
+                    bypassModel.renderRequestHeaders(ModelHeaderTemplates.HeaderContext.EMPTY), SYSTEM_PROMPT, prompt);
         } catch (Exception error) {
             log.warn("优化提示词失败: modelId={}", selectedModelId, error);
             throw new ClientException("提示词优化失败，请检查模型连接后重试");

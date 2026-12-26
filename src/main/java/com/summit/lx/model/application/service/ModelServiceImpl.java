@@ -14,6 +14,7 @@ import com.summit.lx.model.domain.repo.ModelConfigRepository;
 import com.summit.lx.provider.application.service.ProviderConfigService;
 import com.summit.lx.provider.application.vo.ProviderConfigVO;
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.shared.model.ModelHeaderTemplates;
 import com.summit.lx.shared.model.PageSlice;
 import com.summit.lx.user_configs.application.vo.SettingsView;
 import com.summit.lx.user_configs.domain.model.BypassFeature;
@@ -87,7 +88,7 @@ public class ModelServiceImpl implements ModelService {
         if (command.vision() != null) modelConfig.changeVision(command.vision());
         if (command.useProvider() != null) modelConfig.changeUseProvider(command.useProvider());
         if (command.headers() != null) {
-            modelConfig.changeHeaders(com.summit.lx.shared.model.ModelHeaderTemplates.resolveUpdate(
+            modelConfig.changeHeaders(ModelHeaderTemplates.resolveUpdate(
                     modelConfig.getHeaders(), command.headers(), true));
         }
         modelConfigRepository.updateById(modelConfig);
@@ -181,11 +182,14 @@ public class ModelServiceImpl implements ModelService {
     }
 
     @Override
-    public TextModelConfig bypassRuntimeConfig(Long bypassModelId, SettingsView settings) {
-        TextModelConfig config = runtimeConfig(bypassModelId, settings);
+    public RuntimeModel bypassRuntimeModel(Long bypassModelId, SettingsView settings) {
+        RuntimeModel runtime = resolveRuntimeConfig(bypassModelId, settings);
+        runtime.requireChatModel();
         // 旁路档位配了才压过 runtimeConfig 落下的全局档位，没配继续沿用全局；两处都空就不指定。
         String effort = settings == null ? null : settings.bypass().resolveReasoningEffort(settings.reasoningEffort());
-        return effort == null ? config : config.toBuilder().reasoningEffort(effort).build();
+        return effort == null
+                ? runtime
+                : runtime.withTextConfig(runtime.textConfig().toBuilder().reasoningEffort(effort).build());
     }
 
     @Override
@@ -201,7 +205,7 @@ public class ModelServiceImpl implements ModelService {
                 "模型连接配置不完整: " + id);
         // 跟随提供商 = 拿到的是 /v1 基础地址，由框架补本次操作的路径；覆盖 = 地址就是完整端点，逐字使用。
         boolean appendEndpoint = model.isFollowingProviderEndpoint();
-        com.summit.lx.shared.model.ModelHeaderTemplates.Split splitHeaders = resolveHeaders(model);
+        ModelHeaderTemplates.Split splitHeaders = resolveHeaders(model);
         return RuntimeModel.create(
                 new RuntimeModel.Connection(baseUrl, apiKey, model.getModelName(), model.getProtocol(),
                         model.getCapability(), model.isVision(), appendEndpoint,
@@ -210,13 +214,13 @@ public class ModelServiceImpl implements ModelService {
     }
 
     /** 提供商默认头 + 模型覆盖头合并后，拆分为静态头（进冻结配置）与动态模板（按轮渲染）。 */
-    private com.summit.lx.shared.model.ModelHeaderTemplates.Split resolveHeaders(ModelConfig model) {
+    private ModelHeaderTemplates.Split resolveHeaders(ModelConfig model) {
         Map<String, String> providerHeaders = model.getProviderConfigId() == null
                 ? Map.of()
                 : providerConfigService.findHeaders(model.getProviderConfigId());
-        Map<String, String> merged = com.summit.lx.shared.model.ModelHeaderTemplates.mergeHierarchy(
+        Map<String, String> merged = ModelHeaderTemplates.mergeHierarchy(
                 providerHeaders, model.getHeaders());
-        return com.summit.lx.shared.model.ModelHeaderTemplates.split(merged);
+        return ModelHeaderTemplates.split(merged);
     }
 
     /** 未配置旁路模型、或压缩开关关闭时沿用对话模型；框架的 compactModel 只承担压缩用途。 */
@@ -236,7 +240,7 @@ public class ModelServiceImpl implements ModelService {
             log.warn("旁路模型连接配置不完整，已回落到对话模型: bypassModelId={}", bypassModelId);
             return null;
         }
-        com.summit.lx.shared.model.ModelHeaderTemplates.Split compactHeaders = resolveHeaders(compact);
+        ModelHeaderTemplates.Split compactHeaders = resolveHeaders(compact);
         return new RuntimeModel.CompactModel(baseUrl, apiKey, compact.getModelName(),
                 compact.isFollowingProviderEndpoint(),
                 compactHeaders.staticHeaders(), compactHeaders.dynamicTemplates(),
@@ -344,7 +348,7 @@ public class ModelServiceImpl implements ModelService {
                 .vision(modelConfig.isVision())
                 .useProvider(modelConfig.isUseProvider())
                 .credentialConfigured(configured)
-                .headers(com.summit.lx.shared.model.ModelHeaderTemplates.maskForView(modelConfig.getHeaders()))
+                .headers(ModelHeaderTemplates.maskForView(modelConfig.getHeaders()))
                 .build();
     }
 

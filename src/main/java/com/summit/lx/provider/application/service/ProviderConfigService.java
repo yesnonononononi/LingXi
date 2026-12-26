@@ -5,6 +5,7 @@ import com.summit.lx.provider.application.command.ProviderConfigCommand;
 import com.summit.lx.provider.application.vo.ProviderConfigVO;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** 提供商配置预设：区分多个来源的同名模型，模型配置与下拉分组都以它为依据。 */
@@ -52,7 +53,7 @@ public interface ProviderConfigService {
      *
      * <p>只允许服务端内部调用，不得直接映射到任何接口响应。</p>
      */
-    default java.util.Map<String, String> findHeaders(Long id) {
-        return java.util.Map.of();
+    default Map<String, String> findHeaders(Long id) {
+        return Map.of();
     }
 }

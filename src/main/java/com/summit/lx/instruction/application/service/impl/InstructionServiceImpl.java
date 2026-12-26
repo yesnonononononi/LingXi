@@ -12,12 +12,14 @@ import com.summit.lx.instruction.domain.model.Instruction;
 import com.summit.lx.instruction.domain.repository.InstructionRepository;
 import com.summit.lx.model.application.service.SingleTurnChat;
 import com.summit.lx.model.application.service.ModelService;
+import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.session.application.port.PendingInputProbe;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.model.SessionMessage;
 import com.summit.lx.session.domain.repo.MessageRepository;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.shared.model.ModelHeaderTemplates;
 import com.summit.lx.turn.domain.model.ChatTurn;
 import com.summit.lx.turn.domain.model.ChatTurnStatus;
 import com.summit.lx.turn.domain.repo.ChatTurnRepository;
@@ -200,7 +202,7 @@ public class InstructionServiceImpl implements InstructionService {
 
     private Instruction saveOnce(Long sessionId, Long turnId, Long modelId,
                                  PredictionContextAssembler.PredictionContext context) {
-        String prediction = predict(modelId, context);
+        String prediction = predict(sessionId, modelId, context);
         Instruction instruction = Instruction.builder()
                 .sessionId(sessionId)
                 .turnId(turnId)
@@ -218,10 +220,11 @@ public class InstructionServiceImpl implements InstructionService {
         return instruction;
     }
 
-    private String predict(Long modelId, PredictionContextAssembler.PredictionContext context) {
+    private String predict(Long sessionId, Long modelId, PredictionContextAssembler.PredictionContext context) {
         SettingsView settings = settingsProvider.current().orElse(null);
         // 预测不是对话：不回传思考、只给一句话的预算，超时也按短请求收敛。
-        TextModelConfig config = modelService.bypassRuntimeConfig(modelId, settings).toBuilder()
+        RuntimeModel bypassModel = modelService.bypassRuntimeModel(modelId, settings);
+        TextModelConfig config = bypassModel.textConfig().toBuilder()
                 .returnThinking(false)
                 .sendThinking(false)
                 .maxTokens(PREDICT_MAX_TOKENS)
@@ -229,7 +232,10 @@ public class InstructionServiceImpl implements InstructionService {
                 .build();
         ChatResponseEntity response;
         try {
-            response = singleTurnChat.call(config, context.systemPrompt(), context.content());
+            // 子会话已在入口拒绝，这里的 sessionId 必是根会话标识。
+            response = singleTurnChat.call(config,
+                    bypassModel.renderRequestHeaders(ModelHeaderTemplates.HeaderContext.of(sessionId, sessionId, null)),
+                    context.systemPrompt(), context.content());
         } catch (Exception error) {
             log.warn("指令预测失败: modelId={}", modelId, error);
             throw new ClientException("指令预测失败，请检查预测模型连接后重试");

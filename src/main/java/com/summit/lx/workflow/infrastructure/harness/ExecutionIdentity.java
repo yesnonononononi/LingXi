@@ -4,6 +4,7 @@ import com.summit.core.agent.AgentRequest;
 import com.summit.core.agent.Execution;
 import com.summit.core.tool.ToolExecution;
 import com.summit.lx.execution.ExecutionAttributes;
+import com.summit.lx.shared.model.ModelHeaderTemplates;
 
 import java.util.Map;
 
@@ -38,6 +39,35 @@ public final class ExecutionIdentity {
         Object value = attributes == null ? null : attributes.get(SESSION_ID);
         if (value == null) throw new IllegalArgumentException("执行请求缺少会话 ID");
         return Long.parseLong(value.toString());
+    }
+
+    /**
+     * 请求头渲染用的会话上下文：渲染方（业务调用点）拿到的执行对象一键转成 {@code {{...}}} 占位符取值。
+     *
+     * <p>根执行没有根会话属性（它自己的会话就是根会话），这里与属性写入方保持同一个口径；
+     * 属性缺失时对应占位符的请求头整体省略，不抛异常 —— 头只是随请求走的附加信息，
+     * 不应该因为一个属性没拿到就把调用打死。</p>
+     */
+    public static ModelHeaderTemplates.HeaderContext headerContext(Execution execution) {
+        return headerContext(execution.getAgentRequest().runtimeParametersOrDefault().getAttributes(),
+                execution.getId());
+    }
+
+    /** 工具执行侧的同口径入口：工具调用携带的属性与执行标识与主执行是同一份。 */
+    public static ModelHeaderTemplates.HeaderContext headerContext(ToolExecution execution) {
+        return headerContext(execution.getAttributes(), execution.getExecutionId());
+    }
+
+    private static ModelHeaderTemplates.HeaderContext headerContext(Map<String, Object> attributes,
+                                                                  String executionId) {
+        Long sessionId = ExecutionAttributes.readLong(attributes, ExecutionAttributes.SESSION_ID);
+        Long rootSessionId = ExecutionAttributes.readLong(attributes, ExecutionAttributes.ROOT_SESSION_ID);
+        Long root = rootSessionId != null ? rootSessionId : sessionId;
+        return ModelHeaderTemplates.HeaderContext.of(text(sessionId), text(root), executionId);
+    }
+
+    private static String text(Long id) {
+        return id == null ? null : String.valueOf(id);
     }
 
     /**

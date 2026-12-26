@@ -16,6 +16,7 @@ import com.summit.lx.instruction.domain.model.Instruction;
 import com.summit.lx.instruction.domain.repository.InstructionRepository;
 import com.summit.lx.model.application.service.SingleTurnChat;
 import com.summit.lx.model.application.service.ModelService;
+import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.model.SessionMessage;
 import com.summit.lx.session.domain.model.SessionMessageType;
@@ -82,10 +83,11 @@ class InstructionPredictTest {
         when(pendingChats.hasPending(SESSION_ID)).thenReturn(false);
         when(chatTurnRepository.findById(TURN_ID)).thenReturn(Optional.of(turn(ChatTurnStatus.COMPLETED)));
         when(settingsProvider.current()).thenReturn(Optional.empty());
-        when(modelService.bypassRuntimeConfig(eq(PREDICATE_MODEL_ID), any())).thenReturn(TextModelConfig.builder()
-                .baseUrl("https://example.invalid/v1").apiKey("key").modelName("predict-model")
-                .maxTokens(32768).returnThinking(true).sendThinking(true).build());
-        when(chat.call(any(), any(), any())).thenReturn(response("帮我补一个单元测试"));
+        when(modelService.bypassRuntimeModel(eq(PREDICATE_MODEL_ID), any())).thenReturn(new RuntimeModel(
+                TextModelConfig.builder()
+                        .baseUrl("https://example.invalid/v1").apiKey("key").modelName("predict-model")
+                        .maxTokens(32768).returnThinking(true).sendThinking(true).build(), false));
+        when(chat.call(any(), any(), any(), any())).thenReturn(response("帮我补一个单元测试"));
     }
 
     @Test
@@ -132,7 +134,7 @@ class InstructionPredictTest {
         }
 
         assertEquals(1, saveCount.get(), "同一轮只允许写一次库");
-        verify(chat, times(1)).call(any(), any(), any());
+        verify(chat, times(1)).call(any(), any(), any(), any());
         verify(messageRepository, times(1)).findByTurnIds(SESSION_ID, List.of(TURN_ID));
     }
 
@@ -141,7 +143,7 @@ class InstructionPredictTest {
     void concurrentRequestsShareOneGeneration() throws Exception {
         usePersistentStore();
         CountDownLatch modelEntered = new CountDownLatch(1);
-        when(chat.call(any(), any(), any())).thenAnswer(invocation -> {
+        when(chat.call(any(), any(), any(), any())).thenAnswer(invocation -> {
             modelEntered.countDown();
             // 卡住模型响应，保证其它线程都在「生成中」这个窗口里撞进来。
             assertTrue(modelEntered.await(5, TimeUnit.SECONDS));
@@ -175,7 +177,7 @@ class InstructionPredictTest {
         }
 
         assertTrue(answered > 0, "并发里至少要有一个请求拿到预测");
-        verify(chat, times(1)).call(any(), any(), any());
+        verify(chat, times(1)).call(any(), any(), any(), any());
         assertEquals(1, saveCount.get(), "并发请求只允许落一条预测");
     }
 
@@ -225,7 +227,7 @@ class InstructionPredictTest {
         usePersistentStore();
         CountDownLatch modelEntered = new CountDownLatch(1);
         CountDownLatch releaseModel = new CountDownLatch(1);
-        when(chat.call(any(), any(), any())).thenAnswer(invocation -> {
+        when(chat.call(any(), any(), any(), any())).thenAnswer(invocation -> {
             modelEntered.countDown();
             assertTrue(releaseModel.await(5, TimeUnit.SECONDS));
             return response("生成中的那一条");
@@ -244,7 +246,7 @@ class InstructionPredictTest {
             pool.shutdownNow();
         }
 
-        verify(chat, times(1)).call(any(), any(), any());
+        verify(chat, times(1)).call(any(), any(), any(), any());
         assertEquals(1, saveCount.get());
     }
 
@@ -252,13 +254,13 @@ class InstructionPredictTest {
     @DisplayName("生成失败也要释放生成权：下一次仍能重新生成")
     void failedGenerationReleasesSlot() {
         usePersistentStore();
-        when(chat.call(any(), any(), any()))
+        when(chat.call(any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("网络断了"))
                 .thenReturn(response("重试后成功"));
 
         assertThrows(ClientException.class, () -> service.next(SESSION_ID, TURN_ID));
         assertEquals("重试后成功", service.next(SESSION_ID, TURN_ID).getData().getNextInstruction());
-        verify(chat, times(2)).call(any(), any(), any());
+        verify(chat, times(2)).call(any(), any(), any(), any());
         assertEquals(1, saveCount.get());
     }
 
@@ -338,7 +340,7 @@ class InstructionPredictTest {
         ArgumentCaptor<TextModelConfig> config = ArgumentCaptor.forClass(TextModelConfig.class);
         ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(chat).call(config.capture(), systemPrompt.capture(), content.capture());
+        verify(chat).call(config.capture(), any(), systemPrompt.capture(), content.capture());
         assertEquals(512, config.getValue().getMaxTokens());
         assertEquals(Duration.ofSeconds(30), config.getValue().getTimeout());
         assertFalse(config.getValue().isReturnThinking());
@@ -361,7 +363,7 @@ class InstructionPredictTest {
         service.next(SESSION_ID, TURN_ID);
 
         ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
-        verify(chat).call(any(), systemPrompt.capture(), any());
+        verify(chat).call(any(), any(), systemPrompt.capture(), any());
         String prompt = systemPrompt.getValue();
         assertTrue(prompt.contains("预测"), "提示词必须说清自己在做预测");
         assertTrue(prompt.contains("提需求") || prompt.contains("直接下要求"),
@@ -398,12 +400,12 @@ class InstructionPredictTest {
                 message(SessionMessageType.USER, userJson("提问")),
                 message(SessionMessageType.AI, aiJson(AiMessageEntity.builder().text("回答").build()))));
 
-        when(chat.call(any(), any(), any())).thenReturn(response("  "));
+        when(chat.call(any(), any(), any(), any())).thenReturn(response("  "));
         assertThrows(ClientException.class, () -> service.next(SESSION_ID, TURN_ID));
 
         ChatResponseEntity toolCall = response("不要用这段");
         toolCall.getAiMessageEntity().setToolCalls(List.of(new ToolCallRequest("call-1", "unexpected", 0, "{}")));
-        when(chat.call(any(), any(), any())).thenReturn(toolCall);
+        when(chat.call(any(), any(), any(), any())).thenReturn(toolCall);
         assertThrows(ClientException.class, () -> service.next(SESSION_ID, TURN_ID));
 
         verify(instructionRepository, never()).save(any());
@@ -424,7 +426,7 @@ class InstructionPredictTest {
         service.next(SESSION_ID, TURN_ID);
 
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
-        verify(chat).call(any(), any(), content.capture());
+        verify(chat).call(any(), any(), any(), content.capture());
         assertTrue(content.getValue().contains("上一轮的问题"), "上一轮的提问必须进上下文，否则模型看不出对话走向");
         assertTrue(content.getValue().contains("【历史对话】"));
         verify(messageRepository, never()).findByTurnIds(SESSION_ID, List.of(9L));

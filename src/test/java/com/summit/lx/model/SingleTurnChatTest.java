@@ -16,6 +16,7 @@ import org.mockito.ArgumentCaptor;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,6 +41,8 @@ class SingleTurnChatTest {
 
     private static final String SYSTEM_PROMPT = "系统提示";
     private static final String CONTENT = "用户内容";
+    /** 旁路调用随请求下发的动态请求头（由旁路模型的动态模板按会话上下文渲染而来）。 */
+    private static final Map<String, String> REQUEST_HEADERS = Map.of("X-Session", "sess-1");
 
     private final ModelGateway gateway = mock(ModelGateway.class);
     private final SingleTurnChat chat = new SingleTurnChat(gateway);
@@ -58,7 +61,7 @@ class SingleTurnChatTest {
     @Test
     @SuppressWarnings("unchecked")
     void chatSendsOnlySystemAndUserMessagesWithoutTools() throws Exception {
-        ChatResponseEntity response = chat.call(config, SYSTEM_PROMPT, CONTENT);
+        ChatResponseEntity response = chat.call(config, REQUEST_HEADERS, SYSTEM_PROMPT, CONTENT);
 
         assertSame(reply, response, "网关返回的响应必须原样交给调用方");
         ArgumentCaptor<Supplier<ModelChatCommand>> commands = ArgumentCaptor.forClass(Supplier.class);
@@ -67,6 +70,8 @@ class SingleTurnChatTest {
         ChatRequestEntity request = command.chatRequest();
         assertFalse(command.streaming(), "旁路调用不需要流式");
         assertEquals(List.of(), request.getTools());
+        assertEquals(REQUEST_HEADERS, request.headersOrEmpty(), "动态请求头必须随请求一起交给网关");
+        assertEquals(REQUEST_HEADERS, command.requestHeaders(), "命令侧请求头与请求实体同源");
         assertEquals(2, request.getMessages().size());
         assertInstanceOf(SystemMessageEntity.class, request.getMessages().getFirst());
         assertInstanceOf(UserMessageEntity.class, request.getMessages().getLast());
@@ -76,7 +81,7 @@ class SingleTurnChatTest {
 
     @Test
     void theCallerConfigurationReachesTheGatewayUnchanged() throws Exception {
-        chat.call(config, SYSTEM_PROMPT, CONTENT);
+        chat.call(config, REQUEST_HEADERS, SYSTEM_PROMPT, CONTENT);
 
         ArgumentCaptor<TextModelConfig> selected = ArgumentCaptor.forClass(TextModelConfig.class);
         verify(gateway).invoke(selected.capture(), eq(ModelChatCommand.class), any());
@@ -91,7 +96,7 @@ class SingleTurnChatTest {
         when(gateway.invoke(any(), eq(ModelChatCommand.class), any())).thenThrow(failure);
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> chat.call(config, SYSTEM_PROMPT, CONTENT));
+                () -> chat.call(config, REQUEST_HEADERS, SYSTEM_PROMPT, CONTENT));
         assertSame(failure, thrown, "运行期异常不能被包装：上层按原类型判定失败原因");
     }
 
@@ -100,7 +105,7 @@ class SingleTurnChatTest {
         when(gateway.invoke(any(), eq(ModelChatCommand.class), any())).thenThrow(new IOException("socket closed"));
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> chat.call(config, SYSTEM_PROMPT, CONTENT));
+                () -> chat.call(config, REQUEST_HEADERS, SYSTEM_PROMPT, CONTENT));
         assertEquals("单轮文本调用失败", thrown.getMessage());
         assertInstanceOf(IOException.class, thrown.getCause());
     }
@@ -108,7 +113,7 @@ class SingleTurnChatTest {
     @Test
     void blankContentIsSentAsIsInsteadOfBeingSwallowed() throws Exception {
         // 输入校验在调用方：这里只保证空串不会被静默替换成别的内容。
-        chat.call(config, SYSTEM_PROMPT, "  ");
+        chat.call(config, REQUEST_HEADERS, SYSTEM_PROMPT, "  ");
 
         ArgumentCaptor<Supplier<ModelChatCommand>> commands = ArgumentCaptor.forClass(Supplier.class);
         verify(gateway).invoke(any(), eq(ModelChatCommand.class), commands.capture());

@@ -13,6 +13,7 @@ import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.model.application.service.SingleTurnChat;
 import com.summit.lx.model.application.vo.AskAiQuery;
 import com.summit.lx.model.application.vo.AskAiResult;
+import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.shared.config.GlobalExceptionHandler;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
@@ -34,6 +35,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -62,9 +64,9 @@ class AskAiServiceTest {
     @BeforeEach
     void configureModel() {
         when(settings.current()).thenReturn(Optional.of(current));
-        when(models.bypassRuntimeConfig(any(), eq(current))).thenReturn(TextModelConfig.builder()
-                .baseUrl("https://example.invalid/v1").apiKey("test-key").modelName("text-model").build());
-        when(chat.call(any(), anyList())).thenReturn(response("这段指的是把请求合并发送。"));
+        when(models.bypassRuntimeModel(any(), eq(current))).thenReturn(new RuntimeModel(TextModelConfig.builder()
+                .baseUrl("https://example.invalid/v1").apiKey("test-key").modelName("text-model").build(), false));
+        when(chat.call(any(), anyMap(), anyList())).thenReturn(response("这段指的是把请求合并发送。"));
     }
 
     @Test
@@ -74,11 +76,11 @@ class AskAiServiceTest {
         AskAiResult result = service.ask(query);
         assertEquals("这段指的是把请求合并发送。", result.answer());
         assertFalse(result.conversationId().isBlank(), "首轮必须发放对话标识，续聊要靠它");
-        verify(models).bypassRuntimeConfig(BYPASS_MODEL_ID, current);
+        verify(models).bypassRuntimeModel(BYPASS_MODEL_ID, current);
 
         ArgumentCaptor<TextModelConfig> config = ArgumentCaptor.forClass(TextModelConfig.class);
         ArgumentCaptor<List<Message>> messages = messagesCaptor();
-        verify(chat).call(config.capture(), messages.capture());
+        verify(chat).call(config.capture(), anyMap(), messages.capture());
         assertEquals(Duration.ofSeconds(60), config.getValue().getTimeout());
         assertEquals(2048, config.getValue().getMaxTokens());
         assertFalse(config.getValue().isReturnThinking());
@@ -99,12 +101,12 @@ class AskAiServiceTest {
     @Test
     void followUpSendsStoredHistoryAndResendsTheSelection() {
         String conversationId = service.ask(firstTurnQuery()).conversationId();
-        when(chat.call(any(), anyList())).thenReturn(response("换成「批量发送」也一样。"));
+        when(chat.call(any(), anyMap(), anyList())).thenReturn(response("换成「批量发送」也一样。"));
 
         service.ask(new AskAiQuery("batching", "message", "assistant", null, null, null, conversationId, "换个说法"));
 
         ArgumentCaptor<List<Message>> messages = messagesCaptor();
-        verify(chat, times(2)).call(any(), messages.capture());
+        verify(chat, times(2)).call(any(), anyMap(), messages.capture());
         List<Message> second = messages.getAllValues().get(1);
         assertEquals(4, second.size(), "系统消息 + 首轮问答 + 本轮追问");
         assertInstanceOf(SystemMessageEntity.class, second.get(0));
@@ -119,7 +121,7 @@ class AskAiServiceTest {
         AskAiResult result = service.ask(new AskAiQuery("batching", null, null, null, null, null, "已经没了的对话", "继续"));
 
         ArgumentCaptor<List<Message>> messages = messagesCaptor();
-        verify(chat).call(any(), messages.capture());
+        verify(chat).call(any(), anyMap(), messages.capture());
         assertEquals(2, messages.getValue().size(), "认不出的标识当成没有历史");
         assertNotEquals("已经没了的对话", result.conversationId(), "失效标识必须换一个新的，前端据此重置展示");
     }
@@ -127,7 +129,7 @@ class AskAiServiceTest {
     @Test
     void failedRoundNeverAdvancesTheContext() {
         String conversationId = "c-failed";
-        when(chat.call(any(), anyList()))
+        when(chat.call(any(), anyMap(), anyList()))
                 .thenThrow(new IllegalStateException("provider-secret"))
                 .thenReturn(response("第二个回答"));
 
@@ -137,7 +139,7 @@ class AskAiServiceTest {
 
         service.ask(new AskAiQuery("batching", null, null, null, null, null, conversationId, "第二问"));
         ArgumentCaptor<List<Message>> messages = messagesCaptor();
-        verify(chat, times(2)).call(any(), messages.capture());
+        verify(chat, times(2)).call(any(), anyMap(), messages.capture());
         assertEquals(2, messages.getAllValues().get(1).size(), "重问时上下文里没有那段没被回答的提问");
     }
 
@@ -153,7 +155,7 @@ class AskAiServiceTest {
     void unknownOriginOmitsOriginLineAndClipsOverlongContext() {
         service.ask(new AskAiQuery("term", null, null, null, "x".repeat(2000), null, null, null));
         ArgumentCaptor<List<Message>> messages = messagesCaptor();
-        verify(chat).call(any(), messages.capture());
+        verify(chat).call(any(), anyMap(), messages.capture());
         String system = systemText(messages.getValue());
         assertFalse(system.contains("[Source]"));
         assertFalse(system.contains("[Session]"));
@@ -167,7 +169,7 @@ class AskAiServiceTest {
         service.ask(new AskAiQuery("@Bean", "code", null, null, "12 | public MybatisPlusInterceptor bean() {",
                 "MybatisPlusConfig.java", null, null));
         ArgumentCaptor<List<Message>> messages = messagesCaptor();
-        verify(chat).call(any(), messages.capture());
+        verify(chat).call(any(), anyMap(), messages.capture());
         assertTrue(systemText(messages.getValue()).contains("[Source] Code (MybatisPlusConfig.java)"));
     }
 
@@ -175,7 +177,7 @@ class AskAiServiceTest {
     void overlongFileNameIsClippedInsteadOfFailingTheRequest() {
         service.ask(new AskAiQuery("@Bean", "code", null, null, null, "x".repeat(200), null, null));
         ArgumentCaptor<List<Message>> messages = messagesCaptor();
-        verify(chat).call(any(), messages.capture());
+        verify(chat).call(any(), anyMap(), messages.capture());
         String system = systemText(messages.getValue());
         assertTrue(system.contains("[Source] Code (" + "x".repeat(120) + ")"));
         assertFalse(system.contains("x".repeat(121)));
@@ -205,9 +207,9 @@ class AskAiServiceTest {
     @ParameterizedTest
     @MethodSource("unusableResponses")
     void emptyToolCallingTruncatedAndFilteredResponsesAreRejected(ChatResponseEntity result) {
-        when(chat.call(any(), anyList())).thenReturn(result);
+        when(chat.call(any(), anyMap(), anyList())).thenReturn(result);
         assertThrows(ClientException.class, () -> service.ask(firstTurnQuery()));
-        verify(chat, times(1)).call(any(), anyList());
+        verify(chat, times(1)).call(any(), anyMap(), anyList());
     }
 
     static Stream<ChatResponseEntity> unusableResponses() {
@@ -231,10 +233,10 @@ class AskAiServiceTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(1))
                 .andExpect(jsonPath("$.data.answer").value("这段指的是把请求合并发送。"))
                 .andExpect(jsonPath("$.data.conversationId").isNotEmpty());
-        verify(models, atLeastOnce()).bypassRuntimeConfig(BYPASS_MODEL_ID, current);
+        verify(models, atLeastOnce()).bypassRuntimeModel(BYPASS_MODEL_ID, current);
         verify(models, never()).runtimeConfig(eq(9007199254740993L), any());
 
-        when(chat.call(any(), anyList())).thenThrow(new IllegalStateException("provider-secret"));
+        when(chat.call(any(), anyMap(), anyList())).thenThrow(new IllegalStateException("provider-secret"));
         mvc.perform(post("/model/ask-ai").contentType(APPLICATION_JSON).content("{\"selection\":\"batching\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.errMsg").value("问 AI 失败，请检查模型连接后重试"));

@@ -1,9 +1,12 @@
 package com.summit.lx.provider.domain.model;
 
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.shared.model.ModelHeaderTemplates;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+
+import java.util.Map;
 
 /**
  * 模型提供商配置预设。
@@ -33,10 +36,10 @@ public class ProviderConfig {
     /** 展示排序，小的在前 */
     private Integer sortOrder;
     /** 提供商级默认自定义请求头（支持静态值与 {{sessionId}}/{{rootSessionId}}/{{executionId}} 模板） */
-    private java.util.Map<String, String> headers;
+    private Map<String, String> headers;
 
     public ProviderConfig(Long id, String name, String icon, String baseUrl, String apiKey, Integer sortOrder) {
-        this(id, name, icon, baseUrl, apiKey, sortOrder, java.util.Map.of());
+        this(id, name, icon, baseUrl, apiKey, sortOrder, Map.of());
     }
 
     public void changeName(String name) {
@@ -90,12 +93,12 @@ public class ProviderConfig {
         this.sortOrder = sortOrder == null ? 0 : sortOrder;
     }
 
-    public void changeHeaders(java.util.Map<String, String> headers) {
-        this.headers = com.summit.lx.shared.model.ModelHeaderTemplates.normalizeForStorage(headers, false);
+    public void changeHeaders(Map<String, String> headers) {
+        this.headers = ModelHeaderTemplates.normalizeForStorage(headers, false);
     }
 
-    public java.util.Map<String, String> getHeaders() {
-        return headers == null ? java.util.Map.of() : headers;
+    public Map<String, String> getHeaders() {
+        return headers == null ? Map.of() : headers;
     }
 
     /** 接口固定返回前 20% + *** + 后 20%，与模型密钥同一掩码规则。 */

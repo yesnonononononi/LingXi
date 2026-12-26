@@ -1,6 +1,7 @@
 package com.summit.lx.workflow.infrastructure.memory;
 
 import com.summit.core.runtime.workspace.Workspace;
+import com.summit.lx.shared.model.ModelHeaderTemplates;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -71,7 +72,7 @@ public class MemoryDistillationWriter {
         if (context.workspace() != null) {
             work = appendWorkMemory(context.workspace(), context.executionId(), payload.work());
         }
-        String user = persistUserMemories(payload.userMemories());
+        String user = persistUserMemories(payload.userMemories(), context.headerContext());
         // 一次沉淀一行汇总：谁落了什么、精简结果，按 exec= 可与前后阶段串起来。
         log.info("[记忆沉淀] step=persist exec={} session={} work={} user={}",
                 context.executionId(), context.sessionId(), work, user);
@@ -106,8 +107,12 @@ public class MemoryDistillationWriter {
         }
     }
 
-    /** @return 落盘摘要，未写入时返回 {@code none} 或 {@code dedup} */
-    private String persistUserMemories(List<String> items) {
+    /**
+     * @param items         待写入的用户级记忆条目
+     * @param headerContext 本次沉淀的请求头上下文；超限精简与沉淀同一口径
+     * @return 落盘摘要，未写入时返回 {@code none} 或 {@code dedup}
+     */
+    private String persistUserMemories(List<String> items, ModelHeaderTemplates.HeaderContext headerContext) {
         List<String> validItems = cleanItems(items);
         if (validItems.isEmpty()) {
             return "none";
@@ -119,7 +124,7 @@ public class MemoryDistillationWriter {
         try {
             userMemoryStore.write(formatBullets(validItems), true);
             MemoryCompactionService.CompactionOutcome compaction =
-                    compactionService.compactUserMemoryIfOverLimit(userMemoryStore);
+                    compactionService.compactUserMemoryIfOverLimit(userMemoryStore, headerContext);
             return "items=" + validItems.size() + compactSuffix(compaction);
         } catch (IOException error) {
             log.warn("旁路沉淀用户长期记忆失败: reason={}", error.getMessage());

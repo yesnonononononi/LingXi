@@ -68,6 +68,16 @@ public record RuntimeModel(ModelConfig config, boolean vision, ModelCapability c
     }
 
     /**
+     * 换一份调优过的文本连接（超时、输出上限、思考开关等），能力声明与动态请求头模板不变。
+     *
+     * <p>旁路调用要在解析出的连接上再改预算与超时：改完仍是同一个模型的请求头与能力声明，
+     * 模板不许跟着丢。</p>
+     */
+    public RuntimeModel withTextConfig(TextModelConfig config) {
+        return new RuntimeModel(config, vision, capability, headerTemplates);
+    }
+
+    /**
      * 这一行真正说话的配置族。
      *
      * <p>框架按能力拆了配置类型，取错族会当场报「这里要文本配置」，而不是让一个字段没人读。</p>

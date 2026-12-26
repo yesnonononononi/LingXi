@@ -68,7 +68,8 @@ public class MemoryDistillationService {
                     userInput.length());
 
             long modelNanos = System.nanoTime();
-            String rawResponse = compactModelClient.chat(MemoryDistillationPrompt.SYSTEM_PROMPT, userInput).orElse(null);
+            String rawResponse = compactModelClient.chat(MemoryDistillationPrompt.SYSTEM_PROMPT, userInput,
+                    context.headerContext()).orElse(null);
             long modelMillis = millisSince(modelNanos);
             int rawChars = rawResponse == null ? 0 : rawResponse.length();
             MemoryDistillationPrompt.DistillationPayload payload =

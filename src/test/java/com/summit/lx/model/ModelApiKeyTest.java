@@ -10,6 +10,7 @@ import com.summit.lx.model.domain.model.ModelConfig;
 import com.summit.lx.model.domain.repo.ModelConfigRepository;
 import com.summit.lx.provider.application.service.ProviderConfigService;
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.shared.model.ModelHeaderTemplates;
 import com.summit.lx.shared.model.PageSlice;
 import com.summit.lx.user_configs.application.vo.BypassSettings;
 import com.summit.lx.user_configs.application.vo.SettingsView;
@@ -18,6 +19,7 @@ import org.mockito.ArgumentCaptor;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -135,14 +137,30 @@ class ModelApiKeyTest {
                 .reasoningEffort("high")
                 .bypass(new BypassSettings(1L, "minimal", false, false, false, false))
                 .build();
-        assertEquals("minimal", service.bypassRuntimeConfig(1L, ownEffort).getReasoningEffort());
+        assertEquals("minimal", service.bypassRuntimeModel(1L, ownEffort).textConfig().getReasoningEffort());
 
         SettingsView followGlobal = SettingsView.builder()
                 .reasoningEffort("high")
                 .bypass(new BypassSettings(1L, null, false, false, false, false))
                 .build();
-        assertEquals("high", service.bypassRuntimeConfig(1L, followGlobal).getReasoningEffort(),
+        assertEquals("high", service.bypassRuntimeModel(1L, followGlobal).textConfig().getReasoningEffort(),
                 "没配旁路思考强度时沿用全局档位");
+    }
+
+    @Test void bypassModelCarriesItsDynamicHeaderTemplatesIntoTheRuntimeProjection() {
+        ModelConfig model = model("key");
+        model.changeHeaders(Map.of("X-Static", "static-value", "X-Session", "{{sessionId}}"));
+        when(repository.findById(1L)).thenReturn(Optional.of(model));
+
+        RuntimeModel bypass = service.bypassRuntimeModel(1L, null);
+
+        assertEquals(Map.of("X-Static", "static-value"), bypass.textConfig().headersOrEmpty(),
+                "静态头随连接冻结，模板不得混进静态头");
+        assertEquals(Map.of("X-Session", "s-1"),
+                bypass.renderRequestHeaders(ModelHeaderTemplates.HeaderContext.of("s-1", "s-1", null)),
+                "旁路投影必须保留动态模板，否则旁路调用发不出会话头");
+        assertEquals(Map.of(), bypass.renderRequestHeaders(ModelHeaderTemplates.HeaderContext.EMPTY),
+                "上下文缺值的那条请求头整个省略，不发字面占位符");
     }
 
     @Test void runtimeConfigRejectsMissingAndIncompleteModels() {

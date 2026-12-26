@@ -7,6 +7,8 @@ import com.summit.core.conversation.api.ChatResponseEntity;
 import com.summit.core.conversation.message.AiMessageEntity;
 import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.model.application.service.SingleTurnChat;
+import com.summit.lx.model.application.vo.RuntimeModel;
+import com.summit.lx.shared.model.ModelHeaderTemplates;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
 import lombok.RequiredArgsConstructor;
@@ -61,8 +63,13 @@ public class ReadOnlyReviewJudge {
     private final SingleTurnChat singleTurnChat;
     private final ObjectMapper objectMapper;
 
-    /** 判定一次节点产出是否达标；任一环节没走成都是裁判故障，不是业务不通过。 */
-    public ReviewVerdict judge(ReviewRequest request) {
+    /**
+     * 判定一次节点产出是否达标；任一环节没走成都是裁判故障，不是业务不通过。
+     *
+     * @param request       被审正文与验收依据
+     * @param headerContext 本次调用的会话上下文；占位符缺值的那一条请求头整体省略
+     */
+    public ReviewVerdict judge(ReviewRequest request, ModelHeaderTemplates.HeaderContext headerContext) {
         if (request == null) {
             return ReviewVerdict.fault("只读审查缺少输入");
         }
@@ -73,17 +80,19 @@ public class ReadOnlyReviewJudge {
             return ReviewVerdict.fault("没有可用于只读审查的模型：既未配置旁路模型，节点也未绑定模型");
         }
         try {
-            // 走旁路模型时带它自己的思考强度；回落节点模型时用全局档位。
-            TextModelConfig base = bypassModelId == null
-                    ? modelService.runtimeConfig(modelId, settings)
-                    : modelService.bypassRuntimeConfig(bypassModelId, settings);
-            TextModelConfig config = base.toBuilder()
+            // 走旁路模型时带它自己的思考强度与动态请求头；回落节点模型时用全局档位与节点模型自己的头。
+            RuntimeModel model = bypassModelId == null
+                    ? modelService.resolveRuntimeConfig(modelId, settings)
+                    : modelService.bypassRuntimeModel(bypassModelId, settings);
+            model.requireChatModel();
+            TextModelConfig config = model.textConfig().toBuilder()
                     .returnThinking(false)
                     .sendThinking(false)
                     .maxTokens(MAX_TOKENS)
                     .timeout(TIMEOUT)
                     .build();
-            ChatResponseEntity response = singleTurnChat.call(config, SYSTEM_PROMPT, userContent(request));
+            ChatResponseEntity response = singleTurnChat.call(config,
+                    model.renderRequestHeaders(headerContext), SYSTEM_PROMPT, userContent(request));
             AiMessageEntity message = response == null ? null : response.getAiMessageEntity();
             String text = message == null ? null : message.text();
             if (text == null || text.isBlank()) {

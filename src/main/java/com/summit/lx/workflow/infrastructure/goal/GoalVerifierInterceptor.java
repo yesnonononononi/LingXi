@@ -108,7 +108,8 @@ public class GoalVerifierInterceptor implements LoopInterceptor {
     private Evidence review(Execution execution, GoalVO goal) {
         ReviewEvidence collected = evidence.collect(execution);
         ReviewVerdict verdict = judge.judge(new ReviewRequest(goal.goalText(), null, null, goal.lastGap(),
-                collected.actualOutput(), collected.evidenceSummary(), null));
+                        collected.actualOutput(), collected.evidenceSummary(), null),
+                ExecutionIdentity.headerContext(execution));
         if (verdict.judgeFault()) {
             return new Evidence(false, null, "只读审查未能判定，目标判定已暂停等人工处理：" + verdict.reason());
         }

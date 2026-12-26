@@ -17,7 +17,11 @@ public interface ModelService {
     TextModelConfig runtimeConfig(Long id, SettingsView settings);
 
     /**
-     * 旁路调用的文本连接：模型取旁路模型，思考强度按旁路设置的档位覆盖。
+     * 旁路调用的连接：模型取旁路模型，思考强度按旁路设置的档位覆盖。
+     *
+     * <p>返回完整解析结果而不只是 {@code TextModelConfig}：旁路模型自己的动态请求头模板也要一路带到调用点，
+     * 由调用方按本次调用的会话上下文 {@link RuntimeModel#renderRequestHeaders} 渲染后随请求下发。
+     * 静态头已随连接冻结在 {@code TextModelConfig} 里，不需要再渲染。</p>
      *
      * <p>旁路设置没写思考强度时就是 {@link #runtimeConfig} 的结果（沿用全局思考强度）；
      * 兜底只留在 {@code RuntimeModel.text()} 一处，调用方不另算一份。</p>
@@ -25,7 +29,7 @@ public interface ModelService {
      * @param bypassModelId 旁路模型标识（关联 model_config.id）
      * @param settings      当前设置；{@code null} 则没有任何旁路覆盖
      */
-    TextModelConfig bypassRuntimeConfig(Long bypassModelId, SettingsView settings);
+    RuntimeModel bypassRuntimeModel(Long bypassModelId, SettingsView settings);
     /** 这一行的连接事实与能力声明，由调用方按自己的族取值。 */
     RuntimeModel resolveRuntimeConfig(Long id, SettingsView settings);
     Result<Void> add(ModelConfigCommand command);
