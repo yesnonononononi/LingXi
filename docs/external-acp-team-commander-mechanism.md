@@ -4,23 +4,24 @@
 
 ---
 
-## 1. 准入前提与能力探测
+## 1. 准入前提与能力持久化
 
 外部 ACP 进程独立运行于子进程中，无法直接调用 JVM 内的 Java 工具对象，必须依赖标准 ACP `session/new` 的 `mcpServers` 注入能力。
 
-1. **握手探测**：`StdioAcpClient#probe` 在执行 ACP `initialize` 时读取 `agentCapabilities.mcpCapabilities.http()`，连同 `supportsImage` 一并写入 `AcpClient.ProbeResult` 与 `AcpPeerRegistryService.PeerView.supportsMcpHttp`。
+1. **握手探测与持久化**：
+   - `StdioAcpClient#probe` 在执行 ACP `initialize` 时读取 `agentCapabilities.mcpCapabilities.http()`，返回 `supportsMcpHttp`。
+   - `AcpPeerRegistryService#probeNow` 探测成功后将 `supportsImage` 与 `supportsMcpHttp` 持久化写入 `acp-peers.json`（修改启动命令/参数/环境时清空旧声明，强制重新探测），避免应用重启后已保存的外部指挥者团队失效。
 2. **后端准入门禁**：
-   - 团队保存校验（`TeamValidator#checkMembers`）与聊天受理校验（`RequestPreparer#prepare`）统一调用 `AcpPeerRegistryService#supportsMcpHttp(peerKey)`；
-   - 仅当外部节点最近一次探测状态为 `READY` 且声明 `supportsMcpHttp == true` 时，才允许担任团队指挥者。
+   - 团队保存校验（`TeamValidator#checkMembers`）与聊天受理校验（`RequestPreparer#prepare`）统一调用 `AcpPeerRegistryService#supportsMcpHttp(peerKey)`（优先读运行期快照，未探测时回落持久化声明）。
 3. **前端准入联动**：
-   - `TeamModal.vue` 拉取 `AcpPeerAPI.list()`，对满足 `probeStatus === 'READY' && supportsMcpHttp === true` 的外部智能体开放「设为管理者」与管理者下拉选项；未探测或不支持的继续置灰并提示原因。
+   - `TeamModal.vue` 拉取 `AcpPeerAPI.list()`，对 `supportsMcpHttp === true` 的外部智能体开放「设为管理者」与管理者下拉选项；未探测或不支持的继续置灰并提示前往「外部连接」探测。
    - `ChatInputArea.vue` 对「外部指挥者团队」与「直连外部智能体」采用同一套外部能力口径（展示 `指挥者名 · ACP` 驱动徽标，禁用本地 `/plan`、`/goal`、`/compact`、本地技能、本地 MCP 与本地权限档位）。
 
 ---
 
 ## 2. 会话级 HTTP MCP 回调桥
 
-当外部指挥者执行团队会话时，LingXi 通过本机回环 HTTP MCP Server 把现有的 4 个团队协调工具反向暴露给外部 ACP 进程：
+当外部指挥者执行团队会话时，LingXi 通过本机回环 HTTP MCP 端点把现有的 4 个团队协调工具反向暴露给外部 ACP 进程：
 
 ```mermaid
 sequenceDiagram
@@ -33,59 +34,59 @@ sequenceDiagram
     participant Tools as 4 个既有 ToolExecutor
 
     U->>ERE: 执行团队根轮次
-    ERE->>Reg: registerOrUpdate(rootSessionId, teamId, agentId, executionId)
+    ERE->>Reg: registerOrUpdate(rootSessionId, teamId, agentId, executionId, historyRevision)
     Reg-->>ERE: 会话级随机 256-bit Bearer Token
     ERE->>ACP: prompt(command, SessionBootstrap(mcpServers, teamRosterPrefix))
     ACP->>Peer: session/new(cwd, [McpServerHttp("lingxi-team", url, Bearer)])
     ACP->>Peer: session/prompt(首轮前置 TeamPromptComposer 名册 + 正文)
     Peer->>Ctrl: POST /internal/acp-team-mcp (tools/list, tools/call)
-    Ctrl->>Reg: 校验回环地址 + Bearer Token 还原上下文
-    Ctrl->>Tools: 构造 ToolExecution 委托执行
+    Ctrl->>Reg: 校验回环地址 + Bearer Token 还原根执行上下文
+    Ctrl->>Tools: 构造根执行 ToolExecution 委托执行
     Tools-->>Peer: 异步委派回执 / 邮件 / 窥探 / 终止结果
 ```
 
-### 2.1 令牌与安全边界
-- **`ExternalTeamMcpRegistry`**：为每个协作根会话生成 256-bit 随机 Bearer 令牌。同一 `(rootSessionId, teamId, commanderAgentId)` 在多轮对话中复用同一个令牌，仅原地刷新当前轮次的 `executionId` / `turnId` / `cwd` / `permissionMode`，避免远端 ACP 会话复用期间工具调用因令牌轮换失效；切换团队或清理会话时撤销旧令牌。
-- **`ExternalTeamMcpController`（`POST /internal/acp-team-mcp`）**：
-  - `RemoteAuthFilter` 放行 `/internal/acp-team-mcp`，由该控制器独占鉴权；
-  - 强制校验请求来源为本机回环地址（`127.0.0.1` / `::1`），非回环返回 `403`；
-  - 强制校验 `Authorization: Bearer <token>`，无效或过期返回 `401`；
-  - 实现 Streamable HTTP MCP JSON-RPC 2.0：`initialize`、`ping`、`notifications/initialized`（202）、`tools/list`、`tools/call`。
+### 2.1 协议与安全边界
+- **支持边界**：`ExternalTeamMcpController`（`POST /internal/acp-team-mcp`）实现**单 POST JSON-RPC 2.0**（`initialize`、`ping`、`notifications/initialized` 返回 `202`、`tools/list`、`tools/call`），不包含 `Mcp-Session-Id`、`DELETE` 或 `GET` SSE 长连接。
+- **独立鉴权**：`RemoteAuthFilter` 放行 `/internal/acp-team-mcp`，由该控制器独占校验：
+  - 仅接受本机回环地址（`127.0.0.1` / `::1`），非回环返回 `403`；
+  - 校验 `Authorization: Bearer <token>`，无效或已撤销返回 `401`。
+- **令牌生命周期**：
+  - 同一 `(rootSessionId, teamId, commanderAgentId)` 多轮复用同一令牌，仅原地刷新 `executionId`/`turnId`/`historyRevision`；
+  - 更换团队时旧令牌被撤销并签发新令牌，同时 `SessionBootstrap#mcpSignature` 包含请求头摘要，自动触发 `StdioAcpClient` 淘汰旧远端会话并以新令牌与新团队名册重建；
+  - 会话退出团队模式（`ExternalRootExecutor`）或被清理删除（`SessionDataPurger` 发布 `SessionsPurgedEvent`）时自动撤销对应令牌。
 
-### 2.2 零重复业务逻辑
-`tools/call` 构造携带 `SESSION_ID`、`ROOT_SESSION_ID`、`TEAM_ID`、`AGENT_ID`、`PERMISSION_MODE` 与 `workDir` 属性的 `ToolExecution`，直接委托给：
-- `CallSubAgentTool`（`call_sub_agent`，透明支持本地与外部 ACP 队员）
-- `SendMailToAgentTool`（`send_mail_to_agent`）
-- `PeekTeammateStateTool`（`peek_teammate_state`）
-- `TerminateSubAgentTool`（`terminate_sub_agent`）
-
-所有成员名单校验、权限门禁、子会话创建、事件流与前端子会话抽屉投影全部复用既有实现。
+### 2.2 单一真源 Schema 与根执行属性契约
+- `tools/list` 的描述符由 `ExternalTeamMcpController` 启动时从 4 个工具类（`CallSubAgentTool`、`SendMailToAgentTool`、`PeekTeammateStateTool`、`TerminateSubAgentTool`）的 `@Tool` / `@ObjectValue` / `@ToolProperty` / `@Value` 注解元数据动态派生，与后端参数解析严格同源。
+- `tools/call` 构造的 `ToolExecution` 严格遵循根执行契约：**只写 `SESSION_ID`、`TEAM_ID`、`AGENT_ID`、`PERMISSION_MODE`，不写 `ROOT_SESSION_ID`**（避免被 `SubAgentToolScope#isSubExecution` 误判为子成员）。
 
 ---
 
 ## 3. 首轮团队名册注入与会话重建
 
-- `ExternalRootExecutor#buildTeamBootstrap` 使用 `TeamPromptComposer.commanderPrompt(...)` 生成与本地指挥者一致的团队名册与协作规范，作为 `AcpClient.SessionBootstrap.initialSystemPrefix` 传入 `StdioAcpClient`。
-- `StdioAcpClient#prompt(command, bootstrap)` 仅在**新建远端会话**（首次建连或复用子进程意外退出后的重建）时把 `initialSystemPrefix` 前置到本轮提示正文；复用既有远端会话时不重复拼接。
-- 若同一会话切换了团队（`mcpSignature` 变化），`StdioAcpClient` 自动淘汰旧子进程并以新 MCP 配置重建会话。
+- `ExternalRootExecutor#buildTeamBootstrap` 使用 `TeamPromptComposer.commanderPrompt(...)` 生成团队名册与协作规范，作为 `AcpClient.SessionBootstrap.initialSystemPrefix` 传入 `StdioAcpClient`。
+- `StdioAcpClient#prompt(command, bootstrap)` 仅在**新建远端会话**（首次建连、换团队重建或子进程意外退出后重建）时将前缀拼到本轮提示正文前；复用既有远端会话时不重复拼接。
 
 ---
 
-## 4. 队员完工/来信的异步唤醒闭环
+## 4. 统一根归属解析与异步邮件唤醒闭环
 
-本地指挥者依赖 `LocalExecutionRepository` 的检查点文件触发 `InputTurnContinuation`；外部 ACP 指挥者不落本地检查点文件，因此由以下两处协同打通：
+外部 ACP 指挥者不落框架检查点文件（`LocalExecutionRepository.findById` 返回空），全链路统一收敛为两处核心机制：
 
-1. **根会话反查兜底**（`CommanderMailWakeService#rootSessionId`）：当 `LocalExecutionRepository` 查不到本地检查点时，回查业务 `execution` 表的 `session_id`，确保队员发信与完工通知能正确识别外部指挥者根会话。
-2. **外部指挥者独立唤醒**（`InputWakeupService` → `ExternalCommanderWakeupService`）：
-   - 子成员完工（`SubExecutionLifecycle`）、队员发信（`CommanderMailWakeService`）以及外部指挥者本轮收尾（`PreparedChatExecutor#runExternal`）均统一触发 `InputWakeupService#resumeIfInputPending(rootExecutionId)`；
-   - `InputWakeupService` 发现该执行无本地检查点时，委托给 `ExternalCommanderWakeupService#wakeupByExecutionId`；
-   - `ExternalCommanderWakeupService` 在会话锁内确认根会话空闲、无未终结执行、无待发用户排队消息后，认领发给该根会话的未投递邮件，**在同一数据库事务内**调用 `PreparedChatExecutor#admit` 受理新一轮并写入 `email_message_receipt`（防重复注入），随后异步提交 `PreparedChatExecutor#submitAsync` 续跑外部指挥者。
+1. **单一根归属解析入口**（`CommanderMailWakeService#resolveRoot`）：
+   - 先查本地框架检查点；查不到时用业务仓储只读单列 `findSessionId(rootExecutionId)` → `Session` → `Team` 还原 `(sessionId, commanderRoleId, teamId)`；
+   - `CommanderMailWakeService#rootSessionId`、`CommanderMailWakeService#commanderRoleId`（供 `SendMailToAgentTool` 使用）以及 `SubAgentCompleteNotifier#sendCommanderNotification`（供本地/外部子成员完工通知使用）三处共用同一入口。
+2. **统一续跑与门禁**（`InputWakeupService` → `InputTurnContinuation#continueExternalTurn`）：
+   - `InputWakeupService` 在退出 `execution:<id>` 锁**之后**再调用 `continueExternalTurn`，与本地分支保持相同的锁获取顺序（先退出旧执行锁，再取 `session:` → `control:` 锁）；
+   - `InputTurnContinuation#continueExternalTurn` 与本地 `continueTurn` 共享同一套阻断检查、幂等 `commandId` 摘要、`MailInputChannel.continuationText` 文案格式化、`tryBeginAutomaticRoot` 与失败回滚；
+   - **自动续跑上限（`MAX_AUTO_ROUNDS = 3`）**：每次自动续跑受理成功递增 `externalAutoRounds[sessionId]`，达到上限即停止自动唤醒；用户发起新一轮人工对话时由 `ExternalRootExecutor` 清零，会话清理时随 `SessionsPurgedEvent` 清除。
 
 ---
 
 ## 5. 关键源码索引
 
-- 能力探测与 `session/new` MCP 注入：[AcpClient.java](file:///d:/Code/LingXi/src/main/java/com/summit/lx/acp/application/port/AcpClient.java)、[StdioAcpClient.java](file:///d:/Code/LingXi/src/main/java/com/summit/lx/workflow/infrastructure/acp/StdioAcpClient.java)、[AcpPeerRegistryService.java](file:///d:/Code/LingXi/src/main/java/com/summit/lx/acp/application/AcpPeerRegistryService.java)
-- 会话级 HTTP MCP 回调桥：[ExternalTeamMcpRegistry.java](file:///d:/Code/LingXi/src/main/java/com/summit/lx/workflow/application/acp/ExternalTeamMcpRegistry.java)、[ExternalTeamMcpController.java](file:///d:/Code/LingXi/src/main/java/com/summit/lx/workflow/api/controller/ExternalTeamMcpController.java)、[RemoteAuthFilter.java](file:///d:/Code/LingXi/src/main/java/com/summit/lx/remote/infrastructure/security/RemoteAuthFilter.java)
-- 外部指挥者执行与唤醒：[ExternalRootExecutor.java](file:///d:/Code/LingXi/src/main/java/com/summit/lx/workflow/application/chat/ExternalRootExecutor.java)、[PreparedChatExecutor.java](file:///d:/Code/LingXi/src/main/java/com/summit/lx/workflow/application/chat/PreparedChatExecutor.java)、[ExternalCommanderWakeupService.java](file:///d:/Code/LingXi/src/main/java/com/summit/lx/workflow/application/input/ExternalCommanderWakeupService.java)、[CommanderMailWakeService.java](file:///d:/Code/LingXi/src/main/java/com/summit/lx/workflow/application/input/CommanderMailWakeService.java)、[InputWakeupService.java](file:///d:/Code/LingXi/src/main/java/com/summit/lx/workflow/application/input/InputWakeupService.java)
-- 准入校验与前端联动：[TeamValidator.java](file:///d:/Code/LingXi/src/main/java/com/summit/lx/team/application/service/impl/TeamValidator.java)、[RequestPreparer.java](file:///d:/Code/LingXi/src/main/java/com/summit/lx/workflow/application/chat/RequestPreparer.java)、[TeamModal.vue](file:///d:/Code/LingXi/frontend/src/components/chat/TeamModal.vue)、[ChatInputArea.vue](file:///d:/Code/LingXi/frontend/src/components/chat/ChatInputArea.vue)
+- 能力探测与持久化：`src/main/java/com/summit/lx/acp/domain/AcpPeer.java`、`src/main/java/com/summit/lx/acp/infrastructure/AcpPeerPO.java`、`src/main/java/com/summit/lx/acp/infrastructure/JsonAcpPeerRepository.java`、`src/main/java/com/summit/lx/acp/application/AcpPeerRegistryService.java`
+- ACP 出站注入：`src/main/java/com/summit/lx/acp/application/port/AcpClient.java`、`src/main/java/com/summit/lx/workflow/infrastructure/acp/StdioAcpClient.java`
+- 回调 HTTP MCP 桥：`src/main/java/com/summit/lx/workflow/application/acp/ExternalTeamMcpRegistry.java`、`src/main/java/com/summit/lx/workflow/api/controller/ExternalTeamMcpController.java`、`src/main/java/com/summit/lx/remote/infrastructure/security/RemoteAuthFilter.java`
+- 外部指挥者执行、归属解析与唤醒：`src/main/java/com/summit/lx/workflow/application/chat/ExternalRootExecutor.java`、`src/main/java/com/summit/lx/workflow/application/chat/PreparedChatExecutor.java`、`src/main/java/com/summit/lx/workflow/application/input/CommanderMailWakeService.java`、`src/main/java/com/summit/lx/workflow/application/input/InputWakeupService.java`、`src/main/java/com/summit/lx/workflow/application/input/InputTurnContinuation.java`、`src/main/java/com/summit/lx/workflow/infrastructure/lifecycle/SubAgentCompleteNotifier.java`
+- 会话清理事件：`src/main/java/com/summit/lx/session/application/event/SessionsPurgedEvent.java`、`src/main/java/com/summit/lx/session/application/service/SessionDataPurger.java`
+- 准入校验与前端联动：`src/main/java/com/summit/lx/team/application/service/impl/TeamValidator.java`、`src/main/java/com/summit/lx/workflow/application/chat/RequestPreparer.java`、`frontend/src/services/acpPeers.ts`、`frontend/src/components/chat/TeamModal.vue`、`frontend/src/components/chat/ChatInputArea.vue`

@@ -1,0 +1,197 @@
+package com.summit.lx.acp;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.anno.Tool;
+import com.summit.core.anno.type.ToolProperty;
+import com.summit.core.tool.ToolExecuteResult;
+import com.summit.core.tool.ToolExecution;
+import com.summit.lx.acp.application.port.AcpClient;
+import com.summit.lx.execution.ExecutionAttributes;
+import com.summit.lx.session.application.event.SessionsPurgedEvent;
+import com.summit.lx.session.domain.repo.SessionRepository;
+import com.summit.lx.shared.model.AgentPermissionMode;
+import com.summit.lx.tools.application.port.ToolCatalog;
+import com.summit.lx.workflow.api.controller.ExternalTeamMcpController;
+import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry;
+import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.TeamMcpBinding;
+import com.summit.lx.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
+import com.summit.lx.workflow.infrastructure.tools.sub_agent.PeekTeammateStateTool;
+import com.summit.lx.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
+import com.summit.lx.workflow.infrastructure.tools.sub_agent.TerminateSubAgentTool;
+import com.summit.lx.workflow.infrastructure.tools.sub_agent.communication.SendMailToAgentTool;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+/**
+ * 外部 ACP 团队回调 MCP 控制器契约测试：
+ * 锁死注解派生 Schema 同源、根执行属性不带 ROOT_SESSION_ID、回环与令牌撤销安全边界、换团队签名变化。
+ */
+class ExternalTeamMcpControllerTest {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    @Test
+    void toolsListSchemaMatchesToolAnnotationsExactly() throws Exception {
+        ExternalTeamMcpRegistry registry = new ExternalTeamMcpRegistry();
+        CallSubAgentTool callTool = mock(CallSubAgentTool.class);
+        SendMailToAgentTool mailTool = mock(SendMailToAgentTool.class);
+        PeekTeammateStateTool peekTool = mock(PeekTeammateStateTool.class);
+        TerminateSubAgentTool termTool = mock(TerminateSubAgentTool.class);
+
+        ExternalTeamMcpController controller = new ExternalTeamMcpController(
+                registry, MAPPER, callTool, mailTool, peekTool, termTool);
+        String token = registry.registerOrUpdate(new TeamMcpBinding(
+                100L, 200L, 300L, "400", 500L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 7L));
+
+        ResponseEntity<Object> resp = controller.handleJsonRpc(
+                loopbackRequest(token),
+                MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"));
+        assertEquals(HttpStatus.OK, resp.getStatusCode());
+
+        JsonNode root = MAPPER.valueToTree(resp.getBody());
+        JsonNode toolsNode = root.path("result").path("tools");
+        assertEquals(4, toolsNode.size());
+
+        Map<String, Class<?>> expectedClasses = Map.of(
+                ToolCatalog.CALL_SUB_AGENT, CallSubAgentTool.class,
+                ToolCatalog.SEND_MAIL_TO_AGENT, SendMailToAgentTool.class,
+                ToolCatalog.PEEK_TEAMMATE_STATE, PeekTeammateStateTool.class,
+                ToolCatalog.TERMINATE_SUB_AGENT, TerminateSubAgentTool.class
+        );
+        for (JsonNode descriptor : toolsNode) {
+            String name = descriptor.path("name").asText();
+            Class<?> toolClass = expectedClasses.get(name);
+            assertNotNull(toolClass, "未预期的工具名: " + name);
+            Tool anno = toolClass.getAnnotation(Tool.class);
+            assertNotNull(anno);
+
+            JsonNode propsNode = descriptor.path("inputSchema").path("properties");
+            Set<String> expectedKeys = Arrays.stream(anno.parameters().properties())
+                    .map(ToolProperty::key)
+                    .collect(Collectors.toSet());
+            Set<String> actualKeys = new java.util.HashSet<>();
+            propsNode.fieldNames().forEachRemaining(actualKeys::add);
+            assertEquals(expectedKeys, actualKeys, "工具 " + name + " 的参数字段必须与 @ToolProperty 完全一致");
+
+            List<String> expectedRequired = List.of(anno.parameters().required());
+            List<String> actualRequired = new java.util.ArrayList<>();
+            descriptor.path("inputSchema").path("required").forEach(n -> actualRequired.add(n.asText()));
+            assertEquals(expectedRequired, actualRequired, "工具 " + name + " 的必填项必须与 @ObjectValue.required 一致");
+        }
+    }
+
+    @Test
+    void toolsCallConstructsCommanderRootExecutionWithoutRootSessionId() throws Exception {
+        ExternalTeamMcpRegistry registry = new ExternalTeamMcpRegistry();
+        CallSubAgentTool callTool = mock(CallSubAgentTool.class);
+        SendMailToAgentTool mailTool = mock(SendMailToAgentTool.class);
+        PeekTeammateStateTool peekTool = mock(PeekTeammateStateTool.class);
+        TerminateSubAgentTool termTool = mock(TerminateSubAgentTool.class);
+        when(peekTool.execute(any())).thenReturn(ToolExecuteResult.success("{\"status\":\"RUNNING\"}"));
+        when(termTool.execute(any())).thenReturn(ToolExecuteResult.success("terminated"));
+        when(mailTool.execute(any())).thenReturn(ToolExecuteResult.success("sent"));
+
+        ExternalTeamMcpController controller = new ExternalTeamMcpController(
+                registry, MAPPER, callTool, mailTool, peekTool, termTool);
+        String token = registry.registerOrUpdate(new TeamMcpBinding(
+                100L, 200L, 300L, "400", 500L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 9L));
+
+        SubAgentToolScope realScope = new SubAgentToolScope(mock(SessionRepository.class));
+
+        // 1) peek_teammate_state
+        controller.handleJsonRpc(loopbackRequest(token), MAPPER.readTree("""
+                {"jsonrpc":"2.0","id":2,"method":"tools/call",
+                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":"901"}}}
+                """));
+        ArgumentCaptor<ToolExecution> peekCaptor = ArgumentCaptor.forClass(ToolExecution.class);
+        verify(peekTool).execute(peekCaptor.capture());
+        ToolExecution peekExec = peekCaptor.getValue();
+        assertFalse(realScope.isSubExecution(peekExec), "外部指挥者工具调用绝不能被判成子执行");
+        assertNull(peekExec.getAttributes().get(ExecutionAttributes.ROOT_SESSION_ID));
+        assertEquals("100", peekExec.getAttributes().get(ExecutionAttributes.SESSION_ID));
+        assertEquals("200", peekExec.getAttributes().get(ExecutionAttributes.TEAM_ID));
+        assertEquals("300", peekExec.getAttributes().get(ExecutionAttributes.AGENT_ID));
+        assertNull(peekExec.getAttributes().get("workDir"), "不应写入无消费方的 workDir 属性");
+
+        // 2) terminate_sub_agent
+        controller.handleJsonRpc(loopbackRequest(token), MAPPER.readTree("""
+                {"jsonrpc":"2.0","id":3,"method":"tools/call",
+                 "params":{"name":"terminate_sub_agent","arguments":{"subSessionId":"901"}}}
+                """));
+        ArgumentCaptor<ToolExecution> termCaptor = ArgumentCaptor.forClass(ToolExecution.class);
+        verify(termTool).execute(termCaptor.capture());
+        assertFalse(realScope.isSubExecution(termCaptor.getValue()));
+
+        // 3) send_mail_to_agent 使用真实参数名 mailContent
+        ResponseEntity<Object> mailResp = controller.handleJsonRpc(loopbackRequest(token), MAPPER.readTree("""
+                {"jsonrpc":"2.0","id":4,"method":"tools/call",
+                 "params":{"name":"send_mail_to_agent","arguments":{"subSessionId":901,"mailContent":"请补充单测"}}}
+                """));
+        JsonNode mailBody = MAPPER.valueToTree(mailResp.getBody());
+        assertFalse(mailBody.path("result").path("isError").asBoolean());
+        ArgumentCaptor<ToolExecution> mailCaptor = ArgumentCaptor.forClass(ToolExecution.class);
+        verify(mailTool).execute(mailCaptor.capture());
+        assertTrue(mailCaptor.getValue().getArgs().contains("\"mailContent\":\"请补充单测\""));
+    }
+
+    @Test
+    void rejectsNonLoopbackAndRevokesTokenOnSessionPurgeAndTeamSwitchChangesSignature() throws Exception {
+        ExternalTeamMcpRegistry registry = new ExternalTeamMcpRegistry();
+        ExternalTeamMcpController controller = new ExternalTeamMcpController(
+                registry, MAPPER, mock(CallSubAgentTool.class), mock(SendMailToAgentTool.class),
+                mock(PeekTeammateStateTool.class), mock(TerminateSubAgentTool.class));
+
+        String tokenTeamA = registry.registerOrUpdate(new TeamMcpBinding(
+                100L, 200L, 300L, "400", 500L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 1L));
+        String sigA = new AcpClient.SessionBootstrap(
+                List.of(new AcpClient.McpServerSpec("lingxi-team", "http://127.0.0.1:8088/internal/acp-team-mcp",
+                        Map.of("Authorization", "Bearer " + tokenTeamA))),
+                "roster A").mcpSignature();
+
+        // 非回环拒绝 403
+        MockHttpServletRequest remoteReq = new MockHttpServletRequest();
+        remoteReq.setRemoteAddr("192.168.1.50");
+        remoteReq.addHeader("Authorization", "Bearer " + tokenTeamA);
+        ResponseEntity<Object> forbidden = controller.handleJsonRpc(
+                remoteReq, MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"));
+        assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());
+
+        // 切换团队后轮换新令牌，旧令牌立即 401，且 mcpSignature 必然变化（驱动远端 ACP 重建会话）
+        String tokenTeamB = registry.registerOrUpdate(new TeamMcpBinding(
+                100L, 201L, 300L, "401", 501L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 2L));
+        assertNotEquals(tokenTeamA, tokenTeamB);
+        String sigB = new AcpClient.SessionBootstrap(
+                List.of(new AcpClient.McpServerSpec("lingxi-team", "http://127.0.0.1:8088/internal/acp-team-mcp",
+                        Map.of("Authorization", "Bearer " + tokenTeamB))),
+                "roster B").mcpSignature();
+        assertNotEquals(sigA, sigB, "更换团队导致令牌轮换时 mcpSignature 必须变化");
+        assertEquals(HttpStatus.UNAUTHORIZED, controller.handleJsonRpc(
+                loopbackRequest(tokenTeamA), MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}")).getStatusCode());
+
+        // 会话清理事件撤销剩余令牌
+        registry.onSessionsPurged(new SessionsPurgedEvent(List.of(100L)));
+        assertEquals(HttpStatus.UNAUTHORIZED, controller.handleJsonRpc(
+                loopbackRequest(tokenTeamB), MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}")).getStatusCode());
+    }
+
+    private static MockHttpServletRequest loopbackRequest(String token) {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setRemoteAddr("127.0.0.1");
+        req.addHeader("Authorization", "Bearer " + token);
+        return req;
+    }
+}

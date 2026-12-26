@@ -121,14 +121,14 @@ const loadTools = async () => {
 // 点击外部关闭面板由 LxSelect 自己处理，这里不再监听 document。
 
 const isExternalAgent = (agent: AgentVO | undefined): boolean => agent?.kind === 'EXTERNAL';
-/** 外部智能体仅在已探测且声明支持 HTTP MCP 时允许担任团队指挥者。 */
+/** 外部智能体仅在已探测确认支持 HTTP MCP 时允许担任团队指挥者（支持跨重启的持久化能力声明）。 */
 const canBeCommander = (agent: AgentVO | undefined): boolean => {
   if (!agent) return false;
   if (!isExternalAgent(agent)) return true;
   const peerKey = agent.externalPeerKey;
   if (!peerKey) return false;
   const peer = acpPeers.value.find(p => p.peerKey === peerKey);
-  return peer?.probeStatus === 'READY' && peer.supportsMcpHttp === true;
+  return peer?.supportsMcpHttp === true;
 };
 const firstEligibleCommanderId = (ids: (number | string)[]): number | string =>
   ids.find(id => canBeCommander(availableAgents.value.find(a => a.id === id))) ?? '';

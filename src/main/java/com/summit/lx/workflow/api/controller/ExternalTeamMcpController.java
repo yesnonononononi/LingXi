@@ -2,6 +2,11 @@ package com.summit.lx.workflow.api.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.anno.Tool;
+import com.summit.core.anno.type.ObjectValue;
+import com.summit.core.anno.type.OptionalBoolean;
+import com.summit.core.anno.type.ToolProperty;
+import com.summit.core.anno.type.Value;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolExecutor;
@@ -17,6 +22,7 @@ import com.summit.lx.workflow.infrastructure.tools.sub_agent.TerminateSubAgentTo
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.communication.SendMailToAgentTool;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -27,29 +33,30 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * 外部 ACP 团队指挥者的本机回环 HTTP MCP 回调端点（Streamable HTTP JSON-RPC 2.0）。
+ * 外部 ACP 团队指挥者的本机回环 HTTP MCP 回调端点（单 POST JSON-RPC 2.0）。
  *
  * <p>仅允许本机回环地址（{@code 127.0.0.1} / {@code ::1}）并携带由 {@link ExternalTeamMcpRegistry}
- * 签发的会话级随机 Bearer 令牌访问。所有工具调用直接委托给现有的 4 个团队协调 {@link ToolExecutor}，
- * 复用全部成员校验、权限门禁、子会话路由与事件流投影逻辑。</p>
+ * 签发的会话级随机 Bearer 令牌访问。所有工具的 JSON Schema 直接从 {@link Tool} / {@link ToolProperty}
+ * 注解元数据派生，消除手抄 schema 漂移；调用执行直接委托给现有的 4 个团队协调 {@link ToolExecutor}。</p>
  */
 @Slf4j
 @RestController
-@RequestMapping(ExternalTeamMcpController.ENDPOINT_PATH)
+@RequestMapping(ExternalTeamMcpRegistry.ENDPOINT_PATH)
 public class ExternalTeamMcpController {
 
-    public static final String ENDPOINT_PATH = "/internal/acp-team-mcp";
     private static final String DEFAULT_PROTOCOL_VERSION = "2025-03-26";
     private static final Set<String> LOOPBACK_ADDRESSES = Set.of("127.0.0.1", "::1", "0:0:0:0:0:0:0:1");
 
     private final ExternalTeamMcpRegistry registry;
     private final ObjectMapper objectMapper;
     private final Map<String, ToolExecutor> tools;
+    private final List<Map<String, Object>> toolDescriptors;
 
     public ExternalTeamMcpController(ExternalTeamMcpRegistry registry,
                                      ObjectMapper objectMapper,
@@ -59,12 +66,15 @@ public class ExternalTeamMcpController {
                                      TerminateSubAgentTool terminateSubAgentTool) {
         this.registry = registry;
         this.objectMapper = objectMapper;
-        this.tools = Map.of(
-                ToolCatalog.CALL_SUB_AGENT, callSubAgentTool,
-                ToolCatalog.SEND_MAIL_TO_AGENT, sendMailToAgentTool,
-                ToolCatalog.PEEK_TEAMMATE_STATE, peekTeammateStateTool,
-                ToolCatalog.TERMINATE_SUB_AGENT, terminateSubAgentTool
-        );
+        Map<String, ToolExecutor> ordered = new LinkedHashMap<>();
+        ordered.put(ToolCatalog.CALL_SUB_AGENT, callSubAgentTool);
+        ordered.put(ToolCatalog.SEND_MAIL_TO_AGENT, sendMailToAgentTool);
+        ordered.put(ToolCatalog.PEEK_TEAMMATE_STATE, peekTeammateStateTool);
+        ordered.put(ToolCatalog.TERMINATE_SUB_AGENT, terminateSubAgentTool);
+        this.tools = Map.copyOf(ordered);
+        this.toolDescriptors = ordered.entrySet().stream()
+                .map(entry -> deriveToolDescriptor(entry.getKey(), entry.getValue()))
+                .toList();
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -94,7 +104,7 @@ public class ExternalTeamMcpController {
         return switch (method) {
             case "initialize" -> ResponseEntity.ok(jsonRpcResult(id, buildInitializeResult(body.path("params"))));
             case "ping" -> ResponseEntity.ok(jsonRpcResult(id, Map.of()));
-            case "tools/list" -> ResponseEntity.ok(jsonRpcResult(id, Map.of("tools", buildToolDescriptors())));
+            case "tools/list" -> ResponseEntity.ok(jsonRpcResult(id, Map.of("tools", toolDescriptors)));
             case "tools/call" -> ResponseEntity.ok(handleToolCall(id, body.path("params"), binding));
             default -> ResponseEntity.ok(jsonRpcError(id, -32601, "Method not found: " + method));
         };
@@ -130,21 +140,18 @@ public class ExternalTeamMcpController {
             return jsonRpcError(id, -32602, "Invalid tool arguments: " + e.getMessage());
         }
 
+        // 根执行契约：只写 SESSION_ID，严禁写 ROOT_SESSION_ID（SubAgentToolScope#isSubExecution 按该键判队员）。
         Map<String, Object> attributes = new LinkedHashMap<>();
         attributes.put(ExecutionAttributes.SESSION_ID, String.valueOf(binding.rootSessionId()));
-        attributes.put(ExecutionAttributes.ROOT_SESSION_ID, String.valueOf(binding.rootSessionId()));
         attributes.put(ExecutionAttributes.TEAM_ID, String.valueOf(binding.teamId()));
         attributes.put(ExecutionAttributes.AGENT_ID, String.valueOf(binding.commanderAgentId()));
-        if (binding.cwd() != null && !binding.cwd().isBlank()) {
-            attributes.put("workDir", binding.cwd());
-        }
         AgentPermissionMode mode = binding.permissionMode() != null
                 ? binding.permissionMode()
                 : AgentPermissionMode.DELEGATED_APPROVAL;
         attributes.put(AgentPermissionMode.ATTRIBUTE_KEY, mode.name());
 
         Map<String, Object> eventMeta = ExecutionEventMetadata.of(
-                binding.rootSessionId(), binding.rootSessionId(), binding.turnId(), null, 1L);
+                binding.rootSessionId(), binding.rootSessionId(), binding.turnId(), null, binding.historyRevision());
 
         ToolExecution execution = ToolExecution.builder()
                 .id("acp-mcp-" + UUID.randomUUID())
@@ -173,64 +180,42 @@ public class ExternalTeamMcpController {
         }
     }
 
-    private List<Map<String, Object>> buildToolDescriptors() {
-        return List.of(
-                toolDescriptor(
-                        ToolCatalog.CALL_SUB_AGENT,
-                        "Delegate one well-scoped task to a team member by agentId (runs asynchronously in its own sub-session and returns a receipt with subSessionId).",
-                        Map.of(
-                                "type", "object",
-                                "properties", Map.of(
-                                        "agentId", Map.of("type", "integer", "description", "Target teammate agentId from the team roster."),
-                                        "task", Map.of("type", "string", "description", "Concrete, self-contained task description."),
-                                        "prompt", Map.of("type", "string", "description", "Additional context, constraints, and expected delivery format."),
-                                        "workDir", Map.of("type", "string", "description", "Workspace directory path."),
-                                        "agentName", Map.of("type", "string", "description", "Target teammate name."),
-                                        "newSession", Map.of("type", "boolean", "description", "Start a fresh parallel sub-session instead of reusing the latest one.")
-                                ),
-                                "required", List.of("agentId", "task"),
-                                "additionalProperties", false
-                        )),
-                toolDescriptor(
-                        ToolCatalog.SEND_MAIL_TO_AGENT,
-                        "Send supplemental requirements, constraints, or notices to a teammate sub-session by subSessionId.",
-                        Map.of(
-                                "type", "object",
-                                "properties", Map.of(
-                                        "subSessionId", Map.of("type", "string", "description", "Target teammate subSessionId from call_sub_agent receipt or incoming mail."),
-                                        "subject", Map.of("type", "string", "description", "Short email subject."),
-                                        "content", Map.of("type", "string", "description", "Email body with concrete details.")
-                                ),
-                                "required", List.of("subSessionId", "subject", "content"),
-                                "additionalProperties", false
-                        )),
-                toolDescriptor(
-                        ToolCatalog.PEEK_TEAMMATE_STATE,
-                        "Read-only inspection of a teammate sub-session's current status and recent output without waking or delegating.",
-                        Map.of(
-                                "type", "object",
-                                "properties", Map.of(
-                                        "subSessionId", Map.of("type", "string", "description", "Teammate subSessionId from call_sub_agent receipt.")
-                                ),
-                                "required", List.of("subSessionId"),
-                                "additionalProperties", false
-                        )),
-                toolDescriptor(
-                        ToolCatalog.TERMINATE_SUB_AGENT,
-                        "Stop one running teammate sub-session addressed by subSessionId.",
-                        Map.of(
-                                "type", "object",
-                                "properties", Map.of(
-                                        "subSessionId", Map.of("type", "string", "description", "Teammate subSessionId to terminate.")
-                                ),
-                                "required", List.of("subSessionId"),
-                                "additionalProperties", false
-                        ))
-        );
+    /** 从工具实现类的 {@link Tool} 注解派生标准 MCP 工具描述符，保证与后端参数校验严格同源。 */
+    private static Map<String, Object> deriveToolDescriptor(String fallbackName, ToolExecutor executor) {
+        Class<?> targetClass = AopUtils.getTargetClass(executor);
+        Tool annotation = targetClass.getAnnotation(Tool.class);
+        if (annotation == null) {
+            throw new IllegalStateException("团队工具缺少 @Tool 注解: " + targetClass.getName());
+        }
+        String name = annotation.name().isBlank() ? fallbackName : annotation.name();
+        String description = annotation.description() == null ? "" : annotation.description().trim();
+        Map<String, Object> inputSchema = deriveObjectSchema(annotation.parameters());
+        return Map.of("name", name, "description", description, "inputSchema", inputSchema);
     }
 
-    private static Map<String, Object> toolDescriptor(String name, String description, Map<String, Object> inputSchema) {
-        return Map.of("name", name, "description", description, "inputSchema", inputSchema);
+    private static Map<String, Object> deriveObjectSchema(ObjectValue objectValue) {
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "object");
+        Map<String, Object> properties = new LinkedHashMap<>();
+        for (ToolProperty prop : objectValue.properties()) {
+            Value value = prop.value();
+            Map<String, Object> propSchema = new LinkedHashMap<>();
+            propSchema.put("type", value.type().name().toLowerCase(Locale.ROOT));
+            if (value.description() != null && !value.description().isBlank()) {
+                propSchema.put("description", value.description());
+            }
+            properties.put(prop.key(), propSchema);
+        }
+        schema.put("properties", properties);
+        if (objectValue.required().length > 0) {
+            schema.put("required", List.of(objectValue.required()));
+        }
+        if (objectValue.additionalProperties() == OptionalBoolean.FALSE) {
+            schema.put("additionalProperties", false);
+        } else if (objectValue.additionalProperties() == OptionalBoolean.TRUE) {
+            schema.put("additionalProperties", true);
+        }
+        return schema;
     }
 
     private static Map<String, Object> jsonRpcResult(Object id, Object result) {

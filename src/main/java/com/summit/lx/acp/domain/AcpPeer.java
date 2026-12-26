@@ -61,6 +61,10 @@ public class AcpPeer {
     private PermissionPolicy permissionPolicy = PermissionPolicy.ASK_USER;
     @Builder.Default
     private boolean enabled = true;
+    /** 最近一次握手探测持久化的图片输入能力声明（避免重启后能力丢失）。 */
+    private Boolean supportsImage;
+    /** 最近一次握手探测持久化的 HTTP MCP 注入能力声明（外部指挥者准入真源，重启后不失效）。 */
+    private Boolean supportsMcpHttp;
     private Instant createTime;
     private Instant updateTime;
 

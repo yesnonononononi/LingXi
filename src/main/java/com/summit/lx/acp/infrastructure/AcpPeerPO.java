@@ -32,6 +32,8 @@ public class AcpPeerPO {
     private String defaultModel;
     private String permissionPolicy;
     private Boolean enabled;
+    private Boolean supportsImage;
+    private Boolean supportsMcpHttp;
     private Instant createTime;
     private Instant updateTime;
 }

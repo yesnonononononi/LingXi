@@ -82,6 +82,8 @@ public class JsonAcpPeerRepository extends AbstractJsonRepository<AcpPeer, AcpPe
                 .defaultModel(po.getDefaultModel())
                 .permissionPolicy(AcpPeer.PermissionPolicy.fromString(po.getPermissionPolicy()))
                 .enabled(po.getEnabled() == null || po.getEnabled())
+                .supportsImage(po.getSupportsImage())
+                .supportsMcpHttp(po.getSupportsMcpHttp())
                 .createTime(po.getCreateTime())
                 .updateTime(po.getUpdateTime())
                 .build();
@@ -100,6 +102,8 @@ public class JsonAcpPeerRepository extends AbstractJsonRepository<AcpPeer, AcpPe
                 .defaultModel(model.effectiveDefaultModel())
                 .permissionPolicy(model.effectivePermissionPolicy().name())
                 .enabled(model.isEnabled())
+                .supportsImage(model.getSupportsImage())
+                .supportsMcpHttp(model.getSupportsMcpHttp())
                 .createTime(model.getCreateTime())
                 .updateTime(model.getUpdateTime())
                 .build();

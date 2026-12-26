@@ -187,6 +187,8 @@ public class AcpPeerRegistryService {
                         ? AcpPeer.PermissionPolicy.fromString(cmd.permissionPolicy())
                         : existing.effectivePermissionPolicy())
                 .enabled(cmd.enabled() != null ? cmd.enabled() : existing.isEnabled())
+                .supportsImage(launchConfigChanged ? null : existing.getSupportsImage())
+                .supportsMcpHttp(launchConfigChanged ? null : existing.getSupportsMcpHttp())
                 .build());
         if (launchConfigChanged) {
             lastProbeByKey.remove(oldKey);
@@ -218,17 +220,22 @@ public class AcpPeerRegistryService {
         });
     }
 
-    /** 查询外部节点最近一次探测是否声明支持 HTTP MCP 注入（未探测或不支持均为 false）。 */
+    /** 查询外部节点是否声明支持 HTTP MCP 注入：优先读运行期探测快照，重启后回落持久化能力声明。 */
     public boolean supportsMcpHttp(String rawPeerKey) {
         String key = AcpPeer.normalizePeerKey(rawPeerKey);
         if (key.isEmpty()) {
             return false;
         }
         ProbeSnapshot snapshot = lastProbeByKey.get(key);
-        return snapshot != null && snapshot.status() == ProbeStatus.READY && Boolean.TRUE.equals(snapshot.supportsMcpHttp());
+        if (snapshot != null) {
+            return snapshot.status() == ProbeStatus.READY && Boolean.TRUE.equals(snapshot.supportsMcpHttp());
+        }
+        return repository.findByPeerKey(key)
+                .map(peer -> Boolean.TRUE.equals(peer.getSupportsMcpHttp()))
+                .orElse(false);
     }
 
-    /** 手动触发一次标准 ACP stdio 握手测试（拉起 → initialize → 探测模型配置 → 立即关闭）。 */
+    /** 手动触发一次标准 ACP stdio 握手测试（拉起 → initialize → 探测模型配置 → 立即关闭，并持久化能力声明）。 */
     public PeerView probeNow(Long id) {
         AcpPeer peer = repository.findById(id)
                 .orElseThrow(() -> new ClientException("未找到外部 ACP Agent: " + id));
@@ -246,6 +253,12 @@ public class AcpPeerRegistryService {
                 : new ProbeSnapshot(ProbeStatus.ERROR, Instant.now(),
                         null, null, null, null, List.of(), null, null, result.errorMessage());
         lastProbeByKey.put(peer.getPeerKey(), snapshot);
+        if (result.ok()) {
+            peer = updateAndReload(peer.toBuilder()
+                    .supportsImage(result.supportsImage())
+                    .supportsMcpHttp(result.supportsMcpHttp())
+                    .build());
+        }
         return toView(peer);
     }
 
@@ -297,8 +310,8 @@ public class AcpPeerRegistryService {
                 probe.agentVersion(),
                 probe.currentModel(),
                 probe.availableModels(),
-                probe.supportsImage(),
-                probe.supportsMcpHttp(),
+                probe.supportsImage() != null ? probe.supportsImage() : peer.getSupportsImage(),
+                probe.supportsMcpHttp() != null ? probe.supportsMcpHttp() : peer.getSupportsMcpHttp(),
                 probe.lastError());
     }
 

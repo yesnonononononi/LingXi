@@ -2,6 +2,7 @@ package com.summit.lx.session.application.service;
 
 import com.summit.lx.checklist.domain.repository.ChecklistRepository;
 import com.summit.lx.execution.application.service.ExecutionSessionCleanupService;
+import com.summit.lx.session.application.event.SessionsPurgedEvent;
 import com.summit.lx.session.application.port.SessionAttachmentStore;
 import com.summit.lx.session.application.port.SessionDraftImageStore;
 import com.summit.lx.session.application.port.SessionDraftStore;
@@ -13,6 +14,8 @@ import com.summit.lx.toolcall.domain.repo.ToolCallRepository;
 import com.summit.lx.turn.domain.repo.ChatTurnRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -50,6 +53,8 @@ public class SessionDataPurger {
     private final SessionDraftStore drafts;
     private final SessionDraftImageStore draftImages;
     private final SessionAttachmentStore sessionAttachments;
+    @Autowired(required = false)
+    private ApplicationEventPublisher eventPublisher;
 
     /**
      * 清理这批会话的附属数据。
@@ -90,9 +95,10 @@ public class SessionDataPurger {
     private void deleteDraftFilesAfterCommit(Collection<Long> sessionIds) {
         List<Long> ids = List.copyOf(sessionIds);
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            // 没有活动事务（直接调用的用例）：行已经删了，同步删文件即可。
+            // 没有活动事务（直接调用的用例）：行已经删了，同步删文件并发布清理事件即可。
             drafts.delete(ids);
             deleteDraftImages(ids);
+            publishPurged(ids);
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -100,8 +106,15 @@ public class SessionDataPurger {
             public void afterCommit() {
                 drafts.delete(ids);
                 deleteDraftImages(ids);
+                publishPurged(ids);
             }
         });
+    }
+
+    private void publishPurged(List<Long> ids) {
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new SessionsPurgedEvent(ids));
+        }
     }
 
     /** 草稿图片与会话附件按会话整目录删：会话没了，它们就再没有读者。 */

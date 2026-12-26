@@ -10,11 +10,12 @@ import com.summit.lx.email.application.service.EmailService;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.vo.block.ToolRequests;
+import com.summit.lx.workflow.application.input.CommanderMailWakeService;
 import com.summit.lx.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.lx.workflow.infrastructure.harness.ExecutionStateCodec;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -22,12 +23,30 @@ import java.util.Map;
 /** 完成提醒归属原根执行，不能因团队配置变更而换收件人。 */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class SubAgentCompleteNotifier {
 
     private final ObjectProvider<ExecutionRepository> executionRepository;
     private final EmailService emailService;
     private final SubAgentChangeDigest changeDigest;
+    private final CommanderMailWakeService commanderMailWakeService;
+
+    @Autowired
+    public SubAgentCompleteNotifier(ObjectProvider<ExecutionRepository> executionRepository,
+                                    EmailService emailService,
+                                    SubAgentChangeDigest changeDigest,
+                                    CommanderMailWakeService commanderMailWakeService) {
+        this.executionRepository = executionRepository;
+        this.emailService = emailService;
+        this.changeDigest = changeDigest;
+        this.commanderMailWakeService = commanderMailWakeService;
+    }
+
+    /** 轻量单测构造重载（仅本地检查点场景）。 */
+    public SubAgentCompleteNotifier(ObjectProvider<ExecutionRepository> executionRepository,
+                                    EmailService emailService,
+                                    SubAgentChangeDigest changeDigest) {
+        this(executionRepository, emailService, changeDigest, null);
+    }
 
     public void notifyCommander(Execution subExecution) {
         throwIf(subExecution == null || subExecution.getAgentRequest() == null, "子执行及其请求不能为空");
@@ -104,15 +123,24 @@ public class SubAgentCompleteNotifier {
     }
 
     private void sendCommanderNotification(CommanderNotice notice) {
-        Execution root = executionRepository.getObject().findById(String.valueOf(notice.rootExecutionId()))
-                .orElseThrow(ClientException::new);
-        Map<String, Object> rootAttrs = root.getAgentRequest().runtimeParametersOrDefault().getAttributes();
-        Long commanderRoleId = ExecutionAttributes.mailboxRoleId(rootAttrs);
+        Long commanderRoleId;
+        Long rootTeamId;
+        if (commanderMailWakeService != null) {
+            CommanderMailWakeService.RootIdentity identity = commanderMailWakeService
+                    .resolveRoot(notice.rootExecutionId())
+                    .orElseThrow(ClientException::new);
+            commanderRoleId = identity.commanderRoleId();
+            rootTeamId = identity.teamId();
+        } else {
+            Execution root = executionRepository.getObject().findById(String.valueOf(notice.rootExecutionId()))
+                    .orElseThrow(ClientException::new);
+            Map<String, Object> rootAttrs = root.getAgentRequest().runtimeParametersOrDefault().getAttributes();
+            commanderRoleId = ExecutionAttributes.mailboxRoleId(rootAttrs);
+            rootTeamId = ExecutionAttributes.readLong(rootAttrs, ExecutionAttributes.TEAM_ID);
+        }
         throwIf(commanderRoleId == null, "协作根执行未绑定主理人");
         Long senderId = notice.explicitSenderAgentId() != null ? notice.explicitSenderAgentId() : commanderRoleId;
-        Long teamId = notice.explicitTeamId() != null
-                ? notice.explicitTeamId()
-                : ExecutionAttributes.readLong(rootAttrs, ExecutionAttributes.TEAM_ID);
+        Long teamId = notice.explicitTeamId() != null ? notice.explicitTeamId() : rootTeamId;
 
         String outcome = switch (notice.state()) {
             case COMPLETED -> "已完成";

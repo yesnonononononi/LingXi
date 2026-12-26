@@ -1,9 +1,11 @@
 package com.summit.lx.acp.application.port;
 
+import cn.hutool.crypto.digest.DigestUtil;
 import com.summit.lx.acp.domain.AcpPeer;
 
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * 标准 ACP（JSON-RPC over stdio）出站客户端端口：
@@ -105,7 +107,14 @@ public interface AcpClient {
             }
             StringBuilder sb = new StringBuilder();
             for (McpServerSpec server : mcpServers) {
-                sb.append(server.name()).append('=').append(server.url()).append(';');
+                sb.append(server.name()).append('=').append(server.url());
+                if (!server.headers().isEmpty()) {
+                    StringBuilder headerBuf = new StringBuilder();
+                    new TreeMap<>(server.headers()).forEach((k, v) ->
+                            headerBuf.append(k).append(':').append(v).append('\n'));
+                    sb.append('#').append(DigestUtil.sha256Hex(headerBuf.toString()));
+                }
+                sb.append(';');
             }
             return sb.toString();
         }

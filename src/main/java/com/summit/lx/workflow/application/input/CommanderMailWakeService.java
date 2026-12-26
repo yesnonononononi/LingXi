@@ -3,80 +3,119 @@ package com.summit.lx.workflow.application.input;
 import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.execution.ExecutionStatusCodes;
+import com.summit.lx.session.domain.model.Session;
+import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.exception.ClientException;
-import lombok.RequiredArgsConstructor;
+import com.summit.lx.team.application.service.TeamService;
+import com.summit.lx.team.application.vo.TeamVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /**
- * 投递后的唯一唤醒判定：「一封邮件投递之后该唤醒谁」只在这里回答。
+ * 投递后的唯一唤醒与根执行归属判定：「根执行属于哪条会话/哪个主理人/哪个团队」与
+ * 「一封邮件投递之后该唤醒谁」全部收敛在此处。
  *
- * <p>两条路：① 收件会话是根会话（主理人）时唤醒协作根执行（队员互发与主理人补充信息都不触发）；
- * ② 收件是子会话时唤醒它挂起的执行 —— 主理人的回信正是靠这条把等待中的成员重新拉起来。</p>
- *
- * <p>收件人身份按<b>会话</b>认（邮箱按会话归属）：主理人 = 根会话，队友 = 它自己的子会话。
- * 同根同 Agent 多路并行时，回信只落在被指定的那一路邮箱，不会把另一路也拉起来。</p>
- *
- * <p>唤醒失败只记日志：邮件已经投出去了，把「没叫醒」反报成「发信失败」只会让模型怀疑投递失败
- * 而重发同一封（回执文案明确禁止重发）。</p>
+ * <p>本地执行优先从框架检查点读取；外部 ACP 指挥者不落框架检查点文件，统一按业务 {@code execution}
+ * 表的 {@code findSessionId} → {@code session} → {@code team} 解析，消除各调用点各自兜底造成的断链。</p>
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class CommanderMailWakeService {
+
+    /** 协作根执行的归属快照：会话、主理人角色 ID（裸根为 0）、团队 ID（非团队会话可空）。 */
+    public record RootIdentity(long sessionId, Long commanderRoleId, Long teamId) {
+    }
 
     private final ObjectProvider<ExecutionRepository> executionRepository;
     private final InputWakeupService wakeups;
-    /** 成员侧唤醒要取「该子会话的未终结执行」，用的是业务执行仓储，与框架检查点仓储不是同一个。 */
+    /** 成员侧唤醒与外部根反查使用业务执行仓储，与框架检查点仓储不是同一个。 */
     private final com.summit.lx.execution.domain.repository.ExecutionRepository unfinishedExecutions;
+    private final SessionRepository sessionRepository;
+    private final TeamService teamService;
 
-    /**
-     * 只读解析协作根执行所在会话：主理人的路由身份就是根会话。
-     *
-     * @param rootExecutionId 协作根执行 id
-     * @return 根执行所在会话 id；根执行查不到或未带会话标识时返回 {@code null}，不抛异常
-     */
-    public Long rootSessionId(Long rootExecutionId) {
-        var root = executionRepository.getObject().findById(String.valueOf(rootExecutionId));
-        if (root.isPresent()) {
-            return ExecutionAttributes.mailboxOwnerSessionId(
-                    root.get().getAgentRequest().runtimeParametersOrDefault().getAttributes());
-        }
-        // 外部 ACP 指挥者不落框架检查点文件，回查业务 execution 表的 sessionId。
-        return rootExecutionId == null ? null
-                : unfinishedExecutions.findById(rootExecutionId)
-                        .map(com.summit.lx.execution.domain.model.Execution::getSessionId)
-                        .orElse(null);
+    @Autowired
+    public CommanderMailWakeService(ObjectProvider<ExecutionRepository> executionRepository,
+                                    InputWakeupService wakeups,
+                                    com.summit.lx.execution.domain.repository.ExecutionRepository unfinishedExecutions,
+                                    SessionRepository sessionRepository,
+                                    TeamService teamService) {
+        this.executionRepository = executionRepository;
+        this.wakeups = wakeups;
+        this.unfinishedExecutions = unfinishedExecutions;
+        this.sessionRepository = sessionRepository;
+        this.teamService = teamService;
+    }
+
+    /** 轻量单测构造重载（仅本地检查点场景）。 */
+    public CommanderMailWakeService(ObjectProvider<ExecutionRepository> executionRepository,
+                                    InputWakeupService wakeups,
+                                    com.summit.lx.execution.domain.repository.ExecutionRepository unfinishedExecutions) {
+        this(executionRepository, wakeups, unfinishedExecutions, null, null);
     }
 
     /**
-     * 只读解析协作根执行绑定的主理人<b>角色</b>（Agent id；裸根为 {@code 0}）。
+     * 根执行归属解析的单一入口：依次查本地框架检查点 → 业务 {@code execution.session_id} + {@code session} + {@code team}。
      *
-     * <p>只用于「按 agentId 发信时这是不是发给主理人」这类角色判定，不参与邮箱路由
-     * （路由认 {@link #rootSessionId}）。
-     *
-     * @param rootExecutionId 协作根执行 id
-     * @return 主理人角色 id；根执行查不到或未绑定主理人时返回 {@code null}，不抛异常
+     * @param rootExecutionId 协作根执行 ID
+     * @return 根执行归属快照；无法定位时返回空
      */
-    public Long commanderRoleId(Long rootExecutionId) {
-        var root = executionRepository.getObject().findById(String.valueOf(rootExecutionId));
-        if (root.isEmpty()) {
-            return null;
+    public Optional<RootIdentity> resolveRoot(Long rootExecutionId) {
+        if (rootExecutionId == null) {
+            return Optional.empty();
         }
-        return ExecutionAttributes.mailboxRoleId(
-                root.get().getAgentRequest().runtimeParametersOrDefault().getAttributes());
+        var root = executionRepository.getObject().findById(String.valueOf(rootExecutionId));
+        if (root.isPresent()) {
+            Map<String, Object> attrs = root.get().getAgentRequest().runtimeParametersOrDefault().getAttributes();
+            Long sessionId = ExecutionAttributes.mailboxOwnerSessionId(attrs);
+            if (sessionId == null) {
+                return Optional.empty();
+            }
+            Long roleId = ExecutionAttributes.mailboxRoleId(attrs);
+            Long teamId = ExecutionAttributes.readLong(attrs, ExecutionAttributes.TEAM_ID);
+            return Optional.of(new RootIdentity(sessionId, roleId, teamId));
+        }
+        // 外部 ACP 指挥者不落框架检查点文件，按只读单列 findSessionId 回查会话与团队指挥者。
+        Long sessionId = unfinishedExecutions.findSessionId(rootExecutionId).orElse(null);
+        if (sessionId == null) {
+            return Optional.empty();
+        }
+        Session session = sessionRepository == null ? null : sessionRepository.findById(sessionId).orElse(null);
+        Long teamId = session == null ? null : session.getTeamId();
+        Long roleId = resolveCommanderRole(session, teamId);
+        return Optional.of(new RootIdentity(sessionId, roleId, teamId));
+    }
+
+    private Long resolveCommanderRole(Session session, Long teamId) {
+        if (teamId != null && teamService != null) {
+            TeamVO team = teamService.findById(teamId).getData();
+            if (team != null && team.getCommanderAgentId() != null) {
+                return team.getCommanderAgentId();
+            }
+        }
+        if (session != null && session.getExecutorAgentId() != null) {
+            return session.getExecutorAgentId();
+        }
+        return 0L;
+    }
+
+    /** 只读解析协作根执行所在会话：主理人的路由身份就是根会话。 */
+    public Long rootSessionId(Long rootExecutionId) {
+        return resolveRoot(rootExecutionId).map(RootIdentity::sessionId).orElse(null);
+    }
+
+    /** 只读解析协作根执行绑定的主理人角色（Agent id；裸根为 {@code 0}）。 */
+    public Long commanderRoleId(Long rootExecutionId) {
+        return resolveRoot(rootExecutionId).map(RootIdentity::commanderRoleId).orElse(null);
     }
 
     /**
      * 按原根执行确认主理人身份，队员间投递不触发主理人复查。
-     *
-     * <p>身份解析不到时仍抛错：这一路由调用方裁定「只警告」，不在这里吞咽。</p>
-     *
-     * @param rootExecutionId    协作根执行 id
-     * @param recipientSessionId 收件会话 id
      */
     public void wakeIfRecipient(Long rootExecutionId, Long recipientSessionId) {
         Long commanderSessionId = rootSessionId(rootExecutionId);
@@ -88,14 +127,6 @@ public class CommanderMailWakeService {
 
     /**
      * 唤醒等待该成员回信的挂起执行。
-     *
-     * <p>定位链：收件会话 → 该子会话的未终结执行 → 只挑 {@code SUSPENDED}。运行中的执行正在写自己的
-     * 检查点，唤醒会造成控制槽位重登冲突；终态执行已经收口，都不在唤醒面内。</p>
-     *
-     * <p>不做 sender 过滤：投递给成员的任何新邮件都唤醒它挂起的执行，多走一轮、没等到等待对象的
-     * 回信就再次挂起，语义自洽；省掉一次检查点读。</p>
-     *
-     * @param waiterSessionId 收件子会话 id
      */
     public void wakeWaiter(Long waiterSessionId) {
         try {

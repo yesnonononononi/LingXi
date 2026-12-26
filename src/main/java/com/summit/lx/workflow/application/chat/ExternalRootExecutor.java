@@ -15,15 +15,19 @@ import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.team.application.service.TeamService;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.turn.application.service.ChatTurnService;
-import com.summit.lx.workflow.api.controller.ExternalTeamMcpController;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry;
 import com.summit.lx.workflow.application.acp.ExternalTurnLifecycle;
+import com.summit.lx.workflow.application.input.InputTurnContinuation;
+import com.summit.lx.workflow.application.input.PendingInputTexts;
 import com.summit.lx.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.lx.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.lx.workflow.infrastructure.listener.agent.AgentEventListener;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation.ExternalTurnRecorder;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.web.context.WebServerApplicationContext;
+import org.springframework.boot.web.server.WebServer;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
@@ -54,6 +58,10 @@ public class ExternalRootExecutor {
     private TeamService teamService;
     @Autowired(required = false)
     private ExternalTeamMcpRegistry teamMcpRegistry;
+    @Autowired(required = false)
+    private ObjectProvider<InputTurnContinuation> inputTurnContinuation;
+    @Autowired(required = false)
+    private WebServerApplicationContext webServerContext;
     @Autowired(required = false)
     private Environment environment;
 
@@ -132,10 +140,16 @@ public class ExternalRootExecutor {
                     handle, turnRecorder,
                     () -> !sessionExecutionRegistry.isAdmissionStopped(rootSessionId, executionIdStr));
 
+            String promptText = extractPromptText(context);
+            // 人工发起的新轮对话清零外部自动续跑计数，让用户始终能走回正常交互。
+            if (inputTurnContinuation != null && !promptText.startsWith(PendingInputTexts.CONTINUATION_HEADER)) {
+                inputTurnContinuation.ifAvailable(cont -> cont.resetExternalAutoRounds(rootSessionId));
+            }
             AcpClient.PromptCommand promptCommand = new AcpClient.PromptCommand(
                     rootSessionId, sessionId, executionId, turnId,
-                    peer, ec.cwd(), extractPromptText(context), extractPromptImages(context), streamListener);
-            AcpClient.SessionBootstrap bootstrap = buildTeamBootstrap(context, rootSessionId, executionIdStr, turnId, ec);
+                    peer, ec.cwd(), promptText, extractPromptImages(context), streamListener);
+            AcpClient.SessionBootstrap bootstrap = buildTeamBootstrap(
+                    context, rootSessionId, executionIdStr, turnId, ec, historyRevision);
             AcpClient.PromptOutcome outcome = bootstrap == AcpClient.SessionBootstrap.NONE
                     ? acpClient.prompt(promptCommand)
                     : acpClient.prompt(promptCommand, bootstrap);
@@ -219,10 +233,17 @@ public class ExternalRootExecutor {
     }
 
     private AcpClient.SessionBootstrap buildTeamBootstrap(RuntimeContext context, long rootSessionId,
-                                                          String executionIdStr, Long turnId, ExecutionContext ec) {
+                                                          String executionIdStr, Long turnId,
+                                                          ExecutionContext ec, long historyRevision) {
         Long teamId = context.teamId();
         Long commanderAgentId = context.agentId();
-        if (teamId == null || commanderAgentId == null || teamMcpRegistry == null || teamService == null) {
+        if (teamId == null) {
+            if (teamMcpRegistry != null) {
+                teamMcpRegistry.revokeSession(rootSessionId);
+            }
+            return AcpClient.SessionBootstrap.NONE;
+        }
+        if (commanderAgentId == null || teamMcpRegistry == null || teamService == null) {
             return AcpClient.SessionBootstrap.NONE;
         }
         TeamVO team = teamService.findById(teamId).getData();
@@ -233,11 +254,9 @@ public class ExternalRootExecutor {
                 ? ec.permissionMode()
                 : AgentPermissionMode.DELEGATED_APPROVAL;
         String token = teamMcpRegistry.registerOrUpdate(new ExternalTeamMcpRegistry.TeamMcpBinding(
-                rootSessionId, teamId, commanderAgentId, executionIdStr, turnId, ec.cwd(), mode));
-        String port = environment == null
-                ? "8088"
-                : environment.getProperty("local.server.port", environment.getProperty("server.port", "8088"));
-        String mcpUrl = "http://127.0.0.1:" + port + ExternalTeamMcpController.ENDPOINT_PATH;
+                rootSessionId, teamId, commanderAgentId, executionIdStr, turnId, ec.cwd(), mode, historyRevision));
+        int port = resolveServerPort();
+        String mcpUrl = "http://127.0.0.1:" + port + ExternalTeamMcpRegistry.ENDPOINT_PATH;
         AcpClient.McpServerSpec server = new AcpClient.McpServerSpec(
                 "lingxi-team", mcpUrl, Map.of("Authorization", "Bearer " + token));
         String teamDesc = team.getDescription() != null && !team.getDescription().isBlank()
@@ -246,6 +265,24 @@ public class ExternalRootExecutor {
                 "You are operating as a LingXi team commander with MCP tools (`call_sub_agent`, `send_mail_to_agent`, `peek_teammate_state`, `terminate_sub_agent`) exposed by the `lingxi-team` MCP server.",
                 TeamPromptComposer.TeamContext.commander(team.getAgents(), commanderAgentId, rootSessionId, teamDesc));
         return new AcpClient.SessionBootstrap(List.of(server), rosterPrefix);
+    }
+
+    private int resolveServerPort() {
+        WebServer server = webServerContext == null ? null : webServerContext.getWebServer();
+        if (server != null && server.getPort() > 0) {
+            return server.getPort();
+        }
+        if (environment != null) {
+            Integer localPort = environment.getProperty("local.server.port", Integer.class);
+            if (localPort != null && localPort > 0) {
+                return localPort;
+            }
+            Integer configured = environment.getProperty("server.port", Integer.class);
+            if (configured != null && configured > 0) {
+                return configured;
+            }
+        }
+        return 8088;
     }
 
     private static String blankToNull(String value) {

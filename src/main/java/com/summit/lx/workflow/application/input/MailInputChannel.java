@@ -166,8 +166,8 @@ public class MailInputChannel implements PendingInputChannel<EmailMessageVO> {
                 """, item.getSenderId(), item.getSenderSessionId(), item.getContent(), recipientRoleId);
     }
 
-    /** 跨轮次续跑话术：发信方同样带出 subSessionId，其余换行与全角冒号不动。 */
-    private String continuationText(EmailMessageVO item) {
+    /** 跨轮次续跑话术：本地与外部指挥者共用这一份唯一实现，发信方带出 subSessionId。 */
+    public static String continuationText(EmailMessageVO item) {
         return "成员 @" + item.getSenderId() + " (subSessionId " + item.getSenderSessionId() + ") 发来消息：\n"
                 + item.getContent() + "\n";
     }
