@@ -2,7 +2,6 @@ package com.summit.lx.workflow.infrastructure.tools.sub_agent.session;
 
 import cn.hutool.core.util.IdUtil;
 import com.summit.core.conversation.message.Message;
-import com.summit.lx.acp.domain.AcpPeer;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.session.application.service.ModelContextService;
 import com.summit.lx.session.domain.model.Session;
@@ -67,29 +66,11 @@ public class SubSessionResolver {
             Optional<Session> existing = sessionRepository.findByRootAndAgent(rootSessionId, agent.getId());
             if (existing.isPresent()) {
                 Long subSessionId = existing.get().getId();
-                List<Message> priorMessages = modelContextService.find(subSessionId).orElse(List.of());
+                // 外部 ACP 智能体的远端上下文由外部子进程维护，不读本地 session_context。
+                List<Message> priorMessages = agent.isExternal()
+                        ? List.of()
+                        : modelContextService.find(subSessionId).orElse(List.of());
                 return SubSessionTarget.reused(String.valueOf(subSessionId), priorMessages);
-            }
-        }
-        return SubSessionTarget.fresh(String.valueOf(IdUtil.getSnowflakeNextId()));
-    }
-
-    /** 外部标准 ACP 委派的缺省解析，同 {@link #resolve(Long, AgentVO)}。 */
-    public SubSessionTarget resolveExternal(Long rootSessionId, AcpPeer peer) {
-        return resolveExternal(rootSessionId, peer, false);
-    }
-
-    /**
-     * 解析外部标准 ACP Agent 委派应落到的子会话：按 {@code (root_session_id, external_peer_key)}
-     * 复用，或 {@code newSession=true} 时派新一路；远端上下文由外部 ACP 子进程自行维护，不读本地
-     * {@code session_context}。
-     */
-    public SubSessionTarget resolveExternal(Long rootSessionId, AcpPeer peer, boolean newSession) {
-        if (!newSession && rootSessionId != null && peer != null && peer.getPeerKey() != null
-                && !peer.getPeerKey().isBlank()) {
-            Optional<Session> existing = sessionRepository.findByRootAndExternalPeerKey(rootSessionId, peer.getPeerKey());
-            if (existing.isPresent()) {
-                return SubSessionTarget.reused(String.valueOf(existing.get().getId()), List.of());
             }
         }
         return SubSessionTarget.fresh(String.valueOf(IdUtil.getSnowflakeNextId()));
@@ -119,27 +100,6 @@ public class SubSessionResolver {
                 cwd,
                 agent == null ? null : agent.getId(),
                 null,
-                SessionSource.USER,
-                name,
-                seq));
-    }
-
-    /**
-     * 为外部标准 ACP Agent 新建一路子会话行，与 {@link #createSubSession} 对称（序号按 peerKey 分配）。
-     *
-     * @see #createSubSession 调用方同样必须已在根会话控制锁内
-     */
-    public void createExternalSubSession(Long subSessionId, Long rootSessionId, String cwd, AcpPeer peer, String task) {
-        String peerKey = peer == null ? null : peer.getPeerKey();
-        int seq = sessionRepository.nextSeqByRootAndExternalPeer(rootSessionId, peerKey);
-        String name = SessionNameRules.toSubSessionName(SessionNameRules.firstNonBlankName("外部代理会话",
-                peer == null ? null : peer.getName(), peerKey, task), seq);
-        childSessionCreator.create(new ChildSessionSpec(
-                subSessionId,
-                rootSessionId,
-                cwd,
-                null,
-                peerKey,
                 SessionSource.USER,
                 name,
                 seq));

@@ -895,16 +895,11 @@ public class RequestPreparer {
         SettingsView settings = settingsProvider.current().orElse(null);
         boolean imageGeneration = settings != null && settings.imageModelId() != null
                 && settings.imageGenerationMaxCalls() != null && settings.imageGenerationMaxCalls() > 0;
-        List<AcpPeer> externalPeers = (!context.unattended() && acpPeerRegistryService != null)
-                ? acpPeerRegistryService.listDelegatablePeers()
-                : List.of();
-        boolean hasExternalPeers = !externalPeers.isEmpty();
         ToolSpec toolSpec = toolListProcessor.processSpec(toolList, ToolProcessingContext.builder()
                 .imageGeneration(imageGeneration)
                 // 根执行恒为 ROOT：子执行身份只能由委派方显式给出，根执行不会误判成子档。
                 .role(OrchestrationRole.ROOT)
-                .delegationEnabled(!context.unattended()
-                        && ((settings != null && settings.subAgentMode()) || hasExternalPeers))
+                .delegationEnabled(!context.unattended() && settings != null && settings.subAgentMode())
                 .agentId(context.agentId()).teamId(context.teamId()).vision(context.vision())
                 .permissionMode(context.permissionMode()).plan(context.plan())
                 .mcpConfig(mcpConfig).projectMemory(context.workspace() != null)
@@ -923,11 +918,8 @@ public class RequestPreparer {
             // 每轮读最新偏好；未设置时不创建配置，也不向提示词插入空段。
             PersonalizationVO personalization = personalizationRepository.findById(LocalInstance.SETTINGS_ROW_ID)
                     .map(PersonalizationConvert::toVO).orElse(null);
-            String effectiveAgentPrompt = toolSpec.grants(ToolCatalog.CALL_SUB_AGENT)
-                    ? TeamPromptComposer.appendExternalPeers(agentPrompt, externalPeers)
-                    : agentPrompt;
             systemPrompt = systemPromptBuilder.buildRootPrompt(
-                    effectiveAgentPrompt, personalization, context.workspace(), toolSpec);
+                    agentPrompt, personalization, context.workspace(), toolSpec);
             memory = MemoryLoader.resolve(memoryLoaders, context.workspace(), context.messageList());
         }
 

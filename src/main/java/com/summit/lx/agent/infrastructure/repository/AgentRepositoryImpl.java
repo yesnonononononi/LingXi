@@ -134,7 +134,7 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
                 .permissionMode(AgentPermissionMode.fromRecord(po.getPermissionMode()))
                 .reasoningEffort(po.getReasoningEffort())
                 .maxSteps(po.getMaxSteps())
-                .kind(AgentKind.fromRecord(po.getKind(), po.getBuiltinKey(), po.getExternalPeerKey()))
+                .kind(AgentKind.of(po.getKind()))
                 .builtinKey(po.getBuiltinKey())
                 .externalPeerKey(po.getExternalPeerKey())
                 .status(po.getStatus())

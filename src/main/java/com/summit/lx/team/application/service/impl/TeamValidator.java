@@ -124,7 +124,10 @@ public class TeamValidator {
             AgentVO agent = found.get(id);
             String nameError = checkAgentEnabled(agent);
             if (nameError != null) return nameError;
-            if (id.equals(commanderAgentId)) continue;
+            if (id.equals(commanderAgentId)) {
+                if (agent.isExternal()) return "外部智能体暂不支持作为团队指挥者";
+                continue;
+            }
             String delegationError = checkNoDelegationTool(agent);
             if (delegationError != null) return delegationError;
         }

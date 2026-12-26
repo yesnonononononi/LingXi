@@ -27,7 +27,7 @@ public class AsyncDelegationResultRenderer {
     private final ObjectMapper objectMapper;
 
     /**
-     * 构建本地子代理协作式结构化结果。
+     * 构建子代理协作式结构化结果（本地与外部 ACP 智能体统一使用 {@code agentId}）。
      *
      * @param subSessionId 目标子会话 id（字符串下发，避免雪花 id 精度丢失）
      * @param agentId      目标 Agent id（数值）
@@ -35,16 +35,7 @@ public class AsyncDelegationResultRenderer {
      */
     public ToolExecuteResult render(String subSessionId, Long agentId, String agentName) {
         return serialize(new AcceptanceReceipt(
-                RUNTIME_MODE_ASYNC, true, subSessionId, agentId, null, agentName, NOTE));
-    }
-
-    /**
-     * 构建外部 ACP 子代理协作式结构化结果：与本地共用同一份受理回执契约，
-     * 只把目标标识从 {@code agentId} 换为 {@code peerKey}。
-     */
-    public ToolExecuteResult renderExternal(String subSessionId, String peerKey, String peerName) {
-        return serialize(new AcceptanceReceipt(
-                RUNTIME_MODE_ASYNC, true, subSessionId, null, peerKey, peerName, NOTE));
+                RUNTIME_MODE_ASYNC, true, subSessionId, agentId, agentName, NOTE));
     }
 
     private ToolExecuteResult serialize(AcceptanceReceipt receipt) {
@@ -58,6 +49,6 @@ public class AsyncDelegationResultRenderer {
     /** 受理回执载荷：字段声明即键名与顺序，写读同源。 */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record AcceptanceReceipt(String runtimeMode, boolean delegated, String subSessionId,
-                                     Long agentId, String peerKey, String agentName, String note) {
+                                     Long agentId, String agentName, String note) {
     }
 }

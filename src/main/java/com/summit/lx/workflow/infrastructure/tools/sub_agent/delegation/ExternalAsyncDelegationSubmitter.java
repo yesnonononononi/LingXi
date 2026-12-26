@@ -54,12 +54,29 @@ public class ExternalAsyncDelegationSubmitter {
             Long parentTurnId,
             long historyRevision,
             long childExecutionId,
+            Long agentId,
             SubSessionTarget target,
             AcpPeer peer,
             String task,
             String extraPrompt,
             String workDir
     ) {
+        public ExternalAsyncDelegationTask(Long rootSessionId,
+                                           Long numericSubSessionId,
+                                           String parentCwd,
+                                           Long rootExecutionId,
+                                           Long parentTurnId,
+                                           long historyRevision,
+                                           long childExecutionId,
+                                           SubSessionTarget target,
+                                           AcpPeer peer,
+                                           String task,
+                                           String extraPrompt,
+                                           String workDir) {
+            this(rootSessionId, numericSubSessionId, parentCwd, rootExecutionId, parentTurnId,
+                    historyRevision, childExecutionId, null, target, peer, task, extraPrompt, workDir);
+        }
+
         public String childExecutionIdStr() {
             return String.valueOf(childExecutionId);
         }
@@ -167,7 +184,7 @@ public class ExternalAsyncDelegationSubmitter {
 
             eventMeta = ExecutionEventMetadata.ofSubAgent(
                     rootSessionId, childSessionId, childTurnId, task.parentTurnId(),
-                    task.historyRevision(), null, peer.getName());
+                    task.historyRevision(), task.agentId(), peer.getName());
             agentEventListener.onExecutionStart(new ExecutionStartEvent(executionIdStr, eventMeta));
             turnViewBroadcaster.broadcastTurn(childTurnId, BlockEventType.TURN_SNAPSHOT, null);
 

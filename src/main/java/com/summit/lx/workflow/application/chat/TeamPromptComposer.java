@@ -1,6 +1,5 @@
 package com.summit.lx.workflow.application.chat;
 
-import com.summit.lx.acp.domain.AcpPeer;
 import com.summit.lx.agent.application.vo.AgentVO;
 
 import java.util.ArrayList;
@@ -171,49 +170,6 @@ public final class TeamPromptComposer {
                  - You will receive a system notification in your context once a sub-task finishes; do not poll, and do not re-delegate a task that is still running.
                 %s
                 """, candidates);
-    }
-
-    /**
-     * 将已启用的外部标准 ACP Agent 名单拼入根提示词：与本地子代理名单共用同一套条目格式，
-     * 让主模型明确知道有哪些可用的 {@code peerKey}，避免误判为「没有已启用的外部代理」。
-     */
-    public static String appendExternalPeers(String basePrompt, List<AcpPeer> peers) {
-        String section = externalPeersSection(peers);
-        if (section.isEmpty()) {
-            return basePrompt == null ? "" : basePrompt;
-        }
-        String normalizedBase = basePrompt == null ? "" : basePrompt.trim();
-        return normalizedBase.isEmpty() ? section : normalizedBase + "\n\n" + section;
-    }
-
-    /** 已启用外部标准 ACP Agent 的提示词段；无可用外部代理时返回空串。 */
-    public static String externalPeersSection(List<AcpPeer> peers) {
-        List<AcpPeer> valid = peers == null ? List.of() : peers.stream()
-                .filter(p -> p != null && p.getPeerKey() != null && !p.getPeerKey().isBlank())
-                .toList();
-        if (valid.isEmpty()) {
-            return "";
-        }
-        String lines = valid.stream().map(TeamPromptComposer::describeExternalPeer).collect(Collectors.joining("\n"));
-        return String.format("""
-                #### **EXTERNAL ACP AGENTS**
-                - You can delegate tasks to the enabled external coding agents below via `call_sub_agent` with `peerKey` (mutually exclusive with local `agentId`); repeated calls to the same `peerKey` within the same session automatically reuse the remote context.
-                - Use only the enabled `peerKey` values listed below; never fabricate a non-existent `peerKey`.
-
-                ### EXTERNAL ACP ROSTER
-                %s
-                """, lines).trim();
-    }
-
-    private static String describeExternalPeer(AcpPeer peer) {
-        String name = peer.getName() == null || peer.getName().isBlank() ? peer.getPeerKey() : peer.getName().trim();
-        String desc = peer.getDescription() == null || peer.getDescription().isBlank() ? "none" : peer.getDescription().trim();
-        String model = peer.effectiveDefaultModel();
-        if (model != null) {
-            return String.format("- peerKey: %s | name: %s | model: %s | description: %s",
-                    peer.getPeerKey(), name, model, desc);
-        }
-        return String.format("- peerKey: %s | name: %s | description: %s", peer.getPeerKey(), name, desc);
     }
 
     /**

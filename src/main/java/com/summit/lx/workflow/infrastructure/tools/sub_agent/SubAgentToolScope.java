@@ -88,6 +88,10 @@ public class SubAgentToolScope {
         if (callerPermissionMode(toolExecution) != AgentPermissionMode.READ_ONLY_REVIEW) {
             return null;
         }
+        if (agent.isExternal()) {
+            return ToolExecuteResult.err("Cannot delegate to an external ACP agent while running in Read-Only mode: "
+                    + "remote permissions are not enforced locally and read-only safety cannot be guaranteed; use a read-only local agent instead");
+        }
         AgentPermissionMode targetMode = AgentPermissionMode.ownMode(agent.getPermissionMode(),
                 agent.getFollowDefaultPermission());
         if (targetMode == null || targetMode == AgentPermissionMode.READ_ONLY_REVIEW) {

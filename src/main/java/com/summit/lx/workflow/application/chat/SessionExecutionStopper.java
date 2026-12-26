@@ -1,6 +1,8 @@
 package com.summit.lx.workflow.application.chat;
 
 import com.summit.core.runtime.loop.ExecutionControl;
+import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.agent.domain.repository.AgentRepository;
 import com.summit.lx.execution.domain.model.Execution;
 import com.summit.lx.execution.domain.repository.ExecutionRepository;
 import com.summit.lx.session.domain.model.Session;
@@ -32,6 +34,8 @@ public class SessionExecutionStopper {
 
     @Autowired(required = false)
     private AcpClient externalAcpClient;
+    @Autowired(required = false)
+    private AgentRepository agentRepository;
 
     public void stop(long rootSessionId) {
         Set<String> executionIds;
@@ -117,10 +121,21 @@ public class SessionExecutionStopper {
         if (externalAcpClient == null) {
             return false;
         }
-        String peerKey = sessions.findById(childSessionId)
-                .map(Session::getExternalPeerKey)
-                .filter(k -> k != null && !k.isBlank())
-                .orElse(null);
+        Session child = sessions.findById(childSessionId).orElse(null);
+        if (child == null) {
+            return false;
+        }
+        String peerKey = null;
+        if (child.getAgentId() != null && agentRepository != null) {
+            peerKey = agentRepository.findById(child.getAgentId())
+                    .filter(Agent::isExternal)
+                    .map(Agent::getExternalPeerKey)
+                    .filter(k -> k != null && !k.isBlank())
+                    .orElse(null);
+        }
+        if (peerKey == null && child.getExternalPeerKey() != null && !child.getExternalPeerKey().isBlank()) {
+            peerKey = child.getExternalPeerKey();
+        }
         if (peerKey == null) {
             return false;
         }

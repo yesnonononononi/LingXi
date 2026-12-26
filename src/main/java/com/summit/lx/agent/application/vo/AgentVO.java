@@ -47,7 +47,7 @@ public class AgentVO {
 
     /** 是否为系统内置智能体。 */
     public boolean isSystem() {
-        return AgentKind.SYSTEM.name().equals(kind) || (kind == null && builtinKey != null);
+        return AgentKind.SYSTEM.name().equals(kind);
     }
 
     /** 是否为内置默认智能体：与领域模型 {@link Agent#isBuiltinDefault()} 同源。 */

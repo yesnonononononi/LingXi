@@ -71,7 +71,7 @@ public class ExternalAgentSyncService implements ApplicationRunner {
                 .requireSkills(List.of())
                 .followDefaultModel(false)
                 .followDefaultPermission(true)
-                .delegatable(false)
+                .delegatable(peer.isEnabled())
                 .status(peer.isEnabled() ? Agent.STATUS_ENABLED : 0)
                 .build();
         agentRepository.save(created);

@@ -84,9 +84,9 @@ class QaToolDefinitionAndPromptTest {
 
         Set<String> required = new TreeSet<>();
         schema.get("required").forEach(node -> required.add(node.asText()));
-        assertEquals(Set.of("task"), required);
+        assertEquals(Set.of("agentId", "task"), required);
         assertTrue(schema.get("properties").get("agentId") != null);
-        assertTrue(schema.get("properties").get("peerKey") != null);
+        assertTrue(schema.get("properties").get("peerKey") == null);
         assertFalse(schema.get("additionalProperties").asBoolean(true));
     }
 

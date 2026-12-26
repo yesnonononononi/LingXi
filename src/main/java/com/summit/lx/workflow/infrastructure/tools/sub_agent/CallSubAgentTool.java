@@ -40,15 +40,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * 委派工具：统一承载「本地子 Agent 协作式异步委派（{@code agentId}）」与
- * 「已启用外部标准 ACP Agent 委派（{@code peerKey}）」，两个目标字段互斥。
+ * 委派工具：统一按 {@code agentId} 承载协作式异步委派。
  *
- * <p>本地分支的目标来源有且只有两种，互斥且各有权威：<b>团队会话</b>取团队名单（团队成员不必标记通用）；
- * <b>非团队会话</b>取通用子代理池（{@code agent.delegatable = true}）。判定收在
- * {@link SubAgentToolScope#validateDelegationTarget} 一处，本类不再写第二份。</p>
- *
- * <p>外部 ACP 分支经 {@link AcpPeerRegistryService} 准入校验后，由 {@link ExternalAsyncDelegationSubmitter}
- * 异步提交到独立子会话，通过标准 ACP（stdio）按需拉起并复用外部子进程与远端会话上下文。</p>
+ * <p>目标资格判定收在 {@link SubAgentToolScope#validateDelegationTarget} 一处（团队会话取团队名单、
+ * 非团队会话取通用子代理池），通过后按 {@code targetAgent.isExternal()} 内部路由：
+ * 本地智能体走 {@link AsyncDelegationSubmitter}，外部 ACP 智能体走
+ * {@link ExternalAsyncDelegationSubmitter}，上游与下游子会话均统一使用 {@code agentId}。</p>
  *
  * NOTICE: The delegated task will be injected into the target context as a {@link UserMessageEntity}
  */
@@ -59,24 +56,20 @@ import org.springframework.stereotype.Component;
     name = ToolCatalog.CALL_SUB_AGENT,
     executor = CallSubAgentTool.class,
     description = """
-        Delegate one well-scoped task to a configured teammate (agentId) or an enabled external ACP agent (peerKey; mutually exclusive with agentId).
-        Both local teammates and external ACP agents are accepted immediately and run asynchronously in their own sub-session so you can keep working or end the turn and receive a system completion notification.
+        Delegate one well-scoped task to a configured teammate or general-purpose sub-agent by agentId (both local and external ACP agents are routed transparently by agentId).
+        Delegated agents are accepted immediately and run asynchronously in their own sub-session so you can keep working or end the turn and receive a system completion notification.
         Verify workspace artifacts and validation records yourself; email (send_mail_to_agent) is supplementary and is not the basis for acceptance.
         Require a changed-file list, actual validation commands and results, and unresolved items. If delivery is empty or unclear, inspect files and run checks yourself; if there is no usable output or the delegate fails, complete the work or re-delegate with this explicit format.
-        Repeated calls to the same peerKey in this session reuse its child sub-session, external subprocess, and remote session context.
-        By default a call reuses the target's latest sub-session in this conversation (keeping its history). Pass newSession=true to start a fresh parallel sub-session for the same target: it carries no prior history and its session name is numbered like "Agent (1)", "Agent (2)". Use newSession=true when the target already has a running sub-session and you need another one.
+        By default a call reuses the target's latest sub-session in this conversation (keeping its history/remote context). Pass newSession=true to start a fresh parallel sub-session for the same target: it carries no prior history and its session name is numbered like "Agent (1)", "Agent (2)". Use newSession=true when the target already has a running sub-session and you need another one.
         """,
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "agentId", value = @Value(
                 type = ValueType.INTEGER,
-                description = "Local agent id from the commander's teammate list (mutually exclusive with peerKey).")),
-            @ToolProperty(key = "peerKey", value = @Value(
-                type = ValueType.STRING,
-                description = "Enabled external ACP agent peerKey (mutually exclusive with agentId).")),
+                description = "Target agent id from the teammate list or delegation targets.")),
             @ToolProperty(key = "task", value = @Value(
                 type = ValueType.STRING,
-                description = "A concrete, self-contained task for the teammate or external agent.")),
+                description = "A concrete, self-contained task for the teammate or sub-agent.")),
             @ToolProperty(key = "prompt", value = @Value(
                 type = ValueType.STRING,
                 description = "Relevant context, constraints and expected output format.")),
@@ -90,7 +83,7 @@ import org.springframework.stereotype.Component;
                 type = ValueType.BOOLEAN,
                 description = "Start a fresh sub-session instead of reusing the target's latest one (default false). A fresh sub-session carries no prior history and is numbered in its session name."))
         },
-        required = {"task"},
+        required = {"agentId", "task"},
         additionalProperties = OptionalBoolean.FALSE),
     concurrentPolicy = ConcurrentPolicy.CONCURRENT,
     hasSideEffects = true,
@@ -163,19 +156,33 @@ public class CallSubAgentTool implements ToolExecutor {
             if (argument.getTask() == null || argument.getTask().isBlank()) {
                 return ToolExecuteResult.err("Delegated task description is required");
             }
-            boolean hasPeerKey = argument.getPeerKey() != null && !argument.getPeerKey().isBlank();
-            boolean hasAgentId = argument.getAgentId() != null;
-            if (hasPeerKey && hasAgentId) {
-                return ToolExecuteResult.err("agentId and peerKey cannot both be specified; provide only one");
+            Long agentId = argument.getAgentId();
+            if (agentId == null) {
+                return ToolExecuteResult.err("Target agent (agentId) must be specified");
             }
-            if (!hasPeerKey && !hasAgentId) {
-                return ToolExecuteResult.err("Target agent (agentId or peerKey) must be specified");
+            AgentVO agent = agentService.findById(agentId).getData();
+            if (agent == null) {
+                return ToolExecuteResult.err("Specified agent not found: " + agentId);
             }
+
+            Long teamId = toolScope.resolveTeamId(toolExecution);
+            TeamVO team = null;
+            if (teamId != null) {
+                team = teamService.findById(teamId).getData();
+                if (team == null) {
+                    return ToolExecuteResult.err("Specified team not found: " + teamId);
+                }
+            }
+            ToolExecuteResult targetError = toolScope.validateDelegationTarget(agent, team, toolExecution);
+            if (targetError != null) {
+                return targetError;
+            }
+
             String workDir = resolveWorkDir(argument.getWorkDir(), toolExecution);
-            if (hasPeerKey) {
-                return delegateExternal(toolExecution, argument, workDir);
+            if (agent.isExternal()) {
+                return delegateExternal(toolExecution, argument, agent, workDir);
             }
-            return delegateLocal(toolExecution, argument, workDir);
+            return executeChildAsync(toolExecution, argument, agent, team, workDir);
         } catch (ClientException e) {
             return ToolExecuteResult.err(e.getMessage());
         } catch (Exception e) {
@@ -185,18 +192,14 @@ public class CallSubAgentTool implements ToolExecutor {
 
     private ToolExecuteResult delegateExternal(ToolExecution toolExecution,
                                                CallSubAgentToolArgument argument,
+                                               AgentVO agent,
                                                String workDir) {
-        // 只读父执行一律不得委派外部 ACP：远端 Agent 的档位不由本机约束，无法保证本轮只读。
-        if (toolScope.callerPermissionMode(toolExecution) == AgentPermissionMode.READ_ONLY_REVIEW) {
-            return ToolExecuteResult.err("Cannot delegate to an external ACP agent while running in Read-Only mode: "
-                    + "remote permissions are not enforced locally and read-only safety cannot be guaranteed; use a read-only local agent instead");
-        }
         if (acpPeerRegistryService == null || externalAsyncDelegationSubmitter == null) {
             return ToolExecuteResult.err("External ACP delegation is not enabled");
         }
         AcpPeer peer;
         try {
-            peer = acpPeerRegistryService.requireDelegatable(argument.getPeerKey());
+            peer = acpPeerRegistryService.requireDelegatable(agent.getExternalPeerKey());
         } catch (ClientException e) {
             return ToolExecuteResult.err(e.getMessage());
         }
@@ -208,7 +211,7 @@ public class CallSubAgentTool implements ToolExecutor {
         String parentCwd = toolScope.resolveParentCwd(rootSessionId);
         boolean newSession = Boolean.TRUE.equals(argument.getNewSession());
         synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
-            SubSessionTarget target = subSessionResolver.resolveExternal(rootSessionId, peer, newSession);
+            SubSessionTarget target = subSessionResolver.resolve(rootSessionId, agent, newSession);
             Long numericSubSessionId = target.numericSubSessionId();
             argument.setSubSessionId(target.subSessionId());
 
@@ -223,15 +226,15 @@ public class CallSubAgentTool implements ToolExecutor {
                 return ToolExecuteResult.err(e.getMessage()
                         + "; this external agent already has a running task; pass newSession=true to start a parallel sub-session");
             }
-            // 建行前移到工具内（持根控制锁）：序号分配、唯一索引与回执三者对齐，失败就地报回模型。
+            // 建行统一走通用子会话 agent_id 链路，下游无感知。
             if (!target.reused()) {
                 try {
-                    subSessionResolver.createExternalSubSession(numericSubSessionId, rootSessionId, parentCwd, peer,
+                    subSessionResolver.createSubSession(numericSubSessionId, rootSessionId, parentCwd, agent,
                             argument.getTask());
                 } catch (RuntimeException e) {
                     sessionExecutionRegistry.revokeChild(rootSessionId, numericSubSessionId, childExecutionIdStr);
-                    log.warn("外部子会话建行失败: rootSessionId={}, subSessionId={}, peerKey={}",
-                            rootSessionId, numericSubSessionId, peer.getPeerKey(), e);
+                    log.warn("外部子会话建行失败: rootSessionId={}, subSessionId={}, agentId={}",
+                            rootSessionId, numericSubSessionId, agent.getId(), e);
                     return ToolExecuteResult.err("Failed to create external sub-session: " + e.getMessage());
                 }
             }
@@ -244,42 +247,15 @@ public class CallSubAgentTool implements ToolExecutor {
             try {
                 externalAsyncDelegationSubmitter.submit(new ExternalAsyncDelegationTask(
                         rootSessionId, numericSubSessionId, parentCwd, rootExecutionId,
-                        parentTurnId, historyRevision, childExecutionId, target, peer,
+                        parentTurnId, historyRevision, childExecutionId, agent.getId(), target, peer,
                         argument.getTask(), argument.getPrompt(), workDir));
             } catch (RuntimeException e) {
-                log.warn("外部 ACP 委派提交失败，登记撤销由提交方负责: rootSessionId={}, subSessionId={}, peerKey={}, executionId={}",
-                        rootSessionId, numericSubSessionId, peer.getPeerKey(), childExecutionIdStr, e);
+                log.warn("外部 ACP 委派提交失败，登记撤销由提交方负责: rootSessionId={}, subSessionId={}, agentId={}, executionId={}",
+                        rootSessionId, numericSubSessionId, agent.getId(), childExecutionIdStr, e);
                 return ToolExecuteResult.err("Failed to submit external delegation: " + e.getMessage());
             }
-            return asyncResultRenderer.renderExternal(target.subSessionId(), peer.getPeerKey(), peer.getName());
+            return asyncResultRenderer.render(target.subSessionId(), agent.getId(), agent.getName());
         }
-    }
-
-    /** 本地子 Agent 入口编排：把模型参数校验成「可执行的委派」，任何一步不成立都在这里就地收口。 */
-    private ToolExecuteResult delegateLocal(ToolExecution toolExecution, CallSubAgentToolArgument argument,
-                                            String workDir) throws JsonProcessingException {
-        Long agentId = argument.getAgentId();
-        AgentVO agent = agentService.findById(agentId).getData();
-        if (agent == null) {
-            return ToolExecuteResult.err("Specified agent not found: " + agentId);
-        }
-
-        // 团队模式的目标来源是团队名单，非团队模式是「通用子代理池」：两条来源互斥，
-        // 判定收在 {@link SubAgentToolScope#validateDelegationTarget} 一处，不在本类再写一份。
-        Long teamId = toolScope.resolveTeamId(toolExecution);
-        TeamVO team = null;
-        if (teamId != null) {
-            team = teamService.findById(teamId).getData();
-            if (team == null) {
-                return ToolExecuteResult.err("Specified team not found: " + teamId);
-            }
-        }
-        ToolExecuteResult targetError = toolScope.validateDelegationTarget(agent, team, toolExecution);
-        if (targetError != null) {
-            return targetError;
-        }
-
-        return executeChildAsync(toolExecution, argument, agent, team, workDir);
     }
 
     /**

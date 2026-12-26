@@ -163,13 +163,16 @@ class CallSubAgentTeamResolutionTest {
 
     @Test
     void readOnlyCallerCannotDelegateToExternalAcpPeer() {
-        ToolExecution execution = mock(ToolExecution.class);
-        when(execution.getArgs()).thenReturn("{\"peerKey\":\"gemini\",\"task\":\"work\"}");
-        when(execution.getAttributes()).thenReturn(Map.of(
-                ExecutionAttributes.SESSION_ID, "42",
-                AgentPermissionMode.ATTRIBUTE_KEY, AgentPermissionMode.READ_ONLY_REVIEW.name()));
+        AgentVO external = new AgentVO();
+        external.setId(7L);
+        external.setName("Gemini CLI");
+        external.setKind("EXTERNAL");
+        external.setExternalPeerKey("gemini");
+        external.setDelegatable(true);
+        when(agents.findById(7L)).thenReturn(Result.success(external));
 
-        ToolExecuteResult result = tool().execute(execution);
+        ToolExecuteResult result = tool().execute(execution(Map.of(
+                AgentPermissionMode.ATTRIBUTE_KEY, AgentPermissionMode.READ_ONLY_REVIEW.name())));
 
         assertTrue(result.getToolOutput().contains("Cannot delegate to an external ACP agent"), result.getToolOutput());
     }

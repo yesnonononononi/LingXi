@@ -118,19 +118,19 @@ public class Agent {
     private Instant updateAt;
         private Instant createAt;
 
-    /** 返回归一后的智能体来源分类。 */
+    /** 返回智能体来源分类（缺省为 {@link AgentKind#CUSTOM}）。 */
     public AgentKind effectiveKind() {
-        return kind != null ? kind : AgentKind.fromRecord(null, builtinKey, externalPeerKey);
+        return kind == null ? AgentKind.CUSTOM : kind;
     }
 
     /** 是否为外部智能体：执行路由层的唯一分流判据。 */
     public boolean isExternal() {
-        return effectiveKind() == AgentKind.EXTERNAL;
+        return kind == AgentKind.EXTERNAL;
     }
 
     /** 是否为系统内置智能体。 */
     public boolean isSystem() {
-        return effectiveKind() == AgentKind.SYSTEM;
+        return kind == AgentKind.SYSTEM;
     }
 
     /** 是否为内置默认智能体：会话未指定执行体时唯一的执行体。 */
@@ -146,6 +146,7 @@ public class Agent {
         this.externalPeerKey = peerKey;
         this.name = (name == null || name.isBlank()) ? peerKey : name.trim();
         this.description = description == null ? "" : description.trim();
+        this.delegatable = enabled;
         this.status = enabled ? STATUS_ENABLED : 0;
         update();
     }

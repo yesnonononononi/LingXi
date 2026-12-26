@@ -3,11 +3,15 @@ package com.summit.lx.acp;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
+import com.summit.ddd.application.vo.Result;
 import com.summit.lx.acp.application.AcpPeerRegistryService;
 import com.summit.lx.acp.application.AcpPeerRegistryService.PeerView;
 import com.summit.lx.acp.application.AcpPeerRegistryService.SavePeerCommand;
 import com.summit.lx.acp.domain.AcpPeer;
 import com.summit.lx.acp.infrastructure.JsonAcpPeerRepository;
+import com.summit.lx.agent.application.service.AgentService;
+import com.summit.lx.agent.application.vo.AgentVO;
+import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.acp.application.port.AcpClient;
@@ -94,22 +98,32 @@ class AcpPeerRegistryAndDelegationTest {
                 "gemini", "Gemini CLI", "gemini", List.of("--experimental-acp"),
                 Map.of(), "Gemini 编码代理", null, "ASK_USER", true));
 
+        AgentVO externalAgent = new AgentVO();
+        externalAgent.setId(88L);
+        externalAgent.setName("Gemini CLI");
+        externalAgent.setKind(AgentKind.EXTERNAL.name());
+        externalAgent.setExternalPeerKey("gemini");
+        externalAgent.setDelegatable(true);
+        AgentService agentService = mock(AgentService.class);
+        when(agentService.findById(88L)).thenReturn(Result.success(externalAgent));
+
         SubSessionResolver subSessionResolver = mock(SubSessionResolver.class);
-        when(subSessionResolver.resolveExternal(eq(42L), any(), anyBoolean())).thenReturn(SubSessionTarget.fresh("90001"));
+        when(subSessionResolver.resolve(eq(42L), eq(externalAgent), anyBoolean())).thenReturn(SubSessionTarget.fresh("90001"));
         SessionExecutionRegistry executionRegistry = mock(SessionExecutionRegistry.class);
         when(executionRegistry.registerPendingChild(eq(42L), eq(90001L), any(), eq("1001"))).thenReturn(true);
         ExternalAsyncDelegationSubmitter externalSubmitter = mock(ExternalAsyncDelegationSubmitter.class);
         AsyncDelegationResultRenderer renderer = new AsyncDelegationResultRenderer(MAPPER);
 
         SubAgentToolScope scope = mock(SubAgentToolScope.class);
+        when(scope.resolveTeamId(any())).thenReturn(null);
         when(scope.resolveRootSessionId(any())).thenReturn(42L);
         when(scope.resolveParentCwd(42L)).thenReturn("/repo");
         CallSubAgentTool tool = new CallSubAgentTool(
-                MAPPER, null, null, null, subSessionResolver, executionRegistry, scope, null,
+                MAPPER, agentService, null, null, subSessionResolver, executionRegistry, scope, null,
                 renderer, registry, externalSubmitter);
 
         ToolExecution execution = mock(ToolExecution.class);
-        when(execution.getArgs()).thenReturn("{\"peerKey\":\"gemini\",\"task\":\"fix bug\",\"workDir\":\"/repo\"}");
+        when(execution.getArgs()).thenReturn("{\"agentId\":88,\"task\":\"fix bug\",\"workDir\":\"/repo\"}");
         when(execution.getExecutionId()).thenReturn("1001");
         when(execution.getAttributes()).thenReturn(Map.of(ExecutionAttributes.SESSION_ID, "42"));
         when(execution.getEventMetaData()).thenReturn(Map.of());
@@ -118,11 +132,12 @@ class AcpPeerRegistryAndDelegationTest {
         assertTrue(result.isSuccess());
         assertTrue(result.getToolOutput().contains("\"runtimeMode\":\"ASYNC\""));
         assertTrue(result.getToolOutput().contains("\"subSessionId\":\"90001\""));
-        assertTrue(result.getToolOutput().contains("\"peerKey\":\"gemini\""));
+        assertTrue(result.getToolOutput().contains("\"agentId\":88"));
         verify(externalSubmitter).submit(argThat(task ->
                 task.rootSessionId().equals(42L)
                         && task.numericSubSessionId().equals(90001L)
                         && task.rootExecutionId().equals(1001L)
+                        && Long.valueOf(88L).equals(task.agentId())
                         && task.peer().getPeerKey().equals("gemini")
                         && task.peer().effectivePermissionPolicy() == AcpPeer.PermissionPolicy.ASK_USER));
     }
@@ -159,14 +174,14 @@ class AcpPeerRegistryAndDelegationTest {
     @Test
     void externalAsyncAcceptanceReceiptMatchesFrontendContract() throws Exception {
         AsyncDelegationResultRenderer renderer = new AsyncDelegationResultRenderer(MAPPER);
-        var result = renderer.renderExternal("2000123456", "antigravity", "Google Antigravity");
+        var result = renderer.render("2000123456", 88L, "Google Antigravity");
         assertTrue(result.isSuccess());
         var json = MAPPER.readTree(result.getToolOutput());
         assertEquals("ASYNC", json.get("runtimeMode").asText());
         assertTrue(json.get("delegated").asBoolean());
         assertEquals("2000123456", json.get("subSessionId").asText());
-        assertEquals("antigravity", json.get("peerKey").asText());
+        assertEquals(88L, json.get("agentId").asLong());
         assertEquals("Google Antigravity", json.get("agentName").asText());
-        assertFalse(json.has("agentId"), "外部代理回执不得混入本地 agentId");
+        assertFalse(json.has("peerKey"), "统一委派回执不再暴露 peerKey 双轨");
     }
 }
