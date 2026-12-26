@@ -14,7 +14,6 @@ import com.summit.lx.toolcall.domain.repo.ToolCallRepository;
 import com.summit.lx.turn.domain.repo.ChatTurnRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -53,8 +52,7 @@ public class SessionDataPurger {
     private final SessionDraftStore drafts;
     private final SessionDraftImageStore draftImages;
     private final SessionAttachmentStore sessionAttachments;
-    @Autowired(required = false)
-    private ApplicationEventPublisher eventPublisher;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 清理这批会话的附属数据。
@@ -112,9 +110,7 @@ public class SessionDataPurger {
     }
 
     private void publishPurged(List<Long> ids) {
-        if (eventPublisher != null) {
-            eventPublisher.publishEvent(new SessionsPurgedEvent(ids));
-        }
+        eventPublisher.publishEvent(new SessionsPurgedEvent(ids));
     }
 
     /** 草稿图片与会话附件按会话整目录删：会话没了，它们就再没有读者。 */

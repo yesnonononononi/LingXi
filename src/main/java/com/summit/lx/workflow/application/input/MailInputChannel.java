@@ -60,13 +60,30 @@ public class MailInputChannel implements PendingInputChannel<EmailMessageVO> {
         }
         Long mailbox = ExecutionAttributes.mailboxSessionId(InputAutomationPolicy.attributes(execution));
         Long ownerSessionId = ExecutionAttributes.mailboxOwnerSessionId(InputAutomationPolicy.attributes(execution));
+        return claimItems(mailbox, ownerSessionId, items, execution.getId());
+    }
+
+    /**
+     * 外部 ACP 指挥者根会话的邮件认领入口：不依赖框架 {@link Execution} 检查点，
+     * 按根会话邮箱拉取未交付邮件，并以 {@code claimExecutionId} 逐条认领投递权。
+     */
+    public List<EmailMessageVO> pollPendingItems(long rootSessionId, String claimExecutionId) {
+        List<EmailMessageVO> items = emails.pendingItemsUndelivered(rootSessionId, rootSessionId);
+        if (items == null || items.isEmpty()) {
+            return List.of();
+        }
+        return claimItems(rootSessionId, rootSessionId, items, claimExecutionId);
+    }
+
+    private List<EmailMessageVO> claimItems(Long mailbox, Long ownerSessionId,
+                                            List<EmailMessageVO> items, String claimExecutionId) {
         List<EmailMessageVO> claimed = new ArrayList<>();
         for (EmailMessageVO item : items) {
-            if (item.getId() == null) {
+            if (item == null || item.getId() == null) {
                 continue;
             }
             // 逐条认领：拿不到投递权（已交付，或别人持有有效租约）就绝不注入，避免两份上下文各投一次。
-            if (emails.claimDelivery(item.getId(), execution.getId())) {
+            if (emails.claimDelivery(item.getId(), claimExecutionId)) {
                 claimed.add(item);
             }
         }

@@ -6,6 +6,8 @@ import com.summit.core.agent.Execution;
 import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.execution.ExecutionStatusCodes;
+import com.summit.lx.session.domain.repo.SessionRepository;
+import com.summit.lx.team.application.service.TeamService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -39,7 +41,7 @@ class CommanderMailWakeServiceWakeTest {
     private final CommanderMailWakeService service = new CommanderMailWakeService(
             new StaticListableBeanFactory(Map.of("executions", rootExecutions))
                     .getBeanProvider(ExecutionRepository.class),
-            wakeups, unfinished);
+            wakeups, unfinished, mock(SessionRepository.class), mock(TeamService.class));
 
     @Test
     @DisplayName("回信到达：只唤醒收件子会话里挂起的那一个执行")

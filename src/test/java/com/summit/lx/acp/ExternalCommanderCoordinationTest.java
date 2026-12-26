@@ -3,6 +3,7 @@ package com.summit.lx.acp;
 import com.summit.core.agent.ExecutionState;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.runtime.loop.ExecutionRepository;
+import com.summit.ddd.application.vo.Result;
 import com.summit.lx.acp.application.AcpPeerRegistryService;
 import com.summit.lx.acp.application.port.AcpClient;
 import com.summit.lx.acp.infrastructure.JsonAcpPeerRepository;
@@ -11,10 +12,10 @@ import com.summit.lx.email.application.command.MailSendContext;
 import com.summit.lx.email.application.service.EmailService;
 import com.summit.lx.email.application.vo.EmailMessageVO;
 import com.summit.lx.email.domain.repository.EmailMessageReceiptRepository;
+import com.summit.lx.email.domain.repository.EmailMessageRepository;
 import com.summit.lx.execution.ExecutionStatusCodes;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.repo.SessionRepository;
-import com.summit.ddd.application.vo.Result;
 import com.summit.lx.team.application.service.TeamService;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.turn.domain.repo.ChatTurnRepository;
@@ -23,6 +24,7 @@ import com.summit.lx.workflow.application.chat.PreparedChatExecutor;
 import com.summit.lx.workflow.application.chat.RequestPreparer;
 import com.summit.lx.workflow.application.chat.RuntimeContext;
 import com.summit.lx.workflow.application.input.CommanderMailWakeService;
+import com.summit.lx.workflow.application.input.ExternalAutoRoundPolicy;
 import com.summit.lx.workflow.application.input.InputAutomationPolicy;
 import com.summit.lx.workflow.application.input.InputTurnAdmission;
 import com.summit.lx.workflow.application.input.InputTurnContinuation;
@@ -35,12 +37,15 @@ import com.summit.lx.workflow.infrastructure.lifecycle.SubAgentCompleteNotifier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.nio.file.Path;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -49,7 +54,8 @@ import static org.mockito.Mockito.*;
 
 /**
  * 外部 ACP 指挥者协同贯通测试：
- * 覆盖无框架检查点文件时的统一根归属解析（发信 + 完工提醒）、外部自动续跑上限（MAX_AUTO_ROUNDS）与人工重置、
+ * 覆盖无框架检查点文件时的统一根归属解析（发信 + 完工提醒 + 遗弃提醒）、
+ * 认领与回执落库执行 ID 一致性、外部自动续跑上限（MAX_AUTO_ROUNDS）与人工重置、
  * 以及 supportsMcpHttp 跨重启持久化。
  */
 class ExternalCommanderCoordinationTest {
@@ -88,7 +94,7 @@ class ExternalCommanderCoordinationTest {
 
         EmailService emailService = mock(EmailService.class);
         SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(
-                frameworkProvider, emailService, mock(SubAgentChangeDigest.class), wakeService);
+                emailService, mock(SubAgentChangeDigest.class), wakeService);
 
         notifier.notifyExternalCommander(5001L, 100L, 901L, 9001L, "agy", "Antigravity",
                 ExecutionState.COMPLETED, null, "子任务已完成");
@@ -98,22 +104,30 @@ class ExternalCommanderCoordinationTest {
                 contains("子任务已完成"),
                 eq(new MailSendContext(100L, 300L, 901L, 200L)),
                 eq("sub-agent-finished:9001:300"));
+
+        notifier.notifyAbandoned(5001L, 902L);
+        verify(emailService).sendMailOnce(
+                eq(new MailRecipient(100L, 300L)),
+                contains("902"),
+                eq(new MailSendContext(100L, 300L, 100L, 200L)),
+                eq("sub-agent-abandoned:5001:902"));
     }
 
     @Test
-    void continueExternalTurnEnforcesMaxAutoRoundsAndResetsAfterHumanTurn() {
+    void continueExternalTurnMatchesClaimAndDeliveryExecutionIdAndEnforcesMaxAutoRounds() {
         com.summit.lx.execution.domain.repository.ExecutionRepository executions =
                 mock(com.summit.lx.execution.domain.repository.ExecutionRepository.class);
-        com.summit.lx.execution.domain.model.Execution prevRow = new com.summit.lx.execution.domain.model.Execution();
-        prevRow.setId(5001L);
-        prevRow.setSessionId(100L);
-        prevRow.setStatus(ExecutionStatusCodes.COMPLETED);
-        when(executions.findById(5001L)).thenReturn(Optional.of(prevRow));
+        com.summit.lx.execution.domain.model.Execution prevSummary = new com.summit.lx.execution.domain.model.Execution();
+        prevSummary.setId(5001L);
+        prevSummary.setSessionId(100L);
+        prevSummary.setStatus(ExecutionStatusCodes.COMPLETED);
+        when(executions.findCheckpointSummary(5001L)).thenReturn(Optional.of(prevSummary));
         when(executions.findUnfinishedBySessions(List.of(100L))).thenReturn(List.of());
         when(executions.findLatestBySessionAndStatus(List.of(100L))).thenReturn(List.of());
 
         Session session = mock(Session.class);
         when(session.getId()).thenReturn(100L);
+        when(session.ownerRootSessionId()).thenReturn(100L);
         when(session.getTeamId()).thenReturn(200L);
         SessionRepository sessions = mock(SessionRepository.class);
         when(sessions.findById(100L)).thenReturn(Optional.of(session));
@@ -125,6 +139,9 @@ class ExternalCommanderCoordinationTest {
         PendingTaskService pendingChats = mock(PendingTaskService.class);
         when(pendingChats.deferAutomatic(anyLong(), anyLong())).thenReturn(false);
 
+        // 模拟真实 email_message_receipt 表的归属校验：markDelivered 仅在 claim_execution_id 严格一致时落库。
+        Map<Long, String> claimedHolderByMailId = new ConcurrentHashMap<>();
+        Set<Long> deliveredMailIds = ConcurrentHashMap.newKeySet();
         AtomicLong mailSeq = new AtomicLong(10L);
         EmailService emailService = mock(EmailService.class);
         when(emailService.pendingItemsUndelivered(100L, 100L)).thenAnswer(inv -> {
@@ -136,11 +153,26 @@ class ExternalCommanderCoordinationTest {
                     .build();
             return List.of(vo);
         });
-        when(emailService.claimDelivery(anyLong(), anyString())).thenReturn(true);
+        when(emailService.claimDelivery(anyLong(), anyString())).thenAnswer(inv -> {
+            Long mailId = inv.getArgument(0);
+            String claimExecId = inv.getArgument(1);
+            claimedHolderByMailId.put(mailId, claimExecId);
+            return true;
+        });
 
         EmailMessageReceiptRepository receipts = mock(EmailMessageReceiptRepository.class);
-        PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
-        when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(receipts.markDelivered(anyCollection(), anyString(), eq(100L), any())).thenAnswer(inv -> {
+            Collection<Long> ids = inv.getArgument(0);
+            String execId = inv.getArgument(1);
+            Set<Long> confirmed = new LinkedHashSet<>();
+            for (Long id : ids) {
+                if (execId.equals(claimedHolderByMailId.get(id)) && deliveredMailIds.add(id)) {
+                    confirmed.add(id);
+                }
+            }
+            return confirmed;
+        });
+        EmailMessageRepository messages = mock(EmailMessageRepository.class);
 
         AtomicLong execSeq = new AtomicLong(6000L);
         RequestPreparer preparer = mock(RequestPreparer.class);
@@ -162,22 +194,31 @@ class ExternalCommanderCoordinationTest {
             return null;
         }).when(executor).submitAsync(any());
 
+        MailInputChannel mailChannel = new MailInputChannel(emailService);
+        InputTurnAdmission admission = new InputTurnAdmission(
+                executor, turns, providerOf(mock(ExecutionRepository.class)), mailChannel, receipts, messages);
+        ExternalAutoRoundPolicy autoRounds = new ExternalAutoRoundPolicy();
         InputTurnContinuation continuation = new InputTurnContinuation(
-                executions, turns, registry, mock(MailInputChannel.class), mock(InputTurnAdmission.class),
+                executions, turns, registry, mailChannel, admission,
                 preparer, executor, providerOf(mock(InputWakeupService.class)), pendingChats,
-                sessions, emailService, receipts, txManager);
+                sessions, autoRounds);
 
-        // 连续 4 次外部唤醒：只允许前 MAX_AUTO_ROUNDS (3) 次真正受理，第 4 次被上限拦截。
+        // 连续 4 次外部唤醒：只允许前 MAX_AUTO_ROUNDS (3) 次真正受理，且每封邮件的回执都必须因执行 ID 一致而真正落库。
         for (int i = 0; i < InputAutomationPolicy.MAX_AUTO_ROUNDS + 1; i++) {
             continuation.continueExternalTurn(5001L);
         }
         verify(executor, times(InputAutomationPolicy.MAX_AUTO_ROUNDS)).submitAsync(any());
-        verify(receipts, times(InputAutomationPolicy.MAX_AUTO_ROUNDS)).markDelivered(anyCollection(), anyString(), eq(100L), any());
+        assertEquals(Set.of(11L, 12L, 13L), deliveredMailIds,
+                "认领与落库必须使用同一执行 ID（5001），回执才能真正写入 delivered_at");
+        verify(receipts, times(InputAutomationPolicy.MAX_AUTO_ROUNDS))
+                .markDelivered(anyCollection(), eq("5001"), eq(100L), any());
+        verify(messages, times(InputAutomationPolicy.MAX_AUTO_ROUNDS)).consumeByIds(anyCollection());
 
         // 人工发起新轮重置计数后，允许再次自动续跑。
-        continuation.resetExternalAutoRounds(100L);
+        autoRounds.reset(100L);
         continuation.continueExternalTurn(5001L);
         verify(executor, times(InputAutomationPolicy.MAX_AUTO_ROUNDS + 1)).submitAsync(any());
+        assertTrue(deliveredMailIds.contains(14L));
     }
 
     @Test
@@ -190,7 +231,7 @@ class ExternalCommanderCoordinationTest {
 
         AcpPeerRegistryService firstBoot = new AcpPeerRegistryService(repo, acpClient);
         AcpPeerRegistryService.PeerView created = firstBoot.create(new AcpPeerRegistryService.SavePeerCommand(
-                "antigravity", "Antigravity", "agy", List.of("acp"), java.util.Map.of(),
+                "antigravity", "Antigravity", "agy", List.of("acp"), Map.of(),
                 "desc", null, "AUTO_APPROVE", true));
         assertFalse(firstBoot.supportsMcpHttp("antigravity"));
 

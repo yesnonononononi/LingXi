@@ -8,9 +8,9 @@ import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.team.application.service.TeamService;
 import com.summit.lx.team.application.vo.TeamVO;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -26,6 +26,7 @@ import java.util.Optional;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class CommanderMailWakeService {
 
     /** 协作根执行的归属快照：会话、主理人角色 ID（裸根为 0）、团队 ID（非团队会话可空）。 */
@@ -38,26 +39,6 @@ public class CommanderMailWakeService {
     private final com.summit.lx.execution.domain.repository.ExecutionRepository unfinishedExecutions;
     private final SessionRepository sessionRepository;
     private final TeamService teamService;
-
-    @Autowired
-    public CommanderMailWakeService(ObjectProvider<ExecutionRepository> executionRepository,
-                                    InputWakeupService wakeups,
-                                    com.summit.lx.execution.domain.repository.ExecutionRepository unfinishedExecutions,
-                                    SessionRepository sessionRepository,
-                                    TeamService teamService) {
-        this.executionRepository = executionRepository;
-        this.wakeups = wakeups;
-        this.unfinishedExecutions = unfinishedExecutions;
-        this.sessionRepository = sessionRepository;
-        this.teamService = teamService;
-    }
-
-    /** 轻量单测构造重载（仅本地检查点场景）。 */
-    public CommanderMailWakeService(ObjectProvider<ExecutionRepository> executionRepository,
-                                    InputWakeupService wakeups,
-                                    com.summit.lx.execution.domain.repository.ExecutionRepository unfinishedExecutions) {
-        this(executionRepository, wakeups, unfinishedExecutions, null, null);
-    }
 
     /**
      * 根执行归属解析的单一入口：依次查本地框架检查点 → 业务 {@code execution.session_id} + {@code session} + {@code team}。
@@ -85,14 +66,14 @@ public class CommanderMailWakeService {
         if (sessionId == null) {
             return Optional.empty();
         }
-        Session session = sessionRepository == null ? null : sessionRepository.findById(sessionId).orElse(null);
+        Session session = sessionRepository.findById(sessionId).orElse(null);
         Long teamId = session == null ? null : session.getTeamId();
         Long roleId = resolveCommanderRole(session, teamId);
         return Optional.of(new RootIdentity(sessionId, roleId, teamId));
     }
 
     private Long resolveCommanderRole(Session session, Long teamId) {
-        if (teamId != null && teamService != null) {
+        if (teamId != null) {
             TeamVO team = teamService.findById(teamId).getData();
             if (team != null && team.getCommanderAgentId() != null) {
                 return team.getCommanderAgentId();

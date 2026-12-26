@@ -119,7 +119,7 @@ class InputSourceContractTest {
 
             InputTurnAdmission target = new InputTurnAdmission(executor, turns,
                     new StaticListableBeanFactory(Map.of("snapshots", snapshots))
-                            .getBeanProvider(ExecutionRepository.class), fixture.mail);
+                            .getBeanProvider(ExecutionRepository.class), fixture.mail, fixture.receipts, fixture.messageRows);
             ProxyFactory proxy = new ProxyFactory(target);
             proxy.addAdvice(new TransactionInterceptor(new DataSourceTransactionManager(fixture.dataSource),
                     new AnnotationTransactionAttributeSource()));
@@ -180,6 +180,7 @@ class InputSourceContractTest {
         private final ChatTurnMapper turnRows;
         private final ExecutionMapper executionRows;
         private final EmailService emails;
+        private final EmailMessageRepositoryImpl messageRows;
         private final EmailMessageReceiptRepository receipts;
         private final MailReceiptFlusher flusher;
         private final MailInputChannel mail;
@@ -200,7 +201,7 @@ class InputSourceContractTest {
             dataSource = source;
             turnRows = session.getMapper(ChatTurnMapper.class);
             executionRows = session.getMapper(ExecutionMapper.class);
-            EmailMessageRepositoryImpl messageRows = new EmailMessageRepositoryImpl(
+            messageRows = new EmailMessageRepositoryImpl(
                     session.getMapper(EmailMessageMapper.class));
             receipts = new EmailMessageReceiptRepositoryImpl(session.getMapper(EmailMessageReceiptMapper.class), new MailClaimLivenessFake());
             EmailServiceImpl target = new EmailServiceImpl(

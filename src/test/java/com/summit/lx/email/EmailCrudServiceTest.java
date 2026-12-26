@@ -39,6 +39,10 @@ import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.persistence.MyBatisTypeHandlers;
 import com.summit.lx.shared.support.H2TestDatabase;
 import com.summit.lx.workflow.application.input.MailInputChannel;
+import com.summit.lx.session.domain.repo.SessionRepository;
+import com.summit.lx.team.application.service.TeamService;
+import com.summit.lx.workflow.application.input.CommanderMailWakeService;
+import com.summit.lx.workflow.application.input.InputWakeupService;
 import com.summit.lx.workflow.infrastructure.lifecycle.SubAgentChangeDigest;
 import com.summit.lx.workflow.infrastructure.lifecycle.SubAgentCompleteNotifier;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.communication.EmailLoopInterceptor;
@@ -140,7 +144,11 @@ class EmailCrudServiceTest {
         ObjectProvider<ExecutionRepository> provider = mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(executions);
         when(executions.findById("900")).thenReturn(Optional.of(root));
-        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, service, mock(SubAgentChangeDigest.class));
+        CommanderMailWakeService wakeService = new CommanderMailWakeService(
+                provider, mock(InputWakeupService.class),
+                mock(com.summit.lx.execution.domain.repository.ExecutionRepository.class),
+                mock(SessionRepository.class), mock(TeamService.class));
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(service, mock(SubAgentChangeDigest.class), wakeService);
         String finalText = "验收报告：.lingxi/qa-report.md\n" + "验收证据与结论。".repeat(600);
         child.setAiMessage(AiMessageEntity.builder().text(finalText).thinking("不转交的思考内容").build());
         notifier.notifyCommander(child);
@@ -177,7 +185,11 @@ class EmailCrudServiceTest {
         ObjectProvider<ExecutionRepository> provider = mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(executions);
         when(executions.findById("900")).thenReturn(Optional.of(root));
-        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(provider, service, mock(SubAgentChangeDigest.class));
+        CommanderMailWakeService wakeService = new CommanderMailWakeService(
+                provider, mock(InputWakeupService.class),
+                mock(com.summit.lx.execution.domain.repository.ExecutionRepository.class),
+                mock(SessionRepository.class), mock(TeamService.class));
+        SubAgentCompleteNotifier notifier = new SubAgentCompleteNotifier(service, mock(SubAgentChangeDigest.class), wakeService);
         String finalText = "通用子代理交付完成。\n产物：.lingxi/solo-result.md";
         child.setAiMessage(AiMessageEntity.builder().text(finalText).build());
 

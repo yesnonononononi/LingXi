@@ -62,7 +62,8 @@ class InputTurnContinuationTest {
             mock(SessionAttachmentStore.class), mock(SessionRepository.class));
     private final InputTurnContinuation service = new InputTurnContinuation(executions, turns, registry, mail,
             admission, preparer, executor,
-            new StaticListableBeanFactory(Map.of("wakeups", wakeups)).getBeanProvider(InputWakeupService.class), pendingChats);
+            new StaticListableBeanFactory(Map.of("wakeups", wakeups)).getBeanProvider(InputWakeupService.class),
+            pendingChats, mock(SessionRepository.class), new ExternalAutoRoundPolicy());
 
     private RuntimeContext preparedContext() {
         RuntimeContext context = mock(RuntimeContext.class);

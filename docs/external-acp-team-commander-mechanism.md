@@ -75,10 +75,12 @@ sequenceDiagram
 1. **单一根归属解析入口**（`CommanderMailWakeService#resolveRoot`）：
    - 先查本地框架检查点；查不到时用业务仓储只读单列 `findSessionId(rootExecutionId)` → `Session` → `Team` 还原 `(sessionId, commanderRoleId, teamId)`；
    - `CommanderMailWakeService#rootSessionId`、`CommanderMailWakeService#commanderRoleId`（供 `SendMailToAgentTool` 使用）以及 `SubAgentCompleteNotifier#sendCommanderNotification`（供本地/外部子成员完工通知使用）三处共用同一入口。
-2. **统一续跑与门禁**（`InputWakeupService` → `InputTurnContinuation#continueExternalTurn`）：
+2. **统一续跑、同事务回执与门禁**（`InputWakeupService` → `InputTurnContinuation#continueExternalTurn` → `InputTurnAdmission#admitExternal`）：
    - `InputWakeupService` 在退出 `execution:<id>` 锁**之后**再调用 `continueExternalTurn`，与本地分支保持相同的锁获取顺序（先退出旧执行锁，再取 `session:` → `control:` 锁）；
-   - `InputTurnContinuation#continueExternalTurn` 与本地 `continueTurn` 共享同一套阻断检查、幂等 `commandId` 摘要、`MailInputChannel.continuationText` 文案格式化、`tryBeginAutomaticRoot` 与失败回滚；
-   - **自动续跑上限（`MAX_AUTO_ROUNDS = 3`）**：每次自动续跑受理成功递增 `externalAutoRounds[sessionId]`，达到上限即停止自动唤醒；用户发起新一轮人工对话时由 `ExternalRootExecutor` 清零，会话清理时随 `SessionsPurgedEvent` 清除。
+   - `InputTurnContinuation#continueExternalTurn` 先以只读投影 `findCheckpointSummary` 校验上一轮终态为 `COMPLETED`、且目标会话确为团队根会话，随后与本地 `continueTurn` 走**同一套参数化续跑骨架**（共享阻断检查、幂等 `commandId` 摘要、`MailInputChannel.continuationText`、`tryBeginAutomaticRoot` 与失败回滚）；
+   - **同事务回执一致性**：`MailInputChannel#pollPendingItems(rootSessionId, claimExecutionId)` 与 `InputTurnAdmission#admitExternal(..., claimExecutionId, ...)` 严格使用**同一个 `claimExecutionId`（上一轮根执行 ID）**，在同一事务内创建新轮、确认 `email_message_receipt.delivered_at` 并尽力将邮件展示态置为 `CONSUMED`；
+   - **自动续跑上限（`ExternalAutoRoundPolicy`，`MAX_AUTO_ROUNDS = 3`）**：每次自动续跑受理成功递增 `autoRoundsBySession[sessionId]`，达到上限即停止自动唤醒；用户发起新一轮人工对话时由 `ExternalRootExecutor` 清零，会话清理时随 `SessionsPurgedEvent` 清除；**计数仅驻留内存，进程重启后自动归零**；
+   - **暂停交互边界**：外部 ACP 协议不支持运行中挂起（`SUSPENDED` / `USER_PAUSED`），前端输入区已通过 `canPause = !isExternalAgent` 对外部指挥者隐藏暂停按钮，仅保留停止/取消（`session/cancel`）；被取消的外部执行终态为 `CANCELLED`，不会触发自动续跑。
 
 ---
 
@@ -87,6 +89,6 @@ sequenceDiagram
 - 能力探测与持久化：`src/main/java/com/summit/lx/acp/domain/AcpPeer.java`、`src/main/java/com/summit/lx/acp/infrastructure/AcpPeerPO.java`、`src/main/java/com/summit/lx/acp/infrastructure/JsonAcpPeerRepository.java`、`src/main/java/com/summit/lx/acp/application/AcpPeerRegistryService.java`
 - ACP 出站注入：`src/main/java/com/summit/lx/acp/application/port/AcpClient.java`、`src/main/java/com/summit/lx/workflow/infrastructure/acp/StdioAcpClient.java`
 - 回调 HTTP MCP 桥：`src/main/java/com/summit/lx/workflow/application/acp/ExternalTeamMcpRegistry.java`、`src/main/java/com/summit/lx/workflow/api/controller/ExternalTeamMcpController.java`、`src/main/java/com/summit/lx/remote/infrastructure/security/RemoteAuthFilter.java`
-- 外部指挥者执行、归属解析与唤醒：`src/main/java/com/summit/lx/workflow/application/chat/ExternalRootExecutor.java`、`src/main/java/com/summit/lx/workflow/application/chat/PreparedChatExecutor.java`、`src/main/java/com/summit/lx/workflow/application/input/CommanderMailWakeService.java`、`src/main/java/com/summit/lx/workflow/application/input/InputWakeupService.java`、`src/main/java/com/summit/lx/workflow/application/input/InputTurnContinuation.java`、`src/main/java/com/summit/lx/workflow/infrastructure/lifecycle/SubAgentCompleteNotifier.java`
+- 外部指挥者执行、归属解析与唤醒：`src/main/java/com/summit/lx/workflow/application/chat/ExternalRootExecutor.java`、`src/main/java/com/summit/lx/workflow/application/chat/PreparedChatExecutor.java`、`src/main/java/com/summit/lx/workflow/application/input/CommanderMailWakeService.java`、`src/main/java/com/summit/lx/workflow/application/input/ExternalAutoRoundPolicy.java`、`src/main/java/com/summit/lx/workflow/application/input/InputTurnAdmission.java`、`src/main/java/com/summit/lx/workflow/application/input/InputWakeupService.java`、`src/main/java/com/summit/lx/workflow/application/input/InputTurnContinuation.java`、`src/main/java/com/summit/lx/workflow/infrastructure/lifecycle/SubAgentCompleteNotifier.java`
 - 会话清理事件：`src/main/java/com/summit/lx/session/application/event/SessionsPurgedEvent.java`、`src/main/java/com/summit/lx/session/application/service/SessionDataPurger.java`
 - 准入校验与前端联动：`src/main/java/com/summit/lx/team/application/service/impl/TeamValidator.java`、`src/main/java/com/summit/lx/workflow/application/chat/RequestPreparer.java`、`frontend/src/services/acpPeers.ts`、`frontend/src/components/chat/TeamModal.vue`、`frontend/src/components/chat/ChatInputArea.vue`

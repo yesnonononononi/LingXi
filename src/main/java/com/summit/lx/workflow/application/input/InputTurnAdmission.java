@@ -3,15 +3,20 @@ package com.summit.lx.workflow.application.input;
 import com.summit.core.agent.Execution;
 import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.lx.email.application.vo.EmailMessageVO;
+import com.summit.lx.email.domain.repository.EmailMessageReceiptRepository;
+import com.summit.lx.email.domain.repository.EmailMessageRepository;
 import com.summit.lx.turn.domain.repo.ChatTurnRepository;
 import com.summit.lx.workflow.application.chat.PreparedChatExecutor;
 import com.summit.lx.workflow.application.chat.RuntimeContext;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 新轮与已投递邮件回执一起提交，重复检查不能创建第二轮。
@@ -21,8 +26,9 @@ import java.util.List;
  * <p>两件事必须在<b>同一个事务</b>里：创建新执行、把这一批邮件的回执落库。
  * 分开提交会出现「轮次建好了但回执没写」—— 下一轮把同一批邮件再注入一次。</p>
  *
- * <p>回执由 {@code LocalExecutionRepository#save} 的 flush 在本次事务内补写，
- * 因此本方法只做「登记已投递」这一内存动作，不自己写库。</p>
+ * <p>本地执行由 {@code LocalExecutionRepository#save} 的 flush 在本次事务内补写回执；
+ * 外部 ACP 指挥者不落框架检查点，由 {@link #admitExternal} 在同一事务里以与认领相同的
+ * {@code claimExecutionId} 直接确认交付回执并清理展示态。</p>
  *
  * <h2>顺序不可调换</h2>
  *
@@ -34,6 +40,7 @@ import java.util.List;
  * 以及回执表本身（同一封邮件只被认领一次）。因此重复调用 {@code admit} 只会返回
  * {@code null}，不会再建一轮。</p>
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class InputTurnAdmission {
@@ -41,6 +48,8 @@ public class InputTurnAdmission {
     private final ChatTurnRepository turns;
     private final ObjectProvider<ExecutionRepository> executions;
     private final MailInputChannel mailChannel;
+    private final EmailMessageReceiptRepository receipts;
+    private final EmailMessageRepository messages;
 
     @Transactional
     public RuntimeContext admit(RuntimeContext context, Execution previous, String commandId,
@@ -57,6 +66,38 @@ public class InputTurnAdmission {
         if (!mail.isEmpty()) {
             // 旧执行的回执清单必须落库：否则下一轮会把同一批再注入一次。
             executions.getObject().save(previous);
+        }
+        return admitted;
+    }
+
+    /**
+     * 外部 ACP 指挥者自动续跑受理：在同一事务内创建新轮与确认邮件交付回执。
+     *
+     * <p>{@code claimExecutionId} 必须与认领阶段传给 {@code claimDelivery} 的执行 ID 严格一致，
+     * 否则 {@code markDelivered} 的归属条件（{@code claim_execution_id = ?}）不会命中任何行。</p>
+     */
+    @Transactional
+    public RuntimeContext admitExternal(RuntimeContext context, String claimExecutionId, String commandId,
+                                        List<EmailMessageVO> mail, long sessionId) {
+        if (turns.findByCommandId(commandId).isPresent()) {
+            return null;
+        }
+        RuntimeContext admitted = executor.admit(context, commandId);
+        if (!mail.isEmpty()) {
+            List<Long> mailIds = mail.stream().map(EmailMessageVO::getId).toList();
+            Set<Long> confirmed = receipts.markDelivered(mailIds, claimExecutionId, sessionId, Instant.now());
+            if (confirmed.size() < mailIds.size()) {
+                log.error("外部指挥者邮件回执归属冲突，部分邮件未确认交付: claimExecutionId={}, expected={}, confirmed={}",
+                        claimExecutionId, mailIds, confirmed);
+            }
+            if (!confirmed.isEmpty()) {
+                try {
+                    messages.consumeByIds(confirmed);
+                } catch (RuntimeException failure) {
+                    log.warn("外部指挥者邮件展示态清理失败，回执不受影响: claimExecutionId={}, count={}, error={}",
+                            claimExecutionId, confirmed.size(), failure.toString());
+                }
+            }
         }
         return admitted;
     }

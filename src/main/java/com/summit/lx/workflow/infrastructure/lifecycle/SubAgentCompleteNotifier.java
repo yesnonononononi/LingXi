@@ -3,7 +3,6 @@ package com.summit.lx.workflow.infrastructure.lifecycle;
 import com.summit.core.agent.Execution;
 import com.summit.core.agent.ExecutionState;
 import com.summit.core.conversation.message.AiMessageEntity;
-import com.summit.core.runtime.loop.ExecutionRepository;
 import com.summit.lx.email.application.command.MailRecipient;
 import com.summit.lx.email.application.command.MailSendContext;
 import com.summit.lx.email.application.service.EmailService;
@@ -13,9 +12,8 @@ import com.summit.lx.shared.vo.block.ToolRequests;
 import com.summit.lx.workflow.application.input.CommanderMailWakeService;
 import com.summit.lx.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.lx.workflow.infrastructure.harness.ExecutionStateCodec;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -23,30 +21,12 @@ import java.util.Map;
 /** 完成提醒归属原根执行，不能因团队配置变更而换收件人。 */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class SubAgentCompleteNotifier {
 
-    private final ObjectProvider<ExecutionRepository> executionRepository;
     private final EmailService emailService;
     private final SubAgentChangeDigest changeDigest;
     private final CommanderMailWakeService commanderMailWakeService;
-
-    @Autowired
-    public SubAgentCompleteNotifier(ObjectProvider<ExecutionRepository> executionRepository,
-                                    EmailService emailService,
-                                    SubAgentChangeDigest changeDigest,
-                                    CommanderMailWakeService commanderMailWakeService) {
-        this.executionRepository = executionRepository;
-        this.emailService = emailService;
-        this.changeDigest = changeDigest;
-        this.commanderMailWakeService = commanderMailWakeService;
-    }
-
-    /** 轻量单测构造重载（仅本地检查点场景）。 */
-    public SubAgentCompleteNotifier(ObjectProvider<ExecutionRepository> executionRepository,
-                                    EmailService emailService,
-                                    SubAgentChangeDigest changeDigest) {
-        this(executionRepository, emailService, changeDigest, null);
-    }
 
     public void notifyCommander(Execution subExecution) {
         throwIf(subExecution == null || subExecution.getAgentRequest() == null, "子执行及其请求不能为空");
@@ -123,21 +103,11 @@ public class SubAgentCompleteNotifier {
     }
 
     private void sendCommanderNotification(CommanderNotice notice) {
-        Long commanderRoleId;
-        Long rootTeamId;
-        if (commanderMailWakeService != null) {
-            CommanderMailWakeService.RootIdentity identity = commanderMailWakeService
-                    .resolveRoot(notice.rootExecutionId())
-                    .orElseThrow(ClientException::new);
-            commanderRoleId = identity.commanderRoleId();
-            rootTeamId = identity.teamId();
-        } else {
-            Execution root = executionRepository.getObject().findById(String.valueOf(notice.rootExecutionId()))
-                    .orElseThrow(ClientException::new);
-            Map<String, Object> rootAttrs = root.getAgentRequest().runtimeParametersOrDefault().getAttributes();
-            commanderRoleId = ExecutionAttributes.mailboxRoleId(rootAttrs);
-            rootTeamId = ExecutionAttributes.readLong(rootAttrs, ExecutionAttributes.TEAM_ID);
-        }
+        CommanderMailWakeService.RootIdentity identity = commanderMailWakeService
+                .resolveRoot(notice.rootExecutionId())
+                .orElseThrow(ClientException::new);
+        Long commanderRoleId = identity.commanderRoleId();
+        Long rootTeamId = identity.teamId();
         throwIf(commanderRoleId == null, "协作根执行未绑定主理人");
         Long senderId = notice.explicitSenderAgentId() != null ? notice.explicitSenderAgentId() : commanderRoleId;
         Long teamId = notice.explicitTeamId() != null ? notice.explicitTeamId() : rootTeamId;
@@ -187,16 +157,15 @@ public class SubAgentCompleteNotifier {
 
     /** 未建立执行时仍先投递失败事实，根才能安全解除等待。 */
     public void notifyAbandoned(Long rootExecutionId, Long childSessionId) {
-        Execution root = executionRepository.getObject().findById(String.valueOf(rootExecutionId))
+        CommanderMailWakeService.RootIdentity identity = commanderMailWakeService
+                .resolveRoot(rootExecutionId)
                 .orElseThrow(ClientException::new);
-        Map<String, Object> attributes = root.getAgentRequest().runtimeParametersOrDefault().getAttributes();
-        Long commanderRoleId = ExecutionAttributes.mailboxRoleId(attributes);
+        Long commanderRoleId = identity.commanderRoleId();
         throwIf(commanderRoleId == null, "协作根执行未绑定主理人");
-        Long rootSessionId = ExecutionIdentity.sessionId(root);
+        long rootSessionId = identity.sessionId();
         emailService.sendMailOnce(new MailRecipient(rootSessionId, commanderRoleId),
                 "子会话 " + childSessionId + " 未能建立执行，请检查受理失败原因。",
-                new MailSendContext(rootSessionId, commanderRoleId, rootSessionId,
-                        ExecutionAttributes.readLong(attributes, ExecutionAttributes.TEAM_ID)),
+                new MailSendContext(rootSessionId, commanderRoleId, rootSessionId, identity.teamId()),
                 "sub-agent-abandoned:" + rootExecutionId + ":" + childSessionId);
     }
 

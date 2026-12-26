@@ -17,14 +17,13 @@ import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.turn.application.service.ChatTurnService;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry;
 import com.summit.lx.workflow.application.acp.ExternalTurnLifecycle;
-import com.summit.lx.workflow.application.input.InputTurnContinuation;
+import com.summit.lx.workflow.application.input.ExternalAutoRoundPolicy;
 import com.summit.lx.workflow.application.input.PendingInputTexts;
 import com.summit.lx.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.lx.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.lx.workflow.infrastructure.listener.agent.AgentEventListener;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation.ExternalTurnRecorder;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.web.context.WebServerApplicationContext;
 import org.springframework.boot.web.server.WebServer;
@@ -59,7 +58,7 @@ public class ExternalRootExecutor {
     @Autowired(required = false)
     private ExternalTeamMcpRegistry teamMcpRegistry;
     @Autowired(required = false)
-    private ObjectProvider<InputTurnContinuation> inputTurnContinuation;
+    private ExternalAutoRoundPolicy externalAutoRounds;
     @Autowired(required = false)
     private WebServerApplicationContext webServerContext;
     @Autowired(required = false)
@@ -142,8 +141,8 @@ public class ExternalRootExecutor {
 
             String promptText = extractPromptText(context);
             // 人工发起的新轮对话清零外部自动续跑计数，让用户始终能走回正常交互。
-            if (inputTurnContinuation != null && !promptText.startsWith(PendingInputTexts.CONTINUATION_HEADER)) {
-                inputTurnContinuation.ifAvailable(cont -> cont.resetExternalAutoRounds(rootSessionId));
+            if (externalAutoRounds != null && !promptText.startsWith(PendingInputTexts.CONTINUATION_HEADER)) {
+                externalAutoRounds.reset(rootSessionId);
             }
             AcpClient.PromptCommand promptCommand = new AcpClient.PromptCommand(
                     rootSessionId, sessionId, executionId, turnId,

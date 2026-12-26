@@ -14,6 +14,7 @@ import com.summit.lx.turn.domain.repo.ChatTurnRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,7 +50,8 @@ class SessionDeleteCascadeTest {
     private final SessionAttachmentStore sessionAttachments = mock(SessionAttachmentStore.class);
 
     private final SessionDataPurger purger = new SessionDataPurger(messages, turns, tasks, checklists, tokenAudits,
-            toolCalls, executions, contexts, images, drafts, draftImages, sessionAttachments);
+            toolCalls, executions, contexts, images, drafts, draftImages, sessionAttachments,
+            mock(ApplicationEventPublisher.class));
 
     @Test
     void purgesEveryStoreOwnedByTheSessionTree() {

@@ -2,6 +2,7 @@ package com.summit.lx.workflow.application.input;
 
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
@@ -24,6 +25,7 @@ import com.summit.lx.email.domain.repository.EmailRepository;
 import com.summit.lx.email.infrastructure.persistence.mapper.EmailMapper;
 import com.summit.lx.email.infrastructure.persistence.mapper.EmailMessageMapper;
 import com.summit.lx.email.infrastructure.persistence.mapper.EmailMessageReceiptMapper;
+import com.summit.lx.email.infrastructure.persistence.po.EmailMessageReceiptPO;
 import com.summit.lx.email.infrastructure.repository.EmailMessageReceiptRepositoryImpl;
 import com.summit.lx.email.infrastructure.repository.EmailMessageRepositoryImpl;
 import com.summit.lx.email.infrastructure.repository.EmailRepositoryImpl;
@@ -31,6 +33,7 @@ import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.shared.support.H2TestDatabase;
 import com.summit.lx.shared.support.SqlCaptureInterceptor;
 import com.summit.lx.turn.domain.repo.ChatTurnRepository;
+import com.summit.lx.workflow.application.chat.ExecutionContext;
 import com.summit.lx.workflow.application.chat.PreparedChatExecutor;
 import com.summit.lx.workflow.application.chat.RuntimeContext;
 import org.apache.ibatis.session.SqlSessionFactory;
@@ -305,7 +308,7 @@ class MailReceiptDeliveryGuardTest {
 
         InputTurnAdmission target = new InputTurnAdmission(executor, turns,
                 new StaticListableBeanFactory(Map.of("executions", executions))
-                        .getBeanProvider(ExecutionRepository.class), mail);
+                        .getBeanProvider(ExecutionRepository.class), mail, receiptRepository, messages);
         ProxyFactory proxy = new ProxyFactory(target);
         proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         ((InputTurnAdmission) proxy.getProxy()).admit(context, previous, "auto-input:order", batch);
@@ -535,10 +538,35 @@ class MailReceiptDeliveryGuardTest {
 
         InputTurnAdmission target = new InputTurnAdmission(executor, turns,
                 new StaticListableBeanFactory(Map.of("executions", executions))
-                        .getBeanProvider(ExecutionRepository.class), mail);
+                        .getBeanProvider(ExecutionRepository.class), mail, receiptRepository, messages);
         ProxyFactory proxy = new ProxyFactory(target);
         proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         return (InputTurnAdmission) proxy.getProxy();
+    }
+
+    @Test
+    @DisplayName("外部 ACP 指挥者同事务受理：认领与落库使用同一执行 ID，回执 delivered_at 真实落库且不再重复投递")
+    void externalCommanderAdmissionWritesReceiptInRealH2WithSameClaimExecutionId() {
+        EmailMessageVO sent = emails.sendMail(
+                new MailRecipient(SESSION_ID, AGENT_ID),
+                "外部指挥者队员交付",
+                new MailSendContext(SESSION_ID, 8L, SESSION_ID, null)).getData();
+        List<EmailMessageVO> claimed = mail.pollPendingItems(SESSION_ID, PREVIOUS_EXECUTION_ID);
+        assertEquals(List.of(sent.getId()), claimed.stream().map(EmailMessageVO::getId).toList());
+
+        RuntimeContext nextContext = mock(RuntimeContext.class);
+        when(nextContext.executionContext()).thenReturn(
+                ExecutionContext.root(SESSION_ID, NEXT_EXECUTION_ID, null, null, null));
+        RuntimeContext admitted = admission.admitExternal(
+                nextContext, PREVIOUS_EXECUTION_ID, "auto-input:external-h2", claimed, SESSION_ID);
+        assertNotNull(admitted);
+
+        EmailMessageReceipt row = receiptOf(sent.getId());
+        assertEquals(PREVIOUS_EXECUTION_ID, row.getClaimExecutionId(), "回执归属执行 ID 必须与认领一致");
+        assertNotNull(row.getDeliveredAt(), "admitExternal 必须真实写入 delivered_at");
+        assertEquals(SESSION_ID, row.getConsumerSessionId());
+        assertTrue(emails.pendingItemsUndelivered(SESSION_ID, SESSION_ID).isEmpty(),
+                "回执落库后不得再次查出已投递邮件");
     }
 
     private RuntimeContext contextOf(Execution execution) {

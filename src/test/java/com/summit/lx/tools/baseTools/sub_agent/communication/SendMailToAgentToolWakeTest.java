@@ -13,6 +13,7 @@ import com.summit.lx.email.application.service.EmailService;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.repo.SessionRepository;
+import com.summit.lx.team.application.service.TeamService;
 import com.summit.lx.workflow.application.input.CommanderMailWakeService;
 import com.summit.lx.workflow.application.input.InputWakeupService;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.communication.MailWakeMisuseDetector;
@@ -50,7 +51,8 @@ class SendMailToAgentToolWakeTest {
     /** 收件人定位靠子会话行（根会话 = 主理人所在会话）。 */
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
     private final SendMailToAgentTool tool = new SendMailToAgentTool(new ObjectMapper(), emailService,
-            new CommanderMailWakeService(executionProvider, resumeCoordinator, executionRows),
+            new CommanderMailWakeService(executionProvider, resumeCoordinator, executionRows,
+                    sessionRepository, mock(TeamService.class)),
             sessionRepository, mock(MailWakeMisuseDetector.class));
 
     @BeforeEach
