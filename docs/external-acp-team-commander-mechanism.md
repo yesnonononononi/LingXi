@@ -46,7 +46,8 @@ sequenceDiagram
 ```
 
 ### 2.1 协议与安全边界
-- **支持边界**：`ExternalTeamMcpController`（`POST /internal/acp-team-mcp`）实现**单 POST JSON-RPC 2.0**（`initialize`、`ping`、`notifications/initialized` 返回 `202`、`tools/list`、`tools/call`），不包含 `Mcp-Session-Id`、`DELETE` 或 `GET` SSE 长连接。
+- **通用内置 MCP 服务基座**：后端内置 HTTP MCP 协议层沉淀在 `com.summit.lx.mcp.server`（`McpServerProvider` 业务契约、`McpToolSchemaDeriver` 注解 Schema 派生、`McpHttpProtocolHandler` 通用协议处理）；`ExternalTeamMcpController` 仅保留路由接入，团队业务下沉到 `ExternalTeamMcpService`。
+- **支持边界**：`McpHttpProtocolHandler` 同时兼容 **MCP `2026-07-28` 无状态协议**（`server/discover`、`resultType: "complete"`、`MCP-Protocol-Version: 2026-07-28`）与 **旧版 JSON-RPC 2.0 握手**（`initialize`、`notifications/initialized` 返回 `202`、`ping`、`tools/list`、`tools/call`），不包含 `Mcp-Session-Id` 状态表或 `GET` SSE 长连接。协议响应使用独立 `ObjectMapper` 直接输出 JSON 字符串，隔离宿主全局 `Long -> String` 序列化配置，保证数值型 JSON-RPC `id` 与 `ttlMs` 原样以数字返回。
 - **独立鉴权**：`RemoteAuthFilter` 放行 `/internal/acp-team-mcp`，由该控制器独占校验：
   - 仅接受本机回环地址（`127.0.0.1` / `::1`），非回环返回 `403`；
   - 校验 `Authorization: Bearer <token>`，无效或已撤销返回 `401`。
@@ -88,7 +89,7 @@ sequenceDiagram
 
 - 能力探测与持久化：`src/main/java/com/summit/lx/acp/domain/AcpPeer.java`、`src/main/java/com/summit/lx/acp/infrastructure/AcpPeerPO.java`、`src/main/java/com/summit/lx/acp/infrastructure/JsonAcpPeerRepository.java`、`src/main/java/com/summit/lx/acp/application/AcpPeerRegistryService.java`
 - ACP 出站注入：`src/main/java/com/summit/lx/acp/application/port/AcpClient.java`、`src/main/java/com/summit/lx/workflow/infrastructure/acp/StdioAcpClient.java`
-- 回调 HTTP MCP 桥：`src/main/java/com/summit/lx/workflow/application/acp/ExternalTeamMcpRegistry.java`、`src/main/java/com/summit/lx/workflow/api/controller/ExternalTeamMcpController.java`、`src/main/java/com/summit/lx/remote/infrastructure/security/RemoteAuthFilter.java`
+- 回调 HTTP MCP 桥与通用基座：`src/main/java/com/summit/lx/mcp/server/McpServerProvider.java`、`src/main/java/com/summit/lx/mcp/server/McpToolSchemaDeriver.java`、`src/main/java/com/summit/lx/mcp/server/McpHttpProtocolHandler.java`、`src/main/java/com/summit/lx/workflow/application/acp/ExternalTeamMcpRegistry.java`、`src/main/java/com/summit/lx/workflow/application/acp/ExternalTeamMcpService.java`、`src/main/java/com/summit/lx/workflow/api/controller/ExternalTeamMcpController.java`、`src/main/java/com/summit/lx/remote/infrastructure/security/RemoteAuthFilter.java`
 - 外部指挥者执行、归属解析与唤醒：`src/main/java/com/summit/lx/workflow/application/chat/ExternalRootExecutor.java`、`src/main/java/com/summit/lx/workflow/application/chat/PreparedChatExecutor.java`、`src/main/java/com/summit/lx/workflow/application/input/CommanderMailWakeService.java`、`src/main/java/com/summit/lx/workflow/application/input/ExternalAutoRoundPolicy.java`、`src/main/java/com/summit/lx/workflow/application/input/InputTurnAdmission.java`、`src/main/java/com/summit/lx/workflow/application/input/InputWakeupService.java`、`src/main/java/com/summit/lx/workflow/application/input/InputTurnContinuation.java`、`src/main/java/com/summit/lx/workflow/infrastructure/lifecycle/SubAgentCompleteNotifier.java`
 - 会话清理事件：`src/main/java/com/summit/lx/session/application/event/SessionsPurgedEvent.java`、`src/main/java/com/summit/lx/session/application/service/SessionDataPurger.java`
 - 准入校验与前端联动：`src/main/java/com/summit/lx/team/application/service/impl/TeamValidator.java`、`src/main/java/com/summit/lx/workflow/application/chat/RequestPreparer.java`、`src/main/java/com/summit/lx/workflow/application/runtime/ExternalRootAgentPreparationStrategy.java`、`frontend/src/services/acpPeers.ts`、`frontend/src/components/chat/TeamModal.vue`、`frontend/src/components/chat/ChatInputArea.vue`

@@ -12,9 +12,11 @@ import com.summit.lx.session.application.event.SessionsPurgedEvent;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.tools.application.port.ToolCatalog;
+import com.summit.lx.mcp.server.McpHttpProtocolHandler;
 import com.summit.lx.workflow.api.controller.ExternalTeamMcpController;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.TeamMcpBinding;
+import com.summit.lx.workflow.application.acp.ExternalTeamMcpService;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.PeekTeammateStateTool;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
@@ -52,17 +54,17 @@ class ExternalTeamMcpControllerTest {
         PeekTeammateStateTool peekTool = mock(PeekTeammateStateTool.class);
         TerminateSubAgentTool termTool = mock(TerminateSubAgentTool.class);
 
-        ExternalTeamMcpController controller = new ExternalTeamMcpController(
-                registry, MAPPER, callTool, mailTool, peekTool, termTool);
+        ExternalTeamMcpController controller = createController(registry, callTool, mailTool, peekTool, termTool);
         String token = registry.registerOrUpdate(new TeamMcpBinding(
                 100L, 200L, 300L, "400", 500L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 7L));
 
-        ResponseEntity<Object> resp = controller.handleJsonRpc(
+        ResponseEntity<String> resp = controller.handleJsonRpc(
                 loopbackRequest(token),
                 MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"));
         assertEquals(HttpStatus.OK, resp.getStatusCode());
 
-        JsonNode root = MAPPER.valueToTree(resp.getBody());
+        JsonNode root = MAPPER.readTree(resp.getBody());
+        assertTrue(root.get("id").isIntegralNumber(), "数值型 JSON-RPC id 必须保持数字类型，禁止被序列化为字符串");
         JsonNode toolsNode = root.path("result").path("tools");
         assertEquals(4, toolsNode.size());
 
@@ -105,8 +107,7 @@ class ExternalTeamMcpControllerTest {
         when(termTool.execute(any())).thenReturn(ToolExecuteResult.success("terminated"));
         when(mailTool.execute(any())).thenReturn(ToolExecuteResult.success("sent"));
 
-        ExternalTeamMcpController controller = new ExternalTeamMcpController(
-                registry, MAPPER, callTool, mailTool, peekTool, termTool);
+        ExternalTeamMcpController controller = createController(registry, callTool, mailTool, peekTool, termTool);
         String token = registry.registerOrUpdate(new TeamMcpBinding(
                 100L, 200L, 300L, "400", 500L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 9L));
 
@@ -137,11 +138,11 @@ class ExternalTeamMcpControllerTest {
         assertFalse(realScope.isSubExecution(termCaptor.getValue()));
 
         // 3) send_mail_to_agent 使用真实参数名 mailContent
-        ResponseEntity<Object> mailResp = controller.handleJsonRpc(loopbackRequest(token), MAPPER.readTree("""
+        ResponseEntity<String> mailResp = controller.handleJsonRpc(loopbackRequest(token), MAPPER.readTree("""
                 {"jsonrpc":"2.0","id":4,"method":"tools/call",
                  "params":{"name":"send_mail_to_agent","arguments":{"subSessionId":901,"mailContent":"请补充单测"}}}
                 """));
-        JsonNode mailBody = MAPPER.valueToTree(mailResp.getBody());
+        JsonNode mailBody = MAPPER.readTree(mailResp.getBody());
         assertFalse(mailBody.path("result").path("isError").asBoolean());
         ArgumentCaptor<ToolExecution> mailCaptor = ArgumentCaptor.forClass(ToolExecution.class);
         verify(mailTool).execute(mailCaptor.capture());
@@ -151,8 +152,8 @@ class ExternalTeamMcpControllerTest {
     @Test
     void rejectsNonLoopbackAndRevokesTokenOnSessionPurgeAndTeamSwitchChangesSignature() throws Exception {
         ExternalTeamMcpRegistry registry = new ExternalTeamMcpRegistry();
-        ExternalTeamMcpController controller = new ExternalTeamMcpController(
-                registry, MAPPER, mock(CallSubAgentTool.class), mock(SendMailToAgentTool.class),
+        ExternalTeamMcpController controller = createController(
+                registry, mock(CallSubAgentTool.class), mock(SendMailToAgentTool.class),
                 mock(PeekTeammateStateTool.class), mock(TerminateSubAgentTool.class));
 
         String tokenTeamA = registry.registerOrUpdate(new TeamMcpBinding(
@@ -166,7 +167,7 @@ class ExternalTeamMcpControllerTest {
         MockHttpServletRequest remoteReq = new MockHttpServletRequest();
         remoteReq.setRemoteAddr("192.168.1.50");
         remoteReq.addHeader("Authorization", "Bearer " + tokenTeamA);
-        ResponseEntity<Object> forbidden = controller.handleJsonRpc(
+        ResponseEntity<String> forbidden = controller.handleJsonRpc(
                 remoteReq, MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"));
         assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());
 
@@ -186,6 +187,64 @@ class ExternalTeamMcpControllerTest {
         registry.onSessionsPurged(new SessionsPurgedEvent(List.of(100L)));
         assertEquals(HttpStatus.UNAUTHORIZED, controller.handleJsonRpc(
                 loopbackRequest(tokenTeamB), MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}")).getStatusCode());
+    }
+
+    @Test
+    void supportsStatelessMcp2026DiscoverAndToolCalls() throws Exception {
+        ExternalTeamMcpRegistry registry = new ExternalTeamMcpRegistry();
+        PeekTeammateStateTool peekTool = mock(PeekTeammateStateTool.class);
+        when(peekTool.execute(any())).thenReturn(ToolExecuteResult.success("{\"status\":\"IDLE\"}"));
+        ExternalTeamMcpController controller = createController(
+                registry, mock(CallSubAgentTool.class), mock(SendMailToAgentTool.class),
+                peekTool, mock(TerminateSubAgentTool.class));
+        String token = registry.registerOrUpdate(new TeamMcpBinding(
+                100L, 200L, 300L, "400", 500L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 1L));
+
+        MockHttpServletRequest discoverReq = loopbackRequest(token);
+        discoverReq.addHeader("MCP-Protocol-Version", "2026-07-28");
+        ResponseEntity<String> discoverResp = controller.handleJsonRpc(
+                discoverReq, MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\"}"));
+        assertEquals(HttpStatus.OK, discoverResp.getStatusCode());
+        assertEquals("2026-07-28", discoverResp.getHeaders().getFirst("MCP-Protocol-Version"));
+        JsonNode discoverBody = MAPPER.readTree(discoverResp.getBody());
+        assertTrue(discoverBody.get("id").isIntegralNumber(), "数值 id 必须原样回传为 JSON 数字");
+        assertEquals(1, discoverBody.get("id").intValue());
+        JsonNode discoverResult = discoverBody.path("result");
+        assertEquals("complete", discoverResult.path("resultType").asText());
+        assertTrue(discoverResult.get("ttlMs").isIntegralNumber(), "ttlMs 必须为 JSON 数字");
+        assertEquals("lingxi-team-mcp",
+                discoverResult.path("_meta").path("io.modelcontextprotocol/serverInfo").path("name").asText());
+        assertTrue(discoverResult.path("capabilities").has("tools"));
+
+        MockHttpServletRequest listReq = loopbackRequest(token);
+        listReq.addHeader("MCP-Protocol-Version", "2026-07-28");
+        ResponseEntity<String> listResp = controller.handleJsonRpc(
+                listReq, MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":\"2\",\"method\":\"tools/list\"}"));
+        JsonNode listBody = MAPPER.readTree(listResp.getBody());
+        assertTrue(listBody.get("id").isTextual(), "字符串 id 必须原样回传为 JSON 字符串");
+        JsonNode listResult = listBody.path("result");
+        assertEquals("complete", listResult.path("resultType").asText());
+        assertEquals(4, listResult.path("tools").size());
+
+        MockHttpServletRequest callReq = loopbackRequest(token);
+        callReq.addHeader("MCP-Protocol-Version", "2026-07-28");
+        ResponseEntity<String> callResp = controller.handleJsonRpc(callReq, MAPPER.readTree("""
+                {"jsonrpc":"2.0","id":3,"method":"tools/call",
+                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":"901"}}}
+                """));
+        JsonNode callResult = MAPPER.readTree(callResp.getBody()).path("result");
+        assertEquals("complete", callResult.path("resultType").asText());
+        assertFalse(callResult.path("isError").asBoolean());
+    }
+
+    private static ExternalTeamMcpController createController(ExternalTeamMcpRegistry registry,
+                                                              CallSubAgentTool callTool,
+                                                              SendMailToAgentTool mailTool,
+                                                              PeekTeammateStateTool peekTool,
+                                                              TerminateSubAgentTool termTool) {
+        ExternalTeamMcpService service = new ExternalTeamMcpService(
+                registry, MAPPER, List.of(callTool, mailTool, peekTool, termTool));
+        return new ExternalTeamMcpController(new McpHttpProtocolHandler(), service);
     }
 
     private static MockHttpServletRequest loopbackRequest(String token) {
