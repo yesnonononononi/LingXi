@@ -1,11 +1,13 @@
-package com.summit.lx.mcp.server;
+package com.summit.lx.mcp.infrastructure.server;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.summit.lx.mcp.server.McpServerProvider.ServerInfo;
-import com.summit.lx.mcp.server.McpServerProvider.ToolCallOutcome;
+import com.summit.lx.mcp.infrastructure.server.McpServerProvider.ServerInfo;
+import com.summit.lx.mcp.infrastructure.server.McpServerProvider.ToolCallOutcome;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -20,8 +22,8 @@ import java.util.Set;
  * 后端内置 HTTP MCP 服务的通用协议基座。
  *
  * <p>统一承载回环地址校验、Bearer 令牌提取与鉴权、JSON-RPC 2.0 报文校验与方法分发
- * （兼容 MCP {@code 2026-07-28} 无状态 {@code server/discover} 与旧版 {@code initialize}、
- * {@code ping}、{@code tools/list}、{@code tools/call}、通知 {@code 202}），以及完整诊断日志。</p>
+ * （兼容 MCP {@code 2026-07-28} 无状态 {@code server/discover} 与旧版 {@code initialize} 版本协商、
+ * {@code ping}、{@code tools/list}、{@code tools/call}、通知 {@code 202}），以及截断诊断日志。</p>
  *
  * <p>协议响应使用独立 {@link ObjectMapper} 直接序列化为 JSON 字符串返回，
  * 避免宿主应用面向浏览器的全局 {@code Long -> String} 序列化器篡改 JSON-RPC 数值型 {@code id} 与 {@code ttlMs}。</p>
@@ -31,11 +33,16 @@ import java.util.Set;
 public class McpHttpProtocolHandler {
 
     private static final String STATELESS_PROTOCOL_VERSION = "2026-07-28";
-    private static final String DEFAULT_PROTOCOL_VERSION = "2025-03-26";
+    private static final String DEFAULT_STATEFUL_VERSION = "2025-03-26";
     private static final List<String> SUPPORTED_PROTOCOL_VERSIONS = List.of(
-            STATELESS_PROTOCOL_VERSION, "2025-11-25", "2025-06-18", DEFAULT_PROTOCOL_VERSION);
+            STATELESS_PROTOCOL_VERSION, "2025-11-25", "2025-06-18", DEFAULT_STATEFUL_VERSION);
+    private static final Set<String> SUPPORTED_STATEFUL_VERSIONS = Set.of(
+            "2025-11-25", "2025-06-18", DEFAULT_STATEFUL_VERSION);
+    private static final Set<String> KNOWN_NOTIFICATIONS = Set.of(
+            "notifications/initialized", "notifications/cancelled");
     private static final int DISCOVERY_TTL_MS = 60_000;
     private static final String DISCOVERY_CACHE_SCOPE = "private";
+    private static final int MAX_LOG_BODY_LENGTH = 512;
     private static final Set<String> LOOPBACK_ADDRESSES = Set.of("127.0.0.1", "::1", "0:0:0:0:0:0:0:1");
 
     /** 协议专用 ObjectMapper：保持标准 JSON 数值类型，不受全局 Long->String 配置影响。 */
@@ -77,6 +84,9 @@ public class McpHttpProtocolHandler {
 
         boolean isNotification = idNode == null || idNode.isNull();
         if (isNotification) {
+            if (!KNOWN_NOTIFICATIONS.contains(method)) {
+                log.warn("[MCP-Server] 收到未支持的无 id 通知，已忽略: server={}, rpcMethod={}", serverName, method);
+            }
             logResponse(serverName, method, idText, HttpStatus.ACCEPTED, startNanos, "<empty>");
             return ResponseEntity.accepted().build();
         }
@@ -96,14 +106,16 @@ public class McpHttpProtocolHandler {
         return rawJsonResponse(HttpStatus.OK, responseJson, stateless2026);
     }
 
-    /** 记录暂未支持的 HTTP 方法（如 GET / DELETE）并返回 405。 */
+    /** 显式拒绝暂未支持的 HTTP 方法（如 GET / DELETE），返回 405 与 {@code Allow: POST}。 */
     public ResponseEntity<String> handleUnsupported(HttpServletRequest request, McpServerProvider<?> provider) {
         log.debug("[MCP-Server] 收到未实现 HTTP 方法: server={}, httpMethod={}, path={}, remote={}, Accept={}, MCP-Protocol-Version={}, Mcp-Session-Id={}, hasAuth={}",
                 provider.serverInfo().name(), request.getMethod(), request.getRequestURI(), request.getRemoteAddr(),
                 headerOrNone(request, "Accept"), headerOrNone(request, "MCP-Protocol-Version"),
                 headerOrNone(request, "Mcp-Session-Id"), request.getHeader("Authorization") != null);
-        return jsonResponse(HttpStatus.METHOD_NOT_ALLOWED,
-                Map.of("error", "Method not allowed: " + request.getMethod()), false);
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .header(HttpHeaders.ALLOW, HttpMethod.POST.name())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(serialize(Map.of("error", "Method not allowed: " + request.getMethod())));
     }
 
     private Map<String, Object> buildDiscoverResult(ServerInfo info) {
@@ -132,11 +144,14 @@ public class McpHttpProtocolHandler {
     }
 
     private Map<String, Object> buildInitializeResult(JsonNode params, ServerInfo info) {
-        String version = params != null && params.hasNonNull("protocolVersion")
-                ? params.get("protocolVersion").asText(DEFAULT_PROTOCOL_VERSION)
-                : DEFAULT_PROTOCOL_VERSION;
+        String requested = params != null && params.hasNonNull("protocolVersion")
+                ? params.get("protocolVersion").asText("")
+                : "";
+        String negotiated = SUPPORTED_STATEFUL_VERSIONS.contains(requested)
+                ? requested
+                : DEFAULT_STATEFUL_VERSION;
         return Map.of(
-                "protocolVersion", version,
+                "protocolVersion", negotiated,
                 "capabilities", Map.of("tools", Map.of()),
                 "serverInfo", Map.of("name", info.name(), "version", info.version())
         );
@@ -179,9 +194,19 @@ public class McpHttpProtocolHandler {
 
     private void logResponse(String serverName, String method, String idText,
                              HttpStatus status, long startNanos, String bodyText) {
+        if (!log.isDebugEnabled()) {
+            return;
+        }
         long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
         log.debug("[MCP-Server] 返回响应: server={}, rpcMethod={}, id={}, status={}, elapsedMs={}, body={}",
-                serverName, method, idText, status.value(), elapsedMs, bodyText);
+                serverName, method, idText, status.value(), elapsedMs, truncateForLog(bodyText));
+    }
+
+    private static String truncateForLog(String text) {
+        if (text == null || text.length() <= MAX_LOG_BODY_LENGTH) {
+            return text;
+        }
+        return text.substring(0, MAX_LOG_BODY_LENGTH) + "...(truncated, len=" + text.length() + ")";
     }
 
     private String serialize(Object body) {

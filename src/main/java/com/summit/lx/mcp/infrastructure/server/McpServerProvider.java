@@ -1,6 +1,8 @@
-package com.summit.lx.mcp.server;
+package com.summit.lx.mcp.infrastructure.server;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.tool.ToolDefinition;
 
 import java.util.List;
 import java.util.Map;
@@ -10,13 +12,14 @@ import java.util.Optional;
  * 后端内置 HTTP MCP 服务的业务提供方契约。
  *
  * <p>每个需要由后端对外（通常仅限本机回环）暴露的内置 MCP 服务只需实现本接口，
- * 协议分发、鉴权解析、JSON-RPC 2.0 封包与诊断日志统一由 {@link McpHttpProtocolHandler} 承担。</p>
+ * HTTP 路由由 {@link AbstractMcpHttpController} 统一承接，协议分发、鉴权解析、JSON-RPC 2.0 封包
+ * 与诊断日志统一由 {@link McpHttpProtocolHandler} 承担。</p>
  *
  * @param <C> 鉴权通过后还原出的业务执行上下文类型
  */
 public interface McpServerProvider<C> {
 
-    /** MCP {@code initialize} 握手返回的 {@code serverInfo} 元信息。 */
+    /** MCP 握手与发现返回的 {@code serverInfo} 元信息。 */
     record ServerInfo(String name, String version) {
     }
 
@@ -58,4 +61,26 @@ public interface McpServerProvider<C> {
 
     /** 执行 {@code tools/call} 指定的工具并返回结果。 */
     ToolCallOutcome callTool(C context, String toolName, JsonNode arguments);
+
+    /**
+     * 将框架 {@link ToolDefinition} 转为标准 MCP {@code tools/list} 条目，
+     * 直接复用框架已生成的 {@code parametersJsonSchema}，保证与模型请求及参数契约严格同源。
+     */
+    static Map<String, Object> toToolDescriptor(ToolDefinition<?> definition, ObjectMapper mapper) {
+        String description = definition.description() == null ? "" : definition.description().trim();
+        JsonNode inputSchema;
+        try {
+            String rawSchema = definition.parametersJsonSchema();
+            inputSchema = rawSchema == null || rawSchema.isBlank()
+                    ? mapper.createObjectNode().put("type", "object")
+                    : mapper.readTree(rawSchema);
+        } catch (Exception e) {
+            throw new IllegalStateException("工具参数 Schema 解析失败: " + definition.name(), e);
+        }
+        return Map.of(
+                "name", definition.name(),
+                "description", description,
+                "inputSchema", inputSchema
+        );
+    }
 }

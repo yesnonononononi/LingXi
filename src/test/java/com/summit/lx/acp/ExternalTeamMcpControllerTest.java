@@ -4,15 +4,18 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.core.anno.Tool;
 import com.summit.core.anno.type.ToolProperty;
+import com.summit.core.tool.AnnotationToolDefinitionFactory;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
+import com.summit.core.tool.ToolExecutor;
+import com.summit.core.tool.ToolRegistry;
 import com.summit.lx.acp.application.port.AcpClient;
 import com.summit.lx.execution.ExecutionAttributes;
+import com.summit.lx.mcp.infrastructure.server.McpHttpProtocolHandler;
 import com.summit.lx.session.application.event.SessionsPurgedEvent;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.tools.application.port.ToolCatalog;
-import com.summit.lx.mcp.server.McpHttpProtocolHandler;
 import com.summit.lx.workflow.api.controller.ExternalTeamMcpController;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.TeamMcpBinding;
@@ -24,6 +27,7 @@ import com.summit.lx.workflow.infrastructure.tools.sub_agent.TerminateSubAgentTo
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.communication.SendMailToAgentTool;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -39,8 +43,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /**
- * 外部 ACP 团队回调 MCP 控制器契约测试：
- * 锁死注解派生 Schema 同源、根执行属性不带 ROOT_SESSION_ID、回环与令牌撤销安全边界、换团队签名变化。
+ * 外部 ACP 团队回调 MCP 控制器与通用协议基座契约测试：
+ * 锁死 ToolRegistry 单一真源 Schema、根执行属性不带 ROOT_SESSION_ID、回环与令牌撤销边界、
+ * 2026-07-28 无状态协议、initialize 版本协商及 GET/DELETE 显式 405。
  */
 class ExternalTeamMcpControllerTest {
 
@@ -237,14 +242,64 @@ class ExternalTeamMcpControllerTest {
         assertFalse(callResult.path("isError").asBoolean());
     }
 
+    @Test
+    void negotiatesInitializeVersionAndReturns405WithAllowHeaderOnGetAndDelete() throws Exception {
+        ExternalTeamMcpRegistry registry = new ExternalTeamMcpRegistry();
+        ExternalTeamMcpController controller = createController(
+                registry, mock(CallSubAgentTool.class), mock(SendMailToAgentTool.class),
+                mock(PeekTeammateStateTool.class), mock(TerminateSubAgentTool.class));
+        String token = registry.registerOrUpdate(new TeamMcpBinding(
+                100L, 200L, 300L, "400", 500L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 1L));
+
+        // 1) initialize 支持的版本原样协商，不支持的版本回落服务端受支持版本
+        ResponseEntity<String> supportedResp = controller.handleJsonRpc(
+                loopbackRequest(token),
+                MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\"}}"));
+        assertEquals("2025-11-25",
+                MAPPER.readTree(supportedResp.getBody()).path("result").path("protocolVersion").asText());
+
+        ResponseEntity<String> unsupportedResp = controller.handleJsonRpc(
+                loopbackRequest(token),
+                MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2099-01-01\"}}"));
+        assertEquals("2025-03-26",
+                MAPPER.readTree(unsupportedResp.getBody()).path("result").path("protocolVersion").asText());
+
+        // 2) GET / DELETE 返回 405 且带 Allow: POST
+        MockHttpServletRequest getReq = loopbackRequest(token);
+        getReq.setMethod("GET");
+        ResponseEntity<String> getResp = controller.handleGet(getReq);
+        assertEquals(HttpStatus.METHOD_NOT_ALLOWED, getResp.getStatusCode());
+        assertEquals("POST", getResp.getHeaders().getFirst(HttpHeaders.ALLOW));
+
+        MockHttpServletRequest deleteReq = loopbackRequest(token);
+        deleteReq.setMethod("DELETE");
+        ResponseEntity<String> deleteResp = controller.handleDelete(deleteReq);
+        assertEquals(HttpStatus.METHOD_NOT_ALLOWED, deleteResp.getStatusCode());
+        assertEquals("POST", deleteResp.getHeaders().getFirst(HttpHeaders.ALLOW));
+    }
+
     private static ExternalTeamMcpController createController(ExternalTeamMcpRegistry registry,
                                                               CallSubAgentTool callTool,
                                                               SendMailToAgentTool mailTool,
                                                               PeekTeammateStateTool peekTool,
                                                               TerminateSubAgentTool termTool) {
-        ExternalTeamMcpService service = new ExternalTeamMcpService(
-                registry, MAPPER, List.of(callTool, mailTool, peekTool, termTool));
+        ToolRegistry toolRegistry = new ToolRegistry(List.of());
+        AnnotationToolDefinitionFactory factory = new AnnotationToolDefinitionFactory(MAPPER);
+        registerAnnotatedTool(toolRegistry, factory, CallSubAgentTool.class, callTool);
+        registerAnnotatedTool(toolRegistry, factory, SendMailToAgentTool.class, mailTool);
+        registerAnnotatedTool(toolRegistry, factory, PeekTeammateStateTool.class, peekTool);
+        registerAnnotatedTool(toolRegistry, factory, TerminateSubAgentTool.class, termTool);
+        ExternalTeamMcpService service = new ExternalTeamMcpService(registry, toolRegistry, MAPPER);
         return new ExternalTeamMcpController(new McpHttpProtocolHandler(), service);
+    }
+
+    private static <T extends ToolExecutor> void registerAnnotatedTool(ToolRegistry toolRegistry,
+                                                                       AnnotationToolDefinitionFactory factory,
+                                                                       Class<T> toolClass,
+                                                                       T executor) {
+        Tool annotation = toolClass.getAnnotation(Tool.class);
+        assertNotNull(annotation, "测试工具缺少 @Tool 注解: " + toolClass.getName());
+        toolRegistry.register(factory.create(annotation, executor));
     }
 
     private static MockHttpServletRequest loopbackRequest(String token) {

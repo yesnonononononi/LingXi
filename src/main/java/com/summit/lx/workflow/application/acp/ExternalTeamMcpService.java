@@ -2,20 +2,16 @@ package com.summit.lx.workflow.application.acp;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.summit.core.tool.ToolDefinition;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecution;
-import com.summit.core.tool.ToolExecutor;
+import com.summit.core.tool.ToolRegistry;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.execution.ExecutionEventMetadata;
-import com.summit.lx.mcp.server.McpServerProvider;
-import com.summit.lx.mcp.server.McpToolSchemaDeriver;
+import com.summit.lx.mcp.infrastructure.server.McpServerProvider;
 import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.tools.application.port.ToolCatalog;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.TeamMcpBinding;
-import com.summit.lx.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
-import com.summit.lx.workflow.infrastructure.tools.sub_agent.PeekTeammateStateTool;
-import com.summit.lx.workflow.infrastructure.tools.sub_agent.TerminateSubAgentTool;
-import com.summit.lx.workflow.infrastructure.tools.sub_agent.communication.SendMailToAgentTool;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -23,13 +19,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
  * 外部 ACP 团队指挥者的回调 MCP 服务实现。
  *
- * <p>基于 {@link McpServerProvider} 接入后端通用 MCP 服务基座，自身仅负责：
- * 令牌上下文解析、从 4 个团队协调工具注解派生描述符，以及按根执行契约委托执行工具。</p>
+ * <p>基于 {@link McpServerProvider} 接入后端通用 MCP 服务基座，按需从框架 {@link ToolRegistry}
+ * 读取 4 个白名单团队协调工具的定义与执行器，保证对外 Schema 与模型请求及参数契约严格同源。</p>
  */
 @Slf4j
 @Service
@@ -37,21 +34,24 @@ public class ExternalTeamMcpService implements McpServerProvider<TeamMcpBinding>
 
     private static final ServerInfo SERVER_INFO = new ServerInfo("lingxi-team-mcp", "1.0.0");
 
+    private static final List<String> TEAM_TOOL_NAMES = List.of(
+            ToolCatalog.CALL_SUB_AGENT,
+            ToolCatalog.SEND_MAIL_TO_AGENT,
+            ToolCatalog.PEEK_TEAMMATE_STATE,
+            ToolCatalog.TERMINATE_SUB_AGENT
+    );
+    private static final Set<String> TEAM_TOOL_NAME_SET = Set.copyOf(TEAM_TOOL_NAMES);
+
     private final ExternalTeamMcpRegistry registry;
+    private final ToolRegistry toolRegistry;
     private final ObjectMapper objectMapper;
-    private final Map<String, ToolExecutor> tools;
-    private final List<Map<String, Object>> toolDescriptors;
 
     public ExternalTeamMcpService(ExternalTeamMcpRegistry registry,
-                                  ObjectMapper objectMapper,
-                                  List<ToolExecutor> allTools) {
+                                  ToolRegistry toolRegistry,
+                                  ObjectMapper objectMapper) {
         this.registry = registry;
+        this.toolRegistry = toolRegistry;
         this.objectMapper = objectMapper;
-        Map<String, ToolExecutor> ordered = selectTeamTools(allTools);
-        this.tools = Map.copyOf(ordered);
-        this.toolDescriptors = ordered.entrySet().stream()
-                .map(entry -> McpToolSchemaDeriver.deriveToolDescriptor(entry.getKey(), entry.getValue()))
-                .toList();
     }
 
     @Override
@@ -66,14 +66,21 @@ public class ExternalTeamMcpService implements McpServerProvider<TeamMcpBinding>
 
     @Override
     public List<Map<String, Object>> listTools(TeamMcpBinding context) {
-        return toolDescriptors;
+        // 注解工具由 ApplicationRunner（@Order(-1000)）在启动阶段入表，此处按需从 ToolRegistry 读取。
+        return TEAM_TOOL_NAMES.stream()
+                .map(this::requireRegisteredTool)
+                .map(definition -> McpServerProvider.toToolDescriptor(definition, objectMapper))
+                .toList();
     }
 
     @Override
     public ToolCallOutcome callTool(TeamMcpBinding binding, String toolName, JsonNode arguments) {
-        ToolExecutor executor = tools.get(toolName);
-        if (executor == null) {
+        if (!TEAM_TOOL_NAME_SET.contains(toolName)) {
             return ToolCallOutcome.invalidParams("Unknown team tool: " + toolName);
+        }
+        ToolDefinition<?> definition = toolRegistry.getTool(toolName);
+        if (definition == null) {
+            return ToolCallOutcome.invalidParams("Team tool not registered: " + toolName);
         }
         String argsJson;
         try {
@@ -107,7 +114,7 @@ public class ExternalTeamMcpService implements McpServerProvider<TeamMcpBinding>
                 .build();
 
         try {
-            ToolExecuteResult result = executor.execute(execution);
+            ToolExecuteResult result = definition.executor().execute(execution);
             String text = result.getToolOutput() == null ? "" : result.getToolOutput();
             return result.isSuccess() ? ToolCallOutcome.success(text) : ToolCallOutcome.toolError(text);
         } catch (RuntimeException e) {
@@ -117,27 +124,11 @@ public class ExternalTeamMcpService implements McpServerProvider<TeamMcpBinding>
         }
     }
 
-    private static Map<String, ToolExecutor> selectTeamTools(List<ToolExecutor> allTools) {
-        CallSubAgentTool callTool = findRequiredTool(allTools, CallSubAgentTool.class);
-        SendMailToAgentTool mailTool = findRequiredTool(allTools, SendMailToAgentTool.class);
-        PeekTeammateStateTool peekTool = findRequiredTool(allTools, PeekTeammateStateTool.class);
-        TerminateSubAgentTool terminateTool = findRequiredTool(allTools, TerminateSubAgentTool.class);
-        Map<String, ToolExecutor> ordered = new LinkedHashMap<>();
-        ordered.put(ToolCatalog.CALL_SUB_AGENT, callTool);
-        ordered.put(ToolCatalog.SEND_MAIL_TO_AGENT, mailTool);
-        ordered.put(ToolCatalog.PEEK_TEAMMATE_STATE, peekTool);
-        ordered.put(ToolCatalog.TERMINATE_SUB_AGENT, terminateTool);
-        return ordered;
-    }
-
-    private static <T extends ToolExecutor> T findRequiredTool(List<ToolExecutor> allTools, Class<T> type) {
-        if (allTools != null) {
-            for (ToolExecutor candidate : allTools) {
-                if (type.isInstance(candidate)) {
-                    return type.cast(candidate);
-                }
-            }
+    private ToolDefinition<?> requireRegisteredTool(String toolName) {
+        ToolDefinition<?> definition = toolRegistry.getTool(toolName);
+        if (definition == null) {
+            throw new IllegalStateException("ToolRegistry 缺少团队 MCP 所需工具: " + toolName);
         }
-        throw new IllegalStateException("缺少团队 MCP 所需工具 Bean: " + type.getSimpleName());
+        return definition;
     }
 }
