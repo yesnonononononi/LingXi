@@ -155,15 +155,11 @@ class ChatResumeTeamAttributeTest {
                 executionIdentity,
                 chatExecutor,
                 mock(InputWakeupService.class),
-                new ChatAcceptanceScript(requestPreparer, chatExecutor, registryOrMock()),
+                new ChatAcceptanceScript(requestPreparer, chatExecutor, sessionExecutionRegistry),
                 new RootAdmission(sessionExecutionRegistry, executionStates), chatTurnService,
                 // 本测试只盯 resume 的属性补齐，重发链路用不到。
                 mock(ResendTargetResolver.class), mock(ConversationRollbackService.class), mock(SessionExecutionStopper.class),
                 mock(PendingTaskService.class), mock(PendingTaskDispatcher.class));
-    }
-
-    private SessionExecutionRegistry registryOrMock() {
-        return sessionExecutionRegistry;
     }
 
     private static <T> org.springframework.beans.factory.ObjectProvider<T> provider(Class<T> type, T value) {
@@ -172,9 +168,8 @@ class ChatResumeTeamAttributeTest {
     }
 
     private void resumeAndAwaitWorker() throws InterruptedException {
-        Result<String> receipt = service().resume(SESSION_ID);
+        Result<Void> receipt = service().resume(SESSION_ID);
         assertEquals(1, receipt.getCode());
-        assertEquals("已受理，正在恢复", receipt.getData());
         assertTrue(workerSettled.await(5, TimeUnit.SECONDS), "恢复 worker 应在超时前完成派发");
     }
 

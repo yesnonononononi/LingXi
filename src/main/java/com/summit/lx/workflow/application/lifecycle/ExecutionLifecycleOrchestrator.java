@@ -19,8 +19,8 @@ public interface ExecutionLifecycleOrchestrator {
     /**
      * 请求恢复挂起执行：所有入口一律经过这里。
      *
-     * <p>手动触发在本方法内同步预检并同步恢复（原因要能立刻回给用户）；
-     * 其余触发入队，由消费端锁内复检后恢复。</p>
+     * <p>手动触发在本方法内同步预检（原因要能立刻回给用户），通过后与其余触发一样入队，
+     * 由消费端锁内复检后恢复。</p>
      */
     ResumeAcceptResult requestResume(ResumeRequest request);
 }

@@ -167,7 +167,7 @@ public record ChatCommand(
 - `src/main/java/com/summit/lx/workflow/api/request/ChatRequest.java`
 - `src/main/java/com/summit/lx/workflow/api/controller/ChatController.java`
 
-`POST /a/completion` 与 `POST /a/completion/commands` 当前均使用 `consumes = MediaType.MULTIPART_FORM_DATA_VALUE` + `@ModelAttribute ChatRequest`。Spring `@ModelAttribute` 无法直接反序列化多态 `List<ChatInputSchema>`，因此：
+`POST /a/completion/commands` 当前使用 `consumes = MediaType.MULTIPART_FORM_DATA_VALUE` + `@ModelAttribute ChatRequest`。Spring `@ModelAttribute` 无法直接反序列化多态 `List<ChatInputSchema>`，因此：
 - 在 `ChatRequest` 中新增可选字段 `String inputSchemas`（JSON 数组字符串）。
 - 在 `ChatController#command(...)` 中用 `ObjectMapper` 解析为 `List<ChatInputSchema>`；空串或 `null` 视为 `List.of()`；非法 JSON 抛 `ClientException("inputSchemas 格式不合法")`。
 
@@ -289,7 +289,7 @@ ALTER TABLE pending_task    ADD COLUMN IF NOT EXISTS input_schemas CLOB NULL;
 前端在提交消息前，主图与每张裁剪图沿用现有草稿图上传流程获取 `draftImageId`（对应现有 `draftImageIds` 机制）。
 注意：放进 `inputSchemas` 的 `draftImageId` **不要同时再重复放进 `ChatRequest.draftImageIds`**，否则同一张图会被写入两次并占用双倍槽位。
 
-### 8.2 发送消息 / 入队请求（`POST /a/completion/commands` & `POST /a/completion`）
+### 8.2 发送消息 / 入队请求（`POST /a/completion/commands`）
 
 `multipart/form-data` 字段新增可选字段 `inputSchemas`（JSON 字符串）：
 

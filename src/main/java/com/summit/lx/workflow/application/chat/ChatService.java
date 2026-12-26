@@ -75,7 +75,7 @@ public interface ChatService {
     /** 协作式暂停当前正在运行的 loop；已结束的执行不接受暂停。 */
     Result<Void> suspend(Long sessionId);
 
-    /** 同步预检后异步派发恢复：读取已提交的挂起检查点，返回受理提示文案，不重建执行身份。 */
-    Result<String> resume(Long sessionId);
+    /** 同步预检后异步派发恢复：读取已提交的挂起检查点，不重建执行身份。 */
+    Result<Void> resume(Long sessionId);
 
 }

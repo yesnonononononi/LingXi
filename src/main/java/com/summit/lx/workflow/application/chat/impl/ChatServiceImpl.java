@@ -310,16 +310,16 @@ public class ChatServiceImpl implements ChatService {
      * 不会各养一份门禁判断，也不会在请求线程里阻塞整轮模型调用。</p>
      */
     @Override
-    public Result<String> resume(Long sessionId) {
+    public Result<Void> resume(Long sessionId) {
         String executionId = executionLocator.latestSuspendedExecutionId(sessionId);
         throwIf(executionId == null, "该会话没有可恢复的执行");
 
         ResumeAcceptResult result = lifecycle.requestResume(
-                ResumeRequest.create(executionId, sessionId, ResumeTriggerType.MANUAL_USER_RESUME));
+                ResumeRequest.create(executionId, ResumeTriggerType.MANUAL_USER_RESUME));
         // 未决工具、已结束等原因必须原样回给用户：静默失败会让「点了恢复没反应」无从排查。
         throwIf(result.blocked(), result.reason());
 
-        return Result.success("已受理，正在恢复");
+        return Result.success();
     }
 
     /**

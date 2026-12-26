@@ -217,12 +217,21 @@ public class ChatController {
         return Result.success(contextCompactionService.compact(sessionId, body));
     }
 
+    /**
+     * 恢复当前会话最近暂停的执行。
+     *
+     * <p>带补充正文时回执是补充消息标识；不带时只表示受理成功 —— 真正的恢复由协调器异步派发，
+     * 执行状态仍以事件流与回查为准。回执文案只属于接口层，服务层不产出界面文案。</p>
+     */
     @Operation(summary = "恢复当前会话最近暂停的执行")
     @PostMapping("/completion/{sessionId}/resume")
     public Result<String> resume(@PathVariable Long sessionId,
                                  @RequestBody(required = false) ResumeSupplementCommand supplement) {
-        return supplement == null ? chatService.resume(sessionId)
-                : Result.success(resumeSupplementService.accept(sessionId, supplement));
+        if (supplement != null) {
+            return Result.success(resumeSupplementService.accept(sessionId, supplement));
+        }
+        chatService.resume(sessionId);
+        return Result.success("已受理，正在恢复");
     }
 
     /** 请求 → 命令：{@code /plan} 开关由请求显式声明，后端不再按会话状态推断。团队按会话绑定取值。 */

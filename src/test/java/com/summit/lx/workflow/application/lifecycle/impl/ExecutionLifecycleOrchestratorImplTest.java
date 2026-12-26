@@ -75,7 +75,7 @@ class ExecutionLifecycleOrchestratorImplTest {
         SuspensionGate blocker = alwaysBlocked("请先处理待审批事项");
 
         ResumeAcceptResult result = orchestrator(List.of(blocker)).requestResume(
-                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
+                ResumeRequest.create(EXECUTION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
 
         assertTrue(result.blocked());
         assertEquals("请先处理待审批事项", result.reason());
@@ -94,7 +94,7 @@ class ExecutionLifecycleOrchestratorImplTest {
                 .thenReturn(ResumeDisposition.QUEUED);
 
         ResumeAcceptResult result = orchestrator().requestResume(
-                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
+                ResumeRequest.create(EXECUTION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
 
         assertFalse(result.blocked());
         assertEquals(ResumeAcceptResult.ResumeOutcome.QUEUED, result.outcome());
@@ -113,28 +113,28 @@ class ExecutionLifecycleOrchestratorImplTest {
         when(resumeCoordinator.accept(EXECUTION_ID_NUMERIC, ResumeTriggerType.MANUAL_USER_RESUME))
                 .thenReturn(ResumeDisposition.RUNNING);
         ResumeAcceptResult running = orchestrator().requestResume(
-                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
+                ResumeRequest.create(EXECUTION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
         assertFalse(running.blocked());
         assertEquals(ResumeAcceptResult.ResumeOutcome.RUNNING, running.outcome());
 
         when(resumeCoordinator.accept(EXECUTION_ID_NUMERIC, ResumeTriggerType.MANUAL_USER_RESUME))
                 .thenReturn(ResumeDisposition.ENDED);
         ResumeAcceptResult ended = orchestrator().requestResume(
-                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
+                ResumeRequest.create(EXECUTION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
         assertTrue(ended.blocked());
         assertEquals("执行已结束，无法恢复", ended.reason());
 
         when(resumeCoordinator.accept(EXECUTION_ID_NUMERIC, ResumeTriggerType.MANUAL_USER_RESUME))
                 .thenReturn(ResumeDisposition.WAITING_OTHER_TOOLS);
         ResumeAcceptResult waiting = orchestrator().requestResume(
-                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
+                ResumeRequest.create(EXECUTION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
         assertTrue(waiting.blocked());
         assertEquals("请先处理待审批事项", waiting.reason());
 
         when(resumeCoordinator.accept(EXECUTION_ID_NUMERIC, ResumeTriggerType.MANUAL_USER_RESUME))
                 .thenReturn(ResumeDisposition.FAILED);
         ResumeAcceptResult failed = orchestrator().requestResume(
-                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
+                ResumeRequest.create(EXECUTION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
         assertTrue(failed.blocked());
         assertEquals("恢复派发失败", failed.reason());
     }
@@ -146,7 +146,7 @@ class ExecutionLifecycleOrchestratorImplTest {
                 .thenReturn(Optional.of(execution(ExecutionState.RUNNING, new HashMap<>())));
 
         ResumeAcceptResult result = orchestrator().requestResume(
-                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
+                ResumeRequest.create(EXECUTION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
 
         assertTrue(result.blocked());
         assertEquals("执行不可以恢复", result.reason());
@@ -159,7 +159,7 @@ class ExecutionLifecycleOrchestratorImplTest {
         when(executionRepository.findById(EXECUTION_ID)).thenReturn(Optional.empty());
 
         ResumeAcceptResult result = orchestrator().requestResume(
-                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
+                ResumeRequest.create(EXECUTION_ID, ResumeTriggerType.MANUAL_USER_RESUME));
 
         assertTrue(result.blocked());
         assertEquals("该会话没有可恢复的执行", result.reason());
@@ -173,22 +173,22 @@ class ExecutionLifecycleOrchestratorImplTest {
         when(resumeCoordinator.accept(anyLong(), eq(ResumeTriggerType.AUTO_INPUT_WAKEUP)))
                 .thenReturn(ResumeDisposition.QUEUED);
         assertEquals(ResumeAcceptResult.ResumeOutcome.QUEUED, orchestrator().requestResume(
-                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.AUTO_INPUT_WAKEUP)).outcome());
+                ResumeRequest.create(EXECUTION_ID, ResumeTriggerType.AUTO_INPUT_WAKEUP)).outcome());
 
         when(resumeCoordinator.accept(anyLong(), eq(ResumeTriggerType.AUTO_INPUT_WAKEUP)))
                 .thenReturn(ResumeDisposition.WAITING_OTHER_TOOLS);
         assertEquals(ResumeAcceptResult.ResumeOutcome.WAITING_UNRESOLVED, orchestrator().requestResume(
-                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.AUTO_INPUT_WAKEUP)).outcome());
+                ResumeRequest.create(EXECUTION_ID, ResumeTriggerType.AUTO_INPUT_WAKEUP)).outcome());
 
         when(resumeCoordinator.accept(anyLong(), eq(ResumeTriggerType.AUTO_INPUT_WAKEUP)))
                 .thenReturn(ResumeDisposition.RUNNING);
         assertEquals(ResumeAcceptResult.ResumeOutcome.RUNNING, orchestrator().requestResume(
-                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.AUTO_INPUT_WAKEUP)).outcome());
+                ResumeRequest.create(EXECUTION_ID, ResumeTriggerType.AUTO_INPUT_WAKEUP)).outcome());
 
         when(resumeCoordinator.accept(anyLong(), eq(ResumeTriggerType.AUTO_INPUT_WAKEUP)))
                 .thenReturn(ResumeDisposition.ENDED);
         assertEquals(ResumeAcceptResult.ResumeOutcome.ENDED, orchestrator().requestResume(
-                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.AUTO_INPUT_WAKEUP)).outcome());
+                ResumeRequest.create(EXECUTION_ID, ResumeTriggerType.AUTO_INPUT_WAKEUP)).outcome());
     }
 
     @Test
@@ -198,7 +198,7 @@ class ExecutionLifecycleOrchestratorImplTest {
                 .thenReturn(ResumeDisposition.QUEUED);
 
         ResumeAcceptResult result = orchestrator().requestResume(
-                ResumeRequest.create(EXECUTION_ID, SESSION_ID, ResumeTriggerType.APPROVAL_DECISION));
+                ResumeRequest.create(EXECUTION_ID, ResumeTriggerType.APPROVAL_DECISION));
 
         assertEquals(ResumeAcceptResult.ResumeOutcome.QUEUED, result.outcome());
         verify(resumeCoordinator).accept(EXECUTION_ID_NUMERIC, ResumeTriggerType.APPROVAL_DECISION);

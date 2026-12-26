@@ -97,7 +97,7 @@ public class ExecutionLifecycleOrchestratorImpl implements ExecutionLifecycleOrc
         return switch (disposition) {
             case QUEUED -> ResumeAcceptResult.queued();
             case RUNNING -> ResumeAcceptResult.running();
-            case WAITING_OTHER_TOOLS -> ResumeAcceptResult.blocked("请先处理待审批事项");
+            case WAITING_OTHER_TOOLS -> ResumeAcceptResult.blocked(UnresolvedToolSuspensionGate.BLOCKED_REASON);
             case ENDED -> ResumeAcceptResult.blocked("执行已结束，无法恢复");
             case FAILED -> ResumeAcceptResult.blocked("恢复派发失败");
         };

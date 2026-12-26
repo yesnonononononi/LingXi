@@ -17,6 +17,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class UnresolvedToolSuspensionGate implements SuspensionGate {
 
+    /** 有未决槽位时的统一拒因：手动入口把它当业务错误回给用户，自动触发只静默保持挂起。 */
+    public static final String BLOCKED_REASON = "请先处理待审批事项";
+
     /** 槽位状态是恢复的前提，排在暂停判定之后。 */
     @Override
     public int order() {
@@ -37,7 +40,7 @@ public class UnresolvedToolSuspensionGate implements SuspensionGate {
     public GateCheckResult checkResumeReadiness(Execution execution, ResumeTriggerType triggerType) {
         if (hasUnresolvedSlot(numericId(execution))) {
             // 手动与自动用同一句原因：手动把它当业务错误回给用户，自动只静默保持挂起。
-            return GateCheckResult.blocked("请先处理待审批事项");
+            return GateCheckResult.blocked(BLOCKED_REASON);
         }
         return GateCheckResult.pass();
     }
