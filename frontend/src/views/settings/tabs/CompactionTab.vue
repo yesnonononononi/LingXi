@@ -186,9 +186,9 @@ const maxTokensFill = computed(() => {
           <div class="pt-2 border-t border-lx-border-faint">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div class="min-w-0 flex-1">
-                <label :for="`${id}-bypass-effort`" class="block text-xs font-medium text-lx-secondary">
+                <span class="block text-xs font-medium text-lx-secondary">
                   {{ t('settings.compaction.bypassEffort') }}
-                </label>
+                </span>
               </div>
               <div class="w-full sm:w-52 shrink-0">
                 <SettingsSelect
@@ -417,7 +417,7 @@ const maxTokensFill = computed(() => {
             </div>
 
             <div v-if="speechMode === 'CLOUD'" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <label :for="`${id}-speech-model`" class="min-w-0 text-xs font-medium text-lx-secondary">{{ t('settings.compaction.speechChoose') }}</label>
+              <span class="min-w-0 text-xs font-medium text-lx-secondary">{{ t('settings.compaction.speechChoose') }}</span>
               <div class="w-full sm:w-52 shrink-0">
                 <SettingsSelect
                   :id="`${id}-speech-model`"
@@ -496,9 +496,9 @@ const maxTokensFill = computed(() => {
 
             <!-- 识别语言（云端与本地共用） -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <label :for="`${id}-transcription-language`" class="min-w-0 text-xs font-medium text-lx-secondary">
+              <span class="min-w-0 text-xs font-medium text-lx-secondary">
                 {{ t('settings.compaction.transcriptionLanguage') }}
-              </label>
+              </span>
               <div class="w-full sm:w-52 shrink-0">
                 <SettingsSelect
                   :id="`${id}-transcription-language`"
@@ -515,9 +515,9 @@ const maxTokensFill = computed(() => {
             <!-- 云端模式：保留原有模型选择器 -->
             <template v-if="transcriptionMode === 'CLOUD'">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <label :for="`${id}-transcription-model`" class="min-w-0 text-xs font-medium text-lx-secondary">
+                <span class="min-w-0 text-xs font-medium text-lx-secondary">
                   {{ t('settings.compaction.transcriptionChoose') }}
-                </label>
+                </span>
                 <div class="w-full sm:w-52 shrink-0">
                   <SettingsSelect
                     :id="`${id}-transcription-model`"

@@ -661,7 +661,7 @@ defineExpose({ open, close });
   color: var(--gs-text);
   transition: background-color 100ms ease;
 }
-.settings-select-trigger:hover,
+.settings-select-trigger:not(:disabled):hover,
 .settings-select-trigger:focus-visible,
 .settings-select-trigger.is-open {
   background: color-mix(in srgb, var(--gs-highlight) 60%, var(--lx-field-bg));
