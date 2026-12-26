@@ -17,6 +17,8 @@ interface ResumeSupplement {
 interface Options {
   session: ComputedRef<ChatSession | null | undefined>;
   isSubmitting: ComputedRef<boolean>;
+  /** 当前会话是否绑定了外部 ACP 智能体（不支持编辑重发与交互式暂停）。 */
+  isExternalAgent?: ComputedRef<boolean>;
   ensureSubscribed: (sessionId: string) => Promise<boolean>;
   reconcile: (sessionId: string) => Promise<void>;
   onResendAccepted: (session: ChatSession, receipt: ChatAcceptance) => void;
@@ -60,10 +62,10 @@ export function useChatExecutionControls(options: Options) {
    */
   const canPause = computed(() => {
     const session = options.session.value;
-    return session?.runStatus === 'RUNNING' && session.source !== 'SCHEDULED';
+    return session?.runStatus === 'RUNNING' && session.source !== 'SCHEDULED' && !options.isExternalAgent?.value;
   });
   const canResend = computed(() => options.session.value?.runStatus === 'IDLE'
-    && !options.isSubmitting.value && !resending.value);
+    && !options.isSubmitting.value && !resending.value && !options.isExternalAgent?.value);
 
   watch(
     () => [options.session.value?.id, options.session.value?.runStatus] as const,

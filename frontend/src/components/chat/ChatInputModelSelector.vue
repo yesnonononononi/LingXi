@@ -223,7 +223,7 @@ const selectContextWindow = (value: ContextWindowPreset, closeParent: () => void
     :title="props.drivenModel.tip"
     :aria-label="props.drivenModel.tip"
     @mousedown.prevent
-    @click="props.onOpenSettingsTab('agents')"
+    @click="props.onOpenSettingsTab(props.drivenModel.settingsTab ?? 'agents')"
   >
     <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
       <rect x="5" y="11" width="14" height="9" rx="2" />

@@ -112,17 +112,22 @@ const loadTools = async () => {
 
 // 点击外部关闭面板由 LxSelect 自己处理，这里不再监听 document。
 
+const isExternalAgent = (agent: AgentVO | undefined): boolean => agent?.kind === 'EXTERNAL';
+const firstEligibleCommanderId = (ids: (number | string)[]): number | string =>
+  ids.find(id => !isExternalAgent(availableAgents.value.find(a => a.id === id))) ?? '';
+
 // 切换选择成员
 const toggleAgentSelection = (agentId: number | string) => {
   const index = selectedAgentIds.value.indexOf(agentId);
   if (index >= 0) {
     selectedAgentIds.value.splice(index, 1);
     if (commanderAgentId.value === agentId) {
-      commanderAgentId.value = selectedAgentIds.value[0] || '';
+      commanderAgentId.value = firstEligibleCommanderId(selectedAgentIds.value);
     }
   } else {
     selectedAgentIds.value.push(agentId);
-    if (!commanderAgentId.value) {
+    const picked = availableAgents.value.find(a => a.id === agentId);
+    if (!commanderAgentId.value && !isExternalAgent(picked)) {
       commanderAgentId.value = agentId;
     }
   }
@@ -138,12 +143,13 @@ const currentCommander = computed(() => {
   return availableAgents.value.find(a => a.id === commanderAgentId.value) || null;
 });
 
-// 监听选中成员变化，确保管理者合法
+// 监听选中成员变化，确保管理者合法（外部智能体不可作为指挥者）
 watch(selectedAgentIds, (newIds) => {
   if (newIds.length === 0) {
     commanderAgentId.value = '';
-  } else if (!newIds.includes(commanderAgentId.value)) {
-    commanderAgentId.value = newIds[0];
+  } else if (!newIds.includes(commanderAgentId.value)
+    || isExternalAgent(availableAgents.value.find(a => a.id === commanderAgentId.value))) {
+    commanderAgentId.value = firstEligibleCommanderId(newIds);
   }
 }, { deep: true });
 
@@ -335,15 +341,22 @@ const handleSaveAgent = async () => {
 // 选择管理者：value 来自下拉的字符串投影，回写时映射回 Agent 的原始 id（可能是 number）
 const selectCommander = (value: string) => {
   const agent = selectedAgents.value.find(item => String(item.id) === value);
+  if (isExternalAgent(agent)) return;
   commanderAgentId.value = agent ? agent.id : '';
 };
 
-/** 管理者下拉的选项（value 走字符串，展示用头像前缀 + 名称 + 描述）。 */
-const commanderOptions = computed(() => selectedAgents.value.map(agent => ({
-  value: String(agent.id),
-  label: `${agent.avatar && !isImageAvatar(agent.avatar) ? `${agent.avatar} ` : ''}${agent.name}`,
-  desc: agent.description || t('chat.team.managerDefaultDesc'),
-})));
+/** 管理者下拉的选项（value 走字符串，展示用头像前缀 + 名称 + 描述；外部智能体置灰禁用）。 */
+const commanderOptions = computed(() => selectedAgents.value.map(agent => {
+  const external = isExternalAgent(agent);
+  return {
+    value: String(agent.id),
+    label: `${agent.avatar && !isImageAvatar(agent.avatar) ? `${agent.avatar} ` : ''}${agent.name}`,
+    desc: external
+      ? t('chat.input.externalUnsupportedCommander')
+      : (agent.description || t('chat.team.managerDefaultDesc')),
+    disabled: external,
+  };
+}));
 
 /** 修改 Agent 表单里的模型下拉选项（value 走字符串，回写保留原始 id）。 */
 const agentModelOptions = computed(() => (props.models || []).map(model => ({
@@ -708,12 +721,14 @@ const handleSaveTeam = async () => {
 
             <!-- 右侧动作区：修改 Agent & 管理者状态 -->
             <div class="flex items-center gap-1.5 shrink-0">
-              <!-- 修改 Agent 按钮 -->
+              <!-- 修改 Agent 按钮：外部智能体在「外部连接」设置中管理，此处置灰 -->
               <button
                 type="button"
-                @click.stop="openEditAgent(agent)"
-                class="p-1 rounded-md text-lx-muted hover:text-lx-accent-hover hover:bg-lx-accent-hover/10 transition-colors cursor-pointer"
-                :title="t('chat.team.editAgentTip')"
+                :disabled="isExternalAgent(agent)"
+                :aria-disabled="isExternalAgent(agent) ? 'true' : undefined"
+                @click.stop="!isExternalAgent(agent) && openEditAgent(agent)"
+                class="p-1 rounded-md text-lx-muted hover:text-lx-accent-hover hover:bg-lx-accent-hover/10 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-lx-muted disabled:hover:bg-transparent"
+                :title="isExternalAgent(agent) ? t('chat.input.externalUnsupportedEditAgent') : t('chat.team.editAgentTip')"
               >
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
@@ -730,9 +745,11 @@ const handleSaveTeam = async () => {
               <button
                 v-else-if="selectedAgentIds.includes(agent.id)"
                 type="button"
-                @click.stop="commanderAgentId = agent.id"
-                class="opacity-0 group-hover:opacity-100 px-1.5 py-0.5 text-lx-fs-xs rounded text-lx-muted hover:text-lx-accent-hover hover:bg-lx-accent-hover/10 transition-all cursor-pointer"
-                :title="t('chat.team.setManagerTip')"
+                :disabled="isExternalAgent(agent)"
+                :aria-disabled="isExternalAgent(agent) ? 'true' : undefined"
+                @click.stop="!isExternalAgent(agent) && (commanderAgentId = agent.id)"
+                class="opacity-0 group-hover:opacity-100 px-1.5 py-0.5 text-lx-fs-xs rounded text-lx-muted hover:text-lx-accent-hover hover:bg-lx-accent-hover/10 transition-all cursor-pointer disabled:opacity-40 disabled:group-hover:opacity-45 disabled:cursor-not-allowed disabled:hover:text-lx-muted disabled:hover:bg-transparent"
+                :title="isExternalAgent(agent) ? t('chat.input.externalUnsupportedCommander') : t('chat.team.setManagerTip')"
               >
                 {{ t('chat.team.setManager') }}
               </button>

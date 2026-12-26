@@ -88,6 +88,7 @@
               isLastAssistant: entry.index === computedLastAssistantIndex,
               isSending: !!isSending,
               canResend: Boolean(allowResend && !isSending),
+              resendDisabledReason,
               dockPendingInteractionCards: !!dockPendingInteractionCards,
               onSelectSubSession: (id: string | number) => emit('selectSubSession', id),
               onResendUnsent: (id: string) => emit('resendUnsent', id),
@@ -108,6 +109,7 @@
               :isLastAssistant="entry.index === computedLastAssistantIndex"
               :isSending="isSending"
               :canResend="allowResend && !isSending"
+              :resendDisabledReason="resendDisabledReason"
               :dockPendingInteractionCards="dockPendingInteractionCards"
               :onSelectSubSession="(id: string | number) => emit('selectSubSession', id)"
               :onResendUnsent="(id: string) => emit('resendUnsent', id)"
@@ -126,6 +128,7 @@
               :isLastAssistant="entry.index === computedLastAssistantIndex"
               :isSending="isSending"
               :canResend="allowResend && !isSending"
+              :resendDisabledReason="resendDisabledReason"
               :dockPendingInteractionCards="dockPendingInteractionCards"
               @selectSubSession="(id) => emit('selectSubSession', id)"
               @resendUnsent="(id) => emit('resendUnsent', id)"
@@ -174,6 +177,8 @@ const props = defineProps<{
   isDark?: boolean;
   isSending?: boolean;
   allowResend?: boolean;
+  /** 禁用编辑重发时的自定义提示（如外部 ACP 会话不支持编辑重发）。 */
+  resendDisabledReason?: string;
   isLoading?: boolean;
   loadingText?: string;
   loadError?: string | null;

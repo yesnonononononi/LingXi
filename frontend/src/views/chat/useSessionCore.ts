@@ -69,6 +69,8 @@ export interface SessionCoreOptions {
   messagesContainerRef: Ref<any>;
   /** 输入区命令面（草稿的正文与附件只经它读写，不另存第二份）。 */
   inputCommands: () => ChatInputCommands | null;
+  /** 当前会话是否绑定了外部 ACP 智能体（由输入区解析后上抛）。 */
+  isExternalAgent?: Ref<boolean>;
   /** 流连接键（根会话 id）：省略＝会话自身即根；主视图按 resolveRootSessionId 把子会话也归到根。 */
   streamSessionId?: (session: ChatSession) => string | null;
   extensions?: SessionCoreExtensions;
@@ -489,6 +491,7 @@ export function useSessionCore(options: SessionCoreOptions) {
   const executionControls = useChatExecutionControls({
     session: current,
     isSubmitting: computed(() => sending.isSubmitting.value),
+    isExternalAgent: computed(() => options.isExternalAgent?.value === true),
     ensureSubscribed,
     reconcile: reconcileSessionAfterStream,
     onResendAccepted: (session) => {

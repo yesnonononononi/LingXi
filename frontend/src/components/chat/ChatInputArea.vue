@@ -244,6 +244,8 @@ const emit = defineEmits<{
   (e: 'applyPrediction', text: string): void;
   /** 输入框是否已空：宿主据此决定要不要开始预测计时（有草稿就别预测） */
   (e: 'updateDraftEmpty', empty: boolean): void;
+  /** 当前会话是否绑定了外部 ACP 智能体（宿主据此禁用编辑重发与暂停等不支持动作） */
+  (e: 'updateExternalAgent', external: boolean): void;
   /** 工作区权限档位变更（去向必须是 userConfig，与安全中心同一处真源） */
   (e: 'updateAccessMode', mode: AgentPermissionMode): void;
   /** 手工压缩当前会话上下文（/compact）：宿主负责调接口并回填用量与审计 */
@@ -451,6 +453,11 @@ const clearImageAttachments = () => {
 
 /** 选图/拖入：上传成功后才有引用，返回与入参一一对齐的结果供宿主建立「队列附件 ↔ 草稿图片」对应表。 */
 const processImageFiles = async (files: File[]): Promise<(DraftImageRef | null)[]> => {
+  if (externalImageUnsupportedReason.value) {
+    void notice(externalImageUnsupportedReason.value);
+    focusInput();
+    return [];
+  }
   const uploaded = await addImages(files);
   focusInput();
   return uploaded;
@@ -848,14 +855,45 @@ const allAgentsList = computed<AgentItem[]>(() => {
     }));
 });
 
-/** 当前会话是否选中了外部 ACP 智能体。 */
-const isExternalAgentSelected = computed<boolean>(() => {
+/** 当前会话选中的外部 ACP 智能体（非外部时为 null）。 */
+const selectedExternalAgent = computed<AgentVO | null>(() => {
   const agentId = props.selectedAgentId;
-  if (agentId == null || agentId === '') return false;
+  if (agentId == null || agentId === '') return null;
   const list = props.agents && props.agents.length > 0 ? props.agents : localAgents.value;
   const found = list.find(a => String(a.id) === String(agentId));
-  return found?.kind === 'EXTERNAL';
+  return found?.kind === 'EXTERNAL' ? found : null;
 });
+
+/** 当前会话是否选中了外部 ACP 智能体。 */
+const isExternalAgentSelected = computed<boolean>(() => selectedExternalAgent.value !== null);
+
+/** 选中的外部 ACP 智能体对应的节点探测视图（用于识别 supportsImage 等能力声明）。 */
+const selectedExternalPeer = computed<AcpPeerView | null>(() => {
+  const peerKey = selectedExternalAgent.value?.externalPeerKey;
+  if (!peerKey) return null;
+  return acpPeers.value.find(peer => peer.peerKey === peerKey) ?? null;
+});
+
+/** 外部 ACP 智能体已明确声明不支持图片输入时的拦截文案。 */
+const externalImageUnsupportedReason = computed<string>(() => {
+  if (!isExternalAgentSelected.value) return '';
+  const peer = selectedExternalPeer.value;
+  if (!peer || peer.supportsImage !== false) return '';
+  return t('chat.input.externalUnsupportedImage', {
+    name: peer.name || selectedExternalAgent.value?.name || '',
+  });
+});
+
+watch(isExternalAgentSelected, (external) => {
+  emit('updateExternalAgent', external);
+  if (!external) return;
+  isAccessMenuOpen.value = false;
+  selectedSkillName.value = null;
+  goalDraftMode.value = false;
+  if (acpPeers.value.length === 0 && !acpPeersLoading.value) {
+    void loadAcpPeers();
+  }
+}, {immediate: true});
 
 const localAgentItems = computed<AgentItem[]>(() => allAgentsList.value.filter(a => a.kind !== 'EXTERNAL'));
 const externalAgentItems = computed<AgentItem[]>(() => allAgentsList.value.filter(a => a.kind === 'EXTERNAL'));
@@ -1004,7 +1042,7 @@ watch(
  * {@code RequestPreparer#requireAgentPresetModel} 同口径）：勾选跟随且有默认模型时显示
  * 「跟随默认模型 · 模型名」；未勾选且未绑模型则直接走警示态，避免发送后才报错。</p>
  */
-const drivenModel = computed<{ text: string; tip: string; missing: boolean } | null>(() => {
+const drivenModel = computed<{ text: string; tip: string; missing: boolean; settingsTab?: string } | null>(() => {
   const modelNameOf = (modelId: string | number | null | undefined): string => {
     if (modelId == null || modelId === '') return '';
     const found = (props.models ?? []).find(m => String(m.id) === String(modelId));
@@ -1075,6 +1113,7 @@ const drivenModel = computed<{ text: string; tip: string; missing: boolean } | n
         text: `${agent.name} · ACP`,
         tip: '由外部 ACP 智能体驱动，模型与执行参数在「外部连接」设置中管理',
         missing: false,
+        settingsTab: 'connections',
       };
     }
     const agentName = agent?.name || t('chat.input.modelAgentFallback');
@@ -1103,6 +1142,10 @@ interface CommandItem {
   desc: string;
   /** 菜单图标（1024 视框的 path 段）；缺省时只显示文字，不画半个图标。 */
   icon?: readonly string[];
+  /** 是否在当前上下文中不可用（置灰显示并阻止点击/回车触发）。 */
+  disabled?: boolean;
+  /** 禁用原因文案（展示在副标题与 title 中）。 */
+  disabledReason?: string;
   action: () => void;
 }
 
@@ -1152,22 +1195,28 @@ const buildInputActionContext = (): CommandActionContext => ({
 });
 
 const allCommands = computed<CommandItem[]>(() => {
+  const external = isExternalAgentSelected.value;
   const builtinCommands: CommandItem[] = [
-  ...(!isExternalAgentSelected.value ? [{
+  {
     id: 'plan',
     name: 'plan',
     desc: t('chat.command.plan'),
     icon: CHAT_COMMAND_ICONS.plan,
+    disabled: external,
+    disabledReason: external ? t('chat.input.externalUnsupportedPlan') : undefined,
     action: () => {
       // `/plan` 是单轮指令：往输入框插入命令前缀，本轮发送时再解析成 plan=true；
       // 不写任何会话级 / 回合级持久状态，也不碰用户已写的正文。
       insertPlanPrefix();
     }
-  }] : []),  {
+  },
+  {
     id: 'goal',
     name: 'goal',
     desc: t('chat.command.goal'),
     icon: CHAT_COMMAND_ICONS.goal,
+    disabled: external,
+    disabledReason: external ? t('chat.input.externalUnsupportedGoal') : undefined,
     action: () => {
       // 正文已经是目标本体：直接落目标。否则进入填写态，命令 token 不进输入框。
       const draft = resolveChatCommandDraft(inputText.value);
@@ -1187,6 +1236,8 @@ const allCommands = computed<CommandItem[]>(() => {
     name: 'compact',
     desc: t('chat.command.compact'),
     icon: CHAT_COMMAND_ICONS.compact,
+    disabled: external,
+    disabledReason: external ? t('chat.input.externalUnsupportedCompact') : undefined,
     action: () => {
       // 压缩是一次会话级动作，不需要正文；宿主负责调接口并把用量与审计回填到界面。
       emit('compactContext');
@@ -1628,6 +1679,7 @@ const handleOpenSecurity = () => {
  * 「只要文本以 / 开头就整段清空」正是缺陷本体（"/帮我修这个bug" 会被整段吞掉）。</p>
  */
 const selectCommand = (cmd: CommandItem) => {
+  if (cmd.disabled) return;
   writeInputText(resolveTextAfterCommandSelect(inputText.value, commandAnchor.value));
   closeCommandMenu();
   cmd.action();
@@ -2253,6 +2305,23 @@ const handleSend = () => {
     return;
   }
 
+  // 外部 ACP 智能体不支持的斜杠命令直接拦截提示，不发往后端报错。
+  if (isExternalAgentSelected.value && draft.command !== null) {
+    const blockedReason = draft.command === 'plan'
+      ? t('chat.input.externalUnsupportedPlan')
+      : draft.command === 'goal'
+        ? t('chat.input.externalUnsupportedGoal')
+        : draft.command === 'compact'
+          ? t('chat.input.externalUnsupportedCompact')
+          : null;
+    if (blockedReason) {
+      closeCommandLayer();
+      void notice(blockedReason);
+      focusInput();
+      return;
+    }
+  }
+
   // `/plan` 后面没有正文：本轮没有可发送的内容，只把前缀规整成 `/plan ` 让用户补正文。
   if (draft.command === 'plan' && draft.text.trim() === '') {
     writeInputText('/plan ');
@@ -2306,6 +2375,11 @@ const handleSend = () => {
     ? composePageContextPrompt(pageContext.value, text)
     : text;
   const images = toRefs();
+  if (images.length > 0 && externalImageUnsupportedReason.value) {
+    void notice(externalImageUnsupportedReason.value);
+    focusInput();
+    return;
+  }
   const docs = pastedDocuments.value;
   const hasMentions = fileMention.mentionedFiles.value.length > 0;
   if ((!textWithContext && images.length === 0 && docs.length === 0 && !hasMentions && !selectedSkillName.value) || props.reasoningEffortPending || queueSubmitting.value || uploadingImageReviews.value || props.isCompacting) return;
@@ -2503,8 +2577,10 @@ defineExpose({
             :key="cmd.id"
             :ref="el => (commandRowRefs[idx] = el as HTMLButtonElement | null)"
             type="button"
-            :disabled="cmd.id === 'compact' && isCompacting"
-            class="z-[1] relative flex items-center gap-3 px-3 py-2 rounded-md cursor-pointer transition-colors text-xs select-none w-full text-left bg-transparent border-0 outline-none disabled:cursor-not-allowed disabled:opacity-60"
+            :disabled="cmd.disabled || (cmd.id === 'compact' && isCompacting)"
+            :aria-disabled="cmd.disabled ? 'true' : undefined"
+            :title="cmd.disabledReason || undefined"
+            class="z-[1] relative flex items-center gap-3 px-3 py-2 rounded-md cursor-pointer transition-colors text-xs select-none w-full text-left bg-transparent border-0 outline-none disabled:cursor-not-allowed disabled:opacity-50"
             @mouseenter="activeCommandIndex = idx"
             @click="selectCommand(cmd)"
           >
@@ -2522,7 +2598,7 @@ defineExpose({
               {{ cmd.name }}
             </span>
             <span class="truncate" :class="MUTED">
-              {{ cmd.id === 'compact' && isCompacting ? t('chat.compact.loading') : cmd.desc }}
+              {{ cmd.disabledReason || (cmd.id === 'compact' && isCompacting ? t('chat.compact.loading') : cmd.desc) }}
             </span>
           </button>
         </div>
@@ -2921,6 +2997,7 @@ defineExpose({
                 :acp-peers-error="acpPeersError"
                 :acp-peer-busy="acpPeerBusy"
                 :initial-group="plusMenuInitialGroup"
+                :external-agent="isExternalAgentSelected"
                 @upload-file="triggerUpload"
                 @select-team="handlePlusSelectTeam"
                 @create-team="handlePlusCreateTeam"
@@ -2989,21 +3066,25 @@ defineExpose({
           <span class="relative inline-flex">
             <button
               type="button"
-              class="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-lx-fs-md font-medium outline-none select-none whitespace-nowrap [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease]"
+              class="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-lx-fs-md font-medium outline-none select-none whitespace-nowrap [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease] disabled:opacity-45 disabled:cursor-not-allowed"
               :class="[
-                accessBadge.warn
-                  ? 'text-lx-warning bg-lx-warning/10'
-                  : 'text-lx-muted [@media(hover:hover)_and_(pointer:fine)]:hover:bg-lx-primary/8',
-                isAccessMenuOpen ? 'bg-lx-primary/8 text-lx-primary' : ''
+                isExternalAgentSelected
+                  ? 'text-lx-muted'
+                  : (accessBadge.warn
+                    ? 'text-lx-warning bg-lx-warning/10'
+                    : 'text-lx-muted [@media(hover:hover)_and_(pointer:fine)]:hover:bg-lx-primary/8'),
+                !isExternalAgentSelected && isAccessMenuOpen ? 'bg-lx-primary/8 text-lx-primary' : ''
               ]"
               data-testid="chat-access-mode"
+              :disabled="isExternalAgentSelected"
+              :aria-disabled="isExternalAgentSelected ? 'true' : undefined"
               :data-mode="props.accessMode ?? ''"
-              :data-warn="accessBadge.warn ? '' : undefined"
-              :aria-label="accessBadge.label"
-              :aria-expanded="isAccessMenuOpen"
-              :title="accessBadge.tip"
+              :data-warn="!isExternalAgentSelected && accessBadge.warn ? '' : undefined"
+              :aria-label="isExternalAgentSelected ? t('chat.input.externalUnsupportedAccessMode') : accessBadge.label"
+              :aria-expanded="isExternalAgentSelected ? false : isAccessMenuOpen"
+              :title="isExternalAgentSelected ? t('chat.input.externalUnsupportedAccessMode') : accessBadge.tip"
               @mousedown.prevent
-              @click="toggleAccessMenu"
+              @click="!isExternalAgentSelected && toggleAccessMenu()"
             >
               <span>{{ accessBadge.label }}</span>
               <svg

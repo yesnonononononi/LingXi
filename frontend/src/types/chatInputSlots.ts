@@ -39,6 +39,8 @@ export interface ChatInputDrivenModel {
   readonly tip: string;
   /** true = 预设留空且没有可用默认模型（呈现警示色）。 */
   readonly missing: boolean;
+  /** 点击徽标跳转的设置页签（缺省 `'agents'`；外部 ACP 跳 `'connections'`）。 */
+  readonly settingsTab?: string;
 }
 
 /**

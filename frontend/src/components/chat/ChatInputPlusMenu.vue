@@ -78,6 +78,8 @@ const props = defineProps<{
   acpPeerBusy?: Record<string, boolean>;
   /** 打开时要直接展开的分组（`/team` 之类命令直达协作面板，不必再点一次）。 */
   initialGroup?: string | null;
+  /** 当前会话是否绑定了外部 ACP 智能体（不支持本地技能与本地 MCP）。 */
+  externalAgent?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -124,7 +126,25 @@ watch(
   { immediate: true }
 );
 
+/** 外部 ACP 智能体不支持的一级分组禁用原因（非外部或受支持时返回 undefined）。 */
+const disabledReasonFor = (key: string): string | undefined => {
+  if (!props.externalAgent) return undefined;
+  if (key === 'skills') return t('chat.input.externalUnsupportedSkills');
+  if (key === 'mcp') return t('chat.input.externalUnsupportedMcp');
+  return undefined;
+};
+
+watch(
+  () => props.externalAgent,
+  (external) => {
+    if (external && (activeGroup.value === 'skills' || activeGroup.value === 'mcp')) {
+      activeGroup.value = null;
+    }
+  },
+);
+
 const toggleGroup = (key: PlusPanelGroup): void => {
+  if (disabledReasonFor(key)) return;
   const next = activeGroup.value === key ? null : key;
   activeGroup.value = next;
   if (next) emit('openGroup', next);
@@ -132,6 +152,7 @@ const toggleGroup = (key: PlusPanelGroup): void => {
 
 /** 一级条目点击：直动作条目就地执行，其余走展开 / 收起。 */
 const handleGroupClick = (entry: PlusGroupEntry): void => {
+  if (disabledReasonFor(entry.key)) return;
   if (entry.run) {
     entry.run();
     return;
@@ -246,13 +267,17 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
       <div v-for="group in GROUPS" :key="group.key">
         <button
           type="button"
-          class="flex items-center gap-2 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors"
-          :class="activeGroup === group.key
-            ? 'bg-lx-primary/8 text-lx-primary'
-            : 'text-lx-primary hover:bg-lx-primary/6'"
+          class="flex items-center gap-2 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none transition-colors"
+          :class="disabledReasonFor(group.key)
+            ? 'opacity-45 cursor-not-allowed text-lx-muted'
+            : (activeGroup === group.key
+              ? 'cursor-pointer bg-lx-primary/8 text-lx-primary'
+              : 'cursor-pointer text-lx-primary hover:bg-lx-primary/6')"
+          :disabled="Boolean(disabledReasonFor(group.key))"
+          :aria-disabled="disabledReasonFor(group.key) ? 'true' : undefined"
           :data-group-action="group.run ? '' : undefined"
           :aria-expanded="group.run ? undefined : activeGroup === group.key"
-          :title="group.hintKey ? t(group.hintKey) : undefined"
+          :title="disabledReasonFor(group.key) ?? (group.hintKey ? t(group.hintKey) : undefined)"
           @click="handleGroupClick(group)"
         >
           <span class="w-3.5 h-3.5 shrink-0 text-lx-primary/60">

@@ -155,7 +155,15 @@ const modelOptions = computed<SelectOption<string>[]>(() => [
 
 const agentOptions = computed<SelectOption<string>[]>(() => [
   { value: '', label: t('chat.scheduledTasks.fields.defaultOption') },
-  ...props.agents.map(agent => ({ value: String(agent.id), label: agent.name })),
+  ...props.agents.map(agent => {
+    const external = agent.kind === 'EXTERNAL';
+    return {
+      value: String(agent.id),
+      label: agent.name,
+      description: external ? t('chat.input.externalUnsupportedScheduled') : undefined,
+      disabled: external,
+    };
+  }),
 ]);
 
 function selectScheduleType(next: ScheduledTaskScheduleType): void {

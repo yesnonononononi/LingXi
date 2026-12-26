@@ -418,6 +418,8 @@ const props = defineProps<{
   isLastAssistant?: boolean;
   isSending?: boolean;
   canResend?: boolean;
+  /** 禁用编辑重发时的自定义提示（外部 ACP 会话不支持编辑重发时由宿主传入）。 */
+  resendDisabledReason?: string;
   /** 主会话启用底部未决卡片停靠时，消息流只保留 PLAN 与已决卡片 */
   dockPendingInteractionCards?: boolean;
 }>();
@@ -601,7 +603,7 @@ const closeUserDocumentPreview = () => {
   previewingUserDocument.value = null;
 };
 const resendTitle = computed(() => !props.message.serverMessageId ? t('chat.controls.messageSyncPending')
-  : !props.canResend ? t('chat.controls.waitUntilIdle') : t('chat.controls.editResend'));
+  : !props.canResend ? (props.resendDisabledReason || t('chat.controls.waitUntilIdle')) : t('chat.controls.editResend'));
 const isDark = computed(() => props.isDark ?? globalIsDark.value);
 /**
  * 上下文压缩条显示判定：已终态的轮次一律不显示。

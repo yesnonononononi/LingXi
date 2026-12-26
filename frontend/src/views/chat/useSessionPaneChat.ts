@@ -18,6 +18,8 @@ export interface SessionPaneChatOptions {
   messagesContainerRef: Ref<any>;
   /** 输入区命令面（草稿的正文与附件只经它读写，不另存第二份）。 */
   inputCommands: () => ChatInputCommands | null;
+  /** 当前面板会话是否绑定了外部 ACP 智能体。 */
+  isExternalAgent?: Ref<boolean>;
 }
 
 /**
@@ -40,6 +42,7 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
     activeId,
     messagesContainerRef,
     inputCommands,
+    isExternalAgent: options.isExternalAgent,
   });
   const {
     current,

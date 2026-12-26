@@ -312,6 +312,7 @@
             :isDark="displayIsDark"
             :isSending="isSending"
             :allowResend="executionControls.canResend.value"
+            :resendDisabledReason="isExternalAgent ? t('chat.controls.externalResendUnsupported') : undefined"
             :isLoading="isLoadingCurrentSession"
             :historyLoadError="historyLoadError"
             :hasMore="!isLoadingCurrentSession && !!currentActiveSession?.hasMoreMessages"
@@ -512,6 +513,7 @@
               @updateAgent="handleUpdateAgent"
               @applyPrediction="clearInstructionPrediction"
               @updateDraftEmpty="draftEmpty = $event"
+              @updateExternalAgent="isExternalAgent = $event"
               @inputBlur="saveDraftNow"
               @openModelEditor="handleOpenModelEditor"
               @openTeamModal="handleOpenTeamModal"
@@ -808,6 +810,8 @@ import LxInput from '../../components/common/LxInput.vue';
 import LxMarqueeText from '../../components/common/LxMarqueeText.vue';
 
 const inputAreaRef = ref<ChatInputCommands | null>(null);
+/** 当前会话是否绑定了外部 ACP 智能体（由 ChatInputArea 解析后上抛）。 */
+const isExternalAgent = ref(false);
 /**
  * 会话级的执行绑定展示值与写入点均来自 {@code useChatView}：
  * 团队徽标与单 Agent 都由当前会话行派生，视图层不持可写副本。
@@ -1423,7 +1427,7 @@ const {
   handleMessagesWheel,
   handleTouchStart,
   handleTouchMove,
-} = useChatView({ inputAreaRef, messagesContainerRef, subSessionPanelVisible: computed(() => !previewPanelVisible.value), pagePreview });
+} = useChatView({ inputAreaRef, messagesContainerRef, isExternalAgent, subSessionPanelVisible: computed(() => !previewPanelVisible.value), pagePreview });
 
 /** 对外将团队委派子代理交给消息列表与概览抽屉。 */
 const teamSubSessions = computed(() => currentActiveSession.value?.subSessions ?? []);

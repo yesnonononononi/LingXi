@@ -81,6 +81,8 @@ const userConfig = useUserConfigStore();
 const {reasoningEffort, reasoningEffortPending, handleUpdateReasoningEffort} = useReasoningEffort();
 const {contextWindow, contextWindowPending, handleUpdateContextWindow} = useContextWindow();
 
+const isExternalAgent = ref(false);
+
 const {
   current,
   messages,
@@ -131,6 +133,7 @@ const {
 } = useSessionPaneChat({
   messagesContainerRef,
   inputCommands: () => inputAreaRef.value,
+  isExternalAgent,
 });
 
 const isTokenAuditOpen = ref(false);
@@ -379,6 +382,7 @@ const handleInputSend = (
         :isLoadingMore="isLoadingMoreHistory"
         :lastAssistantIndex="lastAssistantIndex"
         :allowResend="executionControls.canResend.value"
+        :resendDisabledReason="isExternalAgent ? t('chat.controls.externalResendUnsupported') : undefined"
         :followBottom="shouldAutoScroll"
         @load="handleLoadMoreHistory"
         @retryHistoryLoad="handleRetryLoadMoreHistory"
@@ -471,6 +475,7 @@ const handleInputSend = (
         @openSettingsTab="emit('openSettingsTab', $event)"
         @openScheduledTasks="emit('openScheduledTasks')"
         @openSideChat="emit('openSideChat')"
+        @updateExternalAgent="isExternalAgent = $event"
         @inputBlur="saveDraftNow"
       />
     </div>

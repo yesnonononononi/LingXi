@@ -51,6 +51,8 @@ export interface ChatViewTemplateRefs {
   subSessionPanelVisible?: Readonly<Ref<boolean>>;
   inputAreaRef?: Ref<ChatInputCommands | null>;
   messagesContainerRef?: Ref<InstanceType<typeof ScrollCursorLoader> | InstanceType<typeof ChatMessageList> | any>;
+  /** 当前会话是否绑定了外部 ACP 智能体（由输入区解析后同步）。 */
+  isExternalAgent?: Ref<boolean>;
   /** 应用级预览状态：「面板展开且有网页标签」是浏览器 HUD 推送的唯一开关。 */
   pagePreview?: ProjectPagePreviewApi;
 }
@@ -155,6 +157,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     activeId: localActiveId,
     messagesContainerRef,
     inputCommands,
+    isExternalAgent: templateRefs?.isExternalAgent,
     // 看子会话时也订阅同一个根：同一事件被两条连接双投会双写正文。
     streamSessionId: session => resolveRootSessionId(session),
     extensions: {
