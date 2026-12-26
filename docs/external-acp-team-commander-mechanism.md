@@ -39,16 +39,19 @@ sequenceDiagram
     ERE->>ACP: prompt(command, SessionBootstrap(mcpServers, teamRosterPrefix))
     ACP->>Peer: session/new(cwd, [McpServerHttp("lingxi-team", url, Bearer)])
     ACP->>Peer: session/prompt(首轮前置 TeamPromptComposer 名册 + 正文)
-    Peer->>Ctrl: POST /internal/acp-team-mcp (tools/list, tools/call)
+    Peer->>Ctrl: POST /internal/acp-collab-mcp (server/discover / initialize / tools/list / tools/call)
     Ctrl->>Reg: 校验回环地址 + Bearer Token 还原根执行上下文
     Ctrl->>Tools: 构造根执行 ToolExecution 委托执行
     Tools-->>Peer: 异步委派回执 / 邮件 / 窥探 / 终止结果
 ```
 
 ### 2.1 协议与安全边界
-- **通用内置 MCP 服务基座**：后端内置 HTTP MCP 协议层沉淀在 `com.summit.lx.mcp.infrastructure.server`（`McpServerProvider` 业务契约、`McpHttpProtocolHandler` 通用协议处理、`AbstractMcpHttpController` 抽象路由基座）；`ExternalTeamMcpController` 仅继承抽象控制器声明路径，团队业务下沉到 `ExternalTeamMcpService`。
+- **通用内置 MCP 服务基座**：后端内置 HTTP MCP 协议层沉淀在 `com.summit.lx.mcp.infrastructure.server`（`McpServerProvider` 业务契约、`McpHttpProtocolHandler` 通用协议处理、`AbstractMcpHttpController` 抽象路由基座）；`ExternalTeamMcpController` 仅继承抽象控制器声明统一端点 `/internal/acp-collab-mcp`，业务下沉到 `ExternalTeamMcpService`。
+- **双档位同端点授权（`CollaborationScope`）**：
+  - `TEAM_COMMANDER`（团队指挥者）：暴露 4 个团队协调工具（`call_sub_agent`、`send_mail_to_agent`、`peek_teammate_state`、`terminate_sub_agent`），MCP Server 名 `lingxi-team`，首轮前置 `TeamPromptComposer.commanderPrompt(...)`；
+  - `GENERAL_DELEGATION`（外部单聊通用委派，需同时满足 `teamId == null`、全局 `subAgentMode == true`、节点 `supportsMcpHttp == true` 且存在排除自身后的可委派目录）：仅暴露 2 个委派控制工具（`call_sub_agent`、`terminate_sub_agent`），MCP Server 名 `lingxi-collab`，首轮前置 `TeamPromptComposer.soloPrompt(...)`，执行属性不写 `TEAM_ID`，调用非白名单工具返回 `-32602`。
 - **支持边界**：`McpHttpProtocolHandler` 同时兼容 **MCP `2026-07-28` 无状态协议**（`server/discover`、`resultType: "complete"`、`MCP-Protocol-Version: 2026-07-28`）与 **旧版 JSON-RPC 2.0 握手**（`initialize` 仅协商服务端受支持版本、`notifications/initialized` 与 `notifications/cancelled` 返回 `202`、未支持无 `id` 通知告警忽略、`ping`、`tools/list`、`tools/call`）；受支持版本由单一清单派生（无状态版本 + 旧版有状态版本），`initialize` 只在旧版有状态版本里协商，即使请求头声明 `2026-07-28`，响应也不回写无状态协议头；`GET` / `DELETE` 显式返回 `405` 并携带 `Allow: POST`，不包含 `Mcp-Session-Id` 状态表或 SSE 长连接。协议响应使用独立 `ObjectMapper` 直接输出 JSON 字符串，隔离宿主全局 `Long -> String` 序列化配置，保证数值型 JSON-RPC `id` 与 `ttlMs` 原样以数字返回。
-- **独立鉴权**：`RemoteAuthFilter` 放行 `/internal/acp-team-mcp`，由该控制器独占校验：
+- **独立鉴权**：`RemoteAuthFilter` 放行 `/internal/acp-collab-mcp`，由该控制器独占校验：
   - 仅接受本机回环地址（`127.0.0.1` / `::1`），非回环返回 `403`；
   - 校验 `Authorization: Bearer <token>`，无效或已撤销返回 `401`。
 - **令牌生命周期**：
@@ -57,8 +60,8 @@ sequenceDiagram
   - 会话退出团队模式（`ExternalRootExecutor`）或被清理删除（`SessionDataPurger` 发布 `SessionsPurgedEvent`）时自动撤销对应令牌。
 
 ### 2.2 单一真源 Schema 与根执行属性契约
-- `tools/list` 的描述符由 `ExternalTeamMcpService` 按需从框架 `ToolRegistry` 读取 4 个白名单团队工具（`call_sub_agent`、`send_mail_to_agent`、`peek_teammate_state`、`terminate_sub_agent`）的 `ToolDefinition.parametersJsonSchema()`，通过 `McpServerProvider.toToolDescriptor` 直接透传，与模型请求及 `ToolArgumentsContract` 严格同源。
-- `tools/call` 构造的 `ToolExecution` 严格遵循根执行契约：**只写 `SESSION_ID`、`TEAM_ID`、`AGENT_ID`、`PERMISSION_MODE`，不写 `ROOT_SESSION_ID`**（避免被 `SubAgentToolScope#isSubExecution` 误判为子成员）。
+- `tools/list` 的描述符由 `ExternalTeamMcpService` 按当前令牌的 `CollaborationScope` 白名单，按需从框架 `ToolRegistry` 读取 `ToolDefinition.parametersJsonSchema()`，通过 `McpServerProvider.toToolDescriptor` 直接透传，与模型请求及 `ToolArgumentsContract` 严格同源。
+- `tools/call` 构造的 `ToolExecution` 严格遵循根执行契约：**只写 `SESSION_ID`、`AGENT_ID`、`PERMISSION_MODE`（团队模式附加 `TEAM_ID`，通用委派不写 `TEAM_ID`），不写 `ROOT_SESSION_ID`**（避免被 `SubAgentToolScope#isSubExecution` 误判为子成员）。
 - `tools/call` 在委托执行前按 `ToolDefinition.argumentViolations(argsJson)` 做与模型链路同口径的参数契约校验（`required`、`type`、`enum`、`const`、长度与数值边界、数组项类型、`additionalProperties: false` 下的未声明字段），违约项直接以 JSON-RPC `-32602` 返回且不触达执行器。
 - 工具注册时序取舍：注解工具由框架 `ToolRegister`（`ApplicationRunner`、`@Order(-1000)`）在启动阶段入表，`ExternalTeamMcpService` 在请求期才从 `ToolRegistry` 读取，因此“团队工具是否已注册”的缺失检查发生在首个 `tools/list` 或 `tools/call` 请求，而不是阻塞应用启动，也不另造启动期门禁；白名单外的工具名同样以 `-32602` 拒绝。
 
@@ -80,7 +83,7 @@ sequenceDiagram
    - `CommanderMailWakeService#rootSessionId`、`CommanderMailWakeService#commanderRoleId`（供 `SendMailToAgentTool` 使用）以及 `SubAgentCompleteNotifier#sendCommanderNotification`（供本地/外部子成员完工通知使用）三处共用同一入口。
 2. **统一续跑、同事务回执与门禁**（`InputWakeupService` → `InputTurnContinuation#continueExternalTurn` → `InputTurnAdmission#admitExternal`）：
    - `InputWakeupService` 在退出 `execution:<id>` 锁**之后**再调用 `continueExternalTurn`，与本地分支保持相同的锁获取顺序（先退出旧执行锁，再取 `session:` → `control:` 锁）；
-   - `InputTurnContinuation#continueExternalTurn` 先以只读投影 `findCheckpointSummary` 校验上一轮终态为 `COMPLETED`、且目标会话确为团队根会话，随后与本地 `continueTurn` 走**同一套参数化续跑骨架**（`ContinuationSpec` 记录类入参，共享阻断检查、幂等 `commandId` 摘要、`MailInputChannel.continuationText`、`tryBeginAutomaticRoot` 与失败回滚）；
+   - `InputTurnContinuation#continueExternalTurn` 先以只读投影 `findCheckpointSummary` 校验上一轮终态为 `COMPLETED`、且目标会话确为协作根会话（团队根会话或开启 `subAgentMode` 的单聊外部根会话），随后与本地 `continueTurn` 走**同一套参数化续跑骨架**（`ContinuationSpec` 记录类入参，共享阻断检查、幂等 `commandId` 摘要、`MailInputChannel.continuationText`、`tryBeginAutomaticRoot` 与失败回滚）；
    - **同事务回执一致性**：认领返回 `MailInputChannel.ClaimedMail`（批次 + 归属执行 ID），`InputTurnAdmission#admitExternal` 直接从批次上取归属（上一轮根执行 ID）写回执，不再接受第二个可传错的 ID，在同一事务内创建新轮、确认 `email_message_receipt.delivered_at` 并尽力将邮件展示态置为 `CONSUMED`；
    - **自动续跑上限（`ExternalAutoRoundPolicy`，`MAX_AUTO_ROUNDS = 3`）**：每次自动续跑受理成功递增 `autoRoundsBySession[sessionId]`，达到上限即停止自动唤醒；用户发起新一轮人工对话时由 `ExternalRootExecutor` 清零，会话清理时随 `SessionsPurgedEvent` 清除；**计数仅驻留内存，进程重启后自动归零**；
    - **暂停交互边界**：外部 ACP 协议不支持运行中挂起（`SUSPENDED` / `USER_PAUSED`），前端输入区靠 `useChatExecutionControls#canPause` 对外部指挥者隐藏暂停按钮（该判据含 `!isExternalAgent`，另需 `runStatus === 'RUNNING'` 且 `source !== 'SCHEDULED'`），仅保留停止/取消（`session/cancel`）；被取消的外部执行终态为 `CANCELLED`，不会触发自动续跑。

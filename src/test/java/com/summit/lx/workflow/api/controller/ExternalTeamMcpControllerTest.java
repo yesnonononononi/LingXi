@@ -17,6 +17,7 @@ import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.tools.application.port.ToolCatalog;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry;
+import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.CollaborationScope;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.TeamMcpBinding;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpService;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
@@ -163,7 +164,7 @@ class ExternalTeamMcpControllerTest {
         String tokenTeamA = registry.registerOrUpdate(new TeamMcpBinding(
                 100L, 200L, 300L, "400", 500L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 1L));
         String sigA = new AcpClient.SessionBootstrap(
-                List.of(new AcpClient.McpServerSpec("lingxi-team", "http://127.0.0.1:8088/internal/acp-team-mcp",
+                List.of(new AcpClient.McpServerSpec("lingxi-team", "http://127.0.0.1:8088/internal/acp-collab-mcp",
                         Map.of("Authorization", "Bearer " + tokenTeamA))),
                 "roster A").mcpSignature();
 
@@ -180,7 +181,7 @@ class ExternalTeamMcpControllerTest {
                 100L, 201L, 300L, "401", 501L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 2L));
         assertNotEquals(tokenTeamA, tokenTeamB);
         String sigB = new AcpClient.SessionBootstrap(
-                List.of(new AcpClient.McpServerSpec("lingxi-team", "http://127.0.0.1:8088/internal/acp-team-mcp",
+                List.of(new AcpClient.McpServerSpec("lingxi-team", "http://127.0.0.1:8088/internal/acp-collab-mcp",
                         Map.of("Authorization", "Bearer " + tokenTeamB))),
                 "roster B").mcpSignature();
         assertNotEquals(sigA, sigB, "更换团队导致令牌轮换时 mcpSignature 必须变化");
@@ -216,7 +217,7 @@ class ExternalTeamMcpControllerTest {
         JsonNode discoverResult = discoverBody.path("result");
         assertEquals("complete", discoverResult.path("resultType").asText());
         assertTrue(discoverResult.get("ttlMs").isIntegralNumber(), "ttlMs 必须为 JSON 数字");
-        assertEquals("lingxi-team-mcp",
+        assertEquals("lingxi-collab-mcp",
                 discoverResult.path("_meta").path("io.modelcontextprotocol/serverInfo").path("name").asText());
         assertTrue(discoverResult.path("capabilities").has("tools"));
 
@@ -295,6 +296,57 @@ class ExternalTeamMcpControllerTest {
         ResponseEntity<String> deleteResp = controller.handleDelete(deleteReq);
         assertEquals(HttpStatus.METHOD_NOT_ALLOWED, deleteResp.getStatusCode());
         assertEquals("POST", deleteResp.getHeaders().getFirst(HttpHeaders.ALLOW));
+    }
+
+    @Test
+    void generalDelegationScopeExposesTwoToolsRejectsTeamOnlyToolsAndOmitsTeamId() throws Exception {
+        ExternalTeamMcpRegistry registry = new ExternalTeamMcpRegistry();
+        CallSubAgentTool callTool = mock(CallSubAgentTool.class);
+        TerminateSubAgentTool termTool = mock(TerminateSubAgentTool.class);
+        when(termTool.execute(any())).thenReturn(ToolExecuteResult.success("terminated"));
+
+        ExternalTeamMcpController controller = createController(
+                registry, callTool, mock(SendMailToAgentTool.class), mock(PeekTeammateStateTool.class), termTool);
+        String soloToken = registry.registerOrUpdate(new TeamMcpBinding(
+                100L, null, 300L, "400", 500L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL,
+                1L, CollaborationScope.GENERAL_DELEGATION));
+
+        // 1) 通用委派档位仅暴露 call_sub_agent 与 terminate_sub_agent
+        ResponseEntity<String> listResp = controller.handleJsonRpc(
+                loopbackRequest(soloToken),
+                MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"));
+        JsonNode toolsNode = MAPPER.readTree(listResp.getBody()).path("result").path("tools");
+        assertEquals(2, toolsNode.size());
+        Set<String> toolNames = new java.util.HashSet<>();
+        toolsNode.forEach(n -> toolNames.add(n.path("name").asText()));
+        assertEquals(Set.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT), toolNames);
+
+        // 2) 调用仅团队可用的 peek_teammate_state 必须被 -32602 拒绝
+        ResponseEntity<String> deniedPeek = controller.handleJsonRpc(loopbackRequest(soloToken), MAPPER.readTree("""
+                {"jsonrpc":"2.0","id":2,"method":"tools/call",
+                 "params":{"name":"peek_teammate_state","arguments":{"subSessionId":901}}}
+                """));
+        assertEquals(-32602, MAPPER.readTree(deniedPeek.getBody()).path("error").path("code").asInt());
+
+        // 3) 调用 terminate_sub_agent 时不能写入 TEAM_ID 或 ROOT_SESSION_ID
+        controller.handleJsonRpc(loopbackRequest(soloToken), MAPPER.readTree("""
+                {"jsonrpc":"2.0","id":3,"method":"tools/call",
+                 "params":{"name":"terminate_sub_agent","arguments":{"subSessionId":901}}}
+                """));
+        ArgumentCaptor<ToolExecution> captor = ArgumentCaptor.forClass(ToolExecution.class);
+        verify(termTool).execute(captor.capture());
+        assertNull(captor.getValue().getAttributes().get(ExecutionAttributes.TEAM_ID));
+        assertNull(captor.getValue().getAttributes().get(ExecutionAttributes.ROOT_SESSION_ID));
+        assertEquals("100", captor.getValue().getAttributes().get(ExecutionAttributes.SESSION_ID));
+        assertEquals("300", captor.getValue().getAttributes().get(ExecutionAttributes.AGENT_ID));
+
+        // 4) 同会话从通用委派切回团队指挥者时必须轮换令牌，旧令牌立即 401
+        String teamToken = registry.registerOrUpdate(new TeamMcpBinding(
+                100L, 200L, 300L, "401", 501L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL,
+                2L, CollaborationScope.TEAM_COMMANDER));
+        assertNotEquals(soloToken, teamToken);
+        assertEquals(HttpStatus.UNAUTHORIZED, controller.handleJsonRpc(
+                loopbackRequest(soloToken), MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ping\"}")).getStatusCode());
     }
 
     private static ExternalTeamMcpController createController(ExternalTeamMcpRegistry registry,

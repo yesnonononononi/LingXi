@@ -10,7 +10,6 @@ import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.execution.ExecutionEventMetadata;
 import com.summit.lx.mcp.infrastructure.server.McpServerProvider;
 import com.summit.lx.shared.model.AgentPermissionMode;
-import com.summit.lx.tools.application.port.ToolCatalog;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.TeamMcpBinding;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -19,32 +18,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 /**
- * 外部 ACP 团队指挥者的回调 MCP 服务实现。
+ * 外部 ACP 协作根会话的回调 MCP 服务实现。
  *
- * <p>基于 {@link McpServerProvider} 接入后端通用 MCP 服务基座，按需从框架 {@link ToolRegistry}
- * 读取 4 个白名单团队协调工具的定义与执行器，保证对外 Schema 与模型请求及参数契约严格同源。</p>
- *
- * <p>工具定义由框架 {@code ToolRegister}（{@code ApplicationRunner}、{@code @Order(-1000)}）在启动阶段入表，
- * 本服务在请求期才读取注册表，因此“团队工具是否已注册”的缺失检查落在首个 {@code tools/list} 或
- * {@code tools/call} 请求，而不是阻塞应用启动；白名单外的工具名一律按 JSON-RPC {@code -32602} 拒绝。</p>
+ * <p>基于 {@link McpServerProvider} 接入后端通用 MCP 服务基座，按令牌绑定的
+ * {@link ExternalTeamMcpRegistry.CollaborationScope} 动态暴露对应工具白名单（团队指挥者 4 工具 /
+ * 通用委派 2 工具），并按需从框架 {@link ToolRegistry} 读取工具定义与执行器。</p>
  */
 @Slf4j
 @Service
 public class ExternalTeamMcpService implements McpServerProvider<TeamMcpBinding> {
 
-    private static final ServerInfo SERVER_INFO = new ServerInfo("lingxi-team-mcp", "1.0.0");
-
-    private static final List<String> TEAM_TOOL_NAMES = List.of(
-            ToolCatalog.CALL_SUB_AGENT,
-            ToolCatalog.SEND_MAIL_TO_AGENT,
-            ToolCatalog.PEEK_TEAMMATE_STATE,
-            ToolCatalog.TERMINATE_SUB_AGENT
-    );
-    private static final Set<String> TEAM_TOOL_NAME_SET = Set.copyOf(TEAM_TOOL_NAMES);
+    private static final ServerInfo SERVER_INFO = new ServerInfo("lingxi-collab-mcp", "1.0.0");
 
     private final ExternalTeamMcpRegistry registry;
     private final ToolRegistry toolRegistry;
@@ -71,7 +58,7 @@ public class ExternalTeamMcpService implements McpServerProvider<TeamMcpBinding>
     @Override
     public List<Map<String, Object>> listTools(TeamMcpBinding context) {
         // 注解工具由 ApplicationRunner（@Order(-1000)）在启动阶段入表，此处按需从 ToolRegistry 读取。
-        return TEAM_TOOL_NAMES.stream()
+        return context.scope().allowedTools().stream()
                 .map(this::requireRegisteredTool)
                 .map(definition -> McpServerProvider.toToolDescriptor(definition, objectMapper))
                 .toList();
@@ -79,12 +66,12 @@ public class ExternalTeamMcpService implements McpServerProvider<TeamMcpBinding>
 
     @Override
     public ToolCallOutcome callTool(TeamMcpBinding binding, String toolName, JsonNode arguments) {
-        if (!TEAM_TOOL_NAME_SET.contains(toolName)) {
-            return ToolCallOutcome.invalidParams("Unknown team tool: " + toolName);
+        if (!binding.scope().allows(toolName)) {
+            return ToolCallOutcome.invalidParams("Tool not allowed in current collaboration scope: " + toolName);
         }
         ToolDefinition<?> definition = toolRegistry.getTool(toolName);
         if (definition == null) {
-            return ToolCallOutcome.invalidParams("Team tool not registered: " + toolName);
+            return ToolCallOutcome.invalidParams("Collaboration tool not registered: " + toolName);
         }
         String argsJson;
         try {
@@ -94,7 +81,7 @@ public class ExternalTeamMcpService implements McpServerProvider<TeamMcpBinding>
         } catch (Exception e) {
             return ToolCallOutcome.invalidParams("Invalid tool arguments: " + e.getMessage());
         }
-        // 与模型链路同一判据：声明给外部指挥者的 Schema 必须和服务端对参数的裁定一致。
+        // 与模型链路同一判据：声明给外部代理的 Schema 必须和服务端对参数的裁定一致。
         List<String> violations = definition.argumentViolations(argsJson);
         if (!violations.isEmpty()) {
             return ToolCallOutcome.invalidParams(String.join("; ", violations));
@@ -103,7 +90,9 @@ public class ExternalTeamMcpService implements McpServerProvider<TeamMcpBinding>
         // 根执行契约：只写 SESSION_ID，严禁写 ROOT_SESSION_ID（SubAgentToolScope#isSubExecution 按该键判队员）。
         Map<String, Object> attributes = new LinkedHashMap<>();
         attributes.put(ExecutionAttributes.SESSION_ID, String.valueOf(binding.rootSessionId()));
-        attributes.put(ExecutionAttributes.TEAM_ID, String.valueOf(binding.teamId()));
+        if (binding.teamId() != null) {
+            attributes.put(ExecutionAttributes.TEAM_ID, String.valueOf(binding.teamId()));
+        }
         attributes.put(ExecutionAttributes.AGENT_ID, String.valueOf(binding.commanderAgentId()));
         AgentPermissionMode mode = binding.permissionMode() != null
                 ? binding.permissionMode()
@@ -127,17 +116,16 @@ public class ExternalTeamMcpService implements McpServerProvider<TeamMcpBinding>
             String text = result.getToolOutput() == null ? "" : result.getToolOutput();
             return result.isSuccess() ? ToolCallOutcome.success(text) : ToolCallOutcome.toolError(text);
         } catch (RuntimeException e) {
-            log.warn("外部 ACP 指挥者调用团队工具异常: tool={}, rootSessionId={}, error={}",
-                    toolName, binding.rootSessionId(), e.toString());
+            log.warn("外部 ACP 协作调用工具异常: tool={}, scope={}, rootSessionId={}, error={}",
+                    toolName, binding.scope(), binding.rootSessionId(), e.toString());
             return ToolCallOutcome.toolError(e.getMessage() != null ? e.getMessage() : e.toString());
         }
     }
 
-    /** 请求期从注册表取定义；缺失将直接失败（首个请求可见），不在启动期额外造门禁。 */
     private ToolDefinition<?> requireRegisteredTool(String toolName) {
         ToolDefinition<?> definition = toolRegistry.getTool(toolName);
         if (definition == null) {
-            throw new IllegalStateException("ToolRegistry 缺少团队 MCP 所需工具: " + toolName);
+            throw new IllegalStateException("ToolRegistry 缺少协作 MCP 所需工具: " + toolName);
         }
         return definition;
     }

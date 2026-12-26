@@ -17,6 +17,7 @@ import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.support.InputTestSupport;
 import com.summit.lx.turn.domain.model.ChatTurn;
 import com.summit.lx.turn.domain.repo.ChatTurnRepository;
+import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.workflow.application.chat.*;
 import com.summit.lx.workflow.infrastructure.document.DocumentExtractorRegistry;
 import com.summit.lx.workflow.application.lifecycle.SuspendedExecutionResumer;
@@ -63,7 +64,7 @@ class InputTurnContinuationTest {
     private final InputTurnContinuation service = new InputTurnContinuation(executions, turns, registry, mail,
             admission, preparer, executor,
             new StaticListableBeanFactory(Map.of("wakeups", wakeups)).getBeanProvider(InputWakeupService.class),
-            pendingChats, mock(SessionRepository.class), new ExternalAutoRoundPolicy());
+            pendingChats, mock(SessionRepository.class), new ExternalAutoRoundPolicy(), mock(SettingsProvider.class));
 
     private RuntimeContext preparedContext() {
         RuntimeContext context = mock(RuntimeContext.class);

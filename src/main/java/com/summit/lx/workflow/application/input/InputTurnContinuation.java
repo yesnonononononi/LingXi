@@ -9,6 +9,8 @@ import com.summit.lx.execution.domain.repository.ExecutionRepository;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.turn.domain.repo.ChatTurnRepository;
+import com.summit.lx.user_configs.application.service.SettingsProvider;
+import com.summit.lx.user_configs.application.vo.SettingsView;
 import com.summit.lx.workflow.application.chat.ChatCommand;
 import com.summit.lx.workflow.application.chat.PreparedChatExecutor;
 import com.summit.lx.workflow.application.chat.RequestPreparer;
@@ -49,6 +51,7 @@ public class InputTurnContinuation {
     private final PendingTaskService pendingChats;
     private final SessionRepository sessions;
     private final ExternalAutoRoundPolicy externalAutoRounds;
+    private final SettingsProvider settingsProvider;
 
     /** 本地续跑没有额外前置判据：阻断检查已覆盖全部本地门禁。 */
     private static final BooleanSupplier ALWAYS_ALLOWED = () -> true;
@@ -87,9 +90,12 @@ public class InputTurnContinuation {
         }
         long sessionId = prevSummary.getSessionId();
         Session session = sessions.findById(sessionId).orElse(null);
-        // 显式守卫：仅允许团队根会话自动续跑，避免外部子执行误入。
-        if (session == null || session.getTeamId() == null
-                || !Long.valueOf(sessionId).equals(session.ownerRootSessionId())) {
+        // 显式守卫：仅允许协作根会话自动续跑（团队指挥者，或开启通用委派的外部单聊根会话），避免外部子执行误入。
+        if (session == null || !Long.valueOf(sessionId).equals(session.ownerRootSessionId())) {
+            return;
+        }
+        boolean isTeamSession = session.getTeamId() != null;
+        if (!isTeamSession && !subAgentModeEnabled()) {
             return;
         }
         String claimExecutionId = String.valueOf(rootExecutionId);
@@ -103,15 +109,24 @@ public class InputTurnContinuation {
                     InputAutomationPolicy.MAX_AUTO_ROUNDS, sessionId);
             return false;
         };
+        Predicate<RuntimeContext> contextGuard = isTeamSession
+                ? RuntimeContext::isExternalTeamCommander
+                : ctx -> ctx.isExternal() && ctx.teamId() == null;
         RuntimeContext admitted = runContinuation(new ContinuationSpec(sessionId, rootExecutionId, roundsAvailable,
                 () -> mailChannel.pollPendingMail(sessionId, claimExecutionId),
-                RuntimeContext::isExternalTeamCommander,
+                contextGuard,
                 admitter,
                 () -> externalAutoRounds.recordAutoRound(sessionId)));
         if (admitted != null) {
-            log.info("外部 ACP 指挥者收到队员邮件并自动续跑: sessionId={}, executionId={}",
-                    sessionId, admitted.executionContext().executionId());
+            log.info("外部 ACP 根会话收到子代理通知并自动续跑: sessionId={}, teamId={}, executionId={}",
+                    sessionId, session.getTeamId(), admitted.executionContext().executionId());
         }
+    }
+
+    private boolean subAgentModeEnabled() {
+        return settingsProvider != null && settingsProvider.current()
+                .map(SettingsView::subAgentMode)
+                .orElse(false);
     }
 
     /** 受理动作：本地走检查点属性、外部走同事务回执，骨架其余步骤完全一致。 */

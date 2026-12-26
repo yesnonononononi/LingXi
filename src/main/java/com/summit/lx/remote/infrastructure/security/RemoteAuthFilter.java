@@ -54,7 +54,7 @@ public class RemoteAuthFilter extends OncePerRequestFilter {
             "/remote/bootstrap",
             "/remote/auth/challenge",
             "/remote/auth/token",
-            "/internal/acp-team-mcp");
+            "/internal/acp-collab-mcp");
 
     private static final String UNAUTHORIZED_BODY = "{\"code\":401,\"errMsg\":\"设备未授权，请重新接入\"}";
 

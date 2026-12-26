@@ -19,6 +19,8 @@ import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.team.application.service.TeamService;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.turn.domain.repo.ChatTurnRepository;
+import com.summit.lx.user_configs.application.service.SettingsProvider;
+import com.summit.lx.user_configs.application.vo.SettingsView;
 import com.summit.lx.workflow.application.chat.ExecutionContext;
 import com.summit.lx.workflow.application.chat.PreparedChatExecutor;
 import com.summit.lx.workflow.application.chat.RequestPreparer;
@@ -197,10 +199,12 @@ class ExternalCommanderCoordinationTest {
         InputTurnAdmission admission = new InputTurnAdmission(
                 executor, turns, providerOf(mock(ExecutionRepository.class)), mailChannel, receipts, messages);
         ExternalAutoRoundPolicy autoRounds = new ExternalAutoRoundPolicy();
+        SettingsProvider settingsProvider = mock(SettingsProvider.class);
+        when(settingsProvider.current()).thenReturn(Optional.empty());
         InputTurnContinuation continuation = new InputTurnContinuation(
                 executions, turns, registry, mailChannel, admission,
                 preparer, executor, providerOf(mock(InputWakeupService.class)), pendingChats,
-                sessions, autoRounds);
+                sessions, autoRounds, settingsProvider);
 
         // 连续 4 次外部唤醒：只允许前 MAX_AUTO_ROUNDS (3) 次真正受理，且每封邮件的回执都必须因执行 ID 一致而真正落库。
         for (int i = 0; i < InputAutomationPolicy.MAX_AUTO_ROUNDS + 1; i++) {
@@ -218,6 +222,83 @@ class ExternalCommanderCoordinationTest {
         continuation.continueExternalTurn(5001L);
         verify(executor, times(InputAutomationPolicy.MAX_AUTO_ROUNDS + 1)).submitAsync(any());
         assertTrue(deliveredMailIds.contains(14L));
+    }
+
+    @Test
+    void continueExternalTurnWakesNonTeamGeneralDelegationRootOnlyWhenSubAgentModeEnabled() {
+        com.summit.lx.execution.domain.repository.ExecutionRepository executions =
+                mock(com.summit.lx.execution.domain.repository.ExecutionRepository.class);
+        com.summit.lx.execution.domain.model.Execution prevSummary = new com.summit.lx.execution.domain.model.Execution();
+        prevSummary.setId(7001L);
+        prevSummary.setSessionId(120L);
+        prevSummary.setStatus(ExecutionStatusCodes.COMPLETED);
+        when(executions.findCheckpointSummary(7001L)).thenReturn(Optional.of(prevSummary));
+        when(executions.findUnfinishedBySessions(List.of(120L))).thenReturn(List.of());
+        when(executions.findLatestBySessionAndStatus(List.of(120L))).thenReturn(List.of());
+
+        Session session = mock(Session.class);
+        when(session.getId()).thenReturn(120L);
+        when(session.ownerRootSessionId()).thenReturn(120L);
+        when(session.getTeamId()).thenReturn(null);
+        SessionRepository sessions = mock(SessionRepository.class);
+        when(sessions.findById(120L)).thenReturn(Optional.of(session));
+
+        ChatTurnRepository turns = mock(ChatTurnRepository.class);
+        when(turns.findByCommandId(anyString())).thenReturn(Optional.empty());
+
+        SessionExecutionRegistry registry = new SessionExecutionRegistry();
+        PendingTaskService pendingChats = mock(PendingTaskService.class);
+        when(pendingChats.deferAutomatic(anyLong(), anyLong())).thenReturn(false);
+
+        EmailService emailService = mock(EmailService.class);
+        when(emailService.pendingItemsUndelivered(120L, 120L)).thenReturn(List.of(
+                EmailMessageVO.builder().id(99L).senderId(88L).senderSessionId(902L).content("通用子代理交付").build()));
+        when(emailService.claimDelivery(99L, "7001")).thenReturn(true);
+
+        EmailMessageReceiptRepository receipts = mock(EmailMessageReceiptRepository.class);
+        when(receipts.markDelivered(anyCollection(), eq("7001"), eq(120L), any())).thenReturn(Set.of(99L));
+        EmailMessageRepository messages = mock(EmailMessageRepository.class);
+
+        RequestPreparer preparer = mock(RequestPreparer.class);
+        when(preparer.prepare(any())).thenAnswer(inv -> {
+            RuntimeContext ctx = mock(RuntimeContext.class);
+            when(ctx.isExternal()).thenReturn(true);
+            when(ctx.teamId()).thenReturn(null);
+            when(ctx.pendingUserMessage()).thenReturn(UserMessageEntity.from("续跑"));
+            when(ctx.executionContext()).thenReturn(ExecutionContext.root(120L, "8001", "/repo", null, null));
+            return ctx;
+        });
+
+        PreparedChatExecutor executor = mock(PreparedChatExecutor.class);
+        when(executor.admit(any(), anyString())).thenAnswer(inv -> inv.getArgument(0));
+
+        MailInputChannel mailChannel = new MailInputChannel(emailService);
+        InputTurnAdmission admission = new InputTurnAdmission(
+                executor, turns, providerOf(mock(ExecutionRepository.class)), mailChannel, receipts, messages);
+        ExternalAutoRoundPolicy autoRounds = new ExternalAutoRoundPolicy();
+
+        SettingsProvider settingsProvider = mock(SettingsProvider.class);
+        SettingsView disabledView = mock(SettingsView.class);
+        when(disabledView.subAgentMode()).thenReturn(false);
+        when(settingsProvider.current()).thenReturn(Optional.of(disabledView));
+
+        InputTurnContinuation continuation = new InputTurnContinuation(
+                executions, turns, registry, mailChannel, admission,
+                preparer, executor, providerOf(mock(InputWakeupService.class)), pendingChats,
+                sessions, autoRounds, settingsProvider);
+
+        // subAgentMode 关闭时，非团队外部根会话不得自动续跑
+        continuation.continueExternalTurn(7001L);
+        verify(executor, never()).submitAsync(any());
+
+        // subAgentMode 开启时，非团队外部根会话自动续跑并确认交付回执
+        SettingsView enabledView = mock(SettingsView.class);
+        when(enabledView.subAgentMode()).thenReturn(true);
+        when(settingsProvider.current()).thenReturn(Optional.of(enabledView));
+
+        continuation.continueExternalTurn(7001L);
+        verify(executor, times(1)).submitAsync(any());
+        verify(receipts, times(1)).markDelivered(eq(List.of(99L)), eq("7001"), eq(120L), any());
     }
 
     @Test
