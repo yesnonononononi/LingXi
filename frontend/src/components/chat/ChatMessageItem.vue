@@ -27,35 +27,16 @@
           data-slot="user-message-bubble"
           :class="[
             'min-w-0 max-w-full rounded-[22px] border border-lx-border-subtle shadow-lx-1 text-lx-fs-xl leading-relaxed transition-colors [overflow-wrap:anywhere] overflow-hidden bg-lx-user-bubble-bg text-lx-user-bubble-ink',
-            userBubbleCompact ? 'p-2' : 'px-[18px] py-2.5',
+            userBubbleCompact || hasUserMedia ? 'p-2' : 'px-[18px] py-2.5',
           ]"
         >
-          <div v-if="userImageUrls.length" class="mb-2 max-w-sm flex flex-wrap gap-2" data-testid="user-images">
-            <img
-              v-for="(imageUrl, index) in userImageUrls"
-              :key="index"
-              :src="imageUrl"
-              :alt="t('chat.message.userUploadIndex', { index: index + 1 })"
-              :class="userImageUrls.length > 1 ? 'h-28 w-28' : 'max-h-64 w-auto'"
-              class="object-contain rounded-xl border border-lx-border-subtle cursor-pointer hover:opacity-95 transition"
-              @click="openImagePreview(imageUrl, index)"
-            />
-          </div>
-          <!-- 结构化图片评论集（来自 inputSchemas: image_review） -->
-          <div
-            v-if="structuredImageReviews.length"
-            class="flex flex-col gap-2"
-            :class="(userAttachments.length || structuredCodeReviews.length || userMessageParts.length) ? 'mb-2' : ''"
-            data-testid="user-message-image-reviews"
-          >
-            <UserImageReviewSet
-              v-for="(schema, idx) in structuredImageReviews"
-              :key="idx"
-              :schema="schema"
-              :session-id="props.sessionId"
-              @preview="openNamedImagePreview"
-            />
-          </div>
+          <!-- 图片区：普通上传图与带标注的图片评论排在同一行方形格里 -->
+          <UserMediaGrid
+            v-if="hasUserMedia"
+            :class="userMediaFollowed ? 'mb-2' : ''"
+            :items="userMediaItems"
+            @preview="openNamedImagePreview"
+          />
           <!-- 结构化代码行评论集（来自 inputSchemas: code_review） -->
           <div
             v-if="structuredCodeReviews.length"
@@ -73,7 +54,7 @@
           <div
             v-if="structuredSkills.length"
             class="flex flex-wrap gap-x-2 gap-y-1 whitespace-normal font-semibold"
-            :class="(userAttachments.length || userMessageParts.length || structuredImageReviews.length || structuredCodeReviews.length) ? 'mb-2' : ''"
+            :class="(userAttachments.length || userMessageParts.length || hasUserMedia || structuredCodeReviews.length) ? 'mb-2' : ''"
             data-testid="user-message-skills"
           >
             <span v-for="skill in structuredSkills" :key="skill.name" data-testid="user-message-skill">{{ skill.name }}</span>
@@ -116,7 +97,7 @@
               <div
                 v-if="part.kind === 'text'"
                 class="whitespace-pre-wrap"
-                :class="userImageUrls.length ? 'px-2 pb-1' : ''"
+                :class="hasUserMedia ? 'px-2 pb-1' : ''"
                 data-testid="user-message-text"
               >
                 <MessageOriginTag
@@ -399,7 +380,8 @@ import MessageAttachmentCard from './MessageAttachmentCard.vue';
 import PastedDocumentCard from './PastedDocumentCard.vue';
 import PastedDocumentPreviewModal from './PastedDocumentPreviewModal.vue';
 import UserLineReviewSet from './UserLineReviewSet.vue';
-import UserImageReviewSet from './UserImageReviewSet.vue';
+import UserMediaGrid from './UserMediaGrid.vue';
+import {toUserMediaItems, type UserMediaItem} from '../../utils/userMedia';
 import {
   toUserLineReviewItems,
   type CodeReviewSchema,
@@ -559,6 +541,16 @@ const structuredImageReviews = computed<ImageReviewSchema[]>(() =>
     ? (props.message.inputSchemas ?? []).filter((s): s is ImageReviewSchema => s.type === 'image_review')
     : []
 );
+/** 气泡里的图片格：普通图片与图片评论集摊平成同一种数据，尺寸只在 {@link UserMediaGrid} 一处。 */
+const userMediaItems = computed<UserMediaItem[]>(() => toUserMediaItems({
+  images: userImageUrls.value.map((src, index) => ({
+    src,
+    name: t('chat.message.userUploadIndex', {index: index + 1}),
+  })),
+  reviews: structuredImageReviews.value,
+  sessionId: props.sessionId,
+}));
+const hasUserMedia = computed(() => userMediaItems.value.length > 0);
 const structuredCodeReviews = computed(() =>
   props.message.role === 'user' && !isDelegatedTask.value
     ? (props.message.inputSchemas ?? [])
@@ -592,6 +584,12 @@ const userMessageDocuments = computed(() =>
 const firstTextPartIndex = computed(() => userMessageParts.value.findIndex(part => part.kind === 'text'));
 /** 没有正文文本时整块都是卡片/标签，内边距收窄一圈。 */
 const userBubbleCompact = computed(() => !userHasTextPart.value);
+/** 图片格下方是否还有别的内容：有才留间距，纯图片气泡四边等距。 */
+const userMediaFollowed = computed(() => !!(userAttachments.value.length
+  || userMessageParts.value.length
+  || structuredCodeReviews.value.length
+  || structuredSkills.value.length
+  || (!userHasTextPart.value && originTagViews.value.length)));
 const previewingUserDocument = ref<PastedDocument | null>(null);
 const isUserDocumentPreviewOpen = ref(false);
 const openUserDocumentPreview = (doc: PastedDocument) => {

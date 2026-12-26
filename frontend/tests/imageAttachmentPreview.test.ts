@@ -338,8 +338,11 @@ test('第三处消费方：用户历史消息图片也复用 ImageLightbox，禁
   // 其余落到 action:'allow'，开出一个没有 preload 的空白窗口。
   assert.doesNotMatch(itemSource, /window\.open\(/,
     '用户图片放大不得走 window.open：桌面端只会得到一个白窗');
-  assert.match(itemSource, /@click="openImagePreview\(imageUrl, index\)"/,
+  // 普通图片与图片评论集统一由 UserMediaGrid 排格：缩略图点击只发 preview，宿主把图源落进受控预览状态。
+  assert.match(itemSource, /@preview="openNamedImagePreview"/,
     '缩略图点击必须切到受控预览状态');
+  assert.match(harness.readSource('../src/components/chat/UserMediaGrid.vue'), /@click="emit\('preview', item\.src, displayName\(item\)\)"/,
+    '格子点击必须把该图交回宿主预览');
   assert.match(itemSource, /test-id="user-image-lightbox"/, '预览 dialog 要有稳定选择器供真 DOM 用例锚定');
 });
 
