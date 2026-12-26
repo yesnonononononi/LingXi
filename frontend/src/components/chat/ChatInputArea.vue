@@ -2816,7 +2816,7 @@ defineExpose({
           <ChatInputInlineTag
             v-if="currentAgentName"
             test-id="chat-input-agent-badge"
-            :label="`🤖 ${currentAgentName}`"
+            :label="currentAgentName"
             :title="t('chat.input.exitAgentTip')"
             @click="clearSelectedAgent"
           />

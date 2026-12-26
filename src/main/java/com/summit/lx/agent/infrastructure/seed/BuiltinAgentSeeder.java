@@ -46,7 +46,6 @@ public class BuiltinAgentSeeder implements ApplicationRunner {
         }
         repository.save(Agent.builder()
                 .name(definition.name())
-                .avatar(definition.avatar())
                 .description(definition.description())
                 .prompt(definition.prompt())
                 .toolList(new ArrayList<>(definition.toolList()))

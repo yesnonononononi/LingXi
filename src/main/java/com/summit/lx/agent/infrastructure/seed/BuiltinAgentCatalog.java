@@ -27,7 +27,6 @@ public final class BuiltinAgentCatalog {
      *
      * @param builtinKey       稳定的内置主键，判重与「不可删」都认它
      * @param name             展示名
-     * @param avatar           头像（Emoji）
      * @param description      给调用方看的一句话（中英双写，中文后括号附英文）
      * @param prompt           人设与交付格式；操控规范、技能细则不写在这里，交给随包的技能
      * @param toolList         本地工具清单；经 MCP 网关下发的工具不在此列
@@ -39,7 +38,6 @@ public final class BuiltinAgentCatalog {
      */
     public record Definition(String builtinKey,
                              String name,
-                             String avatar,
                              String description,
                              String prompt,
                              List<String> toolList,
@@ -65,7 +63,6 @@ public final class BuiltinAgentCatalog {
         return new Definition(
                 Agent.BUILTIN_KEY_DEFAULT,
                 "默认智能体",
-                "🤖",
                 "默认执行体：会话未指定智能体时由它承载，用内置基础工具集完成调研、改动与核验。"
                         + " (The default executor that carries a conversation when no agent is specified, "
                         + "working with the built-in base tool set.)",
@@ -85,7 +82,6 @@ public final class BuiltinAgentCatalog {
         return new Definition(
                 Agent.BUILTIN_KEY_BROWSER_CONTROL,
                 "浏览器操控",
-                "🌐",
                 "操控内置浏览器完成页面导航、填表、点击与信息采集，交付动作清单与关键观察。"
                         + "当前主线任务本身就是操作浏览器时不要委派给它：自己用 browser_* 直接干，"
                         + "把同一件事外包出去只会多一层往返。"

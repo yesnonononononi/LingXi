@@ -36,6 +36,7 @@ class BuiltinAgentSeederTest {
         assertNull(browser.getModelId(), "出厂不绑定模型：跟随用户当前选中的默认模型");
         assertTrue(browser.isDelegatable(), "通用子代理必须进可委派目录");
         assertTrue(browser.enabled());
+        assertNull(browser.getAvatar(), "出厂不带 Emoji 头像：无头像时前端按名字生成首字符头像");
 
         Agent defaultAgent = seeded(saved, Agent.BUILTIN_KEY_DEFAULT);
         assertEquals(ToolCatalog.DEFAULT_AGENT_TOOLS, defaultAgent.getToolList(),
@@ -47,6 +48,7 @@ class BuiltinAgentSeederTest {
                 "出厂显式落档位：默认智能体的档位就是全局权限，不能靠空值缺省");
         assertFalse(defaultAgent.isFollowDefaultPermission(), "默认智能体不允许跟随默认档位");
         assertTrue(defaultAgent.enabled());
+        assertNull(defaultAgent.getAvatar(), "出厂不带 Emoji 头像：无头像时前端按名字生成首字符头像");
     }
 
     private static Agent seeded(ArgumentCaptor<Agent> saved, String builtinKey) {
