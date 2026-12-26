@@ -293,7 +293,7 @@ class AskAiServiceTest {
                 false, ModelCapability.CHAT,
                 new RuntimeModel.HeaderTemplates(Map.of("x-opencode-session", "{{sessionId}}"), Map.of())));
 
-        service.ask(new AskAiQuery("batching", "message", "assistant", null, null, null, null, null, "42"));
+        service.ask(new AskAiQuery("batching", "message", "assistant", null, null, null, null, null, "42", null));
         AskAiResult withoutSession = service.ask(firstTurnQuery());
 
         ArgumentCaptor<Map<String, String>> headers = ArgumentCaptor.forClass(Map.class);
