@@ -5,7 +5,6 @@ import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import ToolAssignGrid from '../../../components/common/ToolAssignGrid.vue';
 import { useAgentsTab } from './useAgentsTab';
 import ModelSelectTrigger from '../../../components/model/ModelSelectTrigger.vue';
-import ActionMenu from '../../../components/common/ActionMenu.vue';
 import { useTheme } from '../../../composables/useTheme';
 import { useI18n } from '../../../i18n';
 import { isImageAvatar } from '../../../utils/avatar';
@@ -52,6 +51,7 @@ const {
   filteredAgents,
   isBatchMode,
   selectedAgentIds,
+  isApplyingBatchModel,
   isBatchDeleting,
   isAllAgentsSelected,
   isAgentSelected,
@@ -64,7 +64,8 @@ const {
   toggleAllAgents,
   enterBatchMode,
   exitBatchMode,
-  batchMenuItems,
+  handleApplyBatchModel,
+  handleBatchDelete,
   loadAgents,
   loadTools,
   getModelName,
@@ -118,6 +119,11 @@ const agentModelSelectOptions = computed(() =>
     groupIcon: option.groupIcon,
   })),
 );
+
+const handleBatchModelSelect = (modelId: string) => {
+  if (!modelId) return;
+  void handleApplyBatchModel(modelId);
+};
 
 const promptCharCount = computed(() => (agentForm.value.prompt || '').length);
 
@@ -224,23 +230,46 @@ const avatarFallbackChar = computed(() => {
             </label>
 
             <div class="agents-batch-actions flex items-center gap-2 shrink-0">
-              <!-- 批量动作收进菜单：模型清单在二级子菜单，删除单列一级 -->
-              <ActionMenu
-                :items="batchMenuItems"
-                :label="t('settings.agents.batchMenuLabel')"
-                align="end"
-                trigger-variant="text"
+              <!-- 批量设置基座模型：复用全局 SettingsSelect（按供应商分组 + 搜索 + 图标） -->
+              <SettingsSelect
+                id="agent-batch-model-select"
+                :label="t('settings.agents.batchSetModel')"
+                model-value=""
+                :options="agentModelSelectOptions"
+                :searchable="true"
+                panel-width="content"
+                align="right"
+                :panel-min-width="240"
+                trigger-class="agents-batch-model-trigger"
+                :disabled="selectedAgentIds.length === 0 || isApplyingBatchModel || isBatchDeleting || agentModelSelectOptions.length === 0"
+                data-testid="agent-batch-model-select"
+                @update:model-value="handleBatchModelSelect"
               >
-                <template #trigger>
-                  <span>{{ t('settings.agents.batchMenuLabel') }}</span>
-                  <svg class="w-3 h-3 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <template #trigger="{ isOpen: menuOpen }">
+                  <span>{{ t('settings.agents.batchSetModel') }}</span>
+                  <svg
+                    class="w-3 h-3 shrink-0 transition-transform duration-150"
+                    :class="{ 'rotate-180': menuOpen }"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 9l6 6 6-6" />
                   </svg>
                 </template>
-              </ActionMenu>
+              </SettingsSelect>
               <button
                 type="button"
-                :disabled="isBatchDeleting"
+                :disabled="selectedAgentIds.length === 0 || isApplyingBatchModel || isBatchDeleting"
+                @click="handleBatchDelete"
+                class="h-[30px] px-2.5 rounded-lg border border-lx-border-subtle bg-lx-surface text-xs font-medium text-lx-danger hover:bg-lx-danger/10 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {{ t('settings.agents.batchDelete') }}
+              </button>
+              <button
+                type="button"
+                :disabled="isApplyingBatchModel || isBatchDeleting"
                 @click="exitBatchMode"
                 class="h-[30px] px-2.5 rounded-lg border border-lx-border-subtle bg-lx-surface text-xs text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
@@ -918,17 +947,21 @@ const avatarFallbackChar = computed(() => {
 </template>
 
 <style scoped>
-/* 菜单触发器跟同排的「取消」同高：ActionMenu 文字触发器默认 1.5rem，放到这里显得矮一截 */
-.agents-batch-actions :deep(.action-menu__trigger) {
+/* 批量设置模型触发器与同排按钮保持 30px 同高、边框与悬浮态一致 */
+.agents-batch-actions :deep(.agents-batch-model-trigger) {
+  width: auto;
   height: 30px;
   padding: 0 0.75rem;
-  gap: 0.25rem;
+  gap: 0.375rem;
   border: 1px solid var(--lx-border-subtle);
   border-radius: 0.5rem;
   background: var(--lx-surface);
+  color: var(--lx-text-secondary);
+  font-weight: 500;
 }
-.agents-batch-actions :deep(.action-menu__trigger:hover),
-.agents-batch-actions :deep(.action-menu__trigger[aria-expanded='true']) {
+.agents-batch-actions :deep(.agents-batch-model-trigger:hover:not(:disabled)),
+.agents-batch-actions :deep(.agents-batch-model-trigger:focus-visible),
+.agents-batch-actions :deep(.agents-batch-model-trigger.is-open) {
   background: var(--lx-surface-hover);
   color: var(--lx-text-primary);
 }

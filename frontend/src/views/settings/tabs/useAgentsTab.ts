@@ -8,7 +8,6 @@ import {reasoningEffortOptions} from '../../../composables/useReasoningEffort';
 import {CUSTOM_REASONING_EFFORT, isCustomReasoningEffort, normalizeReasoningEffort, REASONING_EFFORT_MAX_LENGTH, validateReasoningEffort} from '../../../utils/enum';
 import {useConfirm} from '../../../composables/useConfirm';
 import {useSkillList} from '../../../composables/useSkillList';
-import type {ActionMenuItem} from '../../../components/common/actionMenu';
 import {toast} from '../../../composables/useToast';
 import {useI18n} from '../../../i18n';
 
@@ -485,7 +484,7 @@ export function useAgentsTab() {
     }
   };
 
-  /** 把勾选的智能体统一绑定到二级菜单里选中的模型。 */
+  /** 把勾选的智能体统一绑定到选中的模型。 */
   const handleApplyBatchModel = async (modelId: number | string) => {
     isApplyingBatchModel.value = true;
     try {
@@ -542,40 +541,6 @@ export function useAgentsTab() {
     }
   };
 
-  /**
-   * 批量操作二级菜单：一级是「设置基座模型」与「批量删除」。
-   *
-   * <p>模型清单收在「设置基座模型」的子菜单里，选哪一项就直接对已勾选项生效，
-   * 不必先在本条工具栏选好模型再点一次「应用」。</p>
-   */
-  const batchMenuItems = computed<ActionMenuItem[]>(() => {
-    const busy = isApplyingBatchModel.value || isBatchDeleting.value;
-    const noSelection = selectedAgentIds.value.length === 0;
-    const modelChildren: ActionMenuItem[] = modelOptions.value.map(option => ({
-      key: `batch-model-${option.value}`,
-      label: option.label,
-      hint: option.group,
-      disabled: busy,
-      onSelect: () => handleApplyBatchModel(option.value),
-    }));
-    return [
-      {
-        key: 'batch-model',
-        label: t('settings.agents.batchSetModel'),
-        hint: t('settings.agents.batchSetModelHint'),
-        disabled: noSelection || busy || modelChildren.length === 0,
-        children: modelChildren,
-      },
-      {
-        key: 'batch-delete',
-        label: t('settings.agents.batchDelete'),
-        hint: t('settings.agents.batchDeleteHint'),
-        separatorBefore: true,
-        disabled: noSelection || busy,
-        onSelect: () => handleBatchDelete(),
-      },
-    ];
-  });
 
   onMounted(async () => {
     await Promise.all([loadAgents(), loadTools(), loadModels(), loadSkills()]);
@@ -627,7 +592,6 @@ export function useAgentsTab() {
     clearBatchSelection,
     handleApplyBatchModel,
     handleBatchDelete,
-    batchMenuItems,
     loadAgents,
     loadTools,
     getModelName,
