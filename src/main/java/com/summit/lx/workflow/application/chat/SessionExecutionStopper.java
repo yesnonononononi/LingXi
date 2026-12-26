@@ -133,9 +133,6 @@ public class SessionExecutionStopper {
                     .filter(k -> k != null && !k.isBlank())
                     .orElse(null);
         }
-        if (peerKey == null && child.getExternalPeerKey() != null && !child.getExternalPeerKey().isBlank()) {
-            peerKey = child.getExternalPeerKey();
-        }
         if (peerKey == null) {
             return false;
         }

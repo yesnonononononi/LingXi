@@ -18,6 +18,7 @@ import com.summit.lx.execution.application.service.ExecutionCheckpointService;
 import com.summit.lx.session.application.service.ConversationTranscriptService;
 import com.summit.lx.turn.application.service.ChatTurnService;
 import com.summit.lx.acp.application.port.AcpClient;
+import com.summit.lx.workflow.application.acp.ExternalTurnLifecycle;
 import com.summit.lx.workflow.application.chat.SubSessionTurnRecorder;
 import com.summit.lx.workflow.application.lifecycle.ExecutionLaunchGateway;
 import com.summit.lx.workflow.application.lifecycle.ExecutionLaunchSpec;
@@ -157,11 +158,11 @@ class ExternalAsyncDelegationSubmitterTest {
                 executionCheckpointService,
                 chatTurnService,
                 transcriptService,
-                turnViewBroadcaster,
                 agentEventListener,
                 subExecutionLifecycle,
                 executionLaunchGateway,
-                runtimeEventPublisher);
+                runtimeEventPublisher,
+                new ExternalTurnLifecycle(executionCheckpointService, chatTurnService, turnViewBroadcaster, agentEventListener));
 
         try {
             AcpPeer peer = AcpPeer.builder()
@@ -321,11 +322,11 @@ class ExternalAsyncDelegationSubmitterTest {
                 executionCheckpointService,
                 chatTurnService,
                 transcriptService,
-                turnViewBroadcaster,
                 agentEventListener,
                 subExecutionLifecycle,
                 executionLaunchGateway,
-                runtimeEventPublisher);
+                runtimeEventPublisher,
+                new ExternalTurnLifecycle(executionCheckpointService, chatTurnService, turnViewBroadcaster, agentEventListener));
 
         try {
             AcpPeer peer = AcpPeer.builder()
@@ -425,11 +426,11 @@ class ExternalAsyncDelegationSubmitterTest {
                 executionCheckpointService,
                 chatTurnService,
                 transcriptService,
-                turnViewBroadcaster,
                 agentEventListener,
                 subExecutionLifecycle,
                 executionLaunchGateway,
-                runtimeEventPublisher);
+                runtimeEventPublisher,
+                new ExternalTurnLifecycle(executionCheckpointService, chatTurnService, turnViewBroadcaster, agentEventListener));
 
         try {
             AcpPeer peer = AcpPeer.builder()
@@ -506,11 +507,11 @@ class ExternalAsyncDelegationSubmitterTest {
                 executionCheckpointService,
                 chatTurnService,
                 transcriptService,
-                turnViewBroadcaster,
                 agentEventListener,
                 subExecutionLifecycle,
                 executionLaunchGateway,
-                new RuntimeEventPublisher(List.of()));
+                new RuntimeEventPublisher(List.of()),
+                new ExternalTurnLifecycle(executionCheckpointService, chatTurnService, turnViewBroadcaster, agentEventListener));
 
         try {
             AcpPeer peer = AcpPeer.builder()

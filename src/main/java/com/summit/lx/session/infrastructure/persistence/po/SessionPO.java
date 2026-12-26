@@ -27,12 +27,9 @@ public class SessionPO {
 
 
     private Long rootSessionId;
-    /** 会话归属的 Agent；根会话/非 Agent 会话为 NULL，子代理会话为其子 Agent。 */
+    /** 会话归属的 Agent；根会话为 NULL，子代理会话为其子 Agent（本地与外部 ACP 统一使用）。 */
     private Long agentId;
-    /** 外部标准 ACP Agent 委派节点标识；创建时确定，不允许旁路 updateById 覆写。 */
-    @TableField(value = "external_peer_key", updateStrategy = FieldStrategy.NEVER)
-    private String externalPeerKey;
-    /** 同根会话下同 Agent（或同外部 ACP peer）的第几路子会话编号；创建时确定，不允许旁路 updateById 覆写。 */
+    /** 同根会话下同 Agent 的第几路子会话编号；创建时确定，不允许旁路 updateById 覆写。 */
     @TableField(value = "seq", updateStrategy = FieldStrategy.NEVER)
     private Integer seq;
     private String name;

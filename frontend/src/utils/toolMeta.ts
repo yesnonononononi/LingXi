@@ -413,7 +413,6 @@ export function resolveToolExecutionStatus(resultStatus?: string | null): ToolEx
 
 export interface SubAgentParams {
   agentId?: string | number;
-  peerKey?: string;
   agentName?: string;
   task?: string;
   prompt?: string;
@@ -428,7 +427,6 @@ export function extractSubAgentParams(tc: {
   const args = toObject(tc.query, {});
   return {
     agentId: args.agentId,
-    peerKey: args.peerKey,
     agentName: args.agentName,
     task: args.task,
     prompt: args.prompt,

@@ -90,7 +90,6 @@ class CallSubAgentAsyncDelegationTest {
         lenient().when(settingsProvider.current()).thenReturn(Optional.empty());
         // 子会话建行已前移到工具内：序号取号与落库由 sessionRepository 承担，这里给最小可用的桩。
         lenient().when(sessionRepository.nextSeqByRootAndAgent(any(), any())).thenReturn(1);
-        lenient().when(sessionRepository.nextSeqByRootAndExternalPeer(any(), any())).thenReturn(1);
         lenient().when(sessionRepository.saveAndReturnId(any()))
                 .thenAnswer(invocation -> invocation.<Session>getArgument(0).getId());
         lenient().when(modelService.resolveRuntimeConfig(anyLong(), any())).thenReturn(new RuntimeModel(

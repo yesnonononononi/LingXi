@@ -71,6 +71,7 @@ public class ExternalAgentSyncService implements ApplicationRunner {
                 .requireSkills(List.of())
                 .followDefaultModel(false)
                 .followDefaultPermission(true)
+                // 外部智能体的 delegatable 由同步器独占驱动（跟随 peer.isEnabled()），AgentServiceImpl#update 已拦截外部智能体手动修改。
                 .delegatable(peer.isEnabled())
                 .status(peer.isEnabled() ? Agent.STATUS_ENABLED : 0)
                 .build();

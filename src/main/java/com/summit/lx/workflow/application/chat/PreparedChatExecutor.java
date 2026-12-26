@@ -228,10 +228,13 @@ public class PreparedChatExecutor {
             terminalState = ExecutionState.FAILED;
             throw e;
         } finally {
+            // 外部根执行阻塞在 ACP prompt（审批由 ExternalPermissionBroker 独立唤醒），不进入本地框架的
+            // INPUT_PENDING 状态机，因此无需调用 inputWakeups.resumeIfInputPending。
             sessionExecutionRegistry.forceRelease(executionId);
             sessionExecutionRegistry.finishRoot(rootSessionId, executionId);
+            // 必须在 finishRoot 之后的锁外发布，且覆盖正常与异常终结路径，避免失败时待发送队列永远卡住。
+            publishTurnPostEnd(context, terminalState, failure);
         }
-        publishTurnPostEnd(context, terminalState, failure);
     }
 
     /**

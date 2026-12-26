@@ -248,22 +248,8 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     }
 
     @Override
-    public Optional<Session> findByRootAndExternalPeerKey(Long rootSessionId, String peerKey) {
-        if (rootSessionId == null || peerKey == null || peerKey.isBlank()) {
-            return Optional.empty();
-        }
-        return Optional.ofNullable(sessionMapper.selectLatestByRootAndExternalPeer(rootSessionId, peerKey.trim()))
-                .map(this::toModel);
-    }
-
-    @Override
     public int nextSeqByRootAndAgent(Long rootSessionId, Long agentId) {
         return sessionMapper.selectNextSeqByRootAndAgent(rootSessionId, agentId);
-    }
-
-    @Override
-    public int nextSeqByRootAndExternalPeer(Long rootSessionId, String peerKey) {
-        return sessionMapper.selectNextSeqByRootAndExternalPeer(rootSessionId, peerKey == null ? null : peerKey.trim());
     }
 
     /**
@@ -394,7 +380,6 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .rootSessionId(session.getRootSessionId() == null ? SessionPO.ROOT_SESSION_ID
                         : session.getRootSessionId())
                 .agentId(session.getAgentId())
-                .externalPeerKey(session.getExternalPeerKey())
                 .seq(session.getSeq())
                 .teamId(session.getTeamId())
                 .executorAgentId(session.getExecutorAgentId())
@@ -423,7 +408,6 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .historyRevision(po.getHistoryRevision() == null ? 1L : po.getHistoryRevision())
                 .rootSessionId(po.getRootSessionId())
                 .agentId(po.getAgentId())
-                .externalPeerKey(po.getExternalPeerKey())
                 .seq(po.getSeq())
                 .teamId(po.getTeamId())
                 .executorAgentId(po.getExecutorAgentId())

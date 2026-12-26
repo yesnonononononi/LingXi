@@ -107,9 +107,11 @@ lx run "<任务>" --session <id>（不给会话就按 --cwd 建或复用草稿�
 
 ```
 设置 → 智能体 → 外部连接 → 「委派外部 Agent」登记（启动命令 + 参数 + 审批策略，可选默认模型）
-  → 启用并（可选）握手探测：读出协议版本、Agent 名称与版本、可选模型清单
-模型在某轮调用委派工具点名 peerKey
-  → 按会话复用一条 stdio 子进程：initialize → session/new → session/prompt
+  → 同步镜像为统一 Agent（kind = EXTERNAL，启用时自动进入可委派目录与 /agent 列表）
+  → 启用并（可选）握手探测：读出协议版本、Agent 名称与版本、可选模型清单与图片能力声明
+用户通过 /agent 直连外部智能体，或主代理调用 call_sub_agent(agentId=...) 委派
+  → 应用路由层按 agent.isExternal() 分别路由到 ExternalRootExecutor / ExternalAsyncDelegationSubmitter
+  → 按 (sessionId, peerKey) 复用一条 stdio 子进程：initialize → session/new → session/prompt（支持按握手能力透传图片块）
   → 上游的文本、思考与工具调用投影回会话事件；外部工具调用以独立前缀记进审批台账
   → 审批策略三档：每次由我审批 / 自动批准 / 一律拒绝
   → 轮次按 stopReason 归档，error 与 cancelled 都不算成功

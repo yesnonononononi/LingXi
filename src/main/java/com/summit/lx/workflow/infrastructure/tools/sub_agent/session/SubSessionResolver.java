@@ -79,27 +79,24 @@ public class SubSessionResolver {
     /**
      * 为这一路新建子会话行（复用路径<b>不得</b>调用），写入复用键、序号与带序号后缀的名字。
      *
-     * <p><b>调用方必须已在根会话控制锁内</b>：序号是读-改-写（{@code MAX(seq)+1} → INSERT），
-     * 锁外取号时两路并发会拿到同一个号，唯一索引把竞态变成一次建行失败。</p>
-     *
-     * <p>落库时机必须早于子会话第一条消息 / 上下文快照 —— 消息必须挂在已存在的会话上。</p>
+     * <p>本地与外部 ACP 智能体共用同一条 {@code agent_id} 建行链路。</p>
      *
      * @param subSessionId  预分配的子会话 id（雪花）
      * @param rootSessionId 所属根会话 id；{@code null} 时按 {@code 0}（自身即根）落库
      * @param cwd           关联工作目录
-     * @param agent         被委派的本地 Agent
+     * @param agent         被委派的 Agent（本地或外部 ACP）
      * @param task          本轮任务正文（命名兜底）
      */
     public void createSubSession(Long subSessionId, Long rootSessionId, String cwd, AgentVO agent, String task) {
         int seq = sessionRepository.nextSeqByRootAndAgent(rootSessionId, agent == null ? null : agent.getId());
+        String fallbackLabel = (agent != null && agent.isExternal()) ? "外部代理会话" : "子代理会话";
         String name = SessionNameRules.toSubSessionName(
-                SessionNameRules.firstNonBlankName("子代理会话", agent == null ? null : agent.getName(), task), seq);
+                SessionNameRules.firstNonBlankName(fallbackLabel, agent == null ? null : agent.getName(), task), seq);
         childSessionCreator.create(new ChildSessionSpec(
                 subSessionId,
                 rootSessionId,
                 cwd,
                 agent == null ? null : agent.getId(),
-                null,
                 SessionSource.USER,
                 name,
                 seq));

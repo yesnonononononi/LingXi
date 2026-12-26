@@ -54,29 +54,20 @@ public class Session {
     }
 
     /**
-     * 会话归属的 Agent；{@code null}=未绑定 Agent（根会话、外部 ACP 子会话）。
+     * 会话归属的 Agent；{@code null}=未绑定 Agent（根会话）。
      *
-     * <p>本列记的是「这个子会话属于哪个 Agent」：同根同 Agent 可以有多路并行子会话（靠 {@link #seq}
-     * 区分），因此它不是唯一反查键 —— 缺省复用时取「最新一路」
+     * <p>本列记的是「这个子会话属于哪个 Agent」（本地与外部 ACP 智能体统一使用）：同根同 Agent
+     * 可以有多路并行子会话（靠 {@link #seq} 区分），缺省复用时取「最新一路」
      * （{@link com.summit.lx.session.domain.repo.SessionRepository#findByRootAndAgent}）。
      * 这里<b>不是</b>「本会话用哪个 Agent 执行」——那是 {@link #executorAgentId}。</p>
      */
     private Long agentId;
 
     /**
-     * 外部标准 ACP Agent 委派节点标识；{@code null}=非外部 ACP 子会话。
-     *
-     * <p>与 {@link #agentId} 职责对称但严格正交：本地子会话按 {@code agent_id} 归属、
-     * 外部 ACP 子会话按 {@code external_peer_key} 归属，绝不把外部节点 ID 混进
-     * {@code agent_id}，也不污染 {@link SessionSource}。</p>
-     */
-    private final String externalPeerKey;
-
-    /**
-     * 同根会话下同 Agent（或同外部 ACP peer）的第几路子会话编号；根会话/非子会话为空。
+     * 同根会话下同 Agent 的第几路子会话编号；根会话/非子会话为空。
      *
      * <p>只负责「同根同目标内的展示编号与唯一」，<b>不承担历史身份</b>：真身永远是 {@link #id}。
-     * 与 {@link #agentId} / {@link #externalPeerKey} 一起构成子会话唯一索引的两半。</p>
+     * 与 {@link #agentId} 一起构成子会话唯一索引的两半。</p>
      */
     private Integer seq;
 

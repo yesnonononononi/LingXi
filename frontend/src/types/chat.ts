@@ -813,7 +813,6 @@ export interface SessionVO {
   id: string;
   name?: string;
   agentId?: number | string;
-  externalPeerKey?: string | null;
   rootSessionId?: number | string;
   /**
    * 分叉来源会话 id；缺省表示不是分叉会话。

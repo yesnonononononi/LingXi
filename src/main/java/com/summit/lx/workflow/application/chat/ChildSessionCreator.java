@@ -30,7 +30,6 @@ public class ChildSessionCreator {
                 .id(spec.id())
                 .rootSessionId(spec.rootSessionId() == null ? Session.ROOT_SESSION_ID : spec.rootSessionId())
                 .agentId(spec.agentId())
-                .externalPeerKey(spec.externalPeerKey())
                 .seq(spec.seq())
                 .cwd(spec.cwd())
                 .source(spec.source() == null ? SessionSource.USER : spec.source())
@@ -42,17 +41,16 @@ public class ChildSessionCreator {
     /**
      * 子会话建行规格。
      *
-     * @param id              预分配的子会话标识（雪花 ID）
-     * @param rootSessionId   所属根会话标识；为 {@code null} 时按 {@link Session#ROOT_SESSION_ID} 处理
-     * @param cwd             关联工作目录路径，可为空
-     * @param agentId         执行该子会话的本地 Agent 标识，可为空
-     * @param externalPeerKey 执行该子会话的外部 ACP 节点标识，与 {@code agentId} 互斥，可为空
-     * @param source          子会话来源；为 {@code null} 时默认 {@link SessionSource#USER}
-     * @param name            子会话展示名；空白时按 {@link SessionNameRules#DEFAULT_NAME} 兜底并截断
-     * @param seq             同根同目标内的第几路子会话编号；非子会话为 {@code null}
+     * @param id            预分配的子会话标识（雪花 ID）
+     * @param rootSessionId 所属根会话标识；为 {@code null} 时按 {@link Session#ROOT_SESSION_ID} 处理
+     * @param cwd           关联工作目录路径，可为空
+     * @param agentId       执行该子会话的 Agent 标识（本地与外部 ACP 统一使用），可为空
+     * @param source        子会话来源；为 {@code null} 时默认 {@link SessionSource#USER}
+     * @param name          子会话展示名；空白时按 {@link SessionNameRules#DEFAULT_NAME} 兜底并截断
+     * @param seq           同根同目标内的第几路子会话编号；非子会话为 {@code null}
      */
     public record ChildSessionSpec(Long id, Long rootSessionId, String cwd,
-                                   Long agentId, String externalPeerKey, SessionSource source, String name,
+                                   Long agentId, SessionSource source, String name,
                                    Integer seq) {
     }
 }

@@ -150,7 +150,7 @@ public class AcpPeerRegistryService {
                 .permissionPolicy(AcpPeer.PermissionPolicy.fromString(cmd.permissionPolicy()))
                 .enabled(cmd.enabled() == null || cmd.enabled())
                 .build());
-        syncExternalAgentQuietly(null, saved);
+        syncExternalAgent(null, saved);
         return toView(saved);
     }
 
@@ -192,7 +192,7 @@ public class AcpPeerRegistryService {
         }
         closeSessionsQuietly(oldKey);
         closeSessionsQuietly(updated.getPeerKey());
-        syncExternalAgentQuietly(oldKey, updated);
+        syncExternalAgent(oldKey, updated);
         return toView(updated);
     }
 
@@ -203,7 +203,7 @@ public class AcpPeerRegistryService {
         if (!enabled) {
             closeSessionsQuietly(updated.getPeerKey());
         }
-        syncExternalAgentQuietly(updated.getPeerKey(), updated);
+        syncExternalAgent(updated.getPeerKey(), updated);
         return toView(updated);
     }
 
@@ -212,7 +212,7 @@ public class AcpPeerRegistryService {
             lastProbeByKey.remove(peer.getPeerKey());
             closeSessionsQuietly(peer.getPeerKey());
             repository.delete(peer);
-            removeExternalAgentQuietly(peer.getPeerKey());
+            removeExternalAgent(peer.getPeerKey());
         });
     }
 
@@ -236,13 +236,13 @@ public class AcpPeerRegistryService {
         return toView(peer);
     }
 
-    private void syncExternalAgentQuietly(String previousPeerKey, AcpPeer peer) {
+    private void syncExternalAgent(String previousPeerKey, AcpPeer peer) {
         if (externalAgentSyncService != null) {
             externalAgentSyncService.syncPeer(previousPeerKey, peer);
         }
     }
 
-    private void removeExternalAgentQuietly(String peerKey) {
+    private void removeExternalAgent(String peerKey) {
         if (externalAgentSyncService != null) {
             externalAgentSyncService.removePeer(peerKey);
         }
