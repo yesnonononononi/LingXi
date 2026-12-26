@@ -40,7 +40,12 @@ public class AgentVO {
     /** 外部 ACP 节点标识（仅 EXTERNAL 使用） */
     private String externalPeerKey;
 
-    /** 是否为外部智能体：应用路由层统一判据。 */
+    /** 返回智能体来源分类（缺省为 {@link AgentKind#CUSTOM}）。 */
+    public AgentKind effectiveKind() {
+        return AgentKind.of(kind);
+    }
+
+    /** 是否为外部智能体：与 {@link #effectiveKind()} 同源。 */
     public boolean isExternal() {
         return AgentKind.EXTERNAL.name().equals(kind);
     }

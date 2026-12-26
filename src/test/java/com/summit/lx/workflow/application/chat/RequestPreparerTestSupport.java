@@ -36,6 +36,9 @@ import com.summit.lx.workflow.application.chat.schema.SchemaImageArchiver;
 import com.summit.lx.workflow.application.chat.schema.formatter.ChatInputSchemaFormatter;
 import com.summit.lx.workflow.application.chat.schema.formatter.CodeReviewFormatterStrategy;
 import com.summit.lx.workflow.application.chat.schema.formatter.ImageReviewFormatterStrategy;
+import com.summit.lx.workflow.application.runtime.ExternalRootAgentPreparationStrategy;
+import com.summit.lx.workflow.application.runtime.LocalRootAgentPreparationStrategy;
+import com.summit.lx.workflow.application.runtime.RootAgentPreparationRouter;
 import com.summit.lx.workspace.application.convert.WorkspaceConverter;
 import com.summit.lx.workspace.application.service.WorkspaceService;
 
@@ -379,10 +382,12 @@ public final class RequestPreparerTestSupport {
                 sessionAttachments,          // 27 sessionAttachments
                 sessionAutoNamer,            // 28 sessionAutoNamer
                 formatter(),                 // 29 chatInputSchemaFormatter
-                acpPeerRegistryService,      // 30 acpPeerRegistryService
                 executorPermissionResolver != null
                         ? executorPermissionResolver
-                        : new ExecutorPermissionResolver(agentService, teamService)); // 31 executorPermissionResolver
+                        : new ExecutorPermissionResolver(agentService, teamService), // 30 executorPermissionResolver
+                new RootAgentPreparationRouter(List.of(
+                        new LocalRootAgentPreparationStrategy(modelService, agentService, mcpService, runtimeConfigurations),
+                        new ExternalRootAgentPreparationStrategy(acpPeerRegistryService)))); // 31 preparationRouter
     }
 
     /** 默认格式化器：与生产同构的策略集，归档器共用这一份附件/草稿图存储。 */

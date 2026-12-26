@@ -8,7 +8,7 @@ import java.util.Locale;
  * <p>作为上游结构性区分的唯一枚举口径：
  * <ul>
  *   <li>{@link #SYSTEM}：随包播种的系统内置智能体（如默认智能体、浏览器操控）；</li>
- *   <li>{@link #EXTERNAL}：通过标准 ACP 接入的外部智能体，执行期按 {@code isExternal()} 路由到外部执行器；</li>
+ *   <li>{@link #EXTERNAL}：通过标准 ACP 接入的外部智能体，执行期按分类经运行时策略路由器分发到外部策略实现；</li>
  *   <li>{@link #CUSTOM}：用户在本地创建的自定义智能体。</li>
  * </ul>
  * </p>

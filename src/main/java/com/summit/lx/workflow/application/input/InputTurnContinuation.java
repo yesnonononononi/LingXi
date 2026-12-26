@@ -105,7 +105,7 @@ public class InputTurnContinuation {
         };
         RuntimeContext admitted = runContinuation(new ContinuationSpec(sessionId, rootExecutionId, roundsAvailable,
                 () -> mailChannel.pollPendingMail(sessionId, claimExecutionId),
-                context -> context.isExternal() && context.teamId() != null,
+                RuntimeContext::isExternalTeamCommander,
                 admitter,
                 () -> externalAutoRounds.recordAutoRound(sessionId)));
         if (admitted != null) {

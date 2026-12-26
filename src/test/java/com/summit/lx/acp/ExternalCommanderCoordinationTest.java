@@ -178,8 +178,7 @@ class ExternalCommanderCoordinationTest {
         RequestPreparer preparer = mock(RequestPreparer.class);
         when(preparer.prepare(any())).thenAnswer(inv -> {
             RuntimeContext ctx = mock(RuntimeContext.class);
-            when(ctx.isExternal()).thenReturn(true);
-            when(ctx.teamId()).thenReturn(200L);
+            when(ctx.isExternalTeamCommander()).thenReturn(true);
             when(ctx.pendingUserMessage()).thenReturn(UserMessageEntity.from("续跑"));
             when(ctx.executionContext()).thenReturn(
                     ExecutionContext.root(100L, String.valueOf(execSeq.incrementAndGet()), "/repo", null, null));

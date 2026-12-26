@@ -7,7 +7,10 @@ import com.summit.lx.session.application.service.ModelContextService;
 import com.summit.lx.shared.support.ObjectProviderStub;
 import com.summit.lx.shared.vo.SessionVO;
 import com.summit.lx.shared.model.AgentPermissionMode;
+import com.summit.lx.agent.domain.model.AgentKind;
+import com.summit.lx.workflow.application.lifecycle.ExecutionLaunchGateway;
 import com.summit.lx.workflow.application.lifecycle.StartupFailureCloser;
+import com.summit.lx.workflow.application.runtime.RootAgentExecutionRouter;
 import com.summit.lx.workflow.application.turn.TurnPostEndContext;
 import com.summit.lx.workflow.application.turn.TurnPostEndListener;
 import com.summit.lx.workflow.application.turn.TurnPostEndProcessor;
@@ -82,11 +85,20 @@ class PreparedChatExecutorTurnPostEndTest {
                 "事件必须在释放运行资格之后发布：在锁内发布会让接力把自己跳过，排队消息永远发不出去");
     }
 
-    private void installExternalRootExecutor(ExternalRootExecutor externalRootExecutor)
+    private PreparedChatExecutor executorWithExternalStrategy(ExternalRootExecutor externalRootExecutor) {
+        return new PreparedChatExecutor(
+                mock(RequestPreparer.class),
+                registry,
+                new ExecutionLaunchGateway(mock(StartupFailureCloser.class)),
+                new RootAgentExecutionRouter(List.of(externalRootExecutor)));
+    }
+
+    private void installTurnPostEndsOn(PreparedChatExecutor target, TurnPostEndListener listener)
             throws ReflectiveOperationException {
-        Field field = PreparedChatExecutor.class.getDeclaredField("externalRootExecutor");
+        Field field = PreparedChatExecutor.class.getDeclaredField("turnPostEnds");
         field.setAccessible(true);
-        field.set(executor, externalRootExecutor);
+        field.set(target, ObjectProviderStub.<TurnPostEndProcessor>of(
+                List.of(new TurnPostEndProcessor(ObjectProviderStub.of(List.of(listener))))));
     }
 
     private static RuntimeContext externalContext() {
@@ -107,13 +119,14 @@ class PreparedChatExecutorTurnPostEndTest {
     @Test
     void externalRootFailureStillPublishesAfterRunSlotIsReleased() throws ReflectiveOperationException {
         ExternalRootExecutor external = mock(ExternalRootExecutor.class);
-        when(external.run(any())).thenThrow(new IllegalStateException("外部进程启动崩了"));
-        installExternalRootExecutor(external);
+        when(external.supportedKinds()).thenReturn(java.util.EnumSet.of(AgentKind.EXTERNAL));
+        when(external.execute(any())).thenThrow(new IllegalStateException("外部进程启动崩了"));
+        PreparedChatExecutor externalExecutor = executorWithExternalStrategy(external);
 
         AtomicInteger published = new AtomicInteger();
         AtomicBoolean rootRunning = new AtomicBoolean(true);
         AtomicReference<TurnPostEndContext> captured = new AtomicReference<>();
-        installTurnPostEnds(new TurnPostEndListener() {
+        installTurnPostEndsOn(externalExecutor, new TurnPostEndListener() {
             @Override
             public int order() {
                 return 0;
@@ -129,7 +142,7 @@ class PreparedChatExecutorTurnPostEndTest {
         registry.beginRoot(SESSION, EXECUTION_ID);
 
         IllegalStateException failure = assertThrows(IllegalStateException.class,
-                () -> executor.run(externalContext()));
+                () -> externalExecutor.run(externalContext()));
 
         assertEquals("外部进程启动崩了", failure.getMessage());
         assertEquals(1, published.get(), "外部根执行抛异常时也必须恰好发一次轮次后置事件");

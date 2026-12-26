@@ -202,7 +202,7 @@ class QaIndependentDelegationLifecycleTest {
                 TeamVO.builder().id(42L).commanderAgentId(ROOT_AGENT_ID)
                         .agents(List.of(childAgent, commander)).build()));
         when(sessionRepository.findById(ROOT_SESSION_ID)).thenReturn(Optional.empty());
-        when(subSessionResolver.resolve(ROOT_SESSION_ID, childAgent, false)).thenReturn(SubSessionTarget.fresh("660"));
+        when(subSessionResolver.resolve(ROOT_SESSION_ID, childAgent, false, true)).thenReturn(SubSessionTarget.fresh("660"));
         when(requestFactory.build(any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(AgentRequest.builder().executionId("901").build());
 

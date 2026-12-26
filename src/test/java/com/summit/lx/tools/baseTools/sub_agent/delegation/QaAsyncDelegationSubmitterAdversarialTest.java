@@ -80,7 +80,7 @@ class QaAsyncDelegationSubmitterAdversarialTest {
 
         // 孤儿三问：会话行？子轮次？执行行？—— 子会话行由工具预建后在这里收回，余下都不建。
         verify(subSessionResolver).discardSubSession(CHILD_SESSION_ID);
-        verify(subSessionResolver, never()).createSubSession(any(), any(), any(), any(), any());
+        verify(subSessionResolver, never()).createSubSession(any(), any(), any(), any(), any(), any());
         verify(delegationRecorder, never()).record(any(), any(), any(), any(), any(), any(), any());
         verify(subAgent, never()).createExecution(any());
         verify(subAgent, never()).execute(any(Execution.class));

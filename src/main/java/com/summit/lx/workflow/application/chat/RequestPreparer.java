@@ -8,14 +8,12 @@ import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.ContextSectionKind;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
-import com.summit.core.conversation.message.content.ImageContent;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.runtime.conversation.ContextDynamicAssembler;
 import com.summit.ddd.application.vo.Result;
-import com.summit.lx.acp.application.AcpPeerRegistryService;
-import com.summit.lx.acp.domain.AcpPeer;
 import com.summit.lx.agent.application.service.AgentService;
 import com.summit.lx.agent.application.vo.AgentVO;
+import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.execution.ExecutionEventMetadata;
 import com.summit.lx.execution.application.service.RuntimeConfigurationService;
@@ -68,6 +66,8 @@ import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
 import com.summit.lx.workflow.application.chat.schema.formatter.ChatInputSchemaFormatter;
 import com.summit.lx.workflow.application.image.ModelImageEncoder;
+import com.summit.lx.workflow.application.runtime.RootAgentPreparationRouter;
+import com.summit.lx.workflow.application.runtime.RootAgentPreparationStrategy;
 import com.summit.lx.workflow.domain.pending.model.PendingTask;
 import com.summit.lx.workflow.infrastructure.harness.ExecutionIdentity;
 import com.summit.lx.workflow.infrastructure.policy.SkillRootResolver;
@@ -144,10 +144,10 @@ public class RequestPreparer {
     private final SessionAutoNamer sessionAutoNamer;
     /** 输入 Schema 的统一格式化入口：把代码评论与图片评论翻译成模型文本与有序图片。 */
     private final ChatInputSchemaFormatter chatInputSchemaFormatter;
-    /** 外部标准 ACP Agent 登记册：存在已启用的外部节点时向根会话开放 call_sub_agent。 */
-    private final AcpPeerRegistryService acpPeerRegistryService;
     /** 执行体身份与真实权限档位的共享解析器（与计划获批解禁共用同一份判据）。 */
     private final ExecutorPermissionResolver executorPermissionResolver;
+    /** 按 AgentKind 分发的根会话准备策略路由器。 */
+    private final RootAgentPreparationRouter preparationRouter;
 
     /** {@code /plan} 轮次仅追加到模型消息的规划指引，不改写用户展示原文与 systemPrompt。 */
     private static final String PLAN_ROUND_GUIDANCE = """
@@ -160,29 +160,6 @@ public class RequestPreparer {
             3. 方案成型后必须调用 `create_plan` 提交计划书审批，不要只在回复正文里贴计划。
             4. 方案中尚有需要用户拍板的实现分支时，把问题与候选项放进 `create_plan` 的 `decisions` 字段。
             5. 计划获批后以批准结论为准直接进入实施，不要再次调用 `create_plan`。""";
-
-    /**
-     * 解析本轮生效的模型：显式 modelId → 单例设置 {@code user_configs.model_id} → 无则报错。
-     *
-     * <p>应用级模型配置已从框架下线（不再有 {@code chatModelConfig} 这类 bean），
-     * 业务侧也就没有可回落的 YAML 分支。</p>
-     */
-    private RuntimeModel rootModel(Long modelId, SettingsView settings) {
-        Long selected = modelId != null ? modelId : settings == null ? null : settings.modelId();
-        if (selected == null) {
-            throw new ClientException("未配置可用的模型连接");
-        }
-        RuntimeModel model = modelService.resolveRuntimeConfig(selected, settings);
-        model.requireChatModel();
-        return model;
-    }
-
-    /** Agent 上声明的思考强度（预设或自定义强度）；没有 Agent 身份或它没声明时为 {@code null}，沿用全局设置。 */
-    private String agentReasoningEffort(Long agentId) {
-        if (agentId == null) return null;
-        AgentVO agent = agentService.findById(agentId).getData();
-        return agent == null ? null : agent.getReasoningEffort();
-    }
 
     /**
      * 目标判定闸门：有进行中目标的会话，每轮收尾都要由旁路模型裁判判定是否达成。
@@ -391,22 +368,14 @@ public class RequestPreparer {
         ResolvedBinding binding = resolveBinding(session, overrides, command.plan());
         Long effectiveTeamId = session == null ? null : session.getTeamId();
         AgentVO executor = binding.agentId() == null ? null : agentService.findById(binding.agentId()).getData();
-        boolean externalRoot = executor != null && executor.isExternal();
-        AcpPeer externalPeer = null;
-        if (externalRoot) {
-            if (effectiveTeamId != null) {
-                throwIf(acpPeerRegistryService == null || !acpPeerRegistryService.supportsMcpHttp(executor.getExternalPeerKey()),
-                        "外部智能体「" + executor.getName() + "」尚未通过 HTTP MCP 能力探测，暂不支持担任团队指挥者；请先在「外部连接」中测试连接");
-            }
-            throwIf(command.plan(), "外部智能体暂不支持 /plan 规划模式");
-            throwIf(resendSnapshot != null, "外部智能体会话暂不支持编辑重发");
-            throwIf(overrides.unattended(), "外部智能体暂不支持无人值守任务");
-            throwIf(acpPeerRegistryService == null, "外部 ACP 服务未就绪");
-            externalPeer = acpPeerRegistryService.requireDelegatable(executor.getExternalPeerKey());
-        }
+        AgentKind agentKind = executor == null ? AgentKind.CUSTOM : executor.effectiveKind();
+        RootAgentPreparationStrategy strategy = preparationRouter.require(agentKind);
+        RootAgentPreparationStrategy.BindingPreparation bindingPreparation = strategy.prepareBinding(
+                new RootAgentPreparationStrategy.BindingPrepareInput(
+                        executor, command, effectiveTeamId, resendSnapshot != null, overrides.unattended()));
 
-        // 绑定执行身份并回落模型：外部智能体不由本地基座模型驱动，跳过本地模型解析。
-        ChatCommand effective = externalRoot
+        // 按策略决定是否走本地命令/基座模型回落。
+        ChatCommand effective = bindingPreparation.skipLocalCommandResolution()
                 ? command
                 : effectiveCommand(command, session, settings, binding, effectiveTeamId);
 
@@ -444,18 +413,10 @@ public class RequestPreparer {
         // 用户消息在会话确定之后才构造：草稿图片按 sessionId 组织，会话还不存在时无从解析。
         BuiltUserMessage built = buildUserMessageWithAttachments(effective, images, preparedSessionId);
         UserMessageEntity modelUserMessage = built.modelEntity();
-        // 模型连接与识图声明只解析一次：外部智能体跳过本地模型与本地识图校验（图片能力由 ACP 握手协商校验）。
-        RuntimeContext.RunProfile.ModelBinding modelBinding;
-        if (externalRoot) {
-            modelBinding = new RuntimeContext.RunProfile.ModelBinding(null, true);
-        } else {
-            RuntimeModel runtimeModel = rootModel(effective.modelId(), settings);
-            // Agent 声明的思考强度随请求透传（请求值压过模型配置里的全局设置），不进冻结的模型配置修订。
-            String reasoningEffort = agentReasoningEffort(binding.agentId());
-            requireVisionForImages(runtimeModel.vision(), modelUserMessage);
-            modelBinding = new RuntimeContext.RunProfile.ModelBinding(runtimeModel.textConfig(), runtimeModel.vision(),
-                    runtimeModel.headerTemplates(), reasoningEffort);
-        }
+        // 模型连接与识图声明交由对应智能体类别策略解析。
+        RuntimeContext.RunProfile.ModelBinding modelBinding = strategy.resolveModelBinding(
+                new RootAgentPreparationStrategy.ModelBindingInput(
+                        binding.agentId(), effective.modelId(), settings, modelUserMessage));
         // 重发：基线来自目标轮次的历史快照；常规请求：基线来自当前模型上下文。
         List<Message> messageList = baseline != null
                 ? new ArrayList<>(baseline)
@@ -476,7 +437,8 @@ public class RequestPreparer {
                 executionContext,
                 // （子代理委派赖以解析的 lingxi.team_id 因此在新执行快照中不缺）；
                 // 执行身份已在 resolveBinding 里定下：未指定执行体就是内置默认智能体。
-                new RuntimeContext.AgentSelection(binding.agentId(), effectiveTeamId, externalPeer),
+                new RuntimeContext.AgentSelection(
+                        binding.agentId(), effectiveTeamId, agentKind, bindingPreparation.runtimeAttachment()),
                 RuntimeContext.SessionBinding.beforeAdmission(session, spec),
                 // 模型连接与识图声明来自同一份配置快照；意图与调度各自成组。
                 new RuntimeContext.RunProfile(
@@ -559,17 +521,8 @@ public class RequestPreparer {
                     "缺少可落库的 executionId：执行身份必须在 prepare 阶段固化为雪花 ID");
         }
 
-        TextModelConfig modelConfig = context.modelConfig();
-        // 轮次行记本轮生效强度：Agent 声明压过模型配置上的全局设置，两者都没有就留空。
-        String declaredEffort = context.profile().model().reasoningEffort();
-        String reasoningEffort = declaredEffort != null ? declaredEffort
-                : modelConfig == null ? null : modelConfig.getReasoningEffort();
-        // 外部智能体按远端默认模型留痕；本地执行保持原有模型名口径。
-        TurnModelSnapshot model = context.isExternal()
-                ? TurnModelSnapshot.of(context.externalPeer().effectiveDefaultModel(), null, null)
-                : (modelConfig == null
-                        ? TurnModelSnapshot.of(null, null, null)
-                        : TurnModelSnapshot.of(modelConfig.getModelName(), null, reasoningEffort));
+        // 轮次模型留痕交由对应智能体类别策略组装。
+        TurnModelSnapshot model = preparationRouter.require(context.agentKind()).resolveTurnModelSnapshot(context);
 
         long rootSessionId = executionContext.sessionId();
         // 目标在受理这一刻定死：之后目标被重设，不影响这条消息的历史归属。
@@ -828,14 +781,10 @@ public class RequestPreparer {
         return workspace;
     }
 
-    /** 运行配置必须在受理前冻结并提交，恢复只能引用已提交的配置版本；外部智能体跳过本地模型与 MCP 冻结。 */
+    /** 运行配置必须在受理前冻结并提交，恢复只能引用已提交的配置版本；具体冻结动作由对应策略决定。 */
     public void freezeRuntimeConfigurations(RuntimeContext context) {
         throwIf(context == null || context.executionContext() == null, "运行上下文不能为空");
-        if (context.isExternal()) {
-            return;
-        }
-        runtimeConfigurations.freezeModel(context.executionContext().modelConfigId(), context.modelConfig());
-        runtimeConfigurations.freezeMcp(mcpService.currentConfig());
+        preparationRouter.require(context.agentKind()).freezeConfigurations(context);
     }
 
     /**
@@ -1145,26 +1094,6 @@ public class RequestPreparer {
             attributes.put(ExecutionAttributes.SCHEDULED_TASK_ID, context.scheduledTaskId().toString());
         }
         return Map.copyOf(attributes);
-    }
-
-    /**
-     * 带图请求必须落在声明了识图的模型上。
-     *
-     * <p><b>为什么必须在受理阶段拦</b>：像素只随用户消息下发，模型没有识图能力时图片既进不了它的
-     * 输入，也不会报错 —— 历史里只留一条模型看不见的附件，模型还会自行到磁盘上找图。
-     * 这属于「说了也不通」的请求，明确失败比静默丢图更有用，且草稿图仍在，改完设置可直接重发。</p>
-     *
-     * <p><b>判据取自本轮装配出的模型消息</b>：草稿图、会话附件里的图片、地址图与重发快照最终
-     * 都会成为 {@link ImageContent}，一处判定即覆盖全部来源；识图声明复用本次请求已解析的模型快照，
-     * 不为校验再查一次配置。</p>
-     *
-     * @param vision       本轮模型的识图声明
-     * @param modelMessage 本轮用户消息（模型通道）
-     */
-    private void requireVisionForImages(boolean vision, UserMessageEntity modelMessage) {
-        if (vision) return;
-        boolean carriesImage = modelMessage.getContent().stream().anyMatch(ImageContent.class::isInstance);
-        throwIf(carriesImage, "当前模型未开启识图，无法接收图片；请在模型设置中为它开启识图，或改用支持图片输入的模型");
     }
 
     private void throwIf(boolean condition, String err) {
