@@ -71,7 +71,7 @@ export function useFilePreview() {
   };
 
   const openFilePreview = (target: FilePreviewOpenRequest) => {
-    const {sessionId, path, edit, review, line} = target;
+    const {sessionId, path, edit, review, line, endLine, source} = target;
     // 主进程需要完整地址，才能和开发页面走同一个 Vite 代理。
     const baseUrl = resolveBackendOrigin();
     const normalizedPath = path.replace(/\\/g, '/');
@@ -98,8 +98,18 @@ export function useFilePreview() {
       tab.request.review = review;
     }
     if (line && line >= 1) {
+      const start = Math.floor(line);
+      const end = endLine && endLine >= start ? Math.floor(endLine) : undefined;
       // 序号自增：同一个链接连点两次也要重新滚回那一行，不能因为「值没变」被 watch 忽略。
-      tab.lineAnchor = {line: Math.floor(line), seq: ++lineAnchorSeq};
+      tab.lineAnchor = {
+        line: start,
+        ...(end ? {endLine: end} : {}),
+        ...(source ? {source} : {}),
+        seq: ++lineAnchorSeq,
+      };
+    } else {
+      // 不带行定位重新打开同一文件时清除旧锚点，避免上次区间常亮残留。
+      tab.lineAnchor = undefined;
     }
     activeFileId.value = id;
     filePreviewOpen.value = true;

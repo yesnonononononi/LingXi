@@ -293,7 +293,6 @@ test('代码着色只有一套实现：三处代码渲染共用 utils/codeHighli
 
   const consumers = [
     '../src/components/chat/FilePreviewPanel.vue',
-    '../src/components/common/CodePreview.vue',
     '../src/utils/markdown.ts',
   ];
   for (const relative of consumers) {

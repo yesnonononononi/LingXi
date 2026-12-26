@@ -75,6 +75,7 @@ const handleKeydown = (event: KeyboardEvent): void => {
         ref="textareaRef"
         v-model="draft"
         data-testid="line-comment-input"
+        variant="plain"
         multiline
         rows="2"
         class="inline-comment-input"
@@ -122,7 +123,8 @@ const handleKeydown = (event: KeyboardEvent): void => {
 .inline-comment-card {
   border-radius: 12px;
   border: 1px solid var(--lx-preview-line);
-  background: var(--lx-preview-tab);
+  background: var(--lx-preview-surface);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--lx-preview-ink) 6%, transparent);
   padding: 12px 14px 10px;
   font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
   transition: border-color 150ms ease;

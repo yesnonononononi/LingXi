@@ -66,7 +66,12 @@ const toggle = (): void => {
 };
 
 const openFile = (item: UserLineReviewItem): void => {
-  openFilePreview?.({path: item.filePath, line: item.start});
+  openFilePreview?.({
+    path: item.filePath,
+    line: item.start,
+    endLine: item.end >= item.start ? item.end : undefined,
+    source: 'lineReview',
+  });
 };
 
 /** 点浮层外部收起；按 Esc 同样收起（卡片里有可滚动长代码，键鼠两条出口都要有）。 */

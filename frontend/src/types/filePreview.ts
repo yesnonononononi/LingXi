@@ -38,8 +38,20 @@ export interface FilePreviewReviewFile {
 export interface FilePreviewReview {
   files: FilePreviewReviewFile[];
 }
+/**
+ * 打开文件预览的触发来源。
+ *
+ * <p>用于区分不同入口的定位展示策略：例如来自正文超链接（`link`）或行评论（`lineReview`）
+ * 的带区间跳转，会在代码视图对该区间保持浅色常亮。</p>
+ */
+export type FilePreviewSource = 'link' | 'lineReview';
+
 export interface FilePreviewLineAnchor {
   line: number;
+  /** 行区间末行（1 起，含）；缺省或等于 `line` 时仅定位单行。 */
+  endLine?: number;
+  /** 触发本次定位的来源；带区间的 `link` / `lineReview` 跳转会常亮该区间。 */
+  source?: FilePreviewSource;
   seq: number;
 }
 
@@ -60,6 +72,10 @@ export interface FilePreviewOpenRequest {
   review?: FilePreviewReview;
   /** 打开后定位到的行号（1 起）；缺省只打开文件不定位。 */
   line?: number;
+  /** 行区间末行（1 起，含）；大于 `line` 且来自跳转链接/行评论时整段浅色常亮。 */
+  endLine?: number;
+  /** 触发打开的来源。 */
+  source?: FilePreviewSource;
 }
 
 export interface FilePreviewRequest {

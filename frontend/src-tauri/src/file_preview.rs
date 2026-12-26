@@ -16,8 +16,8 @@ use uuid::Uuid;
 
 use crate::identity::{HostIdentity, RemoteIdentity};
 
-const MAX_TEXT_BYTES: usize = 256 * 1024;
-const MAX_TEXT_LINES: usize = 3000;
+const MAX_TEXT_BYTES: usize = 2 * 1024 * 1024;
+const MAX_TEXT_LINES: usize = 20_000;
 const PREVIEW_IMAGE_MAX_BYTES: usize = 16 * 1024 * 1024;
 const MENTION_ATTACHMENT_MAX_BYTES: usize = 20 * 1024 * 1024;
 const MENTION_IMAGE_MAX_BYTES: usize = 10 * 1024 * 1024;

@@ -6,6 +6,7 @@ import {preloadCodeLang} from '../../utils/codeHighlight';
 import {
   LOCAL_FILE_DIR_ATTR,
   LOCAL_FILE_LINE_ATTR,
+  LOCAL_FILE_LINE_END_ATTR,
   LOCAL_FILE_LINK_CLASS,
   LOCAL_FILE_PATH_ATTR,
   LOCAL_IMAGE_FRAME_CLASS,
@@ -163,7 +164,10 @@ const openLocalFileLink = (element: Element): void => {
   }
   if (!openFilePreview) return;
   const line = Number(element.getAttribute(LOCAL_FILE_LINE_ATTR) ?? '');
-  openFilePreview({ path, line: Number.isFinite(line) && line >= 1 ? line : undefined });
+  const endLine = Number(element.getAttribute(LOCAL_FILE_LINE_END_ATTR) ?? '');
+  const validLine = Number.isFinite(line) && line >= 1 ? line : undefined;
+  const validEndLine = validLine && Number.isFinite(endLine) && endLine >= validLine ? endLine : undefined;
+  openFilePreview({ path, line: validLine, endLine: validEndLine, source: 'link' });
 };
 
 /** 没有 href 的链接浏览器不会自己激活，键盘 Enter/空格得自己补上；图片框同理。 */
