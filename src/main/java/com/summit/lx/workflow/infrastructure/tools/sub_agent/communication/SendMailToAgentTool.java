@@ -66,7 +66,7 @@ import java.util.Map;
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "subSessionId", value = @Value(
-                type = ValueType.INTEGER,
+                type = ValueType.STRING,
                 description = "Sub-session id of the recipient: a teammate's subSessionId from a call_sub_agent receipt (or from a mail it sent you), or the commander subSessionId from your role prompt.")),
             @ToolProperty(key = "mailContent", value = @Value(
                 type = ValueType.STRING,

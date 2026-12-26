@@ -56,7 +56,7 @@ import java.util.List;
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "agentId", value = @Value(
-                type = ValueType.INTEGER,
+                type = ValueType.STRING,
                 description = "Target agent id from the teammate list or delegation targets.")),
             @ToolProperty(key = "task", value = @Value(
                 type = ValueType.STRING,

@@ -45,7 +45,7 @@ import org.springframework.stereotype.Component;
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "subSessionId", value = @Value(
-                type = ValueType.INTEGER,
+                type = ValueType.STRING,
                 description = "Sub-session id of the target, from its call_sub_agent receipt or from a mail it sent you."))
         },
         required = {"subSessionId"},
