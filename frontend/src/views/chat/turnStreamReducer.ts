@@ -107,17 +107,21 @@ export class TurnStreamReducer {
   }
 
   /**
-   * 把最后一条尚未绑定轮次的用户气泡绑定到权威 turnId。
+   * 把最后一条尚未绑定轮次的用户乐观气泡绑定到权威 turnId。
    *
-   * <p>受理回执返回后调用。乐观气泡必须拿到权威 turnId，否则它与历史里的同一条消息
-   * 分组键不同，按轮合并时会产生重复用户气泡。</p>
+   * <p>SSE 事件（EXECUTION_STARTED / TURN_SNAPSHOT）可能早于受理 HTTP 回执到达：
+   * 若不在此认领乐观气泡，按轮 upsert 会因找不到同 turnId 的用户气泡而再插一条重复提问。
+   * 已有同 turnId 用户气泡时直接跳过；已标为「未发送」的失败幽灵气泡与恢复补充消息不参与认领。</p>
    */
   public bindUserMessageTurn(turnId: string): void {
     if (!turnId) return;
     const messages = this.getMessages();
+    if (messages.some(message => message.role === 'user' && !message.isResumeSupplement && message.turnId === turnId)) {
+      return;
+    }
     for (let i = messages.length - 1; i >= 0; i--) {
       const message = messages[i];
-      if (message.role !== 'user') continue;
+      if (message.role !== 'user' || message.isResumeSupplement || message.unsent === true) continue;
       if (message.turnId == null) message.turnId = turnId;
       return;
     }
@@ -293,6 +297,7 @@ export class TurnStreamReducer {
   private handleTurnSnapshot(raw: unknown): void {
     const payload = extractBlockPayload(raw);
     if (!payload) return;
+    this.bindUserMessageTurn(payload.turnId);
     const existing = this.findBubbleByTurnId(payload.turnId);
     const hadCompressingPhase = existing?.contextUsage?.phase === 'SQUEEZE_STARTED';
     const bubble = upsertTurnViewIntoMessages(this.getMessages(), payload.view);
@@ -407,6 +412,7 @@ export class TurnStreamReducer {
   }
 
   private handleExecutionStarted(turnId: string | null): void {
+    if (turnId) this.bindUserMessageTurn(turnId);
     const bubble = this.obtainActiveBubble(turnId);
     if (bubble.isCompressingContext) {
       this.clearCompression(bubble);

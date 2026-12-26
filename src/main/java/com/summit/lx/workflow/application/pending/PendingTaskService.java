@@ -98,6 +98,17 @@ public class PendingTaskService implements PendingInputProbe {
      */
     public synchronized String enqueue(long sessionId, ChatCommand command) {
         throwIf(command == null, "待发送内容不能为空");
+        // 命令幂等：同一会话内相同 commandId 已在队列中时直接回放原排队标识，避免忙碌期间重试产生重复待发送项。
+        String commandId = command.commandId();
+        if (commandId != null && !commandId.isBlank()) {
+            String normalizedCommandId = commandId.trim();
+            for (PendingTask existing : pendingTasks.findBySession(sessionId)) {
+                String existingCommandId = existing.getCommandId();
+                if (existingCommandId != null && normalizedCommandId.equals(existingCommandId.trim())) {
+                    return String.valueOf(existing.getId());
+                }
+            }
+        }
         chatInputRules.check(command.input());
         throwIf(command.imageUrl() != null && !command.imageUrl().isEmpty(),
                 "待发送队列暂不支持图片地址，请改用上传图片");
