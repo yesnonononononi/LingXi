@@ -6,7 +6,7 @@
  *    「不可跳过」的判据 `mandatory` 来自主进程（已验签的 forceupdate 或
  *    当前版本低于 minSupportedVersion），这里只负责渲染成不可跳过的交互形态。
  */
-import {computed} from 'vue';
+import {computed, ref} from 'vue';
 import {useAppUpdater} from '../../../composables/useAppUpdater';
 import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
@@ -88,6 +88,8 @@ const hasUpdate = computed(
   () => !!availableVersion.value && (state.value === 'available' || state.value === 'downloading' || state.value === 'downloaded'),
 );
 const renderedNotes = computed(() => renderStaticMarkdown(releaseNotes.value, {breaks: true}));
+/** 更新说明默认收起，由主按钮右侧的「展开说明」控制 */
+const notesExpanded = ref(false);
 
 /** 下载进度小圆环参数（24×24，r=9） */
 const RING_RADIUS = 9;
@@ -230,11 +232,31 @@ const isErrorState = computed(() => state.value === 'error' || (!installable.val
             </svg>
             <span>{{ primary.label }}</span>
           </button>
+
+          <button
+            v-if="renderedNotes"
+            type="button"
+            @click="notesExpanded = !notesExpanded"
+            :aria-expanded="notesExpanded"
+            class="inline-flex items-center gap-1 h-8 px-3 rounded-xl text-xs font-medium border border-lx-border-faint text-lx-secondary hover:text-lx-primary hover:bg-lx-surface-hover transition cursor-pointer"
+            data-testid="update-notes-toggle"
+          >
+            <span>{{ notesExpanded ? t('settings.about.collapseNotes') : t('settings.about.expandNotes') }}</span>
+            <svg
+              class="w-3.5 h-3.5 shrink-0 transition-transform"
+              :class="notesExpanded ? 'rotate-180' : ''"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
         </div>
       </div>
 
-      <!-- 更新说明（有新版说明时展开在同一卡片内） -->
-      <div v-if="renderedNotes" class="px-4 py-3">
+      <!-- 更新说明（有新版说明时由「展开说明」展开在同一卡片内） -->
+      <div v-if="renderedNotes && notesExpanded" class="px-4 py-3">
         <div class="text-lx-fs-xs font-medium text-lx-muted mb-1.5">
           {{ t('settings.about.updateContent') }}
         </div>
