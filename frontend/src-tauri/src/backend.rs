@@ -1,14 +1,26 @@
-//! Spring Boot 后端进程托管（含 Windows Job Object 生命周期绑定）。
+//! Spring Boot 后端托管（Windows 通过 JNI 内嵌 JVM 运行于宿主进程内，非 Windows 走外部子进程）。
 
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
+
+#[cfg(not(windows))]
+use std::fs::OpenOptions;
+#[cfg(not(windows))]
+use std::process::{Child, Command, Stdio};
+
 use serde::Serialize;
 
+#[cfg(windows)]
+use crate::embedded_jvm::{self, EmbeddedJvmLaunchSpec};
 use crate::user_data;
 
 /// 安装版与开发态默认后端端口。
@@ -128,26 +140,16 @@ pub struct BootReport {
 }
 
 #[cfg(windows)]
-struct JobGuard(windows_sys::Win32::Foundation::HANDLE);
-
-#[cfg(windows)]
-unsafe impl Send for JobGuard {}
-
-#[cfg(windows)]
-impl Drop for JobGuard {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            unsafe {
-                windows_sys::Win32::Foundation::CloseHandle(self.0);
-            }
-        }
-    }
+struct BackendProcess {
+    /// 置位：本轮内嵌 JVM 启动线程捕获 JNI/Java 异常时置 true；
+    /// 清除：新一轮启动替换句柄或 stop() 取出时清除。
+    launch_failed: Arc<AtomicBool>,
+    user_data_dir: PathBuf,
 }
 
+#[cfg(not(windows))]
 struct BackendProcess {
     child: Child,
-    #[cfg(windows)]
-    _job: Option<JobGuard>,
 }
 
 /// 托管后端生命周期的状态容器；仅结束本进程亲手拉起的 JVM。
@@ -234,16 +236,18 @@ impl BackendManager {
         };
         let runtime_dir = backend_dir.join("runtime");
         let jar_path = backend_dir.join(BUNDLE_JAR_RELATIVE);
-        let java_exe = runtime_dir
-            .join("bin")
-            .join(if cfg!(windows) { "javaw.exe" } else { "java" });
 
-        if !jar_path.exists() || !java_exe.exists() {
+        #[cfg(windows)]
+        let runtime_entry = embedded_jvm::resolve_jvm_dll(&runtime_dir);
+        #[cfg(not(windows))]
+        let runtime_entry = runtime_dir.join("bin").join("java");
+
+        if !jar_path.exists() || !runtime_entry.exists() {
             crate::path_safety::host_log(
                 &user_data_dir,
                 "ERROR",
                 "Backend",
-                &format!("缺少后端运行产物: jar={:?} java={:?}", jar_path, java_exe),
+                &format!("缺少后端运行产物: jar={:?} runtime={:?}", jar_path, runtime_entry),
             );
             self.set_state(BootState::Failed(BootFailure::ArtifactMissing));
             return;
@@ -260,8 +264,7 @@ impl BackendManager {
                 .unwrap_or_else(|| user_data_dir.clone()),
         );
 
-        // 后端进程的工作目录直接落在用户数据目录：先显式落盘，
-        // 否则目录不可写时 spawn 只会报「目录名无效」，与真实原因错位。
+        // 先显式创建用户数据目录，确保后端工作目录与日志目录可落盘。
         if let Err(err) = fs::create_dir_all(&user_data_dir) {
             crate::path_safety::host_log(
                 &user_data_dir,
@@ -274,18 +277,6 @@ impl BackendManager {
         }
 
         let log_dir = resolve_writable_dir(&app_dir.join("logs"), &user_data_dir.join("logs"));
-        let log_file_path = user_data_dir.join("logs").join("backend-stdout.log");
-        if let Some(parent) = log_file_path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-
-        let stdout_file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&log_file_path)
-            .ok();
-        let stderr_file = stdout_file.as_ref().and_then(|f| f.try_clone().ok());
-
         let sandbox_state = std::env::var("LINGXI_SANDBOX_STATE_DIRECTORY")
             .unwrap_or_else(|_| user_data_dir.join("sandbox").to_string_lossy().into_owned());
         let effective_log_dir = std::env::var("LINGXI_LOG_DIR")
@@ -294,60 +285,95 @@ impl BackendManager {
             std::env::var("LX_SPRING_PROFILE").unwrap_or_else(|_| "prod".to_string());
 
         let jvm_args = read_jvm_args(&backend_dir);
-        let launch = BackendLaunchSpec {
-            java_exe: &java_exe,
-            jar_path: &jar_path,
-            user_data_dir: &user_data_dir,
-            jvm_args: &jvm_args,
+        let spring_args = build_spring_args(&SpringArgSpec {
             port,
             app_dir: &app_dir,
             sandbox_state: &sandbox_state,
             log_dir: &effective_log_dir,
             active_profile: &active_profile,
-        };
-        let mut cmd = build_backend_command(&launch);
-
-        if let Some(out) = stdout_file {
-            cmd.stdout(Stdio::from(out));
-        } else {
-            cmd.stdout(Stdio::null());
-        }
-        if let Some(err) = stderr_file {
-            cmd.stderr(Stdio::from(err));
-        } else {
-            cmd.stderr(Stdio::null());
-        }
+        });
 
         #[cfg(windows)]
         {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
+            match embedded_jvm::launch(EmbeddedJvmLaunchSpec {
+                runtime_dir,
+                jar_path,
+                user_data_dir: user_data_dir.clone(),
+                jvm_args,
+                spring_args,
+            }) {
+                Ok(launch_failed) => {
+                    if let Ok(mut guard) = self.inner.lock() {
+                        *guard = Some(BackendProcess {
+                            launch_failed,
+                            user_data_dir: user_data_dir.clone(),
+                        });
+                    }
+                    let started = Instant::now();
+                    let state = self.await_ready(&client, &ready_url).await;
+                    self.log_boot_result(&user_data_dir, state, started.elapsed());
+                }
+                Err(err) => {
+                    crate::path_safety::host_log(
+                        &user_data_dir,
+                        "ERROR",
+                        "Backend",
+                        &format!("启动内嵌 JVM 后端失败: {err}"),
+                    );
+                    self.set_state(BootState::Failed(BootFailure::SpawnFailed));
+                }
+            }
         }
 
-        match cmd.spawn() {
-            Ok(child) => {
-                #[cfg(windows)]
-                let job = attach_kill_on_close_job(&child);
-                if let Ok(mut guard) = self.inner.lock() {
-                    *guard = Some(BackendProcess {
-                        child,
-                        #[cfg(windows)]
-                        _job: job,
-                    });
-                }
-                let started = Instant::now();
-                let state = self.await_ready(&client, &ready_url).await;
-                self.log_boot_result(&user_data_dir, state, started.elapsed());
+        #[cfg(not(windows))]
+        {
+            let log_file_path = user_data_dir.join("logs").join("backend-stdout.log");
+            if let Some(parent) = log_file_path.parent() {
+                let _ = fs::create_dir_all(parent);
             }
-            Err(err) => {
-                crate::path_safety::host_log(
-                    &user_data_dir,
-                    "ERROR",
-                    "Backend",
-                    &format!("启动后端进程失败: {err}"),
-                );
-                self.set_state(BootState::Failed(BootFailure::SpawnFailed));
+            let stdout_file = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&log_file_path)
+                .ok();
+            let stderr_file = stdout_file.as_ref().and_then(|f| f.try_clone().ok());
+
+            let mut cmd = build_backend_command(
+                &runtime_entry,
+                &jar_path,
+                &user_data_dir,
+                &jvm_args,
+                &spring_args,
+            );
+            if let Some(out) = stdout_file {
+                cmd.stdout(Stdio::from(out));
+            } else {
+                cmd.stdout(Stdio::null());
+            }
+            if let Some(err) = stderr_file {
+                cmd.stderr(Stdio::from(err));
+            } else {
+                cmd.stderr(Stdio::null());
+            }
+
+            match cmd.spawn() {
+                Ok(child) => {
+                    if let Ok(mut guard) = self.inner.lock() {
+                        *guard = Some(BackendProcess { child });
+                    }
+                    let started = Instant::now();
+                    let state = self.await_ready(&client, &ready_url).await;
+                    self.log_boot_result(&user_data_dir, state, started.elapsed());
+                }
+                Err(err) => {
+                    crate::path_safety::host_log(
+                        &user_data_dir,
+                        "ERROR",
+                        "Backend",
+                        &format!("启动后端进程失败: {err}"),
+                    );
+                    self.set_state(BootState::Failed(BootFailure::SpawnFailed));
+                }
             }
         }
     }
@@ -372,14 +398,27 @@ impl BackendManager {
         state
     }
 
-    /// 本进程拉起的 JVM 是否已经退出（顺带回收子进程句柄）。
+    /// 本轮拉起的后端是否已经异常退出。
     fn child_exited(&self) -> bool {
-        match self.inner.lock() {
-            Ok(mut guard) => match guard.as_mut() {
-                Some(process) => matches!(process.child.try_wait(), Ok(Some(_))),
-                None => false,
-            },
-            Err(_) => false,
+        #[cfg(windows)]
+        {
+            match self.inner.lock() {
+                Ok(guard) => match guard.as_ref() {
+                    Some(process) => process.launch_failed.load(Ordering::Acquire),
+                    None => false,
+                },
+                Err(_) => false,
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            match self.inner.lock() {
+                Ok(mut guard) => match guard.as_mut() {
+                    Some(process) => matches!(process.child.try_wait(), Ok(Some(_))),
+                    None => false,
+                },
+                Err(_) => false,
+            }
         }
     }
 
@@ -398,51 +437,24 @@ impl BackendManager {
         );
     }
 
-    /// 停止由本进程拉起的后端 JVM。
+    /// 停止由本进程拉起的后端（Windows 下优雅关闭内嵌 Spring 容器，非 Windows 结束子进程）。
     pub fn stop(&self) {
-        if let Ok(mut guard) = self.inner.lock() {
-            if let Some(mut proc_handle) = guard.take() {
-                let _ = proc_handle.child.kill();
-                let _ = proc_handle.child.wait();
-                // Windows 上 Drop JobGuard 会同步关闭 Job 句柄，由内核兜底清理整棵子进程树。
+        #[cfg(windows)]
+        {
+            let handle = self.inner.lock().ok().and_then(|mut guard| guard.take());
+            if let Some(proc_handle) = handle {
+                embedded_jvm::shutdown(Some(&proc_handle.user_data_dir));
             }
         }
-    }
-}
-
-#[cfg(windows)]
-fn attach_kill_on_close_job(child: &Child) -> Option<JobGuard> {
-    use std::mem::size_of;
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    };
-
-    unsafe {
-        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-        if job.is_null() {
-            return None;
+        #[cfg(not(windows))]
+        {
+            if let Ok(mut guard) = self.inner.lock() {
+                if let Some(mut proc_handle) = guard.take() {
+                    let _ = proc_handle.child.kill();
+                    let _ = proc_handle.child.wait();
+                }
+            }
         }
-        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        let ok = SetInformationJobObject(
-            job,
-            JobObjectExtendedLimitInformation,
-            &info as *const _ as *const _,
-            size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-        );
-        if ok == 0 {
-            windows_sys::Win32::Foundation::CloseHandle(job);
-            return None;
-        }
-        let proc_handle = child.as_raw_handle() as windows_sys::Win32::Foundation::HANDLE;
-        if AssignProcessToJobObject(job, proc_handle) == 0 {
-            windows_sys::Win32::Foundation::CloseHandle(job);
-            return None;
-        }
-        Some(JobGuard(job))
     }
 }
 
@@ -549,11 +561,7 @@ fn strip_verbatim_prefix(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
-struct BackendLaunchSpec<'a> {
-    java_exe: &'a Path,
-    jar_path: &'a Path,
-    user_data_dir: &'a Path,
-    jvm_args: &'a [String],
+struct SpringArgSpec<'a> {
     port: u16,
     app_dir: &'a Path,
     sandbox_state: &'a str,
@@ -561,27 +569,35 @@ struct BackendLaunchSpec<'a> {
     active_profile: &'a str,
 }
 
-/// 组装桌面端启动随包后端的命令：
-/// - 进程工作目录直接落在用户数据目录（与 Java `user.dir` 天然一致，不再传 `-Duser.dir`）；
-/// - `-jar` 传安装目录下解析出的 `resources/backend/app/app.jar` 绝对路径，避免相对路径受 `user.dir` 影响。
-fn build_backend_command(spec: &BackendLaunchSpec<'_>) -> Command {
-    let mut cmd = Command::new(spec.java_exe);
-    cmd.current_dir(spec.user_data_dir);
-    cmd.args(spec.jvm_args);
-    cmd.arg("-jar")
-        .arg(spec.jar_path)
-        .arg(format!("--server.port={}", spec.port))
-        .arg(format!(
+/// 组装传给 Spring Boot `main(String[])` 的标准应用参数（Windows 内嵌模式与非 Windows 子进程模式共用）。
+fn build_spring_args(spec: &SpringArgSpec<'_>) -> Vec<String> {
+    vec![
+        format!("--server.port={}", spec.port),
+        format!(
             "--lingxi.sandbox.application-directory={}",
             spec.app_dir.display()
-        ))
-        .arg(format!(
-            "--lingxi.sandbox.state-directory={}",
-            spec.sandbox_state
-        ))
-        .arg(format!("--lingxi.log.dir={}", spec.log_dir))
-        .arg(format!("--spring.profiles.active={}", spec.active_profile))
-        .stdin(Stdio::null());
+        ),
+        format!("--lingxi.sandbox.state-directory={}", spec.sandbox_state),
+        format!("--lingxi.log.dir={}", spec.log_dir),
+        format!("--spring.profiles.active={}", spec.active_profile),
+    ]
+}
+
+/// 组装非 Windows 平台启动随包后端子进程的命令。
+#[cfg(not(windows))]
+fn build_backend_command(
+    java_exe: &Path,
+    jar_path: &Path,
+    user_data_dir: &Path,
+    jvm_args: &[String],
+    spring_args: &[String],
+) -> Command {
+    let mut cmd = Command::new(java_exe);
+    cmd.current_dir(user_data_dir);
+    cmd.args(jvm_args);
+    cmd.arg("-jar").arg(jar_path);
+    cmd.args(spring_args);
+    cmd.stdin(Stdio::null());
     cmd
 }
 
@@ -663,26 +679,13 @@ mod tests {
     }
 
     #[test]
-    fn backend_command_uses_absolute_jar_path_without_appcds_or_user_dir_override() {
+    fn spring_args_carry_port_directories_and_profile() {
         let install_dir = PathBuf::from(if cfg!(windows) {
             r"D:\ide\LX"
         } else {
             "/opt/LX"
         });
-        let backend_dir = install_dir.join("resources").join("backend");
-        let java_exe = backend_dir.join("runtime").join("bin").join("javaw.exe");
-        let jar_path = backend_dir.join(BUNDLE_JAR_RELATIVE);
-        let user_data_dir = PathBuf::from(if cfg!(windows) {
-            r"C:\Users\demo\AppData\Roaming\LingXi"
-        } else {
-            "/home/demo/.lingxi"
-        });
-        let jvm_args = vec!["-Xmx768m".to_string()];
-        let cmd = build_backend_command(&BackendLaunchSpec {
-            java_exe: &java_exe,
-            jar_path: &jar_path,
-            user_data_dir: &user_data_dir,
-            jvm_args: &jvm_args,
+        let args = build_spring_args(&SpringArgSpec {
             port: BACKEND_PORT,
             app_dir: &install_dir,
             sandbox_state: "sandbox",
@@ -690,23 +693,14 @@ mod tests {
             active_profile: "prod",
         });
 
-        assert_eq!(cmd.get_current_dir(), Some(user_data_dir.as_path()));
-        let args: Vec<String> = cmd
-            .get_args()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect();
-        let jar_pos = args.iter().position(|a| a == "-jar").expect("缺少 -jar 参数");
-        let jar_arg = Path::new(&args[jar_pos + 1]);
-        assert!(jar_arg.is_absolute(), "-jar 必须传绝对路径，避免受 user.dir 影响");
-        assert_eq!(jar_arg, jar_path.as_path());
-        assert!(
-            !args.iter().any(|a| a.starts_with("-Duser.dir=")),
-            "不应再传 -Duser.dir 覆盖进程工作目录"
+        assert_eq!(args[0], format!("--server.port={BACKEND_PORT}"));
+        assert_eq!(
+            args[1],
+            format!("--lingxi.sandbox.application-directory={}", install_dir.display())
         );
-        assert!(
-            !args.iter().any(|a| a.starts_with("-XX:SharedArchiveFile=")),
-            "不应再挂载已清理的 AppCDS 归档"
-        );
+        assert_eq!(args[2], "--lingxi.sandbox.state-directory=sandbox");
+        assert_eq!(args[3], "--lingxi.log.dir=logs");
+        assert_eq!(args[4], "--spring.profiles.active=prod");
     }
 
     #[cfg(windows)]

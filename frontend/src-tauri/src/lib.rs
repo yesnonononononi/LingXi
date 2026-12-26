@@ -8,6 +8,8 @@ mod browser_mcp;
 mod browser_settings;
 mod design_mcp;
 mod desktop_behavior;
+#[cfg(windows)]
+mod embedded_jvm;
 mod file_preview;
 mod identity;
 mod mcp_server;
