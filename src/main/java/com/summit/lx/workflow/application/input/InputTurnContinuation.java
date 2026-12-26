@@ -9,8 +9,7 @@ import com.summit.lx.execution.domain.repository.ExecutionRepository;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.turn.domain.repo.ChatTurnRepository;
-import com.summit.lx.user_configs.application.service.SettingsProvider;
-import com.summit.lx.user_configs.application.vo.SettingsView;
+import com.summit.lx.workflow.application.acp.ExternalCollaborationBootstrapFactory;
 import com.summit.lx.workflow.application.chat.ChatCommand;
 import com.summit.lx.workflow.application.chat.PreparedChatExecutor;
 import com.summit.lx.workflow.application.chat.RequestPreparer;
@@ -51,7 +50,7 @@ public class InputTurnContinuation {
     private final PendingTaskService pendingChats;
     private final SessionRepository sessions;
     private final ExternalAutoRoundPolicy externalAutoRounds;
-    private final SettingsProvider settingsProvider;
+    private final ExternalCollaborationBootstrapFactory collaborationBootstrap;
 
     /** 本地续跑没有额外前置判据：阻断检查已覆盖全部本地门禁。 */
     private static final BooleanSupplier ALWAYS_ALLOWED = () -> true;
@@ -95,7 +94,7 @@ public class InputTurnContinuation {
             return;
         }
         boolean isTeamSession = session.getTeamId() != null;
-        if (!isTeamSession && !subAgentModeEnabled()) {
+        if (!isTeamSession && (collaborationBootstrap == null || !collaborationBootstrap.subAgentModeEnabled())) {
             return;
         }
         String claimExecutionId = String.valueOf(rootExecutionId);
@@ -111,7 +110,7 @@ public class InputTurnContinuation {
         };
         Predicate<RuntimeContext> contextGuard = isTeamSession
                 ? RuntimeContext::isExternalTeamCommander
-                : ctx -> ctx.isExternal() && ctx.teamId() == null;
+                : RuntimeContext::isExternalGeneralDelegation;
         RuntimeContext admitted = runContinuation(new ContinuationSpec(sessionId, rootExecutionId, roundsAvailable,
                 () -> mailChannel.pollPendingMail(sessionId, claimExecutionId),
                 contextGuard,
@@ -121,12 +120,6 @@ public class InputTurnContinuation {
             log.info("外部 ACP 根会话收到子代理通知并自动续跑: sessionId={}, teamId={}, executionId={}",
                     sessionId, session.getTeamId(), admitted.executionContext().executionId());
         }
-    }
-
-    private boolean subAgentModeEnabled() {
-        return settingsProvider != null && settingsProvider.current()
-                .map(SettingsView::subAgentMode)
-                .orElse(false);
     }
 
     /** 受理动作：本地走检查点属性、外部走同事务回执，骨架其余步骤完全一致。 */

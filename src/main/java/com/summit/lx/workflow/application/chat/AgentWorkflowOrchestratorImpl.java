@@ -9,6 +9,7 @@ import com.summit.lx.team.application.service.TeamService;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
+import com.summit.lx.workflow.application.acp.ExternalCollaborationBootstrapFactory;
 import com.summit.lx.workflow.infrastructure.harness.agent.SubAgent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -96,7 +97,7 @@ public class AgentWorkflowOrchestratorImpl implements AgentWorkflowOrchestrator 
      */
     private String executorPrompt(AgentVO executor) {
         return subAgentModeEnabled()
-                ? TeamPromptComposer.soloPrompt(executor.getPrompt(), delegatableTargets())
+                ? TeamPromptComposer.soloPrompt(executor.getPrompt(), delegatableTargets(executor.getId()))
                 : executor.getPrompt();
     }
 
@@ -105,9 +106,10 @@ public class AgentWorkflowOrchestratorImpl implements AgentWorkflowOrchestrator 
         return settingsProvider.current().map(SettingsView::subAgentMode).orElse(false);
     }
 
-    /** 可委派目录：只列被标记为通用的 Agent；委派入口按同一标记做严格校验。 */
-    private List<AgentVO> delegatableTargets() {
-        return agentService.listDelegatable().getData();
+    /** 可委派目录：只列被标记为通用的 Agent 且排除自身，与外部单聊委派共用同一过滤口径。 */
+    private List<AgentVO> delegatableTargets(Long selfAgentId) {
+        return ExternalCollaborationBootstrapFactory.filterDelegatableTargets(
+                agentService.listDelegatable().getData(), selfAgentId);
     }
 
 }

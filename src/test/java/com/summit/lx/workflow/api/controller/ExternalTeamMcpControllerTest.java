@@ -17,7 +17,6 @@ import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.tools.application.port.ToolCatalog;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry;
-import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.CollaborationScope;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.TeamMcpBinding;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpService;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
@@ -308,8 +307,7 @@ class ExternalTeamMcpControllerTest {
         ExternalTeamMcpController controller = createController(
                 registry, callTool, mock(SendMailToAgentTool.class), mock(PeekTeammateStateTool.class), termTool);
         String soloToken = registry.registerOrUpdate(new TeamMcpBinding(
-                100L, null, 300L, "400", 500L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL,
-                1L, CollaborationScope.GENERAL_DELEGATION));
+                100L, null, 300L, "400", 500L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 1L));
 
         // 1) 通用委派档位仅暴露 call_sub_agent 与 terminate_sub_agent
         ResponseEntity<String> listResp = controller.handleJsonRpc(
@@ -340,13 +338,18 @@ class ExternalTeamMcpControllerTest {
         assertEquals("100", captor.getValue().getAttributes().get(ExecutionAttributes.SESSION_ID));
         assertEquals("300", captor.getValue().getAttributes().get(ExecutionAttributes.AGENT_ID));
 
-        // 4) 同会话从通用委派切回团队指挥者时必须轮换令牌，旧令牌立即 401
+        // 4) 同会话 通用委派 ↔ 团队指挥者 双向切换均必须轮换令牌，旧令牌立即 401
         String teamToken = registry.registerOrUpdate(new TeamMcpBinding(
-                100L, 200L, 300L, "401", 501L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL,
-                2L, CollaborationScope.TEAM_COMMANDER));
+                100L, 200L, 300L, "401", 501L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 2L));
         assertNotEquals(soloToken, teamToken);
         assertEquals(HttpStatus.UNAUTHORIZED, controller.handleJsonRpc(
                 loopbackRequest(soloToken), MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ping\"}")).getStatusCode());
+
+        String soloTokenAgain = registry.registerOrUpdate(new TeamMcpBinding(
+                100L, null, 300L, "402", 502L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 3L));
+        assertNotEquals(teamToken, soloTokenAgain);
+        assertEquals(HttpStatus.UNAUTHORIZED, controller.handleJsonRpc(
+                loopbackRequest(teamToken), MAPPER.readTree("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ping\"}")).getStatusCode());
     }
 
     private static ExternalTeamMcpController createController(ExternalTeamMcpRegistry registry,

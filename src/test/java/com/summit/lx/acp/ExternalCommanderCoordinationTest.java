@@ -21,6 +21,7 @@ import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.turn.domain.repo.ChatTurnRepository;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
+import com.summit.lx.workflow.application.acp.ExternalCollaborationBootstrapFactory;
 import com.summit.lx.workflow.application.chat.ExecutionContext;
 import com.summit.lx.workflow.application.chat.PreparedChatExecutor;
 import com.summit.lx.workflow.application.chat.RequestPreparer;
@@ -48,6 +49,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -201,10 +203,13 @@ class ExternalCommanderCoordinationTest {
         ExternalAutoRoundPolicy autoRounds = new ExternalAutoRoundPolicy();
         SettingsProvider settingsProvider = mock(SettingsProvider.class);
         when(settingsProvider.current()).thenReturn(Optional.empty());
+        ExternalCollaborationBootstrapFactory bootstrapFactory = ExternalCollaborationBootstrapFactory.builder()
+                .settingsProvider(settingsProvider)
+                .build();
         InputTurnContinuation continuation = new InputTurnContinuation(
                 executions, turns, registry, mailChannel, admission,
                 preparer, executor, providerOf(mock(InputWakeupService.class)), pendingChats,
-                sessions, autoRounds, settingsProvider);
+                sessions, autoRounds, bootstrapFactory);
 
         // 连续 4 次外部唤醒：只允许前 MAX_AUTO_ROUNDS (3) 次真正受理，且每封邮件的回执都必须因执行 ID 一致而真正落库。
         for (int i = 0; i < InputAutomationPolicy.MAX_AUTO_ROUNDS + 1; i++) {
@@ -260,10 +265,11 @@ class ExternalCommanderCoordinationTest {
         EmailMessageRepository messages = mock(EmailMessageRepository.class);
 
         RequestPreparer preparer = mock(RequestPreparer.class);
+        AtomicBoolean preparedAsGeneralDelegation = new AtomicBoolean(true);
         when(preparer.prepare(any())).thenAnswer(inv -> {
             RuntimeContext ctx = mock(RuntimeContext.class);
             when(ctx.isExternal()).thenReturn(true);
-            when(ctx.teamId()).thenReturn(null);
+            when(ctx.isExternalGeneralDelegation()).thenReturn(preparedAsGeneralDelegation.get());
             when(ctx.pendingUserMessage()).thenReturn(UserMessageEntity.from("续跑"));
             when(ctx.executionContext()).thenReturn(ExecutionContext.root(120L, "8001", "/repo", null, null));
             return ctx;
@@ -281,21 +287,29 @@ class ExternalCommanderCoordinationTest {
         SettingsView disabledView = mock(SettingsView.class);
         when(disabledView.subAgentMode()).thenReturn(false);
         when(settingsProvider.current()).thenReturn(Optional.of(disabledView));
+        ExternalCollaborationBootstrapFactory bootstrapFactory = ExternalCollaborationBootstrapFactory.builder()
+                .settingsProvider(settingsProvider)
+                .build();
 
         InputTurnContinuation continuation = new InputTurnContinuation(
                 executions, turns, registry, mailChannel, admission,
                 preparer, executor, providerOf(mock(InputWakeupService.class)), pendingChats,
-                sessions, autoRounds, settingsProvider);
+                sessions, autoRounds, bootstrapFactory);
 
-        // subAgentMode 关闭时，非团队外部根会话不得自动续跑
+        // 1) subAgentMode 关闭时，非团队外部根会话不得自动续跑
         continuation.continueExternalTurn(7001L);
         verify(executor, never()).submitAsync(any());
 
-        // subAgentMode 开启时，非团队外部根会话自动续跑并确认交付回执
+        // 2) subAgentMode 开启，但准备出的上下文并非非团队单聊（如已绑定团队）时，contextGuard 必须拦截
         SettingsView enabledView = mock(SettingsView.class);
         when(enabledView.subAgentMode()).thenReturn(true);
         when(settingsProvider.current()).thenReturn(Optional.of(enabledView));
+        preparedAsGeneralDelegation.set(false);
+        continuation.continueExternalTurn(7001L);
+        verify(executor, never()).submitAsync(any());
 
+        // 3) subAgentMode 开启且上下文确为外部非团队单聊时，自动续跑并确认交付回执
+        preparedAsGeneralDelegation.set(true);
         continuation.continueExternalTurn(7001L);
         verify(executor, times(1)).submitAsync(any());
         verify(receipts, times(1)).markDelivered(eq(List.of(99L)), eq("7001"), eq(120L), any());

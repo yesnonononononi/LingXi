@@ -47,7 +47,10 @@ public class RemoteAuthFilter extends OncePerRequestFilter {
      */
     public static final int FILTER_ORDER = Ordered.HIGHEST_PRECEDENCE + 10;
 
-    /** 全链路唯一的匿名路径集合：建立凭证的入口、就绪探针，以及由本机回环 + 会话级随机令牌独立鉴权的外部指挥者回调 MCP 端点。 */
+    /**
+     * 全链路唯一的匿名路径集合：建立凭证的入口、就绪探针，以及由本机回环 + 会话级随机令牌独立鉴权的外部协作回调 MCP 端点。
+     * 注意：{@code /internal/acp-collab-mcp} 须与 {@code ExternalTeamMcpRegistry.ENDPOINT_PATH} 保持同源一致（remote 模块不反向依赖 workflow）。
+     */
     private static final Set<String> ANONYMOUS_PATHS = Set.of(
             "/startup/ready",
             "/remote/identity",

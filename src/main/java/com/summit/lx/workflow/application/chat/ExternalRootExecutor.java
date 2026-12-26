@@ -4,25 +4,16 @@ import com.summit.core.agent.ExecutionState;
 import com.summit.core.agent.Image;
 import com.summit.core.conversation.event.ExecutionStartEvent;
 import com.summit.core.conversation.event.RuntimeEventPublisher;
-import com.summit.lx.acp.application.AcpPeerRegistryService;
 import com.summit.lx.acp.application.port.AcpClient;
 import com.summit.lx.acp.domain.AcpPeer;
-import com.summit.lx.agent.application.service.AgentService;
-import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.execution.ExecutionEventMetadata;
 import com.summit.lx.execution.ExecutionStatusCodes;
 import com.summit.lx.execution.application.service.ExecutionCheckpointService;
 import com.summit.lx.session.application.convert.UserImageViewAssembler;
 import com.summit.lx.session.application.service.ConversationTranscriptService;
-import com.summit.lx.shared.model.AgentPermissionMode;
-import com.summit.lx.team.application.service.TeamService;
-import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.turn.application.service.ChatTurnService;
-import com.summit.lx.user_configs.application.service.SettingsProvider;
-import com.summit.lx.user_configs.application.vo.SettingsView;
-import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry;
-import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.CollaborationScope;
+import com.summit.lx.workflow.application.acp.ExternalCollaborationBootstrapFactory;
 import com.summit.lx.workflow.application.acp.ExternalTurnLifecycle;
 import com.summit.lx.workflow.application.input.ExternalAutoRoundPolicy;
 import com.summit.lx.workflow.application.input.PendingInputTexts;
@@ -66,15 +57,7 @@ public class ExternalRootExecutor implements RootAgentExecutionStrategy {
     private final RuntimeEventPublisher runtimeEventPublisher;
     private final ExternalTurnLifecycle turnLifecycle;
     @Autowired(required = false)
-    private TeamService teamService;
-    @Autowired(required = false)
-    private AgentService agentService;
-    @Autowired(required = false)
-    private SettingsProvider settingsProvider;
-    @Autowired(required = false)
-    private AcpPeerRegistryService acpPeerRegistryService;
-    @Autowired(required = false)
-    private ExternalTeamMcpRegistry teamMcpRegistry;
+    private ExternalCollaborationBootstrapFactory collaborationBootstrap;
     @Autowired
     private ExternalAutoRoundPolicy externalAutoRounds;
     @Autowired(required = false)
@@ -123,11 +106,10 @@ public class ExternalRootExecutor implements RootAgentExecutionStrategy {
 
     @Override
     public boolean shouldWakeupPendingInput(RuntimeContext context) {
-        if (context == null) {
-            return false;
+        if (collaborationBootstrap != null) {
+            return collaborationBootstrap.allowsExternalAutoWakeup(context);
         }
-        return context.isExternalTeamCommander()
-                || (context.isExternal() && context.teamId() == null && subAgentModeEnabled());
+        return context != null && context.isExternalTeamCommander();
     }
 
     @Override
@@ -198,7 +180,9 @@ public class ExternalRootExecutor implements RootAgentExecutionStrategy {
             AcpClient.PromptCommand promptCommand = new AcpClient.PromptCommand(
                     rootSessionId, sessionId, executionId, turnId,
                     peer, ec.cwd(), promptText, extractPromptImages(context), streamListener);
-            AcpClient.SessionBootstrap bootstrap = buildCollaborationBootstrap(context, historyRevision);
+            AcpClient.SessionBootstrap bootstrap = collaborationBootstrap == null
+                    ? AcpClient.SessionBootstrap.NONE
+                    : collaborationBootstrap.buildBootstrap(context, historyRevision, resolveServerPort());
             AcpClient.PromptOutcome outcome = bootstrap == AcpClient.SessionBootstrap.NONE
                     ? acpClient.prompt(promptCommand)
                     : acpClient.prompt(promptCommand, bootstrap);
@@ -279,98 +263,6 @@ public class ExternalRootExecutor implements RootAgentExecutionStrategy {
             result.add(new AcpClient.PromptImage(image.getBase64Data(), image.mimeType(), uri));
         }
         return result;
-    }
-
-    private AcpClient.SessionBootstrap buildCollaborationBootstrap(RuntimeContext context, long historyRevision) {
-        if (context.teamId() != null) {
-            return buildTeamCommanderBootstrap(context, historyRevision);
-        }
-        return buildGeneralDelegationBootstrap(context, historyRevision);
-    }
-
-    private AcpClient.SessionBootstrap buildTeamCommanderBootstrap(RuntimeContext context, long historyRevision) {
-        ExecutionContext ec = context.executionContext();
-        long rootSessionId = ec.rootSessionId();
-        Long teamId = context.teamId();
-        Long commanderAgentId = context.agentId();
-        if (teamId == null || commanderAgentId == null || teamMcpRegistry == null || teamService == null) {
-            return AcpClient.SessionBootstrap.NONE;
-        }
-        TeamVO team = teamService.findById(teamId).getData();
-        if (team == null) {
-            return AcpClient.SessionBootstrap.NONE;
-        }
-        AgentPermissionMode mode = ec.permissionMode() != null
-                ? ec.permissionMode()
-                : AgentPermissionMode.DELEGATED_APPROVAL;
-        String token = teamMcpRegistry.registerOrUpdate(new ExternalTeamMcpRegistry.TeamMcpBinding(
-                rootSessionId, teamId, commanderAgentId, ec.executionId(), context.turnId(), ec.cwd(), mode,
-                historyRevision, CollaborationScope.TEAM_COMMANDER));
-        String mcpUrl = "http://127.0.0.1:" + resolveServerPort() + ExternalTeamMcpRegistry.ENDPOINT_PATH;
-        AcpClient.McpServerSpec server = new AcpClient.McpServerSpec(
-                "lingxi-team", mcpUrl, Map.of("Authorization", "Bearer " + token));
-        String teamDesc = team.getDescription() != null && !team.getDescription().isBlank()
-                ? team.getDescription() : team.getName();
-        String rosterPrefix = TeamPromptComposer.commanderPrompt(
-                "You are operating as a LingXi team commander with MCP tools (`call_sub_agent`, `send_mail_to_agent`, `peek_teammate_state`, `terminate_sub_agent`) exposed by the `lingxi-team` MCP server.",
-                TeamPromptComposer.TeamContext.commander(team.getAgents(), commanderAgentId, rootSessionId, teamDesc));
-        return new AcpClient.SessionBootstrap(List.of(server), rosterPrefix);
-    }
-
-    private AcpClient.SessionBootstrap buildGeneralDelegationBootstrap(RuntimeContext context, long historyRevision) {
-        ExecutionContext ec = context.executionContext();
-        long rootSessionId = ec.rootSessionId();
-        Long executorAgentId = context.agentId();
-        AcpPeer peer = context.externalPeer();
-        if (teamMcpRegistry == null || agentService == null || executorAgentId == null
-                || peer == null || !subAgentModeEnabled() || !supportsMcpHttp(peer.getPeerKey())) {
-            revokeMcpSessionQuietly(rootSessionId);
-            return AcpClient.SessionBootstrap.NONE;
-        }
-        List<AgentVO> targets = delegatableTargetsExcluding(executorAgentId);
-        if (targets.isEmpty()) {
-            revokeMcpSessionQuietly(rootSessionId);
-            return AcpClient.SessionBootstrap.NONE;
-        }
-        AgentPermissionMode mode = ec.permissionMode() != null
-                ? ec.permissionMode()
-                : AgentPermissionMode.DELEGATED_APPROVAL;
-        String token = teamMcpRegistry.registerOrUpdate(new ExternalTeamMcpRegistry.TeamMcpBinding(
-                rootSessionId, null, executorAgentId, ec.executionId(), context.turnId(), ec.cwd(), mode,
-                historyRevision, CollaborationScope.GENERAL_DELEGATION));
-        String mcpUrl = "http://127.0.0.1:" + resolveServerPort() + ExternalTeamMcpRegistry.ENDPOINT_PATH;
-        AcpClient.McpServerSpec server = new AcpClient.McpServerSpec(
-                "lingxi-collab", mcpUrl, Map.of("Authorization", "Bearer " + token));
-        String rosterPrefix = TeamPromptComposer.soloPrompt(
-                "You are operating as a LingXi agent with delegation MCP tools (`call_sub_agent`, `terminate_sub_agent`) exposed by the `lingxi-collab` MCP server.",
-                targets);
-        return new AcpClient.SessionBootstrap(List.of(server), rosterPrefix);
-    }
-
-    private void revokeMcpSessionQuietly(long rootSessionId) {
-        if (teamMcpRegistry != null) {
-            teamMcpRegistry.revokeSession(rootSessionId);
-        }
-    }
-
-    private boolean subAgentModeEnabled() {
-        return settingsProvider != null && settingsProvider.current()
-                .map(SettingsView::subAgentMode)
-                .orElse(false);
-    }
-
-    private boolean supportsMcpHttp(String peerKey) {
-        return acpPeerRegistryService != null && acpPeerRegistryService.supportsMcpHttp(peerKey);
-    }
-
-    private List<AgentVO> delegatableTargetsExcluding(long selfAgentId) {
-        List<AgentVO> all = agentService.listDelegatable().getData();
-        if (all == null || all.isEmpty()) {
-            return List.of();
-        }
-        return all.stream()
-                .filter(agent -> agent != null && !Long.valueOf(selfAgentId).equals(agent.getId()))
-                .toList();
     }
 
     private int resolveServerPort() {

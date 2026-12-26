@@ -320,6 +320,13 @@ public record RuntimeContext(
         return isExternal() && teamId() != null;
     }
 
+    /**
+     * 是否外部 ACP 非团队单聊上下文（外部智能体 + 无团队），供通用委派唤醒与自动续跑共用判据。
+     */
+    public boolean isExternalGeneralDelegation() {
+        return isExternal() && teamId() == null;
+    }
+
     /** 外部智能体对应的 ACP 节点；本地执行为 {@code null}。 */
     public AcpPeer externalPeer() {
         return agent == null ? null : agent.externalPeer();

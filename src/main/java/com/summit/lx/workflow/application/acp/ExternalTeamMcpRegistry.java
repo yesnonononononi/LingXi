@@ -22,15 +22,18 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>为外部 ACP 团队指挥者（4 个协作工具）与开启通用委派的外部单聊根会话（2 个委派控制工具）
  * 签发 256-bit 随机 Bearer 令牌，供本机回环 HTTP MCP 端点（{@link #ENDPOINT_PATH}）鉴权并还原当前轮次的执行上下文。</p>
  *
- * <p>同一 {@code (rootSessionId, scope, teamId, commanderAgentId)} 在多轮对话中复用同一个令牌，仅原地刷新
- * {@code executionId}/{@code turnId}/{@code historyRevision}；切换团队、切换协作档位或更换执行者时撤销旧令牌并签发新令牌，
+ * <p>同一 {@code (rootSessionId, teamId, commanderAgentId)} 在多轮对话中复用同一个令牌，仅原地刷新
+ * {@code executionId}/{@code turnId}/{@code historyRevision}；切换团队、团队↔通用委派切换或更换执行者时撤销旧令牌并签发新令牌，
  * 配合 {@code SessionBootstrap#mcpSignature} 中的请求头摘要自动触发远端 ACP 会话重建；
  * 会话清理/删除、退出团队且关闭通用委派时由调用方撤销对应令牌。</p>
  */
 @Component
 public class ExternalTeamMcpRegistry {
 
-    /** 本机回环回调 MCP 统一端点路径（应用层与 API 层共用单一真源）。 */
+    /**
+     * 本机回环回调 MCP 统一端点路径（应用层与 API 层共用）。
+     * 修改时须同步更新 {@code RemoteAuthFilter.ANONYMOUS_PATHS} 中的同名放行路径。
+     */
     public static final String ENDPOINT_PATH = "/internal/acp-collab-mcp";
 
     /** 外部 ACP 协作回调 MCP 的授权档位，严格对齐 {@code ToolListProcessor#collaborationTools}。 */
@@ -72,25 +75,11 @@ public class ExternalTeamMcpRegistry {
             Long turnId,
             String cwd,
             AgentPermissionMode permissionMode,
-            long historyRevision,
-            CollaborationScope scope
+            long historyRevision
     ) {
-        public TeamMcpBinding {
-            scope = scope != null
-                    ? scope
-                    : (teamId != null ? CollaborationScope.TEAM_COMMANDER : CollaborationScope.GENERAL_DELEGATION);
-        }
-
-        public TeamMcpBinding(long rootSessionId,
-                              Long teamId,
-                              long commanderAgentId,
-                              String executionId,
-                              Long turnId,
-                              String cwd,
-                              AgentPermissionMode permissionMode,
-                              long historyRevision) {
-            this(rootSessionId, teamId, commanderAgentId, executionId, turnId, cwd, permissionMode, historyRevision,
-                    teamId != null ? CollaborationScope.TEAM_COMMANDER : CollaborationScope.GENERAL_DELEGATION);
+        /** 授权档位由 {@code teamId} 唯一派生，杜绝 {@code (teamId=null, TEAM_COMMANDER)} 这类矛盾状态。 */
+        public CollaborationScope scope() {
+            return teamId != null ? CollaborationScope.TEAM_COMMANDER : CollaborationScope.GENERAL_DELEGATION;
         }
     }
 
@@ -109,7 +98,6 @@ public class ExternalTeamMcpRegistry {
         if (existingToken != null) {
             TeamMcpBinding previous = byToken.get(existingToken);
             if (previous != null
-                    && previous.scope() == binding.scope()
                     && Objects.equals(previous.teamId(), binding.teamId())
                     && previous.commanderAgentId() == binding.commanderAgentId()) {
                 byToken.put(existingToken, binding);
