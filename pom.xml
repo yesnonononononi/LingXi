@@ -37,7 +37,7 @@
         <!-- SQLite 只用于旧数据迁移验证，不进入运行包。 -->
         <sqlite-jdbc>3.54.1.0</sqlite-jdbc>
         <!-- 固定 H2 版本，保证 DDL、锁和大文本语义可复现。 -->
-        <h2.version>2.5.252</h2.version>
+        <h2.version>2.6.260</h2.version>
         <!-- 远程接入 token 的 JWT 实现版本。 -->
         <jjwt.version>0.13.0</jjwt.version>
         <apache-poi.version>5.4.0</apache-poi.version>
