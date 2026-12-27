@@ -93,7 +93,7 @@ const marksOf = (item: UserMediaItem): Array<{key: string; style: Record<string,
       >
         <button
           type="button"
-          class="group block h-full w-full cursor-zoom-in"
+          class="block h-full w-full cursor-zoom-in"
           :title="displayName(item)"
           :aria-label="t('chat.message.previewImage', {path: displayName(item)})"
           @click="emit('preview', item.src, displayName(item))"
@@ -105,14 +105,6 @@ const marksOf = (item: UserMediaItem): Array<{key: string; style: Record<string,
             draggable="false"
             @load="rememberRatio(item, $event)"
           />
-          <span
-            class="pointer-events-none absolute right-1 top-1 grid h-[15px] w-[15px] place-items-center rounded-[5px] bg-lx-user-bubble-bg/90 text-lx-user-bubble-ink opacity-0 transition-opacity group-hover:opacity-100"
-            aria-hidden="true"
-          >
-            <svg class="h-2.5 w-2.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
-              <path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" />
-            </svg>
-          </span>
         </button>
 
         <!-- 标注选区：按裁切后的坐标画框，不挂编号牌（60px 格里牌子比框还大） -->
