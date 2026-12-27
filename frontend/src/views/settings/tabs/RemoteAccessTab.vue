@@ -83,6 +83,9 @@ const tabBtn = 'rounded-lg px-2.5 py-1 text-xs transition cursor-pointer';
 const sectionDesc = 'text-lx-fs-sm leading-relaxed text-lx-muted';
 const rowTitle = 'text-lx-fs-md font-medium text-lx-secondary';
 const rowDesc = 'mt-1 text-lx-fs-sm text-lx-muted';
+const formField = 'space-y-1.5';
+const formLabel = 'block text-xs font-medium text-lx-secondary';
+const formHint = 'text-[11.5px] leading-relaxed text-lx-muted';
 const secondaryBtn = computed(() => [
   'shrink-0 rounded-lg border px-2.5 py-1 text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
   isDark.value
@@ -390,71 +393,69 @@ onMounted(() => {
           class="space-y-4 rounded-xl border border-lx-border-subtle bg-lx-surface-card p-5"
           @submit.prevent="connectBackend"
         >
-          <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
-            <div class="min-w-0 space-y-1.5">
-              <label class="block text-xs font-medium text-lx-secondary">{{ t('settings.remote.connectBaseUrl') }}</label>
-              <LxInput
-                v-model="form.baseUrl"
-                type="url"
-                required
-                size="sm"
-                class="w-full font-mono"
-                :label="t('settings.remote.connectBaseUrl')"
-                :placeholder="t('settings.remote.connectBaseUrl')"
-              />
-            </div>
-            <div class="min-w-0 space-y-1.5">
-              <label class="block text-xs font-medium text-lx-secondary">{{ t('settings.remote.connectAlias') }}</label>
-              <LxInput
-                v-model="form.alias"
-                size="sm"
-                class="w-full"
-                :label="t('settings.remote.connectAlias')"
-                :placeholder="t('settings.remote.connectAlias')"
-              />
-            </div>
+          <div :class="formField">
+            <label :class="formLabel">{{ t('settings.remote.connectBaseUrl') }}</label>
+            <LxInput
+              v-model="form.baseUrl"
+              type="url"
+              required
+              size="sm"
+              class="w-full font-mono"
+              :label="t('settings.remote.connectBaseUrl')"
+              :placeholder="t('settings.remote.connectBaseUrl')"
+            />
           </div>
 
-          <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-            <div class="space-y-1.5">
-              <label class="block text-xs font-medium text-lx-secondary">{{ t('settings.remote.connectCode') }}</label>
-              <LxInput
-                v-model="form.code"
-                required
-                inputmode="numeric"
-                size="sm"
-                class="w-full font-mono tracking-widest"
-                :label="t('settings.remote.connectCode')"
-                :placeholder="t('settings.remote.reconnectCodeAria')"
-              />
-              <p class="text-[11.5px] leading-relaxed text-lx-muted">{{ t('settings.remote.connectHint') }}</p>
-            </div>
-            <div class="space-y-1.5">
-              <label class="block text-xs font-medium text-lx-secondary">{{ t('settings.remote.connectDeviceName') }}</label>
-              <LxInput
-                v-model="form.deviceName"
-                size="sm"
-                class="w-full"
-                :label="t('settings.remote.connectDeviceName')"
-                :placeholder="t('settings.remote.connectDeviceNamePlaceholder')"
-              />
-              <p class="text-[11.5px] leading-relaxed text-lx-muted">{{ t('settings.remote.connectDeviceNameHint') }}</p>
-            </div>
-            <div class="space-y-1.5">
-              <label class="block text-xs font-medium text-lx-secondary">{{ t('settings.remote.connectSshTarget') }}</label>
-              <LxInput
-                v-model="form.sshTarget"
-                size="sm"
-                class="w-full font-mono"
-                :label="t('settings.remote.connectSshTarget')"
-                :placeholder="t('settings.remote.connectSshTargetPlaceholder')"
-              />
-              <p class="text-[11.5px] leading-relaxed text-lx-muted">{{ t('settings.remote.connectSshTargetHint') }}</p>
-            </div>
+          <div :class="formField">
+            <label :class="formLabel">{{ t('settings.remote.connectCode') }}</label>
+            <LxInput
+              v-model="form.code"
+              required
+              inputmode="numeric"
+              size="sm"
+              class="w-full font-mono tracking-widest"
+              :label="t('settings.remote.connectCode')"
+              :placeholder="t('settings.remote.reconnectCodeAria')"
+            />
+            <p :class="formHint">{{ t('settings.remote.connectHint') }}</p>
+          </div>
+
+          <div :class="formField">
+            <label :class="formLabel">{{ t('settings.remote.connectAlias') }}</label>
+            <LxInput
+              v-model="form.alias"
+              size="sm"
+              class="w-full"
+              :label="t('settings.remote.connectAlias')"
+              :placeholder="t('settings.remote.connectAlias')"
+            />
+          </div>
+
+          <div :class="formField">
+            <label :class="formLabel">{{ t('settings.remote.connectDeviceName') }}</label>
+            <LxInput
+              v-model="form.deviceName"
+              size="sm"
+              class="w-full"
+              :label="t('settings.remote.connectDeviceName')"
+              :placeholder="t('settings.remote.connectDeviceNamePlaceholder')"
+            />
+          </div>
+
+          <div :class="formField">
+            <label :class="formLabel">{{ t('settings.remote.connectSshTarget') }}</label>
+            <LxInput
+              v-model="form.sshTarget"
+              size="sm"
+              class="w-full font-mono"
+              :label="t('settings.remote.connectSshTarget')"
+              :placeholder="t('settings.remote.connectSshTargetPlaceholder')"
+            />
+            <p :class="formHint">{{ t('settings.remote.connectSshTargetHint') }}</p>
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-3 border-t border-lx-border-faint pt-3.5">
-            <p class="text-xs text-lx-muted">{{ t('settings.remote.backendConnectTrustNote') }}</p>
+            <p class="text-xs leading-relaxed text-lx-muted">{{ t('settings.remote.backendConnectTrustNote') }}</p>
             <div class="flex shrink-0 items-center gap-2">
               <button type="button" :class="textActionBtn" @click="backendSubTab = 'list'">
                 {{ t('settings.remote.backendBackToList') }}
