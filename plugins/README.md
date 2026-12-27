@@ -554,7 +554,7 @@ const dispose = ctx.mcp.publish({
 
 - 打包时 `npm run plugins:pack` 把清单声明 `"builtin": true` 的插件打成 `plugins-dist/builtin/<id>.zip`，
   `tauri.conf.json` 的 `bundle.resources` 只搬这些 zip 到 `resources/plugins/`；应用启动时由 `plugins_manager.rs` 解压到
-  `<userData>/plugins-builtin/<id>/`（按 `.zip.sha256` 标记判重解），与用户安装的插件同构 ——
+  `<userData>/plugins-builtin/<id>/`（按 `.zip.sha256` 标记判重解；资源包里已经没有的解包目录启动时一并删掉），与用户安装的插件同构 ——
   安装目录只读，而插件运行期需要独立的可读目录。
 - 内置插件：默认启用（可停用）、不能卸载/刷新快照、占用同名 id（用户装同名插件直接被拒，
   否则一份用户可改的代码就能继承受信身份）。

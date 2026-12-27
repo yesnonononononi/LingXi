@@ -1021,7 +1021,8 @@ fn extract_zip_to_dir(
     Ok(())
 }
 
-/// 启动时解包内置插件 zip：若源目录包含 `*.zip`，解包至 `<userData>/plugins-builtin/<id>/` 并记录 `.zip.sha256`。
+/// 启动时解包内置插件 zip：若源目录包含 `*.zip`，解包至 `<userData>/plugins-builtin/<id>/` 并记录 `.zip.sha256`；
+/// 源目录里已经不算内置插件（下架、改名）的解包目录同时清掉。
 pub fn prepare_builtin_plugins_root(
     user_data_dir: &Path,
     source_root: Option<&Path>,
@@ -1061,10 +1062,17 @@ pub fn prepare_builtin_plugins_root(
         return Some(source.to_path_buf());
     }
 
+    // 资源包是内置清单的唯一真源：解包只覆盖包里的目录，本函数还要把包里已经没有的孤儿目录清掉。
+    let mut known_ids: HashSet<String> = zip_files
+        .iter()
+        .filter_map(|p| p.file_stem().and_then(|s| s.to_str()).map(str::to_string))
+        .collect();
+
     for zip_path in zip_files {
         let res = (|| -> Result<(), String> {
             let preview = preview_zip_package(&zip_path)?;
             let id = &preview.manifest.id;
+            known_ids.insert(id.clone());
             let zip_sha = sha256_file(&zip_path)?;
             let target_dir = dest_root.join(id);
             let marker = target_dir.join(BUILTIN_ZIP_SHA_FILE);
@@ -1107,7 +1115,38 @@ pub fn prepare_builtin_plugins_root(
         }
     }
 
+    prune_orphan_builtin_dirs(user_data_dir, &dest_root, &known_ids);
+
     Some(dest_root)
+}
+
+/// 清理解包根下已没有对应内置包（`*.zip`）的孤儿插件目录。
+///
+/// <p>谁置位：内置包解包时写入各自的 `<id>/`；谁清除：本函数按包里现存的插件 id 对齐删除。
+/// 清不掉的话插件下架后老机器上仍会把它当内置插件列出来，而内置项的界面不给卸载入口。</p>
+///
+/// <p>`.` 开头的解包临时目录与回收目录不归本函数管，插件清单本来也不扫它们。</p>
+fn prune_orphan_builtin_dirs(user_data_dir: &Path, dest_root: &Path, known_ids: &HashSet<String>) {
+    let Ok(entries) = fs::read_dir(dest_root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            continue;
+        };
+        if name.starts_with('.') || known_ids.contains(&name) {
+            continue;
+        }
+        let (level, message) = match fs::remove_dir_all(&path) {
+            Ok(()) => ("INFO", format!("已清理孤儿内置插件目录：{name}")),
+            Err(err) => ("WARN", format!("清理孤儿内置插件目录 {name} 失败：{err}")),
+        };
+        host_log(user_data_dir, level, "plugins", &message);
+    }
 }
 
 fn sha256_file(path: &Path) -> Result<String, String> {
@@ -1639,5 +1678,30 @@ fn asset_mime_for(rel: &str) -> &'static str {
         Some("gif") => "image/gif",
         Some("svg") => "image/svg+xml",
         _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prunes_builtin_dirs_without_package() {
+        let root = std::env::temp_dir().join(format!(
+            "lx-builtin-prune-{}",
+            chrono::Utc::now().timestamp_millis()
+        ));
+        let dest = root.join("plugins-builtin");
+        for name in ["keep-me", "orphan", ".tmp-builtin-x-1"] {
+            fs::create_dir_all(dest.join(name)).unwrap();
+        }
+        let known: HashSet<String> = ["keep-me".to_string()].into_iter().collect();
+
+        prune_orphan_builtin_dirs(&root, &dest, &known);
+
+        assert!(dest.join("keep-me").is_dir());
+        assert!(!dest.join("orphan").exists());
+        assert!(dest.join(".tmp-builtin-x-1").is_dir());
+        let _ = fs::remove_dir_all(&root);
     }
 }
