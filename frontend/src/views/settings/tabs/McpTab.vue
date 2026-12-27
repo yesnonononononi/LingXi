@@ -546,8 +546,9 @@ const handleToggleBrowserMcp = (): void => {
         高级选项：可留空、有默认值的配置全收在这里，主区只留必填项。
         展开区自己滚动（max-h + overflow-y-auto），避免把底部保存按钮顶出视口。
       -->
+      <!-- 亮色走纯白面块，分组靠描边；暗色保留叠加层底，避免整块被抹平 -->
       <div
-        class="rounded-2xl border border-lx-border-subtle bg-lx-surface-hover"
+        class="rounded-2xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-surface-hover"
       >
         <button
           type="button"
