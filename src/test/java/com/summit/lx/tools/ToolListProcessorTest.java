@@ -186,17 +186,29 @@ class ToolListProcessorTest {
                 ToolCatalog.REQUIRE_CHOICE, ToolCatalog.CREATE_CHECKLIST));
         ToolProcessingContext readOnly = ToolProcessingContext.builder().agentId(7L)
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
-        assertEquals(List.of(ToolCatalog.READ_FILE, ToolCatalog.CREATE_CHECKLIST), processor.process(
+        assertEquals(List.of(ToolCatalog.READ_FILE, ToolCatalog.REQUIRE_CHOICE, ToolCatalog.CREATE_CHECKLIST),
+                processor.process(
                         List.of(ToolCatalog.READ_FILE, ToolCatalog.CREATE_PLAN, ToolCatalog.REQUIRE_CHOICE,
                                 ToolCatalog.CREATE_CHECKLIST), readOnly),
-                "只读访问档位不出方案卡与提问卡；执行清单是只读评审照旧可用的能力");
+                "只读访问档位禁用方案卡，保留提问卡与执行清单");
+
+        // 无人值守 + 只读访问必须继续禁用提问卡与方案卡，避免无人应答挂起
+        ToolProcessingContext unattendedReadOnly = ToolProcessingContext.builder().agentId(7L)
+                .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).unattended(true).build();
+        assertEquals(List.of(ToolCatalog.READ_FILE, ToolCatalog.CREATE_CHECKLIST),
+                processor.process(
+                        List.of(ToolCatalog.READ_FILE, ToolCatalog.CREATE_PLAN, ToolCatalog.REQUIRE_CHOICE,
+                                ToolCatalog.CREATE_CHECKLIST), unattendedReadOnly),
+                "无人值守模式下即便处于只读档也不得暴露 require_choice / create_plan");
 
         // /plan 轮次同样以只读访问档位执行，但它正是为了那张方案卡：放行计划工具，写工具与终端照旧拦掉
         ToolProcessingContext planRound = ToolProcessingContext.builder().agentId(7L)
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).plan(true).build();
         List<String> tools = processor.process(
-                List.of(ToolCatalog.READ_FILE, ToolCatalog.CREATE_PLAN, ToolCatalog.WRITE_FILE), planRound);
+                List.of(ToolCatalog.READ_FILE, ToolCatalog.CREATE_PLAN, ToolCatalog.REQUIRE_CHOICE,
+                        ToolCatalog.WRITE_FILE), planRound);
         assertTrue(tools.contains(ToolCatalog.CREATE_PLAN), "/plan 轮次必须拿得到 create_plan");
+        assertTrue(tools.contains(ToolCatalog.REQUIRE_CHOICE), "/plan 轮次照旧拿得到 require_choice");
         assertFalse(tools.contains(ToolCatalog.WRITE_FILE));
     }
 

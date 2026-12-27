@@ -29,14 +29,15 @@ public class ToolListProcessor {
             Set.of(ToolCatalog.EXECUTE_COMMAND, ToolCatalog.MANAGE_COMMAND);
 
     /**
-     * 计划与交互类工具（出方案卡、弹提问卡）：名单按配置分组派生，新增同类工具自动随组取舍。
+     * 计划书工具：只读访问档位默认不放行（{@code /plan} 轮次除外）。
      *
-     * <p>它们没有文件写副作用，所以「剔写工具」规则会放过它们；但只读访问档位的语义是
-     * 「只读评审」，让模型停下来等人拍板与「直接给结论」相悖，因此由档位逐个判定（见
-     * {@code AgentPermissionMode#allowsPlanTools()}）。{@code /plan} 轮次正是为了那张方案卡，
-     * 是本档位唯一例外。</p>
+     * <p>{@link ToolCatalog#CREATE_PLAN} 与 {@link ToolCatalog#REQUIRE_CHOICE} 均无写副作用，
+     * 都会通过只读滤网；只读访问档位放行 {@code require_choice} 供模型向用户澄清需求与歧义，
+     * 仅禁用 {@code create_plan}（见 {@code AgentPermissionMode#allowsPlanTools()}），
+     * {@code /plan} 轮次是其唯一例外。无人值守执行仍通过 {@link #UNATTENDED_EXCLUDED_TOOLS}
+     * 将整组 {@link ToolCategory#PLAN}（含提问卡与方案卡）一并禁用。</p>
      */
-    private static final Set<String> PLAN_TOOLS = toolsIn(ToolCategory.PLAN);
+    private static final Set<String> PLAN_TOOLS = Set.of(ToolCatalog.CREATE_PLAN);
 
     /** 无人值守执行严禁进入的能力：交互卡、子代理协作、定时任务自繁殖。 */
     private static final Set<String> UNATTENDED_EXCLUDED_TOOLS =

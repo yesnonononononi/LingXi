@@ -24,8 +24,8 @@ import java.util.Map;
 public enum AgentPermissionMode {
 
     /**
-     * 只读访问：禁用终端工具、文件写/改/删工具与计划工具（{@code create_plan} / {@code require_choice}），
-     * 工作区沙箱也以只读模式挂载。
+     * 只读访问：禁用终端工具、文件写/改/删工具与计划书工具（{@code create_plan}），
+     * 保留提问工具（{@code require_choice}），工作区沙箱也以只读模式挂载。
      */
     READ_ONLY_REVIEW(false, false, false, false, CommandApprovalKind.NONE),
 
@@ -91,10 +91,10 @@ public enum AgentPermissionMode {
     }
 
     /**
-     * 是否允许暴露计划与交互类工具（{@code create_plan} / {@code require_choice}）。
+     * 是否允许暴露计划书工具（{@code create_plan}）。
      *
-     * <p>只有只读访问档位不放行：这一档的语义是「只读评审」，出方案卡与提问卡会让模型停下来
-     * 等人拍板，与「直接给结论」相悖。{@code /plan} 轮次虽然同样只读，但它正是为了那张方案卡，
+     * <p>只有只读访问档位不放行：只读档允许模型经 {@code require_choice} 澄清问题，
+     * 但不主动出方案审批卡；{@code /plan} 轮次虽然同样只读，但它正是为了那张方案卡，
      * 由工具加工层按本轮命令单独例外放行。</p>
      */
     public boolean allowsPlanTools() {

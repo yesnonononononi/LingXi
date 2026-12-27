@@ -5,7 +5,7 @@ import type {AgentPermissionMode, WorkspaceEnvType} from '../types/chat';
  *
  * <p>四档全可选：`READ_ONLY_REVIEW`（只读访问）、`APPROVAL_REQUIRED`（审批模式）、
  * `DELEGATED_APPROVAL`（代我审批）、`FULL_ACCESS`（完全访问）。只读访问档位禁用终端工具、
- * 文件写工具与计划工具（create_plan / require_choice）；`/plan` 只是单轮快捷指令，不是档位。</p>
+ * 文件写工具与计划书工具（create_plan），保留提问工具（require_choice）；`/plan` 只是单轮快捷指令，不是档位。</p>
  */
 
 /** 执行环境三态：后端 NONE 表示未设置，不能折叠成「已关闭」。 */

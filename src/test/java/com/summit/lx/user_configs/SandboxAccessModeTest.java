@@ -18,7 +18,7 @@ class SandboxAccessModeTest {
         assertEquals(AgentPermissionMode.READ_ONLY_REVIEW, AgentPermissionMode.parseStrict("read_only_review"));
         assertFalse(AgentPermissionMode.READ_ONLY_REVIEW.allowsTerminalTools());
         assertFalse(AgentPermissionMode.READ_ONLY_REVIEW.allowsWriteTools());
-        assertFalse(AgentPermissionMode.READ_ONLY_REVIEW.allowsPlanTools(), "只读访问不出方案卡与提问卡");
+        assertFalse(AgentPermissionMode.READ_ONLY_REVIEW.allowsPlanTools(), "只读访问不出方案卡");
         assertTrue(AgentPermissionMode.DEFAULT.allowsPlanTools(), "默认档（审批模式）的计划工具照旧可用");
     }
 
