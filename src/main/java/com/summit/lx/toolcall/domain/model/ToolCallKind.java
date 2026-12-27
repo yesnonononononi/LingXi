@@ -16,6 +16,8 @@ public enum ToolCallKind {
     FILE_WRITE,
     /** 浏览器敏感操作审批：批准后按快照重放那次内置浏览器 MCP 工具调用。 */
     BROWSER,
+    /** 浏览器人工介入等待：挂起执行待用户在内置浏览器手动操作完成后继续。 */
+    BROWSER_WAIT_USER,
     EXECUTE;
 
     /** 宽松解析；识别不了返回 {@code null}（降级为「状态不可用」，不抛异常）。 */

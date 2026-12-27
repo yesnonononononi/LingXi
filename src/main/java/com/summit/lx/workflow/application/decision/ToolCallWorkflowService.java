@@ -49,7 +49,8 @@ public class ToolCallWorkflowService {
         throwIf(kind == null, "互动内容不可识别，请刷新后重试");
         // 哪些形态要两阶段审批由处理器注册表回答，入口不再维护第二份清单。
         boolean twoPhase = commands.twoPhase(located);
-        throwIf(kind != ToolCallKind.PLAN && kind != ToolCallKind.CHOICE && !twoPhase,
+        throwIf(kind != ToolCallKind.PLAN && kind != ToolCallKind.CHOICE
+                        && kind != ToolCallKind.BROWSER_WAIT_USER && !twoPhase,
                 "该工具调用无需人工审批，子代理结果会自动回填");
         return twoPhase ? decideApproval(located, approved) : decisionService.decide(located, approved, text);
     }

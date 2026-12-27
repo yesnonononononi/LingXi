@@ -61,10 +61,25 @@ public final class ImmediateSlotResolutionStrategy implements SlotResolutionStra
         if (kind == ToolCallKind.PLAN) {
             return preparePlan(execution, card, command, outcome, affirmative);
         }
+        if (kind == ToolCallKind.BROWSER_WAIT_USER) {
+            return prepareBrowserWaitUser(card, command, outcome, affirmative);
+        }
         return new SlotResolutionItem(card,
                 affirmative ? affirmativeText(command.text()) : "用户已拒绝该互动",
                 converter.decisionOutcome(ToolCallConverter.DecisionOutcomePayload.of(
                         outcome, command.text(), affirmative)), outcome);
+    }
+
+    /** 浏览器人工介入等待卡：立即回填完成结论、可选备注与当前页面上下文，不重放工具。 */
+    private SlotResolutionItem prepareBrowserWaitUser(ToolCall card, ImmediateDecision command,
+                                                      ToolCallOutcome outcome, boolean affirmative) {
+        String note = command.text() == null ? "" : command.text().trim();
+        String slotText = affirmative
+                ? (note.isEmpty() ? "用户已完成浏览器页面操作，请继续执行。" : note)
+                : (note.isEmpty() ? "用户暂不继续当前浏览器步骤。" : "用户取消了浏览器人工步骤：" + note);
+        return new SlotResolutionItem(card, slotText,
+                converter.decisionOutcome(ToolCallConverter.DecisionOutcomePayload.of(
+                        outcome, note.isEmpty() ? null : note, true)), outcome);
     }
 
     /** 计划卡：校验待拍板项完整性与未知 id，还原题干回填槽位并按批准后档位提示只读限制。 */

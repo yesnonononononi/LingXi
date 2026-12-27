@@ -482,6 +482,17 @@ public class ToolCallConverter {
         return node.toString();
     }
 
+    /** {@code content.kind=BROWSER_WAIT_USER}：{@code {kind,instruction,tabId?}}。 */
+    public String browserWaitUserContent(String instruction, String tabId) {
+        ObjectNode node = objectMapper.createObjectNode();
+        node.put(ToolCallKeys.KIND, ToolCallKind.BROWSER_WAIT_USER.name());
+        node.put(ToolCallKeys.INSTRUCTION, instruction);
+        if (tabId != null && !tabId.isBlank()) {
+            node.put(ToolCallKeys.TAB_ID, tabId.trim());
+        }
+        return node.toString();
+    }
+
     /** {@code raw_output}（文件改动审批结论）：{@code {outcome,output?,reason?}}。 */
     public String mutationOutcome(ToolCallOutcome outcome, String output, String reason) {
         ObjectNode node = objectMapper.createObjectNode();

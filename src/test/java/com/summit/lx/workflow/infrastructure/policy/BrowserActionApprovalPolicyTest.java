@@ -34,6 +34,7 @@ class BrowserActionApprovalPolicyTest {
     private static final String FILL = "mcp_lingxi-browser_browser_fill";
     private static final String EVALUATE = "mcp_lingxi-browser_browser_evaluate";
     private static final String BATCH = "mcp_lingxi-browser_browser_batch";
+    private static final String WAIT_USER = "mcp_lingxi-browser_browser_wait_user";
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final ApprovalCardRegistrar registrar = mock(ApprovalCardRegistrar.class);
@@ -116,6 +117,18 @@ class BrowserActionApprovalPolicyTest {
 
         assertNull(policy.onBeforeToolExecution(call(EVALUATE, "{\"expression\":\"document.title\"}")));
         verify(registrar, never()).register(any(), any(), any(), any());
+    }
+
+    @Test
+    void waitUserAlwaysSuspendsEvenWhenSensitiveConfirmationIsOff() {
+        BrowserActionApprovalPolicy policy = policy(false);
+
+        assertNotNull(policy.onBeforeToolExecution(call(WAIT_USER,
+                "{\"instruction\":\"请填写表单并完成验证\",\"tabId\":\"tab-1\"}")));
+        verify(registrar).register(any(), eq(ToolCallKind.BROWSER_WAIT_USER), eq("等待页面操作"),
+                argThat(content -> content.contains("\"kind\":\"BROWSER_WAIT_USER\"")
+                        && content.contains("请填写表单并完成验证")
+                        && content.contains("\"tabId\":\"tab-1\"")));
     }
 
     @Test

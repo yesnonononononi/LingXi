@@ -56,6 +56,7 @@ public class CardAvailabilityPolicy {
             case COMMAND -> new KindRule(ToolCallKeys.COMMAND, approveOrReject());
             case FILE_WRITE -> new KindRule(ToolCallKeys.PATH, approveOrReject());
             case BROWSER -> new KindRule(ToolCallKeys.BROWSER_ACTION, approveOrReject());
+            case BROWSER_WAIT_USER -> new KindRule(ToolCallKeys.INSTRUCTION, approveOrReject());
             case EXECUTE -> new KindRule(null, List.of());
         };
     }
@@ -64,7 +65,7 @@ public class CardAvailabilityPolicy {
     public boolean isHumanDecision(ToolCallKind kind) {
         return kind == ToolCallKind.PLAN || kind == ToolCallKind.CHOICE
                 || kind == ToolCallKind.COMMAND || kind == ToolCallKind.FILE_WRITE
-                || kind == ToolCallKind.BROWSER;
+                || kind == ToolCallKind.BROWSER || kind == ToolCallKind.BROWSER_WAIT_USER;
     }
 
     /** 规则的必要 content 键是否已填；{@code requiredKey} 为 null 表示该形态无内容要求。 */

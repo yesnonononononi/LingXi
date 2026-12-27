@@ -1,6 +1,6 @@
 //! 内置浏览器 MCP 服务。
 //!
-//! 复用 `mcp_server::LoopbackMcpServer` 暴露 13 个浏览器自动化工具，
+//! 复用 `mcp_server::LoopbackMcpServer` 暴露 14 个浏览器自动化工具，
 //! 页面 DOM 脚本直接内嵌 `src-tauri/page-scripts/*.js` 保持单真源，所有页面交互与截图均走 WebView2 CDP。
 
 use std::path::{Path, PathBuf};
@@ -283,6 +283,7 @@ fn dispatch_tool<'a>(
             "browser_evaluate" => tool_evaluate(ctx, &args).await,
             "browser_press_key" => tool_press_key(ctx, &args).await,
             "browser_batch" => tool_batch(ctx, &args).await,
+            "browser_wait_user" => tool_wait_user(ctx, &args).await,
             _ => Err(tool_err("INVALID_ARGUMENT", format!("未知 MCP 工具：{name}"))),
         }
     })
@@ -2641,8 +2642,46 @@ async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
     Ok(out)
 }
 
+/// 外部 MCP 客户端直调 `browser_wait_user` 时的兜底响应；
+/// LingXi 会话内调用会由 Java `BrowserActionApprovalPolicy` 拦截并走 PROMISE 挂起与恢复。
+async fn tool_wait_user(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
+    ctx.project_page
+        .ensure_automation_ready(&ctx.app)
+        .await
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let session_id = arg_str(args, "sessionId");
+    let tab_id_arg = arg_str(args, "tabId");
+    let meta = ctx
+        .project_page
+        .resolve_automation_tab(&ctx.app, Some(&tab_id_arg), &session_id)
+        .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+    let instruction = arg_str(args, "instruction");
+    let label = if instruction.is_empty() {
+        "等待用户操作".to_string()
+    } else {
+        instruction
+    };
+    ctx.project_page.push_agent_cursor(
+        &ctx.app,
+        &meta.id,
+        None,
+        None,
+        "waiting_user",
+        &label,
+        false,
+    );
+    Ok(json!({
+        "ok": true,
+        "status": "waiting_user",
+        "tabId": meta.id,
+        "url": meta.url,
+        "title": meta.title,
+        "instruction": label,
+    }))
+}
+
 // =============================================================================
-// 13 个内置浏览器 MCP 工具定义
+// 14 个内置浏览器 MCP 工具定义
 // =============================================================================
 
 fn dialog_action_schema() -> Value {
@@ -2657,7 +2696,7 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
     vec![
         McpToolDefinition {
             name: "browser_navigate".to_string(),
-            description: "Navigate the built-in desktop browser (goto/back/forward/reload). Waits for load and returns a compact hierarchical tree snapshot with refs by default; do not follow with redundant browser_query or browser_wait.".to_string(),
+            description: "Navigate the built-in desktop browser (goto/back/forward/reload). Waits for load and returns a compact hierarchical tree snapshot with refs by default; do not follow with redundant browser_query or browser_wait. If the loaded page requires manual login/QR/2FA/CAPTCHA, call browser_wait_user immediately instead of ending the turn.".to_string(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -2791,7 +2830,7 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
         },
         McpToolDefinition {
             name: "browser_wait".to_string(),
-            description: "Wait for a visible selector, page text, DOM text stability (stableMs for streaming/SPA replies), or a fixed delay.".to_string(),
+            description: "Wait for a visible selector, page text, DOM text stability (stableMs for streaming/SPA replies), or a fixed delay. Do not use browser_wait to wait for manual user actions (login/CAPTCHA/2FA); call browser_wait_user instead.".to_string(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -2919,6 +2958,21 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
                     "tabId": { "type": "string" }
                 },
                 "required": ["actions"]
+            }),
+        },
+        McpToolDefinition {
+            name: "browser_wait_user".to_string(),
+            description: "Pause and hand the current browser page to the user whenever manual page interaction is required to continue (e.g., login/QR sign-in, 2FA, CAPTCHA, password/sensitive form entry, payment, or manual review). ALWAYS call this tool instead of ending your turn with a plain-text reply asking the user to act and message back later. In LingXi sessions this suspends execution with a floating browser card and automatically resumes the same task once the user clicks Done (or Cancel) with an optional note plus the latest page URL and title; direct external MCP calls mark the tab as waiting and return immediately.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "instruction": {
+                        "type": "string",
+                        "description": "Concise one-sentence instruction shown on the browser floating card telling the user exactly what to complete on the page before clicking Done."
+                    },
+                    "tabId": { "type": "string" }
+                },
+                "required": ["instruction"]
             }),
         },
     ]

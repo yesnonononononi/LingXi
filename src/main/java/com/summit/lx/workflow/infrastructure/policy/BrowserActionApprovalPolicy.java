@@ -53,10 +53,30 @@ public class BrowserActionApprovalPolicy implements LoopInterceptor {
     public ToolExecuteResult onBeforeToolExecution(ToolExecution execution) {
         ToolDefinition<?> definition = execution.getToolDefinition();
         String name = definition == null ? null : definition.name();
-        if (!BuiltinBrowserTools.isBrowserTool(name) || !confirmSensitiveActions()) {
+        if (!BuiltinBrowserTools.isBrowserTool(name)) {
             return null;
         }
-        SensitiveAction action = classify(BuiltinBrowserTools.shortName(name), execution.getArgs());
+        String shortName = BuiltinBrowserTools.shortName(name);
+        // browser_wait_user 属于显式人工介入等待，不依赖「敏感操作前确认」开关，始终走 PROMISE 挂起。
+        if ("browser_wait_user".equals(shortName)) {
+            ToolExecuteResult unattended = UnattendedGuard.reject(execution.getAttributes(), "browser manual user handoff");
+            if (unattended != null) {
+                return unattended;
+            }
+            JsonNode args = readArgs(execution.getArgs());
+            String instruction = text(args, "instruction");
+            if (instruction.isEmpty()) {
+                instruction = "请完成当前页面操作";
+            }
+            String tabId = text(args, "tabId");
+            approvalCards.register(execution, ToolCallKind.BROWSER_WAIT_USER, "等待页面操作",
+                    converter.browserWaitUserContent(instruction, tabId));
+            return ToolExecuteResult.promise("Waiting for user to complete manual browser action: " + instruction);
+        }
+        if (!confirmSensitiveActions()) {
+            return null;
+        }
+        SensitiveAction action = classify(shortName, execution.getArgs());
         if (action == null) {
             return null;
         }

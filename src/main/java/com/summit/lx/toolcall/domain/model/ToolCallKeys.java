@@ -59,6 +59,11 @@ public final class ToolCallKeys {
     /** BROWSER 卡片：动作目标摘要（目标元素描述或脚本正文），审批卡正文字段。 */
     public static final String BROWSER_TARGET = "target";
 
+    /** BROWSER_WAIT_USER 卡片：提示用户在内置浏览器内完成的手工操作指令。 */
+    public static final String INSTRUCTION = "instruction";
+    /** BROWSER_WAIT_USER 卡片：可选目标标签页标识。 */
+    public static final String TAB_ID = "tabId";
+
     // ------------------------------------------------------------------
     // raw_input：输入载荷
     // ------------------------------------------------------------------
