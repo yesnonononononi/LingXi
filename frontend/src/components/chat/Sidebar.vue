@@ -439,7 +439,7 @@ onBeforeUnmount(() => {
     <!-- 表面槽位的宿主边界：整列（含插件接管的表面）从条带下沿起铺，条带上那 36px 只归聊天页那层
          全宽条带表面。边界必须落在 <SlotOutlet> 外面 —— `single` 槽位是把默认内容整个替换掉，
          约束写进默认内容等于没有约束：插件根节点只要 height:100%，表面就从窗口最顶端起铺，
-         半透明表面与右缘竖线会横穿顶栏（冬日霜雪的冰棱正好踩这个坑）。
+         半透明表面与右缘竖线会横穿顶栏。
          宽度也在这层定：展开/收起只切裁切窗口（256 ↔ 0），不重排插件表面与内容。 -->
     <div class="h-full lx-titlebar-inset w-64">
     <SlotOutlet name="conversation.sidebar.surface" kind="single" :owner="{ isCollapsed, isDark }">
