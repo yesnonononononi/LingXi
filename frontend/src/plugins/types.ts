@@ -137,7 +137,7 @@ export interface PluginPreviewTabSpec {
   /** 传给渲染器的业务数据，渲染器从 `owner.tab.data` 取。 */
   readonly data?: unknown;
   /**
-   * 要顶掉的标签键（如 `new:<id>`）：像宿主的「设计原型」卡片那样替换新标签页，
+   * 要顶掉的标签键（如 `new:<id>`）：点击新标签页卡片时原地替换空白新标签页，
    * 而不是并排多开一个。键从 `preview.panel.content` 的 `owner.tabs` 里取。
    */
   readonly replaceKey?: string;
@@ -158,19 +158,6 @@ export interface ScopedPreviewTabsApi {
   closeAll: () => void;
 }
 
-/** 工作区写盘请求：只允许 `.lingxi/design/*.html`，白名单与原子写都在主进程。 */
-export interface WorkspaceWriteRequest {
-  /** 工作区所属会话；没有它主进程无法解析工作目录。 */
-  readonly sessionId: string | number;
-  readonly path: string;
-  readonly content: string;
-}
-
-export interface WorkspaceWriteResult {
-  readonly path: string;
-  readonly size: number;
-}
-
 /** 文件监听句柄：`content` 是首读内容，`dispose` 释放 watcher（插件停用必须释放）。 */
 export interface WorkspaceFileWatchResult {
   readonly content: string;
@@ -181,43 +168,15 @@ export interface WorkspaceFileWatchResult {
 /**
  * 工作区能力（仅受信 / 内置插件可用）。
  *
- * <p>设计原型这类功能要「画布保存到工作区 + Agent 改完自动刷新」，这两件事都得经主进程白名单；
- * 插件不许自己摸 `window.desktopAPI`，否则契约外行为既无类型也无回收。</p>
+ * <p>插件需要监听工作区文件变动时经宿主受控桥接入，不许自己摸 `window.desktopAPI`，
+ * 否则契约外行为既无类型也无回收。</p>
  */
 export interface PluginWorkspaceApi {
-  readonly writeDesignDocument: (request: WorkspaceWriteRequest) => Promise<WorkspaceWriteResult>;
   /** 监听工作区文件：返回首读内容与释放句柄，文件被外部改动时回调新内容。 */
   readonly watchFile: (
     request: {readonly sessionId: string | number; readonly path: string},
     onChange: (content: string) => void,
   ) => Promise<WorkspaceFileWatchResult>;
-}
-
-/** 主进程 `design-mcp:request` 的下发形态。 */
-export interface DesignCanvasRequest {
-  readonly requestId: string;
-  readonly action: string;
-  readonly payload?: Record<string, unknown>;
-}
-
-export interface DesignCanvasResponse {
-  readonly requestId: string;
-  readonly ok: boolean;
-  readonly data?: unknown;
-  /** 分支错误码（如 `TARGET_NOT_FOUND`）：模型据此判断是「画布不可用」还是「目标不存在」。 */
-  readonly code?: string;
-  readonly error?: string;
-}
-
-/**
- * 设计画布 MCP 通道（仅受信 / 内置插件可用）。
- *
- * <p>主进程把 Agent 的 `design_get_state` / `design_resolve_comment` 广播给渲染层，
- * 画面板的插件必须自己能应答；以前这条通道是宿主画布直接抓 `window.desktopAPI.designMcp`。</p>
- */
-export interface PluginDesignCanvasApi {
-  readonly onRequest: (handler: (request: DesignCanvasRequest) => void) => Disposable;
-  readonly respond: (response: DesignCanvasResponse) => void;
 }
 
 /** 插件向 Agent 发布的工具；handler 在渲染层执行，返回值按 MCP content 输出（可带 images）。 */
@@ -429,10 +388,8 @@ export interface PluginContext {
   /** 悬浮窗口池（需声明 `window` 权限）；未声明时为 `undefined`。 */
   readonly windows?: ScopedWindowsApi;
   readonly system: PluginSystemApi;
-  /** 工作区写盘与文件监听；只有受信（内置）插件拿得到，第三方插件为 `undefined`。 */
+  /** 工作区文件监听；只有受信（内置）插件拿得到，第三方插件为 `undefined`。 */
   readonly workspace?: PluginWorkspaceApi;
-  /** 设计画布 MCP 应答通道；只有受信（内置）插件拿得到。 */
-  readonly designCanvas?: PluginDesignCanvasApi;
   /** 向 Agent 发布工具的通道（需声明 `mcp` 权限）；未声明时为 `undefined`。 */
   readonly mcp?: ScopedMcpApi;
   registerCommand: (cmd: SlashCommandContribution) => Disposable;

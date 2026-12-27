@@ -56,20 +56,20 @@ test('C-8 插件构建期依赖不得出现在宿主 dependencies（会被打进
   mkdirSync(pluginDir, {recursive: true});
   writeFileSync(
     join(pluginDir, 'package.json'),
-    JSON.stringify({name: 'demo-plugin', devDependencies: {moveable: '^0.53.0'}}),
+    JSON.stringify({name: 'demo-plugin', devDependencies: {'demo-lib': '^1.0.0'}}),
   );
 
   // 宿主把它当运行期依赖：产物已内联过，安装包里会白送一份
   writeFileSync(
     join(root, 'package.json'),
-    JSON.stringify({dependencies: {moveable: '^0.53.0'}, devDependencies: {}}),
+    JSON.stringify({dependencies: {'demo-lib': '^1.0.0'}, devDependencies: {}}),
   );
-  assert.deepEqual(findHostDependencyLeaks(root, [pluginDir]), ['demo-plugin: moveable']);
+  assert.deepEqual(findHostDependencyLeaks(root, [pluginDir]), ['demo-plugin: demo-lib']);
 
   // 挪到 devDependencies 就合规
   writeFileSync(
     join(root, 'package.json'),
-    JSON.stringify({dependencies: {}, devDependencies: {moveable: '^0.53.0'}}),
+    JSON.stringify({dependencies: {}, devDependencies: {'demo-lib': '^1.0.0'}}),
   );
   assert.deepEqual(findHostDependencyLeaks(root, [pluginDir]), []);
   rmSync(root, {recursive: true, force: true});

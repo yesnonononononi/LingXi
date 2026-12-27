@@ -3,13 +3,12 @@ import {createLocalId} from '../utils/ids';
 import type {Disposable, PluginWorkspaceApi, WorkspaceFileWatchResult} from './types';
 
 /**
- * 插件的工作区写盘与文件监听桥。
+ * 插件的工作区文件监听桥。
  *
- * <p>安全边界全在主进程：写盘仍只允许 `.lingxi/design/*.html`（白名单 + 原子写 + realpath 复核），
- * 监听仍是「按目录 watch + watchId 归属 sender」。这里只做参数透传与订阅回收，
- * 不新增任何能绕开白名单的入口。</p>
+ * <p>安全边界全在主进程：监听仍是「按目录 watch + watchId 归属 sender」。
+ * 这里只做参数透传与订阅回收，不新增任何能绕开白名单的入口。</p>
  *
- * <p>只装配给受信（内置）插件：写盘与监听扩大的是宿主能力面，不该对用户随意安装的插件一视同仁。</p>
+ * <p>只装配给受信（内置）插件：文件监听扩大的是宿主能力面，不该对用户随意安装的插件一视同仁。</p>
  */
 export function buildPluginWorkspaceApi(track?: (fn: Disposable) => Disposable): PluginWorkspaceApi {
   const handlers = new Map<string, () => void>();
@@ -17,19 +16,6 @@ export function buildPluginWorkspaceApi(track?: (fn: Disposable) => Disposable):
   const baseUrl = (): string => resolveBackendOrigin();
 
   return {
-    async writeDesignDocument(request) {
-      const api = window.desktopAPI;
-      if (!api?.writeDesignDocument) throw new Error('设计原型保存需要桌面客户端');
-      const result = await api.writeDesignDocument({
-        sessionId: String(request.sessionId),
-        baseUrl: baseUrl(),
-        path: request.path,
-        content: request.content,
-      });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
-
     async watchFile(request, onChange): Promise<WorkspaceFileWatchResult> {
       const api = window.desktopAPI;
       const readFile = api?.previewFile;

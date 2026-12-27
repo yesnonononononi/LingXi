@@ -134,7 +134,7 @@ export const THEME_TOKEN_SOURCE: readonly ThemeTokenSourceEntry[] = Object.freez
   { name: 'material-panel-elevation', group: 'material', valueKind: 'box-shadow', overridable: true, tailwindVar: null, dark: 'var(--lx-shadow-2)', light: 'var(--lx-shadow-2)', comment: '过程面板与折叠卡片层次阴影' },
   { name: 'material-ornament-backdrop', group: 'material', valueKind: 'backdrop-filter', overridable: true, tailwindVar: null, dark: 'none', light: 'none', comment: '装饰层（气泡/光斑）背景滤镜' },
   { name: 'material-ornament-elevation', group: 'material', valueKind: 'box-shadow', overridable: true, tailwindVar: null, dark: 'none', light: 'none', comment: '装饰层（气泡/光斑）层次阴影' },
-  // ── 右侧预览面板（文件 / 页面 / 设计原型 / 计划书共用的一套中性墨色） ──
+  // ── 右侧预览面板（文件 / 页面 / 计划书共用的一套中性墨色） ──
   { name: 'preview-surface', group: 'preview', valueKind: 'color', overridable: true, tailwindVar: null, dark: '#0c0c0c', light: '#ffffff', comment: '预览面板底（暗色带冷蓝调，跟主界面卡片区分）' },
   { name: 'preview-tab', group: 'preview', valueKind: 'color', overridable: true, tailwindVar: null, dark: '#1b1b1b', light: '#f4f4f5', comment: '预览面板标签与选中胶囊底' },
   { name: 'preview-line', group: 'preview', valueKind: 'color', overridable: true, tailwindVar: null, dark: '#262626', light: '#e4e4e7', comment: '预览面板分隔线与描边' },

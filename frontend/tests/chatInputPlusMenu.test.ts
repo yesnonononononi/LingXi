@@ -496,7 +496,7 @@ test('插件分组：启用状态的插件给「停用」，点击 emit togglePl
   const {root} = mountMenu(t, {
     plugins: [
       {id: 'liquid-glass-theme', name: '液态玻璃主题包', version: '1.0.0', active: true},
-      {id: 'design-prototype', name: '设计原型', version: '1.0.0', active: false}
+      {id: 'lingxi-terminal', name: '终端', version: '1.0.0', active: false}
     ],
     onTogglePlugin: (plugin: Record<string, unknown>) => { toggledPlugins.push(plugin); },
     onOpenPluginsSettings: () => { settingsOpened.push(1); }
@@ -512,7 +512,7 @@ test('插件分组：启用状态的插件给「停用」，点击 emit togglePl
 
   (actionButton(root, '启用').props.onClick as () => void)();
   await nextTick();
-  assert.deepEqual(toggledPlugins.map(item => item.id), ['design-prototype'],
+  assert.deepEqual(toggledPlugins.map(item => item.id), ['lingxi-terminal'],
     `点击必须 emit togglePlugin 并带上该插件，实际 ${JSON.stringify(toggledPlugins)}`);
 
   (actionButton(root, '打开插件设置').props.onClick as () => void)();

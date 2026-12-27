@@ -407,7 +407,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     }
 
     if (ensureOptions?.requireWorkspace && !toServerId(localActiveWorkspaceId.value)) {
-      throw new Error('请先在左侧选择或创建项目工作空间，再保存设计原型或使用 AI 协同');
+      throw new Error('请先在左侧选择或创建项目工作空间，再保存或使用 AI 协同');
     }
 
     if (ensuringSessionPromise) {
@@ -442,12 +442,12 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   };
 
   /**
-   * 为设计画布按需绑定已持久化会话（要求已选定工作空间，否则只提示不创建空会话）。
+   * 为预览面板按需绑定已持久化会话（要求已选定工作空间，否则只提示不创建空会话）。
    *
    * <p>{@code titleSeed} 仅为满足面板回调签名保留：会话名由后端草稿会话决定，
    * 前端不再自己起名（起名等于造一份与后端不一致的实体）。</p>
    */
-  const ensureDesignSession = async (_titleSeed?: string): Promise<string> => {
+  const ensurePreviewSession = async (_titleSeed?: string): Promise<string> => {
     const session = await ensureBoundSession({ requireWorkspace: true });
     return String(session.id);
   };
@@ -984,7 +984,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     creatingSession,
     switchingWorkspace,
     // 会话操作
-    ensureDesignSession,
+    ensurePreviewSession,
     handleSelectSession: sessionList.handleSelectSession,
     handleSelectSidebarSession,
     handleNewSession: sessionList.handleNewSession,

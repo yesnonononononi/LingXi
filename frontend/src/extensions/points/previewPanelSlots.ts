@@ -16,7 +16,7 @@ export interface PreviewPanelActions {
   readonly createNewTab: () => void;
   readonly sendToChat: (payload: {readonly prompt: string; readonly files?: File[]; readonly autoSend?: boolean}) => void;
   readonly openTab: (payload: {
-    readonly type: 'url' | 'page' | 'design' | 'files';
+    readonly type: 'url' | 'page' | 'files';
     readonly tabId: string;
     readonly url?: string;
   }) => void;
@@ -104,9 +104,9 @@ export interface PreviewPanelTabMenuOwner {
   };
 }
 
-/** 新标签页卡片的动作载荷：`design` / `files` / `url` / `page`。 */
+/** 新标签页卡片的动作载荷：`files` / `url` / `page`。 */
 export interface PreviewNewTabAction {
-  readonly type: 'url' | 'page' | 'design' | 'files';
+  readonly type: 'url' | 'page' | 'files';
   readonly tabId: string;
   readonly url?: string;
 }
@@ -163,8 +163,8 @@ declare module '../events/defineEvent' {
     /**
      * 新标签页卡片被点下（`bail`）：插件返回 `true` 表示自己接管。
      *
-     * <p>给的是「谁去开这个标签」而不是「宿主已经开了」：设计原型这类能力搬进插件后，
-     * 卡片仍由宿主渲染，但开哪个标签只有插件自己知道（它要用 `replaceKey` 顶掉空白页）。</p>
+     * <p>给的是「谁去开这个标签」而不是「宿主已经开了」：插件若要接管内置卡片入口，
+     * 可通过 `replaceKey` 顶掉空白页。</p>
      */
     'preview/new-tab': {readonly kind: 'bail'; readonly payload: PreviewNewTabAction};
   }

@@ -184,7 +184,7 @@ test('缺陷2：loadInitialData 必须把会话列表写回 localSessions（左�
   assert.equal(localSessions.value[0].id, SID);
 });
 
-test('设计画布按需建会话：无工作空间仅提示不建库；并发调用单飞去重且草稿会话仍可切项目', async () => {
+test('预览面板按需建会话：无工作空间仅提示不建库；并发调用单飞去重且草稿会话仍可切项目', async () => {
   setActivePinia(createPinia());
   createPayloads.length = 0;
   const scope = effectScope();
@@ -195,15 +195,15 @@ test('设计画布按需建会话：无工作空间仅提示不建库；并发�
   view.localActiveId.value = null;
   view.localActiveWorkspaceId.value = null;
 
-  await assert.rejects(() => view.ensureDesignSession('landing-prototype.html'), /工作空间/);
+  await assert.rejects(() => view.ensurePreviewSession('preview-doc.md'), /工作空间/);
   assert.equal(createPayloads.length, 0, '未选择工作空间时不得创建无工作区的空会话');
 
   // 使用超出 Number.MAX_SAFE_INTEGER 的雪花 ID 验证透传不失精度
   const bigWorkspaceId = '9007199254740993';
   view.localActiveWorkspaceId.value = bigWorkspaceId;
   const [firstId, secondId] = await Promise.all([
-    view.ensureDesignSession('landing-prototype.html'),
-    view.ensureDesignSession('landing-prototype.html'),
+    view.ensurePreviewSession('preview-doc.md'),
+    view.ensurePreviewSession('preview-doc.md'),
   ]);
 
   assert.equal(firstId, SID);

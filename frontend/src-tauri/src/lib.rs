@@ -6,7 +6,6 @@
 mod backend;
 mod browser_mcp;
 mod browser_settings;
-mod design_mcp;
 mod desktop_behavior;
 #[cfg(windows)]
 mod embedded_jvm;
@@ -40,14 +39,12 @@ use tauri_plugin_opener::OpenerExt;
 use crate::backend::{BackendManager, BootReport};
 use crate::browser_mcp::BrowserMcpManager;
 use crate::browser_settings::{BrowserDataInfo, BrowserSettings, BrowserSettingsStore};
-use crate::design_mcp::{DesignMcpBridge, DesignMcpRespondPayload};
 use crate::desktop_behavior::{DesktopBehavior, DesktopBehaviorStore};
 use crate::file_preview::{
-    DesignDocumentWriteRequest, DesignWriteResult, FilePreviewIpcRequest, FilePreviewManager,
-    FilePreviewPayload, MaterializedAttachment, MentionFileReadRequest, NativeFileResult,
-    RevealFileRequest, SessionAttachmentOpenRequest, SessionAttachmentOpenResult,
-    WorkspaceAttachmentReadResult, WorkspaceDirListing, WorkspaceDirRequest,
-    WorkspaceImageReadResult, WorkspaceSearchRequest, WorkspaceSearchResult,
+    FilePreviewIpcRequest, FilePreviewManager, FilePreviewPayload, MaterializedAttachment,
+    MentionFileReadRequest, NativeFileResult, RevealFileRequest, SessionAttachmentOpenRequest,
+    SessionAttachmentOpenResult, WorkspaceAttachmentReadResult, WorkspaceDirListing,
+    WorkspaceDirRequest, WorkspaceImageReadResult, WorkspaceSearchRequest, WorkspaceSearchResult,
 };
 use crate::identity::{
     HostIdentity, RemoteAuthRenewal, RemoteBackendEntry, RemoteBootstrapRequest, RemoteIdentity,
@@ -95,7 +92,6 @@ struct AppState {
     plugin_windows: Arc<PluginWindowsManager>,
     tray: Arc<TrayManager>,
     plugin_mcp: Arc<PluginMcpGateway>,
-    design_mcp: Arc<DesignMcpBridge>,
     browser_settings: Arc<BrowserSettingsStore>,
     desktop_behavior: Arc<DesktopBehaviorStore>,
     project_page: Arc<ProjectPageManager>,
@@ -112,7 +108,6 @@ impl AppState {
         }
         self.project_page.close_all(app);
         self.plugin_mcp.stop_all();
-        self.design_mcp.close();
         self.plugin_windows.close_everything(app);
         self.shortcuts.unregister_all(app);
         self.desktop_behavior.stop();
@@ -651,16 +646,6 @@ async fn file_preview_materialize_session_attachment(
         .file_preview
         .materialize_session_attachment(request)
         .await)
-}
-
-#[tauri::command]
-async fn design_doc_write(
-    webview: Webview,
-    state: State<'_, AppState>,
-    request: DesignDocumentWriteRequest,
-) -> Result<NativeFileResult<DesignWriteResult>, String> {
-    ensure_main(&webview)?;
-    Ok(state.file_preview.write_design_document(request).await)
 }
 
 // ── 背景图 / 剪贴板 / 图片动作 / 右键编辑 ──
@@ -1427,7 +1412,7 @@ fn plugin_window_prefers_reduced_motion(
     Ok(state.plugin_windows.prefers_reduced_motion())
 }
 
-// ── 插件 MCP 网关与 Design 画布 MCP 桥 ──
+// ── 插件 MCP 网关 ──
 
 #[tauri::command]
 async fn plugin_mcp_sync(
@@ -1449,17 +1434,6 @@ fn plugin_mcp_respond(
 ) -> Result<(), String> {
     ensure_main(&webview)?;
     state.plugin_mcp.respond(payload);
-    Ok(())
-}
-
-#[tauri::command]
-fn design_mcp_respond(
-    webview: Webview,
-    state: State<'_, AppState>,
-    payload: DesignMcpRespondPayload,
-) -> Result<(), String> {
-    ensure_main(&webview)?;
-    state.design_mcp.respond(payload);
     Ok(())
 }
 
@@ -1735,7 +1709,6 @@ pub fn run() {
     let plugin_windows = Arc::new(PluginWindowsManager::new(user_data_dir.clone()));
     let tray = Arc::new(TrayManager::new(Arc::clone(&plugin_windows)));
     let plugin_mcp = Arc::new(PluginMcpGateway::new());
-    let design_mcp = Arc::new(DesignMcpBridge::new());
     let browser_settings = Arc::new(BrowserSettingsStore::new());
     let desktop_behavior = Arc::new(DesktopBehaviorStore::new());
     let project_page = Arc::new(ProjectPageManager::new(Arc::clone(&browser_settings)));
@@ -1764,7 +1737,6 @@ pub fn run() {
         plugin_windows,
         tray,
         plugin_mcp,
-        design_mcp,
         browser_settings,
         desktop_behavior,
         project_page,
@@ -1868,7 +1840,6 @@ pub fn run() {
             let bm = Arc::new(BrowserMcpManager::new(
                 app.handle().clone(),
                 Arc::clone(&app_state.project_page),
-                Arc::clone(&app_state.design_mcp),
             ));
             let _ = app_state.browser_mcp.set(bm);
 
@@ -1915,7 +1886,6 @@ pub fn run() {
             file_preview_read_image,
             file_preview_open_session_attachment,
             file_preview_materialize_session_attachment,
-            design_doc_write,
             background_pick,
             background_load,
             background_clear,
@@ -1973,7 +1943,6 @@ pub fn run() {
             plugin_window_prefers_reduced_motion,
             plugin_mcp_sync,
             plugin_mcp_respond,
-            design_mcp_respond,
             project_page_command,
             project_page_layout,
             project_page_set_labels,

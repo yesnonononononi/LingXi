@@ -36,7 +36,6 @@ import type {
   RemoteBootstrapRequest,
 } from './platform';
 import type {
-  DesignDocumentWriteRequest,
   FilePreviewIpcRequest,
   FilePreviewPayload,
   MentionFileReadRequest,
@@ -91,7 +90,6 @@ export const SHELL_CMD = {
   filePreviewReadImage: 'file_preview_read_image',
   filePreviewOpenSessionAttachment: 'file_preview_open_session_attachment',
   filePreviewMaterializeSessionAttachment: 'file_preview_materialize_session_attachment',
-  designDocWrite: 'design_doc_write',
   backgroundPick: 'background_pick',
   backgroundLoad: 'background_load',
   backgroundClear: 'background_clear',
@@ -149,7 +147,6 @@ export const SHELL_CMD = {
   pluginWindowPrefersReducedMotion: 'plugin_window_prefers_reduced_motion',
   pluginMcpSync: 'plugin_mcp_sync',
   pluginMcpRespond: 'plugin_mcp_respond',
-  designMcpRespond: 'design_mcp_respond',
   projectPageCommand: 'project_page_command',
   projectPageLayout: 'project_page_layout',
   projectPageSetLabels: 'project_page_set_labels',
@@ -454,8 +451,6 @@ export function installTauriMainBridge(): void {
         SHELL_CMD.filePreviewMaterializeSessionAttachment,
         {request},
       ),
-    writeDesignDocument: (request: DesignDocumentWriteRequest) =>
-      invoke<NativeFileResult<{path: string; size: number}>>(SHELL_CMD.designDocWrite, {request}),
     onFileChanged: (callback) => subscribeTauriEvent<{watchId: string}>('file-preview:changed', callback),
 
     // 背景图 / 剪贴板 / 图片右键 / 文本编辑
@@ -526,7 +521,7 @@ export function installTauriMainBridge(): void {
       onTriggered: (callback) => subscribeTauriEvent<string>('plugin-shortcuts:triggered', callback),
     } satisfies DesktopShortcutsAPI,
 
-    // 插件 MCP 网关与 Design 画布 MCP 桥
+    // 插件 MCP 网关
     pluginMcp: {
       sync: (pluginId, tools) => invoke(SHELL_CMD.pluginMcpSync, {pluginId, tools: Array.from(tools)}),
       onRequest: (callback) => subscribeTauriEvent('plugin-mcp:request', callback),
@@ -534,12 +529,6 @@ export function installTauriMainBridge(): void {
         invokeQuiet(SHELL_CMD.pluginMcpRespond, {payload});
       },
     } satisfies DesktopPluginMcpAPI,
-    designMcp: {
-      onRequest: (callback) => subscribeTauriEvent('design-mcp:request', callback),
-      respond: (payload) => {
-        invokeQuiet(SHELL_CMD.designMcpRespond, {payload});
-      },
-    },
 
     // 内置多标签网页视图（project-page）与内置浏览器 MCP
     projectPage: {

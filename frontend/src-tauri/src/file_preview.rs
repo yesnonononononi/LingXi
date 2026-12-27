@@ -118,15 +118,6 @@ pub struct SessionAttachmentOpenRequest {
     pub base_url: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DesignDocumentWriteRequest {
-    pub session_id: serde_json::Value,
-    pub base_url: String,
-    pub path: String,
-    pub content: String,
-}
-
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum FilePreviewPayload {
@@ -206,13 +197,6 @@ pub struct SessionAttachmentOpenResult {
 #[serde(rename_all = "camelCase")]
 pub struct MaterializedAttachment {
     pub path: String,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DesignWriteResult {
-    pub path: String,
-    pub size: usize,
 }
 
 #[derive(Clone, Serialize)]
@@ -959,51 +943,6 @@ impl FilePreviewManager {
             }),
             Err(e) => NativeFileResult::err(e),
         }
-    }
-
-    pub async fn write_design_document(
-        &self,
-        req: DesignDocumentWriteRequest,
-    ) -> NativeFileResult<DesignWriteResult> {
-        let root = match self
-            .resolve_workspace_root(Some(&req.base_url), Some(&req.session_id), None)
-            .await
-        {
-            Ok(r) => r,
-            Err(e) => return NativeFileResult::err(e),
-        };
-
-        let normalized = req.path.trim().replace('\\', "/");
-        if !normalized.starts_with(".lingxi/design/")
-            || !normalized.ends_with(".html")
-            || normalized.contains("..")
-        {
-            return NativeFileResult::err("仅允许写入工作区 .lingxi/design/*.html");
-        }
-        let target = root.join(&normalized);
-        let Some(parent) = target.parent() else {
-            return NativeFileResult::err("无效的目标路径");
-        };
-        if let Err(e) = fs::create_dir_all(parent) {
-            return NativeFileResult::err(format!("创建设计目录失败: {e}"));
-        }
-        let Ok(canon_root) = fs::canonicalize(&root) else {
-            return NativeFileResult::err("工作区目录不可访问");
-        };
-        let Ok(canon_parent) = fs::canonicalize(parent) else {
-            return NativeFileResult::err("目标目录不可访问");
-        };
-        if !canon_parent.starts_with(&canon_root) {
-            return NativeFileResult::err("目标路径越出工作区边界");
-        }
-        let bytes = req.content.as_bytes();
-        if let Err(e) = fs::write(&target, bytes) {
-            return NativeFileResult::err(format!("写入设计文档失败: {e}"));
-        }
-        NativeFileResult::ok(DesignWriteResult {
-            path: target.to_string_lossy().into_owned(),
-            size: bytes.len(),
-        })
     }
 }
 

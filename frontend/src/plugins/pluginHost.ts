@@ -1,4 +1,5 @@
 import {type Component, computed, markRaw, shallowReactive, watch} from 'vue';
+import {t} from '../i18n';
 import type {ImageProcessItem} from '../utils/readImageTools';
 import type {RendererContext} from '../components/chat/process/processRenderers';
 import type {ChatBackgroundSlots} from '../types/backgroundSlots';
@@ -24,7 +25,6 @@ import {registerShortcutHandler} from '../composables/useShortcuts';
 import {buildPluginPreviewTabsApi, closePluginTabs, resetPluginTabs} from './pluginPreviewTabs';
 import {buildPluginWorkspaceApi} from './pluginWorkspace';
 import {buildPluginTerminalApi} from './pluginTerminal';
-import {buildPluginDesignCanvasContext} from './pluginDesignCanvas';
 import {buildPluginMcpApi} from './pluginMcp';
 import type {
     BeforeSendContext,
@@ -439,7 +439,6 @@ function buildContext(entry: PluginEntry): PluginContext {
     windows: entry.permissions.includes('window') ? buildPluginWindowsApi(entry.plugin.id) : undefined,
     system: buildPluginSystemApi(),
     workspace: entry.trusted ? buildPluginWorkspaceApi(track) : undefined,
-    designCanvas: entry.trusted ? buildPluginDesignCanvasContext(track) : undefined,
     // 工具通道按权限装配：声明了 mcp 但当前环境无桌面桥时返回显式抛错桩，而不是静默 undefined
     mcp: entry.permissions.includes('mcp')
       ? (window.desktopAPI?.pluginMcp
@@ -647,7 +646,7 @@ function buildContext(entry: PluginEntry): PluginContext {
         id: actionId,
         label: contribution.label,
         owner: entry.plugin.id,
-        ownerLabel: entry.plugin.name,
+        ownerLabel: resolvePluginName(entry.plugin),
         scope: contribution.scope ?? 'global',
         defaultKeys: contribution.keys,
         system: contribution.system === true,
@@ -944,12 +943,30 @@ export function resetPluginHost(): void {
   rebuildPluginSlots();
 }
 
+/** 内置插件的国际化元数据键：未登记的插件沿用 manifest 原文。 */
+const PLUGIN_I18N_KEYS: Readonly<Record<string, { readonly name: string; readonly description: string }>> = {
+  'lingxi-terminal': {
+    name: 'terminalPlugin.name',
+    description: 'terminalPlugin.description',
+  },
+};
+
+function resolvePluginName(plugin: LingXiPlugin): string {
+  const keys = PLUGIN_I18N_KEYS[plugin.id];
+  return keys ? t(keys.name) : plugin.name;
+}
+
+function resolvePluginDescription(plugin: LingXiPlugin): string | undefined {
+  const keys = PLUGIN_I18N_KEYS[plugin.id];
+  return keys ? t(keys.description) : plugin.description;
+}
+
 const pluginList = computed<RegisteredPluginInfo[]>(() =>
   Array.from(entries.values()).map(entry => ({
     id: entry.plugin.id,
-    name: entry.plugin.name,
+    name: resolvePluginName(entry.plugin),
     version: entry.plugin.version,
-    description: entry.plugin.description,
+    description: resolvePluginDescription(entry.plugin),
     author: entry.plugin.author,
     active: entry.active,
     error: entry.error,

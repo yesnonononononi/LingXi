@@ -209,7 +209,7 @@ const FRONTEND_ROOT = path.resolve(HERE, '..');
  *
  * @param frontendRoot 宿主目录（读它的 `package.json`）
  * @param pluginDirs 插件目录列表；省略时扫仓库 `plugins/`
- * @returns 形如 `design-prototype: moveable` 的泄漏项
+ * @returns 形如 `my-plugin: some-pkg` 的泄漏项
  */
 export function findHostDependencyLeaks(frontendRoot = FRONTEND_ROOT, pluginDirs = listPluginDirs()) {
   let hostDeps = {};

@@ -62,7 +62,7 @@ import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import {ArrowDown01Icon, ArrowUp01Icon, ChevronsUpDown, FoldVerticalIcon} from '@hugeicons/core-free-icons';
 
 /**
- * 预览面板外壳：统一胶囊 Tab 栏（文件 / 页面 / 设计原型 / 实现计划 / 新标签页）、拖拽调宽、最大化。
+ * 预览面板外壳：统一胶囊 Tab 栏（文件 / 页面 / 实现计划 / 新标签页）、拖拽调宽、最大化。
  */
 const props = withDefaults(defineProps<{
   tabs: FilePreviewTab[];
@@ -78,11 +78,11 @@ const props = withDefaults(defineProps<{
   taskTabs?: TaskPreviewTab[];
   /** 后台任务数据源：任务输出标签直接读它（快照 + 增量），面板不再自己发请求。 */
   taskFeed?: BackgroundTasksState;
-  /** 当前会话 ID，供设计画布落盘与监听工作区原型文件。 */
+  /** 当前会话 ID，供面板插件与行评论等功能关联当前会话工作区。 */
   sessionId?: string | number | null;
   /** 当前激活工作区的本机目录，供终端等常驻面板插件定位默认工作目录。 */
   workspaceDir?: string | null;
-  /** 按需为设计画布创建持久化会话。 */
+  /** 按需为预览面板插件创建持久化会话。 */
   ensureSession?: (titleSeed?: string) => Promise<string | null | undefined>;
   visible?: boolean;
   /**
@@ -118,7 +118,7 @@ const emit = defineEmits<{
   (e: 'activateTab', key: string): void;
   (e: 'closeUnifiedTab', tab: UnifiedPreviewTab): void;
   (e: 'createNewTab'): void;
-  (e: 'newTabAction', payload: { type: 'url' | 'page' | 'design' | 'files'; tabId: string; url?: string }): void;
+  (e: 'newTabAction', payload: { type: 'url' | 'page' | 'files'; tabId: string; url?: string }): void;
   (e: 'toggleTree'): void;
   (e: 'close'): void;
   (e: 'refresh', tab: FilePreviewTab): void;
@@ -167,7 +167,7 @@ const isPluginMode = computed<boolean>(() => activeKind.value === 'plugin');
  * 目录树对每个模式都可用。
  *
  * <p>页面预览的原生视图按自身元素矩形定位（`ProjectPagePreview` 对 `frameArea` 挂了
- * ResizeObserver），内容列变窄它会跟着缩，不会压在树上；设计原型与计划书本来就是 DOM。</p>
+ * ResizeObserver），内容列变窄它会跟着缩，不会压在树上；计划书与插件页本来就是 DOM。</p>
  */
 const showTree = computed<boolean>(() => props.treeVisible);
 

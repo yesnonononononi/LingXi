@@ -11,7 +11,7 @@
  * <p><b>Vue 不打包</b>：插件的 `import ... from 'vue'` 被映射到 `globalThis.LingXi.vue` 的替身模块，
  * 所有渲染助手都来自宿主同一份运行时；各打包一份 Vue 会让响应式分裂，组件挂进宿主树直接失效。</p>
  *
- * <p>第三方依赖（`moveable` 这类）可以 import：`resolve.modules` 放开到宿主已声明的
+ * <p>第三方依赖（`@xterm/xterm` 这类）可以 import：`resolve.modules` 放开到宿主已声明的
  * `frontend/node_modules`，命中的包一律打进单文件产物。</p>
  *
  * <p>源码可以写 `.vue` 单文件组件：`@vitejs/plugin-vue` 在这里作为**唯一**编译器配置，
@@ -122,7 +122,7 @@ function stampSourceHash(entryPath, srcDir) {
 const hostRequire = createRequire(path.join(FRONTEND_ROOT, 'package.json'));
 
 /**
- * 让插件能 `import Moveable from 'moveable'` 这类裸包名。
+ * 让插件能 `import {Terminal} from '@xterm/xterm'` 这类裸包名。
  *
  * <p>插件目录没有自己的 node_modules，默认解析不到任何第三方包；这里按宿主的解析规则找，
  * 命中后一律**打进单文件产物**（不设 external，产物契约不变）。</p>
@@ -134,8 +134,8 @@ const hostRequire = createRequire(path.join(FRONTEND_ROOT, 'package.json'));
  * 裸包解析到 CJS 主入口时改走 `package.json` 的 `module` 入口。
  *
  * <p>Node 的 CJS 解析规则只认 `main`，而宿主应用侧（Vite）用的是 ESM 入口。若照 `main` 打进产物，
- * 那份 CJS 包装层的 `exports.default = X` 会在函数对象上撞到只读的 `default`，模块一 import 就抛错
- * （`moveable` 就是这么炸的）。这里与宿主保持同一口径：优先 ESM，找不到才退回 CJS。</p>
+ * 那份 CJS 包装层的 `exports.default = X` 会在函数对象上撞到只读的 `default`，模块一 import 就抛错。
+ * 这里与宿主保持同一口径：优先 ESM，找不到才退回 CJS。</p>
  */
 function preferEsmEntry(resolvedPath) {
   if (!resolvedPath.includes(`${path.sep}node_modules${path.sep}`)) return resolvedPath;

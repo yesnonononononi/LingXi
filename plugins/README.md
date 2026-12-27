@@ -68,7 +68,7 @@ plugins/<id>/
   设置页 Tab **不在** `contributes` 里，只能走运行时的 `ctx.registerSettingsTab`。
 - `dependencies`（可选）：插件自带的运行时依赖，实际文件要装在 `deps/node_modules/` 下，宿主只校验声明与版本，
   不替你装；配合 `frontend.module = "package"` 使用（单文件形态声明依赖会被判非法）。**原生模块只能走这条路**。
-- **纯 JS 依赖反过来别塞进宿主 `dependencies`**：插件在源码里 `import 'moveable'` 时，构建期从宿主 `node_modules`
+- **纯 JS 依赖反过来别塞进宿主 `dependencies`**：插件在源码里 `import '@xterm/xterm'` 这类第三方纯 JS 包时，构建期从宿主 `node_modules`
   取源码并内联进单文件产物，所以这类依赖写进插件自己的 `package.json` 的 `devDependencies`，宿主只需在
   `devDependencies` 里装一份供构建解析 —— 写进宿主 `dependencies` 会污染宿主运行时依赖清单，
   等于把已经内联过的包重复塞进宿主依赖。
@@ -236,14 +236,13 @@ export function apply(ctx) {
 | `globalThis.LingXi.hostApiVersion` | 宿主兼容版本号，当前 `'3'`。**目前只是暴露，没有任何校验消费**：别指望它帮你挡不兼容 | |
 | `ctx.resolveAsset(rel)` | 取包内资源 data URL（内置插件没有目录，调用即报错） | |
 | `ctx.terminal.listShells/connect` | 经统一 WebSocket 鉴权链路访问后端 `pty4j` 交互式终端，见 §12 | 受信 + 权限 `terminal` |
-| `ctx.workspace.writeDesignDocument` / `watchFile` | 工作区落盘（白名单：仅 `.lingxi/design/*.html`）与文件监听（停用自动退订） | 受信 |
-| `ctx.designCanvas.onRequest` / `respond` | 应答主进程 `design_get_state` / `design_resolve_comment` | 受信 |
+| `ctx.workspace.watchFile` | 工作区文件监听（停用自动退订） | 受信 |
 | `ctx.mcp.publish(tool)` | 向 Agent 发布工具（见 §5.4），宿主负责起服务、写后端记录、停用清理 | 权限 `mcp` |
 | `ctx.onDispose(fn)` | 登记额外清理函数（等价于把 fn 收进 activate 返回值） | |
 
 
-> **受信插件（内置）才有 `ctx.workspace` 与 `ctx.designCanvas`。** 判定来自宿主登记方（随包内置根），
-> 不读 manifest——插件自称受信就等于自我授权写盘。第三方插件里这两个字段是 `undefined`，
+> **受信插件（内置）才有 `ctx.workspace`。** 判定来自宿主登记方（随包内置根），
+> 不读 manifest——插件自称受信就等于自我授权。第三方插件里该字段是 `undefined`，
 > 用了要显式判空。停用插件时宿主会摘掉 IPC 订阅，插件不用（也不能）管。
 
 ### 5.4 给 Agent 加工具（`ctx.mcp`）
@@ -317,7 +316,7 @@ const dispose = ctx.mcp.publish({
 
 <!-- slot-table:begin 由 npm run plugins:docs 生成，勿手改 -->
 
-共 **68** 个槽位，下表由脚本读 `src/extensions/points/*.ts` 与 `src/types/*Slots.ts` 生成：
+共 **69** 个槽位，下表由脚本读 `src/extensions/points/*.ts` 与 `src/types/*Slots.ts` 生成：
 
 **对话主链路**（`chatDomainSlots.ts`，10 个）
 
@@ -326,7 +325,7 @@ const dispose = ctx.mcp.publish({
 | `conversation.header.bar` | single | `sessionId: string \| number \| undefined`、`title: string`、`isDark: boolean` | 对话顶栏（标题、预览切换与用量审计入口） |
 | `conversation.welcome.view` | single | `isDark: boolean` | 欢迎页主体 |
 | `conversation.input.attachmentRail` | single | `count: number`、`maxImages: number \| undefined` | 输入舱图片与附件 chips 栏 |
-| `conversation.input.plusMenu` | single | `isDark: boolean`、`isPlanMode: boolean` | 输入舱「+」分组菜单 |
+| `conversation.input.plusMenu` | single | `isDark: boolean` | 输入舱「+」分组菜单 |
 | `conversation.input.accessMenu` | single | `isDark: boolean`、`accessMode: string`、`envType: string` | 输入舱执行权限菜单 |
 | `conversation.input.effort` | single | `isDark: boolean`、`effort: ReasoningEffort`（当前档位(后端真值)）、`options: ReasoningEffortOption[]`（档位表(由弱到强)，渲染顺序即强度顺序）、`pending: boolean`（正在落库：为 true 时展示同步中提示）、`open: boolean`（浮层是否展开(由组件裁决并通过 请求变更)）、`maxed: boolean`（是否已拉到最强档位(input 外壳的微光粒子与…)）、`onChange: (effort: ReasoningEffort) => void`（唯一档位写入口：只表达意图，落库由宿主 stor…）、`onOpenChange: (open: boolean) => void`（唯一浮层开合入口(关闭时宿主不抢焦点)）、`onCloseFocus: () => void`（Esc 关闭并把焦点交回输入框） | 输入舱思考强度控件（按钮 + 档位浮层 + 滑块），受控：档位与开合都由宿主裁决 |
 | `conversation.process.segment` | single | `visible: boolean`、`isDark: boolean`、`sessionId: string \| number \| undefined` | 过程面板内的单段过程视图 |
@@ -366,7 +365,7 @@ const dispose = ctx.mcp.publish({
 | `interaction.approvalCard` | single | `promptCard: PromptCardData`、`sessionId?: string \| number`、`isDark?: boolean`、`docked?: boolean`（是否停靠在底部输入区上方的 Dock 容器内(扩…)） | 审批卡片 / 计划卡片插槽统一 props（默认实现 ApprovalCard / PlanCard 与扩展实现共用） |
 | `interaction.planCard` | single | `promptCard: PromptCardData`、`sessionId?: string \| number`、`isDark?: boolean`、`docked?: boolean`（是否停靠在底部输入区上方的 Dock 容器内(扩…)） | 审批卡片 / 计划卡片插槽统一 props（默认实现 ApprovalCard / PlanCard 与扩展实现共用） |
 | `interaction.choiceGroup` | single | `entries: PromptCardEntry[]`、`responseId: string`、`expectedCount: number`、`isDark?: boolean`、`docked?: boolean` | 选择卡片组插槽统一 props（默认实现 ChoiceQuestionGroup 与扩展实现共用） |
-| `sidebar.workspaceTree` | single | `groups: SidebarGroupNode[]`、`activeSessionId: string \| null`、`isDark: boolean`、`sessionLimit: number`（每组可见条数上限(= `SESSION_VISI…)）、`editingSessionId: string \| null`（当前处于行内重命名编辑态的会话 id）、`actions: SidebarTreeActions` → `onSelectSession: (id: string) => void`、`onSelectWorkspace: (workspace: WorkspaceVO \| null) => void`、`onToggleGroup: (groupKey: string) => void`、`onToggleMore: (groupKey: string) => void`（「展开显示 / 收起」：对应伪条目 `more-…）、`onStartEdit: (id: string) => void`（进入行内重命名编辑态(组件内 `editingS…)）、`onRenameSession: (id: string, name: string) => void`（提交重命名(内部 `emit('renameSe…)）、`onDeleteSession: (id: string) => void`、`onTogglePin: (id: string) => void`（置顶 / 取消置顶(子会话没有入口：它跟随所属根…)）、`onNewSession: (workspaceId?: string \| number \| null) => void`、`onNewWorkspace: () => void`、`onDeleteWorkspace: (id: string \| number) => void` | `workspaceTree` 插槽 props：5 个只读状态 + 1 个行为入口集合 |
+| `sidebar.workspaceTree` | single | `groups: SidebarGroupNode[]`、`activeSessionId: string \| null`、`isDark: boolean`、`sessionLimit: number`（每组可见条数上限(= `SESSION_VISI…)）、`editingSessionId: string \| null`（当前处于行内重命名编辑态的会话 id）、`actions: SidebarTreeActions` → `onSelectSession: (id: string) => void`、`onSelectWorkspace: (workspace: WorkspaceVO \| null) => void`、`onToggleGroup: (groupKey: string) => void`、`onToggleMore: (groupKey: string) => void`（「展开显示 / 收起」：对应伪条目 `more-…）、`onStartEdit: (id: string) => void`（进入行内重命名编辑态(组件内 `editingS…)）、`onRenameSession: (id: string, name: string) => void`（提交重命名(内部 `emit('renameSe…)）、`onDeleteSession: (id: string) => void`、`onTogglePin: (id: string) => void`（置顶 / 取消置顶(子会话没有入口：它跟随所属根…)）、`onSplitSession: (id: string, direction: SplitDirection) => void`（把该会话拆进新的分屏(向右并排 / 向下叠放)：…）、`onNewSession: (workspaceId?: string \| number \| null) => void`、`onNewWorkspace: () => void`、`onDeleteWorkspace: (id: string \| number) => void` | `workspaceTree` 插槽 props：5 个只读状态 + 1 个行为入口集合 |
 | `sidebar.footer` | single | `isDark: boolean`、`onOpenSettings: () => void`（内部 `emit('openSettings')…） | `sidebarFooter` 插槽 props：0 状态耦合，只给主题与入口回调 |
 | `taskProgress.backgroundPanel` | single | `feed: BackgroundTasksState`、`isDark?: boolean`、`embedded?: boolean`、`expanded?: boolean` | 后台任务胶囊与面板插槽统一 props |
 | `taskProgress.checklistPanel` | single | `feed: ChecklistState`、`expanded: boolean`、`executing: boolean`、`isDark?: boolean` | 任务清单胶囊与面板插槽统一 props |
@@ -386,7 +385,7 @@ const dispose = ctx.mcp.publish({
 | `preview.panel.overlay` | list | `PreviewPanelOverlayOwner` | 面板常驻层（list）：内容区之外始终挂载的一层，插件用它保住跨标签的编辑态 |
 | `preview.newTab.cards` | list | `PreviewNewTabCardOwner` | 新标签页卡片（list）：插件在这里放自己的入口卡片 |
 
-**设置与模型**（`settingsAndModelSlots.ts`，17 个）
+**设置与模型**（`settingsAndModelSlots.ts`，18 个）
 
 | 槽位 | kind | owner props | 说明 |
 | --- | --- | --- | --- |
@@ -401,6 +400,7 @@ const dispose = ctx.mcp.publish({
 | `settings.tab.agents` | single | `isDark: boolean` | 「智能体」设置页 |
 | `settings.tab.teams` | single | `isDark: boolean` | 「团队」设置页 |
 | `settings.tab.mcp` | single | `isDark: boolean` | 「MCP」设置页 |
+| `settings.tab.skills` | single | `isDark: boolean` | 「技能」设置页 |
 | `settings.tab.data` | single | `isDark: boolean` | 「数据管理」设置页 |
 | `settings.tab.security` | single | `isDark: boolean` | 「安全」设置页 |
 | `settings.tab.remote` | single | `isDark: boolean` | 「远程接入」设置页 |
@@ -462,7 +462,7 @@ const dispose = ctx.mcp.publish({
 | `composer/keydown` | bail | `{event: KeyboardEvent, ctx: SlashCommandContext}` | 输入框按键；返回 `true` 表示已消费，宿主不再处理 |
 | `app/shortcut` | bail | `KeyboardEvent` | 全局按键，分发器未命中注册表动作时才走这里 |
 | `composer/before-send` | waterfall | `BeforeSendContext`（`text`/`setText`/`cancel`） | 发送前改写或取消；**必须调 `next()` 放行**，忘了就等于静默吞消息 |
-| `preview/new-tab` | bail | `{type: 'url'\|'page'\|'design'\|'files', tabId, url?}` | 卡片被点下；返回 `true` 表示自己接管开哪个标签 |
+| `preview/new-tab` | bail | `{type: 'url'\|'page'\|'files', tabId, url?}` | 卡片被点下；返回 `true` 表示自己接管开哪个标签 |
 | `turn/finished` | emit | `{sessionId}` | 一轮刚结束 |
 | `session/changed` | emit | `{sessionId, previousSessionId}` | 会话切换完成 |
 
@@ -565,18 +565,18 @@ const dispose = ctx.mcp.publish({
 - 源码可写 `.vue`：构建链内置 `@vitejs/plugin-vue`，`import ... from 'vue'` 映射到宿主运行时替身
   （不打包 Vue，导出名按宿主实际导出生成）。SFC 样式用 `<style module>`，
   `<style scoped>` 的类名不带哈希，会被 C-3 拦下。
-- 随仓入库的内置插件：`design-prototype`、`lingxi-terminal`（纯前端，经 `ctx.terminal` 接后端 `pty4j`，看 §13）。
+- 随仓入库的内置插件：`lingxi-terminal`（纯前端，经 `ctx.terminal` 接后端 `pty4j`，看 §13）、`winter-frost`。
   主题/壁纸这类可外部迭代的插件（`claude-code-theme`、`liquid-glass-theme`、`wallpaper-engine`）**不入库**，
   在 `.gitignore` 里逐目录排除，按 §11 的 zip 机制单独分发与安装；本地若留了目录，开发态照旧能看到。
 
 ### 11.2 新标签页卡片接管（`preview/new-tab`）
 
-新标签页的「https / 浏览器 / 设计原型 / 文件」四个卡片由宿主渲染，但**开哪个标签**可以由插件决定：
+新标签页的「https / 浏览器 / 文件」卡片由宿主渲染，但**开哪个标签**可以由插件决定：
 
 ```ts
 ctx.events.on('preview/new-tab', payload => {
-  if (payload.type !== 'design') return false;   // 返回 false = 不接管，宿主走内置逻辑
-  ctx.previewTabs.open({id: 'canvas', title: '设计原型', replaceKey: `new:${payload.tabId}`});
+  if (payload.type !== 'files') return false;    // 返回 false = 不接管，宿主走内置逻辑
+  ctx.previewTabs.open({id: 'custom-files', title: '工作区视图', replaceKey: `new:${payload.tabId}`});
   return true;                                    // 返回 true = 已接管，宿主不再处理
 });
 ```
@@ -630,7 +630,7 @@ ctx.slots.contribute('preview.panel.overlay', {
 「替换当前新标签页而不是并排多开」用 `replaceKey`：键从 `preview.panel.content` 的 `owner.tabs`
 里找那张 `kind === 'new'` 的标签。
 
-第三方依赖（`moveable` 之类）可以直接 `import`：构建期按宿主 `frontend/package.json` 的解析规则找包，
+第三方依赖（`@xterm/xterm` 之类）可以直接 `import`：构建期按宿主 `frontend/package.json` 的解析规则找包，
 命中后打进单文件产物。**`vue` 例外**：`import ... from 'vue'` 被映射到宿主运行时替身，
 所有导出都指向 `globalThis.LingXi.vue` —— 不打包 Vue，但 SFC 编译产物照常能跑。
 
@@ -748,7 +748,7 @@ npm run plugins:docs:check        :: 校验槽位表是否落后于 `SlotMap` / 
 视觉基线场景不加载第三方插件，不要拿它当插件验收。
 
 ```bat
-npx tsx --test tests/lingxiTerminalPlugin.test.ts tests/designPrototypePlugin.test.ts
+npx tsx --test tests/lingxiTerminalPlugin.test.ts
 ```
 
 `lingxiTerminalPlugin.test.ts` 除了校验清单、主题对比度与快捷键，还会在**普通 Node** 里用假 WebSocket 驱动

@@ -61,7 +61,6 @@ test('isBuiltInBrowserTool 仅匹配内置 lingxi-browser 的浏览器操作工�
   assert.equal(isBuiltInBrowserTool('playwright__browser_click'), false);
   assert.equal(isBuiltInBrowserTool('mcp_playwright_browser_click'), false);
   assert.equal(isBuiltInBrowserTool('search_files'), false);
-  assert.equal(isBuiltInBrowserTool('design_capture'), false);
   assert.equal(isBuiltInBrowserTool(''), false);
 });
 

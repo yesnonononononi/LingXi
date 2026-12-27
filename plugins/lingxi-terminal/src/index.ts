@@ -14,7 +14,7 @@ export {createTerminal, openTerminal} from './terminals';
  * 终端插件入口。
  *
  * <p>终端是**可选插件**：不启用就没有 node 进程、没有原生模块，也不想用就别装。
- * 启用后它做三件事：在预览面板注册一层常驻终端、在新标签页放一张入口卡片（和「设计原型」并排）、
+ * 启用后它做三件事：在预览面板注册一层常驻终端、在新标签页放一张入口卡片、
  * 注册一条「终端」命令（输入框里 `/终端` 或命令面板都能开）。</p>
  *
  * <p>shell 选择在终端面板头部（那颗状态点旁边），不占一个设置页：设置页里只有一个下拉，
@@ -40,7 +40,7 @@ export function activate(ctx: PluginCtx): Disposable {
       priority: 10,
       component: markRaw(TerminalLayer),
     }),
-    // 排在设计原型（priority 10）之后：卡片按优先级升序排，终端属于「顺手要用」的那类入口
+    // 卡片按优先级升序排，终端属于「顺手要用」的那类入口
     ctx.slots.contribute('preview.newTab.cards', {
       key: 'terminal-card',
       priority: 20,
@@ -49,7 +49,7 @@ export function activate(ctx: PluginCtx): Disposable {
     ctx.commands.register({
       key: 'lingxi-terminal.open',
       name: 'terminal',
-      desc: t('terminalPlugin.commandDesc', undefined, '在右侧预览面板打开本机终端'),
+      desc: t('terminalPlugin.commandDesc', undefined, '在预览面板中打开本地终端'),
       // 菜单图标：终端提示符形状（1024 视框），宿主按 currentColor 填充
       icon: ['M469.333333 512l-301.696 301.696-60.330666-60.330667L348.672 512 107.306667 270.634667 167.637333 210.346667 469.290667 512z m0 298.666667h426.666667v85.333333H469.333333v-85.333333z'],
       run: () => {

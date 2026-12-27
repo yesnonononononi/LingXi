@@ -582,7 +582,7 @@
         :taskFeed="backgroundTasks"
         :sessionId="localActiveId"
         :workspaceDir="activeWorkspaceDir"
-        :ensureSession="ensureDesignSession"
+        :ensureSession="ensurePreviewSession"
         :isDark="displayIsDark"
         :treeVisible="fileTreeOpen"
         @activate="activeFileId = $event"
@@ -597,7 +597,7 @@
         @openEdit="openFilePreviewInPanel"
         @open="runFileAction('open')"
         @reveal="runFileAction('reveal')"
-        @sendToChat="handleDesignSendToChat"
+        @sendToChat="handlePreviewSendToChat"
         @lineReviewAccepted="handleLineReviewAccepted"
         @coverChange="handlePreviewCoverChange"
       />
@@ -1197,8 +1197,8 @@ const handleOpenTaskPreview = (task: BackgroundTask): void => {
   void handleSelectSubSessionOption(id);
 };
 
-/** 处理设计原型画布与实现计划向对话发起的协同请求：autoSend 时直接发送给 AI，否则回填输入框。 */
-const handleDesignSendToChat = async (payload: { prompt: string; files?: File[]; autoSend?: boolean }): Promise<void> => {
+/** 处理预览面板与实现计划向对话发起的协同请求：autoSend 时直接发送给 AI，否则回填输入框。 */
+const handlePreviewSendToChat = async (payload: { prompt: string; files?: File[]; autoSend?: boolean }): Promise<void> => {
   const prompt = payload.prompt?.trim();
   if (!prompt) return;
   const files = payload.files && payload.files.length > 0 ? payload.files : [];
@@ -1372,7 +1372,7 @@ const {
   isLoadingMoreSubMessages,
   handleLoadMoreSubSessionHistory,
   canChangeWorkspace,
-  ensureDesignSession,
+  ensurePreviewSession,
   uploadDraftImage,
   deleteDraftImage,
   uploadDraftAttachment,

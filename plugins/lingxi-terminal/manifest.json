@@ -1,12 +1,12 @@
 {
   "schemaVersion": 3,
   "id": "lingxi-terminal",
-  "name": "terminal",
+  "name": "终端",
   "version": "0.2.0",
   "publisher": "LingXi",
   "author": "LingXi",
   "builtin": true,
-  "description": "在右侧预览面板里开一个交互式终端，由后端 pty4j 通过 WebSocket 驱动，以后端运行用户权限执行命令。",
+  "description": "在预览面板中打开本地交互式终端。",
   "frontend": {
     "main": "dist/index.js",
     "styles": "dist/index.css",

@@ -1,4 +1,4 @@
-/* #bundle-source-hash: 775aa03922e5fa31bd4584e6779111f8e843ab5c */
+/* #bundle-source-hash: 5a46d561b1b8072b3896ff29ea05ad5353f73aad */
 const it = ".xterm{cursor:text;position:relative;user-select:none;-ms-user-select:none;-webkit-user-select:none}.xterm.focus,.xterm:focus{outline:none}.xterm .xterm-helpers{position:absolute;top:0;z-index:5}.xterm .xterm-helper-textarea{padding:0;border:0;margin:0;position:absolute;opacity:0;left:-9999em;top:0;width:0;height:0;z-index:-5;white-space:nowrap;overflow:hidden;resize:none}.xterm .composition-view{background:#000;color:#fff;display:none;position:absolute;white-space:nowrap;z-index:1}.xterm .composition-view.active{display:block}.xterm .xterm-viewport{background-color:#000;overflow-y:scroll;cursor:default;position:absolute;inset:0}.xterm .xterm-screen{position:relative}.xterm .xterm-screen canvas{position:absolute;left:0;top:0}.xterm .xterm-scroll-area{visibility:hidden}.xterm-char-measure-element{display:inline-block;visibility:hidden;position:absolute;top:0;left:-9999em;line-height:normal}.xterm.enable-mouse-events{cursor:default}.xterm.xterm-cursor-pointer,.xterm .xterm-cursor-pointer{cursor:pointer}.xterm.column-select.focus{cursor:crosshair}.xterm .xterm-accessibility:not(.debug),.xterm .xterm-message{position:absolute;inset:0;z-index:10;color:transparent;pointer-events:none}.xterm .xterm-accessibility-tree:not(.debug) *::selection{color:transparent}.xterm .xterm-accessibility-tree{user-select:text;white-space:pre}.xterm .live-region{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.xterm-dim{opacity:1!important}.xterm-underline-1{text-decoration:underline}.xterm-underline-2{text-decoration:double underline}.xterm-underline-3{text-decoration:wavy underline}.xterm-underline-4{text-decoration:dotted underline}.xterm-underline-5{text-decoration:dashed underline}.xterm-overline{text-decoration:overline}.xterm-overline.xterm-underline-1{text-decoration:overline underline}.xterm-overline.xterm-underline-2{text-decoration:overline double underline}.xterm-overline.xterm-underline-3{text-decoration:overline wavy underline}.xterm-overline.xterm-underline-4{text-decoration:overline dotted underline}.xterm-overline.xterm-underline-5{text-decoration:overline dashed underline}.xterm-strikethrough{text-decoration:line-through}.xterm-screen .xterm-decoration-container .xterm-decoration{z-index:6;position:absolute}.xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer{z-index:7}.xterm-decoration-overview-ruler{z-index:8;position:absolute;top:0;right:0;pointer-events:none}.xterm-decoration-top{z-index:2;position:relative}", L = globalThis.LingXi && globalThis.LingXi.vue;
 if (!L) throw new Error("插件需要宿主 Vue 运行时：globalThis.LingXi.vue 不可用");
 L.BaseTransition;
@@ -261,7 +261,7 @@ const mt = ["title"], St = {
       type: "button",
       class: ee(H.$style.card),
       "data-testid": "new-tab-open-terminal",
-      title: re(ie)("terminalPlugin.newTabCardTooltip", void 0, "终端：在右侧预览面板打开本机 shell"),
+      title: re(ie)("terminalPlugin.newTabCardTooltip", void 0, "终端：在预览面板中打开本地终端"),
       onClick: j
     }, [
       te(
@@ -301,7 +301,7 @@ const mt = ["title"], St = {
             {
               class: ee(H.$style.desc)
             },
-            ce(re(ie)("terminalPlugin.newTabCardDesc", void 0, "打开本机 PowerShell 或命令提示符，以你的用户权限执行")),
+            ce(re(ie)("terminalPlugin.newTabCardDesc", void 0, "在预览面板中打开本地交互式终端")),
             3
             /* TEXT, CLASS */
           )
@@ -7236,7 +7236,7 @@ function es(P) {
       priority: 10,
       component: Ie(Bi)
     }),
-    // 排在设计原型（priority 10）之后：卡片按优先级升序排，终端属于「顺手要用」的那类入口
+    // 卡片按优先级升序排，终端属于「顺手要用」的那类入口
     P.slots.contribute("preview.newTab.cards", {
       key: "terminal-card",
       priority: 20,
@@ -7245,7 +7245,7 @@ function es(P) {
     P.commands.register({
       key: "lingxi-terminal.open",
       name: "terminal",
-      desc: ie("terminalPlugin.commandDesc", void 0, "在右侧预览面板打开本机终端"),
+      desc: ie("terminalPlugin.commandDesc", void 0, "在预览面板中打开本地终端"),
       // 菜单图标：终端提示符形状（1024 视框），宿主按 currentColor 填充
       icon: ["M469.333333 512l-301.696 301.696-60.330666-60.330667L348.672 512 107.306667 270.634667 167.637333 210.346667 469.290667 512z m0 298.666667h426.666667v85.333333H469.333333v-85.333333z"],
       run: () => {

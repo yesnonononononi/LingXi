@@ -5,7 +5,7 @@ import {t} from './i18n';
 import {createTerminal} from './terminals';
 
 /**
- * 新标签页上的「终端」入口卡片，和「设计原型」并排。
+ * 新标签页上的「终端」入口卡片。
  *
  * <p>卡片由插件贡献：插件停用后卡片跟着消失，不会留下点了没反应的死入口。
  * 点的时候用 `replaceKey` 顶掉当前这张空白页，用户看到的是原地变成终端，而不是又多开一页；
@@ -25,7 +25,7 @@ function open(): void {
     type="button"
     :class="$style.card"
     data-testid="new-tab-open-terminal"
-    :title="t('terminalPlugin.newTabCardTooltip', undefined, '终端：在右侧预览面板打开本机 shell')"
+    :title="t('terminalPlugin.newTabCardTooltip', undefined, '终端：在预览面板中打开本地终端')"
     @click="open"
   >
     <span :class="$style.icon">
@@ -35,7 +35,7 @@ function open(): void {
     </span>
     <span :class="$style.meta">
       <span :class="$style.title">{{ t('terminalPlugin.newTabCardTitle', undefined, '终端') }}</span>
-      <span :class="$style.desc">{{ t('terminalPlugin.newTabCardDesc', undefined, '打开本机 PowerShell 或命令提示符，以你的用户权限执行') }}</span>
+      <span :class="$style.desc">{{ t('terminalPlugin.newTabCardDesc', undefined, '在预览面板中打开本地交互式终端') }}</span>
     </span>
   </button>
 </template>

@@ -69,7 +69,7 @@ export interface PreviewPanelActions {
   readonly createNewTab: () => void;
   readonly sendToChat: (payload: {readonly prompt: string; readonly files?: File[]; readonly autoSend?: boolean}) => void;
   readonly openTab: (payload: {
-    readonly type: 'url' | 'page' | 'design' | 'files';
+    readonly type: 'url' | 'page' | 'files';
     readonly tabId: string;
     readonly url?: string;
   }) => void;

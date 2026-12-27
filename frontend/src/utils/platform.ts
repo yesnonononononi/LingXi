@@ -6,7 +6,6 @@
  */
 
 import type {
-  DesignDocumentWriteRequest,
   FilePreviewIpcRequest,
   FilePreviewPayload,
   MentionFileReadRequest,
@@ -312,8 +311,6 @@ export interface DesktopAPI {
   openSessionAttachment?: (request: SessionAttachmentOpenRequest) => Promise<NativeFileResult<SessionAttachmentOpenResult>>;
   /** 只把会话文件附件落到本机临时目录并返回绝对路径，不调起任何系统程序。 */
   materializeSessionAttachment?: (request: SessionAttachmentOpenRequest) => Promise<NativeFileResult<{ path: string }>>;
-  /** 设计原型落盘：路径必须是工作区内 `.lingxi/design/*.html`。 */
-  writeDesignDocument?: (request: DesignDocumentWriteRequest) => Promise<NativeFileResult<{ path: string; size: number }>>;
   onFileChanged?: (callback: (change: { watchId: string }) => void) => () => void;
   selectDirectory: () => Promise<string | null>;
   selectFile?: () => Promise<string | null>;
@@ -357,17 +354,6 @@ export interface DesktopAPI {
   desktopBehavior?: DesktopBehaviorAPI;
   /** 插件 MCP 网关通道。Web 端为 undefined，调用方需判空。 */
   pluginMcp?: DesktopPluginMcpAPI;
-  /** Design 画布本地 MCP 桥接通道（响应主进程状态读取与批注解决指令）。Web 端为 undefined。 */
-  designMcp?: {
-    onRequest: (callback: (payload: { requestId: string; action: string; payload?: Record<string, unknown> }) => void) => () => void;
-    /**
-     * 响应回执。
-     *
-     * <p>`code` 是给工具层的分支码（如 `TARGET_NOT_FOUND`）：主进程会把字符串型 code 原样带给调用方，
-     * 工具层据此区分「批注不存在」与「画布不可用」，比字符串匹配 error 文案可靠。</p>
-     */
-    respond: (payload: { requestId: string; ok: boolean; data?: unknown; code?: string; error?: string }) => void;
-  };
   /** 后端启动状态与失败归因（桌面端）。Web 端为 undefined，调用方需判空。 */
   backendBoot?: DesktopBackendBootAPI;
   /** 自动更新（桌面端打包态可用）。Web 端为 undefined，调用方需判空。 */

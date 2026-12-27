@@ -397,15 +397,13 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     showPreviewPanel();
   };
 
-  const handleNewTabAction = (payload: { type: 'url' | 'page' | 'design' | 'files'; tabId: string; url?: string }): void => {
-    // `design` 这类能力已整块搬进插件：谁开标签由插件决定（含 replaceKey 顶掉空白页），
-    // 宿主只把卡片点击转成事件；没有插件接管时这里什么都不做，也不会留一个假画布。
+  const handleNewTabAction = (payload: { type: 'url' | 'page' | 'files'; tabId: string; url?: string }): void => {
+    // 宿主先把卡片点击转成事件，允许插件接管打开逻辑（含 replaceKey 顶掉空白页）。
     if (globalEventBus.bail('preview/new-tab', payload)) return;
     if (payload.type === 'files') {
       openFileTree();
       return;
     }
-    if (payload.type === 'design') return;
     openPageFromNewTab(payload.tabId, payload.type === 'url' ? payload.url : undefined);
   };
 

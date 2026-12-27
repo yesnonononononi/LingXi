@@ -1,6 +1,6 @@
-//! 内置浏览器与 Design 画布 MCP 服务。
+//! 内置浏览器 MCP 服务。
 //!
-//! 复用 `mcp_server::LoopbackMcpServer` 暴露 13 个浏览器自动化工具 + 3 个 Design 画布工具，
+//! 复用 `mcp_server::LoopbackMcpServer` 暴露 13 个浏览器自动化工具，
 //! 页面 DOM 脚本直接内嵌 `src-tauri/page-scripts/*.js` 保持单真源，所有页面交互与截图均走 WebView2 CDP。
 
 use std::path::{Path, PathBuf};
@@ -12,7 +12,6 @@ use serde_json::{json, Map, Value};
 use tauri::AppHandle;
 use uuid::Uuid;
 
-use crate::design_mcp::DesignMcpBridge;
 use crate::mcp_server::{LoopbackMcpServer, LoopbackMcpStatus, McpToolDefinition};
 use crate::project_page::{
     normalize_target_url, AgentCursorMove, ProjectPageManager, TabMeta,
@@ -47,20 +46,17 @@ pub struct BrowserMcpManager {
 struct BrowserMcpContext {
     app: AppHandle,
     project_page: Arc<ProjectPageManager>,
-    design_mcp: Arc<DesignMcpBridge>,
 }
 
 impl BrowserMcpManager {
     pub fn new(
         app: AppHandle,
         project_page: Arc<ProjectPageManager>,
-        design_mcp: Arc<DesignMcpBridge>,
     ) -> Self {
         let tools = Arc::new(RwLock::new(build_tool_definitions()));
         let ctx = BrowserMcpContext {
             app,
             project_page,
-            design_mcp,
         };
         let invoke = Arc::new(move |name: String, args: Value| {
             let ctx_clone = ctx.clone();
@@ -287,9 +283,6 @@ fn dispatch_tool<'a>(
             "browser_evaluate" => tool_evaluate(ctx, &args).await,
             "browser_press_key" => tool_press_key(ctx, &args).await,
             "browser_batch" => tool_batch(ctx, &args).await,
-            "design_get_state" => tool_design_get_state(ctx).await,
-            "design_capture" => tool_design_capture(ctx, &args).await,
-            "design_resolve_comment" => tool_design_resolve_comment(ctx, &args).await,
             _ => Err(tool_err("INVALID_ARGUMENT", format!("未知 MCP 工具：{name}"))),
         }
     })
@@ -2649,49 +2642,7 @@ async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
 }
 
 // =============================================================================
-// Design 画布工具实现
-// =============================================================================
-
-async fn tool_design_get_state(ctx: &BrowserMcpContext) -> Result<Value, String> {
-    ctx.design_mcp
-        .get_state(&ctx.app)
-        .await
-        .map_err(|e| tool_err(e.code.as_deref().unwrap_or("DESIGN_UNAVAILABLE"), e.message))
-}
-
-async fn tool_design_capture(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
-    let full_page = arg_bool(args, "fullPage", false);
-    let save_dir = arg_str(args, "saveDir");
-    let save_dir_opt = if save_dir.is_empty() {
-        None
-    } else {
-        Some(save_dir.as_str())
-    };
-    ctx.design_mcp
-        .capture(&ctx.app, args.get("viewports"), full_page, save_dir_opt)
-        .await
-        .map_err(|e| tool_err(e.code.as_deref().unwrap_or("DESIGN_UNAVAILABLE"), e.message))
-}
-
-async fn tool_design_resolve_comment(
-    ctx: &BrowserMcpContext,
-    args: &Value,
-) -> Result<Value, String> {
-    let comment_id = arg_str(args, "commentId");
-    let all = arg_bool(args, "all", false);
-    let cid = if comment_id.is_empty() {
-        None
-    } else {
-        Some(comment_id.as_str())
-    };
-    ctx.design_mcp
-        .resolve_comment(&ctx.app, cid, all)
-        .await
-        .map_err(|e| tool_err(e.code.as_deref().unwrap_or("DESIGN_UNAVAILABLE"), e.message))
-}
-
-// =============================================================================
-// 16 个内置浏览器（13）与 Design 画布（3）MCP 工具定义
+// 13 个内置浏览器 MCP 工具定义
 // =============================================================================
 
 fn dialog_action_schema() -> Value {
@@ -2968,44 +2919,6 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
                     "tabId": { "type": "string" }
                 },
                 "required": ["actions"]
-            }),
-        },
-        McpToolDefinition {
-            name: "design_get_state".to_string(),
-            description: "Read the active Design Canvas state: bound workspace HTML file path, current viewport, selected element selector & computed layout/style summary, CSS tweak variables, and unresolved design comments.".to_string(),
-            input_schema: json!({ "type": "object", "properties": {} }),
-        },
-        McpToolDefinition {
-            name: "design_capture".to_string(),
-            description: "Capture rendered PNG screenshots of the active Design Canvas across one or more viewports (defaults to desktop 1280x800 and mobile 390x844) for visual self-check after editing.".to_string(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "viewports": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "name": { "type": "string" },
-                                "width": { "type": "integer", "minimum": 320, "maximum": 2560 },
-                                "height": { "type": "integer", "minimum": 400, "maximum": 2400 }
-                            }
-                        }
-                    },
-                    "fullPage": { "type": "boolean" },
-                    "saveDir": { "type": "string" }
-                }
-            }),
-        },
-        McpToolDefinition {
-            name: "design_resolve_comment".to_string(),
-            description: "Mark a Design Canvas comment (by commentId) or all unresolved comments (all: true) as resolved after applying design changes.".to_string(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "commentId": { "type": "string" },
-                    "all": { "type": "boolean" }
-                }
             }),
         },
     ]

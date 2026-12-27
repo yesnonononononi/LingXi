@@ -309,14 +309,14 @@ test('新标签页卡片 list 槽位：插件声明自己的入口卡片，宿�
   declarePreviewPanelSlots(globalSlotRegistry);
 
   let seen: PreviewNewTabCardOwner | null = null;
-  const DesignCard = defineComponent({
+  const SampleCard = defineComponent({
     props: {tabId: {type: String, required: true}},
     setup(props) {
       seen = props as unknown as PreviewNewTabCardOwner;
       return () => h('i', `card:${props.tabId}`);
     },
   });
-  globalSlotRegistry.contribute('preview.newTab.cards', {key: 'design', component: DesignCard} as never, 'p1');
+  globalSlotRegistry.contribute('preview.newTab.cards', {key: 'sample', component: SampleCard} as never, 'p1');
 
   render(
     h(SlotOutlet, {name: 'preview.newTab.cards', kind: 'list', owner: {isDark: false, tabId: 'new-3'}}),

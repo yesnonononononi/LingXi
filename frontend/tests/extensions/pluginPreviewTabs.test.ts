@@ -136,33 +136,33 @@ test('组合函数：插件不带 replaceKey 开标签时，当前空白新标�
   assert.equal(host.activeTabKey.value, blank.key);
 
   // 命令面板/插件内部直接 open，不会带 replaceKey —— 但用户眼前明明是一张空白页
-  openPluginTab('plugin.a', {id: 'canvas-1', title: '设计原型'});
+  openPluginTab('plugin.a', {id: 'pane-1', title: '插件视图'});
   await nextTick();
 
   assert.deepEqual(
     host.unifiedTabs.value.map(item => item.key),
-    ['plugin:plugin.a:canvas-1'],
+    ['plugin:plugin.a:pane-1'],
     '空白新标签页必须被顶掉，不能在它旁边再开一张',
   );
-  assert.equal(host.activeTabKey.value, 'plugin:plugin.a:canvas-1');
+  assert.equal(host.activeTabKey.value, 'plugin:plugin.a:pane-1');
 });
 
 test('组合函数：当前不是空白页时不抢别人的标签位（插件照常新开一张）', async () => {
   const host = buildTabsHost();
   host.createNewTab();
   await nextTick();
-  openPluginTab('plugin.a', {id: 'canvas-1', title: '设计原型'});
+  openPluginTab('plugin.a', {id: 'pane-1', title: '插件视图'});
   await nextTick();
 
   // 现在激活的是插件页：第二个插件标签只能新开，不能把前一张顶掉
-  openPluginTab('plugin.a', {id: 'canvas-2', title: '设计原型'});
+  openPluginTab('plugin.a', {id: 'pane-2', title: '插件视图'});
   await nextTick();
   assert.deepEqual(
     host.unifiedTabs.value.map(item => item.key),
-    ['plugin:plugin.a:canvas-1', 'plugin:plugin.a:canvas-2'],
+    ['plugin:plugin.a:pane-1', 'plugin:plugin.a:pane-2'],
     '标签体自己不能被后来者顶掉',
   );
-  assert.equal(host.activeTabKey.value, 'plugin:plugin.a:canvas-2');
+  assert.equal(host.activeTabKey.value, 'plugin:plugin.a:pane-2');
 });
 
 test('组合函数：replaceKey 顶掉指定的新标签页（不是并排多开）', async () => {
@@ -172,12 +172,12 @@ test('组合函数：replaceKey 顶掉指定的新标签页（不是并排多开
   const orphan = host.unifiedTabs.value.find(item => item.kind === 'new');
   assert.ok(orphan, '先要有宿主自己建的新标签页');
 
-  openPluginTab('plugin.a', {id: 'canvas', title: '设计画布', replaceKey: orphan.key});
+  openPluginTab('plugin.a', {id: 'pane', title: '插件面板', replaceKey: orphan.key});
   await nextTick();
 
   const keys = host.unifiedTabs.value.map(item => item.key);
-  assert.deepEqual(keys, ['plugin:plugin.a:canvas'], '新标签页必须被顶掉，而不是并排多开一个');
-  assert.equal(host.activeTabKey.value, 'plugin:plugin.a:canvas');
+  assert.deepEqual(keys, ['plugin:plugin.a:pane'], '新标签页必须被顶掉，而不是并排多开一个');
+  assert.equal(host.activeTabKey.value, 'plugin:plugin.a:pane');
   assert.equal(pluginPanelTabs[0]?.replaceKey, undefined, 'replaceKey 只属于那一次打开，不该留在标签实体上');
 });
 

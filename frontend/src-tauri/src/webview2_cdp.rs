@@ -2,7 +2,7 @@
 //!
 //! 基于 `ICoreWebView2::CallDevToolsProtocolMethod` 与 `GetDevToolsProtocolEventReceiver`
 //! 提供脚本求值、视口/整页截图、键鼠输入派发与控制台/网络事件监听，
-//! 同时服务于内嵌浏览器（`project_page` / `browser_mcp`）和 Design 画布离屏截图。
+//! 服务于内嵌浏览器（`project_page` / `browser_mcp`）。
 
 use std::collections::{HashMap, VecDeque};
 use std::io::Cursor;
