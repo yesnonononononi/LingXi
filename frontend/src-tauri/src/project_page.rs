@@ -243,6 +243,13 @@ struct TabRecord {
     first_paint_ready: bool,
     applied_visible: Option<bool>,
     applied_bounds: Option<(f64, f64, f64, f64)>,
+    /// 子 WebView2 当前是否包含 HTML5 全屏元素（会由 `tauri-runtime-wry` 带动主窗口切入无边框全屏）。
+    ///
+    /// - 置位：子 WebView2 `ContainsFullScreenElementChanged` 回调在 `contains == true` 且标签可见时置 `true`。
+    /// - 清除：同回调在 `contains == false` 时置 `false`；`apply_layout` 隐藏该标签时主动退出页面全屏并清零；
+    ///   标签关闭或批量销毁时随记录移除并复原主窗口全屏态。
+    /// - 清不掉的影响：标签关闭时记录直接移除；隐藏时同步清零并调用幂等的 `set_fullscreen(false)` 复位主窗口。
+    is_fullscreen: bool,
     url: String,
     title: String,
     favicon: String,
@@ -552,12 +559,12 @@ impl ProjectPageManager {
         app: &AppHandle,
         request: ProjectPageLayoutRequest,
     ) -> ProjectPageIpcResult<Value> {
-        let mut stale_labels = Vec::new();
+        let mut stale = StaleTabsCleanup::default();
         {
             let Ok(mut guard) = self.inner.lock() else {
                 return ProjectPageIpcResult::err("页面预览状态锁异常");
             };
-            if let Err(msg) = check_generation(&mut guard, request.generation, &mut stale_labels) {
+            if let Err(msg) = check_generation(&mut guard, request.generation, &mut stale) {
                 return ProjectPageIpcResult::err(msg);
             }
             guard.layout = Some(LayoutState {
@@ -568,7 +575,7 @@ impl ProjectPageManager {
                 height: request.bounds.height.max(0.0),
             });
         }
-        destroy_webviews(app, stale_labels);
+        destroy_webviews(app, stale.labels, stale.exit_fullscreen);
         if !request.visible {
             self.hide_bookmarks_overlay(app);
         }
@@ -581,16 +588,16 @@ impl ProjectPageManager {
         app: &AppHandle,
         request: ProjectPageCommandRequest,
     ) -> ProjectPageIpcResult<Value> {
-        let mut stale_labels = Vec::new();
+        let mut stale = StaleTabsCleanup::default();
         {
             let Ok(mut guard) = self.inner.lock() else {
                 return ProjectPageIpcResult::err("页面预览状态锁异常");
             };
-            if let Err(msg) = check_generation(&mut guard, request.generation, &mut stale_labels) {
+            if let Err(msg) = check_generation(&mut guard, request.generation, &mut stale) {
                 return ProjectPageIpcResult::err(msg);
             }
         }
-        destroy_webviews(app, stale_labels);
+        destroy_webviews(app, stale.labels, stale.exit_fullscreen);
 
         match request.action.as_str() {
             "sync" => {
@@ -633,7 +640,7 @@ impl ProjectPageManager {
                 let Some(tab_id) = request.tab_id.as_deref().filter(|s| !s.is_empty()) else {
                     return ProjectPageIpcResult::err("网页标签已关闭，请重新打开");
                 };
-                let removed = {
+                let (removed, exit_fullscreen) = {
                     let Ok(mut guard) = self.inner.lock() else {
                         return ProjectPageIpcResult::err("页面预览状态锁异常");
                     };
@@ -649,12 +656,11 @@ impl ProjectPageManager {
                             .map(|t| t.id.clone())
                             .unwrap_or_default();
                     }
-                    removed
+                    let exit_fullscreen =
+                        exit_fullscreen_after_removal(std::slice::from_ref(&removed), &guard);
+                    (removed, exit_fullscreen)
                 };
-                removed.resume_notify.notify_waiters();
-                if removed.webview_created {
-                    destroy_webviews(app, vec![removed.label]);
-                }
+                destroy_webviews(app, take_removed_labels(vec![removed]), exit_fullscreen);
             }
             "navigate" => {
                 let raw_url = request.url.as_deref().unwrap_or("");
@@ -896,25 +902,19 @@ impl ProjectPageManager {
                 return ProjectPageIpcResult::ok(payload);
             }
             "close" => {
-                let removed_tabs: Vec<TabRecord> = {
+                let (removed_tabs, exit_fullscreen) = {
                     let Ok(mut guard) = self.inner.lock() else {
                         return ProjectPageIpcResult::err("页面预览状态锁异常");
                     };
-                    let drained = guard.tabs.drain(..).collect();
+                    let drained: Vec<TabRecord> = guard.tabs.drain(..).collect();
                     guard.active_tab_id.clear();
                     guard.closed = true;
                     guard.layout = None;
-                    drained
+                    let exit_fullscreen = exit_fullscreen_after_removal(&drained, &guard);
+                    (drained, exit_fullscreen)
                 };
-                let mut labels = Vec::new();
-                for t in removed_tabs {
-                    t.resume_notify.notify_waiters();
-                    if t.webview_created {
-                        labels.push(t.label);
-                    }
-                }
                 self.destroy_bookmarks_overlay(app);
-                destroy_webviews(app, labels);
+                destroy_webviews(app, take_removed_labels(removed_tabs), exit_fullscreen);
             }
             _ => return ProjectPageIpcResult::err("不支持此网页标签操作"),
         }
@@ -925,25 +925,19 @@ impl ProjectPageManager {
     }
 
     pub fn close_all(&self, app: &AppHandle) {
-        let removed_tabs: Vec<TabRecord> = {
+        let (removed_tabs, exit_fullscreen) = {
             let Ok(mut guard) = self.inner.lock() else {
                 return;
             };
-            let drained = guard.tabs.drain(..).collect();
+            let drained: Vec<TabRecord> = guard.tabs.drain(..).collect();
             guard.active_tab_id.clear();
             guard.closed = true;
             guard.layout = None;
-            drained
+            let exit_fullscreen = exit_fullscreen_after_removal(&drained, &guard);
+            (drained, exit_fullscreen)
         };
-        let mut labels = Vec::new();
-        for t in removed_tabs {
-            t.resume_notify.notify_waiters();
-            if t.webview_created {
-                labels.push(t.label);
-            }
-        }
         self.destroy_bookmarks_overlay(app);
-        destroy_webviews(app, labels);
+        destroy_webviews(app, take_removed_labels(removed_tabs), exit_fullscreen);
     }
 
     // =========================================================================
@@ -1209,7 +1203,7 @@ impl ProjectPageManager {
         tab_id: &str,
         session_id: &str,
     ) -> Result<ProjectPageStateDto, String> {
-        let removed = {
+        let (removed, exit_fullscreen) = {
             let Ok(mut guard) = self.inner.lock() else {
                 return Err("页面预览状态锁异常".to_string());
             };
@@ -1226,12 +1220,11 @@ impl ProjectPageManager {
                     .map(|t| t.id.clone())
                     .unwrap_or_default();
             }
-            removed
+            let exit_fullscreen =
+                exit_fullscreen_after_removal(std::slice::from_ref(&removed), &guard);
+            (removed, exit_fullscreen)
         };
-        removed.resume_notify.notify_waiters();
-        if removed.webview_created {
-            destroy_webviews(app, vec![removed.label]);
-        }
+        destroy_webviews(app, take_removed_labels(vec![removed]), exit_fullscreen);
         self.apply_layout(app);
         Ok(self.publish(app))
     }
@@ -1691,6 +1684,7 @@ impl ProjectPageManager {
             first_paint_ready: false,
             applied_visible: None,
             applied_bounds: None,
+            is_fullscreen: false,
             url: initial_url.unwrap_or("").to_string(),
             title: String::new(),
             favicon: String::new(),
@@ -2027,6 +2021,13 @@ impl ProjectPageManager {
         apply_webview2_devtools_to_webview(&wv, runtime_settings.allow_devtools);
         apply_webview2_color_scheme_to_webview(&wv, &theme_mode);
         dispatch_emulated_color_scheme_async(app, label.to_string(), theme_mode);
+        attach_fullscreen_handler(
+            &wv,
+            Arc::clone(&self.inner),
+            tab_id.to_string(),
+            label.to_string(),
+            app.clone(),
+        );
         {
             let inner_timeout = Arc::clone(&self.inner);
             let settings_timeout = Arc::clone(&self.browser_settings);
@@ -2199,98 +2200,84 @@ impl ProjectPageManager {
     }
 
     fn apply_layout(&self, app: &AppHandle) {
-        type TabLayoutItem = (
-            String,
-            String,
-            bool,
-            bool,
-            bool,
-            Option<bool>,
-            Option<(f64, f64, f64, f64)>,
-        );
-        let snapshot: Option<(LayoutState, String, Vec<TabLayoutItem>)> =
-            self.inner.lock().ok().map(|g| {
-                let layout = g.layout.clone().unwrap_or(LayoutState {
-                    visible: false,
-                    x: 0.0,
-                    y: 0.0,
-                    width: 0.0,
-                    height: 0.0,
-                });
-                let tabs = g
-                    .tabs
-                    .iter()
-                    .map(|t| {
-                        (
-                            t.id.clone(),
-                            t.label.clone(),
-                            !t.url.is_empty(),
-                            t.webview_created,
-                            t.first_paint_ready,
-                            t.applied_visible,
-                            t.applied_bounds,
-                        )
-                    })
-                    .collect();
-                (layout, g.active_tab_id.clone(), tabs)
+        let (bounds, plan) = {
+            let Ok(mut guard) = self.inner.lock() else {
+                return;
+            };
+            let layout = guard.layout.clone().unwrap_or(LayoutState {
+                visible: false,
+                x: 0.0,
+                y: 0.0,
+                width: 0.0,
+                height: 0.0,
             });
-
-        let Some((layout, active_id, tabs)) = snapshot else {
-            return;
+            let bounds = (layout.x, layout.y, layout.width, layout.height);
+            let visible_id = resolve_visible_tab_id(&guard).map(str::to_string);
+            let plan = plan_tab_layout(&mut guard.tabs, visible_id.as_deref(), bounds);
+            (bounds, plan)
         };
 
-        let has_area = layout.visible && layout.width > 1.0 && layout.height > 1.0;
-        let target_bounds = (layout.x, layout.y, layout.width, layout.height);
-        let mut applied_updates: Vec<(String, bool, Option<(f64, f64, f64, f64)>)> = Vec::new();
-
-        for (tab_id, label, has_url, created, first_paint_ready, prev_visible, prev_bounds) in tabs {
-            if !created {
-                continue;
-            }
-            let Some(wv) = app.get_webview(&label) else {
-                continue;
-            };
-            let should_show = has_area && tab_id == active_id && has_url && first_paint_ready;
-            if should_show {
-                let pos_changed = prev_bounds
-                    .map(|(px, py, _, _)| (px - layout.x).abs() > 0.5 || (py - layout.y).abs() > 0.5)
-                    .unwrap_or(true);
-                let size_changed = prev_bounds
-                    .map(|(_, _, pw, ph)| {
-                        (pw - layout.width).abs() > 0.5 || (ph - layout.height).abs() > 0.5
-                    })
-                    .unwrap_or(true);
-                if pos_changed {
-                    let _ = wv.set_position(LogicalPosition::new(layout.x, layout.y));
+        let mut applied: Vec<(String, bool, Option<(f64, f64, f64, f64)>)> = Vec::new();
+        for action in plan.actions {
+            match action {
+                TabLayoutAction::Show {
+                    id,
+                    label,
+                    position,
+                    size,
+                    already_shown,
+                } => {
+                    let Some(wv) = app.get_webview(&label) else {
+                        continue;
+                    };
+                    if let Some((x, y)) = position {
+                        let _ = wv.set_position(LogicalPosition::new(x, y));
+                    }
+                    if let Some((w, h)) = size {
+                        let _ = wv.set_size(LogicalSize::new(w, h));
+                    }
+                    if !already_shown {
+                        let _ = wv.show();
+                    }
+                    applied.push((id, true, Some(bounds)));
                 }
-                if size_changed {
-                    let _ = wv.set_size(LogicalSize::new(layout.width, layout.height));
-                }
-                if prev_visible != Some(true) {
-                    let _ = wv.show();
-                }
-                if pos_changed || size_changed || prev_visible != Some(true) {
-                    applied_updates.push((tab_id, true, Some(target_bounds)));
-                }
-            } else {
-                // 仅隐藏子 WebView2，不缩到 1x1 也不移出屏外：保留原有合成表面与排版，
-                // 避免恢复显示时重新分配 DirectComposition 表面并重排导致白闪。
-                if prev_visible != Some(false) {
-                    let _ = wv.hide();
-                    applied_updates.push((tab_id, false, prev_bounds));
+                TabLayoutAction::Hide {
+                    id,
+                    label,
+                    already_hidden,
+                    exit_dom_fullscreen,
+                } => {
+                    let Some(wv) = app.get_webview(&label) else {
+                        continue;
+                    };
+                    if exit_dom_fullscreen {
+                        release_dom_fullscreen(&wv);
+                    }
+                    // 仅隐藏子 WebView2，不缩到 1x1 也不移出屏外：保留原有合成表面与排版，
+                    // 避免恢复显示时重新分配 DirectComposition 表面并重排导致白闪。
+                    if !already_hidden {
+                        let _ = wv.hide();
+                    }
+                    applied.push((id, false, None));
                 }
             }
         }
 
-        if !applied_updates.is_empty() {
+        if !applied.is_empty() {
             if let Ok(mut guard) = self.inner.lock() {
-                for (tab_id, vis, bounds) in applied_updates {
-                    if let Some(tab) = guard.tabs.iter_mut().find(|t| t.id == tab_id) {
-                        tab.applied_visible = Some(vis);
+                for (tab_id, visible, bounds) in applied {
+                    let Some(tab) = guard.tabs.iter_mut().find(|t| t.id == tab_id) else {
+                        continue;
+                    };
+                    tab.applied_visible = Some(visible);
+                    if bounds.is_some() {
                         tab.applied_bounds = bounds;
                     }
                 }
             }
+        }
+        if plan.exit_main_fullscreen {
+            exit_main_window_fullscreen(app);
         }
     }
 
@@ -2551,10 +2538,235 @@ fn publish_state(inner: &Arc<Mutex<SessionState>>, app: &AppHandle) -> ProjectPa
     dto
 }
 
+#[derive(Default)]
+struct StaleTabsCleanup {
+    labels: Vec<String>,
+    exit_fullscreen: bool,
+}
+
+/// 解析当前应显示的子浏览器标签页：布局可见且区域有效、该标签为活动页且已完成首屏。
+///
+/// `apply_layout` 的显示/隐藏与全屏事件归属判定共用此唯一判据。
+fn resolve_visible_tab_id(state: &SessionState) -> Option<&str> {
+    let layout = state.layout.as_ref()?;
+    if !layout.visible || layout.width <= 1.0 || layout.height <= 1.0 {
+        return None;
+    }
+    state
+        .tabs
+        .iter()
+        .find(|t| t.id == state.active_tab_id && !t.url.is_empty() && t.first_paint_ready)
+        .map(|t| t.id.as_str())
+}
+
+/// 处理子 WebView2 上报的 `ContainsFullScreenElementChanged` 状态变化。
+///
+/// 返回 `true` 表示该全屏请求落在应显示标签之外的页面（已隐藏或已移除），
+/// 必须立即撤回 `tauri-runtime-wry` 刚投递的主窗口 `SetFullscreen(true)` 并让页面退出 DOM 全屏。
+fn apply_tab_fullscreen_event(
+    state: &mut SessionState,
+    tab_id: &str,
+    contains_fullscreen: bool,
+) -> bool {
+    let Some(idx) = state.tabs.iter().position(|t| t.id == tab_id) else {
+        return contains_fullscreen;
+    };
+    let owns_main_fullscreen = resolve_visible_tab_id(state) == Some(tab_id);
+    state.tabs[idx].is_fullscreen = contains_fullscreen && owns_main_fullscreen;
+    contains_fullscreen && !owns_main_fullscreen
+}
+
+/// 判断移除一批标签页后是否需要退出主窗口全屏态。
+///
+/// 被移除的标签页里确有全屏页，且剩余标签里应显示的那一个不在全屏态时才退出。
+/// 主窗口全屏态只有一份，主 WebView 自身触发的全屏无法与子浏览器区分，退出时会一并被取消。
+fn exit_fullscreen_after_removal(removed: &[TabRecord], state: &SessionState) -> bool {
+    if !removed.iter().any(|t| t.is_fullscreen) {
+        return false;
+    }
+    match resolve_visible_tab_id(state) {
+        Some(id) => !state.tabs.iter().any(|t| t.id == id && t.is_fullscreen),
+        None => true,
+    }
+}
+
+/// `apply_layout` 对单个子视图的动作。
+enum TabLayoutAction {
+    /// 显示子视图；`position`/`size` 为 `Some` 时先移动或缩放，`already_shown` 表示当前已显示。
+    Show {
+        id: String,
+        label: String,
+        position: Option<(f64, f64)>,
+        size: Option<(f64, f64)>,
+        already_shown: bool,
+    },
+    /// 隐藏子视图；`exit_dom_fullscreen` 为真时须在隐藏前让页面退出 DOM 全屏。
+    Hide {
+        id: String,
+        label: String,
+        already_hidden: bool,
+        exit_dom_fullscreen: bool,
+    },
+}
+
+/// 一次布局的完整执行计划。
+struct TabLayoutPlan {
+    actions: Vec<TabLayoutAction>,
+    exit_main_fullscreen: bool,
+}
+
+/// 计算一次布局的全部动作，并就地结清被隐藏标签页的全屏标记。
+fn plan_tab_layout(
+    tabs: &mut [TabRecord],
+    visible_id: Option<&str>,
+    bounds: (f64, f64, f64, f64),
+) -> TabLayoutPlan {
+    let (x, y, width, height) = bounds;
+    let mut actions = Vec::new();
+    let mut exit_main_fullscreen = false;
+    for tab in tabs.iter_mut() {
+        if !tab.webview_created {
+            continue;
+        }
+        if Some(tab.id.as_str()) == visible_id {
+            let prev = tab.applied_bounds;
+            let position = match prev {
+                Some((px, py, _, _)) if (px - x).abs() <= 0.5 && (py - y).abs() <= 0.5 => None,
+                _ => Some((x, y)),
+            };
+            let size = match prev {
+                Some((_, _, pw, ph)) if (pw - width).abs() <= 0.5 && (ph - height).abs() <= 0.5 => {
+                    None
+                }
+                _ => Some((width, height)),
+            };
+            actions.push(TabLayoutAction::Show {
+                id: tab.id.clone(),
+                label: tab.label.clone(),
+                position,
+                size,
+                already_shown: tab.applied_visible == Some(true),
+            });
+            continue;
+        }
+        // 隐藏中的子 WebView2 不会补发退出全屏事件：隐藏前须退出页面 DOM 全屏并结清全屏标记。
+        let exit_dom_fullscreen = tab.is_fullscreen;
+        tab.is_fullscreen = false;
+        exit_main_fullscreen |= exit_dom_fullscreen;
+        actions.push(TabLayoutAction::Hide {
+            id: tab.id.clone(),
+            label: tab.label.clone(),
+            already_hidden: tab.applied_visible == Some(false),
+            exit_dom_fullscreen,
+        });
+    }
+    let visible_still_fullscreen = visible_id
+        .map(|id| tabs.iter().any(|t| t.id == id && t.is_fullscreen))
+        .unwrap_or(false);
+    TabLayoutPlan {
+        actions,
+        exit_main_fullscreen: exit_main_fullscreen && !visible_still_fullscreen,
+    }
+}
+
+/// 结束被移除标签页的等待者并收集待销毁的子视图 label。
+fn take_removed_labels(removed: Vec<TabRecord>) -> Vec<String> {
+    let mut labels = Vec::new();
+    for tab in removed {
+        tab.resume_notify.notify_waiters();
+        if tab.webview_created {
+            labels.push(tab.label);
+        }
+    }
+    labels
+}
+
+const SCRIPT_EXIT_FULLSCREEN: &str =
+    "if (document.fullscreenElement && typeof document.exitFullscreen === 'function') { document.exitFullscreen().catch(function(){}); }";
+
+fn release_dom_fullscreen(webview: &tauri::Webview) {
+    let _ = webview.eval(SCRIPT_EXIT_FULLSCREEN);
+}
+
+fn exit_main_window_fullscreen(app: &AppHandle) {
+    if let Some(main_win) = app.get_window("main") {
+        let _ = main_win.set_fullscreen(false);
+    }
+}
+
+/// 监听子 WebView2 的 HTML5 全屏状态变化。
+///
+/// `tauri-runtime-wry` 在创建每个 WebView2 时都会自动订阅 `ContainsFullScreenElementChanged`
+/// 并直接切换主窗口全屏态；但子 WebView2 被销毁或隐藏时 WebView2 不会补发 `false`，
+/// 因此这里同步记录标签全屏态，供关闭/隐藏路径及时复原主窗口与系统任务栏。
+#[cfg(windows)]
+fn attach_fullscreen_handler(
+    webview: &tauri::Webview,
+    inner: Arc<Mutex<SessionState>>,
+    tab_id: String,
+    label: String,
+    app: AppHandle,
+) {
+    use webview2_com::ContainsFullScreenElementChangedEventHandler;
+
+    let _ = webview.with_webview(move |platform_wv| {
+        let core = match unsafe { platform_wv.controller().CoreWebView2() } {
+            Ok(core) => core,
+            Err(err) => {
+                eprintln!("[project_page] 获取子视图 CoreWebView2 失败（全屏监听）：{err}");
+                return;
+            }
+        };
+        let handler = ContainsFullScreenElementChangedEventHandler::create(Box::new(
+            move |sender, _| {
+                let mut contains_fullscreen = windows::core::BOOL::default();
+                if let Some(sender) = sender {
+                    unsafe {
+                        sender.ContainsFullScreenElement(&mut contains_fullscreen)?;
+                    }
+                }
+                let revert = inner
+                    .lock()
+                    .map(|mut guard| {
+                        apply_tab_fullscreen_event(&mut guard, &tab_id, contains_fullscreen.as_bool())
+                    })
+                    .unwrap_or(false);
+                if revert {
+                    let app_for_revert = app.clone();
+                    let label_for_revert = label.clone();
+                    // 通过异步任务跨线程调用 set_fullscreen(false)，保证该消息经由事件循环代理排队在
+                    // tauri-runtime-wry 刚刚投递的 SetFullscreen(true) 之后执行。
+                    tauri::async_runtime::spawn(async move {
+                        if let Some(wv) = app_for_revert.get_webview(&label_for_revert) {
+                            release_dom_fullscreen(&wv);
+                        }
+                        exit_main_window_fullscreen(&app_for_revert);
+                    });
+                }
+                Ok(())
+            },
+        ));
+        let mut token = 0i64;
+        if let Err(err) = unsafe { core.add_ContainsFullScreenElementChanged(&handler, &mut token) } {
+            eprintln!("[project_page] 注册子视图全屏状态监听失败：{err}");
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn attach_fullscreen_handler(
+    _webview: &tauri::Webview,
+    _inner: Arc<Mutex<SessionState>>,
+    _tab_id: String,
+    _label: String,
+    _app: AppHandle,
+) {
+}
+
 fn check_generation(
     guard: &mut SessionState,
     generation: u64,
-    stale_labels: &mut Vec<String>,
+    stale: &mut StaleTabsCleanup,
 ) -> Result<(), String> {
     if generation == 0 {
         return Err("页面预览请求代次无效".to_string());
@@ -2563,12 +2775,10 @@ fn check_generation(
         return Err("页面预览请求已过期".to_string());
     }
     if generation > guard.generation {
-        for t in guard.tabs.drain(..) {
-            t.resume_notify.notify_waiters();
-            if t.webview_created {
-                stale_labels.push(t.label);
-            }
-        }
+        let removed: Vec<TabRecord> = guard.tabs.drain(..).collect();
+        let exit_fullscreen = exit_fullscreen_after_removal(&removed, guard);
+        stale.labels = take_removed_labels(removed);
+        stale.exit_fullscreen = exit_fullscreen;
         guard.active_tab_id.clear();
         guard.generation = generation;
         guard.revision = 0;
@@ -2578,12 +2788,15 @@ fn check_generation(
     Ok(())
 }
 
-fn destroy_webviews(app: &AppHandle, labels: Vec<String>) {
+fn destroy_webviews(app: &AppHandle, labels: Vec<String>, exit_fullscreen: bool) {
     for label in labels {
         webview2_cdp::clear_isolated_world(&label);
         if let Some(wv) = app.get_webview(&label) {
             let _ = wv.close();
         }
+    }
+    if exit_fullscreen {
+        exit_main_window_fullscreen(app);
     }
 }
 
@@ -3169,6 +3382,7 @@ mod tests {
             first_paint_ready: false,
             applied_visible: None,
             applied_bounds: None,
+            is_fullscreen: false,
             url: "https://example.edu/eval".to_string(),
             title: String::new(),
             favicon: String::new(),
@@ -3260,5 +3474,101 @@ mod tests {
         assert!(!tab.agent_busy);
         assert!(assert_tab_session(&tab, "s-2").is_ok());
         assert!(assert_tab_session(&tab, "").is_ok());
+    }
+
+    fn loaded_tab(id: &str) -> TabRecord {
+        let mut tab = make_test_tab(id, "", false);
+        tab.webview_created = true;
+        tab.first_paint_ready = true;
+        tab
+    }
+
+    fn make_test_state(
+        tabs: Vec<TabRecord>,
+        active_tab_id: &str,
+        layout: Option<LayoutState>,
+    ) -> SessionState {
+        SessionState {
+            generation: 1,
+            revision: 0,
+            closed: false,
+            ensure_open_sent: false,
+            active_tab_id: active_tab_id.to_string(),
+            tabs,
+            layout,
+            menu_labels: ProjectPageMenuLabels::default(),
+            pending_ctx_selection: String::new(),
+            theme_mode: "system".to_string(),
+            dark_theme: false,
+            ua_sanitization: false,
+            default_ua: Arc::new(Mutex::new(None)),
+            bookmarks_open: false,
+            bookmarks_html: String::new(),
+            bookmarks_rev: 0,
+        }
+    }
+
+    fn visible_layout() -> Option<LayoutState> {
+        Some(LayoutState {
+            visible: true,
+            x: 0.0,
+            y: 0.0,
+            width: 800.0,
+            height: 600.0,
+        })
+    }
+
+    #[test]
+    fn fullscreen_event_tracks_visible_tab_and_reverts_hidden_or_closed_tab() {
+        let mut state = make_test_state(
+            vec![loaded_tab("tab-1"), loaded_tab("tab-2")],
+            "tab-1",
+            visible_layout(),
+        );
+
+        assert!(!apply_tab_fullscreen_event(&mut state, "tab-1", true));
+        assert!(state.tabs[0].is_fullscreen);
+
+        assert!(!apply_tab_fullscreen_event(&mut state, "tab-1", false));
+        assert!(!state.tabs[0].is_fullscreen);
+
+        assert!(apply_tab_fullscreen_event(&mut state, "tab-2", true));
+        assert!(!state.tabs[1].is_fullscreen);
+
+        assert!(apply_tab_fullscreen_event(&mut state, "closed-tab", true));
+        assert!(!apply_tab_fullscreen_event(&mut state, "closed-tab", false));
+    }
+
+    #[test]
+    fn hiding_or_removing_fullscreen_tab_exits_main_window_fullscreen() {
+        // 收起侧栏/切走标签：全屏标签从显示态翻为隐藏，计划要求退出 DOM 全屏并结清标记
+        let mut tabs = vec![loaded_tab("tab-1"), loaded_tab("tab-2")];
+        tabs[0].applied_visible = Some(true);
+        tabs[0].is_fullscreen = true;
+        tabs[1].applied_visible = Some(false);
+        let plan = plan_tab_layout(&mut tabs, None, (0.0, 0.0, 800.0, 600.0));
+        assert!(plan.exit_main_fullscreen);
+        assert!(matches!(
+            plan.actions.first(),
+            Some(TabLayoutAction::Hide {
+                exit_dom_fullscreen: true,
+                ..
+            })
+        ));
+        assert!(!tabs[0].is_fullscreen);
+
+        // 移除全屏标签且已无应显示的标签页：退出主窗口全屏
+        let mut removed = loaded_tab("tab-1");
+        removed.is_fullscreen = true;
+        let empty_state = make_test_state(Vec::new(), "", visible_layout());
+        assert!(exit_fullscreen_after_removal(&[removed], &empty_state));
+
+        // 剩余应显示标签仍在全屏：保持主窗口全屏
+        let mut remaining = loaded_tab("tab-2");
+        remaining.is_fullscreen = true;
+        let state = make_test_state(vec![remaining], "tab-2", visible_layout());
+        let mut removed = loaded_tab("tab-3");
+        removed.is_fullscreen = true;
+        assert!(!exit_fullscreen_after_removal(&[removed], &state));
     }
 }
