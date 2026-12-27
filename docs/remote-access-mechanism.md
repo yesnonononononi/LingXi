@@ -105,6 +105,9 @@ lingxi-auth-v1\n{instanceId}\n{后端签署密钥指纹}\n{deviceId}\n{challenge
 | `backends.json` | 已知后端清单：`baseUrl` / `alias` / `instanceId` / `fingerprint` / `deviceId` |
 | `tokens/<instanceId>.json` | 每台后端一份短期凭证，**互不混用** |
 
+`alias` 是本机后端列表的显示名，不上报后端；`deviceName` 是后端设备台账里的展示名。
+设备名上限 32 个字符（按 Unicode 码点计），由宿主统一清洗与截断：用户填的优先，没填取本机主机名。
+
 按 `instanceId` 索引而不是按地址：地址会变（端口调整、隧道重建、域名回收再分配），
 按地址索引的凭证一旦地址变了就全部失联。
 

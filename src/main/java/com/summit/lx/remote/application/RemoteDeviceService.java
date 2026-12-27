@@ -114,14 +114,21 @@ public class RemoteDeviceService {
         log.info("远程接入：设备已撤销 deviceId={}", deviceId);
     }
 
-    /** 去掉首尾空白与控制字符；空或超长返回 null。 */
+    /**
+     * 归一化设备展示名：去掉控制字符与首尾空白，按 Unicode 码点判长。
+     *
+     * <p>按码点而不是 UTF-16 单元计数：宿主按字符数截断设备名，两边口径不一致时
+     * 含 emoji 的名字会被这里误判超长。</p>
+     *
+     * @throws ClientException 清洗后为空，或超过 {@value #MAX_DEVICE_NAME_LENGTH} 个字符
+     */
     static String normalizeName(String raw) {
-        if (raw == null) {
-            return null;
+        String cleaned = raw == null ? "" : raw.replaceAll("\\p{Cntrl}", "").strip();
+        if (cleaned.isEmpty()) {
+            throw new ClientException("设备名不能为空");
         }
-        String cleaned = raw.replaceAll("\\p{Cntrl}", "").strip();
-        if (cleaned.isEmpty() || cleaned.length() > MAX_DEVICE_NAME_LENGTH) {
-            return null;
+        if (cleaned.codePointCount(0, cleaned.length()) > MAX_DEVICE_NAME_LENGTH) {
+            throw new ClientException("设备名不能超过 " + MAX_DEVICE_NAME_LENGTH + " 个字符");
         }
         return cleaned;
     }

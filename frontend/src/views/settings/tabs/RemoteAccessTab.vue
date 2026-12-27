@@ -53,7 +53,7 @@ const backends = ref<RemoteBackendEntry[]>([]);
 const backendSubTab = ref<BackendSubTab>('list');
 const deviceFilter = ref<DeviceFilter>('ALL');
 const confirmingDeviceId = ref<string | null>(null);
-const form = ref({baseUrl: '', alias: '', code: '', sshTarget: ''});
+const form = ref({baseUrl: '', alias: '', deviceName: '', code: '', sshTarget: ''});
 const desktop = isDesktopApp();
 const currentBaseUrl = computed(() => resolveBackendOrigin());
 
@@ -176,11 +176,12 @@ async function connectBackend(): Promise<void> {
     await api.bootstrapRemote({
       baseUrl: form.value.baseUrl.trim(),
       code: form.value.code.trim(),
-      deviceName: form.value.alias.trim() || undefined,
+      deviceName: form.value.deviceName.trim() || undefined,
+      alias: form.value.alias.trim() || undefined,
       kind: 'DESKTOP',
       sshTarget: form.value.sshTarget.trim() || undefined,
     });
-    form.value = { baseUrl: '', alias: '', code: '', sshTarget: '' };
+    form.value = { baseUrl: '', alias: '', deviceName: '', code: '', sshTarget: '' };
     await refreshBackends();
     backendSubTab.value = 'list';
   } catch (e) {
@@ -414,7 +415,7 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
             <div class="space-y-1.5">
               <label class="block text-xs font-medium text-lx-secondary">{{ t('settings.remote.connectCode') }}</label>
               <LxInput
@@ -427,6 +428,17 @@ onMounted(() => {
                 :placeholder="t('settings.remote.reconnectCodeAria')"
               />
               <p class="text-[11.5px] leading-relaxed text-lx-muted">{{ t('settings.remote.connectHint') }}</p>
+            </div>
+            <div class="space-y-1.5">
+              <label class="block text-xs font-medium text-lx-secondary">{{ t('settings.remote.connectDeviceName') }}</label>
+              <LxInput
+                v-model="form.deviceName"
+                size="sm"
+                class="w-full"
+                :label="t('settings.remote.connectDeviceName')"
+                :placeholder="t('settings.remote.connectDeviceNamePlaceholder')"
+              />
+              <p class="text-[11.5px] leading-relaxed text-lx-muted">{{ t('settings.remote.connectDeviceNameHint') }}</p>
             </div>
             <div class="space-y-1.5">
               <label class="block text-xs font-medium text-lx-secondary">{{ t('settings.remote.connectSshTarget') }}</label>

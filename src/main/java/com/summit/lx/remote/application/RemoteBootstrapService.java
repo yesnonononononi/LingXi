@@ -77,9 +77,6 @@ public class RemoteBootstrapService {
         limiter.ensureNotLocked(clientAddress);
 
         String name = RemoteDeviceService.normalizeName(deviceName);
-        if (name == null) {
-            throw new ClientException("设备名不能为空，且不超过 32 个字符");
-        }
         PublicKey publicKey;
         try {
             publicKey = RemoteKeys.parseEd25519(publicKeyDer);

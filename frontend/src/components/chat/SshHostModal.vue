@@ -58,6 +58,8 @@ type SshModalSubTab = 'connect' | 'options';
 const activeSubTab = ref<SshModalSubTab>('connect');
 
 const targetInput = ref('');
+/** 接入远端后端时上报的设备展示名；留空时由宿主用本机主机名补。 */
+const deviceNameInput = ref('');
 const customConfigPath = ref('');
 const pickingConfigFile = ref(false);
 const canPickConfigFile = computed(() => isDesktop());
@@ -288,7 +290,8 @@ async function runDeploy(): Promise<void> {
           await desktopApi.bootstrapRemote({
             baseUrl: deployed.baseUrl,
             code: deployed.bootstrapCode,
-            deviceName: target,
+            deviceName: deviceNameInput.value.trim() || undefined,
+            alias: target,
             kind: 'DESKTOP',
             sshTarget: target,
             sshConfigPath: customConfigPath.value.trim() || undefined,
@@ -380,6 +383,7 @@ watch(
     probeError.value = null;
     clearDeployState();
     overwriteRemoteConfig.value = false;
+    deviceNameInput.value = '';
     targetInput.value = props.initialTarget.trim();
     await fetchConfigHosts();
     await nextTick();
@@ -751,6 +755,20 @@ const secondaryBtn =
         <div v-else-if="!listError" class="text-xs text-lx-muted leading-relaxed py-1">
           {{ t('chat.ssh.emptyConfigHint') }}
         </div>
+      </div>
+
+      <!-- 设备名：接入远端后端时上报的展示名 -->
+      <div class="border-t border-lx-border-faint pt-3 flex flex-col gap-1.5">
+        <div class="text-[11px] text-lx-muted pb-0.5">{{ t('chat.ssh.deviceNameLabel') }}</div>
+        <LxInput
+          v-model="deviceNameInput"
+          size="sm"
+          class="w-full"
+          :label="t('chat.ssh.deviceNameLabel')"
+          :placeholder="t('chat.ssh.deviceNamePlaceholder')"
+          :disabled="busy"
+        />
+        <p class="text-[11px] text-lx-muted leading-relaxed">{{ t('chat.ssh.deviceNameHint') }}</p>
       </div>
 
       <!-- 部署配置同步选项 -->

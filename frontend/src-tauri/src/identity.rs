@@ -21,6 +21,8 @@ const TOKEN_DIR: &str = "tokens";
 const RENEW_MARGIN_SECS: i64 = 60;
 const BACKEND_HOST_ID_TTL: Duration = Duration::from_secs(30);
 const IDENTITY_CHANGED_MSG: &str = "后端身份已变化（实例标识或签署密钥指纹不符），可能是后端被重建，也可能是有人在冒充。确认无误后请删除该后端的记录并重新接入。";
+/// 设备展示名上限：与后端 `RemoteDeviceService.normalizeName` 同口径（32 个字符，按 Unicode 码点计）。
+const MAX_DEVICE_NAME_CHARS: usize = 32;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -75,6 +77,8 @@ pub struct RemoteBootstrapRequest {
     pub base_url: String,
     pub code: String,
     pub device_name: Option<String>,
+    /// 本机后端列表里的显示名，不上报后端，与设备名互不影响。
+    pub alias: Option<String>,
     pub kind: Option<String>,
     #[serde(default)]
     pub ssh_target: Option<String>,
@@ -422,6 +426,7 @@ impl RemoteIdentity {
                             base_url: base.clone(),
                             code,
                             device_name: None,
+                            alias: None,
                             kind: Some("DESKTOP".to_string()),
                             ssh_target: None,
                             ssh_config_path: None,
@@ -504,11 +509,12 @@ impl RemoteIdentity {
         }
 
         let id = self.ensure_identity()?;
-        let custom_alias = req
-            .device_name
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        let device_name = custom_alias.clone().unwrap_or_else(|| base.clone());
+        // 设备名：用户填的优先，没填用本机主机名；超长按字符截断，清洗后为空会退到后端地址的主机名。
+        let device_name = clean_device_name(req.device_name.as_deref().unwrap_or_default())
+            .or_else(|| clean_device_name(&default_device_name(&base)))
+            .unwrap_or_else(|| base.clone());
+        // 本机后端列表的显示名，不上报后端，与设备名互不影响
+        let alias = clean_opt(req.alias);
         let kind = req.kind.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "DESKTOP".to_string());
 
         let res: BootstrapResp = self
@@ -539,7 +545,7 @@ impl RemoteIdentity {
 
         let entry = RemoteBackendEntry {
             base_url: base.clone(),
-            alias: custom_alias.unwrap_or_default(),
+            alias: alias.unwrap_or_default(),
             instance_id: res.instance_id,
             fingerprint: res.fingerprint,
             device_id: res.device_id,
@@ -739,6 +745,35 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_str(&raw).ok()
 }
 
+/// 清洗设备展示名：去掉控制字符 → 取前 32 个字符 → 去掉首尾空白；清洗后为空返回 None。
+fn clean_device_name(raw: &str) -> Option<String> {
+    let cut: String = raw
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_DEVICE_NAME_CHARS)
+        .collect();
+    let trimmed = cut.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+/// 缺省设备展示名：本机主机名；取不到时退到后端地址的主机名。
+fn default_device_name(base: &str) -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .filter(|name| !name.trim().is_empty())
+        .or_else(|| {
+            Url::parse(base)
+                .ok()
+                .and_then(|url| url.host_str().map(str::to_string))
+        })
+        .unwrap_or_else(|| base.to_string())
+}
+
 fn clean_opt(value: Option<String>) -> Option<String> {
     value
         .map(|s| s.trim().to_string())
@@ -817,5 +852,20 @@ mod tests {
             Some("C:/Users/me/.ssh/config")
         );
         assert_eq!(updated.ssh_profile.as_deref(), Some("default"));
+    }
+
+    #[test]
+    fn device_name_truncates_to_limit_and_drops_controls() {
+        let ssh_target = "ibssh_qekgtdffmrqiu64qcoqa4yircq@ssh.instabox.sh:2222";
+        let cleaned = clean_device_name(ssh_target).expect("超长 SSH 目标应被截断而不是整个丢弃");
+        assert_eq!(cleaned.chars().count(), MAX_DEVICE_NAME_CHARS);
+        assert!(ssh_target.starts_with(&cleaned));
+
+        assert_eq!(clean_device_name(" \t\n "), None);
+        assert_eq!(clean_device_name("  书房台式机\n").as_deref(), Some("书房台式机"));
+        assert_eq!(
+            clean_device_name(&"🙂".repeat(40)).map(|name| name.chars().count()),
+            Some(MAX_DEVICE_NAME_CHARS)
+        );
     }
 }

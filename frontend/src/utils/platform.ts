@@ -226,7 +226,10 @@ export interface RemoteBackendEntry {
 export interface RemoteBootstrapRequest {
   baseUrl: string;
   code: string;
+  /** 上报给后端的设备展示名；缺省由宿主取本机主机名 */
   deviceName?: string;
+  /** 本机后端列表里的显示名，不上报后端 */
+  alias?: string;
   /** DESKTOP / MOBILE，缺省 DESKTOP */
   kind?: string;
   sshTarget?: string;
