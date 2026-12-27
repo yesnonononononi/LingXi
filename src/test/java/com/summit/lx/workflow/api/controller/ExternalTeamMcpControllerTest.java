@@ -176,7 +176,7 @@ class ExternalTeamMcpControllerTest {
         String tokenTeamA = registry.registerOrUpdate(new TeamMcpBinding(
                 100L, 200L, 300L, "400", 500L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 1L));
         String sigA = new AcpClient.SessionBootstrap(
-                List.of(new AcpClient.McpServerSpec("lingxi-team", "http://127.0.0.1:8088/internal/acp-collab-mcp",
+                List.of(new AcpClient.McpServerSpec("lingxi-collab", "http://127.0.0.1:8088/internal/acp-collab-mcp",
                         Map.of("Authorization", "Bearer " + tokenTeamA))),
                 "roster A").mcpSignature();
 
@@ -193,7 +193,7 @@ class ExternalTeamMcpControllerTest {
                 100L, 201L, 300L, "401", 501L, "/repo", AgentPermissionMode.DELEGATED_APPROVAL, 2L));
         assertNotEquals(tokenTeamA, tokenTeamB);
         String sigB = new AcpClient.SessionBootstrap(
-                List.of(new AcpClient.McpServerSpec("lingxi-team", "http://127.0.0.1:8088/internal/acp-collab-mcp",
+                List.of(new AcpClient.McpServerSpec("lingxi-collab", "http://127.0.0.1:8088/internal/acp-collab-mcp",
                         Map.of("Authorization", "Bearer " + tokenTeamB))),
                 "roster B").mcpSignature();
         assertNotEquals(sigA, sigB, "更换团队导致令牌轮换时 mcpSignature 必须变化");

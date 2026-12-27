@@ -95,7 +95,7 @@ class RequestPreparerModelFallbackTest {
             .mcpService(mcpService)
             .skillRootResolver(new SkillRootResolver(""))
             .chatImageResolver(new ChatImageResolver(new InMemorySessionDraftImageStore()))
-            .systemPromptBuilder(new BusinessSystemPromptBuilder("",
+            .rootPromptComposer(new LocalRootPromptComposer("",
                     (workspace, toolSpec) -> workspace == null ? "" : "wiki=" + workspace.workDir()))
             .runtimeConfigurations(RuntimeConfigurationTestSupport.create())
             .build();

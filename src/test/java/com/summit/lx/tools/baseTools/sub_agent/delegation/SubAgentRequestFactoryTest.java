@@ -46,7 +46,7 @@ import com.summit.lx.skill.application.service.SkillBlockRenderer;
 import com.summit.lx.skill.application.service.SkillQueryService;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
-import com.summit.lx.workflow.application.chat.BusinessSystemPromptBuilder;
+import com.summit.lx.workflow.application.chat.LocalMemberPromptComposer;
 import com.summit.lx.workflow.application.decision.ApprovalCardRegistrar;
 import com.summit.lx.workflow.infrastructure.config.JsonConfig;
 import com.summit.lx.workflow.infrastructure.policy.CommandPolicyConfig;
@@ -116,7 +116,7 @@ class SubAgentRequestFactoryTest {
 
     /** Skill 关闭（空配置）时的组装器：本类多数用例的基线。 */
     private final SubAgentRequestFactory factory = new SubAgentRequestFactory(
-            modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""), requiredSkillPreloader, new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
+            modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""), requiredSkillPreloader, new LocalMemberPromptComposer((workspace, toolSpec) -> ""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
 
     @TempDir
     Path skillDir;
@@ -124,7 +124,7 @@ class SubAgentRequestFactoryTest {
     /** Skill 开启时的组装器：根目录指向一个真实存在的临时目录。 */
     private SubAgentRequestFactory factoryWithSkills() {
         return new SubAgentRequestFactory(modelService, settingsProvider,
-                workspaceConverter, new SkillRootResolver(skillDir.toString()), requiredSkillPreloader, new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
+                workspaceConverter, new SkillRootResolver(skillDir.toString()), requiredSkillPreloader, new LocalMemberPromptComposer((workspace, toolSpec) -> ""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
     }
 
     @ParameterizedTest
@@ -227,9 +227,9 @@ class SubAgentRequestFactoryTest {
         AgentVO member = agent(6L, "工程师", "执行主理人交付的任务");
         // 复用会话的历史是同一个子 Agent 自己的前缀：开头那条系统消息必须原样留着，
         // 它是缓存前缀与 thinking 签名绑定的起点，改写它等于让复用每轮重新计费。
-        String previousPrompt = "## Business Prompt\n" + new BusinessSystemPromptBuilder("")
-                .buildMemberPrompt(member, buildTeam(member), null, null,
-                        ToolSpec.builder().toolList(List.of(ToolCatalog.WRITE_FILE)).build()).strip();
+        String previousPrompt = "## Business Prompt\n" + new LocalMemberPromptComposer((workspace, toolSpec) -> "")
+                .compose(new LocalMemberPromptComposer.Request(member, buildTeam(member), null, null,
+                        ToolSpec.builder().toolList(List.of(ToolCatalog.WRITE_FILE)).build())).strip();
         List<Message> prior = reused ? List.of(SystemMessageEntity.builder().text(previousPrompt).build(),
                 UserMessageEntity.from("旧轮用户输入"),
                 AiMessageEntity.builder().text("旧轮回复").build()) : List.of();
@@ -334,7 +334,7 @@ class SubAgentRequestFactoryTest {
     void imageCapabilityUsesTheChildModelRatherThanTheParentModel() {
         stubModel();
         SubAgentRequestFactory target = new SubAgentRequestFactory(modelService, settingsProvider,
-                workspaceConverter, new SkillRootResolver(""), requiredSkillPreloader, new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
+                workspaceConverter, new SkillRootResolver(""), requiredSkillPreloader, new LocalMemberPromptComposer((workspace, toolSpec) -> ""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(), mcpService, compactionProperties);
         AgentVO member = agent(6L, "图片评审员", "检查图片");
         member.setToolList(List.of(ToolCatalog.READ_FILE));
         ToolExecution parent = ToolExecution.builder().executionId("900")
@@ -681,7 +681,7 @@ class SubAgentRequestFactoryTest {
         stubModel();
         AgentVO member = agent(6L, "工程师", "执行委派任务");
         SubAgentRequestFactory withMemory = new SubAgentRequestFactory(modelService, settingsProvider,
-                workspaceConverter, new SkillRootResolver(""), requiredSkillPreloader, new BusinessSystemPromptBuilder(""),
+                workspaceConverter, new SkillRootResolver(""), requiredSkillPreloader, new LocalMemberPromptComposer((workspace, toolSpec) -> ""),
                 ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(),
                 List.of(workspace -> List.of("公约正文"), workspace -> List.of()), mcpService, compactionProperties);
 
@@ -738,7 +738,7 @@ class SubAgentRequestFactoryTest {
     /** 需要观察冻结调用的用例自建组装器：把运行配置服务握在手里才能验下发内容。 */
     private SubAgentRequestFactory childFactory(RuntimeConfigurationService runtime) {
         return new SubAgentRequestFactory(modelService, settingsProvider, workspaceConverter,
-                new SkillRootResolver(""), requiredSkillPreloader, new BusinessSystemPromptBuilder(""),
+                new SkillRootResolver(""), requiredSkillPreloader, new LocalMemberPromptComposer((workspace, toolSpec) -> ""),
                 ToolListProcessorTestSupport.create(), runtime, List.of(), mcpService, compactionProperties);
     }
 

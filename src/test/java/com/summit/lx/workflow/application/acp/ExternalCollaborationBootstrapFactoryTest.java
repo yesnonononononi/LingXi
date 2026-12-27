@@ -12,6 +12,7 @@ import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.CollaborationScope;
+import com.summit.lx.workflow.application.chat.RenderSyntaxPrompt;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.TeamMcpBinding;
 import com.summit.lx.workflow.application.chat.ExecutionContext;
 import com.summit.lx.workflow.application.chat.RuntimeContext;
@@ -24,8 +25,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /**
- * 外部 ACP 协作引导装配单元测试：锁死两档装配（团队指挥者 4 工具 / 通用委派 2 工具）的
- * MCP Server 名、端点、令牌档位，以及通用委派四道准入门禁与旧令牌撤销。
+ * 外部 ACP 协作引导装配单元测试：锁死两档装配（团队指挥者 / 通用委派）的
+ * MCP Server 名（统一 lingxi-collab）、端点、令牌档位，以及首轮前缀（渲染语法 + 人设职责）
+ * 与通用委派四道准入门禁、旧令牌撤销。
  */
 class ExternalCollaborationBootstrapFactoryTest {
 
@@ -33,8 +35,10 @@ class ExternalCollaborationBootstrapFactoryTest {
     void generalDelegationInjectsMcpExcludesSelfAndRevokesOnGateFailure() {
         Fixture fixture = new Fixture();
         AgentVO selfAgent = agent(300L, "Antigravity-Self", "当前执行者自身");
+        selfAgent.setPrompt("外部执行体人设");
         AgentVO workerAgent = agent(301L, "Coder-Worker", "通用编码子代理");
         RuntimeContext ctx = externalSoloContext(100L, 300L, "antigravity");
+        when(fixture.agentService.findById(300L)).thenReturn(Result.success(selfAgent));
 
         // 1) 全部门禁满足：签发 GENERAL_DELEGATION 令牌、注入 /internal/acp-collab-mcp、名册排除自身
         fixture.mockSubAgentMode(true);
@@ -50,37 +54,54 @@ class ExternalCollaborationBootstrapFactoryTest {
         TeamMcpBinding binding = fixture.resolveBinding(spec);
         assertEquals(CollaborationScope.GENERAL_DELEGATION, binding.scope());
         assertNull(binding.teamId());
+        assertTrue(bootstrap.initialSystemPrefix().startsWith(RenderSyntaxPrompt.SECTION + "\n\n外部执行体人设\n"),
+                "首轮前缀必须以当前渲染语法 + 执行体人设开头");
+        assertTrue(bootstrap.initialSystemPrefix().contains("SUB-AGENT DELEGATION"), "门禁全过时附通用委派话术");
         assertTrue(bootstrap.initialSystemPrefix().contains("Coder-Worker"), "可委派名册应包含其他通用子代理");
         assertFalse(bootstrap.initialSystemPrefix().contains("Antigravity-Self"), "可委派名册必须排除调用者自身");
 
-        // 2) 节点不支持 MCP HTTP：降级返回 NONE 并撤销已有令牌
+        // 2) 节点不支持 MCP HTTP：不注入 MCP 并撤销已有令牌，但「渲染语法 + 人设」前缀照发
         when(fixture.peerRegistry.supportsMcpHttp("antigravity")).thenReturn(false);
-        assertEquals(AcpClient.SessionBootstrap.NONE, fixture.factory.buildBootstrap(ctx, 2L, 8089));
+        AcpClient.SessionBootstrap degraded = fixture.factory.buildBootstrap(ctx, 2L, 8089);
+        assertTrue(degraded.mcpServers().isEmpty(), "门禁未过不注入 MCP");
+        assertEquals(RenderSyntaxPrompt.SECTION + "\n\n外部执行体人设", degraded.initialSystemPrefix(),
+                "门禁未过只留渲染语法与人设，不给不存在的委派话术");
         assertTrue(fixture.mcpRegistry.resolve(fixture.tokenOf(spec)).isEmpty(), "降级后必须撤销旧回调令牌");
 
-        // 3) 仅有自身可委派（排除自身后为空）：返回 NONE 并撤销旧令牌
+        // 3) 仅有自身可委派（排除自身后为空）：同样不注入 MCP、撤销旧令牌，但前缀照发
         when(fixture.peerRegistry.supportsMcpHttp("antigravity")).thenReturn(true);
         String tokenBeforeEmpty = fixture.registerSoloToken(100L, 300L);
         when(fixture.agentService.listDelegatable()).thenReturn(Result.success(List.of(selfAgent)));
-        assertEquals(AcpClient.SessionBootstrap.NONE, fixture.factory.buildBootstrap(ctx, 3L, 8089));
+        AcpClient.SessionBootstrap noTargets = fixture.factory.buildBootstrap(ctx, 3L, 8089);
+        assertTrue(noTargets.mcpServers().isEmpty());
+        assertEquals(RenderSyntaxPrompt.SECTION + "\n\n外部执行体人设", noTargets.initialSystemPrefix());
         assertTrue(fixture.mcpRegistry.resolve(tokenBeforeEmpty).isEmpty(), "无可用委派目标时必须撤销旧回调令牌");
 
-        // 4) subAgentMode 关闭：返回 NONE 并撤销旧令牌
+        // 4) subAgentMode 关闭：同样不注入 MCP、撤销旧令牌，但前缀照发
         String tokenBeforeDisable = fixture.registerSoloToken(100L, 300L);
         when(fixture.agentService.listDelegatable()).thenReturn(Result.success(List.of(selfAgent, workerAgent)));
         fixture.mockSubAgentMode(false);
-        assertEquals(AcpClient.SessionBootstrap.NONE, fixture.factory.buildBootstrap(ctx, 4L, 8089));
+        AcpClient.SessionBootstrap disabled = fixture.factory.buildBootstrap(ctx, 4L, 8089);
+        assertTrue(disabled.mcpServers().isEmpty());
+        assertEquals(RenderSyntaxPrompt.SECTION + "\n\n外部执行体人设", disabled.initialSystemPrefix());
         assertTrue(fixture.mcpRegistry.resolve(tokenBeforeDisable).isEmpty(), "关闭 subAgentMode 后必须撤销旧回调令牌");
+
+        // 5) 连执行者都解析不到：什么都不注入
+        fixture.mockSubAgentMode(true);
+        when(fixture.agentService.findById(300L)).thenReturn(Result.success(null));
+        assertEquals(AcpClient.SessionBootstrap.NONE, fixture.factory.buildBootstrap(ctx, 5L, 8089));
     }
 
     @Test
     void teamCommanderInjectsTeamServerAndSkipsWhenTeamMissing() {
         Fixture fixture = new Fixture();
         AgentVO commander = agent(300L, "指挥者", "团队指挥");
+        commander.setPrompt("指挥者人设");
         AgentVO member = agent(301L, "测试成员", "验证回归用例");
         TeamVO team = TeamVO.builder().id(200L).commanderAgentId(300L).description("开发团队")
                 .agents(List.of(commander, member)).build();
         when(fixture.teamService.findById(200L)).thenReturn(Result.success(team));
+        when(fixture.agentService.findById(300L)).thenReturn(Result.success(commander));
 
         RuntimeContext ctx = teamContext(100L, 200L, 300L);
         AcpClient.SessionBootstrap bootstrap = fixture.factory.buildBootstrap(ctx, 1L, 8089);
@@ -88,7 +109,7 @@ class ExternalCollaborationBootstrapFactoryTest {
         assertNotEquals(AcpClient.SessionBootstrap.NONE, bootstrap);
         assertEquals(1, bootstrap.mcpServers().size());
         AcpClient.McpServerSpec spec = bootstrap.mcpServers().get(0);
-        assertEquals("lingxi-team", spec.name(), "团队档位必须沿用 lingxi-team 作为回调 MCP Server 名");
+        assertEquals("lingxi-collab", spec.name(), "团队档位与通用委派共用合并后的回调 MCP Server 名");
         assertEquals("http://127.0.0.1:8089/internal/acp-collab-mcp", spec.url());
 
         TeamMcpBinding binding = fixture.resolveBinding(spec);
@@ -96,11 +117,13 @@ class ExternalCollaborationBootstrapFactoryTest {
         assertEquals(200L, binding.teamId());
         assertEquals(300L, binding.commanderAgentId());
         assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, binding.permissionMode());
+        assertTrue(bootstrap.initialSystemPrefix().startsWith(RenderSyntaxPrompt.SECTION + "\n\n指挥者人设\n"),
+                "首轮前缀必须以当前渲染语法 + 指挥者人设开头");
         assertTrue(bootstrap.initialSystemPrefix().contains("- id: 301") && bootstrap.initialSystemPrefix().contains("测试成员"),
                 "团队名册必须列出成员");
         assertFalse(bootstrap.initialSystemPrefix().contains("- id: 300"), "团队名册必须剔除指挥者自身");
 
-        // 团队不存在：不注入 MCP
+        // 团队不存在：不注入 MCP，指挥者也随之无从解析
         when(fixture.teamService.findById(200L)).thenReturn(Result.success(null));
         assertEquals(AcpClient.SessionBootstrap.NONE, fixture.factory.buildBootstrap(ctx, 2L, 8089));
     }
@@ -115,7 +138,7 @@ class ExternalCollaborationBootstrapFactoryTest {
         private final ExternalTeamMcpRegistry mcpRegistry = new ExternalTeamMcpRegistry();
         private final ExternalCollaborationBootstrapFactory factory = new ExternalCollaborationBootstrapFactory(
                 teamService, agentService, peerRegistry, mcpRegistry,
-                new ExternalCollaborationPolicy(settingsProvider));
+                new ExternalCollaborationPolicy(settingsProvider), new ExternalAcpPromptComposer());
 
         private void mockSubAgentMode(boolean enabled) {
             SettingsView view = mock(SettingsView.class);

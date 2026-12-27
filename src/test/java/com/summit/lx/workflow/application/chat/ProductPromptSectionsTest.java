@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *
  * <p>这一段逻辑本身很薄，但它决定整段系统提示词的顺序：顺序错了，模型会先看到
  * 「构建踩坑」再看到「怎么写正文」，重要信息被压到后面。以前这个顺序散在
- * {@code BusinessSystemPromptBuilder} 的构造参数里，改一次要动多处测试的期望字符串，
+ * {@code LocalRootPromptComposer} 的构造参数里，改一次要动多处测试的期望字符串，
  * 现在集中在这里，就该由这里把顺序钉死。</p>
  */
 class ProductPromptSectionsTest {

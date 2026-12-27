@@ -113,7 +113,7 @@ class ExternalAsyncDelegationSubmitterTest {
             }
         }));
 
-        when(acpClient.prompt(any())).thenAnswer(inv -> {
+        when(acpClient.prompt(any(), any())).thenAnswer(inv -> {
             AcpClient.PromptCommand cmd = inv.getArgument(0);
             AcpClient.SessionUpdateListener listener = cmd.listener();
             listener.onThoughtChunk("I'm starting ");
@@ -173,7 +173,13 @@ class ExternalAsyncDelegationSubmitterTest {
                     .build();
             submitter.submit(new ExternalAsyncDelegationSubmitter.ExternalAsyncDelegationTask(
                     100L, 1001L, "/repo", 500L, 600L, 1L, 2001L,
-                    SubSessionTarget.fresh("1001"), peer, "review diff", null, "/repo"));
+                    SubSessionTarget.fresh("1001"), peer, "review diff", null, "/repo", "渲染语法+人设前缀"));
+
+            ArgumentCaptor<AcpClient.SessionBootstrap> bootstrap = ArgumentCaptor.forClass(AcpClient.SessionBootstrap.class);
+            verify(acpClient).prompt(any(), bootstrap.capture());
+            assertEquals("渲染语法+人设前缀", bootstrap.getValue().initialSystemPrefix(),
+                    "外部子代理的渲染语法与人设必须随首轮前缀交给 ACP 客户端");
+            assertTrue(bootstrap.getValue().mcpServers().isEmpty(), "委派子会话不注入任何 MCP");
 
             assertEquals(5, thinkingEvents.size());
             String seg1Id = thinkingEvents.get(0).responseId();
@@ -298,7 +304,7 @@ class ExternalAsyncDelegationSubmitterTest {
             }
         }));
 
-        when(acpClient.prompt(any())).thenAnswer(inv -> {
+        when(acpClient.prompt(any(), any())).thenAnswer(inv -> {
             AcpClient.PromptCommand cmd = inv.getArgument(0);
             AcpClient.SessionUpdateListener listener = cmd.listener();
             listener.onToolCall(new AcpClient.ToolCallUpdate(
@@ -337,7 +343,7 @@ class ExternalAsyncDelegationSubmitterTest {
                     .build();
             submitter.submit(new ExternalAsyncDelegationSubmitter.ExternalAsyncDelegationTask(
                     100L, 1002L, "/repo", 500L, 600L, 1L, 2002L,
-                    SubSessionTarget.fresh("1002"), peer, "inspect readme", null, "/repo"));
+                    SubSessionTarget.fresh("1002"), peer, "inspect readme", null, "/repo", null));
 
             assertEquals(1, starts.size());
             assertEquals(1, ends.size());
@@ -400,7 +406,7 @@ class ExternalAsyncDelegationSubmitterTest {
             }
         }));
 
-        when(acpClient.prompt(any())).thenAnswer(inv -> {
+        when(acpClient.prompt(any(), any())).thenAnswer(inv -> {
             AcpClient.PromptCommand cmd = inv.getArgument(0);
             AcpClient.SessionUpdateListener listener = cmd.listener();
             listener.onThoughtChunk("streaming thought");
@@ -441,7 +447,7 @@ class ExternalAsyncDelegationSubmitterTest {
                     .build();
             submitter.submit(new ExternalAsyncDelegationSubmitter.ExternalAsyncDelegationTask(
                     100L, 1003L, "/repo", 500L, 600L, 1L, 2003L,
-                    SubSessionTarget.fresh("1003"), peer, "run build", null, "/repo"));
+                    SubSessionTarget.fresh("1003"), peer, "run build", null, "/repo", null));
 
             assertEquals(1, ends.size());
             ArgumentCaptor<AiMessageEntity> aiCaptor = ArgumentCaptor.forClass(AiMessageEntity.class);
@@ -487,7 +493,7 @@ class ExternalAsyncDelegationSubmitterTest {
             return null;
         }).when(agentEventListener).onAiMessage(any());
 
-        when(acpClient.prompt(any())).thenAnswer(inv -> {
+        when(acpClient.prompt(any(), any())).thenAnswer(inv -> {
             AcpClient.PromptCommand cmd = inv.getArgument(0);
             cmd.listener().onThoughtChunk("thinking before crash");
             throw new IllegalStateException("downstream crashed");
@@ -522,7 +528,7 @@ class ExternalAsyncDelegationSubmitterTest {
                     .build();
             submitter.submit(new ExternalAsyncDelegationSubmitter.ExternalAsyncDelegationTask(
                     100L, 1004L, "/repo", 500L, 600L, 1L, 2004L,
-                    SubSessionTarget.fresh("1004"), peer, "run build", null, "/repo"));
+                    SubSessionTarget.fresh("1004"), peer, "run build", null, "/repo", null));
 
             assertTrue(aiMessages.isEmpty());
             verify(transcriptService, times(0)).appendRound(any(), any(), any(), any(), any(), any());

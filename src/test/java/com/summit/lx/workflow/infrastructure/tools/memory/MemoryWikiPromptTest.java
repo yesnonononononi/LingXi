@@ -4,7 +4,8 @@ import com.summit.core.agent.ToolSpec;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.tools.application.port.ToolCatalog;
-import com.summit.lx.workflow.application.chat.BusinessSystemPromptBuilder;
+import com.summit.lx.workflow.application.chat.LocalMemberPromptComposer;
+import com.summit.lx.workflow.application.chat.LocalRootPromptComposer;
 import com.summit.lx.workflow.application.chat.DevEnvironmentPrompt;
 import com.summit.lx.workflow.application.chat.ProductDocsPrompt;
 import com.summit.lx.workflow.application.chat.RenderSyntaxPrompt;
@@ -28,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class MemoryWikiPromptTest {
 
-    /** 产品能力段：渲染语法 + 产品文档，顺序由 BusinessSystemPromptBuilder 定稿。 */
+    /** 产品能力段：渲染语法 + 产品文档，顺序由 LocalRootPromptComposer 定稿。 */
     private static final String PRODUCT_SECTIONS =
             RenderSyntaxPrompt.SECTION + "\n\n" + ProductDocsPrompt.SECTION + "\n\n" + DevEnvironmentPrompt.SECTION;
 
@@ -42,7 +43,7 @@ class MemoryWikiPromptTest {
         Files.createDirectories(project.resolve("wiki"));
         Files.writeString(project.resolve("wiki/module.md"), "模块正文");
 
-        String prompt = builder().buildRootPrompt("角色规则", null, spec(project), writableSpec());
+        String prompt = builder().compose(new LocalRootPromptComposer.Request("角色规则", null, spec(project), writableSpec()));
 
         assertTrue(prompt.startsWith("固定全局规则\n\n" + PRODUCT_SECTIONS + "\n\n角色规则\n\n"), prompt);
         assertTrue(prompt.contains("## Three-Tier Memory and Project Wiki"), prompt);
@@ -54,7 +55,7 @@ class MemoryWikiPromptTest {
     @Test
     @DisplayName("未指定项目时整段记忆规则不下发，避免诱导模型调用必然被拒的 wiki 工具")
     void unselectedProjectCarriesNoWikiRules() {
-        String prompt = builder().buildRootPrompt("角色规则", null, null, writableSpec());
+        String prompt = builder().compose(new LocalRootPromptComposer.Request("角色规则", null, null, writableSpec()));
 
         // 项目 wiki 与工作记忆都不存在：规则段整段丢弃，只剩全局规则、产品段与角色职责。
         assertEquals("固定全局规则\n\n" + PRODUCT_SECTIONS + "\n\n角色规则", prompt);
@@ -69,7 +70,8 @@ class MemoryWikiPromptTest {
         member.setId(6L);
         member.setPrompt("成员职责");
 
-        String prompt = builder().buildMemberPrompt(member, null, null, spec(project), writableSpec());
+        String prompt = new LocalMemberPromptComposer(new MemoryWikiPromptLoader("三层记忆规则"))
+                .compose(new LocalMemberPromptComposer.Request(member, null, null, spec(project), writableSpec()));
 
         assertTrue(prompt.startsWith("成员职责"), prompt);
         assertTrue(prompt.contains("三层记忆规则"), prompt);
@@ -117,8 +119,8 @@ class MemoryWikiPromptTest {
                 .forbiddenTools(List.of(ToolCatalog.WRITE_WIKI))
                 .build();
 
-        String writable = builder().buildRootPrompt("角色规则", null, spec(project), writableSpec());
-        String readOnly = builder().buildRootPrompt("角色规则", null, spec(project), readOnlySpec);
+        String writable = builder().compose(new LocalRootPromptComposer.Request("角色规则", null, spec(project), writableSpec()));
+        String readOnly = builder().compose(new LocalRootPromptComposer.Request("角色规则", null, spec(project), readOnlySpec));
 
         // 前缀是前缀缓存的锚点：无论本轮能不能写，它都必须逐字相同，只允许尾部记忆段换内容。
         assertTrue(writable.startsWith(prefix), writable);
@@ -127,11 +129,11 @@ class MemoryWikiPromptTest {
 
         // 同一档位重复构建必须逐字相等：记忆段里放进任何「当时」的东西（时间戳、目录、文件列表），
         // 同一会话的下一轮就会整体换掉系统提示词，前缀缓存白建。
-        assertEquals(writable, builder().buildRootPrompt("角色规则", null, spec(project), writableSpec()));
+        assertEquals(writable, builder().compose(new LocalRootPromptComposer.Request("角色规则", null, spec(project), writableSpec())));
     }
 
-    private BusinessSystemPromptBuilder builder() {
-        return new BusinessSystemPromptBuilder("固定全局规则", new MemoryWikiPromptLoader("三层记忆规则"));
+    private LocalRootPromptComposer builder() {
+        return new LocalRootPromptComposer("固定全局规则", new MemoryWikiPromptLoader("三层记忆规则"));
     }
 
     private WorkspaceSpec spec(Path root) {

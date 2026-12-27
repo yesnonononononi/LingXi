@@ -124,7 +124,8 @@ public class RequestPreparer {
     /** 输入长度上限的唯一来源（新消息与重发共用同一个拦截点）。 */
     private final ChatInputRules chatInputRules;
 
-    private final BusinessSystemPromptBuilder systemPromptBuilder;
+    /** 本地根执行的系统提示词拼装（全局规则 → 产品事实段 → 用户偏好 → 角色话术 → 项目记忆）。 */
+    private final LocalRootPromptComposer rootPromptComposer;
     private final PersonalizationRepository personalizationRepository;
     private final RuntimeConfigurationService runtimeConfigurations;
     /** 记忆正文来源，按 {@code @Order} 拼接（公约在前、目录在后）；与子 Agent 共用同一入口。 */
@@ -865,8 +866,8 @@ public class RequestPreparer {
             // 每轮读最新偏好；未设置时不创建配置，也不向提示词插入空段。
             PersonalizationVO personalization = personalizationRepository.findById(LocalInstance.SETTINGS_ROW_ID)
                     .map(PersonalizationConvert::toVO).orElse(null);
-            systemPrompt = systemPromptBuilder.buildRootPrompt(
-                    agentPrompt, personalization, context.workspace(), toolSpec);
+            systemPrompt = rootPromptComposer.compose(new LocalRootPromptComposer.Request(
+                    agentPrompt, personalization, context.workspace(), toolSpec));
             memory = MemoryLoader.resolve(memoryLoaders, context.workspace(), context.messageList());
         }
 

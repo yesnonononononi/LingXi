@@ -105,7 +105,7 @@ public final class RequestPreparerTestSupport {
     private SessionAttachmentStore sessionAttachments;
     /** 输入长度上限：默认用与 application.yaml 相同的 200000，用例需要别的口径时显式设。 */
     private ChatInputRules chatInputRules;
-    private BusinessSystemPromptBuilder systemPromptBuilder;
+    private LocalRootPromptComposer rootPromptComposer;
     private PersonalizationRepository personalizationRepository;
     private RuntimeConfigurationService runtimeConfigurations;
     private List<MemoryLoader> memoryLoaders;
@@ -145,7 +145,7 @@ public final class RequestPreparerTestSupport {
         this.sessionAutoNamer = mock(SessionAutoNamer.class);
         this.sessionAttachments = new InMemorySessionAttachmentStore();
         this.chatInputRules = new ChatInputRules(DEFAULT_INPUT_MAX_CHARS);
-        this.systemPromptBuilder = new BusinessSystemPromptBuilder("");
+        this.rootPromptComposer = new LocalRootPromptComposer("");
         this.personalizationRepository = mock(PersonalizationRepository.class);
         this.runtimeConfigurations = mock(RuntimeConfigurationService.class);
         this.memoryLoaders = List.of();
@@ -298,8 +298,8 @@ public final class RequestPreparerTestSupport {
         return this;
     }
 
-    public RequestPreparerTestSupport systemPromptBuilder(BusinessSystemPromptBuilder value) {
-        this.systemPromptBuilder = value;
+    public RequestPreparerTestSupport rootPromptComposer(LocalRootPromptComposer value) {
+        this.rootPromptComposer = value;
         return this;
     }
 
@@ -372,7 +372,7 @@ public final class RequestPreparerTestSupport {
                 chatImageResolver,           // 18 chatImageResolver
                 resolvedDocResolver,         // 19 chatDocumentResolver
                 chatInputRules,              // 20 chatInputRules
-                systemPromptBuilder,         // 21 systemPromptBuilder
+                rootPromptComposer,         // 21 rootPromptComposer
                 personalizationRepository,   // 22 personalizationRepository
                 runtimeConfigurations,       // 23 runtimeConfigurations
                 memoryLoaders,               // 24 memoryLoaders

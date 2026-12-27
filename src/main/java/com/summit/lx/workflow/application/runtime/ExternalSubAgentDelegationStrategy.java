@@ -11,6 +11,7 @@ import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.execution.ExecutionEventMetadata;
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.workflow.application.acp.ExternalAcpPromptComposer;
 import com.summit.lx.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation.ExternalAsyncDelegationSubmitter;
@@ -38,6 +39,8 @@ public class ExternalSubAgentDelegationStrategy
     private final AcpPeerRegistryService acpPeerRegistryService;
     private final ExternalAsyncDelegationSubmitter externalAsyncDelegationSubmitter;
     private final AcpClient acpClient;
+    /** 外部委派链路的提示词：只放当前渲染语法与被委派 Agent 的人设，随新建远端会话首轮前置。 */
+    private final ExternalAcpPromptComposer promptComposer;
 
     @Autowired
     public ExternalSubAgentDelegationStrategy(SubSessionResolver subSessionResolver,
@@ -46,11 +49,13 @@ public class ExternalSubAgentDelegationStrategy
                                               AsyncDelegationResultRenderer asyncResultRenderer,
                                               @Autowired(required = false) AcpPeerRegistryService acpPeerRegistryService,
                                               @Autowired(required = false) ExternalAsyncDelegationSubmitter externalAsyncDelegationSubmitter,
-                                              @Autowired(required = false) AcpClient acpClient) {
+                                              @Autowired(required = false) AcpClient acpClient,
+                                              @Autowired(required = false) ExternalAcpPromptComposer promptComposer) {
         super(subSessionResolver, sessionExecutionRegistry, toolScope, asyncResultRenderer);
         this.acpPeerRegistryService = acpPeerRegistryService;
         this.externalAsyncDelegationSubmitter = externalAsyncDelegationSubmitter;
         this.acpClient = acpClient;
+        this.promptComposer = promptComposer;
     }
 
     @Override
@@ -98,7 +103,8 @@ public class ExternalSubAgentDelegationStrategy
         ExternalAsyncDelegationTask task = new ExternalAsyncDelegationTask(
                 rootSessionId, target.numericSubSessionId(), parentCwd, rootExecutionId,
                 parentTurnId, historyRevision, childExecutionId, context.agent().getId(), target, peer,
-                context.argument().getTask(), context.argument().getPrompt(), context.workDir());
+                context.argument().getTask(), context.argument().getPrompt(), context.workDir(),
+                promptComposer.compose(new ExternalAcpPromptComposer.Request(context.agent().getPrompt())));
         return new ExternalPrepared(childExecutionIdStr, task);
     }
 

@@ -24,6 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -37,6 +38,12 @@ import java.util.concurrent.Executors;
 @Component
 public class ExternalAsyncDelegationSubmitter {
 
+    /**
+     * 一次外部 ACP 子代理委派任务。
+     *
+     * <p>{@code systemPrefix} 是首轮系统前缀（渲染语法 + 该 Agent 人设），只在新建远端会话首轮前置；
+     * 空或 {@code null} 则本链路不注入。</p>
+     */
     public record ExternalAsyncDelegationTask(
             Long rootSessionId,
             Long numericSubSessionId,
@@ -50,7 +57,8 @@ public class ExternalAsyncDelegationSubmitter {
             AcpPeer peer,
             String task,
             String extraPrompt,
-            String workDir
+            String workDir,
+            String systemPrefix
     ) {
         public ExternalAsyncDelegationTask(Long rootSessionId,
                                            Long numericSubSessionId,
@@ -63,9 +71,10 @@ public class ExternalAsyncDelegationSubmitter {
                                            AcpPeer peer,
                                            String task,
                                            String extraPrompt,
-                                           String workDir) {
+                                           String workDir,
+                                           String systemPrefix) {
             this(rootSessionId, numericSubSessionId, parentCwd, rootExecutionId, parentTurnId,
-                    historyRevision, childExecutionId, null, target, peer, task, extraPrompt, workDir);
+                    historyRevision, childExecutionId, null, target, peer, task, extraPrompt, workDir, systemPrefix);
         }
 
         public String childExecutionIdStr() {
@@ -190,9 +199,12 @@ public class ExternalAsyncDelegationSubmitter {
                     handle, turnRecorder, () -> sessionExecutionRegistry.tryStartChild(executionIdStr));
 
             String promptText = buildPromptText(task.task(), task.extraPrompt());
+            // 前缀只在本子会话新建远端会话首轮生效（StdioAcpClient 按会话键记「已注入」）；
+            // 不注入 MCP 声明：委派子会话没有本地邮箱与协作工具，只拿渲染语法与人设。
+            AcpClient.SessionBootstrap bootstrap = new AcpClient.SessionBootstrap(List.of(), task.systemPrefix());
             AcpClient.PromptOutcome outcome = acpClient.prompt(new AcpClient.PromptCommand(
                     rootSessionId, childSessionId, childExecutionId, childTurnId,
-                    peer, task.workDir(), promptText, streamListener));
+                    peer, task.workDir(), promptText, streamListener), bootstrap);
 
             ExecutionState terminalState;
             String errorMessage = null;

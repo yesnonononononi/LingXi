@@ -115,7 +115,7 @@ public class CallSubAgentTool implements ToolExecutor {
                 new LocalSubAgentDelegationStrategy(subSessionResolver, sessionExecutionRegistry, toolScope,
                         asyncResultRenderer, requestFactory, asyncDelegationSubmitter),
                 new ExternalSubAgentDelegationStrategy(subSessionResolver, sessionExecutionRegistry, toolScope,
-                        asyncResultRenderer, acpPeerRegistryService, externalAsyncDelegationSubmitter, null))));
+                        asyncResultRenderer, acpPeerRegistryService, externalAsyncDelegationSubmitter, null, null))));
     }
 
     /** 存量单测兼容构造（仅本地委派依赖）。 */

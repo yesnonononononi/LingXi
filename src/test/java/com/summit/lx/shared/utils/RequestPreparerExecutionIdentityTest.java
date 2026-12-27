@@ -51,7 +51,7 @@ import static org.mockito.Mockito.*;
  */
 class RequestPreparerExecutionIdentityTest {
 
-    /** 产品能力段：渲染语法 + 产品文档，顺序由 BusinessSystemPromptBuilder 定稿。 */
+    /** 产品能力段：渲染语法 + 产品文档，顺序由 LocalRootPromptComposer 定稿。 */
     private static final String PRODUCT_SECTIONS =
             RenderSyntaxPrompt.SECTION + "\n\n" + ProductDocsPrompt.SECTION + "\n\n" + DevEnvironmentPrompt.SECTION;
 
@@ -100,7 +100,7 @@ class RequestPreparerExecutionIdentityTest {
             .mcpService(mcpService)
             .skillRootResolver(new SkillRootResolver(""))
             .chatImageResolver(new ChatImageResolver(new InMemorySessionDraftImageStore()))
-            .systemPromptBuilder(new BusinessSystemPromptBuilder("全局规则"))
+            .rootPromptComposer(new LocalRootPromptComposer("全局规则"))
             .personalizationRepository(personalizationRepository)
             .runtimeConfigurations(RuntimeConfigurationTestSupport.create())
             .build();

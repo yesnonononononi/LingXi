@@ -52,7 +52,7 @@ import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.tools.ToolListProcessorTestSupport;
 import com.summit.lx.tools.application.port.ToolCatalog;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
-import com.summit.lx.workflow.application.chat.BusinessSystemPromptBuilder;
+import com.summit.lx.workflow.application.chat.LocalMemberPromptComposer;
 import com.summit.lx.workflow.application.chat.ChildSessionCreator;
 import com.summit.lx.workflow.application.lifecycle.*;
 import com.summit.lx.workflow.infrastructure.config.JsonConfig;
@@ -368,7 +368,7 @@ class QaPendingMailRedelegationTest {
             AgentRequest request = new SubAgentRequestFactory(models, settings,
                     mock(WorkspaceConverter.class), new SkillRootResolver(""),
                     new RequiredSkillPreloader(mock(SkillQueryService.class), new SkillBlockRenderer()),
-                    new BusinessSystemPromptBuilder(""),
+                    new LocalMemberPromptComposer((workspace, toolSpec) -> ""),
                     ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
                     mock(McpService.class), new CompactionProperties(0.95, 9))
                     .build(argument, member, TeamVO.builder().id(3L).commanderAgentId(7L).agents(List.of(member)).build(),

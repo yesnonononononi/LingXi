@@ -25,7 +25,7 @@ import com.summit.lx.team.application.service.TeamService;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.tools.ToolListProcessorTestSupport;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
-import com.summit.lx.workflow.application.chat.BusinessSystemPromptBuilder;
+import com.summit.lx.workflow.application.chat.LocalMemberPromptComposer;
 import com.summit.lx.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.lx.workflow.application.chat.ChildSessionCreator;
 import com.summit.lx.workflow.infrastructure.policy.SkillRootResolver;
@@ -101,7 +101,7 @@ class CallSubAgentSessionReuseTest {
                 modelService,
                 settingsProvider, mock(WorkspaceConverter.class), new SkillRootResolver(""),
                 new RequiredSkillPreloader(mock(SkillQueryService.class), new SkillBlockRenderer()),
-                new BusinessSystemPromptBuilder(""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
+                new LocalMemberPromptComposer((workspace, toolSpec) -> ""), ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
                 mock(McpService.class), new CompactionProperties(0.95, 9));
         this.tool = new CallSubAgentTool(new ObjectMapper(), agentService, teamService, requestFactory,
                 subSessionResolver, registry, new SubAgentToolScope(sessionRepository), asyncSubmitter,

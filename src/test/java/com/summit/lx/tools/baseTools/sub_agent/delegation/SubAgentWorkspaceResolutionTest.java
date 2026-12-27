@@ -22,7 +22,7 @@ import com.summit.lx.skill.application.service.RequiredSkillPreloader;
 import com.summit.lx.skill.application.service.SkillBlockRenderer;
 import com.summit.lx.skill.application.service.SkillQueryService;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
-import com.summit.lx.workflow.application.chat.BusinessSystemPromptBuilder;
+import com.summit.lx.workflow.application.chat.LocalMemberPromptComposer;
 import com.summit.lx.workflow.infrastructure.policy.SkillRootResolver;
 import com.summit.lx.workflow.infrastructure.tools.arguments.CallSubAgentToolArgument;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation.SubAgentRequestFactory;
@@ -56,7 +56,7 @@ class SubAgentWorkspaceResolutionTest {
     private final SubAgentRequestFactory factory = new SubAgentRequestFactory(
             modelService, settingsProvider, workspaceConverter, new SkillRootResolver(""),
             new RequiredSkillPreloader(mock(SkillQueryService.class), new SkillBlockRenderer()),
-            new BusinessSystemPromptBuilder("", (workspace, toolSpec) -> workspace == null ? "" : "wiki=" + workspace.workDir()),
+            new LocalMemberPromptComposer((workspace, toolSpec) -> workspace == null ? "" : "wiki=" + workspace.workDir()),
             ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
             mock(McpService.class), new CompactionProperties(0.95, 9));
 

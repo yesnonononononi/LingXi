@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
  *
  * <p>为什么要有这个类：这几段都是「产品/环境是什么样」的客观事实，与用户偏好无关，
  * 也都不该塞进用户可编辑的 {@code lingxi.system-prompt}。以前它们作为构造参数逐个
- * 传进 {@link BusinessSystemPromptBuilder}，每加一段就要改构造器签名、改多处测试的
+ * 传进 {@code LocalRootPromptComposer}，每加一段就要改构造器签名、改多处测试的
  * 期望字符串 —— 加第三段的时候已经很难看了。</p>
  *
  * <p>收成集合后，新增一段只需要在 {@link #load()} 的组装里加一个元素，构建器的签名不再变动。

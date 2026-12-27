@@ -31,7 +31,7 @@ import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.skill.application.service.RequiredSkillPreloader;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
-import com.summit.lx.workflow.application.chat.BusinessSystemPromptBuilder;
+import com.summit.lx.workflow.application.chat.LocalMemberPromptComposer;
 import com.summit.lx.workflow.application.chat.MemoryLoader;
 import com.summit.lx.workflow.infrastructure.policy.SkillRootResolver;
 import com.summit.lx.workflow.infrastructure.tools.arguments.CallSubAgentToolArgument;
@@ -62,7 +62,7 @@ public class SubAgentRequestFactory {
     private final SkillRootResolver skillRootResolver;
     /** 子 Agent 自己的预置技能 → {@code SKILL_BODY} 动态段；与根执行同一份解析口径。 */
     private final RequiredSkillPreloader requiredSkillPreloader;
-    private final BusinessSystemPromptBuilder systemPromptBuilder;
+    private final LocalMemberPromptComposer memberPromptComposer;
     private final ToolListProcessor toolListProcessor;
     private final RuntimeConfigurationService runtimeConfigurations;
     /** 记忆正文来源：与根会话共用 {@link MemoryLoader#collect}，子 Agent 拿到的口径完全一致。 */
@@ -153,8 +153,8 @@ public class SubAgentRequestFactory {
         return builder
                 .contextSpec(ContextSpec.builder()
                         .context(buildContext(priorMessages, task, argument.getPrompt()))
-                        .systemPrompt(systemPromptBuilder.buildMemberPrompt(
-                                subAgent, team, rootSessionId, workspaceSpec, toolSpec))
+                        .systemPrompt(memberPromptComposer.compose(new LocalMemberPromptComposer.Request(
+                                subAgent, team, rootSessionId, workspaceSpec, toolSpec)))
                         .memory(MemoryLoader.resolve(memoryLoaders, workspaceSpec, priorMessages))
                         .skillBodies(skillBodies)
                         .contextWindow(compactionProperties.contextWindow(settings))

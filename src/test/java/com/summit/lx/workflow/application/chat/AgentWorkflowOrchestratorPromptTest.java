@@ -41,7 +41,7 @@ class AgentWorkflowOrchestratorPromptTest {
     /** 内置默认智能体的标识：未指定执行体的会话由它承载。 */
     private static final long DEFAULT_AGENT_ID = 1L;
 
-    /** 产品能力段：渲染语法 + 产品文档，顺序由 BusinessSystemPromptBuilder 定稿。 */
+    /** 产品能力段：渲染语法 + 产品文档，顺序由 LocalRootPromptComposer 定稿。 */
     private static final String PRODUCT_SECTIONS =
             RenderSyntaxPrompt.SECTION + "\n\n" + ProductDocsPrompt.SECTION + "\n\n" + DevEnvironmentPrompt.SECTION;
 
@@ -66,7 +66,7 @@ class AgentWorkflowOrchestratorPromptTest {
                 .agentService(agentService)
                 .teamService(teamService)
                 .skillRootResolver(new SkillRootResolver(""))
-                .systemPromptBuilder(new BusinessSystemPromptBuilder("全局规则"))
+                .rootPromptComposer(new LocalRootPromptComposer("全局规则"))
                 .personalizationRepository(personalizationRepository)
                 .runtimeConfigurations(RuntimeConfigurationTestSupport.create())
                 .settingsProvider(settings)

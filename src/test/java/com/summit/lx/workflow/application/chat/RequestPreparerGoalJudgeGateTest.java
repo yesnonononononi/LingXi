@@ -65,7 +65,7 @@ class RequestPreparerGoalJudgeGateTest {
                 .mcpService(mcpService)
                 .skillRootResolver(new SkillRootResolver(""))
                 .chatImageResolver(new ChatImageResolver(new InMemorySessionDraftImageStore()))
-                .systemPromptBuilder(new BusinessSystemPromptBuilder(""))
+                .rootPromptComposer(new LocalRootPromptComposer(""))
                 .runtimeConfigurations(RuntimeConfigurationTestSupport.create())
                 .build();
     }

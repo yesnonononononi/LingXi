@@ -37,8 +37,8 @@ sequenceDiagram
     ERE->>Reg: registerOrUpdate(rootSessionId, teamId, agentId, executionId, historyRevision)
     Reg-->>ERE: 会话级随机 256-bit Bearer Token
     ERE->>ACP: prompt(command, SessionBootstrap(mcpServers, teamRosterPrefix))
-    ACP->>Peer: session/new(cwd, [McpServerHttp("lingxi-team", url, Bearer)])
-    ACP->>Peer: session/prompt(首轮前置 TeamPromptComposer 名册 + 正文)
+    ACP->>Peer: session/new(cwd, [McpServerHttp("lingxi-collab", url, Bearer)])
+    ACP->>Peer: session/prompt(首轮前置 渲染语法 + 角色话术，后接正文)
     Peer->>Ctrl: POST /internal/acp-collab-mcp (server/discover / initialize / tools/list / tools/call)
     Ctrl->>Reg: 校验回环地址 + Bearer Token 还原根执行上下文
     Ctrl->>Tools: 构造根执行 ToolExecution 委托执行
@@ -48,8 +48,8 @@ sequenceDiagram
 ### 2.1 协议与安全边界
 - **通用内置 MCP 服务基座**：后端内置 HTTP MCP 协议层沉淀在 `com.summit.lx.mcp.infrastructure.server`（`McpServerProvider` 业务契约、`McpHttpProtocolHandler` 通用协议处理、`AbstractMcpHttpController` 抽象路由基座）；`ExternalTeamMcpController` 仅继承抽象控制器声明统一端点 `/internal/acp-collab-mcp`，业务下沉到 `ExternalTeamMcpService`。
 - **双档位同端点授权（`CollaborationScope`）**：
-  - `TEAM_COMMANDER`（团队指挥者）：暴露 4 个团队协调工具（`call_sub_agent`、`send_mail_to_agent`、`peek_teammate_state`、`terminate_sub_agent`），MCP Server 名 `lingxi-team`，首轮前置 `TeamPromptComposer.commanderPrompt(...)`；
-  - `GENERAL_DELEGATION`（外部单聊通用委派，需同时满足 `teamId == null`、全局 `subAgentMode == true`、节点 `supportsMcpHttp == true` 且存在排除自身后的可委派目录）：仅暴露 2 个委派控制工具（`call_sub_agent`、`terminate_sub_agent`），MCP Server 名 `lingxi-collab`，首轮前置 `TeamPromptComposer.soloPrompt(...)`，执行属性不写 `TEAM_ID`，调用非白名单工具返回 `-32602`；节点不支持 `mcpHttp` 时显式记录 `WARN` 降级并撤销旧令牌。`TeamMcpBinding#scope()` 由 `teamId` 唯一派生。
+  - `TEAM_COMMANDER`（团队指挥者）：暴露 4 个团队协调工具（`call_sub_agent`、`send_mail_to_agent`、`peek_teammate_state`、`terminate_sub_agent`），首轮前置 `TeamPromptComposer.commanderPrompt(...)`；
+  - `GENERAL_DELEGATION`（外部单聊通用委派，需同时满足 `teamId == null`、全局 `subAgentMode == true`、节点 `supportsMcpHttp == true` 且存在排除自身后的可委派目录）：同样暴露 4 个协作工具（`call_sub_agent`、`send_mail_to_agent`、`peek_teammate_state`、`terminate_sub_agent`），首轮前置 `TeamPromptComposer.soloPrompt(...)`，执行属性不写 `TEAM_ID`，调用非白名单工具返回 `-32602`；节点不支持 `mcpHttp` 时显式记录 `WARN` 降级并撤销旧令牌。两档的 MCP Server 名统一为 `lingxi-collab`（端点也是同一个 `/internal/acp-collab-mcp`），`TeamMcpBinding#scope()` 由 `teamId` 唯一派生。
 - **支持边界**：`McpHttpProtocolHandler` 同时兼容 **MCP `2026-07-28` 无状态协议**（`server/discover`、`resultType: "complete"`、`MCP-Protocol-Version: 2026-07-28`）与 **旧版 JSON-RPC 2.0 握手**（`initialize` 仅协商服务端受支持版本、`notifications/initialized` 与 `notifications/cancelled` 返回 `202`、未支持无 `id` 通知告警忽略、`ping`、`tools/list`、`tools/call`）；受支持版本由单一清单派生（无状态版本 + 旧版有状态版本），`initialize` 只在旧版有状态版本里协商，即使请求头声明 `2026-07-28`，响应也不回写无状态协议头；`GET` / `DELETE` 显式返回 `405` 并携带 `Allow: POST`，不包含 `Mcp-Session-Id` 状态表或 SSE 长连接。协议响应使用独立 `ObjectMapper` 直接输出 JSON 字符串，隔离宿主全局 `Long -> String` 序列化配置，保证数值型 JSON-RPC `id` 与 `ttlMs` 原样以数字返回。
 - **独立鉴权**：`RemoteAuthFilter` 放行 `/internal/acp-collab-mcp`，由该控制器独占校验：
   - 仅接受本机回环地址（`127.0.0.1` / `::1`），非回环返回 `403`；
@@ -67,10 +67,17 @@ sequenceDiagram
 
 ---
 
-## 3. 首轮团队名册注入与会话重建
+## 3. 首轮提示词前缀注入与会话重建
 
-- `ExternalCollaborationBootstrapFactory#buildBootstrap` 只负责 `AcpClient.SessionBootstrap` 装配：团队指挥者（`TeamPromptComposer.commanderPrompt(...)`）与外部单聊通用委派（`TeamPromptComposer.soloPrompt(...)`）。判据不在工厂：委派开关、外部自动唤醒资格与「可委派目录排除自身」（`ExternalCollaborationPolicy`）由判据类单独承载，本地单聊与外部单聊共用同一口径。
-- `StdioAcpClient#prompt(command, bootstrap)` 仅在**新建远端会话**（首次建连、换团队重建或子进程意外退出后重建）时将前缀拼到本轮提示正文前；复用既有远端会话时不重复拼接。
+- 外部 ACP 链路没有系统消息通道（`session/new` 只有 `cwd` 与 `mcpServers`），首轮前缀走 `AcpClient.SessionBootstrap#initialSystemPrefix`。
+- 前缀由 `ExternalAcpPromptComposer` 拼装，**只有两段**：当前渲染语法（`RenderSyntaxPrompt.SECTION`）+ 该 Agent 的角色话术（人设与职责）。本地的全局规则、用户偏好、项目记忆、产品文档、后端构建环境、随包 Python 一律不下发：外部智能体自带自己的系统提示词与工作规范，这些本地口径只会和对方 harness 的调教打架。
+- 角色话术按链路分工：
+  - 外部根会话团队指挥者：`TeamPromptComposer.commanderPrompt(指挥者人设 + 链路说明, TeamContext)`；
+  - 外部根会话单聊通用委派：门禁全过 → `TeamPromptComposer.soloPrompt(执行体人设 + 链路说明, targets)`；门禁未过 → 只发人设；
+  - 外部委派子代理：只发 `Agent.prompt` 人设（不新造话术；外部子会话没有本地邮箱，`soloWorkerPrompt` 那类话术不成立）。
+- 前缀由 `ExternalCollaborationBootstrapFactory#buildBootstrap` 装配：MCP 注入与首轮前缀是两件事——门禁不过就不注入 MCP、照旧撤销旧令牌，但「渲染语法 + 人设」前缀照发；只有执行者（或团队档的团队）解析不到时才返回 `SessionBootstrap.NONE`。
+- `StdioAcpClient#prompt(command, bootstrap)` 仅在**新建远端会话**（首次建连、换团队重建或子进程意外退出后重建）时将前缀拼到本轮提示正文前；复用既有远端会话时不重复拼接。外部委派子代理同样走这条机制（`ExternalAsyncDelegationSubmitter` 传 `SessionBootstrap(空 MCP 列表, 前缀)`）。
+- 提示词拼装的契约是 `SystemPromptComposer` 接口，一条链路一份实现：`LocalRootPromptComposer`（全局规则 → 产品事实段 → 用户偏好 → 角色话术 → 项目记忆）、`LocalMemberPromptComposer`（成员角色话术 → 项目记忆）、`ExternalAcpPromptComposer`（渲染语法 + 角色话术）。没有按 `AgentKind` 的动态路由器：调用点静态知道自己在哪条链路。
 
 ---
 
