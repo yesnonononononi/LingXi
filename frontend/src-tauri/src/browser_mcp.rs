@@ -14,7 +14,9 @@ use uuid::Uuid;
 
 use crate::design_mcp::DesignMcpBridge;
 use crate::mcp_server::{LoopbackMcpServer, LoopbackMcpStatus, McpToolDefinition};
-use crate::project_page::{normalize_target_url, ProjectPageManager, TabMeta};
+use crate::project_page::{
+    normalize_target_url, AgentCursorMove, ProjectPageManager, TabMeta,
+};
 use crate::webview2_cdp::{
     self, CdpScreenshotOptions, ConsoleLogEntry, DialogLogEntry, DialogPolicy, NetworkLogEntry,
 };
@@ -578,58 +580,92 @@ async fn tool_query(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
     .await
 }
 
-async fn dispatch_mouse_cdp(
-    wv: &tauri::Webview,
+/// 单次 CDP 鼠标交互参数，与虚拟指针到位动画保持同步派发。
+struct MouseAction<'a> {
     x: i64,
     y: i64,
-    button: &str,
+    button: &'a str,
     click_count: i64,
     hover_only: bool,
     drag_to: Option<(i64, i64)>,
+    hud_label: &'a str,
+}
+
+async fn dispatch_mouse_cdp(
+    ctx: &BrowserMcpContext,
+    wv: &tauri::Webview,
+    tab_id: &str,
+    action: &MouseAction<'_>,
 ) -> Result<Value, String> {
+    ctx.project_page
+        .move_agent_cursor_and_wait(
+            wv,
+            AgentCursorMove {
+                tab_id,
+                x: action.x as f64,
+                y: action.y as f64,
+                phase: "click",
+                label: action.hud_label,
+                pulse: !action.hover_only,
+            },
+        )
+        .await;
     webview2_cdp::call_cdp(
         wv,
         "Input.dispatchMouseEvent",
-        json!({ "type": "mouseMoved", "x": x, "y": y, "button": "none" }),
+        json!({ "type": "mouseMoved", "x": action.x, "y": action.y, "button": "none" }),
         5000,
     )
     .await?;
-    if !hover_only {
-        if let Some((ex, ey)) = drag_to {
+    if !action.hover_only {
+        if let Some((ex, ey)) = action.drag_to {
             webview2_cdp::call_cdp(
                 wv,
                 "Input.dispatchMouseEvent",
-                json!({ "type": "mousePressed", "x": x, "y": y, "button": button, "clickCount": 1 }),
+                json!({ "type": "mousePressed", "x": action.x, "y": action.y, "button": action.button, "clickCount": 1 }),
+                5000,
+            )
+            .await?;
+            ctx.project_page
+                .move_agent_cursor_and_wait(
+                    wv,
+                    AgentCursorMove {
+                        tab_id,
+                        x: ex as f64,
+                        y: ey as f64,
+                        phase: "click",
+                        label: "拖拽完成",
+                        pulse: false,
+                    },
+                )
+                .await;
+            webview2_cdp::call_cdp(
+                wv,
+                "Input.dispatchMouseEvent",
+                json!({ "type": "mouseMoved", "x": ex, "y": ey, "button": action.button }),
                 5000,
             )
             .await?;
             webview2_cdp::call_cdp(
                 wv,
                 "Input.dispatchMouseEvent",
-                json!({ "type": "mouseMoved", "x": ex, "y": ey, "button": button }),
-                5000,
-            )
-            .await?;
-            webview2_cdp::call_cdp(
-                wv,
-                "Input.dispatchMouseEvent",
-                json!({ "type": "mouseReleased", "x": ex, "y": ey, "button": button, "clickCount": 1 }),
+                json!({ "type": "mouseReleased", "x": ex, "y": ey, "button": action.button, "clickCount": 1 }),
                 5000,
             )
             .await?;
         } else {
-            for i in 1..=click_count.clamp(1, 3) {
+            for i in 1..=action.click_count.clamp(1, 3) {
                 webview2_cdp::call_cdp(
                     wv,
                     "Input.dispatchMouseEvent",
-                    json!({ "type": "mousePressed", "x": x, "y": y, "button": button, "clickCount": i }),
+                    json!({ "type": "mousePressed", "x": action.x, "y": action.y, "button": action.button, "clickCount": i }),
                     5000,
                 )
                 .await?;
                 webview2_cdp::call_cdp(
                     wv,
                     "Input.dispatchMouseEvent",
-                    json!({ "type": "mouseReleased", "x": x, "y": y, "button": button, "clickCount": i }),
+                    json!({ "type": "mouseReleased", "x": action.x, "y": action.y, "button": action.button, "clickCount": i }),
                     5000,
                 )
                 .await?;
@@ -639,12 +675,12 @@ async fn dispatch_mouse_cdp(
     Ok(json!({
         "ok": true,
         "channel": "cdp",
-        "x": x,
-        "y": y,
-        "button": button,
-        "clickCount": click_count,
-        "hoverOnly": hover_only,
-        "dragged": drag_to.is_some(),
+        "x": action.x,
+        "y": action.y,
+        "button": action.button,
+        "clickCount": action.click_count,
+        "hoverOnly": action.hover_only,
+        "dragged": action.drag_to.is_some(),
     }))
 }
 
@@ -708,27 +744,21 @@ async fn tool_click(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
             } else {
                 "点击"
             };
-            ctx.project_page.push_agent_cursor(
-                &ctx.app,
+            let mut m = dispatch_mouse_cdp(
+                ctx,
+                &wv,
                 &meta.id,
-                Some(x as f64),
-                Some(y as f64),
-                "click",
-                action_label,
-                !hover_only,
-            );
-            let mut m = dispatch_mouse_cdp(&wv, x, y, button, click_count, hover_only, drag_to).await?;
-            if let Some((ex, ey)) = drag_to {
-                ctx.project_page.push_agent_cursor(
-                    &ctx.app,
-                    &meta.id,
-                    Some(ex as f64),
-                    Some(ey as f64),
-                    "click",
-                    "拖拽完成",
-                    false,
-                );
-            }
+                &MouseAction {
+                    x,
+                    y,
+                    button,
+                    click_count,
+                    hover_only,
+                    drag_to,
+                    hud_label: action_label,
+                },
+            )
+            .await?;
             if let Ok(active_el) = run_page_script(&wv, SCRIPT_ACTIVE_ELEMENT, &json!({}), 500).await {
                 if !active_el.is_null() {
                     m["activeElement"] = active_el;
@@ -795,37 +825,22 @@ async fn tool_click(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
                 let short: String = target_hint.chars().take(16).collect();
                 format!("{prefix} · {short}")
             };
-            ctx.project_page.push_agent_cursor(
-                &ctx.app,
-                &meta.id,
-                Some(x),
-                Some(y),
-                "click",
-                &hud_label,
-                !hover_only,
-            );
             dispatch_mouse_cdp(
+                ctx,
                 &wv,
-                x.round().max(0.0) as i64,
-                y.round().max(0.0) as i64,
-                button,
-                click_count,
-                hover_only,
-                drag_to,
+                &meta.id,
+                &MouseAction {
+                    x: x.round().max(0.0) as i64,
+                    y: y.round().max(0.0) as i64,
+                    button,
+                    click_count,
+                    hover_only,
+                    drag_to,
+                    hud_label: &hud_label,
+                },
             )
             .await
             .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
-            if let Some((ex, ey)) = drag_to {
-                ctx.project_page.push_agent_cursor(
-                    &ctx.app,
-                    &meta.id,
-                    Some(ex as f64),
-                    Some(ey as f64),
-                    "click",
-                    "拖拽完成",
-                    false,
-                );
-            }
             if let Some(obj) = click_res.as_object_mut() {
                 obj.insert("channel".to_string(), json!("cdp"));
                 obj.insert("button".to_string(), json!(button));
@@ -993,15 +1008,31 @@ async fn fill_single_target(
 
     let fill_x = prepared.get("centerX").and_then(Value::as_f64);
     let fill_y = prepared.get("centerY").and_then(Value::as_f64);
-    ctx.project_page.push_agent_cursor(
-        &ctx.app,
-        tab_id,
-        fill_x,
-        fill_y,
-        "fill",
-        hud_label,
-        false,
-    );
+    if let (Some(x), Some(y)) = (fill_x, fill_y) {
+        ctx.project_page
+            .move_agent_cursor_and_wait(
+                wv,
+                AgentCursorMove {
+                    tab_id,
+                    x,
+                    y,
+                    phase: "fill",
+                    label: hud_label,
+                    pulse: false,
+                },
+            )
+            .await;
+    } else {
+        ctx.project_page.push_agent_cursor(
+            &ctx.app,
+            tab_id,
+            fill_x,
+            fill_y,
+            "fill",
+            hud_label,
+            false,
+        );
+    }
 
     let resolved_ref = prepared
         .get("resolvedRef")

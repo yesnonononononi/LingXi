@@ -177,6 +177,16 @@ impl AgentHudState {
     }
 }
 
+/// `browser_mcp` 同步驱动虚拟指针到位的目标参数。
+pub struct AgentCursorMove<'a> {
+    pub tab_id: &'a str,
+    pub x: f64,
+    pub y: f64,
+    pub phase: &'a str,
+    pub label: &'a str,
+    pub pulse: bool,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectPageAgentHudRequest {
@@ -1545,6 +1555,52 @@ impl ProjectPageManager {
                 release_control: false,
             },
         );
+    }
+
+    /// 将虚拟鼠标平滑移动到目标坐标并等待到位（含到达后的按压波纹），再由调用方派发真实 CDP 键鼠事件。
+    ///
+    /// 仅在已开启虚拟鼠标且标签页当前可见时等待过渡动画完成；关闭 HUD 或后台不可见标签页直接快速返回，
+    /// 避免为不可见视图增加无谓延迟。
+    pub async fn move_agent_cursor_and_wait(
+        &self,
+        wv: &tauri::Webview,
+        target: AgentCursorMove<'_>,
+    ) {
+        if !self.browser_settings.get().show_agent_hud
+            || !target.x.is_finite()
+            || !target.y.is_finite()
+        {
+            return;
+        }
+        let payload = {
+            let Ok(mut guard) = self.inner.lock() else {
+                return;
+            };
+            let Some(tab) = guard.tabs.iter_mut().find(|t| t.id == target.tab_id) else {
+                return;
+            };
+            tab.agent_hud.active = true;
+            tab.agent_hud.x = Some(target.x);
+            tab.agent_hud.y = Some(target.y);
+            tab.agent_hud.phase = target.phase.to_string();
+            tab.agent_hud.label = target.label.to_string();
+            if !tab.webview_created {
+                return;
+            }
+            let visible = tab.applied_visible == Some(true);
+            let mut p = tab.agent_hud.to_payload(target.pulse, !visible);
+            if visible {
+                p["waitForArrival"] = json!(true);
+            }
+            p
+        };
+        let expr = build_agent_hud_expr(&payload);
+        let timeout_ms = if payload.get("waitForArrival").and_then(Value::as_bool) == Some(true) {
+            800
+        } else {
+            250
+        };
+        let _ = webview2_cdp::eval_js_isolated(wv, &expr, timeout_ms).await;
     }
 
     /// 截图前立即隐藏 HUD、截完立即恢复，防止虚拟鼠标与思考气泡污染模型截图。
