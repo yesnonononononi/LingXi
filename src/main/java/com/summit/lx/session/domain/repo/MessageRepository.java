@@ -117,6 +117,18 @@ public interface MessageRepository extends RepositoryTemplate<SessionMessage, Lo
     /** 会话的消息条数。 */
     long countBySessionId(Long sessionId);
 
+    /** 会话内用户消息总条数（走 (session_id, type, id) 覆盖索引）。 */
+    long countUserMessagesBySessionId(Long sessionId);
+
+    /**
+     * 按雪花主键游标倒序分页拉取会话内全部用户消息（新 → 旧），仅选展示历史列表所需列。
+     *
+     * @param sessionId 目标会话（根会话、侧栏会话、子会话均适用）
+     * @param cursorId  上一页最老一条用户消息的主键；为 {@code null} 时从最新一条开始
+     * @param limit     本次最多拉取条数
+     */
+    List<SessionMessage> findLatestUserMessages(Long sessionId, Long cursorId, int limit);
+
     void deleteBySessionId(Long sessionId);
 
     void batchDelBySessionIds(List<Long> ids);

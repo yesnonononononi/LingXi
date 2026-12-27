@@ -64,7 +64,9 @@ public class H2SchemaInitializer implements SchemaInitializer {
             // Agent 定时任务（V38）：调度配置、计数与运行快照。
             "scheduled_task",
             // 远程接入设备台账（V47）：token 有效性判据 = device_id 在这张表里存在。
-            "remote_device");
+            "remote_device",
+            // 会话纯用户消息检索投影表：只追加纯文本，支撑侧栏会话搜索。
+            "session_user_text");
 
     /**
      * 已转 JSON 文件存储、从库中退休的配置表。

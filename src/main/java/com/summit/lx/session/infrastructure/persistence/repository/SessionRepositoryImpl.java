@@ -211,6 +211,24 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     }
 
     @Override
+    public List<Session> searchRootByName(String likePattern, int limit) {
+        if (likePattern == null || likePattern.isBlank() || limit <= 0) {
+            return List.of();
+        }
+        return sessionMapper.searchRootByName(SessionPO.ROOT_SESSION_ID, likePattern, limit)
+                .stream().map(this::toModel).toList();
+    }
+
+    @Override
+    public List<Session> findRootByIdsOrdered(Collection<Long> ids, int limit) {
+        if (ids == null || ids.isEmpty() || limit <= 0) {
+            return List.of();
+        }
+        return sessionMapper.selectRootByIdsOrdered(SessionPO.ROOT_SESSION_ID, ids, limit)
+                .stream().map(this::toModel).toList();
+    }
+
+    @Override
     public List<Session> findSessionTree(Long rootSessionId) {
         return sessionMapper.selectSessionTree(rootSessionId).stream().map(this::toModel).toList();
     }

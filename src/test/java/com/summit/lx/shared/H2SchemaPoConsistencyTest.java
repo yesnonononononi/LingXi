@@ -42,6 +42,7 @@ class H2SchemaPoConsistencyTest {
     private static final List<Class<?>> PO_CLASSES = List.of(
             SessionPO.class,
             com.summit.lx.session.infrastructure.persistence.po.SessionMessagePO.class,
+            com.summit.lx.session.infrastructure.persistence.po.SessionUserTextPO.class,
             com.summit.lx.session.infrastructure.persistence.po.SessionContextPO.class,
             com.summit.lx.toolcall.infrastructure.persistence.po.ToolCallPO.class,
             com.summit.lx.execution.infrastructure.persistence.po.ExecutionPO.class,

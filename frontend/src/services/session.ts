@@ -1,6 +1,14 @@
 import http from './interceptor';
 import type {Result} from './types';
-import type {SessionBootstrapVO, SessionMessagePageVO, SessionTreeVO, SessionVO, SideChatVO} from '../types/chat';
+import type {
+  SessionBootstrapVO,
+  SessionMessagePageVO,
+  SessionSearchHitVO,
+  SessionTreeVO,
+  SessionUserMessagePageVO,
+  SessionVO,
+  SideChatVO
+} from '../types/chat';
 import {toServerId} from '../utils/ids';
 
 /** 执行绑定的整笔覆盖入参（两字段各一维，null = 清空该维）。 */
@@ -71,6 +79,41 @@ export class SessionAPI {
   static async list(page = 1, pageSize = 50, cwd?: string): Promise<Result<any>> {
     const cwdParam = cwd ? `&cwd=${encodeURIComponent(cwd)}` : '';
     return http.get<any, Result<any>>(`/session/list?page=${page}&pageSize=${pageSize}${cwdParam}`);
+  }
+
+  /**
+   * 侧栏会话搜索（标题 > 纯用户消息并集），支持 AbortSignal 取消在途旧请求。
+   */
+  static async search(
+    query: string,
+    limit = 50,
+    signal?: AbortSignal,
+  ): Promise<Result<SessionSearchHitVO[]>> {
+    const params = new URLSearchParams();
+    params.set('q', query);
+    params.set('limit', String(limit));
+    return http.get<any, Result<SessionSearchHitVO[]>>(`/session/search?${params.toString()}`, {
+      signal,
+    });
+  }
+
+  /**
+   * 按雪花游标分页获取单个会话内的完整用户消息历史（最新在前）。
+   */
+  static async userMessages(
+    id: number | string,
+    cursor?: string | null,
+    size = 30,
+    signal?: AbortSignal,
+  ): Promise<Result<SessionUserMessagePageVO>> {
+    const params = new URLSearchParams();
+    if (size) params.set('size', String(size));
+    if (cursor && cursor.trim()) params.set('cursor', cursor.trim());
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return http.get<any, Result<SessionUserMessagePageVO>>(
+      `/session/${encodeURIComponent(String(id))}/user-messages${query}`,
+      { signal },
+    );
   }
 
   /**

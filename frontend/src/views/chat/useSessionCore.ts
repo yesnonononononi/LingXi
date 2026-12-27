@@ -57,7 +57,7 @@ export interface SessionCoreExtensions {
   resolveDraftSessionId?: () => Promise<string | null>;
   /** 草稿归属的会话 id（省略＝当前会话）。 */
   draftSessionId?: () => string | null;
-  /** 执行落回非运行态时调用方自己的收尾（浏览器 HUD 释放）。 */
+  /** 执行落回空闲终态（IDLE）时调用方自己的收尾（浏览器 HUD 释放）；SUSPENDED 属于挂起等待人工介入，不触发。 */
   onLeaveRunning?: () => void;
 }
 
@@ -237,6 +237,7 @@ export function useSessionCore(options: SessionCoreOptions) {
     scrollToBottomForce,
     scrollToInitialAnchor,
     scrollToBottomIfAuto,
+    disableAutoScroll,
     handleScrollToBottomClick,
   } = useChatScroll({messagesContainerRef});
 
@@ -442,7 +443,11 @@ export function useSessionCore(options: SessionCoreOptions) {
       if (status === previous) return;
       invalidateReconcile();
       if (!status || status === 'RUNNING') return;
-      ext.onLeaveRunning?.();
+      // 仅在真正落回 IDLE 终态时释放浏览器控制权与标签归属；
+      // SUSPENDED 是等待人工介入（如 browser_wait_user / require_choice），必须保留控制态与归属。
+      if (status === 'IDLE') {
+        ext.onLeaveRunning?.();
+      }
       const owner = current.value?.id ?? null;
       if (owner) void reconcileSessionAfterStream(String(owner));
     },
@@ -691,6 +696,7 @@ export function useSessionCore(options: SessionCoreOptions) {
     handleTouchMove,
     scrollToBottomForce,
     scrollToInitialAnchor,
+    disableAutoScroll,
     handleScrollToBottomClick,
     resetScrollAnchors,
     // 历史

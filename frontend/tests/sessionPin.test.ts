@@ -47,7 +47,6 @@ test('SP-2 置顶会话留在自己的 folder 里，只是排到组首', () => {
   const {projectGroups, unassignedSessions} = useSessionGrouping({
     sessions,
     workspaces: ref([workspace(1)]),
-    filterQuery: ref(''),
     isSortAsc: ref(false)
   });
 
@@ -65,7 +64,6 @@ test('SP-8 草稿会话不进任何分区，但打开它时项目仍要高亮', 
   const {projectGroups, unassignedSessions, isWorkspaceActive} = useSessionGrouping({
     sessions,
     workspaces: ref([workspace(1)]),
-    filterQuery: ref(''),
     isSortAsc: ref(false)
   });
 
@@ -85,7 +83,6 @@ test('SP-3 置顶会话一定落在组的可见前 5 条里，不会被「展开
   const grouping = useSessionGrouping({
     sessions,
     workspaces: ref([workspace(1)]),
-    filterQuery: ref(''),
     isSortAsc: ref(false)
   });
 

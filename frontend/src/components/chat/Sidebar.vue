@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, inject, onBeforeUnmount, onMounted, ref} from 'vue';
-import type {ChatSession, WorkspaceVO} from '../../types/chat';
+import type {ChatSession, SessionSearchHit, WorkspaceVO} from '../../types/chat';
 import logoUrl from '../../assets/lingxi-agent-logo.png';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {
@@ -18,14 +18,17 @@ import SidebarFooterBar from './SidebarFooterBar.vue';
 
 import {useTheme} from '../../composables/useTheme';
 import {t} from '../../i18n';
-import CollapseTransition from '../common/CollapseTransition.vue';
 import {useSessionGrouping} from '../../composables/sidebar/useSessionGrouping';
+import {useSidebarSessionSearch} from '../../composables/sidebar/useSidebarSessionSearch';
+import {useSearchDrawerSlide} from '../../composables/sidebar/useSearchDrawerSlide';
 import {SESSION_VISIBLE_LIMIT, useSessionVisibility} from '../../composables/sidebar/useSessionVisibility';
 import {useWorkspaceExpansion} from '../../composables/sidebar/useWorkspaceExpansion';
 import {useSidebarActions} from '../../composables/sidebar/useSidebarActions';
 import {useSessionBatchSelection} from '../../composables/sidebar/useSessionBatchSelection';
 import {useConfirm} from '../../composables/useConfirm';
 import {useSidebarSlide} from '../../composables/sidebar/useSidebarSlide';
+import SessionStateIndicator from './SessionStateIndicator.vue';
+import {PIN_PATH} from '../../utils/sessionPinIcons';
 import LxInput from '../common/LxInput.vue';
 
 
@@ -45,6 +48,10 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'selectSession', id: string): void;
+  /** 点击侧栏搜索结果项：携带命中详情与搜索关键词，供主视图定位到目标用户消息。 */
+  (e: 'selectSearchResult', hit: SessionSearchHit, query: string): void;
+  /** 清空或关闭侧栏搜索时通知主视图收起消息定位导航条。 */
+  (e: 'clearSearchMatch'): void;
   (e: 'newSession', workspaceId?: string | number | null): void;
   (e: 'deleteSession', id: string): void;
   /** 批量删除选中的会话（侧栏「批量操作」的提交出口，失败明细由 ChatView 负责收口）。 */
@@ -97,11 +104,52 @@ const entryButtonTone = computed(() =>
     : 'border-lx-border text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-active/60'
 );
 
-// 搜索过滤状态
-const isFilterOpen = ref(false);
-const filterQuery = ref('');
+// 搜索状态（后端按「会话标题 > 纯用户消息并集」检索）
+const {
+  isSearchOpen: isFilterOpen,
+  query: filterQuery,
+  trimmedQuery,
+  isSearching,
+  results: searchResults,
+  loading: isSearchLoading,
+  error: searchError,
+  toggleSearch,
+  clearQuery: clearSearchQuery,
+  dispose: disposeSearch,
+} = useSidebarSessionSearch({
+  onClear: () => emit('clearSearchMatch'),
+});
+const searchDrawerRef = ref<HTMLElement | null>(null);
+const searchInputRef = ref<InstanceType<typeof LxInput> | null>(null);
+const scrollListRef = ref<HTMLElement | null>(null);
+const {isMounted: isSearchBoxMounted, dispose: disposeSearchSlide} = useSearchDrawerSlide({
+  isOpen: isFilterOpen,
+  drawerRef: searchDrawerRef,
+  siblingRef: scrollListRef,
+  onFocus: () => searchInputRef.value?.inputEl?.focus({preventScroll: true}),
+});
 const isSortAsc = ref(false);
 
+const resolveWorkspaceLabel = (session: ChatSession): string => {
+  const wsList = props.workspaces ?? [];
+  if (session.workspaceId !== undefined && session.workspaceId !== null && String(session.workspaceId).trim() !== '') {
+    const matched = wsList.find(w => String(w.id) === String(session.workspaceId));
+    if (matched) return matched.name || matched.workDir || '';
+  }
+  const dir = (session.workDir || session.cwd || '').trim();
+  if (!dir) return '';
+  const matched = wsList.find(w => (w.workDir || '').trim() === dir);
+  return matched ? (matched.name || matched.workDir || '') : '';
+};
+
+const handleSearchInputKeydown = (event: KeyboardEvent): void => {
+  if (event.key !== 'Escape') return;
+  if (filterQuery.value) {
+    clearSearchQuery();
+  } else {
+    toggleSearch();
+  }
+};
 
 // 会话分组（纯计算）、工作空间展开态、可见性（截断 / 展开态 / BranchedMenu 数据）均已下沉为 composable。
 // 顺序不可调换：展开态持有 fullyExpandedWorkspaces（activeSessionId 的 immediate watch 会写它），
@@ -109,7 +157,6 @@ const isSortAsc = ref(false);
 const { projectGroups, unassignedSessions, isWorkspaceActive: isWorkspaceActivePure } = useSessionGrouping({
   sessions: computed(() => props.sessions),
   workspaces: computed(() => props.workspaces),
-  filterQuery,
   isSortAsc,
   activeSessionId: computed(() => props.activeSessionId)
 });
@@ -400,6 +447,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   disposeClickOutside();
+  disposeSearch();
+  disposeSearchSlide();
 });
 
 </script>
@@ -502,7 +551,9 @@ onBeforeUnmount(() => {
       <div class="flex items-center gap-1">
         <!-- Search / Filter Icon -->
         <button
-          @click="isFilterOpen = !isFilterOpen"
+          @click="toggleSearch"
+          data-testid="sidebar-search-toggle"
+          :aria-expanded="isFilterOpen"
           :class="[
             'p-1 rounded-md transition-colors cursor-pointer',
             isFilterOpen
@@ -540,30 +591,125 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <!-- 搜索栏与工作区列表共用裁切容器：搜索栏展开/收起走 GPU FLIP 位移，避免逐帧改 height 触发整棵侧栏重排掉帧。 -->
+    <div class="flex-1 min-h-0 flex flex-col overflow-hidden">
     <!-- Filter Search Input Box -->
-    <CollapseTransition>
-      <div v-if="isFilterOpen" class="px-3 pb-1.5 shrink-0">
+    <div v-if="isSearchBoxMounted" ref="searchDrawerRef" class="px-3 pb-1.5 shrink-0">
+      <div class="relative flex items-center">
         <LxInput
+          ref="searchInputRef"
           v-model="filterQuery"
           data-slot="sidebar-filter-input"
+          data-testid="sidebar-search-input"
           size="sm"
           :placeholder="t('chat.sidebar.searchWorkspacePlaceholder')"
-          class="w-full"
-          autoFocus
+          class="w-full pr-6"
+          @keydown="handleSearchInputKeydown"
         />
+        <button
+          v-if="filterQuery"
+          type="button"
+          data-testid="sidebar-search-clear"
+          :title="t('chat.sidebar.searchClear')"
+          :aria-label="t('chat.sidebar.searchClear')"
+          class="absolute right-1.5 p-0.5 rounded text-lx-faint hover:text-lx-primary transition-colors cursor-pointer"
+          @click="clearSearchQuery"
+        >
+          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
       </div>
-    </CollapseTransition>
+    </div>
 
-    <!-- Workspaces List (Scrollable Area) -->
+    <!-- Workspaces List / Search Results (Scrollable Area) -->
     <!-- `flex flex-col`：让工作区树能撑满可视高度，批量操作条靠 `mt-auto` 真正停在底部；
          不这么做的话内容不足时 sticky 元素只能停在内容末尾，离底栏还差一截。 -->
-    <div class="flex-1 overflow-y-auto px-2 py-1 space-y-0.5 scrollbar-thin flex flex-col">
-      <slot name="workspaceTree" v-bind="treeSlotProps">
-        <SlotOutlet name="sidebar.workspaceTree" kind="single" :owner="treeSlotProps">
-          <component :is="injectedTree" v-if="injectedTree && !isDefaultTree" v-bind="treeSlotProps" />
-          <SidebarWorkspaceTree v-else v-bind="treeDefaultProps" />
-        </SlotOutlet>
-      </slot>
+    <div ref="scrollListRef" class="flex-1 min-h-0 overflow-y-auto px-2 py-1 space-y-0.5 scrollbar-thin flex flex-col">
+      <div v-if="isSearching" data-testid="sidebar-search-results" class="space-y-0.5 py-0.5">
+        <div
+          v-if="isSearchLoading"
+          data-testid="sidebar-search-loading"
+          class="px-2.5 py-4 text-center text-xs text-lx-faint select-none"
+        >
+          {{ t('chat.sidebar.searchLoading') }}
+        </div>
+        <div
+          v-else-if="searchError"
+          data-testid="sidebar-search-error"
+          class="px-2.5 py-4 text-center text-xs text-lx-danger select-none"
+        >
+          {{ searchError }}
+        </div>
+        <div
+          v-else-if="searchResults.length === 0"
+          data-testid="sidebar-search-empty"
+          class="px-2.5 py-6 text-center text-xs text-lx-faint select-none"
+        >
+          {{ t('chat.sidebar.searchEmpty') }}
+        </div>
+        <template v-else>
+          <button
+            v-for="hit in searchResults"
+            :key="hit.session.id"
+            type="button"
+            data-testid="sidebar-search-result-item"
+            :data-session-id="hit.session.id"
+            :data-match-type="hit.matchType"
+            :class="[
+              'w-full flex flex-col gap-0.5 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer',
+              String(hit.session.id) === String(props.activeSessionId)
+                ? 'bg-lx-surface-active text-lx-primary'
+                : 'text-lx-secondary hover:bg-lx-surface-hover hover:text-lx-primary'
+            ]"
+            @click="emit('selectSearchResult', hit, trimmedQuery)"
+          >
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="flex-1 min-w-0 truncate text-xs font-medium">
+                {{ hit.session.title || t('session.newConversation') }}
+              </span>
+              <SessionStateIndicator
+                :session="hit.session"
+                :active="String(hit.session.id) === String(props.activeSessionId)"
+              />
+              <span
+                v-if="hit.session.isPinned === true"
+                :title="t('chat.sidebar.pinnedBadge')"
+                class="flex shrink-0 items-center text-lx-warning"
+              >
+                <svg class="w-3 h-3" viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
+                  <path :d="PIN_PATH" />
+                </svg>
+              </span>
+              <span
+                data-testid="sidebar-search-match-badge"
+                class="shrink-0 rounded px-1.5 py-0.5 text-[10px] leading-none bg-lx-surface-sunken text-lx-muted"
+              >
+                {{
+                  hit.matchedMessageIds.length > 0
+                    ? t('chat.sidebar.searchMatchMessages', { count: hit.matchedMessageIds.length })
+                    : t('chat.sidebar.searchMatchTitle')
+                }}
+              </span>
+            </div>
+            <span
+              v-if="resolveWorkspaceLabel(hit.session)"
+              class="truncate text-[11px] text-lx-faint"
+            >
+              {{ resolveWorkspaceLabel(hit.session) }}
+            </span>
+          </button>
+        </template>
+      </div>
+      <template v-else>
+        <slot name="workspaceTree" v-bind="treeSlotProps">
+          <SlotOutlet name="sidebar.workspaceTree" kind="single" :owner="treeSlotProps">
+            <component :is="injectedTree" v-if="injectedTree && !isDefaultTree" v-bind="treeSlotProps" />
+            <SidebarWorkspaceTree v-else v-bind="treeDefaultProps" />
+          </SlotOutlet>
+        </slot>
+      </template>
+    </div>
     </div>
 
     <!-- Bottom Left Settings Bar (Image style) -->

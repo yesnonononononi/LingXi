@@ -19,6 +19,8 @@ import {useChatSessionList} from './useChatSessionList';
 import {useChatWorkspace} from './useChatWorkspace';
 import {useChatSubSession} from './useChatSubSession';
 import {useSidebarSessionSelection} from './useSidebarSessionSelection';
+import {useSessionSearchNav} from './useSessionSearchNav';
+import {locateSessionMessage} from './sessionMessageLocator';
 import {flushSplitPaneDraft} from './splitPaneDraftHandover';
 import {useSessionCore} from './useSessionCore';
 import type {ChatCommand} from '../../services/dto/chat_command';
@@ -188,7 +190,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
         return result.ok ? result.sessionId : null;
       },
       draftSessionId: () => localActiveId.value,
-      // 执行落回非运行态时把浏览器 HUD 的目标释放掉（否则思考增量会继续往一个已结束的轮次上推）。
+      // 执行落回 IDLE 终态时释放浏览器 HUD 控制权与标签归属（SUSPENDED 挂起等待人工介入时不触发）。
       onLeaveRunning: () => { browserAgentHud.release(); },
     },
   });
@@ -220,6 +222,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleTouchMove,
     scrollToBottomForce,
     scrollToInitialAnchor,
+    disableAutoScroll,
     handleScrollToBottomClick,
     resetScrollAnchors,
     // 事件流与发送
@@ -335,12 +338,16 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
    */
   const contextFacts = useContextFacts();
   const hudTargetPreview = templateRefs?.pagePreview;
+  const browserHudActive = ref(false);
   const browserAgentHud = createBrowserAgentHudBridge({
     onFirstBrowserTool: () => {
       if (!userConfig.browserSettings.autoOpenPanel) return;
       if (hudTargetPreview && !hudTargetPreview.open.value) {
         hudTargetPreview.openAddress();
       }
+    },
+    onActiveChange: (active) => {
+      browserHudActive.value = active;
     },
   });
   /**
@@ -676,6 +683,22 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   };
 
   // ---------- 会话列表 ----------
+  // 延迟回指搜索定位与大纲高亮清理：sessionList 先于 searchNav 实例化，切走会话时同步收起旧定位态。
+  let beforeSwitchSearchNav: ((nextId: string) => void) | null = null;
+  let clearSearchNavRef: (() => void) | null = null;
+  /**
+   * 右侧刻度轨道大纲跳转的当前高亮消息 ID。
+   * 谁置位：handleJumpToUserMessage 点击提问历史条目时置位；
+   * 谁清除：切走会话、新建会话、打开侧栏搜索命中、清空高亮时清除；
+   * 清不掉会怎样：仅保留单条用户气泡的高亮描边，不阻断任何操作。
+   */
+  const outlineHighlightId = ref<string | null>(null);
+  let outlineLocateVersion = 0;
+  const clearOutlineHighlight = (): void => {
+    outlineLocateVersion++;
+    outlineHighlightId.value = null;
+  };
+
   const sessionList = useChatSessionList({
     localSessions,
     localActiveId,
@@ -683,6 +706,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     displayedMessages,
     localActiveWorkspaceId,
     beforeSwitchSession: async (nextId) => {
+      beforeSwitchSearchNav?.(nextId);
+      clearOutlineHighlight();
       sending.abortInFlight();
       subSession.resetSubSessionView();
       // 切走即作废在途回查响应：它们属于上一个会话的世界，写回来就是串会话。
@@ -696,7 +721,11 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     scrollToInitialAnchor,
     seedContextUsageFromTree,
     resetScrollAnchors,
-    onNewSession: () => { subSession.resetSubSessionView(); },
+    onNewSession: () => {
+      clearSearchNavRef?.();
+      clearOutlineHighlight();
+      subSession.resetSubSessionView();
+    },
     ensureDraftSession,
     switchWorkspaceTo,
     syncWorkspaceId,
@@ -706,13 +735,63 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   // 会话列表就绪后回填通知跳转入口：用户点通知 → 切到产生该通知的会话
   navigateToSession = (sessionId: string) => { void sessionList.handleSelectSession(sessionId); };
 
-  const handleSelectSidebarSession = useSidebarSessionSelection({
+  const searchNavController = useSessionSearchNav({
+    localSessions,
+    localActiveId,
+    currentActiveSession,
+    messagesContainerRef,
+    selectSession: sessionList.handleSelectSession,
+    closeSubPanel: () => { subSession.isSubPanelOpen.value = false; },
+    selectSubSession: subSession.handleSelectSubSessionOption,
+    disableAutoScroll,
+  });
+  beforeSwitchSearchNav = searchNavController.handleBeforeSwitchSession;
+  clearSearchNavRef = searchNavController.clearSearchNav;
+
+  const effectiveHighlightedMessageId = computed<string | null>(
+    () => searchNavController.highlightedMessageId.value ?? outlineHighlightId.value,
+  );
+
+  /** 当前会话内已落库的用户消息条数（用于右侧提问刻度轨道感知新增与回滚）。 */
+  const userMessageRevision = computed<number>(() => {
+    let count = 0;
+    for (const msg of displayedMessages.value) {
+      if (msg.role === 'user' && msg.serverMessageId != null) count++;
+    }
+    return count;
+  });
+
+  /** 从右侧提问历史轨道点击条目，精准滚动定位并高亮对应用户消息（跨页自动补拉）。 */
+  const handleJumpToUserMessage = async (messageId: string): Promise<void> => {
+    const sid = localActiveId.value ? String(localActiveId.value) : '';
+    if (!sid || !messageId) return;
+    searchNavController.clearSearchNav();
+    const version = ++outlineLocateVersion;
+    outlineHighlightId.value = messageId;
+    await locateSessionMessage({
+      sessionId: sid,
+      targetMessageId: messageId,
+      localSessions,
+      localActiveId,
+      currentActiveSession,
+      messagesContainerRef,
+      disableAutoScroll,
+      isCurrent: () => version === outlineLocateVersion,
+    });
+  };
+
+  const handleSelectSidebarSessionBase = useSidebarSessionSelection({
     sessions: localSessions,
     activeId: localActiveId,
     selectSession: sessionList.handleSelectSession,
     selectSubSession: subSession.handleSelectSubSessionOption,
     closeSubPanel: () => { subSession.isSubPanelOpen.value = false; },
   });
+  const handleSelectSidebarSession = async (id: string) => {
+    searchNavController.clearSearchNav();
+    clearOutlineHighlight();
+    await handleSelectSidebarSessionBase(id);
+  };
 
 
   // ---------- 展示层派生（续） ----------
@@ -987,6 +1066,18 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     ensurePreviewSession,
     handleSelectSession: sessionList.handleSelectSession,
     handleSelectSidebarSession,
+    searchNav: searchNavController.searchNav,
+    highlightedMessageId: effectiveHighlightedMessageId,
+    userMessageRevision,
+    handleJumpToUserMessage,
+    handleClearOutlineHighlight: clearOutlineHighlight,
+    handleSelectSearchResult: (hit: Parameters<typeof searchNavController.openSearchResult>[0], query: string) => {
+      clearOutlineHighlight();
+      return searchNavController.openSearchResult(hit, query);
+    },
+    handleClearSearchMatch: searchNavController.clearSearchNav,
+    handleSearchNavPrev: searchNavController.navigatePrev,
+    handleSearchNavNext: searchNavController.navigateNext,
     handleNewSession: sessionList.handleNewSession,
     handleDeleteSession: sessionList.handleDeleteSession,
     handleDeleteSessions: sessionList.handleDeleteSessions,
@@ -1028,6 +1119,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     /** 当前会话的手工压缩是否在途：输入区凭它显示 loading 并挡住发送。 */
     isCompacting,
     handleStopGeneration: sending.handleStopGeneration,
+    browserHudActive,
     decideToolCall,
     answerChoices,
     handleSelectPrompt,

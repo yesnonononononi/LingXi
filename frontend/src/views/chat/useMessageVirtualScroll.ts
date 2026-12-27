@@ -419,5 +419,79 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
     }
   };
 
-  return {ready, plan, slotKeys, sync, handleScroll, scrollToBottom};
+  /**
+   * 精准滚动到指定消息（按 {@code serverMessageId} 或本地 {@code id} 定位）。
+   *
+   * <p>窗口化模式下走两拍收敛：第一拍以目标槽为锚点切出必然包含它的窗口并按估算坐标落位，
+   * 渲染挂载后第二拍读取真实 DOM 矩形并对齐到视口中上部（约 25% 处），避免未测行高导致偏移。</p>
+   */
+  const scrollToMessage = (targetMessageId: string): boolean => {
+    if (!targetMessageId || disposed) return false;
+    const el = options.container();
+    const listEl = options.list();
+    if (!el || !listEl) return false;
+
+    const messages = options.messages();
+    const targetIndex = messages.findIndex(
+      m => String(m.serverMessageId ?? '') === targetMessageId || String(m.id) === targetMessageId,
+    );
+    if (targetIndex < 0) return false;
+
+    const keys = slotKeys.value;
+    const targetKey = keys[targetIndex];
+    if (!targetKey) return false;
+
+    const targetViewportTop = Math.round(el.clientHeight * 0.25);
+
+    const alignMountedNode = (): boolean => {
+      const node = renderSlots().find(item => item.dataset.messageId === targetKey);
+      if (!node) return false;
+      const delta = (node.getBoundingClientRect().top - el.getBoundingClientRect().top) - targetViewportTop;
+      if (Math.abs(delta) > 0.5) {
+        writeScrollTop(el, Math.max(0, el.scrollTop + delta));
+      }
+      return true;
+    };
+
+    if (!ready.value) {
+      return alignMountedNode();
+    }
+
+    const anchor: WindowAnchor = {key: targetKey, top: targetViewportTop};
+    const result = computeWindowPlan({
+      keys,
+      heights,
+      fallback: DEFAULT_ROW_HEIGHT_PX,
+      viewHeight: el.clientHeight,
+      viewTop: 0,
+      anchor,
+      stickToBottom: false,
+    });
+    lastAnchor = anchor;
+    applyPlan({
+      start: result.start,
+      end: result.end,
+      topSpacer: result.topSpacer,
+      bottomSpacer: result.bottomSpacer,
+    });
+
+    const listOriginTop = listEl.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    const estimatedScrollTop = Math.max(0, listOriginTop + result.resolvedViewTop);
+    writeScrollTop(el, estimatedScrollTop);
+
+    restoreAfterRender(() => {
+      const mountedSlots = renderSlots();
+      measure(mountedSlots);
+      alignMountedNode();
+      // 测量后若上方占位因行高变化产生微差，再补一拍对齐目标节点。
+      nextTick(() => {
+        if (disposed) return;
+        measure(renderSlots());
+        alignMountedNode();
+      });
+    });
+    return true;
+  };
+
+  return {ready, plan, slotKeys, sync, handleScroll, scrollToBottom, scrollToMessage};
 }

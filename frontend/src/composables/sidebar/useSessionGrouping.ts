@@ -25,7 +25,6 @@ export interface ProjectGroup {
 export interface SessionGroupingSources {
   sessions: Ref<ChatSession[]>;
   workspaces: Ref<WorkspaceVO[] | undefined>;
-  filterQuery: Ref<string>;
   isSortAsc: Ref<boolean>;
   /**
    * 当前打开的会话。被默认过滤的会话类型（定时任务审计会话）在它是当前会话时必须露出来：
@@ -113,7 +112,7 @@ export function useSessionGrouping(sources: SessionGroupingSources): {
     activeSessionId: string | null
   ) => boolean;
 } {
-  const { sessions, workspaces, filterQuery, isSortAsc, activeSessionId } = sources;
+  const { sessions, workspaces, isSortAsc, activeSessionId } = sources;
 
   /**
    * 侧栏可见会话（去掉草稿与定时任务审计会话）。
@@ -143,13 +142,6 @@ export function useSessionGrouping(sources: SessionGroupingSources): {
     const groups: ProjectGroup[] = [];
 
     for (const ws of wsList) {
-      if (filterQuery.value.trim()) {
-        const q = filterQuery.value.toLowerCase();
-        const matchName = (ws.name || '').toLowerCase().includes(q);
-        const matchDir = (ws.workDir || '').toLowerCase().includes(q);
-        if (!matchName && !matchDir) continue;
-      }
-
       const matchedSessions = sortPinnedFirst(
         visibleSessions.value.filter(s => sessionBelongsToWorkspace(s, ws, wsList))
       );

@@ -45,6 +45,8 @@
       :isDark="displayIsDark"
       @slideChange="sidebarSliding = $event"
       @selectSession="handleSidebarSessionSelect"
+      @selectSearchResult="(hit, q) => void handleSelectSearchResult(hit, q)"
+      @clearSearchMatch="handleClearSearchMatch"
       @newSession="startNewSession"
       @deleteSession="handleDeleteSession"
       @deleteSessions="handleDeleteSessions"
@@ -187,6 +189,74 @@
             </span>
           </div>
           <div class="flex shrink-0 items-center gap-0.5">
+            <!-- 侧栏搜索命中的会话内消息定位条：仅当前会话存在搜索命中时展示，位于改动清单左侧。 -->
+            <div
+              v-if="searchNav && String(currentActiveSession?.id ?? '') === searchNav.sessionId"
+              data-testid="chat-search-nav"
+              class="mr-1 inline-flex items-center gap-0.5 rounded-lg border border-lx-border-subtle bg-lx-surface-sunken/80 px-1.5 py-0.5 text-xs text-lx-secondary dark:bg-lx-surface-elevated/90"
+            >
+              <span
+                data-testid="chat-search-nav-count"
+                :data-not-found="searchNav.notFound ? 'true' : undefined"
+                :class="[
+                  'px-1 font-mono text-[11px] tabular-nums select-none',
+                  searchNav.notFound ? 'text-lx-warning' : ''
+                ]"
+                :title="searchNav.locating
+                  ? t('chat.sidebar.searchNavLocating')
+                  : (searchNav.notFound ? t('chat.sidebar.searchNavNotFound') : undefined)"
+              >
+                {{ searchNav.currentIndex + 1 }}/{{ searchNav.matchedMessageIds.length }}
+              </span>
+              <button
+                type="button"
+                data-testid="chat-search-nav-prev"
+                :disabled="searchNav.matchedMessageIds.length <= 1 || searchNav.locating"
+                :title="t('chat.sidebar.searchNavPrev')"
+                :aria-label="t('chat.sidebar.searchNavPrev')"
+                :class="[
+                  'inline-flex h-5 w-5 items-center justify-center rounded transition-colors',
+                  searchNav.matchedMessageIds.length <= 1 || searchNav.locating
+                    ? 'opacity-35 cursor-not-allowed text-lx-faint'
+                    : 'cursor-pointer text-lx-tertiary hover:bg-lx-surface-active/80 hover:text-lx-primary dark:hover:bg-lx-surface-hover'
+                ]"
+                @click="handleSearchNavPrev"
+              >
+                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 15l-6-6-6 6" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                data-testid="chat-search-nav-next"
+                :disabled="searchNav.matchedMessageIds.length <= 1 || searchNav.locating"
+                :title="t('chat.sidebar.searchNavNext')"
+                :aria-label="t('chat.sidebar.searchNavNext')"
+                :class="[
+                  'inline-flex h-5 w-5 items-center justify-center rounded transition-colors',
+                  searchNav.matchedMessageIds.length <= 1 || searchNav.locating
+                    ? 'opacity-35 cursor-not-allowed text-lx-faint'
+                    : 'cursor-pointer text-lx-tertiary hover:bg-lx-surface-active/80 hover:text-lx-primary dark:hover:bg-lx-surface-hover'
+                ]"
+                @click="handleSearchNavNext"
+              >
+                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                data-testid="chat-search-nav-close"
+                :title="t('chat.sidebar.searchNavClose')"
+                :aria-label="t('chat.sidebar.searchNavClose')"
+                class="inline-flex h-5 w-5 items-center justify-center rounded text-lx-faint transition-colors cursor-pointer hover:bg-lx-surface-active/80 hover:text-lx-primary dark:hover:bg-lx-surface-hover"
+                @click="handleClearSearchMatch"
+              >
+                <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
             <!-- 侧栏对话与定时任务没有顶栏按钮：两者都是「打开一个面板」的一次性动作，
                  统一收进输入栏的快捷指令（/side-chat、/scheduled-tasks），顶栏只留常驻的改动清单、用量审计与预览开关。 -->
             <!-- 改动清单入口：执行途中也能看本轮净改动（面板只在展开时查一次数据）。
@@ -330,6 +400,16 @@
             @resendUnsent="handleResendUnsent"
             @editResend="executionControls.edit"
             @branch="handleBranchSession"
+          />
+
+          <!-- 消息区右侧极简刻度轨道（会话内完整用户提问历史滚动分页与定位） -->
+          <UserMessageHistoryRail
+            :sessionId="currentActiveSession?.id"
+            :hasMessages="hasMessages && !isLoadingCurrentSession"
+            :userMessageRevision="userMessageRevision"
+            :activeMessageId="highlightedMessageId"
+            @selectMessage="handleJumpToUserMessage"
+            @closeHighlight="handleClearOutlineHighlight"
           />
 
           <!-- 悬浮“回到底部” / “新内容” 提示按钮 -->
@@ -744,6 +824,7 @@ import {PLAN_PREVIEW_KEY} from '../../types/previewPanel';
 import type {UnifiedPreviewTab} from '../../types/previewPanel';
 import ShowWithAgentModal, {type ShowWithAgentSubmitData} from '../../components/chat/ShowWithAgentModal.vue';
 import {composeMessageWithDocuments} from '../../utils/pastedDocument';
+import {dispatchBrowserHudAction, selectBrowserOverlayPayload} from './browserOverlaySync';
 import {ANSWER_CHOICES_KEY, DECIDE_TOOL_CALL_KEY} from '../../types/toolDecision';
 import {CHAT_MESSAGE_SLOTS_KEY} from '../../types/chatMessageSlots';
 import {INTERACTION_CARD_SLOTS_KEY} from '../../types/interactionCardSlots';
@@ -751,6 +832,7 @@ import ApprovalCard from '../../components/chat/ApprovalCard.vue';
 import PlanCard from '../../components/chat/PlanCard.vue';
 import ChoiceQuestionGroup from '../../components/chat/ChoiceQuestionGroup.vue';
 import MessageBodyDefault from '../../components/chat/MessageBodyDefault.vue';
+import UserMessageHistoryRail from '../../components/chat/UserMessageHistoryRail.vue';
 import ChatBackground from '../../components/chat/ChatBackground.vue';
 import TokenBackground from '../../components/background/TokenBackground.vue';
 import ImageBackground from '../../components/background/ImageBackground.vue';
@@ -1415,6 +1497,7 @@ const {
   handleClearGoal,
   isCompacting,
   handleStopGeneration,
+  browserHudActive,
   decideToolCall,
   answerChoices,
   handleSelectPrompt,
@@ -1428,6 +1511,15 @@ const {
   handleMessagesWheel,
   handleTouchStart,
   handleTouchMove,
+  searchNav,
+  highlightedMessageId,
+  userMessageRevision,
+  handleJumpToUserMessage,
+  handleClearOutlineHighlight,
+  handleSelectSearchResult,
+  handleClearSearchMatch,
+  handleSearchNavPrev,
+  handleSearchNavNext,
 } = useChatView({ inputAreaRef, messagesContainerRef, isExternalAgent, subSessionPanelVisible: computed(() => !previewPanelVisible.value), pagePreview });
 
 /** 对外将团队委派子代理交给消息列表与概览抽屉。 */
@@ -1618,6 +1710,118 @@ const lastTurnFileEditCount = computed<number>(() => {
 });
 
 const dockedPendingInteractions = computed(() => collectDockedPendingInteractions(displayedMessages.value));
+
+const browserOverlayPayload = computed(() => {
+  const tab = pagePreview.activeTab.value;
+  const browserSessionActive = browserHudActive.value
+    || Boolean(tab?.agentGlowActive || tab?.agentBusy || tab?.agentPaused || tab?.agentWaitingUser);
+  return selectBrowserOverlayPayload({
+    entries: dockedPendingInteractions.value.entries,
+    sessionId: localActiveId.value ?? undefined,
+    browserSessionActive,
+  });
+});
+
+let lastBrowserOverlaySig = '';
+let lastBrowserOverlayTabId = '';
+
+watch(
+  () => [
+    browserOverlayPayload.value,
+    pagePreview.open.value,
+    pagePreview.activeTabId.value,
+    displayIsDark.value,
+  ] as const,
+  ([overlay, isOpen, tabId, dark]) => {
+    const updateAgentHud = window.desktopAPI?.projectPage?.updateAgentHud;
+    if (!updateAgentHud) return;
+    if (!isOpen || !tabId) {
+      if (lastBrowserOverlaySig) {
+        const prevTab = lastBrowserOverlayTabId;
+        lastBrowserOverlaySig = '';
+        lastBrowserOverlayTabId = '';
+        void updateAgentHud({
+          tabId: prevTab,
+          overlay: null,
+          active: false,
+          phase: '',
+          isDark: dark,
+        }).catch(() => undefined);
+      }
+      return;
+    }
+    if (!overlay) {
+      if (lastBrowserOverlaySig) {
+        const prevTab = lastBrowserOverlayTabId || tabId;
+        lastBrowserOverlaySig = '';
+        lastBrowserOverlayTabId = '';
+        const keepActive = browserHudActive.value && prevTab === tabId;
+        void updateAgentHud({
+          tabId: prevTab,
+          overlay: null,
+          active: keepActive,
+          phase: keepActive ? 'thinking' : '',
+          isDark: dark,
+        }).catch(() => undefined);
+      }
+      return;
+    }
+    const sig = JSON.stringify([tabId, dark, overlay]);
+    if (sig === lastBrowserOverlaySig) return;
+    if (lastBrowserOverlayTabId && lastBrowserOverlayTabId !== tabId) {
+      void updateAgentHud({
+        tabId: lastBrowserOverlayTabId,
+        overlay: null,
+        active: false,
+        phase: '',
+        isDark: dark,
+      }).catch(() => undefined);
+    }
+    lastBrowserOverlaySig = sig;
+    lastBrowserOverlayTabId = tabId;
+    void updateAgentHud({
+      tabId,
+      active: true,
+      phase: 'waiting_user',
+      overlay,
+      isDark: dark,
+    }).catch(() => undefined);
+  },
+  {immediate: true},
+);
+
+const unsubscribeBrowserHudAction = pagePreview.onHudAction?.((event) => {
+  void dispatchBrowserHudAction(event.payload, {
+    decideToolCall,
+    answerChoices,
+    getActiveTab: () =>
+      pagePreview.tabs.value.find(tab => tab.id === event.tabId) ?? pagePreview.activeTab.value,
+  }).catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err || '');
+    toast(message || t('chat.approval.submitFailed'), 'danger');
+    const targetTab = event.tabId || lastBrowserOverlayTabId;
+    if (targetTab) {
+      void window.desktopAPI?.projectPage?.updateAgentHud?.({
+        tabId: targetTab,
+        resetSubmitting: true,
+      }).catch(() => undefined);
+    }
+  });
+});
+onBeforeUnmount(() => {
+  unsubscribeBrowserHudAction?.();
+  if (lastBrowserOverlaySig && lastBrowserOverlayTabId) {
+    const prevTab = lastBrowserOverlayTabId;
+    lastBrowserOverlaySig = '';
+    lastBrowserOverlayTabId = '';
+    void window.desktopAPI?.projectPage?.updateAgentHud?.({
+      tabId: prevTab,
+      overlay: null,
+      active: false,
+      phase: '',
+    }).catch(() => undefined);
+  }
+});
 
 /** 输入框是否为空的镜像：预测闸门之一（有草稿就不该计时）。由 ChatInputArea 上抛。 */
 const draftEmpty = ref(true);

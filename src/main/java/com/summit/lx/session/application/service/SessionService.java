@@ -3,6 +3,7 @@ package com.summit.lx.session.application.service;
 import com.summit.ddd.application.vo.PageResult;
 import com.summit.ddd.application.vo.Result;
 import com.summit.lx.session.application.command.SessionCommand;
+import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.model.SessionExecutionBinding;
 import com.summit.lx.shared.vo.SessionBatchDeleteVO;
 import com.summit.lx.shared.vo.SessionMessagePageVO;
@@ -74,6 +75,11 @@ public interface SessionService {
     Result<Integer> clearAll();
 
     Result<PageResult<SessionVO>> list(Integer page, Integer pageSize, String cwd);
+
+    /**
+     * 批量将领域会话实体装配为展示视图（一次批量取执行状态、置顶态与 Agent 名称，避免 N+1）。
+     */
+    List<SessionVO> toViews(List<Session> sessions);
 
     /**
      * 按主键取会话；不存在时抛「会话不存在」（全局处理器转 403）。

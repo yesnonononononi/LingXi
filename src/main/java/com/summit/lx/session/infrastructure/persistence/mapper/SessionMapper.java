@@ -85,6 +85,35 @@ public interface SessionMapper extends BaseMapper<SessionPO> {
             + "</script>")
     long countRoot(@Param("root") long rootSessionId, @Param("cwd") String cwd);
 
+    /**
+     * 按会话名称包含匹配主列表可见根会话，排序口径与 {@link #selectRootPage} 完全一致。
+     */
+    @Select("SELECT s.* FROM session s WHERE s.root_session_id = #{root} AND s.draft_key IS NULL"
+            + " AND s.source NOT IN (" + HIDDEN_SOURCES + ")"
+            + " AND LOWER(s.name) LIKE #{pattern} ESCAPE '\\'"
+            + " ORDER BY CASE WHEN s.is_pinned THEN 0 ELSE 1 END,"
+            + " CASE WHEN " + ROOT_OR_SUB_RUNNING_SQL + " THEN 0 ELSE 1 END,"
+            + " s.last_activity_time DESC, s.id DESC LIMIT #{limit}")
+    List<SessionPO> searchRootByName(@Param("root") long rootSessionId,
+                                     @Param("pattern") String pattern,
+                                     @Param("limit") int limit);
+
+    /**
+     * 按会话 ID 集合读取主列表可见根会话，排序口径与 {@link #selectRootPage} 完全一致。
+     */
+    @Select("<script>"
+            + "SELECT s.* FROM session s WHERE s.root_session_id = #{root} AND s.draft_key IS NULL"
+            + " AND s.source NOT IN (" + HIDDEN_SOURCES + ")"
+            + " AND s.id IN "
+            + "<foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach>"
+            + " ORDER BY CASE WHEN s.is_pinned THEN 0 ELSE 1 END,"
+            + " CASE WHEN " + ROOT_OR_SUB_RUNNING_SQL + " THEN 0 ELSE 1 END,"
+            + " s.last_activity_time DESC, s.id DESC LIMIT #{limit}"
+            + "</script>")
+    List<SessionPO> selectRootByIdsOrdered(@Param("root") long rootSessionId,
+                                           @Param("ids") Collection<Long> ids,
+                                           @Param("limit") int limit);
+
     /** 按定时任务 ID 查询关联的根审计会话（按创建时间倒序）。 */
     @Select("SELECT * FROM session WHERE scheduled_task_id = #{taskId} AND root_session_id = #{root}"
             + " ORDER BY create_time DESC, id DESC")

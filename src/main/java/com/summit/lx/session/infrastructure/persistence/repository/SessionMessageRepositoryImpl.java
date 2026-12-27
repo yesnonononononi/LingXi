@@ -12,15 +12,20 @@ import com.summit.lx.session.domain.model.ChatInputSchema;
 import com.summit.lx.session.domain.model.MessageAttachment;
 import com.summit.lx.session.domain.model.SessionMessage;
 import com.summit.lx.session.domain.model.SessionMessageType;
+import com.summit.lx.session.domain.model.SessionSource;
+import com.summit.lx.session.domain.model.UserMessageSearchText;
 import com.summit.lx.session.domain.repo.MessageRepository;
 import com.summit.lx.session.infrastructure.persistence.mapper.SessionMapper;
 import com.summit.lx.session.infrastructure.persistence.mapper.SessionMessageMapper;
+import com.summit.lx.session.infrastructure.persistence.mapper.SessionUserTextMapper;
 import com.summit.lx.session.infrastructure.persistence.po.SessionMessagePO;
 import com.summit.lx.session.infrastructure.persistence.po.SessionPO;
+import com.summit.lx.session.infrastructure.persistence.po.SessionUserTextPO;
 import com.summit.lx.shared.exception.ClientException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
@@ -37,6 +42,8 @@ public class SessionMessageRepositoryImpl
     private final SessionMessageMapper messageMapper;
     private final SessionMapper sessionMapper;
     private final ObjectMapper objectMapper;
+    /** 纯用户消息检索投影 Mapper：Spring 容器自动注入；仅构造器直连的旧单测可不设。 */
+    private SessionUserTextMapper userTextMapper;
 
     @Autowired
     public SessionMessageRepositoryImpl(SessionMessageMapper messageMapper,
@@ -50,6 +57,12 @@ public class SessionMessageRepositoryImpl
     /** 兼容既有双参装配入口（未传序列化器时使用默认实例）。 */
     public SessionMessageRepositoryImpl(SessionMessageMapper messageMapper, SessionMapper sessionMapper) {
         this(messageMapper, sessionMapper, new ObjectMapper());
+    }
+
+    /** 注入纯用户消息检索投影 Mapper，保证消息增删与投影同步落在同一事务内。 */
+    @Autowired(required = false)
+    public void setUserTextMapper(SessionUserTextMapper userTextMapper) {
+        this.userTextMapper = userTextMapper;
     }
 
     @Override
@@ -71,18 +84,22 @@ public class SessionMessageRepositoryImpl
 
     @Override
     public void save(SessionMessage message) {
-        super.save(message);
+        SessionMessage toPersist = ensureId(message);
+        super.save(toPersist);
+        syncUserTextRows(toPersist.getSessionId(), toPersist.getSessionId(), List.of(toPO(toPersist)));
     }
 
     /**
-     * 落库并保留根身份入参。
+     * 落库并同步纯用户消息检索投影。
      *
-     * <p>{@code rootSessionId} 曾是投影的投递目标；协议渲染移除后该参数不再参与投递，
-     * 但接口保留以免调用方到处改动。</p>
+     * <p>{@code rootSessionId} 用于识别子会话（与 {@code message.sessionId} 不等时跳过检索投影写入），
+     * 口径与 {@link #appendAll(Long, Long, List)} 保持一致。</p>
      */
     @Override
     public void save(SessionMessage message, Long rootSessionId) {
-        super.save(message);
+        SessionMessage toPersist = ensureId(message);
+        super.save(toPersist);
+        syncUserTextRows(toPersist.getSessionId(), rootSessionId, List.of(toPO(toPersist)));
     }
 
     @Override
@@ -214,6 +231,7 @@ public class SessionMessageRepositoryImpl
         if (inserted != rows.size()) {
             throw new IllegalStateException("批量落库会话消息行数不符: 期望=" + rows.size() + ", 实际=" + inserted);
         }
+        syncUserTextRows(sessionId, rootSessionId, rows);
         // 推进最后活动时间：用库侧 CURRENT_TIMESTAMP，与列默认值同一时钟，不和 Java 时钟混用。
         sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
                 .eq(SessionPO::getId, sessionId)
@@ -233,8 +251,14 @@ public class SessionMessageRepositoryImpl
     }
 
     @Override
+    @Transactional
     public int deleteFromTurn(Long sessionId, Long fromTurnId) {
         if (sessionId == null || fromTurnId == null) return 0;
+        if (userTextMapper != null) {
+            userTextMapper.delete(Wrappers.<SessionUserTextPO>lambdaQuery()
+                    .eq(SessionUserTextPO::getSessionId, sessionId)
+                    .ge(SessionUserTextPO::getTurnId, fromTurnId));
+        }
         return messageMapper.delete(Wrappers.<SessionMessagePO>lambdaQuery()
                 .eq(SessionMessagePO::getSessionId, sessionId)
                 .ge(SessionMessagePO::getTurnId, fromTurnId));
@@ -246,15 +270,117 @@ public class SessionMessageRepositoryImpl
     }
 
     @Override
+    public long countUserMessagesBySessionId(Long sessionId) {
+        if (sessionId == null) return 0L;
+        return messageMapper.countUserMessagesBySessionId(sessionId);
+    }
+
+    @Override
+    public List<SessionMessage> findLatestUserMessages(Long sessionId, Long cursorId, int limit) {
+        if (sessionId == null || limit <= 0) {
+            return List.of();
+        }
+        LambdaQueryWrapper<SessionMessagePO> wrapper = Wrappers.<SessionMessagePO>lambdaQuery()
+                .select(SessionMessagePO::getId, SessionMessagePO::getSessionId,
+                        SessionMessagePO::getTurnId, SessionMessagePO::getType,
+                        SessionMessagePO::getResumeRequestId, SessionMessagePO::getContent,
+                        SessionMessagePO::getAttachments, SessionMessagePO::getInputSchemas,
+                        SessionMessagePO::getCreateTime)
+                .eq(SessionMessagePO::getSessionId, sessionId)
+                .eq(SessionMessagePO::getType, SessionMessageType.USER.name());
+        if (cursorId != null) {
+            wrapper.lt(SessionMessagePO::getId, cursorId);
+        }
+        wrapper.orderByDesc(SessionMessagePO::getId)
+                .last("LIMIT " + limit);
+        return messageMapper.selectList(wrapper).stream().map(this::toModel).toList();
+    }
+
+    @Override
+    @Transactional
     public void deleteBySessionId(Long sessionId) {
+        if (userTextMapper != null && sessionId != null) {
+            userTextMapper.delete(Wrappers.<SessionUserTextPO>lambdaQuery()
+                    .eq(SessionUserTextPO::getSessionId, sessionId));
+        }
         delete(sessionId, SessionMessagePO::getSessionId);
     }
 
     @Override
+    @Transactional
     public void batchDelBySessionIds(List<Long> ids) {
         if (ids == null || ids.isEmpty()) return;
+        if (userTextMapper != null) {
+            userTextMapper.delete(Wrappers.<SessionUserTextPO>lambdaQuery()
+                    .in(SessionUserTextPO::getSessionId, ids));
+        }
         messageMapper.delete(Wrappers.<SessionMessagePO>lambdaQuery()
                 .in(SessionMessagePO::getSessionId, ids));
+    }
+
+    private SessionMessage ensureId(SessionMessage message) {
+        if (message == null || message.getId() != null) {
+            return message;
+        }
+        return SessionMessage.builder()
+                .id(IdUtil.getSnowflakeNextId())
+                .responseId(message.getResponseId())
+                .resumeRequestId(message.getResumeRequestId())
+                .sessionId(message.getSessionId())
+                .turnId(message.getTurnId())
+                .type(message.getType())
+                .text(message.getText())
+                .attachments(message.getAttachments())
+                .inputSchemas(message.getInputSchemas())
+                .createTime(message.getCreateTime())
+                .build();
+    }
+
+    /**
+     * 同步写入纯用户消息检索投影：只收录主列表可见根会话的非空纯用户提问。
+     */
+    private void syncUserTextRows(Long sessionId, Long rootSessionId, List<SessionMessagePO> rows) {
+        if (userTextMapper == null || sessionId == null || rows == null || rows.isEmpty()) {
+            return;
+        }
+        // 子会话（rootSessionId 与自身不等）直接跳过，避免无谓查会话表。
+        if (rootSessionId != null && !Objects.equals(sessionId, rootSessionId)) {
+            return;
+        }
+        List<SessionUserTextPO> candidates = new ArrayList<>();
+        for (SessionMessagePO row : rows) {
+            if (!SessionMessageType.USER.name().equals(row.getType())) {
+                continue;
+            }
+            String plain = UserMessageSearchText.extractFromPayload(objectMapper, row.getContent());
+            if (plain == null) {
+                continue;
+            }
+            candidates.add(SessionUserTextPO.builder()
+                    .messageId(row.getId())
+                    .sessionId(sessionId)
+                    .turnId(row.getTurnId())
+                    .plainText(plain)
+                    .build());
+        }
+        if (candidates.isEmpty() || !isSearchEligibleRootSession(sessionId)) {
+            return;
+        }
+        userTextMapper.upsertBatch(candidates);
+    }
+
+    private boolean isSearchEligibleRootSession(Long sessionId) {
+        SessionPO meta = sessionMapper.selectOne(Wrappers.<SessionPO>lambdaQuery()
+                .select(SessionPO::getRootSessionId, SessionPO::getSource)
+                .eq(SessionPO::getId, sessionId));
+        if (meta == null) {
+            return false;
+        }
+        if (meta.getRootSessionId() != null && meta.getRootSessionId() != SessionPO.ROOT_SESSION_ID) {
+            return false;
+        }
+        SessionSource source = SessionSource.from(meta.getSource());
+        return source != SessionSource.SCHEDULED && source != SessionSource.SIDE;
     }
 
     @Override

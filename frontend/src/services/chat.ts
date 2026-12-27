@@ -20,6 +20,9 @@ import type {
     ChatSession,
     ChatTurn,
     ModelConfig,
+    SessionSearchHit,
+    SessionSearchHitVO,
+    SessionUserMessagePageVO,
     SessionVO,
     SubSessionVO,
     TeamVO,
@@ -31,6 +34,42 @@ import type {
 } from '../types/chat';
 import type {TurnViewVO} from '../types/block';
 import type {ChoiceAnswersPayload, ChoiceAnswersReceipt, ToolDecisionPayload} from '../types/toolDecision';
+
+/** 后端列表 / 搜索返回的 SessionVO 统一转为前端侧栏会话元数据实体。 */
+function mapSessionVOToChatSession(item: SessionVO): ChatSession {
+  // 后端 SessionVO 不含消息正文（正文按需走 /session/{id}/messages），但创建时间与最后活动时间都有：
+  // 「多久没动过」只能取 lastActivityTime：updateTime 会被点开未读、置顶顺手刷，拿它显示就是撒谎。
+  const createdAt = parseTimestampOr(item.createTime, Date.now());
+  return {
+    id: String(item.id),
+    title: item.name || t('session.newConversation'),
+    workspaceId: item.workspaceId ? String(item.workspaceId) : undefined,
+    cwd: item.cwd ?? null,
+    workDir: item.workDir || item.cwd || undefined,
+    // 执行绑定必须随会话下发：侧栏徽标由会话行派生（权限档位是 Agent 记录上的属性，不在这里）
+    teamId: item.teamId ?? null,
+    executorAgentId: item.executorAgentId ?? null,
+    executorAgentName: item.executorAgentName ?? null,
+    createdAt,
+    lastActivityAt: parseTimestampOr(item.lastActivityTime ?? item.createTime, Date.now()),
+    modelId: '',
+    activeTools: [],
+    runStatus: item.runStatus,
+    isRead: item.isRead,
+    isPinned: item.isPinned,
+    // 列表按 draft_key IS NULL 过滤，正常不会出现草稿；字段仍照 VO 透出，
+    // 免得日后草稿进列表时前端把它当普通会话塞进侧栏。
+    isDraft: item.isDraft === true,
+    renderStatus: item.renderStatus,
+    // 侧栏分叉标识的唯一判据（不认名字后缀）
+    branchSourceSessionId: item.branchSourceSessionId ?? null,
+    source: item.source,
+    scheduledTaskId: item.scheduledTaskId ?? null,
+    version: item.version,
+    lastOutcome: item.lastOutcome,
+    messages: []
+  };
+}
 
 /**
  * fetch* 的判别结果：让调用方能区分「加载失败（可重试）」与「确实为空」。
@@ -269,45 +308,86 @@ export const chatApi = {
         const records = res.data?.records ?? [];
         return {
           ok: true,
-          data: records.map((item: SessionVO) => {
-            // 后端 SessionVO 不含消息正文（正文按需走 /session/{id}/messages），但创建时间与最后活动时间都有：
-            // 「多久没动过」只能取 lastActivityTime：updateTime 会被点开未读、置顶顺手刷，拿它显示就是撒谎。
-            const createdAt = parseTimestampOr(item.createTime, Date.now());
-            return {
-              id: String(item.id),
-              title: item.name || t('session.newConversation'),
-              workspaceId: item.workspaceId ? String(item.workspaceId) : undefined,
-              cwd: item.cwd ?? null,
-              workDir: item.workDir || item.cwd || undefined,
-              // 执行绑定必须随会话下发：侧栏徽标由会话行派生（权限档位是 Agent 记录上的属性，不在这里）
-              teamId: item.teamId ?? null,
-              executorAgentId: item.executorAgentId ?? null,
-              executorAgentName: item.executorAgentName ?? null,
-              createdAt,
-              lastActivityAt: parseTimestampOr(item.lastActivityTime ?? item.createTime, Date.now()),
-              modelId: '',
-              activeTools: [],
-              runStatus: item.runStatus,
-              isRead: item.isRead,
-              isPinned: item.isPinned,
-              // 列表按 draft_key IS NULL 过滤，正常不会出现草稿；字段仍照 VO 透出，
-              // 免得日后草稿进列表时前端把它当普通会话塞进侧栏。
-              isDraft: item.isDraft === true,
-              renderStatus: item.renderStatus,
-              // 侧栏分叉标识的唯一判据（不认名字后缀）
-              branchSourceSessionId: item.branchSourceSessionId ?? null,
-              source: item.source,
-              scheduledTaskId: item.scheduledTaskId ?? null,
-              version: item.version,
-              lastOutcome: item.lastOutcome,
-              messages: []
-            };
-          })
+          data: records.map((item: SessionVO) => mapSessionVOToChatSession(item))
         };
       }
       return { ok: false, error: describeFetchFailure(classifyResult(res)) };
     } catch (err) {
       console.error('Failed to fetch sessions from server:', err);
+      return { ok: false, error: describeFetchFailure(err) };
+    }
+  },
+
+  /**
+   * 侧栏会话搜索：按「标题 > 纯用户消息并集」返回命中会话与消息定位 ID。
+   */
+  async searchSessions(
+    query: string,
+    limit = 50,
+    signal?: AbortSignal,
+  ): Promise<FetchResult<SessionSearchHit[]>> {
+    try {
+      const res = await SessionAPI.search(query, limit, signal);
+      if (isOk(res.code)) {
+        const hits: SessionSearchHitVO[] = Array.isArray(res.data) ? res.data : [];
+        return {
+          ok: true,
+          data: hits.map((hit) => ({
+            session: mapSessionVOToChatSession(hit.session),
+            matchType: hit.matchType,
+            matchedMessageIds: Array.isArray(hit.matchedMessageIds)
+              ? hit.matchedMessageIds.map(String)
+              : [],
+          })),
+        };
+      }
+      return { ok: false, error: describeFetchFailure(classifyResult(res)) };
+    } catch (err) {
+      // axios 拦截器会把 CanceledError 归一为 ApiError('network')，直接以调用方 signal.aborted 判取消，避免控制台打印误导日志。
+      if (signal?.aborted) {
+        throw err;
+      }
+      const errLike = err as { code?: string; name?: string } | null;
+      if (errLike?.code === 'ERR_CANCELED' || errLike?.name === 'CanceledError' || errLike?.name === 'AbortError') {
+        throw err;
+      }
+      console.error('Failed to search sessions:', err);
+      return { ok: false, error: describeFetchFailure(err) };
+    }
+  },
+
+  /**
+   * 分页拉取单会话内的完整用户消息历史（用于消息区右侧刻度轨道大纲）。
+   */
+  async fetchSessionUserMessages(
+    sessionId: string | number,
+    cursor?: string | null,
+    size = 30,
+    signal?: AbortSignal,
+  ): Promise<FetchResult<SessionUserMessagePageVO>> {
+    try {
+      const res = await SessionAPI.userMessages(sessionId, cursor, size, signal);
+      if (isOk(res.code) && res.data) {
+        return {
+          ok: true,
+          data: {
+            records: Array.isArray(res.data.records) ? res.data.records : [],
+            nextCursor: res.data.nextCursor ?? null,
+            hasMore: Boolean(res.data.hasMore),
+            total: Number(res.data.total ?? 0),
+          },
+        };
+      }
+      return { ok: false, error: describeFetchFailure(classifyResult(res)) };
+    } catch (err) {
+      if (signal?.aborted) {
+        throw err;
+      }
+      const errLike = err as { code?: string; name?: string } | null;
+      if (errLike?.code === 'ERR_CANCELED' || errLike?.name === 'CanceledError' || errLike?.name === 'AbortError') {
+        throw err;
+      }
+      console.error('Failed to fetch session user messages:', err);
       return { ok: false, error: describeFetchFailure(err) };
     }
   },

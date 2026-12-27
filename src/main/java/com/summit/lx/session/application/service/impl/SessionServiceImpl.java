@@ -294,6 +294,11 @@ public class SessionServiceImpl implements SessionService {
         return Result.success(result);
     }
 
+    @Override
+    public List<SessionVO> toViews(List<Session> sessions) {
+        return toSessionVOs(sessions);
+    }
+
     private List<SessionVO> toSessionVOs(List<Session> sessions) {
         if (sessions == null || sessions.isEmpty()) {
             return List.of();

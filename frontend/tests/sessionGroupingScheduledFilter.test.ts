@@ -38,7 +38,6 @@ test('useSessionGrouping 过滤掉定时任务审计会话', () => {
   const {unassignedSessions} = useSessionGrouping({
     sessions,
     workspaces: ref([]),
-    filterQuery: ref(''),
     isSortAsc: ref(false),
   });
 
@@ -60,7 +59,6 @@ test('正在打开的审计会话必须留在侧栏，否则用户点进去就�
   const {unassignedSessions} = useSessionGrouping({
     sessions,
     workspaces: ref([]),
-    filterQuery: ref(''),
     isSortAsc: ref(false),
     activeSessionId: ref<string | null>('2'),
   });
@@ -83,7 +81,6 @@ test('侧栏聊天会话不进主列表：它只能从来源会话的入口找�
   const {unassignedSessions} = useSessionGrouping({
     sessions,
     workspaces: ref([]),
-    filterQuery: ref(''),
     isSortAsc: ref(false),
   });
 

@@ -77,10 +77,12 @@ export function useChatSessionList(options: ChatSessionListOptions) {
   const isLoadingCurrentSession = ref(false);
   const sessionLoadError = ref('');
 
-  const handleSelectSession = async (id: string) => {
+  const handleSelectSession = async (id: string, selectOptions?: { skipInitialScroll?: boolean }) => {
     // 关键保护：若点击的正是当前正在生成中的会话，绝不重新拉取后端历史以防冲掉正在流式更新的消息
     if (localActiveId.value === id && isGenerating()) {
-      scrollToBottomForce();
+      if (!selectOptions?.skipInitialScroll) {
+        scrollToBottomForce();
+      }
       return;
     }
 
@@ -159,8 +161,11 @@ export function useChatSessionList(options: ChatSessionListOptions) {
       sessionLoadError.value = t('chat.view.sessionLoadFailed');
     } finally {
       isLoadingCurrentSession.value = false;
-      // 载入完成即确立初始落点：从底部开始（游标分页先给最新一页）。
-      scrollToInitialAnchor();
+      // 搜索定位打开会话时由导航器接管滚动落点，跳过默认吸底避免把视口拽回底部。
+      if (!selectOptions?.skipInitialScroll) {
+        // 载入完成即确立初始落点：从底部开始（游标分页先给最新一页）。
+        scrollToInitialAnchor();
+      }
     }
   };
 

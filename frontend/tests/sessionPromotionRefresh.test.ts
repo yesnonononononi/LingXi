@@ -54,7 +54,6 @@ test('转正后重拉列表：会话名取库、行回到组内可见区，不�
     const grouping = useSessionGrouping({
       sessions: ref(sessions),
       workspaces: ref([ws]),
-      filterQuery: ref(''),
       isSortAsc: ref(false)
     });
     const visibility = useSessionVisibility({

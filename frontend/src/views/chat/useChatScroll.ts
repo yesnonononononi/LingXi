@@ -203,6 +203,24 @@ export function useChatScroll(options: ChatScrollOptions) {
   };
 
   /**
+   * 主动退出自动吸底并取消在途的吸底调度（用于搜索定位等显式跳转，防止后续帧把视口拽回底部）。
+   */
+  const disableAutoScroll = () => {
+    shouldAutoScroll.value = false;
+    isNearBottom.value = false;
+    isProgrammaticScrolling = false;
+    isSmoothScrolling = false;
+    if (programmaticScrollTimer !== null) {
+      window.clearTimeout(programmaticScrollTimer);
+      programmaticScrollTimer = null;
+    }
+    if (scrollRafId !== null) {
+      cancelAnimationFrame(scrollRafId);
+      scrollRafId = null;
+    }
+  };
+
+  /**
    * 会话首次载入后的落点：从底部开始（游标分页先给最新一页，上面才是历史）。
    *
    * <p><b>为什么必须单独一个入口，而不是各处直接调 {@link scrollToBottomForce}</b>：
@@ -305,6 +323,7 @@ export function useChatScroll(options: ChatScrollOptions) {
     scrollToBottomForce,
     scrollToInitialAnchor,
     scrollToBottomIfAuto,
+    disableAutoScroll,
     handleScrollToBottomClick,
     cleanupScroll,
   };

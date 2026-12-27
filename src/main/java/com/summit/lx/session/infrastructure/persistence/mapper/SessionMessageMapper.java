@@ -15,6 +15,10 @@ public interface SessionMessageMapper extends BaseMapper<SessionMessagePO> {
     @Select("SELECT COUNT(*) FROM session_message WHERE session_id = #{sessionId}")
     long countBySessionId(@Param("sessionId") Long sessionId);
 
+    /** 单会话内用户消息条数：走 (session_id, type, id) 覆盖索引，不回表。 */
+    @Select("SELECT COUNT(*) FROM session_message WHERE session_id = #{sessionId} AND type = 'USER'")
+    long countUserMessagesBySessionId(@Param("sessionId") Long sessionId);
+
     /**
      * 批量插入（一条往返）。
      *

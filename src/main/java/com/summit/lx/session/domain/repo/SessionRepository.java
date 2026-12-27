@@ -106,6 +106,19 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
      */
     PageSlice<Session> queryRootPage(int current, int size, String cwd);
 
+    /**
+     * 按会话名称检索主列表可见根会话（已按置顶、运行态与最近活跃度排序）。
+     *
+     * @param likePattern 已小写化并转义通配符的 LIKE 包含模式
+     * @param limit       返回上限
+     */
+    List<Session> searchRootByName(String likePattern, int limit);
+
+    /**
+     * 按会话 ID 集合检索主列表可见根会话（与主列表排序口径一致）。
+     */
+    List<Session> findRootByIdsOrdered(Collection<Long> ids, int limit);
+
     /** 按定时任务 ID 查询该任务产生的根审计会话（按创建时间倒序）。 */
     List<Session> findByScheduledTaskId(Long scheduledTaskId);
 

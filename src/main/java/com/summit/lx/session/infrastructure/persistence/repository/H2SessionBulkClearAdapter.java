@@ -42,6 +42,7 @@ public class H2SessionBulkClearAdapter implements SessionBulkClearPort {
 
     /** 仅包含会话/执行/上下文/审计/文件记录/指令预测等可清空的派生表，严禁加入配置与敏感信息表。 */
     private static final List<String> CLEARABLE_TABLES = List.of(
+            "session_user_text",
             "session_message",
             "session_context",
             "session_token_audit_item",

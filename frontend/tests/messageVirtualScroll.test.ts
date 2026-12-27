@@ -401,3 +401,23 @@ test('流式增长期间经 scrollToBottom 程序吸底后，handleScroll 识别
     prevScrollTop = ctx.world.containerEl.scrollTop;
   }
 });
+
+test('scrollToMessage 把视口外的目标消息切进窗口并对齐到视口 25% 处', async t => {
+  const initial = Array.from({length: 60}, (_, i) => makeMessage(`m-${i}`));
+  const ctx = mountVirtualScroll(t, initial, {containerHeight: 400, followBottom: true});
+  await ctx.flushFrames();
+  assert.ok(ctx.api.plan.value.start > 10, '初始停在底部窗口时目标消息尚未挂载');
+
+  assert.equal(ctx.api.scrollToMessage('m-10'), true, '命中消息存在时必须返回 true');
+  await ctx.flushFrames();
+  await nextTick();
+  await nextTick();
+
+  assert.ok(
+    ctx.api.plan.value.start <= 10 && ctx.api.plan.value.end > 10,
+    '定位后目标槽必须落在渲染窗口内，否则两拍对齐无从收敛',
+  );
+  assert.equal(ctx.world.getSlotRectTop('m-10'), 100, '目标消息应对齐到视口顶 25%（400px * 0.25）');
+
+  assert.equal(ctx.api.scrollToMessage('不存在的消息'), false, '不在消息序列里的 ID 必须明确返回 false');
+});
