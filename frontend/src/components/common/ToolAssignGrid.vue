@@ -128,7 +128,7 @@ const toggleGroup = (group: ToolGroup): void => {
                 :class="[
                   compact ? 'px-2 py-1.5' : 'px-3 py-2.5',
                   selectedSet.has(tool.name)
-                    ? 'bg-lx-surface-selected border-lx-border text-lx-primary'
+                    ? 'bg-lx-surface border-lx-border text-lx-primary dark:bg-lx-surface-selected'
                     : 'bg-lx-surface border-lx-border-subtle text-lx-tertiary hover:bg-lx-surface-hover hover:border-lx-border hover:text-lx-secondary'
                 ]"
                 @click="toggleTool(tool.name)"
