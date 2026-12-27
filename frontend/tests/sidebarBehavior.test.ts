@@ -296,6 +296,31 @@ test('B3-5 草稿会话不参与组内下标计算，不得把「展开显示」
   assert.notEqual(expansion.fullyExpandedWorkspaces.value['1'], true, '未越界时不得被草稿顶成完整展开');
 });
 
+test('B3-6 历史对话与隐藏来源会话不计入工作区下标，激活第 5 条可见会话不误触发「展开显示」', async () => {
+  const sessions = [
+    makeSession('s0', '组内0', { workspaceId: '1' }),
+    makeSession('s1', '组内1', { workspaceId: '1' }),
+    makeSession('u1', '历史对话1', {}),
+    makeSession('u2', '历史对话2', {}),
+    { ...makeSession('sched-1', '定时任务', { workspaceId: '1' }), source: 'SCHEDULED' },
+    makeSession('s2', '组内2', { workspaceId: '1' }),
+    makeSession('s3', '组内3', { workspaceId: '1' }),
+    makeSession('s4', '组内4', { workspaceId: '1' }),
+    makeSession('s5', '组内5', { workspaceId: '1' }),
+  ];
+  const workspaces = [{ id: '1', name: 'LingXi', workDir: '/work/lingxi' }];
+
+  const { expansion } = makeExpansion(sessions, 's4', workspaces);
+  await nextTick();
+  assert.equal(expansion.expandedWorkspaces.value['1'], true, '该组应展开');
+  assert.notEqual(expansion.fullyExpandedWorkspaces.value['1'], true, '第 5 条可见会话不得被历史对话顶成完整展开');
+
+  await renderSidebar(baseProps({ workspaces, sessions, activeSessionId: 's4' }), html => {
+    assert.ok(html.includes('展开显示'), '第 5 条激活时仍应保持截断并显示「展开显示」');
+    assert.ok(!html.includes('收起显示'), '不得误触发完整展开');
+  });
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // B5 激活态判定（isWorkspaceActive）
 // ─────────────────────────────────────────────────────────────────────────────
