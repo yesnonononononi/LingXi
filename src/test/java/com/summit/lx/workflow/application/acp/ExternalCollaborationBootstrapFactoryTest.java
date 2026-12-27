@@ -56,6 +56,8 @@ class ExternalCollaborationBootstrapFactoryTest {
         assertNull(binding.teamId());
         assertTrue(bootstrap.initialSystemPrefix().startsWith(RenderSyntaxPrompt.SECTION + "\n\n外部执行体人设\n"),
                 "首轮前缀必须以当前渲染语法 + 执行体人设开头");
+        assertTrue(bootstrap.initialSystemPrefix().contains("exposed by the `lingxi-collab` MCP server."),
+                "链路说明必须跟在人设后，指向合并后的协作 MCP 服务");
         assertTrue(bootstrap.initialSystemPrefix().contains("SUB-AGENT DELEGATION"), "门禁全过时附通用委派话术");
         assertTrue(bootstrap.initialSystemPrefix().contains("Coder-Worker"), "可委派名册应包含其他通用子代理");
         assertFalse(bootstrap.initialSystemPrefix().contains("Antigravity-Self"), "可委派名册必须排除调用者自身");
@@ -119,13 +121,24 @@ class ExternalCollaborationBootstrapFactoryTest {
         assertEquals(AgentPermissionMode.DELEGATED_APPROVAL, binding.permissionMode());
         assertTrue(bootstrap.initialSystemPrefix().startsWith(RenderSyntaxPrompt.SECTION + "\n\n指挥者人设\n"),
                 "首轮前缀必须以当前渲染语法 + 指挥者人设开头");
+        assertTrue(bootstrap.initialSystemPrefix().contains("exposed by the `lingxi-collab` MCP server."),
+                "链路说明必须跟在人设后");
         assertTrue(bootstrap.initialSystemPrefix().contains("- id: 301") && bootstrap.initialSystemPrefix().contains("测试成员"),
                 "团队名册必须列出成员");
         assertFalse(bootstrap.initialSystemPrefix().contains("- id: 300"), "团队名册必须剔除指挥者自身");
 
-        // 团队不存在：不注入 MCP，指挥者也随之无从解析
+        // 团队不存在：不注入 MCP、撤销已签发令牌，指挥者也随之无从解析
+        String issuedToken = fixture.tokenOf(spec);
         when(fixture.teamService.findById(200L)).thenReturn(Result.success(null));
         assertEquals(AcpClient.SessionBootstrap.NONE, fixture.factory.buildBootstrap(ctx, 2L, 8089));
+        assertTrue(fixture.mcpRegistry.resolve(issuedToken).isEmpty(), "团队解析不到时必须撤销旧回调令牌");
+
+        // 指挥者人设为空：前缀仍以渲染语法开头，链路说明紧跟其后、不留前导空行
+        when(fixture.teamService.findById(200L)).thenReturn(Result.success(team));
+        when(fixture.agentService.findById(300L)).thenReturn(Result.success(agent(300L, "指挥者", "团队指挥")));
+        assertTrue(fixture.factory.buildBootstrap(ctx, 3L, 8089).initialSystemPrefix().startsWith(
+                        RenderSyntaxPrompt.SECTION + "\n\nYou are operating as a LingXi team commander"),
+                "空人设时不能拿空段撑出一个多余空行");
     }
 
     /** 工厂装配的一套协作者：判据用真实的 {@link ExternalCollaborationPolicy}，其余按需 mock。 */

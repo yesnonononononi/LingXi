@@ -36,7 +36,7 @@ sequenceDiagram
     U->>ERE: 执行团队根轮次
     ERE->>Reg: registerOrUpdate(rootSessionId, teamId, agentId, executionId, historyRevision)
     Reg-->>ERE: 会话级随机 256-bit Bearer Token
-    ERE->>ACP: prompt(command, SessionBootstrap(mcpServers, teamRosterPrefix))
+    ERE->>ACP: prompt(command, SessionBootstrap(mcpServers, initialSystemPrefix))
     ACP->>Peer: session/new(cwd, [McpServerHttp("lingxi-collab", url, Bearer)])
     ACP->>Peer: session/prompt(首轮前置 渲染语法 + 角色话术，后接正文)
     Peer->>Ctrl: POST /internal/acp-collab-mcp (server/discover / initialize / tools/list / tools/call)

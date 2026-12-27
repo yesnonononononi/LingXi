@@ -12,7 +12,7 @@ package com.summit.lx.workflow.application.chat;
  * <p>不做按 {@code AgentKind} 的动态路由：四个调用点（根请求准备、本地委派、外部协作引导、
  * 外部委派策略）静态就知道自己在哪条链路，直接注入对应实现即可。</p>
  *
- * @param <C> 该链路自己的入参记录
+ * @param <C> 该链路自己的入参记录（调用方自己 {@code new}，不会传 {@code null}）
  */
 public interface SystemPromptComposer<C> {
 

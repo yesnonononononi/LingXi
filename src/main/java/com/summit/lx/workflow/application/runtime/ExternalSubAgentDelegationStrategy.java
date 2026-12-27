@@ -50,7 +50,7 @@ public class ExternalSubAgentDelegationStrategy
                                               @Autowired(required = false) AcpPeerRegistryService acpPeerRegistryService,
                                               @Autowired(required = false) ExternalAsyncDelegationSubmitter externalAsyncDelegationSubmitter,
                                               @Autowired(required = false) AcpClient acpClient,
-                                              @Autowired(required = false) ExternalAcpPromptComposer promptComposer) {
+                                              ExternalAcpPromptComposer promptComposer) {
         super(subSessionResolver, sessionExecutionRegistry, toolScope, asyncResultRenderer);
         this.acpPeerRegistryService = acpPeerRegistryService;
         this.externalAsyncDelegationSubmitter = externalAsyncDelegationSubmitter;

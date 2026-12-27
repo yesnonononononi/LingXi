@@ -15,6 +15,7 @@ import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.team.application.service.TeamService;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.tools.application.port.ToolCatalog;
+import com.summit.lx.workflow.application.acp.ExternalAcpPromptComposer;
 import com.summit.lx.workflow.application.runtime.ExternalSubAgentDelegationStrategy;
 import com.summit.lx.workflow.application.runtime.LocalSubAgentDelegationStrategy;
 import com.summit.lx.workflow.application.runtime.SubAgentDelegationRouter;
@@ -115,7 +116,8 @@ public class CallSubAgentTool implements ToolExecutor {
                 new LocalSubAgentDelegationStrategy(subSessionResolver, sessionExecutionRegistry, toolScope,
                         asyncResultRenderer, requestFactory, asyncDelegationSubmitter),
                 new ExternalSubAgentDelegationStrategy(subSessionResolver, sessionExecutionRegistry, toolScope,
-                        asyncResultRenderer, acpPeerRegistryService, externalAsyncDelegationSubmitter, null, null))));
+                        asyncResultRenderer, acpPeerRegistryService, externalAsyncDelegationSubmitter, null,
+                        new ExternalAcpPromptComposer()))));
     }
 
     /** 存量单测兼容构造（仅本地委派依赖）。 */

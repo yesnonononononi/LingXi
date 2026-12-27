@@ -24,8 +24,8 @@ import java.util.UUID;
  * 外部 ACP 协作根会话的回调 MCP 服务实现。
  *
  * <p>基于 {@link McpServerProvider} 接入后端通用 MCP 服务基座，按令牌绑定的
- * {@link ExternalTeamMcpRegistry.CollaborationScope} 动态暴露对应工具白名单（团队指挥者 4 工具 /
- * 通用委派 2 工具），并按需从框架 {@link ToolRegistry} 读取工具定义与执行器。</p>
+ * {@link ExternalTeamMcpRegistry.CollaborationScope} 动态暴露对应工具白名单（两档都暴露 4 个协作工具），
+ * 并按需从框架 {@link ToolRegistry} 读取工具定义与执行器。</p>
  */
 @Slf4j
 @Service

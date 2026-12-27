@@ -15,6 +15,7 @@ import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.acp.application.port.AcpClient;
+import com.summit.lx.workflow.application.chat.RenderSyntaxPrompt;
 import com.summit.lx.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation.ExternalAsyncDelegationSubmitter;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.result.AsyncDelegationResultRenderer;
@@ -24,6 +25,7 @@ import com.summit.lx.workflow.infrastructure.tools.sub_agent.CallSubAgentTool;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -104,6 +106,7 @@ class AcpPeerRegistryAndDelegationTest {
         externalAgent.setKind(AgentKind.EXTERNAL.name());
         externalAgent.setExternalPeerKey("gemini");
         externalAgent.setDelegatable(true);
+        externalAgent.setPrompt("外部 Gemini 人设");
         AgentService agentService = mock(AgentService.class);
         when(agentService.findById(88L)).thenReturn(Result.success(externalAgent));
 
@@ -134,13 +137,18 @@ class AcpPeerRegistryAndDelegationTest {
         assertTrue(result.getToolOutput().contains("\"runtimeMode\":\"ASYNC\""));
         assertTrue(result.getToolOutput().contains("\"subSessionId\":\"90001\""));
         assertTrue(result.getToolOutput().contains("\"agentId\":88"));
-        verify(externalSubmitter).submit(argThat(task ->
-                task.rootSessionId().equals(42L)
-                        && task.numericSubSessionId().equals(90001L)
-                        && task.rootExecutionId().equals(1001L)
-                        && Long.valueOf(88L).equals(task.agentId())
-                        && task.peer().getPeerKey().equals("gemini")
-                        && task.peer().effectivePermissionPolicy() == AcpPeer.PermissionPolicy.ASK_USER));
+        ArgumentCaptor<ExternalAsyncDelegationSubmitter.ExternalAsyncDelegationTask> captor =
+                ArgumentCaptor.forClass(ExternalAsyncDelegationSubmitter.ExternalAsyncDelegationTask.class);
+        verify(externalSubmitter).submit(captor.capture());
+        ExternalAsyncDelegationSubmitter.ExternalAsyncDelegationTask task = captor.getValue();
+        assertEquals(42L, task.rootSessionId());
+        assertEquals(90001L, task.numericSubSessionId());
+        assertEquals(1001L, task.rootExecutionId());
+        assertEquals(Long.valueOf(88L), task.agentId());
+        assertEquals("gemini", task.peer().getPeerKey());
+        assertEquals(AcpPeer.PermissionPolicy.ASK_USER, task.peer().effectivePermissionPolicy());
+        assertEquals(RenderSyntaxPrompt.SECTION + "\n\n外部 Gemini 人设", task.systemPrefix(),
+                "外部子代理首轮前缀 = 当前渲染语法 + 被委派 Agent 人设");
     }
 
     @Test

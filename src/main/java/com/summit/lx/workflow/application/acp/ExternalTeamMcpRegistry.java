@@ -19,7 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 外部 ACP 协作根会话的回调 MCP 令牌登记表。
  *
- * <p>为外部 ACP 团队指挥者（4 个协作工具）与开启通用委派的外部单聊根会话（2 个委派控制工具）
+ * <p>为外部 ACP 团队指挥者与开启通用委派的外部单聊根会话（两档都暴露 4 个协作工具：
+ * {@code call_sub_agent}、{@code send_mail_to_agent}、{@code peek_teammate_state}、{@code terminate_sub_agent}）
  * 签发 256-bit 随机 Bearer 令牌，供本机回环 HTTP MCP 端点（{@link #ENDPOINT_PATH}）鉴权并还原当前轮次的执行上下文。</p>
  *
  * <p>同一 {@code (rootSessionId, teamId, commanderAgentId)} 在多轮对话中复用同一个令牌，仅原地刷新

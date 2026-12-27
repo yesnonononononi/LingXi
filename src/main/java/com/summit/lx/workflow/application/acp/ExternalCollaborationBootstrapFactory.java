@@ -83,15 +83,15 @@ public class ExternalCollaborationBootstrapFactory {
         Long commanderAgentId = context.agentId();
         // 团队档位由调用方按 teamId != null 分流，这里只剩「指挥者身份是否落到本次上下文」。
         if (commanderAgentId == null) {
-            return AcpClient.SessionBootstrap.NONE;
+            return revokeAndNone(rootSessionId);
         }
         TeamVO team = teamService.findById(teamId).getData();
         if (team == null) {
-            return AcpClient.SessionBootstrap.NONE;
+            return revokeAndNone(rootSessionId);
         }
         AgentVO commander = agentService.findById(commanderAgentId).getData();
         if (commander == null) {
-            return AcpClient.SessionBootstrap.NONE;
+            return revokeAndNone(rootSessionId);
         }
         String token = teamMcpRegistry.registerOrUpdate(new TeamMcpBinding(
                 rootSessionId, teamId, commanderAgentId, ec.executionId(), context.turnId(), ec.cwd(),
@@ -156,7 +156,7 @@ public class ExternalCollaborationBootstrapFactory {
         return new AcpClient.SessionBootstrap(List.of(), composePrefix(persona));
     }
 
-    /** 连执行者都解析不到：什么都不注入，只撤销旧回调令牌。 */
+    /** 连执行者（团队档还包括团队/指挥者）都解析不到：什么都不注入，只撤销旧回调令牌。 */
     private AcpClient.SessionBootstrap revokeAndNone(long rootSessionId) {
         teamMcpRegistry.revokeSession(rootSessionId);
         return AcpClient.SessionBootstrap.NONE;
