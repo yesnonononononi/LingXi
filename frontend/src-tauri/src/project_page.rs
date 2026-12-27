@@ -2890,7 +2890,7 @@ fn sanitize_user_agent(raw: &str) -> String {
 }
 
 /// 构造兼容原 Electron 壳的非清洗 UA（含 `<App>/<Ver>` 与 `Electron/<Ver>` 标识），
-/// 使抖音等按 Electron UA 识别桌面客户端的站点继续呈现应用端界面。
+/// 使按 Electron UA 识别桌面客户端的站点继续呈现应用端界面。
 fn build_electron_compat_user_agent(clean_chrome_ua: &str) -> String {
     let app_token = format!("LX/{}", env!("CARGO_PKG_VERSION"));
     let electron_token = format!("Electron/{ELECTRON_COMPAT_VERSION}");
