@@ -41,9 +41,14 @@ test('启动参数以 bundle 清单为准，安装目录绝对 jar 配用户数�
   assert.match(productionRs, /fn read_jvm_args\(backend_dir: &Path\)/);
   assert.match(productionRs, /const BUNDLE_JAR_RELATIVE: &str = "app\/app\.jar";/);
   assert.match(productionRs, /let jar_path = backend_dir\.join\(BUNDLE_JAR_RELATIVE\);/);
-  assert.match(productionRs, /fn build_backend_command\(spec: &BackendLaunchSpec<'_>\)/);
-  assert.match(productionRs, /cmd\.current_dir\(spec\.user_data_dir\)/);
-  assert.match(productionRs, /\.arg\(spec\.jar_path\)/, '-jar 必须传安装目录解析出的绝对路径，不受工作目录影响');
+  assert.match(productionRs, /fn build_backend_command\(/);
+  assert.match(productionRs, /cmd\.current_dir\(user_data_dir\)/);
+  assert.match(productionRs, /cmd\.arg\("-jar"\)\.arg\(jar_path\)/, '-jar 必须传安装目录解析出的绝对路径，不受工作目录影响');
+  assert.match(
+    productionRs,
+    /embedded_jvm::launch\(EmbeddedJvmLaunchSpec \{\s*runtime_dir,\s*jar_path,\s*user_data_dir: user_data_dir\.clone\(\),/,
+    'Windows 内嵌 JVM 同样只接受安装目录解析出的绝对 jar 与用户数据目录'
+  );
   assert.doesNotMatch(productionRs, /-Duser\.dir=/, '工作目录已是用户数据目录，不再用 -Duser.dir 另钉一份');
   assert.doesNotMatch(productionRs, /SharedArchiveFile/, '动态 AppCDS 归档已下线');
 });
