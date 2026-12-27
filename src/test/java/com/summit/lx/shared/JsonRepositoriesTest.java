@@ -3,6 +3,7 @@ package com.summit.lx.shared;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.summit.ddd.infrastructure.repository.json.JsonListCodec;
 import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.agent.infrastructure.repository.AgentRepositoryImpl;
 import com.summit.lx.mcp.domain.model.Mcp;
 import com.summit.lx.mcp.domain.model.McpAuth;
@@ -433,7 +434,7 @@ class JsonRepositoriesTest {
         AgentRepositoryImpl agents = new AgentRepositoryImpl(new ObjectMapper(), path("agents").toString());
         agents.save(Agent.builder().name("可委派").toolList(List.of("read_file", "write_file"))
                 .prompt("你是子代理").delegatable(true).status(1)
-                .builtinKey("browser-control").reasoningEffort("low").build());
+                .kind(AgentKind.SYSTEM).builtinKey("browser-control").reasoningEffort("low").build());
         agents.save(Agent.builder().name("不可委派").toolList(List.of()).prompt("普通人设").delegatable(false).build());
         // 禁用的 Agent 必须撤出可委派池：否则用户禁用了它，委派目录里还看得到。
         agents.save(Agent.builder().name("已禁用").toolList(List.of()).prompt("禁用了").delegatable(true)
@@ -446,6 +447,30 @@ class JsonRepositoriesTest {
         assertTrue(reloaded.isDelegatable());
         assertEquals("browser-control", reloaded.getBuiltinKey());
         assertEquals("low", reloaded.getReasoningEffort(), "内置档位必须原样往返，否则重启后被静默降级");
+    }
+
+    @Test
+    void agentRepositoryRejectsMissingOrInvalidKind() throws Exception {
+        Files.writeString(path("agents-missing-kind"), """
+                [{"id":1,"name":"缺少分类","prompt":""}]
+                """);
+        AgentRepositoryImpl missingKind = new AgentRepositoryImpl(new ObjectMapper(), path("agents-missing-kind").toString());
+        IllegalStateException missing = assertThrows(IllegalStateException.class, () -> missingKind.findById(1L));
+        assertTrue(missing.getMessage().contains("缺少 kind"), "普通记录也不能带缺省分类：必须失败在字段缺失");
+
+        Files.writeString(path("agents-invalid-kind"), """
+                [{"id":2,"name":"非法分类","kind":"nope","prompt":""}]
+                """);
+        AgentRepositoryImpl invalidKind = new AgentRepositoryImpl(new ObjectMapper(), path("agents-invalid-kind").toString());
+        IllegalStateException invalid = assertThrows(IllegalStateException.class, () -> invalidKind.findById(2L));
+        assertTrue(invalid.getMessage().contains("非法"), "非法取值与缺失属同一类记录损坏，必须同一异常类型");
+
+        Files.writeString(path("agents-mismatched-kind"), """
+                [{"id":3,"name":"默认智能体","kind":"CUSTOM","builtinKey":"default","prompt":""}]
+                """);
+        AgentRepositoryImpl mismatched = new AgentRepositoryImpl(new ObjectMapper(), path("agents-mismatched-kind").toString());
+        IllegalStateException contradictory = assertThrows(IllegalStateException.class, () -> mismatched.findById(3L));
+        assertTrue(contradictory.getMessage().contains("builtinKey"), "矛盾态必须由分类与主键一致性判据拒绝");
     }
 
     @Test

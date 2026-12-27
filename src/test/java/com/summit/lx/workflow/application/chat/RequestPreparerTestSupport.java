@@ -4,6 +4,7 @@ import com.summit.lx.acp.application.AcpPeerRegistryService;
 import com.summit.lx.agent.application.service.AgentService;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.agent.domain.repository.AgentRepository;
 import com.summit.ddd.application.vo.Result;
 import com.summit.lx.execution.application.service.RuntimeConfigurationService;
@@ -168,6 +169,7 @@ public final class RequestPreparerTestSupport {
         agent.setName("默认智能体");
         agent.setPrompt("");
         agent.setFollowDefaultModel(true);
+        agent.setKind(AgentKind.SYSTEM.name());
         agent.setBuiltinKey(Agent.BUILTIN_KEY_DEFAULT);
         agent.setPermissionMode(AgentPermissionMode.APPROVAL_REQUIRED.name());
         return agent;
@@ -187,7 +189,8 @@ public final class RequestPreparerTestSupport {
      */
     public static AgentRepository defaultAgentRepository() {
         AgentRepository repository = mock(AgentRepository.class);
-        Agent agent = Agent.builder().id(DEFAULT_AGENT_ID).name("默认智能体").prompt("").build();
+        Agent agent = Agent.builder().id(DEFAULT_AGENT_ID).name("默认智能体").prompt("")
+                .kind(AgentKind.SYSTEM).builtinKey(Agent.BUILTIN_KEY_DEFAULT).build();
         when(repository.requireDefault()).thenReturn(agent);
         when(repository.findById(DEFAULT_AGENT_ID)).thenReturn(Optional.of(agent));
         return repository;

@@ -7,6 +7,7 @@ import com.summit.lx.agent.application.command.AgentBatchModelCommand;
 import com.summit.lx.agent.application.command.AgentCommand;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.agent.domain.repository.AgentRepository;
 import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.model.application.vo.ModelConfigVO;
@@ -251,7 +252,7 @@ class AgentServiceTest {
     @DisplayName("删除：内置智能体拒绍删除，只能禁用或改配")
     void delByIdRejectsBuiltinAgent() {
         when(repository.findById(1L)).thenReturn(Optional.of(Agent.builder().id(1L).name("浏览器操控")
-                .builtinKey("browser-control").prompt("p").build()));
+                .kind(AgentKind.SYSTEM).builtinKey("browser-control").prompt("p").build()));
 
         assertThrows(ClientException.class, () -> service.delById(1L));
         verify(repository, never()).delete(any());
@@ -261,7 +262,7 @@ class AgentServiceTest {
     @DisplayName("删除：默认智能体被点名拒绍，理由是它本身就是会话的执行体")
     void delByIdRejectsDefaultAgent() {
         when(repository.findById(1L)).thenReturn(Optional.of(Agent.builder().id(1L).name("默认智能体")
-                .builtinKey(Agent.BUILTIN_KEY_DEFAULT).prompt("p").build()));
+                .kind(AgentKind.SYSTEM).builtinKey(Agent.BUILTIN_KEY_DEFAULT).prompt("p").build()));
 
         ClientException error = assertThrows(ClientException.class, () -> service.delById(1L));
         assertTrue(error.getMessage().contains("默认智能体"), error.getMessage());
@@ -274,9 +275,12 @@ class AgentServiceTest {
     void defaultAgentReadsTheBuiltinRecord() {
         doCallRealMethod().when(repository).requireDefault();
         when(repository.findByBuiltinKey(Agent.BUILTIN_KEY_DEFAULT)).thenReturn(Optional.of(
-                Agent.builder().id(31L).name("默认智能体").prompt("").build()));
+                Agent.builder().id(31L).name("默认智能体").kind(AgentKind.SYSTEM)
+                        .builtinKey(Agent.BUILTIN_KEY_DEFAULT).prompt("").build()));
 
-        assertEquals(31L, service.defaultAgent().getId(), "未指定执行体即默认智能体");
+        AgentVO defaultAgent = service.defaultAgent();
+        assertEquals(31L, defaultAgent.getId(), "未指定执行体即默认智能体");
+        assertTrue(defaultAgent.isBuiltinDefault(), "默认智能体视图必须保留 SYSTEM + default 身份，供按需披露判据使用");
 
         when(repository.findByBuiltinKey(Agent.BUILTIN_KEY_DEFAULT)).thenReturn(Optional.empty());
         ClientException error = assertThrows(ClientException.class, () -> service.defaultAgent());
@@ -333,7 +337,8 @@ class AgentServiceTest {
     @DisplayName("批量删除：勾选里混入内置或通用子代理就整批拒掉，一条都不删")
     void batchDelRejectsWholeBatchOnUndeletableItem() {
         Agent plain = plainAgent(1L, "甲");
-        Agent builtin = Agent.builder().id(2L).name("浏览器操控").builtinKey("browser-control").prompt("p").build();
+        Agent builtin = Agent.builder().id(2L).name("浏览器操控").kind(AgentKind.SYSTEM)
+                .builtinKey("browser-control").prompt("p").build();
         Agent generic = Agent.builder().id(3L).name("架构师").delegatable(true).prompt("p").build();
         when(repository.findList(any())).thenReturn(List.of(plain, builtin, generic));
 

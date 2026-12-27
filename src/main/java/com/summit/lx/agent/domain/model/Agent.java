@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Set;
 
 /** Agent 领域模型 */
-@Builder
+@Builder(buildMethodName = "buildRaw")
 @Getter
 public class Agent {
 
@@ -73,7 +73,7 @@ public class Agent {
     private String avatar;
     /** 本 Agent 声明的思考强度（框架预设或自定义强度）；{@code null} 表示沿用全局设置。 */
     private String reasoningEffort;
-    /** 智能体来源分类（SYSTEM / EXTERNAL / CUSTOM）；历史缺省按结构字段归一。 */
+    /** 智能体来源分类（SYSTEM / EXTERNAL / CUSTOM），与 {@code builtinKey} / {@code externalPeerKey} 严格一致。 */
     private AgentKind kind;
     /**
      * 出厂自带的 Agent 的稳定主键（仅 {@link AgentKind#SYSTEM} 使用）；其余为 {@code null}。
@@ -118,9 +118,9 @@ public class Agent {
     private Instant updateAt;
         private Instant createAt;
 
-    /** 返回智能体来源分类（缺省为 {@link AgentKind#CUSTOM}）。 */
+    /** 返回智能体来源分类（构造期已按一致性判据落定，必非空）。 */
     public AgentKind effectiveKind() {
-        return kind == null ? AgentKind.CUSTOM : kind;
+        return kind;
     }
 
     /** 是否为外部智能体：执行路由层的唯一分流判据。 */
@@ -332,4 +332,17 @@ public class Agent {
     /** 是否为可用状态（历史数据的 status 可能为空，视为可用） */
     public boolean enabled() {
         return status == null || status == STATUS_ENABLED;
-    }}
+    }
+
+    /**
+     * 构造收口：确保分类与结构主键一致，阻止矛盾态进入领域模型。
+     *
+     * <p>{@code buildRaw()} 是 Lombok 直接落值的旁路，跳过本判据；除本类 {@link #build()} 外不得调用。</p>
+     */
+    public static class AgentBuilder {
+        public Agent build() {
+            this.kind = AgentKind.requireConsistent(this.kind, this.builtinKey, this.externalPeerKey);
+            return buildRaw();
+        }
+    }
+}

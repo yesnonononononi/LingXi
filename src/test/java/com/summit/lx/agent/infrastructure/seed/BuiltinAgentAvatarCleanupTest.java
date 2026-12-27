@@ -1,6 +1,7 @@
 package com.summit.lx.agent.infrastructure.seed;
 
 import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.agent.domain.repository.AgentRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,8 @@ class BuiltinAgentAvatarCleanupTest {
     @Test
     @DisplayName("库存头像等于旧出厂 Emoji：清空并落盘一次，再跑一遍不再写")
     void clearsRetiredEmojiAvatar() {
-        Agent defaultAgent = Agent.builder().id(1L).builtinKey(Agent.BUILTIN_KEY_DEFAULT).avatar("🤖").build();
+        Agent defaultAgent = Agent.builder().id(1L).kind(AgentKind.SYSTEM)
+                .builtinKey(Agent.BUILTIN_KEY_DEFAULT).avatar("🤖").build();
         when(repository.findByBuiltinKey(anyString())).thenReturn(Optional.empty());
         when(repository.findByBuiltinKey(Agent.BUILTIN_KEY_DEFAULT)).thenReturn(Optional.of(defaultAgent));
 
@@ -39,8 +41,10 @@ class BuiltinAgentAvatarCleanupTest {
     @Test
     @DisplayName("用户自设的头像原样保留：只有旧版出厂 Emoji 才清")
     void keepsUserChosenAvatar() {
-        Agent browser = Agent.builder().id(2L).builtinKey(Agent.BUILTIN_KEY_BROWSER_CONTROL).avatar("🎨").build();
-        Agent defaultAgent = Agent.builder().id(3L).builtinKey(Agent.BUILTIN_KEY_DEFAULT)
+        Agent browser = Agent.builder().id(2L).kind(AgentKind.SYSTEM)
+                .builtinKey(Agent.BUILTIN_KEY_BROWSER_CONTROL).avatar("🎨").build();
+        Agent defaultAgent = Agent.builder().id(3L).kind(AgentKind.SYSTEM)
+                .builtinKey(Agent.BUILTIN_KEY_DEFAULT)
                 .avatar("https://example.com/a.png").build();
         when(repository.findByBuiltinKey(Agent.BUILTIN_KEY_BROWSER_CONTROL)).thenReturn(Optional.of(browser));
         when(repository.findByBuiltinKey(Agent.BUILTIN_KEY_DEFAULT)).thenReturn(Optional.of(defaultAgent));

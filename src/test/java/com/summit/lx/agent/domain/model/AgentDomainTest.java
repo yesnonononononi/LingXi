@@ -163,7 +163,7 @@ class AgentDomainTest {
         assertFalse(agent.isFollowDefaultPermission());
         assertNotNull(agent.getUpdateAt());
 
-        Agent defaultAgent = Agent.builder().id(1L).builtinKey(Agent.BUILTIN_KEY_DEFAULT).build();
+        Agent defaultAgent = Agent.builder().id(1L).kind(AgentKind.SYSTEM).builtinKey(Agent.BUILTIN_KEY_DEFAULT).build();
         assertThrows(ClientException.class, () -> defaultAgent.changePermissionBinding(null, true),
                 "默认智能体的档位就是全局档位，跟随等于自指");
     }
@@ -171,16 +171,49 @@ class AgentDomainTest {
     @Test
     @DisplayName("默认智能体：不可禁用、不可设为通用子代理；其它内置与普通 Agent 不受限")
     void defaultAgentCannotBeDisabledOrDelegatable() {
-        Agent defaultAgent = Agent.builder().id(1L).builtinKey(Agent.BUILTIN_KEY_DEFAULT).build();
+        Agent defaultAgent = Agent.builder().id(1L).kind(AgentKind.SYSTEM).builtinKey(Agent.BUILTIN_KEY_DEFAULT).build();
         assertThrows(ClientException.class, () -> defaultAgent.changeStatus(0));
         assertThrows(ClientException.class, () -> defaultAgent.changeDelegatable(true));
         defaultAgent.changeStatus(Agent.STATUS_ENABLED);
         assertFalse(defaultAgent.isDelegatable(), "被拒的写入不得改动已存值");
 
-        Agent browser = Agent.builder().id(2L).builtinKey(Agent.BUILTIN_KEY_BROWSER_CONTROL).build();
+        Agent browser = Agent.builder().id(2L).kind(AgentKind.SYSTEM).builtinKey(Agent.BUILTIN_KEY_BROWSER_CONTROL).build();
         browser.changeStatus(0);
         browser.changeDelegatable(true);
         assertTrue(browser.isDelegatable());
+    }
+
+    @Test
+    @DisplayName("分类与结构主键一致性：kind 与 builtinKey / externalPeerKey 矛盾时立即失败")
+    void enforcesKindAndIdentityKeyConsistency() {
+        Agent system = Agent.builder().id(1L).kind(AgentKind.SYSTEM).builtinKey(Agent.BUILTIN_KEY_DEFAULT).build();
+        assertEquals(AgentKind.SYSTEM, system.getKind());
+        assertTrue(system.isBuiltinDefault());
+
+        Agent external = Agent.builder().id(2L).kind(AgentKind.EXTERNAL).externalPeerKey("antigravity").build();
+        assertEquals(AgentKind.EXTERNAL, external.getKind());
+        assertTrue(external.isExternal());
+
+        Agent custom = Agent.builder().id(3L).build();
+        assertEquals(AgentKind.CUSTOM, custom.getKind());
+
+        // CUSTOM 或缺省 kind 携带 builtinKey / externalPeerKey 一律拒绝
+        assertThrows(IllegalStateException.class,
+                () -> Agent.builder().id(4L).kind(AgentKind.CUSTOM).builtinKey(Agent.BUILTIN_KEY_DEFAULT).build());
+        assertThrows(IllegalStateException.class,
+                () -> Agent.builder().id(5L).builtinKey(Agent.BUILTIN_KEY_DEFAULT).build());
+        assertThrows(IllegalStateException.class,
+                () -> Agent.builder().id(6L).kind(AgentKind.CUSTOM).externalPeerKey("antigravity").build());
+        assertThrows(IllegalStateException.class,
+                () -> Agent.builder().id(7L).externalPeerKey("antigravity").build());
+        // SYSTEM / EXTERNAL 缺少对应主键或混带另一侧主键一律拒绝
+        assertThrows(IllegalStateException.class,
+                () -> Agent.builder().id(8L).kind(AgentKind.SYSTEM).build());
+        assertThrows(IllegalStateException.class,
+                () -> Agent.builder().id(9L).kind(AgentKind.EXTERNAL).build());
+        assertThrows(IllegalStateException.class,
+                () -> Agent.builder().id(10L).kind(AgentKind.SYSTEM)
+                        .builtinKey(Agent.BUILTIN_KEY_DEFAULT).externalPeerKey("antigravity").build());
     }
 
     private static List<String> overSizedTools() {

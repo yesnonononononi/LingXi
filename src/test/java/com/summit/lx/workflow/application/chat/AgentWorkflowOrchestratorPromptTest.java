@@ -8,6 +8,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.lx.agent.application.service.AgentService;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.execution.RuntimeConfigurationTestSupport;
 import com.summit.lx.personalization.domain.model.Personalization;
 import com.summit.lx.personalization.domain.repository.PersonalizationRepository;
@@ -83,6 +84,7 @@ class AgentWorkflowOrchestratorPromptTest {
         agent.setPrompt("");
         agent.setToolList(ToolCatalog.DEFAULT_AGENT_TOOLS);
         agent.setFollowDefaultModel(true);
+        agent.setKind(AgentKind.SYSTEM.name());
         agent.setBuiltinKey(Agent.BUILTIN_KEY_DEFAULT);
         return agent;
     }

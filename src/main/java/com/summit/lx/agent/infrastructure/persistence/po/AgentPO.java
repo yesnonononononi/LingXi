@@ -44,7 +44,7 @@ public class AgentPO {
     private String permissionMode;
     /** 本 Agent 声明的思考强度（none/low/medium/high/xhigh/max）；空表示沿用全局设置 */
     private String reasoningEffort;
-    /** 智能体分类（SYSTEM / EXTERNAL / CUSTOM）；历史记录为空时读取按 builtinKey 归一 */
+    /** 智能体分类（SYSTEM / EXTERNAL / CUSTOM），与 builtinKey / externalPeerKey 严格对应 */
     private String kind;
     /** 内置 Agent 的稳定主键（仅 SYSTEM 使用）；只由启动期种子写入，不经接口修改 */
     private String builtinKey;
