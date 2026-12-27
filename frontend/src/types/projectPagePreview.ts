@@ -20,6 +20,7 @@ export interface ProjectPageTab {
   agentGlowActive?: boolean;
   agentBusy?: boolean;
   agentPaused?: boolean;
+  agentWaitingUser?: boolean;
 }
 
 /** 版本号保证事件与操作回执乱序到达时不会回退状态。 */
@@ -54,6 +55,80 @@ export interface ProjectPageBookmarksActionEvent {
   generation: number;
   action: 'open' | 'remove' | 'close';
   url?: string;
+}
+
+export interface ProjectPageHudOverlayChoiceQuestion {
+  toolCallId: string;
+  version?: string | null;
+  question: string;
+  options: string[];
+  canAnswer?: boolean;
+}
+
+export type ProjectPageHudOverlayPayload =
+  | {
+      kind: 'BROWSER_WAIT_USER';
+      toolCallId: string;
+      conversationId: string;
+      version?: string | null;
+      title: string;
+      canApprove?: boolean;
+      canReject?: boolean;
+    }
+  | {
+      kind: 'CHOICE';
+      conversationId: string;
+      responseId?: string;
+      batch?: boolean;
+      questions: ProjectPageHudOverlayChoiceQuestion[];
+    }
+  | {
+      kind: 'BROWSER';
+      toolCallId: string;
+      conversationId: string;
+      version?: string | null;
+      title: string;
+      target?: string;
+      canApprove?: boolean;
+      canReject?: boolean;
+    };
+
+export type ProjectPageHudActionPayload =
+  | {
+      kind: 'BROWSER_WAIT_USER';
+      action: 'APPROVE' | 'REJECT';
+      toolCallId: string;
+      conversationId: string;
+      version?: string | null;
+      text?: string;
+    }
+  | {
+      kind: 'CHOICE';
+      action: 'ANSWER';
+      toolCallId: string;
+      conversationId: string;
+      version?: string | null;
+      text: string;
+    }
+  | {
+      kind: 'CHOICE_BATCH';
+      conversationId: string;
+      responseId: string;
+      answers: Array<{toolCallId: string; expectedVersion?: string | number | null; text: string}>;
+    }
+  | {
+      kind: 'BROWSER';
+      action: 'APPROVE' | 'REJECT';
+      toolCallId: string;
+      conversationId: string;
+      version?: string | null;
+    };
+
+export interface ProjectPageHudActionEvent {
+  type: 'hud-action';
+  generation: number;
+  tabId: string;
+  payload: ProjectPageHudActionPayload;
 }
 /** 原生右键菜单文案。原生 Menu 没有 i18n 运行时，只能由渲染层按当前语言推送。 */
 export interface ProjectPageMenuLabels {
@@ -104,6 +179,12 @@ export interface ProjectPageAgentHudRequest {
   instant?: boolean;
   /** 结束本轮浏览器操控生命周期：关闭指针、光晕、锁栏并唤醒挂起态。 */
   releaseControl?: boolean;
+  /** 浏览器内可拖动悬浮互动卡载荷；传 null 清空浮卡，缺省不改动。 */
+  overlay?: ProjectPageHudOverlayPayload | null;
+  /** 同步宿主明暗主题给悬浮互动卡。 */
+  isDark?: boolean;
+  /** 宿主提交决策失败时复位悬浮卡提交中状态，恢复按钮可点击。 */
+  resetSubmitting?: boolean;
 }
 export type ProjectPageIpcResult<T> = {ok: true; data: T} | {ok: false; error: string};
 
@@ -145,6 +226,7 @@ export interface ProjectPagePreviewApi {
   }) => Promise<boolean>;
   closeBookmarksOverlay?: () => void;
   onBookmarksAction?: (handler: (event: ProjectPageBookmarksActionEvent) => void) => () => void;
+  onHudAction?: (handler: (event: ProjectPageHudActionEvent) => void) => () => void;
   /**
    * 收起面板：只让原生视图让位，主进程里的标签、登录态与表单仍在，重开即恢复。
    *

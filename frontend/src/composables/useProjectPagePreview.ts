@@ -10,6 +10,7 @@ import type {
     ProjectPageBookmarksAnchor,
     ProjectPageBookmarksLabels,
     ProjectPageCommandRequest,
+    ProjectPageHudActionEvent,
     ProjectPageLayout,
     ProjectPageLoadState,
     ProjectPagePreviewApi,
@@ -104,6 +105,7 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
   let unsubscribe: (() => void) | undefined;
   let unsubscribeEnsureOpen: (() => void) | undefined;
   const bookmarksActionHandlers = new Set<(event: ProjectPageBookmarksActionEvent) => void>();
+  const hudActionHandlers = new Set<(event: ProjectPageHudActionEvent) => void>();
   /**
    * 主进程是否仍持有当前代次的会话。
    *
@@ -176,6 +178,13 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
       const event = payload as ProjectPageBookmarksActionEvent;
       if (event.generation === generation.value) {
         for (const handler of bookmarksActionHandlers) handler(event);
+      }
+      return;
+    }
+    if (payload && typeof payload === 'object' && (payload as ProjectPageHudActionEvent).type === 'hud-action') {
+      const event = payload as ProjectPageHudActionEvent;
+      if (event.generation === generation.value) {
+        for (const handler of hudActionHandlers) handler(event);
       }
       return;
     }
@@ -308,6 +317,10 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
     bookmarksActionHandlers.add(handler);
     return () => bookmarksActionHandlers.delete(handler);
   };
+  const onHudAction = (handler: (event: ProjectPageHudActionEvent) => void): () => void => {
+    hudActionHandlers.add(handler);
+    return () => hudActionHandlers.delete(handler);
+  };
   /**
    * 收起面板：只让原生视图让位，标签、登录态与表单留在主进程，重开按 sync 快照原样恢复。
    *
@@ -325,6 +338,7 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
   const close = (): void => {
     unsubscribe?.(); unsubscribe = undefined;
     bookmarksActionHandlers.clear();
+    hudActionHandlers.clear();
     sessionAlive = false;
     generation.value += 1;
     const bridge = getBridge();
@@ -354,5 +368,5 @@ export function useProjectPagePreview(): ProjectPagePreviewApi {
   }
   return {open, tabs, activeTabId, activeTab, addressInput, committedUrl, loadState, generation, addressError, statusText, diagnoseText,
     openAddress, updateAddress, createTab, activateTab, closeTab, goBack: () => control('back'), goForward: () => control('forward'),
-    reload: () => control('reload'), stop: () => control('stop'), showWithAgent, dismissAgentGlow, pauseAgent, resumeAgent, openBookmarksOverlay, closeBookmarksOverlay, onBookmarksAction, hide, close, updateLayout, applyState};
+    reload: () => control('reload'), stop: () => control('stop'), showWithAgent, dismissAgentGlow, pauseAgent, resumeAgent, openBookmarksOverlay, closeBookmarksOverlay, onBookmarksAction, onHudAction, hide, close, updateLayout, applyState};
 }

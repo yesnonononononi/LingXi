@@ -527,7 +527,7 @@ export interface ToolCallVO {
   status?: 'pending' | 'in_progress' | 'completed' | string;
   /** 卡片标题 */
   title?: string;
-  /** 多态内容块：{kind:'PLAN'|'CHOICE'|'COMMAND'|'FILE_WRITE'|'BROWSER', ...} */
+  /** 多态内容块：{kind:'PLAN'|'CHOICE'|'COMMAND'|'FILE_WRITE'|'BROWSER'|'BROWSER_WAIT_USER', ...} */
   content?: any;
   /** 输入载荷：{args, answers?} */
   rawInput?: any;
@@ -561,11 +561,11 @@ export interface PlanDecisionItem {
  */
 export interface PromptCardData {
   /**
-   * 卡片形态：`PLAN` / `CHOICE` / `COMMAND` / `FILE_WRITE` / `BROWSER`（= `toolCall.content.kind`）。
+   * 卡片形态：`PLAN` / `CHOICE` / `COMMAND` / `FILE_WRITE` / `BROWSER` / `BROWSER_WAIT_USER`（= `toolCall.content.kind`）。
    * `UNAVAILABLE` 表示 `content.kind` 缺失/非法（后端 `fromName()` 识别不了返回 `null`），
    * 渲染为「状态不可用」，**绝不**回落成 `COMMAND`（否则语义未知的卡片会被渲染成带「批准并执行」按钮的命令审批卡）。
    */
-  kind: 'PLAN' | 'CHOICE' | 'COMMAND' | 'FILE_WRITE' | 'BROWSER' | 'UNAVAILABLE';
+  kind: 'PLAN' | 'CHOICE' | 'COMMAND' | 'FILE_WRITE' | 'BROWSER' | 'BROWSER_WAIT_USER' | 'UNAVAILABLE';
   /** 决策锚点：tool_call.id / 模型 call_id */
   toolCallId: string;
   /** 归属会话（= session.id）；提交决策时回传 */
@@ -856,6 +856,46 @@ export interface SessionVO {
   contextTokenCount?: number | null;
   contextMaxTokens?: number | null;
   contextRatio?: number | null;
+}
+
+/** 侧栏会话搜索命中类型（标题优先于纯用户消息）。 */
+export type SessionSearchMatchType = 'TITLE' | 'MESSAGE';
+
+/** 后端 `/session/search` 单条返回结构。 */
+export interface SessionSearchHitVO {
+  session: SessionVO;
+  matchType: SessionSearchMatchType;
+  /** 命中的纯用户消息 ID 列表（后端按最新在前排序，字符串形态防精度丢失）。 */
+  matchedMessageIds: string[];
+}
+
+/** 前端侧栏消费的会话搜索命中结构。 */
+export interface SessionSearchHit {
+  session: ChatSession;
+  matchType: SessionSearchMatchType;
+  matchedMessageIds: string[];
+}
+
+/** 会话内完整用户消息历史单条视图（对应后端 SessionUserMessageItemVO）。 */
+export interface SessionUserMessageItemVO {
+  messageId: string;
+  turnId?: string | null;
+  text: string;
+  truncated: boolean;
+  imageCount: number;
+  attachmentCount: number;
+  attachmentNames: string[];
+  schemaKinds: string[];
+  isSupplement: boolean;
+  createTime?: string | number | null;
+}
+
+/** 会话内完整用户消息历史游标分页视图（对应后端 SessionUserMessagePageVO）。 */
+export interface SessionUserMessagePageVO {
+  records: SessionUserMessageItemVO[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  total: number;
 }
 
 /**

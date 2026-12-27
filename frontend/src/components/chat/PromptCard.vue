@@ -6,6 +6,7 @@ import {CARD_SHELL_CLASS} from '../../utils/cardUi';
 import PlanCard from './PlanCard.vue';
 import RequireChoiceCard from './RequireChoiceCard.vue';
 import ApprovalCard from './ApprovalCard.vue';
+import BrowserWaitUserCard from './BrowserWaitUserCard.vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import {useI18n} from '../../i18n';
 
@@ -95,6 +96,15 @@ const resolvedApprovalCard = computed(() => slotOverrides?.approvalCard ?? Appro
   <component
     :is="resolvedApprovalCard"
     v-else-if="kind === 'BROWSER'"
+    :prompt-card="promptCard"
+    :session-id="sessionId"
+    :is-dark="isDark"
+    :docked="docked"
+  />
+
+  <!-- 浏览器人工介入等待卡：提示用户在浏览器内操作并点击完成继续 -->
+  <BrowserWaitUserCard
+    v-else-if="kind === 'BROWSER_WAIT_USER'"
     :prompt-card="promptCard"
     :session-id="sessionId"
     :is-dark="isDark"

@@ -250,3 +250,39 @@ test('onFirstBrowserTool 单轮内仅在首次内置浏览器调用时触发一�
     env.restore();
   }
 });
+
+test('EXECUTION_SUSPENDED 挂起等待人工介入时不释放控制权，恢复后继续保持直至终态释放', () => {
+  const env = installFakeEnv();
+  try {
+    const activeChanges: boolean[] = [];
+    const hud = createBrowserAgentHudBridge({
+      onActiveChange: (active) => activeChanges.push(active),
+    });
+    hud.setTargetAvailable(true);
+
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r1', toolName: 'mcp_lingxi-browser_browser_navigate'}));
+    hud.onEvent(makeEvent('TOOL_CALL', {requestId: 'r2', toolName: 'mcp_lingxi-browser_browser_wait_user'}));
+    hud.onEvent(makeEvent('EXECUTION_SUSPENDED'));
+
+    assert.equal(hud.isActive(), true, '挂起期间必须保持浏览器操控生命周期');
+    assert.equal(
+      env.calls.some(call => call.releaseControl === true),
+      false,
+      'EXECUTION_SUSPENDED 不得发送 releaseControl: true',
+    );
+    assert.deepEqual(env.calls[env.calls.length - 1], {active: true, phase: 'paused', label: '等待确认'});
+
+    hud.onEvent(makeEvent('EXECUTION_RESUME'));
+    assert.deepEqual(env.calls[env.calls.length - 1], {active: true, phase: 'thinking', label: '思考中'});
+    assert.equal(hud.isActive(), true);
+
+    hud.onEvent(makeEvent('EXECUTION_COMPLETED'));
+    assert.equal(hud.isActive(), false);
+    assert.deepEqual(env.calls[env.calls.length - 1], {active: false, releaseControl: true});
+    assert.deepEqual(activeChanges, [true, false]);
+
+    hud.dispose();
+  } finally {
+    env.restore();
+  }
+});

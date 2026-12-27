@@ -21,6 +21,7 @@ const GROUP_LABELS = {
   COMMAND: { prefix: 'command-approval', title: 'chat.approval.groupTitle' },
   FILE_WRITE: { prefix: 'file-approval', title: 'chat.approval.fileGroupTitle' },
   BROWSER: { prefix: 'browser-approval', title: 'chat.approval.browserGroupTitle' },
+  BROWSER_WAIT_USER: { prefix: 'browser-wait-user', title: 'chat.approval.browserWaitUserGroupTitle' },
   CHOICE: { prefix: 'choice-card', title: 'chat.choice.categoryTitle' },
   UNAVAILABLE: { prefix: 'unavailable-card', title: 'chat.cards.otherTitle' },
 } as const;

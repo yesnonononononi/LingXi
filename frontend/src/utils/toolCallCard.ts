@@ -13,7 +13,7 @@ import {t} from '../i18n';
  */
 
 /** 后端可识别的卡片形态（{@code content.kind} 的合法取值）。 */
-const KNOWN_CARD_KINDS = ['PLAN', 'CHOICE', 'COMMAND', 'FILE_WRITE', 'BROWSER'] as const;
+const KNOWN_CARD_KINDS = ['PLAN', 'CHOICE', 'COMMAND', 'FILE_WRITE', 'BROWSER', 'BROWSER_WAIT_USER'] as const;
 
 type CardKind = PromptCardData['kind'];
 
@@ -48,6 +48,8 @@ export function resolveCardKind(content: unknown): CardKind {
 const BUILTIN_BROWSER_TOOL_PREFIX = 'mcp_lingxi-browser_';
 /** 只有这三个浏览器动作会挂起成 `BROWSER` 审批卡；其余浏览器工具永远不会产生卡片。 */
 const BROWSER_APPROVAL_TOOLS = ['browser_fill', 'browser_evaluate', 'browser_batch'] as const;
+/** 显式人工等待工具：始终产生 `BROWSER_WAIT_USER` PROMISE 卡片。 */
+const BROWSER_WAIT_USER_TOOL = `${BUILTIN_BROWSER_TOOL_PREFIX}browser_wait_user`;
 
 export function isCardToolName(toolName?: string | null): boolean {
   return isIntrinsicCardToolName(toolName)
@@ -73,7 +75,8 @@ function isBrowserApprovalTool(toolName?: string | null): boolean {
  */
 export function isIntrinsicCardToolName(toolName?: string | null): boolean {
   return toolName === AgentToolName.CreatePlan
-    || toolName === AgentToolName.RequireChoice;
+    || toolName === AgentToolName.RequireChoice
+    || toolName === BROWSER_WAIT_USER_TOOL;
 }
 
 /**
@@ -126,6 +129,8 @@ function resolveCardContent(kind: CardKind, content: Record<string, any> | null)
       return content.path != null ? toText(content.path) : '';
     case 'BROWSER':
       return content.action != null ? toText(content.action) : '';
+    case 'BROWSER_WAIT_USER':
+      return content.instruction != null ? toText(content.instruction) : '';
     default:
       return '';
   }
@@ -263,6 +268,7 @@ const CARD_KIND_LABEL_KEY: Record<CardKind, string> = {
   COMMAND: 'card.kind.command',
   FILE_WRITE: 'card.kind.fileWrite',
   BROWSER: 'card.kind.browser',
+  BROWSER_WAIT_USER: 'card.kind.browserWaitUser',
   UNAVAILABLE: 'card.kind.unavailable'
 };
 
@@ -307,6 +313,9 @@ export function resolveApprovalHeadline(card: PromptCardData): string {
   if (card.kind === 'BROWSER') {
     const action = card.content || '';
     return card.target ? `${action}：${card.target}` : action;
+  }
+  if (card.kind === 'BROWSER_WAIT_USER') {
+    return card.content || card.title || '';
   }
   return card.intention || card.command || card.path || card.title || '';
 }

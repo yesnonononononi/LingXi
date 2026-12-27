@@ -28,6 +28,7 @@ const BROWSER_TOOL_LABELS: Record<string, string> = {
   browser_evaluate: '执行页面脚本',
   browser_press_key: '按键操作',
   browser_batch: '批量操作页面',
+  browser_wait_user: '等待页面操作',
 };
 
 const BUILTIN_BROWSER_SINGLE_UNDERSCORE_PREFIXES = [
@@ -70,10 +71,14 @@ function formatBrowserToolLabel(rawName: string | undefined): string {
 export interface BrowserAgentHudOptions {
   /** 单轮执行首次调用内置 lingxi-browser 工具时触发（用于按设置自动展开右侧预览面板，同轮内不重复弹开）。 */
   onFirstBrowserTool?: () => void;
+  /** 进入或退出浏览器操控态时同步给调用方，供响应式判断 require_choice 是否镜像到浏览器悬浮层。 */
+  onActiveChange?: (active: boolean) => void;
 }
 
 export interface BrowserAgentHudBridge {
   onEvent: (event: AgentEvent) => void;
+  /** 当前会话是否已进入内置浏览器操控生命周期（用于判定是否将 require_choice 镜像到浏览器悬浮卡）。 */
+  isActive: () => boolean;
   /**
    * 声明当前是否存在可承载 HUD 的网页标签（预览面板展开且有页面标签）。
    *
@@ -98,10 +103,12 @@ export function createBrowserAgentHudBridge(options?: BrowserAgentHudOptions): B
   const canPush = () => targetAvailable && getUpdater() !== undefined;
 
   const pushActive = (nextState: Exclude<BrowserHudState, 'idle'>, phase: string, label: string) => {
+    const wasIdle = state === 'idle';
     const unchanged = state === nextState && lastPhase === phase && lastLabel === label;
     state = nextState;
     lastPhase = phase;
     lastLabel = label;
+    if (wasIdle) options?.onActiveChange?.(true);
     if (unchanged || !canPush()) return;
     const updateAgentHud = getUpdater();
     if (!updateAgentHud) return;
@@ -114,6 +121,7 @@ export function createBrowserAgentHudBridge(options?: BrowserAgentHudOptions): B
     state = 'idle';
     lastPhase = '';
     lastLabel = '';
+    options?.onActiveChange?.(false);
     const updateAgentHud = getUpdater();
     if (!updateAgentHud) return;
     void updateAgentHud({active: false, releaseControl: true}).catch(() => undefined);
@@ -192,5 +200,5 @@ export function createBrowserAgentHudBridge(options?: BrowserAgentHudOptions): B
     release();
   };
 
-  return {onEvent, setTargetAvailable, release, dispose};
+  return {onEvent, isActive: () => state !== 'idle', setTargetAvailable, release, dispose};
 }

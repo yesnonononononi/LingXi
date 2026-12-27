@@ -241,8 +241,12 @@ watch(activeTabId, async () => {
   else if (keyboardFocus) button?.focus();
 });
 
-/** 用户未手动点击「人工接管」时，锁定工具栏避免误操作 Agent 正在控制的标签页。 */
-const isAgentLocked = computed(() => Boolean((activeTab.value?.agentGlowActive || activeTab.value?.agentBusy) && !activeTab.value?.agentPaused));
+/** 用户未手动点击「人工接管」且未处于人工等待态时，锁定工具栏避免误操作 Agent 正在控制的标签页。 */
+const isAgentLocked = computed(() => Boolean(
+  (activeTab.value?.agentGlowActive || activeTab.value?.agentBusy)
+  && !activeTab.value?.agentPaused
+  && !activeTab.value?.agentWaitingUser
+));
 
 const onAddressInput = (event: Event): void => {
   const target = event.target as HTMLInputElement | null;
@@ -376,10 +380,10 @@ onBeforeUnmount(() => {
             </span>
             <span class="tab-title">{{ resolveTabTitle(tab) }}</span>
             <span
-              v-if="tab.agentGlowActive || tab.agentBusy || tab.agentPaused"
+              v-if="tab.agentGlowActive || tab.agentBusy || tab.agentPaused || tab.agentWaitingUser"
               class="tab-agent-dot"
-              :class="{ 'is-paused': tab.agentPaused }"
-              :title="tab.agentPaused ? '人工接管中' : 'AI 操控中'"
+              :class="{ 'is-waiting': tab.agentWaitingUser, 'is-paused': !tab.agentWaitingUser && tab.agentPaused }"
+              :title="tab.agentWaitingUser ? '等待操作' : (tab.agentPaused ? '人工接管中' : 'AI 操控中')"
               aria-hidden="true"
             ></span>
           </button>
@@ -508,21 +512,23 @@ onBeforeUnmount(() => {
     <p v-if="addressError" class="address-error" role="alert">{{ addressError }}</p>
 
     <div
-      v-if="activeTab?.agentGlowActive || activeTab?.agentBusy || activeTab?.agentPaused"
+      v-if="activeTab?.agentGlowActive || activeTab?.agentBusy || activeTab?.agentPaused || activeTab?.agentWaitingUser"
       class="status-row"
     >
       <span
         class="agent-status-indicator"
         :class="{
-          'is-paused': activeTab?.agentPaused,
-          'is-busy': Boolean(activeTab?.agentBusy && !activeTab?.agentPaused),
+          'is-waiting': activeTab?.agentWaitingUser,
+          'is-paused': !activeTab?.agentWaitingUser && activeTab?.agentPaused,
+          'is-busy': Boolean(activeTab?.agentBusy && !activeTab?.agentPaused && !activeTab?.agentWaitingUser),
         }"
       >
-        <span v-if="activeTab?.agentBusy && !activeTab?.agentPaused" class="agent-status-spinner" aria-hidden="true"></span>
-        <span>{{ activeTab?.agentPaused ? '已交由人工操作' : (activeTab?.agentBusy ? 'LingXi 正在操作页面' : 'LingXi 接管中 · 点击「人工接管」可操作') }}</span>
+        <span v-if="activeTab?.agentBusy && !activeTab?.agentPaused && !activeTab?.agentWaitingUser" class="agent-status-spinner" aria-hidden="true"></span>
+        <span>{{ activeTab?.agentWaitingUser ? '等待操作' : (activeTab?.agentPaused ? '已交由人工操作' : (activeTab?.agentBusy ? 'LingXi 正在操作页面' : 'LingXi 接管中 · 点击「人工接管」可操作')) }}</span>
       </span>
       <div class="agent-controls">
         <button
+          v-if="!activeTab?.agentWaitingUser"
           type="button"
           class="agent-takeover-btn"
           :class="{ 'is-paused': activeTab?.agentPaused }"
@@ -532,7 +538,7 @@ onBeforeUnmount(() => {
           <span>{{ activeTab?.agentPaused ? '人工接管中 · 交还 AI' : '人工接管' }}</span>
         </button>
         <button
-          v-if="activeTab?.agentGlowActive"
+          v-if="activeTab?.agentGlowActive && !activeTab?.agentWaitingUser"
           type="button"
           class="agent-glow-dismiss-btn"
           @click="preview.dismissAgentGlow(activeTab.id)"
@@ -550,8 +556,9 @@ onBeforeUnmount(() => {
       ref="frameArea"
       class="frame-area"
       :class="{
-        'is-agent-glow': Boolean(activeTab && !activeTab.agentPaused && (activeTab.agentGlowActive || activeTab.agentBusy)),
-        'is-agent-busy': Boolean(activeTab && !activeTab.agentPaused && activeTab.agentBusy),
+        'is-agent-waiting': Boolean(activeTab?.agentWaitingUser),
+        'is-agent-glow': Boolean(activeTab && !activeTab.agentPaused && !activeTab.agentWaitingUser && (activeTab.agentGlowActive || activeTab.agentBusy)),
+        'is-agent-busy': Boolean(activeTab && !activeTab.agentPaused && !activeTab.agentWaitingUser && activeTab.agentBusy),
       }"
       role="tabpanel"
       :aria-labelledby="activeTabId ? `page-tab-${activeTabId}` : undefined"
@@ -583,6 +590,7 @@ onBeforeUnmount(() => {
 .tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-agent-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: #3b82f6; box-shadow: 0 0 6px rgba(59, 130, 246, .75); }
 .tab-agent-dot.is-paused { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, .7); }
+.tab-agent-dot.is-waiting { background: #facc15; box-shadow: 0 0 7px rgba(250, 204, 21, .82); }
 .tab-icon, .tab-spinner { position: relative; width: 15px; height: 15px; flex-shrink: 0; }
 .tab-icon svg, .tab-icon img { width: 100%; height: 100%; }
 .tab-icon img { position: absolute; inset: 0; background: var(--file-bg, #fff); object-fit: contain; }
@@ -649,9 +657,14 @@ onBeforeUnmount(() => {
 .frame-area { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--file-line, #e4e4e7); border-radius: 10px; background: var(--file-bg, #fff); transition: border-color .2s ease, box-shadow .2s ease; }
 .frame-area.is-agent-glow { border-color: rgba(59, 130, 246, .85); box-shadow: 0 0 0 2px rgba(59, 130, 246, .28), 0 0 18px rgba(59, 130, 246, .24); }
 .frame-area.is-agent-busy { animation: agent-frame-pulse 2.2s ease-in-out infinite; }
+.frame-area.is-agent-waiting { border-color: rgba(253, 224, 71, .85); box-shadow: 0 0 0 2px rgba(253, 224, 71, .24), 0 0 20px rgba(250, 204, 21, .22); animation: agent-frame-waiting-pulse 2.6s ease-in-out infinite; }
 @keyframes agent-frame-pulse {
   0%, 100% { box-shadow: 0 0 0 2px rgba(59, 130, 246, .28), 0 0 18px rgba(59, 130, 246, .24); }
   50% { box-shadow: 0 0 0 3px rgba(96, 165, 250, .44), 0 0 24px rgba(59, 130, 246, .38); }
+}
+@keyframes agent-frame-waiting-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(253, 224, 71, .22), 0 0 16px rgba(250, 204, 21, .16); }
+  50% { box-shadow: 0 0 0 3px rgba(254, 240, 138, .38), 0 0 24px rgba(250, 204, 21, .30); }
 }
 .frame-launcher { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .frame-placeholder { height: 100%; display: grid; place-items: center; padding: 0 20px; font-size: var(--lx-font-size-md); color: var(--file-muted, #71717a); text-align: center; }
