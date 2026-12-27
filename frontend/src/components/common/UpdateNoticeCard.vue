@@ -295,7 +295,7 @@ function dismiss() {
               {{ t('updateNotice.mandatoryBadge') }}
             </span>
           </div>
-          <p class="mt-1 text-xs leading-relaxed text-lx-muted">{{ description }}</p>
+          <p class="mt-1 text-xs leading-relaxed text-lx-muted [overflow-wrap:anywhere]">{{ description }}</p>
         </div>
 
         <button
