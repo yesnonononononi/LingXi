@@ -232,6 +232,9 @@ pub async fn call_cdp(
 /// 使 `common.js` 的 `WeakMap` / `WeakRef` 元素引用表在多次调用间持续有效且不暴露给目标页主世界。
 const ISOLATED_WORLD_NAME: &str = "lingxi_isolated";
 
+/// 内置浏览器悬浮互动卡回传宿主动作的 CDP 隔离世界绑定名（目标页主世界不可见）。
+pub const HUD_BINDING_NAME: &str = "__lx_hud_emit__";
+
 fn isolated_worlds() -> &'static Mutex<HashMap<String, i64>> {
     static CACHE: OnceLock<Mutex<HashMap<String, i64>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
@@ -984,6 +987,75 @@ pub fn attach_dialog_handler<F>(
     _read_agent_state: F,
 ) where
     F: Fn() -> (u32, bool) + Send + Sync + 'static,
+{
+}
+
+/// 通过 CDP `Runtime.addBinding` 仅向隔离世界注入回调并监听 `Runtime.bindingCalled`，
+/// 将内置浏览器悬浮互动卡的用户点击（完成 / 提交选择 / 批准 / 拒绝）安全回传给宿主，目标页主世界不可见。
+#[cfg(windows)]
+pub fn attach_hud_binding_handler<F>(webview: &tauri::Webview, on_payload: F)
+where
+    F: Fn(String) + Send + Sync + 'static,
+{
+    use webview2_com::{
+        take_pwstr, CallDevToolsProtocolMethodCompletedHandler,
+        DevToolsProtocolEventReceivedEventHandler,
+    };
+    use windows::core::{HSTRING, PWSTR};
+
+    let cb = Arc::new(on_payload);
+    let _ = webview.with_webview(move |platform_wv| {
+        let Ok(core) = (unsafe { platform_wv.controller().CoreWebView2() }) else {
+            return;
+        };
+
+        let ev_name = HSTRING::from("Runtime.bindingCalled");
+        if let Ok(receiver) = unsafe { core.GetDevToolsProtocolEventReceiver(&ev_name) } {
+            let cb_inner = Arc::clone(&cb);
+            let mut token = 0i64;
+            let handler = DevToolsProtocolEventReceivedEventHandler::create(Box::new(
+                move |_wv, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let mut raw = PWSTR::null();
+                    if unsafe { args.ParameterObjectAsJson(&mut raw) }.is_ok() {
+                        let text = take_pwstr(raw);
+                        if let Ok(val) = serde_json::from_str::<Value>(&text) {
+                            if val.get("name").and_then(Value::as_str) == Some(HUD_BINDING_NAME) {
+                                if let Some(payload) = val.get("payload").and_then(Value::as_str) {
+                                    cb_inner(payload.to_string());
+                                }
+                            }
+                        }
+                    }
+                    Ok(())
+                },
+            ));
+            let _ = unsafe { receiver.add_DevToolsProtocolEventReceived(&handler, &mut token) };
+        }
+
+        let method = HSTRING::from("Runtime.addBinding");
+        let params_json = json!({
+            "name": HUD_BINDING_NAME,
+            "executionContextName": ISOLATED_WORLD_NAME,
+        })
+        .to_string();
+        let params = HSTRING::from(params_json.as_str());
+        let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|hr, _| {
+            if let Err(err) = hr {
+                eprintln!("[webview2-cdp] Runtime.addBinding({HUD_BINDING_NAME}) 回调失败：{err}");
+            }
+            Ok(())
+        }));
+        if let Err(err) = unsafe { core.CallDevToolsProtocolMethod(&method, &params, &done) } {
+            eprintln!("[webview2-cdp] 发起 Runtime.addBinding({HUD_BINDING_NAME}) 失败：{err}");
+        }
+    });
+}
+
+#[cfg(not(windows))]
+pub fn attach_hud_binding_handler<F>(_webview: &tauri::Webview, _on_payload: F)
+where
+    F: Fn(String) + Send + Sync + 'static,
 {
 }
 

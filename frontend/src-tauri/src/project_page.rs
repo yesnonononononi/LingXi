@@ -43,6 +43,7 @@ pub struct ProjectPageTabDto {
     pub agent_glow_active: bool,
     pub agent_busy: bool,
     pub agent_paused: bool,
+    pub agent_waiting_user: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -158,6 +159,8 @@ struct AgentHudState {
     y: Option<f64>,
     phase: String,
     label: String,
+    overlay: Option<Value>,
+    is_dark: Option<bool>,
 }
 
 impl AgentHudState {
@@ -168,10 +171,14 @@ impl AgentHudState {
             "label": self.label,
             "pulse": pulse,
             "instant": instant,
+            "overlay": self.overlay.clone().unwrap_or(Value::Null),
         });
         if let (Some(x), Some(y)) = (self.x, self.y) {
             obj["x"] = json!(x);
             obj["y"] = json!(y);
+        }
+        if let Some(is_dark) = self.is_dark {
+            obj["isDark"] = json!(is_dark);
         }
         obj
     }
@@ -185,6 +192,30 @@ pub struct AgentCursorMove<'a> {
     pub phase: &'a str,
     pub label: &'a str,
     pub pulse: bool,
+}
+
+/// 悬浮互动卡的显式三态补丁：区分「未传字段（不动）」「显式 null（清空）」「非空对象（写入）」。
+///
+/// 不能直接用 `Option<Value>`：`serde_json` 会把 JSON `null` 与字段省略同样反序列化为 `None`，
+/// 导致前端下发 `{ overlay: null }` 清卡永远无法命中清除分支。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum OverlayPatch {
+    #[default]
+    Unchanged,
+    Clear,
+    Set(Value),
+}
+
+fn deserialize_overlay_patch<'de, D>(deserializer: D) -> Result<OverlayPatch, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let val = Value::deserialize(deserializer)?;
+    Ok(if val.is_null() {
+        OverlayPatch::Clear
+    } else {
+        OverlayPatch::Set(val)
+    })
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -203,6 +234,15 @@ pub struct ProjectPageAgentHudRequest {
     pub instant: bool,
     #[serde(default)]
     pub release_control: bool,
+    /// 浏览器内可拖动悬浮互动卡载荷；传 null 清空浮卡，缺省不改动。
+    #[serde(default, deserialize_with = "deserialize_overlay_patch")]
+    pub overlay: OverlayPatch,
+    /// 同步宿主明暗主题给悬浮互动卡。
+    #[serde(default)]
+    pub is_dark: Option<bool>,
+    /// 提交失败时复位悬浮卡的 submitting 锁定态，允许用户重试。
+    #[serde(default)]
+    pub reset_submitting: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -260,6 +300,12 @@ struct TabRecord {
     history: Vec<String>,
     history_index: isize,
     owner_session_id: String,
+    /// 最近一次自动化归属会话 ID（软亲和记忆，不参与跨会话隔离拦截）。
+    ///
+    /// - 置位：创建归属标签、认领标签，以及 `release_tab_control` 释放独占锁时保留原 `owner_session_id`。
+    /// - 清除：关闭标签随记录销毁；被其他会话认领时覆盖为新会话 ID。
+    /// - 清不掉的影响：仅当该标签当前无主时为原会话提供导航复用亲和，不阻止其他会话操作或关闭。
+    last_session_id: String,
     opened_by_agent: bool,
     agent_glow_dismissed: bool,
     agent_busy: bool,
@@ -276,6 +322,16 @@ struct TabRecord {
 }
 
 impl TabRecord {
+    /// 将标签页绑定到指定会话（独占归属 + 同步记录亲和会话 ID）。
+    fn bind_session(&mut self, session_id: &str) {
+        let sid = session_id.trim();
+        if !sid.is_empty() {
+            self.owner_session_id = sid.to_string();
+            self.last_session_id = sid.to_string();
+        }
+        self.opened_by_agent = true;
+    }
+
     fn to_dto(&self) -> ProjectPageTabDto {
         let can_go_back = self.history_index > 0;
         let can_go_forward =
@@ -294,6 +350,7 @@ impl TabRecord {
             agent_glow_active: self.opened_by_agent && !self.agent_glow_dismissed,
             agent_busy: self.agent_busy,
             agent_paused: self.agent_paused,
+            agent_waiting_user: self.agent_hud.overlay.is_some(),
         }
     }
 
@@ -1039,8 +1096,7 @@ impl ProjectPageManager {
         };
         if let DefaultTabDecision::ClaimUnowned(id) = &decision {
             if let Some(tab) = guard.tabs.iter_mut().find(|t| t.id == *id) {
-                tab.owner_session_id = session_id.to_string();
-                tab.opened_by_agent = true;
+                tab.bind_session(session_id);
             }
         }
         Ok(decision)
@@ -1062,8 +1118,7 @@ impl ProjectPageManager {
             };
             assert_tab_session(tab, session_id)?;
             if !session_id.is_empty() && tab.owner_session_id.is_empty() && tab.url.is_empty() {
-                tab.owner_session_id = session_id.to_string();
-                tab.opened_by_agent = true;
+                tab.bind_session(session_id);
             }
             return Ok(tab.to_meta());
         }
@@ -1111,57 +1166,50 @@ impl ProjectPageManager {
         url: &str,
         session_id: &str,
     ) -> Result<TabMeta, String> {
-        let existing = {
+        let (existing, activated) = {
             let Ok(mut guard) = self.inner.lock() else {
                 return Err("页面预览状态锁异常".to_string());
             };
-            let active_id = guard.active_tab_id.clone();
-            if !session_id.is_empty() {
-                if let Some(t) = guard.tabs.iter().find(|t| {
-                    t.id == active_id
-                        && t.owner_session_id == session_id
-                        && (t.url.is_empty() || t.url == url)
-                }) {
-                    Some(t.to_meta())
-                } else if let Some(t) = guard
-                    .tabs
-                    .iter()
-                    .find(|t| t.owner_session_id == session_id && t.url == url)
-                {
-                    let meta = t.to_meta();
-                    guard.active_tab_id = meta.id.clone();
-                    Some(meta)
-                } else if let Some(t) = guard.tabs.iter_mut().find(|t| {
-                    t.id == active_id && t.owner_session_id.is_empty() && t.url.is_empty()
-                }) {
-                    t.owner_session_id = session_id.to_string();
-                    t.opened_by_agent = true;
-                    Some(t.to_meta())
-                } else {
-                    None
-                }
-            } else if let Some(t) = guard
+            let candidates: Vec<NavigateTabCandidate<'_>> = guard
                 .tabs
                 .iter()
-                .find(|t| t.owner_session_id.is_empty() && t.url == url)
-            {
-                let meta = t.to_meta();
-                guard.active_tab_id = meta.id.clone();
-                Some(meta)
-            } else if let Some(t) = guard
-                .tabs
-                .iter_mut()
-                .find(|t| t.owner_session_id.is_empty() && t.url.is_empty() && t.load_state == "idle")
-            {
-                t.opened_by_agent = true;
-                let meta = t.to_meta();
-                guard.active_tab_id = meta.id.clone();
-                Some(meta)
-            } else {
-                None
+                .map(|t| NavigateTabCandidate {
+                    id: t.id.as_str(),
+                    owner_session_id: t.owner_session_id.as_str(),
+                    last_session_id: t.last_session_id.as_str(),
+                    url: t.url.as_str(),
+                    load_state: t.load_state.as_str(),
+                })
+                .collect();
+            let decision = decide_navigate_target_tab(&candidates, &guard.active_tab_id, url, session_id);
+            match decision {
+                NavigateTabDecision::ReuseOwned { id, activate } => {
+                    let activated = activate && guard.active_tab_id != id;
+                    if activated {
+                        guard.active_tab_id = id.clone();
+                    }
+                    let meta = guard.tabs.iter().find(|t| t.id == id).map(TabRecord::to_meta);
+                    (meta, activated)
+                }
+                NavigateTabDecision::ClaimUnowned { id, activate } => {
+                    let activated = activate && guard.active_tab_id != id;
+                    if activated {
+                        guard.active_tab_id = id.clone();
+                    }
+                    let meta = guard.tabs.iter_mut().find(|t| t.id == id).map(|t| {
+                        t.bind_session(session_id);
+                        t.to_meta()
+                    });
+                    (meta, activated)
+                }
+                NavigateTabDecision::CreateNew => (None, false),
             }
         };
         if let Some(meta) = existing {
+            if activated {
+                self.apply_layout(app);
+                self.publish(app);
+            }
             return Ok(meta);
         }
         let new_id = self.create_tab(app, None, false, true, session_id)?;
@@ -1428,42 +1476,37 @@ impl ProjectPageManager {
         req: ProjectPageAgentHudRequest,
     ) -> ProjectPageIpcResult<Value> {
         if req.release_control {
-            let (hide_labels, notifies, state_changed) = {
+            let (hide_dispatches, notifies, state_changed) = {
                 let Ok(mut guard) = self.inner.lock() else {
                     return ProjectPageIpcResult::err("页面预览状态锁异常");
                 };
                 let filter_id = req.tab_id.trim().to_string();
-                let mut hide_labels = Vec::new();
+                let mut hide_dispatches = Vec::new();
                 let mut notifies = Vec::new();
                 let mut state_changed = false;
                 for tab in guard.tabs.iter_mut() {
                     if !filter_id.is_empty() && tab.id != filter_id {
                         continue;
                     }
-                    let (released, notify) = release_tab_control(tab);
+                    let (released, notify, hud_payload) = apply_release_control_to_tab(tab);
                     if released {
                         state_changed = true;
                     }
                     if let Some(n) = notify {
                         notifies.push(n);
                     }
-                    if tab.agent_hud.active {
-                        tab.agent_hud.active = false;
-                        tab.agent_hud.phase.clear();
-                        tab.agent_hud.label.clear();
-                        if tab.webview_created {
-                            hide_labels.push(tab.label.clone());
-                        }
+                    if let Some(payload) = hud_payload {
+                        hide_dispatches.push((tab.label.clone(), payload));
                     }
                 }
-                (hide_labels, notifies, state_changed)
+                (hide_dispatches, notifies, state_changed)
             };
             for notify in notifies {
                 notify.notify_waiters();
             }
-            let applied = state_changed || !hide_labels.is_empty();
-            for label in hide_labels {
-                dispatch_agent_hud_async(app, label, json!({ "active": false }));
+            let applied = state_changed || !hide_dispatches.is_empty();
+            for (label, payload) in hide_dispatches {
+                dispatch_agent_hud_async(app, label, payload);
             }
             if state_changed {
                 self.publish(app);
@@ -1471,11 +1514,17 @@ impl ProjectPageManager {
             return ProjectPageIpcResult::ok(json!({ "applied": applied }));
         }
 
-        if !self.browser_settings.get().show_agent_hud && req.active != Some(false) {
+        let show_agent_hud = self.browser_settings.get().show_agent_hud;
+        let touches_overlay = !matches!(req.overlay, OverlayPatch::Unchanged);
+        if !show_agent_hud
+            && req.active != Some(false)
+            && !touches_overlay
+            && !req.reset_submitting
+        {
             return ProjectPageIpcResult::ok(json!({ "applied": false }));
         }
 
-        let target = {
+        let (applied, target, waiting_changed) = {
             let Ok(mut guard) = self.inner.lock() else {
                 return ProjectPageIpcResult::err("页面预览状态锁异常");
             };
@@ -1487,40 +1536,18 @@ impl ProjectPageManager {
             let Some(tab) = guard.tabs.iter_mut().find(|t| t.id == target_id) else {
                 return ProjectPageIpcResult::ok(json!({ "applied": false }));
             };
-            if req.active == Some(false) && !tab.agent_hud.active {
-                return ProjectPageIpcResult::ok(json!({ "applied": false }));
-            }
-            if let Some(active) = req.active {
-                tab.agent_hud.active = active;
-                if !active {
-                    tab.agent_hud.phase.clear();
-                    tab.agent_hud.label.clear();
-                }
-            }
-            if let (Some(x), Some(y)) = (req.x, req.y) {
-                if x.is_finite() && y.is_finite() {
-                    tab.agent_hud.x = Some(x);
-                    tab.agent_hud.y = Some(y);
-                }
-            }
-            if let Some(phase) = req.phase {
-                tab.agent_hud.phase = phase;
-            }
-            if let Some(label) = req.label {
-                tab.agent_hud.label = label;
-            }
-            if !tab.webview_created {
-                return ProjectPageIpcResult::ok(json!({ "applied": false }));
-            }
-            let payload = if tab.agent_hud.active {
-                tab.agent_hud.to_payload(req.pulse, req.instant)
-            } else {
-                json!({ "active": false })
-            };
-            (tab.label.clone(), payload)
+            let (applied, waiting_changed, payload) =
+                apply_agent_hud_patch(tab, req, show_agent_hud);
+            (applied, payload.map(|p| (tab.label.clone(), p)), waiting_changed)
         };
-        dispatch_agent_hud_async(app, target.0, target.1);
-        ProjectPageIpcResult::ok(json!({ "applied": true }))
+        if waiting_changed {
+            self.publish(app);
+        }
+        if let Some((label, payload)) = target {
+            dispatch_agent_hud_async(app, label, payload);
+            return ProjectPageIpcResult::ok(json!({ "applied": true }));
+        }
+        ProjectPageIpcResult::ok(json!({ "applied": applied }))
     }
 
     /// 供 `browser_mcp` 在点击/输入/滚动/导航时直接驱动虚拟指针平滑过渡与气泡提示。
@@ -1546,6 +1573,9 @@ impl ProjectPageManager {
                 pulse,
                 instant: false,
                 release_control: false,
+                overlay: OverlayPatch::Unchanged,
+                is_dark: None,
+                reset_submitting: false,
             },
         );
     }
@@ -1699,6 +1729,7 @@ impl ProjectPageManager {
             history: Vec::new(),
             history_index: -1,
             owner_session_id: owner_session_id.trim().to_string(),
+            last_session_id: owner_session_id.trim().to_string(),
             opened_by_agent,
             agent_glow_dismissed: false,
             agent_busy: false,
@@ -1913,7 +1944,7 @@ impl ProjectPageManager {
                                 tab.load_state = "loaded".to_string();
                                 tab.first_paint_ready = true;
                                 notify_load = Some(Arc::clone(&tab.load_notify));
-                                if tab.agent_hud.active {
+                                if tab.agent_hud.active || tab.agent_hud.overlay.is_some() {
                                     hud_restore = Some((
                                         tab.label.clone(),
                                         tab.agent_hud.to_payload(false, true),
@@ -2061,6 +2092,29 @@ impl ProjectPageManager {
 
         // 挂载 CDP 控制台与网络监听，供 browser_console / browser_network 实时读取
         webview2_cdp::attach_event_listeners(&wv, console_logs, network_logs, req_seq);
+
+        // 挂载悬浮互动卡 CDP 隔离世界回调：用户点击完成 / 选择 / 批准后透传给宿主前端提交决策
+        let inner_for_hud = Arc::clone(&self.inner);
+        let tab_id_for_hud = tab_id.to_string();
+        let app_for_hud = app.clone();
+        webview2_cdp::attach_hud_binding_handler(&wv, move |raw_payload| {
+            let Ok(parsed) = serde_json::from_str::<Value>(&raw_payload) else {
+                return;
+            };
+            let generation = inner_for_hud
+                .lock()
+                .map(|g| g.generation)
+                .unwrap_or(0);
+            let _ = app_for_hud.emit(
+                "project-page:event",
+                json!({
+                    "type": "hud-action",
+                    "generation": generation,
+                    "tabId": tab_id_for_hud,
+                    "payload": parsed,
+                }),
+            );
+        });
 
         // 挂载 CDP 页面弹窗监听：仅在 agent 控制期间按策略接管并记录，平时保留默认弹窗
         let inner_for_dialog = Arc::clone(&self.inner);
@@ -2398,9 +2452,11 @@ fn build_agent_hud_expr(payload: &Value) -> String {
         .unwrap_or_else(|_| "{}".to_string())
         .replace('\u{2028}', "\\u2028")
         .replace('\u{2029}', "\\u2029");
-    // 隐藏或截图切换无需重注入整份脚本，仅在页面已挂载 HUD 时轻量调用即可。
-    let is_lightweight_toggle = payload.get("active").and_then(Value::as_bool) == Some(false)
-        || payload.get("screenshotHidden").is_some();
+    // 隐藏、截图切换或复位提交态无需重注入整份脚本（但携带非空悬浮互动卡时必须确保脚本已挂载）。
+    let has_overlay = matches!(payload.get("overlay"), Some(v) if !v.is_null());
+    let is_lightweight_toggle = (payload.get("active").and_then(Value::as_bool) == Some(false) && !has_overlay)
+        || payload.get("screenshotHidden").is_some()
+        || payload.get("resetSubmitting").and_then(Value::as_bool) == Some(true);
     if is_lightweight_toggle {
         return format!("if(globalThis.__lx_agent_hud_api__){{globalThis.__lx_agent_hud_api__.update({serialized});}}");
     }
@@ -2415,6 +2471,233 @@ fn dispatch_agent_hud_async(app: &AppHandle, label: String, payload: Value) {
     tauri::async_runtime::spawn(async move {
         let _ = webview2_cdp::eval_js_isolated(&wv, &expr, 300).await;
     });
+}
+
+/// 将一次非 `release_control` 的 HUD 更新请求应用到单个标签页。
+///
+/// 返回 `(applied, waiting_changed, payload)`：
+/// - `applied`: 是否命中有效变更（被早退短路时为 `false`）；
+/// - `waiting_changed`: `overlay` 存在性是否发生翻转（决定是否向前端广播状态变更）；
+/// - `payload`: 当 `tab.webview_created` 时待下发到隔离世界的 JSON 载荷。
+fn apply_agent_hud_patch(
+    tab: &mut TabRecord,
+    req: ProjectPageAgentHudRequest,
+    show_agent_hud: bool,
+) -> (bool, bool, Option<Value>) {
+    let touches_overlay = !matches!(req.overlay, OverlayPatch::Unchanged);
+    let had_waiting = tab.agent_hud.overlay.is_some();
+    if req.active == Some(false)
+        && !tab.agent_hud.active
+        && !had_waiting
+        && !touches_overlay
+        && !req.reset_submitting
+    {
+        return (false, false, None);
+    }
+    if let Some(active) = req.active {
+        tab.agent_hud.active = active;
+        if !active {
+            tab.agent_hud.phase.clear();
+            tab.agent_hud.label.clear();
+        }
+    }
+    if let (Some(x), Some(y)) = (req.x, req.y) {
+        if x.is_finite() && y.is_finite() {
+            tab.agent_hud.x = Some(x);
+            tab.agent_hud.y = Some(y);
+        }
+    }
+    if let Some(phase) = req.phase {
+        tab.agent_hud.phase = phase;
+    }
+    if let Some(label) = req.label {
+        tab.agent_hud.label = label;
+    }
+    match req.overlay {
+        OverlayPatch::Unchanged => {}
+        OverlayPatch::Clear => {
+            tab.agent_hud.overlay = None;
+            if tab.agent_hud.phase == "waiting_user" {
+                tab.agent_hud.phase.clear();
+            }
+            if !show_agent_hud && req.active.is_none() {
+                tab.agent_hud.active = false;
+            }
+        }
+        OverlayPatch::Set(overlay) => {
+            tab.agent_hud.overlay = Some(overlay);
+            tab.agent_hud.active = true;
+        }
+    }
+    if let Some(is_dark) = req.is_dark {
+        tab.agent_hud.is_dark = Some(is_dark);
+    }
+    let waiting_changed = had_waiting != tab.agent_hud.overlay.is_some();
+    if !tab.webview_created {
+        return (waiting_changed, waiting_changed, None);
+    }
+    let mut payload = if tab.agent_hud.active || tab.agent_hud.overlay.is_some() {
+        tab.agent_hud.to_payload(req.pulse, req.instant)
+    } else {
+        json!({ "active": false, "overlay": null })
+    };
+    if req.reset_submitting {
+        payload["resetSubmitting"] = json!(true);
+    }
+    (true, waiting_changed, Some(payload))
+}
+
+/// 将 `release_control` 应用到单个标签页：释放独占控制锁与非等待态虚拟鼠标，但绝不销毁待决悬浮互动卡。
+///
+/// 浮卡归属前端权威待决卡片（由 `overlay: null` 唯一置空），因此即使某路 `release_control` 未带 `tabId`，
+/// 也不会跨会话或在挂起窗口误清正在等待用户操作的悬浮卡。
+fn apply_release_control_to_tab(tab: &mut TabRecord) -> (bool, Option<Arc<Notify>>, Option<Value>) {
+    let (released, notify) = release_tab_control(tab);
+    if tab.agent_hud.overlay.is_some() {
+        // 仍有待决浮卡：保留 overlay 与 waiting 展示，不发隐藏指令，仅清掉多余的光标文案。
+        tab.agent_hud.label.clear();
+        return (released, notify, None);
+    }
+    let hud_payload = if tab.agent_hud.active {
+        tab.agent_hud.active = false;
+        tab.agent_hud.phase.clear();
+        tab.agent_hud.label.clear();
+        if tab.webview_created {
+            Some(json!({ "active": false }))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    (released, notify, hud_payload)
+}
+
+/// 导航目标标签页选择所需的最小只读快照。
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct NavigateTabCandidate<'a> {
+    id: &'a str,
+    owner_session_id: &'a str,
+    last_session_id: &'a str,
+    url: &'a str,
+    load_state: &'a str,
+}
+
+/// 导航目标标签页决策结果（对应 `browser_navigate(newTab=false)` 且未指定 `tabId`）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum NavigateTabDecision {
+    /// 复用本会话已有归属标签页（不再要求 URL 全等），必要时激活。
+    ReuseOwned { id: String, activate: bool },
+    /// 认领无主标签页（本会话亲和旧页，或空白/同 URL 无主页）并绑定到本会话，必要时激活。
+    ClaimUnowned { id: String, activate: bool },
+    /// 新建归属当前会话的标签页（保护用户正在浏览的非空无主页不被覆盖）。
+    CreateNew,
+}
+
+/// 纯函数：为 `browser_navigate(newTab=false)` 且未指定 `tabId` 时决定目标标签页。
+///
+/// 判据顺序：
+/// - 带 `session_id` 时：
+///   1. `active` 且属于本会话 → 直接复用（含登录跳转、OAuth 回调页继续导航等 URL 变化场景）；
+///   2. 本会话中 URL 相同的标签页 → 复用并激活；
+///   3. 本会话任意已归属标签页（按创建时间倒序优先最近一张）→ 复用并激活；
+///   4. 本会话尚无独占归属页时，若存在无主且 `last_session_id == session_id` 的亲和旧页（优先 `active` → 同 URL → 最近一张）→ 重新认领复用；
+///   5. 若 `active` 无主且为空白页或同 URL → 认领复用；
+///   6. 其余 → 新建，避免首次导航覆盖用户正在看的第三方页面。
+/// - 无 `session_id`（外部 MCP 客户端直调）时：保留同 URL / 空闲无主页复用，否则新建。
+fn decide_navigate_target_tab(
+    tabs: &[NavigateTabCandidate<'_>],
+    active_id: &str,
+    target_url: &str,
+    session_id: &str,
+) -> NavigateTabDecision {
+    if !session_id.is_empty() {
+        if let Some(t) = tabs
+            .iter()
+            .find(|t| t.id == active_id && t.owner_session_id == session_id)
+        {
+            return NavigateTabDecision::ReuseOwned {
+                id: t.id.to_string(),
+                activate: false,
+            };
+        }
+        if let Some(t) = tabs
+            .iter()
+            .rev()
+            .find(|t| t.owner_session_id == session_id && t.url == target_url)
+        {
+            return NavigateTabDecision::ReuseOwned {
+                id: t.id.to_string(),
+                activate: true,
+            };
+        }
+        if let Some(t) = tabs.iter().rev().find(|t| t.owner_session_id == session_id) {
+            return NavigateTabDecision::ReuseOwned {
+                id: t.id.to_string(),
+                activate: true,
+            };
+        }
+        // 本会话已释放独占锁后（如面板重开或同会话续聊）：若旧页当前仍无主，按亲和记忆优先重新认领。
+        if let Some(t) = tabs.iter().find(|t| {
+            t.id == active_id && t.owner_session_id.is_empty() && t.last_session_id == session_id
+        }) {
+            return NavigateTabDecision::ClaimUnowned {
+                id: t.id.to_string(),
+                activate: false,
+            };
+        }
+        if let Some(t) = tabs.iter().rev().find(|t| {
+            t.owner_session_id.is_empty()
+                && t.last_session_id == session_id
+                && t.url == target_url
+        }) {
+            return NavigateTabDecision::ClaimUnowned {
+                id: t.id.to_string(),
+                activate: true,
+            };
+        }
+        if let Some(t) = tabs
+            .iter()
+            .rev()
+            .find(|t| t.owner_session_id.is_empty() && t.last_session_id == session_id)
+        {
+            return NavigateTabDecision::ClaimUnowned {
+                id: t.id.to_string(),
+                activate: true,
+            };
+        }
+        if let Some(t) = tabs.iter().find(|t| {
+            t.id == active_id
+                && t.owner_session_id.is_empty()
+                && (t.url.is_empty() || t.url == target_url)
+        }) {
+            return NavigateTabDecision::ClaimUnowned {
+                id: t.id.to_string(),
+                activate: false,
+            };
+        }
+        return NavigateTabDecision::CreateNew;
+    }
+
+    if let Some(t) = tabs
+        .iter()
+        .find(|t| t.owner_session_id.is_empty() && t.url == target_url)
+    {
+        return NavigateTabDecision::ClaimUnowned {
+            id: t.id.to_string(),
+            activate: t.id != active_id,
+        };
+    }
+    if let Some(t) = tabs
+        .iter()
+        .find(|t| t.owner_session_id.is_empty() && t.url.is_empty() && t.load_state == "idle")
+    {
+        return NavigateTabDecision::ClaimUnowned {
+            id: t.id.to_string(),
+            activate: t.id != active_id,
+        };
+    }
+    NavigateTabDecision::CreateNew
 }
 
 /// 默认标签页选择所需的最小只读快照：只看「哪个是 active」与「归属于谁」。
@@ -2482,6 +2765,9 @@ fn release_tab_control(tab: &mut TabRecord) -> (bool, Option<Arc<Notify>>) {
         || !tab.owner_session_id.is_empty();
     if !had_control {
         return (false, None);
+    }
+    if !tab.owner_session_id.is_empty() {
+        tab.last_session_id = tab.owner_session_id.clone();
     }
     tab.owner_session_id.clear();
     tab.opened_by_agent = false;
@@ -3393,6 +3679,7 @@ mod tests {
             history: Vec::new(),
             history_index: -1,
             owner_session_id: owner_session_id.to_string(),
+            last_session_id: owner_session_id.to_string(),
             opened_by_agent,
             agent_glow_dismissed: false,
             agent_busy: false,
@@ -3537,6 +3824,280 @@ mod tests {
 
         assert!(apply_tab_fullscreen_event(&mut state, "closed-tab", true));
         assert!(!apply_tab_fullscreen_event(&mut state, "closed-tab", false));
+    }
+
+    #[test]
+    fn overlay_patch_distinguishes_omitted_null_and_object() {
+        let omitted: ProjectPageAgentHudRequest =
+            serde_json::from_value(json!({ "tabId": "t1", "active": true })).unwrap();
+        assert_eq!(omitted.overlay, OverlayPatch::Unchanged);
+
+        let cleared: ProjectPageAgentHudRequest =
+            serde_json::from_value(json!({ "tabId": "t1", "overlay": null })).unwrap();
+        assert_eq!(cleared.overlay, OverlayPatch::Clear);
+
+        let set: ProjectPageAgentHudRequest = serde_json::from_value(json!({
+            "tabId": "t1",
+            "overlay": { "kind": "BROWSER_WAIT_USER", "toolCallId": "tc-1" }
+        }))
+        .unwrap();
+        assert!(matches!(set.overlay, OverlayPatch::Set(v) if v["kind"] == "BROWSER_WAIT_USER"));
+    }
+
+    #[test]
+    fn agent_hud_patch_clears_overlay_waiting_phase_and_syncs_payload() {
+        let mut tab = loaded_tab("tab-1");
+        let set_req: ProjectPageAgentHudRequest = serde_json::from_value(json!({
+            "tabId": "tab-1",
+            "active": true,
+            "phase": "waiting_user",
+            "overlay": { "kind": "BROWSER_WAIT_USER", "toolCallId": "tc-1" }
+        }))
+        .unwrap();
+        let (applied, waiting_changed, payload) = apply_agent_hud_patch(&mut tab, set_req, false);
+        assert!(applied);
+        assert!(waiting_changed);
+        assert!(tab.to_dto().agent_waiting_user);
+        assert_eq!(payload.as_ref().unwrap()["overlay"]["kind"], "BROWSER_WAIT_USER");
+
+        // 省略 overlay 的普通更新不误清现有浮卡
+        let keep_req: ProjectPageAgentHudRequest = serde_json::from_value(json!({
+            "tabId": "tab-1",
+            "isDark": true
+        }))
+        .unwrap();
+        let (_, keep_changed, _) = apply_agent_hud_patch(&mut tab, keep_req, true);
+        assert!(!keep_changed);
+        assert!(tab.to_dto().agent_waiting_user);
+
+        // 显式传 overlay: null 必须清卡、解除等待态并下发 overlay=null（即使 show_agent_hud=false）
+        let clear_req: ProjectPageAgentHudRequest = serde_json::from_value(json!({
+            "tabId": "tab-1",
+            "overlay": null,
+            "active": true,
+            "phase": "thinking"
+        }))
+        .unwrap();
+        let (cleared, clear_waiting_changed, clear_payload) =
+            apply_agent_hud_patch(&mut tab, clear_req, true);
+        assert!(cleared);
+        assert!(clear_waiting_changed);
+        assert!(!tab.to_dto().agent_waiting_user);
+        assert_eq!(tab.agent_hud.phase, "thinking");
+        assert_eq!(clear_payload.as_ref().unwrap()["overlay"], Value::Null);
+
+        // 关闭虚拟鼠标且清卡未传 active 时，清卡同步关闭 HUD 展示
+        let set_again: ProjectPageAgentHudRequest = serde_json::from_value(json!({
+            "tabId": "tab-1",
+            "phase": "waiting_user",
+            "overlay": { "kind": "BROWSER_WAIT_USER", "toolCallId": "tc-2" }
+        }))
+        .unwrap();
+        let _ = apply_agent_hud_patch(&mut tab, set_again, false);
+        let clear_no_hud: ProjectPageAgentHudRequest = serde_json::from_value(json!({
+            "tabId": "tab-1",
+            "overlay": null
+        }))
+        .unwrap();
+        let (cleared2, waiting2, payload2) =
+            apply_agent_hud_patch(&mut tab, clear_no_hud, false);
+        assert!(cleared2);
+        assert!(waiting2);
+        assert!(!tab.agent_hud.active);
+        assert!(tab.agent_hud.phase.is_empty());
+        assert_eq!(payload2.unwrap(), json!({ "active": false, "overlay": null }));
+
+        // active=false 时若存在 overlay，仍须保留浮卡载荷且附带 resetSubmitting
+        let set_with_reset: ProjectPageAgentHudRequest = serde_json::from_value(json!({
+            "tabId": "tab-1",
+            "overlay": { "kind": "BROWSER_WAIT_USER", "toolCallId": "tc-3" }
+        }))
+        .unwrap();
+        let _ = apply_agent_hud_patch(&mut tab, set_with_reset, true);
+        let active_false_with_overlay: ProjectPageAgentHudRequest = serde_json::from_value(json!({
+            "tabId": "tab-1",
+            "active": false,
+            "resetSubmitting": true
+        }))
+        .unwrap();
+        let (applied3, waiting3, payload3) =
+            apply_agent_hud_patch(&mut tab, active_false_with_overlay, true);
+        assert!(applied3);
+        assert!(!waiting3);
+        assert!(tab.to_dto().agent_waiting_user);
+        let p3 = payload3.unwrap();
+        assert_eq!(p3["overlay"]["toolCallId"], "tc-3");
+        assert_eq!(p3["resetSubmitting"], true);
+
+        // 未创建 webview 的标签页仅更新内存态与 waiting_changed，不产出脚本载荷
+        let mut uncreated = make_test_tab("tab-uncreated", "s-1", true);
+        let set_uncreated: ProjectPageAgentHudRequest = serde_json::from_value(json!({
+            "tabId": "tab-uncreated",
+            "overlay": { "kind": "BROWSER_WAIT_USER", "toolCallId": "tc-4" }
+        }))
+        .unwrap();
+        let (applied4, waiting4, payload4) =
+            apply_agent_hud_patch(&mut uncreated, set_uncreated, true);
+        assert!(applied4);
+        assert!(waiting4);
+        assert!(payload4.is_none());
+        assert!(uncreated.to_dto().agent_waiting_user);
+    }
+
+    #[test]
+    fn release_control_preserves_pending_overlay_and_clears_cursor_only_tabs() {
+        // 无浮卡的受控标签：释放独占锁（保留亲和 last_session_id）并下发隐藏光标指令
+        let mut plain_tab = loaded_tab("tab-plain");
+        plain_tab.bind_session("s-1");
+        plain_tab.agent_hud.active = true;
+        plain_tab.agent_hud.phase = "thinking".to_string();
+        plain_tab.agent_hud.label = "思考中".to_string();
+        let (released, _, payload) = apply_release_control_to_tab(&mut plain_tab);
+        assert!(released);
+        assert!(plain_tab.owner_session_id.is_empty());
+        assert_eq!(plain_tab.last_session_id, "s-1");
+        assert!(!plain_tab.agent_hud.active);
+        assert_eq!(payload, Some(json!({ "active": false })));
+
+        // 挂着待决浮卡的标签：release_control 绝不误清 overlay（防止跨会话串扰或挂起竞态）
+        let mut waiting_tab = loaded_tab("tab-waiting");
+        waiting_tab.bind_session("s-2");
+        waiting_tab.agent_hud.active = true;
+        waiting_tab.agent_hud.phase = "waiting_user".to_string();
+        waiting_tab.agent_hud.overlay = Some(json!({ "kind": "BROWSER_WAIT_USER", "toolCallId": "tc-w" }));
+        let (released_w, _, payload_w) = apply_release_control_to_tab(&mut waiting_tab);
+        assert!(released_w);
+        assert!(waiting_tab.agent_hud.overlay.is_some());
+        assert!(waiting_tab.to_dto().agent_waiting_user);
+        assert!(waiting_tab.agent_hud.active);
+        assert!(payload_w.is_none());
+    }
+
+    #[test]
+    fn navigate_target_reuses_owned_tab_across_redirects_without_clobbering_user_tab() {
+        let nav_tab = |id: &'static str,
+                       owner: &'static str,
+                       last_session: &'static str,
+                       url: &'static str,
+                       load_state: &'static str| {
+            NavigateTabCandidate {
+                id,
+                owner_session_id: owner,
+                last_session_id: last_session,
+                url,
+                load_state,
+            }
+        };
+
+        // 登录后停在 OAuth 回调页，再次 navigate 到首页必须复用原归属标签页而非新建
+        let owned_redirected = [nav_tab(
+            "tab-deepseek",
+            "s-1",
+            "s-1",
+            "https://chat.deepseek.com/authorized?provider=WECHAT&nonce=abc",
+            "loaded",
+        )];
+        assert_eq!(
+            decide_navigate_target_tab(
+                &owned_redirected,
+                "tab-deepseek",
+                "https://chat.deepseek.com/",
+                "s-1"
+            ),
+            NavigateTabDecision::ReuseOwned {
+                id: "tab-deepseek".to_string(),
+                activate: false
+            }
+        );
+
+        // 即使用户切去看别的标签，本会话多张归属页优先命中同 URL，否则复用最近一张并切回
+        let owned_bg = [
+            nav_tab("tab-old", "s-1", "s-1", "https://chat.deepseek.com/old", "loaded"),
+            nav_tab("tab-recent", "s-1", "s-1", "https://chat.deepseek.com/sign_in", "loaded"),
+            nav_tab("tab-user", "", "", "https://docs.rs", "loaded"),
+        ];
+        assert_eq!(
+            decide_navigate_target_tab(
+                &owned_bg,
+                "tab-user",
+                "https://chat.deepseek.com/",
+                "s-1"
+            ),
+            NavigateTabDecision::ReuseOwned {
+                id: "tab-recent".to_string(),
+                activate: true
+            }
+        );
+
+        // 本会话尚无归属页，且当前 active 是用户正在看的非空无主页：新建而不覆盖
+        let user_viewing = [nav_tab("tab-user", "", "", "https://docs.rs", "loaded")];
+        assert_eq!(
+            decide_navigate_target_tab(
+                &user_viewing,
+                "tab-user",
+                "https://chat.deepseek.com/",
+                "s-1"
+            ),
+            NavigateTabDecision::CreateNew
+        );
+
+        // 本会话尚无归属页，且当前 active 是空白无主页：认领复用
+        let blank_active = [nav_tab("tab-blank", "", "", "", "idle")];
+        assert_eq!(
+            decide_navigate_target_tab(
+                &blank_active,
+                "tab-blank",
+                "https://chat.deepseek.com/",
+                "s-1"
+            ),
+            NavigateTabDecision::ClaimUnowned {
+                id: "tab-blank".to_string(),
+                activate: false
+            }
+        );
+
+        // 若旧页已被其他会话接管，原会话绝不抢占，新建标签页
+        let taken_by_other = [nav_tab("tab-deepseek", "s-2", "s-2", "https://chat.deepseek.com/", "loaded")];
+        assert_eq!(
+            decide_navigate_target_tab(
+                &taken_by_other,
+                "tab-deepseek",
+                "https://chat.deepseek.com/",
+                "s-1"
+            ),
+            NavigateTabDecision::CreateNew
+        );
+    }
+
+    #[test]
+    fn navigate_target_reuses_session_tab_after_suspend_release() {
+        // 挂起前：本会话已有的自动化标签页，用户在其中完成登录后已跳到回调页
+        let mut tab = loaded_tab("tab-deepseek");
+        tab.bind_session("s-1");
+        tab.url = "https://chat.deepseek.com/authorized?provider=WECHAT".to_string();
+
+        // 即使经过 release_tab_control（如面板临时收起重开或同会话下一轮），释放独占锁同时保留亲和记忆
+        let (released, _) = release_tab_control(&mut tab);
+        assert!(released);
+        assert!(tab.owner_session_id.is_empty());
+        assert_eq!(tab.last_session_id, "s-1");
+
+        let candidates = [NavigateTabCandidate {
+            id: tab.id.as_str(),
+            owner_session_id: tab.owner_session_id.as_str(),
+            last_session_id: tab.last_session_id.as_str(),
+            url: tab.url.as_str(),
+            load_state: tab.load_state.as_str(),
+        }];
+        // 恢复后模型调用 browser_navigate(newTab=false, 未传 tabId) 必须重新认领并复用旧标签页，不得新建
+        assert_eq!(
+            decide_navigate_target_tab(&candidates, &tab.id, "https://chat.deepseek.com/", "s-1"),
+            NavigateTabDecision::ClaimUnowned {
+                id: "tab-deepseek".to_string(),
+                activate: false
+            },
+            "释放控制后仍应认领并复用本会话旧标签页，不得新建标签页"
+        );
     }
 
     #[test]
