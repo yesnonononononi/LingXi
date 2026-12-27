@@ -89,6 +89,21 @@ fn tool_err(code: &str, msg: impl AsRef<str>) -> String {
     format!("[{code}] {}", msg.as_ref())
 }
 
+/// 密码框填值闸门：开启「敏感操作前确认」后，任何自动向密码框输入都拒绝，只留给用户手动输入。
+///
+/// <p>判据单点：定位路径从 `fill-prepare` 回读 `isPassword`，无定位路径从当前焦点元素摘要取同一事实，
+/// 两条路径都汇到这里，不再各自写一份判定。</p>
+fn password_fill_blocked(confirm_sensitive_actions: bool, is_password: bool) -> bool {
+    confirm_sensitive_actions && is_password
+}
+
+fn password_fill_error() -> String {
+    tool_err(
+        "CONFIRMATION_REQUIRED",
+        "安全策略已开启「敏感操作前确认」：禁止自动填写密码框，请调用 browser_wait_user 提示用户在页面中手动输入密码。",
+    )
+}
+
 fn arg_str(args: &Value, key: &str) -> String {
     args.get(key)
         .and_then(|v| match v {
@@ -999,11 +1014,11 @@ async fn fill_single_target(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     // 密码框只能由页面 DOM 认出来，后端策略在调用前看不到这个事实，所以这一条对会话调用同样生效。
-    if ctx.project_page.browser_settings().confirm_sensitive_actions && is_password {
-        return Err(tool_err(
-            "CONFIRMATION_REQUIRED",
-            "安全策略已开启「敏感操作前确认」：向密码输入框填入内容前请先向用户确认，或请用户在页面中手动操作。",
-        ));
+    if password_fill_blocked(
+        ctx.project_page.browser_settings().confirm_sensitive_actions,
+        is_password,
+    ) {
+        return Err(password_fill_error());
     }
 
     let fill_x = prepared.get("centerX").and_then(Value::as_f64);
@@ -1093,6 +1108,23 @@ async fn fill_single_target(
     }
 
     Ok(res)
+}
+
+/// 无定位输入的焦点元素摘要；开启「敏感操作前确认」时读不到焦点就明确失败——
+/// 那时无法证明焦点不在密码框上，放行等于给密码框开洞。
+async fn focused_element_summary(
+    ctx: &BrowserMcpContext,
+    wv: &tauri::Webview,
+) -> Result<Value, String> {
+    let confirm = ctx.project_page.browser_settings().confirm_sensitive_actions;
+    match run_page_script(wv, SCRIPT_ACTIVE_ELEMENT, &json!({}), 1000).await {
+        Ok(summary) => Ok(summary),
+        Err(_) if !confirm => Ok(Value::Null),
+        Err(e) => Err(tool_err(
+            "TAB_UNAVAILABLE",
+            format!("无法读取当前焦点元素，已拒绝自动输入：{e}"),
+        )),
+    }
 }
 
 async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
@@ -1208,7 +1240,18 @@ async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
             )
             .await?
         } else {
-            // 无定位参数：直接向当前焦点元素通过 CDP 键入文本（吸收原 browser_type）
+            // 无定位参数：直接向当前焦点元素通过 CDP 键入文本（吸收原 browser_type）。
+            // 焦点元素同样可能是密码框，键入前先取同一份 DOM 事实并走同一条密码闸门。
+            let active_el = focused_element_summary(ctx, &wv).await?;
+            if password_fill_blocked(
+                ctx.project_page.browser_settings().confirm_sensitive_actions,
+                active_el
+                    .get("isPassword")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+            ) {
+                return Err(password_fill_error());
+            }
             ctx.project_page.push_agent_cursor(
                 &ctx.app,
                 &meta.id,
@@ -1224,16 +1267,13 @@ async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
             if submit {
                 let _ = dispatch_key_cdp(&wv, "Enter", &[]).await;
             }
-            let active_el = run_page_script(&wv, SCRIPT_ACTIVE_ELEMENT, &json!({}), 1000)
-                .await
-                .ok();
             let mut obj = json!({
                 "ok": true,
                 "mode": "focused",
                 "typedLength": text_value.chars().count(),
             });
-            if let Some(active) = active_el {
-                obj["activeElement"] = active;
+            if !active_el.is_null() {
+                obj["activeElement"] = active_el;
             }
             obj
         };
@@ -2974,6 +3014,42 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 本文件源码：用于锁定「两条填值路径都过同一条密码闸门」这一不变量。
+    const MODULE_SOURCE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/browser_mcp.rs"));
+
+    /// 无定位填值分支的源码片断（从分支注释到结果组装），源码文本断言只在片断内比对，避开测试自身的自指。
+    fn focused_fill_branch_source() -> &'static str {
+        MODULE_SOURCE
+            .split("// 无定位参数")
+            .nth(1)
+            .and_then(|rest| rest.split("let mut obj = json!").next())
+            .expect("应能找到无定位填值分支")
+    }
+
+    #[test]
+    fn password_fill_gate_needs_switch_and_password_target() {
+        assert!(password_fill_blocked(true, true), "开关开启 + 密码框 = 拦截");
+        assert!(!password_fill_blocked(true, false), "普通输入框不受拦截");
+        assert!(!password_fill_blocked(false, true), "开关关闭时放行");
+        assert!(!password_fill_blocked(false, false));
+    }
+
+    #[test]
+    fn password_criterion_is_one_page_side_fact_for_both_fill_paths() {
+        // 定位路径（fill-prepare）与无定位路径（当前焦点摘要）取同一份页面判据，不允许各写一遍
+        assert!(SCRIPT_COMMON.contains("function lxIsPasswordInput(el)"));
+        assert!(SCRIPT_FILL_PREPARE.contains("const isPassword = lxIsPasswordInput(el);"));
+        assert!(SCRIPT_ACTIVE_ELEMENT.contains("isPassword: lxIsPasswordInput(el),"));
+    }
+
+    #[test]
+    fn focused_fill_path_reads_focus_and_passes_the_same_password_gate() {
+        // 无定位填值不经过 fill-prepare，焦点元素摘要与闸门必须自己调；删掉任何一句都等于放开密码框输入
+        let branch = focused_fill_branch_source();
+        assert!(branch.contains(concat!("focused_element_", "summary(ctx, &wv)")));
+        assert!(branch.contains(concat!("password_fill_", "blocked(")));
+    }
 
     #[test]
     fn screenshot_rejects_blank_and_about_blank_tabs_immediately() {

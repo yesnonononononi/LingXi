@@ -259,13 +259,18 @@ function lxResolveLabel(el) {
   return '';
 }
 
+/** 密码输入框判据：只读浏览器归一的 type，不看 name/id/placeholder 等文案线索。 */
+function lxIsPasswordInput(el) {
+  return Boolean(el && el.tagName === 'INPUT' && String(el.type || '').toLowerCase() === 'password');
+}
+
 /** 取元素当前值；密码只暴露是否已填。 */
 function lxResolveValue(el) {
   if (!el) return '';
   const tag = (el.tagName || '').toLowerCase();
   const type = (el.getAttribute && el.getAttribute('type')) || '';
   if (tag === 'input') {
-    if (type === 'password') return el.value ? '***' : '';
+    if (lxIsPasswordInput(el)) return el.value ? '***' : '';
     if (type === 'checkbox' || type === 'radio') return '';
     return String(el.value || '').slice(0, 100);
   }
