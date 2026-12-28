@@ -436,13 +436,16 @@ test('视口上方已挂载行异步增高且窗口计划不变时，ResizeObser
   const planBefore = {...ctx.api.plan.value};
   assert.ok(planBefore.start <= 19 && planBefore.end > 20, 'm-19 与 m-20 应均处于已挂载区间内');
 
-  // 模拟视口上方已挂载行 m-19 异步增高 500px（如 Mermaid 图 / 图片回填）
-  ctx.world.rowHeights.set('m-19', DEFAULT_ROW_HEIGHT_PX + 500);
+  // 模拟视口上方已挂载行 m-19 异步增高：增量刻意压到窗口边界不动（40px < 行距量级），
+  // 这时窗口计划不变，补偿只能由「锚点上方行高变化」这一条驱动。
+  const grownPx = 40;
+  ctx.world.rowHeights.set('m-19', DEFAULT_ROW_HEIGHT_PX + grownPx);
   ctx.triggerResize();
   await ctx.flushFrames();
 
+  assert.deepEqual(ctx.api.plan.value, planBefore, '该用例必须停在窗口计划不变的分支上，否则测不到锚点上方行高变化');
   assert.equal(ctx.world.getSlotRectTop('m-20'), 0, '上方已挂载行异步增高后，当前阅读锚点 m-20 不得被推偏');
-  assert.equal(ctx.world.containerEl.scrollTop, m20Offset + 500, 'scrollTop 必须按上方增量精确补偿 500px');
+  assert.equal(ctx.world.containerEl.scrollTop, m20Offset + grownPx, 'scrollTop 必须按上方增量精确补偿');
 
   // 对照：视口下方已挂载行 m-22 异步增高，不应改变 scrollTop 或推偏 m-20
   const scrollTopBeforeBelow = ctx.world.containerEl.scrollTop;
