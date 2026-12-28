@@ -298,9 +298,11 @@
         </slot>
       </div>
 
-      <!-- 底部工具与状态栏 (对应右图：复制、赞、踩、重试、用量、耗时、时间) - 仅在会话生成结束时展示 -->
-      <div v-if="inputNotice && isGroupTail !== false" role="status"
-           class="whitespace-pre-wrap text-lx-fs-md text-lx-muted">{{ inputNotice }}</div>
+      <!-- 轮次提示（保留输入、外部代理会话重建等）：与失败原因同列，按标记分段渲染 -->
+      <template v-if="isGroupTail !== false">
+        <div v-for="notice in turnNotices" :key="notice" role="status"
+             class="whitespace-pre-wrap text-lx-fs-md text-lx-muted">{{ notice }}</div>
+      </template>
 
       <!-- 本轮改动文件清单：数据随轮次视图同帧到达，卡片本身不发请求 -->
       <SlotOutlet
@@ -397,6 +399,18 @@ import {splitMessageAttachments} from '../../utils/messageAttachment';
 import {sessionAttachmentUrl} from '../../services/draft';
 import {mediaUrl} from '../../utils/apiToken';
 import {MESSAGE_ID_ATTR, MESSAGE_ROLE_ATTR} from '../../utils/contextMenu';
+
+/**
+ * 轮次提示的标记：与失败原因共用轮次摘要的 errorReason 列，后端按标记写入，
+ * 展示层只认这些标记行 —— 未命中的文本仍是失败原因，不当提示渲染。
+ */
+const NOTICE_MARKERS = ['待处理输入已保留：', '外部代理会话已重建：'];
+
+/** 去掉提示行，只留失败原因正文。 */
+const stripNotices = (raw: string): string => {
+  const cuts = NOTICE_MARKERS.map(marker => raw.indexOf(marker)).filter(at => at >= 0);
+  return (cuts.length ? raw.slice(0, Math.min(...cuts)) : raw).trim();
+};
 
 const props = defineProps<{
   message: ChatMessage;
@@ -859,10 +873,11 @@ const displayDuration = computed(() => {
 
 const tokenUsage = computed(() => resolveTokenUsage(execSummary.value, props.message));
 // 主动暂停没有完成工具条，保留输入的提示须单独显示。
-const inputNotice = computed(() => {
+const turnNotices = computed(() => {
   const reason = execSummary.value?.errorReason || '';
-  const marker = reason.indexOf('待处理输入已保留：');
-  return marker < 0 ? '' : reason.slice(marker);
+  return reason.split('\n')
+      .map(line => line.trim())
+      .filter(line => NOTICE_MARKERS.some(marker => line.startsWith(marker)));
 });
 /**
  * 执行状态展示（仅摘要存在时展示）；进行中/失败/终态用不同配色，失败附带原因全文。
@@ -881,7 +896,7 @@ const execStatusMeta = computed(() => {
     text: turnStatusLabel(status),
     running: isActiveTurnStatus(status),
     failed,
-    errorReason: failed ? (e.errorReason || '').split('待处理输入已保留：')[0].trim() : ''
+    errorReason: failed ? stripNotices(e.errorReason || '') : ''
   };
 });
 
@@ -893,7 +908,7 @@ const execStatusMeta = computed(() => {
  */
 const executionNotice = computed(() => {
   const reason = execStatusMeta.value?.errorReason
-    || (props.message.sendError || '').split('待处理输入已保留：')[0].trim();
+    || stripNotices(props.message.sendError || '');
   return resolveExecutionNotice({
     status: turnStatus.value,
     cancelled: props.message.cancelled === true,

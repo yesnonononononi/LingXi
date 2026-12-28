@@ -23,6 +23,9 @@ import java.util.Optional;
  *
  * <p>判据只有 {@link BypassSettings#active}：开关开着但旁路模型没配时直接跳过，
  * 不静默回落到对话模型 —— 否则旁路调用会悄悄花在对话模型的预算上。</p>
+ *
+ * <p>功能由调用方指定：旁路模型只有一个，但每个用途各有一个开关，
+ * 在门面里写死某一个开关就会让另一个用途永远发不出去。</p>
  */
 @Slf4j
 @Component
@@ -42,18 +45,19 @@ public class CompactModelClient {
     }
 
     /**
-     * 使用旁路模型执行一次同步文本生成（记忆沉淀与精简共用的旁路用途）。
+     * 使用旁路模型执行一次同步文本生成。
      *
+     * @param feature       这条用途对应的旁路开关（开关关或旁路模型未配则不调用）
      * @param systemPrompt  系统提示词
      * @param userContent   用户内容
      * @param headerContext 本次调用的会话上下文；占位符缺值的那一条请求头整体省略
      * @return 模型正文；旁路未启用或调用失败时为空
      */
-    public Optional<String> chat(String systemPrompt, String userContent,
+    public Optional<String> chat(BypassFeature feature, String systemPrompt, String userContent,
                                  ModelHeaderTemplates.HeaderContext headerContext) {
         SettingsView settings = settingsProvider.current().orElse(null);
         BypassSettings bypass = settings == null ? BypassSettings.disabled() : settings.bypass();
-        if (!bypass.active(BypassFeature.MEMORY_DISTILL)) {
+        if (!bypass.active(feature)) {
             return Optional.empty();
         }
         Long bypassModelId = bypass.modelId();
@@ -69,12 +73,13 @@ public class CompactModelClient {
                     bypassModel.renderRequestHeaders(headerContext), systemPrompt, userContent);
             AiMessageEntity message = response == null ? null : response.getAiMessageEntity();
             if (message == null || message.text() == null || message.text().isBlank()) {
-                log.warn("旁路模型返回空正文: bypassModelId={}", bypassModelId);
+                log.warn("旁路模型返回空正文: feature={}, bypassModelId={}", feature, bypassModelId);
                 return Optional.empty();
             }
             return Optional.of(message.text().strip());
         } catch (Exception error) {
-            log.warn("旁路模型调用失败: bypassModelId={}, reason={}", bypassModelId, error.getMessage());
+            log.warn("旁路模型调用失败: feature={}, bypassModelId={}, reason={}", feature, bypassModelId,
+                    error.getMessage());
             return Optional.empty();
         }
     }

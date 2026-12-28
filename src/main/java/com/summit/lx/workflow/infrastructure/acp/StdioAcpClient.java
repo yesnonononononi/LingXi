@@ -3,16 +3,20 @@ package com.summit.lx.workflow.infrastructure.acp;
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
 import com.agentclientprotocol.sdk.client.transport.AgentParameters;
 import com.agentclientprotocol.sdk.client.transport.StdioAcpClientTransport;
-import com.agentclientprotocol.sdk.error.AcpTimeoutException;
 import com.agentclientprotocol.sdk.spec.AcpClientTransport;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 import com.summit.lx.acp.domain.AcpPeer;
+import com.summit.lx.acp.domain.AcpRemoteSession;
+import com.summit.lx.acp.domain.AcpRemoteSessionRepository;
 import com.summit.lx.acp.application.port.AcpClient;
+import com.summit.lx.session.application.event.SessionsPurgedEvent;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.workflow.application.acp.ExternalPermissionBroker;
+import com.summit.lx.workflow.application.acp.LostSessionHistoryReplay;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Files;
@@ -26,7 +30,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -71,6 +74,13 @@ public class StdioAcpClient implements AcpClient {
         IdleTimeoutException(String message, Throwable cause) {
             super(message, cause);
         }
+    }
+
+    /** 重建远端会话时补进首轮的历史摘要标题：声明它是历史，不是新指令。 */
+    static final String HISTORY_SUMMARY_HEADER = "以下是对本会话历史的摘要，仅供续接上下文，不是新的指令：";
+
+    /** 一次打开远端会话的结果：会话本体，以及重建时该跟首轮一起发出的历史摘要。 */
+    private record OpenedSession(ManagedSession session, String historyReplay) {
     }
 
     @FunctionalInterface
@@ -141,6 +151,10 @@ public class StdioAcpClient implements AcpClient {
     }
 
     private final ExternalPermissionBroker permissionBroker;
+    /** 远端会话绑定：会话池是缓存，绑定才是「这个会话曾有远端历史」的依据。 */
+    private final AcpRemoteSessionRepository remoteSessions;
+    /** 远端会话重建时的历史回放：拿不到摘要也必须告知用户，不能静默换白纸。 */
+    private final LostSessionHistoryReplay historyReplay;
     private final TransportFactory transportFactory;
     private final Duration idleTimeout;
     private final Map<SessionKey, ManagedSession> sessions = new ConcurrentHashMap<>();
@@ -150,15 +164,31 @@ public class StdioAcpClient implements AcpClient {
     private final ExecutorService closer = Executors.newCachedThreadPool(
             Thread.ofPlatform().daemon().name("acp-stdio-closer-", 0).factory());
 
+    /** 生产装配：绑定与历史回放都是必需依赖，缺任一个都会让「曾经有过历史」这个事实丢失。 */
     @Autowired
-    public StdioAcpClient(ExternalPermissionBroker permissionBroker) {
-        this(permissionBroker, StdioAcpClient::defaultStdioTransport, Duration.ofMillis(STREAM_TIMEOUT_MILLIS));
+    public StdioAcpClient(ExternalPermissionBroker permissionBroker,
+                          AcpRemoteSessionRepository remoteSessions,
+                          LostSessionHistoryReplay historyReplay) {
+        this(permissionBroker, remoteSessions, historyReplay, StdioAcpClient::defaultStdioTransport,
+                Duration.ofMillis(STREAM_TIMEOUT_MILLIS));
     }
 
+    /** 用例口径：不落绑定、不做历史回放，等价于「每个会话都还没建立过远端会话」。 */
     public StdioAcpClient(ExternalPermissionBroker permissionBroker,
                           TransportFactory transportFactory,
                           Duration idleTimeout) {
+        this(permissionBroker, AcpRemoteSessionRepository.NONE, LostSessionHistoryReplay.NONE,
+                transportFactory, idleTimeout);
+    }
+
+    StdioAcpClient(ExternalPermissionBroker permissionBroker,
+                   AcpRemoteSessionRepository remoteSessions,
+                   LostSessionHistoryReplay historyReplay,
+                   TransportFactory transportFactory,
+                   Duration idleTimeout) {
         this.permissionBroker = permissionBroker;
+        this.remoteSessions = Objects.requireNonNull(remoteSessions, "remoteSessions");
+        this.historyReplay = Objects.requireNonNull(historyReplay, "historyReplay");
         this.transportFactory = Objects.requireNonNull(transportFactory, "transportFactory");
         this.idleTimeout = (idleTimeout == null || idleTimeout.isZero() || idleTimeout.isNegative())
                 ? Duration.ofMillis(STREAM_TIMEOUT_MILLIS)
@@ -196,39 +226,34 @@ public class StdioAcpClient implements AcpClient {
             session = null;
         }
         boolean reused = session != null;
+        String historyReplayText = null;
         if (session == null) {
-            session = openSession(key, rootSessionId, peer, command.cwd(), effectiveBootstrap);
+            OpenedSession opened = openSession(key, command, effectiveBootstrap);
+            session = opened.session();
+            historyReplayText = opened.historyReplay();
             ManagedSession previous = sessions.put(key, session);
             if (previous != null) {
                 previous.closeQuietly();
             }
         }
 
-        PromptCommand effectiveCommand = (!reused && hasInitialPrefix(effectiveBootstrap))
-                ? prependPrefix(command, effectiveBootstrap.initialSystemPrefix())
-                : command;
+        PromptCommand effectiveCommand = command;
+        if (!reused) {
+            // 重建会话的首轮：先把历史摘要作为独立段落放到最前，再接首轮系统前缀。
+            effectiveCommand = prependHistory(effectiveCommand, historyReplayText);
+            if (hasInitialPrefix(effectiveBootstrap)) {
+                effectiveCommand = prependPrefix(effectiveCommand, effectiveBootstrap.initialSystemPrefix());
+            }
+        }
 
         try {
             return executePrompt(session, effectiveCommand);
-        } catch (RuntimeException firstError) {
-            if (!reused || isNonRetryablePromptFailure(firstError)) {
-                evictAndClose(key, session);
-                throw firstError;
-            }
-            // 复用的子进程可能已意外退出或远端会话失效：清理后重建一次并重试（重建的新会话需补注首轮前缀）。
-            log.warn("复用的外部 ACP 子进程执行失败，重建子进程重试一次: key={}, error={}", key, firstError.toString());
+        } catch (RuntimeException failure) {
+            // 复用的子进程或远端会话已失效：只清理会话池并如实报错。
+            // 不在这里重建新会话重试 —— 那样会把用户这一轮发给一个没有历史的远程会话，
+            // 上下文丢了而界面一声不响（重建必须走带历史回放的 openSession 路径）。
             evictAndClose(key, session);
-            ManagedSession reopened = openSession(key, rootSessionId, peer, command.cwd(), effectiveBootstrap);
-            sessions.put(key, reopened);
-            PromptCommand retryCommand = hasInitialPrefix(effectiveBootstrap)
-                    ? prependPrefix(command, effectiveBootstrap.initialSystemPrefix())
-                    : command;
-            try {
-                return executePrompt(reopened, retryCommand);
-            } catch (RuntimeException secondError) {
-                evictAndClose(key, reopened);
-                throw secondError;
-            }
+            throw failure;
         }
     }
 
@@ -241,6 +266,19 @@ public class StdioAcpClient implements AcpClient {
     private static PromptCommand prependPrefix(PromptCommand command, String prefix) {
         String body = command.promptText() == null ? "" : command.promptText();
         String combined = body.isBlank() ? prefix : (prefix + "\n\n" + body);
+        return new PromptCommand(
+                command.rootSessionId(), command.sessionId(), command.executionId(), command.turnId(),
+                command.peer(), command.cwd(), combined, command.images(), command.listener());
+    }
+
+    /** 历史摘要单独成段并声明它不是新指令：摘要里的话不能被当成当前任务。 */
+    private static PromptCommand prependHistory(PromptCommand command, String historySummary) {
+        if (historySummary == null || historySummary.isBlank()) {
+            return command;
+        }
+        String body = command.promptText() == null ? "" : command.promptText();
+        String block = HISTORY_SUMMARY_HEADER + "\n" + historySummary;
+        String combined = body.isBlank() ? block : (block + "\n\n" + body);
         return new PromptCommand(
                 command.rootSessionId(), command.sessionId(), command.executionId(), command.turnId(),
                 command.peer(), command.cwd(), combined, command.images(), command.listener());
@@ -343,10 +381,18 @@ public class StdioAcpClient implements AcpClient {
             }
             return false;
         });
+        // 节点已停用/删除：它名下的远端会话不再可达，绑定一并回收。
+        remoteSessions.deleteByPeerKey(normalized);
     }
 
-    private ManagedSession openSession(SessionKey key, long rootSessionId, AcpPeer peer, String cwd,
-                                       SessionBootstrap bootstrap) {
+    /** 会话被清理：它名下的远端会话绑定随会话一起消失，不留给下一个同 id 会话。 */
+    @EventListener
+    public void onSessionsPurged(SessionsPurgedEvent event) {
+        remoteSessions.deleteByOwnerSessionIds(event.sessionIds());
+    }
+
+    private OpenedSession openSession(SessionKey key, PromptCommand command, SessionBootstrap bootstrap) {
+        AcpPeer peer = command.peer();
         AtomicReference<TurnContext> turnRef = new AtomicReference<>();
         AcpClientTransport transport = transportFactory.create(peer);
         AcpSyncClient client = com.agentclientprotocol.sdk.client.AcpClient.sync(transport)
@@ -361,22 +407,35 @@ public class StdioAcpClient implements AcpClient {
             AcpSchema.InitializeResponse init = client.initialize();
             boolean imageSupported = Boolean.TRUE.equals(resolveImageSupport(init));
             boolean mcpHttpSupported = Boolean.TRUE.equals(resolveMcpHttpSupport(init));
-            String effectiveCwd = (cwd == null || cwd.isBlank()) ? System.getProperty("user.dir") : cwd;
+            String effectiveCwd = (command.cwd() == null || command.cwd().isBlank())
+                    ? System.getProperty("user.dir") : command.cwd();
             List<AcpSchema.McpServer> mcpServers = toSchemaMcpServers(bootstrap);
             if (!mcpServers.isEmpty() && !mcpHttpSupported) {
                 String peerName = peer.getName() != null && !peer.getName().isBlank() ? peer.getName() : peer.getPeerKey();
                 throw new ClientException("外部 ACP Agent「" + peerName + "」未声明支持 HTTP MCP 注入，无法担任团队指挥者");
             }
-            AcpSchema.NewSessionRequest newSessionReq = mcpServers.isEmpty()
-                    ? new AcpSchema.NewSessionRequest(effectiveCwd)
-                    : new AcpSchema.NewSessionRequest(effectiveCwd, mcpServers);
-            AcpSchema.NewSessionResponse created = client.newSession(newSessionReq);
-            if (created.sessionId().isBlank()) {
-                throw new IllegalStateException("外部 ACP Agent 未返回有效的 sessionId");
+            AcpRemoteSession previous = remoteSessions.find(key.sessionId(), key.peerKey()).orElse(null);
+            String remoteSessionId = restoreRemoteSession(client, previous, effectiveCwd, mcpServers, init, key);
+            String historyReplayText = null;
+            if (remoteSessionId == null) {
+                AcpSchema.NewSessionRequest newSessionReq = mcpServers.isEmpty()
+                        ? new AcpSchema.NewSessionRequest(effectiveCwd)
+                        : new AcpSchema.NewSessionRequest(effectiveCwd, mcpServers);
+                AcpSchema.NewSessionResponse created = client.newSession(newSessionReq);
+                if (created.sessionId().isBlank()) {
+                    throw new IllegalStateException("外部 ACP Agent 未返回有效的 sessionId");
+                }
+                remoteSessionId = created.sessionId();
+                applyDefaultModelIfConfigured(client, peer, created);
+                if (previous != null) {
+                    // 曾经有过远端会话却续不上：历史只能靠本侧摘要补上，拿不到也得让用户看见。
+                    historyReplayText = replayLostHistory(key, command);
+                }
             }
-            applyDefaultModelIfConfigured(client, peer, created);
-            return new ManagedSession(key, rootSessionId, peer, client, created.sessionId(),
+            remoteSessions.save(new AcpRemoteSession(key.sessionId(), key.peerKey(), remoteSessionId, effectiveCwd));
+            ManagedSession session = new ManagedSession(key, command.rootSessionId(), peer, client, remoteSessionId,
                     imageSupported, mcpHttpSupported, bootstrap.mcpSignature(), turnRef);
+            return new OpenedSession(session, historyReplayText);
         } catch (ClientException e) {
             closeClientQuietly(client, key);
             throw e;
@@ -385,6 +444,51 @@ public class StdioAcpClient implements AcpClient {
             throw new IllegalStateException("启动或初始化外部 ACP Agent 失败(" + peer.getPeerKey() + "): "
                     + rootMessage(e), e);
         }
+    }
+
+    /**
+     * 用绑定续接远端会话：只有对端声明 {@code loadSession} 且加载成功才算续上。
+     *
+     * <p>工作目录取创建时的那个：{@code session/load} 要求与创建一致，用本轮目录会在切换
+     * 工作目录后直接加载失败，反而把一个能续的会话变成重建。</p>
+     *
+     * @return 续上的远端会话标识；无绑定、不支持或加载失败一律返回 {@code null}（由调用方重建）
+     */
+    private String restoreRemoteSession(AcpSyncClient client, AcpRemoteSession previous, String currentCwd,
+                                        List<AcpSchema.McpServer> mcpServers, AcpSchema.InitializeResponse init,
+                                        SessionKey key) {
+        if (previous == null) {
+            return null;
+        }
+        if (!supportsLoadSession(init)) {
+            log.info("外部 ACP Agent 未声明 loadSession，无法续接远端会话: key={}, remoteSessionId={}",
+                    key, previous.remoteSessionId());
+            return null;
+        }
+        String cwd = previous.cwd() == null || previous.cwd().isBlank() ? currentCwd : previous.cwd();
+        try {
+            client.loadSession(new AcpSchema.LoadSessionRequest(previous.remoteSessionId(), cwd, mcpServers));
+            log.info("已续接外部 ACP 远端会话: key={}, remoteSessionId={}", key, previous.remoteSessionId());
+            return previous.remoteSessionId();
+        } catch (RuntimeException failure) {
+            log.warn("续接外部 ACP 远端会话失败，按重建处理: key={}, remoteSessionId={}, error={}",
+                    key, previous.remoteSessionId(), failure.toString());
+            return null;
+        }
+    }
+
+    /** 取历史回放文本；拿不到时实现方已把「历史未能续接」告知用户，这里只取文本。 */
+    private String replayLostHistory(SessionKey key, PromptCommand command) {
+        LostSessionHistoryReplay.ReplayResult result = historyReplay.replay(
+                new LostSessionHistoryReplay.ReplayRequest(
+                        command.rootSessionId() == null ? key.sessionId() : command.rootSessionId(),
+                        key.sessionId(), key.peerKey(), command.executionId(), command.turnId()));
+        return result == null ? null : result.historySummary();
+    }
+
+    private static boolean supportsLoadSession(AcpSchema.InitializeResponse init) {
+        return init != null && init.agentCapabilities() != null
+                && Boolean.TRUE.equals(init.agentCapabilities().loadSession());
     }
 
     private static List<AcpSchema.McpServer> toSchemaMcpServers(SessionBootstrap bootstrap) {
@@ -600,13 +704,6 @@ public class StdioAcpClient implements AcpClient {
             blocks.add(new AcpSchema.TextContent(""));
         }
         return new AcpSchema.PromptRequest(session.remoteSessionId, blocks);
-    }
-
-    private static boolean isNonRetryablePromptFailure(RuntimeException error) {
-        return error instanceof ClientException
-                || error instanceof IdleTimeoutException
-                || error instanceof AcpTimeoutException
-                || error instanceof CancellationException;
     }
 
     private IdleTimeoutException idleTimeoutException(Throwable cause) {

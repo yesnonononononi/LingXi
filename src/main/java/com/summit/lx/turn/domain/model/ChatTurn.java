@@ -213,12 +213,21 @@ public class ChatTurn {
         finish(ChatTurnStatus.CANCELLED, inputTokens, outputTokens, totalTokens, completedAt);
     }
 
-    /** 保留原失败原因，提示作为轮次属性持久化，不伪造聊天消息。 */
-    public void recordInputNotice(String notice) {
+    /**
+     * 记下一条面向用户的轮次提示：与失败原因共用 {@code errorReason} 列，展示层按标记分段渲染。
+     *
+     * <p>提示以自身标记开头（如 {@code 待处理输入已保留：}），同标记的旧提示被本次替换而不再堆叠，
+     * 失败原因与其它提示保持原样。</p>
+     *
+     * @param notice 含标记的完整提示文案
+     */
+    public void recordNotice(String notice) {
         if (notice == null || notice.isBlank()) return;
+        int colon = notice.indexOf('：');
+        String marker = colon < 0 ? notice : notice.substring(0, colon + 1);
         String original = errorReason == null ? "" : errorReason;
-        int marker = original.indexOf("待处理输入已保留：");
-        if (marker >= 0) original = original.substring(0, marker).stripTrailing();
+        int at = original.indexOf(marker);
+        if (at >= 0) original = original.substring(0, at).stripTrailing();
         errorReason = original.isBlank() ? notice : original + "\n" + notice;
     }
 

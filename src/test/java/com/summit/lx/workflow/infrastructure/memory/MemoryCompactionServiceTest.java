@@ -44,7 +44,7 @@ class MemoryCompactionServiceTest {
         Files.writeString(file, "甲".repeat(48), StandardCharsets.UTF_8);
 
         CompactModelClient client = mock(CompactModelClient.class);
-        when(client.chat(anyString(), anyString(), any())).thenReturn(Optional.of("乙".repeat(35)));
+        when(client.chat(any(), anyString(), anyString(), any())).thenReturn(Optional.of("乙".repeat(35)));
         MemoryCompactionService service = service(client, settings);
 
         MemoryCompactionService.CompactionOutcome outcome =
@@ -56,7 +56,7 @@ class MemoryCompactionServiceTest {
         assertEquals(35, outcome.finalTokens());
         assertEquals("乙".repeat(35), Files.readString(file, StandardCharsets.UTF_8));
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
-        verify(client, times(1)).chat(prompt.capture(), anyString(), any());
+        verify(client, times(1)).chat(any(), prompt.capture(), anyString(), any());
         assertTrue(prompt.getValue().contains("high-watermark limit of 30 tokens"), prompt.getValue());
         assertTrue(prompt.getValue().contains("under 22 tokens (low-watermark target)"), prompt.getValue());
     }
@@ -70,7 +70,7 @@ class MemoryCompactionServiceTest {
         Files.writeString(file, original, StandardCharsets.UTF_8);
 
         CompactModelClient client = mock(CompactModelClient.class);
-        when(client.chat(anyString(), anyString(), any())).thenReturn(Optional.of("乙".repeat(120)));
+        when(client.chat(any(), anyString(), anyString(), any())).thenReturn(Optional.of("乙".repeat(120)));
         MemoryCompactionService service = service(client, settings);
 
         MemoryCompactionService.CompactionOutcome outcome =

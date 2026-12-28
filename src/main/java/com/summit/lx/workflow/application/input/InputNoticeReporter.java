@@ -27,7 +27,7 @@ public class InputNoticeReporter {
         if (turn == null) return;
         String notice = PREFIX + reason + "；请稍后重试。";
         if (turn.getErrorReason() != null && turn.getErrorReason().contains(notice)) return;
-        turn.recordInputNotice(notice);
+        turn.recordNotice(notice);
         Long rootSessionId = turn.getParentTurnId() == null ? turn.getSessionId()
                 : turns.findById(turn.getParentTurnId()).orElseThrow(ClientException::new).getSessionId();
         turns.updateById(turn, rootSessionId);
@@ -39,7 +39,7 @@ public class InputNoticeReporter {
         String notice = PREFIX + reason + "；请在原会话中主动继续。";
         ChatTurn turn = turns.findByExecutionId(Long.valueOf(execution.getId())).orElse(null);
         if (turn != null) {
-            turn.recordInputNotice(notice);
+            turn.recordNotice(notice);
             turns.updateById(turn, ExecutionAttributes.mailboxSessionId(InputAutomationPolicy.attributes(execution)));
         }
         InputAutomationPolicy.putAttribute(execution, InputAutomationPolicy.LAST_REPORT, batchKey);

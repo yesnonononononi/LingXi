@@ -2,6 +2,7 @@ package com.summit.lx.workflow.infrastructure.memory;
 
 import com.summit.core.compact.TokenEstimator;
 import com.summit.lx.shared.model.ModelHeaderTemplates;
+import com.summit.lx.user_configs.domain.model.BypassFeature;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -64,7 +65,8 @@ public class MemoryCompactionService {
         }
         int targetTokens = settings.compactTargetTokens(maxTokens);
         String prompt = USER_MEMORY_COMPACT_PROMPT.formatted(beforeTokens, maxTokens, targetTokens);
-        String compacted = compactModelClient.chat(prompt, current, headerContext).orElse(null);
+        String compacted = compactModelClient.chat(BypassFeature.MEMORY_DISTILL, prompt, current, headerContext)
+                .orElse(null);
         if (!isAcceptableCompaction(current, compacted)) {
             log.warn("用户长期记忆超限但未能产出合格精简结果，保留原文: tokens={}, maxTokens={}, targetTokens={}",
                     beforeTokens, maxTokens, targetTokens);
