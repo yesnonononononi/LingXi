@@ -165,4 +165,9 @@ public interface ChatTurnService {
      * 否则 {@code id <= turnId} 会把别的会话里更早的轮次一起捞出来。</p>
      */
     List<ChatTurn> findUpTo(long sessionId, long turnId);
+
+    /** 取该会话最新一轮的主键 ID；尚无轮次时返回空。 */
+    default Optional<Long> findLatestTurnId(long sessionId) {
+        return Optional.empty();
+    }
 }

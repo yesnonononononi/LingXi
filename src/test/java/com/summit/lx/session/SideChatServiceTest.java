@@ -248,6 +248,36 @@ class SideChatServiceTest {
     }
 
     @Test
+    void externalSourceUsesNativeForkWithoutTouchingLocalModelContext() {
+        com.summit.lx.session.application.service.SessionExternalAgentResolver resolver =
+                mock(com.summit.lx.session.application.service.SessionExternalAgentResolver.class);
+        com.summit.lx.acp.application.port.AcpClient acpClient =
+                mock(com.summit.lx.acp.application.port.AcpClient.class);
+        com.summit.lx.acp.domain.AcpRemoteSessionRepository remoteSessions =
+                mock(com.summit.lx.acp.domain.AcpRemoteSessionRepository.class);
+        com.summit.lx.acp.domain.AcpPeer peer = com.summit.lx.acp.domain.AcpPeer.builder()
+                .peerKey("codex").name("Codex").command("npx").build();
+
+        SideChatServiceImpl externalService = new SideChatServiceImpl(
+                sessionAggregateService, sessionService, modelContextService, activeContexts);
+        externalService.configureExternalFork(resolver, acpClient, remoteSessions);
+
+        Session source = sourceSession(11L, SessionSource.USER, 0L);
+        when(sessionAggregateService.requireOwned(11L)).thenReturn(source);
+        when(resolver.resolveExternalPeer(source)).thenReturn(Optional.of(peer));
+        when(acpClient.forkSession(any())).thenReturn(
+                new com.summit.lx.acp.application.port.AcpClient.ForkOutcome("remote-side-1", "/project"));
+        stubCreateResult();
+
+        externalService.create(11L);
+
+        verify(acpClient).forkSession(argThat(cmd -> cmd.sourceSessionId() == 11L
+                && "codex".equals(cmd.peer().getPeerKey())));
+        verify(modelContextService, never()).replace(anyLong(), any());
+        verify(sessionAggregateService).save(any(Session.class));
+    }
+
+    @Test
     void nullSourceSessionIdIsRejected() {
         assertThrows(ClientException.class, () -> service.create(null));
     }

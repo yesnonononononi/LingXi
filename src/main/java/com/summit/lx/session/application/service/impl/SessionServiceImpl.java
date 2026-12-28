@@ -102,6 +102,12 @@ public class SessionServiceImpl implements SessionService {
         String draftKey = WorkspaceDirResolver.draftKeyForCwd(resolvedCwd);
         Optional<Long> existing = sessionRepository.findIdByDraftKey(draftKey);
         if (existing.isPresent()) {
+            // 仅当调用方显式传入了执行绑定时同步空草稿（经唯一写入口）；普通未传绑定请求原样保留草稿已有选择。
+            if (initial.teamId() != null || initial.executorAgentId() != null) {
+                Session draft = sessionAggregateService.requireOwned(existing.get());
+                sessionAggregateService.rebindExecutionBinding(draft,
+                        new SessionExecutionBinding(initial.teamId(), executorAgentId));
+            }
             return findById(existing.get());
         }
 
@@ -150,8 +156,33 @@ public class SessionServiceImpl implements SessionService {
         if (binding.teamId() != null) requireTeam(binding.teamId());
         SessionExecutionBinding normalized = new SessionExecutionBinding(binding.teamId(),
                 resolveExecutorAgentId(binding.executorAgentId()));
+        boolean unchanged = Objects.equals(session.getTeamId(), normalized.teamId())
+                && Objects.equals(session.getExecutorAgentId(), normalized.executorAgentId());
+        if (!unchanged && session.getDraftKey() == null) {
+            // 正式会话（首条消息已转正、或分叉/侧栏/定时任务会话）：外部 ACP 绑定独立远端上下文，禁止原地跨驱动换绑。
+            boolean currentExternal = isExternalBinding(session.getTeamId(), session.getExecutorAgentId());
+            boolean targetExternal = isExternalBinding(normalized.teamId(), normalized.executorAgentId());
+            if (currentExternal || targetExternal) {
+                throw new ClientException("外部 ACP 会话绑定独立上下文，请新建会话切换智能体");
+            }
+        }
         sessionAggregateService.rebindExecutionBinding(session, normalized);
         return findById(sessionId);
+    }
+
+    /** 判定一组执行绑定是否落到外部 ACP 智能体（团队取指挥者，单聊取 executorAgentId）。 */
+    private boolean isExternalBinding(Long teamId, Long executorAgentId) {
+        Long effectiveAgentId = executorAgentId;
+        if (teamId != null) {
+            TeamVO team = teamService.findById(teamId).getData();
+            if (team != null && team.getCommanderAgentId() != null) {
+                effectiveAgentId = team.getCommanderAgentId();
+            }
+        }
+        if (effectiveAgentId == null) {
+            return false;
+        }
+        return agentRepository.findById(effectiveAgentId).map(Agent::isExternal).orElse(false);
     }
 
     /**

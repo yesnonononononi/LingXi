@@ -422,6 +422,8 @@ const props = defineProps<{
   canResend?: boolean;
   /** 禁用编辑重发时的自定义提示（外部 ACP 会话不支持编辑重发时由宿主传入）。 */
   resendDisabledReason?: string;
+  /** 禁用分叉时的自定义提示（外部 ACP 会话中段轮次或不支持 session/fork 时传入）。 */
+  branchDisabledReason?: string;
   /** 主会话启用底部未决卡片停靠时，消息流只保留 PLAN 与已决卡片 */
   dockPendingInteractionCards?: boolean;
 }>();
@@ -693,8 +695,10 @@ const turnStatus = computed(() => String(props.message.turnStatus ?? props.turn?
  *
  * <p>未终结时按钮置灰：AI 消息与工具卡片还在流式写入，复制到的是半轮历史。</p>
  */
-const canBranch = computed(() => isBranchableTurn(props.turn?.turnId, turnStatus.value));
+const canBranch = computed(() =>
+  !props.branchDisabledReason && isBranchableTurn(props.turn?.turnId, turnStatus.value));
 const branchTitle = computed(() => {
+  if (props.branchDisabledReason) return props.branchDisabledReason;
   if (!props.turn?.turnId) return t('chat.branch.unavailable');
   if (!isTerminalTurnStatus(turnStatus.value)) return t('chat.branch.waitUntilIdle');
   return t('chat.branch.action');

@@ -2,8 +2,12 @@ package com.summit.lx.workflow.application.session;
 
 import com.summit.core.conversation.message.Message;
 import com.summit.ddd.application.vo.Result;
+import com.summit.lx.acp.application.port.AcpClient;
+import com.summit.lx.acp.domain.AcpPeer;
+import com.summit.lx.acp.domain.AcpRemoteSessionRepository;
 import com.summit.lx.session.application.port.SessionAttachmentStore;
 import com.summit.lx.session.application.service.ModelContextService;
+import com.summit.lx.session.application.service.SessionExternalAgentResolver;
 import com.summit.lx.session.application.service.SessionService;
 import com.summit.lx.session.domain.model.MessageAttachment;
 import com.summit.lx.session.domain.model.Session;
@@ -13,6 +17,7 @@ import com.summit.lx.workflow.infrastructure.tools.file.record.FileRecord;
 import com.summit.lx.workflow.infrastructure.tools.file.record.FileRecordStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
@@ -40,6 +45,21 @@ public class SessionBranchServiceImpl implements SessionBranchService {
     private final FileRecordStore fileRecordStore;
     private final SessionAttachmentStore sessionAttachments;
 
+    @Autowired(required = false)
+    private SessionExternalAgentResolver externalAgentResolver;
+    @Autowired(required = false)
+    private AcpClient acpClient;
+    @Autowired(required = false)
+    private AcpRemoteSessionRepository acpRemoteSessions;
+
+    /** 兼容旧单测：在测试中注入外部 ACP 分叉协作者。 */
+    void configureExternalFork(SessionExternalAgentResolver resolver, AcpClient client,
+                               AcpRemoteSessionRepository remoteSessions) {
+        this.externalAgentResolver = resolver;
+        this.acpClient = client;
+        this.acpRemoteSessions = remoteSessions;
+    }
+
     @Override
     public Result<SessionVO> branch(Long sessionId, Long turnId) {
         Session source = validator.validate(sessionId, turnId);
@@ -49,7 +69,8 @@ public class SessionBranchServiceImpl implements SessionBranchService {
         SessionBranchCopies copies = assembler.assemble(source, origin);
 
         Long branchSessionId = copies.session().getId();
-        String stagedContextBody = this.stageContext(branchSessionId, origin.contextMessages());
+        boolean remoteForked = forkExternalIfNeeded(source, branchSessionId);
+        String stagedContextBody = remoteForked ? null : this.stageContext(branchSessionId, origin.contextMessages());
         StagedBaselines stagedBaselines = StagedBaselines.EMPTY;
         List<String> attachmentIds = collectAttachmentIds(copies.messages());
         try {
@@ -59,7 +80,10 @@ public class SessionBranchServiceImpl implements SessionBranchService {
             }
             writer.write(copies, stagedContextBody, stagedBaselines.pathsByRecordId());
         } catch (RuntimeException failure) {
-            // 落库在绑定正文之前就失败时，事务回滚回调还没登记过，预写文件与复制附件得在这里回收。
+            // 落库在绑定正文之前就失败时，事务回滚回调还没登记过，预写文件、复制附件与远端指针得在这里回收。
+            if (remoteForked && acpRemoteSessions != null) {
+                acpRemoteSessions.deleteByOwnerSessionIds(List.of(branchSessionId));
+            }
             modelContextService.discardStaged(branchSessionId, stagedContextBody);
             stagedBaselines.discardWith(fileRecordStore);
             if (!attachmentIds.isEmpty()) {
@@ -68,9 +92,26 @@ public class SessionBranchServiceImpl implements SessionBranchService {
             throw failure;
         }
 
-        log.info("会话分叉完成: sourceSessionId={}, branchSessionId={}, turnId={}",
-                sessionId, branchSessionId, turnId);
+        log.info("会话分叉完成: sourceSessionId={}, branchSessionId={}, turnId={}, remoteForked={}",
+                sessionId, branchSessionId, turnId, remoteForked);
         return sessionService.findById(branchSessionId);
+    }
+
+    /** 外部 ACP 会话通过原生 {@code session/fork} 派生独立远端会话并写目标指针；非外部会话跳过。 */
+    private boolean forkExternalIfNeeded(Session source, long branchSessionId) {
+        if (externalAgentResolver == null) {
+            return false;
+        }
+        Optional<AcpPeer> externalPeer = externalAgentResolver.resolveExternalPeer(source);
+        if (externalPeer.isEmpty()) {
+            return false;
+        }
+        if (acpClient == null) {
+            throw new com.summit.lx.shared.exception.ClientException("外部 ACP 客户端未就绪，无法分叉会话");
+        }
+        AcpClient.ForkOutcome outcome = acpClient.forkSession(new AcpClient.ForkCommand(
+                source.getId(), branchSessionId, externalPeer.get(), source.getCwd()));
+        return outcome != null;
     }
 
     private static List<String> collectAttachmentIds(List<SessionMessage> messages) {

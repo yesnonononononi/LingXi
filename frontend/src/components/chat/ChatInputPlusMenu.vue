@@ -58,6 +58,10 @@ const props = defineProps<{
    * 菜单只负责禁用并说明原因 —— 注定被拒的请求不必真发出去。</p>
    */
   bindingLocked?: boolean;
+  /** 绑定锁定时的说明文案（缺省退回运行中锁定文案）。 */
+  bindingLockedReason?: string;
+  /** 本地正式会话禁止原地切换为外部 ACP 指挥者团队。 */
+  externalTeamBlocked?: boolean;
   skills: SkillVO[];
   skillsLoading: boolean;
   skillsError: string;
@@ -81,6 +85,20 @@ const props = defineProps<{
   /** 当前会话是否绑定了外部 ACP 智能体（不支持本地技能与本地 MCP）。 */
   externalAgent?: boolean;
 }>();
+
+const isExternalCommanderTeam = (team: TeamVO): boolean => {
+  const commander = (team.agents ?? []).find(a => String(a.id) === String(team.commanderAgentId));
+  return commander?.kind === 'EXTERNAL';
+};
+
+const isTeamOptionDisabled = (team: TeamVO): boolean =>
+  Boolean(props.bindingLocked) || (Boolean(props.externalTeamBlocked) && isExternalCommanderTeam(team));
+
+const teamOptionTitle = (team: TeamVO): string | undefined => {
+  if (props.bindingLocked) return props.bindingLockedReason || t('chat.input.bindingLocked');
+  if (props.externalTeamBlocked && isExternalCommanderTeam(team)) return t('chat.input.externalBindingLocked');
+  return undefined;
+};
 
 const emit = defineEmits<{
   (e: 'uploadFile'): void;
@@ -321,13 +339,14 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
         >
           <LxInput v-model="teamQuery" type="text" variant="plain" size="sm" class="w-full px-1.5 py-1 select-text" :placeholder="t('chat.input.plusTeamSearch')" />
             <p v-if="bindingLocked" class="px-2 pt-1 text-xs leading-snug" :class="MUTED">
-              {{ t('chat.input.bindingLocked') }}
+              {{ bindingLockedReason || t('chat.input.bindingLocked') }}
             </p>
             <div class="max-h-32 overflow-y-auto scrollbar-thin mt-1">
             <button
               type="button"
               :class="[ROW, bindingLocked ? LOCKED_ROW : '']"
               :disabled="bindingLocked"
+              :title="bindingLocked ? (bindingLockedReason || t('chat.input.bindingLocked')) : undefined"
               @click="emit('selectTeam', null)"
             >
               <span class="flex-1 min-w-0 truncate text-lx-primary">{{ t('chat.input.teamUnspecified') }}</span>
@@ -340,9 +359,10 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
               v-for="team in filteredTeams"
               :key="team.id"
               type="button"
-              :class="[ROW, bindingLocked ? LOCKED_ROW : '']"
-              :disabled="bindingLocked"
-              @click="emit('selectTeam', team.id)"
+              :class="[ROW, isTeamOptionDisabled(team) ? LOCKED_ROW : '']"
+              :disabled="isTeamOptionDisabled(team)"
+              :title="teamOptionTitle(team)"
+              @click="!isTeamOptionDisabled(team) && emit('selectTeam', team.id)"
             >
               <img
                 v-if="team.avatar && isImageAvatar(team.avatar)"

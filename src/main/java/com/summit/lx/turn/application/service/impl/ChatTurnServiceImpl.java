@@ -211,6 +211,12 @@ public class ChatTurnServiceImpl implements ChatTurnService {
         return chatTurnRepository.findUpTo(sessionId, turnId);
     }
 
+    @Override
+    public Optional<Long> findLatestTurnId(long sessionId) {
+        List<ChatTurn> latest = chatTurnRepository.findLatest(sessionId, null, 1);
+        return latest.isEmpty() ? Optional.empty() : Optional.ofNullable(latest.getFirst().getId());
+    }
+
     /**
      * 按执行 ID 找到轮次并施加一次变更；找不到就跳过。
      *

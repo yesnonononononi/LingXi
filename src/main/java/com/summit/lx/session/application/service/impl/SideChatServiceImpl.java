@@ -3,6 +3,9 @@ package com.summit.lx.session.application.service.impl;
 import cn.hutool.core.util.IdUtil;
 import com.summit.core.conversation.message.Message;
 import com.summit.ddd.application.vo.Result;
+import com.summit.lx.acp.application.port.AcpClient;
+import com.summit.lx.acp.domain.AcpPeer;
+import com.summit.lx.acp.domain.AcpRemoteSessionRepository;
 import com.summit.lx.session.application.service.*;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.session.domain.model.SessionNameRules;
@@ -11,6 +14,7 @@ import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.vo.SideChatVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalTime;
@@ -37,6 +41,21 @@ public class SideChatServiceImpl implements SideChatService {
     private final ModelContextService modelContextService;
     private final ActiveLoopContextRegistry activeContexts;
 
+    @Autowired(required = false)
+    private SessionExternalAgentResolver externalAgentResolver;
+    @Autowired(required = false)
+    private AcpClient acpClient;
+    @Autowired(required = false)
+    private AcpRemoteSessionRepository acpRemoteSessions;
+
+    /** 测试注入点：配置外部 ACP 原生分叉协作者。 */
+    public void configureExternalFork(SessionExternalAgentResolver resolver, AcpClient client,
+                                      AcpRemoteSessionRepository remoteSessions) {
+        this.externalAgentResolver = resolver;
+        this.acpClient = client;
+        this.acpRemoteSessions = remoteSessions;
+    }
+
     @Override
     public Result<SideChatVO> create(Long sourceSessionId) {
         if (sourceSessionId == null) {
@@ -49,16 +68,38 @@ public class SideChatServiceImpl implements SideChatService {
         }
 
         long sideSessionId = IdUtil.getSnowflakeNextId();
-        Integer inheritRound = this.inheritContext(sideSessionId, sourceSessionId);
+        boolean remoteForked = forkExternalIfNeeded(source, sideSessionId);
+        Integer inheritRound = remoteForked ? null : this.inheritContext(sideSessionId, sourceSessionId);
         try {
             sessionAggregateService.save(buildSideSession(source, sideSessionId));
         } catch (RuntimeException failure) {
-            // 会话行没落成，写进去的上下文正文就没有读者：当场清掉，别等孤儿清扫。
+            // 会话行没落成，写进去的上下文正文与远端指针就没有读者：当场清掉，别等孤儿清扫。
+            if (remoteForked && acpRemoteSessions != null) {
+                acpRemoteSessions.deleteByOwnerSessionIds(List.of(sideSessionId));
+            }
             modelContextService.deleteBySessionIds(List.of(sideSessionId));
             throw failure;
         }
-        log.info("创建侧栏会话: sourceSessionId={}, sideSessionId={}", sourceSessionId, sideSessionId);
+        log.info("创建侧栏会话: sourceSessionId={}, sideSessionId={}, remoteForked={}",
+                sourceSessionId, sideSessionId, remoteForked);
         return Result.success(new SideChatVO(sessionService.findById(sideSessionId).getData(), inheritRound));
+    }
+
+    /** 外部 ACP 来源会话通过原生 {@code session/fork} 继承主会话上下文；不支持分叉时直接拒绝。 */
+    private boolean forkExternalIfNeeded(Session source, long sideSessionId) {
+        if (externalAgentResolver == null) {
+            return false;
+        }
+        Optional<AcpPeer> externalPeer = externalAgentResolver.resolveExternalPeer(source);
+        if (externalPeer.isEmpty()) {
+            return false;
+        }
+        if (acpClient == null) {
+            throw new ClientException("外部 ACP 客户端未就绪，无法开启侧栏对话");
+        }
+        AcpClient.ForkOutcome outcome = acpClient.forkSession(new AcpClient.ForkCommand(
+                source.getId(), sideSessionId, externalPeer.get(), source.getCwd()));
+        return outcome != null;
     }
 
     /**

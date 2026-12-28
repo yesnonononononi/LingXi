@@ -83,6 +83,7 @@ const {reasoningEffort, reasoningEffortPending, handleUpdateReasoningEffort} = u
 const {contextWindow, contextWindowPending, handleUpdateContextWindow} = useContextWindow();
 
 const isExternalAgent = ref(false);
+const externalForkSupported = ref<boolean | null>(null);
 
 const {
   current,
@@ -388,6 +389,8 @@ const handleInputSend = (
         :lastAssistantIndex="lastAssistantIndex"
         :allowResend="executionControls.canResend.value"
         :resendDisabledReason="isExternalAgent ? t('chat.controls.externalResendUnsupported') : undefined"
+        :isExternalAgent="isExternalAgent"
+        :externalForkSupported="externalForkSupported"
         :followBottom="shouldAutoScroll"
         @load="handleLoadMoreHistory"
         @retryHistoryLoad="handleRetryLoadMoreHistory"
@@ -473,6 +476,7 @@ const handleInputSend = (
         :canChangeWorkspace="false"
         :selectedTeamId="selectedTeamId"
         :bindingLocked="bindingLocked"
+        :sessionIsDraft="current?.isDraft === true"
         :selectedAgentId="selectedAgentId"
         @sendMessage="handleInputSend"
         @compactContext="handleCompactContext"
@@ -491,6 +495,7 @@ const handleInputSend = (
         @openScheduledTasks="emit('openScheduledTasks')"
         @openSideChat="emit('openSideChat')"
         @updateExternalAgent="isExternalAgent = $event"
+        @updateExternalForkSupported="externalForkSupported = $event"
         @inputBlur="saveDraftNow"
       />
     </div>

@@ -508,6 +508,7 @@ const handleInputSend = (
           :canChangeWorkspace="false"
           :selectedTeamId="selectedTeamId"
           :bindingLocked="bindingLocked"
+          :sessionIsDraft="false"
           :selectedAgentId="selectedAgentId"
           @sendMessage="handleInputSend"
           @compactContext="handleCompactContext"

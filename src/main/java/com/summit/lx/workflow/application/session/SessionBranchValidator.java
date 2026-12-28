@@ -1,22 +1,39 @@
 package com.summit.lx.workflow.application.session;
 
 import com.summit.lx.session.application.service.SessionAggregateService;
+import com.summit.lx.session.application.service.SessionExternalAgentResolver;
 import com.summit.lx.session.domain.model.Session;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.turn.application.service.ChatTurnService;
 import com.summit.lx.turn.domain.model.ChatTurn;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Objects;
 
-/** 会话分叉的前置校验：目标会话可复制，且分叉那一轮已经结束。 */
+/** 会话分叉的前置校验：目标会话可复制，且分叉那一轮已经结束；外部 ACP 会话仅允许从最新轮次分叉。 */
 @Component
-@RequiredArgsConstructor
 public class SessionBranchValidator {
 
     private final SessionAggregateService sessionAggregateService;
     private final ChatTurnService chatTurnService;
+    private final SessionExternalAgentResolver externalAgentResolver;
+
+    @Autowired
+    public SessionBranchValidator(SessionAggregateService sessionAggregateService,
+                                  ChatTurnService chatTurnService,
+                                  @Autowired(required = false) SessionExternalAgentResolver externalAgentResolver) {
+        this.sessionAggregateService = sessionAggregateService;
+        this.chatTurnService = chatTurnService;
+        this.externalAgentResolver = externalAgentResolver;
+    }
+
+    /** 兼容旧单测构造器。 */
+    public SessionBranchValidator(SessionAggregateService sessionAggregateService,
+                                  ChatTurnService chatTurnService) {
+        this(sessionAggregateService, chatTurnService, null);
+    }
 
     /**
      * 校验并返回待分叉的源会话。
@@ -43,6 +60,11 @@ public class SessionBranchValidator {
         throwIf(!sessionId.equals(branchPoint.getSessionId()), "分叉轮次不属于该会话");
         throwIf(branchPoint.getStatus() == null || !branchPoint.getStatus().isTerminal(),
                 "这一轮还没有结束，等它完成后才能分叉");
+        if (externalAgentResolver != null && externalAgentResolver.isExternalSession(session)) {
+            Long latestTurnId = chatTurnService.findLatestTurnId(sessionId).orElse(null);
+            throwIf(latestTurnId != null && !Objects.equals(latestTurnId, turnId),
+                    "外部 ACP 会话仅支持从最新一轮分叉");
+        }
         return session;
     }
 

@@ -30,6 +30,9 @@ export interface AcpPeerView {
   availableModels: AcpModelOption[];
   supportsImage?: boolean | null;
   supportsMcpHttp?: boolean | null;
+  supportsLoadSession?: boolean | null;
+  supportsResumeSession?: boolean | null;
+  supportsForkSession?: boolean | null;
   lastError: string | null;
 }
 

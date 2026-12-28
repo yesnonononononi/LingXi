@@ -193,6 +193,8 @@ const props = defineProps<{
    * 注定被拒的请求不必真发出去。</p>
    */
   bindingLocked?: boolean;
+  /** 当前会话是否仍为草稿（true=尚未发首条消息，可自由切换执行驱动；false=正式会话，涉及外部 ACP 禁止原地换绑）。 */
+  sessionIsDraft?: boolean;
   agents?: AgentVO[];
   selectedAgentId?: string | number | null;
   /**
@@ -247,6 +249,8 @@ const emit = defineEmits<{
   (e: 'updateDraftEmpty', empty: boolean): void;
   /** 当前会话是否绑定了外部 ACP 智能体（宿主据此禁用编辑重发与暂停等不支持动作） */
   (e: 'updateExternalAgent', external: boolean): void;
+  /** 当前外部 ACP 智能体是否支持原生 session/fork（null 表示尚未探测或非外部会话）。 */
+  (e: 'updateExternalForkSupported', supported: boolean | null): void;
   /** 工作区权限档位变更（去向必须是 userConfig，与安全中心同一处真源） */
   (e: 'updateAccessMode', mode: AgentPermissionMode): void;
   /** 手工压缩当前会话上下文（/compact）：宿主负责调接口并回填用量与审计 */
@@ -894,6 +898,40 @@ const externalImageUnsupportedReason = computed<string>(() => {
   });
 });
 
+/** 已转正的正式会话（非草稿）：涉及外部 ACP 的跨驱动换绑受后端硬门禁禁止。 */
+const isPromotedSession = computed<boolean>(() =>
+  props.hasActiveSession !== false && props.sessionIsDraft === false);
+
+/** 外部 ACP 正式会话整体锁定执行绑定切换。 */
+const externalBindingLocked = computed<boolean>(() =>
+  isPromotedSession.value && isExternalAgentSelected.value);
+
+/** 实际生效的绑定锁定状态（运行中锁定 或 外部 ACP 正式会话锁定）。 */
+const effectiveBindingLocked = computed<boolean>(() =>
+  Boolean(props.bindingLocked) || externalBindingLocked.value);
+
+/** 实际生效的绑定锁定文案（优先解释外部 ACP 上下文锁定）。 */
+const effectiveBindingLockedReason = computed<string>(() =>
+  props.bindingLocked
+    ? t('chat.input.bindingLocked')
+    : t('chat.input.externalBindingLocked'));
+
+/** 单个 Agent 选项是否禁用：整体锁定，或本地正式会话中试图切换到外部 ACP。 */
+const isAgentOptionDisabled = (agent: AgentItem): boolean =>
+  effectiveBindingLocked.value || (isPromotedSession.value && !isExternalAgentSelected.value && agent.kind === 'EXTERNAL');
+
+const agentOptionTitle = (agent: AgentItem): string | undefined => {
+  if (effectiveBindingLocked.value) return effectiveBindingLockedReason.value;
+  if (isPromotedSession.value && !isExternalAgentSelected.value && agent.kind === 'EXTERNAL') {
+    return t('chat.input.externalBindingLocked');
+  }
+  return undefined;
+};
+
+watch([isExternalAgentSelected, selectedExternalPeer], ([external, peer]) => {
+  emit('updateExternalForkSupported', external ? (peer?.supportsForkSession ?? null) : null);
+}, {immediate: true});
+
 watch(isExternalAgentSelected, (external) => {
   emit('updateExternalAgent', external);
   if (!external) return;
@@ -978,6 +1016,7 @@ const handleAgentEnter = () => {
 };
 
 const selectAgentItem = (agent: AgentItem) => {
+  if (isAgentOptionDisabled(agent)) return;
   selectedAgent.value = agent.id;
   closeAgentMenu();
 };
@@ -1308,10 +1347,17 @@ const allCommands = computed<CommandItem[]>(() => {
     name: 'side-chat',
     desc: t('chat.command.sideChat'),
     icon: CHAT_COMMAND_ICONS['side-chat'],
+    disabledReason: external && selectedExternalPeer.value?.supportsForkSession === false
+      ? t('chat.input.externalUnsupportedSideChat')
+      : undefined,
     action: () => {
       // 侧栏对话挂在来源会话的上下文上：没有会话就没有可挂的基架，先挡住再让宿主开面板。
       if (props.hasActiveSession === false) {
         void notice(t('chat.command.sideChatNeedsSession'));
+        return;
+      }
+      if (isExternalAgentSelected.value && selectedExternalPeer.value?.supportsForkSession === false) {
+        void notice(t('chat.input.externalUnsupportedSideChat'));
         return;
       }
       emit('openSideChat');
@@ -2704,8 +2750,8 @@ defineExpose({
           </button>
         </div>
 
-        <div v-if="bindingLocked" class="px-2.5 pt-1.5 pb-0.5 shrink-0 text-xs leading-snug" :class="MUTED">
-          {{ t('chat.input.bindingLocked') }}
+        <div v-if="effectiveBindingLocked" class="px-2.5 pt-1.5 pb-0.5 shrink-0 text-xs leading-snug" :class="MUTED">
+          {{ effectiveBindingLockedReason }}
         </div>
 
         <div class="relative max-h-60 overflow-y-auto scrollbar-thin space-y-0.5 pt-1">
@@ -2728,8 +2774,9 @@ defineExpose({
             :key="agent.id"
             :ref="el => (agentRowRefs[idx] = el as HTMLButtonElement | null)"
             type="button"
-            :disabled="bindingLocked"
-            :class="bindingLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'"
+            :disabled="isAgentOptionDisabled(agent)"
+            :title="agentOptionTitle(agent)"
+            :class="isAgentOptionDisabled(agent) ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'"
             class="z-[1] relative flex items-center justify-between gap-3 px-3 py-2 rounded-md text-xs select-none w-full text-left bg-transparent border-0 outline-none"
             @mouseenter="activeAgentIndex = idx"
             @click="selectAgentItem(agent)"
@@ -2930,8 +2977,8 @@ defineExpose({
             v-if="currentTeamName"
             test-id="chat-input-team-badge"
             :label="`👥 ${currentTeamName}`"
-            :title="bindingLocked ? t('chat.input.bindingLocked') : t('chat.input.exitTeamTip')"
-            :disabled="bindingLocked"
+            :title="effectiveBindingLocked ? effectiveBindingLockedReason : t('chat.input.exitTeamTip')"
+            :disabled="effectiveBindingLocked"
             @click="clearSelectedTeam"
           />
 
@@ -3027,7 +3074,9 @@ defineExpose({
                 :is-dark="isDark"
                 :teams="plusMenuTeams"
                 :selected-team-id="selectedTeam"
-                :binding-locked="bindingLocked"
+                :binding-locked="effectiveBindingLocked"
+                :binding-locked-reason="effectiveBindingLockedReason"
+                :external-team-blocked="isPromotedSession && !isExternalAgentSelected"
                 :skills="skillList.skills.value"
                 :skills-loading="skillList.isLoading.value"
                 :skills-error="skillList.loadError.value"

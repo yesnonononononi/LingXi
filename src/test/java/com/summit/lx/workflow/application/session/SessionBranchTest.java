@@ -473,6 +473,43 @@ class SessionBranchTest {
                 "分叉后新会话必须能独立读取继承下来的图片/文件附件");
     }
 
+    @Test
+    @DisplayName("外部 ACP 会话禁止中段分叉，末轮分叉走原生 session/fork")
+    void externalSessionOnlyBranchesFromLatestTurnViaNativeFork() {
+        com.summit.lx.session.application.service.SessionExternalAgentResolver resolver =
+                mock(com.summit.lx.session.application.service.SessionExternalAgentResolver.class);
+        com.summit.lx.acp.application.port.AcpClient acpClient =
+                mock(com.summit.lx.acp.application.port.AcpClient.class);
+        com.summit.lx.acp.domain.AcpRemoteSessionRepository remoteSessions =
+                mock(com.summit.lx.acp.domain.AcpRemoteSessionRepository.class);
+        com.summit.lx.acp.domain.AcpPeer peer = com.summit.lx.acp.domain.AcpPeer.builder()
+                .peerKey("codex").name("Codex").command("npx").build();
+
+        when(resolver.isExternalSession(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        when(resolver.resolveExternalPeer(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(peer));
+        when(acpClient.forkSession(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new com.summit.lx.acp.application.port.AcpClient.ForkOutcome("remote-forked", "/ws-7"));
+
+        SessionBranchValidator externalValidator = new SessionBranchValidator(
+                aggregate, new ChatTurnServiceImpl(turnRepository), resolver);
+        SessionBranchServiceImpl service = branchService(externalValidator);
+        service.configureExternalFork(resolver, acpClient, remoteSessions);
+
+        // 中段轮次（TURN_TWO 不是最新轮 TURN_LAST）必须拒绝
+        ClientException midRejected = assertThrows(ClientException.class,
+                () -> service.branch(SOURCE_SESSION, TURN_TWO));
+        assertEquals("外部 ACP 会话仅支持从最新一轮分叉", midRejected.getMessage());
+        org.mockito.Mockito.verifyNoInteractions(acpClient);
+
+        // 最新轮（TURN_LAST）调用原生 session/fork
+        Result<SessionVO> forked = service.branch(SOURCE_SESSION, TURN_LAST);
+        assertNotNull(forked.getData());
+        org.mockito.Mockito.verify(acpClient).forkSession(org.mockito.ArgumentMatchers.argThat(cmd ->
+                cmd.sourceSessionId() == SOURCE_SESSION
+                        && cmd.targetSessionId() == forked.getData().getId()
+                        && "codex".equals(cmd.peer().getPeerKey())));
+    }
+
     private SessionBranchServiceImpl branchService(SessionBranchValidator branchValidator) {
         return branchService(branchValidator, mock(SessionAttachmentStore.class));
     }

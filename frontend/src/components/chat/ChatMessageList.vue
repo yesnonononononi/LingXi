@@ -89,6 +89,7 @@
               isSending: !!isSending,
               canResend: Boolean(allowResend && !isSending),
               resendDisabledReason,
+              branchDisabledReason: resolveBranchDisabledReason(turnMap?.get(entry.message)?.turn ?? null),
               dockPendingInteractionCards: !!dockPendingInteractionCards,
               onSelectSubSession: (id: string | number) => emit('selectSubSession', id),
               onResendUnsent: (id: string) => emit('resendUnsent', id),
@@ -110,6 +111,7 @@
               :isSending="isSending"
               :canResend="allowResend && !isSending"
               :resendDisabledReason="resendDisabledReason"
+              :branchDisabledReason="resolveBranchDisabledReason(turnMap?.get(entry.message)?.turn ?? null)"
               :dockPendingInteractionCards="dockPendingInteractionCards"
               :onSelectSubSession="(id: string | number) => emit('selectSubSession', id)"
               :onResendUnsent="(id: string) => emit('resendUnsent', id)"
@@ -129,6 +131,7 @@
               :isSending="isSending"
               :canResend="allowResend && !isSending"
               :resendDisabledReason="resendDisabledReason"
+              :branchDisabledReason="resolveBranchDisabledReason(turnMap?.get(entry.message)?.turn ?? null)"
               :dockPendingInteractionCards="dockPendingInteractionCards"
               @selectSubSession="(id) => emit('selectSubSession', id)"
               @resendUnsent="(id) => emit('resendUnsent', id)"
@@ -179,6 +182,10 @@ const props = defineProps<{
   allowResend?: boolean;
   /** 禁用编辑重发时的自定义提示（如外部 ACP 会话不支持编辑重发）。 */
   resendDisabledReason?: string;
+  /** 当前会话是否为外部 ACP 会话（仅允许从最新一轮原生分叉）。 */
+  isExternalAgent?: boolean;
+  /** 外部 ACP 智能体是否声明支持原生 session/fork（false 时禁用分叉）。 */
+  externalForkSupported?: boolean | null;
   isLoading?: boolean;
   loadingText?: string;
   loadError?: string | null;
@@ -215,6 +222,36 @@ const computedLastAssistantIndex = computed(() => {
   }
   return -1;
 });
+
+const latestTurnId = computed<string | null>(() => {
+  const map = props.turnMap;
+  if (!map) return null;
+  let latest: bigint | null = null;
+  let latestRaw: string | null = null;
+  for (const entry of map.values()) {
+    const raw = entry.turn?.turnId;
+    if (raw == null || raw === '') continue;
+    try {
+      const val = BigInt(raw);
+      if (latest === null || val > latest) {
+        latest = val;
+        latestRaw = String(raw);
+      }
+    } catch {
+      latestRaw = String(raw);
+    }
+  }
+  return latestRaw;
+});
+
+const resolveBranchDisabledReason = (turn: ChatTurn | null): string | undefined => {
+  if (!props.isExternalAgent) return undefined;
+  if (props.externalForkSupported === false) return t('chat.branch.externalUnsupported');
+  if (turn?.turnId && latestTurnId.value && String(turn.turnId) !== latestTurnId.value) {
+    return t('chat.branch.externalLatestOnly');
+  }
+  return undefined;
+};
 
 const listRef = ref<HTMLElement | null>(null);
 
