@@ -108,22 +108,35 @@
   overflow-wrap: anywhere;
 }
 
-/* 输出正文是这块空间的全部理由：吃掉剩余高度、自己滚动、等宽、保留折行。 */
+/* 输出正文交给只读 xterm.js 渲染：吃掉剩余高度，内部自己滚动与折行。 */
 .task-output-body {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  margin: 0;
-  padding: 12px 16px 20px;
-  overflow: auto;
-  color: var(--file-ink-hover, var(--lx-text-primary));
-  font: 500 var(--lx-font-size-sm, 12px) / 1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  tab-size: 4;
+  min-width: 0;
+  padding: 8px 12px 12px;
+  overflow: hidden;
+  background: var(--file-bg, var(--lx-surface));
 }
 
-.task-output-body[data-empty='true'] {
+.task-output-terminal {
+  width: 100%;
+  height: 100%;
+}
+
+.task-output-terminal .xterm,
+.task-output-terminal .xterm-viewport {
+  background: var(--file-bg, var(--lx-surface)) !important;
+}
+
+.task-output-empty {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 12px 16px;
   color: var(--file-muted, var(--lx-text-muted));
+  font: 500 var(--lx-font-size-sm, 12px) / 1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  pointer-events: none;
 }
 
 .task-output-note,
@@ -139,12 +152,12 @@
   color: var(--lx-danger);
 }
 
-/* 内嵌在窄容器（子会话侧栏）里：不抢高度，给一个上限即可。 */
+/* 内嵌在窄容器（子会话侧栏）里：不抢高度，给 FitAddon 一个明确的可测量高度。 */
 .task-output-view.embedded {
   flex: 0 1 auto;
   border-top: 1px solid var(--file-line, var(--lx-border-subtle));
 }
 
 .task-output-view.embedded .task-output-body {
-  max-height: 220px;
+  height: 220px;
 }

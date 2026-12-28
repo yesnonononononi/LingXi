@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
+import {FitAddon} from '@xterm/addon-fit';
+import {Terminal} from '@xterm/xterm';
+import '@xterm/xterm/css/xterm.css';
 import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
 import {type BackgroundTask, formatCompletedTaskDuration, isTaskActive} from '../../types/backgroundTask';
 import {t} from '../../i18n';
 import LxSkeleton from '../common/LxSkeleton.vue';
+import {resolveTaskOutputOptions, resolveTaskOutputTheme} from './backgroundTaskOutputTheme';
 import './backgroundTaskOutput.css';
 
 /**
@@ -12,8 +16,9 @@ import './backgroundTaskOutput.css';
  * <p>它是右侧预览面板的内容，也可被窄容器（子会话侧栏）内嵌复用：空间归容器所有，组件只负责
  * 「命令摘要 + 状态 + 输出正文」三块，样式全部走 `.task-output-view` 命名空间。</p>
  *
- * <p>输出取 {@code feed.taskOutput(taskId)}（按任务分桶）：快照打底、增量续写，运行中自动跟随到底部；
- * 用户手动向上滚开之后就不再抢滚动位置。多个面板可以同时看不同任务，各自一份输出互不干扰。</p>
+ * <p>输出正文直接交给只读 xterm.js 实例原生解析 ANSI 转义序列（16 色 / 256 色 / 真彩色、
+ * 粗体、下划线、回车覆写进度条等）。xterm 实例故意不进响应式，避免长流式输出时被 Vue Proxy
+ * 逐字节拦截；只按 {@code renderedLength} 增量 {@code write()}。</p>
  */
 const props = defineProps<{ feed: BackgroundTasksState; taskId: string; embedded?: boolean; closable?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
@@ -30,27 +35,144 @@ const output = computed(() => props.feed.taskOutput(props.taskId));
 const running = computed(() => !!task.value && isTaskActive(task.value));
 const title = computed(() => task.value?.intention?.trim() || task.value?.command || t('chat.backgroundTasks.title'));
 const completedDuration = computed(() => (task.value ? formatCompletedTaskDuration(task.value) : null));
+const showSkeleton = computed(() => !detail.value && props.feed.reading.value);
 
-const outputRef = ref<HTMLElement | null>(null);
-const pinned = ref(true);
+const terminalHostRef = ref<HTMLDivElement | null>(null);
 
-/** 只有用户本来就停在底部时才跟随；否则他正在翻日志，别把他拽回去。 */
-function followTail(): void {
-  if (!pinned.value) return;
-  const element = outputRef.value;
-  if (element) element.scrollTop = element.scrollHeight;
+let term: Terminal | null = null;
+let fit: FitAddon | null = null;
+let resizeObserver: ResizeObserver | null = null;
+let themeObserver: MutationObserver | null = null;
+let resizeFrame = 0;
+let renderedTaskId = '';
+let renderedLength = 0;
+let renderedTail = '';
+
+function syncSize(): void {
+  if (!term || !fit || !terminalHostRef.value) return;
+  if (terminalHostRef.value.clientWidth === 0 || terminalHostRef.value.clientHeight === 0) return;
+  try {
+    fit.fit();
+  } catch {
+    return;
+  }
 }
-function onScroll(): void {
-  const element = outputRef.value;
-  if (!element) return;
-  pinned.value = element.scrollHeight - element.scrollTop - element.clientHeight <= 8;
+
+function scheduleSync(): void {
+  if (resizeFrame) cancelAnimationFrame(resizeFrame);
+  resizeFrame = requestAnimationFrame(() => {
+    resizeFrame = 0;
+    syncSize();
+  });
+}
+
+function syncTheme(): void {
+  if (!term) return;
+  term.options.theme = resolveTaskOutputTheme();
+}
+
+function resetRenderedState(): void {
+  renderedLength = 0;
+  renderedTail = '';
+}
+
+function writeOutput(nextOutput: string, forceReset = false): void {
+  if (!term) return;
+  const tailLen = Math.min(renderedLength, 64);
+  const canAppend =
+    !forceReset &&
+    renderedTaskId === props.taskId &&
+    nextOutput.length >= renderedLength &&
+    (tailLen === 0 || nextOutput.slice(renderedLength - tailLen, renderedLength) === renderedTail);
+
+  if (!canAppend) {
+    term.reset();
+    resetRenderedState();
+    renderedTaskId = props.taskId;
+    if (nextOutput.length > 0) {
+      term.write(nextOutput);
+      renderedLength = nextOutput.length;
+      renderedTail = nextOutput.slice(Math.max(0, nextOutput.length - 64));
+      term.scrollToBottom();
+    }
+    return;
+  }
+
+  if (nextOutput.length === renderedLength) return;
+  const chunk = nextOutput.slice(renderedLength);
+  term.write(chunk);
+  renderedLength = nextOutput.length;
+  renderedTail = nextOutput.slice(Math.max(0, nextOutput.length - 64));
+}
+
+function mountTerminal(): void {
+  const host = terminalHostRef.value;
+  if (!host || term) return;
+  const instance = new Terminal(resolveTaskOutputOptions());
+  const fitAddon = new FitAddon();
+  instance.loadAddon(fitAddon);
+  instance.open(host);
+  term = instance;
+  fit = fitAddon;
+  syncSize();
+  writeOutput(output.value, true);
+
+  resizeObserver = new ResizeObserver(() => scheduleSync());
+  resizeObserver.observe(host);
+
+  themeObserver = new MutationObserver(() => syncTheme());
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class', 'data-theme', 'style'],
+  });
+}
+
+function disposeTerminal(): void {
+  if (resizeFrame) {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = 0;
+  }
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  themeObserver?.disconnect();
+  themeObserver = null;
+  term?.dispose();
+  term = null;
+  fit = null;
+  resetRenderedState();
+  renderedTaskId = '';
 }
 
 const { read, closeOutput } = props.feed;
-onMounted(() => { void read(props.taskId); });
-onUnmounted(() => closeOutput(props.taskId));
-watch(() => props.taskId, id => { pinned.value = true; void read(id); });
-watch(output, () => { void nextTick(followTail); });
+
+onMounted(() => {
+  void read(props.taskId);
+  void nextTick(mountTerminal);
+});
+
+onUnmounted(() => {
+  disposeTerminal();
+  closeOutput(props.taskId);
+});
+
+watch(terminalHostRef, host => {
+  if (host) {
+    mountTerminal();
+  } else {
+    disposeTerminal();
+  }
+});
+
+watch(() => props.taskId, id => {
+  renderedTaskId = '';
+  resetRenderedState();
+  void read(id);
+  void nextTick(() => writeOutput(output.value, true));
+});
+
+watch(output, next => {
+  writeOutput(next);
+});
 </script>
 
 <template>
@@ -79,9 +201,11 @@ watch(output, () => { void nextTick(followTail); });
     </header>
     <p class="task-output-command" data-slot="background-tasks-command">{{ task?.command }}</p>
     <p v-if="feed.detailError.value" role="alert" class="task-output-error">{{ feed.detailError.value }}</p>
-    <LxSkeleton v-else-if="!detail && feed.reading.value" variant="code" :rows="5" :label="t('common.loading')" class="px-3 py-2" />
-    <pre v-else ref="outputRef" class="task-output-body" data-testid="background-task-output-body"
-      :data-empty="output.length === 0" @scroll="onScroll">{{ output || t('chat.backgroundTasks.noOutput') }}</pre>
+    <LxSkeleton v-else-if="showSkeleton" variant="code" :rows="5" :label="t('common.loading')" class="px-3 py-2" />
+    <div v-else class="task-output-body" data-testid="background-task-output-body" :data-empty="output.length === 0">
+      <div ref="terminalHostRef" class="task-output-terminal" />
+      <p v-if="output.length === 0" class="task-output-empty">{{ t('chat.backgroundTasks.noOutput') }}</p>
+    </div>
     <p v-if="detail?.truncated" class="task-output-note">{{ t('chat.backgroundTasks.truncated') }}</p>
   </section>
 </template>
