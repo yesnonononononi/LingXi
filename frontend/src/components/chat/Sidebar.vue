@@ -29,6 +29,7 @@ import {useConfirm} from '../../composables/useConfirm';
 import {useSidebarSlide} from '../../composables/sidebar/useSidebarSlide';
 import SessionStateIndicator from './SessionStateIndicator.vue';
 import {PIN_PATH} from '../../utils/sessionPinIcons';
+import {EXTERNAL_SESSION_PATHS, externalSessionBadgeTitle} from '../../utils/externalSessionIcon';
 import LxInput from '../common/LxInput.vue';
 
 
@@ -672,6 +673,16 @@ onBeforeUnmount(() => {
                 :session="hit.session"
                 :active="String(hit.session.id) === String(props.activeSessionId)"
               />
+              <span
+                v-if="hit.session.externalPeerKey"
+                data-testid="session-external-badge"
+                :title="externalSessionBadgeTitle(hit.session)"
+                class="flex shrink-0 items-center text-lx-muted"
+              >
+                <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path v-for="(d, idx) in EXTERNAL_SESSION_PATHS" :key="idx" :d="d" />
+                </svg>
+              </span>
               <span
                 v-if="hit.session.isPinned === true"
                 :title="t('chat.sidebar.pinnedBadge')"

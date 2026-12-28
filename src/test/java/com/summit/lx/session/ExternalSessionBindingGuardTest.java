@@ -119,4 +119,21 @@ class ExternalSessionBindingGuardTest {
                 service.updateExecutionBinding(13L, new SessionExecutionBinding(null, EXTERNAL_AGENT_ID)));
         verify(aggregate, never()).rebindExecutionBinding(any(), any());
     }
+
+    @Test
+    void sessionViewExposesExternalPeerKeyOnlyForExternalSessions() {
+        Session externalSession = Session.builder().id(20L).name("外部会话")
+                .executorAgentId(EXTERNAL_AGENT_ID).build();
+        when(aggregate.requireOwned(20L)).thenReturn(externalSession);
+
+        var externalVo = service.findById(20L).getData();
+        org.junit.jupiter.api.Assertions.assertEquals("codex", externalVo.getExternalPeerKey());
+
+        Session localSession = Session.builder().id(21L).name("本地会话")
+                .executorAgentId(LOCAL_AGENT_ID).build();
+        when(aggregate.requireOwned(21L)).thenReturn(localSession);
+
+        var localVo = service.findById(21L).getData();
+        org.junit.jupiter.api.Assertions.assertNull(localVo.getExternalPeerKey());
+    }
 }

@@ -19,7 +19,19 @@ export interface SessionTooltipMeta {
  * @param session 会话（只用到 createdAt）
  * @returns 元信息行；会话缺失或时间不可解析时返回空数组，提示只留标题
  */
-export function sessionTooltipMeta(session: {createdAt?: number} | null | undefined): SessionTooltipMeta[] {
+export function sessionTooltipMeta(session: {
+  createdAt?: number;
+  externalPeerKey?: string | null;
+  executorAgentName?: string | null;
+} | null | undefined): SessionTooltipMeta[] {
+  const rows: SessionTooltipMeta[] = [];
+  if (session?.externalPeerKey) {
+    const name = session.executorAgentName?.trim() || session.externalPeerKey;
+    rows.push({label: t('chat.sidebar.externalDriver'), value: `${name} · ACP`});
+  }
   const created = formatDateTime(session?.createdAt);
-  return created ? [{label: t('chat.sidebar.createdAt'), value: created}] : [];
+  if (created) {
+    rows.push({label: t('chat.sidebar.createdAt'), value: created});
+  }
+  return rows;
 }

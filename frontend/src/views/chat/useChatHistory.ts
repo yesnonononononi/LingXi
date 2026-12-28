@@ -125,6 +125,7 @@ export function useChatHistory(options: ChatHistoryOptions) {
             cur.teamId = tree.root.teamId ?? null;
             cur.executorAgentId = tree.root.executorAgentId ?? null;
             cur.executorAgentName = tree.root.executorAgentName ?? null;
+            cur.externalPeerKey = tree.root.externalPeerKey ?? null;
           }
         }
         seedContextUsageFromTree(tree.rootSessionId ?? ownerSessionId, tree);

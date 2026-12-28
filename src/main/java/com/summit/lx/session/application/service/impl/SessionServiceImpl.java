@@ -74,12 +74,13 @@ public class SessionServiceImpl implements SessionService {
         Map<Long, List<ExecutionStatus>> states = executionQueryService.latestStatesBySession(
                 sessions.stream().map(Session::getId).toList());
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(sessions);
-        Map<Long, String> agentNames = resolveAgentNames(sessions);
+        AgentMetadata agents = resolveAgentMetadata(sessions);
 
         return Result.success(sessions.stream()
                 .map(session -> toVO(session, new SessionViewContext(
                         states.get(session.getId()),
-                        agentNames.get(session.getAgentId()), agentNames.get(session.getExecutorAgentId()),
+                        agents.nameOf(session.getAgentId()), agents.nameOf(session.getExecutorAgentId()),
+                        agents.externalPeerKeyOf(session),
                         pinned.getOrDefault(session.getId(), false))))
                 .toList());
     }
@@ -337,13 +338,14 @@ public class SessionServiceImpl implements SessionService {
         // 一次 IN 批量取执行状态列表，逐会话组合展示状态（避免逐条查询）。
         Map<Long, List<ExecutionStatus>> statesBySession = executionQueryService.latestStatesBySession(
                 sessions.stream().map(Session::getId).toList());
-        Map<Long, String> agentNames = resolveAgentNames(sessions);
+        AgentMetadata agents = resolveAgentMetadata(sessions);
         // 列表只建根会话，但沿用同一个解析入口：查询口径一旦分叉，「哪里该继承」就会各写一遍。
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(sessions);
         return sessions.stream()
                 .map(session -> toVO(session, new SessionViewContext(
                         statesBySession.get(session.getId()),
-                        agentNames.get(session.getAgentId()), agentNames.get(session.getExecutorAgentId()),
+                        agents.nameOf(session.getAgentId()), agents.nameOf(session.getExecutorAgentId()),
+                        agents.externalPeerKeyOf(session),
                         pinned.getOrDefault(session.getId(), false))))
                 .toList();
     }
@@ -353,11 +355,12 @@ public class SessionServiceImpl implements SessionService {
         // 查不到即抛「会话不存在」（全局处理器转 403），不回 200 + null：
         // 那会让调用方把「不存在」读成「这个会话是空的」。
         Session session = sessionAggregateService.requireOwned(id);
-        Map<Long, String> agentNames = resolveAgentNames(List.of(session));
+        AgentMetadata agents = resolveAgentMetadata(List.of(session));
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(List.of(session));
         return Result.success(toVO(session, new SessionViewContext(
                 executionQueryService.latestStatesBySession(List.of(id)).get(id),
-                agentNames.get(session.getAgentId()), agentNames.get(session.getExecutorAgentId()),
+                agents.nameOf(session.getAgentId()), agents.nameOf(session.getExecutorAgentId()),
+                agents.externalPeerKeyOf(session),
                 pinned.getOrDefault(session.getId(), false))));
     }
 
@@ -502,7 +505,7 @@ public class SessionServiceImpl implements SessionService {
         List<Long> ids = sessions.stream().map(Session::getId).toList();
         // 执行状态列表一次 IN 批量取，逐会话组合。
         Map<Long, List<ExecutionStatus>> statesBySession = executionQueryService.latestStatesBySession(ids);
-        Map<Long, String> agentNames = resolveAgentNames(sessions);
+        AgentMetadata agents = resolveAgentMetadata(sessions);
         // 树里的子会话没有自己的置顶，按所属根会话继承（见 resolvePinnedBySessionId）。
         Map<Long, Boolean> pinned = resolvePinnedBySessionId(sessions);
         return Result.success(SessionTreeVO.builder()
@@ -510,8 +513,9 @@ public class SessionServiceImpl implements SessionService {
                 .sessions(sessions.stream()
                         .map(session -> toVO(session, new SessionViewContext(
                                 statesBySession.get(session.getId()),
-                                agentNames.get(session.getAgentId()),
-                                agentNames.get(session.getExecutorAgentId()),
+                                agents.nameOf(session.getAgentId()),
+                                agents.nameOf(session.getExecutorAgentId()),
+                                agents.externalPeerKeyOf(session),
                                 pinned.getOrDefault(session.getId(), false))))
                         .toList())
                 .build());
@@ -531,6 +535,7 @@ public class SessionServiceImpl implements SessionService {
                 .agentName(ctx.agentName())
                 .executorAgentId(session.getExecutorAgentId())
                 .executorAgentName(ctx.executorAgentName())
+                .externalPeerKey(ctx.externalPeerKey())
                 .rootSessionId(session.getRootSessionId()).createTime(session.getCreateTime())
                 .branchSourceSessionId(session.getBranchSourceSessionId())
                 .sideSourceSessionId(session.getSideSourceSessionId())
@@ -548,28 +553,65 @@ public class SessionServiceImpl implements SessionService {
     }
 
     private record SessionViewContext(List<ExecutionStatus> states, String agentName,
-                                      String executorAgentName, boolean pinned) {
+                                      String executorAgentName, String externalPeerKey, boolean pinned) {
+    }
+
+    /** 一次批量装配出的 Agent 字典与团队指挥者映射，供名称展示与外部 ACP 会话标识复用。 */
+    private record AgentMetadata(Map<Long, Agent> agentsById, Map<Long, Long> commanderByTeamId) {
+
+        String nameOf(Long agentId) {
+            Agent agent = agentId == null ? null : agentsById.get(agentId);
+            return agent == null ? null : agent.getName();
+        }
+
+        String externalPeerKeyOf(Session session) {
+            if (session == null) {
+                return null;
+            }
+            Long effectiveAgentId;
+            if (session.isSubSession()) {
+                effectiveAgentId = session.getAgentId();
+            } else if (session.getTeamId() != null && commanderByTeamId.containsKey(session.getTeamId())) {
+                effectiveAgentId = commanderByTeamId.get(session.getTeamId());
+            } else {
+                effectiveAgentId = session.getExecutorAgentId();
+            }
+            Agent agent = effectiveAgentId == null ? null : agentsById.get(effectiveAgentId);
+            return agent != null && agent.isExternal() ? agent.getExternalPeerKey() : null;
+        }
     }
 
     /**
-     * 批量装配 Agent 名称（键 = Agent id）：一次 {@code IN} 同时取「子会话归属 Agent」与
-     * 「会话执行体 Agent」两类引用，不做 N+1。
-     *
-     * <p>两类 id 共用一个字典是因为它们指向同一张表、同一种展示需求；分两次查只会把
-     * 同一批行读两遍。</p>
-     *
-     * @param sessions 待装配的会话（可含子会话）
-     * @return Agent id → 名称（查不到的不出现）
+     * 批量装配 Agent 信息（键 = Agent id）：一次 {@code IN} 同时取「子会话归属 Agent」、
+     * 「会话执行体 Agent」与「团队指挥者 Agent」，供展示名称与外部 ACP 标识共用，不做 N+1。
      */
-    private Map<Long, String> resolveAgentNames(List<Session> sessions) {
-        List<Long> agentIds = sessions.stream()
-                .flatMap(session -> java.util.stream.Stream.of(session.getAgentId(), session.getExecutorAgentId()))
-                .filter(Objects::nonNull).distinct().toList();
-        if (agentIds.isEmpty()) {
-            return Collections.emptyMap();
+    private AgentMetadata resolveAgentMetadata(List<Session> sessions) {
+        Map<Long, Long> commanderByTeamId = new HashMap<>();
+        if (teamService != null) {
+            sessions.stream()
+                    .map(Session::getTeamId)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .forEach(teamId -> {
+                        Result<TeamVO> result = teamService.findById(teamId);
+                        TeamVO team = result == null ? null : result.getData();
+                        if (team != null && team.getCommanderAgentId() != null) {
+                            commanderByTeamId.put(teamId, team.getCommanderAgentId());
+                        }
+                    });
         }
-        return agentRepository.findList(agentIds).stream()
-                .collect(Collectors.toMap(Agent::getId, Agent::getName, (first, second) -> first));
+        Set<Long> agentIds = new LinkedHashSet<>();
+        for (Session session : sessions) {
+            if (session.getAgentId() != null) agentIds.add(session.getAgentId());
+            if (session.getExecutorAgentId() != null) agentIds.add(session.getExecutorAgentId());
+        }
+        agentIds.addAll(commanderByTeamId.values());
+        if (agentIds.isEmpty()) {
+            return new AgentMetadata(Collections.emptyMap(), commanderByTeamId);
+        }
+        Map<Long, Agent> agentsById = agentRepository.findList(List.copyOf(agentIds)).stream()
+                .collect(Collectors.toMap(Agent::getId, agent -> agent, (first, second) -> first));
+        return new AgentMetadata(agentsById, commanderByTeamId);
     }
 
     /**

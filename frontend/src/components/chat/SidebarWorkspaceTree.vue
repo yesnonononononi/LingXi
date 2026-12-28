@@ -38,6 +38,7 @@ import {t} from '../../i18n';
 import {SESSION_VISIBLE_LIMIT, UNASSIGNED_GROUP_KEY} from '../../composables/sidebar/useSessionVisibility';
 import {isSessionActive} from '../../utils/session';
 import {PIN_PATH} from '../../utils/sessionPinIcons';
+import {EXTERNAL_SESSION_PATHS, externalSessionBadgeTitle} from '../../utils/externalSessionIcon';
 import {sessionTooltipMeta} from '../../utils/sessionTooltip';
 import {useSessionBranchExpansion} from '../../composables/sidebar/useSessionBranchExpansion';
 import type {ProjectGroup} from '../../composables/sidebar/useSessionGrouping';
@@ -531,6 +532,18 @@ const emit = emitShim as TreeEmitShim;
                 :data-slot="!item.ownerSessionId && editingSessionId !== item.value ? 'session-kid-trailing' : undefined"
                 :class="!item.ownerSessionId && editingSessionId !== item.value ? 'group-hover/kid:hidden' : ''"
               />
+              <!-- 外部 ACP 会话标识：与亮色行同一口径，仅认后端 externalPeerKey。 -->
+              <span
+                v-if="item.raw && !item.ownerSessionId && item.raw.externalPeerKey"
+                data-slot="session-kid-trailing"
+                data-testid="session-external-badge"
+                :title="externalSessionBadgeTitle(item.raw)"
+                class="flex shrink-0 items-center text-lx-muted group-hover/kid:hidden"
+              >
+                <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path v-for="(d, idx) in EXTERNAL_SESSION_PATHS" :key="idx" :d="d" />
+                </svg>
+              </span>
               <!--
                 置顶标识：静止态也要能看出置顶 —— 与亮色行同一口径，取消置顶走 ⋯ 菜单。
                 hover 时让位（同下面的距今天数），不自占一块空白。

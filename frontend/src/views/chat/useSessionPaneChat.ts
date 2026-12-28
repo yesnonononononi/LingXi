@@ -197,6 +197,7 @@ export function useSessionPaneChat(options: SessionPaneChatOptions) {
     target.teamId = vo.teamId ?? null;
     target.executorAgentId = vo.executorAgentId ?? null;
     target.executorAgentName = vo.executorAgentName ?? null;
+    target.externalPeerKey = vo.externalPeerKey ?? null;
   };
 
   return {

@@ -111,6 +111,12 @@ public class SessionVO {
     private Long executorAgentId;
     /** 单 Agent 执行体的名称（冗余字段供视图展示）；无执行体时为空。 */
     private String executorAgentName;
+    /**
+     * 外部 ACP 节点标识；非空表示该会话由外部 ACP 智能体驱动（含外部团队指挥者与外部子会话）。
+     *
+     * <p>侧栏的外部会话标识只认这一位，不依赖前端再反查智能体与团队表。</p>
+     */
+    private String externalPeerKey;
     /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）。 */
     private String source;
     /** 所属定时任务 id（仅 SCHEDULED 会话非空）。 */

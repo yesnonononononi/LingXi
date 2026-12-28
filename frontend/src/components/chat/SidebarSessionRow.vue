@@ -16,6 +16,7 @@ import {isSessionActive} from '../../utils/session';
 import {sessionTooltipMeta} from '../../utils/sessionTooltip';
 import {PIN_PATH} from '../../utils/sessionPinIcons';
 import {BRANCH_PATH} from '../../utils/branchIcon';
+import {EXTERNAL_SESSION_PATHS, externalSessionBadgeTitle} from '../../utils/externalSessionIcon';
 import type {SplitDirection} from '../../types/splitView';
 import SessionStateIndicator from './SessionStateIndicator.vue';
 import SessionAgeBadge from './SessionAgeBadge.vue';
@@ -172,6 +173,22 @@ const onRowClick = (): void => {
         <LxMarqueeText :text="sessionTitle" />
       </LxTooltip>
     </div>
+
+    <!--
+      外部 ACP 会话标识：常驻显示（与分叉/置顶标识同一口径），判据只认后端 externalPeerKey。
+      hover 时直接取消占位，不与行内 ⋯ 操作按钮冲突。
+    -->
+    <span
+      v-if="session.externalPeerKey"
+      data-slot="session-row-trailing"
+      data-testid="session-external-badge"
+      :title="externalSessionBadgeTitle(session)"
+      class="flex shrink-0 items-center text-lx-muted group-hover/session:hidden"
+    >
+      <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path v-for="(d, idx) in EXTERNAL_SESSION_PATHS" :key="idx" :d="d" />
+      </svg>
+    </span>
 
     <!--
       分叉标识：常驻显示（不 hover 也在），位置在标题之后、置顶标识之前。

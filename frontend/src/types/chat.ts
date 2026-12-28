@@ -356,6 +356,8 @@ export interface ChatSession {
   teamId?: string | null;            // 绑定的协作团队 ID（未绑定为 null；后端 JSON 序列化为字符串）
   executorAgentId?: string | null;   // 本会话的单 Agent 执行体（未绑定为 null）
   executorAgentName?: string | null; // 执行体展示名（后端批量装配，缺失则界面自行回落）
+  /** 外部 ACP 节点标识；非空表示该会话由外部 ACP 智能体驱动（侧栏外部会话标识的唯一判据）。 */
+  externalPeerKey?: string | null;
   agentId?: number | string;         // 关联的 Agent ID
   rootSessionId?: number | string;   // 关联的根会话 ID
   /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）。 */
@@ -836,6 +838,8 @@ export interface SessionVO {
   teamId?: string | null;
   /** 本会话的单 Agent 执行体（未绑定为 null）。 */
   executorAgentId?: string | null;
+  /** 外部 ACP 节点标识；非空表示该会话由外部 ACP 智能体驱动。 */
+  externalPeerKey?: string | null;
   /** 本会话单 Agent 执行体的展示名。 */
   executorAgentName?: string | null;
   /** 会话来源：USER（普通交互会话）/ SCHEDULED（定时任务审计会话）/ SIDE（侧栏聊天会话）。 */

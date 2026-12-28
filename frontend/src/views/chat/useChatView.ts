@@ -122,6 +122,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     target.teamId = vo.teamId ?? null;
     target.executorAgentId = vo.executorAgentId ?? null;
     target.executorAgentName = vo.executorAgentName ?? null;
+    target.externalPeerKey = vo.externalPeerKey ?? null;
   };
 
   const displayIsDark = computed(() => sharedIsDark.value);
