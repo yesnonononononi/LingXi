@@ -302,6 +302,22 @@ fn attach_main_webview_external_link_handler(webview: &Webview, app: AppHandle) 
 #[cfg(not(windows))]
 fn attach_main_webview_external_link_handler(_webview: &Webview, _app: AppHandle) {}
 
+/// 主窗口与主 WebView 的原生画布底色，色值与前端 `tokens.css` 的 `--lx-canvas` 对齐。
+/// 同步设置宿主窗口与 WebView2 底色，避免 Windows DWM 恢复缩放动画空窗帧露出默认黑底。
+fn main_canvas_background_color(is_dark: bool) -> tauri::window::Color {
+    if is_dark {
+        tauri::window::Color(10, 10, 11, 255)
+    } else {
+        tauri::window::Color(255, 255, 255, 255)
+    }
+}
+
+fn sync_main_window_background(webview: &Webview, is_dark: bool) {
+    let bg = main_canvas_background_color(is_dark);
+    let _ = webview.window().set_background_color(Some(bg));
+    let _ = webview.set_background_color(Some(bg));
+}
+
 #[tauri::command]
 async fn window_set_titlebar_theme(
     webview: Webview,
@@ -326,6 +342,7 @@ async fn window_set_titlebar_theme(
             "light" => false,
             _ => matches!(current, Theme::Dark),
         };
+        sync_main_window_background(&webview, is_dark);
         project_page.set_theme(&app, &mode, is_dark);
         Ok::<bool, String>(is_dark)
     })
@@ -1717,6 +1734,8 @@ pub fn run() {
         })
         .setup(move |app| {
             if let Some(main_wv) = app.get_webview("main") {
+                let initial_dark = matches!(main_wv.window().theme(), Ok(Theme::Dark));
+                sync_main_window_background(&main_wv, initial_dark);
                 disable_webview2_reload_accelerators(&main_wv);
                 attach_main_webview_external_link_handler(&main_wv, app.handle().clone());
                 let script = format!(
