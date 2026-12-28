@@ -17,6 +17,8 @@ const props = withDefaults(
   }
 );
 
+const emit = defineEmits<{ 'after-leave': [] }>();
+
 const onBeforeEnter = (el: Element) => {
   const elem = el as HTMLElement;
   elem.dataset.oldPaddingTop = elem.style.paddingTop;
@@ -73,6 +75,7 @@ const onAfterLeave = (el: Element) => {
   elem.style.opacity = '';
   elem.style.paddingTop = elem.dataset.oldPaddingTop || '';
   elem.style.paddingBottom = elem.dataset.oldPaddingBottom || '';
+  emit('after-leave');
 };
 const transitionHooks = computed(() => (props.disabled
   ? {}

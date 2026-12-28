@@ -212,10 +212,11 @@ const menuItems = computed<ActionMenuItem[]>(() => {
       <!-- 展开的工具详情：外部 ACP 工具去卡片壳轻量展示原始入参/结果，内置工具保留完整卡片 -->
       <CollapseTransition>
         <div v-if="expandable && expanded">
+          <div :class="isExternal ? 'h-1' : 'h-1.5'" aria-hidden="true" />
           <div
             v-if="isExternal"
             data-slot="process-external-tool-detail"
-            class="ml-5 mt-1 pl-3 border-l border-lx-border-subtle space-y-2 py-0.5"
+            class="ml-5 pl-3 border-l border-lx-border-subtle space-y-2 py-0.5"
           >
             <pre
               v-if="externalQuery"
@@ -240,7 +241,7 @@ const menuItems = computed<ActionMenuItem[]>(() => {
           <div
             v-else
             data-slot="process-tool-detail"
-            class="w-full rounded-2xl border overflow-hidden mt-1.5 border-lx-border-subtle bg-lx-surface shadow-xs transition-colors"
+            class="w-full rounded-2xl border overflow-hidden border-lx-border-subtle bg-lx-surface shadow-xs transition-colors"
           >
             <div class="px-4 py-2.5 flex items-center justify-between gap-3 text-lx-fs-md border-b border-lx-border-faint">
               <div class="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">

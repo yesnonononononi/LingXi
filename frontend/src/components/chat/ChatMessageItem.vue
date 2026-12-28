@@ -212,12 +212,13 @@
             data-testid="whole-process-status">{{ wholeProcessStatus }}</span>
         </button>
         <!-- 执行结束自动收束（processExpansion === null）直接切到收起态，避免上方过程区缩高带动刚升格的正文从下方冲入；用户手动点击仍保留平滑动画 -->
-        <CollapseTransition :disabled="processExpansion === null">
-          <div v-show="wholeProcessExpanded" class="mt-1 space-y-2.5" data-testid="whole-process-content">
+        <CollapseTransition :disabled="processExpansion === null" @after-leave="onWholeProcessAfterLeave">
+          <div v-show="wholeProcessExpanded" data-testid="whole-process-content">
+            <div class="pt-1 space-y-2.5">
             <template v-for="(part, partIndex) in processViews.parts"
               :key="part.kind === 'text' ? part.part.id : part.segment.id">
               <div v-if="part.kind === 'text'" class="w-full select-text" data-testid="process-text">
-                <MarkdownRenderer v-if="wholeProcessExpanded" :content="part.part.message.text" :is-dark="isDark" :process-text="true"
+                <MarkdownRenderer v-if="wholeProcessRendered" :content="part.part.message.text" :is-dark="isDark" :process-text="true"
                   :smooth-streaming="true"
                   :reveal-initial="props.message.turnState?.texts[part.part.id]?.complete === false"
                   :streaming="!!props.message.isThinking && !props.message.isSuspended && !props.message.isComplete" />
@@ -226,9 +227,9 @@
                 v-else
                 name="conversation.process.segment"
                 kind="single"
-                :owner="{ visible: wholeProcessExpanded, isDark, sessionId: props.sessionId }"
+                :owner="{ visible: wholeProcessRendered, isDark, sessionId: props.sessionId }"
               >
-                <ChatProcessSegment :visible="wholeProcessExpanded" :view="part" :sweep="part.sweep"
+                <ChatProcessSegment :visible="wholeProcessRendered" :view="part" :sweep="part.sweep"
                   :await-model="partIndex === awaitModelSegmentIndex" :message="props.message" :turn="props.turn"
                   :session-id="props.sessionId" :is-dark="isDark" />
               </SlotOutlet>
@@ -239,7 +240,7 @@
             <div v-if="!processParts.length && awaitModelResponse" class="text-lx-fs-md text-lx-muted" role="status">
               <span class="lx-sweep-text">{{ t('chat.message.awaitModelResponse') }}</span>
             </div>
-
+            </div>
           </div>
         </CollapseTransition>
       </div>
@@ -334,7 +335,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import {computed, inject, ref} from 'vue';
+import {computed, inject, ref, watch} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {
   ChatMessageActionsSlotProps,
@@ -704,43 +705,6 @@ const branchTitle = computed(() => {
   return t('chat.branch.action');
 });
 
-/** 一切执行终态判定：无论是正常完成（COMPLETED / isComplete 且无在跑动作）、失败还是取消。 */
-const isTerminalExecution = computed(() => {
-  if (isTerminalTurn.value) return true;
-  if (isTerminalTurnStatus(turnStatus.value)) return true;
-  if (props.message.isComplete === true && !isTurnRunning.value) return true;
-  return isMessageCompleted.value;
-});
-
-// 挂起和等待审批仍未结束，不能用实时输出状态决定收起；用户操作后保留其选择。
-const processExpansion = ref<boolean | null>(null);
-const hasBody = computed(() => Boolean(props.message.content || props.message.responseImageUrls?.length));
-/**
- * 最外层收束框显示时机扩大：正文到达后展示，且一切执行终态（无论有无正文）均须展示并支持收束。
- * 仅在执行中且正文尚未到达时保持不显示，让过程内容直接流式铺开。
- */
-const showWholeProcessToggle = computed(() => hasBody.value || isTerminalExecution.value);
-const wholeProcessExpanded = computed(() => !showWholeProcessToggle.value || (processExpansion.value ?? processIsOngoing.value));
-// 整组总览直接合并各段摘要，不再对全部 items 跑第二趟 summarizeProcess（每 token 省一趟）。
-const wholeProcessSummary = computed(() => processViews.value.totals);
-const wholeProcessStatus = computed(() => formatProcessStatus(wholeProcessSummary.value, { running: 'never' }));
-const wholeProcessLabel = computed(() => {
-  const ms = execSummary.value ? execSummary.value.elapsedMs : props.message.durationMs;
-  if (ms != null && ms > 0) {
-    return t('chat.message.workedFor', { duration: formatCompactDuration(ms) });
-  }
-  return t('chat.message.process');
-});
-
-
-/** 过程折叠区之外的互动卡片（映射为卡片展示数据；启用底部停靠时过滤掉已上浮的非 PLAN 未决卡）。 */
-const cardItems = computed<PromptCardEntry[]>(() => {
-  const items = processTimeline.value
-    .filter(item => item.type === 'prompt_card' && !!item.card)
-    .map(item => ({ id: item.id, responseId: item.responseId ?? undefined, card: toPromptCardData(item.card as NonNullable<ProcessTimelineItem['card']>) }));
-  return props.dockPendingInteractionCards ? items.filter(entry => !isDockedPendingCardEntry(entry)) : items;
-});
-
 /** 本条气泡是否已带**本条轮次的终态证据**（判据在 utils/turnRunning，组件只读它）。 */
 const terminalEvidence = computed(() => hasTerminalEvidence(props.message));
 
@@ -763,7 +727,6 @@ const processIsOngoing = computed(() => props.turn
   ? isActiveTurnStatus(turnStatus.value)
   : props.message.isComplete !== true && isTurnRunning.value);
 
-
 /** 该助手回答是否已完成会话生成（会话/响应结束时才展示底栏工具栏与状态） */
 const isMessageCompleted = computed(() => {
   // 1~6. 权威「仍在运行」判据集中收敛在 isTurnRunning（含思考中 / 显式未完成 / 轮次活跃 /
@@ -785,6 +748,60 @@ const isMessageCompleted = computed(() => {
   }
   // 7. 纯图片同样是有效回复，不能因正文为空而隐藏底栏。
   return !!(props.message.content || props.message.responseImageUrls?.length || props.message.toolCalls?.length);
+});
+
+/** 一切执行终态判定：无论是正常完成（COMPLETED / isComplete 且无在跑动作）、失败还是取消。 */
+const isTerminalExecution = computed(() => {
+  if (isTerminalTurn.value) return true;
+  if (isTerminalTurnStatus(turnStatus.value)) return true;
+  if (props.message.isComplete === true && !isTurnRunning.value) return true;
+  return isMessageCompleted.value;
+});
+
+// 挂起和等待审批仍未结束，不能用实时输出状态决定收起；用户操作后保留其选择。
+const processExpansion = ref<boolean | null>(null);
+const hasBody = computed(() => Boolean(props.message.content || props.message.responseImageUrls?.length));
+/**
+ * 最外层收束框显示时机扩大：正文到达后展示，且一切执行终态（无论有无正文）均须展示并支持收束。
+ * 仅在执行中且正文尚未到达时保持不显示，让过程内容直接流式铺开。
+ */
+const showWholeProcessToggle = computed(() => hasBody.value || isTerminalExecution.value);
+const wholeProcessExpanded = computed(() => !showWholeProcessToggle.value || (processExpansion.value ?? processIsOngoing.value));
+/**
+ * 收起动画进行中：手动收起（processExpansion 非 null）才走过渡，子树须保持挂载到 after-leave，
+ * 否则收起首帧内部同步卸载会让内容先消失、容器高度再缩到 0，表现为瞬塌。
+ * 自动收束（disabled，无动画）不置位，子树同步卸载。
+ *
+ * <p><b>置位/清除</b>：本 watch 置位，CollapseTransition 的 after-leave 清除；
+ * 清不掉时子树保持挂载但 display:none，下次展开/收起即复位，不影响可见行为。</p>
+ */
+const wholeProcessLeaving = ref(false);
+watch(wholeProcessExpanded, (expanded) => {
+  wholeProcessLeaving.value = !expanded && processExpansion.value !== null;
+});
+/** 子树挂载口径：展开即挂载，手动收起挂到动画结束；不得在 setup 期求值整条 computed 链。 */
+const wholeProcessRendered = computed(() => wholeProcessExpanded.value || wholeProcessLeaving.value);
+const onWholeProcessAfterLeave = (): void => {
+  wholeProcessLeaving.value = false;
+};
+// 整组总览直接合并各段摘要，不再对全部 items 跑第二趟 summarizeProcess（每 token 省一趟）。
+const wholeProcessSummary = computed(() => processViews.value.totals);
+const wholeProcessStatus = computed(() => formatProcessStatus(wholeProcessSummary.value, { running: 'never' }));
+const wholeProcessLabel = computed(() => {
+  const ms = execSummary.value ? execSummary.value.elapsedMs : props.message.durationMs;
+  if (ms != null && ms > 0) {
+    return t('chat.message.workedFor', { duration: formatCompactDuration(ms) });
+  }
+  return t('chat.message.process');
+});
+
+
+/** 过程折叠区之外的互动卡片（映射为卡片展示数据；启用底部停靠时过滤掉已上浮的非 PLAN 未决卡）。 */
+const cardItems = computed<PromptCardEntry[]>(() => {
+  const items = processTimeline.value
+    .filter(item => item.type === 'prompt_card' && !!item.card)
+    .map(item => ({ id: item.id, responseId: item.responseId ?? undefined, card: toPromptCardData(item.card as NonNullable<ProcessTimelineItem['card']>) }));
+  return props.dockPendingInteractionCards ? items.filter(entry => !isDockedPendingCardEntry(entry)) : items;
 });
 
 /**

@@ -468,8 +468,13 @@ test('整轮过程可折叠：历史默认收起，文本与分段一起隐藏�
   whole.props.onClick();
   await nextTick();
   assert.equal(content().style.display, 'none');
-  assert.equal(findAll(root, node => node.props?.['data-testid'] === 'process-segment-details').length, 0);
-  assert.equal(findAll(root, node => node.tag === 'markdown' && node.props.processText).length, 0);
+  // 手动收起走过渡动画：子树必须挂载到 CollapseTransition 的 after-leave，否则收起首帧内容先消失、
+  // 容器高度再缩到 0（高度瞬塌）。harness 里的 Transition / CollapseTransition 是桩，after-leave
+  // 不会触发，所以这里只能钉住「首帧不得同步卸载」这一半契约。
+  assert.equal(findAll(root, node => node.props?.['data-testid'] === 'process-segment-details').length, 1,
+    '手动收起首帧不得同步卸载过程细节');
+  assert.equal(findAll(root, node => node.tag === 'markdown' && node.props.processText).length, 2,
+    '手动收起首帧过程文本保持挂载');
   whole.props.onClick();
   await nextTick();
   assert.equal(segment.props['aria-expanded'], true, '整轮重新展开时保留分段的手动选择');
