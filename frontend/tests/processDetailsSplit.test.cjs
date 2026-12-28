@@ -58,7 +58,7 @@ function elementChildren(node) {
   return node.children.filter(child => child.tag !== '#comment' && child.tag !== '#text');
 }
 
-test('层级契约：details → div.space-y-2.5 → renderer 根元素（不再多包一层）', async t => {
+test('层级契约：details → div.space-y-1 → renderer 根元素（不再多包一层）', async t => {
   const root = await mountExpanded(t, messageWithRows());
   const details = find(root, node => node.props?.['data-testid'] === 'process-segment-details');
   assert.ok(details, '展开后必须有 process-segment-details');
@@ -66,14 +66,14 @@ test('层级契约：details → div.space-y-2.5 → renderer 根元素（不再
   const rowsContainer = elementChildren(details)[0];
   assert.ok(rowsContainer, 'details 下必须有编排层根元素');
   assert.equal(rowsContainer.tag, 'div');
-  assert.equal(rowsContainer.props.class, 'space-y-2.5', 'ProcessDetails 根 class 逐字保留');
+  assert.equal(rowsContainer.props.class, 'space-y-1', 'ProcessDetails 根 class 保持统一行间距');
 
   const rows = elementChildren(rowsContainer);
   assert.equal(rows.length, 3, '思考 / 委派工具行 / 读文件工具行各一行，且没有额外包裹层');
   // 字号统一走 `--lx-font-size-lg` 令牌（=13px，随字体缩放），renderer 根的 class 逐字保留。
   assert.equal(rows[0].props.class, 'text-lx-fs-lg space-y-1', '思考 renderer 根 class 逐字保留');
-  assert.equal(rows[1].props.class, 'w-full my-0.5', '委派工具走普通工具行渲染');
-  assert.equal(rows[2].props.class, 'w-full my-0.5', '工具行 renderer 根 class 逐字保留');
+  assert.equal(rows[1].props.class, 'w-full', '委派工具走普通工具行渲染');
+  assert.equal(rows[2].props.class, 'w-full', '工具行 renderer 根 class 不覆盖父容器行间距');
 });
 
 test('钩子契约：thinking-content / markdown / 工具行细节类名与文案都不变', async t => {

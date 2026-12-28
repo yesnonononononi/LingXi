@@ -233,7 +233,7 @@ export const messages: MessageSchema = {
         subAgent: '子代理',
         peek: '查看队员状态',
         terminate: '终止子代理',
-        think: '思考',
+        think: '深度思考',
         plan: '计划',
         // 同上：PLAN 分类标签只有「计划」，工具行另取「创建计划」
         planCreate: '创建计划',
@@ -848,7 +848,7 @@ export const messages: MessageSchema = {
       process: {
         separator: '、', moreOperations: '{names}等 {count} 类操作', moreTargets: '{targets}等 {count} 个目标',
         pending: '{count} 项待确认', unknown: '{count} 项状态未知', running: '{count} 项进行中',
-        thought: '思考',
+        thought: '深度思考',
       },
       checklist: {
         title: '任务清单', loadFailed: '任务清单加载失败，请重试', invalidData: '任务清单数据不完整，请刷新重试',
@@ -3307,7 +3307,7 @@ export const messages: MessageSchema = {
         subAgent: 'Sub-agent',
         peek: 'View teammate state',
         terminate: 'Terminate sub-agent',
-        think: 'Thinking',
+        think: 'Deep thinking',
         plan: 'Plan',
         // Same reason: the PLAN category label is just "Plan".
         planCreate: 'Create plan',
@@ -3923,7 +3923,7 @@ export const messages: MessageSchema = {
       process: {
         separator: ', ', moreOperations: '{names} ({count} operation types)', moreTargets: '{targets} ({count} targets)',
         pending: '{count} awaiting input', unknown: '{count} unknown', running: '{count} running',
-        thought: 'Thought',
+        thought: 'Deep thinking',
       },
       checklist: {
         title: 'Checklist', loadFailed: 'Could not load the checklist. Please retry.', invalidData: 'Checklist data is incomplete. Please refresh.',

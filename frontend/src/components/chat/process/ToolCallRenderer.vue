@@ -137,7 +137,7 @@ const menuItems = computed<ActionMenuItem[]>(() => {
   <div
     v-if="tool"
     data-slot="process-tool"
-    class="w-full my-0.5"
+    class="w-full"
     :data-tool-live="isLiveMount ? 'true' : undefined"
   >
     <!-- 普通工具调用 -->

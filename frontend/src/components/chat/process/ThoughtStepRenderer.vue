@@ -62,12 +62,32 @@ const toggle = (): void => {
       class="font-medium flex items-center gap-1.5 cursor-pointer transition select-none py-0.5 text-left text-lx-muted hover:text-lx-secondary"
     >
       <svg
-        :class="['w-3 h-3 transition-transform duration-200 shrink-0', isExpanded ? 'rotate-90' : '', isDark ? 'text-lx-primary' : 'text-lx-muted']"
+        :class="['w-3.5 h-3.5 transition-transform duration-200 shrink-0', isExpanded ? 'rotate-90' : '', isDark ? 'text-lx-primary' : 'text-lx-muted']"
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"
       >
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+      </svg>
+      <svg
+        class="lx-thinking-hourglass w-4 h-4 shrink-0"
+        :class="{ 'is-done': !isAnimating }"
+        viewBox="0 0 20 20"
+        fill="none"
+        data-testid="thinking-hourglass-icon"
+        aria-hidden="true"
+      >
+        <g class="lx-hourglass-body">
+          <path class="lx-hourglass-sand-top" d="M6.3 4.4 L13.7 4.4 L10 9.0 Z" />
+          <path class="lx-hourglass-sand-bottom" d="M10 11.4 L13.8 16.7 L6.2 16.7 Z" />
+          <path
+            class="lx-hourglass-frame"
+            d="M4.5 2.4 H15.5 M4.5 17.6 H15.5 M5.6 2.4 V4.8 C5.6 7.0 8.0 8.6 10 10 C8.0 11.4 5.6 13.0 5.6 15.2 V17.6 M14.4 2.4 V4.8 C14.4 7.0 12.0 8.6 10 10 C12.0 11.4 14.4 13.0 14.4 15.2 V17.6"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </g>
       </svg>
       <span
         class="tracking-wide"

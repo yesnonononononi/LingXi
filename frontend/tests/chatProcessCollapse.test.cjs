@@ -158,11 +158,11 @@ test('★ harness 金丝雀：过程区组件真实加载，桩掉即无节点',
   const hasThinkingBox = root => Boolean(find(root,
     node => String(node.props?.class ?? '').includes('thinking-content')));
   const hasToolRow = root => Boolean(find(root,
-    node => String(node.props?.class ?? '').includes('w-full my-0.5')));
+    node => node.props?.['data-slot'] === 'process-tool'));
 
   const root = await mountExpanded(t, canary);
   assert.ok(hasThinkingBox(root), '真实 ProcessDetails 才会渲染思考贴底框（.thinking-content）');
-  assert.ok(hasToolRow(root), '真实 ProcessDetails 才会渲染工具行（w-full my-0.5）');
+  assert.ok(hasToolRow(root), '真实 ProcessDetails 才会渲染工具行（data-slot="process-tool"）');
   assert.match(text(root), /金丝雀思考正文/, '思考正文必须真实渲染（MarkdownRenderer 拿到的 content）');
 
   // 反证：把 ProcessDetails 显式桩掉后，同样的断言必须落空 —— 金丝雀对「被吞成空壳」敏感。
@@ -772,7 +772,7 @@ test('分段呈现：摘要行两段都在，运行段展示最新一步，收�
  * 排版必须由 `v-if="preview"` 兜住 —— 空白思考正文不得渲染出撑宽 / 撑高的空预览槽，
  * 但标题仍然要在。</p>
  */
-test('实时纯思考段：标题回落「思考」，空预览不渲染预览槽', async t => {
+test('实时纯思考段：标题回落「深度思考」，空预览不渲染预览槽', async t => {
   const answer = message({ isComplete: false, isThinking: true, content: '', aiMessages: [],
     thoughtSteps: [{ id: 'th1', order: 0, title: '思考', content: '   \n  ', status: 'running' }] });
   const root = mount(t, answer);
@@ -780,7 +780,7 @@ test('实时纯思考段：标题回落「思考」，空预览不渲染预览�
   assert.ok(segment, '只有思考也必须有一段过程段，摘要行才有落点');
   assert.equal(segment.props['data-process-mode'], 'live', '段未收尾且整轮进行中，必须实时一步');
   const title = () => find(segment, node => node.props?.['data-testid'] === 'process-segment-title');
-  assert.equal(text(title()), '思考', '无工具的实时段标题必须是「思考」，不能是空串');
+  assert.equal(text(title()), '深度思考', '无工具的实时段标题必须是「深度思考」，不能是空串');
   assert.equal(findAll(segment, node => node.props?.['data-testid'] === 'process-segment-preview').length, 0,
     '预览为空时不渲染预览槽，摘要行不得被空槽撑宽（也不会塌成只剩箭头）');
   assert.ok(find(segment, node => node.props?.['data-testid'] === 'process-segment-toggle'),
@@ -790,7 +790,7 @@ test('实时纯思考段：标题回落「思考」，空预览不渲染预览�
   // 思考正文长出内容后，预览回到 text 排版并与标题并存。
   answer.thoughtSteps[0].content = '正在核对配置';
   await nextTick();
-  assert.equal(text(title()), '思考', '预览到位后标题仍是最新一步的类别名');
+  assert.equal(text(title()), '深度思考', '预览到位后标题仍是最新一步的类别名');
   assert.match(text(find(segment, node => node.props?.['data-testid'] === 'process-segment-preview')),
     /正在核对配置/, '实时预览取最新一步正文');
 });

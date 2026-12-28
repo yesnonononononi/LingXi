@@ -53,10 +53,10 @@ test('重复工具名只算一类，恰好到阈值时不出现「等」', async
   assert.equal(formatProcessHeadline(exact).title, '执行命令、读取文件、编辑文件');
 });
 
-test('空摘要退到「思考」，预览与状态为空', async () => {
+test('空摘要退到「深度思考」，预览与状态为空', async () => {
   await useLocale('zh-CN');
   const headline = formatProcessHeadline(summary());
-  assert.equal(headline.title, '思考');
+  assert.equal(headline.title, '深度思考');
   assert.equal(headline.preview, '');
   assert.equal(headline.previewKind, 'none');
   assert.equal(headline.status, '');
@@ -66,7 +66,7 @@ test('流式态预览取思考正文尾部并压缩空白', async () => {
   await useLocale('zh-CN');
   const content = `开头${'x'.repeat(400)}  \n\t 收尾标记 `;
   const headline = formatProcessHeadline(summary({ latest: thoughtItem('s1', content) }), { active: true });
-  assert.equal(headline.title, '思考');
+  assert.equal(headline.title, '深度思考');
   assert.equal(headline.previewKind, 'text');
   assert.ok(headline.preview.endsWith('收尾标记'), headline.preview);
   assert.ok(!headline.preview.includes('开头'), '只保留尾部，不能从头部取');
@@ -133,8 +133,8 @@ test('英文语言下阈值文案与分隔符同步切换', async () => {
   assert.equal(formatProcessHeadline(full).title, 'Command, Edit file, Read file (4 operation types)');
   assert.equal(formatProcessHeadline(full).preview, 'a.ts, b.ts, c.ts (4 targets)');
   assert.equal(formatProcessStatus(summary({ pendingCount: 2 })), '2 awaiting input');
-  assert.equal(formatProcessHeadline(summary()).title, 'Thought');
-  assert.equal(formatProcessHeadline(summary(), { active: true }).title, 'Thinking');
+  assert.equal(formatProcessHeadline(summary()).title, 'Deep thinking');
+  assert.equal(formatProcessHeadline(summary(), { active: true }).title, 'Deep thinking');
   await useLocale('zh-CN');
 });
 

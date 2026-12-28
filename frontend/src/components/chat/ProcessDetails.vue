@@ -139,7 +139,7 @@ const rows = computed<ProcessRow[]>(() => props.items.map(item => {
 </script>
 
 <template>
-<div class="space-y-2.5">
+<div class="space-y-1">
   <template v-for="row in rows" :key="row.key">
     <SlotOutlet v-if="row.slotName" :name="row.slotName" kind="single" :owner="row.props">
       <component :is="row.component" v-bind="row.props" />

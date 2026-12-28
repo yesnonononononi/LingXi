@@ -101,12 +101,99 @@ html[data-tool-row-motion="none"] [data-slot="process-tool"][data-tool-live="tru
   will-change: auto;
 }
 
+/* 7. 深度思考：极简沙漏（Loading 翻转流沙 → 完成态丝滑过渡至沙粒落定） */
+@keyframes lx-hourglass-flip {
+  0%, 42% {
+    transform: rotate(0deg);
+  }
+  58%, 100% {
+    transform: rotate(180deg);
+  }
+}
+
+@keyframes lx-hourglass-sand-top {
+  0%, 10% {
+    transform: scaleY(1);
+    opacity: 0.85;
+  }
+  42%, 100% {
+    transform: scaleY(0.15);
+    opacity: 0.25;
+  }
+}
+
+@keyframes lx-hourglass-sand-bottom {
+  0%, 10% {
+    transform: scaleY(0.2);
+    opacity: 0.3;
+  }
+  42%, 100% {
+    transform: scaleY(1);
+    opacity: 0.9;
+  }
+}
+
+.lx-thinking-hourglass {
+  display: inline-block;
+  overflow: visible;
+}
+
+.lx-thinking-hourglass .lx-hourglass-body {
+  transform-origin: 10px 10px;
+  animation: lx-hourglass-flip 2.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lx-thinking-hourglass .lx-hourglass-frame {
+  stroke: var(--lx-text-primary);
+  transition: stroke 320ms ease;
+}
+
+.lx-thinking-hourglass .lx-hourglass-sand-top {
+  fill: var(--lx-text-primary);
+  transform-origin: 10px 9px;
+  animation: lx-hourglass-sand-top 2.4s ease-in-out infinite;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease;
+}
+
+.lx-thinking-hourglass .lx-hourglass-sand-bottom {
+  fill: var(--lx-text-primary);
+  transform-origin: 10px 16.7px;
+  animation: lx-hourglass-sand-bottom 2.4s ease-in-out infinite;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), fill 320ms ease, opacity 320ms ease;
+}
+
+.lx-thinking-hourglass.is-done .lx-hourglass-body {
+  animation: none;
+  transform: rotate(0deg);
+}
+
+.lx-thinking-hourglass.is-done .lx-hourglass-frame {
+  stroke: var(--lx-text-muted);
+}
+
+.lx-thinking-hourglass.is-done .lx-hourglass-sand-top {
+  animation: none;
+  transform: scaleY(0);
+  opacity: 0;
+}
+
+.lx-thinking-hourglass.is-done .lx-hourglass-sand-bottom {
+  animation: none;
+  transform: scaleY(1);
+  fill: var(--lx-text-muted);
+  opacity: 0.85;
+}
+
 /* 用户开启减弱动态效果时自动平滑优雅降级 */
 @media (prefers-reduced-motion: reduce) {
   .codex-text-arrival,
   .animate-blur-in,
   .stream-thinking-content.is-running,
-  [data-slot="process-tool"][data-tool-live="true"] {
+  [data-slot="process-tool"][data-tool-live="true"],
+  .lx-thinking-hourglass .lx-hourglass-body,
+  .lx-thinking-hourglass .lx-hourglass-sand-top,
+  .lx-thinking-hourglass .lx-hourglass-sand-bottom {
     animation: none !important;
     filter: none !important;
   }

@@ -524,7 +524,7 @@ test('段内仍有在跑步骤时不替换：此刻是「在动」不是「在�
   // 标题行照常显示（最新一步），不得被替换成等待文案
   const title = harness.find(segments[0]!, node => node.props['data-testid'] === 'process-segment-title');
   assert.ok(title, '段内仍在跑时标题行必须照常显示');
-  assert.equal(nodeText(title!), '思考', '纯思考段的标题必须保留「思考」，不得被等待文案盖掉');
+  assert.equal(nodeText(title!), '深度思考', '纯思考段的标题必须保留「深度思考」，不得被等待文案盖掉');
 });
 
 /**
