@@ -107,6 +107,13 @@ public class ChatTurnVO {
      */
     private String errorReason;
 
+    /**
+     * 面向用户的轮次提示（保留输入、外部代理会话重建等），成功轮次也要渲染。
+     *
+     * <p>与 {@link #errorReason} 分列：提示与失败原因展示条件不同，共列就只能靠文本标记切分。</p>
+     */
+    private String notice;
+
     /** 已历时毫秒（含暂停与等待审批）；{@code startedAt} 为空时为 null。 */
     @JsonSerialize(using = PlainLongSerializer.class)
     private Long elapsedMs;

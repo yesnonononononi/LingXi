@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
@@ -42,7 +43,9 @@ class InputNoticeReporterTest {
         verify(turns).updateById(turn, 10L);
         verify(executions).save(any());
         assertTrue(turn.getErrorReason().contains("原始失败原因"));
-        assertTrue(turn.getErrorReason().contains(InputNoticeReporter.PREFIX));
+        // 提示必须落在独立列：它要在成功轮次也能说，与失败原因共列就只能靠文本标记切分。
+        assertEquals(InputNoticeReporter.PREFIX + "执行失败；请在原会话中主动继续。", turn.getNotice());
+        assertFalse(turn.getErrorReason().contains(InputNoticeReporter.PREFIX));
         assertEquals(ExecutionState.FAILED, execution.getExecutionState());
     }
 }

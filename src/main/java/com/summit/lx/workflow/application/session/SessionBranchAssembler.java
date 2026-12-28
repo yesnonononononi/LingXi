@@ -144,6 +144,7 @@ public class SessionBranchAssembler {
                     .startedAt(turn.getStartedAt())
                     .completedAt(terminal ? turn.getCompletedAt() : Instant.now())
                     .errorReason(turn.getErrorReason())
+                    .notice(turn.getNotice())
                     // 正文锚点随分叉原样带走：副本里消息的 responseId 不变，丢了锚点会让
                     // 「提醒轮回复抢正文」的老毛病在分叉会话里复现。
                     .bodyAnchorResponseId(turn.getBodyAnchorResponseId())

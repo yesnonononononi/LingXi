@@ -643,6 +643,8 @@ export interface ChatTurn {
   status: 'ACCEPTED' | 'RUNNING' | 'WAITING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
   /** 面向用户的失败原因；仅 status=FAILED 时有值，其余为 null */
   errorReason?: string | null;
+  /** 面向用户的轮次提示（如保留输入、外部代理会话重建）；与失败原因分列，成功轮次也会渲染 */
+  notice?: string | null;
   /** 模型名；可能为 null（未采集）—— 为空时展示层隐藏模型项 */
   modelName?: string | null;
   /** 模型提供方；可能为 null */

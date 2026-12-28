@@ -105,6 +105,10 @@ public class ChatTurnPO {
     @TableField(value = "error_reason", jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
     private String errorReason;
 
+    /** 面向用户的轮次提示（保留输入、外部代理会话重建等）；成功轮次也渲染。 */
+    @TableField(value = "notice", jdbcType = JdbcType.CLOB, typeHandler = LargeTextTypeHandler.class)
+    private String notice;
+
     /** 本轮正文锚定的模型响应身份；NULL = 未锚定（按「数值最大的响应」推断）。 */
     @TableField("body_anchor_response_id")
     private String bodyAnchorResponseId;

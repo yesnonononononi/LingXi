@@ -14,7 +14,7 @@ export interface ExecutionNoticeState {
   cancelled?: boolean;
   /** 气泡上的失败标记。 */
   failed?: boolean;
-  /** 失败原因全文（已剥离「待处理输入已保留：」尾巴）；非失败态恒为 ''。 */
+  /** 失败原因全文（轮次提示已单列于 {@code turn.notice}，这里只承载失败原因）；非失败态恒为 ''。 */
   errorReason: string;
 }
 

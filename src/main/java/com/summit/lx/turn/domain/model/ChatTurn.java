@@ -72,6 +72,13 @@ public class ChatTurn {
      */
     private String errorReason;
     /**
+     * 面向用户的轮次提示（保留输入、外部代理会话重建等）。
+     *
+     * <p>与 {@link #errorReason} 分列：提示在成功轮次也要说，失败原因只在 {@code FAILED} 时渲染。
+     * 共列存放就只能靠展示层按标记切文本，切错一个字提示就没了。</p>
+     */
+    private String notice;
+    /**
      * 本轮正文锚定的模型响应身份；{@code null} = 未锚定，正文按「数值最大的模型响应」推断。
      *
      * <p><b>为什么要有这条事实</b>：正文归属靠结构推断（无工具请求 + 收尾响应 + 轮次完成），
@@ -214,10 +221,9 @@ public class ChatTurn {
     }
 
     /**
-     * 记下一条面向用户的轮次提示：与失败原因共用 {@code errorReason} 列，展示层按标记分段渲染。
+     * 记下一条面向用户的轮次提示。
      *
-     * <p>提示以自身标记开头（如 {@code 待处理输入已保留：}），同标记的旧提示被本次替换而不再堆叠，
-     * 失败原因与其它提示保持原样。</p>
+     * <p>提示以自身标记开头（如 {@code 待处理输入已保留：}），同标记的旧提示被本次替换而不再堆叠。</p>
      *
      * @param notice 含标记的完整提示文案
      */
@@ -225,10 +231,10 @@ public class ChatTurn {
         if (notice == null || notice.isBlank()) return;
         int colon = notice.indexOf('：');
         String marker = colon < 0 ? notice : notice.substring(0, colon + 1);
-        String original = errorReason == null ? "" : errorReason;
+        String original = this.notice == null ? "" : this.notice;
         int at = original.indexOf(marker);
         if (at >= 0) original = original.substring(0, at).stripTrailing();
-        errorReason = original.isBlank() ? notice : original + "\n" + notice;
+        this.notice = original.isBlank() ? notice : original + "\n" + notice;
     }
 
 

@@ -400,18 +400,6 @@ import {sessionAttachmentUrl} from '../../services/draft';
 import {mediaUrl} from '../../utils/apiToken';
 import {MESSAGE_ID_ATTR, MESSAGE_ROLE_ATTR} from '../../utils/contextMenu';
 
-/**
- * 轮次提示的标记：与失败原因共用轮次摘要的 errorReason 列，后端按标记写入，
- * 展示层只认这些标记行 —— 未命中的文本仍是失败原因，不当提示渲染。
- */
-const NOTICE_MARKERS = ['待处理输入已保留：', '外部代理会话已重建：'];
-
-/** 去掉提示行，只留失败原因正文。 */
-const stripNotices = (raw: string): string => {
-  const cuts = NOTICE_MARKERS.map(marker => raw.indexOf(marker)).filter(at => at >= 0);
-  return (cuts.length ? raw.slice(0, Math.min(...cuts)) : raw).trim();
-};
-
 const props = defineProps<{
   message: ChatMessage;
   taskRecipientName?: string;
@@ -872,12 +860,10 @@ const displayDuration = computed(() => {
 });
 
 const tokenUsage = computed(() => resolveTokenUsage(execSummary.value, props.message));
-// 主动暂停没有完成工具条，保留输入的提示须单独显示。
+// 轮次提示单独成列：保留输入、外部代理会话重建等，成功轮次也要显示。
 const turnNotices = computed(() => {
-  const reason = execSummary.value?.errorReason || '';
-  return reason.split('\n')
-      .map(line => line.trim())
-      .filter(line => NOTICE_MARKERS.some(marker => line.startsWith(marker)));
+  const notice = execSummary.value?.notice || '';
+  return notice.split('\n').map(line => line.trim()).filter(Boolean);
 });
 /**
  * 执行状态展示（仅摘要存在时展示）；进行中/失败/终态用不同配色，失败附带原因全文。
@@ -896,7 +882,7 @@ const execStatusMeta = computed(() => {
     text: turnStatusLabel(status),
     running: isActiveTurnStatus(status),
     failed,
-    errorReason: failed ? stripNotices(e.errorReason || '') : ''
+    errorReason: failed ? (e.errorReason || '').trim() : ''
   };
 });
 
@@ -908,7 +894,7 @@ const execStatusMeta = computed(() => {
  */
 const executionNotice = computed(() => {
   const reason = execStatusMeta.value?.errorReason
-    || stripNotices(props.message.sendError || '');
+    || (props.message.sendError || '').trim();
   return resolveExecutionNotice({
     status: turnStatus.value,
     cancelled: props.message.cancelled === true,

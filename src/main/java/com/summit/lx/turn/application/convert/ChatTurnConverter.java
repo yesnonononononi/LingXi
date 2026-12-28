@@ -42,6 +42,7 @@ public class ChatTurnConverter {
                 .startedAt(turn.getStartedAt())
                 .completedAt(turn.getCompletedAt())
                 .errorReason(turn.getErrorReason())
+                .notice(turn.getNotice())
                 .elapsedMs(elapsedMillis(turn, now))
                 .build();
     }
