@@ -23,16 +23,10 @@ public class SessionBranchValidator {
     @Autowired
     public SessionBranchValidator(SessionAggregateService sessionAggregateService,
                                   ChatTurnService chatTurnService,
-                                  @Autowired(required = false) SessionExternalAgentResolver externalAgentResolver) {
+                                  SessionExternalAgentResolver externalAgentResolver) {
         this.sessionAggregateService = sessionAggregateService;
         this.chatTurnService = chatTurnService;
         this.externalAgentResolver = externalAgentResolver;
-    }
-
-    /** 兼容旧单测构造器。 */
-    public SessionBranchValidator(SessionAggregateService sessionAggregateService,
-                                  ChatTurnService chatTurnService) {
-        this(sessionAggregateService, chatTurnService, null);
     }
 
     /**
@@ -60,7 +54,7 @@ public class SessionBranchValidator {
         throwIf(!sessionId.equals(branchPoint.getSessionId()), "分叉轮次不属于该会话");
         throwIf(branchPoint.getStatus() == null || !branchPoint.getStatus().isTerminal(),
                 "这一轮还没有结束，等它完成后才能分叉");
-        if (externalAgentResolver != null && externalAgentResolver.isExternalSession(session)) {
+        if (externalAgentResolver.isExternalSession(session)) {
             Long latestTurnId = chatTurnService.findLatestTurnId(sessionId).orElse(null);
             throwIf(latestTurnId != null && !Objects.equals(latestTurnId, turnId),
                     "外部 ACP 会话仅支持从最新一轮分叉");

@@ -165,8 +165,11 @@ public interface ChatTurnService {
      */
     List<ChatTurn> findUpTo(long sessionId, long turnId);
 
-    /** 取该会话最新一轮的主键 ID；尚无轮次时返回空。 */
-    default Optional<Long> findLatestTurnId(long sessionId) {
-        return Optional.empty();
-    }
+    /**
+     * 取该会话最新一轮的主键 ID；尚无轮次时返回空。
+     *
+     * <p>外部 ACP 会话「仅允许从最新一轮分叉」的门禁靠它定界，默认空实现会让门禁静默失效，
+     * 所以它必须是实现方必选项。</p>
+     */
+    Optional<Long> findLatestTurnId(long sessionId);
 }

@@ -6,6 +6,7 @@ import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.agent.domain.repository.AgentRepository;
 import com.summit.lx.execution.application.service.ExecutionQueryService;
 import com.summit.lx.session.application.service.SessionAggregateService;
+import com.summit.lx.session.application.service.SessionExternalAgentResolver;
 import com.summit.lx.session.application.service.SessionMessageQueryService;
 import com.summit.lx.session.application.service.TurnViewService;
 import com.summit.lx.session.application.service.impl.SessionServiceImpl;
@@ -35,6 +36,7 @@ class ExternalSessionBindingGuardTest {
 
     private static final long LOCAL_AGENT_ID = 1L;
     private static final long EXTERNAL_AGENT_ID = 2L;
+    private static final long OTHER_LOCAL_AGENT_ID = 3L;
 
     private SessionAggregateService aggregate;
     private SessionRepository sessionRepository;
@@ -53,15 +55,20 @@ class ExternalSessionBindingGuardTest {
                 .kind(AgentKind.SYSTEM).builtinKey("default").build();
         Agent externalAgent = Agent.builder().id(EXTERNAL_AGENT_ID).name("Codex")
                 .kind(AgentKind.EXTERNAL).externalPeerKey("codex").build();
+        Agent otherLocalAgent = Agent.builder().id(OTHER_LOCAL_AGENT_ID).name("另一个本地智能体")
+                .kind(AgentKind.SYSTEM).builtinKey("other").build();
         when(agentRepository.requireDefault()).thenReturn(localAgent);
         when(agentRepository.findById(LOCAL_AGENT_ID)).thenReturn(Optional.of(localAgent));
         when(agentRepository.findById(EXTERNAL_AGENT_ID)).thenReturn(Optional.of(externalAgent));
-        when(agentRepository.findList(any())).thenReturn(List.of(localAgent, externalAgent));
+        when(agentRepository.findById(OTHER_LOCAL_AGENT_ID)).thenReturn(Optional.of(otherLocalAgent));
+        when(agentRepository.findList(any())).thenReturn(List.of(localAgent, externalAgent, otherLocalAgent));
 
+        TeamService teamService = mock(TeamService.class);
         service = new SessionServiceImpl(
                 aggregate, sessionRepository, mock(SessionMessageQueryService.class),
-                executionQueryService, mock(TeamService.class), agentRepository,
-                mock(ChatTurnService.class), mock(ChatTurnConverter.class), mock(TurnViewService.class));
+                executionQueryService, teamService, agentRepository,
+                mock(ChatTurnService.class), mock(ChatTurnConverter.class), mock(TurnViewService.class),
+                new SessionExternalAgentResolver(agentRepository, teamService, null));
     }
 
     @Test
@@ -118,6 +125,30 @@ class ExternalSessionBindingGuardTest {
         assertThrows(ClientException.class, () ->
                 service.updateExecutionBinding(13L, new SessionExecutionBinding(null, EXTERNAL_AGENT_ID)));
         verify(aggregate, never()).rebindExecutionBinding(any(), any());
+    }
+
+    @Test
+    void promotedExternalSessionAllowsUnchangedBinding() {
+        Session promotedExternal = Session.builder().id(15L).name("已开聊外部会话").draftKey(null)
+                .executorAgentId(EXTERNAL_AGENT_ID).build();
+        when(aggregate.requireOwned(15L)).thenReturn(promotedExternal);
+
+        service.updateExecutionBinding(15L, new SessionExecutionBinding(null, EXTERNAL_AGENT_ID));
+
+        verify(aggregate).rebindExecutionBinding(eq(promotedExternal),
+                eq(new SessionExecutionBinding(null, EXTERNAL_AGENT_ID)));
+    }
+
+    @Test
+    void promotedLocalSessionStillAllowsSwitchingBetweenLocalAgents() {
+        Session promotedLocal = Session.builder().id(14L).name("已开聊本地会话").draftKey(null)
+                .executorAgentId(LOCAL_AGENT_ID).build();
+        when(aggregate.requireOwned(14L)).thenReturn(promotedLocal);
+
+        service.updateExecutionBinding(14L, new SessionExecutionBinding(null, OTHER_LOCAL_AGENT_ID));
+
+        verify(aggregate).rebindExecutionBinding(eq(promotedLocal),
+                eq(new SessionExecutionBinding(null, OTHER_LOCAL_AGENT_ID)));
     }
 
     @Test

@@ -125,7 +125,8 @@ class SessionMessagesBlockViewsTest {
         sessionService = new SessionServiceImpl(
                 aggregateService, mock(SessionRepository.class),
                 queryService, mock(ExecutionQueryService.class), mock(TeamService.class),
-                mock(AgentRepository.class), chatTurnService, new ChatTurnConverter(), turnViewService);
+                mock(AgentRepository.class), chatTurnService, new ChatTurnConverter(), turnViewService,
+                mock(com.summit.lx.session.application.service.SessionExternalAgentResolver.class));
 
         toolCallRepository.save(completedCall("call-a1"));
         toolCallRepository.save(runningCall("call-b1"));
@@ -195,8 +196,9 @@ class SessionMessagesBlockViewsTest {
     }
 
     private void stubPage() {
-        when(aggregateService.requireOwned(SESSION_ID)).thenReturn(
-                Session.builder().id(SESSION_ID).rootSessionId(0L).historyRevision(1L).build());
+        Session owned = Session.builder().id(SESSION_ID).rootSessionId(0L).historyRevision(1L).build();
+        when(aggregateService.requireOwned(SESSION_ID)).thenReturn(owned);
+        when(aggregateService.historyRevisionOwner(owned)).thenReturn(owned);
         // 当页：两轮各含 USER / AI / TOOL（第二轮的目标工具尚未落库），外加一条孤儿 TOOL 行。
         when(aggregateService.messageSlice(SESSION_ID, null, 50)).thenReturn(new CursorResult<>(List.of(
                 userRow(1L, TURN_A, "问题甲"),

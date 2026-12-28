@@ -81,7 +81,8 @@ class SessionListOrderingTest {
         service = new SessionServiceImpl(aggregate, repository,
                 mock(SessionMessageQueryService.class), new ExecutionQueryServiceImpl(new ExecutionRepositoryImpl(executions)),
                 mock(TeamService.class), mock(AgentRepository.class), mock(ChatTurnService.class),
-                new ChatTurnConverter(), mock(TurnViewService.class));
+                new ChatTurnConverter(), mock(TurnViewService.class),
+                mock(com.summit.lx.session.application.service.SessionExternalAgentResolver.class));
         mvc = MockMvcBuilders.standaloneSetup(new SessionController(service, mock(SessionBootstrapService.class),
                         mock(SessionDraftService.class), mock(SessionAttachmentService.class)))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(new JsonConfig().objectMapper())).build();

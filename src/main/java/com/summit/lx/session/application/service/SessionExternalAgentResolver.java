@@ -5,11 +5,13 @@ import com.summit.lx.acp.domain.AcpPeer;
 import com.summit.lx.agent.domain.model.Agent;
 import com.summit.lx.agent.domain.repository.AgentRepository;
 import com.summit.lx.session.domain.model.Session;
+import com.summit.lx.session.domain.model.SessionExecutionBinding;
 import com.summit.lx.team.application.service.TeamService;
 import com.summit.lx.team.application.vo.TeamVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -62,6 +64,27 @@ public class SessionExternalAgentResolver {
     /** 判定一组执行绑定是否由外部 ACP 智能体驱动。 */
     public boolean isExternalBinding(Long teamId, Long executorAgentId) {
         return resolveEffectiveAgent(teamId, executorAgentId).map(Agent::isExternal).orElse(false);
+    }
+
+    /**
+     * 换绑门禁：正式会话（非草稿）涉及外部 ACP 的换绑一律拒结。
+     *
+     * <p>外部 ACP 的远端上下文按 (会话, 节点) 绑定，原地换驱动会让会话揣着别人的远端历史；
+     * 草稿尚无远端指针，可以自由切换。同值换绑（下拉重复选同一个）不拦。</p>
+     */
+    public void requireBindingSwitchAllowed(Session session, SessionExecutionBinding target) {
+        if (session == null || target == null || session.getDraftKey() != null) {
+            return;
+        }
+        boolean unchanged = Objects.equals(session.getTeamId(), target.teamId())
+                && Objects.equals(session.getExecutorAgentId(), target.executorAgentId());
+        if (unchanged) {
+            return;
+        }
+        if (isExternalBinding(session.getTeamId(), session.getExecutorAgentId())
+                || isExternalBinding(target.teamId(), target.executorAgentId())) {
+            throw new com.summit.lx.shared.exception.ClientException("外部 ACP 会话绑定独立上下文，请新建会话切换智能体");
+        }
     }
 
     /**

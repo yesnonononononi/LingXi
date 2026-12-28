@@ -9,6 +9,7 @@ import com.summit.lx.execution.application.service.ExecutionQueryService;
 import com.summit.lx.execution.domain.model.ExecutionStatus;
 import com.summit.lx.session.application.command.SessionCommand;
 import com.summit.lx.session.application.service.SessionAggregateService;
+import com.summit.lx.session.application.service.SessionExternalAgentResolver;
 import com.summit.lx.session.application.service.SessionMessageQueryService;
 import com.summit.lx.session.application.service.SessionService;
 import com.summit.lx.session.application.service.TurnViewService;
@@ -67,6 +68,8 @@ public class SessionServiceImpl implements SessionService {
     private final ChatTurnConverter chatTurnConverter;
     /** 轮次 Block 视图装配：历史与实时共用同一口径（见 TurnViewService 类注释）。 */
     private final TurnViewService turnViewService;
+    /** 执行体归属判定：能否换绑、是不是外部 ACP 会话，只认它一份判据。 */
+    private final SessionExternalAgentResolver externalAgentResolver;
 
     @Override
     public Result<List<SessionVO>> applicationStates() {
@@ -157,33 +160,9 @@ public class SessionServiceImpl implements SessionService {
         if (binding.teamId() != null) requireTeam(binding.teamId());
         SessionExecutionBinding normalized = new SessionExecutionBinding(binding.teamId(),
                 resolveExecutorAgentId(binding.executorAgentId()));
-        boolean unchanged = Objects.equals(session.getTeamId(), normalized.teamId())
-                && Objects.equals(session.getExecutorAgentId(), normalized.executorAgentId());
-        if (!unchanged && session.getDraftKey() == null) {
-            // 正式会话（首条消息已转正、或分叉/侧栏/定时任务会话）：外部 ACP 绑定独立远端上下文，禁止原地跨驱动换绑。
-            boolean currentExternal = isExternalBinding(session.getTeamId(), session.getExecutorAgentId());
-            boolean targetExternal = isExternalBinding(normalized.teamId(), normalized.executorAgentId());
-            if (currentExternal || targetExternal) {
-                throw new ClientException("外部 ACP 会话绑定独立上下文，请新建会话切换智能体");
-            }
-        }
+        externalAgentResolver.requireBindingSwitchAllowed(session, normalized);
         sessionAggregateService.rebindExecutionBinding(session, normalized);
         return findById(sessionId);
-    }
-
-    /** 判定一组执行绑定是否落到外部 ACP 智能体（团队取指挥者，单聊取 executorAgentId）。 */
-    private boolean isExternalBinding(Long teamId, Long executorAgentId) {
-        Long effectiveAgentId = executorAgentId;
-        if (teamId != null) {
-            TeamVO team = teamService.findById(teamId).getData();
-            if (team != null && team.getCommanderAgentId() != null) {
-                effectiveAgentId = team.getCommanderAgentId();
-            }
-        }
-        if (effectiveAgentId == null) {
-            return false;
-        }
-        return agentRepository.findById(effectiveAgentId).map(Agent::isExternal).orElse(false);
     }
 
     /**

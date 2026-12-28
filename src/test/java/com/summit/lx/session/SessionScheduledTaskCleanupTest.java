@@ -34,7 +34,8 @@ class SessionScheduledTaskCleanupTest {
             mock(AgentRepository.class),
             mock(ChatTurnService.class),
             mock(ChatTurnConverter.class),
-            mock(TurnViewService.class));
+            mock(TurnViewService.class),
+            mock(com.summit.lx.session.application.service.SessionExternalAgentResolver.class));
 
     @Test
     @DisplayName("按任务删除审计会话：该任务下的每条根会话都要删")

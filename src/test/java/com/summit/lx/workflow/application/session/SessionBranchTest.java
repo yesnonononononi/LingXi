@@ -153,7 +153,8 @@ class SessionBranchTest {
         aggregate = new SessionAggregateService(sessionRepository, messageRepository, turnRepository,
                 mock(SessionExecutionGuard.class), mock(SessionNodeDeletion.class),
                 mock(ApplicationEventPublisher.class));
-        validator = new SessionBranchValidator(aggregate, new ChatTurnServiceImpl(turnRepository));
+        validator = new SessionBranchValidator(aggregate, new ChatTurnServiceImpl(turnRepository),
+                mock(com.summit.lx.session.application.service.SessionExternalAgentResolver.class));
         branchService = branchService(validator);
 
         insertSession(SOURCE_SESSION, "原会话", 7L);

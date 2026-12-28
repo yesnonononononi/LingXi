@@ -333,6 +333,11 @@ class SuccessTerminalGateTest {
         }
 
         @Override
+        public java.util.Optional<Long> findLatestTurnId(long sessionId) {
+            return delegate.findLatestTurnId(sessionId);
+        }
+
+        @Override
         public int reapOrphans() {
             return delegate.reapOrphans();
         }

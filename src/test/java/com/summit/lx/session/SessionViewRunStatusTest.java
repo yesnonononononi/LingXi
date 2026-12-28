@@ -45,7 +45,8 @@ class SessionViewRunStatusTest {
             executionQueryService,
             mock(com.summit.lx.team.application.service.TeamService.class),
             mock(AgentRepository.class),
-            mock(ChatTurnService.class), new ChatTurnConverter(), mock(TurnViewService.class));
+            mock(ChatTurnService.class), new ChatTurnConverter(), mock(TurnViewService.class),
+            mock(com.summit.lx.session.application.service.SessionExternalAgentResolver.class));
 
     @Test
     @DisplayName("tree 出参组合：无执行→IDLE、RUNNING、SUSPENDED、完成后→IDLE+COMPLETED")

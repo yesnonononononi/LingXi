@@ -60,7 +60,8 @@ class SessionInitializeStatusTest {
         return new SessionServiceImpl(aggregate,
                 mock(SessionRepository.class), mock(SessionMessageQueryService.class),
                 mock(ExecutionQueryService.class), teamService, agentRepository,
-                mock(ChatTurnService.class), new ChatTurnConverter(), mock(TurnViewService.class));
+                mock(ChatTurnService.class), new ChatTurnConverter(), mock(TurnViewService.class),
+                mock(com.summit.lx.session.application.service.SessionExternalAgentResolver.class));
     }
 
     @Test
@@ -105,7 +106,8 @@ class SessionInitializeStatusTest {
 
         service().updateExecutionBinding(SESSION_ID, SessionExecutionBinding.empty());
 
-        verify(teamService, never()).findById(anyLong());
+        // 空绑定不做团队存在性校验；唯一一次 findById 来自收尾的视图装配（会话仍挂在 TEAM_ID 上）。
+        verify(teamService, times(1)).findById(TEAM_ID);
         verify(aggregate).rebindExecutionBinding(session,
                 new SessionExecutionBinding(null, DEFAULT_AGENT_ID));
     }

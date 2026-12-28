@@ -70,7 +70,8 @@ class SessionPinTest {
                 mock(SessionMessageQueryService.class),
                 new ExecutionQueryServiceImpl(new ExecutionRepositoryImpl(executions)),
                 mock(TeamService.class), mock(AgentRepository.class), mock(ChatTurnService.class),
-                new ChatTurnConverter(), mock(TurnViewService.class));
+                new ChatTurnConverter(), mock(TurnViewService.class),
+                mock(com.summit.lx.session.application.service.SessionExternalAgentResolver.class));
         pins = new SessionPinService(repository, service, events);
         insertSession(10L, 0L, 1);
         insertSession(20L, 0L, 5);

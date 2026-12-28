@@ -72,10 +72,13 @@ class SessionMessagePageTurnsTest {
                     mock(com.summit.lx.turn.domain.repo.ChatTurnRepository.class),
                     mock(com.summit.lx.toolcall.domain.repo.ToolCallRepository.class),
                     new TurnViewAssembler(new ObjectMapper(), mock(ToolBlockStatusResolver.class)),
-                    mock(com.summit.lx.turn.application.port.TurnFileChangeQuery.class)));
+                    mock(com.summit.lx.turn.application.port.TurnFileChangeQuery.class)),
+            mock(com.summit.lx.session.application.service.SessionExternalAgentResolver.class));
 
     @BeforeEach void ownedSessionHasRevision() {
-        when(aggregateService.requireOwned(SESSION_ID)).thenReturn(Session.builder().id(SESSION_ID).rootSessionId(0L).build());
+        Session owned = Session.builder().id(SESSION_ID).rootSessionId(0L).build();
+        when(aggregateService.requireOwned(SESSION_ID)).thenReturn(owned);
+        when(aggregateService.historyRevisionOwner(owned)).thenReturn(owned);
     }
 
     /** 造一页消息：存储态行带 turnId，视图也带同样的 turnId（归属来自消息行自身）。 */

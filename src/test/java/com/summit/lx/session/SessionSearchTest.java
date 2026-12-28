@@ -91,7 +91,8 @@ class SessionSearchTest {
                 mock(SessionMessageQueryService.class),
                 new ExecutionQueryServiceImpl(new ExecutionRepositoryImpl(executionMapper)),
                 mock(TeamService.class), mock(AgentRepository.class), mock(ChatTurnService.class),
-                new ChatTurnConverter(), mock(TurnViewService.class));
+                new ChatTurnConverter(), mock(TurnViewService.class),
+                mock(com.summit.lx.session.application.service.SessionExternalAgentResolver.class));
 
         searchService = new SessionSearchService(
                 sessionRepository,

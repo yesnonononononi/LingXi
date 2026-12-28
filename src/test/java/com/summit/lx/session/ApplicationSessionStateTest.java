@@ -327,7 +327,8 @@ class ApplicationSessionStateTest {
                     mock(ApplicationEventPublisher.class)),
                     sessions, mock(SessionMessageQueryService.class),
                     new ExecutionQueryServiceImpl(executions), mock(TeamService.class), mock(AgentRepository.class),
-                    mock(ChatTurnService.class), new ChatTurnConverter(), mock(TurnViewService.class));
+                    mock(ChatTurnService.class), new ChatTurnConverter(), mock(TurnViewService.class),
+                    mock(com.summit.lx.session.application.service.SessionExternalAgentResolver.class));
         }
 
         @Bean

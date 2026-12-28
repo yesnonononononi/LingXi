@@ -74,7 +74,8 @@ class SessionDraftListFilterTest {
         sessions = new SessionServiceImpl(aggregate, repository,
                 mock(SessionMessageQueryService.class), executions, mock(TeamService.class),
                 RequestPreparerTestSupport.defaultAgentRepository(), mock(ChatTurnService.class),
-                new ChatTurnConverter(), mock(TurnViewService.class));
+                new ChatTurnConverter(), mock(TurnViewService.class),
+                mock(com.summit.lx.session.application.service.SessionExternalAgentResolver.class));
 
         ChatTurnService turns = mock(ChatTurnService.class);
         when(turns.acceptTurn(anyLong(), anyLong(), any(), anyLong(), any(), any(), any())).thenReturn(TURN_ID);
