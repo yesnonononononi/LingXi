@@ -156,6 +156,15 @@ public class ChatTurnServiceImpl implements ChatTurnService {
     }
 
     @Override
+    @Transactional
+    public void recordNotice(String executionId, String notice, Long rootSessionId) {
+        if (notice == null || notice.isBlank()) {
+            return;
+        }
+        mutate(executionId, "recordNotice", rootSessionId, turn -> turn.recordNotice(notice));
+    }
+
+    @Override
     public int reapOrphans() {
         int reaped = chatTurnRepository.markOrphansFailed(Instant.now());
         if (reaped > 0) {

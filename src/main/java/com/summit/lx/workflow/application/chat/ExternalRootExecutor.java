@@ -185,6 +185,9 @@ public class ExternalRootExecutor implements RootAgentExecutionStrategy {
             AcpClient.PromptOutcome outcome = bootstrap == AcpClient.SessionBootstrap.NONE
                     ? acpClient.prompt(promptCommand)
                     : acpClient.prompt(promptCommand, bootstrap);
+            if (outcome.isRebuiltLost()) {
+                turnLifecycle.recordRebuiltNotice(handle);
+            }
 
             ExecutionState terminalState;
             String errorMessage = null;

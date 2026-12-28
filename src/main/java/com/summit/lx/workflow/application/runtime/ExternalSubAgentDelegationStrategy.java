@@ -123,7 +123,7 @@ public class ExternalSubAgentDelegationStrategy
             return false;
         }
         try {
-            acpClient.cancelPeerSession(rootSessionId, peerKey);
+            acpClient.cancelChildSession(rootSessionId, childSessionId, peerKey);
             return true;
         } catch (RuntimeException e) {
             log.debug("取消外部 ACP 子会话失败: rootSessionId={}, childSessionId={}, peerKey={}, error={}",

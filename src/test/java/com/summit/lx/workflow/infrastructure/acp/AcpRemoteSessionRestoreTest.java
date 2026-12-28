@@ -8,39 +8,100 @@ import com.summit.lx.acp.application.port.AcpClient;
 import com.summit.lx.acp.domain.AcpPeer;
 import com.summit.lx.acp.domain.AcpRemoteSession;
 import com.summit.lx.acp.domain.AcpRemoteSessionRepository;
-import com.summit.lx.workflow.application.acp.LostSessionHistoryReplay;
+import com.summit.lx.shared.exception.ClientException;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
-import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 远端会话续接与重建：绑定了远端会话的会话必须优先续接，续不上才重建并补历史摘要。
- *
- * <p>这三条断言守的是同一个事实：{@code remoteSessionId} 不在进程内存里也可以拿到 —— 会话池是缓存，
- * 绑定才是依据。没有它，子进程被回收一次就等于换了一张白纸，而用户完全看不出来。</p>
+ * 原生 ACP 远端会话端点回归：覆盖 {@code session/resume → session/load → session/new}、
+ * {@code session/fork}、指针生命周期、前置校验不误杀进程、首轮失败不落脏指针与子会话精确取消。
  */
 class AcpRemoteSessionRestoreTest {
 
     private static final String BOUND_REMOTE_SESSION = "remote-sess-bound";
 
     @Test
-    void reusesBoundRemoteSessionWhenPeerSupportsLoad() {
+    void prefersResumeSessionOverLoadWhenSupportedAndDoesNotRepeatPrefix() {
+        AtomicInteger resumeCount = new AtomicInteger();
         AtomicInteger loadCount = new AtomicInteger();
         AtomicInteger newSessionCount = new AtomicInteger();
-        List<String> promptedSessions = new CopyOnWriteArrayList<>();
+        List<String> prompts = new CopyOnWriteArrayList<>();
         List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
-        RecordingBindings bindings = new RecordingBindings(
+        InMemoryBindings bindings = new InMemoryBindings(
                 new AcpRemoteSession(101L, "codex", BOUND_REMOTE_SESSION, "/repo"));
 
-        StdioAcpClient client = client(bindings, ReplayResultStub.summary("摘要-text"), peer -> {
+        AcpSchema.SessionCapabilities sessionCaps = new AcpSchema.SessionCapabilities(
+                null, null, Map.of(), null, null, null);
+        AcpSchema.AgentCapabilities agentCaps = new AcpSchema.AgentCapabilities(
+                true, sessionCaps, null, null, null);
+
+        StdioAcpClient client = client(bindings, peer -> {
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok(agentCaps))
+                    .resumeSessionHandler(req -> {
+                        resumeCount.incrementAndGet();
+                        return new AcpSchema.ResumeSessionResponse(null, null);
+                    })
+                    .loadSessionHandler(req -> {
+                        loadCount.incrementAndGet();
+                        return new AcpSchema.LoadSessionResponse(null);
+                    })
+                    .newSessionHandler(req -> {
+                        newSessionCount.incrementAndGet();
+                        return new AcpSchema.NewSessionResponse("remote-sess-new", null, null);
+                    })
+                    .promptHandler((req, ctx) -> {
+                        prompts.add(req.text());
+                        ctx.sendMessage("reply");
+                        return AcpSchema.PromptResponse.endTurn();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        });
+
+        try {
+            AcpClient.SessionBootstrap bootstrap = new AcpClient.SessionBootstrap(List.of(), "[SYSTEM-PREFIX]");
+            AcpClient.PromptOutcome outcome = client.prompt(command(101L, peer()), bootstrap);
+
+            assertTrue(outcome.isSuccess());
+            assertEquals(BOUND_REMOTE_SESSION, outcome.remoteSessionId());
+            assertEquals(AcpClient.SessionContinuity.RESTORED, outcome.continuity());
+            assertEquals(1, resumeCount.get(), "对端声明支持 session/resume 时应优先走 resume");
+            assertEquals(0, loadCount.get());
+            assertEquals(0, newSessionCount.get());
+            assertEquals(List.of("继续"), prompts, "原生续接成功不得重复前置系统前缀");
+        } finally {
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+
+    @Test
+    void fallsBackToLoadSessionWhenResumeUnsupported() {
+        AtomicInteger loadCount = new AtomicInteger();
+        AtomicInteger newSessionCount = new AtomicInteger();
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+        InMemoryBindings bindings = new InMemoryBindings(
+                new AcpRemoteSession(101L, "codex", BOUND_REMOTE_SESSION, "/repo"));
+
+        StdioAcpClient client = client(bindings, peer -> {
             InMemoryTransportPair pair = InMemoryTransportPair.create();
             AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
                     .initializeHandler(req -> AcpSchema.InitializeResponse.ok(
@@ -54,7 +115,6 @@ class AcpRemoteSessionRestoreTest {
                         return new AcpSchema.NewSessionResponse("remote-sess-new", null, null);
                     })
                     .promptHandler((req, ctx) -> {
-                        promptedSessions.add(req.sessionId());
                         ctx.sendMessage("reply");
                         return AcpSchema.PromptResponse.endTurn();
                     })
@@ -65,15 +125,13 @@ class AcpRemoteSessionRestoreTest {
         });
 
         try {
-            AcpClient.PromptOutcome outcome = client.prompt(command(peer()));
+            AcpClient.PromptOutcome outcome = client.prompt(command(101L, peer()));
 
             assertTrue(outcome.isSuccess());
-            assertEquals(BOUND_REMOTE_SESSION, outcome.remoteSessionId(), "续接成功就必须用绑定的远端会话");
+            assertEquals(BOUND_REMOTE_SESSION, outcome.remoteSessionId());
+            assertEquals(AcpClient.SessionContinuity.RESTORED, outcome.continuity());
             assertEquals(1, loadCount.get());
-            assertEquals(0, newSessionCount.get(), "续接成功不得再新建远端会话");
-            assertEquals(List.of(BOUND_REMOTE_SESSION), promptedSessions);
-            assertEquals(BOUND_REMOTE_SESSION, bindings.saved.getFirst().remoteSessionId(),
-                    "绑定必须记下真正生效的远端会话");
+            assertEquals(0, newSessionCount.get());
         } finally {
             client.shutdown();
             spawned.forEach(AcpSyncAgent::close);
@@ -81,14 +139,14 @@ class AcpRemoteSessionRestoreTest {
     }
 
     @Test
-    void rebuildsAndPutsHistorySummaryIntoTheFirstPromptWhenLoadIsUnsupported() {
+    void reportsRebuiltLostWithoutFabricatingSummaryWhenPeerCannotRestore() {
         AtomicInteger newSessionCount = new AtomicInteger();
         List<String> prompts = new CopyOnWriteArrayList<>();
         List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
-        RecordingBindings bindings = new RecordingBindings(
+        InMemoryBindings bindings = new InMemoryBindings(
                 new AcpRemoteSession(101L, "codex", BOUND_REMOTE_SESSION, "/repo"));
 
-        StdioAcpClient client = client(bindings, ReplayResultStub.summary("上次在改 Registry 登记"), peer -> {
+        StdioAcpClient client = client(bindings, peer -> {
             InMemoryTransportPair pair = InMemoryTransportPair.create();
             AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
                     .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
@@ -108,26 +166,225 @@ class AcpRemoteSessionRestoreTest {
         });
 
         try {
-            AcpClient.PromptOutcome outcome = client.prompt(command(peer()));
+            AcpClient.SessionBootstrap bootstrap = new AcpClient.SessionBootstrap(List.of(), "[SYSTEM-PREFIX]");
+            AcpClient.PromptOutcome outcome = client.prompt(command(101L, peer()), bootstrap);
 
             assertTrue(outcome.isSuccess());
-            assertEquals(1, newSessionCount.get(), "续不上只能重建远端会话");
-            assertEquals("remote-sess-new", bindings.saved.getFirst().remoteSessionId(), "绑定必须跟着新会话更新");
-            String prompt = prompts.getFirst();
-            assertTrue(prompt.startsWith(StdioAcpClient.HISTORY_SUMMARY_HEADER),
-                    () -> "摘要必须作为最高优先级的独立段落放在首轮最前，实际：" + prompt);
-            assertTrue(prompt.contains("上次在改 Registry 登记"), () -> "摘要正文丢失：" + prompt);
-            assertTrue(prompt.endsWith("继续"), () -> "用户这一轮的原话不能被摘要顶掉：" + prompt);
+            assertTrue(outcome.isRebuiltLost(), "有旧指针但对端无法恢复时必须明确回报 REBUILT_LOST");
+            assertEquals(1, newSessionCount.get());
+            assertEquals("remote-sess-new", bindings.find(101L, "codex").orElseThrow().remoteSessionId());
+            assertEquals("[SYSTEM-PREFIX]\n\n继续", prompts.getFirst(), "重建的新会话只前置系统前缀，不伪造摘要");
         } finally {
             client.shutdown();
             spawned.forEach(AcpSyncAgent::close);
         }
     }
 
+    @Test
+    void nativeForkCreatesIndependentRemoteSessionPointerAndProbesCapabilities() {
+        List<AcpSchema.ForkSessionRequest> forkRequests = new CopyOnWriteArrayList<>();
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+        InMemoryBindings bindings = new InMemoryBindings(
+                new AcpRemoteSession(101L, "codex", BOUND_REMOTE_SESSION, "/repo"));
+
+        AcpSchema.SessionCapabilities sessionCaps = new AcpSchema.SessionCapabilities(
+                null, null, Map.of(), null, null, Map.of());
+        AcpSchema.AgentCapabilities agentCaps = new AcpSchema.AgentCapabilities(
+                true, sessionCaps, null, null, null);
+
+        StdioAcpClient client = client(bindings, peer -> {
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok(agentCaps))
+                    .forkSessionHandler(req -> {
+                        forkRequests.add(req);
+                        return new AcpSchema.ForkSessionResponse("remote-sess-forked", null);
+                    })
+                    .promptHandler((req, ctx) -> AcpSchema.PromptResponse.endTurn())
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        });
+
+        try {
+            AcpClient.ProbeResult probed = client.probe(peer());
+            assertTrue(probed.ok(), () -> "probe failed: " + probed.errorMessage());
+            assertEquals(Boolean.TRUE, probed.supportsLoadSession());
+            assertEquals(Boolean.TRUE, probed.supportsResumeSession());
+            assertEquals(Boolean.TRUE, probed.supportsForkSession());
+
+            AcpClient.ForkOutcome forked = client.forkSession(
+                    new AcpClient.ForkCommand(101L, 202L, peer(), "/repo"));
+            assertNotNull(forked);
+            assertEquals("remote-sess-forked", forked.remoteSessionId());
+            assertEquals(1, forkRequests.size());
+            assertEquals(BOUND_REMOTE_SESSION, forkRequests.getFirst().sessionId());
+            assertEquals("remote-sess-forked", bindings.find(202L, "codex").orElseThrow().remoteSessionId());
+            assertEquals(BOUND_REMOTE_SESSION, bindings.find(101L, "codex").orElseThrow().remoteSessionId());
+        } finally {
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+
+    @Test
+    void unsupportedImageValidationDoesNotKillHealthySession() {
+        AtomicInteger spawnCount = new AtomicInteger();
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+        InMemoryBindings bindings = new InMemoryBindings();
+
+        StdioAcpClient client = client(bindings, peer -> {
+            spawnCount.incrementAndGet();
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> new AcpSchema.NewSessionResponse("remote-sess-alive", null, null))
+                    .promptHandler((req, ctx) -> {
+                        ctx.sendMessage("ok:" + req.text());
+                        return AcpSchema.PromptResponse.endTurn();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        });
+
+        try {
+            AcpClient.PromptOutcome first = client.prompt(command(301L, peer()));
+            assertTrue(first.isSuccess());
+            assertEquals(1, spawnCount.get());
+
+            AcpClient.PromptCommand withImage = new AcpClient.PromptCommand(
+                    301L, 301L, 202L, 302L, peer(), "/repo", "看图",
+                    List.of(new AcpClient.PromptImage("AQID", "image/png")), null);
+            assertThrows(ClientException.class, () -> client.prompt(withImage));
+
+            AcpClient.PromptOutcome third = client.prompt(command(301L, peer()));
+            assertTrue(third.isSuccess());
+            assertEquals("remote-sess-alive", third.remoteSessionId());
+            assertEquals(AcpClient.SessionContinuity.REUSED, third.continuity(), "前置校验报错不得销毁常驻子进程");
+            assertEquals(1, spawnCount.get());
+        } finally {
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+
+    @Test
+    void firstTurnFailureDoesNotPersistStalePointerAndCloseKeepsPointerWhilePurgeDeletesIt() {
+        AtomicInteger attempt = new AtomicInteger();
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+        InMemoryBindings bindings = new InMemoryBindings();
+
+        StdioAcpClient client = client(bindings, peer -> {
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> new AcpSchema.NewSessionResponse(
+                            "remote-sess-" + attempt.incrementAndGet(), null, null))
+                    .promptHandler((req, ctx) -> {
+                        if (attempt.get() == 1) {
+                            throw new RuntimeException("boom");
+                        }
+                        ctx.sendMessage("ok");
+                        return AcpSchema.PromptResponse.endTurn();
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        });
+
+        try {
+            assertThrows(RuntimeException.class, () -> client.prompt(command(401L, peer())));
+            assertTrue(bindings.find(401L, "codex").isEmpty(), "首轮执行抛异常时不得写入空壳远端指针");
+
+            AcpClient.PromptOutcome second = client.prompt(command(401L, peer()));
+            assertTrue(second.isSuccess());
+            assertEquals(AcpClient.SessionContinuity.CREATED, second.continuity());
+            assertTrue(bindings.find(401L, "codex").isPresent());
+
+            client.closePeerSessions("codex");
+            assertTrue(bindings.find(401L, "codex").isPresent(), "closePeerSessions 仅关进程，必须保留持久化指针");
+
+            client.purgePeerSessions("codex");
+            assertTrue(bindings.find(401L, "codex").isEmpty(), "purgePeerSessions 才清除持久化指针");
+        } finally {
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+
+    @Test
+    void cancelChildSessionOnlyCancelsTargetChildWithoutAffectingRootOrSibling() throws Exception {
+        CountDownLatch bothStarted = new CountDownLatch(2);
+        CountDownLatch rootRelease = new CountDownLatch(1);
+        CountDownLatch childRelease = new CountDownLatch(1);
+        List<String> cancelledRemoteSessions = new CopyOnWriteArrayList<>();
+        List<AcpSyncAgent> spawned = new CopyOnWriteArrayList<>();
+        AtomicInteger sessionSeq = new AtomicInteger();
+
+        StdioAcpClient client = client(new InMemoryBindings(), peer -> {
+            InMemoryTransportPair pair = InMemoryTransportPair.create();
+            AcpSyncAgent agent = AcpAgent.sync(pair.agentTransport())
+                    .initializeHandler(req -> AcpSchema.InitializeResponse.ok())
+                    .newSessionHandler(req -> new AcpSchema.NewSessionResponse(
+                            "remote-" + sessionSeq.incrementAndGet(), null, null))
+                    .cancelHandler(req -> {
+                        cancelledRemoteSessions.add(req.sessionId());
+                        childRelease.countDown();
+                    })
+                    .promptHandler((req, ctx) -> {
+                        bothStarted.countDown();
+                        try {
+                            if ("root-task".equals(req.text())) {
+                                rootRelease.await(5, TimeUnit.SECONDS);
+                                ctx.sendMessage("root-done");
+                                return AcpSchema.PromptResponse.endTurn();
+                            }
+                            childRelease.await(5, TimeUnit.SECONDS);
+                            return AcpSchema.PromptResponse.cancelled();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            return AcpSchema.PromptResponse.cancelled();
+                        }
+                    })
+                    .build();
+            agent.start();
+            spawned.add(agent);
+            return pair.clientTransport();
+        });
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            Future<AcpClient.PromptOutcome> rootFuture = pool.submit(() -> client.prompt(
+                    new AcpClient.PromptCommand(500L, 500L, 601L, 701L, peer(), "/repo", "root-task", null)));
+            Future<AcpClient.PromptOutcome> childFuture = pool.submit(() -> client.prompt(
+                    new AcpClient.PromptCommand(500L, 501L, 602L, 702L, peer(), "/repo", "child-task", null)));
+
+            assertTrue(bothStarted.await(5, TimeUnit.SECONDS));
+            client.cancelChildSession(500L, 501L, "codex");
+
+            AcpClient.PromptOutcome childOutcome = childFuture.get(5, TimeUnit.SECONDS);
+            assertTrue(childOutcome.isCancelled());
+            assertEquals(1, cancelledRemoteSessions.size(), "只能取消目标子会话，不得误伤同 peerKey 的根会话");
+
+            rootRelease.countDown();
+            AcpClient.PromptOutcome rootOutcome = rootFuture.get(5, TimeUnit.SECONDS);
+            assertTrue(rootOutcome.isSuccess());
+            assertEquals("root-done", rootOutcome.output());
+            assertFalse(cancelledRemoteSessions.contains(rootOutcome.remoteSessionId()));
+        } finally {
+            rootRelease.countDown();
+            childRelease.countDown();
+            client.shutdown();
+            spawned.forEach(AcpSyncAgent::close);
+        }
+    }
+
     private static StdioAcpClient client(AcpRemoteSessionRepository bindings,
-                                         LostSessionHistoryReplay replay,
                                          StdioAcpClient.TransportFactory transport) {
-        return new StdioAcpClient(null, bindings, replay, transport, Duration.ofSeconds(10));
+        return new StdioAcpClient(null, bindings, transport, Duration.ofSeconds(10));
     }
 
     private static AcpPeer peer() {
@@ -139,49 +396,44 @@ class AcpRemoteSessionRestoreTest {
                 .build();
     }
 
-    private static AcpClient.PromptCommand command(AcpPeer peer) {
-        return new AcpClient.PromptCommand(101L, 201L, 301L, peer, "/repo", "继续");
+    private static AcpClient.PromptCommand command(long sessionId, AcpPeer peer) {
+        return new AcpClient.PromptCommand(sessionId, 201L, 301L, peer, "/repo", "继续");
     }
 
-    /** 只记一次写入的绑定仓储：用例只需知道「读到了哪条绑定」与「写回了什么」。 */
-    private static final class RecordingBindings implements AcpRemoteSessionRepository {
-        private final Optional<AcpRemoteSession> existing;
-        private final List<AcpRemoteSession> saved = new ArrayList<>();
+    private static final class InMemoryBindings implements AcpRemoteSessionRepository {
+        private final Map<String, AcpRemoteSession> store = new ConcurrentHashMap<>();
 
-        private RecordingBindings(AcpRemoteSession existing) {
-            this.existing = Optional.ofNullable(existing);
+        private InMemoryBindings(AcpRemoteSession... initial) {
+            for (AcpRemoteSession session : initial) {
+                save(session);
+            }
+        }
+
+        private static String key(long ownerSessionId, String peerKey) {
+            return ownerSessionId + ":" + peerKey;
         }
 
         @Override
         public Optional<AcpRemoteSession> find(long ownerSessionId, String peerKey) {
-            return existing;
+            return Optional.ofNullable(store.get(key(ownerSessionId, peerKey)));
         }
 
         @Override
         public void save(AcpRemoteSession session) {
-            saved.add(session);
+            store.put(key(session.ownerSessionId(), session.peerKey()), session);
         }
 
         @Override
         public void deleteByPeerKey(String peerKey) {
+            store.values().removeIf(s -> peerKey.equals(s.peerKey()));
         }
 
         @Override
-        public void deleteByOwnerSessionIds(java.util.Collection<Long> ownerSessionIds) {
-        }
-    }
-
-    /** 历史回放桩：直接给出摘要文本，用来观察它被放到哪去了。 */
-    private record ReplayResultStub(LostSessionHistoryReplay.ReplayResult result)
-            implements LostSessionHistoryReplay {
-
-        private static ReplayResultStub summary(String text) {
-            return new ReplayResultStub(LostSessionHistoryReplay.ReplayResult.of(text));
-        }
-
-        @Override
-        public ReplayResult replay(ReplayRequest request) {
-            return result;
+        public void deleteByOwnerSessionIds(Collection<Long> ownerSessionIds) {
+            if (ownerSessionIds == null) {
+                return;
+            }
+            store.values().removeIf(s -> ownerSessionIds.contains(s.ownerSessionId()));
         }
     }
 }

@@ -34,6 +34,9 @@ public class AcpPeerPO {
     private Boolean enabled;
     private Boolean supportsImage;
     private Boolean supportsMcpHttp;
+    private Boolean supportsLoadSession;
+    private Boolean supportsResumeSession;
+    private Boolean supportsForkSession;
     private Instant createTime;
     private Instant updateTime;
 }

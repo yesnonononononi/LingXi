@@ -40,10 +40,14 @@ public class AcpPeerRegistryService {
             List<AcpClient.ModelOption> availableModels,
             Boolean supportsImage,
             Boolean supportsMcpHttp,
+            Boolean supportsLoadSession,
+            Boolean supportsResumeSession,
+            Boolean supportsForkSession,
             String lastError
     ) {
         static ProbeSnapshot unknown() {
-            return new ProbeSnapshot(ProbeStatus.UNKNOWN, null, null, null, null, null, List.of(), null, null, null);
+            return new ProbeSnapshot(ProbeStatus.UNKNOWN, null, null, null, null, null, List.of(),
+                    null, null, null, null, null, null);
         }
     }
 
@@ -85,6 +89,9 @@ public class AcpPeerRegistryService {
             List<AcpClient.ModelOption> availableModels,
             Boolean supportsImage,
             Boolean supportsMcpHttp,
+            Boolean supportsLoadSession,
+            Boolean supportsResumeSession,
+            Boolean supportsForkSession,
             String lastError
     ) {
     }
@@ -175,6 +182,15 @@ public class AcpPeerRegistryService {
                 || !newCommand.equals(existing.getCommand())
                 || !newArgs.equals(existing.safeArgs())
                 || !newEnv.equals(existing.safeEnv());
+        String newDefaultModel = cmd.defaultModel() != null ? trimToNull(cmd.defaultModel()) : existing.effectiveDefaultModel();
+        AcpPeer.PermissionPolicy newPermissionPolicy = cmd.permissionPolicy() != null
+                ? AcpPeer.PermissionPolicy.fromString(cmd.permissionPolicy())
+                : existing.effectivePermissionPolicy();
+        boolean newEnabled = cmd.enabled() != null ? cmd.enabled() : existing.isEnabled();
+        boolean runtimeConfigChanged = launchConfigChanged
+                || !java.util.Objects.equals(newDefaultModel, existing.effectiveDefaultModel())
+                || newPermissionPolicy != existing.effectivePermissionPolicy()
+                || !newEnabled;
         AcpPeer updated = updateAndReload(existing.toBuilder()
                 .peerKey(newKey)
                 .name(newName)
@@ -182,20 +198,26 @@ public class AcpPeerRegistryService {
                 .args(newArgs)
                 .env(newEnv)
                 .description(cmd.description() != null ? cmd.description().trim() : existing.getDescription())
-                .defaultModel(cmd.defaultModel() != null ? trimToNull(cmd.defaultModel()) : existing.effectiveDefaultModel())
-                .permissionPolicy(cmd.permissionPolicy() != null
-                        ? AcpPeer.PermissionPolicy.fromString(cmd.permissionPolicy())
-                        : existing.effectivePermissionPolicy())
-                .enabled(cmd.enabled() != null ? cmd.enabled() : existing.isEnabled())
+                .defaultModel(newDefaultModel)
+                .permissionPolicy(newPermissionPolicy)
+                .enabled(newEnabled)
                 .supportsImage(launchConfigChanged ? null : existing.getSupportsImage())
                 .supportsMcpHttp(launchConfigChanged ? null : existing.getSupportsMcpHttp())
+                .supportsLoadSession(launchConfigChanged ? null : existing.getSupportsLoadSession())
+                .supportsResumeSession(launchConfigChanged ? null : existing.getSupportsResumeSession())
+                .supportsForkSession(launchConfigChanged ? null : existing.getSupportsForkSession())
                 .build());
         if (launchConfigChanged) {
             lastProbeByKey.remove(oldKey);
             lastProbeByKey.remove(updated.getPeerKey());
         }
-        closeSessionsQuietly(oldKey);
-        closeSessionsQuietly(updated.getPeerKey());
+        if (!newKey.equals(oldKey)) {
+            // peerKey 改名时旧 key 废弃，清理其持久化指针；其他配置变更仅关闭内存子进程、保留远端指针。
+            purgeSessionsQuietly(oldKey);
+            closeSessionsQuietly(updated.getPeerKey());
+        } else if (runtimeConfigChanged) {
+            closeSessionsQuietly(updated.getPeerKey());
+        }
         syncExternalAgent(oldKey, updated);
         return toView(updated);
     }
@@ -214,10 +236,25 @@ public class AcpPeerRegistryService {
     public void delete(Long id) {
         repository.findById(id).ifPresent(peer -> {
             lastProbeByKey.remove(peer.getPeerKey());
-            closeSessionsQuietly(peer.getPeerKey());
+            purgeSessionsQuietly(peer.getPeerKey());
             repository.delete(peer);
             removeExternalAgent(peer.getPeerKey());
         });
+    }
+
+    /** 查询外部节点是否声明支持原生 {@code session/fork}：优先读运行期探测快照，重启后回落持久化声明。 */
+    public boolean supportsForkSession(String rawPeerKey) {
+        String key = AcpPeer.normalizePeerKey(rawPeerKey);
+        if (key.isEmpty()) {
+            return false;
+        }
+        ProbeSnapshot snapshot = lastProbeByKey.get(key);
+        if (snapshot != null) {
+            return snapshot.status() == ProbeStatus.READY && Boolean.TRUE.equals(snapshot.supportsForkSession());
+        }
+        return repository.findByPeerKey(key)
+                .map(peer -> Boolean.TRUE.equals(peer.getSupportsForkSession()))
+                .orElse(false);
     }
 
     /** 查询外部节点是否声明支持 HTTP MCP 注入：优先读运行期探测快照，重启后回落持久化能力声明。 */
@@ -241,7 +278,8 @@ public class AcpPeerRegistryService {
                 .orElseThrow(() -> new ClientException("未找到外部 ACP Agent: " + id));
         if (acpClient == null) {
             lastProbeByKey.put(peer.getPeerKey(), new ProbeSnapshot(
-                    ProbeStatus.ERROR, Instant.now(), null, null, null, null, List.of(), null, null, "ACP 出站客户端未就绪"));
+                    ProbeStatus.ERROR, Instant.now(), null, null, null, null, List.of(),
+                    null, null, null, null, null, "ACP 出站客户端未就绪"));
             return toView(peer);
         }
         AcpClient.ProbeResult result = acpClient.probe(peer);
@@ -249,14 +287,19 @@ public class AcpPeerRegistryService {
                 ? new ProbeSnapshot(ProbeStatus.READY, Instant.now(),
                         result.protocolVersion(), result.agentName(), result.agentVersion(),
                         result.currentModel(), result.availableModels(), result.supportsImage(),
-                        result.supportsMcpHttp(), null)
+                        result.supportsMcpHttp(), result.supportsLoadSession(),
+                        result.supportsResumeSession(), result.supportsForkSession(), null)
                 : new ProbeSnapshot(ProbeStatus.ERROR, Instant.now(),
-                        null, null, null, null, List.of(), null, null, result.errorMessage());
+                        null, null, null, null, List.of(),
+                        null, null, null, null, null, result.errorMessage());
         lastProbeByKey.put(peer.getPeerKey(), snapshot);
         if (result.ok()) {
             peer = updateAndReload(peer.toBuilder()
                     .supportsImage(result.supportsImage())
                     .supportsMcpHttp(result.supportsMcpHttp())
+                    .supportsLoadSession(result.supportsLoadSession())
+                    .supportsResumeSession(result.supportsResumeSession())
+                    .supportsForkSession(result.supportsForkSession())
                     .build());
         }
         return toView(peer);
@@ -277,6 +320,12 @@ public class AcpPeerRegistryService {
     private void closeSessionsQuietly(String peerKey) {
         if (acpClient != null && peerKey != null && !peerKey.isBlank()) {
             acpClient.closePeerSessions(peerKey);
+        }
+    }
+
+    private void purgeSessionsQuietly(String peerKey) {
+        if (acpClient != null && peerKey != null && !peerKey.isBlank()) {
+            acpClient.purgePeerSessions(peerKey);
         }
     }
 
@@ -312,6 +361,9 @@ public class AcpPeerRegistryService {
                 probe.availableModels(),
                 probe.supportsImage() != null ? probe.supportsImage() : peer.getSupportsImage(),
                 probe.supportsMcpHttp() != null ? probe.supportsMcpHttp() : peer.getSupportsMcpHttp(),
+                probe.supportsLoadSession() != null ? probe.supportsLoadSession() : peer.getSupportsLoadSession(),
+                probe.supportsResumeSession() != null ? probe.supportsResumeSession() : peer.getSupportsResumeSession(),
+                probe.supportsForkSession() != null ? probe.supportsForkSession() : peer.getSupportsForkSession(),
                 probe.lastError());
     }
 

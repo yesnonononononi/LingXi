@@ -65,6 +65,12 @@ public class AcpPeer {
     private Boolean supportsImage;
     /** 最近一次握手探测持久化的 HTTP MCP 注入能力声明（外部指挥者准入真源，重启后不失效）。 */
     private Boolean supportsMcpHttp;
+    /** 最近一次握手探测持久化的 {@code session/load} 能力声明。 */
+    private Boolean supportsLoadSession;
+    /** 最近一次握手探测持久化的 {@code session/resume} 能力声明。 */
+    private Boolean supportsResumeSession;
+    /** 最近一次握手探测持久化的 {@code session/fork} 能力声明。 */
+    private Boolean supportsForkSession;
     private Instant createTime;
     private Instant updateTime;
 

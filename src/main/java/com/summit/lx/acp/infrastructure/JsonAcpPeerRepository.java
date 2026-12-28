@@ -84,6 +84,9 @@ public class JsonAcpPeerRepository extends AbstractJsonRepository<AcpPeer, AcpPe
                 .enabled(po.getEnabled() == null || po.getEnabled())
                 .supportsImage(po.getSupportsImage())
                 .supportsMcpHttp(po.getSupportsMcpHttp())
+                .supportsLoadSession(po.getSupportsLoadSession())
+                .supportsResumeSession(po.getSupportsResumeSession())
+                .supportsForkSession(po.getSupportsForkSession())
                 .createTime(po.getCreateTime())
                 .updateTime(po.getUpdateTime())
                 .build();
@@ -104,6 +107,9 @@ public class JsonAcpPeerRepository extends AbstractJsonRepository<AcpPeer, AcpPe
                 .enabled(model.isEnabled())
                 .supportsImage(model.getSupportsImage())
                 .supportsMcpHttp(model.getSupportsMcpHttp())
+                .supportsLoadSession(model.getSupportsLoadSession())
+                .supportsResumeSession(model.getSupportsResumeSession())
+                .supportsForkSession(model.getSupportsForkSession())
                 .createTime(model.getCreateTime())
                 .updateTime(model.getUpdateTime())
                 .build();

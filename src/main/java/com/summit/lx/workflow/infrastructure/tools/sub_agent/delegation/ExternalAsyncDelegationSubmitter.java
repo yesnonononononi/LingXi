@@ -205,6 +205,9 @@ public class ExternalAsyncDelegationSubmitter {
             AcpClient.PromptOutcome outcome = acpClient.prompt(new AcpClient.PromptCommand(
                     rootSessionId, childSessionId, childExecutionId, childTurnId,
                     peer, task.workDir(), promptText, streamListener), bootstrap);
+            if (outcome.isRebuiltLost()) {
+                turnLifecycle.recordRebuiltNotice(handle);
+            }
 
             ExecutionState terminalState;
             String errorMessage = null;

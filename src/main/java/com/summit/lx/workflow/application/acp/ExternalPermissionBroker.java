@@ -252,13 +252,22 @@ public class ExternalPermissionBroker {
         cancelMatching(p -> normalized.equals(p.peerKey()), "外部 ACP Agent 已停用或配置变更");
     }
 
-    /** 仅取消指定根会话下某个外部 Agent 的挂起审批（单子代理终止用，不误伤其他会话）。 */
+    /** 仅取消指定根会话下某个外部 Agent 的挂起审批。 */
     public void cancelPeerInSession(long rootSessionId, String peerKey) {
         String normalized = AcpPeer.normalizePeerKey(peerKey);
         if (normalized.isEmpty()) {
             return;
         }
         cancelMatching(p -> p.rootSessionId() == rootSessionId && normalized.equals(p.peerKey()), "外部子代理已终止");
+    }
+
+    /** 精确取消指定归属会话（如单个并行子会话）下某个外部 Agent 的挂起审批，不误伤根会话或其他子会话。 */
+    public void cancelSessionPeer(long sessionId, String peerKey) {
+        String normalized = AcpPeer.normalizePeerKey(peerKey);
+        if (normalized.isEmpty()) {
+            return;
+        }
+        cancelMatching(p -> p.sessionId() == sessionId && normalized.equals(p.peerKey()), "外部子代理已终止");
     }
 
     private void cancelMatching(Predicate<PendingApproval> predicate, String reason) {

@@ -165,6 +165,18 @@ public interface AcpClient {
         }
     }
 
+    /** 远端会话在本次执行中的续接状态。 */
+    enum SessionContinuity {
+        /** 复用内存池中既有活跃连接与远端会话。 */
+        REUSED,
+        /** 进程重建后经 {@code session/resume} 或 {@code session/load} 恢复原远端会话。 */
+        RESTORED,
+        /** 首次建立远端会话（无历史指针）。 */
+        CREATED,
+        /** 曾有远端指针但对端不支持恢复或加载失败，已新建远端会话。 */
+        REBUILT_LOST
+    }
+
     /** 一次远端轮次执行汇总结果。 */
     record PromptOutcome(
             String remoteSessionId,
@@ -172,11 +184,17 @@ public interface AcpClient {
             String output,
             String thought,
             String errorMessage,
-            int interactionCount
+            int interactionCount,
+            SessionContinuity continuity
     ) {
         public PromptOutcome(String remoteSessionId, String stopReason, String output,
+                             String thought, String errorMessage, int interactionCount) {
+            this(remoteSessionId, stopReason, output, thought, errorMessage, interactionCount, SessionContinuity.REUSED);
+        }
+
+        public PromptOutcome(String remoteSessionId, String stopReason, String output,
                              String errorMessage, int interactionCount) {
-            this(remoteSessionId, stopReason, output, null, errorMessage, interactionCount);
+            this(remoteSessionId, stopReason, output, null, errorMessage, interactionCount, SessionContinuity.REUSED);
         }
 
         public boolean isSuccess() {
@@ -186,6 +204,36 @@ public interface AcpClient {
         public boolean isCancelled() {
             return "cancelled".equalsIgnoreCase(stopReason);
         }
+
+        /** 曾有远端指针但未能续接、被迫新建远端会话。 */
+        public boolean isRebuiltLost() {
+            return continuity == SessionContinuity.REBUILT_LOST;
+        }
+    }
+
+    /** 原生 ACP {@code session/fork} 命令：从源会话当前远端状态派生独立远端会话并绑定到目标会话。 */
+    record ForkCommand(
+            long sourceSessionId,
+            long targetSessionId,
+            AcpPeer peer,
+            String cwd
+    ) {
+    }
+
+    /** 原生 ACP {@code session/fork} 返回的新远端会话指针。 */
+    record ForkOutcome(
+            String remoteSessionId,
+            String cwd
+    ) {
+    }
+
+    /** 外部 ACP Agent 在 {@code initialize} 中声明的会话持久化与分叉能力。 */
+    record RemoteSessionCapabilities(
+            Boolean loadSession,
+            Boolean resumeSession,
+            Boolean forkSession
+    ) {
+        public static final RemoteSessionCapabilities UNKNOWN = new RemoteSessionCapabilities(null, null, null);
     }
 
     /** 外部 ACP Agent 声明的单个可选模型项（来源于 {@code session/new} 的 {@code configOptions}）。 */
@@ -206,32 +254,49 @@ public interface AcpClient {
             List<ModelOption> availableModels,
             Boolean supportsImage,
             Boolean supportsMcpHttp,
+            RemoteSessionCapabilities sessionCapabilities,
             String errorMessage
     ) {
         public ProbeResult {
             availableModels = availableModels == null ? List.of() : List.copyOf(availableModels);
+            sessionCapabilities = sessionCapabilities == null ? RemoteSessionCapabilities.UNKNOWN : sessionCapabilities;
+        }
+
+        public Boolean supportsLoadSession() {
+            return sessionCapabilities.loadSession();
+        }
+
+        public Boolean supportsResumeSession() {
+            return sessionCapabilities.resumeSession();
+        }
+
+        public Boolean supportsForkSession() {
+            return sessionCapabilities.forkSession();
         }
 
         public static ProbeResult success(Integer protocolVersion, String agentName, String agentVersion) {
-            return new ProbeResult(true, protocolVersion, agentName, agentVersion, null, List.of(), null, null, null);
-        }
-
-        public static ProbeResult success(Integer protocolVersion, String agentName, String agentVersion,
-                                          String currentModel, List<ModelOption> availableModels,
-                                          Boolean supportsImage) {
-            return new ProbeResult(true, protocolVersion, agentName, agentVersion,
-                    currentModel, availableModels, supportsImage, null, null);
+            return new ProbeResult(true, protocolVersion, agentName, agentVersion, null, List.of(),
+                    null, null, RemoteSessionCapabilities.UNKNOWN, null);
         }
 
         public static ProbeResult success(Integer protocolVersion, String agentName, String agentVersion,
                                           String currentModel, List<ModelOption> availableModels,
                                           Boolean supportsImage, Boolean supportsMcpHttp) {
+            return success(protocolVersion, agentName, agentVersion, currentModel, availableModels,
+                    supportsImage, supportsMcpHttp, RemoteSessionCapabilities.UNKNOWN);
+        }
+
+        public static ProbeResult success(Integer protocolVersion, String agentName, String agentVersion,
+                                          String currentModel, List<ModelOption> availableModels,
+                                          Boolean supportsImage, Boolean supportsMcpHttp,
+                                          RemoteSessionCapabilities sessionCapabilities) {
             return new ProbeResult(true, protocolVersion, agentName, agentVersion,
-                    currentModel, availableModels, supportsImage, supportsMcpHttp, null);
+                    currentModel, availableModels, supportsImage, supportsMcpHttp, sessionCapabilities, null);
         }
 
         public static ProbeResult failure(String errorMessage) {
-            return new ProbeResult(false, null, null, null, null, List.of(), null, null, errorMessage);
+            return new ProbeResult(false, null, null, null, null, List.of(),
+                    null, null, RemoteSessionCapabilities.UNKNOWN, errorMessage);
         }
     }
 
@@ -249,14 +314,33 @@ public interface AcpClient {
     /** 一次性探活：拉起子进程完成标准 ACP {@code initialize} 握手后立即优雅关闭。 */
     ProbeResult probe(AcpPeer peer);
 
+    /**
+     * 通过原生 ACP {@code session/fork} 从源会话当前远端状态分叉出独立远端会话，并写入目标会话指针。
+     *
+     * <p>源会话尚未建立远端指针时返回 {@code null}（无需调用远端）；对端不支持 {@code session/fork} 时抛业务异常。</p>
+     */
+    default ForkOutcome forkSession(ForkCommand command) {
+        throw new UnsupportedOperationException("当前 ACP 客户端不支持原生会话分叉");
+    }
+
     /** 中断某主会话下正在运行的外部 ACP 轮次（发送 {@code session/cancel} 并唤醒挂起审批）。 */
     void cancelSession(long rootSessionId);
 
-    /** 中断某主会话下指定 peerKey 正在运行的外部 ACP 轮次（单子代理终止用）。 */
+    /** 中断某主会话下指定 peerKey 正在运行的外部 ACP 轮次。 */
     default void cancelPeerSession(long rootSessionId, String peerKey) {
         cancelSession(rootSessionId);
     }
 
-    /** 配置变更/停用/删除时关闭对应 peerKey 的所有复用子进程。 */
+    /** 精确中断指定外部子会话正在运行的轮次（不影响同 peerKey 的根会话或其他并行子会话）。 */
+    default void cancelChildSession(long rootSessionId, long childSessionId, String peerKey) {
+        cancelPeerSession(rootSessionId, peerKey);
+    }
+
+    /** 配置变更或停用时关闭对应 peerKey 的内存子进程与挂起审批，保留持久化远端会话指针。 */
     void closePeerSessions(String peerKey);
+
+    /** 删除节点或废弃旧 peerKey 时关闭进程并清除对应 peerKey 的持久化远端会话指针。 */
+    default void purgePeerSessions(String peerKey) {
+        closePeerSessions(peerKey);
+    }
 }

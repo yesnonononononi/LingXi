@@ -200,6 +200,21 @@ public class ExternalTurnLifecycle {
         };
     }
 
+    /** 原远端会话无法经原生端点恢复、被迫新建会话时的轮次提示。 */
+    public static final String REBUILT_SESSION_NOTICE = "外部代理未能恢复原有会话，已开启新会话。";
+
+    /** 在轮次上记录「远端会话未能恢复」提示（由应用层统一落库，不越权侵入底层客户端）。 */
+    public void recordRebuiltNotice(TurnHandle handle) {
+        if (handle == null) {
+            return;
+        }
+        try {
+            chatTurnService.recordNotice(handle.executionIdStr, REBUILT_SESSION_NOTICE, handle.rootSessionId);
+        } catch (RuntimeException e) {
+            log.warn("记录外部 ACP 会话重建提示失败: executionId={}, error={}", handle.executionIdStr, e.toString());
+        }
+    }
+
     /** 统一终态落账：收口轮次行、执行检查点、广播快照与终态事件。 */
     public void settleTerminal(TurnHandle handle, ExecutionState terminalState, String errorMessage) {
         ChatTurnStatus turnStatus = switch (terminalState) {
