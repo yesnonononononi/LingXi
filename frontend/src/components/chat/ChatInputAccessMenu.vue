@@ -66,11 +66,12 @@ const modeWarn = (mode: AgentPermissionMode): boolean => isAccessModeMismatch(mo
 </script>
 
 <template>
-  <!-- 面板贴合徽标上沿（bottom-full），宽度按「短标签 + 一行效果说明」定：档位名不再带环境后缀长句 -->
+  <!-- 外层负责相对触发器水平居中（正上方），内层单独承载 pop 动画避免与位移叠加 -->
   <SlotOutlet name="conversation.input.popoverShell" kind="hoc" entry-key="access" :owner="{ kind: 'access' }">
+  <div class="bottom-full z-50 absolute left-1/2 -translate-x-1/2">
   <div
     data-slot="chat-input-access-menu"
-    class="bottom-full z-50 absolute right-0 w-[228px] p-1 rounded-[14px] border lx-material-popover [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
+    class="w-[228px] p-1 rounded-[14px] border lx-material-popover origin-bottom [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
     :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
     role="menu"
   >
@@ -122,6 +123,7 @@ const modeWarn = (mode: AgentPermissionMode): boolean => isAccessModeMismatch(mo
         <span class="truncate">{{ t('chat.input.accessMenuSecurity') }}</span>
       </button>
     </div>
+  </div>
   </div>
   </SlotOutlet>
 </template>
