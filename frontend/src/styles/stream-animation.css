@@ -185,6 +185,22 @@ html[data-tool-row-motion="none"] [data-slot="process-tool"][data-tool-live="tru
   opacity: 0.85;
 }
 
+/* 8. 深度思考行内单行流式摘要：收起态右侧柔和渐隐，结束后平滑淡出 */
+.lx-thought-inline-preview {
+  mask-image: linear-gradient(90deg, black 0%, black 90%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, black 0%, black 90%, transparent 100%);
+}
+
+.lx-thought-preview-fade-enter-active,
+.lx-thought-preview-fade-leave-active {
+  transition: opacity 240ms ease;
+}
+
+.lx-thought-preview-fade-enter-from,
+.lx-thought-preview-fade-leave-to {
+  opacity: 0;
+}
+
 /* 用户开启减弱动态效果时自动平滑优雅降级 */
 @media (prefers-reduced-motion: reduce) {
   .codex-text-arrival,
@@ -196,5 +212,10 @@ html[data-tool-row-motion="none"] [data-slot="process-tool"][data-tool-live="tru
   .lx-thinking-hourglass .lx-hourglass-sand-bottom {
     animation: none !important;
     filter: none !important;
+  }
+
+  .lx-thought-preview-fade-enter-active,
+  .lx-thought-preview-fade-leave-active {
+    transition: none !important;
   }
 }

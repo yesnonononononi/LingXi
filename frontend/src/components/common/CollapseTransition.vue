@@ -29,6 +29,7 @@ const onBeforeEnter = (el: Element) => {
 
 const onEnter = (el: Element) => {
   const elem = el as HTMLElement;
+  void elem.offsetHeight; // 先提交 0px 起始帧，避免首帧直接跳到目标高度
   elem.style.paddingTop = elem.dataset.oldPaddingTop || '';
   elem.style.paddingBottom = elem.dataset.oldPaddingBottom || '';
   if (elem.scrollHeight !== 0) {
@@ -108,12 +109,13 @@ const transitionHooks = computed(() => (props.disabled
    向上瞬跳再填内容。overflow: clip 既能兜住子树溢出让 scrollHeight 随高度平滑增长，
    又不会像 hidden 那样建立 BFC 破坏内部 margin 塌陷与 scrollHeight 测量。 */
 .collapse-transition-enter-active {
-  transition: height 260ms cubic-bezier(0.25, 0.1, 0.25, 1),
-              opacity 220ms ease,
-              padding-top 260ms ease,
-              padding-bottom 260ms ease !important;
+  transition: height 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 200ms ease,
+              padding-top 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              padding-bottom 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
   clip-path: inset(0) !important;
   overflow: clip;
+  will-change: height, opacity;
 }
 
 /* leave 方向在 clip-path 之外还必须加 overflow: clip。
@@ -126,11 +128,12 @@ const transitionHooks = computed(() => (props.disabled
    从 244px 变 252px），收起开始时内容会先位移、底部还被裁掉一截；clip 不建 BFC，
    实测内部溢出与不写 overflow 完全一致。 */
 .collapse-transition-leave-active {
-  transition: height 230ms cubic-bezier(0.25, 0.1, 0.25, 1),
-              opacity 180ms ease,
-              padding-top 230ms ease,
-              padding-bottom 230ms ease !important;
+  transition: height 200ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 160ms ease,
+              padding-top 200ms cubic-bezier(0.22, 1, 0.36, 1),
+              padding-bottom 200ms cubic-bezier(0.22, 1, 0.36, 1) !important;
   clip-path: inset(0) !important;
   overflow: clip;
+  will-change: height, opacity;
 }
 </style>

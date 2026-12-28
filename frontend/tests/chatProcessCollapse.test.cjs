@@ -81,6 +81,14 @@ function resolveThinkingBox(root, marker) {
     String(node.props?.class ?? '').includes('thinking-content') && text(node).includes(marker));
 }
 
+/** 展开当前挂载树里所有未展开的思考步骤（思考默认收起，需手动展开才渲染正文框）。 */
+async function expandAllThoughts(root) {
+  for (const btn of findAll(root, node => node.props?.['data-testid'] === 'thought-step-toggle')) {
+    if (!btn.props['aria-expanded']) btn.props.onClick();
+  }
+  await nextTick();
+}
+
 /** 伪元素没有布局，手动给出滚动几何：`overflow` 为内容高度超出可视高度的部分。 */
 function layoutThinkingBox(box, contentHeight, viewportHeight, scrollTop = 0) {
   box.scrollHeight = contentHeight;
@@ -161,7 +169,9 @@ test('★ harness 金丝雀：过程区组件真实加载，桩掉即无节点',
     node => node.props?.['data-slot'] === 'process-tool'));
 
   const root = await mountExpanded(t, canary);
-  assert.ok(hasThinkingBox(root), '真实 ProcessDetails 才会渲染思考贴底框（.thinking-content）');
+  assert.ok(find(root, node => node.props?.['data-testid'] === 'thought-inline-preview'), '运行中且收起时真实 ProcessDetails 应渲染行内单行流式摘要');
+  await expandAllThoughts(root);
+  assert.ok(hasThinkingBox(root), '手动展开后真实 ProcessDetails 才会渲染思考贴底框（.thinking-content）');
   assert.ok(hasToolRow(root), '真实 ProcessDetails 才会渲染工具行（data-slot="process-tool"）');
   assert.match(text(root), /金丝雀思考正文/, '思考正文必须真实渲染（MarkdownRenderer 拿到的 content）');
 
@@ -802,8 +812,9 @@ test('实时过程：思考持续追加，迟到工具收尾不替换动态节�
   reducer.consume(event({ type: 'PARTIAL_THINKING', responseId: '102', order: 0, offset: 0,
     content: '不应保留的开头' + '推理'.repeat(200) + '最新尾部' }));
   const root = await mountExpanded(t, answer);
+  await expandAllThoughts(root);
   const thinking = resolveThinkingBox(root, '最新尾部');
-  assert.ok(thinking, '展开细节后运行中的思考可见');
+  assert.ok(thinking, '手动展开思考后运行中的思考框可见');
   const segment = find(root, node => node.props?.['data-testid'] === 'process-segment');
   assert.equal(segment.props['data-process-mode'], 'live');
   assert.ok(find(root, node => node.props?.['data-testid'] === 'process-segment-title'),
@@ -1082,6 +1093,7 @@ test('思考正文：引用块内使用 Markdown，逐段追加保留完整内�
     { id: 'thinking-markdown', title: '思考', content: '**原因**\n\n- 第一条', status: 'running', order: 0 },
   ] });
   const root = await mountExpanded(t, answer, { isDark: false });
+  await expandAllThoughts(root);
   const resolveBody = () => find(root, node => node.tag === 'markdown' && node.props.thinkingText === true);
   assert.ok(resolveBody(), '思考内容使用独立 Markdown 样式');
   assert.equal(resolveBody().props.revealInitial, true, '运行中的思考步骤首帧挂载必须开启 revealInitial');
@@ -1355,8 +1367,9 @@ test('★ 思考框首屏超出一屏后，流式增量继续贴底', async t =>
     { id: 'thinking-stick', title: '思考', content: '首屏思考', status: 'running', order: 0 },
   ] });
   const root = await mountExpanded(t, answer);
+  await expandAllThoughts(root);
   const box = resolveThinkingBox(root, '首屏思考');
-  assert.ok(box, '运行中的思考框必须展开渲染');
+  assert.ok(box, '手动展开后运行中的思考框必须渲染');
   // 内容 1000、可视 288：首屏就已经溢出 712px，远超「贴近底部」阈值。
   layoutThinkingBox(box, 1000, 288);
 
@@ -1377,6 +1390,7 @@ test('★ 用户上滑后新分片不抢位置，滚回底部即恢复跟随', a
     { id: 'thinking-hold', title: '思考', content: '长思考', status: 'running', order: 0 },
   ] });
   const root = await mountExpanded(t, answer);
+  await expandAllThoughts(root);
   const box = resolveThinkingBox(root, '长思考');
   layoutThinkingBox(box, 1000, 288);
   const resolveBackToBottom = () => find(root, node => node.tag === 'button' && text(node).trim() === '回到底部');
@@ -1423,15 +1437,15 @@ test('★ 已定型的思考展开后停在顶部，不被别处增量顶走', a
   ] });
   const root = await mountExpanded(t, answer);
   assert.equal(resolveThinkingBox(root, '旧思考正文'), undefined, '已定型的思考默认折叠');
+  assert.equal(resolveThinkingBox(root, '实时思考正文'), undefined, '运行中的思考同样默认折叠');
 
-  find(root, node => node.tag === 'button' && text(node) === '旧思考').props.onClick();
-  await nextTick();
+  await expandAllThoughts(root);
   const finished = resolveThinkingBox(root, '旧思考正文');
   assert.ok(finished, '点击标题必须展开已定型的思考');
   layoutThinkingBox(finished, 1000, 288);
 
   const live = resolveThinkingBox(root, '实时思考正文');
-  assert.ok(live, '运行中的思考保持展开');
+  assert.ok(live, '手动展开后运行中的思考框可见');
   layoutThinkingBox(live, 1000, 288);
 
   answer.thoughtSteps[1].content += '增量'.repeat(50);

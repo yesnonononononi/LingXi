@@ -71,16 +71,28 @@ test('层级契约：details → div.space-y-1 → renderer 根元素（不再�
   const rows = elementChildren(rowsContainer);
   assert.equal(rows.length, 3, '思考 / 委派工具行 / 读文件工具行各一行，且没有额外包裹层');
   // 字号统一走 `--lx-font-size-lg` 令牌（=13px，随字体缩放），renderer 根的 class 逐字保留。
-  assert.equal(rows[0].props.class, 'text-lx-fs-lg space-y-1', '思考 renderer 根 class 逐字保留');
+  assert.equal(rows[0].props.class, 'text-lx-fs-lg', '思考 renderer 根 class 无额外外边距');
   assert.equal(rows[1].props.class, 'w-full', '委派工具走普通工具行渲染');
   assert.equal(rows[2].props.class, 'w-full', '工具行 renderer 根 class 不覆盖父容器行间距');
 });
 
 test('钩子契约：thinking-content / markdown / 工具行细节类名与文案都不变', async t => {
   const root = await mountExpanded(t, messageWithRows());
+  // 方案 A：运行中的思考默认收起并以行内单行摘要呈现，点击后展开完整贴底框。
+  assert.equal(find(root, node => String(node.props?.class ?? '').includes('thinking-content')), undefined,
+    '运行中的思考默认收起，避免自动弹开造成跳动');
+  const inlinePreview = find(root, node => node.props?.['data-testid'] === 'thought-inline-preview');
+  assert.ok(inlinePreview, '运行中且收起时应展示行内单行流式摘要');
+  assert.match(text(inlinePreview), /拆分前的内容/, '行内摘要应显示最新思考内容');
+
+  const thoughtToggle = find(root, node => node.props?.['data-testid'] === 'thought-step-toggle');
+  assert.ok(thoughtToggle, '思考步骤必须提供展开按钮');
+  thoughtToggle.props.onClick();
+  await nextTick();
+
   const thinkingBox = find(root, node => String(node.props?.class ?? '').includes('thinking-content'));
-  assert.ok(thinkingBox, '思考贴底框必须存在');
-  const baseThinkingClass = 'thinking-content my-2 ml-1 border-l-[3px] pl-4 pr-2 max-h-72 '
+  assert.ok(thinkingBox, '手动展开后思考贴底框必须存在');
+  const baseThinkingClass = 'thinking-content ml-1 border-l-[3px] pl-4 pr-2 max-h-72 '
     + 'overflow-y-auto scrollbar-thin select-text';
   assert.ok(String(thinkingBox.props.class).startsWith(baseThinkingClass),
     '思考框基础 class 逐字保留：' + String(thinkingBox.props.class));
