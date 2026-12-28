@@ -1494,9 +1494,6 @@ async fn tool_screenshot(ctx: &BrowserMcpContext, args: &Value) -> Result<Value,
     .to_string();
 
     let quality = arg_i64(args, "quality", 80, 1, 100) as u8;
-    let max_width = arg_i64(args, "maxWidth", 1280, 1, 4096) as u32;
-    let viewport_width = arg_i64(args, "viewportWidth", 1280, 0, 4096) as u32;
-    let viewport_height = arg_i64(args, "viewportHeight", 800, 1, 4096) as u32;
     let full_page = arg_bool(args, "fullPage", false);
 
     with_agent_tab(ctx, &meta.id, DialogPolicy::Unspecified, || async {
@@ -1510,6 +1507,10 @@ async fn tool_screenshot(ctx: &BrowserMcpContext, args: &Value) -> Result<Value,
                 validate_screenshot_tab_url(&latest.id, live_url.as_str())?;
             }
         }
+
+        let tab_viewport = ctx.project_page.get_tab_viewport(&latest.id);
+        let (viewport_width, viewport_height, max_width) =
+            resolve_screenshot_geometry(args, tab_viewport);
 
         ctx.project_page
             .set_agent_hud_screenshot_hidden(&wv, true)
@@ -1543,12 +1544,55 @@ async fn tool_screenshot(ctx: &BrowserMcpContext, args: &Value) -> Result<Value,
             "format": shot.format,
             "filePath": saved_path,
         });
-        if let Some((pw, ph)) = ctx.project_page.get_panel_viewport() {
+        if let Some((pw, ph)) = tab_viewport.or_else(|| ctx.project_page.get_panel_viewport()) {
             out["panelViewport"] = json!({ "width": pw, "height": ph });
         }
         Ok(out)
     })
     .await
+}
+
+const DEFAULT_FALLBACK_VIEWPORT_WIDTH: u32 = 1280;
+const DEFAULT_FALLBACK_VIEWPORT_HEIGHT: u32 = 800;
+const DEFAULT_LIVE_SCREENSHOT_MAX_WIDTH: u32 = 1600;
+
+/// 解析 `browser_screenshot` 的视口覆盖尺寸与输出最大宽度。
+///
+/// - 显式传入 `viewportWidth > 0`：按请求尺寸临时覆盖视口（`viewportHeight` 缺省 800）；
+/// - 省略或传 `0` 且标签页已有真实排版视口 `(tw, th)`：直接截真实视口（不触发
+///   `Emulation.setDeviceMetricsOverride` 重排），未显式传 `maxWidth` 时按 `tw.min(1600)`
+///   收口，使常规桌面宽度与 HiDPI 屏幕输出图像像素与 CSS 视口 1:1 对齐；
+/// - 省略且标签页尚未排版（隐藏态 1×1 初始化）：回退 `1280×800`，避免产出 1×1 空白图。
+fn resolve_screenshot_geometry(args: &Value, tab_viewport: Option<(u32, u32)>) -> (u32, u32, u32) {
+    let explicit_vw = args
+        .get("viewportWidth")
+        .and_then(Value::as_i64)
+        .map(|v| v.clamp(0, 4096) as u32);
+    let explicit_vh = args
+        .get("viewportHeight")
+        .and_then(Value::as_i64)
+        .map(|v| v.clamp(1, 4096) as u32);
+    let explicit_max_w = args
+        .get("maxWidth")
+        .and_then(Value::as_i64)
+        .map(|v| v.clamp(1, 4096) as u32);
+
+    match (explicit_vw, tab_viewport) {
+        (Some(vw), _) if vw > 0 => {
+            let vh = explicit_vh.unwrap_or(DEFAULT_FALLBACK_VIEWPORT_HEIGHT);
+            let max_w = explicit_max_w.unwrap_or_else(|| vw.min(DEFAULT_LIVE_SCREENSHOT_MAX_WIDTH));
+            (vw, vh, max_w)
+        }
+        (_, Some((tw, _th))) => {
+            let max_w = explicit_max_w.unwrap_or_else(|| tw.min(DEFAULT_LIVE_SCREENSHOT_MAX_WIDTH));
+            (0, 0, max_w)
+        }
+        (_, None) => {
+            let vh = explicit_vh.unwrap_or(DEFAULT_FALLBACK_VIEWPORT_HEIGHT);
+            let max_w = explicit_max_w.unwrap_or(DEFAULT_FALLBACK_VIEWPORT_WIDTH);
+            (DEFAULT_FALLBACK_VIEWPORT_WIDTH, vh, max_w)
+        }
+    }
 }
 
 fn save_screenshot_file(bytes: &[u8], save_path: &str, format: &str) -> Result<String, String> {
@@ -3114,14 +3158,14 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
         },
         McpToolDefinition {
             name: "browser_screenshot".to_string(),
-            description: "Capture a screenshot of the current built-in browser tab (JPEG quality 80 by default; supports png/webp).".to_string(),
+            description: "Capture a screenshot of the current built-in browser tab (JPEG quality 80 by default; supports png/webp). Captures the actual live tab viewport without reflowing by default (1:1 CSS viewport coordinates up to 1600px wide; falls back to 1280x800 only when the tab is hidden and unlaid-out).".to_string(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
                     "tabId": { "type": "string" },
-                    "maxWidth": { "type": "integer", "minimum": 1, "maximum": 4096 },
-                    "viewportWidth": { "type": "integer", "minimum": 0, "maximum": 4096 },
-                    "viewportHeight": { "type": "integer", "minimum": 1, "maximum": 4096 },
+                    "maxWidth": { "type": "integer", "minimum": 1, "maximum": 4096, "description": "Optional max output width in pixels. Defaults to the live tab viewport width (capped at 1600) so image pixels match CSS viewport coordinates 1:1." },
+                    "viewportWidth": { "type": "integer", "minimum": 0, "maximum": 4096, "description": "Optional emulated viewport width (>0 temporarily overrides viewport size; omit or 0 to capture the live viewport)." },
+                    "viewportHeight": { "type": "integer", "minimum": 1, "maximum": 4096, "description": "Optional emulated viewport height used when viewportWidth > 0 (defaults to 800)." },
                     "fullPage": { "type": "boolean" },
                     "format": { "type": "string", "enum": ["jpeg", "png", "webp"] },
                     "quality": { "type": "integer", "minimum": 1, "maximum": 100 },
@@ -3341,6 +3385,35 @@ mod tests {
             assert!(!is_blank_tab_url(loaded), "不应误判已加载页面: {loaded}");
             assert!(validate_screenshot_tab_url("tab-1", loaded).is_ok());
         }
+    }
+
+    #[test]
+    fn screenshot_geometry_defaults_to_live_viewport_without_override() {
+        // 真实可见标签页：不覆盖视口，maxWidth 对齐 CSS 视口宽（1:1 坐标，同时收口 HiDPI）
+        assert_eq!(
+            resolve_screenshot_geometry(&json!({}), Some((1417, 737))),
+            (0, 0, 1417)
+        );
+        // 超宽屏封顶 1600
+        assert_eq!(
+            resolve_screenshot_geometry(&json!({}), Some((2200, 1200))),
+            (0, 0, 1600)
+        );
+        // 隐藏未排版标签页（1×1 初始化）回退 1280×800
+        assert_eq!(
+            resolve_screenshot_geometry(&json!({}), None),
+            (1280, 800, 1280)
+        );
+        // 显式指定 viewportWidth 时按请求覆盖
+        assert_eq!(
+            resolve_screenshot_geometry(&json!({"viewportWidth": 1024, "viewportHeight": 768}), Some((1417, 737))),
+            (1024, 768, 1024)
+        );
+        // 显式指定 maxWidth 时保留真实视口并仅缩放输出
+        assert_eq!(
+            resolve_screenshot_geometry(&json!({"maxWidth": 800}), Some((1417, 737))),
+            (0, 0, 800)
+        );
     }
 
     #[test]

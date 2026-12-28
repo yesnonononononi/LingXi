@@ -1469,6 +1469,19 @@ impl ProjectPageManager {
         })
     }
 
+    /// 返回指定标签页当前已应用的真实 CSS 视口尺寸；尚未排版或 1×1 隐藏态初始化时返回 `None`。
+    pub fn get_tab_viewport(&self, tab_id: &str) -> Option<(u32, u32)> {
+        self.inner.lock().ok().and_then(|g| {
+            let tab = g.tabs.iter().find(|t| t.id == tab_id)?;
+            let (_, _, w, h) = tab.applied_bounds?;
+            if w > 1.0 && h > 1.0 {
+                Some((w.round() as u32, h.round() as u32))
+            } else {
+                None
+            }
+        })
+    }
+
     /// 更新标签的虚拟鼠标与动作状态气泡，或在 `release_control=true` 时完整结束本轮操控生命周期。
     pub fn update_agent_hud(
         &self,
