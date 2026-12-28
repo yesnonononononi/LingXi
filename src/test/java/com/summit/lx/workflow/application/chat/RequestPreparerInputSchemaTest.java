@@ -5,6 +5,7 @@ import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.conversation.message.content.ImageContent;
 import com.summit.ddd.application.vo.Result;
+import com.summit.lx.agent.domain.model.Agent;
 import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.session.InMemorySessionAttachmentStore;
@@ -13,11 +14,17 @@ import com.summit.lx.session.application.service.ModelContextService;
 import com.summit.lx.session.application.service.SessionService;
 import com.summit.lx.session.domain.model.CodeReviewSchema;
 import com.summit.lx.session.domain.model.ImageReviewSchema;
+import com.summit.lx.session.domain.model.SkillSchema;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.utils.UploadRules;
 import com.summit.lx.shared.vo.SessionVO;
+import com.summit.lx.skill.application.service.SkillBlockRenderer;
+import com.summit.lx.skill.application.service.SkillQueryService;
+import com.summit.lx.skill.application.vo.SkillDetailVO;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
+import com.summit.lx.workflow.application.chat.schema.formatter.ChatInputSchemaFormatter;
+import com.summit.lx.workflow.application.chat.schema.formatter.SkillFormatterStrategy;
 import com.summit.lx.workflow.infrastructure.document.DocumentExtractorRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -174,6 +181,47 @@ class RequestPreparerInputSchemaTest {
         assertTrue(context.pendingUserMessage().text().contains("请处理下面这些代码行评论"));
         assertEquals(List.of(schema), context.inputSchemas());
         assertTrue(context.userAttachments().isEmpty(), "行评论不产生附件");
+    }
+
+    @Test
+    @DisplayName("携带 browser-control 技能时注入技能正文与三出口硬约束，普通技能不注入浏览器约束")
+    void browserControlSkillAppendsBrowserRoundGuidanceOnlyForBrowserSkill() {
+        SkillQueryService skillQueryService = mock(SkillQueryService.class);
+        when(skillQueryService.skillDetail(Agent.BUILTIN_KEY_BROWSER_CONTROL)).thenReturn(
+                new SkillDetailVO(Agent.BUILTIN_KEY_BROWSER_CONTROL, "browser desc",
+                        "D:/skills/browser-control/SKILL.md", "# Browser Rules"));
+        when(skillQueryService.skillDetail("other-skill")).thenReturn(
+                new SkillDetailVO("other-skill", "other desc",
+                        "D:/skills/other-skill/SKILL.md", "# Other Rules"));
+        ChatInputRules rules = new ChatInputRules(200_000);
+        ChatInputSchemaFormatter formatter = new ChatInputSchemaFormatter(
+                List.of(new SkillFormatterStrategy(skillQueryService, new SkillBlockRenderer())), rules);
+        RequestPreparer customPreparer = RequestPreparerTestSupport.builder()
+                .sessionService(mockSessionService())
+                .modelContextService(mockModelContextService())
+                .settingsProvider(mockSettingsProvider())
+                .modelService(mockModelService())
+                .chatInputRules(rules)
+                .chatInputSchemaFormatter(formatter)
+                .sessionAttachments(attachments)
+                .sessionDraftImageStore(drafts)
+                .chatImageResolver(new ChatImageResolver(drafts))
+                .chatDocumentResolver(ChatDocumentResolverFixtures.resolver(
+                        attachments, new DocumentExtractorRegistry(List.of()), rules))
+                .build();
+
+        RuntimeContext browserCtx = customPreparer.prepare(
+                command("帮我打开控制台", List.of(new SkillSchema(Agent.BUILTIN_KEY_BROWSER_CONTROL))));
+        assertTrue(browserCtx.pendingUserMessage().text().contains("# Browser Rules"), "技能正文必须注入模型消息");
+        assertTrue(browserCtx.pendingUserMessage().text().contains("[浏览器执行硬约束]"),
+                "browser-control 技能轮次必须追加三出口执行硬约束");
+        assertEquals("帮我打开控制台", browserCtx.displayUserMessage().text(), "展示原文不得被硬约束污染");
+
+        RuntimeContext otherCtx = customPreparer.prepare(
+                command("按其它技能执行", List.of(new SkillSchema("other-skill"))));
+        assertTrue(otherCtx.pendingUserMessage().text().contains("# Other Rules"));
+        assertFalse(otherCtx.pendingUserMessage().text().contains("[浏览器执行硬约束]"),
+                "非 browser-control 技能不得混入浏览器执行硬约束");
     }
 
     private SessionService mockSessionService() {

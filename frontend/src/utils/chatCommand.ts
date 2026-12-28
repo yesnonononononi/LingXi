@@ -15,6 +15,7 @@
  */
 export const CHAT_COMMAND_NAMES: readonly string[] = [
   'plan',
+  'browser',
   'goal',
   'compact',
   'export',
@@ -23,6 +24,9 @@ export const CHAT_COMMAND_NAMES: readonly string[] = [
   'side-chat',
   'scheduled-tasks',
 ];
+
+/** `/browser` 快捷指令自动注入的内置技能名（与后端 `Agent.BUILTIN_KEY_BROWSER_CONTROL` 同源）。 */
+export const BROWSER_CONTROL_SKILL_NAME = 'browser-control';
 
 /**
  * 不接受正文的命令。

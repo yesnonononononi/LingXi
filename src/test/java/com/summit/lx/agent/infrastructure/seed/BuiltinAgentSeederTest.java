@@ -35,6 +35,8 @@ class BuiltinAgentSeederTest {
         Agent browser = seeded(saved, Agent.BUILTIN_KEY_BROWSER_CONTROL);
         assertEquals(AgentKind.SYSTEM, browser.getKind());
         assertEquals("low", browser.getReasoningEffort(), "浏览器操控出厂档位就是预设 low");
+        assertEquals(java.util.List.of(Agent.BUILTIN_KEY_BROWSER_CONTROL), browser.getRequireSkills(),
+                "浏览器操控出厂预置 browser-control 技能，避免弱模型漏读");
         assertNull(browser.getModelId(), "出厂不绑定模型：跟随用户当前选中的默认模型");
         assertTrue(browser.isDelegatable(), "通用子代理必须进可委派目录");
         assertTrue(browser.enabled());
@@ -45,6 +47,7 @@ class BuiltinAgentSeederTest {
         assertTrue(defaultAgent.isBuiltinDefault());
         assertEquals(ToolCatalog.DEFAULT_AGENT_TOOLS, defaultAgent.getToolList(),
                 "默认智能体的工具清单就是基础工具集，工具授权真源从此只有 Agent 记录");
+        assertTrue(defaultAgent.getRequireSkills().isEmpty(), "默认智能体不预置任何专用技能");
         assertFalse(defaultAgent.isDelegatable(), "默认智能体就是会话自己，不进可委派目录");
         assertTrue(defaultAgent.isFollowDefaultModel(), "出厂即跟随默认模型");
         assertNull(defaultAgent.getReasoningEffort(), "思考强度沿用全局设置");

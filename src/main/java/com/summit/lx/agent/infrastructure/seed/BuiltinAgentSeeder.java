@@ -49,6 +49,7 @@ public class BuiltinAgentSeeder implements ApplicationRunner {
                 .description(definition.description())
                 .prompt(definition.prompt())
                 .toolList(new ArrayList<>(definition.toolList()))
+                .requireSkills(new ArrayList<>(definition.requireSkills()))
                 // 跟随默认模型时模型标识留空，运行期读设置里的默认模型。
                 .modelId(null)
                 .followDefaultModel(definition.followDefaultModel())

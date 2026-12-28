@@ -91,6 +91,7 @@ import ChatInputSendButton from './ChatInputSendButton.vue';
 import ChatRadialActions from './ChatRadialActions.vue';
 import {ICON_BTN, MUTED} from '../../utils/promptBarStyles';
 import {
+  BROWSER_CONTROL_SKILL_NAME,
   hasUnexpectedCommandBody,
   isCommandMenuTrigger,
   resolveChatCommandDraft,
@@ -483,6 +484,16 @@ const writeInputText = (text: string) => {
 const insertPlanPrefix = () => {
   const trimmed = inputText.value.replace(/^\s+/, '');
   writeInputText(/^\/plan(\s|$)/i.test(trimmed) ? trimmed : (trimmed ? `/plan ${trimmed}` : '/plan '));
+};
+
+/**
+ * 把 `/browser ` 单轮指令前缀插到输入框（已有前缀时不重复加）。
+ *
+ * <p>与 `/plan` 同构：只在 submit 时解析并自动注入 `browser-control` 技能，不写任何持久状态。</p>
+ */
+const insertBrowserPrefix = () => {
+  const trimmed = inputText.value.replace(/^\s+/, '');
+  writeInputText(/^\/browser(\s|$)/i.test(trimmed) ? trimmed : (trimmed ? `/browser ${trimmed}` : '/browser '));
 };
 
 // ====== 语音输入 (Mic)：录音走后端语音转文字，失败用 toast 明说，不静默复位 ======
@@ -1001,8 +1012,13 @@ const selectSkill = (skill: { name: string }) => {
  * <p>正文由后端按当前技能目录解析后注入模型输入，前端不再往正文里拼一句「请使用 Skill…」——
  * 那句话既重复（模型还得再 read_skill），又会被当成用户原文在回放里展示。</p>
  */
-const withSkillSchema = (schemas: ChatInputSchema[]): ChatInputSchema[] =>
-  selectedSkillName.value ? [...schemas, {type: 'skill', name: selectedSkillName.value}] : schemas;
+const withSkillSchema = (schemas: ChatInputSchema[], extraSkillName?: string | null): ChatInputSchema[] => {
+  const names: string[] = [];
+  if (selectedSkillName.value) names.push(selectedSkillName.value);
+  if (extraSkillName && !names.includes(extraSkillName)) names.push(extraSkillName);
+  if (names.length === 0) return schemas;
+  return [...schemas, ...names.map(name => ({type: 'skill' as const, name}))];
+};
 
 watch(
   [isAgentMenuOpen, activeAgentIndex, filteredAgentList],
@@ -1215,6 +1231,18 @@ const allCommands = computed<CommandItem[]>(() => {
       // `/plan` 是单轮指令：往输入框插入命令前缀，本轮发送时再解析成 plan=true；
       // 不写任何会话级 / 回合级持久状态，也不碰用户已写的正文。
       insertPlanPrefix();
+    }
+  },
+  {
+    id: 'browser',
+    name: 'browser',
+    desc: t('chat.command.browser'),
+    icon: CHAT_COMMAND_ICONS.browser,
+    disabled: external,
+    disabledReason: external ? t('chat.input.externalUnsupportedBrowser') : undefined,
+    action: () => {
+      // `/browser` 是单轮指令：往输入框插入命令前缀，本轮发送时自动注入 browser-control 技能与执行硬约束。
+      insertBrowserPrefix();
     }
   },
   {
@@ -2232,7 +2260,8 @@ const resolveAndSend = async (
   textWithContext: string,
   docs: PastedDocument[],
   plan: boolean,
-  images: DraftImageRef[]
+  images: DraftImageRef[],
+  extraSkillName?: string | null
 ): Promise<void> => {
   const resolved = await fileMention.resolveForSend(textWithContext, docs);
   if (!resolved.ok) {
@@ -2243,7 +2272,7 @@ const resolveAndSend = async (
   const prepared = await prepareImageReviewPayload(allImages);
   if (!prepared) return;
   const plainImages = prepared.plainImages;
-  const inputSchemas = withSkillSchema(prepared.inputSchemas);
+  const inputSchemas = withSkillSchema(prepared.inputSchemas, extraSkillName);
   const uploadedAttachments = resolved.uploadedAttachments;
   const combinedText = resolved.combinedText;
   if (props.editingQueued && props.updateQueuedMessage) {
@@ -2316,11 +2345,13 @@ const handleSend = () => {
   if (isExternalAgentSelected.value && draft.command !== null) {
     const blockedReason = draft.command === 'plan'
       ? t('chat.input.externalUnsupportedPlan')
-      : draft.command === 'goal'
-        ? t('chat.input.externalUnsupportedGoal')
-        : draft.command === 'compact'
-          ? t('chat.input.externalUnsupportedCompact')
-          : null;
+      : draft.command === 'browser'
+        ? t('chat.input.externalUnsupportedBrowser')
+        : draft.command === 'goal'
+          ? t('chat.input.externalUnsupportedGoal')
+          : draft.command === 'compact'
+            ? t('chat.input.externalUnsupportedCompact')
+            : null;
     if (blockedReason) {
       closeCommandLayer();
       void notice(blockedReason);
@@ -2332,6 +2363,13 @@ const handleSend = () => {
   // `/plan` 后面没有正文：本轮没有可发送的内容，只把前缀规整成 `/plan ` 让用户补正文。
   if (draft.command === 'plan' && draft.text.trim() === '') {
     writeInputText('/plan ');
+    focusInput();
+    return;
+  }
+
+  // `/browser` 后面没有正文：只规整前缀等待用户补充浏览器需求。
+  if (draft.command === 'browser' && draft.text.trim() === '') {
+    writeInputText('/browser ');
     focusInput();
     return;
   }
@@ -2352,8 +2390,8 @@ const handleSend = () => {
     return;
   }
 
-  // 非 plan 的命令不是消息：执行它，把命令之后的正文原样还给用户继续编辑。
-  if (draft.command !== null && draft.command !== 'plan') {
+  // 非消息类命令不是发送内容：执行它，把命令之后的正文原样还给用户继续编辑。
+  if (draft.command !== null && draft.command !== 'plan' && draft.command !== 'browser') {
     closeCommandLayer();
     // 「不接受正文」的命令被塞了正文：拒绝执行并保留原文。吞掉正文发一次压缩，
     // 用户看到的会是「我写的要求没了，上下文却莫名其妙被压了」。
@@ -2373,7 +2411,8 @@ const handleSend = () => {
     return;
   }
 
-  // `/plan 正文`：只读 + 允许出计划的语义随本次发送的 plan=true 下发，不写任何持久状态。
+  // `/plan 正文`：只读 + 允许出计划；`/browser 正文`：自动注入 browser-control 技能与三出口硬约束。
+  const commandSkillName = draft.command === 'browser' ? BROWSER_CONTROL_SKILL_NAME : null;
 
   const beforeSend = runBeforeSendHooks(draft.text.trim());
   if (beforeSend.cancelled) return;
@@ -2392,14 +2431,14 @@ const handleSend = () => {
   if ((!textWithContext && images.length === 0 && docs.length === 0 && !hasMentions && !selectedSkillName.value) || props.reasoningEffortPending || queueSubmitting.value || uploadingImageReviews.value || props.isCompacting) return;
 
   if (hasMentions) {
-    void resolveAndSend(textWithContext, docs, draft.plan, images);
+    void resolveAndSend(textWithContext, docs, draft.plan, images, commandSkillName);
     return;
   }
 
   const combinedText = composeMessageWithDocuments(textWithContext, docs);
 
   const dispatchAfterPrepare = (plainImages: DraftImageRef[], imageSchemas: ChatInputSchema[]) => {
-    const inputSchemas = withSkillSchema(imageSchemas);
+    const inputSchemas = withSkillSchema(imageSchemas, commandSkillName);
     // 编辑态排在最前：这条本来就在队列里，提交只能是原位更新；走成「发一条新的」就是两条消息。
     if (props.editingQueued && props.updateQueuedMessage) {
       submitQueued(props.updateQueuedMessage, combinedText, draft.plan, plainImages, [], inputSchemas);

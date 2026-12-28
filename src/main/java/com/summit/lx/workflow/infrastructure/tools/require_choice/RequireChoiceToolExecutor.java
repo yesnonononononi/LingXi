@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
     id = ToolCatalog.REQUIRE_CHOICE,
     name = ToolCatalog.REQUIRE_CHOICE,
     executor = RequireChoiceToolExecutor.class,
-    description = "Ask the user a clarifying or decision question mid-task and suspend execution until they answer, then continue in the same run. Prefer this tool over ending your turn with plain-text questions whenever a user choice is needed to proceed (for manual browser page actions like login/CAPTCHA/2FA, call browser_wait_user instead). When several independent questions are needed, call this tool multiple times in the SAME response so the user can answer them together before execution resumes.",
+    description = "Ask the user a clarifying, decision, or missing-input question mid-task and suspend execution until they answer, then continue in the same run. Prefer this tool over ending your turn with plain-text questions whenever user input, form field values, or a choice is needed to proceed (for manual browser page actions like login/CAPTCHA/2FA/password/payment, call browser_wait_user instead). Omit options when collecting free-text input; when several independent questions or fields are needed, call this tool multiple times in the SAME response so the user can answer them together before execution resumes.",
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "question", value = @Value(

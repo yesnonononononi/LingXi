@@ -24,15 +24,18 @@ The signatures below are authoritative: **invoke them directly via `call_tool` w
 - `mcp_lingxi-browser_browser_evaluate`: `{ expression, world?: "isolated"|"main", dialogAction?: "dismiss"|"accept", tabId? }`
 - `mcp_lingxi-browser_browser_wait_user`: `{ instruction, tabId? }` (suspends execution in LingXi sessions and opens a floating browser card so the user can manually complete login/QR/2FA/CAPTCHA/password/payment/review in place and click Done; resumes automatically in the same run with the user's optional note and latest URL/title)
 
-## User Handoff & Mid-Task Questions (Suspend, Do Not End the Turn)
+## User Handoff & Mid-Task Questions (Three-Exit Contract — Do Not End the Turn Early)
 
-- **Manual page interaction required (login/QR sign-in, SMS/email code, 2FA, CAPTCHA/slider, password entry, payment, or page review)**: **immediately call `mcp_lingxi-browser_browser_wait_user({ instruction })`** to suspend execution in place. **Never** end your turn with a plain-text reply asking the user to log in and message you back, and do **not** first list "option 1/2/3" in plain text or ask via `require_choice` whether they want to log in—the floating browser card already lets the user either complete the action and click Done, or click Cancel with a note to redirect you within the same run.
+Every browser task turn has **only three valid exits**:
+1. **Manual page interaction required (login/QR sign-in, SMS/email code, 2FA, CAPTCHA/slider, password entry, payment, or page review)** → **immediately call `mcp_lingxi-browser_browser_wait_user({ instruction })`** to suspend execution in place. **Never** end your turn with a plain-text reply asking the user to act and message you back, do **not** first list "option 1/2/3" in plain text or ask via `require_choice` whether they want to log in, and **never** tell the user in plain text to "click `browser_wait_user`"—it is a tool you invoke, not a UI button.
+2. **Missing user input, form field values, or mid-task decision (account name, name/email/region, or strategy/branch choice not solved by handing over the page)** → **immediately call `require_choice`** (mirrored as a browser floating card while controlling the browser) so execution pauses and resumes seamlessly in the same run. Omit `options` when collecting free-text fields, and emit multiple `require_choice` calls in the same turn for multiple independent fields instead of stuffing placeholder templates into one option list. **Never** break continuity by ending the turn with plain-text questions.
+3. **Final plain-text reply (ending execution)** → allowed **only** when the user's goal is completed and verified on the page, an unrecoverable blocker prevents further progress (e.g., `browser_wait_user` rejected in unattended mode), or the user explicitly cancels/stops.
+
 - **Keep `instruction` concise and actionable**: write one clear sentence telling the user exactly what to do on the current page (shown directly on the browser floating card, e.g., `"请在当前页面完成 DeepSeek 登录，完成后点击「已完成」"`).
 - **After `browser_wait_user` resumes**:
   - If the user completed the step, the page may have navigated or re-rendered (old `ref`s can be stale)—read the returned URL/title and optional note, call `browser_query` once if needed, and immediately continue finishing the original task.
   - If the user cancelled or gave an alternative instruction in their note, follow their note instead of re-prompting the same step.
   - Only stop and report the blocker in a final reply when `browser_wait_user` itself is rejected because the run is unattended/non-interactive.
-- **Mid-task strategy/branch choice (not solvable by interacting with the current page)**: call `require_choice` (mirrored as a browser floating card while controlling the browser) so execution pauses and resumes seamlessly in the same run—do not break continuity by ending the turn with plain-text questions.
 - **`browser_wait_user` cannot be placed inside `browser_batch`**: call it as a standalone tool call.
 
 ## Hard Constraints
@@ -64,9 +67,9 @@ The signatures below are authoritative: **invoke them directly via `call_tool` w
 
 ## Anti-Patterns (Each Wastes a Full Turn)
 
-- Ending the turn with a plain-text reply (or numbered 1/2/3 choices) when hitting a login page, QR code, CAPTCHA, 2FA, or password box instead of calling `mcp_lingxi-browser_browser_wait_user` to pause and resume seamlessly.
+- Ending the turn with a plain-text reply (or numbered 1/2/3 choices) when hitting a login page, QR code, CAPTCHA, 2FA, or password box instead of calling `mcp_lingxi-browser_browser_wait_user` to pause and resume seamlessly, or mentioning `browser_wait_user` / `require_choice` in plain text as if they were buttons for the user to click.
 - Asking "do you want to log in?" in plain text or `require_choice` before calling `browser_wait_user`, or polling for manual user actions with `browser_wait`.
-- Ending the turn with a plain-text mid-task question instead of calling `require_choice` when a user decision is needed to keep going.
+- Ending the turn with a plain-text mid-task question (including asking for form field values like account name, name, or email) instead of calling `require_choice` to suspend and continue in the same run.
 - Calling `search_tool` before every single `browser_*` step.
 - Doing click / fill → think → wait → think → evaluate one step at a time.
 - Calling `browser_query` again just to verify a checkbox is checked (the click `snapshot` already includes `checked`).

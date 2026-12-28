@@ -902,6 +902,7 @@ export const messages: MessageSchema = {
         plusSkills: '技能',
         plusMcp: 'MCP',
         externalUnsupportedPlan: '外部智能体暂不支持 /plan 规划模式',
+        externalUnsupportedBrowser: '外部智能体暂不支持 /browser 内置浏览器指令',
         externalUnsupportedCompact: '外部智能体暂不支持上下文压缩',
         externalUnsupportedGoal: '外部智能体暂不支持目标模式',
         externalUnsupportedSkills: '外部智能体暂不支持本地技能',
@@ -1053,6 +1054,7 @@ export const messages: MessageSchema = {
       command: {
         optimizePrompt: '优化当前提示词，预览后选择是否替换',
         plan: '本轮以只读方式生成分步计划（单轮指令）',
+        browser: '本轮按内置浏览器规程执行并自动注入 browser-control 技能（单轮指令）',
         goal: '设定本次会话的目标，模型每轮都会看到它（/goal 目标正文；由只读审查判定是否达成）',
         goalNeedsBody: '请在 /goal 后补充目标正文，例如 /goal 补齐单元测试并全部通过',
         goalFailed: '设定目标失败',
@@ -3936,6 +3938,7 @@ export const messages: MessageSchema = {
         plusSkills: 'Skills',
         plusMcp: 'MCP',
         externalUnsupportedPlan: 'External ACP agents do not support /plan mode',
+        externalUnsupportedBrowser: 'External ACP agents do not support the /browser command',
         externalUnsupportedCompact: 'External ACP agents do not support context compaction',
         externalUnsupportedGoal: 'External ACP agents do not support goal mode',
         externalUnsupportedSkills: 'External ACP agents do not support local skills',
@@ -4088,6 +4091,7 @@ export const messages: MessageSchema = {
       command: {
         optimizePrompt: 'Optimize the current prompt and preview before replacing',
         plan: 'Generate a step-by-step plan for this turn only (single-round command)',
+        browser: 'Run this turn with built-in browser rules and inject the browser-control skill (single-round command)',
         goal: 'Set a goal for this conversation, visible to the model every round (/goal your goal; a read-only reviewer decides when it is met)',
         goalNeedsBody: 'Write the goal after /goal, e.g. /goal make the test suite green',
         goalFailed: 'Could not set the goal',

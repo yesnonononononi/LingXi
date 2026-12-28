@@ -11,6 +11,7 @@ import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.runtime.conversation.ContextDynamicAssembler;
 import com.summit.ddd.application.vo.Result;
 import com.summit.lx.agent.application.service.AgentService;
+import com.summit.lx.agent.domain.model.Agent;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.execution.ExecutionAttributes;
@@ -156,6 +157,16 @@ public class RequestPreparer {
             3. 方案成型后必须调用 `create_plan` 提交计划书审批，不要只在回复正文里贴计划。
             4. 方案中尚有需要用户拍板的实现分支时，把问题与候选项放进 `create_plan` 的 `decisions` 字段。
             5. 计划获批后以批准结论为准直接进入实施，不要再次调用 `create_plan`。""";
+
+    /** 携带 {@code browser-control} 技能轮次仅追加到模型消息的执行收尾约束，不改写用户展示原文与 systemPrompt。 */
+    private static final String BROWSER_ROUND_GUIDANCE = """
+            
+            ---
+            [浏览器执行硬约束]
+            本轮已注入 `browser-control` 技能：直接按技能里的工具签名通过 `call_tool` 执行，不要再 `read_skill` 或逐个 `search_tool`。执行中途严禁以纯文本提问结束本轮，只允许以下三种出口：
+            1. 页面需要人工操作（登录、扫码、验证码、2FA、密码、支付或人工核对）→ 立即调用 `mcp_lingxi-browser_browser_wait_user` 原地挂起，等待用户完成后继续；不要把工具名写成让用户点击的按钮。
+            2. 缺少用户输入、表单字段或需要决策（如账号名、姓名、邮箱、区域/方案选择）→ 立即调用 `require_choice` 挂起收集（自由文本输入省略 `options`，多字段同轮多次调用），拿到答案后继续推进。
+            3. 仅当用户目标已完成并已在页面核验、遇到不可恢复阻断，或用户明确取消/叫停时，才允许直接输出最终文本结束本轮。""";
 
     /**
      * 目标判定闸门：有进行中目标的会话，每轮收尾都要由旁路模型裁判判定是否达成。
@@ -1040,6 +1051,10 @@ public class RequestPreparer {
             // 只向发给模型的用户消息追加规划指引，保持展示消息与 systemPrompt 前缀不变。
             modelInput = (modelInput == null ? "" : modelInput) + PLAN_ROUND_GUIDANCE;
         }
+        if (hasBrowserControlSkill(formatted.persistedSchemas())) {
+            // 浏览器技能轮次把三出口硬约束贴在模型消息末尾，防止长链路下纯文本中途停轮。
+            modelInput = (modelInput == null ? "" : modelInput) + BROWSER_ROUND_GUIDANCE;
+        }
         List<MessageAttachment> allAttachments = new ArrayList<>(imageAttachments.size() + docs.attachments().size());
         allAttachments.addAll(imageAttachments);
         allAttachments.addAll(docs.attachments());
@@ -1057,6 +1072,20 @@ public class RequestPreparer {
     /** 本轮输入 Schema（非 null）。 */
     private static List<ChatInputSchema> chatInputSchemas(ChatCommand chatCommand) {
         return chatCommand.inputSchemas() == null ? List.of() : chatCommand.inputSchemas();
+    }
+
+    /** 本轮是否显式携带了内置浏览器操控技能（含 `/browser` 快捷指令自动注入）。 */
+    private static boolean hasBrowserControlSkill(List<ChatInputSchema> schemas) {
+        if (schemas == null || schemas.isEmpty()) {
+            return false;
+        }
+        for (ChatInputSchema schema : schemas) {
+            if (schema instanceof SkillSchema skill
+                    && Agent.BUILTIN_KEY_BROWSER_CONTROL.equals(skill.name())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private record BuiltUserMessage(UserMessageEntity modelEntity, UserMessageEntity displayEntity,

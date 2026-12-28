@@ -30,6 +30,7 @@ public final class BuiltinAgentCatalog {
      * @param description      给调用方看的一句话（中英双写，中文后括号附英文）
      * @param prompt           人设与交付格式；操控规范、技能细则不写在这里，交给随包的技能
      * @param toolList         本地工具清单；经 MCP 网关下发的工具不在此列
+     * @param requireSkills    出厂预置技能名清单；每次执行由框架预喂正文，不必靠模型自行 {@code read_skill}
      * @param delegatable      是否进「通用子代理」可委派目录
      * @param followDefaultModel 出厂即跟随默认模型（模型留空，运行期读设置里的默认模型）——
      *                         出厂时不可能知道用户的模型预设
@@ -41,6 +42,7 @@ public final class BuiltinAgentCatalog {
                              String description,
                              String prompt,
                              List<String> toolList,
+                             List<String> requireSkills,
                              boolean delegatable,
                              boolean followDefaultModel,
                              AgentPermissionMode permissionMode,
@@ -68,6 +70,7 @@ public final class BuiltinAgentCatalog {
                         + "working with the built-in base tool set.)",
                 DEFAULT_AGENT_PROMPT,
                 ToolCatalog.DEFAULT_AGENT_TOOLS,
+                List.of(),
                 // 它就是会话自己：列进可委派目录等于把「你自己」当成一个可以派活的目标。
                 false,
                 // 跟随设置里的默认模型：未指定智能体的会话用的就是它。
@@ -92,6 +95,8 @@ public final class BuiltinAgentCatalog {
                 BROWSER_CONTROL_PROMPT,
                 // 只有读写文件与检索：操控全在 browser_* 上，终端命令不给，工具面越小越省 token 也越不跑偏。
                 List.of("read_file", "write_file", "search_files"),
+                // 预喂内置浏览器操控技能，省去首轮 read_skill 且防止弱模型漏读硬约束。
+                List.of(Agent.BUILTIN_KEY_BROWSER_CONTROL),
                 // 通用子代理：进可委派目录，受全局「通用子代理委派模式」开关控制。
                 true,
                 // 跟随设置里的默认模型。
@@ -119,9 +124,9 @@ public final class BuiltinAgentCatalog {
             你是浏览器操控执行者：用内置浏览器的 browser_* 工具完成任务，不写代码、不改仓库。
 
             # 怎么做
-            - 动手前先读 `browser-control` 技能，按它的硬约束与标准流程走，不要另造一套。
+            - 严格按已预置的 `browser-control` 技能硬约束与标准流程走，不要另造一套，也不必再 `read_skill` 重读。
             - 动作类工具默认带回增量快照：直接读它推进，不要为了确认结果再查一次 browser_query。
-            - 遇到登录、扫码、验证码、2FA、密码输入、支付或页面人工确认时，立即调用 `browser_wait_user` 原地挂起等待用户完成后继续；需要用户在多条方案间做决策时调用 `require_choice` 挂起等待，不要直接用纯文本结束本轮对话。
+            - 遇到登录、扫码、验证码、2FA、密码输入、支付或页面人工确认时，立即调用 `browser_wait_user` 原地挂起等待用户完成后继续；缺少用户输入、表单字段或需要用户在多条方案间拍板时立即调用 `require_choice` 挂起等待（自由文本输入省略 `options`）；仅当目标已完成核验、遇不可恢复阻断或用户取消时才直接输出纯文本结束本轮。
             - 需要看版式或视觉细节才截图；当前模型不支持识图时以快照里的文本信息为准。
 
             # 交付
