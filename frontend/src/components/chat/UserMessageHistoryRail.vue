@@ -247,7 +247,7 @@ onBeforeUnmount(() => {
     v-if="visible"
     ref="rootRef"
     data-testid="user-history-rail-wrap"
-    class="pointer-events-none absolute inset-y-3 right-2.5 z-20 flex max-w-[calc(100%-1.25rem)] items-center gap-2.5"
+    class="pointer-events-none absolute inset-x-2.5 inset-y-3 z-20 flex items-center justify-end gap-2.5"
   >
     <!-- 向左浮出的提问历史卡片：默认停在最底部，向上滚动自动分页 -->
     <transition
@@ -261,7 +261,7 @@ onBeforeUnmount(() => {
       <div
         v-if="isOpen"
         data-testid="user-history-panel"
-        class="pointer-events-auto flex max-h-[min(420px,100%)] w-[min(308px,calc(100%-2.25rem))] min-w-0 flex-col overflow-hidden rounded-xl border border-lx-panel-border bg-lx-panel-surface shadow-lx-3"
+        class="pointer-events-auto flex max-h-[min(420px,100%)] w-[308px] max-w-[calc(100%-2.25rem)] min-w-0 flex-col overflow-hidden rounded-xl border border-lx-panel-border bg-lx-panel-surface shadow-lx-3"
       >
         <div class="flex shrink-0 items-center justify-between border-b border-lx-border-subtle px-3 py-2">
           <div class="flex items-baseline gap-1.5">
@@ -352,7 +352,7 @@ onBeforeUnmount(() => {
       :aria-label="t('chat.userHistory.title')"
       :title="`${t('chat.userHistory.title')} (${total})`"
       :class="[
-        'pointer-events-auto group flex flex-col items-end gap-[5px] rounded-full border px-1.5 py-2.5 transition-all cursor-pointer',
+        'pointer-events-auto shrink-0 group flex flex-col items-end gap-[5px] rounded-full border px-1.5 py-2.5 transition-all cursor-pointer',
         isOpen
           ? 'border-lx-border-subtle bg-lx-panel-surface shadow-lx-2'
           : 'border-transparent bg-transparent hover:border-lx-border-subtle hover:bg-lx-panel-surface/90 hover:shadow-lx-1'
