@@ -8,7 +8,7 @@ import type {PendingQueueChanged} from '../../types/pendingQueue';
 import type {ChoiceAnswersHandler, ToolDecisionHandler} from '../../types/toolDecision';
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import {buildMessageTurnMap, buildSessionMarkdown, isSessionRunning} from '../../utils/session';
-import {saveUserFile} from '../../utils/platform';
+import {revealFileInFolder, saveUserFile} from '../../utils/platform';
 import {toSubSessionItems} from '../../utils/subSessionItems';
 import type {SubSessionItem} from '../../components/chat/SubAgentSidePanel.vue';
 import {isPersistedSessionId} from '../../utils/ids';
@@ -107,7 +107,7 @@ export function useSessionCore(options: SessionCoreOptions) {
 
   const chatSessionStore = useChatSessionStore();
   const userConfig = useUserConfigStore();
-  const {notice} = useConfirm();
+  const {notice, confirm} = useConfirm();
 
   /** 统一登记组件内所有 `setTimeout`，卸载时一并清理（回调不能在销毁后的状态上跑）。 */
   const pendingTimers = new Set<number>();
@@ -669,7 +669,21 @@ export function useSessionCore(options: SessionCoreOptions) {
       void notice(saved.error || t('chat.view.exportFailed'));
       return;
     }
-    void notice(t('chat.view.exportDone'));
+    const path = saved.path;
+    if (!path) {
+      // Web 端没有本机落盘路径可指，只报一句结果。
+      void notice(t('chat.view.exportDone'));
+      return;
+    }
+    void confirm({
+      type: 'success',
+      title: t('chat.view.exportDone'),
+      content: t('chat.view.exportPath', {path}),
+      confirmText: t('chat.view.exportReveal'),
+      cancelText: t('common.close'),
+    }).then(reveal => {
+      if (reveal) void revealFileInFolder(path);
+    });
   };
 
   // ---------- 卡片决策（人工在环：审批 / 多选） ----------
