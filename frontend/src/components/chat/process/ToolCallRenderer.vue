@@ -51,12 +51,14 @@ const props = defineProps<{
   sessionId?: string | number;
   /** `getToolDiffStat` 唯一用到的消息字段（权威编辑记录）。 */
   fileEdits?: ChatMessage['fileEdits'];
-  /** 轮次是否仍在运行：仅流式到达的新工具行播放一次入场动效，历史消息展开不触发。 */
+  /** 轮次是否仍在运行（保留供扩展槽位使用）。 */
   isRunningTurn?: boolean;
+  /** 仅当过程详情已展开后新流式到达的工具行才播放入场动画，随外层一起展开的既有行不叠加。 */
+  animateEntrance?: boolean;
 }>();
 
 const tool = computed(() => props.item.tool);
-const isLiveMount = props.isRunningTurn === true || props.item.tool?.status === 'calling';
+const isLiveMount = props.animateEntrance === true;
 const isExternal = computed(() => tool.value?.isExternal === true);
 const displayToolName = computed(() => (
   !tool.value ? '' : (isExternal.value ? tool.value.toolName : resolveToolRenderName(tool.value.toolName))

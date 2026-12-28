@@ -47,23 +47,35 @@
 
 /* 6. 流式工具行入场过渡（与通用设置页 4 档选项联动，保持原 SVG 图标列视觉对齐） */
 @keyframes lx-tool-enter-expand {
-  from {
+  0% {
+    grid-template-rows: 0fr;
     opacity: 0;
-    transform: translateY(4px) scaleY(0.92);
   }
-  to {
+  100% {
+    grid-template-rows: 1fr;
     opacity: 1;
-    transform: translateY(0) scaleY(1);
+  }
+}
+
+@keyframes lx-tool-enter-expand-inner {
+  0% {
+    overflow: clip;
+  }
+  99% {
+    overflow: clip;
+  }
+  100% {
+    overflow: visible;
   }
 }
 
 @keyframes lx-tool-enter-blur {
-  from {
+  0% {
     opacity: 0;
-    transform: translateY(4px);
-    filter: blur(2.5px);
+    transform: translateY(5px);
+    filter: blur(3px);
   }
-  to {
+  100% {
     opacity: 1;
     transform: translateY(0);
     filter: blur(0);
@@ -71,32 +83,51 @@
 }
 
 @keyframes lx-tool-enter-slide {
-  from {
+  0% {
     opacity: 0;
-    transform: translateX(-8px);
+    transform: translateX(-10px);
   }
-  to {
+  100% {
     opacity: 1;
     transform: translateX(0);
   }
 }
 
+/* 默认 expand：真实 grid-template-rows 0fr → 1fr 高度柔和展开，避免首帧直接占满行高造成急促感 */
 [data-slot="process-tool"][data-tool-live="true"] {
-  transform-origin: top center;
-  animation: lx-tool-enter-expand 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: opacity, transform;
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: lx-tool-enter-expand 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: grid-template-rows, opacity;
+}
+
+[data-slot="process-tool"][data-tool-live="true"] > div {
+  min-height: 0;
+  animation: lx-tool-enter-expand-inner 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform;
 }
 
 html[data-tool-row-motion="blur"] [data-slot="process-tool"][data-tool-live="true"] {
-  animation-name: lx-tool-enter-blur;
+  display: block;
+  animation: lx-tool-enter-blur 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: opacity, transform, filter;
 }
 
 html[data-tool-row-motion="slide"] [data-slot="process-tool"][data-tool-live="true"] {
-  animation-name: lx-tool-enter-slide;
+  display: block;
+  animation: lx-tool-enter-slide 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
+html[data-tool-row-motion="blur"] [data-slot="process-tool"][data-tool-live="true"] > div,
+html[data-tool-row-motion="slide"] [data-slot="process-tool"][data-tool-live="true"] > div,
+html[data-tool-row-motion="none"] [data-slot="process-tool"][data-tool-live="true"] > div {
+  animation: none !important;
+  will-change: auto;
 }
 
 html[data-tool-row-motion="none"] [data-slot="process-tool"][data-tool-live="true"] {
+  display: block;
   animation: none !important;
   will-change: auto;
 }
@@ -207,6 +238,7 @@ html[data-tool-row-motion="none"] [data-slot="process-tool"][data-tool-live="tru
   .animate-blur-in,
   .stream-thinking-content.is-running,
   [data-slot="process-tool"][data-tool-live="true"],
+  [data-slot="process-tool"][data-tool-live="true"] > div,
   .lx-thinking-hourglass .lx-hourglass-body,
   .lx-thinking-hourglass .lx-hourglass-sand-top,
   .lx-thinking-hourglass .lx-hourglass-sand-bottom {

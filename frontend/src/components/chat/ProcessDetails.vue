@@ -98,6 +98,12 @@ interface ProcessRow {
   props: Record<string, unknown>;
 }
 
+/**
+ * 首次挂载时已存在的行随外层过程段一起展开，不再叠加入场动画，
+ * 避免与外层 CollapseTransition 的高度测量互相打架导致内部行向上挤压。
+ */
+const initialRowKeys = new Set(props.items.map(item => item.id));
+
 /** 按 renderer 类型组装 props：只给对应 renderer 真正读的字段，禁止整包透传上下文。 */
 function buildRowProps(spec: ProcessRendererSpec, item: ImageProcessItem): Record<string, unknown> {
   switch (spec.name) {
@@ -119,6 +125,7 @@ function buildRowProps(spec: ProcessRendererSpec, item: ImageProcessItem): Recor
         sessionId: props.sessionId,
         fileEdits: props.fileEdits,
         isRunningTurn: props.isRunningTurn,
+        animateEntrance: props.isRunningTurn && !initialRowKeys.has(item.id),
         ...(spec.matched !== undefined ? {matched: spec.matched} : {}),
       };
     default:
