@@ -33,6 +33,7 @@ import com.summit.lx.team.application.service.TeamService;
 import com.summit.lx.turn.application.convert.ChatTurnConverter;
 import com.summit.lx.turn.application.service.ChatTurnService;
 import com.summit.lx.workflow.infrastructure.config.JsonConfig;
+import com.summit.lx.workspace.application.policy.WorkspaceDirResolver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -149,7 +150,7 @@ class SessionSearchTest {
         long rootId = insertRootSession("普通会话", SessionSource.USER, null);
         long scheduledId = insertRootSession("定时巡检", SessionSource.SCHEDULED, null);
         long sideId = insertRootSession("旁路提问", SessionSource.SIDE, null);
-        long draftId = insertRootSession("草稿占位", SessionSource.USER, "ws:none");
+        long draftId = insertRootSession("草稿占位", SessionSource.USER, WorkspaceDirResolver.draftKeyForCwd(null));
         long subId = insertSubSession(rootId, "子代理任务");
 
         appendUser(rootId, 3001L, 30L, "请帮我优化索引");

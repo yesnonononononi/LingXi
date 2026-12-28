@@ -39,10 +39,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 空会话预建（草稿会话）的**唯一性**回归：同一工作空间永远只有一条草稿。
+ * 空会话预建（草稿会话）的**唯一性**回归：同一工作目录（cwd）永远只有一条草稿。
  *
- * <p>守护的是唯一索引 {@code uk_session_draft(session.draft_key)} 与「未选工作空间用 {@code 'ws:none'}
- * 哨兵」这两条实现前提。它们一旦退化，用户每点一次「新会话」就多一条空会话行，
+ * <p>守护的是唯一索引 {@code uk_session_draft(session.draft_key)} 与「未选工作目录用
+ * {@code 'cwd:none'} 哨兵」这两条实现前提。它们一旦退化，用户每点一次「新会话」就多一条空会话行，
  * 而这种缺陷在单线程手工点几下时看不出来 —— 必须并发打。</p>
  *
  * <p>每个场景都断言库侧事实（行数 / {@code draft_key} 取值）与接口事实（返回的 id），
@@ -54,7 +54,7 @@ class SessionDraftUniquenessTest {
     private static final String WORKSPACE_B = "/tmp/ws-22";
     private static final String DRAFT_KEY_A = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForCwd(WORKSPACE_A);
     private static final String DRAFT_KEY_B = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForCwd(WORKSPACE_B);
-    /** 未选工作空间的哨兵键：必须真的是一个值，不能靠 NULL 去重。 */
+    /** 未选工作目录的哨兵键：必须真的是一个值，不能靠 NULL 去重。 */
     private static final String DRAFT_KEY_NONE = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForCwd(null);
     private static final String DEFAULT_NAME = "新会话";
     private static final String EXECUTION_ID = "900001";
@@ -106,7 +106,7 @@ class SessionDraftUniquenessTest {
      * {@code DuplicateKeyException} 给用户。</p>
      */
     @Test
-    @DisplayName("同一 workspace 并发 5 次 ensureDraft：库里 1 行、5 次同一 id")
+    @DisplayName("同一 cwd 并发 5 次 ensureDraft：库里 1 行、5 次同一 id")
     void concurrentEnsureDraftYieldsExactlyOneRow() throws Exception {
         List<Long> ids = ensureDraftConcurrently(WORKSPACE_A);
 
@@ -119,29 +119,29 @@ class SessionDraftUniquenessTest {
     }
 
     /**
-     * 未选工作空间（{@code workspaceId = null}）走 {@code 'ws:none'} 哨兵。
+     * 未选工作目录（{@code cwd = null}）走 {@code 'cwd:none'} 哨兵。
      *
      * <p><b>这条最要紧</b>：若实现把 NULL 当键写进 {@code draft_key}，唯一索引对多行 NULL 不冲突，
      * 并发下会安静地建出 5 条 —— 用户看到侧栏里多出 5 个「新会话」。</p>
      */
     @Test
-    @DisplayName("workspaceId 为 null 走 'ws:none' 哨兵：同样只有 1 行")
+    @DisplayName("cwd 为 null 走 'cwd:none' 哨兵：同样只有 1 行")
     void nullWorkspaceUsesSentinelKeySoOnlyOneRowExists() throws Exception {
         List<Long> ids = ensureDraftConcurrently(null);
 
-        assertEquals(1, new HashSet<>(ids).size(), "未选工作空间也必须只返回同一个会话 id，实际 " + ids);
-        assertEquals("1", countByDraftKey(DRAFT_KEY_NONE), "哨兵键 'ws:none' 只能对应 1 行");
+        assertEquals(1, new HashSet<>(ids).size(), "未选工作目录也必须只返回同一个会话 id，实际 " + ids);
+        assertEquals("1", countByDraftKey(DRAFT_KEY_NONE), "哨兵键 'cwd:none' 只能对应 1 行");
         assertEquals("0", countByDraftKey(null), "草稿键绝不能落成 NULL（NULL 不受唯一索引约束）");
     }
 
     /**
-     * 首条消息转正后，同一 workspace 再点「新会话」必须拿到**新的**一条。
+     * 首条消息转正后，同一 cwd 再点「新会话」必须拿到**新的**一条。
      *
      * <p>这是「草稿键让位」真正的验收标准：只断言 {@code draft_key IS NULL} 还不够，
      * 因为「键没清」的表现恰恰是「再点新会话又拿回那条已经聊过的会话」。</p>
      */
     @Test
-    @DisplayName("首条消息转正后同一 workspace 再 ensureDraft 得到新的一条")
+    @DisplayName("首条消息转正后同一 cwd 再 ensureDraft 得到新的一条")
     void ensureDraftAfterPromotionCreatesANewRow() {
         long first = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
         assertEquals(DRAFT_KEY_A, sessionMapper.selectById(first).getDraftKey(), "预建的会话必须是草稿");
@@ -153,20 +153,20 @@ class SessionDraftUniquenessTest {
         assertEquals("0", countByDraftKey(DRAFT_KEY_A), "转正后库里不该再有占着该键的草稿行");
 
         long second = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
-        assertNotEquals(first, second, "同一 workspace 的新会话必须是另一条会话");
+        assertNotEquals(first, second, "同一 cwd 的新会话必须是另一条会话");
         assertEquals(DRAFT_KEY_A, sessionMapper.selectById(second).getDraftKey(), "新的那条才是草稿");
         assertEquals("1", countByDraftKey(DRAFT_KEY_A), "同一时刻只能有一条草稿占着这个键");
         assertEquals("2", database.queryString("select count(*) from session"), "转正的那条要留着");
     }
 
-    /** 两个工作空间各有一条独立草稿，互相不会串。 */
+    /** 两个工作目录各有一条独立草稿，互相不会串。 */
     @Test
-    @DisplayName("两个不同 workspace 各自有自己的草稿，互不影响")
+    @DisplayName("两个不同 cwd 各自有自己的草稿，互不影响")
     void differentWorkspacesKeepIndependentDrafts() {
         long draftA = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
         long draftB = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_B, null).getData().getId();
 
-        assertNotEquals(draftA, draftB, "不同工作空间必须是两条会话");
+        assertNotEquals(draftA, draftB, "不同工作目录必须是两条会话");
         assertEquals(DRAFT_KEY_A, sessionMapper.selectById(draftA).getDraftKey());
         assertEquals(DRAFT_KEY_B, sessionMapper.selectById(draftB).getDraftKey());
         assertEquals(WORKSPACE_A, sessionMapper.selectById(draftA).getCwd());
@@ -181,10 +181,10 @@ class SessionDraftUniquenessTest {
     /**
      * 并发打点：所有线程在栅栏处一起放行，再各自调用 {@code ensureDraft}。
      *
-     * @param workspaceId 目标工作空间；null 表示未选
+     * @param cwd 目标工作目录；null 表示未选
      * @return 每次调用返回的会话 id（顺序无关）
      */
-    private List<Long> ensureDraftConcurrently(String workspaceId) throws Exception {
+    private List<Long> ensureDraftConcurrently(String cwd) throws Exception {
         CyclicBarrier barrier = new CyclicBarrier(CONCURRENCY);
         ExecutorService pool = Executors.newFixedThreadPool(CONCURRENCY);
         try {
@@ -192,7 +192,7 @@ class SessionDraftUniquenessTest {
             for (int index = 0; index < CONCURRENCY; index++) {
                 tasks.add(() -> {
                     barrier.await(10, TimeUnit.SECONDS);
-                    return sessions.ensureDraft(DEFAULT_NAME, workspaceId, null).getData().getId();
+                    return sessions.ensureDraft(DEFAULT_NAME, cwd, null).getData().getId();
                 });
             }
             List<Long> ids = new ArrayList<>();

@@ -41,7 +41,7 @@ public class SessionPO {
      */
     private Boolean nameAuto;
     /**
-     * 草稿会话的去重键：{@code 'ws:<workspaceId>'} 或 {@code 'ws:none'}；非草稿为 NULL。
+     * 草稿会话的去重键：{@code 'cwd:<hash>'} 或 {@code 'cwd:none'}（由工作目录算出）；非草稿为 NULL。
      *
      * <p><b>必须 ALWAYS</b>：首条消息落库要把 draft_key 置回 NULL，而 MyBatis-Plus 的
      * {@code updateById} 默认跳过 null 字段 —— 不加这条，草稿标记永远清不掉，

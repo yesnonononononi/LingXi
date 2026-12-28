@@ -84,6 +84,40 @@ class H2SchemaMigrationTest {
     }
 
     @Test
+    @DisplayName("V28 只改了注释里的哨兵文案 → 旧库登记的老指纹仍能启动")
+    void v28LegacyCommentOnlyChecksumRemainsAcceptable() {
+        H2TestDatabase database = newDatabase("v28-legacy");
+        H2SchemaInitializer initializer = new H2SchemaInitializer();
+        List<SchemaScript> all = loader.load(H2Storage.SCHEMA_LOCATION);
+        String releasedSql = releasedV28Sql(all.stream()
+                .filter(script -> script.version() == 28).findFirst().orElseThrow().content());
+        String releasedChecksum = loader.checksum(releasedSql);
+        assertEquals("d9d8d37043e53e984eef0588e7bd60f9fbfb4a1add00006afade60c4f0dfd4a9", releasedChecksum,
+                "重构出的旧正文必须与发布时登记的指纹一致，否则下面的放行证明不了真的兼容旧库");
+
+        List<SchemaScript> withReleasedV28 = new ArrayList<>();
+        for (SchemaScript script : all) {
+            withReleasedV28.add(script.version() == 28
+                    ? new SchemaScript(28, script.filename(), releasedSql, releasedChecksum)
+                    : script);
+        }
+        assertEquals(withReleasedV28.size(), initializer.initialize(database, withReleasedV28));
+        assertEquals(0, initializer.initialize(database),
+                "旧库登记的是改注释前的指纹，必须放行而不是拒绍启动");
+    }
+
+    /** 还原 V28 发布时的正文：把哨兵文案换回旧写法（先规范化行尾，工作区换行符不影响重构）。 */
+    private static String releasedV28Sql(String rawContent) {
+        String content = SchemaScriptLoader.canonicalize(rawContent);
+        String rewritten = content
+                .replace("--   由 WorkspaceDirResolver#draftKeyForCwd 算出 —— 去重粒度是工作目录，不是 workspaceId。\n", "")
+                .replace("--   唯一键必须只落在 draft_key 一列上：取值 'cwd:<hash>' 或 'cwd:none'（未选工作目录），",
+                        "--   唯一键必须只落在 draft_key 一列上：取值 'ws:<workspaceId>' 或 'ws:none'（未选工作空间）。");
+        assertNotEquals(content, rewritten, "旧正文重构必须真的改动内容，否则这条用例没有证明力");
+        return rewritten;
+    }
+
+    @Test
     @DisplayName("退休表之后再写 DDL → 执行前就报「表已退休」，不留给 H2 抛 Table not found")
     void laterScriptCannotReferenceRetiredTable() {
         H2TestDatabase database = newDatabase("retired-reference");

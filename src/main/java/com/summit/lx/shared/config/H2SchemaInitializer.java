@@ -100,8 +100,9 @@ public class H2SchemaInitializer implements SchemaInitializer {
     }
 
     /**
-     * 历史上已发布但曾因幂等化（如补 {@code IF NOT EXISTS}）改写过一次的脚本指纹映射：
-     * 版本号 →（旧指纹 → 改写后的当前指纹）。
+     * 历史上已发布但后来改写过正文的脚本指纹映射：版本号 →（改写前的旧指纹 → 现正文的当前指纹）。
+     *
+     * <p>改动两类：幂等化（如补 {@code IF NOT EXISTS}）、只修正误导注释（SQL 语义一字未改）。</p>
      *
      * <p>只有「库里登记的是旧指纹，且当前脚本恰好就是对应的已知改写版」时才放行；
      * 若当前脚本再被改成别的内容，照常拒绝启动。</p>
@@ -112,7 +113,11 @@ public class H2SchemaInitializer implements SchemaInitializer {
                     "60e010001f59da8e3600efa41d349f0957cd99917cb789eb002c470dfdfec014"),
             23, new LegacyChecksumMigration(
                     "930779a67cfb07975a9940cbe239eeb084d4127d0e3f1114dd1fc3924b155b4b",
-                    "48562d7f9974075f8d05fa913a80fafb06174bf8ad332be9e21582662758ea79"));
+                    "48562d7f9974075f8d05fa913a80fafb06174bf8ad332be9e21582662758ea79"),
+            // V28：只把注释里的哨兵文案改成实际取值形态（'ws:' → 'cwd:'），三条 SQL 一字未动。
+            28, new LegacyChecksumMigration(
+                    "d9d8d37043e53e984eef0588e7bd60f9fbfb4a1add00006afade60c4f0dfd4a9",
+                    "8fa1f57d7b1dd2a9f45ae2c5d7ca66eea1decdd7fd47dd339c32c8e7f5d653f7"));
 
     private final SchemaScriptLoader loader = new SchemaScriptLoader();
 

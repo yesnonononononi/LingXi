@@ -3,7 +3,8 @@
 --
 -- 为什么 draft_key 是**单列可空唯一索引**：
 --   草稿会话在用户点「新会话」时就入库，同一工作空间只应该有一个待发草稿。
---   唯一键必须只落在 draft_key 一列上：取值 'ws:<workspaceId>' 或 'ws:none'（未选工作空间）。
+--   唯一键必须只落在 draft_key 一列上：取值 'cwd:<hash>' 或 'cwd:none'（未选工作目录），
+--   由 WorkspaceDirResolver#draftKeyForCwd 算出 —— 去重粒度是工作目录，不是 workspaceId。
 --   一旦首条消息落库就把 draft_key 置 NULL 让位。
 --
 --   绝对不要换成 (workspace_id, is_draft) 组合唯一索引：

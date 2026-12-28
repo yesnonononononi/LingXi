@@ -17,7 +17,7 @@ public interface SessionService {
      * 幂等预建草稿会话：前端点「新会话」时调用，同工作空间只会有一个待发草稿。
      *
      * <p><b>为什么幂等</b>：前端可能在切工作空间、刷新页面时重复请求。去重键是
-     * {@code session.draft_key}（{@code 'ws:<workspaceId>'} / {@code 'ws:none'}，单列唯一索引），
+     * {@code session.draft_key}（{@code 'cwd:<hash>'} / {@code 'cwd:none'}，单列唯一索引），
      * 命中就返回既有会话，未命中才建 —— 并发请求撞唯一键时再查一次，仍然返回同一条。</p>
      *
      * <p><b>名称为空不拒绝</b>：预建时还没有提问，名字用默认名「新会话」，
