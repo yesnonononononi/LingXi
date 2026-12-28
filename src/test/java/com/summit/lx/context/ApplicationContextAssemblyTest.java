@@ -7,7 +7,6 @@ import com.summit.core.conversation.event.ContextEventPublisher;
 import com.summit.core.conversation.event.ContextListener;
 import com.summit.core.conversation.event.ContextUpdateEvent;
 import com.summit.core.mcp.ScopeMcpProvider;
-import com.summit.core.runtime.loop.ContextUsageReporter;
 import com.summit.core.runtime.loop.LoopInterceptor;
 import com.summit.core.runtime.loop.LoopInterceptorProcessor;
 import com.summit.core.tool.ToolDefinition;
@@ -30,6 +29,7 @@ import com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation.SubAgent
 import com.summit.harness.net.mcp.McpSessionFactory;
 import com.summit.harness.springbootautoconfigure.config.mcp.McpAutoConfiguration;
 import com.summit.runtime.compact.DefaultContextPruner;
+import com.summit.runtime.loop.ContextUsageReporter;
 import com.summit.runtime.loop.LoopInterceptorFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

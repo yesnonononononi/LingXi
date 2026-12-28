@@ -20,7 +20,6 @@ import com.summit.core.model.ModelProtocol;
 import com.summit.core.model.ModelProvider;
 import com.summit.core.model.chat.ChatModel;
 import com.summit.core.runtime.RuntimeEnvironment;
-import com.summit.core.runtime.loop.ContextUsageReporter;
 import com.summit.core.runtime.loop.LoopInterceptor;
 import com.summit.core.runtime.workspace.OsType;
 import com.summit.core.runtime.workspace.ShellType;

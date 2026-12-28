@@ -18,7 +18,6 @@ import com.summit.core.model.ModelGateway;
 import com.summit.core.model.ModelProtocol;
 import com.summit.core.model.command.ModelChatCommand;
 import com.summit.core.runtime.RuntimeListener;
-import com.summit.core.runtime.loop.ContextUsageReporter;
 import com.summit.core.tool.ToolExecuteCommand;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.core.tool.ToolExecutionManager;
