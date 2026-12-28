@@ -11,6 +11,7 @@ import com.summit.lx.acp.domain.AcpRemoteSessionRepository;
 import com.summit.lx.acp.application.port.AcpClient;
 import com.summit.lx.session.application.event.SessionsPurgedEvent;
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.shared.host.HostCommandResolver;
 import com.summit.lx.workflow.application.acp.ExternalPermissionBroker;
 import com.summit.lx.workflow.application.acp.LostSessionHistoryReplay;
 import jakarta.annotation.PreDestroy;
@@ -19,8 +20,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -938,8 +937,8 @@ public class StdioAcpClient implements AcpClient {
     }
 
     static ResolvedCommand resolveWindowsCommandIfNeeded(String command, List<String> args) {
-        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        if (!os.contains("win")) {
+        HostCommandResolver resolver = HostCommandResolver.ofProcess();
+        if (!resolver.isWindows()) {
             return new ResolvedCommand(command, args);
         }
         String lower = command.toLowerCase(Locale.ROOT);
@@ -949,30 +948,17 @@ public class StdioAcpClient implements AcpClient {
         if (lower.endsWith(".cmd") || lower.endsWith(".bat")) {
             return wrapWithCmd(command, args);
         }
-        // 无扩展名命令：优先在 PATH 中检查是否存在 .exe；否则若存在 .cmd/.bat 则通过 cmd.exe /c 拉起。
-        String pathEnv = System.getenv("PATH");
-        if (pathEnv != null && !command.contains("\\") && !command.contains("/")) {
-            for (String rawDir : pathEnv.split(";")) {
-                String dir = stripQuotes(rawDir);
-                if (dir.isEmpty()) {
-                    continue;
-                }
-                Path base;
-                try {
-                    base = Path.of(dir);
-                } catch (InvalidPathException ignored) {
-                    continue;
-                }
-                if (Files.isRegularFile(base.resolve(command + ".exe"))) {
-                    return new ResolvedCommand(command, args);
-                }
-                if (Files.isRegularFile(base.resolve(command + ".cmd"))
-                        || Files.isRegularFile(base.resolve(command + ".bat"))) {
-                    return wrapWithCmd(command, args);
-                }
-            }
+        // 无扩展名命令：命中 .exe 走裸命令，命中 .cmd/.bat 经 cmd.exe /c 包装；带路径分隔符的命令不做 PATH 解析。
+        if (command.contains("\\") || command.contains("/")) {
+            return new ResolvedCommand(command, args);
         }
-        return new ResolvedCommand(command, args);
+        Optional<Path> resolved = resolver.resolve(command);
+        if (resolved.isEmpty()) {
+            return new ResolvedCommand(command, args);
+        }
+        boolean nativeExecutable = resolved.get().getFileName().toString()
+                .toLowerCase(Locale.ROOT).endsWith(".exe");
+        return nativeExecutable ? new ResolvedCommand(command, args) : wrapWithCmd(command, args);
     }
 
     private static ResolvedCommand wrapWithCmd(String command, List<String> args) {
@@ -981,17 +967,6 @@ public class StdioAcpClient implements AcpClient {
         wrapped.add(command);
         wrapped.addAll(args);
         return new ResolvedCommand("cmd.exe", wrapped);
-    }
-
-    private static String stripQuotes(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        String trimmed = raw.trim();
-        if (trimmed.length() >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
-            return trimmed.substring(1, trimmed.length() - 1).trim();
-        }
-        return trimmed;
     }
 
     private static String rootMessage(Throwable t) {

@@ -4,6 +4,8 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.lx.acp.application.AcpPeerRegistryService;
 import com.summit.lx.acp.application.AcpPeerRegistryService.PeerView;
 import com.summit.lx.acp.application.AcpPeerRegistryService.SavePeerCommand;
+import com.summit.lx.acp.application.LocalAcpAgentScanner;
+import com.summit.lx.acp.application.LocalAcpAgentScanner.DiscoveredPeer;
 import com.summit.lx.shared.exception.ClientException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,11 +25,18 @@ import java.util.Map;
 public class AcpPeerController {
 
     private final AcpPeerRegistryService registry;
+    private final LocalAcpAgentScanner scanner;
 
     @Operation(summary = "列出全部外部标准 ACP Agent")
     @GetMapping
     public Result<List<PeerView>> list() {
         return Result.success(registry.listViews());
+    }
+
+    @Operation(summary = "扫描本机已安装的内置外部标准 ACP Agent")
+    @GetMapping("/discover")
+    public Result<List<DiscoveredPeer>> discover() {
+        return Result.success(scanner.scan());
     }
 
     @Operation(summary = "新增外部标准 ACP Agent")

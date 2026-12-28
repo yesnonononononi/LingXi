@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import {computed, onMounted, ref} from 'vue';
+import {computed, onMounted, ref, type Ref} from 'vue';
 import ActionMenu from '../../../components/common/ActionMenu.vue';
 import type {ActionMenuItem} from '../../../components/common/actionMenu';
+import LxCheckbox from '../../../components/common/LxCheckbox.vue';
 import LxInput from '../../../components/common/LxInput.vue';
 import LxSwitch from '../../../components/common/LxSwitch.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
@@ -11,6 +12,7 @@ import {toast} from '../../../composables/useToast';
 import {useI18n} from '../../../i18n';
 import {
   AcpPeerAPI,
+  type AcpDiscoveredPeer,
   type AcpModelOption,
   type AcpPermissionPolicy,
   type AcpPeerView,
@@ -102,7 +104,16 @@ const activeSubTab = ref<SubTab>('outbound');
 const peers = ref<AcpPeerView[]>([]);
 const loading = ref(false);
 const errorMsg = ref('');
-const busyId = ref<number | null>(null);
+/** 行忙标记：开关、删除等非探测动作在途。 */
+const busyIds = ref<Set<number>>(new Set());
+/** 握手探测在途：与行忙分开记，避免开关/删除在途时被状态文案误报成「握手中」。 */
+const probingIds = ref<Set<number>>(new Set());
+const scanPanelOpen = ref(false);
+const scanning = ref(false);
+const scanError = ref('');
+const discoveredPeers = ref<AcpDiscoveredPeer[]>([]);
+const selectedScanKeys = ref<string[]>([]);
+const batchAdding = ref(false);
 const showForm = ref(false);
 const editingId = ref<number | null>(null);
 const selectedPresetKey = ref<string | null>(null);
@@ -111,6 +122,27 @@ const probingForm = ref(false);
 const formError = ref('');
 const formAvailableModels = ref<AcpModelOption[]>([]);
 const formCurrentModel = ref<string | null>(null);
+
+/** 忙标记集合的统一增删，避免多处重复复制 Set。 */
+const updateFlagSet = (target: Ref<Set<number>>, id: number, active: boolean) => {
+  const next = new Set(target.value);
+  if (active) {
+    next.add(id);
+  } else {
+    next.delete(id);
+  }
+  target.value = next;
+};
+
+/** 行级忙：握手探测、开关、删除任一在途，行内控件一律禁用。 */
+const isPeerBusy = (id: number): boolean => busyIds.value.has(id) || probingIds.value.has(id);
+
+/** 仅握手探测在途：状态文案据此显示「握手中」。 */
+const isPeerProbing = (id: number): boolean => probingIds.value.has(id);
+
+const setPeerBusy = (id: number, busy: boolean) => updateFlagSet(busyIds, id, busy);
+
+const setPeerProbing = (id: number, probing: boolean) => updateFlagSet(probingIds, id, probing);
 
 const form = ref({
   peerKey: '',
@@ -181,6 +213,7 @@ const resetForm = () => {
 };
 
 const openCreateForm = () => {
+  scanPanelOpen.value = false;
   resetForm();
   showForm.value = true;
 };
@@ -282,7 +315,7 @@ const handleSave = async () => {
 };
 
 const handleToggle = async (peer: AcpPeerView) => {
-  busyId.value = peer.id;
+  setPeerBusy(peer.id, true);
   try {
     const res = await AcpPeerAPI.toggleEnabled(peer.id, !peer.enabled);
     if (!isOk(res.code)) {
@@ -296,12 +329,12 @@ const handleToggle = async (peer: AcpPeerView) => {
   } catch (e: unknown) {
     toast(resolveUserFacingMessage(e, t('settings.externalConnections.toggleFailed')), 'danger');
   } finally {
-    busyId.value = null;
+    setPeerBusy(peer.id, false);
   }
 };
 
 const handleProbe = async (peer: AcpPeerView) => {
-  busyId.value = peer.id;
+  setPeerProbing(peer.id, true);
   try {
     const res = await AcpPeerAPI.probe(peer.id);
     if (!isOk(res.code)) {
@@ -323,7 +356,192 @@ const handleProbe = async (peer: AcpPeerView) => {
   } catch (e: unknown) {
     toast(resolveUserFacingMessage(e, t('settings.externalConnections.probeFailed')), 'danger');
   } finally {
-    busyId.value = null;
+    setPeerProbing(peer.id, false);
+  }
+};
+
+/** 把指定行就地标为探测失败：只改本地展示，后端记录不动，用户可从行菜单重试。 */
+const markRowProbeFailed = (id: number, lastError: string) => {
+  peers.value = peers.value.map(item => (item.id === id
+    ? {...item, probeStatus: 'ERROR' as const, lastError}
+    : item));
+};
+
+/** 批量添加后的静默异步探测：不弹 Toast，结果直接回填到对应行卡片。 */
+const probePeerSilently = async (peer: AcpPeerView) => {
+  setPeerProbing(peer.id, true);
+  try {
+    const res = await AcpPeerAPI.probe(peer.id);
+    if (!isOk(res.code)) {
+      markRowProbeFailed(peer.id, res.errMsg || t('settings.externalConnections.probeFailed'));
+      return;
+    }
+    const updated = res.data;
+    if (updated) {
+      peers.value = peers.value.map(item => (item.id === updated.id ? updated : item));
+    }
+  } catch (e: unknown) {
+    markRowProbeFailed(peer.id, resolveUserFacingMessage(e, t('settings.externalConnections.probeFailed')));
+  } finally {
+    setPeerProbing(peer.id, false);
+  }
+};
+
+const visibleDiscovered = computed(() =>
+  discoveredPeers.value.filter(item => item.detected || Boolean(item.missingPrerequisite))
+);
+
+const addableDiscovered = computed(() =>
+  visibleDiscovered.value.filter(item => item.detected && !item.alreadyAdded)
+);
+
+const addedDiscoveredCount = computed(() =>
+  visibleDiscovered.value.filter(item => item.detected && item.alreadyAdded).length
+);
+
+const allAddableSelected = computed(() =>
+  addableDiscovered.value.length > 0
+  && addableDiscovered.value.every(item => selectedScanKeys.value.includes(item.peerKey))
+);
+
+const someAddableSelected = computed(() =>
+  selectedScanKeys.value.length > 0 && !allAddableSelected.value
+);
+
+const scanSummaryText = computed(() => {
+  const available = addableDiscovered.value.length;
+  const added = addedDiscoveredCount.value;
+  if (available > 0 && added > 0) {
+    return t('settings.externalConnections.scanSummaryWithAdded', {available, added});
+  }
+  if (available > 0) {
+    return t('settings.externalConnections.scanSummaryAvailable', {available});
+  }
+  if (added > 0) {
+    return t('settings.externalConnections.scanSummaryAllAdded', {added});
+  }
+  return t('settings.externalConnections.scanSummaryNone');
+});
+
+/** 扫描项的能力描述取自前端语言预设；无匹配预设时留空串。 */
+const resolveDiscoveredDescription = (item: AcpDiscoveredPeer): string => {
+  const matched = agentPresets.value.find(preset => preset.peerKey === item.peerKey);
+  return matched?.description || '';
+};
+
+const formatDiscoveredCommand = (item: AcpDiscoveredPeer): string =>
+  [item.command, ...(item.args || [])].filter(Boolean).join(' ');
+
+const toggleSelectAllDiscovered = (checked: boolean | Array<string | number>) => {
+  // 多选数组模式下也会回调数组：空数组是真值，必须按长度判，否则「取消全选」会翻成全选。
+  const selectAll = Array.isArray(checked) ? checked.length > 0 : checked;
+  selectedScanKeys.value = selectAll ? addableDiscovered.value.map(item => item.peerKey) : [];
+};
+
+/**
+ * 执行一次本机扫描。
+ *
+ * @param keptSelection 非 null 时只保留其中的可添加项勾选；null 表示按默认全选可添加项
+ */
+const runScan = async (keptSelection: Set<string> | null) => {
+  scanPanelOpen.value = true;
+  scanning.value = true;
+  scanError.value = '';
+  try {
+    const res = await AcpPeerAPI.discover();
+    if (!isOk(res.code)) {
+      scanError.value = res.errMsg || t('settings.externalConnections.scanFailed');
+      return;
+    }
+    const items = Array.isArray(res.data) ? res.data : [];
+    discoveredPeers.value = items;
+    const addableKeys = items
+      .filter(item => item.detected && !item.alreadyAdded)
+      .map(item => item.peerKey);
+    selectedScanKeys.value = keptSelection === null
+      ? addableKeys
+      : addableKeys.filter(key => keptSelection.has(key));
+  } catch (e: unknown) {
+    scanError.value = resolveUserFacingMessage(e, t('settings.externalConnections.scanFailed'));
+  } finally {
+    scanning.value = false;
+  }
+};
+
+const handleScan = async () => {
+  await runScan(null);
+};
+
+/** 删除后重扫：只保留原勾选与新可添加项的交集，不把勾选重置成全选。 */
+const rescanKeepingSelection = async () => {
+  await runScan(new Set(selectedScanKeys.value));
+};
+
+const closeScanPanel = () => {
+  scanPanelOpen.value = false;
+};
+
+const handleBatchAdd = async () => {
+  const targets = addableDiscovered.value.filter(item => selectedScanKeys.value.includes(item.peerKey));
+  if (targets.length === 0) return;
+
+  batchAdding.value = true;
+  const createdPeers: AcpPeerView[] = [];
+  const createdKeys = new Set<string>();
+  const failedNames: string[] = [];
+
+  try {
+    for (const item of targets) {
+      try {
+        const res = await AcpPeerAPI.create({
+          peerKey: item.peerKey,
+          name: item.name,
+          command: item.command,
+          args: item.args,
+          description: resolveDiscoveredDescription(item),
+          permissionPolicy: 'ASK_USER',
+          enabled: true,
+        });
+        if (isOk(res.code) && res.data) {
+          createdPeers.push(res.data);
+          createdKeys.add(item.peerKey);
+        } else {
+          failedNames.push(item.name);
+        }
+      } catch {
+        failedNames.push(item.name);
+      }
+    }
+
+    if (createdPeers.length > 0) {
+      discoveredPeers.value = discoveredPeers.value.map(item =>
+        createdKeys.has(item.peerKey) ? {...item, alreadyAdded: true} : item
+      );
+      selectedScanKeys.value = selectedScanKeys.value.filter(key => !createdKeys.has(key));
+      await loadPeers();
+
+      if (failedNames.length === 0 && addableDiscovered.value.length === 0) {
+        scanPanelOpen.value = false;
+      }
+
+      if (failedNames.length > 0) {
+        toast(t('settings.externalConnections.scanAddPartial', {
+          added: createdPeers.length,
+          failed: failedNames.length,
+          names: failedNames.join(t('common.listSeparator')),
+        }), 'danger');
+      } else {
+        toast(t('settings.externalConnections.scanAddedProbing', {count: createdPeers.length}), 'success');
+      }
+
+      for (const created of createdPeers) {
+        void probePeerSilently(created);
+      }
+    } else if (failedNames.length > 0) {
+      toast(t('settings.externalConnections.scanAddFailed'), 'danger');
+    }
+  } finally {
+    batchAdding.value = false;
   }
 };
 
@@ -367,7 +585,7 @@ const handleDelete = async (peer: AcpPeerView) => {
   });
   if (!accepted) return;
 
-  busyId.value = peer.id;
+  setPeerBusy(peer.id, true);
   try {
     const res = await AcpPeerAPI.delete(peer.id);
     if (!isOk(res.code)) {
@@ -376,10 +594,13 @@ const handleDelete = async (peer: AcpPeerView) => {
     }
     peers.value = peers.value.filter(item => item.id !== peer.id);
     toast(t('settings.externalConnections.deletedToast', {name: peer.name}), 'success');
+    if (scanPanelOpen.value) {
+      void rescanKeepingSelection();
+    }
   } catch (e: unknown) {
     toast(resolveUserFacingMessage(e, t('settings.externalConnections.deleteFailed')), 'danger');
   } finally {
-    busyId.value = null;
+    setPeerBusy(peer.id, false);
   }
 };
 
@@ -416,6 +637,9 @@ const statusDotClass = (peer: AcpPeerView): string => {
 
 const statusLabel = (peer: AcpPeerView): string => {
   if (!peer.enabled) return t('settings.externalConnections.statusDisabled');
+  if (isPeerProbing(peer.id) && peer.probeStatus === 'UNKNOWN') {
+    return t('settings.externalConnections.menuProbing');
+  }
   if (peer.probeStatus === 'READY') return t('settings.externalConnections.statusReady');
   if (peer.probeStatus === 'ERROR') return t('settings.externalConnections.statusError');
   return t('settings.externalConnections.statusUntested');
@@ -424,23 +648,23 @@ const statusLabel = (peer: AcpPeerView): string => {
 const buildPeerMenuItems = (peer: AcpPeerView): ActionMenuItem[] => [
   {
     key: 'probe',
-    label: busyId.value === peer.id
+    label: isPeerProbing(peer.id)
       ? t('settings.externalConnections.menuProbing')
       : t('settings.externalConnections.menuProbe'),
-    disabled: busyId.value === peer.id,
+    disabled: isPeerBusy(peer.id),
     onSelect: () => handleProbe(peer),
   },
   {
     key: 'edit',
     label: t('common.edit'),
-    disabled: busyId.value === peer.id,
+    disabled: isPeerBusy(peer.id),
     onSelect: () => startEdit(peer),
   },
   {
     key: 'remove',
     label: t('common.remove'),
     separatorBefore: true,
-    disabled: busyId.value === peer.id,
+    disabled: isPeerBusy(peer.id),
     onSelect: () => handleDelete(peer),
   },
 ];
@@ -503,7 +727,7 @@ onMounted(() => {
         :class="activeSubTab === 'inbound'
           ? 'bg-lx-surface-active text-lx-primary'
           : 'text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover'"
-        @click="activeSubTab = 'inbound'; closeForm()"
+        @click="activeSubTab = 'inbound'; scanPanelOpen = false; closeForm()"
       >
         {{ t('settings.externalConnections.subtabInbound') }}
       </button>
@@ -528,6 +752,19 @@ onMounted(() => {
             </button>
             <button
               type="button"
+              :disabled="scanning || batchAdding"
+              class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-lx-border text-xs font-medium text-lx-secondary hover:bg-lx-surface-hover cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap"
+              @click="handleScan"
+            >
+              <span
+                v-if="scanning"
+                class="h-3 w-3 animate-spin rounded-full border border-current border-t-transparent"
+                aria-hidden="true"
+              ></span>
+              <span>{{ scanning ? t('settings.externalConnections.scanningLocal') : t('settings.externalConnections.scanLocal') }}</span>
+            </button>
+            <button
+              type="button"
               class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-md bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition-colors whitespace-nowrap"
               @click="openCreateForm"
             >
@@ -536,6 +773,152 @@ onMounted(() => {
             </button>
           </div>
         </div>
+
+        <!-- 本机自动扫描结果面板 -->
+        <section
+          v-if="scanPanelOpen"
+          class="shrink-0 mt-4 rounded-xl border border-lx-border-subtle bg-lx-surface dark:bg-lx-canvas overflow-hidden"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-lx-border-subtle">
+            <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+              <span class="text-xs font-semibold text-lx-primary">{{ t('settings.externalConnections.scanTitle') }}</span>
+              <span v-if="!scanning && !scanError" class="text-xs tabular-nums text-lx-faint">
+                {{ scanSummaryText }}
+              </span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                :disabled="scanning || batchAdding"
+                class="h-7 px-2.5 rounded-md border border-lx-border text-xs text-lx-secondary hover:bg-lx-surface-hover cursor-pointer transition-colors disabled:opacity-50"
+                @click="handleScan"
+              >
+                {{ t('settings.externalConnections.scanRescan') }}
+              </button>
+              <button
+                type="button"
+                :disabled="batchAdding"
+                class="h-7 px-2.5 rounded-md text-xs text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover cursor-pointer transition-colors disabled:opacity-50"
+                @click="closeScanPanel"
+              >
+                {{ t('settings.externalConnections.scanClose') }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="scanning" class="px-4 py-6 text-center text-xs text-lx-muted">
+            {{ t('settings.externalConnections.scanningLocal') }}
+          </div>
+
+          <div v-else-if="scanError" class="px-4 py-5 text-center text-xs text-lx-danger space-y-2">
+            <p>{{ scanError }}</p>
+            <button
+              type="button"
+              class="px-3 py-1 text-xs border border-lx-danger-border text-lx-danger hover:bg-lx-danger-soft rounded-md cursor-pointer transition-colors"
+              @click="handleScan"
+            >
+              {{ t('common.retry') }}
+            </button>
+          </div>
+
+          <div v-else-if="visibleDiscovered.length === 0" class="px-4 py-6 text-center text-xs text-lx-faint">
+            {{ t('settings.externalConnections.scanEmpty') }}
+          </div>
+
+          <template v-else>
+            <div class="divide-y divide-lx-border-subtle max-h-60 overflow-y-auto ext-scroll">
+              <label
+                v-for="item in visibleDiscovered"
+                :key="item.peerKey"
+                class="flex items-start gap-3 px-4 py-3 transition-colors"
+                :class="item.detected && !item.alreadyAdded && !batchAdding
+                  ? 'cursor-pointer hover:bg-lx-surface-hover/70'
+                  : 'opacity-75 cursor-default'"
+              >
+                <div class="pt-0.5">
+                  <LxCheckbox
+                    v-model="selectedScanKeys"
+                    :value="item.peerKey"
+                    :disabled="!item.detected || item.alreadyAdded || batchAdding"
+                    :label="item.name"
+                  />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span class="text-xs font-semibold text-lx-primary">{{ item.name }}</span>
+                    <span
+                      v-if="item.alreadyAdded"
+                      class="inline-flex h-5 items-center rounded border border-lx-border-subtle bg-lx-surface-hover px-1.5 text-[11px] leading-none text-lx-muted"
+                    >
+                      {{ t('settings.externalConnections.scanStatusAdded') }}
+                    </span>
+                    <span
+                      v-else-if="item.detected"
+                      class="inline-flex h-5 items-center rounded border border-lx-border-subtle bg-lx-surface-hover px-1.5 text-[11px] leading-none text-lx-secondary"
+                    >
+                      {{ t('settings.externalConnections.scanStatusAvailable') }}
+                    </span>
+                    <span
+                      v-else-if="item.missingPrerequisite"
+                      class="text-xs text-lx-danger"
+                    >
+                      {{ t('settings.externalConnections.scanMissingRuntime', {runtime: item.missingPrerequisite}) }}
+                    </span>
+                  </div>
+                  <p v-if="resolveDiscoveredDescription(item)" class="mt-0.5 text-xs text-lx-muted">
+                    {{ resolveDiscoveredDescription(item) }}
+                  </p>
+                  <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-lx-faint">
+                    <span class="text-lx-tertiary truncate max-w-full" :title="formatDiscoveredCommand(item)">
+                      {{ formatDiscoveredCommand(item) }}
+                    </span>
+                    <template v-if="item.commandPath">
+                      <span aria-hidden="true" class="opacity-40">·</span>
+                      <span class="truncate max-w-full" :title="item.commandPath">
+                        {{ t('settings.externalConnections.scanCommandPath', {path: item.commandPath}) }}
+                      </span>
+                    </template>
+                  </div>
+                </div>
+              </label>
+            </div>
+
+            <div
+              v-if="addableDiscovered.length > 0"
+              class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-t border-lx-border-subtle bg-lx-surface-sunken/40"
+            >
+              <div class="inline-flex items-center gap-2.5">
+                <label class="inline-flex items-center gap-2 text-xs text-lx-secondary cursor-pointer select-none">
+                  <LxCheckbox
+                    :model-value="allAddableSelected"
+                    :indeterminate="someAddableSelected"
+                    :disabled="batchAdding"
+                    @update:model-value="toggleSelectAllDiscovered"
+                  />
+                  <span>{{ t('settings.externalConnections.scanSelectAll') }}</span>
+                </label>
+                <span class="text-xs text-lx-faint tabular-nums">
+                  {{ t('settings.externalConnections.scanSelectedCount', {selected: selectedScanKeys.length, total: addableDiscovered.length}) }}
+                </span>
+              </div>
+              <button
+                type="button"
+                :disabled="selectedScanKeys.length === 0 || batchAdding"
+                class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-md bg-lx-accent hover:bg-lx-accent-hover text-lx-on-accent text-xs font-medium cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap"
+                @click="handleBatchAdd"
+              >
+                <span
+                  v-if="batchAdding"
+                  class="h-3 w-3 animate-spin rounded-full border border-current border-t-transparent"
+                  aria-hidden="true"
+                ></span>
+                <span>{{ batchAdding
+                  ? t('settings.externalConnections.scanAdding')
+                  : t('settings.externalConnections.scanAddSelected', {count: selectedScanKeys.length}) }}</span>
+              </button>
+            </div>
+          </template>
+        </section>
 
         <section class="flex-1 min-h-0 flex flex-col overflow-hidden mt-5">
           <div class="shrink-0 mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -630,7 +1013,7 @@ onMounted(() => {
                   </span>
                   <span class="inline-flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-lx-muted">
                     <span
-                      v-if="busyId === peer.id"
+                      v-if="isPeerBusy(peer.id)"
                       class="h-1.5 w-1.5 animate-spin rounded-full border border-current border-t-transparent"
                       aria-hidden="true"
                     ></span>
@@ -682,7 +1065,7 @@ onMounted(() => {
                   :label="peer.enabled
                     ? t('settings.externalConnections.toggleDisableAria', {name: peer.name})
                     : t('settings.externalConnections.toggleEnableAria', {name: peer.name})"
-                  :disabled="busyId === peer.id"
+                  :disabled="isPeerBusy(peer.id)"
                   @update:model-value="handleToggle(peer)"
                 />
 
