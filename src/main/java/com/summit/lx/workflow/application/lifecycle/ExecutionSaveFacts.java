@@ -9,7 +9,6 @@ package com.summit.lx.workflow.application.lifecycle;
  *
  * @param executionId       执行 ID
  * @param sessionId         所属会话 ID
- * @param rootSessionId     根会话 ID；可能为空（子会话尚未归属）
  * @param newState          本次落库的执行状态名
  * @param terminal          本次落库状态是否终态
  * @param firstFailure      是否首次落为失败（启动失败只有这一次收口机会）
@@ -19,7 +18,6 @@ package com.summit.lx.workflow.application.lifecycle;
 public record ExecutionSaveFacts(
         long executionId,
         long sessionId,
-        Long rootSessionId,
         String newState,
         boolean terminal,
         boolean firstFailure,

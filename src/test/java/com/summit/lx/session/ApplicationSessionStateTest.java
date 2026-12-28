@@ -234,7 +234,8 @@ class ApplicationSessionStateTest {
     }
 
     private void save(long id, Long sessionId, int status) {
-        checkpoints.save(id, sessionId, status, "{}", Instant.now(), null, null);
+        checkpoints.save(new ExecutionCheckpointService.CheckpointWrite(id, sessionId, status, "{}",
+                Instant.now(), null, null));
     }
 
     private void assertState(String expected, boolean read) {

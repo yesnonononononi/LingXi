@@ -118,7 +118,7 @@ class LocalExecutionRepositoryLifecycleOrderTest {
 
     private LocalExecutionRepository repository() {
         ExecutionCheckpointService checkpointService = mock(ExecutionCheckpointService.class);
-        when(checkpointService.save(anyLong(), any(), anyInt(), anyString(), any(), any(), any()))
+        when(checkpointService.save(any(ExecutionCheckpointService.CheckpointWrite.class)))
                 .thenReturn(new ExecutionCheckpointService.SaveOutcome(true, null, true, false));
         when(checkpointService.clearClosurePending(anyLong())).thenReturn(true);
         ExecutionCheckpointStore store = mock(ExecutionCheckpointStore.class);

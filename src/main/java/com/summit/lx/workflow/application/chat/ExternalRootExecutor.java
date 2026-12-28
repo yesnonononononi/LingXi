@@ -97,8 +97,8 @@ public class ExternalRootExecutor implements RootAgentExecutionStrategy {
     public RuntimeContext admitExecution(RuntimeContext context) {
         ExecutionContext ec = context.executionContext();
         long executionId = requireNumericExecutionId(ec.executionId());
-        executionCheckpointService.save(executionId, ec.sessionId(),
-                ExecutionStatusCodes.CREATED, null, Instant.now(), null, null);
+        executionCheckpointService.save(ExecutionCheckpointService.CheckpointWrite.withoutBody(
+                executionId, ec.sessionId(), ExecutionStatusCodes.CREATED, Instant.now(), null, null));
         return context;
     }
 
@@ -153,8 +153,8 @@ public class ExternalRootExecutor implements RootAgentExecutionStrategy {
             }
 
             Instant startedAt = Instant.now();
-            executionCheckpointService.save(executionId, sessionId,
-                    ExecutionStatusCodes.RUNNING, null, null, startedAt, null);
+            executionCheckpointService.save(ExecutionCheckpointService.CheckpointWrite.withoutBody(
+                    executionId, sessionId, ExecutionStatusCodes.RUNNING, null, startedAt, null));
             chatTurnService.markRunning(executionIdStr, startedAt, rootSessionId);
 
             agentEventListener.onExecutionStart(new ExecutionStartEvent(executionIdStr, eventMeta));

@@ -178,7 +178,6 @@ public class LocalExecutionRepository implements ExecutionRepository, ExecutionA
                     });
                 }
 
-                Long rootSessionId = ExecutionAttributes.mailboxSessionId(attributes);
                 boolean terminal = ExecutionStateCodec.isTerminalState(state);
                 boolean withoutControlSlot = !executionRegistry.isActive(execution.getId());
                 // 本方法自己收口的两类时机（其余由 unregister 负责）：
@@ -187,11 +186,9 @@ public class LocalExecutionRepository implements ExecutionRepository, ExecutionA
                 // 带上「终态」这个前提，非终态落库不会去跑收口脚本。
                 boolean closureDue = persistedTerminal && withoutControlSlot
                         && (firstFailure || closureWasPending);
-                // 登记与终态收口都是业务事实，交给应用侧承接：仓储只管检查点读写与文件回收。
-                // 只注册一次，保证「先登记、后收口」的顺序与提交时机都不变。
+                // 终态收口是业务事实，交给应用侧承接；运行登记由状态变更事件驱动，仓储不再参与。
                 ExecutionSaveFacts facts = new ExecutionSaveFacts(id, sessionId == null ? 0L : sessionId,
-                        rootSessionId, String.valueOf(state), terminal, firstFailure, closureDue,
-                        withoutControlSlot);
+                        String.valueOf(state), terminal, firstFailure, closureDue, withoutControlSlot);
                 afterCommit(() -> checkpointParticipants.getObject().afterCommit(execution, facts));
             }
         }
@@ -201,8 +198,9 @@ public class LocalExecutionRepository implements ExecutionRepository, ExecutionA
     private ExecutionCheckpointService.SaveOutcome commitCheckpoint(Execution execution, long id, Long sessionId,
                                                                     int status, String fileId) {
         return retry.execute(() -> {
-            ExecutionCheckpointService.SaveOutcome outcome = checkpointService.save(id, sessionId, status, fileId,
-                    execution.getCreateAt(), execution.getStartAt(), execution.getCompletedAt());
+            ExecutionCheckpointService.SaveOutcome outcome = checkpointService.save(
+                    new ExecutionCheckpointService.CheckpointWrite(id, sessionId, status, fileId,
+                            execution.getCreateAt(), execution.getStartAt(), execution.getCompletedAt()));
             // 参与方的「事务内」动作（邮件回执）必须与检查点同批提交：回执独立落库的话，
             // 「已注入、检查点未提交」崩一次就会因为回执存在而永久丢掉这条输入。
             // 挂在重试动作内部，重试时两者一起重放（失败事务已回滚，不会留半条回执）。
@@ -375,14 +373,25 @@ public class LocalExecutionRepository implements ExecutionRepository, ExecutionA
     public void requireCancel(String executionId) {
         synchronized (ExecutionCoordination.monitor(executionId)) {
             if (executionRegistry.requireCancel(executionId)) return;
-            Execution execution = findById(executionId).orElseThrow(
-                    () -> new IllegalStateException("执行不存在: executionId=" + executionId));
+            long id = numericId(executionId);
+            // 存在性看状态列，不看正文：没有检查点正文的执行（外部 ACP）照样有执行行。
+            ExecutionCheckpointService.StoredCheckpoint stored = checkpointService.find(id).orElse(null);
+            if (stored == null) {
+                throw new IllegalStateException("执行不存在: executionId=" + executionId);
+            }
             // 异常退出后可能仍留着运行态；没有控制槽位就直接收口，不能只处理挂起态。
-            ExecutionState state = execution.getExecutionState();
-            if (ExecutionStateCodec.isTerminalState(state)) {
+            if (ExecutionStatusCodes.isTerminal(stored.status())) {
                 executionRegistry.forgetFinishedExecution(executionId);
                 return;
             }
+            if (stored.snapshotFile() == null) {
+                // 无正文的执行不在框架运行时里，取消只落状态列：执行体收到取消意图后自行收口。
+                checkpointService.save(new ExecutionCheckpointService.CheckpointWrite(id, stored.sessionId(),
+                        ExecutionStatusCodes.CANCELLED, null, null, null, Instant.now()));
+                return;
+            }
+            Execution execution = findById(executionId).orElseThrow(
+                    () -> new IllegalStateException("执行不存在: executionId=" + executionId));
             execution.cancelChecked();
             save(execution);
             // 没有控制槽位就没有 unregister 这条正常收尾路径，取消收口必须在这里显式补一次。

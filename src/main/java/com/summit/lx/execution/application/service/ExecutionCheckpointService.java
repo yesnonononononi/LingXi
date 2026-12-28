@@ -34,19 +34,25 @@ public class ExecutionCheckpointService {
      * 维护 {@code closure_pending}，于是不存在「已终结但没人知道要收口」的行 —— 这正是崩溃窗口
      * 可恢复的前提（见 {@code V5__execution_closure_pending.sql}）。</p>
      *
-     * @param snapshotFile 本次发布的检查点文件标识
+     * <p><b>状态变更即发布 {@link SessionExecutionStateChanged}</b>：这是执行状态落库的唯一入口，
+     * 本地框架运行时与外部 ACP 执行都从这里写状态。会话运行登记、已读投影等下游一律订阅该事件，
+     * 不在各自的执行链路里再补一次 —— 谁漏调一次，登记表就留一个永远收不掉的槽位。</p>
+     *
+     * @param write 一次检查点写入（状态、正文文件标识与三个时间点）
      * @return 首次失败标记 + 被替换掉的旧文件标识（提交后由调用方删除，回滚时删除新文件）
      */
     @Transactional
-    public SaveOutcome save(long executionId, Long sessionId, int status, String snapshotFile,
-                            Instant createdAt, Instant startedAt, Instant completedAt) {
+    public SaveOutcome save(CheckpointWrite write) {
+        long executionId = write.executionId();
+        int status = write.status();
         if (status == ExecutionStatusCodes.CREATED && repository.findById(executionId).isEmpty()) {
-            throwIf(sessionId == null, "执行请求缺少会话标识");
-            Execution checkpoint = Execution.createCheckpoint(executionId, sessionId, status, snapshotFile,
-                    toLocalTime(createdAt == null ? Instant.now() : createdAt),
-                    toLocalTime(startedAt), toLocalTime(completedAt));
+            throwIf(write.sessionId() == null, "执行请求缺少会话标识");
+            Execution checkpoint = Execution.createCheckpoint(executionId, write.sessionId(), status,
+                    write.snapshotFile(),
+                    toLocalTime(write.createdAt() == null ? Instant.now() : write.createdAt()),
+                    toLocalTime(write.startedAt()), toLocalTime(write.completedAt()));
             repository.save(checkpoint);
-            events.publishEvent(new SessionExecutionStateChanged(sessionId));
+            publishStateChanged(write.sessionId(), executionId, status);
             return new SaveOutcome(false, null, ExecutionStatusCodes.isTerminal(status), false);
         }
         Execution checkpoint = repository.findCheckpointSummary(executionId).orElseThrow(ClientException::new);
@@ -55,12 +61,19 @@ public class ExecutionCheckpointService {
         boolean stateChanged = !Integer.valueOf(status).equals(checkpoint.getStatus());
         boolean closureWasPending = Integer.valueOf(1).equals(checkpoint.getClosurePending());
         String previousFile = checkpoint.getSnapshotFile();
-        checkpoint.changeCheckpoint(status, snapshotFile, toLocalTime(startedAt), toLocalTime(completedAt));
+        checkpoint.changeCheckpoint(status, write.snapshotFile(),
+                toLocalTime(write.startedAt()), toLocalTime(write.completedAt()));
         repository.updateById(checkpoint);
         if (stateChanged) {
-            events.publishEvent(new SessionExecutionStateChanged(checkpoint.getSessionId()));
+            publishStateChanged(checkpoint.getSessionId(), executionId, status);
         }
         return new SaveOutcome(firstFailure, previousFile, ExecutionStatusCodes.isTerminal(status), closureWasPending);
+    }
+
+    /** 状态变更与检查点同事务发布，订阅方按提交后回调同步运行登记。 */
+    private void publishStateChanged(Long sessionId, long executionId, int status) {
+        events.publishEvent(new SessionExecutionStateChanged(sessionId, String.valueOf(executionId),
+                ExecutionStatusCodes.isTerminal(status)));
     }
 
     /**
@@ -81,7 +94,7 @@ public class ExecutionCheckpointService {
     public Optional<StoredCheckpoint> find(long executionId) {
         return repository.findById(executionId)
                 .map(execution -> new StoredCheckpoint(execution.getSnapshotFile(), execution.getStatus(),
-                        execution.getCompletedAt()));
+                        execution.getCompletedAt(), execution.getSessionId()));
     }
 
     private static LocalDateTime toLocalTime(Instant instant) {
@@ -92,8 +105,33 @@ public class ExecutionCheckpointService {
         if (condition) throw new ClientException(err);
     }
 
-    /** 数据库里的检查点引用（文件标识、状态、结束时间）；正文不在其中。 */
-    public record StoredCheckpoint(String snapshotFile, Integer status, LocalDateTime completedAt) { }
+    /** 数据库里的检查点引用（文件标识、状态、结束时间、所属会话）；正文不在其中。 */
+    public record StoredCheckpoint(String snapshotFile, Integer status, LocalDateTime completedAt,
+                                   Long sessionId) { }
+
+    /**
+     * 一次检查点写入：状态列、正文文件标识与三个时间点。
+     *
+     * <p>外部 ACP 执行没有检查点正文，{@code snapshotFile} 恒为 {@code null}；
+     * 此时状态列是唯一权威，取消与收口都按它落库。</p>
+     *
+     * @param executionId  执行标识
+     * @param sessionId    所属会话；建行（CREATED）时必须提供
+     * @param status       {@link ExecutionStatusCodes} 的状态编码
+     * @param snapshotFile 本次发布的检查点正文文件标识；无正文为 {@code null}
+     * @param createdAt    首次建行时间；更新路径不使用
+     * @param startedAt    首次开始时间；{@code null} 表示不覆盖
+     * @param completedAt  进入终态的时间；{@code null} 表示不覆盖
+     */
+    public record CheckpointWrite(long executionId, Long sessionId, int status, String snapshotFile,
+                                  Instant createdAt, Instant startedAt, Instant completedAt) {
+
+        /** 无正文写入：外部 ACP 执行只有状态列，没有检查点文件。 */
+        public static CheckpointWrite withoutBody(long executionId, Long sessionId, int status,
+                                                  Instant createdAt, Instant startedAt, Instant completedAt) {
+            return new CheckpointWrite(executionId, sessionId, status, null, createdAt, startedAt, completedAt);
+        }
+    }
 
     /**
      * 保存结果。

@@ -272,6 +272,16 @@ public class SessionExecutionRegistry {
     }
 
     /**
+     * 已登记槽位的根会话归属；未登记返回 {@code null}。
+     *
+     * <p>状态落库后的登记口优先用它拿根会话，省掉一次按会话反查；拿不到再退回会话树解析。</p>
+     */
+    public Long registeredRootSessionOf(String executionId) {
+        ExecutionControlSlot slot = executionId == null ? null : slots.get(executionId);
+        return slot == null ? null : slot.rootSessionId();
+    }
+
+    /**
      * 投递归属的存活口径：<b>未结束即算持有者</b>。
      *
      * <p>运行中与挂起都算活（挂起期间没有检查点提交，恢复后会继续确认交付）；

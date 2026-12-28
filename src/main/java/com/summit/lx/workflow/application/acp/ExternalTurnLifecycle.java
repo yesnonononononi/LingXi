@@ -138,8 +138,9 @@ public class ExternalTurnLifecycle {
                         return;
                     }
                     try {
-                        executionCheckpointService.save(handle.executionId, handle.sessionId,
-                                ExecutionStatusCodes.SUSPENDED, null, null, null, null);
+                        executionCheckpointService.save(ExecutionCheckpointService.CheckpointWrite.withoutBody(
+                                handle.executionId, handle.sessionId, ExecutionStatusCodes.SUSPENDED,
+                                null, null, null));
                         handle.markSuspended();
                         chatTurnService.markWaiting(handle.executionIdStr, handle.rootSessionId);
                         transitioned = true;
@@ -171,8 +172,9 @@ public class ExternalTurnLifecycle {
                     }
                     if (handle.suspended()) {
                         try {
-                            executionCheckpointService.save(handle.executionId, handle.sessionId,
-                                    ExecutionStatusCodes.RUNNING, null, null, null, null);
+                            executionCheckpointService.save(ExecutionCheckpointService.CheckpointWrite.withoutBody(
+                                    handle.executionId, handle.sessionId, ExecutionStatusCodes.RUNNING,
+                                    null, null, null));
                             handle.markRunning();
                             chatTurnService.markRunning(handle.executionIdStr, Instant.now(), handle.rootSessionId);
                             resumed = true;
@@ -225,8 +227,8 @@ public class ExternalTurnLifecycle {
             }
 
             try {
-                executionCheckpointService.save(handle.executionId, handle.sessionId,
-                        statusCode, null, null, null, Instant.now());
+                executionCheckpointService.save(ExecutionCheckpointService.CheckpointWrite.withoutBody(
+                        handle.executionId, handle.sessionId, statusCode, null, null, Instant.now()));
                 executionCheckpointService.clearClosurePending(handle.executionId);
             } catch (RuntimeException e) {
                 log.warn("收口外部执行行失败: executionId={}, statusCode={}, error={}",

@@ -57,38 +57,38 @@ class ExecutionCheckpointMigrationTest {
     @Test
     void repeatedSuspendedWritesPreserveGenerationAndOwnership() {
         Instant createdAt = Instant.parse("2026-10-01T00:00:00Z");
-        checkpoints.save(305L, 405L, ExecutionStatusCodes.CREATED, "created", createdAt, null, null);
-        checkpoints.save(305L, 999L, ExecutionStatusCodes.RUNNING, "running", null, createdAt, null);
-        checkpoints.save(305L, 999L, ExecutionStatusCodes.SUSPENDED, "suspended", null, null, null);
-        checkpoints.save(305L, 999L, ExecutionStatusCodes.SUSPENDED, "decision", null, null, null);
+        save(305L, 405L, ExecutionStatusCodes.CREATED, "created", createdAt, null, null);
+        save(305L, 999L, ExecutionStatusCodes.RUNNING, "running", null, createdAt, null);
+        save(305L, 999L, ExecutionStatusCodes.SUSPENDED, "suspended", null, null, null);
+        save(305L, 999L, ExecutionStatusCodes.SUSPENDED, "decision", null, null, null);
         ExecutionPO row = mapper.selectById(305L);
         assertEquals(1L, row.getResumeGeneration());
         assertEquals(4L, row.getVersion());
         assertEquals(405L, row.getSessionId());
         assertEquals(createdAt, row.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant());
         assertEquals(createdAt, row.getStartedAt().atZone(ZoneId.systemDefault()).toInstant());
-        checkpoints.save(305L, null, ExecutionStatusCodes.RUNNING, "resumed", null, null, null);
-        checkpoints.save(305L, null, ExecutionStatusCodes.SUSPENDED, "next", null, null, null);
+        save(305L, null, ExecutionStatusCodes.RUNNING, "resumed", null, null, null);
+        save(305L, null, ExecutionStatusCodes.SUSPENDED, "next", null, null, null);
         assertEquals(2L, mapper.selectById(305L).getResumeGeneration());
     }
 
     @Test
     void rollbackRemovesCheckpointAndDoesNotConsumeGeneration() {
         transactions.executeWithoutResult(status -> {
-            checkpoints.save(305L, 405L, ExecutionStatusCodes.CREATED, "created", null, null, null);
-            checkpoints.save(305L, null, ExecutionStatusCodes.SUSPENDED, "suspended", null, null, null);
+            save(305L, 405L, ExecutionStatusCodes.CREATED, "created", null, null, null);
+            save(305L, null, ExecutionStatusCodes.SUSPENDED, "suspended", null, null, null);
             status.setRollbackOnly();
         });
         assertNull(mapper.selectById(305L));
-        checkpoints.save(305L, 405L, ExecutionStatusCodes.CREATED, "retry", null, null, null);
+        save(305L, 405L, ExecutionStatusCodes.CREATED, "retry", null, null, null);
         assertEquals(0L, mapper.selectById(305L).getResumeGeneration());
     }
 
     @Test
     void terminalCheckpointCannotBeReopened() {
-        checkpoints.save(305L, 405L, ExecutionStatusCodes.CREATED, "created", null, null, null);
-        checkpoints.save(305L, null, ExecutionStatusCodes.FAILED, "failed", null, null, Instant.now());
-        assertThrows(IllegalStateException.class, () -> checkpoints.save(305L, null,
+        save(305L, 405L, ExecutionStatusCodes.CREATED, "created", null, null, null);
+        save(305L, null, ExecutionStatusCodes.FAILED, "failed", null, null, Instant.now());
+        assertThrows(IllegalStateException.class, () -> save(305L, null,
                 ExecutionStatusCodes.SUSPENDED, "stale", null, null, null));
         assertEquals("failed", mapper.selectById(305L).getSnapshotFile());
         assertEquals(2L, mapper.selectById(305L).getVersion());
@@ -96,7 +96,7 @@ class ExecutionCheckpointMigrationTest {
 
     @Test
     void concurrentUpdatesAllowOnlyOneVersionToCommit() throws Exception {
-        checkpoints.save(305L, 405L, ExecutionStatusCodes.CREATED, "created", null, null, null);
+        save(305L, 405L, ExecutionStatusCodes.CREATED, "created", null, null, null);
         Execution first = repository.findCheckpointSummary(305L).orElseThrow(ClientException::new);
         Execution second = repository.findCheckpointSummary(305L).orElseThrow(ClientException::new);
         first.changeCheckpoint(ExecutionStatusCodes.SUSPENDED, "first", null, null);
@@ -120,5 +120,12 @@ class ExecutionCheckpointMigrationTest {
         } catch (ClientException conflict) {
             return false;
         }
+    }
+
+    /** 检查点写入的用例口径：一次写入的全部字段都在调用点写明，不做隐式默认。 */
+    private void save(long executionId, Long sessionId, int status, String snapshotFile,
+                      Instant createdAt, Instant startedAt, Instant completedAt) {
+        checkpoints.save(new ExecutionCheckpointService.CheckpointWrite(executionId, sessionId, status,
+                snapshotFile, createdAt, startedAt, completedAt));
     }
 }

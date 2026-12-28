@@ -254,12 +254,9 @@ class ExternalAsyncDelegationSubmitterTest {
             assertTrue(toolMessagesCaptor.getAllValues().get(1).isEmpty());
 
             var checkpointOrder = org.mockito.Mockito.inOrder(executionCheckpointService);
-            checkpointOrder.verify(executionCheckpointService).save(
-                    eq(2001L), eq(1001L), eq(ExecutionStatusCodes.CREATED), any(), any(), any(), any());
-            checkpointOrder.verify(executionCheckpointService).save(
-                    eq(2001L), eq(1001L), eq(ExecutionStatusCodes.RUNNING), any(), any(), any(), any());
-            checkpointOrder.verify(executionCheckpointService).save(
-                    eq(2001L), eq(1001L), eq(ExecutionStatusCodes.COMPLETED), any(), any(), any(), any());
+            checkpointOrder.verify(executionCheckpointService).save(write(2001L, 1001L, ExecutionStatusCodes.CREATED));
+            checkpointOrder.verify(executionCheckpointService).save(write(2001L, 1001L, ExecutionStatusCodes.RUNNING));
+            checkpointOrder.verify(executionCheckpointService).save(write(2001L, 1001L, ExecutionStatusCodes.COMPLETED));
             checkpointOrder.verify(executionCheckpointService).clearClosurePending(2001L);
         } finally {
             submitter.close();
@@ -461,8 +458,7 @@ class ExternalAsyncDelegationSubmitterTest {
             assertEquals(1, toolMessagesCaptor.getValue().size());
             assertTrue(toolMessagesCaptor.getValue().getFirst().isError());
 
-            verify(executionCheckpointService).save(
-                    eq(2003L), eq(1003L), eq(ExecutionStatusCodes.FAILED), any(), any(), any(), any());
+            verify(executionCheckpointService).save(write(2003L, 1003L, ExecutionStatusCodes.FAILED));
             verify(executionCheckpointService).clearClosurePending(2003L);
         } finally {
             submitter.close();
@@ -532,10 +528,17 @@ class ExternalAsyncDelegationSubmitterTest {
 
             assertTrue(aiMessages.isEmpty());
             verify(transcriptService, times(0)).appendRound(any(), any(), any(), any(), any(), any());
-            verify(executionCheckpointService).save(
-                    eq(2004L), eq(1004L), eq(ExecutionStatusCodes.FAILED), any(), any(), any(), any());
+            verify(executionCheckpointService).save(write(2004L, 1004L, ExecutionStatusCodes.FAILED));
         } finally {
             submitter.close();
         }
+    }
+
+    /** 检查点写入的核对口径：只比对执行、会话与状态三列，时间点由生产代码取当前时刻。 */
+    private static ExecutionCheckpointService.CheckpointWrite write(long executionId, long sessionId, int status) {
+        return org.mockito.ArgumentMatchers.argThat((ExecutionCheckpointService.CheckpointWrite write) ->
+                write != null && write.executionId() == executionId
+                        && java.util.Objects.equals(write.sessionId(), sessionId)
+                        && write.status() == status);
     }
 }

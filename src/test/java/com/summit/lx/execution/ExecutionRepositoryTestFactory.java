@@ -18,7 +18,6 @@ import com.summit.lx.workflow.application.lifecycle.ExecutionLifecycleProjection
 import com.summit.lx.workflow.application.projection.ChatTurnLifecycleProjector;
 import com.summit.lx.workflow.application.projection.SessionContextUsageProjector;
 import com.summit.lx.workflow.infrastructure.harness.LocalExecutionRepository;
-import com.summit.lx.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.lx.workflow.infrastructure.lifecycle.SubExecutionLifecycle;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
@@ -128,10 +127,10 @@ public final class ExecutionRepositoryTestFactory {
                 objectMapper, checkpointStore, lifecycle, participants(mailReceipts, lifecycle), transactions);
     }
 
-    /** 检查点提交参与方：事务内回执 flush + 提交后登记与收口，全部走生产实现。 */
+    /** 检查点提交参与方：事务内回执 flush + 提交后终态收口，全部走生产实现。 */
     public static ObjectProvider<CheckpointCommitParticipant> participants(
             MailReceiptFlusher mailReceipts, ObjectProvider<ExecutionLifecycleProjection> lifecycle) {
-        return provider(new CheckpointLifecycleCoordinator(mailReceipts, new SessionExecutionRegistry(), lifecycle));
+        return provider(new CheckpointLifecycleCoordinator(mailReceipts, lifecycle));
     }
 
     /** 邮件回执协作方：只记录调用、不写库。仓储已把它作为必需依赖，用例必须显式给出。 */

@@ -172,11 +172,11 @@ public class ExternalAsyncDelegationSubmitter {
             handle.attachTurnId(childTurnId);
 
             Instant startedAt = Instant.now();
-            executionCheckpointService.save(childExecutionId, childSessionId,
-                    ExecutionStatusCodes.CREATED, null, startedAt, null, null);
+            executionCheckpointService.save(ExecutionCheckpointService.CheckpointWrite.withoutBody(
+                    childExecutionId, childSessionId, ExecutionStatusCodes.CREATED, startedAt, null, null));
             executionPersisted = true;
-            executionCheckpointService.save(childExecutionId, childSessionId,
-                    ExecutionStatusCodes.RUNNING, null, null, startedAt, null);
+            executionCheckpointService.save(ExecutionCheckpointService.CheckpointWrite.withoutBody(
+                    childExecutionId, childSessionId, ExecutionStatusCodes.RUNNING, null, startedAt, null));
             chatTurnService.markRunning(executionIdStr, startedAt, rootSessionId);
 
             Map<String, Object> eventMeta = ExecutionEventMetadata.ofSubAgent(
