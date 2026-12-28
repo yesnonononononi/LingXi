@@ -421,3 +421,61 @@ test('scrollToMessage 把视口外的目标消息切进窗口并对齐到视口 
 
   assert.equal(ctx.api.scrollToMessage('不存在的消息'), false, '不在消息序列里的 ID 必须明确返回 false');
 });
+
+test('视口上方已挂载行异步增高且窗口计划不变时，ResizeObserver 仍能把锚点精确钉回原视口坐标', async t => {
+  const initial = Array.from({length: 40}, (_, i) => makeMessage(`m-${i}`));
+  const ctx = mountVirtualScroll(t, initial, {containerHeight: 400, followBottom: false});
+  await ctx.flushFrames();
+
+  // 将 m-20 滚到视口顶部（top = 0），此时 m-19 已挂载在视口上方缓冲区内
+  const m20Offset = 20 * (DEFAULT_ROW_HEIGHT_PX + MESSAGE_ROW_GAP_PX);
+  ctx.world.containerEl.scrollTop = m20Offset;
+  ctx.api.handleScroll();
+  await ctx.flushFrames();
+  assert.equal(ctx.world.getSlotRectTop('m-20'), 0);
+  const planBefore = {...ctx.api.plan.value};
+  assert.ok(planBefore.start <= 19 && planBefore.end > 20, 'm-19 与 m-20 应均处于已挂载区间内');
+
+  // 模拟视口上方已挂载行 m-19 异步增高 500px（如 Mermaid 图 / 图片回填）
+  ctx.world.rowHeights.set('m-19', DEFAULT_ROW_HEIGHT_PX + 500);
+  ctx.triggerResize();
+  await ctx.flushFrames();
+
+  assert.equal(ctx.world.getSlotRectTop('m-20'), 0, '上方已挂载行异步增高后，当前阅读锚点 m-20 不得被推偏');
+  assert.equal(ctx.world.containerEl.scrollTop, m20Offset + 500, 'scrollTop 必须按上方增量精确补偿 500px');
+
+  // 对照：视口下方已挂载行 m-22 异步增高，不应改变 scrollTop 或推偏 m-20
+  const scrollTopBeforeBelow = ctx.world.containerEl.scrollTop;
+  ctx.world.rowHeights.set('m-22', DEFAULT_ROW_HEIGHT_PX + 400);
+  ctx.triggerResize();
+  await ctx.flushFrames();
+
+  assert.equal(ctx.world.getSlotRectTop('m-20'), 0, '视口下方行增高不得影响当前锚点位置');
+  assert.equal(ctx.world.containerEl.scrollTop, scrollTopBeforeBelow, '视口下方行增高不得改写 scrollTop');
+});
+
+test('进入 sticky 吸底后清除旧 lastAnchor，避免后续退出吸底时把视口拽回历史位置', async t => {
+  const initial = Array.from({length: 30}, (_, i) => makeMessage(`m-${i}`));
+  const ctx = mountVirtualScroll(t, initial, {containerHeight: 400, followBottom: false});
+  await ctx.flushFrames();
+
+  // 先上翻停在 m-5，记录旧 lastAnchor
+  const m5Offset = 5 * (DEFAULT_ROW_HEIGHT_PX + MESSAGE_ROW_GAP_PX);
+  ctx.world.containerEl.scrollTop = m5Offset;
+  ctx.api.handleScroll();
+  await ctx.flushFrames();
+  assert.equal(ctx.world.getSlotRectTop('m-5'), 0);
+
+  // 恢复吸底跟随并滚到底部
+  ctx.followBottom.value = true;
+  ctx.api.scrollToBottom();
+  await ctx.flushFrames();
+  const bottomScrollTop = ctx.world.containerEl.scrollTop;
+  assert.ok(bottomScrollTop > m5Offset + 1000, '应已停在底部区域');
+
+  // 退出吸底（无用户滚动）后触发一次 ResizeObserver，不得被旧的 m-5 锚点拽回顶部
+  ctx.followBottom.value = false;
+  ctx.triggerResize();
+  await ctx.flushFrames();
+  assert.equal(ctx.world.containerEl.scrollTop, bottomScrollTop, '退出吸底后不得沿用吸底前的旧锚点把视口拽回历史位置');
+});

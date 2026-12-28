@@ -140,7 +140,8 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
     if (Math.abs(delta) > 0.5) writeScrollTop(el, el.scrollTop + delta);
   };
 
-  const measure = (slots: readonly HTMLElement[]): void => {
+  const measure = (slots: readonly HTMLElement[]): string[] => {
+    const changedKeys: string[] = [];
     for (const node of slots) {
       const key = node.dataset.messageId;
       if (!key) continue;
@@ -149,7 +150,9 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
       const previous = heights.get(key);
       if (previous !== undefined && Math.abs(previous - height) <= 0.5) continue;
       heights.set(key, height);
+      changedKeys.push(key);
     }
+    return changedKeys;
   };
 
   /** 只留仍在列表里的行高：切会话 / 长跑之后旧键不能把测量表撑大。 */
@@ -271,18 +274,34 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
     const viewTop = el.getBoundingClientRect().top - listEl.getBoundingClientRect().top;
     // 用户主动滚动只用来更新可见窗口，绝不触发贴底回拉（否则已结束正文区贴底轻滑会被强行回正）。
     const sticky = !fromUserScroll && shouldStickToBottom(el, prepended);
-    // 前置插入那一拍，旧可见行可能不在当前 DOM 中，优先沿用上一拍采到的锚点。
+    // 前置插入与非用户滚动（如 ResizeObserver 触发）沿用既有锚点：
+    // 上方已挂载行异步撑高会先推偏 DOM，若此时重采锚点会把偏移后的位置当成新基线覆盖掉。
     let anchor: WindowAnchor | null;
     if (sticky) {
       anchor = null;
+      lastAnchor = null;
     } else if (prepended > 0) {
       anchor = lastAnchor ?? {key: keys[prepended], top: 0};
-    } else {
+      lastAnchor = anchor;
+    } else if (fromUserScroll || !lastAnchor || !keys.includes(lastAnchor.key)) {
       anchor = captureAnchor(el, slots);
       lastAnchor = anchor;
+    } else {
+      anchor = lastAnchor;
     }
 
-    measure(slots);
+    const resizedKeys = measure(slots);
+    let aboveAnchorResized = false;
+    if (anchor && resizedKeys.length > 0) {
+      const anchorIndex = keys.indexOf(anchor.key);
+      if (anchorIndex > 0) {
+        aboveAnchorResized = resizedKeys.some(key => {
+          const index = keys.indexOf(key);
+          return index >= 0 && index < anchorIndex;
+        });
+      }
+    }
+
     const result = computeWindowPlan({
       keys,
       heights,
@@ -307,7 +326,7 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
       if (changed || (hasHostFollow && notAtBottom)) {
         restoreAfterRender(() => writeScrollTop(el, el.scrollHeight));
       }
-    } else if (anchor && (changed || prepended > 0)) {
+    } else if (anchor && (changed || prepended > 0 || aboveAnchorResized)) {
       const resolvedViewTop = result.resolvedViewTop;
       restoreAfterRender(() => restoreAnchor(el, listEl, anchor, resolvedViewTop));
     }
@@ -411,6 +430,7 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
   const scrollToBottom = (): void => {
     const el = options.container();
     if (!el) return;
+    lastAnchor = null;
     const before = el.scrollTop;
     writeScrollTop(el, el.scrollHeight);
     if (Math.abs(el.scrollTop - before) > 0.5) {
