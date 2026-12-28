@@ -322,6 +322,7 @@ class ExternalCommanderCoordinationTest {
                 "antigravity", "Antigravity", "agy", List.of("acp"), Map.of(),
                 "desc", null, "AUTO_APPROVE", true));
         assertFalse(firstBoot.supportsMcpHttp("antigravity"));
+        assertFalse(firstBoot.supportsMcpHttp("  "), "空节点标识不得当成声明了能力");
 
         AcpPeerRegistryService.PeerView probed = firstBoot.probeNow(created.id());
         assertEquals(Boolean.TRUE, probed.supportsMcpHttp());
@@ -332,6 +333,11 @@ class ExternalCommanderCoordinationTest {
                 new JsonAcpPeerRepository(jsonPath.toString()), acpClient);
         assertTrue(afterRestart.supportsMcpHttp("antigravity"));
         assertEquals(Boolean.TRUE, afterRestart.listViews().get(0).supportsMcpHttp());
+
+        // 探测失败不得把已持久化的能力声明抹成「不支持」：一次拉不起子进程不能改变节点声明的能力。
+        when(acpClient.probe(any())).thenReturn(AcpClient.ProbeResult.failure("子进程拉不起来"));
+        afterRestart.probeNow(created.id());
+        assertTrue(afterRestart.supportsMcpHttp("antigravity"), "探测失败后应回落持久化声明");
     }
 
     private static <T> ObjectProvider<T> providerOf(T instance) {

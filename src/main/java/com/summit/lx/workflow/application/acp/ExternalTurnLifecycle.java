@@ -205,9 +205,6 @@ public class ExternalTurnLifecycle {
 
     /** 在轮次上记录「远端会话未能恢复」提示（由应用层统一落库，不越权侵入底层客户端）。 */
     public void recordRebuiltNotice(TurnHandle handle) {
-        if (handle == null) {
-            return;
-        }
         try {
             chatTurnService.recordNotice(handle.executionIdStr, REBUILT_SESSION_NOTICE, handle.rootSessionId);
         } catch (RuntimeException e) {

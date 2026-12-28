@@ -18,6 +18,10 @@ public interface AcpRemoteSessionRepository {
         }
 
         @Override
+        public void delete(long ownerSessionId, String peerKey) {
+        }
+
+        @Override
         public void deleteByPeerKey(String peerKey) {
         }
 
@@ -37,6 +41,9 @@ public interface AcpRemoteSessionRepository {
 
     /** 写入或覆盖同一 (会话, 节点) 的绑定。 */
     void save(AcpRemoteSession session);
+
+    /** 作废单个 (会话, 节点) 的绑定：远端会话已确认续不上，留着只会在下一轮重复命中。 */
+    void delete(long ownerSessionId, String peerKey);
 
     /** 节点被停用或删除：它名下的绑定不再可达。 */
     void deleteByPeerKey(String peerKey);

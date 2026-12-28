@@ -46,6 +46,13 @@ public class AcpRemoteSessionRepositoryImpl implements AcpRemoteSessionRepositor
     }
 
     @Override
+    public void delete(long ownerSessionId, String peerKey) {
+        mapper.delete(new LambdaQueryWrapper<AcpRemoteSessionPO>()
+                .eq(AcpRemoteSessionPO::getOwnerSessionId, ownerSessionId)
+                .eq(AcpRemoteSessionPO::getPeerKey, peerKey));
+    }
+
+    @Override
     public void deleteByPeerKey(String peerKey) {
         mapper.delete(new LambdaQueryWrapper<AcpRemoteSessionPO>()
                 .eq(AcpRemoteSessionPO::getPeerKey, peerKey));

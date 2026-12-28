@@ -243,20 +243,31 @@ public class StdioAcpClient implements AcpClient {
         if (sourcePointer == null) {
             return null;
         }
-
-        // 优先复用处于空闲态的源会话常驻连接，避免额外拉起一个子进程。
-        ManagedSession liveSource = sessions.get(new SessionKey(command.sourceSessionId(), normalizedPeerKey));
-        if (liveSource != null && !liveSource.closed.get() && liveSource.turnLock.tryLock()) {
-            try {
-                if (!liveSource.closed.get()) {
-                    liveSource.lastUsedAt = Instant.now();
-                    return endpoint.fork(liveSource.client, liveSource.capabilities, sourcePointer, command);
+        try {
+            SessionKey sourceKey = new SessionKey(command.sourceSessionId(), normalizedPeerKey);
+            ManagedSession liveSource = sessions.get(sourceKey);
+            if (liveSource != null && liveSource.turnLock.tryLock()) {
+                try {
+                    // 持锁后复核：空闲回收 / 配置变更会先在 map 中摘除再异步关闭，锁内看到的仍是在池会话才可用。
+                    if (sessions.get(sourceKey) == liveSource && !liveSource.closed.get()) {
+                        liveSource.lastUsedAt = Instant.now();
+                        return endpoint.fork(liveSource.client, liveSource.capabilities, sourcePointer, command);
+                    }
+                } finally {
+                    liveSource.turnLock.unlock();
                 }
-            } finally {
-                liveSource.turnLock.unlock();
             }
+            return forkOnTempClient(peer, sourcePointer, command);
+        } catch (ClientException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("分叉外部 ACP 会话失败(" + peer.getPeerKey() + "): "
+                    + StdioAcpProcessLauncher.rootMessage(e), e);
         }
+    }
 
+    /** 源会话无常驻连接（或正忙）时单独拉起一个子进程完成分叉，用完即关。 */
+    private ForkOutcome forkOnTempClient(AcpPeer peer, AcpRemoteSession sourcePointer, ForkCommand command) {
         AcpSyncClient tempClient = null;
         try {
             tempClient = launcher.buildSessionClient(peer, notification -> {},
@@ -265,11 +276,6 @@ public class StdioAcpClient implements AcpClient {
             AcpRemoteSessionEndpoint.RemoteCapabilities capabilities =
                     AcpRemoteSessionEndpoint.resolveCapabilities(init);
             return endpoint.fork(tempClient, capabilities, sourcePointer, command);
-        } catch (ClientException e) {
-            throw e;
-        } catch (RuntimeException e) {
-            throw new IllegalStateException("分叉外部 ACP 会话失败(" + peer.getPeerKey() + "): "
-                    + StdioAcpProcessLauncher.rootMessage(e), e);
         } finally {
             StdioAcpProcessLauncher.closeQuietly(tempClient, "fork:" + command.targetSessionId());
         }

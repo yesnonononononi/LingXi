@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 /**
  * 外部标准 ACP Agent 登记册服务：负责 stdio ACP Agent 配置的 CRUD 与按需手动握手测试。
@@ -242,34 +243,35 @@ public class AcpPeerRegistryService {
         });
     }
 
-    /** 查询外部节点是否声明支持原生 {@code session/fork}：优先读运行期探测快照，重启后回落持久化声明。 */
+    /** 外部节点是否声明支持原生 {@code session/fork}。 */
     public boolean supportsForkSession(String rawPeerKey) {
-        String key = AcpPeer.normalizePeerKey(rawPeerKey);
-        if (key.isEmpty()) {
-            return false;
-        }
-        ProbeSnapshot snapshot = lastProbeByKey.get(key);
-        if (snapshot != null) {
-            return snapshot.status() == ProbeStatus.READY && Boolean.TRUE.equals(snapshot.supportsForkSession());
-        }
-        return repository.findByPeerKey(key)
-                .map(peer -> Boolean.TRUE.equals(peer.getSupportsForkSession()))
-                .orElse(false);
+        return declaredCapability(rawPeerKey, ProbeSnapshot::supportsForkSession, AcpPeer::getSupportsForkSession);
     }
 
-    /** 查询外部节点是否声明支持 HTTP MCP 注入：优先读运行期探测快照，重启后回落持久化能力声明。 */
+    /** 外部节点是否声明支持 HTTP MCP 注入。 */
     public boolean supportsMcpHttp(String rawPeerKey) {
+        return declaredCapability(rawPeerKey, ProbeSnapshot::supportsMcpHttp, AcpPeer::getSupportsMcpHttp);
+    }
+
+    /**
+     * 能力声明的单一判据：最近一次探测成功就以它的结论为准；探测失败/未探测时回落持久化的上次成功声明。
+     *
+     * <p>探测失败不能当成「声明为不支持」—— 那会把重启后仍可用的节点在一次拉不起子进程之后判成无能力。</p>
+     */
+    private boolean declaredCapability(String rawPeerKey, Function<ProbeSnapshot, Boolean> fromSnapshot,
+                                      Function<AcpPeer, Boolean> fromPeer) {
         String key = AcpPeer.normalizePeerKey(rawPeerKey);
         if (key.isEmpty()) {
             return false;
         }
         ProbeSnapshot snapshot = lastProbeByKey.get(key);
-        if (snapshot != null) {
-            return snapshot.status() == ProbeStatus.READY && Boolean.TRUE.equals(snapshot.supportsMcpHttp());
+        Boolean declared = snapshot != null && snapshot.status() == ProbeStatus.READY
+                ? fromSnapshot.apply(snapshot)
+                : null;
+        if (declared == null) {
+            declared = repository.findByPeerKey(key).map(fromPeer).orElse(null);
         }
-        return repository.findByPeerKey(key)
-                .map(peer -> Boolean.TRUE.equals(peer.getSupportsMcpHttp()))
-                .orElse(false);
+        return Boolean.TRUE.equals(declared);
     }
 
     /** 手动触发一次标准 ACP stdio 握手测试（拉起 → initialize → 探测模型配置 → 立即关闭，并持久化能力声明）。 */

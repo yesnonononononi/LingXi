@@ -328,6 +328,11 @@ class SuccessTerminalGateTest {
         }
 
         @Override
+        public void recordNotice(String executionId, String notice, Long rootSessionId) {
+            delegate.recordNotice(executionId, notice, rootSessionId);
+        }
+
+        @Override
         public int reapOrphans() {
             return delegate.reapOrphans();
         }

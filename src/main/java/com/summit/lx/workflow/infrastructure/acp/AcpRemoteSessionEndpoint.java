@@ -13,6 +13,7 @@ import com.summit.lx.shared.exception.ClientException;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -104,7 +105,7 @@ final class AcpRemoteSessionEndpoint {
         }
         AcpRemoteSession previous = remoteSessions.find(request.ownerSessionId(), request.peerKey()).orElse(null);
         if (previous != null) {
-            String restoredId = tryRestore(client, capabilities, previous, effectiveCwd, request.mcpServers());
+            String restoredId = tryRestore(client, capabilities, previous, request);
             if (restoredId != null) {
                 String restoredCwd = normalizeCwd(
                         previous.cwd() == null || previous.cwd().isBlank() ? effectiveCwd : previous.cwd());
@@ -119,8 +120,12 @@ final class AcpRemoteSessionEndpoint {
             throw new IllegalStateException("外部 ACP Agent 未返回有效的 sessionId");
         }
         applyDefaultModelIfConfigured(client, request.peer(), created.sessionId(), created.configOptions());
-        SessionContinuity continuity = previous == null ? SessionContinuity.CREATED : SessionContinuity.REBUILT_LOST;
-        return new OpenResult(created.sessionId(), effectiveCwd, continuity);
+        if (previous == null) {
+            return new OpenResult(created.sessionId(), effectiveCwd, SessionContinuity.CREATED);
+        }
+        // 旧指针已被原生端点证明续不上：当场作废，免得新会话首轮失败后旧失效指针留在库里、下一轮又报一次会话重建。
+        remoteSessions.delete(request.ownerSessionId(), request.peerKey());
+        return new OpenResult(created.sessionId(), effectiveCwd, SessionContinuity.REBUILT_LOST);
     }
 
     /**
@@ -161,7 +166,7 @@ final class AcpRemoteSessionEndpoint {
         remoteSessions.deleteByPeerKey(peerKey);
     }
 
-    void deletePointersByOwners(java.util.Collection<Long> ownerSessionIds) {
+    void deletePointersByOwners(Collection<Long> ownerSessionIds) {
         remoteSessions.deleteByOwnerSessionIds(ownerSessionIds);
     }
 
@@ -175,8 +180,9 @@ final class AcpRemoteSessionEndpoint {
         Boolean mcpHttp = caps.mcpCapabilities() == null ? null : caps.mcpCapabilities().http();
         Boolean load = caps.loadSession();
         AcpSchema.SessionCapabilities sessionCaps = caps.sessionCapabilities();
-        Boolean resume = sessionCaps == null ? Boolean.FALSE : (sessionCaps.resume() != null);
-        Boolean fork = sessionCaps == null ? Boolean.FALSE : (sessionCaps.fork() != null);
+        // 未声明 sessionCapabilities 记 null（未声明），声明了但没提供该端点记 false：与 load/mcpHttp 同为三态。
+        Boolean resume = sessionCaps == null ? null : (sessionCaps.resume() != null);
+        Boolean fork = sessionCaps == null ? null : (sessionCaps.fork() != null);
         return new RemoteCapabilities(image, mcpHttp, load, resume, fork);
     }
 
@@ -205,11 +211,15 @@ final class AcpRemoteSessionEndpoint {
 
     /** 尝试按 {@code session/resume} → {@code session/load} 顺序恢复既有远端会话。 */
     private String tryRestore(AcpSyncClient client, RemoteCapabilities capabilities, AcpRemoteSession previous,
-                              String currentCwd, List<AcpSchema.McpServer> mcpServers) {
-        String cwd = previous.cwd() == null || previous.cwd().isBlank() ? currentCwd : previous.cwd();
+                              OpenRequest request) {
+        String cwd = previous.cwd() == null || previous.cwd().isBlank()
+                ? normalizeCwd(request.cwd()) : previous.cwd();
         if (capabilities.supportsResume()) {
             try {
-                client.resumeSession(new AcpSchema.ResumeSessionRequest(previous.remoteSessionId(), cwd, mcpServers));
+                AcpSchema.ResumeSessionResponse resumed = client.resumeSession(
+                        new AcpSchema.ResumeSessionRequest(previous.remoteSessionId(), cwd, request.mcpServers()));
+                reconcileDefaultModelAfterRestore(client, request.peer(), previous.remoteSessionId(),
+                        resumed == null ? null : resumed.configOptions());
                 log.info("已通过 session/resume 恢复外部 ACP 远端会话: ownerSessionId={}, peerKey={}, remoteSessionId={}",
                         previous.ownerSessionId(), previous.peerKey(), previous.remoteSessionId());
                 return previous.remoteSessionId();
@@ -220,7 +230,10 @@ final class AcpRemoteSessionEndpoint {
         }
         if (capabilities.supportsLoad()) {
             try {
-                client.loadSession(new AcpSchema.LoadSessionRequest(previous.remoteSessionId(), cwd, mcpServers));
+                AcpSchema.LoadSessionResponse loaded = client.loadSession(
+                        new AcpSchema.LoadSessionRequest(previous.remoteSessionId(), cwd, request.mcpServers()));
+                reconcileDefaultModelAfterRestore(client, request.peer(), previous.remoteSessionId(),
+                        loaded == null ? null : loaded.configOptions());
                 log.info("已通过 session/load 恢复外部 ACP 远端会话: ownerSessionId={}, peerKey={}, remoteSessionId={}",
                         previous.ownerSessionId(), previous.peerKey(), previous.remoteSessionId());
                 return previous.remoteSessionId();
@@ -233,6 +246,21 @@ final class AcpRemoteSessionEndpoint {
                     previous.ownerSessionId(), previous.peerKey(), previous.remoteSessionId());
         }
         return null;
+    }
+
+    /**
+     * 续接既有远端会话后核对默认模型：对端会保存会话自己的模型状态，恢复回来的值不一定还是配置里的默认模型。
+     *
+     * <p>校正失败只告警：已经续上的历史比模型一致更重要，不能因为切换失败把续接判成失败、再退回新建会话。</p>
+     */
+    private static void reconcileDefaultModelAfterRestore(AcpSyncClient client, AcpPeer peer, String remoteSessionId,
+                                                         List<AcpSchema.SessionConfigOption> configOptions) {
+        try {
+            applyDefaultModelIfConfigured(client, peer, remoteSessionId, configOptions);
+        } catch (RuntimeException failure) {
+            log.warn("续接后的外部 ACP 会话默认模型未能校正，沿用对端当前模型: peerKey={}, remoteSessionId={}, error={}",
+                    peer.getPeerKey(), remoteSessionId, StdioAcpProcessLauncher.rootMessage(failure));
+        }
     }
 
     private static void applyDefaultModelIfConfigured(AcpSyncClient client, AcpPeer peer, String remoteSessionId,

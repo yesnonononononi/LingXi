@@ -113,8 +113,7 @@ public interface ChatTurnService {
     void recordFailureReason(String executionId, String reason, Long rootSessionId);
 
     /** 记下一条面向用户的轮次提示（幂等去重，不改轮次状态）。 */
-    default void recordNotice(String executionId, String notice, Long rootSessionId) {
-    }
+    void recordNotice(String executionId, String notice, Long rootSessionId);
 
     /**
      * 崩溃收尸：把仍停留在 ACCEPTED / RUNNING 的轮次收口为 FAILED。
