@@ -2658,7 +2658,7 @@ defineExpose({
         <div class="px-2.5 pt-1 pb-1.5 text-xs font-medium select-none" :class="MUTED">
                     {{ t('chat.input.quickCommands') }}
         </div>
-        <div class="relative max-h-60 overflow-y-auto scrollbar-thin space-y-0.5">
+        <div class="relative max-h-60 overflow-y-auto scrollbar-thin grid grid-cols-[auto_max-content_minmax(0,1fr)] gap-y-0.5">
           <span
             ref="commandGlowRef"
             class="absolute inset-x-0 opacity-0 bg-lx-primary/8 rounded-md pointer-events-none [transition:opacity_150ms_ease]"
@@ -2672,7 +2672,7 @@ defineExpose({
             :disabled="cmd.disabled || (cmd.id === 'compact' && isCompacting)"
             :aria-disabled="cmd.disabled ? 'true' : undefined"
             :title="cmd.disabledReason || undefined"
-            class="z-[1] relative flex items-center gap-3 px-3 py-2 rounded-md cursor-pointer transition-colors text-xs select-none w-full text-left bg-transparent border-0 outline-none disabled:cursor-not-allowed disabled:opacity-50"
+            class="z-[1] relative col-span-3 grid grid-cols-subgrid items-center gap-x-3 px-3 py-2 rounded-md cursor-pointer transition-colors text-xs select-none w-full text-left bg-transparent border-0 outline-none disabled:cursor-not-allowed disabled:opacity-50"
             @mouseenter="activeCommandIndex = idx"
             @click="selectCommand(cmd)"
           >
@@ -2686,10 +2686,11 @@ defineExpose({
             >
               <path v-for="(d, pathIdx) in cmd.icon" :key="pathIdx" :d="d" />
             </svg>
-            <span class="font-medium shrink-0 min-w-18 text-lx-primary">
+            <span v-else class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span class="font-medium whitespace-nowrap text-lx-primary">
               {{ cmd.name }}
             </span>
-            <span class="truncate" :class="MUTED">
+            <span class="min-w-0 truncate" :class="MUTED">
               {{ cmd.disabledReason || (cmd.id === 'compact' && isCompacting ? t('chat.compact.loading') : cmd.desc) }}
             </span>
           </button>
