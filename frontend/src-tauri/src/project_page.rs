@@ -402,30 +402,16 @@ impl TabRecord {
         self.history_index = (self.history.len() as isize) - 1;
     }
 
-    /// 同步同文档 SPA URL（`replaceState` / 仅 query 或 hash 变动如 `modal_id` 轮播时原地更新当前历史项，避免历史栈膨胀与后退失真）。
+    /// 同步 SPA `pushState` / `replaceState` 等同文档 URL 变更；统一复用 `record_navigation`
+    /// （内置相邻去重与 100 条上限），避免按路径猜测覆盖历史项导致查询路由站点（如 `/watch?v=...`）无法后退。
     fn sync_spa_url(&mut self, url: &str) -> bool {
         if url.is_empty() || url == "about:blank" || self.url == url {
             return false;
         }
-        let same_path = same_origin_and_path(&self.url, url);
         self.url = url.to_string();
-        if same_path
-            && self.history_index >= 0
-            && (self.history_index as usize) < self.history.len()
-        {
-            self.history[self.history_index as usize] = url.to_string();
-        } else {
-            self.record_navigation(url);
-        }
+        self.record_navigation(url);
         true
     }
-}
-
-fn same_origin_and_path(a: &str, b: &str) -> bool {
-    fn strip(u: &str) -> &str {
-        u.split(['?', '#']).next().unwrap_or(u)
-    }
-    !a.is_empty() && strip(a) == strip(b)
 }
 
 #[derive(Debug, Clone)]
@@ -4217,24 +4203,24 @@ mod tests {
     }
 
     #[test]
-    fn sync_spa_url_updates_same_path_in_place_and_caps_history() {
+    fn sync_spa_url_preserves_query_route_history_and_caps_at_100() {
         let mut tab = loaded_tab("tab-1");
-        tab.url = "https://www.douyin.com/search/test".to_string();
-        tab.record_navigation("https://www.douyin.com/search/test");
+        tab.url = "https://example.com/watch?v=1".to_string();
+        tab.record_navigation("https://example.com/watch?v=1");
 
-        // 同路径下 modal_id 连续变化应原地更新当前历史项，不堆积无意义后退栈
-        assert!(tab.sync_spa_url("https://www.douyin.com/search/test?modal_id=1"));
-        assert!(tab.sync_spa_url("https://www.douyin.com/search/test?modal_id=2"));
-        assert_eq!(tab.url, "https://www.douyin.com/search/test?modal_id=2");
-        assert_eq!(tab.history.len(), 1);
-        assert_eq!(tab.history[0], "https://www.douyin.com/search/test?modal_id=2");
+        // 查询路由切换（如 /watch?v=1 -> /watch?v=2）保留后退历史，重复同 URL 不重复入栈
+        assert!(!tab.sync_spa_url("https://example.com/watch?v=1"));
+        assert!(tab.sync_spa_url("https://example.com/watch?v=2"));
+        assert_eq!(tab.url, "https://example.com/watch?v=2");
+        assert_eq!(tab.history.len(), 2);
+        assert_eq!(tab.history_index, 1);
 
-        // 跨路径导航应记入新历史项，且受 100 条上限约束
+        // 连续导航受 100 条上限约束，避免长会话无限增长
         for i in 0..120 {
-            tab.sync_spa_url(&format!("https://www.douyin.com/video/{i}"));
+            tab.sync_spa_url(&format!("https://example.com/item/{i}"));
         }
         assert_eq!(tab.history.len(), 100);
         assert_eq!(tab.history_index, 99);
-        assert_eq!(tab.url, "https://www.douyin.com/video/119");
+        assert_eq!(tab.url, "https://example.com/item/119");
     }
 }

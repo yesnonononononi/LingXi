@@ -109,19 +109,20 @@ function diffChangedChunks(prev, next) {
   };
 }
 
-const TICKER_PATTERN = /^[\d\s:.,/%+\-万亿kKmM秒分时]+$/;
+// 跨语言的纯数字/时间分隔符替换判据（diffChangedChunks 已剥离前后公共前缀/后缀，无需硬编码语种单位）
+const NUMERIC_TICKER_PATTERN = /^[\d:.,]+$/;
 
 function isMinorTickerChange(prev, next) {
   if (!prev || !next) return false;
-  if (Math.abs(prev.length - next.length) > 12) return false;
+  if (Math.abs(prev.length - next.length) > 4) return false;
   const {oldChunk, newChunk} = diffChangedChunks(prev, next);
-  if (oldChunk.length > 24 || newChunk.length > 24) return false;
+  if (oldChunk.length > 12 || newChunk.length > 12) return false;
   const o = oldChunk.trim();
   const n = newChunk.trim();
   if (!o && !n) return true;
   // 纯追加（o 为空）或纯删减（n 为空）一律视为真实内容变化，避免数字流式输出被误判为计时抖动
   if (!o || !n) return false;
-  return TICKER_PATTERN.test(o) && TICKER_PATTERN.test(n);
+  return /\d/.test(o) && /\d/.test(n) && NUMERIC_TICKER_PATTERN.test(o) && NUMERIC_TICKER_PATTERN.test(n);
 }
 
 function isConditionMet() {

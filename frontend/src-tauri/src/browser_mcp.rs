@@ -149,10 +149,11 @@ async fn run_snapshot_script(
     run_page_script(wv, &body, args, timeout_ms).await
 }
 
-async fn capture_snapshot_with_timeout(
+async fn capture_snapshot_with_options(
     wv: &tauri::Webview,
     limit: i64,
     changed_only: bool,
+    only_in_viewport: bool,
     timeout_ms: u64,
 ) -> Option<Value> {
     let args = json!({
@@ -162,11 +163,21 @@ async fn capture_snapshot_with_timeout(
         "includeDetails": false,
         "format": "tree",
         "changedOnly": changed_only,
+        "onlyInViewport": only_in_viewport,
     });
     match run_snapshot_script(wv, &args, timeout_ms).await {
         Ok(val) if val.get("tree").is_some() || val.get("elements").is_some() => Some(val),
         _ => None,
     }
+}
+
+async fn capture_snapshot_with_timeout(
+    wv: &tauri::Webview,
+    limit: i64,
+    changed_only: bool,
+    timeout_ms: u64,
+) -> Option<Value> {
+    capture_snapshot_with_options(wv, limit, changed_only, false, timeout_ms).await
 }
 
 async fn capture_snapshot(
@@ -175,6 +186,12 @@ async fn capture_snapshot(
     changed_only: bool,
 ) -> Option<Value> {
     capture_snapshot_with_timeout(wv, limit, changed_only, 2500).await
+}
+
+/// 滚动后采集当前视口全量快照（`onlyInViewport: true, changedOnly: false`），
+/// 保证在任意长列表网站滚入新区域后立即可见新元素与视口正文，不再被增量指纹误过滤成空树。
+async fn capture_viewport_snapshot(wv: &tauri::Webview, limit: i64) -> Option<Value> {
+    capture_snapshot_with_options(wv, limit, false, true, 2500).await
 }
 
 /// 判断导航后初次快照是否为 SPA 尚未水合的空壳页（零可见交互元素且无可见文本）。
@@ -272,6 +289,10 @@ fn extract_url_host(raw: &str) -> Option<&str> {
 fn is_third_party_transport_noise(page_host: Option<&str>, target_url: &str, status_code: i64, error_text: &str) -> bool {
     if status_code >= 400 {
         return false;
+    }
+    // 非网页协议（如浏览器扩展探测 `chrome-extension://`）不属于目标站点自身故障
+    if target_url.starts_with("chrome-extension://") && error_text.contains("ERR_FAILED") {
+        return true;
     }
     let Some(p_host) = page_host else { return false };
     let Some(t_host) = extract_url_host(target_url) else { return false };
@@ -796,6 +817,12 @@ async fn tool_query(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
         if res.get("ok").and_then(Value::as_bool) == Some(false) {
             let code = if res.get("staleRef").and_then(Value::as_bool).unwrap_or(false) {
                 "REF_STALE"
+            } else if res
+                .get("invalidSelector")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                "INVALID_ARGUMENT"
             } else {
                 "TARGET_NOT_FOUND"
             };
@@ -2080,7 +2107,7 @@ async fn tool_scroll(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Str
         if let Some(obj) = res.as_object_mut() {
             obj.insert("tabId".to_string(), json!(meta.id));
             if return_snapshot {
-                if let Some(snap) = capture_snapshot(&wv, 40, true).await {
+                if let Some(snap) = capture_viewport_snapshot(&wv, 40).await {
                     obj.insert("snapshot".to_string(), snap);
                 }
             }
@@ -4362,6 +4389,14 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert_eq!(out[0]["message"], json!("TypeError: x is undefined"));
         assert_eq!(out[0]["count"], json!(2));
+
+        // 浏览器扩展探测协议（chrome-extension://）的 ERR_FAILED 归入第三方噪声，不污染站点错误
+        assert!(is_third_party_transport_noise(
+            Some("example.com"),
+            "chrome-extension://invalid/",
+            0,
+            "Failed to load resource: net::ERR_FAILED"
+        ));
     }
 
     #[test]

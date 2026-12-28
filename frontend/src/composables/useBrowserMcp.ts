@@ -17,7 +17,7 @@ import {toast} from './useToast';
 export const BROWSER_MCP_SERVER_NAME = 'lingxi-browser';
 /** 后端 Mcp.DESCRIPTION_MAX_LENGTH 上限为 200 字符，描述必须严格低于该阈值。 */
 export const BROWSER_MCP_DESCRIPTION =
-  'Built-in browser & Design Canvas MCP: navigate, click/fill by ref, pause for manual login/CAPTCHA (browser_wait_user), inspect DOM/console/network/JS, and sync Design Canvas.';
+  'Built-in browser MCP: navigate, click/fill by ref, wait, inspect DOM/console/network/JS, and browser_wait_user. Read browser-control skill for all 14 tool signatures.';
 
 export function findBrowserMcpRecord(list: McpVO[]): McpVO | undefined {
   return findHostMcpRecord(list, BROWSER_MCP_SERVER_NAME);

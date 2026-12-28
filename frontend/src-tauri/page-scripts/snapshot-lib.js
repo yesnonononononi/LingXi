@@ -37,7 +37,9 @@ function lxBuildSnapshot(rawArgs) {
   } catch (err) {
     return {
       ok: false,
-      error: err && err.message ? err.message : '选择器不合法: ' + targetSelector,
+      invalidSelector: true,
+      error: (err && err.message ? err.message : '选择器不合法: ' + targetSelector)
+        + '（仅支持标准 CSS 选择器，按可见文本定位请使用 browser_click({ text }) 或省略 selector）',
       url: window.location.href,
       title: document.title,
     };
@@ -110,10 +112,11 @@ function lxBuildSnapshot(rawArgs) {
     return parts.join(' > ') || tag;
   };
 
-  // 针对现代 SPA（无 role/tabindex 的可点击卡片、Tab 与 data-e2e/data-testid 操作按钮）补采视口内可交互节点
+  // 针对现代 SPA（无 role/tabindex 的可点击卡片、Tab 与显式 testid 操作控件）补采视口内可交互节点；
+  // 预算跟随调用方 maxItems，不写死常量，且主内容区优先于 header/nav/aside，避免导航栏吞光配额。
   if (!customSelector) {
     const existingSet = new Set(nodes);
-    const MAX_SUPPLEMENTAL = 24;
+    const maxSupplemental = maxItems;
     const supplemental = [];
     const supplementalSet = new Set();
 
@@ -162,14 +165,14 @@ function lxBuildSnapshot(rawArgs) {
       return true;
     };
 
-    // 1) 高信号：显式 data-e2e / data-testid / onclick 交互控件（全量与增量快照均保留）
+    // 1) 高信号：显式 testid / onclick 交互控件（全量与增量快照均保留）
     let taggedNodes = [];
     try {
-      taggedNodes = lxQueryAll('[data-e2e], [data-testid], [onclick]', scope.root);
+      taggedNodes = lxQueryAll('[data-testid], [data-test], [data-e2e], [onclick]', scope.root);
     } catch {
       taggedNodes = [];
     }
-    for (let i = 0; i < taggedNodes.length && supplemental.length < MAX_SUPPLEMENTAL; i++) {
+    for (let i = 0; i < taggedNodes.length && supplemental.length < maxSupplemental; i++) {
       const el = taggedNodes[i];
       if (!canAddSupplemental(el, true)) continue;
       supplemental.push(el);
@@ -177,15 +180,18 @@ function lxBuildSnapshot(rawArgs) {
     }
 
     // 2) 次高信号：视口内声明了 cursor: pointer 的最外层卡片/标签（排除继承父级 pointer 的子元素）
-    // 增量快照（changedOnly）跳过该全量扫描，避免高频动作后在超大 DOM 页做 O(N) 遍历
-    if (!changedOnly && supplemental.length < MAX_SUPPLEMENTAL) {
+    // 增量快照（changedOnly）跳过该全量扫描，避免高频动作后在超大 DOM 页做 O(N) 遍历；
+    // 全量/视口快照中主内容区节点优先于 header/nav/aside 导航栏，防止顶部或侧栏占满配额。
+    if (!changedOnly && supplemental.length < maxSupplemental) {
       let pointerCandidates = [];
       try {
         pointerCandidates = lxQueryAll('div, li, article, section, span', scope.root);
       } catch {
         pointerCandidates = [];
       }
-      for (let i = 0; i < pointerCandidates.length && supplemental.length < MAX_SUPPLEMENTAL; i++) {
+      const primaryPointers = [];
+      const chromePointers = [];
+      for (let i = 0; i < pointerCandidates.length; i++) {
         const el = pointerCandidates[i];
         if (existingSet.has(el) || supplementalSet.has(el)) continue;
         const rect = lxGetViewportRect(el);
@@ -204,6 +210,14 @@ function lxBuildSnapshot(rawArgs) {
         const labelHint = el.getAttribute('aria-label') || el.getAttribute('title') || '';
         if (!txt && !labelHint) continue;
         if (txt.length > 220) continue;
+        const isChrome = typeof el.closest === 'function'
+          && Boolean(el.closest('header, nav, aside, [role="navigation"], [role="banner"]'));
+        if (isChrome) chromePointers.push(el);
+        else primaryPointers.push(el);
+      }
+      const orderedPointers = primaryPointers.concat(chromePointers);
+      for (let i = 0; i < orderedPointers.length && supplemental.length < maxSupplemental; i++) {
+        const el = orderedPointers[i];
         if (!canAddSupplemental(el, true)) continue;
         supplemental.push(el);
         supplementalSet.add(el);
@@ -231,6 +245,81 @@ function lxBuildSnapshot(rawArgs) {
   lxPruneRefs();
   const store = lxRefStore();
 
+  /**
+   * 统一读取控件的标准 ARIA / 组件库语义与状态；
+   * 针对 React/Vue/RN-Web 常见的「外层 tabindex/focus 包装节点 + 唯一语义子节点」模式，
+   * 当节点自身缺失语义且不含多个交互后代时，向唯一浅层语义子节点或同尺寸直接父节点汇聚一次，跨站通用。
+   */
+  const readOwnSemantics = node => {
+    if (!node || !node.getAttribute) {
+      return {ariaLabel: '', testId: '', state: '', ariaPressed: null, ariaCurrent: null};
+    }
+    return {
+      ariaLabel: lxNormalizeText(node.getAttribute('aria-label')).slice(0, 80),
+      testId: lxNormalizeText(
+        node.getAttribute('data-testid') || node.getAttribute('data-test') || node.getAttribute('data-e2e'),
+      ).slice(0, 60),
+      state: lxNormalizeText(
+        node.getAttribute('data-state') || node.getAttribute('data-e2e-state'),
+      ).slice(0, 48),
+      ariaPressed: node.getAttribute('aria-pressed'),
+      ariaCurrent: node.getAttribute('aria-current'),
+    };
+  };
+
+  const mergeMissingSemantics = (base, src) => {
+    if (!base.ariaLabel && src.ariaLabel) base.ariaLabel = src.ariaLabel;
+    if (!base.testId && src.testId) base.testId = src.testId;
+    if (!base.state && src.state) base.state = src.state;
+    if (base.ariaPressed == null && src.ariaPressed != null) base.ariaPressed = src.ariaPressed;
+    if (base.ariaCurrent == null && src.ariaCurrent != null) base.ariaCurrent = src.ariaCurrent;
+  };
+
+  const resolveControlSemantics = el => {
+    const sem = readOwnSemantics(el);
+    const hasMissing = !sem.ariaLabel || !sem.testId || !sem.state || sem.ariaPressed == null;
+    if (!hasMissing) return sem;
+
+    // 仅对单控件薄包装层向下汇聚：存在多个不同交互子控件时不向下借用，避免容器串味
+    let multiControl = false;
+    try {
+      const innerInteractive = el.querySelectorAll('a[href], button, input:not([type="hidden"]), textarea, select, [role="button"], [role="link"], [role="tab"]');
+      multiControl = innerInteractive.length > 1;
+    } catch {
+      multiControl = false;
+    }
+    if (!multiControl && el.children && el.children.length > 0) {
+      const semanticChildren = [];
+      const inspectShallow = (node, depth) => {
+        if (depth > 2 || semanticChildren.length > 2) return;
+        const kids = node.children || [];
+        for (let k = 0; k < kids.length; k++) {
+          const child = kids[k];
+          const cs = readOwnSemantics(child);
+          if (cs.testId || cs.state || cs.ariaPressed != null || cs.ariaLabel) {
+            semanticChildren.push(cs);
+          }
+          inspectShallow(child, depth + 1);
+        }
+      };
+      inspectShallow(el, 1);
+      if (semanticChildren.length === 1) {
+        mergeMissingSemantics(sem, semanticChildren[0]);
+      }
+    }
+
+    // 若直接父节点与当前元素几乎等大（±6px）且只包一层，同样汇聚父级上的 testid/state/aria-pressed
+    const parent = el.parentElement;
+    if (parent && parent !== document.body && parent !== document.documentElement) {
+      const er = el.getBoundingClientRect();
+      const pr = parent.getBoundingClientRect();
+      if (Math.abs(pr.width - er.width) <= 6 && Math.abs(pr.height - er.height) <= 6) {
+        mergeMissingSemantics(sem, readOwnSemantics(parent));
+      }
+    }
+    return sem;
+  };
+
   const items = [];
   const itemEntries = [];
   for (let i = 0; i < ordered.length && items.length < maxItems; i++) {
@@ -239,8 +328,9 @@ function lxBuildSnapshot(rawArgs) {
     const tag = el.tagName.toLowerCase();
     const type = el.getAttribute('type') || '';
     const role = lxInferRole(el);
-    const ariaLabel = el.getAttribute('aria-label') || '';
-    const label = lxResolveLabel(el);
+    const sem = resolveControlSemantics(el);
+    const ariaLabel = sem.ariaLabel;
+    const label = lxResolveLabel(el) || ariaLabel;
     const placeholder = el.getAttribute('placeholder') || '';
     const href = el.getAttribute('href') || '';
     const value = lxResolveValue(el);
@@ -249,10 +339,8 @@ function lxBuildSnapshot(rawArgs) {
     const ariaChecked = el.getAttribute('aria-checked');
     const ariaSelected = el.getAttribute('aria-selected');
     const ariaExpanded = el.getAttribute('aria-expanded');
-    const testId = lxNormalizeText(
-      el.getAttribute('data-e2e') || el.getAttribute('data-testid') || el.getAttribute('data-test'),
-    ).slice(0, 60);
-    const e2eState = lxNormalizeText(el.getAttribute('data-e2e-state')).slice(0, 48);
+    const testId = sem.testId;
+    const controlState = sem.state;
 
     const item = {
       ref: refId,
@@ -273,7 +361,7 @@ function lxBuildSnapshot(rawArgs) {
     if (label) item.label = label;
     if (ariaLabel && ariaLabel !== label && ariaLabel !== text) item.ariaLabel = ariaLabel;
     if (testId) item.testId = testId;
-    if (e2eState) item.state = e2eState;
+    if (controlState) item.state = controlState;
     if (href) item.href = href.slice(0, 160);
     if (value !== '') item.value = value;
     if (text) item.text = text;
@@ -287,6 +375,14 @@ function lxBuildSnapshot(rawArgs) {
       item.checked = Boolean(el.checked);
     } else if (ariaChecked === 'true' || ariaChecked === 'false') {
       item.checked = ariaChecked === 'true';
+    }
+    if (sem.ariaPressed === 'true' || sem.ariaPressed === 'false') {
+      item.pressed = sem.ariaPressed === 'true';
+    } else if (sem.ariaPressed === 'mixed') {
+      item.pressed = 'mixed';
+    }
+    if (sem.ariaCurrent && sem.ariaCurrent !== 'false') {
+      item.current = sem.ariaCurrent === 'true' ? true : sem.ariaCurrent;
     }
     if (ariaSelected === 'true' || ariaSelected === 'false') item.selected = ariaSelected === 'true';
     if (ariaExpanded === 'true' || ariaExpanded === 'false') item.expanded = ariaExpanded === 'true';
@@ -339,6 +435,10 @@ function lxBuildSnapshot(rawArgs) {
     if (item.testId && item.testId !== displayName) parts.push('testid="' + escapeInline(item.testId) + '"');
     if (item.state) parts.push('state="' + escapeInline(item.state) + '"');
     if (item.checked === true) parts.push('checked');
+    if (item.pressed === true) parts.push('pressed');
+    else if (item.pressed === 'mixed') parts.push('pressed="mixed"');
+    if (item.current === true) parts.push('current');
+    else if (typeof item.current === 'string') parts.push('current="' + escapeInline(item.current) + '"');
     if (item.selected === true) parts.push('selected');
     if (item.expanded === true) parts.push('expanded');
     if (item.disabled) parts.push('disabled');

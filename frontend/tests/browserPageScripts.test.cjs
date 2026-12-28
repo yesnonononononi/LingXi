@@ -173,6 +173,9 @@ function matchSingleSelector(el, sel) {
   if (sel.startsWith('.')) {
     return el.className.split(/\s+/).includes(sel.slice(1));
   }
+  if (sel.includes(':')) {
+    throw new SyntaxError('Unsupported pseudo-selector: ' + sel);
+  }
   return el.tagName === sel.toUpperCase();
 }
 
@@ -547,4 +550,91 @@ test('snapshot deduplicates outer cursor:pointer card when inner data-e2e contro
   const snap = await runPageScript(sandbox, `${SCRIPT_SNAPSHOT_LIB}\n${SCRIPT_QUERY}`, {format: 'tree', maxItems: 30});
   assert.equal(snap.elementCount, 1, `不应同时采集外层卡片与内层 data-e2e 子项:\n${snap.tree}`);
   assert.ok(snap.tree.includes('testid="card-action"'));
+});
+
+test('snapshot resolves standard ARIA pressed/current/data-state and unifies single-control thin wrappers across frameworks', async () => {
+  const {sandbox, body} = createFakeDomEnv();
+
+  // X / React Native Web / Semi 常见模式：外层 tabindex="0" 薄包装 + 内层语义控件
+  const wrapper = new FakeElement('div', {
+    attrs: {tabindex: '0'},
+    rect: {left: 100, top: 100, width: 40, height: 60},
+  });
+  wrapper.appendChild(new FakeElement('div', {
+    attrs: {'data-testid': 'like', 'aria-pressed': 'true', 'data-state': 'active'},
+    rect: {left: 100, top: 100, width: 40, height: 60},
+    text: '1.2K',
+  }));
+  body.appendChild(wrapper);
+
+  // 标准 WAI-ARIA 导航当前项（aria-current="page"）
+  body.appendChild(new FakeElement('a', {
+    attrs: {href: '/home', 'aria-current': 'page'},
+    rect: {left: 10, top: 20, width: 80, height: 30},
+    text: 'Home',
+  }));
+
+  // 多控件容器不得从子控件串味借用 testid/pressed
+  const toolbar = new FakeElement('div', {
+    attrs: {tabindex: '0'},
+    rect: {left: 200, top: 100, width: 200, height: 40},
+  });
+  toolbar.appendChild(new FakeElement('button', {
+    attrs: {'data-testid': 'btn-a', 'aria-pressed': 'true'},
+    rect: {left: 200, top: 100, width: 60, height: 40},
+    text: 'A',
+  }));
+  toolbar.appendChild(new FakeElement('button', {
+    attrs: {'data-testid': 'btn-b'},
+    rect: {left: 270, top: 100, width: 60, height: 40},
+    text: 'B',
+  }));
+  body.appendChild(toolbar);
+
+  const snap = await runPageScript(sandbox, `${SCRIPT_SNAPSHOT_LIB}\n${SCRIPT_QUERY}`, {format: 'tree', maxItems: 30});
+  const lines = snap.tree.split('\n');
+  const likeLine = lines.find(l => l.includes('"1.2K"'));
+  assert.ok(likeLine, `应输出包装控件行:\n${snap.tree}`);
+  assert.ok(likeLine.includes('testid="like"'), `薄包装层应汇聚子控件 testid: ${likeLine}`);
+  assert.ok(likeLine.includes('pressed'), `薄包装层应汇聚 aria-pressed=true: ${likeLine}`);
+  assert.ok(likeLine.includes('state="active"'), `薄包装层应汇聚 data-state: ${likeLine}`);
+  assert.ok(lines.some(l => l.includes('"Home"') && l.includes('current="page"')), `应输出 aria-current:\n${snap.tree}`);
+
+  const toolbarLine = lines.find(l => l.includes('"A B"'));
+  if (toolbarLine) {
+    assert.ok(!toolbarLine.includes('testid="btn-a"'), `多控件容器不得借用子按钮 testid: ${toolbarLine}`);
+  }
+});
+
+test('snapshot prioritizes main-content pointer cards over header/nav chrome and flags invalid CSS selectors', async () => {
+  const {sandbox, body} = createFakeDomEnv();
+  const nav = new FakeElement('nav', {rect: {left: 0, top: 0, width: 200, height: 700}});
+  for (let i = 0; i < 30; i++) {
+    nav.appendChild(new FakeElement('div', {
+      style: {cursor: 'pointer'},
+      rect: {left: 10, top: i * 22, width: 160, height: 20},
+      text: `NavItem-${i}`,
+    }));
+  }
+  body.appendChild(nav);
+
+  const main = new FakeElement('main', {rect: {left: 220, top: 0, width: 1000, height: 700}});
+  main.appendChild(new FakeElement('article', {
+    style: {cursor: 'pointer'},
+    rect: {left: 240, top: 40, width: 500, height: 180},
+    text: 'Primary Feed Card',
+  }));
+  body.appendChild(main);
+
+  // maxItems=20 远小于 nav 中的 30 项，但 main 中的卡片仍应优先进入快照
+  const snap = await runPageScript(sandbox, `${SCRIPT_SNAPSHOT_LIB}\n${SCRIPT_QUERY}`, {format: 'tree', maxItems: 20});
+  assert.ok(snap.tree.includes('Primary Feed Card'), `主内容区卡片不应被导航栏挤出:\n${snap.tree}`);
+
+  // 非标准 CSS 伪选择器（如 Playwright :has-text）应返回 invalidSelector=true
+  const bad = await runPageScript(sandbox, `${SCRIPT_SNAPSHOT_LIB}\n${SCRIPT_QUERY}`, {
+    customSelector: 'div:has-text("Primary")',
+    format: 'tree',
+  });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.invalidSelector, true);
 });
