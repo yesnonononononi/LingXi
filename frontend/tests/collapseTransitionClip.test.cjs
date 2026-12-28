@@ -78,7 +78,12 @@ test('CollapseTransition 支持 disabled 同步收起，且整轮自动收束禁
   );
   assert.match(
     messageItemSource,
-    /<CollapseTransition\s+:disabled="processExpansion === null"[^>]*>\s*<div[^>]*data-testid="whole-process-content"/,
+    /<CollapseTransition\s+:disabled="!wholeProcessAnimated"[^>]*>\s*<div[^>]*data-testid="whole-process-content"/,
     '整轮过程自动收束（processExpansion === null）必须禁用过渡动画，避免上方缩高带动正文从下方冲入'
+  );
+  assert.match(
+    messageItemSource,
+    /const wholeProcessAnimated = computed\(\(\) => processExpansion\.value !== null\)/,
+    '过渡动画判据只有一条：手动收起（processExpansion 非 null）才动画，模板绑定与置位判据共用它'
   );
 });

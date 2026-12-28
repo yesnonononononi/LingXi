@@ -212,9 +212,8 @@
             data-testid="whole-process-status">{{ wholeProcessStatus }}</span>
         </button>
         <!-- 执行结束自动收束（processExpansion === null）直接切到收起态，避免上方过程区缩高带动刚升格的正文从下方冲入；用户手动点击仍保留平滑动画 -->
-        <CollapseTransition :disabled="processExpansion === null" @after-leave="onWholeProcessAfterLeave">
-          <div v-show="wholeProcessExpanded" data-testid="whole-process-content">
-            <div class="pt-1 space-y-2.5">
+        <CollapseTransition :disabled="!wholeProcessAnimated" @after-leave="onWholeProcessAfterLeave">
+          <div v-show="wholeProcessExpanded" class="pt-1 space-y-2.5" data-testid="whole-process-content">
             <template v-for="(part, partIndex) in processViews.parts"
               :key="part.kind === 'text' ? part.part.id : part.segment.id">
               <div v-if="part.kind === 'text'" class="w-full select-text" data-testid="process-text">
@@ -239,7 +238,6 @@
                  它靠 background-clip 裁切自身文字，挂到外层容器会把容器的边框/背景一起裁掉。 -->
             <div v-if="!processParts.length && awaitModelResponse" class="text-lx-fs-md text-lx-muted" role="status">
               <span class="lx-sweep-text">{{ t('chat.message.awaitModelResponse') }}</span>
-            </div>
             </div>
           </div>
         </CollapseTransition>
@@ -768,16 +766,21 @@ const hasBody = computed(() => Boolean(props.message.content || props.message.re
 const showWholeProcessToggle = computed(() => hasBody.value || isTerminalExecution.value);
 const wholeProcessExpanded = computed(() => !showWholeProcessToggle.value || (processExpansion.value ?? processIsOngoing.value));
 /**
- * 收起动画进行中：手动收起（processExpansion 非 null）才走过渡，子树须保持挂载到 after-leave，
+ * 整轮过程收起是否走过渡动画：只有用户手动收起（processExpansion 非 null）才动画，
+ * 运行中与执行结束的自动收束直接切态。模板的 `:disabled` 与本处的置位判据共用这一条。
+ */
+const wholeProcessAnimated = computed(() => processExpansion.value !== null);
+/**
+ * 收起动画进行中：子树须保持挂载到 CollapseTransition 的 after-leave，
  * 否则收起首帧内部同步卸载会让内容先消失、容器高度再缩到 0，表现为瞬塌。
- * 自动收束（disabled，无动画）不置位，子树同步卸载。
+ * 自动收束（无动画）不置位，子树同步卸载。
  *
- * <p><b>置位/清除</b>：本 watch 置位，CollapseTransition 的 after-leave 清除；
- * 清不掉时子树保持挂载但 display:none，下次展开/收起即复位，不影响可见行为。</p>
+ * <p><b>置位/清除</b>：本 watch 置位，after-leave 清除；清不掉时子树保持挂载但 display:none，
+ * 下次展开/收起即复位，不影响可见行为。</p>
  */
 const wholeProcessLeaving = ref(false);
 watch(wholeProcessExpanded, (expanded) => {
-  wholeProcessLeaving.value = !expanded && processExpansion.value !== null;
+  wholeProcessLeaving.value = !expanded && wholeProcessAnimated.value;
 });
 /** 子树挂载口径：展开即挂载，手动收起挂到动画结束；不得在 setup 期求值整条 computed 链。 */
 const wholeProcessRendered = computed(() => wholeProcessExpanded.value || wholeProcessLeaving.value);
