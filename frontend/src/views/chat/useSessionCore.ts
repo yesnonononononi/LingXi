@@ -17,6 +17,7 @@ import {classifyResult, resolveUserFacingMessage} from '../../services/intercept
 import {useChatHistory} from './useChatHistory';
 import {useChatScroll} from './useChatScroll';
 import {useChatSending} from './useChatSending';
+import {locateSessionMessage} from './sessionMessageLocator';
 import {useChatExecutionControls} from './useChatExecutionControls';
 import {useBackgroundTasks} from './useBackgroundTasks';
 import {useChecklist} from './useChecklist';
@@ -268,6 +269,53 @@ export function useSessionCore(options: SessionCoreOptions) {
       scrollToBottomIfAuto();
     }
   });
+
+  // ---------- 右侧提问历史刻度轨道定位 ----------
+  /**
+   * 右侧刻度轨道大纲跳转的当前高亮消息 ID。
+   * 谁置位：handleJumpToUserMessage 点击提问历史条目时置位；
+   * 谁清除：切换会话、清空高亮或卸载时清除；
+   * 清不掉会怎样：仅保留单条用户气泡的高亮描边，不阻断任何操作。
+   */
+  const outlineHighlightId = ref<string | null>(null);
+  let outlineLocateVersion = 0;
+  const clearOutlineHighlight = (): void => {
+    outlineLocateVersion++;
+    outlineHighlightId.value = null;
+  };
+
+  watch(activeId, (nextId, prevId) => {
+    if (nextId !== prevId) {
+      clearOutlineHighlight();
+    }
+  });
+
+  /** 当前会话内已落库的用户消息条数（用于右侧提问刻度轨道感知新增与回滚）。 */
+  const userMessageRevision = computed<number>(() => {
+    let count = 0;
+    for (const msg of displayedMessages.value) {
+      if (msg.role === 'user' && msg.serverMessageId != null) count++;
+    }
+    return count;
+  });
+
+  /** 从右侧提问历史轨道点击条目，精准滚动定位并高亮对应用户消息（跨页自动补拉）。 */
+  const handleJumpToUserMessage = async (messageId: string): Promise<void> => {
+    const sid = activeId.value ? String(activeId.value) : '';
+    if (!sid || !messageId) return;
+    const version = ++outlineLocateVersion;
+    outlineHighlightId.value = messageId;
+    await locateSessionMessage({
+      sessionId: sid,
+      targetMessageId: messageId,
+      localSessions: sessions,
+      localActiveId: activeId,
+      currentActiveSession: current,
+      messagesContainerRef,
+      disableAutoScroll,
+      isCurrent: () => version === outlineLocateVersion,
+    });
+  };
 
   // ---------- 历史分页与回查 ----------
   const {
@@ -656,7 +704,8 @@ export function useSessionCore(options: SessionCoreOptions) {
   };
 
   onBeforeUnmount(() => {
-    // 先作废在途回查，再断流：否则卸载后到达的响应仍会写回已销毁的状态。
+    // 先作废在途回查与定位，再断流：否则卸载后到达的响应仍会写回已销毁的状态。
+    outlineLocateVersion++;
     invalidateReconcile();
     sessionEventStream.close();
     streamRouter.flushAll();
@@ -699,6 +748,11 @@ export function useSessionCore(options: SessionCoreOptions) {
     disableAutoScroll,
     handleScrollToBottomClick,
     resetScrollAnchors,
+    // 提问历史刻度轨道定位
+    outlineHighlightId,
+    userMessageRevision,
+    clearOutlineHighlight,
+    handleJumpToUserMessage,
     // 历史
     isLoadingMoreHistory,
     historyLoadError,

@@ -20,7 +20,6 @@ import {useChatWorkspace} from './useChatWorkspace';
 import {useChatSubSession} from './useChatSubSession';
 import {useSidebarSessionSelection} from './useSidebarSessionSelection';
 import {useSessionSearchNav} from './useSessionSearchNav';
-import {locateSessionMessage} from './sessionMessageLocator';
 import {flushSplitPaneDraft} from './splitPaneDraftHandover';
 import {useSessionCore} from './useSessionCore';
 import type {ChatCommand} from '../../services/dto/chat_command';
@@ -225,6 +224,10 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     disableAutoScroll,
     handleScrollToBottomClick,
     resetScrollAnchors,
+    outlineHighlightId,
+    userMessageRevision,
+    clearOutlineHighlight,
+    handleJumpToUserMessage: coreJumpToUserMessage,
     // 事件流与发送
     streamHealthState,
     streamRouter,
@@ -683,21 +686,9 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   };
 
   // ---------- 会话列表 ----------
-  // 延迟回指搜索定位与大纲高亮清理：sessionList 先于 searchNav 实例化，切走会话时同步收起旧定位态。
+  // 延迟回指搜索定位：sessionList 先于 searchNav 实例化，切走会话时同步收起旧定位态。
   let beforeSwitchSearchNav: ((nextId: string) => void) | null = null;
   let clearSearchNavRef: (() => void) | null = null;
-  /**
-   * 右侧刻度轨道大纲跳转的当前高亮消息 ID。
-   * 谁置位：handleJumpToUserMessage 点击提问历史条目时置位；
-   * 谁清除：切走会话、新建会话、打开侧栏搜索命中、清空高亮时清除；
-   * 清不掉会怎样：仅保留单条用户气泡的高亮描边，不阻断任何操作。
-   */
-  const outlineHighlightId = ref<string | null>(null);
-  let outlineLocateVersion = 0;
-  const clearOutlineHighlight = (): void => {
-    outlineLocateVersion++;
-    outlineHighlightId.value = null;
-  };
 
   const sessionList = useChatSessionList({
     localSessions,
@@ -752,32 +743,11 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     () => searchNavController.highlightedMessageId.value ?? outlineHighlightId.value,
   );
 
-  /** 当前会话内已落库的用户消息条数（用于右侧提问刻度轨道感知新增与回滚）。 */
-  const userMessageRevision = computed<number>(() => {
-    let count = 0;
-    for (const msg of displayedMessages.value) {
-      if (msg.role === 'user' && msg.serverMessageId != null) count++;
-    }
-    return count;
-  });
-
-  /** 从右侧提问历史轨道点击条目，精准滚动定位并高亮对应用户消息（跨页自动补拉）。 */
+  /** 从右侧提问历史轨道点击条目：先收起搜索定位态，再复用内核跨页补拉与高亮。 */
   const handleJumpToUserMessage = async (messageId: string): Promise<void> => {
-    const sid = localActiveId.value ? String(localActiveId.value) : '';
-    if (!sid || !messageId) return;
+    if (!messageId) return;
     searchNavController.clearSearchNav();
-    const version = ++outlineLocateVersion;
-    outlineHighlightId.value = messageId;
-    await locateSessionMessage({
-      sessionId: sid,
-      targetMessageId: messageId,
-      localSessions,
-      localActiveId,
-      currentActiveSession,
-      messagesContainerRef,
-      disableAutoScroll,
-      isCurrent: () => version === outlineLocateVersion,
-    });
+    await coreJumpToUserMessage(messageId);
   };
 
   const handleSelectSidebarSessionBase = useSidebarSessionSelection({

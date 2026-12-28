@@ -10,6 +10,7 @@
  */
 import {computed, onBeforeUnmount, provide, ref, watch} from 'vue';
 import ChatMessageList from './ChatMessageList.vue';
+import UserMessageHistoryRail from './UserMessageHistoryRail.vue';
 import ChatInputArea from './ChatInputArea.vue';
 import ChatResendDialog from './ChatResendDialog.vue';
 import SessionConnectionNotice from './SessionConnectionNotice.vue';
@@ -125,6 +126,10 @@ const {
   handleTouchStart,
   handleTouchMove,
   handleScrollToBottomClick,
+  outlineHighlightId,
+  userMessageRevision,
+  clearOutlineHighlight,
+  handleJumpToUserMessage,
   reconnectStream,
   saveDraftNow,
   applyExecutionBinding,
@@ -393,6 +398,16 @@ const handleInputSend = (
         @editResend="executionControls.edit"
         @resendUnsent="handleResendUnsent"
         @branch="emit('branch', $event)"
+      />
+
+      <!-- 分屏消息区右侧极简刻度轨道（与主视图共用 useSessionCore 定位与高亮状态） -->
+      <UserMessageHistoryRail
+        :sessionId="current?.id"
+        :hasMessages="messages.length > 0 && !loading"
+        :userMessageRevision="userMessageRevision"
+        :activeMessageId="outlineHighlightId"
+        @selectMessage="handleJumpToUserMessage"
+        @closeHighlight="clearOutlineHighlight"
       />
 
       <transition
