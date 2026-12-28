@@ -990,6 +990,47 @@ pub fn attach_dialog_handler<F>(
 {
 }
 
+/// 监听 WebView2 顶层文档的 `SourceChanged` 事件，同步 SPA 的 `history.pushState` / `replaceState`
+/// 与 hash 路由变更（`on_page_load` 仅在整页导航时触发，不会感知单页路由变化）。
+#[cfg(windows)]
+pub fn attach_source_changed_listener<F>(webview: &tauri::Webview, on_url_changed: F)
+where
+    F: Fn(String) + Send + Sync + 'static,
+{
+    use webview2_com::{take_pwstr, SourceChangedEventHandler};
+    use windows::core::PWSTR;
+
+    let cb = Arc::new(on_url_changed);
+    let _ = webview.with_webview(move |platform_wv| {
+        let Ok(core) = (unsafe { platform_wv.controller().CoreWebView2() }) else {
+            return;
+        };
+        let cb_inner = Arc::clone(&cb);
+        let mut token = 0i64;
+        let handler = SourceChangedEventHandler::create(Box::new(move |sender, _args| {
+            let Some(core_wv) = sender else {
+                return Ok(());
+            };
+            let mut raw = PWSTR::null();
+            if unsafe { core_wv.Source(&mut raw) }.is_ok() {
+                let url = take_pwstr(raw);
+                if url.starts_with("http://") || url.starts_with("https://") {
+                    cb_inner(url);
+                }
+            }
+            Ok(())
+        }));
+        let _ = unsafe { core.add_SourceChanged(&handler, &mut token) };
+    });
+}
+
+#[cfg(not(windows))]
+pub fn attach_source_changed_listener<F>(_webview: &tauri::Webview, _on_url_changed: F)
+where
+    F: Fn(String) + Send + Sync + 'static,
+{
+}
+
 /// 通过 CDP `Runtime.addBinding` 仅向隔离世界注入回调并监听 `Runtime.bindingCalled`，
 /// 将内置浏览器悬浮互动卡的用户点击（完成 / 提交选择 / 批准 / 拒绝）安全回传给宿主，目标页主世界不可见。
 #[cfg(windows)]

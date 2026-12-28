@@ -394,8 +394,38 @@ impl TabRecord {
             self.history.truncate((self.history_index as usize) + 1);
         }
         self.history.push(url.to_string());
+        const MAX_TAB_HISTORY: usize = 100;
+        if self.history.len() > MAX_TAB_HISTORY {
+            let excess = self.history.len() - MAX_TAB_HISTORY;
+            self.history.drain(0..excess);
+        }
         self.history_index = (self.history.len() as isize) - 1;
     }
+
+    /// 同步同文档 SPA URL（`replaceState` / 仅 query 或 hash 变动如 `modal_id` 轮播时原地更新当前历史项，避免历史栈膨胀与后退失真）。
+    fn sync_spa_url(&mut self, url: &str) -> bool {
+        if url.is_empty() || url == "about:blank" || self.url == url {
+            return false;
+        }
+        let same_path = same_origin_and_path(&self.url, url);
+        self.url = url.to_string();
+        if same_path
+            && self.history_index >= 0
+            && (self.history_index as usize) < self.history.len()
+        {
+            self.history[self.history_index as usize] = url.to_string();
+        } else {
+            self.record_navigation(url);
+        }
+        true
+    }
+}
+
+fn same_origin_and_path(a: &str, b: &str) -> bool {
+    fn strip(u: &str) -> &str {
+        u.split(['?', '#']).next().unwrap_or(u)
+    }
+    !a.is_empty() && strip(a) == strip(b)
 }
 
 #[derive(Debug, Clone)]
@@ -1390,6 +1420,27 @@ impl ProjectPageManager {
             .ok_or_else(|| "网页标签已关闭，请重新打开".to_string())
     }
 
+    /// 同步标签页当前 URL（供 SPA `pushState`/`replaceState` 与自动化工具实时校准共用）。
+    pub fn sync_tab_url(&self, app: &AppHandle, tab_id: &str, url: &str) -> bool {
+        let trimmed = url.trim();
+        if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+            return false;
+        }
+        let changed = {
+            let Ok(mut guard) = self.inner.lock() else {
+                return false;
+            };
+            let Some(tab) = guard.tabs.iter_mut().find(|t| t.id == tab_id) else {
+                return false;
+            };
+            tab.sync_spa_url(trimmed)
+        };
+        if changed {
+            publish_state(&self.inner, app);
+        }
+        changed
+    }
+
     pub fn get_tab_webview(
         &self,
         app: &AppHandle,
@@ -2105,6 +2156,25 @@ impl ProjectPageManager {
 
         // 挂载 CDP 控制台与网络监听，供 browser_console / browser_network 实时读取
         webview2_cdp::attach_event_listeners(&wv, console_logs, network_logs, req_seq);
+
+        // 挂载顶层 SourceChanged 监听，实时同步 SPA history.pushState / replaceState 路由变化
+        let inner_for_source = Arc::clone(&self.inner);
+        let tab_id_for_source = tab_id.to_string();
+        let app_for_source = app.clone();
+        webview2_cdp::attach_source_changed_listener(&wv, move |url| {
+            let changed = {
+                let Ok(mut guard) = inner_for_source.lock() else {
+                    return;
+                };
+                let Some(tab) = guard.tabs.iter_mut().find(|t| t.id == tab_id_for_source) else {
+                    return;
+                };
+                tab.sync_spa_url(&url)
+            };
+            if changed {
+                publish_state(&inner_for_source, &app_for_source);
+            }
+        });
 
         // 挂载悬浮互动卡 CDP 隔离世界回调：用户点击完成 / 选择 / 批准后透传给宿主前端提交决策
         let inner_for_hud = Arc::clone(&self.inner);
@@ -4144,5 +4214,27 @@ mod tests {
         let mut removed = loaded_tab("tab-3");
         removed.is_fullscreen = true;
         assert!(!exit_fullscreen_after_removal(&[removed], &state));
+    }
+
+    #[test]
+    fn sync_spa_url_updates_same_path_in_place_and_caps_history() {
+        let mut tab = loaded_tab("tab-1");
+        tab.url = "https://www.douyin.com/search/test".to_string();
+        tab.record_navigation("https://www.douyin.com/search/test");
+
+        // 同路径下 modal_id 连续变化应原地更新当前历史项，不堆积无意义后退栈
+        assert!(tab.sync_spa_url("https://www.douyin.com/search/test?modal_id=1"));
+        assert!(tab.sync_spa_url("https://www.douyin.com/search/test?modal_id=2"));
+        assert_eq!(tab.url, "https://www.douyin.com/search/test?modal_id=2");
+        assert_eq!(tab.history.len(), 1);
+        assert_eq!(tab.history[0], "https://www.douyin.com/search/test?modal_id=2");
+
+        // 跨路径导航应记入新历史项，且受 100 条上限约束
+        for i in 0..120 {
+            tab.sync_spa_url(&format!("https://www.douyin.com/video/{i}"));
+        }
+        assert_eq!(tab.history.len(), 100);
+        assert_eq!(tab.history_index, 99);
+        assert_eq!(tab.url, "https://www.douyin.com/video/119");
     }
 }

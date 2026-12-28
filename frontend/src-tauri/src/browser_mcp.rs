@@ -3,8 +3,9 @@
 //! 复用 `mcp_server::LoopbackMcpServer` 暴露 14 个浏览器自动化工具，
 //! 页面 DOM 脚本直接内嵌 `src-tauri/page-scripts/*.js` 保持单真源，所有页面交互与截图均走 WebView2 CDP。
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
@@ -148,10 +149,11 @@ async fn run_snapshot_script(
     run_page_script(wv, &body, args, timeout_ms).await
 }
 
-async fn capture_snapshot(
+async fn capture_snapshot_with_timeout(
     wv: &tauri::Webview,
     limit: i64,
     changed_only: bool,
+    timeout_ms: u64,
 ) -> Option<Value> {
     let args = json!({
         "customSelector": "",
@@ -161,10 +163,86 @@ async fn capture_snapshot(
         "format": "tree",
         "changedOnly": changed_only,
     });
-    match run_snapshot_script(wv, &args, 2500).await {
+    match run_snapshot_script(wv, &args, timeout_ms).await {
         Ok(val) if val.get("tree").is_some() || val.get("elements").is_some() => Some(val),
         _ => None,
     }
+}
+
+async fn capture_snapshot(
+    wv: &tauri::Webview,
+    limit: i64,
+    changed_only: bool,
+) -> Option<Value> {
+    capture_snapshot_with_timeout(wv, limit, changed_only, 2500).await
+}
+
+/// 判断导航后初次快照是否为 SPA 尚未水合的空壳页（零可见交互元素且无可见文本）。
+fn is_empty_spa_shell(snap: &Value) -> bool {
+    let visible = snap
+        .get("visibleCount")
+        .and_then(Value::as_u64)
+        .or_else(|| snap.get("elementCount").and_then(Value::as_u64))
+        .unwrap_or(0);
+    let excerpt = snap
+        .get("textExcerpt")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    visible == 0 && excerpt.is_empty()
+}
+
+/// 导航完成后的快照采集：若页面尚处于 SPA 空壳状态，严格在剩余预算（上限 2.5s）内短等首屏水合后再采样，
+/// 避免每次打开 SPA 都必须额外消耗一轮 `browser_wait`。
+async fn capture_navigate_snapshot(
+    wv: &tauri::Webview,
+    wait_until_load: bool,
+    wait_timeout_ms: u64,
+) -> Option<Value> {
+    let mut snap = capture_snapshot_with_timeout(wv, 40, false, wait_timeout_ms.min(2500)).await?;
+    if !wait_until_load || !is_empty_spa_shell(&snap) {
+        return Some(snap);
+    }
+    let budget = wait_timeout_ms.min(2500);
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(budget);
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        tokio::time::sleep(remaining.min(Duration::from_millis(250))).await;
+        let rem_ms = deadline
+            .saturating_duration_since(tokio::time::Instant::now())
+            .as_millis() as u64;
+        if rem_ms == 0 {
+            break;
+        }
+        if let Some(next) = capture_snapshot_with_timeout(wv, 40, false, rem_ms.min(1000)).await {
+            let still_empty = is_empty_spa_shell(&next);
+            snap = next;
+            if !still_empty {
+                break;
+            }
+        }
+    }
+    Some(snap)
+}
+
+/// 读取 WebView 当前实时 URL 并同步回 TabMeta，避免 SPA `pushState`/`replaceState` 后工具返回陈旧 URL。
+fn resolve_live_url(
+    ctx: &BrowserMcpContext,
+    wv: &tauri::Webview,
+    tab_id: &str,
+    fallback: &str,
+) -> String {
+    if let Ok(live) = wv.url() {
+        let s = live.to_string();
+        if s.starts_with("http://") || s.starts_with("https://") {
+            ctx.project_page.sync_tab_url(&ctx.app, tab_id, &s);
+            return s;
+        }
+    }
+    fallback.to_string()
 }
 
 fn count_errors_baseline(meta: &TabMeta) -> (usize, usize) {
@@ -206,24 +284,64 @@ fn is_third_party_transport_noise(page_host: Option<&str>, target_url: &str, sta
         || error_text.contains("ERR_BLOCKED_BY_CLIENT")
 }
 
+/// 浏览器自身策略提示类日志（如 CSP report-only / Permissions-Policy 告警），不属于页面运行错误。
+fn is_browser_policy_console_noise(message: &str) -> bool {
+    message.contains("report-only policy") || message.contains("Permissions policy violation:")
+}
+
+/// 过滤第三方传输噪声与浏览器策略提示，并对相同 `(message, sourceId)` 的控制台错误去重计数（最多 5 条）。
+/// 返回 `(去重后条目, 第三方传输抑制数, 浏览器策略提示抑制数)`，避免把两类抑制语义混在一个计数里。
+fn filter_and_dedup_console_errors(
+    entries: &[ConsoleLogEntry],
+    page_host: Option<&str>,
+) -> (Vec<Value>, usize, usize) {
+    let mut suppressed_third_party = 0usize;
+    let mut suppressed_policy = 0usize;
+    let mut dedup: Vec<(String, String, i64, usize)> = Vec::new();
+    for e in entries.iter().filter(|e| e.level == "error") {
+        if is_browser_policy_console_noise(&e.message) {
+            suppressed_policy += 1;
+            continue;
+        }
+        if is_third_party_transport_noise(page_host, &e.source_id, 0, &e.message) {
+            suppressed_third_party += 1;
+            continue;
+        }
+        if let Some(existing) = dedup
+            .iter_mut()
+            .find(|(msg, src, _, _)| msg == &e.message && src == &e.source_id)
+        {
+            existing.3 += 1;
+        } else if dedup.len() < 5 {
+            dedup.push((e.message.clone(), e.source_id.clone(), e.line, 1));
+        }
+    }
+    let out = dedup
+        .into_iter()
+        .map(|(message, source_id, line, count)| {
+            let mut item = json!({ "message": message, "sourceId": source_id, "line": line });
+            if count > 1 {
+                item["count"] = json!(count);
+            }
+            item
+        })
+        .collect();
+    (out, suppressed_third_party, suppressed_policy)
+}
+
 fn collect_new_errors(meta: &TabMeta, baseline: (usize, usize)) -> Option<Value> {
     let page_host = extract_url_host(&meta.url);
     let mut suppressed_third_party = 0usize;
+    let mut suppressed_policy = 0usize;
     let console_errs: Vec<Value> = meta
         .console_logs
         .lock()
         .map(|g| {
-            let mut out = Vec::new();
-            for e in g.iter().skip(baseline.0).filter(|e| e.level == "error") {
-                if is_third_party_transport_noise(page_host, &e.source_id, 0, &e.message) {
-                    suppressed_third_party += 1;
-                    continue;
-                }
-                if out.len() < 5 {
-                    out.push(json!({ "message": e.message, "sourceId": e.source_id, "line": e.line }));
-                }
-            }
-            out
+            let tail: Vec<ConsoleLogEntry> = g.iter().skip(baseline.0).cloned().collect();
+            let (items, sup_tp, sup_pol) = filter_and_dedup_console_errors(&tail, page_host);
+            suppressed_third_party += sup_tp;
+            suppressed_policy += sup_pol;
+            items
         })
         .unwrap_or_default();
     let network_errs: Vec<Value> = meta
@@ -259,8 +377,98 @@ fn collect_new_errors(meta: &TabMeta, baseline: (usize, usize)) -> Option<Value>
         if suppressed_third_party > 0 {
             out["suppressedThirdPartyErrors"] = json!(suppressed_third_party);
         }
+        if suppressed_policy > 0 {
+            out["suppressedPolicyNotices"] = json!(suppressed_policy);
+        }
         Some(out)
     }
+}
+
+/// 所有工具的合法参数名缓存（直接派生自 `build_tool_definitions` 单真源，避免静默忽略写错的参数名）。
+fn tool_allowed_args_map() -> &'static HashMap<String, Vec<String>> {
+    static ALLOWED: OnceLock<HashMap<String, Vec<String>>> = OnceLock::new();
+    ALLOWED.get_or_init(|| {
+        let mut map = HashMap::new();
+        for def in build_tool_definitions() {
+            let mut keys: Vec<String> = def
+                .input_schema
+                .get("properties")
+                .and_then(Value::as_object)
+                .map(|props| props.keys().cloned().collect())
+                .unwrap_or_default();
+            keys.sort();
+            map.insert(def.name, keys);
+        }
+        map
+    })
+}
+
+fn tool_supports_arg(tool_name: &str, key: &str) -> bool {
+    tool_allowed_args_map()
+        .get(tool_name)
+        .map(|keys| keys.iter().any(|k| k == key))
+        .unwrap_or(false)
+}
+
+/// 校验工具入参是否包含未定义参数（`sessionId` 为宿主绑定器注入的内部键，始终允许）。
+fn validate_tool_arguments(tool_name: &str, args: &Value) -> Result<(), String> {
+    let Some(allowed) = tool_allowed_args_map().get(tool_name) else {
+        return Ok(());
+    };
+    let Some(obj) = args.as_object() else {
+        if args.is_null() {
+            return Ok(());
+        }
+        return Err(tool_err("INVALID_ARGUMENT", format!("工具 {tool_name} 的入参必须是 JSON 对象")));
+    };
+    let unknown: Vec<&str> = obj
+        .keys()
+        .filter(|k| k.as_str() != "sessionId" && !allowed.iter().any(|a| a == k.as_str()))
+        .map(String::as_str)
+        .collect();
+    if !unknown.is_empty() {
+        return Err(tool_err(
+            "INVALID_ARGUMENT",
+            format!(
+                "工具 {tool_name} 不支持参数：{}。允许的参数：{}",
+                unknown.join(", "),
+                allowed.join(", ")
+            ),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_fill_field_item(idx: usize, item: &Value) -> Result<(), String> {
+    const ALLOWED_FIELD_KEYS: &[&str] = &[
+        "ref",
+        "selector",
+        "label",
+        "placeholder",
+        "within",
+        "index",
+        "value",
+        "clear",
+    ];
+    let Some(obj) = item.as_object() else {
+        return Err(tool_err("INVALID_ARGUMENT", format!("fields[{idx}] 必须是 JSON 对象")));
+    };
+    let unknown: Vec<&str> = obj
+        .keys()
+        .filter(|k| !ALLOWED_FIELD_KEYS.contains(&k.as_str()))
+        .map(String::as_str)
+        .collect();
+    if !unknown.is_empty() {
+        return Err(tool_err(
+            "INVALID_ARGUMENT",
+            format!(
+                "fields[{idx}] 包含不支持的参数：{}。允许的参数：{}",
+                unknown.join(", "),
+                ALLOWED_FIELD_KEYS.join(", ")
+            ),
+        ));
+    }
+    Ok(())
 }
 
 fn dispatch_tool<'a>(
@@ -269,6 +477,7 @@ fn dispatch_tool<'a>(
     args: Value,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send + 'a>> {
     Box::pin(async move {
+        validate_tool_arguments(name, &args)?;
         let mut out = match name {
             "browser_navigate" => tool_navigate(ctx, &args).await,
             "browser_click" => tool_click(ctx, &args).await,
@@ -446,20 +655,23 @@ async fn tool_navigate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, S
                 "loading".to_string()
             };
             let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
-            let snap = if return_snapshot && load_state != "failed" {
-                if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &latest.id) {
-                    capture_snapshot(&wv, 40, false).await
+            let (snap, live_url) = if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &latest.id) {
+                let s = if return_snapshot && load_state != "failed" {
+                    capture_navigate_snapshot(&wv, wait_until_load, wait_timeout_ms).await
                 } else {
                     None
-                }
+                };
+                let u = resolve_live_url(ctx, &wv, &latest.id, &latest.url);
+                (s, u)
             } else {
-                None
+                (None, latest.url.clone())
             };
+            let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(latest);
             let mut out = json!({
                 "ok": load_state != "failed",
                 "action": action,
                 "tabId": latest.id,
-                "url": latest.url,
+                "url": live_url,
                 "title": latest.title,
                 "loadState": load_state,
             });
@@ -519,20 +731,23 @@ async fn tool_navigate(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, S
             "loading".to_string()
         };
         let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
-        let snap = if return_snapshot && load_state != "failed" {
-            if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &latest.id) {
-                capture_snapshot(&wv, 40, false).await
+        let (snap, live_url) = if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &latest.id) {
+            let s = if return_snapshot && load_state != "failed" {
+                capture_navigate_snapshot(&wv, wait_until_load, wait_timeout_ms).await
             } else {
                 None
-            }
+            };
+            let u = resolve_live_url(ctx, &wv, &latest.id, &latest.url);
+            (s, u)
         } else {
-            None
+            (None, latest.url.clone())
         };
+        let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(latest);
         let mut out = json!({
             "ok": load_state != "failed",
             "action": "goto",
             "tabId": latest.id,
-            "url": latest.url,
+            "url": live_url,
             "title": latest.title,
             "loadState": load_state,
         });
@@ -748,6 +963,8 @@ async fn tool_click(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
             .project_page
             .get_tab_webview(&ctx.app, &meta.id)
             .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
+        // 用实时 WebView URL 作为点击前基线，确保 SPA history.pushState 路由跳转也能准确判定 navigated
+        let prev_url = resolve_live_url(ctx, &wv, &meta.id, &prev_url);
 
         let mut res = if has_coords && raw_ref.is_empty() && raw_selector.is_empty() && raw_role.is_empty() && raw_text.is_empty() {
             let x = args["x"].as_f64().unwrap_or(0.0).round().max(0.0) as i64;
@@ -868,18 +1085,20 @@ async fn tool_click(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
         if wait_nav && !hover_only {
             tokio::time::sleep(Duration::from_millis(160)).await;
             let cur = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
-            if cur.is_loading || cur.url != prev_url {
+            let cur_url = resolve_live_url(ctx, &wv, &meta.id, &cur.url);
+            if cur.is_loading || cur_url != prev_url {
                 let _ = ctx.project_page.wait_for_tab_load(&meta.id, 5000).await;
             }
         }
 
         let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
+        let live_url = resolve_live_url(ctx, &wv, &latest.id, &latest.url);
         if let Some(obj) = res.as_object_mut() {
             obj.insert("tabId".to_string(), json!(latest.id));
-            obj.insert("url".to_string(), json!(latest.url));
+            obj.insert("url".to_string(), json!(live_url));
             obj.insert("title".to_string(), json!(latest.title));
             obj.insert("loadState".to_string(), json!(latest.load_state));
-            obj.insert("navigated".to_string(), json!(latest.url != prev_url));
+            obj.insert("navigated".to_string(), json!(live_url != prev_url));
             if return_snapshot {
                 if let Some(snap) = capture_snapshot(&wv, 40, true).await {
                     obj.insert("snapshot".to_string(), snap);
@@ -1275,6 +1494,20 @@ async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
         if list.len() > 20 {
             return Err(tool_err("INVALID_ARGUMENT", "fields 单次最多包含 20 个字段"));
         }
+        // 在任何页面写入之前全量校验所有字段项，避免前项已写入后项报错产生半成品副作用
+        for (idx, item) in list.iter().enumerate() {
+            validate_fill_field_item(idx, item)?;
+            let item_has_locator = !arg_str(item, "ref").is_empty()
+                || !arg_str(item, "selector").is_empty()
+                || !arg_str(item, "label").is_empty()
+                || !arg_str(item, "placeholder").is_empty();
+            if !item_has_locator {
+                return Err(tool_err(
+                    "INVALID_ARGUMENT",
+                    format!("fields[{idx}] 缺少定位参数 (ref/selector/label/placeholder)"),
+                ));
+            }
+        }
     }
 
     let has_locator = !arg_str(args, "ref").is_empty()
@@ -1312,16 +1545,6 @@ async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
             let mut results = Vec::with_capacity(total);
             for (idx, item) in list.iter().enumerate() {
                 let is_last = idx + 1 == total;
-                let item_has_locator = !arg_str(item, "ref").is_empty()
-                    || !arg_str(item, "selector").is_empty()
-                    || !arg_str(item, "label").is_empty()
-                    || !arg_str(item, "placeholder").is_empty();
-                if !item_has_locator {
-                    return Err(tool_err(
-                        "INVALID_ARGUMENT",
-                        format!("fields[{idx}] 缺少定位参数 (ref/selector/label/placeholder)"),
-                    ));
-                }
                 let label_text = if is_last && submit {
                     "批量填入并提交"
                 } else {
@@ -1417,10 +1640,11 @@ async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
         }
 
         let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
+        let live_url = resolve_live_url(ctx, &wv, &latest.id, &latest.url);
         if let Some(obj) = res.as_object_mut() {
             obj.insert("ok".to_string(), json!(true));
             obj.insert("tabId".to_string(), json!(latest.id));
-            obj.insert("url".to_string(), json!(latest.url));
+            obj.insert("url".to_string(), json!(live_url));
             obj.insert("title".to_string(), json!(latest.title));
             if return_snapshot {
                 if let Some(snap) = capture_snapshot(&wv, 40, true).await {
@@ -1533,11 +1757,12 @@ async fn tool_screenshot(ctx: &BrowserMcpContext, args: &Value) -> Result<Value,
         let shot = shot_res.map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
 
         let saved_path = save_screenshot_file(&shot.bytes, &save_path, &shot.format)?;
+        let live_url = resolve_live_url(ctx, &wv, &latest.id, &latest.url);
         let b64 = base64::engine::general_purpose::STANDARD.encode(&shot.bytes);
         let mut out = json!({
             "images": [{ "data": b64, "mimeType": shot.mime_type }],
             "tabId": latest.id,
-            "url": latest.url,
+            "url": live_url,
             "title": latest.title,
             "width": shot.width,
             "height": shot.height,
@@ -1595,8 +1820,45 @@ fn resolve_screenshot_geometry(args: &Value, tab_viewport: Option<(u32, u32)>) -
     }
 }
 
+const MAX_TEMP_SCREENSHOTS: usize = 40;
+const TEMP_SCREENSHOT_TTL: Duration = Duration::from_secs(24 * 3600);
+
+/// 清理默认临时截图目录中超过保留时长或超出上限的旧 `shot-*` 文件，避免长期运行只增不减。
+fn cleanup_temp_screenshots(dir: &Path, max_keep: usize, max_age: Duration) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let now = SystemTime::now();
+    let mut shots: Vec<(PathBuf, SystemTime)> = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !name.starts_with("shot-") || !path.is_file() {
+            continue;
+        }
+        let modified = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .unwrap_or(UNIX_EPOCH);
+        if now.duration_since(modified).unwrap_or_default() > max_age {
+            let _ = std::fs::remove_file(&path);
+        } else {
+            shots.push((path, modified));
+        }
+    }
+    if shots.len() > max_keep {
+        shots.sort_by(|a, b| b.1.cmp(&a.1));
+        for (path, _) in shots.into_iter().skip(max_keep) {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
 fn save_screenshot_file(bytes: &[u8], save_path: &str, format: &str) -> Result<String, String> {
-    let target = if !save_path.trim().is_empty() {
+    let is_temp_dir = save_path.trim().is_empty();
+    let (target, temp_dir) = if !is_temp_dir {
         let p = Path::new(save_path.trim());
         if !p.is_absolute() {
             return Err(tool_err("INVALID_ARGUMENT", "savePath 必须是绝对路径"));
@@ -1605,7 +1867,7 @@ fn save_screenshot_file(bytes: &[u8], save_path: &str, format: &str) -> Result<S
             std::fs::create_dir_all(parent)
                 .map_err(|e| tool_err("INVALID_ARGUMENT", format!("创建截图目录失败：{e}")))?;
         }
-        p.to_path_buf()
+        (p.to_path_buf(), None)
     } else {
         let ext = match format {
             "jpeg" => "jpg",
@@ -1624,10 +1886,14 @@ fn save_screenshot_file(bytes: &[u8], save_path: &str, format: &str) -> Result<S
             .map(|d| d.as_millis())
             .unwrap_or(0);
         let short = &Uuid::new_v4().to_string()[..8];
-        dir.join(format!("shot-{ts}-{short}.{ext}"))
+        let path = dir.join(format!("shot-{ts}-{short}.{ext}"));
+        (path, Some(dir))
     };
     std::fs::write(&target, bytes)
         .map_err(|e| tool_err("TAB_UNAVAILABLE", format!("写入截图文件失败：{e}")))?;
+    if let Some(dir) = temp_dir {
+        cleanup_temp_screenshots(&dir, MAX_TEMP_SCREENSHOTS, TEMP_SCREENSHOT_TTL);
+    }
     Ok(target.to_string_lossy().to_string())
 }
 
@@ -1638,6 +1904,7 @@ async fn tool_wait(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
         .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
     let raw_selector = arg_str(args, "selector");
     let raw_text = arg_str(args, "text");
+    let raw_url_contains = arg_str(args, "urlContains");
     let fixed_ms = arg_i64(args, "ms", 0, 1, 15000) as u64;
     let stable_ms = arg_i64(args, "stableMs", 0, 0, 10000) as u64;
     let default_wait_ms = ctx.project_page.browser_settings().action_timeout_ms() as i64;
@@ -1657,15 +1924,20 @@ async fn tool_wait(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
         .map_err(|e| tool_err("TAB_UNAVAILABLE", e))?;
 
     with_agent_tab(ctx, &meta.id, DialogPolicy::Unspecified, || async {
-        if raw_selector.is_empty() && raw_text.is_empty() && stable_ms == 0 {
+        if raw_selector.is_empty() && raw_text.is_empty() && raw_url_contains.is_empty() && stable_ms == 0 {
             let delay = if fixed_ms > 0 { fixed_ms } else { 1000 };
             tokio::time::sleep(Duration::from_millis(delay)).await;
             let latest = ctx.project_page.get_tab_meta(&meta.id).unwrap_or(meta.clone());
+            let live_url = ctx
+                .project_page
+                .get_tab_webview(&ctx.app, &latest.id)
+                .map(|(wv, _)| resolve_live_url(ctx, &wv, &latest.id, &latest.url))
+                .unwrap_or_else(|_| latest.url.clone());
             return Ok(json!({
                 "ok": true,
                 "waitedMs": delay,
                 "tabId": latest.id,
-                "url": latest.url,
+                "url": live_url,
                 "title": latest.title,
             }));
         }
@@ -1685,6 +1957,7 @@ async fn tool_wait(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
             let script_args = json!({
                 "rawSelector": raw_selector,
                 "rawText": raw_text,
+                "rawUrlContains": raw_url_contains,
                 "stableMs": stable_ms,
                 "returnText": return_text,
                 "timeoutMs": remaining,
@@ -1701,6 +1974,7 @@ async fn tool_wait(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
                             .and_then(Value::as_str)
                             .filter(|s| !s.is_empty())
                             .unwrap_or(&latest.url);
+                        ctx.project_page.sync_tab_url(&ctx.app, &latest.id, live_url);
                         let live_title = status
                             .get("title")
                             .and_then(Value::as_str)
@@ -1716,6 +1990,16 @@ async fn tool_wait(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
                         });
                         if stable_ms > 0 {
                             out["settled"] = json!(status.get("settled").and_then(Value::as_bool).unwrap_or(true));
+                            if status.get("minorTickerIgnored").and_then(Value::as_bool) == Some(true) {
+                                out["minorTickerIgnored"] = json!(true);
+                            }
+                            if let Some(snippet) = status
+                                .get("changingSnippet")
+                                .and_then(Value::as_str)
+                                .filter(|s| !s.is_empty())
+                            {
+                                out["changingSnippet"] = json!(snippet);
+                            }
                         }
                         if let Some(excerpt) = status.get("textExcerpt").and_then(Value::as_str) {
                             out["textExcerpt"] = json!(excerpt);
@@ -1920,6 +2204,122 @@ async fn read_network_detail_inner(
     }))
 }
 
+/// 解析 `browser_network` 的资源类型过滤：
+/// - 省略且 `onlyErrors=false`：默认只看业务接口与文档（`xhr`、`fetch`、`document`），避免图片/字体洗版；
+/// - 省略且 `onlyErrors=true`：不过滤资源类型（完整暴露所有失败资源）；
+/// - 显式传 `["all"]` 或 `"all"`：不过滤资源类型。
+fn parse_network_resource_types(
+    args: &Value,
+    only_errors: bool,
+) -> Result<Option<Vec<String>>, String> {
+    let default_types = || {
+        if only_errors {
+            None
+        } else {
+            Some(vec![
+                "xhr".to_string(),
+                "fetch".to_string(),
+                "document".to_string(),
+            ])
+        }
+    };
+    let Some(raw) = args.get("resourceTypes") else {
+        return Ok(default_types());
+    };
+    if raw.is_null() {
+        return Ok(default_types());
+    }
+    let collected: Vec<String> = match raw {
+        Value::String(s) => s
+            .split(',')
+            .map(|p| p.trim().to_ascii_lowercase())
+            .filter(|p| !p.is_empty())
+            .collect(),
+        Value::Array(arr) => {
+            let mut out = Vec::with_capacity(arr.len());
+            for item in arr {
+                let Some(s) = item.as_str() else {
+                    return Err(tool_err(
+                        "INVALID_ARGUMENT",
+                        "resourceTypes 数组元素必须是字符串（如 \"xhr\"、\"fetch\"、\"all\"）",
+                    ));
+                };
+                let trimmed = s.trim().to_ascii_lowercase();
+                if !trimmed.is_empty() {
+                    out.push(trimmed);
+                }
+            }
+            out
+        }
+        other => {
+            return Err(tool_err(
+                "INVALID_ARGUMENT",
+                format!("resourceTypes 必须是字符串数组或字符串，实际为：{other}"),
+            ));
+        }
+    };
+    if collected.is_empty() {
+        return Ok(default_types());
+    }
+    const KNOWN_RESOURCE_TYPES: &[&str] = &[
+        "all",
+        "*",
+        "xhr",
+        "fetch",
+        "document",
+        "script",
+        "stylesheet",
+        "image",
+        "media",
+        "font",
+        "websocket",
+        "eventsource",
+        "manifest",
+        "ping",
+        "preflight",
+        "other",
+    ];
+    let invalid: Vec<&str> = collected
+        .iter()
+        .map(String::as_str)
+        .filter(|t| !KNOWN_RESOURCE_TYPES.contains(t))
+        .collect();
+    if !invalid.is_empty() {
+        return Err(tool_err(
+            "INVALID_ARGUMENT",
+            format!(
+                "resourceTypes 包含无效资源类型：{}。支持的值：{}",
+                invalid.join(", "),
+                KNOWN_RESOURCE_TYPES.join(", ")
+            ),
+        ));
+    }
+    if collected.iter().any(|t| t == "all" || t == "*") {
+        return Ok(None);
+    }
+    Ok(Some(collected))
+}
+
+/// 仅对文本/接口类请求在列表模式下尝试拉取响应体预览，跳过图片/音视频/字体等二进制静态资源。
+fn should_capture_body_preview(entry: &NetworkLogEntry) -> bool {
+    let rt = entry.resource_type.to_ascii_lowercase();
+    if matches!(
+        rt.as_str(),
+        "image" | "media" | "font" | "websocket" | "eventsource"
+    ) {
+        return false;
+    }
+    let ct = entry.content_type.to_ascii_lowercase();
+    if ct.starts_with("image/")
+        || ct.starts_with("video/")
+        || ct.starts_with("audio/")
+        || ct.starts_with("font/")
+    {
+        return false;
+    }
+    true
+}
+
 async fn tool_network(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, String> {
     ctx.project_page
         .ensure_automation_ready(&ctx.app)
@@ -1939,41 +2339,50 @@ async fn tool_network(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, St
 
     let only_errors = arg_bool(args, "onlyErrors", false);
     let needle = arg_str(args, "urlContains").to_lowercase();
-    let limit = arg_i64(args, "limit", 50, 1, 200) as usize;
-    let include_headers = arg_bool(args, "includeHeaders", true);
+    let resource_types = parse_network_resource_types(args, only_errors)?;
+    let limit = arg_i64(args, "limit", 30, 1, 200) as usize;
+    let include_headers = arg_bool(args, "includeHeaders", false);
     let preview_len = arg_i64(args, "bodyPreviewLength", 300, 0, 32000) as usize;
     let clear = arg_bool(args, "clear", false);
 
-    let (total_count, mut selected): (usize, Vec<NetworkLogEntry>) = {
+    let (total_count, skipped_by_type, mut selected): (usize, usize, Vec<NetworkLogEntry>) = {
         let Ok(mut guard) = meta.network_logs.lock() else {
             return Err(tool_err("TAB_UNAVAILABLE", "网络日志锁异常"));
         };
-        let filtered: Vec<NetworkLogEntry> = guard
-            .iter()
-            .filter(|e| {
-                if only_errors && e.ok && e.status_code < 400 && e.error.is_empty() {
-                    return false;
+        let mut skipped = 0usize;
+        let mut filtered: Vec<NetworkLogEntry> = Vec::new();
+        for e in guard.iter() {
+            if only_errors && e.ok && e.status_code < 400 && e.error.is_empty() {
+                continue;
+            }
+            if !needle.is_empty() && !e.url.to_lowercase().contains(&needle) {
+                continue;
+            }
+            if let Some(ref allowed) = resource_types {
+                let rt = e.resource_type.to_ascii_lowercase();
+                if !allowed.iter().any(|a| a == &rt) {
+                    skipped += 1;
+                    continue;
                 }
-                if !needle.is_empty() && !e.url.to_lowercase().contains(&needle) {
-                    return false;
-                }
-                true
-            })
-            .cloned()
-            .collect();
+            }
+            filtered.push(e.clone());
+        }
         let total = filtered.len();
         let start = total.saturating_sub(limit);
         let slice = filtered[start..].to_vec();
         if clear {
             guard.clear();
         }
-        (total, slice)
+        (total, skipped, slice)
     };
 
     if preview_len > 0 {
         if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &meta.id) {
             for entry in &mut selected {
-                if !entry.body_captured && !entry.cdp_request_id.is_empty() {
+                if !entry.body_captured
+                    && !entry.cdp_request_id.is_empty()
+                    && should_capture_body_preview(entry)
+                {
                     if let Ok((body, is_b64)) =
                         webview2_cdp::get_network_response_body(&wv, &entry.cdp_request_id).await
                     {
@@ -2017,7 +2426,7 @@ async fn tool_network(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, St
         })
         .collect();
 
-    Ok(json!({
+    let mut out = json!({
         "tabId": meta.id,
         "url": meta.url,
         "title": meta.title,
@@ -2025,7 +2434,14 @@ async fn tool_network(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, St
         "totalCount": total_count,
         "entries": entries,
         "truncated": total_count > entries.len(),
-    }))
+    });
+    if let Some(ref allowed) = resource_types {
+        out["appliedResourceTypes"] = json!(allowed);
+    }
+    if skipped_by_type > 0 {
+        out["skippedByResourceType"] = json!(skipped_by_type);
+    }
+    Ok(out)
 }
 
 /// `browser_evaluate` 的执行世界。
@@ -2382,12 +2798,14 @@ fn batch_needs_default_tab(actions: &[Value]) -> bool {
 }
 
 /// 把 batch 顶层的默认标签页、会话、弹窗策略与观察开关补到单个子步骤入参上。
+/// 仅在目标子工具的 schema 确实声明了对应字段时才补默认值，避免给不支持该参数的子步骤注入非法字段。
 fn bind_step_defaults(
     step: &Value,
     default_tab_id: &str,
     session_id: &str,
     dialog_action: &str,
 ) -> Map<String, Value> {
+    let tool_name = arg_str(step, "tool");
     let mut step_args = step
         .get("args")
         .and_then(Value::as_object)
@@ -2399,10 +2817,14 @@ fn bind_step_defaults(
     if !session_id.is_empty() && step_arg_str(step, "sessionId").is_empty() {
         step_args.insert("sessionId".to_string(), json!(session_id));
     }
-    if !dialog_action.is_empty() && step_arg_str(step, "dialogAction").is_empty() {
+    if !dialog_action.is_empty()
+        && step_arg_str(step, "dialogAction").is_empty()
+        && tool_supports_arg(&tool_name, "dialogAction")
+    {
         step_args.insert("dialogAction".to_string(), json!(dialog_action));
     }
-    if !step_args.contains_key("returnSnapshot") {
+    if !step_args.contains_key("returnSnapshot") && tool_supports_arg(&tool_name, "returnSnapshot")
+    {
         step_args.insert("returnSnapshot".to_string(), json!(false));
     }
     step_args
@@ -2413,6 +2835,7 @@ fn validate_batch_step_tool(idx: usize, step: &Value) -> Result<String, String> 
     if tool_name.is_empty()
         || tool_name == "browser_batch"
         || tool_name == "browser_tabs"
+        || tool_name == "browser_wait_user"
         || !tool_name.starts_with("browser_")
     {
         return Err(tool_err(
@@ -3186,14 +3609,15 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
         },
         McpToolDefinition {
             name: "browser_wait".to_string(),
-            description: "Wait for a visible selector, page text, DOM text stability (stableMs for streaming/SPA replies), or a fixed delay. Do not use browser_wait to wait for manual user actions (login/CAPTCHA/2FA); call browser_wait_user instead.".to_string(),
+            description: "Wait for a visible selector, page text, URL substring (urlContains), DOM text stability (stableMs for streaming/SPA replies), or a fixed delay. Do not use browser_wait to wait for manual user actions (login/CAPTCHA/2FA); call browser_wait_user instead.".to_string(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
                     "selector": { "type": "string" },
                     "text": { "type": "string" },
+                    "urlContains": { "type": "string", "description": "Wait until current page URL contains this substring (ideal for SPA route/modal transitions)." },
                     "ms": { "type": "integer", "minimum": 1, "maximum": 15000 },
-                    "stableMs": { "type": "integer", "minimum": 100, "maximum": 10000, "description": "Wait until matched element (or page body) text stops changing for this many ms. Ideal for streaming AI replies." },
+                    "stableMs": { "type": "integer", "minimum": 100, "maximum": 10000, "description": "Wait until matched element (or page body) text stops changing for this many ms. Ideal for streaming AI replies; minor timer/counter ticks are ignored when waiting on whole body." },
                     "returnText": { "type": "boolean", "description": "Include deduplicated textExcerpt from matched element or body (defaults to true when stableMs is set)." },
                     "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 120000 },
                     "tabId": { "type": "string" }
@@ -3229,7 +3653,7 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
         },
         McpToolDefinition {
             name: "browser_network".to_string(),
-            description: "Read captured HTTP/XHR/Fetch requests from the built-in browser tab, or pass requestId to inspect full headers and response body for a single request.".to_string(),
+            description: "Read captured HTTP/XHR/Fetch requests from the built-in browser tab (defaults to xhr/fetch/document without headers to keep output compact), or pass requestId to inspect full headers and response body for a single request.".to_string(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -3237,10 +3661,15 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
                     "offset": { "type": "integer", "minimum": 0, "description": "Character offset when reading responseBody via requestId." },
                     "maxLength": { "type": "integer", "minimum": 1, "maximum": 32000, "description": "Maximum responseBody characters when using requestId." },
                     "onlyErrors": { "type": "boolean" },
-                    "urlContains": { "type": "string" },
-                    "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
+                    "urlContains": { "type": "string", "description": "Case-insensitive substring filter on request URL." },
+                    "resourceTypes": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "Filter by resource type (e.g. [\"xhr\",\"fetch\"] or [\"all\"]). Defaults to [\"xhr\",\"fetch\",\"document\"] unless onlyErrors is true."
+                    },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Max entries to return. Defaults to 30." },
                     "clear": { "type": "boolean" },
-                    "includeHeaders": { "type": "boolean" },
+                    "includeHeaders": { "type": "boolean", "description": "Include request/response headers in list items. Defaults to false (use requestId to inspect full headers)." },
                     "bodyPreviewLength": { "type": "integer", "minimum": 0, "maximum": 32000 },
                     "tabId": { "type": "string" }
                 }
@@ -3752,5 +4181,214 @@ mod tests {
         let keys_at = block.find("type_by_key_events_cdp").expect("按键通道");
         let setter_at = block.find("SCRIPT_FILL_TYPE").expect("setter 通道");
         assert!(keys_at < setter_at, "按键事件必须早于原型 setter");
+    }
+
+    #[test]
+    fn validate_tool_arguments_rejects_unknown_keys_and_allows_session_id() {
+        // 复现会话 2137138464678944768：browser_network 传 filter 必须立即报错并给出合法键清单
+        let err = validate_tool_arguments(
+            "browser_network",
+            &json!({"tabId": "t1", "filter": "digg"}),
+        )
+        .unwrap_err();
+        assert!(err.starts_with("[INVALID_ARGUMENT]"), "应返回 INVALID_ARGUMENT: {err}");
+        assert!(err.contains("filter"), "应指出错误参数名: {err}");
+        assert!(err.contains("urlContains"), "应提示合法参数名: {err}");
+
+        // 合法参数 + 内部 sessionId 放行
+        assert!(validate_tool_arguments(
+            "browser_network",
+            &json!({"tabId": "t1", "urlContains": "digg", "resourceTypes": ["xhr"], "includeHeaders": false, "sessionId": "s1"})
+        )
+        .is_ok());
+
+        // browser_wait 支持 urlContains
+        assert!(validate_tool_arguments(
+            "browser_wait",
+            &json!({"urlContains": "modal_id=", "timeoutMs": 5000})
+        )
+        .is_ok());
+
+        // fields[] 子项未知字段同样拒绝
+        let field_err = validate_fill_field_item(0, &json!({"selector": "#a", "text": "x"}))
+            .unwrap_err();
+        assert!(field_err.starts_with("[INVALID_ARGUMENT]"));
+        assert!(field_err.contains("text"));
+    }
+
+    #[test]
+    fn step_defaults_only_inject_args_supported_by_child_tool() {
+        // browser_wait 不支持 dialogAction / returnSnapshot，batch 不得为其注入非法键
+        let wait_step = json!({"tool": "browser_wait", "args": {"urlContains": "modal_id="}});
+        let bound = bind_step_defaults(&wait_step, "tab-a", "s-1", "accept");
+        assert_eq!(bound.get("tabId"), Some(&json!("tab-a")));
+        assert_eq!(bound.get("sessionId"), Some(&json!("s-1")));
+        assert!(bound.get("dialogAction").is_none());
+        assert!(bound.get("returnSnapshot").is_none());
+        assert!(validate_tool_arguments("browser_wait", &Value::Object(bound)).is_ok());
+
+        // browser_evaluate 支持 dialogAction，但不支持 returnSnapshot
+        let eval_step = json!({"tool": "browser_evaluate", "args": {"expression": "1+1"}});
+        let bound_eval = bind_step_defaults(&eval_step, "tab-a", "s-1", "accept");
+        assert_eq!(bound_eval.get("dialogAction"), Some(&json!("accept")));
+        assert!(bound_eval.get("returnSnapshot").is_none());
+        assert!(validate_tool_arguments("browser_evaluate", &Value::Object(bound_eval)).is_ok());
+    }
+
+    #[test]
+    fn parse_network_resource_types_defaults_to_api_and_supports_all_and_only_errors() {
+        // 默认只看 xhr/fetch/document
+        assert_eq!(
+            parse_network_resource_types(&json!({}), false).unwrap(),
+            Some(vec!["xhr".to_string(), "fetch".to_string(), "document".to_string()])
+        );
+        // onlyErrors=true 时默认不过滤资源类型
+        assert_eq!(parse_network_resource_types(&json!({}), true).unwrap(), None);
+        // 显式 all 放行全部
+        assert_eq!(
+            parse_network_resource_types(&json!({"resourceTypes": ["all"]}), false).unwrap(),
+            None
+        );
+        // 显式指定类型归一化小写
+        assert_eq!(
+            parse_network_resource_types(&json!({"resourceTypes": ["XHR", "Image"]}), false).unwrap(),
+            Some(vec!["xhr".to_string(), "image".to_string()])
+        );
+        // 非法类型报错 & 未知资源类型拼写错误报错
+        assert!(parse_network_resource_types(&json!({"resourceTypes": 123}), false)
+            .unwrap_err()
+            .starts_with("[INVALID_ARGUMENT]"));
+        let typo = parse_network_resource_types(&json!({"resourceTypes": ["xhrr"]}), false)
+            .unwrap_err();
+        assert!(typo.starts_with("[INVALID_ARGUMENT]"));
+        assert!(typo.contains("xhrr"));
+    }
+
+    #[test]
+    fn validate_batch_step_tool_rejects_browser_wait_user() {
+        let err = validate_batch_step_tool(
+            0,
+            &json!({"tool": "browser_wait_user", "args": {"instruction": "请登录"}}),
+        )
+        .unwrap_err();
+        assert!(err.starts_with("[INVALID_ARGUMENT]"));
+        assert!(err.contains("browser_wait_user"));
+    }
+
+    #[test]
+    fn should_capture_body_preview_skips_binary_static_assets() {
+        let make_entry = |rt: &str, ct: &str| NetworkLogEntry {
+            id: "req-1".to_string(),
+            cdp_request_id: "1".to_string(),
+            method: "GET".to_string(),
+            url: "https://example.com".to_string(),
+            resource_type: rt.to_string(),
+            status_code: 200,
+            ok: true,
+            duration_ms: 10,
+            error: String::new(),
+            timestamp: 0,
+            content_type: ct.to_string(),
+            request_headers: Value::Null,
+            response_headers: Value::Null,
+            request_body: String::new(),
+            response_body: String::new(),
+            body_captured: false,
+            body_length: 0,
+        };
+        assert!(!should_capture_body_preview(&make_entry("image", "image/jpeg")));
+        assert!(!should_capture_body_preview(&make_entry("media", "video/mp4")));
+        assert!(!should_capture_body_preview(&make_entry("font", "font/woff2")));
+        assert!(!should_capture_body_preview(&make_entry("other", "image/png")));
+        assert!(should_capture_body_preview(&make_entry("xhr", "application/json")));
+        assert!(should_capture_body_preview(&make_entry("fetch", "application/json; charset=utf-8")));
+    }
+
+    #[test]
+    fn is_empty_spa_shell_detects_unhydrated_zero_element_blank_snapshot() {
+        assert!(is_empty_spa_shell(&json!({
+            "visibleCount": 0,
+            "elementCount": 0,
+            "textExcerpt": "   "
+        })));
+        assert!(!is_empty_spa_shell(&json!({
+            "visibleCount": 5,
+            "elementCount": 5,
+            "textExcerpt": ""
+        })));
+        assert!(!is_empty_spa_shell(&json!({
+            "visibleCount": 0,
+            "elementCount": 0,
+            "textExcerpt": "Hello SPA"
+        })));
+    }
+
+    #[test]
+    fn filter_and_dedup_console_errors_suppresses_policy_noise_and_merges_duplicates() {
+        let entries = vec![
+            ConsoleLogEntry {
+                level: "error".to_string(),
+                message: "The Content Security Policy directive 'upgrade-insecure-requests' is ignored when delivered in a report-only policy.".to_string(),
+                line: 1,
+                source_id: "https://www.douyin.com/a.js".to_string(),
+                timestamp: 1,
+            },
+            ConsoleLogEntry {
+                level: "error".to_string(),
+                message: "Permissions policy violation: unload is not allowed in this document.".to_string(),
+                line: 1,
+                source_id: "https://www.douyin.com/b.js".to_string(),
+                timestamp: 2,
+            },
+            ConsoleLogEntry {
+                level: "error".to_string(),
+                message: "TypeError: x is undefined".to_string(),
+                line: 10,
+                source_id: "https://www.douyin.com/app.js".to_string(),
+                timestamp: 3,
+            },
+            ConsoleLogEntry {
+                level: "error".to_string(),
+                message: "TypeError: x is undefined".to_string(),
+                line: 10,
+                source_id: "https://www.douyin.com/app.js".to_string(),
+                timestamp: 4,
+            },
+        ];
+        let (out, suppressed_tp, suppressed_policy) =
+            filter_and_dedup_console_errors(&entries, Some("www.douyin.com"));
+        assert_eq!(suppressed_tp, 0);
+        assert_eq!(suppressed_policy, 2);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0]["message"], json!("TypeError: x is undefined"));
+        assert_eq!(out[0]["count"], json!(2));
+    }
+
+    #[test]
+    fn cleanup_temp_screenshots_prunes_excess_shot_files_and_keeps_unrelated_files() {
+        let dir = std::env::temp_dir().join(format!("lx-shot-cleanup-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("创建临时测试目录");
+        for i in 0..5 {
+            let p = dir.join(format!("shot-{i}.jpg"));
+            std::fs::write(&p, b"img").expect("写入测试截图");
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        let unrelated = dir.join("keep-me.txt");
+        std::fs::write(&unrelated, b"keep").expect("写入无关文件");
+
+        cleanup_temp_screenshots(&dir, 2, Duration::from_secs(3600));
+
+        let remaining_shots: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().to_string();
+                name.starts_with("shot-").then_some(name)
+            })
+            .collect();
+        assert_eq!(remaining_shots.len(), 2, "应只保留最新 2 张截图: {remaining_shots:?}");
+        assert!(unrelated.exists(), "不得误删非 shot-* 文件");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

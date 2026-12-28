@@ -5,6 +5,7 @@
 
 const rawSelector = args.rawSelector || '';
 const rawText = args.rawText || '';
+const rawUrlContains = args.rawUrlContains || '';
 const timeoutMs = Number.isFinite(args.timeoutMs) && args.timeoutMs > 0 ? args.timeoutMs : 10000;
 const stableMs = Number.isFinite(args.stableMs) && args.stableMs > 0 ? Math.min(args.stableMs, 10000) : 0;
 const returnText = Boolean(args.returnText);
@@ -84,7 +85,51 @@ function compactText(s) {
 const normalizedTarget = normalizeText(rawText);
 const compactTarget = compactText(rawText);
 
+/**
+ * 提取两段文本之间的最小变动片段，并判定是否为播放进度/倒计时/在线数等微小数字抖动。
+ * 仅在整页 body 等待（未传 selector）时启用，避免视频播放页每秒跳秒导致 stableMs 必然超时。
+ */
+function diffChangedChunks(prev, next) {
+  let prefix = 0;
+  const minLen = Math.min(prev.length, next.length);
+  while (prefix < minLen && prev.charCodeAt(prefix) === next.charCodeAt(prefix)) {
+    prefix += 1;
+  }
+  let suffix = 0;
+  const maxSuffix = minLen - prefix;
+  while (
+    suffix < maxSuffix
+    && prev.charCodeAt(prev.length - 1 - suffix) === next.charCodeAt(next.length - 1 - suffix)
+  ) {
+    suffix += 1;
+  }
+  return {
+    oldChunk: prev.slice(prefix, prev.length - suffix),
+    newChunk: next.slice(prefix, next.length - suffix),
+  };
+}
+
+const TICKER_PATTERN = /^[\d\s:.,/%+\-万亿kKmM秒分时]+$/;
+
+function isMinorTickerChange(prev, next) {
+  if (!prev || !next) return false;
+  if (Math.abs(prev.length - next.length) > 12) return false;
+  const {oldChunk, newChunk} = diffChangedChunks(prev, next);
+  if (oldChunk.length > 24 || newChunk.length > 24) return false;
+  const o = oldChunk.trim();
+  const n = newChunk.trim();
+  if (!o && !n) return true;
+  // 纯追加（o 为空）或纯删减（n 为空）一律视为真实内容变化，避免数字流式输出被误判为计时抖动
+  if (!o || !n) return false;
+  return TICKER_PATTERN.test(o) && TICKER_PATTERN.test(n);
+}
+
 function isConditionMet() {
+  let urlOk = !rawUrlContains;
+  if (rawUrlContains) {
+    urlOk = window.location.href.includes(rawUrlContains);
+  }
+  if (!urlOk) return false;
   let selectorOk = !rawSelector;
   if (rawSelector) {
     selectorOk = visibleMatchedNodes().length > 0;
@@ -121,6 +166,8 @@ return await new Promise(resolve => {
   let done = false;
   let conditionMet = false;
   let lastText = '';
+  let minorTickerIgnored = false;
+  let lastChangingSnippet = '';
   let debounceTimer = null;
   let stableTimer = null;
   let fallbackTimer = null;
@@ -135,6 +182,9 @@ return await new Promise(resolve => {
     clearInterval(fallbackTimer);
     clearTimeout(timeoutTimer);
     if (observer) observer.disconnect();
+    const extra = {};
+    if (settled && minorTickerIgnored) extra.minorTickerIgnored = true;
+    if (!settled && lastChangingSnippet) extra.changingSnippet = lastChangingSnippet;
     resolve(Object.assign(
       {
         matched,
@@ -143,8 +193,22 @@ return await new Promise(resolve => {
         url: window.location.href,
         title: document.title,
       },
+      extra,
       matched ? buildTextPayload() : {},
     ));
+  };
+
+  const recordTextChange = nowText => {
+    const {oldChunk, newChunk} = diffChangedChunks(lastText, nowText);
+    lastChangingSnippet = ((oldChunk || newChunk).trim()).slice(0, 80);
+    if (!rawSelector && isMinorTickerChange(lastText, nowText)) {
+      lastText = nowText;
+      minorTickerIgnored = true;
+      return false;
+    }
+    lastText = nowText;
+    minorTickerIgnored = false;
+    return true;
   };
 
   const armStableTimer = () => {
@@ -153,9 +217,10 @@ return await new Promise(resolve => {
       if (done) return;
       const nowText = readObservedText();
       if (nowText !== lastText) {
-        lastText = nowText;
-        armStableTimer();
-        return;
+        if (recordTextChange(nowText)) {
+          armStableTimer();
+          return;
+        }
       }
       finish(true, true);
     }, stableMs);
@@ -176,8 +241,7 @@ return await new Promise(resolve => {
     }
     if (stableMs > 0) {
       const nowText = readObservedText();
-      if (nowText !== lastText) {
-        lastText = nowText;
+      if (nowText !== lastText && recordTextChange(nowText)) {
         armStableTimer();
       }
     }

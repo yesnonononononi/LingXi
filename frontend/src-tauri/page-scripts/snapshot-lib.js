@@ -70,9 +70,11 @@ function lxBuildSnapshot(rawArgs) {
       const idSel = '#' + escapedId;
       if (document.getElementById(el.id) === el && isUnique(idSel)) return idSel;
     }
-    const testId = el.getAttribute('data-testid') || el.getAttribute('data-test');
+    const testId = el.getAttribute('data-e2e') || el.getAttribute('data-testid') || el.getAttribute('data-test');
     if (testId) {
-      const attr = el.hasAttribute('data-testid') ? 'data-testid' : 'data-test';
+      const attr = el.hasAttribute('data-e2e')
+        ? 'data-e2e'
+        : (el.hasAttribute('data-testid') ? 'data-testid' : 'data-test');
       const sel = '[' + attr + '="' + lxEscapeAttr(testId) + '"]';
       if (isUnique(sel)) return sel;
     }
@@ -108,6 +110,111 @@ function lxBuildSnapshot(rawArgs) {
     return parts.join(' > ') || tag;
   };
 
+  // 针对现代 SPA（无 role/tabindex 的可点击卡片、Tab 与 data-e2e/data-testid 操作按钮）补采视口内可交互节点
+  if (!customSelector) {
+    const existingSet = new Set(nodes);
+    const MAX_SUPPLEMENTAL = 24;
+    const supplemental = [];
+    const supplementalSet = new Set();
+
+    const hasCapturedAncestor = el => {
+      let p = el.parentElement;
+      while (p && p !== scope.root && p !== document.body) {
+        if (existingSet.has(p) || supplementalSet.has(p)) return true;
+        p = p.parentElement;
+      }
+      return false;
+    };
+
+    const hasCapturedDescendant = el => {
+      for (let i = 0; i < supplemental.length; i++) {
+        let p = supplemental[i].parentElement;
+        while (p && p !== scope.root && p !== document.body) {
+          if (p === el) return true;
+          p = p.parentElement;
+        }
+      }
+      return false;
+    };
+
+    const hasNativeInteractiveDescendant = el => {
+      try {
+        const inner = el.querySelector('a[href], button, input:not([type="hidden"]), textarea, select, [role="button"], [role="link"], [role="tab"]');
+        return Boolean(inner && inner !== el && lxIsVisible(inner));
+      } catch {
+        return false;
+      }
+    };
+
+    const canAddSupplemental = (el, requireNoInteractiveChild) => {
+      if (!el || existingSet.has(el) || supplementalSet.has(el)) return false;
+      if (!lxIsVisible(el)) return false;
+      const rect = lxGetViewportRect(el);
+      const inVp = rect.bottom > 0 && rect.right > 0 && rect.top < viewportHeight && rect.left < viewportWidth;
+      if (!inVp) return false;
+      if (rect.width < 16 || rect.height < 16) return false;
+      if (viewportWidth > 0 && viewportHeight > 0 && rect.width > viewportWidth * 0.92 && rect.height > viewportHeight * 0.85) {
+        return false;
+      }
+      if (hasCapturedAncestor(el)) return false;
+      if (hasCapturedDescendant(el)) return false;
+      if (requireNoInteractiveChild && hasNativeInteractiveDescendant(el)) return false;
+      return true;
+    };
+
+    // 1) 高信号：显式 data-e2e / data-testid / onclick 交互控件（全量与增量快照均保留）
+    let taggedNodes = [];
+    try {
+      taggedNodes = lxQueryAll('[data-e2e], [data-testid], [onclick]', scope.root);
+    } catch {
+      taggedNodes = [];
+    }
+    for (let i = 0; i < taggedNodes.length && supplemental.length < MAX_SUPPLEMENTAL; i++) {
+      const el = taggedNodes[i];
+      if (!canAddSupplemental(el, true)) continue;
+      supplemental.push(el);
+      supplementalSet.add(el);
+    }
+
+    // 2) 次高信号：视口内声明了 cursor: pointer 的最外层卡片/标签（排除继承父级 pointer 的子元素）
+    // 增量快照（changedOnly）跳过该全量扫描，避免高频动作后在超大 DOM 页做 O(N) 遍历
+    if (!changedOnly && supplemental.length < MAX_SUPPLEMENTAL) {
+      let pointerCandidates = [];
+      try {
+        pointerCandidates = lxQueryAll('div, li, article, section, span', scope.root);
+      } catch {
+        pointerCandidates = [];
+      }
+      for (let i = 0; i < pointerCandidates.length && supplemental.length < MAX_SUPPLEMENTAL; i++) {
+        const el = pointerCandidates[i];
+        if (existingSet.has(el) || supplementalSet.has(el)) continue;
+        const rect = lxGetViewportRect(el);
+        if (rect.width < 20 || rect.height < 20) continue;
+        if (rect.bottom <= 0 || rect.right <= 0 || rect.top >= viewportHeight || rect.left >= viewportWidth) continue;
+        if (viewportWidth > 0 && viewportHeight > 0 && rect.width > viewportWidth * 0.9 && rect.height > viewportHeight * 0.85) {
+          continue;
+        }
+        const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+        const cs = win.getComputedStyle(el);
+        if (cs.cursor !== 'pointer') continue;
+        if (el.parentElement && el.parentElement !== document.body && win.getComputedStyle(el.parentElement).cursor === 'pointer') {
+          continue;
+        }
+        const txt = lxNormalizeText(el.innerText || el.textContent);
+        const labelHint = el.getAttribute('aria-label') || el.getAttribute('title') || '';
+        if (!txt && !labelHint) continue;
+        if (txt.length > 220) continue;
+        if (!canAddSupplemental(el, true)) continue;
+        supplemental.push(el);
+        supplementalSet.add(el);
+      }
+    }
+
+    if (supplemental.length > 0) {
+      nodes = nodes.concat(supplemental);
+    }
+  }
+
   const inViewNodes = [];
   const outViewNodes = [];
   for (let i = 0; i < nodes.length; i++) {
@@ -142,6 +249,10 @@ function lxBuildSnapshot(rawArgs) {
     const ariaChecked = el.getAttribute('aria-checked');
     const ariaSelected = el.getAttribute('aria-selected');
     const ariaExpanded = el.getAttribute('aria-expanded');
+    const testId = lxNormalizeText(
+      el.getAttribute('data-e2e') || el.getAttribute('data-testid') || el.getAttribute('data-test'),
+    ).slice(0, 60);
+    const e2eState = lxNormalizeText(el.getAttribute('data-e2e-state')).slice(0, 48);
 
     const item = {
       ref: refId,
@@ -161,6 +272,8 @@ function lxBuildSnapshot(rawArgs) {
     if (placeholder) item.placeholder = placeholder;
     if (label) item.label = label;
     if (ariaLabel && ariaLabel !== label && ariaLabel !== text) item.ariaLabel = ariaLabel;
+    if (testId) item.testId = testId;
+    if (e2eState) item.state = e2eState;
     if (href) item.href = href.slice(0, 160);
     if (value !== '') item.value = value;
     if (text) item.text = text;
@@ -223,6 +336,8 @@ function lxBuildSnapshot(rawArgs) {
     parts.push('[ref=' + item.ref + ']');
     if (item.value !== undefined && item.value !== '') parts.push('value="' + escapeInline(item.value) + '"');
     if (item.placeholder && item.placeholder !== displayName) parts.push('placeholder="' + escapeInline(item.placeholder) + '"');
+    if (item.testId && item.testId !== displayName) parts.push('testid="' + escapeInline(item.testId) + '"');
+    if (item.state) parts.push('state="' + escapeInline(item.state) + '"');
     if (item.checked === true) parts.push('checked');
     if (item.selected === true) parts.push('selected');
     if (item.expanded === true) parts.push('expanded');
@@ -277,20 +392,43 @@ function lxBuildSnapshot(rawArgs) {
     return lines.join('\n');
   };
 
-  const extractViewportText = () => {
+  const extractViewportText = skipFooter => {
     const root = scope.root === document ? document.body : scope.root;
     if (!root || typeof document.createTreeWalker !== 'function' || typeof NodeFilter === 'undefined') return '';
     const parts = [];
     let totalLen = 0;
+    let visited = 0;
+    const MAX_VISITED_TEXT_NODES = 1500;
+    const visibleCache = new Map();
+    const isParentVisible = el => {
+      if (visibleCache.has(el)) return visibleCache.get(el);
+      const ok = lxIsVisible(el);
+      visibleCache.set(el, ok);
+      return ok;
+    };
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let node = walker.nextNode();
-    while (node && totalLen < 1200) {
+    while (node && totalLen < 1200 && visited < MAX_VISITED_TEXT_NODES) {
+      visited += 1;
       const parent = node.parentElement;
       if (parent && !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(parent.tagName)) {
+        if (skipFooter && typeof parent.closest === 'function' && parent.closest('footer, [role="contentinfo"]')) {
+          node = walker.nextNode();
+          continue;
+        }
         const normalized = lxNormalizeText(node.nodeValue);
         if (normalized) {
+          // 先用轻量视口包围盒初筛，再查缓存的祖先可见性，避免隐藏旧路由文本逐个跑 12 层样式检查
           const rect = lxGetViewportRect(parent);
-          if (rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < viewportHeight) {
+          if (
+            rect.width > 0
+            && rect.height > 0
+            && rect.bottom > 0
+            && rect.top < viewportHeight
+            && rect.right > 0
+            && rect.left < viewportWidth
+            && isParentVisible(parent)
+          ) {
             parts.push(normalized);
             totalLen += normalized.length + 1;
           }
@@ -301,16 +439,31 @@ function lxBuildSnapshot(rawArgs) {
     return parts.join(' ').slice(0, 1200);
   };
 
-  const scrollRoot = document.scrollingElement || document.documentElement;
-  const scrollY = Math.round((scrollRoot && scrollRoot.scrollTop) || window.scrollY || 0);
+  const scrollInfo = lxResolveScrollRoot();
+  const scrollRoot = scrollInfo.el || document.scrollingElement || document.documentElement;
+  const scrollY = Math.round(
+    scrollInfo.isDocument
+      ? ((scrollRoot && scrollRoot.scrollTop) || window.scrollY || 0)
+      : ((scrollRoot && scrollRoot.scrollTop) || 0),
+  );
   const scrollHeight = Math.round((scrollRoot && scrollRoot.scrollHeight) || 0);
   const clientHeight = Math.round((scrollRoot && scrollRoot.clientHeight) || viewportHeight || 0);
   const atBottom = scrollHeight > 0 ? (scrollY + clientHeight >= scrollHeight - 2) : true;
+  const scrollPayload = {
+    y: scrollY,
+    height: scrollHeight,
+    viewportHeight: clientHeight,
+    atBottom,
+  };
+  if (!scrollInfo.isDocument && scrollRoot) {
+    scrollPayload.container = buildSelectorHint(scrollRoot, false) || scrollRoot.tagName.toLowerCase();
+  }
 
   let textExcerpt = '';
   if (!changedOnly) {
-    if (scrollY > 50 || scope.root !== document) {
-      textExcerpt = extractViewportText();
+    textExcerpt = extractViewportText(true);
+    if (!textExcerpt) {
+      textExcerpt = extractViewportText(false);
     }
     if (!textExcerpt) {
       const textRoot = scope.root === document ? document.body : scope.root;
@@ -325,12 +478,7 @@ function lxBuildSnapshot(rawArgs) {
     format,
     totalMatched: nodes.length,
     visibleCount: ordered.length,
-    scroll: {
-      y: scrollY,
-      height: scrollHeight,
-      viewportHeight: clientHeight,
-      atBottom,
-    },
+    scroll: scrollPayload,
     ...(changedOnly ? {changedOnly: true} : {textExcerpt}),
     ...(removedRefs.length ? {removedRefs} : {}),
     truncated: ordered.length > items.length,

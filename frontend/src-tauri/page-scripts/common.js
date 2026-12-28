@@ -183,14 +183,92 @@ function lxGetViewportRect(el) {
   };
 }
 
-/** 元素是否可见（display/visibility/opacity/尺寸判断，兼容 iframe 内部 window）。 */
+/** 元素是否可见（display/visibility/opacity/尺寸与祖先裁切判断，兼容 iframe 内部 window）。 */
 function lxIsVisible(el) {
   if (!el || !el.isConnected) return false;
   const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
   const style = win.getComputedStyle(el);
   if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
   const rect = el.getBoundingClientRect();
-  return rect.width > 0 && rect.height > 0;
+  if (rect.width <= 0 || rect.height <= 0) return false;
+
+  // 向上检查非滚动裁切与透明祖先（过滤 SPA 缓存旧路由、折叠面板与 opacity:0 容器）
+  // 遵循 CSS 包含块规则：position:fixed 逃逸常规裁切；position:absolute 逃逸非定位（static）祖先的 overflow 裁切
+  let skipOverflowClip = style.position === 'fixed';
+  let inAbsoluteEscape = style.position === 'absolute';
+  let cur = el.parentElement;
+  let depth = 0;
+  while (cur && cur.tagName !== 'BODY' && cur.tagName !== 'HTML' && depth < 12) {
+    depth += 1;
+    const cs = win.getComputedStyle(cur);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+    const curPos = cs.position || 'static';
+    if (!skipOverflowClip) {
+      if (inAbsoluteEscape && curPos === 'static') {
+        // 绝对定位元素的包含块在该 static 祖先之上，该祖先的 overflow 不会裁切它
+      } else {
+        inAbsoluteEscape = false;
+        const ox = cs.overflowX || cs.overflow;
+        const oy = cs.overflowY || cs.overflow;
+        const clipX = ox === 'hidden' || ox === 'clip';
+        const clipY = oy === 'hidden' || oy === 'clip';
+        if (clipX || clipY) {
+          const cr = cur.getBoundingClientRect();
+          if (clipX && (cr.width <= 0 || rect.right <= cr.left + 0.5 || rect.left >= cr.right - 0.5)) {
+            return false;
+          }
+          if (clipY && (cr.height <= 0 || rect.bottom <= cr.top + 0.5 || rect.top >= cr.bottom - 0.5)) {
+            return false;
+          }
+        }
+        if (curPos === 'fixed') skipOverflowClip = true;
+        else if (curPos === 'absolute') inAbsoluteEscape = true;
+      }
+    }
+    cur = cur.parentElement;
+  }
+  return true;
+}
+
+/**
+ * 解析当前页面的主滚动容器：文档存在明显可滚余量时优先文档根；若文档不可滚或仅有微溢出
+ * （如 SPA 布局 2-3px 边框溢出），则择优定位视口内面积最大且可滚距离更大的可见垂直滚动容器。
+ */
+function lxResolveScrollRoot() {
+  const docRoot = document.scrollingElement || document.documentElement;
+  const vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
+  const vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0;
+  const docScrollable = docRoot ? Math.max(0, (docRoot.scrollHeight || 0) - (docRoot.clientHeight || 0)) : 0;
+  if (docRoot && docScrollable > Math.max(40, vh * 0.15)) {
+    return {el: docRoot, isDocument: true};
+  }
+  if (vw <= 0 || vh <= 0 || !document.body) {
+    return {el: docRoot, isDocument: true};
+  }
+  const minW = Math.min(200, vw * 0.35);
+  const minH = Math.min(200, vh * 0.35);
+  let best = null;
+  let bestArea = 0;
+  const candidates = document.body.querySelectorAll('div, main, section, article, aside, ul, ol');
+  for (let i = 0; i < candidates.length; i++) {
+    const el = candidates[i];
+    const elScrollable = el.scrollHeight - el.clientHeight;
+    if (elScrollable <= Math.max(10, docScrollable + 40)) continue;
+    if (el.clientWidth < minW || el.clientHeight < minH) continue;
+    const rect = el.getBoundingClientRect();
+    const visW = Math.min(rect.right, vw) - Math.max(rect.left, 0);
+    const visH = Math.min(rect.bottom, vh) - Math.max(rect.top, 0);
+    if (visW < minW || visH < minH) continue;
+    const area = visW * visH;
+    if (area <= bestArea) continue;
+    const cs = window.getComputedStyle(el);
+    const oy = cs.overflowY || cs.overflow || '';
+    if (oy !== 'auto' && oy !== 'scroll' && oy !== 'overlay') continue;
+    if (!lxIsVisible(el)) continue;
+    best = el;
+    bestArea = area;
+  }
+  return best ? {el: best, isDocument: false} : {el: docRoot, isDocument: true};
 }
 
 /** 元素在顶层视口中的几何中心，供原生 CDP 鼠标事件定位。 */
