@@ -15,6 +15,10 @@
 </p>
 
 <p align="center">
+  <strong>简体中文</strong> | <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/yesnonononononi/LingXi/releases/latest">
     <img src="https://img.shields.io/badge/Release-v0.0.40-0078D4?style=flat-square" alt="Release v0.0.40" />
   </a>
