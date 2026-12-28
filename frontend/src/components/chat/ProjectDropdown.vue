@@ -84,14 +84,14 @@ onBeforeUnmount(() => {
       data-slot="project-selector-trigger"
       @click="toggleDropdown"
       :class="[
-        'inline-flex items-center gap-1.5 px-2.5 py-1 text-lx-fs-md font-medium rounded-lg transition-all cursor-pointer outline-none border shadow-2xs select-none',
+        'inline-flex items-center gap-1.5 px-2.5 py-1 text-lx-fs-md font-medium rounded-lg transition-all cursor-pointer outline-none shadow-2xs select-none',
         isOpen
           ? (isDark
-              ? 'bg-lx-surface-elevated border-lx-border-strong text-lx-accent shadow-xs'
-              : 'bg-lx-surface-sunken border-lx-border-strong text-lx-accent shadow-xs')
+              ? 'bg-lx-surface-elevated text-lx-accent shadow-xs'
+              : 'bg-lx-surface-sunken text-lx-accent shadow-xs')
           : (isDark
-              ? 'bg-lx-surface-elevated/80 border-lx-border-strong/60 text-lx-accent hover:bg-lx-surface-elevated hover:text-lx-accent-hover hover:border-lx-border-strong'
-              : 'bg-lx-canvas-subtle border-lx-border text-lx-accent hover:bg-lx-surface-hover hover:text-lx-accent-hover hover:border-lx-border-strong')
+              ? 'bg-lx-surface-elevated/80 text-lx-accent hover:bg-lx-surface-elevated hover:text-lx-accent-hover'
+              : 'bg-lx-canvas-subtle text-lx-accent hover:bg-lx-surface-hover hover:text-lx-accent-hover')
       ]"
       :title="t('chat.project.selectTip')"
     >
