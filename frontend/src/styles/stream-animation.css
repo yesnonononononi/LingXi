@@ -45,11 +45,68 @@
   animation: stream-thinking-flow 0.2s ease-out;
 }
 
+/* 6. 流式工具行入场过渡（与通用设置页 4 档选项联动，保持原 SVG 图标列视觉对齐） */
+@keyframes lx-tool-enter-expand {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scaleY(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+@keyframes lx-tool-enter-blur {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(2.5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes lx-tool-enter-slide {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+[data-slot="process-tool"][data-tool-live="true"] {
+  transform-origin: top center;
+  animation: lx-tool-enter-expand 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
+html[data-tool-row-motion="blur"] [data-slot="process-tool"][data-tool-live="true"] {
+  animation-name: lx-tool-enter-blur;
+  will-change: opacity, transform, filter;
+}
+
+html[data-tool-row-motion="slide"] [data-slot="process-tool"][data-tool-live="true"] {
+  animation-name: lx-tool-enter-slide;
+}
+
+html[data-tool-row-motion="none"] [data-slot="process-tool"][data-tool-live="true"] {
+  animation: none !important;
+  will-change: auto;
+}
+
 /* 用户开启减弱动态效果时自动平滑优雅降级 */
 @media (prefers-reduced-motion: reduce) {
   .codex-text-arrival,
   .animate-blur-in,
-  .stream-thinking-content.is-running {
+  .stream-thinking-content.is-running,
+  [data-slot="process-tool"][data-tool-live="true"] {
     animation: none !important;
     filter: none !important;
   }

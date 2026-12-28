@@ -21,6 +21,7 @@ import {
     MIN_BACKGROUND_SCRIM,
     useBackgroundPreference,
 } from '../../../composables/useBackgroundPreference';
+import {type ToolRowMotion, useToolRowMotion} from '../../../composables/useToolRowMotion';
 import {toast} from '../../../composables/useToast';
 
 /** 主页背景填充方式选项；顺序即设置页里的展示顺序。 */
@@ -227,6 +228,12 @@ export function useGeneralTab() {
     playNotificationSound(id);
   };
 
+  // 流式工具行入场动效：本机视觉偏好（与主题 / 提示音同类），即时同步到根元素 data-tool-row-motion。
+  const {motion: toolRowMotion, options: toolRowMotionOptions, setMotion: setToolRowMotion} = useToolRowMotion();
+  const handleSelectToolRowMotion = (mode: ToolRowMotion): void => {
+    setToolRowMotion(mode);
+  };
+
   // 主页背景：外观偏好，只在本机（与主题 / 语言 / 提示音同属「这台机器长什么样」）。
   // 状态与 DOM 写入全部在 useBackgroundPreference 里，本页只做控件绑定。
   const {
@@ -329,6 +336,9 @@ export function useGeneralTab() {
     isSoundOpen,
     toggleSoundDropdown,
     handleSelectSound,
+    toolRowMotion,
+    toolRowMotionOptions,
+    handleSelectToolRowMotion,
     backgroundPreference,
     backgroundImageUrl,
     hasBackground,

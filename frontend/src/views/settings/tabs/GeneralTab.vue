@@ -6,6 +6,7 @@ import {useI18n} from '../../../i18n';
 import SettingsSelect from '../../../components/common/SettingsSelect.vue';
 import type {FontScalePreset} from '../../../utils/enum';
 import type {SoundId} from '../../../notification/sound';
+import type {ToolRowMotion} from '../../../composables/useToolRowMotion';
 import LxInput from '../../../components/common/LxInput.vue';
 import LxSwitch from '../../../components/common/LxSwitch.vue';
 import AboutTab from './AboutTab.vue';
@@ -39,6 +40,9 @@ const {
   soundPref,
   soundOptions,
   handleSelectSound,
+  toolRowMotion,
+  toolRowMotionOptions,
+  handleSelectToolRowMotion,
   backgroundPreference,
   backgroundImageUrl,
   hasBackground,
@@ -282,6 +286,23 @@ const {
             :model-value="soundPref"
             :options="soundOptions.map(option => ({ value: option.id, label: t(option.labelKey) }))"
             @update:model-value="handleSelectSound($event as SoundId)"
+          />
+        </div>
+      </div>
+
+      <!-- 工具行入场动效：控制流式输出时极简时间轴工具行的出现过渡方式 -->
+      <div class="flex items-center justify-between gap-4 px-4 py-3.5 border-t border-lx-border-faint">
+        <div class="flex flex-col min-w-0">
+          <span class="text-xs font-medium text-lx-primary-soft dark:text-lx-primary">{{ t('settings.general.toolRowMotion') }}</span>
+          <span class="text-lx-fs-sm text-lx-muted mt-0.5">{{ t('settings.general.toolRowMotionDesc') }}</span>
+        </div>
+        <div class="w-36 shrink-0">
+          <SettingsSelect
+            id="general-tool-row-motion"
+            :label="t('settings.general.toolRowMotion')"
+            :model-value="toolRowMotion"
+            :options="toolRowMotionOptions.map(option => ({ value: option.value, label: t(option.labelKey) }))"
+            @update:model-value="handleSelectToolRowMotion($event as ToolRowMotion)"
           />
         </div>
       </div>

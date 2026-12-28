@@ -51,9 +51,12 @@ const props = defineProps<{
   sessionId?: string | number;
   /** `getToolDiffStat` 唯一用到的消息字段（权威编辑记录）。 */
   fileEdits?: ChatMessage['fileEdits'];
+  /** 轮次是否仍在运行：仅流式到达的新工具行播放一次入场动效，历史消息展开不触发。 */
+  isRunningTurn?: boolean;
 }>();
 
 const tool = computed(() => props.item.tool);
+const isLiveMount = props.isRunningTurn === true || props.item.tool?.status === 'calling';
 const isExternal = computed(() => tool.value?.isExternal === true);
 const displayToolName = computed(() => (
   !tool.value ? '' : (isExternal.value ? tool.value.toolName : resolveToolRenderName(tool.value.toolName))
@@ -131,7 +134,12 @@ const menuItems = computed<ActionMenuItem[]>(() => {
 
 <template>
   <!-- 4. 普通 Agent 工具调用展示 -->
-  <div v-if="tool" data-slot="process-tool" class="w-full my-0.5">
+  <div
+    v-if="tool"
+    data-slot="process-tool"
+    class="w-full my-0.5"
+    :data-tool-live="isLiveMount ? 'true' : undefined"
+  >
     <!-- 普通工具调用 -->
     <div class="w-full">
       <!-- 头部操作条 (始终显示，带旋转指示箭头和类型图标) -->
