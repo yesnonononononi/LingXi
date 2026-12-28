@@ -23,11 +23,19 @@ export interface BrowserWaitUserTextOptions {
   title?: string;
 }
 
+/** 恢复文本里页面地址的长度上限，与 Rust 侧 `RESULT_URL_MAX_CHARS` 同一口径。 */
+const DECISION_URL_MAX_CHARS = 200;
+
+/** 长链接（带 JWT 的验证地址）一次就几 KB，不截断就等于把它接回上下文。 */
+function clipDecisionUrl(raw: string): string {
+  return raw.length > DECISION_URL_MAX_CHARS ? `${raw.slice(0, DECISION_URL_MAX_CHARS)}...` : raw;
+}
+
 /** 构造 `BROWSER_WAIT_USER` 恢复执行时回传给 Agent 的结构化可读正文（含备注、tabId 与最新页面地址/标题）。 */
 export function formatBrowserWaitUserDecisionText(opts: BrowserWaitUserTextOptions): string {
   const note = (opts.note ?? '').trim();
   const tabId = (opts.tabId ?? '').trim();
-  const url = (opts.url ?? '').trim();
+  const url = clipDecisionUrl((opts.url ?? '').trim());
   const title = (opts.title ?? '').trim();
   const parts: string[] = [];
 

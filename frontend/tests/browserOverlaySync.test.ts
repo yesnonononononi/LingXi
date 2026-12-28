@@ -51,6 +51,17 @@ test('formatBrowserWaitUserDecisionText 拼装备注、tabId 与最新页面地�
     note: '稍后再填',
   });
   assert.equal(cancelled, '用户暂不继续：稍后再填');
+
+  // 带 JWT 的验证地址一次就几 KB，回带时只留前缀
+  const longUrl = `https://mail.example.com/verify?token=${'a'.repeat(3000)}`;
+  const longUrlText = formatBrowserWaitUserDecisionText({
+    approved: true,
+    tabId: 'tab-1',
+    url: longUrl,
+    title: 'Verify',
+  });
+  assert.ok(longUrlText.includes(`(${longUrl.slice(0, 200)}...)`), '长页面地址只回带前 200 字符');
+  assert.ok(!longUrlText.includes(longUrl), '整条长地址不得接回上下文');
 });
 
 test('selectBrowserOverlayPayload 按 BROWSER_WAIT_USER > BROWSER > 浏览器态 CHOICE 优先级选卡', () => {

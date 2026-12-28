@@ -269,7 +269,7 @@ fn dispatch_tool<'a>(
     args: Value,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send + 'a>> {
     Box::pin(async move {
-        match name {
+        let mut out = match name {
             "browser_navigate" => tool_navigate(ctx, &args).await,
             "browser_click" => tool_click(ctx, &args).await,
             "browser_fill" => tool_fill(ctx, &args).await,
@@ -285,7 +285,13 @@ fn dispatch_tool<'a>(
             "browser_batch" => tool_batch(ctx, &args).await,
             "browser_wait_user" => tool_wait_user(ctx, &args).await,
             _ => Err(tool_err("INVALID_ARGUMENT", format!("未知 MCP 工具：{name}"))),
+        }?;
+        // 唯一收敛出口：每个工具、每个 batch 子步骤的返回体都在这里过同一道口径；
+        // browser_network(requestId=...) 的顶层 `url` 是模型点名查的请求地址，属业务载荷，不得截断。
+        if !is_network_detail_call(name, &args) {
+            compact_tool_result(&mut out);
         }
+        Ok(out)
     })
 }
 
@@ -923,6 +929,107 @@ async fn type_into_focused_cdp(
     }
 }
 
+/// 组装一组 CDP 按键事件 `(keyDown, keyUp)`，供 `char_key_event_params` 共用一份字段口径。
+///
+/// <p>`keyUp` 是去掉 `text` 的同构下发：带 `text` 的 `keyUp` 会把同一个字符再插入一遍。
+/// `code`/`vk` 只在确知键位时给 —— 硬塞 ASCII 码会让 `.`(46) 撞上 `VK_DELETE`(46)。</p>
+fn key_event_pair(
+    key: &str,
+    code: Option<&str>,
+    vk: Option<i64>,
+    modifiers: i64,
+    text: Option<(&str, &str)>,
+) -> (Value, Value) {
+    let mut down = Map::new();
+    down.insert("type".to_string(), json!("keyDown"));
+    down.insert("key".to_string(), json!(key));
+    if let Some(code) = code {
+        down.insert("code".to_string(), json!(code));
+    }
+    if let Some(vk) = vk {
+        down.insert("windowsVirtualKeyCode".to_string(), json!(vk));
+        down.insert("nativeVirtualKeyCode".to_string(), json!(vk));
+    }
+    if modifiers != 0 {
+        down.insert("modifiers".to_string(), json!(modifiers));
+    }
+    if let Some((value, unmodified)) = text {
+        down.insert("text".to_string(), json!(value));
+        down.insert("unmodifiedText".to_string(), json!(unmodified));
+    }
+    let mut up = down.clone();
+    up.remove("text");
+    up.remove("unmodifiedText");
+    up.insert("type".to_string(), json!("keyUp"));
+    (Value::Object(down), Value::Object(up))
+}
+
+/// 把单个待输入字符转成 Chromium CDP `Input.dispatchKeyEvent` 所需的 `(keyDown, keyUp)` 参数。
+///
+/// <p>仅靠 `key`/`text` 而不给 `code`/`windowsVirtualKeyCode` 时，Chromium 派发的 `e.keyCode`/`e.which`
+/// 为 0、`e.code` 为空串，依赖按键码过滤输入的掩码框（如手机号框）会直接丢弃；换行也必须走 `Enter`/`\r`。</p>
+fn char_key_event_params(ch: char) -> (Value, Value) {
+    match ch {
+        '\n' | '\r' => key_event_pair("Enter", Some("Enter"), Some(13), 0, Some(("\r", "\r"))),
+        '\t' => key_event_pair("Tab", Some("Tab"), Some(9), 0, Some(("\t", "\t"))),
+        ' ' => key_event_pair(" ", Some("Space"), Some(32), 0, Some((" ", " "))),
+        c if c.is_ascii_digit() => {
+            let glyph = c.to_string();
+            key_event_pair(
+                &glyph,
+                Some(&format!("Digit{c}")),
+                Some(c as i64),
+                0,
+                Some((&glyph, &glyph)),
+            )
+        }
+        c if c.is_ascii_alphabetic() => {
+            let glyph = c.to_string();
+            let upper = c.to_ascii_uppercase();
+            let unmodified = c.to_ascii_lowercase().to_string();
+            let modifiers = if c.is_ascii_uppercase() { 8 } else { 0 };
+            key_event_pair(
+                &glyph,
+                Some(&format!("Key{upper}")),
+                Some(upper as i64),
+                modifiers,
+                Some((&glyph, &unmodified)),
+            )
+        }
+        c => {
+            // 非字母数字（标点、中文、Emoji 等）不伪造 `code`/`vk`：硬塞 ASCII 码会让
+            // `.`(46) 与 `VK_DELETE`(46) 撞码，依赖按键码过滤的掩码框会把它当功能键丢掉。
+            let glyph = c.to_string();
+            key_event_pair(&glyph, None, None, 0, Some((&glyph, &glyph)))
+        }
+    }
+}
+
+/// 逐字派发真实按键事件。
+///
+/// <p>掩码输入框（如带国旗前缀的手机号框）与密码强度组件只认 `keydown`/`keypress`，
+/// `Input.insertText` 对它们等于没敲键盘；这是不去手写 DOM setter 的第二通道。</p>
+async fn type_by_key_events_cdp(
+    wv: &tauri::Webview,
+    text: &str,
+    delay_ms: u64,
+) -> Result<(), String> {
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        // Windows CRLF 合并成一次回车，避免在多行文本框里敲出双换行。
+        if ch == '\r' && chars.peek() == Some(&'\n') {
+            chars.next();
+        }
+        let (down, up) = char_key_event_params(ch);
+        webview2_cdp::call_cdp(wv, "Input.dispatchKeyEvent", down, 5000).await?;
+        webview2_cdp::call_cdp(wv, "Input.dispatchKeyEvent", up, 5000).await?;
+        if delay_ms > 0 {
+            tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+        }
+    }
+    Ok(())
+}
+
 /** 单次 fill 的目标与策略参数：参数过多时收成结构体，避免继续往签名里加位。 */
 struct FillTarget<'a> {
     item: &'a Value,
@@ -931,6 +1038,8 @@ struct FillTarget<'a> {
     submit: bool,
     delay_ms: u64,
     hud_label: &'a str,
+    /// 调用方显式允许原型 setter 兜底；默认拒绝，受控组件走这条路会把框架状态与 DOM 扯开。
+    setter_fallback: bool,
     /// 未带 sessionId 的外部 MCP 客户端：本地确认闸门在此生效；会话调用由 Java 审批卡把关。
     external_client: bool,
 }
@@ -947,6 +1056,7 @@ async fn fill_single_target(
     let submit = req.submit;
     let delay_ms = req.delay_ms;
     let hud_label = req.hud_label;
+    let setter_fallback = req.setter_fallback;
     let external_client = req.external_client;
     let raw_ref = arg_str(item, "ref");
     let selector = arg_str(item, "selector");
@@ -1065,9 +1175,14 @@ async fn fill_single_target(
         .and_then(Value::as_bool)
         .unwrap_or(false)
     {
-        prepared
+        // 页面脚本已自行完成（select 选项写入），通道名如实回传。
+        let mut handled = prepared;
+        if let Some(obj) = handled.as_object_mut() {
+            obj.insert("channel".to_string(), json!("select"));
+        }
+        handled
     } else {
-        // 优先使用 CDP Input.insertText（对 React/Vue 受控组件与非可见视图均有效）
+        // 通道一：CDP Input.insertText（对 React/Vue 受控组件与非可见视图均有效）
         if clear && text_value.is_empty() {
             if !prepared
                 .get("isEmptyBefore")
@@ -1079,21 +1194,39 @@ async fn fill_single_target(
         } else if !text_value.is_empty() {
             let _ = type_into_focused_cdp(wv, &text_value, delay_ms).await;
         }
-        let read = run_page_script(wv, SCRIPT_FILL_READ, &followup_target, 5000)
+        let mut channel = "cdp-insert";
+        let mut read = run_page_script(wv, SCRIPT_FILL_READ, &followup_target, 5000)
             .await
             .unwrap_or(Value::Null);
-        let actual_len = read
-            .get("valueLength")
-            .and_then(Value::as_u64)
-            .unwrap_or(0) as usize;
-        if !text_value.is_empty() && actual_len == 0 {
-            // 回退到页面脚本直接填值
-            run_page_script(wv, SCRIPT_FILL_TYPE, &followup_target, 5000)
+        // 通道二：insertText 没写进去时改发真实按键事件（掩码框、强度组件只认 keydown）。
+        if !text_value.is_empty() && read_confirmed_empty(&read) {
+            let _ = type_by_key_events_cdp(wv, &text_value, delay_ms).await;
+            channel = "cdp-keys";
+            read = run_page_script(wv, SCRIPT_FILL_READ, &followup_target, 5000)
                 .await
-                .unwrap_or(read)
-        } else {
-            read
+                .unwrap_or(Value::Null);
         }
+        // 通道三：原型 setter 兜底。默认不给，因为它是把 React 表单树搞崩的那一手；
+        // 只有调用方声明目标是不认真实事件的纯网页表单时才走。
+        if !text_value.is_empty() && read_confirmed_empty(&read) {
+            if setter_fallback {
+                channel = "setter";
+                read = run_page_script(wv, SCRIPT_FILL_TYPE, &followup_target, 5000)
+                    .await
+                    .unwrap_or(read);
+            } else {
+                return Err(tool_err(
+                    "FILL_VALUE_NOT_STICKY",
+                    "真实键入与按键事件均未将内容写入目标元素（回读长度 0）。请先确认元素可编辑，\
+                     不要改用 browser_evaluate 手写 value setter；确属不认真实事件的纯网页表单时，\
+                     重试并传 fallbackSetter=true。",
+                ));
+            }
+        }
+        if let Some(obj) = read.as_object_mut() {
+            obj.insert("channel".to_string(), json!(channel));
+        }
+        read
     };
 
     if submit {
@@ -1131,6 +1264,7 @@ async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
     let submit = arg_bool(args, "submit", false);
     let return_snapshot = arg_bool(args, "returnSnapshot", true);
     let delay_ms = arg_i64(args, "delayMs", 0, 0, 500) as u64;
+    let setter_fallback = arg_bool(args, "fallbackSetter", false);
     let within = arg_str(args, "within");
 
     let fields = args.get("fields").and_then(Value::as_array).cloned();
@@ -1204,6 +1338,7 @@ async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
                         submit: is_last && submit,
                         delay_ms,
                         hud_label: label_text,
+                        setter_fallback,
                         external_client,
                     },
                 )
@@ -1229,6 +1364,7 @@ async fn tool_fill(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Strin
                     submit,
                     delay_ms,
                     hud_label: if submit { "填入并提交" } else { "填入内容" },
+                    setter_fallback,
                     external_client,
                 },
             )
@@ -2410,6 +2546,9 @@ fn expand_batch_items(
     Ok(expanded)
 }
 
+/// 返回体里 URL 的长度上限：带 JWT 的验证链接一次就 6KB，同一份值还会在每个步骤里重复一遍。
+const RESULT_URL_MAX_CHARS: usize = 200;
+
 fn truncate_chars(s: &str, max_chars: usize) -> String {
     if s.chars().count() <= max_chars {
         return s.to_string();
@@ -2417,6 +2556,169 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
     let mut out: String = s.chars().take(max_chars).collect();
     out.push_str("...");
     out
+}
+
+/// 把超长 URL 压成前缀；模型需要完整 URL 时自己用 `browser_evaluate` 读 `location.href`。
+fn summarize_url(raw: &str) -> String {
+    truncate_chars(raw, RESULT_URL_MAX_CHARS)
+}
+
+/// `browser_network(requestId=...)` 的顶层 `url` 是模型点名查询的请求地址，不是页面状态。
+fn is_network_detail_call(tool_name: &str, args: &Value) -> bool {
+    tool_name == "browser_network" && !arg_str(args, "requestId").is_empty()
+}
+
+/// 幂等截断一个对象上的页面状态 URL 字段并写入 `urlTruncated` / `urlLength`。
+///
+/// <p>已标 `urlTruncated=true` 的对象不再二次截断，避免 `browser_batch` 提升子步骤状态后，
+/// 外层出口把 203 字符的前缀再截一遍并把 `urlLength` 覆写成 203。</p>
+fn compact_url_fields(obj: &mut Map<String, Value>, keys: &[&str]) {
+    if obj.get("urlTruncated").and_then(Value::as_bool) == Some(true) {
+        return;
+    }
+    let mut url_total: Option<usize> = None;
+    for &key in keys {
+        let Some(raw) = obj.get(key).and_then(Value::as_str).map(str::to_string) else {
+            continue;
+        };
+        let total = raw.chars().count();
+        if total <= RESULT_URL_MAX_CHARS {
+            continue;
+        }
+        obj.insert(key.to_string(), json!(summarize_url(&raw)));
+        url_total.get_or_insert(total);
+    }
+    if let Some(total) = url_total {
+        // 只标长度：截断过就必须让调用方看得见，否则模型会把前缀当成完整链接。
+        obj.insert("urlTruncated".to_string(), json!(true));
+        obj.insert("urlLength".to_string(), json!(total));
+    }
+}
+
+/// 收敛工具返回体：页面状态的超长 URL 只留前缀，`snapshot.url` 与 `tabs[].url` 同口径。
+///
+/// <p>只动平台自己回显的页面状态字段（`url` / `currentUrl` / `snapshot.url` / `tabs[].url`），
+/// 工具业务载荷（`value`、`textExcerpt` 等）一律不动：模型点名要的值被截断就是数据损坏。
+/// 在 [`dispatch_tool`] 出口统一执行，14 个工具与 batch 子步骤共用同一道口径。</p>
+fn compact_tool_result(res: &mut Value) {
+    let Some(obj) = res.as_object_mut() else {
+        return;
+    };
+    compact_url_fields(obj, &["url", "currentUrl"]);
+    if let Some(tabs) = obj.get_mut("tabs").and_then(Value::as_array_mut) {
+        for tab in tabs {
+            if let Some(tab_obj) = tab.as_object_mut() {
+                compact_url_fields(tab_obj, &["url"]);
+            }
+        }
+    }
+    let Some(snap) = obj.get_mut("snapshot").and_then(Value::as_object_mut) else {
+        return;
+    };
+    let Some(raw) = snap.get("url").and_then(Value::as_str).map(str::to_string) else {
+        return;
+    };
+    if raw.chars().count() > RESULT_URL_MAX_CHARS {
+        snap.insert("url".to_string(), json!(summarize_url(&raw)));
+    }
+}
+
+/// batch 提升到顶层的页面状态（含 URL 截断元数据，避免外层出口丢掉原始长度）。
+#[derive(Debug, Default, PartialEq, Eq)]
+struct PageState {
+    tab_id: String,
+    url: String,
+    title: String,
+    url_truncated: bool,
+    url_length: Option<u64>,
+}
+
+impl PageState {
+    fn with_tab_id(tab_id: String) -> Self {
+        Self {
+            tab_id,
+            ..Self::default()
+        }
+    }
+
+    fn merge_from(&mut self, next: PageState) {
+        if !next.tab_id.is_empty() {
+            self.tab_id = next.tab_id;
+        }
+        if !next.url.is_empty() {
+            self.url = next.url;
+            self.url_truncated = next.url_truncated;
+            self.url_length = next.url_length;
+        }
+        if !next.title.is_empty() {
+            self.title = next.title;
+        }
+    }
+
+    fn apply_to(&self, out: &mut Value) {
+        let Some(obj) = out.as_object_mut() else {
+            return;
+        };
+        obj.insert("tabId".to_string(), json!(self.tab_id));
+        obj.insert("url".to_string(), json!(self.url));
+        obj.insert("title".to_string(), json!(self.title));
+        if self.url_truncated {
+            obj.insert("urlTruncated".to_string(), json!(true));
+            if let Some(len) = self.url_length {
+                obj.insert("urlLength".to_string(), json!(len));
+            }
+        }
+    }
+}
+
+/// 取走一次返回里的顶层页面状态（含 `click` 附带的 `currentUrl`/`currentTitle` 与截断标记）。
+///
+/// <p>batch 只在顶层回一份页面状态，子步骤不再重复同一个 URL/title，也不遗留孤立的 `urlTruncated`。</p>
+fn take_page_state(res: &mut Value) -> PageState {
+    let Some(obj) = res.as_object_mut() else {
+        return PageState::default();
+    };
+    let take_str = |obj: &mut Map<String, Value>, key: &str| {
+        obj.remove(key)
+            .and_then(|value| value.as_str().map(str::to_string))
+            .unwrap_or_default()
+    };
+    let tab_id = take_str(obj, "tabId");
+    let url = take_str(obj, "url");
+    let title = take_str(obj, "title");
+    let current_url = take_str(obj, "currentUrl");
+    let current_title = take_str(obj, "currentTitle");
+    let url_truncated = obj
+        .remove("urlTruncated")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    let url_length = obj.remove("urlLength").and_then(|value| value.as_u64());
+    PageState {
+        tab_id,
+        url: if !url.is_empty() { url } else { current_url },
+        title: if !title.is_empty() { title } else { current_title },
+        url_truncated,
+        url_length,
+    }
+}
+
+/// 只取走子步骤的 `tabId`，保留其业务 `url`（如 `browser_network(requestId=...)` 的请求地址）。
+fn take_tab_id_only(res: &mut Value) -> PageState {
+    let tab_id = res
+        .as_object_mut()
+        .and_then(|obj| obj.remove("tabId"))
+        .and_then(|value| value.as_str().map(str::to_string))
+        .unwrap_or_default();
+    PageState::with_tab_id(tab_id)
+}
+
+/// 回读脚本明确成功且元素值长度为 0 时才判定「内容没写进去」。
+///
+/// <p>回读失败（如输入后组件卸载/跳转导致 ref 失效或脚本超时）不能当成 0 长度，
+/// 否则通道二会往未知焦点重复键入，再误报 `FILL_VALUE_NOT_STICKY`。</p>
+fn read_confirmed_empty(read: &Value) -> bool {
+    read.get("ok").and_then(Value::as_bool) == Some(true)
+        && read.get("valueLength").and_then(Value::as_u64) == Some(0)
 }
 
 /// 数据驱动模式下只提取每项最有意义的结果摘要，避免 100 项重复回传 URL/title 撑爆上下文。
@@ -2498,18 +2800,22 @@ async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
         let mut failed_items = 0usize;
         let mut completed_steps = 0usize;
         let mut latest_images: Option<Value> = None;
-        let mut last_tab_id = default_tab_id;
+        let mut page_state = PageState::with_tab_id(default_tab_id);
 
         'outer: for (item_idx, steps) in expanded.into_iter().enumerate() {
             let mut last_value: Option<Value> = None;
             let mut item_failed: Option<(usize, String, String)> = None;
             for (step_idx, (tool_name, step_args)) in steps.into_iter().enumerate() {
+                let network_detail = is_network_detail_call(&tool_name, &step_args);
                 match dispatch_tool(ctx, &tool_name, step_args).await {
                     Ok(mut res) => {
                         completed_steps += 1;
-                        if let Some(tid) = res.get("tabId").and_then(Value::as_str) {
-                            last_tab_id = tid.to_string();
-                        }
+                        let step_state = if network_detail {
+                            take_tab_id_only(&mut res)
+                        } else {
+                            take_page_state(&mut res)
+                        };
+                        page_state.merge_from(step_state);
                         if let Some(imgs) = res.as_object_mut().and_then(|o| o.remove("images")) {
                             latest_images = Some(imgs);
                         }
@@ -2561,13 +2867,13 @@ async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
             "failedItems": failed_items,
             "completedSteps": completed_steps,
             "itemResults": item_results,
-            "tabId": last_tab_id,
         });
+        page_state.apply_to(&mut out);
         if let Some(imgs) = latest_images {
             out["images"] = imgs;
         }
-        if snapshot_at_end && all_ok && !last_tab_id.is_empty() {
-            if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &last_tab_id) {
+        if snapshot_at_end && all_ok && !page_state.tab_id.is_empty() {
+            if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &page_state.tab_id) {
                 if let Some(snap) = capture_snapshot(&wv, 40, true).await {
                     out["snapshot"] = snap;
                 }
@@ -2585,14 +2891,19 @@ async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
 
     let mut results = Vec::new();
     let mut latest_images: Option<Value> = None;
-    let mut last_tab_id = default_tab_id;
+    let mut page_state = PageState::with_tab_id(default_tab_id);
 
     for (idx, (tool_name, step_args)) in validated.into_iter().enumerate() {
+        let network_detail = is_network_detail_call(&tool_name, &step_args);
         match dispatch_tool(ctx, &tool_name, step_args).await {
             Ok(mut res) => {
-                if let Some(tid) = res.get("tabId").and_then(Value::as_str) {
-                    last_tab_id = tid.to_string();
-                }
+                // 页面状态提升到顶层：子步骤只留自己的业务结果，同一个 URL 不再重复 N 遍。
+                let step_state = if network_detail {
+                    take_tab_id_only(&mut res)
+                } else {
+                    take_page_state(&mut res)
+                };
+                page_state.merge_from(step_state);
                 if let Some(imgs) = res.as_object_mut().and_then(|o| o.remove("images")) {
                     latest_images = Some(imgs);
                 }
@@ -2627,13 +2938,13 @@ async fn tool_batch(ctx: &BrowserMcpContext, args: &Value) -> Result<Value, Stri
         "ok": all_ok,
         "completedSteps": results.len(),
         "results": results,
-        "tabId": last_tab_id,
     });
+    page_state.apply_to(&mut out);
     if let Some(imgs) = latest_images {
         out["images"] = imgs;
     }
-    if snapshot_at_end && all_ok && !last_tab_id.is_empty() {
-        if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &last_tab_id) {
+    if snapshot_at_end && all_ok && !page_state.tab_id.is_empty() {
+        if let Ok((wv, _)) = ctx.project_page.get_tab_webview(&ctx.app, &page_state.tab_id) {
             if let Some(snap) = capture_snapshot(&wv, 40, true).await {
                 out["snapshot"] = snap;
             }
@@ -2744,7 +3055,7 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
         },
         McpToolDefinition {
             name: "browser_fill".to_string(),
-            description: "Fill one input/textarea/contenteditable/select (by ref, label, placeholder, or selector), batch-fill an entire form via fields[], or omit locators to type directly into the currently focused element/canvas.".to_string(),
+            description: "Fill one input/textarea/contenteditable/select (by ref, label, placeholder, or selector), batch-fill an entire form via fields[], or omit locators to type directly into the currently focused element/canvas. Types through CDP (insertText, then real key events if the element ignores it) and reports `channel`; when neither sticks it fails with FILL_VALUE_NOT_STICKY instead of silently rewriting the DOM.".to_string(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -2777,6 +3088,7 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
                     "index": { "type": "integer", "minimum": 0 },
                     "clear": { "type": "boolean", "description": "Clear existing content before filling. Defaults to true." },
                     "delayMs": { "type": "integer", "minimum": 0, "maximum": 500, "description": "Optional per-character typing delay in milliseconds." },
+                    "fallbackSetter": { "type": "boolean", "description": "Allow the prototype-setter fallback when real typing cannot write into the element. Defaults to false: it tears controlled components (React/Vue) apart, so it only fits plain HTML forms." },
                     "submit": { "type": "boolean", "description": "Dispatch Enter key and submit enclosing form after filling." },
                     "returnSnapshot": { "type": "boolean" },
                     "dialogAction": dialog_action_schema(),
@@ -2962,7 +3274,7 @@ fn build_tool_definitions() -> Vec<McpToolDefinition> {
         },
         McpToolDefinition {
             name: "browser_wait_user".to_string(),
-            description: "Pause and hand the current browser page to the user whenever manual page interaction is required to continue (e.g., login/QR sign-in, 2FA, CAPTCHA, password/sensitive form entry, payment, or manual review). ALWAYS call this tool instead of ending your turn with a plain-text reply asking the user to act and message back later. In LingXi sessions this suspends execution with a floating browser card and automatically resumes the same task once the user clicks Done (or Cancel) with an optional note plus the latest page URL and title; direct external MCP calls mark the tab as waiting and return immediately.".to_string(),
+            description: "Pause and hand the current browser page to the user whenever manual page interaction is required to continue (e.g., login/QR sign-in, 2FA, CAPTCHA, password/sensitive form entry, payment, or manual review). ALWAYS call this tool instead of ending your turn with a plain-text reply asking the user to act and message back later. In LingXi sessions this suspends execution with a floating browser card and automatically resumes the same task once the user clicks Done (or Cancel) with an optional note plus the current page title, URL and tab ID; direct external MCP calls mark the tab as waiting and return immediately.".to_string(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -3217,5 +3529,155 @@ mod tests {
         let eighty_items = vec![json!({}); 80];
         let err = expand_batch_items(&four_steps, &eighty_items, "tab-1", "", "").unwrap_err();
         assert!(err.contains("300"));
+    }
+
+    #[test]
+    fn compact_tool_result_truncates_page_url_and_keeps_model_payload() {
+        let jwt_url = format!("https://example.com/verify?token={}", "a".repeat(3000));
+        let mut res = json!({
+            "ok": true,
+            "url": jwt_url,
+            "currentUrl": jwt_url,
+            "title": "Verify",
+            // 模型点名要的值：里面的同名字段不得被当成页面状态截断
+            "value": { "url": jwt_url },
+            "snapshot": { "url": jwt_url, "title": "Verify" },
+            "tabs": [
+                { "id": "tab-1", "url": jwt_url, "title": "Verify" },
+                { "id": "tab-2", "url": "https://example.com/short", "title": "Short" }
+            ],
+        });
+        compact_tool_result(&mut res);
+
+        let url = res["url"].as_str().expect("url 应仍在");
+        assert_eq!(url.chars().count(), RESULT_URL_MAX_CHARS + 3, "只留前缀加省略号");
+        assert!(url.ends_with("..."));
+        assert_eq!(res["urlTruncated"], json!(true));
+        assert_eq!(res["urlLength"], json!(jwt_url.chars().count()), "长度可核");
+        // 返回到模型手里的业务载荷必须原样保留
+        assert_eq!(res["value"]["url"], json!(jwt_url));
+        assert_eq!(
+            res["snapshot"]["url"].as_str().map(|s| s.chars().count()),
+            Some(RESULT_URL_MAX_CHARS + 3)
+        );
+        // browser_tabs 列表里的超长 URL 同样收敛，短项不动
+        assert_eq!(res["tabs"][0]["urlTruncated"], json!(true));
+        assert_eq!(res["tabs"][0]["urlLength"], json!(jwt_url.chars().count()));
+        assert_eq!(res["tabs"][1]["url"], json!("https://example.com/short"));
+        assert!(res["tabs"][1].get("urlTruncated").is_none());
+
+        // 二次过出口必须幂等：不能把 203 字符前缀再截一遍并把 urlLength 改写成 203
+        compact_tool_result(&mut res);
+        assert_eq!(res["urlLength"], json!(jwt_url.chars().count()));
+
+        // 短 URL 一字不动，也不凭空多出标记位
+        let mut short = json!({"ok": true, "url": "https://example.com/a?b=1"});
+        compact_tool_result(&mut short);
+        assert_eq!(short["url"], json!("https://example.com/a?b=1"));
+        assert!(short.get("urlTruncated").is_none());
+
+        // browser_network(requestId) 顶层 url 是模型点名查的请求地址，不走页面状态截断
+        assert!(is_network_detail_call("browser_network", &json!({"requestId": "req-1"})));
+        assert!(!is_network_detail_call("browser_network", &json!({})));
+    }
+
+    #[test]
+    fn take_page_state_strips_page_fields_and_preserves_truncation_metadata_for_batch() {
+        let jwt_url = format!("https://example.com/verify?token={}", "a".repeat(3000));
+        let mut child = json!({
+            "ok": true,
+            "tabId": "tab-a",
+            "url": jwt_url,
+            "currentUrl": jwt_url,
+            "title": "Example",
+            "currentTitle": "Example",
+            "navigated": true,
+            "valueLength": 3,
+        });
+        // 模拟子步骤先经过 dispatch_tool 出口，再被 batch 提升到顶层并过外层出口
+        compact_tool_result(&mut child);
+        let state = take_page_state(&mut child);
+        for key in ["tabId", "url", "title", "currentUrl", "currentTitle", "urlTruncated", "urlLength"] {
+            assert!(child.get(key).is_none(), "子步骤不得残留页面状态键 {key}");
+        }
+        assert_eq!(child["navigated"], json!(true));
+        assert_eq!(child["valueLength"], json!(3));
+
+        let mut batch_out = json!({"ok": true});
+        state.apply_to(&mut batch_out);
+        compact_tool_result(&mut batch_out);
+        assert_eq!(batch_out["tabId"], json!("tab-a"));
+        assert_eq!(batch_out["urlTruncated"], json!(true));
+        assert_eq!(batch_out["urlLength"], json!(jwt_url.chars().count()), "外层出口不得把原始长度改写成 203");
+
+        // 后续步骤切到短 URL 后，旧的截断标记必须清掉
+        let mut state_acc = state;
+        state_acc.merge_from(PageState {
+            tab_id: "tab-a".to_string(),
+            url: "https://example.com/done".to_string(),
+            title: "Done".to_string(),
+            url_truncated: false,
+            url_length: None,
+        });
+        let mut batch_after_nav = json!({"ok": true});
+        state_acc.apply_to(&mut batch_after_nav);
+        assert!(batch_after_nav.get("urlTruncated").is_none());
+
+        // 非对象结果不崩
+        assert_eq!(take_page_state(&mut json!(null)), PageState::default());
+    }
+
+    #[test]
+    fn char_key_event_params_supplies_cdp_codes_and_avoids_punctuation_vk_collisions() {
+        let (d_down, d_up) = char_key_event_params('5');
+        assert_eq!(d_down["code"], json!("Digit5"));
+        assert_eq!(d_down["windowsVirtualKeyCode"], json!(53));
+        assert_eq!(d_down["text"], json!("5"));
+        assert_eq!(d_up["code"], json!("Digit5"));
+
+        let (u_down, _) = char_key_event_params('A');
+        assert_eq!(u_down["code"], json!("KeyA"));
+        assert_eq!(u_down["windowsVirtualKeyCode"], json!(65));
+        assert_eq!(u_down["modifiers"], json!(8));
+        assert_eq!(u_down["text"], json!("A"));
+        assert_eq!(u_down["unmodifiedText"], json!("a"));
+
+        let (e_down, _) = char_key_event_params('\n');
+        assert_eq!(e_down["key"], json!("Enter"));
+        assert_eq!(e_down["code"], json!("Enter"));
+        assert_eq!(e_down["windowsVirtualKeyCode"], json!(13));
+        assert_eq!(e_down["text"], json!("\r"));
+
+        // 标点不得把 ASCII 46 塞进 windowsVirtualKeyCode（46 是 VK_DELETE）
+        let (dot_down, _) = char_key_event_params('.');
+        assert!(dot_down.get("windowsVirtualKeyCode").is_none());
+        assert_eq!(dot_down["text"], json!("."));
+    }
+
+    #[test]
+    fn read_confirmed_empty_distinguishes_zero_length_from_unreadable_element() {
+        assert!(read_confirmed_empty(&json!({"ok": true, "valueLength": 0})));
+        assert!(!read_confirmed_empty(&json!({"ok": true, "valueLength": 3})));
+        // ref 失效或脚本异常时不得误判为 0 长度（避免重复键入与误报 FILL_VALUE_NOT_STICKY）
+        assert!(!read_confirmed_empty(&json!({"ok": false, "error": "ref e5 已失效"})));
+        assert!(!read_confirmed_empty(&Value::Null));
+    }
+
+    #[test]
+    fn fill_channels_try_real_typing_before_any_dom_rewrite() {
+        // 原型 setter 是把 React 受控表单树搞崩的那一手：只能由调用方显式开启，
+        // 且必须排在「真实键入 → 真实按键事件」之后；三者都不行时不得静默降级。
+        let block = MODULE_SOURCE
+            .split("通道一")
+            .nth(1)
+            .and_then(|rest| rest.split("if let Some(obj) = read.as_object_mut()").next())
+            .expect("应能找到 fill 的三条写值通道");
+        assert!(block.contains("type_into_focused_cdp"), "通道一：insertText");
+        assert!(block.contains("type_by_key_events_cdp"), "通道二：真实按键事件");
+        assert!(block.contains("if setter_fallback"), "通道三：setter 只能显式开启");
+        assert!(block.contains("FILL_VALUE_NOT_STICKY"), "都不行时必须明确失败");
+        let keys_at = block.find("type_by_key_events_cdp").expect("按键通道");
+        let setter_at = block.find("SCRIPT_FILL_TYPE").expect("setter 通道");
+        assert!(keys_at < setter_at, "按键事件必须早于原型 setter");
     }
 }

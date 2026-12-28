@@ -493,6 +493,21 @@ public class ToolCallConverter {
         return node.toString();
     }
 
+    /**
+     * 从 {@code BROWSER_WAIT_USER} 卡片内容取回发起时锁定的标签页标识。
+     *
+     * <p>缺失 / 非法载荷一律返回空串：调用方把“没有 tabId”当成正常分支，不当作错误。
+     * 恢复时把它回填给模型，否则多标签页下模型无从知道用户到底在哪一页上操作。</p>
+     */
+    public String browserWaitUserTabId(String content) {
+        JsonNode node = parse(content);
+        if (node == null || !node.isObject()) {
+            return "";
+        }
+        JsonNode tabId = node.get(ToolCallKeys.TAB_ID);
+        return tabId != null && tabId.isTextual() ? tabId.asText("").trim() : "";
+    }
+
     /** {@code raw_output}（文件改动审批结论）：{@code {outcome,output?,reason?}}。 */
     public String mutationOutcome(ToolCallOutcome outcome, String output, String reason) {
         ObjectNode node = objectMapper.createObjectNode();

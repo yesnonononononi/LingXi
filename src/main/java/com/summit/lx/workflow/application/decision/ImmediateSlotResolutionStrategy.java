@@ -70,13 +70,23 @@ public final class ImmediateSlotResolutionStrategy implements SlotResolutionStra
                         outcome, command.text(), affirmative)), outcome);
     }
 
-    /** 浏览器人工介入等待卡：立即回填完成结论、可选备注与当前页面上下文，不重放工具。 */
+    /**
+     * 浏览器人工介入等待卡：立即回填完成结论、可选备注与目标标签页，不重放工具。
+     *
+     * <p>页面上下文（当前页面标题/地址、tabId）由前端拼进 {@code text} 回带，这里只在它没带时
+     * 用发起时锁定的 tabId 补齐：前端取不到活动标签页时，恢复文本就只剩一句“已完成”，
+     * 多标签页下模型只能猜。已经带了就不再追加，同一事实不写两遍。</p>
+     */
     private SlotResolutionItem prepareBrowserWaitUser(ToolCall card, ImmediateDecision command,
                                                       ToolCallOutcome outcome, boolean affirmative) {
         String note = command.text() == null ? "" : command.text().trim();
         String slotText = affirmative
                 ? (note.isEmpty() ? "用户已完成浏览器页面操作，请继续执行。" : note)
                 : (note.isEmpty() ? "用户暂不继续当前浏览器步骤。" : "用户取消了浏览器人工步骤：" + note);
+        String tabId = converter.browserWaitUserTabId(card.getContent());
+        if (!tabId.isEmpty() && !slotText.contains("当前标签页：") && !slotText.contains(tabId)) {
+            slotText = slotText + "（用户操作的标签页 tabId=" + tabId + "）";
+        }
         return new SlotResolutionItem(card, slotText,
                 converter.decisionOutcome(ToolCallConverter.DecisionOutcomePayload.of(
                         outcome, note.isEmpty() ? null : note, true)), outcome);
