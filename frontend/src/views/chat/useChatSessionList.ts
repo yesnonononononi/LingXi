@@ -1,9 +1,8 @@
-import {type ComputedRef, type Ref, ref} from 'vue';
+import {type Ref, ref} from 'vue';
 import {useApplicationSessionStore} from '../../stores/applicationSessionStore';
 import {chatApi} from '../../services/chat';
-import type {ChatMessage, ChatSession} from '../../types/chat';
+import type {ChatSession} from '../../types/chat';
 import {
-    buildSessionMarkdown,
     isSessionActive,
     mergeSubSessionTree,
     mergeTurns,
@@ -20,8 +19,6 @@ import type {DraftSessionResult} from '../../composables/useDraftSession';
 export interface ChatSessionListOptions {
   localSessions: Ref<ChatSession[]>;
   localActiveId: Ref<string | null>;
-  currentActiveSession: ComputedRef<ChatSession | null | undefined>;
-  displayedMessages: ComputedRef<ChatMessage[]>;
   localActiveWorkspaceId: Ref<string | number | null>;
   /** 切走会话前的清理钩子（断开在途请求等）；可返回 Promise —— 切进某条会话前要先等它（分屏草稿落盘）。 */
   beforeSwitchSession: (nextId: string) => void | Promise<void>;
@@ -57,8 +54,6 @@ export function useChatSessionList(options: ChatSessionListOptions) {
   const {
     localSessions,
     localActiveId,
-    currentActiveSession,
-    displayedMessages,
     localActiveWorkspaceId,
     beforeSwitchSession,
     isGenerating,
@@ -393,23 +388,6 @@ export function useChatSessionList(options: ChatSessionListOptions) {
     console.warn('[chat] 「清空当前会话」暂未开放。');
   };
 
-  // 快捷指令导出当前会话为 Markdown
-  const handleExportSession = () => {
-    const session = currentActiveSession.value;
-    const exported = displayedMessages.value;
-    if (!session || exported.length === 0) {
-      void notice(t('chat.view.nothingToExport'));
-      return;
-    }
-    const blob = new Blob([buildSessionMarkdown(session.title, exported)], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${session.title || 'chat-export'}-${Date.now()}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   return {
     isLoadingCurrentSession,
     sessionLoadError,
@@ -425,7 +403,6 @@ export function useChatSessionList(options: ChatSessionListOptions) {
     handleTogglePin,
     handleClearSessions,
     handleClearCurrentSession,
-    handleExportSession,
     reconcileSessionList,
   };
 }

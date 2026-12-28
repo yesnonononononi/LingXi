@@ -18,8 +18,9 @@ const BG_MAX_BYTES: usize = 5 * 1024 * 1024;
 const BG_MAX_EDGE: u32 = 2560;
 const BG_ALLOWED_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp"];
 
-const IMG_MAX_BYTES: usize = 40 * 1024 * 1024;
-const IMG_ALLOWED_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "bmp"];
+/// 图片产物的体积上限与可存扩展名：剪贴板复制与保存对话框共用同一条口径。
+pub(crate) const IMG_MAX_BYTES: usize = 40 * 1024 * 1024;
+pub(crate) const IMG_ALLOWED_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "bmp"];
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -390,101 +391,6 @@ pub fn copy_image(app: &AppHandle, bytes: Vec<u8>) -> ImageActionResult {
             ok: false,
             canceled: None,
             error: Some(format!("写入剪贴板失败: {e}")),
-        },
-    }
-}
-
-fn sanitize_suggested_name(raw: Option<&str>) -> String {
-    let base = raw
-        .unwrap_or("")
-        .split(['/', '\\'])
-        .last()
-        .unwrap_or("")
-        .chars()
-        .map(|c| {
-            if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || (c as u32) < 32
-            {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect::<String>();
-    let cleaned = base.trim().to_string();
-    if cleaned.is_empty() {
-        return "image.png".to_string();
-    }
-    let ext = Path::new(&cleaned)
-        .extension()
-        .and_then(|s| s.to_str())
-        .map(|s| s.to_ascii_lowercase())
-        .unwrap_or_default();
-    if IMG_ALLOWED_EXTS.contains(&ext.as_str()) {
-        cleaned
-    } else {
-        format!("{cleaned}.png")
-    }
-}
-
-/// 弹出系统保存对话框并将图片字节落盘。
-pub async fn save_image(
-    app: AppHandle,
-    bytes: Vec<u8>,
-    suggested_name: Option<String>,
-) -> ImageActionResult {
-    if bytes.is_empty() || bytes.len() > IMG_MAX_BYTES {
-        return ImageActionResult {
-            ok: false,
-            canceled: None,
-            error: Some("图片为空或超过 40MB 上限".to_string()),
-        };
-    }
-    if image::load_from_memory(&bytes).is_err() {
-        return ImageActionResult {
-            ok: false,
-            canceled: None,
-            error: Some("图片格式无效，无法保存".to_string()),
-        };
-    }
-
-    let safe_name = sanitize_suggested_name(suggested_name.as_deref());
-    let picked = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .set_file_name(&safe_name)
-            .add_filter("图片", IMG_ALLOWED_EXTS)
-            .blocking_save_file()
-    })
-    .await
-    .ok()
-    .flatten();
-
-    let Some(target) = picked else {
-        return ImageActionResult {
-            ok: false,
-            canceled: Some(true),
-            error: None,
-        };
-    };
-
-    let Ok(path) = target.into_path() else {
-        return ImageActionResult {
-            ok: false,
-            canceled: None,
-            error: Some("保存路径无效".to_string()),
-        };
-    };
-
-    match fs::write(&path, &bytes) {
-        Ok(()) => ImageActionResult {
-            ok: true,
-            canceled: None,
-            error: None,
-        },
-        Err(e) => ImageActionResult {
-            ok: false,
-            canceled: None,
-            error: Some(format!("保存图片失败: {e}")),
         },
     }
 }

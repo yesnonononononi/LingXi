@@ -4,7 +4,7 @@ import {useConfirm} from '../../../composables/useConfirm';
 import LxInput from '../../../components/common/LxInput.vue';
 import {useI18n} from '../../../i18n';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
-import {openDirectoryPicker, relaunchApp, revealFileInFolder, saveProfilePackageFile} from '../../../utils/platform';
+import {openDirectoryPicker, relaunchApp, revealFileInFolder, saveUserFile} from '../../../utils/platform';
 import {useExecutionCleanup} from './useExecutionCleanup';
 import {useStorageUsage} from './useStorageUsage';
 import {ProfileAPI, type ProfileImportReport} from '../../../services/profile';
@@ -218,7 +218,7 @@ const exportPackage = async (): Promise<void> => {
       toast(t('settings.data.profileInvalidPackage'), 'danger');
       return;
     }
-    const saved = await saveProfilePackageFile(blob, buildProfileFileName());
+    const saved = await saveUserFile(blob, buildProfileFileName(), 'profile');
     if (saved.outcome === 'canceled') {
       return;
     }

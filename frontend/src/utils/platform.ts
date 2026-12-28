@@ -367,14 +367,22 @@ export interface DesktopAPI {
    */
   edit?: (command: TextEditCommand) => Promise<boolean>;
   /**
-   * 图片动作（右键菜单的复制图片 / 保存图片）。Web 端为 undefined，调用方需判空。
+   * 图片动作（右键菜单的复制图片）。Web 端为 undefined，调用方需判空。
    *
-   * <p>字节由渲染层取好再交过来：图源可能是只有渲染进程能解析的 `blob:`。主进程只做
-   * 「写剪贴板」与「弹系统保存对话框」这两件渲染层做不到的事。</p>
+   * <p>字节由渲染层取好再交过来：图源可能是只有渲染进程能解析的 `blob:`。</p>
    */
   image?: DesktopImageAPI;
-  /** 原生保存加密配置包（桌面端弹出保存对话框并校验 LXPROFILE2 包头）。Web 端为 undefined。 */
-  saveProfilePackage?: (bytes: ArrayBuffer, suggestedName: string) => Promise<ProfileSaveResult>;
+  /**
+   * 把产物交给用户保存（主进程弹系统保存对话框并写盘）。Web 端为 undefined。
+   *
+   * <p>载荷只有字节、建议名与产物类别，没有任何路径入参：保存位置一律由用户在系统对话框里选。
+   * 会话导出、配置包导出、图片另存共用这一条。</p>
+   */
+  saveArtifact?: (
+    bytes: ArrayBuffer,
+    suggestedName: string,
+    kind: SaveArtifactKind,
+  ) => Promise<UserFileSaveResult>;
 }
 
 /** 已安装插件的清单：只描述身份，插件改了哪些界面由插件自己决定。 */
@@ -869,53 +877,75 @@ export async function runTextEditCommand(command: TextEditCommand): Promise<bool
   }
 }
 
-/** 配置包原生保存结果（桌面端 IPC 契约）。 */
-export interface ProfileSaveResult {
+/** 用户可见产物的保存类别：主进程据此定扩展名过滤与内容校验。 */
+export type SaveArtifactKind = 'profile' | 'image' | 'markdown';
+
+/** 主进程保存结果的 IPC 契约。 */
+export interface UserFileSaveResult {
   readonly ok: boolean;
   readonly canceled?: boolean;
   readonly path?: string;
   readonly error?: string;
 }
 
-/** 配置包导出落盘结局：区分成功、用户取消与失败，避免假成功提示。 */
-export type ProfileSaveOutcome =
+/** 保存结局：区分成功、用户取消与失败，避免假成功提示。 */
+export type UserFileSaveOutcome =
   | { outcome: 'saved'; path?: string }
   | { outcome: 'canceled' }
   | { outcome: 'failed'; error?: string };
 
 /**
- * 保存加密配置包：桌面端弹系统保存对话框，Web 端回退到浏览器下载。
+ * 把产物交给用户：桌面端弹系统保存对话框，Web 端退回浏览器下载。
+ *
+ * <p><b>为什么不各自写下载</b>：桌面端默认没人接管 WebView 的下载，`<a download>` 会把文件
+ * 悄悄写进系统下载目录，既不弹框也不提示，用户点完像是没反应。走主进程才有保存对话框、
+ * 权威的成功/取消/失败结局与最终落盘路径。</p>
+ *
+ * @param blob 要落盘的字节
+ * @param suggestedName 建议文件名（主进程会再净化一次）
+ * @param kind 产物类别
+ * @returns 保存结局
  */
-export async function saveProfilePackageFile(
+export async function saveUserFile(
   blob: Blob,
   suggestedName: string,
-): Promise<ProfileSaveOutcome> {
-  const bridge = isDesktop() ? window.desktopAPI?.saveProfilePackage : undefined;
+  kind: SaveArtifactKind,
+): Promise<UserFileSaveOutcome> {
+  const bridge = isDesktop() ? window.desktopAPI?.saveArtifact : undefined;
   if (bridge) {
     try {
-      const result = await bridge(await blob.arrayBuffer(), suggestedName);
+      const result = await bridge(await blob.arrayBuffer(), suggestedName, kind);
       if (result.ok) {
-        return { outcome: 'saved', path: result.path };
+        return {outcome: 'saved', path: result.path};
       }
       if (result.canceled) {
-        return { outcome: 'canceled' };
+        return {outcome: 'canceled'};
       }
-      return { outcome: 'failed', error: result.error };
+      return {outcome: 'failed', error: result.error};
     } catch (err) {
-      console.error('保存配置包失败:', err);
-      return { outcome: 'failed', error: err instanceof Error ? err.message : undefined };
+      console.error('保存文件失败:', err);
+      return {outcome: 'failed', error: err instanceof Error ? err.message : undefined};
     }
   }
+  downloadInBrowser(blob, suggestedName);
+  return {outcome: 'saved'};
+}
+
+/**
+ * Web 端的浏览器下载。
+ *
+ * <p>节点必须挂进文档、URL 延后释放：立即 `revokeObjectURL` 会让部分 Chromium/WebView 版本
+ * 读到空地址，下载直接失败。</p>
+ */
+function downloadInBrowser(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = suggestedName;
+  link.download = fileName;
   document.body.appendChild(link);
   link.click();
   link.remove();
-  // 立即释放会让部分 Chromium/WebView 版本读到空 URL，延后释放更稳
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return { outcome: 'saved' };
 }
 
 /** 图片保存的结果。`saved` 与 `canceled` 都是正常结局，只有 `failed` 需要用户重试。 */
@@ -964,25 +994,15 @@ export async function saveImageFile(src: string, suggestedName: string): Promise
   try {
     const blob = await readImageBlob(src);
     const fileName = suggestImageFileName(suggestedName, blob.type);
-    const bridge = isDesktop() ? window.desktopAPI?.image : undefined;
-    if (bridge) {
-      const result = await bridge.save(await blob.arrayBuffer(), fileName);
-      if (result.ok) {
-        return 'saved';
-      }
-      if (result.canceled) {
-        return 'canceled';
-      }
-      console.error('保存图片失败:', result.error);
-      return 'failed';
+    const saved = await saveUserFile(blob, fileName, 'image');
+    if (saved.outcome === 'saved') {
+      return 'saved';
     }
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = fileName;
-    anchor.click();
-    URL.revokeObjectURL(url);
-    return 'saved';
+    if (saved.outcome === 'canceled') {
+      return 'canceled';
+    }
+    console.error('保存图片失败:', saved.error);
+    return 'failed';
   } catch (err) {
     console.error('保存图片失败:', err);
     return 'failed';

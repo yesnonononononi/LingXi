@@ -693,8 +693,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   const sessionList = useChatSessionList({
     localSessions,
     localActiveId,
-    currentActiveSession,
-    displayedMessages,
     localActiveWorkspaceId,
     beforeSwitchSession: async (nextId) => {
       beforeSwitchSearchNav?.(nextId);

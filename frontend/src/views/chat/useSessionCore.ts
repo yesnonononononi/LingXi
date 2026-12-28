@@ -8,6 +8,7 @@ import type {PendingQueueChanged} from '../../types/pendingQueue';
 import type {ChoiceAnswersHandler, ToolDecisionHandler} from '../../types/toolDecision';
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import {buildMessageTurnMap, buildSessionMarkdown, isSessionRunning} from '../../utils/session';
+import {saveUserFile} from '../../utils/platform';
 import {toSubSessionItems} from '../../utils/subSessionItems';
 import type {SubSessionItem} from '../../components/chat/SubAgentSidePanel.vue';
 import {isPersistedSessionId} from '../../utils/ids';
@@ -649,21 +650,26 @@ export function useSessionCore(options: SessionCoreOptions) {
     }
   };
 
-  /** 快捷指令 `/export`：导出当前会话为 Markdown。 */
-  const handleExportSession = (): void => {
+  /** 快捷指令 `/export`：导出当前会话为 Markdown，落盘走统一的用户文件保存通道。 */
+  const handleExportSession = async (): Promise<void> => {
     const session = current.value;
     const exported = displayedMessages.value;
     if (!session || exported.length === 0) {
       void notice(t('chat.view.nothingToExport'));
       return;
     }
-    const blob = new Blob([buildSessionMarkdown(session.title, exported)], {type: 'text/markdown;charset=utf-8'});
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `${session.title || 'chat-export'}-${Date.now()}.md`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    const markdown = buildSessionMarkdown(session.title, exported);
+    const saved = await saveUserFile(
+      new Blob([markdown], {type: 'text/markdown;charset=utf-8'}),
+      `${session.title || t('chatExport.defaultTitle')}.md`,
+      'markdown',
+    );
+    if (saved.outcome === 'canceled') return;
+    if (saved.outcome === 'failed') {
+      void notice(saved.error || t('chat.view.exportFailed'));
+      return;
+    }
+    void notice(t('chat.view.exportDone'));
   };
 
   // ---------- 卡片决策（人工在环：审批 / 多选） ----------

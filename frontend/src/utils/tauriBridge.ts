@@ -30,10 +30,11 @@ import type {
   DesktopUpdaterAPI,
   NotifyActivation,
   NotifyRequest,
-  ProfileSaveResult,
   RemoteAuthRenewal,
   RemoteBackendEntry,
   RemoteBootstrapRequest,
+  SaveArtifactKind,
+  UserFileSaveResult,
 } from './platform';
 import type {
   FilePreviewIpcRequest,
@@ -50,7 +51,7 @@ import type {
   WorkspaceSearchRequest,
   WorkspaceSearchResult,
 } from '../types/filePreview';
-import type {ImageCopyResult, ImageSaveResult} from '../types/imageActions';
+import type {ImageCopyResult} from '../types/imageActions';
 import type {ShowWithAgentPayload} from '../types/projectPagePreview';
 import type {TextEditCommand} from './contextMenu';
 
@@ -94,8 +95,7 @@ export const SHELL_CMD = {
   backgroundLoad: 'background_load',
   backgroundClear: 'background_clear',
   imageCopy: 'image_copy',
-  imageSave: 'image_save',
-  profileSave: 'profile_save',
+  artifactSave: 'artifact_save',
   editCommand: 'edit_command',
   notifyShow: 'notify_show',
   notificationSetHover: 'notification_set_hover',
@@ -462,11 +462,13 @@ export function installTauriMainBridge(): void {
     image: {
       copy: (bytes: ArrayBuffer) =>
         invoke<ImageCopyResult>(SHELL_CMD.imageCopy, {bytes: toByteArray(bytes)}),
-      save: (bytes: ArrayBuffer, suggestedName: string) =>
-        invoke<ImageSaveResult>(SHELL_CMD.imageSave, {bytes: toByteArray(bytes), suggestedName}),
     },
-    saveProfilePackage: (bytes: ArrayBuffer, suggestedName: string) =>
-      invoke<ProfileSaveResult>(SHELL_CMD.profileSave, {bytes: toByteArray(bytes), suggestedName}),
+    saveArtifact: (bytes: ArrayBuffer, suggestedName: string, kind: SaveArtifactKind) =>
+      invoke<UserFileSaveResult>(SHELL_CMD.artifactSave, {
+        bytes: toByteArray(bytes),
+        suggestedName,
+        kind,
+      }),
     edit: (command: TextEditCommand) => invoke<boolean>(SHELL_CMD.editCommand, {command}),
 
     // 自绘通知窗口
