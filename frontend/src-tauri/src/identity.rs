@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
@@ -171,13 +171,15 @@ impl IdentityError {
 pub struct RemoteIdentity {
     dir: PathBuf,
     bootstrap_code_path: PathBuf,
+    /// 当前档位的本机默认后端 origin：自动接入读本机接入码只对它放行。
+    local_origin: String,
     client: reqwest::Client,
     identity_cache: Mutex<Option<StoredIdentity>>,
     backends_lock: Mutex<()>,
 }
 
 impl RemoteIdentity {
-    pub fn new(dir: PathBuf, bootstrap_code_path: PathBuf) -> Self {
+    pub fn new(dir: PathBuf, bootstrap_code_path: PathBuf, local_origin: String) -> Self {
         let client = reqwest::Client::builder()
             .timeout(BACKEND_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
@@ -186,6 +188,7 @@ impl RemoteIdentity {
         Self {
             dir,
             bootstrap_code_path,
+            local_origin,
             client,
             identity_cache: Mutex::new(None),
             backends_lock: Mutex::new(()),
@@ -249,9 +252,15 @@ impl RemoteIdentity {
             .map_err(|e| IdentityError::new("INTERNAL", format!("解析 PKCS8 私钥失败: {e}")))
     }
 
-    /// 读取已知后端清单。文件还不存在视为空表；读失败或解析失败必须报错 ——
+    /// 读取已知后端清单（对外入口，自身拿短锁）。文件还不存在视为空表；读失败或解析失败必须报错 ——
     /// 把读失败当成空表再回写，会把其余已知后端一起抹掉。
     fn read_backends(&self) -> Result<Vec<RemoteBackendEntry>, IdentityError> {
+        let _guard = self.lock_backends()?;
+        self.read_backends_unlocked()
+    }
+
+    /// 读清单本体：调用方必须已持有 `backends_lock`（写路径的「读 → 改 → 写」不能自己再抢锁）。
+    fn read_backends_unlocked(&self) -> Result<Vec<RemoteBackendEntry>, IdentityError> {
         let path = self.backends_path();
         let raw = match fs::read_to_string(&path) {
             Ok(raw) => raw,
@@ -268,16 +277,19 @@ impl RemoteIdentity {
             .map_err(|err| IdentityError::new("INTERNAL", format!("解析后端清单失败: {err}")))
     }
 
+    fn lock_backends(&self) -> Result<MutexGuard<'_, ()>, IdentityError> {
+        self.backends_lock
+            .lock()
+            .map_err(|_| IdentityError::new("INTERNAL", "后端清单锁已中毒"))
+    }
+
     /// 在锁内做一次「读 → 改 → 写」：并发进入的写路径互相排队，后写不会覆盖前写。
     fn mutate_backends<F, R>(&self, mutate: F) -> Result<R, IdentityError>
     where
         F: FnOnce(&mut Vec<RemoteBackendEntry>) -> R,
     {
-        let _guard = self
-            .backends_lock
-            .lock()
-            .map_err(|_| IdentityError::new("INTERNAL", "后端清单锁已中毒"))?;
-        let mut entries = self.read_backends()?;
+        let _guard = self.lock_backends()?;
+        let mut entries = self.read_backends_unlocked()?;
         let out = mutate(&mut entries);
         self.write_backends(&entries)?;
         Ok(out)
@@ -422,6 +434,17 @@ impl RemoteIdentity {
             .filter(|s| !s.is_empty())
     }
 
+    /// 本机接入码只交给当前档位的本机默认后端。
+    ///
+    /// <p>回环地址的任意端口都可能站着别的后端（或别人开的隧道），把一次性接入码送过去
+    /// 等于把本机接入窗口交给了对端。</p>
+    fn local_bootstrap_code(&self, base: &str) -> Option<String> {
+        if base != self.local_origin {
+            return None;
+        }
+        self.read_local_bootstrap_code()
+    }
+
     /// 获取可用凭证（若本地无缓存则自动尝试握手或本机接入码自动接入）。
     pub async fn auth_token(&self, base_url: &str) -> Option<String> {
         if let Ok(Some(entry)) = self.find_entry(base_url) {
@@ -475,11 +498,7 @@ impl RemoteIdentity {
                 // 已经接入过这台后端，只是它换了个本地隧道地址
                 Some(adopted) => adopted,
                 None => {
-                    let local_code = if is_loopback(&base) {
-                        self.read_local_bootstrap_code()
-                    } else {
-                        None
-                    };
+                    let local_code = self.local_bootstrap_code(&base);
                     let Some(code) = local_code else {
                         return Err(IdentityError::new(
                             "NOT_PAIRED",
@@ -813,13 +832,6 @@ fn normalize_base(raw: &str) -> Result<String, IdentityError> {
     Ok(parsed.origin().ascii_serialization())
 }
 
-fn is_loopback(base: &str) -> bool {
-    Url::parse(base)
-        .ok()
-        .and_then(|u| u.host_str().map(|h| matches!(h, "localhost" | "127.0.0.1" | "::1" | "[::1]")))
-        .unwrap_or(false)
-}
-
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
     let raw = fs::read_to_string(path).ok()?;
     serde_json::from_str(&raw).ok()
@@ -907,7 +919,7 @@ mod tests {
             std::process::id(),
             Utc::now().timestamp_nanos_opt().unwrap_or_default()
         ));
-        let identity = RemoteIdentity::new(dir.clone(), dir.join("bootstrap-code"));
+        let identity = RemoteIdentity::new(dir.clone(), dir.join("bootstrap-code"), default_test_origin());
         let entry = RemoteBackendEntry {
             base_url: "http://127.0.0.1:50001".to_string(),
             alias: "alt".to_string(),
@@ -945,7 +957,7 @@ mod tests {
             std::process::id(),
             Utc::now().timestamp_nanos_opt().unwrap_or_default()
         ));
-        let identity = RemoteIdentity::new(dir.clone(), dir.join("bootstrap-code"));
+        let identity = RemoteIdentity::new(dir.clone(), dir.join("bootstrap-code"), default_test_origin());
         // 还没有文件就是空表
         assert_eq!(identity.list().expect("缺失清单应该是空表").len(), 0);
 
@@ -968,7 +980,7 @@ mod tests {
             std::process::id(),
             Utc::now().timestamp_nanos_opt().unwrap_or_default()
         ));
-        let identity = RemoteIdentity::new(dir.clone(), dir.join("bootstrap-code"));
+        let identity = RemoteIdentity::new(dir.clone(), dir.join("bootstrap-code"), default_test_origin());
         let entry = RemoteBackendEntry {
             base_url: "http://127.0.0.1:50003".to_string(),
             alias: "alt".to_string(),
@@ -1007,5 +1019,31 @@ mod tests {
             clean_device_name(&"🙂".repeat(40)).map(|name| name.chars().count()),
             Some(MAX_DEVICE_NAME_CHARS)
         );
+    }
+
+    fn default_test_origin() -> String {
+        "http://localhost:8088".to_string()
+    }
+
+    #[test]
+    fn local_bootstrap_code_is_only_offered_to_the_local_default_origin() {
+        let dir = std::env::temp_dir().join(format!(
+            "lingxi-identity-bootstrap-code-test-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        fs::create_dir_all(&dir).expect("创建测试目录");
+        fs::write(dir.join("bootstrap-code"), "123456").expect("写入本机接入码");
+        let identity = RemoteIdentity::new(dir.clone(), dir.join("bootstrap-code"), default_test_origin());
+
+        assert_eq!(
+            identity.local_bootstrap_code("http://localhost:8088").as_deref(),
+            Some("123456")
+        );
+        // 回环但换了地址：可能是别人的后端或别人的隧道，接入码不能给
+        assert_eq!(identity.local_bootstrap_code("http://127.0.0.1:8088"), None);
+        assert_eq!(identity.local_bootstrap_code("http://localhost:9000"), None);
+        assert_eq!(identity.local_bootstrap_code("http://192.168.1.20:8088"), None);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

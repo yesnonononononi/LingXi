@@ -1610,6 +1610,7 @@ pub fn run() {
     let remote_identity = Arc::new(RemoteIdentity::new(
         user_data_dir.join("remote-identity"),
         bootstrap_code_path,
+        default_origin.clone(),
     ));
     let host_identity = Arc::new(HostIdentity::new());
     let file_preview = Arc::new(FilePreviewManager::new(
