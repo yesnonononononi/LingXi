@@ -46,6 +46,19 @@ public class GitRepositoryLocator {
     }
 
     /**
+     * 仓库是否已有提交（空仓库尚未产生 HEAD）。
+     *
+     * <p>没有 HEAD 时 {@code git diff HEAD}、{@code git restore --staged} 与 {@code git log}
+     * 都会失败，调用方据此选另一条命令或直接返回空结果。</p>
+     *
+     * @param repoRoot 仓库根
+     * @return 存在 HEAD 时为真
+     */
+    public boolean hasHead(Path repoRoot) {
+        return executor.execute(GitCommand.local(repoRoot, "rev-parse", "--verify", "HEAD")).isSuccess();
+    }
+
+    /**
      * 把调用方给的路径归一到仓库根内，并转成相对仓库根的 POSIX 路径。
      *
      * @param repoRoot 仓库根，由 {@link #requireRoot} 解析得到
@@ -66,6 +79,20 @@ public class GitRepositoryLocator {
             throw new ClientException("路径不能是仓库根目录: " + rawPath);
         }
         return repoRoot.relativize(resolved).toString().replace('\\', '/');
+    }
+
+    /**
+     * 把请求里的工作区目录转成存在且归一的目录。
+     *
+     * @param cwd 请求里的目录文本
+     * @return 归一后的绝对路径
+     * @throws ClientException 目录为空、不存在或不是目录
+     */
+    public static Path directoryOf(String cwd) {
+        if (cwd == null || cwd.isBlank()) {
+            throw new ClientException("缺少工作区目录");
+        }
+        return requireDirectory(Path.of(cwd));
     }
 
     /**
