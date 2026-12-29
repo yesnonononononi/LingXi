@@ -62,12 +62,6 @@ const activePopoverItem = computed<ImageReviewDraftItem | null>(() => {
   return items.value.find(item => item.id === editingId.value) ?? null;
 });
 
-const activePopoverIndex = computed(() => {
-  if (pendingItem.value) return items.value.length + 1;
-  if (!editingId.value) return 0;
-  return items.value.findIndex(item => item.id === editingId.value) + 1;
-});
-
 watch(
   () => props.open,
   opened => {
@@ -631,12 +625,7 @@ onBeforeUnmount(() => {
                     :style="popoverStyle"
                     @mousedown.stop
                   >
-                    <div class="flex items-center justify-between text-xs">
-                      <span class="inline-flex items-center justify-center h-[18px] min-w-[24px] px-1 rounded bg-lx-accent text-lx-on-accent text-[11px] font-semibold tabular-nums">
-                        {{ pad2(activePopoverIndex) }}
-                      </span>
-                      <span class="text-lx-muted">{{ pendingItem ? '添加评论' : '编辑评论' }}</span>
-                    </div>
+                    <span class="text-xs text-lx-muted">{{ pendingItem ? '添加评论' : '编辑评论' }}</span>
                     <LxInput
                       ref="textareaRef"
                       v-model="draftCommentText"
