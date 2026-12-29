@@ -9,17 +9,30 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {RemoteBackendEntry} from '../src/utils/platform';
-import {findCurrentBackend, switchRemoteBackend} from '../src/utils/remoteBackend';
+import {findCurrentBackend, switchRemoteBackend, switchToBackendEntry} from '../src/utils/remoteBackend';
 import {peekActiveBackendInstanceId, refreshActiveBackendInstanceId} from '../src/utils/activeBackend';
 
 interface Trace {
   readonly events: string[];
 }
 
+interface DesktopBridgeOptions {
+  /** 切换前已存的后端地址，即当前正在使用的那台。 */
+  apiBaseUrl?: string;
+  /** 本机后端凭证：关旧隧道要直连本机后端。 */
+  authToken?: string;
+}
+
 /** 装一个最小桌面端桥：按调用顺序记录认领、地址落盘与重载。 */
-function stubDesktop(claim: (baseUrl: string) => Promise<RemoteBackendEntry | null>): Trace {
+function stubDesktop(
+  claim: (baseUrl: string) => Promise<RemoteBackendEntry | null>,
+  options: DesktopBridgeOptions = {},
+): Trace {
   const events: string[] = [];
   const storage = new Map<string, string>();
+  if (options.apiBaseUrl) {
+    storage.set('lingxi_api_base_url', options.apiBaseUrl);
+  }
   (globalThis as unknown as {localStorage: unknown}).localStorage = {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => {
@@ -31,9 +44,12 @@ function stubDesktop(claim: (baseUrl: string) => Promise<RemoteBackendEntry | nu
     },
   };
   (globalThis as unknown as {window: unknown}).window = {
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout,
     desktopAPI: {
       defaultBackendOrigin: 'http://localhost:8088',
       claimRemoteBackend: claim,
+      authToken: async () => options.authToken ?? null,
       reloadPage: async () => {
         events.push('reload');
         return true;
@@ -143,4 +159,44 @@ test('RB-7 地址不在清单里时按 /remote/identity 认回身份', async () 
   assert.equal(await refreshActiveBackendInstanceId(entries, 'http://127.0.0.1:51099'), 'inst-b');
   assert.equal(peekActiveBackendInstanceId(), 'inst-b');
   assert.equal(probedUrl, 'http://127.0.0.1:51099/remote/identity');
+});
+
+test('RB-8 端口被别的记录占着时不算当前后端：早退按身份而不是地址', async () => {
+  const trace = stubDesktop(
+    async baseUrl => {
+      trace.events.push(`claim:${baseUrl}`);
+      return null;
+    },
+    {apiBaseUrl: 'http://127.0.0.1:51001'},
+  );
+  (globalThis as unknown as {fetch: unknown}).fetch = async () => ({
+    ok: true,
+    json: async () => ({code: 1, data: {instanceId: 'inst-b'}}),
+  });
+  await refreshActiveBackendInstanceId([], 'http://127.0.0.1:51001');
+
+  // 台账里 inst-a 的残留端口恰好等于当前地址，后端身份却是 inst-b：点它必须真的切过去
+  const result = await switchToBackendEntry({instanceId: 'inst-a', baseUrl: 'http://127.0.0.1:51001'});
+  assert.equal(result.ok, true);
+  assert.deepEqual(trace.events, [
+    'claim:http://127.0.0.1:51001',
+    'storage:http://127.0.0.1:51001',
+    'reload',
+  ]);
+});
+
+test('RB-9 切回本机默认后端时关掉旧临时 SSH 隧道', async () => {
+  const trace = stubDesktop(async () => null, {
+    apiBaseUrl: 'http://127.0.0.1:50001',
+    authToken: 'tok',
+  });
+  const requests: string[] = [];
+  (globalThis as unknown as {fetch: unknown}).fetch = async (url: string, init?: {method?: string}) => {
+    requests.push(`${init?.method ?? 'GET'} ${url}`);
+    return {ok: true, status: 200};
+  };
+
+  await switchRemoteBackend('');
+  assert.deepEqual(requests, ['DELETE http://localhost:8088/ssh/remote/tunnel']);
+  assert.deepEqual(trace.events, ['reload']);
 });

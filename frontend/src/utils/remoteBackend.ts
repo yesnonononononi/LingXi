@@ -6,6 +6,7 @@
  */
 import {dismiss, toast} from '../composables/useToast';
 import {t} from '../i18n';
+import {peekActiveBackendInstanceId} from './activeBackend';
 import {isDesktopApp, resolveBackendOrigin, setApiBaseUrl} from './apiConfig';
 import {resetApiToken} from './apiToken';
 import {reloadPage, type RemoteBackendEntry} from './platform';
@@ -50,10 +51,32 @@ export function isCurrentBackend(
   return normalizeBaseUrl(entry.baseUrl) === normalizeBaseUrl(currentBaseUrl);
 }
 
+/** 当前档位的本机默认后端 origin；非桌面端为空串。 */
+function localBackendOrigin(): string {
+  return isDesktopApp() ? (window.desktopAPI?.defaultBackendOrigin ?? '') : '';
+}
+
 /** 该地址是否就是当前档位的本机默认后端。 */
 export function isLocalBackendOrigin(baseUrl = resolveBackendOrigin()): boolean {
-  const localOrigin = isDesktopApp() ? (window.desktopAPI?.defaultBackendOrigin ?? '') : '';
+  const localOrigin = localBackendOrigin();
   return Boolean(localOrigin) && normalizeBaseUrl(baseUrl) === normalizeBaseUrl(localOrigin);
+}
+
+/**
+ * 某条记录是否就是当前正在使用的后端。
+ *
+ * <p>解析出当前后端身份时只认身份：本地转发端口会被别的隧道复用，地址相同不等于同一台；
+ * 拿不到身份时才退回按地址匹配。</p>
+ */
+export function isCurrentBackendEntry(
+  entry: Pick<RemoteBackendEntry, 'instanceId' | 'baseUrl'>,
+  currentBaseUrl = resolveBackendOrigin(),
+): boolean {
+  const activeInstanceId = peekActiveBackendInstanceId();
+  if (activeInstanceId) {
+    return entry.instanceId === activeInstanceId;
+  }
+  return isCurrentBackend(entry, currentBaseUrl);
 }
 
 /**
@@ -85,7 +108,7 @@ export function resolveBackendDisplayName(
     return alias;
   }
   // 本机后端没有自定义别名：文案不写死在主进程，由调用方按当前语言给出
-  const localOrigin = isDesktopApp() ? (window.desktopAPI?.defaultBackendOrigin ?? '') : '';
+  const localOrigin = localBackendOrigin();
   if (localOrigin && normalizeBaseUrl(entry.baseUrl) === normalizeBaseUrl(localOrigin)) {
     return localLabel;
   }
@@ -108,6 +131,11 @@ export async function switchRemoteBackend(baseUrl: string): Promise<void> {
   }
 }
 
+/** 切换目标的真实 origin：空串表示回到当前档位的本机默认后端。 */
+function resolveSwitchTarget(baseUrl: string): string {
+  return normalizeBaseUrl(baseUrl) || localBackendOrigin();
+}
+
 /**
  * 真正执行一次切换：认领地址 → 写地址 → 清内存凭证 → 重载；并发判据由调用方持有。
  *
@@ -124,6 +152,11 @@ export async function switchRemoteBackend(baseUrl: string): Promise<void> {
  */
 async function applyBackendSwitch(baseUrl: string): Promise<void> {
   await claimBackendOrigin(baseUrl);
+  // 离开远端回到本机默认后端：宿主持有的临时 SSH 隧道再没有人用，切走前顺手关掉（失败不阻塞切换）
+  const leavingRemote = !isLocalBackendOrigin();
+  if (leavingRemote && isLocalBackendOrigin(resolveSwitchTarget(baseUrl))) {
+    await closeRemoteTunnelsViaLocalBackend();
+  }
   setApiBaseUrl(baseUrl);
   resetApiToken();
   void reloadPage();
@@ -156,7 +189,7 @@ async function isBackendReady(baseUrl: string): Promise<boolean> {
 
 /**
  * 统一的后端切换入口（SSH 来源直接读取主进程真源字段）：
- * - 切回本机默认后端时 best-effort 关闭旧临时 SSH 隧道；
+ * - 「就是当前这台」按身份判定，拿不到身份才退回地址；
  * - 切换到带 {@code sshTarget} 的远端且旧隧道端口不可达时，经本机后端按需临时建立新隧道后再切换。
  */
 export async function switchToBackendEntry(
@@ -168,10 +201,9 @@ export async function switchToBackendEntry(
   try {
     const isLocalTarget = isLocalBackendOrigin(entry.baseUrl);
     if (isLocalTarget) {
-      if (isCurrentBackend(entry)) {
+      if (isCurrentBackendEntry(entry)) {
         return {ok: true};
       }
-      await closeRemoteTunnelsViaLocalBackend();
       await applyBackendSwitch(entry.baseUrl);
       return {ok: true};
     }
@@ -179,7 +211,7 @@ export async function switchToBackendEntry(
     const sshTarget = entry.sshTarget?.trim();
     if (sshTarget) {
       if (await isBackendReady(entry.baseUrl)) {
-        if (isCurrentBackend(entry)) {
+        if (isCurrentBackendEntry(entry)) {
           return {ok: true};
         }
         await applyBackendSwitch(entry.baseUrl);
@@ -205,7 +237,7 @@ export async function switchToBackendEntry(
       return {ok: true};
     }
 
-    if (isCurrentBackend(entry)) {
+    if (isCurrentBackendEntry(entry)) {
       return {ok: true};
     }
     await applyBackendSwitch(entry.baseUrl);

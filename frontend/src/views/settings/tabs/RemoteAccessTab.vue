@@ -22,17 +22,13 @@ import {isOk} from '../../../utils/api';
 import {type RemoteBackendEntry} from '../../../utils/platform';
 import {describeBackendIpcError} from '../../../composables/useRemotePairing';
 import {
-  isCurrentBackend,
+  isCurrentBackendEntry,
   listRemoteBackends,
   resolveBackendDisplayName,
   switchBackendWithFeedback,
   switchRemoteBackend,
 } from '../../../utils/remoteBackend';
-import {
-  clearActiveBackendInstanceId,
-  peekActiveBackendInstanceId,
-  refreshActiveBackendInstanceId,
-} from '../../../utils/activeBackend';
+import {clearActiveBackendInstanceId, refreshActiveBackendInstanceId} from '../../../utils/activeBackend';
 import type {Result} from '../../../services/types';
 import {toast} from '../../../composables/useToast';
 
@@ -175,10 +171,9 @@ async function refreshBackends(): Promise<void> {
   void refreshActiveBackendInstanceId(backends.value, currentBaseUrl.value);
 }
 
-/** 某条记录是否正在使用：解析出后端身份就认身份，没解析出来才退回按地址。 */
+/** 某条记录是否正在使用。 */
 function isActiveEntry(entry: RemoteBackendEntry): boolean {
-  const activeId = peekActiveBackendInstanceId();
-  return activeId ? entry.instanceId === activeId : isCurrentBackend(entry, currentBaseUrl.value);
+  return isCurrentBackendEntry(entry, currentBaseUrl.value);
 }
 
 /** 用接入码接入一台后端；后端身份不符时主进程会明确报错，这里原样展示。 */
