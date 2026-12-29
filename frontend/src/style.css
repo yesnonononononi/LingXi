@@ -59,6 +59,8 @@
   --color-lx-info: var(--lx-info);
   --color-lx-info-hover: var(--lx-info-hover);
   --color-lx-info-soft: var(--lx-info-soft);
+  --color-lx-link: var(--lx-link);
+  --color-lx-link-hover: var(--lx-link-hover);
   --color-lx-success: var(--lx-success);
   --color-lx-success-hover: var(--lx-success-hover);
   --color-lx-success-soft: var(--lx-success-soft);

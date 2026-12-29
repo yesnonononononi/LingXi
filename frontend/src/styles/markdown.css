@@ -240,15 +240,20 @@
   margin: 1.5rem 0;
 }
 
-/* Links */
+/* Links
+ *
+ * 颜色走 --lx-link 而不是 --lx-accent：黑白主题里 accent 是纯白（暗色）/ 近黑（亮色），
+ * 链接用 accent 会和正文同色，看不出这是能点的。link 是独立的语义色（淡蓝），
+ * 亮色用同色相深一档，保住白底上的对比度。
+ */
 .markdown-body a {
-  color: var(--lx-accent);
+  color: var(--lx-link);
   text-decoration: underline;
   text-underline-offset: 2px;
   transition: color 0.15s ease;
 }
 .markdown-body a:hover {
-  color: var(--lx-accent-hover);
+  color: var(--lx-link-hover);
 }
 
 /*

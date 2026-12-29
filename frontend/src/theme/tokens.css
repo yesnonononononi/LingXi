@@ -56,6 +56,8 @@
   --lx-info: #d4d4d8;
   --lx-info-hover: #e4e4e7;
   --lx-info-soft: rgba(255, 255, 255, 0.10);
+  --lx-link: #79c0ff;
+  --lx-link-hover: #a5d6ff;
   --lx-success: #22c55e;
   --lx-success-hover: #4ade80;
   --lx-success-soft: rgba(34, 197, 94, 0.12);
@@ -182,6 +184,8 @@ html[data-theme="light"] {
   --lx-info: #525252;
   --lx-info-hover: #3f3f46;
   --lx-info-soft: rgba(0, 0, 0, 0.06);
+  --lx-link: #0969da;
+  --lx-link-hover: #218bff;
   --lx-success: #16a34a;
   --lx-success-hover: #15803d;
   --lx-success-soft: rgba(22, 163, 74, 0.10);

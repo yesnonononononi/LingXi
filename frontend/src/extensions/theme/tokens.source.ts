@@ -70,6 +70,8 @@ export const THEME_TOKEN_SOURCE: readonly ThemeTokenSourceEntry[] = Object.freez
   { name: 'info', group: 'status', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-info', dark: '#d4d4d8', light: '#525252', comment: '信息态（黑白主题下退为中性灰，靠层级而非色相区分）' },
   { name: 'info-hover', group: 'status', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-info-hover', dark: '#e4e4e7', light: '#3f3f46', comment: '信息态悬停' },
   { name: 'info-soft', group: 'status', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-info-soft', dark: 'rgba(255, 255, 255, 0.10)', light: 'rgba(0, 0, 0, 0.06)', comment: '信息态柔和底' },
+  { name: 'link', group: 'status', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-link', dark: '#79c0ff', light: '#0969da', comment: '超链接文字（淡蓝：黑白主题里 accent 是纯白/近黑，链接用它就跟正文一个颜色、失去「可点」提示，故独立成一枚语义色；亮色用同色相的深一档保证白底对比度）' },
+  { name: 'link-hover', group: 'status', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-link-hover', dark: '#a5d6ff', light: '#218bff', comment: '超链接悬停（暗色提亮、亮色加深的同一色相）' },
   { name: 'success', group: 'status', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-success', dark: '#22c55e', light: '#16a34a', comment: '成功态' },
   { name: 'success-hover', group: 'status', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-success-hover', dark: '#4ade80', light: '#15803d', comment: '成功态悬停' },
   { name: 'success-soft', group: 'status', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-success-soft', dark: 'rgba(34, 197, 94, 0.12)', light: 'rgba(22, 163, 74, 0.10)', comment: '成功态柔和底' },
