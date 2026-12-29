@@ -91,15 +91,16 @@ export async function switchRemoteBackend(baseUrl: string): Promise<void> {
 }
 
 /**
- * 让主进程认领该地址：按地址取一次凭证。
+ * 让主进程认领该地址：地址未记在 {@code backends.json} 时，主进程会先向后端核对实例标识与指纹，
+ * 命中同一条记录后把它的 baseUrl 刷成新地址。
  *
- * <p>地址未记在 {@code backends.json} 时，主进程会先向后端核对实例标识与指纹，
- * 命中同一条记录后把它的 baseUrl 刷成新地址；已记录过的地址是纯本地读，不产生网络往返。</p>
+ * <p>认领只做身份核对与刷地址，不取凭证、不握手，也不再往远端送本机接入码；超时 3s，
+ * 等不到或失败都直接放过，由后续的切换照常进行。</p>
  */
 async function claimBackendOrigin(baseUrl: string): Promise<void> {
-  const authToken = isDesktopApp() ? window.desktopAPI?.authToken : undefined;
-  if (!authToken) return;
-  await authToken(baseUrl).catch(() => null);
+  const claim = isDesktopApp() ? window.desktopAPI?.claimRemoteBackend : undefined;
+  if (!claim) return;
+  await claim(baseUrl).catch(() => null);
 }
 
 async function isBackendReady(baseUrl: string): Promise<boolean> {

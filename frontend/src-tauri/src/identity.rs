@@ -20,6 +20,10 @@ const BACKENDS_FILE: &str = "backends.json";
 const TOKEN_DIR: &str = "tokens";
 const RENEW_MARGIN_SECS: i64 = 60;
 const BACKEND_HOST_ID_TTL: Duration = Duration::from_secs(30);
+/// 常规后端请求超时。
+const BACKEND_TIMEOUT: Duration = Duration::from_secs(15);
+/// 认领地址的超时：认领只是切换地址前的补充动作，等不到就照常切换。
+const CLAIM_TIMEOUT: Duration = Duration::from_secs(3);
 const IDENTITY_CHANGED_MSG: &str = "后端身份已变化（实例标识或签署密钥指纹不符），可能是后端被重建，也可能是有人在冒充。确认无误后请删除该后端的记录并重新接入。";
 /// 设备展示名上限：与后端 `RemoteDeviceService.normalizeName` 同口径（32 个字符，按 Unicode 码点计）。
 const MAX_DEVICE_NAME_CHARS: usize = 32;
@@ -171,7 +175,7 @@ pub struct RemoteIdentity {
 impl RemoteIdentity {
     pub fn new(dir: PathBuf, bootstrap_code_path: PathBuf) -> Self {
         let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(15))
+            .timeout(BACKEND_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .expect("构建 HTTP 客户端失败");
@@ -315,10 +319,20 @@ impl RemoteIdentity {
         url: &str,
         body: Option<serde_json::Value>,
     ) -> Result<T, IdentityError> {
+        self.call_json_with_timeout(url, body, BACKEND_TIMEOUT).await
+    }
+
+    async fn call_json_with_timeout<T: serde::de::DeserializeOwned>(
+        &self,
+        url: &str,
+        body: Option<serde_json::Value>,
+        timeout: Duration,
+    ) -> Result<T, IdentityError> {
         let req = match body {
             Some(json_body) => self.client.post(url).json(&json_body),
             None => self.client.get(url),
-        };
+        }
+        .timeout(timeout);
         let resp = req
             .send()
             .await
@@ -357,9 +371,10 @@ impl RemoteIdentity {
         &self,
         base: &str,
         expected: Option<&RemoteBackendEntry>,
+        timeout: Duration,
     ) -> Result<RemoteIdentityResp, IdentityError> {
         let remote: RemoteIdentityResp = self
-            .call_json(&format!("{base}/remote/identity"), None)
+            .call_json_with_timeout(&format!("{base}/remote/identity"), None, timeout)
             .await?;
         if let Some(exp) = expected {
             ensure_identity_matches(&remote, exp)?;
@@ -384,6 +399,23 @@ impl RemoteIdentity {
         self.ensure_token(base_url, false).await.ok()
     }
 
+    /// 认领地址：核对后端身份后，把已知后端记录里那台的 baseUrl 刷成新地址。
+    ///
+    /// <p>只做「问一次身份 + 刷地址」：不取凭证、不握手、不动本机接入码。认领是切换地址前的
+    /// 补充动作，超时或失败一律返回 {@code None}，由调用方照常切换。</p>
+    pub async fn claim_backend(&self, base_url: &str) -> Option<RemoteBackendEntry> {
+        let base = normalize_base(base_url).ok()?;
+        match self.find_entry(&base) {
+            Ok(Some(entry)) => Some(entry),
+            Ok(None) => self
+                .adopt_known_backend(&base, CLAIM_TIMEOUT)
+                .await
+                .ok()
+                .flatten(),
+            Err(_) => None,
+        }
+    }
+
     /// 强制续期并返回 `{token, failure}`（跨 IPC 保留机器可读错误码）。
     pub async fn renew_token(&self, base_url: &str) -> RemoteAuthRenewal {
         // 握手成功后再覆盖本地缓存，避免后端短暂 5xx 或断网时误删仍有效的 token
@@ -406,7 +438,7 @@ impl RemoteIdentity {
         let base = normalize_base(base_url)?;
         let entry = match self.find_entry(&base)? {
             Some(e) => e,
-            None => match self.adopt_known_backend(&base).await? {
+            None => match self.adopt_known_backend(&base, BACKEND_TIMEOUT).await? {
                 // 已经接入过这台后端，只是它换了个本地隧道地址
                 Some(adopted) => adopted,
                 None => {
@@ -449,8 +481,12 @@ impl RemoteIdentity {
     }
 
     /// 地址没记录时先问后端身份：同一 instanceId 已经有记录就先核对指纹，一致才把它的 baseUrl 刷成新地址，否则返回空。
-    async fn adopt_known_backend(&self, base: &str) -> Result<Option<RemoteBackendEntry>, IdentityError> {
-        let remote = self.verify_backend(base, None).await?;
+    async fn adopt_known_backend(
+        &self,
+        base: &str,
+        timeout: Duration,
+    ) -> Result<Option<RemoteBackendEntry>, IdentityError> {
+        let remote = self.verify_backend(base, None, timeout).await?;
         let Some(previous) = self.find_entry_by_instance(&remote.instance_id)? else {
             return Ok(None);
         };
@@ -460,7 +496,7 @@ impl RemoteIdentity {
 
     /// 用设备私钥对挑战串签名换一张令牌（设备必须已登记）。
     async fn handshake(&self, base: &str, entry: &RemoteBackendEntry) -> Result<String, IdentityError> {
-        self.verify_backend(base, Some(entry)).await?;
+        self.verify_backend(base, Some(entry), BACKEND_TIMEOUT).await?;
         let challenge: ChallengeResp = self
             .call_json(
                 &format!("{base}/remote/auth/challenge"),
@@ -501,10 +537,10 @@ impl RemoteIdentity {
         // 已有记录时按记录校验身份；地址变了时 adopt_known_backend 已拉过并核对 /remote/identity，避免重复请求
         match self.find_entry(&base)? {
             Some(entry) => {
-                self.verify_backend(&base, Some(&entry)).await?;
+                self.verify_backend(&base, Some(&entry), BACKEND_TIMEOUT).await?;
             }
             None => {
-                self.adopt_known_backend(&base).await?;
+                self.adopt_known_backend(&base, BACKEND_TIMEOUT).await?;
             }
         }
 
@@ -852,6 +888,39 @@ mod tests {
             Some("C:/Users/me/.ssh/config")
         );
         assert_eq!(updated.ssh_profile.as_deref(), Some("default"));
+    }
+
+    #[test]
+    fn claim_backend_returns_recorded_entry_without_network() {
+        let dir = std::env::temp_dir().join(format!(
+            "lingxi-identity-claim-test-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        let identity = RemoteIdentity::new(dir.clone(), dir.join("bootstrap-code"));
+        let entry = RemoteBackendEntry {
+            base_url: "http://127.0.0.1:50003".to_string(),
+            alias: "alt".to_string(),
+            instance_id: "inst-claim".to_string(),
+            fingerprint: "SHA256:claim".to_string(),
+            device_id: "dev-claim".to_string(),
+            device_name: "alt".to_string(),
+            kind: "DESKTOP".to_string(),
+            device_fingerprint: None,
+            added_at: None,
+            has_token: Some(true),
+            ssh_target: Some("alt".to_string()),
+            ssh_config_path: None,
+            ssh_profile: None,
+        };
+        identity.write_backends(&[entry]).expect("写入初始后端清单");
+
+        let claimed = tauri::async_runtime::block_on(identity.claim_backend("http://127.0.0.1:50003"))
+            .expect("已记录的地址必须能认领到记录");
+        assert_eq!(claimed.instance_id, "inst-claim");
+        assert_eq!(claimed.ssh_target.as_deref(), Some("alt"));
+        assert!(tauri::async_runtime::block_on(identity.claim_backend("not-a-url")).is_none());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

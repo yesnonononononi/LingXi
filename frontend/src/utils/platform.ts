@@ -282,6 +282,12 @@ export interface DesktopAPI {
   authToken?: (baseUrl: string) => Promise<string | null>;
   /** 强制重新握手换一张凭证；失败原因（NOT_PAIRED / IDENTITY_CHANGED 等）随结果回传。 */
   renewRemoteToken?: (baseUrl: string) => Promise<RemoteAuthRenewal>;
+  /**
+   * 认领地址：核对后端身份后刷新已知后端记录里那台的 baseUrl（地址未记录时才会问到后端）。
+   *
+   * <p>只做身份核对与刷地址，不取凭证、不握手；没命中记录或后端不可达返回 null。</p>
+   */
+  claimRemoteBackend?: (baseUrl: string) => Promise<RemoteBackendEntry | null>;
   /** 已知后端清单。 */
   listRemoteBackends?: () => Promise<RemoteBackendEntry[]>;
   /** 用一次性接入码接入一台后端。 */

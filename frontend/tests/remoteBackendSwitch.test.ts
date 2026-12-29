@@ -8,6 +8,7 @@
 
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import type {RemoteBackendEntry} from '../src/utils/platform';
 import {switchRemoteBackend} from '../src/utils/remoteBackend';
 
 interface Trace {
@@ -15,7 +16,7 @@ interface Trace {
 }
 
 /** 装一个最小桌面端桥：按调用顺序记录认领、地址落盘与重载。 */
-function stubDesktop(authToken: (baseUrl: string) => Promise<string | null>): Trace {
+function stubDesktop(claim: (baseUrl: string) => Promise<RemoteBackendEntry | null>): Trace {
   const events: string[] = [];
   const storage = new Map<string, string>();
   (globalThis as unknown as {localStorage: unknown}).localStorage = {
@@ -31,7 +32,7 @@ function stubDesktop(authToken: (baseUrl: string) => Promise<string | null>): Tr
   (globalThis as unknown as {window: unknown}).window = {
     desktopAPI: {
       defaultBackendOrigin: 'http://localhost:8088',
-      authToken,
+      claimRemoteBackend: claim,
       reloadPage: async () => {
         events.push('reload');
         return true;
@@ -46,7 +47,7 @@ test('RB-1 先认领新地址，再翻地址并重载', async () => {
     // 认领是跨进程往返：必须真的让出异步，丢了 await 的 fire-and-forget 才会把事件顺序暴露出来
     await new Promise(resolve => setTimeout(resolve, 0));
     trace.events.push(`claim:${baseUrl}`);
-    return 'tok';
+    return null;
   });
   await switchRemoteBackend('http://127.0.0.1:50001');
   assert.deepEqual(trace.events, [

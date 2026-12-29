@@ -462,6 +462,16 @@ async fn remote_auth_renew(
 }
 
 #[tauri::command]
+async fn remote_claim_backend(
+    webview: Webview,
+    state: State<'_, AppState>,
+    base_url: String,
+) -> Result<Option<RemoteBackendEntry>, String> {
+    ensure_main(&webview)?;
+    Ok(state.remote_identity.claim_backend(&base_url).await)
+}
+
+#[tauri::command]
 fn remote_backends(
     webview: Webview,
     state: State<'_, AppState>,
@@ -1790,6 +1800,7 @@ pub fn run() {
             backend_open_log_dir,
             remote_auth_token,
             remote_auth_renew,
+            remote_claim_backend,
             remote_backends,
             remote_bootstrap,
             remote_backends_remove,

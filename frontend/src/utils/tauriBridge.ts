@@ -74,6 +74,7 @@ export const SHELL_CMD = {
   backendOpenLogDir: 'backend_open_log_dir',
   remoteAuthToken: 'remote_auth_token',
   remoteAuthRenew: 'remote_auth_renew',
+  remoteClaimBackend: 'remote_claim_backend',
   remoteBackends: 'remote_backends',
   remoteBootstrap: 'remote_bootstrap',
   remoteBackendsRemove: 'remote_backends_remove',
@@ -393,6 +394,8 @@ export function installTauriMainBridge(): void {
     onFileDrop: (callback) => subscribeTauriEvent<FileDropEvent>('file-drop', callback),
     authToken: (baseUrl: string) => invoke<string | null>(SHELL_CMD.remoteAuthToken, {baseUrl}),
     renewRemoteToken: (baseUrl: string) => invoke<RemoteAuthRenewal>(SHELL_CMD.remoteAuthRenew, {baseUrl}),
+    claimRemoteBackend: (baseUrl: string) =>
+      invoke<RemoteBackendEntry | null>(SHELL_CMD.remoteClaimBackend, {baseUrl}),
     listRemoteBackends: () => invoke<RemoteBackendEntry[]>(SHELL_CMD.remoteBackends),
     bootstrapRemote: (request: RemoteBootstrapRequest) =>
       invoke<RemoteBackendEntry>(SHELL_CMD.remoteBootstrap, {request}),
