@@ -37,7 +37,7 @@
 
 | 端点 | 说明 |
 |---|---|
-| `GET /remote/identity` | 后端 `{instanceId, fingerprint}`；客户端接入前核对身份 |
+| `GET /remote/identity` | 后端 `{instanceId, fingerprint, hostId, appVersion, protocolVersion}`；客户端据此核对身份（`hostId` 用于同机判定，见 §10） |
 | `POST /remote/bootstrap` | `{code, deviceName, kind, publicKey}` → `{instanceId, fingerprint, deviceId, token, ...}` |
 | `POST /remote/auth/challenge` | `{deviceId}` → 一次性挑战串（默认 60 秒有效） |
 | `POST /remote/auth/token` | `{deviceId, challenge, signature}` → 新令牌（签名原文见 §3.1） |
@@ -50,6 +50,8 @@
 | `GET /remote/pairing/devices` | 设备台账，桌面端排第一 |
 | `DELETE /remote/pairing/devices/{id}` | 撤销；**撤销当前设备被拒绝**（否则本客户端立刻失去资格且无处自救） |
 | `POST /remote/ws-ticket` | `{scope}`（`terminal` / `agent`）→ 一次性短命票据（默认 30 秒），供浏览器 WebSocket 升级握手（`?ws_ticket=...`）原子消费，避免长命 Bearer 令牌进入 URL 查询串 |
+| `POST /ssh/remote/tunnel` | `{target, configPath?, profile?}` → 经宿主后端按需开一条通往远端既有后端的临时 SSH 隧道，返回 `{target, baseUrl, instanceId, fingerprint, appVersion, protocolVersion, failure}` |
+| `DELETE /ssh/remote/tunnel` | 关闭宿主持有的全部临时 SSH 隧道 |
 
 **握手只做一次，不做每请求签名**：令牌默认 24 小时有效，到期由客户端用私钥重新换一张。
 私钥在手，续期零成本，所以长有效期没有收益，只有泄露窗口。
@@ -102,8 +104,12 @@ lingxi-auth-v1\n{instanceId}\n{后端签署密钥指纹}\n{deviceId}\n{challenge
 | 路径 | 作用 |
 |---|---|
 | `identity.json` | 本机唯一的 Ed25519 私钥（所有后端共用；后端用 deviceId 区分身份） |
-| `backends.json` | 已知后端清单：`baseUrl` / `alias` / `instanceId` / `fingerprint` / `deviceId` |
+| `backends.json` | 已知后端清单：`baseUrl` / `alias` / `instanceId` / `fingerprint` / `deviceId` / `deviceName` / `kind` / `deviceFingerprint` / `addedAt` / `hasToken` / `sshTarget` / `sshConfigPath` / `sshProfile` |
 | `tokens/<instanceId>.json` | 每台后端一份短期凭证，**互不混用** |
+
+`sshTarget` 是经 SSH 隧道接入时的主机目标（config 别名或 `[user@]host[:port]`），`sshConfigPath` 是可选的自定义 ssh config，
+`sshProfile` 是远端安装根下的实例名；三者由宿主维护、渲染层只读，重新配对时按字段各自继承。
+`hasToken` 在每次读取清单时按凭证是否仍有效现算。
 
 `alias` 是本机后端列表的显示名，不上报后端；`deviceName` 是后端设备台账里的展示名。
 设备名上限 32 个字符（按 Unicode 码点计），由宿主统一清洗与截断：用户填的优先，没填取本机主机名。
@@ -112,6 +118,25 @@ lingxi-auth-v1\n{instanceId}\n{后端签署密钥指纹}\n{deviceId}\n{challenge
 按地址索引的凭证一旦地址变了就全部失联。
 
 私钥只在 Tauri Rust 宿主进程，渲染层只能通过 IPC 拿到某台后端的凭证。
+
+首启没有凭证时，只有地址**正是当前档位的本机默认后端**（`default_backend_origin()`：安装版 `http://localhost:8088`，
+开发版 `http://localhost:8089`）才读状态目录里的 `bootstrap-code` 自动接入（一次）；回环地址的其它端口可能是别的后端或别人的隧道，
+一律走 `NOT_PAIRED` → 重新接入弹窗要接入码。
+
+### 5.1 切换后端与认领地址
+
+切换后端（左上角菜单、设置页、SSH 弹窗、通用设置改址）全部走 `utils/remoteBackend.ts` 一条链路，
+同一时刻只放行一次切换。顺序是**让宿主认领地址 → 写地址 → 清内存凭证 → 重载页面**：
+
+- 认领走宿主命令 `remote_claim_backend`（前端 `desktopAPI.claimRemoteBackend`，超时 3s）：地址未记在清单里时
+  宿主要先问一次 `GET /remote/identity`，`instanceId` 命中已有记录且指纹一致才把该记录的 `baseUrl` 刷成新地址。
+  认领不取凭证、不握手、不送本机接入码；超时或失败一律放过，由后续切换照常进行。
+- 不先认领就重载，首帧读到的清单还是旧隧道端口，当前后端匹配落空会被展示成「本机桌面端」。
+- 离开远端回到本机默认后端时，顺手 `DELETE /ssh/remote/tunnel` 关掉宿主持有的临时 SSH 隧道（失败不阻塞切换）。
+
+当前后端是「哪一台」按 `instanceId` 认（`utils/activeBackend.ts`）：清单里地址命中就取那条记录的 `instanceId`，
+否则问一次匿名的 `GET /remote/identity`；身份只在运行时解析、不落 `localStorage`。
+解析不到时才退回按地址匹配 —— 本地转发端口会被别的隧道复用，地址相同不等于同一台。
 
 ## 6. 失效与恢复
 
@@ -173,7 +198,7 @@ lingxi-auth-v1\n{instanceId}\n{后端签署密钥指纹}\n{deviceId}\n{challenge
 WS 握手被拒时返回 **401**：绕过过滤器或关闭接入层时，浏览器只会看响应行，
 200 会被当成「连上了又立刻断」，而客户端据此无法区分「凭证失效」与「服务异常」。
 
-## 9. 请求侧改动面
+## 9. 客户端改动面
 
 | 位置 | 改动 |
 |---|---|
@@ -181,8 +206,10 @@ WS 握手被拒时返回 **401**：绕过过滤器或关闭接入层时，浏览
 | `services/agent.ts` | 下发 / 重发 / 会话事件流三条原生 fetch 加头 |
 | `services/applicationEventStream.ts` | 应用事件流加头 |
 | `services/draft.ts` | 关闭前落盘草稿加头；草稿图片 URL 追加 `access_token` |
-| `utils/apiToken.ts` | 按「后端真实 origin」取凭证（不是请求基址）；401 时触发一次重新握手再重放 |
+| `utils/apiToken.ts` | 按「后端真实 origin」取凭证（不是请求基址）；401 时触发一次重新握手再重放。`authFetchFor(origin, ...)` 面向指定后端取凭证且不读写当前活跃后端的凭证槽位（当前连着远端隧道时向本机后端发控制请求就靠它），也不触发重新接入弹窗 |
 | `utils/apiConfig.ts` | `resolveBackendOrigin()`：凭证寻址、「当前后端」判定与宿主直连请求统一按它记账；开发态请求基址是空串（走 Vite 代理），默认 origin 由 Tauri 宿主单点给出（`src-tauri/src/backend.rs` 的 `default_backend_origin()` → `tauriBridge` `defaultBackendOrigin`） |
+| `utils/remoteBackend.ts` | 统一的后端切换入口：认领地址 → 写地址 → 清凭证 → 重载；切回本机默认后端时关闭临时 SSH 隧道；并发只放行一次切换 |
+| `utils/activeBackend.ts` | 当前后端身份（`instanceId`）的运行时解析，供列表与菜单判定「正在使用」 |
 | `composables/useRemotePairing.ts` | 401 自愈失败后的重新接入弹窗：删旧记录、提交接入码、成功后重载 |
 
 ## 10. 已知边界
