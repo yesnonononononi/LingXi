@@ -24,14 +24,14 @@
 
 .lx-sweep-text {
   /* 四段式渐变：常态色 → 光带平台 → 常态色。首尾同色，平铺移动时不会出现色块接缝。
-     背景宽 2 倍容器宽，故 45%~55% 的光带 ≈ 文字宽度的两成（其中 48%~52% 为满高光）：
-     够宽到看得出是道光扫过，又不至于像整行变亮。 */
+     光带占背景 20%（≈ 文字宽度的四成），其中 47%~53% 是满高光：早先 45%/50%/55% 的单峰
+     只让一个字发亮，一晃而过时会被读成字体糊了一下；敛开成宽光带才看得出是道光扫过。 */
   background-image: linear-gradient(
     90deg,
-    var(--lx-text-muted) 45%,
-    var(--lx-text-primary) 48%,
-    var(--lx-text-primary) 52%,
-    var(--lx-text-muted) 55%
+    var(--lx-text-muted) 40%,
+    var(--lx-text-primary) 47%,
+    var(--lx-text-primary) 53%,
+    var(--lx-text-muted) 60%
   );
   background-size: 200% 100%;
   background-repeat: repeat;
