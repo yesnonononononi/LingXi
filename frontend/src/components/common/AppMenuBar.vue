@@ -22,6 +22,7 @@ defineProps<{
       :label="group.label"
       trigger-variant="text"
       align="start"
+      @open="group.onOpen?.()"
     >
       <template #trigger>{{ group.label }}</template>
     </ActionMenu>
