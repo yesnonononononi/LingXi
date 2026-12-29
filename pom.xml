@@ -52,7 +52,7 @@
         <!-- 与 Apache MINA SSHD 2.21.0 对齐，用于开启 ssh-ed25519 主机密钥协商与现代私钥解析。 -->
         <bouncycastle.version>1.87</bouncycastle.version>
         <lingxi-starter>1.1.9</lingxi-starter>
-        <ddd-starter>1.1.0</ddd-starter>
+        <ddd-starter>1.2.0</ddd-starter>
         <!-- 变异测试（Pitest）：用法与结果解读见 docs/mutation-testing.md -->
         <pitest.version>1.21.1</pitest.version>
         <!-- 覆盖率（JaCoCo）：`mvn -o test` 结束即出报告，报告目录 target/jacoco-report -->
