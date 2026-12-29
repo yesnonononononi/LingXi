@@ -115,6 +115,31 @@
   flex-shrink: 0;
 }
 
+.input {
+  display: block;
+  margin-top: 8px;
+  inline-size: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--lx-border-subtle);
+  border-radius: 6px;
+  background: var(--lx-surface);
+  color: var(--lx-text-primary);
+  font-family: inherit;
+  font-size: var(--lx-font-size-md, 12px);
+  outline: none;
+}
+
+.input:focus-visible {
+  border-color: var(--lx-accent);
+  box-shadow: var(--lx-ring);
+}
+
+.input:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .primaryBtn {
   display: inline-flex;
   align-items: center;

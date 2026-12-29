@@ -1,19 +1,25 @@
 /**
- * 设置页「版本控制」Tab 内的 Git 运行时管理卡片。
+ * 设置页「版本控制」Tab：Git 运行时管理卡片与工作树目录设置卡片。
  *
- * <p>状态机与轮询口径对标宿主 Node 运行时卡片：进入页面读取状态快照，
- * {@code status === 'DOWNLOADING'} 时按 1000ms 间隔轮询，组件卸载或插件停用时立即停止轮询；
+ * <p>运行时状态机与轮询口径对标宿主 Node 运行时卡片：进入页面读取状态快照，
+ * {@code status === 'DOWNLOADING'} 时按 1000ms 间隔轮询，组件卸载或插件停用后立即停止轮询；
  * 装卸动作互斥并在途禁用全部按钮，接口错误直接展示在卡片内部。</p>
+ *
+ * <p>工作树目录直接读写宿主设置行的 {@code git.worktreePath}：输入为空时保存即回到默认目录。
+ * 新建工作树的落点（目录名与时间后缀）由后端生成，此处只决定根目录。</p>
  */
 import {computed, defineComponent, h, onBeforeUnmount, onMounted, ref} from 'vue';
 import styles from './runtime.module.css';
 import {
   cancelGitRuntimeDownload,
   fetchGitRuntime,
+  fetchWorktreeSettings,
   formatBytes,
+  saveWorktreePath,
   startGitRuntimeDownload,
   uninstallGitRuntime,
   type GitRuntimeVO,
+  type GitWorktreeSettings,
   type PluginApiResult,
   type PluginBackendApi,
 } from './api';
@@ -75,6 +81,10 @@ export function createGitSettingsComponent(api: PluginBackendApi | undefined, li
       const initialLoading = ref(true);
       const busy = ref(false);
       const requestError = ref('');
+      const worktreePath = ref('');
+      const worktreeDraft = ref('');
+      const worktreeBusy = ref(false);
+      const worktreeError = ref('');
 
       /**
        * 轮询句柄与实例释放标记：
@@ -146,12 +156,47 @@ export function createGitSettingsComponent(api: PluginBackendApi | undefined, li
         }
       };
 
+      const applyWorktree = (settings: GitWorktreeSettings): void => {
+        worktreePath.value = settings.worktreePath ?? '';
+        worktreeDraft.value = worktreePath.value;
+        worktreeError.value = '';
+      };
+
+      const reloadWorktree = async (): Promise<void> => {
+        if (!isActive()) return;
+        const result = await fetchWorktreeSettings(api);
+        if (!isActive()) return;
+        if (result.ok && result.data) {
+          applyWorktree(result.data);
+          return;
+        }
+        worktreeError.value = result.errMsg || '读取工作树目录失败';
+      };
+
+      const saveWorktree = async (): Promise<void> => {
+        if (worktreeBusy.value || !isActive()) return;
+        worktreeBusy.value = true;
+        worktreeError.value = '';
+        try {
+          const result = await saveWorktreePath(api, worktreeDraft.value.trim());
+          if (!isActive()) return;
+          if (!result.ok) {
+            worktreeError.value = result.errMsg || '保存工作树目录失败';
+            return;
+          }
+          await reloadWorktree();
+        } finally {
+          worktreeBusy.value = false;
+        }
+      };
+
       const unsubscribeLifecycle = lifecycle.onDispose(() => {
         stopPolling();
       });
 
       onMounted(() => {
         void reload();
+        void reloadWorktree();
       });
 
       onBeforeUnmount(() => {
@@ -164,6 +209,7 @@ export function createGitSettingsComponent(api: PluginBackendApi | undefined, li
       const progressPercent = computed(() => clampPercent(runtime.value?.percent));
       const summaryText = computed(() => buildSummaryText(runtime.value, initialLoading.value));
       const hintInfo = computed(() => buildHintInfo(runtime.value));
+      const worktreeDirty = computed(() => worktreeDraft.value.trim() !== worktreePath.value);
 
       const renderActionButton = () => {
         const current = runtime.value;
@@ -238,6 +284,43 @@ export function createGitSettingsComponent(api: PluginBackendApi | undefined, li
                   : null,
               ]),
               h('div', {class: styles.actions}, [renderActionButton()]),
+            ]),
+          ]),
+          h('section', {class: styles.card, 'aria-label': '工作树目录'}, [
+            h('div', {class: styles.row}, [
+              h('div', {class: styles.body}, [
+                h('h5', {class: styles.title}, '工作树目录'),
+                h(
+                  'p',
+                  {class: styles.desc},
+                  '新建工作树落在该目录下的「仓库名/lx_仓库名_小时分钟」；留空保存则回到默认目录。',
+                ),
+                h('input', {
+                  class: styles.input,
+                  type: 'text',
+                  value: worktreeDraft.value,
+                  placeholder: '留空使用默认目录',
+                  'aria-label': '工作树根目录',
+                  spellcheck: false,
+                  disabled: worktreeBusy.value,
+                  onInput: (event: Event) => {
+                    worktreeDraft.value = (event.target as HTMLInputElement).value;
+                  },
+                }),
+                worktreeError.value ? h('p', {class: styles.errorText, role: 'alert'}, worktreeError.value) : null,
+              ]),
+              h('div', {class: styles.actions}, [
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: styles.primaryBtn,
+                    disabled: worktreeBusy.value || !worktreeDirty.value,
+                    onClick: () => void saveWorktree(),
+                  },
+                  worktreeBusy.value ? '保存中' : '保存',
+                ),
+              ]),
             ]),
           ]),
         ]);

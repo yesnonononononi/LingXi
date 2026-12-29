@@ -41,8 +41,15 @@ export interface GitRuntimeVO {
 
 const RUNTIME_PATH = '/git/runtime';
 const RUNTIME_DOWNLOAD_PATH = '/git/runtime/download';
+const CONFIG_CURRENT_PATH = '/config/current';
+const CONFIG_UPDATE_PATH = '/config/current/update';
 
-function unavailableApiResult(): PluginApiResult<GitRuntimeVO> {
+/** 本插件消费的用户配置字段（对应后端 UserConfigVO.gitWorktreePath）。 */
+export interface GitWorktreeSettings {
+  readonly worktreePath: string | null;
+}
+
+function unavailableApiResult<T>(): PluginApiResult<T> {
   return {
     ok: false,
     status: 0,
@@ -51,21 +58,22 @@ function unavailableApiResult(): PluginApiResult<GitRuntimeVO> {
 }
 
 /**
- * 统一请求入口：把缺失的接口桥、网络异常与空载荷归一成明确失败结果。
+ * 统一请求入口：把缺失的接口桥、网络异常与失败回执归一成明确失败结果。
  *
  * @param api 宿主提供的后端接口桥
  * @param req 请求描述
  * @param fallbackError 后端未给出具体错误信息时的兜底文案
  */
-async function requestRuntime(
+async function requestJson<T>(
   api: PluginBackendApi | undefined,
   req: PluginApiRequest,
   fallbackError: string,
-): Promise<PluginApiResult<GitRuntimeVO>> {
-  if (!api) return unavailableApiResult();
+): Promise<PluginApiResult<T>> {
+  if (!api) return unavailableApiResult<T>();
   try {
-    const result = await api.request<GitRuntimeVO>(req);
-    if (result.ok && result.data != null) {
+    const result = await api.request<T>(req);
+    // 写接口（如 /config/current/update）成功时没有载荷，也按成功回执。
+    if (result.ok) {
       return result;
     }
     return {
@@ -84,22 +92,49 @@ async function requestRuntime(
 
 /** 读取当前平台的 Git 运行时状态快照。 */
 export function fetchGitRuntime(api: PluginBackendApi | undefined): Promise<PluginApiResult<GitRuntimeVO>> {
-  return requestRuntime(api, {method: 'GET', path: RUNTIME_PATH}, '读取 Git 运行时状态失败');
+  return requestJson<GitRuntimeVO>(api, {method: 'GET', path: RUNTIME_PATH}, '读取 Git 运行时状态失败');
 }
 
 /** 启动当前平台的 Git 运行时下载（已安装或下载中为幂等操作）。 */
 export function startGitRuntimeDownload(api: PluginBackendApi | undefined): Promise<PluginApiResult<GitRuntimeVO>> {
-  return requestRuntime(api, {method: 'POST', path: RUNTIME_DOWNLOAD_PATH}, '启动 Git 运行时下载失败');
+  return requestJson<GitRuntimeVO>(api, {method: 'POST', path: RUNTIME_DOWNLOAD_PATH}, '启动 Git 运行时下载失败');
 }
 
 /** 取消进行中的 Git 运行时下载。 */
 export function cancelGitRuntimeDownload(api: PluginBackendApi | undefined): Promise<PluginApiResult<GitRuntimeVO>> {
-  return requestRuntime(api, {method: 'DELETE', path: RUNTIME_DOWNLOAD_PATH}, '取消 Git 运行时下载失败');
+  return requestJson<GitRuntimeVO>(api, {method: 'DELETE', path: RUNTIME_DOWNLOAD_PATH}, '取消 Git 运行时下载失败');
 }
 
 /** 卸载本机已安装的 Git 运行时。 */
 export function uninstallGitRuntime(api: PluginBackendApi | undefined): Promise<PluginApiResult<GitRuntimeVO>> {
-  return requestRuntime(api, {method: 'DELETE', path: RUNTIME_PATH}, '卸载 Git 运行时失败');
+  return requestJson<GitRuntimeVO>(api, {method: 'DELETE', path: RUNTIME_PATH}, '卸载 Git 运行时失败');
+}
+
+/** 读取 Git 工作树根目录（生效值，未设置时后端已按默认目录归一）。 */
+export async function fetchWorktreeSettings(
+  api: PluginBackendApi | undefined,
+): Promise<PluginApiResult<GitWorktreeSettings>> {
+  const result = await requestJson<{gitWorktreePath?: string | null}>(
+    api,
+    {method: 'GET', path: CONFIG_CURRENT_PATH},
+    '读取工作树目录失败',
+  );
+  if (!result.ok) {
+    return {ok: false, status: result.status, errMsg: result.errMsg};
+  }
+  return {ok: true, status: result.status, data: {worktreePath: result.data?.gitWorktreePath ?? null}};
+}
+
+/** 保存 Git 工作树根目录；空串表示回到默认目录。 */
+export function saveWorktreePath(
+  api: PluginBackendApi | undefined,
+  worktreePath: string,
+): Promise<PluginApiResult<void>> {
+  return requestJson<void>(
+    api,
+    {method: 'POST', path: CONFIG_UPDATE_PATH, body: {gitWorktreePath: worktreePath}},
+    '保存工作树目录失败',
+  );
 }
 
 /** 将字节数格式化为可读单位（B / KB / MB / GB）。 */
