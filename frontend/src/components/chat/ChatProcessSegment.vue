@@ -77,6 +77,8 @@ const previewIsText = computed(() => headline.value.previewKind === 'text');
 const isRunningTurn = computed(() => props.turn
   ? props.turn.status === 'RUNNING' || props.turn.status === 'ACCEPTED'
   : props.message.isComplete !== true);
+/** 段标题扫光：仅整组当前活跃段、轮次真正在跑且未挂起时才播放。 */
+const sweepActive = computed(() => props.sweep && isRunningTurn.value && !props.message.isSuspended);
 /**
  * 展开后的工作态：用户点开这一段就是来看它此刻在做的事，标题行不再只是「最新一步」。
  * 只对仍在进行的段成立（mode live + 轮次在跑 + 未挂起）——暂停与已收尾的段展开是在读历史，
@@ -112,7 +114,7 @@ const awaitingLabel = computed(() => (workingExpanded.value
           <span class="lx-process-summary flex min-w-0 items-center gap-2" data-testid="process-segment-summary">
             <!-- 扫光只能裁切标题自身，放到父容器会重新绘出预览中已被截断的文字。 -->
             <span class="min-w-0 max-w-[60%] truncate font-medium" data-testid="process-segment-title"
-              :class="{ 'lx-sweep-text': sweep }">{{ title }}</span>
+              :class="{ 'lx-sweep-text': sweepActive }">{{ title }}</span>
             <span v-if="preview" class="min-w-0 flex-1 overflow-hidden whitespace-nowrap"
               :class="previewIsText ? 'flex justify-end' : ''"
               data-testid="process-segment-preview">
@@ -123,7 +125,7 @@ const awaitingLabel = computed(() => (workingExpanded.value
           </span>
           <span v-if="headlineYield" class="lx-process-waiting min-w-0 truncate font-medium" data-testid="process-segment-await"
             role="status">
-            <span class="block truncate lx-sweep-text">{{ awaitingLabel }}</span>
+            <span class="inline-block max-w-full truncate align-bottom lx-sweep-text">{{ awaitingLabel }}</span>
           </span>
         </span>
       </span>
