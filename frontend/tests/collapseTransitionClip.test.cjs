@@ -87,3 +87,24 @@ test('CollapseTransition 支持 disabled 同步收起，且整轮自动收束禁
     '过渡动画判据只有一条：手动收起（processExpansion 非 null）才动画，模板绑定与置位判据共用它'
   );
 });
+
+test('CollapseTransition 展开目标高度计入 border-box 下的目标 padding，避免尾端硬跳', () => {
+  const beforeEnterIdx = source.indexOf('const onBeforeEnter');
+  const enterIdx = source.indexOf('const onEnter');
+  const afterEnterIdx = source.indexOf('const onAfterEnter');
+  assert.ok(beforeEnterIdx >= 0 && enterIdx > beforeEnterIdx && afterEnterIdx > enterIdx);
+
+  const beforeEnterBody = source.slice(beforeEnterIdx, enterIdx);
+  const enterBody = source.slice(enterIdx, afterEnterIdx);
+
+  // onBeforeEnter 必须在把 paddingTop 清零前采集 getComputedStyle 的目标 padding
+  const csIdx = beforeEnterBody.indexOf('getComputedStyle(elem)');
+  const zeroPadIdx = beforeEnterBody.indexOf("elem.style.paddingTop = '0px'");
+  assert.ok(csIdx >= 0 && zeroPadIdx > csIdx, 'onBeforeEnter 必须在清零 paddingTop 之前读取目标 padding');
+
+  // onEnter 必须在恢复 paddingTop 前量取纯内容 scrollHeight，再叠加目标 extra
+  const scrollIdx = enterBody.indexOf('elem.scrollHeight');
+  const restorePadIdx = enterBody.indexOf('elem.style.paddingTop =');
+  assert.ok(scrollIdx >= 0 && restorePadIdx > scrollIdx, 'onEnter 必须在恢复 paddingTop 前读取纯内容 scrollHeight');
+  assert.match(enterBody, /contentHeight \+ extra/, 'border-box 下目标高度必须叠加目标 padding/border');
+});

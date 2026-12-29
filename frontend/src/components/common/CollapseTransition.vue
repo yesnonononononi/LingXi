@@ -23,6 +23,13 @@ const onBeforeEnter = (el: Element) => {
   const elem = el as HTMLElement;
   elem.dataset.oldPaddingTop = elem.style.paddingTop;
   elem.dataset.oldPaddingBottom = elem.style.paddingBottom;
+  const cs = getComputedStyle(elem);
+  const padTop = parseFloat(cs.paddingTop) || 0;
+  const padBottom = parseFloat(cs.paddingBottom) || 0;
+  const borderY = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+  elem.dataset.collapseTargetExtra = cs.boxSizing === 'border-box'
+    ? String(padTop + padBottom + borderY)
+    : '0';
   elem.style.height = '0px';
   elem.style.opacity = '0';
   elem.style.paddingTop = '0px';
@@ -32,10 +39,14 @@ const onBeforeEnter = (el: Element) => {
 const onEnter = (el: Element) => {
   const elem = el as HTMLElement;
   void elem.offsetHeight; // 先提交 0px 起始帧，避免首帧直接跳到目标高度
+  // 在恢复 padding 前量纯内容高度：恢复后因 transition: padding-top 生效，
+  // 同步读 scrollHeight 仍按 0px padding 计，border-box 下会少算目标 padding 导致尾端硬跳。
+  const contentHeight = elem.scrollHeight;
+  const extra = parseFloat(elem.dataset.collapseTargetExtra || '0') || 0;
   elem.style.paddingTop = elem.dataset.oldPaddingTop || '';
   elem.style.paddingBottom = elem.dataset.oldPaddingBottom || '';
-  if (elem.scrollHeight !== 0) {
-    elem.style.height = `${elem.scrollHeight}px`;
+  if (contentHeight !== 0) {
+    elem.style.height = `${contentHeight + extra}px`;
   } else {
     elem.style.height = '';
   }
@@ -48,6 +59,7 @@ const onAfterEnter = (el: Element) => {
   elem.style.opacity = '';
   elem.style.paddingTop = elem.dataset.oldPaddingTop || '';
   elem.style.paddingBottom = elem.dataset.oldPaddingBottom || '';
+  delete elem.dataset.collapseTargetExtra;
 };
 
 const onBeforeLeave = (el: Element) => {
