@@ -331,7 +331,7 @@ defineExpose({
       ref="triggerRef"
       type="button"
       data-slot="host-switcher-trigger"
-      class="lx-top-bar-control flex items-center gap-1.5 px-2 py-1 rounded-md text-xs text-lx-secondary transition-colors cursor-pointer hover:bg-lx-surface-active/70 hover:text-lx-primary dark:hover:bg-lx-surface-hover dark:hover:text-lx-primary-soft max-w-[220px]"
+      class="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs text-lx-secondary transition-colors cursor-pointer hover:bg-lx-surface-active/70 hover:text-lx-primary dark:hover:bg-lx-surface-hover dark:hover:text-lx-primary-soft max-w-[220px]"
       :aria-label="t('chat.ssh.switcherLabel')"
       :title="triggerLabel"
       aria-haspopup="menu"
@@ -579,6 +579,5 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   min-width: 0;
-  -webkit-app-region: no-drag;
 }
 </style>

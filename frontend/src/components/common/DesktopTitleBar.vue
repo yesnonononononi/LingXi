@@ -44,6 +44,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <!-- 拖动靠 Tauri 的 data-tauri-drag-region（左键 start_dragging、双击切换最大化）。
+       不要改回 -webkit-app-region: drag：那会把这条带子变成原生标题栏，
+       右键会弹出 Win32 系统菜单（还原 / 移动 / 大小 …）。 -->
   <header
     data-slot="desktop-titlebar"
     class="desktop-titlebar"
@@ -99,7 +102,6 @@ onBeforeUnmount(() => {
   height: var(--lx-titlebar-height, 36px);
   background: transparent;
   user-select: none;
-  -webkit-app-region: drag;
 }
 
 .desktop-titlebar.is-tauri {
@@ -115,7 +117,6 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: stretch;
   user-select: none;
-  -webkit-app-region: no-drag;
 }
 
 .tauri-win-btn {

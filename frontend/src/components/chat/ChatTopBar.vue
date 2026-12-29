@@ -11,8 +11,8 @@
  * 带上沿），顶栏只把控件浮在上面。顶栏一旦自己刷一整条底色，就会盖掉侧栏在那儿的面板边界，
  * 侧栏看起来像被顶栏截断了一段。</p>
  *
- * <p>整条是窗口拖动区（与桌面端标题栏同一层语义），控件自己退出拖动区；右侧留出系统
- * 窗口按钮的宽度 —— `titleBarOverlay` 画在窗口最上层，DOM 压不上去。</p>
+ * <p>整条是窗口拖动区（与桌面端标题栏同一层语义，走 Tauri 的 data-tauri-drag-region：
+ * 只有点在条带本身才算拖动，控件天然而不参与）；右侧留出窗口按钮条的宽度。</p>
  */
 import {computed, onMounted, ref} from 'vue';
 import {t} from '../../i18n';
@@ -94,11 +94,12 @@ const menuBarGroups = computed(() => buildMenuBarGroups({
   <div
     data-slot="chat-top-bar"
     class="lx-chat-top-bar lx-titlebar-band absolute inset-x-0 top-0 z-40 flex items-center gap-1 pl-3"
+    data-tauri-drag-region
   >
     <!-- 折叠 / 展开侧栏：固定在顶栏最左，侧栏宽度变化时不会跟着挪 -->
     <button
       type="button"
-      class="lx-top-bar-control shrink-0 p-1.5 rounded-lg text-lx-muted transition-colors cursor-pointer
+      class="shrink-0 p-1.5 rounded-lg text-lx-muted transition-colors cursor-pointer
              hover:bg-lx-surface-active/70 hover:text-lx-primary
              dark:hover:bg-lx-surface-hover dark:hover:text-lx-primary-soft"
       :title="t('chat.sidebar.toggleSidebar')"
@@ -116,7 +117,7 @@ const menuBarGroups = computed(() => buildMenuBarGroups({
       v-if="isCollapsed"
       type="button"
       data-slot="top-bar-new-session"
-      class="lx-top-bar-control shrink-0 p-1.5 rounded-lg text-lx-muted transition-colors cursor-pointer
+      class="shrink-0 p-1.5 rounded-lg text-lx-muted transition-colors cursor-pointer
              hover:bg-lx-surface-active/70 hover:text-lx-primary
              dark:hover:bg-lx-surface-hover dark:hover:text-lx-primary-soft"
       :title="t('chat.sidebar.newChat')"
@@ -155,19 +156,11 @@ const menuBarGroups = computed(() => buildMenuBarGroups({
 </template>
 
 <style scoped>
-.lx-chat-top-bar {
-  /* 条带整体是窗口拖动区，控件必须自己退出拖动区，否则点不动 */
-  -webkit-app-region: drag;
-}
-
-/* 系统窗口按钮占右侧 140px：直接收缩顶栏右边界而非 padding-right，
-   避免 -webkit-app-region: drag 盒模型伸到窗口按钮下方导致 WebView2 hover 闪烁。 */
+/* 拖动靠 data-tauri-drag-region，不要改回 -webkit-app-region: drag：
+   后者会把整条变成原生标题栏，右键在顶部会弹出 Win32 系统菜单。
+   顶栏右边界让到窗口按钮之外，两者不重叠。 */
 .desktop-shell .lx-chat-top-bar {
   right: 140px;
   padding-right: 0;
-}
-
-.lx-top-bar-control {
-  -webkit-app-region: no-drag;
 }
 </style>

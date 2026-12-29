@@ -35,7 +35,5 @@ defineProps<{
   align-items: center;
   gap: 2px;
   min-width: 0;
-  /* 标题栏条带整体是窗口拖动区，菜单按钮必须自己退出拖动区，否则点不动 */
-  -webkit-app-region: no-drag;
 }
 </style>
