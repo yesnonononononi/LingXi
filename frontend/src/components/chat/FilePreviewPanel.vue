@@ -1453,8 +1453,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
                   @click="openReviewFile(file)"
                 >
                   <span class="diff-review-name">
-                    <span class="diff-review-name-text">{{ file.name }}</span>
-                    <span v-if="file.deleted" class="diff-review-chip" data-testid="file-preview-review-deleted">{{ t('turnFileChanges.deleted') }}</span>
+                    <span class="diff-review-name-text" :class="{'is-deleted': file.deleted}">{{ file.name }}</span>
                   </span>
                   <span class="diff-review-file-stat">
                     <span class="is-add">+{{ file.plusLines }}</span>
@@ -1806,17 +1805,8 @@ button:disabled { opacity: .4; cursor: default; }
 .diff-review-file:hover { background: var(--file-tab); }
 .diff-review-file.is-active { background: var(--file-line); color: var(--file-ink-hover); font-weight: 600; }
 .diff-review-name { grid-area: name; display: flex; align-items: center; gap: 5px; min-width: 0; }
-.diff-review-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 与对话里改动清单的「已删除」同源同义：只标示文件已不在磁盘上，不承载交互。 */
-.diff-review-chip {
-  flex: none;
-  padding: 0 4px;
-  border-radius: 4px;
-  font-size: var(--lx-font-size-xs, 11.5px);
-  font-weight: 400;
-  color: var(--file-muted);
-  background: var(--file-line);
-}
+.diff-review-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; color: var(--lx-text-primary); }
+.diff-review-name-text.is-deleted { color: var(--lx-text-faint); }
 .diff-review-file-stat { grid-area: stat; font-size: var(--lx-font-size-xs, 11.5px); }
 .diff-review-dir {
   grid-area: dir;

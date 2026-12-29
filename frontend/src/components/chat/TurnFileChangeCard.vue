@@ -71,22 +71,25 @@
           :disabled="!gate(row).actionable"
           @change="rollback.toggle(row.filePath)"
         />
-        <span :class="['truncate text-lx-fs-sm', isDark ? 'text-lx-secondary' : 'text-lx-secondary']">
+        <span
+          data-testid="turn-file-changes-name"
+          :class="['truncate text-lx-fs-sm font-normal', row.deleted ? 'text-lx-faint' : 'text-lx-primary']"
+        >
           {{ row.name }}
         </span>
-        <span v-if="row.dir" :class="['truncate text-lx-fs-xs', isDark ? 'text-lx-faint' : 'text-lx-muted']">
+        <span v-if="row.dir" :class="['truncate text-lx-fs-xs', row.deleted ? 'text-lx-faint opacity-80' : (isDark ? 'text-lx-faint' : 'text-lx-muted')]">
           {{ row.dir }}
         </span>
-        <span v-if="row.created" :class="chipClass('ok')">{{ t('turnFileChanges.created') }}</span>
-        <span v-if="row.deleted" data-testid="turn-file-changes-deleted" :class="chipClass('muted')">
-          {{ t('turnFileChanges.deleted') }}
-        </span>
-        <span v-if="row.rolledBack" data-testid="turn-file-changes-rolled-back" :class="chipClass('muted')">
-          {{ t('turnFileChanges.rolledBack') }}
-        </span>
-        <span v-if="row.edits > 1" :class="chipClass('muted')">
-          {{ t('turnFileChanges.edits', {count: String(row.edits)}) }}
-        </span>
+        <span
+          v-if="row.created"
+          data-testid="turn-file-changes-created"
+          :class="['shrink-0 text-lx-fs-xs', isDark ? 'text-lx-faint' : 'text-lx-muted']"
+        >· {{ t('turnFileChanges.created') }}</span>
+        <span
+          v-if="row.rolledBack"
+          data-testid="turn-file-changes-rolled-back"
+          :class="['shrink-0 text-lx-fs-xs', isDark ? 'text-lx-faint' : 'text-lx-muted']"
+        >· {{ t('turnFileChanges.rolledBack') }}</span>
         <span
           v-if="rollbackSelecting && !gate(row).actionable"
           data-testid="turn-file-change-skip-reason"
@@ -219,12 +222,4 @@ const openReview = (): void => {
   if (anchor) openDiff(anchor);
 };
 
-/** 行内小标签配色：只区分子态（新建 / 已删除 / 已回滚 / 多次修改），不承载交互。 */
-const chipClass = (tone: 'ok' | 'muted'): string => {
-  const base = 'shrink-0 rounded px-1 py-0.5 text-lx-fs-xs leading-none';
-  if (tone === 'ok') {
-    return `${base} ${props.isDark ? 'bg-lx-success/15 text-lx-success' : 'bg-lx-success/10 text-lx-diff-add-ink'}`;
-  }
-  return `${base} ${props.isDark ? 'bg-lx-surface-hover text-lx-tertiary' : 'bg-lx-surface-hover text-lx-muted'}`;
-};
 </script>

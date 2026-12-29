@@ -107,11 +107,28 @@ test('TurnFileChangeCard：清单来自 props，同一文件只渲染一行并�
   assert.match(text(rows[0]), /a\.ts/);
   assert.match(text(rows[0]), /\+5/);
   assert.match(text(rows[0]), /-2/);
-  // 编辑次数 > 1 才提示「合并了几次编辑」。
-  assert.match(text(rows[0]), /2 次编辑/);
+  // 不再渲染「N 次编辑」徽标。
+  assert.doesNotMatch(text(rows[0]), /次编辑/);
   assert.doesNotMatch(text(rows[1]), /次编辑/);
-  // 新建文件给单独徽标，避免和「改了很多行」混为一谈。
-  assert.match(text(rows[1]), /新建/);
+  // 新建文件以灰色文字「· 新」标注，不再使用绿色徽标。
+  const createdMark = findAll(rows[1], node => node.props['data-testid'] === 'turn-file-changes-created');
+  assert.equal(createdMark.length, 1);
+  assert.equal(text(createdMark[0]), '· 新');
+  assert.doesNotMatch(String(createdMark[0].props.class ?? ''), /bg-lx-success/);
+});
+
+test('TurnFileChangeCard：已删除文件将文件名置灰且不渲染已删除徽标，未删除用纯黑不加粗', async (t) => {
+  const {root} = await mountCard(t, [
+    {...ITEMS[0], deleted: true},
+    {...ITEMS[1], deleted: false},
+  ]);
+
+  const names = findAll(root, node => node.props['data-testid'] === 'turn-file-changes-name');
+  assert.equal(names.length, 2);
+  assert.match(String(names[0].props.class ?? ''), /text-lx-faint/);
+  assert.match(String(names[1].props.class ?? ''), /text-lx-primary/);
+  assert.match(String(names[1].props.class ?? ''), /font-normal/);
+  assert.equal(findAll(root, node => node.props['data-testid'] === 'turn-file-changes-deleted').length, 0);
 });
 
 test('TurnFileChangeCard：不自行请求汇总，数据只走 props', async (t) => {

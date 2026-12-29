@@ -571,8 +571,7 @@ export const messages: MessageSchema = {
     turnFileChanges: {
       title: '本轮改动',
       fileCount: '{count} 个文件',
-      edits: '{count} 次编辑',
-      created: '新建',
+      created: '新',
       deleted: '已删除',
       rolledBack: '已回滚',
       reviewAction: '审查',
@@ -3652,8 +3651,7 @@ export const messages: MessageSchema = {
     turnFileChanges: {
       title: 'Changed files',
       fileCount: '{count} files',
-      edits: '{count} edits',
-      created: 'New',
+      created: 'new',
       deleted: 'Deleted',
       rolledBack: 'Rolled back',
       reviewAction: 'Review',
