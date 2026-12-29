@@ -31,12 +31,18 @@ const segment = computed(() => props.view.segment);
 const mode = computed(() => props.view.mode);
 const expanded = ref(false);
 const detailsBox = ref<HTMLElement | null>(null);
+const processDetailsRef = ref<{handleScroll: () => boolean} | null>(null);
 const streamScroll = useStreamStickyScroll({
   streamSignature: () => String(segment.value.detailItems.length),
   boxIds: () => ['details'],
   // 只有正在运行的过程段才默认贴底；已结束的历史段展开后应从头读，不被 ResizeObserver 拽回最底。
   shouldStickOnMount: () => mode.value === 'live',
 });
+const detailsFollowBottom = computed(() => mode.value === 'live' && streamScroll.isFollowing('details'));
+const handleDetailsScroll = (event: Event): void => {
+  if (processDetailsRef.value?.handleScroll()) return;
+  streamScroll.handleScroll('details', event);
+};
 let contentObserver: ResizeObserver | null = null;
 // 外框限高后尺寸不再增长，必须同时观察内部内容才能跟随流式排版。
 watch(detailsBox, box => {
@@ -117,12 +123,13 @@ const isRunningTurn = computed(() => props.turn
              否则鼠标停在过程区里就等于被锁死（得先把指针挪出去才能继续读下文）。
              程序贴底只写 scrollTop，不产生用户手势，不会顺带把外层拽走，所以这里不需要靠
              contain 来防串。 -->
-        <div class="max-h-[min(480px,70dvh)] overflow-y-auto pl-3 pr-2 border-l border-lx-border dark:border-lx-border-subtle"
+        <div class="max-h-[min(480px,70dvh)] overflow-y-auto [contain:layout_style] pl-3 pr-2 border-l border-lx-border dark:border-lx-border-subtle"
           ref="detailsBox" data-testid="process-segment-details" tabindex="0" :aria-label="t('chat.message.process')"
-          @scroll.self="streamScroll.handleScroll('details', $event)">
-          <ProcessDetails :items="segment.detailItems" :is-dark="isDark" :session-id="sessionId"
+          @scroll.self="handleDetailsScroll">
+          <ProcessDetails ref="processDetailsRef" :items="segment.detailItems" :is-dark="isDark" :session-id="sessionId"
             :file-edits="message.fileEdits" :is-message-complete="message.isComplete"
-            :message-is-suspended="Boolean(message.isSuspended)" :is-running-turn="isRunningTurn" />
+            :message-is-suspended="Boolean(message.isSuspended)" :is-running-turn="isRunningTurn"
+            :scroll-container="detailsBox" :follow-bottom="detailsFollowBottom" />
         </div>
       </div>
     </CollapseTransition>

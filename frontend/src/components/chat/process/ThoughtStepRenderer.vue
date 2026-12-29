@@ -26,13 +26,18 @@ const props = defineProps<{
   isMessageComplete?: boolean;
   messageIsSuspended: boolean;
   scroll: ThinkingScrollApi;
+  /** 虚拟列表托管的展开态（未传时回落组件本地 ref）。 */
+  expanded?: boolean;
+  /** 虚拟列表托管的展开切换回调。 */
+  onToggleExpanded?: (next: boolean) => void;
 }>();
 
 /** 注册表只在 `item.step` 存在时匹配到本 renderer，故模板用 `v-if="step"` 收窄。 */
 const step = computed<ThoughtStep | undefined>(() => props.item.step);
 
-/** 折叠状态：默认收起，避免流式到达/结束时反复弹开与骤然收缩，完全由用户手动展开/收起。 */
-const isExpanded = ref(false);
+/** 折叠状态：默认收起；受控时由 ProcessDetails 按 item.id 托管（防虚拟滚动卸载丢失）。 */
+const localExpanded = ref(false);
+const isExpanded = computed(() => (props.expanded !== undefined ? props.expanded : localExpanded.value));
 
 /** 标题动效（扫光 + 沙漏翻转）只在「运行中 + 未挂起 + 轮次在跑」时开启。 */
 const isAnimating = computed(() => !!step.value && step.value.status === 'running'
@@ -52,7 +57,12 @@ const segmentScroll = inject(PROCESS_SEGMENT_SCROLL_KEY, null);
 const toggle = (): void => {
   // 展开/收起改变的是过程框内容高度，属用户手势：先暂停外层自动贴底，别把刚展开的正文顶走。
   segmentScroll?.pauseAutoFollow();
-  isExpanded.value = !isExpanded.value;
+  const next = !isExpanded.value;
+  if (props.onToggleExpanded) {
+    props.onToggleExpanded(next);
+  } else {
+    localExpanded.value = next;
+  }
 };
 </script>
 

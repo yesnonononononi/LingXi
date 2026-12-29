@@ -76,6 +76,7 @@ const PLAN_CARD_STUBS = new Set(['PromptCard', 'PlanCard', 'CardActionButton']);
 const PROCESS_AREA_REAL_PREFIXES = Object.freeze([
   // 目录前缀规则：以后新增的 renderer 自动落进真实加载，不需要再改白名单。
   /components[/\\]chat[/\\]process[/\\]/,
+  /components[/\\]common[/\\]VirtualList\.vue$/,
   /ChatProcessSegment\.vue$/,
   /ProcessDetails\.vue$/,
   /ChatMessageItem\.vue$/,
@@ -112,7 +113,8 @@ function resolveVueStub(resolved, request, options) {
       .some(pattern => pattern.test(request) || pattern.test(resolved));
     return isProcessArea ? null : STUB_SHELL_COMPONENT;
   }
-  // 4. 目录规则：过程区组件默认真实加载；其余目录沿用历史「默认桩」。
+  // 4. 目录规则：过程区组件与纯列表容器 VirtualList 默认真实加载；其余目录沿用历史「默认桩」。
+  if (/components[/\\]common[/\\]VirtualList\.vue$/.test(resolved)) return null;
   return inRealDir ? null : STUB_SHELL_COMPONENT;
 }
 

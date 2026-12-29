@@ -55,6 +55,10 @@ const props = defineProps<{
   isRunningTurn?: boolean;
   /** 仅当过程详情已展开后新流式到达的工具行才播放入场动画，随外层一起展开的既有行不叠加。 */
   animateEntrance?: boolean;
+  /** 虚拟列表托管的展开态（未传时回落组件本地 ref，独立使用与单测零侵入）。 */
+  expanded?: boolean;
+  /** 虚拟列表托管的展开切换回调。 */
+  onToggleExpanded?: (next: boolean) => void;
 }>();
 
 const tool = computed(() => props.item.tool);
@@ -71,15 +75,21 @@ const externalResult = computed(() => (
   isExternal.value && tool.value ? formatExternalToolPayload(resolveDisplayTool(tool.value).result) : ''
 ));
 
-/** 工具行的折叠状态（`:key="item.id"` 保证同 id 实例不被销毁，语义与原来的 Record 等价）。 */
-const expanded = ref(false);
+/** 工具行的折叠状态：受控时由 ProcessDetails 按 item.id 托管（防虚拟滚动卸载丢失），否则本地 ref。 */
+const localExpanded = ref(false);
+const expanded = computed(() => (props.expanded !== undefined ? props.expanded : localExpanded.value));
 /** 上层过程框的「用户接管」通道；独立挂载（组件单测）时不存在。 */
 const segmentScroll = inject(PROCESS_SEGMENT_SCROLL_KEY, null);
 const toggle = (): void => {
   if (!expandable.value) return;
   // 展开/收起是用户手势：先暂停过程框自动贴底，否则内容变高的那一帧就把刚展开的卡片顶出视野。
   segmentScroll?.pauseAutoFollow();
-  expanded.value = !expanded.value;
+  const next = !expanded.value;
+  if (props.onToggleExpanded) {
+    props.onToggleExpanded(next);
+  } else {
+    localExpanded.value = next;
+  }
 };
 
 const openFilePreview = inject(FILE_PREVIEW_KEY);

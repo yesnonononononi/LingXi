@@ -14,7 +14,9 @@ import {
  * 变异表里的每一条都是这些算式真实会犯的错，用例必须能把它们判红。</p>
  */
 
-const MODULE_PATH = 'src/views/chat/messageWindow.ts';
+import {MESSAGE_ROW_GAP_PX, messageSlotKeys as adapterMessageSlotKeys, computeWindowPlan as adapterComputeWindowPlan} from '../src/views/chat/messageWindow';
+
+const MODULE_PATH = 'src/utils/virtualWindow.ts';
 
 const MUTATIONS: MutationTable = {
   'slot-key-duplicate-collapses': source =>
@@ -24,7 +26,7 @@ const MUTATIONS: MutationTable = {
   'slot-key-ignores-identities': source =>
     source.replace('if (!identities) {', 'if (true) {'),
   'row-slot-drops-gap': source =>
-    source.replace('(measured !== undefined && measured > 0 ? measured : fallback) + MESSAGE_ROW_GAP_PX;',
+    source.replace('(measured !== undefined && measured > 0 ? measured : fallback) + rowGap;',
       '(measured !== undefined && measured > 0 ? measured : fallback);'),
   'window-ignores-anchor': source =>
     source.replace('resolvedViewTop = offsets[anchorIndex] - anchor.top;',
@@ -38,16 +40,46 @@ const MUTATIONS: MutationTable = {
 const MUTATION = readMutationFlag();
 
 const {
-  DEFAULT_OVERSCAN_PX,
-  MESSAGE_ROW_GAP_PX,
-  messageSlotKeys,
-  computeWindowPlan,
-  planMessageWindow,
-} = await importMutantModule<typeof import('../src/views/chat/messageWindow')>(
+  DEFAULT_VIRTUAL_OVERSCAN_PX: DEFAULT_OVERSCAN_PX,
+  allocateSlotKeys,
+  computeVirtualWindowPlan,
+} = await importMutantModule<typeof import('../src/utils/virtualWindow')>(
   MODULE_PATH,
   MUTATION,
   MUTATIONS,
 );
+
+const messageSlotKeys = <T extends {id: string}>(
+  messages: readonly T[],
+  identities?: WeakMap<object, string>,
+) => allocateSlotKeys(messages, message => message.id, identities);
+
+const computeWindowPlan = (input: Parameters<typeof adapterComputeWindowPlan>[0]) =>
+  computeVirtualWindowPlan({...input, rowGap: MESSAGE_ROW_GAP_PX});
+
+const planMessageWindow = (
+  keys: readonly string[],
+  heights: ReadonlyMap<string, number>,
+  fallback: number,
+  viewTop: number,
+  viewBottom: number,
+  overscan: number = DEFAULT_OVERSCAN_PX,
+) => {
+  const result = computeWindowPlan({
+    keys,
+    heights,
+    fallback,
+    viewHeight: Math.max(0, viewBottom - viewTop),
+    viewTop,
+    overscan,
+  });
+  return {
+    start: result.start,
+    end: result.end,
+    topSpacer: result.topSpacer,
+    bottomSpacer: result.bottomSpacer,
+  };
+};
 
 after(() => cleanupMutantTemp());
 
@@ -184,4 +216,17 @@ test('stickToBottom 直接以 totalHeight - viewHeight 切出底部窗口', () =
   assert.equal(result.resolvedViewTop, 20 * SLOT - 300);
   assert.equal(result.end, 20, '贴底切片必须覆盖最后一行');
   assert.equal(result.bottomSpacer, 0, '贴底切片的底部占位必须为 0');
+});
+
+test('messageWindow 适配器委托给公共 virtualWindow 并固定使用 MESSAGE_ROW_GAP_PX', () => {
+  assert.deepEqual(adapterMessageSlotKeys([{id: 'x'}, {id: 'x'}]), ['x', 'x#2']);
+  const plan = adapterComputeWindowPlan({
+    keys: ids(4),
+    heights: noHeights,
+    fallback: FALLBACK,
+    viewHeight: 200,
+    viewTop: 0,
+    overscan: 0,
+  });
+  assert.equal(plan.totalHeight, 4 * SLOT);
 });

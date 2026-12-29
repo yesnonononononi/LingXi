@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createRenderer, nextTick, ref, shallowRef} from 'vue';
 import type {ChatMessage} from '../src/types/chat';
 import {DEFAULT_ROW_HEIGHT_PX, MESSAGE_ROW_GAP_PX} from '../src/views/chat/messageWindow';
+import {useVirtualScroll} from '../src/composables/useVirtualScroll';
 import {useMessageVirtualScroll, type VirtualMessageScrollOptions} from '../src/views/chat/useMessageVirtualScroll';
 
 function makeMessage(id: string): ChatMessage {
@@ -481,4 +482,87 @@ test('进入 sticky 吸底后清除旧 lastAnchor，避免后续退出吸底时�
   ctx.triggerResize();
   await ctx.flushFrames();
   assert.equal(ctx.world.containerEl.scrollTop, bottomScrollTop, '退出吸底后不得沿用吸底前的旧锚点把视口拽回历史位置');
+});
+
+test('useVirtualScroll 低于 minVirtualizeCount 阈值时保持 ready=false 直出全部条目', async t => {
+  const items = shallowRef(Array.from({length: 12}, (_, i) => ({id: `r-${i}`})));
+  let api!: ReturnType<typeof useVirtualScroll<{id: string}>>;
+
+  const renderer = createRenderer({
+    createElement: () => ({}),
+    createText: () => ({}),
+    createComment: () => ({}),
+    setText() {},
+    setElementText() {},
+    parentNode: () => null,
+    nextSibling: () => null,
+    patchProp() {},
+    insert() {},
+    remove() {},
+  });
+  const app = renderer.createApp({
+    setup() {
+      api = useVirtualScroll({
+        items: () => items.value,
+        getKey: item => item.id,
+        container: () => null,
+        list: () => null,
+        minVirtualizeCount: 30,
+        initialViewHeight: 480,
+        fallbackRowHeight: 28,
+        rowGap: 4,
+        overscan: 240,
+      });
+      return () => null;
+    },
+  });
+  app.mount({});
+  t.after(() => app.unmount());
+
+  assert.equal(api.ready.value, false, '小于阈值 30 时必须保持直出，避免小列表多余包裹');
+  assert.equal(api.visibleEntries.value.length, 12);
+});
+
+test('useVirtualScroll 达到阈值且容器 clientHeight=0 时按 initialViewHeight 首帧同步切片', async t => {
+  const items = shallowRef(Array.from({length: 100}, (_, i) => ({id: `r-${i}`})));
+  let api!: ReturnType<typeof useVirtualScroll<{id: string}>>;
+
+  const renderer = createRenderer({
+    createElement: () => ({}),
+    createText: () => ({}),
+    createComment: () => ({}),
+    setText() {},
+    setElementText() {},
+    parentNode: () => null,
+    nextSibling: () => null,
+    patchProp() {},
+    insert() {},
+    remove() {},
+  });
+  const app = renderer.createApp({
+    setup() {
+      api = useVirtualScroll({
+        items: () => items.value,
+        getKey: item => item.id,
+        // 模拟 CollapseTransition 展开第 0 帧：容器已挂但 clientHeight 仍为 0
+        container: () => ({clientHeight: 0, scrollHeight: 0, scrollTop: 0} as unknown as HTMLElement),
+        list: () => ({clientWidth: 640} as unknown as HTMLElement),
+        minVirtualizeCount: 30,
+        initialViewHeight: 480,
+        fallbackRowHeight: 28,
+        rowGap: 4,
+        overscan: 240,
+      });
+      return () => null;
+    },
+  });
+  app.mount({});
+  t.after(() => app.unmount());
+
+  assert.equal(api.ready.value, true, '大列表首帧必须立刻进入窗口化，不能全量挂载 100 行');
+  assert.ok(
+    api.visibleEntries.value.length > 0 && api.visibleEntries.value.length < 30,
+    `首帧仅应挂载视口 + overscan 行数，实际挂载 ${api.visibleEntries.value.length}`,
+  );
+  assert.ok(api.plan.value.bottomSpacer > 0, '剩余未挂载行必须由 bottomSpacer 撑起总高');
 });

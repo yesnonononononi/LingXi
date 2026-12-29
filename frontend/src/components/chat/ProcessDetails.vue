@@ -8,14 +8,26 @@
  * <p>拆分契约：renderer 的根元素就是原来那一层元素、class 逐字复制，故 `data-testid` 与 DOM
  * 嵌套层级与拆分前等价（由 `tests/processDetailsSplit.test.cjs` 断言）。</p>
  */
-import {type Component, computed, inject} from 'vue';
+import {type Component, computed, inject, ref} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {ChatMessage} from '../../types/chat';
 import {CHAT_MESSAGE_SLOTS_KEY} from '../../types/chatMessageSlots';
 import type {ImageProcessItem} from '../../utils/readImageTools';
 import {useStreamStickyScroll} from '../../composables/useStreamStickyScroll';
+import VirtualList from '../common/VirtualList.vue';
 import type {ProcessRendererSpec, RendererContext, ThinkingScrollApi} from './process/processRenderers';
 import {resolveRenderer} from './process/processRenderers';
+
+/** 过程行达到该数量后启用公共 VirtualList 窗口化，避免大列表展开首帧同步挂载全部行造成掉帧。 */
+const PROCESS_VIRTUALIZE_THRESHOLD = 30;
+/** 与 `space-y-1` 对齐的虚拟行距（px）。 */
+const PROCESS_ROW_GAP_PX = 4;
+/** 未测过程行的兜底高度（px，单行摘要高）。 */
+const PROCESS_FALLBACK_ROW_HEIGHT_PX = 28;
+/** 过程滚动框视口上下缓冲高度（px）。 */
+const PROCESS_OVERSCAN_PX = 240;
+/** 过程滚动框 `max-h-[min(480px,70dvh)]` 的首帧估算高度（px）。 */
+const PROCESS_INITIAL_VIEW_HEIGHT_PX = 480;
 
 const props = defineProps<{
   items: ImageProcessItem[];
@@ -28,6 +40,10 @@ const props = defineProps<{
   messageIsSuspended: boolean;
   /** 轮次是否仍在运行（`turn.status === 'RUNNING'`，无 turn 时取 `isComplete !== true`）。 */
   isRunningTurn: boolean;
+  /** 外部滚动容器（由 ChatProcessSegment 的 detailsBox 传入，用于大列表虚拟滚动）。 */
+  scrollContainer?: HTMLElement | null;
+  /** 外部滚动容器当前是否处于贴底跟随态。 */
+  followBottom?: boolean;
 }>();
 
 const findSteps = () => props.items.flatMap(item => item.step ? [item.step] : []);
@@ -104,6 +120,19 @@ interface ProcessRow {
  */
 const initialRowKeys = new Set(props.items.map(item => item.id));
 
+/**
+ * 托管工具行与思考行的展开状态：虚拟滚动卸载离屏行、再滚回视口时展开态不会丢失。
+ */
+const expandedRowIds = ref<Set<string>>(new Set());
+const setRowExpanded = (id: string, next: boolean): void => {
+  const current = expandedRowIds.value;
+  if (next === current.has(id)) return;
+  const updated = new Set(current);
+  if (next) updated.add(id);
+  else updated.delete(id);
+  expandedRowIds.value = updated;
+};
+
 /** 按 renderer 类型组装 props：只给对应 renderer 真正读的字段，禁止整包透传上下文。 */
 function buildRowProps(spec: ProcessRendererSpec, item: ImageProcessItem): Record<string, unknown> {
   switch (spec.name) {
@@ -115,6 +144,8 @@ function buildRowProps(spec: ProcessRendererSpec, item: ImageProcessItem): Recor
         isMessageComplete: props.isMessageComplete,
         messageIsSuspended: props.messageIsSuspended,
         scroll,
+        expanded: expandedRowIds.value.has(item.id),
+        onToggleExpanded: (next: boolean) => setRowExpanded(item.id, next),
       };
     case 'image_group':
       return { item, isDark: props.isDark, sessionId: props.sessionId };
@@ -126,6 +157,8 @@ function buildRowProps(spec: ProcessRendererSpec, item: ImageProcessItem): Recor
         fileEdits: props.fileEdits,
         isRunningTurn: props.isRunningTurn,
         animateEntrance: props.isRunningTurn && !initialRowKeys.has(item.id),
+        expanded: expandedRowIds.value.has(item.id),
+        onToggleExpanded: (next: boolean) => setRowExpanded(item.id, next),
         ...(spec.matched !== undefined ? {matched: spec.matched} : {}),
       };
     default:
@@ -143,15 +176,34 @@ const rows = computed<ProcessRow[]>(() => props.items.map(item => {
     props: buildRowProps(spec, item),
   };
 }));
+
+const virtualListRef = ref<{handleScroll: () => boolean} | null>(null);
+const getRowKey = (row: ProcessRow): string => row.key;
+
+defineExpose({
+  handleScroll: (): boolean => virtualListRef.value?.handleScroll() ?? false,
+});
 </script>
 
 <template>
-<div class="space-y-1">
-  <template v-for="row in rows" :key="row.key">
-    <SlotOutlet v-if="row.slotName" :name="row.slotName" kind="single" :owner="row.props">
-      <component :is="row.component" v-bind="row.props" />
-    </SlotOutlet>
-    <component v-else :is="row.component" v-bind="row.props" />
-  </template>
-</div>
+  <VirtualList
+    ref="virtualListRef"
+    :items="rows"
+    :get-key="getRowKey"
+    :container="scrollContainer ?? null"
+    :follow-bottom="followBottom"
+    :row-gap="PROCESS_ROW_GAP_PX"
+    :fallback-row-height="PROCESS_FALLBACK_ROW_HEIGHT_PX"
+    :overscan="PROCESS_OVERSCAN_PX"
+    :min-virtualize-count="PROCESS_VIRTUALIZE_THRESHOLD"
+    :initial-view-height="PROCESS_INITIAL_VIEW_HEIGHT_PX"
+    list-class="space-y-1"
+  >
+    <template #default="{ item: row }">
+      <SlotOutlet v-if="row.slotName" :name="row.slotName" kind="single" :owner="row.props">
+        <component :is="row.component" v-bind="row.props" />
+      </SlotOutlet>
+      <component v-else :is="row.component" v-bind="row.props" />
+    </template>
+  </VirtualList>
 </template>
