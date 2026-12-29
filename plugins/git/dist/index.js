@@ -1,4 +1,4 @@
-/* #bundle-source-hash: 9a47184dfdfa7b01db7d2f820a42fdee003fcf76 */
+/* #bundle-source-hash: 3dbe9ce0cc13e6a7c08ad31077493825b4a50586 */
 const e = globalThis.LingXi && globalThis.LingXi.vue;
 if (!e) throw new Error("插件需要宿主 Vue 运行时：globalThis.LingXi.vue 不可用");
 e.BaseTransition;
@@ -45,7 +45,7 @@ e.createTextVNode;
 e.createVNode;
 e.customRef;
 e.defineAsyncComponent;
-const _ = e.defineComponent;
+const W = e.defineComponent;
 e.defineCustomElement;
 e.defineEmits;
 e.defineExpose;
@@ -62,7 +62,7 @@ e.getCurrentScope;
 e.getCurrentWatcher;
 e.getTransitionRawChildren;
 e.guardReactiveProps;
-const s = e.h;
+const a = e.h;
 e.handleError;
 e.hasInjectionContext;
 e.hydrate;
@@ -92,11 +92,11 @@ e.normalizeProps;
 e.normalizeStyle;
 e.onActivated;
 e.onBeforeMount;
-const U = e.onBeforeUnmount;
+const F = e.onBeforeUnmount;
 e.onBeforeUpdate;
 e.onDeactivated;
 e.onErrorCaptured;
-const q = e.onMounted;
+const _ = e.onMounted;
 e.onRenderTracked;
 e.onRenderTriggered;
 e.onScopeDispose;
@@ -113,7 +113,7 @@ e.pushScopeId;
 e.queuePostFlushCb;
 e.reactive;
 e.readonly;
-const p = e.ref;
+const m = e.ref;
 e.registerRuntimeCompiler;
 e.render;
 e.renderList;
@@ -173,279 +173,274 @@ e.withKeys;
 e.withMemo;
 e.withModifiers;
 e.withScopeId;
-const $ = "lx-runtime-module-panel-I9QDq", z = "lx-runtime-module-card-v7aNa", j = "lx-runtime-module-row-EFcsn", K = "lx-runtime-module-body-lTE7o", X = "lx-runtime-module-title-3oyb9", Z = "lx-runtime-module-desc-EXaRz", J = "lx-runtime-module-summary-Xf0Sk", Q = "lx-runtime-module-hint-e3BeO", Y = "lx-runtime-module-errorText-DtjMj", ee = "lx-runtime-module-progress-gk4C0", te = "lx-runtime-module-actions-OEIdo", re = "lx-runtime-module-input-kPgmj", oe = "lx-runtime-module-primaryBtn-ZDLJL", ne = "lx-runtime-module-secondaryBtn-0U2no", n = {
-  panel: $,
-  card: z,
-  row: j,
-  body: K,
-  title: X,
-  desc: Z,
-  summary: J,
-  hint: Q,
-  errorText: Y,
-  progress: ee,
-  actions: te,
-  input: re,
-  primaryBtn: oe,
-  secondaryBtn: ne
-}, B = "/git/runtime", A = "/git/runtime/download", se = "/config/current", ae = "/config/current/update";
-function ie() {
+const U = "lx-runtime-module-panel-I9QDq", q = "lx-runtime-module-card-v7aNa", $ = "lx-runtime-module-row-EFcsn", z = "lx-runtime-module-body-lTE7o", K = "lx-runtime-module-title-3oyb9", X = "lx-runtime-module-desc-EXaRz", j = "lx-runtime-module-summary-Xf0Sk", Z = "lx-runtime-module-hint-e3BeO", J = "lx-runtime-module-errorText-DtjMj", Q = "lx-runtime-module-progress-gk4C0", Y = "lx-runtime-module-actions-OEIdo", ee = "lx-runtime-module-path-q-f3K", te = "lx-runtime-module-primaryBtn-ZDLJL", re = "lx-runtime-module-secondaryBtn-0U2no", s = {
+  panel: U,
+  card: q,
+  row: $,
+  body: z,
+  title: K,
+  desc: X,
+  summary: j,
+  hint: Z,
+  errorText: J,
+  progress: Q,
+  actions: Y,
+  path: ee,
+  primaryBtn: te,
+  secondaryBtn: re
+}, P = "/git/runtime", B = "/git/runtime/download", oe = "/config/current", ne = "/config/current/update";
+function se() {
   return {
     ok: !1,
     status: 0,
     errMsg: "宿主未开放后端接口能力"
   };
 }
-async function h(t, a, o) {
-  if (!t) return ie();
+async function v(t, r, n) {
+  if (!t) return se();
   try {
-    const i = await t.request(a);
+    const i = await t.request(r);
     return i.ok ? i : {
       ok: !1,
       status: i.status,
-      errMsg: i.errMsg || o
+      errMsg: i.errMsg || n
     };
   } catch (i) {
     return {
       ok: !1,
       status: 0,
-      errMsg: i instanceof Error && i.message ? i.message : o
+      errMsg: i instanceof Error && i.message ? i.message : n
     };
   }
 }
+function ae(t) {
+  return v(t, { method: "GET", path: P }, "读取 Git 运行时状态失败");
+}
+function ie(t) {
+  return v(t, { method: "POST", path: B }, "启动 Git 运行时下载失败");
+}
 function le(t) {
-  return h(t, { method: "GET", path: B }, "读取 Git 运行时状态失败");
+  return v(t, { method: "DELETE", path: B }, "取消 Git 运行时下载失败");
 }
 function ue(t) {
-  return h(t, { method: "POST", path: A }, "启动 Git 运行时下载失败");
+  return v(t, { method: "DELETE", path: P }, "卸载 Git 运行时失败");
 }
-function ce(t) {
-  return h(t, { method: "DELETE", path: A }, "取消 Git 运行时下载失败");
-}
-function de(t) {
-  return h(t, { method: "DELETE", path: B }, "卸载 Git 运行时失败");
-}
-async function fe(t) {
-  const a = await h(
+async function ce(t) {
+  const r = await v(
     t,
-    { method: "GET", path: se },
+    { method: "GET", path: oe },
     "读取工作树目录失败"
   );
-  return a.ok ? { ok: !0, status: a.status, data: { worktreePath: a.data?.gitWorktreePath ?? null } } : { ok: !1, status: a.status, errMsg: a.errMsg };
+  return r.ok ? { ok: !0, status: r.status, data: { worktreePath: r.data?.gitWorktreePath ?? null } } : { ok: !1, status: r.status, errMsg: r.errMsg };
 }
-function pe(t, a) {
-  return h(
+function de(t, r) {
+  return v(
     t,
-    { method: "POST", path: ae, body: { gitWorktreePath: a } },
+    { method: "POST", path: ne, body: { gitWorktreePath: r } },
     "保存工作树目录失败"
   );
 }
-function S(t) {
+function k(t) {
   if (!t || t <= 0 || !Number.isFinite(t)) return "0 B";
-  const a = ["B", "KB", "MB", "GB"];
-  let o = t, i = 0;
-  for (; o >= 1024 && i < a.length - 1; )
-    o /= 1024, i += 1;
-  return `${o.toFixed(o >= 100 || i === 0 ? 0 : 1)} ${a[i]}`;
+  const r = ["B", "KB", "MB", "GB"];
+  let n = t, i = 0;
+  for (; n >= 1024 && i < r.length - 1; )
+    n /= 1024, i += 1;
+  return `${n.toFixed(n >= 100 || i === 0 ? 0 : 1)} ${r[i]}`;
 }
-const me = 1e3;
-function N(t) {
+const fe = 1e3;
+function pe() {
+  const r = globalThis.LingXi?.pickDirectory;
+  return typeof r == "function" ? () => r() : null;
+}
+function A(t) {
   return typeof t != "number" || !Number.isFinite(t) ? 0 : Math.max(0, Math.min(100, Math.round(t)));
 }
-function ve(t, a) {
+function me(t, r) {
   if (!t)
-    return a ? "正在读取状态" : "未安装";
+    return r ? "正在读取状态" : "未安装";
   if (t.status === "INSTALLED")
-    return `已安装${t.version ? ` ${t.version}` : ""}（占用 ${S(Math.max(0, t.diskBytes))}）`;
+    return `已安装${t.version ? ` ${t.version}` : ""}（占用 ${k(Math.max(0, t.diskBytes))}）`;
   if (t.status === "DOWNLOADING") {
-    const o = N(t.percent);
-    return t.totalBytes > 0 ? `下载中 ${o}%（${S(t.downloadedBytes)} / ${S(t.totalBytes)}）` : `下载中 ${o}%`;
+    const n = A(t.percent);
+    return t.totalBytes > 0 ? `下载中 ${n}%（${k(t.downloadedBytes)} / ${k(t.totalBytes)}）` : `下载中 ${n}%`;
   }
   return t.status === "FAILED" ? "下载失败" : "未安装";
 }
-function he(t) {
+function ve(t) {
   return t ? t.unavailableReason ? { text: t.unavailableReason, isError: !1 } : t.status === "FAILED" && t.error ? { text: t.error, isError: !0 } : { text: "", isError: !1 } : { text: "", isError: !1 };
 }
-function ye(t, a) {
-  return _({
+function he(t, r) {
+  return W({
     name: "GitVersionControlTab",
     setup() {
-      const o = p(null), i = p(!0), d = p(!1), l = p(""), E = p(""), y = p(""), m = p(!1), v = p("");
-      let g = null, b = !1, x = 0;
-      const c = () => !b && !a.isDisposed(), T = () => {
-        g != null && (clearTimeout(g), g = null);
-      }, R = () => {
-        T(), !(!c() || o.value?.status !== "DOWNLOADING") && (g = setTimeout(() => {
-          g = null, M();
-        }, me));
-      }, D = (r) => {
-        o.value = r, l.value = "", R();
+      const n = m(null), i = m(!0), f = m(!1), u = m(""), x = m(""), g = m(!1), p = m("");
+      let h = null, S = !1, T = 0;
+      const c = () => !S && !r.isDisposed(), y = () => {
+        h != null && (clearTimeout(h), h = null);
+      }, b = () => {
+        y(), !(!c() || n.value?.status !== "DOWNLOADING") && (h = setTimeout(() => {
+          h = null, R();
+        }, fe));
+      }, D = (o) => {
+        n.value = o, u.value = "", b();
+      }, R = async () => {
+        if (!c()) return;
+        const o = ++T, l = await ae(t);
+        if (!(!c() || o !== T)) {
+          if (i.value = !1, l.ok && l.data) {
+            D(l.data);
+            return;
+          }
+          y(), u.value = l.errMsg || "读取 Git 运行时状态失败";
+        }
+      }, E = async (o) => {
+        if (f.value || !c()) return;
+        f.value = !0, u.value = "", y();
+        const l = ++T;
+        try {
+          const d = await o();
+          if (!c() || l !== T) return;
+          if (d.ok && d.data) {
+            D(d.data);
+            return;
+          }
+          u.value = d.errMsg || "操作失败", b();
+        } finally {
+          c() && (f.value = !1);
+        }
+      }, N = (o) => {
+        x.value = o.worktreePath ?? "", p.value = "";
       }, M = async () => {
         if (!c()) return;
-        const r = ++x, u = await le(t);
-        if (!(!c() || r !== x)) {
-          if (i.value = !1, u.ok && u.data) {
-            D(u.data);
-            return;
-          }
-          T(), l.value = u.errMsg || "读取 Git 运行时状态失败";
-        }
-      }, k = async (r) => {
-        if (d.value || !c()) return;
-        d.value = !0, l.value = "", T();
-        const u = ++x;
-        try {
-          const f = await r();
-          if (!c() || u !== x) return;
-          if (f.ok && f.data) {
-            D(f.data);
-            return;
-          }
-          l.value = f.errMsg || "操作失败", R();
-        } finally {
-          c() && (d.value = !1);
-        }
-      }, I = (r) => {
-        E.value = r.worktreePath ?? "", y.value = E.value, v.value = "";
-      }, C = async () => {
-        if (!c()) return;
-        const r = await fe(t);
+        const o = await ce(t);
         if (c()) {
-          if (r.ok && r.data) {
-            I(r.data);
+          if (o.ok && o.data) {
+            N(o.data);
             return;
           }
-          v.value = r.errMsg || "读取工作树目录失败";
+          p.value = o.errMsg || "读取工作树目录失败";
         }
-      }, O = async () => {
-        if (!(m.value || !c())) {
-          m.value = !0, v.value = "";
-          try {
-            const r = await pe(t, y.value.trim());
-            if (!c()) return;
-            if (!r.ok) {
-              v.value = r.errMsg || "保存工作树目录失败";
-              return;
-            }
-            await C();
-          } finally {
-            m.value = !1;
+      }, I = async () => {
+        if (g.value || !c()) return;
+        const o = pe();
+        if (!o) {
+          p.value = "宿主未开放目录选择能力";
+          return;
+        }
+        g.value = !0, p.value = "";
+        try {
+          const l = await o();
+          if (!l || !c()) return;
+          const d = await de(t, l);
+          if (!c()) return;
+          if (!d.ok) {
+            p.value = d.errMsg || "保存工作树目录失败";
+            return;
           }
+          await M();
+        } finally {
+          g.value = !1;
         }
-      }, G = a.onDispose(() => {
-        T();
+      }, O = r.onDispose(() => {
+        y();
       });
-      q(() => {
-        M(), C();
-      }), U(() => {
-        b = !0, T(), G();
+      _(() => {
+        R(), M();
+      }), F(() => {
+        S = !0, y(), O();
       });
-      const L = w(() => o.value?.status === "DOWNLOADING"), P = w(() => N(o.value?.percent)), V = w(() => ve(o.value, i.value)), W = w(() => he(o.value)), F = w(() => y.value.trim() !== E.value), H = () => {
-        const r = o.value;
-        if (r?.status === "DOWNLOADING")
-          return s(
+      const L = w(() => n.value?.status === "DOWNLOADING"), C = w(() => A(n.value?.percent)), G = w(() => me(n.value, i.value)), H = w(() => ve(n.value)), V = () => {
+        const o = n.value;
+        if (o?.status === "DOWNLOADING")
+          return a(
             "button",
             {
               type: "button",
-              class: n.secondaryBtn,
-              disabled: d.value,
+              class: s.secondaryBtn,
+              disabled: f.value,
               onClick: () => {
-                k(() => ce(t));
+                E(() => le(t));
               }
             },
             "取消"
           );
-        if (r?.status === "INSTALLED")
-          return s(
+        if (o?.status === "INSTALLED")
+          return a(
             "button",
             {
               type: "button",
-              class: n.secondaryBtn,
-              disabled: d.value,
+              class: s.secondaryBtn,
+              disabled: f.value,
               onClick: () => {
-                k(() => de(t));
+                E(() => ue(t));
               }
             },
             "卸载"
           );
-        const u = r?.status === "FAILED", f = d.value || i.value || !r?.downloadable;
-        return s(
+        const l = o?.status === "FAILED", d = f.value || i.value || !o?.downloadable;
+        return a(
           "button",
           {
             type: "button",
-            class: n.primaryBtn,
-            disabled: f,
+            class: s.primaryBtn,
+            disabled: d,
             onClick: () => {
-              k(() => ue(t));
+              E(() => ie(t));
             }
           },
-          u ? "重试" : "下载"
+          l ? "重试" : "下载"
         );
       };
       return () => {
-        const r = W.value, u = l.value && l.value !== r.text ? l.value : "";
-        return s("div", { class: n.panel }, [
-          s("section", { class: n.card, "aria-label": "Git 运行时" }, [
-            s("div", { class: n.row }, [
-              s("div", { class: n.body }, [
-                s("h5", { class: n.title }, "Git 运行时"),
-                s(
+        const o = H.value, l = u.value && u.value !== o.text ? u.value : "";
+        return a("div", { class: s.panel }, [
+          a("section", { class: s.card, "aria-label": "Git 运行时" }, [
+            a("div", { class: s.row }, [
+              a("div", { class: s.body }, [
+                a("h5", { class: s.title }, "Git 运行时"),
+                a(
                   "p",
-                  { class: n.desc },
+                  { class: s.desc },
                   "版本控制功能依赖独立的 Git 运行时，由应用按需下载到本机数据目录，不随安装包分发。"
                 ),
-                s("p", { class: n.summary, role: "status", "aria-live": "polite" }, V.value),
-                r.text ? s("p", { class: r.isError ? n.errorText : n.hint }, r.text) : null,
-                u ? s("p", { class: n.errorText, role: "alert" }, u) : null,
-                L.value ? s("progress", {
-                  class: n.progress,
-                  value: P.value,
+                a("p", { class: s.summary, role: "status", "aria-live": "polite" }, G.value),
+                o.text ? a("p", { class: o.isError ? s.errorText : s.hint }, o.text) : null,
+                l ? a("p", { class: s.errorText, role: "alert" }, l) : null,
+                L.value ? a("progress", {
+                  class: s.progress,
+                  value: C.value,
                   max: 100,
                   role: "progressbar",
                   "aria-valuemin": 0,
                   "aria-valuemax": 100,
-                  "aria-valuenow": P.value,
+                  "aria-valuenow": C.value,
                   "aria-label": "Git 运行时下载进度"
                 }) : null
               ]),
-              s("div", { class: n.actions }, [H()])
+              a("div", { class: s.actions }, [V()])
             ])
           ]),
-          s("section", { class: n.card, "aria-label": "工作树目录" }, [
-            s("div", { class: n.row }, [
-              s("div", { class: n.body }, [
-                s("h5", { class: n.title }, "工作树目录"),
-                s(
-                  "p",
-                  { class: n.desc },
-                  "新建工作树落在该目录下的「仓库名/lx_仓库名_小时分钟」；留空保存则回到默认目录。"
-                ),
-                s("input", {
-                  class: n.input,
-                  type: "text",
-                  value: y.value,
-                  placeholder: "留空使用默认目录",
-                  "aria-label": "工作树根目录",
-                  spellcheck: !1,
-                  disabled: m.value,
-                  onInput: (f) => {
-                    y.value = f.target.value;
-                  }
-                }),
-                v.value ? s("p", { class: n.errorText, role: "alert" }, v.value) : null
+          a("section", { class: s.card, "aria-label": "工作树目录" }, [
+            a("div", { class: s.row }, [
+              a("div", { class: s.body }, [
+                a("h5", { class: s.title }, "工作树目录"),
+                a("p", { class: s.desc }, "新建工作树落在该目录下的「仓库名/lx_仓库名_小时分钟」。"),
+                a("p", { class: s.path, title: x.value }, x.value || "—"),
+                p.value ? a("p", { class: s.errorText, role: "alert" }, p.value) : null
               ]),
-              s("div", { class: n.actions }, [
-                s(
+              a("div", { class: s.actions }, [
+                a(
                   "button",
                   {
                     type: "button",
-                    class: n.primaryBtn,
-                    disabled: m.value || !F.value,
+                    class: s.secondaryBtn,
+                    disabled: g.value,
                     onClick: () => {
-                      O();
+                      I();
                     }
                   },
-                  m.value ? "保存中" : "保存"
+                  "更改"
                 )
               ])
             ])
@@ -455,32 +450,32 @@ function ye(t, a) {
     }
   });
 }
-const ge = "M6 3v12M21 6a3 3 0 1 1-6 0a3 3 0 0 1 6 0ZM9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0ZM18 9a9 9 0 0 1-9 9";
-function Te(t) {
-  let a = !1;
-  const o = /* @__PURE__ */ new Set(), i = {
-    isDisposed: () => a,
-    onDispose: (l) => a ? (l(), () => {
-    }) : (o.add(l), () => {
-      o.delete(l);
+const ye = "M6 3v12M21 6a3 3 0 1 1-6 0a3 3 0 0 1 6 0ZM9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0ZM18 9a9 9 0 0 1-9 9";
+function ge(t) {
+  let r = !1;
+  const n = /* @__PURE__ */ new Set(), i = {
+    isDisposed: () => r,
+    onDispose: (u) => r ? (u(), () => {
+    }) : (n.add(u), () => {
+      n.delete(u);
     })
-  }, d = t.registerSettingsTab({
+  }, f = t.registerSettingsTab({
     id: "version-control",
     title: "版本控制",
-    iconPath: ge,
+    iconPath: ye,
     order: 200,
-    component: ye(t.api, i)
+    component: he(t.api, i)
   });
   return () => {
-    if (!a) {
-      a = !0;
-      for (const l of [...o])
-        l();
-      o.clear(), d();
+    if (!r) {
+      r = !0;
+      for (const u of [...n])
+        u();
+      n.clear(), f();
     }
   };
 }
 export {
-  Te as activate,
-  Te as default
+  ge as activate,
+  ge as default
 };

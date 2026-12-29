@@ -3,6 +3,7 @@ import {onBeforeUnmount, onMounted, provide, watch} from 'vue'
 import {useApplicationSessionStore} from './stores/applicationSessionStore'
 import {useUserConfigStore} from './stores/userConfigStore'
 import ConfirmModal from './components/common/ConfirmModal.vue'
+import DirectoryPickerModal from './components/common/DirectoryPickerModal.vue'
 import RemotePairingModal from './components/common/RemotePairingModal.vue'
 import ContextMenu from './components/common/ContextMenu.vue'
 import LxToast from './components/common/LxToast.vue'
@@ -82,6 +83,8 @@ onBeforeUnmount(() => {
       <SlotOutlet name="shell.overlay" kind="list" />
     </div>
     <ConfirmModal />
+    <!-- 宿主统一目录选择弹窗的全站唯一一份：本机走系统目录框，只有远端后端才弹它 -->
+    <DirectoryPickerModal />
     <!-- 401 自愈失败后的重新接入弹窗：全站只这一份 -->
     <RemotePairingModal />
     <ContextMenu />

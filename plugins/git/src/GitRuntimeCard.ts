@@ -5,7 +5,8 @@
  * {@code status === 'DOWNLOADING'} 时按 1000ms 间隔轮询，组件卸载或插件停用后立即停止轮询；
  * 装卸动作互斥并在途禁用全部按钮，接口错误直接展示在卡片内部。</p>
  *
- * <p>工作树目录直接读写宿主设置行的 {@code git.worktreePath}：输入为空时保存即回到默认目录。
+ * <p>工作树目录读写宿主设置行的 {@code git.worktreePath}：点「更改」拉起宿主统一的目录选择器
+ * （后端在本机弹系统目录框、远端后端弹目录浏览窗），选完即写入设置行；
  * 新建工作树的落点（目录名与时间后缀）由后端生成，此处只决定根目录。</p>
  */
 import {computed, defineComponent, h, onBeforeUnmount, onMounted, ref} from 'vue';
@@ -31,6 +32,17 @@ const POLL_INTERVAL_MS = 1000;
 export interface PluginLifecycle {
   readonly isDisposed: () => boolean;
   readonly onDispose: (cleanup: () => void) => () => void;
+}
+
+/**
+ * 取宿主的目录选择入口（本机系统目录框 / 远端后端目录浏览）。
+ *
+ * <p>本机还是远端由宿主判，插件不自判；宿主没暴露这个能力时返回 null，由调用方报错。</p>
+ */
+function resolveHostDirectoryPicker(): (() => Promise<string | null>) | null {
+  const host = (globalThis as unknown as {LingXi?: {pickDirectory?: () => Promise<string | null>}}).LingXi;
+  const pick = host?.pickDirectory;
+  return typeof pick === 'function' ? () => pick() : null;
 }
 
 function clampPercent(raw: number | undefined): number {
@@ -82,7 +94,6 @@ export function createGitSettingsComponent(api: PluginBackendApi | undefined, li
       const busy = ref(false);
       const requestError = ref('');
       const worktreePath = ref('');
-      const worktreeDraft = ref('');
       const worktreeBusy = ref(false);
       const worktreeError = ref('');
 
@@ -158,7 +169,6 @@ export function createGitSettingsComponent(api: PluginBackendApi | undefined, li
 
       const applyWorktree = (settings: GitWorktreeSettings): void => {
         worktreePath.value = settings.worktreePath ?? '';
-        worktreeDraft.value = worktreePath.value;
         worktreeError.value = '';
       };
 
@@ -173,12 +183,20 @@ export function createGitSettingsComponent(api: PluginBackendApi | undefined, li
         worktreeError.value = result.errMsg || '读取工作树目录失败';
       };
 
-      const saveWorktree = async (): Promise<void> => {
+      /** 选目录即落库：选中就把根目录写进设置行，取消则什么都不动。 */
+      const changeWorktree = async (): Promise<void> => {
         if (worktreeBusy.value || !isActive()) return;
+        const pickDirectory = resolveHostDirectoryPicker();
+        if (!pickDirectory) {
+          worktreeError.value = '宿主未开放目录选择能力';
+          return;
+        }
         worktreeBusy.value = true;
         worktreeError.value = '';
         try {
-          const result = await saveWorktreePath(api, worktreeDraft.value.trim());
+          const picked = await pickDirectory();
+          if (!picked || !isActive()) return;
+          const result = await saveWorktreePath(api, picked);
           if (!isActive()) return;
           if (!result.ok) {
             worktreeError.value = result.errMsg || '保存工作树目录失败';
@@ -209,7 +227,6 @@ export function createGitSettingsComponent(api: PluginBackendApi | undefined, li
       const progressPercent = computed(() => clampPercent(runtime.value?.percent));
       const summaryText = computed(() => buildSummaryText(runtime.value, initialLoading.value));
       const hintInfo = computed(() => buildHintInfo(runtime.value));
-      const worktreeDirty = computed(() => worktreeDraft.value.trim() !== worktreePath.value);
 
       const renderActionButton = () => {
         const current = runtime.value;
@@ -290,23 +307,8 @@ export function createGitSettingsComponent(api: PluginBackendApi | undefined, li
             h('div', {class: styles.row}, [
               h('div', {class: styles.body}, [
                 h('h5', {class: styles.title}, '工作树目录'),
-                h(
-                  'p',
-                  {class: styles.desc},
-                  '新建工作树落在该目录下的「仓库名/lx_仓库名_小时分钟」；留空保存则回到默认目录。',
-                ),
-                h('input', {
-                  class: styles.input,
-                  type: 'text',
-                  value: worktreeDraft.value,
-                  placeholder: '留空使用默认目录',
-                  'aria-label': '工作树根目录',
-                  spellcheck: false,
-                  disabled: worktreeBusy.value,
-                  onInput: (event: Event) => {
-                    worktreeDraft.value = (event.target as HTMLInputElement).value;
-                  },
-                }),
+                h('p', {class: styles.desc}, '新建工作树落在该目录下的「仓库名/lx_仓库名_小时分钟」。'),
+                h('p', {class: styles.path, title: worktreePath.value}, worktreePath.value || '—'),
                 worktreeError.value ? h('p', {class: styles.errorText, role: 'alert'}, worktreeError.value) : null,
               ]),
               h('div', {class: styles.actions}, [
@@ -314,11 +316,11 @@ export function createGitSettingsComponent(api: PluginBackendApi | undefined, li
                   'button',
                   {
                     type: 'button',
-                    class: styles.primaryBtn,
-                    disabled: worktreeBusy.value || !worktreeDirty.value,
-                    onClick: () => void saveWorktree(),
+                    class: styles.secondaryBtn,
+                    disabled: worktreeBusy.value,
+                    onClick: () => void changeWorktree(),
                   },
-                  worktreeBusy.value ? '保存中' : '保存',
+                  '更改',
                 ),
               ]),
             ]),

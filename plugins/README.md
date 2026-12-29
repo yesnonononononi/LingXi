@@ -232,6 +232,7 @@ export function apply(ctx) {
 | `globalThis.LingXi.vue` | 唯一的 Vue 来源（`defineComponent` / `h` / `ref` / `computed` / `watch`） | |
 | `globalThis.LingXi.components` | 宿主通用组件只读白名单（`LxSelect` / `LxInput`） | |
 | `globalThis.LingXi.i18n.t` | 复用宿主字典（搬运功能时只许用稳定 key） | |
+| `globalThis.LingXi.pickDirectory` | 宿主统一目录选择：本机弹系统目录框、远端后端弹目录浏览窗，返回选中的绝对路径或 `null`（取消）；本机/远端判据归宿主，插件不要自判 | |
 | `globalThis.LingXi.hostFs` | 受控本地文件能力（需目录授权 grant） | |
 | `globalThis.LingXi.hostApiVersion` | 宿主兼容版本号，当前 `'3'`。**目前只是暴露，没有任何校验消费**：别指望它帮你挡不兼容 | |
 | `ctx.resolveAsset(rel)` | 取包内资源 data URL（内置插件没有目录，调用即报错） | |

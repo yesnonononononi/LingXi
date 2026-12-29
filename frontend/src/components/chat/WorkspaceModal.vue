@@ -3,14 +3,11 @@ import {computed, ref, watch} from 'vue';
 import LxModal from '../common/LxModal.vue';
 import type {WorkspaceRequest} from '../../types/chat';
 import {extractLastSegment} from '../../utils/path';
-import {isOk} from '../../utils/api';
-import {resolveUserFacingMessage} from '../../services/interceptor';
-import {WorkspaceAPI} from '../../services/workspace';
 import {useTheme} from '../../composables/useTheme';
 import {toast} from '../../composables/useToast';
 import {t} from '../../i18n';
 import LxInput from '../common/LxInput.vue';
-import RemoteDirectoryTreeNode, {type DirectoryTreeNode} from './RemoteDirectoryTreeNode.vue';
+import RemoteDirectoryBrowser from './RemoteDirectoryBrowser.vue';
 
 const props = defineProps<{
   isOpen: boolean;
@@ -35,140 +32,20 @@ const panelClass = computed(() =>
   ].join(' ')
 );
 
+/** 选中路径：目录树写入、手输框读写，二选一都是同一个值。 */
 const pathInput = ref('');
 const showManualInput = ref(false);
 
-/** 服务端目录树状态：本机桌面端在 useChatWorkspace 中直接拉起系统目录选择器，本弹窗专用于服务端目录浏览与手输路径。 */
-const rootNodes = ref<DirectoryTreeNode[]>([]);
-const rootLoading = ref(false);
-const rootError = ref('');
-/** 弹窗开关序号：关掉再打开时，上一轮迟到的请求不得回写当前树。 */
-let openSeq = 0;
-
-function makeTreeNode(path: string, name: string, hint = ''): DirectoryTreeNode {
-  return {
-    path,
-    name,
-    hint,
-    expanded: false,
-    loaded: false,
-    loading: false,
-    loadingMore: false,
-    error: '',
-    children: [],
-    hasMore: false,
-    capped: false,
-  };
-}
-
+/** 每次打开都从空白开始：上一轮选中的路径与折叠状态不带进新一次新建。 */
 watch(
   () => props.isOpen,
   (open) => {
     if (!open) return;
-    openSeq += 1;
     pathInput.value = '';
     showManualInput.value = false;
-    rootNodes.value = [];
-    rootError.value = '';
-    void loadRoots();
   },
   { immediate: true }
 );
-
-/** 载入起点目录（后端主目录 + 文件系统根），若存在主目录则自动展开第一层。 */
-async function loadRoots(): Promise<void> {
-  const seq = openSeq;
-  rootLoading.value = true;
-  rootError.value = '';
-  try {
-    const result = await WorkspaceAPI.browse(null);
-    if (seq !== openSeq) return;
-    if (!isOk(result.code) || !result.data) {
-      rootError.value = result.errMsg || t('chat.workspace.browseFailed');
-      return;
-    }
-    const view = result.data;
-    const nodes: DirectoryTreeNode[] = [];
-    if (view.home) {
-      nodes.push(makeTreeNode(view.home, t('chat.workspace.backendHome'), view.home));
-    }
-    for (const root of view.roots ?? []) {
-      if (root && root !== view.home) {
-        nodes.push(makeTreeNode(root, root));
-      }
-    }
-    rootNodes.value = nodes;
-    if (view.home && nodes.length > 0) {
-      pathInput.value = nodes[0].path;
-      nodes[0].expanded = true;
-      void loadChildren(nodes[0]);
-    }
-  } catch (err) {
-    if (seq !== openSeq) return;
-    rootError.value = resolveUserFacingMessage(err, t('chat.workspace.browseFailed'));
-  } finally {
-    if (seq === openSeq) rootLoading.value = false;
-  }
-}
-
-function toggleNode(node: DirectoryTreeNode): void {
-  pathInput.value = node.path;
-  node.expanded = !node.expanded;
-  if (node.expanded && !node.loaded && !node.loading) {
-    void loadChildren(node);
-  }
-}
-
-async function loadChildren(node: DirectoryTreeNode): Promise<void> {
-  const seq = openSeq;
-  node.loading = true;
-  node.error = '';
-  try {
-    const result = await WorkspaceAPI.browse(node.path, 0);
-    if (seq !== openSeq) return;
-    if (!isOk(result.code) || !result.data) {
-      node.error = result.errMsg || t('chat.workspace.browseFailed');
-      return;
-    }
-    node.children = (result.data.entries ?? []).map(entry => makeTreeNode(entry.path, entry.name));
-    node.hasMore = Boolean(result.data.hasMore);
-    node.capped = Boolean(result.data.capped);
-    node.loaded = true;
-  } catch (err) {
-    if (seq !== openSeq) return;
-    node.error = resolveUserFacingMessage(err, t('chat.workspace.browseFailed'));
-  } finally {
-    if (seq === openSeq) node.loading = false;
-  }
-}
-
-function retryNode(node: DirectoryTreeNode): void {
-  node.expanded = true;
-  void loadChildren(node);
-}
-
-async function loadMoreNode(node: DirectoryTreeNode): Promise<void> {
-  if (node.loadingMore || node.loading) return;
-  const seq = openSeq;
-  node.loadingMore = true;
-  try {
-    const result = await WorkspaceAPI.browse(node.path, node.children.length);
-    if (seq !== openSeq) return;
-    if (isOk(result.code) && result.data) {
-      const next = (result.data.entries ?? []).map(entry => makeTreeNode(entry.path, entry.name));
-      node.children = [...node.children, ...next];
-      node.hasMore = Boolean(result.data.hasMore);
-      node.capped = Boolean(result.data.capped);
-    } else {
-      node.error = result.errMsg || t('chat.workspace.browseFailed');
-    }
-  } catch (err) {
-    if (seq !== openSeq) return;
-    node.error = resolveUserFacingMessage(err, t('chat.workspace.browseFailed'));
-  } finally {
-    if (seq === openSeq) node.loadingMore = false;
-  }
-}
 
 const handleSave = () => {
   const trimmedPath = pathInput.value.trim();
@@ -229,40 +106,7 @@ const handleSave = () => {
           {{ t('chat.workspace.remoteHint') }}
         </p>
 
-        <div
-          class="ws-tree-card"
-          :class="isDark ? 'bg-lx-canvas-subtle border-lx-border-subtle' : 'bg-lx-surface border-lx-border shadow-lx-1'"
-        >
-          <div v-if="rootLoading" class="px-2 py-2 text-xs text-lx-muted">
-            {{ t('chat.workspace.browseLoading') }}
-          </div>
-          <div v-else-if="rootError" class="flex items-center gap-2 px-2 py-2 text-xs text-lx-danger">
-            <span class="flex-1 truncate" :title="rootError">{{ rootError }}</span>
-            <button
-              type="button"
-              class="px-2 py-0.5 rounded border border-lx-danger-border transition cursor-pointer hover:bg-lx-danger-soft"
-              @click="loadRoots"
-            >
-              {{ t('chat.workspace.retry') }}
-            </button>
-          </div>
-          <ul v-else class="ws-tree-root-list">
-            <RemoteDirectoryTreeNode
-              v-for="node in rootNodes"
-              :key="node.path"
-              :node="node"
-              :selected-path="pathInput"
-              :is-root="true"
-              @toggle="toggleNode"
-              @retry="retryNode"
-              @load-more="loadMoreNode"
-            />
-          </ul>
-        </div>
-
-        <p v-if="pathInput" class="text-xs font-mono truncate text-lx-tertiary" :title="pathInput">
-          {{ t('chat.workspace.currentSelection') }}: {{ pathInput }}
-        </p>
+        <RemoteDirectoryBrowser v-model="pathInput" :is-dark="isDark" />
       </div>
 
       <!-- 高级折叠项：手动微调或输入路径（CSS Grid 渐入展开） -->
@@ -327,21 +171,6 @@ const handleSave = () => {
 </template>
 
 <style scoped>
-.ws-tree-card {
-  border-width: 1px;
-  border-style: solid;
-  border-radius: 8px;
-  padding: 16px 20px;
-  height: 420px;
-  overflow: auto;
-}
-
-.ws-tree-root-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
 .ws-manual-collapse {
   display: grid;
   grid-template-rows: 0fr;

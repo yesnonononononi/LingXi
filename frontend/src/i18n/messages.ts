@@ -169,6 +169,7 @@ export const messages: MessageSchema = {
       noOptions: '无匹配选项',
       loading: '加载中...',
       noData: '暂无数据',
+      selectDirectory: '选择目录',
     },
     // 右键菜单：命令名与主进程 `edit:command` 的白名单一一对应
     contextMenu: {
@@ -3270,6 +3271,7 @@ export const messages: MessageSchema = {
       noOptions: 'No matching options',
       loading: 'Loading...',
       noData: 'No data',
+      selectDirectory: 'Select folder',
     },
     contextMenu: {
       cut: 'Cut',

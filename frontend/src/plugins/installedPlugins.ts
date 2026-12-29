@@ -4,6 +4,7 @@ import {clearPluginCanvasImage, setPluginCanvasImage} from '../composables/useBa
 import {freezeHostComponents} from './hostComponents';
 import {t} from '../i18n';
 import {resolveDesktopProtocolUrl} from '../utils/tauriBridge';
+import {pickDirectory} from '../composables/useDirectoryPicker';
 
 import type {DesktopPluginsAPI, InstalledPluginManifest, PluginPackagePreview} from '../utils/platform';
 import {
@@ -56,12 +57,15 @@ function resolvePluginsApi(): DesktopPluginsAPI | undefined {
  * <p>`i18n` 给插件复用宿主字典：内置插件可以复用宿主已有的稳定文案键，
  * 避免两边复制字典导致文案跑偏。代价是插件与宿主 key 绑死——宿主删 key，
  * 插件显示的就是 key，所以只许用稳定 key。</p>
+ *
+ * <p>`pickDirectory` 是宿主统一的目录选择入口：后端在本机时弹系统目录框，远端后端时弹目录浏览窗。
+ * 「本机还是远端」的判据留在宿主，插件只管拿选中的路径，不要自己判本地/远端。</p>
  */
 function exposeHostRuntime(): void {
   const hostFs = typeof window !== 'undefined' ? (window.desktopAPI?.hostFs ?? null) : null;
   const components = freezeHostComponents();
   Object.assign(globalThis, {
-    LingXi: Object.freeze({hostApiVersion: HOST_API_VERSION, vue: Vue, hostFs, components, i18n: {t}}),
+    LingXi: Object.freeze({hostApiVersion: HOST_API_VERSION, vue: Vue, hostFs, components, i18n: {t}, pickDirectory}),
   });
 }
 

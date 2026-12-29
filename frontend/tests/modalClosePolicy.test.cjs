@@ -20,6 +20,7 @@ const settings = stripComments(read('src/views/settings/SettingsModal.vue'));
 const workspace = stripComments(read('src/components/chat/WorkspaceModal.vue'));
 const team = stripComments(read('src/components/chat/TeamModal.vue'));
 const confirm = stripComments(read('src/components/common/ConfirmModal.vue'));
+const directoryPicker = stripComments(read('src/components/common/DirectoryPickerModal.vue'));
 const chatView = stripComments(read('src/views/chat/ChatView.vue'));
 const host = stripComments(read('src/views/chat/useChatWorkspace.ts'));
 const scheduledTasks = stripComments(read('src/components/chat/ScheduledTasksModal.vue'));
@@ -29,7 +30,7 @@ const remotePairing = stripComments(read('src/components/common/RemotePairingMod
 const sshHost = stripComments(read('src/components/chat/SshHostModal.vue'));
 const imageReviewWorkbench = stripComments(read('src/components/chat/ImageReviewWorkbenchModal.vue'));
 
-const modals = { settings, workspace, team, confirm, scheduledTasks, chatResend, showWithAgent, remotePairing, sshHost };
+const modals = { settings, workspace, team, confirm, directoryPicker, scheduledTasks, chatResend, showWithAgent, remotePairing, sshHost };
 
 test('LxModal 是遮罩与关闭策略的唯一实现点', () => {
   assert.match(lxModal, /@click\.self="close\('backdrop'\)"/, '遮罩点击关闭必须由 LxModal 统一实现（且只能是 .self）');
