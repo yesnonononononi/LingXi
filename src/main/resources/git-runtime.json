@@ -1,9 +1,17 @@
 {
-  "version": null,
+  "version": "v2.56.1.windows.2",
   "platforms": {
     "win-x64": {
-      "sizeBytes": null,
-      "artifacts": null
+      "sizeBytes": 52686313,
+      "artifacts": {
+        "primaryUrl": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip",
+        "mirrorUrl": "https://registry.npmmirror.com/-/binary/git-for-windows/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip",
+        "sha256": "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28",
+        "requiredFiles": ["cmd/git.exe", "ucrt64/bin/git.exe"],
+        "prune": [],
+        "ruleFsts": [],
+        "keepOnly": []
+      }
     },
     "linux-x64": {
       "sizeBytes": null,
