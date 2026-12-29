@@ -89,6 +89,20 @@ const content = computed(() => {
   const data = active.value?.data;
   return data?.kind === 'text' ? data.content : '';
 });
+/** 归一化为 LF 换行，与 CodeMirror `doc.toString()` 口径保持一致。 */
+const docContent = computed(() => (
+  content.value.includes('\r') ? content.value.replace(/\r\n?/g, '\n') : content.value
+));
+/** 统计已归一化文本的总行数：空内容返回 0，与 CodeMirror 行号对齐且保持 Vue 响应式追踪。 */
+const totalLines = computed(() => {
+  const text = docContent.value;
+  if (!text) return 0;
+  let lines = 1;
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) === 10) lines++;
+  }
+  return lines;
+});
 const fileName = computed(() => active.value?.name ?? '');
 
 /** 被任何评论区间覆盖的行号集合（用于点亮行号）。 */
@@ -113,12 +127,13 @@ const flashRange = ref<LineCommentRange | null>(null);
 /**
  * 常亮行区间：来自跳转链接 / 行评论的带区间锚点（`endLine > line`）。
  *
- * <p>直接由当前标签的 `lineAnchor` 派生：切标签自动跟随，重开无行号文件或跳到新位置时自动更新/清除。</p>
+ * <p>直接由当前标签的 `lineAnchor` 与响应式 `totalLines` 派生：异步读盘完成后、切标签、
+ * 重开无行号文件或跳到新位置时自动更新/清除。</p>
  */
 const persistentRange = computed<LineCommentRange | null>(() => {
   const anchor = active.value?.lineAnchor;
   if (!anchor || !anchor.source || !anchor.endLine || anchor.endLine <= anchor.line) return null;
-  const total = viewRef?.state.doc.lines ?? (content.value ? content.value.split('\n').length : 0);
+  const total = totalLines.value;
   if (!total || anchor.line > total) return null;
   return {
     start: anchor.line,
@@ -274,7 +289,7 @@ const previewDecorationsField = StateField.define<DecorationSet>({
 });
 
 /** 行号沟槽高亮类（已评论行点亮行号、常亮区间略微提亮行号）。 */
-const gutterLineClassExtension = gutterLineClass.compute([visualStateField], state => {
+const gutterLineClassExtension = gutterLineClass.compute(['doc', visualStateField], state => {
   const visual = state.field(visualStateField);
   const doc = state.doc;
   const total = doc.lines;
@@ -657,10 +672,12 @@ const revealAnchorLine = (attempt = 0): void => {
 };
 
 const revealIfReady = (): void => {
-  const seq = active.value?.lineAnchor?.seq;
-  if (!seq || seq === revealedSeq || !viewRef || !content.value) return;
-  // 仅当文档已同步为当前文件内容时才消费本次定位序号，防止旧文档吞掉跳转。
-  if (viewRef.state.doc.length === 0 || viewRef.state.doc.toString() !== content.value) return;
+  const anchor = active.value?.lineAnchor;
+  const seq = anchor?.seq;
+  if (!anchor || !seq || seq === revealedSeq || !viewRef || !docContent.value) return;
+  // 仅当文档已同步为当前文件内容且目标行在有效范围内时才消费本次定位序号，防止旧文档或未刷新完的旧缓存吞掉跳转。
+  if (viewRef.state.doc.length === 0 || viewRef.state.doc.toString() !== docContent.value) return;
+  if (anchor.line < 1 || anchor.line > viewRef.state.doc.lines) return;
   revealedSeq = seq;
   revealAnchorLine();
 };
@@ -676,7 +693,7 @@ const syncLanguage = async (name: string): Promise<void> => {
 
 const syncDocument = (): void => {
   if (!viewRef) return;
-  const text = content.value;
+  const text = docContent.value;
   const currentId = props.activeId;
   const sameTab = currentId === lastActiveId;
   lastActiveId = currentId;
@@ -727,7 +744,7 @@ const handleGlobalKeydown = (event: KeyboardEvent): void => {
 onMounted(() => {
   if (!hostRef.value) return;
   const state = EditorState.create({
-    doc: content.value,
+    doc: docContent.value,
     extensions: [
       EditorState.readOnly.of(true),
       EditorState.tabSize.of(4),
@@ -784,7 +801,7 @@ onBeforeUnmount(() => {
   viewRef = null;
 });
 
-watch([content, () => props.activeId], () => syncDocument());
+watch([docContent, () => props.activeId], () => syncDocument());
 watch(fileName, name => void syncLanguage(name));
 watch(() => props.isDark, dark => {
   viewRef?.dispatch({
