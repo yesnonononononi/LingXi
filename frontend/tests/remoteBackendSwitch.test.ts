@@ -97,3 +97,23 @@ test('RB-4 拿不到 instanceId 时退回按地址匹配', () => {
   assert.equal(findCurrentBackend(entries, null, 'http://host-b:8088/'), entries[1]);
   assert.equal(findCurrentBackend(entries, null, 'http://nowhere:8088'), null);
 });
+
+test('RB-5 一次切换在途时忽略后续切换：认领不重复发起，地址不被连翻', async () => {
+  const claims: string[] = [];
+  const pending: Array<() => void> = [];
+  const trace: Trace = stubDesktop(async baseUrl => {
+    claims.push(baseUrl);
+    await new Promise<void>(resolve => {
+      pending.push(resolve);
+    });
+    return null;
+  });
+  const first = switchRemoteBackend('http://127.0.0.1:50011');
+  const second = switchRemoteBackend('http://127.0.0.1:50012');
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  assert.deepEqual(claims, ['http://127.0.0.1:50011'], '第二次切换必须被并发判据拦住');
+  pending.shift()?.();
+  await Promise.all([first, second]);
+  assert.deepEqual(trace.events, ['storage:http://127.0.0.1:50011', 'reload']);
+});

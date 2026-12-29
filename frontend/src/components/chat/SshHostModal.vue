@@ -302,8 +302,8 @@ async function runDeploy(): Promise<void> {
           });
           return;
         }
+        await switchRemoteBackend(deployed.baseUrl);
         emit('close');
-        void switchRemoteBackend(deployed.baseUrl);
         return;
       }
 
@@ -313,14 +313,14 @@ async function runDeploy(): Promise<void> {
         ? known.find(item => item.instanceId === deployed.instanceId)
         : null;
       if (matched) {
+        await switchRemoteBackend(deployed.baseUrl);
         emit('close');
-        void switchRemoteBackend(deployed.baseUrl);
       }
       return;
     }
 
+    await switchRemoteBackend(deployed.baseUrl);
     emit('close');
-    void switchRemoteBackend(deployed.baseUrl);
   } catch (err) {
     deployError.value = resolveUserFacingMessage(err, t('chat.ssh.deployRequestFailed'));
   } finally {
@@ -328,11 +328,16 @@ async function runDeploy(): Promise<void> {
   }
 }
 
-function handleSwitchDeployedBackend(): void {
+async function handleSwitchDeployedBackend(): Promise<void> {
   const baseUrl = deployResult.value?.baseUrl;
   if (!baseUrl) return;
+  deploying.value = true;
+  try {
+    await switchRemoteBackend(baseUrl);
+  } finally {
+    deploying.value = false;
+  }
   emit('close');
-  void switchRemoteBackend(baseUrl);
 }
 
 function handleFormSubmit(): void {

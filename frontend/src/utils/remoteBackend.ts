@@ -13,7 +13,7 @@ import {closeRemoteTunnelsViaLocalBackend, openRemoteTunnelViaLocalBackend} from
 
 const TUNNEL_PROBE_TIMEOUT_MS = 1_200;
 const OPENING_TOAST_DURATION_MS = 30_000;
-/** 并发去重：一次切换进行中时忽略后续重复点击，避免同时打开多条 SSH 会话。 */
+/** 并发去重：一次切换在途时忽略后续调用（顶栏菜单、设置页与 SSH 弹窗共用），避免重复开 SSH 会话，也避免把刚认领好的地址又翻掉。 */
 let switchingBackend = false;
 
 export type SwitchableBackendEntry = Pick<
@@ -89,8 +89,24 @@ export function resolveBackendDisplayName(
 /**
  * 切换当前连接的后端地址并重载页面。
  *
+ * <p>同一时刻只放行一次切换：认领要走一次跨进程往返，期间再点其它后端只会把刚认领好的地址
+ * 又翻掉，因此并发判据在这里收口。</p>
+ */
+export async function switchRemoteBackend(baseUrl: string): Promise<void> {
+  if (switchingBackend) return;
+  switchingBackend = true;
+  try {
+    await applyBackendSwitch(baseUrl);
+  } finally {
+    switchingBackend = false;
+  }
+}
+
+/**
+ * 真正执行一次切换：认领地址 → 写地址 → 清内存凭证 → 重载；并发判据由调用方持有。
+ *
  * <p>切换前先让主进程认领地址：临时 SSH 隧道按需重开会换一个本地转发端口，而 {@code backends.json}
- * 里那条记录的 baseUrl 只在主进程按地址取凭证时才刷新，渲染层只改自己的 localStorage。
+ * 里那条记录的 baseUrl 只在主进程认领时才刷新，渲染层只改自己的 localStorage。
  * 若不先认领就重载，重载首帧读到的已知后端列表仍是旧端口，当前后端匹配落空会被展示成本机桌面端，
  * 直到用户点开切换菜单才自愈。</p>
  *
@@ -100,7 +116,7 @@ export function resolveBackendDisplayName(
  * 渲染层直接 {@code location.reload()} 会被主窗口的 {@code will-navigate} 防拖放门禁拦掉，
  * 页面不会真的重载，切了后端等于没切。</p>
  */
-export async function switchRemoteBackend(baseUrl: string): Promise<void> {
+async function applyBackendSwitch(baseUrl: string): Promise<void> {
   await claimBackendOrigin(baseUrl);
   setApiBaseUrl(baseUrl);
   resetApiToken();
@@ -151,7 +167,7 @@ export async function switchToBackendEntry(
         return {ok: true};
       }
       await closeRemoteTunnelsViaLocalBackend();
-      await switchRemoteBackend(entry.baseUrl);
+      await applyBackendSwitch(entry.baseUrl);
       return {ok: true};
     }
 
@@ -161,7 +177,7 @@ export async function switchToBackendEntry(
         if (isCurrentBackend(entry)) {
           return {ok: true};
         }
-        await switchRemoteBackend(entry.baseUrl);
+        await applyBackendSwitch(entry.baseUrl);
         return {ok: true};
       }
       options?.onOpeningTunnel?.(sshTarget);
@@ -180,14 +196,14 @@ export async function switchToBackendEntry(
         await closeRemoteTunnelsViaLocalBackend();
         return {ok: false, error: t('settings.remote.tunnelIdentityMismatch', {target: sshTarget})};
       }
-      await switchRemoteBackend(result.baseUrl);
+      await applyBackendSwitch(result.baseUrl);
       return {ok: true};
     }
 
     if (isCurrentBackend(entry)) {
       return {ok: true};
     }
-    await switchRemoteBackend(entry.baseUrl);
+    await applyBackendSwitch(entry.baseUrl);
     return {ok: true};
   } catch (error) {
     return {
