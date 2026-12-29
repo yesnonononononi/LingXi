@@ -1,10 +1,13 @@
 package com.summit.lx.cli.infrastructure.runtime;
 
+import com.summit.core.runtime.ProcessCommand;
+import com.summit.core.runtime.ProcessRunner;
+import com.summit.core.runtime.workspace.WorkspaceCommands.CommandResult;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.TimeUnit;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -19,7 +22,7 @@ public class HostNodeProbe {
 
     /** 与 packages/lx-cli 的 engines 声明保持一致。 */
     public static final int MIN_MAJOR = 20;
-    private static final long PROBE_TIMEOUT_SECONDS = 5L;
+    private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(5);
     private static final long CACHE_TTL_MS = 15_000L;
     private static final Pattern VERSION_PATTERN = Pattern.compile("^v?(\\d+)\\.(\\d+)\\.(\\d+)");
 
@@ -45,28 +48,27 @@ public class HostNodeProbe {
     }
 
     private HostNode detect() {
-        Process process;
+        ProcessCommand command = ProcessCommand.builder("node", "--version")
+                .charset(StandardCharsets.UTF_8)
+                .timeout(PROBE_TIMEOUT)
+                .build();
+        CommandResult result;
         try {
-            process = new ProcessBuilder("node", "--version").redirectErrorStream(true).start();
+            result = ProcessRunner.run(command);
         } catch (IOException notFound) {
             return new HostNode(false, null, "未检测到宿主 node（PATH 中没有 node）");
-        }
-        try {
-            if (!process.waitFor(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                return new HostNode(false, null, "宿主 node --version 超时");
-            }
-            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
-            if (process.exitValue() != 0) {
-                return new HostNode(false, null, output.isBlank() ? "宿主 node 无法运行" : output);
-            }
-            return parseVersion(output);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return new HostNode(false, null, "宿主 node 探测被中断");
-        } catch (IOException failure) {
-            return new HostNode(false, null, "宿主 node 探测失败: " + failure.getMessage());
         }
+        if (result.timedOut()) {
+            return new HostNode(false, null, "宿主 node --version 超时");
+        }
+        String output = result.output().trim();
+        if (result.exitCode() != 0) {
+            return new HostNode(false, null, output.isBlank() ? "宿主 node 无法运行" : output);
+        }
+        return parseVersion(output);
     }
 
     private HostNode parseVersion(String output) {

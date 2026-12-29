@@ -1,5 +1,8 @@
 package com.summit.lx.shared.host;
 
+import com.summit.core.runtime.ProcessCommand;
+import com.summit.core.runtime.ProcessRunner;
+import com.summit.core.runtime.workspace.WorkspaceCommands.CommandResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -9,9 +12,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Locale;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -168,10 +171,6 @@ public class HostIdentity {
 
     /**
      * 执行一条只读系统命令并取回 stdout；失败、超时或非零退出都返回 {@code null}。
-     *
-     * <p>输出重定向到临时文件而不是管道：管道要有读端才能排空，超时后若还在这里
-     * {@code readAllBytes}，子进程卡住就一起卡住，超时分支永远轮不到执行。落盘后就能
-     * 专心等退出，超时才是真的超时。</p>
      */
     private static String execute(String[] command) {
         return execute(command, COMMAND_TIMEOUT_MILLIS);
@@ -180,29 +179,25 @@ public class HostIdentity {
     /**
      * 带超时的命令执行（超时独立传入，好让超时行为本身可以被验证）。
      *
+     * <p>经框架进程层执行：输出由它流式读完（不会因子进程把管道填满而卡住），
+     * 超时后连同子进程树一起停掉，两个流合并成一份文本。</p>
+     *
      * @param command       命令与参数
      * @param timeoutMillis 等退出的时长
      * @return stdout 全文；超时、中断、启动失败或非零退出返回 {@code null}
      */
     static String execute(String[] command, long timeoutMillis) {
-        Path output;
+        ProcessCommand process = ProcessCommand.builder(command)
+                .charset(StandardCharsets.UTF_8)
+                .timeout(Duration.ofMillis(timeoutMillis))
+                .build();
         try {
-            output = Files.createTempFile("lingxi-host-identity", ".out");
-        } catch (IOException error) {
-            log.debug("无法创建临时文件，放弃读取机器标识: {}", error.getMessage());
-            return null;
-        }
-        Process process = null;
-        try {
-            process = new ProcessBuilder(command)
-                    .redirectErrorStream(true)
-                    .redirectOutput(output.toFile())
-                    .start();
-            if (!process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)) {
+            CommandResult result = ProcessRunner.run(process);
+            if (result.timedOut()) {
                 log.debug("读取机器标识超时: {}", String.join(" ", command));
                 return null;
             }
-            return process.exitValue() == 0 ? Files.readString(output, StandardCharsets.UTF_8) : null;
+            return result.isSuccess() ? result.output() : null;
         } catch (IOException error) {
             log.debug("读取机器标识的命令不可用: {}, {}", String.join(" ", command), error.getMessage());
             return null;
@@ -210,17 +205,6 @@ public class HostIdentity {
             Thread.currentThread().interrupt();
             log.debug("读取机器标识被中断: {}", String.join(" ", command));
             return null;
-        } finally {
-            // 收尾两件事：超时/中断时子进程可能还活着（destroyForcibly 对已退出的进程是空操作），
-            // 输出文件也必须删。两者失败都不影响结果。
-            if (process != null) {
-                process.destroyForcibly();
-            }
-            try {
-                Files.deleteIfExists(output);
-            } catch (IOException ignored) {
-                // 临时目录不可写时删不掉：操作系统会收，这里不再纠缠
-            }
         }
     }
 
