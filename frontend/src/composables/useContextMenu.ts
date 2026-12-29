@@ -37,8 +37,9 @@ import {
   readSelectionTextWithin,
 } from '../utils/contextMenu';
 import {askAi} from './useAskAi';
-import {extractLocalFileName, LOCAL_FILE_PATH_ATTR} from '../utils/localFileLink';
-import {copyImageToClipboard, revealFileInFolder, runTextEditCommand, saveImageFile} from '../utils/platform';
+import {LOCAL_FILE_PATH_ATTR} from '../utils/localFileLink';
+import {copyImageToClipboard, runTextEditCommand, saveImageFile} from '../utils/platform';
+import {runLocalFileAction} from '../utils/localFileActions';
 
 /** 菜单项的执行动作：图片命令自己带动作，文本命令走主进程白名单。 */
 export type ContextMenuAction = (target: ContextMenuTarget) => void | Promise<void>;
@@ -272,7 +273,7 @@ const imageActions = (
 ): Partial<Record<ImageMenuCommand | LocalFileMenuCommand, ContextMenuAction>> => ({
   copyImage: () => void copyImageToClipboard(src),
   saveImage: () => void saveImageFile(src, name),
-  ...(localPath ? {revealLocalFile: () => void revealFileInFolder(localPath)} : {}),
+  ...(localPath ? {revealLocalFile: () => void runLocalFileAction('revealLocalFile', localPath)} : {}),
 });
 
 /**
@@ -314,26 +315,17 @@ const openImageMenu = (event: MouseEvent): boolean => {
   return true;
 };
 
-const copyTextToClipboard = async (text: string): Promise<void> => {
-  if (!text) return;
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-    }
-  } catch (err) {
-    console.error('复制到剪贴板失败:', err);
-  }
-};
-
 /**
  * 本地文件链接命令的执行动作表：定位到文件管理器，或复制绝对路径 / 文件名。
+ *
+ * <p>动作体与文案都由 {@link ../utils/localFileActions} 统一提供，这里只管挂到命令 id 上。
  *
  * @param path 链接声明的本机绝对路径
  */
 const localFileActions = (path: string): Partial<Record<LocalFileMenuCommand, ContextMenuAction>> => ({
-  revealLocalFile: () => void revealFileInFolder(path),
-  copyLocalFilePath: () => void copyTextToClipboard(path),
-  copyLocalFileName: () => void copyTextToClipboard(extractLocalFileName(path)),
+  revealLocalFile: () => void runLocalFileAction('revealLocalFile', path),
+  copyLocalFilePath: () => void runLocalFileAction('copyLocalFilePath', path),
+  copyLocalFileName: () => void runLocalFileAction('copyLocalFileName', path),
 });
 
 /**

@@ -1738,6 +1738,9 @@ pub fn run() {
                 sync_main_window_background(&main_wv, initial_dark);
                 disable_webview2_reload_accelerators(&main_wv);
                 attach_main_webview_external_link_handler(&main_wv, app.handle().clone());
+                // 右键菜单全由前端自己弹；宿主只判掉 WebView2 默认菜单，
+                // 否则沙箱 iframe（如 HTML 预览）里的右键会把原生菜单漏到界面上
+                webview2_cdp::suppress_context_menu(&main_wv);
                 let script = format!(
                     "window.__LINGXI_DEFAULT_ORIGIN__ = {};",
                     serde_json::to_string(&default_origin).unwrap_or_else(|_| "\"\"".to_string())

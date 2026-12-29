@@ -2,8 +2,13 @@
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import type {HtmlPreviewErrorCode} from '../../utils/htmlPreviewBlock';
+import {LOCAL_FILE_ACTION_LABEL_KEY, runLocalFileAction} from '../../utils/localFileActions';
+import type {LocalFileActionId} from '../../utils/localFileActions';
 import {createLocalId} from '../../utils/ids';
 import {t} from '../../i18n';
+import {toast} from '../../composables/useToast';
+import ActionMenu from '../common/ActionMenu.vue';
+import type {ActionMenuItem} from '../common/actionMenu';
 import LxModal from '../common/LxModal.vue';
 
 const props = defineProps<{
@@ -51,6 +56,7 @@ const specErrorText = computed(() => {
 
 const isWaitingForStream = computed(() => props.streaming || !props.complete);
 const canOpenSource = computed(() => !isWaitingForStream.value && Boolean(openFilePreview && props.path));
+const canShowMenu = computed(() => !isWaitingForStream.value && Boolean(props.path));
 const canRefresh = computed(() => !isWaitingForStream.value && !props.errorCode && Boolean(props.path));
 
 /**
@@ -251,6 +257,50 @@ const openSourceInPanel = () => {
   if (!openFilePreview || !props.path) return;
   openFilePreview({ path: props.path });
 };
+
+/**
+ * 头部菜单里的本地文件动作：执行体与右键菜单同源（{@link runLocalFileAction}），这里只补 toast 反馈。
+ *
+ * @param id 动作 id
+ * @param successKey 成功文案键；省略表示该动作不做成功提示
+ */
+const runLocalFileMenuAction = async (id: LocalFileActionId, successKey?: string): Promise<void> => {
+  const done = await runLocalFileAction(id, props.path);
+  if (!successKey) return;
+  toast(done ? t(successKey) : t('markdown.htmlPreviewCopyFailed'), done ? 'success' : 'danger');
+};
+
+const headerMenuItems = computed<ActionMenuItem[]>(() => {
+  const copyItem = (id: LocalFileActionId, successKey: string): ActionMenuItem => ({
+    key: id,
+    label: t(LOCAL_FILE_ACTION_LABEL_KEY[id]),
+    onSelect: () => runLocalFileMenuAction(id, successKey),
+  });
+  const items: ActionMenuItem[] = [];
+  if (canOpenSource.value) {
+    items.push({
+      key: 'viewSource',
+      label: t('markdown.htmlPreviewOpenFile'),
+      onSelect: openSourceInPanel,
+    });
+  }
+  items.push(
+    {
+      key: 'copy',
+      label: t('markdown.copy'),
+      children: [
+        copyItem('copyLocalFilePath', 'markdown.htmlPreviewPathCopied'),
+        copyItem('copyLocalFileName', 'markdown.htmlPreviewFileNameCopied'),
+      ],
+    },
+    {
+      key: 'revealLocalFile',
+      label: t(LOCAL_FILE_ACTION_LABEL_KEY.revealLocalFile),
+      onSelect: () => runLocalFileMenuAction('revealLocalFile'),
+    },
+  );
+  return items;
+});
 </script>
 
 <template>
@@ -308,15 +358,22 @@ const openSourceInPanel = () => {
           </svg>
         </button>
 
-        <button
-          v-if="canOpenSource"
-          type="button"
-          class="inline-flex items-center h-6 px-2 rounded text-[11px] text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover transition-colors cursor-pointer"
-          :title="props.path"
-          @click.stop="openSourceInPanel"
-        >
-          {{ t('markdown.htmlPreviewOpenFile') }}
-        </button>
+        <span v-if="canShowMenu" class="inline-flex items-center" @click.stop>
+          <ActionMenu
+            :items="headerMenuItems"
+            :label="t('markdown.htmlPreviewActions')"
+            align="end"
+            trigger-class="!h-6 !w-6 !rounded !text-lx-tertiary hover:!text-lx-primary hover:!bg-lx-surface-hover transition-colors"
+          >
+            <template #trigger>
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="12" cy="5" r="1.75" />
+                <circle cx="12" cy="12" r="1.75" />
+                <circle cx="12" cy="19" r="1.75" />
+              </svg>
+            </template>
+          </ActionMenu>
+        </span>
 
         <button
           v-if="htmlContent && !isWaitingForStream"
@@ -406,25 +463,23 @@ const openSourceInPanel = () => {
       transition-name="lx-modal"
       overlay-class="z-50 bg-lx-surface-hover backdrop-blur-sm"
       :panel-class="isDark
-        ? 'w-[92vw] max-w-[92vw] h-[88vh] flex flex-col rounded-xl border border-lx-border-strong/70 bg-lx-surface text-lx-secondary p-4 shadow-2xl'
-        : 'w-[92vw] max-w-[92vw] h-[88vh] flex flex-col rounded-xl border border-lx-border bg-lx-surface text-lx-primary-soft p-4 shadow-2xl'"
+        ? 'w-[92vw] max-w-[92vw] h-[88vh] flex flex-col rounded-xl border border-lx-border-strong/70 bg-lx-surface text-lx-secondary p-2 shadow-2xl'
+        : 'w-[92vw] max-w-[92vw] h-[88vh] flex flex-col rounded-xl border border-lx-border bg-lx-surface text-lx-primary-soft p-2 shadow-2xl'"
       @close="zoomOpen = false"
     >
-      <div class="flex items-center justify-between gap-4 mb-3 shrink-0">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="text-sm font-medium truncate">{{ displayTitle }}</span>
-          <button
-            v-if="canOpenSource"
-            type="button"
-            class="shrink-0 px-2 py-0.5 rounded text-xs text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover transition-colors cursor-pointer"
-            @click.stop="openSourceInPanel(); zoomOpen = false"
-          >
-            {{ t('markdown.htmlPreviewOpenFile') }}
-          </button>
-        </div>
+      <div class="flex items-center gap-2 h-6 mb-1 shrink-0">
+        <span class="min-w-0 flex-1 truncate text-xs text-lx-secondary">{{ displayTitle }}</span>
+        <button
+          v-if="canOpenSource"
+          type="button"
+          class="shrink-0 h-6 px-2 rounded text-xs text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover transition-colors cursor-pointer"
+          @click.stop="openSourceInPanel(); zoomOpen = false"
+        >
+          {{ t('markdown.htmlPreviewOpenFile') }}
+        </button>
         <button
           type="button"
-          class="flex h-8 w-8 items-center justify-center rounded-md text-xl leading-none text-lx-tertiary hover:bg-lx-surface-hover cursor-pointer transition-colors"
+          class="flex h-6 w-6 items-center justify-center rounded text-base leading-none text-lx-tertiary hover:text-lx-primary hover:bg-lx-surface-hover cursor-pointer transition-colors"
           :aria-label="t('common.close')"
           :title="t('common.close')"
           @click.stop="zoomOpen = false"

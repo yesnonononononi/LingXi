@@ -318,7 +318,7 @@ test('LF-3 中英文都有本地文件定位与复制二级菜单文案', () => 
   assert.notEqual(zh.revealLocalFile, zh.copyImage, '本地文件命令不能借用图片文案');
 });
 
-test('LF-4 链接落点在图片之后、文本之前分流，动作交给 revealFileInFolder', () => {
+test('LF-4 链接落点在图片之后、文本之前分流，动作交给 utils/localFileActions', () => {
   const source = readSource('../src/composables/useContextMenu.ts', 'export const useContextMenu');
   const textProbe = source.indexOf('const openTextMenu');
   const imageCall = source.indexOf('if (openImageMenu(event))', textProbe);
@@ -326,7 +326,12 @@ test('LF-4 链接落点在图片之后、文本之前分流，动作交给 revea
   assert.ok(imageCall > textProbe, '图片落点必须在文本探测之前分流');
   assert.ok(fileCall > imageCall, '文件链接落点要在图片之后、文本之前分流');
   assert.ok(
-    source.includes('revealFileInFolder(path)'),
+    source.includes('runLocalFileAction('),
+    '本地文件动作只能走 utils/localFileActions 的唯一入口，不许在组合式函数里另写一份'
+  );
+  const actions = readSource('../src/utils/localFileActions.ts', 'export async function runLocalFileAction');
+  assert.ok(
+    actions.includes('revealFileInFolder(path)'),
     '「在文件管理器中打开」必须走平台层的 revealFileInFolder，不能在组合式函数里直接拼 IPC'
   );
   assert.ok(
