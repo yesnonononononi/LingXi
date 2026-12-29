@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 3,
+  "id": "git",
+  "name": "版本控制",
+  "version": "1.0.0",
+  "builtin": true,
+  "author": "LingXi",
+  "publisher": "LingXi",
+  "description": "在设置页提供版本控制入口，按需下载并管理本机 Git 运行时。",
+  "frontend": {
+    "main": "dist/index.js",
+    "styles": "dist/index.css"
+  },
+  "backend": null,
+  "permissions": ["settings"],
+  "contributes": {}
+}
