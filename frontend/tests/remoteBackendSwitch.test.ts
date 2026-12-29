@@ -43,6 +43,8 @@ function stubDesktop(authToken: (baseUrl: string) => Promise<string | null>): Tr
 
 test('RB-1 先认领新地址，再翻地址并重载', async () => {
   const trace: Trace = stubDesktop(async baseUrl => {
+    // 认领是跨进程往返：必须真的让出异步，丢了 await 的 fire-and-forget 才会把事件顺序暴露出来
+    await new Promise(resolve => setTimeout(resolve, 0));
     trace.events.push(`claim:${baseUrl}`);
     return 'tok';
   });
