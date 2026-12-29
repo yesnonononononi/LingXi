@@ -10,7 +10,7 @@ export interface ActionMenuItem {
   /** 悬停/读屏补充说明，写清这一步会改动什么。 */
   readonly hint?: string;
   readonly disabled?: boolean;
-  /** 单选/勾选态：用于「切换后端」等需要标出当前生效项的菜单条目。 */
+  /** 单选/勾选态：在需要标出当前生效项的菜单里使用。 */
   readonly checked?: boolean;
   /**
    * 在该项之前画一条分隔线。
