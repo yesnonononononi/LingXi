@@ -13,7 +13,8 @@ import {useI18n} from '../../i18n';
 import {SshHostAPI, type SshConfigHost} from '../../services/sshHost';
 import {isOk} from '../../utils/api';
 import type {RemoteBackendEntry} from '../../utils/platform';
-import {isCurrentBackend, resolveBackendDisplayName} from '../../utils/remoteBackend';
+import {peekActiveBackendInstanceId} from '../../utils/activeBackend';
+import {findCurrentBackend, isCurrentBackend, isLocalBackendOrigin, resolveBackendDisplayName} from '../../utils/remoteBackend';
 import {
   filterSshConfigHosts,
   formatSshEndpoint,
@@ -55,8 +56,14 @@ const configHosts = ref<readonly SshConfigHost[]>([]);
 const recentHosts = ref<RecentSshHost[]>([]);
 
 const activeBackend = computed(() =>
-  props.backends.find(entry => isCurrentBackend(entry, props.currentBackendUrl)) ?? null,
+  findCurrentBackend(props.backends, peekActiveBackendInstanceId(), props.currentBackendUrl),
 );
+
+/** 某条记录是否正在使用：解析出后端身份就认身份，没解析出来才退回按地址。 */
+function isActiveEntry(entry: RemoteBackendEntry): boolean {
+  const activeId = peekActiveBackendInstanceId();
+  return activeId ? entry.instanceId === activeId : isCurrentBackend(entry, props.currentBackendUrl);
+}
 
 function backendDisplayName(entry: RemoteBackendEntry): string {
   return resolveBackendDisplayName(entry, t('settings.remote.backendLocalName'));
@@ -71,9 +78,13 @@ const filteredBackends = computed(() => {
   );
 });
 
-const triggerLabel = computed(() =>
-  activeBackend.value ? backendDisplayName(activeBackend.value) : t('settings.remote.backendLocalName'),
-);
+const triggerLabel = computed(() => {
+  if (activeBackend.value) return backendDisplayName(activeBackend.value);
+  // 台账里没认出当前后端时照实显示地址：「本机桌面端」只留给本机默认后端
+  return isLocalBackendOrigin(props.currentBackendUrl)
+    ? t('settings.remote.backendLocalName')
+    : props.currentBackendUrl;
+});
 
 const hostByAlias = computed(() => {
   const map = new Map<string, SshConfigHost>();
@@ -203,7 +214,7 @@ async function openSshSubmenu(focusSearch = false): Promise<void> {
 }
 
 function handleSelectBackend(entry: RemoteBackendEntry): void {
-  const current = isCurrentBackend(entry, props.currentBackendUrl);
+  const current = isActiveEntry(entry);
   closeMenu(false);
   if (!current || entry.sshTarget) {
     emit('switchBackend', entry);
@@ -384,7 +395,7 @@ defineExpose({
               :key="entry.instanceId"
               type="button"
               role="menuitemradio"
-              :aria-checked="isCurrentBackend(entry, currentBackendUrl)"
+              :aria-checked="isActiveEntry(entry)"
               class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left transition-colors hover:bg-lx-surface-hover cursor-pointer"
               @click="handleSelectBackend(entry)"
             >
@@ -397,7 +408,7 @@ defineExpose({
                 </div>
               </div>
               <span
-                v-if="isCurrentBackend(entry, currentBackendUrl)"
+                v-if="isActiveEntry(entry)"
                 class="text-xs text-lx-primary shrink-0"
                 aria-hidden="true"
               >✓</span>

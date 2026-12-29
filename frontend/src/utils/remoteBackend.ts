@@ -50,6 +50,12 @@ export function isCurrentBackend(
   return normalizeBaseUrl(entry.baseUrl) === normalizeBaseUrl(currentBaseUrl);
 }
 
+/** 该地址是否就是当前档位的本机默认后端。 */
+export function isLocalBackendOrigin(baseUrl = resolveBackendOrigin()): boolean {
+  const localOrigin = isDesktopApp() ? (window.desktopAPI?.defaultBackendOrigin ?? '') : '';
+  return Boolean(localOrigin) && normalizeBaseUrl(baseUrl) === normalizeBaseUrl(localOrigin);
+}
+
 /**
  * 从已知后端里找出当前这台。
  *
@@ -160,8 +166,7 @@ export async function switchToBackendEntry(
   if (switchingBackend) return {ok: false};
   switchingBackend = true;
   try {
-    const localOrigin = isDesktopApp() ? (window.desktopAPI?.defaultBackendOrigin ?? '') : '';
-    const isLocalTarget = Boolean(localOrigin) && normalizeBaseUrl(entry.baseUrl) === normalizeBaseUrl(localOrigin);
+    const isLocalTarget = isLocalBackendOrigin(entry.baseUrl);
     if (isLocalTarget) {
       if (isCurrentBackend(entry)) {
         return {ok: true};

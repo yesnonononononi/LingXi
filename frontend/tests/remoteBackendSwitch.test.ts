@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {RemoteBackendEntry} from '../src/utils/platform';
 import {findCurrentBackend, switchRemoteBackend} from '../src/utils/remoteBackend';
+import {peekActiveBackendInstanceId, refreshActiveBackendInstanceId} from '../src/utils/activeBackend';
 
 interface Trace {
   readonly events: string[];
@@ -116,4 +117,30 @@ test('RB-5 一次切换在途时忽略后续切换：认领不重复发起，地
   pending.shift()?.();
   await Promise.all([first, second]);
   assert.deepEqual(trace.events, ['storage:http://127.0.0.1:50011', 'reload']);
+});
+
+test('RB-6 当前后端身份：地址在清单里命中就不问后端', async () => {
+  const entries = [backend('inst-a', 'http://127.0.0.1:51001')];
+  let probed = 0;
+  (globalThis as unknown as {fetch: unknown}).fetch = async () => {
+    probed += 1;
+    throw new Error('清单已命中时不该再请求后端身份');
+  };
+
+  assert.equal(await refreshActiveBackendInstanceId(entries, 'http://127.0.0.1:51001/'), 'inst-a');
+  assert.equal(peekActiveBackendInstanceId(), 'inst-a');
+  assert.equal(probed, 0);
+});
+
+test('RB-7 地址不在清单里时按 /remote/identity 认回身份', async () => {
+  const entries = [backend('inst-a', 'http://127.0.0.1:51001')];
+  let probedUrl = '';
+  (globalThis as unknown as {fetch: unknown}).fetch = async (url: string) => {
+    probedUrl = url;
+    return {ok: true, json: async () => ({code: 1, data: {instanceId: 'inst-b'}})};
+  };
+
+  assert.equal(await refreshActiveBackendInstanceId(entries, 'http://127.0.0.1:51099'), 'inst-b');
+  assert.equal(peekActiveBackendInstanceId(), 'inst-b');
+  assert.equal(probedUrl, 'http://127.0.0.1:51099/remote/identity');
 });

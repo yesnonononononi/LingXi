@@ -21,6 +21,7 @@ import {buildMenuBarGroups} from '../common/appMenuBar';
 import HostSwitcher from './HostSwitcher.vue';
 import SshHostModal from './SshHostModal.vue';
 import {isLocalBackend, resolveBackendOrigin} from '../../utils/apiConfig';
+import {refreshActiveBackendInstanceId} from '../../utils/activeBackend';
 import {quitApp, relaunchApp, reloadPage, type RemoteBackendEntry} from '../../utils/platform';
 import {listRemoteBackends, switchBackendWithFeedback} from '../../utils/remoteBackend';
 import {consumePendingSshUpgradeTarget} from '../../utils/remoteBackendUpdate';
@@ -46,6 +47,8 @@ const sshModalAutoProbe = ref(false);
 
 async function refreshBackends(): Promise<void> {
   backends.value = await listRemoteBackends();
+  // 身份解析走一次轻量核对（地址没命中才问到后端），不阻塞列表先渲染
+  void refreshActiveBackendInstanceId(backends.value, currentBackendUrl.value);
 }
 
 function handleOpenSshModal(payload: {target?: string; autoProbe?: boolean}): void {

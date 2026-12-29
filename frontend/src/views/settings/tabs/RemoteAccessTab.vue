@@ -26,7 +26,13 @@ import {
   listRemoteBackends,
   resolveBackendDisplayName,
   switchBackendWithFeedback,
+  switchRemoteBackend,
 } from '../../../utils/remoteBackend';
+import {
+  clearActiveBackendInstanceId,
+  peekActiveBackendInstanceId,
+  refreshActiveBackendInstanceId,
+} from '../../../utils/activeBackend';
 import type {Result} from '../../../services/types';
 import {toast} from '../../../composables/useToast';
 
@@ -166,6 +172,13 @@ async function revoke(deviceId: string): Promise<void> {
 /** 已记着的后端清单；主进程是唯一真源，这里只读。 */
 async function refreshBackends(): Promise<void> {
   backends.value = await listRemoteBackends();
+  void refreshActiveBackendInstanceId(backends.value, currentBaseUrl.value);
+}
+
+/** 某条记录是否正在使用：解析出后端身份就认身份，没解析出来才退回按地址。 */
+function isActiveEntry(entry: RemoteBackendEntry): boolean {
+  const activeId = peekActiveBackendInstanceId();
+  return activeId ? entry.instanceId === activeId : isCurrentBackend(entry, currentBaseUrl.value);
 }
 
 /** 用接入码接入一台后端；后端身份不符时主进程会明确报错，这里原样展示。 */
@@ -199,9 +212,16 @@ async function removeBackend(entry: RemoteBackendEntry): Promise<void> {
   if (!api?.removeRemoteBackend) {
     return;
   }
+  const active = isActiveEntry(entry);
   busy.value = true;
   try {
     await api.removeRemoteBackend(entry.instanceId);
+    if (active) {
+      // 删的是正在用的这台：地址与凭证都指向一台不再有记录的机器，回本机默认后端
+      clearActiveBackendInstanceId();
+      await switchRemoteBackend('');
+      return;
+    }
     await refreshBackends();
   } finally {
     busy.value = false;
@@ -324,21 +344,21 @@ onMounted(() => {
               v-for="entry in backends"
               :key="entry.instanceId"
               class="flex items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-lx-surface-hover/50"
-              :class="isCurrentBackend(entry, currentBaseUrl) ? 'bg-lx-canvas-subtle/60' : ''"
+              :class="isActiveEntry(entry) ? 'bg-lx-canvas-subtle/60' : ''"
             >
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex items-center gap-2">
                   <span
                     class="h-1.5 w-1.5 shrink-0 rounded-full"
-                    :class="isCurrentBackend(entry, currentBaseUrl) ? 'bg-emerald-500' : 'bg-lx-border-strong'"
+                    :class="isActiveEntry(entry) ? 'bg-emerald-500' : 'bg-lx-border-strong'"
                     aria-hidden="true"
                   />
                   <span class="truncate text-[13.5px] font-medium text-lx-primary">{{ resolveBackendDisplayName(entry, t('settings.remote.backendLocalName')) }}</span>
                   <span
                     class="shrink-0 text-xs"
-                    :class="isCurrentBackend(entry, currentBaseUrl) ? 'font-medium text-lx-secondary' : 'text-lx-muted'"
+                    :class="isActiveEntry(entry) ? 'font-medium text-lx-secondary' : 'text-lx-muted'"
                   >
-                    {{ isCurrentBackend(entry, currentBaseUrl)
+                    {{ isActiveEntry(entry)
                       ? t('settings.remote.backendCurrent')
                       : (isLocalOrigin(entry.baseUrl) ? t('settings.remote.backendLocal') : t('settings.remote.backendRemote')) }}
                   </span>
@@ -368,12 +388,12 @@ onMounted(() => {
               </div>
               <div class="flex shrink-0 items-center gap-1.5">
                 <button
-                  v-if="!isCurrentBackend(entry, currentBaseUrl) || entry.sshTarget"
+                  v-if="!isActiveEntry(entry) || entry.sshTarget"
                   type="button"
                   :disabled="busy"
                   :class="secondaryBtn"
                   @click="switchBackend(entry)"
-                >{{ isCurrentBackend(entry, currentBaseUrl)
+                >{{ isActiveEntry(entry)
                   ? t('settings.remote.backendReconnectShort')
                   : t('settings.remote.backendSwitchShort') }}</button>
                 <button

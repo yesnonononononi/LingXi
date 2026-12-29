@@ -6,6 +6,7 @@
  * 通道层只调用 {@link requestRemotePairing}，弹窗与状态都在这里收口。</p>
  */
 import {reactive} from 'vue';
+import {probeRemoteInstanceId} from '../utils/activeBackend';
 import {isDesktopApp, resolveBackendOrigin} from '../utils/apiConfig';
 import {reloadPage, type DesktopAPI} from '../utils/platform';
 import {t} from '../i18n';
@@ -76,14 +77,19 @@ export function requestRemotePairing(reason: string | null = null): void {
   void loadStaleRecord();
 }
 
-/** 找当前地址在客户端记着的旧后端记录：身份变了要先删它才能重新接入。 */
+/** 找当前地址对应的旧后端记录：身份变了要先删它才能重新接入。 */
 async function loadStaleRecord(): Promise<void> {
   const api = desktopApi();
   if (!api?.listRemoteBackends) return;
   try {
     const entries = await api.listRemoteBackends();
     const current = normalizeBase(state.baseUrl);
-    const match = entries.find(entry => normalizeBase(entry.baseUrl) === current);
+    let match = entries.find(entry => normalizeBase(entry.baseUrl) === current) ?? null;
+    if (!match) {
+      // 隧道重开后端口变了，台账里的地址对不上：问一次后端是谁，再按身份认回那条旧记录
+      const remoteInstanceId = await probeRemoteInstanceId(state.baseUrl);
+      match = entries.find(entry => entry.instanceId === remoteInstanceId) ?? null;
+    }
     state.staleInstanceId = match ? match.instanceId : null;
   } catch {
     state.staleInstanceId = null;
