@@ -308,7 +308,7 @@ const handleInputSend = (
       </div>
 
       <!-- 头部：标题 + 来源说明 / 操作 / 会话切换器 -->
-      <div :class="['px-3 py-2 border-b shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/80' : 'border-lx-border/80 bg-lx-surface-hover']">
+      <div :class="['px-3 py-2 border-b shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/80' : 'border-lx-border/80 bg-lx-canvas']">
         <div class="flex items-center gap-1.5">
           <h3 class="shrink-0 text-xs font-semibold">{{ t('chat.sideChat.title') }}</h3>
           <SessionContextUsage :session="current" :isDark="isDark" />
