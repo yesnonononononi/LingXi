@@ -138,8 +138,20 @@
         >
           <div class="flex min-w-0 flex-1 items-center gap-2.5">
             <div class="flex min-w-0 items-center gap-2" :class="isHeaderTitleEditing ? 'flex-1' : ''">
-              <template v-if="headerProjectName">
+              <!-- 项目名：草稿会话（draft_key 非空）时它就是项目切换下拉的触发器（带下拉箭头、无底色）；
+                   已转正的会话只读展示项目名，不提供切换入口。 -->
+              <template v-if="headerProjectName || canChangeWorkspace">
+                <ProjectDropdown
+                  v-if="canChangeWorkspace"
+                  :label="headerProjectName || t('chat.project.noProject')"
+                  :workspaces="localWorkspaces"
+                  :selectedWorkspaceId="activeWorkspace?.id ?? null"
+                  :isDark="displayIsDark"
+                  @selectWorkspace="handleSelectWorkspace"
+                  @newProject="handleOpenNewWorkspace"
+                />
                 <span
+                  v-else
                   data-testid="chat-project-name"
                   class="max-w-[180px] shrink-0 truncate text-sm font-medium text-lx-primary select-none"
                   :title="headerProjectName"
@@ -575,8 +587,6 @@
               :contextWindowPending="contextWindowPending"
               :hasActiveSession="!!localActiveId"
               :sessionId="localActiveId"
-              :canChangeWorkspace="canChangeWorkspace"
-              :workspaces="localWorkspaces"
               :selectedWorkspaceId="localActiveWorkspaceId"
               :selectedTeamId="selectedTeamId"
               :bindingLocked="bindingLocked"
@@ -601,8 +611,6 @@
               @inputBlur="saveDraftNow"
               @openModelEditor="handleOpenModelEditor"
               @openTeamModal="handleOpenTeamModal"
-              @selectWorkspace="handleSelectWorkspace"
-              @newProject="handleOpenNewWorkspace"
               @clearCurrentSession="handleClearCurrentSession"
               @exportSession="handleExportSession"
               @openSettings="handleOpenSettings"
@@ -868,6 +876,7 @@ import SidebarFooterBar from '../../components/chat/SidebarFooterBar.vue';
 import WelcomeView from '../../components/chat/WelcomeView.vue';
 import ChatMessageList from '../../components/chat/ChatMessageList.vue';
 import ChatInputArea from '../../components/chat/ChatInputArea.vue';
+import ProjectDropdown from '../../components/chat/ProjectDropdown.vue';
 // 命令面契约：inputAreaRef 只按这 11 项命令使用，不再用 InstanceType 绑组件内部形状（B-5 阶段 1a）
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import type {ChatSession, MessageAttachment, PendingTaskEntry, WorkspaceVO} from '../../types/chat';

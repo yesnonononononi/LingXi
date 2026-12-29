@@ -634,7 +634,7 @@ export const chatApi = {
           isPinned: meta?.isPinned,
           // 必须布尔化：这份详情会 `{...previous, ...detail}` 盖到本地实体上，
           // 写成 `meta?.isDraft` 的话「后端没带这个字段」会把草稿会话的 true 盖成 undefined，
-          // 输入区顶部的项目下拉框随之消失（canChangeWorkspace 就是读它）。
+          // 顶栏的项目切换下拉随之消失（canChangeWorkspace 就是读它）。
           isDraft: meta?.isDraft === true,
           renderStatus: meta?.renderStatus,
           version: meta?.version,

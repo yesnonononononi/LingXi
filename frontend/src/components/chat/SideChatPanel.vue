@@ -505,7 +505,6 @@ const handleInputSend = (
           :hiddenCommands="UNAVAILABLE_COMMANDS"
           :hasActiveSession="!!current?.id"
           :sessionId="current?.id"
-          :canChangeWorkspace="false"
           :selectedTeamId="selectedTeamId"
           :bindingLocked="bindingLocked"
           :sessionIsDraft="false"

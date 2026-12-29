@@ -1,38 +1,29 @@
-﻿<script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+<script setup lang="ts">
+/**
+ * 顶栏项目切换下拉：触发区是顶栏左侧的项目名，菜单里是工作区列表 / 新建项目 / 无项目。
+ *
+ * <p>触发区不带底色（就是标题那行文字），下拉箭头由宿主按会话草稿状态决定要不要渲染本组件；
+ * 项目名文案也由宿主传入（宿主已有一份「项目名」解析口径，组件内不再自算第二份）。</p>
+ */
+import {onBeforeUnmount, onMounted, ref} from 'vue';
 import type {WorkspaceVO} from '../../types/chat';
-import {useTheme} from '../../composables/useTheme';
 import {t} from '../../i18n';
 
-const props = defineProps<{
+defineProps<{
+  /** 触发区展示的项目名（无项目时由宿主给「无项目」占位文案） */
+  label: string;
   workspaces: WorkspaceVO[];
   selectedWorkspaceId?: string | number | null;
-  isDark?: boolean;
+  isDark: boolean;
 }>();
-
-const { isDark: themeIsDark } = useTheme();
-const isDark = computed(() => props.isDark ?? themeIsDark.value);
 
 const emit = defineEmits<{
   (e: 'selectWorkspace', workspace: WorkspaceVO | null): void;
   (e: 'newProject'): void;
-  (e: 'openChange', isOpen: boolean): void;
 }>();
 
 const isOpen = ref(false);
-watch(isOpen, (val) => {
-  emit('openChange', val);
-});
 const dropdownRef = ref<HTMLElement | null>(null);
-
-const currentWorkspace = computed(() => {
-  if (!props.selectedWorkspaceId) return null;
-  return props.workspaces.find(w => String(w.id) === String(props.selectedWorkspaceId)) ?? null;
-});
-
-const currentWorkspaceName = computed(() => {
-  return currentWorkspace.value?.name || (props.selectedWorkspaceId ? String(props.selectedWorkspaceId) : t('chat.project.noProject'));
-});
 
 const toggleDropdown = () => {
   isOpen.value = !isOpen.value;
@@ -77,60 +68,31 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="dropdownRef" class="relative inline-block text-left select-none">
-    <!-- Trigger Button -->
+  <div ref="dropdownRef" class="relative flex min-w-0 items-center text-left select-none">
+    <!-- 触发器：顶栏项目名 + 下拉箭头，不铺底色 -->
     <button
       type="button"
+      data-testid="chat-project-name"
       data-slot="project-selector-trigger"
-      @click="toggleDropdown"
-      :class="[
-        'inline-flex items-center gap-1.5 px-2.5 py-1 text-lx-fs-md font-medium rounded-lg transition-all cursor-pointer outline-none shadow-2xs select-none',
-        isOpen
-          ? (isDark
-              ? 'bg-lx-surface-elevated text-lx-accent shadow-xs'
-              : 'bg-lx-surface-sunken text-lx-accent shadow-xs')
-          : (isDark
-              ? 'bg-lx-surface-elevated/80 text-lx-accent hover:bg-lx-surface-elevated hover:text-lx-accent-hover'
-              : 'bg-lx-canvas-subtle text-lx-accent hover:bg-lx-surface-hover hover:text-lx-accent-hover')
-      ]"
+      class="flex min-w-0 cursor-pointer items-center gap-0.5 text-sm font-medium outline-none transition-colors"
+      :class="isOpen ? 'text-lx-accent' : 'text-lx-primary hover:text-lx-accent'"
       :title="t('chat.project.selectTip')"
+      @click="toggleDropdown"
     >
-      <!-- Folder Icon -->
+      <span class="max-w-[180px] truncate">{{ label }}</span>
+      <!-- 箭头比文字行盒中心略高一像素，下移一像素才能和字面视觉居中 -->
       <svg
-        v-if="currentWorkspace"
-        class="w-3.5 h-3.5 text-lx-accent shrink-0"
+        :class="['h-3.5 w-3.5 shrink-0 translate-y-px transition-transform duration-200', isOpen ? 'rotate-180' : '']"
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"
-      >
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-      </svg>
-      <!-- No Project Slash Icon -->
-      <svg
-        v-else
-        class="w-3.5 h-3.5 text-lx-accent shrink-0"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-      </svg>
-
-      <!-- Label -->
-      <span class="truncate max-w-[180px]">{{ currentWorkspaceName }}</span>
-
-      <!-- Chevron Down -->
-      <svg
-        :class="['w-3.5 h-3.5 text-lx-accent transition-transform duration-200 shrink-0', isOpen ? 'rotate-180' : '']"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
+        aria-hidden="true"
       >
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
       </svg>
     </button>
 
-    <!-- Dropdown Menu Card -->
+    <!-- 菜单卡片 -->
     <div
       v-if="isOpen"
       data-slot="project-selector-menu"
@@ -141,7 +103,7 @@ onBeforeUnmount(() => {
           : 'border-lx-border text-lx-primary-soft'
       ]"
     >
-      <!-- 1. Existing Workspaces List -->
+      <!-- 1. 已有工作区列表 -->
       <div class="max-h-52 overflow-y-auto scrollbar-thin space-y-0.5 px-0.5">
         <div
           v-for="ws in workspaces"
@@ -154,7 +116,7 @@ onBeforeUnmount(() => {
               : (isDark ? 'hover:bg-lx-surface-hover text-lx-tertiary hover:text-lx-primary' : 'hover:bg-lx-surface-sunken/70 text-lx-secondary hover:text-lx-primary')
           ]"
         >
-          <!-- Left: Folder Icon + Name -->
+          <!-- 左：文件夹图标 + 名称 -->
           <div class="flex items-center gap-2 truncate min-w-0 pr-2">
             <svg class="w-4 h-4 text-lx-muted group-hover:text-lx-info-hover shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
@@ -162,7 +124,7 @@ onBeforeUnmount(() => {
             <span class="truncate">{{ ws.name || ws.workDir }}</span>
           </div>
 
-          <!-- Right: Selected checkmark -->
+          <!-- 右：选中勾 -->
           <div class="flex items-center gap-1.5 shrink-0">
             <svg
               v-if="String(selectedWorkspaceId) === String(ws.id)"
@@ -177,12 +139,11 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Divider 1 -->
+      <!-- 分隔线 1 -->
       <div :class="['h-px my-1 mx-1', isDark ? 'bg-lx-surface-hover' : 'bg-lx-surface-sunken']"></div>
 
-      <!-- 2. Action Item: New Project -->
+      <!-- 2. 新建项目 -->
       <div class="space-y-0.5 px-0.5">
-        <!-- New Project -->
         <div
           @click="handleNewProject"
           :class="[
@@ -197,10 +158,10 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Divider 2 -->
+      <!-- 分隔线 2 -->
       <div :class="['h-px my-1 mx-1', isDark ? 'bg-lx-surface-hover' : 'bg-lx-surface-sunken']"></div>
 
-      <!-- 3. No Project -->
+      <!-- 3. 无项目 -->
       <div class="px-0.5">
         <div
           @click="handleSelectNoProject"

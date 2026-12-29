@@ -7,7 +7,6 @@ import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import AgentAvatar from '../common/AgentAvatar.vue';
 import ImageLightbox from '../common/ImageLightbox.vue';
 import SparkTrail from '../common/SparkTrail.vue';
-import ProjectDropdown from './ProjectDropdown.vue';
 import ChatInputPlusMenu from './ChatInputPlusMenu.vue';
 import ChatInputAccessMenu from './ChatInputAccessMenu.vue';
 import ChatInputFileMentionMenu from './ChatInputFileMentionMenu.vue';
@@ -30,8 +29,7 @@ import type {
   ModelConfig,
   ReasoningEffort,
   TeamVO,
-  WorkspaceEnvType,
-  WorkspaceVO
+  WorkspaceEnvType
 } from '../../types/chat';
 import {reasoningEffortOptions} from '../../composables/useReasoningEffort';
 import {contextWindowOptions} from '../../composables/useContextWindow';
@@ -172,8 +170,6 @@ const props = defineProps<{
   defaultModelId?: string | number | null;
   hasActiveSession?: boolean;
   sessionId?: string | number | null;
-  canChangeWorkspace?: boolean;
-  workspaces?: WorkspaceVO[];
   selectedWorkspaceId?: string | number | null;
   accessMode?: AgentPermissionMode | string;
   /** 执行环境：档位语义随它变化，徽标必须一起读，不能只看档位。 */
@@ -236,8 +232,6 @@ const emit = defineEmits<{
   (e: 'updateContextWindow', preset: ContextWindowPreset): void;
   (e: 'updateTeam', teamId: string | number | null): void;
   (e: 'updateAgent', agentId: string | number | null): void;
-  (e: 'selectWorkspace', workspace: WorkspaceVO | null): void;
-  (e: 'newProject'): void;
   (e: 'clearCurrentSession'): void;
   (e: 'exportSession'): void;
   (e: 'openSettings'): void;
@@ -695,15 +689,6 @@ const triggerUpload = () => {
   closePlusMenu();
   fileInputRef.value?.click();
 };
-
-// 仅在没有任何消息记录的新会话中允许切换项目目录
-const allowWorkspaceChange = computed(() => {
-  if (props.canChangeWorkspace !== undefined) {
-    return props.canChangeWorkspace;
-  }
-  return !props.hasActiveSession;
-});
-const isProjectDropdownOpen = ref(false);
 
 const effortOpen = ref(false);
 /** 已拉到最强档：驱动输入舱微光粒子与 `data-max` 样式。 */
@@ -2595,22 +2580,6 @@ defineExpose({
 <template>
   <!-- 输入区：子树内的浮层统一继承「跟随输入卡片底色」的浮层口径（见 style.css 的 data-slot 作用域） -->
   <div data-slot="chat-input-area" class="w-full max-w-lx-chat mx-auto px-4 select-none">
-    <!-- Top Pills Row: Workspace Selector -->
-    <div
-      v-if="allowWorkspaceChange"
-      class="mb-3 flex items-center justify-start gap-2 whitespace-nowrap transition-all"
-      :class="isProjectDropdownOpen ? 'relative z-50' : 'relative z-0'"
-    >
-      <ProjectDropdown
-        :workspaces="workspaces || []"
-        :selectedWorkspaceId="selectedWorkspaceId"
-        :isDark="isDark"
-        @selectWorkspace="(ws) => emit('selectWorkspace', ws)"
-        @newProject="emit('newProject')"
-        @openChange="(open) => isProjectDropdownOpen = open"
-      />
-    </div>
-
     <!-- 主输入框卡片：底色/描边/圆角由内置外壳承担，装饰效果留给 ornament 槽位接管 -->
     <SlotOutlet
       name="conversation.input.ornament"

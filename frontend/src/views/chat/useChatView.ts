@@ -773,7 +773,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   const hasMessages = computed(() => !!displayedMessages.value?.length || sessionList.isLoadingCurrentSession.value);
 
   /**
-   * 切换项目目录按钮只在「还没落库消息」的会话里出现。
+   * 顶栏项目名成为项目切换下拉的判据（带下拉箭头、可切换）：只在「还没落库消息」的会话里成立。
    *
    * <p>草稿会话放行：选项目不是给当前会话改绑工作区（后端建库即锁定 workspaceId），
    * 而是切到目标工作区自己的草稿行（{@code switchWorkspaceTo}）。已转正的会话一律不给，
