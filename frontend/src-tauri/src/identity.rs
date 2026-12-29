@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -27,6 +28,8 @@ const CLAIM_TIMEOUT: Duration = Duration::from_secs(3);
 const IDENTITY_CHANGED_MSG: &str = "后端身份已变化（实例标识或签署密钥指纹不符），可能是后端被重建，也可能是有人在冒充。确认无误后请删除该后端的记录并重新接入。";
 /// 设备展示名上限：与后端 `RemoteDeviceService.normalizeName` 同口径（32 个字符，按 Unicode 码点计）。
 const MAX_DEVICE_NAME_CHARS: usize = 32;
+/// 临时文件序号：同进程并发写同一目标时靠它各自拿到独立的临时文件名。
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -170,6 +173,7 @@ pub struct RemoteIdentity {
     bootstrap_code_path: PathBuf,
     client: reqwest::Client,
     identity_cache: Mutex<Option<StoredIdentity>>,
+    backends_lock: Mutex<()>,
 }
 
 impl RemoteIdentity {
@@ -184,6 +188,7 @@ impl RemoteIdentity {
             bootstrap_code_path,
             client,
             identity_cache: Mutex::new(None),
+            backends_lock: Mutex::new(()),
         }
     }
 
@@ -244,10 +249,38 @@ impl RemoteIdentity {
             .map_err(|e| IdentityError::new("INTERNAL", format!("解析 PKCS8 私钥失败: {e}")))
     }
 
-    fn read_backends(&self) -> Vec<RemoteBackendEntry> {
-        read_json::<StoredBackends>(&self.backends_path())
-            .map(|s| s.entries)
-            .unwrap_or_default()
+    /// 读取已知后端清单。文件还不存在视为空表；读失败或解析失败必须报错 ——
+    /// 把读失败当成空表再回写，会把其余已知后端一起抹掉。
+    fn read_backends(&self) -> Result<Vec<RemoteBackendEntry>, IdentityError> {
+        let path = self.backends_path();
+        let raw = match fs::read_to_string(&path) {
+            Ok(raw) => raw,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(err) => {
+                return Err(IdentityError::new(
+                    "INTERNAL",
+                    format!("读取后端清单失败: {err}"),
+                ))
+            }
+        };
+        serde_json::from_str::<StoredBackends>(&raw)
+            .map(|stored| stored.entries)
+            .map_err(|err| IdentityError::new("INTERNAL", format!("解析后端清单失败: {err}")))
+    }
+
+    /// 在锁内做一次「读 → 改 → 写」：并发进入的写路径互相排队，后写不会覆盖前写。
+    fn mutate_backends<F, R>(&self, mutate: F) -> Result<R, IdentityError>
+    where
+        F: FnOnce(&mut Vec<RemoteBackendEntry>) -> R,
+    {
+        let _guard = self
+            .backends_lock
+            .lock()
+            .map_err(|_| IdentityError::new("INTERNAL", "后端清单锁已中毒"))?;
+        let mut entries = self.read_backends()?;
+        let out = mutate(&mut entries);
+        self.write_backends(&entries)?;
+        Ok(out)
     }
 
     fn write_backends(&self, entries: &[RemoteBackendEntry]) -> Result<(), IdentityError> {
@@ -263,26 +296,26 @@ impl RemoteIdentity {
 
     fn find_entry(&self, base_url: &str) -> Result<Option<RemoteBackendEntry>, IdentityError> {
         let base = normalize_base(base_url)?;
-        Ok(self.read_backends().into_iter().find(|e| e.base_url == base))
+        Ok(self.read_backends()?.into_iter().find(|e| e.base_url == base))
     }
 
     /// 按后端实例标识找记录：本地转发端口重开后地址变了，身份却是同一个。
     fn find_entry_by_instance(&self, instance_id: &str) -> Result<Option<RemoteBackendEntry>, IdentityError> {
         Ok(self
-            .read_backends()
+            .read_backends()?
             .into_iter()
             .find(|e| e.instance_id == instance_id))
     }
 
     /// 把一条记录的 baseUrl 刷成新地址（身份不变，只换入口）。
     fn refresh_base_url(&self, entry: &RemoteBackendEntry, new_base: &str) -> Result<RemoteBackendEntry, IdentityError> {
-        let mut all = self.read_backends();
-        for item in all.iter_mut() {
-            if item.instance_id == entry.instance_id {
-                item.base_url = new_base.to_string();
+        self.mutate_backends(|all| {
+            for item in all.iter_mut() {
+                if item.instance_id == entry.instance_id {
+                    item.base_url = new_base.to_string();
+                }
             }
-        }
-        self.write_backends(&all)?;
+        })?;
         let mut updated = entry.clone();
         updated.base_url = new_base.to_string();
         Ok(updated)
@@ -568,71 +601,82 @@ impl RemoteIdentity {
         let req_ssh_target = clean_opt(req.ssh_target);
         let req_ssh_config_path = clean_opt(req.ssh_config_path);
         let req_ssh_profile = clean_opt(req.ssh_profile);
-        let existing_backends = self.read_backends();
-        let previous = existing_backends
-            .iter()
-            .find(|item| item.instance_id == res.instance_id);
-        // 重新配对时按字段各自继承：只传 ssh_target 不会抹掉既有的 ssh_config_path / ssh_profile
-        let ssh_target = req_ssh_target.or_else(|| previous.and_then(|item| item.ssh_target.clone()));
-        let ssh_config_path =
-            req_ssh_config_path.or_else(|| previous.and_then(|item| item.ssh_config_path.clone()));
-        let ssh_profile =
-            req_ssh_profile.or_else(|| previous.and_then(|item| item.ssh_profile.clone()));
 
-        let entry = RemoteBackendEntry {
-            base_url: base.clone(),
-            alias: alias.unwrap_or_default(),
-            instance_id: res.instance_id,
-            fingerprint: res.fingerprint,
-            device_id: res.device_id,
-            device_name: res.name,
-            kind: res.kind,
-            device_fingerprint: res.device_fingerprint,
-            added_at: Some(Utc::now().to_rfc3339()),
-            has_token: Some(true),
-            ssh_target,
-            ssh_config_path,
-            ssh_profile,
-        };
+        let BootstrapResp {
+            instance_id,
+            fingerprint,
+            device_id,
+            name,
+            kind: res_kind,
+            device_fingerprint,
+            token,
+            expires_in_seconds,
+        } = res;
 
-        let mut others: Vec<RemoteBackendEntry> = existing_backends
-            .into_iter()
-            .filter(|item| item.base_url != base && item.instance_id != entry.instance_id)
-            .collect();
-        others.push(entry.clone());
-        self.write_backends(&others)?;
+        // 读—改—写在同一把锁内：重新配对与删除/认领并发时不会把对方的写入盖掉。
+        let entry = self.mutate_backends(move |all| {
+            let (prev_target, prev_config, prev_profile) = all
+                .iter()
+                .find(|item| item.instance_id == instance_id)
+                .map(|item| {
+                    (
+                        item.ssh_target.clone(),
+                        item.ssh_config_path.clone(),
+                        item.ssh_profile.clone(),
+                    )
+                })
+                .unwrap_or((None, None, None));
+            // 重新配对时按字段各自继承：只传 ssh_target 不会抹掉既有的 ssh_config_path / ssh_profile
+            let entry = RemoteBackendEntry {
+                base_url: base.clone(),
+                alias: alias.unwrap_or_default(),
+                instance_id,
+                fingerprint,
+                device_id,
+                device_name: name,
+                kind: res_kind,
+                device_fingerprint,
+                added_at: Some(Utc::now().to_rfc3339()),
+                has_token: Some(true),
+                ssh_target: req_ssh_target.or(prev_target),
+                ssh_config_path: req_ssh_config_path.or(prev_config),
+                ssh_profile: req_ssh_profile.or(prev_profile),
+            };
+            all.retain(|item| item.base_url != base && item.instance_id != entry.instance_id);
+            all.push(entry.clone());
+            entry
+        })?;
         self.write_token(
             &entry.instance_id,
-            &res.token,
-            res.expires_in_seconds.unwrap_or(3600),
+            &token,
+            expires_in_seconds.unwrap_or(3600),
         )?;
         Ok(entry)
     }
 
-    pub fn list(&self) -> Vec<RemoteBackendEntry> {
-        self.read_backends()
+    pub fn list(&self) -> Result<Vec<RemoteBackendEntry>, IdentityError> {
+        Ok(self
+            .read_backends()?
             .into_iter()
             .map(|mut entry| {
                 entry.has_token = Some(self.read_valid_token(&entry.instance_id).is_some());
                 entry
             })
-            .collect()
+            .collect())
     }
 
     pub fn remove(&self, instance_id: &str) -> Result<usize, IdentityError> {
         let token_path = self.token_path_checked(instance_id)?;
-        let current = self.read_backends();
-        let matched = current.iter().any(|e| e.instance_id == instance_id);
-        let remaining: Vec<RemoteBackendEntry> = current
-            .into_iter()
-            .filter(|e| e.instance_id != instance_id)
-            .collect();
+        let (matched, remaining) = self.mutate_backends(|all| {
+            let before = all.len();
+            all.retain(|e| e.instance_id != instance_id);
+            (before != all.len(), all.len())
+        })?;
         if !matched {
-            return Ok(remaining.len());
+            return Ok(remaining);
         }
-        self.write_backends(&remaining)?;
         let _ = fs::remove_file(token_path);
-        Ok(remaining.len())
+        Ok(remaining)
     }
 }
 
@@ -820,7 +864,11 @@ fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
+    let tmp = path.with_extension(format!(
+        "json.{}.{}.tmp",
+        std::process::id(),
+        TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
     let content = serde_json::to_string_pretty(value)?;
     fs::write(&tmp, content)?;
     fs::rename(&tmp, path)?;
@@ -888,6 +936,29 @@ mod tests {
             Some("C:/Users/me/.ssh/config")
         );
         assert_eq!(updated.ssh_profile.as_deref(), Some("default"));
+    }
+
+    #[test]
+    fn corrupt_backends_file_is_an_error_not_an_empty_list() {
+        let dir = std::env::temp_dir().join(format!(
+            "lingxi-identity-corrupt-test-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        let identity = RemoteIdentity::new(dir.clone(), dir.join("bootstrap-code"));
+        // 还没有文件就是空表
+        assert_eq!(identity.list().expect("缺失清单应该是空表").len(), 0);
+
+        fs::create_dir_all(&dir).expect("创建测试目录");
+        fs::write(dir.join("backends.json"), "{不是 JSON").expect("写入损坏的后端清单");
+        assert!(
+            identity.read_backends().is_err(),
+            "损坏的清单必须报错，不能被当成空表再回写"
+        );
+        assert!(identity.list().is_err());
+        // 认领也不能因为清单读不了就把地址当成未记录
+        assert!(tauri::async_runtime::block_on(identity.claim_backend("http://127.0.0.1:50004")).is_none());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

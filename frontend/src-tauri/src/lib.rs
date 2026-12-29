@@ -477,7 +477,7 @@ fn remote_backends(
     state: State<'_, AppState>,
 ) -> Result<Vec<RemoteBackendEntry>, String> {
     ensure_main(&webview)?;
-    Ok(state.remote_identity.list())
+    state.remote_identity.list().map_err(|e| e.message)
 }
 
 #[tauri::command]
