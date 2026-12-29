@@ -3,7 +3,7 @@ package com.summit.lx.shared.platform;
 import java.util.Locale;
 
 /**
- * 当前运行环境的平台标识：用于匹配各类清单（{@code speech-models.json}、{@code node-runtime.json}）中的预编译制品。
+ * 当前运行环境的平台标识：用于匹配各类清单（{@code speech-models.json}、{@code node-runtime.json}、{@code git-runtime.json}）中的预编译制品。
  */
 public final class PlatformId {
 

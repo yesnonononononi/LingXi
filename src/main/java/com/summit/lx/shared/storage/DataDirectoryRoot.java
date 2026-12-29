@@ -33,6 +33,8 @@ public enum DataDirectoryRoot {
     SPEECH_MODELS("speech-models", false),
     /** lx CLI 前置 Node 运行时 {@code node-runtime/}：全局资产，清空对话不碰它。 */
     NODE_RUNTIME("node-runtime", false),
+    /** Git 运行时套件 {@code git-runtime/}：全局资产，清空对话不碰它。 */
+    GIT_RUNTIME("git-runtime", false),
     /** 远端部署用、已验签的后端分发包缓存 {@code backend-bundles/}：全局资产，清空对话不碰它。 */
     BACKEND_BUNDLES("backend-bundles", false);
 

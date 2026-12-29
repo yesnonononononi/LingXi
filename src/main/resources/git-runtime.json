@@ -1,0 +1,17 @@
+{
+  "version": null,
+  "platforms": {
+    "win-x64": {
+      "sizeBytes": null,
+      "artifacts": null
+    },
+    "linux-x64": {
+      "sizeBytes": null,
+      "artifacts": null
+    },
+    "osx-arm64": {
+      "sizeBytes": null,
+      "artifacts": null
+    }
+  }
+}

@@ -17,6 +17,7 @@ export const API_PREFIXES = [
   '/config',
   '/email',
   '/execution',
+  '/git',
   '/interaction-status',
   '/interaction',
   '/instruction',
