@@ -478,7 +478,7 @@
               maxHeight: hasMessages ? '0px' : '80px',
               opacity: hasMessages ? 0 : 1,
               transform: hasMessages ? 'translateY(-16px)' : 'translateY(0)',
-              marginBottom: hasMessages ? '0px' : '8px'
+              marginBottom: hasMessages ? '0px' : '20px'
             }"
           >
             <SlotOutlet
