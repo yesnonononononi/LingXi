@@ -46,7 +46,8 @@ interface MemoryNode {
  * `--mutation=ignore-mode`（定位规则去掉「该段仍在增长」）、
  * `--mutation=ignore-idle`（定位规则去掉「段内无在跑步骤」）、
  * `--mutation=empty-window-thinking`（首个 token 未到的空窗退回「思考中」文案）、
- * `--mutation=empty-window-no-sweep`（空窗占位退回普通文字，扫光消失）。</p>
+ * `--mutation=empty-window-no-sweep`（空窗占位退回普通文字，扫光消失）、
+ * `--mutation=expanded-keeps-await-label`（展开后仍写「正在等待模型响应」）。</p>
  */
 
 const MESSAGE_ITEM = 'src/components/chat/ChatMessageItem.vue';
@@ -110,6 +111,12 @@ const MUTATIONS: MutationTable = {
     assert.ok(source.includes(anchor), '补丁锚点失效：找不到正文占位的让位判据');
     return source.replace(anchor, 'computed(() => true)');
   },
+  // 注回旧文案：展开后仍写「正在等待模型响应」——步骤都摊在眼前了还说「在等」。
+  'expanded-keeps-await-label': source => {
+    const anchor = "const awaitingLabel = computed(() => (expanded.value ? t('chat.message.working') : t('chat.message.awaitModelResponse')));";
+    assert.ok(source.includes(anchor), '补丁锚点失效：找不到等待占位文案判据');
+    return source.replace(anchor, "const awaitingLabel = computed(() => t('chat.message.awaitModelResponse'));");
+  },
 };
 
 /** 只作用于判据模块的变异。 */
@@ -131,6 +138,7 @@ const MESSAGE_BODY_MUTATIONS: MutationTable = {
 /** 只作用于段组件的变异。 */
 const SEGMENT_MUTATIONS: MutationTable = {
   'append-not-replace': MUTATIONS['append-not-replace']!,
+  'expanded-keeps-await-label': MUTATIONS['expanded-keeps-await-label']!,
 };
 
 const mutation = readMutationFlag();
@@ -389,6 +397,30 @@ test('空窗提示与摘要共用原行，显示交接由 CSS 处理', async t =
   }
   const chevron = harness.findAll(toggle!, node => node.tag === 'svg');
   assert.ok(chevron.length >= 1, '折叠箭头必须保留');
+});
+
+test('展开后空窗占位改成「正在工作中」，收起退回「正在等待模型响应」', async t => {
+  const root = mountMessageItem(t, awaitWindowMessage());
+  await nextTick();
+  const toggle = (): MemoryNode => {
+    const button = harness.find(root, node => node.props['data-testid'] === 'process-segment-toggle');
+    assert.ok(button, '前置条件：折叠入口必须存在');
+    return button!;
+  };
+  const placeholder = (): MemoryNode => {
+    const found = harness.find(root, node => node.props['data-testid'] === 'process-segment-await');
+    assert.ok(found, '前置条件：空窗期必须有占位');
+    return found!;
+  };
+
+  (toggle().props.onClick as () => void)();
+  await nextTick();
+  assert.equal(nodeText(placeholder()), '正在工作中', '展开后步骤可见，占位文案必须是「正在工作中」');
+  assert.ok(harness.find(placeholder(), node => hasClass(node, 'lx-sweep-text')), '展开后的文案仍必须扫光');
+
+  (toggle().props.onClick as () => void)();
+  await nextTick();
+  assert.equal(nodeText(placeholder()), '正在等待模型响应', '收起后退回「正在等待模型响应」');
 });
 
 test('判据转假后标题行恢复显示 title / preview，占位消失', async t => {

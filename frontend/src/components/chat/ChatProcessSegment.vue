@@ -77,6 +77,11 @@ const previewIsText = computed(() => headline.value.previewKind === 'text');
 const isRunningTurn = computed(() => props.turn
   ? props.turn.status === 'RUNNING' || props.turn.status === 'ACCEPTED'
   : props.message.isComplete !== true);
+/**
+ * 空窗占位文案：收起时只剩这一行，成立的是「在等下一轮响应」；
+ * 展开后步骤就在眼前，仍是这一件事，但此刻成立的是「在动」。
+ */
+const awaitingLabel = computed(() => (expanded.value ? t('chat.message.working') : t('chat.message.awaitModelResponse')));
 </script>
 
 <template>
@@ -109,7 +114,7 @@ const isRunningTurn = computed(() => props.turn
           </span>
           <span v-if="awaitModel" class="lx-process-waiting min-w-0 truncate font-medium" data-testid="process-segment-await"
             role="status">
-            <span class="block truncate lx-sweep-text">{{ t('chat.message.awaitModelResponse') }}</span>
+            <span class="block truncate lx-sweep-text">{{ awaitingLabel }}</span>
           </span>
         </span>
       </span>
