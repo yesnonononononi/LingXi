@@ -5,6 +5,7 @@ import com.summit.lx.cli.domain.model.NodeRuntimeManifest;
 import com.summit.lx.cli.infrastructure.catalog.ClasspathNodeRuntimeCatalog;
 import com.summit.lx.cli.infrastructure.runtime.HostNodeProbe;
 import com.summit.lx.cli.infrastructure.runtime.NodeRuntimeManager;
+import com.summit.lx.shared.artifact.InstallState;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -27,7 +28,7 @@ public class NodeRuntimeService {
         String unavailableReason = spec == null
                 ? "当前平台暂未提供 Node 运行时: " + platform
                 : (spec.artifacts() == null ? "清单缺少运行时制品信息" : spec.artifacts().unavailableReason());
-        NodeRuntimeManager.TargetState state = runtimeManager.state();
+        InstallState state = runtimeManager.state();
 
         return NodeRuntimeVO.builder()
                 .version(catalog.manifest().version())

@@ -1,9 +1,9 @@
 package com.summit.lx.speech.application.vo;
 
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.summit.lx.shared.artifact.InstallStatus;
 import com.summit.lx.shared.config.PlainLongSerializer;
 import com.summit.lx.speech.domain.model.SpeechCapability;
-import com.summit.lx.speech.domain.model.SpeechModelManifest.InstallStatus;
 import lombok.Builder;
 
 import java.util.List;

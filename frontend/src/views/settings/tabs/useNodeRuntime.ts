@@ -1,26 +1,33 @@
-import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
-import {toast} from '../../../composables/useToast';
+import {computed, onMounted} from 'vue';
 import {useI18n} from '../../../i18n';
 import {CliNodeRuntimeAPI, type NodeRuntimeVO} from '../../../services/cliNodeRuntime';
-import {resolveUserFacingMessage} from '../../../services/interceptor';
+import {useDependencyInstall} from '../../../composables/useDependencyInstall';
 import {formatBytes} from '../../../types/update';
-import {isOk} from '../../../utils/api';
 
 /** 下载进度轮询间隔（秒级反馈足够，避免把探测子进程刷爆）。 */
 const POLL_INTERVAL_MS = 1000;
 
+/** 运行时是唯一目标，动作键固定。 */
+const RUNTIME_KEY = 'runtime';
+
 /**
- * lx CLI 前置 Node 依赖：宿主 node 探测结果与按需下载运行时的状态机，附装卸动作。
+ * lx CLI 前置 Node 依赖：宿主 node 探测结果与按需下载的运行时状态机，附装卸动作。
  *
- * <p>「已满足」的判据只有一条：宿主 node 达标，或下载的运行时装好 —— 与 {@code lx.cmd} 的解析顺序一致。</p>
+ * <p>「已满足」的判据只有一条：宿主 node 达标，或下载的运行时装好 —— 与 {@code lx.cmd} 的解析顺序一致。
+ * 快照读取、下载中轮询与装卸动作互斥走共享编排器 {@link useDependencyInstall}。</p>
  */
 export function useNodeRuntime() {
   const {t} = useI18n();
-  const runtime = ref<NodeRuntimeVO | null>(null);
-  const busy = ref(false);
-  const loadError = ref('');
-  let pollTimer: ReturnType<typeof setTimeout> | null = null;
-  let disposed = false;
+  const install = useDependencyInstall<NodeRuntimeVO>({
+    load: () => CliNodeRuntimeAPI.overview(),
+    hasActiveDownload: data => data.status === 'DOWNLOADING',
+    loadFailedMessage: () => t('settings.externalConnections.nodeLoadFailed'),
+    actionFailedMessage: () => t('error.defaultUserFacing'),
+    pollIntervalMs: POLL_INTERVAL_MS,
+  });
+
+  const runtime = install.snapshot;
+  const busy = computed(() => install.busy(RUNTIME_KEY));
 
   const downloading = computed(() => runtime.value?.status === 'DOWNLOADING');
   const satisfied = computed(() => {
@@ -50,76 +57,19 @@ export function useNodeRuntime() {
 
   const hintText = computed(() => {
     const value = runtime.value;
-    if (!value) return loadError.value;
+    if (!value) return install.loadError.value;
     if (value.unavailableReason) return value.unavailableReason;
     if (value.status === 'FAILED' && value.error) return value.error;
     return value.hostAvailable ? '' : (value.hostReason ?? '');
   });
 
-  const stopPolling = (): void => {
-    if (pollTimer != null) {
-      clearTimeout(pollTimer);
-      pollTimer = null;
-    }
-  };
-
-  const schedulePolling = (): void => {
-    stopPolling();
-    if (disposed || !downloading.value) return;
-    pollTimer = setTimeout(() => {
-      pollTimer = null;
-      void reload();
-    }, POLL_INTERVAL_MS);
-  };
-
-  const apply = (next: NodeRuntimeVO): void => {
-    runtime.value = next;
-    loadError.value = '';
-    schedulePolling();
-  };
-
-  async function reload(): Promise<void> {
-    try {
-      const result = await CliNodeRuntimeAPI.overview();
-      if (isOk(result.code) && result.data) {
-        apply(result.data);
-        return;
-      }
-      loadError.value = result.errMsg || t('settings.externalConnections.nodeLoadFailed');
-    } catch (error) {
-      loadError.value = resolveUserFacingMessage(error, t('settings.externalConnections.nodeLoadFailed'));
-    }
-  }
-
-  const runAction = async (action: () => Promise<{code: number; data?: NodeRuntimeVO | null; errMsg?: string}>)
-    : Promise<void> => {
-    if (busy.value) return;
-    busy.value = true;
-    try {
-      const result = await action();
-      if (!isOk(result.code) || !result.data) {
-        toast(result.errMsg || t('error.defaultUserFacing'), 'danger');
-        return;
-      }
-      apply(result.data);
-    } catch (error) {
-      toast(resolveUserFacingMessage(error, t('error.defaultUserFacing')), 'danger');
-    } finally {
-      busy.value = false;
-    }
-  };
-
-  const download = () => runAction(() => CliNodeRuntimeAPI.download());
-  const cancelDownload = () => runAction(() => CliNodeRuntimeAPI.cancelDownload());
-  const uninstall = () => runAction(() => CliNodeRuntimeAPI.uninstall());
+  const reload = () => install.reload();
+  const download = () => install.perform(RUNTIME_KEY, () => CliNodeRuntimeAPI.download());
+  const cancelDownload = () => install.perform(RUNTIME_KEY, () => CliNodeRuntimeAPI.cancelDownload());
+  const uninstall = () => install.perform(RUNTIME_KEY, () => CliNodeRuntimeAPI.uninstall());
 
   onMounted(() => {
     void reload();
-  });
-
-  onBeforeUnmount(() => {
-    disposed = true;
-    stopPolling();
   });
 
   return {

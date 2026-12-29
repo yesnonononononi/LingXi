@@ -1,5 +1,7 @@
 package com.summit.lx.speech.application.service;
 
+import com.summit.lx.shared.artifact.InstallState;
+import com.summit.lx.shared.artifact.InstallStatus;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.model.TranscriptionMode;
 import com.summit.lx.speech.application.vo.LocalSpeechModelVO;
@@ -77,8 +79,8 @@ public class LocalSpeechModelService {
     /** 删除已安装模型；若该模型为当前激活项，先清空配置再删盘。 */
     public LocalSpeechOverviewVO deleteModel(String modelId) {
         assertModelExists(modelId);
-        LocalSpeechModelManager.TargetState state = modelManager.modelState(catalog.findModel(modelId).orElseThrow());
-        if (state.status() == SpeechModelManifest.InstallStatus.DOWNLOADING) {
+        InstallState state = modelManager.modelState(catalog.findModel(modelId).orElseThrow());
+        if (state.status() == InstallStatus.DOWNLOADING) {
             throw new ClientException("模型正在下载中，请先取消下载");
         }
         SettingsView settings = settingsProvider.current().orElse(null);
@@ -132,7 +134,7 @@ public class LocalSpeechModelService {
         String unavailableReason = spec == null
                 ? "当前平台暂未提供本地推理运行时: " + platform
                 : (spec.artifacts() == null ? "清单缺少运行时制品信息" : spec.artifacts().unavailableReason());
-        LocalSpeechModelManager.TargetState state = modelManager.runtimeState();
+        InstallState state = modelManager.runtimeState();
 
         return LocalSpeechRuntimeVO.builder()
                 .version(version)
@@ -152,7 +154,7 @@ public class LocalSpeechModelService {
     private LocalSpeechModelVO buildModelVO(SpeechModelManifest.ModelSpec model) {
         String unavailableReason = model.artifacts() == null
                 ? "清单缺少模型制品信息" : model.artifacts().unavailableReason();
-        LocalSpeechModelManager.TargetState state = modelManager.modelState(model);
+        InstallState state = modelManager.modelState(model);
         return LocalSpeechModelVO.builder()
                 .id(model.id())
                 .name(model.name())

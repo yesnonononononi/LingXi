@@ -1,4 +1,4 @@
-import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {computed, onMounted, ref, watch} from 'vue';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 import {ModelAPI} from '../../../services/model';
 import {CompactionSettingsAPI} from '../../../services/compaction';
@@ -18,6 +18,7 @@ import {reasoningEffortOptions} from '../../../composables/useReasoningEffort';
 import {formatBytes} from '../../../types/update';
 import {isChatModel, isImageModel, isSpeechModel, isTranscriptionModel} from '../../../utils/modelCapabilities';
 import {providerGroupedOptions} from '../../../utils/modelOptions';
+import {useDependencyInstall} from '../../../composables/useDependencyInstall';
 import {toast} from '../../../composables/useToast';
 
 /** 旁路开关字段名：与后端 UserConfig 字段一一对应，做 patch 的键。 */
@@ -59,6 +60,8 @@ const TRANSCRIPTION_LANGUAGE_NATIVE_NAMES: Record<string, string> = {
   es: 'Español (es)',
 };
 const LOCAL_POLL_INTERVAL_MS = 800;
+/** 推理运行时在装卸动作里的互斥键，与模型 id 区分。 */
+const RUNTIME_BUSY_KEY = '__runtime__';
 
 /**
  * 其它模型配置页的状态与动作。
@@ -327,13 +330,18 @@ export function useCompactionTab() {
     }
   }
 
-  const localOverview = ref<LocalSpeechOverviewVO | null>(null);
-  const localModelsError = ref('');
-  const localModelsBusyIds = ref(new Set<string>());
-  const localRuntimeBusy = ref(false);
   const localStatusAnnouncement = ref('');
-  let pollTimer: ReturnType<typeof setTimeout> | null = null;
-  let disposed = false;
+  const localInstall = useDependencyInstall<LocalSpeechOverviewVO>({
+    load: () => SpeechAPI.localModels(),
+    hasActiveDownload: hasActiveLocalDownload,
+    onApply: announceLocalInstallChanges,
+    loadFailedMessage: () => t('settings.compaction.localModelsLoadFailed'),
+    actionFailedMessage: () => t('settings.compaction.localModelsActionFailed'),
+    pollIntervalMs: LOCAL_POLL_INTERVAL_MS,
+  });
+  const localOverview = localInstall.snapshot;
+  const localModelsError = localInstall.loadError;
+  const localRuntimeBusy = computed(() => localInstall.busy(RUNTIME_BUSY_KEY));
 
   /** 仅在云端模式下缺失对应云端模型时提示去模型页添加。 */
   const audioModelsMissing = computed(() => (speechMode.value === 'CLOUD' && speechModels.value.length === 0)
@@ -409,7 +417,7 @@ export function useCompactionTab() {
           diskText: diskBytes > 0
             ? `${t('settings.compaction.localModelOnDisk')} ${formatBytes(diskBytes)}`
             : '',
-          busy: localModelsBusyIds.value.has(model.id),
+          busy: localInstall.busy(model.id),
         };
       });
   };
@@ -417,38 +425,21 @@ export function useCompactionTab() {
   const localTranscriptionModelRows = computed<LocalSpeechModelRow[]>(() => buildLocalModelRows('ASR'));
   const localSpeechModelRows = computed<LocalSpeechModelRow[]>(() => buildLocalModelRows('TTS'));
 
-  const hasActiveLocalDownload = (overview: LocalSpeechOverviewVO | null): boolean => {
+  /** 快照里存在进行中的下载（运行时或任一模型）即继轮询。 */
+  function hasActiveLocalDownload(overview: LocalSpeechOverviewVO | null): boolean {
     if (!overview) return false;
     return overview.runtime.status === 'DOWNLOADING'
       || overview.models.some(model => model.status === 'DOWNLOADING');
-  };
+  }
 
-  const stopPolling = (): void => {
-    if (pollTimer != null) {
-      clearTimeout(pollTimer);
-      pollTimer = null;
-    }
-  };
-
-  const schedulePolling = (): void => {
-    stopPolling();
-    if (disposed || !hasActiveLocalDownload(localOverview.value)) return;
-    pollTimer = setTimeout(() => {
-      pollTimer = null;
-      void reloadLocalModels();
-    }, LOCAL_POLL_INTERVAL_MS);
-  };
-
-  const applyLocalOverview = (next: LocalSpeechOverviewVO): void => {
-    const previous = localOverview.value;
+  /** 快照落地后的领域联动：新装好的模型/运行时播报，并按需回读自动激活的配置。 */
+  function announceLocalInstallChanges(next: LocalSpeechOverviewVO, previous: LocalSpeechOverviewVO | null): void {
     const newlyInstalled = next.models.filter(model => {
       const prev = previous?.models.find(item => item.id === model.id);
       return prev?.status === 'DOWNLOADING' && model.status === 'INSTALLED';
     });
     const runtimeJustInstalled = previous?.runtime.status === 'DOWNLOADING'
       && next.runtime.status === 'INSTALLED';
-    localOverview.value = next;
-    localModelsError.value = '';
     if (runtimeJustInstalled) {
       localStatusAnnouncement.value = t('settings.compaction.localRuntimeInstalledNotice');
     }
@@ -462,67 +453,15 @@ export function useCompactionTab() {
         void store.load(true);
       }
     }
-    schedulePolling();
-  };
-
-  async function reloadLocalModels() {
-    try {
-      const result = await SpeechAPI.localModels();
-      if (isOk(result.code) && result.data) {
-        applyLocalOverview(result.data);
-      } else {
-        localModelsError.value = t('settings.compaction.localModelsLoadFailed');
-      }
-    } catch (error) {
-      console.error('读取本地语音模型失败:', error);
-      localModelsError.value = t('settings.compaction.localModelsLoadFailed');
-    }
   }
 
-  const withLocalBusy = async (id: string, action: () => Promise<void>): Promise<void> => {
-    const next = new Set(localModelsBusyIds.value);
-    next.add(id);
-    localModelsBusyIds.value = next;
-    try {
-      await action();
-    } finally {
-      const done = new Set(localModelsBusyIds.value);
-      done.delete(id);
-      localModelsBusyIds.value = done;
-    }
-  };
+  const reloadLocalModels = () => localInstall.reload();
 
-  async function downloadLocalModel(id: string) {
-    await withLocalBusy(id, async () => {
-      try {
-        const result = await SpeechAPI.startLocalModelDownload(id);
-        if (!isOk(result.code) || !result.data) {
-          toast(result.errMsg || t('settings.compaction.localModelsActionFailed'), 'danger');
-          return;
-        }
-        applyLocalOverview(result.data);
-      } catch (error) {
-        console.error('启动本地语音模型下载失败:', error);
-        toast(t('settings.compaction.localModelsActionFailed'), 'danger');
-      }
-    });
-  }
+  const downloadLocalModel = (id: string) =>
+    localInstall.perform(id, () => SpeechAPI.startLocalModelDownload(id));
 
-  async function cancelLocalModelDownload(id: string) {
-    await withLocalBusy(id, async () => {
-      try {
-        const result = await SpeechAPI.cancelLocalModelDownload(id);
-        if (!isOk(result.code) || !result.data) {
-          toast(result.errMsg || t('settings.compaction.localModelsActionFailed'), 'danger');
-          return;
-        }
-        applyLocalOverview(result.data);
-      } catch (error) {
-        console.error('取消本地语音模型下载失败:', error);
-        toast(t('settings.compaction.localModelsActionFailed'), 'danger');
-      }
-    });
-  }
+  const cancelLocalModelDownload = (id: string) =>
+    localInstall.perform(id, () => SpeechAPI.cancelLocalModelDownload(id));
 
   async function chooseLocalModel(field: 'localTranscriptionModelId' | 'localSpeechModelId', id: string) {
     if (!store.loaded || store.savingKeys.has(field)) return;
@@ -538,86 +477,33 @@ export function useCompactionTab() {
   const chooseLocalSpeechModel = (id: string) => chooseLocalModel('localSpeechModelId', id);
 
   async function deleteLocalModel(id: string) {
-    await withLocalBusy(id, async () => {
-      try {
-        const wasActive = store.localTranscriptionModelId === id || store.localSpeechModelId === id;
-        const result = await SpeechAPI.deleteLocalModel(id);
-        if (!isOk(result.code) || !result.data) {
-          toast(result.errMsg || t('settings.compaction.localModelsActionFailed'), 'danger');
-          return;
-        }
-        applyLocalOverview(result.data);
-        localStatusAnnouncement.value = t('settings.compaction.localModelDeletedNotice');
-        if (wasActive) {
-          await store.load(true);
-        }
-      } catch (error) {
-        console.error('删除本地语音模型失败:', error);
-        toast(t('settings.compaction.localModelsActionFailed'), 'danger');
-      }
-    });
+    const wasActive = store.localTranscriptionModelId === id || store.localSpeechModelId === id;
+    const applied = await localInstall.perform(id, () => SpeechAPI.deleteLocalModel(id));
+    if (!applied) return;
+    localStatusAnnouncement.value = t('settings.compaction.localModelDeletedNotice');
+    if (wasActive) {
+      await store.load(true);
+    }
   }
 
   async function uninstallLocalRuntime() {
-    if (localRuntimeBusy.value) return;
-    localRuntimeBusy.value = true;
-    try {
-      const result = await SpeechAPI.uninstallLocalRuntime();
-      if (!isOk(result.code) || !result.data) {
-        toast(result.errMsg || t('settings.compaction.localModelsActionFailed'), 'danger');
-        return;
-      }
-      applyLocalOverview(result.data);
+    const applied = await localInstall.perform(RUNTIME_BUSY_KEY, () => SpeechAPI.uninstallLocalRuntime());
+    if (applied) {
       localStatusAnnouncement.value = t('settings.compaction.localRuntimeUninstalledNotice');
-    } catch (error) {
-      console.error('卸载本地语音推理运行时失败:', error);
-      toast(t('settings.compaction.localModelsActionFailed'), 'danger');
-    } finally {
-      localRuntimeBusy.value = false;
     }
   }
 
-  async function installLocalRuntime() {
-    if (localRuntimeBusy.value) return;
-    localRuntimeBusy.value = true;
-    try {
-      const result = await SpeechAPI.installLocalRuntime();
-      if (!isOk(result.code) || !result.data) {
-        toast(result.errMsg || t('settings.compaction.localModelsActionFailed'), 'danger');
-        return;
-      }
-      applyLocalOverview(result.data);
-    } catch (error) {
-      console.error('安装本地语音推理运行时失败:', error);
-      toast(t('settings.compaction.localModelsActionFailed'), 'danger');
-    } finally {
-      localRuntimeBusy.value = false;
-    }
-  }
+  const installLocalRuntime = () =>
+    localInstall.perform(RUNTIME_BUSY_KEY, () => SpeechAPI.installLocalRuntime());
 
-  async function cancelLocalRuntimeDownload() {
-    if (localRuntimeBusy.value) return;
-    localRuntimeBusy.value = true;
-    try {
-      const result = await SpeechAPI.cancelLocalRuntimeDownload();
-      if (!isOk(result.code) || !result.data) {
-        toast(result.errMsg || t('settings.compaction.localModelsActionFailed'), 'danger');
-        return;
-      }
-      applyLocalOverview(result.data);
-    } catch (error) {
-      console.error('取消本地语音推理运行时下载失败:', error);
-      toast(t('settings.compaction.localModelsActionFailed'), 'danger');
-    } finally {
-      localRuntimeBusy.value = false;
-    }
-  }
+  const cancelLocalRuntimeDownload = () =>
+    localInstall.perform(RUNTIME_BUSY_KEY, () => SpeechAPI.cancelLocalRuntimeDownload());
 
   async function load() {
     loading.value = true;
     loadError.value = '';
     paramsError.value = '';
-    localModelsError.value = '';
+    localInstall.loadError.value = '';
     try {
       const [config, catalog, compaction, localModels] = await Promise.allSettled([
         store.load(true),
@@ -639,10 +525,9 @@ export function useCompactionTab() {
       }
       // 本地模型管理接口独立容错：失败不阻断云端配置与其它设置。
       if (localModels.status === 'fulfilled' && isOk(localModels.value.code) && localModels.value.data) {
-        applyLocalOverview(localModels.value.data);
+        localInstall.applySnapshot(localModels.value.data);
       } else {
-        localOverview.value = null;
-        localModelsError.value = t('settings.compaction.localModelsLoadFailed');
+        localInstall.markLoadFailed(t('settings.compaction.localModelsLoadFailed'), true);
       }
     } catch (error) {
       console.error('载入旁路模型配置失败:', error);
@@ -653,10 +538,6 @@ export function useCompactionTab() {
   }
 
   onMounted(load);
-  onBeforeUnmount(() => {
-    disposed = true;
-    stopPolling();
-  });
 
   return {
     store,

@@ -15,14 +15,6 @@ public final class NodeRuntimeManifest {
     private NodeRuntimeManifest() {
     }
 
-    /** 运行时的安装状态。 */
-    public enum InstallStatus {
-        NOT_INSTALLED,
-        DOWNLOADING,
-        INSTALLED,
-        FAILED
-    }
-
     /** 清单根节点。 */
     public record Manifest(String version, Map<String, PlatformSpec> platforms) {
         public Manifest {

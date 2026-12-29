@@ -1,7 +1,7 @@
 package com.summit.lx.cli.application.vo;
 
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
-import com.summit.lx.cli.domain.model.NodeRuntimeManifest.InstallStatus;
+import com.summit.lx.shared.artifact.InstallStatus;
 import com.summit.lx.shared.config.PlainLongSerializer;
 import lombok.Builder;
 

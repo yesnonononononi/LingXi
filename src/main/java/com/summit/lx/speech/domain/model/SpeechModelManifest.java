@@ -16,14 +16,6 @@ public final class SpeechModelManifest {
     private SpeechModelManifest() {
     }
 
-    /** 模型或运行时的安装状态。 */
-    public enum InstallStatus {
-        NOT_INSTALLED,
-        DOWNLOADING,
-        INSTALLED,
-        FAILED
-    }
-
     /** 清单根节点。 */
     public record Manifest(RuntimeSpec runtime, List<ModelSpec> models) {
         public Manifest {
