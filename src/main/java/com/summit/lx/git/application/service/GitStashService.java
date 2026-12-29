@@ -58,7 +58,8 @@ public class GitStashService {
             args.add(command.message().strip());
         }
         String output = executor.executeOrThrow(GitCommand.local(root, args.toArray(String[]::new)));
-        if (output.contains(NO_LOCAL_CHANGES)) {
+        // 按整行比对：用户自己写的 stash 描述里含有这句话时不能被当成「没改动」。
+        if (output.lines().anyMatch(line -> line.strip().equals(NO_LOCAL_CHANGES))) {
             throw new ClientException("没有可保存的本地改动");
         }
         return new GitStashListVO(parse(root));

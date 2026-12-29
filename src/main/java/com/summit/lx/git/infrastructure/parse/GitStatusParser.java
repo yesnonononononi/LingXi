@@ -70,12 +70,21 @@ public final class GitStatusParser {
                     }
                 }
             } else if (line.startsWith("1 ")) {
-                entries.add(ordinary(line.split(" ", 9)));
+                String[] fields = line.split(" ", 9);
+                if (fields.length == 9) {
+                    entries.add(ordinary(fields));
+                }
             } else if (line.startsWith("2 ")) {
-                entries.add(renamed(line.split(" ", 10)));
+                String[] fields = line.split(" ", 10);
+                if (fields.length == 10) {
+                    entries.add(renamed(fields));
+                }
             } else if (line.startsWith("u ")) {
-                hasConflicts = true;
-                entries.add(conflicted(line.split(" ", 11)));
+                String[] fields = line.split(" ", 11);
+                if (fields.length == 11) {
+                    hasConflicts = true;
+                    entries.add(conflicted(fields));
+                }
             } else if (line.startsWith("? ")) {
                 entries.add(new GitChange(line.substring(2), null, "?", "?", false, false, true, false));
             }
@@ -87,14 +96,14 @@ public final class GitStatusParser {
     /** {@code 1 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <path>} */
     private static GitChange ordinary(String[] fields) {
         String xy = fields[1];
-        return change(fields[8], null, xy.charAt(0), xy.charAt(1), false);
+        return change(fields[8], null, xy.charAt(0), xy.charAt(1));
     }
 
     /** {@code 2 <XY> <sub> ... <X><score> <path>\t<origPath>} */
     private static GitChange renamed(String[] fields) {
         String xy = fields[1];
         String[] paths = fields[9].split("\t", 2);
-        return change(paths[0], paths.length > 1 ? paths[1] : null, xy.charAt(0), xy.charAt(1), false);
+        return change(paths[0], paths.length > 1 ? paths[1] : null, xy.charAt(0), xy.charAt(1));
     }
 
     /** {@code u <XY> <sub> <m1> <m2> <m3> <mW> <h1> <h2> <h3> <path>} */
@@ -104,9 +113,9 @@ public final class GitStatusParser {
                 false, false, false, true);
     }
 
-    private static GitChange change(String path, String originalPath, char index, char worktree, boolean conflicted) {
+    private static GitChange change(String path, String originalPath, char index, char worktree) {
         return new GitChange(path, originalPath, String.valueOf(index), String.valueOf(worktree),
-                index != '.', worktree != '.', false, conflicted);
+                index != '.', worktree != '.', false, false);
     }
 
     private static String posix(Path path) {

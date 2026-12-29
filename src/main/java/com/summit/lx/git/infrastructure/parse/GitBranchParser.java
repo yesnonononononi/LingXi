@@ -38,6 +38,11 @@ public final class GitBranchParser {
                 continue;
             }
             String[] fields = line.split("\t", -1);
+            if (fields.length != 6 || !fields[1].startsWith("refs/")) {
+                // 脱离头指针时 git 会插一条 `(HEAD detached at ...)` 伪条目，它没有 refs/ 引用名；
+                // 混进来的提示行字段数不足。两者都不算分支。
+                continue;
+            }
             String ref = fields[1];
             if (ref.endsWith("/HEAD")) {
                 continue;

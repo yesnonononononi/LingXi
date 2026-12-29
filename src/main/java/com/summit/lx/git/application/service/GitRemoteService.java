@@ -10,6 +10,7 @@ import com.summit.lx.git.infrastructure.parse.GitRemoteParser;
 import com.summit.lx.git.infrastructure.process.GitCommand;
 import com.summit.lx.git.infrastructure.process.GitCommandExecutor;
 import com.summit.lx.git.infrastructure.process.GitRepositoryLocator;
+import com.summit.lx.shared.exception.ClientException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -72,6 +73,7 @@ public class GitRemoteService {
         List<String> args = new ArrayList<>(List.of("pull", "--ff-only"));
         String remote = optionalRemote(command.remote());
         String branch = optionalBranch(command.branch());
+        requireRemoteForBranch(remote, branch);
         if (remote != null) {
             args.add(remote);
         }
@@ -96,6 +98,7 @@ public class GitRemoteService {
         }
         String remote = optionalRemote(command.remote());
         String branch = optionalBranch(command.branch());
+        requireRemoteForBranch(remote, branch);
         if (remote != null) {
             args.add(remote);
         }
@@ -104,6 +107,13 @@ public class GitRemoteService {
         }
         return new GitSyncResult(remote, branch,
                 executor.executeOrThrow(GitCommand.network(root, args.toArray(String[]::new))).strip());
+    }
+
+    /** 只给分支不给远端时，git 会把分支名当成远端/仓库参数，必须在这里挡住。 */
+    private static void requireRemoteForBranch(String remote, String branch) {
+        if (branch != null && remote == null) {
+            throw new ClientException("指定分支时必须同时指定远端");
+        }
     }
 
     private static String optionalRemote(String remote) {

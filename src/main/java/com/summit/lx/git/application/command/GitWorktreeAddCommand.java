@@ -1,7 +1,7 @@
 package com.summit.lx.git.application.command;
 
 /**
- * 创建工作的请求。
+ * 创建工作树的请求。
  *
  * @param cwd          工作区目录
  * @param targetPath   新工作树的目录

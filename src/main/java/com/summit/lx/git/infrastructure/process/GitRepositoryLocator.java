@@ -4,6 +4,7 @@ import com.summit.lx.shared.exception.ClientException;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Optional;
 
@@ -15,6 +16,9 @@ import java.util.Optional;
  */
 @Component
 public class GitRepositoryLocator {
+
+    /** git 在「当前目录不在仓库内」时的固定说法（输出固定为英文）。 */
+    private static final String NOT_REPOSITORY = "not a git repository";
 
     private final GitCommandExecutor executor;
 
@@ -31,7 +35,22 @@ public class GitRepositoryLocator {
      */
     public Optional<Path> findRoot(Path cwd) {
         GitCommandResult result = executor.execute(GitCommand.local(requireDirectory(cwd), "rev-parse", "--show-toplevel"));
-        return result.isSuccess() ? Optional.of(Path.of(result.output().strip())) : Optional.empty();
+        if (!result.isSuccess()) {
+            // 不是仓库时 git 用这句说明拒绝；超时、safe.directory 拒绝等其它失败必须报出来，
+            // 否则用户会看到「普通文件夹」而不是真正的错误。
+            if (!result.timedOut() && result.output().contains(NOT_REPOSITORY)) {
+                return Optional.empty();
+            }
+            throw new ClientException(result.failureReason());
+        }
+        // 输出可能夹带 git 的提示行：只认存在的目录行。
+        return result.output().lines()
+                .map(String::strip)
+                .filter(line -> !line.isEmpty())
+                .map(GitRepositoryLocator::existingDirectory)
+                .filter(Optional::isPresent)
+                .map(Optional::get)
+                .findFirst();
     }
 
     /**
@@ -70,7 +89,12 @@ public class GitRepositoryLocator {
         if (rawPath == null || rawPath.isBlank()) {
             throw new ClientException("路径不能为空");
         }
-        Path requested = Path.of(rawPath);
+        Path requested;
+        try {
+            requested = Path.of(rawPath);
+        } catch (InvalidPathException failure) {
+            throw new ClientException("路径不合法: " + rawPath, failure);
+        }
         Path resolved = (requested.isAbsolute() ? requested : repoRoot.resolve(requested)).normalize();
         if (!resolved.startsWith(repoRoot)) {
             throw new ClientException("路径越出仓库范围: " + rawPath);
@@ -92,7 +116,21 @@ public class GitRepositoryLocator {
         if (cwd == null || cwd.isBlank()) {
             throw new ClientException("缺少工作区目录");
         }
-        return requireDirectory(Path.of(cwd));
+        try {
+            return requireDirectory(Path.of(cwd));
+        } catch (InvalidPathException failure) {
+            throw new ClientException("工作区目录不合法: " + cwd, failure);
+        }
+    }
+
+    /** 把一行 git 输出当成目录路径读；不是路径或不存在的目录返回空。 */
+    private static Optional<Path> existingDirectory(String line) {
+        try {
+            Path path = Path.of(line);
+            return Files.isDirectory(path) ? Optional.of(path) : Optional.empty();
+        } catch (InvalidPathException notAPath) {
+            return Optional.empty();
+        }
     }
 
     /**

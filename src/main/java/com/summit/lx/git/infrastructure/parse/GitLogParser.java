@@ -31,6 +31,9 @@ public final class GitLogParser {
                 continue;
             }
             String[] fields = line.split(SEPARATOR, -1);
+            if (fields.length != 6) {
+                continue;
+            }
             items.add(new GitLogEntry(fields[0], fields[1], fields[2], fields[3], fields[4], fields[5]));
         }
         return items;

@@ -74,9 +74,6 @@ public class GitRepositoryService {
         if (!scopes.contains(effectiveScope)) {
             throw new ClientException("不支持的差异范围: " + scope);
         }
-        if (isUntracked(root, path)) {
-            return untrackedDiff(root, path, effectiveScope);
-        }
         List<String> args = new ArrayList<>(List.of("diff", "-U" + contextLines(contextLines)));
         if (SCOPE_STAGED.equals(effectiveScope)) {
             args.add("--cached");
@@ -91,9 +88,15 @@ public class GitRepositoryService {
             throw new ClientException(result.failureReason());
         }
         String patch = result.output();
-        GitDiffParser.PatchStats stats = GitDiffParser.count(patch);
-        return new GitDiff(path, effectiveScope, GitDiffParser.isBinary(patch), result.truncated(),
-                stats.additions(), stats.deletions(), patch);
+        // 未跟踪文件不进 diff 也进不了暂存区，只有在 unstaged/all 下且 git 无话可说时才读盘拼新增补丁。
+        if (patch.isBlank() && !SCOPE_STAGED.equals(effectiveScope) && isUntracked(root, path)) {
+            return untrackedDiff(root, path, effectiveScope);
+        }
+        boolean binary = GitDiffParser.isBinary(patch);
+        // 二进制不给补丁也不给行数：看不了的内容不拿出一个看起来像统计的数字。
+        GitDiffParser.PatchStats stats = binary ? new GitDiffParser.PatchStats(0, 0) : GitDiffParser.count(patch);
+        return new GitDiff(path, effectiveScope, binary, result.truncated(),
+                stats.additions(), stats.deletions(), binary ? null : patch);
     }
 
     /**
@@ -197,32 +200,45 @@ public class GitRepositoryService {
         return GitStatusParser.parse(raw, root);
     }
 
-    /** 文件是否尚未被 git 跟踪。 */
+    /** 文件是否尚未被 git 跟踪（只列节点里没有、工作区里有的路径）。 */
     private boolean isUntracked(Path root, String path) {
-        GitCommandResult result = executor.execute(GitCommand.local(root, "ls-files", "--error-unmatch", "--", path));
-        return !result.isSuccess();
+        GitCommandResult result = executor.execute(
+                GitCommand.local(root, "ls-files", "--others", "--exclude-standard", "--", path));
+        return result.isSuccess() && !result.output().isBlank();
     }
 
     /** 未跟踪文件的差异：直接读盘拼成"全新增"补丁。 */
     private GitDiff untrackedDiff(Path root, String path, String scope) {
         Path file = root.resolve(path);
-        byte[] bytes;
+        if (!readableInside(root, file)) {
+            // 未跟踪的符号链接可以指向仓库外任一文件，不能顺着读；指向仓库外的也一概不读。
+            return new GitDiff(path, scope, true, false, 0, 0, null);
+        }
         try {
             if (Files.size(file) > MAX_UNTRACKED_BYTES) {
+                return new GitDiff(path, scope, false, true, 0, 0, null);
+            }
+            byte[] bytes = Files.readAllBytes(file);
+            if (isBinary(bytes)) {
                 return new GitDiff(path, scope, true, false, 0, 0, null);
             }
-            bytes = Files.readAllBytes(file);
+            List<String> lines = new String(bytes, StandardCharsets.UTF_8).lines().toList();
+            String patch = addedPatch(path, lines);
+            boolean truncated = patch.length() > MAX_UNTRACKED_CHARS;
+            return new GitDiff(path, scope, false, truncated, lines.size(), 0,
+                    truncated ? patch.substring(0, MAX_UNTRACKED_CHARS) : patch);
         } catch (IOException failure) {
             throw new ClientException("读取未跟踪文件失败: " + path, failure);
         }
-        if (isBinary(bytes)) {
-            return new GitDiff(path, scope, true, false, 0, 0, null);
+    }
+
+    /** 待读文件必须是仓库内的常规文件。 */
+    private static boolean readableInside(Path root, Path file) {
+        try {
+            return !Files.isSymbolicLink(file) && file.toRealPath().startsWith(root.toRealPath());
+        } catch (IOException unavailable) {
+            return false;
         }
-        List<String> lines = new String(bytes, StandardCharsets.UTF_8).lines().toList();
-        String patch = addedPatch(path, lines);
-        boolean truncated = patch.length() > MAX_UNTRACKED_CHARS;
-        return new GitDiff(path, scope, false, truncated, lines.size(), 0,
-                truncated ? patch.substring(0, MAX_UNTRACKED_CHARS) : patch);
     }
 
     private static String addedPatch(String path, List<String> lines) {

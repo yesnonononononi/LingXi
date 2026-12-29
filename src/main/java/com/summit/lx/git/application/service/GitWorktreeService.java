@@ -14,6 +14,7 @@ import com.summit.lx.shared.exception.ClientException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -121,14 +122,29 @@ public class GitWorktreeService {
         if (raw == null || raw.isBlank()) {
             throw new ClientException("缺少工作树目录");
         }
+        Path path;
         try {
-            return Path.of(raw).toAbsolutePath().normalize();
+            path = Path.of(raw);
         } catch (InvalidPathException failure) {
             throw new ClientException("工作树目录不合法: " + raw, failure);
         }
+        // 相对路径会隐式对到后端进程自己的工作目录上，结果不是用户想要的目录。
+        if (!path.isAbsolute()) {
+            throw new ClientException("工作树目录必须是绝对路径: " + raw);
+        }
+        return path.normalize();
     }
 
+    /** 比较目录位置时先取真实路径：父目录是符号链接或联接点时，字面路径与 git 回报的不一致。 */
     private static boolean sameLocation(String reported, Path target) {
-        return Path.of(reported).toAbsolutePath().normalize().equals(target);
+        return realPath(Path.of(reported)).equals(realPath(target));
+    }
+
+    private static Path realPath(Path path) {
+        try {
+            return path.toRealPath();
+        } catch (IOException missing) {
+            return path.toAbsolutePath().normalize();
+        }
     }
 }

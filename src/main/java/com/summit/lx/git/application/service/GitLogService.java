@@ -31,6 +31,8 @@ public class GitLogService {
     private static final int MAX_LIMIT = 100;
     /** 提交差异不是工作区范围，scope 固定为该值。 */
     private static final String COMMIT_SCOPE = "commit";
+    /** 根提交的对比基准：git 认这个固定的空树哈希，不必先写入对象库。 */
+    private static final String EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
     private final GitCommandExecutor executor;
     private final GitRepositoryLocator locator;
@@ -77,16 +79,20 @@ public class GitLogService {
     public GitCommitDetail detail(String cwd, String sha) {
         Path root = locator.requireRoot(GitRepositoryLocator.directoryOf(cwd));
         String commit = GitRefNames.requireCommit(sha);
+        // ^{commit} 保证拿到的真是提交：传 blob / tree 的哈希时 git 直接报错，而不是吐出一堆内容。
         String header = executor.executeOrThrow(GitCommand.local(root, "show", "--no-patch",
-                "--format=" + GitCommitDetailParser.HEADER_FORMAT, commit));
-        String numstat = executor.executeOrThrow(GitCommand.local(root, "show", "--numstat", "--format=", "-z", commit));
+                "--format=" + GitCommitDetailParser.HEADER_FORMAT, commit + "^{commit}"));
+        String base = firstParent(root, commit);
+        String numstat = executor.executeOrThrow(GitCommand.local(root, "diff", "--numstat", "-z", base, commit));
         String nameStatus = executor.executeOrThrow(
-                GitCommand.local(root, "show", "--name-status", "--format=", "-z", commit));
+                GitCommand.local(root, "diff", "--name-status", "-z", base, commit));
         return GitCommitDetailParser.parse(header, numstat, nameStatus);
     }
 
     /**
      * 读取某次提交中单个文件的补丁。
+     *
+     * <p>基准同样是首父提交：合并提交里只在一侧改动的文件不能被合并差异吞掉。</p>
      *
      * @param cwd      工作区目录
      * @param sha      提交号
@@ -98,13 +104,21 @@ public class GitLogService {
         String commit = GitRefNames.requireCommit(sha);
         String path = GitRepositoryLocator.relativePosix(root, filePath);
         GitCommandResult result = executor.execute(
-                GitCommand.local(root, "show", commit, "--format=", "--", path));
+                GitCommand.local(root, "diff", firstParent(root, commit), commit, "--", path));
         if (!result.isSuccess()) {
             throw new ClientException(result.failureReason());
         }
         String patch = result.output();
-        GitDiffParser.PatchStats stats = GitDiffParser.count(patch);
-        return new GitDiff(path, COMMIT_SCOPE, GitDiffParser.isBinary(patch), result.truncated(),
-                stats.additions(), stats.deletions(), patch);
+        boolean binary = GitDiffParser.isBinary(patch);
+        GitDiffParser.PatchStats stats = binary ? new GitDiffParser.PatchStats(0, 0) : GitDiffParser.count(patch);
+        return new GitDiff(path, COMMIT_SCOPE, binary, result.truncated(),
+                stats.additions(), stats.deletions(), binary ? null : patch);
+    }
+
+    /** 提交的对比基准：首父提交；根提交则以空树为基准。 */
+    private String firstParent(Path root, String commit) {
+        String[] lineage = executor.executeOrThrow(
+                GitCommand.local(root, "rev-list", "--parents", "-n", "1", commit)).strip().split(" ");
+        return lineage.length > 1 ? lineage[1] : EMPTY_TREE;
     }
 }

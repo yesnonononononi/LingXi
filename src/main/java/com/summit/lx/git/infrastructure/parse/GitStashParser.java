@@ -31,6 +31,9 @@ public final class GitStashParser {
                 continue;
             }
             String[] fields = line.split(SEPARATOR, -1);
+            if (fields.length != 3) {
+                continue;
+            }
             items.add(new GitStash(fields[0], fields[1].isEmpty() ? null : fields[1], fields[2]));
         }
         return items;

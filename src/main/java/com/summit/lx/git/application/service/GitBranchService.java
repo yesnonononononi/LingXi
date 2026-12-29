@@ -83,6 +83,6 @@ public class GitBranchService {
         Path root = locator.requireRoot(GitRepositoryLocator.directoryOf(command.cwd()));
         String name = GitRefNames.requireBranch(command.name());
         executor.executeOrThrow(GitCommand.local(root, "branch", "-d", name));
-        return list(command.cwd(), false);
+        return list(command.cwd(), true);
     }
 }
