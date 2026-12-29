@@ -3,6 +3,11 @@
   display: grid;
 }
 
+/* 展开工作态由用户手势直接触发；这里没有空窗抖动要滤，交接立即完成。 */
+.lx-process-headline.lx-process-headline--instant {
+  --lx-await-model-delay: 0ms;
+}
+
 .lx-process-summary,
 .lx-process-waiting {
   grid-area: 1 / 1;

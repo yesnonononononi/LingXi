@@ -78,10 +78,18 @@ const isRunningTurn = computed(() => props.turn
   ? props.turn.status === 'RUNNING' || props.turn.status === 'ACCEPTED'
   : props.message.isComplete !== true);
 /**
- * 空窗占位文案：收起时只剩这一行，成立的是「在等下一轮响应」；
- * 展开后步骤就在眼前，仍是这一件事，但此刻成立的是「在动」。
+ * 展开后的工作态：用户点开这一段就是来看它此刻在做的事，标题行不再只是「最新一步」。
+ * 只对仍在进行的段成立（mode live + 轮次在跑 + 未挂起）——暂停与已收尾的段展开是在读历史，
+ * 这时摘要才是事实。
  */
-const awaitingLabel = computed(() => (expanded.value ? t('chat.message.working') : t('chat.message.awaitModelResponse')));
+const workingExpanded = computed(() => expanded.value && mode.value === 'live'
+  && isRunningTurn.value && !props.message.isSuspended);
+/** 标题行让位给状态文案：空窗等待（awaitModel）或展开工作态，共用同一槽位与同一份扫光。 */
+const headlineYield = computed(() => props.awaitModel || workingExpanded.value);
+/** 状态文案：展开工作态只说「正在工作中」；只在空窗等待时才说「正在等待模型响应」。 */
+const awaitingLabel = computed(() => (workingExpanded.value
+  ? t('chat.message.working')
+  : t('chat.message.awaitModelResponse')));
 </script>
 
 <template>
@@ -99,7 +107,8 @@ const awaitingLabel = computed(() => (expanded.value ? t('chat.message.working')
       <!-- 身份变化只重建标题槽，防止新消息继承旧动画；折叠选择仍留在段组件。 -->
       <span :key="JSON.stringify([sessionId, message.id, message.turnId, segment.id])"
         class="min-w-0 flex-1" data-testid="process-segment-headline">
-        <span class="lx-process-headline" :class="{ 'lx-awaiting-model': awaitModel }">
+        <span class="lx-process-headline"
+          :class="{ 'lx-awaiting-model': headlineYield, 'lx-process-headline--instant': workingExpanded }">
           <span class="lx-process-summary flex min-w-0 items-center gap-2" data-testid="process-segment-summary">
             <!-- 扫光只能裁切标题自身，放到父容器会重新绘出预览中已被截断的文字。 -->
             <span class="min-w-0 max-w-[60%] truncate font-medium" data-testid="process-segment-title"
@@ -112,7 +121,7 @@ const awaitingLabel = computed(() => (expanded.value ? t('chat.message.working')
             <span v-if="statusLabel" class="shrink-0 max-w-[40%] truncate text-lx-fs-sm text-lx-warning dark:text-lx-warning"
               data-testid="process-segment-status">{{ statusLabel }}</span>
           </span>
-          <span v-if="awaitModel" class="lx-process-waiting min-w-0 truncate font-medium" data-testid="process-segment-await"
+          <span v-if="headlineYield" class="lx-process-waiting min-w-0 truncate font-medium" data-testid="process-segment-await"
             role="status">
             <span class="block truncate lx-sweep-text">{{ awaitingLabel }}</span>
           </span>

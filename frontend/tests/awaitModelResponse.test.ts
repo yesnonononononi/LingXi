@@ -47,7 +47,8 @@ interface MemoryNode {
  * `--mutation=ignore-idle`（定位规则去掉「段内无在跑步骤」）、
  * `--mutation=empty-window-thinking`（首个 token 未到的空窗退回「思考中」文案）、
  * `--mutation=empty-window-no-sweep`（空窗占位退回普通文字，扫光消失）、
- * `--mutation=expanded-keeps-await-label`（展开后仍写「正在等待模型响应」）。</p>
+ * `--mutation=expanded-keeps-await-label`（展开后仍写「正在等待模型响应」）、
+ * `--mutation=working-ignores-segment-state`（展开后不看段是否仍在进行）。</p>
  */
 
 const MESSAGE_ITEM = 'src/components/chat/ChatMessageItem.vue';
@@ -113,9 +114,15 @@ const MUTATIONS: MutationTable = {
   },
   // 注回旧文案：展开后仍写「正在等待模型响应」——步骤都摊在眼前了还说「在等」。
   'expanded-keeps-await-label': source => {
-    const anchor = "const awaitingLabel = computed(() => (expanded.value ? t('chat.message.working') : t('chat.message.awaitModelResponse')));";
-    assert.ok(source.includes(anchor), '补丁锚点失效：找不到等待占位文案判据');
-    return source.replace(anchor, "const awaitingLabel = computed(() => t('chat.message.awaitModelResponse'));");
+    const anchor = "  ? t('chat.message.working')";
+    assert.ok(source.includes(anchor), '补丁锚点失效：找不到展开工作态文案');
+    return source.replace(anchor, "  ? t('chat.message.awaitModelResponse')");
+  },
+  // 注回旧形态：只要展开就写「正在工作中」——已收尾的段展开是在读历史，不是在工作。
+  'working-ignores-segment-state': source => {
+    const anchor = "expanded.value && mode.value === 'live'";
+    assert.ok(source.includes(anchor), '补丁锚点失效：找不到展开工作态的段级判据');
+    return source.replace(anchor, 'expanded.value');
   },
 };
 
@@ -139,6 +146,7 @@ const MESSAGE_BODY_MUTATIONS: MutationTable = {
 const SEGMENT_MUTATIONS: MutationTable = {
   'append-not-replace': MUTATIONS['append-not-replace']!,
   'expanded-keeps-await-label': MUTATIONS['expanded-keeps-await-label']!,
+  'working-ignores-segment-state': MUTATIONS['working-ignores-segment-state']!,
 };
 
 const mutation = readMutationFlag();
@@ -423,6 +431,44 @@ test('展开后空窗占位改成「正在工作中」，收起退回「正在�
   assert.equal(nodeText(placeholder()), '正在等待模型响应', '收起后退回「正在等待模型响应」');
 });
 
+test('展开仍在进行的段就一直显示「正在工作中」，不限于空窗等待窗口', async t => {
+  const root = mountMessageItem(t, runningStepMessage());
+  await nextTick();
+  // 前置条件：段内有 running 步骤，这段不在空窗等待窗口里，收起态本来没有占位。
+  assert.equal(harness.findAll(root, node => node.props['data-testid'] === 'process-segment-await').length, 0,
+    '前置条件：段内仍在跑时收起态不得有占位');
+  const toggle = harness.find(root, node => node.props['data-testid'] === 'process-segment-toggle');
+  assert.ok(toggle, '前置条件：折叠入口必须存在');
+
+  (toggle!.props.onClick as () => void)();
+  await nextTick();
+  const placeholder = harness.find(root, node => node.props['data-testid'] === 'process-segment-await');
+  assert.ok(placeholder, '展开运行中的段后必须有工作文案占位');
+  assert.equal(nodeText(placeholder!), '正在工作中', '展开后面上写的只能是「正在工作中」');
+  assert.ok(harness.find(placeholder!, node => hasClass(node, 'lx-sweep-text')), '工作文案必须扫光');
+
+  (toggle!.props.onClick as () => void)();
+  await nextTick();
+  assert.equal(harness.findAll(root, node => node.props['data-testid'] === 'process-segment-await').length, 0,
+    '收起后回到摘要，不再留工作文案');
+  const title = harness.find(root, node => node.props['data-testid'] === 'process-segment-title');
+  assert.equal(nodeText(title!), '深度思考', '收起后标题恢复最新一步');
+});
+
+test('展开已收尾的段不加「正在工作中」：读历史时摘要才是事实', async t => {
+  const root = mountMessageItem(t, closedTailMessage());
+  await nextTick();
+  const toggle = harness.find(root, node => node.props['data-testid'] === 'process-segment-toggle');
+  assert.ok(toggle, '前置条件：折叠入口必须存在');
+
+  (toggle!.props.onClick as () => void)();
+  await nextTick();
+  assert.equal(harness.findAll(root, node => node.props['data-testid'] === 'process-segment-await').length, 0,
+    '已收尾的段展开后不得冒出「正在工作中」');
+  const title = harness.find(root, node => node.props['data-testid'] === 'process-segment-title');
+  assert.ok(nodeText(title!).trim().length > 0, '展开收尾段后仍显示整段概览标题');
+});
+
 test('判据转假后标题行恢复显示 title / preview，占位消失', async t => {
   // 必须持有 reactive 代理本体：直接改原始对象不会触发渲染更新。
   const state = reactive(awaitWindowMessage());
@@ -601,7 +647,8 @@ test('模板契约：等待只创建静态节点，摘要与等待由同一槽�
   const placeholder = placeholders[0]!;
   const holder = placeholder.ancestors[placeholder.ancestors.length - 1]!;
   assert.match(attrValue(holder, 'class'), /\blx-process-headline\b/, '占位必须位于同一标题槽位');
-  assert.equal(directiveValue(placeholder.node, 'if'), 'awaitModel', '占位必须只由 awaitModel 驱动');
+  assert.equal(directiveValue(placeholder.node, 'if'), 'headlineYield',
+    '占位由同一个合成判据驱动（空窗等待 或 展开工作态），不得拆成两处占位');
   const className = attrValue(placeholder.node, 'class');
   assert.ok(!/\bbg-/.test(className), '占位不得新增背景块');
   assert.ok(!/\bmax-w-3xl\b/.test(className), '对话列宽度只能用既有 max-w-lx-chat');
