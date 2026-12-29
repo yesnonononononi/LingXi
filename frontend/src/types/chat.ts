@@ -931,6 +931,31 @@ export interface WorkspaceVO {
   image?: string;
 }
 
+/**
+ * 工作区本地 Git 分支与工作树状态（输入区「当前分支」上拉框的数据契约）。
+ *
+ * <p>仅列出本地分支；后续后端接口就绪后由宿主把接口响应映射到本结构。</p>
+ */
+export interface WorkspaceBranchState {
+  /** 所属项目名（展示在菜单顶部文件夹旁） */
+  projectName?: string;
+  /** 当前选中的本地分支名；缺省表示尚未加载或无可用本地分支 */
+  currentBranch?: string | null;
+  /** 本地分支列表 */
+  branches?: readonly string[];
+  /**
+   * 已被其他工作树检出的分支 → 该工作树目录。
+   *
+   * <p>这些分支在菜单里置灰不可切换：git 不允许同一分支在两个工作树同时检出。
+   * 当前工作区自己检出的分支不在其中（它就是 {@link currentBranch}）。</p>
+   */
+  checkedOutBranches?: Readonly<Record<string, string>>;
+  /** 是否启用「在新工作树中工作」 */
+  useWorktree?: boolean;
+  /** 分支列表加载中 */
+  loading?: boolean;
+}
+
 /** 沙箱/本地：用户级配置，不由单个工作空间指定；取值为后端 WorkspaceType 枚举名 */
 export type WorkspaceEnvType = 'SAND_BOX' | 'LOCAL' | 'NONE';
 

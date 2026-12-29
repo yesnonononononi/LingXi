@@ -9,6 +9,7 @@ import ImageLightbox from '../common/ImageLightbox.vue';
 import SparkTrail from '../common/SparkTrail.vue';
 import ChatInputPlusMenu from './ChatInputPlusMenu.vue';
 import ChatInputAccessMenu from './ChatInputAccessMenu.vue';
+import ChatInputBranchMenu from './ChatInputBranchMenu.vue';
 import ChatInputFileMentionMenu from './ChatInputFileMentionMenu.vue';
 import ChatInputInlineTag from './ChatInputInlineTag.vue';
 import {CHAT_COMMAND_ICONS} from './commandIcons';
@@ -29,6 +30,7 @@ import type {
   ModelConfig,
   ReasoningEffort,
   TeamVO,
+  WorkspaceBranchState,
   WorkspaceEnvType
 } from '../../types/chat';
 import {reasoningEffortOptions} from '../../composables/useReasoningEffort';
@@ -174,6 +176,16 @@ const props = defineProps<{
   accessMode?: AgentPermissionMode | string;
   /** 执行环境：档位语义随它变化，徽标必须一起读，不能只看档位。 */
   envType?: WorkspaceEnvType | string;
+  /**
+   * 当前工作区本地 Git 分支与工作树状态（缺省时不展示分支控件）。
+   *
+   * <p>数据完全由宿主驱动，组件不直接发请求。</p>
+   */
+  branchState?: WorkspaceBranchState | null;
+  /**
+   * 当前会话是否允许调整分支（与左上角项目选择 `canChangeWorkspace` 同一判据：仅草稿会话可调，否则置灰）。
+   */
+  canChangeBranch?: boolean;
   reasoningEffort?: ReasoningEffort;
   reasoningEffortPending?: boolean;
   /** 上下文窗口档位（后端 user_configs.context_window 的真值）。 */
@@ -247,6 +259,16 @@ const emit = defineEmits<{
   (e: 'updateExternalForkSupported', supported: boolean | null): void;
   /** 工作区权限档位变更（去向必须是 userConfig，与安全中心同一处真源） */
   (e: 'updateAccessMode', mode: AgentPermissionMode): void;
+  /** 打开当前分支上拉框（宿主可借此按需刷新本地分支列表） */
+  (e: 'openBranchMenu'): void;
+  /** 选中本地分支（意图交给宿主处理） */
+  (e: 'selectBranch', branch: string): void;
+  /** 切换「在新工作树中工作」开关（意图交给宿主处理） */
+  (e: 'toggleWorktree', enabled: boolean): void;
+  /** 新建本地分支（意图交给宿主处理：以当前分支为起点创建并检出） */
+  (e: 'createBranch', name: string): void;
+  /** 删除本地分支（意图交给宿主处理） */
+  (e: 'deleteBranch', branch: string): void;
   /** 手工压缩当前会话上下文（/compact）：宿主负责调接口并回填用量与审计 */
   (e: 'compactContext'): void;
   /** 设定会话目标（/goal 正文）：宿主负责落库并回读权威快照 */
@@ -1523,6 +1545,7 @@ const openPlusMenu = (group?: string) => {
   closeCommandMenu();
   isAgentMenuOpen.value = false;
   isAccessMenuOpen.value = false;
+  isBranchMenuOpen.value = false;
   effortOpen.value = false;
   plusMenuInitialGroup.value = group ?? null;
   isPlusMenuOpen.value = true;
@@ -1721,6 +1744,7 @@ const toggleAccessMenu = () => {
   closePlusMenu();
   closeCommandMenu();
   isAgentMenuOpen.value = false;
+  isBranchMenuOpen.value = false;
   effortOpen.value = false;
   isAccessMenuOpen.value = willOpen;
 };
@@ -1734,6 +1758,63 @@ const handleSelectAccessMode = (mode: AgentPermissionMode) => {
 const handleOpenSecurity = () => {
   isAccessMenuOpen.value = false;
   emit('openSettingsTab', 'security');
+};
+
+// ====== 当前分支上拉框（仅草稿会话可调整，否则置灰；与左上角项目选择同一判据） ======
+const isBranchMenuOpen = ref(false);
+const branchEditable = computed(() => props.canChangeBranch === true);
+
+watch(branchEditable, (editable) => {
+  if (!editable) isBranchMenuOpen.value = false;
+});
+
+const branchTriggerLabel = computed(() => {
+  const state = props.branchState;
+  const branch = (state?.currentBranch ?? '').trim();
+  if (state?.useWorktree) {
+    return branch
+      ? t('chat.input.branchWorktreeBadge', {branch})
+      : t('chat.input.branchWorktreeBadgeShort');
+  }
+  return branch || t('chat.input.branchLabel');
+});
+
+const branchTriggerTip = computed(() => {
+  if (!branchEditable.value) return t('chat.input.branchLockedTip');
+  const state = props.branchState;
+  const branch = (state?.currentBranch ?? '').trim();
+  if (state?.useWorktree) {
+    return branch
+      ? t('chat.input.branchWorktreeTip', {branch})
+      : t('chat.input.branchWorktreeTipNoBranch');
+  }
+  return branch
+    ? t('chat.input.branchCurrentTip', {branch})
+    : t('chat.input.branchSelectTip');
+});
+
+const toggleBranchMenu = () => {
+  if (!branchEditable.value) return;
+  const willOpen = !isBranchMenuOpen.value;
+  closePlusMenu();
+  closeCommandMenu();
+  isAgentMenuOpen.value = false;
+  isAccessMenuOpen.value = false;
+  effortOpen.value = false;
+  isBranchMenuOpen.value = willOpen;
+  if (willOpen) emit('openBranchMenu');
+};
+
+const handleSelectBranch = (branch: string) => {
+  isBranchMenuOpen.value = false;
+  emit('selectBranch', branch);
+  focusInput();
+};
+
+const handleToggleWorktree = () => {
+  isBranchMenuOpen.value = false;
+  emit('toggleWorktree', !props.branchState?.useWorktree);
+  focusInput();
 };
 
 
@@ -1763,8 +1844,9 @@ const handleClickOutside = (event: MouseEvent) => {
     isAgentMenuOpen.value = false;
     fileMention.close();
     effortOpen.value = false;
-      closePlusMenu();
+    closePlusMenu();
     isAccessMenuOpen.value = false;
+    isBranchMenuOpen.value = false;
   } else if (agentMenuRef.value && !agentMenuRef.value.contains(target) && inputContainerRef.value?.contains(target)) {
     isAgentMenuOpen.value = false;
   }
@@ -2110,6 +2192,13 @@ const handleKeyDown = (e: KeyboardEvent) => {
       closeCommandMenu();
       return;
     }
+  }
+
+  if (e.key === 'Escape' && (isBranchMenuOpen.value || isAccessMenuOpen.value)) {
+    e.preventDefault();
+    isBranchMenuOpen.value = false;
+    isAccessMenuOpen.value = false;
+    return;
   }
 
   // 插件在输入框范围声明的快捷键：与内置发送键共用同一张绑定表，命中即交给插件处理器
@@ -3147,6 +3236,94 @@ defineExpose({
               />
             </SlotOutlet>
           </span>
+
+          <!-- 当前分支：紧邻权限档位，仅草稿会话可调整（与左上角项目选择同一判据），已转正会话置灰锁定 -->
+          <span v-if="props.branchState" class="relative inline-flex min-w-0">
+            <button
+              type="button"
+              class="inline-flex h-7 flex-none max-w-[168px] cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-lx-fs-md font-medium outline-none select-none whitespace-nowrap [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease] disabled:opacity-45 disabled:cursor-not-allowed"
+              :class="[
+                !branchEditable
+                  ? 'text-lx-muted'
+                  : (props.branchState.useWorktree
+                    ? 'text-lx-primary [@media(hover:hover)_and_(pointer:fine)]:hover:bg-lx-primary/8'
+                    : 'text-lx-muted [@media(hover:hover)_and_(pointer:fine)]:hover:bg-lx-primary/8'),
+                branchEditable && isBranchMenuOpen ? 'bg-lx-primary/8 text-lx-primary' : ''
+              ]"
+              data-testid="chat-branch-trigger"
+              :disabled="!branchEditable"
+              :aria-disabled="!branchEditable ? 'true' : undefined"
+              :aria-label="branchTriggerTip"
+              :aria-expanded="branchEditable ? isBranchMenuOpen : false"
+              :title="branchTriggerTip"
+              @mousedown.prevent
+              @click="branchEditable && toggleBranchMenu()"
+              @keydown.esc.stop="isBranchMenuOpen = false"
+            >
+              <!-- 工作树模式展示分叉箭头，常规检出展示 Git 分支图标 -->
+              <svg
+                v-if="props.branchState.useWorktree"
+                class="w-3.5 h-3.5 shrink-0 opacity-85"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 20v-7" />
+                <path d="M12 13c0-3.5-2.5-5.5-6-7" />
+                <path d="M12 13c0-3.5 2.5-5.5 6-7" />
+                <path d="M9.2 5.2L6 6l.8 3.2" />
+                <path d="M14.8 5.2L18 6l-.8 3.2" />
+              </svg>
+              <svg
+                v-else
+                class="w-3.5 h-3.5 shrink-0 opacity-80"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="6" cy="6" r="2.2" />
+                <circle cx="18" cy="6" r="2.2" />
+                <circle cx="6" cy="18" r="2.2" />
+                <path d="M6 8.2v7.6" />
+                <path d="M18 8.2a6 6 0 0 1-6 6H6" />
+              </svg>
+              <span class="truncate">{{ branchTriggerLabel }}</span>
+              <svg
+                class="w-3 h-3 shrink-0 opacity-70 transition-transform duration-200"
+                :class="isBranchMenuOpen ? 'rotate-180' : ''"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                aria-hidden="true"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 15l6-6 6 6" />
+              </svg>
+            </button>
+
+            <ChatInputBranchMenu
+              v-if="branchEditable && isBranchMenuOpen"
+              :is-dark="isDark"
+              :project-name="props.branchState.projectName"
+              :current-branch="props.branchState.currentBranch"
+              :branches="props.branchState.branches"
+              :checked-out-branches="props.branchState.checkedOutBranches"
+              :use-worktree="props.branchState.useWorktree"
+              :loading="props.branchState.loading"
+              @select-branch="handleSelectBranch"
+              @toggle-worktree="handleToggleWorktree"
+              @create-branch="emit('createBranch', $event)"
+              @delete-branch="emit('deleteBranch', $event)"
+            />
+          </span>
         </div>
 
         <!-- 右侧工具组：上下文用量环、模型选择器、语音听写、Morphing 发送按钮。
@@ -3325,9 +3502,9 @@ defineExpose({
   color: color-mix(in srgb, var(--lx-text-primary) 45%, transparent);
 }
 
+/* 输入区浮层弹出仅做位移动效：不做 opacity 从 0 淡入，避免浮层展开与加载瞬间底色透出背后正文。 */
 @keyframes prompt-bar-pop {
   from {
-    opacity: 0;
     transform: translateY(4px) scale(0.98);
   }
 }
