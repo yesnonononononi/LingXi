@@ -223,14 +223,113 @@
       transform: none;
     }
     .float-card.is-pill {
-      width: auto;
-      max-width: calc(100vw - 24px);
-      border-radius: 999px;
-      padding: 6px 8px 6px 14px;
+      width: max-content;
+      max-width: min(308px, calc(100vw - 24px));
+      height: 36px;
+      border-radius: 10px;
+      padding: 4px 4px 4px 8px;
       flex-direction: row;
       align-items: center;
-      gap: 10px;
+      gap: 6px;
       cursor: grab;
+      touch-action: none;
+      box-shadow: 0 10px 26px -8px rgba(15, 23, 42, 0.20), 0 2px 6px rgba(15, 23, 42, 0.07);
+    }
+    .float-card.is-dark.is-pill {
+      box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.56), 0 2px 6px rgba(0, 0, 0, 0.36);
+    }
+    .float-bar-grip {
+      color: #a1a1aa;
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+      pointer-events: none;
+    }
+    .float-card.is-dark .float-bar-grip {
+      color: #71717b;
+    }
+    .float-bar-summary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+      overflow: hidden;
+    }
+    .float-bar-tag {
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1;
+      color: inherit;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .float-bar-snippet {
+      font-size: 11.5px;
+      line-height: 1.2;
+      color: #71717a;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      flex: 1;
+    }
+    .float-card.is-dark .float-bar-snippet {
+      color: #9f9fa9;
+    }
+    .float-bar-divider {
+      width: 1px;
+      height: 16px;
+      background: #e4e4e7;
+      flex-shrink: 0;
+    }
+    .float-card.is-dark .float-bar-divider {
+      background: rgba(255, 255, 255, 0.14);
+    }
+    .float-tooltip {
+      position: absolute;
+      bottom: calc(100% + 8px);
+      right: 0;
+      width: min(320px, calc(100vw - 24px));
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid #e4e4e7;
+      background: #ffffff;
+      color: #0a0a0a;
+      box-shadow: 0 12px 32px -10px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.08);
+      font-size: 12px;
+      line-height: 1.5;
+      word-break: break-word;
+      white-space: normal;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(4px) scale(0.98);
+      transform-origin: bottom right;
+      transition: opacity 140ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .float-card.is-dark .float-tooltip {
+      border-color: rgba(255, 255, 255, 0.14);
+      background: #141416;
+      color: #f4f4f5;
+      box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.62), 0 2px 8px rgba(0, 0, 0, 0.40);
+    }
+    .float-tooltip.flip-down {
+      bottom: auto;
+      top: calc(100% + 8px);
+      transform: translateY(-4px) scale(0.98);
+      transform-origin: top right;
+    }
+    .float-tooltip.flip-left {
+      right: auto;
+      left: 0;
+      transform-origin: bottom left;
+    }
+    .float-tooltip.flip-down.flip-left {
+      transform-origin: top left;
+    }
+    .float-card.is-pill:not(.is-dragging):hover .float-tooltip {
+      opacity: 1;
+      transform: translateY(0) scale(1);
     }
     .float-card.is-dragging,
     .float-card.is-dragging .float-head {
@@ -255,6 +354,8 @@
       line-height: 1.45;
       color: inherit;
       word-break: break-word;
+      max-height: 120px;
+      overflow-y: auto;
     }
     .float-sub {
       margin: 2px 0 0;
@@ -395,10 +496,15 @@
       opacity: 0.45;
       cursor: not-allowed;
     }
+    .float-card.is-pill .float-icon-btn {
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
     .float-card.is-pill .float-btn-primary {
-      height: 28px;
-      padding: 0 12px;
-      border-radius: 999px;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 6px;
+      font-size: 11.5px;
     }
     .float-choices {
       display: flex;
@@ -643,22 +749,36 @@
       };
     }
 
+    function syncTooltipFlip(cardEl) {
+      if (!cardEl || !cardEl.isConnected) return;
+      const tip = cardEl.querySelector('.float-tooltip');
+      if (!tip) return;
+      const rect = cardEl.getBoundingClientRect();
+      tip.classList.toggle('flip-down', rect.top < 140);
+      tip.classList.toggle('flip-left', rect.right < 332);
+    }
+
     function applyCardDragPos(cardEl) {
       if (!state.dragPos) {
         cardEl.classList.remove('is-positioned');
         cardEl.style.left = '';
         cardEl.style.top = '';
+        syncTooltipFlip(cardEl);
         return;
       }
       cardEl.classList.add('is-positioned');
-      cardEl.style.left = Math.round(state.dragPos.x) + 'px';
-      cardEl.style.top = Math.round(state.dragPos.y) + 'px';
+      const clampedNow = clampCardPosition(state.dragPos.x, state.dragPos.y, cardEl);
+      state.dragPos = clampedNow;
+      cardEl.style.left = Math.round(clampedNow.x) + 'px';
+      cardEl.style.top = Math.round(clampedNow.y) + 'px';
+      syncTooltipFlip(cardEl);
       window.requestAnimationFrame(() => {
         if (!cardEl.isConnected || !state.dragPos) return;
         const clamped = clampCardPosition(state.dragPos.x, state.dragPos.y, cardEl);
         state.dragPos = clamped;
         cardEl.style.left = Math.round(clamped.x) + 'px';
         cardEl.style.top = Math.round(clamped.y) + 'px';
+        syncTooltipFlip(cardEl);
       });
     }
 
@@ -706,6 +826,7 @@
         dragging = false;
         activePointerId = -1;
         cardEl.classList.remove('is-dragging');
+        syncTooltipFlip(cardEl);
         try { handleEl.releasePointerCapture(ev.pointerId); } catch {}
       }
 
@@ -719,6 +840,7 @@
         state.dragPos = clamped;
         state.floatCardEl.style.left = Math.round(clamped.x) + 'px';
         state.floatCardEl.style.top = Math.round(clamped.y) + 'px';
+        syncTooltipFlip(state.floatCardEl);
       }
     });
 
@@ -747,6 +869,97 @@
       }
     }
 
+    function createGripSvg() {
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('width', '10');
+      svg.setAttribute('height', '14');
+      svg.setAttribute('viewBox', '0 0 10 14');
+      svg.setAttribute('fill', 'currentColor');
+      svg.setAttribute('aria-hidden', 'true');
+      const coords = [[3, 3.5], [7, 3.5], [3, 7], [7, 7], [3, 10.5], [7, 10.5]];
+      for (const [cx, cy] of coords) {
+        const dot = document.createElementNS(SVG_NS, 'circle');
+        dot.setAttribute('cx', String(cx));
+        dot.setAttribute('cy', String(cy));
+        dot.setAttribute('r', '1');
+        svg.appendChild(dot);
+      }
+      return svg;
+    }
+
+    function createChevronSvg(direction) {
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('width', '13');
+      svg.setAttribute('height', '13');
+      svg.setAttribute('viewBox', '0 0 16 16');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', direction === 'up' ? 'M4.5 10L8 6.5L11.5 10' : 'M4.5 6.5L8 10L11.5 6.5');
+      path.setAttribute('stroke', 'currentColor');
+      path.setAttribute('stroke-width', '1.6');
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      svg.appendChild(path);
+      return svg;
+    }
+
+    /** 构造方案 C 精简工具条收起态（单行截断 + 悬停全文提示 + 细竖线分隔主按钮）。 */
+    function populateCollapsedBar(card, opts) {
+      card.classList.add('is-pill');
+
+      const tooltip = document.createElement('div');
+      tooltip.className = 'float-tooltip';
+      tooltip.textContent = opts.fullText;
+
+      const grip = document.createElement('span');
+      grip.className = 'float-bar-grip';
+      grip.appendChild(createGripSvg());
+
+      const summary = document.createElement('div');
+      summary.className = 'float-bar-summary';
+
+      const tagEl = document.createElement('span');
+      tagEl.className = 'float-bar-tag';
+      tagEl.textContent = opts.tagText;
+
+      const snippetEl = document.createElement('span');
+      snippetEl.className = 'float-bar-snippet';
+      snippetEl.textContent = opts.fullText;
+
+      summary.appendChild(tagEl);
+      summary.appendChild(snippetEl);
+
+      card.appendChild(tooltip);
+      card.appendChild(grip);
+      card.appendChild(summary);
+
+      if (opts.onExpand) {
+        const expandBtn = document.createElement('button');
+        expandBtn.type = 'button';
+        expandBtn.className = 'float-icon-btn';
+        expandBtn.title = '展开';
+        expandBtn.setAttribute('aria-label', '展开');
+        expandBtn.appendChild(createChevronSvg('up'));
+        expandBtn.addEventListener('click', opts.onExpand);
+        card.appendChild(expandBtn);
+      }
+
+      const divider = document.createElement('span');
+      divider.className = 'float-bar-divider';
+      card.appendChild(divider);
+
+      const primaryBtn = document.createElement('button');
+      primaryBtn.type = 'button';
+      primaryBtn.className = 'float-btn-primary';
+      primaryBtn.disabled = Boolean(opts.primaryDisabled);
+      primaryBtn.textContent = opts.primaryText;
+      primaryBtn.addEventListener('click', opts.onPrimary);
+      card.appendChild(primaryBtn);
+
+      attachCardDrag(card, card);
+    }
+
     function renderOverlay() {
       while (floatLayer.firstChild) {
         floatLayer.removeChild(floatLayer.firstChild);
@@ -768,41 +981,26 @@
         const disabled = state.submitting || ov.canApprove === false;
 
         if (state.minimized) {
-          card.classList.add('is-pill');
-          const titleEl = document.createElement('span');
-          titleEl.className = 'float-title';
-          titleEl.textContent = titleText;
-
-          const expandBtn = document.createElement('button');
-          expandBtn.type = 'button';
-          expandBtn.className = 'float-icon-btn';
-          expandBtn.title = '展开';
-          expandBtn.textContent = '+';
-          expandBtn.addEventListener('click', () => {
-            state.minimized = false;
-            renderOverlay();
+          populateCollapsedBar(card, {
+            tagText: '等待操作',
+            fullText: titleText,
+            primaryText: state.submitting ? '提交中…' : '完成',
+            primaryDisabled: disabled,
+            onExpand: () => {
+              state.minimized = false;
+              renderOverlay();
+            },
+            onPrimary: () => {
+              submitOverlayAction({
+                kind: 'BROWSER_WAIT_USER',
+                action: 'APPROVE',
+                toolCallId: ov.toolCallId,
+                conversationId: ov.conversationId,
+                version: ov.version ?? null,
+                text: state.waitNote.trim(),
+              });
+            },
           });
-
-          const doneBtn = document.createElement('button');
-          doneBtn.type = 'button';
-          doneBtn.className = 'float-btn-primary';
-          doneBtn.disabled = disabled;
-          doneBtn.textContent = state.submitting ? '提交中…' : '完成';
-          doneBtn.addEventListener('click', () => {
-            submitOverlayAction({
-              kind: 'BROWSER_WAIT_USER',
-              action: 'APPROVE',
-              toolCallId: ov.toolCallId,
-              conversationId: ov.conversationId,
-              version: ov.version ?? null,
-              text: state.waitNote.trim(),
-            });
-          });
-
-          card.appendChild(titleEl);
-          card.appendChild(expandBtn);
-          card.appendChild(doneBtn);
-          attachCardDrag(card, card);
         } else {
           const head = document.createElement('div');
           head.className = 'float-head';
@@ -818,7 +1016,8 @@
           minBtn.type = 'button';
           minBtn.className = 'float-icon-btn';
           minBtn.title = '收起';
-          minBtn.textContent = '−';
+          minBtn.setAttribute('aria-label', '收起');
+          minBtn.appendChild(createChevronSvg('down'));
           minBtn.addEventListener('click', () => {
             state.minimized = true;
             renderOverlay();
@@ -838,22 +1037,6 @@
           noteInput.disabled = state.submitting;
           noteInput.addEventListener('input', () => {
             state.waitNote = noteInput.value;
-          });
-
-          const cancelBtn = document.createElement('button');
-          cancelBtn.type = 'button';
-          cancelBtn.className = 'float-btn-ghost';
-          cancelBtn.disabled = state.submitting || ov.canReject === false;
-          cancelBtn.textContent = '取消';
-          cancelBtn.addEventListener('click', () => {
-            submitOverlayAction({
-              kind: 'BROWSER_WAIT_USER',
-              action: 'REJECT',
-              toolCallId: ov.toolCallId,
-              conversationId: ov.conversationId,
-              version: ov.version ?? null,
-              text: state.waitNote.trim(),
-            });
           });
 
           const doneBtn = document.createElement('button');
@@ -881,7 +1064,6 @@
           });
 
           row.appendChild(noteInput);
-          row.appendChild(cancelBtn);
           row.appendChild(doneBtn);
 
           card.appendChild(head);
@@ -903,23 +1085,16 @@
         state.choiceAnswers[qId] = entry;
 
         if (state.minimized) {
-          card.classList.add('is-pill');
-          const titleEl = document.createElement('span');
-          titleEl.className = 'float-title';
-          titleEl.textContent = String(current.question || '请选择').slice(0, 28);
-
-          const openBtn = document.createElement('button');
-          openBtn.type = 'button';
-          openBtn.className = 'float-btn-primary';
-          openBtn.textContent = '去选择';
-          openBtn.addEventListener('click', () => {
-            state.minimized = false;
-            renderOverlay();
+          populateCollapsedBar(card, {
+            tagText: total > 1 ? '待选择 ' + (state.choiceStep + 1) + '/' + total : '待选择',
+            fullText: String(current.question || '请选择'),
+            primaryText: '去选择',
+            primaryDisabled: false,
+            onPrimary: () => {
+              state.minimized = false;
+              renderOverlay();
+            },
           });
-
-          card.appendChild(titleEl);
-          card.appendChild(openBtn);
-          attachCardDrag(card, card);
         } else {
           const head = document.createElement('div');
           head.className = 'float-head';
@@ -972,7 +1147,8 @@
           minBtn.type = 'button';
           minBtn.className = 'float-icon-btn';
           minBtn.title = '收起';
-          minBtn.textContent = '−';
+          minBtn.setAttribute('aria-label', '收起');
+          minBtn.appendChild(createChevronSvg('down'));
           minBtn.addEventListener('click', () => {
             state.minimized = true;
             renderOverlay();
