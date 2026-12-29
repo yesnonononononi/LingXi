@@ -179,6 +179,34 @@ export interface PluginWorkspaceApi {
   ) => Promise<WorkspaceFileWatchResult>;
 }
 
+/** 插件调用本后端 REST 的请求形态。 */
+export interface PluginApiRequest {
+  readonly method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  /** 后端相对路径，必须以单个 `/` 开头（如 `/git/runtime`）；站外地址一律拒绝。 */
+  readonly path: string;
+  /** 请求体（JSON 可序列化）；省略表示无请求体。 */
+  readonly body?: unknown;
+}
+
+/** 后端响应的归一化结果：`ok` 由 HTTP 状态与后端业务码共同裁定。 */
+export interface PluginApiResult<T = unknown> {
+  readonly ok: boolean;
+  /** HTTP 状态码；请求未发出（网络层失败）时为 0。 */
+  readonly status: number;
+  readonly data?: T;
+  readonly errMsg?: string;
+}
+
+/**
+ * 受信插件（内置）的后端接口桥。
+ *
+ * <p>基址与 Bearer 凭证由宿主注入，插件只给相对路径；凭证不出宿主，
+ * 401 换代与重放也在宿主内完成。</p>
+ */
+export interface PluginBackendApi {
+  request: <T = unknown>(request: PluginApiRequest) => Promise<PluginApiResult<T>>;
+}
+
 /** 插件向 Agent 发布的工具；handler 在渲染层执行，返回值按 MCP content 输出（可带 images）。 */
 export interface PluginMcpTool {
   readonly name: string;
@@ -390,6 +418,8 @@ export interface PluginContext {
   readonly system: PluginSystemApi;
   /** 工作区文件监听；只有受信（内置）插件拿得到，第三方插件为 `undefined`。 */
   readonly workspace?: PluginWorkspaceApi;
+  /** 本后端接口桥；只有受信（内置）插件拿得到，第三方插件为 `undefined`。 */
+  readonly api?: PluginBackendApi;
   /** 向 Agent 发布工具的通道（需声明 `mcp` 权限）；未声明时为 `undefined`。 */
   readonly mcp?: ScopedMcpApi;
   registerCommand: (cmd: SlashCommandContribution) => Disposable;

@@ -24,6 +24,7 @@ import {useContextMenu} from '../composables/useContextMenu';
 import {registerShortcutHandler} from '../composables/useShortcuts';
 import {buildPluginPreviewTabsApi, closePluginTabs, resetPluginTabs} from './pluginPreviewTabs';
 import {buildPluginWorkspaceApi} from './pluginWorkspace';
+import {buildPluginBackendApi} from './pluginApi';
 import {buildPluginTerminalApi} from './pluginTerminal';
 import {buildPluginMcpApi} from './pluginMcp';
 import type {
@@ -439,6 +440,8 @@ function buildContext(entry: PluginEntry): PluginContext {
     windows: entry.permissions.includes('window') ? buildPluginWindowsApi(entry.plugin.id) : undefined,
     system: buildPluginSystemApi(),
     workspace: entry.trusted ? buildPluginWorkspaceApi(track) : undefined,
+    // 后端接口桥：凭证不出宿主，所以只给受信（内置）插件
+    api: entry.trusted ? buildPluginBackendApi() : undefined,
     // 工具通道按权限装配：声明了 mcp 但当前环境无桌面桥时返回显式抛错桩，而不是静默 undefined
     mcp: entry.permissions.includes('mcp')
       ? (window.desktopAPI?.pluginMcp
