@@ -129,7 +129,7 @@ export function useRemoteBackendUpdater(options: {
       if (fallbackSshTarget) {
         savePendingSshUpgradeTarget(fallbackSshTarget);
       }
-      switchRemoteBackend(localOrigin);
+      void switchRemoteBackend(localOrigin);
       return true;
     }
 
@@ -153,7 +153,7 @@ export function useRemoteBackendUpdater(options: {
         stage.value = 'error';
         return false;
       }
-      switchRemoteBackend(deployed.baseUrl);
+      void switchRemoteBackend(deployed.baseUrl);
       return true;
     } catch (error) {
       errorMessage.value = error instanceof Error ? error.message : '远端升级失败';

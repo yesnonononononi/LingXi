@@ -303,7 +303,7 @@ async function runDeploy(): Promise<void> {
           return;
         }
         emit('close');
-        switchRemoteBackend(deployed.baseUrl);
+        void switchRemoteBackend(deployed.baseUrl);
         return;
       }
 
@@ -314,13 +314,13 @@ async function runDeploy(): Promise<void> {
         : null;
       if (matched) {
         emit('close');
-        switchRemoteBackend(deployed.baseUrl);
+        void switchRemoteBackend(deployed.baseUrl);
       }
       return;
     }
 
     emit('close');
-    switchRemoteBackend(deployed.baseUrl);
+    void switchRemoteBackend(deployed.baseUrl);
   } catch (err) {
     deployError.value = resolveUserFacingMessage(err, t('chat.ssh.deployRequestFailed'));
   } finally {
@@ -332,7 +332,7 @@ function handleSwitchDeployedBackend(): void {
   const baseUrl = deployResult.value?.baseUrl;
   if (!baseUrl) return;
   emit('close');
-  switchRemoteBackend(baseUrl);
+  void switchRemoteBackend(baseUrl);
 }
 
 function handleFormSubmit(): void {

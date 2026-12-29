@@ -72,14 +72,34 @@ export function resolveBackendDisplayName(
 /**
  * 切换当前连接的后端地址并重载页面。
  *
+ * <p>切换前先让主进程认领地址：临时 SSH 隧道按需重开会换一个本地转发端口，而 {@code backends.json}
+ * 里那条记录的 baseUrl 只在主进程按地址取凭证时才刷新，渲染层只改自己的 localStorage。
+ * 若不先认领就重载，重载首帧读到的已知后端列表仍是旧端口，当前后端匹配落空会被展示成本机桌面端，
+ * 直到用户点开切换菜单才自愈。</p>
+ *
+ * <p>认领失败不阻断切换：未接入或不可达的后端由重载后的凭证分支给出接入入口。</p>
+ *
  * <p>重载必须走 {@code platform.reloadPage()}，与「视图 → 重载页面」同一条链路：
  * 渲染层直接 {@code location.reload()} 会被主窗口的 {@code will-navigate} 防拖放门禁拦掉，
  * 页面不会真的重载，切了后端等于没切。</p>
  */
-export function switchRemoteBackend(baseUrl: string): void {
+export async function switchRemoteBackend(baseUrl: string): Promise<void> {
+  await claimBackendOrigin(baseUrl);
   setApiBaseUrl(baseUrl);
   resetApiToken();
   void reloadPage();
+}
+
+/**
+ * 让主进程认领该地址：按地址取一次凭证。
+ *
+ * <p>地址未记在 {@code backends.json} 时，主进程会先向后端核对实例标识与指纹，
+ * 命中同一条记录后把它的 baseUrl 刷成新地址；已记录过的地址是纯本地读，不产生网络往返。</p>
+ */
+async function claimBackendOrigin(baseUrl: string): Promise<void> {
+  const authToken = isDesktopApp() ? window.desktopAPI?.authToken : undefined;
+  if (!authToken) return;
+  await authToken(baseUrl).catch(() => null);
 }
 
 async function isBackendReady(baseUrl: string): Promise<boolean> {
@@ -113,7 +133,7 @@ export async function switchToBackendEntry(
         return {ok: true};
       }
       await closeRemoteTunnelsViaLocalBackend();
-      switchRemoteBackend(entry.baseUrl);
+      await switchRemoteBackend(entry.baseUrl);
       return {ok: true};
     }
 
@@ -123,7 +143,7 @@ export async function switchToBackendEntry(
         if (isCurrentBackend(entry)) {
           return {ok: true};
         }
-        switchRemoteBackend(entry.baseUrl);
+        await switchRemoteBackend(entry.baseUrl);
         return {ok: true};
       }
       options?.onOpeningTunnel?.(sshTarget);
@@ -142,14 +162,14 @@ export async function switchToBackendEntry(
         await closeRemoteTunnelsViaLocalBackend();
         return {ok: false, error: t('settings.remote.tunnelIdentityMismatch', {target: sshTarget})};
       }
-      switchRemoteBackend(result.baseUrl);
+      await switchRemoteBackend(result.baseUrl);
       return {ok: true};
     }
 
     if (isCurrentBackend(entry)) {
       return {ok: true};
     }
-    switchRemoteBackend(entry.baseUrl);
+    await switchRemoteBackend(entry.baseUrl);
     return {ok: true};
   } catch (error) {
     return {
