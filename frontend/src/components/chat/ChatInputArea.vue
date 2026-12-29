@@ -2755,10 +2755,10 @@ defineExpose({
           {{ effectiveBindingLockedReason }}
         </div>
 
-        <div class="relative max-h-60 overflow-y-auto scrollbar-thin space-y-0.5 pt-1">
+        <div class="relative h-60 overflow-y-auto scrollbar-thin space-y-0.5 pt-1">
           <div
             v-if="filteredAgentList.length === 0"
-            class="px-3 py-3 text-xs text-center"
+            class="h-full flex items-center justify-center px-3 text-xs text-center"
             :class="MUTED"
           >
                         {{ t('chat.input.noMatchedAgent') }}
