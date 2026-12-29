@@ -27,13 +27,8 @@ public class PersonalizationServiceImpl implements PersonalizationService {
     @Override
     @Transactional
     public Result<PersonalizationVO> current() {
-        // 事务保留文件锁，防止两个首次读取同时插入默认配置。
-        Personalization model = repository.findById(LocalInstance.SETTINGS_ROW_ID).orElse(null);
-        if (model == null) {
-            model = Personalization.builder().id(LocalInstance.SETTINGS_ROW_ID)
-                    .replyStyle("").title("").commonAgentName("").customInstruction("").build();
-            repository.save(model);
-        }
+        Personalization model = repository.current(LocalInstance.SETTINGS_ROW_ID,
+                PersonalizationServiceImpl::initial);
         return Result.success(PersonalizationConvert.toVO(model));
     }
 
@@ -49,15 +44,21 @@ public class PersonalizationServiceImpl implements PersonalizationService {
     public Result<Void> update(PersonalizationCommand command) {
         throwIf(command == null, "个性化配置不能为空");
         throwIf(command.getId() == null, "个性化配置 ID 不能为空");
-        Personalization model = repository.findById(command.getId()).orElseThrow(ClientException::new);
-        if (command.getCommonAgentName() != null) model.changeCommonAgentName(command.getCommonAgentName());
-        if (command.getCustomInstruction() != null) model.changeCustomInstruction(command.getCustomInstruction());
-        // 快捷键整体替换而不是逐项合并：界面上本来就是一整份表单，逐项合并会让「删掉某个动作」无法表达。
-        if (command.getShortcuts() != null) model.changeShortcuts(command.getShortcuts());
-        if (command.getReplyStyle() != null) model.changeReplyStyle(command.getReplyStyle());
-        if (command.getTitle() != null) model.changeTitle(command.getTitle());
-        repository.updateById(model);
+        // 改字段由仓储在单个文件锁内完成：先读后写会让并发局部更新互相覆盖。
+        repository.modify(command.getId(), model -> {
+            if (command.getCommonAgentName() != null) model.changeCommonAgentName(command.getCommonAgentName());
+            if (command.getCustomInstruction() != null) model.changeCustomInstruction(command.getCustomInstruction());
+            // 快捷键整体替换而不是逐项合并：界面上本来就是一整份表单，逐项合并会让「删掉某个动作」无法表达。
+            if (command.getShortcuts() != null) model.changeShortcuts(command.getShortcuts());
+            if (command.getReplyStyle() != null) model.changeReplyStyle(command.getReplyStyle());
+            if (command.getTitle() != null) model.changeTitle(command.getTitle());
+        }).orElseThrow(ClientException::new);
         return Result.success();
+    }
+
+    private static Personalization initial() {
+        return Personalization.builder().id(LocalInstance.SETTINGS_ROW_ID)
+                .replyStyle("").title("").commonAgentName("").customInstruction("").build();
     }
 
     @Override

@@ -25,7 +25,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class BatchModelServiceTest {
@@ -52,22 +51,17 @@ class BatchModelServiceTest {
     }
 
     @Test
-    void realTransactionRollsBackEarlierWritesAndSerializesConcurrentBatches() throws Exception {
+    void realTransactionRejectsInvalidBatchAndSerializesConcurrentBatches() throws Exception {
         H2TestDatabase database = H2TestDatabase.create("BatchModelServiceTest");
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
-            ModelConfigRepositoryImpl repository = spy(repository());
+            ModelConfigRepositoryImpl repository = repository();
             ProxyFactory factory = new ProxyFactory(new BatchModelService(repository, providers()));
             factory.setProxyTargetClass(true);
             factory.addAdvice(new TransactionInterceptor(new DataSourceTransactionManager(database), new AnnotationTransactionAttributeSource()));
             BatchModelService service = (BatchModelService) factory.getProxy();
-            doAnswer(invocation -> {
-                ModelConfig model = invocation.getArgument(0);
-                if (model.getModelName().equals("fail")) throw new IllegalStateException("模拟写入失败");
-                return invocation.callRealMethod();
-            }).when(repository).save(any(ModelConfig.class));
-            assertThrows(IllegalStateException.class, () -> service.add(new BatchModelCommand(7L, List.of("first", "fail"), false, null)));
-            assertTrue(repository.findAll().isEmpty());
+            assertThrows(ClientException.class, () -> service.add(new BatchModelCommand(7L, List.of("first", " "), false, null)));
+            assertTrue(repository.findAll().isEmpty(), "整批校验不过就不得落下任何一条");
             Future<BatchModelResult> first = executor.submit(() -> service.add(new BatchModelCommand(7L, List.of("same"), false, null)));
             Future<BatchModelResult> second = executor.submit(() -> service.add(new BatchModelCommand(7L, List.of("same"), false, null)));
             assertEquals(1, first.get().addedCount() + second.get().addedCount());

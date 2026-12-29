@@ -7,6 +7,7 @@ import com.summit.lx.agent.domain.model.Agent;
 import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.agent.domain.repository.AgentRepository;
 import com.summit.lx.agent.infrastructure.persistence.po.AgentPO;
+import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.model.AgentPermissionMode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,10 +15,13 @@ import org.springframework.stereotype.Repository;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -115,6 +119,32 @@ public class AgentRepositoryImpl extends AbstractJsonRepository<Agent, AgentPO>
     @Override
     public Long saveReturningId(Agent agent) {
         return save(agent, AgentPO::getId).longValue();
+    }
+
+    /** 判存在、判外部与整批写入在同一次文件访问内完成，并发期间别人改的字段不会被旧记录覆盖。 */
+    @Override
+    public List<Agent> changeModel(List<Long> ids, Long modelId) {
+        if (ids == null || ids.isEmpty()) return List.of();
+        return store.access(true, records -> {
+            Map<Long, Integer> indexById = new HashMap<>();
+            for (int i = 0; i < records.size(); i++) indexById.put(resolveId(records.get(i)), i);
+            List<Agent> changed = new ArrayList<>();
+            for (Long id : ids) {
+                Integer index = indexById.get(id);
+                if (index == null) throw new ClientException("部分智能体不存在，请刷新列表后重试");
+                Agent agent = toModel(records.get(index));
+                if (agent.isExternal()) {
+                    throw new ClientException("外部智能体「" + agent.getName() + "」不由本地基座模型驱动，请取消勾选后重试");
+                }
+                agent.changeModelBinding(modelId, false);
+                changed.add(agent);
+            }
+            for (Agent agent : changed) {
+                int index = indexById.get(agent.getId());
+                records.set(index, prepareUpdate(records.get(index), toPO(agent)));
+            }
+            return changed;
+        });
     }
 
     @Override

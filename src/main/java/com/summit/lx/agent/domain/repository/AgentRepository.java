@@ -5,6 +5,7 @@ import com.summit.lx.agent.domain.model.Agent;
 import com.summit.lx.shared.exception.ClientException;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 /** Agent 领域仓储（生成骨架） */
@@ -57,4 +58,16 @@ public interface AgentRepository extends RepositoryTemplate<Agent, Long> {
      * @return 落库后的标识
      */
     Long saveReturningId(Agent agent);
+
+    /**
+     * 在同一文件锁内按标识批量改基座模型绑定。
+     *
+     * <p>判存在、判外部与写入必须一次完成：先读后写会把并发期间别人改过的字段用整条旧记录
+     * 覆盖回去。任一条不满足就整体失败，不写入任何一条。</p>
+     *
+     * @param ids     待修改的智能体标识；空集合直接返回空列表
+     * @param modelId 目标基座模型标识
+     * @return 已修改的智能体，顺序与 {@code ids} 一致
+     */
+    List<Agent> changeModel(List<Long> ids, Long modelId);
 }

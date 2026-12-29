@@ -22,7 +22,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -133,32 +132,18 @@ class AgentServiceTest {
     }
 
     @Test
-    @DisplayName("批量改模型：勾选的智能体全部改成同一个模型，返回更新条数")
+    @DisplayName("批量改模型：返回被改的条数")
     void changeModelBatchAppliesSameModelToAll() {
         stubValidDependencies();
-        Agent first = Agent.builder().id(1L).name("甲").modelId(9L).prompt("p").build();
-        Agent second = Agent.builder().id(2L).name("乙").modelId(9L).prompt("p").build();
-        when(repository.findList(any())).thenReturn(List.of(first, second));
+        List<Agent> changed = List.of(
+                Agent.builder().id(1L).name("甲").modelId(42L).prompt("p").build(),
+                Agent.builder().id(2L).name("乙").modelId(42L).prompt("p").build());
+        when(repository.changeModel(List.of(1L, 2L), 42L)).thenReturn(changed);
 
         Result<Integer> result = service.changeModelBatch(batchCommand(List.of(1L, 2L), 42L));
 
         assertEquals(1, result.getCode(), "成功码必须是 1，否则前端 isOk 判失败");
         assertEquals(2, result.getData(), "条数必须落在 data 上，不能被 success(Integer) 重载吞成业务码");
-        ArgumentCaptor<Collection<Agent>> updated = ArgumentCaptor.forClass(Collection.class);
-        verify(repository).update(updated.capture());
-        assertTrue(updated.getValue().stream().allMatch(agent -> Long.valueOf(42L).equals(agent.getModelId())),
-                "批量改模型必须把每个勾选项都换成目标模型");
-    }
-
-    @Test
-    @DisplayName("批量改模型：有一个标识查不到就整体失败，不得落库半个批次")
-    void changeModelBatchRejectsPartialMissing() {
-        stubValidDependencies();
-        Agent existing = Agent.builder().id(1L).name("甲").modelId(9L).prompt("p").build();
-        when(repository.findList(any())).thenReturn(List.of(existing));
-
-        assertThrows(ClientException.class, () -> service.changeModelBatch(batchCommand(List.of(1L, 2L), 42L)));
-        verify(repository, never()).update(anyCollection());
     }
 
     @Test
@@ -167,7 +152,7 @@ class AgentServiceTest {
         stubValidDependencies();
 
         assertThrows(ClientException.class, () -> service.changeModelBatch(batchCommand(List.of(), 42L)));
-        verify(repository, never()).update(anyCollection());
+        verify(repository, never()).changeModel(any(), any());
     }
 
     @Test
@@ -176,7 +161,7 @@ class AgentServiceTest {
         stubValidDependencies();
 
         assertThrows(ClientException.class, () -> service.changeModelBatch(batchCommand(List.of(1L), null)));
-        verify(repository, never()).update(anyCollection());
+        verify(repository, never()).changeModel(any(), any());
     }
 
     @Test

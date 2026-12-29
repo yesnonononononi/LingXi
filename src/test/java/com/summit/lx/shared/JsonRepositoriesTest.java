@@ -11,10 +11,12 @@ import com.summit.lx.mcp.infrastructure.persistence.po.McpPO;
 import com.summit.lx.mcp.infrastructure.repository.McpRepositoryImpl;
 import com.summit.lx.model.infrastructure.persistence.po.ModelConfigPO;
 import com.summit.lx.model.infrastructure.repo.ModelConfigRepositoryImpl;
+import com.summit.lx.model.domain.model.ModelCapability;
 import com.summit.lx.model.domain.model.ModelConfig;
 import com.summit.lx.personalization.domain.model.Personalization;
 import com.summit.lx.personalization.domain.model.ReplyStylePreset;
 import com.summit.lx.personalization.infrastructure.repository.PersonalizationRepositoryImpl;
+import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.support.H2TestDatabase;
 import com.summit.lx.team.domain.model.Team;
 import com.summit.lx.team.infrastructure.repository.TeamRepositoryImpl;
@@ -44,6 +46,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -290,9 +293,10 @@ class JsonRepositoriesTest {
         transaction.executeWithoutResult(status -> {
             UserConfig config = users.findSingleton().orElseThrow();
             config.changeModel(5L);
-            users.updateById(config);
-            models.save(new ModelConfig(null, "http://localhost", "", "rollback", null, false));
+            // 同一事务写多个配置文件必须按路径升序（mcp < models < users）拿锁，否则框架直接报错而不是死锁
             mcps.save(Mcp.builder().id(5L).name("回滚").transport(Mcp.Transport.STDIO).status(1).build());
+            models.save(new ModelConfig(null, "http://localhost", "", "rollback", null, false));
+            users.updateById(config);
             assertEquals(5L, users.findSingleton().orElseThrow().getModelId());
             status.setRollbackOnly();
         });
@@ -505,5 +509,56 @@ class JsonRepositoriesTest {
         readOnly.setReadOnly(true);
         assertThrows(IllegalStateException.class, () -> readOnly.executeWithoutResult(status ->
                 models.save(new ModelConfig(null, "http://localhost", "", "禁止", null, false))));
+    }
+
+    @Test
+    void agentModelBatchChangeIsAtomicAndRejectsExternalOrMissing() {
+        AgentRepositoryImpl agents = new AgentRepositoryImpl(new ObjectMapper(), path("agents").toString());
+        Long first = agents.saveReturningId(Agent.builder().name("甲").toolList(List.of()).prompt("").build());
+        Long second = agents.saveReturningId(Agent.builder().name("乙").toolList(List.of()).prompt("").build());
+        Long external = agents.saveReturningId(Agent.builder().name("外部").toolList(List.of()).prompt("")
+                .kind(AgentKind.EXTERNAL).externalPeerKey("peer-1").build());
+
+        assertEquals(2, agents.changeModel(List.of(first, second), 42L).size());
+        assertEquals(42L, agents.findById(first).orElseThrow().getModelId());
+        assertEquals(42L, agents.findById(second).orElseThrow().getModelId());
+
+        assertThrows(ClientException.class, () -> agents.changeModel(List.of(first, -1L), 77L));
+        assertThrows(ClientException.class, () -> agents.changeModel(List.of(first, external), 77L));
+        assertEquals(42L, agents.findById(first).orElseThrow().getModelId(), "任一条不满足就整体失败，不得写半个批次");
+    }
+
+    @Test
+    void modelBatchInsertSkipsOnlySameProviderSamePurposeDuplicates() {
+        seed(path("models"), ModelConfigPO.class, List.of(ModelConfigPO.builder().id(41L).modelName("same")
+                .providerConfigId(7L).capability(ModelCapability.CHAT).build()));
+        List<String> skipped = models.saveMissing(List.of(
+                modelCandidate(7L, "same", ModelCapability.CHAT),
+                modelCandidate(7L, "same", ModelCapability.AUDIO_SPEECH),
+                modelCandidate(8L, "same", ModelCapability.CHAT)));
+        assertEquals(List.of("same"), skipped);
+        assertEquals(3, models.page(1, 10).total());
+    }
+
+    @Test
+    void personalizationCurrentCreatesOnceAndModifyMergesSequentialChanges() {
+        Supplier<Personalization> initial = () -> Personalization.builder().id(1L).title("初").build();
+        Personalization first = personalizations.current(1L, initial);
+        assertEquals(first.getId(), personalizations.current(1L, initial).getId());
+        assertEquals(1, personalizations.queryByPage(1, 10).getTotal());
+        personalizations.modify(1L, model -> model.changeTitle("改"));
+        personalizations.modify(1L, model -> model.changeCommonAgentName("灵犀"));
+        Personalization merged = personalizations.findById(1L).orElseThrow();
+        assertEquals("改", merged.getTitle());
+        assertEquals("灵犀", merged.getCommonAgentName());
+        assertTrue(personalizations.modify(99L, model -> model.changeTitle("无此记录")).isEmpty());
+    }
+
+    private static ModelConfig modelCandidate(long providerConfigId, String name, ModelCapability capability) {
+        ModelConfig model = new ModelConfig();
+        model.changeModelName(name);
+        model.changeProviderConfigId(providerConfigId);
+        model.changeCapability(capability);
+        return model;
     }
 }

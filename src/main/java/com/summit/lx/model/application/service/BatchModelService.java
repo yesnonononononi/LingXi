@@ -54,30 +54,10 @@ public class BatchModelService {
             candidates.add(model);
         }
 
-        // 全量读取先取得仓储事务锁，再判重和写入，避免并发批次同时插入同名模型。
+        // 判重与插入由仓储在同一文件锁内一次完成：先读后写会让并发批次各自通过判重后插入同名模型。
         // 判重按「模型名 + 用途」：同名模型的朗读行和对话共存是常态。
-        Set<String> existingKeys = new LinkedHashSet<>();
-        for (ModelConfig existing : repository.findAll()) {
-            if (provider.getId().equals(existing.getProviderConfigId())) {
-                existingKeys.add(identityOf(existing.getModelName(), existing.getCapability()));
-            }
-        }
-        List<String> skipped = new ArrayList<>();
-        int added = 0;
-        for (ModelConfig model : candidates) {
-            if (!existingKeys.add(identityOf(model.getModelName(), model.getCapability()))) {
-                skipped.add(model.getModelName());
-                continue;
-            }
-            repository.save(model);
-            added++;
-        }
-        return new BatchModelResult(added, skipped);
-    }
-
-    /** 同一提供商内的模型行身份：模型名与用途都相同才算重复。 */
-    private static String identityOf(String modelName, ModelCapability capability) {
-        return modelName + "\u0000" + capability.name();
+        List<String> skipped = repository.saveMissing(candidates);
+        return new BatchModelResult(candidates.size() - skipped.size(), skipped);
     }
 
     private void throwIf(boolean condition, String err) {

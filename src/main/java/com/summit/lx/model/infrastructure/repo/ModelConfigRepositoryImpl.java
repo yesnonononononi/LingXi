@@ -15,9 +15,12 @@ import org.springframework.stereotype.Repository;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 @Slf4j
@@ -88,6 +91,24 @@ public class ModelConfigRepositoryImpl extends AbstractJsonRepository<ModelConfi
         return store.access(false, records -> records.stream()
                 .sorted(Comparator.comparing(ModelConfigPO::getId, Comparator.nullsLast(Long::compareTo)))
                 .map(this::toModel).toList());
+    }
+
+    /** 判重与插入在同一次文件访问内完成，避免两个并发批次各自通过判重后写入同名行。 */
+    @Override
+    public List<String> saveMissing(List<ModelConfig> candidates) {
+        return store.access(true, records -> {
+            Set<String> existing = new HashSet<>();
+            for (ModelConfigPO po : records) existing.add(toModel(po).identityKey());
+            List<String> skipped = new ArrayList<>();
+            for (ModelConfig candidate : candidates) {
+                if (!existing.add(candidate.identityKey())) {
+                    skipped.add(candidate.getModelName());
+                    continue;
+                }
+                saveInto(records, candidate, null);
+            }
+            return skipped;
+        });
     }
 
     @Override

@@ -121,6 +121,16 @@ public class ModelConfig {
         this.providerConfigId = providerConfigId == null || providerConfigId <= 0 ? null : providerConfigId;
     }
 
+    /**
+     * 判重身份：同一提供商下「模型名 + 用途」相同即同一条模型行。
+     *
+     * <p>同名模型的朗读行与对话行共存是常态，所以用途必须进身份；提供商进身份是因为
+     * 不同提供商下的同名模型互不相干。
+     */
+    public String identityKey() {
+        return providerConfigId + "\u0000" + modelName + "\u0000" + getCapability();
+    }
+
     public String getMaskedApiKey() {
         if (apiKey == null || apiKey.isEmpty()) return apiKey;
         int length = apiKey.codePointCount(0, apiKey.length());

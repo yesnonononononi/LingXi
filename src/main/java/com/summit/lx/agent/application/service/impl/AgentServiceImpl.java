@@ -93,16 +93,7 @@ public class AgentServiceImpl implements AgentService {
         if (error != null) throw new ClientException(error);
 
         List<Long> ids = command.getIds().stream().distinct().toList();
-        List<Agent> agents = new ArrayList<>(repository.findList(ids));
-        throwIf(agents.size() != ids.size(), "部分智能体不存在，请刷新列表后重试");
-        for (Agent agent : agents) {
-            throwIf(agent.isExternal(), "外部智能体「" + agent.getName() + "」不由本地基座模型驱动，请取消勾选后重试");
-        }
-
-        for (Agent agent : agents) {
-            agent.changeModelBinding(command.getModelId(), false);
-        }
-        repository.update(agents);
+        List<Agent> agents = repository.changeModel(ids, command.getModelId());
         log.info("批量设置智能体模型: count={}, modelId={}", agents.size(), command.getModelId());
         // 必须走两参重载：`success(Integer)` 是「只设业务码」的版本，
         // 写成 `success(agents.size())` 会让条数落进 code、data 恒为 null。
