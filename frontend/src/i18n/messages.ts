@@ -1711,7 +1711,7 @@ export const messages: MessageSchema = {
       project: {
         selectTip: '选择项目 / 工作空间',
         newProject: '新建项目',
-        noProject: '不指定项目',
+        noProject: '无项目',
       },
       delegated: {
         received: '@{name}，你有一条待处理任务，请查收',
