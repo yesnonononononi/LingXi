@@ -101,7 +101,9 @@ public class ContextCompactionService {
         Execution execution = loadLatestTerminalExecution(sessionId);
 
         ContextUsageMetric before = usageReporter.report(execution);
-        if (before == null) {
+        // 框架在窗口未配置时不会给 null，而是给一个 0 上限的量（ratio 也为 0）：
+        // 不先把它认出来，下面那条占比门槛会把「算不出」当成「用量很低」放行成一句假安慰。
+        if (before.maxTokens() <= 0) {
             throw new ClientException("当前模型未配置上下文窗口，无法评估用量，压缩已取消");
         }
         if (before.ratio() <= MIN_USAGE_RATIO) {
@@ -141,7 +143,7 @@ public class ContextCompactionService {
         return ContextCompactionVO.builder()
                 .compacted(true)
                 .tokensBefore(before.tokenCount())
-                .tokensAfter(after == null ? null : after.tokenCount())
+                .tokensAfter(after.tokenCount())
                 .auditRefreshed(auditRefreshed)
                 .message(auditRefreshed ? "上下文已压缩" : "上下文已压缩，但审计未能刷新")
                 .audit(auditQueryService.snapshot(sessionId))
@@ -193,9 +195,6 @@ public class ContextCompactionService {
 
     /** 落库压缩后的用量：审计回执与用量环都按会话行的这一对数取「实时值」。 */
     private void saveUsage(long sessionId, ContextUsageMetric metric) {
-        if (metric == null) {
-            return;
-        }
         sessionService.saveContextUsage(sessionId, (long) metric.tokenCount(), metric.maxTokens(), metric.ratio());
     }
 

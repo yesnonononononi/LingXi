@@ -143,7 +143,9 @@ class ContextCompactionServiceTest {
     @DisplayName("模型未配置上下文窗口时拒绝：无法评估用量就不该盲压")
     void rejectsWhenContextCapIsUnknown() {
         givenReadyExecution();
-        when(usageReporter.report(execution)).thenReturn(null);
+        // 框架的 ContextUsageReporter#report 永不返回 null：窗口未配置时给的是 0 上限的量，
+        // 存根必须照这个真实形态喂数据，否则只会在“永不成立”的分支上假绿。
+        when(usageReporter.report(execution)).thenReturn(ContextUsageMetric.of(0, 0));
 
         ClientException failure = assertThrows(ClientException.class, () -> service.compact(SESSION_ID, null));
 
