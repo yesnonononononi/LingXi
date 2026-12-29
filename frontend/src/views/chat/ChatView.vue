@@ -871,9 +871,7 @@ import {useTokenUsageAlertToast} from '../../composables/useTokenUsageAlertToast
 import {useChatView} from './useChatView';
 import {useExecutionElapsedTimer} from './executionElapsedTimer';
 import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
-import {GitAPI, type GitWorktree} from '../../services/git';
-import {ApiError} from '../../services/interceptor';
-import {isOk} from '../../utils/api';
+import {useWorkspaceBranch} from './useWorkspaceBranch';
 import {useInstructionPredict} from '../../composables/useInstructionPredict';
 import {isCompletedTurnStatus} from '../../utils/turnStatus';
 import {useUserConfigStore} from '../../stores/userConfigStore';
@@ -889,7 +887,7 @@ import ChatInputArea from '../../components/chat/ChatInputArea.vue';
 import ProjectDropdown from '../../components/chat/ProjectDropdown.vue';
 // 命令面契约：inputAreaRef 只按这 11 项命令使用，不再用 InstanceType 绑组件内部形状（B-5 阶段 1a）
 import type {ChatInputCommands} from '../../types/chatInputCommands';
-import type {ChatSession, MessageAttachment, PendingTaskEntry, WorkspaceBranchState, WorkspaceVO} from '../../types/chat';
+import type {ChatSession, MessageAttachment, PendingTaskEntry, WorkspaceVO} from '../../types/chat';
 import {sessionBelongsToWorkspace} from '../../composables/sidebar/useSessionGrouping';
 import type {SplitDirection} from '../../types/splitView';
 import {splitMessageAttachments, toSessionAttachmentRef} from '../../utils/messageAttachment';
@@ -1264,10 +1262,17 @@ const activeWorkspace = computed(() => {
 /** 顶部横条左侧展示的项目名：按「项目名 / 会话名」前置；未绑定工作区时为空，不渲染多余斜杠。 */
 const headerProjectName = computed<string>(() => resolveWorkspaceDisplayName(activeWorkspace.value));
 
-/** 当前激活工作区的本机目录（供终端等常驻插件定位默认 cwd）。 */
-const activeWorkspaceDir = computed<string | null>(() => {
+/** 当前激活项目的逻辑目录（工作树会话建草稿时写入 projectDir）。 */
+const activeProjectDir = computed<string | null>(() => {
   const dir = (activeWorkspace.value?.hostDir || activeWorkspace.value?.workDir || '').trim();
   return dir || null;
+});
+
+/** 当前会话的实际物理工作目录（工作树会话指向工作树路径，回落当前项目目录）。 */
+const activeWorkspaceDir = computed<string | null>(() => {
+  const sessionDir = (currentActiveSession.value?.cwd || currentActiveSession.value?.workDir || '').trim();
+  if (sessionDir) return sessionDir;
+  return activeProjectDir.value;
 });
 
 const handleLineReviewAccepted = (sessionId: string | number): void => {
@@ -1514,6 +1519,7 @@ const {
   handleCloseSettings,
   handleModelUpdated,
   handleToggleTheme,
+  setBeforeSendPrepare,
   handleSendMessage,
   handleExternalAcceptance,
   handleCompactContext,
@@ -1653,191 +1659,27 @@ watch(headerSessionName, (sessionName) => {
 }, { immediate: true });
 
 /**
- * 当前激活工作区的本地 Git 分支与工作树状态。
+ * 当前激活工作区的本地 Git 分支与工作树状态（逻辑抽至 useWorkspaceBranch）。
  *
- * <p>仅在绑定工作区且后端确认目录位于 Git 仓库内时展示输入区分支控件；切换工作区时重置状态并用
- * 递增序号丢弃过期响应，避免上一个项目的分支串到新项目。</p>
- *
- * <p>同样必须放在 useChatView 初始化 currentActiveSession 之后：watch 创建时会立即求值一次
- * getter 取旧值，经 activeWorkspace 读到尚未初始化的 currentActiveSession 会触发 TDZ。</p>
+ * <p>必须放在 useChatView 初始化 currentActiveSession 之后，避免 watch 立即求值时撞 TDZ。</p>
  */
-const workspaceIsGitRepo = ref(false);
-const localWorkspaceBranches = ref<string[]>([]);
-const selectedWorkspaceBranch = ref<string | null>(null);
-const useWorkspaceWorktree = ref(false);
-const checkedOutBranches = ref<Record<string, string>>({});
-const workspaceBranchesLoading = ref(false);
-let branchLoadSeq = 0;
-
-/**
- * 已被检出分支的归属表：分支 → 检出它的工作树目录。
- *
- * <p>当前分支（本工作区自己的检出）不进表：同一分支不会被两个工作树同时检出，
- * 它在菜单里以当前分支的勾选态表达；表里的分支在菜单里置灰不可切换。</p>
- */
-const collectCheckedOutBranches = (
-  worktrees: readonly GitWorktree[],
-  currentBranch: string | null,
-): Record<string, string> => {
-  const map: Record<string, string> = {};
-  for (const worktree of worktrees) {
-    if (!worktree.branch || worktree.branch === currentBranch) continue;
-    map[worktree.branch] = worktree.path;
-  }
-  return map;
-};
-
-const extractGitError = (err: unknown, fallback: string): string => {
-  if (err instanceof ApiError) {
-    return err.rawMessage || err.message || fallback;
-  }
-  if (err instanceof Error && err.message) {
-    return err.message;
-  }
-  return fallback;
-};
-
-const loadWorkspaceBranches = async (cwd: string, options?: { silent?: boolean }): Promise<void> => {
-  const seq = ++branchLoadSeq;
-  workspaceBranchesLoading.value = true;
-  try {
-    const statusRes = await GitAPI.status(cwd);
-    if (seq !== branchLoadSeq) return;
-    if (!isOk(statusRes.code) || !statusRes.data?.isRepo) {
-      workspaceIsGitRepo.value = false;
-      localWorkspaceBranches.value = [];
-      selectedWorkspaceBranch.value = null;
-      useWorkspaceWorktree.value = false;
-      checkedOutBranches.value = {};
-      if (!isOk(statusRes.code) && !options?.silent) {
-        toast(statusRes.errMsg || '读取仓库状态失败', 'danger');
-      }
-      return;
-    }
-
-    workspaceIsGitRepo.value = true;
-    selectedWorkspaceBranch.value = statusRes.data.branch ?? null;
-
-    const branchRes = await GitAPI.listBranches(cwd, false);
-    if (seq !== branchLoadSeq) return;
-    if (isOk(branchRes.code) && branchRes.data) {
-      localWorkspaceBranches.value = branchRes.data.items
-        .filter(item => !item.remote)
-        .map(item => item.name);
-      selectedWorkspaceBranch.value = branchRes.data.current ?? selectedWorkspaceBranch.value;
-    } else if (!options?.silent) {
-      toast(branchRes.errMsg || '读取本地分支失败', 'danger');
-    }
-
-    // 工作树列表决定哪些分支已在别处检出：这些分支在主检出上切不过去，菜单置灰说明。
-    const worktreeRes = await GitAPI.listWorktrees(cwd);
-    if (seq !== branchLoadSeq) return;
-    if (isOk(worktreeRes.code) && worktreeRes.data) {
-      checkedOutBranches.value = collectCheckedOutBranches(worktreeRes.data.items, selectedWorkspaceBranch.value);
-    } else {
-      checkedOutBranches.value = {};
-      if (!options?.silent) {
-        toast(worktreeRes.errMsg || '读取工作树失败', 'danger');
-      }
-    }
-  } catch (err: unknown) {
-    if (seq === branchLoadSeq && !options?.silent) {
-      toast(extractGitError(err, '读取本地分支失败'), 'danger');
-    }
-  } finally {
-    if (seq === branchLoadSeq) {
-      workspaceBranchesLoading.value = false;
-    }
-  }
-};
-
-watch(activeWorkspaceDir, (cwd) => {
-  branchLoadSeq += 1;
-  workspaceIsGitRepo.value = false;
-  localWorkspaceBranches.value = [];
-  selectedWorkspaceBranch.value = null;
-  useWorkspaceWorktree.value = false;
-  checkedOutBranches.value = {};
-  workspaceBranchesLoading.value = false;
-  if (cwd) {
-    void loadWorkspaceBranches(cwd, { silent: true });
-  }
-}, { immediate: true });
-
-const activeWorkspaceBranchState = computed<WorkspaceBranchState | null>(() => {
-  if (!activeWorkspace.value || !workspaceIsGitRepo.value) return null;
-  return {
-    projectName: headerProjectName.value,
-    currentBranch: selectedWorkspaceBranch.value,
-    branches: localWorkspaceBranches.value,
-    checkedOutBranches: checkedOutBranches.value,
-    useWorktree: useWorkspaceWorktree.value,
-    loading: workspaceBranchesLoading.value,
-  };
+const {
+  activeWorkspaceBranchState,
+  loadWorkspaceBranches,
+  handleOpenBranchMenu,
+  handleSelectBranch,
+  handleToggleWorktree,
+  handleCreateBranch,
+  handleDeleteBranch,
+  prepareSend: prepareWorktreeSend,
+} = useWorkspaceBranch({
+  activeWorkspace,
+  projectName: headerProjectName,
+  activeWorkspaceDir,
+  activeProjectDir,
+  toast,
 });
-
-const handleOpenBranchMenu = (): void => {
-  const cwd = activeWorkspaceDir.value;
-  if (!cwd) return;
-  void loadWorkspaceBranches(cwd);
-};
-
-const handleSelectBranch = async (branch: string): Promise<void> => {
-  const cwd = activeWorkspaceDir.value;
-  if (!cwd) return;
-  if (branch === selectedWorkspaceBranch.value && !useWorkspaceWorktree.value) return;
-  try {
-    const res = await GitAPI.switchBranch({ cwd, name: branch, create: false, startPoint: null });
-    if (isOk(res.code) && res.data) {
-      selectedWorkspaceBranch.value = res.data.branch ?? branch;
-      useWorkspaceWorktree.value = false;
-    } else {
-      toast(res.errMsg || '切换分支失败', 'danger');
-    }
-  } catch (err: unknown) {
-    toast(extractGitError(err, '切换分支失败'), 'danger');
-  }
-};
-
-const handleToggleWorktree = (enabled: boolean): void => {
-  useWorkspaceWorktree.value = enabled;
-};
-
-/** 新建分支：以当前 HEAD 为起点创建并检出，随后刷分支列表与检出归属。 */
-const handleCreateBranch = async (name: string): Promise<void> => {
-  const cwd = activeWorkspaceDir.value;
-  if (!cwd) return;
-  try {
-    const res = await GitAPI.switchBranch({ cwd, name, create: true, startPoint: null });
-    if (isOk(res.code) && res.data) {
-      selectedWorkspaceBranch.value = res.data.branch ?? name;
-      useWorkspaceWorktree.value = false;
-      await loadWorkspaceBranches(cwd, { silent: true });
-    } else {
-      toast(res.errMsg || '新建分支失败', 'danger');
-    }
-  } catch (err: unknown) {
-    toast(extractGitError(err, '新建分支失败'), 'danger');
-  }
-};
-
-/** 删除分支：分支列表以删除后的服务端回执为准，不在本地推算。 */
-const handleDeleteBranch = async (branch: string): Promise<void> => {
-  const cwd = activeWorkspaceDir.value;
-  if (!cwd) return;
-  try {
-    const res = await GitAPI.deleteBranch({ cwd, name: branch });
-    if (isOk(res.code) && res.data) {
-      localWorkspaceBranches.value = res.data.items
-        .filter(item => !item.remote)
-        .map(item => item.name);
-    } else {
-      toast(res.errMsg || '删除分支失败', 'danger');
-    }
-  } catch (err: unknown) {
-    toast(extractGitError(err, '删除分支失败'), 'danger');
-  }
-};
+setBeforeSendPrepare(prepareWorktreeSend);
 
 onBeforeUnmount(() => {
   if (typeof document !== 'undefined') {

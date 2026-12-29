@@ -94,8 +94,10 @@ public class SessionVO {
      * 所以点开一条旧会话不会把它重新顶到前面。新会话无消息时的取值就是创建时间。</p>
      */
     private Instant lastActivityTime;
-    /** 绑定的规范化工作目录绝对路径（可空） */
+    /** 绑定的规范化工作目录绝对路径（可空；工作树会话指向工作树目录） */
     private String cwd;
+    /** 逻辑归属的项目目录绝对路径（可空；普通会话默认同 cwd，工作树会话指向原项目目录） */
+    private String projectDir;
     /** 会话级模型配置覆写（可空，空表示继承默认解析） */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long modelId;

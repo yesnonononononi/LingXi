@@ -52,9 +52,10 @@ public class GitWorktreeService {
      */
     public GitWorktree add(GitWorktreeAddCommand command) {
         Path root = locator.requireRoot(GitRepositoryLocator.directoryOf(command.cwd()));
-        Path target = paths.nextTarget(root);
+        Path mainRoot = locator.mainRoot(root);
+        Path target = paths.nextTarget(mainRoot);
         String branch = GitRefNames.requireBranch(command.branch());
-        if (target.startsWith(root)) {
+        if (target.startsWith(root) || target.startsWith(mainRoot)) {
             throw new ClientException("新工作树目录不能在仓库内: " + target);
         }
         if (Files.exists(target)) {

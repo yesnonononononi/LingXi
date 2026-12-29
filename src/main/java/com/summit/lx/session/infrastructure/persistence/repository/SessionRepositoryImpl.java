@@ -317,7 +317,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     }
 
     /**
-     * 某个宿主目录下的根会话 id：按规范化 {@code cwd} 等值查询。
+     * 某个项目目录下的根会话 id：匹配物理目录 {@code cwd} 或逻辑归属项目目录 {@code project_dir}。
      */
     @Override
     public List<Long> findRootSessionIdsByCwd(String cwd) {
@@ -327,7 +327,9 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
         }
         return sessionMapper.selectList(new LambdaQueryWrapper<SessionPO>()
                         .select(SessionPO::getId)
-                        .eq(SessionPO::getCwd, normalized)
+                        .and(w -> w.eq(SessionPO::getCwd, normalized)
+                                .or()
+                                .eq(SessionPO::getProjectDir, normalized))
                         .eq(SessionPO::getRootSessionId, SessionPO.ROOT_SESSION_ID)
                         .orderByAsc(SessionPO::getId))
                 .stream().map(SessionPO::getId).toList();
@@ -389,6 +391,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     protected SessionPO toPO(Session session) {
         return SessionPO.builder().id(session.getId()).name(session.getName())
                 .cwd(session.getCwd())
+                .projectDir(session.getProjectDir())
                 .modelId(session.getModelId())
                 .nameAuto(session.isNameAuto())
                 .draftKey(session.getDraftKey())
@@ -416,6 +419,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     protected Session toModel(SessionPO po) {
         return Session.builder().id(po.getId()).name(po.getName())
                 .cwd(po.getCwd())
+                .projectDir(po.getProjectDir())
                 .modelId(po.getModelId())
                 // name_auto 缺省 TRUE：历史行与旧代码写出的行都按「自动名」解释，与列默认值一致。
                 .nameAuto(po.getNameAuto() == null || Boolean.TRUE.equals(po.getNameAuto()))

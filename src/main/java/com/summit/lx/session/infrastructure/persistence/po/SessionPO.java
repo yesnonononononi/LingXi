@@ -63,6 +63,13 @@ public class SessionPO {
     private Boolean isPinned;
     /** 规范化后的宿主机工作目录绝对路径；NULL 表示未绑定工作目录。 */
     private String cwd;
+    /**
+     * 逻辑归属的项目目录绝对路径；普通会话默认同 {@code cwd}，工作树会话指向发起时的项目目录。
+     *
+     * <p><b>必须 NEVER</b>：归属目录只在创建时确定，不允许旁路 {@code updateById} 覆写。</p>
+     */
+    @TableField(value = "project_dir", updateStrategy = FieldStrategy.NEVER)
+    private String projectDir;
     /** 会话级模型覆写；NULL 表示继承默认解析。 */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long modelId;

@@ -137,7 +137,7 @@ const resolveWorkspaceLabel = (session: ChatSession): string => {
     const matched = wsList.find(w => String(w.id) === String(session.workspaceId));
     if (matched) return matched.name || matched.workDir || '';
   }
-  const dir = (session.workDir || session.cwd || '').trim();
+  const dir = (session.projectDir || session.workDir || session.cwd || '').trim();
   if (!dir) return '';
   const matched = wsList.find(w => (w.workDir || '').trim() === dir);
   return matched ? (matched.name || matched.workDir || '') : '';

@@ -65,6 +65,43 @@ public class GitRepositoryLocator {
     }
 
     /**
+     * 解析工作树所属的主仓库根目录（经 {@code rev-parse --git-common-dir} 的父目录）。
+     *
+     * <p>从链接工作树里再建工作树时，用主仓库根而非当前工作树根来生成落点目录名，
+     * 避免出现 {@code lx_LingXi_14h30/lx_lx_LingXi_14h30_...} 的套娃目录。</p>
+     *
+     * @param repoRoot 已由 {@link #requireRoot} 解析出的仓库/工作树根
+     * @return 主仓库根目录；若为裸仓或无法反推出父目录则回落 {@code repoRoot}
+     */
+    public Path mainRoot(Path repoRoot) {
+        GitCommandResult result = executor.execute(GitCommand.local(repoRoot, "rev-parse", "--git-common-dir"));
+        if (!result.isSuccess()) {
+            return repoRoot;
+        }
+        return result.output().lines()
+                .map(String::strip)
+                .filter(line -> !line.isEmpty())
+                .findFirst()
+                .map(raw -> resolveCommonDirMainRoot(repoRoot, raw))
+                .orElse(repoRoot);
+    }
+
+    /** 把 {@code --git-common-dir} 的输出（相对或绝对路径）还原为主仓库根。 */
+    private static Path resolveCommonDirMainRoot(Path repoRoot, String raw) {
+        try {
+            Path commonDir = repoRoot.resolve(raw).toAbsolutePath().normalize();
+            Path parent = commonDir.getParent();
+            if (parent != null && Files.isDirectory(parent)
+                    && commonDir.getFileName() != null && ".git".equals(commonDir.getFileName().toString())) {
+                return parent;
+            }
+            return repoRoot;
+        } catch (InvalidPathException invalid) {
+            return repoRoot;
+        }
+    }
+
+    /**
      * 仓库是否已有提交（空仓库尚未产生 HEAD）。
      *
      * <p>没有 HEAD 时 {@code git diff HEAD}、{@code git restore --staged} 与 {@code git log}

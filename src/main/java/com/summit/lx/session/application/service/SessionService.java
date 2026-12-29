@@ -31,7 +31,20 @@ public interface SessionService {
      * @param binding 初始执行绑定，null 表示空绑定
      * @return 该草稿键对应的会话视图（新建或既有）
      */
-    Result<SessionVO> ensureDraft(String input, String cwd, SessionExecutionBinding binding);
+    default Result<SessionVO> ensureDraft(String input, String cwd, SessionExecutionBinding binding) {
+        return ensureDraft(input, cwd, null, binding);
+    }
+
+    /**
+     * 幂等预建草稿会话（支持显式指定逻辑归属的项目目录）。
+     *
+     * @param input      提问内容，可为空（预建时没有提问）
+     * @param cwd        绑定的宿主机物理工作目录绝对路径（工作树会话为工作树路径），null 表示未选
+     * @param projectDir 逻辑归属的项目目录绝对路径；为空时默认同 {@code cwd}
+     * @param binding    初始执行绑定，null 表示空绑定
+     * @return 该草稿键对应的会话视图（新建或既有）
+     */
+    Result<SessionVO> ensureDraft(String input, String cwd, String projectDir, SessionExecutionBinding binding);
 
     /**
      * 更新会话元数据（名称）。执行绑定的改写请走 {@link #updateExecutionBinding}：

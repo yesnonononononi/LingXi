@@ -1770,24 +1770,26 @@ watch(branchEditable, (editable) => {
 
 const branchTriggerLabel = computed(() => {
   const state = props.branchState;
-  const branch = (state?.currentBranch ?? '').trim();
   if (state?.useWorktree) {
-    return branch
-      ? t('chat.input.branchWorktreeBadge', {branch})
+    const pending = (state.pendingBranch ?? '').trim();
+    return pending
+      ? t('chat.input.branchWorktreeBadge', {branch: pending})
       : t('chat.input.branchWorktreeBadgeShort');
   }
+  const branch = (state?.currentBranch ?? '').trim();
   return branch || t('chat.input.branchLabel');
 });
 
 const branchTriggerTip = computed(() => {
   if (!branchEditable.value) return t('chat.input.branchLockedTip');
   const state = props.branchState;
-  const branch = (state?.currentBranch ?? '').trim();
   if (state?.useWorktree) {
-    return branch
-      ? t('chat.input.branchWorktreeTip', {branch})
+    const pending = (state.pendingBranch ?? '').trim();
+    return pending
+      ? t('chat.input.branchWorktreeTip', {branch: pending})
       : t('chat.input.branchWorktreeTipNoBranch');
   }
+  const branch = (state?.currentBranch ?? '').trim();
   return branch
     ? t('chat.input.branchCurrentTip', {branch})
     : t('chat.input.branchSelectTip');
@@ -1812,9 +1814,13 @@ const handleSelectBranch = (branch: string) => {
 };
 
 const handleToggleWorktree = () => {
-  isBranchMenuOpen.value = false;
-  emit('toggleWorktree', !props.branchState?.useWorktree);
-  focusInput();
+  const next = !props.branchState?.useWorktree;
+  // 开启工作树模式时保持菜单打开，方便用户紧接着选择或新建目标分支；关闭时收起菜单。
+  if (!next) {
+    isBranchMenuOpen.value = false;
+    focusInput();
+  }
+  emit('toggleWorktree', next);
 };
 
 
@@ -3317,6 +3323,7 @@ defineExpose({
               :branches="props.branchState.branches"
               :checked-out-branches="props.branchState.checkedOutBranches"
               :use-worktree="props.branchState.useWorktree"
+              :pending-branch="props.branchState.pendingBranch"
               :loading="props.branchState.loading"
               @select-branch="handleSelectBranch"
               @toggle-worktree="handleToggleWorktree"

@@ -14,6 +14,12 @@ export interface DraftSessionOptions {
   localWorkspaces: Ref<WorkspaceVO[]>;
 }
 
+/** 建草稿会话时的目录覆写（工作树会话需把物理 cwd 与逻辑归属 projectDir 分开传递）。 */
+export interface EnsureDraftOverrides {
+  cwd?: string | null;
+  projectDir?: string | null;
+}
+
 /** 建/取草稿会话的结果：`ok=false` 时 `message` 可直接展示给用户。 */
 export interface DraftSessionResult {
   ok: boolean;
@@ -47,6 +53,7 @@ export function useDraftSession(options: DraftSessionOptions) {
     messages: [],
     workspaceId: vo.workspaceId,
     cwd: vo.cwd ?? null,
+    projectDir: vo.projectDir ?? null,
     workDir: vo.workDir ?? vo.cwd ?? undefined,
     teamId: vo.teamId ?? null,
     executorAgentId: vo.executorAgentId ?? null,
@@ -87,22 +94,27 @@ export function useDraftSession(options: DraftSessionOptions) {
    *
    * @param workspaceId 指定工作空间；缺省用当前选中的工作空间
    * @param activate    是否切到它（用户主动新建/切换时为 true）
+   * @param overrides   显式目录覆写（如工作树路径作为 cwd、原项目路径作为 projectDir）
    */
   const ensureDraftSession = (
     workspaceId?: string | number | null,
     activate = true,
+    overrides?: EnsureDraftOverrides,
   ): Promise<DraftSessionResult> => {
     if (inflight) {
       return inflight;
     }
     const targetWorkspaceId = workspaceId === undefined ? localActiveWorkspaceId.value : workspaceId;
-    const cwd = resolveWorkspaceCwd(targetWorkspaceId);
+    const workspaceCwd = resolveWorkspaceCwd(targetWorkspaceId);
+    const cwd = overrides?.cwd !== undefined ? overrides.cwd : workspaceCwd;
+    const projectDir = overrides?.projectDir !== undefined ? overrides.projectDir : workspaceCwd;
     const task = (async (): Promise<DraftSessionResult> => {
       creating.value = true;
       try {
         const result = await SessionAPI.create({
           name: '',
           cwd,
+          projectDir,
         });
         const vo = result.data;
         if (!isOk(result.code) || !vo || vo.id === undefined || vo.id === null) {

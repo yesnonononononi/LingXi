@@ -56,7 +56,8 @@ public class SessionController {
         SessionExecutionBinding binding = new SessionExecutionBinding(
                 sessionRequest.teamId(),
                 spec == null ? null : parseNullableId(spec.executorAgentId(), "executorAgentId"));
-        return sessionService.ensureDraft(sessionRequest.name(), sessionRequest.cwd(), binding);
+        return sessionService.ensureDraft(
+                sessionRequest.name(), sessionRequest.cwd(), sessionRequest.projectDir(), binding);
     }
 
     /**

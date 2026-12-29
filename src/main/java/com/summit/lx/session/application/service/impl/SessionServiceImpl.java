@@ -97,8 +97,11 @@ public class SessionServiceImpl implements SessionService {
      * 冲突只回滚它自己那一笔。</p>
      */
     @Override
-    public Result<SessionVO> ensureDraft(String input, String cwd, SessionExecutionBinding binding) {
+    public Result<SessionVO> ensureDraft(String input, String cwd, String projectDir, SessionExecutionBinding binding) {
         String resolvedCwd = WorkspaceDirResolver.resolveOptionalExisting(cwd);
+        String resolvedProjectDir = (projectDir != null && !projectDir.isBlank())
+                ? WorkspaceDirResolver.resolveOptionalExisting(projectDir)
+                : resolvedCwd;
         SessionExecutionBinding initial = binding == null ? SessionExecutionBinding.empty() : binding;
         if (initial.teamId() != null) requireTeam(initial.teamId());
         Long executorAgentId = resolveExecutorAgentId(initial.executorAgentId());
@@ -120,6 +123,7 @@ public class SessionServiceImpl implements SessionService {
                 .nameAuto(true)
                 .draftKey(draftKey)
                 .cwd(resolvedCwd)
+                .projectDir(resolvedProjectDir)
                 .teamId(initial.teamId())
                 .executorAgentId(executorAgentId)
                 .build();
@@ -252,6 +256,7 @@ public class SessionServiceImpl implements SessionService {
                 .draftKey(null)
                 .isRead(false)
                 .cwd(resolvedCwd)
+                .projectDir(resolvedCwd)
                 .executorAgentId(executorAgentId)
                 .source(SessionSource.SCHEDULED)
                 .scheduledTaskId(scheduledTaskId)
@@ -521,6 +526,7 @@ public class SessionServiceImpl implements SessionService {
                 .updateTime(session.getUpdateTime())
                 .lastActivityTime(session.getLastActivityTime())
                 .cwd(session.getCwd())
+                .projectDir(session.getProjectDir())
                 .modelId(session.getModelId())
                 .teamId(session.getTeamId())
                 .source((session.getSource() == null ? SessionSource.USER : session.getSource()).name())

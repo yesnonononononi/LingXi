@@ -63,6 +63,7 @@ export interface SessionBatchDeleteVO {
 export interface SessionCreateRequest {
   name: string;
   cwd?: string | null;
+  projectDir?: string | null;
 }
 
 /** 3. 会话 API (对应后端 SessionController) */
@@ -127,6 +128,7 @@ export class SessionAPI {
     return http.post<any, Result<SessionVO>>('/session/create', {
       name: data.name,
       cwd: data.cwd ?? null,
+      projectDir: data.projectDir ?? null,
     });
   }
 

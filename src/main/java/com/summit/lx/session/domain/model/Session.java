@@ -120,6 +120,12 @@ public class Session {
     /** 规范化后的宿主机工作目录绝对路径；{@code null} 表示无工作目录的纯聊天会话。 */
     private String cwd;
 
+    /**
+     * 逻辑归属的项目目录绝对路径；普通会话默认同 {@code cwd}，工作树会话指向发起时的项目目录。
+     * {@code null} 表示历史存量行或无项目归属的纯聊天会话（读侧回落 {@code cwd}）。
+     */
+    private String projectDir;
+
     /** 会话级模型配置覆写；{@code null} 表示按 Agent 绑定或全局默认模型解析。 */
     private Long modelId;
 

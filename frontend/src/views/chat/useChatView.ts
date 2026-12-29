@@ -45,6 +45,7 @@ import {adoptAcceptedAttachments, toOptimisticMessageAttachment} from '../../uti
 
 import type {ChatInputCommands} from '../../types/chatInputCommands';
 import type {ProjectPagePreviewApi} from '../../types/projectPagePreview';
+import type {BeforeSendPrepareResult} from './useWorkspaceBranch';
 import type ScrollCursorLoader from '../../components/common/ScrollCursorLoader.vue';
 import type ChatMessageList from '../../components/chat/ChatMessageList.vue';
 
@@ -504,6 +505,11 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
 
   /** 发送编排在途：POST 展开前擋住连点（与内核的 isSubmitting 不同，它含草稿会话建立等本地等待）。 */
   const preparingSend = ref(false);
+  /** 发送前置钩子（如工作树按需创建），由宿主在依赖初始化后注入。 */
+  let beforeSendPrepareHook: (() => Promise<BeforeSendPrepareResult>) | null = null;
+  const setBeforeSendPrepare = (hook: (() => Promise<BeforeSendPrepareResult>) | null): void => {
+    beforeSendPrepareHook = hook;
+  };
 
   const handleSendMessage = async (
     text: string,
@@ -519,6 +525,26 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     preparingSend.value = true;
     const requestedSessionId = localActiveId.value;
     try {
+      let preparedSession: ChatSession | null = null;
+      if (beforeSendPrepareHook) {
+        const prepared = await beforeSendPrepareHook();
+        if (!prepared.proceed) {
+          return false;
+        }
+        if (prepared.sessionOverride) {
+          const draftResult = await ensureDraftSession(undefined, true, prepared.sessionOverride);
+          if (!draftResult.ok) {
+            throw new Error(draftResult.message || t('chat.view.createSessionFailed'));
+          }
+          const created = localSessions.value.find(item => item.id === draftResult.sessionId);
+          if (!created) {
+            throw new Error(t('chat.view.createSessionFailed'));
+          }
+          // 保住输入区已有正文与附件，不让新建工作树草稿的切换把内容冲掉。
+          draft.adoptSession(created.id);
+          preparedSession = created;
+        }
+      }
       const draftImages = images ?? [];
       const uploadedAttachments = attachments ?? [];
       const submittedSchemas = cloneInputSchemas(inputSchemas);
@@ -527,8 +553,8 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
         || uploadedAttachments.map(item => item.name).join('、')
         || (submittedSchemas.length ? '图片/代码评论' : '');
       // 1. 若当前会话未绑定，取（幂等建）草稿会话（拿权威雪花 id）
-      const session = await ensureBoundSession();
-      if (localActiveId.value !== requestedSessionId && requestedSessionId !== null) {
+      const session = preparedSession ?? await ensureBoundSession();
+      if (!preparedSession && localActiveId.value !== requestedSessionId && requestedSessionId !== null) {
         // 会话在等待期间被用户切走：命令必须落到发起时那个会话，否则会串到别人头上。
         return false;
       }
@@ -1077,6 +1103,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleModelUpdated: workspace.handleModelUpdated,
     handleToggleTheme,
     // 发送与生命周期控制
+    setBeforeSendPrepare,
     handleSendMessage,
     /** 旁路投递（行评论送审）受理后的本地对齐：转正、列表重排、当前会话回查正文。 */
     handleExternalAcceptance,

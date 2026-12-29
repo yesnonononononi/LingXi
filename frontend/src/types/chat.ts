@@ -351,7 +351,8 @@ export interface ChatSession {
   activeTools: string[];             // 开启的工具列表
   messages: ChatMessage[];
   workspaceId?: number | string;     // 关联的工作空间书签ID（桌面端 UI 展示用）
-  cwd?: string | null;               // 会话绑定的规范化工作目录绝对路径
+  cwd?: string | null;               // 会话实际运行的规范化物理工作目录（工作树会话指向工作树路径）
+  projectDir?: string | null;        // 会话逻辑归属的项目目录（普通会话默认同 cwd，工作树会话指向原项目目录）
   workDir?: string;                  // 工作目录 (workDir)
   teamId?: string | null;            // 绑定的协作团队 ID（未绑定为 null；后端 JSON 序列化为字符串）
   executorAgentId?: string | null;   // 本会话的单 Agent 执行体（未绑定为 null）
@@ -848,6 +849,7 @@ export interface SessionVO {
   scheduledTaskId?: string | null;
   workspaceId?: number | string;
   cwd?: string | null;
+  projectDir?: string | null;
   modelId?: string | null;
   workDir?: string;
   /** 展示状态组合（后端唯一来源）：进行中状态 IDLE | RUNNING | SUSPENDED。 */
@@ -952,6 +954,8 @@ export interface WorkspaceBranchState {
   checkedOutBranches?: Readonly<Record<string, string>>;
   /** 是否启用「在新工作树中工作」 */
   useWorktree?: boolean;
+  /** 工作树模式下用户选定或新建的待建分支名（首次发送时建工作树；未选时为空） */
+  pendingBranch?: string | null;
   /** 分支列表加载中 */
   loading?: boolean;
 }

@@ -80,13 +80,19 @@ export const isDraftSession = (session: ChatSession): boolean => session.isDraft
 const countSameDir = (workDir: string | null | undefined, wsList: WorkspaceVO[]): number =>
   workDir ? wsList.filter(w => w.workDir && w.workDir.trim() === workDir.trim()).length : 0;
 
+/** 会话逻辑归属的项目目录：显式 projectDir 优先，存量/普通会话回落 workDir / cwd。 */
+const resolveSessionProjectDir = (session: ChatSession): string | undefined => {
+  const dir = (session.projectDir || session.workDir || session.cwd || '').trim();
+  return dir || undefined;
+};
+
 /**
  * 唯一性感知的归属谓词：projectGroups / unassignedSessions / isWorkspaceActive 共用。
  *
  * <p>规则与会话视图现状一致（见 Sidebar.vue 原实现）：</p>
  * <ul>
  *   <li>有 workspaceId → 精确 String 相等；</li>
- *   <li>无 workspaceId → workDir 相等<strong>且</strong>该 workDir 在 wsList 中唯一。</li>
+ *   <li>无 workspaceId → 逻辑归属目录（{@code projectDir || workDir}）相等<strong>且</strong>该目录在 wsList 中唯一。</li>
  * </ul>
  */
 export const sessionBelongsToWorkspace = (
@@ -97,8 +103,9 @@ export const sessionBelongsToWorkspace = (
   if (hasBoundWorkspace(session)) {
     return String(session.workspaceId) === String(ws.id);
   }
-  if (session.workDir && ws.workDir && session.workDir.trim() === ws.workDir.trim()) {
-    return countSameDir(session.workDir, wsList) === 1;
+  const ownerDir = resolveSessionProjectDir(session);
+  if (ownerDir && ws.workDir && ownerDir === ws.workDir.trim()) {
+    return countSameDir(ownerDir, wsList) === 1;
   }
   return false;
 };
@@ -158,9 +165,10 @@ export function useSessionGrouping(sources: SessionGroupingSources): {
       if (hasBoundWorkspace(s)) {
         return !wsList.some(ws => String(ws.id) === String(s.workspaceId));
       }
-      if (s.workDir) {
-        // workDir 唯一时视为已归属，不算游离
-        if (countSameDir(s.workDir, wsList) === 1) return false;
+      const ownerDir = resolveSessionProjectDir(s);
+      if (ownerDir) {
+        // 归属项目目录唯一时视为已归属，不算游离
+        if (countSameDir(ownerDir, wsList) === 1) return false;
       }
       return true;
     });

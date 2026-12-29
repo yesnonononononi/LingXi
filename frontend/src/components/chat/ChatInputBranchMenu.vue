@@ -32,6 +32,8 @@ const props = defineProps<{
   checkedOutBranches?: Readonly<Record<string, string>>;
   /** 是否已选择「在新工作树中工作」 */
   useWorktree?: boolean;
+  /** 工作树模式下选定或新建的待建分支名 */
+  pendingBranch?: string | null;
   /** 本地分支是否加载中 */
   loading?: boolean;
 }>();
@@ -45,18 +47,39 @@ const emit = defineEmits<{
 
 const localBranches = computed<readonly string[]>(() => props.branches ?? []);
 
-/** 检出该分支的工作树目录；空串表示该分支可在当前工作区直接检出。 */
+/** 检出该分支的工作树目录；空串表示未被其他工作树检出。 */
 const checkedOutPath = (branch: string): string => props.checkedOutBranches?.[branch] ?? '';
 
-const isBranchSelected = (branch: string): boolean =>
-  !props.useWorktree && Boolean(props.currentBranch) && props.currentBranch === branch;
+/** 工作树模式下，当前分支与已检出分支都不可选（git 不允许同分支双检出）。 */
+const isBranchDisabled = (branch: string): boolean =>
+  Boolean(checkedOutPath(branch))
+  || (props.useWorktree === true && Boolean(props.currentBranch) && props.currentBranch === branch);
+
+const disabledBranchTip = (branch: string): string => {
+  const path = checkedOutPath(branch);
+  if (path) return t('chat.input.branchCheckedOutTip', {path});
+  return t('chat.input.branchCurrentCheckedOutTip');
+};
+
+const isBranchSelected = (branch: string): boolean => {
+  if (props.useWorktree) {
+    return Boolean(props.pendingBranch) && props.pendingBranch === branch;
+  }
+  return Boolean(props.currentBranch) && props.currentBranch === branch;
+};
+
+/** 待新建的分支（尚未在 git 里创建、不在本地分支列表里）单独在列表顶部展示勾选态。 */
+const pendingNewBranch = computed<string | null>(() => {
+  if (!props.useWorktree || !props.pendingBranch) return null;
+  return localBranches.value.includes(props.pendingBranch) ? null : props.pendingBranch;
+});
 
 /** 当前分支与已检出分支都不能删：git 不允许删除正在被工作树检出的分支。 */
 const canDeleteBranch = (branch: string): boolean =>
   branch !== props.currentBranch && !checkedOutPath(branch);
 
 const branchRowTone = (branch: string): string => {
-  if (checkedOutPath(branch)) return 'text-lx-muted';
+  if (isBranchDisabled(branch)) return 'text-lx-muted';
   return isBranchSelected(branch)
     ? 'text-lx-primary font-medium'
     : 'text-lx-primary/80 hover:text-lx-primary';
@@ -133,7 +156,7 @@ const submitCreate = (): void => {
             />
 
             <div
-              v-else-if="localBranches.length === 0"
+              v-else-if="localBranches.length === 0 && !pendingNewBranch"
               data-testid="chat-branch-empty"
               class="px-2 py-2 text-lx-fs-md select-none"
               :class="MUTED"
@@ -142,24 +165,60 @@ const submitCreate = (): void => {
             </div>
 
             <template v-else>
+              <!-- 工作树模式下待新建的分支（尚未落盘到 git，单独置顶展示勾选态） -->
+              <div
+                v-if="pendingNewBranch"
+                class="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] text-lx-primary font-medium"
+                data-testid="chat-branch-pending-new"
+              >
+                <span class="flex items-center gap-2 min-w-0 flex-1">
+                  <svg
+                    class="w-3.5 h-3.5 shrink-0 text-lx-primary"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="6" cy="6" r="2.2" />
+                    <circle cx="18" cy="6" r="2.2" />
+                    <circle cx="6" cy="18" r="2.2" />
+                    <path d="M6 8.2v7.6" />
+                    <path d="M18 8.2a6 6 0 0 1-6 6H6" />
+                  </svg>
+                  <span class="truncate">{{ pendingNewBranch }}</span>
+                  <span class="shrink-0 rounded px-1 py-0.5 text-lx-fs-xs leading-none bg-lx-primary/10 text-lx-primary/80">
+                    {{ t('chat.input.branchWorktreePendingNew') }}
+                  </span>
+                </span>
+                <HugeiconsIcon
+                  :icon="Tick02Icon as IconArray"
+                  :size="13"
+                  :stroke-width="2.5"
+                  class="shrink-0 text-lx-primary"
+                />
+              </div>
+
               <div
                 v-for="branch in localBranches"
                 :key="branch"
                 class="group flex items-center gap-0.5 rounded-lg transition-colors"
-                :class="checkedOutPath(branch) ? '' : 'hover:bg-lx-primary/8'"
+                :class="isBranchDisabled(branch) ? '' : 'hover:bg-lx-primary/8'"
               >
                 <button
                   type="button"
                   data-testid="chat-branch-option"
                   :data-branch="branch"
                   class="flex items-center justify-between gap-2 min-w-0 flex-1 px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none transition-colors"
-                  :class="[branchRowTone(branch), checkedOutPath(branch) ? 'cursor-not-allowed' : 'cursor-pointer']"
+                  :class="[branchRowTone(branch), isBranchDisabled(branch) ? 'cursor-not-allowed' : 'cursor-pointer']"
                   :aria-checked="isBranchSelected(branch)"
-                  :aria-disabled="checkedOutPath(branch) ? 'true' : undefined"
-                  :title="checkedOutPath(branch) ? undefined : branch"
+                  :aria-disabled="isBranchDisabled(branch) ? 'true' : undefined"
+                  :title="isBranchDisabled(branch) ? undefined : branch"
                   role="menuitemradio"
                   @mousedown.prevent
-                  @click="!checkedOutPath(branch) && emit('selectBranch', branch)"
+                  @click="!isBranchDisabled(branch) && emit('selectBranch', branch)"
                 >
                   <span class="flex items-center gap-2 min-w-0 flex-1">
                     <svg
@@ -181,9 +240,9 @@ const submitCreate = (): void => {
                     </svg>
                     <span class="truncate">{{ branch }}</span>
                   </span>
-                  <!-- 已检出：右侧图标 hover 说明被哪个工作树检出 -->
-                  <span v-if="checkedOutPath(branch)" class="flex shrink-0 items-center">
-                    <LxTooltip :title="t('chat.input.branchCheckedOutTip', {path: checkedOutPath(branch)})">
+                  <!-- 已检出（或工作树模式下的当前分支）：右侧图标 hover 说明不可选原因 -->
+                  <span v-if="isBranchDisabled(branch)" class="flex shrink-0 items-center">
+                    <LxTooltip :title="disabledBranchTip(branch)">
                       <span class="inline-flex h-4 w-4 cursor-help items-center justify-center" :class="MUTED">
                         <svg
                           class="h-3.5 w-3.5"
