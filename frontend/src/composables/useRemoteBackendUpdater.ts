@@ -1,7 +1,7 @@
 import {ref, watch, type Ref} from 'vue';
 import {isOk} from '../utils/api';
 import {isDesktopApp, isLocalBackend, resolveApiUrl, resolveBackendOrigin} from '../utils/apiConfig';
-import {listRemoteBackends, switchRemoteBackend} from '../utils/remoteBackend';
+import {findCurrentBackend, listRemoteBackends, switchRemoteBackend} from '../utils/remoteBackend';
 import {
   deployRemoteViaLocalBackend,
   isRemoteVersionOutdated,
@@ -82,7 +82,7 @@ export function useRemoteBackendUpdater(options: {
 
     const known = await listRemoteBackends();
     const origin = resolveBackendOrigin();
-    const matchedBackend = known.find(item => (id && item.instanceId === id) || item.baseUrl === origin);
+    const matchedBackend = findCurrentBackend(known, id || null, origin);
     const alias = matchedBackend?.alias?.trim() ?? '';
     const sshTarget = matchedBackend?.sshTarget?.trim() ?? '';
 

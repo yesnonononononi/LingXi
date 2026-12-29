@@ -51,6 +51,23 @@ export function isCurrentBackend(
 }
 
 /**
+ * 从已知后端里找出当前这台。
+ *
+ * <p>拿到后端身份（instanceId）就只认身份：地址会随隧道重开换端口，端口还会被别的隧道复用，
+ * 拿地址当联结键会挂到别的主机上；拿不到身份时才退回地址匹配。</p>
+ */
+export function findCurrentBackend(
+  entries: readonly RemoteBackendEntry[],
+  instanceId: string | null,
+  currentBaseUrl = resolveBackendOrigin(),
+): RemoteBackendEntry | null {
+  if (instanceId) {
+    return entries.find(entry => entry.instanceId === instanceId) ?? null;
+  }
+  return entries.find(entry => isCurrentBackend(entry, currentBaseUrl)) ?? null;
+}
+
+/**
  * 解析后端展示名：有自定义别名优先展示别名；本机默认后端留空时走 i18n 文案，其余回落地址。
  */
 export function resolveBackendDisplayName(

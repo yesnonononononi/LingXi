@@ -2,7 +2,8 @@ import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
 import {THEME_STORAGE_KEY, type ThemeMode, type ThemePreference, useTheme} from '../../../composables/useTheme';
 import {toRenderTheme} from '../../../composables/themePreference';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
-import {isDesktopApp, resetApiBaseUrl, resolveBackendOrigin, setApiBaseUrl} from '../../../utils/apiConfig';
+import {isDesktopApp, resolveBackendOrigin} from '../../../utils/apiConfig';
+import {switchRemoteBackend} from '../../../utils/remoteBackend';
 import type {FontScalePreset} from '../../../utils/enum';
 import {FONT_SCALE_PRESETS, normalizeFontScale} from '../../../utils/enum';
 import type {LocalePreference} from '../../../i18n';
@@ -193,17 +194,17 @@ export function useGeneralTab() {
   });
 
   // 后端服务地址配置 (桌面客户端 / 局域网 / 远程直连)
+  // 改址与顶栏切换走同一条链路：认领地址 → 写地址 → 清内存凭证 → 重载。
+  // 只写 localStorage 的话，顶栏的当前后端、内存凭证与既有连接都还停在旧地址上。
   const apiBaseUrl = ref(resolveBackendOrigin());
 
-  const handleSaveApiUrl = () => {
-    setApiBaseUrl(apiBaseUrl.value);
-    apiBaseUrl.value = resolveBackendOrigin();
-    toast(t('settings.general.apiUrlSaved'), 'success');
+  const handleSaveApiUrl = (): void => {
+    void switchRemoteBackend(apiBaseUrl.value);
   };
 
-  const handleResetApiUrl = () => {
-    resetApiBaseUrl();
-    apiBaseUrl.value = resolveBackendOrigin();
+  // 重置即回到本档位默认后端：地址留空，重载后由 resolveBackendOrigin 落到 defaultBackendOrigin。
+  const handleResetApiUrl = (): void => {
+    void switchRemoteBackend('');
   };
 
   // 通知提示音：偏好只在本机，不进后端配置（与主题、语言同属「这台机器的听感」）

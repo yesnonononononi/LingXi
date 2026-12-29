@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {RemoteBackendEntry} from '../src/utils/platform';
-import {switchRemoteBackend} from '../src/utils/remoteBackend';
+import {findCurrentBackend, switchRemoteBackend} from '../src/utils/remoteBackend';
 
 interface Trace {
   readonly events: string[];
@@ -66,4 +66,34 @@ test('RB-2 认领失败不阻断切换：照常翻地址并重载', async () => 
   await switchRemoteBackend('http://127.0.0.1:50002');
   assert.equal(attempts, 1);
   assert.deepEqual(trace.events, ['storage:http://127.0.0.1:50002', 'reload']);
+});
+
+/** 造一条最小已知后端记录；只校验身份相关的字段。 */
+function backend(instanceId: string, baseUrl: string): RemoteBackendEntry {
+  return {
+    baseUrl,
+    alias: '',
+    instanceId,
+    fingerprint: `SHA256:${instanceId}`,
+    deviceId: `dev-${instanceId}`,
+    deviceName: instanceId,
+    kind: 'DESKTOP',
+  };
+}
+
+test('RB-3 拿到 instanceId 时只认身份：端口被别的记录占着也不挂错主机', () => {
+  const stale = backend('inst-a', 'http://127.0.0.1:51001');
+  const current = backend('inst-b', 'http://127.0.0.1:51002');
+  const entries = [stale, current];
+
+  // 当前地址恰好等于旧记录 A 的残留端口，身份却是 B
+  assert.equal(findCurrentBackend(entries, 'inst-b', 'http://127.0.0.1:51001'), current);
+  assert.equal(findCurrentBackend(entries, 'inst-unknown', 'http://127.0.0.1:51001'), null);
+});
+
+test('RB-4 拿不到 instanceId 时退回按地址匹配', () => {
+  const entries = [backend('inst-a', 'http://127.0.0.1:51001'), backend('inst-b', 'http://host-b:8088')];
+
+  assert.equal(findCurrentBackend(entries, null, 'http://host-b:8088/'), entries[1]);
+  assert.equal(findCurrentBackend(entries, null, 'http://nowhere:8088'), null);
 });
