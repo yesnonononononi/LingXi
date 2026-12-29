@@ -12,6 +12,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NonNull;
 
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -91,6 +92,9 @@ public class UserConfig {
     public static final int MAX_MODEL_RETRY_DELAY_MS = 60_000;
     /** 目录类字段的最大长度，与 user_configs.data_dir / skill_dir 的列宽一致。 */
     public static final int MAX_DIRECTORY_LENGTH = 500;
+    /** 工作树根目录缺省值：与 settings.json 同根的 ~/.lingxi/worktrees（yaml 的 lingxi.git.worktree.dir 同口径）。 */
+    public static final String DEFAULT_GIT_WORKTREE_PATH =
+            Path.of(System.getProperty("user.home"), ".lingxi", "worktrees").toString();
     /** 团队规模上限的合法区间：0 人团队没有意义，无上限则等于没设防。 */
     public static final int MIN_TEAM_SIZE = 1;
     public static final int MAX_TEAM_SIZE = 50;
@@ -267,6 +271,14 @@ public class UserConfig {
 
     /** 插件启停与 single 槽位仲裁偏好 JSON。 */
     private String pluginPrefsJson;
+
+    /**
+     * Git 工作树根目录（对应 settings.json 的 {@code git.worktreePath}）。
+     *
+     * <p>空值表示未设置，读取时归一到 {@link #DEFAULT_GIT_WORKTREE_PATH}。新工作树落在
+     * {@code <该目录>/<仓库目录名>/lx_<仓库目录名>_HHmm}。</p>
+     */
+    private String gitWorktreePath;
 
     /**
      * 项目 wiki 目录篇数上限：系统提示词里最多列出多少篇、超过多少篇才提示合并。
@@ -654,6 +666,23 @@ public class UserConfig {
     /** 更新插件启停与 single 槽位仲裁偏好 JSON。 */
     public void changePluginPrefsJson(String pluginPrefsJson) {
         this.pluginPrefsJson = pluginPrefsJson;
+        update();
+    }
+
+    /**
+     * 切换 Git 工作树根目录；{@code null} 或空串表示回到缺省。
+     *
+     * <p>相对路径直接拒绝：它会相对后端进程自己的工作目录解析，落点将不可预期。</p>
+     */
+    public void changeGitWorktreePath(String worktreePath) {
+        if (worktreePath == null || worktreePath.isBlank()) {
+            this.gitWorktreePath = null;
+            update();
+            return;
+        }
+        String trimmed = requireDirectory(worktreePath);
+        throwIf(!Path.of(trimmed).isAbsolute(), "工作树目录必须是绝对路径: " + worktreePath);
+        this.gitWorktreePath = trimmed;
         update();
     }
 

@@ -22,7 +22,7 @@ import java.util.List;
  * {@code workspace}（运行类型）、{@code model}（对话模型与重试）、
  * {@code bypass}（旁路模型与开关）、{@code media}（生图/语音模型）、{@code team}（团队与子代理委派）、
  * {@code plan}（计划提醒）、{@code memory}（项目 wiki 容量）、{@code ui}（主题与字号）、
- * {@code storage}（数据/技能目录）、{@code plugin}（插件偏好）。分组口径与设置页分区一致：
+ * {@code storage}（数据/技能目录）、{@code plugin}（插件偏好）、{@code git}（工作树落点）。分组口径与设置页分区一致：
  * 新增设置落进已有分组，不再往顶层平铺。未设置的字段不落盘（{@link JsonInclude.Include#NON_NULL}）。</p>
  *
  * <p>{@code ignoreUnknown} 仍然保留：文件里的未知键（含已退场的旧键）一律忽略，
@@ -82,6 +82,10 @@ public class UserConfigPO {
     @JsonSetter(nulls = Nulls.SKIP)
     @Builder.Default
     private Plugin plugin = new Plugin();
+    /** Git 偏好：工作树落点。 */
+    @JsonSetter(nulls = Nulls.SKIP)
+    @Builder.Default
+    private Git git = new Git();
     /** 内嵌浏览器与自动化偏好。 */
     @JsonSetter(nulls = Nulls.SKIP)
     @Builder.Default
@@ -312,6 +316,18 @@ public class UserConfigPO {
     public static class Plugin {
         /** 插件启停与 single 槽位仲裁偏好 JSON。 */
         private String prefsJson;
+    }
+
+    /** Git 偏好：工作树落点。 */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class Git {
+        /** 工作树根目录（空则由缺省 ~/.lingxi/worktrees 兜底）。 */
+        private String worktreePath;
     }
 
     /** 用量统计偏好。 */

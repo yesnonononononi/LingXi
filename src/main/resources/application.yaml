@@ -141,6 +141,11 @@ lingxi:
   # 同名技能由靠前的用户目录胜出；置空（skill.dir: ""）即关闭 Skill 能力，随包那棵也一并不生效。
   skill:
     dir: ${lingxi.home}/skill
+  # Git 工作树根目录的缺省值：真源在设置页（settings.json 的 git.worktreePath），设置页没写时用它。
+  # 新工作树落在 <该目录>/<仓库目录名>/lx_<仓库目录名>_HHmm。
+  git:
+    worktree:
+      dir: ${lingxi.home}/worktrees
   # 运行期用户配置真源：五个 JSON 由设置页读写，一律落在安装目录之外，故更新（NSIS 会 RMDir /r $INSTDIR）不会覆盖。
   # 改路径用 -Dlingxi.config.<key>.path=... 或环境变量 LINGXI_CONFIG_<KEY>_PATH 覆盖。
   config:

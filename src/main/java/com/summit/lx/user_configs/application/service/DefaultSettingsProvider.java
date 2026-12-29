@@ -49,6 +49,10 @@ public class DefaultSettingsProvider implements SettingsProvider {
     @Value("${lingxi.memory.wiki.max-tokens:3000}")
     private int defaultWikiMaxTokens;
 
+    /** Git 工作树根目录的 yaml 缺省，与 {@code lingxi.git.worktree.dir} 同键；缺省随 lingxi.home 换根。 */
+    @Value("${lingxi.git.worktree.dir:}")
+    private String defaultGitWorktreeDir;
+
     public DefaultSettingsProvider(UserConfigRepository userConfigRepository,
                                    @Value("${lingxi.skill.dir:}") String defaultSkillDir,
                                    @Value("${lingxi.team.max-member-size:10}") int defaultTeamSize) {
@@ -100,6 +104,7 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .subAgentMode(config.resolveSubAgentMode())
                 .browserUaSanitization(config.resolveBrowserUaSanitization())
                 .browserSettings(config.resolveBrowserSettings())
+                .gitWorktreePath(effectiveGitWorktreePath(config.getGitWorktreePath()))
                 .build();
     }
 
@@ -136,7 +141,14 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .subAgentMode(UserConfig.DEFAULT_SUB_AGENT_MODE)
                 .browserUaSanitization(UserConfig.DEFAULT_BROWSER_UA_SANITIZATION)
                 .browserSettings(BrowserSettings.defaults())
+                .gitWorktreePath(effectiveGitWorktreePath(null))
                 .build();
+    }
+
+    /** 设置行未指定时用 yaml 缺省；两者都没有（如单测直构）时用领域常量，落点始终非空。 */
+    private String effectiveGitWorktreePath(String configured) {
+        String effective = configured == null || configured.isBlank() ? defaultGitWorktreeDir : configured;
+        return effective == null || effective.isBlank() ? UserConfig.DEFAULT_GIT_WORKTREE_PATH : effective.trim();
     }
 
     /** 设置行未指定时用 yaml 缺省；缺省为空串即「不提供 Skill」，投影成 null 交给使用方判断。 */

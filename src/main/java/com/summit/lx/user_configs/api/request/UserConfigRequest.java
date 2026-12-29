@@ -143,6 +143,16 @@ public class UserConfigRequest {
     private String pluginPrefsJson;
     private boolean pluginPrefsJsonPresent;
 
+    /** Git 工作树根目录（显式 null 或空串回到缺省，不传保持原值） */
+    private String gitWorktreePath;
+    private boolean gitWorktreePathPresent;
+
+    @JsonSetter("gitWorktreePath")
+    public void markGitWorktreePathPresent(String gitWorktreePath) {
+        this.gitWorktreePath = gitWorktreePath;
+        this.gitWorktreePathPresent = true;
+    }
+
     /** 上下文窗口档位（256k/300k/512k/1m）；不传保持原值，空串回到未设置（默认 256K）。 */
     private String contextWindow;
 

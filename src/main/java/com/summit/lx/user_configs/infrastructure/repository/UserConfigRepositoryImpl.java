@@ -99,6 +99,7 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                 .modelMaxRetries(model.getRetry().getMaxRetries())
                 .modelMaxRetryDelayMs(model.getRetry().getMaxDelayMs())
                 .pluginPrefsJson(po.getPlugin().getPrefsJson())
+                .gitWorktreePath(po.getGit().getWorktreePath())
                 .createAt(po.getCreateTime())
                 .updateAt(po.getUpdateTime())
                 .build();
@@ -178,6 +179,9 @@ public class UserConfigRepositoryImpl extends AbstractJsonRepository<UserConfig,
                         .build())
                 .plugin(UserConfigPO.Plugin.builder()
                         .prefsJson(model.getPluginPrefsJson())
+                        .build())
+                .git(UserConfigPO.Git.builder()
+                        .worktreePath(model.getGitWorktreePath())
                         .build())
                 .browser(toBrowserPO(model.getBrowserUaSanitization(), model.getBrowserSettings(),
                         model.resolveCollectUrls()))

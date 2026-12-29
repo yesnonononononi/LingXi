@@ -97,6 +97,8 @@ public class UserConfigVO {
     private Integer modelMaxRetryDelayMs;
     /** 插件启停与 single 槽位仲裁偏好 JSON；空表示尚无已持久化记录。 */
     private String pluginPrefsJson;
+    /** Git 工作树根目录（生效值，已按缺省归一）；新工作树落在 {@code <该目录>/<仓库名>/lx_<仓库名>_HHmm}。 */
+    private String gitWorktreePath;
 
     /**
      * 数据目录变更是否待重启生效。

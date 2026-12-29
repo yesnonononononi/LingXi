@@ -74,6 +74,8 @@ public class UserConfigController {
                 .streamChatPresent(request.isStreamChatPresent())
                 .pluginPrefsJson(request.getPluginPrefsJson())
                 .pluginPrefsJsonPresent(request.isPluginPrefsJsonPresent())
+                .gitWorktreePath(request.getGitWorktreePath())
+                .gitWorktreePathPresent(request.isGitWorktreePathPresent())
                 .modelMaxRetries(request.getModelMaxRetries())
                 .modelMaxRetryDelayMs(request.getModelMaxRetryDelayMs())
                 .subAgentMode(request.getSubAgentMode())

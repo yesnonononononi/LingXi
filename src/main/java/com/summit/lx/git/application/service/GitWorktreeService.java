@@ -32,6 +32,7 @@ public class GitWorktreeService {
 
     private final GitCommandExecutor executor;
     private final GitRepositoryLocator locator;
+    private final GitWorktreePaths paths;
 
     /**
      * 列出工作树。
@@ -44,20 +45,20 @@ public class GitWorktreeService {
     }
 
     /**
-     * 创建工作树。
+     * 创建工作树，落点用 {@link GitWorktreePaths} 生成的默认目录。
      *
-     * @param command 目标目录与分支
+     * @param command 工作区目录、分支与建支选项
      * @return 新建的工作树条目
      */
     public GitWorktree add(GitWorktreeAddCommand command) {
         Path root = locator.requireRoot(GitRepositoryLocator.directoryOf(command.cwd()));
-        Path target = targetDirectory(command.targetPath());
+        Path target = paths.nextTarget(root);
         String branch = GitRefNames.requireBranch(command.branch());
         if (target.startsWith(root)) {
-            throw new ClientException("新工作树目录不能在仓库内: " + command.targetPath());
+            throw new ClientException("新工作树目录不能在仓库内: " + target);
         }
         if (Files.exists(target)) {
-            throw new ClientException("目标目录已存在: " + command.targetPath());
+            throw new ClientException("目标目录已存在: " + target);
         }
         List<String> args = new ArrayList<>(List.of("worktree", "add"));
         if (command.createBranch()) {
@@ -73,7 +74,7 @@ public class GitWorktreeService {
         return worktrees(root).stream()
                 .filter(item -> sameLocation(item.path(), target))
                 .findFirst()
-                .orElseThrow(() -> new ClientException("工作树已创建但未出现在列表中: " + command.targetPath()));
+                .orElseThrow(() -> new ClientException("工作树已创建但未出现在列表中: " + target));
     }
 
     /**

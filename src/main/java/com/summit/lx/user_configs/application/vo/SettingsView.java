@@ -70,7 +70,9 @@ public record SettingsView(
         /* 内嵌浏览器是否开启 UA 清洗；已在投影时归一，不会为 null。 */
         boolean browserUaSanitization,
         /* 浏览器与自动化偏好；已在投影时归一，不会为 null。 */
-        BrowserSettings browserSettings
+        BrowserSettings browserSettings,
+        /* Git 工作树根目录的生效值（设置行 git.worktreePath 或 yaml 缺省）；不会为 null。 */
+        String gitWorktreePath
 ) {
     public SettingsView {
         if (bypass == null) {
@@ -78,6 +80,9 @@ public record SettingsView(
         }
         if (browserSettings == null) {
             browserSettings = BrowserSettings.defaults();
+        }
+        if (gitWorktreePath == null || gitWorktreePath.isBlank()) {
+            gitWorktreePath = UserConfig.DEFAULT_GIT_WORKTREE_PATH;
         }
         // 未给预算（含手写测试构造）一律按 256K 归一：窗口预算为正数才能落到框架 ContextWindow。
         if (contextWindowTokens <= 0) {

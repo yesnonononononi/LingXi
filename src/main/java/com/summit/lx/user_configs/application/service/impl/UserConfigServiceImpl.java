@@ -249,6 +249,10 @@ public class UserConfigServiceImpl implements UserConfigService {
         if (command.profileStats() != null) model.changeProfileStats(command.profileStats());
         if (command.autoMemoryDistill() != null) model.changeBypassFeature(BypassFeature.MEMORY_DISTILL, command.autoMemoryDistill());
         if (command.pluginPrefsJsonPresent()) model.changePluginPrefsJson(command.pluginPrefsJson());
+        // 工作树根目录与字号同构：显式 null/空串 = 回到缺省，不传 = 保持原值；路径校验在领域侧。
+        if (command.gitWorktreePathPresent()) {
+            applyGuarded(() -> model.changeGitWorktreePath(command.gitWorktreePath()));
+        }
         // 重试参数不传即保持原值：越界由领域方法抛 ClientException，入口不重复一份区间判断。
         if (command.modelMaxRetries() != null) model.changeModelMaxRetries(command.modelMaxRetries());
         if (command.modelMaxRetryDelayMs() != null) model.changeModelMaxRetryDelayMs(command.modelMaxRetryDelayMs());
@@ -387,6 +391,8 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .modelMaxRetries(model.resolveModelMaxRetries())
                 .modelMaxRetryDelayMs(model.resolveModelMaxRetryDelayMs())
                 .pluginPrefsJson(model.getPluginPrefsJson())
+                .gitWorktreePath(settings == null
+                        ? UserConfig.DEFAULT_GIT_WORKTREE_PATH : settings.gitWorktreePath())
                 .dataDirRestartRequired(isDataDirRestartRequired(dataDir))
                 .build();
     }

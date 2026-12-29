@@ -65,6 +65,9 @@ public record UserConfigCommand(
         boolean streamChatPresent,
         String pluginPrefsJson,
         boolean pluginPrefsJsonPresent,
+        /** Git 工作树根目录；显式 null/空串回到缺省，靠 {@link #gitWorktreePathPresent} 区分「没传」。 */
+        String gitWorktreePath,
+        boolean gitWorktreePathPresent,
         Integer modelMaxRetries,
         Integer modelMaxRetryDelayMs,
         Boolean subAgentMode,
