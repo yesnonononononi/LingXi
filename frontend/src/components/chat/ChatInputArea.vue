@@ -3015,7 +3015,7 @@ defineExpose({
            减负规则用容器查询（卡片是 `@container`，见 chat-input-card）：侧栏展开、面板夹紧
            都能把卡片压窄，但它们不改视口宽度，跟着断点走就会变成「窗口很大、卡片很坏」。 -->
       <div class="flex items-center justify-between pt-1 flex-wrap gap-x-2 gap-y-1.5 min-w-0">
-        <!-- 左侧工具组：+ 分组菜单（添加文件 / 模式 / 协作 / 技能 / MCP / 插件）、图片附件、Effort 强度 -->
+        <!-- 左侧工具组：+ 分组菜单（添加文件 / 模式 / 协作 / 技能 / MCP / 插件）、当前访问档位 -->
         <div class="flex items-center gap-1 flex-nowrap shrink min-w-0">
           <!-- + 按钮 -->
           <!-- 菜单锚在这个容器上：底边与「+」按钮上沿齐平，而不是贴输入卡片的上沿 -->
@@ -3092,39 +3092,6 @@ defineExpose({
 
           <!-- 团队选择已收进 + 菜单的「协作」分组：输入区不再常驻一个下拉，给写作留出宽度 -->
 
-          <!-- 模型：Agent/团队预设驱动时选择器不参与本轮，改显实际生效模型与来源（点击去改预设）；
-               思考档位与上下文窗口档位已收进模型选择菜单的二级菜单中（ChatInputModelSelector） -->
-          <slot name="modelSelector" v-bind="modelSelectorSlotProps">
-            <SlotOutlet name="conversation.input.modelSelector" kind="single" :owner="modelSelectorSlotProps">
-              <component :is="injectedModelSelector" v-if="injectedModelSelector" v-bind="modelSelectorSlotProps" />
-              <ChatInputModelSelector v-else v-bind="modelSelectorSlotProps" />
-            </SlotOutlet>
-          </slot>
-        </div>
-
-        <!-- 右侧工具组：上下文用量环、当前访问档位、语音听写、Morphing 发送按钮。
-             `ml-auto` 是换行时的对齐规则：窄列下这组会被挤到第二行，而 `justify-between`
-             对只剩一个子项的行按 flex-start 排 ⇒ 发送按钮就跑到左下角了。窄列的视觉重心
-             必须仍在右下（与宽列一致），所以自己靠右。 -->
-        <div class="flex items-center gap-1.5 shrink-0 ml-auto">
-          <!-- 上下文用量指示器：常驻（未采集时不卸载，只画空环）；仅悬浮于圆环图标时触发浮层。
-               极窄列（卡片 < 470px）让它先让位：用量在用量审计面板里还能看，
-               而它是把工具栏挤换行的元凶之一。 -->
-          <div
-            class="relative inline-flex h-7 items-center justify-center select-none cursor-help mr-0.5 @max-[470px]:hidden"
-            :class="MUTED"
-            :data-has-usage="hasContextUsage ? '' : undefined"
-            @mouseenter="isContextTooltipVisible = true"
-            @mouseleave="isContextTooltipVisible = false"
-          >
-            <slot name="contextUsage" v-bind="contextUsageSlotProps">
-              <SlotOutlet name="conversation.input.contextUsage" kind="single" :owner="contextUsageSlotProps">
-                <component :is="injectedContextUsage" v-if="injectedContextUsage" v-bind="contextUsageSlotProps" />
-                <ChatInputContextUsage v-else v-bind="contextUsageSlotProps" />
-              </SlotOutlet>
-            </slot>
-          </div>
-
           <!-- 当前访问档位：边界必须常驻可见，不能只藏在安全中心里；
                本地+只读是唯一会让人误以为「已被保护」的组合，单独染色警示。
                点击展开三档上拉框，选中即落到内置默认智能体的权限档位（与安全中心同一处真源）。 -->
@@ -3180,6 +3147,39 @@ defineExpose({
               />
             </SlotOutlet>
           </span>
+        </div>
+
+        <!-- 右侧工具组：上下文用量环、模型选择器、语音听写、Morphing 发送按钮。
+             `ml-auto` 是换行时的对齐规则：窄列下这组会被挤到第二行，而 `justify-between`
+             对只剩一个子项的行按 flex-start 排 ⇒ 发送按钮就跑到左下角了。窄列的视觉重心
+             必须仍在右下（与宽列一致），所以自己靠右。 -->
+        <div class="flex items-center gap-1.5 shrink-0 ml-auto">
+          <!-- 上下文用量指示器：常驻（未采集时不卸载，只画空环）；仅悬浮于圆环图标时触发浮层。
+               极窄列（卡片 < 470px）让它先让位：用量在用量审计面板里还能看，
+               而它是把工具栏挤换行的元凶之一。 -->
+          <div
+            class="relative inline-flex h-7 items-center justify-center select-none cursor-help mr-0.5 @max-[470px]:hidden"
+            :class="MUTED"
+            :data-has-usage="hasContextUsage ? '' : undefined"
+            @mouseenter="isContextTooltipVisible = true"
+            @mouseleave="isContextTooltipVisible = false"
+          >
+            <slot name="contextUsage" v-bind="contextUsageSlotProps">
+              <SlotOutlet name="conversation.input.contextUsage" kind="single" :owner="contextUsageSlotProps">
+                <component :is="injectedContextUsage" v-if="injectedContextUsage" v-bind="contextUsageSlotProps" />
+                <ChatInputContextUsage v-else v-bind="contextUsageSlotProps" />
+              </SlotOutlet>
+            </slot>
+          </div>
+
+          <!-- 模型：Agent/团队预设驱动时选择器不参与本轮，改显实际生效模型与来源（点击去改预设）；
+               思考档位与上下文窗口档位已收进模型选择菜单的二级菜单中（ChatInputModelSelector） -->
+          <slot name="modelSelector" v-bind="modelSelectorSlotProps">
+            <SlotOutlet name="conversation.input.modelSelector" kind="single" :owner="modelSelectorSlotProps">
+              <component :is="injectedModelSelector" v-if="injectedModelSelector" v-bind="modelSelectorSlotProps" />
+              <ChatInputModelSelector v-else v-bind="modelSelectorSlotProps" />
+            </SlotOutlet>
+          </slot>
 
           <!-- 语音录入 (Mic) 按钮：录音发后端转成文字填进输入框；转写中显示环形进度并禁用。
                卡片 < 560px 时让位（语音是可选入口，工具栏保持单行优先；宽列照旧常驻）。 -->

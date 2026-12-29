@@ -233,7 +233,8 @@ const selectContextWindow = (value: ContextWindowPreset, closeParent: () => void
   </button>
 
   <!-- 模型选择下拉（无 Agent/团队驱动时，选择器即权威）；panel-scope 经 DropUpSelect 的 $attrs 落到 LxSelect 面板：
-       面板 Teleport 到 body，拿不到输入区作用域，靠这个标记让底色跟随输入卡片 -->
+       面板 Teleport 到 body，拿不到输入区作用域，靠这个标记让底色跟随输入卡片。
+       触发器坐在工具栏右端（发送按钮左侧），面板贴触发器右沿展开，才不越过卡片右边界 -->
   <DropUpSelect
     v-else
     v-model="selectedModel"
@@ -241,6 +242,7 @@ const selectContextWindow = (value: ContextWindowPreset, closeParent: () => void
     panel-scope="field"
     :options="modelOptions"
     :isDark="props.isDark"
+    align="right"
     size="sm"
     :searchable="true"
     :panel-min-width="240"
