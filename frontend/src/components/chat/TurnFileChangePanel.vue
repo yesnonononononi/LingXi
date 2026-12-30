@@ -25,6 +25,7 @@ import {
 } from '../../utils/turnFileChanges';
 import {useBranchGitChanges, type BranchCommitMode, type BranchGitFileRow} from '../../composables/useBranchGitChanges';
 import LxMarqueeText from '../common/LxMarqueeText.vue';
+import LxSelect from '../common/LxSelect.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
 
 type PanelScope = 'turn' | 'branch';
@@ -71,6 +72,9 @@ const confirmingDiscardPath = ref<string | null>(null);
 /** 提交信息与 Amend 标记。 */
 const commitMessage = ref('');
 const amendCommit = ref(false);
+/** Fetch 目标远端（空串代表全部远端 --all）与清理已删除分支标记。 */
+const selectedRemote = ref('');
+const pruneRemote = ref(false);
 /** 提交分裂按钮的展开菜单状态与外部点击检测容器。 */
 const commitMenuOpen = ref(false);
 const commitMenuRef = ref<HTMLElement | null>(null);
@@ -159,6 +163,26 @@ const formatRelativeTime = (value: unknown): string => {
 const latestCommitAge = computed<string>(() => formatRelativeTime(git.latestCommit.value?.committedAt));
 
 const latestCommitTimeTitle = computed<string>(() => formatDateTime(git.latestCommit.value?.committedAt));
+
+const remoteOptions = computed(() => [
+  {value: '', label: t('chat.changeList.fetchAllRemotes')},
+  ...git.remotes.value.map(remote => ({
+    value: remote.name,
+    label: remote.name,
+    description: remote.fetchUrl || remote.pushUrl,
+  })),
+]);
+
+const selectedRemoteUrl = computed<string>(() => {
+  if (!selectedRemote.value) return '';
+  const found = git.remotes.value.find(item => item.name === selectedRemote.value);
+  return found?.fetchUrl || found?.pushUrl || '';
+});
+
+const lastFetchedLabel = computed<string>(() => {
+  if (!git.lastFetchedAt.value) return '';
+  return t('chat.changeList.fetchLastAt', {time: formatRelativeTime(git.lastFetchedAt.value)});
+});
 
 /**
  * 分支列表右侧三列（相对时间 / +行 / -行）的统一列宽：
@@ -304,6 +328,17 @@ const handleStageOnly = async (): Promise<void> => {
   await git.stageAll();
 };
 
+const openFetchTab = (): void => {
+  git.activeTab.value = 'fetch';
+  confirmingDiscardPath.value = null;
+  commitMenuOpen.value = false;
+  void git.loadRemotes();
+};
+
+const handleFetch = async (): Promise<void> => {
+  await git.fetchRemote({remote: selectedRemote.value || null, prune: pruneRemote.value});
+};
+
 const handleDocumentPointerDown = (event: PointerEvent): void => {
   const target = event.target as Node | null;
   if (commitMenuOpen.value && !(target && commitMenuRef.value?.contains(target))) {
@@ -359,6 +394,8 @@ watch(workspaceDirRef, (cwd, prev) => {
     compareMenuOpen.value = false;
     commitMessage.value = '';
     amendCommit.value = false;
+    selectedRemote.value = '';
+    pruneRemote.value = false;
     git.reset();
   }
   if (props.open && cwd) {
@@ -412,10 +449,10 @@ watch(
       role="region"
       :aria-label="t('chat.changeList.title')"
       :class="[
-        'absolute right-4 z-30 flex w-[328px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-lx-lg border border-lx-border bg-lx-surface-elevated shadow-lx-3 backdrop-blur-lx-panel',
+        'absolute right-4 z-30 flex w-[400px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-lx-lg border border-lx-border bg-lx-surface-elevated shadow-lx-3 backdrop-blur-lx-panel',
         titlebarInset
-          ? 'top-[calc(var(--lx-titlebar-height,0px)+3rem)] max-h-[min(74vh,calc(100%-4rem-var(--lx-titlebar-height,0px)))]'
-          : 'top-12 max-h-[min(74vh,calc(100%-4rem))]',
+          ? 'top-[calc(var(--lx-titlebar-height,0px)+3rem)] max-h-[min(82vh,calc(100%-4rem-var(--lx-titlebar-height,0px)))]'
+          : 'top-12 max-h-[min(82vh,calc(100%-4rem))]',
       ]"
     >
       <!-- 头部：标题 + 当前作用域总量 + 收起 -->
@@ -461,20 +498,21 @@ watch(
           data-testid="file-change-panel-loading"
           role="status"
           aria-busy="true"
-          class="flex h-[280px] shrink-0 flex-col overflow-hidden"
+          class="flex h-[360px] shrink-0 flex-col overflow-hidden"
         >
           <span class="sr-only">{{ t('chat.changeList.loading') }}</span>
           <div class="flex h-[28px] shrink-0 items-center justify-between gap-2 px-3 pt-1" aria-hidden="true">
             <div class="lx-skeleton h-3 w-24" />
             <div class="lx-skeleton h-3 w-16" />
           </div>
-          <div class="flex shrink-0 items-center gap-3 border-b border-lx-border-subtle px-3 py-2" aria-hidden="true">
+          <div class="grid shrink-0 grid-cols-4 place-items-center border-b border-lx-border-subtle px-2.5 py-2" aria-hidden="true">
             <div class="lx-skeleton h-3 w-12" />
             <div class="lx-skeleton h-3 w-12" />
-            <div class="lx-skeleton h-3 w-9" />
+            <div class="lx-skeleton h-3 w-10" />
+            <div class="lx-skeleton h-3 w-10" />
           </div>
           <div class="min-h-0 flex-1 overflow-hidden px-1 py-1">
-            <LxSkeleton variant="list" :rows="6" compact />
+            <LxSkeleton variant="list" :rows="8" compact />
           </div>
           <div class="flex shrink-0 items-center justify-between gap-2 border-t border-lx-border-subtle bg-lx-canvas px-2.5 py-2" aria-hidden="true">
             <div class="lx-skeleton h-3 w-3/4" />
@@ -527,8 +565,8 @@ watch(
         </div>
       </div>
 
-      <!-- 主内容区：Git 仓库下两个一级作用域共用同一固定高度（280px），切「本轮改动 / 当前分支」外框零跳动 -->
-      <div :class="['flex shrink-0 flex-col overflow-hidden', git.isRepo.value ? 'h-[280px]' : 'h-[192px]']">
+      <!-- 主内容区：Git 仓库下两个一级作用域共用同一固定高度（360px），切「本轮改动 / 当前分支」外框零跳动 -->
+      <div :class="['flex shrink-0 flex-col overflow-hidden', git.isRepo.value ? 'h-[360px]' : 'h-[240px]']">
       <!-- 分支元信息行：当前分支名 + 「对比(灰色小字) 基线切换」，左右等高同字号同基线对齐 -->
       <div
         v-if="isBranchScope"
@@ -626,7 +664,7 @@ watch(
           v-if="!git.isCompareBaseMode.value"
           role="tablist"
           :aria-label="t('chat.changeList.branchTabAria')"
-          class="flex items-stretch gap-3"
+          class="grid w-full grid-cols-4"
         >
           <button
             type="button"
@@ -634,9 +672,9 @@ watch(
             data-testid="change-list-tab-unstaged"
             :aria-selected="git.activeTab.value === 'unstaged'"
             :class="[
-              'relative flex cursor-pointer items-center gap-1.5 py-1.5 text-lx-fs-sm transition',
+              'relative flex cursor-pointer items-center justify-center gap-1.5 py-1.5 text-lx-fs-sm transition',
               git.activeTab.value === 'unstaged'
-                ? 'font-semibold text-lx-primary after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-t after:bg-lx-accent'
+                ? 'font-semibold text-lx-primary after:absolute after:inset-x-2 after:-bottom-px after:h-[2px] after:rounded-t after:bg-lx-accent'
                 : 'font-medium text-lx-muted hover:text-lx-primary',
             ]"
             @click="git.activeTab.value = 'unstaged'; confirmingDiscardPath = null; commitMenuOpen = false"
@@ -652,9 +690,9 @@ watch(
             data-testid="change-list-tab-staged"
             :aria-selected="git.activeTab.value === 'staged'"
             :class="[
-              'relative flex cursor-pointer items-center gap-1.5 py-1.5 text-lx-fs-sm transition',
+              'relative flex cursor-pointer items-center justify-center gap-1.5 py-1.5 text-lx-fs-sm transition',
               git.activeTab.value === 'staged'
-                ? 'font-semibold text-lx-primary after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-t after:bg-lx-accent'
+                ? 'font-semibold text-lx-primary after:absolute after:inset-x-2 after:-bottom-px after:h-[2px] after:rounded-t after:bg-lx-accent'
                 : 'font-medium text-lx-muted hover:text-lx-primary',
             ]"
             @click="git.activeTab.value = 'staged'; confirmingDiscardPath = null; commitMenuOpen = false"
@@ -670,14 +708,29 @@ watch(
             data-testid="change-list-tab-commit"
             :aria-selected="git.activeTab.value === 'commit'"
             :class="[
-              'relative flex cursor-pointer items-center gap-1.5 py-1.5 text-lx-fs-sm transition',
+              'relative flex cursor-pointer items-center justify-center gap-1.5 py-1.5 text-lx-fs-sm transition',
               git.activeTab.value === 'commit'
-                ? 'font-semibold text-lx-primary after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-t after:bg-lx-accent'
+                ? 'font-semibold text-lx-primary after:absolute after:inset-x-2 after:-bottom-px after:h-[2px] after:rounded-t after:bg-lx-accent'
                 : 'font-medium text-lx-muted hover:text-lx-primary',
             ]"
             @click="git.activeTab.value = 'commit'; confirmingDiscardPath = null"
           >
             <span>{{ t('chat.changeList.tabCommit') }}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            data-testid="change-list-tab-fetch"
+            :aria-selected="git.activeTab.value === 'fetch'"
+            :class="[
+              'relative flex cursor-pointer items-center justify-center gap-1.5 py-1.5 text-lx-fs-sm transition',
+              git.activeTab.value === 'fetch'
+                ? 'font-semibold text-lx-primary after:absolute after:inset-x-2 after:-bottom-px after:h-[2px] after:rounded-t after:bg-lx-accent'
+                : 'font-medium text-lx-muted hover:text-lx-primary',
+            ]"
+            @click="openFetchTab"
+          >
+            <span>{{ t('chat.changeList.tabFetch') }}</span>
           </button>
         </div>
         <div
@@ -801,6 +854,99 @@ watch(
                   <span class="font-mono text-lx-fs-xs text-lx-muted tabular-nums">{{ git.stagedRows.value.length }}</span>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 二级 Tab 4：Fetch 远端拉取面板 -->
+        <div
+          v-else-if="!git.isCompareBaseMode.value && git.activeTab.value === 'fetch'"
+          role="tabpanel"
+          data-testid="file-change-panel-fetch-body"
+          class="flex min-h-0 flex-1 flex-col gap-2.5 bg-lx-canvas-subtle p-2.5"
+        >
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="shrink-0 text-lx-fs-xs font-medium text-lx-muted">{{ t('chat.changeList.fetchRemoteLabel') }}</span>
+              <div class="min-w-0 flex-1">
+                <LxSelect
+                  v-model="selectedRemote"
+                  :options="remoteOptions"
+                  variant="settings"
+                  size="sm"
+                  :disabled="git.fetching.value || git.remotesLoading.value"
+                  :label="t('chat.changeList.fetchRemoteLabel')"
+                  data-testid="change-list-fetch-remote-select"
+                />
+              </div>
+            </div>
+            <p v-if="selectedRemoteUrl" class="truncate pl-9 font-mono text-lx-fs-2xs text-lx-faint" :title="selectedRemoteUrl">
+              {{ selectedRemoteUrl }}
+            </p>
+            <p v-else-if="git.remotesLoaded.value && !git.remotes.value.length" class="pl-9 text-lx-fs-2xs text-lx-muted">
+              {{ t('chat.changeList.fetchNoRemotes') }}
+            </p>
+          </div>
+
+          <div class="flex shrink-0 items-center justify-between gap-2">
+            <label class="inline-flex cursor-pointer items-center gap-1.5 text-lx-fs-xs text-lx-muted select-none">
+              <input
+                v-model="pruneRemote"
+                type="checkbox"
+                data-testid="change-list-fetch-prune"
+                :disabled="git.fetching.value"
+                class="h-3 w-3 accent-lx-accent"
+              />
+              <span>{{ t('chat.changeList.fetchPrune') }}</span>
+            </label>
+            <button
+              type="button"
+              data-testid="change-list-fetch-btn"
+              :disabled="git.fetching.value"
+              class="inline-flex min-h-[26px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-lx-accent px-3 text-lx-fs-xs font-semibold text-lx-on-accent transition hover:bg-lx-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+              @click="handleFetch"
+            >
+              <svg
+                :class="['h-3 w-3', git.fetching.value ? 'animate-spin' : '']"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                aria-hidden="true"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M20.49 9A9 9 0 0 0 5.64 5.64L4 9m16 6-1.64 3.36A9 9 0 0 1 3.51 15" />
+              </svg>
+              <span>{{ git.fetching.value ? t('chat.changeList.fetchingBtn') : t('chat.changeList.fetchBtn') }}</span>
+            </button>
+          </div>
+
+          <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-lx-border bg-lx-field-bg">
+            <div
+              v-if="git.fetchError.value"
+              data-testid="change-list-fetch-error"
+              class="min-h-0 flex-1 overflow-y-auto px-2.5 py-2 text-lx-fs-xs leading-relaxed text-lx-danger"
+            >
+              {{ git.fetchError.value }}
+            </div>
+            <pre
+              v-else-if="git.fetchOutput.value"
+              data-testid="change-list-fetch-output"
+              class="m-0 min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap break-all px-2.5 py-2 font-mono text-lx-fs-2xs leading-relaxed text-lx-secondary"
+            >{{ git.fetchOutput.value }}</pre>
+            <div
+              v-else-if="git.lastFetchedAt.value"
+              data-testid="change-list-fetch-empty-output"
+              class="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 px-3 text-center text-lx-fs-xs text-lx-muted"
+            >
+              <span>{{ t('chat.changeList.fetchNoOutput') }}</span>
+              <span v-if="lastFetchedLabel" class="text-lx-fs-2xs text-lx-faint">{{ lastFetchedLabel }}</span>
+            </div>
+            <div
+              v-else
+              class="flex min-h-0 flex-1 items-center justify-center px-3 text-center text-lx-fs-xs leading-relaxed text-lx-muted"
+            >
+              {{ t('chat.changeList.fetchIdleHint') }}
             </div>
           </div>
         </div>

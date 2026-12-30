@@ -56,6 +56,26 @@ function onSelectAnimationClip(value: string | number): void {
   engine?.selectAnimationClip(Number(value));
 }
 
+function toggleWireframe(): void {
+  engine?.setWireframe(!snapshot.value.wireframe);
+}
+
+function toggleGrid(): void {
+  engine?.setShowGrid(!snapshot.value.showGrid);
+}
+
+function resetCamera(): void {
+  engine?.fitCameraToModel();
+}
+
+function toggleAnimation(): void {
+  engine?.toggleAnimation();
+}
+
+function toggleNodeVisibility(uuid: string): void {
+  engine?.toggleNodeVisibility(uuid);
+}
+
 function showStatus(msg: string): void {
   statusText.value = msg;
   if (statusTimer !== null) window.clearTimeout(statusTimer);
@@ -234,7 +254,7 @@ onBeforeUnmount(() => {
           :class="[$style.btn, snapshot.wireframe && $style.active]"
           :disabled="!snapshot.hasModel"
           title="切换线框模式"
-          @click="engine?.setWireframe(!snapshot.wireframe)"
+          @click="toggleWireframe"
         >
           线框
         </button>
@@ -242,7 +262,7 @@ onBeforeUnmount(() => {
           type="button"
           :class="[$style.btn, snapshot.showGrid && $style.active]"
           title="显示/隐藏网格"
-          @click="engine?.setShowGrid(!snapshot.showGrid)"
+          @click="toggleGrid"
         >
           网格
         </button>
@@ -251,7 +271,7 @@ onBeforeUnmount(() => {
           :class="$style.btn"
           :disabled="!snapshot.hasModel"
           title="重置视角 (F)"
-          @click="engine?.fitCameraToModel()"
+          @click="resetCamera"
         >
           复位
         </button>
@@ -304,7 +324,7 @@ onBeforeUnmount(() => {
         <div v-if="statusText" :class="$style.statusToast">{{ statusText }}</div>
 
         <div v-if="snapshot.animation.names.length > 0" :class="$style.animBar">
-          <button type="button" :class="$style.btn" @click="engine?.toggleAnimation()">
+          <button type="button" :class="$style.btn" @click="toggleAnimation">
             {{ snapshot.animation.playing ? '暂停' : '播放' }}
           </button>
           <LxSelect
@@ -342,7 +362,7 @@ onBeforeUnmount(() => {
                 type="button"
                 :class="[$style.visBtn, !node.visible && $style.visOff]"
                 :title="node.visible ? '隐藏节点' : '显示节点'"
-                @click="engine?.toggleNodeVisibility(node.uuid)"
+                @click="toggleNodeVisibility(node.uuid)"
               >
                 {{ node.visible ? '显' : '隐' }}
               </button>

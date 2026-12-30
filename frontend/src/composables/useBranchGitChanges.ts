@@ -6,7 +6,7 @@
  * 前端不自行推算暂存或冲突态。</p>
  */
 import {computed, ref, type Ref} from 'vue';
-import {GitAPI, type GitChange, type GitLogEntry, type GitStatus} from '../services/git';
+import {GitAPI, type GitChange, type GitLogEntry, type GitRemote, type GitStatus} from '../services/git';
 import {ApiError, describeKind} from '../services/interceptor';
 import {isOk} from '../utils/api';
 import {toast} from './useToast';
@@ -14,7 +14,7 @@ import {t} from '../i18n';
 import type {FilePreviewReviewFile} from '../types/filePreview';
 
 export type BranchFileScope = 'unstaged' | 'staged';
-export type BranchChangeTab = BranchFileScope | 'commit';
+export type BranchChangeTab = BranchFileScope | 'commit' | 'fetch';
 export type BranchCommitMode = 'staged' | 'all';
 
 export interface BranchGitFileRow {
@@ -112,8 +112,15 @@ function sortByModifiedDesc(rows: BranchGitFileRow[]): BranchGitFileRow[] {
 export function useBranchGitChanges(workspaceDir: Ref<string | null | undefined>) {
   const status = ref<GitStatus | null>(null);
   const latestCommit = ref<GitLogEntry | null>(null);
+  const remotes = ref<GitRemote[]>([]);
+  const remotesLoaded = ref(false);
+  const remotesLoading = ref(false);
   const loading = ref(false);
   const busy = ref(false);
+  const fetching = ref(false);
+  const fetchOutput = ref('');
+  const fetchError = ref('');
+  const lastFetchedAt = ref<number | null>(null);
   const errorMessage = ref('');
   const activeTab = ref<BranchChangeTab>('unstaged');
   /** 对比基线引用：默认 HEAD，有上游分支时可切换到 upstream（如 origin/main）做只读审阅。 */
@@ -183,8 +190,15 @@ export function useBranchGitChanges(workspaceDir: Ref<string | null | undefined>
     loadSeq += 1;
     status.value = null;
     latestCommit.value = null;
+    remotes.value = [];
+    remotesLoaded.value = false;
+    remotesLoading.value = false;
     loading.value = false;
     busy.value = false;
+    fetching.value = false;
+    fetchOutput.value = '';
+    fetchError.value = '';
+    lastFetchedAt.value = null;
     errorMessage.value = '';
     compareRef.value = 'HEAD';
   };
@@ -366,6 +380,54 @@ export function useBranchGitChanges(workspaceDir: Ref<string | null | undefined>
     }
   };
 
+  const loadRemotes = async (force = false): Promise<void> => {
+    const cwd = workspaceDir.value?.trim();
+    if (!cwd || remotesLoading.value || (remotesLoaded.value && !force)) return;
+    const seq = loadSeq;
+    remotesLoading.value = true;
+    try {
+      const res = await GitAPI.listRemotes(cwd);
+      if (seq !== loadSeq) return;
+      if (isOk(res?.code) && Array.isArray(res.data)) {
+        remotes.value = res.data;
+        remotesLoaded.value = true;
+      }
+    } catch {
+      // 远端读取失败不阻塞用户直接触发默认 fetch。
+    } finally {
+      if (seq === loadSeq) remotesLoading.value = false;
+    }
+  };
+
+  const fetchRemote = async (options?: {remote?: string | null; prune?: boolean}): Promise<boolean> => {
+    const cwd = workspaceDir.value?.trim();
+    if (!cwd || fetching.value) return false;
+    fetching.value = true;
+    fetchError.value = '';
+    try {
+      const remoteName = options?.remote?.trim() || null;
+      const res = await GitAPI.fetch({cwd, remote: remoteName, prune: Boolean(options?.prune)});
+      if (!isOk(res?.code) || !res.data) {
+        const msg = res?.errMsg || t('chat.changeList.fetchFailed');
+        fetchError.value = msg;
+        toast(msg, 'danger');
+        return false;
+      }
+      fetchOutput.value = res.data.output?.trim() || '';
+      lastFetchedAt.value = Date.now();
+      toast(t('chat.changeList.fetchSuccess'), 'success');
+      await refresh();
+      return true;
+    } catch (error) {
+      const msg = extractError(error, t('chat.changeList.fetchFailed'));
+      fetchError.value = msg;
+      toast(msg, 'danger');
+      return false;
+    } finally {
+      fetching.value = false;
+    }
+  };
+
   /** 将当前列表投影为右侧预览面板的 review 切换列表。 */
   const toGitReviewFiles = (rows: BranchGitFileRow[]): FilePreviewReviewFile[] => {
     const cwd = workspaceDir.value?.trim();
@@ -394,8 +456,15 @@ export function useBranchGitChanges(workspaceDir: Ref<string | null | undefined>
   return {
     status,
     latestCommit,
+    remotes,
+    remotesLoaded,
+    remotesLoading,
     loading,
     busy,
+    fetching,
+    fetchOutput,
+    fetchError,
+    lastFetchedAt,
     errorMessage,
     activeTab,
     compareRef,
@@ -412,6 +481,8 @@ export function useBranchGitChanges(workspaceDir: Ref<string | null | undefined>
     reset,
     refresh,
     setCompareRef,
+    loadRemotes,
+    fetchRemote,
     stageFile,
     unstageFile,
     stageAll,
